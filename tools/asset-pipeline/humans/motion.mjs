@@ -184,6 +184,7 @@ export function retarget(clip, s, p, body, fps, inPlace) {
     const f = Math.min(F.length - 1, Math.round(tf));
     const { W, P } = F[f];
     const o = k * (3 + BONES.length * 4);
+    let chestW = m3.I();
     // Root: vertical bob and residual sway (forward progression removed).
     const hp = v3.sub(P[I.Hips], meanH);
     const prog = inPlace ? v3.scale(travel, u - 0.5) : [0, 0, 0];
@@ -201,6 +202,10 @@ export function retarget(clip, s, p, body, fps, inPlace) {
       // Feet keep their own rest angle (heels, sneakers) and take only the source's rotation from
       // its rest pose (the BVH rest has identity joint rotations).
       if (b.startsWith('foot.')) Wt = m3.mul(m3.mul(H, W[I[from]]), m3.T(H));
+      // Shoulders ride on the chest: the capture subjects' clavicles lift and shrug with
+      // every step, which reads as raised shoulders on the target body.
+      if (b.startsWith('clavicle.')) Wt = chestW;
+      if (b === 'chest') chestW = Wt;
       // Posture: the capture subjects stoop a little; stand taller, lift the gaze, drop the shoulders.
       const corr = POSTURE[b];
       if (corr) Wt = m3.mul(m3.mul(m3.rot('Z', corr[1]), m3.rot('X', corr[0])), Wt);

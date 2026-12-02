@@ -18,6 +18,8 @@ export type Clip = string;
 interface VariantInfo {
   verts: number;
   sex: 'm' | 'f';
+  /** Age / build: adult, young, old, heavy, child. */
+  style?: string;
   pivots: number[];
   pos: number;
   nrm: number;
@@ -48,12 +50,14 @@ export class HumanKind {
   readonly stride: Record<Clip, number> = {};
   readonly walks: Clip[];
   readonly sex: 'm' | 'f';
+  readonly style: string;
   /** Rest position of the neck joint (head turns pivot here). */
   readonly neckPivot: THREE.Vector3;
 
   constructor(h: Header, bin: ArrayBuffer, anim: ArrayBuffer, readonly variant: string, readonly colour: THREE.Texture, readonly normal: THREE.Texture) {
     const v = h.variants[variant];
     this.sex = v.sex;
+    this.style = v.style ?? 'adult';
     const nv = v.verts;
     const g0 = new THREE.BufferGeometry();
     g0.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bin, v.pos, nv * 3), 3));
@@ -305,8 +309,14 @@ const wrap = (a: number) => {
 const ease = (cur: number, want: number, rate: number, dt: number) => cur + (want - cur) * Math.min(1, rate * dt);
 
 /** The protagonist plus the crowd (pedestrians from the Rust core), with distance LODs. */
+/** Share of the crowd per style (relative), and walking pace relative to the average. */
+const STYLE_WEIGHT: Record<string, number> = { adult: 1, young: 1.3, heavy: 0.5, old: 0.3, child: 0.2 };
+const STYLE_SPEED: Record<string, number> = { adult: 1, young: 1.06, heavy: 0.9, old: 0.7, child: 0.95 };
+
 export class People {
   readonly group = new THREE.Group();
+  /** Walking pace factor per pedestrian (sent to the core once). */
+  speedOf: Float32Array;
   private hero: HumanLayer;
   private layers: HumanLayer[];
   private kindOf: Uint8Array;
@@ -337,13 +347,28 @@ export class People {
     this.shadeOf = new Float32Array(count);
     this.lookY = new Float32Array(count);
     this.lookP = new Float32Array(count);
+    const weights = kinds.crowd.map((k) => STYLE_WEIGHT[k.style] ?? 1);
+    const totalW = weights.reduce((a, b) => a + b, 0);
+    this.speedOf = new Float32Array(count);
     for (let i = 0; i < count; i++) {
       const h = (k: number) => (Math.imul(i + 1 + k * 7919, 2654435761) >>> 0) / 4294967296;
-      this.kindOf[i] = Math.floor(h(0) * this.layers.length) % this.layers.length;
+      // Hongdae street mix: mostly people in their 20s-30s; fewer older people and children.
+      const r = h(0) * totalW;
+      let acc = 0;
+      let pick = 0;
+      for (let k = 0; k < weights.length; k++) {
+        acc += weights[k];
+        if (r < acc) {
+          pick = k;
+          break;
+        }
+      }
+      this.kindOf[i] = pick;
       const kind = kinds.crowd[this.kindOf[i]];
+      this.speedOf[i] = STYLE_SPEED[kind.style] ?? 1;
       this.walkOf[i] = kind.walks[Math.floor(h(3) * kind.walks.length) % kind.walks.length];
       // Korean adults are a little shorter than the source avatars (1.80 m men, 1.74 m women).
-      this.scaleOf[i] = (kind.sex === 'f' ? 0.93 : 0.95) * (0.96 + 0.08 * h(1));
+      this.scaleOf[i] = kind.style === 'child' ? 0.97 + 0.08 * h(1) : (kind.sex === 'f' ? 0.93 : 0.95) * (kind.style === 'old' ? 0.96 : 1) * (0.96 + 0.08 * h(1));
       this.shadeOf[i] = 0.9 + 0.2 * h(2);
     }
   }
@@ -351,9 +376,10 @@ export class People {
   update(dt: number, px: number, py: number, pz: number, yaw: number, speed: number, crowd: Float32Array, crowdY: Float32Array, camera: THREE.Camera) {
     // Protagonist: idle / walk / run blended by speed, gait cycles kept in step.
     const k = this.hero.kind;
-    const walk = k.walks[0];
+    // The walk whose own pace is closest to the player's walking speed (1.55 m/s).
+    const walk = k.walks.reduce((a, b) => (Math.abs(k.stride[b] / (k.clipFrames[b] / 30) - 1.55) < Math.abs(k.stride[a] / (k.clipFrames[a] / 30) - 1.55) ? b : a));
     const wMove = smooth(0.08, 0.6, speed);
-    const wRun = smooth(2.2, 4.4, speed);
+    const wRun = smooth(2.0, 3.4, speed);
     const stride = k.stride[walk] + (k.stride.run - k.stride[walk]) * wRun;
     this.heroU = (this.heroU + (speed * dt) / stride) % 1;
     this.idleU = (this.idleU + dt / (k.clipFrames.idle / 30)) % 1;
@@ -371,7 +397,8 @@ export class People {
     // Lean into turns (centripetal), stronger when running.
     const yawRate = dt > 0 ? wrap(yaw - this.lastYaw) / dt : 0;
     this.lastYaw = yaw;
-    this.lean = ease(this.lean, THREE.MathUtils.clamp(-yawRate * speed * 0.03, -0.22, 0.22), 6, dt);
+    // People do not bank into turns at walking pace; a slight lean only when running hard.
+    this.lean = ease(this.lean, THREE.MathUtils.clamp(-yawRate * speed * 0.006 * wRun, -0.05, 0.05), 6, dt);
     // Gaze follows the camera's view direction (looking where the player looks), within neck limits.
     camera.getWorldDirection(this.camDir);
     const camYaw = Math.atan2(this.camDir.x, this.camDir.z);

@@ -52,24 +52,48 @@ const ASIAN_F_YOUNG = 'Professions/Sports_Female_02';
 const ASIAN_F_MID = 'Professions/Business_Female_03';
 // tone: keep the avatar's own head but move skin to the reference avatar's skin, darken irises and hair.
 const VARIANTS = {
-  hero: { base: 'Professions/Sports_Male_04', head: 'Adults/Male_Adult_12', skin: true, recolor: [{ hue: [190, 250], minSat: 0.2, to: [236, 233, 226] }], tex: 2048 },
-  m_suit1: { base: 'Professions/Business_Male_01', head: ASIAN_M, skin: true, tex: 1024, sex: 'm' },
-  m_suit2: { base: 'Professions/Business_Male_02', tone: ASIAN_M, tex: 1024, sex: 'm' },
-  m_shirt: { base: 'Professions/Business_Male_06', tone: ASIAN_M, tex: 1024, sex: 'm' },
-  m_hood1: { base: 'Adults/Male_Adult_04', head: ASIAN_M, skin: true, tex: 1024, sex: 'm' },
-  m_blazer: { base: 'Adults/Male_Adult_07', tone: ASIAN_M, tex: 1024, sex: 'm' },
-  m_casual: { base: 'Adults/Male_Adult_09', tex: 1024, sex: 'm' },
-  f_jacket: { base: 'Adults/Female_Adult_05', head: ASIAN_F_YOUNG, skin: true, tex: 1024, sex: 'f' },
-  f_hood: { base: 'Adults/Female_Adult_12', head: ASIAN_F_YOUNG, skin: true, tex: 1024, sex: 'f' },
-  f_coat1: { base: 'Adults/Female_Adult_07', head: ASIAN_F_MID, skin: true, tex: 1024, sex: 'f' },
-  f_coat2: { base: 'Adults/Female_Adult_11', tone: ASIAN_F_YOUNG, tex: 1024, sex: 'f' },
-  f_suit: { base: 'Professions/Business_Female_04', head: ASIAN_F_YOUNG, skin: true, tex: 1024, sex: 'f' },
-  f_cardigan: { base: 'Adults/Female_Adult_14', head: ASIAN_F_MID, skin: true, tex: 1024, sex: 'f' },
-  f_mid: { base: 'Professions/Business_Female_03', tex: 1024, sex: 'f' },
+  // Protagonist (own design): white ribbed tank top, grey-green jeans and sneakers from
+  // Male_Adult_09's legs, a softer resting face.
+  hero: {
+    base: 'Professions/Sports_Male_04', head: 'Adults/Male_Adult_12', skin: true, tex: 2048, soften: 1, dropNeck: -0.05, smoothGarment: 25,
+    recolor: [{ hue: [190, 250], minSat: 0.2, to: [238, 236, 230], rib: 6 }],
+    legs: 'Adults/Male_Adult_09', legsRecolor: { hue: [185, 250], minSat: 0.08, to: [104, 114, 104] },
+  },
+  m_suit1: { base: 'Professions/Business_Male_01', head: ASIAN_M, skin: true, tex: 768, sex: 'm' },
+  m_suit2: { base: 'Professions/Business_Male_02', tone: ASIAN_M, tex: 768, sex: 'm' },
+  m_shirt: { base: 'Professions/Business_Male_06', tone: ASIAN_M, tex: 768, sex: 'm' },
+  m_hood1: { base: 'Adults/Male_Adult_04', head: ASIAN_M, skin: true, tex: 768, sex: 'm' },
+  m_blazer: { base: 'Adults/Male_Adult_07', tone: ASIAN_M, tex: 768, sex: 'm' },
+  m_casual: { base: 'Adults/Male_Adult_09', tex: 768, sex: 'm' },
+  f_jacket: { base: 'Adults/Female_Adult_05', head: ASIAN_F_YOUNG, skin: true, tex: 768, sex: 'f' },
+  f_hood: { base: 'Adults/Female_Adult_12', head: ASIAN_F_YOUNG, skin: true, tex: 768, sex: 'f' },
+  f_coat1: { base: 'Adults/Female_Adult_07', head: ASIAN_F_MID, skin: true, tex: 768, sex: 'f' },
+  f_coat2: { base: 'Adults/Female_Adult_11', tone: ASIAN_F_YOUNG, tex: 768, sex: 'f' },
+  f_suit: { base: 'Professions/Business_Female_04', head: ASIAN_F_YOUNG, skin: true, tex: 768, sex: 'f' },
+  f_cardigan: { base: 'Adults/Female_Adult_14', head: ASIAN_F_MID, skin: true, tex: 768, sex: 'f' },
+  f_mid: { base: 'Professions/Business_Female_03', tex: 768, sex: 'f' },
+  // Young adults (own East Asian faces in the library).
+  f_young: { base: 'Adults/Female_Adult_03', tex: 768, sex: 'f', style: 'young', shape: -0.008 },
+  m_young: { base: 'Adults/Male_Adult_10', tone: ASIAN_M, tex: 768, sex: 'm', style: 'young', shape: -0.006 },
+  // Heavier builds (body inflated along its normals: belly most, arms least).
+  m_heavy1: { base: 'Adults/Male_Adult_07', tone: ASIAN_M, tex: 768, sex: 'm', style: 'heavy', shape: 0.038 },
+  m_heavy2: { base: 'Professions/Business_Male_06', tone: ASIAN_M, tex: 768, sex: 'm', style: 'heavy', shape: 0.03 },
+  f_heavy1: { base: 'Adults/Female_Adult_14', head: ASIAN_F_MID, skin: true, tex: 768, sex: 'f', style: 'heavy', shape: 0.03 },
+  // Older people: their own older faces with East Asian colouring and grey hair, stooped, slower.
+  m_old1: { base: 'Professions/Business_Male_07', tone: ASIAN_M, tex: 768, sex: 'm', style: 'old', greyHair: 0.75 },
+  m_old2: { base: 'Adults/Male_Adult_03', tone: ASIAN_M, tex: 768, sex: 'm', style: 'old', greyHair: 0.8, shape: 0.012 },
+  m_old3: { base: 'Professions/Gardener_Male_01', tone: ASIAN_M, tex: 768, sex: 'm', style: 'old', greyHair: 0.7 },
+  f_old1: { base: 'Professions/Business_Female_02', tone: ASIAN_F_MID, tex: 768, sex: 'f', style: 'old', greyHair: 0.75, shape: 0.012 },
+  f_old2: { base: 'Adults/Female_Adult_02', tone: ASIAN_F_MID, tex: 768, sex: 'f', style: 'old', greyHair: 0.65 },
+  f_old3: { base: 'Professions/Business_Female_03', tex: 768, sex: 'f', style: 'old', greyHair: 0.6, shape: 0.01 },
+  // Children.
+  c_m1: { base: 'Children/Male_Child_01', tex: 768, sex: 'm', style: 'child' },
+  c_m2: { base: 'Children/Male_Child_02', tone: 'Children/Male_Child_01', tex: 768, sex: 'm', style: 'child' },
+  c_f1: { base: 'Children/Female_Child_01', tone: 'Children/Male_Child_01', tex: 768, sex: 'f', style: 'child', darkHairHead: true },
   // 롱패딩 (long padded coats): black is by far the most common, then cream and navy.
-  m_padding: { base: 'Adults/Male_Adult_04', head: ASIAN_M, skin: true, tex: 1024, sex: 'm', padding: { colour: [26, 27, 29], hem: 0.4 } },
-  f_padding: { base: 'Adults/Female_Adult_05', head: ASIAN_F_YOUNG, skin: true, tex: 1024, sex: 'f', padding: { colour: [24, 25, 27], hem: 0.34 } },
-  f_padding2: { base: 'Adults/Female_Adult_12', head: ASIAN_F_YOUNG, skin: true, tex: 1024, sex: 'f', padding: { colour: [206, 198, 182], hem: 0.36 } },
+  m_padding: { base: 'Adults/Male_Adult_04', head: ASIAN_M, skin: true, tex: 768, sex: 'm', padding: { colour: [26, 27, 29], hem: 0.4 } },
+  f_padding: { base: 'Adults/Female_Adult_05', head: ASIAN_F_YOUNG, skin: true, tex: 768, sex: 'f', padding: { colour: [24, 25, 27], hem: 0.34 } },
+  f_padding2: { base: 'Adults/Female_Adult_12', head: ASIAN_F_YOUNG, skin: true, tex: 768, sex: 'f', padding: { colour: [206, 198, 182], hem: 0.36 } },
 };
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
 
@@ -116,7 +140,8 @@ function loadAvatar(rel) {
     const k = n.endsWith('head') ? KIND.head : n.endsWith('opacity') ? KIND.hair : KIND.body;
     mat.fill(k, g.start, g.start + g.count);
   }
-  const bones = r.skeleton.bones;
+  // Children use a second Biped (Bip02_*): same bone set, normalise the prefix.
+  const bones = r.skeleton.bones.map((b) => ({ ...b, name: b.name.replace(/^Bip0\d_/, 'Bip01_') }));
   const gOf = bones.map((b) => BI[gameBone(b.name)]);
   const eyeBone = bones.map((b) => /_[LR]Eye$/.test(b.name));
   const bpos = Object.fromEntries(bones.map((b) => [b.name, [b.world[12] * 0.01, b.world[13] * 0.01, b.world[14] * 0.01]]));
@@ -256,6 +281,74 @@ function rgb2hsv(r, g, b) {
   return [(h * 60 + 360) % 360, mx > 0 ? d / mx : 0, mx / 255];
 }
 
+/** Low-pass of `val` over masked texels only (box blur of radius R, separable, normalised by coverage). */
+function maskedBlur(val, mask, W, H, R) {
+  const a = new Float32Array(W * H), m = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) if (mask[i]) { a[i] = val[i]; m[i] = 1; }
+  const pass = (src, w, h, stride, step) => {
+    const out = new Float32Array(src.length);
+    for (let line = 0; line < h; line++) {
+      const base = line * stride;
+      let acc = 0;
+      for (let k = -R; k <= R; k++) acc += k >= 0 && k < w ? src[base + k * step] : 0;
+      for (let x = 0; x < w; x++) {
+        out[base + x * step] = acc;
+        const add = x + R + 1, rem = x - R;
+        if (add < w) acc += src[base + add * step];
+        if (rem >= 0) acc -= src[base + rem * step];
+      }
+    }
+    return out;
+  };
+  const blur = (src) => {
+    const h1 = pass(src, W, H, W, 1);
+    // vertical: lines are columns
+    const out = new Float32Array(src.length);
+    for (let x = 0; x < W; x++) {
+      let acc = 0;
+      for (let k = -R; k <= R; k++) acc += k >= 0 && k < H ? h1[k * W + x] : 0;
+      for (let y = 0; y < H; y++) {
+        out[y * W + x] = acc;
+        const add = y + R + 1, rem = y - R;
+        if (add < H) acc += h1[add * W + x];
+        if (rem >= 0) acc -= h1[rem * W + x];
+      }
+    }
+    return out;
+  };
+  const sa = blur(a), sm = blur(m);
+  const low = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) low[i] = sm[i] > 0.5 ? sa[i] / sm[i] : val[i];
+  return low;
+}
+
+/**
+ * Remove baked lighting from skin: the photo textures carry broad shading
+ * (shadowed arms, darker neck sides). Keep pores and fine detail, flatten the
+ * low frequencies of lightness towards the region mean by `k`.
+ */
+function delight(img, mask, k, R) {
+  const W = img.w, H = img.h;
+  const L = new Float32Array(W * H), A = new Float32Array(W * H), B = new Float32Array(W * H);
+  let sum = 0, n = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!mask[i]) continue;
+    const l = rgb2lab(img.d[i * 4], img.d[i * 4 + 1], img.d[i * 4 + 2]);
+    L[i] = l[0]; A[i] = l[1]; B[i] = l[2];
+    sum += l[0];
+    n++;
+  }
+  if (!n) return 0;
+  const mean = sum / n;
+  const low = maskedBlur(L, mask, W, H, R);
+  for (let i = 0; i < W * H; i++) {
+    if (!mask[i]) continue;
+    const l = L[i] - k * (low[i] - mean);
+    img.d.set(lab2rgb(Math.min(100, Math.max(0, l)), A[i], B[i]), i * 4);
+  }
+  return n;
+}
+
 /** Coverage mask (texel -> 1) of the given triangles in an image's UV space (top-down rows). */
 function triMask(av, tris, img) {
   const uvs = new Float32Array(tris.length * 6);
@@ -325,11 +418,208 @@ function buildVariant(name, spec) {
       return id;
     };
   };
+  // Lower body from another avatar (same skeleton and bind pose): legs, feet and the
+  // trouser parts around the pelvis (side UV islands of the body texture).
+  const legsAv = spec.legs ? loadAvatar(spec.legs) : null;
+  const LEGB = new Set(['upperleg.L', 'lowerleg.L', 'foot.L', 'upperleg.R', 'lowerleg.R', 'foot.R'].map((b) => BI[b]));
+  const isLegTri = (av, t, side) => {
+    if (av.triKind[t] !== KIND.body) return false;
+    const b = dom(av.verts[av.tri[t * 3]]);
+    if (LEGB.has(b)) return true;
+    if (b !== BI.root && b !== BI.spineLow) return false;
+    let u = 0, w = 0;
+    for (let c = 0; c < 3; c++) {
+      u += av.verts[av.tri[t * 3 + c]].uv[0] / 3;
+      w += av.verts[av.tri[t * 3 + c]].uv[1] / 3;
+    }
+    return (u < side || u > 1 - side) && w > 0.5;
+  };
+  if (legsAv) for (let i = bodyTris.length - 1; i >= 0; i--) if (isLegTri(base, bodyTris[i], 0.31)) bodyTris.splice(i, 1);
+  // Head swap: stretch the donor's neck down inside the collar, then drop the base body's own
+  // neck skin above that line (two skins with two tones read as a band around the neck).
+  let neckMap = null;
+  if (donor && spec.dropNeck) {
+    const nj = base.bpos['Bip01_Neck'][1];
+    const collar = nj + spec.dropNeck;
+    const dLow = Math.min(...donor.verts.filter((v) => v.kind === KIND.head).map((v) => v.p[1]));
+    const top = nj + 0.02;
+    if (dLow > collar) neckMap = (y) => (y < top ? top - (top - y) * ((top - collar) / (top - dLow)) : y);
+    // Only skin triangles go (sampled from the body texture), never the shirt's collar.
+    const img = loadImg(base.prefix.bodyC, 512, 512);
+    const skinAt = (t) => {
+      let u = 0, w = 0;
+      for (let c = 0; c < 3; c++) {
+        u += base.verts[base.tri[t * 3 + c]].uv[0] / 3;
+        w += base.verts[base.tri[t * 3 + c]].uv[1] / 3;
+      }
+      const x = Math.min(511, Math.max(0, Math.floor(u * 512))), y = Math.min(511, Math.max(0, Math.floor((1 - w) * 512)));
+      const o = (y * 512 + x) * 4;
+      const l = rgb2lab(img.d[o], img.d[o + 1], img.d[o + 2]);
+      return l[1] > 7 && l[2] > 7 && l[0] < 80;
+    };
+    let dropped = 0;
+    const cut = collar + 0.01;
+    for (let i = bodyTris.length - 1; i >= 0; i--) {
+      const t = bodyTris[i];
+      const cyv = [0, 1, 2].reduce((acc, c) => acc + base.verts[base.tri[t * 3 + c]].p[1] / 3, 0);
+      if (cyv > cut && skinAt(t)) {
+        bodyTris.splice(i, 1);
+        dropped++;
+      }
+    }
+    console.log(`  ${name}: dropped ${dropped} base neck skin triangles above ${cut.toFixed(3)}`);
+    console.log(`  ${name}: donor neck ${dLow.toFixed(3)} stretched to collar ${collar.toFixed(3)}`);
+  }
   const rb = remap(base, 'base');
   for (const t of bodyTris) tris.push(rb(base.tri[t * 3]), rb(base.tri[t * 3 + 1]), rb(base.tri[t * 3 + 2]));
+  if (legsAv) {
+    const rl = remap(legsAv, 'legs');
+    for (let t = 0; t < legsAv.tri.length / 3; t++) if (isLegTri(legsAv, t, 0.34)) tris.push(rl(legsAv.tri[t * 3]), rl(legsAv.tri[t * 3 + 1]), rl(legsAv.tri[t * 3 + 2]));
+    spec._legsAv = legsAv;
+  }
   if (donor) {
     const rd = remap(donor, 'donor');
     for (let t = 0; t < donor.tri.length / 3; t++) if (isHeadTri(donor, t)) tris.push(rd(donor.tri[t * 3]), rd(donor.tri[t * 3 + 1]), rd(donor.tri[t * 3 + 2]));
+    if (neckMap) for (const v of verts) if (v.part === 'donor' && v.kind === KIND.head) v.p = [v.p[0], neckMap(v.p[1]), v.p[2]];
+  }
+  // Shirt surface: the source garment has a raised D-shaped front panel. Taubin smoothing
+  // (volume-preserving) of the recoloured garment's vertices takes the step out; edges where
+  // the garment meets skin stay fixed. Normals are rebuilt from the new surface.
+  if (spec.smoothGarment && spec.recolor?.length) {
+    const img = loadImg(base.prefix.bodyC, 512, 512);
+    const rc = spec.recolor[0];
+    const garmentTri = (t) => {
+      let u = 0, w = 0;
+      for (let c = 0; c < 3; c++) {
+        u += base.verts[base.tri[t * 3 + c]].uv[0] / 3;
+        w += base.verts[base.tri[t * 3 + c]].uv[1] / 3;
+      }
+      const x = Math.min(511, Math.max(0, Math.floor(u * 512))), y = Math.min(511, Math.max(0, Math.floor((1 - w) * 512)));
+      const o = (y * 512 + x) * 4;
+      const [h, sat] = rgb2hsv(img.d[o], img.d[o + 1], img.d[o + 2]);
+      return h >= rc.hue[0] && h <= rc.hue[1] && sat >= rc.minSat * 0.7;
+    };
+    // Nodes = welded positions of base-part vertices.
+    const nodeOf = new Map();
+    const nodes = [];
+    const vnode = new Int32Array(verts.length).fill(-1);
+    verts.forEach((v, i) => {
+      if (v.part !== 'base') return;
+      const k = v.p.map((c) => Math.round(c * 5000)).join(',');
+      let n = nodeOf.get(k);
+      if (n === undefined) {
+        n = nodes.length;
+        nodeOf.set(k, n);
+        nodes.push({ p: v.p.slice(), nb: new Set(), garment: 0, other: 0, verts: [] });
+      }
+      nodes[n].verts.push(i);
+      vnode[i] = n;
+    });
+    // Classify triangles (base body only) and build adjacency.
+    let tb = 0;
+    for (const t of bodyTris) {
+      const g = garmentTri(t) ? 1 : 0;
+      const ids = [0, 1, 2].map((c) => nodeOf.get(base.verts[base.tri[t * 3 + c]].p.map((q) => Math.round(q * 5000)).join(',')));
+      if (ids.some((x) => x === undefined)) continue;
+      for (const a of ids) {
+        if (g) nodes[a].garment++;
+        else nodes[a].other++;
+        for (const b of ids) if (a !== b) nodes[a].nb.add(b);
+      }
+      tb++;
+    }
+    const free = nodes.map((n) => n.garment > 0 && n.other === 0);
+    const step = (lam) => {
+      const np = nodes.map((n) => n.p.slice());
+      nodes.forEach((n, i) => {
+        if (!free[i] || !n.nb.size) return;
+        const c = [0, 0, 0];
+        for (const j of n.nb) for (let k = 0; k < 3; k++) c[k] += nodes[j].p[k] / n.nb.size;
+        for (let k = 0; k < 3; k++) np[i][k] = n.p[k] + lam * (c[k] - n.p[k]);
+      });
+      nodes.forEach((n, i) => (n.p = np[i]));
+    };
+    for (let it = 0; it < spec.smoothGarment; it++) {
+      step(0.55);
+      step(-0.58);
+    }
+    // Face normals -> node normals for moved nodes.
+    const acc = nodes.map(() => [0, 0, 0]);
+    for (let t = 0; t < tris.length; t += 3) {
+      const ns = [tris[t], tris[t + 1], tris[t + 2]].map((i) => vnode[i]);
+      if (ns.some((x) => x < 0)) continue;
+      const [a, b, c] = ns.map((i) => nodes[i].p);
+      const fn = v3.cross(v3.sub(b, a), v3.sub(c, a));
+      for (const i of ns) acc[i] = v3.add(acc[i], fn);
+    }
+    let moved = 0;
+    nodes.forEach((n, i) => {
+      if (!free[i]) return;
+      const nn = v3.norm(acc[i]);
+      for (const vi of n.verts) {
+        verts[vi].p = n.p.slice();
+        if (v3.dot(nn, verts[vi].n) > 0) verts[vi].n = nn;
+        else verts[vi].n = v3.scale(nn, -1);
+      }
+      moved++;
+    });
+    console.log(`  ${name}: garment surface smoothed (${moved} nodes, ${tb} triangles, ${spec.smoothGarment} Taubin passes)`);
+  }
+  // Smooth hard normal creases of garment panels (vertices split only by normal):
+  // same position, same part, within 50 degrees -> one shared normal.
+  {
+    const groups = new Map();
+    verts.forEach((v, i) => {
+      if (v.kind !== KIND.body) return;
+      const k = `${v.part}|${v.p.map((c) => Math.round(c * 5000)).join(',')}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(i);
+    });
+    let n = 0;
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const a = verts[g[0]].n;
+      if (!g.every((i) => v3.dot(verts[i].n, a) > 0.64)) continue;
+      const m = v3.norm(g.reduce((acc, i) => v3.add(acc, verts[i].n), [0, 0, 0]));
+      for (const i of g) verts[i].n = m;
+      n += g.length;
+    }
+    console.log(`  ${name}: smoothed ${n} split normals`);
+  }
+  // Head swap seam: snap donor-head vertices onto coincident body vertices and share
+  // normals, so the join does not read as a line around the neck.
+  if (donor) {
+    const key = (p) => `${Math.round(p[0] * 200)},${Math.round(p[1] * 200)},${Math.round(p[2] * 200)}`;
+    const grid = new Map();
+    verts.forEach((v, i) => {
+      if (v.part !== 'base') return;
+      const k = key(v.p);
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(i);
+    });
+    let welded = 0;
+    for (const v of verts) {
+      if (v.part !== 'donor') continue;
+      let best = -1, bd = 0.008 * 0.008;
+      const [gx, gy, gz] = v.p.map((c) => Math.round(c * 200));
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        for (const j of grid.get(`${gx + dx},${gy + dy},${gz + dz}`) ?? []) {
+          const q = verts[j].p;
+          const d = (q[0] - v.p[0]) ** 2 + (q[1] - v.p[1]) ** 2 + (q[2] - v.p[2]) ** 2;
+          if (d < bd) { bd = d; best = j; }
+        }
+      }
+      if (best >= 0) {
+        const b = verts[best];
+        const n = v3.norm(v3.add(v.n, b.n));
+        v.p = b.p.slice();
+        v.n = n;
+        b.n = n;
+        v.skin = b.skin;
+        welded++;
+      }
+    }
+    console.log(`  ${name}: head seam welded ${welded} vertices`);
   }
   // Feet on y = 0.
   let minY = Infinity;
@@ -362,16 +652,51 @@ function buildVariant(name, spec) {
   }
   const pivot = BONES.map((b) => defs[b][0]);
 
+  // Body build: move skin and clothes along their normals (belly and waist most, limbs less).
+  if (spec.shape) {
+    const pel = bp('Pelvis'), chestP = bp('Spine2');
+    const TORSO = new Set(['root', 'spineLow', 'spineMid', 'chest'].map((b) => BI[b]));
+    const THIGH = new Set(['upperleg.L', 'upperleg.R'].map((b) => BI[b]));
+    const SHIN = new Set(['lowerleg.L', 'lowerleg.R'].map((b) => BI[b]));
+    const ARM = new Set(['upperarm.L', 'upperarm.R', 'lowerarm.L', 'lowerarm.R', 'clavicle.L', 'clavicle.R'].map((b) => BI[b]));
+    let n = 0;
+    for (const v of verts) {
+      if (v.kind !== KIND.body || v.coat) continue;
+      const b = dom(v);
+      let w = 0;
+      if (TORSO.has(b)) {
+        // Belly: front, between the hips and the chest.
+        const yb = Math.max(0, 1 - Math.abs(v.p[1] - (pel[1] + 0.12)) / Math.max(0.1, chestP[1] - pel[1]));
+        w = 0.6 + 1.1 * yb * Math.max(0, v.n[2]) + 0.3 * yb;
+      } else if (THIGH.has(b)) w = 0.75;
+      else if (SHIN.has(b)) w = 0.3;
+      else if (ARM.has(b)) w = 0.45;
+      if (!w) continue;
+      v.p = v3.add(v.p, v3.scale(v.n, spec.shape * w));
+      n++;
+    }
+    console.log(`  ${name}: build ${spec.shape > 0 ? '+' : ''}${(spec.shape * 100).toFixed(1)} cm on ${n} vertices`);
+  }
+  // Softer resting face: lift the mouth corners a little and relax the inner brows
+  // (a frown lowers and pulls them together), like a light sculpt pass.
+  if (spec.soften) softenFace(verts, spec.soften, donor ? 'donor' : 'base');
   // Long padded coat (adds its own vertices with coat-page UVs, removes hidden body triangles).
   if (spec.padding) spec._coat = addPadding(verts, tris, (b) => defs[b][0], spec.padding);
   // Atlas UVs. Rows from the top: [coat page P] body page S, head + hair S/2 (KTX2 row 0 = v 0).
   // Without a coat: body v 1/3..1, head u 0..1/2 v 0..1/3, hair u 1/2..1 v 0..1/3.
   const Sx = spec.tex;
-  const P = spec.padding ? Sx / 4 : 0;
+  // Extra page strip above the body page: legs donor texture (S/2 x S/2, left half) and/or coat.
+  const P = spec.legs ? Sx / 2 : spec.padding ? Sx / 4 : 0;
   const Hx = Sx * 1.5 + P;
   for (const v of verts) {
     if (v.coat) {
       v.auv = [v.auv[0], (Sx * 1.5 + Math.min(1, Math.max(0, v.auv[1])) * P) / Hx];
+      continue;
+    }
+    if (v.part === 'legs') {
+      const u = Math.min(1, Math.max(0, v.uv[0]));
+      const w = Math.min(1, Math.max(0, v.uv[1]));
+      v.auv = [u * 0.5, (Sx * 1.5 + w * P) / Hx];
       continue;
     }
     const u = Math.min(1, Math.max(0, v.uv[0]));
@@ -379,9 +704,58 @@ function buildVariant(name, spec) {
     v.auv = v.kind === KIND.body ? [u, ((0.5 + w) * Sx) / Hx] : v.kind === KIND.head ? [u / 2, (w * 0.5 * Sx) / Hx] : [0.5 + u / 2, (w * 0.5 * Sx) / Hx];
   }
 
-  if (SKIP_TEX) return { name, verts, tris, pivot, defs, colour: null, normal: null, W: 0, H: 0, sex: spec.sex ?? 'm' };
+  if (SKIP_TEX) return { name, verts, tris, pivot, defs, colour: null, normal: null, W: 0, H: 0, sex: spec.sex ?? 'm', style: spec.style ?? 'adult' };
   const { colour, normal, W, H } = paintAtlas(name, spec, base, donor, bodyTris, nT, S, T);
-  return { name, verts, tris, pivot, defs, colour, normal, W, H, sex: spec.sex ?? 'm' };
+  return { name, verts, tris, pivot, defs, colour, normal, W, H, sex: spec.sex ?? 'm', style: spec.style ?? 'adult' };
+}
+
+/** Face landmarks from the eyeball vertices; small Gaussian displacements. */
+function softenFace(verts, k, part) {
+  const eyes = verts.filter((v) => v.eye && v.part === part);
+  if (eyes.length < 10) return;
+  const cx = eyes.reduce((s, v) => s + v.p[0], 0) / eyes.length;
+  const L = eyes.filter((v) => v.p[0] > cx), R = eyes.filter((v) => v.p[0] <= cx);
+  const mean = (a) => [0, 1, 2].map((c) => a.reduce((s, v) => s + v.p[c], 0) / a.length);
+  const eL = mean(L), eR = mean(R);
+  const ey = (eL[1] + eR[1]) / 2;
+  const ez = Math.max(eL[2], eR[2]);
+  const iod = Math.abs(eL[0] - eR[0]); // inter-ocular distance (~6.3 cm)
+  const face = verts.filter((v) => v.part === part && v.kind === KIND.head && !v.eye);
+  const front = (x, y) => {
+    // Surface point of the face nearest to (x, y) in front view.
+    let best = null, bd = Infinity;
+    for (const v of face) {
+      const d = (v.p[0] - x) ** 2 + (v.p[1] - y) ** 2 - v.p[2] * 1e-3;
+      if (v.p[2] > ez - 0.04 && d < bd) { bd = d; best = v.p; }
+    }
+    return best;
+  };
+  const moves = [];
+  for (const sx of [-1, 1]) {
+    const mc = front(cx + sx * iod * 0.42, ey - iod * 1.2); // mouth corner
+    if (mc) moves.push({ c: mc, r: iod * 0.22, d: [sx * 0.0008, 0.0026, -0.0006] });
+    const cheek = front(cx + sx * iod * 0.6, ey - iod * 0.75); // cheek lifts with a smile
+    if (cheek) moves.push({ c: cheek, r: iod * 0.35, d: [0, 0.0012, 0.0006] });
+    const brow = front(cx + sx * iod * 0.22, ey + iod * 0.36); // inner brow
+    if (brow) moves.push({ c: brow, r: iod * 0.2, d: [sx * 0.0012, 0.002, 0] });
+  }
+  let n = 0;
+  for (const v of face) {
+    let dx = 0, dy = 0, dz = 0;
+    for (const m of moves) {
+      const d2 = (v.p[0] - m.c[0]) ** 2 + (v.p[1] - m.c[1]) ** 2 + (v.p[2] - m.c[2]) ** 2;
+      const w = Math.exp(-d2 / (m.r * m.r));
+      if (w < 0.01) continue;
+      dx += m.d[0] * w * k;
+      dy += m.d[1] * w * k;
+      dz += m.d[2] * w * k;
+    }
+    if (dx || dy || dz) {
+      v.p = [v.p[0] + dx, v.p[1] + dy, v.p[2] + dz];
+      n++;
+    }
+  }
+  console.log(`  soften: ${n} face vertices (iod ${(iod * 100).toFixed(1)} cm)`);
 }
 
 /** Texture edits (skin tone, recolour, East Asian colouring) and the packed atlas of one variant. */
@@ -404,12 +778,85 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
       const [h, sat] = rgb2hsv(bodyC.d[i * 4], bodyC.d[i * 4 + 1], bodyC.d[i * 4 + 2]);
       if (h >= rc.hue[0] && h <= rc.hue[1] && sat >= rc.minSat) sel.push(i);
     }
-    const Y = sel.map((i) => 0.2126 * bodyC.d[i * 4] + 0.7152 * bodyC.d[i * 4 + 1] + 0.0722 * bodyC.d[i * 4 + 2]).sort((x, y) => x - y);
-    const hi = Y[Math.floor(Y.length * 0.9)] || 1;
+    // Take in the panel seams and edge texels next to the selection (within the body mask).
+    {
+      const inSel = new Uint8Array(T * T);
+      for (const i of sel) inSel[i] = 1;
+      for (let pass = 0; pass < 6; pass++) {
+        const add = [];
+        for (let i = 0; i < T * T; i++) {
+          if (inSel[i] || !bodyMaskAll[i]) continue;
+          const x = i % T, y = (i / T) | 0;
+          if ((x > 0 && inSel[i - 1]) || (x < T - 1 && inSel[i + 1]) || (y > 0 && inSel[i - T]) || (y < T - 1 && inSel[i + T])) {
+            const [, sat, val] = rgb2hsv(bodyC.d[i * 4], bodyC.d[i * 4 + 1], bodyC.d[i * 4 + 2]);
+            const lab = rgb2lab(bodyC.d[i * 4], bodyC.d[i * 4 + 1], bodyC.d[i * 4 + 2]);
+            // Not skin (warm chroma): seam stitching, grey edges, shadowed folds.
+            if (!(lab[1] > 8 && lab[2] > 8 && sat > 0.15) || val < 0.25) add.push(i);
+          }
+        }
+        for (const i of add) {
+          inSel[i] = 1;
+          sel.push(i);
+        }
+      }
+    }
+    // Keep folds and weave (high frequencies) but not the original two-tone panels:
+    // lightness relative to its own neighbourhood, so the garment comes out one colour.
+    const Yv = new Float32Array(T * T);
+    const selM = new Uint8Array(T * T);
     for (const i of sel) {
-      const y = 0.2126 * bodyC.d[i * 4] + 0.7152 * bodyC.d[i * 4 + 1] + 0.0722 * bodyC.d[i * 4 + 2];
-      const k = Math.min(1.04, Math.pow(y / hi, 0.65));
+      selM[i] = 1;
+      Yv[i] = 0.2126 * bodyC.d[i * 4] + 0.7152 * bodyC.d[i * 4 + 1] + 0.0722 * bodyC.d[i * 4 + 2];
+    }
+    // Two-tone source panels: split the selection at the valley between the two lightness
+    // modes and flatten each panel against its own neighbourhood (one blur across both
+    // leaves a halo along the panel edge).
+    const hist = new Float64Array(256);
+    for (const i of sel) hist[Math.min(255, Math.round(Yv[i]))]++;
+    const sm = (k) => { let a = 0; for (let d = -6; d <= 6; d++) a += hist[Math.min(255, Math.max(0, k + d))]; return a; };
+    let peak1 = 0;
+    for (let k = 0; k < 256; k++) if (sm(k) > sm(peak1)) peak1 = k;
+    let peak2 = -1;
+    for (let k = 0; k < 256; k++) if (Math.abs(k - peak1) > 25 && (peak2 < 0 || sm(k) > sm(peak2))) peak2 = k;
+    let cutY = 999;
+    if (peak2 >= 0 && sm(peak2) > sm(peak1) * 0.15) {
+      const [lo, hi] = peak1 < peak2 ? [peak1, peak2] : [peak2, peak1];
+      cutY = lo;
+      for (let k = lo; k <= hi; k++) if (sm(k) < sm(cutY)) cutY = k;
+    }
+    const lowY = new Float32Array(T * T);
+    for (const side of [0, 1]) {
+      const m = new Uint8Array(T * T);
+      for (const i of sel) if ((Yv[i] >= cutY ? 1 : 0) === side) m[i] = 1;
+      const b = maskedBlur(Yv, m, T, T, 20);
+      for (const i of sel) if (m[i]) lowY[i] = b[i];
+    }
+    if (cutY < 999) console.log(`  ${name}: garment panels split at Y=${cutY}`);
+    for (const i of sel) {
+      const k = Math.min(1.06, Math.max(0.55, Math.pow(Yv[i] / Math.max(1, lowY[i]), 0.9) * 0.97));
       for (let c = 0; c < 3; c++) bodyC.d[i * 4 + c] = Math.min(255, Math.round(rc.to[c] * k));
+      // One fabric: one sheen (the source panels had different specular levels).
+      for (let c = 0; c < 3; c++) bodyS.d[i * 4 + c] = 46;
+    }
+    if (rc.rib) {
+      // Ribbed knit: vertical ribs (about 3 mm) over a damped copy of the original folds;
+      // hides the sewn panel lines of the source garment.
+      const selM = new Uint8Array(T * T);
+      const nx = new Float32Array(T * T), ny = new Float32Array(T * T);
+      for (const i of sel) {
+        selM[i] = 1;
+        nx[i] = bodyN.d[i * 4] - 128;
+        ny[i] = bodyN.d[i * 4 + 1] - 128;
+      }
+      // Folds stay (blurred a little so thin seam lines go), ribs on top.
+      const fx = maskedBlur(nx, selM, T, T, 4), fy = maskedBlur(ny, selM, T, T, 4);
+      for (const i of sel) {
+        const x = i % T;
+        const o = i * 4;
+        const rib = Math.sin((2 * Math.PI * x) / rc.rib);
+        bodyN.d[o] = Math.round(Math.min(255, Math.max(0, 128 + 26 * rib + fx[i] * 0.7)));
+        bodyN.d[o + 1] = Math.round(Math.min(255, Math.max(0, 128 + fy[i] * 0.7)));
+      }
     }
     console.log(`  ${name}: recolour ${(sel.length / 1e3).toFixed(0)}k texels`);
   }
@@ -473,18 +920,34 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
       const okL = l[0] > src.mu[0] - 4 * src.sd[0] - 18 && l[0] < src.mu[0] + 3 * src.sd[0] + 12;
       if (okL && da * da + db * db < 9) m[i] = 1;
     }
-    // Closing fills hair and freckles; opening removes specks on garments.
+    // Closing fills hair and freckles; opening removes specks on garments; a final grow
+    // reaches the UV island edges (no light seams under mipmapping).
     m = morph(morph(m, 3, true), 3, false);
-    m = morph(morph(m, 1, false), 1, true);
+    m = morph(m, 4, true);
     let moved = 0;
     for (let i = 0; i < T * T; i++) {
       if (!m[i] || !region[i]) continue;
       const l = rgb2lab(img.d[i * 4], img.d[i * 4 + 1], img.d[i * 4 + 2]);
-      const o = [0, 1, 2].map((c) => (l[c] - src.mu[c]) * Math.min(1.6, dst.sd[c] / src.sd[c]) + dst.mu[c]);
+      const o = [0, 1, 2].map((c) => (l[c] - src.mu[c]) * Math.min(c === 0 ? 1.15 : 0.9, dst.sd[c] / src.sd[c]) + dst.mu[c]);
       img.d.set(lab2rgb(o[0], o[1], o[2]), i * 4);
       moved++;
     }
     console.log(`  ${name}: ${label} skin ${src.mu.map((v) => v.toFixed(0))}±${src.sd.map((v) => v.toFixed(0))} -> ${dst.mu.map((v) => v.toFixed(0))}, ${(moved / 1e3).toFixed(0)}k texels`);
+    return m;
+  };
+  /** Skin texels of a region (same chroma test as moveSkin, without moving them). */
+  const skinOf = (img, region, st) => {
+    let m = new Uint8Array(T * T);
+    for (let i = 0; i < T * T; i++) {
+      if (!region[i]) continue;
+      const l = rgb2lab(img.d[i * 4], img.d[i * 4 + 1], img.d[i * 4 + 2]);
+      const da = (l[1] - st.mu[1]) / (st.sd[1] + 2), db = (l[2] - st.mu[2]) / (st.sd[2] + 2);
+      if (l[0] > st.mu[0] - 4 * st.sd[0] - 18 && l[0] < st.mu[0] + 3 * st.sd[0] + 12 && da * da + db * db < 9) m[i] = 1;
+    }
+    m = morph(morph(m, 3, true), 3, false);
+    const g = morph(m, 4, true);
+    for (let i = 0; i < T * T; i++) g[i] = g[i] && region[i] ? 1 : 0;
+    return g;
   };
   const toneRef = spec.tone ? loadAvatar(spec.tone) : null;
   const skinRef = donor && spec.skin ? donor : toneRef;
@@ -520,9 +983,97 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
       console.log(`  ${name}: irises ${(iris / 1e3).toFixed(1)}k texels, hair darkened`);
     }
   }
+  if (spec.darkHairHead) {
+    // Blonde hair painted in the head texture itself (no hair cards): dye it near-black.
+    let n = 0;
+    for (let i = 0; i < headC.w * headC.h; i++) {
+      const [h, sat, val] = rgb2hsv(headC.d[i * 4], headC.d[i * 4 + 1], headC.d[i * 4 + 2]);
+      if (h < 34 || h > 62 || sat < 0.2 || val < 0.35) continue;
+      const k = Math.pow(val, 1.4) * 0.4;
+      headC.d.set([Math.round(255 * k * 0.5 + 8), Math.round(255 * k * 0.45 + 7), Math.round(255 * k * 0.4 + 6)], i * 4);
+      n++;
+    }
+    console.log(`  ${name}: hair in head texture dyed ${(n / 1e3).toFixed(0)}k texels`);
+  }
+  if (spec.greyHair) {
+    // Grey to white hair, strand contrast kept.
+    const g = spec.greyHair;
+    for (let i = 0; i < hairC.w * hairC.h; i++) {
+      if (hairC.d[i * 4 + 3] < 8) continue;
+      const y = 0.2126 * hairC.d[i * 4] + 0.7152 * hairC.d[i * 4 + 1] + 0.0722 * hairC.d[i * 4 + 2];
+      const v = Math.min(255, 70 + y * 0.9);
+      for (let c = 0; c < 3; c++) hairC.d[i * 4 + c] = Math.round(hairC.d[i * 4 + c] * (1 - g) + v * (c === 2 ? 1.02 : 1) * g);
+    }
+  }
+
+  // ---------------------------------------------------------------- baked light out of the skin
+  {
+    const st = skinStats(base, bodyC);
+    const bodySkin = skinOf(bodyC, bodyMaskAll, st);
+    const nb = delight(bodyC, bodySkin, 0.75, 40);
+    // Face and neck of the head texture: flatten less (keep the face's own form).
+    const hTris = [];
+    for (let t = 0; t < headSrc.tri.length / 3; t++) if (headSrc.triKind[t] === KIND.head && !headSrc.verts[headSrc.tri[t * 3]].eye) hTris.push(t);
+    const hMask = triMask(headSrc, hTris, headC);
+    const hs = labStats(headC, hMask);
+    const headSkin = skinOf(headC, hMask, { mu: hs.mu, sd: hs.sd.map((v) => v * 0.6 + 1) });
+    const nh = delight(headC, headSkin, 0.45, 24);
+    // The head textures darken their lowest neck strip (blend zone for their own body):
+    // bring it to the neck skin just above, so no band shows at the collar.
+    {
+      const nj = headSrc.bpos['Bip01_Neck'][1];
+      const cy = (t) => (headSrc.verts[headSrc.tri[t * 3]].p[1] + headSrc.verts[headSrc.tri[t * 3 + 1]].p[1] + headSrc.verts[headSrc.tri[t * 3 + 2]].p[1]) / 3;
+      const lowM = triMask(headSrc, hTris.filter((t) => cy(t) < nj + 0.01), headC);
+      const upM = triMask(headSrc, hTris.filter((t) => cy(t) > nj + 0.03 && cy(t) < nj + 0.075), headC);
+      for (let i = 0; i < T * T; i++) {
+        lowM[i] = lowM[i] && headSkin[i] ? 1 : 0;
+        upM[i] = upM[i] && headSkin[i] ? 1 : 0;
+      }
+      const a = labStats(headC, lowM), b = labStats(headC, upM);
+      if (a.n > 50 && b.n > 50) {
+        for (let i = 0; i < T * T; i++) {
+          if (!lowM[i]) continue;
+          const l = rgb2lab(headC.d[i * 4], headC.d[i * 4 + 1], headC.d[i * 4 + 2]);
+          headC.d.set(lab2rgb(l[0] - a.mu[0] + b.mu[0], l[1] - a.mu[1] + b.mu[1], l[2] - a.mu[2] + b.mu[2]), i * 4);
+        }
+        console.log(`  ${name}: lower neck ${a.mu.map((v) => v.toFixed(0))} -> ${b.mu.map((v) => v.toFixed(0))}`);
+      }
+    }
+    // Head swap: the body's own neck under the new head takes the head's neck colour.
+    if (donor) {
+      const neckY = base.bpos['Bip01_Neck'][1] - 0.05;
+      const neckBody = bodyTris.filter((t) => base.triKind[t] === KIND.body && [0, 1, 2].every((c) => base.verts[base.tri[t * 3 + c]].p[1] > neckY));
+      const nm = triMask(base, neckBody, bodyC);
+      const nmSkin = new Uint8Array(T * T);
+      for (let i = 0; i < T * T; i++) nmSkin[i] = nm[i] && bodySkin[i] ? 1 : 0;
+      const dTris = hTris.filter((t) => dom(headSrc.verts[headSrc.tri[t * 3]]) === BI.neck);
+      const dm = triMask(headSrc, dTris, headC);
+      for (let i = 0; i < T * T; i++) dm[i] = dm[i] && headSkin[i] ? 1 : 0;
+      const dst = labStats(headC, dm);
+      const src = labStats(bodyC, nmSkin);
+      if (src.n > 50 && dst.n > 50) {
+        for (let i = 0; i < T * T; i++) {
+          if (!nmSkin[i]) continue;
+          const l = rgb2lab(bodyC.d[i * 4], bodyC.d[i * 4 + 1], bodyC.d[i * 4 + 2]);
+          const o = [0, 1, 2].map((c) => (l[c] - src.mu[c]) * Math.min(1, dst.sd[c] / src.sd[c]) + dst.mu[c]);
+          bodyC.d.set(lab2rgb(o[0], o[1], o[2]), i * 4);
+        }
+      }
+      console.log(`  ${name}: neck matched to head (${src.n} texels)`);
+    }
+    console.log(`  ${name}: de-lit skin body ${(nb / 1e3).toFixed(0)}k, head ${(nh / 1e3).toFixed(0)}k texels`);
+  }
+
+  // Pad the UV islands with their own edge colours (untouched source texels outside the
+  // islands would bleed in as light lines under mipmapping).
+  {
+    const cov = triMask(base, bodyTris.filter((t) => base.triKind[t] === KIND.body), bodyC);
+    dilate(bodyC.d, cov, T, 12);
+    dilate(bodyS.d, cov, T, 12);
+  }
 
   // ---------------------------------------------------------------- atlas
-  const P = spec.padding ? S / 4 : 0;
+  const P = spec.legs ? S / 2 : spec.padding ? S / 4 : 0;
   const W = S, H = (S * 3) / 2 + P;
   const colour = new Uint8Array(W * H * 4);
   const normal = new Uint8Array(W * H * 4);
@@ -555,10 +1106,31 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
   put(normal, bodyN, 0, P, W, S, (c, x, y) => [c[0], c[1], bS(x, y, W, S), 255]);
   put(normal, headN, 0, P + S, W / 2, S / 2, (c, x, y) => [c[0], c[1], hS(x, y, W / 2, S / 2), 255]);
   put(normal, blankImg(4, 4, [128, 128, 40, 255]), W / 2, P + S, W / 2, S / 2, (c) => c);
-  if (P) {
+  if (P && spec.padding && !spec.legs) {
     const { C, N } = paintCoat(W, P, spec.padding.colour, spec._coat);
     colour.set(C, 0);
     normal.set(N, 0);
+  }
+  if (P && spec._legsAv) {
+    const la = spec._legsAv;
+    const lc = loadImg(la.prefix.bodyC, T, T), ln = loadImg(la.prefix.bodyN, T, T), ls = loadImg(la.prefix.bodyS, T, T);
+    const rc = spec.legsRecolor;
+    if (rc) {
+      // Re-dye the jeans, keeping the wash and seams.
+      let n = 0;
+      for (let i = 0; i < T * T; i++) {
+        const [h, sat] = rgb2hsv(lc.d[i * 4], lc.d[i * 4 + 1], lc.d[i * 4 + 2]);
+        if (h < rc.hue[0] || h > rc.hue[1] || sat < rc.minSat) continue;
+        const y = 0.2126 * lc.d[i * 4] + 0.7152 * lc.d[i * 4 + 1] + 0.0722 * lc.d[i * 4 + 2];
+        const k = Math.pow(y / 128, 0.85);
+        for (let c = 0; c < 3; c++) lc.d[i * 4 + c] = Math.min(255, Math.round(rc.to[c] * k));
+        n++;
+      }
+      console.log(`  ${name}: jeans re-dyed ${(n / 1e3).toFixed(0)}k texels`);
+    }
+    const lS = specOf(ls);
+    put(colour, lc, 0, 0, W / 2, P, (c) => [c[0], c[1], c[2], 255]);
+    put(normal, ln, 0, 0, W / 2, P, (c, x, y) => [c[0], c[1], lS(x, y, W / 2, P), 255]);
   }
   // Flip rows (KTX2 first row = v 0).
   const flip = (d) => {
@@ -646,7 +1218,7 @@ for (const [name, spec] of Object.entries(VARIANTS)) {
     writeFileSync(join(TEX, nName), encode(b.normal, b.W, b.H, false, true));
   }
   header.variants[name] = {
-    verts: nv, sex: b.sex, pivots: b.pivot.flat(),
+    verts: nv, sex: b.sex, style: spec.style ?? 'adult', pivots: b.pivot.flat(),
     defs: BONES.flatMap((bn) => [...b.defs[bn][1], ...b.defs[bn][2]]),
     pos: push(pos), nrm: push(nrm), uv: push(uv), skin: push(sk), weight: push(sw),
     lods: lods.map((l) => ({ count: l.length, idx: push(new Uint16Array(l)) })),

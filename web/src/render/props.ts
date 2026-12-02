@@ -215,9 +215,11 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
       uniform float uNight;
       varying vec2 vUv;
       void main() {
+        // Light that scales with the surface albedo (blend: dst + dst * src): a lamp lights the
+        // pavement, it does not lay a glowing disc over it. Seoul street lamps are white LED.
         float r = length(vUv - 0.5) * 2.0;
-        float a = pow(max(1.0 - r, 0.0), 2.0) * uNight * 0.3;
-        vec3 c = vec3(1.0, 0.8, 0.55) * a;
+        float a = pow(max(1.0 - r, 0.0), 1.7) * (0.75 + 0.25 * smoothstep(0.6, 0.0, r)) * uNight * 3.4;
+        vec3 c = vec3(1.0, 0.95, 0.86) * a;
         #ifdef USE_FOG
           float fogF = smoothstep(fogNear, fogFar, vFogDepth);
           c *= 1.0 - fogF;
@@ -228,12 +230,15 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
     fog: true,
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.DstColorFactor,
+    blendDst: THREE.OneFactor,
   });
   lm.uniforms.uNight = night;
   const pools = new THREE.InstancedMesh(lg, lm, Math.max(1, nL));
   for (let i = 0; i < nL; i++) {
-    m.compose(new THREE.Vector3(lp[i * 2], 0.115, lp[i * 2 + 1]), new THREE.Quaternion(), new THREE.Vector3(10, 1, 10));
+    m.compose(new THREE.Vector3(lp[i * 2], 0.17, lp[i * 2 + 1]), new THREE.Quaternion(), new THREE.Vector3(14, 1, 14));
     pools.setMatrixAt(i, m);
   }
   pools.count = nL;

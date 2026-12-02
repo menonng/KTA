@@ -228,7 +228,8 @@ impl Player {
             mv[1] -= right[1];
         }
         let l = (mv[0] * mv[0] + mv[1] * mv[1]).sqrt();
-        let speed = if bits & input::RUN != 0 { 5.2 } else { 1.8 };
+        // Natural paces of the walk and run clips (no hurried steps): 1.55 m/s walk, 3.6 m/s run.
+        let speed = if bits & input::RUN != 0 { 3.6 } else { 1.55 };
         let target = if l > 1e-4 { [mv[0] / l * speed, mv[1] / l * speed] } else { [0.0, 0.0] };
         let k = (dt * 10.0).min(1.0);
         self.vel[0] += (target[0] - self.vel[0]) * k;
@@ -344,6 +345,13 @@ impl Crowd {
 
     pub fn len(&self) -> usize {
         self.agents.len()
+    }
+
+    /// Scale one pedestrian's walking pace (age and build: older people walk slower).
+    pub fn scale_speed(&mut self, i: usize, f: f32) {
+        if let Some(a) = self.agents.get_mut(i) {
+            a.speed *= f.clamp(0.4, 1.5);
+        }
     }
 
     /// Put agent `i` on a random walkway point 40..150 m from `c` (keeps it if none is found).

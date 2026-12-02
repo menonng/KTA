@@ -124,6 +124,7 @@ async function boot() {
   scene.add(fill);
   // People: the protagonist and the crowd (MakeHuman bodies + CMU motion capture).
   const people = new People(await loadHumans(renderer), game.crowd_count());
+  game.set_crowd_speeds(people.speedOf);
   scene.add(people.group);
 
   const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };

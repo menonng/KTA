@@ -81,6 +81,10 @@ export class Game {
      */
     roads_desc(): Uint32Array;
     /**
+     * Pace factors per pedestrian (same order as the crowd).
+     */
+    set_crowd_speeds(f: Float32Array | number[]): void;
+    /**
      * Moving vehicles for player collision: x, z, yaw, half width, half length per car.
      */
     set_movers(a: Float32Array | number[]): void;
@@ -175,6 +179,7 @@ export interface InitOutput {
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
     readonly game_roads_desc: (a: number) => [number, number];
+    readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];

@@ -14,7 +14,7 @@ const variants = {};
 for (const [name, v] of Object.entries(header.variants)) {
   const pivot = BONES.map((_, i) => v.pivots.slice(i * 3, i * 3 + 3));
   const defs = Object.fromEntries(BONES.map((b, i) => [b, [pivot[i], v.defs.slice(i * 6, i * 6 + 3), v.defs.slice(i * 6 + 3, i * 6 + 6)]]));
-  variants[name] = { pivot, defs };
+  variants[name] = { pivot, defs, sex: v.sex, style: v.style ?? 'adult' };
 }
 const { clips, buffer } = buildClips(process.env.CMU, variants, header.fps);
 header.clips = clips;

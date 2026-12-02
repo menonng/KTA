@@ -23,7 +23,19 @@ export interface CarPart {
   mat: THREE.Material;
   tint: boolean;
   shadow: boolean;
+  /** Wheels: rotate about their hubs by the per-instance aSpin attribute. */
+  spin?: boolean;
 }
+
+/** Wheel pieces of the vehicle being built (each carries its hub as aHub = (y, z)). */
+let WHEELS: THREE.BufferGeometry[] = [];
+const hub = (g: THREE.BufferGeometry, y: number, z: number) => {
+  const n = g.getAttribute('position').count;
+  const a = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) a.set([y, z], i * 2);
+  g.setAttribute('aHub', new THREE.BufferAttribute(a, 2));
+  WHEELS.push(g);
+};
 
 interface Spec {
   L: number;
@@ -137,24 +149,24 @@ function wheel(x: number, z: number, r: number, tw: number, side: number, trim: 
     [0.6, -0.5], [0.86, -0.5], [0.96, -0.42], [1.0, -0.22], [1.0, 0.22], [0.96, 0.42], [0.86, 0.5], [0.6, 0.5],
   ].map(([a, b]) => new THREE.Vector2(a * r, b * tw));
   const tyre = new THREE.LatheGeometry(prof, q(18, 8)).rotateZ(Math.PI / 2).translate(x, r, z);
-  trim.push(colored(tyre, 0x151515));
+  hub(colored(tyre, 0x151515), r, z);
   const face = x + side * (tw * 0.5 - 0.035);
   if (LOW) {
-    trim.push(colored(new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.02, 8).rotateZ(Math.PI / 2).translate(face, r, z), 0x9a9ea4));
+    hub(colored(new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.02, 8).rotateZ(Math.PI / 2).translate(face, r, z), 0x9a9ea4), r, z);
     return;
   }
   // Dark well behind the spokes, rim lip, spokes and hub cap.
-  trim.push(colored(new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.02, 14).rotateZ(Math.PI / 2).translate(face - side * 0.03, r, z), 0x24262a));
-  trim.push(colored(new THREE.CylinderGeometry(r * 0.64, r * 0.64, 0.05, 16, 1, true).rotateZ(Math.PI / 2).translate(face, r, z), 0xb4b8be));
+  hub(colored(new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.02, 14).rotateZ(Math.PI / 2).translate(face - side * 0.03, r, z), 0x24262a), r, z);
+  hub(colored(new THREE.CylinderGeometry(r * 0.64, r * 0.64, 0.05, 16, 1, true).rotateZ(Math.PI / 2).translate(face, r, z), 0xb4b8be), r, z);
   for (let k = 0; k < spokes; k++) {
     const a = (k / spokes) * Math.PI * 2;
     const sp = new THREE.BoxGeometry(0.03, r * 0.56, 0.055);
     sp.translate(0, r * 0.3, 0);
     sp.rotateX(a);
     sp.translate(face, r, z);
-    trim.push(colored(sp, 0xaeb2b8));
+    hub(colored(sp, 0xaeb2b8), r, z);
   }
-  trim.push(colored(new THREE.CylinderGeometry(r * 0.13, r * 0.13, 0.04, 10).rotateZ(Math.PI / 2).translate(face + side * 0.01, r, z), 0x8c9096));
+  hub(colored(new THREE.CylinderGeometry(r * 0.13, r * 0.13, 0.04, 10).rotateZ(Math.PI / 2).translate(face + side * 0.01, r, z), 0x8c9096), r, z);
 }
 
 /** Dark half-cylinder inside a wheel arch (hides the hollow body). */
@@ -333,6 +345,12 @@ function passenger(sp: Spec, taxi: boolean) {
     lights.push(colored(band(bar, ry - 0.06, ry - 0.03, refY, L / 2 - 0.7), 0xb01018));
     const grille = xs(-0.48 * hw0, 0.48 * hw0, q(8, 2)).map((x) => [x, outline(Math.abs(x), 1, 0.008)] as [number, number]);
     trim.push(colored(band(grille, hy - 0.2, hy - 0.02, refY, L / 2 - 0.7), 0x1b1c1e));
+    // Maker badges (generic oval, chrome) on the grille and the tail.
+    if (!LOW) {
+      trim.push(colored(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 14).scale(1.4, 1, 0.8).rotateX(Math.PI / 2).translate(0, hy - 0.11, outline(0, 1, 0.022)), 0xd4d8de));
+      const by = hatch ? belt + 0.05 : trunkY - 0.2;
+      trim.push(colored(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 14).scale(1.4, 1, 0.8).rotateX(Math.PI / 2).translate(0, by, outline(0, -1, 0.022)), 0xd4d8de));
+    }
     const lower = xs(-0.62 * hw0, 0.62 * hw0, q(8, 2)).map((x) => [x, outline(Math.abs(x), 1, 0.008)] as [number, number]);
     trim.push(colored(band(lower, clear + 0.1, clear + 0.27, refY, L / 2 - 0.7), 0x1e1f21));
     const plateF = xs(-0.26, 0.26, 2).map((x) => [x, outline(Math.abs(x), 1, 0.02)] as [number, number]);
@@ -347,6 +365,28 @@ function passenger(sp: Spec, taxi: boolean) {
   for (const zc of [wb / 2 + wbOff, -wb / 2 + wbOff]) {
     for (const sx of [-1, 1]) wheel(sx * (hw0 - 0.14), zc, wr, 0.23, sx, trim);
     trim.push(colored(wellLiner(zc, wr + 0.07, wr, W * 0.92), 0x141516));
+  }
+  // Cabin seen through the glass: a dark tub, seats, dashboard and steering wheel.
+  {
+    // The windscreen slopes back from its base: the cabin starts about 0.6 m behind it.
+    const cabF = frontZ - 0.6;
+    const cabR = rearZ - L / 2 + 0.3;
+    trim.push(colored(box(0, (clear + belt) / 2 + 0.02, (cabF + cabR) / 2, W * 0.86, belt - clear - 0.16, cabF - cabR), 0x1a1a1b));
+  }
+  if (!LOW) {
+    const cabF = frontZ - 0.6;
+    trim.push(colored(box(0, belt - 0.06, cabF - 0.08, W * 0.84, 0.12, 0.3), 0x202122));
+    const seatZ = [cabF - 0.75, cabF - 0.75 - (hatch && L < 4 ? 0.7 : 0.9)];
+    seatZ.forEach((z, k) => {
+      for (const sx of k === 0 ? [-1, 1] : [0]) {
+        const w = k === 0 ? 0.5 : W * 0.78;
+        const x = sx * hw0 * 0.42;
+        trim.push(colored(box(x, belt - 0.12, z, w, 0.14, 0.5), 0x2b2b2d));
+        trim.push(colored(box(x, belt + 0.2, z - 0.24, w, 0.58, 0.1, -0.18), 0x2b2b2d));
+      }
+    });
+    // Steering wheel on the left (Korean cars are left-hand drive).
+    trim.push(colored(new THREE.TorusGeometry(0.17, 0.02, 6, 16).rotateX(-0.45).translate(hw0 * 0.42, belt + 0.06, cabF - 0.35), 0x161617));
   }
   if (taxi) {
     const m = (roofF + roofR) / 2;
@@ -453,8 +493,16 @@ function truck() {
   // Chassis, flatbed with low drop-sides, headboard.
   trim.push(colored(box(0, 0.48, -0.6, W * 0.7, 0.16, L - 1.3), 0x1c1c1c));
   trim.push(colored(box(0, 0.78, cabRear - 1.62, W + 0.04, 0.08, 3.12), 0x8a8e93));
-  for (const sx of [-1, 1]) trim.push(colored(box(sx * (W / 2 + 0.02), 0.99, cabRear - 1.62, 0.04, 0.38, 3.12), 0xa4aab0));
+  for (const sx of [-1, 1]) {
+    trim.push(colored(box(sx * (W / 2 + 0.02), 0.99, cabRear - 1.62, 0.04, 0.38, 3.12), 0xa4aab0));
+    // Pressed ribs along the aluminium drop-sides, posts at the hinges.
+    if (!LOW) {
+      for (const y of [0.88, 0.99, 1.1]) trim.push(colored(box(sx * (W / 2 + 0.045), y, cabRear - 1.62, 0.018, 0.035, 3.08), 0xb8bdc2));
+      for (const z of [cabRear - 0.1, cabRear - 1.62, cabRear - 3.12]) trim.push(colored(box(sx * (W / 2 + 0.05), 0.99, z, 0.03, 0.4, 0.06), 0x7c8086));
+    }
+  }
   trim.push(colored(box(0, 0.99, cabRear - 3.16, W + 0.08, 0.38, 0.04), 0xa4aab0));
+  if (!LOW) for (const y of [0.88, 0.99, 1.1]) trim.push(colored(box(0, y, cabRear - 3.19, W, 0.035, 0.018), 0xb8bdc2));
   trim.push(colored(box(0, 1.3, cabRear - 0.08, W, 1.0, 0.05), 0x6c7076));
   for (const zc of [L / 2 - 0.62, -1.45]) for (const sx of [-1, 1]) wheel(sx * 0.73, zc, 0.31, 0.2, sx, trim, 6);
   return { paint, glass, trim, lights };
@@ -543,7 +591,9 @@ function bus() {
 // ---------------------------------------------------------------- materials
 function materials(night: { value: number }) {
   const paint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.04 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x080b0f, roughness: 0.04, metalness: 0.25, envMapIntensity: 2.0 });
+  // Light factory tint: reflective, but the cabin shows through up close.
+  const glass = new THREE.MeshStandardMaterial({ color: 0x2a323a, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.6, transparent: true, opacity: 0.62, depthWrite: false });
+
   const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.55, metalness: 0.3, side: THREE.DoubleSide });
   const lights = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.2, metalness: 0.1 });
   lights.onBeforeCompile = (s) => {
@@ -553,7 +603,15 @@ function materials(night: { value: number }) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * mix(0.18, 3.0, uNight);');
   };
   lights.customProgramCacheKey = () => 'kta-carlights-1';
-  return { paint, glass, trim, lights };
+  const wheels = trim.clone();
+  wheels.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aHub;\nattribute float aSpin;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ float c = cos(aSpin), s = sin(aSpin); objectNormal.yz = vec2(objectNormal.y * c - objectNormal.z * s, objectNormal.y * s + objectNormal.z * c); }')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float c = cos(aSpin), s = sin(aSpin); vec2 d = transformed.yz - aHub; transformed.yz = aHub + vec2(d.x * c - d.y * s, d.x * s + d.y * c); }');
+  };
+  wheels.customProgramCacheKey = () => 'kta-wheels-1';
+  return { paint, glass, trim, lights, wheels };
 }
 
 export interface CarLods {
@@ -578,6 +636,7 @@ export function carParts(night: { value: number }): Map<CarType, CarLods> {
 
 function build(t: CarType, mats: ReturnType<typeof materials>, low: boolean): CarPart[] {
   LOW = low;
+  WHEELS = [];
   {
     const g = t === 'truck' ? truck() : t === 'bus' ? bus() : passenger(SPECS[t === 'taxi' ? 'sedan' : (t as 'sedan' | 'compact' | 'suv')], t === 'taxi');
     const parts: CarPart[] = [];
@@ -588,9 +647,14 @@ function build(t: CarType, mats: ReturnType<typeof materials>, low: boolean): Ca
       parts.push({ geo: m, mat, tint, shadow });
     };
     add(g.paint, mats.paint, true, true);
-    add(g.glass, mats.glass, false, true);
+    add(g.glass, mats.glass, false, false);
     add(g.trim, mats.trim, false, true);
     add(g.lights, mats.lights, false, false);
+    if (WHEELS.length) {
+      const m = mergeGeometries(WHEELS.map((w) => (w.index ? w.toNonIndexed() : w)))!;
+      m.computeBoundingSphere();
+      parts.push({ geo: m, mat: mats.wheels, tint: false, shadow: true, spin: true });
+    }
     LOW = false;
     return parts;
   }

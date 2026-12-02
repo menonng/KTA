@@ -65,7 +65,12 @@ export interface CarInst {
   z: number;
   yaw: number;
   color: number;
+  /** Distance rolled (m), turns the wheels. */
+  roll?: number;
 }
+
+/** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
+const WHEEL_R = [0.335, 0.29, 0.37, 0.335, 0.31, 0.5];
 
 // ------------------------------------------------------------------ lanes
 const KIND_PRIMARY = 1;
@@ -411,6 +416,7 @@ export class Traffic {
         c.stuck = 0;
       }
       c.ghost -= dt;
+      (c as Mover & { roll?: number }).roll = (((c as Mover & { roll?: number }).roll ?? 0) + c.v * dt) % 1000;
       this.advance(c, c.v * dt, px, pz);
     }
   }
@@ -541,6 +547,7 @@ interface TypeMeshes {
   meshes: THREE.InstancedMesh[];
   tinted: THREE.InstancedMesh[];
   cap: number;
+  spin?: THREE.InstancedBufferAttribute;
 }
 
 export class CarLayer {
@@ -583,6 +590,12 @@ export class CarLayer {
         mesh.castShadow = p.shadow && lod === 0;
         mesh.receiveShadow = true;
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        if (p.spin) {
+          const a = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+          a.setUsage(THREE.DynamicDrawUsage);
+          p.geo.setAttribute('aSpin', a);
+          tm.spin = a;
+        }
         if (p.tint) {
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
           mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -603,7 +616,9 @@ export class CarLayer {
     this.blob.frustumCulled = false;
     this.blob.renderOrder = 1;
     this.group.add(this.blob);
-    this.beamMat = new THREE.MeshBasicMaterial({ map: beamTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    // Headlight pools light the road in proportion to its albedo (dst + dst * src).
+    this.beamMat = new THREE.MeshBasicMaterial({ map: beamTexture(), transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    this.beamMat.color.setRGB(2.6, 2.5, 2.3);
     const beamGeo = new THREE.PlaneGeometry(4.2, 14).rotateX(-Math.PI / 2).translate(0, 0.03, 7);
     // Flip v so the texture's near edge (v = 0) sits at the car.
     const uv = beamGeo.getAttribute('uv');
@@ -636,7 +651,7 @@ export class CarLayer {
     let blobs = 0;
     let beams = 0;
     this.visible = 0;
-    this.beamMat.opacity = Math.min(1, night * 1.2) * 0.3;
+    this.beamMat.opacity = Math.min(1, night * 1.2);
     this.beam.visible = night > 0.05;
     const fill = new Array(this.types.length).fill(0);
     const put = (c: CarInst, isMoving: boolean) => {
@@ -658,6 +673,7 @@ export class CarLayer {
       for (const mesh of tm.meshes) mesh.setMatrixAt(k, this.m);
       this.col.setHex(c.color);
       for (const mesh of tm.tinted) mesh.setColorAt(k, this.col);
+      if (tm.spin) tm.spin.setX(k, (c.roll ?? 0) / WHEEL_R[c.t]);
       this.s.set(hw * 2 + 0.5, 1, hl * 2 + 0.6);
       this.m.compose(this.v, this.q, this.s);
       this.blob.setMatrixAt(blobs++, this.m);
@@ -675,6 +691,7 @@ export class CarLayer {
       for (const mesh of this.types[ti].meshes) {
         mesh.count = fill[ti];
         mesh.instanceMatrix.needsUpdate = true;
+        if (this.types[ti].spin) this.types[ti].spin!.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
       this.visible += fill[ti];

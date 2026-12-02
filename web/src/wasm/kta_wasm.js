@@ -245,6 +245,15 @@ export class Game {
         return v1;
     }
     /**
+     * Pace factors per pedestrian (same order as the crowd).
+     * @param {Float32Array | number[]} f
+     */
+    set_crowd_speeds(f) {
+        const ptr0 = passArrayF32ToWasm0(f, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_crowd_speeds(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Moving vehicles for player collision: x, z, yaw, half width, half length per car.
      * @param {Float32Array | number[]} a
      */
