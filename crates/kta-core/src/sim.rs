@@ -16,6 +16,37 @@ pub struct SegGrid {
 }
 
 impl SegGrid {
+    /// A grid over explicit wall segments (with heights for the camera ray).
+    pub fn from_segments(segs: &[[P2; 2]], heights: &[f32], cell: f32) -> SegGrid {
+        let mut mn = [f32::MAX, f32::MAX];
+        let mut mx = [f32::MIN, f32::MIN];
+        for s in segs {
+            for p in s {
+                mn = [mn[0].min(p[0]), mn[1].min(p[1])];
+                mx = [mx[0].max(p[0]), mx[1].max(p[1])];
+            }
+        }
+        if segs.is_empty() {
+            mn = [0.0, 0.0];
+            mx = [1.0, 1.0];
+        }
+        let w = (((mx[0] - mn[0]) / cell).ceil() as usize).max(1) + 1;
+        let h = (((mx[1] - mn[1]) / cell).ceil() as usize).max(1) + 1;
+        let mut cells = vec![Vec::new(); w * h];
+        for (i, s) in segs.iter().enumerate() {
+            let x0 = ((s[0][0].min(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
+            let x1 = ((s[0][0].max(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
+            let z0 = ((s[0][1].min(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
+            let z1 = ((s[0][1].max(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
+            for z in z0..=z1.min(h - 1) {
+                for x in x0..=x1.min(w - 1) {
+                    cells[z * w + x].push(i as u32);
+                }
+            }
+        }
+        SegGrid { min: mn, cell, w, h, cells, segs: segs.to_vec(), heights: heights.to_vec() }
+    }
+
     pub fn new(m: &MapData, cell: f32) -> SegGrid {
         SegGrid::with_obstacles(m, cell, &[])
     }

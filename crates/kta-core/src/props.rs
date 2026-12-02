@@ -488,6 +488,16 @@ impl Props {
         p.place_streets(&mut ctx);
         p.place_trees(&mut ctx);
         p.place_stops(&mut ctx);
+        // Subway entrance canopies: glass sides and back are solid (the open end leads down).
+        for e in &m.entrances {
+            let (sn, cs) = e.yaw.sin_cos();
+            let ax = [cs, -sn];
+            let az = [sn, cs];
+            for sx in [-1.38f32, 1.38] {
+                p.obstacle([e.x + ax[0] * sx, e.z + ax[1] * sx], e.yaw, 0.05, 2.25, 2.7);
+            }
+            p.obstacle([e.x + az[0] * 2.2, e.z + az[1] * 2.2], e.yaw, 1.4, 0.05, 2.7);
+        }
         p.prim_count = p.cells.values().map(|v| v.len()).sum();
         p
     }

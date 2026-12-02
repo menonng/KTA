@@ -7,6 +7,7 @@ pub mod kerb;
 pub mod mesh;
 pub mod props;
 pub mod sim;
+pub mod subway;
 
 use data::MapData;
 use mesh::{MeshBuf, RoadBuf};
@@ -29,6 +30,12 @@ pub struct World {
     pub skirt: (Vec<f32>, Vec<u8>, Vec<u32>),
     /// Night light-spill strips in front of shop walls.
     pub spill: (Vec<f32>, Vec<u8>, Vec<u32>),
+    /// Subway station spaces under the street.
+    pub under: subway::Underground,
+    /// The player is below street level (walks the station's spaces and walls).
+    pub underground: bool,
+    /// Street stairs lead down only once the station is drawn (renderer opts in).
+    pub under_enabled: bool,
 }
 
 impl World {
@@ -44,7 +51,8 @@ impl World {
         let skirt = props::ao_skirts(&map);
         let spill = props::light_spill(&map);
         let ped_y = vec![0.0; crowd.len()];
-        Ok(World { map, chunks, roads, ground, ped_y, grid, player: Player::default(), crowd, props, skirt, spill })
+        let under = subway::Underground::new(&map);
+        Ok(World { map, chunks, roads, ground, ped_y, grid, player: Player::default(), crowd, props, skirt, spill, under, underground: false, under_enabled: false })
     }
 
     /// Release generated mesh buffers once the renderer has uploaded them.
@@ -56,6 +64,8 @@ impl World {
     }
 
     pub fn spawn(&mut self, x: f32, z: f32) {
+        self.underground = false;
+        self.player.state[1] = self.ground.height([x, z]);
         self.player.state[0] = x;
         self.player.state[2] = z;
         let mut p = [x, z];
@@ -67,7 +77,11 @@ impl World {
     /// Fraction of the way from the camera target to the desired camera
     /// position that is free of walls (1 = unobstructed).
     pub fn camera_clear(&self, target: [f32; 3], cam: [f32; 3]) -> f32 {
-        self.grid.raycast(target, cam)
+        if self.underground {
+            self.under.grid(self.player.state[1]).raycast(target, cam)
+        } else {
+            self.grid.raycast(target, cam)
+        }
     }
 
     pub fn step(&mut self, dt: f32, bits: u32, fwd: [f32; 2]) {
@@ -75,14 +89,43 @@ impl World {
         let mut left = dt.min(0.25);
         while left > 1e-5 {
             let h = left.min(1.0 / 30.0);
-            self.player.step(&self.grid, h, bits, fwd);
+            if self.underground {
+                let prev = [self.player.state[0], self.player.state[2]];
+                let y = self.player.state[1];
+                self.player.step(self.under.grid(y), h, bits, fwd);
+                let p = [self.player.state[0], self.player.state[2]];
+                match self.under.floor(p, y) {
+                    Some(f) => self.player.state[1] = f,
+                    None if y > -0.45 => {
+                        // Out of the open end of a street stair: back on the street.
+                        self.underground = false;
+                        let mut q = p;
+                        self.grid.resolve(&mut q, 0.32);
+                        self.player.state[0] = q[0];
+                        self.player.state[2] = q[1];
+                    }
+                    None => {
+                        self.player.state[0] = prev[0];
+                        self.player.state[2] = prev[1];
+                    }
+                }
+            } else {
+                self.player.step(&self.grid, h, bits, fwd);
+                if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]]).filter(|_| self.under_enabled) {
+                    if f > -0.5 {
+                        self.underground = true;
+                    }
+                }
+            }
             left -= h;
         }
         self.crowd.step(dt.min(0.25), Some([self.player.state[0], self.player.state[2]]));
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
-        let gy = self.ground.height([self.player.state[0], self.player.state[2]]);
-        self.player.state[1] += (gy - self.player.state[1]) * k;
+        if !self.underground {
+            let gy = self.ground.height([self.player.state[0], self.player.state[2]]);
+            self.player.state[1] += (gy - self.player.state[1]) * k;
+        }
         let st = &self.crowd.out;
         self.ped_y.resize(st.len() / 4, 0.0);
         for (i, y) in self.ped_y.iter_mut().enumerate() {

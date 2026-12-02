@@ -5,6 +5,72 @@
 
 import { join } from 'node:path';
 import { loadClip, findLoop, retarget, designedIdle } from '../humans/motion.mjs';
+import { BI, BONES } from '../humans/skeleton.mjs';
+
+// ---- quaternion helpers (x, y, z, w) ----
+const qmul = (a, b) => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+  a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+  a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+];
+const qinv = (q) => [-q[0], -q[1], -q[2], q[3]];
+const qnorm = (q) => {
+  const l = Math.hypot(...q) || 1;
+  return q.map((v) => v / l);
+};
+/** q^k for a unit quaternion (scales its rotation angle). */
+const qpow = (q, k) => {
+  const w = Math.min(1, Math.max(-1, q[3]));
+  const half = Math.acos(w);
+  const s = Math.sin(half);
+  if (s < 1e-6) return [0, 0, 0, 1];
+  const nh = half * k;
+  const f = Math.sin(nh) / s;
+  return [q[0] * f, q[1] * f, q[2] * f, Math.cos(nh)];
+};
+const qaxis = (ax, ay, az, a) => [ax * Math.sin(a / 2), ay * Math.sin(a / 2), az * Math.sin(a / 2), Math.cos(a / 2)];
+
+/**
+ * Women's gait from the (male) CMU walks: narrower step (thighs drawn in so the
+ * feet land near the line of travel), more pelvis rotation and side-to-side
+ * hip shift, less shoulder counter-rotation and a smaller arm swing. The clip
+ * stores world-space bone rotations per frame, so each change scales a bone's
+ * deviation from its mean over the loop or adds a fixed rotation.
+ */
+function feminize(data, frames) {
+  const stride = 3 + BONES.length * 4;
+  const get = (k, bi) => Array.from(data.subarray(k * stride + 3 + bi * 4, k * stride + 3 + bi * 4 + 4));
+  const set = (k, bi, q) => data.set(qnorm(q), k * stride + 3 + bi * 4);
+  const mean = (bi) => {
+    const acc = [0, 0, 0, 0];
+    const ref = get(0, bi);
+    for (let k = 0; k < frames; k++) {
+      const q = get(k, bi);
+      const sgn = q[0] * ref[0] + q[1] * ref[1] + q[2] * ref[2] + q[3] * ref[3] < 0 ? -1 : 1;
+      for (let i = 0; i < 4; i++) acc[i] += q[i] * sgn;
+    }
+    return qnorm(acc);
+  };
+  const scaleDev = (bi, k) => {
+    const m = mean(bi);
+    const mi = qinv(m);
+    for (let f = 0; f < frames; f++) set(f, bi, qmul(qpow(qmul(get(f, bi), mi), k), m));
+  };
+  scaleDev(BI.root, 1.45);
+  scaleDev(BI.chest, 0.75);
+  for (const s of ['L', 'R']) {
+    scaleDev(BI[`upperarm.${s}`], 0.62);
+    scaleDev(BI[`lowerarm.${s}`], 0.72);
+    // Thighs in by 2.6 degrees (about Z: +X is the character's left).
+    const add = qaxis(0, 0, 1, ((s === 'L' ? -1 : 1) * 2.6 * Math.PI) / 180);
+    for (let f = 0; f < frames; f++) set(f, BI[`upperleg.${s}`], qmul(add, get(f, BI[`upperleg.${s}`])));
+  }
+  // Side-to-side hip shift over the stance foot.
+  let mx = 0;
+  for (let f = 0; f < frames; f++) mx += data[f * stride] / frames;
+  for (let f = 0; f < frames; f++) data[f * stride] = mx + (data[f * stride] - mx) * 1.5;
+}
 
 export const CLIP_SPECS = {
   walk0: { file: '035/35_01.bvh', loop: [0.9, 1.3], inPlace: true },
@@ -41,6 +107,7 @@ export function buildClips(CMU, variants, fps = 30) {
       const lp = findLoop(clip, spec.loop[0], spec.loop[1], Math.floor((spec.from ?? 0) * nf), Math.floor((spec.to ?? 1) * nf));
       for (const [name, b] of Object.entries(variants)) {
         const r = retarget(clip, lp.s, lp.p, b, fps, spec.inPlace);
+        if (cn.startsWith('walk') && (b.sex === 'f' || name.startsWith('f_'))) feminize(r.data, r.frames);
         c.frames = r.frames;
         c.variants[name] = { data: push(r.data), speed: +r.speed.toFixed(3) };
       }

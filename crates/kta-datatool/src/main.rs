@@ -4,7 +4,7 @@
 //!
 //! Usage: kta-datatool <input.osm> <out_dir> <name> [signreq_dir] [gis.tsv] [trees.tsv]
 
-use kta_core::data::{self, kind, node, road, species, stop, Building, Entrance, MapData, Node, Road, Sign, Stop, Tree};
+use kta_core::data::{self, kind, node, road, species, stop, Building, Entrance, MapData, Node, Road, Sign, Station, Stop, Tree};
 use kta_core::geom::{clean_polygon, closest_on_segment, signed_area, P2};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -1457,7 +1457,67 @@ fn main() {
         }
     }
 
-    let map = MapData { origin_lat: lat0, origin_lon: lon0, buildings, roads, entrances, signs, names, trees, stops, nodes: nodes_out };
+    // ---- Subway: rail centrelines and stations (Overpass extract, OSM ODbL) ----
+    // data-src/osm/<name>_subway.json: railway=subway ways (out geom), stations, entrances.
+    let mut rails: Vec<Road> = Vec::new();
+    let mut stations: Vec<Station> = Vec::new();
+    let sub_path = std::path::Path::new(&args[1]).with_file_name(format!("{}_subway.json", args[3]));
+    if let Ok(txt) = std::fs::read_to_string(&sub_path) {
+        let j: serde_json::Value = serde_json::from_str(&txt).expect("subway json");
+        let els = j["elements"].as_array().cloned().unwrap_or_default();
+        let line_of = |name: &str, r: &str| -> u8 {
+            if let Some(n) = name.strip_suffix("호선").and_then(|d| d.parse::<u8>().ok()) {
+                return n;
+            }
+            match r.chars().next() {
+                Some('K') => 30,
+                Some('A') => 31,
+                Some(c) if c.is_ascii_digit() => r.split(',').next().and_then(|x| x.get(0..1)).and_then(|d| d.parse().ok()).unwrap_or(0),
+                _ => 0,
+            }
+        };
+        for e in &els {
+            if e["type"] != "way" {
+                continue;
+            }
+            let name = e["tags"]["name"].as_str().unwrap_or("");
+            let pts: Vec<P2> = e["geometry"].as_array().map(|g| g.iter().map(|q| pr.p(q["lat"].as_f64().unwrap(), q["lon"].as_f64().unwrap())).collect()).unwrap_or_default();
+            // Keep the part inside the tile range.
+            let pts: Vec<P2> = pts.into_iter().filter(|p| inside(*p)).collect();
+            if pts.len() >= 2 {
+                let ni = intern(name, &mut names);
+                rails.push(Road { pts, kind: line_of(name, ""), width: 0.0, name: ni });
+            }
+        }
+        for e in &els {
+            if e["type"] != "node" || e["tags"]["railway"] != "station" {
+                continue;
+            }
+            let p = pr.p(e["lat"].as_f64().unwrap(), e["lon"].as_f64().unwrap());
+            if !inside(p) {
+                continue;
+            }
+            let name = e["tags"]["name"].as_str().unwrap_or("");
+            let rf = e["tags"]["ref"].as_str().unwrap_or("");
+            let line = line_of("", rf);
+            // Track axis: the nearest centreline of the same line (any line when unknown).
+            let mut best = (f32::MAX, 0.0f32);
+            for r in rails.iter().filter(|r| line == 0 || r.kind == line) {
+                for s in r.pts.windows(2) {
+                    let (c, _) = closest_on_segment(p, s[0], s[1]);
+                    let d = kta_core::geom::dist2(p, c);
+                    if d < best.0 {
+                        best = (d, (s[1][0] - s[0][0]).atan2(s[1][1] - s[0][1]));
+                    }
+                }
+            }
+            let ni = intern(name, &mut names);
+            stations.push(Station { x: p[0], z: p[1], yaw: best.1, line, name: ni });
+        }
+        eprintln!("subway: {} rail ways, {} stations", rails.len(), stations.len());
+    }
+
+    let map = MapData { origin_lat: lat0, origin_lon: lon0, buildings, roads, entrances, signs, names, trees, stops, nodes: nodes_out, rails, stations };
     let bin = data::write(&map);
     let out_dir = std::path::Path::new(&args[2]);
     std::fs::create_dir_all(out_dir).unwrap();

@@ -8,9 +8,10 @@
 //! road, real street trees (one record per tree, species from the Seoul
 //! street-tree register), bus stops and point features (signals, crossings).
 //! Version 2 files still parse (the new lists come back empty).
+//! Version 4 adds subway rail centrelines and stations (line, track axis).
 
 pub const MAGIC: &[u8; 4] = b"KTA1";
-pub const VERSION: u16 = 3;
+pub const VERSION: u16 = 4;
 pub const Q: f32 = 0.05;
 /// Road kind flag: one-way carriageway (travel along point order).
 pub const ONEWAY: u8 = 0x80;
@@ -97,6 +98,18 @@ pub mod stop {
     pub const MEDIAN_SMART: u8 = 4;
 }
 
+/// A subway station on one line: position and track axis.
+#[derive(Clone, Debug, Default)]
+pub struct Station {
+    pub x: f32,
+    pub z: f32,
+    /// Direction of the tracks through the station.
+    pub yaw: f32,
+    /// Line number (2, 5, 6, 9; 30 경의·중앙선, 31 공항철도).
+    pub line: u8,
+    pub name: u16,
+}
+
 /// A point feature on the street network.
 #[derive(Clone, Debug, Default)]
 pub struct Node {
@@ -154,6 +167,9 @@ pub struct MapData {
     pub trees: Vec<Tree>,
     pub stops: Vec<Stop>,
     pub nodes: Vec<Node>,
+    /// Subway centrelines (kind = line number, width unused, name = line name).
+    pub rails: Vec<Road>,
+    pub stations: Vec<Station>,
 }
 
 impl MapData {
@@ -245,7 +261,7 @@ pub fn parse(bytes: &[u8]) -> Result<MapData, ParseError> {
         return Err(ParseError("bad magic"));
     }
     let ver = r.u16()?;
-    if ver != 2 && ver != VERSION {
+    if !(2..=VERSION).contains(&ver) {
         return Err(ParseError("unsupported version"));
     }
     let _reserved = r.u16()?;
@@ -260,6 +276,7 @@ pub fn parse(bytes: &[u8]) -> Result<MapData, ParseError> {
     } else {
         (0, 0, 0, 0)
     };
+    let (nrail, nstat) = if ver >= 4 { (r.u32()? as usize, r.u32()? as usize) } else { (0, 0) };
 
     let mut buildings = Vec::with_capacity(nb);
     for _ in 0..nb {
@@ -339,7 +356,28 @@ pub fn parse(bytes: &[u8]) -> Result<MapData, ParseError> {
     if names.is_empty() {
         names.push(String::new());
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, roads, entrances, signs, names, trees, stops, nodes })
+    let mut rails = Vec::with_capacity(nrail);
+    for _ in 0..nrail {
+        let n = r.u16()? as usize;
+        let kind = r.u8()?;
+        let _pad = r.u8()?;
+        let name = r.u16()?;
+        let mut pts = Vec::with_capacity(n);
+        for _ in 0..n {
+            pts.push(r.pt()?);
+        }
+        rails.push(Road { pts, kind, width: 0.0, name });
+    }
+    let mut stations = Vec::with_capacity(nstat);
+    for _ in 0..nstat {
+        let p = r.pt()?;
+        let yaw = yaw_from_u16(r.u16()?);
+        let line = r.u8()?;
+        let _pad = r.u8()?;
+        let name = r.u16()?;
+        stations.push(Station { x: p[0], z: p[1], yaw, line, name });
+    }
+    Ok(MapData { origin_lat, origin_lon, buildings, roads, entrances, signs, names, trees, stops, nodes, rails, stations })
 }
 
 fn q(v: f32) -> i16 {
@@ -354,7 +392,7 @@ pub fn write(m: &MapData) -> Vec<u8> {
     o.extend_from_slice(&m.origin_lat.to_le_bytes());
     o.extend_from_slice(&m.origin_lon.to_le_bytes());
     let names: Vec<&str> = if m.names.is_empty() { vec![""] } else { m.names.iter().map(|s| s.as_str()).collect() };
-    for n in [m.buildings.len(), m.roads.len(), m.entrances.len(), m.signs.len(), m.trees.len(), m.stops.len(), m.nodes.len(), names.len()] {
+    for n in [m.buildings.len(), m.roads.len(), m.entrances.len(), m.signs.len(), m.trees.len(), m.stops.len(), m.nodes.len(), names.len(), m.rails.len(), m.stations.len()] {
         o.extend_from_slice(&(n as u32).to_le_bytes());
     }
     let pt = |o: &mut Vec<u8>, p: &[f32; 2]| {
@@ -428,6 +466,22 @@ pub fn write(m: &MapData) -> Vec<u8> {
         o.push(end as u8);
         o.extend_from_slice(&s.as_bytes()[..end]);
     }
+    for r in &m.rails {
+        o.extend_from_slice(&(r.pts.len() as u16).to_le_bytes());
+        o.push(r.kind);
+        o.push(0);
+        o.extend_from_slice(&r.name.to_le_bytes());
+        for p in &r.pts {
+            pt(&mut o, p);
+        }
+    }
+    for s in &m.stations {
+        pt(&mut o, &[s.x, s.z]);
+        o.extend_from_slice(&yaw_to_u16(s.yaw).to_le_bytes());
+        o.push(s.line);
+        o.push(0);
+        o.extend_from_slice(&s.name.to_le_bytes());
+    }
     o
 }
 
@@ -456,6 +510,8 @@ mod tests {
             trees: vec![Tree { x: 3.0, z: -4.0, species: species::PLANE, size: 200 }],
             stops: vec![Stop { x: 7.0, z: 1.0, yaw: 2.0, kind: stop::MEDIAN_SMART, name: 2 }],
             nodes: vec![Node { x: -2.0, z: 9.0, kind: node::SIGNALS }],
+            rails: vec![Road { pts: vec![[-50.0, 0.0], [50.0, 1.0]], kind: 2, width: 0.0, name: 1 }],
+            stations: vec![Station { x: 3.0, z: 0.5, yaw: 1.55, line: 2, name: 2 }],
         };
         let b = write(&m);
         let p = parse(&b).unwrap();
@@ -474,5 +530,9 @@ mod tests {
         assert_eq!(p.name(p.stops[0].name), "홍대입구역");
         assert_eq!(p.nodes[0].kind, node::SIGNALS);
         assert!((p.nodes[0].z - 9.0).abs() < 0.05);
+        assert_eq!(p.rails[0].kind, 2);
+        assert_eq!(p.rails[0].pts.len(), 2);
+        assert_eq!(p.stations[0].line, 2);
+        assert!((p.stations[0].yaw - 1.55).abs() < 1e-3);
     }
 }

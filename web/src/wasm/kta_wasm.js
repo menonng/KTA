@@ -367,6 +367,54 @@ export class Game {
         return v1;
     }
     /**
+     * Ceiling height above the player while underground (camera clamp).
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @returns {number}
+     */
+    under_ceiling(x, z, y) {
+        const ret = wasm.game_under_ceiling(this.__wbg_ptr, x, z, y);
+        return ret;
+    }
+    /**
+     * Station features: kind, x, y, z, yaw, a, b (see kta_core::subway::F_*).
+     * @returns {Float32Array}
+     */
+    under_features() {
+        const ret = wasm.game_under_features(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
+     * @returns {Float32Array}
+     */
+    under_spaces() {
+        const ret = wasm.game_under_spaces(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Station wall pieces: x0, z0, x1, z1, floor y0, floor y1, clear height, level.
+     * @returns {Float32Array}
+     */
+    under_walls() {
+        const ret = wasm.game_under_walls(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {boolean}
+     */
+    underground() {
+        const ret = wasm.game_underground(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
      * Wire line segments: x0, y0, z0, x1, y1, z1, ...
      * @returns {Float32Array}
      */

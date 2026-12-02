@@ -120,6 +120,23 @@ export class Game {
      */
     tactile(): Float32Array;
     /**
+     * Ceiling height above the player while underground (camera clamp).
+     */
+    under_ceiling(x: number, z: number, y: number): number;
+    /**
+     * Station features: kind, x, y, z, yaw, a, b (see kta_core::subway::F_*).
+     */
+    under_features(): Float32Array;
+    /**
+     * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
+     */
+    under_spaces(): Float32Array;
+    /**
+     * Station wall pieces: x0, z0, x1, z1, floor y0, floor y1, clear height, level.
+     */
+    under_walls(): Float32Array;
+    underground(): boolean;
+    /**
      * Wire line segments: x0, y0, z0, x1, y1, z1, ...
      */
     wires(): Float32Array;
@@ -166,6 +183,11 @@ export interface InitOutput {
     readonly game_stop_name: (a: number, b: number) => [number, number];
     readonly game_stops: (a: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
+    readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
+    readonly game_under_features: (a: number) => [number, number];
+    readonly game_under_spaces: (a: number) => [number, number];
+    readonly game_under_walls: (a: number) => [number, number];
+    readonly game_underground: (a: number) => number;
     readonly game_wires: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

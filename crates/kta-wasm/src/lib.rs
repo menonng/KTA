@@ -92,6 +92,35 @@ impl Game {
         self.w.props.stop_lines.clone()
     }
 
+    /// Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
+    pub fn under_spaces(&self) -> Vec<f32> {
+        self.w
+            .under
+            .spaces
+            .iter()
+            .flat_map(|s| [s.kind as f32, s.c[0], s.c[1], s.yaw, s.hx, s.hz, s.y0, s.y1, s.clear, s.level as f32, s.open_start as u8 as f32])
+            .collect()
+    }
+
+    /// Station wall pieces: x0, z0, x1, z1, floor y0, floor y1, clear height, level.
+    pub fn under_walls(&self) -> Vec<f32> {
+        self.w.under.walls.clone()
+    }
+
+    /// Station features: kind, x, y, z, yaw, a, b (see kta_core::subway::F_*).
+    pub fn under_features(&self) -> Vec<f32> {
+        self.w.under.features.clone()
+    }
+
+    pub fn underground(&self) -> bool {
+        self.w.underground
+    }
+
+    /// Ceiling height above the player while underground (camera clamp).
+    pub fn under_ceiling(&self, x: f32, z: f32, y: f32) -> f32 {
+        self.w.under.ceiling([x, z], y)
+    }
+
     /// Point features (signals, crossings): x, z, kind.
     pub fn nodes(&self) -> Vec<f32> {
         self.w.map.nodes.iter().flat_map(|n| [n.x, n.z, n.kind as f32]).collect()

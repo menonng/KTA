@@ -27,6 +27,7 @@ import { rodrigues } from '../humans/motion.mjs';
 import { v3, m3 } from '../humans/math.mjs';
 import { buildClips } from './clips.mjs';
 import { rasterUV, dilate } from '../humans/bake.mjs';
+import { addPadding, paintCoat } from './padding.mjs';
 
 const [EXTRACT, RB, OUT, TEX] = process.argv.slice(2);
 if (!TEX) throw new Error('usage: node people/build_people.mjs <extract.json> <Rocketbox root> <models out> <textures out>');
@@ -65,6 +66,10 @@ const VARIANTS = {
   f_suit: { base: 'Professions/Business_Female_04', head: ASIAN_F_YOUNG, skin: true, tex: 1024, sex: 'f' },
   f_cardigan: { base: 'Adults/Female_Adult_14', head: ASIAN_F_MID, skin: true, tex: 1024, sex: 'f' },
   f_mid: { base: 'Professions/Business_Female_03', tex: 1024, sex: 'f' },
+  // 롱패딩 (long padded coats): black is by far the most common, then cream and navy.
+  m_padding: { base: 'Adults/Male_Adult_04', head: ASIAN_M, skin: true, tex: 1024, sex: 'm', padding: { colour: [26, 27, 29], hem: 0.4 } },
+  f_padding: { base: 'Adults/Female_Adult_05', head: ASIAN_F_YOUNG, skin: true, tex: 1024, sex: 'f', padding: { colour: [24, 25, 27], hem: 0.34 } },
+  f_padding2: { base: 'Adults/Female_Adult_12', head: ASIAN_F_YOUNG, skin: true, tex: 1024, sex: 'f', padding: { colour: [206, 198, 182], hem: 0.36 } },
 };
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
 
@@ -326,12 +331,6 @@ function buildVariant(name, spec) {
     const rd = remap(donor, 'donor');
     for (let t = 0; t < donor.tri.length / 3; t++) if (isHeadTri(donor, t)) tris.push(rd(donor.tri[t * 3]), rd(donor.tri[t * 3 + 1]), rd(donor.tri[t * 3 + 2]));
   }
-  // Atlas UVs: body page (v 1/3..1), head page (u 0..1/2, v 0..1/3), hair page (u 1/2..1, v 0..1/3).
-  for (const v of verts) {
-    const u = Math.min(1, Math.max(0, v.uv[0]));
-    const w = Math.min(1, Math.max(0, v.uv[1]));
-    v.auv = v.kind === KIND.body ? [u, 1 / 3 + (w * 2) / 3] : v.kind === KIND.head ? [u / 2, w / 3] : [0.5 + u / 2, w / 3];
-  }
   // Feet on y = 0.
   let minY = Infinity;
   for (const v of verts) minY = Math.min(minY, v.p[1]);
@@ -362,6 +361,23 @@ function buildVariant(name, spec) {
     defs[`foot.${s}`] = [bp(`${s}_Foot`), bp(`${s}_Foot`), bp(`${s}_Toe0`)];
   }
   const pivot = BONES.map((b) => defs[b][0]);
+
+  // Long padded coat (adds its own vertices with coat-page UVs, removes hidden body triangles).
+  if (spec.padding) spec._coat = addPadding(verts, tris, (b) => defs[b][0], spec.padding);
+  // Atlas UVs. Rows from the top: [coat page P] body page S, head + hair S/2 (KTX2 row 0 = v 0).
+  // Without a coat: body v 1/3..1, head u 0..1/2 v 0..1/3, hair u 1/2..1 v 0..1/3.
+  const Sx = spec.tex;
+  const P = spec.padding ? Sx / 4 : 0;
+  const Hx = Sx * 1.5 + P;
+  for (const v of verts) {
+    if (v.coat) {
+      v.auv = [v.auv[0], (Sx * 1.5 + Math.min(1, Math.max(0, v.auv[1])) * P) / Hx];
+      continue;
+    }
+    const u = Math.min(1, Math.max(0, v.uv[0]));
+    const w = Math.min(1, Math.max(0, v.uv[1]));
+    v.auv = v.kind === KIND.body ? [u, ((0.5 + w) * Sx) / Hx] : v.kind === KIND.head ? [u / 2, (w * 0.5 * Sx) / Hx] : [0.5 + u / 2, (w * 0.5 * Sx) / Hx];
+  }
 
   if (SKIP_TEX) return { name, verts, tris, pivot, defs, colour: null, normal: null, W: 0, H: 0, sex: spec.sex ?? 'm' };
   const { colour, normal, W, H } = paintAtlas(name, spec, base, donor, bodyTris, nT, S, T);
@@ -506,7 +522,8 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
   }
 
   // ---------------------------------------------------------------- atlas
-  const W = S, H = (S * 3) / 2;
+  const P = spec.padding ? S / 4 : 0;
+  const W = S, H = (S * 3) / 2 + P;
   const colour = new Uint8Array(W * H * 4);
   const normal = new Uint8Array(W * H * 4);
   const put = (dst, src, x0, y0, w, h, fn) => {
@@ -526,18 +543,23 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
   };
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   // Colour: body (top 2/3), head and hair (bottom third).
-  put(colour, bodyC, 0, 0, W, S, (c) => [c[0], c[1], c[2], 255]);
-  put(colour, headC, 0, S, W / 2, S / 2, (c) => [c[0], c[1], c[2], 255]);
-  put(colour, hairC, W / 2, S, W / 2, S / 2, (c) => c);
+  put(colour, bodyC, 0, P, W, S, (c) => [c[0], c[1], c[2], 255]);
+  put(colour, headC, 0, P + S, W / 2, S / 2, (c) => [c[0], c[1], c[2], 255]);
+  put(colour, hairC, W / 2, P + S, W / 2, S / 2, (c) => c);
   // Normal (RG) + specular (B).
   const specOf = (img) => (x, y, w, h) => {
     const o = (Math.floor((y / h) * img.h) * img.w + Math.floor((x / w) * img.w)) * 4;
     return lum([img.d[o], img.d[o + 1], img.d[o + 2]]);
   };
   const bS = specOf(bodyS), hS = specOf(headS);
-  put(normal, bodyN, 0, 0, W, S, (c, x, y) => [c[0], c[1], bS(x, y, W, S), 255]);
-  put(normal, headN, 0, S, W / 2, S / 2, (c, x, y) => [c[0], c[1], hS(x, y, W / 2, S / 2), 255]);
-  put(normal, blankImg(4, 4, [128, 128, 40, 255]), W / 2, S, W / 2, S / 2, (c) => c);
+  put(normal, bodyN, 0, P, W, S, (c, x, y) => [c[0], c[1], bS(x, y, W, S), 255]);
+  put(normal, headN, 0, P + S, W / 2, S / 2, (c, x, y) => [c[0], c[1], hS(x, y, W / 2, S / 2), 255]);
+  put(normal, blankImg(4, 4, [128, 128, 40, 255]), W / 2, P + S, W / 2, S / 2, (c) => c);
+  if (P) {
+    const { C, N } = paintCoat(W, P, spec.padding.colour, spec._coat);
+    colour.set(C, 0);
+    normal.set(N, 0);
+  }
   // Flip rows (KTX2 first row = v 0).
   const flip = (d) => {
     const o = new Uint8Array(d.length);
