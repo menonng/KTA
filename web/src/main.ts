@@ -16,6 +16,7 @@ import { ModelLayer, MODEL, storefrontFurniture, type ModelInst } from './render
 import { CAR_HALF, CarLayer, Traffic, buildLanes } from './render/traffic';
 import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
+import { WorldMap } from './hud/worldmap';
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
 
@@ -131,7 +132,16 @@ async function boot() {
   game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
 
   const hud = new Hud(document.getElementById('hud')!, atlas.attribution);
-  hud.setMinimap({ buildings: game.minimap_buildings(), roads: game.minimap_roads(), entrances });
+  const mmData = { buildings: game.minimap_buildings(), roads: game.minimap_roads(), entrances };
+  hud.setMinimap(mmData);
+  // Full map (M, or click the minimap).
+  const wmap = new WorldMap(document.getElementById('hud')!);
+  wmap.setData(mmData);
+  wmap.onToggle = (open) => {
+    input.enabled = !open;
+    if (open && document.pointerLockElement) document.exitPointerLock();
+  };
+  document.getElementById('minimap')!.addEventListener('click', () => wmap.toggle(pv[0], pv[2], pv[3]));
 
   const input = new Input(canvas);
   input.yaw = spawnAt.yaw + Math.PI * 0.5;
@@ -185,6 +195,7 @@ async function boot() {
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
   input.onKey = (code) => {
+    if (code === 'KeyM' || (code === 'Escape' && wmap.open)) wmap.toggle(pv[0], pv[2], pv[3]);
     if (code === 'KeyN') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
     if (code === 'KeyB') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
     if (code === 'F3') {

@@ -126,3 +126,19 @@ body {
   #minimap { width: 130px; height: 130px; }
   .hud-hint { display: none; }
 }
+
+#minimap { pointer-events: auto; cursor: pointer; }
+.wmap {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 12, 15, 0.92);
+  display: none;
+  pointer-events: auto;
+}
+.wmap.on { display: block; }
+.wmap canvas { position: absolute; inset: 48px 0 0 0; width: 100%; height: calc(100% - 48px); cursor: grab; }
+.wmap-bar { position: absolute; top: 0; left: 0; right: 0; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px; }
+.wmap-bar button { font: 700 14px Pretendard, sans-serif; color: #fff; background: #2a3138; border: 1px solid #4a535c; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.wmap-bar button:hover { background: #39424b; }
+.wmap-hint { margin-left: auto; font-size: 12px; opacity: 0.75; }
+.wmap-legend { position: absolute; left: 16px; bottom: 16px; font-size: 13px; line-height: 1.6; background: rgba(0, 0, 0, 0.5); padding: 8px 12px; border-radius: 6px; }

@@ -1251,6 +1251,54 @@ fn main() {
         signs.push(Sign { x: e.x - fx * 2.33, y: 3.2, z: e.z - fz * 2.33, yaw: e.yaw + std::f32::consts::PI, w: 1.9, h: 0.6, label: li, vertical: false, mount: 0 });
     }
 
+    // ---- Signs must not overlap on a facade: keep the first placed (real shops, then the
+    // density pass) and drop later signs whose rectangles collide on the same wall plane.
+    {
+        let before = signs.len();
+        let mut grid: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+        let mut kept: Vec<Sign> = Vec::with_capacity(signs.len());
+        for sg in signs.drain(..) {
+            let (sn, cs) = sg.yaw.sin_cos();
+            let tan = [cs, -sn];
+            let key = ((sg.x / 6.0).floor() as i32, (sg.z / 6.0).floor() as i32);
+            let mut clash = false;
+            'outer: for dx in -1..=1 {
+                for dz in -1..=1 {
+                    if let Some(list) = grid.get(&(key.0 + dx, key.1 + dz)) {
+                        for &j in list {
+                            let o = &kept[j];
+                            // Same facing (within ~10 degrees) and on the same plane (within 0.35 m).
+                            let dyaw = ((o.yaw - sg.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI).abs();
+                            if dyaw > 0.18 {
+                                continue;
+                            }
+                            let d = [o.x - sg.x, o.z - sg.z];
+                            let off = d[0] * sn + d[1] * cs;
+                            if off.abs() > 0.35 {
+                                continue;
+                            }
+                            let along = d[0] * tan[0] + d[1] * tan[1];
+                            let (aw, ah) = (sg.w, sg.h);
+                            let (bw, bh) = (o.w, o.h);
+                            let ox = (aw + bw) * 0.5 - along.abs();
+                            let oy = (ah + bh) * 0.5 - (o.y - sg.y).abs();
+                            if ox > 0.05 && oy > 0.05 {
+                                clash = true;
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
+            }
+            if !clash {
+                grid.entry(key).or_default().push(kept.len());
+                kept.push(sg);
+            }
+        }
+        signs = kept;
+        eprintln!("sign overlap pass: dropped {} of {}", before - signs.len(), before);
+    }
+
     // ---- Street trees: surveyed positions and species (서울시 가로수 위치정보) ----
     // tools/asset-pipeline/fetch_trees.sh writes the TSV (lat, lon, species, ...).
     // Without it the prop placer falls back to procedural ginkgo rows.

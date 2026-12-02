@@ -214,6 +214,18 @@ if (fRoof > 0.5) {
   wcol *= 0.9 + 0.2 * kN(vec2(fU, fV) * 0.18 + fSeed * 3.7);
   wcol *= mix(0.74, 1.0, smoothstep(0.0, 1.4, fV + 0.4 * kN(vec2(fU * 2.0, 1.3))));
   wcol *= 1.0 - 0.12 * smoothstep(fH - 1.6, fH - 0.3, fV) * (0.6 + 0.4 * kN(vec2(fU * 3.0, fSeed)));
+  // Per-building dirt: some walls are kept, many are not. Rain streaks run down from ledges
+  // and sills, soot and damp gather low, the paint yellows unevenly.
+  {
+    float dirt = kH1(fSeed * 5.3);
+    dirt = 0.25 + 0.95 * dirt * dirt;
+    float rain = smoothstep(0.55, 0.95, kN(vec2(fU * 5.0, fV * 0.12) + fSeed * 1.9)) * (0.6 + 0.4 * kN(vec2(fU * 0.7, fV * 0.6)));
+    wcol *= 1.0 - 0.22 * dirt * rain;
+    float blot = smoothstep(0.5, 0.92, kN(vec2(fU, fV) * 0.45 + fSeed * 6.1));
+    wcol = mix(wcol, wcol * vec3(0.84, 0.8, 0.72), 0.45 * dirt * blot);
+    wcol *= 1.0 - 0.2 * dirt * (1.0 - smoothstep(0.0, 2.6, fV + 0.8 * kN(vec2(fU * 1.3, fSeed))));
+    wcol *= 1.0 - 0.08 * dirt * smoothstep(0.7, 0.98, kN(vec2(fU, fV) * 3.1 + fSeed));
+  }
   // Floor slab ledge: a lit top edge and a shadow line under it (reads as relief at a glance).
   float band = kPulse(gp.y, 0.0, 0.03, gw.y);
   float under = kPulse(gp.y, -0.025, 0.0, gw.y) * (1.0 - farF);
@@ -395,7 +407,7 @@ if (rK > 8.5 && rK < 9.5) {
     gNt = normalize(vec3(0.0, (1.0 - smoothstep(0.0, 0.025, rX)) * -0.8, 1.0));
   }
   rc *= mix(0.82, 1.0, smoothstep(0.0, 0.5, rHw - rX));
-  vec4 lit = kLitter(vGP.xz, 0.1 * smoothstep(0.35, 0.75, kN(vGP.xz * 0.08 + 4.0)) + 0.012);
+  vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
   rc = mix(rc, lit.rgb, lit.a);
   gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
 } else if (rK > 10.5 && rK < 11.5) {
@@ -453,7 +465,7 @@ if (rK > 8.5 && rK < 9.5) {
   rc = texture(tGroundA, vec3(guv, gl)).rgb * 0.85;
   gNt = texture(tGroundN, vec3(guv, gl)).xyz * 2.0 - 1.0;
   rc *= (0.86 + 0.2 * kN(rp * 0.07 + 2.0)) * (0.93 + 0.12 * kN(rp * 0.6 + 8.0));
-  vec4 lit = kLitter(vGP.xz, 0.11 * smoothstep(0.35, 0.75, kN(vGP.xz * 0.08 + 4.0)) + 0.012);
+  vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
   rc = mix(rc, lit.rgb, lit.a);
   gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
   if (rRed > 0.5) {
@@ -559,7 +571,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FACADE_NORMAL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-8';
+  m.customProgramCacheKey = () => 'kta-facade-tex-9';
   return m;
 }
 
@@ -588,7 +600,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-5';
+  m.customProgramCacheKey = () => 'kta-road-tex-6';
   return m;
 }
 
@@ -600,13 +612,13 @@ export function createGroundMaterial(tex: TextureSet) {
      vec3 gNt = texture(tGroundN, vec3(guv, 1.0)).xyz * 2.0 - 1.0;
      vec3 gc = texture(tGroundA, vec3(guv, 1.0)).rgb * 0.85;
      gc *= (0.86 + 0.2 * kN(vGP.xz * 0.07 + 2.0)) * (0.93 + 0.12 * kN(vGP.xz * 0.6 + 8.0));
-     vec4 lit = kLitter(vGP.xz, 0.11 * smoothstep(0.35, 0.75, kN(vGP.xz * 0.08 + 4.0)) + 0.012);
+     vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
      gc = mix(gc, lit.rgb, lit.a);
      gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-4';
+  m.customProgramCacheKey = () => 'kta-ground-tex-5';
   return m;
 }
 
