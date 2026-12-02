@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { kitMaterials, parasol, shelter, smartShelter, speciesTrees, stopPole, type StreetKitMats } from './streetkit';
+import { kitMaterials, parasol, shelter, smartShelter, speciesTrees, stopPole, TREE_VARIANTS, type StreetKitMats } from './streetkit';
 
 /** Same order as the M_* model ids in crates/kta-core/src/props.rs (trees: M_TREE + species). */
 export const MODEL_NAMES = [
@@ -44,7 +44,11 @@ interface Part {
   local: THREE.Matrix4;
   mesh: THREE.InstancedMesh | null;
   lod?: 'near' | 'far';
+  variant?: number;
 }
+
+/** Shape variant of an instance (stable per position). */
+const variantOf = (it: ModelInst) => Math.abs(Math.floor(it.x * 13.7 + it.z * 5.3)) % TREE_VARIANTS;
 
 /** Models with near/far parts switch at this distance; far parts cast no shadow. */
 const LOD_DIST = 60;
@@ -71,7 +75,7 @@ export class ModelLayer {
     const loader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
     const seen = new Set<THREE.Texture>();
     const I = new THREE.Matrix4();
-    const asParts = (kp: { geo: THREE.BufferGeometry; mat: THREE.Material; lod?: 'near' | 'far' }[]): Part[] => kp.map((k) => ({ geo: k.geo, mat: k.mat, local: I, mesh: null, lod: k.lod }));
+    const asParts = (kp: { geo: THREE.BufferGeometry; mat: THREE.Material; lod?: 'near' | 'far'; variant?: number }[]): Part[] => kp.map((k) => ({ geo: k.geo, mat: k.mat, local: I, mesh: null, lod: k.lod, variant: k.variant }));
     const kitBuilders: Record<string, (m: StreetKitMats) => { geo: THREE.BufferGeometry; mat: THREE.Material }[]> = {
       shelter,
       smartshelter: smartShelter,
@@ -153,7 +157,16 @@ export class ModelLayer {
     for (let i = 0; i + 7 < a.length; i += 8) {
       const it: ModelInst = { m: a[i], x: a[i + 1], y: a[i + 2], z: a[i + 3], yaw: a[i + 4], sx: a[i + 5], sy: a[i + 6], sz: a[i + 7] };
       // Each tree turns at its own pace: vary the crown tint a little.
-      if (isTree(it.m)) it.color = TREE_TINT[(Math.abs(Math.floor(it.x * 7.1 + it.z * 3.7)) % TREE_TINT.length)];
+      if (isTree(it.m)) {
+        it.color = TREE_TINT[(Math.abs(Math.floor(it.x * 7.1 + it.z * 3.7)) % TREE_TINT.length)];
+        // Age differs from tree to tree: size within about ±12%, crown width a little apart.
+        const h1 = (Math.imul(Math.floor(it.x * 31.3) ^ Math.floor(it.z * 17.9), 2654435761) >>> 0) / 4294967296;
+        const h2 = (Math.imul(Math.floor(it.z * 29.1) ^ Math.floor(it.x * 11.3), 2246822519) >>> 0) / 4294967296;
+        const k = 0.88 + 0.24 * h1;
+        it.sx *= k * (0.95 + 0.1 * h2);
+        it.sz *= k * (1.05 - 0.1 * h2);
+        it.sy *= k;
+      }
       out.push(it);
     }
     return out;
@@ -198,7 +211,8 @@ export class ModelLayer {
       const near = all.filter((it) => (it.x - x) ** 2 + (it.z - z) ** 2 < l2);
       const far = all.filter((it) => (it.x - x) ** 2 + (it.z - z) ** 2 >= l2);
       for (const part of this.parts[mi]) {
-        const list = part.lod === 'near' ? near : part.lod === 'far' ? far : all;
+        let list = part.lod === 'near' ? near : part.lod === 'far' ? far : all;
+        if (part.variant !== undefined) list = list.filter((it) => variantOf(it) === part.variant);
         if (part.mesh && part.mesh.instanceMatrix.count < list.length) {
           this.group.remove(part.mesh);
           part.mesh.dispose();

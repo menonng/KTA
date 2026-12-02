@@ -22,6 +22,8 @@ export interface KitPart {
   mat: THREE.Material;
   /** Distance LOD: 'near' parts draw within the model's LOD distance, 'far' beyond it. */
   lod?: 'near' | 'far';
+  /** Shape variant: drawn only for instances whose variant index matches (trees). */
+  variant?: number;
 }
 
 let seed = 1;
@@ -163,15 +165,27 @@ function card(at: THREE.Vector3, up: THREE.Vector3, size: number, cell: number, 
   return g;
 }
 
-function buildTreeGeo(s: TreeSpec, sd: number): { wood: THREE.BufferGeometry; woodFar: THREE.BufferGeometry; cards: THREE.BufferGeometry; cardsFar: THREE.BufferGeometry } {
+/** Shape variants per species: height, trunk sweep and limb count differ (no two neighbours alike). */
+export const TREE_VARIANTS = 3;
+const VARIANT = [
+  { h: 1.0, trunk: 1.0, lean: 0.07, curl: 0.1, limbs: 0 },
+  { h: 0.84, trunk: 0.88, lean: 0.13, curl: 0.2, limbs: -1 },
+  { h: 1.13, trunk: 1.1, lean: 0.1, curl: 0.15, limbs: 1 },
+];
+
+function buildTreeGeo(s0: TreeSpec, sd: number, v = 0): { wood: THREE.BufferGeometry; woodFar: THREE.BufferGeometry; cards: THREE.BufferGeometry; cardsFar: THREE.BufferGeometry } {
   seed = sd;
+  const vv = VARIANT[v];
+  const s: TreeSpec = { ...s0, h: s0.h * vv.h, trunk: s0.trunk * vv.trunk, limbs: Math.max(3, s0.limbs + vv.limbs) };
   const wood: THREE.BufferGeometry[] = [];
   const cards: THREE.BufferGeometry[] = [];
   const tips: { p: THREE.Vector3; d: THREE.Vector3 }[] = [];
-  const lean = new V(rr(-0.06, 0.06), 1, rr(-0.06, 0.06)).normalize();
+  // Street trees lean towards the light over the road and sweep a little (never a pole).
+  const la = rr(0, Math.PI * 2);
+  const lean = new V(Math.cos(la) * vv.lean, 1, Math.sin(la) * vv.lean).normalize();
   if (s.cell === 5) lean.set(rr(-0.25, 0.25), 1, rr(-0.25, 0.25)).normalize();
   const topY = s.leader ? s.h * 0.88 : s.trunk + 0.4;
-  const trunkPath = branchPath(new V(0, 0, 0), lean, topY, s.leader ? 6 : 3, 0.08);
+  const trunkPath = branchPath(new V(0, 0, 0), lean, topY, s.leader ? 6 : 4, vv.curl);
   wood.push(tube(trunkPath, s.r0, s.leader ? s.r0 * 0.25 : s.r0 * 0.75, s.seg ?? 8, s.bark));
   // Far LOD: the trunk alone, 5 sides, no limbs (the cards carry the crown).
   const woodFar = tube([trunkPath[0], trunkPath[trunkPath.length - 1]], s.r0, s.r0 * 0.6, 5, s.bark);
@@ -251,15 +265,58 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
   barkN.wrapS = barkN.wrapT = THREE.RepeatWrapping;
   const woodMat = new THREE.MeshStandardMaterial({ map: barkTex, normalMap: barkN, roughness: 0.93 });
   const cardMat = new THREE.MeshStandardMaterial({ map: cardsTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.82 });
+  const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
+  const grass = grassTuft(7);
   return SPECIES.map((s, i) => {
-    const g = buildTreeGeo(s, 101 + i * 977);
-    return [
-      { geo: g.wood, mat: woodMat, lod: 'near' as const },
-      { geo: g.cards, mat: cardMat, lod: 'near' as const },
-      { geo: g.woodFar, mat: woodMat, lod: 'far' as const },
-      { geo: g.cardsFar, mat: cardMat, lod: 'far' as const },
-    ];
+    const parts: KitPart[] = [];
+    for (let v = 0; v < TREE_VARIANTS; v++) {
+      const g = buildTreeGeo(s, 101 + i * 977 + v * 31337, v);
+      parts.push({ geo: g.wood, mat: woodMat, lod: 'near', variant: v }, { geo: g.cards, mat: cardMat, lod: 'near', variant: v });
+      // Far away one shape is enough (cheaper: fewer draw calls).
+      if (v === 0) parts.push({ geo: g.woodFar, mat: woodMat, lod: 'far' }, { geo: g.cardsFar, mat: cardMat, lod: 'far' });
+    }
+    parts.push({ geo: grass, mat: grassMat, lod: 'near' });
+    return parts;
   });
+}
+
+/**
+ * Late-autumn grass and weeds in the tree pit: thin blades in a ring around the trunk, green to
+ * straw-yellow (Seoul in late November), some fallen over.
+ */
+function grassTuft(sd: number): THREE.BufferGeometry {
+  seed = sd;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const C = [new THREE.Color(0x5f7034), new THREE.Color(0x7d8640), new THREE.Color(0xa69a58), new THREE.Color(0x8a7a4c), new THREE.Color(0x4d5e2c)];
+  for (let i = 0; i < 90; i++) {
+    const a = rr(0, Math.PI * 2);
+    const r = Math.sqrt(rr(0.04, 0.5));
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    const h = rr(0.08, 0.32) * (r > 0.6 ? 0.6 : 1);
+    const w = rr(0.008, 0.018);
+    const ba = rr(0, Math.PI);
+    const bx = Math.cos(ba) * w;
+    const bz = Math.sin(ba) * w;
+    const tilt = rr(0.1, 0.7);
+    const ta = rr(0, Math.PI * 2);
+    const tx = x + Math.cos(ta) * h * tilt;
+    const tz = z + Math.sin(ta) * h * tilt;
+    const c = C[Math.floor(rr(0, C.length)) % C.length];
+    pos.push(x - bx, 0.02, z - bz, x + bx, 0.02, z + bz, tx, 0.02 + h * (1 - tilt * 0.5), tz);
+    const dk = 0.55;
+    col.push(c.r * dk, c.g * dk, c.b * dk, c.r * dk, c.g * dk, c.b * dk, c.r, c.g, c.b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const n = g.getAttribute('normal');
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * 0.3, 1, n.getZ(i) * 0.3);
+  n.needsUpdate = true;
+  g.computeBoundingSphere();
+  return g;
 }
 
 // ------------------------------------------------------------ furniture ---
