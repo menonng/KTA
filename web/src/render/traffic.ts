@@ -20,9 +20,13 @@ export const CAR_HALF: [number, number][] = [
   [0.93, 2.42],
   [0.88, 2.56],
   [1.26, 5.5],
+  [0.94, 2.5],
+  [0.9, 2.12],
+  [0.99, 2.58],
+  [0.8, 1.8],
 ];
 
-const T = { sedan: 0, compact: 1, suv: 2, taxi: 3, truck: 4, bus: 5 };
+const T = { sedan: 0, compact: 1, suv: 2, taxi: 3, truck: 4, bus: 5, large: 6, smallsuv: 7, van: 8, boxy: 9 };
 const PARK_RANGE = 175;
 const MAX_MOVING = 72;
 const LIVE_RANGE = 300;
@@ -70,7 +74,7 @@ export interface CarInst {
 }
 
 /** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
-const WHEEL_R = [0.335, 0.29, 0.37, 0.335, 0.31, 0.5];
+const WHEEL_R = [0.335, 0.29, 0.37, 0.335, 0.31, 0.5, 0.345, 0.34, 0.36, 0.28];
 
 // ------------------------------------------------------------------ lanes
 const KIND_PRIMARY = 1;
@@ -290,11 +294,18 @@ export class Traffic {
   private pickType(bus: boolean): number {
     const r = this.rand();
     if (bus && r < 0.16) return T.bus;
-    if (r < 0.3) return T.taxi;
-    if (r < 0.58) return T.sedan;
-    if (r < 0.76) return T.suv;
-    if (r < 0.88) return T.compact;
-    return T.truck;
+    // Taxis are common on Hongdae's main roads; the rest follows Mapo-gu's registrations
+    // (서울시 신규 자동차 등록 정보 2016-2021, 39,324 cars): mid SUV 22%, large sedan 22%,
+    // midsize 15%, 1-ton truck 9%, compact 9%, small SUV 8.5%, minivan 8%, kei 5%, boxy kei 2%.
+    if (r < 0.2) return T.taxi;
+    const q = this.rand() * 100;
+    const W: [number, number][] = [[T.suv, 21.8], [T.large, 21.7], [T.sedan, 14.9], [T.truck, 9.1], [T.compact, 13.7], [T.smallsuv, 8.5], [T.van, 8.2], [T.boxy, 2.1]];
+    let acc = 0;
+    for (const [t, w] of W) {
+      acc += w;
+      if (q < acc) return t;
+    }
+    return T.sedan;
   }
 
   /** Place a car on a random lane point, `minD`..`maxD` from (px, pz). */

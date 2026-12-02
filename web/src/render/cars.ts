@@ -15,7 +15,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export const CAR_TYPES = ['sedan', 'compact', 'suv', 'taxi', 'truck', 'bus'] as const;
+/** Order matches CAR_HALF in props.rs / traffic.ts (indices are stored in the map data). */
+export const CAR_TYPES = ['sedan', 'compact', 'suv', 'taxi', 'truck', 'bus', 'large', 'smallsuv', 'van', 'boxy'] as const;
 export type CarType = (typeof CAR_TYPES)[number];
 
 export interface CarPart {
@@ -57,7 +58,16 @@ interface Spec {
   hatch: boolean;
 }
 
-const SPECS: Record<'sedan' | 'compact' | 'suv', Spec> = {
+type PassengerType = 'sedan' | 'compact' | 'suv' | 'large' | 'smallsuv' | 'van' | 'boxy';
+const SPECS: Record<PassengerType, Spec> = {
+  // Large sedan (그랜저/K8 class, the most registered car class in Mapo with mid SUVs).
+  large: { L: 5.0, W: 1.88, H: 1.47, clear: 0.15, belt: 0.95, hoodY: 0.82, noseY: 0.6, trunkY: 0.98, tailY: 0.78, wr: 0.345, wb: 2.9, wbOff: 0.05, wsBase: 1.02, roofF: 0.2, roofR: -0.95, rearBase: -1.7, hatch: false },
+  // Small SUV (코나/티볼리/셀토스 class).
+  smallsuv: { L: 4.25, W: 1.8, H: 1.6, clear: 0.19, belt: 1.0, hoodY: 0.93, noseY: 0.72, trunkY: 1.0, tailY: 0.94, wr: 0.34, wb: 2.6, wbOff: 0.0, wsBase: 0.98, roofF: 0.28, roofR: -1.62, rearBase: -1.95, hatch: true },
+  // Minivan (카니발/스타리아 class): long, tall, upright tail.
+  van: { L: 5.15, W: 1.99, H: 1.8, clear: 0.18, belt: 1.08, hoodY: 1.0, noseY: 0.74, trunkY: 1.08, tailY: 1.0, wr: 0.36, wb: 3.09, wbOff: 0.05, wsBase: 1.1, roofF: 0.55, roofR: -2.38, rearBase: -2.5, hatch: true },
+  // Boxy kei car (레이 class): short, tall and square.
+  boxy: { L: 3.6, W: 1.6, H: 1.7, clear: 0.15, belt: 0.98, hoodY: 0.92, noseY: 0.68, trunkY: 0.98, tailY: 0.92, wr: 0.28, wb: 2.52, wbOff: 0.0, wsBase: 0.72, roofF: 0.6, roofR: -1.62, rearBase: -1.74, hatch: true },
   sedan: { L: 4.85, W: 1.86, H: 1.46, clear: 0.16, belt: 0.94, hoodY: 0.82, noseY: 0.6, trunkY: 0.97, tailY: 0.78, wr: 0.335, wb: 2.85, wbOff: 0.05, wsBase: 1.0, roofF: 0.2, roofR: -0.88, rearBase: -1.62, hatch: false },
   compact: { L: 3.6, W: 1.6, H: 1.52, clear: 0.15, belt: 0.93, hoodY: 0.86, noseY: 0.6, trunkY: 0.93, tailY: 0.84, wr: 0.29, wb: 2.4, wbOff: 0.02, wsBase: 0.92, roofF: 0.22, roofR: -1.3, rearBase: -1.68, hatch: true },
   suv: { L: 4.7, W: 1.9, H: 1.72, clear: 0.21, belt: 1.07, hoodY: 1.0, noseY: 0.76, trunkY: 1.07, tailY: 0.98, wr: 0.37, wb: 2.78, wbOff: 0.0, wsBase: 1.05, roofF: 0.3, roofR: -1.92, rearBase: -2.2, hatch: true },
@@ -376,13 +386,15 @@ function passenger(sp: Spec, taxi: boolean) {
   if (!LOW) {
     const cabF = frontZ - 0.6;
     trim.push(colored(box(0, belt - 0.06, cabF - 0.08, W * 0.84, 0.12, 0.3), 0x202122));
-    const seatZ = [cabF - 0.75, cabF - 0.75 - (hatch && L < 4 ? 0.7 : 0.9)];
+    const seatZ = [cabF - 0.75, cabF - 0.75 - (hatch && L < 4 ? 0.65 : 0.8)];
     seatZ.forEach((z, k) => {
       for (const sx of k === 0 ? [-1, 1] : [0]) {
         const w = k === 0 ? 0.5 : W * 0.78;
         const x = sx * hw0 * 0.42;
         trim.push(colored(box(x, belt - 0.12, z, w, 0.14, 0.5), 0x2b2b2d));
-        trim.push(colored(box(x, belt + 0.2, z - 0.24, w, 0.58, 0.1, -0.18), 0x2b2b2d));
+        // Rear bench back stays low (it sits under the sloping rear glass).
+        const bh = k === 0 ? 0.58 : 0.4;
+        trim.push(colored(box(x, belt + bh / 2 - 0.08, z - (k === 0 ? 0.24 : 0.16), w, bh, 0.1, -0.18), 0x2b2b2d));
       }
     });
     // Steering wheel on the left (Korean cars are left-hand drive).
@@ -638,7 +650,7 @@ function build(t: CarType, mats: ReturnType<typeof materials>, low: boolean): Ca
   LOW = low;
   WHEELS = [];
   {
-    const g = t === 'truck' ? truck() : t === 'bus' ? bus() : passenger(SPECS[t === 'taxi' ? 'sedan' : (t as 'sedan' | 'compact' | 'suv')], t === 'taxi');
+    const g = t === 'truck' ? truck() : t === 'bus' ? bus() : passenger(SPECS[t === 'taxi' ? 'sedan' : (t as PassengerType)], t === 'taxi');
     const parts: CarPart[] = [];
     const add = (list: THREE.BufferGeometry[], mat: THREE.Material, tint: boolean, shadow: boolean) => {
       if (!list.length) return;

@@ -264,16 +264,25 @@ pub const TACTILE_LINES: f32 = 1.0;
 
 /// Vehicle types (matches web/src/render/cars.ts CAR_TYPES) and their
 /// footprint half-extents (width, length) in meters.
-pub const CAR_HALF: [(f32, f32); 6] = [(0.93, 2.42), (0.81, 1.82), (0.95, 2.34), (0.93, 2.42), (0.88, 2.56), (1.26, 5.5)];
+pub const CAR_HALF: [(f32, f32); 10] = [(0.93, 2.42), (0.81, 1.82), (0.95, 2.34), (0.93, 2.42), (0.88, 2.56), (1.26, 5.5), (0.94, 2.5), (0.9, 2.12), (0.99, 2.58), (0.8, 1.8)];
 
 fn pick_car(rng: &mut Rng, main: bool) -> u8 {
     let r = rng.f();
     if main {
-        // taxi, 1-ton truck, sedan, SUV
-        if r < 0.38 { 3 } else if r < 0.68 { 4 } else if r < 0.86 { 0 } else { 2 }
+        // Kerbside on main roads: taxis and delivery trucks, then private cars.
+        if r < 0.32 { 3 } else if r < 0.6 { 4 } else if r < 0.75 { 6 } else if r < 0.88 { 2 } else { 8 }
     } else {
-        // sedan, compact (경차), SUV, 1-ton truck
-        if r < 0.38 { 0 } else if r < 0.62 { 1 } else if r < 0.88 { 2 } else { 4 }
+        // Residents' cars in the alleys, after Mapo-gu's registrations (see traffic.ts):
+        // mid SUV, large and midsize sedans, compact, small SUV, minivan, kei and boxy kei, 1-ton trucks.
+        let w: [(u8, f32); 9] = [(2, 21.8), (6, 21.7), (0, 14.9), (4, 9.1), (1, 9.0), (7, 8.5), (8, 8.2), (1, 4.8), (9, 2.0)];
+        let mut q = r * w.iter().map(|x| x.1).sum::<f32>();
+        for (t, wt) in w {
+            if q < wt {
+                return t;
+            }
+            q -= wt;
+        }
+        0
     }
 }
 
