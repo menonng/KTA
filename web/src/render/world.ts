@@ -249,13 +249,16 @@ if (fRoof > 0.5) {
     fRough = mix(0.55, 0.35, frame);
     if (glass > 0.001) {
       float bay = floor(mx);
-      float bs = kH1(bay * 1.7 + fSeed);
+      float bs = kH1(floor(bay / (3.0 + floor(kH1(fSeed * 17.9) * 3.0))) * 1.7 + fSeed);
       float back;
-      vec2 cell = vec2(fract(mx), clamp((fV - 0.35) / 2.35, 0.0, 1.0));
+      // One shop room behind 3-5 glazing bays (mullions are not walls).
+      float nB = 3.0 + floor(kH1(fSeed * 17.9) * 3.0);
+      float shopI = floor(bay / nB);
+      vec2 cell = vec2((bay - shopI * nB + fract(mx)) / nB, clamp((fV - 0.35) / 2.35, 0.0, 1.0));
       vec3 room = vec3(0.7);
-      if (farF < 0.999) room = kRoom(cell, rT, vec3(mw, 2.35, 6.0), bay + fSeed, 1.0, back); // skip the ray-cast where it is faded out
+      if (farF < 0.999) room = kRoom(cell, rT, vec3(mw * nB, 2.35, 7.0), shopI + fSeed, 1.0, back); // skip the ray-cast where it is faded out
       vec3 lightC = bs < 0.35 ? vec3(1.0, 1.0, 1.02) : bs < 0.7 ? vec3(1.0, 0.86, 0.66) : vec3(1.0, 0.74, 0.55);
-      float on = mix(step(0.15, kH1(bay + fSeed * 0.3)), 0.85, farF);
+      float on = mix(step(0.15, kH1(floor(bay / (3.0 + floor(kH1(fSeed * 17.9) * 3.0))) + fSeed * 0.3)), 0.85, farF);
       vec3 inside = mix(room * lightC, vec3(0.75, 0.7, 0.62), farF);
       float level = mix(0.2, 0.62, uNight) * on;
       fCol = mix(fCol, vec3(0.02), glass);
@@ -276,10 +279,12 @@ if (fRoof > 0.5) {
     float span = kPulse(cg.y, 0.03, 0.24, cgw.y) * (1.0 - frm);
     float glassC = (1.0 - frm) * (1.0 - span);
     vec3 tintG = mix(vec3(0.30, 0.42, 0.48), vec3(0.36, 0.44, 0.38), step(0.6, kH1(fSeed * 13.1)));
-    vec2 cell = vec2(fract(cg.x), clamp((fract(cg.y) - 0.265) / 0.735, 0.0, 1.0));
+    // Open-plan office floor: one room spans 6 panes.
+    float pI = floor(floor(cg.x) / 6.0);
+    vec2 cell = vec2((floor(cg.x) - pI * 6.0 + fract(cg.x)) / 6.0, clamp((fract(cg.y) - 0.265) / 0.735, 0.0, 1.0));
     float back;
     vec3 room = vec3(0.5);
-    if (farF < 0.999) room = kRoom(cell, rT, vec3(pw, floorH * 0.73, 7.0), floor(cg.x) * 1.3 + floor(cg.y) * 7.1 + fSeed, 0.0, back);
+    if (farF < 0.999) room = kRoom(cell, rT, vec3(pw * 6.0, floorH * 0.73, 9.0), pI * 1.3 + floor(cg.y) * 7.1 + fSeed, 0.0, back);
     float lit = step(0.5, kH2(vec2(floor(cg.y), fSeed)));
     vec3 inside = mix(room, vec3(0.5), farF) * mix(vec3(1.0), vec3(0.88, 0.94, 1.0), uNight);
     float level = mix(0.035, 0.8 * lit + 0.02, uNight);
@@ -295,9 +300,19 @@ if (fRoof > 0.5) {
     float cov = kPulse(gp.x, 0.5 - winW * 0.5, 0.5 + winW * 0.5, gw.x)
               * kPulse(gp.y, 0.3, 0.3 + winH, gw.y)
               * step(0.9, fH - fV);
-    float frameW = (1.0 - farF) * (1.0 - kPulse(gp.x, 0.5 - winW * 0.44, 0.5 + winW * 0.44, gw.x)
-              * kPulse(gp.y, 0.3 + winH * 0.04, 0.3 + winH * 0.96, gw.y)) * cov;
-    float glassA = cov - frameW;
+    // Wall thickness: the glass sits 12-28 cm back in the opening. Seen at an angle, the ray
+    // reaches the glass plane shifted, and where the shift leaves the opening it meets the
+    // reveal: the soffit (dark), the sill (lit from above) or a side jamb.
+    float revD = (0.12 + 0.16 * kH1(fSeed * 14.3)) * (1.0 - farF);
+    vec2 gpG = gp + rT.xy * (revD / max(rT.z, 0.12)) / vec2(colW, floorH);
+    float inG = kPulse(gpG.x, 0.5 - winW * 0.5, 0.5 + winW * 0.5, gw.x) * kPulse(gpG.y, 0.3, 0.3 + winH, gw.y)
+              * step(floor(gp.x), gpG.x) * step(gpG.x, floor(gp.x) + 1.0) * step(floor(gp.y), gpG.y) * step(gpG.y, floor(gp.y) + 1.0);
+    float jamb = cov * (1.0 - inG);
+    float fyG = fract(gpG.y);
+    float jShade = fyG > 0.3 + winH ? 0.42 : (fyG < 0.3 ? 0.95 : 0.66);
+    float frameW = (1.0 - farF) * (1.0 - kPulse(gpG.x, 0.5 - winW * 0.44, 0.5 + winW * 0.44, gw.x)
+              * kPulse(gpG.y, 0.3 + winH * 0.04, 0.3 + winH * 0.96, gw.y)) * cov * inG;
+    float glassA = cov * inG - frameW;
     // Rain streaks washing down from the window sills.
     {
       float fy = fract(gp.y);
@@ -305,25 +320,35 @@ if (fRoof > 0.5) {
       float st = kN(vec2(fU * 9.0, floor(gp.y) * 3.1 + fSeed));
       float wash = sx * smoothstep(0.3, 0.02, fy) * step(fy, 0.3) * smoothstep(0.35, 0.8, st) * (1.0 - cov) * (1.0 - farF);
       fCol *= 1.0 - 0.22 * wash;
+      // Sill nose: a lit lip just under the opening and its shadow on the wall below.
+      float sill = sx * kPulse(fy, 0.27, 0.3, gw.y) * (1.0 - farF);
+      float sillSh = sx * kPulse(fy, 0.2, 0.27, gw.y) * (1.0 - farF);
+      fCol = mix(fCol, fCol * 1.18, sill) * (1.0 - 0.3 * sillSh);
     }
-    // Recess shadow just inside the frame (top/left) for depth.
+    fCol = mix(fCol, wcol * jShade, jamb);
+    fNt = mix(fNt, vec3(0.0, 0.0, 1.0), jamb);
     if (glassA > 0.001) {
-      vec2 cell = vec2(fract(gp.x), fract(gp.y));
+      // Rooms span 2-4 windows (no partition behind every window); depth 4.5-7.5 m.
+      float nRoom = 2.0 + floor(kH1(fSeed * 15.1) * 3.0);
+      float wx = floor(gpG.x);
+      float roomI = floor(wx / nRoom);
+      vec2 cell = vec2((wx - roomI * nRoom + fract(gpG.x)) / nRoom, fract(gpG.y));
       float back;
-      vec2 wc = floor(gp);
+      vec2 wc = floor(gpG);
       float ws = kH2(wc + fSeed * 0.37);
+      float rs = kH2(vec2(roomI, wc.y) + fSeed * 0.37);
       vec3 room = vec3(0.6);
       if (farF < 0.999) {
-        room = kRoom(cell, rT, vec3(colW, floorH, colW * 1.3), ws * 97.0, 0.0, back);
+        room = kRoom(cell, rT, vec3(colW * nRoom, floorH, 4.5 + 3.0 * kH1(fSeed * 16.7)), rs * 97.0, 0.0, back);
         // Curtains / blinds on some windows.
         float wy = (cell.y - 0.3) / winH;
         float blinds = step(0.72, kH1(ws * 9.1)) * step(1.0 - kH1(ws * 3.3) * 0.7, wy);
         room = mix(room, vec3(0.86, 0.84, 0.78) * (0.85 + 0.15 * step(0.5, fract(wy * 18.0))), blinds);
-        float curtain = step(0.8, kH1(ws * 5.9)) * step(abs(fract(gp.x) - 0.5), winW * 0.5) * step(winW * 0.22, abs(fract(gp.x) - 0.5));
+        float curtain = step(0.8, kH1(ws * 5.9)) * step(abs(fract(gpG.x) - 0.5), winW * 0.5) * step(winW * 0.22, abs(fract(gpG.x) - 0.5));
         room = mix(room, mix(vec3(0.7, 0.55, 0.45), vec3(0.5, 0.6, 0.7), kH1(ws * 1.3)), curtain);
       }
-      float lit = step(0.5, ws);
-      vec3 lightC = mix(vec3(1.0, 0.78, 0.5), vec3(0.75, 0.86, 1.0), step(0.85, ws));
+      float lit = step(0.5, rs);
+      vec3 lightC = mix(vec3(1.0, 0.78, 0.5), vec3(0.75, 0.86, 1.0), step(0.85, rs));
       float level = mix(0.09, 0.85 * lit + 0.025, uNight);
       vec3 inside = mix(room * mix(vec3(1.0), lightC, uNight), vec3(0.55, 0.5, 0.45) * mix(0.5, 0.48 + 0.0 * lit, uNight), farF);
       fCol = mix(fCol, vec3(0.02), glassA);
@@ -572,7 +597,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FACADE_NORMAL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-9';
+  m.customProgramCacheKey = () => 'kta-facade-tex-10';
   return m;
 }
 
