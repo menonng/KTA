@@ -394,7 +394,22 @@ export class Post {
     this.setSize(size.x, size.y);
   }
 
-  setSize(w: number, h: number) {
+  /** Internal render scale (dynamic resolution); the composite upscales to the canvas. */
+  scale = 1;
+  private full = { w: 1, h: 1 };
+
+  /** Change the internal render scale (rebuilds the targets; call sparingly). */
+  setScale(s: number) {
+    s = Math.min(1, Math.max(0.5, s));
+    if (Math.abs(s - this.scale) < 0.01) return;
+    this.scale = s;
+    this.setSize(this.full.w, this.full.h);
+  }
+
+  setSize(fw: number, fh: number) {
+    this.full = { w: fw, h: fh };
+    const w = Math.max(1, Math.round(fw * this.scale));
+    const h = Math.max(1, Math.round(fh * this.scale));
     // Packed R11G11B10 float colour (4 B/px instead of 8) where renderable:
     // HDR range kept, alpha not needed. Halves bandwidth of every pass.
     const packed = this.renderer.extensions.has('EXT_color_buffer_float');

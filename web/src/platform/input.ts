@@ -12,17 +12,53 @@ export class Input {
   onKey: ((code: string) => void) | null = null;
 
   private keys = new Set<string>();
+  /** Alt is held: the cursor is free (pointer lock released). */
+  private altHeld = false;
+  private wantLock = false;
   private drag: { id: number; x: number; y: number } | null = null;
   private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
 
   constructor(private el: HTMLElement) {
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'AltLeft' || e.code === 'AltRight') {
+        // Hold Alt: show the cursor and let it move; release Alt: lock it again.
+        e.preventDefault();
+        if (!this.altHeld) {
+          this.altHeld = true;
+          if (document.pointerLockElement) document.exitPointerLock();
+        }
+        return;
+      }
+      if (e.code === 'F3' || e.code === 'Tab') e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
       this.onKey?.(e.code);
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'AltLeft' || e.code === 'AltRight') {
+        e.preventDefault();
+        this.altHeld = false;
+        if (this.wantLock) this.lock();
+        return;
+      }
+      this.keys.delete(e.code);
+    });
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.altHeld = false;
+    });
+    // Mouse look: the cursor is captured at the centre of the screen and hidden.
+    el.addEventListener('click', () => {
+      if (!this.altHeld && matchMedia('(pointer: fine)').matches) {
+        this.wantLock = true;
+        this.lock();
+      }
+    });
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== this.el) return;
+      this.yaw -= e.movementX * 0.0035;
+      this.pitch = Math.min(1.25, Math.max(-0.15, this.pitch + e.movementY * 0.0028));
+    });
     el.addEventListener('pointerdown', (e) => this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e));
     window.addEventListener('pointerup', (e) => this.up(e));
@@ -38,7 +74,19 @@ export class Input {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  private lock() {
+    if (document.pointerLockElement === this.el) return;
+    const r = this.el.requestPointerLock?.() as unknown as Promise<void> | undefined;
+    r?.catch?.(() => {});
+  }
+
+  /** True while the mouse is captured (no drag needed to look around). */
+  get locked() {
+    return document.pointerLockElement === this.el;
+  }
+
   private down(e: PointerEvent) {
+    if (this.locked && e.pointerType === 'mouse') return;
     const touchLeft = e.pointerType === 'touch' && e.clientX < window.innerWidth * 0.45;
     if (touchLeft && !this.stick) {
       this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };

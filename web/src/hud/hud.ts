@@ -29,7 +29,7 @@ export class Hud {
     root.innerHTML = `
       <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-money"></div></div>
       <div class="hud-bl"><div class="hud-place"></div><canvas id="minimap" width="190" height="190"></canvas></div>
-      <div class="hud-hint">WASD 이동 · Shift 달리기 · 드래그 시점 · 휠 줌 · N 낮/밤 · F3 정보</div>
+      <div class="hud-hint">WASD 이동 · Shift 달리기 · 클릭 후 마우스 시점(Alt 누르는 동안 커서) · 휠 줌 · N 낮/밤 · M 지도 · F3 정보</div>
       <div class="hud-credit"></div>
       <div class="hud-debug"></div>`;
     this.clock = root.querySelector('.hud-clock')!;

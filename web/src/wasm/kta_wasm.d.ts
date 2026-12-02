@@ -81,6 +81,10 @@ export class Game {
      */
     roads_desc(): Uint32Array;
     /**
+     * Moving vehicles for player collision: x, z, yaw, half width, half length per car.
+     */
+    set_movers(a: Float32Array | number[]): void;
+    /**
      * Signal heads: kind (0 vehicle, 1 pedestrian), x, z, yaw, group, site, reach.
      */
     signal_heads(): Float32Array;
@@ -171,6 +175,7 @@ export interface InitOutput {
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
     readonly game_roads_desc: (a: number) => [number, number];
+    readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];
     readonly game_signal_sites: (a: number) => [number, number];

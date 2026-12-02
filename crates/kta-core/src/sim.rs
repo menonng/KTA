@@ -278,6 +278,8 @@ struct Agent {
     speed: f32,
     lateral: f32,
     phase: f32,
+    /// Sidestep around the player (metres, eased).
+    dodge: f32,
 }
 
 fn rng(state: &mut u32) -> f32 {
@@ -322,6 +324,7 @@ impl Crowd {
                     speed: 1.0 + rng(&mut s) * 0.6,
                     lateral,
                     phase: rng(&mut s) * 10.0,
+                    dodge: 0.0,
                 });
             }
         }
@@ -387,7 +390,27 @@ impl Crowd {
             let p1 = path[a.seg + 1];
             let d = [p1[0] - p0[0], p1[1] - p0[1]];
             let len = (d[0] * d[0] + d[1] * d[1]).sqrt().max(0.01);
-            a.t += a.dir * a.speed * dt / len;
+            // Give way to the player: sidestep when they are in the way ahead, stop if too close.
+            let mut go = 1.0;
+            if let Some(pl) = player {
+                let fw = [d[0] / len * a.dir, d[1] / len * a.dir];
+                let n = [d[1] / len, -d[0] / len];
+                let b = [p0[0] + d[0] * a.t + n[0] * a.lateral, p0[1] + d[1] * a.t + n[1] * a.lateral];
+                let v = [pl[0] - b[0], pl[1] - b[1]];
+                let along = v[0] * fw[0] + v[1] * fw[1];
+                let lat = v[0] * n[0] + v[1] * n[1];
+                let mut want = 0.0;
+                if (-0.4..2.6).contains(&along) && (lat - a.dodge).abs() < 1.0 {
+                    want = if lat > 0.0 { lat - 1.0 } else { lat + 1.0 };
+                    want = want.clamp(-1.3, 1.3);
+                }
+                a.dodge += (want - a.dodge) * (dt * 3.0).min(1.0);
+                let gap = ((along).powi(2) + (lat - a.dodge).powi(2)).sqrt();
+                if (0.0..0.75).contains(&along) && gap < 0.7 {
+                    go = 0.0;
+                }
+            }
+            a.t += a.dir * a.speed * go * dt / len;
             if a.t > 1.0 {
                 if a.seg + 2 < path.len() {
                     a.seg += 1;
@@ -410,10 +433,10 @@ impl Crowd {
             let d = [p1[0] - p0[0], p1[1] - p0[1]];
             let len = (d[0] * d[0] + d[1] * d[1]).sqrt().max(0.01);
             let n = [d[1] / len, -d[0] / len];
-            let x = p0[0] + d[0] * a.t + n[0] * a.lateral;
-            let z = p0[1] + d[1] * a.t + n[1] * a.lateral;
+            let x = p0[0] + d[0] * a.t + n[0] * (a.lateral + a.dodge);
+            let z = p0[1] + d[1] * a.t + n[1] * (a.lateral + a.dodge);
             let yaw = (d[0] * a.dir).atan2(d[1] * a.dir);
-            a.phase += dt * a.speed * 1.9;
+            a.phase += dt * a.speed * 1.9 * if go > 0.0 { 1.0 } else { 0.0 };
             let o = i * 4;
             self.out[o] = x;
             self.out[o + 1] = z;

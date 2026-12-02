@@ -112,6 +112,12 @@ impl Game {
         self.w.under.features.clone()
     }
 
+    /// Moving vehicles for player collision: x, z, yaw, half width, half length per car.
+    pub fn set_movers(&mut self, a: &[f32]) {
+        self.w.movers.clear();
+        self.w.movers.extend_from_slice(a);
+    }
+
     pub fn underground(&self) -> bool {
         self.w.underground
     }

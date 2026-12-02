@@ -245,6 +245,15 @@ export class Game {
         return v1;
     }
     /**
+     * Moving vehicles for player collision: x, z, yaw, half width, half length per car.
+     * @param {Float32Array | number[]} a
+     */
+    set_movers(a) {
+        const ptr0 = passArrayF32ToWasm0(a, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_movers(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Signal heads: kind (0 vehicle, 1 pedestrian), x, z, yaw, group, site, reach.
      * @returns {Float32Array}
      */
@@ -510,6 +519,13 @@ function getUint8ArrayMemory0() {
 function passArray8ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 1, 1) >>> 0;
     getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
     WASM_VECTOR_LEN = arg.length;
     return ptr;
 }

@@ -36,6 +36,8 @@ pub struct World {
     pub underground: bool,
     /// Street stairs lead down only once the station is drawn (renderer opts in).
     pub under_enabled: bool,
+    /// Moving vehicles this frame (set by the renderer's traffic): x, z, yaw, half width, half length.
+    pub movers: Vec<f32>,
 }
 
 impl World {
@@ -52,7 +54,7 @@ impl World {
         let spill = props::light_spill(&map);
         let ped_y = vec![0.0; crowd.len()];
         let under = subway::Underground::new(&map);
-        Ok(World { map, chunks, roads, ground, ped_y, grid, player: Player::default(), crowd, props, skirt, spill, under, underground: false, under_enabled: false })
+        Ok(World { map, chunks, roads, ground, ped_y, grid, player: Player::default(), crowd, props, skirt, spill, under, underground: false, under_enabled: false, movers: Vec::new() })
     }
 
     /// Release generated mesh buffers once the renderer has uploaded them.
@@ -61,6 +63,38 @@ impl World {
         self.roads = RoadBuf::default();
         self.skirt = (Vec::new(), Vec::new(), Vec::new());
         self.spill = (Vec::new(), Vec::new(), Vec::new());
+    }
+
+    /// Solid moving things: vehicles (oriented boxes) and pedestrians (circles).
+    fn push_out_of_movers(&mut self) {
+        const R: f32 = 0.32;
+        let mut p = [self.player.state[0], self.player.state[2]];
+        for b in self.movers.chunks(5) {
+            let (sn, cs) = b[2].sin_cos();
+            let d = [p[0] - b[0], p[1] - b[1]];
+            // Local frame: x across, z along the car.
+            let lx = d[0] * cs - d[1] * sn;
+            let lz = d[0] * sn + d[1] * cs;
+            let (hx, hz) = (b[3] + R, b[4] + R);
+            if lx.abs() < hx && lz.abs() < hz {
+                let (px, pz) = (hx - lx.abs(), hz - lz.abs());
+                let (nx, nz) = if px < pz { (lx.signum() * hx, lz) } else { (lx, lz.signum() * hz) };
+                p = [b[0] + nx * cs + nz * sn, b[1] - nx * sn + nz * cs];
+            }
+        }
+        let c = &self.crowd.out;
+        for i in 0..c.len() / 4 {
+            let d = [p[0] - c[i * 4], p[1] - c[i * 4 + 1]];
+            let l2 = d[0] * d[0] + d[1] * d[1];
+            let r = R + 0.26;
+            if l2 < r * r && l2 > 1e-6 {
+                let l = l2.sqrt();
+                p = [c[i * 4] + d[0] / l * r, c[i * 4 + 1] + d[1] / l * r];
+            }
+        }
+        self.grid.resolve(&mut p, R);
+        self.player.state[0] = p[0];
+        self.player.state[2] = p[1];
     }
 
     pub fn spawn(&mut self, x: f32, z: f32) {
@@ -118,6 +152,9 @@ impl World {
                 }
             }
             left -= h;
+        }
+        if !self.underground {
+            self.push_out_of_movers();
         }
         self.crowd.step(dt.min(0.25), Some([self.player.state[0], self.player.state[2]]));
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.

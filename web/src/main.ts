@@ -13,8 +13,9 @@ import { Post } from './render/post';
 import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails } from './render/props';
 import { ModelLayer, MODEL, storefrontFurniture, type ModelInst } from './render/models';
-import { CarLayer, Traffic, buildLanes } from './render/traffic';
+import { CAR_HALF, CarLayer, Traffic, buildLanes } from './render/traffic';
 import { Signals } from './render/signals';
+import { FrameStats } from './hud/framestats';
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
 
@@ -46,6 +47,8 @@ async function boot() {
   renderer.shadowMap.enabled = true;
   renderer.info.autoReset = false; // several passes per frame; reset manually
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // The shadow map is redrawn every other frame, or at once after a jump (see frame()).
+  renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 1600);
@@ -184,6 +187,7 @@ async function boot() {
     if (code === 'KeyN') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
     if (code === 'KeyB') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
     if (code === 'F3') {
+      fstats.reset();
       debugOn = !debugOn;
       hud.debug.classList.toggle('on', debugOn);
     }
@@ -207,6 +211,40 @@ async function boot() {
   const camTarget = new THREE.Vector3();
   let camDist = 5.2;
   const frameTimes: number[] = [];
+  const fstats = new FrameStats();
+  const moverBuf = new Float32Array(5 * 48);
+  // ?prof: per-section CPU time (ms, running mean) in __kta.prof.
+  const PROF = params.has('prof');
+  const prof: Record<string, number> = {};
+  let profT = 0;
+  const mark = (name: string) => {
+    if (!PROF) return;
+    const t = performance.now();
+    if (name !== 'start') prof[name] = (prof[name] ?? 0) * 0.97 + (t - profT) * 0.03;
+    profT = t;
+  };
+  let shadowTick = 0;
+  let lastShadowYaw = 0;
+  // Dynamic resolution: hold 60 fps by trading internal resolution (0.6..1.0).
+  // Frame times are capped by vsync, so headroom is probed by stepping up after
+  // a stretch of on-time frames and stepping back when frames run long.
+  const dr = { slow: 0, ok: 0, lastChange: 0, fixed: params.has('scale') };
+  const dynRes = (ms: number, now: number) => {
+    if (dr.fixed || now - dr.lastChange < 1500) return;
+    if (ms > 18.5) dr.slow++;
+    else if (ms < 17.6) dr.ok++;
+    if (dr.slow > 20) {
+      post.setScale(post.scale - 0.08);
+      dr.slow = dr.ok = 0;
+      dr.lastChange = now;
+    } else if (dr.ok > 360 && post.scale < 1) {
+      post.setScale(post.scale + 0.05);
+      dr.slow = dr.ok = 0;
+      dr.lastChange = now;
+    }
+    if (dr.ok > 400) dr.ok = 0;
+    if (dr.slow && dr.ok > 60) dr.slow = Math.max(0, dr.slow - 1);
+  };
   let benchStart = 0;
   let last = performance.now();
   let lastHud = 0;
@@ -221,6 +259,7 @@ async function boot() {
     setWeather: (w: Weather) => setWeather(w),
     teleport: (x: number, z: number) => {
       game.spawn(x, z);
+      renderer.shadowMap.needsUpdate = true;
       props.update(x, z, 0, true);
     },
     setView: (yaw: number, pitch: number, dist: number) => Object.assign(input, { yaw, pitch, dist }),
@@ -230,6 +269,23 @@ async function boot() {
       return Array.from({ length: a.length / 4 }, (_, i) => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], game.stop_name(i)]);
     },
     groundY: (x: number, z: number) => game.ground_y(x, z),
+    player: () => [pv[0], pv[2], pv[1]],
+    prof,
+    /** Triangles by mesh name/type (instances included, no frustum test). */
+    triBreakdown: () => {
+      const out: Record<string, number> = {};
+      scene.traverseVisible((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !m.geometry) return;
+        const g = m.geometry;
+        const n = (g.index ? g.index.count : g.getAttribute('position')?.count ?? 0) / 3;
+        const inst = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1;
+        const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.Material;
+        const key = `${m.name || m.type}|${Math.round(n)}x${inst}|${mat.type}|${(mat as unknown as { customProgramCacheKey?: () => string }).customProgramCacheKey?.() ?? ''}|sh${m.castShadow ? 1 : 0}`;
+        out[key] = (out[key] ?? 0) + Math.round(n * inst);
+      });
+      return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 30);
+    },
     /** Signal sites: [x, z, axis]. */
     signalSites: () => signals.sites.map((s) => [s.x, s.z, s.axis]),
     signalHeads: () => Array.from(game.signal_heads()),
@@ -349,6 +405,7 @@ async function boot() {
     if (elapsed < 1000 / FPS_CAP - 1) return;
     const dt = Math.min(elapsed / 1000, 0.1);
     last = now;
+    fstats.push(elapsed);
     fpsAcc += elapsed;
     fpsN++;
     if (fpsAcc > 500) {
@@ -363,9 +420,22 @@ async function boot() {
       input.pitch = 0.55;
       input.dist = 38;
     }
+    mark('start');
     input.update();
     const [fx, fz] = input.forward();
+    // Moving cars near the player are solid (pedestrians are handled in the core).
+    {
+      let n = 0;
+      for (const c of traffic.cars) {
+        if (n >= moverBuf.length / 5 || Math.abs(c.x - pv[0]) > 25 || Math.abs(c.z - pv[2]) > 25) continue;
+        const h = CAR_HALF[c.t];
+        moverBuf.set([c.x, c.z, c.yaw, h[0], h[1]], n * 5);
+        n++;
+      }
+      game.set_movers(moverBuf.subarray(0, n * 5));
+    }
     game.step(dt, input.bits, fx, fz);
+    mark('step');
     if (pv.buffer !== memory.buffer || yv.byteOffset !== game.ped_y_ptr()) {
       pv = playerView();
       cv = crowdView();
@@ -375,6 +445,7 @@ async function boot() {
     const py = pv[1];
     const pz = pv[2];
     people.update(dt, px, py, pz, pv[3], pv[4], cv, yv, camera);
+    mark('people');
 
     hours = (hours + dt / 60) % 24; // 1 real second = 1 game minute
     env.setTime(hours);
@@ -387,10 +458,13 @@ async function boot() {
 
     props.update(px, pz, dt);
     models.update(px, pz);
+    mark('props+models');
     models.setNight(env.night.value);
     signals.update(dt);
     if (!noTraffic && !trafficFrozen) traffic.update(dt, px, pz, cv);
+    mark('traffic');
     carLayer.update(px, pz, noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars, env.night.value, camera);
+    mark('cars');
     camTarget.set(px, 1.45 + py, pz);
     // Third-person camera with wall collision: pull in at once when a wall
     // is in the way, ease back out (no camera inside buildings in alleys).
@@ -402,7 +476,7 @@ async function boot() {
     const clear = game.camera_clear(px, 1.45 + py, pz, px + ox * (want + 0.5), 1.6 + py + oy * (want + 0.5), pz + oz * (want + 0.5));
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
-    camera.position.set(px + ox * camDist, 1.6 + py + oy * camDist, pz + oz * camDist);
+    camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
     camera.lookAt(camTarget);
 
     post.atmo.lut = env.lut.texture;
@@ -413,6 +487,7 @@ async function boot() {
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
     precip.update(dt, camera.position, env.night.value);
     post.render(scene, camera, env.grade);
+    mark('render');
     if (++frameCount === 3) onFrames();
 
     if (now - lastHud > 100) {
@@ -420,9 +495,26 @@ async function boot() {
       hud.update(hours, dayIndex, 52000, px, pz, pv[3], input.yaw);
       if (debugOn) {
         const st = collectStats();
-        hud.debug.textContent = Object.entries(st)
-          .map(([k, v]) => `${k.padEnd(11)} ${v}`)
-          .join('\n');
+        const f = fstats.summary();
+        const pm = (performance as unknown as { memory?: { usedJSHeapSize: number; totalJSHeapSize: number } }).memory;
+        const gpuMB = st.meshGpuMB + st.signAtlasMB + st.propMB + st.modelTexMB + st.postMB + st.texMB;
+        const head = [
+          `FPS avg    ${f.avg.toFixed(1)}   (${f.frames} frames)`,
+          `1% low     ${f.low1.toFixed(1)}`,
+          `0.1% low   ${f.low01.toFixed(1)}`,
+          `worst      ${f.worstMs.toFixed(1)} ms`,
+          `RAM JS     ${pm ? (pm.usedJSHeapSize / 1048576).toFixed(0) + ' / ' + (pm.totalJSHeapSize / 1048576).toFixed(0) + ' MB' : 'n/a (Chrome only)'}`,
+          `RAM wasm   ${st.wasmMB} MB`,
+          `GPU est.   ${gpuMB.toFixed(0)} MB`,
+          `draw calls ${st.calls}   tris ${(st.triangles / 1000).toFixed(0)}k`,
+          `res scale  ${post.scale.toFixed(2)} (dynamic)`,
+          '',
+        ];
+        hud.debug.textContent =
+          head.join('\n') +
+          Object.entries(st)
+            .map(([k, v]) => `${k.padEnd(11)} ${v}`)
+            .join('\n');
       }
     }
 

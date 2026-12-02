@@ -19,6 +19,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export interface KitPart {
   geo: THREE.BufferGeometry;
   mat: THREE.Material;
+  /** Distance LOD: 'near' parts draw within the model's LOD distance, 'far' beyond it. */
+  lod?: 'near' | 'far';
 }
 
 let seed = 1;
@@ -160,7 +162,7 @@ function card(at: THREE.Vector3, up: THREE.Vector3, size: number, cell: number, 
   return g;
 }
 
-function buildTreeGeo(s: TreeSpec, sd: number): { wood: THREE.BufferGeometry; cards: THREE.BufferGeometry } {
+function buildTreeGeo(s: TreeSpec, sd: number): { wood: THREE.BufferGeometry; woodFar: THREE.BufferGeometry; cards: THREE.BufferGeometry; cardsFar: THREE.BufferGeometry } {
   seed = sd;
   const wood: THREE.BufferGeometry[] = [];
   const cards: THREE.BufferGeometry[] = [];
@@ -170,6 +172,9 @@ function buildTreeGeo(s: TreeSpec, sd: number): { wood: THREE.BufferGeometry; ca
   const topY = s.leader ? s.h * 0.88 : s.trunk + 0.4;
   const trunkPath = branchPath(new V(0, 0, 0), lean, topY, s.leader ? 6 : 3, 0.08);
   wood.push(tube(trunkPath, s.r0, s.leader ? s.r0 * 0.25 : s.r0 * 0.75, s.seg ?? 8, s.bark));
+  // Far LOD: the trunk alone, 5 sides, no limbs (the cards carry the crown).
+  const woodFar = tube([trunkPath[0], trunkPath[trunkPath.length - 1]], s.r0, s.r0 * 0.6, 5, s.bark);
+  woodFar.computeBoundingSphere();
   const centre = new V(0, s.trunk + (s.h - s.trunk) * 0.55, 0);
   const at = (y: number) => {
     // Point on the trunk path at height y.
@@ -192,7 +197,7 @@ function buildTreeGeo(s: TreeSpec, sd: number): { wood: THREE.BufferGeometry; ca
     const base = at(y);
     const path = branchPath(base, dir, len, 3, s.cell === 5 ? 0.15 : 0.35);
     const lr = s.r0 * (s.leader ? 0.42 : 0.62);
-    wood.push(tube(path, lr, lr * 0.35, 6, s.bark));
+    wood.push(tube(path, lr, lr * 0.35, 5, s.bark));
     const end = path[path.length - 1];
     const endDir = end.clone().sub(path[path.length - 2]).normalize();
     if (s.pollard) {
@@ -213,7 +218,7 @@ function buildTreeGeo(s: TreeSpec, sd: number): { wood: THREE.BufferGeometry; ca
       const p0 = path[fi].clone().lerp(path[fi + 1], t * (path.length - 1) - fi);
       const sdir = dir.clone().add(new V(rr(-0.9, 0.9), rr(-0.1, 0.6), rr(-0.9, 0.9))).normalize();
       const sp = branchPath(p0, sdir, len * rr(0.35, 0.55), 2, 0.4);
-      wood.push(tube(sp, lr * 0.4, lr * 0.12, 5, s.bark));
+      wood.push(tube(sp, lr * 0.4, lr * 0.12, 4, s.bark));
       tips.push({ p: sp[sp.length - 1], d: sdir });
     }
   }
@@ -229,9 +234,12 @@ function buildTreeGeo(s: TreeSpec, sd: number): { wood: THREE.BufferGeometry; ca
   }
   const w = mergeGeometries(wood)!;
   const c = mergeGeometries(cards)!;
+  // Far crown: every other card, a little larger to keep the silhouette.
+  const cf = mergeGeometries(cards.filter((_, i) => i % 2 === 0).map((g) => g.clone().scale(1, 1, 1)))!;
   w.computeBoundingSphere();
   c.computeBoundingSphere();
-  return { wood: w, cards: c };
+  cf.computeBoundingSphere();
+  return { wood: w, woodFar, cards: c, cardsFar: cf };
 }
 
 /** One model (wood + cards part) per species, same order as kta_core species ids. */
@@ -245,8 +253,10 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
   return SPECIES.map((s, i) => {
     const g = buildTreeGeo(s, 101 + i * 977);
     return [
-      { geo: g.wood, mat: woodMat },
-      { geo: g.cards, mat: cardMat },
+      { geo: g.wood, mat: woodMat, lod: 'near' as const },
+      { geo: g.cards, mat: cardMat, lod: 'near' as const },
+      { geo: g.woodFar, mat: woodMat, lod: 'far' as const },
+      { geo: g.cardsFar, mat: cardMat, lod: 'far' as const },
     ];
   });
 }

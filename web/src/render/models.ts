@@ -43,7 +43,11 @@ interface Part {
   mat: THREE.Material;
   local: THREE.Matrix4;
   mesh: THREE.InstancedMesh | null;
+  lod?: 'near' | 'far';
 }
+
+/** Models with near/far parts switch at this distance; far parts cast no shadow. */
+const LOD_DIST = 60;
 
 export class ModelLayer {
   readonly group = new THREE.Group();
@@ -67,7 +71,7 @@ export class ModelLayer {
     const loader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
     const seen = new Set<THREE.Texture>();
     const I = new THREE.Matrix4();
-    const asParts = (kp: { geo: THREE.BufferGeometry; mat: THREE.Material }[]): Part[] => kp.map((k) => ({ geo: k.geo, mat: k.mat, local: I, mesh: null }));
+    const asParts = (kp: { geo: THREE.BufferGeometry; mat: THREE.Material; lod?: 'near' | 'far' }[]): Part[] => kp.map((k) => ({ geo: k.geo, mat: k.mat, local: I, mesh: null, lod: k.lod }));
     const kitBuilders: Record<string, (m: StreetKitMats) => { geo: THREE.BufferGeometry; mat: THREE.Material }[]> = {
       shelter,
       smartshelter: smartShelter,
@@ -189,8 +193,12 @@ export class ModelLayer {
     const c = new THREE.Color();
     for (const mi of this.recull) {
       const r2 = RANGE[mi] * RANGE[mi];
-      const list = this.full[mi].filter((it) => (it.x - x) ** 2 + (it.z - z) ** 2 < r2);
+      const all = this.full[mi].filter((it) => (it.x - x) ** 2 + (it.z - z) ** 2 < r2);
+      const l2 = LOD_DIST * LOD_DIST;
+      const near = all.filter((it) => (it.x - x) ** 2 + (it.z - z) ** 2 < l2);
+      const far = all.filter((it) => (it.x - x) ** 2 + (it.z - z) ** 2 >= l2);
       for (const part of this.parts[mi]) {
+        const list = part.lod === 'near' ? near : part.lod === 'far' ? far : all;
         if (part.mesh && part.mesh.instanceMatrix.count < list.length) {
           this.group.remove(part.mesh);
           part.mesh.dispose();
@@ -200,7 +208,7 @@ export class ModelLayer {
           if (!list.length) continue;
           const cap = Math.max(16, 1 << Math.ceil(Math.log2(list.length * 1.5)));
           part.mesh = new THREE.InstancedMesh(part.geo, part.mat, cap);
-          part.mesh.castShadow = CASTS.has(mi);
+          part.mesh.castShadow = CASTS.has(mi) && part.lod !== 'far';
           part.mesh.receiveShadow = true;
           part.mesh.matrixAutoUpdate = false;
           part.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
