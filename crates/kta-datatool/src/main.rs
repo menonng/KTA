@@ -349,6 +349,45 @@ fn main() {
         (-9_000_003, 37.5559300, 126.9224100, "맥도날드"),
         (-9_000_004, 37.5568100, 126.9241300, "버거킹"),
     ];
+    // Convenience stores from the store register (real positions; brand names become the
+    // parody brands through the usual brand mapping). OSM nodes of the same brand within
+    // 20 m are kept instead.
+    if let Ok(txt) = std::fs::read_to_string("data-src/biz/hongdae_stores.tsv") {
+        let mut added = 0;
+        for (k, line) in txt.lines().filter(|l| !l.starts_with('#')).enumerate() {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 6 || f[4] != "편의점" {
+                continue;
+            }
+            let nm = f[5];
+            let brand: &'static str = if nm.contains("GS25") || nm.contains("지에스25") {
+                "GS25"
+            } else if nm.contains("씨유") || nm.starts_with("CU") {
+                "CU"
+            } else if nm.contains("세븐일레븐") {
+                "세븐일레븐"
+            } else if nm.contains("이마트24") || nm.contains("이마트 24") {
+                "이마트24"
+            } else {
+                continue;
+            };
+            let (Ok(lat), Ok(lon)) = (f[0].parse::<f64>(), f[1].parse::<f64>()) else { continue };
+            let near_dup = poi_nodes.iter().any(|(_, la, lo, t)| {
+                let same = t.get("name").map_or(false, |n| n.contains(brand) || (brand == "CU" && n.contains("씨유")) || (brand == "GS25" && n.contains("지에스")));
+                same && ((la - lat) * 110_574.0).hypot((lo - lon) * 88_200.0) < 20.0
+            });
+            if near_dup {
+                continue;
+            }
+            let mut t: Tags = HashMap::new();
+            t.insert("name", brand);
+            t.insert("brand", brand);
+            t.insert("shop", "convenience");
+            poi_nodes.push((-8_000_000 - k as i64, lat, lon, t));
+            added += 1;
+        }
+        eprintln!("convenience stores from the store register: {} added", added);
+    }
     for (id, lat, lon, name) in extra {
         let mut t: Tags = HashMap::new();
         t.insert("name", name);
@@ -861,7 +900,7 @@ fn main() {
     }
     // ---- Streetscape density pass (generic names only; brands via billboards) ----
     // Category mixes (weights) typical of Hongdae streets.
-    const GROUND: &[(&str, u32)] = &[
+    const GROUND_DEFAULT: &[(&str, u32)] = &[
         ("cafe", 14), ("restaurant", 12), ("clothes", 10), ("hair", 7), ("bar", 6), ("pocha", 1), ("cosmetics", 5), ("snack", 5),
         ("hof", 4), ("vintage", 4), ("bbq", 4), ("dessert", 4), ("gift", 4), ("photo", 3), ("nail", 3), ("chicken", 3), ("korean", 3),
         ("japanese", 3), ("coinkaraoke", 3), ("realestate", 3), ("ramen", 2), ("chinese", 2), ("bakery", 2), ("karaoke", 2), ("shoes", 2),
@@ -870,7 +909,7 @@ fn main() {
         ("sushi", 1), ("mala", 2), ("vietnamese", 1), ("thai", 1), ("italian", 2), ("mexican", 1), ("indian", 1),
         ("optician", 1), ("books", 1), ("pizza", 1), ("massage", 1),
     ];
-    const UPPER: &[(&str, u32)] = &[
+    const UPPER_DEFAULT: &[(&str, u32)] = &[
         ("academy", 8), ("music_academy", 6), ("clinic", 6), ("karaoke", 6), ("pc", 6), ("pilates", 5), ("billiards", 5), ("studio", 5),
         ("dentist", 4), ("hof", 4), ("bar", 4), ("roomcafe", 4), ("escape", 4), ("hair", 4), ("cafe", 4), ("realestate", 3), ("coinkaraoke", 3),
         ("manga", 3), ("boardgame", 3), ("nail", 3), ("arcade", 2), ("massage", 2), ("restaurant", 2), ("izakaya", 1),
@@ -879,6 +918,58 @@ fn main() {
         ("karaoke", 6), ("pc", 5), ("hof", 5), ("billiards", 4), ("bar", 4), ("club", 2), ("roomcafe", 3), ("arcade", 3), ("pocha", 1),
         ("restaurant", 4), ("cafe", 3), ("hair", 3), ("clinic", 2), ("dentist", 2), ("academy", 2), ("coinkaraoke", 3),
     ];
+    // Real mix from the store register (소상공인시장진흥공단 상가(상권)정보, data-src/biz):
+    // ground-floor and upper-floor shops counted by kind and mapped to sign categories.
+    // Offices (design, advertising, consulting, architects) mostly show only small window
+    // lettering upstairs, drawn as studio signs at a reduced rate.
+    const BIZ_MAP: &[(&str, &str)] = &[
+        ("카페", "cafe"), ("백반/한정식", "baekban"), ("국밥", "gukbap"), ("해장국", "gukbap"), ("요리 주점", "pocha"), ("일반 유흥 주점", "bar"),
+        ("호프", "hof"), ("생맥주", "hof"), ("일식 회/초밥", "sushi"), ("일식 면", "ramen"), ("일식 카레", "japanese"), ("기타 일식", "japanese"),
+        ("경양식", "western"), ("파스타", "italian"), ("피자", "pizza"), ("햄버거", "burger"), ("치킨", "chicken"), ("김밥/만두/분식", "snack"),
+        ("떡볶이", "tteokbokki"), ("돼지고기", "bbq"), ("소고기", "bbq"), ("곱창", "bbq"), ("빵/도넛", "bakery"), ("아이스크림", "icecream"),
+        ("기타 비알코올", "dessert"), ("중국집", "chinese"), ("마라탕", "mala"), ("베트남", "vietnamese"), ("태국", "thai"), ("인도", "indian"),
+        ("멕시코", "mexican"), ("국수/칼국수", "korean"), ("기타 한식", "restaurant"), ("미용실", "hair"), ("네일숍", "nail"), ("피부 관리실", "massage"),
+        ("마사지", "massage"), ("화장품", "cosmetics"), ("의류 소매", "clothes"), ("신발", "shoes"), ("액세서리/잡화", "gift"), ("중고 의류", "vintage"),
+        ("부동산 중개", "realestate"), ("사진촬영", "photo"), ("노래방", "karaoke"), ("코인", "coinkaraoke"), ("PC방", "pc"), ("당구장", "billiards"),
+        ("방탈출", "escape"), ("보드게임", "boardgame"), ("만화방", "manga"), ("오락", "arcade"), ("슈퍼마켓", "mart"), ("약국", "pharmacy"),
+        ("안경", "optician"), ("서점", "books"), ("세탁", "laundry"), ("문신", "tattoo"), ("휴대폰", "phone"), ("통신기기", "phone"),
+        ("입시·교과학원", "academy"), ("외국어학원", "academy"), ("음악학원", "music_academy"), ("미술학원", "academy"), ("기술/직업 훈련학원", "academy"),
+        ("필라테스", "pilates"), ("요가", "pilates"), ("헬스", "pilates"), ("의원", "clinic"), ("치과", "dentist"), ("한의원", "clinic"),
+        ("주류 소매", "liquor"), ("시각 디자인", "studio"), ("광고 대행", "studio"), ("인테리어 디자인", "studio"), ("제품 디자인", "studio"),
+        ("패션/섬유", "studio"), ("건축 설계", "studio"), ("녹음", "studio"),
+    ];
+    let (mut ground_w, mut upper_w): (Vec<(&'static str, u32)>, Vec<(&'static str, u32)>) = (Vec::new(), Vec::new());
+    if let Ok(txt) = std::fs::read_to_string("data-src/biz/hongdae_stores.tsv") {
+        let mut g: HashMap<&'static str, u32> = HashMap::new();
+        let mut u: HashMap<&'static str, u32> = HashMap::new();
+        for line in txt.lines().filter(|l| !l.starts_with('#')) {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 7 {
+                continue;
+            }
+            let Some(&(_, key)) = BIZ_MAP.iter().find(|(pat, _)| f[4].contains(pat)) else { continue };
+            let floor = f[6].trim();
+            let upstairs = floor.parse::<i32>().map_or(false, |n| n >= 2);
+            // Offices upstairs: about one in three shows lettering worth a sign.
+            let w = if key == "studio" { 1 } else { 3 };
+            *(if upstairs { u.entry(key) } else { g.entry(key) }).or_insert(0) += w;
+        }
+        let mut gv: Vec<(&'static str, u32)> = g.into_iter().collect();
+        let mut uv: Vec<(&'static str, u32)> = u.into_iter().collect();
+        gv.sort();
+        uv.sort();
+        eprintln!("store register mix: ground {:?}", { let mut t = gv.clone(); t.sort_by(|a, b| b.1.cmp(&a.1)); t.truncate(12); t });
+        ground_w = gv;
+        upper_w = uv;
+    }
+    if ground_w.is_empty() {
+        ground_w = GROUND_DEFAULT.to_vec();
+    }
+    if upper_w.is_empty() {
+        upper_w = UPPER_DEFAULT.to_vec();
+    }
+    let ground: &[(&'static str, u32)] = &ground_w;
+    let upper: &[(&'static str, u32)] = &upper_w;
     fn wpick(list: &[(&'static str, u32)], r: f32) -> &'static str {
         let total: u32 = list.iter().map(|x| x.1).sum();
         let mut v = (r * total as f32) as u32;
@@ -928,9 +1019,9 @@ fn main() {
         }
         Pool { uses: vec![Vec::new(); ix.len()], ix, h: salt ^ 0x1234 }
     };
-    let mut pool_f = make_pool(&mut labels, "fascia", 560, GROUND, 6.5, &[1.15], 0xf1);
-    let mut pool_u = make_pool(&mut labels, "upper", 220, UPPER, 6.0, &[0.95], 0xf2);
-    let mut pool_s = make_pool(&mut labels, "sheet", 160, UPPER, 6.0, &[0.95], 0xf5);
+    let mut pool_f = make_pool(&mut labels, "fascia", 560, ground, 6.5, &[1.15], 0xf1);
+    let mut pool_u = make_pool(&mut labels, "upper", 220, upper, 6.0, &[0.95], 0xf2);
+    let mut pool_s = make_pool(&mut labels, "sheet", 160, upper, 6.0, &[0.95], 0xf5);
     let mut pool_v = make_pool(&mut labels, "vert", 200, VERT, 0.72, &[2.6, 3.2, 3.8, 4.4], 0xf3);
     let ads: [(&str, &str, &str); 12] = [
         ("기가커피", "#3A2416", "#FFD400"), ("라떼", "#FFFFFF", "#DA291C"), ("심송", "#FFFFFF", "#1428A0"),
@@ -1056,7 +1147,7 @@ fn main() {
                 let floors = (lv - 1).min(5);
                 let mut tenants = Vec::new();
                 for _ in 0..floors {
-                    tenants.push(wpick(UPPER, rnd()));
+                    tenants.push(wpick(upper, rnd()));
                 }
                 let y0 = 3.75;
                 let hh = (floors as f32 * 3.3 - 0.5).min(b.height - y0 - 0.4);

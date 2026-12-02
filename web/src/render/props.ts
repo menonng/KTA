@@ -2,6 +2,7 @@
 // core around the player), overhead wires, crosswalks, lamp light pools.
 
 import * as THREE from 'three';
+import { weather } from './weathering';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ModelLayer } from './models';
 
@@ -33,6 +34,7 @@ export class PropStreamer {
         );
     };
     m.customProgramCacheKey = () => 'kta-props-1';
+    weather(m, 1, 'props');
     this.material = m;
   }
 

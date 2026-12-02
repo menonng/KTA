@@ -15,6 +15,7 @@
 // 8 s. Sites are offset so neighbouring junctions do not switch together.
 
 import * as THREE from 'three';
+import { weather } from './weathering';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const GREEN = 0;
@@ -269,7 +270,7 @@ export class Signals {
     if (kit.parts.length) {
       const g = mergeGeometries(kit.parts)!;
       g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }));
+      const mesh = new THREE.Mesh(g, weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), 0.8, 'signal'));
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;

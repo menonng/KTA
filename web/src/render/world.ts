@@ -4,6 +4,7 @@
 
 import { SURFACE } from './surface';
 import * as THREE from 'three';
+import { weather } from './weathering';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { TextureSet } from './textures';
 
@@ -841,7 +842,7 @@ export function buildEntrances(game: Game, scene: THREE.Scene): { x: number; z: 
   const e = game.entrances();
   const list: { x: number; z: number; yaw: number; no: number }[] = [];
   for (let i = 0; i < e.length; i += 4) list.push({ x: e[i], z: e[i + 1], yaw: e[i + 2], no: e[i + 3] });
-  const steel = new THREE.MeshStandardMaterial({ color: 0xb8bfc4, roughness: 0.45, metalness: 0.4 });
+  const steel = weather(new THREE.MeshStandardMaterial({ color: 0xb8bfc4, roughness: 0.45, metalness: 0.4 }), 0.7, 'canopy');
   const glass = new THREE.MeshStandardMaterial({ color: 0x9fc4d4, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.32, depthWrite: false });
   const stairs = new THREE.MeshStandardMaterial({ color: 0x3a3b3d, roughness: 0.9 });
   const parts: { geo: THREE.BufferGeometry; mat: THREE.Material; shadow: boolean }[] = [
