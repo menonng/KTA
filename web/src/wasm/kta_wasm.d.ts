@@ -81,6 +81,10 @@ export class Game {
      */
     roads_desc(): Uint32Array;
     /**
+     * Number of pedestrians out on the street (the first `n` of the crowd).
+     */
+    set_crowd_active(n: number): void;
+    /**
      * Pace factors per pedestrian (same order as the crowd).
      */
     set_crowd_speeds(f: Float32Array | number[]): void;
@@ -179,6 +183,7 @@ export interface InitOutput {
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
     readonly game_roads_desc: (a: number) => [number, number];
+    readonly game_set_crowd_active: (a: number, b: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_signal_heads: (a: number) => [number, number];

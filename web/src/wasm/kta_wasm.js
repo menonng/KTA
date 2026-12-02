@@ -245,6 +245,13 @@ export class Game {
         return v1;
     }
     /**
+     * Number of pedestrians out on the street (the first `n` of the crowd).
+     * @param {number} n
+     */
+    set_crowd_active(n) {
+        wasm.game_set_crowd_active(this.__wbg_ptr, n);
+    }
+    /**
      * Pace factors per pedestrian (same order as the crowd).
      * @param {Float32Array | number[]} f
      */

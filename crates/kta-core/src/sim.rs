@@ -266,7 +266,12 @@ pub struct Crowd {
     /// Path index weighted by length, for respawning near the player.
     cum: Vec<f32>,
     seed: u32,
+    /// Only the first `active` agents are out on the street; the rest wait off the map.
+    active: usize,
 }
+
+/// Position written for pedestrians not out right now (far from everything).
+pub const PARKED: f32 = 1.0e6;
 
 /// Pedestrians farther than this from the player are moved back near them.
 const RECYCLE: f32 = 190.0;
@@ -338,13 +343,19 @@ impl Crowd {
             }
             cum.push(acc);
         }
-        let mut c = Crowd { out, agents, paths, widths, cum, seed: s };
+        let active = agents.len();
+        let mut c = Crowd { out, agents, paths, widths, cum, seed: s, active };
         c.step(0.0, None);
         c
     }
 
     pub fn len(&self) -> usize {
         self.agents.len()
+    }
+
+    /// How many pedestrians are out (the first `n`; time of day and place set it).
+    pub fn set_active(&mut self, n: usize) {
+        self.active = n.min(self.agents.len());
     }
 
     /// Scale one pedestrian's walking pace (age and build: older people walk slower).
@@ -384,15 +395,22 @@ impl Crowd {
     }
 
     pub fn step(&mut self, dt: f32, player: Option<P2>) {
+        let active = self.active;
+        // Agents that stay home are parked far away. One coming back out is respawned near the
+        // player by the recycle check below (it is farther than RECYCLE).
+        for i in active..self.agents.len() {
+            self.out[i * 4] = PARKED;
+            self.out[i * 4 + 1] = PARKED;
+        }
         if let Some(c) = player {
-            for i in 0..self.agents.len() {
+            for i in 0..active {
                 let (x, z) = (self.out[i * 4], self.out[i * 4 + 1]);
                 if ((x - c[0]).powi(2) + (z - c[1]).powi(2)).sqrt() > RECYCLE {
                     self.respawn(i, c);
                 }
             }
         }
-        for (i, a) in self.agents.iter_mut().enumerate() {
+        for (i, a) in self.agents.iter_mut().enumerate().take(active) {
             let path = &self.paths[a.path];
             let p0 = path[a.seg];
             let p1 = path[a.seg + 1];
@@ -469,5 +487,24 @@ mod tests {
         assert!((t - 0.5).abs() < 1e-4, "{t}");
         // Above the parapet: clear.
         assert_eq!(g.raycast([-5.0, 12.0, 5.0], [5.0, 12.0, 5.0]), 1.0);
+    }
+
+    #[test]
+    fn inactive_pedestrians_park_and_return_near_player() {
+        let road = crate::data::Road { pts: vec![[0.0, 0.0], [400.0, 0.0]], kind: road::FOOTWAY, width: 4.0, name: 0 };
+        let m = MapData { roads: vec![road], ..Default::default() };
+        let mut c = Crowd::new(&m, 10, 7);
+        c.set_active(4);
+        c.step(0.1, Some([200.0, 0.0]));
+        for i in 0..10 {
+            let parked = c.out[i * 4] >= PARKED;
+            assert_eq!(parked, i >= 4, "agent {i}");
+        }
+        c.set_active(10);
+        c.step(0.1, Some([200.0, 0.0]));
+        for i in 0..10 {
+            let d = (c.out[i * 4] - 200.0).abs();
+            assert!(d < RECYCLE, "agent {i} at {d}");
+        }
     }
 }

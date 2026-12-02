@@ -166,6 +166,9 @@ impl World {
         let st = &self.crowd.out;
         self.ped_y.resize(st.len() / 4, 0.0);
         for (i, y) in self.ped_y.iter_mut().enumerate() {
+            if st[i * 4] >= sim::PARKED {
+                continue;
+            }
             let gy = self.ground.height([st[i * 4], st[i * 4 + 1]]);
             *y += (gy - *y) * k;
         }

@@ -26,6 +26,7 @@ export const game_prop_cell_instances: (a: number, b: number, c: number) => [num
 export const game_prop_cells: (a: number) => [number, number];
 export const game_prop_count: (a: number) => number;
 export const game_roads_desc: (a: number) => [number, number];
+export const game_set_crowd_active: (a: number, b: number) => void;
 export const game_set_crowd_speeds: (a: number, b: number, c: number) => void;
 export const game_set_movers: (a: number, b: number, c: number) => void;
 export const game_signal_heads: (a: number) => [number, number];

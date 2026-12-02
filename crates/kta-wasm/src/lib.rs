@@ -206,6 +206,11 @@ impl Game {
         ptr(&self.w.crowd.out)
     }
 
+    /// Number of pedestrians out on the street (the first `n` of the crowd).
+    pub fn set_crowd_active(&mut self, n: u32) {
+        self.w.crowd.set_active(n as usize);
+    }
+
     /// Pace factors per pedestrian (same order as the crowd).
     pub fn set_crowd_speeds(&mut self, f: &[f32]) {
         for (i, v) in f.iter().enumerate() {

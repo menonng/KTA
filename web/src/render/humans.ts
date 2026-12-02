@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { crowdWeights } from '../sim/regions';
 
 /** Clip names: idle, run, walk0..walkN. */
 export type Clip = string;
@@ -309,8 +310,7 @@ const wrap = (a: number) => {
 const ease = (cur: number, want: number, rate: number, dt: number) => cur + (want - cur) * Math.min(1, rate * dt);
 
 /** The protagonist plus the crowd (pedestrians from the Rust core), with distance LODs. */
-/** Share of the crowd per style (relative), and walking pace relative to the average. */
-const STYLE_WEIGHT: Record<string, number> = { adult: 1, young: 1.3, heavy: 0.5, old: 0.3, child: 0.2 };
+/** Walking pace per style relative to the average. */
 const STYLE_SPEED: Record<string, number> = { adult: 1, young: 1.06, heavy: 0.9, old: 0.7, child: 0.95 };
 
 export class People {
@@ -336,8 +336,10 @@ export class People {
   private sphere = new THREE.Sphere();
   private camDir = new THREE.Vector3();
   visible = 0;
+  /** Pedestrians out on the street right now (the first `active` of the crowd). */
+  active = Infinity;
 
-  constructor(kinds: PeopleKinds, readonly count: number) {
+  constructor(kinds: PeopleKinds, readonly count: number, region = 'hongdae') {
     this.hero = new HumanLayer(kinds.hero, 1, 3);
     this.layers = kinds.crowd.map((k) => new HumanLayer(k, count));
     for (const l of [this.hero, ...this.layers]) for (const m of l.meshes) this.group.add(m);
@@ -347,13 +349,14 @@ export class People {
     this.shadeOf = new Float32Array(count);
     this.lookY = new Float32Array(count);
     this.lookP = new Float32Array(count);
-    const weights = kinds.crowd.map((k) => STYLE_WEIGHT[k.style] ?? 1);
-    const totalW = weights.reduce((a, b) => a + b, 0);
+    // Age and sex mix from the region's living population (data/regions.json).
+    const weights = crowdWeights(region, kinds.crowd);
+    const totalW = weights.reduce((a, b) => a + b, 0) || 1;
     this.speedOf = new Float32Array(count);
+    const hh = (i: number, k: number) => (Math.imul(i + 1 + k * 7919, 2654435761) >>> 0) / 4294967296;
+    const picks: { pick: number; key: number }[] = [];
     for (let i = 0; i < count; i++) {
-      const h = (k: number) => (Math.imul(i + 1 + k * 7919, 2654435761) >>> 0) / 4294967296;
-      // Hongdae street mix: mostly people in their 20s-30s; fewer older people and children.
-      const r = h(0) * totalW;
+      const r = hh(i, 0) * totalW;
       let acc = 0;
       let pick = 0;
       for (let k = 0; k < weights.length; k++) {
@@ -363,7 +366,15 @@ export class People {
           break;
         }
       }
-      this.kindOf[i] = pick;
+      // The core keeps only the first N pedestrians out when the street is quiet: children and
+      // older people sort towards the end, so they are the first to go home at night.
+      const st = kinds.crowd[pick].style;
+      picks.push({ pick, key: hh(i, 5) * (st === 'child' ? 3 : st === 'old' ? 2 : 1) });
+    }
+    picks.sort((a, b) => a.key - b.key);
+    for (let i = 0; i < count; i++) {
+      const h = (k: number) => hh(i, k);
+      this.kindOf[i] = picks[i].pick;
       const kind = kinds.crowd[this.kindOf[i]];
       this.speedOf[i] = STYLE_SPEED[kind.style] ?? 1;
       this.walkOf[i] = kind.walks[Math.floor(h(3) * kind.walks.length) % kind.walks.length];
@@ -419,7 +430,7 @@ export class People {
     const cz = camera.position.z;
     for (const l of this.layers) l.begin();
     let vis = 0;
-    for (let i = 0; i < this.count; i++) {
+    for (let i = 0; i < Math.min(this.count, this.active); i++) {
       const o = i * 4;
       const x = crowd[o];
       const z = crowd[o + 1];

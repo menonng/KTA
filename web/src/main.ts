@@ -19,6 +19,7 @@ import { FrameStats } from './hud/framestats';
 import { WorldMap } from './hud/worldmap';
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
+import { dayType, streetActivity, trafficLevel } from './sim/regions';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -191,7 +192,11 @@ async function boot() {
   };
 
   let hours = Number(params.get('time') ?? 18.6);
-  let dayIndex = 2;
+  // 0 = Sunday. Day of week matters: weekends follow their own population and traffic curves.
+  let dayIndex = Number(params.get('day') ?? 2);
+  // Region the player is in (one so far; later picked from the position on the world map).
+  const region = 'hongdae';
+  let densityAt = -1;
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
   input.onKey = (code) => {
@@ -281,6 +286,8 @@ async function boot() {
       return Array.from({ length: a.length / 4 }, (_, i) => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], game.stop_name(i)]);
     },
     groundY: (x: number, z: number) => game.ground_y(x, z),
+    /** Street crowd out, pedestrians drawn, moving cars, wanted cars, day of week. */
+    density: () => ({ active: people.active, drawn: people.visible, cars: traffic.cars.length, target: traffic.target, day: dayIndex, hours }),
     player: () => [pv[0], pv[2], pv[1]],
     prof,
     /** Triangles by mesh name/type (instances included, no frustum test). */
@@ -459,7 +466,19 @@ async function boot() {
     people.update(dt, px, py, pz, pv[3], pv[4], cv, yv, camera);
     mark('people');
 
-    hours = (hours + dt / 60) % 24; // 1 real second = 1 game minute
+    const nextHours = (hours + dt / 60) % 24; // 1 real second = 1 game minute
+    if (nextHours < hours - 12) dayIndex = (dayIndex + 1) % 7;
+    hours = nextHours;
+    // Street crowd and traffic follow the hour (living population and traffic survey data).
+    // A benchmark keeps them full so frame times stay comparable.
+    if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0) {
+      densityAt = hours;
+      const dtp = dayType(dayIndex);
+      const active = BENCH ? people.count : Math.round(people.count * streetActivity(region, hours, dtp));
+      game.set_crowd_active(active);
+      people.active = active;
+      traffic.target = BENCH ? Infinity : 72 * trafficLevel(region, hours, dtp);
+    }
     env.setTime(hours);
     env.follow(px, pz);
     fill.position.set(px + Math.sin(input.yaw) * 2.0, 3.2, pz + Math.cos(input.yaw) * 2.0);

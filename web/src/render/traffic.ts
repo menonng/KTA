@@ -243,6 +243,8 @@ export class Traffic {
   private total = 0;
 
   private signals: Signals | null = null;
+  /** Cars wanted on the roads around the player (time of day sets it, up to MAX_MOVING). */
+  target = MAX_MOVING;
 
   /** Attach junction signals: lanes ending at a signalised junction get a stop line. */
   setSignals(sig: Signals) {
@@ -346,14 +348,20 @@ export class Traffic {
 
   update(dt: number, px: number, pz: number, crowd: Float32Array | null) {
     if (!this.lanes.length) return;
-    // Keep the population near the player.
-    while (this.cars.length < MAX_MOVING) {
-      const c = this.spawn(null, px, pz, 0, LIVE_RANGE * 0.8);
-      if (!c) break;
-      this.cars.push(c);
+    // Keep the population near the player. New cars appear in view only at start-up; later the
+    // count follows the hour by adding cars 150 m+ away and letting surplus ones drive off.
+    const want = Math.min(MAX_MOVING, Math.round(this.target));
+    const first = this.cars.length === 0;
+    for (let tries = first ? want * 3 : 1; tries > 0 && this.cars.length < want; tries--) {
+      const c = this.spawn(null, px, pz, first ? 0 : 150, first ? LIVE_RANGE * 0.8 : 260);
+      if (c) this.cars.push(c);
+      else if (!first) break;
     }
-    for (const c of this.cars) {
-      if (Math.hypot(c.x - px, c.z - pz) > LIVE_RANGE) this.spawn(c, px, pz, 150, 260);
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      if (Math.hypot(c.x - px, c.z - pz) <= LIVE_RANGE) continue;
+      if (this.cars.length > want) this.cars.splice(i, 1);
+      else this.spawn(c, px, pz, 150, 260);
     }
     const cars = this.cars;
     const n = cars.length;
