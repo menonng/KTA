@@ -7,7 +7,7 @@
 // and the shader stretches the edge columns to the full sign width.
 
 import * as THREE from 'three';
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { ktx2Loader } from './ktx2';
 
 export interface SignBox {
   color: string;
@@ -61,9 +61,8 @@ function dropArray(this: THREE.BufferAttribute) {
 }
 
 export async function loadSignTexture(renderer: THREE.WebGLRenderer, pages: number): Promise<{ tex: THREE.CompressedArrayTexture; bytes: number }> {
-  const loader = new KTX2Loader().setTranscoderPath('basis/').detectSupport(renderer);
+  const loader = ktx2Loader(renderer);
   const parts = (await Promise.all(Array.from({ length: pages }, (_, i) => loader.loadAsync(`textures/signs_${i}.ktx2`)))) as THREE.CompressedTexture[];
-  loader.dispose();
   const first = parts[0];
   let bytes = 0;
   const mipmaps = first.mipmaps!.map((m0, level) => {

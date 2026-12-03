@@ -2,7 +2,7 @@
 // all wall materials, one for all ground materials (plan 5.2/5.3).
 
 import * as THREE from 'three';
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { ktx2Loader } from './ktx2';
 
 export interface TextureSet {
   wallA: THREE.Texture;
@@ -13,7 +13,7 @@ export interface TextureSet {
 }
 
 export async function loadTextures(renderer: THREE.WebGLRenderer): Promise<TextureSet> {
-  const loader = new KTX2Loader().setTranscoderPath('basis/').detectSupport(renderer);
+  const loader = ktx2Loader(renderer);
   const [wallA, wallN, groundA, groundN] = await Promise.all(
     ['walls_albedo', 'walls_normal', 'ground_albedo', 'ground_normal'].map((n) => loader.loadAsync(`textures/${n}.ktx2`)),
   );
@@ -31,6 +31,5 @@ export async function loadTextures(renderer: THREE.WebGLRenderer): Promise<Textu
   }
   wallA.colorSpace = groundA.colorSpace = THREE.SRGBColorSpace;
   wallN.colorSpace = groundN.colorSpace = THREE.NoColorSpace;
-  loader.dispose();
   return { wallA, wallN, groundA, groundN, bytes };
 }

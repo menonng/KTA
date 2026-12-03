@@ -10,7 +10,8 @@
 // draw call. Atlases: colour (sRGB, hair alpha) and normal (RG) + specular (B).
 
 import * as THREE from 'three';
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { ktx2Loader } from './ktx2';
+import { fetchBinz } from '../net';
 import { crowdWeights } from '../sim/regions';
 
 /** Clip names: idle, run, walk0..walkN. */
@@ -32,14 +33,19 @@ interface VariantInfo {
   lods: { count: number; idx: number }[];
   colour: string;
   normal: string;
+  /** Half-size pair to start with (the protagonist). */
+  colourLo?: string;
+  normalLo?: string;
 }
 interface Header {
   bones: string[];
   parents: number[];
   fps: number;
   anim: string;
+  /** 'i16': root offset in 1/8192 m, quaternions x 32767 (older files: float32). */
+  animFormat?: string;
   variants: Record<string, VariantInfo>;
-  clips: Record<Clip, { frames: number; variants: Record<string, { data: number; speed: number }> }>;
+  clips: Record<Clip, { frames: number; fps?: number; variants: Record<string, { data: number; speed: number }> }>;
 }
 
 /** Per-variant GPU data: geometry per LOD, textures, animation texture, clip offsets. */
@@ -48,6 +54,8 @@ export class HumanKind {
   readonly anim: THREE.DataTexture;
   readonly clipRow: Record<Clip, number> = {};
   readonly clipFrames: Record<Clip, number> = {};
+  /** Length of one loop of each clip (s). */
+  readonly clipSecs: Record<Clip, number> = {};
   /** Natural travel speed (m/s) and stride length (m per cycle) of each clip. */
   readonly speed: Record<Clip, number> = {};
   readonly stride: Record<Clip, number> = {};
@@ -58,7 +66,11 @@ export class HumanKind {
   /** Rest position of the neck joint (head turns pivot here). */
   readonly neckPivot: THREE.Vector3;
 
-  constructor(h: Header, bin: ArrayBuffer, anim: ArrayBuffer, readonly variant: string, readonly colour: THREE.Texture, readonly normal: THREE.Texture) {
+  /** False until the real textures are in (crowd textures stream in after the first frames). */
+  ready = true;
+  private texListeners: (() => void)[] = [];
+
+  constructor(h: Header, bin: ArrayBuffer, anim: ArrayBuffer, readonly variant: string, public colour: THREE.Texture, public normal: THREE.Texture) {
     const v = h.variants[variant];
     this.sex = v.sex;
     this.style = v.style ?? 'adult';
@@ -93,9 +105,16 @@ export class HumanKind {
       const cv = cl.variants[variant];
       this.clipRow[c] = row;
       this.clipFrames[c] = cl.frames;
+      this.clipSecs[c] = cl.frames / (cl.fps ?? h.fps);
       this.speed[c] = cv.speed;
-      this.stride[c] = Math.max(0.1, cv.speed * (cl.frames / h.fps));
-      const data = new Float32Array(anim, cv.data, cl.frames * (3 + nb * 4));
+      this.stride[c] = Math.max(0.1, cv.speed * this.clipSecs[c]);
+      const n = cl.frames * (3 + nb * 4);
+      let data: Float32Array;
+      if (h.animFormat === 'i16') {
+        const raw = new Int16Array(anim, cv.data, n);
+        data = new Float32Array(n);
+        for (let i = 0; i < n; i++) data[i] = raw[i] / (i % (3 + nb * 4) < 3 ? 8192 : 32767);
+      } else data = new Float32Array(anim, cv.data, n);
       for (let f = 0; f < cl.frames; f++, row++) {
         const o = f * (3 + nb * 4);
         for (let b = 0; b < nb; b++) {
@@ -117,6 +136,17 @@ export class HumanKind {
     }
     this.anim = new THREE.DataTexture(tex, nb * 3, rows, THREE.RGBAFormat, THREE.FloatType);
     this.anim.needsUpdate = true;
+  }
+
+  onTextures(fn: () => void) {
+    this.texListeners.push(fn);
+  }
+
+  setTextures(colour: THREE.Texture, normal: THREE.Texture) {
+    this.colour = colour;
+    this.normal = normal;
+    this.ready = true;
+    for (const fn of this.texListeners) fn();
   }
 }
 
@@ -218,6 +248,11 @@ export class HumanLayer {
   constructor(readonly kind: HumanKind, readonly cap: number, shadowLods = 2) {
     const mat = skinnedMaterial(kind);
     const depth = skinnedDepth(kind);
+    kind.onTextures(() => {
+      mat.map = kind.colour;
+      mat.normalMap = kind.normal;
+      depth.map = kind.colour;
+    });
     kind.lods.forEach((g, li) => {
       const geo = g.clone();
       const anim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -261,7 +296,7 @@ export class HumanLayer {
   end() {
     this.meshes.forEach((mesh, l) => {
       mesh.count = this.n[l];
-      mesh.visible = this.n[l] > 0;
+      mesh.visible = this.n[l] > 0 && this.kind.ready;
       mesh.instanceMatrix.needsUpdate = true;
       this.anim[l].needsUpdate = true;
       this.look[l].needsUpdate = true;
@@ -280,24 +315,55 @@ export class HumanLayer {
 export interface PeopleKinds {
   hero: HumanKind;
   crowd: HumanKind[];
+  /** Resolves when every crowd variant has its textures (they draw from then on). */
+  texturesReady: Promise<void>;
 }
 
 export async function loadHumans(renderer: THREE.WebGLRenderer): Promise<PeopleKinds> {
-  const ktx2 = new KTX2Loader().setTranscoderPath('basis/').detectSupport(renderer);
+  const ktx2 = ktx2Loader(renderer);
   const h = await fetch('models/people.json').then((r) => r.json() as Promise<Header>);
-  const [bin, anim] = await Promise.all([fetch('models/people.bin').then((r) => r.arrayBuffer()), fetch('models/' + h.anim).then((r) => r.arrayBuffer())]);
+  const [bin, anim] = await Promise.all([fetchBinz('models/people.binz'), fetchBinz('models/' + h.anim)]);
   const load = async (file: string) => {
     const t = await ktx2.loadAsync('textures/' + file);
     t.anisotropy = 4;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     return t;
   };
+  // Only the protagonist's textures hold up the start; each crowd variant appears once its
+  // pair has arrived (about 25 MB in all, streamed behind the first frames).
   const names = Object.keys(h.variants);
-  const tex = await Promise.all(names.flatMap((n) => [load(h.variants[n].colour), load(h.variants[n].normal)]));
-  ktx2.dispose();
-  const kinds = names.map((n, i) => new HumanKind(h, bin, anim, n, tex[i * 2], tex[i * 2 + 1]));
-  const hero = kinds.find((k) => k.variant === 'hero') ?? kinds[0];
-  return { hero, crowd: kinds.filter((k) => k !== hero) };
+  const heroName = names.includes('hero') ? 'hero' : names[0];
+  const hv = h.variants[heroName];
+  const heroTex = await Promise.all([load(hv.colourLo ?? hv.colour), load(hv.normalLo ?? hv.normal)]);
+  const blank = (srgb: boolean) => {
+    const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  const kinds = names.map((n) => (n === heroName ? new HumanKind(h, bin, anim, n, heroTex[0], heroTex[1]) : new HumanKind(h, bin, anim, n, blank(true), blank(false))));
+  const hero = kinds.find((k) => k.variant === heroName)!;
+  const crowd = kinds.filter((k) => k !== hero);
+  for (const k of crowd) k.ready = false;
+  const texturesReady = (async () => {
+    // A few at a time so the first variants show up early.
+    let next = 0;
+    const worker = async () => {
+      while (next < crowd.length) {
+        const k = crowd[next++];
+        const v = h.variants[k.variant];
+        const [c, nm] = await Promise.all([load(v.colour), load(v.normal)]);
+        k.setTextures(c, nm);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    // Then the protagonist's full-size pair.
+    if (hv.colourLo) {
+      const [c, nm] = await Promise.all([load(hv.colour), load(hv.normal)]);
+      hero.setTextures(c, nm);
+    }
+  })();
+  return { hero, crowd, texturesReady };
 }
 
 // ------------------------------------------------------------------ scene layer
@@ -402,12 +468,12 @@ export class People {
     // Protagonist: idle / walk / run blended by speed, gait cycles kept in step.
     const k = this.hero.kind;
     // The walk whose own pace is closest to the player's walking speed (1.55 m/s).
-    const walk = k.walks.reduce((a, b) => (Math.abs(k.stride[b] / (k.clipFrames[b] / 30) - 1.55) < Math.abs(k.stride[a] / (k.clipFrames[a] / 30) - 1.55) ? b : a));
+    const walk = k.walks.reduce((a, b) => (Math.abs(k.stride[b] / k.clipSecs[b] - 1.55) < Math.abs(k.stride[a] / k.clipSecs[a] - 1.55) ? b : a));
     const wMove = smooth(0.08, 0.6, speed);
     const wRun = smooth(2.0, 3.4, speed);
     const stride = k.stride[walk] + (k.stride.run - k.stride[walk]) * wRun;
     this.heroU = (this.heroU + (speed * dt) / stride) % 1;
-    this.idleU = (this.idleU + dt / (k.clipFrames.idle / 30)) % 1;
+    this.idleU = (this.idleU + dt / k.clipSecs.idle) % 1;
     let a: number, b: number, bl: number;
     if (wRun > 0.999) [a, b, bl] = this.hero.rows('run', this.heroU);
     else if (wRun > 0.001) {
@@ -501,7 +567,7 @@ export class People {
       const scale = (kind.style === 'child' ? 0.95 : kind.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
       const clip = pose === 0 ? 'drive' : pose === 1 ? 'sit' : 'idle';
       if (kind.clipFrames[clip] === undefined) continue;
-      const secs = clip === 'drive' ? 8 : clip === 'sit' ? 10 : kind.clipFrames.idle / 30;
+      const secs = clip === 'drive' ? 8 : clip === 'sit' ? 10 : kind.clipSecs.idle;
       const [ra, rb, f] = layer.rows(clip, this.seatT / secs + seed);
       layer.add(d < 14 ? 0 : 1, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, 0.9 + 0.2 * ((seed * 3.7) % 1));
       this.visible++;

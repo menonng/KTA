@@ -5,8 +5,8 @@
 // shop-front furniture) and the meshes are rebuilt only when a set changes.
 
 import * as THREE from 'three';
+import { ktx2Loader } from './ktx2';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { kitMaterials, parasol, shelter, smartShelter, speciesTrees, stopPole, TREE_VARIANTS, type StreetKitMats } from './streetkit';
 
@@ -71,7 +71,7 @@ export class ModelLayer {
   }
 
   async load() {
-    const ktx2 = new KTX2Loader().setTranscoderPath('basis/').detectSupport(this.renderer);
+    const ktx2 = ktx2Loader(this.renderer);
     const loader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
     const seen = new Set<THREE.Texture>();
     const I = new THREE.Matrix4();
@@ -116,7 +116,6 @@ export class ModelLayer {
         });
       }),
     );
-    ktx2.dispose();
     this.loaded = true;
     for (let i = 0; i < MODEL_NAMES.length; i++) this.dirty.add(i);
     this.flush();

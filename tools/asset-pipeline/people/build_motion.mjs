@@ -1,16 +1,17 @@
-// Rebuild only the animation clips (people_anim.bin + the clips section of
+// Rebuild only the animation clips (people_anim.binz + the clips section of
 // people.json) from the rest skeletons stored in people.json.
 //
 //   CMU=<cmu-mocap/data> node people/build_motion.mjs <models dir>
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { BONES } from '../humans/skeleton.mjs';
 import { buildClips, soleOf, hipsOf } from './clips.mjs';
 
 const [OUT] = process.argv.slice(2);
 if (!OUT || !process.env.CMU) throw new Error('usage: CMU=<cmu-mocap/data> node people/build_motion.mjs <models dir>');
 const header = JSON.parse(readFileSync(join(OUT, 'people.json'), 'utf8'));
-const bin = readFileSync(join(OUT, 'people.bin'));
+const bin = gunzipSync(readFileSync(join(OUT, 'people.binz')));
 const variants = {};
 for (const [name, v] of Object.entries(header.variants)) {
   const pivot = BONES.map((_, i) => v.pivots.slice(i * 3, i * 3 + 3));
@@ -28,7 +29,8 @@ for (const [name, v] of Object.entries(header.variants)) {
 }
 const { clips, buffer } = buildClips(process.env.CMU, variants, header.fps);
 header.clips = clips;
-header.anim = 'people_anim.bin';
-writeFileSync(join(OUT, 'people_anim.bin'), buffer);
+header.anim = 'people_anim.binz';
+header.animFormat = 'i16';
+writeFileSync(join(OUT, 'people_anim.binz'), gzipSync(buffer, { level: 9 }));
 writeFileSync(join(OUT, 'people.json'), JSON.stringify(header));
-console.log(`wrote people_anim.bin ${(buffer.length / 1024).toFixed(0)} KB`);
+console.log(`wrote people_anim.binz ${(buffer.length / 1024).toFixed(0)} KB`);

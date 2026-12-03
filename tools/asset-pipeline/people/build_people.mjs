@@ -19,6 +19,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { NodeBasisEncoder } from 'ktx2-encoder';
@@ -1456,6 +1457,18 @@ function lod(v, idx, ratio) {
   const [s] = MeshoptSimplifier.simplifyWithAttributes(I, pos, 3, att, 2, [1, 1], null, want, 0.04, []);
   return Array.from(s);
 }
+/** 2x2 box filter of an RGBA image. */
+function halve(rgba, w, h) {
+  const W = w >> 1, H = h >> 1, out = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      for (let c = 0; c < 4; c++) {
+        const i = (y * 2 * w + x * 2) * 4 + c;
+        out[(y * W + x) * 4 + c] = (rgba[i] + rgba[i + 4] + rgba[i + w * 4] + rgba[i + w * 4 + 4] + 2) >> 2;
+      }
+  return out;
+}
+
 function encode(rgba, w, h, srgb, uastc) {
   const enc = new basis.BasisEncoder();
   try {
@@ -1467,7 +1480,7 @@ function encode(rgba, w, h, srgb, uastc) {
     if (uastc) {
       enc.setKTX2UASTCSupercompression(true);
       enc.setRDOUASTC(true);
-      enc.setRDOUASTCQualityScalar(1.0);
+      enc.setRDOUASTCQualityScalar(Number(process.env.RDO ?? 1.0));
     } else enc.setQualityLevel?.(200);
     if (!srgb) (enc.setNormalMapPreset ?? enc.setNormalMap)?.call(enc);
     const buf = new Uint8Array(w * h * 6 + 65536);
@@ -1516,25 +1529,33 @@ for (const [name, spec] of Object.entries(VARIANTS)) {
   const lods = [b.tris, lod(b.verts, b.tris, 0.3), lod(b.verts, b.tris, 0.1)];
   const hero = name === 'hero';
   const cName = `person_${name}_c.ktx2`, nName = `person_${name}_n.ktx2`;
+  const cLo = `person_${name}_c_lo.ktx2`, nLo = `person_${name}_n_lo.ktx2`;
   if (!skipTex(name)) {
     writeFileSync(join(TEX, cName), encode(b.colour, b.W, b.H, true, hero));
     writeFileSync(join(TEX, nName), encode(b.normal, b.W, b.H, false, true));
+    if (hero) {
+      // Half-size pair the game starts with; the full pair replaces it once downloaded.
+      writeFileSync(join(TEX, cLo), encode(halve(b.colour, b.W, b.H), b.W / 2, b.H / 2, true, true));
+      writeFileSync(join(TEX, nLo), encode(halve(b.normal, b.W, b.H), b.W / 2, b.H / 2, false, true));
+    }
   }
   header.variants[name] = {
     verts: nv, sex: b.sex, style: spec.style ?? 'adult', eth: spec.eth ?? 'ea', pivots: b.pivot.flat(),
     defs: BONES.flatMap((bn) => [...b.defs[bn][1], ...b.defs[bn][2]]),
     pos: push(pos), nrm: push(nrm), uv: push(uv), skin: push(sk), weight: push(sw),
     lods: lods.map((l) => ({ count: l.length, idx: push(new Uint16Array(l)) })),
-    colour: cName, normal: nName,
+    colour: cName, normal: nName, ...(hero ? { colourLo: cLo, normalLo: nLo } : {}),
   };
   const h = Math.max(...b.verts.map((v) => v.p[1]));
   console.log(`${name}: ${nv} verts, LOD tris ${lods.map((l) => l.length / 3).join('/')}, height ${h.toFixed(2)} m${b.W ? `, atlas ${b.W}x${b.H}` : ''}`);
 }
 const { clips, buffer: animBuf } = buildClips(CMU, built, header.fps);
 header.clips = clips;
-header.anim = 'people_anim.bin';
-writeFileSync(join(OUT, 'people_anim.bin'), animBuf);
+header.anim = 'people_anim.binz';
+header.animFormat = 'i16';
+writeFileSync(join(OUT, 'people_anim.binz'), gzipSync(animBuf, { level: 9 }));
 header.byteLength = offset;
-writeFileSync(join(OUT, 'people.bin'), Buffer.concat(chunks));
+// .binz = gzip: the static host does not compress binary files on the fly.
+writeFileSync(join(OUT, 'people.binz'), gzipSync(Buffer.concat(chunks), { level: 9 }));
 writeFileSync(join(OUT, 'people.json'), JSON.stringify(header));
 console.log(`wrote ${(offset / 1024).toFixed(0)} KB`);

@@ -31,6 +31,11 @@ const CROWD = Number(params.get('crowd') ?? 160);
 
 async function boot() {
   const t0 = performance.now();
+  // Loading text: files done / files asked for so far (three.js loaders report here).
+  const loadEl = document.getElementById('loading');
+  THREE.DefaultLoadingManager.onProgress = (_url, done, total) => {
+    if (loadEl && !loadEl.classList.contains('hidden')) loadEl.textContent = `홍대입구 불러오는 중… ${done}/${total}`;
+  };
   const font = new FontFace('Pretendard', `url(${fontUrl})`, { weight: '700' });
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
@@ -58,6 +63,9 @@ async function boot() {
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 1600);
   const env = new Environment(scene, renderer);
 
+  // Start the big downloads together; each is awaited where it is first needed.
+  const humansP = loadHumans(renderer);
+  const carModelsP = loadCarModels(renderer, env.night);
   const tex = await loadTextures(renderer);
   const world = buildWorld(game, memory, scene, env.night, tex, { uTop: env.uniforms.uTop, uHorizon: env.uniforms.uHorizon });
   const entrances = buildEntrances(game, scene);
@@ -128,7 +136,7 @@ async function boot() {
   });
   const post = new Post(renderer);
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
-  await loadCarModels(renderer, env.night);
+  await carModelsP;
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()));
   scene.add(carLayer.group);
   const traffic = new Traffic(buildLanes(new Float32Array(game.minimap_roads())));
@@ -166,7 +174,8 @@ async function boot() {
   const fill = new THREE.PointLight(0xffd9a8, 0, 14, 1.6);
   scene.add(fill);
   // People: the protagonist and the crowd (MakeHuman bodies + CMU motion capture).
-  const people = new People(await loadHumans(renderer), game.crowd_count());
+  const kinds = await humansP;
+  const people = new People(kinds, game.crowd_count());
   const riderBuf = new Float32Array(6 * 160);
   game.set_crowd_speeds(people.speedOf);
   scene.add(people.group);
@@ -454,7 +463,7 @@ async function boot() {
     bench: null as unknown,
     // After two drawn frames (the environment map and every streamed asset exist), compile the
     // night variants too, so the first dusk does not stall.
-    signsReady: Promise.all([signsReady, modelsReady])
+    signsReady: Promise.all([signsReady, modelsReady, kinds.texturesReady])
       .then(() => framesDrawn)
       .then(() => precompile()),
     modelSpots: (m: number) => models.list(m).map((it) => ({ x: it.x, z: it.z, yaw: it.yaw })),

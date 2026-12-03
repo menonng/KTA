@@ -1,6 +1,6 @@
 // Animation clips for every people variant: CMU walks (several subjects, so
 // the crowd does not march in step), a CMU run and the designed standing loop.
-// Output goes to its own file (people_anim.bin) so motion can be rebuilt in
+// Output goes to its own file (people_anim.binz) so motion can be rebuilt in
 // seconds without touching meshes or textures (people/build_motion.mjs).
 
 import { join } from 'node:path';
@@ -348,7 +348,14 @@ export const CLIP_SPECS = {
 export function buildClips(CMU, variants, fps = 30) {
   const chunks = [];
   let offset = 0;
-  const push = (arr) => {
+  // Stored as int16: root offset in 1/8192 m (+-4 m), quaternion components x 32767.
+  const stride = 3 + BONES.length * 4;
+  const push = (f32) => {
+    const arr = new Int16Array(f32.length);
+    for (let i = 0; i < f32.length; i++) {
+      const k = i % stride < 3 ? 8192 : 32767;
+      arr[i] = Math.max(-32767, Math.min(32767, Math.round(f32[i] * k)));
+    }
     const buf = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength);
     chunks.push(buf);
     const at = offset;
@@ -363,12 +370,15 @@ export function buildClips(CMU, variants, fps = 30) {
         // Slow motion: few frames (3 per second); the game plays them at 1 / seconds cycles per second.
         const r = designedSit(b, spec.seated, 3, spec.seconds);
         c.frames = r.frames;
+        c.fps = 3;
         c.variants[name] = { data: push(r.data), speed: 0 };
       }
     } else if (spec.designed) {
       for (const [name, b] of Object.entries(variants)) {
-        const r = designedIdle(b, fps, spec.seconds);
+        // Slow motion: 10 frames per second is plenty (the game blends between frames).
+        const r = designedIdle(b, 10, spec.seconds);
         c.frames = r.frames;
+        c.fps = 10;
         naturalize(r.data, r.frames, b, 'idle');
         c.variants[name] = { data: push(r.data), speed: 0 };
       }
@@ -383,6 +393,7 @@ export function buildClips(CMU, variants, fps = 30) {
         naturalize(r.data, r.frames, b, cn === 'run' ? 'run' : 'walk');
         if (cn === 'walk0' && process.env.ARMLOG) console.log(`  ${name}: hips ${b.hips?.L.toFixed(3)}/${b.hips?.R.toFixed(3)} arm fix ${b.armFix?.L}/${b.armFix?.R} deg`);
         c.frames = r.frames;
+        c.fps = fps;
         c.variants[name] = { data: push(r.data), speed: +r.speed.toFixed(3) };
       }
       console.log(`clip ${cn}: ${spec.file} loop ${(lp.p / clip.fps).toFixed(2)} s, err ${lp.err.toFixed(2)}`);
