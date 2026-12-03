@@ -342,10 +342,15 @@ export class People {
   visible = 0;
   /** Pedestrians out on the street right now (the first `active` of the crowd). */
   active = Infinity;
+  /** Crowd kinds that can sit in a vehicle (no long coats: their skirts do not fold), drivers adults only. */
+  private seatable: number[] = [];
+  private drivers: number[] = [];
+  private seatT = 0;
 
   constructor(kinds: PeopleKinds, readonly count: number, region = 'hongdae') {
     this.hero = new HumanLayer(kinds.hero, 1, 3);
-    this.layers = kinds.crowd.map((k) => new HumanLayer(k, count));
+    // Room for vehicle occupants on top of the crowd.
+    this.layers = kinds.crowd.map((k) => new HumanLayer(k, count + 48));
     for (const l of [this.hero, ...this.layers]) for (const m of l.meshes) this.group.add(m);
     this.kindOf = new Uint8Array(count);
     this.walkOf = new Array(count);
@@ -354,6 +359,11 @@ export class People {
     this.lookY = new Float32Array(count);
     this.lookP = new Float32Array(count);
     // Age and sex mix from the region's living population (data/regions.json).
+    kinds.crowd.forEach((k, i) => {
+      if (/padding|coat/.test(k.variant)) return;
+      this.seatable.push(i);
+      if (k.style !== 'child') this.drivers.push(i);
+    });
     const weights = crowdWeights(region, kinds.crowd);
     const totalW = weights.reduce((a, b) => a + b, 0) || 1;
     this.speedOf = new Float32Array(count);
@@ -467,5 +477,35 @@ export class People {
     }
     for (const l of this.layers) l.end();
     this.visible = vis;
+  }
+
+  /**
+   * Vehicle occupants, after update() and after the cars moved this frame: (x, hip y, z, yaw,
+   * seed, pose) with pose 0 drive, 1 sit, 2 stand (bus aisle; y is then the floor).
+   */
+  addRiders(dt: number, riders: Float32Array, nRiders: number, camera: THREE.Camera) {
+    // Vehicle occupants (the seated loops put the pelvis at y = 0.5 model units).
+    this.seatT += dt;
+    for (let i = 0; i < nRiders && riders; i++) {
+      const o = i * 6;
+      const x = riders[o], y = riders[o + 1], z = riders[o + 2], seed = riders[o + 4], pose = riders[o + 5];
+      this.sphere.center.set(x, y + 0.4, z);
+      this.sphere.radius = 0.9;
+      if (!this.frustum.intersectsSphere(this.sphere)) continue;
+      const d = Math.hypot(x - camera.position.x, z - camera.position.z);
+      const pool = pose === 0 ? this.drivers : this.seatable;
+      if (!pool.length) break;
+      const ki = pool[Math.floor(seed * 9973) % pool.length];
+      const layer = this.layers[ki];
+      const kind = layer.kind;
+      const scale = (kind.style === 'child' ? 0.95 : kind.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
+      const clip = pose === 0 ? 'drive' : pose === 1 ? 'sit' : 'idle';
+      if (kind.clipFrames[clip] === undefined) continue;
+      const secs = clip === 'drive' ? 8 : clip === 'sit' ? 10 : kind.clipFrames.idle / 30;
+      const [ra, rb, f] = layer.rows(clip, this.seatT / secs + seed);
+      layer.add(d < 14 ? 0 : 1, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, 0.9 + 0.2 * ((seed * 3.7) % 1));
+      this.visible++;
+    }
+    for (const l of this.layers) l.end();
   }
 }

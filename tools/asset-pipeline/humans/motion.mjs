@@ -335,3 +335,66 @@ export function designedIdle(body, fps = 30, seconds = 12) {
   }
   return { data: out, frames: n, speed: 0 };
 }
+
+/**
+ * Seated loops for vehicle occupants. The pelvis sits at y = SEAT_Y (model units, feet rest
+ * at 0), so the game places a rider at seatHeight - SEAT_Y * scale.
+ *   drive - hands on the wheel, feet on the pedals, small steering corrections
+ *   sit   - passenger: hands on the thighs, slow glances out of the window
+ */
+export const SEAT_Y = 0.5;
+export function designedSit(body, mode, fps = 30, seconds = 8) {
+  const n = Math.round(fps * seconds);
+  const P = (b) => body.pivot[BI[b]];
+  const restDir = (b) => v3.norm(v3.sub(body.defs[b][2], body.defs[b][1]));
+  const stride = 3 + BONES.length * 4;
+  const out = new Float32Array(n * stride);
+  const D = Math.PI / 180;
+  const Rx = (a) => m3.rot('X', a / D), Ry = (a) => m3.rot('Y', a / D), Rz = (a) => m3.rot('Z', a / D);
+  const drive = mode === 'drive';
+  for (let k = 0; k < n; k++) {
+    const t = k / fps;
+    const ph = (2 * Math.PI * t) / seconds;
+    const breath = Math.sin((2 * Math.PI * t) / (seconds / 2));
+    const steer = drive ? 3 * D * Math.sin(ph) + 1.5 * D * Math.sin(3 * ph + 1) : 0;
+    const W = {};
+    const rootOff = [0, SEAT_Y - P('root')[1], 0.02];
+    // Reclined against the seat back; the spine curves forward again and the head comes level.
+    W.root = Rx(-14 * D);
+    W.spineLow = m3.mul(W.root, Rx(3 * D));
+    W.spineMid = m3.mul(W.spineLow, Rx(2 * D));
+    W.chest = m3.mul(W.spineMid, Rx((2 - 1.0 * breath) * D));
+    const lookY = drive ? 4 * D * Math.sin(ph * 2 + 0.5) : 22 * D * Math.sin(ph + 1.1) + 8 * D * Math.sin(3 * ph);
+    W.neck = m3.mul(Ry(lookY * 0.4), Rx(5 * D));
+    W.head = m3.mul(Ry(lookY), Rx(4 * D));
+    for (const [s, side] of [['L', 1], ['R', -1]]) {
+      W[`clavicle.${s}`] = m3.mul(W.chest, Rz(-side * (drive ? 2 : 6) * D));
+      let ua, la, wr;
+      if (drive) {
+        // Hands at ten to two on a wheel ~0.45 m ahead of the chest; steering turns the forearms.
+        ua = v3.norm([side * 0.12, -0.62, 0.78]);
+        la = v3.norm([-side * 0.32 + steer, 0.22, 0.92]);
+        wr = v3.norm([-side * 0.3 + steer, 0.3, 0.9]);
+      } else {
+        ua = v3.norm([side * 0.1, -0.9, 0.42]);
+        la = v3.norm([-side * 0.05, -0.38, 0.92]);
+        wr = v3.norm([-side * 0.02, -0.55, 0.83]);
+      }
+      W[`upperarm.${s}`] = rotFromTo(restDir(`upperarm.${s}`), ua);
+      W[`lowerarm.${s}`] = rotFromTo(restDir(`lowerarm.${s}`), la);
+      W[`wrist.${s}`] = rotFromTo(restDir(`wrist.${s}`), wr);
+      // Thighs along the seat cushion, shins down to the floor (driver: forward to the pedals).
+      const th = v3.norm([side * (drive ? 0.1 : 0.14), 0.1, 1]);
+      const sh = drive ? v3.norm([side * 0.03, -0.72, 0.69]) : v3.norm([side * 0.06, -0.94, 0.3]);
+      W[`upperleg.${s}`] = rotFromTo(restDir(`upperleg.${s}`), th);
+      W[`lowerleg.${s}`] = rotFromTo(restDir(`lowerleg.${s}`), sh);
+      W[`foot.${s}`] = m3.mul(Ry(side * 8 * D), Rx((drive ? -28 : -8) * D));
+    }
+    const o = k * stride;
+    out[o] = rootOff[0];
+    out[o + 1] = rootOff[1];
+    out[o + 2] = rootOff[2];
+    BONES.forEach((b, bi) => out.set(quatFromM3(W[b]), o + 3 + bi * 4));
+  }
+  return { data: out, frames: n, speed: 0 };
+}

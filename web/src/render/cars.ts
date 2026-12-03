@@ -14,6 +14,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { loadVehicleModels, type VehicleModels } from './vehicleModels';
 
 /** Order matches CAR_HALF in props.rs / traffic.ts (indices are stored in the map data). */
 export const CAR_TYPES = ['sedan', 'compact', 'suv', 'taxi', 'truck', 'bus', 'large', 'smallsuv', 'van', 'boxy'] as const;
@@ -632,16 +633,29 @@ export interface CarLods {
 }
 
 let cache: Map<CarType, CarLods> | null = null;
+let MATS: ReturnType<typeof materials> | null = null;
+let MODELS: VehicleModels | null = null;
+const mats = (night: { value: number }) => (MATS ??= materials(night));
+
+/** Loads the model-based vehicles (call before carParts); types without a model stay procedural. */
+export async function loadCarModels(renderer: THREE.WebGLRenderer, night: { value: number }) {
+  MODELS = await loadVehicleModels(renderer, night, mats(night).glass);
+  cache = null;
+  return MODELS;
+}
 
 /** Geometry + materials for every vehicle type, near and far detail (built once). */
 export function carParts(night: { value: number }): Map<CarType, CarLods> {
   if (cache) return cache;
-  const mats = materials(night);
+  const m = mats(night);
   cache = new Map();
   for (const t of CAR_TYPES) {
-    const near = build(t, mats, false);
-    const far = build(t, mats, true);
-    cache.set(t, { near, far });
+    const model = MODELS?.lods.get(t);
+    if (model && model.near.length) {
+      cache.set(t, model);
+      continue;
+    }
+    cache.set(t, { near: build(t, m, false), far: build(t, m, true) });
   }
   return cache;
 }

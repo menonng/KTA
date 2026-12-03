@@ -71,10 +71,76 @@ export interface CarInst {
   color: number;
   /** Distance rolled (m), turns the wheels. */
   roll?: number;
+  /** Stable random number per vehicle (who sits inside). */
+  seed?: number;
 }
 
 /** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
-const WHEEL_R = [0.335, 0.29, 0.37, 0.335, 0.31, 0.5, 0.345, 0.34, 0.36, 0.28];
+const WHEEL_R = [0.33, 0.26, 0.37, 0.33, 0.33, 0.5, 0.34, 0.33, 0.36, 0.28];
+
+// ------------------------------------------------------------------ occupants
+/**
+ * Seats per type in the car frame (x left, y = hip height above the road, z forward):
+ * driver on the left (Korea drives on the right), front passenger, rear bench.
+ */
+const SEATS: { d: [number, number, number]; p: [number, number, number]; r?: [number, number] }[] = [
+  { d: [0.37, 0.52, 0.12], p: [-0.37, 0.52, 0.12], r: [-0.74, 0.55] }, // sedan
+  { d: [0.34, 0.55, 0.0], p: [-0.34, 0.55, 0.0], r: [-0.78, 0.58] }, // compact
+  { d: [0.4, 0.7, 0.18], p: [-0.4, 0.7, 0.18], r: [-0.66, 0.73] }, // suv
+  { d: [0.37, 0.52, 0.12], p: [-0.37, 0.52, 0.12], r: [-0.74, 0.55] }, // taxi
+  { d: [0.4, 1.08, 1.42], p: [-0.4, 1.08, 1.42] }, // 1-ton truck (cab-over)
+  { d: [0.72, 1.12, 4.42], p: [0, 0, 0] }, // bus (passengers: see busRiders)
+  { d: [0.38, 0.53, 0.1], p: [-0.38, 0.53, 0.1], r: [-0.8, 0.56] }, // large
+  { d: [0.38, 0.64, 0.1], p: [-0.38, 0.64, 0.1], r: [-0.72, 0.67] }, // small SUV
+  { d: [0.4, 0.72, 0.9], p: [-0.4, 0.72, 0.9], r: [-0.1, 0.75] }, // van
+  { d: [0.34, 0.6, 0.05], p: [-0.34, 0.6, 0.05], r: [-0.75, 0.63] }, // boxy
+];
+const RIDER_RANGE = 45;
+export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2;
+
+/**
+ * Drivers and passengers of the moving cars near the camera, written as
+ * (x, hip y, z, yaw, seed, pose) into `out`; returns the count.
+ */
+export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Array): number {
+  let n = 0;
+  const cap = out.length / 6;
+  const put = (c: CarInst, lx: number, ly: number, lz: number, seed: number, pose: number) => {
+    if (n >= cap) return;
+    const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+    out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose], n * 6);
+    n++;
+  };
+  const hh = (a: number, k: number) => {
+    const x = Math.sin(a * 12.9898 + k * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  for (const c of cars) {
+    if (Math.abs(c.x - cx) > RIDER_RANGE || Math.abs(c.z - cz) > RIDER_RANGE) continue;
+    if (Math.hypot(c.x - cx, c.z - cz) > RIDER_RANGE) continue;
+    const seed = (c.seed ??= Math.random());
+    const st = SEATS[c.t];
+    put(c, st.d[0], st.d[1], st.d[2], seed, RIDER_DRIVE);
+    if (c.t === 5) {
+      // City bus: window seats (low floor up front, raised rear section) and a few standing.
+      for (let row = 0; row < 9; row++) {
+        const z = 2.3 - row * 0.82;
+        if (z < 1.2 && z > -0.6) continue; // middle door
+        const y = z < -2.0 ? 1.08 : 0.86;
+        for (const side of [1, -1]) if (hh(seed, row * 2 + (side > 0 ? 0 : 1)) < 0.55) put(c, side * 0.82, y, z, hh(seed, 40 + row * 2 + side), RIDER_SIT);
+      }
+      for (let k = 0; k < 3; k++) if (hh(seed, 80 + k) < 0.5) put(c, (hh(seed, 90 + k) - 0.5) * 0.5, 0.36, 0.9 - k * 0.55, hh(seed, 100 + k), RIDER_STAND);
+      continue;
+    }
+    const taxi = c.t === 3;
+    if (hh(seed, 1) < (taxi ? 0.12 : 0.28)) put(c, st.p[0], st.p[1], st.p[2], hh(seed, 2), RIDER_SIT);
+    if (st.r) {
+      if (hh(seed, 3) < (taxi ? 0.55 : 0.14)) put(c, -0.38, st.r[1], st.r[0], hh(seed, 4), RIDER_SIT);
+      if (hh(seed, 5) < (taxi ? 0.2 : 0.07)) put(c, 0.38, st.r[1], st.r[0], hh(seed, 6), RIDER_SIT);
+    }
+  }
+  return n;
+}
 
 // ------------------------------------------------------------------ lanes
 const KIND_PRIMARY = 1;

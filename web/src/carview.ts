@@ -3,7 +3,7 @@
 // Open /carview.html on the Vite dev server; ?night for lamps on.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { carParts, CAR_TYPES } from './render/cars';
+import { carParts, CAR_TYPES, loadCarModels } from './render/cars';
 
 const night = { value: location.search.includes('night') ? 1 : 0 };
 const W = 1440, H = 900;
@@ -27,12 +27,14 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI /
 ground.receiveShadow = true;
 scene.add(ground);
 const colors = [0x1f3556, 0xe9e9e6, 0x6a1e22, 0xe8913a, 0x2a5fb8, 0x3aa34a];
+if (!location.search.includes('proc')) await loadCarModels(renderer, night);
 const parts = carParts(night);
 const groups = CAR_TYPES.map((t, i) => {
   const g = new THREE.Group();
   for (const p of parts.get(t)![location.search.includes('far') ? 'far' : 'near']) {
-    const m = new THREE.Mesh(p.geo, p.tint ? (p.mat as THREE.MeshPhysicalMaterial).clone() : p.mat);
-    if (p.tint) (m.material as THREE.MeshPhysicalMaterial).color.setHex(colors[i]);
+    const m = new THREE.InstancedMesh(p.geo, p.mat, 1);
+    m.setMatrixAt(0, new THREE.Matrix4());
+    if (p.tint) m.setColorAt(0, new THREE.Color(colors[i % colors.length]));
     m.castShadow = p.shadow;
     g.add(m);
   }
@@ -46,8 +48,10 @@ const views = [
   [Math.PI / 2, 0.05],
   [Math.PI - 0.7, 0.22],
 ];
+const yaws = new URLSearchParams(location.search).get('views');
+if (yaws) views.splice(0, 3, ...yaws.split(',').map((y) => [Number(y), 0.15]));
 const only = new URLSearchParams(location.search).get('only')?.split(',').map(Number) ?? CAR_TYPES.map((_, i) => i);
-const cw = W / 3, ch = H / only.length;
+const cw = W / views.length, ch = H / only.length;
 cam.aspect = cw / ch;
 cam.updateProjectionMatrix();
 only.forEach((ti, i) => {

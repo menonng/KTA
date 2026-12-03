@@ -13,7 +13,8 @@ import { Post } from './render/post';
 import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails } from './render/props';
 import { ModelLayer, MODEL, storefrontFurniture, type ModelInst } from './render/models';
-import { CAR_HALF, CarLayer, Traffic, buildLanes } from './render/traffic';
+import { CAR_HALF, CarLayer, Traffic, buildLanes, riders, type CarInst } from './render/traffic';
+import { loadCarModels } from './render/cars';
 import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
 import { WorldMap } from './hud/worldmap';
@@ -127,6 +128,7 @@ async function boot() {
   });
   const post = new Post(renderer);
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
+  await loadCarModels(renderer, env.night);
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()));
   scene.add(carLayer.group);
   const traffic = new Traffic(buildLanes(new Float32Array(game.minimap_roads())));
@@ -143,7 +145,7 @@ async function boot() {
   const noTraffic = params.has('notraffic');
   let trafficFrozen = false;
   /** Debug: a line-up of every vehicle type (__kta.carShow). */
-  const showCars: { t: number; x: number; z: number; yaw: number; color: number }[] = [];
+  const showCars: CarInst[] = [];
 
   const precip = new Precipitation();
   scene.add(precip.group);
@@ -158,6 +160,7 @@ async function boot() {
   scene.add(fill);
   // People: the protagonist and the crowd (MakeHuman bodies + CMU motion capture).
   const people = new People(await loadHumans(renderer), game.crowd_count());
+  const riderBuf = new Float32Array(6 * 160);
   game.set_crowd_speeds(people.speedOf);
   scene.add(people.group);
 
@@ -445,14 +448,14 @@ async function boot() {
       .then(() => framesDrawn)
       .then(() => precompile()),
     modelSpots: (m: number) => models.list(m).map((it) => ({ x: it.x, z: it.z, yaw: it.yaw })),
-    carShow: (x: number, z: number, yaw: number, gap = 3.2) => {
+    carShow: (x: number, z: number, yaw: number, gap = 3.2, types = [0, 1, 2, 3, 4, 5]) => {
       showCars.length = 0;
       const colors = [0x1f3556, 0xe9e9e6, 0x6a1e22, 0xe8913a, 0x2a5fb8, 0x3aa34a];
-      for (let t = 0; t < 6; t++) {
+      types.forEach((t, i) => {
         // In a column along the heading, front to back.
-        const off = (t - 2.5) * gap;
-        showCars.push({ t, x: x + Math.sin(yaw) * off, z: z + Math.cos(yaw) * off, yaw, color: colors[t] });
-      }
+        const off = (i - (types.length - 1) / 2) * gap;
+        showCars.push({ t, x: x + Math.sin(yaw) * off, z: z + Math.cos(yaw) * off, yaw, color: colors[t % colors.length], seed: 0.37 + i * 0.11 });
+      });
     },
     precompile: () => precompile(),
     programs: () => (renderer.info.programs ?? []).map((p) => `${p.name}|${p.cacheKey}`),
@@ -587,6 +590,8 @@ async function boot() {
     models.setNight(env.night.value);
     signals.update(dt);
     if (!noTraffic && !trafficFrozen) traffic.update(dt, px, pz, cv);
+    // Drivers and passengers follow the cars' new positions.
+    people.addRiders(dt, riderBuf, riders(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars, camera.position.x, camera.position.z, riderBuf), camera);
     mark('traffic');
     carLayer.update(px, pz, noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars, env.night.value, camera);
     mark('cars');

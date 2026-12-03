@@ -1,0 +1,11 @@
+Street vehicle models used in KTA (web/public/models/vehicles.glb), all licensed under
+Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/).
+Changes: scaled to real dimensions, re-oriented, split into body / glass / wheels,
+textures packed into one atlas per model, triangle count reduced, taxi roof sign added.
+
+- "Generic sedan 2010 - Low poly model" by DanielZhabotinsky - https://sketchfab.com/3d-models/7fd6e15785fa4aa9bfd6e31eb7c97ba6 - CC BY 4.0
+- "City Compact '95 - Low poly model" by DanielZhabotinsky - https://sketchfab.com/3d-models/122a22d210234596ad23623588d0d166 - CC BY 4.0
+- "2015 Hyundai Tucson" by razor24 - https://sketchfab.com/3d-models/7674a3bd168a451daf73fc0a33d39589 - CC BY 4.0
+- "Generic SUV - Low poly model" by DanielZhabotinsky - https://sketchfab.com/3d-models/2866efdfa943484391ef8313768e074d - CC BY 4.0
+- "Hyundai - Pother II (Bongo III)" by yunho98 - https://sketchfab.com/3d-models/3869c5bc8dff40ad97ee165ba31e0ee1 - CC BY 4.0
+- "City Bus" by PolyLabs - https://sketchfab.com/3d-models/dd99ebfc07e54d4fa674fd07b4bbef92 - CC BY 4.0

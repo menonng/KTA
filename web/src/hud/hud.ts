@@ -37,7 +37,14 @@ export class Hud {
     this.money = root.querySelector('.hud-money')!;
     this.place = root.querySelector('.hud-place')!;
     this.debug = root.querySelector('.hud-debug')!;
-    (root.querySelector('.hud-credit') as HTMLElement).textContent = `지도 데이터 ${attribution}`;
+    const credit = root.querySelector('.hud-credit') as HTMLElement;
+    credit.textContent = `지도 데이터 ${attribution} · `;
+    // CC BY 4.0 vehicle models: authors and sources listed in the linked file.
+    const cars = document.createElement('a');
+    cars.href = 'licenses/vehicles-CREDITS.txt';
+    cars.target = '_blank';
+    cars.textContent = '차량 모델 CC BY 4.0';
+    credit.appendChild(cars);
     this.canvas = root.querySelector('#minimap')!;
     this.ctx = this.canvas.getContext('2d')!;
   }

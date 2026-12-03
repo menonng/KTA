@@ -1,0 +1,120 @@
+{
+  "_comment": "Street vehicle models (Objaverse / Sketchfab, CC-BY 4.0; credited in web/public/licenses/vehicles-CREDITS.txt, written by build_vehicles.mjs). front: model axis that points forward. length: target bumper-to-bumper length in metres (matches CAR_HALF). paint: material names that take the per-vehicle paint colour. glass / lights / metal / drop: material-name regexes. wheelR: tyre radius when no tyre material marks it. widthScale: extra scale across the vehicle (model wider than the real one). rimShade: darkens bright wheel texels (white rims) at runtime.",
+  "sources": {
+    "sedan2010": {
+      "uid": "7fd6e15785fa4aa9bfd6e31eb7c97ba6",
+      "title": "Generic sedan 2010 - Low poly model",
+      "author": "DanielZhabotinsky",
+      "front": "-x"
+    },
+    "compact95": {
+      "uid": "122a22d210234596ad23623588d0d166",
+      "title": "City Compact '95 - Low poly model",
+      "author": "DanielZhabotinsky",
+      "front": "-x"
+    },
+    "tucson": {
+      "uid": "7674a3bd168a451daf73fc0a33d39589",
+      "title": "2015 Hyundai Tucson",
+      "author": "razor24",
+      "front": "+z"
+    },
+    "gensuv": {
+      "uid": "2866efdfa943484391ef8313768e074d",
+      "title": "Generic SUV - Low poly model",
+      "author": "DanielZhabotinsky",
+      "front": "-x"
+    },
+    "porter": {
+      "uid": "3869c5bc8dff40ad97ee165ba31e0ee1",
+      "title": "Hyundai - Pother II (Bongo III)",
+      "author": "yunho98",
+      "front": "+z"
+    },
+    "citybus": {
+      "uid": "dd99ebfc07e54d4fa674fd07b4bbef92",
+      "title": "City Bus",
+      "author": "PolyLabs",
+      "front": "+x"
+    }
+  },
+  "types": {
+    "sedan": {
+      "src": "sedan2010",
+      "length": 4.84,
+      "paint": "^solar_body$",
+      "glass": "^solar_glass$",
+      "lights": "headlights",
+      "tyre": "tier",
+      "metal": "glass_rim",
+      "rimShade": 0.3
+    },
+    "compact": {
+      "src": "compact95",
+      "length": 3.64,
+      "paint": "^body$",
+      "glass": "GLASS",
+      "lights": "headlights",
+      "tyre": "chrome",
+      "metal": "chrome|BADGES"
+    },
+    "suv": {
+      "src": "tucson",
+      "length": 4.68,
+      "paint": "^varnish$",
+      "glass": "^glass$",
+      "lights": "lights|lamps|blinkers",
+      "tyre": "wheel_rubber",
+      "metal": "chrome|mirror"
+    },
+    "taxi": {
+      "src": "sedan2010",
+      "length": 4.84,
+      "paint": "^solar_body$",
+      "glass": "^solar_glass$",
+      "lights": "headlights",
+      "tyre": "tier",
+      "metal": "glass_rim",
+      "taxiSign": true,
+      "rimShade": 0.3
+    },
+    "truck": {
+      "src": "porter",
+      "length": 5.12,
+      "paint": "^Material_29$",
+      "glass": "^Material_87$",
+      "lights": "^Material_168$",
+      "wheelR": 0.33
+    },
+    "bus": {
+      "src": "citybus",
+      "length": 11.0,
+      "paint": "^PlasticWhite$",
+      "glass": "Glass",
+      "lights": "^Light(Red|Yellow|YellowHalf|Orange)$",
+      "metal": "Chrome",
+      "wheelR": 0.5,
+      "widthScale": 0.86
+    },
+    "large": {
+      "src": "sedan2010",
+      "length": 5.0,
+      "paint": "^solar_body$",
+      "glass": "^solar_glass$",
+      "lights": "headlights",
+      "tyre": "tier",
+      "metal": "glass_rim",
+      "rimShade": 0.3
+    },
+    "smallsuv": {
+      "src": "gensuv",
+      "length": 4.24,
+      "paint": "^dust_body$",
+      "glass": "^dust_glass$",
+      "lights": "headlights",
+      "tyre": "tier",
+      "metal": "glass_rim",
+      "rimShade": 0.3
+    }
+  }
+}

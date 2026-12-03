@@ -4,7 +4,7 @@
 // seconds without touching meshes or textures (people/build_motion.mjs).
 
 import { join } from 'node:path';
-import { loadClip, findLoop, retarget, designedIdle } from '../humans/motion.mjs';
+import { loadClip, findLoop, retarget, designedIdle, designedSit } from '../humans/motion.mjs';
 import { BI, BONES, PARENT } from '../humans/skeleton.mjs';
 
 // ---- quaternion helpers (x, y, z, w) ----
@@ -336,6 +336,9 @@ export const CLIP_SPECS = {
   // A real run (3.7 m/s, about 13 km/h), not a jog: played near its own pace it keeps a long stride.
   run: { file: '035/35_22.bvh', loop: [0.6, 0.85], inPlace: true },
   idle: { designed: true, seconds: 12 },
+  // Vehicle occupants (the game seats them with the pelvis at SEAT_Y = 0.5).
+  drive: { seated: 'drive', seconds: 8 },
+  sit: { seated: 'sit', seconds: 10 },
 };
 
 /** variants: { name: { pivot: [[x,y,z]...20], defs: { bone: [pivot, from, to] } } }. Returns { clips, buffer }. */
@@ -352,7 +355,14 @@ export function buildClips(CMU, variants, fps = 30) {
   const clips = {};
   for (const [cn, spec] of Object.entries(CLIP_SPECS)) {
     const c = { variants: {} };
-    if (spec.designed) {
+    if (spec.seated) {
+      for (const [name, b] of Object.entries(variants)) {
+        // Slow motion: few frames (3 per second); the game plays them at 1 / seconds cycles per second.
+        const r = designedSit(b, spec.seated, 3, spec.seconds);
+        c.frames = r.frames;
+        c.variants[name] = { data: push(r.data), speed: 0 };
+      }
+    } else if (spec.designed) {
       for (const [name, b] of Object.entries(variants)) {
         const r = designedIdle(b, fps, spec.seconds);
         c.frames = r.frames;
