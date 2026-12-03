@@ -27,6 +27,8 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI /
 ground.receiveShadow = true;
 scene.add(ground);
 const kinds = await loadHumans(renderer);
+// Crowd textures stream in after the start: wait so every variant draws.
+await kinds.texturesReady;
 const all = [kinds.hero, ...kinds.crowd];
 const only = qs.get('only')?.split(',');
 const list = only ? all.filter((k) => only.includes(k.variant)) : all;
@@ -41,7 +43,8 @@ list.forEach((k, i) => {
   layer.meshes.forEach((m) => scene.add(m));
   layer.begin();
   const [a, b, bl] = layer.rows(clip, t);
-  layer.add(lod, (i - (list.length - 1) / 2) * gap, 0, 0, yawView, a, b, bl, 1, 1, lookYaw, 0);
+  // ?grey=0..7: grey-hair level (packed with the shade as the crowd does).
+  layer.add(lod, (i - (list.length - 1) / 2) * gap, 0, 0, yawView, a, b, bl, 1, 1 + 2 * Number(qs.get('grey') ?? 0), lookYaw, 0);
   layer.end();
 });
 const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 100);

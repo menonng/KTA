@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { ktx2Loader } from './ktx2';
 import { fetchBinz } from '../net';
-import { crowdWeights } from '../sim/regions';
+import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
 
 /** Clip names: idle, run, walk0..walkN. */
 export type Clip = string;
@@ -158,6 +158,7 @@ attribute vec4 aAnimI;   // frame A row, frame B row, blend, brightness
 attribute vec2 aLook;    // head yaw, pitch relative to the body (radians)
 uniform vec3 uNeckPivot;
 varying float vShade;
+varying float vGrey;
 mat4 kBone(float row, float bone) {
   ivec2 c = ivec2(int(bone) * 3, int(row));
   vec4 r0 = texelFetch(uAnim, c, 0);
@@ -197,6 +198,32 @@ mat4 kSkin() {
 }
 `;
 
+/** Grey hair is sent to the shader with the shade: shade (0.8..1.2) + 2 * level (0..7). */
+const GREY_LEVELS = 7;
+// Grey hair: vGrey = share of grey strands, only on scalp hair (the head above the brow and
+// the back of the skull, from the rest pose), only on dark, unsaturated texels.
+const GREY_VS = /* glsl */ `
+float kGq = floor(aAnimI.w * 0.5);
+vShade = aAnimI.w - 2.0 * kGq;
+float kHead = 0.0;
+for (int i = 0; i < 4; i++) kHead += aBones[i] > 4.5 && aBones[i] < 5.5 ? aWeights[i] : 0.0;
+vec3 kRel = position - uNeckPivot;
+bool kScalp = (kHead > 0.5 && (kRel.y > 0.15 || (kRel.y > 0.09 && kRel.z < -0.01))) || (kHead > 0.3 && kRel.y > -0.05 && kRel.z < -0.04);
+vGrey = kGq / ${GREY_LEVELS.toFixed(1)} * (kScalp ? 1.0 : 0.0);`;
+const GREY_FS = /* glsl */ `
+if (vGrey > 0.0) {
+  vec3 kc = diffuseColor.rgb;
+  float kl = dot(kc, vec3(0.3, 0.59, 0.11));
+  float ksat = max(kc.r, max(kc.g, kc.b)) - min(kc.r, min(kc.g, kc.b));
+  if (kl < 0.22 && ksat < 0.12) {
+    // Salt and pepper: fine per-texel variation on an even greying; the hair texture's own
+    // strand shading stays (the grey is scaled by its lightness).
+    float kn = fract(sin(dot(floor(vMapUv * 1400.0), vec2(12.9898, 78.233))) * 43758.5453);
+    float kg = pow(vGrey, 1.6) * (0.5 + 0.5 * kn);
+    diffuseColor.rgb = mix(kc, vec3(0.52, 0.51, 0.49) * (0.5 + kl * 2.6), clamp(kg, 0.0, 1.0));
+  }
+}`;
+
 const lookUniforms = (kind: HumanKind) => ({ uAnim: { value: kind.anim }, uNeckPivot: { value: kind.neckPivot } });
 
 function skinnedMaterial(kind: HumanKind): THREE.MeshStandardMaterial {
@@ -207,15 +234,15 @@ function skinnedMaterial(kind: HumanKind): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, lookUniforms(kind));
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
-      .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
+      .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
       .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShade;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vShade;')
+      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
       // Specular map (normal atlas blue) -> roughness.
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);');
   };
-  mat.customProgramCacheKey = () => 'kta-person-2';
+  mat.customProgramCacheKey = () => 'kta-person-3';
   return mat;
 }
 
@@ -225,7 +252,7 @@ function skinnedDepth(kind: HumanKind): THREE.MeshDepthMaterial {
     Object.assign(s.uniforms, lookUniforms(kind));
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
-      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvGrey = 0.0;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
   };
   mat.customProgramCacheKey = () => 'kta-person-depth-2';
   return mat;
@@ -380,13 +407,32 @@ const wrap = (a: number) => {
 const ease = (cur: number, want: number, rate: number, dt: number) => cur + (want - cur) * Math.min(1, rate * dt);
 
 /** The protagonist plus the crowd (pedestrians from the Rust core), with distance LODs. */
-/** Walking pace per style relative to the average. */
-const STYLE_SPEED: Record<string, number> = { adult: 1, young: 1.06, heavy: 0.9, old: 0.7, child: 0.95 };
+/**
+ * Per age group (ten-year bands): walking pace relative to people in their 30s (gait studies:
+ * comfortable speed holds to about 50, then falls ~1 % a year; children shorter-legged),
+ * height relative to people in their 20s (Size Korea 8th survey: men 174 -> 165 cm and women
+ * 161 -> 151 cm from the 20s to the 70s) and share of grey hair.
+ */
+const DECADE: Record<Decade, { speed: number; height: [number, number]; grey: number }> = {
+  child: { speed: 0.95, height: [1, 1], grey: 0 },
+  '10s': { speed: 1.05, height: [0.98, 0.985], grey: 0 },
+  '20s': { speed: 1.05, height: [1, 1], grey: 0 },
+  '30s': { speed: 1, height: [1, 1], grey: 0 },
+  '40s': { speed: 0.98, height: [0.99, 0.988], grey: 0.12 },
+  '50s': { speed: 0.94, height: [0.977, 0.975], grey: 0.35 },
+  '60s': { speed: 0.86, height: [0.965, 0.963], grey: 0.65 },
+  '70up': { speed: 0.74, height: [0.948, 0.938], grey: 0.9 },
+};
+/** Pace of the build on top of the age (heavy people walk a little slower). */
+const STYLE_SPEED: Record<string, number> = { adult: 1, young: 1, heavy: 0.93, old: 1, child: 1 };
+
 
 export class People {
   readonly group = new THREE.Group();
   /** Walking pace factor per pedestrian (sent to the core once). */
   speedOf: Float32Array;
+  /** Age group of each pedestrian (index into DECADES). */
+  ageOf: Uint8Array;
   private hero: HumanLayer;
   private layers: HumanLayer[];
   private kindOf: Uint8Array;
@@ -433,6 +479,7 @@ export class People {
     const weights = crowdWeights(region, kinds.crowd);
     const totalW = weights.reduce((a, b) => a + b, 0) || 1;
     this.speedOf = new Float32Array(count);
+    this.ageOf = new Uint8Array(count);
     const hh = (i: number, k: number) => (Math.imul(i + 1 + k * 7919, 2654435761) >>> 0) / 4294967296;
     const picks: { pick: number; key: number }[] = [];
     for (let i = 0; i < count; i++) {
@@ -456,11 +503,16 @@ export class People {
       const h = (k: number) => hh(i, k);
       this.kindOf[i] = picks[i].pick;
       const kind = kinds.crowd[this.kindOf[i]];
-      this.speedOf[i] = STYLE_SPEED[kind.style] ?? 1;
+      const dec = pickDecade(region, kind.sex, kind.style, h(6));
+      const age = DECADE[dec];
+      this.ageOf[i] = DECADES.indexOf(dec);
+      this.speedOf[i] = age.speed * (STYLE_SPEED[kind.style] ?? 1) * (0.94 + 0.12 * h(7));
       this.walkOf[i] = kind.walks[Math.floor(h(3) * kind.walks.length) % kind.walks.length];
-      // Korean adults are a little shorter than the source avatars (1.80 m men, 1.74 m women).
-      this.scaleOf[i] = kind.style === 'child' ? 0.97 + 0.08 * h(1) : (kind.sex === 'f' ? 0.93 : 0.95) * (kind.style === 'old' ? 0.96 : 1) * (0.96 + 0.08 * h(1));
-      this.shadeOf[i] = 0.9 + 0.2 * h(2);
+      // Korean adults are a little shorter than the source avatars (1.80 m men, 1.74 m women),
+      // and shorter again with age.
+      this.scaleOf[i] = kind.style === 'child' ? 0.97 + 0.08 * h(1) : (kind.sex === 'f' ? 0.93 : 0.95) * age.height[kind.sex === 'f' ? 1 : 0] * (0.96 + 0.08 * h(1));
+      const grey = Math.min(GREY_LEVELS, Math.round((age.grey * (0.7 + 0.6 * h(8))) * GREY_LEVELS));
+      this.shadeOf[i] = 0.9 + 0.2 * h(2) + 2 * grey;
     }
   }
 

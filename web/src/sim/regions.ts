@@ -92,16 +92,39 @@ export function trafficLevel(id: string, hour: number, dt: DayType) {
 
 export type Style = 'adult' | 'young' | 'heavy' | 'old' | 'child';
 
+/** Ten-year age groups of the living-population data (child = under 10). */
+export const DECADES = ['child', '10s', '20s', '30s', '40s', '50s', '60s', '70up'] as const;
+export type Decade = (typeof DECADES)[number];
+
 /** How each age group shows up among the crowd models (shares per style; each row sums to 1). */
-const GROUP_STYLE: Record<string, Partial<Record<Style, number>>> = {
+const GROUP_STYLE: Record<Decade, Partial<Record<Style, number>>> = {
   child: { child: 1 },
-  teen: { young: 0.85, adult: 0.15 },
+  '10s': { young: 0.85, adult: 0.15 },
   '20s': { young: 0.7, adult: 0.3 },
   '30s': { adult: 0.85, heavy: 0.15 },
-  '40s50s': { adult: 0.8, heavy: 0.2 },
-  '55_64': { adult: 0.4, heavy: 0.15, old: 0.45 },
-  '65up': { old: 1 },
+  '40s': { adult: 0.8, heavy: 0.2 },
+  '50s': { adult: 0.75, heavy: 0.25 },
+  '60s': { adult: 0.35, heavy: 0.2, old: 0.45 },
+  '70up': { old: 1 },
 };
+
+/**
+ * Age group of one pedestrian, given the look (sex, style) of the model they were drawn with:
+ * chosen in proportion to the region's share of that sex and age among people out, times how
+ * often that age group looks like this style. `u` is a uniform random number.
+ */
+export function pickDecade(id: string, sex: 'm' | 'f', style: string, u: number): Decade {
+  const mix = REGIONS[id].ageSex;
+  const w = DECADES.map((d) => (mix[`${sex}_${d}`] ?? 0) * ((GROUP_STYLE[d] as Record<string, number>)[style] ?? 0));
+  const sum = w.reduce((a, b) => a + b, 0);
+  if (sum <= 0) return style === 'child' ? 'child' : style === 'old' ? '70up' : '30s';
+  let x = u * sum;
+  for (let i = 0; i < w.length; i++) {
+    if (x < w[i]) return DECADES[i];
+    x -= w[i];
+  }
+  return DECADES[w.length - 1];
+}
 
 /**
  * Relative weight per crowd model from the region's age and sex mix (people out between 10:00 and
@@ -135,7 +158,7 @@ function groupWeights(id: string, kinds: readonly { sex: 'm' | 'f'; style: strin
   const want = new Map<string, number>();
   for (const [key, share] of Object.entries(mix)) {
     const [sex, ...g] = key.split('_');
-    for (const [style, f] of Object.entries(GROUP_STYLE[g.join('_')] ?? {})) {
+    for (const [style, f] of Object.entries(GROUP_STYLE[g.join('_') as Decade] ?? {})) {
       const k = `${sex}_${style}`;
       want.set(k, (want.get(k) ?? 0) + share * (f ?? 0));
     }

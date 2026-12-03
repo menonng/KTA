@@ -346,6 +346,8 @@ async function boot() {
     /** Moving buses: on a median busway, standing at a stop, position. */
     buses: () => traffic.cars.filter((c) => c.t === 5).map((c) => ({ way: c.lane >= 0 && traffic.lanes[c.lane].busOnly, dwell: +(c.dwell ?? 0).toFixed(1), v: +c.v.toFixed(1), x: Math.round(c.x), z: Math.round(c.z) })),
     busways: () => traffic.lanes.filter((l) => l.busOnly).map((l) => ({ len: Math.round(l.len), next: l.next.length, halts: l.halts?.map(Math.round) ?? [], x: Math.round(l.pts[0]), z: Math.round(l.pts[1]) })),
+    /** Pedestrians per age group (DECADES order). */
+    ages: () => Array.from(people.ageOf).reduce((a, d) => ((a[d] += 1), a), new Array(8).fill(0)),
     density: () => ({ active: people.active, drawn: people.visible, cars: traffic.cars.length, target: traffic.target, day: dayIndex, hours }),
     player: () => [pv[0], pv[2], pv[1]],
     prof,
