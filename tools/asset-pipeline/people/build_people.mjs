@@ -1070,7 +1070,9 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
     // Closing fills hair and freckles; opening removes specks on garments; a final grow
     // reaches the UV island edges (no light seams under mipmapping).
     m = morph(morph(m, 3, true), 3, false);
-    m = coherentSkin(img, m, src);
+    // Body textures mix skin and clothes; the head region is head triangles only already, and
+    // a face's mean colour can sit away from the hands' (that rejected whole faces).
+    if (label !== 'head') m = coherentSkin(img, m, src);
     m = morph(m, 4, true);
     let moved = 0;
     for (let i = 0; i < T * T; i++) {
