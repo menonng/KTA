@@ -27,6 +27,8 @@ export interface CarPart {
   shadow: boolean;
   /** Wheels: rotate about their hubs by the per-instance aSpin attribute. */
   spin?: boolean;
+  /** Bus parts that read the per-instance route (aRoute: index into BUS_ROUTES). */
+  route?: boolean;
 }
 
 /** Wheel pieces of the vehicle being built (each carries its hub as aHub = (y, z)). */
@@ -686,15 +688,44 @@ function build(t: CarType, mats: ReturnType<typeof materials>, low: boolean): Ca
   }
 }
 
-export const PAINTS = [0xf2f2f0, 0xf2f2f0, 0xe9e9e6, 0x1b1c1e, 0x2a2b2d, 0x9ba0a6, 0x8a8f95, 0x6f747a, 0x3b4048, 0x1f3556, 0x6a1e22, 0x2f4b3a, 0xc8c3b8];
-export const TAXI_PAINT = [0xe8913a, 0xe8913a, 0xd9dcdf, 0xf2f2f0];
-export const BUS_PAINT = [0x2f6bd8, 0x3aa34a, 0x3aa34a, 0xf2c230];
+/**
+ * Private-car paint by real share: Axalta's colour report for cars sold in Korea in 2024 -
+ * white 33 %, grey 26 %, black 14 %, blue 10 %, red 5 %, green 4 %, silver 3 %, the rest
+ * (beige, brown, orange...) 5 %. Each bucket has a few real shades (pearl/solid white,
+ * gunmetal to light grey, navy-heavy blues...).
+ */
+export const PAINT_SHARE: [number, number[]][] = [
+  [33, [0xf2f2f0, 0xeeeeea, 0xe6e6e1, 0xf4f3ee]],
+  [26, [0x8a8f95, 0x6f747a, 0x5a5f65, 0x4a4e54, 0x9da1a6, 0x3b4048]],
+  [14, [0x1b1c1e, 0x161718, 0x222326]],
+  [10, [0x1f3556, 0x243f6b, 0x2c4f86, 0x3a5f8f]],
+  [5, [0x6a1e22, 0x7d1d23, 0x8c2a2a]],
+  [4, [0x2f4b3a, 0x3d5a45, 0x4e5f4a]],
+  [3, [0xb9bdc1, 0xc4c7ca]],
+  [5, [0xc8c3b8, 0x8a7560, 0x5b4636, 0xb86a2e]],
+];
+const SHARE_SUM = PAINT_SHARE.reduce((a, [w]) => a + w, 0);
+/** Seoul taxis: orange (서울 브랜드택시 꽃담황토색) and white/silver, a few black deluxe (모범). */
+export const TAXI_SHARE: [number, number[]][] = [
+  [45, [0xe8913a]],
+  [42, [0xf2f2f0, 0xd9dcdf]],
+  [13, [0x1b1c1e]],
+];
 
-/** Paint colour for a vehicle from a stable hash. */
+const weighted = (tab: [number, number[]][], sum: number, u: number, v: number) => {
+  let x = u * sum;
+  for (const [w, shades] of tab) {
+    if (x < w) return shades[Math.min(shades.length - 1, Math.floor(v * shades.length))];
+    x -= w;
+  }
+  return tab[0][1][0];
+};
+
+/** Paint colour for a vehicle from a stable hash (buses get theirs from their route, see busRoutes.ts). */
 export function paintFor(type: CarType, h: number) {
-  const pick = (arr: number[]) => arr[Math.abs(Math.floor(h)) % arr.length];
-  if (type === 'taxi') return pick(TAXI_PAINT);
-  if (type === 'bus') return pick(BUS_PAINT);
-  if (type === 'truck') return pick([0x1f4fa0, 0xf2f2f0, 0x2a5fb8]);
-  return pick(PAINTS);
+  const u = (((h * 0.6180339887) % 1) + 1) % 1;
+  const v = (((h * 0.7548776662 + 0.31) % 1) + 1) % 1;
+  if (type === 'taxi') return weighted(TAXI_SHARE, 100, u, v);
+  if (type === 'truck') return u < 0.62 ? 0xf2f2f0 : u < 0.9 ? 0x1f4fa0 : 0x2a5fb8; // Porter/Bongo: white and the factory blue
+  return weighted(PAINT_SHARE, SHARE_SUM, u, v);
 }

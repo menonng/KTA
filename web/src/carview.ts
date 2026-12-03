@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { carParts, CAR_TYPES, loadCarModels } from './render/cars';
+import { BUS_ROUTES } from './render/busRoutes';
+const route = Number(new URLSearchParams(location.search).get('route') ?? 0);
 
 const night = { value: location.search.includes('night') ? 1 : 0 };
 const W = 1440, H = 900;
@@ -34,7 +36,8 @@ const groups = CAR_TYPES.map((t, i) => {
   for (const p of parts.get(t)![location.search.includes('far') ? 'far' : 'near']) {
     const m = new THREE.InstancedMesh(p.geo, p.mat, 1);
     m.setMatrixAt(0, new THREE.Matrix4());
-    if (p.tint) m.setColorAt(0, new THREE.Color(colors[i % colors.length]));
+    if (p.tint) m.setColorAt(0, new THREE.Color(t === 'bus' ? BUS_ROUTES[route].color : colors[i % colors.length]));
+    if (p.route) p.geo.setAttribute('aRoute', new THREE.InstancedBufferAttribute(new Float32Array([route]), 1));
     m.castShadow = p.shadow;
     g.add(m);
   }

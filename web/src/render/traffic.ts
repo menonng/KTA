@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { carParts, CAR_TYPES, paintFor } from './cars';
+import { BUS_ROUTES, pickRoute } from './busRoutes';
 import { GREEN, RED, type Signals } from './signals';
 
 /** Footprint half-extents (width, length); same as CAR_HALF in props.rs. */
@@ -70,6 +71,8 @@ interface Mover {
   /** Seconds left standing at a median stop; lane distance of the last stop served. */
   dwell?: number;
   served?: number;
+  /** Buses: index into BUS_ROUTES. */
+  route?: number;
 }
 
 export interface CarInst {
@@ -82,6 +85,8 @@ export interface CarInst {
   roll?: number;
   /** Stable random number per vehicle (who sits inside). */
   seed?: number;
+  /** Buses: index into BUS_ROUTES (number signs, livery). */
+  route?: number;
 }
 
 /** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
@@ -467,11 +472,13 @@ export class Traffic {
       if (this.cars.some((c) => c !== car && Math.hypot(c.x - this.tmp.x, c.z - this.tmp.z) < 14)) continue;
       const t = this.pickType(L);
       const c: Mover = car ?? ({} as Mover);
+      // Buses run a real route: trunk (간선) and express (광역) on the median busways,
+      // feeder (지선) and village (마을) buses in the kerb lanes; the route sets the livery.
+      const route = t === T.bus ? pickRoute(L.busOnly, this.rand()) : undefined;
       Object.assign(c, {
         t,
-        // Seoul liveries: blue trunk (간선) and red express (광역) buses take the median
-        // busways; green feeder (지선) and yellow circular buses the kerb lanes.
-        color: L.busOnly ? (this.rand() < 0.15 ? 0xd23a32 : 0x2f6bd8) : t === T.bus ? (this.rand() < 0.85 ? 0x3aa34a : 0xf2c230) : paintFor(CAR_TYPES[t], this.rand() * 1000),
+        route,
+        color: route !== undefined ? BUS_ROUTES[route].color : paintFor(CAR_TYPES[t], this.rand() * 1000),
         lane: li,
         s,
         v: L.vmax * 0.7,
@@ -738,6 +745,8 @@ interface TypeMeshes {
   tinted: THREE.InstancedMesh[];
   cap: number;
   spin?: THREE.InstancedBufferAttribute;
+  /** Per-instance route index of the bus parts that show it. */
+  route: THREE.InstancedBufferAttribute[];
 }
 
 export class CarLayer {
@@ -764,14 +773,15 @@ export class CarLayer {
     this.group.matrixAutoUpdate = false;
     for (let i = 0; i + 4 < parkedFlat.length; i += 5) {
       const t = parkedFlat[i + 3];
-      this.parked.push({ x: parkedFlat[i], z: parkedFlat[i + 1], yaw: parkedFlat[i + 2], t, color: paintFor(CAR_TYPES[t], parkedFlat[i + 4]) });
+      const route = t === T.bus ? pickRoute(false, (parkedFlat[i + 4] * 0.618) % 1) : undefined;
+      this.parked.push({ x: parkedFlat[i], z: parkedFlat[i + 1], yaw: parkedFlat[i + 2], t, route, color: route !== undefined ? BUS_ROUTES[route].color : paintFor(CAR_TYPES[t], parkedFlat[i + 4]) });
     }
     const counts = CAR_TYPES.map((_, t) => this.parked.filter((p) => p.t === t).length);
     const parts = carParts(night);
     // Two meshes sets per type: index t * 2 (near detail) and t * 2 + 1 (far).
     CAR_TYPES.forEach((name, t) => [parts.get(name)!.near, parts.get(name)!.far].forEach((lodParts, lod) => {
       const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING);
-      const tm: TypeMeshes = { meshes: [], tinted: [], cap };
+      const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [] };
       for (const p of lodParts) {
         const mesh = new THREE.InstancedMesh(p.geo, p.mat, cap);
         mesh.count = 0;
@@ -785,6 +795,12 @@ export class CarLayer {
           a.setUsage(THREE.DynamicDrawUsage);
           p.geo.setAttribute('aSpin', a);
           tm.spin = a;
+        }
+        if (p.route) {
+          const a = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+          a.setUsage(THREE.DynamicDrawUsage);
+          p.geo.setAttribute('aRoute', a);
+          tm.route.push(a);
         }
         if (p.tint) {
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -864,6 +880,7 @@ export class CarLayer {
       this.col.setHex(c.color);
       for (const mesh of tm.tinted) mesh.setColorAt(k, this.col);
       if (tm.spin) tm.spin.setX(k, (c.roll ?? 0) / WHEEL_R[c.t]);
+      for (const a of tm.route) a.setX(k, c.route ?? 0);
       this.s.set(hw * 2 + 0.5, 1, hl * 2 + 0.6);
       this.m.compose(this.v, this.q, this.s);
       this.blob.setMatrixAt(blobs++, this.m);
@@ -882,6 +899,7 @@ export class CarLayer {
         mesh.count = fill[ti];
         mesh.instanceMatrix.needsUpdate = true;
         if (this.types[ti].spin) this.types[ti].spin!.needsUpdate = true;
+        for (const a of this.types[ti].route) a.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
       this.visible += fill[ti];

@@ -8,6 +8,12 @@ import { ktx2Loader } from './ktx2';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { CarLods, CarPart, CarType } from './cars';
+import { BUS_ROUTES, CELL, busSignAtlas } from './busRoutes';
+
+/** The bus model is 2.68 m across the body; Korean city buses are 2.49 m wide. */
+const BUS_WX = 0.93;
+/** Wheel stations of the bus model (z, m): the arches stay unpainted. */
+const BUS_AXLES = [2.42, -3.1];
 
 export interface VehicleModels {
   lods: Map<CarType, CarLods>;
@@ -28,7 +34,7 @@ const SPIN_VERTEX = (v: string) =>
       '#include <begin_vertex>\n#ifdef KTA_SPIN\n{ float c = cos(aSpin), s = sin(aSpin); vec2 d = transformed.yz - aHub; transformed.yz = aHub + vec2(d.x * c - d.y * s, d.x * s + d.y * c); }\n#endif',
     );
 
-function bodyMaterial(map: THREE.Texture, night: { value: number }, spin: boolean, rim = 1) {
+function bodyMaterial(map: THREE.Texture, night: { value: number }, spin: boolean, rim = 1, bus = false) {
   const m = new THREE.MeshPhysicalMaterial({
     map,
     roughness: 0.5,
@@ -37,16 +43,31 @@ function bodyMaterial(map: THREE.Texture, night: { value: number }, spin: boolea
     clearcoatRoughness: 0.05,
   });
   if (spin) m.defines = { KTA_SPIN: '', KTA_RIM: rim.toFixed(3) };
+  if (bus) m.defines = { KTA_BUS: '' };
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
-    s.vertexShader = SPIN_VERTEX(s.vertexShader);
+    s.uniforms.uBusEv = { value: BUS_ROUTES.map((r) => (r.ev ? 1 : 0)).concat(new Array(16).fill(0)).slice(0, 16) };
+    s.vertexShader = SPIN_VERTEX(s.vertexShader)
+      .replace('#include <common>', '#include <common>\n#ifdef KTA_BUS\nattribute float aRoute;\nuniform float uBusEv[16];\nvarying vec3 vKPos;\nvarying float vRoof;\n#endif')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef KTA_BUS\nvKPos = position;\nvRoof = uBusEv[int(aRoute + 0.5)];\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying vec2 vMat;')
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying vec2 vMat;\n#ifdef KTA_BUS\nvarying vec3 vKPos;\nvarying float vRoof;\n#endif')
       .replace(
         '#include <map_fragment>',
         // Paint: atlas alpha = 1 where the per-vehicle colour applies.
         `vec4 kTex = texture2D(map, vMapUv);
 float kPaint = kTex.a;
+#ifdef KTA_BUS
+{
+  // Seoul livery on the imported bus: its dark lower skirt panels become body paint (the
+  // bumpers at the ends and the wheel arches stay dark), the roof is white on electric
+  // buses and the grey of the CNG tank cover on the rest.
+  float lum = dot(kTex.rgb, vec3(0.3, 0.5, 0.2));
+  bool arch = abs(vKPos.z - ${BUS_AXLES[0].toFixed(2)}) < 0.66 || abs(vKPos.z - (${BUS_AXLES[1].toFixed(2)})) < 0.66;
+  if (kPaint < 0.5 && vKPos.y > 0.42 && vKPos.y < 0.93 && lum < 0.3 && abs(vKPos.z) < 4.95 && abs(vKPos.x) > 1.0 && !arch) { kTex.rgb = vec3(0.86); kPaint = 1.0; }
+  if (kPaint > 0.5 && vKPos.y > 2.98) { kTex.rgb = vec3(mix(0.6, 0.88, vRoof)); kPaint = 0.0; }
+}
+#endif
 #ifdef KTA_RIM
 kTex.rgb *= mix(1.0, KTA_RIM, smoothstep(0.35, 0.7, dot(kTex.rgb, vec3(0.3, 0.5, 0.2))));
 #endif
@@ -62,7 +83,7 @@ diffuseColor.rgb *= kTex.rgb;
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat = kPaint;\n#endif')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += kTex.rgb * vMat.x * mix(0.12, 2.6, uNight);');
   };
-  m.customProgramCacheKey = () => `kta-vehicle-${spin ? 1 : 0}-${rim}`;
+  m.customProgramCacheKey = () => `kta-vehicle-${spin ? 1 : 0}-${rim}-${bus ? 1 : 0}`;
   return m;
 }
 
@@ -99,6 +120,7 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
           geo.setAttribute(name, new THREE.BufferAttribute(f, 3));
         }
         geo.applyMatrix4(mesh.matrixWorld);
+        if (type === 'bus') geo.scale(BUS_WX, 1, 1);
       }
       if (geo.getAttribute('_mat')) {
         geo.setAttribute('aMat', geo.getAttribute('_mat'));
@@ -119,8 +141,9 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
           texBytes += img.width * img.height * 1.33;
         }
         const rim = part === 'wheels' ? ((mesh.userData as { rimShade?: number }).rimShade ?? 1) : 0;
-        const key = `${map.uuid}|${rim}`;
-        if (!mats.has(key)) mats.set(key, bodyMaterial(map, night, part === 'wheels', rim || 1));
+        const bus = type === 'bus' && part === 'body';
+        const key = `${map.uuid}|${rim}|${bus}`;
+        if (!mats.has(key)) mats.set(key, bodyMaterial(map, night, part === 'wheels', rim || 1, bus));
         mat = mats.get(key)!;
       }
       if (!lods.has(type)) lods.set(type, { near: [], far: [] });
@@ -130,14 +153,78 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
         tint: part === 'body',
         shadow: part !== 'glass',
         spin: part === 'wheels',
+        route: type === 'bus' && part === 'body',
       };
       lods.get(type)![lod].push(p);
       const ex = mesh.userData as { dims?: [number, number, number] };
-      if (ex.dims) dims.set(type, ex.dims);
+      if (ex.dims) dims.set(type, type === 'bus' ? [ex.dims[0] * BUS_WX, ex.dims[1], ex.dims[2]] : ex.dims);
     });
+    const bus = lods.get('bus');
+    if (bus) bus.near.push(...busSigns());
     return { lods, dims, texBytes };
   } catch (e) {
     console.warn('vehicle models unavailable, using procedural cars', e);
     return null;
   }
+}
+
+/**
+ * Route signs and markings on the bus (instanced by route through aRoute): amber LED
+ * destination signs behind the windscreen, the first side window and the rear window, the
+ * route-type letter disk on both flanks and the low-floor badge by the front door.
+ */
+function busSigns(): CarPart[] {
+  const tex = busSignAtlas();
+  const rows = BUS_ROUTES.length.toFixed(1);
+  const remap = (m: THREE.Material) => {
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aRoute;')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.y = 1.0 - (aRoute + 1.0 - vMapUv.y) / ${rows};`);
+    };
+    m.customProgramCacheKey = () => `kta-bussign-${m.type}`;
+  };
+  const hw = 1.34 * BUS_WX;
+  const plane = (w: number, h: number, cell: readonly [number, number], at: [number, number, number], yaw: number) => {
+    const g = new THREE.PlaneGeometry(w, h);
+    const uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setX(i, cell[0] + uv.getX(i) * (cell[1] - cell[0]));
+    g.rotateY(yaw).translate(...at);
+    return g;
+  };
+  const merge = (gs: THREE.BufferGeometry[]) => {
+    const out = gs[0].clone();
+    const pos: number[] = [], nor: number[] = [], uvs: number[] = [], idx: number[] = [];
+    for (const g of gs) {
+      const base = pos.length / 3;
+      pos.push(...(g.getAttribute('position').array as Float32Array));
+      nor.push(...(g.getAttribute('normal').array as Float32Array));
+      uvs.push(...(g.getAttribute('uv').array as Float32Array));
+      for (const i of g.index!.array) idx.push(base + i);
+    }
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    out.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    out.setIndex(idx);
+    out.computeBoundingSphere();
+    return out;
+  };
+  const led = merge([
+    plane(1.6, 0.24, CELL.front, [0, 2.7, 4.77], 0),
+    plane(0.96, 0.24, CELL.side, [-1.19, 2.45, 3.35], -Math.PI / 2),
+    plane(0.62, 0.3, CELL.rear, [0, 2.6, -5.4], Math.PI),
+  ]);
+  const decal = merge([
+    plane(0.5, 0.5, CELL.letter, [hw + 0.012, 1.18, 3.62], Math.PI / 2), // driver's side: ahead of the engine vent
+    plane(0.5, 0.5, CELL.letter, [-hw - 0.012, 1.18, -4.35], -Math.PI / 2),
+    plane(0.3, 0.3, CELL.badge, [-hw - 0.012, 1.2, 3.62], -Math.PI / 2),
+  ]);
+  const ledMat = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1.5, 1.5, 1.5) });
+  const decalMat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  remap(ledMat);
+  remap(decalMat);
+  return [
+    { geo: led, mat: ledMat, tint: false, shadow: false, route: true },
+    { geo: decal, mat: decalMat, tint: false, shadow: false, route: true },
+  ];
 }
