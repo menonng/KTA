@@ -21,6 +21,8 @@ export interface SignBox {
 
 export interface SignMeta {
   t: string;
+  /** Business category (sign request), e.g. cafe, bar, hair; 'brand' for franchises. */
+  c?: string;
   st: string;
   l: number;
   r: [number, number, number, number];

@@ -21,6 +21,8 @@ interface VariantInfo {
   sex: 'm' | 'f';
   /** Age / build: adult, young, old, heavy, child. */
   style?: string;
+  /** 'ea' East Asian (the default crowd), 'other' (kept for foreign-visitor districts). */
+  eth?: string;
   pivots: number[];
   pos: number;
   nrm: number;
@@ -52,6 +54,7 @@ export class HumanKind {
   readonly walks: Clip[];
   readonly sex: 'm' | 'f';
   readonly style: string;
+  readonly eth: string;
   /** Rest position of the neck joint (head turns pivot here). */
   readonly neckPivot: THREE.Vector3;
 
@@ -59,6 +62,7 @@ export class HumanKind {
     const v = h.variants[variant];
     this.sex = v.sex;
     this.style = v.style ?? 'adult';
+    this.eth = v.eth ?? 'ea';
     const nv = v.verts;
     const g0 = new THREE.BufferGeometry();
     g0.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bin, v.pos, nv * 3), 3));

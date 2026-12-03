@@ -1436,6 +1436,8 @@ window.signgen = async (reqs, maxPages) => {
     blit(pages[p.page], img, W, H, p.x, p.y);
     meta.push({
       t: d.text || '',
+      // Business category of the request (opening hours, closed shutters at night).
+      c: reqs[i].c || '',
       st: d.style,
       l: p.page,
       // u0, v_bottom, u1, v_top (v = 0 is the first image row).

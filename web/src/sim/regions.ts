@@ -108,7 +108,29 @@ const GROUP_STYLE: Record<string, Partial<Record<Style, number>>> = {
  * 22:00). Models of the same sex and style split their group's share; a missing combination falls
  * back to adults of that sex.
  */
-export function crowdWeights(id: string, kinds: readonly { sex: 'm' | 'f'; style: string }[]) {
+/**
+ * Share of the street crowd that is visibly foreign (tourists, foreign residents). Hongdae has
+ * foreign visitors, but the crowd here is Korean / East Asian by design; districts such as
+ * Itaewon or Myeongdong set `foreign` in their region entry when they are added.
+ */
+export const foreignShare = (id: string) => (REGIONS[id] as Region & { foreign?: number }).foreign ?? 0;
+
+/**
+ * Pick weight of each model: age and sex shares of the region, split evenly among the models
+ * of each group; East Asian models take (1 - foreign share), the others the foreign share.
+ */
+export function crowdWeights(id: string, kinds: readonly { sex: 'm' | 'f'; style: string; eth?: string }[]) {
+  const f = foreignShare(id);
+  const ea = kinds.map((k) => (k.eth ?? 'ea') === 'ea');
+  const wE = groupWeights(id, kinds.filter((_, i) => ea[i]));
+  const wO = f > 0 ? groupWeights(id, kinds.filter((_, i) => !ea[i])) : [];
+  let iE = 0;
+  let iO = 0;
+  return kinds.map((_, i) => (ea[i] ? wE[iE++] * (1 - f) : f > 0 ? wO[iO++] * f : 0));
+}
+
+function groupWeights(id: string, kinds: readonly { sex: 'm' | 'f'; style: string }[]) {
+  if (!kinds.length) return [];
   const mix = REGIONS[id].ageSex;
   const want = new Map<string, number>();
   for (const [key, share] of Object.entries(mix)) {

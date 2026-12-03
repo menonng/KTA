@@ -19,6 +19,7 @@ import { FrameStats } from './hud/framestats';
 import { WorldMap } from './hud/worldmap';
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
+import { shopCategory, hoursFor, isOpen } from './sim/hours';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 
 const params = new URLSearchParams(location.search);
@@ -88,7 +89,38 @@ async function boot() {
     .map((g, i) => ({ g, i }))
     .filter(({ g }) => g.mount === 0 && !g.vertical && g.y < 5 && /^(GG24|CUZ|SIX-TEN)/.test(atlas.signs[g.label]?.t ?? ''))
     .map(({ g, i }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, seed: i * 2654435761 }));
+  // Ground-floor shops with their opening hours (OSM-derived, data/hours.json). Closed ones
+  // get their roller shutter down under the fascia sign; nothing stops the player at the door.
+  const shops = signs
+    .map((g, i) => ({ g, i }))
+    .filter(({ g }) => g.mount === 0 && !g.vertical && g.y < 5.5 && g.y - g.h / 2 > 2.0 && g.w >= 1.5)
+    .map(({ g, i }) => {
+      const meta = atlas.signs[g.label];
+      const cat = shopCategory(meta?.c ?? 'retail', meta?.t ?? '');
+      return { g, cat, week: hoursFor(cat, i * 2654435761 + g.label) };
+    })
+    .filter((s) => !['rent', 'church', 'stack', 'exit'].includes(s.cat));
+  let closedKey = '';
+  const updateShutters = (h: number) => {
+    const today = dayType(dayIndex);
+    const yesterday = dayType((dayIndex + 6) % 7);
+    const closed = shops.filter((s) => !isOpen(s.week, h, today, yesterday));
+    const key = closed.length + ':' + closed.map((s) => s.g.label).join(',');
+    if (key === closedKey) return;
+    closedKey = key;
+    models.set(
+      'closed',
+      closed.map(({ g }) => {
+        const hgt = Math.min(3.2, g.y - g.h / 2 - 0.05);
+        return { m: MODEL.shutter, x: g.x, y: 0.05, z: g.z, yaw: g.yaw, sx: Math.min(g.w, 9) / 1.08, sy: hgt / 2.4, sz: 1 };
+      }),
+    );
+    models.flush();
+  };
+  let shuttersAt = -1;
+  let modelsLoaded = false;
   const modelsReady = models.load().then(() => {
+    modelsLoaded = true;
     models.set('shutters', shutters);
     models.set('storefront', storefrontFurniture(cvs));
     models.flush();
@@ -287,6 +319,11 @@ async function boot() {
     },
     groundY: (x: number, z: number) => game.ground_y(x, z),
     /** Street crowd out, pedestrians drawn, moving cars, wanted cars, day of week. */
+    shops: () => ({ total: shops.length, closed: closedKey.split(':')[0] }),
+    signsNear: (r: number) => {
+      const x = pv[0], z = pv[2];
+      return signs.filter((g) => Math.hypot(g.x - x, g.z - z) < r).map((g) => ({ x: +(g.x - x).toFixed(1), z: +(g.z - z).toFixed(1), y: g.y, h: g.h, w: g.w, m: g.mount, v: g.vertical, t: atlas.signs[g.label]?.t, c: atlas.signs[g.label]?.c, shop: shops.some((s) => s.g === g) }));
+    },
     density: () => ({ active: people.active, drawn: people.visible, cars: traffic.cars.length, target: traffic.target, day: dayIndex, hours }),
     player: () => [pv[0], pv[2], pv[1]],
     prof,
@@ -503,6 +540,11 @@ async function boot() {
       game.set_crowd_active(active);
       people.active = active;
       traffic.target = BENCH ? Infinity : 72 * trafficLevel(region, hours, dtp);
+    }
+    // Shop shutters every 10 game minutes (a flush rebuilds the instance buffers).
+    if (modelsLoaded && (Math.abs(hours - shuttersAt) > 1 / 6 || shuttersAt < 0)) {
+      shuttersAt = hours;
+      updateShutters(hours);
     }
     env.setTime(hours);
     env.follow(px, pz);

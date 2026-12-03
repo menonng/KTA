@@ -79,48 +79,242 @@ export function weather(m: THREE.MeshStandardMaterial, amount = 1, key = 'w1') {
  * grazing angles (Schlick Fresnel on opacity), with a slightly green edge tint, a grime band along
  * the bottom, hand smudges at 0.9-1.7 m and dried rain spots. Smudges also roughen the reflection.
  */
+let grimeTex: THREE.Texture | null = null;
+/**
+ * Tiling grime map for glass (1 texel = 2 mm over a 2 m tile), painted once on a canvas:
+ * R = dust film, G = dried rain runs (vertical streaks with a bead at the bottom),
+ * B = hand smears and fingerprints, A = fine scratches.
+ */
+function glassGrime(): THREE.Texture {
+  if (grimeTex) return grimeTex;
+  const N = 1024;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d')!;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const layer = (paint: (c: CanvasRenderingContext2D) => void) => {
+    const l = document.createElement('canvas');
+    l.width = l.height = N;
+    const c = l.getContext('2d')!;
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, N, N);
+    paint(c);
+    return c.getImageData(0, 0, N, N).data;
+  };
+  // Draw with wrap-around so the tile repeats without seams.
+  const wrap = (c: CanvasRenderingContext2D, f: (dx: number, dy: number) => void) => {
+    for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) f(dx, dy);
+  };
+  const dust = layer((c) => {
+    for (let i = 0; i < 2600; i++) {
+      const x = rnd() * N, y = rnd() * N, r = 6 + rnd() * 60;
+      const gr = c.createRadialGradient(x, y, 0, x, y, r);
+      const a = 0.05 + rnd() * 0.12;
+      gr.addColorStop(0, `rgba(255,255,255,${a})`);
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = gr;
+      wrap(c, (dx, dy) => c.fillRect(x - r + dx, y - r + dy, r * 2, r * 2));
+    }
+    for (let i = 0; i < 9000; i++) {
+      c.fillStyle = `rgba(255,255,255,${0.2 + rnd() * 0.6})`;
+      const s = 0.6 + rnd() * 1.8;
+      c.fillRect(rnd() * N, rnd() * N, s, s);
+    }
+  });
+  const runs = layer((c) => {
+    c.lineCap = 'round';
+    for (let i = 0; i < 260; i++) {
+      let x = rnd() * N, y = rnd() * N;
+      const len = 40 + rnd() * 340, w = 1.2 + rnd() * 3.5;
+      const a = 0.25 + rnd() * 0.55;
+      c.strokeStyle = `rgba(255,255,255,${a * 0.6})`;
+      c.lineWidth = w;
+      c.beginPath();
+      wrap(c, (dx, dy) => c.moveTo(x + dx, y + dy));
+      const pts: [number, number][] = [];
+      for (let t = 0; t < len; t += 6) {
+        x += (rnd() - 0.5) * 2.2;
+        y += 6;
+        pts.push([x, y]);
+      }
+      wrap(c, (dx, dy) => {
+        c.moveTo(pts[0][0] + dx, pts[0][1] - 6 + dy);
+        for (const [px, py] of pts) c.lineTo(px + dx, py + dy);
+      });
+      c.stroke();
+      // Dried bead with a darker rim at the end of the run.
+      c.fillStyle = `rgba(255,255,255,${a})`;
+      wrap(c, (dx, dy) => {
+        c.beginPath();
+        c.ellipse(x + dx, y + dy, w * 1.4, w * 1.9, 0, 0, Math.PI * 2);
+        c.fill();
+      });
+    }
+  });
+  const hands = layer((c) => {
+    for (let i = 0; i < 70; i++) {
+      const x = rnd() * N, y = rnd() * N;
+      const s = 0.6 + rnd() * 0.8;
+      // A palm smear and four finger pads, faint, with whorl rings on some pads.
+      const blob = (bx: number, by: number, rx: number, ry: number, a: number) => {
+        const gr = c.createRadialGradient(bx, by, 0, bx, by, Math.max(rx, ry));
+        gr.addColorStop(0, `rgba(255,255,255,${a})`);
+        gr.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = gr;
+        wrap(c, (dx, dy) => {
+          c.beginPath();
+          c.ellipse(bx + dx, by + dy, rx, ry, 0, 0, Math.PI * 2);
+          c.fill();
+        });
+      };
+      if (rnd() < 0.6) blob(x, y, 34 * s, 42 * s, 0.22);
+      for (let f = 0; f < 4; f++) {
+        const fx = x + (f - 1.5) * 15 * s, fy = y - (48 + (f === 1 || f === 2 ? 10 : 0)) * s;
+        blob(fx, fy, 6 * s, 8 * s, 0.45);
+        if (rnd() < 0.5) {
+          c.strokeStyle = 'rgba(255,255,255,0.25)';
+          c.lineWidth = 0.6;
+          for (let r = 1.5; r < 6 * s; r += 1.3) wrap(c, (dx, dy) => {
+            c.beginPath();
+            c.ellipse(fx + dx, fy + dy, r, r * 1.3, 0, 0, Math.PI * 2);
+            c.stroke();
+          });
+        }
+      }
+    }
+    // Wiped arcs (cleaning cloth marks).
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * N, y = rnd() * N, r = 60 + rnd() * 160;
+      c.strokeStyle = `rgba(255,255,255,${0.06 + rnd() * 0.08})`;
+      c.lineWidth = 14 + rnd() * 30;
+      const a0 = rnd() * Math.PI * 2;
+      wrap(c, (dx, dy) => {
+        c.beginPath();
+        c.arc(x + dx, y + dy, r, a0, a0 + 1 + rnd() * 1.5);
+        c.stroke();
+      });
+    }
+  });
+  const scratch = layer((c) => {
+    c.lineWidth = 0.7;
+    for (let i = 0; i < 420; i++) {
+      const x = rnd() * N, y = rnd() * N, l = 8 + rnd() * 120, an = rnd() * Math.PI;
+      c.strokeStyle = `rgba(255,255,255,${0.25 + rnd() * 0.5})`;
+      wrap(c, (dx, dy) => {
+        c.beginPath();
+        c.moveTo(x + dx, y + dy);
+        c.lineTo(x + dx + Math.cos(an) * l, y + dy + Math.sin(an) * l);
+        c.stroke();
+      });
+    }
+  });
+  const img = g.createImageData(N, N);
+  for (let i = 0; i < N * N * 4; i += 4) {
+    img.data[i] = dust[i];
+    img.data[i + 1] = runs[i];
+    img.data[i + 2] = hands[i];
+    img.data[i + 3] = 255 - scratch[i] * 0.8; // canvas premultiplies alpha: keep it opaque-ish
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE_MAT.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE_MAT.RepeatWrapping;
+  t.colorSpace = THREE_MAT.NoColorSpace;
+  t.anisotropy = 4;
+  t.generateMipmaps = true;
+  t.premultiplyAlpha = false;
+  grimeTex = t;
+  return t;
+}
+
+/**
+ * Real glass for street furniture and canopies: reflections at full strength (premultiplied
+ * blending: only the transmitted part is see-through), a slight float-glass waviness that
+ * wobbles the reflection, a green edge tint at grazing angles, and a painted grime map
+ * (dust film, dried rain runs, hand smears, fine scratches) that scatters light and blurs the
+ * reflection where it lies. Lower panes collect splash dirt.
+ */
 export function glass(opts: { tint?: number; base?: number; dirt?: number; key?: string } = {}) {
   const tint = opts.tint ?? 0x4f605c;
-  const base = opts.base ?? 0.07;
+  const base = opts.base ?? 0.03;
   const dirt = opts.dirt ?? 1;
-  const m = new THREE_MAT.MeshStandardMaterial({ color: tint, roughness: 0.04, metalness: 0, envMapIntensity: 1.4, transparent: true, opacity: 1, depthWrite: false });
+  const m = new THREE_MAT.MeshStandardMaterial({ color: tint, roughness: 0.03, metalness: 0, envMapIntensity: 1.25, transparent: true, opacity: 1, depthWrite: false });
+  m.premultipliedAlpha = true;
+  const grime = glassGrime();
   m.onBeforeCompile = (s) => {
+    s.uniforms.tGlassGrime = { value: grime };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGwP;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGwP;\nvarying vec3 vGwN;')
       .replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
         {
           vec4 wp = vec4(transformed, 1.0);
+          vec3 wn = objectNormal;
           #ifdef USE_INSTANCING
             wp = instanceMatrix * wp;
+            wn = mat3(instanceMatrix) * wn;
           #endif
           vGwP = (modelMatrix * wp).xyz;
+          vGwN = normalize(mat3(modelMatrix) * wn);
         }`,
       );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vGwP;\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vGwP;\nvarying vec3 vGwN;\nuniform sampler2D tGlassGrime;\n${NOISE}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         float gD = ${dirt.toFixed(3)};
-        float gBand = (1.0 - smoothstep(0.05, 0.45 + 0.25 * kwN(vGwP * 1.3), vGwP.y)) * gD;
-        float gSmudge = smoothstep(0.55, 0.85, kwN(vGwP * 3.7)) * smoothstep(0.8, 1.0, vGwP.y) * (1.0 - smoothstep(1.6, 1.9, vGwP.y)) * gD;
-        float gSpots = smoothstep(0.78, 0.92, kwN(vGwP * vec3(22.0, 9.0, 22.0))) * 0.6 * gD;
-        float gDust = 0.25 + 0.5 * kwN(vGwP * 0.8);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.39, 0.34), clamp(gBand * 0.8 + gSpots * 0.3, 0.0, 1.0));`,
+        // Planar projection on the pane: horizontal axis along the pane, vertical = world up.
+        vec2 gUv = (abs(vGwN.x) > abs(vGwN.z) ? vec2(vGwP.z, vGwP.y) : vec2(vGwP.x, vGwP.y)) * 0.5;
+        vec4 gG = texture2D(tGlassGrime, gUv);
+        vec4 gG2 = texture2D(tGlassGrime, gUv * 0.37 + 0.31);
+        float gScr = 1.0 - gG.a;
+        float gReg = kwN(vGwP * 0.6); // how long since this pane was cleaned
+        float gBand = (1.0 - smoothstep(0.05, 0.4 + 0.25 * kwN(vGwP * 1.3), vGwP.y)) * gD;
+        float gDust = (gG.r * 0.6 + gG2.r * 0.4) * (0.35 + 0.9 * gReg) * gD;
+        float gRun = gG.g * smoothstep(0.25, 0.65, gReg) * gD;
+        float gHand = gG2.b * smoothstep(0.7, 1.0, vGwP.y) * (1.0 - smoothstep(1.7, 2.0, vGwP.y)) * gD;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.41, 0.38), clamp(gDust * 0.5 + gRun * 0.6 + gHand * 0.5 + gBand * 0.6, 0.0, 1.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.29), gBand * 0.5);`,
       )
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + gSmudge * 0.35 + gBand * 0.5 + gSpots * 0.2, 0.0, 1.0);')
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        // Float-glass waviness and the relief of runs and smears tilt the reflection a little.
+        {
+          vec3 gw = vec3(kwN(vGwP * vec3(1.7, 0.45, 1.7)) - 0.5, kwN(vGwP * vec3(0.45, 1.7, 0.45) + 3.1) - 0.5, 0.0);
+          normal = normalize(normal + (gw.x * 0.018 + (gRun + gHand) * 0.05) * normalize(cross(normal, vec3(0.0, 1.0, 0.0)) + 1e-4) + gw.y * 0.018 * vec3(0.0, 1.0, 0.0));
+        }`,
+      )
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + gDust * 0.1 + gRun * 0.2 + gHand * 0.3 + gBand * 0.45 + gScr * 0.04, 0.0, 1.0);')
       .replace(
         '#include <opaque_fragment>',
         `{
           vec3 gV = normalize(vViewPosition);
           float gF = pow(1.0 - clamp(abs(dot(normalize(normal), gV)), 0.0, 1.0), 5.0);
-          diffuseColor.a = clamp(${base.toFixed(3)} + 0.02 * gDust * gD + 0.55 * gF + gBand * 0.45 + gSmudge * 0.06 + gSpots * 0.1, 0.0, 0.92);
-        }
-        #include <opaque_fragment>`,
-      );
+          // Seen through: the tint, the grime scattering light; reflected: at full strength.
+          float gA = clamp(${base.toFixed(3)} + 0.2 * gF + gDust * 0.07 + gRun * 0.2 + gHand * 0.1 + gBand * 0.45 + gScr * 0.06, 0.0, 0.95);
+          vec3 gDiff = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+          // The environment map is sky only: on a flat pane it reads as an even milky veil. Mask
+          // it with a cheap street probe: ground below the horizon, a jagged skyline of dark
+          // facades with window rows above it, sky only above the roofs.
+          vec3 gRd = normalize(vGwP - cameraPosition);
+          vec3 gRr = reflect(gRd, normalize(vGwN));
+          float gAz = atan(gRr.x, gRr.z);
+          float gSky = 0.08 + 0.26 * kwN(vec3(gAz * 7.0, 1.0, 0.0)) + 0.12 * step(0.68, kwN(vec3(gAz * 23.0, 4.0, 0.0)));
+          vec2 gWg = vec2(gAz * 46.0, gRr.y * 70.0);
+          float gWin = step(0.3, fract(gWg.x)) * step(0.4, fract(gWg.y)) * (0.4 + 0.6 * kwN(vec3(floor(gWg), 2.0)));
+          float gMask = gRr.y < 0.0 ? 0.1 + 0.05 * kwN(vGwP * 2.0) : (gRr.y < gSky ? 0.14 + 0.22 * gWin : 1.0);
+          gMask = mix(gMask, 0.45, clamp(roughnessFactor * 2.5, 0.0, 1.0)); // grime blurs it
+          vec3 gSpec = reflectedLight.directSpecular + reflectedLight.indirectSpecular * gMask;
+          // Edge tint: the pane's iron content shows green where the path through it is long.
+          gSpec *= mix(vec3(1.0), vec3(0.82, 0.95, 0.9), gF);
+          gl_FragColor = vec4(gDiff * gA + gSpec + totalEmissiveRadiance * gA, gA);
+        }`,
+      )
+      .replace('#include <premultiplied_alpha_fragment>', '');
   };
-  m.customProgramCacheKey = () => `glass-${opts.key ?? 'g'}-${tint}-${base}-${dirt}`;
+  m.customProgramCacheKey = () => `glass2-${opts.key ?? 'g'}-${tint}-${base}-${dirt}`;
   return m;
 }
