@@ -11,7 +11,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(W, H);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !qs.has('nosh');
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8d969f);

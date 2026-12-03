@@ -41,7 +41,10 @@ await MeshoptSimplifier.ready;
 const basis = await new NodeBasisEncoder().init();
 const FAST = !!process.env.FAST;
 // SKIP_TEX=1: keep the existing texture files (geometry, skin weights and motion only).
-const SKIP_TEX = !!process.env.SKIP_TEX;
+const SKIP_TEX_ALL = !!process.env.SKIP_TEX;
+// PAINT=a,b: paint textures only for these variants (the others keep their files).
+const PAINT = process.env.PAINT ? process.env.PAINT.split(',') : null;
+const skipTex = (name) => SKIP_TEX_ALL || (PAINT !== null && !PAINT.includes(name));
 
 // ------------------------------------------------------------------ variants
 // Crowd: Seoul in late November -- office workers in suits, hoodies and jackets,
@@ -55,8 +58,8 @@ const VARIANTS = {
   // Protagonist (own design): white ribbed tank top, grey-green jeans and sneakers from
   // Male_Adult_09's legs, a softer resting face.
   hero: {
-    base: 'Professions/Sports_Male_04', head: 'Adults/Male_Adult_12', skin: true, tex: 2048, soften: 1, dropNeck: -0.05, smoothGarment: 25,
-    recolor: [{ hue: [190, 250], minSat: 0.2, to: [238, 236, 230], rib: 6 }],
+    base: 'Professions/Sports_Male_04', head: 'Adults/Male_Adult_12', skin: true, tex: 2048, soften: 1, dropNeck: -0.05, smoothGarment: 25, shoulder: 0.026,
+    recolor: [{ hue: [190, 250], minSat: 0.2, to: [238, 236, 230], rib: 6, trim: 0.3 }],
     legs: 'Adults/Male_Adult_09', legsRecolor: { hue: [185, 250], minSat: 0.08, to: [104, 114, 104] },
   },
   m_suit1: { base: 'Professions/Business_Male_01', head: ASIAN_M, skin: true, tex: 768, sex: 'm' },
@@ -88,7 +91,12 @@ const VARIANTS = {
   f_old3: { base: 'Professions/Business_Female_03', tex: 768, sex: 'f', style: 'old', greyHair: 0.6, shape: 0.01 },
   // Children.
   c_m1: { base: 'Children/Male_Child_01', tex: 768, sex: 'm', style: 'child' },
-  c_m2: { base: 'Children/Male_Child_02', tone: 'Children/Male_Child_01', tex: 768, sex: 'm', style: 'child' },
+  // Male_Child_02 keeps his own (darker) skin: tone transfer took his clothes and hair for skin.
+  c_m2: { base: 'Children/Male_Child_02', tex: 768, sex: 'm', style: 'child', eth: 'other' },
+  // Female_Child_02 (headscarf) stays as she is: a visitor's child; no tone or hair changes.
+  // eth 'other': kept for the foreign-visitor districts (Itaewon, Myeongdong); the crowd of a
+  // region draws them only by its foreign share (Hongdae: none). Everyone else is East Asian.
+  c_f2: { base: 'Children/Female_Child_02', tex: 768, sex: 'f', style: 'child', eth: 'other' },
   c_f1: { base: 'Children/Female_Child_01', tone: 'Children/Male_Child_01', tex: 768, sex: 'f', style: 'child', darkHairHead: true },
   // 롱패딩 (long padded coats): black is by far the most common, then cream and navy.
   m_padding: { base: 'Adults/Male_Adult_04', head: ASIAN_M, skin: true, tex: 768, sex: 'm', padding: { colour: [26, 27, 29], hem: 0.4 } },
@@ -467,7 +475,16 @@ function buildVariant(name, spec) {
         dropped++;
       }
     }
-    console.log(`  ${name}: dropped ${dropped} base neck skin triangles above ${cut.toFixed(3)}`);
+    // The base body's skin ring left just above the collar (below the cut) keeps its own
+    // darker, shadowed tone and read as a band: paint those triangles in the head's neck tone
+    // (paintAtlas). Only around the neck axis, so the shoulder tops are not touched.
+    const nk = base.bpos['Bip01_Neck'];
+    spec._collarTris = bodyTris.filter((t) => {
+      const c = [0, 1, 2].map((k) => base.verts[base.tri[t * 3 + k]].p);
+      const cy = (c[0][1] + c[1][1] + c[2][1]) / 3;
+      return cy > collar - 0.02 && cy <= cut + 0.002 && c.every((p) => Math.abs(p[0] - nk[0]) < 0.08 && Math.abs(p[2] - nk[2]) < 0.09);
+    });
+    console.log(`  ${name}: dropped ${dropped} base neck skin triangles above ${cut.toFixed(3)}, ${spec._collarTris.length} collar-ring triangles to repaint`);
     console.log(`  ${name}: donor neck ${dLow.toFixed(3)} stretched to collar ${collar.toFixed(3)}`);
   }
   const rb = remap(base, 'base');
@@ -480,7 +497,25 @@ function buildVariant(name, spec) {
   if (donor) {
     const rd = remap(donor, 'donor');
     for (let t = 0; t < donor.tri.length / 3; t++) if (isHeadTri(donor, t)) tris.push(rd(donor.tri[t * 3]), rd(donor.tri[t * 3 + 1]), rd(donor.tri[t * 3 + 2]));
-    if (neckMap) for (const v of verts) if (v.part === 'donor' && v.kind === KIND.head) v.p = [v.p[0], neckMap(v.p[1]), v.p[2]];
+    if (neckMap) {
+      // Stretched lower neck: the source normals there turn down and inwards (the end of the
+      // head mesh), which shaded the stretched strip as a dark band above the collar. A neck
+      // is a near-vertical cylinder: keep only the horizontal part of those normals.
+      const top = base.bpos['Bip01_Neck'][1] + 0.02;
+      const low = base.bpos['Bip01_Neck'][1] + spec.dropNeck;
+      for (const v of verts) {
+        if (v.part !== 'donor' || v.kind !== KIND.head) continue;
+        v.p = [v.p[0], neckMap(v.p[1]), v.p[2]];
+        if (v.p[1] < top + 0.015) {
+          const t = Math.min(1, (top + 0.015 - v.p[1]) / (top + 0.015 - low));
+          const h = Math.hypot(v.n[0], v.n[2]) || 1;
+          const ny = v.n[1] * (1 - t);
+          const nx = (v.n[0] / h) * Math.sqrt(Math.max(0, 1 - ny * ny));
+          const nz = (v.n[2] / h) * Math.sqrt(Math.max(0, 1 - ny * ny));
+          v.n = [nx, ny, nz];
+        }
+      }
+    }
   }
   // Shirt surface: the source garment has a raised D-shaped front panel. Taubin smoothing
   // (volume-preserving) of the recoloured garment's vertices takes the step out; edges where
@@ -650,6 +685,48 @@ function buildVariant(name, spec) {
     defs[`lowerleg.${s}`] = [bp(`${s}_Calf`), bp(`${s}_Calf`), bp(`${s}_Foot`)];
     defs[`foot.${s}`] = [bp(`${s}_Foot`), bp(`${s}_Foot`), bp(`${s}_Toe0`)];
   }
+  // Broader, squarer shoulders: the arm chain moves out (and a little up), the clavicle
+  // halfway, skin following its weights; the deltoid gets some mass. The library bodies have
+  // narrow, sloping shoulders (it read as timid next to the reference build).
+  {
+    const W = spec.shoulder ?? (spec.style === 'child' ? 0.008 : spec.sex === 'f' ? 0.012 : 0.02);
+    const shift = (bName) => {
+      const m = /^(clavicle|upperarm|lowerarm|wrist|finger|thumb)/.exec(bName);
+      if (!m) return null;
+      const side = bName.endsWith('.L') ? 'L' : bName.endsWith('.R') ? 'R' : null;
+      if (!side) return null;
+      const sx = Math.sign(bp(`${side}_UpperArm`)[0] - bp('Neck')[0]) || 1;
+      const k = m[1] === 'clavicle' ? 0.5 : 1;
+      return [sx * W * k, W * 0.6 * k, 0];
+    };
+    const D = BONES.map((b) => shift(b));
+    const ua = { L: bp('L_UpperArm'), R: bp('R_UpperArm') };
+    for (const v of verts) {
+      let dx = 0, dy = 0;
+      for (const [b, w] of v.skin) if (D[b]) { dx += D[b][0] * w; dy += D[b][1] * w; }
+      // Trapezius: the slope from the neck to the shoulder gets fuller and higher (upward skin).
+      if (v.kind === KIND.body) for (const sd of ['L', 'R']) {
+        const nb = bp('Neck');
+        const mid = [(nb[0] + ua[sd][0]) / 2, nb[1] - 0.01, (nb[2] + ua[sd][2]) / 2 - 0.01];
+        const rt = v3.len(v3.sub(v.p, mid));
+        const tr = W * 0.55 * Math.exp(-((rt / 0.075) ** 2)) * Math.max(0, v.n[1]);
+        dy += tr;
+      }
+      if (!dx && !dy) continue;
+      // Deltoid: a push along the normal around the shoulder joint, outward-facing skin only.
+      const side = v.p[0] * Math.sign(ua.L[0] - ua.R[0]) > 0 ? 'L' : 'R';
+      const r = v3.len(v3.sub(v.p, ua[side]));
+      const out = Math.max(0, v.n[0] * Math.sign(ua[side][0] - bp('Neck')[0]) + 0.3 * v.n[1]);
+      const del = W * 0.35 * Math.exp(-((r / 0.09) ** 2)) * out;
+      v.p = [v.p[0] + dx + v.n[0] * del, v.p[1] + dy + v.n[1] * del, v.p[2] + v.n[2] * del];
+    }
+    for (const b of BONES) {
+      const d = shift(b);
+      if (d) defs[b] = defs[b].map((p) => [p[0] + d[0], p[1] + d[1], p[2] + d[2]]);
+    }
+    // The clavicle points at the upper arm, which moved by twice its own shift.
+    for (const s of ['L', 'R']) if (defs[`clavicle.${s}`] && defs[`upperarm.${s}`]) defs[`clavicle.${s}`][2] = defs[`upperarm.${s}`][0];
+  }
   const pivot = BONES.map((b) => defs[b][0]);
 
   // Body build: move skin and clothes along their normals (belly and waist most, limbs less).
@@ -704,7 +781,7 @@ function buildVariant(name, spec) {
     v.auv = v.kind === KIND.body ? [u, ((0.5 + w) * Sx) / Hx] : v.kind === KIND.head ? [u / 2, (w * 0.5 * Sx) / Hx] : [0.5 + u / 2, (w * 0.5 * Sx) / Hx];
   }
 
-  if (SKIP_TEX) return { name, verts, tris, pivot, defs, colour: null, normal: null, W: 0, H: 0, sex: spec.sex ?? 'm', style: spec.style ?? 'adult' };
+  if (skipTex(name)) return { name, verts, tris, pivot, defs, colour: null, normal: null, W: 0, H: 0, sex: spec.sex ?? 'm', style: spec.style ?? 'adult' };
   const { colour, normal, W, H } = paintAtlas(name, spec, base, donor, bodyTris, nT, S, T);
   return { name, verts, tris, pivot, defs, colour, normal, W, H, sex: spec.sex ?? 'm', style: spec.style ?? 'adult' };
 }
@@ -800,6 +877,24 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
         }
       }
     }
+    // Dark binding along the neckline and armholes (warm brown, so the grow above took it for
+    // skin): on the upper torso, texels much darker than the source skin belong to the garment.
+    if (rc.trim) {
+      const nj = base.bpos['Bip01_Neck'][1];
+      const cy = (t) => [0, 1, 2].reduce((a, c) => a + base.verts[base.tri[t * 3 + c]].p[1] / 3, 0);
+      const up = triMask(base, bodyTris.filter((t) => base.triKind[t] === KIND.body && cy(t) > nj - rc.trim), bodyC);
+      const inSel = new Uint8Array(T * T);
+      for (const i of sel) inSel[i] = 1;
+      let n = 0;
+      for (let i = 0; i < T * T; i++) {
+        if (!up[i] || inSel[i]) continue;
+        if (rgb2lab(bodyC.d[i * 4], bodyC.d[i * 4 + 1], bodyC.d[i * 4 + 2])[0] < 42) {
+          sel.push(i);
+          n++;
+        }
+      }
+      console.log(`  ${name}: garment binding ${n} texels`);
+    }
     // Keep folds and weave (high frequencies) but not the original two-tone panels:
     // lightness relative to its own neighbourhood, so the garment comes out one colour.
     const Yv = new Float32Array(T * T);
@@ -881,10 +976,25 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
       if (l[1] < 3 || l[2] < 5 || l[0] < 12 || l[0] > 92) continue;
       L.push(l[0]); A.push(l[1]); B.push(l[2]);
     }
+    let face = false;
+    if (L.length < 60) {
+      face = true;
+      // Gloved hands: take the face instead (head texture, warm skin texels).
+      const hm = [];
+      for (let t = 0; t < av.tri.length / 3; t++) if (av.triKind[t] === KIND.head && !av.verts[av.tri[t * 3]].eye) hm.push(t);
+      const himg = av === base ? headC : loadImg(av.prefix.headC, T, T);
+      const m2 = triMask(av, hm, himg);
+      for (let i = 0; i < T * T; i++) {
+        if (!m2[i]) continue;
+        const l = rgb2lab(himg.d[i * 4], himg.d[i * 4 + 1], himg.d[i * 4 + 2]);
+        if (l[1] < 3 || l[2] < 5 || l[0] < 12 || l[0] > 92) continue;
+        L.push(l[0]); A.push(l[1]); B.push(l[2]);
+      }
+    }
     const med = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
     const mad = (a, m0) => 1.4826 * med(a.map((v) => Math.abs(v - m0)));
     const mu = [med(L), med(A), med(B)];
-    return { mu, sd: [mad(L, mu[0]) + 1, mad(A, mu[1]) + 0.5, mad(B, mu[2]) + 0.5], n: L.length };
+    return { mu, sd: [mad(L, mu[0]) + 1, mad(A, mu[1]) + 0.5, mad(B, mu[2]) + 0.5], n: L.length, face };
   };
   /** Binary morphology on a T x T mask. */
   const morph = (m, r, grow) => {
@@ -910,6 +1020,43 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
     }
     return out;
   };
+  /**
+   * Keep only coherent skin: connected regions of a fair size whose mean colour is itself
+   * close to the skin colour. Garments near skin in colour (a tan-ish pink plaid, highlights on
+   * brown cotton) pass the per-texel test in scattered specks or in regions whose average sits
+   * off the skin colour; real skin regions (hands, neck, arms, face) are large and centred.
+   */
+  const coherentSkin = (img, m, st) => {
+    const lab = (i) => rgb2lab(img.d[i * 4], img.d[i * 4 + 1], img.d[i * 4 + 2]);
+    const seen = new Uint8Array(T * T);
+    const out = new Uint8Array(T * T);
+    const minArea = Math.max(80, Math.round(T * T * 0.0005));
+    const stack = [];
+    for (let s0 = 0; s0 < T * T; s0++) {
+      if (!m[s0] || seen[s0]) continue;
+      const comp = [];
+      let sa = 0, sb = 0;
+      stack.push(s0);
+      seen[s0] = 1;
+      while (stack.length) {
+        const i = stack.pop();
+        comp.push(i);
+        const l = lab(i);
+        sa += l[1];
+        sb += l[2];
+        const x = i % T, y = (i / T) | 0;
+        for (const j of [x > 0 ? i - 1 : -1, x < T - 1 ? i + 1 : -1, y > 0 ? i - T : -1, y < T - 1 ? i + T : -1]) {
+          if (j >= 0 && m[j] && !seen[j]) {
+            seen[j] = 1;
+            stack.push(j);
+          }
+        }
+      }
+      const da = (sa / comp.length - st.mu[1]) / (st.sd[1] + 2), db = (sb / comp.length - st.mu[2]) / (st.sd[2] + 2);
+      if (comp.length >= minArea && da * da + db * db < 1.2) for (const i of comp) out[i] = 1;
+    }
+    return out;
+  };
   /** Move skin texels (close to `src` in chroma) of a region to the `dst` skin colour. */
   const moveSkin = (img, region, src, dst, label) => {
     let m = new Uint8Array(T * T);
@@ -923,6 +1070,7 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
     // Closing fills hair and freckles; opening removes specks on garments; a final grow
     // reaches the UV island edges (no light seams under mipmapping).
     m = morph(morph(m, 3, true), 3, false);
+    m = coherentSkin(img, m, src);
     m = morph(m, 4, true);
     let moved = 0;
     for (let i = 0; i < T * T; i++) {
@@ -945,16 +1093,64 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
       if (l[0] > st.mu[0] - 4 * st.sd[0] - 18 && l[0] < st.mu[0] + 3 * st.sd[0] + 12 && da * da + db * db < 9) m[i] = 1;
     }
     m = morph(morph(m, 3, true), 3, false);
+    m = coherentSkin(img, m, st);
     const g = morph(m, 4, true);
     for (let i = 0; i < T * T; i++) g[i] = g[i] && region[i] ? 1 : 0;
     return g;
   };
+  if (spec.darkHairHead) {
+    // Blonde hair painted in the head texture itself (no hair cards): dye it near-black, before
+    // the skin tone transfer (which would shift the blonde towards skin and hide it).
+    // Blonde and this skin share hue and saturation, so the dye is limited to the scalp in
+    // mesh space: above the forehead at the front, down to the nape at the sides and back.
+    const hT = [];
+    for (let t = 0; t < nT; t++) if (base.triKind[t] === KIND.head) hT.push(t);
+    const ev = base.verts.filter((v) => v.eye && v.kind === KIND.head);
+    const eyeY = ev.reduce((a, v) => a + v.p[1], 0) / Math.max(1, ev.length);
+    const eyeZ = ev.reduce((a, v) => a + v.p[2], 0) / Math.max(1, ev.length);
+    let cz = 0, ymax = -1e9;
+    for (const t of hT) for (let c = 0; c < 3; c++) { const v = base.verts[base.tri[t * 3 + c]]; cz += v.p[2]; ymax = Math.max(ymax, v.p[1]); }
+    cz /= hT.length * 3;
+    const fw = Math.sign(eyeZ - cz) || 1;
+    const top = ymax - eyeY; // eye line to crown
+    const scalp = hT.filter((t) => {
+      for (let c = 0; c < 3; c++) {
+        const v = base.verts[base.tri[t * 3 + c]];
+        const f = ((v.p[2] - cz) * fw) / Math.max(1e-3, eyeZ - cz); // 1 at the eyes, < 0 behind
+        if (f < -1.05) continue; // ponytail, well behind the skull
+        const minY = f > 0.55 ? eyeY + 0.42 * top : f > 0.1 ? eyeY + 0.2 * top : eyeY - 0.75 * top;
+        if (v.p[1] < minY) return false;
+      }
+      return true;
+    });
+    const sm = triMask(base, scalp, headC);
+    let n = 0;
+    for (let i = 0; i < headC.w * headC.h; i++) {
+      if (!sm[i]) continue;
+      const [h, sat, val] = rgb2hsv(headC.d[i * 4], headC.d[i * 4 + 1], headC.d[i * 4 + 2]);
+      if (h < 15 || h > 65 || sat < 0.25 || val < 0.2) continue;
+      const k = Math.pow(val, 1.4) * 0.4;
+      headC.d.set([Math.round(255 * k * 0.5 + 8), Math.round(255 * k * 0.45 + 7), Math.round(255 * k * 0.4 + 6)], i * 4);
+      n++;
+    }
+    // Hair cards (the ponytail) too: near-black with the strand contrast kept.
+    let m = 0;
+    for (let i = 0; i < hairC.w * hairC.h; i++) {
+      if (hairC.d[i * 4 + 3] < 8) continue;
+      const y = (0.2126 * hairC.d[i * 4] + 0.7152 * hairC.d[i * 4 + 1] + 0.0722 * hairC.d[i * 4 + 2]) / 255;
+      const k = 0.06 + 0.22 * Math.pow(y, 1.3);
+      hairC.d.set([Math.round(255 * k), Math.round(255 * k * 0.9), Math.round(255 * k * 0.82)], i * 4);
+      m++;
+    }
+    console.log(`  ${name}: hair in head texture dyed ${(n / 1e3).toFixed(0)}k texels, hair cards ${(m / 1e3).toFixed(0)}k`);
+  }
   const toneRef = spec.tone ? loadAvatar(spec.tone) : null;
   const skinRef = donor && spec.skin ? donor : toneRef;
   if (skinRef) {
     const src = skinStats(base, bodyC);
     const dst = skinStats(skinRef, loadImg(skinRef.prefix.bodyC, T, T));
-    moveSkin(bodyC, bodyMaskAll, src, dst, 'body');
+    // Face-based statistics (gloved hands) would catch brown clothes on the body: head only.
+    if (!src.face) moveSkin(bodyC, bodyMaskAll, src, dst, 'body');
     if (toneRef) {
       // Same head, East Asian colouring: skin, dark brown irises, black hair.
       const headTris = [];
@@ -983,18 +1179,6 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
       console.log(`  ${name}: irises ${(iris / 1e3).toFixed(1)}k texels, hair darkened`);
     }
   }
-  if (spec.darkHairHead) {
-    // Blonde hair painted in the head texture itself (no hair cards): dye it near-black.
-    let n = 0;
-    for (let i = 0; i < headC.w * headC.h; i++) {
-      const [h, sat, val] = rgb2hsv(headC.d[i * 4], headC.d[i * 4 + 1], headC.d[i * 4 + 2]);
-      if (h < 34 || h > 62 || sat < 0.2 || val < 0.35) continue;
-      const k = Math.pow(val, 1.4) * 0.4;
-      headC.d.set([Math.round(255 * k * 0.5 + 8), Math.round(255 * k * 0.45 + 7), Math.round(255 * k * 0.4 + 6)], i * 4);
-      n++;
-    }
-    console.log(`  ${name}: hair in head texture dyed ${(n / 1e3).toFixed(0)}k texels`);
-  }
   if (spec.greyHair) {
     // Grey to white hair, strand contrast kept.
     const g = spec.greyHair;
@@ -1009,7 +1193,7 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
   // ---------------------------------------------------------------- baked light out of the skin
   {
     const st = skinStats(base, bodyC);
-    const bodySkin = skinOf(bodyC, bodyMaskAll, st);
+    const bodySkin = st.face ? new Uint8Array(T * T) : skinOf(bodyC, bodyMaskAll, st);
     const nb = delight(bodyC, bodySkin, 0.75, 40);
     // Face and neck of the head texture: flatten less (keep the face's own form).
     const hTris = [];
@@ -1023,10 +1207,15 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
     {
       const nj = headSrc.bpos['Bip01_Neck'][1];
       const cy = (t) => (headSrc.verts[headSrc.tri[t * 3]].p[1] + headSrc.verts[headSrc.tri[t * 3 + 1]].p[1] + headSrc.verts[headSrc.tri[t * 3 + 2]].p[1]) / 3;
-      const lowM = triMask(headSrc, hTris.filter((t) => cy(t) < nj + 0.01), headC);
+      const lowM = triMask(headSrc, hTris.filter((t) => cy(t) < nj + 0.015), headC);
       const upM = triMask(headSrc, hTris.filter((t) => cy(t) > nj + 0.03 && cy(t) < nj + 0.075), headC);
+      // The darkened strip itself fails skin detection (that is the problem), so the low mask
+      // takes every texel of those triangles but the near-white ones (stubble edges, specks).
       for (let i = 0; i < T * T; i++) {
-        lowM[i] = lowM[i] && headSkin[i] ? 1 : 0;
+        if (lowM[i]) {
+          const l = rgb2lab(headC.d[i * 4], headC.d[i * 4 + 1], headC.d[i * 4 + 2]);
+          lowM[i] = l[0] < 80 ? 1 : 0;
+        }
         upM[i] = upM[i] && headSkin[i] ? 1 : 0;
       }
       const a = labStats(headC, lowM), b = labStats(headC, upM);
@@ -1038,14 +1227,28 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
         }
         console.log(`  ${name}: lower neck ${a.mu.map((v) => v.toFixed(0))} -> ${b.mu.map((v) => v.toFixed(0))}`);
       }
+      if (process.env.DEBUGNECK) for (let i = 0; i < T * T; i++) if (lowM[i]) headC.d.set([0, 255, 0], i * 4);
     }
     // Head swap: the body's own neck under the new head takes the head's neck colour.
     if (donor) {
       const neckY = base.bpos['Bip01_Neck'][1] - 0.05;
       const neckBody = bodyTris.filter((t) => base.triKind[t] === KIND.body && [0, 1, 2].every((c) => base.verts[base.tri[t * 3 + c]].p[1] > neckY));
       const nm = triMask(base, neckBody, bodyC);
+      // The loose warm-texel rule only near the neck axis: on the shoulder tops it took jacket
+      // and shirt fabric in shadow for skin.
+      const nk0 = base.bpos['Bip01_Neck'];
+      const nmNear = triMask(base, neckBody.filter((t) => [0, 1, 2].every((k) => {
+        const p = base.verts[base.tri[t * 3 + k]].p;
+        return Math.abs(p[0] - nk0[0]) < 0.075 && Math.abs(p[2] - nk0[2]) < 0.085;
+      })), bodyC);
       const nmSkin = new Uint8Array(T * T);
-      for (let i = 0; i < T * T; i++) nmSkin[i] = nm[i] && bodySkin[i] ? 1 : 0;
+      // Skin detection misses the base body's shadowed back of the neck (it read as a dark band
+      // above the collar): in the neck region take every warm, not-light texel (not the shirt).
+      for (let i = 0; i < T * T; i++) {
+        if (!nm[i]) continue;
+        const l = rgb2lab(bodyC.d[i * 4], bodyC.d[i * 4 + 1], bodyC.d[i * 4 + 2]);
+        nmSkin[i] = bodySkin[i] || (nmNear[i] && l[0] < 72 && Math.hypot(l[1], l[2]) > 6 && l[2] > 2) ? 1 : 0;
+      }
       const dTris = hTris.filter((t) => dom(headSrc.verts[headSrc.tri[t * 3]]) === BI.neck);
       const dm = triMask(headSrc, dTris, headC);
       for (let i = 0; i < T * T; i++) dm[i] = dm[i] && headSkin[i] ? 1 : 0;
@@ -1059,6 +1262,32 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
           bodyC.d.set(lab2rgb(o[0], o[1], o[2]), i * 4);
         }
       }
+      // Collar ring (see the neck drop): every texel but the shirt's light fabric takes the
+      // head's neck tone, keeping its own relative lightness (fabric folds are not skin, but the
+      // ring is skin from the neck down to the collar edge).
+      if (spec._collarTris?.length) {
+        const cm = triMask(base, spec._collarTris, bodyC);
+        let n = 0;
+        const ring = new Uint8Array(T * T);
+        for (let i = 0; i < T * T; i++) {
+          if (!cm[i] || nmSkin[i]) continue;
+          const l = rgb2lab(bodyC.d[i * 4], bodyC.d[i * 4 + 1], bodyC.d[i * 4 + 2]);
+          if (l[0] > 75 && Math.hypot(l[1], l[2]) < 12) continue; // white / grey fabric
+          ring[i] = 1;
+        }
+        const rs = labStats(bodyC, ring);
+        if (rs.n > 20) {
+          for (let i = 0; i < T * T; i++) {
+            if (!ring[i]) continue;
+            const l = rgb2lab(bodyC.d[i * 4], bodyC.d[i * 4 + 1], bodyC.d[i * 4 + 2]);
+            bodyC.d.set(lab2rgb((l[0] - rs.mu[0]) * 0.5 + dst.mu[0], dst.mu[1], dst.mu[2]), i * 4);
+            n++;
+          }
+        }
+        if (process.env.DEBUGNECK) for (let i = 0; i < T * T; i++) if (cm[i]) bodyC.d.set([255, 0, 0], i * 4);
+        console.log(`  ${name}: collar ring repainted (${n} texels)`);
+      }
+      if (process.env.DEBUGNECK) for (let i = 0; i < T * T; i++) if (nm[i]) bodyC.d.set([0, 0, 255], i * 4);
       console.log(`  ${name}: neck matched to head (${src.n} texels)`);
     }
     console.log(`  ${name}: de-lit skin body ${(nb / 1e3).toFixed(0)}k, head ${(nh / 1e3).toFixed(0)}k texels`);
@@ -1213,12 +1442,12 @@ for (const [name, spec] of Object.entries(VARIANTS)) {
   const lods = [b.tris, lod(b.verts, b.tris, 0.3), lod(b.verts, b.tris, 0.1)];
   const hero = name === 'hero';
   const cName = `person_${name}_c.ktx2`, nName = `person_${name}_n.ktx2`;
-  if (!SKIP_TEX) {
+  if (!skipTex(name)) {
     writeFileSync(join(TEX, cName), encode(b.colour, b.W, b.H, true, hero));
     writeFileSync(join(TEX, nName), encode(b.normal, b.W, b.H, false, true));
   }
   header.variants[name] = {
-    verts: nv, sex: b.sex, style: spec.style ?? 'adult', pivots: b.pivot.flat(),
+    verts: nv, sex: b.sex, style: spec.style ?? 'adult', eth: spec.eth ?? 'ea', pivots: b.pivot.flat(),
     defs: BONES.flatMap((bn) => [...b.defs[bn][1], ...b.defs[bn][2]]),
     pos: push(pos), nrm: push(nrm), uv: push(uv), skin: push(sk), weight: push(sw),
     lods: lods.map((l) => ({ count: l.length, idx: push(new Uint16Array(l)) })),
