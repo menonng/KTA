@@ -247,6 +247,67 @@ function fkPose(data, o, piv, parent) {
   return { Q, P };
 }
 
+/** Bones under (and including) `b`. */
+const subtree = (b) => BONES.filter((x) => { for (let y = x; y; y = PARENT[y]) if (y === b) return true; return false; }).map((x) => BI[x]);
+/** Circular moving average (the clips are loops). */
+const smoothLoop = (a, r) => a.map((_, k) => { let s = 0; for (let j = -r; j <= r; j++) s += a[(k + j + a.length) % a.length]; return s / (2 * r + 1); });
+
+/**
+ * Run posture (the capture runner leans from the hips with the chest thrust out, and the right
+ * knee and both shins sweep in across the midline: knock-kneed, pigeon-toed). Designed fixes:
+ *   trunk - lower spine back 10 deg, chest forward 6 deg, neck 4 deg so the eyes stay level
+ *   legs  - per frame, the thigh is swung out about the hip so the knee stays under it, then the
+ *           shin about the knee so the ankle stays under the knee and off the midline
+ *   feet  - a constant yaw so the planted foot points a little outwards
+ */
+const RUN = { spineLow: -10, chest: 6, neck: 4, kneeIn: 0.015, ankleIn: 0.005, ankleMid: 0.06, toeOut: 6 };
+function runPosture(data, frames, piv, parent, get, set, stride) {
+  const d2r = Math.PI / 180;
+  const turn = (k, list, q) => { for (const bi of list) set(k, bi, qmul(q, get(k, bi))); };
+  const low = subtree('spineLow'), chest = subtree('chest'), neck = subtree('neck');
+  for (let k = 0; k < frames; k++) {
+    turn(k, low, qaxis(1, 0, 0, RUN.spineLow * d2r));
+    turn(k, chest, qaxis(1, 0, 0, RUN.chest * d2r));
+    turn(k, neck, qaxis(1, 0, 0, RUN.neck * d2r));
+  }
+  // Angle (frontal plane, from straight down towards +x) that moves the end of `a -> b` to x offset `want` (or keeps it).
+  const swing = (a, b, minOff, sg) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], r = Math.hypot(dx, dy);
+    if (r < 0.05 || sg * dx >= minOff) return 0;
+    const t = Math.asin(Math.max(-1, Math.min(1, (sg * minOff) / r))) - Math.asin(Math.max(-1, Math.min(1, dx / r)));
+    return Math.max(-20 * d2r, Math.min(20 * d2r, t));
+  };
+  for (const side of ['L', 'R']) {
+    const sg = side === 'L' ? 1 : -1;
+    const ub = BI[`upperleg.${side}`], lb = BI[`lowerleg.${side}`], fb = BI[`foot.${side}`];
+    let a = [];
+    for (let k = 0; k < frames; k++) { const { P } = fkPose(data, k * stride, piv, parent); a.push(swing(P[ub], P[lb], -RUN.kneeIn, sg)); }
+    a = smoothLoop(a, 2);
+    for (let k = 0; k < frames; k++) turn(k, [ub, lb, fb], qaxis(0, 0, 1, a[k]));
+    a = [];
+    for (let k = 0; k < frames; k++) {
+      const { P } = fkPose(data, k * stride, piv, parent);
+      const mid = P[0][0];
+      const off = Math.max(-RUN.ankleIn, RUN.ankleMid - sg * (P[lb][0] - mid));
+      a.push(swing(P[lb], P[fb], off, sg));
+    }
+    a = smoothLoop(a, 2);
+    for (let k = 0; k < frames; k++) turn(k, [lb, fb], qaxis(0, 0, 1, a[k]));
+    // Planted-foot yaw (frames where the ankle is near its lowest), corrected to a slight toe-out.
+    const ys = [], yaw = [];
+    for (let k = 0; k < frames; k++) {
+      const { P } = fkPose(data, k * stride, piv, parent);
+      const f = qrot(get(k, fb), [0, 0, 1]);
+      ys.push(P[fb][1]);
+      yaw.push(Math.atan2(f[0], f[2]));
+    }
+    const lo = Math.min(...ys), sel = yaw.filter((_, k) => ys[k] < lo + 0.03);
+    const cur = sel.reduce((s, x) => s + x, 0) / sel.length;
+    const fix = Math.max(-15 * d2r, Math.min(15 * d2r, sg * RUN.toeOut * d2r - cur));
+    for (let k = 0; k < frames; k++) turn(k, [fb], qaxis(0, 1, 0, fix));
+  }
+}
+
 export function naturalize(data, frames, body, mode) {
   const stride = 3 + BONES.length * 4;
   const get = (k, bi) => Array.from(data.subarray(k * stride + 3 + bi * 4, k * stride + 3 + bi * 4 + 4));
@@ -276,6 +337,7 @@ export function naturalize(data, frames, body, mode) {
   }
   const piv = body.pivot;
   const parent = BONES.map((b) => (PARENT[b] ? BI[PARENT[b]] : -1));
+  if (mode === 'run') runPosture(data, frames, piv, parent, get, set, stride);
   {
     for (const side of ['L', 'R']) {
       const sg = side === 'L' ? 1 : -1;
