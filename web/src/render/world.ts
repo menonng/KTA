@@ -523,6 +523,22 @@ if (rK < 3.5 || (rK > 7.5 && rK < 8.5)) {
   // Bus-only lane edges: blue solid lines (노면표시 504, 청색).
   float edge = rHw - abs(rX);
   if (edge > 0.2 && edge < 0.4) rc = mix(rc, vec3(0.1, 0.26, 0.6), wear);
+  // '버스전용' painted in each lane every 50 m, letters stretched along the lane (노면표시 534),
+  // reading for the lane's own traffic (right-hand: +rA traffic in the rX < 0 lane).
+  float along = mod(rA, 50.0);
+  if (along > 20.0 && along < 24.5) {
+    float t = (along - 20.0) / 4.5;
+    vec2 tuv;
+    if (rHw > 2.5) {
+      // Two lanes in one ribbon: one per direction.
+      float s = rX < 0.0 ? -1.0 : 1.0;
+      tuv = vec2(s < 0.0 ? (-0.45 - rX) / (rHw - 1.0) : (rX - 0.45) / (rHw - 1.0), s < 0.0 ? t : 1.0 - t);
+    } else {
+      // One lane (a one-way way in the map: traffic runs with rA, its right is -rX).
+      tuv = vec2((rHw - 0.45 - rX) / (2.0 * rHw - 0.9), t);
+    }
+    if (tuv.x > 0.0 && tuv.x < 1.0) rc = mix(rc, wht, texture(tBusText, tuv).r * wear);
+  }
 }
 diffuseColor.rgb = rc;
 snowMask = vertical ? 0.0 : (rK > 8.5 && rK < 12.5 ? 1.0 : mix(0.3, 1.0, smoothstep(rHw - 1.4, rHw - 0.2, abs(rX))));
@@ -605,13 +621,14 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.uniforms.tGroundA = { value: tex.groundA };
     s.uniforms.tGroundN = { value: tex.groundN };
+    s.uniforms.tBusText = { value: busText() };
     s.uniforms.uWet = SURFACE.uWet;
     s.uniforms.uSnow = SURFACE.uSnow;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vGP;\nvarying vec3 vGN;\n${extraVert}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(position, 1.0)).xyz;\nvGN = vec3(0.0, 1.0, 0.0);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform float uWet;\nuniform float uSnow;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}`)
+      .replace('#include <common>', `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat snowMask = 1.0;\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\n${GROUND_NORMAL}`);
@@ -626,7 +643,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-6';
+  m.customProgramCacheKey = () => 'kta-road-tex-7';
   return m;
 }
 
@@ -646,6 +663,35 @@ export function createGroundMaterial(tex: TextureSet) {
   );
   m.customProgramCacheKey = () => 'kta-ground-tex-5';
   return m;
+}
+
+/** '버스전용' road text as a white-on-black mask (system Korean font, bold). */
+function busText(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#fff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  // Narrow, tall letters: drawn wide here, the lane stretches them along the road.
+  g.font = 'bold 200px "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  const chars = ['버', '스', '전', '용'];
+  chars.forEach((ch, i) => {
+    g.save();
+    g.translate((i + 0.5) * (c.width / 4), c.height / 2);
+    g.scale(0.62, 1.15);
+    g.fillText(ch, 0, 0);
+    g.restore();
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.NoColorSpace;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.anisotropy = 4;
+  return t;
 }
 
 export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.Scene, night: { value: number }, tex: TextureSet, sky: SkyUniforms): WorldStats {
