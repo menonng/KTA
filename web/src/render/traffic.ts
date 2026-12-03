@@ -40,6 +40,12 @@ interface Lane {
   vmax: number;
   next: number[];
   bus: boolean;
+  /** Median bus-only carriageway (중앙버스전용차로): buses only. */
+  busOnly: boolean;
+  /** General lane running beside a median busway (its buses use the busway instead). */
+  besideBusway?: boolean;
+  /** Median stops along a busway: distances along the lane where buses dwell. */
+  halts?: number[];
   /** Signal-controlled stop line on this lane: distance along it, site, group. */
   stop?: { s: number; site: number; group: number };
 }
@@ -61,6 +67,9 @@ interface Mover {
   stuck: number;
   ghost: number;
   blockedBy: number;
+  /** Seconds left standing at a median stop; lane distance of the last stop served. */
+  dwell?: number;
+  served?: number;
 }
 
 export interface CarInst {
@@ -147,6 +156,7 @@ const KIND_PRIMARY = 1;
 const KIND_SECONDARY = 2;
 const KIND_TERTIARY = 3;
 const KIND_LINK = 8;
+const KIND_BUS = 10;
 const ONEWAY = 0x80;
 
 function offsetLine(src: number[], off: number, reverse: boolean): number[] {
@@ -208,11 +218,11 @@ function trim(p: number[], a: number, b: number): number[] | null {
   return out;
 }
 
-function makeLane(p: number[], vmax: number, bus: boolean): Lane {
+function makeLane(p: number[], vmax: number, bus: boolean, busOnly = false): Lane {
   const n = p.length / 2;
   const cum = new Float32Array(n);
   for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
-  return { pts: new Float32Array(p), cum, len: cum[n - 1], vmax, next: [], bus };
+  return { pts: new Float32Array(p), cum, len: cum[n - 1], vmax, next: [], bus, busOnly };
 }
 
 export function buildLanes(roads: Float32Array): Lane[] {
@@ -224,6 +234,12 @@ export function buildLanes(roads: Float32Array): Lane[] {
     const pts = Array.from(roads.subarray(i + 3, i + 3 + n * 2));
     i += 3 + n * 2;
     const base = kind & ~ONEWAY;
+    // Median busway runs (one lane in the direction of travel, already broken at junctions).
+    if (base === KIND_BUS) {
+      const t = n >= 2 ? trim(pts, 1, 1) : null;
+      if (t) lanes.push(makeLane(t, 11, true, true));
+      continue;
+    }
     if (![KIND_PRIMARY, KIND_SECONDARY, KIND_TERTIARY, KIND_LINK].includes(base) || n < 2) continue;
     const oneway = (kind & ONEWAY) !== 0;
     // Free-flow speeds under Seoul's 안전속도 5030 (50 km/h main roads), a little under the limit for Hongdae's busy streets.
@@ -272,10 +288,33 @@ export function buildLanes(roads: Float32Array): Lane[] {
       bz /= bl;
       const turn = dx * bx + dz * bz;
       if (turn < -0.3) continue;
+      // Nothing turns into a busway from a general lane; a busway carries on along the
+      // corridor, or leaves it straight ahead where it ends.
+      if (B.busOnly && !A.busOnly) continue;
+      if (A.busOnly && !B.busOnly && turn < 0.8) continue;
       // The start must lie ahead of the end, not behind it.
       if ((sx - ex) * dx + (sz - ez) * dz < 0.5) continue;
       A.next.push(b);
     }
+  }
+  // General lanes alongside a busway (same heading, within the carriageway).
+  const ways = lanes.filter((l) => l.busOnly);
+  for (const L of lanes) {
+    if (L.busOnly || !ways.length) continue;
+    const m = (L.pts.length >> 2) << 1;
+    const mx = L.pts[m];
+    const mz = L.pts[m + 1];
+    const hx = L.pts[m + 2] - L.pts[m - 2] || L.pts[2] - L.pts[0];
+    const hz = L.pts[m + 3] - L.pts[m - 1] || L.pts[3] - L.pts[1];
+    const hl = Math.hypot(hx, hz) || 1;
+    L.besideBusway = ways.some((W) => {
+      for (let i = 0; i + 3 < W.pts.length; i += 2) {
+        const wx = W.pts[i + 2] - W.pts[i];
+        const wz = W.pts[i + 3] - W.pts[i + 1];
+        if (Math.hypot(W.pts[i] - mx, W.pts[i + 1] - mz) < 16 && (wx * hx + wz * hz) / (Math.hypot(wx, wz) * hl || 1) > 0.8) return true;
+      }
+      return false;
+    });
   }
   return lanes;
 }
@@ -345,11 +384,47 @@ export class Traffic {
     }
   }
 
+  /** Median platforms (x, z) beside the busways: buses dwell there. */
+  setBusStops(stops: [number, number][]) {
+    // Each platform serves the nearest busway (one direction): distance and lane position.
+    const near = (L: Lane, x: number, z: number) => {
+      let best = 1e9;
+      let bs = -1;
+      for (let i = 0; i + 3 < L.pts.length; i += 2) {
+        const ax = L.pts[i], az = L.pts[i + 1];
+        const dx = L.pts[i + 2] - ax, dz = L.pts[i + 3] - az;
+        const l2 = dx * dx + dz * dz || 1;
+        const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+        const d = Math.hypot(ax + dx * u - x, az + dz * u - z);
+        if (d < best) {
+          best = d;
+          bs = L.cum[i >> 1] + u * Math.sqrt(l2);
+        }
+      }
+      return [best, bs];
+    };
+    const ways = this.lanes.filter((l) => l.busOnly);
+    for (const [x, z] of stops) {
+      let bd = 7;
+      let bl: Lane | null = null;
+      let bs = 0;
+      for (const L of ways) {
+        const [d, s] = near(L, x, z);
+        if (d < bd) [bd, bl, bs] = [d, L, s];
+      }
+      // Not right at either end of the run (the bus would block the junction).
+      if (!bl || bs < 8 || bs > bl.len - 8) continue;
+      (bl.halts ??= []).push(bs);
+      bl.halts.sort((a, b) => a - b);
+    }
+  }
+
   constructor(readonly lanes: Lane[]) {
     this.weights = new Float32Array(lanes.length);
     let acc = 0;
     lanes.forEach((l, i) => {
-      acc += l.len;
+      // Busways carry only buses: a share of the traffic close to their real headways.
+      acc += l.busOnly ? l.len * 0.35 : l.len;
       this.weights[i] = acc;
     });
     this.total = acc;
@@ -360,9 +435,10 @@ export class Traffic {
     return this.rnd / 4294967296;
   }
 
-  private pickType(bus: boolean): number {
+  private pickType(L: Lane): number {
+    if (L.busOnly) return T.bus;
     const r = this.rand();
-    if (bus && r < 0.16) return T.bus;
+    if (L.bus && !L.besideBusway && r < 0.16) return T.bus;
     // Taxis are common on Hongdae's main roads; the rest follows Mapo-gu's registrations
     // (서울시 신규 자동차 등록 정보 2016-2021, 39,324 cars): mid SUV 22%, large sedan 22%,
     // midsize 15%, 1-ton truck 9%, compact 9%, small SUV 8.5%, minivan 8%, kei 5%, boxy kei 2%.
@@ -389,11 +465,13 @@ export class Traffic {
       const d = Math.hypot(this.tmp.x - px, this.tmp.z - pz);
       if (d < minD || d > maxD) continue;
       if (this.cars.some((c) => c !== car && Math.hypot(c.x - this.tmp.x, c.z - this.tmp.z) < 14)) continue;
-      const t = this.pickType(L.bus);
+      const t = this.pickType(L);
       const c: Mover = car ?? ({} as Mover);
       Object.assign(c, {
         t,
-        color: paintFor(CAR_TYPES[t], this.rand() * 1000),
+        // Seoul liveries: blue trunk (간선) and red express (광역) buses take the median
+        // busways; green feeder (지선) and yellow circular buses the kerb lanes.
+        color: L.busOnly ? (this.rand() < 0.15 ? 0xd23a32 : 0x2f6bd8) : t === T.bus ? (this.rand() < 0.85 ? 0x3aa34a : 0xf2c230) : paintFor(CAR_TYPES[t], this.rand() * 1000),
         lane: li,
         s,
         v: L.vmax * 0.7,
@@ -407,6 +485,8 @@ export class Traffic {
         stuck: 0,
         ghost: 0,
         blockedBy: -1,
+        dwell: 0,
+        served: -1,
       });
       return c;
     }
@@ -488,6 +568,21 @@ export class Traffic {
           if (st === RED || g > (c.v * c.v) / (2 * 4.5) + 1.0) gap = Math.min(gap, g);
         }
       }
+      // Median stop: pull up with the bus centred on the platform, stand there, move on.
+      if (L?.halts && c.t === T.bus) {
+        if ((c.dwell ?? 0) > 0) {
+          c.dwell! -= dt;
+          gap = Math.min(gap, 0);
+          if (c.dwell! <= 0) c.served = c.s;
+        } else {
+          for (const h of L.halts) {
+            if (h <= (c.served ?? -1) + 1 || h < c.s - 0.5) continue;
+            gap = Math.min(gap, h - c.s + 2.2);
+            if (h - c.s < 0.6 && c.v < 0.4) c.dwell = 9 + this.rand() * 12;
+            break;
+          }
+        }
+      }
       let vmax = L ? L.vmax : 5.5;
       // Slow down for the junction curve ahead.
       if (L && L.len - c.s < 18) vmax = Math.min(vmax, 5.5 + (L.len - c.s) * 0.4);
@@ -517,7 +612,15 @@ export class Traffic {
           this.spawn(c, px, pz, 150, 260);
           return;
         }
-        const nl = L.next[Math.floor(this.rand() * L.next.length)];
+        // Buses stay on the busway while it goes on; everything else keeps off it.
+        const bus = c.t === T.bus;
+        let opts = L.next.filter((i) => !this.lanes[i].busOnly || bus);
+        if (bus && opts.some((i) => this.lanes[i].busOnly)) opts = opts.filter((i) => this.lanes[i].busOnly);
+        if (!opts.length) {
+          this.spawn(c, px, pz, 150, 260);
+          return;
+        }
+        const nl = opts[Math.floor(this.rand() * opts.length)];
         const N = this.lanes[nl];
         const m = L.pts.length;
         const ex = L.pts[m - 2];
@@ -558,6 +661,7 @@ export class Traffic {
         const over = (c.cu - 1) * c.clen;
         c.lane = c.nextLane;
         c.s = 0;
+        c.served = -1;
         c.curve = null;
         this.advance(c, over, px, pz);
         return;

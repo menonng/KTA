@@ -142,6 +142,13 @@ async function boot() {
   );
   scene.add(signals.group);
   traffic.setSignals(signals);
+  {
+    // Buses on the median busways dwell at the median platforms.
+    const st = game.stops();
+    const med: [number, number][] = [];
+    for (let i = 0; i < st.length; i += 4) if (st[i + 3] >= 3) med.push([st[i], st[i + 1]]);
+    traffic.setBusStops(med);
+  }
   const noTraffic = params.has('notraffic');
   let trafficFrozen = false;
   /** Debug: a line-up of every vehicle type (__kta.carShow). */
@@ -327,6 +334,9 @@ async function boot() {
       const x = pv[0], z = pv[2];
       return signs.filter((g) => Math.hypot(g.x - x, g.z - z) < r).map((g) => ({ x: +(g.x - x).toFixed(1), z: +(g.z - z).toFixed(1), y: g.y, h: g.h, w: g.w, m: g.mount, v: g.vertical, t: atlas.signs[g.label]?.t, c: atlas.signs[g.label]?.c, shop: shops.some((s) => s.g === g) }));
     },
+    /** Moving buses: on a median busway, standing at a stop, position. */
+    buses: () => traffic.cars.filter((c) => c.t === 5).map((c) => ({ way: c.lane >= 0 && traffic.lanes[c.lane].busOnly, dwell: +(c.dwell ?? 0).toFixed(1), v: +c.v.toFixed(1), x: Math.round(c.x), z: Math.round(c.z) })),
+    busways: () => traffic.lanes.filter((l) => l.busOnly).map((l) => ({ len: Math.round(l.len), next: l.next.length, halts: l.halts?.map(Math.round) ?? [], x: Math.round(l.pts[0]), z: Math.round(l.pts[1]) })),
     density: () => ({ active: people.active, drawn: people.visible, cars: traffic.cars.length, target: traffic.target, day: dayIndex, hours }),
     player: () => [pv[0], pv[2], pv[1]],
     prof,
