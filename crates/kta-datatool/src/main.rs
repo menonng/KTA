@@ -1576,7 +1576,9 @@ fn main() {
                             continue;
                         }
                         let d = kta_core::geom::dist2(p, c).sqrt();
-                        let gap = if platforms.iter().any(|q| kta_core::geom::dist2(*q, p) < 30.0 * 30.0) { 3.2 } else { 0.4 };
+                        // Platform room only on the side of the busway where the platform stands.
+                        let side = |q: P2| bd[0] * (q[1] - c[1]) - bd[1] * (q[0] - c[0]);
+                        let gap = if platforms.iter().any(|q| kta_core::geom::dist2(*q, p) < 30.0 * 30.0 && side(*q) * side(p) > 0.0) { 3.2 } else { 0.4 };
                         if d > 1.5 && d < half + bh + gap {
                             half = (d - bh - gap).max(3.3);
                         }

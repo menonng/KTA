@@ -346,6 +346,33 @@ async function boot() {
     signalSites: () => signals.sites.map((s) => [s.x, s.z, s.axis]),
     signalHeads: () => Array.from(game.signal_heads()),
     stats: () => collectStats(),
+    /** Debug: hide/show meshes whose name|material type|program key matches (profiling). */
+    hide: (re: string, hidden = true) => {
+      const rx = new RegExp(re);
+      let n = 0;
+      scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.Material;
+        const key = `${m.name || m.type}|${mat.type}|${(mat as unknown as { customProgramCacheKey?: () => string }).customProgramCacheKey?.() ?? ''}`;
+        if (rx.test(key)) {
+          m.visible = !hidden;
+          n++;
+        }
+      });
+      return n;
+    },
+    meshKeys: () => {
+      const out: Record<string, number> = {};
+      scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.Material;
+        const key = `${m.name || m.type}|${mat.type}|${(mat as unknown as { customProgramCacheKey?: () => string }).customProgramCacheKey?.() ?? ''}`;
+        out[key] = (out[key] ?? 0) + 1;
+      });
+      return out;
+    },
     gpuMs: () => ({ ...post.gpu.ms }),
     /** Draw calls and triangles of the next frame by object name / material type (all passes). */
     callBreakdown: () =>

@@ -384,6 +384,11 @@ const FACADE_NORMAL = /* glsl */ `
 `;
 
 const ROAD = /* glsl */ `
+// Distance LOD: fine grain, litter and cracks are sub-pixel beyond a few tens of metres; skipping
+// them there (coherent branches) is most of the road's cost on integrated GPUs.
+float rDist = distance(vGP, cameraPosition);
+bool rNear = rDist < 40.0;
+bool rMid = rDist < 90.0;
 float rA = vRoad.x;
 float rX = vRoad.y;
 float rZ = vRoad.z;
@@ -415,7 +420,7 @@ if (rK > 8.5 && rK < 9.5) {
   vec3 blk = vec3(0.44, 0.43, 0.41) * (0.9 + 0.15 * h1);
   if (h2 < 0.05) blk *= vec3(0.8, 0.82, 0.86);
   else if (h2 > 0.975) blk *= vec3(1.07, 1.05, 1.0);
-  float gr = kN(rp * 23.0) * 0.6 + kN(rp * 61.0) * 0.4;
+  float gr = rNear ? kN(rp * 23.0) * 0.6 + kN(rp * 61.0) * 0.4 : 0.5;
   blk *= 0.9 + 0.16 * gr;
   blk *= (0.86 + 0.18 * kN(rp * 0.09 + 2.0)) * (0.95 + 0.08 * kN(rp * 0.7 + 8.0));
   float joint = 1.0 - smoothstep(0.01, 0.028, e);
@@ -433,9 +438,11 @@ if (rK > 8.5 && rK < 9.5) {
     gNt = normalize(vec3(0.0, (1.0 - smoothstep(0.0, 0.025, rX)) * -0.8, 1.0));
   }
   rc *= mix(0.82, 1.0, smoothstep(0.0, 0.5, rHw - rX));
-  vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
-  rc = mix(rc, lit.rgb, lit.a);
-  gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
+  if (rNear) {
+    vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
+    rc = mix(rc, lit.rgb, lit.a);
+    gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
+  }
 } else if (rK > 10.5 && rK < 11.5) {
   // Kerb face: sawn granite, joints every metre, road grime at the foot.
   guv = vec2(rA, rX);
@@ -451,10 +458,16 @@ if (rK > 8.5 && rK < 9.5) {
   rc = vec3(0.42, 0.41, 0.4) * (0.85 + 0.2 * kN(vec2(rA * 2.0, rX * 8.0)));
 } else if (gl < 0.5) {
   // Asphalt: stochastic tiling, cracks kept only in a few places, broad tonal variation.
-  kHex(0.0, guv, 1.0, rc, gNt);
-  vec3 mean = textureLod(tGroundA, vec3(0.5, 0.5, 0.0), 12.0).rgb;
-  float keep = smoothstep(0.66, 0.74, kN(rp * 0.045 + 31.0));
-  kCracks(rc, gNt, mean, keep);
+  if (rMid) {
+    kHex(0.0, guv, 1.0, rc, gNt);
+    vec3 mean = textureLod(tGroundA, vec3(0.5, 0.5, 0.0), 12.0).rgb;
+    float keep = smoothstep(0.66, 0.74, kN(rp * 0.045 + 31.0));
+    kCracks(rc, gNt, mean, keep);
+  } else {
+    // Far: one filtered fetch (the stochastic tiling and crack lifting average out there).
+    rc = textureLod(tGroundA, vec3(0.5, 0.5, 0.0), 12.0).rgb;
+    gNt = vec3(0.0, 0.0, 1.0);
+  }
   rc *= vec3(1.04, 1.0, 0.93) * 0.95 * (0.84 + 0.22 * kN(rp * 0.05 + 13.0)) * (0.94 + 0.12 * kN(rp * 0.31 + 5.0));
   if (rK > 9.5 && rK < 10.5) {
     // Median bus lane (중앙버스전용차로): red asphalt, worn in the wheel paths.
@@ -465,7 +478,7 @@ if (rK > 8.5 && rK < 9.5) {
   // Wheel paths (polished, slightly lighter) and an oily band between them, per 3.25 m lane.
   float lanePos = fract((rOne < 0.5 ? abs(rX) : rX + rHw) / 3.25);
   float track = exp(-pow((lanePos - 0.27) / 0.07, 2.0)) + exp(-pow((lanePos - 0.73) / 0.07, 2.0));
-  float oil = exp(-pow((lanePos - 0.5) / 0.09, 2.0)) * smoothstep(0.45, 0.8, kN(vec2(rA * 0.35, rX * 2.0) + 3.0));
+  float oil = rMid ? exp(-pow((lanePos - 0.5) / 0.09, 2.0)) * smoothstep(0.45, 0.8, kN(vec2(rA * 0.35, rX * 2.0) + 3.0)) : 0.06;
   rc *= (1.0 + 0.06 * track) * (1.0 - 0.22 * oil);
   // Utility-cut repairs: darker, smoother rectangles with a sealed seam.
   vec2 pc = floor(vec2(rA / 13.0, rX / 3.25));
@@ -491,9 +504,11 @@ if (rK > 8.5 && rK < 9.5) {
   rc = texture(tGroundA, vec3(guv, gl)).rgb * 0.85;
   gNt = texture(tGroundN, vec3(guv, gl)).xyz * 2.0 - 1.0;
   rc *= (0.86 + 0.2 * kN(rp * 0.07 + 2.0)) * (0.93 + 0.12 * kN(rp * 0.6 + 8.0));
-  vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
-  rc = mix(rc, lit.rgb, lit.a);
-  gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
+  if (rNear) {
+    vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
+    rc = mix(rc, lit.rgb, lit.a);
+    gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
+  }
   if (rRed > 0.5) {
     float band = smoothstep(1.75, 1.6, rHw - abs(rX));
     rc = mix(rc, vec3(0.5, 0.12, 0.1) * (0.85 + 0.25 * kN(rp * 19.0)), band * 0.9);
@@ -547,12 +562,18 @@ snowMask = vertical ? 0.0 : (rK > 8.5 && rK < 12.5 ? 1.0 : mix(0.3, 1.0, smooths
 // Rain: darker, glossy ground with puddles. Snow: patchy cover, thinner on
 // the carriageway (snowMask from the road body).
 const SURFACE_WEATHER = /* glsl */ `
-float puddle = smoothstep(0.56, 0.7, kN(vGP.xz * 0.11) * 0.7 + kN(vGP.xz * 0.6) * 0.3) * uWet;
-diffuseColor.rgb *= mix(1.0, 0.6, uWet);
-diffuseColor.rgb *= 1.0 - 0.3 * puddle;
-float snowN = kN(vGP.xz * 0.35) * 0.6 + kN(vGP.xz * 1.9) * 0.4;
-float snowC = uSnow * smoothstep(0.3, 0.5, snowN * snowMask + 0.2 * snowMask);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.86, 0.9), snowC);
+float puddle = 0.0;
+float snowC = 0.0;
+if (uWet > 0.0) {
+  puddle = smoothstep(0.56, 0.7, kN(vGP.xz * 0.11) * 0.7 + kN(vGP.xz * 0.6) * 0.3) * uWet;
+  diffuseColor.rgb *= mix(1.0, 0.6, uWet);
+  diffuseColor.rgb *= 1.0 - 0.3 * puddle;
+}
+if (uSnow > 0.0) {
+  float snowN = kN(vGP.xz * 0.35) * 0.6 + kN(vGP.xz * 1.9) * 0.4;
+  snowC = uSnow * smoothstep(0.3, 0.5, snowN * snowMask + 0.2 * snowMask);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.86, 0.9), snowC);
+}
 `;
 
 // Cotangent-frame normal mapping for flat ground surfaces.
@@ -643,7 +664,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-7';
+  m.customProgramCacheKey = () => 'kta-road-tex-8';
   return m;
 }
 
@@ -655,13 +676,15 @@ export function createGroundMaterial(tex: TextureSet) {
      vec3 gNt = texture(tGroundN, vec3(guv, 1.0)).xyz * 2.0 - 1.0;
      vec3 gc = texture(tGroundA, vec3(guv, 1.0)).rgb * 0.85;
      gc *= (0.86 + 0.2 * kN(vGP.xz * 0.07 + 2.0)) * (0.93 + 0.12 * kN(vGP.xz * 0.6 + 8.0));
-     vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
-     gc = mix(gc, lit.rgb, lit.a);
-     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
+     if (distance(vGP, cameraPosition) < 40.0) {
+       vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
+       gc = mix(gc, lit.rgb, lit.a);
+       gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
+     }
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-5';
+  m.customProgramCacheKey = () => 'kta-ground-tex-6';
   return m;
 }
 
