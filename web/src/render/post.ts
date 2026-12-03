@@ -4,6 +4,7 @@
 // memory, far less than a stock EffectComposer setup (plan 4.4 ③).
 
 import * as THREE from 'three';
+import { GpuTimer } from './gputimer';
 
 export interface Grade {
   exposure: number;
@@ -309,6 +310,7 @@ export class Post {
   bytes = 0;
 
   constructor(private renderer: THREE.WebGLRenderer) {
+    this.gpu = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
     this.downMat = new THREE.ShaderMaterial({
       vertexShader: vs,
       fragmentShader: downFs,
@@ -463,10 +465,18 @@ export class Post {
     return p;
   }
 
+  /** GPU pass timings (F3 overlay). */
+  readonly gpu: GpuTimer;
+
   render(scene: THREE.Scene, camera: THREE.Camera, g: Grade) {
     const r = this.renderer;
+    const T = this.gpu;
+    T.poll();
+    T.begin('scene');
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
+    T.end();
+    T.begin('ao');
     // Ambient occlusion (half res) + blur.
     const cam = camera as THREE.PerspectiveCamera;
     const au = this.aoMat.uniforms;
@@ -478,6 +488,8 @@ export class Post {
     this.aoBlurMat.uniforms.tAO.value = this.ao.texture;
     this.aoBlurMat.uniforms.uTexel.value.set(1 / this.ao.width, 1 / this.ao.height);
     this.pass(this.aoBlurMat, this.aoBlur);
+    T.end();
+    T.begin('bloom');
     // Downsample chain (first pass thresholds).
     let src: THREE.WebGLRenderTarget = this.scene;
     this.down.forEach((t, i) => {
@@ -510,6 +522,8 @@ export class Post {
     this.adaptMat.uniforms.uDt.value = dt;
     this.pass(this.adaptMat, next);
     this.adaptIdx = 1 - this.adaptIdx;
+    T.end();
+    T.begin('comp');
     // Composite to screen.
     const u = this.compMat.uniforms;
     u.tAdapt.value = next.texture;
@@ -537,5 +551,6 @@ export class Post {
     u.uVignette.value = g.vignette;
     u.uBloom.value = g.bloom;
     this.pass(this.compMat, null);
+    T.end();
   }
 }

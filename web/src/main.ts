@@ -309,6 +309,31 @@ async function boot() {
     signalSites: () => signals.sites.map((s) => [s.x, s.z, s.axis]),
     signalHeads: () => Array.from(game.signal_heads()),
     stats: () => collectStats(),
+    gpuMs: () => ({ ...post.gpu.ms }),
+    /** Draw calls and triangles of the next frame by object name / material type (all passes). */
+    callBreakdown: () =>
+      new Promise<Record<string, [number, number]>>((resolve) => {
+        const out: Record<string, [number, number]> = {};
+        const r = renderer as unknown as { renderBufferDirect: (...a: unknown[]) => void };
+        const orig = r.renderBufferDirect;
+        r.renderBufferDirect = function (this: unknown, ...a: unknown[]) {
+          const geo = a[2] as THREE.BufferGeometry;
+          const mat = a[3] as THREE.Material;
+          const obj = a[4] as THREE.Mesh;
+          const key = `${obj.name || obj.parent?.name || obj.type}|${mat.type}`;
+          const n = ((geo.index ? geo.index.count : geo.getAttribute('position')?.count ?? 0) / 3) * ((obj as THREE.InstancedMesh).isInstancedMesh ? (obj as THREE.InstancedMesh).count : 1);
+          const e = (out[key] ??= [0, 0]);
+          e[0]++;
+          e[1] += n;
+          return orig.apply(this, a);
+        };
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            r.renderBufferDirect = orig;
+            resolve(out);
+          }),
+        );
+      }),
     debugBuffers: () => {
       const seen = new Set<unknown>();
       const rows: [string, number][] = [];
@@ -539,6 +564,7 @@ async function boot() {
           `GPU est.   ${gpuMB.toFixed(0)} MB`,
           `draw calls ${st.calls}   tris ${(st.triangles / 1000).toFixed(0)}k`,
           `res scale  ${post.scale.toFixed(2)} (dynamic)`,
+          post.gpu.available ? `GPU time   ${post.gpu.summary().total.toFixed(1)} ms (${post.gpu.summary().parts})` : 'GPU time   n/a (no timer query)',
           '',
         ];
         hud.debug.textContent =
