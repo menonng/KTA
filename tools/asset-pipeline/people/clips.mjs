@@ -276,7 +276,7 @@ export function naturalize(data, frames, body, mode) {
   }
   const piv = body.pivot;
   const parent = BONES.map((b) => (PARENT[b] ? BI[PARENT[b]] : -1));
-  if (mode !== 'idle') {
+  {
     for (const side of ['L', 'R']) {
       const sg = side === 'L' ? 1 : -1;
       const ub = BI[`upperarm.${side}`], lb = BI[`lowerarm.${side}`], wb = BI[`wrist.${side}`];
@@ -284,7 +284,8 @@ export function naturalize(data, frames, body, mode) {
       const restL = [piv[wb][0] - piv[lb][0], piv[wb][1] - piv[lb][1], piv[wb][2] - piv[lb][2]];
       // Elbow as a hinge: the forearm takes the upper arm's twist plus the bend (shortest arc
       // from the straight-arm direction to the captured one). Capture forearm/hand twist is noisy.
-      for (let k = 0; k < frames; k++) {
+      // The designed idle has clean twists already; it only gets the hip clearance below.
+      for (let k = 0; k < frames && mode !== 'idle'; k++) {
         const qu = get(k, ub), ql = get(k, lb);
         const dl = qrot(ql, restL);
         const bend = rotFromTo(qrot(qu, restL), dl);
@@ -307,8 +308,10 @@ export function naturalize(data, frames, body, mode) {
       const tx = body.hips[side] + HAND_GAP;
       const phi = Math.atan2(wx - sx, h), phiT = Math.asin(Math.max(-0.5, Math.min(0.5, (tx - sx) / L)));
       const a = Math.max(-12, Math.min(6, ((phiT - phi) * 180) / Math.PI));
-      body.armFix = body.armFix ?? {};
-      body.armFix[side] = +a.toFixed(1);
+      if (mode !== 'idle') {
+        body.armFix = body.armFix ?? {};
+        body.armFix[side] = +a.toFixed(1);
+      }
       const rz = qaxis(0, 0, 1, (sg * a * Math.PI) / 180);
       for (let k = 0; k < frames; k++) for (const bi of [ub, lb, wb]) set(k, bi, qmul(rz, get(k, bi)));
     }
