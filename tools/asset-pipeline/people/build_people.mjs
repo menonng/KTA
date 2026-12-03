@@ -28,6 +28,7 @@ import { v3, m3 } from '../humans/math.mjs';
 import { buildClips, soleOf, hipsOf } from './clips.mjs';
 import { rasterUV, dilate } from '../humans/bake.mjs';
 import { addPadding, paintCoat } from './padding.mjs';
+import { shortHair } from './hair.mjs';
 
 const [EXTRACT, RB, OUT, TEX] = process.argv.slice(2);
 if (!TEX) throw new Error('usage: node people/build_people.mjs <extract.json> <Rocketbox root> <models out> <textures out>');
@@ -52,6 +53,8 @@ const skipTex = (name) => SKIP_TEX_ALL || (PAINT !== null && !PAINT.includes(nam
 // with their skin moved towards East Asian tones).
 const ASIAN_M = 'Adults/Male_Adult_09';
 const HAIR_CUT = { [ASIAN_M]: (p) => p[1] < 1.615 && p[2] < -0.075 };
+// Heads restyled with a short men's cut (hair.mjs) in place of their tied-back hair.
+const SHORT_HAIR = new Set([ASIAN_M]);
 const ASIAN_F_YOUNG = 'Professions/Sports_Female_02';
 const ASIAN_F_MID = 'Professions/Business_Female_03';
 // tone: keep the avatar's own head but move skin to the reference avatar's skin, darken irises and hair.
@@ -233,6 +236,12 @@ function loadAvatar(rel) {
     tri.push(id);
     if (c % 3 === 2) triKind.push(mat[c]);
   }
+  let prefix = readTexPrefix(rel);
+  if (SHORT_HAIR.has(rel)) {
+    const av = { verts, tri, triKind, prefix };
+    shortHair(av, WORK, loadImg);
+    prefix = av.prefix;
+  }
   // Hair cuts: the one East Asian male head in the set wears a long ponytail, which on every
   // businessman and student in the crowd looked out of place. Drop the tail (head/hair triangles
   // hanging behind the neck, below the back of the skull); the tied-back hair above stays.
@@ -282,7 +291,10 @@ function loadAvatar(rel) {
       for (const l of loop) for (let k = 0; k < 3; k++) c[k] += verts[l.a].p[k] / loop.length;
       const src = verts[(loop.find((l) => l.kind === KIND.hair) ?? loop[0]).a];
       const ci = verts.length;
-      verts.push({ ...src, p: c, n: [0, 0, -1] });
+      // Centre UV = the highest loop vertex's: the fan then samples a sliver along the loop's
+      // own texels (hair), not a patch across the island.
+      const top = loop.reduce((t, l) => (verts[l.a].p[1] > verts[t.a].p[1] ? l : t), loop[0]);
+      verts.push({ ...src, p: c, n: [0, 0, -1], uv: verts[top.a].uv.slice() });
       // Wind against the existing triangle on each edge (that one runs a -> b).
       for (const l of loop) {
         tri.push(l.b, l.a, ci);
@@ -292,7 +304,6 @@ function loadAvatar(rel) {
     }
     console.log(`  ${rel}: hair cut, ${n} triangles, ${caps} openings capped`);
   }
-  const prefix = readTexPrefix(rel);
   return { rel, name, verts, tri, triKind, bpos, prefix };
 }
 
