@@ -1441,6 +1441,9 @@ fn main() {
         eprintln!("street trees: {} from {}", trees.len(), tree_path);
     }
 
+    // ---- Median bus lanes: continuous corridor from the OSM pieces ----
+    median_bus_corridor(&mut roads);
+
     // ---- Bus stops: snapped to the kerb of the nearest carriageway ----
     let nearest_carriageway = |p: P2| -> Option<(f32, P2, P2, &Road)> {
         let mut best: Option<(f32, P2, P2, &Road)> = None;
@@ -1698,4 +1701,178 @@ fn main() {
         labels.len(),
         bin.len()
     );
+}
+
+
+/// Median bus lanes (양화·신촌로 중앙버스전용차로).
+///
+/// OSM maps the median busway only as short pieces around the stops, and each piece starts
+/// and ends on the general carriageway's centreline (where the buses merge). Drawn as a red
+/// lane, those ends cut diagonally across two general lanes. The real road has a continuous
+/// median bus lane per direction, beside the centre line, which shifts sideways only at the
+/// staggered stops. So: along every carriageway that runs beside an OSM busway (same street
+/// name), sample stations every 4 m and place that direction's bus lane
+///   - on its own OSM busway where one is mapped (taper ends dropped),
+///   - else 3.5 m beside the opposite direction's OSM busway where that one is mapped,
+///   - else half a lane (1.75 m) from the middle between the two carriageways,
+/// smooth the result over about 50 m, and break it where a through road crosses.
+fn median_bus_corridor(roads: &mut Vec<Road>) {
+    use kta_core::geom::dist2;
+    let base = |r: &Road| r.kind & !data::ONEWAY;
+    let main = |r: &Road| matches!(base(r), road::PRIMARY | road::SECONDARY | road::TERTIARY) && r.kind & data::ONEWAY != 0;
+    let norm = |v: P2| {
+        let l = (v[0] * v[0] + v[1] * v[1]).sqrt().max(1e-6);
+        [v[0] / l, v[1] / l]
+    };
+    let segs = |r: &Road| -> Vec<(P2, P2, P2)> {
+        r.pts.windows(2).filter(|s| dist2(s[0], s[1]) > 1e-4).map(|s| (s[0], s[1], norm([s[1][0] - s[0][0], s[1][1] - s[0][1]]))).collect()
+    };
+    let cw: Vec<(P2, P2, P2)> = roads.iter().filter(|r| main(r)).flat_map(|r| segs(r)).collect();
+    // Nearest carriageway segment with the given heading (dot > 0.85) or the opposite one.
+    let near_cw = |p: P2, d: P2, same: bool, max: f32| -> Option<(f32, P2)> {
+        let mut best: Option<(f32, P2)> = None;
+        for &(a, b, sd) in &cw {
+            let dot = sd[0] * d[0] + sd[1] * d[1];
+            if (same && dot < 0.85) || (!same && dot > -0.85) {
+                continue;
+            }
+            let (c, _) = closest_on_segment(p, a, b);
+            let dd = dist2(p, c).sqrt();
+            if dd < max && best.map_or(true, |x| dd < x.0) {
+                best = Some((dd, c));
+            }
+        }
+        best
+    };
+    // OSM busway pieces, taper ends dropped (nodes on a same-heading carriageway centreline).
+    let mut osm: Vec<(Vec<P2>, P2)> = Vec::new(); // points, mean heading
+    for r in roads.iter().filter(|r| base(r) == road::BUS) {
+        let mut pts = r.pts.clone();
+        let heading = norm([pts[pts.len() - 1][0] - pts[0][0], pts[pts.len() - 1][1] - pts[0][1]]);
+        while pts.len() > 2 && near_cw(pts[0], heading, true, 2.0).is_some() {
+            pts.remove(0);
+        }
+        while pts.len() > 2 && near_cw(pts[pts.len() - 1], heading, true, 2.0).is_some() {
+            pts.pop();
+        }
+        osm.push((pts, heading));
+    }
+    if osm.is_empty() {
+        return;
+    }
+    let near_osm = |p: P2, d: P2, same: bool| -> Option<P2> {
+        let mut best: Option<(f32, P2)> = None;
+        for (pts, h) in &osm {
+            let dot = h[0] * d[0] + h[1] * d[1];
+            if (same && dot < 0.7) || (!same && dot > -0.7) {
+                continue;
+            }
+            for s in pts.windows(2) {
+                let (c, u) = closest_on_segment(p, s[0], s[1]);
+                if u <= 0.0 || u >= 1.0 {
+                    continue;
+                }
+                let dd = dist2(p, c).sqrt();
+                if dd < 14.0 && best.map_or(true, |x| dd < x.0) {
+                    best = Some((dd, c));
+                }
+            }
+        }
+        best.map(|b| b.1)
+    };
+    // Streets with a median busway: names of carriageways running beside an OSM piece.
+    let mut names = std::collections::HashSet::new();
+    for r in roads.iter().filter(|r| main(r) && r.name != 0) {
+        if segs(r).iter().any(|&(a, b, d)| {
+            let m = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+            near_osm(m, d, true).is_some() || near_osm(m, d, false).is_some()
+        }) {
+            names.insert(r.name);
+        }
+    }
+    // Through roads (for the breaks at junctions).
+    let crossing: Vec<(P2, P2, P2, f32)> = roads
+        .iter()
+        .filter(|r| base(r) != road::BUS && !matches!(base(r), road::FOOTWAY | road::PEDESTRIAN | road::SERVICE))
+        .flat_map(|r| segs(r).into_iter().map(move |(a, b, d)| (a, b, d, r.width * 0.5)))
+        .collect();
+    let mut lanes: Vec<Vec<P2>> = Vec::new();
+    for r in roads.iter().filter(|r| main(r) && names.contains(&r.name)) {
+        // Stations along the carriageway: (lane point, heading, opposite carriageway found).
+        let mut st: Vec<(P2, P2, bool)> = Vec::new();
+        for (a, b, d) in segs(r) {
+            let n = (dist2(a, b).sqrt() / 4.0).ceil().max(1.0) as usize;
+            for k in 0..n {
+                let t = k as f32 / n as f32;
+                let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+                let Some((sep, q)) = near_cw(p, d, false, 30.0) else {
+                    st.push((p, d, false));
+                    continue;
+                };
+                if !(8.0..=30.0).contains(&sep) {
+                    st.push((p, d, false));
+                    continue;
+                }
+                let m = [(p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5];
+                let own = norm([p[0] - m[0], p[1] - m[1]]); // towards this carriageway
+                let lane = if let Some(o) = near_osm(m, d, true) {
+                    o
+                } else if let Some(o) = near_osm(m, d, false) {
+                    [o[0] + own[0] * 3.5, o[1] + own[1] * 3.5]
+                } else {
+                    [m[0] + own[0] * 1.75, m[1] + own[1] * 1.75]
+                };
+                st.push((lane, d, true));
+            }
+        }
+        let valid: Vec<bool> = st.iter().map(|s| s.2).collect();
+        // Smooth over +-6 stations within each valid run.
+        let mut sm = st.iter().map(|s| s.0).collect::<Vec<_>>();
+        for i in 0..st.len() {
+            if !valid[i] {
+                continue;
+            }
+            let (mut x, mut z, mut w) = (0.0, 0.0, 0.0);
+            for j in i.saturating_sub(6)..(i + 7).min(st.len()) {
+                if valid[j] {
+                    x += st[j].0[0];
+                    z += st[j].0[1];
+                    w += 1.0;
+                }
+            }
+            sm[i] = [x / w, z / w];
+        }
+        // Runs, broken at invalid stations and where a through road crosses the lane.
+        let mut run: Vec<P2> = Vec::new();
+        for i in 0..st.len() {
+            let p = sm[i];
+            let d = st[i].1;
+            let cut = !valid[i]
+                || crossing.iter().any(|&(a, b, cd, hw)| {
+                    (cd[0] * d[0] + cd[1] * d[1]).abs() < 0.6 && {
+                        let (c, u) = closest_on_segment(p, a, b);
+                        u > 0.0 && u < 1.0 && dist2(p, c).sqrt() < hw + 1.5
+                    }
+                });
+            if cut {
+                if run.len() >= 4 {
+                    lanes.push(std::mem::take(&mut run));
+                }
+                run.clear();
+            } else {
+                run.push(p);
+            }
+        }
+        if run.len() >= 4 {
+            lanes.push(run);
+        }
+    }
+    let old = roads.iter().filter(|r| base(r) == road::BUS).count();
+    roads.retain(|r| base(r) != road::BUS);
+    let n = lanes.len();
+    let total: f32 = lanes.iter().map(|l| l.windows(2).map(|s| dist2(s[0], s[1]).sqrt()).sum::<f32>()).sum();
+    for pts in lanes {
+        roads.push(Road { pts, kind: road::BUS | data::ONEWAY, width: 3.5, name: 0 });
+    }
+    eprintln!("median bus lanes: {} OSM pieces -> {} runs, {:.0} m", old, n, total);
 }

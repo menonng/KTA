@@ -144,10 +144,10 @@ function glassGrime(): THREE.Texture {
       });
       c.stroke();
       // Dried bead with a darker rim at the end of the run.
-      c.fillStyle = `rgba(255,255,255,${a})`;
+      c.fillStyle = `rgba(255,255,255,${a * 0.3})`;
       wrap(c, (dx, dy) => {
         c.beginPath();
-        c.ellipse(x + dx, y + dy, w * 1.4, w * 1.9, 0, 0, Math.PI * 2);
+        c.ellipse(x + dx, y + dy, w * 0.9, w * 1.2, 0, 0, Math.PI * 2);
         c.fill();
       });
     }
@@ -237,7 +237,7 @@ function glassGrime(): THREE.Texture {
 export function glass(opts: { tint?: number; base?: number; dirt?: number; key?: string } = {}) {
   const tint = opts.tint ?? 0x4f605c;
   const base = opts.base ?? 0.03;
-  const dirt = opts.dirt ?? 1;
+  const dirt = opts.dirt ?? 0.4; // light film: heavier read as bird droppings
   const m = new THREE_MAT.MeshStandardMaterial({ color: tint, roughness: 0.03, metalness: 0, envMapIntensity: 1.25, transparent: true, opacity: 1, depthWrite: false });
   m.premultipliedAlpha = true;
   const grime = glassGrime();
@@ -273,7 +273,7 @@ export function glass(opts: { tint?: number; base?: number; dirt?: number; key?:
         float gReg = kwN(vGwP * 0.6); // how long since this pane was cleaned
         float gBand = (1.0 - smoothstep(0.05, 0.4 + 0.25 * kwN(vGwP * 1.3), vGwP.y)) * gD;
         float gDust = (gG.r * 0.6 + gG2.r * 0.4) * (0.35 + 0.9 * gReg) * gD;
-        float gRun = gG.g * smoothstep(0.25, 0.65, gReg) * gD;
+        float gRun = gG.g * smoothstep(0.45, 0.85, gReg) * gD * 0.6;
         float gHand = gG2.b * smoothstep(0.7, 1.0, vGwP.y) * (1.0 - smoothstep(1.7, 2.0, vGwP.y)) * gD;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.41, 0.38), clamp(gDust * 0.5 + gRun * 0.6 + gHand * 0.5 + gBand * 0.6, 0.0, 1.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.29), gBand * 0.5);`,
@@ -294,7 +294,7 @@ export function glass(opts: { tint?: number; base?: number; dirt?: number; key?:
           vec3 gV = normalize(vViewPosition);
           float gF = pow(1.0 - clamp(abs(dot(normalize(normal), gV)), 0.0, 1.0), 5.0);
           // Seen through: the tint, the grime scattering light; reflected: at full strength.
-          float gA = clamp(${base.toFixed(3)} + 0.2 * gF + gDust * 0.07 + gRun * 0.2 + gHand * 0.1 + gBand * 0.45 + gScr * 0.06, 0.0, 0.95);
+          float gA = clamp(${base.toFixed(3)} + 0.2 * gF + gDust * 0.05 + gRun * 0.1 + gHand * 0.06 + gBand * 0.3 + gScr * 0.03, 0.0, 0.95);
           vec3 gDiff = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
           // The environment map is sky only: on a flat pane it reads as an even milky veil. Mask
           // it with a cheap street probe: ground below the horizon, a jagged skyline of dark

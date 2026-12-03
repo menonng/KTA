@@ -25,7 +25,7 @@ import { NodeBasisEncoder } from 'ktx2-encoder';
 import { BONES, BI, PARENT } from '../humans/skeleton.mjs';
 import { rodrigues } from '../humans/motion.mjs';
 import { v3, m3 } from '../humans/math.mjs';
-import { buildClips } from './clips.mjs';
+import { buildClips, soleOf, hipsOf } from './clips.mjs';
 import { rasterUV, dilate } from '../humans/bake.mjs';
 import { addPadding, paintCoat } from './padding.mjs';
 
@@ -51,6 +51,7 @@ const skipTex = (name) => SKIP_TEX_ALL || (PAINT !== null && !PAINT.includes(nam
 // with East Asian faces (Male_Adult_09 for men; women keep dark-haired heads
 // with their skin moved towards East Asian tones).
 const ASIAN_M = 'Adults/Male_Adult_09';
+const HAIR_CUT = { [ASIAN_M]: (p) => p[1] < 1.615 && p[2] < -0.075 };
 const ASIAN_F_YOUNG = 'Professions/Sports_Female_02';
 const ASIAN_F_MID = 'Professions/Business_Female_03';
 // tone: keep the avatar's own head but move skin to the reference avatar's skin, darken irises and hair.
@@ -231,6 +232,65 @@ function loadAvatar(rel) {
     }
     tri.push(id);
     if (c % 3 === 2) triKind.push(mat[c]);
+  }
+  // Hair cuts: the one East Asian male head in the set wears a long ponytail, which on every
+  // businessman and student in the crowd looked out of place. Drop the tail (head/hair triangles
+  // hanging behind the neck, below the back of the skull); the tied-back hair above stays.
+  const cut = HAIR_CUT[rel];
+  if (cut) {
+    let n = 0;
+    for (let t = tri.length / 3 - 1; t >= 0; t--) {
+      if (triKind[t] === KIND.body) continue;
+      if ([0, 1, 2].every((j) => cut(verts[tri[t * 3 + j]].p))) {
+        tri.splice(t * 3, 3);
+        triKind.splice(t, 1);
+        n++;
+      }
+    }
+    // Cap the openings the cut left (where the tail met the hair): boundary loops of the
+    // remaining head/hair triangles (by position, across UV seams) that touch the cut region,
+    // fanned to their centre with the attributes of a hair vertex on the loop.
+    const pk = (v) => v.p.map((q) => Math.round(q * 2e4)).join(',');
+    const edges = new Map();
+    for (let t = 0; t < tri.length / 3; t++) {
+      if (triKind[t] === KIND.body) continue;
+      for (let j = 0; j < 3; j++) {
+        const a = verts[tri[t * 3 + j]], b = verts[tri[t * 3 + ((j + 1) % 3)]];
+        const ka = pk(a), kb = pk(b);
+        const k = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+        const e = edges.get(k);
+        if (e) e.n++;
+        else edges.set(k, { n: 1, a: tri[t * 3 + j], b: tri[t * 3 + ((j + 1) % 3)], kind: triKind[t] });
+      }
+    }
+    const near = (v) => v.p[1] < 1.64 && v.p[2] < -0.06;
+    const open = [...edges.values()].filter((e) => e.n === 1 && near(verts[e.a]) && near(verts[e.b]));
+    const next = new Map(open.map((e) => [pk(verts[e.a]), e]));
+    const used = new Set();
+    let caps = 0;
+    for (const e0 of open) {
+      if (used.has(e0)) continue;
+      const loop = [];
+      let e = e0;
+      while (e && !used.has(e)) {
+        used.add(e);
+        loop.push(e);
+        e = next.get(pk(verts[e.b]));
+      }
+      if (loop.length < 3) continue;
+      const c = [0, 0, 0];
+      for (const l of loop) for (let k = 0; k < 3; k++) c[k] += verts[l.a].p[k] / loop.length;
+      const src = verts[(loop.find((l) => l.kind === KIND.hair) ?? loop[0]).a];
+      const ci = verts.length;
+      verts.push({ ...src, p: c, n: [0, 0, -1] });
+      // Wind against the existing triangle on each edge (that one runs a -> b).
+      for (const l of loop) {
+        tri.push(l.b, l.a, ci);
+        triKind.push(l.kind);
+      }
+      caps++;
+    }
+    console.log(`  ${rel}: hair cut, ${n} triangles, ${caps} openings capped`);
   }
   const prefix = readTexPrefix(rel);
   return { rel, name, verts, tri, triKind, bpos, prefix };
@@ -1424,6 +1484,7 @@ const built = {};
 for (const [name, spec] of Object.entries(VARIANTS)) {
   if (ONLY && !ONLY.includes(name)) continue;
   const b = buildVariant(name, spec);
+  Object.assign(b, soleOf(b.verts), hipsOf(b.verts, b.pivot));
   built[name] = b;
   const nv = b.verts.length;
   if (nv > 65535) throw new Error(name + ': too many vertices');

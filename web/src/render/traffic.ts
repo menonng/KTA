@@ -160,7 +160,8 @@ export function buildLanes(roads: Float32Array): Lane[] {
     const base = kind & ~ONEWAY;
     if (![KIND_PRIMARY, KIND_SECONDARY, KIND_TERTIARY, KIND_LINK].includes(base) || n < 2) continue;
     const oneway = (kind & ONEWAY) !== 0;
-    const vmax = base === KIND_PRIMARY ? 13 : base === KIND_SECONDARY ? 11 : base === KIND_LINK ? 8 : 9;
+    // Free-flow speeds under Seoul's 안전속도 5030 (50 km/h main roads), a little under the limit for Hongdae's busy streets.
+    const vmax = base === KIND_PRIMARY ? 11.5 : base === KIND_SECONDARY ? 9.5 : base === KIND_LINK ? 7.5 : 7.5;
     const end = Math.min(9, 3 + width * 0.45);
     if (oneway) {
       const nl = Math.max(1, Math.round(width / 3.3));

@@ -5,7 +5,7 @@
 
 import { join } from 'node:path';
 import { loadClip, findLoop, retarget, designedIdle } from '../humans/motion.mjs';
-import { BI, BONES } from '../humans/skeleton.mjs';
+import { BI, BONES, PARENT } from '../humans/skeleton.mjs';
 
 // ---- quaternion helpers (x, y, z, w) ----
 const qmul = (a, b) => [
@@ -148,6 +148,186 @@ function feminize(data, frames) {
   for (let f = 0; f < frames; f++) data[f * stride] = mx + (data[f * stride] - mx) * 1.5;
 }
 
+/**
+ * Final pass for every clip and variant, after the capture has been retargeted and styled.
+ *
+ * - Side-to-side sway: the capture subjects (and the gait styles above) rock the pelvis and
+ *   the upper body about the line of travel and shift the hips over each stance foot. On a
+ *   game body seen from behind this reads as waddling. Real walkers keep the head level and
+ *   the trunk nearly upright; the hips shift only a couple of centimetres. So the roll
+ *   (rotation about the travel axis, Z) of the trunk bones is scaled down, the head most,
+ *   and the lateral root shift likewise. Pitch and yaw (pelvis rotation, arm swing) stay.
+ * - Ground contact: the root height is set per frame so the lowest point of either sole
+ *   (the variant's own skinned sole vertices, through the frame's pose) is on the ground.
+ *   Walks and idle are pinned exactly; the run only lifts (it keeps its flight phase).
+ */
+const ROLL_KEEP = { root: 0.45, spineLow: 0.4, spineMid: 0.35, chest: 0.3, neck: 0.2, head: 0.12 };
+export const LATERAL_KEEP = 0.4;
+function qToVec(q) {
+  const w = Math.min(1, Math.max(-1, q[3]));
+  const s = Math.sqrt(Math.max(0, 1 - w * w));
+  const a = 2 * Math.acos(w);
+  if (s < 1e-7) return [0, 0, 0];
+  const k = (a > Math.PI ? a - 2 * Math.PI : a) / s;
+  return [q[0] * k, q[1] * k, q[2] * k];
+}
+function vecToQ(v) {
+  const a = Math.hypot(v[0], v[1], v[2]);
+  if (a < 1e-9) return [0, 0, 0, 1];
+  const s = Math.sin(a / 2) / a;
+  return [v[0] * s, v[1] * s, v[2] * s, Math.cos(a / 2)];
+}
+const qrot = (q, v) => {
+  const [x, y, z, w] = q;
+  const tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+  return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+};
+
+/** Sole vertices of a body (rest pose, { p, skin: [[bone, w]...] }): the lowest few mm of each foot. */
+export function soleOf(verts) {
+  const sole = [];
+  for (const side of ['L', 'R']) {
+    const fb = BI[`foot.${side}`], lb = BI[`lowerleg.${side}`];
+    const feet = verts.filter((v) => v.skin.some(([b, w]) => (b === fb || b === lb) && w > 0.3) && v.skin.reduce((a, [b, w]) => a + (b === fb ? w : 0), 0) > 0.2);
+    if (!feet.length) continue;
+    const minY = Math.min(...feet.map((v) => v.p[1]));
+    for (const v of feet) if (v.p[1] < minY + 0.012) sole.push({ p: v.p, s: v.skin.filter(([, w]) => w > 0) });
+  }
+  return { sole, soleY: 0, soleRestMin: sole.length ? Math.min(...sole.map((v) => v.p[1])) : 0 };
+}
+
+/**
+ * Per-body arm clearance: half-width of the hips/thighs (and coat skirt) at the height where a
+ * hanging hand sits, for each side. The walk's upper arms are turned in or out so the wrist
+ * passes this much plus a small gap (the capture subjects' arms are set for their own, slimmer
+ * bodies; broadened shoulders and padded coats push hands outwards, slim bodies the other way).
+ */
+export function hipsOf(verts, pivot) {
+  const TORSO = new Set(['root', 'spineLow', 'spineMid', 'upperleg.L', 'upperleg.R'].map((b) => BI[b]));
+  const out = {};
+  for (const side of ['L', 'R']) {
+    const sg = side === 'L' ? 1 : -1;
+    const sh = pivot[BI[`upperarm.${side}`]], el = pivot[BI[`lowerarm.${side}`]], wr = pivot[BI[`wrist.${side}`]];
+    const len = Math.hypot(el[0] - sh[0], el[1] - sh[1], el[2] - sh[2]) + Math.hypot(wr[0] - el[0], wr[1] - el[1], wr[2] - el[2]);
+    const wy = sh[1] - len * 0.97; // hanging wrist height (elbow a little bent)
+    let hx = 0;
+    for (const v of verts) {
+      if (v.p[1] < wy - 0.16 || v.p[1] > wy + 0.06 || v.p[0] * sg <= 0) continue;
+      const dom = v.skin.reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0])[0];
+      if (TORSO.has(dom)) hx = Math.max(hx, v.p[0] * sg);
+    }
+    out[side] = hx;
+  }
+  return { hips: out };
+}
+
+const rotFromTo = (a, b) => {
+  const la = Math.hypot(...a), lb = Math.hypot(...b);
+  const ua = a.map((x) => x / la), ub = b.map((x) => x / lb);
+  const c = [ua[1] * ub[2] - ua[2] * ub[1], ua[2] * ub[0] - ua[0] * ub[2], ua[0] * ub[1] - ua[1] * ub[0]];
+  const d = ua[0] * ub[0] + ua[1] * ub[1] + ua[2] * ub[2];
+  return qnorm([c[0], c[1], c[2], 1 + d]);
+};
+// Hand gap beyond the hips (wrist joint centre to the widest hip/coat point), and the forearm
+// pronation that turns the palm from facing the thigh to facing a little backwards.
+const HAND_GAP = 0.05;
+const PRONATE = { lowerarm: 15, wrist: 30 };
+
+function fkPose(data, o, piv, parent) {
+  const Q = BONES.map((_, bi) => Array.from(data.subarray(o + 3 + bi * 4, o + 7 + bi * 4)));
+  const P = new Array(BONES.length);
+  for (let bi = 0; bi < BONES.length; bi++) {
+    const p = parent[bi];
+    if (p < 0) P[bi] = [piv[bi][0] + data[o], piv[bi][1] + data[o + 1], piv[bi][2] + data[o + 2]];
+    else {
+      const r = qrot(Q[p], [piv[bi][0] - piv[p][0], piv[bi][1] - piv[p][1], piv[bi][2] - piv[p][2]]);
+      P[bi] = [P[p][0] + r[0], P[p][1] + r[1], P[p][2] + r[2]];
+    }
+  }
+  return { Q, P };
+}
+
+export function naturalize(data, frames, body, mode) {
+  const stride = 3 + BONES.length * 4;
+  const get = (k, bi) => Array.from(data.subarray(k * stride + 3 + bi * 4, k * stride + 3 + bi * 4 + 4));
+  const set = (k, bi, q) => data.set(qnorm(q), k * stride + 3 + bi * 4);
+  if (mode !== 'idle') {
+    for (const [b, keep] of Object.entries(ROLL_KEEP)) {
+      const bi = BI[b];
+      // Mean over the loop, then each frame's deviation as a rotation vector in world axes.
+      const acc = [0, 0, 0, 0];
+      const ref = get(0, bi);
+      for (let k = 0; k < frames; k++) {
+        const q = get(k, bi);
+        const sg = q[0] * ref[0] + q[1] * ref[1] + q[2] * ref[2] + q[3] * ref[3] < 0 ? -1 : 1;
+        for (let i = 0; i < 4; i++) acc[i] += q[i] * sg;
+      }
+      const m = qnorm(acc);
+      const mi = qinv(m);
+      for (let k = 0; k < frames; k++) {
+        const d = qToVec(qmul(get(k, bi), mi));
+        d[2] *= keep;
+        set(k, bi, qmul(vecToQ(d), m));
+      }
+    }
+    let mx = 0;
+    for (let k = 0; k < frames; k++) mx += data[k * stride] / frames;
+    for (let k = 0; k < frames; k++) data[k * stride] = mx + (data[k * stride] - mx) * LATERAL_KEEP;
+  }
+  const piv = body.pivot;
+  const parent = BONES.map((b) => (PARENT[b] ? BI[PARENT[b]] : -1));
+  if (mode !== 'idle') {
+    for (const side of ['L', 'R']) {
+      const sg = side === 'L' ? 1 : -1;
+      const ub = BI[`upperarm.${side}`], lb = BI[`lowerarm.${side}`], wb = BI[`wrist.${side}`];
+      const restU = [piv[lb][0] - piv[ub][0], piv[lb][1] - piv[ub][1], piv[lb][2] - piv[ub][2]];
+      const restL = [piv[wb][0] - piv[lb][0], piv[wb][1] - piv[lb][1], piv[wb][2] - piv[lb][2]];
+      // Elbow as a hinge: the forearm takes the upper arm's twist plus the bend (shortest arc
+      // from the straight-arm direction to the captured one). Capture forearm/hand twist is noisy.
+      for (let k = 0; k < frames; k++) {
+        const qu = get(k, ub), ql = get(k, lb);
+        const dl = qrot(ql, restL);
+        const bend = rotFromTo(qrot(qu, restL), dl);
+        const n = Math.hypot(...dl), ax = dl.map((x) => x / n);
+        const tw = (deg) => qaxis(ax[0], ax[1], ax[2], (-sg * deg * Math.PI) / 180); // + = pronation (palm turns back)
+        const nl = qmul(tw(PRONATE.lowerarm), qmul(bend, qu));
+        set(k, lb, nl);
+        set(k, wb, qmul(tw(PRONATE.wrist - PRONATE.lowerarm), nl));
+      }
+      if (!body.hips) continue;
+      // Arm in or out about the travel axis through the shoulder so the wrist clears the hips.
+      let wx = 0, sx = 0, h = 0;
+      for (let k = 0; k < frames; k++) {
+        const { P } = fkPose(data, k * stride, piv, parent);
+        wx += (P[wb][0] * sg) / frames;
+        sx += (P[ub][0] * sg) / frames;
+        h += (P[ub][1] - P[wb][1]) / frames;
+      }
+      const L = Math.hypot(...restU) + Math.hypot(...restL);
+      const tx = body.hips[side] + HAND_GAP;
+      const phi = Math.atan2(wx - sx, h), phiT = Math.asin(Math.max(-0.5, Math.min(0.5, (tx - sx) / L)));
+      const a = Math.max(-12, Math.min(6, ((phiT - phi) * 180) / Math.PI));
+      body.armFix = body.armFix ?? {};
+      body.armFix[side] = +a.toFixed(1);
+      const rz = qaxis(0, 0, 1, (sg * a * Math.PI) / 180);
+      for (let k = 0; k < frames; k++) for (const bi of [ub, lb, wb]) set(k, bi, qmul(rz, get(k, bi)));
+    }
+  }
+  if (!body.sole) return;
+  const lift = new Float32Array(frames);
+  for (let k = 0; k < frames; k++) {
+    const { Q, P } = fkPose(data, k * stride, piv, parent);
+    let minY = Infinity;
+    for (const v of body.sole) {
+      let y = 0;
+      for (const [bi, w] of v.s) y += w * (qrot(Q[bi], [v.p[0] - piv[bi][0], v.p[1] - piv[bi][1], v.p[2] - piv[bi][2]])[1] + P[bi][1]);
+      minY = Math.min(minY, y);
+    }
+    lift[k] = body.soleY - minY;
+  }
+  for (let k = 0; k < frames; k++) data[k * stride + 1] += mode === 'run' ? Math.max(0, lift[k]) : lift[k];
+}
+
 export const CLIP_SPECS = {
   walk0: { file: '035/35_01.bvh', loop: [0.9, 1.3], inPlace: true },
   walk1: { file: '007/07_01.bvh', loop: [0.9, 1.3], inPlace: true },
@@ -176,6 +356,7 @@ export function buildClips(CMU, variants, fps = 30) {
       for (const [name, b] of Object.entries(variants)) {
         const r = designedIdle(b, fps, spec.seconds);
         c.frames = r.frames;
+        naturalize(r.data, r.frames, b, 'idle');
         c.variants[name] = { data: push(r.data), speed: 0 };
       }
     } else {
@@ -186,6 +367,8 @@ export function buildClips(CMU, variants, fps = 30) {
         const r = retarget(clip, lp.s, lp.p, b, fps, spec.inPlace);
         if (cn.startsWith('walk') && (b.sex === 'f' || name.startsWith('f_')) && b.style !== 'child') feminize(r.data, r.frames);
         if (cn.startsWith('walk') && b.style) styleGait(r.data, r.frames, b.style);
+        naturalize(r.data, r.frames, b, cn === 'run' ? 'run' : 'walk');
+        if (cn === 'walk0' && process.env.ARMLOG) console.log(`  ${name}: hips ${b.hips?.L.toFixed(3)}/${b.hips?.R.toFixed(3)} arm fix ${b.armFix?.L}/${b.armFix?.R} deg`);
         c.frames = r.frames;
         c.variants[name] = { data: push(r.data), speed: +r.speed.toFixed(3) };
       }

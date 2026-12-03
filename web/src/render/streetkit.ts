@@ -419,6 +419,13 @@ export function shelter(m: StreetKitMats): KitPart[] {
  * hanok-style roof whose eaves lift at both ends, solar panels on top,
  * polycarbonate screen doors on the bus side (+z), screens and benches inside.
  */
+/** Door openings of the 스마트쉘터 on its bus side (local x ranges; matches props.rs walls). */
+export const SMART_DOORS: [number, number][] = [
+  [-4.6, -3.0],
+  [-0.8, 0.8],
+  [3.0, 4.6],
+];
+
 export function smartShelter(m: StreetKitMats): KitPart[] {
   const f = new Kit();
   const glass = new Kit();
@@ -434,12 +441,26 @@ export function smartShelter(m: StreetKitMats): KitPart[] {
   }
   for (const z of [-D / 2, D / 2]) {
     f.box(L, 0.1, 0.1, 0, H, z, STEEL);
-    f.box(L, 0.12, 0.1, 0, 0.06, z, STEEL);
-    glass.box(L - 0.1, H - 0.2, 0.02, 0, H / 2, z);
   }
+  f.box(L, 0.12, 0.1, 0, 0.06, -D / 2, STEEL);
+  glass.box(L - 0.1, H - 0.2, 0.02, 0, H / 2, -D / 2);
   for (const x of [-L / 2, L / 2]) glass.box(0.02, H - 0.2, D - 0.1, x, H / 2, 0);
-  // Screen doors (frosted strips) on the bus side, one per berth.
-  for (const x of [-3.8, 0, 3.8]) f.box(1.6, 0.05, 0.05, x, 2.2, D / 2 + 0.03, 0x9aa4a8);
+  // Bus side: glass between the automatic sliding doors (one per berth, 1.6 m clear, shown
+  // open: the leaves slid behind the fixed panes), threshold strips at the doorways.
+  let x0 = -L / 2;
+  for (const [a, b] of SMART_DOORS) {
+    glass.box(a - x0 - 0.04, H - 0.2, 0.02, (x0 + a) / 2, H / 2, D / 2);
+    f.box(a - x0, 0.12, 0.1, (x0 + a) / 2, 0.06, D / 2, STEEL);
+    for (const e of [a, b]) f.box(0.07, H - 0.25, 0.09, e, (H - 0.25) / 2, D / 2, STEEL);
+    f.box(b - a, 0.02, 0.18, (a + b) / 2, 0.01, D / 2, 0x6a6e72);
+    f.box(b - a, 0.05, 0.05, (a + b) / 2, 2.2, D / 2 + 0.03, 0x9aa4a8);
+    // Open leaves parked behind the fixed glass on either side.
+    glass.box(0.78, H - 0.45, 0.02, a - 0.42, (H - 0.3) / 2, D / 2 - 0.07);
+    glass.box(0.78, H - 0.45, 0.02, b + 0.42, (H - 0.3) / 2, D / 2 - 0.07);
+    x0 = b;
+  }
+  glass.box(L / 2 - x0 - 0.04, H - 0.2, 0.02, (x0 + L / 2) / 2, H / 2, D / 2);
+  f.box(L / 2 - x0, 0.12, 0.1, (x0 + L / 2) / 2, 0.06, D / 2, STEEL);
   // Hanok roof: thin curved slab, ends lifted, wide eaves.
   const RL = L + 1.6;
   const RD = D + 1.4;

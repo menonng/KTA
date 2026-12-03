@@ -528,7 +528,7 @@ async function boot() {
     people.update(dt, px, py, pz, pv[3], pv[4], cv, yv, camera);
     mark('people');
 
-    const nextHours = (hours + dt / 60) % 24; // 1 real second = 1 game minute
+    const nextHours = (hours + dt / 120) % 24; // 2 real seconds = 1 game minute (48-minute day, as in the GTA series)
     if (nextHours < hours - 12) dayIndex = (dayIndex + 1) % 7;
     hours = nextHours;
     // Street crowd and traffic follow the hour (living population and traffic survey data).

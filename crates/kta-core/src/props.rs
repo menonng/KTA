@@ -941,6 +941,7 @@ impl Props {
                         // Ginkgo street tree (instanced model, yellow in late November).
                         let sc = tr.range(0.85, 1.15);
                         self.inst(M_TREE, [q[0], 0.1, q[1]], tr.range(0.0, 6.28), [sc, sc * tr.range(0.92, 1.12), sc]);
+                        self.obstacle(q, 0.0, 0.14 * sc, 0.14 * sc, 3.0);
                         // Tree guard grate
                         self.bx([q[0], 0.0, q[1]], yaw_of(dir), [1.2, 0.1, 1.2], rgb(0x3b3b3b));
                     }
@@ -957,6 +958,7 @@ impl Props {
                         }
                         let inward = [-nrm[0], -nrm[1]];
                         self.cyl([q[0], 0.0, q[1]], 0.09, 8.2, 6, rgb(0x4a4f55));
+                        self.obstacle(q, yaw_of(inward), 0.1, 0.1, 8.0);
                         self.bx([q[0] + inward[0] * 0.9, 8.05, q[1] + inward[1] * 0.9], yaw_of(inward), [0.08, 0.1, 1.8], rgb(0x4a4f55));
                         let hp = [q[0] + inward[0] * 1.75, q[1] + inward[1] * 1.75];
                         self.bx([hp[0], 7.9, hp[1]], yaw_of(inward), [0.32, 0.12, 0.62], glow(0xfff1d0));
@@ -999,6 +1001,7 @@ impl Props {
                         continue;
                     }
                     self.cyl([q[0], 0.0, q[1]], 0.07, 4.2, 6, rgb(0x2f3438));
+                    self.obstacle(q, 0.0, 0.08, 0.08, 4.0);
                     self.ico([q[0], 4.4, q[1]], 0.0, [0.5, 0.5, 0.5], glow(0xffe2b0));
                     self.lamps.extend_from_slice(&[q[0], q[1]]);
                 }
@@ -1151,6 +1154,8 @@ impl Props {
             let sc = 0.82 + t.size as f32 / 255.0 * 0.4;
             let model = M_TREE + t.species.min(crate::data::species::COUNT - 1);
             self.inst(model, [p[0], 0.0, p[1]], tr.range(0.0, 6.28), [sc, sc * tr.range(0.92, 1.1), sc]);
+            // Trunk: about 25-35 cm across at chest height on these street trees.
+            self.obstacle(p, 0.0, 0.14 * sc, 0.14 * sc, 3.0);
             if main {
                 // 가로수 보호판: square cast-iron grate flush with the pavement.
                 let yaw = ctx.road_dir(p).map_or(0.0, yaw_of);
@@ -1186,8 +1191,18 @@ impl Props {
                     // Tactile line along the platform edge, dots at each berth door.
                     self.tactile.extend_from_slice(&[edge[0] - face[0] * 0.45, 0.0, edge[1] - face[1] * 0.45, yaw_of(along), 0.3, hl * 2.0 - 1.0, TACTILE_LINES]);
                     if smart {
-                        self.inst(M_SMART_SHELTER, [c[0] - face[0] * 0.2, ph, c[1] - face[1] * 0.2], s.yaw, [1.0, 1.0, 1.0]);
-                        self.obstacle([c[0] - face[0] * 0.2, c[1] - face[1] * 0.2], s.yaw, 6.2, 1.2, 3.2);
+                        let sc = [c[0] - face[0] * 0.2, c[1] - face[1] * 0.2];
+                        self.inst(M_SMART_SHELTER, [sc[0], ph, sc[1]], s.yaw, [1.0, 1.0, 1.0]);
+                        // Walls, not a block: the waiting room is entered through its three
+                        // open sliding doors on the bus side (streetkit SMART_DOORS).
+                        let at = |lx: f32, lz: f32| [sc[0] + along[0] * lx + face[0] * lz, sc[1] + along[1] * lx + face[1] * lz];
+                        self.obstacle(at(0.0, -1.2), s.yaw, 6.0, 0.06, 3.2);
+                        for ex in [-6.0f32, 6.0] {
+                            self.obstacle(at(ex, 0.0), s.yaw, 0.06, 1.2, 3.2);
+                        }
+                        for (a, b) in [(-6.0f32, -4.6f32), (-3.0, -0.8), (0.8, 3.0), (4.6, 6.0)] {
+                            self.obstacle(at((a + b) * 0.5, 1.2), s.yaw, (b - a) * 0.5, 0.06, 3.2);
+                        }
                     } else {
                         self.inst(M_SHELTER, [c[0] - face[0] * 0.35, ph, c[1] - face[1] * 0.35], s.yaw, [1.0, 1.0, 1.0]);
                         self.obstacle([c[0] - face[0] * 0.9, c[1] - face[1] * 0.9], s.yaw, 3.9, 0.12, 2.6);
@@ -1208,7 +1223,7 @@ impl Props {
                         continue;
                     }
                     self.inst(M_STOP_POLE, [c[0], 0.0, c[1]], s.yaw, [1.0, 1.0, 1.0]);
-                    self.obstacle(c, s.yaw, 0.12, 0.12, 3.0);
+                    self.obstacle(c, s.yaw, 0.07, 0.07, 3.0);
                     let pad = [c[0] + along[0] * 0.8, c[1] + along[1] * 0.8];
                     self.tactile.extend_from_slice(&[pad[0], 0.0, pad[1], s.yaw, 0.6, 0.6, TACTILE_DOTS]);
                 }
@@ -1263,7 +1278,7 @@ impl Props {
                     let pp = [c[0] + out[0] * (half_w + 1.7) + az[0] * (half_l + 1.3), c[1] + out[1] * (half_w + 1.7) + az[1] * (half_l + 1.3)];
                     if !ctx.in_building(pp, 1.0) && g.height(pp) > crate::kerb::KERB_H - 0.01 {
                         self.inst(M_PARASOL, [pp[0], 0.0, pp[1]], rng.range(0.0, 6.28), [1.0, 1.0, 1.0]);
-                        self.obstacle(pp, 0.0, 0.25, 0.25, 3.0);
+                        self.obstacle(pp, 0.0, 0.16, 0.16, 3.0);
                     }
                 }
             }

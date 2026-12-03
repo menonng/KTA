@@ -228,8 +228,9 @@ impl Player {
             mv[1] -= right[1];
         }
         let l = (mv[0] * mv[0] + mv[1] * mv[1]).sqrt();
-        // Natural paces of the walk and run clips (no hurried steps): 1.55 m/s walk, 3.6 m/s run.
-        let speed = if bits & input::RUN != 0 { 3.6 } else { 1.55 };
+        // Walk at an unhurried city pace (Seoul pedestrians average about 1.3 m/s; the player a
+        // little brisker), run 3.4 m/s. The clips are played back to match, so no foot slide.
+        let speed = if bits & input::RUN != 0 { 3.4 } else { 1.4 };
         let target = if l > 1e-4 { [mv[0] / l * speed, mv[1] / l * speed] } else { [0.0, 0.0] };
         let k = (dt * 10.0).min(1.0);
         self.vel[0] += (target[0] - self.vel[0]) * k;
@@ -237,7 +238,7 @@ impl Player {
         let mut p = [self.state[0], self.state[2]];
         p[0] += self.vel[0] * dt;
         p[1] += self.vel[1] * dt;
-        grid.resolve(&mut p, 0.32);
+        grid.resolve(&mut p, crate::sim::BODY_R);
         self.state[0] = p[0];
         self.state[2] = p[1];
         let sp = (self.vel[0] * self.vel[0] + self.vel[1] * self.vel[1]).sqrt();
@@ -272,6 +273,8 @@ pub struct Crowd {
 
 /// Position written for pedestrians not out right now (far from everything).
 pub const PARKED: f32 = 1.0e6;
+/// Collision radius of the player's body (half the model's shoulder width plus clothing).
+pub const BODY_R: f32 = 0.27;
 
 /// Pedestrians farther than this from the player are moved back near them.
 const RECYCLE: f32 = 190.0;
@@ -327,7 +330,7 @@ impl Crowd {
                     seg: (rng(&mut s) * segs as f32) as usize % segs,
                     t: rng(&mut s),
                     dir: if rng(&mut s) < 0.5 { 1.0 } else { -1.0 },
-                    speed: 1.0 + rng(&mut s) * 0.6,
+                    speed: 0.95 + rng(&mut s) * 0.45, // 0.95-1.4 m/s (mean about 1.2)
                     lateral,
                     phase: rng(&mut s) * 10.0,
                     dodge: 0.0,

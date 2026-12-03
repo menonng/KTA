@@ -67,7 +67,9 @@ impl World {
 
     /// Solid moving things: vehicles (oriented boxes) and pedestrians (circles).
     fn push_out_of_movers(&mut self) {
-        const R: f32 = 0.32;
+        // Body radius: half the shoulder width of the player model plus clothing (0.27 m);
+        // pedestrians 0.24 m.
+        const R: f32 = crate::sim::BODY_R;
         let mut p = [self.player.state[0], self.player.state[2]];
         for b in self.movers.chunks(5) {
             let (sn, cs) = b[2].sin_cos();
@@ -86,7 +88,7 @@ impl World {
         for i in 0..c.len() / 4 {
             let d = [p[0] - c[i * 4], p[1] - c[i * 4 + 1]];
             let l2 = d[0] * d[0] + d[1] * d[1];
-            let r = R + 0.26;
+            let r = R + 0.24;
             if l2 < r * r && l2 > 1e-6 {
                 let l = l2.sqrt();
                 p = [c[i * 4] + d[0] / l * r, c[i * 4 + 1] + d[1] / l * r];
@@ -103,7 +105,7 @@ impl World {
         self.player.state[0] = x;
         self.player.state[2] = z;
         let mut p = [x, z];
-        self.grid.resolve(&mut p, 0.32);
+        self.grid.resolve(&mut p, crate::sim::BODY_R);
         self.player.state[0] = p[0];
         self.player.state[2] = p[1];
     }
@@ -134,7 +136,7 @@ impl World {
                         // Out of the open end of a street stair: back on the street.
                         self.underground = false;
                         let mut q = p;
-                        self.grid.resolve(&mut q, 0.32);
+                        self.grid.resolve(&mut q, crate::sim::BODY_R);
                         self.player.state[0] = q[0];
                         self.player.state[2] = q[1];
                     }

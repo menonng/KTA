@@ -226,7 +226,8 @@ export class Environment {
     u.cloudCoverage.value = look.cloud;
     u.cloudDensity.value = look.cloudDensity;
     u.cloudScale.value = 0.00022;
-    u.cloudSpeed.value = 0.00003;
+    // Drift and evolve slowly: the sky clock runs on real seconds, clouds at about wind speed.
+    u.cloudSpeed.value = 0.000005;
     u.cloudElevation.value = this.weather === 'clear' ? 0.45 : 0.75;
     u.time.value = this.time * 60;
     u.uNight.value = night;
