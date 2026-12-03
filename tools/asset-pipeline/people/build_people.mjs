@@ -823,7 +823,7 @@ function buildVariant(name, spec) {
   // Without a coat: body v 1/3..1, head u 0..1/2 v 0..1/3, hair u 1/2..1 v 0..1/3.
   const Sx = spec.tex;
   // Extra page strip above the body page: legs donor texture (S/2 x S/2, left half) and/or coat.
-  const P = spec.legs ? Sx / 2 : spec.padding ? Sx / 4 : 0;
+  const P = spec.legs || spec.padding ? Sx / 2 : 0;
   const Hx = Sx * 1.5 + P;
   for (const v of verts) {
     if (v.coat) {
@@ -1364,7 +1364,7 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
   }
 
   // ---------------------------------------------------------------- atlas
-  const P = spec.legs ? S / 2 : spec.padding ? S / 4 : 0;
+  const P = spec.legs || spec.padding ? S / 2 : 0;
   const W = S, H = (S * 3) / 2 + P;
   const colour = new Uint8Array(W * H * 4);
   const normal = new Uint8Array(W * H * 4);
