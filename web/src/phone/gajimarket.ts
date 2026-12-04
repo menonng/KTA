@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import type { Lane } from '../render/traffic';
 import type { Phone, PhoneApp } from './phone';
+import type { Walker } from '../render/humans';
 
 type Cat = 'digital' | 'furniture' | 'clothes' | 'books' | 'bike' | 'music' | 'ticket' | 'plant' | 'home' | 'free';
 
@@ -30,6 +31,8 @@ interface Listing {
   chats: number;
   liked?: boolean;
   sold?: boolean;
+  /** Taken without paying. */
+  stolen?: boolean;
   /** Request to buy (삽니다) instead of an offer. */
   wanted?: boolean;
 }
@@ -72,6 +75,13 @@ export function dongAt(x: number, z: number): string {
   return '서교동';
 }
 
+const SHOUTS = ['도둑이야!! 저 사람 잡아주세요!!', '야!! 돈 내놔!!', '가지런 지수 0도로 만들어 줄 거야!!', '경찰 부를 거예요!!'];
+/** Turn angle `a` towards `b` by at most `k` (rad). */
+const turn = (a: number, b: number, k: number) => {
+  let d = b - a;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  return a + Math.max(-k, Math.min(k, d));
+};
 const won = (n: number) => (n === 0 ? '나눔' : `${n.toLocaleString('ko-KR')}원`);
 const ago = (m: number) => (m < 60 ? `${Math.max(1, Math.round(m))}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${Math.round(m / 1440)}일 전`);
 const dist = (d: number) => (d < 1000 ? `${Math.round(d / 10) * 10}m` : `${(d / 1000).toFixed(1)}km`);
@@ -107,6 +117,8 @@ export interface MarketDeps {
   pay: (n: number) => void;
   toast: (t: string, ms?: number) => void;
   setWaypoint: (p: { x: number; z: number } | null) => void;
+  /** Raise the wanted level (★) for a crime. */
+  report: (stars: number, why: string) => void;
 }
 
 export class GajiMarket implements PhoneApp {
@@ -125,6 +137,9 @@ export class GajiMarket implements PhoneApp {
   private marker: THREE.Group;
   private bought: Listing[] = [];
   private clock = 0;
+  /** The other party of a deal: a person waiting at the spot, then chasing a thief or walking off. */
+  private trader: (Walker & { mode: 'wait' | 'chase' | 'leave'; t: number; l: Listing }) | null = null;
+  private offered = false;
 
   constructor(private d: MarketDeps) {
     this.generate();
@@ -199,22 +214,96 @@ export class GajiMarket implements PhoneApp {
     this.pz = pz;
     this.clock += dt;
     for (const l of this.list) l.ago += dt / 60;
+    this.updateTrader(dt, px, pz);
     if (!this.deal) return;
     const m = this.marker;
     m.position.set(this.deal.x, 0, this.deal.z);
     m.children[0].scale.setScalar(1 + 0.05 * Math.sin(this.clock * 4));
-    if (Math.hypot(px - this.deal.x, pz - this.deal.z) < 1.6) this.complete();
+    const near = Math.hypot(px - this.deal.x, pz - this.deal.z) < 2.4;
+    if (near && !this.offered) {
+      this.offered = true;
+      const l = this.deal;
+      this.d.toast(l.wanted ? `${l.seller}님: "가져오셨어요?" · E 건네주기` : `${l.seller}님: "${l.title} 여기요~" · E 결제하고 받기 · G 들고 튀기`, 4000);
+    } else if (!near) this.offered = false;
+  }
+
+  /** The trader: faces the player while waiting, sprints after a thief, then walks off and leaves. */
+  private updateTrader(dt: number, px: number, pz: number) {
+    const w = this.trader;
+    if (!w) return;
+    w.t += dt;
+    const dx = px - w.x, dz = pz - w.z;
+    const d = Math.hypot(dx, dz);
+    let vx = 0, vz = 0;
+    if (w.mode === 'wait') {
+      w.v = 0;
+      if (d < 25) w.yaw = turn(w.yaw, Math.atan2(dx, dz), dt * 4);
+    } else if (w.mode === 'chase') {
+      // Chases the thief at a hard run; gives up after a while or when far behind.
+      w.v = 4.6;
+      w.yaw = turn(w.yaw, Math.atan2(dx, dz), dt * 6);
+      if (d < 1.0) w.v = 0;
+      if (w.t > 14 || d > 45) {
+        w.mode = 'leave';
+        w.t = 0;
+        this.d.toast(`${w.l.seller}님: "헉헉... 신고할 거예요!!"`, 2500);
+      } else if (Math.floor(w.t / 3.5) !== Math.floor((w.t - dt) / 3.5)) {
+        this.d.toast(`${w.l.seller}님: "${SHOUTS[Math.floor(w.t / 3.5) % SHOUTS.length]}"`, 1800);
+      }
+    } else {
+      w.v = 1.3;
+      if (d < 4) w.yaw = turn(w.yaw, Math.atan2(-dx, -dz), dt * 3);
+      if (w.t > 25 || d > 120) this.trader = null;
+    }
+    if (!this.trader) return;
+    vx = Math.sin(w.yaw) * w.v;
+    vz = Math.cos(w.yaw) * w.v;
+    const r = this.d.game.resolve_circle(w.x + vx * dt, w.z + vz * dt, 0.3);
+    w.x = r[0];
+    w.z = r[1];
+    w.y = this.d.game.ground_y(w.x, w.z);
+  }
+
+  /** People on foot to draw (the trader). */
+  walkers(): Walker[] {
+    return this.trader ? [this.trader] : [];
+  }
+
+  /** E: pay and take the item (or hand it over), G: grab it and run. */
+  key(code: string) {
+    const l = this.deal;
+    if (!l || !this.trader || Math.hypot(this.px - this.trader.x, this.pz - this.trader.z) > 3.5) return false;
+    if (code === 'KeyE') {
+      this.complete();
+      return true;
+    }
+    if (code === 'KeyG' && !l.wanted) {
+      // 먹튀: the item is the player's, the seller gives chase and the theft is reported.
+      l.sold = true;
+      l.stolen = true;
+      this.bought.push(l);
+      this.deal = null;
+      this.marker.visible = false;
+      this.d.setWaypoint(null);
+      this.trader.mode = 'chase';
+      this.trader.t = 0;
+      this.d.toast(`${l.title} 들고 튀었습니다! ${l.seller}님: "야!! 거기 서!!"`, 2600);
+      this.d.report(1, '중고거래 절도');
+      if (this.el) this.render();
+      return true;
+    }
+    return false;
   }
 
   private complete() {
     const l = this.deal!;
     if (!l.wanted && this.d.money() < l.price) {
-      this.d.toast(`잔액이 부족합니다 (${won(l.price)})`, 2500);
-      // Step back out of the marker before trying again.
-      this.deal = null;
-      this.marker.visible = false;
-      this.d.setWaypoint(null);
+      this.d.toast(`잔액이 부족합니다 (${won(l.price - this.d.money())} 모자람) · G 들고 튀기`, 2800);
       return;
+    }
+    if (this.trader) {
+      this.trader.mode = 'leave';
+      this.trader.t = 0;
     }
     if (l.wanted) this.d.pay(-l.price);
     else this.d.pay(l.price);
@@ -252,6 +341,7 @@ export class GajiMarket implements PhoneApp {
         } else if (k === 'meet') return this.meet(this.item(Number(id)));
         else if (k === 'cancel') {
           this.deal = null;
+          if (this.trader) this.trader.mode = 'leave';
           this.marker.visible = false;
           this.d.setWaypoint(null);
         } else this.view = (id !== undefined ? { k, id: Number(id) } : { k }) as typeof this.view;
@@ -306,11 +396,11 @@ export class GajiMarket implements PhoneApp {
     return `<header class="gm-head gm-back"><button data-go="item:${l.id}">‹</button><b>${l.seller}</b><small class="gm-sub">가지런 ${l.temp.toFixed(1)}</small></header>
       <div class="gm-chatitem">${thumb(l.cat)}<span><b>${l.title}</b><strong>${won(l.price)}</strong></span></div>
       <div class="gm-chat">${msgs.join('')}${active ? '<p class="gm-sys">약속을 잡았어요. 보라색 표시로 가면 거래가 돼요.</p>' : ''}</div>
-      <footer class="gm-foot">${l.sold ? '<span class="gm-sold">거래완료</span>' : active ? '<button class="gm-cta ghost" data-go="cancel">약속 취소</button>' : !l.wanted && l.price > this.d.money() ? `<span class="gm-sold wide">잔액이 부족해요 · ${won(l.price - this.d.money())} 더 필요</span>` : `<button class="gm-cta wide" data-go="meet:${l.id}">거래 약속 잡기 · ${dist(Math.hypot(l.x - this.px, l.z - this.pz))}</button>`}</footer>`;
+      <footer class="gm-foot">${l.sold ? '<span class="gm-sold">거래완료</span>' : active ? '<button class="gm-cta ghost" data-go="cancel">약속 취소</button>' : `<button class="gm-cta wide" data-go="meet:${l.id}">거래 약속 잡기 · ${dist(Math.hypot(l.x - this.px, l.z - this.pz))}</button>`}</footer>`;
   }
 
   private mineHtml() {
-    const rows = this.bought.map((l) => `<div class="gm-row">${thumb(l.cat)}<span class="gm-info"><b>${l.title}</b><small>${l.seller} · 거래완료</small><strong>${won(l.price)}</strong></span></div>`).join('');
+    const rows = this.bought.map((l) => `<div class="gm-row">${thumb(l.cat)}<span class="gm-info"><b>${l.title}</b><small>${l.seller} · ${l.stolen ? '먹튀' : '거래완료'}</small><strong>${won(l.price)}</strong></span></div>`).join('');
     const liked = this.list.filter((l) => l.liked && !l.sold).map((l) => `<button class="gm-row" data-go="item:${l.id}">${thumb(l.cat)}<span class="gm-info"><b>${l.title}</b><small>${dongAt(l.x, l.z)}</small><strong>${won(l.price)}</strong></span></button>`).join('');
     return `<header class="gm-head"><span class="gm-logo">${EGGPLANT}</span><b>나의 가지</b></header>
       <div class="gm-list"><div class="gm-wallet">가지페이 잔액 <b>${won(this.d.money())}</b></div>
@@ -320,6 +410,9 @@ export class GajiMarket implements PhoneApp {
 
   private meet(l: Listing) {
     this.deal = l;
+    this.offered = false;
+    // The other party is already there, waiting by the spot.
+    this.trader = { x: l.x + 0.6, y: this.d.game.ground_y(l.x + 0.6, l.z), z: l.z, yaw: 0, v: 0, u: 0, seed: (l.id * 0.6180339) % 1, scale: 1, civ: true, mode: 'wait', t: 0, l };
     this.marker.visible = true;
     this.marker.position.set(l.x, 0, l.z);
     this.d.setWaypoint({ x: l.x, z: l.z });

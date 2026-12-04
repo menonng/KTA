@@ -217,6 +217,7 @@ async function boot() {
     pay: (n) => (play.money -= n),
     toast: (t, ms) => hud.toast(t, ms),
     setWaypoint: (p) => hud.setWaypoint(p),
+    report: (n, why) => play.crime(n, why),
   });
   phone.add(market);
   phone.onToggle = (open) => {
@@ -301,6 +302,7 @@ async function boot() {
     if (code === 'KeyM' || (code === 'Escape' && wmap.open)) wmap.toggle(pv[0], pv[2], pv[3]);
     if (code === 'KeyN') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
     if (code === 'KeyB') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
+    if ((code === 'KeyE' || code === 'KeyG') && onFoot) market.key(code);
     if (code === 'KeyF' && !wmap.open) play.use(pv[0], pv[2], cv);
     if (code === 'F3') {
       fstats.reset();
@@ -725,7 +727,7 @@ async function boot() {
     if (!noTraffic && !trafficFrozen) traffic.update(dt, px, pz, cv);
     const drawn = [...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()];
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, play.walkers(), camera);
+    people.addWalkers(dt, [...play.walkers(), ...market.walkers()], camera);
     people.addRiders(dt, riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf), camera);
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);

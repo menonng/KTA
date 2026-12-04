@@ -489,6 +489,8 @@ export interface Walker {
   u: number;
   seed: number;
   scale: number;
+  /** A civilian (가지마켓 trader) rather than a police officer. */
+  civ?: boolean;
 }
 
 export class People {
@@ -734,8 +736,15 @@ export class People {
    */
   addWalkers(dt: number, list: readonly Walker[], camera: THREE.Camera) {
     for (const w of list) {
-      if (!this.uniformed.length) break;
-      const layer = this.layers[this.uniformed[Math.floor(w.seed * 9973) % this.uniformed.length]];
+      let layer: HumanLayer;
+      if (w.civ) {
+        const civs = this.layers.filter((l, i) => !this.uniformed.includes(i) && l.kind.ready && l.kind.style !== 'child');
+        if (!civs.length) continue;
+        layer = civs[Math.floor(w.seed * 9973) % civs.length];
+      } else {
+        if (!this.uniformed.length) continue;
+        layer = this.layers[this.uniformed[Math.floor(w.seed * 9973) % this.uniformed.length]];
+      }
       const k = layer.kind;
       const walk = k.walks[0];
       const wMove = smooth(0.08, 0.6, w.v);
@@ -754,7 +763,7 @@ export class People {
         bl = wMove;
       } else [a, b, bl] = layer.rows(walk, w.u);
       const d = Math.hypot(w.x - camera.position.x, w.z - camera.position.z);
-      layer.add(d < 14 ? 0 : d < 40 ? 1 : 2, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, 1 + POLICE_FLAG);
+      layer.add(d < 14 ? 0 : d < 40 ? 1 : 2, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, w.civ ? 1 : 1 + POLICE_FLAG);
       this.visible++;
     }
   }

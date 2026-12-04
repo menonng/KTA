@@ -126,7 +126,7 @@ export class Play {
   }
 
   // ------------------------------------------------------------------ crimes
-  private crime(stars: number, why: string) {
+  crime(stars: number, why: string) {
     const before = this.stars;
     this.stars = Math.min(5, Math.max(this.stars, Math.min(5, this.stars + stars)));
     this.unseen = 0;
