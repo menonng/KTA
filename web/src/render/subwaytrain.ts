@@ -85,7 +85,7 @@ function interior(g: CanvasRenderingContext2D, x: number, y: number, w: number, 
 }
 
 /** Car side (one 19.5 m x 3.25 m face): corrugated stainless, green band, windows, door openings. */
-function sideTex(emissive: boolean) {
+function sideTex(emissive: boolean, band = '#2f9a48') {
   const W = 1024, H = 192;
   const px = W / BODY_L, py = H / BODY_H;
   return canvasTex(W, H, (g) => {
@@ -111,7 +111,7 @@ function sideTex(emissive: boolean) {
       g.fillStyle = '#4b4f54';
       g.fillRect(0, H - 8, W, 8);
       // the Line 2 green band at waist height and a thin one under the roof
-      g.fillStyle = '#2f9a48';
+      g.fillStyle = band;
       g.fillRect(0, H * 0.6, W, 10);
       g.fillRect(0, 9, W, 4);
     }
@@ -195,7 +195,7 @@ function leafTex() {
 }
 
 /** Cab front: black windscreen band, LED destination, headlights, gangway door. */
-function cabTex(emissive: boolean) {
+function cabTex(emissive: boolean, band = '#2f9a48', led = '2  순환') {
   return canvasTex(256, 256, (g) => {
     g.fillStyle = emissive ? '#000' : '#c3c7cb';
     g.fillRect(0, 0, 256, 256);
@@ -209,7 +209,7 @@ function cabTex(emissive: boolean) {
       g.fill();
       g.fillStyle = 'rgba(255,255,255,0.08)';
       g.fillRect(40, 46, 60, 76);
-      g.fillStyle = '#2f9a48';
+      g.fillStyle = band;
       g.fillRect(0, 150, 256, 14);
       // gangway door outline in the middle
       g.strokeStyle = '#7b8086';
@@ -221,7 +221,7 @@ function cabTex(emissive: boolean) {
     // destination LED and headlights / tail lamps
     g.fillStyle = emissive ? '#ffb640' : '#3a2a10';
     g.font = 'bold 18px sans-serif';
-    g.fillText('2  순환', 88, 70);
+    g.fillText(led, 128 - g.measureText(led).width / 2, 70);
     g.fillStyle = emissive ? '#fffbe8' : '#d8d6cc';
     for (const x of [30, 214]) {
       g.beginPath();
@@ -303,6 +303,9 @@ export interface TrainEvent {
   k: 'trainIn' | 'trainOut' | 'doorOpen' | 'doorClose';
   /** Track: 0 inner circle (+1 side), 1 outer circle. */
   i: number;
+  /** Platform centre (filled by station.ts, for distance fall-off). */
+  x?: number;
+  z?: number;
 }
 
 export class Trains {
@@ -330,18 +333,19 @@ export class Trains {
     private toWorld: ToWorld,
     private yP: number,
     private track: number,
+    livery: { band: string; led: string } = { band: '#2f9a48', led: '2  순환' },
   ) {
     this.group.name = 'trains';
     this.ncar = Math.floor((2 * plat.hz) / CAR);
     this.stopZ = -plat.hz + this.ncar * CAR * 0.5;
-    const sideT = sideTex(false), sideE = sideTex(true);
+    const sideT = sideTex(false, livery.band), sideE = sideTex(true, livery.band);
     const side = new THREE.MeshStandardMaterial({ map: sideT, emissiveMap: sideE, emissive: new THREE.Color(0.85, 0.83, 0.76), roughness: 0.32, metalness: 0.55 });
     const roof = new THREE.MeshStandardMaterial({ map: roofTex(), roughness: 0.7 });
     const under = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.8 });
     const gang = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.9, color: 0x777777 });
     const body = new THREE.BoxGeometry(BODY_W, BODY_H, BODY_L);
     this.bodies = new THREE.InstancedMesh(body, [side, side, roof, under, gang, gang], 2 * this.ncar);
-    const cab = new THREE.MeshStandardMaterial({ map: cabTex(false), emissiveMap: cabTex(true), emissive: new THREE.Color(1, 1, 1), roughness: 0.35, metalness: 0.4 });
+    const cab = new THREE.MeshStandardMaterial({ map: cabTex(false, livery.band, livery.led), emissiveMap: cabTex(true, livery.band, livery.led), emissive: new THREE.Color(1, 1, 1), roughness: 0.35, metalness: 0.4 });
     this.cabs = new THREE.InstancedMesh(new THREE.BoxGeometry(BODY_W - 0.06, BODY_H - 0.1, 0.4), [side, side, roof, under, cab, gang], 4);
     this.bogies = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.75, 2.6), under, 4 * this.ncar);
     const leaf = new THREE.MeshStandardMaterial({ map: leafTex(), roughness: 0.35, metalness: 0.5 });

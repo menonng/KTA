@@ -13,10 +13,12 @@ import type { Game } from '../wasm/kta_wasm.js';
 import { ENT, brushedTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
-import { furnish } from './stationkit';
+import { furnish, AREX, GJ } from './stationkit';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
-const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4;
+const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
+/** Transfer passage half width (subway.rs TRANSFER_HALF_W). */
+const TRANSFER_HW = 3.5;
 const Y_CONCOURSE = -5.6, Y_PLATFORM = -11.8, H_PLATFORM = 4.4;
 // Track centre: the car side runs ~0.3 m outside the screen doors, as on the real line.
 const TRACK_OFFSET = 6.85;
@@ -90,7 +92,7 @@ function graniteTex(base: [number, number, number], seed: number) {
 }
 
 /** Enamel wall panels (texture spans 2.4 m wide x 3.2 m tall): pale panels over a darker dado. */
-function wallTex() {
+function wallTex(band = LINE2) {
   return canvasTex(512, 683, (g) => {
     const r = rng(7);
     const H = 683, dado = H - (0.9 / 3.2) * H;
@@ -101,7 +103,7 @@ function wallTex() {
     }
     g.fillStyle = '#6f7275';
     g.fillRect(0, dado, 512, H - dado);
-    g.fillStyle = LINE2;
+    g.fillStyle = band;
     g.fillRect(0, dado - 14, 512, 10);
     g.strokeStyle = 'rgba(90,90,88,0.6)';
     g.lineWidth = 2;
@@ -121,6 +123,29 @@ function ceilingTex(emissive: boolean) {
     }
     g.fillStyle = emissive ? '#fff' : '#f4f6f6';
     g.fillRect(118, 0, 20, 256);
+  });
+}
+
+/** Rolling shutter (texture spans the 3.6 m x 2.8 m door): galvanised slats, bottom rail, lock. */
+function shutterTex() {
+  return canvasTex(512, 400, (g) => {
+    const r = rng(23);
+    g.fillStyle = '#a9adb0';
+    g.fillRect(0, 0, 512, 400);
+    for (let y = 0; y < 400; y += 12) {
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.fillRect(0, y, 512, 3);
+      g.fillStyle = 'rgba(40,44,48,0.45)';
+      g.fillRect(0, y + 9, 512, 3);
+    }
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = `rgba(${r() < 0.5 ? '80,70,60' : '30,30,30'},${r() * 0.12})`;
+      g.fillRect(r() * 512, r() * 400, 2 + r() * 30, 1 + r() * 3);
+    }
+    g.fillStyle = '#55595c';
+    g.fillRect(0, 380, 512, 20);
+    g.fillStyle = '#2b2d2f';
+    g.fillRect(244, 360, 24, 14);
   });
 }
 
@@ -242,8 +267,20 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const station: Station = { group, holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {} };
   if (!spaces.length) return station;
 
-  const plat = spaces.find((s) => s.kind === PLATFORM)!;
-  const conc = spaces.find((s) => s.kind === CONCOURSE)!;
+  const plats = spaces.filter((s) => s.kind === PLATFORM);
+  const concs = spaces.filter((s) => s.kind === CONCOURSE);
+  const plat = plats[0], conc = concs[0];
+  // Line of each platform (F_STATION at its centre): 2, or 31 / 30 for the AREX hall.
+  const lineOf = (s: Rect) => {
+    let best = 2, bd = Infinity;
+    for (let i = 0; i < F.length; i += 7) {
+      if (F[i] !== F_STATION) continue;
+      const d = Math.hypot(F[i + 1] - s.cx, F[i + 3] - s.cz);
+      if (d < bd) { bd = d; best = F[i + 5]; }
+    }
+    return best;
+  };
+  const nearest = <T extends Rect>(list: T[], x: number, z: number) => list.reduce((a, b) => (Math.hypot(b.cx - x, b.cz - z) < Math.hypot(a.cx - x, a.cz - z) ? b : a));
   station.platform = { x: plat.cx, z: plat.cz, yaw: plat.yaw };
   station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw };
   // A solid box in space s's frame: centre (lx, lz), half sizes, top height.
@@ -273,6 +310,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     floor: graniteTex([196, 192, 184], 3),
     plat: graniteTex([182, 180, 176], 5),
     wall: wallTex(),
+    wallA: wallTex(AREX),
     ceil: ceilingTex(false),
     ceilE: ceilingTex(true),
     bed: concreteTex(70, 11),
@@ -282,6 +320,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     floor: new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.35, metalness: 0 }),
     plat: new THREE.MeshStandardMaterial({ map: tex.plat, roughness: 0.4 }),
     wall: new THREE.MeshStandardMaterial({ map: tex.wall, roughness: 0.3 }),
+    wallA: new THREE.MeshStandardMaterial({ map: tex.wallA, roughness: 0.3 }),
     ceil: new THREE.MeshStandardMaterial({ map: tex.ceil, emissiveMap: tex.ceilE, emissive: new THREE.Color(1.0, 0.98, 0.94), emissiveIntensity: 2.2, roughness: 0.6, metalness: 0.2 }),
     slab: detail(new THREE.MeshStandardMaterial({ color: 0x9c9fa1, roughness: 0.8 }), { kind: 'concrete', scale: 1.2 }),
     // the track box is unlit in reality: keep it dark behind the screen-door glass
@@ -294,6 +333,9 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     nosing: new THREE.MeshStandardMaterial({ map: nosingTex(), roughness: 0.8 }),
     glass: new THREE.MeshStandardMaterial({ color: 0xa8c4c0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
     green: detail(new THREE.MeshStandardMaterial({ color: LINE2, roughness: 0.5 }), { kind: 'paint', scale: 2, amount: 0.6 }),
+    arex: detail(new THREE.MeshStandardMaterial({ color: AREX, roughness: 0.5 }), { kind: 'paint', scale: 2, amount: 0.6 }),
+    gj: detail(new THREE.MeshStandardMaterial({ color: GJ, roughness: 0.5 }), { kind: 'paint', scale: 2, amount: 0.6 }),
+    shutter: new THREE.MeshStandardMaterial({ map: shutterTex(), roughness: 0.55, metalness: 0.5 }),
     screen: detail(new THREE.MeshStandardMaterial({ color: 0x0e1a26, emissive: new THREE.Color(0.18, 0.42, 0.75), emissiveIntensity: 1.2, roughness: 0.2 }), { kind: 'plastic', scale: 6, amount: 0.5 }),
     void: new THREE.MeshBasicMaterial({ color: 0x050505 }),
   };
@@ -381,10 +423,13 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
 
   // ---------------------------------------------------------------- walls
   // Platform long edges are screen doors (drawn below), not walls.
-  const onPlatEdge = (x: number, z: number) => {
-    const [lx, lz] = toLocal(plat, x, z);
-    return Math.abs(Math.abs(lx) - plat.hx) < 0.05 && Math.abs(lz) <= plat.hz + 0.05;
-  };
+  // AREX hall finishes carry its blue band; Line 2 (and the transfer passage's Line 2 half) green.
+  const wallFor = (x: number, z: number) => (lineOf(nearest(plats, x, z)) === 2 ? B.wall : B.wallA);
+  const onPlatEdge = (x: number, z: number) =>
+    plats.some((p) => {
+      const [lx, lz] = toLocal(p, x, z);
+      return Math.abs(Math.abs(lx) - p.hx) < 0.05 && Math.abs(lz) <= p.hz + 0.05;
+    });
   const wallTop = (x: number, z: number, floor: number, clear: number, level: number) => {
     let top = floor + clear;
     if (level === 1) top = Math.min(top, Y_CONCOURSE); // platform stairs: the well's balustrade takes over above
@@ -395,6 +440,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
     if (level === 1 && onPlatEdge((x0 + x1) / 2, (z0 + z1) / 2)) continue;
     const len = Math.hypot(x1 - x0, z1 - z0);
+    const BW = wallFor((x0 + x1) / 2, (z0 + z1) / 2);
     const n = Math.max(1, Math.ceil(len / 1));
     let u = 0;
     for (let k = 0; k < n; k++) {
@@ -410,8 +456,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       // Panels hang from a fixed datum so the dado band stays level on ramps.
       const v = (y: number, f: number) => (y - f) / 3.2;
       // both faces (walls separate spaces; seen from either side)
-      B.wall.quad([a[0], fa, a[1]], [b[0], fb, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]], [u, v(fa, fa)], [u + du, v(fb, fb)], [u + du, v(tb, fb)], [u, v(ta, fa)]);
-      B.wall.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [u + du, 0], [u, 0], [u, v(ta, fa)], [u + du, v(tb, fb)]);
+      BW.quad([a[0], fa, a[1]], [b[0], fb, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]], [u, v(fa, fa)], [u + du, v(fb, fb)], [u + du, v(tb, fb)], [u, v(ta, fa)]);
+      BW.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [u + du, 0], [u, 0], [u, v(ta, fa)], [u + du, v(tb, fb)]);
       u += du;
     }
   }
@@ -436,8 +482,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   }
 
   // ---------------------------------------------------------------- platform: screen doors, tracks, tunnel
-  {
-    const s = plat;
+  for (const s of plats) {
+    const ln = lineOf(s);
     const len = 2 * s.hz;
     for (const side of [-1, 1]) {
       const ex = side * s.hx;
@@ -466,7 +512,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       }
       // header band over the doors, full length
       const [hx, hz] = toWorld(s, ex, 0);
-      B.green.box(hx, Y_PLATFORM + 2.75, hz, s.yaw, 0.2, 0.3, len);
+      // AREX hall: AREX on one track, Gyeongui-Jungang on the other
+      (ln === 2 ? B.green : side > 0 ? B.arex : B.gj).box(hx, Y_PLATFORM + 2.75, hz, s.yaw, 0.2, 0.3, len);
       B.slab.box(hx, Y_PLATFORM + 3.6, hz, s.yaw, 0.2, 1.4, len);
       // track bed, rails, tunnel wall and soffit
       const tc = side * TRACK_OFFSET;
@@ -505,20 +552,28 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       })) continue;
       for (const sx of [-2.6, 2.6]) {
         const [x, z] = toWorld(s, sx, lz);
-        B.wall.box(x, Y_PLATFORM + H_PLATFORM / 2, z, s.yaw, 0.6, H_PLATFORM, 0.6, tile);
+        wallFor(x, z).box(x, Y_PLATFORM + H_PLATFORM / 2, z, s.yaw, 0.6, H_PLATFORM, 0.6, tile);
         solid(s, 1, sx, lz, 0.32, 0.32, Y_PLATFORM + H_PLATFORM);
       }
     }
   }
 
-  // concourse columns
-  {
-    const s = conc;
+  const gateAt = (x: number, z: number) => {
+    for (let i = 0; i < F.length; i += 7) {
+      if (F[i] !== F_GATES) continue;
+      const r = { cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: F[i + 5] / 2, hz: 1.5 };
+      if (inRect(r, x, z, 0)) return true;
+    }
+    return false;
+  };
+  // concourse columns (the narrower AREX hall has one row down the middle)
+  for (const s of concs) {
+    const rows = s.hx > 9 ? [-5.5, 5.5] : [0];
     for (let lz = -s.hz + 8; lz < s.hz - 4; lz += 8) {
-      for (const sx of [-5.5, 5.5]) {
+      for (const sx of rows) {
         const [x, z] = toWorld(s, sx, lz);
-        if (inWell(x, z)) continue;
-        B.wall.box(x, Y_CONCOURSE + s.clear / 2, z, s.yaw, 0.7, s.clear, 0.7, tile);
+        if (inWell(x, z) || wells.some((w) => inRect(w, x, z, 1.0)) || gateAt(x, z)) continue;
+        wallFor(x, z).box(x, Y_CONCOURSE + s.clear / 2, z, s.yaw, 0.7, s.clear, 0.7, tile);
         solid(s, 0, sx, lz, 0.4, 0.4, Y_CONCOURSE + s.clear);
       }
     }
@@ -548,25 +603,45 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       signs.push(back);
     }
   };
-  const nameBoard = signTex(1024, 256, (g, w, h) => {
+  const nameBoardFor = (line: number) => signTex(1024, 256, (g, w, h) => {
     g.fillStyle = '#f4f4f2';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = LINE2;
-    g.beginPath();
-    g.arc(120, h / 2, 82, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#fff';
-    g.font = `bold 76px ${FONT}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('239', 120, h / 2 + 4);
+    // line badges: 239 (Line 2), or A03 (AREX) and K314 (Gyeongui-Jungang)
+    const badges: [string, string][] = line === 2 ? [[LINE2, '239']] : [[AREX, 'A03'], [GJ, 'K314']];
+    badges.forEach(([col, ref], i) => {
+      const bx = 110 + i * 150;
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(bx, h / 2, line === 2 ? 82 : 66, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.font = `bold ${ref.length > 3 ? 46 : 60}px ${FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(ref, bx, h / 2 + 4);
+    });
+    const tx = line === 2 ? 240 : 380;
     g.fillStyle = '#1b1c1d';
     g.textAlign = 'left';
-    g.font = `bold 108px ${FONT}`;
-    g.fillText('홍대입구', 240, h / 2 - 22);
-    g.font = `48px ${FONT}`;
+    g.font = `bold ${line === 2 ? 108 : 96}px ${FONT}`;
+    g.fillText('홍대입구', tx, h / 2 - 22);
+    g.font = `${line === 2 ? 48 : 40}px ${FONT}`;
     g.fillStyle = '#4a4c4e';
-    g.fillText('Hongik Univ.  弘大入口', 244, h / 2 + 70);
+    g.fillText('Hongik Univ.  弘大入口', tx + 4, h / 2 + 70);
+  });
+  const closedTex = signTex(512, 192, (g, w, h) => {
+    g.fillStyle = '#f4f4f2';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#c8281e';
+    g.fillRect(0, 0, w, 16);
+    g.fillStyle = '#1b1c1d';
+    g.font = `bold 56px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('출입 통제', w / 2, 64);
+    g.font = `30px ${FONT}`;
+    g.fillStyle = '#4a4c4e';
+    g.fillText('연결 통로 공사 중 · No entry', w / 2, 130);
   });
   const exitTex = new Map<number, THREE.Texture>();
   const exitBoard = (no: number) => {
@@ -591,24 +666,59 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
     return exitTex.get(no)!;
   };
-  const wayTex = signTex(1024, 192, (g, w, h) => {
+  const wayTexFor = (line: number) => signTex(1024, 192, (g, w, h) => {
     g.fillStyle = '#2b2d2f';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = LINE2;
-    g.beginPath();
-    g.arc(90, h / 2, 56, 0, Math.PI * 2);
-    g.fill();
+    const badges: [string, string][] = line === 2 ? [[LINE2, '2']] : [[AREX, 'A'], [GJ, '경의']];
+    badges.forEach(([col, t], i) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(90 + i * 110, h / 2, 50, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.font = `bold ${t.length > 1 ? 40 : 60}px ${FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(t, 90 + i * 110, h / 2 + 3);
+    });
+    const tx = line === 2 ? 180 : 290;
     g.fillStyle = '#fff';
-    g.font = `bold 64px ${FONT}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('2', 90, h / 2 + 3);
     g.textAlign = 'left';
-    g.font = `bold 70px ${FONT}`;
-    g.fillText('타는 곳  Platform', 180, h / 2 - 8);
+    g.font = `bold ${line === 2 ? 66 : 54}px ${FONT}`;
+    g.fillText('타는 곳  Platform', tx, h / 2 - 8);
+    const ex = Math.max(690, tx + g.measureText('타는 곳  Platform').width + 40);
     g.fillStyle = '#ffd23f';
-    g.font = `bold 52px ${FONT}`;
-    g.fillText('나가는 곳  Exit', 650, h / 2 + 4);
+    g.font = `bold ${line === 2 ? 48 : 42}px ${FONT}`;
+    g.fillText('나가는 곳  Exit', ex, h / 2 + 4);
+  });
+  /** Transfer passage boards: where the passage leads, an arrow and the line badges. */
+  const transferTex = (toArex: boolean) => signTex(1024, 192, (g, w, h) => {
+    g.fillStyle = '#2b2d2f';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffd23f';
+    g.font = `bold 60px ${FONT}`;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillText('↑', 40, h / 2);
+    const badges: [string, string][] = toArex ? [[AREX, 'A'], [GJ, '경의']] : [[LINE2, '2']];
+    badges.forEach(([col, t], i) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(150 + i * 110, h / 2, 48, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.font = `bold ${t.length > 1 ? 38 : 58}px ${FONT}`;
+      g.textAlign = 'center';
+      g.fillText(t, 150 + i * 110, h / 2 + 3);
+    });
+    g.fillStyle = '#fff';
+    g.textAlign = 'left';
+    g.font = `bold 56px ${FONT}`;
+    const tx = toArex ? 370 : 260;
+    g.fillText(toArex ? '공항철도 · 경의중앙선 갈아타는 곳' : '2호선 갈아타는 곳', tx, h / 2 - 22);
+    g.font = `34px ${FONT}`;
+    g.fillStyle = '#c8c8c8';
+    g.fillText(toArex ? 'Transfer to AREX · Gyeongui-Jungang Line' : 'Transfer to Line 2', tx + 2, h / 2 + 42);
   });
 
   for (let i = 0; i < F.length; i += 7) {
@@ -675,23 +785,61 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       }
     } else if (kind === F_STATION) {
       // name boards on the screen-door headers, both sides, every 20 m, facing the platform
-      for (let lz = -plat.hz + 10; lz < plat.hz; lz += 20) {
+      const p = nearest(plats, x, z);
+      const board = nameBoardFor(a === 2 ? 2 : 31);
+      for (let lz = -p.hz + 10; lz < p.hz; lz += 20) {
         for (const side of [-1, 1]) {
-          const [sx, sz] = toWorld(plat, side * (plat.hx - 0.12), lz);
-          signMesh(nameBoard, 2.4, 0.6, sx, Y_PLATFORM + 3.2, sz, plat.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), false);
+          const [sx, sz] = toWorld(p, side * (p.hx - 0.12), lz);
+          signMesh(board, 2.4, 0.6, sx, Y_PLATFORM + 3.2, sz, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), false);
         }
       }
       void b;
+    } else if (kind === F_SHUTTER) {
+      // Another station's exit: a rolling shutter closes the passage just past the landing.
+      B.shutter.box(x, y + 1.4, z, yaw, a, 2.8, 0.06);
+      B.dark.box(x, y + 2.9, z, yaw, a + 0.2, 0.3, 0.4);
+      signMesh(closedTex, 1.4, 0.5, x - Math.sin(yaw) * 0.05, y + 1.75, z - Math.cos(yaw) * 0.05, yaw + Math.PI, false);
     }
   }
-  // hanging way-finding boards over the concourse axis
-  for (const lz of [-30, -10, 10, 30]) {
-    const [x, z] = toWorld(conc, 0, lz);
-    signMesh(wayTex, 3.2, 0.6, x, Y_CONCOURSE + 2.6, z, conc.yaw);
+  // hanging way-finding boards over each concourse axis (every 20 m, clear of the gate lines)
+  const hang = (t: THREE.Texture, s: Rect & { clear: number }, lx: number, lz: number, yaw: number) => {
+    const [x, z] = toWorld(s, lx, lz);
+    signMesh(t, 3.2, 0.6, x, Y_CONCOURSE + 2.6, z, yaw);
     // Hung from the ceiling on two rods.
     for (const r of [-1.3, 1.3]) {
-      const [rx, rz] = toWorld(conc, r, lz);
-      B.steel.box(rx, Y_CONCOURSE + (2.9 + conc.clear) / 2, rz, conc.yaw, 0.03, conc.clear - 2.9, 0.03);
+      const [rx, rz] = [x + Math.cos(yaw) * r, z - Math.sin(yaw) * r];
+      B.steel.box(rx, Y_CONCOURSE + (2.9 + s.clear) / 2, rz, yaw, 0.03, s.clear - 2.9, 0.03);
+    }
+  };
+  for (const c of concs) {
+    const ln = lineOf(nearest(plats, c.cx, c.cz));
+    const t = wayTexFor(ln === 2 ? 2 : 31);
+    const zs = ln === 2 ? [-30, -10, 10, 30] : Array.from({ length: Math.floor((2 * c.hz - 20) / 20) + 1 }, (_, k) => -c.hz + 10 + k * 20);
+    for (const lz of zs) {
+      const [x, z] = toWorld(c, 0, lz);
+      if (gateAt(x, z)) continue;
+      hang(t, c, 0, lz, c.yaw);
+    }
+  }
+  // Transfer passage: boards every 25 m, each side reading towards the line it leads to.
+  {
+    const toA = transferTex(true), toL2 = transferTex(false);
+    const l2 = plats.find((p) => lineOf(p) === 2) ?? plat;
+    for (const c of spaces.filter((q) => q.kind === CORRIDOR && Math.abs(q.hx - TRANSFER_HW) < 0.01)) {
+      for (let lz = -c.hz + 8; lz < c.hz - 4; lz += 25) {
+        const [x, z] = toWorld(c, 0, lz);
+        // the face towards Line 2 reads "to AREX" and the other way round
+        const [, l2z] = toLocal(c, l2.cx, l2.cz);
+        const yaw = l2z < 0 ? c.yaw + Math.PI : c.yaw;
+        const [px, pz] = [x + Math.sin(yaw) * 0.03, z + Math.cos(yaw) * 0.03];
+        signMesh(toA, 3.2, 0.6, px, Y_CONCOURSE + 2.6, pz, yaw, false);
+        signMesh(toL2, 3.2, 0.6, x - Math.sin(yaw) * 0.03, Y_CONCOURSE + 2.6, z - Math.cos(yaw) * 0.03, yaw + Math.PI, false);
+        for (const r of [-1.3, 1.3]) {
+          const [rx, rz] = [x + Math.cos(c.yaw) * r, z - Math.sin(c.yaw) * r];
+          B.steel.box(rx, Y_CONCOURSE + (2.9 + c.clear) / 2, rz, c.yaw, 0.03, c.clear - 2.9, 0.03);
+        }
+        B.dark.box(x, Y_CONCOURSE + 2.6, z, yaw, 3.24, 0.64, 0.04);
+      }
     }
   }
 
@@ -706,19 +854,32 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   }
 
   // Adverts, maps, arrival boards, door numbers, benches, bins, stair LED strips (stationkit.ts).
-  const kit = furnish({
-    plat, conc, wells, toWorld,
-    stairs: spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR),
-    yPlatform: Y_PLATFORM, hPlatform: H_PLATFORM, yConcourse: Y_CONCOURSE,
-    steel: B.steel, dark: B.dark,
-    solid,
+  // One kit and one pair of trains per platform; each stair furnishes with its nearest platform.
+  const allStairs = spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR);
+  const kits = plats.map((p) => {
+    const ln = lineOf(p);
+    const c = concs.find((q) => inRect(q, p.cx, p.cz, 0)) ?? nearest(concs, p.cx, p.cz);
+    const k = furnish({
+      plat: p, conc: c, wells, toWorld,
+      stairs: allStairs.filter((st) => nearest(plats, st.cx, st.cz) === p),
+      yPlatform: Y_PLATFORM, hPlatform: H_PLATFORM, yConcourse: Y_CONCOURSE,
+      steel: B.steel, dark: B.dark,
+      solid, line: ln,
+      colRows: c.hx > 9 ? undefined : [0],
+      skip: gateAt,
+    });
+    for (const m of k.meshes) group.add(m);
+    const tr = new Trains(p, toWorld, Y_PLATFORM, TRACK_OFFSET, ln === 2 ? undefined : { band: AREX, led: 'A  공항철도' });
+    // the two halls run on their own timetables
+    if (ln !== 2) tr.t += 37;
+    group.add(tr.group);
+    return { k, tr };
   });
-  for (const m of kit.meshes) group.add(m);
-  const trains = new Trains(plat, toWorld, Y_PLATFORM, TRACK_OFFSET);
-  group.add(trains.group);
   station.setTrainTime = (t) => {
-    trains.t = t;
-    trains.update(0);
+    kits.forEach(({ tr }, i) => {
+      tr.t = t + i * 37;
+      tr.update(0);
+    });
   };
 
   // ---------------------------------------------------------------- meshes
@@ -740,10 +901,12 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // (main.ts dims the sun and sky there). A few point lights would cost every pixel: none.
   station.update = (dt, under) => {
     group.visible = true;
-    trains.update(dt);
-    kit.update(dt, trains.arriving);
-    station.events.push(...trains.events);
-    trains.events.length = 0;
+    kits.forEach(({ k, tr }, n) => {
+      tr.update(dt);
+      k.update(dt, tr.arriving);
+      for (const e of tr.events) station.events.push({ ...e, x: plats[n].cx, z: plats[n].cz });
+      tr.events.length = 0;
+    });
     void under;
   };
   return station;

@@ -876,7 +876,9 @@ async function boot() {
     station.update(dt, under);
     // Train sounds: heard on the platform, faintly from the concourse, not from the street.
     for (const e of station.events) {
-      const k = py < -9 ? 1 : under ? 0.3 : 0;
+      // the other hall's trains are 300 m away down the transfer passage: not heard
+      const far = e.x === undefined ? 0 : Math.hypot(e.x - px, (e.z ?? 0) - pz);
+      const k = (py < -9 ? 1 : under ? 0.3 : 0) * Math.max(0, Math.min(1, 1.6 - far / 120));
       if (k > 0) audio.event(e.k, k);
     }
     station.events.length = 0;

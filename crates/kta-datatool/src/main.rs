@@ -665,6 +665,21 @@ fn main() {
     // down towards the station (at the origin), and is slid sideways or along until it is clear
     // of buildings, carriageways and the other openings, with room to walk up to its open end.
     let mut entrances: Vec<Entrance> = Vec::new();
+    // Station nodes (any line) from the subway extract: each stair descends towards the station
+    // it belongs to, since the passage under it heads that way.
+    let station_nodes: Vec<P2> = {
+        let sp = std::path::Path::new(&args[1]).with_file_name(format!("{}_subway.json", args[3]));
+        std::fs::read_to_string(&sp)
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .map(|j| {
+                j["elements"]
+                    .as_array()
+                    .map(|a| a.iter().filter(|e| e["type"] == "node" && e["tags"]["railway"] == "station").map(|e| pr.p(e["lat"].as_f64().unwrap(), e["lon"].as_f64().unwrap())).collect())
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default()
+    };
     {
         use kta_core::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_WALL};
         let (hw, hl) = (ENT_HALF_W + ENT_WALL + 0.15, ENT_OPEN_LEN * 0.5 + ENT_WALL + 0.15);
@@ -688,6 +703,7 @@ fn main() {
             let blocked = |q: P2| near_b.iter().any(|b| point_in_polygon(q, b));
             let on_road = |q: P2| near_r.iter().any(|(a, b, w)| kta_core::geom::dist2(q, closest_on_segment(q, *a, *b).0) < w * w);
             let d = nearest_road_dir(p);
+            let home = station_nodes.iter().copied().min_by(|a, b| kta_core::geom::dist2(*a, p).partial_cmp(&kta_core::geom::dist2(*b, p)).unwrap()).unwrap_or([0.0, 0.0]);
             if std::env::var("KTA_ENT_DEBUG").is_ok() {
                 let (sn, cs) = d.sin_cos();
                 for (nm, r) in [("+x", [cs, -sn]), ("-x", [-cs, sn])] {
@@ -720,8 +736,8 @@ fn main() {
                         for along in (0..=(range as i32 * 2)).map(|k| if k % 2 == 0 { k as f32 * 0.5 } else { -(k as f32 + 1.0) * 0.5 }) {
                             let c = [p[0] + f[0] * (hl - 0.15 + along) + r[0] * side, p[1] + f[1] * (hl - 0.15 + along) + r[1] * side];
                             let at = |lx: f32, lz: f32| [c[0] + r[0] * lx + f[0] * lz, c[1] + r[1] * lx + f[1] * lz];
-                            // Towards the station: the passage below heads that way.
-                            let mut cost = side.abs() + along.abs() * 0.6 + if f[0] * -c[0] + f[1] * -c[1] < 0.0 { 1.5 } else { 0.0 };
+                            // Towards its station: the passage below heads that way.
+                            let mut cost = side.abs() + along.abs() * 0.6 + if f[0] * (home[0] - c[0]) + f[1] * (home[1] - c[1]) < 0.0 { 6.0 } else { 0.0 };
                             let mut lz = -hl;
                             while lz <= hl + 1e-3 {
                                 let mut lx = -hw;

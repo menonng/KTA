@@ -8,6 +8,12 @@ import * as THREE from 'three';
 
 const FONT = '"Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const LINE2 = '#00a84d';
+/** Line being furnished: its identity colour and badge (set at the start of furnish()). */
+let LC = LINE2;
+let BADGE = '2';
+/** AREX (공항철도) blue and Gyeongui-Jungang teal: the lines' own identity colours. */
+export const AREX = '#0065b3';
+export const GJ = '#77c4a3';
 
 function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
   const c = document.createElement('canvas');
@@ -145,6 +151,45 @@ let adTexs: THREE.Texture[] | null = null;
 const adTex = (i: number) => (adTexs ??= ADS.map((d) => tex(384, 640, (g, w, h) => (d(g, w, h), grain(g, w, h, 600, 0.04)))))[i % ADS.length];
 
 // ------------------------------------------------------------------ maps
+/** AREX and Gyeongui-Jungang: two straight strip maps, this station highlighted. */
+function stripMapTex() {
+  return tex(1024, 640, (g, w, h) => {
+    g.fillStyle = '#fafaf8';
+    g.fillRect(0, 0, w, h);
+    text(g, '공항철도 · 경의중앙선 노선도', 40, 50, 40, '#1b1c1d');
+    text(g, 'AREX · Gyeongui-Jungang Line', 600, 54, 24, '#666', 'normal');
+    const rows: [string, string[], number][] = [
+      [AREX, ['서울역', '공덕', '홍대입구', '디지털미디어시티', '마곡나루', '김포공항', '계양', '검암', '청라국제도시', '영종', '운서', '인천공항1터미널', '인천공항2터미널'], 230],
+      [GJ, ['문산', '일산', '대곡', '행신', '수색', '디지털미디어시티', '가좌', '홍대입구', '서강대', '공덕', '효창공원앞', '용산', '청량리'], 470],
+    ];
+    for (const [col, names, y] of rows) {
+      g.strokeStyle = col;
+      g.lineWidth = 14;
+      g.beginPath();
+      g.moveTo(60, y);
+      g.lineTo(w - 60, y);
+      g.stroke();
+      names.forEach((n, i) => {
+        const x = 60 + (i / (names.length - 1)) * (w - 120);
+        const here = n === '홍대입구';
+        g.fillStyle = here ? '#e63b2e' : '#fff';
+        g.strokeStyle = here ? '#e63b2e' : '#333';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, y, here ? 13 : 8, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.save();
+        g.translate(x, y - 22);
+        g.rotate(-0.6);
+        text(g, n, 0, 0, here ? 24 : 18, here ? '#e63b2e' : '#333', here ? 'bold' : 'normal');
+        g.restore();
+      });
+    }
+    grain(g, w, h, 1500, 0.03);
+  });
+}
+
 /** Line 2 as a schematic loop, this station highlighted. */
 function routeMapTex() {
   return tex(1024, 640, (g, w, h) => {
@@ -153,7 +198,7 @@ function routeMapTex() {
     text(g, '2호선 노선도', 40, 50, 44, '#1b1c1d');
     text(g, 'Line 2 Route Map', 330, 54, 26, '#666', 'normal');
     const cx = w / 2, cy = h / 2 + 30, rx = w * 0.38, ry = h * 0.32;
-    g.strokeStyle = LINE2;
+    g.strokeStyle = LC;
     g.lineWidth = 14;
     g.beginPath();
     g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
@@ -197,7 +242,7 @@ function areaMapTex() {
     // Station box under the junction.
     g.fillStyle = 'rgba(0,168,77,0.25)';
     g.fillRect(380, 330, 280, 74);
-    g.strokeStyle = LINE2;
+    g.strokeStyle = LC;
     g.lineWidth = 3;
     g.strokeRect(380, 330, 280, 74);
     const exits: [number, number][] = [[390, 320], [470, 316], [560, 316], [650, 320], [670, 414], [590, 420], [500, 420], [410, 420], [360, 368]];
@@ -242,11 +287,11 @@ function directionTex(towards: string, sub: string) {
   return tex(768, 128, (g, w, h) => {
     g.fillStyle = '#2b2d2f';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = LINE2;
+    g.fillStyle = LC;
     g.beginPath();
     g.arc(64, h / 2, 40, 0, Math.PI * 2);
     g.fill();
-    text(g, '2', 64, h / 2 + 2, 48, '#fff', 'bold', 'center');
+    text(g, BADGE, 64, h / 2 + 2, 48, '#fff', 'bold', 'center');
     text(g, `${towards} 방면`, 130, h / 2 - 14, 46, '#fff');
     text(g, sub, 132, h / 2 + 34, 24, '#c8c8c8', 'normal');
   });
@@ -261,7 +306,7 @@ function doorNumberAtlas() {
         const x = c * cw, y = d * ch;
         g.fillStyle = '#fbfbf8';
         g.fillRect(x + 2, y + 2, cw - 4, ch - 4);
-        g.fillStyle = LINE2;
+        g.fillStyle = LC;
         g.fillRect(x + 2, y + 2, 14, ch - 4);
         text(g, `${c + 1}-${d + 1}`, x + cw / 2 + 6, y + ch / 2 + 1, 40, '#1b1c1d', 'bold', 'center');
       }
@@ -358,6 +403,12 @@ export interface KitCtx {
   dark: BuilderLike;
   /** Make a box solid: space, level (0 concourse, 1 platform), centre, half sizes, top height. */
   solid?: (s: Rect, level: number, lx: number, lz: number, hx: number, hz: number, top: number) => void;
+  /** 2 (default) or 31: the AREX / Gyeongui-Jungang hall. */
+  line?: number;
+  /** Concourse column rows (local x); default ±5.5. */
+  colRows?: number[];
+  /** Points where no column stands (gate lines). */
+  skip?: (x: number, z: number) => boolean;
 }
 
 /** Textured planes merged per material. */
@@ -423,8 +474,14 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
   initKitFaces();
   const P = new Planes();
   const { plat, conc, toWorld, steel, dark } = k;
+  const arex = k.line === 31 || k.line === 30;
+  LC = arex ? AREX : LINE2;
+  BADGE = arex ? 'A' : '2';
   // Arrival indicators: two messages per side, swapped as trains come and go.
-  const pids = [
+  const pids = arex ? [
+    [pidsTex('공항철도', '인천공항2터미널행', '전역 출발'), pidsTex('공항철도', '인천공항2터미널행', '열차 진입 중 · 한 걸음 물러서 주세요')],
+    [pidsTex('경의중앙', '용산행', '3분 후 도착'), pidsTex('경의중앙', '용산행', '열차 진입 중 · 한 걸음 물러서 주세요')],
+  ] : [
     [pidsTex('내선순환', '성수행', '전역 출발'), pidsTex('내선순환', '성수행', '열차 진입 중 · 한 걸음 물러서 주세요')],
     [pidsTex('외선순환', '신도림행', '2분 후 도착'), pidsTex('외선순환', '신도림행', '열차 진입 중 · 한 걸음 물러서 주세요')],
   ];
@@ -437,7 +494,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
       return Math.abs(lz - wl) < w.hz + pad;
     });
   const ads = ADS.map((_, i) => lit(adTex(i), 0.9));
-  const route = lit(routeMapTex(), 0.75);
+  const route = lit(arex ? stripMapTex() : routeMapTex(), 0.75);
   const area = lit(areaMapTex(), 0.75);
   const frame = steel;
   let adN = 0;
@@ -451,14 +508,16 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
   {
     const s = conc;
     for (let lz = -s.hz + 8; lz < s.hz - 4; lz += 8) {
-      for (const sx of [-5.5, 5.5]) {
+      for (const sx of k.colRows ?? [-5.5, 5.5]) {
         const [x, z] = toWorld(s, sx, lz);
-        if (k.wells.some((w) => Math.abs((x - w.cx) * Math.cos(w.yaw) - (z - w.cz) * Math.sin(w.yaw)) < w.hx + 0.5 && Math.abs((x - w.cx) * Math.sin(w.yaw) + (z - w.cz) * Math.cos(w.yaw)) < w.hz + 0.5)) continue;
-        // Facing the hall axis (towards local x = 0).
-        const inward = s.yaw + (sx > 0 ? -Math.PI / 2 : Math.PI / 2);
-        const [fx, fz] = toWorld(s, sx - Math.sign(sx) * 0.36, lz);
+        if (k.wells.some((w) => Math.abs((x - w.cx) * Math.cos(w.yaw) - (z - w.cz) * Math.sin(w.yaw)) < w.hx + 1.0 && Math.abs((x - w.cx) * Math.sin(w.yaw) + (z - w.cz) * Math.cos(w.yaw)) < w.hz + 1.0)) continue;
+        if (k.skip?.(x, z)) continue;
+        // Facing the hall axis (towards local x = 0); a middle row alternates its faces.
+        const dir = sx !== 0 ? Math.sign(sx) : (adN & 1 ? 1 : -1);
+        const inward = s.yaw + (dir > 0 ? -Math.PI / 2 : Math.PI / 2);
+        const [fx, fz] = toWorld(s, sx - dir * 0.36, lz);
         lightbox(ads[adN++ % ads.length], 0.6, 1.0, fx, yC + 1.55, fz, inward);
-        const [ox, oz] = toWorld(s, sx + Math.sign(sx) * 0.36, lz);
+        const [ox, oz] = toWorld(s, sx + dir * 0.36, lz);
         const out = inward + Math.PI;
         if ((adN & 3) === 1) lightbox(area, 0.62, 0.4, ox, yC + 1.5, oz, out);
         else if ((adN & 3) === 3) {
@@ -469,7 +528,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     }
     // Recycling bins against the columns' hall faces, every other bay.
     for (let lz = -s.hz + 12; lz < s.hz - 4; lz += 16) {
-      for (const sx of [-4.7, 4.7]) {
+      for (const sx of k.colRows ? [] : [-4.7, 4.7]) {
         const [x, z] = toWorld(s, sx, lz);
         if (k.wells.some((w) => Math.hypot(x - w.cx, z - w.cz) < Math.max(w.hx, w.hz) + 0.8)) continue;
         const face = s.yaw + (sx > 0 ? -Math.PI / 2 : Math.PI / 2);
@@ -496,7 +555,10 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     const ncar = Math.floor(len / 20);
     const atlas = lit(doorNumberAtlas(), 0.6);
     const mark = new THREE.MeshStandardMaterial({ map: boardMarkTex(), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
-    const dirs = [directionTex('신촌 · 시청', '내선순환  Inner circle  ·  Sinchon · City Hall'), directionTex('합정 · 당산', '외선순환  Outer circle  ·  Hapjeong · Dangsan')].map((t) => lit(t, 0.7));
+    const dirs = (arex
+      ? [directionTex('디지털미디어시티 · 인천공항', '공항철도  AREX  ·  Incheon Int\'l Airport'), directionTex('서강대 · 용산', '경의중앙선  Gyeongui-Jungang  ·  Sogang Univ. · Yongsan')]
+      : [directionTex('신촌 · 시청', '내선순환  Inner circle  ·  Sinchon · City Hall'), directionTex('합정 · 당산', '외선순환  Outer circle  ·  Hapjeong · Dangsan')]
+    ).map((t) => lit(t, 0.7));
     for (const side of [-1, 1]) {
       const ex = side * s.hx;
       const face = s.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2); // towards the platform
