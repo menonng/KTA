@@ -101,12 +101,30 @@ vec4 kLitter(vec2 p, float leafDensity) {
 }
 `;
 
-// Interior mapping: ray-cast into a box room behind each window (GTA V style).
+// Interior mapping: ray-cast into a box room behind each window (GTA V style), with a few
+// solid furniture boxes inside so a room has a middle ground, not just painted walls.
 // p in room meters (x across, y up, z=0 at glass), r ray in facade space (z into room).
+// kind: 0 home, 1 office floor, 2 shop. Shops pick a layout from the seed: convenience /
+// retail aisles, cafe / restaurant tables, clothing racks, salon / clinic chairs.
 const INTERIOR = /* glsl */ `
-vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float shop, out float back) {
+float kBox(vec3 p, vec3 rr, vec3 bmin, vec3 bmax, out vec3 n) {
+  vec3 inv = 1.0 / rr;
+  vec3 t0 = (bmin - p) * inv, t1 = (bmax - p) * inv;
+  vec3 tn3 = min(t0, t1), tf3 = max(t0, t1);
+  float tn = max(max(tn3.x, tn3.y), tn3.z);
+  float tf = min(min(tf3.x, tf3.y), tf3.z);
+  if (tn > tf || tn < 0.0) return 1e5;
+  n = (tn == tn3.x ? vec3(-sign(rr.x), 0.0, 0.0) : tn == tn3.y ? vec3(0.0, -sign(rr.y), 0.0) : vec3(0.0, 0.0, -sign(rr.z)));
+  return tn;
+}
+// Nearest furniture hit: t, id (which piece, sets the colour), normal.
+vec3 kCloth(float u) { return u < 0.22 ? vec3(0.12, 0.13, 0.15) : u < 0.4 ? vec3(0.62, 0.16, 0.18) : u < 0.58 ? vec3(0.16, 0.22, 0.38) : u < 0.76 ? vec3(0.82, 0.78, 0.7) : u < 0.88 ? vec3(0.45, 0.5, 0.34) : vec3(0.55, 0.42, 0.3); }
+#define KB(mn, mx, ID) { vec3 nn; float tb = kBox(p, rr, mn, mx, nn); if (tb < ft) { ft = tb; fid = ID; fn = nn; } }
+
+vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back) {
   vec3 p = vec3(cell.x * size.x, cell.y * size.y, 0.0);
   r.z = max(r.z, 0.08);
+  float shop = step(1.5, kind);
   float tx = r.x > 0.0 ? (size.x - p.x) / r.x : (r.x < 0.0 ? -p.x / r.x : 1e5);
   float ty = r.y > 0.0 ? (size.y - p.y) / r.y : (r.y < 0.0 ? -p.y / r.y : 1e5);
   float tz = size.z / r.z;
@@ -132,18 +150,133 @@ vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float shop, out float back)
       c = mix(c, mix(vec3(0.95, 0.85, 0.3), vec3(0.9, 0.35, 0.3), step(0.5, kH1(seed))), (1.0 - shelfOn) * step(abs(fx - 0.5), 0.3) * step(abs(h.y - 1.7), 0.35));
     } else {
       float fpos = 0.25 + 0.5 * kH1(seed * 5.7);
-      if (h.y < 0.85 && abs(fx - fpos) < 0.22) c *= 0.32;                    // sofa / desk
       if (h.y > 1.25 && h.y < 1.85 && abs(fx - (1.0 - fpos)) < 0.12 && kH1(seed * 2.9) > 0.45) c = vec3(0.32, 0.26, 0.2); // frame / shelf
-      if (kH1(seed * 7.3) > 0.7 && h.y < 1.9 && abs(fx - 0.85) < 0.08) c = vec3(0.25, 0.3, 0.22); // plant
+      if (kind > 0.5 && h.y > 0.9 && h.y < 1.9 && abs(fx - 0.5) < 0.18) c = vec3(0.9, 0.92, 0.94); // whiteboard
+      // Door to the rest of the flat.
+      if (kind < 0.5 && abs(fx - (fpos < 0.5 ? 0.88 : 0.12)) < 0.07 && h.y < 2.05) c = mix(vec3(0.55, 0.42, 0.3), vec3(0.85, 0.83, 0.8), step(0.5, kH1(seed * 8.3)));
     }
   } else if (t == ty) {
     c = r.y < 0.0 ? (shop > 0.5 ? mix(vec3(0.5, 0.48, 0.45), vec3(0.32, 0.24, 0.18), step(0.5, hw)) : vec3(0.42, 0.3, 0.2)) : vec3(0.95);
-    if (r.y > 0.0) c += vec3(1.6, 1.5, 1.3) * smoothstep(0.35, 0.0, length(vec2(h.x / size.x - 0.5, h.z / size.z - 0.5))) * 0.6;
+    if (r.y < 0.0) {
+      // Floor: tiles in shops and offices, boards at home, a rug in some living rooms.
+      vec2 fq = h.xz / (kind > 0.5 ? 0.6 : 0.18);
+      float seam = max(step(fract(fq.x), 0.04), kind > 0.5 ? step(fract(fq.y), 0.04) : 0.0);
+      c *= 1.0 - 0.18 * seam;
+      if (kind < 0.5 && kH1(seed * 6.1) > 0.5 && abs(h.x / size.x - 0.5) < 0.25 && abs(h.z - size.z * 0.5) < 0.9) c = mix(vec3(0.62, 0.3, 0.28), vec3(0.3, 0.38, 0.5), kH1(seed * 2.2));
+    } else {
+      // Ceiling lights: one pendant / disc at home, rows of strip lights in shops and offices.
+      float lamp = kind > 0.5 ? step(abs(fract(h.z / 2.4) - 0.5), 0.06) * step(abs(fract(h.x / 2.0) - 0.5), 0.28) : smoothstep(0.35, 0.0, length(vec2(h.x / size.x - 0.5, h.z / size.z - 0.5)));
+      c += vec3(1.6, 1.5, 1.3) * lamp * 0.6;
+    }
   } else {
     c = wallC * 0.82;
     if (shop > 0.5) c = mix(c, vec3(0.7, 0.6, 0.4), step(0.3, fract(h.y / 0.45)) * step(h.y, 2.0) * 0.5);
+    // Side-wall details: a TV or a framed picture at home, an air conditioner up high.
+    float wz = h.z / size.z;
+    if (kind < 0.5 && abs(wz - 0.55) < 0.14 && abs(h.y - 1.25) < 0.3 && kH1(seed * 9.1) > 0.4) c = vec3(0.05, 0.06, 0.07);
+    if (abs(wz - 0.3) < 0.08 && abs(h.y - (size.y - 0.4)) < 0.14 && kH1(seed * 4.9) > 0.5) c = vec3(0.92);
   }
   c *= mix(1.0, 0.6, h.z / size.z);
+
+  // ---- furniture boxes (only where they matter: in front of the room hit)
+  vec3 rr = vec3(abs(r.x) < 1e-4 ? 1e-4 : r.x, abs(r.y) < 1e-4 ? 1e-4 : r.y, r.z);
+  float ft = t;
+  float fid = -1.0;
+  vec3 fn = vec3(0.0);
+  float W = size.x, D = size.z;
+  float s1 = kH1(seed * 6.3), s2 = kH1(seed * 2.7), s3 = kH1(seed * 8.9);
+  float plan = floor(s1 * 4.0);
+  if (shop > 0.5) {
+    if (plan < 1.0) {
+      // Convenience store / retail: aisles running back from the window, counter by the door.
+      KB(vec3(W * 0.28 - 0.3, 0.0, 2.2), vec3(W * 0.28 + 0.3, 1.45, D - 1.3), 1.0);
+      KB(vec3(W * 0.62 - 0.3, 0.0, 2.2), vec3(W * 0.62 + 0.3, 1.45, D - 1.3), 1.0);
+      KB(vec3(0.0, 0.0, 0.9), vec3(1.3, 1.0, 1.5), 2.0);
+      KB(vec3(0.35, 1.0, 1.05), vec3(0.7, 1.3, 1.3), 6.0);
+    } else if (plan < 2.0) {
+      // Cafe / restaurant: tables with chairs, a counter at the back, pendant lamps.
+      for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        vec2 tc = vec2(W * (0.2 + 0.3 * fi) + (kH1(seed + fi) - 0.5) * 0.4, 1.6 + 1.6 * kH1(seed * 1.7 + fi));
+        KB(vec3(tc.x - 0.38, 0.72, tc.y - 0.38), vec3(tc.x + 0.38, 0.77, tc.y + 0.38), 3.0);
+        KB(vec3(tc.x - 0.05, 0.0, tc.y - 0.05), vec3(tc.x + 0.05, 0.72, tc.y + 0.05), 4.0);
+        KB(vec3(tc.x - 0.2, 0.0, tc.y + 0.45), vec3(tc.x + 0.2, 0.46, tc.y + 0.85), 5.0);
+        KB(vec3(tc.x - 0.2, 0.46, tc.y + 0.8), vec3(tc.x + 0.2, 0.95, tc.y + 0.86), 5.0);
+        KB(vec3(tc.x - 0.12, size.y - 0.55, tc.y - 0.12), vec3(tc.x + 0.12, size.y - 0.4, tc.y + 0.12), 7.0);
+      }
+      KB(vec3(W * 0.15, 0.0, D - 1.6), vec3(W * 0.85, 1.05, D - 1.0), 2.0);
+    } else if (plan < 3.0) {
+      // Clothing: two racks of hanging clothes and a mannequin in the window.
+      KB(vec3(W * 0.12, 0.6, 2.4), vec3(W * 0.45, 1.5, 2.9), 8.0);
+      KB(vec3(W * 0.55, 0.6, 3.6), vec3(W * 0.88, 1.5, 4.1), 8.0);
+      KB(vec3(W * 0.7 - 0.2, 0.0, 0.7), vec3(W * 0.7 + 0.2, 1.45, 0.95), 9.0);
+      KB(vec3(W * 0.7 - 0.11, 1.45, 0.73), vec3(W * 0.7 + 0.11, 1.7, 0.93), 10.0);
+    } else {
+      // Salon / clinic: a reception desk and chairs facing mirrors on the side wall.
+      KB(vec3(W * 0.55, 0.0, 1.0), vec3(W * 0.95, 1.05, 1.6), 2.0);
+      for (int i = 0; i < 3; i++) {
+        float z = 2.4 + float(i) * 1.3;
+        KB(vec3(0.5, 0.0, z - 0.28), vec3(1.05, 0.95, z + 0.28), 11.0);
+      }
+    }
+  } else if (kind > 0.5) {
+    // Office floor: rows of desks with monitors, office chairs behind them.
+    for (int i = 0; i < 3; i++) {
+      float z = 2.0 + float(i) * 2.4;
+      KB(vec3(W * 0.08, 0.72, z), vec3(W * 0.92, 0.76, z + 0.8), 3.0);
+      KB(vec3(W * 0.08, 0.0, z + 0.7), vec3(W * 0.92, 0.72, z + 0.76), 4.0);
+      KB(vec3(W * 0.08, 0.76, z + 0.74), vec3(W * 0.92, 1.18, z + 0.8), 12.0);
+      KB(vec3(W * 0.08, 0.0, z - 0.6), vec3(W * 0.92, 1.0, z - 0.2), 13.0);
+    }
+  } else {
+    // Home: sofa or bed along the back, a low table, a wardrobe or fridge on a side wall.
+    float fpos = 0.25 + 0.5 * kH1(seed * 5.7);
+    float cx = W * fpos;
+    if (s2 < 0.55) {
+      KB(vec3(cx - 0.95, 0.0, D - 0.95), vec3(cx + 0.95, 0.45, D - 0.05), 14.0);
+      KB(vec3(cx - 0.95, 0.45, D - 0.3), vec3(cx + 0.95, 0.85, D - 0.05), 14.0);
+      KB(vec3(cx - 0.45, 0.0, D - 2.0), vec3(cx + 0.45, 0.42, D - 1.45), 3.0);
+    } else {
+      KB(vec3(cx - 0.75, 0.0, D - 2.1), vec3(cx + 0.75, 0.5, D - 0.05), 15.0);
+      KB(vec3(cx - 0.75, 0.0, D - 0.15), vec3(cx + 0.75, 0.95, D - 0.05), 16.0);
+    }
+    float wx = fpos < 0.5 ? W - 0.6 : 0.0;
+    if (s3 > 0.35) KB(vec3(wx, 0.0, D * 0.35), vec3(wx + 0.6, 1.95, D * 0.35 + 1.0), 16.0);
+  }
+  // Someone inside (a third of rooms): a standing figure partway in.
+  if (kH1(seed * 12.7) < 0.33) {
+    float px = W * (0.2 + 0.6 * kH1(seed * 13.3)), pz = 1.3 + (D - 2.5) * kH1(seed * 14.1);
+    KB(vec3(px - 0.22, 0.0, pz - 0.13), vec3(px + 0.22, 1.42, pz + 0.13), 17.0);
+    KB(vec3(px - 0.1, 1.42, pz - 0.1), vec3(px + 0.1, 1.66, pz + 0.1), 18.0);
+  }
+  if (fid >= 0.0) {
+    vec3 q = p + rr * ft;
+    float g = kH2(floor(vec2(q.z / 0.22 + q.x * 3.0, q.y / 0.36)) + seed);
+    vec3 goods = g < 0.25 ? vec3(0.85, 0.25, 0.2) : g < 0.5 ? vec3(0.95, 0.8, 0.3) : g < 0.75 ? vec3(0.2, 0.45, 0.8) : vec3(0.92, 0.92, 0.9);
+    vec3 fc =
+      fid < 1.5 ? (fn.y > 0.5 ? vec3(0.5) : mix(vec3(0.42), goods, step(0.2, fract(q.y / 0.36)) * step(q.y, 1.4))) :  // shelf gondola
+      fid < 2.5 ? mix(vec3(0.72, 0.7, 0.66), vec3(0.42, 0.3, 0.22), step(0.5, s2)) :                                   // counter / desk
+      fid < 3.5 ? mix(vec3(0.62, 0.48, 0.34), vec3(0.85, 0.85, 0.82), step(0.6, s3)) :                                  // table top
+      fid < 4.5 ? vec3(0.22) :                                                                                          // legs / panels
+      fid < 5.5 ? mix(vec3(0.3, 0.22, 0.16), vec3(0.75, 0.74, 0.7), step(0.5, s3)) :                                    // chair
+      fid < 6.5 ? vec3(0.12) :                                                                                          // till
+      fid < 7.5 ? vec3(2.2, 1.9, 1.4) :                                                                                 // pendant lamp
+      fid < 8.5 ? mix(vec3(0.15), kCloth(kH1(floor(q.x / 0.09) + seed)), step(q.y, 1.46)) : // clothes
+      fid < 9.5 ? vec3(0.85, 0.82, 0.78) * mix(1.0, 0.4, step(q.y, 0.85)) :                                            // mannequin
+      fid < 10.5 ? vec3(0.88, 0.84, 0.78) :
+      fid < 11.5 ? vec3(0.12, 0.12, 0.13) :                                                                             // salon chair
+      fid < 12.5 ? (fn.z < -0.5 ? mix(vec3(0.1), vec3(0.35, 0.5, 0.7), step(0.15, fract(q.x / 0.75)) * step(0.85, q.y)) : vec3(0.1)) : // monitors
+      fid < 13.5 ? vec3(0.16, 0.17, 0.2) :                                                                              // office chairs
+      fid < 14.5 ? mix(vec3(0.45, 0.47, 0.5), vec3(0.55, 0.4, 0.3), step(0.5, kH1(seed * 7.7))) :                       // sofa
+      fid < 15.5 ? (q.y > 0.42 ? vec3(0.92, 0.9, 0.86) : vec3(0.5, 0.38, 0.28)) :                                       // bed
+      fid < 16.5 ? mix(vec3(0.82, 0.8, 0.76), vec3(0.55, 0.42, 0.3), step(0.5, s1)) :                                  // headboard / wardrobe
+      fid < 17.5 ? mix(vec3(0.15, 0.16, 0.2), vec3(0.6, 0.55, 0.48), step(0.6, kH1(seed * 15.7))) * mix(1.0, 0.55, step(q.y, 0.8)) : // person
+      vec3(0.08, 0.06, 0.05);                                                                                           // head (hair)
+    if (fid > 6.5 && fid < 7.5) return fc;
+    float sh = fn.y > 0.5 ? 1.0 : abs(fn.x) > 0.5 ? 0.72 : 0.86;
+    c = fc * 0.95 * sh * mix(1.0, 0.6, q.z / size.z);
+    back = 0.0;
+  }
   return c;
 }
 `;
@@ -256,11 +389,11 @@ if (fRoof > 0.5) {
       float shopI = floor(bay / nB);
       vec2 cell = vec2((bay - shopI * nB + fract(mx)) / nB, clamp((fV - 0.35) / 2.35, 0.0, 1.0));
       vec3 room = vec3(0.7);
-      if (farF < 0.999) room = kRoom(cell, rT, vec3(mw * nB, 2.35, 7.0), shopI + fSeed, 1.0, back); // skip the ray-cast where it is faded out
+      if (farF < 0.999) room = kRoom(cell, rT, vec3(mw * nB, 2.35, 7.0), shopI + fSeed, 2.0, back); // skip the ray-cast where it is faded out
       vec3 lightC = bs < 0.35 ? vec3(1.0, 1.0, 1.02) : bs < 0.7 ? vec3(1.0, 0.86, 0.66) : vec3(1.0, 0.74, 0.55);
       float on = mix(step(0.15, kH1(floor(bay / (3.0 + floor(kH1(fSeed * 17.9) * 3.0))) + fSeed * 0.3)), 0.85, farF);
       vec3 inside = mix(room * lightC, vec3(0.75, 0.7, 0.62), farF);
-      float level = mix(0.2, 0.62, uNight) * on;
+      float level = mix(0.2, 0.5, uNight) * on;
       fCol = mix(fCol, vec3(0.02), glass);
       fNt = mix(fNt, vec3(0.0, 0.0, 1.0), glass);
       fRough = mix(fRough, 0.06, glass);
@@ -284,7 +417,7 @@ if (fRoof > 0.5) {
     vec2 cell = vec2((floor(cg.x) - pI * 6.0 + fract(cg.x)) / 6.0, clamp((fract(cg.y) - 0.265) / 0.735, 0.0, 1.0));
     float back;
     vec3 room = vec3(0.5);
-    if (farF < 0.999) room = kRoom(cell, rT, vec3(pw * 6.0, floorH * 0.73, 9.0), pI * 1.3 + floor(cg.y) * 7.1 + fSeed, 0.0, back);
+    if (farF < 0.999) room = kRoom(cell, rT, vec3(pw * 6.0, floorH * 0.73, 9.0), pI * 1.3 + floor(cg.y) * 7.1 + fSeed, 1.0, back);
     float lit = step(0.5, kH2(vec2(floor(cg.y), fSeed)));
     vec3 inside = mix(room, vec3(0.5), farF) * mix(vec3(1.0), vec3(0.88, 0.94, 1.0), uNight);
     float level = mix(0.035, 0.8 * lit + 0.02, uNight);
@@ -634,7 +767,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FACADE_NORMAL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-10';
+  m.customProgramCacheKey = () => 'kta-facade-tex-12';
   return m;
 }
 
