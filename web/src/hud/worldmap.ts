@@ -294,7 +294,7 @@ export class WorldMap {
           }
           const major = kind <= 3 || kind === 8;
           if (pass === 0 && kind === 10) {
-            c.strokeStyle = '#3355bb';
+            c.strokeStyle = '#2f6fe0';
             c.lineWidth = width;
             c.stroke();
           } else if (pass === (major ? 1 : 0) && kind !== 10) {
@@ -312,7 +312,7 @@ export class WorldMap {
         for (const e of d.entrances) {
           c.beginPath();
           c.arc(e.x, e.z, 7 * s, 0, Math.PI * 2);
-          c.fillStyle = '#39c5bb';
+          c.fillStyle = '#1fa8d6';
           c.fill();
           c.fillStyle = '#0d1114';
           c.font = `700 ${10 * s}px Pretendard, sans-serif`;
@@ -342,7 +342,7 @@ export class WorldMap {
     for (const p of PLACES) {
       if (p.state === 'open' && sc > 0.05) continue; // the district itself is on screen
       const [x, y] = proj(p.lat, p.lon);
-      const col = p.state === 'open' ? '#55bb44' : p.state === 'next' ? '#ffcc11' : '#8b949c';
+      const col = p.state === 'open' ? '#3fbf6f' : p.state === 'next' ? '#f2b84b' : '#8b949c';
       c.beginPath();
       c.arc(x, y, (p.state === 'open' ? 7 : 5) * s, 0, Math.PI * 2);
       c.fillStyle = col;
@@ -368,7 +368,7 @@ export class WorldMap {
     c.lineTo(0, 5);
     c.lineTo(-9, 10);
     c.closePath();
-    c.fillStyle = '#ff7e00';
+    c.fillStyle = '#ff9f1c';
     c.strokeStyle = '#fff';
     c.lineWidth = 2;
     c.fill();
@@ -391,8 +391,8 @@ export class WorldMap {
     c.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, W - 30 * dp, H - 42 * dp);
     this.legend([
       '<b>지도</b> · 확대하면 동네, 축소하면 서울과 수도권 (지형은 단순화, 동네 위치·방위는 실제 기준)',
-      '<span style="color:#ff7e00">▲</span> 현재 위치 · <span style="color:#39c5bb">●</span> 지하철 출구 · <span style="color:#3355bb">━</span> 중앙버스전용차로 · <span style="color:#ffcc11">━</span> 도시고속도로',
-      '<span style="color:#55bb44">●</span> 플레이 가능 · <span style="color:#ffcc11">●</span> 다음 지역 · <span style="color:#8b949c">●</span> 계획 · ┄ 서울 경계',
+      '<span style="color:#ff9f1c">▲</span> 현재 위치 · <span style="color:#1fa8d6">●</span> 지하철 출구 · <span style="color:#2f6fe0">━</span> 중앙버스전용차로 · <span style="color:#f2b84b">━</span> 도시고속도로',
+      '<span style="color:#3fbf6f">●</span> 플레이 가능 · <span style="color:#f2b84b">●</span> 다음 지역 · <span style="color:#8b949c">●</span> 계획 · ┄ 서울 경계',
     ]);
   }
 

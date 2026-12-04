@@ -200,7 +200,7 @@ export class Hud {
     for (const e of this.entrances) {
       c.beginPath();
       c.arc(e.x, e.z, 5, 0, Math.PI * 2);
-      c.fillStyle = '#39c5bb';
+      c.fillStyle = '#1fa8d6';
       c.fill();
     }
     c.restore();
@@ -242,7 +242,7 @@ export class Hud {
     c.lineTo(0, 3.5);
     c.lineTo(-6.5, 7);
     c.closePath();
-    c.fillStyle = '#ff7e00';
+    c.fillStyle = '#ff9f1c';
     c.strokeStyle = '#ffffff';
     c.lineWidth = 1.5;
     c.fill();
