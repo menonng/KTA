@@ -1124,7 +1124,7 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
 
   // Ground.
   const gmat = createGroundMaterial(tex);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3200, 3200).rotateX(-Math.PI / 2), gmat);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(4800, 4800).rotateX(-Math.PI / 2), gmat);
   ground.receiveShadow = true;
   ground.matrixAutoUpdate = false;
   scene.add(ground);

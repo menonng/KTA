@@ -1786,10 +1786,35 @@ fn main() {
     }
 
     let map = MapData { origin_lat: lat0, origin_lon: lon0, buildings, roads, entrances, signs, names, trees, stops, nodes: nodes_out, rails, stations };
-    let bin = data::write(&map);
     let out_dir = std::path::Path::new(&args[2]);
     std::fs::create_dir_all(out_dir).unwrap();
-    std::fs::write(out_dir.join(format!("{}.bin", args[3])), &bin).unwrap();
+    // KTA_TILE=<metres>: split the region into tiles on the world grid (origin at the region's
+    // station), one file each plus <name>.tiles.json; the client loads the tiles it needs.
+    let bin = match std::env::var("KTA_TILE").ok().and_then(|v| v.parse::<f32>().ok()) {
+        Some(t) => {
+            let tiles = split_tiles(&map, t);
+            let tdir = out_dir.join("tiles");
+            std::fs::create_dir_all(&tdir).unwrap();
+            let mut man = format!("{{\"name\":\"{}\",\"tile\":{},\"origin\":[{:.7},{:.7}],\"tiles\":[", args[3], t, lat0, lon0);
+            let mut total = 0;
+            for (i, ((ix, iz), b)) in tiles.iter().enumerate() {
+                let f = format!("{}_{}_{}.bin", args[3], ix, iz);
+                std::fs::write(tdir.join(&f), b).unwrap();
+                total += b.len();
+                let _ = write!(man, "{}{{\"ix\":{},\"iz\":{},\"file\":\"tiles/{}\",\"bytes\":{}}}", if i > 0 { "," } else { "" }, ix, iz, f, b.len());
+            }
+            man.push_str("]}\n");
+            std::fs::write(out_dir.join(format!("{}.tiles.json", args[3])), man).unwrap();
+            let _ = std::fs::remove_file(out_dir.join(format!("{}.bin", args[3])));
+            eprintln!("tiles: {} of {} m", tiles.len(), t);
+            vec![0u8; total]
+        }
+        None => {
+            let bin = data::write(&map);
+            std::fs::write(out_dir.join(format!("{}.bin", args[3])), &bin).unwrap();
+            bin
+        }
+    };
 
     let req_dir = std::path::Path::new(args.get(4).map(String::as_str).unwrap_or("data-src/gen"));
     std::fs::create_dir_all(req_dir).unwrap();
@@ -2001,4 +2026,118 @@ fn median_bus_corridor(roads: &mut Vec<Road>) {
         roads.push(Road { pts, kind: road::BUS | data::ONEWAY, width: 3.5, name: 0 });
     }
     eprintln!("median bus lanes: {} OSM pieces -> {} runs, {:.0} m", old, n, total);
+}
+
+/// Cut a region into square tiles of `t` metres on the world grid. Everything goes to the tile
+/// of its position (buildings: centroid; lines: centre of their extent),
+/// so a feature belongs to exactly one tile and may overhang it. Lines longer than a tile are
+/// cut into pieces first, which keeps every stored point within the i16 x 5 cm range around
+/// its tile's centre.
+fn split_tiles(m: &MapData, t: f32) -> Vec<((i32, i32), Vec<u8>)> {
+    use std::collections::BTreeMap;
+    let key = |p: P2| ((p[0] / t).floor() as i32, (p[1] / t).floor() as i32);
+    let mut tiles: BTreeMap<(i32, i32), MapData> = BTreeMap::new();
+    let empty = || MapData { origin_lat: m.origin_lat, origin_lon: m.origin_lon, names: vec![String::new()], ..Default::default() };
+    macro_rules! at {
+        ($p:expr) => {
+            tiles.entry(key($p)).or_insert_with(empty)
+        };
+    }
+    // Pieces of a polyline no wider than `t` in either axis.
+    let pieces = |pts: &[P2]| -> Vec<Vec<P2>> {
+        let mut dense = vec![pts[0]];
+        for w in pts.windows(2) {
+            let n = (kta_core::geom::dist2(w[0], w[1]).sqrt() / (t * 0.5)).ceil().max(1.0) as usize;
+            for k in 1..=n {
+                let f = k as f32 / n as f32;
+                dense.push([w[0][0] + (w[1][0] - w[0][0]) * f, w[0][1] + (w[1][1] - w[0][1]) * f]);
+            }
+        }
+        if dense.len() <= 2 && pts.len() == 2 && kta_core::geom::dist2(pts[0], pts[1]) < t * t * 0.25 {
+            return vec![pts.to_vec()];
+        }
+        let mut out = Vec::new();
+        let mut cur: Vec<P2> = Vec::new();
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for &p in &dense {
+            let nlo = [lo[0].min(p[0]), lo[1].min(p[1])];
+            let nhi = [hi[0].max(p[0]), hi[1].max(p[1])];
+            if cur.len() >= 2 && (nhi[0] - nlo[0] > t || nhi[1] - nlo[1] > t) {
+                let last = *cur.last().unwrap();
+                out.push(std::mem::take(&mut cur));
+                cur.push(last);
+                lo = last;
+                hi = last;
+            }
+            cur.push(p);
+            lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+            hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+        }
+        if cur.len() >= 2 {
+            out.push(cur);
+        }
+        // Keep the original vertices where no cut was needed (dense points only add weight).
+        if out.len() == 1 {
+            return vec![pts.to_vec()];
+        }
+        out
+    };
+    let mid = |pts: &[P2]| {
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for p in pts {
+            lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+            hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+        }
+        [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5]
+    };
+    for b in &m.buildings {
+        let n = b.pts.len().max(1) as f32;
+        let c = [b.pts.iter().map(|p| p[0]).sum::<f32>() / n, b.pts.iter().map(|p| p[1]).sum::<f32>() / n];
+        at!(c).buildings.push(b.clone());
+    }
+    for r in &m.roads {
+        for pts in pieces(&r.pts) {
+            let c = mid(&pts);
+            let tm = at!(c);
+            let name = tm.intern(m.name(r.name));
+            tm.roads.push(Road { pts, kind: r.kind, width: r.width, name });
+        }
+    }
+    for r in &m.rails {
+        for pts in pieces(&r.pts) {
+            let c = mid(&pts);
+            let tm = at!(c);
+            let name = tm.intern(m.name(r.name));
+            tm.rails.push(Road { pts, kind: r.kind, width: r.width, name });
+        }
+    }
+    for e in &m.entrances {
+        at!([e.x, e.z]).entrances.push(e.clone());
+    }
+    for s in &m.signs {
+        at!([s.x, s.z]).signs.push(s.clone());
+    }
+    for tr in &m.trees {
+        at!([tr.x, tr.z]).trees.push(tr.clone());
+    }
+    for s in &m.stops {
+        let tm = at!([s.x, s.z]);
+        let name = tm.intern(m.name(s.name));
+        tm.stops.push(Stop { name, ..s.clone() });
+    }
+    for n in &m.nodes {
+        at!([n.x, n.z]).nodes.push(n.clone());
+    }
+    for s in &m.stations {
+        let tm = at!([s.x, s.z]);
+        let name = tm.intern(m.name(s.name));
+        tm.stations.push(Station { name, ..s.clone() });
+    }
+    tiles
+        .into_iter()
+        .map(|((ix, iz), tm)| {
+            let off = [(ix as f32 + 0.5) * t, (iz as f32 + 0.5) * t];
+            ((ix, iz), data::write_tile(&tm, off))
+        })
+        .collect()
 }

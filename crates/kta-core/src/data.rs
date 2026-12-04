@@ -11,7 +11,10 @@
 //! Version 4 adds subway rail centrelines and stations (line, track axis).
 
 pub const MAGIC: &[u8; 4] = b"KTA1";
-pub const VERSION: u16 = 4;
+pub const VERSION: u16 = 5;
+/// A region split into tiles: "KTAM", u32 count, u32 byte length per tile, then the tiles
+/// (each a complete KTA1 file with its own offset and string table).
+pub const MULTI: &[u8; 4] = b"KTAM";
 pub const Q: f32 = 0.05;
 /// Road kind flag: one-way carriageway (travel along point order).
 pub const ONEWAY: u8 = 0x80;
@@ -176,6 +179,48 @@ impl MapData {
     pub fn name(&self, i: u16) -> &str {
         self.names.get(i as usize).map_or("", |s| s.as_str())
     }
+
+    /// Index of `s` in the string table, added if missing.
+    pub fn intern(&mut self, s: &str) -> u16 {
+        if s.is_empty() {
+            return 0;
+        }
+        if let Some(i) = self.names.iter().position(|n| n == s) {
+            return i as u16;
+        }
+        self.names.push(s.to_string());
+        (self.names.len() - 1) as u16
+    }
+
+    /// Append another tile of the same region (same origin); its string indices are remapped.
+    /// Stations shared by neighbouring tiles' subway data are kept once.
+    pub fn merge(&mut self, o: MapData) {
+        let map: Vec<u16> = o.names.iter().map(|n| self.intern(n)).collect();
+        let re = |i: u16| map.get(i as usize).copied().unwrap_or(0);
+        self.buildings.extend(o.buildings);
+        self.roads.extend(o.roads.into_iter().map(|mut r| {
+            r.name = re(r.name);
+            r
+        }));
+        self.entrances.extend(o.entrances);
+        self.signs.extend(o.signs);
+        self.trees.extend(o.trees);
+        self.stops.extend(o.stops.into_iter().map(|mut s| {
+            s.name = re(s.name);
+            s
+        }));
+        self.nodes.extend(o.nodes);
+        self.rails.extend(o.rails.into_iter().map(|mut r| {
+            r.name = re(r.name);
+            r
+        }));
+        for mut s in o.stations {
+            s.name = re(s.name);
+            if !self.stations.iter().any(|q| q.line == s.line && (q.x - s.x).abs() < 1.0 && (q.z - s.z).abs() < 1.0) {
+                self.stations.push(s);
+            }
+        }
+    }
 }
 
 /// Building kinds (also used by the facade shader).
@@ -207,6 +252,8 @@ pub struct ParseError(pub &'static str);
 struct Reader<'a> {
     b: &'a [u8],
     p: usize,
+    /// Tile origin added to every stored point (v5; points are i16 x 5 cm around it).
+    off: [f32; 2],
 }
 
 impl<'a> Reader<'a> {
@@ -240,8 +287,8 @@ impl<'a> Reader<'a> {
         Ok(f64::from_le_bytes(a))
     }
     fn pt(&mut self) -> Result<[f32; 2], ParseError> {
-        let x = self.i16()? as f32 * Q;
-        let z = self.i16()? as f32 * Q;
+        let x = self.i16()? as f32 * Q + self.off[0];
+        let z = self.i16()? as f32 * Q + self.off[1];
         Ok([x, z])
     }
 }
@@ -255,8 +302,29 @@ fn yaw_to_u16(y: f32) -> u16 {
     (t * 65535.0).round() as u16
 }
 
+/// One map file, or a tiled region (KTAM container) merged into one map.
 pub fn parse(bytes: &[u8]) -> Result<MapData, ParseError> {
-    let mut r = Reader { b: bytes, p: 0 };
+    if bytes.len() >= 8 && &bytes[0..4] == MULTI {
+        let n = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+        let mut p = 8 + 4 * n;
+        let mut out: Option<MapData> = None;
+        for i in 0..n {
+            let a = 8 + 4 * i;
+            let len = u32::from_le_bytes(bytes.get(a..a + 4).ok_or(ParseError("truncated tile table"))?.try_into().unwrap()) as usize;
+            let t = parse_one(bytes.get(p..p + len).ok_or(ParseError("truncated tile"))?)?;
+            p += len;
+            match &mut out {
+                None => out = Some(t),
+                Some(m) => m.merge(t),
+            }
+        }
+        return out.ok_or(ParseError("empty region"));
+    }
+    parse_one(bytes)
+}
+
+fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
+    let mut r = Reader { b: bytes, p: 0, off: [0.0, 0.0] };
     if r.take(4)? != MAGIC {
         return Err(ParseError("bad magic"));
     }
@@ -267,6 +335,11 @@ pub fn parse(bytes: &[u8]) -> Result<MapData, ParseError> {
     let _reserved = r.u16()?;
     let origin_lat = r.f64()?;
     let origin_lon = r.f64()?;
+    if ver >= 5 {
+        let ox = f32::from_le_bytes(r.take(4)?.try_into().unwrap());
+        let oz = f32::from_le_bytes(r.take(4)?.try_into().unwrap());
+        r.off = [ox, oz];
+    }
     let nb = r.u32()? as usize;
     let nr = r.u32()? as usize;
     let ne = r.u32()? as usize;
@@ -385,19 +458,40 @@ fn q(v: f32) -> i16 {
 }
 
 pub fn write(m: &MapData) -> Vec<u8> {
+    write_tile(m, [0.0, 0.0])
+}
+
+/// A tiled region in one buffer (see MULTI).
+pub fn write_multi(tiles: &[Vec<u8>]) -> Vec<u8> {
+    let mut o = Vec::new();
+    o.extend_from_slice(MULTI);
+    o.extend_from_slice(&(tiles.len() as u32).to_le_bytes());
+    for t in tiles {
+        o.extend_from_slice(&(t.len() as u32).to_le_bytes());
+    }
+    for t in tiles {
+        o.extend_from_slice(t);
+    }
+    o
+}
+
+/// One tile: points stored around `off` (world metres from the region origin).
+pub fn write_tile(m: &MapData, off: [f32; 2]) -> Vec<u8> {
     let mut o = Vec::new();
     o.extend_from_slice(MAGIC);
     o.extend_from_slice(&VERSION.to_le_bytes());
     o.extend_from_slice(&0u16.to_le_bytes());
     o.extend_from_slice(&m.origin_lat.to_le_bytes());
     o.extend_from_slice(&m.origin_lon.to_le_bytes());
+    o.extend_from_slice(&off[0].to_le_bytes());
+    o.extend_from_slice(&off[1].to_le_bytes());
     let names: Vec<&str> = if m.names.is_empty() { vec![""] } else { m.names.iter().map(|s| s.as_str()).collect() };
     for n in [m.buildings.len(), m.roads.len(), m.entrances.len(), m.signs.len(), m.trees.len(), m.stops.len(), m.nodes.len(), names.len(), m.rails.len(), m.stations.len()] {
         o.extend_from_slice(&(n as u32).to_le_bytes());
     }
     let pt = |o: &mut Vec<u8>, p: &[f32; 2]| {
-        o.extend_from_slice(&q(p[0]).to_le_bytes());
-        o.extend_from_slice(&q(p[1]).to_le_bytes());
+        o.extend_from_slice(&q(p[0] - off[0]).to_le_bytes());
+        o.extend_from_slice(&q(p[1] - off[1]).to_le_bytes());
     };
     for b in &m.buildings {
         o.extend_from_slice(&(b.pts.len() as u16).to_le_bytes());
@@ -515,6 +609,32 @@ mod tests {
         };
         let b = write(&m);
         let p = parse(&b).unwrap();
+        // The same map as two tiles far apart from the origin (offsets keep the 5 cm grid).
+        let mut far = m.clone();
+        for b in &mut far.buildings {
+            for q in &mut b.pts {
+                q[0] += 3000.0;
+            }
+        }
+        for r in &mut far.roads {
+            for q in &mut r.pts {
+                q[0] += 3000.0;
+            }
+        }
+        far.entrances.clear();
+        far.signs.clear();
+        far.trees.clear();
+        far.stops.clear();
+        far.nodes.clear();
+        far.rails.clear();
+        far.stations.clear();
+        let t2 = write_tile(&far, [3000.0, 0.0]);
+        // the first tile twice: its station is kept once
+        let mm = parse(&write_multi(&[b.clone(), t2, b.clone()])).unwrap();
+        assert_eq!(mm.buildings.len(), 3);
+        assert!((mm.buildings[1].pts[1][0] - 3010.0).abs() < 0.05);
+        assert_eq!(mm.name(mm.roads[1].name), "양화로");
+        assert_eq!(mm.stations.len(), 1);
         assert_eq!(p.buildings[0].pts.len(), 3);
         assert!((p.buildings[0].height - 12.3).abs() < 0.05);
         assert!(p.buildings[0].shop && p.buildings[0].kind == 2);

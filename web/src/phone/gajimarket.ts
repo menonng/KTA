@@ -6,6 +6,7 @@
 // Listings sit at real spots in the game world (pavements beside the roads), so distances
 // are true and a deal is a small trip: chat, set the meeting, walk (or drive) to the purple
 // marker, and the money changes hands there.
+import { dongAt } from '../sim/dongs';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import type { Lane } from '../render/traffic';
@@ -84,15 +85,6 @@ const ITEMS: [string, number, Cat, string][] = [
 ];
 
 const SELLERS = ['망원동불주먹', '연남동고양이', '서교동새벽', '합정러버', '상수역7번출구', '동교동집순이', '홍대앞버스커', '와우산다람쥐', '경의선숲길러', '신촌뚜벅이', '가지무침장인', '극장앞붕어빵'];
-
-/** Neighbourhood name for a world position (game metres from 홍대입구역; z points south). */
-export function dongAt(x: number, z: number): string {
-  if (x < -1200) return '망원동';
-  if (z < 0) return x > 0 ? '동교동' : '연남동';
-  if (z > 900) return '상수동';
-  if (x < -600) return '합정동';
-  return '서교동';
-}
 
 const SHOUTS = ['도둑이야!! 저 사람 잡아주세요!!', '야!! 돈 내놔!!', '가지런 지수 0도로 만들어 줄 거야!!', '경찰 부를 거예요!!'];
 /** Turn angle `a` towards `b` by at most `k` (rad). */

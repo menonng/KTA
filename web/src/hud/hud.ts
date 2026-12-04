@@ -1,6 +1,7 @@
 // DOM HUD: clock, money, place name, rotating minimap (vector, no bitmap
 // cache), controls hint, attribution and a debug overlay.
 
+import { dongAt, guOf } from '../sim/dongs';
 const DAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 
 export interface MinimapData {
@@ -197,7 +198,7 @@ export class Hud {
       const d = Math.hypot(e.x - px, e.z - pz);
       if (d < best.d) best = { d, no: e.no };
     }
-    this.setText('place', this.place, best.d < 90 && best.no > 0 ? `홍대입구역 ${best.no}번 출구 부근` : '홍대입구 일대');
+    this.setText('place', this.place, best.d < 90 && best.no > 0 ? `홍대입구역 ${best.no}번 출구 부근` : `${guOf(dongAt(px, pz))} ${dongAt(px, pz)}`);
     // Redraw the minimap only when the view actually changed.
     const l = this.last;
     if (Math.abs(px - l.px) > 0.03 || Math.abs(pz - l.pz) > 0.03 || Math.abs(pyaw - l.pyaw) > 0.003 || Math.abs(camYaw - l.camYaw) > 0.002 || Number.isNaN(l.px)) {

@@ -39,6 +39,29 @@ const FPS_CAP = Number(params.get('fps') ?? 60);
 const SCALE = Number(params.get('scale') ?? 1);
 const CROWD = Number(params.get('crowd') ?? 160);
 
+/**
+ * A region's map: `data/<name>.tiles.json` lists its 1 km tiles; every tile is fetched and packed
+ * into one KTAM container ("KTAM", count, byte lengths, tile files) that the core merges.
+ * Falls back to a single `data/<name>.bin`.
+ */
+async function loadRegion(name: string): Promise<ArrayBuffer> {
+  const man = await fetch(`data/${name}.tiles.json`).then((r) => (r.ok ? (r.json() as Promise<{ tiles: { file: string }[] }>) : null)).catch(() => null);
+  if (!man) return fetch(`data/${name}.bin`).then((r) => r.arrayBuffer());
+  const parts = await Promise.all(man.tiles.map((t) => fetch(`data/${t.file}`).then((r) => r.arrayBuffer())));
+  const head = 8 + 4 * parts.length;
+  const out = new Uint8Array(head + parts.reduce((a, b) => a + b.byteLength, 0));
+  const dv = new DataView(out.buffer);
+  out.set([0x4b, 0x54, 0x41, 0x4d]);
+  dv.setUint32(4, parts.length, true);
+  let o = head;
+  parts.forEach((b, i) => {
+    dv.setUint32(8 + 4 * i, b.byteLength, true);
+    out.set(new Uint8Array(b), o);
+    o += b.byteLength;
+  });
+  return out.buffer;
+}
+
 async function boot() {
   const t0 = performance.now();
   // Loading text: files done / files asked for so far (three.js loaders report here).
@@ -49,7 +72,7 @@ async function boot() {
   const font = new FontFace('Pretendard', `url(${fontUrl})`, { weight: '700' });
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
-    fetch(`data/${params.get('map') ?? 'hongdae'}.bin`).then((r) => r.arrayBuffer()),
+    loadRegion(params.get('map') ?? 'hongdae'),
     fetch('data/hongdae.signs.json').then((r) => r.json() as Promise<SignAtlas>),
     font.load().then((f) => document.fonts.add(f)),
   ]);
