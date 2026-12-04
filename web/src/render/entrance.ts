@@ -171,6 +171,42 @@ export function tactileTex() {
   });
 }
 
+/** Yellow guidance blocks (선형블록): 0.3 m tiles of four raised bars along the walking line;
+ * texture spans 0.6 m. */
+export function tactileLineTex() {
+  return canvasTex(256, 256, (g) => {
+    const r = rng(83);
+    const T = 128;
+    for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 2; tx++) {
+      const s = 0.93 + r() * 0.08;
+      g.fillStyle = `rgb(${226 * s},${180 * s},${36 * s})`;
+      g.fillRect(tx * T, ty * T, T, T);
+      for (let i = 0; i < 260; i++) {
+        g.fillStyle = `rgba(90,80,50,${0.05 + r() * 0.08})`;
+        g.fillRect(tx * T + r() * T, ty * T + r() * T, 2 + r() * 4, 2 + r() * 4);
+      }
+      for (let i = 0; i < 4; i++) {
+        const cx = tx * T + (i + 0.5) * (T / 4);
+        const grd = g.createLinearGradient(cx - 9, 0, cx + 9, 0);
+        grd.addColorStop(0, `rgb(${150 * s},${116 * s},${22 * s})`);
+        grd.addColorStop(0.3, `rgb(${250 * s},${214 * s},${88 * s})`);
+        grd.addColorStop(0.75, `rgb(${214 * s},${168 * s},${30 * s})`);
+        grd.addColorStop(1, `rgb(${150 * s},${116 * s},${22 * s})`);
+        g.fillStyle = grd;
+        g.beginPath();
+        g.roundRect(cx - 9, ty * T + 10, 18, T - 20, 8);
+        g.fill();
+      }
+    }
+    g.strokeStyle = 'rgba(80,70,40,0.7)';
+    g.lineWidth = 2;
+    for (const p of [0, T, 256]) {
+      g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 256); g.stroke();
+      g.beginPath(); g.moveTo(0, p); g.lineTo(256, p); g.stroke();
+    }
+  });
+}
+
 /** LED batten: diffuser with a bright core (colour) / emissive mask. */
 function ledTex(emissive: boolean) {
   return canvasTex(64, 16, (g) => {
@@ -193,6 +229,34 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
   for (let i = 0; i < e.length; i += 4) list.push({ x: e[i], z: e[i + 1], yaw: e[i + 2], no: e[i + 3] });
   if (!list.length) return list;
   const { OPEN, HW, WALL, PARAPET, SOFFIT } = ENT;
+  // Road ribbons lie a few cm above the ground (mesh.rs road_y by kind): pavement furniture on
+  // a pedestrian street or footway must sit on top of them, or the ribbon covers it.
+  const ROAD_Y: Record<number, number> = { 1: 0.08, 2: 0.072, 3: 0.064, 4: 0.054, 5: 0.05, 6: 0.058, 7: 0.046, 8: 0.068, 10: 0.082 };
+  const roads: { y: number; h: number; pts: number[] }[] = [];
+  {
+    const R = game.minimap_roads();
+    for (let i = 0; i < R.length; ) {
+      const n = R[i], kind = R[i + 1] & 15, w = R[i + 2];
+      roads.push({ y: (ROAD_Y[kind] ?? 0.03) + 0.006, h: w / 2, pts: Array.from(R.subarray(i + 3, i + 3 + n * 2)) });
+      i += 3 + n * 2;
+    }
+  }
+  const surfaceY = (x: number, z: number) => {
+    let y = Math.max(0, game.ground_y(x, z));
+    for (const r of roads) {
+      if (r.y <= y) continue;
+      for (let k = 0; k + 3 < r.pts.length; k += 2) {
+        const ax = r.pts[k], az = r.pts[k + 1], bx = r.pts[k + 2], bz = r.pts[k + 3];
+        const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+        const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / L));
+        if (Math.hypot(x - ax - dx * t, z - az - dz * t) < r.h + 0.05) {
+          y = r.y;
+          break;
+        }
+      }
+    }
+    return y;
+  };
 
   const cladT = claddingTex();
   const M = {
@@ -205,6 +269,7 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     fascia: new THREE.MeshStandardMaterial({ map: fasciaTex(), roughness: 0.38, metalness: 0.5 }),
     stainless: new THREE.MeshStandardMaterial({ map: brushedTex(), roughness: 0.28, metalness: 0.9 }),
     tactile: new THREE.MeshStandardMaterial({ map: tactileTex(), roughness: 0.75 }),
+    tline: new THREE.MeshStandardMaterial({ map: tactileLineTex(), roughness: 0.75 }),
     led: new THREE.MeshStandardMaterial({ map: ledTex(false), emissiveMap: ledTex(true), emissive: new THREE.Color(1, 0.97, 0.9), emissiveIntensity: 1, roughness: 0.4 }),
     glass: glazing({ key: 'entrance', tint: 0x5d6d69, dirt: 0.55 }),
     roof: glazing({ key: 'entrance-roof', tint: 0x6f7c78, dirt: 0.8 }),
@@ -333,7 +398,16 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     // ---- warning blocks before the top step, stainless nosing on it
     {
       // two rows of 0.3 m blocks set 0.3 m back from the edge, standing a little proud
-      box(B.tactile, 0, 0.008, -OPEN / 2 - 0.6, 2 * HW, 0.06, 0.6, 0.6);
+      // Set on the walking surface actually there (a raised pavement buried them at some exits).
+      const gy = (lx: number, lz: number) => surfaceY(...W(lx, lz));
+      const yW = Math.max(gy(-HW, -OPEN / 2 - 0.6), gy(0, -OPEN / 2 - 0.6), gy(HW, -OPEN / 2 - 0.6));
+      box(B.tactile, 0, yW + 0.008, -OPEN / 2 - 0.6, 2 * HW, 0.06, 0.6, 0.6);
+      // the guidance line from the pavement's main line up to the warning blocks (one block
+      // wide, on the stair's centre line), as laid at every exit: 0.3 m tiles, each on the ground
+      for (let k = 0; k < 10; k++) {
+        const lz = -OPEN / 2 - 1.05 - k * 0.3;
+        box(B.tline, 0, gy(0, lz) + 0.008, lz, 0.3, 0.06, 0.3, 0.6);
+      }
       box(B.stainless, 0, -0.004, -OPEN / 2 + 0.03, 2 * HW, 0.012, 0.06);
     }
   }
@@ -344,7 +418,7 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     const g = B[k].geometry();
     if (!g) continue;
     const mesh = new THREE.Mesh(g, M[k]);
-    const see = k === 'glass' || k === 'roof' || k === 'tactile' || k === 'led';
+    const see = k === 'glass' || k === 'roof' || k === 'tactile' || k === 'tline' || k === 'led';
     mesh.castShadow = !see;
     mesh.receiveShadow = k !== 'glass' && k !== 'roof';
     if (k === 'glass' || k === 'roof') mesh.renderOrder = 2;

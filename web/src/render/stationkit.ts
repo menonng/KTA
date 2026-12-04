@@ -356,6 +356,8 @@ export interface KitCtx {
   yConcourse: number;
   steel: BuilderLike;
   dark: BuilderLike;
+  /** Make a box solid: space, level (0 concourse, 1 platform), centre, half sizes, top height. */
+  solid?: (s: Rect, level: number, lx: number, lz: number, hx: number, hz: number, top: number) => void;
 }
 
 /** Textured planes merged per material. */
@@ -417,14 +419,14 @@ const lit = (map: THREE.Texture, glow: number, extra: THREE.MeshStandardMaterial
  * Lay the furniture out. Returns meshes to add to the station group and a per-frame update
  * (the arrival boards change as trains come and go).
  */
-export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: number): void } {
+export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: number, arriving?: boolean[]): void } {
   initKitFaces();
   const P = new Planes();
   const { plat, conc, toWorld, steel, dark } = k;
   // Arrival indicators: two messages per side, swapped as trains come and go.
   const pids = [
     [pidsTex('내선순환', '성수행', '전역 출발'), pidsTex('내선순환', '성수행', '열차 진입 중 · 한 걸음 물러서 주세요')],
-    [pidsTex('외선순환', '신도림행', '2분 후 도착'), pidsTex('외선순환', '신도림행', '전역 도착')],
+    [pidsTex('외선순환', '신도림행', '2분 후 도착'), pidsTex('외선순환', '신도림행', '열차 진입 중 · 한 걸음 물러서 주세요')],
   ];
   const pidsMats = pids.map((p) => lit(p[0], 1.0, { roughness: 0.3 }));
   const yP = k.yPlatform, yC = k.yConcourse;
@@ -472,6 +474,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
         if (k.wells.some((w) => Math.hypot(x - w.cx, z - w.cz) < Math.max(w.hx, w.hz) + 0.8)) continue;
         const face = s.yaw + (sx > 0 ? -Math.PI / 2 : Math.PI / 2);
         steel.box(x, yC + 0.5, z, face, 0.9, 1.0, 0.42);
+        k.solid?.(s, 0, sx, lz, 0.24, 0.48, yC + 1.0);
         P.add(bin, 0.86, 0.43, x + Math.sin(face) * 0.212, yC + 0.75, z + Math.cos(face) * 0.212, face);
       }
     }
@@ -482,6 +485,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
       const yaw = s.yaw + (end > 0 ? Math.PI : 0);
       lightbox(end > 0 ? route : area, 1.6, 1.0, x, yC + 1.5, z, yaw);
       steel.box(x, yC + 0.5, z, yaw, 0.08, 1.0, 0.08);
+      k.solid?.(s, 0, 0, lz, 0.85, 0.1, yC + 2.0);
     }
   }
 
@@ -544,6 +548,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
       if (nearWell(s, lz + 5, 2.5) || lz + 5 > s.hz - 4) continue;
       for (const sx of [-1, 1]) {
         const face = s.yaw + (sx > 0 ? Math.PI / 2 : -Math.PI / 2);
+        k.solid?.(s, 1, sx * 0.52, lz + 5, 0.24, 0.97, yP + 0.85);
         // Stainless seat of four slats, a low two-rail back, two dark cast legs.
         for (let j = 0; j < 4; j++) {
           const [bx, bz] = toWorld(s, sx * (0.38 + j * 0.11), lz + 5);
@@ -590,10 +595,10 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
   const meshes = P.meshes();
   // Arrival boards: cycle each side's message.
   let t = 0;
-  const update = (dt: number) => {
+  const update = (dt: number, arriving: boolean[] = [false, false]) => {
     t += dt;
     for (let i = 0; i < 2; i++) {
-      const phase = Math.floor((t + i * 7) / 9) & 1;
+      const phase = arriving[i] ? 1 : 0;
       const want = pids[i][phase];
       if (pidsMats[i].map !== want) {
         pidsMats[i].map = want;

@@ -102,11 +102,21 @@ pub struct Underground {
     pub walls: Vec<f32>,
     pub features: Vec<f32>,
     grids: [SegGrid; 2],
+    /// Collision segments per level and their top heights (kept to add furniture later).
+    segs: [Vec<[P2; 2]>; 2],
+    tops: [Vec<f32>; 2],
 }
 
 impl Default for Underground {
     fn default() -> Self {
-        Underground { spaces: Vec::new(), walls: Vec::new(), features: Vec::new(), grids: [SegGrid::from_segments(&[], &[], 12.0), SegGrid::from_segments(&[], &[], 12.0)] }
+        Underground {
+            spaces: Vec::new(),
+            walls: Vec::new(),
+            features: Vec::new(),
+            grids: [SegGrid::from_segments(&[], &[], 12.0), SegGrid::from_segments(&[], &[], 12.0)],
+            segs: [Vec::new(), Vec::new()],
+            tops: [Vec::new(), Vec::new()],
+        }
     }
 }
 
@@ -336,9 +346,28 @@ impl Underground {
         }
         // Screen doors along both platform edges (the platform space edge already walls them).
         self.walls = walls;
-        let h0 = vec![50.0; segs[0].len()];
-        let h1 = vec![50.0; segs[1].len()];
-        self.grids = [SegGrid::from_segments(&segs[0], &h0, 12.0), SegGrid::from_segments(&segs[1], &h1, 12.0)];
+        self.tops = [vec![50.0; segs[0].len()], vec![50.0; segs[1].len()]];
+        self.segs = segs;
+        self.rebuild_grids();
+    }
+
+    fn rebuild_grids(&mut self) {
+        self.grids = [SegGrid::from_segments(&self.segs[0], &self.tops[0], 12.0), SegGrid::from_segments(&self.segs[1], &self.tops[1], 12.0)];
+    }
+
+    /// Solid furniture (columns, benches, bins): per box 10 floats — level (0 concourse,
+    /// 1 platform), top height, then four corners x, z in order.
+    pub fn add_boxes(&mut self, b: &[f32]) {
+        for q in b.chunks_exact(10) {
+            let lv = (q[0] as usize).min(1);
+            for k in 0..4 {
+                let a = [q[2 + k * 2], q[3 + k * 2]];
+                let c = [q[2 + ((k + 1) % 4) * 2], q[3 + ((k + 1) % 4) * 2]];
+                self.segs[lv].push([a, c]);
+                self.tops[lv].push(q[1]);
+            }
+        }
+        self.rebuild_grids();
     }
 
     fn level_of(y: f32) -> usize {

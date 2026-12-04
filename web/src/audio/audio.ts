@@ -235,6 +235,49 @@ export class Audio {
     o.stop(t + dur + 0.05);
   }
 
+  /** A long swelling rumble (a train running in or out of the tunnel): looped noise through a
+   * low-pass, rising to `vol` at `peak` seconds and dying away by `dur`; the filter opens with it. */
+  private rumble(vol: number, dur: number, peak: number, f0: number, f1: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const s = this.noise(true);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 0.9;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.linearRampToValueAtTime(f1, t + peak);
+    f.frequency.linearRampToValueAtTime(f0, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + peak);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(this.sfx);
+    s.start(t);
+    s.stop(t + dur + 0.1);
+  }
+
+  /** A sliding tone (traction motor whine, brake squeal). */
+  private glide(f0: number, f1: number, vol: number, dur: number, delay = 0, type: OscillatorType = 'sawtooth') {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2400;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur * 0.3);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp).connect(g).connect(this.sfx);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
   private beep(freq: number, vol: number, dur: number, delay = 0, type: OscillatorType = 'sine') {
     const ctx = this.ctx;
     if (!ctx) return;
@@ -350,6 +393,27 @@ export class Audio {
         break;
       case 'dry':
         this.burst(3500, 6, 0.25, 0.02);
+        break;
+      // Line 2 trains at the platform (v: 0..1 loudness by distance).
+      case 'trainIn':
+        this.rumble(0.55 * (v ?? 1), 21, 12, 90, 420);
+        this.glide(1400, 620, 0.025 * (v ?? 1), 16, 2);
+        // brake squeal in the last metres
+        this.glide(2900, 2700, 0.03 * (v ?? 1), 3.5, 16.5, 'sine');
+        break;
+      case 'trainOut':
+        this.rumble(0.5 * (v ?? 1), 22, 8, 90, 380);
+        this.glide(380, 1500, 0.03 * (v ?? 1), 14, 0.5);
+        break;
+      case 'doorOpen':
+        // door chime then the air of the door engines
+        for (const [f, d] of [[1046, 0], [784, 0.32]] as const) this.beep(f, 0.12 * (v ?? 1), 0.5, d);
+        this.burst(500, 0.5, 0.18 * (v ?? 1), 1.2, 'bandpass', 0.6);
+        break;
+      case 'doorClose':
+        for (let i = 0; i < 6; i++) this.beep(i % 2 ? 659 : 880, 0.1 * (v ?? 1), 0.22, i * 0.26);
+        this.burst(500, 0.5, 0.18 * (v ?? 1), 1.2, 'bandpass', 1.8);
+        this.thump(120, 60, 0.2 * (v ?? 1), 0.2, 3.0);
         break;
       case 'reload':
         // Cylinder out, rounds in, cylinder shut.

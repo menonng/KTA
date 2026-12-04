@@ -12,6 +12,15 @@ export class Game {
         wasm.__wbg_game_free(ptr, 0);
     }
     /**
+     * Station furniture made solid (see Underground::add_boxes).
+     * @param {Float32Array | number[]} b
+     */
+    add_under_boxes(b) {
+        const ptr0 = passArrayF32ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_add_under_boxes(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Build one prop cell into the reused scratch mesh.
      * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
      * @param {number} cx

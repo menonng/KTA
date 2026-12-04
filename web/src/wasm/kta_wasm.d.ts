@@ -5,6 +5,10 @@ export class Game {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Station furniture made solid (see Underground::add_boxes).
+     */
+    add_under_boxes(b: Float32Array | number[]): void;
+    /**
      * Build one prop cell into the reused scratch mesh.
      * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
      */
@@ -192,6 +196,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_game_free: (a: number, b: number) => void;
+    readonly game_add_under_boxes: (a: number, b: number, c: number) => void;
     readonly game_build_prop_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_building_count: (a: number) => number;
     readonly game_camera_clear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
@@ -248,8 +253,8 @@ export interface InitOutput {
     readonly game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly game_wires: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }

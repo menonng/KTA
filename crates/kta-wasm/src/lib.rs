@@ -112,6 +112,11 @@ impl Game {
         self.w.under.features.clone()
     }
 
+    /// Station furniture made solid (see Underground::add_boxes).
+    pub fn add_under_boxes(&mut self, b: &[f32]) {
+        self.w.under.add_boxes(b);
+    }
+
     /// Moving vehicles for player collision: x, z, yaw, half width, half length per car.
     pub fn set_movers(&mut self, a: &[f32]) {
         self.w.movers.clear();

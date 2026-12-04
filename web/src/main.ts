@@ -81,6 +81,7 @@ async function boot() {
   const entrances = buildEntrances(game, scene, env.night);
   // Hongik Univ. station under the street: drawn from the core's layout, entered by the canopies.
   const station = buildStation(game, scene);
+  if (station.solids.length) game.add_under_boxes(new Float32Array(station.solids));
   setGroundHoles(station.holes);
   game.set_under_enabled(true);
   let underK = 0; // 0 street light .. 1 station light (eased)
@@ -550,6 +551,25 @@ async function boot() {
       });
       return n;
     },
+    /** Debug: what a vertical ray at (x, z) hits, top down: [mesh name, y]. */
+    rayDown: (x: number, z: number) => {
+      const rc = new THREE.Raycaster(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0), 0, 40);
+      const hits: THREE.Intersection[] = [];
+      scene.traverse((o) => {
+        if (!(o as THREE.Mesh).isMesh || !o.visible) return;
+        try {
+          hits.push(...rc.intersectObject(o, false));
+        } catch {
+          /* released geometry */
+        }
+      });
+      hits.sort((a, b) => a.distance - b.distance);
+      return hits.slice(0, 8).map((h) => {
+        const m = (h.object as THREE.Mesh).material as THREE.Material;
+        const mm = Array.isArray(m) ? m[0] : m;
+        return [h.object.name || h.object.parent?.name || h.object.type, +h.point.y.toFixed(3), mm.type, mm.polygonOffset ? `po${mm.polygonOffsetFactor},${mm.polygonOffsetUnits}` : '', (mm as unknown as { customProgramCacheKey?: () => string }).customProgramCacheKey?.() ?? '', h.object.renderOrder, mm.transparent ? 't' : ''];
+      });
+    },
     meshKeys: () => {
       const out: Record<string, number> = {};
       scene.traverse((o) => {
@@ -653,6 +673,8 @@ async function boot() {
     play,
     input,
     fire: () => fire(),
+    trainTime: (t: number) => station.setTrainTime(t),
+    entrances,
     moves,
     audio,
     phone,
@@ -827,6 +849,12 @@ async function boot() {
     // flight is lit by its own fittings, not left in the night.
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
     station.update(dt, under);
+    // Train sounds: heard on the platform, faintly from the concourse, not from the street.
+    for (const e of station.events) {
+      const k = py < -9 ? 1 : under ? 0.3 : 0;
+      if (k > 0) audio.event(e.k, k);
+    }
+    station.events.length = 0;
     underK += ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
       const k = underK;

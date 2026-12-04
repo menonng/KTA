@@ -1,0 +1,440 @@
+// Line 2 trains at the island platform: ten stainless cars with the green line band, running
+// both ways round the circle. A train runs in from the tunnel, brakes to a stop with every door
+// opposite a screen door, both sets of doors open together, it waits, closes, and pulls out.
+// The screen-door leaves are animated here too. Every surface has its own painted texture.
+import * as THREE from 'three';
+
+type ToWorld = (s: { cx: number; cz: number; yaw: number }, lx: number, lz: number) => [number, number];
+interface Plat { cx: number; cz: number; yaw: number; hx: number; hz: number }
+
+const CAR = 20; // slot per car on the platform (19.5 m body + gangway)
+const BODY_L = 19.5, BODY_W = 3.12, BODY_H = 3.25;
+const DOOR_W = 1.3, DOOR_H = 1.85;
+/** Seconds in one cycle per track, and the timeline inside it. */
+const T = 150;
+const ARRIVE = 20, OPEN0 = 22, OPEN1 = 24.5, CLOSE0 = 50, CLOSE1 = 52.5, LEAVE0 = 55, LEAVE1 = 75;
+/** Braking / pull-out distance (m): 60 km/h braked evenly to a stop over 20 s. */
+const RUN = 167;
+
+function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, rep = false) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+
+/** Lit car interior seen through a window: cream panels, grab handles, longitudinal seats. */
+function interior(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seats: boolean, r: () => number) {
+  const grd = g.createLinearGradient(0, y, 0, y + h);
+  grd.addColorStop(0, '#f4f1e6');
+  grd.addColorStop(0.55, '#dcd8c9');
+  grd.addColorStop(1, '#a9a597');
+  g.fillStyle = grd;
+  g.fillRect(x, y, w, h);
+  // ceiling light line and advert strip
+  g.fillStyle = '#ffffff';
+  g.fillRect(x, y + 2, w, 4);
+  for (let a = x + 4; a < x + w - 20; a += 34) {
+    g.fillStyle = `hsl(${Math.floor(r() * 360)},35%,${55 + r() * 20}%)`;
+    g.fillRect(a, y + 9, 28, 8);
+  }
+  // grab bar and hanging straps
+  g.fillStyle = '#b8bcc0';
+  g.fillRect(x, y + 20, w, 2);
+  for (let a = x + 6; a < x + w; a += 12) {
+    g.fillRect(a, y + 22, 1, 8);
+    g.strokeStyle = '#d7d2c4';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(a + 0.5, y + 33, 3, 0, Math.PI * 2);
+    g.stroke();
+  }
+  if (seats) {
+    // opposite bench: green moquette seat backs
+    g.fillStyle = '#2f6b4a';
+    g.fillRect(x, y + h - 22, w, 14);
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    for (let a = x; a < x + w; a += 18) g.fillRect(a, y + h - 22, 1, 14);
+    // a few passengers' heads and shoulders
+    for (let a = x + 8; a < x + w - 10; a += 22 + r() * 30) {
+      if (r() < 0.4) continue;
+      g.fillStyle = ['#2a2a2e', '#4a3a30', '#6b6f78', '#1e2433', '#7a5a48'][Math.floor(r() * 5)];
+      g.fillRect(a - 7, y + h - 34, 14, 14);
+      g.fillStyle = '#1a1612';
+      g.beginPath();
+      g.arc(a, y + h - 40, 5, 0, Math.PI * 2);
+      g.fill();
+    }
+  } else {
+    // vestibule: vertical pole, floor
+    g.fillStyle = '#c9cdd1';
+    g.fillRect(x + w / 2 - 1.5, y + 18, 3, h - 18);
+    g.fillStyle = '#6d6a62';
+    g.fillRect(x, y + h - 8, w, 8);
+  }
+}
+
+/** Car side (one 19.5 m x 3.25 m face): corrugated stainless, green band, windows, door openings. */
+function sideTex(emissive: boolean) {
+  const W = 1024, H = 192;
+  const px = W / BODY_L, py = H / BODY_H;
+  return canvasTex(W, H, (g) => {
+    const r = rng(emissive ? 5 : 5);
+    if (emissive) {
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, W, H);
+    } else {
+      // brushed stainless with vertical corrugation in the lower body
+      g.fillStyle = '#b9bdc1';
+      g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 900; i++) {
+        g.fillStyle = `rgba(${r() < 0.5 ? '255,255,255' : '60,64,70'},${r() * 0.07})`;
+        g.fillRect(r() * W, r() * H, 20 + r() * 60, 1);
+      }
+      for (let x = 0; x < W; x += 4) {
+        g.fillStyle = 'rgba(70,75,80,0.18)';
+        g.fillRect(x, H * 0.62, 1, H * 0.38);
+      }
+      // roof edge shadow, skirt
+      g.fillStyle = '#8d9297';
+      g.fillRect(0, 0, W, 5);
+      g.fillStyle = '#4b4f54';
+      g.fillRect(0, H - 8, W, 8);
+      // the Line 2 green band at waist height and a thin one under the roof
+      g.fillStyle = '#2f9a48';
+      g.fillRect(0, H * 0.6, W, 10);
+      g.fillRect(0, 9, W, 4);
+    }
+    const doorX = [-7.5, -2.5, 2.5, 7.5].map((d) => (d + BODY_L / 2) * px);
+    const top = (BODY_H - 0.3 - 0.03 - DOOR_H) * py; // door top from the roof line (body floor at -0.3)
+    // windows between doors (two per bay) and at the car ends
+    const wy = top + 6, wh = 0.95 * py;
+    const bays: [number, number][] = [[0.35 * px, doorX[0] - (DOOR_W / 2 + 0.3) * px]];
+    for (let i = 0; i < 3; i++) bays.push([doorX[i] + (DOOR_W / 2 + 0.3) * px, doorX[i + 1] - (DOOR_W / 2 + 0.3) * px]);
+    bays.push([doorX[3] + (DOOR_W / 2 + 0.3) * px, W - 0.35 * px]);
+    for (const [a, b] of bays) {
+      const n = b - a > 3 * px ? 2 : 1;
+      const ww = (b - a - (n - 1) * 6) / n;
+      for (let k = 0; k < n; k++) {
+        const x = a + k * (ww + 6);
+        if (emissive) {
+          g.fillStyle = '#d8d4c4';
+          g.fillRect(x, wy, ww, wh);
+        } else {
+          g.fillStyle = '#2b2e31';
+          g.fillRect(x - 2, wy - 2, ww + 4, wh + 4);
+          interior(g, x, wy, ww, wh, true, r);
+          // tinted glass reflection
+          g.fillStyle = 'rgba(30,45,55,0.28)';
+          g.fillRect(x, wy, ww, wh);
+          g.fillStyle = 'rgba(255,255,255,0.12)';
+          g.beginPath();
+          g.moveTo(x + ww * 0.15, wy);
+          g.lineTo(x + ww * 0.32, wy);
+          g.lineTo(x + ww * 0.12, wy + wh);
+          g.lineTo(x - ww * 0.05, wy + wh);
+          g.fill();
+        }
+      }
+    }
+    // door openings: the vestibule behind the leaves (seen when they slide open)
+    for (const dx of doorX) {
+      const x = dx - (DOOR_W / 2) * px, w = DOOR_W * px;
+      if (emissive) {
+        g.fillStyle = '#bdb9aa';
+        g.fillRect(x, top, w, DOOR_H * py);
+      } else {
+        g.fillStyle = '#1e2124';
+        g.fillRect(x - 3, top - 3, w + 6, DOOR_H * py + 3);
+        interior(g, x, top, w, DOOR_H * py, false, r);
+        // door indicator lamp above
+        g.fillStyle = '#d23a2a';
+        g.fillRect(dx - 3, top - 9, 6, 4);
+      }
+    }
+  });
+}
+
+/** One door leaf: stainless with a tall window and the black rubber nosing on its leading edge. */
+function leafTex() {
+  return canvasTex(64, 192, (g) => {
+    const r = rng(11);
+    g.fillStyle = '#bfc3c7';
+    g.fillRect(0, 0, 64, 192);
+    for (let i = 0; i < 120; i++) {
+      g.fillStyle = `rgba(255,255,255,${r() * 0.08})`;
+      g.fillRect(r() * 64, r() * 192, 1, 10 + r() * 30);
+    }
+    g.fillStyle = '#26292c';
+    g.fillRect(10, 14, 44, 82);
+    g.fillStyle = '#e6e2d4';
+    g.fillRect(12, 16, 40, 78);
+    g.fillStyle = 'rgba(30,45,55,0.35)';
+    g.fillRect(12, 16, 40, 78);
+    g.fillStyle = '#2f9a48';
+    g.fillRect(0, 118, 64, 6);
+    g.fillStyle = '#111';
+    g.fillRect(58, 0, 6, 192);
+    // "기대지 마세요" sticker
+    g.fillStyle = '#f3d23c';
+    g.fillRect(16, 132, 32, 14);
+    g.fillStyle = '#222';
+    g.font = 'bold 7px sans-serif';
+    g.fillText('기대지마세요', 17, 142);
+  });
+}
+
+/** Cab front: black windscreen band, LED destination, headlights, gangway door. */
+function cabTex(emissive: boolean) {
+  return canvasTex(256, 256, (g) => {
+    g.fillStyle = emissive ? '#000' : '#c3c7cb';
+    g.fillRect(0, 0, 256, 256);
+    if (!emissive) {
+      g.fillStyle = '#16191c';
+      g.beginPath();
+      g.moveTo(14, 40);
+      g.lineTo(242, 40);
+      g.lineTo(236, 128);
+      g.lineTo(20, 128);
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.08)';
+      g.fillRect(40, 46, 60, 76);
+      g.fillStyle = '#2f9a48';
+      g.fillRect(0, 150, 256, 14);
+      // gangway door outline in the middle
+      g.strokeStyle = '#7b8086';
+      g.lineWidth = 3;
+      g.strokeRect(100, 132, 56, 110);
+      g.fillStyle = '#2b2e31';
+      g.fillRect(0, 238, 256, 18);
+    }
+    // destination LED and headlights / tail lamps
+    g.fillStyle = emissive ? '#ffb640' : '#3a2a10';
+    g.font = 'bold 18px sans-serif';
+    g.fillText('2  순환', 88, 70);
+    g.fillStyle = emissive ? '#fffbe8' : '#d8d6cc';
+    for (const x of [30, 214]) {
+      g.beginPath();
+      g.arc(x, 196, 11, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+}
+
+/** Roof: grey with air-conditioner housings and ribbing. */
+function roofTex() {
+  return canvasTex(64, 512, (g) => {
+    const r = rng(23);
+    g.fillStyle = '#7d8287';
+    g.fillRect(0, 0, 64, 512);
+    for (let y = 0; y < 512; y += 6) {
+      g.fillStyle = 'rgba(40,44,48,0.25)';
+      g.fillRect(0, y, 64, 1);
+    }
+    for (const y of [60, 380]) {
+      g.fillStyle = '#9da2a7';
+      g.fillRect(8, y, 48, 70);
+      g.fillStyle = '#50555a';
+      for (let k = 0; k < 6; k++) g.fillRect(14, y + 8 + k * 10, 36, 3);
+    }
+    for (let i = 0; i < 200; i++) {
+      g.fillStyle = `rgba(30,25,20,${r() * 0.15})`;
+      g.fillRect(r() * 64, r() * 512, 3, 3);
+    }
+  });
+}
+
+/** Underframe / bogie: dark equipment boxes, wheels. */
+function underTex() {
+  return canvasTex(128, 64, (g) => {
+    g.fillStyle = '#2a2c2f';
+    g.fillRect(0, 0, 128, 64);
+    g.fillStyle = '#17181a';
+    for (const x of [12, 76]) {
+      g.beginPath();
+      g.arc(x + 20, 40, 18, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#5a5d61';
+      g.beginPath();
+      g.arc(x + 20, 40, 6, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#17181a';
+    }
+    g.fillStyle = '#3c3f43';
+    g.fillRect(0, 8, 128, 10);
+  });
+}
+
+/** Screen-door leaf: glass in a thin stainless frame, a warning sticker. */
+function psdTex() {
+  return canvasTex(128, 256, (g) => {
+    g.clearRect(0, 0, 128, 256);
+    g.fillStyle = 'rgba(190,215,220,0.16)';
+    g.fillRect(0, 0, 128, 256);
+    g.fillStyle = '#c4c8cc';
+    g.fillRect(0, 0, 128, 8);
+    g.fillRect(0, 248, 128, 8);
+    g.fillRect(0, 0, 6, 256);
+    g.fillRect(122, 0, 6, 256);
+    g.fillStyle = '#111';
+    g.fillRect(120, 8, 4, 240);
+    g.fillStyle = '#e8c21e';
+    g.fillRect(30, 150, 68, 22);
+    g.fillStyle = '#1a1a1a';
+    g.font = 'bold 11px sans-serif';
+    g.fillText('기대지 마십시오', 33, 165);
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.font = '9px sans-serif';
+    g.fillText('비상시 수동개방', 34, 190);
+  });
+}
+
+export interface TrainEvent {
+  k: 'trainIn' | 'trainOut' | 'doorOpen' | 'doorClose';
+  /** Track: 0 inner circle (+1 side), 1 outer circle. */
+  i: number;
+}
+
+export class Trains {
+  readonly group = new THREE.Group();
+  readonly events: TrainEvent[] = [];
+  /** Per track: train running in (for the arrival boards). */
+  readonly arriving = [false, false];
+  private bodies: THREE.InstancedMesh;
+  private cabs: THREE.InstancedMesh;
+  private bogies: THREE.InstancedMesh;
+  private leaves: THREE.InstancedMesh;
+  private psd: THREE.InstancedMesh;
+  /** Timeline clock (s); both tracks run off it half a cycle apart. */
+  t = 5;
+  private ncar: number;
+  private stopZ: number;
+  private m = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  private v = new THREE.Vector3();
+  private sc = new THREE.Vector3(1, 1, 1);
+  private up = new THREE.Vector3(0, 1, 0);
+
+  constructor(
+    private plat: Plat,
+    private toWorld: ToWorld,
+    private yP: number,
+    private track: number,
+  ) {
+    this.group.name = 'trains';
+    this.ncar = Math.floor((2 * plat.hz) / CAR);
+    this.stopZ = -plat.hz + this.ncar * CAR * 0.5;
+    const sideT = sideTex(false), sideE = sideTex(true);
+    const side = new THREE.MeshStandardMaterial({ map: sideT, emissiveMap: sideE, emissive: new THREE.Color(0.85, 0.83, 0.76), roughness: 0.32, metalness: 0.55 });
+    const roof = new THREE.MeshStandardMaterial({ map: roofTex(), roughness: 0.7 });
+    const under = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.8 });
+    const gang = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.9, color: 0x777777 });
+    const body = new THREE.BoxGeometry(BODY_W, BODY_H, BODY_L);
+    this.bodies = new THREE.InstancedMesh(body, [side, side, roof, under, gang, gang], 2 * this.ncar);
+    const cab = new THREE.MeshStandardMaterial({ map: cabTex(false), emissiveMap: cabTex(true), emissive: new THREE.Color(1, 1, 1), roughness: 0.35, metalness: 0.4 });
+    this.cabs = new THREE.InstancedMesh(new THREE.BoxGeometry(BODY_W - 0.06, BODY_H - 0.1, 0.4), [side, side, roof, under, cab, gang], 4);
+    this.bogies = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.75, 2.6), under, 4 * this.ncar);
+    const leaf = new THREE.MeshStandardMaterial({ map: leafTex(), roughness: 0.35, metalness: 0.5 });
+    this.leaves = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, DOOR_H, DOOR_W / 2), leaf, 2 * this.ncar * 8);
+    const pg = new THREE.MeshStandardMaterial({ map: psdTex(), transparent: true, roughness: 0.08, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide });
+    this.psd = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 2.1, 0.92), pg, 2 * this.ncar * 8);
+    for (const im of [this.bodies, this.cabs, this.bogies, this.leaves, this.psd]) {
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.frustumCulled = false;
+      this.group.add(im);
+    }
+    this.update(0);
+  }
+
+  /** Train position along the platform (local z of its centre) and door opening for track i. */
+  private state(i: number): { z: number | null; door: number } {
+    const dir = i === 0 ? 1 : -1;
+    const t = (this.t + i * T * 0.5) % T;
+    if (t < ARRIVE) {
+      const u = t / ARRIVE;
+      return { z: this.stopZ - dir * RUN * (1 - u) * (1 - u), door: 0 };
+    }
+    if (t < LEAVE0) {
+      const door = t < OPEN0 ? 0 : t < OPEN1 ? (t - OPEN0) / (OPEN1 - OPEN0) : t < CLOSE0 ? 1 : t < CLOSE1 ? 1 - (t - CLOSE0) / (CLOSE1 - CLOSE0) : 0;
+      return { z: this.stopZ, door: door * door * (3 - 2 * door) };
+    }
+    if (t < LEAVE1) {
+      const u = (t - LEAVE0) / (LEAVE1 - LEAVE0);
+      return { z: this.stopZ + dir * RUN * u * u, door: 0 };
+    }
+    return { z: null, door: 0 };
+  }
+
+  private put(im: THREE.InstancedMesh, n: number, lx: number, y: number, lz: number, yawOff = 0) {
+    const p = this.plat;
+    const [x, z] = this.toWorld(p, lx, lz);
+    this.v.set(x, y, z);
+    this.q.setFromAxisAngle(this.up, p.yaw + yawOff);
+    this.m.compose(this.v, this.q, this.sc);
+    im.setMatrixAt(n, this.m);
+  }
+
+  update(dt: number) {
+    const prev = this.t;
+    this.t = (this.t + dt) % (T * 2);
+    const p = this.plat;
+    let nb = 0, nc = 0, ng = 0, nl = 0, np = 0;
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? 1 : -1;
+      // Events at the timeline marks (this frame crossed them).
+      const a = (prev + i * T * 0.5) % T, b = (this.t + i * T * 0.5) % T;
+      const crossed = (m: number) => (a <= b ? a < m && b >= m : a < m || b >= m);
+      if (crossed(0.001)) this.events.push({ k: 'trainIn', i });
+      if (crossed(OPEN0)) this.events.push({ k: 'doorOpen', i });
+      if (crossed(CLOSE0)) this.events.push({ k: 'doorClose', i });
+      if (crossed(LEAVE0)) this.events.push({ k: 'trainOut', i });
+      this.arriving[i] = b < ARRIVE + 2;
+      const st = this.state(i);
+      const tx = side * this.track;
+      const yBody = this.yP + BODY_H / 2 - 0.3;
+      if (st.z !== null) {
+        for (let c = 0; c < this.ncar; c++) {
+          const cz = st.z - this.ncar * CAR * 0.5 + (c + 0.5) * CAR;
+          this.put(this.bodies, nb++, tx, yBody, cz);
+          for (const e of [-6.8, 6.8]) this.put(this.bogies, ng++, tx, this.yP - 0.72, cz + e);
+          // Platform-side door leaves of this car, sliding apart.
+          const fx = tx - side * (BODY_W / 2 + 0.025);
+          for (const d of [-7.5, -2.5, 2.5, 7.5]) {
+            for (const s of [-1, 1]) {
+              this.put(this.leaves, nl++, fx, this.yP + DOOR_H / 2 + 0.03, cz + d + s * (DOOR_W / 4 + st.door * (DOOR_W / 2 - 0.02)), side > 0 ? 0 : Math.PI);
+            }
+          }
+        }
+        for (const e of [-1, 1]) {
+          const ez = st.z + e * (this.ncar * CAR * 0.5 - 0.1);
+          this.put(this.cabs, nc++, tx, yBody, ez, e > 0 ? 0 : Math.PI);
+        }
+      }
+      // Screen doors on this side: open with the train's doors (closed when no train).
+      for (let c = 0; c < this.ncar; c++) {
+        for (let d = 0; d < 4; d++) {
+          const lz = -p.hz + c * CAR + (d + 0.5) * (CAR / 4);
+          for (const s of [-1, 1]) {
+            this.put(this.psd, np++, side * (p.hx - 0.06), this.yP + 1.07, lz + s * (0.46 + st.door * 0.88));
+          }
+        }
+      }
+    }
+    this.bodies.count = nb;
+    this.cabs.count = nc;
+    this.bogies.count = ng;
+    this.leaves.count = nl;
+    this.psd.count = np;
+    for (const im of [this.bodies, this.cabs, this.bogies, this.leaves, this.psd]) im.instanceMatrix.needsUpdate = true;
+  }
+}

@@ -11,13 +11,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ENT, brushedTex, tactileTex } from './entrance';
+import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { furnish } from './stationkit';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4;
 const Y_CONCOURSE = -5.6, Y_PLATFORM = -11.8, H_PLATFORM = 4.4;
-const TRACK_OFFSET = 7.2;
+// Track centre: the car side runs ~0.3 m outside the screen doors, as on the real line.
+const TRACK_OFFSET = 6.85;
 const LINE2 = '#00a84d'; // Seoul Metro Line 2 green (the line's own identity colour)
 
 interface Space {
@@ -219,6 +221,12 @@ export interface Station {
   platform: { x: number; z: number; yaw: number } | null;
   concourse: { x: number; z: number; yaw: number } | null;
   update(dt: number, playerUnder: boolean): void;
+  /** Solid furniture for the core: per box level, top, four corners (Underground::add_boxes). */
+  solids: number[];
+  /** Train sounds since the last frame (drained by main). */
+  events: TrainEvent[];
+  /** Debug: set the train timeline (s). */
+  setTrainTime(t: number): void;
 }
 
 export function buildStation(game: Game, scene: THREE.Scene): Station {
@@ -231,13 +239,18 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const F = game.under_features();
   const group = new THREE.Group();
   group.name = 'station';
-  const station: Station = { group, holes: [], openAt: () => false, platform: null, concourse: null, update: () => {} };
+  const station: Station = { group, holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {} };
   if (!spaces.length) return station;
 
   const plat = spaces.find((s) => s.kind === PLATFORM)!;
   const conc = spaces.find((s) => s.kind === CONCOURSE)!;
   station.platform = { x: plat.cx, z: plat.cz, yaw: plat.yaw };
   station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw };
+  // A solid box in space s's frame: centre (lx, lz), half sizes, top height.
+  const solid = (s: Rect, level: number, lx: number, lz: number, hx: number, hz: number, top: number) => {
+    station.solids.push(level, top);
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) station.solids.push(...toWorld(s, lx + a * hx, lz + b * hz));
+  };
 
   // Street stair openings: the stair from its open end to the portal (entrance.ts walls it).
   const CANOPY = ENT.OPEN;
@@ -434,8 +447,13 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         for (let d = 0; d < 4; d++) {
           const lz = -s.hz + c * car + (d + 0.5) * (car / 4);
           const [x, z] = toWorld(s, ex, lz);
-          // fixed panel + two door leaves (one slab of glass), frame posts
-          B.glass.box(x, Y_PLATFORM + 1.15, z, s.yaw, 0.03, 2.3, car / 4 - 0.12);
+          // fixed glass panels either side of the opening (the sliding leaves are subwaytrain.ts')
+          for (const e of [-1, 1]) {
+            const [gx, gz] = toWorld(s, ex, lz + e * 1.67);
+            B.glass.box(gx, Y_PLATFORM + 1.15, gz, s.yaw, 0.03, 2.3, 1.54);
+          }
+          void x;
+          void z;
           const [px, pz] = toWorld(s, ex, lz - car / 8);
           B.steel.box(px, Y_PLATFORM + 1.3, pz, s.yaw, 0.12, 2.6, 0.12);
           const [dx0, dz0] = toWorld(s, ex, lz - 0.9), [dx1, dz1] = toWorld(s, ex, lz + 0.9);
@@ -488,6 +506,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       for (const sx of [-2.6, 2.6]) {
         const [x, z] = toWorld(s, sx, lz);
         B.wall.box(x, Y_PLATFORM + H_PLATFORM / 2, z, s.yaw, 0.6, H_PLATFORM, 0.6, tile);
+        solid(s, 1, sx, lz, 0.32, 0.32, Y_PLATFORM + H_PLATFORM);
       }
     }
   }
@@ -500,6 +519,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         const [x, z] = toWorld(s, sx, lz);
         if (inWell(x, z)) continue;
         B.wall.box(x, Y_CONCOURSE + s.clear / 2, z, s.yaw, 0.7, s.clear, 0.7, tile);
+        solid(s, 0, sx, lz, 0.4, 0.4, Y_CONCOURSE + s.clear);
       }
     }
   }
@@ -675,14 +695,31 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
   }
 
+  // Warning blocks (점형블록) across the landing at the foot and head of every flight below the
+  // street (the street end has its own at the entrance).
+  for (const st of spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR)) {
+    for (const [end, y] of [[-1, st.y0], [1, st.y1]] as const) {
+      if (y > -1) continue;
+      const [x, z] = toWorld(st, 0, end * (st.hz + 0.35));
+      B.tactile.box(x, y + 0.006, z, st.yaw, 2 * st.hx - 0.2, 0.012, 0.6, 0.6);
+    }
+  }
+
   // Adverts, maps, arrival boards, door numbers, benches, bins, stair LED strips (stationkit.ts).
   const kit = furnish({
     plat, conc, wells, toWorld,
     stairs: spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR),
     yPlatform: Y_PLATFORM, hPlatform: H_PLATFORM, yConcourse: Y_CONCOURSE,
     steel: B.steel, dark: B.dark,
+    solid,
   });
   for (const m of kit.meshes) group.add(m);
+  const trains = new Trains(plat, toWorld, Y_PLATFORM, TRACK_OFFSET);
+  group.add(trains.group);
+  station.setTrainTime = (t) => {
+    trains.t = t;
+    trains.update(0);
+  };
 
   // ---------------------------------------------------------------- meshes
   for (const k of Object.keys(B) as (keyof typeof M)[]) {
@@ -703,7 +740,10 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // (main.ts dims the sun and sky there). A few point lights would cost every pixel: none.
   station.update = (dt, under) => {
     group.visible = true;
-    kit.update(dt);
+    trains.update(dt);
+    kit.update(dt, trains.arriving);
+    station.events.push(...trains.events);
+    trains.events.length = 0;
     void under;
   };
   return station;
