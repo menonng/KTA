@@ -190,7 +190,7 @@ impl Underground {
     /// Floors that meet at p within a step of each other count as one surface.
     fn joined(&self, i: usize, p: P2, y: f32) -> bool {
         self.spaces.iter().enumerate().any(|(j, s)| {
-            j != i && (s.level == self.spaces[i].level || s.kind == PLAT_STAIR) && s.contains(p, 0.02) && (s.floor(p) - y).abs() < 0.4 && !self.in_hole(j, p)
+            j != i && (s.level == self.spaces[i].level || s.kind == PLAT_STAIR) && s.contains(p, 0.0) && (s.floor(p) - y).abs() < 0.4 && !self.in_hole(j, p)
         })
     }
 
@@ -226,25 +226,63 @@ impl Underground {
                     nrm = [-nrm[0], -nrm[1]];
                 }
                 let n = (len / step).ceil().max(1.0) as usize;
-                let mut run: Option<P2> = None;
-                let mut last = a;
+                let at = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+                let open_at = |t: f32| {
+                    let p = at(t);
+                    self.joined(i, [p[0] + nrm[0] * 0.05, p[1] + nrm[1] * 0.05], s.floor(p))
+                };
+                // Where the edge turns from closed (tc) to open (to): bisected to a few mm, so a
+                // wall runs right up to the opening instead of stopping at the last 0.5 m sample
+                // (which left a slot at every junction). Walls overlap the opening by 8 cm so
+                // the two spaces' walls always meet.
+                let cross = |mut tc: f32, mut to: f32| {
+                    for _ in 0..10 {
+                        let m = (tc + to) * 0.5;
+                        if open_at(m) {
+                            to = m;
+                        } else {
+                            tc = m;
+                        }
+                    }
+                    (tc + to) * 0.5
+                };
+                let ov = 0.08 / len.max(1e-3);
+                // At a shallow crossing the outward probe finds the opening early; walk the wall
+                // on along the edge (up to 0.6 m) until the edge itself is inside the other floor.
+                let inside = |t: f32| {
+                    let p = at(t);
+                    let y = s.floor(p);
+                    self.spaces.iter().enumerate().any(|(j, o)| j != i && (o.level == s.level || o.kind == PLAT_STAIR) && o.contains(p, 0.0) && (o.floor(p) - y).abs() < 0.4)
+                };
+                let reach = |t: f32, dir: f32| {
+                    let dt = 0.02 / len.max(1e-3);
+                    let mut u = t;
+                    for _ in 0..30 {
+                        if inside(u) || u <= 0.0 || u >= 1.0 {
+                            break;
+                        }
+                        u = (u + dir * dt).clamp(0.0, 1.0);
+                    }
+                    u
+                };
+                let mut run: Option<f32> = None;
+                let mut last_t = 0.0f32;
                 for k in 0..=n {
                     let t = k as f32 / n as f32;
-                    let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-                    let y = s.floor(p);
-                    let open = self.joined(i, [p[0] + nrm[0] * 0.05, p[1] + nrm[1] * 0.05], y);
+                    let open = open_at(t);
                     match (open, run) {
-                        (false, None) => run = Some(p),
-                        (true, Some(r0)) => {
-                            push_wall(&mut walls, &mut segs, s, r0, last);
+                        (false, None) => run = Some(if k == 0 { 0.0 } else { (reach(cross(t, last_t), -1.0) - ov).max(0.0) }),
+                        (true, Some(t0)) => {
+                            let t1 = (reach(cross(last_t, t), 1.0) + ov).min(1.0);
+                            push_wall(&mut walls, &mut segs, s, at(t0), at(t1));
                             run = None;
                         }
                         _ => {}
                     }
-                    last = p;
+                    last_t = t;
                 }
-                if let Some(r0) = run {
-                    push_wall(&mut walls, &mut segs, s, r0, b);
+                if let Some(t0) = run {
+                    push_wall(&mut walls, &mut segs, s, at(t0), b);
                 }
             }
         }

@@ -428,6 +428,8 @@ async function boot() {
       return url;
     },
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
+    /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
+    placeUnder: (x: number, z: number, y: number) => game.place_under(x, z, y),
     stationInfo: () => ({ platform: station.platform, concourse: station.concourse, holes: station.holes }),
     /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart). */
     stops: () => {
@@ -743,7 +745,11 @@ async function boot() {
     env.follow(px, pz);
     // In the station: no sun or sky, cool white even light from the ceiling lines.
     const under = game.underground();
-    underK += ((under ? 1 : 0) - underK) * Math.min(1, dt * 3);
+    // Down a street stair (still open to the sky) the station's light already takes over: the
+    // flight is lit by its own fittings, not left in the night.
+    const stairK = Math.min(1, Math.max(0, -py / 2.5));
+    station.update(dt, under);
+    underK += ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
       const k = underK;
       env.sun.intensity *= 1 - k;

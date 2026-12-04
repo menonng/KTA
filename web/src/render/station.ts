@@ -12,6 +12,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Game } from '../wasm/kta_wasm.js';
 import { ENT, brushedTex, tactileTex } from './entrance';
 import { detail } from './detail';
+import { furnish } from './stationkit';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4;
@@ -667,7 +668,21 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   for (const lz of [-30, -10, 10, 30]) {
     const [x, z] = toWorld(conc, 0, lz);
     signMesh(wayTex, 3.2, 0.6, x, Y_CONCOURSE + 2.6, z, conc.yaw);
+    // Hung from the ceiling on two rods.
+    for (const r of [-1.3, 1.3]) {
+      const [rx, rz] = toWorld(conc, r, lz);
+      B.steel.box(rx, Y_CONCOURSE + (2.9 + conc.clear) / 2, rz, conc.yaw, 0.03, conc.clear - 2.9, 0.03);
+    }
   }
+
+  // Adverts, maps, arrival boards, door numbers, benches, bins, stair LED strips (stationkit.ts).
+  const kit = furnish({
+    plat, conc, wells, toWorld,
+    stairs: spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR),
+    yPlatform: Y_PLATFORM, hPlatform: H_PLATFORM, yConcourse: Y_CONCOURSE,
+    steel: B.steel, dark: B.dark,
+  });
+  for (const m of kit.meshes) group.add(m);
 
   // ---------------------------------------------------------------- meshes
   for (const k of Object.keys(B) as (keyof typeof M)[]) {
@@ -686,8 +701,9 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
 
   // Ceiling lights are emissive; the hall light itself is a cool-white fill while underground
   // (main.ts dims the sun and sky there). A few point lights would cost every pixel: none.
-  station.update = (_dt, under) => {
+  station.update = (dt, under) => {
     group.visible = true;
+    kit.update(dt);
     void under;
   };
   return station;
