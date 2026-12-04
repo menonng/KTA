@@ -5,7 +5,7 @@ import wasmUrl from './wasm/kta_wasm_bg.wasm?url';
 import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.subset.woff2?url';
 import { Input } from './platform/input';
 import { Environment } from './render/environment';
-import { buildEntrances, buildWorld } from './render/world';
+import { buildEntrances, buildWorld, setShopPlans } from './render/world';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
 import { Hud } from './hud/hud';
@@ -113,6 +113,7 @@ async function boot() {
       return { g, cat, week: hoursFor(cat, i * 2654435761 + g.label) };
     })
     .filter((s) => !['rent', 'church', 'stack', 'exit'].includes(s.cat));
+  setShopPlans(shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, cat })));
   let closedKey = '';
   const updateShutters = (h: number) => {
     const today = dayType(dayIndex);
@@ -372,6 +373,7 @@ async function boot() {
     groundY: (x: number, z: number) => game.ground_y(x, z),
     /** Street crowd out, pedestrians drawn, moving cars, wanted cars, day of week. */
     shops: () => ({ total: shops.length, closed: closedKey.split(':')[0] }),
+    shopList: () => shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, cat })),
     signsNear: (r: number) => {
       const x = pv[0], z = pv[2];
       return signs.filter((g) => Math.hypot(g.x - x, g.z - z) < r).map((g) => ({ x: +(g.x - x).toFixed(1), z: +(g.z - z).toFixed(1), y: g.y, h: g.h, w: g.w, m: g.mount, v: g.vertical, t: atlas.signs[g.label]?.t, c: atlas.signs[g.label]?.c, shop: shops.some((s) => s.g === g) }));

@@ -121,6 +121,8 @@ float kBox(vec3 p, vec3 rr, vec3 bmin, vec3 bmax, out vec3 n) {
 vec3 kCloth(float u) { return u < 0.22 ? vec3(0.12, 0.13, 0.15) : u < 0.4 ? vec3(0.62, 0.16, 0.18) : u < 0.58 ? vec3(0.16, 0.22, 0.38) : u < 0.76 ? vec3(0.82, 0.78, 0.7) : u < 0.88 ? vec3(0.45, 0.5, 0.34) : vec3(0.55, 0.42, 0.3); }
 #define KB(mn, mx, ID) { vec3 nn; float tb = kBox(p, rr, mn, mx, nn); if (tb < ft) { ft = tb; fid = ID; fn = nn; } }
 
+// Shop interior chosen from the shop's sign (setShopPlans): -1 = none (seeded pick).
+float kPlan = -1.0;
 vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back) {
   vec3 p = vec3(cell.x * size.x, cell.y * size.y, 0.0);
   r.z = max(r.z, 0.08);
@@ -131,7 +133,9 @@ vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back)
   float t = min(min(tx, ty), tz);
   vec3 h = p + r * t;
   float hw = kH1(seed * 3.1);
-  vec3 wallC = shop > 0.5 ? (hw < 0.4 ? vec3(0.85, 0.85, 0.83) : hw < 0.7 ? vec3(0.55, 0.42, 0.32) : vec3(0.3, 0.32, 0.35)) : (hw < 0.33 ? vec3(0.86, 0.82, 0.74) : hw < 0.66 ? vec3(0.78, 0.84, 0.88) : vec3(0.9, 0.86, 0.8));
+  // Shop plan: 0 retail, 1 cafe / restaurant, 2 clothing, 3 salon / clinic, 4 PC방.
+  float plan = kPlan >= 0.0 ? kPlan : floor(kH1(seed * 6.3) * 4.0);
+  vec3 wallC = shop > 0.5 && plan > 3.5 ? vec3(0.16, 0.16, 0.2) : shop > 0.5 ? (hw < 0.4 ? vec3(0.85, 0.85, 0.83) : hw < 0.7 ? vec3(0.55, 0.42, 0.32) : vec3(0.3, 0.32, 0.35)) : (hw < 0.33 ? vec3(0.86, 0.82, 0.74) : hw < 0.66 ? vec3(0.78, 0.84, 0.88) : vec3(0.9, 0.86, 0.8));
   vec3 c;
   back = 0.0;
   if (t == tz) {
@@ -143,11 +147,21 @@ vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back)
       float sy = fract(h.y / 0.45);
       float g = kH2(floor(vec2(h.x / 0.22, h.y / 0.45)) + seed);
       vec3 goods = g < 0.25 ? vec3(0.85, 0.25, 0.2) : g < 0.5 ? vec3(0.95, 0.8, 0.3) : g < 0.75 ? vec3(0.2, 0.45, 0.8) : vec3(0.9, 0.9, 0.88);
-      float shelfOn = step(0.5, kH1(seed * 4.1));
+      // Retail: shelves of goods. Cafe / restaurant: a lit menu board over the counter.
+      // Clothing: a rail of hanging clothes. Salon: a row of mirrors. PC방: a neon strip.
+      float shelfOn = plan < 0.5 ? 1.0 : 0.0;
       c = mix(c, goods * (0.6 + 0.4 * kH1(g * 9.0)), shelfOn * step(0.22, sy) * step(h.y, 2.0) * 0.9);
       c = mix(c, vec3(0.45), shelfOn * step(sy, 0.08) * step(h.y, 2.05));
-      // Poster / menu board when no shelves.
-      c = mix(c, mix(vec3(0.95, 0.85, 0.3), vec3(0.9, 0.35, 0.3), step(0.5, kH1(seed))), (1.0 - shelfOn) * step(abs(fx - 0.5), 0.3) * step(abs(h.y - 1.7), 0.35));
+      if (plan > 0.5 && plan < 1.5) {
+        float board = step(abs(fx - 0.5), 0.3) * step(abs(h.y - 1.85), 0.3);
+        c = mix(c, mix(vec3(0.12, 0.11, 0.1), vec3(0.95, 0.9, 0.78), step(0.7, fract(h.y / 0.12)) * step(0.15, fract(h.x / 0.5))), board);
+      } else if (plan > 1.5 && plan < 2.5) {
+        c = mix(c, kCloth(kH1(floor(h.x / 0.1) + seed)) * mix(1.0, 0.7, step(0.5, fract(h.x / 0.1))), step(0.7, h.y) * step(h.y, 1.6));
+      } else if (plan > 2.5 && plan < 3.5) {
+        c = mix(c, vec3(0.7, 0.76, 0.8), step(abs(fract(h.x / 1.3) - 0.5), 0.3) * step(abs(h.y - 1.35), 0.45));
+      } else if (plan > 3.5) {
+        c = mix(c, vec3(0.6, 0.3, 1.6), step(abs(h.y - 2.0), 0.03));
+      }
     } else {
       float fpos = 0.25 + 0.5 * kH1(seed * 5.7);
       if (h.y > 1.25 && h.y < 1.85 && abs(fx - (1.0 - fpos)) < 0.12 && kH1(seed * 2.9) > 0.45) c = vec3(0.32, 0.26, 0.2); // frame / shelf
@@ -170,7 +184,11 @@ vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back)
     }
   } else {
     c = wallC * 0.82;
-    if (shop > 0.5) c = mix(c, vec3(0.7, 0.6, 0.4), step(0.3, fract(h.y / 0.45)) * step(h.y, 2.0) * 0.5);
+    if (shop > 0.5 && plan < 0.5) c = mix(c, vec3(0.7, 0.6, 0.4), step(0.3, fract(h.y / 0.45)) * step(h.y, 2.0) * 0.5);
+    // Salon mirrors in front of the chairs (left wall); clothes along the walls of a clothing shop.
+    if (shop > 0.5 && plan > 2.5 && plan < 3.5 && h.x < 0.1 && abs(fract((h.z - 2.4) / 1.3 + 0.5) - 0.5) < 0.3 && abs(h.y - 1.4) < 0.4) c = vec3(0.72, 0.78, 0.82);
+    if (shop > 0.5 && plan > 1.5 && plan < 2.5 && h.y > 0.7 && h.y < 1.6) c = kCloth(kH1(floor(h.z / 0.1) + seed)) * 0.85;
+    if (shop > 0.5 && plan > 3.5) c = mix(c, vec3(0.6, 0.3, 1.6), step(abs(h.y - 2.0), 0.03));
     // Side-wall details: a TV or a framed picture at home, an air conditioner up high.
     float wz = h.z / size.z;
     if (kind < 0.5 && abs(wz - 0.55) < 0.14 && abs(h.y - 1.25) < 0.3 && kH1(seed * 9.1) > 0.4) c = vec3(0.05, 0.06, 0.07);
@@ -185,7 +203,6 @@ vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back)
   vec3 fn = vec3(0.0);
   float W = size.x, D = size.z;
   float s1 = kH1(seed * 6.3), s2 = kH1(seed * 2.7), s3 = kH1(seed * 8.9);
-  float plan = floor(s1 * 4.0);
   if (shop > 0.5) {
     if (plan < 1.0) {
       // Convenience store / retail: aisles running back from the window, counter by the door.
@@ -211,6 +228,16 @@ vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back)
       KB(vec3(W * 0.55, 0.6, 3.6), vec3(W * 0.88, 1.5, 4.1), 8.0);
       KB(vec3(W * 0.7 - 0.2, 0.0, 0.7), vec3(W * 0.7 + 0.2, 1.45, 0.95), 9.0);
       KB(vec3(W * 0.7 - 0.11, 1.45, 0.73), vec3(W * 0.7 + 0.11, 1.7, 0.93), 10.0);
+    } else if (plan > 3.5) {
+      // PC방: rows of desks with monitors facing the back wall, gaming chairs, a counter.
+      for (int i = 0; i < 2; i++) {
+        float z = 2.3 + float(i) * 2.2;
+        KB(vec3(W * 0.1, 0.72, z), vec3(W * 0.9, 0.76, z + 0.7), 3.0);
+        KB(vec3(W * 0.1, 0.0, z + 0.62), vec3(W * 0.9, 0.72, z + 0.7), 4.0);
+        KB(vec3(W * 0.1, 0.76, z + 0.5), vec3(W * 0.9, 1.15, z + 0.58), 12.0);
+        KB(vec3(W * 0.1, 0.0, z - 0.65), vec3(W * 0.9, 1.25, z - 0.2), 13.0);
+      }
+      KB(vec3(0.0, 0.0, 0.8), vec3(1.4, 1.05, 1.4), 2.0);
     } else {
       // Salon / clinic: a reception desk and chairs facing mirrors on the side wall.
       KB(vec3(W * 0.55, 0.0, 1.0), vec3(W * 0.95, 1.05, 1.6), 2.0);
@@ -304,6 +331,8 @@ vec3 nW0 = normalize(vWN);
 vec3 rd = normalize(vWP - cameraPosition);
 vec3 Tw = normalize(vec3(-nW0.z, 0.0, nW0.x) + vec3(1e-5));
 vec3 rT = vec3(dot(rd, Tw), rd.y, -dot(rd, nW0));
+// Which way fU runs along Tw (+1 / -1), from screen derivatives (outside any branch).
+float fUs = dot(dFdx(vWP), Tw) * dFdx(fU) + dot(dFdy(vWP), Tw) * dFdy(fU) < 0.0 ? -1.0 : 1.0;
 float fres = 0.04 + 0.96 * pow(1.0 - clamp(abs(dot(rd, nW0)), 0.0, 1.0), 5.0);
 vec3 skyRefl;
 {
@@ -389,7 +418,12 @@ if (fRoof > 0.5) {
       float shopI = floor(bay / nB);
       vec2 cell = vec2((bay - shopI * nB + fract(mx)) / nB, clamp((fV - 0.35) / 2.35, 0.0, 1.0));
       vec3 room = vec3(0.7);
-      if (farF < 0.999) room = kRoom(cell, rT, vec3(mw * nB, 2.35, 7.0), shopI + fSeed, 2.0, back); // skip the ray-cast where it is faded out
+      // The shop's trade from its sign, looked up at the middle of the room just inside the glass.
+      vec3 rc = vWP + Tw * fUs * ((shopI + 0.5) * nB * mw - fU) - nW0 * 1.0;
+      vec2 sg = (rc.xz - uShopRect.xy) / uShopRect.z;
+      if (sg.x >= 0.0 && sg.y >= 0.0 && sg.x < uShopRect.w && sg.y < uShopRect.w) kPlan = floor(texelFetch(uShopMap, ivec2(sg), 0).r * 255.0 + 0.5) - 1.0;
+      if (farF < 0.999) room = kRoom(cell, rT, vec3(mw * nB, 2.35, 7.0), shopI + fSeed, 2.0, back);
+      kPlan = -1.0; // skip the ray-cast where it is faded out
       vec3 lightC = bs < 0.35 ? vec3(1.0, 1.0, 1.02) : bs < 0.7 ? vec3(1.0, 0.86, 0.66) : vec3(1.0, 0.74, 0.55);
       float on = mix(step(0.15, kH1(floor(bay / (3.0 + floor(kH1(fSeed * 17.9) * 3.0))) + fSeed * 0.3)), 0.85, farF);
       vec3 inside = mix(room * lightC, vec3(0.75, 0.7, 0.62), farF);
@@ -744,10 +778,71 @@ function disposeArray(this: THREE.BufferAttribute) {
 
 export interface SkyUniforms { uTop: THREE.IUniform; uHorizon: THREE.IUniform }
 
+/**
+ * Shop trades on the ground floor: a 2 m grid over the shops (R8: 0 none, 1 retail, 2 cafe /
+ * restaurant / bar, 3 clothing, 4 salon / clinic, 5 PC방), read by the facade shader so the room
+ * behind a sign matches it. rect = (x0, z0, cell size, cells per side).
+ */
+const SHOP_PLANS = {
+  map: { value: new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat) as THREE.DataTexture },
+  rect: { value: new THREE.Vector4(0, 0, 1, 0) },
+};
+
+/** Trade category (sim/hours) -> interior plan + 1. */
+function planOf(cat: string): number {
+  if (/^(clothes|vintage|shoes)$/.test(cat)) return 3;
+  // A desk and chairs: salons, clinics, and the other counters (estate agents, photo studios...).
+  if (/^(hair|nail|massage|clinic|dentist|karaoke|coinkaraoke|realestate|bank|photo|laundry|pilates|studio|tattoo|hotel|guesthouse)$/.test(cat)) return 4;
+  // Rows of desks with monitors: PC방, arcades, academies (학원).
+  if (/^(pc|arcade|academy|music_academy)$/.test(cat)) return 5;
+  if (/^(cafe|dessert|bakery|icecream|roomcafe|restaurant|baekban|korean|western|sushi|chinese|pizza|bbq|ramen|mala|vietnamese|thai|mexican|japanese|gukbap|tteokbokki|snack|food|burger|chicken|pocha|izakaya|bar|hof|club|billiards)$/.test(cat)) return 2;
+  return 1;
+}
+
+/** Shops with their sign (centre, facing yaw, width) and trade category. */
+export function setShopPlans(shops: { x: number; z: number; yaw: number; w: number; cat: string }[]) {
+  if (!shops.length) return;
+  const cell = 2;
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const s of shops) {
+    x0 = Math.min(x0, s.x);
+    z0 = Math.min(z0, s.z);
+    x1 = Math.max(x1, s.x);
+    z1 = Math.max(z1, s.z);
+  }
+  x0 -= 16;
+  z0 -= 16;
+  const n = Math.min(2048, Math.ceil(Math.max(x1 - x0, z1 - z0) / cell) + 16);
+  const data = new Uint8Array(n * n);
+  // Behind the sign first (up to 5 m either side of the wall), then a margin beyond its ends
+  // only where no other sign claimed the ground (shop rooms do not line up with the signs).
+  for (const margin of [0, 3]) {
+    for (const s of shops) {
+      const code = planOf(s.cat);
+      const ax = Math.cos(s.yaw), az = -Math.sin(s.yaw), nx = Math.sin(s.yaw), nz = Math.cos(s.yaw);
+      const half = s.w / 2 + margin;
+      for (let a = -half; a <= half; a += cell * 0.5) {
+        for (let d = -5; d <= 5; d += cell * 0.5) {
+          const gx = Math.floor((s.x + ax * a + nx * d - x0) / cell), gz = Math.floor((s.z + az * a + nz * d - z0) / cell);
+          if (gx < 0 || gz < 0 || gx >= n || gz >= n) continue;
+          if (margin === 0 || !data[gz * n + gx]) data[gz * n + gx] = code;
+        }
+      }
+    }
+  }
+  const t = new THREE.DataTexture(data, n, n, THREE.RedFormat);
+  t.needsUpdate = true;
+  SHOP_PLANS.map.value.dispose();
+  SHOP_PLANS.map.value = t;
+  SHOP_PLANS.rect.value.set(x0, z0, cell, n);
+}
+
 export function createBuildingMaterial(night: { value: number }, tex: TextureSet, sky: SkyUniforms) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.0 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
+    s.uniforms.uShopMap = SHOP_PLANS.map;
+    s.uniforms.uShopRect = SHOP_PLANS.rect;
     s.uniforms.tWallA = { value: tex.wallA };
     s.uniforms.tWallN = { value: tex.wallN };
     s.uniforms.uTop = sky.uTop;
@@ -760,14 +855,14 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\n${HASH}\n${INTERIOR}`,
+        `#include <common>\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\n${HASH}\n${INTERIOR}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FACADE_NORMAL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-12';
+  m.customProgramCacheKey = () => 'kta-facade-tex-13';
   return m;
 }
 
