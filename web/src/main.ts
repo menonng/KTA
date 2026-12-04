@@ -656,6 +656,7 @@ async function boot() {
     if (!noTraffic && !trafficFrozen) traffic.update(dt, px, pz, cv);
     const drawn = [...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()];
     // Drivers and passengers follow the cars' new positions.
+    people.addWalkers(dt, play.walkers(), camera);
     people.addRiders(dt, riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf), camera);
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);

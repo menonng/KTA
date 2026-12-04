@@ -159,6 +159,8 @@ attribute vec2 aLook;    // head yaw, pitch relative to the body (radians)
 uniform vec3 uNeckPivot;
 varying float vShade;
 varying float vGrey;
+varying float vVest;
+varying vec3 vRest;
 mat4 kBone(float row, float bone) {
   ivec2 c = ivec2(int(bone) * 3, int(row));
   vec4 r0 = texelFetch(uAnim, c, 0);
@@ -198,19 +200,39 @@ mat4 kSkin() {
 }
 `;
 
+/** Added to a person's brightness: draws them as a police officer (vest). */
+export const POLICE_FLAG = 32;
+
 /** Grey hair is sent to the shader with the shade: shade (0.8..1.2) + 2 * level (0..7). */
 const GREY_LEVELS = 7;
 // Grey hair: vGrey = share of grey strands, only on scalp hair (the head above the brow and
 // the back of the skull, from the rest pose), only on dark, unsaturated texels.
 const GREY_VS = /* glsl */ `
-float kGq = floor(aAnimI.w * 0.5);
-vShade = aAnimI.w - 2.0 * kGq;
+// Police officers: brightness + ${POLICE_FLAG}; their torso (spine, chest, clavicles) wears the vest.
+float kPol = aAnimI.w > ${(POLICE_FLAG - 1).toFixed(1)} ? 1.0 : 0.0;
+float kAw = aAnimI.w - ${POLICE_FLAG.toFixed(1)} * kPol;
+float kGq = floor(kAw * 0.5);
+vShade = kAw - 2.0 * kGq;
+float kTorso = 0.0;
+for (int i = 0; i < 4; i++) { float b = aBones[i]; kTorso += (b > 0.5 && b < 3.5) || abs(b - 6.0) < 0.5 || abs(b - 10.0) < 0.5 ? aWeights[i] : 0.0; }
+vVest = kPol * (kTorso > 0.55 && position.y > 0.97 && position.y < 1.46 ? 1.0 : 0.0);
+vRest = position;
 float kHead = 0.0;
 for (int i = 0; i < 4; i++) kHead += aBones[i] > 4.5 && aBones[i] < 5.5 ? aWeights[i] : 0.0;
 vec3 kRel = position - uNeckPivot;
 bool kScalp = (kHead > 0.5 && (kRel.y > 0.15 || (kRel.y > 0.09 && kRel.z < -0.01))) || (kHead > 0.3 && kRel.y > -0.05 && kRel.z < -0.04);
 vGrey = kGq / ${GREY_LEVELS.toFixed(1)} * (kScalp ? 1.0 : 0.0);`;
 const GREY_FS = /* glsl */ `
+if (vVest > 0.5) {
+  // Neon patrol vest with two reflective bands; POLICE across the back.
+  vec3 kv = vec3(0.74, 0.9, 0.14);
+  if ((vRest.y > 1.07 && vRest.y < 1.105) || (vRest.y > 1.15 && vRest.y < 1.185)) kv = vec3(0.72, 0.74, 0.75);
+  if (vRest.z < 0.0) {
+    vec2 kt = vec2((0.16 - vRest.x) / 0.32, (vRest.y - 1.25) / 0.11);
+    if (kt.x > 0.0 && kt.x < 1.0 && kt.y > 0.0 && kt.y < 1.0) kv = mix(kv, vec3(0.06, 0.1, 0.2), texture2D(uVestTxt, kt).a);
+  }
+  diffuseColor.rgb = kv * 0.8;
+}
 if (vGrey > 0.0) {
   vec3 kc = diffuseColor.rgb;
   float kl = dot(kc, vec3(0.3, 0.59, 0.11));
@@ -226,23 +248,40 @@ if (vGrey > 0.0) {
 
 const lookUniforms = (kind: HumanKind) => ({ uAnim: { value: kind.anim }, uNeckPivot: { value: kind.neckPivot } });
 
+let vestTxt: THREE.CanvasTexture | null = null;
+/** POLICE lettering for the back of the vest (alpha only). */
+function vestLetters() {
+  if (vestTxt) return vestTxt;
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 64;
+  const c = cv.getContext('2d')!;
+  c.fillStyle = '#fff';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = '800 46px "Arial Black", Arial, sans-serif';
+  c.fillText('POLICE', 128, 34);
+  vestTxt = new THREE.CanvasTexture(cv);
+  return vestTxt;
+}
+
 function skinnedMaterial(kind: HumanKind): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ map: kind.colour, normalMap: kind.normal, roughness: 1, metalness: 0, alphaTest: 0.45, side: THREE.DoubleSide });
   mat.normalScale.set(1, 1);
   mat.defines = { USE_PACKED_NORMALMAP: '' };
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, lookUniforms(kind));
+    Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
       .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;')
+      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nuniform sampler2D uVestTxt;')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
       // Specular map (normal atlas blue) -> roughness.
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);');
   };
-  mat.customProgramCacheKey = () => 'kta-person-3';
+  mat.customProgramCacheKey = () => 'kta-person-4';
   return mat;
 }
 
@@ -252,7 +291,7 @@ function skinnedDepth(kind: HumanKind): THREE.MeshDepthMaterial {
     Object.assign(s.uniforms, lookUniforms(kind));
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
-      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvGrey = 0.0;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvGrey = 0.0;\nvVest = 0.0;\nvRest = position;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
   };
   mat.customProgramCacheKey = () => 'kta-person-depth-2';
   return mat;
@@ -427,6 +466,20 @@ const DECADE: Record<Decade, { speed: number; height: [number, number]; grey: nu
 const STYLE_SPEED: Record<string, number> = { adult: 1, young: 1, heavy: 0.93, old: 1, child: 1 };
 
 
+/** A person on foot driven by game code (see People.addWalkers). */
+export interface Walker {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** Speed, m/s. */
+  v: number;
+  /** Gait phase 0..1 (advanced by People). */
+  u: number;
+  seed: number;
+  scale: number;
+}
+
 export class People {
   readonly group = new THREE.Group();
   /** Walking pace factor per pedestrian (sent to the core once). */
@@ -457,6 +510,8 @@ export class People {
   /** Crowd kinds that can sit in a vehicle (no long coats: their skirts do not fold), drivers adults only. */
   private seatable: number[] = [];
   private drivers: number[] = [];
+  /** Kinds dressed dark enough to pass for police officers under a vest (suits). */
+  private uniformed: number[] = [];
   private seatT = 0;
   /** The protagonist at the wheel: seat position (hip) and heading; null on foot. */
   heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number } | null = null;
@@ -481,7 +536,9 @@ export class People {
       if (/padding|coat/.test(k.variant)) return;
       this.seatable.push(i);
       if (k.style !== 'child') this.drivers.push(i);
+      if (/^m_suit/.test(k.variant)) this.uniformed.push(i);
     });
+    if (!this.uniformed.length) this.uniformed = this.drivers.slice(0, 1);
     const weights = crowdWeights(region, kinds.crowd);
     const totalW = weights.reduce((a, b) => a + b, 0) || 1;
     this.speedOf = new Float32Array(count);
@@ -632,6 +689,38 @@ export class People {
     if (i < 0 || i >= this.count) return;
     if (this.downed.length > 12) this.downed.shift();
     this.downed.push({ k: this.kindOf[i], x, y, z, yaw, scale: this.scaleOf[i], shade: this.shadeOf[i], t: 0 });
+  }
+
+  /**
+   * People on foot outside the crowd (police officers chasing the player): idle / walk / run
+   * blended by speed like the protagonist. `u` (gait phase) is advanced here. Call after
+   * update() and before addRiders(), which closes the layers.
+   */
+  addWalkers(dt: number, list: readonly Walker[], camera: THREE.Camera) {
+    for (const w of list) {
+      if (!this.uniformed.length) break;
+      const layer = this.layers[this.uniformed[Math.floor(w.seed * 9973) % this.uniformed.length]];
+      const k = layer.kind;
+      const walk = k.walks[0];
+      const wMove = smooth(0.08, 0.6, w.v);
+      const wRun = smooth(1.9, 3.0, w.v);
+      const stride = k.stride[walk] + (k.stride.run - k.stride[walk]) * wRun;
+      w.u = (w.u + (w.v * dt) / stride) % 1;
+      let a: number, b: number, bl: number;
+      if (wRun > 0.999) [a, b, bl] = layer.rows('run', w.u);
+      else if (wRun > 0.001) {
+        [a] = layer.rows(walk, w.u);
+        [b] = layer.rows('run', w.u);
+        bl = wRun;
+      } else if (wMove < 0.999) {
+        [a] = layer.rows('idle', (this.seatT / k.clipSecs.idle + w.seed) % 1);
+        [b] = layer.rows(walk, w.u);
+        bl = wMove;
+      } else [a, b, bl] = layer.rows(walk, w.u);
+      const d = Math.hypot(w.x - camera.position.x, w.z - camera.position.z);
+      layer.add(d < 14 ? 0 : d < 40 ? 1 : 2, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, 1 + POLICE_FLAG);
+      this.visible++;
+    }
   }
 
   addRiders(dt: number, riders: Float32Array, nRiders: number, camera: THREE.Camera) {

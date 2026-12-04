@@ -92,8 +92,10 @@ export interface CarInst {
   roll?: number;
   /** Stable random number per vehicle (who sits inside). */
   seed?: number;
-  /** Buses: index into BUS_ROUTES (number signs, livery). */
+  /** Buses: index into BUS_ROUTES (number signs, livery); sedans: 1 = police livery. */
   route?: number;
+  /** Police: officers out of the car on foot (no one drawn inside). */
+  crew?: number;
   /** Driven by the player (the protagonist sits at the wheel; no generated driver). */
   player?: boolean;
   /** Two-wheelers: lean into the turn (radians, + = to the left). */
@@ -147,7 +149,7 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
   for (const c of cars) {
     if (Math.abs(c.x - cx) > RIDER_RANGE || Math.abs(c.z - cz) > RIDER_RANGE) continue;
     if (Math.hypot(c.x - cx, c.z - cz) > RIDER_RANGE) continue;
-    if (c.player) continue;
+    if (c.player || c.crew) continue;
     const seed = (c.seed ??= Math.random());
     const st = SEATS[c.t];
     put(c, st.d[0], st.d[1], st.d[2], seed, c.t >= T.scooter ? RIDER_RIDE : RIDER_DRIVE);
@@ -821,7 +823,10 @@ export class CarLayer {
       const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4;
       const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [] };
       for (const p of lodParts) {
-        const mesh = new THREE.InstancedMesh(p.geo, p.mat, cap);
+        // Per-instance attributes live on the geometry: types sharing one (sedan / taxi wheels)
+        // each need their own copy.
+        const geo = p.spin || p.route ? p.geo.clone() : p.geo;
+        const mesh = new THREE.InstancedMesh(geo, p.mat, cap);
         mesh.count = 0;
         mesh.frustumCulled = false;
         // Far cars are beyond the sun's shadow cascade anyway.
@@ -831,13 +836,13 @@ export class CarLayer {
         if (p.spin) {
           const a = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
           a.setUsage(THREE.DynamicDrawUsage);
-          p.geo.setAttribute('aSpin', a);
+          geo.setAttribute('aSpin', a);
           tm.spin = a;
         }
         if (p.route) {
           const a = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
           a.setUsage(THREE.DynamicDrawUsage);
-          p.geo.setAttribute('aRoute', a);
+          geo.setAttribute('aRoute', a);
           tm.route.push(a);
         }
         if (p.tint) {

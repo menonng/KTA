@@ -7,18 +7,24 @@
 //    speed, Space handbrake). Walls and parked cars come from the core's collision grid;
 //    traffic and police are boxes. Pedestrians hit hard enough are knocked down.
 //  - Wanted level 0..5: crimes add stars; police cars (one per star) chase and ram, and an
-//    arrest happens when one is stopped beside the player long enough. Stars fade once no
-//    police car has seen the player for a while.
+//    arrest happens when one is stopped beside the player long enough. A police car that
+//    stops near the player lets its officers out (navy suit, neon vest): they run after the
+//    player and arrest on contact, and walk back to the car once the player has got away.
+//    Stars fade once no police car or officer has seen the player for a while.
 //  - Health 0..100: cars hitting the player on foot and hard crashes hurt; it regenerates
 //    slowly up to half. At 0: slow motion, grey, "wasted", then the hospital (with a bill).
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { CAR_HALF, SEATS, type CarInst, type CarLayer, type Traffic } from '../render/traffic';
-import type { People } from '../render/humans';
+import type { People, Walker } from '../render/humans';
 import type { Hud } from '../hud/hud';
 import { BIT } from '../platform/input';
 
-type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number };
+type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number };
+/** A police officer on foot, from car `car` (its door at side `side`). */
+type Officer = Walker & { car: Car; side: number; home: boolean };
+/** Officers' running speed: a touch slower than the player's run (3.4 m/s), so a sprint gets away. */
+const OFFICER_RUN = 3.2;
 
 /**
  * Per type (sedan, compact, SUV, taxi, truck, bus, large, small SUV, van, boxy, scooter,
@@ -73,6 +79,7 @@ export class Play {
   private unseen = 0;
   private hurtT = 99;
   private arrestT = 0;
+  private officers: Officer[] = [];
   private bar: THREE.InstancedMesh;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -88,6 +95,11 @@ export class Play {
     this.bar.frustumCulled = false;
     this.bar.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12 * 3), 3);
     d.scene.add(this.bar);
+  }
+
+  /** Officers on foot, for the people renderer. */
+  walkers(): readonly Walker[] {
+    return this.officers;
   }
 
   get driving() {
@@ -264,7 +276,7 @@ export class Play {
     }
     if (!spots.length) return;
     const [x, z, yaw] = spots[Math.floor(Math.random() * spots.length)];
-    this.police.push({ t: 0, x, z, yaw, color: POLICE_COLOR, v: 6, steer: 0, stuck: 0, back: 0, seen: 0, seed: Math.random() });
+    this.police.push({ t: 0, x, z, yaw, color: POLICE_COLOR, route: 1, v: 6, steer: 0, stuck: 0, back: 0, seen: 0, seed: Math.random() });
   }
 
   private policeAI(p: Car, dt: number, tx: number, tz: number) {
@@ -374,6 +386,18 @@ export class Play {
     for (let i = this.police.length - 1; i >= 0; i--) {
       const p = this.police[i];
       const far = Math.hypot(p.x - px, p.z - pz);
+      if (p.crew) {
+        // Officers out: the car waits where it stopped (it can still be pushed about).
+        this.drive(p, dt, 0, 0, true);
+        this.walls(p);
+        p.crewT = (p.crewT ?? 0) + dt;
+        if (far > 160) {
+          // Left far behind: the crew is simply gone with the car.
+          this.officers = this.officers.filter((o) => o.car !== p);
+          this.police.splice(i, 1);
+        }
+        continue;
+      }
       if (this.stars === 0 || i >= Math.max(wantN, 0) + 1) {
         // Off duty: drive away and vanish out of range.
         this.drive(p, dt, 0.6, 0, false);
@@ -383,7 +407,10 @@ export class Play {
       }
       this.policeAI(p, dt, px, pz);
       if (far < 70 && game.camera_clear(p.x, 1.3, p.z, px, 1.3, pz) > 0.98) seen = true;
+      // Stopped close to the player: the crew gets out (not again right after getting back in).
+      if (Math.abs(p.v) < 1.5 && far < 16 && (p.crewT ?? 99) > 6 && (!c || Math.abs(c.v) < 3)) this.crewOut(p);
     }
+    if (this.officersStep(dt, px, pz, c)) seen = true;
     if (this.stars > 0) {
       this.unseen = seen ? 0 : this.unseen + dt;
       if (this.unseen > 10 + this.stars * 4) {
@@ -393,13 +420,83 @@ export class Play {
       }
       // Arrest: a police car stopped right beside a stopped (or walking) player.
       const slow = c ? Math.abs(c.v) < 1.5 : pv[4] < 2.5;
-      const near = this.police.some((p) => Math.abs(p.v) < 1.5 && Math.hypot(p.x - px, p.z - pz) < 8.5);
-      this.arrestT = slow && near ? this.arrestT + dt : Math.max(0, this.arrestT - dt * 2);
+      const near = this.police.some((p) => !p.crew && Math.abs(p.v) < 1.5 && Math.hypot(p.x - px, p.z - pz) < 8.5);
+      // An officer's hand on the player (on foot), or at the driver's door of a stopped car.
+      const [dx, dz] = c ? world(c, CAR_HALF[c.t][0] + 0.5, SEATS[c.t].d[2]) : [px, pz];
+      const grab = this.officers.some((o) => !o.home && Math.hypot(o.x - dx, o.z - dz) < (c ? 1.3 : 1.15));
+      if (grab && (!c || Math.abs(c.v) < 1.5)) this.arrestT += dt * (c ? 1.6 : 2.6);
+      else this.arrestT = slow && near ? this.arrestT + dt : Math.max(0, this.arrestT - dt * 2);
       if (this.arrestT > (c ? 3.5 : 2.5)) return this.begin('busted');
     } else this.arrestT = 0;
     hud.setWanted(this.stars, seen);
     this.d.traffic.obstacles = this.solids().map((o) => ({ x: o.x, z: o.z, hw: CAR_HALF[o.t][0], hl: CAR_HALF[o.t][1] }));
     this.drawBars();
+  }
+
+  // ------------------------------------------------------------------ officers on foot
+  private crewOut(p: Car) {
+    const n = this.stars >= 2 ? 2 : 1;
+    const [hw] = CAR_HALF[p.t];
+    for (let k = 0; k < n; k++) {
+      // Driver out of the left door, partner out of the right.
+      const side = k === 0 ? 1 : -1;
+      const [x, z] = world(p, side * (hw + 0.45), 0.25);
+      const r = this.d.game.resolve_circle(x, z, 0.3);
+      this.officers.push({ x: r[0], y: this.d.game.ground_y(r[0], r[1]), z: r[1], yaw: p.yaw + side * Math.PI / 2, v: 0, u: Math.random(), seed: (p.seed ?? 0.5) * 7 + k * 0.37, scale: 0.94 + 0.05 * k, car: p, side, home: false });
+    }
+    p.crew = n;
+    p.v = 0;
+  }
+
+  /** Officers chase, or walk back and get in. Returns true if one can see the player. */
+  private officersStep(dt: number, px: number, pz: number, c: Car | null): boolean {
+    const { game } = this.d;
+    let seen = false;
+    // Their target when the player is in a car: its driver's door.
+    const [tx, tz] = c ? world(c, CAR_HALF[c.t][0] + 0.5, SEATS[c.t].d[2]) : [px, pz];
+    for (let i = this.officers.length - 1; i >= 0; i--) {
+      const o = this.officers[i];
+      const car = o.car;
+      const dist = Math.hypot(tx - o.x, tz - o.z);
+      // Give up when the player is far ahead (or no longer wanted); come back if they return.
+      if (!o.home && (this.stars === 0 || dist > 42)) o.home = true;
+      else if (o.home && this.stars > 0 && dist < 18) o.home = false;
+      const [gx, gz] = o.home ? world(car, o.side * (CAR_HALF[car.t][0] + 0.45), 0.25) : [tx, tz];
+      const gd = Math.hypot(gx - o.x, gz - o.z);
+      if (o.home && gd < 0.6) {
+        this.officers.splice(i, 1);
+        car.crew = Math.max(0, (car.crew ?? 1) - 1);
+        if (!car.crew) car.crewT = 0;
+        continue;
+      }
+      const want = o.home ? 1.5 : gd > 2.2 ? OFFICER_RUN : gd > 0.9 ? 1.4 : 0;
+      o.v += Math.max(-6 * dt, Math.min(4 * dt, want - o.v));
+      if (gd > 0.3) {
+        const err = wrap(Math.atan2(gx - o.x, gz - o.z) - o.yaw);
+        o.yaw = wrap(o.yaw + Math.max(-7 * dt, Math.min(7 * dt, err)));
+      }
+      o.x += Math.sin(o.yaw) * o.v * dt;
+      o.z += Math.cos(o.yaw) * o.v * dt;
+      // Out of cars (traffic, police, the player's) and walls.
+      const cars: CarInst[] = [...this.d.traffic.cars, ...this.police, ...this.left];
+      if (c) cars.push(c);
+      for (const k of cars) {
+        const [hw, hl] = CAR_HALF[k.t];
+        if (Math.abs(k.x - o.x) > hl + 1 || Math.abs(k.z - o.z) > hl + 1) continue;
+        const [lx, lz] = local(k, o.x, o.z);
+        const ex = hw + 0.3 - Math.abs(lx), ez = hl + 0.3 - Math.abs(lz);
+        if (ex <= 0 || ez <= 0) continue;
+        const [wx, wz] = ex < ez ? world(k, Math.sign(lx || 1) * (hw + 0.3), lz) : world(k, lx, Math.sign(lz || 1) * (hl + 0.3));
+        o.x = wx;
+        o.z = wz;
+      }
+      const r = game.resolve_circle(o.x, o.z, 0.3);
+      o.x = r[0];
+      o.z = r[1];
+      o.y = game.ground_y(o.x, o.z);
+      if (!o.home && dist < 35) seen = true;
+    }
+    return seen;
   }
 
   private drawBars() {
@@ -464,6 +561,8 @@ export class Play {
     this.hp = 100;
     this.stars = 0;
     this.arrestT = 0;
+    this.officers = [];
+    this.police = [];
     this.unseen = 0;
     this.timeScale = 1;
     this.state = 'play';
@@ -473,3 +572,4 @@ export class Play {
     this.d.hud.toast(at === this.d.hospital ? '병원 앞에서 정신을 차렸습니다' : '지구대에서 풀려났습니다', 3000);
   }
 }
+
