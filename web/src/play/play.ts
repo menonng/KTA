@@ -24,8 +24,9 @@ import { STATIONS_PLACED } from '../render/bikes';
 type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number };
 /** A police officer on foot, from car `car` (its door at side `side`). */
 type Officer = Walker & { car: Car; side: number; home: boolean };
-/** Officers' running speed: a touch slower than the player's run (3.4 m/s), so a sprint gets away. */
-const OFFICER_RUN = 3.2;
+/** Officers' running speed: faster than the player's run off the mark (3.4 m/s), slower than a
+ * full sprint (6.6 m/s): only a sustained sprint gets away. */
+const OFFICER_RUN = 4.8;
 const TTAREUNGI = 13;
 /** 또롱이 fares: the one-hour pass, and the overtime charge per started 5 minutes (game time). */
 const RENT_FEE = 1000, RENT_MIN = 60, OVER_FEE = 200;

@@ -12,6 +12,7 @@ import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './re
 import { loadHumans, People } from './render/humans';
 import { Hud } from './hud/hud';
 import { Play } from './play/play';
+import { Moves } from './play/moves';
 import { Phone } from './phone/phone';
 import { GajiMarket } from './phone/gajimarket';
 import { Post } from './render/post';
@@ -203,6 +204,8 @@ async function boot() {
     const e = entrances.find((q) => q.no === no) ?? spawnAt;
     return { x: e.x + Math.cos(e.yaw) * d, z: e.z - Math.sin(e.yaw) * d };
   };
+  const moves = new Moves(game);
+  people.heroPose = moves.pose;
   const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5) });
   // Smartphone (P): home screen and apps; 가지마켓 deals happen at spots in the world.
   const phone = new Phone(document.getElementById('hud')!, (t) => hud.toast(t, 1600));
@@ -290,6 +293,9 @@ async function boot() {
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
   input.onKey = (code) => {
+    const onFoot = !play.driving && play.state === 'play' && !phone.open && !wmap.open;
+    if (code === 'Space' && onFoot) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
+    if ((code === 'KeyC' || code === 'ControlLeft') && onFoot) moves.roll(pv[4], pv[3]);
     if (code === 'KeyP' && !wmap.open) phone.toggle();
     if ((code === 'Escape' || code === 'Backspace') && phone.open && !wmap.open) return phone.back();
     if (code === 'KeyM' || (code === 'Escape' && wmap.open)) wmap.toggle(pv[0], pv[2], pv[3]);
@@ -570,6 +576,7 @@ async function boot() {
     },
     freezeTraffic: (on: boolean) => (trafficFrozen = on),
     play,
+    moves,
     phone,
     market,
     /** Debug: wanted level / damage / force the death or arrest screen. */
@@ -657,6 +664,7 @@ async function boot() {
       }
       game.set_movers(moverBuf.subarray(0, n * 5));
     }
+    moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play', pv[3]);
     game.step(dt, input.bits, fx, fz);
     mark('step');
     if (pv.buffer !== memory.buffer || yv.byteOffset !== game.ped_y_ptr()) {
@@ -733,7 +741,14 @@ async function boot() {
       }
       input.dist = 7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0);
     } else if (input.dist > 6.5 && !BENCH) input.dist = 5.2;
-    camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0), pz);
+    // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
+    const lift = pc ? 0 : Math.max(0, moves.lift) * 0.6 + moves.bob - moves.kick;
+    camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift, pz);
+    const fov = 55 + (pc ? 0 : moves.fov);
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
     // Third-person camera with wall collision: pull in at once when a wall
     // is in the way, ease back out (no camera inside buildings in alleys).
     const cp = Math.cos(input.pitch);
@@ -764,6 +779,7 @@ async function boot() {
       camera.position.y = Math.max(Math.min(camera.position.y, top), py + 0.35);
     }
     camera.lookAt(camTarget);
+    if (!pc && moves.camRoll) camera.rotateZ(moves.camRoll);
 
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);

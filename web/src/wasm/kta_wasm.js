@@ -235,6 +235,14 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * Sprint build-up 0..1.
+     * @returns {number}
+     */
+    player_boost() {
+        const ret = wasm.game_player_boost(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * Pointer to 6 floats: x, y, z, yaw, speed, phase.
      * @returns {number}
      */
@@ -325,6 +333,17 @@ export class Game {
         const ptr0 = passArrayF32ToWasm0(a, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.game_set_movers(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * Jump / vault state from JS: feet height above the ground, and whether airborne.
+     * `vx, vz`: velocity forced during a vault or roll (0, 0 = none).
+     * @param {number} lift
+     * @param {boolean} air
+     * @param {number} vx
+     * @param {number} vz
+     */
+    set_player_air(lift, air, vx, vz) {
+        wasm.game_set_player_air(this.__wbg_ptr, lift, air, vx, vz);
     }
     /**
      * @param {boolean} on

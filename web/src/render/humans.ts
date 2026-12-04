@@ -310,6 +310,8 @@ export class HumanLayer {
   private v = new THREE.Vector3();
   private s = new THREE.Vector3(1, 1, 1);
   private up = new THREE.Vector3(0, 1, 0);
+  private side = new THREE.Vector3(1, 0, 0);
+  private piv = new THREE.Vector3();
 
   constructor(readonly kind: HumanKind, readonly cap: number, shadowLods = 2) {
     const mat = skinnedMaterial(kind);
@@ -345,14 +347,23 @@ export class HumanLayer {
   }
 
   /** Add one person. rowA/rowB are animation texture rows, blend between them; scale = body size, shade = colour multiplier. */
-  add(lod: number, x: number, y: number, z: number, yaw: number, rowA: number, rowB: number, blend: number, scale = 1, shade = 1, lookYaw = 0, lookPitch = 0, lean = 0) {
+  add(lod: number, x: number, y: number, z: number, yaw: number, rowA: number, rowB: number, blend: number, scale = 1, shade = 1, lookYaw = 0, lookPitch = 0, lean = 0, pitch = 0, pivotY = 0.6) {
     const i = this.n[lod];
     if (i >= this.cap) return;
     this.n[lod] = i + 1;
     this.q.setFromAxisAngle(this.up, yaw);
     if (lean) this.q.multiply(this.qr.setFromAxisAngle(this.fwd, lean));
-    this.look[lod].setXY(i, lookYaw, lookPitch);
     this.v.set(x, y, z);
+    if (pitch) {
+      // Whole-body pitch (forward lean, roll) about a point pivotY above the feet.
+      this.q.multiply(this.qr.setFromAxisAngle(this.side, pitch));
+      this.piv.set(0, 0, 0);
+      this.qr.setFromAxisAngle(this.up, yaw);
+      const p0 = new THREE.Vector3(0, pivotY * scale, 0);
+      const p1 = p0.clone().applyQuaternion(this.qr.clone().invert().multiply(this.q));
+      this.v.add(this.piv.copy(p0).sub(p1).applyQuaternion(this.qr));
+    }
+    this.look[lod].setXY(i, lookYaw, lookPitch);
     this.s.set(scale, scale, scale);
     this.m.compose(this.v, this.q, this.s);
     this.meshes[lod].setMatrixAt(i, this.m);
@@ -500,6 +511,13 @@ export class People {
   private heroLookP = 0;
   private lastYaw = 0;
   private lean = 0;
+  private heroPitch = 0;
+  /** On-foot moves (play/moves.ts): lift, tuck, frozen phase, pitch. */
+  heroPose: { lift: number; tuck: number; freeze: number | null; pitch: number } | null = null;
+  /** Gait cycle position of the protagonist (camera bob follows the footfalls). */
+  get heroPhase() {
+    return this.heroU;
+  }
   private frustum = new THREE.Frustum();
   private pm = new THREE.Matrix4();
   private sphere = new THREE.Sphere();
@@ -586,8 +604,13 @@ export class People {
     const walk = k.walks.reduce((a, b) => (Math.abs(k.stride[b] / k.clipSecs[b] - 1.55) < Math.abs(k.stride[a] / k.clipSecs[a] - 1.55) ? b : a));
     const wMove = smooth(0.08, 0.6, speed);
     const wRun = smooth(2.0, 3.4, speed);
-    const stride = k.stride[walk] + (k.stride.run - k.stride[walk]) * wRun;
-    this.heroU = (this.heroU + (speed * dt) / stride) % 1;
+    // Sprinting (above the 3.4 m/s run): longer strides and a quicker cadence, as a real sprint.
+    const sprint = smooth(3.6, 6.4, speed);
+    const stride = (k.stride[walk] + (k.stride.run - k.stride[walk]) * wRun) * (1 + 0.32 * sprint);
+    const pose = this.heroPose;
+    // In the air the stride hangs (legs held where they left the ground), never snapping to a phase.
+    const rate = !pose || pose.freeze === null ? (speed * dt) / stride : dt * 0.3;
+    this.heroU = (this.heroU + rate) % 1;
     this.idleU = (this.idleU + dt / k.clipSecs.idle) % 1;
     let a: number, b: number, bl: number;
     if (wRun > 0.999) [a, b, bl] = this.hero.rows('run', this.heroU);
@@ -600,6 +623,14 @@ export class People {
       [b] = this.hero.rows(walk, this.heroU);
       bl = wMove;
     } else [a, b, bl] = this.hero.rows(walk, this.heroU);
+    // Jumps, vaults, rolls and landings: blend towards the crouched pose.
+    if (pose && pose.tuck > 0.005 && k.clipFrames.sit) {
+      const one = bl > 0.5 ? b : a;
+      const [sa] = this.hero.rows('sit', 0.25);
+      a = one;
+      b = sa;
+      bl = Math.min(1, pose.tuck);
+    }
     // Lean into turns (centripetal), stronger when running.
     const yawRate = dt > 0 ? wrap(yaw - this.lastYaw) / dt : 0;
     this.lastYaw = yaw;
@@ -622,7 +653,12 @@ export class People {
     } else if (this.heroDown) {
       const [ra] = this.hero.rows('idle', 0);
       this.hero.add(0, px, py + 0.14, pz, yaw, ra, ra, 0, 1, 1, 0, 0, Math.PI / 2);
-    } else this.hero.add(0, px, py, pz, yaw, a, b, bl, 1, 1, this.heroLookY, this.heroLookP, this.lean);
+    } else {
+      // A sprint drives the chest forward; moves add their own pitch (a roll turns right over).
+      this.heroPitch = ease(this.heroPitch, 0.1 * sprint, 4, dt);
+      const pitch = this.heroPitch + (pose?.pitch ?? 0);
+      this.hero.add(0, px, py + (pose?.lift ?? 0), pz, yaw, a, b, bl, 1, 1, this.heroLookY, this.heroLookP, this.lean, pitch, pose && Math.abs(pose.pitch) > 0.5 ? 0.72 : 0.9);
+    }
     this.hero.end();
 
     // Crowd.

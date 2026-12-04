@@ -152,6 +152,12 @@ impl SegGrid {
 
     /// Push a circle out of nearby wall segments.
     pub fn resolve(&self, p: &mut P2, r: f32) {
+        self.resolve_above(p, r, -1.0)
+    }
+
+    /// As `resolve`, but segments whose top is at or below `clear` (m) are passed over
+    /// (the player in the air over a bollard, a parked car's bonnet, a parapet).
+    pub fn resolve_above(&self, p: &mut P2, r: f32, clear: f32) {
         for _ in 0..3 {
             let cx = ((p[0] - self.min[0]) / self.cell).floor() as i64;
             let cz = ((p[1] - self.min[1]) / self.cell).floor() as i64;
@@ -164,6 +170,9 @@ impl SegGrid {
                         continue;
                     }
                     for &si in &self.cells[z as usize * self.w + x as usize] {
+                        if clear > 0.0 && self.heights.get(si as usize).is_some_and(|&h| h <= clear) {
+                            continue;
+                        }
                         let s = self.segs[si as usize];
                         let (c, _) = closest_on_segment(*p, s[0], s[1]);
                         let d = [p[0] - c[0], p[1] - c[1]];
@@ -205,6 +214,14 @@ pub mod input {
 pub struct Player {
     pub state: [f32; 6],
     vel: P2,
+    /// Height of the feet above the ground (jump / vault, set from JS): low walls under it are passed over.
+    pub lift: f32,
+    /// In the air: no steering, the take-off velocity carries on.
+    pub air: bool,
+    /// Sprint build-up 0..1 while the run key is held (a sprint takes a second to reach top speed).
+    pub boost: f32,
+    /// Velocity forced from JS during a vault / roll (m/s, zero = none).
+    pub push: P2,
 }
 
 impl Player {
@@ -229,20 +246,31 @@ impl Player {
         }
         let l = (mv[0] * mv[0] + mv[1] * mv[1]).sqrt();
         // Walk at an unhurried city pace (Seoul pedestrians average about 1.3 m/s; the player a
-        // little brisker), run 3.4 m/s. The clips are played back to match, so no foot slide.
-        let speed = if bits & input::RUN != 0 { 3.4 } else { 1.4 };
+        // little brisker). The run key is a sprint: off the mark at 3.4 m/s, building to an
+        // all-out 6.6 m/s (about 24 km/h) over a second and a half.
+        let run = bits & input::RUN != 0 && l > 1e-4;
+        if self.air {
+        } else if run {
+            self.boost = (self.boost + dt / 1.5).min(1.0);
+        } else {
+            self.boost = (self.boost - dt * 2.5).max(0.0);
+        }
+        let speed = if run { 3.4 + 3.2 * self.boost * self.boost.sqrt() } else { 1.4 };
         let target = if l > 1e-4 { [mv[0] / l * speed, mv[1] / l * speed] } else { [0.0, 0.0] };
-        let k = (dt * 10.0).min(1.0);
+        if self.push[0] != 0.0 || self.push[1] != 0.0 {
+            self.vel = self.push;
+        }
+        let k = if self.push[0] != 0.0 || self.push[1] != 0.0 { 0.0 } else if self.air { (dt * 0.6).min(1.0) } else if run { (dt * 6.0).min(1.0) } else { (dt * 10.0).min(1.0) };
         self.vel[0] += (target[0] - self.vel[0]) * k;
         self.vel[1] += (target[1] - self.vel[1]) * k;
         let mut p = [self.state[0], self.state[2]];
         p[0] += self.vel[0] * dt;
         p[1] += self.vel[1] * dt;
-        grid.resolve(&mut p, crate::sim::BODY_R);
+        grid.resolve_above(&mut p, crate::sim::BODY_R, if self.lift > 0.05 { self.lift } else { -1.0 });
         self.state[0] = p[0];
         self.state[2] = p[1];
         let sp = (self.vel[0] * self.vel[0] + self.vel[1] * self.vel[1]).sqrt();
-        if sp > 0.2 {
+        if sp > 0.2 && !self.air {
             let want = self.vel[0].atan2(self.vel[1]);
             let mut d = want - self.state[3];
             while d > std::f32::consts::PI {

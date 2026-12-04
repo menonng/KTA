@@ -130,6 +130,19 @@ impl Game {
         o.to_vec()
     }
 
+    /// Jump / vault state from JS: feet height above the ground, and whether airborne.
+    /// `vx, vz`: velocity forced during a vault or roll (0, 0 = none).
+    pub fn set_player_air(&mut self, lift: f32, air: bool, vx: f32, vz: f32) {
+        self.w.player.lift = lift;
+        self.w.player.air = air;
+        self.w.player.push = [vx, vz];
+    }
+
+    /// Sprint build-up 0..1.
+    pub fn player_boost(&self) -> f32 {
+        self.w.player.boost
+    }
+
     pub fn set_under_enabled(&mut self, on: bool) {
         self.w.under_enabled = on;
     }

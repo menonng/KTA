@@ -74,6 +74,10 @@ export class Game {
      */
     place_under(x: number, z: number, y: number): boolean;
     /**
+     * Sprint build-up 0..1.
+     */
+    player_boost(): number;
+    /**
      * Pointer to 6 floats: x, y, z, yaw, speed, phase.
      */
     player_ptr(): number;
@@ -110,6 +114,11 @@ export class Game {
      * Moving vehicles for player collision: x, z, yaw, half width, half length per car.
      */
     set_movers(a: Float32Array | number[]): void;
+    /**
+     * Jump / vault state from JS: feet height above the ground, and whether airborne.
+     * `vx, vz`: velocity forced during a vault or roll (0, 0 = none).
+     */
+    set_player_air(lift: number, air: boolean, vx: number, vz: number): void;
     set_under_enabled(on: boolean): void;
     /**
      * Signal heads: kind (0 vehicle, 1 pedestrian), x, z, yaw, group, site, reach.
@@ -206,6 +215,7 @@ export interface InitOutput {
     readonly game_ped_y_ptr: (a: number) => number;
     readonly game_place_player: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_place_under: (a: number, b: number, c: number, d: number) => number;
+    readonly game_player_boost: (a: number) => number;
     readonly game_player_ptr: (a: number) => number;
     readonly game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
     readonly game_prop_cells: (a: number) => [number, number];
@@ -216,6 +226,7 @@ export interface InitOutput {
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
+    readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_under_enabled: (a: number, b: number) => void;
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];
