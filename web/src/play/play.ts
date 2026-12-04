@@ -21,7 +21,7 @@ import type { Hud } from '../hud/hud';
 import { BIT } from '../platform/input';
 import { STATIONS_PLACED } from '../render/bikes';
 
-type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number };
+type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number; vx?: number; vz?: number; w?: number; vf?: number; slip?: number; wreckT?: number };
 /** A police officer on foot, from car `car` (its door at side `side`). */
 type Officer = Walker & { car: Car; side: number; home: boolean };
 /** Officers' running speed: faster than the player's run off the mark (3.4 m/s), slower than a
@@ -40,6 +40,30 @@ const STATION_R = 9;
 const TOP = [36, 30, 34, 36, 26, 20, 38, 32, 30, 26, 22, 34, 9, 7];
 const ACC = [5.5, 4.5, 5, 5.5, 3.5, 2.2, 6, 4.8, 4.2, 4, 4.5, 7.5, 2.4, 1.9];
 const TWO = 10;
+/** Mass (kg) per type: who shoves whom in a crash. */
+const MASS = [1500, 1100, 2000, 1550, 2500, 11000, 1800, 1400, 1900, 1200, 130, 200, 90, 100];
+/**
+ * Handling per type: tyre grip (g), brake (m/s²), steering lock (rad) and the speed it halves at,
+ * how fast the wheel turns and how fast the body follows (yaw rate response).
+ */
+interface Handling { grip: number; brake: number; lock: number; lockV: number; steerRate: number; yawRate: number }
+const H_CAR: Handling = { grip: 0.95, brake: 11, lock: 0.6, lockV: 11, steerRate: 6, yawRate: 8 };
+const HANDLING: Handling[] = [
+  H_CAR, // sedan
+  { grip: 0.9, brake: 10, lock: 0.7, lockV: 10, steerRate: 8, yawRate: 10 }, // compact: darty, light
+  { grip: 0.8, brake: 10, lock: 0.55, lockV: 10, steerRate: 5, yawRate: 6 }, // SUV: tall, rolls wide
+  H_CAR, // taxi
+  { grip: 0.7, brake: 8, lock: 0.55, lockV: 8, steerRate: 4, yawRate: 5 }, // 1-ton truck: light rear steps out
+  { grip: 0.6, brake: 6, lock: 0.6, lockV: 6, steerRate: 2.5, yawRate: 3 }, // bus: ponderous
+  { grip: 1.05, brake: 12, lock: 0.58, lockV: 13, steerRate: 6, yawRate: 9 }, // large sedan: planted and fast
+  { grip: 0.85, brake: 10, lock: 0.62, lockV: 10, steerRate: 6, yawRate: 7 },
+  { grip: 0.75, brake: 9, lock: 0.55, lockV: 9, steerRate: 4.5, yawRate: 5.5 }, // van
+  { grip: 0.82, brake: 10, lock: 0.66, lockV: 10, steerRate: 7, yawRate: 8 },
+  { grip: 1.0, brake: 9, lock: 0.75, lockV: 7, steerRate: 7, yawRate: 9 }, // scooter
+  { grip: 1.15, brake: 12, lock: 0.7, lockV: 9, steerRate: 8, yawRate: 11 }, // motorbike
+  { grip: 0.9, brake: 6, lock: 0.8, lockV: 5, steerRate: 7, yawRate: 9 }, // bicycle
+  { grip: 0.85, brake: 5, lock: 0.75, lockV: 5, steerRate: 6, yawRate: 8 }, // 또롱이 (heavy rental bike)
+];
 const POLICE_COLOR = 0xf2f2f0;
 
 const wrap = (a: number) => {
@@ -87,6 +111,8 @@ export class Play {
   state: 'play' | 'wasted' | 'busted' = 'play';
   private stateT = 0;
   police: Car[] = [];
+  /** Traffic cars knocked out of their lanes: free bodies sliding to a stop, then left standing. */
+  wrecks: Car[] = [];
   /** Cars the player left: solid, and traffic stops for them. */
   private left: CarInst[] = [];
   private unseen = 0;
@@ -123,12 +149,12 @@ export class Play {
 
   /** Vehicles outside the traffic that must be solid / avoided (left cars, police). */
   solids(): CarInst[] {
-    return [...this.left, ...this.police];
+    return [...this.left, ...this.police, ...this.wrecks];
   }
 
   /** Moving vehicles to draw on top of the traffic. */
   movers(): CarInst[] {
-    return this.car ? [this.car, ...this.police] : this.police;
+    return this.car ? [this.car, ...this.police, ...this.wrecks] : [...this.police, ...this.wrecks];
   }
 
   // ------------------------------------------------------------------ crimes
@@ -253,12 +279,59 @@ export class Play {
   }
 
   // ------------------------------------------------------------------ vehicle dynamics
-  /** Box-vs-box push for car `c` against another car `o` (sampled as three circles along it). */
+  // Arcade rigid bodies in the GTA manner: a world velocity (vx, vz) and a yaw rate (w). Engine
+  // and brakes push along the heading; tyres pull the sideways velocity back only up to their grip
+  // (so cars slide when pushed past it, and the handbrake lets the rear go); collisions exchange
+  // momentum between masses and set the cars spinning. `c.v` stays the forward speed for the rest
+  // of the game (AI, sounds, camera): code that scales it scales the velocity.
+
+  /** Make sure a car has a velocity vector (traffic and parked cars only have a forward speed). */
+  private body(c: Car) {
+    if (c.vx === undefined || c.vz === undefined) {
+      c.vx = Math.sin(c.yaw) * (c.v ?? 0);
+      c.vz = Math.cos(c.yaw) * (c.v ?? 0);
+      c.w = 0;
+      c.vf = c.v ?? 0;
+    } else if (c.vf !== undefined && Math.abs(c.v - c.vf) > 1e-6) {
+      // Someone changed c.v since the last step: apply it along the heading.
+      const d = c.v - c.vf;
+      c.vx += Math.sin(c.yaw) * d;
+      c.vz += Math.cos(c.yaw) * d;
+    }
+  }
+
+  private sync(c: Car) {
+    c.v = c.vx! * Math.sin(c.yaw) + c.vz! * Math.cos(c.yaw);
+    c.vf = c.v;
+  }
+
+  /** A traffic car hit hard leaves its lane: it becomes a free body (a wreck) until it stops. */
+  private wreck(o: CarInst): Car {
+    const m = o as Car;
+    if (this.wrecks.includes(m) || this.police.includes(m) || m === this.car) return m;
+    if (this.d.traffic.cars.includes(o as never)) {
+      this.d.traffic.take(o as never);
+      this.body(m);
+      m.steer = 0;
+      m.stuck = 0;
+      m.back = 0;
+      m.wreckT = 0;
+      this.wrecks.push(m);
+    }
+    return m;
+  }
+
+  /**
+   * Car `c` against another vehicle `o`: separate them and exchange momentum (masses, restitution,
+   * spin from where they touch). Traffic cars hit hard are knocked out of their lanes (wrecks); a
+   * parked car only gives way a little. Returns the closing speed at the contact.
+   */
   private bump(c: Car, o: CarInst): number {
     const [hw, hl] = CAR_HALF[c.t];
     const [ow, ol] = CAR_HALF[o.t];
     if (Math.abs(o.x - c.x) > hl + ol + 1 || Math.abs(o.z - c.z) > hl + ol + 1) return 0;
-    let hit = 0;
+    // Deepest of three circles sampled along o against c's box.
+    let best: { pen: number; nx: number; nz: number; px: number; pz: number } | null = null;
     for (const k of [-0.6, 0, 0.6]) {
       const [sx, sz] = world(o, 0, k * ol);
       const [lx, lz] = local(c, sx, sz);
@@ -266,15 +339,69 @@ export class Play {
       const dx = lx - cx, dz = lz - cz;
       const dd = Math.hypot(dx, dz);
       if (dd >= ow) continue;
-      // Push c away from the sample point.
-      const pen = ow - dd;
-      const nx = dd > 1e-4 ? dx / dd : lx >= 0 ? 1 : -1, nz = dd > 1e-4 ? dz / dd : 0;
-      const [wx, wz] = world({ x: 0, z: 0, yaw: c.yaw }, -nx * pen, -nz * pen);
-      c.x += wx;
-      c.z += wz;
-      hit = Math.max(hit, Math.abs(c.v));
+      let pen = ow - dd, nx: number, nz: number;
+      if (dd > 1e-4) {
+        nx = dx / dd;
+        nz = dz / dd;
+      } else if (hw - Math.abs(lx) < hl - Math.abs(lz)) {
+        // Sample inside the box: push out along the shallower axis.
+        nx = lx >= 0 ? 1 : -1;
+        nz = 0;
+        pen = ow + hw - Math.abs(lx);
+      } else {
+        nx = 0;
+        nz = lz >= 0 ? 1 : -1;
+        pen = ow + hl - Math.abs(lz);
+      }
+      if (!best || pen > best.pen) {
+        // Normal from c towards o, in world space; contact point on c's box.
+        const [wx, wz] = world({ x: 0, z: 0, yaw: c.yaw }, nx, nz);
+        const [px, pz] = world(c, cx, cz);
+        best = { pen, nx: wx, nz: wz, px, pz };
+      }
     }
-    return hit;
+    if (!best) return 0;
+    const mc = MASS[c.t];
+    const isTraffic = this.d.traffic.cars.includes(o as never);
+    const parked = !isTraffic && !this.police.includes(o as Car) && !this.wrecks.includes(o as Car) && o !== this.car;
+    this.body(c);
+    const ob = o as Car;
+    // Closing speed along the normal (a traffic car moves along its heading).
+    const ovx = ob.vx ?? Math.sin(o.yaw) * (ob.v ?? 0), ovz = ob.vz ?? Math.cos(o.yaw) * (ob.v ?? 0);
+    const vn = (c.vx! - ovx) * best.nx + (c.vz! - ovz) * best.nz;
+    let other: Car | null = null;
+    if (isTraffic && vn > 4) other = this.wreck(o);
+    else if (!isTraffic && !parked) other = ob;
+    if (other) this.body(other);
+    const mo = other ? MASS[o.t] : parked ? MASS[o.t] * 4 : 1e9;
+    // Separate by mass share.
+    const share = other ? mo / (mc + mo) : 1;
+    c.x -= best.nx * best.pen * share;
+    c.z -= best.nz * best.pen * share;
+    if (other) {
+      other.x += best.nx * best.pen * (1 - share);
+      other.z += best.nz * best.pen * (1 - share);
+    }
+    if (vn > 0) {
+      const e = 0.25;
+      const j = ((1 + e) * vn) / (1 / mc + 1 / mo);
+      c.vx! -= (j / mc) * best.nx;
+      c.vz! -= (j / mc) * best.nz;
+      // Spin: torque from the contact's lever arm (box inertia).
+      const ic = (mc * (hw * hw + hl * hl)) / 3;
+      const rx = best.px - c.x, rz = best.pz - c.z;
+      c.w = (c.w ?? 0) - ((rx * -best.nz - rz * -best.nx) * j) / ic * 0.6;
+      if (other) {
+        other.vx! += (j / mo) * best.nx;
+        other.vz! += (j / mo) * best.nz;
+        const io = (mo * (ow * ow + ol * ol)) / 3;
+        const qx = best.px - other.x, qz = best.pz - other.z;
+        other.w = (other.w ?? 0) + ((qx * -best.nz - qz * -best.nx) * j) / io * 0.6;
+        this.sync(other);
+      }
+      this.sync(c);
+    }
+    return Math.max(0, vn);
   }
 
   /** Walls and parked cars (core grid): three circles along the car. Returns impact speed. */
@@ -294,34 +421,86 @@ export class Play {
     if (!n) return 0;
     c.x += ox / n;
     c.z += oz / n;
-    // Speed into the wall is lost; along it is kept in part.
+    this.body(c);
+    // The velocity into the wall is lost (a little bounce); along it, scraped down.
     const len = Math.hypot(ox, oz) || 1;
-    const into = Math.abs((Math.sin(c.yaw) * ox + Math.cos(c.yaw) * oz) / len);
-    const imp = Math.abs(c.v) * into;
-    c.v *= 1 - 0.85 * into;
-    return imp;
+    const nx = ox / len, nz = oz / len;
+    const vn = c.vx! * nx + c.vz! * nz;
+    if (vn >= 0) return 0;
+    c.vx! -= vn * nx * 1.2;
+    c.vz! -= vn * nz * 1.2;
+    c.vx! *= 0.92;
+    c.vz! *= 0.92;
+    // A glancing blow at the nose or tail swings the car round.
+    const side = (Math.sin(c.yaw) * nz - Math.cos(c.yaw) * nx);
+    c.w = (c.w ?? 0) + side * -vn * 0.08;
+    this.sync(c);
+    return -vn;
   }
 
   private drive(c: Car, dt: number, throttle: number, steerIn: number, handbrake: boolean) {
+    const H = HANDLING[c.t];
     const top = TOP[c.t], acc = ACC[c.t];
-    if (throttle > 0) c.v += (c.v < 0 ? acc * 2.2 : acc * (1 - Math.max(0, c.v) / top)) * dt;
-    else if (throttle < 0) c.v -= (c.v > 0.5 ? 11 : acc * 0.7 * (1 + c.v / 7)) * dt;
-    else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (1.2 + 0.012 * c.v * c.v) * dt);
-    if (handbrake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 9 * dt);
-    c.v = Math.max(-7, Math.min(top, c.v));
-    // Steering lock tightens with speed; the handbrake lets the rear step out.
+    this.body(c);
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+    const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
+    let vf = c.vx! * fx + c.vz! * fz;
+    let vl = c.vx! * rx + c.vz! * rz;
+    // Engine, brakes, rolling and air drag along the heading.
+    let a = 0;
+    if (throttle > 0) a = vf < 0 ? H.brake : acc * (1 - Math.max(0, vf) / top);
+    else if (throttle < 0) a = vf > 0.5 ? -H.brake : -acc * 0.7 * (1 + vf / 7);
+    else a = -Math.sign(vf) * Math.min(Math.abs(vf) / dt, 1.2 + 0.012 * vf * vf);
+    if (handbrake) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, H.brake * 0.6);
+    vf += a * dt;
+    vf = Math.max(-7, Math.min(top, vf));
+    // Tyres: sideways velocity is pulled back by at most the grip (g); the handbrake frees the rear.
     const two = c.t >= TWO;
-    const lock = (two ? 0.75 : 0.6) / (1 + Math.abs(c.v) / (two ? 7 : 11));
-    c.steer += (steerIn * lock - c.steer) * Math.min(1, dt * 6);
+    const grip = H.grip * 9.81 * (handbrake && !two ? 0.3 : 1);
+    const corr = Math.max(-grip * dt, Math.min(grip * dt, -vl * Math.min(1, dt * 14)));
+    vl += corr;
+    // Steering: lock tightens with speed (and heavy vehicles understeer); yaw rate follows the
+    // geometry at the tyres' pace, faster with grip, loose with the handbrake.
+    const lock = H.lock / (1 + Math.abs(vf) / H.lockV);
+    c.steer += (steerIn * lock - c.steer) * Math.min(1, dt * H.steerRate);
     const wb = CAR_HALF[c.t][1] * 1.2;
-    c.yaw += (c.v * Math.tan(c.steer)) / wb * dt * (handbrake ? 1.6 : 1);
-    c.x += Math.sin(c.yaw) * c.v * dt;
-    c.z += Math.cos(c.yaw) * c.v * dt;
+    let wt = (vf * Math.tan(c.steer)) / wb;
+    // Past the tyres' limit the nose washes wide (understeer).
+    const maxW = (grip * 1.1) / Math.max(2, Math.abs(vf));
+    if (!handbrake) wt = Math.max(-maxW, Math.min(maxW, wt));
+    else wt *= 1.5;
+    const rate = handbrake && !two ? 2.5 : H.yawRate;
+    c.w = (c.w ?? 0) + (wt - (c.w ?? 0)) * Math.min(1, dt * rate * (Math.abs(vl) > 3 ? 0.5 : 1));
+    c.yaw += c.w * dt;
+    c.vx = fx * vf + rx * vl;
+    c.vz = fz * vf + rz * vl;
+    c.x += c.vx * dt;
+    c.z += c.vz * dt;
+    c.slip = Math.abs(vl);
+    this.sync(c);
     c.roll = (c.roll ?? 0) + c.v * dt;
     // Two-wheelers lean into the turn (lateral acceleration v²·κ against gravity).
     if (two) {
       const want = Math.atan((c.v * c.v * Math.tan(c.steer)) / wb / 9.81);
       c.lean = (c.lean ?? 0) + (Math.max(-0.5, Math.min(0.5, want)) - (c.lean ?? 0)) * Math.min(1, dt * 5);
+    }
+  }
+
+  /** Knocked-out traffic: the driver stands on the brakes while the car slides and spins to a stop. */
+  private stepWrecks(dt: number, px: number, pz: number) {
+    for (let i = this.wrecks.length - 1; i >= 0; i--) {
+      const w = this.wrecks[i];
+      w.wreckT = (w.wreckT ?? 0) + dt;
+      if (Math.hypot(w.vx ?? 0, w.vz ?? 0) > 0.05 || Math.abs(w.w ?? 0) > 0.02) {
+        this.drive(w, dt, 0, 0, true);
+        w.w = (w.w ?? 0) * Math.max(0, 1 - dt * 1.5);
+        this.walls(w);
+        // Chain reactions: a sliding wreck knocks into the traffic it reaches.
+        for (const o of [...this.d.traffic.cars]) this.bump(w, o);
+        for (const o of this.wrecks) if (o !== w) this.bump(w, o);
+      }
+      const far = Math.hypot(w.x - px, w.z - pz) > 150;
+      if ((far && w.wreckT > 5) || (this.wrecks.length > 12 && i === 0)) this.wrecks.splice(i, 1);
     }
   }
 
@@ -353,7 +532,9 @@ export class Play {
       this.drive(p, dt, -1, -Math.sign(err), false);
     } else {
       // Target speed: brake in time to stop about 6 m short, slow for sharp turns.
-      const stopAt = Math.max(0, dist - 5.5);
+      // From three stars on, police drive into a fleeing car instead of stopping short of it.
+      const ram = this.stars >= 3 && this.car !== null && Math.abs(this.car.v) > 3;
+      const stopAt = ram ? dist + 10 : Math.max(0, dist - 5.5);
       let vt = Math.min(24, Math.sqrt(2 * 6 * stopAt));
       vt *= 1 - Math.min(0.75, Math.abs(err) / 2.4);
       // Facing away and close: stop where it is rather than circling.
@@ -362,7 +543,8 @@ export class Play {
       this.drive(p, dt, th, Math.max(-1, Math.min(1, err * 2)), vt === 0 && Math.abs(p.v) > 2);
     }
     this.walls(p);
-    for (const o of this.d.traffic.cars) this.bump(p, o);
+    for (const o of [...this.d.traffic.cars]) this.bump(p, o);
+    for (const o of this.wrecks) this.bump(p, o);
     for (const o of this.police) if (o !== p) this.bump(p, o);
     for (const o of this.left) this.bump(p, o);
     // Stuck: wants to move but has not (a wall or a car in the way) -> back off.
@@ -420,17 +602,15 @@ export class Play {
         if (c.under) Object.assign(c, { under: false, y: 0, pitch: 0 });
         imp = this.walls(c);
       }
-      if (!c.under) for (const o of this.d.traffic.cars) imp = Math.max(imp, this.bump(c, o) * 0.6);
+      if (!c.under) for (const o of [...this.d.traffic.cars]) imp = Math.max(imp, this.bump(c, o) * 0.6);
+      for (const o of this.wrecks) imp = Math.max(imp, this.bump(c, o) * 0.6);
       for (const o of this.police) {
         const h = this.bump(c, o);
         if (h > 6) this.crime(1, '경찰차 들이받음');
         imp = Math.max(imp, h * 0.6);
       }
       for (const o of this.left) imp = Math.max(imp, this.bump(c, o) * 0.5);
-      if (imp > 3) {
-        if (imp > 4) this.events.push({ k: 'crash', v: imp });
-        c.v *= 0.5;
-      }
+      if (imp > 4) this.events.push({ k: 'crash', v: imp });
       if (imp > 11) this.hurt((imp - 11) * 2.2);
       // Pedestrians in the way: knocked down if hit hard enough.
       if (Math.abs(c.v) > 3) {
@@ -524,6 +704,7 @@ export class Play {
       if (this.arrestT > (c ? 3.5 : 2.5)) return this.begin('busted');
     } else this.arrestT = 0;
     hud.setWanted(this.stars, seen);
+    this.stepWrecks(dt, px, pz);
     this.d.traffic.obstacles = this.solids().map((o) => ({ x: o.x, z: o.z, hw: CAR_HALF[o.t][0], hl: CAR_HALF[o.t][1] }));
     this.drawBars();
   }

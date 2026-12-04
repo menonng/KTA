@@ -309,7 +309,7 @@ export class Audio {
    * foot; `siren`: nearest police car (distance, bearing relative to the camera) or null.
    */
   update(dt: number, s: {
-    car: { t: number; v: number; throttle: number; brake: boolean; steer: number } | null;
+    car: { t: number; v: number; throttle: number; brake: boolean; steer: number; slip: number } | null;
     onFoot: { speed: number; phase: number; under: boolean } | null;
     siren: { d: number; pan: number } | null;
     traffic: number;
@@ -355,7 +355,7 @@ export class Audio {
       e.f.frequency.setTargetAtTime(300 + 1400 * rpm * (0.6 + 0.4 * load), now, tc);
       e.g.gain.setTargetAtTime(spec.vol * (0.25 + 0.35 * rpm + 0.25 * load) * 0.5, now, tc);
       // Tyres: handbrake slides and hard cornering at speed.
-      const slip = (c.brake && v > 5 ? 1 : 0) + Math.max(0, (Math.abs(c.steer) * v - 12) / 14);
+      const slip = (c.brake && v > 5 ? 1 : 0) + Math.max(0, (c.slip - 1.5) / 3);
       this.tyre!.g.gain.setTargetAtTime(c.t >= 12 ? 0 : Math.min(0.35, slip * 0.25), now, 0.05);
       this.tyre!.f.frequency.setTargetAtTime(1100 + 400 * Math.min(1, v / 25), now, 0.1);
     } else {

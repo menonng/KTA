@@ -697,7 +697,7 @@ async function boot() {
         }
       }
       audio.update(dt, {
-        car: c ? { t: c.t, v: c.v, throttle: play.throttle, brake: play.brakeHeld, steer: play.steerIn } : null,
+        car: c ? { t: c.t, v: c.v, throttle: play.throttle, brake: play.brakeHeld, steer: play.steerIn, slip: (c as { slip?: number }).slip ?? 0 } : null,
         onFoot: !c && play.state === 'play' ? { speed: pv[4], phase: people.heroPhase, under: game.underground() } : null,
         siren: play.stars > 0 ? siren : null,
         traffic: traffic.cars.length / 72,
