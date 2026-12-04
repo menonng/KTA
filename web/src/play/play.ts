@@ -79,7 +79,7 @@ export class Play {
 
   constructor(private d: PlayDeps) {
     // Police light bars: two lamps per car, red and blue, alternating.
-    this.bar = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.1, 0.22), new THREE.MeshBasicMaterial({ toneMapped: false }), 12);
+    this.bar = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.13, 0.26), new THREE.MeshBasicMaterial({ toneMapped: false }), 12);
     this.bar.count = 0;
     this.bar.frustumCulled = false;
     this.bar.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12 * 3), 3);
@@ -396,9 +396,9 @@ export class Play {
       if (n + 2 > 12) break;
       const [, hl] = CAR_HALF[p.t];
       for (const side of [-1, 1]) {
-        const [x, z] = world(p, side * 0.24, -hl * 0.12);
+        const [x, z] = world(p, side * 0.27, -hl * 0.1);
         this.q.setFromAxisAngle(this.v3.set(0, 1, 0), p.yaw);
-        this.m.compose(this.s3.set(x, 1.5, z), this.q, this.v3.set(1, 1, 1));
+        this.m.compose(this.s3.set(x, 1.6, z), this.q, this.v3.set(1, 1, 1));
         this.bar.setMatrixAt(n, this.m);
         const red = (side > 0) === (blink === 0) && this.stars > 0;
         this.col.setRGB(red ? 3 : 0.15, 0.1, red ? 0.15 : this.stars > 0 ? 3 : 0.3);
