@@ -334,3 +334,24 @@ body {
 }
 .phone { text-shadow: none; font-weight: 400; }
 .gm-sold.wide { flex: 1; margin-left: 0; text-align: center; background: #f0f0f2; color: #4b4f57; }
+.gm-wallet small { display: block; flex-basis: 100%; margin-top: 4px; font-size: 11px; color: #6b5a86; }
+.gm-wallet { flex-wrap: wrap; }
+.gm-row.gm-shady { background: linear-gradient(90deg, #2a2530, #1d1a22); color: #e9e2f2; }
+.gm-row.gm-shady small, .gm-row.gm-shady .gm-meta { color: #a99cbc; }
+.gm-row.gm-shady strong { color: #f0c96a; }
+/* Aim reticle and weapon readout */
+.hud-reticle { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; display: none; }
+.hud-reticle::before, .hud-reticle::after { content: ''; position: absolute; background: rgba(255,255,255,0.9); box-shadow: 0 0 2px #000; }
+.hud-reticle::before { left: 10px; top: 0; width: 2px; height: 22px; }
+.hud-reticle::after { top: 10px; left: 0; height: 2px; width: 22px; }
+.hud-reticle.on { display: block; }
+.hud-weapon { margin-top: 6px; font: 600 14px/1.2 Pretendard, sans-serif; color: #fff; text-shadow: 0 1px 3px #000; text-align: right; pointer-events: none; }
+.hud-menu { position: fixed; left: 24px; top: 64px; min-width: 240px; padding: 12px 14px; background: rgba(12,12,14,0.82); color: #eee; font: 14px/1.6 Pretendard, sans-serif; border-radius: 6px; display: none; pointer-events: none; }
+.hud-menu.on { display: block; }
+.hud-menu h3 { margin: 0 0 6px; font-size: 16px; color: #fff; }
+.hud-menu ul { margin: 2px 0 8px; padding-left: 18px; }
+.hud-menu li.cur { color: #ffd76a; }
+.hud-menu small { color: #aaa; font-size: 12px; }
+.hud-menu h4 { margin: 0 0 6px; font-size: 15px; color: #fff; }
+.hud-menu kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin-right: 6px; border-radius: 3px; background: #333; color: #fff; text-align: center; font: 600 12px/18px monospace; }
+.hud-menu .dim { color: #888; }

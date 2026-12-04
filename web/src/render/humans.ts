@@ -491,6 +491,8 @@ export interface Walker {
   scale: number;
   /** A civilian (가지마켓 trader) rather than a police officer. */
   civ?: boolean;
+  /** Lying on the ground (knocked out, stunned). */
+  down?: boolean;
 }
 
 export class People {
@@ -541,6 +543,8 @@ export class People {
    */
   heroAct: { x: number; y: number; z: number; yaw: number; v: number; seat: number; ride: boolean; lean?: number } | null = null;
   private actU = 0;
+  /** A fighting move over the current pose: clip, phase 0..1, weight. */
+  heroAction: { clip: string; u: number; w: number } | null = null;
   /** The protagonist lying on the ground (wasted). */
   heroDown = false;
   /** Pedestrians knocked down by vehicles: drawn lying where they fell for a while. */
@@ -631,6 +635,15 @@ export class People {
       [b] = this.hero.rows(walk, this.heroU);
       bl = wMove;
     } else [a, b, bl] = this.hero.rows(walk, this.heroU);
+    // Aiming / punching: the action pose over the gait (whole body; the hero stands to aim).
+    const act = this.heroAction;
+    if (act && act.w > 0.005 && k.clipFrames[act.clip]) {
+      const one = bl > 0.5 ? b : a;
+      const [ra] = this.hero.rows(act.clip, act.u);
+      a = one;
+      b = ra;
+      bl = Math.min(1, act.w);
+    }
     // Jumps, vaults, rolls and landings: blend towards the crouched pose.
     if (pose && pose.tuck > 0.005 && k.clipFrames.sit) {
       const one = bl > 0.5 ? b : a;
@@ -776,6 +789,12 @@ export class People {
         bl = wMove;
       } else [a, b, bl] = layer.rows(walk, w.u);
       const d = Math.hypot(w.x - camera.position.x, w.z - camera.position.z);
+      if (w.down) {
+        const [ra] = layer.rows('idle', 0);
+        layer.add(d < 14 ? 0 : d < 40 ? 1 : 2, w.x, w.y + 0.14, w.z, w.yaw, ra, ra, 0, w.scale, w.civ ? 1 : 1 + POLICE_FLAG, 0, 0, Math.PI / 2);
+        this.visible++;
+        continue;
+      }
       layer.add(d < 14 ? 0 : d < 40 ? 1 : 2, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, w.civ ? 1 : 1 + POLICE_FLAG);
       this.visible++;
     }

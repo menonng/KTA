@@ -22,10 +22,11 @@ import { BIT } from '../platform/input';
 import { STATIONS_PLACED } from '../render/bikes';
 import { PoliceGear } from '../render/policegear';
 import { CarDoor, hasDoor } from '../render/doorfx';
+import { Arsenal, WEAPONS, ITEM_NAMES, type Goods, type ItemId } from './arsenal';
 
 type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number; vx?: number; vz?: number; w?: number; vf?: number; slip?: number; wreckT?: number };
 /** A police officer on foot, from car `car` (its door at side `side`). */
-type Officer = Walker & { car: Car; side: number; home: boolean; cd?: number; blank?: boolean; aim?: number };
+type Officer = Walker & { car: Car; side: number; home: boolean; cd?: number; blank?: boolean; aim?: number; hp?: number; stun?: number; downT?: number; looted?: boolean };
 /** Officers' running speed: faster than the player's run off the mark (3.4 m/s), slower than a
  * full sprint (6.6 m/s): only a sustained sprint gets away. */
 const OFFICER_RUN = 4.8;
@@ -139,6 +140,15 @@ export class Play {
   heli: { x: number; y: number; z: number; yaw: number; a: number; leaving: boolean } | null = null;
   readonly gear: PoliceGear;
   readonly door: CarDoor;
+  /** Weapons and items carried. */
+  readonly arsenal = new Arsenal();
+  /** Seconds left before the next attack; the punch in progress (seconds into it, -1: none). */
+  private atkCd = 0;
+  punchT = -1;
+  /** Last frame's player and crowd state (attacks happen between frames, on a click). */
+  private pv = new Float32Array(6);
+  private cv: Float32Array = new Float32Array(0);
+  private crowdY: Float32Array = new Float32Array(0);
   /**
    * Getting in ('in') or out ('out'): seconds into it, the walk to the door (s), where the walk
    * started, and whether the car was taken from its driver (who is pulled out and runs off).
@@ -207,6 +217,211 @@ export class Play {
   }
 
   // ------------------------------------------------------------------ crimes
+  // ------------------------------------------------------------------ fighting
+  /**
+   * Left click: punch / stun at arm's length ahead, or fire along the aim ray (camera centre).
+   * `ray` = origin and unit direction of the aim (camera), `face` = the hero's heading.
+   */
+  attack(ray: { o: THREE.Vector3; d: THREE.Vector3 } | null, face: number) {
+    if (this.state !== 'play' || this.car || this.stunT > 0 || this.anim || this.atkCd > 0) return;
+    const ars = this.arsenal, w = ars.cur, spec = WEAPONS[w];
+    const { game, people, hud } = this.d;
+    const pv = this.pv;
+    const px = pv[0], py = pv[1], pz = pv[2];
+    if (!spec.ranged) {
+      // Melee: everyone within reach in a 70° cone ahead.
+      this.atkCd = spec.cd;
+      this.punchT = 0;
+      this.events.push({ k: w === 'stungun' ? 'zap' : 'swing' });
+      const fx = Math.sin(face), fz = Math.cos(face);
+      const inReach = (x: number, z: number) => {
+        const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz);
+        return d < spec.range + 0.3 && d > 0.05 && (dx * fx + dz * fz) / d > 0.55;
+      };
+      let hit = false;
+      for (const o of this.officers) {
+        if (o.down || !inReach(o.x, o.z)) continue;
+        hit = true;
+        this.hitOfficer(o, spec.dmg, spec.stun, face);
+      }
+      for (const f of this.fled) if (!f.down && inReach(f.x, f.z)) {
+        f.down = true;
+        f.v = 0;
+        hit = true;
+      }
+      for (let i = 0, k = 0; k < this.cv.length; i++, k += 4) {
+        if (!inReach(this.cv[k], this.cv[k + 1])) continue;
+        people.knockDown(i, this.cv[k], this.crowdY[i] ?? py, this.cv[k + 1], face + Math.PI / 2);
+        game.knock_pedestrian(i);
+        hit = true;
+        if (this.witnesses(px, pz, this.cv) >= 2) this.crime(1, w === 'stungun' ? '전기충격기 사용' : '폭행');
+      }
+      if (hit) this.events.push({ k: 'punchHit' });
+      return;
+    }
+    if (ars.reloadT > 0) return;
+    if (!ars.fire()) {
+      this.atkCd = 0.3;
+      this.events.push({ k: 'dry' });
+      if (!ars.reload()) hud.toast('탄약이 없습니다', 1200);
+      return;
+    }
+    this.atkCd = spec.cd;
+    const d = ray ? ray.d.clone() : new THREE.Vector3(Math.sin(face), 0, Math.cos(face));
+    const hand = new THREE.Vector3(px + Math.sin(face) * 0.6 - Math.cos(face) * 0.06, py + 1.38, pz + Math.cos(face) * 0.6 + Math.sin(face) * 0.06);
+    const o = ray ? ray.o : hand;
+    // Nearest body along the ray (a 0.45 m wide target from the knees to the head), in range and
+    // not behind a wall.
+    let best = spec.range;
+    let target: { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Walker } | null = null;
+    const test = (x: number, y: number, z: number) => {
+      const c = new THREE.Vector3(x, y + 1.0, z).sub(o);
+      const t = c.dot(d);
+      if (t < 0.5) return Infinity;
+      const perp = c.clone().sub(d.clone().multiplyScalar(t));
+      const r = Math.hypot(perp.x, perp.z);
+      if (r > 0.45 || Math.abs(perp.y) > 0.75) return Infinity;
+      return Math.hypot(x - px, z - pz) <= spec.range ? t : Infinity;
+    };
+    for (const of of this.officers) {
+      if (of.down) continue;
+      const t = test(of.x, of.y, of.z);
+      if (t < best) [best, target] = [t, { k: 'officer', o: of }];
+    }
+    for (const f of this.fled) {
+      if (f.down) continue;
+      const t = test(f.x, f.y, f.z);
+      if (t < best) [best, target] = [t, { k: 'fled', f }];
+    }
+    for (let i = 0, k = 0; k < this.cv.length; i++, k += 4) {
+      const t = test(this.cv[k], this.crowdY[i] ?? py, this.cv[k + 1]);
+      if (t < best) [best, target] = [t, { k: 'ped', i }];
+    }
+    let end = o.clone().add(d.clone().multiplyScalar(best));
+    if (target) {
+      const clear = game.camera_clear(hand.x, hand.y, hand.z, end.x, end.y, end.z);
+      if (clear < 0.97) {
+        end = hand.clone().lerp(end, clear);
+        target = null;
+      }
+    } else {
+      const far = o.clone().add(d.clone().multiplyScalar(spec.range));
+      end = hand.clone().lerp(far, game.camera_clear(hand.x, hand.y, hand.z, far.x, far.y, far.z));
+    }
+    const gas = w === 'gasgun';
+    if (!gas) this.gear.shot(hand, end, !target);
+    this.events.push({ k: gas ? 'gas' : 'pshot' });
+    if (target?.k === 'officer') this.hitOfficer(target.o, spec.dmg, spec.stun, face);
+    else if (target?.k === 'fled') {
+      target.f.down = true;
+      target.f.v = 0;
+    } else if (target?.k === 'ped') {
+      const k = target.i * 4;
+      people.knockDown(target.i, this.cv[k], this.crowdY[target.i] ?? py, this.cv[k + 1], face + Math.PI / 2);
+      game.knock_pedestrian(target.i);
+    }
+    // A gunshot in a Korean street: everyone hears it.
+    if (!gas) this.crime(Math.max(1, 3 - this.stars), '총기 발포');
+    else if (target) this.crime(1, '가스총 사용');
+  }
+
+  private hitOfficer(o: Officer, dmg: number, stun: number, from: number) {
+    o.yaw = from + Math.PI;
+    if (stun) o.stun = Math.max(o.stun ?? 0, stun);
+    else {
+      o.hp = (o.hp ?? 100) - dmg;
+      if (o.hp <= 0) o.downT = 60;
+      else o.stun = Math.max(o.stun ?? 0, dmg > 30 ? 1.5 : 0.35);
+    }
+    o.down = (o.downT ?? 0) > 0 || (o.stun ?? 0) > 0;
+    this.crime(o.downT ? 2 : 1, o.downT ? '경찰관 제압' : '공무집행방해');
+  }
+
+  /** R: reload the gun in hand. */
+  reload() {
+    if (this.arsenal.reload()) this.events.push({ k: 'reload' });
+  }
+
+  /**
+   * E near an officer who is out cold: take his revolver (five rounds). Returns true if done.
+   */
+  loot(): boolean {
+    const px = this.pv[0], pz = this.pv[2];
+    const o = this.officers.find((q) => (q.downT ?? 0) > 0 && !q.looted && Math.hypot(q.x - px, q.z - pz) < 1.6);
+    if (!o) return false;
+    o.looted = true;
+    this.arsenal.give('revolver', 5);
+    this.d.hud.toast('경찰관의 38구경 리볼버를 빼앗았습니다 · 5발', 2400);
+    this.crime(2, '경찰 총기 탈취');
+    return true;
+  }
+
+  /** The nearest knocked-out officer with a gun to take (for the on-screen hint). */
+  lootable() {
+    const px = this.pv[0], pz = this.pv[2];
+    return this.officers.some((q) => (q.downT ?? 0) > 0 && !q.looted && Math.hypot(q.x - px, q.z - pz) < 1.6);
+  }
+
+  /** Goods handed over by a 가지마켓 deal. Returns the toast line. */
+  grant(g: Goods): string {
+    const a = this.arsenal;
+    switch (g) {
+      case 'revolver':
+        a.give('revolver', 5);
+        return '38구경 리볼버 · 5발 (우클릭 조준, 좌클릭 사격, R 재장전)';
+      case 'ammo':
+        a.reserve.revolver = (a.reserve.revolver ?? 0) + 12;
+        return '38구경 실탄 12발';
+      case 'gasgun':
+        a.give('gasgun', 12);
+        return '가스총 · 12발 (맞으면 4초 쓰러짐)';
+      case 'stungun':
+        a.give('stungun');
+        return '전기충격기 (근접, 5초 기절)';
+      case 'vest':
+        this.armor = 100;
+        return '방탄복 착용 · 방어 100';
+      case 'burner':
+      case 'plates':
+        a.items[g] = (a.items[g] ?? 0) + 1;
+        return `${ITEM_NAMES[g]} · M 소지품에서 사용`;
+      case 'box': {
+        const r = Math.random();
+        if (r < 0.4) {
+          this.money += 1500000;
+          return '상자 안에 현금 다발이... ₩1,500,000';
+        }
+        if (r < 0.7) {
+          a.give('revolver', 3);
+          return '상자 안에 녹슨 리볼버 · 3발';
+        }
+        this.crime(3, '상자에 GPS 추적기가 들어 있었습니다');
+        return '상자 안에 경찰 GPS 추적기가... 함정이었습니다';
+      }
+      case 'fist':
+        return '';
+    }
+  }
+
+  /** M menu: use an item. Returns the toast line. */
+  useItem(it: ItemId): string {
+    const a = this.arsenal;
+    if (!a.items[it]) return '가진 게 없습니다';
+    if (it === 'burner') {
+      if (this.stars === 0) return '지금은 쓸 일이 없습니다';
+      a.items[it]!--;
+      this.stars = Math.max(0, this.stars - 1);
+      this.d.hud.setWanted(this.stars, true);
+      return '대포폰으로 허위 신고 · 수배 한 단계 낮아짐';
+    }
+    if (!this.car || this.car.t >= TWO) return '차에 탄 상태에서만 쓸 수 있습니다';
+    if (this.stars > 3) return '수배가 너무 높아 소용없습니다 (★3 이하)';
+    a.items[it]!--;
+    this.stars = 0;
+    this.d.hud.setWanted(0, true);
+    return '번호판을 바꿔 달았습니다 · 수배 해제';
+  }
+
   crime(stars: number, why: string) {
     const before = this.stars;
     this.events.push({ k: 'crime', v: stars });
@@ -824,6 +1039,15 @@ export class Play {
     // ---- wanted level and police
     const px = pv[0], pz = pv[2];
     this.lastSpeed = pv[4];
+    this.pv.set(pv.subarray(0, 6));
+    this.cv = cv;
+    this.crowdY = crowdY;
+    this.atkCd -= dt;
+    this.arsenal.update(dt);
+    if (this.punchT >= 0) {
+      this.punchT += dt;
+      if (this.punchT > 0.6) this.punchT = -1;
+    }
     const wantN = this.stars;
     if (this.police.length < wantN && Math.random() < dt * 0.8) this.spawnPolice(px, pz);
     let seen = false;
@@ -857,7 +1081,7 @@ export class Play {
     if (this.officersStep(dt, px, pz, c)) seen = true;
     if (this.gearStep(dt, px, pz, !c)) seen = true;
     // Tased on the ground with an officer at hand: the cuffs go on fast.
-    if (this.stunT > 0 && this.officers.some((o) => !o.home && Math.hypot(o.x - px, o.z - pz) < 2.2)) this.arrestT += dt * 2;
+    if (this.stunT > 0 && this.officers.some((o) => !o.home && !o.down && Math.hypot(o.x - px, o.z - pz) < 2.2)) this.arrestT += dt * 2;
     if (this.stars > 0) {
       this.unseen = seen ? 0 : this.unseen + dt;
       if (this.unseen > 10 + this.stars * 4) {
@@ -870,7 +1094,7 @@ export class Play {
       const near = this.police.some((p) => !p.crew && Math.abs(p.v) < 1.5 && Math.hypot(p.x - px, p.z - pz) < 8.5);
       // An officer's hand on the player (on foot), or at the driver's door of a stopped car.
       const [dx, dz] = c ? world(c, CAR_HALF[c.t][0] + 0.5, SEATS[c.t].d[2]) : [px, pz];
-      const grab = this.officers.some((o) => !o.home && Math.hypot(o.x - dx, o.z - dz) < (c ? 1.3 : 1.15));
+      const grab = this.officers.some((o) => !o.home && !o.down && Math.hypot(o.x - dx, o.z - dz) < (c ? 1.3 : 1.15));
       if (grab && (!c || Math.abs(c.v) < 1.5)) this.arrestT += dt * (c ? 1.6 : 2.6);
       else this.arrestT = slow && near ? this.arrestT + dt : Math.max(0, this.arrestT - dt * 2);
       if (this.arrestT > (c ? 3.5 : 2.5)) return this.begin('busted');
@@ -923,6 +1147,22 @@ export class Play {
     for (let i = this.officers.length - 1; i >= 0; i--) {
       const o = this.officers[i];
       const car = o.car;
+      // Knocked out (lies for a minute, then is gone) or stunned (gets up again).
+      if ((o.downT ?? 0) > 0 || (o.stun ?? 0) > 0) {
+        o.v = 0;
+        o.down = true;
+        if ((o.downT ?? 0) > 0) {
+          o.downT! -= dt;
+          if (o.downT! <= 0) {
+            this.officers.splice(i, 1);
+            car.crew = Math.max(0, (car.crew ?? 1) - 1);
+          }
+        } else {
+          o.stun! -= dt;
+          if (o.stun! <= 0) o.down = false;
+        }
+        continue;
+      }
       const dist = Math.hypot(tx - o.x, tz - o.z);
       // Give up when the player is far ahead (or no longer wanted); come back if they return.
       if (!o.home && (this.stars === 0 || dist > 42)) o.home = true;

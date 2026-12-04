@@ -10,6 +10,13 @@ export class Input {
   dist = 6.5;
   enabled = true;
   onKey: ((code: string) => void) | null = null;
+  /** Mouse button pressed while the cursor is captured (0 left, 2 right). */
+  onMouse: ((button: number) => void) | null = null;
+  /** Mouse wheel step (+1 down, -1 up). */
+  onWheel: ((dir: number) => void) | null = null;
+  /** Mouse buttons held (captured cursor only). */
+  mouseL = false;
+  mouseR = false;
 
   private keys = new Set<string>();
   /** Is this key held right now? */
@@ -33,7 +40,7 @@ export class Input {
         }
         return;
       }
-      if (e.code === 'F3' || e.code === 'Tab') e.preventDefault();
+      if (e.code === 'F3' || e.code === 'Tab' || e.code === 'F6' || e.code === 'F7' || e.code === 'F9' || e.code === 'ControlLeft' || e.code === 'ArrowUp') e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
       this.onKey?.(e.code);
@@ -47,7 +54,18 @@ export class Input {
       }
       this.keys.delete(e.code);
     });
+    document.addEventListener('mousedown', (e) => {
+      if (!this.locked) return;
+      if (e.button === 0) this.mouseL = true;
+      if (e.button === 2) this.mouseR = true;
+      this.onMouse?.(e.button);
+    });
+    document.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouseL = false;
+      if (e.button === 2) this.mouseR = false;
+    });
     window.addEventListener('blur', () => {
+      this.mouseL = this.mouseR = false;
       this.keys.clear();
       this.altHeld = false;
     });
@@ -70,7 +88,9 @@ export class Input {
     el.addEventListener(
       'wheel',
       (e) => {
-        this.dist = Math.min(18, Math.max(2.5, this.dist * (e.deltaY > 0 ? 1.1 : 0.9)));
+        // GTA: the wheel changes weapon (V cycles the camera distance).
+        if (this.onWheel) this.onWheel(e.deltaY > 0 ? 1 : -1);
+        else this.dist = Math.min(18, Math.max(2.5, this.dist * (e.deltaY > 0 ? 1.1 : 0.9)));
         e.preventDefault();
       },
       { passive: false },
@@ -125,10 +145,11 @@ export class Input {
       return;
     }
     const k = this.keys;
-    if (k.has('KeyW') || k.has('ArrowUp')) b |= BIT.FWD;
-    if (k.has('KeyS') || k.has('ArrowDown')) b |= BIT.BACK;
-    if (k.has('KeyA') || k.has('ArrowLeft')) b |= BIT.LEFT;
-    if (k.has('KeyD') || k.has('ArrowRight')) b |= BIT.RIGHT;
+    // Arrow keys belong to the phone (GTA); WASD moves.
+    if (k.has('KeyW')) b |= BIT.FWD;
+    if (k.has('KeyS')) b |= BIT.BACK;
+    if (k.has('KeyA')) b |= BIT.LEFT;
+    if (k.has('KeyD')) b |= BIT.RIGHT;
     if (k.has('ShiftLeft') || k.has('ShiftRight')) b |= BIT.RUN;
     if (this.stick) {
       const dx = this.stick.x - this.stick.ox;

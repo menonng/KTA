@@ -16,6 +16,8 @@ import { Moves } from './play/moves';
 import { Audio } from './audio/audio';
 import { Phone } from './phone/phone';
 import { GajiMarket } from './phone/gajimarket';
+import { HeldWeapon } from './render/handgun';
+import { ITEM_NAMES, type ItemId } from './play/arsenal';
 import { Post } from './render/post';
 import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails } from './render/props';
@@ -221,7 +223,10 @@ async function boot() {
     toast: (t, ms) => hud.toast(t, ms),
     setWaypoint: (p) => hud.setWaypoint(p),
     report: (n, why) => play.crime(n, why),
+    grant: (g) => play.grant(g),
+    event: (k) => audio.event(k),
   });
+  const held = new HeldWeapon(scene);
   phone.add(market);
   phone.onToggle = (open) => {
     if (open && document.pointerLockElement) document.exitPointerLock();
@@ -296,28 +301,86 @@ async function boot() {
   let densityAt = -1;
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
+  // GTA-style controls (see the hint in hud.ts). Camera distance steps on foot (V).
+  const FOOT_DIST = [5.2, 3.4, 8.0];
+  const CAR_K = [1, 0.78, 1.45];
+  let camStep = 0;
+  let menuOpen = false;
+  const ITEMS = Object.keys(ITEM_NAMES) as ItemId[];
+  const menuHtml = () => {
+    const a = play.arsenal;
+    const wl = a.owned.map((w) => {
+      const sp = { fist: '주먹', stungun: '전기충격기', gasgun: '가스총', revolver: '38구경 리볼버' }[w];
+      const rounds = w === 'gasgun' || w === 'revolver' ? ` ${a.loaded[w] ?? 0} / ${a.reserve[w] ?? 0}` : '';
+      return `<li${w === a.cur ? ' class="cur"' : ''}>${sp}${rounds}</li>`;
+    });
+    const il = ITEMS.map((it, i) => `<li><kbd>${i + 1}</kbd> ${ITEM_NAMES[it]} × ${a.items[it] ?? 0}</li>`);
+    return `<h3>소지품</h3><b>무기</b> <small>휠·Tab 바꾸기</small><ul>${wl.join('')}</ul><b>물건</b> <small>숫자키로 사용</small><ul>${il.join('')}</ul><small>방탄복 ${Math.round(play.armor)} · M 닫기</small>`;
+  };
+  const toggleMenu = (on = !menuOpen) => {
+    menuOpen = on;
+    hud.setMenu(on ? menuHtml() : null);
+  };
   input.onKey = (code) => {
-    const onFoot = !play.driving && play.state === 'play' && !phone.open && !wmap.open;
+    const free = play.state === 'play' && !phone.open && !wmap.open;
+    const onFoot = !play.driving && free;
+    if (menuOpen && /^Digit[1-9]$/.test(code)) {
+      const it = ITEMS[Number(code.slice(5)) - 1];
+      if (it) hud.toast(play.useItem(it), 2200);
+      toggleMenu(true);
+      return;
+    }
     if (code === 'Space' && onFoot && play.stunT <= 0) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
-    if ((code === 'KeyC' || code === 'ControlLeft') && onFoot) moves.roll(pv[4], pv[3]);
-    if (code === 'KeyP' && !wmap.open) phone.toggle();
-    if ((code === 'Escape' || code === 'Backspace') && phone.open && !wmap.open) return phone.back();
-    if (code === 'KeyM' || (code === 'Escape' && wmap.open)) wmap.toggle(pv[0], pv[2], pv[3]);
-    if (code === 'KeyN') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
-    if (code === 'KeyB') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
-    if ((code === 'KeyE' || code === 'KeyG') && onFoot && market.key(code)) audio.event(code === 'KeyG' ? 'snatch' : 'cash');
-    if (code === 'KeyR' && play.driving && audio.radio) hud.toast(`📻 ${audio.radio.cycle()}`, 1800);
-    if (code === 'KeyV') {
+    if (code === 'ControlLeft' && onFoot) moves.roll(pv[4], pv[3]);
+    // ↑ takes the phone out; Esc / Backspace / ↓ go back and put it away.
+    if (code === 'ArrowUp' && !phone.open && !wmap.open) return phone.toggle();
+    if ((code === 'Escape' || code === 'Backspace' || code === 'ArrowDown') && phone.open && !wmap.open) return phone.back();
+    if (code === 'KeyP' || (code === 'Escape' && !phone.open)) return wmap.toggle(pv[0], pv[2], pv[3]);
+    if (code === 'KeyM' && play.state === 'play') toggleMenu();
+    if (code === 'F6') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
+    if (code === 'F7') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
+    if (code === 'F9') {
       audio.muted = !audio.muted;
       hud.toast(audio.muted ? '소리 끔' : '소리 켬', 1200);
     }
+    // E: interact (pay a seller, take a downed officer's gun); in a car the horn (held, below).
+    if (code === 'KeyE' && onFoot) {
+      if (play.lootable()) play.loot();
+      else if (market.key('KeyE')) audio.event('cash');
+    }
+    if (code === 'KeyG' && onFoot && market.key('KeyG')) audio.event('snatch');
+    if ((code === 'KeyQ' || code === 'Period') && play.driving && audio.radio) hud.toast(`📻 ${audio.radio.cycle()}`, 1800);
+    if (code === 'KeyV') {
+      camStep = (camStep + 1) % FOOT_DIST.length;
+      hud.toast(['카메라: 보통', '카메라: 가까이', '카메라: 멀리'][camStep], 900);
+    }
     if (code === 'KeyF' && !wmap.open) play.use(pv[0], pv[2], cv);
+    if (code === 'KeyR' && onFoot) play.reload();
+    if (code === 'Tab' && onFoot) play.arsenal.cycle(1);
     if (code === 'F3') {
       fstats.reset();
       debugOn = !debugOn;
       hud.debug.classList.toggle('on', debugOn);
     }
   };
+  // Left click: punch / shoot along the crosshair (the camera's centre ray). Hip fire turns the
+  // hero to the crosshair first, as aiming does.
+  const aimDir = new THREE.Vector3();
+  const fire = () => {
+    if (play.driving || play.state !== 'play' || phone.open || wmap.open) return;
+    const spec = play.arsenal.spec;
+    const face = input.mouseR || spec.ranged ? input.yaw + Math.PI : pv[3];
+    if (face !== pv[3]) game.place_player(pv[0], pv[2], face, pv[4]);
+    camera.getWorldDirection(aimDir);
+    play.attack({ o: camera.position.clone(), d: aimDir.clone() }, face);
+  };
+  input.onMouse = (b) => {
+    if (b === 0) fire();
+  };
+  input.onWheel = (dir) => {
+    if (!play.driving && play.state === 'play') play.arsenal.cycle(dir);
+  };
+  let aimK = 0;
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -588,6 +651,8 @@ async function boot() {
     },
     freezeTraffic: (on: boolean) => (trafficFrozen = on),
     play,
+    input,
+    fire: () => fire(),
     moves,
     audio,
     phone,
@@ -677,8 +742,11 @@ async function boot() {
       }
       game.set_movers(moverBuf.subarray(0, n * 5));
     }
-    // Tased: flat on the ground, no control until it wears off.
-    const bits = play.stunT > 0 ? 0 : input.bits;
+    // Aiming (right mouse held): the hero stands, faces the crosshair and raises the gun; a punch
+    // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
+    const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && input.mouseR && !phone.open && !wmap.open;
+    aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
+    const bits = play.stunT > 0 || aiming || play.punchT >= 0 ? 0 : input.bits;
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
     game.step(dt, bits, fx, fz);
     mark('step');
@@ -706,7 +774,7 @@ async function boot() {
         siren: play.stars > 0 ? siren : null,
         traffic: traffic.cars.length / 72,
         under: game.underground(),
-        horn: input.held('KeyH'),
+        horn: !!c && input.held('KeyE'),
         heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
       });
       const h = play.heli;
@@ -720,7 +788,17 @@ async function boot() {
     const px = pv[0];
     const py = pv[1];
     const pz = pv[2];
+    if (aiming) game.place_player(px, pz, input.yaw + Math.PI, 0);
+    const wspec = play.arsenal.spec;
+    people.heroAction =
+      play.punchT >= 0 ? { clip: 'punch', u: play.punchT / 0.6, w: 1 } : aimK > 0.01 && wspec.ranged ? { clip: 'aim', u: (now / 2000) % 1, w: aimK } : null;
     people.update(dt, px, py, pz, pv[3], pv[4], cv, yv, camera);
+    {
+      camera.getWorldDirection(aimDir);
+      const show = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0;
+      const w = play.arsenal.cur;
+      held.update(w === 'fist' ? null : w, px, py, pz, pv[3], aimK > 0.6 && wspec.ranged, Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)), 1, !show);
+    }
     mark('people');
 
     const nextHours = (hours + dt / 120) % 24; // 2 real seconds = 1 game minute (48-minute day, as in the GTA series)
@@ -788,23 +866,25 @@ async function boot() {
         e = Math.atan2(Math.sin(e), Math.cos(e));
         input.yaw += e * Math.min(1, dt * 2.2);
       }
-      input.dist = 7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0);
-    } else if (input.dist > 6.5 && !BENCH) input.dist = 5.2;
+      input.dist = (7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0)) * CAR_K[camStep];
+    } else if (!BENCH) input.dist = FOOT_DIST[camStep];
     // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
     const lift = pc ? 0 : Math.max(0, moves.lift) * 0.6 + moves.bob - moves.kick;
-    camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift, pz);
-    const fov = 55 + (pc ? 0 : moves.fov);
+    camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift + aimK * 0.12, pz);
+    const fov = 55 + (pc ? 0 : moves.fov) - aimK * 13;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
     // Third-person camera with wall collision: pull in at once when a wall
     // is in the way, ease back out (no camera inside buildings in alleys).
+    // C (held): look behind.
+    const camYaw = input.yaw + (input.held('KeyC') ? Math.PI : 0);
     const cp = Math.cos(input.pitch);
-    const ox = Math.sin(input.yaw) * cp;
+    const ox = Math.sin(camYaw) * cp;
     const oy = Math.sin(input.pitch);
-    const oz = Math.cos(input.yaw) * cp;
-    const want = input.dist;
+    const oz = Math.cos(camYaw) * cp;
+    const want = input.dist + (2.3 - input.dist) * aimK;
     const clear = game.camera_clear(px, 1.45 + py, pz, px + ox * (want + 0.5), 1.6 + py + oy * (want + 0.5), pz + oz * (want + 0.5));
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
@@ -827,6 +907,17 @@ async function boot() {
       if (!station.openAt(camera.position.x, camera.position.z)) top = Math.min(top, -0.15);
       camera.position.y = Math.max(Math.min(camera.position.y, top), py + 0.35);
     }
+    if (aimK > 0.01) {
+      // Over the right shoulder while aiming: camera and target slide right together, the hero
+      // stands left of the crosshair.
+      const sh = 0.55 * aimK;
+      const rx = Math.cos(camYaw) * sh, rz = -Math.sin(camYaw) * sh;
+      const k = game.camera_clear(camera.position.x, camera.position.y, camera.position.z, camera.position.x + rx, camera.position.y, camera.position.z + rz);
+      camera.position.x += rx * k;
+      camera.position.z += rz * k;
+      camTarget.x += rx * k;
+      camTarget.z += rz * k;
+    }
     camera.lookAt(camTarget);
     if (!pc && moves.camRoll) camera.rotateZ(moves.camRoll);
 
@@ -844,6 +935,9 @@ async function boot() {
     if (now - lastHud > 100) {
       lastHud = now;
       hud.update(hours, dayIndex, play.money, px, pz, pv[3], input.yaw);
+      hud.setReticle(aimK > 0.5 && wspec.ranged);
+      hud.setWeapon(play.driving || play.state !== 'play' ? '' : play.arsenal.label() + (play.lootable() ? ' · E 총 빼앗기' : ''));
+      if (menuOpen) hud.setMenu(menuHtml());
       if (debugOn) {
         const st = collectStats();
         const f = fstats.summary();

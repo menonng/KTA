@@ -16,6 +16,9 @@ const LINES: Record<string, Line[]> = {
   taser: ['Agh! Shi-bal-shi-bal-shi-bal!', 'Ahhh! Jeo-gi-yo, stop!'],
   blank: ['Whoa! They shooting?!', 'Ssi-bal, that\'s a real gun!'],
   armor: ['Body armor. Let\'s go.', 'Bang-tan-bok, nice.'],
+  pshot: ['Eat this!', 'Bi-kyeo, ssi-bal!', 'Back off, man!'],
+  punchHit: ['Ya! Gwen-chan-a?', 'Should\'ve walked away!', 'Shi-bal, my hand...'],
+  sting: ['Ah ssi-bal, it\'s a cop!', 'A setup?! Ssi-bal!'],
   lost: ['Lost \'em.', 'Too slow, Kyung-chal!', 'See ya, ah-jos-shi!'],
   land: [],
   landHard: ['Agh! Ssi-bal...', 'Ow, my knees, man.'],
@@ -24,7 +27,7 @@ const LINES: Record<string, Line[]> = {
 };
 
 /** How often each event gets a line at all (the voice should not talk over everything). */
-const CHANCE: Record<string, number> = { taser: 1, blank: 0.8, armor: 0.7, jack: 0.9, crash: 0.45, crime: 0.7, pedHit: 0.6, hitByCar: 0.9, snatch: 1, busted: 1, lost: 1, landHard: 0.6 };
+const CHANCE: Record<string, number> = { pshot: 0.3, punchHit: 0.35, sting: 1, taser: 1, blank: 0.8, armor: 0.7, jack: 0.9, crash: 0.45, crime: 0.7, pedHit: 0.6, hitByCar: 0.9, snatch: 1, busted: 1, lost: 1, landHard: 0.6 };
 
 export class Voice {
   private voice: SpeechSynthesisVoice | null = null;

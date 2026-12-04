@@ -327,6 +327,36 @@ export class Audio {
         if (k === 'shot' && v) this.thump(130, 50, 0.5, 0.15, 0.03);
         break;
       }
+      case 'pshot':
+        // The player's .38, close by: louder crack than the police shots heard from afar.
+        this.burst(3200, 0.6, 1.1, 0.05, 'highpass');
+        this.thump(200, 55, 1.0, 0.14);
+        this.burst(1000, 0.5, 0.6, 0.45, 'lowpass', 0.03);
+        break;
+      case 'gas':
+        // Gas pistol: a flat pop and the hiss of the spray.
+        this.thump(260, 120, 0.5, 0.06);
+        this.burst(5000, 0.7, 0.35, 0.5, 'highpass', 0.02);
+        break;
+      case 'zap':
+        for (let i = 0; i < 10; i++) this.burst(4000 + Math.random() * 2500, 4, 0.14, 0.02, 'bandpass', i * 0.05);
+        break;
+      case 'swing':
+        this.burst(900, 1.5, 0.12, 0.12, 'bandpass');
+        break;
+      case 'punchHit':
+        this.thump(140, 60, 0.7, 0.09);
+        this.burst(700, 1, 0.3, 0.06);
+        break;
+      case 'dry':
+        this.burst(3500, 6, 0.25, 0.02);
+        break;
+      case 'reload':
+        // Cylinder out, rounds in, cylinder shut.
+        this.burst(2800, 5, 0.2, 0.03);
+        for (let i = 0; i < 5; i++) this.burst(4200, 8, 0.12, 0.015, 'bandpass', 0.4 + i * 0.25);
+        this.burst(2400, 5, 0.3, 0.04, 'bandpass', 2.0);
+        break;
       case 'taser':
         // Pop of the cartridge, then the clicking crackle of the charge.
         this.burst(2500, 1, 0.4, 0.05);

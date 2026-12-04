@@ -28,11 +28,12 @@ export class Hud {
 
   constructor(root: HTMLElement, attribution: string) {
     root.innerHTML = `
-      <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-money"></div><div class="hud-stars"></div><div class="hud-hp"><i></i></div><div class="hud-hp hud-armor"><i></i></div><div class="hud-rent"></div></div>
+      <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-money"></div><div class="hud-stars"></div><div class="hud-hp"><i></i></div><div class="hud-hp hud-armor"><i></i></div><div class="hud-rent"></div><div class="hud-weapon"></div></div>
       <div class="hud-toast"></div>
       <div class="hud-over"><div class="hud-over-t"></div><div class="hud-over-s"></div></div>
       <div class="hud-bl"><div class="hud-place"></div><canvas id="minimap" width="190" height="190"></canvas></div>
-      <div class="hud-hint">WASD 이동 · Shift 전력질주 · Space 점프·넘기(차: 핸드브레이크) · C 구르기 · E 거래 · G 들고 튀기 · F 차 타기/내리기 · R 라디오 · H 경적 · V 소리 · 클릭 후 마우스 시점(Alt 누르는 동안 커서) · 휠 줌 · P 휴대폰 · N 낮/밤 · M 지도 · F3 정보</div>
+      <div class="hud-hint">도보: WASD 이동 · Shift 전력질주 · Space 점프 · Ctrl 구르기 · 좌클릭 공격/사격 · 우클릭 조준 · 휠/Tab 무기 · R 재장전 · E 상호작용 · G 들고 튀기 · F 차 타기 &nbsp;|&nbsp; 차량: W/S 가속·브레이크 · Space 핸드브레이크 · E 경적 · Q 라디오 · F 내리기 &nbsp;|&nbsp; C 뒤돌아보기 · V 카메라 · ↑ 휴대폰 · M 소지품 · P 지도 · F3 정보 · F6 낮/밤 · F7 날씨 · F9 소리 · Alt 커서</div>
+      <div class="hud-reticle"></div><div class="hud-menu"></div>
       <div class="hud-credit"></div>
       <div class="hud-debug"></div>`;
     this.clock = root.querySelector('.hud-clock')!;
@@ -56,6 +57,29 @@ export class Hud {
     this.armor = root.querySelector('.hud-armor i')!;
     this.toastEl = root.querySelector('.hud-toast')!;
     this.over = root.querySelector('.hud-over')!;
+    this.reticle = root.querySelector('.hud-reticle')!;
+    this.weapon = root.querySelector('.hud-weapon')!;
+    this.menu = root.querySelector('.hud-menu')!;
+  }
+
+  private reticle: HTMLElement;
+  private weapon: HTMLElement;
+  private menu: HTMLElement;
+  private weaponText = '';
+  /** Aim reticle at the screen centre. */
+  setReticle(on: boolean) {
+    this.reticle.classList.toggle('on', on);
+  }
+  /** Weapon in hand and its rounds (empty: hidden). */
+  setWeapon(t: string) {
+    if (t === this.weaponText) return;
+    this.weaponText = t;
+    this.weapon.textContent = t;
+  }
+  /** The M menu (inventory); null hides it. */
+  setMenu(html: string | null) {
+    this.menu.classList.toggle('on', html !== null);
+    if (html !== null) this.menu.innerHTML = html;
   }
 
   private stars: HTMLElement;

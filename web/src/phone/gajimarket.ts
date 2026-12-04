@@ -11,8 +11,9 @@ import type { Game } from '../wasm/kta_wasm';
 import type { Lane } from '../render/traffic';
 import type { Phone, PhoneApp } from './phone';
 import type { Walker } from '../render/humans';
+import type { Goods } from '../play/arsenal';
 
-type Cat = 'digital' | 'furniture' | 'clothes' | 'books' | 'bike' | 'music' | 'ticket' | 'plant' | 'home' | 'free';
+type Cat = 'digital' | 'furniture' | 'clothes' | 'books' | 'bike' | 'music' | 'ticket' | 'plant' | 'home' | 'free' | 'shady';
 
 interface Listing {
   id: number;
@@ -35,7 +36,25 @@ interface Listing {
   stolen?: boolean;
   /** Request to buy (삽니다) instead of an offer. */
   wanted?: boolean;
+  /** Under-the-counter goods: what it really is, the 가지런 지수 needed to see it, sting odds. */
+  shady?: { goods: Goods; need: number; sting: number };
 }
+
+/**
+ * Shady listings, shown only to traders whose own 가지런 지수 is high (a trusted, punctual
+ * buyer): coded titles for what is really for sale. Some sellers are undercover police (함정수사).
+ */
+const SHADY: [string, number, Goods, number, number, string][] = [
+  ['어깨 마사지기 (출력 개조함)', 250000, 'stungun', 38, 0.1, '출력 세게 개조했어요 ^^ 어디 쓰실지는 안 물어봅니다. 직거래만, 쪽지 주세요.'],
+  ['선불폰 팝니다 (명의 묻지 마세요)', 150000, 'burner', 38, 0.08, '개통돼 있어요. 누구 명의인지는... 묻지 마세요. 한 번 쓰고 버리셔도 됩니다.'],
+  ['차량 꾸미기용 번호판 한 쌍', 300000, 'plates', 38, 0.12, '진짜 같아요. 진짜 아님. 볼트 포함. 늦은 시간 거래 원해요.'],
+  ['조끼 (생각보다 무거움)', 700000, 'vest', 38, 0.1, '어디서 났는지는 비밀. 총알도 막아준다던데 확인은 안 해봄.'],
+  ['정체불명 상자 — 열어보지 마세요', 500000, 'box', 38, 0, '아는 형이 맡긴 건데 연락이 안 돼서 팝니다. 안에 뭐 있는지 저도 몰라요. 흔들지 마세요.'],
+  ['호신용 스프레이 권총형 (허가 X)', 600000, 'gasgun', 39, 0.15, '권총처럼 생긴 가스총이에요. 허가증은 없어요. 리필 12발 같이 드림.'],
+  ['쇠로 된 장난감 (묵직, ㅅㄹ 5알)', 3000000, 'revolver', 39, 0.25, '진짜 묵직합니다. 설명 생략. 쪽지로만 연락, 늦은 밤 사람 없는 데서.'],
+  ['쇠구슬 12알 (장난감용 아님)', 400000, 'ammo', 39, 0.2, '그거에 맞는 사이즈예요. 무슨 말인지 아시죠.'],
+];
+const SHADY_SELLERS = ['익명의가지', '밤에만거래', '연락은쪽지로', '물건은확실', '묻지마세요'];
 
 const ITEMS: [string, number, Cat, string][] = [
   ['태블릿 9세대 64G 기스 없어요', 280000, 'digital', '작년에 사서 거의 안 썼습니다. 케이스, 충전기 같이 드려요. 직거래만 합니다.'],
@@ -98,10 +117,11 @@ const CAT_ICON: Record<Cat, string> = {
   plant: '<path d="M8 15h8l-1 5H9zM12 15V9M12 11c-3 0-4-2-4-4 2 0 4 1 4 4zM12 10c0-3 2-4 4-4 0 2-1 4-4 4z"/>',
   home: '<rect x="4" y="6" width="16" height="12" rx="1.5"/><rect x="6.5" y="8.5" width="8" height="7"/><path d="M17 9v1M17 12v1"/>',
   free: '<path d="M5 10h14v10H5zM4 7h16v3H4zM12 7v13M12 7c-2-3-5-3-5-1s3 1 5 1zM12 7c2-3 5-3 5-1s-3 1-5 1z"/>',
+  shady: '<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/><path d="M10 15.5c0-1.2 1-1.5 1.6-1.9.5-.3.7-.7.6-1.2" stroke-width="1.2"/>',
 };
 const CAT_BG: Record<Cat, string> = {
   digital: '#4a6cf7', furniture: '#b07a46', clothes: '#5a5f6b', books: '#2bb3a8', bike: '#3fae5a',
-  music: '#8b5cf6', ticket: '#f59e0b', plant: '#4d9a3f', home: '#7d8590', free: '#f43f5e',
+  music: '#8b5cf6', ticket: '#f59e0b', plant: '#4d9a3f', home: '#7d8590', free: '#f43f5e', shady: '#26222c',
 };
 const thumb = (c: Cat, big = false) =>
   `<span class="gm-thumb${big ? ' big' : ''}" style="background:${CAT_BG[c]}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${CAT_ICON[c]}</svg></span>`;
@@ -119,7 +139,14 @@ export interface MarketDeps {
   setWaypoint: (p: { x: number; z: number } | null) => void;
   /** Raise the wanted level (★) for a crime. */
   report: (stars: number, why: string) => void;
+  /** Hand shady goods to the player; returns what they got (toast line). */
+  grant: (g: Goods) => string;
+  /** A game event for sound and voice (e.g. 'sting'). */
+  event: (k: string) => void;
 }
+
+/** The player's own 가지런 지수 needed to see the first and the second tier of shady listings. */
+export const SHADY_TIERS = [38, 39];
 
 export class GajiMarket implements PhoneApp {
   id = 'gaji';
@@ -140,6 +167,8 @@ export class GajiMarket implements PhoneApp {
   /** The other party of a deal: a person waiting at the spot, then chasing a thief or walking off. */
   private trader: (Walker & { mode: 'wait' | 'chase' | 'leave'; t: number; l: Listing }) | null = null;
   private offered = false;
+  /** The player's own 가지런 지수: up with each honest deal, down hard for a 먹튀. */
+  myTemp = 36.5;
 
   constructor(private d: MarketDeps) {
     this.generate();
@@ -186,6 +215,46 @@ export class GajiMarket implements PhoneApp {
           wanted: title.startsWith('삽니다'),
         });
         break;
+      }
+    }
+    // Shady listings: in the same streets, hidden until the player is trusted enough.
+    for (let i = 0; i < SHADY.length && lanes.length; i++) {
+      for (let tries = 0; tries < 60; tries++) {
+        const L = lanes[Math.floor(rnd() * lanes.length)];
+        const k = 2 * Math.floor(rnd() * (L.pts.length / 2 - 1));
+        const x0 = L.pts[k], z0 = L.pts[k + 1];
+        const hx = L.pts[k + 2] - x0, hz = L.pts[k + 3] - z0;
+        const hl = Math.hypot(hx, hz) || 1;
+        const x = x0 - (hz / hl) * 6.5, z = z0 + (hx / hl) * 6.5;
+        const r = this.d.game.resolve_circle(x, z, 0.8);
+        if (Math.abs(r[0] - x) + Math.abs(r[1] - z) > 1e-3) continue;
+        if (used.some(([ux, uz]) => Math.hypot(ux - x, uz - z) < 60)) continue;
+        used.push([x, z]);
+        const [title, price, goods, need, sting, desc] = SHADY[i];
+        this.list.push({
+          id: 100 + i, title, price, cat: 'shady', desc, x, z,
+          seller: SHADY_SELLERS[Math.floor(rnd() * SHADY_SELLERS.length)],
+          temp: Math.round((30 + rnd() * 6) * 10) / 10,
+          ago: rnd() * 40, bumped: false, likes: 0, chats: Math.floor(rnd() * 4),
+          shady: { goods, need, sting },
+        });
+        break;
+      }
+    }
+  }
+
+  /** Listings the player can see (shady ones only above their tier). */
+  private visible(l: Listing) {
+    return !l.shady || this.myTemp >= l.shady.need;
+  }
+
+  /** Change the player's 가지런 지수; tell them when a new tier of offers opens. */
+  private rate(delta: number) {
+    const before = this.myTemp;
+    this.myTemp = Math.round((this.myTemp + delta) * 10) / 10;
+    for (const t of SHADY_TIERS) {
+      if (before < t && this.myTemp >= t) {
+        setTimeout(() => this.d.toast(t === SHADY_TIERS[0] ? '익명 쪽지: "가지런하시네요. 특별한 물건도 보실래요? 목록 새로고침 해보세요."' : '익명 쪽지: "믿을 만한 분이시네요. 진짜 물건 몇 개 올려뒀어요. 조용히."', 5000), 3400);
       }
     }
   }
@@ -287,8 +356,15 @@ export class GajiMarket implements PhoneApp {
       this.d.setWaypoint(null);
       this.trader.mode = 'chase';
       this.trader.t = 0;
-      this.d.toast(`${l.title} 들고 튀었습니다! ${l.seller}님: "야!! 거기 서!!"`, 2600);
-      this.d.report(1, '중고거래 절도');
+      this.rate(-2.5);
+      if (l.shady) {
+        // Nobody calls the police over stolen contraband: the seller just chases harder.
+        const got = this.d.grant(l.shady.goods);
+        this.d.toast(`들고 튀었습니다! ${got} · ${l.seller}: "야 이 ××야!! 거기 안 서?!"`, 3200);
+      } else {
+        this.d.toast(`${l.title} 들고 튀었습니다! ${l.seller}님: "야!! 거기 서!!"`, 2600);
+        this.d.report(1, '중고거래 절도');
+      }
       if (this.el) this.render();
       return true;
     }
@@ -305,6 +381,31 @@ export class GajiMarket implements PhoneApp {
       this.trader.mode = 'leave';
       this.trader.t = 0;
     }
+    if (l.shady && Math.random() < l.shady.sting) {
+      // 함정수사: the seller was a police officer.
+      l.sold = true;
+      this.deal = null;
+      this.marker.visible = false;
+      this.d.setWaypoint(null);
+      this.d.event('sting');
+      this.d.toast(`${l.seller}: "경찰입니다. 불법 거래 현행범으로 체포합니다!" · 함정수사였습니다`, 3600);
+      this.d.report(3, '불법 거래 함정수사');
+      if (this.el) this.render();
+      return;
+    }
+    if (l.shady) {
+      this.d.pay(l.price);
+      l.sold = true;
+      this.bought.push(l);
+      this.deal = null;
+      this.marker.visible = false;
+      this.d.setWaypoint(null);
+      this.rate(0.2);
+      this.d.toast(`${l.seller}: "못 본 걸로 할게요." · ${this.d.grant(l.shady.goods)}`, 3600);
+      if (this.el) this.render();
+      return;
+    }
+    this.rate(l.wanted ? 0.3 : 0.4);
     if (l.wanted) this.d.pay(-l.price);
     else this.d.pay(l.price);
     l.sold = true;
@@ -359,10 +460,10 @@ export class GajiMarket implements PhoneApp {
     const dong = dongAt(this.px, this.pz);
     const near = this.list
       .map((l) => ({ l, d: Math.hypot(l.x - this.px, l.z - this.pz) }))
-      .filter(({ l, d }) => d <= this.range && !l.sold)
+      .filter(({ l, d }) => d <= this.range && !l.sold && this.visible(l))
       .sort((a, b) => a.l.ago - b.l.ago);
     const rows = near
-      .map(({ l, d }) => `<button class="gm-row" data-go="item:${l.id}">${thumb(l.cat)}<span class="gm-info"><b>${l.title}</b><small>${dongAt(l.x, l.z)} · ${dist(d)} · ${l.bumped ? '끌올 ' : ''}${ago(l.ago)}</small><strong>${won(l.price)}</strong><span class="gm-meta">${l.chats ? `<i>${CHAT}${l.chats}</i>` : ''}${l.likes ? `<i>${HEART}${l.likes}</i>` : ''}</span></span></button>`)
+      .map(({ l, d }) => `<button class="gm-row${l.shady ? ' gm-shady' : ''}" data-go="item:${l.id}">${thumb(l.cat)}<span class="gm-info"><b>${l.title}</b><small>${dongAt(l.x, l.z)} · ${dist(d)} · ${l.bumped ? '끌올 ' : ''}${ago(l.ago)}</small><strong>${won(l.price)}</strong><span class="gm-meta">${l.chats ? `<i>${CHAT}${l.chats}</i>` : ''}${l.likes ? `<i>${HEART}${l.likes}</i>` : ''}</span></span></button>`)
       .join('');
     const r = (m: number, label: string) => `<button class="gm-chip${this.range === m ? ' on' : ''}" data-go="range:${m}">${label}</button>`;
     const deal = this.deal ? `<div class="gm-deal">약속 장소로 이동 중 · ${this.deal.title} · ${dist(Math.hypot(this.deal.x - this.px, this.deal.z - this.pz))}<button data-go="cancel">취소</button></div>` : '';
@@ -404,6 +505,7 @@ export class GajiMarket implements PhoneApp {
     const liked = this.list.filter((l) => l.liked && !l.sold).map((l) => `<button class="gm-row" data-go="item:${l.id}">${thumb(l.cat)}<span class="gm-info"><b>${l.title}</b><small>${dongAt(l.x, l.z)}</small><strong>${won(l.price)}</strong></span></button>`).join('');
     return `<header class="gm-head"><span class="gm-logo">${EGGPLANT}</span><b>나의 가지</b></header>
       <div class="gm-list"><div class="gm-wallet">가지페이 잔액 <b>${won(this.d.money())}</b></div>
+      <div class="gm-wallet">나의 가지런 지수 <b>${this.myTemp.toFixed(1)}</b><small>${this.myTemp >= SHADY_TIERS[1] ? '아는 사람만 아는 물건까지 보여요' : this.myTemp >= SHADY_TIERS[0] ? '특별한 물건이 보이기 시작했어요' : '약속 잘 지키는 거래를 하면 올라가요'}</small></div>
       <h4>구매 내역</h4>${rows || '<p class="gm-empty">아직 거래한 물건이 없어요.</p>'}
       <h4>관심 목록</h4>${liked || '<p class="gm-empty">♡를 눌러 관심 물건을 모아 보세요.</p>'}</div>${this.tabs('mine')}`;
   }

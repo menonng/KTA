@@ -405,3 +405,88 @@ export function designedSit(body, mode, fps = 30, seconds = 8) {
   }
   return { data: out, frames: n, speed: 0 };
 }
+
+
+/**
+ * Standing action loops for the protagonist's fighting moves.
+ *   aim   - two-handed pistol stance: right arm straight out at shoulder height, left hand
+ *           cupping it, feet staggered, knees soft, a slow breathing sway
+ *   punch - boxing guard (fists by the jaw) and a right straight that snaps out and back
+ */
+export function designedAction(body, mode, fps = 20, seconds = 1) {
+  const n = Math.max(2, Math.round(fps * seconds));
+  const P = (b) => body.pivot[BI[b]];
+  const restDir = (b) => v3.norm(v3.sub(body.defs[b][2], body.defs[b][1]));
+  const stride = 3 + BONES.length * 4;
+  const out = new Float32Array(n * stride);
+  const D = Math.PI / 180;
+  const Rx = (a) => m3.rot('X', a / D), Ry = (a) => m3.rot('Y', a / D), Rz = (a) => m3.rot('Z', a / D);
+  const legLen = (s) => [v3.len(v3.sub(P(`lowerleg.${s}`), P(`upperleg.${s}`))), v3.len(v3.sub(P(`foot.${s}`), P(`lowerleg.${s}`)))];
+  const aim = mode === 'aim';
+  for (let k = 0; k < n; k++) {
+    const t = k / fps;
+    const ph = (2 * Math.PI * t) / seconds;
+    const breath = Math.sin(ph);
+    // Punch: guard until 0.2 of the cycle, out by 0.38, held to 0.5, back by 0.75.
+    const u = (t / seconds) % 1;
+    const sm = (a, b, x) => { const q = Math.min(1, Math.max(0, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
+    const jab = aim ? 0 : sm(0.2, 0.38, u) * (1 - sm(0.5, 0.75, u));
+    const W = {};
+    const rootOff = [0, -0.035, 0];
+    // Bladed stance: hips turned a little right, chest square to the target (punch: shoulder drives).
+    W.root = Ry((aim ? -12 : -18 + 14 * jab) * D);
+    W.spineLow = m3.mul(W.root, Ry((aim ? 4 : 5 + 4 * jab) * D));
+    W.spineMid = m3.mul(W.spineLow, m3.mul(Ry((aim ? 4 : 4 + 4 * jab) * D), Rx((aim ? -2 : 4) * D)));
+    W.chest = m3.mul(W.spineMid, m3.mul(Ry(4 * D), Rx((aim ? -3 - 0.8 * breath : 6) * D)));
+    W.neck = m3.mul(Ry((aim ? 6 : 8) * D), Rx((aim ? -2 : 6) * D));
+    W.head = m3.mul(Ry((aim ? 10 : 6) * D), Rx((aim ? 4 : 0) * D));
+    for (const [s, side] of [['L', 1], ['R', -1]]) {
+      W[`clavicle.${s}`] = m3.mul(W.chest, Rz(-side * 4 * D));
+      let ua, la, wr;
+      if (aim) {
+        if (side < 0) {
+          // Gun arm: straight out, a breath of sway.
+          ua = v3.norm([0.12, 0.02 + 0.01 * breath, 1]);
+          la = v3.norm([0.1, 0.02 + 0.01 * breath, 1]);
+          wr = v3.norm([0.08, 0.05, 1]);
+        } else {
+          // Support arm across to the grip.
+          ua = v3.norm([-0.45, -0.22, 0.86]);
+          la = v3.norm([-0.62, 0.12, 0.78]);
+          wr = v3.norm([-0.5, 0.05, 0.86]);
+        }
+      } else {
+        // Guard: elbows down, forearms up, fists at the jaw; the right straight extends from it.
+        const g = [v3.norm([side * 0.2, -0.75, 0.62]), v3.norm([-side * 0.18, 0.86, 0.48]), v3.norm([-side * 0.1, 0.7, 0.7])];
+        const hit = [v3.norm([0.06, 0.05, 1]), v3.norm([0.05, 0.06, 1]), v3.norm([0.04, 0.0, 1])];
+        const w = side < 0 ? jab : 0;
+        [ua, la, wr] = g.map((d, i) => v3.norm(v3.add(v3.scale(d, 1 - w), v3.scale(hit[i], w))));
+      }
+      W[`upperarm.${s}`] = rotFromTo(restDir(`upperarm.${s}`), ua);
+      W[`lowerarm.${s}`] = rotFromTo(restDir(`lowerarm.${s}`), la);
+      W[`wrist.${s}`] = rotFromTo(restDir(`wrist.${s}`), wr);
+    }
+    // Feet staggered (left forward), knees soft: two-bone IK as in the idle.
+    const rootP = v3.add(P('root'), rootOff);
+    for (const [s, side] of [['L', 1], ['R', -1]]) {
+      const hip = v3.add(rootP, m3.apply(W.root, v3.sub(P(`upperleg.${s}`), P('root'))));
+      const ankle = v3.add(P(`foot.${s}`), [side * 0.06, 0, side > 0 ? 0.14 : -0.12]);
+      const [l1, l2] = legLen(s);
+      const d = Math.min(v3.len(v3.sub(ankle, hip)), l1 + l2 - 1e-4);
+      const dir = v3.norm(v3.sub(ankle, hip));
+      const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+      const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+      const bend = v3.norm(v3.sub([side * 0.15, 0, 1], v3.scale(dir, v3.dot([side * 0.15, 0, 1], dir))));
+      const knee = v3.add(hip, v3.add(v3.scale(dir, a), v3.scale(bend, h)));
+      W[`upperleg.${s}`] = rotFromTo(restDir(`upperleg.${s}`), v3.norm(v3.sub(knee, hip)));
+      W[`lowerleg.${s}`] = rotFromTo(restDir(`lowerleg.${s}`), v3.norm(v3.sub(ankle, knee)));
+      W[`foot.${s}`] = Ry(side * (side > 0 ? 4 : 28) * D);
+    }
+    const o = k * stride;
+    out[o] = rootOff[0];
+    out[o + 1] = rootOff[1];
+    out[o + 2] = rootOff[2];
+    BONES.forEach((b, bi) => out.set(quatFromM3(W[b]), o + 3 + bi * 4));
+  }
+  return { data: out, frames: n, speed: 0 };
+}
