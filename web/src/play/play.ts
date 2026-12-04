@@ -19,12 +19,18 @@ import { CAR_HALF, SEATS, type CarInst, type CarLayer, type Traffic } from '../r
 import type { People, Walker } from '../render/humans';
 import type { Hud } from '../hud/hud';
 import { BIT } from '../platform/input';
+import { STATIONS_PLACED } from '../render/bikes';
 
 type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number };
 /** A police officer on foot, from car `car` (its door at side `side`). */
 type Officer = Walker & { car: Car; side: number; home: boolean };
 /** Officers' running speed: a touch slower than the player's run (3.4 m/s), so a sprint gets away. */
 const OFFICER_RUN = 3.2;
+const TTAREUNGI = 13;
+/** 따릉이 fares: the one-hour pass, and the overtime charge per started 5 minutes (game time). */
+const RENT_FEE = 1000, RENT_MIN = 60, OVER_FEE = 200;
+/** Within this distance of a station's middle a 따릉이 is at the station (rent / return). */
+const STATION_R = 9;
 
 /**
  * Per type (sedan, compact, SUV, taxi, truck, bus, large, small SUV, van, boxy, scooter,
@@ -80,6 +86,8 @@ export class Play {
   private hurtT = 99;
   private arrestT = 0;
   private officers: Officer[] = [];
+  /** The 따릉이 rental running: game minutes ridden, warnings given. */
+  private rent: { min: number; warned: number } | null = null;
   private bar: THREE.InstancedMesh;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -148,6 +156,19 @@ export class Play {
     if (!best) return this.d.hud.toast('근처에 탈 수 있는 차가 없습니다', 1500);
     const { c, moving } = best as { c: CarInst; moving: boolean };
     const mine = this.left.includes(c);
+    // A 따릉이 in a station dock is rented, not stolen (one-hour pass from the balance).
+    if (!moving && c.t === TTAREUNGI && this.rent && !mine && this.stationAt(c.x, c.z)) return this.d.hud.toast('이미 따릉이를 빌려 타는 중입니다', 1600);
+    const docked = !moving && c.t === TTAREUNGI && !this.rent && this.stationAt(c.x, c.z);
+    if (docked) {
+      if (this.money < RENT_FEE) return this.d.hud.toast(`잔액이 부족합니다 · 따릉이 1시간권 ₩${RENT_FEE.toLocaleString('ko-KR')}`, 2000);
+      this.money -= RENT_FEE;
+      this.rent = { min: 0, warned: 0 };
+      this.d.cars.takeParked(c);
+      if (mine) this.left.splice(this.left.indexOf(c), 1);
+      this.d.hud.toast(`따릉이 대여 · 1시간권 ₩${RENT_FEE.toLocaleString('ko-KR')} · 아무 대여소에나 반납하세요`, 2600);
+      this.board(c, false);
+      return;
+    }
     if (moving) {
       this.d.traffic.take(c as never);
       this.crime(1, '차량 강탈');
@@ -159,18 +180,46 @@ export class Play {
       if (!mine && this.witnesses(c.x, c.z, cv) >= 2) this.crime(1, '차량 절도 목격됨');
       else if (!mine) this.d.hud.toast('차를 훔쳤습니다', 1500);
     }
+    this.board(c, moving);
+  }
+
+  private board(c: CarInst, moving: boolean) {
     this.car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, player: true, v: moving ? (c as unknown as Car).v * 0.3 : 0, steer: 0, stuck: 0, back: 0, roll: c.roll ?? 0 };
     this.d.game.set_driving(true);
     this.d.traffic.playerBox = CAR_HALF[c.t];
+  }
+
+  private stationAt(x: number, z: number) {
+    return STATIONS_PLACED.find((s) => Math.hypot(s.x - x, s.z - z) < STATION_R) ?? null;
+  }
+
+  /** Overtime charge for `min` minutes ridden. */
+  private overFee(min: number) {
+    return Math.ceil(Math.max(0, min - RENT_MIN) / 5) * OVER_FEE;
   }
 
   private exit() {
     const c = this.car!;
     if (Math.abs(c.v) > 4) return this.d.hud.toast('멈춘 뒤에 내리세요', 1200);
     const parked: CarInst = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed };
-    this.d.cars.addParked(parked);
-    this.left.push(parked);
-    if (this.left.length > 6) this.d.cars.takeParked(this.left.shift()!);
+    const st = c.t === TTAREUNGI && this.rent ? this.stationAt(c.x, c.z) : null;
+    // Returned at a station: into the first free dock.
+    const slot = st?.slots.find((q) => !this.d.cars.parkedCars.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.4));
+    if (st && slot && this.rent) {
+      Object.assign(parked, { x: slot.x, z: slot.z, yaw: slot.yaw });
+      this.d.cars.addParked(parked);
+      const min = Math.ceil(this.rent.min);
+      const fee = Math.min(this.money, this.overFee(this.rent.min));
+      this.money -= fee;
+      this.rent = null;
+      this.d.hud.setRent(null);
+      this.d.hud.toast(`따릉이 반납 완료 · ${min}분 이용${fee ? ` · 추가 요금 ₩${fee.toLocaleString('ko-KR')}` : ''}`, 2600);
+    } else {
+      this.d.cars.addParked(parked);
+      this.left.push(parked);
+      if (this.left.length > 6) this.d.cars.takeParked(this.left.shift()!);
+      if (c.t === TTAREUNGI && this.rent) this.d.hud.toast(st ? '빈 거치대가 없습니다 · 다른 대여소에 반납하세요' : '대여소 밖에 세웠습니다 · 반납 전까지 대여 시간이 계속 흐릅니다', 2600);
+    }
     const [hw] = CAR_HALF[c.t];
     // Out of the driver's door (left side; Korea drives on the right).
     const [x, z] = world(c, hw + (c.t >= TWO ? 0.45 : 0.6), SEATS[c.t].d[2]);
@@ -374,6 +423,7 @@ export class Play {
         }
       }
     }
+    if (this.rent) this.rentStep(dt);
     if (this.hurtT > 8 && this.hp < 50) this.hp = Math.min(50, this.hp + dt * 1.5);
     hud.setHealth(this.hp);
     if (this.hp <= 0) return this.begin('wasted');
@@ -431,6 +481,24 @@ export class Play {
     hud.setWanted(this.stars, seen);
     this.d.traffic.obstacles = this.solids().map((o) => ({ x: o.x, z: o.z, hw: CAR_HALF[o.t][0], hl: CAR_HALF[o.t][1] }));
     this.drawBars();
+  }
+
+  // ------------------------------------------------------------------ 따릉이 rental
+  private rentStep(dt: number) {
+    const r = this.rent!;
+    // 2 real seconds = 1 game minute (main.ts).
+    r.min += dt / 2;
+    if (r.warned < 1 && r.min > RENT_MIN - 10) {
+      r.warned = 1;
+      this.d.hud.toast('따릉이 대여 시간이 10분 남았습니다', 2200);
+    } else if (r.warned < 2 && r.min > RENT_MIN) {
+      r.warned = 2;
+      this.d.hud.toast(`대여 시간 초과 · 5분마다 ₩${OVER_FEE}이 추가됩니다`, 2400);
+    }
+    const left = RENT_MIN - r.min;
+    const fee = this.overFee(r.min);
+    const mm = (m: number) => `${Math.floor(m / 60) ? `${Math.floor(m / 60)}시간 ` : ''}${Math.floor(m % 60)}분`;
+    this.d.hud.setRent(left > 0 ? `따릉이 <b>${mm(left)}</b> 남음` : `따릉이 초과 ${mm(-left)} · <b>₩${fee.toLocaleString('ko-KR')}</b>`);
   }
 
   // ------------------------------------------------------------------ officers on foot

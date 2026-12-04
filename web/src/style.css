@@ -84,6 +84,8 @@ body {
   overflow: hidden;
 }
 .hud-hp i { display: block; height: 100%; width: 100%; background: var(--c-life); transition: width 0.2s; }
+.hud-rent { display: none; margin-top: 6px; font-size: 13px; font-weight: 600; color: #e8f5e4; }
+.hud-rent b { color: #8fdc72; font-weight: 700; }
 .hud-hp.low i { background: var(--c-alert); }
 .hud-toast {
   position: absolute;

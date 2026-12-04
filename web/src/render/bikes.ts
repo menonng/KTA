@@ -1,6 +1,7 @@
 // Parked two-wheelers: 따릉이 stations (Seoul's public bikes, in docks by the subway exits)
 // and delivery scooters left on the pavement. They join the car layer's parked list, so the
-// player can take them like any parked vehicle (a 따릉이 taken from its dock is not rented...).
+// player can take them like any parked vehicle. A 따릉이 taken from a station is rented (see
+// play.ts) and goes back into a free dock when returned at any station.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm';
@@ -15,6 +16,16 @@ const STATIONS: [number, number][] = [[1, 7], [3, 6], [6, 5], [8, 8]];
 const SCOOTERS = [2, 4, 7, 9];
 
 const T_SCOOTER = 10, T_TTAREUNGI = 13;
+
+/** A 따릉이 station: the subway exit it stands at, its middle and its dock slots. */
+export interface Station {
+  no: number;
+  x: number;
+  z: number;
+  slots: { x: number; z: number; yaw: number }[];
+}
+/** Filled by twoWheelSpots(). */
+export const STATIONS_PLACED: Station[] = [];
 
 function nearLane(lanes: Lane[], x: number, z: number, r: number) {
   for (const L of lanes) {
@@ -63,8 +74,10 @@ export function twoWheelSpots(game: Game, entrances: Entrance[], lanes: Lane[], 
         if (!pts.every(([x, z]) => free(x, z, 0.5) && free(x + fx * 0.9, z + fz * 0.9, 0.3) && free(x - fx * 0.9, z - fz * 0.9, 0.3))) continue;
         // Bikes stand side by side, front wheel in the dock (docks on the exit side).
         const yaw = Math.atan2(-fx, -fz);
+        STATIONS_PLACED.push({ no, x: pts.reduce((a, p) => a + p[0], 0) / n, z: pts.reduce((a, p) => a + p[1], 0) / n, slots: pts.map(([x, z]) => ({ x, z, yaw })) });
         pts.forEach(([x, z], k) => {
-          out.push({ t: T_TTAREUNGI, x, z, yaw, color: paintFor('ttareungi', k), seed: (no * 13 + k) * 0.071 });
+          // About a third of the docks stand empty (room to return a bike).
+          if ((no * 7 + k) % 3 !== 0) out.push({ t: T_TTAREUNGI, x, z, yaw, color: paintFor('ttareungi', k), seed: (no * 13 + k) * 0.071 });
           const g = new THREE.BoxGeometry(0.08, 0.7, 0.12).translate(0, 0.35, 0);
           g.rotateY(yaw).translate(x - fx * 1.05, 0, z - fz * 1.05);
           docks.push(colored(g, 0x3d4a40));

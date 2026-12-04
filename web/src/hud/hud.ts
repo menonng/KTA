@@ -14,6 +14,7 @@ export class Hud {
   private day: HTMLElement;
   private money: HTMLElement;
   private place: HTMLElement;
+  private rent: HTMLElement;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   readonly debug: HTMLElement;
@@ -27,7 +28,7 @@ export class Hud {
 
   constructor(root: HTMLElement, attribution: string) {
     root.innerHTML = `
-      <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-money"></div><div class="hud-stars"></div><div class="hud-hp"><i></i></div></div>
+      <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-money"></div><div class="hud-stars"></div><div class="hud-hp"><i></i></div><div class="hud-rent"></div></div>
       <div class="hud-toast"></div>
       <div class="hud-over"><div class="hud-over-t"></div><div class="hud-over-s"></div></div>
       <div class="hud-bl"><div class="hud-place"></div><canvas id="minimap" width="190" height="190"></canvas></div>
@@ -38,6 +39,7 @@ export class Hud {
     this.day = root.querySelector('.hud-day')!;
     this.money = root.querySelector('.hud-money')!;
     this.place = root.querySelector('.hud-place')!;
+    this.rent = root.querySelector('.hud-rent')!;
     this.debug = root.querySelector('.hud-debug')!;
     const credit = root.querySelector('.hud-credit') as HTMLElement;
     credit.textContent = `지도 데이터 ${attribution} · `;
@@ -77,6 +79,14 @@ export class Hud {
     this.starsKey = key;
     this.stars.innerHTML = n > 0 ? Array.from({ length: 5 }, (_, i) => `<b class="${i < n ? 'on' : ''}">★</b>`).join('') : '';
     this.stars.classList.toggle('flash', flash && n > 0);
+  }
+
+  /** 따릉이 rental line under the health bar (null hides it). */
+  setRent(html: string | null) {
+    if (this.rent.dataset.v === (html ?? '')) return;
+    this.rent.dataset.v = html ?? '';
+    this.rent.innerHTML = html ?? '';
+    this.rent.style.display = html ? 'block' : 'none';
   }
 
   /** Health 0..100 (bar under the money). */
