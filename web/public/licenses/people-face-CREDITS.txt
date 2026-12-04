@@ -1,0 +1,14 @@
+Face shapes of the crowd (web/public/models/people.*)
+
+The heads of the Microsoft Rocketbox avatars (MIT, see Microsoft-Rocketbox-LICENSE.txt) are
+reshaped towards East Asian average proportions measured from photographs:
+
+  FairFace: Face Attribute Dataset for Balanced Race, Gender, and Age
+  Kimmo Karkkainen and Jungseock Joo, 2021
+  https://huggingface.co/datasets/HuggingFaceM4/FairFace
+  License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+Changes: face landmarks were detected in the photographs (MediaPipe Face Landmarker, Apache-2.0)
+and only group averages were kept (East Asian and White adults, neutral expression); no
+photograph is stored or distributed. Depth differences come from MakeHuman 1.x ethnic targets
+(CC0 1.0).

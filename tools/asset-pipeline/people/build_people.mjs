@@ -30,6 +30,7 @@ import { buildClips, soleOf, hipsOf } from './clips.mjs';
 import { rasterUV, dilate } from '../humans/bake.mjs';
 import { addPadding, paintCoat } from './padding.mjs';
 import { shortHair } from './hair.mjs';
+import { eastAsianFace, eyeTransplant } from './face_ea.mjs';
 
 const [EXTRACT, RB, OUT, TEX] = process.argv.slice(2);
 if (!TEX) throw new Error('usage: node people/build_people.mjs <extract.json> <Rocketbox root> <models out> <textures out>');
@@ -58,6 +59,10 @@ const HAIR_CUT = { [ASIAN_M]: (p) => p[1] < 1.615 && p[2] < -0.075 };
 const SHORT_HAIR = new Set([ASIAN_M]);
 const ASIAN_F_YOUNG = 'Professions/Sports_Female_02';
 const ASIAN_F_MID = 'Professions/Business_Female_03';
+// Library heads that already have East Asian faces (no eye-region transplant).
+const ASIAN_OWN = new Set([ASIAN_M, ASIAN_F_YOUNG, ASIAN_F_MID, 'Adults/Female_Adult_03', 'Adults/Female_Adult_11']);
+// Second East Asian male eye-region donor (variety across the crowd).
+const ASIAN_M2 = 'Professions/Business_Male_02';
 // tone: keep the avatar's own head but move skin to the reference avatar's skin, darken irises and hair.
 const VARIANTS = {
   // Protagonist (own design): white ribbed tank top, grey-green jeans and sneakers from
@@ -68,10 +73,10 @@ const VARIANTS = {
     legs: 'Adults/Male_Adult_09', legsRecolor: { hue: [185, 250], minSat: 0.08, to: [104, 114, 104] },
   },
   m_suit1: { base: 'Professions/Business_Male_01', head: ASIAN_M, skin: true, tex: 768, sex: 'm' },
-  m_suit2: { base: 'Professions/Business_Male_02', tone: ASIAN_M, tex: 768, sex: 'm' },
-  m_shirt: { base: 'Professions/Business_Male_06', tone: ASIAN_M, tex: 768, sex: 'm' },
+  m_suit2: { base: 'Professions/Business_Male_02', tone: ASIAN_M, tex: 768, sex: 'm', darkHairHead: 'all' },
+  m_shirt: { base: 'Professions/Business_Male_06', tone: ASIAN_M, tex: 768, sex: 'm', darkHairHead: 'all' },
   m_hood1: { base: 'Adults/Male_Adult_04', head: ASIAN_M, skin: true, tex: 768, sex: 'm' },
-  m_blazer: { base: 'Adults/Male_Adult_07', tone: ASIAN_M, tex: 768, sex: 'm' },
+  m_blazer: { base: 'Adults/Male_Adult_07', tone: ASIAN_M, tex: 768, sex: 'm', eyes: ASIAN_M2, darkHairHead: 'all' },
   m_casual: { base: 'Adults/Male_Adult_09', tex: 768, sex: 'm' },
   f_jacket: { base: 'Adults/Female_Adult_05', head: ASIAN_F_YOUNG, skin: true, tex: 768, sex: 'f' },
   f_hood: { base: 'Adults/Female_Adult_12', head: ASIAN_F_YOUNG, skin: true, tex: 768, sex: 'f' },
@@ -82,17 +87,18 @@ const VARIANTS = {
   f_mid: { base: 'Professions/Business_Female_03', tex: 768, sex: 'f' },
   // Young adults (own East Asian faces in the library).
   f_young: { base: 'Adults/Female_Adult_03', tex: 768, sex: 'f', style: 'young', shape: -0.008 },
-  m_young: { base: 'Adults/Male_Adult_10', tone: ASIAN_M, tex: 768, sex: 'm', style: 'young', shape: -0.006 },
+  m_young: { base: 'Adults/Male_Adult_10', tone: ASIAN_M, tex: 768, sex: 'm', darkHairHead: 'all', style: 'young', shape: -0.006 },
   // Heavier builds (body inflated along its normals: belly most, arms least).
-  m_heavy1: { base: 'Adults/Male_Adult_07', tone: ASIAN_M, tex: 768, sex: 'm', style: 'heavy', shape: 0.038 },
-  m_heavy2: { base: 'Professions/Business_Male_06', tone: ASIAN_M, tex: 768, sex: 'm', style: 'heavy', shape: 0.03 },
+  m_heavy1: { base: 'Adults/Male_Adult_07', tone: ASIAN_M, tex: 768, sex: 'm', darkHairHead: 'all', style: 'heavy', shape: 0.038 },
+  m_heavy2: { base: 'Professions/Business_Male_06', tone: ASIAN_M, tex: 768, sex: 'm', eyes: ASIAN_M2, darkHairHead: 'all', style: 'heavy', shape: 0.03 },
   f_heavy1: { base: 'Adults/Female_Adult_14', head: ASIAN_F_MID, skin: true, tex: 768, sex: 'f', style: 'heavy', shape: 0.03 },
   // Older people: their own older faces with East Asian colouring and grey hair, stooped, slower.
   m_old1: { base: 'Professions/Business_Male_07', tone: ASIAN_M, tex: 768, sex: 'm', style: 'old', greyHair: 0.75 },
-  m_old2: { base: 'Adults/Male_Adult_03', tone: ASIAN_M, tex: 768, sex: 'm', style: 'old', greyHair: 0.8, shape: 0.012 },
+  m_old2: { base: 'Adults/Male_Adult_03', tone: ASIAN_M, tex: 768, sex: 'm', eyes: ASIAN_M2, style: 'old', greyHair: 0.8, shape: 0.012 },
   m_old3: { base: 'Professions/Gardener_Male_01', tone: ASIAN_M, tex: 768, sex: 'm', style: 'old', greyHair: 0.7 },
   f_old1: { base: 'Professions/Business_Female_02', tone: ASIAN_F_MID, tex: 768, sex: 'f', style: 'old', greyHair: 0.75, shape: 0.012 },
-  f_old2: { base: 'Adults/Female_Adult_02', tone: ASIAN_F_MID, tex: 768, sex: 'f', style: 'old', greyHair: 0.65 },
+  // eyes: null -- the right-eye transplant lands off the lid on this head (shape morph only)
+  f_old2: { base: 'Adults/Female_Adult_02', tone: ASIAN_F_MID, tex: 768, sex: 'f', style: 'old', greyHair: 0.65, eyes: null },
   f_old3: { base: 'Professions/Business_Female_03', tex: 768, sex: 'f', style: 'old', greyHair: 0.6, shape: 0.01 },
   // Children.
   c_m1: { base: 'Children/Male_Child_01', tex: 768, sex: 'm', style: 'child' },
@@ -138,7 +144,8 @@ function gameBone(name) {
   return 'head'; // head, face rig, ponytail
 }
 
-function loadAvatar(rel) {
+/** ea: { sex, amount? } moves the head towards the East Asian mean shape (face_ea.mjs). */
+function loadAvatar(rel, ea = null) {
   const name = basename(rel);
   const key = Object.keys(extract).find((k) => k.endsWith(`/${rel}/Export/${name}.fbx`));
   if (!key) throw new Error('not extracted: ' + rel);
@@ -305,7 +312,12 @@ function loadAvatar(rel) {
     }
     console.log(`  ${rel}: hair cut, ${n} triangles, ${caps} openings capped`);
   }
-  return { rel, name, verts, tri, triKind, bpos, prefix };
+  const av = { rel, name, verts, tri, triKind, bpos, prefix };
+  if (ea) {
+    const log = eastAsianFace(av, ea.sex, HERE, ea.amount !== undefined ? { amount: ea.amount } : {});
+    if (log) console.log('  face: ' + log);
+  }
+  return av;
 }
 
 /** Texture files of an avatar by role (names vary: f110_head_color_a.tga, m007_head_color.tga, ...). */
@@ -465,8 +477,11 @@ function labStats(img, mask) {
 
 // ------------------------------------------------------------------ variant
 function buildVariant(name, spec) {
-  const base = loadAvatar(spec.base);
-  const donor = spec.head ? loadAvatar(spec.head) : null;
+  // East Asian face shape for the Seoul crowd (not the protagonist, not the visitors); spec.ea
+  // overrides the amount (0 = off).
+  const ea = name !== 'hero' && spec.eth !== 'other' && spec.ea !== 0 ? { sex: spec.sex, amount: spec.ea } : null;
+  const base = loadAvatar(spec.base, spec.head ? null : ea);
+  const donor = spec.head ? loadAvatar(spec.head, ea) : null;
   const S = FAST ? spec.tex / 2 : spec.tex;
   const T = 2048; // working resolution for edits
   // Triangles by part.
@@ -1198,13 +1213,55 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
       return true;
     });
     const sm = triMask(base, scalp, headC);
+    const all = spec.darkHairHead === 'all';
+    // 'all' dyes every scalp texel, so the mask's triangle edges would show as a stepped hairline:
+    // soften the mask, and leave texels that look like the forehead skin alone.
+    let soft = null, skin = null;
+    if (all) {
+      const W = headC.w, Hh = headC.h, R = Math.max(2, Math.round(W / 160));
+      const a = Float32Array.from(sm, (v) => (v ? 1 : 0)), b = new Float32Array(a.length);
+      for (let pass = 0; pass < 2; pass++) {
+        for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+          let acc = 0, c = 0;
+          for (let d = -R; d <= R; d++) { const xx = x + d; if (xx >= 0 && xx < W) { acc += a[y * W + xx]; c++; } }
+          b[y * W + x] = acc / c;
+        }
+        for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+          let acc = 0, c = 0;
+          for (let d = -R; d <= R; d++) { const yy = y + d; if (yy >= 0 && yy < Hh) { acc += b[yy * W + x]; c++; } }
+          a[y * W + x] = acc / c;
+        }
+      }
+      soft = a;
+      // forehead skin: head triangles between the brows and the hairline, at the front
+      const fore = hT.filter((t) => {
+        const v = base.verts[base.tri[t * 3]];
+        const f = ((v.p[2] - cz) * fw) / Math.max(1e-3, eyeZ - cz);
+        return f > 0.6 && v.p[1] > eyeY + 0.14 * top && v.p[1] < eyeY + 0.3 * top;
+      });
+      const fm = triMask(base, fore, headC);
+      const acc = [0, 0, 0]; let c = 0;
+      for (let i = 0; i < fm.length; i++) if (fm[i] && !sm[i]) { const L = rgb2lab(headC.d[i * 4], headC.d[i * 4 + 1], headC.d[i * 4 + 2]); acc[0] += L[0]; acc[1] += L[1]; acc[2] += L[2]; c++; }
+      if (c > 50) skin = acc.map((v) => v / c);
+    }
     let n = 0;
     for (let i = 0; i < headC.w * headC.h; i++) {
-      if (!sm[i]) continue;
+      const w0 = all ? soft[i] : sm[i] ? 1 : 0;
+      if (w0 <= 0.01) continue;
       const [h, sat, val] = rgb2hsv(headC.d[i * 4], headC.d[i * 4 + 1], headC.d[i * 4 + 2]);
-      if (h < 15 || h > 65 || sat < 0.25 || val < 0.2) continue;
-      const k = Math.pow(val, 1.4) * 0.4;
-      headC.d.set([Math.round(255 * k * 0.5 + 8), Math.round(255 * k * 0.45 + 7), Math.round(255 * k * 0.4 + 6)], i * 4);
+      // 'all': brown hair with light streaks and grey patches too (every scalp texel, strand
+      // contrast kept); otherwise blonde only.
+      if (!all && (h < 15 || h > 65 || sat < 0.25 || val < 0.2)) continue;
+      let w = w0;
+      if (all && skin) {
+        const L = rgb2lab(headC.d[i * 4], headC.d[i * 4 + 1], headC.d[i * 4 + 2]);
+        const dE = Math.hypot(L[0] - skin[0], L[1] - skin[1], L[2] - skin[2]);
+        w *= Math.min(1, Math.max(0, (dE - 6) / 12));
+        if (w <= 0.01) continue;
+      }
+      const k = all ? 0.04 + Math.pow(val, 1.6) * 0.3 : Math.pow(val, 1.4) * 0.4;
+      const dye = [255 * k * 0.5 + 8, 255 * k * 0.45 + 7, 255 * k * 0.4 + 6];
+      for (let j = 0; j < 3; j++) headC.d[i * 4 + j] = Math.round(headC.d[i * 4 + j] * (1 - w) + dye[j] * w);
       n++;
     }
     // Hair cards (the ponytail) too: near-black with the strand contrast kept.
@@ -1217,6 +1274,15 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
       m++;
     }
     console.log(`  ${name}: hair in head texture dyed ${(n / 1e3).toFixed(0)}k texels, hair cards ${(m / 1e3).toFixed(0)}k`);
+  }
+  // Own head of a European-looking library face in the Seoul crowd: East Asian eye region
+  // (face_ea.mjs; spec.eyes picks the donor head, null keeps the own).
+  if (!donor && name !== 'hero' && spec.eth !== 'other' && !ASIAN_OWN.has(spec.base)) {
+    const eyeDonor = spec.eyes === undefined ? (spec.sex === 'f' ? ASIAN_F_MID : ASIAN_M) : spec.eyes;
+    if (eyeDonor) {
+      const n = eyeTransplant(headC, spec.base, eyeDonor, loadImg(readTexPrefix(eyeDonor).headC, T, T), HERE, { brows: spec.sex === 'm' && spec.style !== 'child' });
+      console.log(`  ${name}: eye region from ${basename(eyeDonor)} (${(n / 1e3).toFixed(0)}k texels)`);
+    }
   }
   const toneRef = spec.tone ? loadAvatar(spec.tone) : null;
   const skinRef = donor && spec.skin ? donor : toneRef;

@@ -37,6 +37,8 @@ cd web && npm ci && cd ..
 # ./tools/asset-pipeline/fetch_trees.sh   # data-src/trees/hongdae_trees.tsv → 지도 변환 때 자동으로 읽음
 # 사람 모델을 다시 만들 때만(Rocketbox 원본 약 1.2GB):
 # (cd tools/asset-pipeline && ./fetch_people.sh work && node people/extract_fbx.mjs work/extract.json $(ls work/rb/Assets/Avatars/*/*/Export/*.fbx) && CMU=work/cmu/data node people/build_people.mjs work/extract.json work/rb ../../web/public/models ../../web/public/textures)
+# 얼굴 형상 자료(face_stats.json·face_fit.json)는 저장소에 들어 있습니다. 다시 뽑을 때만(Python + mediapipe):
+# (cd tools/asset-pipeline/people && python face_stats.py face_stats.json face_landmarker.task fairface/*.parquet && python face_mh.py makehuman face_landmarker.task face_stats.json && python face_fit.py ../work/extract.json ../work/rb face_landmarker.task face_fit.json <아바타 경로…>)
 # 동작만 다시 만들 때(수 초): (cd tools/asset-pipeline && CMU=work/cmu/data node people/build_motion.mjs ../../web/public/models)
 cd web && npm run preview   # http://localhost:4173
 ```
