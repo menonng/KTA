@@ -101,7 +101,9 @@ async function boot() {
   const carModelsP = loadCarModels(renderer, env.night);
   const tex = await loadTextures(renderer);
   const world = buildWorld(game, memory, scene, env.night, tex, { uTop: env.uniforms.uTop, uHorizon: env.uniforms.uHorizon });
-  const entrances = buildEntrances(game, scene, env.night);
+  // Exits of every station in the region; nearest to 홍대입구역 first, so lookups by exit number
+  // (spawn, bike docks, missions) find this station's exits.
+  const entrances = buildEntrances(game, scene, env.night).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
   // Hongik Univ. station under the street: drawn from the core's layout, entered by the canopies.
   const station = buildStation(game, scene);
   if (station.solids.length) game.add_under_boxes(new Float32Array(station.solids));

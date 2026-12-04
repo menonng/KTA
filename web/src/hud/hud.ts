@@ -2,6 +2,20 @@
 // cache), controls hint, attribution and a debug overlay.
 
 import { dongAt, guOf } from '../sim/dongs';
+/** Subway stations in and around the region (game metres; OSM): an exit takes the nearest one's name. */
+const STATIONS: [string, number, number][] = [
+  ['홍대입구역', 0, 0], ['합정역', -1044, 881], ['상수역', -229, 1058], ['망원역', -1356, 141], ['신촌역', 1008, 238],
+  ['서강대역', 856, 548], ['가좌역', -920, -1263], ['광흥창역', 571, 1090], ['대흥역', 1488, 1064], ['마포구청역', -1952, -695],
+];
+const stationAt = (x: number, z: number) => {
+  let best = STATIONS[0], bd = Infinity;
+  for (const s of STATIONS) {
+    const d = Math.hypot(s[1] - x, s[2] - z);
+    if (d < bd) [best, bd] = [s, d];
+  }
+  return best[0];
+};
+
 const DAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 
 export interface MinimapData {
@@ -193,12 +207,12 @@ export class Hud {
     this.setText('clock', this.clock, `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
     this.setText('day', this.day, DAYS[dayIndex % 7]);
     this.setText('money', this.money, `₩ ${money.toLocaleString('ko-KR')}`);
-    let best = { d: Infinity, no: 0 };
+    let best = { d: Infinity, no: 0, x: 0, z: 0 };
     for (const e of this.entrances) {
       const d = Math.hypot(e.x - px, e.z - pz);
-      if (d < best.d) best = { d, no: e.no };
+      if (d < best.d) best = { d, no: e.no, x: e.x, z: e.z };
     }
-    this.setText('place', this.place, best.d < 90 && best.no > 0 ? `홍대입구역 ${best.no}번 출구 부근` : `${guOf(dongAt(px, pz))} ${dongAt(px, pz)}`);
+    this.setText('place', this.place, best.d < 90 && best.no > 0 ? `${stationAt(best.x, best.z)} ${best.no}번 출구 부근` : `${guOf(dongAt(px, pz))} ${dongAt(px, pz)}`);
     // Redraw the minimap only when the view actually changed.
     const l = this.last;
     if (Math.abs(px - l.px) > 0.03 || Math.abs(pz - l.pz) > 0.03 || Math.abs(pyaw - l.pyaw) > 0.003 || Math.abs(camYaw - l.camYaw) > 0.002 || Number.isNaN(l.px)) {

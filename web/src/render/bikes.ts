@@ -3,7 +3,7 @@
 // player can take them like any parked vehicle. A 또롱이 taken from a station is rented (see
 // play.ts) and goes back into a free dock when returned at any station.
 import * as THREE from 'three';
-import { detail } from './detail';
+import { TILE, TILE_OF, useAtlas } from './bikeTex';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm';
 import type { CarInst, Lane } from './traffic';
@@ -42,14 +42,14 @@ function nearLane(lanes: Lane[], x: number, z: number, r: number) {
   return false;
 }
 
+/** Dock geometry: keeps its UVs and picks its texture tile from the old flat colour (bikeTex.ts). */
 function colored(g: THREE.BufferGeometry, hex: number) {
   const ng = g.index ? g.toNonIndexed() : g;
-  ng.deleteAttribute('uv');
-  const c = new THREE.Color(hex);
   const n = ng.getAttribute('position').count;
-  const col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
-  ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const [ti, ru, rv] = TILE_OF[hex] ?? [TILE.steel, 1, 1];
+  const at = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) at.set([ti, ru, rv], i * 3);
+  ng.setAttribute('aTile', new THREE.BufferAttribute(at, 3));
   return ng;
 }
 
@@ -116,7 +116,7 @@ export function twoWheelSpots(game: Game, entrances: Entrance[], lanes: Lane[], 
     }
   }
   if (docks.length) {
-    const mesh = new THREE.Mesh(mergeGeometries(docks)!, detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 })));
+    const mesh = new THREE.Mesh(mergeGeometries(docks)!, useAtlas(new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.3 }), 'docks'));
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
   }

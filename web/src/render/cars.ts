@@ -14,6 +14,7 @@
 
 import * as THREE from 'three';
 import { detail } from './detail';
+import { TILE, TILE_OF, bikePaintTex, useAtlas } from './bikeTex';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loadVehicleModels, type VehicleModels } from './vehicleModels';
 
@@ -137,18 +138,31 @@ function box(cx: number, cy: number, cz: number, sx: number, sy: number, sz: num
   return g;
 }
 
+/** Two-wheelers are textured from an atlas (bikeTex.ts): geometry keeps its UVs and gets a tile. */
+let TEXMODE = false;
+
 function plain(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const ng = g.index ? g.toNonIndexed() : g;
-  if (ng.getAttribute('uv')) ng.deleteAttribute('uv');
+  if (!TEXMODE && ng.getAttribute('uv')) ng.deleteAttribute('uv');
   return ng;
 }
 
 function colored(g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   const ng = plain(g);
-  const c = new THREE.Color(hex);
   const n = ng.getAttribute('position').count;
   const col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+  if (TEXMODE) {
+    // The tile carries the colour; the vertex colour stays white.
+    col.fill(1);
+    const [ti, ru, rv] = TILE_OF[hex] ?? [TILE.plastic, 1, 1];
+    const at = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) at.set([ti, ru, rv], i * 3);
+    ng.setAttribute('aTile', new THREE.BufferAttribute(at, 3));
+    if (!ng.getAttribute('uv')) ng.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  } else {
+    const c = new THREE.Color(hex);
+    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+  }
   ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return ng;
 }
@@ -743,7 +757,7 @@ function twoWheeler(t: CarType) {
     // Teardrop tank with side shrouds, stepped seat, short tail cowl, engine block.
     paint.push(profile([[0.44, 0.84], [0.38, 1.0], [0.12, 1.07], [-0.1, 1.0], [-0.13, 0.88], [0.1, 0.8]], 0.34, 0.07));
     paint.push(profile([[-0.48, 0.86], [-0.62, 0.95], [-0.88, 0.93], [-0.86, 0.86], [-0.62, 0.8]], 0.2, 0.04));
-    trim.push(colored(profile([[-0.06, 0.93], [-0.2, 0.97], [-0.58, 0.95], [-0.63, 0.9], [-0.1, 0.88]], 0.26, 0.04), 0x141414));
+    trim.push(colored(profile([[-0.06, 0.93], [-0.2, 0.97], [-0.58, 0.95], [-0.63, 0.9], [-0.1, 0.88]], 0.26, 0.04), 0x161616));
     trim.push(colored(profile([[0.26, 0.62], [0.2, 0.76], [-0.14, 0.73], [-0.2, 0.46], [0.0, 0.32], [0.22, 0.4]], 0.28, 0.04), 0x2e3033));
     trim.push(colored(tube([0, 0.95, 0.42], [0, 0.55, -0.2], 0.022), dark));
     trim.push(colored(tube([0, 0.42, -0.1], [0, r, zr], 0.022), dark));
@@ -833,7 +847,24 @@ function materials(night: { value: number }) {
   };
   wheels.customProgramCacheKey = () => 'kta-wheels-1';
   detail(wheels, { kind: 'plastic', scale: 4 });
-  return { paint, glass, trim, lights, wheels };
+  // Two-wheelers: the same shaders, sampling the atlas; body paint gets its own flake texture.
+  const bpt = bikePaintTex();
+  bpt.repeat.set(2, 2);
+  const bike = {
+    paint: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: bpt, roughness: 0.38, metalness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.08 }),
+    glass,
+    trim: useAtlas(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.6, metalness: 0.25, side: THREE.DoubleSide }), 'trim'),
+    lights: lights.clone(),
+    wheels: wheels.clone(),
+  };
+  bike.lights.onBeforeCompile = (sh, r) => {
+    lights.onBeforeCompile(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('totalEmissiveRadiance += vColor.rgb', 'totalEmissiveRadiance += diffuseColor.rgb');
+  };
+  useAtlas(bike.lights, 'lights');
+  bike.wheels.onBeforeCompile = wheels.onBeforeCompile;
+  useAtlas(bike.wheels, 'wheels');
+  return { paint, glass, trim, lights, wheels, bike };
 }
 
 export interface CarLods {
@@ -874,6 +905,8 @@ function build(t: CarType, mats: ReturnType<typeof materials>, low: boolean): Ca
   WHEELS = [];
   {
     const two = t === 'scooter' || t === 'motorbike' || t === 'bicycle' || t === 'ttareungi';
+    TEXMODE = two;
+    if (two) mats = { ...mats, ...mats.bike };
     const g = two ? twoWheeler(t) : t === 'truck' ? truck() : t === 'bus' ? bus() : passenger(SPECS[t === 'taxi' ? 'sedan' : (t as PassengerType)], t === 'taxi');
     const parts: CarPart[] = [];
     const add = (list: THREE.BufferGeometry[], mat: THREE.Material, tint: boolean, shadow: boolean) => {
@@ -892,6 +925,7 @@ function build(t: CarType, mats: ReturnType<typeof materials>, low: boolean): Ca
       parts.push({ geo: m, mat: mats.wheels, tint: false, shadow: true, spin: true });
     }
     LOW = false;
+    TEXMODE = false;
     return parts;
   }
 }
