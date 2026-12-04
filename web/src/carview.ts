@@ -43,6 +43,8 @@ const groups = CAR_TYPES.map((t, i) => {
     m.castShadow = p.shadow;
     g.add(m);
   }
+  // Village buses (마을버스) are drawn smaller, as in the game (traffic.ts sizeOf).
+  if (t === 'bus' && BUS_ROUTES[route].kind === 'village') g.scale.setScalar(0.84);
   g.visible = false;
   scene.add(g);
   return g;

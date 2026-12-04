@@ -133,11 +133,23 @@ export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2, RIDER_RIDE = 3;
  * Drivers and passengers of the moving cars near the camera, written as
  * (x, hip y, z, yaw, seed, pose) into `out`; returns the count.
  */
+/**
+ * Drawn size of a vehicle: village buses (마을버스) use the city bus model scaled down to a
+ * 9 m midibus. Collision keeps the full box.
+ */
+export function sizeOf(c: CarInst): number {
+  return c.t === T.bus && c.route !== undefined && BUS_ROUTES[c.route].kind === 'village' ? 0.84 : 1;
+}
+
 export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Array): number {
   let n = 0;
   const cap = out.length / 6;
   const put = (c: CarInst, lx: number, ly: number, lz: number, seed: number, pose: number) => {
     if (n >= cap) return;
+    const sc = sizeOf(c);
+    lx *= sc;
+    ly *= sc;
+    lz *= sc;
     const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose], n * 6);
     n++;
@@ -917,7 +929,8 @@ export class CarLayer {
     this.beam.visible = night > 0.05;
     const fill = new Array(this.types.length).fill(0);
     const put = (c: CarInst, isMoving: boolean) => {
-      const [hw, hl] = CAR_HALF[c.t];
+      const sc = sizeOf(c);
+      const hw = CAR_HALF[c.t][0] * sc, hl = CAR_HALF[c.t][1] * sc;
       if (camera) {
         this.sphere.center.set(c.x, 1.2, c.z);
         this.sphere.radius = hl + 2.5;
@@ -931,12 +944,12 @@ export class CarLayer {
       if (c.lean) this.q.setFromEuler(this.eul.set(0, c.yaw, -c.lean, 'YXZ'));
       else this.q.setFromAxisAngle(this.up, c.yaw);
       this.v.set(c.x, 0, c.z);
-      this.s.set(1, 1, 1);
+      this.s.setScalar(sc);
       this.m.compose(this.v, this.q, this.s);
       for (const mesh of tm.meshes) mesh.setMatrixAt(k, this.m);
       this.col.setHex(c.color);
       for (const mesh of tm.tinted) mesh.setColorAt(k, this.col);
-      if (tm.spin) tm.spin.setX(k, (c.roll ?? 0) / WHEEL_R[c.t]);
+      if (tm.spin) tm.spin.setX(k, (c.roll ?? 0) / (WHEEL_R[c.t] * sc));
       for (const a of tm.route) a.setX(k, c.route ?? 0);
       const two = c.t >= T.scooter;
       this.s.set(hw * 2 + (two ? 0.2 : 0.5), 1, hl * 2 + (two ? 0.3 : 0.6));

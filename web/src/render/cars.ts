@@ -616,6 +616,22 @@ function tube(a: V, b: V, r: number, seg = 6): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * A body panel from its side outline: points (z forward, y up) joined by a smooth closed curve,
+ * extruded across the bike to width `w` with rounded edges, centred on x.
+ */
+function profile(pts: [number, number][], w: number, bevel = 0.03): THREE.BufferGeometry {
+  const sh = new THREE.Shape();
+  sh.moveTo(pts[0][0], pts[0][1]);
+  sh.splineThru(pts.slice(1).concat([pts[0]]).map(([z, y]) => new THREE.Vector2(z, y)));
+  const depth = Math.max(0.01, w - bevel * 2);
+  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: q(3, 1), curveSegments: q(18, 8) });
+  g.clearGroups();
+  g.rotateY(-Math.PI / 2);
+  g.translate(depth / 2, 0, 0);
+  return plain(g);
+}
+
 /** A spinning two-wheeler wheel in the y-z plane: tyre, rim, spokes (bicycles) or a cast disc. */
 function bikeWheel(z: number, r: number, tw: number, spoked: boolean, trim: THREE.BufferGeometry[]) {
   hub(colored(new THREE.TorusGeometry(r - tw * 0.5, tw * 0.5, q(6, 4), q(22, 10)).rotateY(Math.PI / 2).translate(0, r, z), 0x141414), r, z);
@@ -651,12 +667,12 @@ function twoWheeler(t: CarType) {
     const r = 0.27, zf = 0.66, zr = -0.62;
     bikeWheel(zf, r, 0.11, false, trim);
     bikeWheel(zr, r, 0.12, false, trim);
-    paint.push(box(0, 0.68, 0.44, 0.4, 0.64, 0.12, -0.22));
-    paint.push(box(0, 1.0, 0.53, 0.34, 0.22, 0.24, -0.35));
-    paint.push(box(0, r * 2 + 0.03, zf + 0.02, 0.14, 0.04, 0.36, 0.1));
-    trim.push(colored(box(0, 0.36, 0.02, 0.32, 0.07, 0.62), dark));
-    paint.push(box(0, 0.6, -0.42, 0.36, 0.34, 0.78));
-    trim.push(colored(box(0, 0.8, -0.3, 0.3, 0.08, 0.68), 0x161616));
+    // Leg shield rising into the headset, the rounded body under the seat, the seat itself.
+    paint.push(profile([[0.3, 0.38], [0.4, 0.66], [0.47, 0.98], [0.52, 1.1], [0.62, 1.04], [0.64, 0.86], [0.56, 0.6], [0.44, 0.4]], 0.4, 0.05));
+    paint.push(profile([[0.18, 0.36], [0.1, 0.6], [-0.06, 0.74], [-0.46, 0.79], [-0.8, 0.74], [-0.88, 0.65], [-0.72, 0.6], [-0.36, 0.58], [-0.1, 0.44], [0.08, 0.34]], 0.36, 0.06));
+    paint.push(profile([[zf - 0.2, r * 2 - 0.02], [zf, r * 2 + 0.06], [zf + 0.2, r * 2 + 0.01], [zf + 0.22, r * 2 - 0.04], [zf, r * 2 + 0.01]], 0.15, 0.02));
+    trim.push(colored(box(0, 0.36, 0.02, 0.32, 0.06, 0.6), dark));
+    trim.push(colored(profile([[0.04, 0.76], [-0.08, 0.86], [-0.52, 0.89], [-0.7, 0.84], [-0.62, 0.77], [-0.08, 0.75]], 0.3, 0.04), 0x161616));
     trim.push(colored(tube([0, r, zf], [0, 0.95, 0.5], 0.025), metal));
     trim.push(colored(box(0, 1.1, 0.5, 0.66, 0.03, 0.03), dark));
     for (const sx of [-1, 1]) trim.push(colored(box(sx * 0.3, 1.1, 0.5, 0.08, 0.045, 0.045), 0x222222));
@@ -673,11 +689,11 @@ function twoWheeler(t: CarType) {
     const r = 0.3, zf = 0.7, zr = -0.66;
     bikeWheel(zf, r, 0.11, false, trim);
     bikeWheel(zr, r, 0.13, false, trim);
-    paint.push(box(0, 0.94, 0.14, 0.3, 0.2, 0.46));
-    paint.push(box(0, 0.86, 0.36, 0.26, 0.18, 0.12, -0.6));
-    paint.push(box(0, 0.86, -0.62, 0.2, 0.1, 0.32, 0.25));
-    trim.push(colored(box(0, 0.88, -0.28, 0.26, 0.08, 0.5), 0x141414));
-    trim.push(colored(box(0, 0.5, 0.06, 0.26, 0.3, 0.38), 0x2e3033));
+    // Teardrop tank with side shrouds, stepped seat, short tail cowl, engine block.
+    paint.push(profile([[0.44, 0.84], [0.38, 1.0], [0.12, 1.07], [-0.1, 1.0], [-0.13, 0.88], [0.1, 0.8]], 0.34, 0.07));
+    paint.push(profile([[-0.48, 0.86], [-0.62, 0.95], [-0.88, 0.93], [-0.86, 0.86], [-0.62, 0.8]], 0.2, 0.04));
+    trim.push(colored(profile([[-0.06, 0.93], [-0.2, 0.97], [-0.58, 0.95], [-0.63, 0.9], [-0.1, 0.88]], 0.26, 0.04), 0x141414));
+    trim.push(colored(profile([[0.26, 0.62], [0.2, 0.76], [-0.14, 0.73], [-0.2, 0.46], [0.0, 0.32], [0.22, 0.4]], 0.28, 0.04), 0x2e3033));
     trim.push(colored(tube([0, 0.95, 0.42], [0, 0.55, -0.2], 0.022), dark));
     trim.push(colored(tube([0, 0.42, -0.1], [0, r, zr], 0.022), dark));
     trim.push(colored(tube([0.15, 0.42, -0.05], [0.16, 0.5, -0.7], 0.04), 0xb8bcc1));
@@ -686,7 +702,7 @@ function twoWheeler(t: CarType) {
     lights.push(colored(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12).rotateX(Math.PI / 2).translate(0, 0.98, 0.6), 0xf4f2ea));
     lights.push(colored(box(0, 0.9, -0.8, 0.12, 0.05, 0.03), 0xd8141c));
     trim.push(colored(box(0, r + 0.1, zr, 0.04, 0.3, 0.5, 0.3), 0x26282b));
-    paint.push(box(0, r * 2 + 0.04, zf + 0.04, 0.12, 0.03, 0.34, 0.15));
+    paint.push(profile([[zf - 0.18, r * 2 + 0.0], [zf, r * 2 + 0.07], [zf + 0.22, r * 2 + 0.0], [zf + 0.24, r * 2 - 0.05], [zf, r * 2 + 0.03]], 0.13, 0.02));
   } else {
     // Bicycles. 따릉이 (Seoul public bike): step-through frame, front basket, green
     // fenders and chain guard, smaller 24-inch wheels; a plain diamond-frame bike otherwise.

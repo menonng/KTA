@@ -1,5 +1,5 @@
 {
-  "_comment": "Street vehicle models (Objaverse / Sketchfab, CC-BY 4.0; credited in web/public/licenses/vehicles-CREDITS.txt, written by build_vehicles.mjs). front: model axis that points forward. length: target bumper-to-bumper length in metres (matches CAR_HALF). paint: material names that take the per-vehicle paint colour. glass / lights / metal / drop: material-name regexes. wheelR: tyre radius when no tyre material marks it. widthScale: extra scale across the vehicle (model wider than the real one). rimShade: darkens bright wheel texels (white rims) at runtime.",
+  "_comment": "Street vehicle models (Objaverse / Sketchfab, CC-BY 4.0; credited in web/public/licenses/vehicles-CREDITS.txt, written by build_vehicles.mjs). front: model axis that points forward. length: target bumper-to-bumper length in metres (matches CAR_HALF). paint: material names that take the per-vehicle paint colour. glass / lights / metal / drop: material-name regexes. wheelR: tyre radius when no tyre material marks it. widthScale: extra scale across the vehicle (model wider than the real one). rimShade: darkens bright wheel texels (white rims) at runtime. dropBoxes: triangles of material `mat` whose centroid lies in [min, max] (source coordinates) are removed (maker badges), or with flat: [axis, value, normal] pressed onto that plane (where removal leaves a hole). fill: extra quads ([4 corners] in source coordinates, flat colour of material `mat`) behind removed badges.",
   "sources": {
     "sedan2010": {
       "uid": "7fd6e15785fa4aa9bfd6e31eb7c97ba6",
@@ -65,7 +65,14 @@
       "glass": "^glass$",
       "lights": "lights|lamps|blinkers",
       "tyre": "wheel_rubber",
-      "metal": "chrome|mirror"
+      "metal": "chrome|mirror",
+      "dropBoxes": [
+        { "mat": "^chrome$", "min": [-10, 70, 219], "max": [10, 90, 224] },
+        { "mat": "^black_plastic$", "min": [-12.5, 75, 214], "max": [12.5, 88, 222] },
+        { "mat": "^chrome$", "min": [-8, 105, -226], "max": [8, 120, -223] },
+        { "mat": "^varnish$", "min": [-12.5, 105, -224.5], "max": [12.5, 119, -222.8], "flat": [2, -223.2, [0, 0.25, -0.97]] }
+      ],
+      "fill": [{ "mat": "^black_plastic$", "quad": [[-14, 73, 217], [14, 73, 217], [14, 91, 217], [-14, 91, 217]], "normal": [0, 0, 1] }]
     },
     "taxi": {
       "src": "sedan2010",
@@ -84,7 +91,8 @@
       "paint": "^Material_29$",
       "glass": "^Material_87$",
       "lights": "^Material_168$",
-      "wheelR": 0.33
+      "wheelR": 0.33,
+      "drop": "^Material_227$"
     },
     "bus": {
       "src": "citybus",

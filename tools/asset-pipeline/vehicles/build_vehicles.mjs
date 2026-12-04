@@ -224,16 +224,37 @@ function buildType(name, t, src, atlas, packed) {
   for (const p of prims) {
     const mname = mats[p.mi]?.getName() ?? '';
     if (R.drop && R.drop.test(mname)) continue;
+    const boxes = (t.dropBoxes ?? []).filter((b) => new RegExp(b.mat).test(mname));
     for (let i = 0; i < p.idx.length; i += 3) {
+      // Maker badges (source coordinates, triangle centroid): cut out, or pressed flat onto
+      // the panel (`flat`: [axis, value, normal]) where removing them would leave a hole.
+      let flat = null;
+      if (boxes.length) {
+        const g = [0, 1, 2].map((k) => (p.pos[p.idx[i] * 3 + k] + p.pos[p.idx[i + 1] * 3 + k] + p.pos[p.idx[i + 2] * 3 + k]) / 3);
+        const b = boxes.find((q) => g.every((v, k) => v >= q.min[k] && v <= q.max[k]));
+        if (b && !b.flat) continue;
+        if (b) flat = b.flat;
+      }
       const P = [], N = p.nrm ? [] : null, U = p.uv ? [] : null;
       for (let c = 0; c < 3; c++) {
         const v = p.idx[i + c];
-        P.push(...xf(p.pos[v * 3], p.pos[v * 3 + 1], p.pos[v * 3 + 2]));
-        if (N) N.push(...nf(p.nrm[v * 3], p.nrm[v * 3 + 1], p.nrm[v * 3 + 2]));
+        const q = [p.pos[v * 3], p.pos[v * 3 + 1], p.pos[v * 3 + 2]];
+        if (flat) q[flat[0]] = flat[1];
+        P.push(...xf(q[0], q[1], q[2]));
+        if (N) N.push(...(flat ? nf(...flat[2]) : nf(p.nrm[v * 3], p.nrm[v * 3 + 1], p.nrm[v * 3 + 2])));
         if (U) U.push(p.uv[v * 2], p.uv[v * 2 + 1]);
       }
       tris.push({ mi: p.mi, p: P, n: N, uv: U });
     }
+  }
+
+  // Filler panels (source coordinates, flat colour of material `mat`) behind removed badges.
+  for (const f of t.fill ?? []) {
+    const mi = mats.findIndex((m) => new RegExp(f.mat).test(m?.getName() ?? ''));
+    if (mi < 0) throw new Error(`fill: no material ${f.mat}`);
+    const c = f.quad.map((q) => xf(q[0], q[1], q[2]));
+    const n = nf(...f.normal);
+    for (const [a, b, d] of [[0, 1, 2], [0, 2, 3]]) tris.push({ mi, p: [...c[a], ...c[b], ...c[d]], n: [...n, ...n, ...n], uv: null });
   }
 
   // Wheels: tyre contact patches (lowest vertices) clustered by axle and side.
