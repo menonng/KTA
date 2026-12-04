@@ -9,6 +9,7 @@ import { buildEntrances, buildWorld } from './render/world';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
 import { Hud } from './hud/hud';
+import { Play } from './play/play';
 import { Post } from './render/post';
 import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails } from './render/props';
@@ -184,6 +185,12 @@ async function boot() {
   game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
 
   const hud = new Hud(document.getElementById('hud')!, atlas.attribution);
+  // Where the player comes to after 황천행 (a hospital by exit 3) and 검거 (a 지구대 by exit 7).
+  const near = (no: number, d: number) => {
+    const e = entrances.find((q) => q.no === no) ?? spawnAt;
+    return { x: e.x + Math.cos(e.yaw) * d, z: e.z - Math.sin(e.yaw) * d };
+  };
+  const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5) });
   const mmData = { buildings: game.minimap_buildings(), roads: game.minimap_roads(), entrances };
   hud.setMinimap(mmData);
   // Full map (M, or click the minimap).
@@ -254,6 +261,7 @@ async function boot() {
     if (code === 'KeyM' || (code === 'Escape' && wmap.open)) wmap.toggle(pv[0], pv[2], pv[3]);
     if (code === 'KeyN') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
     if (code === 'KeyB') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
+    if (code === 'KeyF' && !wmap.open) play.use(pv[0], pv[2], cv);
     if (code === 'F3') {
       fstats.reset();
       debugOn = !debugOn;
@@ -486,6 +494,10 @@ async function boot() {
       return out.sort((a, b) => a.d - b.d).slice(0, n);
     },
     freezeTraffic: (on: boolean) => (trafficFrozen = on),
+    play,
+    /** Debug: wanted level / damage / force the death or arrest screen. */
+    wanted: (n: number) => ((play.stars = n), hud.setWanted(n, true)),
+    hurt: (n: number) => (play.hp -= n),
     laneSpot: () => {
       const L = traffic.lanes.reduce((a, b) => (b.len > a.len ? b : a));
       const i = (L.pts.length >> 2) << 1;
@@ -535,7 +547,7 @@ async function boot() {
     requestAnimationFrame(frame);
     const elapsed = now - last;
     if (elapsed < 1000 / FPS_CAP - 1) return;
-    const dt = Math.min(elapsed / 1000, 0.1);
+    const dt = Math.min(elapsed / 1000, 0.1) * play.timeScale;
     last = now;
     fstats.push(elapsed);
     fpsAcc += elapsed;
@@ -555,10 +567,12 @@ async function boot() {
     mark('start');
     input.update();
     const [fx, fz] = input.forward();
+    // Driving, police, wanted level, health (before the core step: it places the player).
+    play.update(dt, input.bits, { brake: input.held('Space') }, pv, cv, yv);
     // Moving cars near the player are solid (pedestrians are handled in the core).
     {
       let n = 0;
-      for (const c of traffic.cars) {
+      for (const c of play.driving ? play.solids() : [...traffic.cars, ...play.solids()]) {
         if (n >= moverBuf.length / 5 || Math.abs(c.x - pv[0]) > 25 || Math.abs(c.z - pv[2]) > 25) continue;
         const h = CAR_HALF[c.t];
         moverBuf.set([c.x, c.z, c.yaw, h[0], h[1]], n * 5);
@@ -611,12 +625,24 @@ async function boot() {
     models.setNight(env.night.value);
     signals.update(dt);
     if (!noTraffic && !trafficFrozen) traffic.update(dt, px, pz, cv);
+    const drawn = [...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()];
     // Drivers and passengers follow the cars' new positions.
-    people.addRiders(dt, riderBuf, riders(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars, camera.position.x, camera.position.z, riderBuf), camera);
+    people.addRiders(dt, riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf), camera);
     mark('traffic');
-    carLayer.update(px, pz, noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars, env.night.value, camera);
+    carLayer.update(px, pz, drawn, env.night.value, camera);
     mark('cars');
-    camTarget.set(px, 1.45 + py, pz);
+    // In a car the camera sits higher and further back, and swings round behind it when moving.
+    const pc = play.car;
+    if (pc) {
+      if (Math.abs(pc.v) > 2) {
+        const behind = pc.yaw + Math.PI + (pc.v < 0 ? Math.PI : 0);
+        let e = behind - input.yaw;
+        e = Math.atan2(Math.sin(e), Math.cos(e));
+        input.yaw += e * Math.min(1, dt * 2.2);
+      }
+      input.dist = 7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0);
+    } else if (input.dist > 6.5 && !BENCH) input.dist = 5.2;
+    camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0), pz);
     // Third-person camera with wall collision: pull in at once when a wall
     // is in the way, ease back out (no camera inside buildings in alleys).
     const cp = Math.cos(input.pitch);
@@ -643,7 +669,7 @@ async function boot() {
 
     if (now - lastHud > 100) {
       lastHud = now;
-      hud.update(hours, dayIndex, 52000, px, pz, pv[3], input.yaw);
+      hud.update(hours, dayIndex, play.money, px, pz, pv[3], input.yaw);
       if (debugOn) {
         const st = collectStats();
         const f = fstats.summary();

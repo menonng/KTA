@@ -38,6 +38,9 @@ pub struct World {
     pub under_enabled: bool,
     /// Moving vehicles this frame (set by the renderer's traffic): x, z, yaw, half width, half length.
     pub movers: Vec<f32>,
+    /// The player is at the wheel: JS drives the position (place_player), the core only keeps
+    /// the crowd, ground height and camera in step with it.
+    pub driving: bool,
 }
 
 impl World {
@@ -54,7 +57,7 @@ impl World {
         let spill = props::light_spill(&map);
         let ped_y = vec![0.0; crowd.len()];
         let under = subway::Underground::new(&map);
-        Ok(World { map, chunks, roads, ground, ped_y, grid, player: Player::default(), crowd, props, skirt, spill, under, underground: false, under_enabled: false, movers: Vec::new() })
+        Ok(World { map, chunks, roads, ground, ped_y, grid, player: Player::default(), crowd, props, skirt, spill, under, underground: false, under_enabled: false, movers: Vec::new(), driving: false })
     }
 
     /// Release generated mesh buffers once the renderer has uploaded them.
@@ -120,9 +123,47 @@ impl World {
         }
     }
 
+    /// Put the player (or the car they drive) at a position without collision.
+    pub fn place_player(&mut self, x: f32, z: f32, yaw: f32, speed: f32) {
+        self.player.state[0] = x;
+        self.player.state[2] = z;
+        self.player.state[3] = yaw;
+        self.player.state[4] = speed;
+    }
+
+    /// Push a circle out of building walls (vehicle collision from JS).
+    pub fn resolve_circle(&self, x: f32, z: f32, r: f32) -> [f32; 2] {
+        let mut p = [x, z];
+        self.grid.resolve(&mut p, r);
+        p
+    }
+
+    /// A parked car driven away: drop the short collision edges that lie wholly within `r` of
+    /// its centre (its footprint quad), so it neither blocks itself nor leaves a ghost behind.
+    pub fn clear_footprint(&mut self, x: f32, z: f32, r: f32) -> u32 {
+        let mut n = 0;
+        let r2 = r * r;
+        for s in self.grid.segs.iter_mut() {
+            let inside = |p: &[f32; 2]| (p[0] - x).powi(2) + (p[1] - z).powi(2) < r2;
+            let len2 = (s[0][0] - s[1][0]).powi(2) + (s[0][1] - s[1][1]).powi(2);
+            if inside(&s[0]) && inside(&s[1]) && len2 < 36.0 {
+                *s = [[1.0e7, 1.0e7], [1.0e7 + 0.01, 1.0e7]];
+                n += 1;
+            }
+        }
+        n
+    }
+
+    /// A pedestrian hit by a vehicle leaves the street (JS draws the fallen body); the agent
+    /// walks back in elsewhere.
+    pub fn knock_pedestrian(&mut self, i: usize) {
+        let c = [self.player.state[0], self.player.state[2]];
+        self.crowd.knock(i, c);
+    }
+
     pub fn step(&mut self, dt: f32, bits: u32, fwd: [f32; 2]) {
         // Fixed sub-steps keep collision stable at low frame rates.
-        let mut left = dt.min(0.25);
+        let mut left = if self.driving { 0.0 } else { dt.min(0.25) };
         while left > 1e-5 {
             let h = left.min(1.0 / 30.0);
             if self.underground {
@@ -155,7 +196,7 @@ impl World {
             }
             left -= h;
         }
-        if !self.underground {
+        if !self.underground && !self.driving {
             self.push_out_of_movers();
         }
         self.crowd.step(dt.min(0.25), Some([self.player.state[0], self.player.state[2]]));

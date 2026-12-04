@@ -27,9 +27,11 @@ export class Hud {
 
   constructor(root: HTMLElement, attribution: string) {
     root.innerHTML = `
-      <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-money"></div></div>
+      <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-money"></div><div class="hud-stars"></div><div class="hud-hp"><i></i></div></div>
+      <div class="hud-toast"></div>
+      <div class="hud-over"><div class="hud-over-t"></div><div class="hud-over-s"></div></div>
       <div class="hud-bl"><div class="hud-place"></div><canvas id="minimap" width="190" height="190"></canvas></div>
-      <div class="hud-hint">WASD 이동 · Shift 달리기 · 클릭 후 마우스 시점(Alt 누르는 동안 커서) · 휠 줌 · N 낮/밤 · M 지도 · F3 정보</div>
+      <div class="hud-hint">WASD 이동 · Shift 달리기 · F 차 타기/내리기 · Space 핸드브레이크 · 클릭 후 마우스 시점(Alt 누르는 동안 커서) · 휠 줌 · N 낮/밤 · M 지도 · F3 정보</div>
       <div class="hud-credit"></div>
       <div class="hud-debug"></div>`;
     this.clock = root.querySelector('.hud-clock')!;
@@ -47,6 +49,51 @@ export class Hud {
     credit.appendChild(cars);
     this.canvas = root.querySelector('#minimap')!;
     this.ctx = this.canvas.getContext('2d')!;
+    this.stars = root.querySelector('.hud-stars')!;
+    this.hp = root.querySelector('.hud-hp i')!;
+    this.toastEl = root.querySelector('.hud-toast')!;
+    this.over = root.querySelector('.hud-over')!;
+  }
+
+  private stars: HTMLElement;
+  private hp: HTMLElement;
+  private toastEl: HTMLElement;
+  private over: HTMLElement;
+  private starsKey = '';
+  private hpKey = -1;
+  private toastTimer = 0;
+
+  /** Wanted level: 0..5 stars; `flash` while the police can see the player. */
+  setWanted(n: number, flash: boolean) {
+    const key = `${n}|${flash}`;
+    if (key === this.starsKey) return;
+    this.starsKey = key;
+    this.stars.innerHTML = n > 0 ? Array.from({ length: 5 }, (_, i) => `<b class="${i < n ? 'on' : ''}">★</b>`).join('') : '';
+    this.stars.classList.toggle('flash', flash && n > 0);
+  }
+
+  /** Health 0..100 (bar under the money). */
+  setHealth(v: number) {
+    const k = Math.round(v);
+    if (k === this.hpKey) return;
+    this.hpKey = k;
+    this.hp.style.width = `${Math.max(0, Math.min(100, k))}%`;
+    this.hp.parentElement!.classList.toggle('low', k < 30);
+  }
+
+  /** Short message in the middle of the screen. */
+  toast(text: string, ms = 2600) {
+    this.toastEl.textContent = text;
+    this.toastEl.classList.add('on');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('on'), ms);
+  }
+
+  /** Full-screen death / arrest title, or null to clear. */
+  overlay(kind: 'wasted' | 'busted' | null, sub = '') {
+    this.over.className = `hud-over${kind ? ' on ' + kind : ''}`;
+    (this.over.firstElementChild as HTMLElement).textContent = kind === 'wasted' ? '황천행' : kind === 'busted' ? '검거' : '';
+    (this.over.lastElementChild as HTMLElement).textContent = sub;
   }
 
   setMinimap(d: MinimapData) {

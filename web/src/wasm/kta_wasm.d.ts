@@ -21,6 +21,10 @@ export class Game {
      */
     chunk_desc(i: number): Uint32Array;
     /**
+     * Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.
+     */
+    clear_footprint(x: number, z: number, r: number): number;
+    /**
      * Crosswalks: x, z, yaw, width, length.
      */
     crosswalks(): Float32Array;
@@ -38,6 +42,7 @@ export class Game {
      * Walking-surface height (raised pavements, kerb ramps, bus platforms).
      */
     ground_y(x: number, z: number): number;
+    knock_pedestrian(i: number): void;
     /**
      * Street lamp light pools: x, z.
      */
@@ -63,6 +68,7 @@ export class Game {
      * Pointer to one float per pedestrian: eased ground height under the feet.
      */
     ped_y_ptr(): number;
+    place_player(x: number, z: number, yaw: number, speed: number): void;
     /**
      * Pointer to 6 floats: x, y, z, yaw, speed, phase.
      */
@@ -77,6 +83,10 @@ export class Game {
     prop_cells(): Int32Array;
     prop_count(): number;
     /**
+     * Circle pushed out of building walls: [x, z].
+     */
+    resolve_circle(x: number, z: number, r: number): Float32Array;
+    /**
      * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len]
      */
     roads_desc(): Uint32Array;
@@ -88,6 +98,10 @@ export class Game {
      * Pace factors per pedestrian (same order as the crowd).
      */
     set_crowd_speeds(f: Float32Array | number[]): void;
+    /**
+     * Driving: the core stops moving the player itself (see place_player).
+     */
+    set_driving(on: boolean): void;
     /**
      * Moving vehicles for player collision: x, z, yaw, half width, half length per car.
      */
@@ -165,12 +179,14 @@ export interface InitOutput {
     readonly game_chunk_bounds: (a: number, b: number) => [number, number];
     readonly game_chunk_count: (a: number) => number;
     readonly game_chunk_desc: (a: number, b: number) => [number, number];
+    readonly game_clear_footprint: (a: number, b: number, c: number, d: number) => number;
     readonly game_crosswalks: (a: number) => [number, number];
     readonly game_crowd_count: (a: number) => number;
     readonly game_crowd_ptr: (a: number) => number;
     readonly game_entrances: (a: number) => [number, number];
     readonly game_free_meshes: (a: number) => void;
     readonly game_ground_y: (a: number, b: number, c: number) => number;
+    readonly game_knock_pedestrian: (a: number, b: number) => void;
     readonly game_lamps: (a: number) => [number, number];
     readonly game_minimap_buildings: (a: number) => [number, number];
     readonly game_minimap_roads: (a: number) => [number, number];
@@ -178,13 +194,16 @@ export interface InitOutput {
     readonly game_nodes: (a: number) => [number, number];
     readonly game_parked_cars: (a: number) => [number, number];
     readonly game_ped_y_ptr: (a: number) => number;
+    readonly game_place_player: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_player_ptr: (a: number) => number;
     readonly game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
+    readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_roads_desc: (a: number) => [number, number];
     readonly game_set_crowd_active: (a: number, b: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
+    readonly game_set_driving: (a: number, b: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];

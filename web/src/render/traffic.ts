@@ -87,6 +87,8 @@ export interface CarInst {
   seed?: number;
   /** Buses: index into BUS_ROUTES (number signs, livery). */
   route?: number;
+  /** Driven by the player (the protagonist sits at the wheel; no generated driver). */
+  player?: boolean;
 }
 
 /** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
@@ -97,7 +99,7 @@ const WHEEL_R = [0.33, 0.26, 0.37, 0.33, 0.33, 0.5, 0.34, 0.33, 0.36, 0.28];
  * Seats per type in the car frame (x left, y = hip height above the road, z forward):
  * driver on the left (Korea drives on the right), front passenger, rear bench.
  */
-const SEATS: { d: [number, number, number]; p: [number, number, number]; r?: [number, number] }[] = [
+export const SEATS: { d: [number, number, number]; p: [number, number, number]; r?: [number, number] }[] = [
   { d: [0.37, 0.52, 0.12], p: [-0.37, 0.52, 0.12], r: [-0.74, 0.55] }, // sedan
   { d: [0.34, 0.55, 0.0], p: [-0.34, 0.55, 0.0], r: [-0.78, 0.58] }, // compact
   { d: [0.4, 0.7, 0.18], p: [-0.4, 0.7, 0.18], r: [-0.66, 0.73] }, // suv
@@ -132,6 +134,7 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
   for (const c of cars) {
     if (Math.abs(c.x - cx) > RIDER_RANGE || Math.abs(c.z - cz) > RIDER_RANGE) continue;
     if (Math.hypot(c.x - cx, c.z - cz) > RIDER_RANGE) continue;
+    if (c.player) continue;
     const seed = (c.seed ??= Math.random());
     const st = SEATS[c.t];
     put(c, st.d[0], st.d[1], st.d[2], seed, RIDER_DRIVE);
@@ -356,6 +359,18 @@ export class Traffic {
   private signals: Signals | null = null;
   /** Cars wanted on the roads around the player (time of day sets it, up to MAX_MOVING). */
   target = MAX_MOVING;
+  /** Half extents of the player's footprint (a person, or the car they drive). */
+  playerBox: [number, number] = [0.4, 0.4];
+  /** Other vehicles outside the traffic (police, the player's parked cars): cars stop for them. */
+  obstacles: { x: number; z: number; hw: number; hl: number }[] = [];
+
+  /** Take a car out of the traffic (the player carjacks it). */
+  take(c: Mover) {
+    const i = this.cars.indexOf(c);
+    if (i < 0) return;
+    this.cars.splice(i, 1);
+    for (const o of this.cars) o.blockedBy = -1;
+  }
 
   /** Attach junction signals: lanes ending at a signalised junction get a stop line. */
   setSignals(sig: Signals) {
@@ -549,7 +564,8 @@ export class Traffic {
           test(o.x, o.z, CAR_HALF[o.t][0], CAR_HALF[o.t][1], j);
         }
       }
-      test(px, pz, 0.4, 0.4, -2);
+      test(px, pz, this.playerBox[0], this.playerBox[1], -2);
+      for (const o of this.obstacles) if (Math.abs(o.x - c.x) < 40 && Math.abs(o.z - c.z) < 40) test(o.x, o.z, o.hw, o.hl, -4);
       if (crowd) {
         for (let k = 0; k < crowd.length; k += 4) {
           const x = crowd[k];
@@ -838,6 +854,19 @@ export class CarLayer {
 
   get parkedCars(): readonly CarInst[] {
     return this.parked;
+  }
+
+  /** Remove a parked car (the player drives it away). */
+  takeParked(c: CarInst) {
+    const i = this.parked.indexOf(c);
+    if (i >= 0) this.parked.splice(i, 1);
+    this.cullAt = { x: 1e9, z: 1e9 };
+  }
+
+  /** Park a car (the player leaves it). Capacity per type is fixed, so a few spares are kept. */
+  addParked(c: CarInst) {
+    this.parked.push(c);
+    this.cullAt = { x: 1e9, z: 1e9 };
   }
 
   update(px: number, pz: number, moving: readonly CarInst[], night: number, camera?: THREE.Camera) {

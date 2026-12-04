@@ -187,6 +187,29 @@ impl Game {
         self.w.spawn(x, z);
     }
 
+    /// Driving: the core stops moving the player itself (see place_player).
+    pub fn set_driving(&mut self, on: bool) {
+        self.w.driving = on;
+    }
+
+    pub fn place_player(&mut self, x: f32, z: f32, yaw: f32, speed: f32) {
+        self.w.place_player(x, z, yaw, speed);
+    }
+
+    /// Circle pushed out of building walls: [x, z].
+    pub fn resolve_circle(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
+        self.w.resolve_circle(x, z, r).to_vec()
+    }
+
+    /// Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.
+    pub fn clear_footprint(&mut self, x: f32, z: f32, r: f32) -> u32 {
+        self.w.clear_footprint(x, z, r)
+    }
+
+    pub fn knock_pedestrian(&mut self, i: u32) {
+        self.w.knock_pedestrian(i as usize);
+    }
+
     pub fn step(&mut self, dt: f32, bits: u32, fx: f32, fz: f32) {
         self.w.step(dt, bits, [fx, fz]);
     }

@@ -74,6 +74,17 @@ export class Game {
         return v1;
     }
     /**
+     * Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} r
+     * @returns {number}
+     */
+    clear_footprint(x, z, r) {
+        const ret = wasm.game_clear_footprint(this.__wbg_ptr, x, z, r);
+        return ret >>> 0;
+    }
+    /**
      * Crosswalks: x, z, yaw, width, length.
      * @returns {Float32Array}
      */
@@ -120,6 +131,12 @@ export class Game {
     ground_y(x, z) {
         const ret = wasm.game_ground_y(this.__wbg_ptr, x, z);
         return ret;
+    }
+    /**
+     * @param {number} i
+     */
+    knock_pedestrian(i) {
+        wasm.game_knock_pedestrian(this.__wbg_ptr, i);
     }
     /**
      * Street lamp light pools: x, z.
@@ -198,6 +215,15 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * @param {number} x
+     * @param {number} z
+     * @param {number} yaw
+     * @param {number} speed
+     */
+    place_player(x, z, yaw, speed) {
+        wasm.game_place_player(this.__wbg_ptr, x, z, yaw, speed);
+    }
+    /**
      * Pointer to 6 floats: x, y, z, yaw, speed, phase.
      * @returns {number}
      */
@@ -235,6 +261,19 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * Circle pushed out of building walls: [x, z].
+     * @param {number} x
+     * @param {number} z
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    resolve_circle(x, z, r) {
+        const ret = wasm.game_resolve_circle(this.__wbg_ptr, x, z, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len]
      * @returns {Uint32Array}
      */
@@ -259,6 +298,13 @@ export class Game {
         const ptr0 = passArrayF32ToWasm0(f, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.game_set_crowd_speeds(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * Driving: the core stops moving the player itself (see place_player).
+     * @param {boolean} on
+     */
+    set_driving(on) {
+        wasm.game_set_driving(this.__wbg_ptr, on);
     }
     /**
      * Moving vehicles for player collision: x, z, yaw, half width, half length per car.

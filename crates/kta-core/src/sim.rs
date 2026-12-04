@@ -368,6 +368,13 @@ impl Crowd {
         }
     }
 
+    /// Agent `i` was knocked down: it re-enters the street away from `c`.
+    pub fn knock(&mut self, i: usize, c: P2) {
+        if i < self.agents.len() {
+            self.respawn(i, c);
+        }
+    }
+
     /// Put agent `i` on a random walkway point 40..150 m from `c` (keeps it if none is found).
     fn respawn(&mut self, i: usize, c: P2) {
         let total = *self.cum.last().unwrap_or(&0.0);

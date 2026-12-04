@@ -458,6 +458,12 @@ export class People {
   private seatable: number[] = [];
   private drivers: number[] = [];
   private seatT = 0;
+  /** The protagonist at the wheel: seat position (hip) and heading; null on foot. */
+  heroSeat: { x: number; y: number; z: number; yaw: number } | null = null;
+  /** The protagonist lying on the ground (wasted). */
+  heroDown = false;
+  /** Pedestrians knocked down by vehicles: drawn lying where they fell for a while. */
+  private downed: { k: number; x: number; y: number; z: number; yaw: number; scale: number; shade: number; t: number }[] = [];
 
   constructor(kinds: PeopleKinds, readonly count: number, region = 'hongdae') {
     this.hero = new HumanLayer(kinds.hero, 1, 3);
@@ -552,7 +558,14 @@ export class People {
     this.heroLookY = ease(this.heroLookY, rel * (1 - 0.5 * wRun), 5, dt);
     this.heroLookP = ease(this.heroLookP, pitch * (1 - 0.6 * wMove), 5, dt);
     this.hero.begin();
-    this.hero.add(0, px, py, pz, yaw, a, b, bl, 1, 1, this.heroLookY, this.heroLookP, this.lean);
+    if (this.heroSeat) {
+      const st = this.heroSeat;
+      const [ra, rb, f] = this.hero.rows('drive', this.idleU);
+      this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1);
+    } else if (this.heroDown) {
+      const [ra] = this.hero.rows('idle', 0);
+      this.hero.add(0, px, py + 0.14, pz, yaw, ra, ra, 0, 1, 1, 0, 0, Math.PI / 2);
+    } else this.hero.add(0, px, py, pz, yaw, a, b, bl, 1, 1, this.heroLookY, this.heroLookP, this.lean);
     this.hero.end();
 
     // Crowd.
@@ -593,6 +606,19 @@ export class People {
       layer.add(lod, x, crowdY[i] ?? 0, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] : 0, lod < 2 ? this.lookP[i] : 0);
       vis++;
     }
+    // Knocked-down pedestrians lie where they fell for 25 s.
+    for (let j = this.downed.length - 1; j >= 0; j--) {
+      const d = this.downed[j];
+      d.t += dt;
+      if (d.t > 25) {
+        this.downed.splice(j, 1);
+        continue;
+      }
+      const layer = this.layers[d.k];
+      const [ra] = layer.rows('idle', 0);
+      layer.add(Math.hypot(d.x - cx, d.z - cz) < 14 ? 0 : 1, d.x, d.y + 0.14 * d.scale, d.z, d.yaw, ra, ra, 0, d.scale, d.shade, 0, 0, Math.PI / 2);
+      vis++;
+    }
     for (const l of this.layers) l.end();
     this.visible = vis;
   }
@@ -601,6 +627,13 @@ export class People {
    * Vehicle occupants, after update() and after the cars moved this frame: (x, hip y, z, yaw,
    * seed, pose) with pose 0 drive, 1 sit, 2 stand (bus aisle; y is then the floor).
    */
+  /** Pedestrian `i` was hit: leave their body lying at (x, z), facing `yaw`. */
+  knockDown(i: number, x: number, y: number, z: number, yaw: number) {
+    if (i < 0 || i >= this.count) return;
+    if (this.downed.length > 12) this.downed.shift();
+    this.downed.push({ k: this.kindOf[i], x, y, z, yaw, scale: this.scaleOf[i], shade: this.shadeOf[i], t: 0 });
+  }
+
   addRiders(dt: number, riders: Float32Array, nRiders: number, camera: THREE.Camera) {
     // Vehicle occupants (the seated loops put the pelvis at y = 0.5 model units).
     this.seatT += dt;

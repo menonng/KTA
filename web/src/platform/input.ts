@@ -12,6 +12,10 @@ export class Input {
   onKey: ((code: string) => void) | null = null;
 
   private keys = new Set<string>();
+  /** Is this key held right now? */
+  held(code: string) {
+    return this.keys.has(code);
+  }
   /** Alt is held: the cursor is free (pointer lock released). */
   private altHeld = false;
   private wantLock = false;
