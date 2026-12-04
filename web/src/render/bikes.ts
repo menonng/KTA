@@ -1,6 +1,6 @@
-// Parked two-wheelers: 따릉이 stations (Seoul's public bikes, in docks by the subway exits)
+// Parked two-wheelers: 또롱이 stations (Seoul's public bikes, in docks by the subway exits)
 // and delivery scooters left on the pavement. They join the car layer's parked list, so the
-// player can take them like any parked vehicle. A 따릉이 taken from a station is rented (see
+// player can take them like any parked vehicle. A 또롱이 taken from a station is rented (see
 // play.ts) and goes back into a free dock when returned at any station.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -10,14 +10,14 @@ import { paintFor } from './cars';
 
 type Entrance = { x: number; z: number; yaw: number; no: number };
 
-/** Exits with a 따릉이 station, and how many docks each has. */
+/** Exits with a 또롱이 station, and how many docks each has. */
 const STATIONS: [number, number][] = [[1, 7], [3, 6], [6, 5], [8, 8]];
 /** Exits where a couple of delivery scooters wait. */
 const SCOOTERS = [2, 4, 7, 9];
 
 const T_SCOOTER = 10, T_TTAREUNGI = 13;
 
-/** A 따릉이 station: the subway exit it stands at, its middle and its dock slots. */
+/** A 또롱이 station: the subway exit it stands at, its middle and its dock slots. */
 export interface Station {
   no: number;
   x: number;

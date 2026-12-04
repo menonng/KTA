@@ -53,6 +53,7 @@ export const game_under_features: (a: number) => [number, number];
 export const game_under_spaces: (a: number) => [number, number];
 export const game_under_walls: (a: number) => [number, number];
 export const game_underground: (a: number) => number;
+export const game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
 export const game_wires: (a: number) => [number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;

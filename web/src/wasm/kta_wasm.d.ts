@@ -110,9 +110,6 @@ export class Game {
      * Moving vehicles for player collision: x, z, yaw, half width, half length per car.
      */
     set_movers(a: Float32Array | number[]): void;
-    /**
-     * Street stairs lead down once the station is drawn.
-     */
     set_under_enabled(on: boolean): void;
     /**
      * Signal heads: kind (0 vehicle, 1 pedestrian), x, z, yaw, group, site, reach.
@@ -170,6 +167,11 @@ export class Game {
      */
     under_walls(): Float32Array;
     underground(): boolean;
+    /**
+     * Street stairs lead down once the station is drawn.
+     * Player vehicle against the station: [x, z, y, underground] (see World::vehicle_under).
+     */
+    vehicle_under(px: number, pz: number, x: number, z: number, y: number, r: number): Float32Array;
     /**
      * Wire line segments: x0, y0, z0, x1, y1, z1, ...
      */
@@ -232,6 +234,7 @@ export interface InitOutput {
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
+    readonly game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly game_wires: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

@@ -123,6 +123,13 @@ impl Game {
     }
 
     /// Street stairs lead down once the station is drawn.
+    /// Player vehicle against the station: [x, z, y, underground] (see World::vehicle_under).
+    pub fn vehicle_under(&mut self, px: f32, pz: f32, x: f32, z: f32, y: f32, r: f32) -> Vec<f32> {
+        let o = self.w.vehicle_under([px, pz], [x, z], y, r);
+        self.w.player.state[1] = o[2];
+        o.to_vec()
+    }
+
     pub fn set_under_enabled(&mut self, on: bool) {
         self.w.under_enabled = on;
     }

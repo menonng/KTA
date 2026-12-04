@@ -18,7 +18,7 @@ import { loadVehicleModels, type VehicleModels } from './vehicleModels';
 
 /** Order matches CAR_HALF in props.rs / traffic.ts (indices are stored in the map data). */
 export const CAR_TYPES = ['sedan', 'compact', 'suv', 'taxi', 'truck', 'bus', 'large', 'smallsuv', 'van', 'boxy', 'scooter', 'motorbike', 'bicycle', 'ttareungi'] as const;
-/** Two-wheelers (types 10..13): scooter with a delivery box, 125-cc street bike, bicycle, 따릉이. */
+/** Two-wheelers (types 10..13): scooter with a delivery box, 125-cc street bike, bicycle, 또롱이. */
 export const TWO_WHEEL = 10;
 export type CarType = (typeof CAR_TYPES)[number];
 
@@ -704,7 +704,7 @@ function twoWheeler(t: CarType) {
     trim.push(colored(box(0, r + 0.1, zr, 0.04, 0.3, 0.5, 0.3), 0x26282b));
     paint.push(profile([[zf - 0.18, r * 2 + 0.0], [zf, r * 2 + 0.07], [zf + 0.22, r * 2 + 0.0], [zf + 0.24, r * 2 - 0.05], [zf, r * 2 + 0.03]], 0.13, 0.02));
   } else {
-    // Bicycles. 따릉이 (Seoul public bike): step-through frame, front basket, green
+    // Bicycles. 또롱이 (Seoul public bike): step-through frame, front basket, green
     // fenders and chain guard, smaller 24-inch wheels; a plain diamond-frame bike otherwise.
     const pub = t === 'ttareungi';
     const r = pub ? 0.31 : 0.34, zf = 0.55, zr = -0.52;
@@ -882,7 +882,7 @@ export function paintFor(type: CarType, h: number) {
   const u = (((h * 0.6180339887) % 1) + 1) % 1;
   const v = (((h * 0.7548776662 + 0.31) % 1) + 1) % 1;
   if (type === 'taxi') return weighted(TAXI_SHARE, 100, u, v);
-  // Two-wheelers: delivery scooters mostly white/black/grey, bikes brighter; 따릉이 is always the same.
+  // Two-wheelers: delivery scooters mostly white/black/grey, bikes brighter; 또롱이 is always the same.
   if (type === 'ttareungi') return 0xe4e8e6;
   if (type === 'scooter') return weighted([[34, [0xf0f0ee, 0xe4e4e0]], [30, [0x1a1b1d, 0x222326]], [20, [0x6f747a, 0x8a8f95]], [9, [0xb01e28]], [7, [0x1f4fa0]]], 100, u, v);
   if (type === 'motorbike') return weighted([[30, [0x1a1b1d]], [20, [0xe9e9e6]], [18, [0xc0202a]], [16, [0x1f4fa0, 0x2a5fb8]], [16, [0x55595e, 0x2f6b3a]]], 100, u, v);

@@ -131,6 +131,36 @@ impl World {
         self.player.state[4] = speed;
     }
 
+    /// A vehicle the player drives, moved by JS from `prev` to `p` at height `y`: goes down a
+    /// street stair (when the station is drawn), keeps to the station's floors and walls while
+    /// underground, and comes back up at the stair's open end. Returns [x, z, y, underground].
+    pub fn vehicle_under(&mut self, prev: [f32; 2], p: [f32; 2], y: f32, r: f32) -> [f32; 4] {
+        if !self.underground {
+            let mut q = p;
+            self.grid.resolve(&mut q, r);
+            if self.under_enabled {
+                if let Some(f) = self.under.stair_entry(q) {
+                    if f > -0.5 {
+                        self.underground = true;
+                        return [q[0], q[1], f, 1.0];
+                    }
+                }
+            }
+            return [q[0], q[1], self.ground.height(q), 0.0];
+        }
+        let mut q = p;
+        self.under.grid(y).resolve(&mut q, r.min(0.95));
+        match self.under.floor(q, y) {
+            Some(f) => [q[0], q[1], f, 1.0],
+            None if y > -0.45 => {
+                self.underground = false;
+                self.grid.resolve(&mut q, r);
+                [q[0], q[1], self.ground.height(q), 0.0]
+            }
+            None => [prev[0], prev[1], y, 1.0],
+        }
+    }
+
     /// Push a circle out of building walls (vehicle collision from JS).
     pub fn resolve_circle(&self, x: f32, z: f32, r: f32) -> [f32; 2] {
         let mut p = [x, z];

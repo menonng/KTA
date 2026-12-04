@@ -327,7 +327,6 @@ export class Game {
         wasm.game_set_movers(this.__wbg_ptr, ptr0, len0);
     }
     /**
-     * Street stairs lead down once the station is drawn.
      * @param {boolean} on
      */
     set_under_enabled(on) {
@@ -502,6 +501,23 @@ export class Game {
     underground() {
         const ret = wasm.game_underground(this.__wbg_ptr);
         return ret !== 0;
+    }
+    /**
+     * Street stairs lead down once the station is drawn.
+     * Player vehicle against the station: [x, z, y, underground] (see World::vehicle_under).
+     * @param {number} px
+     * @param {number} pz
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    vehicle_under(px, pz, x, z, y, r) {
+        const ret = wasm.game_vehicle_under(this.__wbg_ptr, px, pz, x, z, y, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * Wire line segments: x0, y0, z0, x1, y1, z1, ...

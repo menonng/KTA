@@ -27,14 +27,14 @@ type Officer = Walker & { car: Car; side: number; home: boolean };
 /** Officers' running speed: a touch slower than the player's run (3.4 m/s), so a sprint gets away. */
 const OFFICER_RUN = 3.2;
 const TTAREUNGI = 13;
-/** 따릉이 fares: the one-hour pass, and the overtime charge per started 5 minutes (game time). */
+/** 또롱이 fares: the one-hour pass, and the overtime charge per started 5 minutes (game time). */
 const RENT_FEE = 1000, RENT_MIN = 60, OVER_FEE = 200;
-/** Within this distance of a station's middle a 따릉이 is at the station (rent / return). */
+/** Within this distance of a station's middle a 또롱이 is at the station (rent / return). */
 const STATION_R = 9;
 
 /**
  * Per type (sedan, compact, SUV, taxi, truck, bus, large, small SUV, van, boxy, scooter,
- * motorbike, bicycle, 따릉이): top speed m/s, acceleration m/s².
+ * motorbike, bicycle, 또롱이): top speed m/s, acceleration m/s².
  */
 const TOP = [36, 30, 34, 36, 26, 20, 38, 32, 30, 26, 22, 34, 9, 7];
 const ACC = [5.5, 4.5, 5, 5.5, 3.5, 2.2, 6, 4.8, 4.2, 4, 4.5, 7.5, 2.4, 1.9];
@@ -86,7 +86,7 @@ export class Play {
   private hurtT = 99;
   private arrestT = 0;
   private officers: Officer[] = [];
-  /** The 따릉이 rental running: game minutes ridden, warnings given. */
+  /** The 또롱이 rental running: game minutes ridden, warnings given. */
   private rent: { min: number; warned: number } | null = null;
   private bar: THREE.InstancedMesh;
   private m = new THREE.Matrix4();
@@ -156,16 +156,16 @@ export class Play {
     if (!best) return this.d.hud.toast('근처에 탈 수 있는 차가 없습니다', 1500);
     const { c, moving } = best as { c: CarInst; moving: boolean };
     const mine = this.left.includes(c);
-    // A 따릉이 in a station dock is rented, not stolen (one-hour pass from the balance).
-    if (!moving && c.t === TTAREUNGI && this.rent && !mine && this.stationAt(c.x, c.z)) return this.d.hud.toast('이미 따릉이를 빌려 타는 중입니다', 1600);
+    // A 또롱이 in a station dock is rented, not stolen (one-hour pass from the balance).
+    if (!moving && c.t === TTAREUNGI && this.rent && !mine && this.stationAt(c.x, c.z)) return this.d.hud.toast('이미 또롱이를 빌려 타는 중입니다', 1600);
     const docked = !moving && c.t === TTAREUNGI && !this.rent && this.stationAt(c.x, c.z);
     if (docked) {
-      if (this.money < RENT_FEE) return this.d.hud.toast(`잔액이 부족합니다 · 따릉이 1시간권 ₩${RENT_FEE.toLocaleString('ko-KR')}`, 2000);
+      if (this.money < RENT_FEE) return this.d.hud.toast(`잔액이 부족합니다 · 또롱이 1시간권 ₩${RENT_FEE.toLocaleString('ko-KR')}`, 2000);
       this.money -= RENT_FEE;
       this.rent = { min: 0, warned: 0 };
       this.d.cars.takeParked(c);
       if (mine) this.left.splice(this.left.indexOf(c), 1);
-      this.d.hud.toast(`따릉이 대여 · 1시간권 ₩${RENT_FEE.toLocaleString('ko-KR')} · 아무 대여소에나 반납하세요`, 2600);
+      this.d.hud.toast(`또롱이 대여 · 1시간권 ₩${RENT_FEE.toLocaleString('ko-KR')} · 아무 대여소에나 반납하세요`, 2600);
       this.board(c, false);
       return;
     }
@@ -184,7 +184,7 @@ export class Play {
   }
 
   private board(c: CarInst, moving: boolean) {
-    this.car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, player: true, v: moving ? (c as unknown as Car).v * 0.3 : 0, steer: 0, stuck: 0, back: 0, roll: c.roll ?? 0 };
+    this.car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, player: true, v: moving ? (c as unknown as Car).v * 0.3 : 0, steer: 0, stuck: 0, back: 0, roll: c.roll ?? 0, y: c.y, pitch: c.pitch, under: c.under };
     this.d.game.set_driving(true);
     this.d.traffic.playerBox = CAR_HALF[c.t];
   }
@@ -201,7 +201,7 @@ export class Play {
   private exit() {
     const c = this.car!;
     if (Math.abs(c.v) > 4) return this.d.hud.toast('멈춘 뒤에 내리세요', 1200);
-    const parked: CarInst = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed };
+    const parked: CarInst = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, y: c.y, pitch: c.pitch, under: c.under };
     const st = c.t === TTAREUNGI && this.rent ? this.stationAt(c.x, c.z) : null;
     // Returned at a station: into the first free dock.
     const slot = st?.slots.find((q) => !this.d.cars.parkedCars.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.4));
@@ -213,7 +213,7 @@ export class Play {
       this.money -= fee;
       this.rent = null;
       this.d.hud.setRent(null);
-      this.d.hud.toast(`따릉이 반납 완료 · ${min}분 이용${fee ? ` · 추가 요금 ₩${fee.toLocaleString('ko-KR')}` : ''}`, 2600);
+      this.d.hud.toast(`또롱이 반납 완료 · ${min}분 이용${fee ? ` · 추가 요금 ₩${fee.toLocaleString('ko-KR')}` : ''}`, 2600);
     } else {
       this.d.cars.addParked(parked);
       this.left.push(parked);
@@ -226,7 +226,10 @@ export class Play {
     this.car = null;
     this.d.people.heroSeat = null;
     this.d.game.set_driving(false);
-    this.d.game.spawn(x, z);
+    // In the station: step off onto its floor (beside the vehicle, or where it stands).
+    if (c.under) {
+      if (!this.d.game.place_under(x, z, c.y ?? 0)) this.d.game.place_under(c.x, c.z, c.y ?? 0);
+    } else this.d.game.spawn(x, z);
     this.d.traffic.playerBox = [0.4, 0.4];
   }
 
@@ -378,9 +381,32 @@ export class Play {
     if (c) {
       const throttle = (bits & BIT.FWD ? 1 : 0) - (bits & BIT.BACK ? 1 : 0);
       const steer = (bits & BIT.LEFT ? 1 : 0) - (bits & BIT.RIGHT ? 1 : 0);
+      const x0 = c.x, z0 = c.z, y0 = c.y ?? 0;
       this.drive(c, dt, throttle, steer, keys.brake);
-      let imp = this.walls(c);
-      for (const o of this.d.traffic.cars) imp = Math.max(imp, this.bump(c, o) * 0.6);
+      // Street stairs lead into the station with the vehicle too.
+      const [hw0] = CAR_HALF[c.t];
+      const u = game.vehicle_under(x0, z0, c.x, c.z, y0, c.t >= TWO ? 0.35 : hw0 * 0.95);
+      let imp = 0;
+      if (u[3] > 0) {
+        const want = Math.hypot(c.x - x0, c.z - z0);
+        const got = Math.hypot(u[0] - x0, u[1] - z0);
+        c.x = u[0];
+        c.z = u[1];
+        c.under = true;
+        // Pitch follows the stair slope (eased); bumping a wall costs speed.
+        const run = Math.max(got, 1e-3);
+        const tgt = got > 0.01 ? Math.atan2((u[2] - y0) * Math.sign(c.v || 1), run) : (c.pitch ?? 0);
+        c.pitch = (c.pitch ?? 0) + (Math.max(-0.6, Math.min(0.6, tgt)) - (c.pitch ?? 0)) * Math.min(1, dt * 10);
+        c.y = u[2];
+        if (want - got > 0.02) {
+          imp = Math.abs(c.v) * Math.min(1, (want - got) / Math.max(want, 1e-3));
+          c.v *= 1 - 0.85 * Math.min(1, (want - got) / Math.max(want, 1e-3));
+        }
+      } else {
+        if (c.under) Object.assign(c, { under: false, y: 0, pitch: 0 });
+        imp = this.walls(c);
+      }
+      if (!c.under) for (const o of this.d.traffic.cars) imp = Math.max(imp, this.bump(c, o) * 0.6);
       for (const o of this.police) {
         const h = this.bump(c, o);
         if (h > 6) this.crime(1, '경찰차 들이받음');
@@ -409,7 +435,7 @@ export class Play {
       const a = -(c.lean ?? 0), ca = Math.cos(a), sa = Math.sin(a);
       const hx = st[0] * ca - st[1] * sa, hy = st[0] * sa + st[1] * ca;
       const [sx, sz] = world(c, hx + 0.5 * sa, st[2]);
-      people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5, z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a };
+      people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5 + (c.y ?? 0), z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a, pitch: c.pitch ?? 0 };
     } else {
       // ---- on foot: cars hitting the player
       for (const o of this.d.traffic.cars as unknown as Car[]) {
@@ -483,14 +509,14 @@ export class Play {
     this.drawBars();
   }
 
-  // ------------------------------------------------------------------ 따릉이 rental
+  // ------------------------------------------------------------------ 또롱이 rental
   private rentStep(dt: number) {
     const r = this.rent!;
     // 2 real seconds = 1 game minute (main.ts).
     r.min += dt / 2;
     if (r.warned < 1 && r.min > RENT_MIN - 10) {
       r.warned = 1;
-      this.d.hud.toast('따릉이 대여 시간이 10분 남았습니다', 2200);
+      this.d.hud.toast('또롱이 대여 시간이 10분 남았습니다', 2200);
     } else if (r.warned < 2 && r.min > RENT_MIN) {
       r.warned = 2;
       this.d.hud.toast(`대여 시간 초과 · 5분마다 ₩${OVER_FEE}이 추가됩니다`, 2400);
@@ -498,7 +524,7 @@ export class Play {
     const left = RENT_MIN - r.min;
     const fee = this.overFee(r.min);
     const mm = (m: number) => `${Math.floor(m / 60) ? `${Math.floor(m / 60)}시간 ` : ''}${Math.floor(m % 60)}분`;
-    this.d.hud.setRent(left > 0 ? `따릉이 <b>${mm(left)}</b> 남음` : `따릉이 초과 ${mm(-left)} · <b>₩${fee.toLocaleString('ko-KR')}</b>`);
+    this.d.hud.setRent(left > 0 ? `또롱이 <b>${mm(left)}</b> 남음` : `또롱이 초과 ${mm(-left)} · <b>₩${fee.toLocaleString('ko-KR')}</b>`);
   }
 
   // ------------------------------------------------------------------ officers on foot

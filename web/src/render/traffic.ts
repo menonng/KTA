@@ -100,6 +100,12 @@ export interface CarInst {
   player?: boolean;
   /** Two-wheelers: lean into the turn (radians, + = to the left). */
   lean?: number;
+  /** Height of the wheels' contact (subway stairs and halls; 0 / unset on the street). */
+  y?: number;
+  /** Nose-up pitch (radians) on stairs. */
+  pitch?: number;
+  /** In the subway station (player's vehicle, or one left there). */
+  under?: boolean;
 }
 
 /** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
@@ -124,7 +130,7 @@ export const SEATS: { d: [number, number, number]; p: [number, number, number]; 
   { d: [0, 0.84, -0.22], p: [0, 0, 0] }, // scooter (riders sit astride: no passengers)
   { d: [0, 0.92, -0.26], p: [0, 0, 0] }, // motorbike
   { d: [0, 0.98, -0.3], p: [0, 0, 0] }, // bicycle
-  { d: [0, 0.92, -0.28], p: [0, 0, 0] }, // 따릉이
+  { d: [0, 0.92, -0.28], p: [0, 0, 0] }, // 또롱이
 ];
 const RIDER_RANGE = 45;
 export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2, RIDER_RIDE = 3;
@@ -492,7 +498,7 @@ export class Traffic {
     // midsize 15%, 1-ton truck 9%, compact 9%, small SUV 8.5%, minivan 8%, kei 5%, boxy kei 2%.
     if (r < 0.2) return T.taxi;
     // Two-wheelers: delivery scooters are everywhere in Hongdae; a few motorbikes and bicycles
-    // (the public 따릉이 among them) ride in the outer lanes.
+    // (the public 또롱이 among them) ride in the outer lanes.
     if (r < 0.27) return T.scooter;
     if (r < 0.285) return T.motorbike;
     if (r < 0.3) return this.rand() < 0.5 ? T.ttareungi : T.bicycle;
@@ -941,9 +947,9 @@ export class CarLayer {
       const tm = this.types[ti];
       const k = fill[ti];
       if (k >= tm.cap) return;
-      if (c.lean) this.q.setFromEuler(this.eul.set(0, c.yaw, -c.lean, 'YXZ'));
+      if (c.lean || c.pitch) this.q.setFromEuler(this.eul.set(-(c.pitch ?? 0), c.yaw, -(c.lean ?? 0), 'YXZ'));
       else this.q.setFromAxisAngle(this.up, c.yaw);
-      this.v.set(c.x, 0, c.z);
+      this.v.set(c.x, c.y ?? 0, c.z);
       this.s.setScalar(sc);
       this.m.compose(this.v, this.q, this.s);
       for (const mesh of tm.meshes) mesh.setMatrixAt(k, this.m);

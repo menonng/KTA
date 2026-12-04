@@ -514,7 +514,7 @@ export class People {
   private uniformed: number[] = [];
   private seatT = 0;
   /** The protagonist at the wheel: seat position (hip) and heading; null on foot. */
-  heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number } | null = null;
+  heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number; pitch?: number } | null = null;
   /** The protagonist lying on the ground (wasted). */
   heroDown = false;
   /** Pedestrians knocked down by vehicles: drawn lying where they fell for a while. */

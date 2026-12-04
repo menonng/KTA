@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
+import { ENT, brushedTex } from './entrance';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4;
@@ -43,7 +44,7 @@ const inRect = (r: Rect, x: number, z: number, m = 0) => {
 };
 
 // ------------------------------------------------------------------ textures
-function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, srgb = true, repeat = true) {
+export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, srgb = true, repeat = true) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -54,7 +55,7 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
   t.anisotropy = 8;
   return t;
 }
-function rng(seed: number) {
+export function rng(seed: number) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
@@ -119,6 +120,24 @@ function ceilingTex(emissive: boolean) {
   });
 }
 
+/** Anti-slip stair nosing: grooved dark rubber insert (texture spans 0.3 m along the edge). */
+function nosingTex() {
+  return canvasTex(128, 32, (g) => {
+    const r = rng(17);
+    g.fillStyle = '#5b5e60';
+    g.fillRect(0, 0, 128, 32);
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = 'rgba(28,30,32,0.75)';
+      g.fillRect(0, 3 + i * 5, 128, 2);
+    }
+    for (let i = 0; i < 400; i++) {
+      const c = 70 + r() * 60;
+      g.fillStyle = `rgba(${c},${c},${c + 2},0.35)`;
+      g.fillRect(r() * 128, r() * 32, 2, 1);
+    }
+  });
+}
+
 /** Concrete (track bed, tunnel). */
 function concreteTex(shade: number, seed: number) {
   return canvasTex(256, 256, (g) => {
@@ -142,7 +161,7 @@ function signTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: nu
 const FONT = '"Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 
 // ------------------------------------------------------------------ geometry builder
-class Builder {
+export class Builder {
   pos: number[] = [];
   nrm: number[] = [];
   uv: number[] = [];
@@ -218,8 +237,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   station.platform = { x: plat.cx, z: plat.cz, yaw: plat.yaw };
   station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw };
 
-  // Street stair openings: the stair from its open end to the canopy's far end (4.6 m).
-  const CANOPY = 4.45; // canopy open end (local z -2.25) to its back glass (+2.2)
+  // Street stair openings: the stair from its open end to the portal (entrance.ts walls it).
+  const CANOPY = ENT.OPEN;
   for (const s of spaces.filter((q) => q.kind === EXIT_STAIR)) {
     const [x, z] = toWorld(s, 0, -s.hz + CANOPY / 2);
     station.holes.push({ cx: x, cz: z, yaw: s.yaw, hx: s.hx + 0.02, hz: CANOPY / 2 });
@@ -253,11 +272,11 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     // the track box is unlit in reality: keep it dark behind the screen-door glass
     bed: new THREE.MeshStandardMaterial({ map: tex.bed, color: 0x4a4a4a, roughness: 0.95 }),
     tunnel: new THREE.MeshStandardMaterial({ map: tex.tunnel, color: 0x3c3c3c, roughness: 0.9 }),
-    steel: new THREE.MeshStandardMaterial({ color: 0xc4c8cb, roughness: 0.3, metalness: 0.8 }),
+    steel: new THREE.MeshStandardMaterial({ map: brushedTex(), roughness: 0.3, metalness: 0.85 }),
     rail: new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.9 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }),
     tactile: new THREE.MeshStandardMaterial({ color: 0xd8b21c, roughness: 0.7 }),
-    nosing: new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.7 }),
+    nosing: new THREE.MeshStandardMaterial({ map: nosingTex(), roughness: 0.8 }),
     glass: new THREE.MeshStandardMaterial({ color: 0xa8c4c0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
     green: new THREE.MeshStandardMaterial({ color: LINE2, roughness: 0.5 }),
     screen: new THREE.MeshStandardMaterial({ color: 0x0e1a26, emissive: new THREE.Color(0.18, 0.42, 0.75), emissiveIntensity: 1.2, roughness: 0.2 }),
@@ -284,7 +303,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         const [x, z] = toWorld(s, 0, lz);
         fm.box(x, yt - h / 2, z, s.yaw, s.hx * 2 - 0.02, h + 0.01, run + 0.01, tile);
         const [nx, nz] = toWorld(s, 0, lz + (rise > 0 ? -run / 2 + 0.04 : run / 2 - 0.04));
-        B.nosing.box(nx, yt + 0.003, nz, s.yaw, s.hx * 2 - 0.1, 0.008, 0.06);
+        B.nosing.box(nx, yt + 0.003, nz, s.yaw, s.hx * 2 - 0.1, 0.008, 0.05, 0.3);
       }
       // sloped soffit under the flight (seen from the platform below the concourse well)
       {
@@ -331,8 +350,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       if (s.level === 1 && inWell(mx, mz)) continue; // platform ceiling open to the wells
       let ya = floorAt(s, lz0) + s.clear, yb = floorAt(s, lz0 + dzc) + s.clear;
       if (s.kind === EXIT_STAIR) {
-        ya = Math.min(ya, -0.03);
-        yb = Math.min(yb, -0.03);
+        ya = Math.min(ya, ENT.SOFFIT);
+        yb = Math.min(yb, ENT.SOFFIT);
       }
       const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)];
       const P = [[c[0][0], ya, c[0][1]], [c[1][0], ya, c[1][1]], [c[2][0], yb, c[2][1]], [c[3][0], yb, c[3][1]]];
@@ -354,7 +373,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const wallTop = (x: number, z: number, floor: number, clear: number, level: number) => {
     let top = floor + clear;
     if (level === 1) top = Math.min(top, Y_CONCOURSE); // platform stairs: the well's balustrade takes over above
-    if (level === 0 && top > -0.03) top = station.holes.some((h) => inRect(h, x, z, 0.3)) ? 0 : -0.03;
+    if (level === 0 && top > ENT.SOFFIT) top = station.holes.some((h) => inRect(h, x, z, 0.02)) ? 0 : ENT.SOFFIT;
     return Math.max(top, floor + 0.05);
   };
   for (let i = 0; i < W.length; i += 8) {
@@ -366,6 +385,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     for (let k = 0; k < n; k++) {
       const t0 = k / n, t1 = (k + 1) / n;
       const a = [x0 + (x1 - x0) * t0, z0 + (z1 - z0) * t0], b = [x0 + (x1 - x0) * t1, z0 + (z1 - z0) * t1];
+      // In a street opening the granite parapet faces (entrance.ts) are the walls.
+      if (level === 0 && station.holes.some((h) => inRect(h, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.02))) { u += len / n / tile; continue; }
       // ramps (stairs): start the wall below the step corners
       const drop = Math.abs(f1 - f0) > 0.01 ? 0.3 : 0;
       const fa = f0 + (f1 - f0) * t0 - drop, fb = f0 + (f1 - f0) * t1 - drop;

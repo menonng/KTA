@@ -5,7 +5,8 @@ import wasmUrl from './wasm/kta_wasm_bg.wasm?url';
 import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.subset.woff2?url';
 import { Input } from './platform/input';
 import { Environment } from './render/environment';
-import { buildEntrances, buildWorld, setGroundHoles, setShopPlans } from './render/world';
+import { buildWorld, setGroundHoles, setShopPlans } from './render/world';
+import { buildEntrances } from './render/entrance';
 import { buildStation } from './render/station';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
@@ -44,7 +45,7 @@ async function boot() {
   const font = new FontFace('Pretendard', `url(${fontUrl})`, { weight: '700' });
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
-    fetch('data/hongdae.bin').then((r) => r.arrayBuffer()),
+    fetch(`data/${params.get('map') ?? 'hongdae'}.bin`).then((r) => r.arrayBuffer()),
     fetch('data/hongdae.signs.json').then((r) => r.json() as Promise<SignAtlas>),
     font.load().then((f) => document.fonts.add(f)),
   ]);
@@ -73,7 +74,7 @@ async function boot() {
   const carModelsP = loadCarModels(renderer, env.night);
   const tex = await loadTextures(renderer);
   const world = buildWorld(game, memory, scene, env.night, tex, { uTop: env.uniforms.uTop, uHorizon: env.uniforms.uHorizon });
-  const entrances = buildEntrances(game, scene);
+  const entrances = buildEntrances(game, scene, env.night);
   // Hongik Univ. station under the street: drawn from the core's layout, entered by the canopies.
   const station = buildStation(game, scene);
   setGroundHoles(station.holes);
@@ -382,6 +383,16 @@ async function boot() {
       return ok;
     },
     /** Debug: the station alone seen from above (data URL). */
+    /** Debug: render the whole scene from an arbitrary eye (no post pass). */
+    shot: (ex: number, ey: number, ez: number, tx: number, ty: number, tz: number, fov = 60) => {
+      const cam = new THREE.PerspectiveCamera(fov, renderer.domElement.width / renderer.domElement.height, 0.1, 2000);
+      cam.position.set(ex, ey, ez);
+      cam.lookAt(tx, ty, tz);
+      renderer.setRenderTarget(null);
+      renderer.clear();
+      renderer.render(scene, cam);
+      return renderer.domElement.toDataURL();
+    },
     stationTop: (size = 140, dx = 0, dz = 0) => {
       const P = station.platform;
       if (!P) return '';

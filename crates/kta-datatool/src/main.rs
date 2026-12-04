@@ -5,7 +5,7 @@
 //! Usage: kta-datatool <input.osm> <out_dir> <name> [signreq_dir] [gis.tsv] [trees.tsv]
 
 use kta_core::data::{self, kind, node, road, species, stop, Building, Entrance, MapData, Node, Road, Sign, Station, Stop, Tree};
-use kta_core::geom::{clean_polygon, closest_on_segment, signed_area, P2};
+use kta_core::geom::{clean_polygon, closest_on_segment, point_in_polygon, signed_area, P2};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -661,11 +661,118 @@ fn main() {
         }
         best.1
     };
-    let mut entrances = Vec::new();
-    for (lat, lon, no) in &entrance_nodes {
-        let p = pr.p(*lat, *lon);
-        if inside(p) {
-            entrances.push(Entrance { x: p[0], z: p[1], yaw: nearest_road_dir(p), exit_no: *no });
+    // The OSM node marks the top step. The opening (stair plus parapets) runs along the road,
+    // down towards the station (at the origin), and is slid sideways or along until it is clear
+    // of buildings, carriageways and the other openings, with room to walk up to its open end.
+    let mut entrances: Vec<Entrance> = Vec::new();
+    {
+        use kta_core::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_WALL};
+        let (hw, hl) = (ENT_HALF_W + ENT_WALL + 0.15, ENT_OPEN_LEN * 0.5 + ENT_WALL + 0.15);
+        let car_road = |k: u8| !matches!(k & !data::ONEWAY, data::road::PEDESTRIAN | data::road::FOOTWAY);
+        for (lat, lon, no) in &entrance_nodes {
+            let p = pr.p(*lat, *lon);
+            if !inside(p) {
+                continue;
+            }
+            let near_b: Vec<&Vec<P2>> = buildings
+                .iter()
+                .filter(|b| b.pts.iter().any(|q| (q[0] - p[0]).abs() < 30.0 && (q[1] - p[1]).abs() < 30.0))
+                .map(|b| &b.pts)
+                .collect();
+            let near_r: Vec<(P2, P2, f32)> = roads
+                .iter()
+                .filter(|r| car_road(r.kind))
+                .flat_map(|r| r.pts.windows(2).map(move |w| (w[0], w[1], r.width * 0.5 + 0.35)))
+                .filter(|(a, b, _)| kta_core::geom::dist2(p, closest_on_segment(p, *a, *b).0) < 40.0 * 40.0)
+                .collect();
+            let blocked = |q: P2| near_b.iter().any(|b| point_in_polygon(q, b));
+            let on_road = |q: P2| near_r.iter().any(|(a, b, w)| kta_core::geom::dist2(q, closest_on_segment(q, *a, *b).0) < w * w);
+            let d = nearest_road_dir(p);
+            if std::env::var("KTA_ENT_DEBUG").is_ok() {
+                let (sn, cs) = d.sin_cos();
+                for (nm, r) in [("+x", [cs, -sn]), ("-x", [-cs, sn])] {
+                    let mut t = 0.0f32;
+                    let (mut tb, mut tr) = (f32::NAN, f32::NAN);
+                    while t < 25.0 {
+                        let q = [p[0] + r[0] * t, p[1] + r[1] * t];
+                        if tb.is_nan() && blocked(q) { tb = t; }
+                        if tr.is_nan() && on_road(q) { tr = t; }
+                        t += 0.1;
+                    }
+                    eprintln!("  exit {} side {}: building at {:.1} m, carriageway at {:.1} m", no, nm, tb, tr);
+                }
+                for r in roads.iter().filter(|r| r.pts.windows(2).any(|w| kta_core::geom::dist2(p, closest_on_segment(p, w[0], w[1]).0) < 15.0 * 15.0)) {
+                    eprintln!("  road kind {} width {:.1} name {}", r.kind, r.width, r.name);
+                }
+            }
+            let mut best = (f32::MAX, Entrance { x: p[0], z: p[1], yaw: d, exit_no: *no });
+            // Close by first; a wider search only where the pavement there is taken.
+            for range in [9.0f32, 16.0] {
+                if best.0 < 20.0 {
+                    break;
+                }
+                for flip in [0.0f32, std::f32::consts::PI] {
+                    let yaw = d + flip;
+                    let (sn, cs) = yaw.sin_cos();
+                    let (f, r) = ([sn, cs], [cs, -sn]);
+                    for si in -(range * 4.0) as i32..=(range * 4.0) as i32 {
+                        let side = si as f32 * 0.25;
+                        for along in (0..=(range as i32 * 2)).map(|k| if k % 2 == 0 { k as f32 * 0.5 } else { -(k as f32 + 1.0) * 0.5 }) {
+                            let c = [p[0] + f[0] * (hl - 0.15 + along) + r[0] * side, p[1] + f[1] * (hl - 0.15 + along) + r[1] * side];
+                            let at = |lx: f32, lz: f32| [c[0] + r[0] * lx + f[0] * lz, c[1] + r[1] * lx + f[1] * lz];
+                            // Towards the station: the passage below heads that way.
+                            let mut cost = side.abs() + along.abs() * 0.6 + if f[0] * -c[0] + f[1] * -c[1] < 0.0 { 1.5 } else { 0.0 };
+                            let mut lz = -hl;
+                            while lz <= hl + 1e-3 {
+                                let mut lx = -hw;
+                                while lx <= hw + 1e-3 {
+                                    let q = at(lx, lz);
+                                    if blocked(q) || on_road(q) {
+                                        cost += 25.0;
+                                    }
+                                    lx += hw / 3.0;
+                                }
+                                lz += 0.5;
+                            }
+                            // An apron before the open end to walk in from.
+                            for lx in [-1.0f32, 0.0, 1.0] {
+                                for lz in [-hl - 0.7, -hl - 1.5] {
+                                    let q = at(lx * ENT_HALF_W, lz);
+                                    if blocked(q) {
+                                        cost += 8.0;
+                                    }
+                                    if on_road(q) {
+                                        cost += 3.0;
+                                    }
+                                }
+                            }
+                            for o in &entrances {
+                                if kta_core::geom::dist2(c, [o.x, o.z]) < (2.0 * hl + 1.0).powi(2) {
+                                    cost += 40.0;
+                                }
+                            }
+                            if cost < best.0 {
+                                best = (cost, Entrance { x: c[0], z: c[1], yaw, exit_no: *no });
+                            }
+                        }
+                    }
+                }
+            }
+            {
+                let e = &best.1;
+                let (sn, cs) = e.yaw.sin_cos();
+                let (mut nb, mut nr) = (0, 0);
+                for i in 0..=12 {
+                    for j in 0..=6 {
+                        let (lx, lz) = (-hw + j as f32 * hw / 3.0, -hl + i as f32 * hl / 6.0);
+                        let q = [e.x + cs * lx + sn * lz, e.z - sn * lx + cs * lz];
+                        nb += blocked(q) as u32;
+                        nr += on_road(q) as u32;
+                    }
+                }
+                eprintln!("entrance {} at ({:.1}, {:.1}) cost {:.1} moved {:.1} m, samples in buildings {} on carriageway {}", no, e.x, e.z, best.0, kta_core::geom::dist2([e.x, e.z], p).sqrt(), nb, nr);
+            }
+            entrances.push(best.1);
         }
     }
 
@@ -1339,9 +1446,26 @@ fn main() {
         }
         let (fx, fz) = (e.yaw.sin(), e.yaw.cos());
         let li = push_label(&mut labels, Label { kind: "exit", cat: "exit".into(), brand: e.exit_no.to_string(), fg: "", bg: "", w: 1.9, h: 0.6, seed: e.exit_no as u64, floor: 0, tenants: vec![] });
-        signs.push(Sign { x: e.x - fx * 2.33, y: 3.2, z: e.z - fz * 2.33, yaw: e.yaw + std::f32::consts::PI, w: 1.9, h: 0.6, label: li, vertical: false, mount: 0 });
+        // On the canopy's front fascia (see web/src/render/entrance.ts).
+        let o = kta_core::subway::ENT_OPEN_LEN * 0.5 + 0.9;
+        signs.push(Sign { x: e.x - fx * o, y: 3.06, z: e.z - fz * o, yaw: e.yaw + std::f32::consts::PI, w: 1.9, h: 0.6, label: li, vertical: false, mount: 0 });
     }
 
+    // Nothing else stands in a stair opening or on its parapets (A-boards, shop signs that
+    // stick out from a wall close by).
+    {
+        use kta_core::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_WALL};
+        let before = signs.len();
+        signs.retain(|g| {
+            labels[g.label as usize].kind == "exit"
+                || !entrances.iter().any(|e| {
+                    let (sn, cs) = e.yaw.sin_cos();
+                    let (dx, dz) = (g.x - e.x, g.z - e.z);
+                    (dx * cs - dz * sn).abs() < ENT_HALF_W + ENT_WALL + 0.4 && (dx * sn + dz * cs).abs() < ENT_OPEN_LEN * 0.5 + ENT_WALL + 0.4
+                })
+        });
+        eprintln!("signs dropped from subway openings: {}", before - signs.len());
+    }
     // ---- Signs must not overlap on a facade: keep the first placed (real shops, then the
     // density pass) and drop later signs whose rectangles collide on the same wall plane.
     {

@@ -81,7 +81,7 @@ export class Hud {
     this.stars.classList.toggle('flash', flash && n > 0);
   }
 
-  /** 따릉이 rental line under the health bar (null hides it). */
+  /** 또롱이 rental line under the health bar (null hides it). */
   setRent(html: string | null) {
     if (this.rent.dataset.v === (html ?? '')) return;
     this.rent.dataset.v = html ?? '';

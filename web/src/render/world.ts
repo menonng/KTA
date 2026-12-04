@@ -4,7 +4,6 @@
 
 import { SURFACE } from './surface';
 import * as THREE from 'three';
-import { glass as glazing, weather } from './weathering';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { TextureSet } from './textures';
 
@@ -1185,33 +1184,3 @@ function buildSkylineFiller(night: { value: number }): THREE.InstancedMesh {
   return inst;
 }
 
-/** Subway entrance canopies (instanced) — returns sign descriptors to add. */
-export function buildEntrances(game: Game, scene: THREE.Scene): { x: number; z: number; yaw: number; no: number }[] {
-  const e = game.entrances();
-  const list: { x: number; z: number; yaw: number; no: number }[] = [];
-  for (let i = 0; i < e.length; i += 4) list.push({ x: e[i], z: e[i + 1], yaw: e[i + 2], no: e[i + 3] });
-  const steel = weather(new THREE.MeshStandardMaterial({ color: 0xb8bfc4, roughness: 0.45, metalness: 0.4 }), 0.7, 'canopy');
-  const glass = glazing({ key: 'canopy', tint: 0x52625f });
-  const parts: { geo: THREE.BufferGeometry; mat: THREE.Material; shadow: boolean }[] = [
-    { geo: new THREE.BoxGeometry(2.9, 0.14, 4.7).translate(0, 2.75, 0), mat: steel, shadow: true },
-    { geo: new THREE.BoxGeometry(0.1, 2.7, 0.1).translate(1.38, 1.35, -2.25), mat: steel, shadow: true },
-    { geo: new THREE.BoxGeometry(0.1, 2.7, 0.1).translate(-1.38, 1.35, -2.25), mat: steel, shadow: true },
-    { geo: new THREE.BoxGeometry(0.06, 2.6, 4.4).translate(1.38, 1.35, 0), mat: glass, shadow: false },
-    { geo: new THREE.BoxGeometry(0.06, 2.6, 4.4).translate(-1.38, 1.35, 0), mat: glass, shadow: false },
-    { geo: new THREE.BoxGeometry(2.8, 2.6, 0.06).translate(0, 1.35, 2.2), mat: glass, shadow: false },
-  ];
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  for (const p of parts) {
-    const inst = new THREE.InstancedMesh(p.geo, p.mat, list.length);
-    list.forEach((en, i) => {
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), en.yaw);
-      m.compose(new THREE.Vector3(en.x, 0, en.z), q, new THREE.Vector3(1, 1, 1));
-      inst.setMatrixAt(i, m);
-    });
-    inst.castShadow = p.shadow;
-    inst.receiveShadow = true;
-    scene.add(inst);
-  }
-  return list;
-}

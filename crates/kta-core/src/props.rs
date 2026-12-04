@@ -6,6 +6,7 @@
 use crate::data::{kind, road, MapData, ONEWAY};
 use crate::geom::{centroid, closest_on_segment, point_in_polygon, signed_area, P2};
 use std::collections::HashMap;
+use crate::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
 
 pub const CELL: f32 = 128.0;
 
@@ -497,15 +498,40 @@ impl Props {
         p.place_streets(&mut ctx);
         p.place_trees(&mut ctx);
         p.place_stops(&mut ctx);
-        // Subway entrance canopies: glass sides and back are solid (the open end leads down).
+        // Subway entrances: nothing may stand in a stair opening or on its parapets.
+        let ents: Vec<(P2, f32)> = m.entrances.iter().map(|e| ([e.x, e.z], e.yaw)).collect();
+        let in_ent = |q: P2, pad: f32| {
+            ents.iter().any(|(c, yaw)| {
+                let (sn, cs) = yaw.sin_cos();
+                let d = [q[0] - c[0], q[1] - c[1]];
+                let lx = d[0] * cs - d[1] * sn;
+                let lz = d[0] * sn + d[1] * cs;
+                lx.abs() < ENT_HALF_W + ENT_WALL + pad && lz.abs() < ENT_OPEN_LEN * 0.5 + ENT_WALL + pad
+            })
+        };
+        if !ents.is_empty() {
+            for v in p.cells.values_mut() {
+                v.retain(|pr| !in_ent([pr.pos[0], pr.pos[2]], 0.5));
+            }
+            for v in p.insts.values_mut() {
+                v.retain(|i| !in_ent([i[1], i[3]], 0.9));
+            }
+            p.obstacles.retain(|(q, _)| !in_ent([(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5], 0.8));
+            let parked: Vec<f32> = p.parked.chunks(5).filter(|c| !in_ent([c[0], c[1]], 1.6)).flatten().copied().collect();
+            p.parked = parked;
+        }
+        // Parapet walls on both sides and across the portal end; the open end leads down.
         for e in &m.entrances {
             let (sn, cs) = e.yaw.sin_cos();
             let ax = [cs, -sn];
             let az = [sn, cs];
-            for sx in [-1.38f32, 1.38] {
-                p.obstacle([e.x + ax[0] * sx, e.z + ax[1] * sx], e.yaw, 0.05, 2.25, 2.7);
+            let hz = ENT_OPEN_LEN * 0.5;
+            for sx in [-1.0f32, 1.0] {
+                let o = sx * (ENT_HALF_W + ENT_WALL * 0.5);
+                p.obstacle([e.x + ax[0] * o, e.z + ax[1] * o], e.yaw, ENT_WALL * 0.5, hz, ENT_PARAPET);
             }
-            p.obstacle([e.x + az[0] * 2.2, e.z + az[1] * 2.2], e.yaw, 1.4, 0.05, 2.7);
+            let o = hz + ENT_WALL * 0.5;
+            p.obstacle([e.x + az[0] * o, e.z + az[1] * o], e.yaw, ENT_HALF_W + ENT_WALL, ENT_WALL * 0.5, ENT_PARAPET);
         }
         p.prim_count = p.cells.values().map(|v| v.len()).sum();
         p

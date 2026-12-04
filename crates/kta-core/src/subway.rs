@@ -24,6 +24,16 @@ pub const PLAT_STAIR: u8 = 4;
 
 /// Floor levels (m): street 0, concourse, platform.
 pub const Y_CONCOURSE: f32 = -5.6;
+/// Street entrance: the stair opening in the pavement, from its open end (the top step) to the
+/// portal where the stair passes under the slab. The entrance point is the opening's centre.
+pub const ENT_OPEN_LEN: f32 = 6.4;
+/// Clear half width of a street stair (3.0 m between the parapet walls).
+pub const ENT_HALF_W: f32 = 1.5;
+/// Granite parapet walls round the opening: thickness and height above the pavement.
+pub const ENT_WALL: f32 = 0.3;
+pub const ENT_PARAPET: f32 = 1.05;
+/// Soffit of the slab at the portal (2.6 m headroom over the step below it).
+pub const ENT_SOFFIT: f32 = -0.55;
 pub const Y_PLATFORM: f32 = -11.8;
 /// Clear height of the concourse and passages, platform hall.
 pub const H_CONCOURSE: f32 = 3.1;
@@ -155,9 +165,9 @@ impl Underground {
             let az = [sn, cs];
             let depth = -Y_CONCOURSE;
             let run = depth * 2.0;
-            let top = [e.x - az[0] * 2.25, e.z - az[1] * 2.25];
+            let top = [e.x - az[0] * ENT_OPEN_LEN * 0.5, e.z - az[1] * ENT_OPEN_LEN * 0.5];
             let sc = [top[0] + az[0] * run * 0.5, top[1] + az[1] * run * 0.5];
-            u.spaces.push(Space { c: sc, yaw: e.yaw, hx: 1.3, hz: run * 0.5, y0: 0.0, y1: Y_CONCOURSE, clear: 3.0, kind: EXIT_STAIR, level: 0, open_start: true });
+            u.spaces.push(Space { c: sc, yaw: e.yaw, hx: ENT_HALF_W, hz: run * 0.5, y0: 0.0, y1: Y_CONCOURSE, clear: 3.0, kind: EXIT_STAIR, level: 0, open_start: true });
             let bottom = [top[0] + az[0] * run, top[1] + az[1] * run];
             let land_end = [bottom[0] + az[0] * 3.0, bottom[1] + az[1] * 3.0];
             u.spaces.push(rect_between(bottom, land_end, 1.8, Y_CONCOURSE, CORRIDOR, 0, 0.3));
@@ -371,10 +381,10 @@ mod tests {
     fn stair_leads_down_to_the_concourse() {
         let u = Underground::new(&map());
         // Top of the street stair: just inside the open end.
-        let top = [30.0, 40.0 - 2.2];
+        let top = [30.0, 40.0 - ENT_OPEN_LEN * 0.5 + 0.05];
         assert!(u.stair_entry(top).unwrap() > -0.1);
         // Halfway down.
-        let mid = [30.0, 40.0 - 2.25 + 5.6];
+        let mid = [30.0, 40.0 - ENT_OPEN_LEN * 0.5 + 5.6];
         let f = u.floor(mid, -2.8).unwrap();
         assert!((f + 2.8).abs() < 0.2, "{f}");
         // The concourse floor at the station centre.
