@@ -189,7 +189,7 @@ async function boot() {
   game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
 
   const hud = new Hud(document.getElementById('hud')!, atlas.attribution);
-  // Where the player comes to after 황천행 (a hospital by exit 3) and 검거 (a 지구대 by exit 7).
+  // Where the player comes to after wasted (a hospital by exit 3) and busted (a 지구대 by exit 7).
   const near = (no: number, d: number) => {
     const e = entrances.find((q) => q.no === no) ?? spawnAt;
     return { x: e.x + Math.cos(e.yaw) * d, z: e.z - Math.sin(e.yaw) * d };

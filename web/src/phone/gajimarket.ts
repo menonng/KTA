@@ -90,8 +90,8 @@ const CAT_ICON: Record<Cat, string> = {
   free: '<path d="M5 10h14v10H5zM4 7h16v3H4zM12 7v13M12 7c-2-3-5-3-5-1s3 1 5 1zM12 7c2-3 5-3 5-1s-3 1-5 1z"/>',
 };
 const CAT_BG: Record<Cat, string> = {
-  digital: '#3355BB', furniture: '#a0723c', clothes: '#4b4f57', books: '#39C5BB', bike: '#55BB44',
-  music: '#660099', ticket: '#FF7E00', plant: '#3f8f35', home: '#7d8590', free: '#FF0045',
+  digital: '#4a6cf7', furniture: '#b07a46', clothes: '#5a5f6b', books: '#2bb3a8', bike: '#3fae5a',
+  music: '#8b5cf6', ticket: '#f59e0b', plant: '#4d9a3f', home: '#7d8590', free: '#f43f5e',
 };
 const thumb = (c: Cat, big = false) =>
   `<span class="gm-thumb${big ? ' big' : ''}" style="background:${CAT_BG[c]}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${CAT_ICON[c]}</svg></span>`;
@@ -113,7 +113,7 @@ export class GajiMarket implements PhoneApp {
   id = 'gaji';
   name = '가지마켓';
   icon = EGGPLANT;
-  color = '#660099';
+  color = 'linear-gradient(160deg, #9b5cf0, #5a24a8)';
   private list: Listing[] = [];
   private el: HTMLElement | null = null;
   private view: { k: 'home' } | { k: 'item'; id: number } | { k: 'chat'; id: number } | { k: 'mine' } = { k: 'home' };
@@ -284,7 +284,7 @@ export class GajiMarket implements PhoneApp {
   private itemHtml(l: Listing) {
     const d = Math.hypot(l.x - this.px, l.z - this.pz);
     const tw = Math.max(4, Math.min(100, ((l.temp - 20) / 30) * 100));
-    const tc = l.temp >= 45 ? '#FF7E00' : l.temp >= 37 ? '#55BB44' : l.temp >= 33 ? '#39C5BB' : '#3355BB';
+    const tc = l.temp >= 45 ? '#f97316' : l.temp >= 37 ? '#22a55a' : l.temp >= 33 ? '#14b8a6' : '#3b82f6';
     return `<header class="gm-head gm-back"><button data-go="home">‹</button><b>${l.wanted ? '삽니다' : '판매글'}</b></header>
       <div class="gm-detail">${thumb(l.cat, true)}
         <div class="gm-seller"><span class="gm-avatar">${l.seller[0]}</span><span><b>${l.seller}</b><small>${dongAt(l.x, l.z)} · ${dist(d)}</small></span>

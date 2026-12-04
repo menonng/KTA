@@ -99,7 +99,7 @@ export class Hud {
   /** Full-screen death / arrest title, or null to clear. */
   overlay(kind: 'wasted' | 'busted' | null, sub = '') {
     this.over.className = `hud-over${kind ? ' on ' + kind : ''}`;
-    (this.over.firstElementChild as HTMLElement).textContent = kind === 'wasted' ? '황천행' : kind === 'busted' ? '검거' : '';
+    (this.over.firstElementChild as HTMLElement).textContent = kind === 'wasted' ? 'wasted' : kind === 'busted' ? 'busted' : '';
     (this.over.lastElementChild as HTMLElement).textContent = sub;
   }
 
@@ -220,7 +220,7 @@ export class Hud {
       c.arc(0, -9, 7, Math.PI, 0);
       c.lineTo(0, 2);
       c.closePath();
-      c.fillStyle = '#660099';
+      c.fillStyle = '#7a3bd1';
       c.strokeStyle = '#ffffff';
       c.lineWidth = 1.5;
       c.fill();

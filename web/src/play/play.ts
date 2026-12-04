@@ -1,5 +1,5 @@
 // Core play systems: taking and driving vehicles, the wanted level (★) with police, health,
-// and the death (황천행) and arrest (검거) screens.
+// and the death (wasted) and arrest (busted) screens.
 //
 //  - F next to a car: get in. A parked car is simply stolen (a crime if someone sees it); a
 //    car in traffic that is slow enough is carjacked (always reported). F again to get out.
@@ -10,7 +10,7 @@
 //    arrest happens when one is stopped beside the player long enough. Stars fade once no
 //    police car has seen the player for a while.
 //  - Health 0..100: cars hitting the player on foot and hard crashes hurt; it regenerates
-//    slowly up to half. At 0: slow motion, grey, "황천행", then the hospital (with a bill).
+//    slowly up to half. At 0: slow motion, grey, "wasted", then the hospital (with a bill).
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { CAR_HALF, SEATS, type CarInst, type CarLayer, type Traffic } from '../render/traffic';

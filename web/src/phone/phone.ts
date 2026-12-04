@@ -46,11 +46,11 @@ export class Phone {
     // Clicks on the phone must not reach the game (pointer lock, camera).
     this.root.addEventListener('mousedown', (e) => e.stopPropagation());
     this.root.addEventListener('click', (e) => e.stopPropagation());
-    this.add({ id: 'map', name: '지도', icon: ICON.map, color: '#3355BB' });
-    this.add({ id: 'call', name: '전화', icon: ICON.phone, color: '#55BB44' });
-    this.add({ id: 'msg', name: '메시지', icon: ICON.msg, color: '#39C5BB' });
-    this.add({ id: 'cam', name: '카메라', icon: ICON.cam, color: '#4a4f57' });
-    this.add({ id: 'set', name: '설정', icon: ICON.set, color: '#6b7078' });
+    this.add({ id: 'map', name: '지도', icon: ICON.map, color: 'linear-gradient(160deg, #3aa0ff, #1660d6)' });
+    this.add({ id: 'call', name: '전화', icon: ICON.phone, color: 'linear-gradient(160deg, #5fdc8a, #1f9d55)' });
+    this.add({ id: 'msg', name: '메시지', icon: ICON.msg, color: 'linear-gradient(160deg, #ff9f7a, #ef5a4f)' });
+    this.add({ id: 'cam', name: '카메라', icon: ICON.cam, color: 'linear-gradient(160deg, #5d616a, #2c2f35)' });
+    this.add({ id: 'set', name: '설정', icon: ICON.set, color: 'linear-gradient(160deg, #b9bec5, #7c828a)' });
   }
 
   /** Register an app (an app with `open` goes first on the home screen). */
