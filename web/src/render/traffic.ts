@@ -25,16 +25,23 @@ export const CAR_HALF: [number, number][] = [
   [0.9, 2.12],
   [0.99, 2.58],
   [0.8, 1.8],
+  // Two-wheelers (JS only: none come from the core's parked list).
+  [0.38, 0.98],
+  [0.4, 1.06],
+  [0.3, 0.9],
+  [0.32, 0.92],
 ];
 
-const T = { sedan: 0, compact: 1, suv: 2, taxi: 3, truck: 4, bus: 5, large: 6, smallsuv: 7, van: 8, boxy: 9 };
+const T = { sedan: 0, compact: 1, suv: 2, taxi: 3, truck: 4, bus: 5, large: 6, smallsuv: 7, van: 8, boxy: 9, scooter: 10, motorbike: 11, bicycle: 12, ttareungi: 13 };
+/** Top speed in traffic for two-wheelers (m/s): delivery scooters keep up, bicycles do not. */
+const TWO_VMAX: Record<number, number> = { 10: 12, 11: 13, 12: 5.5, 13: 4.5 };
 const PARK_RANGE = 175;
 const MAX_MOVING = 72;
 const LIVE_RANGE = 300;
 /** Beyond this distance from the camera cars use the low-detail mesh. */
 const NEAR_RANGE = 42;
 
-interface Lane {
+export interface Lane {
   pts: Float32Array; // x, z
   cum: Float32Array;
   len: number;
@@ -89,10 +96,12 @@ export interface CarInst {
   route?: number;
   /** Driven by the player (the protagonist sits at the wheel; no generated driver). */
   player?: boolean;
+  /** Two-wheelers: lean into the turn (radians, + = to the left). */
+  lean?: number;
 }
 
 /** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
-const WHEEL_R = [0.33, 0.26, 0.37, 0.33, 0.33, 0.5, 0.34, 0.33, 0.36, 0.28];
+const WHEEL_R = [0.33, 0.26, 0.37, 0.33, 0.33, 0.5, 0.34, 0.33, 0.36, 0.28, 0.27, 0.3, 0.34, 0.31];
 
 // ------------------------------------------------------------------ occupants
 /**
@@ -110,9 +119,13 @@ export const SEATS: { d: [number, number, number]; p: [number, number, number]; 
   { d: [0.38, 0.64, 0.1], p: [-0.38, 0.64, 0.1], r: [-0.72, 0.67] }, // small SUV
   { d: [0.4, 0.72, 0.9], p: [-0.4, 0.72, 0.9], r: [-0.1, 0.75] }, // van
   { d: [0.34, 0.6, 0.05], p: [-0.34, 0.6, 0.05], r: [-0.75, 0.63] }, // boxy
+  { d: [0, 0.84, -0.22], p: [0, 0, 0] }, // scooter (riders sit astride: no passengers)
+  { d: [0, 0.92, -0.26], p: [0, 0, 0] }, // motorbike
+  { d: [0, 0.98, -0.3], p: [0, 0, 0] }, // bicycle
+  { d: [0, 0.92, -0.28], p: [0, 0, 0] }, // 따릉이
 ];
 const RIDER_RANGE = 45;
-export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2;
+export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2, RIDER_RIDE = 3;
 
 /**
  * Drivers and passengers of the moving cars near the camera, written as
@@ -137,7 +150,7 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     if (c.player) continue;
     const seed = (c.seed ??= Math.random());
     const st = SEATS[c.t];
-    put(c, st.d[0], st.d[1], st.d[2], seed, RIDER_DRIVE);
+    put(c, st.d[0], st.d[1], st.d[2], seed, c.t >= T.scooter ? RIDER_RIDE : RIDER_DRIVE);
     if (c.t === 5) {
       // City bus: window seats (low floor up front, raised rear section) and a few standing.
       for (let row = 0; row < 9; row++) {
@@ -149,6 +162,7 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
       for (let k = 0; k < 3; k++) if (hh(seed, 80 + k) < 0.5) put(c, (hh(seed, 90 + k) - 0.5) * 0.5, 0.36, 0.9 - k * 0.55, hh(seed, 100 + k), RIDER_STAND);
       continue;
     }
+    if (c.t >= T.scooter) continue;
     const taxi = c.t === 3;
     if (hh(seed, 1) < (taxi ? 0.12 : 0.28)) put(c, st.p[0], st.p[1], st.p[2], hh(seed, 2), RIDER_SIT);
     if (st.r) {
@@ -463,6 +477,11 @@ export class Traffic {
     // (서울시 신규 자동차 등록 정보 2016-2021, 39,324 cars): mid SUV 22%, large sedan 22%,
     // midsize 15%, 1-ton truck 9%, compact 9%, small SUV 8.5%, minivan 8%, kei 5%, boxy kei 2%.
     if (r < 0.2) return T.taxi;
+    // Two-wheelers: delivery scooters are everywhere in Hongdae; a few motorbikes and bicycles
+    // (the public 따릉이 among them) ride in the outer lanes.
+    if (r < 0.27) return T.scooter;
+    if (r < 0.285) return T.motorbike;
+    if (r < 0.3) return this.rand() < 0.5 ? T.ttareungi : T.bicycle;
     const q = this.rand() * 100;
     const W: [number, number][] = [[T.suv, 21.8], [T.large, 21.7], [T.sedan, 14.9], [T.truck, 9.1], [T.compact, 13.7], [T.smallsuv, 8.5], [T.van, 8.2], [T.boxy, 2.1]];
     let acc = 0;
@@ -607,6 +626,7 @@ export class Traffic {
         }
       }
       let vmax = L ? L.vmax : 5.5;
+      if (c.t >= T.scooter) vmax = Math.min(vmax, TWO_VMAX[c.t]);
       // Slow down for the junction curve ahead.
       if (L && L.len - c.s < 18) vmax = Math.min(vmax, 5.5 + (L.len - c.s) * 0.4);
       const vGap = Math.sqrt(Math.max(0, 2 * 4.5 * (gap - 2.2)));
@@ -780,13 +800,15 @@ export class CarLayer {
   private s = new THREE.Vector3(1, 1, 1);
   private col = new THREE.Color();
   private up = new THREE.Vector3(0, 1, 0);
+  private eul = new THREE.Euler();
   private frustum = new THREE.Frustum();
   private pm = new THREE.Matrix4();
   private sphere = new THREE.Sphere();
   visible = 0;
 
-  constructor(night: { value: number }, parkedFlat: Float32Array) {
+  constructor(night: { value: number }, parkedFlat: Float32Array, extra: CarInst[] = []) {
     this.group.matrixAutoUpdate = false;
+    this.parked.push(...extra);
     for (let i = 0; i + 4 < parkedFlat.length; i += 5) {
       const t = parkedFlat[i + 3];
       const route = t === T.bus ? pickRoute(false, (parkedFlat[i + 4] * 0.618) % 1) : undefined;
@@ -796,7 +818,7 @@ export class CarLayer {
     const parts = carParts(night);
     // Two meshes sets per type: index t * 2 (near detail) and t * 2 + 1 (far).
     CAR_TYPES.forEach((name, t) => [parts.get(name)!.near, parts.get(name)!.far].forEach((lodParts, lod) => {
-      const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING);
+      const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4;
       const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [] };
       for (const p of lodParts) {
         const mesh = new THREE.InstancedMesh(p.geo, p.mat, cap);
@@ -901,7 +923,8 @@ export class CarLayer {
       const tm = this.types[ti];
       const k = fill[ti];
       if (k >= tm.cap) return;
-      this.q.setFromAxisAngle(this.up, c.yaw);
+      if (c.lean) this.q.setFromEuler(this.eul.set(0, c.yaw, -c.lean, 'YXZ'));
+      else this.q.setFromAxisAngle(this.up, c.yaw);
       this.v.set(c.x, 0, c.z);
       this.s.set(1, 1, 1);
       this.m.compose(this.v, this.q, this.s);
@@ -910,12 +933,13 @@ export class CarLayer {
       for (const mesh of tm.tinted) mesh.setColorAt(k, this.col);
       if (tm.spin) tm.spin.setX(k, (c.roll ?? 0) / WHEEL_R[c.t]);
       for (const a of tm.route) a.setX(k, c.route ?? 0);
-      this.s.set(hw * 2 + 0.5, 1, hl * 2 + 0.6);
+      const two = c.t >= T.scooter;
+      this.s.set(hw * 2 + (two ? 0.2 : 0.5), 1, hl * 2 + (two ? 0.3 : 0.6));
       this.m.compose(this.v, this.q, this.s);
       this.blob.setMatrixAt(blobs++, this.m);
       if (isMoving && beams < MAX_MOVING) {
         this.v.set(c.x + Math.sin(c.yaw) * hl, 0, c.z + Math.cos(c.yaw) * hl);
-        this.s.set(1, 1, 1);
+        this.s.set(two ? 0.45 : 1, 1, two ? 0.6 : 1);
         this.m.compose(this.v, this.q, this.s);
         this.beam.setMatrixAt(beams++, this.m);
       }

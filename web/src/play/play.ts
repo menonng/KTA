@@ -20,9 +20,13 @@ import { BIT } from '../platform/input';
 
 type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number };
 
-/** Per type (sedan, compact, SUV, taxi, truck, bus, large, small SUV, van, boxy): top speed m/s, acceleration m/s². */
-const TOP = [36, 30, 34, 36, 26, 20, 38, 32, 30, 26];
-const ACC = [5.5, 4.5, 5, 5.5, 3.5, 2.2, 6, 4.8, 4.2, 4];
+/**
+ * Per type (sedan, compact, SUV, taxi, truck, bus, large, small SUV, van, boxy, scooter,
+ * motorbike, bicycle, 따릉이): top speed m/s, acceleration m/s².
+ */
+const TOP = [36, 30, 34, 36, 26, 20, 38, 32, 30, 26, 22, 34, 9, 7];
+const ACC = [5.5, 4.5, 5, 5.5, 3.5, 2.2, 6, 4.8, 4.2, 4, 4.5, 7.5, 2.4, 1.9];
+const TWO = 10;
 const POLICE_COLOR = 0xf2f2f0;
 
 const wrap = (a: number) => {
@@ -139,7 +143,7 @@ export class Play {
       this.d.cars.takeParked(c);
       if (mine) this.left.splice(this.left.indexOf(c), 1);
       // Parked cars from the map are part of the collision grid: drop this one's footprint.
-      else this.d.game.clear_footprint(c.x, c.z, CAR_HALF[c.t][1] + 0.35);
+      else if (c.t < TWO) this.d.game.clear_footprint(c.x, c.z, CAR_HALF[c.t][1] + 0.35);
       if (!mine && this.witnesses(c.x, c.z, cv) >= 2) this.crime(1, '차량 절도 목격됨');
       else if (!mine) this.d.hud.toast('차를 훔쳤습니다', 1500);
     }
@@ -157,7 +161,7 @@ export class Play {
     if (this.left.length > 6) this.d.cars.takeParked(this.left.shift()!);
     const [hw] = CAR_HALF[c.t];
     // Out of the driver's door (left side; Korea drives on the right).
-    const [x, z] = world(c, hw + 0.6, SEATS[c.t].d[2]);
+    const [x, z] = world(c, hw + (c.t >= TWO ? 0.45 : 0.6), SEATS[c.t].d[2]);
     this.car = null;
     this.d.people.heroSeat = null;
     this.d.game.set_driving(false);
@@ -231,13 +235,19 @@ export class Play {
     if (handbrake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 9 * dt);
     c.v = Math.max(-7, Math.min(top, c.v));
     // Steering lock tightens with speed; the handbrake lets the rear step out.
-    const lock = 0.6 / (1 + Math.abs(c.v) / 11);
+    const two = c.t >= TWO;
+    const lock = (two ? 0.75 : 0.6) / (1 + Math.abs(c.v) / (two ? 7 : 11));
     c.steer += (steerIn * lock - c.steer) * Math.min(1, dt * 6);
     const wb = CAR_HALF[c.t][1] * 1.2;
     c.yaw += (c.v * Math.tan(c.steer)) / wb * dt * (handbrake ? 1.6 : 1);
     c.x += Math.sin(c.yaw) * c.v * dt;
     c.z += Math.cos(c.yaw) * c.v * dt;
     c.roll = (c.roll ?? 0) + c.v * dt;
+    // Two-wheelers lean into the turn (lateral acceleration v²·κ against gravity).
+    if (two) {
+      const want = Math.atan((c.v * c.v * Math.tan(c.steer)) / wb / 9.81);
+      c.lean = (c.lean ?? 0) + (Math.max(-0.5, Math.min(0.5, want)) - (c.lean ?? 0)) * Math.min(1, dt * 5);
+    }
   }
 
   // ------------------------------------------------------------------ police
@@ -334,8 +344,11 @@ export class Play {
       }
       game.place_player(c.x, c.z, c.yaw, Math.abs(c.v));
       const st = SEATS[c.t].d;
-      const [sx, sz] = world(c, st[0], st[2]);
-      people.heroSeat = { x: sx, y: st[1], z: sz, yaw: c.yaw };
+      // The rider leans with the bike (about the ground contact line): hip and body origin.
+      const a = -(c.lean ?? 0), ca = Math.cos(a), sa = Math.sin(a);
+      const hx = st[0] * ca - st[1] * sa, hy = st[0] * sa + st[1] * ca;
+      const [sx, sz] = world(c, hx + 0.5 * sa, st[2]);
+      people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5, z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a };
     } else {
       // ---- on foot: cars hitting the player
       for (const o of this.d.traffic.cars as unknown as Car[]) {

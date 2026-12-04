@@ -352,6 +352,8 @@ export function designedSit(body, mode, fps = 30, seconds = 8) {
   const D = Math.PI / 180;
   const Rx = (a) => m3.rot('X', a / D), Ry = (a) => m3.rot('Y', a / D), Rz = (a) => m3.rot('Z', a / D);
   const drive = mode === 'drive';
+  // Astride a two-wheeler: upright, leaning a little forward, hands on the bars, feet down.
+  const ride = mode === 'ride';
   for (let k = 0; k < n; k++) {
     const t = k / fps;
     const ph = (2 * Math.PI * t) / seconds;
@@ -360,17 +362,22 @@ export function designedSit(body, mode, fps = 30, seconds = 8) {
     const W = {};
     const rootOff = [0, SEAT_Y - P('root')[1], 0.02];
     // Reclined against the seat back; the spine curves forward again and the head comes level.
-    W.root = Rx(-14 * D);
+    W.root = Rx((ride ? 10 : -14) * D);
     W.spineLow = m3.mul(W.root, Rx(3 * D));
     W.spineMid = m3.mul(W.spineLow, Rx(2 * D));
     W.chest = m3.mul(W.spineMid, Rx((2 - 1.0 * breath) * D));
     const lookY = drive ? 4 * D * Math.sin(ph * 2 + 0.5) : 22 * D * Math.sin(ph + 1.1) + 8 * D * Math.sin(3 * ph);
-    W.neck = m3.mul(Ry(lookY * 0.4), Rx(5 * D));
-    W.head = m3.mul(Ry(lookY), Rx(4 * D));
+    W.neck = m3.mul(Ry(lookY * 0.4), Rx((ride ? -6 : 5) * D));
+    W.head = m3.mul(Ry(lookY), Rx((ride ? -8 : 4) * D));
     for (const [s, side] of [['L', 1], ['R', -1]]) {
       W[`clavicle.${s}`] = m3.mul(W.chest, Rz(-side * (drive ? 2 : 6) * D));
       let ua, la, wr;
-      if (drive) {
+      if (ride) {
+        // Hands on handlebar grips ~0.3 m apart each side, ahead of and below the shoulders.
+        ua = v3.norm([side * 0.22, -0.6, 0.76]);
+        la = v3.norm([side * 0.04 + steer, -0.25, 0.97]);
+        wr = v3.norm([side * 0.02, -0.3, 0.95]);
+      } else if (drive) {
         // Hands at ten to two on a wheel ~0.45 m ahead of the chest; steering turns the forearms.
         ua = v3.norm([side * 0.12, -0.62, 0.78]);
         la = v3.norm([-side * 0.32 + steer, 0.22, 0.92]);
@@ -384,11 +391,11 @@ export function designedSit(body, mode, fps = 30, seconds = 8) {
       W[`lowerarm.${s}`] = rotFromTo(restDir(`lowerarm.${s}`), la);
       W[`wrist.${s}`] = rotFromTo(restDir(`wrist.${s}`), wr);
       // Thighs along the seat cushion, shins down to the floor (driver: forward to the pedals).
-      const th = v3.norm([side * (drive ? 0.1 : 0.14), 0.1, 1]);
-      const sh = drive ? v3.norm([side * 0.03, -0.72, 0.69]) : v3.norm([side * 0.06, -0.94, 0.3]);
+      const th = ride ? v3.norm([side * 0.12, -0.62, 0.78]) : v3.norm([side * (drive ? 0.1 : 0.14), 0.1, 1]);
+      const sh = ride ? v3.norm([side * 0.03, -0.97, -0.12]) : drive ? v3.norm([side * 0.03, -0.72, 0.69]) : v3.norm([side * 0.06, -0.94, 0.3]);
       W[`upperleg.${s}`] = rotFromTo(restDir(`upperleg.${s}`), th);
       W[`lowerleg.${s}`] = rotFromTo(restDir(`lowerleg.${s}`), sh);
-      W[`foot.${s}`] = m3.mul(Ry(side * 8 * D), Rx((drive ? -28 : -8) * D));
+      W[`foot.${s}`] = m3.mul(Ry(side * 8 * D), Rx((drive ? -28 : ride ? 0 : -8) * D));
     }
     const o = k * stride;
     out[o] = rootOff[0];

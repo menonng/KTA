@@ -60,7 +60,7 @@ cam.updateProjectionMatrix();
 only.forEach((ti, i) => {
   const t = CAR_TYPES[ti];
   groups.forEach((g, j) => (g.visible = j === ti));
-  const big = t === 'bus' ? 2.3 : t === 'truck' ? 1.25 : 1;
+  const big = t === 'bus' ? 2.3 : t === 'truck' ? 1.25 : ti >= 10 ? 0.5 : 1;
   views.forEach(([yaw, pitch], v) => {
     const d = (only.length > 3 ? 7.2 : only.length > 1 ? 5.2 : 6.5) * big;
     cam.position.set(Math.sin(yaw) * d * Math.cos(pitch), 0.9 + Math.sin(pitch) * d, Math.cos(yaw) * d * Math.cos(pitch));

@@ -17,7 +17,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { loadVehicleModels, type VehicleModels } from './vehicleModels';
 
 /** Order matches CAR_HALF in props.rs / traffic.ts (indices are stored in the map data). */
-export const CAR_TYPES = ['sedan', 'compact', 'suv', 'taxi', 'truck', 'bus', 'large', 'smallsuv', 'van', 'boxy'] as const;
+export const CAR_TYPES = ['sedan', 'compact', 'suv', 'taxi', 'truck', 'bus', 'large', 'smallsuv', 'van', 'boxy', 'scooter', 'motorbike', 'bicycle', 'ttareungi'] as const;
+/** Two-wheelers (types 10..13): scooter with a delivery box, 125-cc street bike, bicycle, 따릉이. */
+export const TWO_WHEEL = 10;
 export type CarType = (typeof CAR_TYPES)[number];
 
 export interface CarPart {
@@ -603,6 +605,143 @@ function bus() {
   return { paint, glass, trim, lights };
 }
 
+// ---------------------------------------------------------------- two-wheelers
+/** Cylinder from a to b (frame tubes, forks, bars). */
+function tube(a: V, b: V, r: number, seg = 6): THREE.BufferGeometry {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const len = d.length();
+  const g = new THREE.CylinderGeometry(r, r, len, q(seg, 4), 1, true);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  return g;
+}
+
+/** A spinning two-wheeler wheel in the y-z plane: tyre, rim, spokes (bicycles) or a cast disc. */
+function bikeWheel(z: number, r: number, tw: number, spoked: boolean, trim: THREE.BufferGeometry[]) {
+  hub(colored(new THREE.TorusGeometry(r - tw * 0.5, tw * 0.5, q(6, 4), q(22, 10)).rotateY(Math.PI / 2).translate(0, r, z), 0x141414), r, z);
+  hub(colored(new THREE.TorusGeometry(r - tw * 1.05, tw * 0.18, 4, q(20, 8)).rotateY(Math.PI / 2).translate(0, r, z), 0x9ea3a8), r, z);
+  if (LOW) return;
+  if (spoked) {
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      hub(colored(tube([0, r, z], [0, r + Math.cos(a) * (r - tw), z + Math.sin(a) * (r - tw)], 0.0035, 3), 0xb9bdc2), r, z);
+    }
+  } else {
+    // Cast wheel: five thick spokes and a dark disc behind.
+    hub(colored(new THREE.CylinderGeometry(r - tw * 1.1, r - tw * 1.1, 0.012, q(16, 8)).rotateZ(Math.PI / 2).translate(0, r, z), 0x2a2c2f), r, z);
+    for (let k = 0; k < 5; k++) {
+      const sp = new THREE.BoxGeometry(0.03, (r - tw) * 0.95, 0.03);
+      sp.translate(0, (r - tw) * 0.48, 0);
+      sp.rotateX((k / 5) * Math.PI * 2);
+      sp.translate(0, r, z);
+      hub(colored(sp, 0x4a4d52), r, z);
+    }
+  }
+  hub(colored(new THREE.CylinderGeometry(0.03, 0.03, tw * 1.6, 8).rotateZ(Math.PI / 2).translate(0, r, z), 0x7c8086), r, z);
+}
+
+function twoWheeler(t: CarType) {
+  const paint: THREE.BufferGeometry[] = [];
+  const glass: THREE.BufferGeometry[] = [];
+  const trim: THREE.BufferGeometry[] = [];
+  const lights: THREE.BufferGeometry[] = [];
+  const dark = 0x1b1c1e, metal = 0xa9adb2;
+  if (t === 'scooter') {
+    // 125-cc scooter as used for delivery (배달 오토바이): apron, floorboard, seat cowl, top box.
+    const r = 0.27, zf = 0.66, zr = -0.62;
+    bikeWheel(zf, r, 0.11, false, trim);
+    bikeWheel(zr, r, 0.12, false, trim);
+    paint.push(box(0, 0.68, 0.44, 0.4, 0.64, 0.12, -0.22));
+    paint.push(box(0, 1.0, 0.53, 0.34, 0.22, 0.24, -0.35));
+    paint.push(box(0, r * 2 + 0.03, zf + 0.02, 0.14, 0.04, 0.36, 0.1));
+    trim.push(colored(box(0, 0.36, 0.02, 0.32, 0.07, 0.62), dark));
+    paint.push(box(0, 0.6, -0.42, 0.36, 0.34, 0.78));
+    trim.push(colored(box(0, 0.8, -0.3, 0.3, 0.08, 0.68), 0x161616));
+    trim.push(colored(tube([0, r, zf], [0, 0.95, 0.5], 0.025), metal));
+    trim.push(colored(box(0, 1.1, 0.5, 0.66, 0.03, 0.03), dark));
+    for (const sx of [-1, 1]) trim.push(colored(box(sx * 0.3, 1.1, 0.5, 0.08, 0.045, 0.045), 0x222222));
+    trim.push(colored(box(0.12, 0.42, -0.55, 0.08, 0.08, 0.5), 0x5a5d61));
+    // Delivery top box on a rack.
+    trim.push(colored(box(0, 0.86, -0.78, 0.36, 0.03, 0.36), dark));
+    trim.push(colored(box(0, 1.08, -0.8, 0.46, 0.42, 0.44), 0xe9e9e4));
+    trim.push(colored(box(0, 1.08, -1.024, 0.4, 0.12, 0.01), 0xd9262e));
+    lights.push(colored(box(0, 1.0, 0.68, 0.18, 0.08, 0.04, -0.5), 0xf4f2ea));
+    lights.push(colored(box(0, 0.74, -0.83, 0.2, 0.06, 0.03), 0xd8141c));
+    trim.push(colored(box(0, 0.6, -0.95, 0.16, 0.1, 0.02), 0xe9e4c8));
+  } else if (t === 'motorbike') {
+    // 125-250-cc naked street bike: tank, engine, exposed frame, long seat.
+    const r = 0.3, zf = 0.7, zr = -0.66;
+    bikeWheel(zf, r, 0.11, false, trim);
+    bikeWheel(zr, r, 0.13, false, trim);
+    paint.push(box(0, 0.94, 0.14, 0.3, 0.2, 0.46));
+    paint.push(box(0, 0.86, 0.36, 0.26, 0.18, 0.12, -0.6));
+    paint.push(box(0, 0.86, -0.62, 0.2, 0.1, 0.32, 0.25));
+    trim.push(colored(box(0, 0.88, -0.28, 0.26, 0.08, 0.5), 0x141414));
+    trim.push(colored(box(0, 0.5, 0.06, 0.26, 0.3, 0.38), 0x2e3033));
+    trim.push(colored(tube([0, 0.95, 0.42], [0, 0.55, -0.2], 0.022), dark));
+    trim.push(colored(tube([0, 0.42, -0.1], [0, r, zr], 0.022), dark));
+    trim.push(colored(tube([0.15, 0.42, -0.05], [0.16, 0.5, -0.7], 0.04), 0xb8bcc1));
+    for (const sx of [-1, 1]) trim.push(colored(tube([sx * 0.07, r, zf], [sx * 0.07, 1.0, 0.5], 0.022), metal));
+    trim.push(colored(box(0, 1.05, 0.5, 0.7, 0.03, 0.03), dark));
+    lights.push(colored(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12).rotateX(Math.PI / 2).translate(0, 0.98, 0.6), 0xf4f2ea));
+    lights.push(colored(box(0, 0.9, -0.8, 0.12, 0.05, 0.03), 0xd8141c));
+    trim.push(colored(box(0, r + 0.1, zr, 0.04, 0.3, 0.5, 0.3), 0x26282b));
+    paint.push(box(0, r * 2 + 0.04, zf + 0.04, 0.12, 0.03, 0.34, 0.15));
+  } else {
+    // Bicycles. 따릉이 (Seoul public bike): step-through frame, front basket, green
+    // fenders and chain guard, smaller 24-inch wheels; a plain diamond-frame bike otherwise.
+    const pub = t === 'ttareungi';
+    const r = pub ? 0.31 : 0.34, zf = 0.55, zr = -0.52;
+    bikeWheel(zf, r, 0.04, true, trim);
+    bikeWheel(zr, r, 0.04, true, trim);
+    const bb: V = [0, 0.3, -0.02], seat: V = [0, pub ? 0.82 : 0.88, -0.2], headT: V = [0, pub ? 0.9 : 0.92, 0.42], headB: V = [0, 0.74, 0.46];
+    const fr = (a: V, b: V, rr = 0.02) => paint.push(tube(a, b, rr));
+    if (pub) {
+      fr([0, 0.36, 0.0], headB, 0.026);
+      fr([0, 0.36, 0.0], [0, 0.3, 0.12], 0.026);
+    } else {
+      fr(bb, headB);
+      fr([0, seat[1] - 0.04, seat[2] + 0.02], headT);
+    }
+    fr(bb, [0, seat[1] - 0.08, seat[2] + 0.02]);
+    fr(bb, [0, r, zr], 0.014);
+    fr([0, seat[1] - 0.08, seat[2] + 0.02], [0, r, zr], 0.012);
+    fr(headB, headT, 0.024);
+    for (const sx of [-1, 1]) trim.push(colored(tube([sx * 0.04, r, zf], [sx * 0.03, 0.74, 0.46], 0.011), pub ? 0xd9ddd9 : metal));
+    trim.push(colored(tube([0, seat[1] - 0.08, seat[2] + 0.02], [0, seat[1] + 0.06, seat[2] - 0.02], 0.012), metal));
+    trim.push(colored(box(0, seat[1] + 0.08, seat[2] - 0.02, 0.15, 0.05, 0.26), 0x161616));
+    trim.push(colored(tube([0, headT[1], headT[2]], [0, headT[1] + 0.12, headT[2] - 0.05], 0.014), metal));
+    trim.push(colored(tube([-0.28, headT[1] + 0.12, headT[2] - 0.08], [0.28, headT[1] + 0.12, headT[2] - 0.08], 0.012), metal));
+    for (const sx of [-1, 1]) trim.push(colored(tube([sx * 0.22, headT[1] + 0.12, headT[2] - 0.08], [sx * 0.3, headT[1] + 0.12, headT[2] - 0.08], 0.017), dark));
+    trim.push(colored(new THREE.CylinderGeometry(0.09, 0.09, 0.01, 14).rotateZ(Math.PI / 2).translate(0.03, 0.3, -0.02), 0x3a3c40));
+    trim.push(colored(tube([0.06, 0.3, -0.02], [0.06, 0.16, -0.08], 0.01), dark));
+    trim.push(colored(tube([-0.06, 0.3, -0.02], [-0.06, 0.44, 0.04], 0.01), dark));
+    if (pub) {
+      const green = 0x5dbb4a;
+      // Fenders: arcs over both wheels.
+      for (const [zc, a0, a1] of [[zf, 0.3, 2.6], [zr, 0.5, 3.4]]) {
+        const pts: THREE.Vector3[] = [];
+        for (let k = 0; k <= 8; k++) {
+          const a = a0 + ((a1 - a0) * k) / 8;
+          pts.push(new THREE.Vector3(0, r + (r + 0.035) * Math.sin(a), zc + (r + 0.035) * Math.cos(a)));
+        }
+        trim.push(colored(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), q(10, 5), 0.028, 4), green));
+      }
+      trim.push(colored(box(0.06, 0.33, -0.25, 0.03, 0.12, 0.5), green));
+      // Front basket and the lamp under it.
+      trim.push(colored(box(0, 0.98, 0.62, 0.36, 0.22, 0.28), 0x2c2e31));
+      trim.push(colored(box(0, 0.98, 0.62, 0.32, 0.18, 0.24), 0x8fd17f));
+      lights.push(colored(box(0, 0.84, 0.57, 0.08, 0.06, 0.04), 0xf4f2ea));
+      // Rear plate with the logo colour, rear rack.
+      trim.push(colored(box(0, 0.74, -0.62, 0.16, 0.12, 0.01), green));
+      trim.push(colored(box(0, 0.7, -0.4, 0.14, 0.02, 0.32), 0xb4b8bc));
+    } else {
+      lights.push(colored(box(0, 0.62, -0.58, 0.05, 0.04, 0.02), 0xd8141c));
+    }
+  }
+  return { paint, glass, trim, lights };
+}
+
 // ---------------------------------------------------------------- materials
 function materials(night: { value: number }) {
   const paint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.04 });
@@ -666,7 +805,8 @@ function build(t: CarType, mats: ReturnType<typeof materials>, low: boolean): Ca
   LOW = low;
   WHEELS = [];
   {
-    const g = t === 'truck' ? truck() : t === 'bus' ? bus() : passenger(SPECS[t === 'taxi' ? 'sedan' : (t as PassengerType)], t === 'taxi');
+    const two = t === 'scooter' || t === 'motorbike' || t === 'bicycle' || t === 'ttareungi';
+    const g = two ? twoWheeler(t) : t === 'truck' ? truck() : t === 'bus' ? bus() : passenger(SPECS[t === 'taxi' ? 'sedan' : (t as PassengerType)], t === 'taxi');
     const parts: CarPart[] = [];
     const add = (list: THREE.BufferGeometry[], mat: THREE.Material, tint: boolean, shadow: boolean) => {
       if (!list.length) return;
@@ -726,6 +866,11 @@ export function paintFor(type: CarType, h: number) {
   const u = (((h * 0.6180339887) % 1) + 1) % 1;
   const v = (((h * 0.7548776662 + 0.31) % 1) + 1) % 1;
   if (type === 'taxi') return weighted(TAXI_SHARE, 100, u, v);
+  // Two-wheelers: delivery scooters mostly white/black/grey, bikes brighter; 따릉이 is always the same.
+  if (type === 'ttareungi') return 0xe4e8e6;
+  if (type === 'scooter') return weighted([[34, [0xf0f0ee, 0xe4e4e0]], [30, [0x1a1b1d, 0x222326]], [20, [0x6f747a, 0x8a8f95]], [9, [0xb01e28]], [7, [0x1f4fa0]]], 100, u, v);
+  if (type === 'motorbike') return weighted([[30, [0x1a1b1d]], [20, [0xe9e9e6]], [18, [0xc0202a]], [16, [0x1f4fa0, 0x2a5fb8]], [16, [0x55595e, 0x2f6b3a]]], 100, u, v);
+  if (type === 'bicycle') return weighted([[30, [0x1a1b1d]], [22, [0xe9e9e6]], [14, [0x8a8f95]], [12, [0x2a5fb8]], [12, [0xc0202a]], [10, [0x2f6b3a, 0xd8a21e]]], 100, u, v);
   if (type === 'truck') return u < 0.62 ? 0xf2f2f0 : u < 0.9 ? 0x1f4fa0 : 0x2a5fb8; // Porter/Bongo: white and the factory blue
   return weighted(PAINT_SHARE, SHARE_SUM, u, v);
 }

@@ -404,6 +404,7 @@ export const CLIP_SPECS = {
   // Vehicle occupants (the game seats them with the pelvis at SEAT_Y = 0.5).
   drive: { seated: 'drive', seconds: 8 },
   sit: { seated: 'sit', seconds: 10 },
+  ride: { seated: 'ride', seconds: 6 },
 };
 
 /** variants: { name: { pivot: [[x,y,z]...20], defs: { bone: [pivot, from, to] } } }. Returns { clips, buffer }. */

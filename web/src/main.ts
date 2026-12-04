@@ -15,6 +15,7 @@ import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails } from './render/props';
 import { ModelLayer, MODEL, storefrontFurniture, type ModelInst } from './render/models';
 import { CAR_HALF, CarLayer, Traffic, buildLanes, riders, type CarInst } from './render/traffic';
+import { twoWheelSpots } from './render/bikes';
 import { loadCarModels } from './render/cars';
 import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
@@ -138,9 +139,10 @@ async function boot() {
   const post = new Post(renderer);
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
-  const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()));
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()));
+  const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(carLayer.group);
-  const traffic = new Traffic(buildLanes(new Float32Array(game.minimap_roads())));
+  const traffic = new Traffic(lanes);
   // Junction signals (4-aspect vehicle heads, pedestrian heads with countdown, stop lines).
   const signals = new Signals(
     new Float32Array(game.signal_sites()),

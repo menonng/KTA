@@ -459,7 +459,7 @@ export class People {
   private drivers: number[] = [];
   private seatT = 0;
   /** The protagonist at the wheel: seat position (hip) and heading; null on foot. */
-  heroSeat: { x: number; y: number; z: number; yaw: number } | null = null;
+  heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number } | null = null;
   /** The protagonist lying on the ground (wasted). */
   heroDown = false;
   /** Pedestrians knocked down by vehicles: drawn lying where they fell for a while. */
@@ -560,8 +560,8 @@ export class People {
     this.hero.begin();
     if (this.heroSeat) {
       const st = this.heroSeat;
-      const [ra, rb, f] = this.hero.rows('drive', this.idleU);
-      this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1);
+      const [ra, rb, f] = this.hero.rows(st.ride ? 'ride' : 'drive', this.idleU);
+      this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1, 0, 0, st.lean ?? 0);
     } else if (this.heroDown) {
       const [ra] = this.hero.rows('idle', 0);
       this.hero.add(0, px, py + 0.14, pz, yaw, ra, ra, 0, 1, 1, 0, 0, Math.PI / 2);
@@ -644,15 +644,15 @@ export class People {
       this.sphere.radius = 0.9;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
       const d = Math.hypot(x - camera.position.x, z - camera.position.z);
-      const pool = pose === 0 ? this.drivers : this.seatable;
+      const pool = pose === 0 || pose === 3 ? this.drivers : this.seatable;
       if (!pool.length) break;
       const ki = pool[Math.floor(seed * 9973) % pool.length];
       const layer = this.layers[ki];
       const kind = layer.kind;
       const scale = (kind.style === 'child' ? 0.95 : kind.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
-      const clip = pose === 0 ? 'drive' : pose === 1 ? 'sit' : 'idle';
+      const clip = pose === 0 ? 'drive' : pose === 1 ? 'sit' : pose === 3 ? 'ride' : 'idle';
       if (kind.clipFrames[clip] === undefined) continue;
-      const secs = clip === 'drive' ? 8 : clip === 'sit' ? 10 : kind.clipSecs.idle;
+      const secs = clip === 'drive' ? 8 : clip === 'sit' ? 10 : clip === 'ride' ? 6 : kind.clipSecs.idle;
       const [ra, rb, f] = layer.rows(clip, this.seatT / secs + seed);
       layer.add(d < 14 ? 0 : 1, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, 0.9 + 0.2 * ((seed * 3.7) % 1));
       this.visible++;
