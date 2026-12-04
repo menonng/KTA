@@ -13,6 +13,7 @@ import { loadHumans, People } from './render/humans';
 import { Hud } from './hud/hud';
 import { Play } from './play/play';
 import { Moves } from './play/moves';
+import { Audio } from './audio/audio';
 import { Phone } from './phone/phone';
 import { GajiMarket } from './phone/gajimarket';
 import { Post } from './render/post';
@@ -205,6 +206,8 @@ async function boot() {
     return { x: e.x + Math.cos(e.yaw) * d, z: e.z - Math.sin(e.yaw) * d };
   };
   const moves = new Moves(game);
+  const audio = new Audio();
+  let lastStars = 0;
   people.heroPose = moves.pose;
   const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5) });
   // Smartphone (P): home screen and apps; 가지마켓 deals happen at spots in the world.
@@ -302,7 +305,12 @@ async function boot() {
     if (code === 'KeyM' || (code === 'Escape' && wmap.open)) wmap.toggle(pv[0], pv[2], pv[3]);
     if (code === 'KeyN') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
     if (code === 'KeyB') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
-    if ((code === 'KeyE' || code === 'KeyG') && onFoot) market.key(code);
+    if ((code === 'KeyE' || code === 'KeyG') && onFoot && market.key(code)) audio.event(code === 'KeyG' ? 'snatch' : 'cash');
+    if (code === 'KeyR' && play.driving && audio.radio) hud.toast(`📻 ${audio.radio.cycle()}`, 1800);
+    if (code === 'KeyV') {
+      audio.muted = !audio.muted;
+      hud.toast(audio.muted ? '소리 끔' : '소리 켬', 1200);
+    }
     if (code === 'KeyF' && !wmap.open) play.use(pv[0], pv[2], cv);
     if (code === 'F3') {
       fstats.reset();
@@ -579,6 +587,7 @@ async function boot() {
     freezeTraffic: (on: boolean) => (trafficFrozen = on),
     play,
     moves,
+    audio,
     phone,
     market,
     /** Debug: wanted level / damage / force the death or arrest screen. */
@@ -669,6 +678,33 @@ async function boot() {
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play', pv[3]);
     game.step(dt, input.bits, fx, fz);
     mark('step');
+    // Sound: drain the game's events, then the continuous voices (engine, siren, steps, radio).
+    for (const e of play.events) audio.event(e.k, e.v);
+    play.events.length = 0;
+    for (const e of moves.events) audio.event(e);
+    moves.events.length = 0;
+    if (lastStars > 0 && play.stars === 0 && play.state === 'play') audio.event('lost');
+    lastStars = play.stars;
+    {
+      const c = play.car;
+      let siren: { d: number; pan: number } | null = null;
+      for (const p of play.police) {
+        const d = Math.hypot(p.x - pv[0], p.z - pv[2]);
+        if (d < 160 && (!siren || d < siren.d)) {
+          // Pan: the car's bearing against the camera's right-hand side.
+          const ang = Math.atan2(p.x - camera.position.x, p.z - camera.position.z) - (input.yaw + Math.PI);
+          siren = { d, pan: -Math.sin(ang) };
+        }
+      }
+      audio.update(dt, {
+        car: c ? { t: c.t, v: c.v, throttle: play.throttle, brake: play.brakeHeld, steer: play.steerIn } : null,
+        onFoot: !c && play.state === 'play' ? { speed: pv[4], phase: people.heroPhase, under: game.underground() } : null,
+        siren: play.stars > 0 ? siren : null,
+        traffic: traffic.cars.length / 72,
+        under: game.underground(),
+        horn: input.held('KeyH'),
+      });
+    }
     if (pv.buffer !== memory.buffer || yv.byteOffset !== game.ped_y_ptr()) {
       pv = playerView();
       cv = crowdView();

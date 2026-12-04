@@ -32,7 +32,7 @@ export class Hud {
       <div class="hud-toast"></div>
       <div class="hud-over"><div class="hud-over-t"></div><div class="hud-over-s"></div></div>
       <div class="hud-bl"><div class="hud-place"></div><canvas id="minimap" width="190" height="190"></canvas></div>
-      <div class="hud-hint">WASD 이동 · Shift 전력질주 · Space 점프·넘기(차: 핸드브레이크) · C 구르기 · E 거래 · G 들고 튀기 · F 차 타기/내리기 · 클릭 후 마우스 시점(Alt 누르는 동안 커서) · 휠 줌 · P 휴대폰 · N 낮/밤 · M 지도 · F3 정보</div>
+      <div class="hud-hint">WASD 이동 · Shift 전력질주 · Space 점프·넘기(차: 핸드브레이크) · C 구르기 · E 거래 · G 들고 튀기 · F 차 타기/내리기 · R 라디오 · H 경적 · V 소리 · 클릭 후 마우스 시점(Alt 누르는 동안 커서) · 휠 줌 · P 휴대폰 · N 낮/밤 · M 지도 · F3 정보</div>
       <div class="hud-credit"></div>
       <div class="hud-debug"></div>`;
     this.clock = root.querySelector('.hud-clock')!;

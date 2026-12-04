@@ -78,9 +78,15 @@ export class Play {
   money = 52000;
   /** Slow motion during the death / arrest screens. */
   timeScale = 1;
+  /** One-shot happenings for sound and voice (the audio layer drains it each frame). */
+  events: { k: string; v?: number }[] = [];
+  /** Driver input this frame (engine and tyre sounds). */
+  throttle = 0;
+  brakeHeld = false;
+  steerIn = 0;
   state: 'play' | 'wasted' | 'busted' = 'play';
   private stateT = 0;
-  private police: Car[] = [];
+  police: Car[] = [];
   /** Cars the player left: solid, and traffic stops for them. */
   private left: CarInst[] = [];
   private unseen = 0;
@@ -128,6 +134,7 @@ export class Play {
   // ------------------------------------------------------------------ crimes
   crime(stars: number, why: string) {
     const before = this.stars;
+    this.events.push({ k: 'crime', v: stars });
     this.stars = Math.min(5, Math.max(this.stars, Math.min(5, this.stars + stars)));
     this.unseen = 0;
     if (this.stars > before) this.d.hud.toast(`${why} · 수배 ${'★'.repeat(this.stars)}`);
@@ -172,6 +179,7 @@ export class Play {
     }
     if (moving) {
       this.d.traffic.take(c as never);
+      this.events.push({ k: 'jack' });
       this.crime(1, '차량 강탈');
     } else {
       this.d.cars.takeParked(c);
@@ -185,6 +193,7 @@ export class Play {
   }
 
   private board(c: CarInst, moving: boolean) {
+    this.events.push({ k: 'enter', v: c.t });
     this.car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, player: true, v: moving ? (c as unknown as Car).v * 0.3 : 0, steer: 0, stuck: 0, back: 0, roll: c.roll ?? 0, y: c.y, pitch: c.pitch, under: c.under };
     this.d.game.set_driving(true);
     this.d.traffic.playerBox = CAR_HALF[c.t];
@@ -200,6 +209,7 @@ export class Play {
   }
 
   private exit() {
+    this.events.push({ k: 'exit' });
     const c = this.car!;
     if (Math.abs(c.v) > 4) return this.d.hud.toast('멈춘 뒤에 내리세요', 1200);
     const parked: CarInst = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, y: c.y, pitch: c.pitch, under: c.under };
@@ -382,6 +392,9 @@ export class Play {
     if (c) {
       const throttle = (bits & BIT.FWD ? 1 : 0) - (bits & BIT.BACK ? 1 : 0);
       const steer = (bits & BIT.LEFT ? 1 : 0) - (bits & BIT.RIGHT ? 1 : 0);
+      this.throttle = throttle;
+      this.steerIn = steer;
+      this.brakeHeld = keys.brake;
       const x0 = c.x, z0 = c.z, y0 = c.y ?? 0;
       this.drive(c, dt, throttle, steer, keys.brake);
       // Street stairs lead into the station with the vehicle too.
@@ -414,7 +427,10 @@ export class Play {
         imp = Math.max(imp, h * 0.6);
       }
       for (const o of this.left) imp = Math.max(imp, this.bump(c, o) * 0.5);
-      if (imp > 3) c.v *= 0.5;
+      if (imp > 3) {
+        if (imp > 4) this.events.push({ k: 'crash', v: imp });
+        c.v *= 0.5;
+      }
       if (imp > 11) this.hurt((imp - 11) * 2.2);
       // Pedestrians in the way: knocked down if hit hard enough.
       if (Math.abs(c.v) > 3) {
@@ -426,6 +442,7 @@ export class Play {
             people.knockDown(i, cv[k], crowdY[i] ?? 0, cv[k + 1], c.yaw + Math.PI / 2);
             game.knock_pedestrian(i);
             c.v *= 0.85;
+            this.events.push({ k: 'pedHit' });
             this.crime(1, '보행자 사고');
           }
         }
@@ -447,6 +464,7 @@ export class Play {
           o.hitT = this.clock;
           this.hurt((Math.abs(o.v) - 3) * 9);
           hud.toast('차에 치였습니다', 1200);
+          this.events.push({ k: 'hitByCar', v: Math.abs(o.v) });
         }
       }
     }
@@ -624,6 +642,7 @@ export class Play {
 
   // ------------------------------------------------------------------ death / arrest
   private begin(kind: 'wasted' | 'busted') {
+    this.events.push({ k: kind });
     this.state = kind;
     this.stateT = 0;
     this.d.canvas.style.filter = 'grayscale(1) contrast(1.08)';
