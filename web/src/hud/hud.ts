@@ -31,7 +31,7 @@ export class Hud {
       <div class="hud-toast"></div>
       <div class="hud-over"><div class="hud-over-t"></div><div class="hud-over-s"></div></div>
       <div class="hud-bl"><div class="hud-place"></div><canvas id="minimap" width="190" height="190"></canvas></div>
-      <div class="hud-hint">WASD 이동 · Shift 달리기 · F 차 타기/내리기 · Space 핸드브레이크 · 클릭 후 마우스 시점(Alt 누르는 동안 커서) · 휠 줌 · N 낮/밤 · M 지도 · F3 정보</div>
+      <div class="hud-hint">WASD 이동 · Shift 달리기 · F 차 타기/내리기 · Space 핸드브레이크 · 클릭 후 마우스 시점(Alt 누르는 동안 커서) · 휠 줌 · P 휴대폰 · N 낮/밤 · M 지도 · F3 정보</div>
       <div class="hud-credit"></div>
       <div class="hud-debug"></div>`;
     this.clock = root.querySelector('.hud-clock')!;
@@ -62,6 +62,13 @@ export class Hud {
   private starsKey = '';
   private hpKey = -1;
   private toastTimer = 0;
+
+  /** Destination pin (a 가지마켓 meeting, ...): drawn on the minimap, at its rim when far. */
+  private wp: { x: number; z: number } | null = null;
+  setWaypoint(p: { x: number; z: number } | null) {
+    this.wp = p;
+    this.last.px = NaN;
+  }
 
   /** Wanted level: 0..5 stars; `flash` while the police can see the player. */
   setWanted(n: number, flash: boolean) {
@@ -197,6 +204,33 @@ export class Hud {
       c.fill();
     }
     c.restore();
+    if (this.wp) {
+      // Pin in screen space; clamped to the rim when outside the 110 m circle.
+      const dx = this.wp.x - px, dz = this.wp.z - pz;
+      const cs = Math.cos(rot), sn = Math.sin(rot);
+      let sx = (dx * cs - dz * sn) * scale, sy = (dx * sn + dz * cs) * scale;
+      const r = Math.hypot(sx, sy), lim = W / 2 - 14;
+      if (r > lim) {
+        sx *= lim / r;
+        sy *= lim / r;
+      }
+      c.save();
+      c.translate(W / 2 + sx, W / 2 + sy);
+      c.beginPath();
+      c.arc(0, -9, 7, Math.PI, 0);
+      c.lineTo(0, 2);
+      c.closePath();
+      c.fillStyle = '#660099';
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 1.5;
+      c.fill();
+      c.stroke();
+      c.beginPath();
+      c.arc(0, -9, 2.6, 0, Math.PI * 2);
+      c.fillStyle = '#ffffff';
+      c.fill();
+      c.restore();
+    }
     // Player arrow.
     const a = Math.atan2(Math.cos(pyaw), Math.sin(pyaw)) + rot;
     c.save();

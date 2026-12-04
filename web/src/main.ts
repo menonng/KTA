@@ -10,6 +10,8 @@ import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './re
 import { loadHumans, People } from './render/humans';
 import { Hud } from './hud/hud';
 import { Play } from './play/play';
+import { Phone } from './phone/phone';
+import { GajiMarket } from './phone/gajimarket';
 import { Post } from './render/post';
 import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails } from './render/props';
@@ -193,10 +195,29 @@ async function boot() {
     return { x: e.x + Math.cos(e.yaw) * d, z: e.z - Math.sin(e.yaw) * d };
   };
   const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5) });
+  // Smartphone (P): home screen and apps; 가지마켓 deals happen at spots in the world.
+  const phone = new Phone(document.getElementById('hud')!, (t) => hud.toast(t, 1600));
+  const market = new GajiMarket({
+    game,
+    lanes,
+    scene,
+    money: () => play.money,
+    pay: (n) => (play.money -= n),
+    toast: (t, ms) => hud.toast(t, ms),
+    setWaypoint: (p) => hud.setWaypoint(p),
+  });
+  phone.add(market);
+  phone.onToggle = (open) => {
+    if (open && document.pointerLockElement) document.exitPointerLock();
+  };
   const mmData = { buildings: game.minimap_buildings(), roads: game.minimap_roads(), entrances };
   hud.setMinimap(mmData);
   // Full map (M, or click the minimap).
   const wmap = new WorldMap(document.getElementById('hud')!);
+  phone.bind('map', () => {
+    phone.toggle(false);
+    if (!wmap.open) wmap.toggle(pv[0], pv[2], pv[3]);
+  });
   wmap.setData(mmData);
   wmap.onToggle = (open) => {
     input.enabled = !open;
@@ -260,6 +281,8 @@ async function boot() {
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
   input.onKey = (code) => {
+    if (code === 'KeyP' && !wmap.open) phone.toggle();
+    if ((code === 'Escape' || code === 'Backspace') && phone.open && !wmap.open) return phone.back();
     if (code === 'KeyM' || (code === 'Escape' && wmap.open)) wmap.toggle(pv[0], pv[2], pv[3]);
     if (code === 'KeyN') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
     if (code === 'KeyB') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
@@ -497,6 +520,8 @@ async function boot() {
     },
     freezeTraffic: (on: boolean) => (trafficFrozen = on),
     play,
+    phone,
+    market,
     /** Debug: wanted level / damage / force the death or arrest screen. */
     wanted: (n: number) => ((play.stars = n), hud.setWanted(n, true)),
     hurt: (n: number) => (play.hp -= n),
@@ -621,6 +646,8 @@ async function boot() {
     fill.visible = env.night.value > 0.01;
     if (world.spill) world.spill.visible = fill.visible;
 
+    market.update(dt, px, pz);
+    phone.setTime(hours);
     props.update(px, pz, dt);
     models.update(px, pz);
     mark('props+models');
