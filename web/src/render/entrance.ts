@@ -139,7 +139,7 @@ export function brushedTex() {
 }
 
 /** Yellow warning tactile blocks (점형블록): 0.3 m tiles of 6 x 6 domes; texture spans 0.6 m. */
-function tactileTex() {
+export function tactileTex() {
   return canvasTex(256, 256, (g) => {
     const r = rng(79);
     const T = 128;

@@ -15,6 +15,7 @@
 // 8 s. Sites are offset so neighbouring junctions do not switch together.
 
 import * as THREE from 'three';
+import { detail } from './detail';
 import { weather } from './weathering';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -270,7 +271,7 @@ export class Signals {
     if (kit.parts.length) {
       const g = mergeGeometries(kit.parts)!;
       g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), 0.8, 'signal'));
+      const mesh = new THREE.Mesh(g, detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), 0.8, 'signal')));
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
@@ -314,7 +315,7 @@ export class Signals {
     const ns = stops.length / 4;
     if (ns) {
       const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xdedcd4, roughness: 0.7 }), ns);
+      const mesh = new THREE.InstancedMesh(geo, detail(new THREE.MeshStandardMaterial({ color: 0xdedcd4, roughness: 0.7 }), { kind: 'concrete', scale: 2.2, amount: 0.9 }), ns);
       const m = new THREE.Matrix4();
       const q = new THREE.Quaternion();
       const up = new THREE.Vector3(0, 1, 0);

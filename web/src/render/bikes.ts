@@ -3,6 +3,7 @@
 // player can take them like any parked vehicle. A 또롱이 taken from a station is rented (see
 // play.ts) and goes back into a free dock when returned at any station.
 import * as THREE from 'three';
+import { detail } from './detail';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm';
 import type { CarInst, Lane } from './traffic';
@@ -115,7 +116,7 @@ export function twoWheelSpots(game: Game, entrances: Entrance[], lanes: Lane[], 
     }
   }
   if (docks.length) {
-    const mesh = new THREE.Mesh(mergeGeometries(docks)!, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }));
+    const mesh = new THREE.Mesh(mergeGeometries(docks)!, detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 })));
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
   }

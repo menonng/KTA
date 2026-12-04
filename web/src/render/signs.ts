@@ -7,6 +7,7 @@
 // and the shader stretches the edge columns to the full sign width.
 
 import * as THREE from 'three';
+import { detail } from './detail';
 import { ktx2Loader } from './ktx2';
 
 export interface SignBox {
@@ -196,7 +197,7 @@ export function buildSigns(atlas: SignAtlas, input: SignInst[], night: { value: 
   const keyOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
   const group = new THREE.Group();
   const { m: mat, tSigns } = signMaterial(night, atlas.size);
-  const boxMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.15 });
+  const boxMat = detail(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.15 }), { kind: 'paint', amount: 0.7 });
   const plane = new THREE.PlaneGeometry(1, 1);
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const m4 = new THREE.Matrix4();

@@ -14,6 +14,7 @@
 // folded crossing shade parasol (접이식 그늘막, wrapped for winter).
 
 import * as THREE from 'three';
+import { detail } from './detail';
 import { glass, weather } from './weathering';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -368,10 +369,10 @@ export interface StreetKitMats {
 
 export function kitMaterials(): StreetKitMats {
   return {
-    frame: weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }), 0.8, 'kit'),
+    frame: detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }), 0.8, 'kit')),
     glass: glass({ key: 'kit' }),
-    light: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.25 }),
-    fabric: weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 0.6, 'fabric'),
+    light: detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.25 }), { kind: 'plastic', amount: 0.5 }),
+    fabric: detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 0.6, 'fabric'), { kind: 'wood', scale: 6 }),
   };
 }
 

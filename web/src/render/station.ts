@@ -10,7 +10,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
-import { ENT, brushedTex } from './entrance';
+import { ENT, brushedTex, tactileTex } from './entrance';
+import { detail } from './detail';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4;
@@ -268,18 +269,18 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     plat: new THREE.MeshStandardMaterial({ map: tex.plat, roughness: 0.4 }),
     wall: new THREE.MeshStandardMaterial({ map: tex.wall, roughness: 0.3 }),
     ceil: new THREE.MeshStandardMaterial({ map: tex.ceil, emissiveMap: tex.ceilE, emissive: new THREE.Color(1.0, 0.98, 0.94), emissiveIntensity: 2.2, roughness: 0.6, metalness: 0.2 }),
-    slab: new THREE.MeshStandardMaterial({ color: 0x9c9fa1, roughness: 0.8 }),
+    slab: detail(new THREE.MeshStandardMaterial({ color: 0x9c9fa1, roughness: 0.8 }), { kind: 'concrete', scale: 1.2 }),
     // the track box is unlit in reality: keep it dark behind the screen-door glass
     bed: new THREE.MeshStandardMaterial({ map: tex.bed, color: 0x4a4a4a, roughness: 0.95 }),
     tunnel: new THREE.MeshStandardMaterial({ map: tex.tunnel, color: 0x3c3c3c, roughness: 0.9 }),
     steel: new THREE.MeshStandardMaterial({ map: brushedTex(), roughness: 0.3, metalness: 0.85 }),
-    rail: new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.9 }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }),
-    tactile: new THREE.MeshStandardMaterial({ color: 0xd8b21c, roughness: 0.7 }),
+    rail: detail(new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.9 }), { kind: 'paint', scale: 4, amount: 1.4 }),
+    dark: detail(new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }), { kind: 'plastic', scale: 3 }),
+    tactile: new THREE.MeshStandardMaterial({ map: tactileTex(), roughness: 0.75 }),
     nosing: new THREE.MeshStandardMaterial({ map: nosingTex(), roughness: 0.8 }),
     glass: new THREE.MeshStandardMaterial({ color: 0xa8c4c0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
-    green: new THREE.MeshStandardMaterial({ color: LINE2, roughness: 0.5 }),
-    screen: new THREE.MeshStandardMaterial({ color: 0x0e1a26, emissive: new THREE.Color(0.18, 0.42, 0.75), emissiveIntensity: 1.2, roughness: 0.2 }),
+    green: detail(new THREE.MeshStandardMaterial({ color: LINE2, roughness: 0.5 }), { kind: 'paint', scale: 2, amount: 0.6 }),
+    screen: detail(new THREE.MeshStandardMaterial({ color: 0x0e1a26, emissive: new THREE.Color(0.18, 0.42, 0.75), emissiveIntensity: 1.2, roughness: 0.2 }), { kind: 'plastic', scale: 6, amount: 0.5 }),
     void: new THREE.MeshBasicMaterial({ color: 0x050505 }),
   };
   const B: Record<keyof typeof M, Builder> = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as never;
@@ -441,7 +442,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
           B.steel.box(dx1, Y_PLATFORM + 1.15, dz1, s.yaw, 0.08, 2.3, 0.05);
           // yellow tactile line in front of the doors
           const [tx, tz] = toWorld(s, ex - side * 0.55, lz);
-          B.tactile.box(tx, Y_PLATFORM + 0.006, tz, s.yaw, 0.3, 0.012, car / 4 - 0.1);
+          B.tactile.box(tx, Y_PLATFORM + 0.006, tz, s.yaw, 0.3, 0.012, car / 4 - 0.1, 0.6);
         }
       }
       // header band over the doors, full length

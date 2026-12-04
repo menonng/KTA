@@ -13,6 +13,7 @@
 // Cars face +Z, sit on y = 0 and are centred on x.
 
 import * as THREE from 'three';
+import { detail } from './detail';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loadVehicleModels, type VehicleModels } from './vehicleModels';
 
@@ -390,20 +391,70 @@ function passenger(sp: Spec, taxi: boolean) {
   }
   if (!LOW) {
     const cabF = frontZ - 0.6;
-    trim.push(colored(box(0, belt - 0.06, cabF - 0.08, W * 0.84, 0.12, 0.3), 0x202122));
-    const seatZ = [cabF - 0.75, cabF - 0.75 - (hatch && L < 4 ? 0.65 : 0.8)];
-    seatZ.forEach((z, k) => {
-      for (const sx of k === 0 ? [-1, 1] : [0]) {
-        const w = k === 0 ? 0.5 : W * 0.78;
-        const x = sx * hw0 * 0.42;
-        trim.push(colored(box(x, belt - 0.12, z, w, 0.14, 0.5), 0x2b2b2d));
-        // Rear bench back stays low (it sits under the sloping rear glass).
-        const bh = k === 0 ? 0.58 : 0.4;
-        trim.push(colored(box(x, belt + bh / 2 - 0.08, z - (k === 0 ? 0.24 : 0.16), w, bh, 0.1, -0.18), 0x2b2b2d));
+    const cabR = rearZ - L / 2 + 0.3;
+    const dx = hw0 * 0.42; // driver / passenger seat centre line (left-hand drive)
+    const FAB = 0x2e2c2a, INSERT = 0x3b3835, PLAS = 0x1e1f21, SOFT = 0x2a2a2b, CHROME = 0x8c9094;
+    // Dashboard: padded top, instrument hood over the cluster, centre screen and vents.
+    trim.push(colored(box(0, belt - 0.05, cabF - 0.1, W * 0.86, 0.15, 0.36), PLAS));
+    trim.push(colored(box(0, belt + 0.03, cabF - 0.02, W * 0.84, 0.03, 0.3, -0.12), SOFT));
+    trim.push(colored(box(dx, belt + 0.07, cabF - 0.24, 0.34, 0.07, 0.14), PLAS));
+    lights.push(colored(box(dx, belt + 0.05, cabF - 0.315, 0.28, 0.06, 0.005), 0x0f1c2a));
+    lights.push(colored(box(0, belt + 0.09, cabF - 0.22, 0.24, 0.14, 0.012, -0.15), 0x101b28));
+    for (const vx of [-0.34, -0.09, 0.09, 0.34]) trim.push(colored(box(vx * W * 0.5 * 1.6, belt - 0.03, cabF - 0.285, 0.1, 0.04, 0.01), 0x0c0c0d));
+    // Glovebox seam and the lower dash on the passenger side.
+    trim.push(colored(box(-dx, belt - 0.13, cabF - 0.27, 0.36, 0.01, 0.01), 0x101011));
+    // Centre console from the dash to between the front seats; gear lever, cup holders, armrest.
+    const conZ0 = cabF - 0.2, conZ1 = cabF - 1.05;
+    trim.push(colored(box(0, belt - 0.32, (conZ0 + conZ1) / 2, 0.22, 0.26, conZ0 - conZ1), PLAS));
+    trim.push(colored(box(0, belt - 0.18, conZ1 + 0.12, 0.2, 0.06, 0.26), SOFT));
+    trim.push(colored(new THREE.CylinderGeometry(0.012, 0.012, 0.13, 6).translate(0, belt - 0.13, cabF - 0.55), CHROME));
+    trim.push(colored(new THREE.SphereGeometry(0.03, 8, 6).translate(0, belt - 0.06, cabF - 0.55), 0x111111));
+    for (const cz of [cabF - 0.7, cabF - 0.8]) trim.push(colored(new THREE.CylinderGeometry(0.035, 0.035, 0.01, 10).translate(0, belt - 0.185, cz), 0x0a0a0a));
+    // Front seats: cushion with side bolsters, reclined back with a lighter insert, headrest on posts.
+    const seat = (x: number, z: number, w: number, back: number, rest: number) => {
+      trim.push(colored(box(x, belt - 0.16, z, w, 0.12, 0.5), FAB));
+      for (const bx of [-1, 1]) trim.push(colored(box(x + bx * (w / 2 - 0.04), belt - 0.1, z, 0.08, 0.08, 0.48), FAB));
+      const bz = z - 0.25, tilt = -0.2;
+      trim.push(colored(box(x, belt - 0.1 + back / 2, bz, w, back, 0.11, tilt), FAB));
+      trim.push(colored(box(x, belt - 0.12 + back / 2, bz + 0.06, w * 0.6, back * 0.75, 0.01, tilt), INSERT));
+      for (const bx of [-1, 1]) trim.push(colored(box(x + bx * (w / 2 - 0.04), belt - 0.1 + back / 2, bz + 0.03, 0.08, back * 0.9, 0.12, tilt), FAB));
+      if (rest > 0) {
+        const hy = belt - 0.1 + back + 0.1, hz = bz - Math.sin(-tilt) * back - 0.02;
+        for (const px of [-0.06, 0.06]) trim.push(colored(new THREE.CylinderGeometry(0.007, 0.007, 0.1, 5).translate(x + px, hy - 0.08, hz), CHROME));
+        trim.push(colored(box(x, hy, hz, rest, 0.15, 0.09, tilt), FAB));
       }
-    });
-    // Steering wheel on the left (Korean cars are left-hand drive).
-    trim.push(colored(new THREE.TorusGeometry(0.17, 0.02, 6, 16).rotateX(-0.45).translate(hw0 * 0.42, belt + 0.06, cabF - 0.35), 0x161617));
+    };
+    const frontSeatZ = cabF - 0.75;
+    for (const sx of [-1, 1]) seat(sx * dx, frontSeatZ, 0.5, 0.6, 0.26);
+    // Rear bench (its back stays under the sloping rear glass) with two headrests.
+    const rearZs = frontSeatZ - (hatch && L < 4 ? 0.65 : 0.8);
+    trim.push(colored(box(0, belt - 0.16, rearZs, W * 0.78, 0.13, 0.5), FAB));
+    trim.push(colored(box(0, belt + 0.12, rearZs - 0.2, W * 0.78, 0.42, 0.11, -0.22), FAB));
+    for (const sx of [-1, 1]) trim.push(colored(box(sx * dx, belt + 0.38, rearZs - 0.26, 0.24, 0.13, 0.08, -0.22), FAB));
+    // Parcel shelf behind the bench (saloons) and the door trims with armrests and pulls.
+    if (!hatch) trim.push(colored(box(0, belt + 0.02, rearZs - 0.48, W * 0.8, 0.02, 0.3), PLAS));
+    for (const sx of [-1, 1]) {
+      const zx = (cabF - 0.15 + cabR) / 2, lx = cabF - 0.15 - cabR;
+      trim.push(colored(box(sx * (hw0 * 0.86), belt - 0.16, zx, 0.04, 0.34, lx), SOFT));
+      trim.push(colored(box(sx * (hw0 * 0.84), belt - 0.08, zx, 0.07, 0.04, lx * 0.9), PLAS));
+      for (const pz of [frontSeatZ + 0.15, rearZs + 0.15]) trim.push(colored(box(sx * (hw0 * 0.835), belt - 0.02, pz, 0.02, 0.03, 0.14), CHROME));
+    }
+    // Steering wheel: rim, three spokes, boss and column.
+    const sw = new THREE.Vector3(dx, belt + 0.07, cabF - 0.42);
+    const swRot = (g: THREE.BufferGeometry) => g.rotateX(-0.45).translate(sw.x, sw.y, sw.z);
+    trim.push(colored(swRot(new THREE.TorusGeometry(0.18, 0.019, 8, 24)), 0x141415));
+    trim.push(colored(swRot(new THREE.CylinderGeometry(0.055, 0.06, 0.05, 12).rotateX(Math.PI / 2)), 0x1a1a1b));
+    for (const a of [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]) {
+      const sp = new THREE.BoxGeometry(0.16, 0.025, 0.012).translate(0.09, 0, 0).rotateZ(a - Math.PI / 2);
+      trim.push(colored(swRot(sp), 0x1c1c1d));
+    }
+    trim.push(colored(new THREE.CylinderGeometry(0.035, 0.045, 0.3, 8).rotateX(Math.PI / 2 - 0.45).translate(dx, belt + 0.0, cabF - 0.27), PLAS));
+    // Rear-view mirror and sun visors under the windscreen header.
+    trim.push(colored(box(0, H - 0.12, roofF - 0.1, 0.24, 0.07, 0.025), 0x161617));
+    trim.push(colored(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 5).translate(0, H - 0.07, roofF - 0.08), 0x161617));
+    for (const sx of [-1, 1]) trim.push(colored(box(sx * dx, H - 0.06, roofF - 0.16, 0.38, 0.015, 0.18), 0x9a958c));
+    // Headliner seen through the side glass.
+    trim.push(colored(box(0, H - 0.04, (roofF + roofR) / 2, W * 0.82, 0.02, Math.abs(roofF - roofR)), 0x8f8a82));
   }
   if (taxi) {
     const m = (roofF + roofR) / 2;
@@ -764,7 +815,7 @@ function materials(night: { value: number }) {
   // Light factory tint: reflective, but the cabin shows through up close.
   const glass = new THREE.MeshStandardMaterial({ color: 0x2a323a, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.6, transparent: true, opacity: 0.62, depthWrite: false });
 
-  const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.55, metalness: 0.3, side: THREE.DoubleSide });
+  const trim = detail(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.55, metalness: 0.3, side: THREE.DoubleSide }), { kind: 'plastic', scale: 3, amount: 0.7 });
   const lights = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.2, metalness: 0.1 });
   lights.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
@@ -781,6 +832,7 @@ function materials(night: { value: number }) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float c = cos(aSpin), s = sin(aSpin); vec2 d = transformed.yz - aHub; transformed.yz = aHub + vec2(d.x * c - d.y * s, d.x * s + d.y * c); }');
   };
   wheels.customProgramCacheKey = () => 'kta-wheels-1';
+  detail(wheels, { kind: 'plastic', scale: 4 });
   return { paint, glass, trim, lights, wheels };
 }
 
