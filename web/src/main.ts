@@ -298,7 +298,7 @@ async function boot() {
   hud.debug.classList.toggle('on', debugOn);
   input.onKey = (code) => {
     const onFoot = !play.driving && play.state === 'play' && !phone.open && !wmap.open;
-    if (code === 'Space' && onFoot) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
+    if (code === 'Space' && onFoot && play.stunT <= 0) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
     if ((code === 'KeyC' || code === 'ControlLeft') && onFoot) moves.roll(pv[4], pv[3]);
     if (code === 'KeyP' && !wmap.open) phone.toggle();
     if ((code === 'Escape' || code === 'Backspace') && phone.open && !wmap.open) return phone.back();
@@ -675,8 +675,10 @@ async function boot() {
       }
       game.set_movers(moverBuf.subarray(0, n * 5));
     }
-    moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play', pv[3]);
-    game.step(dt, input.bits, fx, fz);
+    // Tased: flat on the ground, no control until it wears off.
+    const bits = play.stunT > 0 ? 0 : input.bits;
+    moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
+    game.step(dt, bits, fx, fz);
     mark('step');
     // Sound: drain the game's events, then the continuous voices (engine, siren, steps, radio).
     for (const e of play.events) audio.event(e.k, e.v);
@@ -703,7 +705,10 @@ async function boot() {
         traffic: traffic.cars.length / 72,
         under: game.underground(),
         horn: input.held('KeyH'),
+        heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
       });
+      const h = play.heli;
+      play.gear.update(dt, now / 1000, h ? { x: h.x, y: h.y, z: h.z, yaw: h.yaw, tx: pv[0], tz: pv[2] } : null, env.night.value);
     }
     if (pv.buffer !== memory.buffer || yv.byteOffset !== game.ped_y_ptr()) {
       pv = playerView();

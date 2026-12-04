@@ -20,10 +20,11 @@ import type { People, Walker } from '../render/humans';
 import type { Hud } from '../hud/hud';
 import { BIT } from '../platform/input';
 import { STATIONS_PLACED } from '../render/bikes';
+import { PoliceGear } from '../render/policegear';
 
 type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number; vx?: number; vz?: number; w?: number; vf?: number; slip?: number; wreckT?: number };
 /** A police officer on foot, from car `car` (its door at side `side`). */
-type Officer = Walker & { car: Car; side: number; home: boolean };
+type Officer = Walker & { car: Car; side: number; home: boolean; cd?: number; blank?: boolean; aim?: number };
 /** Officers' running speed: faster than the player's run off the mark (3.4 m/s), slower than a
  * full sprint (6.6 m/s): only a sustained sprint gets away. */
 const OFFICER_RUN = 4.8;
@@ -129,6 +130,18 @@ export class Play {
   private col = new THREE.Color();
   private clock = 0;
 
+  /** Body armour 0..100 (방탄복): soaks most of a live round and some of a baton. */
+  armor = 0;
+  /** Tased: on the ground, unable to move, for this long (s). */
+  stunT = 0;
+  /** Police helicopter from four stars: position, heading, orbit angle. */
+  heli: { x: number; y: number; z: number; yaw: number; a: number; leaving: boolean } | null = null;
+  readonly gear: PoliceGear;
+  private vests: { x: number; z: number; y: number; back: number }[] = [];
+  private wireT = 0;
+  private lastSpeed = 0;
+  private wireFrom: Officer | null = null;
+
   constructor(private d: PlayDeps) {
     // Police light bars: two lamps per car, red and blue, alternating.
     this.bar = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.13, 0.26), new THREE.MeshBasicMaterial({ toneMapped: false }), 12);
@@ -136,6 +149,27 @@ export class Play {
     this.bar.frustumCulled = false;
     this.bar.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12 * 3), 3);
     d.scene.add(this.bar);
+    // Body armour lying about: a few pavement spots far apart (seeded, the same every game).
+    let seed = 7741;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const lanes = d.traffic.lanes.filter((l) => !l.busOnly && l.len > 40);
+    for (let tries = 0; tries < 400 && this.vests.length < 5 && lanes.length; tries++) {
+      const L = lanes[Math.floor(rnd() * lanes.length)];
+      const k = 2 * Math.floor(rnd() * (L.pts.length / 2 - 1));
+      const x0 = L.pts[k], z0 = L.pts[k + 1];
+      const hx = L.pts[k + 2] - x0, hz = L.pts[k + 3] - z0, hl = Math.hypot(hx, hz) || 1;
+      const x = x0 - (hz / hl) * 6.2, z = z0 + (hx / hl) * 6.2;
+      const r = d.game.resolve_circle(x, z, 0.7);
+      if (Math.abs(r[0] - x) + Math.abs(r[1] - z) > 1e-3) continue;
+      if (this.vests.some((v) => Math.hypot(v.x - x, v.z - z) < 120)) continue;
+      this.vests.push({ x, z, y: d.game.ground_y(x, z), back: 0 });
+    }
+    this.gear = new PoliceGear(d.scene, this.vests);
+  }
+
+  /** Debug: armour spots. */
+  vestSpots() {
+    return this.vests.map((v) => ({ x: v.x, z: v.z, taken: v.back > 0 }));
   }
 
   /** Officers on foot, for the people renderer. */
@@ -655,6 +689,7 @@ export class Play {
 
     // ---- wanted level and police
     const px = pv[0], pz = pv[2];
+    this.lastSpeed = pv[4];
     const wantN = this.stars;
     if (this.police.length < wantN && Math.random() < dt * 0.8) this.spawnPolice(px, pz);
     let seen = false;
@@ -686,6 +721,9 @@ export class Play {
       if (Math.abs(p.v) < 1.5 && far < 16 && (p.crewT ?? 99) > 6 && (!c || Math.abs(c.v) < 3)) this.crewOut(p);
     }
     if (this.officersStep(dt, px, pz, c)) seen = true;
+    if (this.gearStep(dt, px, pz, !c)) seen = true;
+    // Tased on the ground with an officer at hand: the cuffs go on fast.
+    if (this.stunT > 0 && this.officers.some((o) => !o.home && Math.hypot(o.x - px, o.z - pz) < 2.2)) this.arrestT += dt * 2;
     if (this.stars > 0) {
       this.unseen = seen ? 0 : this.unseen + dt;
       if (this.unseen > 10 + this.stars * 4) {
@@ -763,7 +801,8 @@ export class Play {
         if (!car.crew) car.crewT = 0;
         continue;
       }
-      const want = o.home ? 1.5 : gd > 2.2 ? OFFICER_RUN : gd > 0.9 ? 1.4 : 0;
+      let want = o.home ? 1.5 : gd > 2.2 ? OFFICER_RUN : gd > 0.9 ? 1.4 : 0;
+      if (!o.home && this.stars > 0 && this.useWeapon(o, dt, dist, tx, tz, c)) want = 0;
       o.v += Math.max(-6 * dt, Math.min(4 * dt, want - o.v));
       if (gd > 0.3) {
         const err = wrap(Math.atan2(gx - o.x, gz - o.z) - o.yaw);
@@ -789,6 +828,141 @@ export class Play {
       o.z = r[1];
       o.y = game.ground_y(o.x, o.z);
       if (!o.home && dist < 35) seen = true;
+    }
+    return seen;
+  }
+
+  /**
+   * Police use of force, stepped by the wanted level as Korean police do: 삼단봉 (extendable baton)
+   * at arm's length from one star, 테이저 from two, the .38 revolver from three, whose first round
+   * is a blank (공포탄, a warning) and the rest live. Returns true while the officer stands to aim.
+   */
+  private useWeapon(o: Officer, dt: number, dist: number, tx: number, tz: number, c: Car | null): boolean {
+    const { game, hud } = this.d;
+    o.cd = (o.cd ?? 0.8) - dt;
+    const los = game.camera_clear(o.x, 1.3, o.z, tx, 1.3, tz) > 0.98;
+    const hand = new THREE.Vector3(o.x + Math.sin(o.yaw) * 0.45, o.y + 1.35, o.z + Math.cos(o.yaw) * 0.45);
+    const body = new THREE.Vector3(tx, (c ? c.y ?? 0 : game.ground_y(tx, tz)) + 1.1, tz);
+    const speed = c ? Math.abs(c.v) : this.lastSpeed;
+    if (this.stars >= 3 && dist < 24 && dist > 2.5 && los) {
+      // Revolver: stop, aim for a moment, fire.
+      o.aim = (o.aim ?? 0) + dt;
+      if (o.cd <= 0 && o.aim > 0.6) {
+        if (!o.blank) {
+          o.blank = true;
+          o.cd = 2.2;
+          this.gear.shot(hand, body, false);
+          this.events.push({ k: 'blank' });
+          hud.toast('경찰: "멈춰! 안 멈추면 쏜다!" · 공포탄 발사', 2200);
+        } else {
+          o.cd = 1.3 + Math.random() * 0.7;
+          let p = Math.max(0.15, Math.min(0.7, 0.75 - dist * 0.025)) * (speed > 4 ? 0.5 : 1);
+          if (this.stunT > 0) p = 0.9;
+          if (c) p *= 0.6;
+          const hit = Math.random() < p;
+          const miss = hit ? new THREE.Vector3() : new THREE.Vector3((Math.random() - 0.5) * 2.5, (Math.random() - 0.3) * 1.2, (Math.random() - 0.5) * 2.5);
+          this.gear.shot(hand, body.clone().add(miss), true);
+          this.events.push({ k: 'shot', v: hit ? 1 : 0 });
+          if (hit) this.damage(c ? 5 : 18, c ? 0 : 0.7);
+        }
+      }
+      return true;
+    }
+    o.aim = 0;
+    if (this.stars >= 2 && !c && dist < 7 && dist > 2.0 && los && o.cd <= 0) {
+      // Taser: two darts on wires; a hit drops the player, rigid, for a few seconds.
+      o.cd = 6;
+      const hit = Math.random() < (speed > 4 ? 0.35 : 0.65);
+      this.wireT = 0.9;
+      this.wireFrom = o;
+      this.gear.setWires(hand, hit ? body : body.clone().add(new THREE.Vector3(0.8, -0.6, 0.5)));
+      this.events.push({ k: 'taser', v: hit ? 1 : 0 });
+      if (hit) {
+        this.stunT = 2.8;
+        hud.toast('테이저에 맞았습니다!', 1600);
+      }
+      return true;
+    }
+    if (!c && dist < 1.5 && o.cd <= 0) {
+      // Baton swing.
+      o.cd = 1.1;
+      this.events.push({ k: 'baton' });
+      this.damage(7, 0.3);
+    }
+    return false;
+  }
+
+  /** Damage to the player; armour takes `soak` of it while it lasts. */
+  private damage(n: number, soak: number) {
+    const a = Math.min(this.armor, n * soak);
+    this.armor -= a;
+    this.hurt(n - a);
+  }
+
+  /** Taser stun timer, armour pickups and the helicopter. Returns true if the helicopter sees the player. */
+  private gearStep(dt: number, px: number, pz: number, onFoot: boolean): boolean {
+    const { hud, people } = this.d;
+    // Stun: on the ground; wires stay on while the charge runs.
+    if (this.stunT > 0) {
+      this.stunT -= dt;
+      people.heroDown = this.stunT > 0 && onFoot;
+    }
+    this.wireT -= dt;
+    if (this.wireT <= 0) this.gear.setWires(null);
+    else if (this.wireFrom) {
+      const o = this.wireFrom;
+      this.gear.setWires(new THREE.Vector3(o.x + Math.sin(o.yaw) * 0.45, o.y + 1.35, o.z + Math.cos(o.yaw) * 0.45), new THREE.Vector3(px, this.d.game.ground_y(px, pz) + (this.stunT > 0 ? 0.25 : 1.1), pz));
+    }
+    // Armour: walk over a vest to put it on; it comes back after a few game hours.
+    this.vests.forEach((v, i) => {
+      if (v.back > 0) {
+        v.back -= dt;
+        if (v.back <= 0) this.gear.setVest(i, true);
+      } else if (onFoot && Math.hypot(v.x - px, v.z - pz) < 1.1 && this.armor < 100) {
+        this.armor = 100;
+        v.back = 600;
+        this.gear.setVest(i, false);
+        hud.toast('방탄복을 입었습니다', 1800);
+        this.events.push({ k: 'armor' });
+      }
+    });
+    hud.setArmor(this.armor);
+    // Helicopter from four stars: flies in, circles the player at 38 m, leaves when the heat drops.
+    let seen = false;
+    if (this.stars >= 4 && !this.heli) {
+      const a = Math.random() * Math.PI * 2;
+      this.heli = { x: px + Math.sin(a) * 170, y: 55, z: pz + Math.cos(a) * 170, yaw: 0, a, leaving: false };
+      hud.toast('경찰 헬기 출동', 2000);
+    }
+    const h = this.heli;
+    if (h) {
+      h.leaving = this.stars < 4;
+      let gx: number, gz: number, gy: number;
+      if (h.leaving) {
+        const d = Math.hypot(h.x - px, h.z - pz) || 1;
+        gx = h.x + ((h.x - px) / d) * 50;
+        gz = h.z + ((h.z - pz) / d) * 50;
+        gy = 70;
+      } else {
+        h.a += dt * 0.22;
+        gx = px + Math.sin(h.a) * 28;
+        gz = pz + Math.cos(h.a) * 28;
+        gy = 38;
+      }
+      const dx = gx - h.x, dz = gz - h.z;
+      const d = Math.hypot(dx, dz);
+      const v = Math.min(22, d * 0.8);
+      if (d > 0.01) {
+        h.x += (dx / d) * v * dt;
+        h.z += (dz / d) * v * dt;
+      }
+      h.y += (gy - h.y) * Math.min(1, dt * 0.5);
+      // Nose towards where it is going when moving fast, else towards the player.
+      const look = v > 10 ? Math.atan2(dx, dz) : Math.atan2(px - h.x, pz - h.z);
+      h.yaw += wrap(look - h.yaw) * Math.min(1, dt * 1.5);
+      const hd = Math.hypot(h.x - px, h.z - pz);
+      if (!h.leaving && hd < 90) seen = true;
+      if (h.leaving && hd > 260) this.heli = null;
     }
     return seen;
   }
@@ -856,6 +1030,9 @@ export class Play {
     this.hp = 100;
     this.stars = 0;
     this.arrestT = 0;
+    this.stunT = 0;
+    this.heli = null;
+    this.gear.setWires(null);
     this.officers = [];
     this.police = [];
     this.unseen = 0;

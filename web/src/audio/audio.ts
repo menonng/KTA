@@ -46,6 +46,7 @@ export class Audio {
   private siren: { o: OscillatorNode; g: GainNode; p: StereoPannerNode } | null = null;
   private city: { g: GainNode; f: BiquadFilterNode } | null = null;
   private horn: { g: GainNode } | null = null;
+  private rotor: { g: GainNode } | null = null;
   private lastPhase = 0;
   private sirenT = 0;
   private gear = 1;
@@ -160,6 +161,26 @@ export class Audio {
       s.connect(lf).connect(cg).connect(this.sfx);
       s.start();
       this.city = { g: cg, f: lf };
+    }
+    // Helicopter: low noise chopped by the blade passes (about 18 per second).
+    {
+      const s = this.noise();
+      const lf = ctx.createBiquadFilter();
+      lf.type = 'lowpass';
+      lf.frequency.value = 220;
+      const chop = ctx.createGain();
+      chop.gain.value = 0.5;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 18;
+      const lg = ctx.createGain();
+      lg.gain.value = 0.5;
+      lfo.connect(lg).connect(chop.gain);
+      lfo.start();
+      const rg = ctx.createGain();
+      rg.gain.value = 0;
+      s.connect(lf).connect(chop).connect(rg).connect(this.sfx);
+      s.start();
+      this.rotor = { g: rg };
     }
     // Horn: two square tones a minor third apart (a typical car's dual horn).
     {
@@ -296,6 +317,29 @@ export class Audio {
         this.beep(110, 0.25, 1.4, 0, 'sawtooth');
         this.beep(104, 0.2, 1.4, 0.05, 'sawtooth');
         break;
+      case 'blank':
+      case 'shot': {
+        // .38 revolver: sharp crack, body and a short slap back off the buildings.
+        this.burst(3000, 0.7, 0.9, 0.05, 'highpass');
+        this.thump(180, 60, 0.8, 0.12);
+        this.burst(1200, 0.6, 0.5, 0.35, 'lowpass', 0.02);
+        this.burst(900, 0.6, 0.18, 0.25, 'lowpass', 0.18);
+        if (k === 'shot' && v) this.thump(130, 50, 0.5, 0.15, 0.03);
+        break;
+      }
+      case 'taser':
+        // Pop of the cartridge, then the clicking crackle of the charge.
+        this.burst(2500, 1, 0.4, 0.05);
+        for (let i = 0; i < (v ? 24 : 4); i++) this.burst(4000 + Math.random() * 2000, 4, 0.12, 0.02, 'bandpass', 0.06 + i * 0.08);
+        break;
+      case 'baton':
+        this.burst(600, 0.8, 0.25, 0.08);
+        this.thump(150, 60, 0.6, 0.1, 0.02);
+        break;
+      case 'armor':
+        this.burst(800, 1, 0.2, 0.12);
+        this.beep(660, 0.08, 0.15, 0.1);
+        break;
       case 'cash':
         this.beep(1320, 0.12, 0.12);
         this.beep(1760, 0.12, 0.3, 0.08);
@@ -315,6 +359,8 @@ export class Audio {
     traffic: number;
     under: boolean;
     horn: boolean;
+    /** Distance to the police helicopter, or null. */
+    heli: number | null;
   }) {
     const ctx = this.ctx;
     if (!ctx || !this.eng) return;
@@ -362,6 +408,7 @@ export class Audio {
       e.g.gain.setTargetAtTime(0, now, 0.15);
       this.tyre!.g.gain.setTargetAtTime(0, now, 0.05);
     }
+    this.rotor!.g.gain.setTargetAtTime(s.heli !== null ? Math.min(0.6, 25 / Math.max(25, s.heli)) : 0, now, 0.3);
     this.horn!.g.gain.setTargetAtTime(s.horn && c && c.t < 12 ? 0.12 : 0, now, 0.02);
     // Korean police siren: a slow wail rising and falling every 2.6 s, loud when near.
     if (s.siren) {

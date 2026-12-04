@@ -28,7 +28,7 @@ export class Hud {
 
   constructor(root: HTMLElement, attribution: string) {
     root.innerHTML = `
-      <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-money"></div><div class="hud-stars"></div><div class="hud-hp"><i></i></div><div class="hud-rent"></div></div>
+      <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-money"></div><div class="hud-stars"></div><div class="hud-hp"><i></i></div><div class="hud-hp hud-armor"><i></i></div><div class="hud-rent"></div></div>
       <div class="hud-toast"></div>
       <div class="hud-over"><div class="hud-over-t"></div><div class="hud-over-s"></div></div>
       <div class="hud-bl"><div class="hud-place"></div><canvas id="minimap" width="190" height="190"></canvas></div>
@@ -53,6 +53,7 @@ export class Hud {
     this.ctx = this.canvas.getContext('2d')!;
     this.stars = root.querySelector('.hud-stars')!;
     this.hp = root.querySelector('.hud-hp i')!;
+    this.armor = root.querySelector('.hud-armor i')!;
     this.toastEl = root.querySelector('.hud-toast')!;
     this.over = root.querySelector('.hud-over')!;
   }
@@ -90,6 +91,17 @@ export class Hud {
   }
 
   /** Health 0..100 (bar under the money). */
+  private armor: HTMLElement;
+  private arKey = -1;
+  /** Body armour (방탄복) bar under the health bar; hidden at 0. */
+  setArmor(v: number) {
+    const k = Math.round(v);
+    if (k === this.arKey) return;
+    this.arKey = k;
+    this.armor.style.width = `${Math.max(0, Math.min(100, k))}%`;
+    this.armor.parentElement!.style.display = k > 0 ? 'block' : 'none';
+  }
+
   setHealth(v: number) {
     const k = Math.round(v);
     if (k === this.hpKey) return;

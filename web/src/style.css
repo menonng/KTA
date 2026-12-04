@@ -87,6 +87,8 @@ body {
 .hud-rent { display: none; margin-top: 6px; font-size: 13px; font-weight: 600; color: #e8f5e4; }
 .hud-rent b { color: #8fdc72; font-weight: 700; }
 .hud-hp.low i { background: var(--c-alert); }
+.hud-armor { display: none; margin-top: 4px; height: 5px; }
+.hud-armor i { background: #8fa4b8; }
 .hud-toast {
   position: absolute;
   top: 24%;
