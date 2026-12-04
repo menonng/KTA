@@ -1,0 +1,82 @@
+# 효과음 출처
+
+모든 효과음은 Freesound의 **CC0(퍼블릭 도메인)** 녹음에서 잘라 만들었습니다(`tools/sfx`). CC0는 출처 표시 의무가 없지만 기록으로 남깁니다.
+
+| Freesound ID | 제목 · 녹음자 |
+|---|---|
+| [19291](https://freesound.org/s/19291/) | foley cloth rustle.wav by martian |
+| [50697](https://freesound.org/s/50697/) | Car Door Handle.wav by RutgerMuller |
+| [59988](https://freesound.org/s/59988/) | SWOSH-01 44.1kHz by qubodup |
+| [71739](https://freesound.org/s/71739/) | Chrysler LHS tire squeal 04 (04-25-2009).wav by audible-edge |
+| [94778](https://freesound.org/s/94778/) | Punch_1-2.wav by taylorsyoung@gmail.com |
+| [119455](https://freesound.org/s/119455/) | Motorbike Idling.wav by lmbubec |
+| [128160](https://freesound.org/s/128160/) | Diesel Truck Idling Front.wav by ibirdfilm |
+| [151624](https://freesound.org/s/151624/) | Clank Car Crash Collision by qubodup |
+| [154850](https://freesound.org/s/154850/) | train subway departing.wav by pawsound |
+| [159753](https://freesound.org/s/159753/) | MISC_Police_Siren_Wailer_Static_001.wav by conleec |
+| [177863](https://freesound.org/s/177863/) | Clean Revolver Reload by Dredile |
+| [182474](https://freesound.org/s/182474/) | car horn.wav by keweldog |
+| [187678](https://freesound.org/s/187678/) | Helicopter Loop.flac by qubodup |
+| [208695](https://freesound.org/s/208695/) | car door close.wav by monotraum |
+| [219856](https://freesound.org/s/219856/) | Scream by claracarpintero |
+| [220818](https://freesound.org/s/220818/) | Man frightened yelling.wav by EricSueiro |
+| [221544](https://freesound.org/s/221544/) | Wounded man scream by joseppujol |
+| [221546](https://freesound.org/s/221546/) | Yell EEEH by joseppujol |
+| [237375](https://freesound.org/s/237375/) | Car Crash by squareal |
+| [244513](https://freesound.org/s/244513/) | Realistic Punch by JewTwinz |
+| [250516](https://freesound.org/s/250516/) | train arriving at the station by launemax |
+| [264779](https://freesound.org/s/264779/) | Civilian Stun Gun 1/10s zap by AnthonyChan0 |
+| [265247](https://freesound.org/s/265247/) | Civilian Stun Gun 1/2 second zap by AnthonyChan0 |
+| [267709](https://freesound.org/s/267709/) | Aerosol Spray by WeeJee_vdH |
+| [274481](https://freesound.org/s/274481/) | bike-wheel-free-looped.flac by yurkobb |
+| [275443](https://freesound.org/s/275443/) | Pneumatic door close 1.WAV by Sandermotions |
+| [276600](https://freesound.org/s/276600/) | body_hit.wav by insanity54 |
+| [319258](https://freesound.org/s/319258/) | woman screaming of fear .wav by The_Sound_Side |
+| [334219](https://freesound.org/s/334219/) | Clothes Rustling 1 by WasabiWielder |
+| [338260](https://freesound.org/s/338260/) | Money Bag by PhilSavlem |
+| [342230](https://freesound.org/s/342230/) | Hurt 2 - (Male) by Christopherderp |
+| [362335](https://freesound.org/s/362335/) | Ow.wav by balloonhead |
+| [369053](https://freesound.org/s/369053/) | car_idle_loop.wav by AndrewAlexander |
+| [385812](https://freesound.org/s/385812/) | Single Distant Pistol Gunshot.wav by morganpurkis |
+| [386793](https://freesound.org/s/386793/) | engine_idle_loop_1.wav by RichieMcMullen |
+| [389590](https://freesound.org/s/389590/) | Swing Woosh by Jofae |
+| [395331](https://freesound.org/s/395331/) | Body falling on the ground 1 by ihitokage |
+| [400183](https://freesound.org/s/400183/) | Girl Screaming_01.wav by tomattka |
+| [430992](https://freesound.org/s/430992/) | train, int, commuter, EN57AKM, idle at station, pneumatic door open, close, warning beeps.wav by be_a_hero_not_a_patriot |
+| [448131](https://freesound.org/s/448131/) | Vespa by derjuli |
+| [459964](https://freesound.org/s/459964/) | Footsteps on concrete by florianreichelt |
+| [464489](https://freesound.org/s/464489/) | Feet Landing On Ground by elynch0901 |
+| [504626](https://freesound.org/s/504626/) | BODY FALL - V HVY - DIRT by leonelmail |
+| [512142](https://freesound.org/s/512142/) | Paris_traffic.wav by lupalenzuela |
+| [536231](https://freesound.org/s/536231/) | Velcro Pull 01 by Rudmer_Rotteveel |
+| [536773](https://freesound.org/s/536773/) | Siren.ogg by egomassive |
+| [540398](https://freesound.org/s/540398/) | Bus Engine Idling by bikesnbassboi |
+| [541164](https://freesound.org/s/541164/) | Distant Gunshot by Resaural |
+| [547209](https://freesound.org/s/547209/) | Voice_AdultMale_PainGrunts_09.wav by MrFossy |
+| [587617](https://freesound.org/s/587617/) | low_machine_hum.wav by Foxicity |
+| [592388](https://freesound.org/s/592388/) | Car Crash (with Glass) by magnuswaker |
+| [646663](https://freesound.org/s/646663/) | Landing On The Ground [6] by SoundDesignForYou |
+| [666604](https://freesound.org/s/666604/) | cuffs locking.mp3 by Mbytemama93 |
+| [674568](https://freesound.org/s/674568/) | 9mm Handgun Being Dry Fired by serøutōnin--deprivəd |
+| [680135](https://freesound.org/s/680135/) | Grunting effort pushing something.wav by DeqstersLab |
+| [683175](https://freesound.org/s/683175/) | 357 Magnum Revolver Gunshot with Tail by Shark_Anthony |
+| [683186](https://freesound.org/s/683186/) | 357 Magnum Revolver Gunshot by Shark_Anthony |
+| [714591](https://freesound.org/s/714591/) | A_Character_Effort09 by Potapooo |
+| [777606](https://freesound.org/s/777606/) | Footsteps boots run on asphalt by YannSauvin |
+| [881274](https://freesound.org/s/881274/) | Taser Stun Gun by Qvantor |
+
+# 라디오 음악 출처
+
+모두 OpenGameArt의 **CC0** 곡입니다(80 kbps로 재인코딩).
+
+| 방송 | 곡 · 작곡가 | 출처 |
+|---|---|---|
+| FM 와우산 | Funky Hip Hop Lofi Jam · omfgdude | https://opengameart.org/content/funky-hip-hop-lofi-jam |
+| FM 와우산 | Funked Up · joth | https://opengameart.org/content/funked-up |
+| FM 와우산 | Midnight Cruiser · Zane Little Music | https://opengameart.org/content/midnight-cruiser |
+| 망원 로파이 | lofi hip hop · omfgdude | https://opengameart.org/content/lofi-hip-hop |
+| 망원 로파이 | Chill lofi inspired · omfgdude | https://opengameart.org/content/chill-lofi-inspired |
+| 합정 하우스 | Funky House · Of Far Different Nature | https://opengameart.org/content/funky-house |
+| 합정 하우스 | Wednesday Night [Funk Fusion] · Zane Little Music | https://opengameart.org/content/wednesday-night-funk-fusion |
+| 상수 재즈 | Coffee House Bump · oatcog | https://opengameart.org/content/coffee-house-bump |
+| 상수 재즈 | Jazzy blues · lushogames | https://opengameart.org/content/jazzy-blues |
