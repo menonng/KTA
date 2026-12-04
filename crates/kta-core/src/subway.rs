@@ -205,15 +205,24 @@ impl Underground {
                 }
                 let (a, b) = (cs[e], cs[(e + 1) % 4]);
                 let len = dist2(a, b).sqrt();
+                // Outward normal: an edge is open only where another floor continues past it.
+                // (Testing a point on the edge itself would also open edges that two parallel
+                // passages merely share, leaving a gap along their outer sides.)
+                let mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+                let mut nrm = [b[1] - a[1], a[0] - b[0]];
+                let nl = (nrm[0] * nrm[0] + nrm[1] * nrm[1]).sqrt().max(1e-6);
+                nrm = [nrm[0] / nl, nrm[1] / nl];
+                if (mid[0] + nrm[0] - s.c[0]) * nrm[0] + (mid[1] + nrm[1] - s.c[1]) * nrm[1] < 0.0 {
+                    nrm = [-nrm[0], -nrm[1]];
+                }
                 let n = (len / step).ceil().max(1.0) as usize;
                 let mut run: Option<P2> = None;
                 let mut last = a;
                 for k in 0..=n {
                     let t = k as f32 / n as f32;
                     let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-                    // Sample just inside this space's edge.
                     let y = s.floor(p);
-                    let open = self.joined(i, p, y);
+                    let open = self.joined(i, [p[0] + nrm[0] * 0.05, p[1] + nrm[1] * 0.05], y);
                     match (open, run) {
                         (false, None) => run = Some(p),
                         (true, Some(r0)) => {

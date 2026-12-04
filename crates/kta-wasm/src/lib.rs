@@ -122,6 +122,25 @@ impl Game {
         self.w.underground
     }
 
+    /// Street stairs lead down once the station is drawn.
+    pub fn set_under_enabled(&mut self, on: bool) {
+        self.w.under_enabled = on;
+    }
+
+    /// Put the player on a station floor (debug teleport): false if no floor is there.
+    pub fn place_under(&mut self, x: f32, z: f32, y: f32) -> bool {
+        match self.w.under.floor([x, z], y) {
+            Some(f) => {
+                self.w.underground = true;
+                self.w.player.state[0] = x;
+                self.w.player.state[1] = f;
+                self.w.player.state[2] = z;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Ceiling height above the player while underground (camera clamp).
     pub fn under_ceiling(&self, x: f32, z: f32, y: f32) -> f32 {
         self.w.under.ceiling([x, z], y)

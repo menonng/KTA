@@ -224,6 +224,17 @@ export class Game {
         wasm.game_place_player(this.__wbg_ptr, x, z, yaw, speed);
     }
     /**
+     * Put the player on a station floor (debug teleport): false if no floor is there.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @returns {boolean}
+     */
+    place_under(x, z, y) {
+        const ret = wasm.game_place_under(this.__wbg_ptr, x, z, y);
+        return ret !== 0;
+    }
+    /**
      * Pointer to 6 floats: x, y, z, yaw, speed, phase.
      * @returns {number}
      */
@@ -314,6 +325,13 @@ export class Game {
         const ptr0 = passArrayF32ToWasm0(a, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.game_set_movers(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * Street stairs lead down once the station is drawn.
+     * @param {boolean} on
+     */
+    set_under_enabled(on) {
+        wasm.game_set_under_enabled(this.__wbg_ptr, on);
     }
     /**
      * Signal heads: kind (0 vehicle, 1 pedestrian), x, z, yaw, group, site, reach.

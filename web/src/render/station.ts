@@ -1,0 +1,672 @@
+// Hongik Univ. station (Line 2) underground: concourse (B1) with gate lines and ticket machines,
+// island platform (B2) with full-height screen doors, tracks and tunnel, street stairs, platform
+// stairs with escalators. Layout and collision come from the Rust core (kta_core::subway); this
+// file only draws it.
+//
+// Spaces are oriented rectangles (flat floors, or ramps drawn as steps). Floors and ceilings are
+// laid out on a 1 m grid in each space so holes (stair and escalator wells through the concourse
+// slab, street stair openings) can be cut cell by cell; wall pieces come from the core's wall list.
+
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Game } from '../wasm/kta_wasm.js';
+
+const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
+const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4;
+const Y_CONCOURSE = -5.6, Y_PLATFORM = -11.8, H_PLATFORM = 4.4;
+const TRACK_OFFSET = 7.2;
+const LINE2 = '#00a84d'; // Seoul Metro Line 2 green (the line's own identity colour)
+
+interface Space {
+  kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number;
+  y0: number; y1: number; clear: number; level: number; open: boolean;
+}
+
+/** Oriented rectangle helpers (same axes as kta_core::subway::Space). */
+const axes = (yaw: number) => ({ ax: [Math.cos(yaw), -Math.sin(yaw)], az: [Math.sin(yaw), Math.cos(yaw)] });
+function toWorld(s: { cx: number; cz: number; yaw: number }, lx: number, lz: number): [number, number] {
+  const { ax, az } = axes(s.yaw);
+  return [s.cx + ax[0] * lx + az[0] * lz, s.cz + ax[1] * lx + az[1] * lz];
+}
+function toLocal(s: { cx: number; cz: number; yaw: number }, x: number, z: number): [number, number] {
+  const { ax, az } = axes(s.yaw);
+  const dx = x - s.cx, dz = z - s.cz;
+  return [dx * ax[0] + dz * ax[1], dx * az[0] + dz * az[1]];
+}
+const floorAt = (s: Space, lz: number) => s.y0 + (s.y1 - s.y0) * Math.min(1, Math.max(0, (lz + s.hz) / (2 * s.hz)));
+
+/** Rectangle in a frame (hole / footprint). */
+interface Rect { cx: number; cz: number; yaw: number; hx: number; hz: number }
+const inRect = (r: Rect, x: number, z: number, m = 0) => {
+  const [lx, lz] = toLocal(r, x, z);
+  return Math.abs(lx) <= r.hx + m && Math.abs(lz) <= r.hz + m;
+};
+
+// ------------------------------------------------------------------ textures
+function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, srgb = true, repeat = true) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+
+/** Granite floor tiles, 4 x 4 tiles of 0.6 m (texture spans 2.4 m). */
+function graniteTex(base: [number, number, number], seed: number) {
+  return canvasTex(512, 512, (g) => {
+    const r = rng(seed);
+    const T = 128;
+    for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 4; tx++) {
+      const k = 0.94 + r() * 0.1;
+      g.fillStyle = `rgb(${base[0] * k},${base[1] * k},${base[2] * k})`;
+      g.fillRect(tx * T, ty * T, T, T);
+      for (let i = 0; i < 900; i++) {
+        const v = r();
+        const c = v < 0.5 ? 0.6 + r() * 0.2 : 1.05 + r() * 0.15;
+        g.fillStyle = `rgba(${base[0] * c},${base[1] * c},${base[2] * c},0.7)`;
+        g.fillRect(tx * T + r() * T, ty * T + r() * T, 1 + r() * 2, 1 + r() * 2);
+      }
+    }
+    g.strokeStyle = 'rgba(60,60,58,0.55)';
+    g.lineWidth = 2;
+    for (let i = 0; i <= 4; i++) {
+      g.beginPath(); g.moveTo(i * T, 0); g.lineTo(i * T, 512); g.stroke();
+      g.beginPath(); g.moveTo(0, i * T); g.lineTo(512, i * T); g.stroke();
+    }
+  });
+}
+
+/** Enamel wall panels (texture spans 2.4 m wide x 3.2 m tall): pale panels over a darker dado. */
+function wallTex() {
+  return canvasTex(512, 683, (g) => {
+    const r = rng(7);
+    const H = 683, dado = H - (0.9 / 3.2) * H;
+    for (let py = 0; py < 4; py++) for (let px = 0; px < 2; px++) {
+      const k = 0.97 + r() * 0.05;
+      g.fillStyle = `rgb(${226 * k},${224 * k},${216 * k})`;
+      g.fillRect(px * 256, (py * dado) / 4, 256, dado / 4);
+    }
+    g.fillStyle = '#6f7275';
+    g.fillRect(0, dado, 512, H - dado);
+    g.fillStyle = LINE2;
+    g.fillRect(0, dado - 14, 512, 10);
+    g.strokeStyle = 'rgba(90,90,88,0.6)';
+    g.lineWidth = 2;
+    for (let i = 0; i <= 2; i++) { g.beginPath(); g.moveTo(i * 256, 0); g.lineTo(i * 256, dado); g.stroke(); }
+    for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(0, (i * dado) / 4); g.lineTo(512, (i * dado) / 4); g.stroke(); }
+  });
+}
+
+/** Ceiling: metal slats across, a continuous light line every 2.4 m (colour + emissive). */
+function ceilingTex(emissive: boolean) {
+  return canvasTex(256, 256, (g) => {
+    g.fillStyle = emissive ? '#000' : '#c9cbcc';
+    g.fillRect(0, 0, 256, 256);
+    if (!emissive) {
+      g.fillStyle = 'rgba(110,112,114,0.6)';
+      for (let i = 0; i < 16; i++) g.fillRect(0, i * 16, 256, 2);
+    }
+    g.fillStyle = emissive ? '#fff' : '#f4f6f6';
+    g.fillRect(118, 0, 20, 256);
+  });
+}
+
+/** Concrete (track bed, tunnel). */
+function concreteTex(shade: number, seed: number) {
+  return canvasTex(256, 256, (g) => {
+    const r = rng(seed);
+    g.fillStyle = `rgb(${shade},${shade},${shade - 3})`;
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 3000; i++) {
+      const c = shade * (0.7 + r() * 0.5);
+      g.fillStyle = `rgba(${c},${c},${c},0.5)`;
+      g.fillRect(r() * 256, r() * 256, 1 + r() * 3, 1 + r() * 3);
+    }
+  });
+}
+
+function signTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
+  const t = canvasTex(w, h, (g) => draw(g, w, h), true, false);
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  return t;
+}
+const FONT = '"Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+
+// ------------------------------------------------------------------ geometry builder
+class Builder {
+  pos: number[] = [];
+  nrm: number[] = [];
+  uv: number[] = [];
+  extra: THREE.BufferGeometry[] = [];
+  /** Quad a b c d (counter-clockwise seen from the front), uv per corner. */
+  quad(a: number[], b: number[], c: number[], d: number[], ua: number[], ub: number[], uc: number[], ud: number[]) {
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const l = Math.hypot(n[0], n[1], n[2]) || 1;
+    n[0] /= l; n[1] /= l; n[2] /= l;
+    for (const [p, u] of [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]] as [number[], number[]][]) {
+      this.pos.push(p[0], p[1], p[2]);
+      this.nrm.push(n[0], n[1], n[2]);
+      this.uv.push(u[0], u[1]);
+    }
+  }
+  /** Box (size sx, sy, sz) centred at x, y, z, turned by yaw; uv in metres / uvScale. */
+  box(x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, uvScale = 1) {
+    const g = new THREE.BoxGeometry(sx, sy, sz).toNonIndexed();
+    const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    // scale box uvs to metres so tiled textures keep their size
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    const n = g.getAttribute('normal') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) {
+      const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
+      const [u, v] = ax > 0.5 ? [p.getZ(i), p.getY(i)] : ay > 0.5 ? [p.getX(i), p.getZ(i)] : [p.getX(i), p.getY(i)];
+      uv.setXY(i, u / uvScale, v / uvScale);
+    }
+    g.rotateY(yaw).translate(x, y, z);
+    this.extra.push(g);
+  }
+  geometry(): THREE.BufferGeometry | null {
+    const parts = [...this.extra];
+    if (this.pos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+      parts.push(g);
+    }
+    if (!parts.length) return null;
+    return mergeGeometries(parts, false);
+  }
+}
+
+export interface Station {
+  group: THREE.Group;
+  /** Ground openings over the street stairs (inside the canopies): cx, cz, cos, sin / hx, hz. */
+  holes: Rect[];
+  /** Under the canopy (street stair top): the camera may rise above the ground there. */
+  openAt(x: number, z: number): boolean;
+  /** Platform centre (debug teleport). */
+  platform: { x: number; z: number; yaw: number } | null;
+  concourse: { x: number; z: number; yaw: number } | null;
+  update(dt: number, playerUnder: boolean): void;
+}
+
+export function buildStation(game: Game, scene: THREE.Scene): Station {
+  const S = game.under_spaces();
+  const spaces: Space[] = [];
+  for (let i = 0; i < S.length; i += 11) {
+    spaces.push({ kind: S[i], cx: S[i + 1], cz: S[i + 2], yaw: S[i + 3], hx: S[i + 4], hz: S[i + 5], y0: S[i + 6], y1: S[i + 7], clear: S[i + 8], level: S[i + 9], open: S[i + 10] > 0.5 });
+  }
+  const W = game.under_walls();
+  const F = game.under_features();
+  const group = new THREE.Group();
+  group.name = 'station';
+  const station: Station = { group, holes: [], openAt: () => false, platform: null, concourse: null, update: () => {} };
+  if (!spaces.length) return station;
+
+  const plat = spaces.find((s) => s.kind === PLATFORM)!;
+  const conc = spaces.find((s) => s.kind === CONCOURSE)!;
+  station.platform = { x: plat.cx, z: plat.cz, yaw: plat.yaw };
+  station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw };
+
+  // Street stair openings: the stair from its open end to the canopy's far end (4.6 m).
+  const CANOPY = 4.45; // canopy open end (local z -2.25) to its back glass (+2.2)
+  for (const s of spaces.filter((q) => q.kind === EXIT_STAIR)) {
+    const [x, z] = toWorld(s, 0, -s.hz + CANOPY / 2);
+    station.holes.push({ cx: x, cz: z, yaw: s.yaw, hx: s.hx + 0.02, hz: CANOPY / 2 });
+  }
+  station.openAt = (x, z) => station.holes.some((h) => inRect(h, x, z, 0.4));
+  // Wells through the concourse slab: platform stairs and escalators.
+  const wells: Rect[] = [];
+  for (const s of spaces.filter((q) => q.kind === PLAT_STAIR)) wells.push({ cx: s.cx, cz: s.cz, yaw: s.yaw, hx: s.hx, hz: s.hz });
+  for (let i = 0; i < F.length; i += 7) {
+    if (F[i] !== F_ESCALATOR) continue;
+    wells.push({ cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: 1.15, hz: F[i + 5] / 2 });
+  }
+  const inWell = (x: number, z: number) => wells.some((w) => inRect(w, x, z, -0.05));
+
+  // ---------------------------------------------------------------- materials
+  const tex = {
+    floor: graniteTex([196, 192, 184], 3),
+    plat: graniteTex([182, 180, 176], 5),
+    wall: wallTex(),
+    ceil: ceilingTex(false),
+    ceilE: ceilingTex(true),
+    bed: concreteTex(70, 11),
+    tunnel: concreteTex(96, 13),
+  };
+  const M = {
+    floor: new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.35, metalness: 0 }),
+    plat: new THREE.MeshStandardMaterial({ map: tex.plat, roughness: 0.4 }),
+    wall: new THREE.MeshStandardMaterial({ map: tex.wall, roughness: 0.3 }),
+    ceil: new THREE.MeshStandardMaterial({ map: tex.ceil, emissiveMap: tex.ceilE, emissive: new THREE.Color(1.0, 0.98, 0.94), emissiveIntensity: 2.2, roughness: 0.6, metalness: 0.2 }),
+    slab: new THREE.MeshStandardMaterial({ color: 0x9c9fa1, roughness: 0.8 }),
+    // the track box is unlit in reality: keep it dark behind the screen-door glass
+    bed: new THREE.MeshStandardMaterial({ map: tex.bed, color: 0x4a4a4a, roughness: 0.95 }),
+    tunnel: new THREE.MeshStandardMaterial({ map: tex.tunnel, color: 0x3c3c3c, roughness: 0.9 }),
+    steel: new THREE.MeshStandardMaterial({ color: 0xc4c8cb, roughness: 0.3, metalness: 0.8 }),
+    rail: new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.9 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }),
+    tactile: new THREE.MeshStandardMaterial({ color: 0xd8b21c, roughness: 0.7 }),
+    nosing: new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.7 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0xa8c4c0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
+    green: new THREE.MeshStandardMaterial({ color: LINE2, roughness: 0.5 }),
+    screen: new THREE.MeshStandardMaterial({ color: 0x0e1a26, emissive: new THREE.Color(0.18, 0.42, 0.75), emissiveIntensity: 1.2, roughness: 0.2 }),
+    void: new THREE.MeshBasicMaterial({ color: 0x050505 }),
+  };
+  const B: Record<keyof typeof M, Builder> = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as never;
+
+  // ---------------------------------------------------------------- floors and ceilings
+  const tile = 2.4;
+  for (const s of spaces) {
+    const stair = s.kind === EXIT_STAIR || s.kind === PLAT_STAIR;
+    const fm = s.kind === PLATFORM ? B.plat : B.floor;
+    const lift = s.kind === CORRIDOR ? 0.004 : 0; // overlaps at the concourse mouths
+    if (stair) {
+      // Steps of ~0.16 m rise; tread + dark nosing strip. Each tread sits on the collision ramp
+      // at its centre, so feet neither float nor sink on average.
+      const rise = s.y1 - s.y0;
+      const n = Math.max(2, Math.round(Math.abs(rise) / 0.16));
+      const run = (2 * s.hz) / n;
+      const h = Math.abs(rise) / n;
+      for (let k = 0; k < n; k++) {
+        const lz = -s.hz + (k + 0.5) * run;
+        const yt = s.y0 + (rise * (k + 0.5)) / n;
+        const [x, z] = toWorld(s, 0, lz);
+        fm.box(x, yt - h / 2, z, s.yaw, s.hx * 2 - 0.02, h + 0.01, run + 0.01, tile);
+        const [nx, nz] = toWorld(s, 0, lz + (rise > 0 ? -run / 2 + 0.04 : run / 2 - 0.04));
+        B.nosing.box(nx, yt + 0.003, nz, s.yaw, s.hx * 2 - 0.1, 0.008, 0.06);
+      }
+      // sloped soffit under the flight (seen from the platform below the concourse well)
+      {
+        const len = Math.hypot(2 * s.hz, rise);
+        const g = new THREE.BoxGeometry(s.hx * 2, 0.25, len).toNonIndexed();
+        const [x, z] = toWorld(s, 0, 0);
+        g.rotateX(-Math.atan2(rise, 2 * s.hz)).rotateY(s.yaw).translate(x, (s.y0 + s.y1) / 2 - h - 0.14, z);
+        B.slab.extra.push(g);
+      }
+      // handrails along both sides
+      for (const sx of [-1, 1]) {
+        const a = toWorld(s, sx * (s.hx - 0.08), -s.hz), b = toWorld(s, sx * (s.hx - 0.08), s.hz);
+        const ya = s.y0 + 0.9, yb = s.y1 + 0.9;
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1], yb - ya);
+        const g = new THREE.CylinderGeometry(0.025, 0.025, len, 8).toNonIndexed();
+        const dir = new THREE.Vector3(b[0] - a[0], yb - ya, b[1] - a[1]).normalize();
+        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+        g.translate((a[0] + b[0]) / 2, (ya + yb) / 2, (a[1] + b[1]) / 2);
+        B.steel.extra.push(g);
+      }
+    } else {
+      // Flat floor on a 1 m grid; concourse cells over a well are cut.
+      const nx = Math.max(1, Math.ceil((2 * s.hx) / 1)), nz = Math.max(1, Math.ceil((2 * s.hz) / 1));
+      const dx = (2 * s.hx) / nx, dz = (2 * s.hz) / nz;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+        const lx0 = -s.hx + i * dx, lz0 = -s.hz + j * dz;
+        const [mx, mz] = toWorld(s, lx0 + dx / 2, lz0 + dz / 2);
+        if (s.level === 0 && inWell(mx, mz)) continue;
+        const y = s.y0 + lift;
+        const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dx, lz0), toWorld(s, lx0 + dx, lz0 + dz), toWorld(s, lx0, lz0 + dz)];
+        const P = c.map(([x, z]) => [x, y, z]);
+        const U = c.map(([x, z]) => [x / tile, z / tile]);
+        fm.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1]);
+      }
+    }
+    // Ceiling (not over platform stairs: they open into the concourse well).
+    if (s.kind === PLAT_STAIR) continue;
+    const zc0 = s.kind === EXIT_STAIR && s.open ? -s.hz + CANOPY : -s.hz;
+    const nzc = Math.max(1, Math.ceil(s.hz - zc0)), dzc = (s.hz - zc0) / nzc;
+    const nxc = Math.max(1, Math.ceil(2 * s.hx)), dxc = (2 * s.hx) / nxc;
+    for (let j = 0; j < nzc; j++) for (let i = 0; i < nxc; i++) {
+      const lz0 = zc0 + j * dzc, lx0 = -s.hx + i * dxc;
+      const [mx, mz] = toWorld(s, lx0 + dxc / 2, lz0 + dzc / 2);
+      if (s.level === 1 && inWell(mx, mz)) continue; // platform ceiling open to the wells
+      let ya = floorAt(s, lz0) + s.clear, yb = floorAt(s, lz0 + dzc) + s.clear;
+      if (s.kind === EXIT_STAIR) {
+        ya = Math.min(ya, -0.03);
+        yb = Math.min(yb, -0.03);
+      }
+      const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)];
+      const P = [[c[0][0], ya, c[0][1]], [c[1][0], ya, c[1][1]], [c[2][0], yb, c[2][1]], [c[3][0], yb, c[3][1]]];
+      // ceiling uv: light lines run along the space's long axis
+      const U = c.map(([x, z]) => {
+        const [lx, lz] = toLocal(s, x, z);
+        return s.hz >= s.hx ? [lx / tile + 0.5, lz / tile] : [lz / tile + 0.5, lx / tile];
+      });
+      B.ceil.quad(P[0], P[1], P[2], P[3], U[0], U[1], U[2], U[3]);
+    }
+  }
+
+  // ---------------------------------------------------------------- walls
+  // Platform long edges are screen doors (drawn below), not walls.
+  const onPlatEdge = (x: number, z: number) => {
+    const [lx, lz] = toLocal(plat, x, z);
+    return Math.abs(Math.abs(lx) - plat.hx) < 0.05 && Math.abs(lz) <= plat.hz + 0.05;
+  };
+  const wallTop = (x: number, z: number, floor: number, clear: number, level: number) => {
+    let top = floor + clear;
+    if (level === 1) top = Math.min(top, Y_CONCOURSE); // platform stairs: the well's balustrade takes over above
+    if (level === 0 && top > -0.03) top = station.holes.some((h) => inRect(h, x, z, 0.3)) ? 0 : -0.03;
+    return Math.max(top, floor + 0.05);
+  };
+  for (let i = 0; i < W.length; i += 8) {
+    const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
+    if (level === 1 && onPlatEdge((x0 + x1) / 2, (z0 + z1) / 2)) continue;
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const n = Math.max(1, Math.ceil(len / 1));
+    let u = 0;
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n, t1 = (k + 1) / n;
+      const a = [x0 + (x1 - x0) * t0, z0 + (z1 - z0) * t0], b = [x0 + (x1 - x0) * t1, z0 + (z1 - z0) * t1];
+      // ramps (stairs): start the wall below the step corners
+      const drop = Math.abs(f1 - f0) > 0.01 ? 0.3 : 0;
+      const fa = f0 + (f1 - f0) * t0 - drop, fb = f0 + (f1 - f0) * t1 - drop;
+      const ta = wallTop(a[0], a[1], fa + drop, clear, level), tb = wallTop(b[0], b[1], fb + drop, clear, level);
+      const du = len / n / tile;
+      // Panels hang from a fixed datum so the dado band stays level on ramps.
+      const v = (y: number, f: number) => (y - f) / 3.2;
+      // both faces (walls separate spaces; seen from either side)
+      B.wall.quad([a[0], fa, a[1]], [b[0], fb, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]], [u, v(fa, fa)], [u + du, v(fb, fb)], [u + du, v(tb, fb)], [u, v(ta, fa)]);
+      B.wall.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [u + du, 0], [u, 0], [u, v(ta, fa)], [u + du, v(tb, fb)]);
+      u += du;
+    }
+  }
+
+  // Wells: shaft faces between the platform ceiling and the concourse floor, glass balustrades.
+  for (const w of wells) {
+    const c = [toWorld(w, -w.hx, -w.hz), toWorld(w, w.hx, -w.hz), toWorld(w, w.hx, w.hz), toWorld(w, -w.hx, w.hz)];
+    const yb = Y_PLATFORM + H_PLATFORM, yt = Y_CONCOURSE;
+    for (let e = 0; e < 4; e++) {
+      const a = c[e], b = c[(e + 1) % 4];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      B.slab.quad([a[0], yb, a[1]], [b[0], yb, b[1]], [b[0], yt, b[1]], [a[0], yt, a[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+      B.slab.quad([b[0], yb, b[1]], [a[0], yb, a[1]], [a[0], yt, a[1]], [b[0], yt, b[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+      // balustrade on the concourse: sides and the low end (e = 0 is the -z end... both ends get one
+      // except where the stair arrives: the high end, +z for these rectangles)
+      if (e === 2) continue;
+      const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+      const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      B.glass.box(mx, yt + 0.55, mz, yaw, 0.02, 1.1, len);
+      B.steel.box(mx, yt + 1.12, mz, yaw, 0.06, 0.05, len);
+    }
+  }
+
+  // ---------------------------------------------------------------- platform: screen doors, tracks, tunnel
+  {
+    const s = plat;
+    const len = 2 * s.hz;
+    for (const side of [-1, 1]) {
+      const ex = side * s.hx;
+      // door modules: 4 doors per 20 m car, glass with steel frames, header with the line band
+      const car = 20, ncar = Math.floor(len / car);
+      for (let c = 0; c < ncar; c++) {
+        for (let d = 0; d < 4; d++) {
+          const lz = -s.hz + c * car + (d + 0.5) * (car / 4);
+          const [x, z] = toWorld(s, ex, lz);
+          // fixed panel + two door leaves (one slab of glass), frame posts
+          B.glass.box(x, Y_PLATFORM + 1.15, z, s.yaw, 0.03, 2.3, car / 4 - 0.12);
+          const [px, pz] = toWorld(s, ex, lz - car / 8);
+          B.steel.box(px, Y_PLATFORM + 1.3, pz, s.yaw, 0.12, 2.6, 0.12);
+          const [dx0, dz0] = toWorld(s, ex, lz - 0.9), [dx1, dz1] = toWorld(s, ex, lz + 0.9);
+          B.steel.box(dx0, Y_PLATFORM + 1.15, dz0, s.yaw, 0.08, 2.3, 0.05);
+          B.steel.box(dx1, Y_PLATFORM + 1.15, dz1, s.yaw, 0.08, 2.3, 0.05);
+          // yellow tactile line in front of the doors
+          const [tx, tz] = toWorld(s, ex - side * 0.55, lz);
+          B.tactile.box(tx, Y_PLATFORM + 0.006, tz, s.yaw, 0.3, 0.012, car / 4 - 0.1);
+        }
+      }
+      // header band over the doors, full length
+      const [hx, hz] = toWorld(s, ex, 0);
+      B.green.box(hx, Y_PLATFORM + 2.75, hz, s.yaw, 0.2, 0.3, len);
+      B.slab.box(hx, Y_PLATFORM + 3.6, hz, s.yaw, 0.2, 1.4, len);
+      // track bed, rails, tunnel wall and soffit
+      const tc = side * TRACK_OFFSET;
+      const L2 = len + 60;
+      const [bx, bz] = toWorld(s, side * (s.hx + 2.75), 0);
+      B.bed.box(bx, Y_PLATFORM - 1.15, bz, s.yaw, 5.5, 0.1, L2, 3);
+      for (const r of [-0.7175, 0.7175]) {
+        const [rx, rz] = toWorld(s, tc + r, 0);
+        B.rail.box(rx, Y_PLATFORM - 0.98, rz, s.yaw, 0.07, 0.15, L2);
+      }
+      for (let k = -L2 / 2; k < L2 / 2; k += 0.6) {
+        const [sx, sz] = toWorld(s, tc, k);
+        B.bed.box(sx, Y_PLATFORM - 1.07, sz, s.yaw, 2.4, 0.08, 0.24, 3);
+      }
+      // platform edge face down to the track bed
+      const [fx, fz] = toWorld(s, ex + side * 0.15, 0);
+      B.slab.box(fx, Y_PLATFORM - 0.55, fz, s.yaw, 0.3, 1.1, len);
+      const [wx, wz] = toWorld(s, side * (s.hx + 5.6), 0);
+      B.tunnel.box(wx, Y_PLATFORM + 1.6, wz, s.yaw, 0.3, 5.6, L2, 3);
+      const [cx2, cz2] = toWorld(s, side * (s.hx + 2.8), 0);
+      B.tunnel.box(cx2, Y_PLATFORM + H_PLATFORM + 0.05, cz2, s.yaw, 5.8, 0.1, L2, 3);
+    }
+    // tunnel mouths: black beyond the station box
+    for (const end of [-1, 1]) {
+      for (const side of [-1, 1]) {
+        const [x, z] = toWorld(s, side * (s.hx + 2.75), end * (s.hz + 30));
+        B.void.box(x, Y_PLATFORM + 1.6, z, s.yaw, 5.6, 5.6, 0.1);
+      }
+    }
+    // platform columns every 10 m (clear of the stair zones), station name boards on the doors
+    for (let lz = -s.hz + 6; lz < s.hz - 4; lz += 10) {
+      if (wells.some((w) => {
+        const [wx, wz] = [w.cx, w.cz];
+        const [, wl] = toLocal(s, wx, wz);
+        return Math.abs(lz - wl) < w.hz + 1.2;
+      })) continue;
+      for (const sx of [-2.6, 2.6]) {
+        const [x, z] = toWorld(s, sx, lz);
+        B.wall.box(x, Y_PLATFORM + H_PLATFORM / 2, z, s.yaw, 0.6, H_PLATFORM, 0.6, tile);
+      }
+    }
+  }
+
+  // concourse columns
+  {
+    const s = conc;
+    for (let lz = -s.hz + 8; lz < s.hz - 4; lz += 8) {
+      for (const sx of [-5.5, 5.5]) {
+        const [x, z] = toWorld(s, sx, lz);
+        if (inWell(x, z)) continue;
+        B.wall.box(x, Y_CONCOURSE + s.clear / 2, z, s.yaw, 0.7, s.clear, 0.7, tile);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- features
+  const signs: THREE.Mesh[] = [];
+  // Signs: one front-facing plane, or two back to back (hanging boards read the same from both sides).
+  const signMesh = (t: THREE.Texture, w: number, h: number, x: number, y: number, z: number, yaw: number, twoSided = true) => {
+    const mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.55, 0.55, 0.55), roughness: 0.5 });
+    for (const flip of twoSided ? [0, Math.PI] : [0]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      const off = twoSided ? 0.02 : 0;
+      m.position.set(x + Math.sin(yaw + flip) * off, y, z + Math.cos(yaw + flip) * off);
+      m.rotation.y = yaw + flip;
+      m.matrixAutoUpdate = false;
+      m.updateMatrix();
+      signs.push(m);
+    }
+    if (twoSided) {
+      const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.03), M.dark);
+      back.position.set(x, y, z);
+      back.rotation.y = yaw;
+      back.scale.z = 0.9;
+      back.matrixAutoUpdate = false;
+      back.updateMatrix();
+      signs.push(back);
+    }
+  };
+  const nameBoard = signTex(1024, 256, (g, w, h) => {
+    g.fillStyle = '#f4f4f2';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = LINE2;
+    g.beginPath();
+    g.arc(120, h / 2, 82, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.font = `bold 76px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('239', 120, h / 2 + 4);
+    g.fillStyle = '#1b1c1d';
+    g.textAlign = 'left';
+    g.font = `bold 108px ${FONT}`;
+    g.fillText('홍대입구', 240, h / 2 - 22);
+    g.font = `48px ${FONT}`;
+    g.fillStyle = '#4a4c4e';
+    g.fillText('Hongik Univ.  弘大入口', 244, h / 2 + 70);
+  });
+  const exitTex = new Map<number, THREE.Texture>();
+  const exitBoard = (no: number) => {
+    if (!exitTex.has(no)) {
+      exitTex.set(no, signTex(512, 256, (g, w, h) => {
+        g.fillStyle = '#2b2d2f';
+        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#ffd23f';
+        g.fillRect(24, 28, 200, 200);
+        g.fillStyle = '#1b1c1d';
+        g.font = `bold 150px ${FONT}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(String(no), 124, 136);
+        g.fillStyle = '#fff';
+        g.textAlign = 'left';
+        g.font = `bold 84px ${FONT}`;
+        g.fillText('출구', 260, 110);
+        g.font = `44px ${FONT}`;
+        g.fillText('Exit', 264, 190);
+      }));
+    }
+    return exitTex.get(no)!;
+  };
+  const wayTex = signTex(1024, 192, (g, w, h) => {
+    g.fillStyle = '#2b2d2f';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = LINE2;
+    g.beginPath();
+    g.arc(90, h / 2, 56, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.font = `bold 64px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('2', 90, h / 2 + 3);
+    g.textAlign = 'left';
+    g.font = `bold 70px ${FONT}`;
+    g.fillText('타는 곳  Platform', 180, h / 2 - 8);
+    g.fillStyle = '#ffd23f';
+    g.font = `bold 52px ${FONT}`;
+    g.fillText('나가는 곳  Exit', 650, h / 2 + 4);
+  });
+
+  for (let i = 0; i < F.length; i += 7) {
+    const [kind, x, y, z, yaw, a, b] = [F[i], F[i + 1], F[i + 2], F[i + 3], F[i + 4], F[i + 5], F[i + 6]];
+    const { ax, az } = axes(yaw);
+    const at = (u: number, v: number): [number, number] => [x + ax[0] * u + az[0] * v, z + ax[1] * u + az[1] * v];
+    if (kind === F_GATES) {
+      const half = a / 2;
+      for (let u0 = -half; u0 < half; u0 += 1) {
+        const fence = u0 < -half + 2 || u0 > half - 3;
+        const w = fence ? 1 : 0.4;
+        const [cx, cz] = at(u0 + w / 2, 0);
+        if (fence) {
+          B.glass.box(cx, y + 0.5, cz, yaw, w, 1.0, 0.03);
+          B.steel.box(cx, y + 1.0, cz, yaw, w, 0.04, 0.06);
+        } else {
+          B.steel.box(cx, y + 0.5, cz, yaw, w, 1.0, 1.2);
+          B.dark.box(cx, y + 1.01, cz, yaw, w - 0.02, 0.02, 1.18);
+          // card reader (glowing square) on top, entry side
+          const [rx, rz] = at(u0 + w / 2, -0.35);
+          B.screen.box(rx, y + 1.03, rz, yaw, 0.18, 0.02, 0.18);
+          // flap leaves into the passage
+          const [fx, fz] = at(u0 + w + 0.15, 0);
+          B.glass.box(fx, y + 0.75, fz, yaw, 0.3, 0.5, 0.02);
+        }
+      }
+    } else if (kind === F_MACHINES) {
+      const n = Math.round(a);
+      for (let k = 0; k < n; k++) {
+        const u = (k - (n - 1) / 2) * 1.1;
+        const [mx, mz] = at(u, 0);
+        B.steel.box(mx, y + 0.9, mz, yaw, 1.0, 1.8, 0.7);
+        const [sx, sz] = at(u, 0.36);
+        B.screen.box(sx, y + 1.15, sz, yaw, 0.6, 0.45, 0.02);
+        const [tx, tz] = at(u, 0.36);
+        B.green.box(tx, y + 1.68, tz, yaw, 0.96, 0.14, 0.02);
+      }
+    } else if (kind === F_EXIT_SIGN) {
+      signMesh(exitBoard(Math.round(a)), 1.2, 0.6, x, y, z, yaw);
+    } else if (kind === F_ESCALATOR) {
+      // Escalator pair: centre on (x, z), rises by b over the run a along yaw.
+      const run = a, rise = b;
+      const slope = Math.atan2(rise, run);
+      const lenS = Math.hypot(run, rise);
+      for (const u of [-0.6, 0.6]) {
+        const [cx, cz] = at(u, 0);
+        const g = new THREE.BoxGeometry(1.0, 0.1, lenS).toNonIndexed();
+        g.rotateX(-slope).rotateY(yaw).translate(cx, y + rise / 2, cz);
+        B.dark.extra.push(g);
+        for (const side of [-0.55, 0.55]) {
+          const [bx, bz] = at(u + side, 0);
+          const gb = new THREE.BoxGeometry(0.04, 0.9, lenS).toNonIndexed();
+          gb.rotateX(-slope).rotateY(yaw).translate(bx, y + rise / 2 + 0.5, bz);
+          B.glass.extra.push(gb);
+          const gh = new THREE.BoxGeometry(0.08, 0.06, lenS).toNonIndexed();
+          gh.rotateX(-slope).rotateY(yaw).translate(bx, y + rise / 2 + 0.98, bz);
+          B.dark.extra.push(gh);
+        }
+      }
+      // landing plates
+      for (const [v, yy] of [[-run / 2 - 0.6, y], [run / 2 + 0.6, y + rise]]) {
+        const [px, pz] = at(0, v);
+        B.steel.box(px, yy + 0.005, pz, yaw, 2.3, 0.01, 1.2);
+      }
+    } else if (kind === F_STATION) {
+      // name boards on the screen-door headers, both sides, every 20 m, facing the platform
+      for (let lz = -plat.hz + 10; lz < plat.hz; lz += 20) {
+        for (const side of [-1, 1]) {
+          const [sx, sz] = toWorld(plat, side * (plat.hx - 0.12), lz);
+          signMesh(nameBoard, 2.4, 0.6, sx, Y_PLATFORM + 3.2, sz, plat.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), false);
+        }
+      }
+      void b;
+    }
+  }
+  // hanging way-finding boards over the concourse axis
+  for (const lz of [-30, -10, 10, 30]) {
+    const [x, z] = toWorld(conc, 0, lz);
+    signMesh(wayTex, 3.2, 0.6, x, Y_CONCOURSE + 2.6, z, conc.yaw);
+  }
+
+  // ---------------------------------------------------------------- meshes
+  for (const k of Object.keys(B) as (keyof typeof M)[]) {
+    const g = B[k].geometry();
+    if (!g) continue;
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, M[k]);
+    mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = false;
+    mesh.castShadow = false;
+    if (k === 'glass') mesh.renderOrder = 3;
+    group.add(mesh);
+  }
+  for (const s of signs) group.add(s);
+  scene.add(group);
+
+  // Ceiling lights are emissive; the hall light itself is a cool-white fill while underground
+  // (main.ts dims the sun and sky there). A few point lights would cost every pixel: none.
+  station.update = (_dt, under) => {
+    group.visible = true;
+    void under;
+  };
+  return station;
+}

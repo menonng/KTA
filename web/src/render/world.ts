@@ -866,8 +866,34 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
   return m;
 }
 
+/** Openings in the ground and sidewalks over the subway's street stairs (inside the canopies):
+ * centre x, z, cos(yaw), sin(yaw) and half sizes in the stair's frame. */
+const MAX_HOLES = 16;
+const HOLES = {
+  uHole: { value: Array.from({ length: MAX_HOLES }, () => new THREE.Vector4()) },
+  uHoleH: { value: Array.from({ length: MAX_HOLES }, () => new THREE.Vector2()) },
+  uHoleN: { value: 0 },
+};
+export function setGroundHoles(holes: { cx: number; cz: number; yaw: number; hx: number; hz: number }[]) {
+  const n = Math.min(holes.length, MAX_HOLES);
+  for (let i = 0; i < n; i++) {
+    const h = holes[i];
+    HOLES.uHole.value[i].set(h.cx, h.cz, Math.cos(h.yaw), Math.sin(h.yaw));
+    HOLES.uHoleH.value[i].set(h.hx, h.hz);
+  }
+  HOLES.uHoleN.value = n;
+}
+const HOLE_DISCARD = `for (int i = 0; i < ${MAX_HOLES}; i++) {
+  if (i >= uHoleN) break;
+  vec4 h = uHole[i];
+  vec2 d = vGP.xz - h.xy;
+  vec2 l = vec2(d.x * h.z - d.y * h.w, d.x * h.w + d.y * h.z);
+  if (abs(l.x) < uHoleH[i].x && abs(l.y) < uHoleH[i].y && abs(vGP.y) < 0.6) discard;
+}`;
+
 function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
+    Object.assign(s.uniforms, HOLES);
     s.uniforms.tGroundA = { value: tex.groundA };
     s.uniforms.tGroundN = { value: tex.groundN };
     s.uniforms.tBusText = { value: busText() };
@@ -877,8 +903,8 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
       .replace('#include <common>', `#include <common>\nvarying vec3 vGP;\nvarying vec3 vGN;\n${extraVert}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(position, 1.0)).xyz;\nvGN = vec3(0.0, 1.0, 0.0);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat snowMask = 1.0;\n${body}\n${SURFACE_WEATHER}`)
+      .replace('#include <common>', `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\n${GROUND_NORMAL}`);
   };
@@ -892,7 +918,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-8';
+  m.customProgramCacheKey = () => 'kta-road-tex-9';
   return m;
 }
 
@@ -912,7 +938,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-6';
+  m.customProgramCacheKey = () => 'kta-ground-tex-7';
   return m;
 }
 
@@ -1166,7 +1192,6 @@ export function buildEntrances(game: Game, scene: THREE.Scene): { x: number; z: 
   for (let i = 0; i < e.length; i += 4) list.push({ x: e[i], z: e[i + 1], yaw: e[i + 2], no: e[i + 3] });
   const steel = weather(new THREE.MeshStandardMaterial({ color: 0xb8bfc4, roughness: 0.45, metalness: 0.4 }), 0.7, 'canopy');
   const glass = glazing({ key: 'canopy', tint: 0x52625f });
-  const stairs = new THREE.MeshStandardMaterial({ color: 0x3a3b3d, roughness: 0.9 });
   const parts: { geo: THREE.BufferGeometry; mat: THREE.Material; shadow: boolean }[] = [
     { geo: new THREE.BoxGeometry(2.9, 0.14, 4.7).translate(0, 2.75, 0), mat: steel, shadow: true },
     { geo: new THREE.BoxGeometry(0.1, 2.7, 0.1).translate(1.38, 1.35, -2.25), mat: steel, shadow: true },
@@ -1174,7 +1199,6 @@ export function buildEntrances(game: Game, scene: THREE.Scene): { x: number; z: 
     { geo: new THREE.BoxGeometry(0.06, 2.6, 4.4).translate(1.38, 1.35, 0), mat: glass, shadow: false },
     { geo: new THREE.BoxGeometry(0.06, 2.6, 4.4).translate(-1.38, 1.35, 0), mat: glass, shadow: false },
     { geo: new THREE.BoxGeometry(2.8, 2.6, 0.06).translate(0, 1.35, 2.2), mat: glass, shadow: false },
-    { geo: new THREE.BoxGeometry(2.6, 0.06, 4.3).translate(0, 0.09, 0), mat: stairs, shadow: false },
   ];
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();

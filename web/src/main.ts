@@ -5,7 +5,8 @@ import wasmUrl from './wasm/kta_wasm_bg.wasm?url';
 import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.subset.woff2?url';
 import { Input } from './platform/input';
 import { Environment } from './render/environment';
-import { buildEntrances, buildWorld, setShopPlans } from './render/world';
+import { buildEntrances, buildWorld, setGroundHoles, setShopPlans } from './render/world';
+import { buildStation } from './render/station';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
 import { Hud } from './hud/hud';
@@ -73,6 +74,12 @@ async function boot() {
   const tex = await loadTextures(renderer);
   const world = buildWorld(game, memory, scene, env.night, tex, { uTop: env.uniforms.uTop, uHorizon: env.uniforms.uHorizon });
   const entrances = buildEntrances(game, scene);
+  // Hongik Univ. station under the street: drawn from the core's layout, entered by the canopies.
+  const station = buildStation(game, scene);
+  setGroundHoles(station.holes);
+  game.set_under_enabled(true);
+  let underK = 0; // 0 street light .. 1 station light (eased)
+  const UNDER_SKY = new THREE.Color(0xf4f7fa), UNDER_GROUND = new THREE.Color(0x8a8c8e);
 
   // Signs (shop signs, directories, banners, exit signs) from the map data.
   // The artwork streams in after the first frames (about 15 MB of KTX2).
@@ -365,6 +372,36 @@ async function boot() {
       props.update(x, z, 0, true);
     },
     setView: (yaw: number, pitch: number, dist: number) => Object.assign(input, { yaw, pitch, dist }),
+    /** Debug: put the player in the station ('platform' or 'concourse'). */
+    station: (where: 'platform' | 'concourse' = 'platform', dz = 0, dx = 0) => {
+      const p = where === 'platform' ? station.platform : station.concourse;
+      if (!p) return false;
+      const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+      const ok = game.place_under(p.x + c * dx + s * dz, p.z - s * dx + c * dz, where === 'platform' ? -11.8 : -5.6);
+      renderer.shadowMap.needsUpdate = true;
+      return ok;
+    },
+    /** Debug: the station alone seen from above (data URL). */
+    stationTop: (size = 140, dx = 0, dz = 0) => {
+      const P = station.platform;
+      if (!P) return '';
+      const cam = new THREE.OrthographicCamera(-size / 2, size / 2, size / 4, -size / 4, 0.1, 100);
+      const c = Math.cos(P.yaw), s = Math.sin(P.yaw);
+      cam.position.set(P.x + c * dx + s * dz, -2.6, P.z - s * dx + c * dz);
+      cam.up.set(s, 0, c);
+      cam.lookAt(cam.position.x, -20, cam.position.z);
+      const solo = new THREE.Scene();
+      solo.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2));
+      const parent = station.group.parent;
+      solo.add(station.group);
+      renderer.setRenderTarget(null);
+      renderer.render(solo, cam);
+      const url = renderer.domElement.toDataURL();
+      parent?.add(station.group);
+      return url;
+    },
+    stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
+    stationInfo: () => ({ platform: station.platform, concourse: station.concourse, holes: station.holes }),
     /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart). */
     stops: () => {
       const a = game.stops();
@@ -642,6 +679,17 @@ async function boot() {
     }
     env.setTime(hours);
     env.follow(px, pz);
+    // In the station: no sun or sky, cool white even light from the ceiling lines.
+    const under = game.underground();
+    underK += ((under ? 1 : 0) - underK) * Math.min(1, dt * 3);
+    if (underK > 0.002) {
+      const k = underK;
+      env.sun.intensity *= 1 - k;
+      env.hemi.color.lerp(UNDER_SKY, k);
+      env.hemi.groundColor.lerp(UNDER_GROUND, k);
+      env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 1.5, k);
+      scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.45, k);
+    }
     fill.position.set(px + Math.sin(input.yaw) * 2.0, 3.2, pz + Math.cos(input.yaw) * 2.0);
     fill.intensity = env.night.value * 5;
     // A zero-intensity light still costs every lit pixel: drop it in daylight.
@@ -686,15 +734,33 @@ async function boot() {
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
     camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
+    if (under) {
+      // Entering a street stair: the camera must not trail behind into the ground; pull it in
+      // until it is inside the stair opening or low enough to stay under the street.
+      let d = camDist;
+      for (; d > 0.6; d -= 0.25) {
+        const qy = Math.max(py + 0.35, 1.6 + py + oy * d);
+        if (qy <= -0.15 || station.openAt(px + ox * d, pz + oz * d)) break;
+      }
+      if (d < camDist) {
+        camDist = d;
+        camera.position.set(px + ox * d, Math.max(py + 0.35, 1.6 + py + oy * d), pz + oz * d);
+      }
+      // Keep the camera under the station ceiling (and below the street outside the stair openings).
+      const c = game.under_ceiling(px, pz, py); // 0: none found
+      let top = (c !== 0 ? c : py + 2.6) - 0.25;
+      if (!station.openAt(camera.position.x, camera.position.z)) top = Math.min(top, -0.15);
+      camera.position.y = Math.max(Math.min(camera.position.y, top), py + 0.35);
+    }
     camera.lookAt(camTarget);
 
     post.atmo.lut = env.lut.texture;
-    post.atmo.density = env.fog.density;
+    post.atmo.density = env.fog.density * (1 - underK);
     post.atmo.falloff = env.fog.falloff;
     post.atmo.wet = env.surface.uWet.value;
     // At night the haze is lit only by the street, far dimmer than the glowing horizon in the sky LUT.
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
-    precip.update(dt, camera.position, env.night.value);
+    if (!under) precip.update(dt, camera.position, env.night.value);
     post.render(scene, camera, env.grade);
     mark('render');
     if (++frameCount === 3) onFrames();

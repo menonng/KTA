@@ -70,6 +70,10 @@ export class Game {
     ped_y_ptr(): number;
     place_player(x: number, z: number, yaw: number, speed: number): void;
     /**
+     * Put the player on a station floor (debug teleport): false if no floor is there.
+     */
+    place_under(x: number, z: number, y: number): boolean;
+    /**
      * Pointer to 6 floats: x, y, z, yaw, speed, phase.
      */
     player_ptr(): number;
@@ -106,6 +110,10 @@ export class Game {
      * Moving vehicles for player collision: x, z, yaw, half width, half length per car.
      */
     set_movers(a: Float32Array | number[]): void;
+    /**
+     * Street stairs lead down once the station is drawn.
+     */
+    set_under_enabled(on: boolean): void;
     /**
      * Signal heads: kind (0 vehicle, 1 pedestrian), x, z, yaw, group, site, reach.
      */
@@ -195,6 +203,7 @@ export interface InitOutput {
     readonly game_parked_cars: (a: number) => [number, number];
     readonly game_ped_y_ptr: (a: number) => number;
     readonly game_place_player: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_place_under: (a: number, b: number, c: number, d: number) => number;
     readonly game_player_ptr: (a: number) => number;
     readonly game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
     readonly game_prop_cells: (a: number) => [number, number];
@@ -205,6 +214,7 @@ export interface InitOutput {
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
+    readonly game_set_under_enabled: (a: number, b: number) => void;
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];
     readonly game_signal_sites: (a: number) => [number, number];
