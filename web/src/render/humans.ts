@@ -535,6 +535,12 @@ export class People {
   private seatT = 0;
   /** The protagonist at the wheel: seat position (hip) and heading; null on foot. */
   heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number; pitch?: number } | null = null;
+  /**
+   * Getting in or out of a vehicle: body origin and heading, walking speed (m/s) and how far into
+   * the seated pose (0 standing … 1 seated). Takes precedence over heroSeat while set.
+   */
+  heroAct: { x: number; y: number; z: number; yaw: number; v: number; seat: number; ride: boolean; lean?: number } | null = null;
+  private actU = 0;
   /** The protagonist lying on the ground (wasted). */
   heroDown = false;
   /** Pedestrians knocked down by vehicles: drawn lying where they fell for a while. */
@@ -648,7 +654,14 @@ export class People {
     this.heroLookY = ease(this.heroLookY, rel * (1 - 0.5 * wRun), 5, dt);
     this.heroLookP = ease(this.heroLookP, pitch * (1 - 0.6 * wMove), 5, dt);
     this.hero.begin();
-    if (this.heroSeat) {
+    if (this.heroAct) {
+      const h = this.heroAct;
+      const run = h.v > 2.6;
+      this.actU = (this.actU + (h.v * dt) / (run ? k.stride.run : k.stride[walk])) % 1;
+      const [wa] = h.v > 0.05 ? this.hero.rows(run ? 'run' : walk, this.actU) : this.hero.rows('idle', this.idleU);
+      const [sa] = this.hero.rows(h.ride ? 'ride' : 'drive', this.idleU);
+      this.hero.add(0, h.x, h.y, h.z, h.yaw, wa, sa, h.seat, 1, 1, 0, 0, h.lean ?? 0);
+    } else if (this.heroSeat) {
       const st = this.heroSeat;
       const [ra, rb, f] = this.hero.rows(st.ride ? 'ride' : 'drive', this.idleU);
       this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1, 0, 0, st.lean ?? 0);

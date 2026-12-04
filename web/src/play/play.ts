@@ -21,6 +21,7 @@ import type { Hud } from '../hud/hud';
 import { BIT } from '../platform/input';
 import { STATIONS_PLACED } from '../render/bikes';
 import { PoliceGear } from '../render/policegear';
+import { CarDoor, hasDoor } from '../render/doorfx';
 
 type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number; vx?: number; vz?: number; w?: number; vf?: number; slip?: number; wreckT?: number };
 /** A police officer on foot, from car `car` (its door at side `side`). */
@@ -137,6 +138,14 @@ export class Play {
   /** Police helicopter from four stars: position, heading, orbit angle. */
   heli: { x: number; y: number; z: number; yaw: number; a: number; leaving: boolean } | null = null;
   readonly gear: PoliceGear;
+  readonly door: CarDoor;
+  /**
+   * Getting in ('in') or out ('out'): seconds into it, the walk to the door (s), where the walk
+   * started, and whether the car was taken from its driver (who is pulled out and runs off).
+   */
+  private anim: { dir: 'in' | 'out'; t: number; walk: number; sx: number; sz: number; jack: boolean; pulled: boolean } | null = null;
+  /** Drivers pulled out of their cars, running away (seconds left). */
+  private fled: (Walker & { t: number })[] = [];
   private vests: { x: number; z: number; y: number; back: number }[] = [];
   private wireT = 0;
   private lastSpeed = 0;
@@ -165,6 +174,7 @@ export class Play {
       this.vests.push({ x, z, y: d.game.ground_y(x, z), back: 0 });
     }
     this.gear = new PoliceGear(d.scene, this.vests);
+    this.door = new CarDoor(d.scene);
   }
 
   /** Debug: armour spots. */
@@ -174,7 +184,12 @@ export class Play {
 
   /** Officers on foot, for the people renderer. */
   walkers(): readonly Walker[] {
-    return this.officers;
+    return this.fled.length ? [...this.officers, ...this.fled] : this.officers;
+  }
+
+  /** Getting in or out of a vehicle (controls are locked meanwhile). */
+  get boarding() {
+    return this.anim !== null;
   }
 
   get driving() {
@@ -209,7 +224,7 @@ export class Play {
   // ------------------------------------------------------------------ enter / exit
   /** F pressed. `p` = player x, z. */
   use(px: number, pz: number, cv: Float32Array) {
-    if (this.state !== 'play') return;
+    if (this.state !== 'play' || this.anim) return;
     if (this.car) return this.exit();
     let best: { c: CarInst; d: number; moving: boolean } | null = null;
     const consider = (c: CarInst, moving: boolean) => {
@@ -234,7 +249,7 @@ export class Play {
       this.d.cars.takeParked(c);
       if (mine) this.left.splice(this.left.indexOf(c), 1);
       this.d.hud.toast(`또롱이 대여 · 1시간권 ₩${RENT_FEE.toLocaleString('ko-KR')} · 아무 대여소에나 반납하세요`, 2600);
-      this.board(c, false);
+      this.board(c, false, px, pz);
       return;
     }
     if (moving) {
@@ -249,14 +264,113 @@ export class Play {
       if (!mine && this.witnesses(c.x, c.z, cv) >= 2) this.crime(1, '차량 절도 목격됨');
       else if (!mine) this.d.hud.toast('차를 훔쳤습니다', 1500);
     }
-    this.board(c, moving);
+    this.board(c, moving, px, pz);
   }
 
-  private board(c: CarInst, moving: boolean) {
-    this.events.push({ k: 'enter', v: c.t });
-    this.car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, player: true, v: moving ? (c as unknown as Car).v * 0.3 : 0, steer: 0, stuck: 0, back: 0, roll: c.roll ?? 0, y: c.y, pitch: c.pitch, under: c.under };
+  private board(c: CarInst, moving: boolean, px: number, pz: number) {
+    this.car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, player: true, v: moving ? (c as unknown as Car).v * 0.5 : 0, steer: 0, stuck: 0, back: 0, roll: c.roll ?? 0, y: c.y, pitch: c.pitch, under: c.under };
     this.d.game.set_driving(true);
     this.d.traffic.playerBox = CAR_HALF[c.t];
+    // Walk (or, taking it from its driver, run) to the door first.
+    const [dx, dz] = this.doorSpot(this.car);
+    const dist = Math.hypot(dx - px, dz - pz);
+    this.anim = { dir: 'in', t: 0, walk: Math.min(1.4, Math.max(0.15, dist / (moving ? 4.2 : 2.4))), sx: px, sz: pz, jack: moving, pulled: false };
+  }
+
+  /** Where one stands to get in: beside the driver's door (left), the bus's front door (right), a bike's side. */
+  private doorSpot(c: CarInst, out = 0): [number, number] {
+    const [hw, hl] = CAR_HALF[c.t];
+    const st = SEATS[c.t].d;
+    if (c.t === 5) return world(c, -(hw + 0.45 + out), hl - 0.9 - out * 0.3);
+    if (c.t >= TWO) return world(c, hw + 0.35 + out, st[2] - 0.05);
+    return world(c, hw + 0.45 + out, st[2] - 0.2 - out * 0.4);
+  }
+
+  /** Seated body origin for the hero (as drawn by People: hip less half a metre). */
+  private seatPose(c: CarInst): [number, number, number] {
+    const st = SEATS[c.t].d;
+    const [sx, sz] = world(c, st[0], st[2]);
+    return [sx, st[1] - 0.5 + (c.y ?? 0), sz];
+  }
+
+  /**
+   * One frame of getting in or out: where the hero is drawn, how far the door is open.
+   * Cars: walk to the door → open it → slide in and turn to face forward → pull it shut.
+   * Out: open → swing out and stand up → step away while the door shuts. Bikes: mount / dismount.
+   */
+  private animStep(dt: number, c: CarInst) {
+    const a = this.anim!;
+    a.t += dt;
+    const people = this.d.people;
+    const gy = (x: number, z: number) => (c.under ? (c.y ?? 0) : this.d.game.ground_y(x, z));
+    const sm = (e0: number, e1: number, x: number) => {
+      const u = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+      return u * u * (3 - 2 * u);
+    };
+    const lerpA = (p: number, q: number, u: number) => p + wrap(q - p) * u;
+    const [dx, dz] = this.doorSpot(c);
+    const [sx, sy, sz] = this.seatPose(c);
+    const two = c.t >= TWO;
+    const door = hasDoor(c.t);
+    // Facing the car side from the door spot, and facing away from it.
+    const toCar = c.t === 5 ? c.yaw + Math.PI / 2 : c.yaw - Math.PI / 2;
+    const away = toCar + Math.PI;
+    let open = 0;
+    let done = false;
+    if (a.dir === 'in') {
+      const W = a.walk;
+      const T1 = W + (door ? 0.4 : two ? 0 : 0.15); // door open
+      const T2 = T1 + (two ? 0.45 : 0.65); // seated
+      const T3 = T2 + (door ? 0.35 : 0); // door shut
+      if (a.t < W) {
+        const u = a.t / W;
+        const x = a.sx + (dx - a.sx) * u, z = a.sz + (dz - a.sz) * u;
+        const hd = Math.atan2(dx - a.sx, dz - a.sz);
+        people.heroAct = { x, y: gy(x, z), z, yaw: Math.hypot(dx - a.sx, dz - a.sz) > 0.2 ? hd : toCar, v: Math.hypot(dx - a.sx, dz - a.sz) / W, seat: 0, ride: two };
+      } else {
+        const u = sm(T1, T2, a.t);
+        const x = dx + (sx - dx) * u, z = dz + (sz - dz) * u;
+        const y = gy(dx, dz) + (sy - gy(dx, dz)) * u;
+        people.heroAct = { x, y, z, yaw: lerpA(toCar, c.yaw, sm(T1, T2 - 0.1, a.t)), v: 0, seat: u, ride: two };
+        open = door ? (a.t < T1 ? sm(W, T1, a.t) : 1 - sm(T2, T3, a.t)) : 0;
+      }
+      // The driver comes out as the door opens and runs off.
+      if (a.jack && !a.pulled && a.t > W + 0.2) {
+        a.pulled = true;
+        const [fx, fz] = this.doorSpot(c, 0.5);
+        this.fled.push({ x: fx, y: gy(fx, fz), z: fz, yaw: away + (Math.random() - 0.5) * 0.8, v: 4.4, u: 0, seed: (c.seed ?? Math.random()) * 13 + 2, scale: 0.95 + Math.random() * 0.08, civ: true, t: 9 });
+      }
+      if (a.t >= T3) done = true;
+    } else {
+      const T1 = door ? 0.35 : two ? 0 : 0.15;
+      const T2 = T1 + (two ? 0.4 : 0.6);
+      const T3 = T2 + 0.4;
+      const [ox, oz] = this.doorSpot(c, two ? 0.2 : 0.55);
+      const u = sm(T1, T2, a.t);
+      if (a.t < T2) {
+        const x = sx + (dx - sx) * u, z = sz + (dz - sz) * u;
+        const y = sy + (gy(dx, dz) - sy) * u;
+        people.heroAct = { x, y, z, yaw: lerpA(c.yaw, away, sm(T1, T2, a.t)), v: 0, seat: 1 - u, ride: two };
+      } else {
+        const w = (a.t - T2) / (T3 - T2);
+        const x = dx + (ox - dx) * w, z = dz + (oz - dz) * w;
+        people.heroAct = { x, y: gy(x, z), z, yaw: Math.atan2(ox - dx, oz - dz), v: Math.hypot(ox - dx, oz - dz) / (T3 - T2), seat: 0, ride: two };
+      }
+      open = door ? (a.t < T2 ? sm(0, T1, a.t) : 1 - sm(T2 + 0.05, T3, a.t)) : 0;
+      if (a.t >= T3) done = true;
+    }
+    this.door.set(c, open);
+    if (!done) return;
+    const dir = a.dir;
+    this.anim = null;
+    people.heroAct = null;
+    this.door.set(null, 0);
+    // The door slams shut (cars); bikes just get going.
+    if (door || c.t === 5) this.events.push({ k: dir === 'in' ? 'enter' : 'exit', v: c.t });
+    if (dir === 'out') {
+      const [ox, oz] = this.doorSpot(c, two ? 0.2 : 0.55);
+      this.finishExit(ox, oz);
+    }
   }
 
   private stationAt(x: number, z: number) {
@@ -268,10 +382,19 @@ export class Play {
     return Math.ceil(Math.max(0, min - RENT_MIN) / 5) * OVER_FEE;
   }
 
-  private exit() {
-    this.events.push({ k: 'exit' });
+  private exit(now = false) {
     const c = this.car!;
-    if (Math.abs(c.v) > 4) return this.d.hud.toast('멈춘 뒤에 내리세요', 1200);
+    if (!now) {
+      if (Math.abs(c.v) > 4) return this.d.hud.toast('멈춘 뒤에 내리세요', 1200);
+      this.anim = { dir: 'out', t: 0, walk: 0, sx: 0, sz: 0, jack: false, pulled: false };
+      return;
+    }
+    this.finishExit();
+  }
+
+  /** Off the vehicle: leave it parked (or docked) and put the player at (x, z) or by the driver's door. */
+  private finishExit(fx?: number, fz?: number) {
+    const c = this.car!;
     const parked: CarInst = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, y: c.y, pitch: c.pitch, under: c.under };
     const st = c.t === TTAREUNGI && this.rent ? this.stationAt(c.x, c.z) : null;
     // Returned at a station: into the first free dock.
@@ -293,7 +416,7 @@ export class Play {
     }
     const [hw] = CAR_HALF[c.t];
     // Out of the driver's door (left side; Korea drives on the right).
-    const [x, z] = world(c, hw + (c.t >= TWO ? 0.45 : 0.6), SEATS[c.t].d[2]);
+    const [x, z] = fx !== undefined && fz !== undefined ? [fx, fz] : world(c, hw + (c.t >= TWO ? 0.45 : 0.6), SEATS[c.t].d[2]);
     this.car = null;
     this.d.people.heroSeat = null;
     this.d.game.set_driving(false);
@@ -306,7 +429,7 @@ export class Play {
 
   /** Debug: put the player in a new car of type `t` where they stand. */
   give(t: number, x: number, z: number, yaw: number) {
-    if (this.car) this.exit();
+    if (this.car) this.exit(true);
     this.car = { t, x, z, yaw, color: 0x8a8d91, seed: 0.5, player: true, v: 0, steer: 0, stuck: 0, back: 0, roll: 0 };
     this.d.game.set_driving(true);
     this.d.traffic.playerBox = CAR_HALF[t];
@@ -603,16 +726,26 @@ export class Play {
     const { game, people, hud } = this.d;
     if (this.state !== 'play') return this.endScreen(dt, pv);
     this.hurtT += dt;
+    // Pulled-out drivers run off, then are gone.
+    for (let i = this.fled.length - 1; i >= 0; i--) {
+      const f = this.fled[i];
+      f.t -= dt;
+      f.x += Math.sin(f.yaw) * f.v * dt;
+      f.z += Math.cos(f.yaw) * f.v * dt;
+      f.y = this.d.game.ground_y(f.x, f.z);
+      if (f.t <= 0) this.fled.splice(i, 1);
+    }
     // ---- the player's car
     const c = this.car;
     if (c) {
-      const throttle = (bits & BIT.FWD ? 1 : 0) - (bits & BIT.BACK ? 1 : 0);
-      const steer = (bits & BIT.LEFT ? 1 : 0) - (bits & BIT.RIGHT ? 1 : 0);
+      const lock = this.anim !== null;
+      const throttle = lock ? 0 : (bits & BIT.FWD ? 1 : 0) - (bits & BIT.BACK ? 1 : 0);
+      const steer = lock ? 0 : (bits & BIT.LEFT ? 1 : 0) - (bits & BIT.RIGHT ? 1 : 0);
       this.throttle = throttle;
       this.steerIn = steer;
-      this.brakeHeld = keys.brake;
+      this.brakeHeld = lock || keys.brake;
       const x0 = c.x, z0 = c.z, y0 = c.y ?? 0;
-      this.drive(c, dt, throttle, steer, keys.brake);
+      this.drive(c, dt, throttle, steer, this.brakeHeld);
       // Street stairs lead into the station with the vehicle too.
       const [hw0] = CAR_HALF[c.t];
       const u = game.vehicle_under(x0, z0, c.x, c.z, y0, c.t >= TWO ? 0.35 : hw0 * 0.95);
@@ -668,6 +801,7 @@ export class Play {
       const hx = st[0] * ca - st[1] * sa, hy = st[0] * sa + st[1] * ca;
       const [sx, sz] = world(c, hx + 0.5 * sa, st[2]);
       people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5 + (c.y ?? 0), z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a, pitch: c.pitch ?? 0 };
+      if (this.anim) this.animStep(dt, c);
     } else {
       // ---- on foot: cars hitting the player
       for (const o of this.d.traffic.cars as unknown as Car[]) {
@@ -1019,7 +1153,10 @@ export class Play {
     if (this.car) {
       const c = this.car;
       this.car.v = 0;
-      this.exit();
+      this.anim = null;
+      this.d.people.heroAct = null;
+      this.door.set(null, 0);
+      this.exit(true);
       void c;
     }
     const at = this.state === 'wasted' ? this.d.hospital : this.d.station;
