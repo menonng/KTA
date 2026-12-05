@@ -80,3 +80,12 @@
 | 합정 하우스 | Wednesday Night [Funk Fusion] · Zane Little Music | https://opengameart.org/content/wednesday-night-funk-fusion |
 | 상수 재즈 | Coffee House Bump · oatcog | https://opengameart.org/content/coffee-house-bump |
 | 상수 재즈 | Jazzy blues · lushogames | https://opengameart.org/content/jazzy-blues |
+
+## 대사 음성 (기계 합성)
+
+주인공·행인·경찰의 짧은 한국어 대사(`audio/voice/*.mp3`)는 **사람이 녹음한 것이 아니라 AI 음성 합성으로 만든 것**입니다.
+
+- 모델: Supertonic-3 (Supertone Inc.), 모델 라이선스 BigScience Open RAIL-M. 생성물에 대한 권리는 주장하지 않으며, 기계 생성물임을 밝히라는 이용 조건에 따라 여기와 게임 화면 하단에 표기합니다.
+- 패키지: `supertonic` 1.3.1 (MIT)
+- 대사 목록과 생성 스크립트: `tools/voice/lines.json`, `tools/voice/gen.py`
+- 목소리: 주인공 M2, 경찰 M4, 행인 M1·M3·M5·F2·F3·F4

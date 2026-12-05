@@ -119,7 +119,23 @@ export class Audio {
         }
       }),
     );
-    for (const k of ['tyre', 'siren', 'horn', 'city', 'vent', 'heli', 'freewheel']) this.loops[k] = this.loop(k);
+    for (const k of ['tyre', 'siren', 'horn', 'city', 'vent', 'heli', 'freewheel']) this.loops[k] = this.loop(k);    // Spoken lines (tools/voice, machine-generated Korean speech): decoded after the effects.
+    try {
+      const groups = (await fetch('audio/voice/index.json').then((r) => r.json())) as Record<string, string[]>;
+      await Promise.all(
+        Object.values(groups).flat().map(async (k) => {
+          try {
+            const b = await fetch(`audio/voice/${k}.mp3`).then((r) => r.arrayBuffer());
+            this.clips.set(k, await ctx.decodeAudioData(b));
+          } catch {
+            /* missing line: that line stays silent */
+          }
+        }),
+      );
+      this.voice.lines = groups;
+    } catch {
+      /* no voice bank: grunts and screams only */
+    }
   }
 
   /** One-shot clip. */
