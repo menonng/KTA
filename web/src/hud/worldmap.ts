@@ -12,7 +12,7 @@
 
 import type { MinimapData } from './hud';
 
-interface Place {
+export interface Place {
   name: string;
   lat: number;
   lon: number;
@@ -20,7 +20,7 @@ interface Place {
 }
 
 /** Neighbourhoods and airports in the plan (real WGS84 positions). */
-const PLACES: Place[] = [
+let PLACES: Place[] = [
   { name: '홍대', lat: 37.5563, lon: 126.9236, state: 'open' },
   { name: '명동·시청·을지로', lat: 37.5636, lon: 126.985, state: 'next' },
   { name: '종로·광화문', lat: 37.5759, lon: 126.9768, state: 'planned' },
@@ -109,6 +109,11 @@ export class WorldMap {
   private buildingsPath: Path2D | null = null;
   open = false;
   onToggle: ((open: boolean) => void) | null = null;
+
+  /** Places from the world manifest (world/world.ts) replace the built-in list. */
+  setPlaces(list: Place[]) {
+    if (list.length) PLACES = list;
+  }
 
   constructor(root: HTMLElement) {
     this.el = document.createElement('div');

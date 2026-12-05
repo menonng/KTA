@@ -10,3 +10,5 @@
 /tools/asset-pipeline/work
 /data-src/bldg-raw
 /data-src/trees
+# 중구 원본 OSM(30 MB)은 tools/world/fetch_region.py로 다시 받습니다
+/data-src/osm/junggu.osm

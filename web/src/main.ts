@@ -28,6 +28,7 @@ import { loadCarModels } from './render/cars';
 import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
 import { WorldMap } from './hud/worldmap';
+import { loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
 import { shopCategory, hoursFor, isOpen } from './sim/hours';
@@ -70,10 +71,13 @@ async function boot() {
     if (loadEl && !loadEl.classList.contains('hidden')) loadEl.textContent = `홍대입구 불러오는 중… ${done}/${total}`;
   };
   const font = new FontFace('Pretendard', `url(${fontUrl})`, { weight: '700' });
+  // Which region to load comes from the world manifest (?map=<id> picks another open one).
+  const manifest = await loadWorld();
+  const here = pickRegion(manifest, params.get('map'));
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
-    loadRegion(params.get('map') ?? 'hongdae'),
-    fetch('data/hongdae.signs.json').then((r) => r.json() as Promise<SignAtlas>),
+    loadRegion(here.id),
+    fetch(`data/${here.signs ?? `${here.id}.signs.json`}`).then((r) => r.json() as Promise<SignAtlas>),
     font.load().then((f) => document.fonts.add(f)),
   ]);
   const memory = wasm.memory as WebAssembly.Memory;
@@ -261,6 +265,7 @@ async function boot() {
   hud.setMinimap(mmData);
   // Full map (M, or click the minimap).
   const wmap = new WorldMap(document.getElementById('hud')!);
+  wmap.setPlaces(manifest.regions.map((r) => ({ name: r.name, lat: r.center[0], lon: r.center[1], state: r.state })));
   phone.bind('map', () => {
     phone.toggle(false);
     if (!wmap.open) wmap.toggle(pv[0], pv[2], pv[3]);
@@ -322,8 +327,8 @@ async function boot() {
   let hours = Number(params.get('time') ?? 18.6);
   // 0 = Sunday. Day of week matters: weekends follow their own population and traffic curves.
   let dayIndex = Number(params.get('day') ?? 2);
-  // Region the player is in (one so far; later picked from the position on the world map).
-  const region = 'hongdae';
+  // Region the player is in (the loaded one; world.json lists the rest and the links to them).
+  const region = here.id;
   let densityAt = -1;
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
@@ -700,6 +705,9 @@ async function boot() {
     fire: () => fire(),
     trainTime: (t: number) => station.setTrainTime(t),
     entrances,
+    /** World manifest: loaded region, the region at a local point, routes out by subway. */
+    manifest: () => ({ here: here.id, regions: manifest.regions.map((r) => [r.id, r.state]), routes: routesFrom(manifest, here.id).map((r) => `${r.line}: ${r.via.join('→')} → ${r.to.name}`) }),
+    regionAt: (x: number, z: number) => regionAt(manifest, ...toLatLon(here, x, z))?.id ?? null,
     moves,
     audio,
     phone,
