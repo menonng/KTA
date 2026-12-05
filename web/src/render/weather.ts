@@ -17,7 +17,7 @@ export class Precipitation {
     let seed = 9;
     const r = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     // Rain: two vertices per drop sharing a base position; aEnd marks the tail.
-    const N = 7000;
+    const N = 12000;
     const base = new Float32Array(N * 2 * 3);
     const end = new Float32Array(N * 2);
     for (let i = 0; i < N; i++) {
@@ -34,6 +34,7 @@ export class Precipitation {
         uniform float uTime; uniform vec3 uCam; uniform vec2 uWind;
         attribute float aEnd;
         varying float vA;
+        varying float vEnd;
         void main() {
           vec3 p = position;
           float speed = 13.0 + fract(p.x * 7.13) * 4.0;
@@ -42,11 +43,16 @@ export class Precipitation {
           p.y += uCam.y - 6.0;
           p += aEnd * vec3(uWind.x, -speed, uWind.y) * 0.035;
           vA = 1.0 - smoothstep(14.0, 25.0, length(p.xz - uCam.xz));
+          // drops right at the lens are a blur, not a line
+          vA *= smoothstep(0.6, 2.5, length(p - uCam));
+          vEnd = aEnd;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uLight; varying float vA;
-        void main() { gl_FragColor = vec4(vec3(0.62, 0.66, 0.72) * uLight, 0.32 * vA); }`,
+        uniform float uLight; varying float vA; varying float vEnd;
+        // A falling drop seen over one frame: a faint motion-blurred streak, densest at the
+        // head, its tail fading out; tinted by the ambient light rather than a flat white.
+        void main() { gl_FragColor = vec4(vec3(0.7, 0.74, 0.8) * uLight, 0.17 * vA * mix(0.15, 1.0, vEnd)); }`,
       transparent: true,
       depthWrite: false,
     });

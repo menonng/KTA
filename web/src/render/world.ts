@@ -730,8 +730,25 @@ snowMask = vertical ? 0.0 : (rK > 8.5 && rK < 12.5 ? 1.0 : mix(0.3, 1.0, smooths
 const SURFACE_WEATHER = /* glsl */ `
 float puddle = 0.0;
 float snowC = 0.0;
+vec2 ripN = vec2(0.0);
 if (uWet > 0.0) {
   puddle = smoothstep(0.56, 0.7, kN(vGP.xz * 0.11) * 0.7 + kN(vGP.xz * 0.6) * 0.3) * uWet;
+  // Raindrop rings: two staggered grids of impacts, each ring expanding and fading in ~1 s.
+  // Their slope tilts the normal (strongest in puddles, where the water stands).
+  float near = 1.0 - smoothstep(12.0, 30.0, length(vGP - cameraPosition));
+  if (near > 0.0) {
+    for (int k = 0; k < 2; k++) {
+      vec2 q = vGP.xz * 2.2 + float(k) * vec2(0.37, 0.61);
+      vec2 c = floor(q);
+      float ph = fract(uTime * (0.8 + 0.4 * kH2(c + 3.7)) + kH2(c + 7.7));
+      vec2 f = fract(q) - 0.5 - (vec2(kH2(c), kH2(c + 3.1)) - 0.5) * 0.5;
+      float r = length(f);
+      float d = r - ph * 0.45;
+      float w = exp(-d * d * 700.0) * (1.0 - ph) * (1.0 - ph);
+      ripN += f / max(r, 1e-3) * w * sin(d * 70.0);
+    }
+    ripN *= near * uWet * mix(0.25, 1.0, puddle);
+  }
   diffuseColor.rgb *= mix(1.0, 0.6, uWet);
   diffuseColor.rgb *= 1.0 - 0.3 * puddle;
 }
@@ -898,14 +915,15 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
     s.uniforms.tBusText = { value: busText() };
     s.uniforms.uWet = SURFACE.uWet;
     s.uniforms.uSnow = SURFACE.uSnow;
+    s.uniforms.uTime = SURFACE.uTime;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vGP;\nvarying vec3 vGN;\n${extraVert}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(position, 1.0)).xyz;\nvGN = vec3(0.0, 1.0, 0.0);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}`)
+      .replace('#include <common>', `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\n${GROUND_NORMAL}`);
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}`);
   };
 }
 

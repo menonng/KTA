@@ -2,6 +2,7 @@
 // core around the player), overhead wires, crosswalks, lamp light pools.
 
 import * as THREE from 'three';
+import { SURFACE } from './surface';
 import { detail } from './detail';
 import { weather } from './weathering';
 import type { Game } from '../wasm/kta_wasm.js';
@@ -250,6 +251,65 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   pools.count = nL;
   pools.renderOrder = 2;
   scene.add(pools);
+
+  // Rain in the lamp light: a faint cone of lit drizzle under each head (night + rain only).
+  // Drops are thin bright streaks scrolling down inside the cone; its edges fade with the view
+  // angle so it reads as lit air, not a solid. Seen up close only (fades out by ~45 m).
+  const coneG = new THREE.CylinderGeometry(0.25, 3.2, 7.7, 20, 1, true).translate(0, -3.85, 0);
+  const coneM = new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+      varying vec3 vW;
+      varying vec3 vN;
+      varying float vY;
+      varying vec2 vL;
+      void main() {
+        vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vW = w.xyz;
+        vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+        vY = -position.y / 7.7;
+        vL = vec2(atan(position.z, position.x), position.y);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uNight;
+      uniform float uRain;
+      uniform float uTime;
+      varying vec3 vW;
+      varying vec3 vN;
+      varying float vY;
+      varying vec2 vL;
+      float h1(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
+      void main() {
+        vec3 V = normalize(cameraPosition - vW);
+        float edge = pow(abs(dot(normalize(vN), V)), 1.6);
+        float d = length(cameraPosition - vW);
+        float fade = (1.0 - smoothstep(18.0, 45.0, d)) * smoothstep(1.0, 0.6, vY) * smoothstep(0.0, 0.08, vY);
+        // streaks: columns around the cone, each drop a short bright dash falling at ~9 m/s
+        float col = floor(vL.x * 9.0 + 40.0);
+        float y = vL.y + uTime * (8.0 + 3.0 * h1(col)) + h1(col + 3.1) * 20.0;
+        float dash = smoothstep(0.82, 1.0, fract(y * 0.55)) * step(0.45, h1(col + floor(y * 0.55) * 7.7));
+        float haze = 0.010 + 0.022 * (1.0 - vY);
+        float a = (haze + 0.12 * dash) * edge * fade * mix(1.0, 0.35, vY) * uNight * uRain;
+        gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * a, 1.0);
+      }`,
+    uniforms: { uNight: night, uRain: SURFACE.uWet, uTime: SURFACE.uTime },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  const cones = new THREE.InstancedMesh(coneG, coneM, Math.max(1, nL));
+  for (let i = 0; i < nL; i++) {
+    m.compose(new THREE.Vector3(lp[i * 2], 7.82, lp[i * 2 + 1]), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+    cones.setMatrixAt(i, m);
+  }
+  cones.count = nL;
+  cones.renderOrder = 3;
+  cones.frustumCulled = false;
+  scene.add(cones);
+  // main.ts hides them when it is not raining or by day (no draw at all).
+  cones.visible = false;
+  scene.userData.lampCones = cones;
 
   return { wireSegments: w.length / 6, crosswalks: nCw, lamps: nL, tactile: nT };
 }

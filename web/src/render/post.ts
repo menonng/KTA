@@ -132,6 +132,10 @@ uniform vec3 uCamPos;
 uniform float uFogDensity;
 uniform float uFogFalloff;
 uniform float uWet;
+uniform float uTime;
+uniform float uLens;
+uniform float uLensPhase;
+uniform float uAspect;
 uniform float uExposure;
 uniform vec3 uTint;
 uniform vec3 uShadow;
@@ -185,13 +189,74 @@ vec3 filmic(vec3 x) {
   // Small black level so shadows keep depth (the curve's toe is lifted).
   return max(c - 0.018, 0.0) / 0.982;
 }
+// Raindrop rings on wet ground (same pattern as the ground shader's normals): offset for the
+// reflection lookup so reflected lights shiver where the drops land.
+vec2 ripP(vec2 p) {
+  vec2 o = vec2(0.0);
+  for (int k = 0; k < 2; k++) {
+    vec2 q = p * 2.2 + float(k) * vec2(0.37, 0.61);
+    vec2 c = floor(q);
+    float ph = fract(uTime * (0.8 + 0.4 * nH(c + 3.7)) + nH(c + 7.7));
+    vec2 f = fract(q) - 0.5 - (vec2(nH(c), nH(c + 3.1)) - 0.5) * 0.5;
+    float r = length(f);
+    float d = r - ph * 0.45;
+    o += f / max(r, 1e-3) * exp(-d * d * 700.0) * (1.0 - ph) * (1.0 - ph) * sin(d * 70.0);
+  }
+  return o;
+}
+// Water on the camera lens: pinned beads and runners that bend the image behind them.
+// Adapted from Meng To's build-lens-raindrops skill (MIT, github.com/MengTo/skills), folded into
+// this pass: the drop field is evaluated here instead of in its own render target.
+float lensHash(vec2 id) {
+  vec3 h = fract(vec3(id.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  h += dot(h, h.yzx + 33.33);
+  return fract((h.x + h.y) * h.z);
+}
+float lensLayer(vec2 p, float density, float travel, float wet, bool moving) {
+  vec2 grid = p * density;
+  float column = floor(grid.x);
+  grid.y += lensHash(vec2(column, 1.0)) * 8.0;
+  grid.y += travel * mix(0.65, 1.35, lensHash(vec2(column, 3.0)));
+  vec2 cell = floor(grid);
+  float seed = lensHash(cell + 7.3);
+  float coverage = smoothstep(seed, seed + 0.12, wet * (moving ? 0.74 : 0.94));
+  float radius = mix(0.065, 0.17, lensHash(cell + 19.0));
+  vec2 center = vec2(mix(0.24, 0.76, lensHash(cell + 2.6)), moving ? 0.28 : 0.52);
+  vec2 local = fract(grid) - center;
+  if (moving) local.x += 0.024 * sin(8.0 * local.y + seed * 6.28);
+  vec2 head = local / vec2(radius, radius * (moving ? 1.23 : 1.0));
+  float height = pow(max(0.0, 1.0 - dot(head, head)), 1.45);
+  if (moving) {
+    float along = clamp(local.y / 0.54, 0.0, 1.0);
+    float width = radius * mix(0.34, 0.06, along);
+    float thread = 1.0 - smoothstep(0.0, width, abs(local.x));
+    height = max(height, 0.24 * thread * smoothstep(0.0, 0.08, local.y) * (1.0 - along));
+  }
+  return coverage * height;
+}
+float lensHeight(vec2 p) {
+  float wet = clamp(uLens, 0.0, 1.0);
+  return max(0.65 * lensLayer(p, 38.0, 0.0, wet, false), lensLayer(p + vec2(0.13, 0.21), 12.0, uLensPhase * 0.52, wet, true));
+}
 vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 void main() {
-  float ao = mix(1.0, texture2D(tAO, vUv).r, uAO);
-  vec3 c = fxaa(vUv) * ao;
-  float dz = texture2D(tDepth, vUv).x;
+  vec2 uv = vUv;
+  float glint = 0.0;
+  if (uLens > 0.001) {
+    vec2 p = vUv * vec2(uAspect, 1.0);
+    float st = 1.0 / 540.0;
+    float h = lensHeight(p);
+    vec2 slope = vec2(lensHeight(p + vec2(st, 0.0)) - lensHeight(p - vec2(st, 0.0)), lensHeight(p + vec2(0.0, st)) - lensHeight(p - vec2(0.0, st))) / (2.0 * st);
+    slope = clamp(slope / 125.0, -1.0, 1.0);
+    float wet = clamp(uLens * 5.0, 0.0, 1.0);
+    uv = clamp(vUv + slope * vec2(1.0 / uAspect, 1.0) * 0.012 * wet, 0.0, 1.0);
+    glint = max(0.0, dot(slope, vec2(-0.6, 0.8))) * h * wet * 0.12;
+  }
+  float ao = mix(1.0, texture2D(tAO, uv).r, uAO);
+  vec3 c = fxaa(uv) * ao;
+  float dz = texture2D(tDepth, uv).x;
   if (dz < 0.99999) {
-    vec3 wp = worldAt(vUv, dz);
+    vec3 wp = worldAt(uv, dz);
     vec3 rd = wp - uCamPos;
     float dist = length(rd);
     vec3 dir = rd / max(dist, 1e-3);
@@ -214,6 +279,7 @@ void main() {
         if (sceneDist < rayDist - 0.05 && rayDist - sceneDist < t * 0.35 + 0.6) {
           // Rough wet asphalt: blur the hit and fade it with distance travelled.
           vec2 bl = vec2(0.004, 0.012) * (0.5 + t * 0.06);
+          suv += ripP(wp.xz) * uWet * 0.012;
           refl = (texture2D(tScene, suv).rgb * 2.0 + texture2D(tScene, suv + bl).rgb + texture2D(tScene, suv - bl).rgb + texture2D(tScene, suv + vec2(-bl.x, bl.y)).rgb) / 5.0;
           refl = mix(refl, skyAt(R, 3.0), smoothstep(8.0, 40.0, t) * 0.5);
           break;
@@ -231,7 +297,8 @@ void main() {
     float fogA = 1.0 - exp(-uFogDensity * exp(-k * h0) * max(dist - 25.0, 0.0) * integ);
     c = mix(c, skyAt(dir, 4.5) * 0.85 * uFogScale, clamp(fogA, 0.0, 0.82));
   }
-  c += texture2D(tBloom, vUv).rgb * uBloom;
+  c += texture2D(tBloom, uv).rgb * uBloom;
+  c *= 1.0 + glint;
   // Eye adaptation: partial correction towards a mid-grey key from the adapted average luminance.
   float adapted = max(texture2D(tAdapt, vec2(0.5)).r, 1e-4);
   float autoExp = clamp(pow(uKey / adapted, 0.5), 0.75, 1.2);
@@ -306,6 +373,8 @@ export class Post {
   private adaptIdx = 0;
   private lastT = 0;
   /** Atmosphere inputs (set by main from the Environment). */
+  /** Water on the lens (main.ts drives it from rain, shelter and speed). */
+  lens = { wet: 0, phase: 0 };
   atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number } = { lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1 };
   bytes = 0;
 
@@ -384,6 +453,10 @@ export class Post {
     cu.uFogDensity = { value: 0.002 };
     cu.uFogFalloff = { value: 0.01 };
     cu.uWet = { value: 0 };
+    cu.uTime = { value: 0 };
+    cu.uLens = { value: 0 };
+    cu.uLensPhase = { value: 0 };
+    cu.uAspect = { value: 1 };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.compMat);
     this.quad.frustumCulled = false;
     this.qscene.add(this.quad);
@@ -541,6 +614,10 @@ export class Post {
     u.uFogDensity.value = this.atmo.lut ? this.atmo.density : 0;
     u.uFogFalloff.value = this.atmo.falloff;
     u.uWet.value = this.atmo.wet;
+    u.uTime.value = (performance.now() / 1000) % 1000;
+    u.uLens.value = this.lens.wet;
+    u.uLensPhase.value = this.lens.phase;
+    u.uAspect.value = this.scene.width / this.scene.height;
     u.uFogScale.value = this.atmo.fogScale;
     u.uExposure.value = g.exposure;
     u.uTint.value.copy(g.tint);

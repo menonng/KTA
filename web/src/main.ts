@@ -28,6 +28,7 @@ import { loadCarModels } from './render/cars';
 import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
 import { WorldMap } from './hud/worldmap';
+import { SURFACE } from './render/surface';
 import { loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
@@ -882,6 +883,21 @@ async function boot() {
     // flight is lit by its own fittings, not left in the night.
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
     station.update(dt, under);
+    // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
+    // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
+    SURFACE.uTime.value = (performance.now() / 1000) % 1000;
+    const lampCones = scene.userData.lampCones as THREE.Object3D | undefined;
+    if (lampCones) lampCones.visible = SURFACE.uWet.value > 0 && env.night.value > 0.05 && !under;
+    {
+      const raining = env.weather === 'rain' && !under && py > -1;
+      const kmh = play.car ? Math.abs(play.car.v) * 3.6 : 0;
+      const speedMix = Math.min(1, Math.max(0, (kmh - 20) / 100));
+      const target = raining ? (play.car ? 0.35 + 0.65 * speedMix : 0.22) : 0;
+      const rate = target > post.lens.wet ? 1.2 : 0.35;
+      post.lens.wet += (target - post.lens.wet) * -Math.expm1(-rate * Math.min(dt, 0.25));
+      if (target === 0 && post.lens.wet < 0.002) post.lens.wet = 0;
+      post.lens.phase = (post.lens.phase + dt * (0.9 + 2.4 * post.lens.wet)) % 1000;
+    }
     // Train sounds: heard on the platform, faintly from the concourse, not from the street.
     for (const e of station.events) {
       // the other hall's trains are 300 m away down the transfer passage: not heard
