@@ -220,7 +220,9 @@ fn classify(t: &Tags, id: u64) -> Option<(String, &'static str, &'static str, bo
     let cuisine = t.get("cuisine").copied().unwrap_or("");
     let h = hash(id);
     let pick = |v: &[&str]| v[(h % v.len() as u64) as usize].to_string();
-    let txt: Option<String> = if has("노래") || amenity == "karaoke_box" {
+    let txt: Option<String> = if let Some(c) = t.get("kta:cat") {
+        Some(c.to_string())
+    } else if has("노래") || amenity == "karaoke_box" {
         Some(if has("코인") { "coinkaraoke".into() } else { "karaoke".into() })
     } else if has("PC") || has("피시") || amenity == "internet_cafe" {
         Some("pc".into())
@@ -294,6 +296,53 @@ fn sclamp(v: f32, lo: f32, hi: f32) -> f32 {
 
 fn char_units(s: &str) -> f32 {
     s.chars().map(|c| if c.is_ascii() { if c == ' ' { 0.35 } else { 0.62 } } else { 1.0 }).sum()
+}
+
+/// Trades that mark Hongdae out from other districts, read from a store-register row
+/// (소상공인시장진흥공단 상가(상권)정보: kind `cat3` and shop name). The register has no kind for
+/// most of them (live clubs are "주점", guesthouses "펜션", art-entrance academies "미술학원",
+/// 화방 "문구/회화용품"), so the name decides where the kind alone cannot.
+fn signature_kind(cat3: &str, name: &str) -> Option<&'static str> {
+    let has = |ws: &[&str]| ws.iter().any(|w| name.contains(w));
+    let drinking = cat3.contains("주점") || cat3.contains("생맥주") || cat3.contains("오락장");
+    if has(&["피어싱", "타투"]) {
+        return Some("tattoo");
+    }
+    if has(&["타로", "사주"]) || cat3.contains("점술") {
+        return Some("tarot");
+    }
+    if drinking && has(&["라이브", "재즈", "홀"]) {
+        return Some("livehall");
+    }
+    if drinking && has(&["클럽"]) && !has(&["당구", "골프", "헬스"]) {
+        return Some("club");
+    }
+    if has(&["게스트하우스", "호스텔", "게하", "게스트"]) {
+        return Some("guesthouse");
+    }
+    match cat3 {
+        "미술학원" => Some("art_academy"),
+        "문구/회화용품 소매업" => Some(if has(&["화방", "그림", "아트", "렘브란트", "크래프트", "화구"]) { "artshop" } else { "stationery" }),
+        "중고 상품 소매업" => (!has(&["기타", "아이티", "컴퓨터", "폰"])).then_some("vintage"),
+        "장난감 소매업" => Some("toy"),
+        "음반/비디오물 소매업" => Some("record"),
+        "악기 소매업" => Some("music"),
+        "꽃집" => Some("flower"),
+        "기타 예술/스포츠 교육기관" | "레크리에이션 교육기관" => Some("dance"),
+        "기타 오락장" | "기타 오락관련 서비스업" => Some(if has(&["보드", "다이스"]) {
+            "boardgame"
+        } else if has(&["방탈출", "이스케이프", "키", "클루", "엑스케이프", "비밀", "상상"]) {
+            "escape"
+        } else if has(&["연습실", "합주"]) {
+            "studio"
+        } else if cat3 == "기타 오락장" {
+            "boardgame"
+        } else {
+            return None;
+        }),
+        "사진촬영업" => has(&["네컷", "셀프", "셀픽", "포토", "필름"]).then_some("photobooth"),
+        _ => None,
+    }
 }
 
 fn main() {
@@ -412,6 +461,26 @@ fn main() {
             added += 1;
         }
         eprintln!("convenience stores from the store register: {} added", added);
+        // The trades that mark Hongdae out, at their registered positions and floors. Only the
+        // kind and the place are taken: the names on the signs are made up like every other shop.
+        const LEVELS: [&str; 10] = ["0", "0", "1", "2", "3", "4", "5", "6", "7", "8"];
+        let mut tally: std::collections::BTreeMap<&'static str, u32> = Default::default();
+        for (k, line) in txt.lines().filter(|l| !l.starts_with('#')).enumerate() {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 7 {
+                continue;
+            }
+            let Some(cat) = signature_kind(f[4], f[5]) else { continue };
+            let (Ok(lat), Ok(lon)) = (f[0].parse::<f64>(), f[1].parse::<f64>()) else { continue };
+            let floor = f[6].trim().parse::<usize>().unwrap_or(1).min(9);
+            let mut t: Tags = HashMap::new();
+            t.insert("kta:cat", cat);
+            t.insert("shop", "yes");
+            t.insert("level", LEVELS[floor]);
+            poi_nodes.push((-7_000_000 - k as i64, lat, lon, t));
+            *tally.entry(cat).or_insert(0) += 1;
+        }
+        eprintln!("Hongdae trades from the store register (real positions): {:?}", tally);
     }
     for (id, lat, lon, name) in extra {
         let mut t: Tags = HashMap::new();
@@ -1113,7 +1182,7 @@ fn main() {
         ("manga", 3), ("boardgame", 3), ("nail", 3), ("arcade", 2), ("massage", 2), ("restaurant", 2), ("izakaya", 1),
     ];
     const VERT: &[(&str, u32)] = &[
-        ("karaoke", 6), ("pc", 5), ("hof", 5), ("billiards", 4), ("bar", 4), ("club", 2), ("roomcafe", 3), ("arcade", 3), ("pocha", 1),
+        ("karaoke", 6), ("pc", 5), ("hof", 5), ("billiards", 4), ("bar", 4), ("club", 2), ("livehall", 2), ("tattoo", 2), ("art_academy", 3), ("dance", 2), ("roomcafe", 3), ("arcade", 3), ("pocha", 1),
         ("restaurant", 4), ("cafe", 3), ("hair", 3), ("clinic", 2), ("dentist", 2), ("academy", 2), ("coinkaraoke", 3),
     ];
     // Real mix from the store register (소상공인시장진흥공단 상가(상권)정보, data-src/biz):
@@ -1145,12 +1214,27 @@ fn main() {
             if f.len() < 7 {
                 continue;
             }
+            // Hongdae's own trades already stand at their registered positions (above).
+            if signature_kind(f[4], f[5]).is_some() {
+                continue;
+            }
             let Some(&(_, key)) = BIZ_MAP.iter().find(|(pat, _)| f[4].contains(pat)) else { continue };
             let floor = f[6].trim();
             let upstairs = floor.parse::<i32>().map_or(false, |n| n >= 2);
             // Offices upstairs: about one in three shows lettering worth a sign.
             let w = if key == "studio" { 1 } else { 3 };
             *(if upstairs { u.entry(key) } else { g.entry(key) }).or_insert(0) += w;
+        }
+        // Trades the register files under a general kind or does not hold at all: self-photo
+        // booths (under 사진촬영업), tattoo studios (not a registrable trade), clubs and live
+        // clubs (주점), record shops, tarot. A handful of each among the generated fronts, so
+        // the streets between the registered ones read as Hongdae too. This part is a
+        // judgement, not a count.
+        for (k, w) in [("photobooth", 24), ("vintage", 12), ("tattoo", 9), ("club", 6), ("livehall", 9), ("record", 6), ("tarot", 6), ("artshop", 3)] {
+            *g.entry(k).or_insert(0) += w;
+        }
+        for (k, w) in [("tattoo", 12), ("art_academy", 9), ("dance", 9), ("tarot", 6), ("guesthouse", 9), ("livehall", 3)] {
+            *u.entry(k).or_insert(0) += w;
         }
         let mut gv: Vec<(&'static str, u32)> = g.into_iter().collect();
         let mut uv: Vec<(&'static str, u32)> = u.into_iter().collect();
@@ -1395,8 +1479,8 @@ fn main() {
             "cafe" | "dessert" | "bakery" | "icecream" => "cafe",
             "restaurant" | "korean" | "baekban" | "gukbap" | "bbq" | "snack" | "tteokbokki" | "chicken" | "japanese" | "ramen" | "izakaya" | "sushi" | "chinese"
             | "mala" | "vietnamese" | "thai" | "italian" | "pizza" | "western" | "mexican" | "indian" | "burger" | "pocha" => "food",
-            "hof" | "bar" | "club" | "liquor" => "bar",
-            "clothes" | "vintage" | "shoes" | "gift" | "cosmetics" | "books" | "stationery" | "music" | "mart" | "phone" | "optician" | "tattoo" => "retail",
+            "hof" | "bar" | "club" | "livehall" | "liquor" => "bar",
+            "clothes" | "vintage" | "shoes" | "gift" | "cosmetics" | "books" | "stationery" | "music" | "mart" | "phone" | "optician" | "tattoo" | "artshop" | "toy" | "record" | "flower" => "retail",
             _ => "service",
         }
     }

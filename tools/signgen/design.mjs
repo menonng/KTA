@@ -159,6 +159,16 @@ const CAT = {
   liquor: { v: 'latin', i: ['🍷'], m: ['WINE · WHISKY'] },
   photo: { v: 'night', i: ['📷'], m: ['증명사진 · 여권사진', '셀프 사진관'] },
   tattoo: { v: 'latin', i: ['🖋️'], m: ['TATTOO & PIERCING'] },
+  // Trades that mark Hongdae out (store register kinds and names, see the datatool).
+  art_academy: { v: 'pro', i: ['🎨', '✏️'], m: ['홍예대 실기 · 기초디자인 · 소묘', '입시미술 · 발상과 표현 · 수채화', '예비반 모집 · 실기대회 대비'] },
+  artshop: { v: 'pro', i: ['🖌️', '🎨'], m: ['미술재료 · 캔버스 · 액자', '화구 · 물감 · 켄트지 · 석고상'] },
+  livehall: { v: 'night', i: ['🎸', '🎤'], m: ['LIVE EVERY NIGHT', '인디밴드 공연 · 금 · 토 20:00', 'ROCK · INDIE · JAZZ'] },
+  photobooth: { v: 'cafe', i: ['📸'], m: ['SELF PHOTO STUDIO', '4컷 · 6컷 · 흑백', '24시 무인 사진관'] },
+  tarot: { v: 'night', i: ['🔮', '🃏'], m: ['타로 · 사주 · 궁합', '연애운 · 취업운 · 신년운세'] },
+  toy: { v: 'night', i: ['🧸', '🤖'], m: ['피규어 · 가챠 · 굿즈', '프라모델 · 랜덤박스'] },
+  record: { v: 'latin', i: ['💿', '🎵'], m: ['LP · CD · TAPE', 'USED & NEW VINYL'] },
+  dance: { v: 'pro', i: ['💃', '🕺'], m: ['K-POP · 힙합 · 걸스힙합', '살사 · 탱고 · 스윙', '오디션반 · 취미반 · 대관'] },
+  flower: { v: 'cafe', i: ['💐', '🌷'], m: ['꽃다발 · 화분 · 꽃배달', 'FLOWER & PLANT'] },
   massage: { v: 'th', i: ['💆'], m: [] },
   laundry: { v: 'pro', i: ['🧺'], m: ['드라이클리닝 · 수선', '24시 무인 빨래방'] },
   optician: { v: 'pro', i: ['👓'], m: ['안경 · 콘택트렌즈'] },
@@ -326,6 +336,25 @@ export function makeName(cat, r) {
     case 'music': return ko(`${p(TR_FUN)}${p(['악기', '뮤직', '기타'])}`);
     case 'liquor': return la(`${p(EN)} ${p(['Wine', 'Bottle Shop', 'Liquor'])}`);
     case 'tattoo': return la(`${p(EN)} ${p(['Tattoo', 'Ink'])}`);
+    case 'art_academy': {
+      const k = r();
+      if (k < 0.45) return ko(`${p(ACADEMY)}미술학원`, p(['입시미술 전문', '홍예대 실기 전문']));
+      if (k < 0.75) return ko(`${p(['창조의', '선과', '그리는', '색채', '아침', '소묘', '화실'])}${p(['아틀리에', '화실', '미술학원', '디자인학원'])}`);
+      return ko(`${tr(r)[1]} ${p(['입시미술', '디자인 아카데미', '드로잉'])}`);
+    }
+    case 'artshop': return ko(`${p([...K_SHOP, '홍예', '와우', '서교'])}${p(['화방', '화방', '화구', '미술재료'])}`);
+    case 'livehall': return la(p([`Club ${p(EN)}`, `${p(EN)} Live`, `${p(EN)} Hall`, `Live Club ${p(EN)}`, `${p(EN)} Stage`]));
+    case 'photobooth': return r.chance(0.5) ? ko(`${p(KO_SOFT)}${p(['네컷', '필름', '포토'])}`) : la(`${p(EN)} ${p(['Film', 'Photo', 'Cut'])}`);
+    case 'tarot': return ko(`${p([...KO_SOFT, '달빛', '별자리', '고양이'])} ${p(['타로', '타로카페', '사주타로'])}`);
+    case 'toy': return r.chance(0.5) ? ko(`${p(TR_FUN)}${p(['토이', '피규어', '가챠샵', '굿즈샵'])}`) : la(`${p(EN)} ${p(['Toys', 'Figure', 'Gacha'])}`);
+    case 'record': return la(`${p(EN)} ${p(['Records', 'Vinyl', 'Music'])}`);
+    case 'dance': {
+      const k = r();
+      if (k < 0.5) return ko(`${tr(r)[1]} ${p(['댄스스튜디오', '댄스학원', '댄스아카데미'])}`);
+      if (k < 0.75) return ko(`${tr(r)[1]} ${p(['살사', '탱고', '스윙', '폴댄스', '발레'])}`);
+      return ko(`${tr(r)[1]}${p(['연기학원', ' 연기뮤지컬학원'])}`);
+    }
+    case 'flower': return r.chance(0.5) ? ko(`${p(KO_SOFT)}${p(['꽃집', '플라워', '화원'])}`) : la(`${p(EN)} ${p(['Flower', 'Fleur', 'Garden'])}`);
     case 'laundry': return ko(r.chance(0.6) ? `${p(K_SHOP)}${p(['세탁', '세탁소'])}` : `${tr(r)[1]} 코인빨래방`);
     case 'phone': return ko(`${p(TR_FUN)}${p(['모바일', '텔레콤', '폰'])}`);
     case 'church': return ko(`${p(['홍대', '서교', '사랑의', '은혜', '새생명', '소망'])}교회`);
@@ -343,6 +372,9 @@ const SHORT = {
   clinic: ['내과', '의원', '피부과', '한의원', '정형외과'], dentist: ['치과'], pharmacy: ['약국'], realestate: ['부동산'], academy: ['학원', '수학', '영어'],
   music_academy: ['실용음악', '보컬', '댄스'], pilates: ['필라테스', '요가', '헬스'], studio: ['스튜디오', '연습실'], hotel: ['HOTEL', '모텔'], photo: ['사진관'],
   massage: ['마사지'], laundry: ['세탁'], mart: ['마트', '슈퍼'],
+  art_academy: ['미술학원', '입시미술', '화실'], artshop: ['화방'], livehall: ['LIVE', 'LIVE CLUB'], photobooth: ['포토', '네컷'], tarot: ['타로', '사주'],
+  toy: ['피규어', '가챠'], record: ['LP', 'RECORDS'], dance: ['댄스', '댄스학원', '연기학원'], flower: ['꽃집'], tattoo: ['TATTOO'], vintage: ['구제', 'VINTAGE'],
+  guesthouse: ['GUESTHOUSE', 'HOSTEL'],
 };
 
 export function shortName(cat, r) {

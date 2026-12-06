@@ -1,6 +1,6 @@
 // Contact sheets of sign designs for review (not part of the build).
 // node tools/signgen/preview.mjs <out_dir> [set]
-//   set: brands | shops | extras | boards | all (default all)
+//   set: brands | shops | extras | boards | hongdae | all (default all)
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +33,12 @@ const sets = {
   ],
   boards: ['심송', '기가커피', '참아슬', '농담식품 매운라면', '코코아T', '꾸팡'].map((t, i) => ({ k: 'board', c: 'brand', t, fg: '#FFFFFF', bg: ['#1428A0', '#FFD400', '#0B6E4F', '#C8102E', '#FFE000', '#E8501E'][i], w: 10, h: 3.2, s: 900 + i, f: 0, ten: [], i })),
 };
+// The trades that mark Hongdae out (store-register kinds placed at their real positions).
+const hongdaeCats = ['art_academy', 'artshop', 'livehall', 'club', 'photobooth', 'tarot', 'toy', 'record', 'dance', 'flower', 'tattoo', 'vintage', 'guesthouse'];
+sets.hongdae = [
+  ...hongdaeCats.flatMap((c, j) => [0, 1].map((v) => ({ k: 'fascia', c, t: '', fg: '', bg: '', w: 6.5, h: 1.15, s: 4000 + j * 37 + v * 11, f: 0, ten: [], i: j * 2 + v }))),
+  ...hongdaeCats.slice(0, 10).map((c, j) => ({ k: 'vert', c, t: '', fg: '', bg: '', w: 0.72, h: 3.2, s: 5000 + j * 13, f: 0, ten: [], i: 100 + j })),
+];
 sets.boards[1].fg = '#3A2416';
 sets.boards[4].fg = '#1A1A1A';
 

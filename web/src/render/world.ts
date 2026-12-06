@@ -818,10 +818,10 @@ const SHOP_PLANS = {
 function planOf(cat: string): number {
   if (/^(clothes|vintage|shoes)$/.test(cat)) return 3;
   // A desk and chairs: salons, clinics, and the other counters (estate agents, photo studios...).
-  if (/^(hair|nail|massage|clinic|dentist|karaoke|coinkaraoke|realestate|bank|photo|laundry|pilates|studio|tattoo|hotel|guesthouse)$/.test(cat)) return 4;
+  if (/^(hair|nail|massage|clinic|dentist|karaoke|coinkaraoke|realestate|bank|photo|laundry|pilates|studio|tattoo|hotel|guesthouse|photobooth|tarot|dance)$/.test(cat)) return 4;
   // Rows of desks with monitors: PC방, arcades, academies (학원).
-  if (/^(pc|arcade|academy|music_academy)$/.test(cat)) return 5;
-  if (/^(cafe|dessert|bakery|icecream|roomcafe|restaurant|baekban|korean|western|sushi|chinese|pizza|bbq|ramen|mala|vietnamese|thai|mexican|japanese|gukbap|tteokbokki|snack|food|burger|chicken|pocha|izakaya|bar|hof|club|billiards)$/.test(cat)) return 2;
+  if (/^(pc|arcade|academy|music_academy|art_academy)$/.test(cat)) return 5;
+  if (/^(cafe|dessert|bakery|icecream|roomcafe|restaurant|baekban|korean|western|sushi|chinese|pizza|bbq|ramen|mala|vietnamese|thai|mexican|japanese|gukbap|tteokbokki|snack|food|burger|chicken|pocha|izakaya|bar|hof|club|livehall|billiards)$/.test(cat)) return 2;
   return 1;
 }
 

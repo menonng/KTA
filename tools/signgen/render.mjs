@@ -8,6 +8,17 @@
 
 import { makeDesign, DENSITY, EMOJI, FALLBACK } from './design.mjs';
 
+// Very narrow boards can leave a pill or plate with no room: a negative size or radius
+// throws in roundRect, so such a shape is simply not drawn.
+for (const C of [globalThis.CanvasRenderingContext2D, globalThis.OffscreenCanvasRenderingContext2D]) {
+  if (!C) continue;
+  const rr = C.prototype.roundRect;
+  C.prototype.roundRect = function (x, y, w, h, r) {
+    if (!(w > 0) || !(h > 0)) return;
+    return rr.call(this, x, y, w, h, typeof r === 'number' ? Math.max(0, r) : r);
+  };
+}
+
 const S = 2048;
 const PAD = 4;
 
