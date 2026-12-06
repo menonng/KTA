@@ -4,7 +4,8 @@
 // when someone is hit, a gun goes off or their goods are snatched; police call out in a chase.
 // Never browser speech synthesis.
 
-export type PlayFn = (name: string, o?: { vol?: number; rate?: number; delay?: number }) => void;
+/** Starts a clip; returns how long it lasts (seconds, 0 if it is not loaded). */
+export type PlayFn = (name: string, o?: { vol?: number; rate?: number; delay?: number; pan?: number; lp?: number }) => number;
 
 /** Non-verbal hero sounds per event. */
 const GRUNT: Record<string, string[]> = {
@@ -37,13 +38,23 @@ const CROWD: Record<string, [number, string[], number]> = {
   gas: [0.7, ['ped_gas'], 0.6],
 };
 
-const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+/** The last clip taken from each list, so no sound comes twice in a row. */
+const lastOf = new WeakMap<object, unknown>();
+const pick = <T>(a: T[]): T => {
+  let v = a[Math.floor(Math.random() * a.length)];
+  if (a.length > 1 && v === lastOf.get(a)) v = a[(a.indexOf(v) + 1 + Math.floor(Math.random() * (a.length - 1))) % a.length];
+  lastOf.set(a, v);
+  return v;
+};
 
 export class Voice {
   private last = -99;
   private lastCrowd = -99;
   private lastCop = -99;
   private stars = 0;
+  /** When the hero's and the bystanders' spoken lines end: nobody talks over their own sentence. */
+  private heroBusy = 0;
+  private crowdBusy = 0;
   enabled = true;
   /** Line groups (filled when the voice bank has loaded). */
   lines: Record<string, string[]> = {};
@@ -61,9 +72,9 @@ export class Voice {
     // Wanted level going up: the hero notices, the police shout.
     if (k === 'crime') {
       if (v > this.stars) {
-        if (now - this.last > 6 && Math.random() < 0.6) {
+        if (now - this.last > 6 && now > this.heroBusy && Math.random() < 0.6) {
           const n = this.line('hero_wanted');
-          if (n) (this.last = now), this.play(n, { vol: 0.8, delay: 0.3 });
+          if (n) (this.last = now), (this.heroBusy = now + 0.3 + this.play(n, { vol: 0.8, delay: 0.3 }));
         }
         if (v >= 2 && now - this.lastCop > 8) {
           const n = this.line('cop_stop');
@@ -80,20 +91,27 @@ export class Voice {
     }
     const g = GRUNT[k], l = LINE[k];
     if ((g || l) && (now - this.last > 1.2 || k === 'wasted' || k === 'busted') && Math.random() < (CHANCE[k] ?? 0.5)) {
-      const spoken = l && Math.random() < (SPEAK[k] ?? 0) ? this.line(l) : null;
-      const n = spoken ?? (g ? pick(g) : null);
+      // Mid-sentence: only a grunt (pain cuts a sentence short in life too), never a second line on top.
+      const talking = now < this.heroBusy;
+      const spoken = l && !talking && Math.random() < (SPEAK[k] ?? 0) ? this.line(l) : null;
+      const n = spoken ?? (g && (!talking || k === 'hitByCar' || k === 'taser' || k === 'wasted' || k === 'landHard') ? pick(g) : null);
       if (n) {
         this.last = now;
         // A slightly different take each time: ±4% pitch on grunts; lines keep their pitch.
-        this.play(n, { vol: spoken ? 0.85 : 0.75, rate: spoken ? 1 : 0.96 + Math.random() * 0.08, delay: 0.05 });
+        const len = this.play(n, { vol: spoken ? 0.85 : 0.75, rate: spoken ? 1 : 0.96 + Math.random() * 0.08, delay: 0.05 });
+        if (spoken) this.heroBusy = now + 0.05 + len;
       }
     }
     const c = CROWD[k];
     if (c && now - this.lastCrowd > 2.5 && Math.random() < c[0]) {
       this.lastCrowd = now;
-      const spoken = Math.random() < c[2] ? this.line(pick(c[1])) : null;
+      const spoken = now > this.crowdBusy && Math.random() < c[2] ? this.line(pick(c[1])) : null;
       const n = spoken ?? pick(Math.random() < 0.5 ? FEMALE : MALE);
-      this.play(n, { vol: spoken ? 0.5 : 0.42, rate: spoken ? 1 : 0.94 + Math.random() * 0.12, delay: 0.15 + Math.random() * 0.25 });
+      // Somewhere off to one side and a few metres away: panned, and a little muffled with distance.
+      const far = Math.random();
+      const delay = 0.15 + Math.random() * 0.25;
+      const len = this.play(n, { vol: (spoken ? 0.5 : 0.42) * (1 - far * 0.35), rate: spoken ? 1 : 0.94 + Math.random() * 0.12, delay, pan: (Math.random() * 2 - 1) * 0.7, lp: 9000 - far * 5200 });
+      if (spoken) this.crowdBusy = now + delay + len;
     }
   }
 }

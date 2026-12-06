@@ -143,7 +143,7 @@ export class Audio {
   play(name: string, o: PlayOpts = {}) {
     const ctx = this.ctx;
     const buf = this.clips.get(name);
-    if (!ctx || !buf) return;
+    if (!ctx || !buf) return 0;
     const t = ctx.currentTime + (o.delay ?? 0);
     const s = ctx.createBufferSource();
     s.buffer = buf;
@@ -164,6 +164,7 @@ export class Audio {
     }
     node.connect(g).connect(this.sfx);
     s.start(t);
+    return buf.duration / (o.rate ?? 1);
   }
 
   /** A looping clip, started silent; the caller drives gain and rate. */
