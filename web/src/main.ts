@@ -42,6 +42,7 @@ import { installTextureDetail } from './render/texdetail';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 import { Commuters } from './sim/commuters';
 import { Delivery } from './phone/delivery';
+import { WeaponWheel, pickClass } from './hud/weaponWheel';
 import { CashFx } from './render/cashfx';
 
 const params = new URLSearchParams(location.search);
@@ -421,7 +422,7 @@ async function boot() {
       return `<li${w === a.cur ? ' class="cur"' : ''}>${sp}${rounds}</li>`;
     });
     const il = ITEMS.map((it, i) => `<li><kbd>${i + 1}</kbd> ${ITEM_NAMES[it]} × ${a.items[it] ?? 0}</li>`);
-    return `<h3>소지품</h3><b>무기</b> <small>휠·Tab 바꾸기</small><ul>${wl.join('')}</ul><b>물건</b> <small>숫자키로 사용</small><ul>${il.join('')}</ul><small>방탄복 ${Math.round(play.armor)} · ${keyName(keyOf(ACTIONS.find((a) => a.id === 'bag')!))} 닫기</small>`;
+    return `<h3>소지품</h3><b>무기</b> <small>Tab 누르고 있기: 무기 휠 · 숫자 1~8: 종류별</small><ul>${wl.join('')}</ul><b>물건</b> <small>이 창에서 숫자키로 사용</small><ul>${il.join('')}</ul><small>방탄복 ${Math.round(play.armor)} · ${keyName(keyOf(ACTIONS.find((a) => a.id === 'bag')!))} 닫기</small>`;
   };
   const toggleMenu = (on = !menuOpen) => {
     menuOpen = on;
@@ -454,7 +455,7 @@ async function boot() {
   const hintText = () => {
     const k = (id: string) => keyName(keyOf(ACTIONS.find((a) => a.id === id)!));
     return (
-      `도보: ${k('fwd')}${k('left')}${k('back')}${k('right')} 이동 · ${k('sprint')} 전력질주 · ${k('jump')} 점프 · ${k('roll')} 구르기 · 좌클릭 공격/사격 · 우클릭 조준 · 휠/${k('weapon')} 무기 · ${k('reload')} 재장전 · ${k('use')} 상호작용 · ${k('snatch')} 들고 튀기 · ${k('enter')} 차 타기 · ${k('detonate')} C4 기폭` +
+      `도보: ${k('fwd')}${k('left')}${k('back')}${k('right')} 이동 · ${k('sprint')} 전력질주 · ${k('jump')} 점프 · ${k('roll')} 구르기 · 좌클릭 공격/사격 · 우클릭 조준 · 휠/${k('weapon')} 무기 · ${k('reload')} 재장전 · ${k('use')} 상호작용 · ${k('snatch')} 들고 튀기 · ${k('enter')} 차 타기 · ${k('snatch')} C4 기폭 · 1~8 무기 종류` +
       ` &nbsp;|&nbsp; 차량: ${k('gas')}/${k('brake')} 가속·브레이크 · ${k('handbrake')} 핸드브레이크 · ${k('horn')} 경적 · ${k('radio')} 라디오 · ${k('exit')} 내리기` +
       ` &nbsp;|&nbsp; ${k('lookBack')} 뒤돌아보기 · ${k('camera')} 카메라 · ${k('phone')} 휴대폰 · ${k('bag')} 소지품 · ${k('map')} 지도 · Esc 설정`
     );
@@ -490,7 +491,6 @@ async function boot() {
       hud.toast(audio.muted ? '소리 끔' : '소리 켬', 1200);
     }
     // E: interact (pay a seller, take a downed officer's gun); in a car the horn (held, below).
-    if (code === 'KeyX' && free) play.detonate();
     if (code === 'KeyE' && onFoot && bm.near) {
       const r = bm.key(play.stars);
       if (r === 'shop') shop.toggle(true);
@@ -504,7 +504,17 @@ async function boot() {
       if (play.lootable()) play.loot();
       else if (market.key('KeyE')) audio.event('cash');
     }
+    // G (as in GTA): run off with the goods at a deal, else set off the charges.
     if (code === 'KeyG' && onFoot && market.key('KeyG')) audio.event('snatch');
+    else if (code === 'KeyG' && free && !(play.driving && fenceSite)) play.detonate();
+    // Number keys: weapon classes (1 unarmed, 2 melee, 3 shotgun, 5 explosives, 6 handguns, 7 SMG, 8 rifle).
+    if (onFoot && !menuOpen && /^Digit[1-8]$/.test(code)) {
+      const w = pickClass(play.arsenal, Number(code.slice(5)));
+      if (w) {
+        play.arsenal.cur = w;
+        play.arsenal.reloadT = 0;
+      } else hud.toast('그 종류의 무기는 없습니다', 900);
+    }
     // G in a vehicle stopped at a black market's door: the fence takes it off your hands.
     if (code === 'KeyG' && play.driving && fenceSite) {
       const q = play.fenceQuote();
@@ -526,7 +536,12 @@ async function boot() {
     }
     if (code === 'KeyF' && !wmap.open) play.use(pv[0], pv[2], cv);
     if (code === 'KeyR' && onFoot) play.reload();
-    if (code === 'Tab' && onFoot) play.arsenal.cycle(1);
+    if (code === 'Tab' && onFoot && !wheel.open) {
+      wheel.show(play.arsenal);
+      wheelT = 0;
+      wheelYaw = input.yaw;
+      wheelPitch = input.pitch;
+    }
     if (code === 'F3') {
       fstats.reset();
       debugOn = !debugOn;
@@ -547,6 +562,9 @@ async function boot() {
   input.onMouse = (b) => {
     if (b === 0) fire();
   };
+  // Weapon wheel: open while Tab is held (the view is frozen and the mouse points at a slot).
+  const wheel = new WeaponWheel(document.getElementById('hud')!);
+  let wheelT = 0, wheelYaw = 0, wheelPitch = 0;
   input.onWheel = (dir) => {
     if (!play.driving && play.state === 'play') play.arsenal.cycle(dir);
   };
@@ -921,7 +939,21 @@ async function boot() {
     requestAnimationFrame(frame);
     const elapsed = now - last;
     if (elapsed < 1000 / FPS_CAP - 1) return;
-    const dt = Math.min(elapsed / 1000, 0.1) * play.timeScale;
+    if (wheel.open) {
+      wheelT += elapsed / 1000;
+      // The mouse turned the view: undo it and point the wheel with the same movement.
+      wheel.move(-(input.yaw - wheelYaw) / (0.0035 * settings.sens), (input.pitch - wheelPitch) / (0.0028 * settings.sens * (settings.invertY ? -1 : 1)));
+      input.yaw = wheelYaw;
+      input.pitch = wheelPitch;
+      if (!input.held('Tab') || play.driving || play.state !== 'play') {
+        const w = wheel.hide();
+        if (w) {
+          play.arsenal.cur = w;
+          play.arsenal.reloadT = 0;
+        } else if (wheelT < 0.22) play.arsenal.cycle(1); // a tap: the next weapon
+      }
+    }
+    const dt = Math.min(elapsed / 1000, 0.1) * play.timeScale * (wheel.open ? 0.2 : 1);
     last = now;
     if (opts.open) {
       // Paused: the world stands still behind the settings screen.

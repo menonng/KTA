@@ -458,3 +458,18 @@ body {
 .job-line { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(24, 20, 16, 0.72); color: #f6d9a6; font-size: 13px; font-weight: 600; letter-spacing: 0.01em; display: none; pointer-events: none; white-space: nowrap; }
 .job-line.on { display: block; }
 .job-line.late { color: #f0a08a; }
+
+/* Weapon wheel (hold Tab) */
+.wwheel { position: fixed; inset: 0; display: none; pointer-events: none; background: radial-gradient(circle at 50% 50%, rgba(8, 9, 12, 0.25) 0, rgba(8, 9, 12, 0.6) 60%); z-index: 30; }
+.wwheel.on { display: block; }
+.ww-ring { position: absolute; left: 50%; top: 50%; width: min(64vh, 560px); height: min(64vh, 560px); transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.14); background: rgba(14, 15, 18, 0.45); }
+.ww-slot { position: absolute; transform: translate(-50%, -50%); width: 118px; padding: 8px 6px; border-radius: 10px; background: rgba(20, 22, 26, 0.78); color: #dfe3e8; text-align: center; font: 13px/1.35 Pretendard, sans-serif; border: 1px solid rgba(255, 255, 255, 0.08); }
+.ww-slot b { display: block; font-size: 14px; color: #fff; }
+.ww-slot small { color: #a6adb7; }
+.ww-slot kbd { position: absolute; left: 6px; top: 4px; font: 11px/1 Pretendard, sans-serif; color: #8f97a3; }
+.ww-slot.empty { opacity: 0.35; }
+.ww-slot.cur { border-color: rgba(233, 196, 120, 0.7); }
+.ww-slot.sel { background: rgba(233, 196, 120, 0.92); color: #2a2110; border-color: #f0d59a; }
+.ww-slot.sel b { color: #1c1508; }
+.ww-slot.sel small, .ww-slot.sel kbd { color: #4a3b1c; }
+.ww-mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #f2f4f7; font: 600 18px Pretendard, sans-serif; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
