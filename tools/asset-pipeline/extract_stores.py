@@ -1,6 +1,11 @@
+"""Stores inside a map from the store register (소상공인시장진흥공단 상가(상권)정보, CSV per 시도).
+
+Usage: python3 extract_stores.py <서울.csv> <out.tsv> [lat0 lat1 lon0 lon1]
+The bounds default to the Hongdae map; pass a region's own (its OSM bounds) for another.
+"""
 import csv, sys, collections
 src, out = sys.argv[1], sys.argv[2]
-LAT0, LAT1, LON0, LON1 = 37.5525, 37.5610, 126.918, 126.930
+LAT0, LAT1, LON0, LON1 = (float(v) for v in sys.argv[3:7]) if len(sys.argv) >= 7 else (37.5525, 37.5610, 126.918, 126.930)
 rows = []
 with open(src, encoding='utf-8') as f:
     r = csv.DictReader(f)

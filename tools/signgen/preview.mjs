@@ -39,6 +39,13 @@ sets.hongdae = [
   ...hongdaeCats.flatMap((c, j) => [0, 1].map((v) => ({ k: 'fascia', c, t: '', fg: '', bg: '', w: 6.5, h: 1.15, s: 4000 + j * 37 + v * 11, f: 0, ten: [], i: j * 2 + v }))),
   ...hongdaeCats.slice(0, 10).map((c, j) => ({ k: 'vert', c, t: '', fg: '', bg: '', w: 0.72, h: 3.2, s: 5000 + j * 13, f: 0, ten: [], i: 100 + j })),
 ];
+// 중구's trades.
+const jungguCats = ['print', 'jewelry', 'travel', 'fabric', 'bag', 'kitchen', 'lighting', 'tools', 'exchange', 'souvenir'];
+sets.junggu = [
+  ...jungguCats.flatMap((c, j) => [0, 1].map((v) => ({ k: 'fascia', c, t: '', fg: '', bg: '', w: 6.5, h: 1.15, s: 6000 + j * 37 + v * 11, f: 0, ten: [], i: j * 2 + v }))),
+  ...jungguCats.map((c, j) => ({ k: 'vert', c, t: '', fg: '', bg: '', w: 0.72, h: 3.2, s: 7000 + j * 13, f: 0, ten: [], i: 100 + j })),
+  ...['restaurant', 'bbq', 'clinic', 'realestate', 'pharmacy', 'hof'].map((c, j) => ({ k: 'fascia', c, t: '', fg: '', bg: '', w: 6.5, h: 1.15, s: 8000 + j * 29, f: 0, ten: [], i: 200 + j })),
+];
 sets.boards[1].fg = '#3A2416';
 sets.boards[4].fg = '#1A1A1A';
 
@@ -60,7 +67,7 @@ for (const [name, reqs] of Object.entries(sets)) {
   if (set !== 'all' && set !== name) continue;
   const cols = name === 'extras' ? 6 : name === 'boards' ? 2 : 2;
   const px = name === 'boards' ? 60 : name === 'extras' ? 150 : 110;
-  const url = await page.evaluate(([r, c, p]) => window.signSheet(r, c, p), [reqs, cols, px]);
+  const url = await page.evaluate(([r, c, p, region]) => window.signSheet(r, c, p, region), [reqs, cols, px, name === 'junggu' ? 'junggu' : 'hongdae']);
   const file = join(outDir, `sheet-${name}.png`);
   writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));
   console.log('wrote', file);

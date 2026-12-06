@@ -7,6 +7,15 @@ const STATIONS: [string, number, number][] = [
   ['홍대입구역', 0, 0], ['합정역', -1044, 881], ['상수역', -229, 1058], ['망원역', -1356, 141], ['신촌역', 1008, 238],
   ['서강대역', 856, 548], ['가좌역', -920, -1263], ['광흥창역', 571, 1090], ['대흥역', 1488, 1064], ['마포구청역', -1952, -695],
 ];
+/** 중구 (origin 시청역). */
+const STATIONS_JUNGGU: [string, number, number][] = [
+  ['시청역', 0, 0], ['서울역', -400, 1040], ['회현역', 217, 631], ['명동역', 919, 388], ['을지로입구역', 587, -171], ['을지로3가역', 1454, -224],
+  ['충무로역', 1614, 338], ['서대문역', -823, -154], ['광화문역', 83, -798], ['종각역', 637, -638],
+];
+/** Station names follow the loaded region. */
+export function setHudRegion(id: string) {
+  if (id === 'junggu') STATIONS.splice(0, STATIONS.length, ...STATIONS_JUNGGU);
+}
 const stationAt = (x: number, z: number) => {
   let best = STATIONS[0], bd = Infinity;
   for (const s of STATIONS) {
@@ -298,7 +307,7 @@ export class Hud {
       const cs = Math.cos(rot), sn = Math.sin(rot);
       const sx = W / 2 + (dx * cs - dz * sn) * scale, sy = W / 2 + (dx * sn + dz * cs) * scale;
       const [bg, fg, glyph] =
-        f.k === 'hospital' ? ['#f4f2ea', '#1f8a55', '✚'] : f.k === 'police' ? ['#17366e', '#f4f1e8', '警'] : f.k === 'fire' ? ['#b02a20', '#fff5e6', '119'] : f.k === 'university' ? ['#5b2a22', '#f1e2c4', '大'] : ['#3c5a3a', '#eef0e0', '校'];
+        f.k === 'landmark' ? ['#6b4a1f', '#f6e7c1', '★'] : f.k === 'hospital' ? ['#f4f2ea', '#1f8a55', '✚'] : f.k === 'police' ? ['#17366e', '#f4f1e8', '警'] : f.k === 'fire' ? ['#b02a20', '#fff5e6', '119'] : f.k === 'university' ? ['#5b2a22', '#f1e2c4', '大'] : ['#3c5a3a', '#eef0e0', '校'];
       c.save();
       c.translate(sx, sy);
       c.beginPath();

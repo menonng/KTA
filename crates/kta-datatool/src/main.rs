@@ -302,8 +302,63 @@ fn char_units(s: &str) -> f32 {
 /// (소상공인시장진흥공단 상가(상권)정보: kind `cat3` and shop name). The register has no kind for
 /// most of them (live clubs are "주점", guesthouses "펜션", art-entrance academies "미술학원",
 /// 화방 "문구/회화용품"), so the name decides where the kind alone cannot.
-fn signature_kind(cat3: &str, name: &str) -> Option<&'static str> {
+/// A landmark modelled by hand (tools/asset-pipeline/blender/landmarks.py): where the real one
+/// stands (centroid of its OSM outline), the compass bearing its front faces, and the box (model
+/// metres: x0, y0, x1, y1, front at -y) inside which generated buildings are dropped.
+struct Landmark {
+    region: &'static str,
+    id: &'static str,
+    name: &'static str,
+    lat: f64,
+    lon: f64,
+    bearing: f32,
+    clear: [f32; 4],
+}
+const LANDMARKS: &[Landmark] = &[
+    Landmark { region: "junggu", id: "sungnyemun", name: "숭례문", lat: 37.559972, lon: 126.975376, bearing: 222.0, clear: [-34.0, -12.0, 34.0, 12.0] },
+    Landmark { region: "junggu", id: "cityhall_old", name: "서울도서관", lat: 37.566337, lon: 126.977815, bearing: 180.0, clear: [-37.0, -25.0, 47.0, 25.0] },
+    Landmark { region: "junggu", id: "cityhall_new", name: "서울특별시청", lat: 37.566632, lon: 126.978206, bearing: 180.0, clear: [-36.0, -19.0, 74.0, 33.0] },
+    Landmark { region: "junggu", id: "station_old", name: "옛 서울역", lat: 37.555915, lon: 126.971632, bearing: 90.0, clear: [-62.0, -13.0, 78.0, 18.0] },
+    Landmark { region: "junggu", id: "bok", name: "화폐박물관", lat: 37.561997, lon: 126.980608, bearing: 142.6, clear: [-32.0, -26.0, 38.0, 32.0] },
+    Landmark { region: "junggu", id: "cathedral", name: "명동성당", lat: 37.563177, lon: 126.987392, bearing: 331.0, clear: [-18.0, -43.0, 16.0, 18.0] },
+    Landmark { region: "junggu", id: "daehanmun", name: "대한문", lat: 37.56504, lon: 126.976551, bearing: 105.0, clear: [-12.0, -8.0, 12.0, 8.0] },
+];
+
+fn signature_kind(region: &str, cat3: &str, name: &str) -> Option<&'static str> {
     let has = |ws: &[&str]| ws.iter().any(|w| name.contains(w));
+    if region == "junggu" {
+        // 중구's own trades: the print shops of 을지로 and 충무로, jewellers, the cloth, bag and
+        // kitchenware dealers of 남대문, travel agents upstairs, the money changers and souvenir
+        // shops of 명동, the lighting and tool shops of 을지로.
+        if has(&["환전"]) {
+            return Some("exchange");
+        }
+        if has(&["인삼", "홍삼", "기념품"]) || cat3.contains("기념품") {
+            return Some("souvenir");
+        }
+        return Some(if cat3.contains("명함/간판/광고물") || cat3.contains("인쇄") {
+            "print"
+        } else if cat3.contains("귀금속") {
+            "jewelry"
+        } else if cat3.contains("여행사") {
+            "travel"
+        } else if cat3.contains("실/섬유") {
+            "fabric"
+        } else if cat3.contains("가방") {
+            "bag"
+        } else if cat3.contains("주방/가정용품") {
+            "kitchen"
+        } else if cat3.contains("조명") || cat3.contains("전기용품") {
+            "lighting"
+        } else if cat3.contains("철물") || cat3.contains("공구") {
+            "tools"
+        } else {
+            return None;
+        });
+    }
+    if region != "hongdae" {
+        return None;
+    }
     let drinking = cat3.contains("주점") || cat3.contains("생맥주") || cat3.contains("오락장");
     if has(&["피어싱", "타투"]) {
         return Some("tattoo");
@@ -351,6 +406,13 @@ fn main() {
         eprintln!("usage: kta-datatool <input.osm> <out_dir> <name>");
         std::process::exit(2);
     }
+    // The region decides the origin station and which register extracts are read.
+    let region = args[3].clone();
+    let region = region.as_str();
+    let origin_station = match region {
+        "junggu" => "시청",
+        _ => "홍대입구",
+    };
     let text = std::fs::read_to_string(&args[1]).expect("read osm");
     let doc = roxmltree::Document::parse(&text).expect("parse osm");
     let root = doc.root_element();
@@ -385,7 +447,7 @@ fn main() {
                 }
                 let name = t.get("name").copied().unwrap_or("");
                 let is_station = t.get("railway") == Some(&"station") || t.get("public_transport") == Some(&"station");
-                if is_station && name.contains("홍대입구") {
+                if is_station && name.contains(origin_station) {
                     station_pts.push((lat, lon));
                 }
                 if t.get("railway") == Some(&"subway_entrance") || t.get("entrance") == Some(&"subway") {
@@ -417,16 +479,16 @@ fn main() {
     // published addresses where known (맘스터치 랩 양화로 129, 쉐이크쉑 양화로 186);
     // McDonald's / Burger King are approximate spots on 양화로 between them
     // (exact branch addresses could not be confirmed).
-    let extra: [(i64, f64, f64, &str); 4] = [
+    let extra: Vec<(i64, f64, f64, &str)> = if region == "hongdae" { vec![
         (-9_000_001, 37.5550608, 126.9206937, "맘스터치"),
         (-9_000_002, 37.5576790, 126.9258420, "쉐이크쉑"),
         (-9_000_003, 37.5559300, 126.9224100, "맥도날드"),
         (-9_000_004, 37.5568100, 126.9241300, "버거킹"),
-    ];
+    ] } else { Vec::new() };
     // Convenience stores from the store register (real positions; brand names become the
     // parody brands through the usual brand mapping). OSM nodes of the same brand within
     // 20 m are kept instead.
-    if let Ok(txt) = std::fs::read_to_string("data-src/biz/hongdae_stores.tsv") {
+    if let Ok(txt) = std::fs::read_to_string(format!("data-src/biz/{}_stores.tsv", region)) {
         let mut added = 0;
         for (k, line) in txt.lines().filter(|l| !l.starts_with('#')).enumerate() {
             let f: Vec<&str> = line.split('\t').collect();
@@ -470,9 +532,16 @@ fn main() {
             if f.len() < 7 {
                 continue;
             }
-            let Some(cat) = signature_kind(f[4], f[5]) else { continue };
+            let Some(cat) = signature_kind(region, f[4], f[5]) else { continue };
             let (Ok(lat), Ok(lon)) = (f[0].parse::<f64>(), f[1].parse::<f64>()) else { continue };
-            let floor = f[6].trim().parse::<usize>().unwrap_or(1).min(9);
+            // The register leaves the floor blank for many rows: travel agents are upstairs
+            // offices, the rest are taken as street-level shops.
+            let floor = f[6].trim().parse::<usize>().unwrap_or(if cat == "travel" { 3 } else { 1 }).min(9);
+            // 중구 holds thousands of print shops, jewellers and travel agents: every second or
+            // third gets its own sign, the rest stay in the general mix.
+            if region != "hongdae" && hash(k as u64 ^ 0x51ed) % 100 >= (if matches!(cat, "print" | "travel") { 30 } else { 50 }) {
+                continue;
+            }
             let mut t: Tags = HashMap::new();
             t.insert("kta:cat", cat);
             t.insert("shop", "yes");
@@ -480,7 +549,7 @@ fn main() {
             poi_nodes.push((-7_000_000 - k as i64, lat, lon, t));
             *tally.entry(cat).or_insert(0) += 1;
         }
-        eprintln!("Hongdae trades from the store register (real positions): {:?}", tally);
+        eprintln!("{} trades from the store register (real positions): {:?}", region, tally);
     }
     for (id, lat, lon, name) in extra {
         let mut t: Tags = HashMap::new();
@@ -685,7 +754,7 @@ fn main() {
     // clipped by tools/asset-pipeline/extract_buildings.py) replace the OSM
     // buildings when the file is there. OSM heights fill gaps where the
     // register has neither height nor floors.
-    let gis_path = args.get(5).cloned().unwrap_or_else(|| "data-src/gis/hongdae_buildings.tsv".into());
+    let gis_path = args.get(5).cloned().unwrap_or_else(|| format!("data-src/gis/{}_buildings.tsv", region));
     if let Ok(txt) = std::fs::read_to_string(&gis_path) {
         let osm_b = std::mem::take(&mut buildings);
         let (mut n_h, mut n_fl, mut n_fb) = (0, 0, 0);
@@ -747,6 +816,33 @@ fn main() {
             });
         }
         eprintln!("GIS buildings: {} (height {}, floors {}, fallback {}) replacing {} OSM buildings", buildings.len(), n_h, n_fl, n_fb, osm_b.len());
+    }
+
+    // Hand-built landmarks stand where the real ones do: the generated buildings under them go,
+    // and the game gets each one's position and heading (rotation about the vertical that turns
+    // the model's front, +z, to face the bearing).
+    let mut landmarks_js = String::from("{\"landmarks\":[");
+    {
+        let mut n = 0;
+        for l in LANDMARKS.iter().filter(|l| l.region == region) {
+            let c = pr.p(l.lat, l.lon);
+            if !inside(c) {
+                continue;
+            }
+            let b = l.bearing.to_radians();
+            let (f, r) = ([b.sin(), -b.cos()], [-b.cos(), -b.sin()]);
+            let before = buildings.len();
+            buildings.retain(|bd| {
+                let m = bd.pts.iter().fold([0.0f32, 0.0], |s, p| [s[0] + p[0], s[1] + p[1]]);
+                let d = [m[0] / bd.pts.len() as f32 - c[0], m[1] / bd.pts.len() as f32 - c[1]];
+                let (x, y) = (d[0] * r[0] + d[1] * r[1], -(d[0] * f[0] + d[1] * f[1]));
+                !(x > l.clear[0] && x < l.clear[2] && y > l.clear[1] && y < l.clear[3])
+            });
+            eprintln!("landmark {}: at {:.0},{:.0}, {} generated buildings dropped", l.id, c[0], c[1], before - buildings.len());
+            let _ = write!(landmarks_js, "{}{{\"id\":\"{}\",\"name\":\"{}\",\"x\":{:.2},\"z\":{:.2},\"yaw\":{:.4}}}", if n > 0 { "," } else { "" }, l.id, l.name, c[0], c[1], f[0].atan2(f[1]));
+            n += 1;
+        }
+        landmarks_js.push_str("]}");
     }
 
     // Subway entrances, oriented along the nearest road.
@@ -1206,7 +1302,7 @@ fn main() {
         ("패션/섬유", "studio"), ("건축 설계", "studio"), ("녹음", "studio"),
     ];
     let (mut ground_w, mut upper_w): (Vec<(&'static str, u32)>, Vec<(&'static str, u32)>) = (Vec::new(), Vec::new());
-    if let Ok(txt) = std::fs::read_to_string("data-src/biz/hongdae_stores.tsv") {
+    if let Ok(txt) = std::fs::read_to_string(format!("data-src/biz/{}_stores.tsv", region)) {
         let mut g: HashMap<&'static str, u32> = HashMap::new();
         let mut u: HashMap<&'static str, u32> = HashMap::new();
         for line in txt.lines().filter(|l| !l.starts_with('#')) {
@@ -1215,7 +1311,7 @@ fn main() {
                 continue;
             }
             // Hongdae's own trades already stand at their registered positions (above).
-            if signature_kind(f[4], f[5]).is_some() {
+            if signature_kind(region, f[4], f[5]).is_some() {
                 continue;
             }
             let Some(&(_, key)) = BIZ_MAP.iter().find(|(pat, _)| f[4].contains(pat)) else { continue };
@@ -1230,11 +1326,13 @@ fn main() {
         // clubs (주점), record shops, tarot. A handful of each among the generated fronts, so
         // the streets between the registered ones read as Hongdae too. This part is a
         // judgement, not a count.
-        for (k, w) in [("photobooth", 24), ("vintage", 12), ("tattoo", 9), ("club", 6), ("livehall", 9), ("record", 6), ("tarot", 6), ("artshop", 3)] {
-            *g.entry(k).or_insert(0) += w;
-        }
-        for (k, w) in [("tattoo", 12), ("art_academy", 9), ("dance", 9), ("tarot", 6), ("guesthouse", 9), ("livehall", 3)] {
-            *u.entry(k).or_insert(0) += w;
+        if region == "hongdae" {
+            for (k, w) in [("photobooth", 24), ("vintage", 12), ("tattoo", 9), ("club", 6), ("livehall", 9), ("record", 6), ("tarot", 6), ("artshop", 3)] {
+                *g.entry(k).or_insert(0) += w;
+            }
+            for (k, w) in [("tattoo", 12), ("art_academy", 9), ("dance", 9), ("tarot", 6), ("guesthouse", 9), ("livehall", 3)] {
+                *u.entry(k).or_insert(0) += w;
+            }
         }
         let mut gv: Vec<(&'static str, u32)> = g.into_iter().collect();
         let mut uv: Vec<(&'static str, u32)> = u.into_iter().collect();
@@ -1480,7 +1578,8 @@ fn main() {
             "restaurant" | "korean" | "baekban" | "gukbap" | "bbq" | "snack" | "tteokbokki" | "chicken" | "japanese" | "ramen" | "izakaya" | "sushi" | "chinese"
             | "mala" | "vietnamese" | "thai" | "italian" | "pizza" | "western" | "mexican" | "indian" | "burger" | "pocha" => "food",
             "hof" | "bar" | "club" | "livehall" | "liquor" => "bar",
-            "clothes" | "vintage" | "shoes" | "gift" | "cosmetics" | "books" | "stationery" | "music" | "mart" | "phone" | "optician" | "tattoo" | "artshop" | "toy" | "record" | "flower" => "retail",
+            "clothes" | "vintage" | "shoes" | "gift" | "cosmetics" | "books" | "stationery" | "music" | "mart" | "phone" | "optician" | "tattoo" | "artshop" | "toy" | "record" | "flower"
+            | "jewelry" | "fabric" | "bag" | "kitchen" | "lighting" | "tools" | "souvenir" => "retail",
             _ => "service",
         }
     }
@@ -1692,7 +1791,7 @@ fn main() {
     // ---- Street trees: surveyed positions and species (서울시 가로수 위치정보) ----
     // tools/asset-pipeline/fetch_trees.sh writes the TSV (lat, lon, species, ...).
     // Without it the prop placer falls back to procedural ginkgo rows.
-    let tree_path = args.get(6).cloned().unwrap_or_else(|| "data-src/trees/hongdae_trees.tsv".into());
+    let tree_path = args.get(6).cloned().unwrap_or_else(|| format!("data-src/trees/{}_trees.tsv", region));
     let mut trees: Vec<Tree> = Vec::new();
     if let Ok(txt) = std::fs::read_to_string(&tree_path) {
         let mut seen: HashMap<(i32, i32), ()> = HashMap::new();
@@ -2150,6 +2249,7 @@ fn main() {
         js.push_str("]}");
         std::fs::write(out_dir.join(format!("{}.places.json", args[3])), js).unwrap();
     }
+    std::fs::write(out_dir.join(format!("{}.landmarks.json", args[3])), landmarks_js).unwrap();
     let _ = std::fs::remove_file(out_dir.join(format!("{}.labels.json", args[3])));
 
     eprintln!(

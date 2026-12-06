@@ -21,12 +21,16 @@ import bpy, bmesh
 from mathutils import Vector, Matrix
 
 FONT, OUT = sys.argv[-2], sys.argv[-1]
+# File name prefix of the exported GLBs (landmarks.py sets its own).
+PREFIX = 'fac_'
 
 # Metres covered by one repeat of each material's texture.
 TILE = {
     'brick_wall_001': 2.0, 'granite_tile': 1.6, 'painted_metal_shutter': 2.0, 'blue_metal_plate': 2.0,
     'brushed_concrete': 2.5, 'green_metal_rust': 2.0, 'paint_white': 2.0, 'paint_dark': 2.0, 'paint_red': 2.0,
     'paint_blue': 2.0,
+    'stone_block_wall': 2.6, 'granite_wall': 2.4, 'slate': 2.0, 'plaster': 3.0, 'wood_red': 1.6, 'wood_green': 1.6,
+    'wood_dark': 1.6, 'copper': 2.0, 'brick_dark': 2.0, 'dancheong': 1.0, 'curtain': 7.8, 'giwa': 2.0,
 }
 MATS = {}
 
@@ -140,8 +144,10 @@ def glass_door(w, h, loc, leaves=2):
     return parts
 
 
-def export(name, extra=()):
-    """Join the meshes, refine for vertex AO, bake it, export with the sign anchors."""
+def export(name, extra=(), split=1.1, ground=120, samples=48, cull=0.0):
+    """Join the meshes, refine for vertex AO, bake it, export with the sign anchors. cull > 0
+    drops the faces the bake found wholly covered (boxes butted against each other): nobody can
+    see them, and on a large building they are a third of the mesh."""
     sc = bpy.context.scene
     meshes = [o for o in sc.objects if o.type == 'MESH']
     for o in sc.objects:
@@ -156,7 +162,7 @@ def export(name, extra=()):
     bmesh.ops.triangulate(bm, faces=bm.faces)
     # Vertex AO needs vertices where the shading changes: split edges longer than 1.1 m.
     for _ in range(5):
-        long = [e for e in bm.edges if e.calc_length() > 1.1]
+        long = [e for e in bm.edges if e.calc_length() > split]
         if not long:
             break
         bmesh.ops.subdivide_edges(bm, edges=long, cuts=1)
@@ -171,18 +177,32 @@ def export(name, extra=()):
     col = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
     me.color_attributes.active_color = col
     me.color_attributes.render_color_index = 0
-    bpy.ops.mesh.primitive_plane_add(size=120, location=(0, 0, -0.005))
-    ground = bpy.context.active_object
+    bpy.ops.mesh.primitive_plane_add(size=ground, location=(0, 0, -0.005))
+    ground_ob = bpy.context.active_object
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
-    sc.cycles.samples = 48
+    sc.cycles.samples = samples
     sc.render.bake.target = 'VERTEX_COLORS'
     for o in sc.objects:
         o.select_set(False)
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.bake(type='AO')
-    bpy.data.objects.remove(ground)
+    bpy.data.objects.remove(ground_ob)
+    if cull > 0:
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        lay = bm.loops.layers.color.get('Col')
+        # Not the glass: a pane runs behind a whole wall, so a triangle of it can have all three
+        # corners behind piers and still show in the window between them.
+        keep = {i for i, s in enumerate(me.materials) if s.name == 'glass'}
+        dead = [f for f in bm.faces if f.material_index not in keep and all(max(l[lay][0], l[lay][1], l[lay][2]) <= cull for l in f.loops)]
+        bmesh.ops.delete(bm, geom=dead, context='FACES')
+        bm.to_mesh(me)
+        bm.free()
+        me.validate()
+        col = me.color_attributes['Col']
+        print(f'{name}: {len(dead)} covered faces dropped')
     # Glass and lamps are not darkened by their surroundings.
     names = [s.name for s in me.materials]
     for poly in me.polygons:
@@ -191,7 +211,7 @@ def export(name, extra=()):
                 col.data[li].color = (1, 1, 1, 1)
     for o in sc.objects:
         o.select_set(o == ob or o.name.startswith('sign:'))
-    kw = dict(filepath=f'{OUT}/fac_{name}.glb', export_format='GLB', use_selection=True, export_apply=True, export_yup=True, export_materials='EXPORT', export_texcoords=True, export_normals=True)
+    kw = dict(filepath=f'{OUT}/{PREFIX}{name}.glb', export_format='GLB', use_selection=True, export_apply=True, export_yup=True, export_materials='EXPORT', export_texcoords=True, export_normals=True)
     try:
         bpy.ops.export_scene.gltf(**kw, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True)
     except TypeError:
@@ -483,5 +503,6 @@ def sculpture():
     export('sculpture')
 
 
-for f in (gate, fence, schoolgate, podium, goal, police, fire, hospital, sculpture):
-    f()
+if __name__ == '__main__':
+    for f in (gate, fence, schoolgate, podium, goal, police, fire, hospital, sculpture):
+        f()

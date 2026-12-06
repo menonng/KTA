@@ -1,0 +1,341 @@
+// Landmarks: the buildings a district is known by, modelled one by one in Blender
+// (tools/asset-pipeline/blender/landmarks.py -> models/lm_<id>.glb) and stood where the real
+// ones stand (data/<region>.landmarks.json, written by kta-datatool from the OSM outlines).
+//
+// The models carry material names only; the surfaces are bound here to the shared CC0 photo
+// textures (stone, granite, brick, slate, roof tile, plaster, timber), with the baked vertex AO
+// on top. Name boards are drawn on canvases at the models' `sign:` anchors, collision boxes come
+// from each model's sidecar JSON, and at night the old buildings are floodlit, as the real ones
+// are.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Game } from '../wasm/kta_wasm';
+import { bmMaterial, bmMaterialGrey, canvasTexture, type BmTexId } from './bmtex';
+
+export interface Landmark {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+/** Shown from this far (m); the far plane and the haze hide the pop. */
+const SHOW = 900;
+
+/** True when the browser has a font with these characters (hanja on a name tablet). */
+function canDraw(text: string) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  const ink = (ch: string) => {
+    g.clearRect(0, 0, 32, 32);
+    g.font = '24px serif';
+    g.textBaseline = 'top';
+    g.fillText(ch, 2, 2);
+    return g.getImageData(0, 0, 32, 32).data.join(',');
+  };
+  // A missing glyph draws the same box whatever the character.
+  const missing = ink('￿');
+  return [...text].every((ch) => ink(ch) !== missing);
+}
+
+export class Landmarks {
+  readonly group = new THREE.Group();
+  readonly list: Landmark[] = [];
+  private mats = new Map<string, THREE.Material>();
+  private lamps: { m: THREE.MeshStandardMaterial; day: number; night: number }[] = [];
+  /** Floodlit surfaces: emissive follows the night. */
+  private flood: { m: THREE.MeshStandardMaterial; k: number }[] = [];
+  private sites: { x: number; z: number; g: THREE.Object3D }[] = [];
+
+  constructor(private game: Game) {
+    this.group.name = 'landmarks';
+  }
+
+  private material(name: string): THREE.Material {
+    name = name.replace(/\.\d+$/, '');
+    let m = this.mats.get(name);
+    if (m) return m;
+    const vc = { vertexColors: true };
+    /** A photo-textured surface; `lit` > 0 floodlights it at night in a warm white. */
+    const photo = (id: BmTexId, tint: number, lit = 0, o: THREE.MeshStandardMaterialParameters = {}, grey = false) => {
+      const p = (grey ? bmMaterialGrey : bmMaterial)(id, 1, 1, tint, { ...vc, ...o });
+      p.envMapIntensity = 0.3;
+      if (lit > 0) this.floodlit(p, lit);
+      return p;
+    };
+    const paint = (color: number, rough = 0.6, metal = 0.2) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, vertexColors: true });
+    switch (name) {
+      case 'stone_block_wall':
+        m = photo('stone_block_wall', 0xffffff, 0.34);
+        break;
+      case 'granite_wall':
+        // The photo is a buff stone: taken to greys, it reads as Korean granite (화강석).
+        m = photo('granite_wall', 0xe2dfd6, 0.3, {}, true);
+        break;
+      case 'granite_tile':
+        m = photo('granite_tile', 0xd4d1ca, 0.3);
+        break;
+      case 'brushed_concrete':
+        m = photo('brushed_concrete', 0xcfccc5);
+        break;
+      case 'brick_wall_001':
+        m = photo('brick_wall_001', 0xffffff, 0.36);
+        break;
+      case 'brick_dark':
+        // Grey brick (전돌, and the cathedral's grey courses): the red brick photo, desaturated.
+        m = photo('brick_wall_001', 0xa9adb3, 0.3, {}, true);
+        break;
+      case 'slate':
+        m = photo('roof_slates_02', 0xb9bec6);
+        break;
+      case 'giwa':
+        m = photo('grey_roof_tiles_02', 0x7b7f86, 0.1);
+        break;
+      case 'plaster':
+        m = photo('plastered_wall_04', 0xece4d2, 0.32);
+        break;
+      case 'copper':
+        // Verdigris: plaster's mottling under a copper-green tint.
+        m = photo('plastered_wall_04', 0x6fb09c, 0.12, { metalness: 0.15 });
+        break;
+      case 'wood_red':
+        m = photo('wood_planks_grey', 0xa83c2a, 0.42);
+        break;
+      case 'wood_green':
+        m = photo('wood_planks_grey', 0x3c8a70, 0.42);
+        break;
+      case 'wood_dark':
+        m = photo('wood_planks_grey', 0x3d2e24, 0.1);
+        break;
+      case 'dancheong': {
+        const d = new THREE.MeshStandardMaterial({ map: dancheong(), roughness: 0.8, vertexColors: true, envMapIntensity: 0.3 });
+        this.floodlit(d, 0.5);
+        m = d;
+        break;
+      }
+      case 'curtain':
+        m = new THREE.MeshStandardMaterial({ map: curtain(), roughness: 0.16, metalness: 0.55, envMapIntensity: 1.25, vertexColors: true });
+        break;
+      case 'glass':
+        m = new THREE.MeshStandardMaterial({ color: 0x1c2b31, metalness: 0.7, roughness: 0.08, envMapIntensity: 1.4 });
+        break;
+      case 'paint_white':
+        m = paint(0xdcdad3);
+        break;
+      case 'paint_dark':
+        m = paint(0x23262a, 0.45, 0.5);
+        break;
+      case 'letters':
+        m = new THREE.MeshStandardMaterial({ color: 0xc8ad74, metalness: 0.85, roughness: 0.38, vertexColors: true });
+        break;
+      case 'emit_warm': {
+        const e = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffc27a, emissiveIntensity: 0.25, roughness: 0.4 });
+        this.lamps.push({ m: e, day: 0.25, night: 3.2 });
+        m = e;
+        break;
+      }
+      default:
+        m = new THREE.MeshStandardMaterial({ color: 0x888888, vertexColors: true });
+    }
+    this.mats.set(name, m);
+    return m;
+  }
+
+  /**
+   * Night floodlighting from lamps at the foot of the walls: the surface's own colour, strongest
+   * low down and fading with height, and kept out of the corners the baked AO marks as hidden.
+   */
+  private floodlit(m: THREE.MeshStandardMaterial, k: number) {
+    m.emissive = new THREE.Color(0xffd9a8);
+    m.emissiveMap = m.map;
+    m.emissiveIntensity = 0;
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLmY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmY = (modelMatrix * vec4(transformed, 1.0)).y;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vLmY;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb * vColor.rgb * mix(1.5, 0.35, smoothstep(0.0, 26.0, vLmY));');
+    };
+    this.flood.push({ m, k });
+  }
+
+  /** The board at a sign anchor. */
+  private sign(id: string, anchor: string, w: number, h: number): THREE.Material | null {
+    const metal = (text: string, bg: string, fg: string) =>
+      new THREE.MeshStandardMaterial({
+        map: canvasTexture(1024, Math.max(32, Math.round((1024 * h) / w)), (g) => {
+          const W = g.canvas.width, H = g.canvas.height;
+          g.fillStyle = bg;
+          g.fillRect(0, 0, W, H);
+          g.fillStyle = fg;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          let px = H * 0.62;
+          g.font = `700 ${px}px Pretendard, sans-serif`;
+          const tw = g.measureText(text).width;
+          if (tw > W * 0.9) px *= (W * 0.9) / tw;
+          g.font = `700 ${px}px Pretendard, sans-serif`;
+          // Letter-spaced, like cut metal letters on stone.
+          g.fillText(text, W / 2, H / 2 + px * 0.04);
+        }),
+        roughness: 0.55,
+        metalness: 0.3,
+      });
+    if (anchor === 'plaque') {
+      // Name tablets: white characters on black inside a painted border. 숭례문's hangs
+      // upright (read top to bottom), 대한문's lies flat (read right to left).
+      const upright = h > w;
+      const hanja = id === 'sungnyemun' ? '崇禮門' : '大漢門';
+      const text = canDraw(hanja) ? hanja : id === 'sungnyemun' ? '숭례문' : '대한문';
+      return new THREE.MeshStandardMaterial({
+        map: canvasTexture(upright ? 256 : 640, upright ? 560 : 240, (g) => {
+          const W = g.canvas.width, H = g.canvas.height;
+          g.fillStyle = '#7d2a1e';
+          g.fillRect(0, 0, W, H);
+          g.strokeStyle = '#d9b45a';
+          g.lineWidth = 6;
+          g.strokeRect(9, 9, W - 18, H - 18);
+          g.fillStyle = '#16130f';
+          g.fillRect(24, 24, W - 48, H - 48);
+          g.fillStyle = '#f1ede2';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          const chars = [...text];
+          if (upright) {
+            const step = (H - 70) / chars.length;
+            g.font = `700 ${Math.min(step * 0.86, W * 0.62)}px "Noto Serif KR", "Nanum Myeongjo", Batang, serif`;
+            chars.forEach((ch, i) => g.fillText(ch, W / 2, 35 + step * (i + 0.5)));
+          } else {
+            const step = (W - 70) / chars.length;
+            g.font = `700 ${Math.min(step * 0.86, H * 0.62)}px "Noto Serif KR", "Nanum Myeongjo", Batang, serif`;
+            chars.forEach((ch, i) => g.fillText(ch, W - 35 - step * (i + 0.5), H / 2));
+          }
+        }),
+        roughness: 0.7,
+      });
+    }
+    if (anchor !== 'name') return null;
+    if (id === 'cityhall_new') return metal('서울특별시청', '#e6e4de', '#2a3138');
+    if (id === 'cityhall_old') return metal('서울도서관', '#b9b5ac', '#2b2a27');
+    if (id === 'station_old') return metal('서 울 역', '#c9c6be', '#2b2a27');
+    if (id === 'bok') return metal('화폐박물관', '#c9c6be', '#2b2a27');
+    return null;
+  }
+
+  async load(region: string) {
+    const raw = await fetch(`data/${region}.landmarks.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ landmarks: Landmark[] }>) : { landmarks: [] }))
+      .catch(() => ({ landmarks: [] as Landmark[] }));
+    const obstacles: number[] = [];
+    await Promise.all(
+      raw.landmarks.map(async (l) => {
+        const [gltf, side] = await Promise.all([
+          new GLTFLoader().loadAsync(`models/lm_${l.id}.glb`),
+          fetch(`models/lm_${l.id}.json`).then((r) => r.json() as Promise<{ colliders: number[][] }>).catch(() => ({ colliders: [] as number[][] })),
+        ]);
+        const g = gltf.scene;
+        const anchors: THREE.Object3D[] = [];
+        g.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.material = this.material((mesh.material as THREE.Material).name);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+          } else if (/^sign/.test(o.name)) anchors.push(o);
+        });
+        // Boards go on after the walk, so they keep their own materials.
+        for (const o of anchors) {
+          const mat = this.sign(l.id, o.name.replace(/^sign:?/, ''), o.scale.x, o.scale.y);
+          if (mat) o.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat));
+        }
+        g.position.set(l.x, 0, l.z);
+        g.rotation.y = l.yaw;
+        g.updateMatrixWorld(true);
+        this.group.add(g);
+        this.sites.push({ x: l.x, z: l.z, g });
+        this.list.push(l);
+        // Collision boxes: model metres (x right, y back, front at -y) to the world.
+        const cs = Math.cos(l.yaw), sn = Math.sin(l.yaw);
+        for (const [x, y, yaw, hx, hy, h] of side.colliders) {
+          const lx = x, lz = -y;
+          obstacles.push(l.x + lx * cs + lz * sn, l.z - lx * sn + lz * cs, l.yaw + yaw, hx, hy, h);
+        }
+      }),
+    );
+    if (obstacles.length) this.game.add_obstacles(new Float32Array(obstacles));
+    return this.list;
+  }
+
+  update(px: number, pz: number, night: number) {
+    for (const s of this.sites) s.g.visible = Math.hypot(s.x - px, s.z - pz) < SHOW;
+    for (const l of this.lamps) l.m.emissiveIntensity = l.day + (l.night - l.day) * night;
+    for (const f of this.flood) f.m.emissiveIntensity = f.k * night;
+  }
+}
+
+/** 단청: the painted band of brackets under a palace eave, one metre a repeat. */
+function dancheong() {
+  const t = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#1f6a58';
+    g.fillRect(0, 0, 256, 256);
+    // Bracket arms stepping out: red-brown blocks edged in white, blue and green between.
+    for (let i = 0; i < 4; i++) {
+      const x = i * 64;
+      g.fillStyle = '#8f2f22';
+      g.fillRect(x + 6, 150, 52, 62);
+      g.fillRect(x + 14, 96, 36, 46);
+      g.fillRect(x + 20, 44, 24, 44);
+      g.fillStyle = '#27508f';
+      g.fillRect(x + 22, 160, 20, 42);
+      g.fillStyle = '#e9e3d0';
+      for (const [a, b, c, d] of [[6, 150, 52, 4], [14, 96, 36, 4], [20, 44, 24, 4], [6, 208, 52, 4]]) g.fillRect(x + a, b, c, d);
+      g.fillStyle = '#d7a93a';
+      g.beginPath();
+      g.arc(x + 32, 119, 7, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#c2553d';
+      g.beginPath();
+      g.arc(x + 32, 66, 5, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Bands along the top and bottom: the purlin and the head beam.
+    g.fillStyle = '#7d2a1e';
+    g.fillRect(0, 0, 256, 30);
+    g.fillRect(0, 226, 256, 30);
+    g.fillStyle = '#e9e3d0';
+    g.fillRect(0, 30, 256, 3);
+    g.fillRect(0, 223, 256, 3);
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 ? '#27508f' : '#1f6a58';
+      g.fillRect(i * 32 + 4, 6, 24, 18);
+      g.fillRect(i * 32 + 4, 232, 24, 18);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** A glass curtain wall: 7.8 m a repeat (two storeys of five panes), spandrels at the floors. */
+function curtain() {
+  const t = canvasTexture(512, 512, (g) => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let fl = 0; fl < 2; fl++) {
+      for (let i = 0; i < 5; i++) {
+        const x = (i * 512) / 5, y = fl * 256;
+        const k = 0.86 + rnd() * 0.2;
+        g.fillStyle = `rgb(${Math.round(64 * k)}, ${Math.round(98 * k)}, ${Math.round(112 * k)})`;
+        g.fillRect(x, y, 512 / 5, 256);
+        // Spandrel panel over the floor slab.
+        g.fillStyle = `rgb(${Math.round(46 * k)}, ${Math.round(66 * k)}, ${Math.round(76 * k)})`;
+        g.fillRect(x, y + 204, 512 / 5, 52);
+      }
+    }
+    g.fillStyle = '#aab0b3';
+    for (let i = 0; i <= 5; i++) g.fillRect((i * 512) / 5 - 2, 0, 4, 512);
+    for (const y of [0, 204, 256, 460]) g.fillRect(0, y - 1.5, 512, 3);
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}

@@ -53,6 +53,18 @@ const EN = [
 const KO_SOFT = ['온기', '하루', '다락', '공간', '소담', '온도', '모퉁이', '오후', '한낮', '이음', '쉼표', '달', '별', '구름', '담장', '마당', '골목', '숲', '볕', '틈', '결', '우물', '나무', '바람'];
 // Neighbourhood names around the map.
 const PLACE = ['홍대', '서교', '연남', '합정', '상수', '동교', '망원', '마포', '신촌', '와우'];
+// Per region: neighbourhood names and the few lists that name the area. setRegion() swaps them
+// in before a region's signs are designed (the Hongdae lists are the ones the first atlas used).
+const REGIONS = {
+  hongdae: { place: [...PLACE], bbq: ['마포', '홍대', '연남', '제주', '포천', '수원', '서교'], vintage: ['홍대', '동묘', '광장', '서교'], art: ['홍예', '와우', '서교'], church: ['홍대', '서교'], branch: ['홍대점', '홍대입구역점'] },
+  junggu: { place: ['명동', '을지로', '충무로', '남대문', '시청', '회현', '소공', '북창', '정동', '무교'], bbq: ['마포', '명동', '을지로', '제주', '포천', '수원', '북창'], vintage: ['명동', '동묘', '광장', '남대문'], art: ['충무로', '을지', '명동'], church: ['명동', '정동'], branch: ['명동점', '시청역점'] },
+};
+let HERE = REGIONS.hongdae;
+export function setRegion(id) {
+  HERE = REGIONS[id] ?? REGIONS.hongdae;
+  PLACE.splice(0, PLACE.length, ...HERE.place);
+  SUBS_KO[3] = HERE.branch[0];
+}
 // Plain modifiers for everyday shops (laundry, mart, pharmacy, estate agent).
 const K_SHOP = ['행복', '우리', '제일', '한빛', '미소', '사랑', '늘봄', '새봄', '하나', '대박', '행운', '으뜸', '친절', '365', '24시', '한가족', '알뜰', '싱싱', '백조', '명품', '크린'];
 // Modifiers clinics actually use.
@@ -167,6 +179,17 @@ const CAT = {
   tarot: { v: 'night', i: ['🔮', '🃏'], m: ['타로 · 사주 · 궁합', '연애운 · 취업운 · 신년운세'] },
   toy: { v: 'night', i: ['🧸', '🤖'], m: ['피규어 · 가챠 · 굿즈', '프라모델 · 랜덤박스'] },
   record: { v: 'latin', i: ['💿', '🎵'], m: ['LP · CD · TAPE', 'USED & NEW VINYL'] },
+  // 중구: the print shops of 을지로·충무로, 남대문 market trades, 명동's tourist shops.
+  print: { v: 'pro', i: ['🖨️'], m: ['명함 · 전단 · 스티커 · 현수막', '옵셋 · 디지털 인쇄 · 제본', '당일 출력 · 소량 인쇄'] },
+  jewelry: { v: 'pro', i: ['💍'], m: ['14K · 18K · 순금 · 다이아몬드', '예물 · 커플링 · 금 매입', '시계 수리 · 배터리 교환'] },
+  travel: { v: 'pro', i: ['✈️'], m: ['항공권 · 패키지 · 비자', '단체 여행 · 기업 출장', 'TOUR · TICKET · VISA'] },
+  fabric: { v: 'pro', i: ['🧵'], m: ['원단 · 부자재 · 단추 · 지퍼', '커튼 · 침구 · 맞춤 제작'] },
+  bag: { v: 'latin', i: ['👜'], m: ['BAG · WALLET · BELT', '도매 · 소매'] },
+  kitchen: { v: 'pro', i: ['🍳'], m: ['그릇 · 냄비 · 수저 · 업소용 주방', '도매 · 소매 · 혼수'] },
+  lighting: { v: 'pro', i: ['💡'], m: ['LED · 샹들리에 · 스탠드', '조명 도소매 · 시공'] },
+  tools: { v: 'pro', i: ['🔧'], m: ['전동공구 · 절삭공구 · 안전용품', '철물 · 볼트 · 베어링'] },
+  exchange: { v: 'pro', i: ['💱'], m: ['USD · JPY · CNY · EUR', 'MONEY EXCHANGE · 환전'] },
+  souvenir: { v: 'pro', i: ['🎎'], m: ['KOREAN SOUVENIR · GIFT', '김 · 홍삼 · 전통 공예품', 'TAX FREE'] },
   dance: { v: 'pro', i: ['💃', '🕺'], m: ['K-POP · 힙합 · 걸스힙합', '살사 · 탱고 · 스윙', '오디션반 · 취미반 · 대관'] },
   flower: { v: 'cafe', i: ['💐', '🌷'], m: ['꽃다발 · 화분 · 꽃배달', 'FLOWER & PLANT'] },
   massage: { v: 'th', i: ['💆'], m: [] },
@@ -209,7 +232,7 @@ export function makeName(cat, r) {
     }
     case 'bbq': {
       const k = r();
-      if (k < 0.3) return ko(`${p(['마포', '홍대', '연남', '제주', '포천', '수원', '서교'])}${p(DISH_BBQ)}`);
+      if (k < 0.3) return ko(`${p(HERE.bbq)}${p(DISH_BBQ)}`);
       if (k < 0.55) return ko(`${p(PERSON)}${p(DISH_BBQ)}`);
       if (k < 0.8) return ko(`${p(MOD_FOOD)}${p(DISH_BBQ)}`);
       return ko(`${p(DISH_BBQ)}${p(['집', '구이', ' 전문점'])}`);
@@ -327,7 +350,7 @@ export function makeName(cat, r) {
     case 'guesthouse': return la(`${p(EN)} ${p(['Guesthouse', 'Hostel', 'Stay'])}`);
     case 'hotel': return ko(r.chance(0.5) ? `호텔 ${tr(r)[1]}` : `${tr(r)[1]}${p(['모텔', '호텔'])}`);
     case 'clothes': return la(r.chance(0.6) ? p(EN) : `${p(EN)} ${p(['Store', 'Select', 'Studio', 'Shop'])}`);
-    case 'vintage': return r.chance(0.7) ? la(`${p(EN)} Vintage`) : ko(`${p(['홍대', '동묘', '광장', '서교'])}구제`);
+    case 'vintage': return r.chance(0.7) ? la(`${p(EN)} Vintage`) : ko(`${p(HERE.vintage)}구제`);
     case 'shoes': return la(`${p(EN)} ${p(['Shoes', 'Sneakers'])}`);
     case 'mart': return ko(`${p(K_SHOP)}${p(['마트', '슈퍼', '식자재마트', '할인마트'])}`);
     case 'gift': return r.chance(0.5) ? la(`${p(EN)} ${p(['Shop', 'Object', 'Goods'])}`) : ko(`${p(KO_SOFT)} 소품샵`);
@@ -342,7 +365,7 @@ export function makeName(cat, r) {
       if (k < 0.75) return ko(`${p(['창조의', '선과', '그리는', '색채', '아침', '소묘', '화실'])}${p(['아틀리에', '화실', '미술학원', '디자인학원'])}`);
       return ko(`${tr(r)[1]} ${p(['입시미술', '디자인 아카데미', '드로잉'])}`);
     }
-    case 'artshop': return ko(`${p([...K_SHOP, '홍예', '와우', '서교'])}${p(['화방', '화방', '화구', '미술재료'])}`);
+    case 'artshop': return ko(`${p([...K_SHOP, ...HERE.art])}${p(['화방', '화방', '화구', '미술재료'])}`);
     case 'livehall': return la(p([`Club ${p(EN)}`, `${p(EN)} Live`, `${p(EN)} Hall`, `Live Club ${p(EN)}`, `${p(EN)} Stage`]));
     case 'photobooth': return r.chance(0.5) ? ko(`${p(KO_SOFT)}${p(['네컷', '필름', '포토'])}`) : la(`${p(EN)} ${p(['Film', 'Photo', 'Cut'])}`);
     case 'tarot': return ko(`${p([...KO_SOFT, '달빛', '별자리', '고양이'])} ${p(['타로', '타로카페', '사주타로'])}`);
@@ -357,7 +380,17 @@ export function makeName(cat, r) {
     case 'flower': return r.chance(0.5) ? ko(`${p(KO_SOFT)}${p(['꽃집', '플라워', '화원'])}`) : la(`${p(EN)} ${p(['Flower', 'Fleur', 'Garden'])}`);
     case 'laundry': return ko(r.chance(0.6) ? `${p(K_SHOP)}${p(['세탁', '세탁소'])}` : `${tr(r)[1]} 코인빨래방`);
     case 'phone': return ko(`${p(TR_FUN)}${p(['모바일', '텔레콤', '폰'])}`);
-    case 'church': return ko(`${p(['홍대', '서교', '사랑의', '은혜', '새생명', '소망'])}교회`);
+    case 'print': return ko(`${p([...K_SHOP.slice(0, 10), ...PLACE, '대한', '삼화', '동양', '신흥'])}${p(['인쇄', '인쇄사', '기획', '프린팅', '문화사', '출력센터'])}`);
+    case 'jewelry': return ko(`${p(['금강', '황금', '로얄', '귀빈', '한성', '보령', ...PLACE])}${p(['당', '사', ' 주얼리', '귀금속', '금은방', ' 시계보석'])}`);
+    case 'travel': return ko(`${p(['세계로', '하늘', '온누리', '코리아', '한라', '백두', '파란', ...PLACE])}${p(['여행사', '투어', '관광', '항공여행'])}`);
+    case 'fabric': return ko(`${p([...K_SHOP.slice(0, 10), '남대문', '서울', '삼화'])}${p(['직물', '상사', '원단', '부자재', '실크'])}`);
+    case 'bag': return r.chance(0.5) ? la(`${p(EN)} ${p(['Bag', 'Leather', 'Collection'])}`) : ko(`${p(K_SHOP)}${p(['가방', '피혁', '잡화'])}`);
+    case 'kitchen': return ko(`${p([...K_SHOP.slice(0, 12), '남대문', '서울', '동양'])}${p(['주방', '그릇', '상회', '주방백화점'])}`);
+    case 'lighting': return ko(`${p([...K_SHOP.slice(0, 10), '을지', '서울', '태양', '샛별'])}${p(['조명', '전기', '라이팅', '조명백화점'])}`);
+    case 'tools': return ko(`${p([...K_SHOP.slice(0, 10), '을지', '청계', '대한', '동양'])}${p(['공구', '철물', '종합상사', '베어링'])}`);
+    case 'exchange': return r.chance(0.5) ? la('MONEY EXCHANGE', '환전') : ko(`${p(PLACE)}환전소`, 'EXCHANGE');
+    case 'souvenir': return r.chance(0.5) ? la(`${p(['Seoul', 'Korea', 'Hanbit', 'Arirang'])} ${p(['Souvenir', 'Gift', 'Mart'])}`) : ko(`${p(['아리랑', '한국', '서울', '고려'])}${p(['기념품', '특산품', '인삼', '토산품'])}`);
+    case 'church': return ko(`${p([...HERE.church, '사랑의', '은혜', '새생명', '소망'])}교회`);
     case 'bank': return ko(`${p(['새봄', '한울', '누리'])}은행`);
     default: return ko(`${p(K_SHOP)}상회`);
   }
@@ -375,6 +408,8 @@ const SHORT = {
   art_academy: ['미술학원', '입시미술', '화실'], artshop: ['화방'], livehall: ['LIVE', 'LIVE CLUB'], photobooth: ['포토', '네컷'], tarot: ['타로', '사주'],
   toy: ['피규어', '가챠'], record: ['LP', 'RECORDS'], dance: ['댄스', '댄스학원', '연기학원'], flower: ['꽃집'], tattoo: ['TATTOO'], vintage: ['구제', 'VINTAGE'],
   guesthouse: ['GUESTHOUSE', 'HOSTEL'],
+  print: ['인쇄', '출력'], jewelry: ['귀금속', '금은방'], travel: ['여행사', 'TOUR'], fabric: ['원단'], bag: ['가방'], kitchen: ['주방', '그릇'], lighting: ['조명'],
+  tools: ['공구', '철물'], exchange: ['환전', 'EXCHANGE'], souvenir: ['기념품', 'GIFT'],
 };
 
 export function shortName(cat, r) {
@@ -815,7 +850,7 @@ function brandDesign(req, r, d) {
     d.style = 'flex';
     d.bg = { type: 'panel', c1: req.bg };
     d.main = { text: main, font: isLatin(main) ? r.pick(['Archivo Black', '800 Montserrat']) : r.pick(['Black Han Sans', '900 Noto Sans KR']), color: req.fg, spacing: isLatin(main) ? 2 : 0 };
-    const sub = lat && lat[1] ? lat[1] : r.chance(0.5) ? r.pick(['홍대점', '홍대입구역점']) : null;
+    const sub = lat && lat[1] ? lat[1] : r.chance(0.5) ? r.pick(HERE.branch) : null;
     if (sub) d.sub.push({ text: sub, color: req.fg, font: isLatin(sub) ? '600 Montserrat' : '700 Noto Sans KR', spacing: isLatin(sub) ? 6 : 0 });
     d.layout = sub ? 'below' : 'center';
     d.box = { color: shade(req.bg, 0.6), depth: 0.22, frame: shade(req.bg, 0.75) };

@@ -46,10 +46,14 @@
    "gu": [
     "중구"
    ],
-   "state": "next",
+   "state": "open",
    "center": [
     37.5636,
     126.985
+   ],
+   "origin": [
+    37.564403,
+    126.975963
    ],
    "bbox": [
     37.553,
@@ -57,6 +61,8 @@
     37.572,
     127.01
    ],
+   "tiles": "junggu.tiles.json",
+   "signs": "junggu.signs.json",
    "stations": [
     "서울역",
     "시청",

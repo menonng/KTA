@@ -2,9 +2,11 @@
 
 | 대상 | 출처 | 라이선스 | 의무 |
 |---|---|---|---|
-| 지도 데이터 (`data-src/osm/hongdae.osm`, `web/public/data/*`) | © OpenStreetMap contributors | ODbL 1.0 | 게임 화면에 출처 표기(HUD 오른쪽 아래), 가공한 데이터베이스를 배포하면 ODbL로 공개 |
-| 건물 윤곽·높이·층수 (`data-src/gis/hongdae_buildings.tsv`, 지도 범위로 자른 것) | 국토교통부 GIS건물통합정보 (AL_D010_11, 2026-11-09 기준) | 공공데이터포털 표기: 이용허락범위 제한 없음 | 출처 표기 유지. 원본 SHP(140MB)는 저장소에 넣지 않음 |
+| 지도 데이터 (`data-src/osm/hongdae.osm`, 중구는 `tools/world/fetch_region.py`로 받는 `junggu.osm`, `web/public/data/*`) | © OpenStreetMap contributors | ODbL 1.0 | 게임 화면에 출처 표기(HUD 오른쪽 아래), 가공한 데이터베이스를 배포하면 ODbL로 공개 |
+| 건물 윤곽·높이·층수 (`data-src/gis/hongdae_buildings.tsv`, `junggu_buildings.tsv`, 지도 범위로 자른 것) | 국토교통부 GIS건물통합정보 (AL_D010_11, 2026-11-09 기준) | 공공데이터포털 표기: 이용허락범위 제한 없음 | 출처 표기 유지. 원본 SHP(140MB)는 저장소에 넣지 않음 |
 | 가로수 위치·수종 (지도 바이너리에 그루별로 들어감) | 서울특별시 「서울시 가로수 위치정보」 2026 (data.seoul.go.kr OA-23040) | 공공누리 제4유형: 출처표시 + 상업적 이용금지 + 변경금지 | 출처 표기 유지. 원본 XLSX와 추출본은 저장소에 넣지 않음(`tools/asset-pipeline/fetch_trees.sh`). 상업적으로 배포하려면 이 데이터를 대체해야 함 |
+| 점포 업종·위치·층 (`data-src/biz/hongdae_stores.tsv`, `junggu_stores.tsv`, 지도 범위로 자른 것) | 소상공인시장진흥공단 「상가(상권)정보」 (공공데이터포털) | 공공데이터포털 표기: 이용허락범위 제한 없음 | 출처 표기 유지. 실제 상호는 업종을 가르는 데만 쓰고 게임 화면에는 지어낸 이름만 냄. 상업 배포 전에 표기를 다시 확인 |
+| 행정동별 시간대·연령대 인구 (`web/src/data/regions.json`에 집계값만) | 서울특별시 「서울 생활인구(내국인)」 2025-11 (data.seoul.go.kr OA-14991) | 공공누리 제1유형: 출처표시 | 출처 표기 유지. 원본 CSV는 저장소에 넣지 않음 |
 | 매장 위치 2곳 좌표 | Nominatim(OpenStreetMap) 지오코딩 | ODbL 1.0 | OSM 출처 표기에 포함 |
 | 한글 폰트 Pretendard | orioncactus/pretendard | SIL Open Font License 1.1 | 폰트 단독 판매 금지, 라이선스 고지 |
 | three.js | mrdoob/three.js | MIT | 저작권 고지 |
@@ -13,7 +15,8 @@
 | Binaryen (wasm-opt) | WebAssembly/binaryen | Apache-2.0 | 빌드 도구로만 사용 |
 | 벽·바닥 사진 텍스처 (`web/public/textures/walls_*`, `ground_*`) | Poly Haven (red_brick_03, brick_wall_10, beige_wall_001, rectangular_facade_tiles(_02), granite_tile_03, concrete_wall_004, exterior_wall_cladding, concrete_floor_02, asphalt_02, brick_pavement_02, interlocking_concrete_pavers, concrete_pavers_03) | CC0 1.0 | 의무 없음(출처 기록만 유지) |
 | 3D 모델 (`web/public/models/*.glb`) | Poly Haven (exterior_aircon_unit, utility_box_02, plastic_monobloc_chair_01, plastic_crate_02, water_manhole_cover, rollershutter_door, covered_car) — 폴리곤 감소·텍스처 압축해 사용 | CC0 1.0 | 의무 없음(출처 기록만 유지) |
-| 암시장·공공시설·캠퍼스 재질 사진 (`web/public/textures/bm/*`) | Poly Haven (concrete_wall_006, damaged_concrete_floor, green_metal_rust, corrugated_iron_02, metal_grate_rusty, old_planks_02, metal_plate, brick_wall_001, granite_tile, painted_metal_shutter, blue_metal_plate, brushed_concrete, playground_sand, rubberized_track, sparse_grass) — 512px로 줄여 사용(`tools/asset-pipeline/fetch_blackmarket.py`) | CC0 1.0 | 의무 없음(출처 기록만 유지) |
+| 암시장·공공시설·캠퍼스 재질 사진 (`web/public/textures/bm/*`) | Poly Haven (concrete_wall_006, damaged_concrete_floor, green_metal_rust, corrugated_iron_02, metal_grate_rusty, old_planks_02, metal_plate, brick_wall_001, granite_tile, painted_metal_shutter, blue_metal_plate, brushed_concrete, playground_sand, rubberized_track, sparse_grass, 랜드마크용 stone_block_wall, granite_wall, grey_roof_tiles_02, roof_slates_02, plastered_wall_04, wood_planks_grey) — 512px로 줄여 사용(`tools/asset-pipeline/fetch_blackmarket.py`) | CC0 1.0 | 의무 없음(출처 기록만 유지) |
+| 중구 랜드마크 모델 (`web/public/models/lm_*.glb`, `lm_*.json`) | 직접 제작(Blender, `tools/asset-pipeline/blender/landmarks.py`): 숭례문, 대한문, 옛 서울시청사, 옛 서울역사, 한국은행 옛 본관, 명동성당, 신청사. 크기와 방향은 OpenStreetMap 윤곽, 높이는 공개된 수치를 따랐고 사진을 본뜨지 않았습니다. **신청사는 최근 건축물(건축저작물)이므로 실제 형태를 따르지 않은 단순한 유리 건물**이고, 나머지는 1898~1926년 준공 건물과 조선 시대 문입니다 | 프로젝트 자체 (위치: © OpenStreetMap contributors, ODbL) | — |
 | 공공시설·대학 정문 모델 (`web/public/models/fac_*.glb`) | 직접 제작(Blender, `tools/asset-pipeline/blender/facilities.py`). 글자는 Pretendard(OFL 1.1)를 입체로 바꾼 것이며 폰트 파일은 넣지 않습니다. 대학은 가상의 '홍예대학교'입니다 | 프로젝트 자체 | — |
 | 대사 음성 (`web/public/audio/voice/*.mp3`) | Chatterbox Multilingual (Resemble AI)로 합성. 음색 기준 음성은 Supertonic-3(Supertone Inc.)로 만든 합성 낭독문이며 실제 사람의 목소리를 본뜨지 않습니다. 검수에 faster-whisper 사용(`tools/voice/gen2.py`) | Chatterbox MIT · Supertonic-3 모델 BigScience Open RAIL-M · faster-whisper MIT | 기계 합성임을 표기: 게임 화면 하단, `web/public/audio/CREDITS.md` |
 | 나무껍질 텍스처 (`web/public/textures/tree_bark_n.ktx2`, `tree_bark_sp.ktx2`의 일반 수피 칸) | Poly Haven (bark_brown_02) | CC0 1.0 | 의무 없음 |

@@ -5,6 +5,7 @@ Inputs (not committed, large raw files):
   2. Text of "2024 서울특별시 교통량 조사자료.pdf" (data.seoul.go.kr OA-15064), from `pdftotext -layout`
 
 Usage: python3 -I region_stats.py LOCAL_PEOPLE_DONG_202511.csv traffic2024.txt out.json
+(pass - for the traffic text to keep the traffic profile already in out.json)
 
 Both datasets are 공공누리 1유형 (attribution); the output keeps only aggregates.
 """
@@ -20,6 +21,14 @@ REGIONS = {
         'core': '11440660',
         'dongs': {'11440660': '서교동', '11440680': '합정동', '11440710': '연남동'},
         'center': [37.5571, 126.9245],
+    },
+    'junggu': {
+        'name': '명동·시청·을지로',
+        'gu': '중구',
+        # The map runs from 시청 to 명동 and 서울역: 명동 is where the street crowd is.
+        'core': '11140550',
+        'dongs': {'11140520': '소공동', '11140540': '회현동', '11140550': '명동', '11140605': '을지로동', '11140680': '중림동'},
+        'center': [37.5636, 126.9820],
     },
 }
 # Ten-year groups (the source bands are 0-9, 10-14, 15-19, ..., 65-69, 70+).
@@ -80,7 +89,7 @@ def main(pop_csv, traffic_txt, out_path):
             'traffic': '2024 서울특별시 교통량 조사자료, 서울 열린데이터광장 OA-15064, 간선도로 42개 지점 유입+유출 평균(천대/시), 공공누리 1유형',
         },
         'regions': {},
-        'traffic': {'arterial': traffic_profile(traffic_txt)},
+        'traffic': json.load(open(out_path))['traffic'] if traffic_txt == '-' else {'arterial': traffic_profile(traffic_txt)},
     }
     for rid, reg in REGIONS.items():
         r = {k: reg[k] for k in ('name', 'gu', 'center')}

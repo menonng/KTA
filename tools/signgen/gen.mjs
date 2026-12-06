@@ -50,13 +50,17 @@ page.on('pageerror', (e) => console.error('[page]', e.message));
 await page.goto(`http://127.0.0.1:${port}/page.html`);
 await page.waitForFunction(() => window.signgenReady === true);
 const t0 = Date.now();
-const res = await page.evaluate(([r, mp]) => window.signgen(r, mp), [req.signs, maxPages]);
+const res = await page.evaluate(([r, mp, region]) => window.signgen(r, mp, region), [req.signs, maxPages, name]);
 console.log(`rendered ${res.meta.length} signs into ${res.pages.length} pages (density scale ${res.scale.toFixed(3)}) in ${Date.now() - t0} ms`);
 await browser.close();
 server.close();
 
 const S = res.size;
-for (const f of readdirSync(join(pubDir, 'textures'))) if (/^signs(_\d+)?\.ktx2$/.test(f)) rmSync(join(pubDir, 'textures', f));
+// Atlas pages are per region: signs_<n>.ktx2 for the first region (Hongdae), signs_<region>_<n>.ktx2
+// for the others. Only this region's old pages are cleared.
+const prefix = name === 'hongdae' ? 'signs_' : `signs_${name}_`;
+const mine = new RegExp(`^${prefix}\\d+\\.ktx2$`);
+for (const f of readdirSync(join(pubDir, 'textures'))) if (mine.test(f)) rmSync(join(pubDir, 'textures', f));
 const raws = res.pages.map((b) => new Uint8Array(Buffer.from(b, 'base64')));
 // Debug previews (not shipped).
 const prevDir = join(here, 'work');
@@ -71,15 +75,15 @@ if (process.env.PREVIEW) {
 // merges them into one texture array, and per-page files allow streaming).
 mkdirSync(join(pubDir, 'textures'), { recursive: true });
 const jobs = raws.map((_, i) => () => new Promise((resolve, reject) => {
-  const p = spawn(process.execPath, [join(here, 'enc_page.mjs'), join(prevDir, `page${i}.rgba`), String(S), join(pubDir, 'textures', `signs_${i}.ktx2`)], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const p = spawn(process.execPath, [join(here, 'enc_page.mjs'), join(prevDir, `page${i}.rgba`), String(S), join(pubDir, 'textures', `${prefix}${i}.ktx2`)], { stdio: ['ignore', 'ignore', 'inherit'] });
   p.on('exit', (c) => (c === 0 ? resolve() : reject(new Error('page ' + i + ' failed'))));
 }));
 const t1 = Date.now();
 let next = 0;
 await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, async () => { while (next < jobs.length) await jobs[next++](); }));
 let total = 0;
-raws.forEach((_, i) => (total += statSync(join(pubDir, 'textures', `signs_${i}.ktx2`)).size));
+raws.forEach((_, i) => (total += statSync(join(pubDir, 'textures', `${prefix}${i}.ktx2`)).size));
 console.log(`encoded ${raws.length} pages, ${(total / 1048576).toFixed(2)} MB in ${((Date.now() - t1) / 1000).toFixed(0)} s`);
 mkdirSync(join(pubDir, 'data'), { recursive: true });
-writeFileSync(join(pubDir, 'data', `${name}.signs.json`), JSON.stringify({ attribution: req.attribution, pages: raws.length, size: S, signs: res.meta }));
+writeFileSync(join(pubDir, 'data', `${name}.signs.json`), JSON.stringify({ attribution: req.attribution, pages: raws.length, size: S, prefix, signs: res.meta }));
 console.log(`${name}.signs.json written`);

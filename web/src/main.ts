@@ -10,7 +10,7 @@ import { buildEntrances } from './render/entrance';
 import { buildStation } from './render/station';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
-import { Hud } from './hud/hud';
+import { Hud, setHudRegion } from './hud/hud';
 import { Play } from './play/play';
 import { Moves } from './play/moves';
 import { Audio } from './audio/audio';
@@ -46,6 +46,8 @@ import { WeaponWheel, pickClass } from './hud/weaponWheel';
 import { CashFx } from './render/cashfx';
 import { clearSave, loadSave, writeSave } from './save';
 import { Facilities } from './render/facilities';
+import { Landmarks } from './render/landmarks';
+import { setDongRegion } from './sim/dongs';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -95,13 +97,20 @@ async function boot() {
   const t0 = performance.now();
   // Loading text: files done / files asked for so far (three.js loaders report here).
   const loadEl = document.getElementById('loading');
+  let regionName = '지도';
   THREE.DefaultLoadingManager.onProgress = (_url, done, total) => {
-    if (loadEl && !loadEl.classList.contains('hidden')) loadEl.textContent = `홍대입구 불러오는 중… ${done}/${total}`;
+    if (loadEl && !loadEl.classList.contains('hidden')) loadEl.textContent = `${regionName} 불러오는 중… ${done}/${total}`;
   };
   const font = new FontFace('Pretendard', `url(${fontUrl})`, { weight: '700' });
   // Which region to load comes from the world manifest (?map=<id> picks another open one).
   const manifest = await loadWorld();
-  const here = pickRegion(manifest, params.get('map'));
+  // Without ?map the game opens where it was saved.
+  const here = pickRegion(manifest, params.get('map') ?? saved?.map ?? null);
+  regionName = here.name;
+  setDongRegion(here.id);
+  setHudRegion(here.id);
+  // A position saved in another region means nothing here: money, clock and kit still carry over.
+  const resumeHere = resume && !(saved && saved.map !== here.id && resume.x === saved.x && resume.z === saved.z) ? resume : null;
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
     loadRegion(here.id),
@@ -158,7 +167,7 @@ async function boot() {
   const signLayer = buildSigns(atlas, signs, env.night);
   scene.add(signLayer.group);
   let signTexBytes = 0;
-  const signsReady = loadSignTexture(renderer, atlas.pages).then(({ tex, bytes }) => {
+  const signsReady = loadSignTexture(renderer, atlas.pages, atlas.prefix).then(({ tex, bytes }) => {
     signLayer.setTexture(tex);
     signTexBytes = bytes;
   });
@@ -262,7 +271,7 @@ async function boot() {
   scene.add(people.group);
 
   const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
-  if (resume) game.spawn(resume.x, resume.z);
+  if (resumeHere) game.spawn(resumeHere.x, resumeHere.z);
   else game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
 
   const hud = new Hud(document.getElementById('hud')!, atlas.attribution);
@@ -318,7 +327,19 @@ async function boot() {
   // Police boxes, fire stations, hospitals, schools and the campus, dressed from the real places.
   const fac = new Facilities(game, mmData.buildings);
   scene.add(fac.group);
-  void fac.load(here.id).then((list) => hud.setFacilities(list.map((f) => ({ x: f.door.x, z: f.door.z, k: f.k, name: f.name }))));
+  // Landmarks (hand-built models at their real places); both go on the maps as pins.
+  const lms = new Landmarks(game);
+  scene.add(lms.group);
+  const pins = { fac: [] as { x: number; z: number; k: string; name: string }[], lm: [] as { x: number; z: number; k: string; name: string }[] };
+  const setPins = () => hud.setFacilities([...pins.fac, ...pins.lm]);
+  void fac.load(here.id).then((list) => {
+    pins.fac = list.map((f) => ({ x: f.door.x, z: f.door.z, k: f.k, name: f.name }));
+    setPins();
+  });
+  void lms.load(here.id).then((list) => {
+    pins.lm = list.map((l) => ({ x: l.x, z: l.z, k: 'landmark', name: l.name }));
+    setPins();
+  });
   const blasts = new Blasts(scene);
   let fenceSite = false, fenceCd = 0;
   const cashFx = new CashFx(scene);
@@ -364,7 +385,7 @@ async function boot() {
   document.getElementById('minimap')!.addEventListener('click', () => wmap.toggle(pv[0], pv[2], pv[3]));
 
   const input = new Input(canvas);
-  input.yaw = resume ? resume.yaw : spawnAt.yaw + Math.PI * 0.5;
+  input.yaw = resumeHere ? resumeHere.yaw : spawnAt.yaw + Math.PI * 0.5;
   input.pitch = 0.16;
   input.dist = 5.2;
   {
@@ -441,7 +462,7 @@ async function boot() {
   // Settings / pause screen (Esc, F10): quality tier, key bindings, mouse, sound.
   if (resume) play.money = resume.money;
   // The saved game: health, what is carried, doors found, deals and runs done.
-  if (saved && saved.map === here.id) {
+  if (saved) {
     play.hp = Math.max(20, Math.min(100, saved.hp));
     play.armor = Math.max(0, Math.min(100, saved.armor));
     const a = play.arsenal, sa = saved.arsenal;
@@ -454,14 +475,15 @@ async function boot() {
       a.items = { ...sa.items };
     }
     for (const s of bm.sites) if (saved.doors?.includes(s.dong)) bm.learn(s);
-    market.restore(saved.market);
+    // Listings are per region: what was sold elsewhere is not marked here.
+    market.restore(saved.map === here.id ? saved.market : { ...saved.market, sold: [] });
     delivery.done = saved.runs?.done ?? 0;
     delivery.earned = saved.runs?.earned ?? 0;
     setTimeout(() => hud.toast('지난 접속에서 이어갑니다 · 이 브라우저에 저장됨', 2600), 1500);
   }
   // Written every few seconds and when the tab is hidden or closed. Underground, in a
   // chase or on the ground, the last quiet spot on the street is kept as the position.
-  const safe = { x: resume?.x ?? NaN, z: resume?.z ?? NaN, yaw: resume?.yaw ?? 0 };
+  const safe = { x: resumeHere?.x ?? NaN, z: resumeHere?.z ?? NaN, yaw: resumeHere?.yaw ?? 0 };
   let saveT = 0;
   const saveNow = () => {
     if (BENCH || params.has('nosave')) return;
@@ -482,7 +504,8 @@ async function boot() {
       hp: Math.round(play.hp),
       armor: Math.round(play.armor),
       arsenal: { owned: a.owned, cur: a.cur, loaded: a.loaded, reserve: a.reserve, items: a.items },
-      doors: [...bm.known].map((s) => s.dong),
+      // Doors found in other regions stay on the list.
+      doors: [...new Set([...[...bm.known].map((s) => s.dong), ...(saved?.doors ?? []).filter((d) => !bm.sites.some((b) => b.dong === d))])],
       market: market.snapshot(),
       runs: { done: delivery.done, earned: delivery.earned },
     });
@@ -779,6 +802,7 @@ async function boot() {
     /** Moving buses: on a median busway, standing at a stop, position. */
     buses: () => traffic.cars.filter((c) => c.t === 5).map((c) => ({ way: c.lane >= 0 && traffic.lanes[c.lane].busOnly, dwell: +(c.dwell ?? 0).toFixed(1), v: +c.v.toFixed(1), x: Math.round(c.x), z: Math.round(c.z) })),
     fac,
+    lms,
     busways: () => traffic.lanes.filter((l) => l.busOnly).map((l) => ({ len: Math.round(l.len), next: l.next.length, halts: l.halts?.map(Math.round) ?? [], x: Math.round(l.pts[0]), z: Math.round(l.pts[1]) })),
     /** Pedestrians per age group (DECADES order). */
     ages: () => Array.from(people.ageOf).reduce((a, d) => ((a[d] += 1), a), new Array(8).fill(0)),
@@ -1234,6 +1258,7 @@ async function boot() {
     delivery.update(dt, px, pz, py);
     bm.update(dt, px, pz, now);
     fac.update(px, pz, env.night.value, now / 1000);
+    lms.update(px, pz, env.night.value);
     blasts.update(dt);
     for (const b of play.blasts) blasts.spawn(b.x, b.y, b.z, b.r);
     play.blasts.length = 0;

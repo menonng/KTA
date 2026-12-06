@@ -1,4 +1,5 @@
-// Which 행정동 a world position lies in (game metres from 홍대입구역; x east, z south).
+// Which 행정동 a world position lies in (game metres from the region's origin station; x east,
+// z south). The table is Hongdae's until setDongRegion() swaps in another region's.
 // Nearest of each 동's approximate centroid (a Voronoi split): close to the real boundaries at
 // street scale, and enough for place names on the HUD and in apps.
 
@@ -35,4 +36,40 @@ export function dongAt(x: number, z: number): string {
 }
 
 /** 구 of a 동 (for the area line). */
-export const guOf = (dong: string) => (dong === '연희동' || dong === '신촌동' ? '서대문구' : '마포구');
+export const guOf = (dong: string) => gu(dong);
+
+/** 중구 around 시청역 (the map's origin): 행정동 of 중구 and the neighbours along its edges. */
+const JUNGGU: [string, number, number][] = [
+  ['소공동', 268, 45],
+  ['소공동', -350, -121],
+  ['명동', 868, 376],
+  ['명동', 400, -398],
+  ['회현동', 268, 763],
+  ['회현동', 136, 575],
+  ['회현동', -382, 939],
+  ['을지로동', 1370, -232],
+  ['필동', 1590, 487],
+  ['중림동', -790, 597],
+  ['사직동', -526, -895],
+  ['종로1·2·3·4가동', 797, -785],
+  ['충현동', -1143, -66],
+  ['후암동', 180, 1371],
+  ['남영동', -438, 1482],
+];
+const HONGDAE = [...DONGS];
+let gu: (dong: string) => string = (dong) => (dong === '연희동' || dong === '신촌동' ? '서대문구' : '마포구');
+/** The fire station's district name in this region (마포소방서, 중부소방서). */
+export let fireName = '마포';
+
+/** Switch the 동 table to a region's (before anything reads it). */
+export function setDongRegion(id: string) {
+  if (id === 'junggu') {
+    DONGS.splice(0, DONGS.length, ...JUNGGU);
+    gu = (dong) => (/사직|종로/.test(dong) ? '종로구' : dong === '충현동' ? '서대문구' : /후암|남영/.test(dong) ? '용산구' : '중구');
+    fireName = '중부';
+  } else {
+    DONGS.splice(0, DONGS.length, ...HONGDAE);
+    gu = (dong) => (dong === '연희동' || dong === '신촌동' ? '서대문구' : '마포구');
+    fireName = '마포';
+  }
+}

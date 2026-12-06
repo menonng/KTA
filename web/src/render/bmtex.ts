@@ -18,7 +18,14 @@ export type BmTexId =
   | 'brushed_concrete'
   | 'playground_sand'
   | 'rubberized_track'
-  | 'sparse_grass';
+  | 'sparse_grass'
+  // Landmarks (render/landmarks.ts)
+  | 'stone_block_wall'
+  | 'granite_wall'
+  | 'grey_roof_tiles_02'
+  | 'roof_slates_02'
+  | 'plastered_wall_04'
+  | 'wood_planks_grey';
 
 const loader = new THREE.TextureLoader();
 /** Per file: the texture, its repeated copies (uploaded when the image arrives) and whether it has. */
@@ -63,6 +70,38 @@ export function bmMaterial(id: BmTexId, rx = 1, ry = rx, tint = 0xffffff, o: THR
     metalness: 0,
     ...o,
   });
+}
+
+/**
+ * The same, with the albedo photo turned to greys first (grey brick from the red brick photo):
+ * the colour then comes from `tint` alone. The grey map replaces the photo when it has loaded.
+ */
+export function bmMaterialGrey(id: BmTexId, _rx = 1, _ry = 1, tint = 0xffffff, o: THREE.MeshStandardMaterialParameters = {}) {
+  const m = bmMaterial(id, 1, 1, tint, o);
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height);
+    for (let i = 0; i < d.data.length; i += 4) {
+      const l = 0.3 * d.data[i] + 0.59 * d.data[i + 1] + 0.11 * d.data[i + 2];
+      // Lifted a little: the luminance of red brick alone is a dark grey.
+      d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.min(255, l * 1.35 + 18);
+    }
+    g.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    if (m.emissiveMap === m.map) m.emissiveMap = t;
+    m.map = t;
+    m.needsUpdate = true;
+  };
+  img.src = `textures/bm/${id}_d.webp`;
+  return m;
 }
 
 /** A canvas texture (signs, labels, screens). */

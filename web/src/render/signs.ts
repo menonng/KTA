@@ -38,6 +38,8 @@ export interface SignAtlas {
   attribution: string;
   pages: number;
   size: number;
+  /** File name prefix of the atlas pages (textures/<prefix><n>.ktx2); `signs_` when absent. */
+  prefix?: string;
   signs: SignMeta[];
 }
 
@@ -61,9 +63,9 @@ function dropArray(this: THREE.BufferAttribute) {
   (this as unknown as { array: unknown }).array = null;
 }
 
-export async function loadSignTexture(renderer: THREE.WebGLRenderer, pages: number): Promise<{ tex: THREE.CompressedArrayTexture; bytes: number }> {
+export async function loadSignTexture(renderer: THREE.WebGLRenderer, pages: number, prefix = 'signs_'): Promise<{ tex: THREE.CompressedArrayTexture; bytes: number }> {
   const loader = ktx2Loader(renderer);
-  const parts = (await Promise.all(Array.from({ length: pages }, (_, i) => loader.loadAsync(`textures/signs_${i}.ktx2`)))) as THREE.CompressedTexture[];
+  const parts = (await Promise.all(Array.from({ length: pages }, (_, i) => loader.loadAsync(`textures/${prefix}${i}.ktx2`)))) as THREE.CompressedTexture[];
   const first = parts[0];
   let bytes = 0;
   const mipmaps = first.mipmaps!.map((m0, level) => {

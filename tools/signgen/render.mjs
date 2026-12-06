@@ -6,7 +6,7 @@
 //   a < 0.5  : coverage (transparent background styles), no emission
 //   a >= 0.5 : opaque, emission = (a - 0.5) * 2 (lit faces, neon, channel letters)
 
-import { makeDesign, DENSITY, EMOJI, FALLBACK } from './design.mjs';
+import { makeDesign, setRegion, DENSITY, EMOJI, FALLBACK } from './design.mjs';
 
 // Very narrow boards can leave a pill or plate with no room: a negative size or radius
 // throws in roundRect, so such a shape is simply not drawn.
@@ -1411,7 +1411,8 @@ async function loadFonts(designs) {
 
 }
 
-window.signgen = async (reqs, maxPages) => {
+window.signgen = async (reqs, maxPages, region) => {
+  setRegion(region);
   const designs = reqs.map((r, i) => withFallbacks(makeDesign(r, i)));
   await loadFonts(designs);
 
@@ -1468,7 +1469,8 @@ window.signgen = async (reqs, maxPages) => {
 
 // Preview: paint designs onto a contact sheet over a wall colour so cut-out
 // styles read as they do on a building (tools/signgen/preview.mjs).
-window.signSheet = async (reqs, cols = 3, px = 90) => {
+window.signSheet = async (reqs, cols = 3, px = 90, region) => {
+  setRegion(region);
   const designs = reqs.map((r) => withFallbacks(makeDesign(r, r.i ?? 0)));
   await loadFonts(designs);
   const tiles = designs.map((d) => {

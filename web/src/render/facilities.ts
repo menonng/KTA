@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Game } from '../wasm/kta_wasm';
 import { bmMaterial, canvasTexture, type BmTexId } from './bmtex';
-import { dongAt } from '../sim/dongs';
+import { dongAt, fireName } from '../sim/dongs';
 
 export type PlaceKind = 'police' | 'fire' | 'hospital' | 'school' | 'university';
 interface RawPlace {
@@ -240,7 +240,7 @@ export class Facilities {
       case 'police':
         return uniq((m) => `${dong}${m}${/지구대/.test(p.n) ? '지구대' : /경찰서$/.test(p.n) ? '경찰서' : '치안센터'}`);
       case 'fire':
-        return p.poly.length ? uniq((m) => `마포${m}소방서`) : uniq((m) => `${dong}${m}119안전센터`);
+        return p.poly.length ? uniq((m) => `${fireName}${m}소방서`) : uniq((m) => `${dong}${m}119안전센터`);
       case 'hospital':
         return uniq((m) => `${dong}${m}${/한방/.test(p.n) ? '온누리한방병원' : '한빛병원'}`);
       case 'school': {
@@ -263,6 +263,8 @@ export class Facilities {
     ]);
     for (const p of raw.places) {
       if (p.k === 'school' && (!p.n || /학원/.test(p.n)) && !p.poly.length) continue;
+      // The fictional campus is Hongdae's; other regions' colleges stay ordinary buildings.
+      if (p.k === 'university' && region !== 'hongdae') continue;
       const site = new THREE.Group();
       this.loadRoads(p.x, p.z, p.poly.length ? 420 : 90);
       let door: Facility['door'] | null = null;

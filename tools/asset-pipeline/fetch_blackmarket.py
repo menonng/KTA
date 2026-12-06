@@ -4,7 +4,7 @@ at 1k, resized to 512 px and written as WebP to web/public/textures/bm/<id>_{d,n
 Usage: python3 tools/asset-pipeline/fetch_blackmarket.py"""
 import json, os, subprocess
 from io import BytesIO
-from PIL import Image
+from PIL import Image, ImageOps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', '..', 'web', 'public', 'textures', 'bm')
@@ -26,7 +26,16 @@ IDS = {
     'playground_sand': 'school yard',
     'rubberized_track': 'running track',
     'sparse_grass': 'campus lawn',
+    # Landmarks (tools/asset-pipeline/blender/landmarks.py)
+    'stone_block_wall': 'dressed granite blocks (city gate base, plinths)',
+    'granite_wall': 'granite ashlar (bank, station bands)',
+    'grey_roof_tiles_02': 'dark fired roof tiles (기와)',
+    'roof_slates_02': 'slate roofs (cathedral, station)',
+    'plastered_wall_04': 'render (old city hall)',
+    'wood_planks_grey': 'timber (gate pavilion, doors)',
 }
+# Diffuse maps regraded after download: (darkest, brightest, colour cast).
+GRADE = {'stone_block_wall': (96, 214, (1.0, 0.985, 0.95))}
 get = lambda url: subprocess.run(['curl', '-sSfL', '-A', UA, url], check=True, capture_output=True).stdout
 os.makedirs(OUT, exist_ok=True)
 for tid in IDS:
@@ -37,5 +46,11 @@ for tid in IDS:
         if key not in files:
             continue
         img = Image.open(BytesIO(get(files[key]['1k']['jpg']['url']))).convert('RGB').resize((512, 512), Image.LANCZOS)
+        if kind == 'd' and tid in GRADE:
+            # Same stonework, another stone: keep the joints and the mottling, change the colour.
+            lo, hi, tint = GRADE[tid]
+            g = ImageOps.autocontrast(img.convert('L'), cutoff=1)
+            g = g.point(lambda v: int(lo + (hi - lo) * v / 255))
+            img = Image.merge('RGB', [g.point(lambda v, k=k: min(255, int(v * k))) for k in tint])
         img.save(os.path.join(OUT, f'{tid}_{kind}.webp'), 'WEBP', quality=82 if kind == 'd' else 75, method=6)
     print(tid)

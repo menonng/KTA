@@ -1,0 +1,958 @@
+# Landmarks of 중구, built in Blender (bpy) and written as GLB (web/public/models/lm_*.glb):
+#   sungnyemun    숭례문: dressed-granite base with the arched passage, two-storey timber
+#                 pavilion, hipped tile roofs with raised corners, plaster ridges
+#   cityhall_old  the 1926 city hall (now the library): rendered walls on a granite ground
+#                 floor, centre pavilion with porch, clock tower with a copper cap
+#   cityhall_new  the glass city hall behind it. A recent building is a protected work of
+#                 architecture, so this is a plain glass slab that only leans forward at the
+#                 top: it stands where the real one does, it does not copy its form
+#   station_old   the 1925 station (문화역서울284): red brick banded with granite, centre hall
+#                 with a great arched window, corner turrets and a dome, long wings
+#   bok           the 1912 bank building (화폐박물관): granite, end pavilions, round corner
+#                 turrets with copper domes, carriage porch
+#   cathedral     명동성당 (1898): brick Gothic, bell tower with a spire, nave, aisles, apse
+#
+# Every model stands on its real footprint: the origin is the footprint centroid, the front
+# faces -Y and +X is to the right of someone looking at the front. Sizes come from the OSM
+# outlines; heights from the published figures. No photographs were traced.
+#
+# Materials are exported by name and bound to shared CC0 photo textures by the game
+# (web/src/render/landmarks.ts); ambient occlusion is baked into vertex colours. A sidecar
+# lm_<name>.json lists the collision boxes [x, y, yaw, half x, half y, height] in model metres.
+#
+# Run: <bpy python> tools/asset-pipeline/blender/landmarks.py <font.otf> <out_dir> [name ...]
+import sys, os, math, json
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ONLY = sys.argv[3:]
+sys.argv = sys.argv[:3]
+import bpy, bmesh
+from mathutils import Vector, Matrix, Euler
+import facilities as K
+from facilities import finish_mesh, reset, mat, anchor, text
+
+K.PREFIX = 'lm_'
+OUT = K.OUT
+PI = math.pi
+COLLIDERS = []
+
+
+# ---------------------------------------------------------------- primitives (no bpy.ops: fast)
+def _ob(bm, m, chamfer=0.0):
+    me = bpy.data.meshes.new('m')
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new('m', me)
+    bpy.context.scene.collection.objects.link(ob)
+    return finish_mesh(ob, m, chamfer)
+
+
+def box(size, loc, m, chamfer=0.03, rot=(0, 0, 0)):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1)
+    M = Matrix.Translation(loc) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((size[0], size[1], size[2], 1))
+    bmesh.ops.transform(bm, matrix=M, verts=bm.verts)
+    return _ob(bm, m, chamfer)
+
+
+def cyl(r, h, loc, m, verts=16, rot=(0, 0, 0), r2=None, chamfer=0.0):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=verts, radius1=r, radius2=r if r2 is None else r2, depth=h)
+    bmesh.ops.transform(bm, matrix=Matrix.Translation(loc) @ Euler(rot).to_matrix().to_4x4(), verts=bm.verts)
+    return _ob(bm, m, chamfer)
+
+
+def dome(r, loc, m, squash=1.0, segs=20, rings=7):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=rings * 2, radius=r)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -1e-4], context='VERTS')
+    bmesh.ops.transform(bm, matrix=Matrix.Translation(loc) @ Matrix.Diagonal((1, 1, squash, 1)), verts=bm.verts)
+    return _ob(bm, m, 0)
+
+
+def poly_mesh(verts, faces, m, chamfer=0.0, uvs=None):
+    me = bpy.data.meshes.new('m')
+    me.from_pydata(verts, [], faces)
+    me.update()
+    ob = bpy.data.objects.new('m', me)
+    bpy.context.scene.collection.objects.link(ob)
+    if uvs is None:
+        return finish_mesh(ob, m, chamfer)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-4)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    uvl = me.uv_layers.new(name='UVMap')
+    fn = uvs if callable(uvs) else None
+    for l in me.loops:
+        co = me.vertices[l.vertex_index].co
+        uvl.data[l.index].uv = fn(co) if fn else uvs[l.vertex_index]
+    me.materials.append(mat(m))
+    return ob
+
+
+def prism(profile, y0, y1, m, chamfer=0.0):
+    """A polygon drawn in the XZ plane (list of (x, z)) pushed from y0 to y1."""
+    n = len(profile)
+    verts = [(x, y0, z) for x, z in profile] + [(x, y1, z) for x, z in profile]
+    faces = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    return poly_mesh(verts, faces, m, chamfer)
+
+
+def slab(poly, z0, z1, m, chamfer=0.0):
+    """A polygon drawn on the ground (list of (x, y)) pushed from z0 to z1."""
+    n = len(poly)
+    verts = [(x, y, z0) for x, y in poly] + [(x, y, z1) for x, y in poly]
+    faces = [tuple(range(n - 1, -1, -1)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    return poly_mesh(verts, faces, m, chamfer)
+
+
+def yz_prism(profile, x0, x1, m, chamfer=0.0):
+    """A polygon drawn in the YZ plane (list of (y, z)) pushed from x0 to x1."""
+    n = len(profile)
+    verts = [(x0, y, z) for y, z in profile] + [(x1, y, z) for y, z in profile]
+    faces = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    return poly_mesh(verts, faces, m, chamfer)
+
+
+def column(r, h, x, y, z, m='granite_tile', n=14):
+    """A tapered round column with a square base and cap."""
+    cyl(r, h - 0.7, (x, y, z + h / 2), m, n, r2=r * 0.86)
+    box((2.5 * r, 2.5 * r, 0.35), (x, y, z + 0.175), m, 0.03)
+    box((2.4 * r, 2.4 * r, 0.35), (x, y, z + h - 0.175), m, 0.04)
+
+
+def clock(x, y, z, r):
+    """A clock face on a wall facing -Y."""
+    cyl(r + 0.14, 0.1, (x, y + 0.02, z), 'paint_dark', 24, rot=(PI / 2, 0, 0))
+    cyl(r, 0.12, (x, y - 0.03, z), 'paint_white', 24, rot=(PI / 2, 0, 0))
+    box((0.08, 0.05, r * 0.8), (x, y - 0.11, z + r * 0.36), 'paint_dark', 0)
+    box((r * 0.55, 0.05, 0.1), (x + r * 0.24, y - 0.11, z), 'paint_dark', 0)
+
+
+def collide_poly(poly, h, t=1.5):
+    """Collision for an outline: one box of half-thickness t along the inside of every edge."""
+    n = len(poly)
+    for i in range(n):
+        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L < 0.5:
+            continue
+        dx, dy = (x1 - x0) / L, (y1 - y0) / L
+        collider((x0 + x1) / 2 - dy * t, (y0 + y1) / 2 + dx * t, L / 2, t, h, math.atan2(dy, dx))
+
+
+def arc(cx, cz, r, a0, a1, n=12):
+    return [(cx + r * math.cos(a0 + (a1 - a0) * i / n), cz + r * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+
+
+def arch_ring(cx, cz, r_in, r_out, y0, y1, m, n=14, a0=0.0, a1=PI):
+    return prism(arc(cx, cz, r_out, a0, a1, n) + arc(cx, cz, r_in, a1, a0, n), y0, y1, m, 0.02)
+
+
+def arch_fill(cx, z_spring, r, top, y0, y1, m, pointed=0.0, half_w=None):
+    """The wall above an arched opening: a rectangle up to `top` less the arch. Round, or a
+    Gothic point when `pointed` > 0 (the apex stands r * (1 + pointed) above the springing:
+    two arcs struck from beyond the opposite jamb)."""
+    hw = half_w if half_w is not None else r
+    H = r * (1 + pointed)
+    if pointed > 0:
+        c = (H * H - r * r) / (2 * r)
+        R = r + c
+        tm = math.acos(c / R)
+        half = [(-c + R * math.cos(tm * i / 8), R * math.sin(tm * i / 8)) for i in range(9)]
+    else:
+        half = [(r * math.cos(PI / 2 * i / 8), r * math.sin(PI / 2 * i / 8)) for i in range(9)]
+    for sgn in (-1, 1):
+        prof = [(cx + sgn * dx, z_spring + dz) for dx, dz in half]
+        if top > z_spring + H + 1e-3:
+            prof.append((cx, top))
+        prof.append((cx + sgn * hw, top))
+        if hw > r + 1e-3:
+            prof.append((cx + sgn * hw, z_spring))
+        prism(prof, y0, y1, m, 0)
+
+
+def beam(p0, p1, w, h, m, chamfer=0.02):
+    """A bar of section w x h from p0 to p1."""
+    p0, p1 = Vector(p0), Vector(p1)
+    d = p1 - p0
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1)
+    q = d.to_track_quat('X', 'Z')
+    M = Matrix.Translation((p0 + p1) / 2) @ q.to_matrix().to_4x4() @ Matrix.Diagonal((d.length, w, h, 1))
+    bmesh.ops.transform(bm, matrix=M, verts=bm.verts)
+    return _ob(bm, m, chamfer)
+
+
+class Group:
+    """Everything made inside the block, to be turned and moved together afterwards."""
+
+    def __enter__(self):
+        self.before = set(bpy.context.scene.objects)
+        return self
+
+    def __exit__(self, *a):
+        self.obs = [o for o in bpy.context.scene.objects if o not in self.before]
+
+    def move(self, rz=0.0, t=(0, 0, 0)):
+        M = Matrix.Translation(t) @ Matrix.Rotation(rz, 4, 'Z')
+        for o in self.obs:
+            if o.type == 'MESH':
+                o.data.transform(M)
+            else:
+                o.matrix_world = M @ o.matrix_world
+        return self
+
+
+def collider(x, y, hx, hy, h, yaw=0.0):
+    COLLIDERS.append([round(v, 2) for v in (x, y, yaw, hx, hy, h)])
+
+
+def export(name, split=2.2):
+    K.export(name, split=split, ground=400, samples=32, cull=0.012)
+    json.dump({'colliders': COLLIDERS}, open(f'{OUT}/lm_{name}.json', 'w'))
+    COLLIDERS.clear()
+
+
+# ---------------------------------------------------------------- walls with real window depth
+def facade(L, z0, floors, bay, m, depth=0.3, frame='paint_dark', sill='granite_tile', ends=True):
+    """A wall face along +X from 0 to L, facing -Y, standing `depth` proud of y = 0 (where the
+    building's body ends): piers and spandrels in front, glass behind them, so the windows are
+    real recesses that take shade. floors: dicts with h (storey height), s (sill height),
+    w (window height), ww (window width), optional m (material), arch (round head), lancet."""
+    n = max(1, round(L / bay))
+    bw = L / n
+    z = z0
+    for f in floors:
+        fm = f.get('m', m)
+        h, s, wh, ww = f['h'], f['s'], f['w'], min(f['ww'], bw - 0.5)
+        if f.get('blank'):
+            box((L, depth, h), (L / 2, -depth / 2, z + h / 2), fm, 0)
+            z += h
+            continue
+        if s > 0:
+            box((L, depth, s), (L / 2, -depth / 2, z + s / 2), fm, 0)
+        top = h - s - wh
+        if top > 0:
+            box((L, depth, top), (L / 2, -depth / 2, z + h - top / 2), fm, 0)
+        box((L, 0.04, wh), (L / 2, -0.02, z + s + wh / 2), 'glass', 0)
+        pw = bw - ww
+        for i in range(n + 1):
+            x = i * bw
+            w = pw if 0 < i < n else pw / 2
+            cx = x if 0 < i < n else (w / 2 if i == 0 else L - w / 2)
+            box((w, depth, wh), (cx, -depth / 2, z + s + wh / 2), fm, 0)
+        for i in range(n):
+            cx = (i + 0.5) * bw
+            if f.get('arch'):
+                arch_fill(cx, z + s + wh - ww / 2, ww / 2, z + s + wh, -depth, 0, fm)
+            if f.get('lancet'):
+                arch_fill(cx, z + s + wh - ww * 0.9, ww / 2, z + s + wh, -depth, 0, fm, pointed=0.8)
+            box((0.06, 0.06, wh), (cx, -0.07, z + s + wh / 2), frame, 0)
+            if wh > 1.6:
+                box((ww, 0.06, 0.06), (cx, -0.07, z + s + wh * 0.62), frame, 0)
+            if sill:
+                box((ww + 0.24, depth + 0.14, 0.14), (cx, -depth / 2 - 0.07, z + s - 0.02), sill, 0.02)
+        z += h
+    return z
+
+
+def walls(poly, z0, floors, bay, m, body=None, skip=(), **kw):
+    """A building body on a ground outline (counter-clockwise, metres) with a facade on every
+    edge. Returns the top height."""
+    top = z0 + sum(f['h'] for f in floors)
+    slab(poly, z0, top, body or m, 0)
+    n = len(poly)
+    for i in range(n):
+        if i in skip:
+            continue
+        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L < 1.2:
+            continue
+        d = kw.get('depth', 0.3)
+        with Group() as g:
+            facade(L + 2 * d, z0, floors, bay, m, **kw)
+        g.move(math.atan2(y1 - y0, x1 - x0), (x0 - d * (x1 - x0) / L, y0 - d * (y1 - y0) / L, 0))
+    return top
+
+
+def band(poly, z, h, out, m, chamfer=0.03):
+    """A string course or cornice running round an outline, standing `out` proud."""
+    n = len(poly)
+    for i in range(n):
+        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L < 0.3:
+            continue
+        a = math.atan2(y1 - y0, x1 - x0)
+        with Group() as g:
+            box((L + 2 * out, out, h), (L / 2, -out / 2, z + h / 2), m, chamfer)
+        g.move(a, (x0, y0, 0))
+
+
+def rect(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def gable_roof(x0, x1, y0, y1, z, rise, m, along='x', over=0.4, hip=0.0):
+    """A pitched roof over a rectangle; the ridge runs along `along`. hip > 0 slopes the ends in."""
+    if along == 'x':
+        ym = (y0 + y1) / 2
+        v = [(x0 - over, y0 - over, z), (x1 + over, y0 - over, z), (x1 + over, y1 + over, z), (x0 - over, y1 + over, z), (x0 - over + hip, ym, z + rise), (x1 + over - hip, ym, z + rise)]
+    else:
+        xm = (x0 + x1) / 2
+        v = [(x0 - over, y0 - over, z), (x1 + over, y0 - over, z), (x1 + over, y1 + over, z), (x0 - over, y1 + over, z), (xm, y0 - over + hip, z + rise), (xm, y1 + over - hip, z + rise)]
+        return poly_mesh(v, [(0, 1, 2, 3), (0, 4, 1), (1, 4, 5, 2), (2, 5, 3), (3, 5, 4, 0)], m, 0)
+    return poly_mesh(v, [(0, 1, 2, 3), (0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4)], m, 0)
+
+
+# ---------------------------------------------------------------- Korean hipped tile roof
+def k_roof(a, b, r, H, z0, lift=0.75, tmax=1.0, rows=0.6, m='giwa', ridge=True):
+    """우진각 지붕 centred on the origin: eave half-sizes a (x) and b (y), ridge half-length r,
+    rise H. The slope is concave (steep at the ridge, shallow at the eaves) and the eaves rise
+    towards the corners. tmax < 1 stops short of the ridge (a skirt roof round an upper
+    storey). Round tiles (수키와) run down the slope as raised rows."""
+    zt = lambda t: H * (0.42 * t + 0.58 * t ** 2.3)
+    ax = lambda t: a + (r - a) * t
+    by = lambda t: b * (1 - t)
+    lf = lambda t, xi: lift * (1 - t) ** 2 * abs(xi) ** 3
+
+    def P(face, xi, t):
+        z = z0 + zt(t) + lf(t, xi)
+        if face == 0:
+            return (xi * ax(t), -by(t), z)
+        if face == 2:
+            return (-xi * ax(t), by(t), z)
+        if face == 1:
+            return (ax(t), xi * by(t), z)
+        return (-ax(t), -xi * by(t), z)
+
+    NC, NT = 14, 8
+    verts, faces = [], []
+    for face in range(4):
+        base = len(verts)
+        for j in range(NT + 1):
+            t = tmax * j / NT
+            for i in range(NC + 1):
+                verts.append(P(face, -1 + 2 * i / NC, t))
+        for j in range(NT):
+            for i in range(NC):
+                p = base + j * (NC + 1) + i
+                faces.append((p, p + 1, p + NC + 2, p + NC + 1))
+        # Eave board and soffit.
+        eb = len(verts)
+        for i in range(NC + 1):
+            x, y, z = P(face, -1 + 2 * i / NC, 0)
+            verts.append((x, y, z - 0.3))
+            k = 1 - 1.3 / max(a, b)
+            verts.append((x * (1 - 1.3 / a), y * (1 - 1.3 / b), z - 0.3))
+        for i in range(NC):
+            faces.append((base + i, base + i + 1, eb + 2 * (i + 1), eb + 2 * i))
+            faces.append((eb + 2 * i, eb + 2 * (i + 1), eb + 2 * (i + 1) + 1, eb + 2 * i + 1))
+    # Tile rows: triangular ribs lying on the surface.
+    hw, hh = 0.085, 0.11
+
+    def rib(pts, side):
+        base = len(verts)
+        for (x, y, z) in pts:
+            if side == 'x':
+                verts.extend([(x - hw, y, z), (x, y, z + hh), (x + hw, y, z)])
+            else:
+                verts.extend([(x, y - hw, z), (x, y, z + hh), (x, y + hw, z)])
+        for k in range(len(pts) - 1):
+            p = base + 3 * k
+            faces.append((p, p + 1, p + 4, p + 3))
+            faces.append((p + 1, p + 2, p + 5, p + 4))
+        faces.append((base, base + 2, base + 1))
+
+    nx = int((2 * a - 0.5) / rows)
+    for i in range(nx + 1):
+        x0 = -a + 0.25 + i * (2 * a - 0.5) / nx
+        tm = min(tmax, 1.0 if abs(x0) <= r else (a - abs(x0)) / (a - r))
+        if tm < 0.04:
+            continue
+        for sgn in (-1, 1):
+            pts = []
+            for j in range(7):
+                t = tm * j / 6
+                pts.append((x0, sgn * by(t), z0 + zt(t) + lf(t, x0 / ax(t)) + 0.005))
+            rib(pts, 'x')
+    ny = int((2 * b - 0.5) / rows)
+    for i in range(ny + 1):
+        y0 = -b + 0.25 + i * (2 * b - 0.5) / ny
+        tm = min(tmax, 1 - abs(y0) / b)
+        if tm < 0.04:
+            continue
+        for sgn in (-1, 1):
+            pts = []
+            for j in range(7):
+                t = tm * j / 6
+                pts.append((sgn * ax(t), y0, z0 + zt(t) + lf(t, y0 / max(by(t), 1e-3)) + 0.005))
+            rib(pts, 'y')
+    # UVs: along the eave and up the slope, in tile repeats of 2 m.
+    poly_mesh(verts, faces, m, 0, uvs=lambda c: ((c.x + c.y) / 2.0, (c.z * 1.4 + abs(c.y) * 0.5 + abs(c.x) * 0.5) / 2.0))
+    if not ridge:
+        return z0 + zt(tmax)
+    # Hip ridges (추녀마루) and the top ridge (용마루), lime-plastered white.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            pts = [(sx * ax(t), sy * by(t), z0 + zt(t) + lf(t, 1) + 0.16) for t in [tmax * k / 6 for k in range(7)]]
+            for k in range(6):
+                beam(pts[k], pts[k + 1], 0.34, 0.3, 'paint_white', 0.04)
+            if tmax >= 1:
+                # Roof figures (잡상) near the foot of the ridge.
+                for k in range(4):
+                    t = 0.07 + 0.045 * k
+                    box((0.16, 0.16, 0.34), (sx * ax(t), sy * by(t), z0 + zt(t) + lf(t, 1) + 0.46), 'giwa', 0.02)
+            box((0.5, 0.5, 0.4), (pts[0][0], pts[0][1], pts[0][2] + 0.1), 'paint_white', 0.05)
+    if tmax >= 1:
+        top = z0 + H
+        box((2 * r + 0.5, 0.42, 0.62), (0, 0, top + 0.26), 'paint_white', 0.05)
+        for sx in (-1, 1):
+            box((0.5, 0.5, 1.0), (sx * (r + 0.1), 0, top + 0.5), 'paint_white', 0.06)
+            box((0.3, 0.3, 0.45), (sx * (r + 0.32), 0, top + 1.05), 'giwa', 0.04)
+    return z0 + zt(tmax)
+
+
+def panels(x0, x1, y, zz, hh, axis='x'):
+    L = abs(x1 - x0)
+    c = (x0 + x1) / 2
+    if axis == 'x':
+        box((L - 0.6, 0.1, hh * 0.68), (c, y, zz + hh * 0.34), 'wood_red', 0.01)
+        box((L - 0.6, 0.08, hh * 0.3), (c, y, zz + hh * 0.84), 'wood_green', 0.01)
+        for k in range(1, 4):
+            box((0.07, 0.14, hh * 0.68), (x0 + L * k / 4, y, zz + hh * 0.34), 'wood_dark', 0.005)
+        box((L - 0.6, 0.14, 0.09), (c, y, zz + hh * 0.69), 'wood_dark', 0.005)
+    else:
+        box((0.1, L - 0.6, hh * 0.68), (y, c, zz + hh * 0.34), 'wood_red', 0.01)
+        box((0.08, L - 0.6, hh * 0.3), (y, c, zz + hh * 0.84), 'wood_green', 0.01)
+        for k in range(1, 4):
+            box((0.14, 0.07, hh * 0.68), (y, x0 + L * k / 4, zz + hh * 0.34), 'wood_dark', 0.005)
+
+
+def tier(zz, hx, hy, out):
+    # Head beam, bracket band (공포) and the rafter ends under the eave, in 단청 colours.
+    for sy in (-1, 1):
+        box((2 * hx + 0.7, 0.34, 0.36), (0, sy * hy, zz + 0.18), 'wood_red', 0.02)
+        box((2 * hx + 2 * out, 0.5 + out, 0.95), (0, sy * (hy + out * 0.5 - 0.1), zz + 0.84), 'dancheong', 0.03)
+        n = int((2 * hx + 2 * out) / 0.42)
+        for k in range(n + 1):
+            x = -(hx + out) + k * (2 * hx + 2 * out) / n
+            beam((x, sy * (hy + out * 0.6), zz + 1.34), (x, sy * (hy + out + 1.55), zz + 1.16), 0.13, 0.13, 'wood_green', 0)
+    for sx in (-1, 1):
+        box((0.34, 2 * hy + 0.7, 0.36), (sx * hx, 0, zz + 0.18), 'wood_red', 0.02)
+        box((0.5 + out, 2 * hy + 2 * out, 0.95), (sx * (hx + out * 0.5 - 0.1), 0, zz + 0.84), 'dancheong', 0.03)
+        n = int((2 * hy + 2 * out) / 0.42)
+        for k in range(n + 1):
+            y = -(hy + out) + k * (2 * hy + 2 * out) / n
+            beam((sx * (hx + out * 0.6), y, zz + 1.34), (sx * (hx + out + 1.55), y, zz + 1.16), 0.13, 0.13, 'wood_green', 0)
+
+
+# ---------------------------------------------------------------- 숭례문
+def sungnyemun():
+    reset()
+    W, D, H = 32.0, 13.0, 6.4
+    pw, sp, pr = 5.0, 2.9, 2.5  # passage width, springing, radius
+    side = (W - pw) / 2
+    with Group() as g:
+        for sx in (-1, 1):
+            box((side, D, H), (sx * (pw / 2 + side / 2), 0, H / 2), 'stone_block_wall', 0.08)
+        arch_fill(0, sp, pr, H, -D / 2, D / 2, 'stone_block_wall')
+        # Stubs of the city wall either side, stepping down.
+        for sx in (-1, 1):
+            box((8.0, 4.6, 5.0), (sx * (W / 2 + 4.0), 1.0, 2.5), 'stone_block_wall', 0.08)
+            box((7.0, 4.2, 3.6), (sx * (W / 2 + 11.5), 1.0, 1.8), 'stone_block_wall', 0.08)
+    # Batter: the base leans in as it rises.
+    for o in g.obs:
+        for v in o.data.vertices:
+            k = 1 - 0.035 * min(v.co.z / H, 1)
+            v.co.x *= k
+            v.co.y *= k
+    # Dressed voussoirs round both mouths of the passage and a plinth course.
+    for sy in (-1, 1):
+        y = sy * (D / 2 - 0.12)
+        arch_ring(0, sp, pr, pr + 0.55, y - 0.1, y + 0.1, 'granite_tile')
+        for sx in (-1, 1):
+            box((0.55, 0.2, sp), (sx * (pr + 0.275), y, sp / 2), 'granite_tile', 0.02)
+    # Iron-clad doors folded back inside the passage.
+    for sx in (-1, 1):
+        box((0.18, 2.6, 4.6), (sx * (pw / 2 - 0.12), -D / 2 + 3.2, 2.3), 'wood_dark', 0.02)
+        for k in range(5):
+            box((0.22, 2.6, 0.1), (sx * (pw / 2 - 0.12), -D / 2 + 3.2, 0.5 + k * 0.95), 'paint_dark', 0.01)
+    # Parapet (여장) with gun slits, and the walk behind it.
+    tw, td = W * 0.965, D * 0.965
+    for sy in (-1, 1):
+        n = 13
+        for i in range(n):
+            x = -tw / 2 + (i + 0.5) * tw / n
+            box((tw / n - 0.28, 0.55, 1.25), (x, sy * (td / 2 - 0.3), H + 0.62), 'brick_dark', 0.04)
+            box((tw / n - 0.5, 0.75, 0.16), (x, sy * (td / 2 - 0.3), H + 1.3), 'granite_tile', 0.03)
+        box((tw, 0.5, 0.5), (0, sy * (td / 2 - 0.3), H + 0.25), 'brick_dark', 0.02)
+    for sx in (-1, 1):
+        box((0.55, td - 1.2, 1.25), (sx * (tw / 2 - 0.3), 0, H + 0.62), 'brick_dark', 0.04)
+        box((0.75, td - 1.0, 0.16), (sx * (tw / 2 - 0.3), 0, H + 1.3), 'granite_tile', 0.03)
+    box((tw - 1.0, td - 1.0, 0.3), (0, 0, H + 0.02), 'granite_tile', 0.02)
+    # Pavilion, lower storey: 5 x 2 bays of round posts on stone bases.
+    z = H + 0.17
+    bx, by_ = 4.5, 3.9
+    xs = [(-2.5 + i) * bx for i in range(6)]
+    ys = [-by_, 0, by_]
+    ph = 3.3
+    for x in xs:
+        for y in ys:
+            if abs(y) > 0.1 or abs(x) > 11:
+                cyl(0.3, ph, (x, y, z + ph / 2), 'wood_red', 14)
+                cyl(0.42, 0.22, (x, y, z + 0.11), 'granite_tile', 14)
+    for i in range(5):
+        for sy in (-1, 1):
+            panels(xs[i], xs[i + 1], sy * by_, z, ph - 0.35)
+    for sx in (-1, 1):
+        for j in range(2):
+            panels(ys[j], ys[j + 1], sx * xs[-1], z, ph - 0.35, 'y')
+    hx, hy = xs[-1], by_
+
+    tier(z + ph, hx, hy, 0.5)
+    # Lower roof: a skirt round the upper storey.
+    ux, uy = 10.4, 3.2
+    a1, b1 = hx + 2.9, hy + 2.9
+    t1 = 1 - uy / b1
+    r1 = a1 - (a1 - ux) / t1
+    rise1 = 2.3
+    H1 = rise1 / (0.42 * t1 + 0.58 * t1 ** 2.3)
+    zr1 = z + ph + 1.25
+    k_roof(a1, b1, r1, H1, zr1, lift=0.8, tmax=t1)
+    # Upper storey.
+    z2 = zr1 + rise1 - 0.15
+    ph2 = 2.5
+    xs2 = [(-2.5 + i) * (2 * ux / 5) for i in range(6)]
+    for x in xs2:
+        for sy in (-1, 1):
+            cyl(0.27, ph2, (x, sy * uy, z2 + ph2 / 2), 'wood_red', 14)
+    for i in range(5):
+        for sy in (-1, 1):
+            panels(xs2[i], xs2[i + 1], sy * uy, z2, ph2 - 0.3)
+    for sx in (-1, 1):
+        panels(-uy, uy, sx * ux, z2, ph2 - 0.3, 'y')
+    box((2 * ux - 0.4, 2 * uy - 0.4, ph2), (0, 0, z2 + ph2 / 2), 'wood_dark', 0)
+    tier(z2 + ph2, ux, uy, 0.5)
+    # Upper roof.
+    zr2 = z2 + ph2 + 1.25
+    k_roof(ux + 3.0, uy + 3.1, 6.6, 4.4, zr2, lift=0.95)
+    # The name tablet hangs upright under the upper eave (the game writes it).
+    box((1.7, 0.16, 3.3), (0, -uy - 1.5, z2 + 1.75), 'wood_dark', 0.03, rot=(math.radians(-8), 0, 0))
+    anchor('plaque', (0, -uy - 1.62, z2 + 1.75), 1.4, 3.0, rot=(math.radians(-8), 0, 0))
+    # Inside of the lower storey: dark, so the gaps do not show the sky.
+    box((2 * hx - 0.4, 2 * hy - 0.4, ph), (0, 0, z + ph / 2), 'wood_dark', 0)
+    for sx in (-1, 1):
+        collider(sx * (pw / 2 + side / 2), 0, side / 2, D / 2, 20)
+        collider(sx * (W / 2 + 7.5), 1.0, 7.5, 2.3, 5)
+    export('sungnyemun', split=1.6)
+
+
+# ---------------------------------------------------------------- 대한문
+def daehanmun():
+    reset()
+    # Stone platform and steps.
+    box((21.0, 13.0, 0.5), (0, 0, 0.25), 'granite_tile', 0.05)
+    box((14.0, 1.2, 0.25), (0, -7.0, 0.125), 'granite_tile', 0.04)
+    z, ph = 0.5, 4.3
+    xs, ys = [-7.2, -2.5, 2.5, 7.2], [-4.2, 0, 4.2]
+    for x in xs:
+        for y in ys:
+            cyl(0.3, ph, (x, y, z + ph / 2), 'wood_red', 14)
+            cyl(0.42, 0.25, (x, y, z + 0.12), 'granite_tile', 14)
+    # Three doorways on the middle row: red leaves, studded, shut.
+    for i in range(3):
+        c = (xs[i] + xs[i + 1]) / 2
+        w = xs[i + 1] - xs[i] - 0.6
+        for sx in (-1, 1):
+            box((w / 2 - 0.04, 0.14, 3.5), (c + sx * w / 4, 0, z + 1.75), 'wood_red', 0.02)
+            for k in range(4):
+                box((w / 2 - 0.2, 0.18, 0.07), (c + sx * w / 4, 0, z + 0.5 + k * 0.85), 'paint_dark', 0)
+        box((w, 0.1, ph - 3.6), (c, 0, z + 3.55 + (ph - 3.6) / 2), 'wood_green', 0.01)
+    for sx in (-1, 1):
+        panels(ys[0], ys[1], sx * xs[-1], z, ph - 0.3, 'y')
+        panels(ys[1], ys[2], sx * xs[-1], z, ph - 0.3, 'y')
+    tier(z + ph, xs[-1], ys[-1], 0.5)
+    k_roof(xs[-1] + 2.9, ys[-1] + 2.9, 6.0, 4.3, z + ph + 1.25, lift=0.9)
+    # Name board under the eave (the game writes it).
+    box((3.9, 0.16, 1.6), (0, -ys[-1] - 1.5, z + ph + 0.5), 'wood_dark', 0.03, rot=(math.radians(-10), 0, 0))
+    anchor('plaque', (0, -ys[-1] - 1.62, z + ph + 0.5), 3.5, 1.3, rot=(math.radians(-10), 0, 0))
+    # The palace wall either side: stone below, a tiled coping on top.
+    for sx in (-1, 1):
+        cx = sx * (10.5 + 14)
+        box((28, 0.9, 2.6), (cx, 0, 1.3), 'stone_block_wall', 0.05)
+        prism([(cx - 14, 2.6), (cx + 14, 2.6), (cx + 14, 2.75), (cx - 14, 2.75)], -0.75, 0.75, 'giwa')
+        yz_prism([(-0.75, 2.75), (0.75, 2.75), (0, 3.3)], cx - 14, cx + 14, 'giwa')
+        box((28, 0.24, 0.2), (cx, 0, 3.32), 'paint_white', 0.04)
+        collider(cx, 0, 14, 0.5, 3.3)
+    collider(0, 0, 7.6, 0.4, 6)
+    for x in xs:
+        for y in (ys[0], ys[2]):
+            collider(x, y, 0.35, 0.35, 5)
+    export('daehanmun', split=1.6)
+
+
+# ---------------------------------------------------------------- 옛 서울시청 (1926)
+def cityhall_old():
+    reset()
+    P = [(-34.9, 23.8), (-34.9, -4.0), (-23.5, -17.3), (32.2, -17.3), (45.7, -2.1), (33.6, 7.8), (26.8, 0.0), (18.8, 0.0),
+         (18.8, 5.8), (-6.7, 5.8), (-6.7, 0.0), (-14.0, 0.0), (-18.9, 4.0), (-18.9, 23.8)]
+    G = dict(h=4.8, s=1.1, w=2.7, ww=1.5, m='granite_wall', arch=True)
+    U = dict(h=4.0, s=1.0, w=2.3, ww=1.4)
+    A = dict(h=3.4, s=0.9, w=1.7, ww=1.4)
+    top = walls(P, 0, [G, U, U, A], 3.6, 'plaster', body='brushed_concrete')
+    band(P, 4.8, 0.35, 0.5, 'granite_tile')
+    band(P, top - 3.4, 0.28, 0.45, 'granite_tile')
+    band(P, top, 0.5, 0.8, 'granite_tile')
+    band(P, top + 0.5, 0.9, 0.35, 'plaster')
+    # Centre pavilion: taller, with three great arched windows, standing forward of the front.
+    cx, fy = 4.35, -17.3
+    pv = rect(cx - 8, fy - 1.6, cx + 8, fy + 2)
+    ptop = walls(pv, 0, [G, dict(h=8.0, s=1.0, w=6.2, ww=2.0, arch=True), dict(h=5.6, s=1.3, w=2.4, ww=2.0)], 16 / 3, 'plaster', body='brushed_concrete', skip=(2,))
+    band(pv, 4.8, 0.35, 0.5, 'granite_tile')
+    band(pv, 12.8, 0.3, 0.45, 'granite_tile')
+    band(pv, ptop, 0.55, 0.85, 'granite_tile')
+    band(pv, ptop + 0.55, 0.8, 0.35, 'plaster')
+    # Carriage porch.
+    py = fy - 1.6 - 4.4
+    for x in (cx - 5.6, cx - 1.9, cx + 1.9, cx + 5.6):
+        box((1.15, 1.15, 4.3), (x, py + 0.6, 2.15), 'granite_wall', 0.06)
+    box((13.4, 4.9, 0.7), (cx, py + 2.4, 4.65), 'granite_tile', 0.06)
+    for x in (cx - 6.5, cx + 6.5):
+        box((0.3, 4.6, 0.9), (x, py + 2.4, 5.45), 'granite_tile', 0.04)
+    box((13.3, 0.3, 0.9), (cx, py + 0.2, 5.45), 'granite_tile', 0.04)
+    for k in range(3):
+        box((14.5 - k * 0.6, 0.4, 0.17), (cx, py - 0.9 + k * 0.4, 0.085 + k * 0.17), 'granite_tile', 0.03)
+    for dx in (-3.75, 0, 3.75):
+        box((2.0, 0.1, 3.1), (cx + dx, fy - 1.95, 1.75), 'wood_dark', 0.02)
+    anchor('name', (cx, py + 0.04, 4.65), 8.0, 0.6)
+    # Tower: clock stage, open belfry, copper dome.
+    tw = rect(cx - 3.7, fy - 0.3, cx + 3.7, fy + 7.1)
+    tt = walls(tw, top, [dict(h=2.4, s=0, w=0, ww=1, blank=True), dict(h=3.4, s=0, w=0, ww=1, blank=True), dict(h=3.8, s=0.7, w=2.6, ww=1.1, arch=True)], 2.4, 'plaster', body='brushed_concrete')
+    band(tw, top + 5.8, 0.3, 0.5, 'granite_tile')
+    band(tw, tt, 0.5, 0.75, 'granite_tile')
+    clock(cx, fy - 0.3 - 0.32, top + 2.4 + 1.75, 1.2)
+    cyl(3.3, 1.1, (cx, fy + 3.4, tt + 0.5 + 0.55), 'plaster', 24)
+    dome(3.3, (cx, fy + 3.4, tt + 1.6), 'copper', 1.0)
+    cyl(0.5, 1.2, (cx, fy + 3.4, tt + 5.3), 'copper', 10)
+    cyl(0.07, 2.6, (cx, fy + 3.4, tt + 7.0), 'paint_dark', 6)
+    collide_poly(P, 20)
+    collide_poly(pv, 20)
+    export('cityhall_old')
+
+
+# ---------------------------------------------------------------- 신청사: a plain glass slab
+def cityhall_new():
+    reset()
+    X0, X1, YB, H = -34.0, 72.0, 31.0, 51.0
+    prof = [(-8.0, 0), (-8.0, 15.6), (-12.0, 31.2), (-18.0, H), (YB, H), (YB, 0)]
+    yz_prism(prof, X0, X1, 'curtain')
+    # Sun shades at every floor, following the lean of the front.
+    def front_y(z):
+        for (y0, z0), (y1, z1) in zip(prof, prof[1:4]):
+            if z0 <= z <= z1:
+                return y0 + (y1 - y0) * (z - z0) / (z1 - z0)
+        return prof[3][0]
+    for k in range(1, 13):
+        z = k * 3.9
+        box((X1 - X0 + 0.3, 0.55, 0.12), ((X0 + X1) / 2, front_y(z) - 0.25, z), 'paint_white', 0.02)
+    for k in range(27):
+        x = X0 + (X1 - X0) * k / 26
+        yz_prism([(y - 0.36, z) for y, z in prof[:4]] + [(y - 0.06, z) for y, z in prof[3::-1]], x - 0.09, x + 0.09, 'paint_white')
+    # Concrete end walls and roof plant.
+    for x in (X0 - 0.25, X1 + 0.25):
+        yz_prism([(y - 0.4 if i < 4 else y + 0.2, z + (0.9 if z > 1 else 0)) for i, (y, z) in enumerate(prof)], x - 0.25, x + 0.25, 'brushed_concrete')
+    box((X1 - X0 - 3, YB + 16, 0.3), ((X0 + X1) / 2, (YB - 18) / 2 + 1, H + 0.15), 'brushed_concrete', 0.03)
+    box((X1 - X0 + 0.6, 0.4, 1.1), ((X0 + X1) / 2, -18.2, H + 0.5), 'paint_white', 0.04)
+    box((X1 - X0 + 0.6, 0.4, 1.1), ((X0 + X1) / 2, YB + 0.2, H + 0.5), 'paint_white', 0.04)
+    box((34, 12, 3.4), (20, 10, H + 1.9), 'brushed_concrete', 0.08)
+    box((12, 8, 2.4), (-14, 12, H + 1.4), 'brushed_concrete', 0.08)
+    # Entrance: canopy on steel posts, lit lobby strip, doors.
+    ex = 19.0
+    box((22, 6.5, 0.45), (ex, -11.2, 4.4), 'paint_white', 0.06)
+    for dx in (-9.5, -3.2, 3.2, 9.5):
+        cyl(0.2, 4.2, (ex + dx, -13.6, 2.1), 'paint_dark', 12)
+    box((20, 0.12, 3.6), (ex, -8.12, 1.9), 'glass', 0)
+    box((20, 0.1, 0.35), (ex, -8.2, 3.95), 'emit_warm', 0)
+    for dx in (-6, -2, 2, 6):
+        box((0.1, 0.16, 3.7), (ex + dx, -8.16, 1.85), 'paint_dark', 0)
+    anchor('name', (ex, -14.47, 4.4), 9.0, 0.36)
+    box((X1 - X0, 0.5, 0.5), ((X0 + X1) / 2, -8.15, 0.25), 'granite_tile', 0.04)
+    collide_poly(rect(X0, -8, X1, YB), 51, 3.0)
+    export('cityhall_new', split=3.2)
+
+
+# ---------------------------------------------------------------- 옛 서울역사 (1925)
+def station_old():
+    reset()
+    B = dict(h=5.2, s=1.2, w=3.0, ww=1.7, m='granite_wall', arch=True)
+    U = dict(h=4.8, s=1.0, w=2.8, ww=1.5)
+    cx, D = -4.3, 16.4
+
+    def stripes(r_, z0=5.2):
+        band(r_, z0, 0.35, 0.42, 'granite_tile')
+        band(r_, z0 + 1.0, 0.22, 0.36, 'granite_tile')
+        band(r_, z0 + 3.8, 0.22, 0.36, 'granite_tile')
+        band(r_, z0 + 4.8, 0.5, 0.7, 'granite_tile')
+
+    for r_ in (rect(6.7, 0, 46, D), rect(-60.7, 0, -15.3, D)):
+        t = walls(r_, 0, [B, U], 4.2, 'brick_wall_001', body='brushed_concrete')
+        stripes(r_)
+        gable_roof(r_[0][0], r_[1][0], 0, D, t + 0.5, 4.4, 'slate', hip=6.0, over=0.5)
+        collide_poly(r_, 12)
+    ax = rect(46, 2, 77, 14.4)
+    t = walls(ax, 0, [dict(h=5.2, s=1.2, w=3.0, ww=1.7, arch=True)], 4.4, 'brick_wall_001', body='brushed_concrete', skip=(3,))
+    band(ax, 1.2, 0.22, 0.36, 'granite_tile')
+    band(ax, t, 0.45, 0.6, 'granite_tile')
+    gable_roof(46, 77, 2, 14.4, t + 0.45, 2.8, 'slate', hip=4.0, over=0.4)
+    collide_poly(ax, 7)
+    # Gabled bays standing forward of the wings.
+    for x0, x1, y in ((21.9, 32.8, -5.8), (-40.0, -30.8, -3.8), (-55.3, -48.5, -6.5)):
+        r_ = rect(x0, y, x1, 0.6)
+        t = walls(r_, 0, [B, U], (x1 - x0) / 2, 'brick_wall_001', body='brushed_concrete', skip=(2,))
+        stripes(r_)
+        xm = (x0 + x1) / 2
+        prism([(x0 - 0.3, t + 0.5), (x1 + 0.3, t + 0.5), (xm, t + 0.5 + 3.6)], y - 0.3, y + 0.25, 'brick_wall_001')
+        box((1.2, 0.2, 1.2), (xm, y - 0.36, t + 1.6), 'granite_tile', 0.03)
+        gable_roof(x0, x1, y, 4, t + 0.5, 3.7, 'slate', along='y', over=0.45)
+        collide_poly(r_, 12)
+    # Centre hall.
+    hw, fy, HT = 11.0, -11.9, 15.6
+    hall = rect(cx - hw, fy, cx + hw, D)
+    walls(hall, 0, [B, U, dict(h=HT - 10.0, s=1.2, w=2.6, ww=1.5, arch=True)], 4.4, 'brick_wall_001', body='brushed_concrete', skip=(0,))
+    for z in (5.2, 10.0):
+        band(hall, z, 0.3, 0.42, 'granite_tile')
+    band(hall, HT, 0.6, 0.8, 'granite_tile')
+    band(hall, HT + 0.6, 0.9, 0.35, 'brick_wall_001')
+    # Front of the hall: corner towers, three doors, the great arched window with its clock.
+    # It stands half a metre forward of the hall's body.
+    fy -= 0.5
+    for sx in (-1, 1):
+        tx = cx + sx * (hw - 2.0)
+        tr = rect(tx - 2.0, fy - 0.6, tx + 2.0, fy + 3.5)
+        walls(tr, 0, [dict(h=5.2, s=1.4, w=2.6, ww=1.0, m='granite_wall', arch=True), dict(h=5.2, s=1.2, w=2.6, ww=1.0), dict(h=HT - 10.4 + 2.2, s=1.4, w=2.4, ww=1.0, arch=True)], 4.0, 'brick_wall_001', body='brushed_concrete')
+        for zz in (5.2, 10.4, HT + 2.2):
+            band(tr, zz, 0.3 if zz < HT else 0.5, 0.45 if zz < HT else 0.7, 'granite_tile')
+        cyl(1.9, 0.9, (tx, fy + 1.5, HT + 3.15), 'granite_tile', 16)
+        dome(1.9, (tx, fy + 1.5, HT + 3.6), 'copper', 1.05)
+        cyl(0.12, 1.5, (tx, fy + 1.5, HT + 6.2), 'paint_dark', 6)
+    cw = hw - 4.0 - 0.32  # half-width of the bay between the towers
+    with Group() as g:
+        facade(2 * cw, 0, [dict(h=5.2, s=0.0, w=4.0, ww=2.9, m='granite_wall', arch=True)], 2 * cw / 3, 'granite_wall', depth=0.5, sill=None)
+    g.move(0, (cx - cw, fy + 0.5, 0))
+    box((2 * cw, 0.5, 1.4), (cx, fy + 0.25, 5.9), 'granite_wall', 0)
+    R = 5.4
+    arch_fill(cx, 6.6, R, HT, fy, fy + 0.5, 'brick_wall_001', half_w=cw)
+    arch_ring(cx, 6.6, R - 0.05, R + 0.6, fy - 0.12, fy + 0.3, 'granite_tile', n=18)
+    box((2 * R, 0.06, R), (cx, fy + 0.42, 6.6 + R / 2), 'glass', 0)
+    for k in range(1, 6):
+        a_ = PI * k / 6
+        beam((cx + 1.5 * math.cos(a_), fy + 0.36, 6.6 + 1.5 * math.sin(a_)), (cx + R * math.cos(a_), fy + 0.36, 6.6 + R * math.sin(a_)), 0.1, 0.1, 'paint_dark', 0)
+    prism(arc(cx, 6.6, 3.4, 0, PI, 14) + arc(cx, 6.6, 3.3, PI, 0, 14), fy + 0.31, fy + 0.41, 'paint_dark')
+    box((2 * R, 0.14, 0.14), (cx, fy + 0.36, 6.67), 'paint_dark', 0)
+    clock(cx, fy + 0.28, 8.2, 1.25)
+    box((2 * cw, 0.5, 1.2), (cx, fy + 0.25, HT + 0.6), 'brick_wall_001', 0)
+    prism([(cx - cw, HT + 1.2), (cx + cw, HT + 1.2), (cx, HT + 3.4)], fy, fy + 0.5, 'brick_wall_001')
+    band([(cx - cw, fy), (cx + cw, fy)], HT, 0.5, 0.6, 'granite_tile')
+    for dx in (-2 * cw / 3, 0, 2 * cw / 3):
+        box((2.5, 0.1, 3.1), (cx + dx, fy + 0.3, 1.55), 'wood_dark', 0.02)
+    anchor('name', (cx, fy - 0.04, 5.9), 6.0, 0.8)
+    for k in range(3):
+        box((2 * cw + 2 - k * 0.6, 0.4, 0.16), (cx, fy - 1.4 + k * 0.4, 0.08 + k * 0.16), 'granite_tile', 0.03)
+    # Dome over the hall: square base, drum with round lights, slate dome, lantern.
+    dy = 2.6
+    box((13.0, 13.0, 2.4), (cx, dy, HT + 1.2), 'brick_wall_001', 0.05)
+    band(rect(cx - 6.5, dy - 6.5, cx + 6.5, dy + 6.5), HT + 2.4, 0.4, 0.5, 'granite_tile')
+    cyl(5.9, 2.2, (cx, dy, HT + 3.9), 'granite_tile', 24)
+    for k in range(12):
+        a_ = 2 * PI * k / 12
+        cyl(0.55, 0.3, (cx + 5.85 * math.cos(a_), dy + 5.85 * math.sin(a_), HT + 4.0), 'glass', 12, rot=(PI / 2, 0, a_ + PI / 2))
+    dome(6.1, (cx, dy, HT + 5.0), 'slate', 0.82, segs=24, rings=8)
+    cyl(1.1, 1.8, (cx, dy, HT + 10.6), 'granite_tile', 12)
+    dome(1.15, (cx, dy, HT + 11.5), 'copper', 1.1)
+    cyl(0.07, 2.0, (cx, dy, HT + 13.4), 'paint_dark', 6)
+    collide_poly(hall, 18)
+    export('station_old')
+
+
+# ---------------------------------------------------------------- 한국은행 옛 본관 (1912)
+def bok():
+    reset()
+    R_ = rect(-27, -18, 33, 30)
+    Bs = dict(h=2.4, s=0.8, w=1.0, ww=1.3, m='stone_block_wall')
+    F1 = dict(h=5.6, s=1.1, w=3.5, ww=1.6, arch=True)
+    F2 = dict(h=5.0, s=1.0, w=2.9, ww=1.6)
+    top = walls(R_, 0, [Bs, F1, F2], 3.75, 'granite_wall', body='brushed_concrete')
+
+    def courses(r_):
+        band(r_, 2.4, 0.3, 0.45, 'granite_tile')
+        band(r_, 8.0, 0.32, 0.42, 'granite_tile')
+        band(r_, top, 0.6, 0.85, 'granite_tile')
+
+    courses(R_)
+    # Balustrade on the cornice and the copper roof behind it.
+    band(R_, top + 0.6, 0.18, 0.3, 'granite_tile')
+    band(R_, top + 1.45, 0.2, 0.34, 'granite_tile')
+    for (x0, y0), (x1, y1) in zip(R_, R_[1:] + R_[:1]):
+        n = int(math.hypot(x1 - x0, y1 - y0) / 0.9)
+        for k in range(n + 1):
+            box((0.2, 0.2, 0.7), (x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, top + 1.1), 'granite_tile', 0)
+    gable_roof(-27, 33, -18, 30, top + 0.3, 5.2, 'copper', hip=16.0, over=-1.6)
+    # End pavilions and the centre bay stand forward and carry pediments.
+    cx = 3.0
+    for x0, x1, out in ((-27.0, -17.0, 1.2), (23.0, 33.0, 1.2), (cx - 7.5, cx + 7.5, 1.8)):
+        r_ = rect(x0, -18 - out, x1, -17)
+        walls(r_, 0, [Bs, F1, F2], (x1 - x0) / 3, 'granite_wall', body='brushed_concrete', skip=(2,))
+        courses(r_)
+        xm = (x0 + x1) / 2
+        rise = 2.6 if out < 1.5 else 3.4
+        prism([(x0 - 0.5, top + 0.6), (x1 + 0.5, top + 0.6), (xm, top + 0.6 + rise)], -18 - out - 0.45, -18 - out + 0.3, 'granite_wall')
+        prism([(x0 + 1.4, top + 0.95), (x1 - 1.4, top + 0.95), (xm, top + 0.25 + rise)], -18 - out - 0.52, -18 - out - 0.4, 'granite_tile')
+        gable_roof(x0, x1, -18 - out, -8, top + 0.6, rise, 'copper', along='y', over=0.3)
+    # Round corner turrets with copper domes.
+    for tx in (-27.6, 33.6):
+        ty = -17.0
+        cyl(3.9, top, (tx, ty, top / 2), 'granite_wall', 28)
+        for zz, hh, oo in ((2.4, 0.3, 0.2), (8.0, 0.32, 0.2), (top, 0.6, 0.45)):
+            cyl(3.9 + oo, hh, (tx, ty, zz + hh / 2), 'granite_tile', 28)
+        for k in range(8):
+            a_ = 2 * PI * (k + 0.5) / 8
+            for zz, hh in ((3.6, 3.3), (9.2, 2.8)):
+                with Group() as g:
+                    box((1.1, 0.12, hh), (0, -3.9, zz + hh / 2), 'glass', 0)
+                    box((1.4, 0.3, 0.16), (0, -3.95, zz - 0.06), 'granite_tile', 0.02)
+                    box((0.07, 0.07, hh), (0, -3.98, zz + hh / 2), 'paint_dark', 0)
+                g.move(a_, (tx, ty, 0))
+        cyl(3.6, 1.2, (tx, ty, top + 1.2), 'granite_wall', 28)
+        dome(3.9, (tx, ty, top + 1.8), 'copper', 0.95, segs=24, rings=8)
+        cyl(0.7, 1.3, (tx, ty, top + 5.9), 'copper', 10)
+        dome(0.75, (tx, ty, top + 6.5), 'copper', 1.2)
+        cyl(0.06, 1.6, (tx, ty, top + 8.0), 'paint_dark', 6)
+        collider(tx, ty, 3.5, 3.5, 16)
+    # Carriage porch: columns, entablature, balcony.
+    py = -19.8 - 5.2
+    for x in (cx - 4.6, cx - 1.6, cx + 1.6, cx + 4.6):
+        column(0.46, 5.4, x, py + 0.7, 0.3)
+        column(0.46, 5.4, x, py + 4.4, 0.3) if abs(x - cx) > 3 else None
+    box((11.2, 5.6, 0.3), (cx, py + 2.6, 0.15), 'granite_tile', 0.04)
+    box((11.0, 5.4, 0.9), (cx, py + 2.6, 6.15), 'granite_wall', 0.05)
+    box((11.5, 5.9, 0.3), (cx, py + 2.6, 6.75), 'granite_tile', 0.05)
+    for k in range(13):
+        box((0.2, 0.2, 0.7), (cx - 5.4 + k * 0.9, py - 0.05, 7.25), 'granite_tile', 0)
+    box((11.3, 0.26, 0.2), (cx, py - 0.05, 7.7), 'granite_tile', 0.03)
+    box((2.6, 0.12, 3.6), (cx, -19.95, 2.1), 'wood_dark', 0.02)
+    anchor('name', (cx, py - 0.14, 6.15), 7.0, 0.56)
+    for k in range(3):
+        box((12.6 - k * 0.5, 0.4, 0.1), (cx, py - 1.0 + k * 0.4, 0.05 + k * 0.1), 'granite_tile', 0.03)
+    collide_poly(R_, 16)
+    export('bok')
+
+
+# ---------------------------------------------------------------- 명동성당 (1898)
+def cathedral():
+    reset()
+    cx, BR, DK = -1.0, 'brick_wall_001', 'brick_dark'
+    y0, yT0, yT1, yE = -31.0, -6.0, 2.0, 9.0  # west front, transept, choir end
+    AH, NH, RISE = 8.2, 18.0, 5.6
+    aisle = dict(h=AH, s=2.4, w=4.4, ww=1.3, lancet=True)
+    clear = [dict(h=11.4, s=0, w=0, ww=1, blank=True), dict(h=NH - 11.4, s=1.0, w=4.6, ww=1.2, lancet=True)]
+    # Nave and choir (the middle vessel), aisles with lean-to roofs.
+    nave = rect(cx - 5, y0, cx + 5, yE)
+    walls(nave, 0, clear, 4.2, BR, body='brushed_concrete', skip=(2,), sill=None)
+    band(nave, 11.4, 0.3, 0.4, DK)
+    band(nave, NH, 0.45, 0.6, DK)
+    gable_roof(cx - 5, cx + 5, y0, yE + 0.5, NH + 0.45, RISE, 'slate', along='y', over=0.5)
+    prism([(cx - 5.3, NH + 0.45), (cx + 5.3, NH + 0.45), (cx, NH + 0.45 + RISE + 0.3)], y0 - 0.3, y0 + 0.3, BR)
+    for sx in (-1, 1):
+        xa, xb = sorted((cx + sx * 5, cx + sx * 10.5))
+        r_ = rect(xa, y0, xb, yT0)
+        walls(r_, 0, [aisle], 4.2, BR, body='brushed_concrete', skip=(1,) if sx < 0 else (3,), sill='brick_dark')
+        band(r_, AH, 0.35, 0.5, DK)
+        band(r_, 2.2, 0.2, 0.36, DK)
+        prism([(cx + sx * 10.9, AH + 0.35), (cx + sx * 5, 11.2), (cx + sx * 5, AH + 0.35)], y0 - 0.2, yT0, 'slate')
+        # Buttresses with weathered caps, a pinnacle on each.
+        for k in range(7):
+            yb = y0 + k * (yT0 - y0) / 6
+            xo = cx + sx * (10.5 + 0.3 + 0.7)
+            box((1.4, 0.95, AH - 1.2), (xo, yb, (AH - 1.2) / 2), BR, 0.03)
+            prism([(xo - 0.7, AH - 1.2), (xo + 0.7, AH - 1.2), (xo - sx * 0.7, AH + 0.6)], yb - 0.47, yb + 0.47, DK)
+            box((0.6, 0.6, 1.6), (cx + sx * 10.7, yb, AH + 1.1), BR, 0.02)
+            cyl(0.5, 1.6, (cx + sx * 10.7, yb, AH + 2.7), DK, 4, r2=0.03, rot=(0, 0, PI / 4))
+    # Transept.
+    tr = rect(cx - 15.3, yT0, cx + 15.3, yT1)
+    tf = [dict(h=9.0, s=2.4, w=5.2, ww=1.4, lancet=True), dict(h=NH - 9.0, s=1.0, w=6.4, ww=1.6, lancet=True)]
+    walls(tr, 0, tf, 4.0, BR, body='brushed_concrete', sill='brick_dark')
+    band(tr, 9.0, 0.3, 0.4, DK)
+    band(tr, NH, 0.45, 0.6, DK)
+    gable_roof(cx - 15.3, cx + 15.3, yT0, yT1, NH + 0.45, RISE - 1.2, 'slate', along='x', over=0.5)
+    for sx in (-1, 1):
+        xg = cx + sx * 15.3
+        yz_prism([(yT0 - 0.3, NH + 0.45), (yT1 + 0.3, NH + 0.45), ((yT0 + yT1) / 2, NH + 0.45 + RISE - 0.9)], xg - 0.3, xg + 0.3, BR)
+        for yb in (yT0, yT1):
+            box((1.1, 1.1, NH + 1.5), (xg + sx * 0.25, yb, (NH + 1.5) / 2), BR, 0.04)
+            cyl(0.75, 2.6, (xg + sx * 0.25, yb, NH + 2.8), DK, 4, r2=0.03, rot=(0, 0, PI / 4))
+    # Choir aisles and the polygonal apse.
+    ap = [(cx + 5 * math.cos(a_), yE + 5 * math.sin(a_)) for a_ in [PI * k / 5 for k in range(6)]]
+    walls(ap, 0, [dict(h=9.0, s=2.4, w=5.0, ww=1.1, lancet=True), dict(h=NH - 9.0, s=1.2, w=5.6, ww=1.1, lancet=True)], 3.2, BR, body='brushed_concrete', skip=(5,), sill='brick_dark')
+    band(ap[:6], 9.0, 0.3, 0.4, DK)
+    band(ap[:6], NH, 0.45, 0.6, DK)
+    cyl(5.75, RISE, (cx, yE, NH + 0.45 + RISE / 2), 'slate', 10, r2=0.05, rot=(0, 0, PI / 10))
+    for a_ in [PI * k / 5 for k in range(6)]:
+        with Group() as g:
+            box((1.5, 0.9, 12.5), (5.9, 0, 6.25), BR, 0.03)
+            prism([(5.15, 12.5), (6.65, 12.5), (5.15, 14.6)], -0.45, 0.45, DK)
+        g.move(a_, (cx, yE, 0))
+    # Bell tower on the west front.
+    T0, T1 = y0 - 9.0, y0 + 0.4
+    tw = rect(cx - 4.5, T0, cx + 4.5, T1)
+    stages = [dict(h=9.0, s=0.0, w=6.6, ww=3.0, lancet=True), dict(h=9.0, s=1.2, w=5.0, ww=2.0, lancet=True), dict(h=9.0, s=1.4, w=6.4, ww=2.0, lancet=True)]
+    walls(tw, 0, stages, 9.0, BR, body='brushed_concrete', depth=0.4, sill=None)
+    for zz in (9.0, 18.0):
+        band(tw, zz, 0.35, 0.55, DK)
+    band(tw, 27.0, 0.6, 0.8, DK)
+    clock(cx, T0 - 0.42, 16.55, 0.95)
+    box((2.6, 0.12, 5.0), (cx, T0 - 0.05, 2.5), 'wood_dark', 0.02)
+    for sx in (-1, 1):
+        for yb in (T0, T1):
+            with Group() as g:
+                box((1.5, 1.5, 27.0), (0, 0, 13.5), BR, 0.04)
+                box((1.0, 1.0, 2.2), (0, 0, 28.1), BR, 0.03)
+                cyl(0.85, 3.4, (0, 0, 30.9), DK, 4, r2=0.03, rot=(0, 0, PI / 4))
+            g.move(PI / 4, (cx + sx * 4.75, yb + (-0.25 if yb == T0 else 0.25), 0))
+    # Stair turrets in the angles between tower and aisles.
+    for sx in (-1, 1):
+        cyl(1.7, 15.0, (cx + sx * 5.6, y0 - 1.6, 7.5), BR, 8, rot=(0, 0, PI / 8))
+        cyl(1.85, 0.3, (cx + sx * 5.6, y0 - 1.6, 15.15), DK, 8, rot=(0, 0, PI / 8))
+        cyl(1.9, 4.2, (cx + sx * 5.6, y0 - 1.6, 17.4), 'slate', 8, r2=0.03, rot=(0, 0, PI / 8))
+    # Octagonal belfry and spire, a cross on top.
+    ty = (T0 + T1) / 2
+    cyl(4.3, 6.2, (cx, ty, 27.6 + 3.1), BR, 8, rot=(0, 0, PI / 8))
+    for k in range(8):
+        with Group() as g:
+            box((1.3, 0.14, 3.6), (0, -3.98, 27.6 + 2.6), 'paint_dark', 0)
+            arch_fill(0, 27.6 + 2.6 + 1.8 - 1.17, 0.65, 27.6 + 2.6 + 1.8, -4.1, -3.9, BR, pointed=0.8)
+        g.move(2 * PI * k / 8, (cx, ty, 0))
+    cyl(4.55, 0.5, (cx, ty, 33.8 + 0.25), DK, 8, rot=(0, 0, PI / 8))
+    cyl(4.4, 11.6, (cx, ty, 34.3 + 5.8), 'slate', 8, r2=0.06, rot=(0, 0, PI / 8))
+    box((0.14, 0.14, 2.2), (cx, ty, 46.9), 'letters', 0)
+    box((1.1, 0.14, 0.14), (cx, ty, 47.3), 'letters', 0)
+    # Colliders.
+    collide_poly(rect(cx - 10.5, y0, cx + 10.5, yT0), 12)
+    collide_poly(tr, 20)
+    collide_poly(rect(cx - 5.9, yT1, cx + 5.9, yE + 5.9), 20)
+    collide_poly(tw, 30)
+    export('cathedral')
+
+
+BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral}
+
+if __name__ == '__main__':
+    for name, f in BUILD.items():
+        if not ONLY or name in ONLY:
+            f()
