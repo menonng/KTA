@@ -547,6 +547,29 @@ export class BlackMarket {
     return null;
   }
   private nearest: MarketSite | null = null;
+  /** Doors the player knows of (told by a tip-off, or found by walking up to one): on the map. */
+  readonly known = new Set<MarketSite>();
+  onKnown: (() => void) | null = null;
+
+  private learn(s: MarketSite) {
+    if (this.known.has(s)) return false;
+    this.known.add(s);
+    this.onKnown?.();
+    return true;
+  }
+
+  /** A tip-off: the `n` nearest doors to (x, z) not yet known. Returns their 동 names. */
+  reveal(x: number, z: number, n: number) {
+    const left = this.sites.filter((s) => !this.known.has(s)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+    return left.slice(0, n).map((s) => (this.learn(s), s.dong));
+  }
+
+  /** The door within `r` metres of (x, z), if any (a fence takes cars at the door). */
+  siteNear(x: number, z: number, r: number) {
+    const s = this.sites.find((q) => Math.hypot(q.x - x, q.z - z) < r) ?? null;
+    if (s) this.learn(s);
+    return s;
+  }
 
   /** Debug / tests: go straight in through the site of `dong` (or the first). */
   debugEnter(dong?: string) {
@@ -604,6 +627,7 @@ export class BlackMarket {
         if (Math.abs(fx - px) < 2 && Math.abs(fz - pz) < 2 && Math.hypot(fx - px, fz - pz) < 1.4) {
           this.near = 'door';
           this.nearest = s;
+          this.learn(s);
         }
       }
     }

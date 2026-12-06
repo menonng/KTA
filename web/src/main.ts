@@ -41,6 +41,7 @@ import { SettingsPanel } from './hud/settingsPanel';
 import { installTextureDetail } from './render/texdetail';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 import { Commuters } from './sim/commuters';
+import { Delivery } from './phone/delivery';
 import { CashFx } from './render/cashfx';
 
 const params = new URLSearchParams(location.search);
@@ -280,9 +281,22 @@ async function boot() {
     setWaypoint: (p) => hud.setWaypoint(p),
     report: (n, why) => play.crime(n, why),
     grant: (g) => play.grant(g),
+    reveal: (x, z, n) => bm.reveal(x, z, n),
+    event: (k) => audio.event(k),
+  });
+  // 달려요: delivery and courier runs for honest money.
+  const delivery = new Delivery({
+    game,
+    lanes,
+    scene,
+    shops: shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, name: (atlas.signs[g.label]?.t ?? '가게').split('\n')[0], cat })),
+    pay: (n) => (play.money -= n),
+    toast: (t, ms) => hud.toast(t, ms),
+    setWaypoint: (p) => hud.setWaypoint(p),
     event: (k) => audio.event(k),
   });
   const held = new HeldWeapon(scene);
+  phone.add(delivery);
   phone.add(market);
   phone.onToggle = (open) => {
     if (open && document.pointerLockElement) document.exitPointerLock();
@@ -291,8 +305,11 @@ async function boot() {
   hud.setMinimap(mmData);
   // Underground black markets: one door per 동, all leading to the same basement.
   const bm = new BlackMarket(scene, game, findSites(game, mmData.buildings, traffic.lanes, entrances));
-  hud.setMarkets(bm.sites);
+  // Only the doors the player has been told of, or has found, are on the map.
+  bm.onKnown = () => hud.setMarkets([...bm.known]);
+  hud.setMarkets([]);
   const blasts = new Blasts(scene);
+  let fenceSite = false, fenceCd = 0;
   const cashFx = new CashFx(scene);
   // People using the station: down the stairs, through the gates, on and off the trains.
   const commuters = new Commuters(game.under_spaces());
@@ -488,6 +505,20 @@ async function boot() {
       else if (market.key('KeyE')) audio.event('cash');
     }
     if (code === 'KeyG' && onFoot && market.key('KeyG')) audio.event('snatch');
+    // G in a vehicle stopped at a black market's door: the fence takes it off your hands.
+    if (code === 'KeyG' && play.driving && fenceSite) {
+      const q = play.fenceQuote();
+      if (!q) hud.toast('철문 안에서: "그런 건 안 받아. 딴 데 가 봐."', 2200);
+      else if (play.stars > 0) hud.toast('철문 안에서: "짭새 달고 왔어? 꺼져."', 2200);
+      else if (fenceCd > 0) hud.toast(`철문 안에서: "방금 한 대 받았잖아. ${Math.ceil(fenceCd / 60)}분 뒤에 와."`, 2400);
+      else {
+        const got = play.fence();
+        if (got) {
+          fenceCd = 180;
+          hud.toast(`장물 처분 · +₩${got.toLocaleString('ko-KR')} · "번호판은 우리가 알아서 해."`, 3200);
+        } else hud.toast('차를 완전히 세우세요', 1400);
+      }
+    }
     if ((code === 'KeyQ' || code === 'Period') && play.driving && audio.radio) hud.toast(`📻 ${audio.radio.cycle()}`, 1800);
     if (code === 'KeyV') {
       camStep = (camStep + 1) % FOOT_DIST.length;
@@ -643,6 +674,7 @@ async function boot() {
       return url;
     },
     commuters,
+    delivery,
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
     /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
     placeUnder: (x: number, z: number, y: number) => game.place_under(x, z, y),
@@ -1085,7 +1117,18 @@ async function boot() {
     fill.visible = env.night.value > 0.01;
     if (world.spill) world.spill.visible = fill.visible;
 
+    // A fence at every black-market door: stop a stolen vehicle there and he names a price.
+    fenceCd = Math.max(0, fenceCd - dt);
+    {
+      const s = play.driving ? bm.siteNear(px, pz, 13) : null;
+      if (s && !fenceSite) {
+        const q = play.fenceQuote();
+        hud.toast(q ? `철문 안에서: "그 차, ₩${q.toLocaleString('ko-KR')} 쳐 줄게." · 세우고 G` : '철문 안에서: "그런 건 안 받아."', 3000);
+      }
+      fenceSite = !!s;
+    }
     market.update(dt, px, pz);
+    delivery.update(dt, px, pz, py);
     bm.update(dt, px, pz, now);
     blasts.update(dt);
     for (const b of play.blasts) blasts.spawn(b.x, b.y, b.z, b.r);

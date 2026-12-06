@@ -431,3 +431,30 @@ body {
 .bm-msg { min-height: 20px; padding: 8px 16px 12px; font-size: 13px; color: #b9ae9c; }
 .bm-msg.ok { color: #b7c98c; }
 .bm-msg.no { color: #d0705f; }
+
+/* 달려요 (delivery app) and the running job's banner */
+.ph-app-run { background: #fbf7f1; font-size: 13px; color: #2b2520; }
+.ph-app-run button { font: inherit; color: inherit; cursor: pointer; }
+.dv-head { display: flex; align-items: center; gap: 8px; padding: 8px 14px 10px; border-bottom: 1px solid #eadfce; }
+.dv-head b { font-size: 16px; }
+.dv-head small { margin-left: auto; font-size: 11px; color: #8d8172; }
+.dv-logo { width: 26px; height: 26px; border-radius: 8px; background: #e07a25; display: grid; place-items: center; }
+.dv-logo svg { width: 20px; height: 20px; }
+.dv-list { padding: 6px 10px; display: grid; gap: 6px; }
+.dv-row { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; background: #fff; border: 1px solid #eadfce; border-radius: 10px; padding: 9px 10px; }
+.dv-row:hover { border-color: #e07a25; }
+.dv-tag { flex: none; width: 34px; height: 34px; border-radius: 9px; background: #f3e3cd; color: #a2561a; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+.dv-tag.q { background: #2f3a4a; color: #f3d9a8; }
+.dv-info { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.dv-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-info small { color: #8d8172; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-row strong { flex: none; color: #b5541a; font-size: 13px; }
+.dv-note, .dv-empty { padding: 8px 14px; color: #8d8172; font-size: 11px; line-height: 1.5; }
+.dv-now { padding: 16px 14px; display: grid; gap: 6px; }
+.dv-now h4 { margin: 0; font-size: 15px; color: #b5541a; }
+.dv-now p { margin: 0; line-height: 1.5; }
+.dv-fee { font-size: 20px; font-weight: 700; }
+.dv-now button { margin-top: 10px; padding: 9px; border-radius: 9px; border: 1px solid #d9cbb6; background: #fff; color: #6d6154; }
+.job-line { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(24, 20, 16, 0.72); color: #f6d9a6; font-size: 13px; font-weight: 600; letter-spacing: 0.01em; display: none; pointer-events: none; white-space: nowrap; }
+.job-line.on { display: block; }
+.job-line.late { color: #f0a08a; }

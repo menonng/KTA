@@ -39,7 +39,22 @@ interface Listing {
   wanted?: boolean;
   /** Under-the-counter goods: what it really is, the 가지런 지수 needed to see it, sting odds. */
   shady?: { goods: Goods; need: number; sting: number };
+  /** A tip-off: the seller tells where a black market's door is (nth such listing). */
+  tip?: number;
 }
+
+/**
+ * Tip-offs: once the player has done a deal or two, listings that sell nothing but an address
+ * start to show up — where the neighbourhood's iron door is. Each needs two more deals done.
+ */
+const TIPS: [string, number, string][] = [
+  ['창고 정리합니다 — 직접 오셔야 보여드림', 20000, '뭘 파는지는 여기 못 적어요. 만나면 어디로 가면 되는지 알려드립니다. 현금만.'],
+  ['철문 열쇠 복사해 드려요 (세 번 두드리면 열림)', 30000, '열쇠는 사실 필요 없어요. 문이 어디 있는지가 중요하죠. 아시는 분만.'],
+  ['낚시 가방 팝니다 (낚시 안 하시는 분 환영)', 40000, '가방보다 가방 구하는 데가 궁금하신 분. 쪽지 주세요.'],
+  ['"그런 거" 구하시는 분만 연락', 50000, '설명 안 합니다. 아시는 분은 아실 거예요. 골목 두 군데 알려드림.'],
+  ['동네 맛집 지도 공유 (맛집 아님)', 60000, '지도에 표시해 드립니다. 밥 먹으러 가는 데는 아니에요.'],
+  ['이사 가면서 단골집 넘깁니다', 70000, '제가 다니던 데 두 곳. 가서 제 이름은 대지 마세요.'],
+];
 
 /**
  * Shady listings, shown only to traders whose own 가지런 지수 is high (a trusted, punctual
@@ -133,6 +148,8 @@ export interface MarketDeps {
   report: (stars: number, why: string) => void;
   /** Hand shady goods to the player; returns what they got (toast line). */
   grant: (g: Goods) => string;
+  /** A tip-off bought near (x, z): mark `n` black markets on the map; returns their 동 names. */
+  reveal: (x: number, z: number, n: number) => string[];
   /** A game event for sound and voice (e.g. 'sting'). */
   event: (k: string) => void;
 }
@@ -161,6 +178,8 @@ export class GajiMarket implements PhoneApp {
   private offered = false;
   /** The player's own 가지런 지수: up with each honest deal, down hard for a 먹튀. */
   myTemp = 36.5;
+  /** Deals done (paid, sold or run off with): tip-offs appear as this grows. */
+  trades = 0;
 
   constructor(private d: MarketDeps) {
     this.generate();
@@ -233,11 +252,43 @@ export class GajiMarket implements PhoneApp {
         break;
       }
     }
+    // Tip-offs (see TIPS).
+    for (let i = 0; i < TIPS.length && lanes.length; i++) {
+      for (let tries = 0; tries < 60; tries++) {
+        const L = lanes[Math.floor(rnd() * lanes.length)];
+        const k = 2 * Math.floor(rnd() * (L.pts.length / 2 - 1));
+        const x0 = L.pts[k], z0 = L.pts[k + 1];
+        const hx = L.pts[k + 2] - x0, hz = L.pts[k + 3] - z0;
+        const hl = Math.hypot(hx, hz) || 1;
+        const x = x0 - (hz / hl) * 6.5, z = z0 + (hx / hl) * 6.5;
+        const r = this.d.game.resolve_circle(x, z, 0.8);
+        if (Math.abs(r[0] - x) + Math.abs(r[1] - z) > 1e-3) continue;
+        if (used.some(([ux, uz]) => Math.hypot(ux - x, uz - z) < 60)) continue;
+        used.push([x, z]);
+        const [title, price, desc] = TIPS[i];
+        this.list.push({
+          id: 200 + i, title, price, cat: 'shady', desc, x, z,
+          seller: SHADY_SELLERS[Math.floor(rnd() * SHADY_SELLERS.length)],
+          temp: Math.round((31 + rnd() * 5) * 10) / 10,
+          ago: rnd() * 30, bumped: false, likes: 0, chats: Math.floor(rnd() * 3), tip: i,
+        });
+        break;
+      }
+    }
   }
 
-  /** Listings the player can see (shady ones only above their tier). */
+  /** Listings the player can see (shady ones only above their tier, tip-offs after some deals). */
   private visible(l: Listing) {
+    if (l.tip !== undefined) return this.trades >= 1 + l.tip * 2;
     return !l.shady || this.myTemp >= l.shady.need;
+  }
+
+  /** One more deal done: a new tip-off may have appeared. */
+  private traded() {
+    this.trades++;
+    if (this.list.some((l) => l.tip !== undefined && !l.sold && this.trades === 1 + l.tip * 2)) {
+      setTimeout(() => this.d.toast('가지마켓 알림: 근처에 수상한 판매글이 올라왔습니다 · "직접 오셔야 보여드림"', 4500), 3600);
+    }
   }
 
   /** Change the player's 가지런 지수; tell them when a new tier of offers opens. */
@@ -349,6 +400,13 @@ export class GajiMarket implements PhoneApp {
       this.trader.mode = 'chase';
       this.trader.t = 0;
       this.rate(-2.5);
+      this.traded();
+      if (l.tip !== undefined) {
+        // Nothing to grab: the address is in the seller's head.
+        this.d.toast(`${l.seller}: "뭘 들고 튀어? 난 아무것도 안 갖고 나왔는데?"`, 3000);
+        if (this.el) this.render();
+        return true;
+      }
       if (l.shady) {
         // Nobody calls the police over stolen contraband: the seller just chases harder.
         const got = this.d.grant(l.shady.goods);
@@ -385,6 +443,19 @@ export class GajiMarket implements PhoneApp {
       if (this.el) this.render();
       return;
     }
+    if (l.tip !== undefined) {
+      this.d.pay(l.price);
+      l.sold = true;
+      this.deal = null;
+      this.marker.visible = false;
+      this.traded();
+      const where = this.d.reveal(l.x, l.z, l.tip === 0 ? 1 : 2);
+      this.d.setWaypoint(null);
+      this.d.toast(where.length ? `${l.seller}: "${where.join(', ')} 골목 철문. 세 번 두드려요." · 지도에 표시됨` : `${l.seller}: "아는 데는 다 알려드렸어요."`, 4200);
+      if (this.el) this.render();
+      return;
+    }
+    this.traded();
     if (l.shady) {
       this.d.pay(l.price);
       l.sold = true;

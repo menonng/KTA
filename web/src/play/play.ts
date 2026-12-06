@@ -22,7 +22,7 @@ import { BIT } from '../platform/input';
 import { STATIONS_PLACED } from '../render/bikes';
 import { PoliceGear } from '../render/policegear';
 import { CarDoor, hasDoor } from '../render/doorfx';
-import { addDamage, HARD, IMPACT } from '../render/damage';
+import { addDamage, damageTotal, HARD, IMPACT } from '../render/damage';
 import { Victims, type Victim } from './victims';
 import type { Commuters, Commuter } from '../sim/commuters';
 import { Arsenal, WEAPONS, ITEM_NAMES, BM_PRICES, AMMO_BOX, type Goods, type ItemId, type WeaponId } from './arsenal';
@@ -48,6 +48,8 @@ const STATION_R = 9;
 const TOP = [36, 30, 34, 36, 26, 20, 38, 32, 30, 26, 22, 34, 9, 7];
 const ACC = [5.5, 4.5, 5, 5.5, 3.5, 2.2, 6, 4.8, 4.2, 4, 4.5, 7.5, 2.4, 1.9];
 const TWO = 10;
+/** What a fence pays per type in good condition (won): about a tenth of the used price. */
+const FENCE = [520000, 380000, 700000, 300000, 450000, 0, 950000, 560000, 480000, 340000, 90000, 260000, 30000, 0];
 /** Mass (kg) per type: who shoves whom in a crash. */
 const MASS = [1500, 1100, 2000, 1550, 2500, 11000, 1800, 1400, 1900, 1200, 130, 200, 90, 100];
 /**
@@ -843,9 +845,27 @@ export class Play {
       if (!best || dd < best.d) best = { c, d: dd, moving };
     };
     for (const c of this.d.cars.parkedCars) consider(c, false);
-    for (const c of this.d.traffic.cars) if ((c as unknown as Car).v < 8) consider(c, true);
+    for (const c of this.d.traffic.cars) if ((c as unknown as Car).v < 10) consider(c, true);
+    // Nothing is off limits: a police car (its crew is dragged out) or a car knocked off the road.
+    for (const c of this.police) if (Math.abs(c.v) < 10) consider(c, false);
+    for (const c of this.wrecks) if (Math.abs(c.v) < 10) consider(c, false);
     if (!best) return this.d.hud.toast('근처에 탈 수 있는 차가 없습니다', 1500);
     const { c, moving } = best as { c: CarInst; moving: boolean };
+    const pi = this.police.indexOf(c as Car), wi = this.wrecks.indexOf(c as Car);
+    if (pi >= 0 || wi >= 0) {
+      if (pi >= 0) {
+        const p = this.police[pi];
+        if (!p.crew) this.crewOut(p);
+        this.police.splice(pi, 1);
+        this.events.push({ k: 'jack' });
+        this.crime(2, '경찰차 탈취');
+      } else {
+        this.wrecks.splice(wi, 1);
+        this.d.hud.toast('버려진 차를 탔습니다', 1500);
+      }
+      this.board(c, false, px, pz);
+      return;
+    }
     const mine = this.left.includes(c);
     // A 또롱이 in a station dock is rented, not stolen (one-hour pass from the balance).
     if (!moving && c.t === TTAREUNGI && this.rent && !mine && this.stationAt(c.x, c.z)) return this.d.hud.toast('이미 또롱이를 빌려 타는 중입니다', 1600);
@@ -1000,6 +1020,29 @@ export class Play {
       return;
     }
     this.finishExit();
+  }
+
+  /**
+   * What a fence pays for the vehicle the player is in: by type, less for bodywork and engine
+   * damage. 0: not wanted (a bus, a rental bike, a police car is too hot).
+   */
+  fenceQuote() {
+    const c = this.car;
+    if (!c || c.t === TTAREUNGI || c.t === 5 || (c.t === 0 && c.route === 1)) return 0;
+    const wear = Math.min(0.8, damageTotal(c) * 0.35 + (c.eng ?? 0) / 160);
+    return Math.round((FENCE[c.t] * (1 - wear)) / 10000) * 10000;
+  }
+
+  /** Sell the vehicle to the fence: the player is left on foot. Returns the price (0: no deal). */
+  fence() {
+    const q = this.fenceQuote();
+    if (!q || !this.car || Math.abs(this.car.v) > 1.5 || this.anim) return 0;
+    this.finishExit();
+    const sold = this.left.pop();
+    if (sold) this.d.cars.takeParked(sold);
+    this.money += q;
+    this.events.push({ k: 'cash' });
+    return q;
   }
 
   /** Off the vehicle: leave it parked (or docked) and put the player at (x, z) or by the driver's door. */
