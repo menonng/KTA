@@ -749,6 +749,29 @@ function twoWheeler(t: CarType) {
     lights.push(colored(box(0, 1.0, 0.68, 0.18, 0.08, 0.04, -0.5), 0xf4f2ea));
     lights.push(colored(box(0, 0.74, -0.83, 0.2, 0.06, 0.03), 0xd8141c));
     trim.push(colored(box(0, 0.6, -0.95, 0.16, 0.1, 0.02), 0xe9e4c8));
+    if (!LOW) {
+      // Close-up parts: mirrors, levers, twin fork legs, clocks, indicators, grab rail, silencer, shock, stand.
+      for (const sx of [-1, 1]) {
+        trim.push(colored(tube([sx * 0.25, 1.1, 0.5], [sx * 0.33, 1.31, 0.46], 0.008, 5), metal));
+        trim.push(colored(box(sx * 0.35, 1.34, 0.455, 0.12, 0.075, 0.022, 0.12), dark));
+        trim.push(colored(tube([sx * 0.19, 1.1, 0.545], [sx * 0.33, 1.09, 0.56], 0.006, 4), metal));
+        trim.push(colored(tube([sx * 0.075, r, zf], [sx * 0.06, 0.62, 0.555], 0.018), metal));
+        lights.push(colored(box(sx * 0.165, 0.93, 0.635, 0.06, 0.035, 0.03, -0.4), 0xf4f2ea));
+        lights.push(colored(box(sx * 0.15, 0.71, -0.85, 0.06, 0.035, 0.03), 0xd8141c));
+        trim.push(colored(tube([sx * 0.17, 0.83, -0.46], [sx * 0.17, 0.87, -0.6], 0.012, 5), metal));
+        trim.push(colored(tube([sx * 0.1, 0.3, -0.2], [sx * 0.15, 0.05, -0.33], 0.011, 4), 0x3a3c40));
+      }
+      trim.push(colored(box(0, 1.135, 0.47, 0.2, 0.05, 0.11, -0.3), dark));
+      trim.push(colored(box(0, 1.165, 0.46, 0.13, 0.008, 0.07, -0.3), 0x22262a));
+      trim.push(colored(tube([0.165, 0.4, -0.28], [0.175, 0.47, -0.86], 0.055, 10), 0xb8bcc1));
+      trim.push(colored(box(0.228, 0.445, -0.58, 0.01, 0.07, 0.32, 0.12), dark));
+      trim.push(colored(tube([-0.13, r + 0.04, zr], [-0.13, 0.63, -0.48], 0.02, 6), metal));
+      trim.push(colored(tube([-0.13, r + 0.12, zr + 0.04], [-0.13, 0.55, -0.5], 0.03, 6), 0x3a3c40));
+      trim.push(colored(box(0, 1.2, -0.8, 0.47, 0.012, 0.45), dark));
+      trim.push(colored(box(0, 1.14, -0.578, 0.06, 0.04, 0.012), metal));
+      // Ribbed rubber mat on the floorboard.
+      for (let i = 0; i < 6; i++) trim.push(colored(box(0, 0.394, -0.2 + i * 0.085, 0.27, 0.008, 0.03), 0x222222));
+    }
   } else if (t === 'motorbike') {
     // 125-250-cc naked street bike: tank, engine, exposed frame, long seat.
     const r = 0.3, zf = 0.7, zr = -0.66;
@@ -768,6 +791,36 @@ function twoWheeler(t: CarType) {
     lights.push(colored(box(0, 0.9, -0.8, 0.12, 0.05, 0.03), 0xd8141c));
     trim.push(colored(box(0, r + 0.1, zr, 0.04, 0.3, 0.5, 0.3), 0x26282b));
     paint.push(profile([[zf - 0.18, r * 2 + 0.0], [zf, r * 2 + 0.07], [zf + 0.22, r * 2 + 0.0], [zf + 0.24, r * 2 - 0.05], [zf, r * 2 + 0.03]], 0.13, 0.02));
+    if (!LOW) {
+      // Close-up parts: grips, levers, mirrors, clocks, brake disc and caliper, chain and sprocket,
+      // twin shocks, pegs, cooling fins, header pipe, indicators, plate, side stand.
+      for (const sx of [-1, 1]) {
+        trim.push(colored(box(sx * 0.31, 1.05, 0.5, 0.1, 0.04, 0.04), 0x222222));
+        trim.push(colored(tube([sx * 0.2, 1.05, 0.545], [sx * 0.35, 1.04, 0.56], 0.006, 4), metal));
+        trim.push(colored(tube([sx * 0.24, 1.05, 0.5], [sx * 0.32, 1.25, 0.46], 0.008, 5), metal));
+        trim.push(colored(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 10).rotateX(Math.PI / 2 - 0.1).translate(sx * 0.33, 1.28, 0.455), dark));
+        trim.push(colored(tube([sx * 0.11, r + 0.04, zr + 0.04], [sx * 0.11, 0.84, -0.44], 0.016, 6), metal));
+        trim.push(colored(tube([sx * 0.11, r + 0.14, zr + 0.07], [sx * 0.11, 0.74, -0.47], 0.028, 6), 0x3a3c40));
+        trim.push(colored(tube([sx * 0.075, 0.42, -0.1], [sx * 0.075, r, zr], 0.017, 5), 0x3a3c40));
+        trim.push(colored(box(sx * 0.2, 0.37, -0.12, 0.1, 0.022, 0.035), 0x222222));
+        trim.push(colored(box(sx * 0.19, 0.5, -0.42, 0.08, 0.02, 0.03), 0x222222));
+        lights.push(colored(box(sx * 0.16, 0.95, 0.56, 0.06, 0.035, 0.035), 0xf4f2ea));
+        lights.push(colored(box(sx * 0.13, 0.86, -0.84, 0.06, 0.035, 0.035), 0xd8141c));
+      }
+      for (const dx of [-0.05, 0.05]) trim.push(colored(new THREE.CylinderGeometry(0.042, 0.042, 0.04, 10).rotateX(Math.PI / 2 - 0.5).translate(dx, 1.09, 0.56), dark));
+      trim.push(colored(new THREE.TorusGeometry(0.082, 0.01, 4, 14).translate(0, 0.98, 0.63), 0xb9bdc2));
+      hub(colored(new THREE.CylinderGeometry(0.135, 0.135, 0.006, 16).rotateZ(Math.PI / 2).translate(0.062, r, zf), 0xb9bdc2), r, zf);
+      trim.push(colored(box(0.075, r + 0.03, zf - 0.125, 0.035, 0.07, 0.05), 0x26282b));
+      hub(colored(new THREE.CylinderGeometry(0.1, 0.1, 0.006, 14).rotateZ(Math.PI / 2).translate(-0.085, r, zr), 0x4a4d52), r, zr);
+      trim.push(colored(tube([-0.085, 0.47, -0.08], [-0.085, r + 0.095, zr], 0.007, 4), 0x26282b));
+      trim.push(colored(tube([-0.085, 0.39, -0.08], [-0.085, r - 0.095, zr], 0.007, 4), 0x26282b));
+      for (let i = 0; i < 6; i++) trim.push(colored(box(0, 0.6 + i * 0.03, 0.05, 0.31, 0.01, 0.22, 0.12), 0x7c8086));
+      trim.push(colored(tube([0.09, 0.66, 0.2], [0.13, 0.4, 0.14], 0.02, 6), 0xb9bdc2));
+      trim.push(colored(tube([0.13, 0.4, 0.14], [0.15, 0.42, -0.06], 0.02, 6), 0xb9bdc2));
+      trim.push(colored(box(0, 0.76, -0.9, 0.19, 0.11, 0.01, 0.2), 0xe9e4c8));
+      trim.push(colored(box(0, 0.83, -0.86, 0.1, 0.02, 0.14, 0.35), dark));
+      trim.push(colored(tube([-0.12, 0.34, -0.02], [-0.24, 0.04, -0.14], 0.011, 4), 0x3a3c40));
+    }
   } else {
     // Bicycles. 또롱이 (Seoul public bike): step-through frame, front basket, green
     // fenders and chain guard, smaller 24-inch wheels; a plain diamond-frame bike otherwise.
