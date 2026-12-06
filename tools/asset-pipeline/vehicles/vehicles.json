@@ -36,6 +36,18 @@
       "title": "City Bus",
       "author": "PolyLabs",
       "front": "+x"
+    },
+    "xride": {
+      "uid": "5095da65fa3845378fb2281e690ac801",
+      "title": "Yamaha X Ride by Custom World",
+      "author": "stanleyfebriyanto",
+      "front": "+x"
+    },
+    "moto03": {
+      "uid": "18318634820b4fc2950d125788519f4d",
+      "title": "Motorbike 03 Export",
+      "author": "rogerhn",
+      "front": "+x"
     }
   },
   "types": {
@@ -67,12 +79,100 @@
       "tyre": "wheel_rubber",
       "metal": "chrome|mirror",
       "dropBoxes": [
-        { "mat": "^chrome$", "min": [-10, 70, 219], "max": [10, 90, 224] },
-        { "mat": "^black_plastic$", "min": [-12.5, 75, 214], "max": [12.5, 88, 222] },
-        { "mat": "^chrome$", "min": [-8, 105, -226], "max": [8, 120, -223] },
-        { "mat": "^varnish$", "min": [-12.5, 105, -224.5], "max": [12.5, 119, -222.8], "flat": [2, -223.2, [0, 0.25, -0.97]] }
+        {
+          "mat": "^chrome$",
+          "min": [
+            -10,
+            70,
+            219
+          ],
+          "max": [
+            10,
+            90,
+            224
+          ]
+        },
+        {
+          "mat": "^black_plastic$",
+          "min": [
+            -12.5,
+            75,
+            214
+          ],
+          "max": [
+            12.5,
+            88,
+            222
+          ]
+        },
+        {
+          "mat": "^chrome$",
+          "min": [
+            -8,
+            105,
+            -226
+          ],
+          "max": [
+            8,
+            120,
+            -223
+          ]
+        },
+        {
+          "mat": "^varnish$",
+          "min": [
+            -12.5,
+            105,
+            -224.5
+          ],
+          "max": [
+            12.5,
+            119,
+            -222.8
+          ],
+          "flat": [
+            2,
+            -223.2,
+            [
+              0,
+              0.25,
+              -0.97
+            ]
+          ]
+        }
       ],
-      "fill": [{ "mat": "^black_plastic$", "quad": [[-14, 73, 217], [14, 73, 217], [14, 91, 217], [-14, 91, 217]], "normal": [0, 0, 1] }]
+      "fill": [
+        {
+          "mat": "^black_plastic$",
+          "quad": [
+            [
+              -14,
+              73,
+              217
+            ],
+            [
+              14,
+              73,
+              217
+            ],
+            [
+              14,
+              91,
+              217
+            ],
+            [
+              -14,
+              91,
+              217
+            ]
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
     },
     "taxi": {
       "src": "sedan2010",
@@ -123,6 +223,22 @@
       "tyre": "tier",
       "metal": "glass_rim",
       "rimShade": 0.3
+    },
+    "scooter": {
+      "src": "xride",
+      "length": 1.92,
+      "two": true,
+      "paint": "^NO_PAINT$",
+      "wheelR": 0.27
+    },
+    "motorbike": {
+      "src": "moto03",
+      "length": 2.12,
+      "two": true,
+      "paint": "^NO_PAINT$",
+      "lights": "ve_motorcycle_lights",
+      "metal": "ve_motorcycle_(wheel|engine)",
+      "wheelR": 0.32
     }
   }
 }

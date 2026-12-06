@@ -261,8 +261,10 @@ function buildType(name, t, src, atlas, packed) {
   const ground = [];
   for (const tr of tris) for (let c = 0; c < 3; c++) if (tr.p[c * 3 + 1] < 0.03) ground.push([tr.p[c * 3], tr.p[c * 3 + 2]]);
   const clusters = [];
+  // Two-wheelers: one contact patch per wheel straddling x = 0 (clustered by z only).
+  const two = !!t.two;
   for (const [x, z] of ground) {
-    let cl = clusters.find((q) => Math.sign(q.x) === Math.sign(x) && Math.abs(q.z - z) < 0.6);
+    let cl = clusters.find((q) => (two || Math.sign(q.x) === Math.sign(x)) && Math.abs(q.z - z) < (two ? 0.35 : 0.6));
     if (!cl) clusters.push((cl = { x, z, n: 0, sx: 0, sz: 0, x0: x, x1: x, z0: z, z1: z }));
     cl.n++;
     cl.sx += x;
@@ -274,7 +276,9 @@ function buildType(name, t, src, atlas, packed) {
     cl.x = cl.sx / cl.n;
     cl.z = cl.sz / cl.n;
   }
-  const wheels = clusters.filter((c) => Math.abs(c.x) > 0.3).map((c) => {
+  // Two-wheelers: the two largest patches (a side stand touching the ground is a small one).
+  const picked = two ? clusters.sort((a, b) => b.n - a.n).slice(0, 2) : clusters.filter((c) => Math.abs(c.x) > 0.3);
+  const wheels = picked.map((c) => {
     let r = t.wheelR ?? 0.32;
     if (R.tyre) {
       let top = 0;
@@ -282,11 +286,12 @@ function buildType(name, t, src, atlas, packed) {
         if (!R.tyre.test(mats[tr.mi]?.getName() ?? '')) continue;
         for (let k = 0; k < 3; k++) {
           const [x, y, z] = tr.p.slice(k * 3, k * 3 + 3);
-          if (Math.sign(x) === Math.sign(c.x) && Math.abs(z - c.z) < 0.7) top = Math.max(top, y);
+          if ((two || Math.sign(x) === Math.sign(c.x)) && Math.abs(z - c.z) < (two ? 0.45 : 0.7)) top = Math.max(top, y);
         }
       }
       if (top > 0.3) r = top / 2;
     }
+    if (two) return { x0: -0.09, x1: 0.09, y: r, z: (c.z0 + c.z1) / 2, r };
     return { x0: Math.min(c.x0, c.x1) - 0.04, x1: Math.max(c.x0, c.x1) + 0.04, y: r, z: (c.z0 + c.z1) / 2, r };
   });
   // Widen each wheel's x band to the tyre width seen in its cylinder.

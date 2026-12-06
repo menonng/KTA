@@ -9,3 +9,5 @@ textures packed into one atlas per model, triangle count reduced, taxi roof sign
 - "Generic SUV - Low poly model" by DanielZhabotinsky - https://sketchfab.com/3d-models/2866efdfa943484391ef8313768e074d - CC BY 4.0
 - "Hyundai - Pother II (Bongo III)" by yunho98 - https://sketchfab.com/3d-models/3869c5bc8dff40ad97ee165ba31e0ee1 - CC BY 4.0
 - "City Bus" by PolyLabs - https://sketchfab.com/3d-models/dd99ebfc07e54d4fa674fd07b4bbef92 - CC BY 4.0
+- "Yamaha X Ride by Custom World" by stanleyfebriyanto - https://sketchfab.com/3d-models/5095da65fa3845378fb2281e690ac801 - CC BY 4.0
+- "Motorbike 03 Export" by rogerhn - https://sketchfab.com/3d-models/18318634820b4fc2950d125788519f4d - CC BY 4.0
