@@ -11,9 +11,11 @@
 | [94778](https://freesound.org/s/94778/) | Punch_1-2.wav by taylorsyoung@gmail.com |
 | [119455](https://freesound.org/s/119455/) | Motorbike Idling.wav by lmbubec |
 | [128160](https://freesound.org/s/128160/) | Diesel Truck Idling Front.wav by ibirdfilm |
+| [144510](https://freesound.org/s/144510/) | Door Knock - with urgency.wav by FreqMan |
 | [151624](https://freesound.org/s/151624/) | Clank Car Crash Collision by qubodup |
 | [154850](https://freesound.org/s/154850/) | train subway departing.wav by pawsound |
 | [159753](https://freesound.org/s/159753/) | MISC_Police_Siren_Wailer_Static_001.wav by conleec |
+| [165910](https://freesound.org/s/165910/) | Explosion 2.wav by Deganoth |
 | [177863](https://freesound.org/s/177863/) | Clean Revolver Reload by Dredile |
 | [182474](https://freesound.org/s/182474/) | car horn.wav by keweldog |
 | [187678](https://freesound.org/s/187678/) | Helicopter Loop.flac by qubodup |
@@ -31,8 +33,10 @@
 | [274481](https://freesound.org/s/274481/) | bike-wheel-free-looped.flac by yurkobb |
 | [275443](https://freesound.org/s/275443/) | Pneumatic door close 1.WAV by Sandermotions |
 | [276600](https://freesound.org/s/276600/) | body_hit.wav by insanity54 |
+| [318973](https://freesound.org/s/318973/) | Shotgun - Fire.wav by AbuNijmeh |
 | [319258](https://freesound.org/s/319258/) | woman screaming of fear .wav by The_Sound_Side |
 | [334219](https://freesound.org/s/334219/) | Clothes Rustling 1 by WasabiWielder |
+| [336011](https://freesound.org/s/336011/) | Sharp Explosion 4 (of 5) by Rudmer_Rotteveel |
 | [338260](https://freesound.org/s/338260/) | Money Bag by PhilSavlem |
 | [342230](https://freesound.org/s/342230/) | Hurt 2 - (Male) by Christopherderp |
 | [362335](https://freesound.org/s/362335/) | Ow.wav by balloonhead |
@@ -42,7 +46,9 @@
 | [389590](https://freesound.org/s/389590/) | Swing Woosh by Jofae |
 | [395331](https://freesound.org/s/395331/) | Body falling on the ground 1 by ihitokage |
 | [400183](https://freesound.org/s/400183/) | Girl Screaming_01.wav by tomattka |
+| [418431](https://freesound.org/s/418431/) | FNP90 burst.mp3 by CraftyIndividual |
 | [430992](https://freesound.org/s/430992/) | train, int, commuter, EN57AKM, idle at station, pneumatic door open, close, warning beeps.wav by be_a_hero_not_a_patriot |
+| [433858](https://freesound.org/s/433858/) | Rifle Gun Shot 01.wav by LilMati |
 | [448131](https://freesound.org/s/448131/) | Vespa by derjuli |
 | [459964](https://freesound.org/s/459964/) | Footsteps on concrete by florianreichelt |
 | [464489](https://freesound.org/s/464489/) | Feet Landing On Ground by elynch0901 |

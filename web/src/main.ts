@@ -17,7 +17,10 @@ import { Audio } from './audio/audio';
 import { Phone } from './phone/phone';
 import { GajiMarket } from './phone/gajimarket';
 import { HeldWeapon } from './render/handgun';
-import { ITEM_NAMES, type ItemId } from './play/arsenal';
+import { BlackMarket, findSites } from './render/blackmarket';
+import { Blasts } from './render/explosion';
+import { ShopPanel } from './hud/shopPanel';
+import { ITEM_NAMES, WEAPONS, type ItemId } from './play/arsenal';
 import { Post } from './render/post';
 import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails } from './render/props';
@@ -284,6 +287,34 @@ async function boot() {
   };
   const mmData = { buildings: game.minimap_buildings(), roads: game.minimap_roads(), entrances };
   hud.setMinimap(mmData);
+  // Underground black markets: one door per 동, all leading to the same basement.
+  const bm = new BlackMarket(scene, game, findSites(game, mmData.buildings, traffic.lanes, entrances));
+  hud.setMarkets(bm.sites);
+  const blasts = new Blasts(scene);
+  bm.onMove = (dir, x, z, yaw) => {
+    game.spawn(x, z);
+    game.place_player(x, z, yaw, 0);
+    input.yaw = yaw + Math.PI;
+    play.sheltered = dir === 'in';
+    renderer.shadowMap.needsUpdate = true;
+    audio.event('bmDoor');
+    if (dir === 'in') {
+      const d = audio.voice.say('dealer_hi', { delay: 0.9, vol: 0.8, lp: 7000 });
+      audio.voice.say('hero_shop', { delay: 1.3 + d, vol: 0.75 });
+    }
+  };
+  const shop = new ShopPanel({
+    money: () => play.money,
+    owned: () => play.arsenal.owned,
+    rounds: (w) => (play.arsenal.loaded[w] ?? 0) + (play.arsenal.reserve[w] ?? 0),
+    armor: () => play.armor,
+    buy: (b) => play.buy(b),
+    onResult: (ok) => audio.voice.say(ok ? 'dealer_buy' : 'dealer_poor', { vol: 0.8, lp: 7000 }),
+  });
+  shop.onToggle = (open) => {
+    input.enabled = !open;
+    if (open && document.pointerLockElement) document.exitPointerLock();
+  };
   // Full map (M, or click the minimap).
   const wmap = new WorldMap(document.getElementById('hud')!);
   wmap.setPlaces(manifest.regions.map((r) => ({ name: r.name, lat: r.center[0], lon: r.center[1], state: r.state })));
@@ -362,8 +393,8 @@ async function boot() {
   const menuHtml = () => {
     const a = play.arsenal;
     const wl = a.owned.map((w) => {
-      const sp = { fist: '주먹', stungun: '전기충격기', gasgun: '가스총', revolver: '38구경 리볼버' }[w];
-      const rounds = w === 'gasgun' || w === 'revolver' ? ` ${a.loaded[w] ?? 0} / ${a.reserve[w] ?? 0}` : '';
+      const sp = WEAPONS[w].name;
+      const rounds = w === 'c4' ? ` ${a.c4}개` : WEAPONS[w].mag ? ` ${a.loaded[w] ?? 0} / ${a.reserve[w] ?? 0}` : '';
       return `<li${w === a.cur ? ' class="cur"' : ''}>${sp}${rounds}</li>`;
     });
     const il = ITEMS.map((it, i) => `<li><kbd>${i + 1}</kbd> ${ITEM_NAMES[it]} × ${a.items[it] ?? 0}</li>`);
@@ -400,7 +431,7 @@ async function boot() {
   const hintText = () => {
     const k = (id: string) => keyName(keyOf(ACTIONS.find((a) => a.id === id)!));
     return (
-      `도보: ${k('fwd')}${k('left')}${k('back')}${k('right')} 이동 · ${k('sprint')} 전력질주 · ${k('jump')} 점프 · ${k('roll')} 구르기 · 좌클릭 공격/사격 · 우클릭 조준 · 휠/${k('weapon')} 무기 · ${k('reload')} 재장전 · ${k('use')} 상호작용 · ${k('snatch')} 들고 튀기 · ${k('enter')} 차 타기` +
+      `도보: ${k('fwd')}${k('left')}${k('back')}${k('right')} 이동 · ${k('sprint')} 전력질주 · ${k('jump')} 점프 · ${k('roll')} 구르기 · 좌클릭 공격/사격 · 우클릭 조준 · 휠/${k('weapon')} 무기 · ${k('reload')} 재장전 · ${k('use')} 상호작용 · ${k('snatch')} 들고 튀기 · ${k('enter')} 차 타기 · ${k('detonate')} C4 기폭` +
       ` &nbsp;|&nbsp; 차량: ${k('gas')}/${k('brake')} 가속·브레이크 · ${k('handbrake')} 핸드브레이크 · ${k('horn')} 경적 · ${k('radio')} 라디오 · ${k('exit')} 내리기` +
       ` &nbsp;|&nbsp; ${k('lookBack')} 뒤돌아보기 · ${k('camera')} 카메라 · ${k('phone')} 휴대폰 · ${k('bag')} 소지품 · ${k('map')} 지도 · Esc 설정`
     );
@@ -409,6 +440,10 @@ async function boot() {
   applyHint();
   onSettings(applyHint);
   input.onKey = (code) => {
+    if (shop.open) {
+      if (code === 'Escape' || code === 'KeyE') shop.toggle(false);
+      return;
+    }
     if (code === 'F10' || (code === 'Escape' && (opts.open || (!phone.open && !wmap.open)))) return opts.toggle();
     const free = play.state === 'play' && !phone.open && !wmap.open;
     const onFoot = !play.driving && free;
@@ -432,7 +467,17 @@ async function boot() {
       hud.toast(audio.muted ? '소리 끔' : '소리 켬', 1200);
     }
     // E: interact (pay a seller, take a downed officer's gun); in a car the horn (held, below).
-    if (code === 'KeyE' && onFoot) {
+    if (code === 'KeyX' && free) play.detonate();
+    if (code === 'KeyE' && onFoot && bm.near) {
+      const r = bm.key(play.stars);
+      if (r === 'shop') shop.toggle(true);
+      else if (r === 'enter') audio.event('knock');
+      else if (r === 'exit') audio.voice.say('dealer_bye', { vol: 0.75, lp: 7000 });
+      else if (r === 'refused') {
+        audio.event('knock');
+        hud.toast('안에서 대답이 없습니다 · 수배 중에는 열어 주지 않습니다', 2400);
+      }
+    } else if (code === 'KeyE' && onFoot) {
       if (play.lootable()) play.loot();
       else if (market.key('KeyE')) audio.event('cash');
     }
@@ -455,7 +500,7 @@ async function boot() {
   // hero to the crosshair first, as aiming does.
   const aimDir = new THREE.Vector3();
   const fire = () => {
-    if (play.driving || play.state !== 'play' || phone.open || wmap.open) return;
+    if (play.driving || play.state !== 'play' || phone.open || wmap.open || shop.open || bm.busy) return;
     const spec = play.arsenal.spec;
     const face = input.mouseR || spec.ranged ? input.yaw + Math.PI : pv[3];
     if (face !== pv[3]) game.place_player(pv[0], pv[2], face, pv[4]);
@@ -796,7 +841,7 @@ async function boot() {
     movingCars: () => traffic.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t, v: c.v })),
     signList: () => signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw, v: g.vertical, st: atlas.signs[g.label]?.st })),
   };
-  Object.assign(api, { scene, game });
+  Object.assign(api, { scene, game, bm, play, shop });
   (window as unknown as { __kta: typeof api }).__kta = api;
 
   function collectStats() {
@@ -882,10 +927,16 @@ async function boot() {
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
     const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = play.stunT > 0 || aiming || play.punchT >= 0 ? 0 : input.bits;
+    const bits = play.stunT > 0 || aiming || play.punchT >= 0 || bm.busy || shop.open ? 0 : input.bits;
+    // Automatic weapons keep firing while the button is held.
+    if (input.mouseL && play.arsenal.spec.auto) fire();
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
     if (glide) game.spawn(pv[0] + glide[0] * dt, pv[2] + glide[1] * dt);
     game.step(dt, bits, fx, fz);
+    {
+      const cl = bm.clamp(pv[0], pv[2]);
+      if (cl) game.place_player(cl[0], cl[1], pv[3], pv[4]);
+    }
     mark('step');
     // Sound: drain the game's events, then the continuous voices (engine, siren, steps, radio).
     for (const e of play.events) audio.event(e.k, e.v);
@@ -907,10 +958,10 @@ async function boot() {
       }
       audio.update(dt, {
         car: c ? { t: c.t, v: c.v, throttle: play.throttle, brake: play.brakeHeld, steer: play.steerIn, slip: (c as { slip?: number }).slip ?? 0 } : null,
-        onFoot: !c && play.state === 'play' ? { speed: pv[4], phase: people.heroPhase, under: game.underground() } : null,
+        onFoot: !c && play.state === 'play' ? { speed: pv[4], phase: people.heroPhase, under: game.underground() || !!bm.inside } : null,
         siren: play.stars > 0 ? siren : null,
         traffic: traffic.cars.length / 72,
-        under: game.underground(),
+        under: game.underground() || !!bm.inside,
         horn: !!c && input.held('KeyE'),
         heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
       });
@@ -962,6 +1013,9 @@ async function boot() {
     mark('env');
     // In the station: no sun or sky, cool white even light from the ceiling lines.
     const under = game.underground();
+    const inside = !!bm.inside;
+    // Streaming and traffic follow the door while the player is down in a black market.
+    const sx = bm.inside ? bm.inside.x : px, sz = bm.inside ? bm.inside.z : pz;
     // Down a street stair (still open to the sky) the station's light already takes over: the
     // flight is lit by its own fittings, not left in the night.
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
@@ -972,7 +1026,7 @@ async function boot() {
     const lampCones = scene.userData.lampCones as THREE.Object3D | undefined;
     if (lampCones) lampCones.visible = SURFACE.uWet.value > 0 && env.night.value > 0.05 && !under;
     {
-      const raining = env.weather === 'rain' && !under && py > -1;
+      const raining = env.weather === 'rain' && !under && !inside && py > -1;
       const kmh = play.car ? Math.abs(play.car.v) * 3.6 : 0;
       const speedMix = Math.min(1, Math.max(0, (kmh - 20) / 100));
       const target = raining ? (play.car ? 0.35 + 0.65 * speedMix : 0.22) : 0;
@@ -989,7 +1043,7 @@ async function boot() {
       if (k > 0) audio.event(e.k, k);
     }
     station.events.length = 0;
-    underK += ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
+    underK = inside ? 1 : underK + ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
       const k = underK;
       env.sun.intensity *= 1 - k;
@@ -998,6 +1052,14 @@ async function boot() {
       env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 1.5, k);
       scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.45, k);
     }
+    if (inside) {
+      // The basement: only its own tubes and bulb, a little murky bounce off the concrete.
+      env.sun.intensity = 0;
+      env.hemi.color.setRGB(0.22, 0.24, 0.18);
+      env.hemi.groundColor.setRGB(0.1, 0.08, 0.06);
+      env.hemi.intensity = 0.55;
+      scene.environmentIntensity = 0.12;
+    }
     fill.position.set(px + Math.sin(input.yaw) * 2.0, 3.2, pz + Math.cos(input.yaw) * 2.0);
     fill.intensity = env.night.value * 5;
     // A zero-intensity light still costs every lit pixel: drop it in daylight.
@@ -1005,18 +1067,23 @@ async function boot() {
     if (world.spill) world.spill.visible = fill.visible;
 
     market.update(dt, px, pz);
+    bm.update(dt, px, pz, now);
+    blasts.update(dt);
+    for (const b of play.blasts) blasts.spawn(b.x, b.y, b.z, b.r);
+    play.blasts.length = 0;
+    blasts.setCharges(play.charges, now);
     phone.setTime(hours);
     mark('light');
-    props.update(px, pz, dt);
+    props.update(sx, sz, dt);
     mark('props');
-    models.update(px, pz);
+    models.update(sx, sz);
     mark('models');
     models.setNight(env.night.value);
     signals.update(dt);
-    if (!noTraffic && !trafficFrozen) traffic.update(dt, px, pz, cv);
+    if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
     const drawn = [...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()];
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...play.walkers(), ...market.walkers()], camera);
+    people.addWalkers(dt, [...play.walkers(), ...market.walkers(), ...bm.walkers()], camera);
     people.addRiders(dt, riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf), camera);
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);
@@ -1031,7 +1098,7 @@ async function boot() {
         input.yaw += e * Math.min(1, dt * 2.2);
       }
       input.dist = (7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0)) * CAR_K[camStep];
-    } else if (!BENCH) input.dist = FOOT_DIST[camStep];
+    } else if (!BENCH) input.dist = FOOT_DIST[camStep] * (bm.inside ? 0.7 : 1);
     // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
     const lift = pc ? 0 : Math.max(0, moves.lift) * 0.6 + moves.bob - moves.kick;
     camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift + aimK * 0.12, pz);
@@ -1082,8 +1149,15 @@ async function boot() {
       camTarget.x += rx * k;
       camTarget.z += rz * k;
     }
+    bm.cameraClamp(camera.position, camTarget);
     camera.lookAt(camTarget);
     if (!pc && moves.camRoll) camera.rotateZ(moves.camRoll);
+    if (play.shake > 0.001) {
+      // Blasts and heavy guns: a short shudder of the view.
+      const k = play.shake * play.shake * 0.06;
+      camera.rotateX((Math.random() - 0.5) * k);
+      camera.rotateY((Math.random() - 0.5) * k);
+    }
 
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);
@@ -1091,7 +1165,8 @@ async function boot() {
     post.atmo.wet = env.surface.uWet.value;
     // At night the haze is lit only by the street, far dimmer than the glowing horizon in the sky LUT.
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
-    if (!under) precip.update(dt, camera.position, env.night.value);
+    if (!under && !inside) precip.update(dt, camera.position, env.night.value);
+    precip.group.visible = !inside;
     mark('camera');
     // Sun shadows: redrawn every Nth frame (every frame on 최상), and at once when the view swings
     // round or the player has moved on, so nothing new comes into view unshadowed.
@@ -1114,9 +1189,9 @@ async function boot() {
 
     if (now - lastHud > 100) {
       lastHud = now;
-      hud.update(hours, dayIndex, play.money, px, pz, pv[3], input.yaw);
+      hud.update(hours, dayIndex, play.money, sx, sz, pv[3], input.yaw);
       hud.setReticle(aimK > 0.5 && wspec.ranged);
-      hud.setWeapon(play.driving || play.state !== 'play' ? '' : play.arsenal.label() + (play.lootable() ? ' · E 총 빼앗기' : ''));
+      hud.setWeapon(play.driving || play.state !== 'play' ? '' : play.arsenal.label(play.charges.length) + (play.lootable() ? ' · E 총 빼앗기' : ''));
       if (menuOpen) hud.setMenu(menuHtml());
       if (debugOn) {
         const st = collectStats();

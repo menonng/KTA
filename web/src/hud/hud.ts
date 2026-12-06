@@ -176,6 +176,13 @@ export class Hud {
     (this.over.lastElementChild as HTMLElement).textContent = sub;
   }
 
+  /** Black-market doors (drawn as a small pistol mark on the minimap). */
+  private markets: { x: number; z: number }[] = [];
+  setMarkets(m: { x: number; z: number }[]) {
+    this.markets = m;
+    this.last.px = NaN;
+  }
+
   setMinimap(d: MinimapData) {
     const b = d.buildings;
     for (let i = 0; i < b.length; ) {
@@ -277,6 +284,26 @@ export class Hud {
       c.fill();
     }
     c.restore();
+    // Black markets within the minimap's 110 m: a dark disc with a pistol silhouette, upright.
+    for (const m of this.markets) {
+      const dx = m.x - px, dz = m.z - pz;
+      if (dx * dx + dz * dz > 105 * 105) continue;
+      const cs = Math.cos(rot), sn = Math.sin(rot);
+      const sx = W / 2 + (dx * cs - dz * sn) * scale, sy = W / 2 + (dx * sn + dz * cs) * scale;
+      c.save();
+      c.translate(sx, sy);
+      c.beginPath();
+      c.arc(0, 0, 9, 0, Math.PI * 2);
+      c.fillStyle = '#2a211a';
+      c.fill();
+      c.lineWidth = 1.5;
+      c.strokeStyle = '#c98a4b';
+      c.stroke();
+      c.fillStyle = '#efe2cc';
+      c.fillRect(-5, -3.5, 10, 3);
+      c.fillRect(-4.5, -1, 3, 5);
+      c.restore();
+    }
     if (this.wp) {
       // Pin in screen space; clamped to the rim when outside the 110 m circle.
       const dx = this.wp.x - px, dz = this.wp.z - pz;

@@ -253,9 +253,40 @@ export class Audio {
         this.play(pick(['gun_far', 'gun_far2']), { vol: v ? 0.9 : 0.7, rate: r() });
         break;
       case 'pshot':
-        // The player's .38, close: the dry crack, then the tail rolling off the buildings.
-        this.play('gun', { vol: 1, rate: r() });
-        this.play('gun_tail', { vol: 0.35, delay: 0.02, lp: 2500 });
+        // The player's gun, close: the crack (by weapon class), then the tail rolling off the buildings.
+        if (v === 1) {
+          this.play('smg', { vol: 0.8, rate: r() });
+          if (Math.random() < 0.3) this.play('gun_tail', { vol: 0.2, delay: 0.02, lp: 2200 });
+        } else if (v === 2) {
+          this.play('shotgun', { vol: 1, rate: r() });
+          this.play('gun_tail', { vol: 0.45, delay: 0.03, lp: 1800, rate: 0.85 });
+        } else if (v === 3) {
+          this.play('rifle', { vol: 0.95, rate: r() });
+          this.play('gun_tail', { vol: 0.3, delay: 0.02, lp: 2600 });
+        } else {
+          this.play('gun', { vol: 1, rate: r() });
+          this.play('gun_tail', { vol: 0.35, delay: 0.02, lp: 2500 });
+        }
+        break;
+      case 'boom':
+        // A blast: the sharp crack close by, the long rumble always (muffled with distance).
+        if (v > 0.5) this.play('boom_near', { vol: v, rate: 0.9 + Math.random() * 0.1 });
+        this.play('boom', { vol: 0.5 + 0.5 * v, lp: 1200 + 9000 * v, rate: 0.92 + Math.random() * 0.08 });
+        break;
+      case 'c4place':
+        this.play('velcro', { vol: 0.5, rate: 1.2 });
+        this.play('land2', { vol: 0.25, delay: 0.15, rate: 1.4 });
+        break;
+      case 'c4beep':
+        this.play('dry', { vol: 0.7, rate: 1.3 });
+        break;
+      case 'knock':
+        this.play('knock', { vol: 0.8 });
+        break;
+      case 'bmDoor':
+        // A heavy steel door: the car door recordings slowed right down.
+        this.play('door_open', { vol: 0.7, rate: 0.62 });
+        this.play('door_close', { vol: 0.9, delay: 0.55, rate: 0.6 });
         break;
       case 'gas':
         this.play('dry', { vol: 0.8 });

@@ -104,6 +104,7 @@ export const ACTIONS: Action[] = [
   { id: 'snatch', label: '들고 튀기', mode: 'foot', code: 'KeyG' },
   { id: 'weapon', label: '무기 바꾸기', mode: 'foot', code: 'Tab' },
   { id: 'enter', label: '탈것 타기', mode: 'foot', code: 'KeyF' },
+  { id: 'detonate', label: 'C4 기폭', mode: 'any', code: 'KeyX' },
   { id: 'gas', label: '가속', mode: 'car', code: 'KeyW' },
   { id: 'brake', label: '브레이크 · 후진', mode: 'car', code: 'KeyS' },
   { id: 'steerL', label: '좌회전', mode: 'car', code: 'KeyA' },

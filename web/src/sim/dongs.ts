@@ -3,7 +3,7 @@
 // street scale, and enough for place names on the HUD and in apps.
 
 /** [name, x, z] — centroids from lat/lon (x = Δlon·88 200, z = −Δlat·110 950). */
-const DONGS: [string, number, number][] = [
+export const DONGS: [string, number, number][] = [
   ['서교동', -485, 475],
   ['서교동', -560, 60],
   ['동교동', -40, -300],

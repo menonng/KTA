@@ -66,6 +66,17 @@ export class Voice {
     return g && g.length ? pick(g) : null;
   }
 
+  /** Say a line from `group` now (the black-market dealer, the hero at the counter). Returns its length. */
+  say(group: string, o: { vol?: number; delay?: number; lp?: number } = {}) {
+    if (!this.enabled) return 0;
+    const n = this.line(group);
+    if (!n) return 0;
+    const now = performance.now() / 1000;
+    const len = this.play(n, { vol: o.vol ?? 0.85, delay: o.delay ?? 0, lp: o.lp });
+    if (group.startsWith('hero')) this.heroBusy = now + (o.delay ?? 0) + len;
+    return len;
+  }
+
   event(k: string, v = 0) {
     if (!this.enabled) return;
     const now = performance.now() / 1000;

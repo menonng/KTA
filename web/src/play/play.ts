@@ -23,7 +23,7 @@ import { STATIONS_PLACED } from '../render/bikes';
 import { PoliceGear } from '../render/policegear';
 import { CarDoor, hasDoor } from '../render/doorfx';
 import { addDamage, HARD } from '../render/damage';
-import { Arsenal, WEAPONS, ITEM_NAMES, type Goods, type ItemId } from './arsenal';
+import { Arsenal, WEAPONS, ITEM_NAMES, BM_PRICES, AMMO_BOX, type Goods, type ItemId, type WeaponId } from './arsenal';
 
 type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number; vx?: number; vz?: number; w?: number; vf?: number; slip?: number; wreckT?: number };
 /** A police officer on foot, from car `car` (its door at side `side`). */
@@ -135,6 +135,14 @@ export class Play {
 
   /** Body armour 0..100 (방탄복): soaks most of a live round and some of a baton. */
   armor = 0;
+  /** C4 charges set and waiting for the detonator. */
+  charges: { x: number; y: number; z: number; yaw: number }[] = [];
+  /** Explosions this frame, for the renderer (drained by main). */
+  blasts: { x: number; y: number; z: number; r: number }[] = [];
+  /** Camera shake 0..1 (decays). */
+  shake = 0;
+  /** Inside a black market: no weapons, no police. */
+  sheltered = false;
   /** Tased: on the ground, unable to move, for this long (s). */
   stunT = 0;
   /** Police helicopter from four stars: position, heading, orbit angle. */
@@ -229,6 +237,23 @@ export class Play {
     const { game, people, hud } = this.d;
     const pv = this.pv;
     const px = pv[0], py = pv[1], pz = pv[2];
+    if (this.sheltered) {
+      this.atkCd = 1;
+      hud.toast('여기서는 무기를 꺼내지 않는 게 좋겠습니다', 1600);
+      return;
+    }
+    if (w === 'c4') {
+      // Set a brick at the hero's feet, a little ahead.
+      this.atkCd = spec.cd;
+      if (ars.c4 <= 0) return hud.toast('C4가 없습니다', 1200);
+      if (this.charges.length >= 5) return hud.toast('한 번에 5개까지 설치할 수 있습니다', 1400);
+      ars.reserve.c4 = ars.c4 - 1;
+      const x = px + Math.sin(face) * 0.45, z = pz + Math.cos(face) * 0.45;
+      this.charges.push({ x, y: game.ground_y(x, z), z, yaw: face });
+      this.events.push({ k: 'c4place' });
+      hud.toast(`C4 설치 · ${this.charges.length}개 대기 · X 기폭`, 1600);
+      return;
+    }
     if (!spec.ranged) {
       // Melee: everyone within reach in a 70° cone ahead.
       this.atkCd = spec.cd;
@@ -268,9 +293,34 @@ export class Play {
       return;
     }
     this.atkCd = spec.cd;
-    const d = ray ? ray.d.clone() : new THREE.Vector3(Math.sin(face), 0, Math.cos(face));
+    const aim = ray ? ray.d.clone() : new THREE.Vector3(Math.sin(face), 0, Math.cos(face));
     const hand = new THREE.Vector3(px + Math.sin(face) * 0.6 - Math.cos(face) * 0.06, py + 1.38, pz + Math.cos(face) * 0.6 + Math.sin(face) * 0.06);
     const o = ray ? ray.o : hand;
+    const gas = w === 'gasgun';
+    let anyHit = false;
+    // Each pellet (one for most guns) scatters inside the weapon's cone.
+    for (let p = 0, np = spec.pellets ?? 1; p < np; p++) {
+      const d = aim.clone();
+      const sp = spec.spread ?? 0;
+      if (sp > 0) {
+        const r = sp * Math.sqrt(Math.random()), a = Math.random() * Math.PI * 2;
+        const side = new THREE.Vector3(d.z, 0, -d.x).normalize();
+        const up = side.clone().cross(d).normalize();
+        d.addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+      }
+      anyHit = this.shootRay(o, d, hand, spec, face, gas, p === 0) || anyHit;
+    }
+    this.events.push({ k: gas ? 'gas' : 'pshot', v: spec.snd ?? 0 });
+    this.shake = Math.max(this.shake, [0.05, 0.04, 0.16, 0.07][spec.snd ?? 0] ?? 0.05);
+    // A gunshot in a Korean street: everyone hears it.
+    if (!gas) this.crime(Math.max(1, 3 - this.stars), '총기 발포');
+    else if (anyHit) this.crime(1, '가스총 사용');
+  }
+
+  /** One round (or pellet) along `d` from `o`; returns true if it hit someone. */
+  private shootRay(o: THREE.Vector3, d: THREE.Vector3, hand: THREE.Vector3, spec: (typeof WEAPONS)[WeaponId], face: number, gas: boolean, tracer: boolean) {
+    const { game, people } = this.d;
+    const px = this.pv[0], py = this.pv[1], pz = this.pv[2];
     // Nearest body along the ray (a 0.45 m wide target from the knees to the head), in range and
     // not behind a wall.
     let best = spec.range;
@@ -309,9 +359,7 @@ export class Play {
       const far = o.clone().add(d.clone().multiplyScalar(spec.range));
       end = hand.clone().lerp(far, game.camera_clear(hand.x, hand.y, hand.z, far.x, far.y, far.z));
     }
-    const gas = w === 'gasgun';
-    if (!gas) this.gear.shot(hand, end, !target);
-    this.events.push({ k: gas ? 'gas' : 'pshot' });
+    if (!gas && (tracer || target)) this.gear.shot(hand, end, !target);
     if (target?.k === 'officer') this.hitOfficer(target.o, spec.dmg, spec.stun, face);
     else if (target?.k === 'fled') {
       target.f.down = true;
@@ -321,9 +369,24 @@ export class Play {
       people.knockDown(target.i, this.cv[k], this.crowdY[target.i] ?? py, this.cv[k + 1], face + Math.PI / 2);
       game.knock_pedestrian(target.i);
     }
-    // A gunshot in a Korean street: everyone hears it.
-    if (!gas) this.crime(Math.max(1, 3 - this.stars), '총기 발포');
-    else if (target) this.crime(1, '가스총 사용');
+    // Rounds that reach a car dent it a little and may shatter glass.
+    if (!gas && !target) this.bulletCar(o, d, Math.min(spec.range, o.distanceTo(end) + 0.5));
+    return target !== null;
+  }
+
+  /** A round along a ray: the first vehicle it passes through takes a small dent where it struck. */
+  private bulletCar(o: THREE.Vector3, d: THREE.Vector3, len: number) {
+    let best: { c: CarInst; t: number } | null = null;
+    for (const c of [...this.d.traffic.cars, ...this.solids()]) {
+      const tx = c.x - o.x, tz = c.z - o.z;
+      const t = tx * d.x + tz * d.z;
+      if (t < 0 || t > len || (best && t > best.t)) continue;
+      const hx = o.x + d.x * t - c.x, hz = o.z + d.z * t - c.z;
+      const h = CAR_HALF[c.t];
+      const [lx, lz] = local(c, c.x + hx, c.z + hz);
+      if (Math.abs(lx) < h[0] && Math.abs(lz) < h[1] && o.y + d.y * t < 1.8) best = { c, t };
+    }
+    if (best) addDamage(best.c, CAR_HALF[best.c.t], o.x + d.x * best.t, o.z + d.z * best.t, 5.5, 0.6);
   }
 
   private hitOfficer(o: Officer, dmg: number, stun: number, from: number) {
@@ -336,6 +399,99 @@ export class Play {
     }
     o.down = (o.downT ?? 0) > 0 || (o.stun ?? 0) > 0;
     this.crime(o.downT ? 2 : 1, o.downT ? '경찰관 제압' : '공무집행방해');
+  }
+
+  /** Detonator: every charge set goes off, nearest first (a short ripple). Returns how many. */
+  detonate(): number {
+    if (!this.charges.length || this.state !== 'play') return 0;
+    const n = this.charges.length;
+    for (const c of this.charges.splice(0)) this.explode(c.x, c.y, c.z, 1);
+    this.events.push({ k: 'c4beep' });
+    if (!this.arsenal.c4 && this.arsenal.cur === 'c4') this.arsenal.cycle(1);
+    return n;
+  }
+
+  /**
+   * A blast at (x, y, z), `k` = strength (1: a brick of C4). Vehicles within 10 m are crushed on
+   * the side facing it and thrown; people within 13 m are knocked flat; the player within 8 m is
+   * hurt (armour soaks a third). Heard across the district: three stars.
+   */
+  explode(x: number, y: number, z: number, k = 1) {
+    const { game, people, traffic } = this.d;
+    const R = 10 * k;
+    this.blasts.push({ x, y, z, r: R });
+    const px = this.pv[0], py = this.pv[1], pz = this.pv[2];
+    const dp = Math.hypot(px - x, py - y, pz - z);
+    this.shake = Math.max(this.shake, Math.min(1, 1.6 - dp / 40));
+    this.events.push({ k: 'boom', v: Math.max(0.15, Math.min(1, 1.3 - dp / 120)) });
+    // Vehicles: crush and fling (traffic leaves its lane as a wreck).
+    for (const c of [...traffic.cars, ...this.solids(), ...(this.car ? [this.car] : [])]) {
+      const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz);
+      if (d > R) continue;
+      const f = 1 - d / R;
+      const h = CAR_HALF[c.t];
+      // The contact point: where the blast meets the body (pulled onto its outline).
+      const tx = x + (dx / (d || 1)) * Math.max(0, d - Math.min(h[0], h[1])), tz = z + (dz / (d || 1)) * Math.max(0, d - Math.min(h[0], h[1]));
+      addDamage(c, h, tx, tz, 8 + 34 * f, HARD.wall * 1.2);
+      const m = c === this.car ? (c as Car) : this.wreck(c);
+      if (m.vx === undefined) this.body(m);
+      const push = (14 * f * f * 1500) / MASS[c.t];
+      m.vx = (m.vx ?? 0) + (dx / (d || 1)) * push;
+      m.vz = (m.vz ?? 0) + (dz / (d || 1)) * push;
+      m.w = (m.w ?? 0) + (Math.random() - 0.5) * 3 * f;
+      if (m === this.car) {
+        this.sync(m);
+        this.damage(70 * f * f, 0.33);
+      }
+    }
+    // People: everyone near is thrown flat.
+    for (const o of this.officers) {
+      if (Math.hypot(o.x - x, o.z - z) > R * 1.1) continue;
+      o.hp = 0;
+      o.downT = 60;
+      o.down = true;
+    }
+    for (const f of this.fled) if (Math.hypot(f.x - x, f.z - z) < R * 1.2) (f.down = true), (f.v = 0);
+    for (let i = 0, j = 0; j < this.cv.length; i++, j += 4) {
+      const dx = this.cv[j] - x, dz = this.cv[j + 1] - z;
+      if (dx * dx + dz * dz > (R * 1.3) ** 2) continue;
+      people.knockDown(i, this.cv[j], this.crowdY[i] ?? py, this.cv[j + 1], Math.atan2(dx, dz) + Math.PI / 2);
+      game.knock_pedestrian(i);
+    }
+    if (!this.car && dp < R * 0.8) {
+      const f = 1 - dp / (R * 0.8);
+      this.damage(130 * f * f, 0.33);
+      this.stunT = Math.max(this.stunT, 0.8 + 1.6 * f);
+      this.events.push({ k: 'hitByCar' });
+    }
+    if (!this.sheltered) this.crime(Math.max(1, 3 - this.stars), '폭발물 사용');
+  }
+
+  /** A black-market purchase. Returns the dealer's toast line, or null when the money is short. */
+  buy(what: 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'c4' | 'vest' | `ammo:${WeaponId}`): string | null {
+    const a = this.arsenal;
+    const price = what.startsWith('ammo:') ? BM_PRICES.ammo[what.slice(5) as WeaponId] ?? 0 : BM_PRICES[what as 'c4'];
+    if (this.money < price) return null;
+    this.money -= price;
+    this.events.push({ k: 'cash' });
+    if (what === 'vest') {
+      this.armor = 100;
+      this.events.push({ k: 'armor' });
+      return '방탄복 착용 · 방어 100';
+    }
+    if (what === 'c4') {
+      a.give('c4', 1);
+      return `C4 폭약 1개 · 지금 ${a.c4}개 (좌클릭 설치, X 기폭)`;
+    }
+    if (what.startsWith('ammo:')) {
+      const w = what.slice(5) as WeaponId;
+      a.reserve[w] = (a.reserve[w] ?? 0) + (AMMO_BOX[w] ?? 0);
+      return `${WEAPONS[w].name} 탄약 ${AMMO_BOX[w]}발`;
+    }
+    const w = what as WeaponId;
+    const had = a.owned.includes(w);
+    a.give(w, WEAPONS[w].mag * 2);
+    return had ? `${WEAPONS[w].name} 탄창 두 개분 추가` : `${WEAPONS[w].name} · ${WEAPONS[w].mag * 2}발${WEAPONS[w].auto ? ' (좌클릭 누르고 있으면 연사)' : ''}`;
   }
 
   /** R: reload the gun in hand. */
@@ -399,7 +555,7 @@ export class Play {
         this.crime(3, '상자에 GPS 추적기가 들어 있었습니다');
         return '상자 안에 경찰 GPS 추적기가... 함정이었습니다';
       }
-      case 'fist':
+      default:
         return '';
     }
   }
@@ -1087,6 +1243,7 @@ export class Play {
     this.crowdY = crowdY;
     this.atkCd -= dt;
     this.arsenal.update(dt);
+    this.shake = Math.max(0, this.shake - dt * 1.8);
     if (this.punchT >= 0) {
       this.punchT += dt;
       if (this.punchT > 0.6) this.punchT = -1;

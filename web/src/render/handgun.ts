@@ -3,6 +3,7 @@
 // hands while aiming, at the right hip otherwise. Every part carries its own texture.
 import * as THREE from 'three';
 import { detail } from './detail';
+import { bmMaterial, canvasTexture } from './bmtex';
 import type { WeaponId } from '../play/arsenal';
 
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
@@ -76,14 +77,100 @@ const cyl = (r: number, l: number, x: number, y: number, z: number, m: THREE.Mat
   return me;
 };
 
+/** Materials shared by every gun model (hand and the black-market rack). */
+let MATS: Record<string, THREE.Material> | null = null;
+function mats() {
+  if (MATS) return MATS;
+  const steel = detail(new THREE.MeshStandardMaterial({ map: steelTex(), roughness: 0.3, metalness: 0.85 }), { kind: 'paint', scale: 8, amount: 0.6 });
+  // Parkerised / blackened steel on a worn-plate photo: scratches and edge wear come from the image.
+  const black = bmMaterial('metal_plate', 0.5, 0.5, 0x2e3034, { metalness: 0.75, roughness: 0.9 });
+  const wood = bmMaterial('old_planks_02', 0.35, 0.35, 0x8a5a3a, { roughness: 0.75 });
+  const poly = new THREE.MeshStandardMaterial({ map: polyTex('', '#18191b'), roughness: 0.7 });
+  const olive = new THREE.MeshStandardMaterial({
+    map: canvasTexture(128, 64, (g) => {
+      // Olive plastic wrap with a stencilled lot number, black tape bands.
+      g.fillStyle = '#5d6043';
+      g.fillRect(0, 0, 128, 64);
+      for (let i = 0; i < 300; i++) {
+        g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,230' : '20,20,10'},${Math.random() * 0.08})`;
+        g.fillRect(Math.random() * 128, Math.random() * 64, 2, 1);
+      }
+      g.fillStyle = '#e8e2c8';
+      g.font = 'bold 13px sans-serif';
+      g.fillText('복합폭약 4형', 26, 28);
+      g.font = '9px monospace';
+      g.fillText('LOT 07-112  0.57kg', 30, 42);
+      g.fillStyle = '#16161a';
+      g.fillRect(8, 0, 10, 64);
+      g.fillRect(110, 0, 10, 64);
+    }),
+    roughness: 0.85,
+  });
+  const led = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2010, emissiveIntensity: 3 });
+  const grip = new THREE.MeshStandardMaterial({ map: gripTex(), roughness: 0.6 });
+  return (MATS = { steel, black, wood, poly, olive, led, grip });
+}
+
+/** A gun model (barrel along +z, grip down, origin at the hand). */
+export function weaponModel(w: WeaponId): THREE.Group | null {
+  const m = mats();
+  const g = new THREE.Group();
+  const B = m.black, P = m.poly, W = m.wood;
+  const rot = (o: THREE.Object3D, rx: number) => ((o.rotation.x = rx), o);
+  switch (w) {
+    case 'pistol':
+      g.add(box(0.028, 0.032, 0.185, 0, 0.05, 0.06, B), box(0.026, 0.022, 0.15, 0, 0.026, 0.055, P), rot(box(0.027, 0.095, 0.045, 0, -0.018, -0.012, P), -0.28), box(0.006, 0.02, 0.03, 0, 0.004, 0.05, P), cyl(0.0055, 0.01, 0, 0.052, 0.154, B, 8));
+      break;
+    case 'smg':
+      g.add(
+        box(0.045, 0.062, 0.27, 0, 0.045, 0.07, B),
+        cyl(0.011, 0.09, 0, 0.055, 0.25, B),
+        box(0.026, 0.15, 0.036, 0, -0.055, 0.085, B),
+        rot(box(0.03, 0.09, 0.04, 0, -0.02, -0.025, P), -0.25),
+        // Folding wire stock.
+        box(0.006, 0.006, 0.22, 0.018, 0.05, -0.16, B),
+        box(0.006, 0.006, 0.22, -0.018, 0.05, -0.16, B),
+        box(0.042, 0.06, 0.008, 0, 0.03, -0.27, B),
+      );
+      break;
+    case 'shotgun':
+      g.add(
+        cyl(0.012, 0.5, 0, 0.06, 0.33, B),
+        cyl(0.011, 0.38, 0, 0.034, 0.28, B),
+        box(0.042, 0.045, 0.16, 0, 0.034, 0.3, W),
+        box(0.04, 0.065, 0.17, 0, 0.045, 0.02, B),
+        rot(box(0.03, 0.08, 0.04, 0, -0.02, -0.07, W), -0.35),
+        rot(box(0.036, 0.085, 0.3, 0, 0.0, -0.24, W), 0.12),
+      );
+      break;
+    case 'rifle':
+      g.add(
+        box(0.04, 0.07, 0.3, 0, 0.05, 0.05, B),
+        box(0.052, 0.054, 0.26, 0, 0.055, 0.32, P),
+        cyl(0.008, 0.2, 0, 0.058, 0.54, B),
+        box(0.018, 0.016, 0.34, 0, 0.094, 0.12, B),
+        rot(box(0.026, 0.17, 0.055, 0, -0.06, 0.13, B), 0.22),
+        rot(box(0.03, 0.09, 0.04, 0, -0.02, -0.04, P), -0.3),
+        box(0.034, 0.075, 0.26, 0, 0.035, -0.22, P),
+      );
+      break;
+    case 'c4':
+      g.add(box(0.055, 0.032, 0.11, 0, 0.0, 0.03, m.olive), box(0.03, 0.016, 0.04, 0, 0.024, 0.03, P), box(0.006, 0.006, 0.006, 0.008, 0.034, 0.03, m.led));
+      break;
+    default:
+      return null;
+  }
+  g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  return g;
+}
+
 export class HeldWeapon {
   readonly group = new THREE.Group();
   private models: Partial<Record<WeaponId, THREE.Group>> = {};
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
-    const steel = detail(new THREE.MeshStandardMaterial({ map: steelTex(), roughness: 0.3, metalness: 0.85 }), { kind: 'paint', scale: 8, amount: 0.6 });
-    const grip = new THREE.MeshStandardMaterial({ map: gripTex(), roughness: 0.6 });
+    const { steel, grip } = mats();
     const gasBody = new THREE.MeshStandardMaterial({ map: polyTex('GAS', '#d08a2a'), roughness: 0.55 });
     const stunBody = new THREE.MeshStandardMaterial({ map: polyTex('HIGH VOLT', '#d9c23a'), roughness: 0.5 });
     const orange = detail(new THREE.MeshStandardMaterial({ color: 0xd2742a, roughness: 0.5 }), { kind: 'plastic', scale: 10 });
@@ -97,6 +184,7 @@ export class HeldWeapon {
     const stun = new THREE.Group();
     stun.add(box(0.035, 0.03, 0.12, 0, 0.0, 0.04, stunBody), box(0.004, 0.004, 0.02, 0.01, 0.0, 0.11, steel), box(0.004, 0.004, 0.02, -0.01, 0.0, 0.11, steel));
     this.models = { revolver: rev, gasgun: gas, stungun: stun };
+    for (const w of ['pistol', 'smg', 'shotgun', 'rifle', 'c4'] as const) this.models[w] = weaponModel(w)!;
     for (const m of Object.values(this.models)) {
       m!.visible = false;
       m!.traverse((o) => ((o as THREE.Mesh).castShadow = true));
