@@ -22,6 +22,7 @@ import { BIT } from '../platform/input';
 import { STATIONS_PLACED } from '../render/bikes';
 import { PoliceGear } from '../render/policegear';
 import { CarDoor, hasDoor } from '../render/doorfx';
+import { addDamage, HARD } from '../render/damage';
 import { Arsenal, WEAPONS, ITEM_NAMES, type Goods, type ItemId } from './arsenal';
 
 type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number; vx?: number; vz?: number; w?: number; vf?: number; slip?: number; wreckT?: number };
@@ -755,6 +756,10 @@ export class Play {
       other.z += best.nz * best.pen * (1 - share);
     }
     if (vn > 0) {
+      // Both bodies bend; the lighter one more (hardness scaled by the mass share).
+      const mo0 = MASS[o.t];
+      addDamage(c, CAR_HALF[c.t], best.px, best.pz, vn, HARD.car * Math.min(1.4, (2 * mo0) / (mc + mo0)));
+      addDamage(o, CAR_HALF[o.t], best.px, best.pz, vn, HARD.car * Math.min(1.4, (2 * mc) / (mc + mo0)));
       const e = 0.25;
       const j = ((1 + e) * vn) / (1 / mc + 1 / mo);
       c.vx! -= (j / mc) * best.nx;
@@ -807,7 +812,7 @@ export class Play {
   /** Walls and parked cars (core grid): three circles along the car. Returns impact speed. */
   private wallsAt(c: Car): number {
     const [hw, hl] = CAR_HALF[c.t];
-    let ox = 0, oz = 0, n = 0;
+    let ox = 0, oz = 0, n = 0, cx = 0, cz = 0;
     for (const k of [-1, 0, 1]) {
       const lz = k * (hl - hw * 0.9);
       const [x, z] = world(c, 0, lz);
@@ -815,10 +820,14 @@ export class Play {
       if (Math.abs(r[0] - x) + Math.abs(r[1] - z) > 1e-4) {
         ox += r[0] - x;
         oz += r[1] - z;
+        cx += x;
+        cz += z;
         n++;
       }
     }
     if (!n) return 0;
+    cx /= n;
+    cz /= n;
     c.x += ox / n;
     c.z += oz / n;
     this.body(c);
@@ -827,6 +836,8 @@ export class Play {
     const nx = ox / len, nz = oz / len;
     const vn = c.vx! * nx + c.vz! * nz;
     if (vn >= 0) return 0;
+    // Bodywork: crushed where it met the wall (a circle radius beyond the colliding circles' centre).
+    addDamage(c, CAR_HALF[c.t], cx - nx * hw, cz - nz * hw, -vn, HARD.wall);
     c.vx! -= vn * nx * 1.2;
     c.vz! -= vn * nz * 1.2;
     c.vx! *= 0.92;
@@ -840,7 +851,11 @@ export class Play {
 
   private drive(c: Car, dt: number, throttle: number, steerIn: number, handbrake: boolean) {
     const H = HANDLING[c.t];
-    const top = TOP[c.t], acc = ACC[c.t];
+    // A crushed front loses power (radiator, engine mounts); a bent side pulls the steering.
+    const dm = c.dmg;
+    const hurt = dm ? Math.min(0.65, dm[0] * 0.7 + (dm[0] + dm[1] + dm[2] + dm[3]) * 0.12) : 0;
+    const top = TOP[c.t] * (1 - hurt), acc = ACC[c.t] * (1 - hurt * 0.8);
+    if (dm) steerIn += Math.max(-0.25, Math.min(0.25, (dm[3] - dm[2]) * 0.35));
     this.body(c);
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
     const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);

@@ -560,6 +560,10 @@ async function boot() {
     },
     /** Debug: the station alone seen from above (data URL). */
     /** Debug: render the whole scene from an arbitrary eye (no post pass). */
+    /** Debug: crush the cars of carShow (front, rear, +x side, -x side in metres; dents centred). */
+    dmgShow: (f: number, r: number, l: number, rt: number, fx = 0.3, lz = 0.4) => {
+      for (const c of showCars) c.dmg = Float32Array.of(f, r, l, rt, fx, -fx, lz, -lz);
+    },
     shot: (ex: number, ey: number, ez: number, tx: number, ty: number, tz: number, fov = 60) => {
       const cam = new THREE.PerspectiveCamera(fov, renderer.domElement.width / renderer.domElement.height, 0.1, 2000);
       cam.position.set(ex, ey, ez);

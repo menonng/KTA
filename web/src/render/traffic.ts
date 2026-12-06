@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { carParts, CAR_TYPES, paintFor } from './cars';
 import { BUS_ROUTES, pickRoute } from './busRoutes';
 import { GREEN, RED, type Signals } from './signals';
+import { damageAttributes, damageMaterial } from './damage';
 
 /** Footprint half-extents (width, length); same as CAR_HALF in props.rs. */
 export const CAR_HALF: [number, number][] = [
@@ -107,6 +108,8 @@ export interface CarInst {
   pitch?: number;
   /** In the subway station (player's vehicle, or one left there). */
   under?: boolean;
+  /** Crush per face and dent centres (render/damage.ts). */
+  dmg?: Float32Array;
 }
 
 /** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
@@ -804,6 +807,8 @@ interface TypeMeshes {
   spin?: THREE.InstancedBufferAttribute;
   /** Per-instance route index of the bus parts that show it. */
   route: THREE.InstancedBufferAttribute[];
+  /** Crush attributes of every deformable part (render/damage.ts). */
+  dmg: ReturnType<typeof damageAttributes>[];
 }
 
 export class CarLayer {
@@ -840,12 +845,16 @@ export class CarLayer {
     // Two meshes sets per type: index t * 2 (near detail) and t * 2 + 1 (far).
     CAR_TYPES.forEach((name, t) => [parts.get(name)!.near, parts.get(name)!.far].forEach((lodParts, lod) => {
       const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4;
-      const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [] };
+      const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [], dmg: [] };
       for (const p of lodParts) {
         // Per-instance attributes live on the geometry: types sharing one (sedan / taxi wheels)
         // each need their own copy.
-        const geo = p.spin || p.route ? p.geo.clone() : p.geo;
+        const geo = p.spin || p.route || p.geo.getAttribute('aDmg') ? p.geo.clone() : p.geo;
         const mesh = new THREE.InstancedMesh(geo, p.mat, cap);
+        if (!p.spin) {
+          damageMaterial(p.mat);
+          tm.dmg.push(damageAttributes(geo, cap));
+        }
         mesh.count = 0;
         mesh.frustumCulled = false;
         // Far cars are beyond the sun's shadow cascade anyway.
@@ -958,6 +967,14 @@ export class CarLayer {
       for (const mesh of tm.tinted) mesh.setColorAt(k, this.col);
       if (tm.spin) tm.spin.setX(k, (c.roll ?? 0) / (WHEEL_R[c.t] * sc));
       for (const a of tm.route) a.setX(k, c.route ?? 0);
+      const d = c.dmg;
+      for (const a of tm.dmg) {
+        if (d) {
+          a.dmg.setXYZW(k, d[0], d[1], d[2], d[3]);
+          a.pos.setXYZW(k, d[4], d[5], d[6], d[7]);
+        } else a.dmg.setXYZW(k, 0, 0, 0, 0);
+        a.box.setXY(k, CAR_HALF[c.t][0], CAR_HALF[c.t][1]);
+      }
       const two = c.t >= T.scooter;
       this.s.set(hw * 2 + (two ? 0.2 : 0.5), 1, hl * 2 + (two ? 0.3 : 0.6));
       this.m.compose(this.v, this.q, this.s);
@@ -978,6 +995,7 @@ export class CarLayer {
         mesh.instanceMatrix.needsUpdate = true;
         if (this.types[ti].spin) this.types[ti].spin!.needsUpdate = true;
         for (const a of this.types[ti].route) a.needsUpdate = true;
+        for (const a of this.types[ti].dmg) a.dmg.needsUpdate = a.pos.needsUpdate = a.box.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
       this.visible += fill[ti];
