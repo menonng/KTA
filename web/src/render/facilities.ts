@@ -33,6 +33,8 @@ export interface Facility {
   z: number;
   /** A clear spot in front of the entrance (respawns, map pin) and the way the front faces. */
   door: { x: number; z: number; nx?: number; nz?: number };
+  /** Where the station's own vehicle stands (patrol car, ambulance, fire engine), if there is room. */
+  bay?: { x: number; z: number; yaw: number };
 }
 
 const MODELS = ['gate', 'fence', 'schoolgate', 'podium', 'goal', 'police', 'fire', 'hospital', 'sculpture'] as const;
@@ -278,7 +280,8 @@ export class Facilities {
       this.sites.push({ x: p.x, z: p.z, r, g: site });
       site.visible = false;
       this.group.add(site);
-      this.list.push({ k: p.k, name, x: p.x, z: p.z, door });
+      const bay = this.bayOf.get(p) ?? undefined;
+      this.list.push({ k: p.k, name, x: p.x, z: p.z, door, bay });
     }
     if (this.obstacles.length) this.game.add_obstacles(new Float32Array(this.obstacles));
     return this.list;
@@ -303,6 +306,18 @@ export class Facilities {
   }
 
   // ---------------------------------------------------------------- station fronts
+  private bayOf = new Map<RawPlace, { x: number; z: number; yaw: number }>();
+
+  /** True when a vehicle (half width, half length) fits at (x, z, yaw) clear of walls and carriageways. */
+  private fits(x: number, z: number, yaw: number, hw: number, hl: number) {
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    for (const t of [-1, -0.5, 0, 0.5, 1]) {
+      const qx = x + fx * hl * t, qz = z + fz * hl * t;
+      if (!this.free(qx, qz, hw + 0.15) || this.roadDist(qx, qz) < hw + 0.2) return false;
+    }
+    return true;
+  }
+
   private front(p: RawPlace, name: string, site: THREE.Group) {
     const b = this.buildings;
     const kit = KIT[p.k as 'police' | 'fire' | 'hospital'];
@@ -417,6 +432,21 @@ export class Facilities {
       );
       for (const lx of [-4.45, 4.45]) for (const lz of [0.5, 5.0]) this.addBox(...at(lx, lz), yaw, 0.25, 0.25, 3.8);
       this.addBox(...at(6.7, 5.0), yaw, 0.8, 0.25, 6.8);
+    }
+    // The station's vehicle: the fire engine nose out in front of a bay door, the ambulance
+    // under the canopy alongside the entrance, the patrol car beside the box or in front of it.
+    const side = yaw + Math.PI / 2;
+    const tries: [number, number, number, number, number][] =
+      p.k === 'fire'
+        ? [[4.6, 3.6, yaw, 0.88, 2.56], [-4.6, 3.6, yaw, 0.88, 2.56], [0, 3.6, yaw, 0.88, 2.56], [0, 2.2, side, 0.88, 2.56]]
+        : p.k === 'hospital'
+          ? [[0.6, 3.7, side, 0.88, 2.56], [0, 8.6, side, 0.88, 2.56], [7.6, 2.0, side, 0.88, 2.56], [-7.6, 2.0, side, 0.88, 2.56]]
+          : [[6.6, 1.5, side, 0.93, 2.42], [-6.6, 1.5, side, 0.93, 2.42], [0, 4.6, side, 0.93, 2.42], [0, 5.6, side, 0.93, 2.42]];
+    for (const [lx, lz, cy, hw, hl] of tries) {
+      const [cx, cz] = at(lx, lz);
+      if (!this.fits(cx, cz, cy, hw, hl)) continue;
+      this.bayOf.set(p, { x: cx, z: cz, yaw: cy });
+      break;
     }
     const d = kit.d + 1.5;
     return { x: mx + nx * d, z: mz + nz * d, nx, nz };

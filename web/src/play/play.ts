@@ -127,6 +127,8 @@ export class Play {
   wrecks: Car[] = [];
   /** Cars the player left: solid, and traffic stops for them. */
   private left: CarInst[] = [];
+  /** Vehicles standing at their stations (patrol car, ambulance, fire engine): solid, and there for the taking. */
+  private fleet: CarInst[] = [];
   private unseen = 0;
   private hurtT = 99;
   private arrestT = 0;
@@ -188,10 +190,10 @@ export class Play {
 
   constructor(private d: PlayDeps) {
     // Police light bars: two lamps per car, red and blue, alternating.
-    this.bar = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.13, 0.26), new THREE.MeshBasicMaterial({ toneMapped: false }), 12);
+    this.bar = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.13, 0.26), new THREE.MeshBasicMaterial({ toneMapped: false }), 24);
     this.bar.count = 0;
     this.bar.frustumCulled = false;
-    this.bar.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12 * 3), 3);
+    this.bar.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(24 * 3), 3);
     d.scene.add(this.bar);
     // Body armour lying about: a few pavement spots far apart (seeded, the same every game).
     let seed = 7741;
@@ -259,7 +261,13 @@ export class Play {
 
   /** Vehicles outside the traffic that must be solid / avoided (left cars, police). */
   solids(): CarInst[] {
-    return [...this.left, ...this.police, ...this.wrecks];
+    return [...this.left, ...this.fleet, ...this.police, ...this.wrecks];
+  }
+
+  /** Stand a service vehicle at its station. */
+  addFleet(c: CarInst) {
+    this.d.cars.addParked(c);
+    this.fleet.push(c);
   }
 
   /** Moving vehicles to draw on top of the traffic. */
@@ -632,8 +640,9 @@ export class Play {
     for (const c of [...this.d.cars.parkedCars]) {
       if (Math.hypot(c.x - x, c.z - z) > R * 0.9 || c.t >= TWO) continue;
       this.d.cars.takeParked(c);
-      const mine = this.left.indexOf(c);
+      const mine = this.left.indexOf(c), fl = this.fleet.indexOf(c);
       if (mine >= 0) this.left.splice(mine, 1);
+      else if (fl >= 0) this.fleet.splice(fl, 1);
       else this.d.game.clear_footprint(c.x, c.z, CAR_HALF[c.t][1] + 0.35);
       const m = c as Car;
       m.v = 0;
@@ -888,10 +897,14 @@ export class Play {
       this.crime(1, '차량 강탈');
     } else {
       this.d.cars.takeParked(c);
+      const fl = this.fleet.indexOf(c);
       if (mine) this.left.splice(this.left.indexOf(c), 1);
+      else if (fl >= 0) this.fleet.splice(fl, 1);
       // Parked cars from the map are part of the collision grid: drop this one's footprint.
       else if (c.t < TWO) this.d.game.clear_footprint(c.x, c.z, CAR_HALF[c.t][1] + 0.35);
-      if (!mine && this.witnesses(c.x, c.z, cv) >= 2) this.crime(1, '차량 절도 목격됨');
+      // Taken from in front of its own station: someone always notices.
+      if (fl >= 0) this.crime(2, c.t === 0 ? '순찰차 절도' : c.route === 3 ? '소방차 절도' : '구급차 절도');
+      else if (!mine && this.witnesses(c.x, c.z, cv) >= 2) this.crime(1, '차량 절도 목격됨');
       else if (!mine) this.d.hud.toast('차를 훔쳤습니다', 1500);
     }
     this.board(c, moving, px, pz);
@@ -1030,7 +1043,7 @@ export class Play {
    */
   fenceQuote() {
     const c = this.car;
-    if (!c || c.t === TTAREUNGI || c.t === 5 || (c.t === 0 && c.route === 1)) return 0;
+    if (!c || c.t === TTAREUNGI || c.t === 5 || ((c.t === 0 || c.t === 4) && (c.route ?? 0) >= 1)) return 0;
     const wear = Math.min(0.8, damageTotal(c) * 0.35 + (c.eng ?? 0) / 160);
     return Math.round((FENCE[c.t] * (1 - wear)) / 10000) * 10000;
   }
@@ -1401,6 +1414,7 @@ export class Play {
     for (const o of this.wrecks) this.bump(p, o);
     for (const o of this.police) if (o !== p) this.bump(p, o);
     for (const o of this.left) this.bump(p, o);
+    for (const o of this.fleet) this.bump(p, o);
     // Stuck: wants to move but has not (a wall or a car in the way) -> back off.
     if (p.back <= 0) {
       const moved = Math.hypot(p.x - x0, p.z - z0) / Math.max(dt, 1e-3);
@@ -1483,6 +1497,7 @@ export class Play {
           imp = Math.max(imp, h * 0.6);
         }
         for (const o of this.left) imp = Math.max(imp, this.bump(c, o) * 0.5);
+        for (const o of this.fleet) imp = Math.max(imp, this.bump(c, o) * 0.5);
       }
       if (imp > 4) this.events.push({ k: 'crash', v: imp });
       if (imp > 11) this.hurt((imp - 11) * 2.2);
@@ -1686,7 +1701,7 @@ export class Play {
       o.x += Math.sin(o.yaw) * o.v * dt;
       o.z += Math.cos(o.yaw) * o.v * dt;
       // Out of cars (traffic, police, the player's) and walls.
-      const cars: CarInst[] = [...this.d.traffic.cars, ...this.police, ...this.left];
+      const cars: CarInst[] = [...this.d.traffic.cars, ...this.police, ...this.left, ...this.fleet];
       if (c) cars.push(c);
       for (const k of cars) {
         const [hw, hl] = CAR_HALF[k.t];
@@ -1880,16 +1895,21 @@ export class Play {
   private drawBars() {
     let n = 0;
     const blink = Math.floor(this.clock * 6) % 2;
-    for (const p of this.police) {
-      if (n + 2 > 12) break;
+    const px = this.pv[0], pz = this.pv[2];
+    const bars: CarInst[] = [...this.police];
+    for (const c of this.d.cars.parkedCars) if (c.t === 0 && c.route === 1 && Math.abs(c.x - px) < 120 && Math.abs(c.z - pz) < 120) bars.push(c);
+    if (this.car && this.car.t === 0 && this.car.route === 1) bars.push(this.car);
+    for (const p of bars) {
+      if (n + 2 > 24) break;
       const [, hl] = CAR_HALF[p.t];
+      const chase = this.police.includes(p as Car), live = chase ? this.stars > 0 : p === this.car;
       for (const side of [-1, 1]) {
         const [x, z] = world(p, side * 0.27, -hl * 0.1);
         this.q.setFromAxisAngle(this.v3.set(0, 1, 0), p.yaw);
         this.m.compose(this.s3.set(x, 1.6, z), this.q, this.v3.set(1, 1, 1));
         this.bar.setMatrixAt(n, this.m);
-        const red = (side > 0) === (blink === 0) && this.stars > 0;
-        this.col.setRGB(red ? 3 : 0.15, 0.1, red ? 0.15 : this.stars > 0 ? 3 : 0.3);
+        const red = (side > 0) === (blink === 0) && live;
+        this.col.setRGB(red ? 3 : 0.15, 0.1, red ? 0.15 : live ? 3 : 0.3);
         this.bar.setColorAt(n, this.col);
         n++;
       }

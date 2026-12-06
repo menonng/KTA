@@ -966,7 +966,9 @@ export class CarLayer {
       this.col.setHex(c.color);
       for (const mesh of tm.tinted) mesh.setColorAt(k, this.col);
       if (tm.spin) tm.spin.setX(k, (c.roll ?? 0) / (WHEEL_R[c.t] * sc));
-      for (const a of tm.route) a.setX(k, c.route ?? 0);
+      // Service trucks flash their roof lamps while the player drives them.
+      const liv = (c.route ?? 0) + (c.player && c.t === T.truck && (c.route ?? 0) >= 2 ? 0.25 : 0);
+      for (const a of tm.route) a.setX(k, liv);
       const d = c.dmg;
       for (const a of tm.dmg) {
         if (d) {

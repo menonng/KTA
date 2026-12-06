@@ -56,10 +56,65 @@ function policeLetters() {
   return policeTex;
 }
 
+/** Seconds, for the flashing lamps of service vehicles (set by the game loop). */
+export const serviceClock = { value: 0 };
+
+/** Box of the 1-tonne truck (model metres): the flanks carry the service livery. */
+const BOX = { z0: -2.5, z1: 0.68, y0: 0.74, y1: 2.2 };
+
+/**
+ * Flank panels of the two service trucks, one above the other: the fire engine (top) and the
+ * ambulance (bottom). Read by the truck body shader over the box sides.
+ */
+let serviceTex: THREE.CanvasTexture | null = null;
+function serviceLivery() {
+  if (serviceTex) return serviceTex;
+  const cv = document.createElement('canvas');
+  cv.width = 1024;
+  cv.height = 1024;
+  const c = cv.getContext('2d')!;
+  const ko = '"Pretendard", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+  c.textBaseline = 'middle';
+  // Fire engine: red, a reflective yellow line low down, white lettering.
+  c.fillStyle = '#a3130f';
+  c.fillRect(0, 0, 1024, 512);
+  c.fillStyle = '#e9c21c';
+  c.fillRect(0, 392, 1024, 34);
+  c.fillStyle = '#f3efe6';
+  c.fillRect(0, 432, 1024, 8);
+  c.font = `900 250px ${ko}`;
+  c.fillText('119', 56, 208);
+  c.font = `800 118px ${ko}`;
+  c.fillText('소방', 560, 150);
+  c.font = `700 50px ${ko}`;
+  c.fillText('화재 · 구조 · 구급', 560, 270);
+  c.font = `600 34px ${ko}`;
+  c.fillText('소방차 길 터주기는 생명을 살립니다', 56, 474);
+  // Ambulance: white, a red band with yellow-green blocks, red lettering.
+  c.fillStyle = '#efefec';
+  c.fillRect(0, 512, 1024, 512);
+  c.fillStyle = '#b41a15';
+  c.fillRect(0, 512 + 356, 1024, 60);
+  c.fillStyle = '#c7dc3c';
+  for (let i = 0; i < 9; i++) c.fillRect(i * 120 + 20, 512 + 424, 60, 46);
+  c.fillStyle = '#b41a15';
+  c.font = `900 230px ${ko}`;
+  c.fillText('119', 56, 512 + 190);
+  c.font = `800 122px ${ko}`;
+  c.fillText('구급대', 540, 512 + 150);
+  c.fillStyle = '#1d6a43';
+  c.font = `700 52px ${ko}`;
+  c.fillText('응급 환자 이송', 544, 512 + 268);
+  serviceTex = new THREE.CanvasTexture(cv);
+  serviceTex.colorSpace = THREE.SRGBColorSpace;
+  serviceTex.anisotropy = 8;
+  return serviceTex;
+}
+
 /** Sedan flank layout for the police livery (model metres: z forward, y up from the ground). */
 const LIV = { z0: -1.75, z1: 1.55, band0: 0.36, band1: 0.66, line0: 0.69, line1: 0.74, txt0: 0.39, txt1: 0.63 };
 
-function bodyMaterial(map: THREE.Texture, night: { value: number }, spin: boolean, rim = 1, bus = false, police = false) {
+function bodyMaterial(map: THREE.Texture, night: { value: number }, spin: boolean, rim = 1, bus = false, police = false, service = false) {
   const m = new THREE.MeshPhysicalMaterial({
     map,
     roughness: 0.5,
@@ -69,16 +124,18 @@ function bodyMaterial(map: THREE.Texture, night: { value: number }, spin: boolea
   });
   if (spin) m.defines = { KTA_SPIN: '', KTA_RIM: rim.toFixed(3) };
   if (bus) m.defines = { KTA_BUS: '' };
-  if (police) m.defines = { KTA_POLICE: '' };
+  if (police) m.defines = { KTA_POLICE: '', KTA_LIV: '' };
+  if (service) m.defines = { KTA_SERVICE: '', KTA_LIV: '' };
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
     if (police) s.uniforms.uLiv = { value: policeLetters() };
+    if (service) s.uniforms.uLiv = { value: serviceLivery() };
     s.uniforms.uBusEv = { value: BUS_ROUTES.map((r) => (r.ev ? 1 : 0)).concat(new Array(16).fill(0)).slice(0, 16) };
     s.vertexShader = SPIN_VERTEX(s.vertexShader)
-      .replace('#include <common>', '#include <common>\n#ifdef KTA_BUS\nattribute float aRoute;\nuniform float uBusEv[16];\nvarying vec3 vKPos;\nvarying float vRoof;\n#endif\n#ifdef KTA_POLICE\nattribute float aRoute;\nvarying vec3 vLPos;\nvarying vec3 vLNor;\nvarying float vLiv;\n#endif')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef KTA_BUS\nvKPos = position;\nvRoof = uBusEv[int(aRoute + 0.5)];\n#endif\n#ifdef KTA_POLICE\nvLPos = position;\nvLNor = normal;\nvLiv = aRoute;\n#endif');
+      .replace('#include <common>', '#include <common>\n#ifdef KTA_BUS\nattribute float aRoute;\nuniform float uBusEv[16];\nvarying vec3 vKPos;\nvarying float vRoof;\n#endif\n#ifdef KTA_LIV\nattribute float aRoute;\nvarying vec3 vLPos;\nvarying vec3 vLNor;\nvarying float vLiv;\n#endif')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef KTA_BUS\nvKPos = position;\nvRoof = uBusEv[int(aRoute + 0.5)];\n#endif\n#ifdef KTA_LIV\nvLPos = position;\nvLNor = normal;\nvLiv = aRoute;\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying vec2 vMat;\n#ifdef KTA_BUS\nvarying vec3 vKPos;\nvarying float vRoof;\n#endif\n#ifdef KTA_POLICE\nuniform sampler2D uLiv;\nvarying vec3 vLPos;\nvarying vec3 vLNor;\nvarying float vLiv;\n#endif')
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying vec2 vMat;\n#ifdef KTA_BUS\nvarying vec3 vKPos;\nvarying float vRoof;\n#endif\n#ifdef KTA_LIV\nuniform sampler2D uLiv;\nvarying vec3 vLPos;\nvarying vec3 vLNor;\nvarying float vLiv;\n#endif')
       .replace(
         '#include <map_fragment>',
         // Paint: atlas alpha = 1 where the per-vehicle colour applies.
@@ -111,6 +168,31 @@ if (vLiv > 0.5 && kPaint > 0.5) {
   kTex.rgb = kTex.rgb / max(max(kTex.r, kTex.g), max(kTex.b, 0.05)) * liv * 0.92;
 }
 #endif
+#ifdef KTA_SERVICE
+if (vLiv > 1.5) {
+  // Fire engine (3) and ambulance (2) on the 1-tonne box truck: the white cab, the box and the
+  // painted trim take the service colour (lamps, glass rubber and dark trim stay), the box
+  // flanks carry the lettering and the rear doors reflective chevrons.
+  bool fire = vLiv > 2.6;
+  float hi = max(kTex.r, max(kTex.g, kTex.b)), lo = min(kTex.r, min(kTex.g, kTex.b));
+  if (kPaint > 0.5 || (hi > 0.45 && hi - lo < 0.14 && vMat.x < 0.05 && vMat.y < 0.5)) {
+    float shade = kPaint > 0.5 ? 1.0 : clamp(hi / 0.85, 0.55, 1.0);
+    vec3 liv = fire ? vec3(0.36, 0.012, 0.01) : vec3(0.86);
+    float y = vLPos.y, z = vLPos.z;
+    bool box = z > ${BOX.z0.toFixed(2)} && z < ${BOX.z1.toFixed(2)} && y > ${BOX.y0.toFixed(2)} && y < ${BOX.y1.toFixed(2)};
+    if (box && abs(vLNor.x) > 0.6) {
+      float u = vLPos.x > 0.0 ? (${BOX.z1.toFixed(2)} - z) : (z - (${BOX.z0.toFixed(2)}));
+      vec2 t = vec2(u / ${(BOX.z1 - BOX.z0).toFixed(2)}, (y - ${BOX.y0.toFixed(2)}) / ${(BOX.y1 - BOX.y0).toFixed(2)});
+      liv = texture2D(uLiv, vec2(t.x, t.y * 0.5 + (fire ? 0.5 : 0.0))).rgb;
+    } else if (z < ${(BOX.z0 + 0.1).toFixed(2)} && vLNor.z < -0.6 && y > ${BOX.y0.toFixed(2)} && y < ${(BOX.y0 + 0.62).toFixed(2)}) {
+      float k = fract((abs(vLPos.x) + y) * 2.4);
+      liv = k < 0.5 ? (fire ? vec3(0.82, 0.55, 0.02) : vec3(0.57, 0.72, 0.045)) : vec3(0.42, 0.012, 0.01);
+    }
+    kTex.rgb = liv * shade;
+    kPaint = 1.0;
+  }
+}
+#endif
 #ifdef KTA_RIM
 kTex.rgb *= mix(1.0, KTA_RIM, smoothstep(0.35, 0.7, dot(kTex.rgb, vec3(0.3, 0.5, 0.2))));
 #endif
@@ -126,7 +208,7 @@ diffuseColor.rgb *= kTex.rgb;
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat = kPaint;\n#endif')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += kTex.rgb * vMat.x * mix(0.12, 2.6, uNight);');
   };
-  m.customProgramCacheKey = () => `kta-vehicle-${spin ? 1 : 0}-${rim}-${bus ? 1 : 0}-${police ? 1 : 0}`;
+  m.customProgramCacheKey = () => `kta-vehicle-${spin ? 1 : 0}-${rim}-${bus ? 1 : 0}-${police ? 1 : 0}-${service ? 1 : 0}`;
   return m;
 }
 
@@ -186,8 +268,9 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
         const rim = part === 'wheels' ? ((mesh.userData as { rimShade?: number }).rimShade ?? 1) : 0;
         const bus = type === 'bus' && part === 'body';
         const police = type === 'sedan' && part === 'body';
-        const key = `${map.uuid}|${rim}|${bus}|${police}`;
-        if (!mats.has(key)) mats.set(key, bodyMaterial(map, night, part === 'wheels', rim || 1, bus, police));
+        const service = type === 'truck' && part === 'body';
+        const key = `${map.uuid}|${rim}|${bus}|${police}|${service}`;
+        if (!mats.has(key)) mats.set(key, bodyMaterial(map, night, part === 'wheels', rim || 1, bus, police, service));
         mat = mats.get(key)!;
       }
       if (!lods.has(type)) lods.set(type, { near: [], far: [] });
@@ -197,8 +280,9 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
         tint: part === 'body',
         shadow: part !== 'glass',
         spin: part === 'wheels',
-        // Per-instance index: bus route, or 1 = police livery on the sedan.
-        route: (type === 'bus' || type === 'sedan') && part === 'body',
+        // Per-instance index: bus route, 1 = police livery on the sedan, 2 / 3 = ambulance / fire
+        // engine on the truck (+0.25 while its lamps flash).
+        route: (type === 'bus' || type === 'sedan' || type === 'truck') && part === 'body',
       };
       lods.get(type)![lod].push(p);
       const ex = mesh.userData as { dims?: [number, number, number] };
@@ -206,11 +290,56 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
     });
     const bus = lods.get('bus');
     if (bus) bus.near.push(...busSigns());
+    const truck = lods.get('truck');
+    if (truck) for (const l of [truck.near, truck.far]) l.push(serviceBar());
     return { lods, dims, texBytes };
   } catch (e) {
     console.warn('vehicle models unavailable, using procedural cars', e);
     return null;
   }
+}
+
+/**
+ * Roof lamps of the service trucks (instanced through aRoute; ordinary trucks have none): a bar
+ * across the top of the cab, red on the fire engine and green on the ambulance, the two halves
+ * flashing in turn while the vehicle is on a run.
+ */
+function serviceBar(): CarPart {
+  const half = (sx: number) => {
+    const g = new THREE.BoxGeometry(0.54, 0.13, 0.24).translate(sx * 0.29, 2.33, 0.92).toNonIndexed();
+    g.setAttribute('aSide', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(sx > 0 ? 1 : 0), 1));
+    return g;
+  };
+  const a = half(-1), b = half(1);
+  const geo = new THREE.BufferGeometry();
+  for (const n of ['position', 'normal', 'uv', 'aSide']) {
+    const x = a.getAttribute(n), y = b.getAttribute(n);
+    const f = new Float32Array(x.array.length + y.array.length);
+    f.set(x.array as Float32Array, 0);
+    f.set(y.array as Float32Array, x.array.length);
+    geo.setAttribute(n, new THREE.BufferAttribute(f, x.itemSize));
+  }
+  geo.computeBoundingSphere();
+  const mat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uClock = serviceClock;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aRoute;\nattribute float aSide;\nvarying float vLiv;\nvarying float vSide;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLiv = aRoute;\nvSide = aSide;\nif (aRoute < 1.5) transformed = vec3(0.0);');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uClock;\nvarying float vLiv;\nvarying float vSide;')
+      .replace(
+        '#include <map_fragment>',
+        `{
+  vec3 lamp = vLiv > 2.6 ? vec3(1.0, 0.06, 0.04) : vec3(0.08, 1.0, 0.32);
+  float run = step(0.1, fract(vLiv));
+  float on = run * step(0.5, fract(uClock * 3.0 + vSide * 0.5));
+  diffuseColor.rgb = lamp * (0.16 + 3.2 * on);
+}`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'kta-servicebar';
+  return { geo, mat, tint: false, shadow: false, route: true };
 }
 
 /**

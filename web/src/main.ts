@@ -46,6 +46,7 @@ import { WeaponWheel, pickClass } from './hud/weaponWheel';
 import { CashFx } from './render/cashfx';
 import { clearSave, loadSave, writeSave } from './save';
 import { Facilities } from './render/facilities';
+import { serviceClock } from './render/vehicleModels';
 import { Landmarks } from './render/landmarks';
 import { setDongRegion } from './sim/dongs';
 
@@ -335,6 +336,14 @@ async function boot() {
   void fac.load(here.id).then((list) => {
     pins.fac = list.map((f) => ({ x: f.door.x, z: f.door.z, k: f.k, name: f.name }));
     setPins();
+    // Each station keeps its own vehicle outside: a patrol car, an ambulance (2), a fire engine (3).
+    for (const f of list) {
+      if (!f.bay) continue;
+      const seed = (Math.abs(f.x * 7.3 + f.z * 3.1) % 1000) / 1000;
+      if (f.k === 'police') play.addFleet({ t: 0, ...f.bay, color: 0xf2f2f0, route: 1, seed });
+      else if (f.k === 'hospital') play.addFleet({ t: 4, ...f.bay, color: 0xffffff, route: 2, seed });
+      else if (f.k === 'fire') play.addFleet({ t: 4, ...f.bay, color: 0xffffff, route: 3, seed });
+    }
   });
   void lms.load(here.id).then((list) => {
     pins.lm = list.map((l) => ({ x: l.x, z: l.z, k: 'landmark', name: l.name }));
@@ -1198,6 +1207,7 @@ async function boot() {
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;
+    serviceClock.value = SURFACE.uTime.value;
     const lampCones = scene.userData.lampCones as THREE.Object3D | undefined;
     if (lampCones) lampCones.visible = env.night.value > 0.05 && !under;
     {
