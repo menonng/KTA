@@ -120,6 +120,7 @@ uniform sampler2D tScene;
 uniform sampler2D tBloom;
 uniform sampler2D tAdapt;
 uniform float uFogScale;
+uniform vec3 uAirGlow;
 uniform float uKey;
 uniform sampler2D tAO;
 uniform float uAO;
@@ -305,7 +306,11 @@ void main() {
     float integ = abs(ky) > 1e-4 ? (1.0 - exp(-ky)) / ky : 1.0;
     // Clear air close to the camera: the haze builds up beyond ~25 m.
     float fogA = 1.0 - exp(-uFogDensity * exp(-k * h0) * max(dist - 25.0, 0.0) * integ);
-    c = mix(c, skyAt(dir, 4.5) * 0.85 * uFogScale, clamp(fogA, 0.0, 0.82));
+    // By night the haze is lit from below by the city itself (street lamps, signs, windows), so
+    // distance fades into a dull warm glow instead of into black: that is what separates the
+    // rows of buildings after dark. Thinner higher up.
+    vec3 air = skyAt(dir, 4.5) * 0.85 * uFogScale + uAirGlow * mix(0.55, 1.0, exp(-max(wp.y, 0.0) * 0.03));
+    c = mix(c, air, clamp(fogA, 0.0, 0.82));
   }
   c += texture2D(tBloom, uv).rgb * uBloom;
 #ifdef SHAFTS
@@ -409,7 +414,7 @@ export class Post {
   private sunP = new THREE.Vector3();
   private sunV = new THREE.Vector3();
   private sunW = new THREE.Vector3();
-  atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number } = { lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1 };
+  atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number; glow: THREE.Color } = { lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1, glow: new THREE.Color(0, 0, 0) };
   bytes = 0;
 
   constructor(private renderer: THREE.WebGLRenderer) {
@@ -444,6 +449,7 @@ export class Post {
         uBloom: { value: 0.3 },
         tAdapt: { value: null },
         uFogScale: { value: 1 },
+        uAirGlow: { value: new THREE.Color(0, 0, 0) },
         uKey: { value: 0.085 },
         uTexel: { value: new THREE.Vector2() },
       },
@@ -662,6 +668,7 @@ export class Post {
     u.uLensPhase.value = this.lens.phase;
     u.uAspect.value = this.scene.width / this.scene.height;
     u.uFogScale.value = this.atmo.fogScale;
+    (u.uAirGlow.value as THREE.Color).copy(this.atmo.glow);
     u.uExposure.value = g.exposure;
     u.uTint.value.copy(g.tint);
     u.uShadow.value.copy(g.shadow);

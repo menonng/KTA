@@ -226,7 +226,9 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
         // Light that scales with the surface albedo (blend: dst + dst * src): a lamp lights the
         // pavement, it does not lay a glowing disc over it. Seoul street lamps are white LED.
         float r = length(vUv - 0.5) * 2.0;
-        float a = pow(max(1.0 - r, 0.0), 1.7) * (0.75 + 0.25 * smoothstep(0.6, 0.0, r)) * uNight * 3.4;
+        // Wide and strong enough to read on dark asphalt: lit pools between stretches of shade are
+        // what gives a night street its depth.
+        float a = pow(max(1.0 - r, 0.0), 1.35) * (0.7 + 0.3 * smoothstep(0.6, 0.0, r)) * uNight * 6.0;
         vec3 c = vec3(1.0, 0.95, 0.86) * a;
         #ifdef USE_FOG
           float fogF = smoothstep(fogNear, fogFar, vFogDepth);
@@ -246,14 +248,14 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   lm.uniforms.uNight = night;
   const pools = new THREE.InstancedMesh(lg, lm, Math.max(1, nL));
   for (let i = 0; i < nL; i++) {
-    m.compose(new THREE.Vector3(lp[i * 2], 0.17, lp[i * 2 + 1]), new THREE.Quaternion(), new THREE.Vector3(14, 1, 14));
+    m.compose(new THREE.Vector3(lp[i * 2], 0.17, lp[i * 2 + 1]), new THREE.Quaternion(), new THREE.Vector3(17, 1, 17));
     pools.setMatrixAt(i, m);
   }
   pools.count = nL;
   pools.renderOrder = 2;
   scene.add(pools);
 
-  // Rain in the lamp light: a faint cone of lit drizzle under each head (night + rain only).
+  // Lit air under each lamp head by night: a faint cone of haze, and in rain the drizzle in it.
   // Drops are thin bright streaks scrolling down inside the cone; its edges fade with the view
   // angle so it reads as lit air, not a solid. Seen up close only (fades out by ~45 m).
   const coneG = new THREE.CylinderGeometry(0.25, 3.2, 7.7, 20, 1, true).translate(0, -3.85, 0);
@@ -290,8 +292,9 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
         float y = vL.y + uTime * (8.0 + 3.0 * h1(col)) + h1(col + 3.1) * 20.0;
         float dash = smoothstep(0.82, 1.0, fract(y * 0.55)) * step(0.45, h1(col + floor(y * 0.55) * 7.7));
         float haze = 0.010 + 0.022 * (1.0 - vY);
-        float a = (haze + 0.12 * dash) * edge * fade * mix(1.0, 0.35, vY) * uNight * uRain;
-        gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * a, 1.0);
+        // Dry nights keep a fainter cone of lit haze (no drops); rain thickens it.
+        float a = (haze * mix(0.55, 1.0, uRain) + 0.12 * dash * uRain) * edge * fade * mix(1.0, 0.35, vY) * uNight;
+        gl_FragColor = vec4(mix(vec3(1.0, 0.86, 0.66), vec3(1.0, 0.95, 0.86), uRain) * a, 1.0);
       }`,
     uniforms: { uNight: night, uRain: SURFACE.uWet, uTime: SURFACE.uTime },
     transparent: true,
@@ -308,7 +311,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   cones.renderOrder = 3;
   cones.frustumCulled = false;
   scene.add(cones);
-  // main.ts hides them when it is not raining or by day (no draw at all).
+  // main.ts hides them by day and underground (no draw at all).
   cones.visible = false;
   scene.userData.lampCones = cones;
 

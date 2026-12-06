@@ -29,7 +29,7 @@ const NIGHT_SKY = /* glsl */ `
   float up = max(direction.y, 0.0);
   texColor += mix(vec3(0.0008, 0.0012, 0.0028), vec3(0.0002, 0.0003, 0.0009), up) * uNight;
   // Light pollution: warm glow hugging the horizon.
-  texColor += uCity * pow(1.0 - up, 5.0) * uNight;
+  texColor += uCity * (pow(1.0 - up, 5.0) + 0.45 * pow(1.0 - up, 1.6)) * uNight;
   if (direction.y > 0.02 && uStars > 0.0) {
     vec2 g = floor(direction.xz / (direction.y + 0.4) * 300.0);
     float st = step(0.9982, h21s(g)) * smoothstep(0.02, 0.25, direction.y);
@@ -235,7 +235,7 @@ export class Environment {
     u.uStars.value = this.weather === 'clear' ? 1 : 0;
     u.uMoonDir.value.set(-this.sunDir.x * 0.6 + 0.2, Math.abs(this.sunDir.y) * 0.5 + 0.35, -this.sunDir.z * 0.6 + 0.3).normalize();
     // Overcast night: the cloud deck glows brighter orange over the city.
-    (u.uCity.value as THREE.Color).setRGB(0.0075, 0.0043, 0.0023).multiplyScalar(this.weather === 'clear' ? 1 : 1.8);
+    (u.uCity.value as THREE.Color).setRGB(0.0125, 0.0078, 0.0046).multiplyScalar(this.weather === 'clear' ? 1 : 1.8);
     // Preetham radiance grows fast with sun height while our sun light does
     // not: scale the sky down at midday and under overcast to keep them in balance.
     const overcastK = 1 - look.sun;
@@ -266,7 +266,8 @@ export class Environment {
     this.hemi.intensity = THREE.MathUtils.lerp(0.36, 0.28, night) * (0.7 + 0.3 * look.sun);
     this.scene.environmentIntensity = THREE.MathUtils.lerp(0.9, 1.5, night) * (1 + overcast * 0.25) * Q.ibl;
 
-    const fogScale = look.fog * THREE.MathUtils.lerp(1, 1.4, night);
+    // Thicker air at dawn and dusk (the low sun lights it, which is where the depth comes from) and by night.
+    const fogScale = look.fog * THREE.MathUtils.lerp(1 + 0.6 * gold, 1.4, night);
     this.fog.density = 0.0006 * fogScale * Q.fog;
     this.fog.falloff = this.weather === 'rain' || this.weather === 'snow' ? 0.006 : 0.011;
     this.fog.sunGlow = look.sun;
@@ -281,7 +282,8 @@ export class Environment {
     g.exposure = L(L(0.66, 0.82, gold), 1.25, night) * (this.weather === 'snow' ? 0.82 : 1) * (1 - overcast * 0.06);
     g.tint.setRGB(L(L(1.08, 1.12, gold), 1.0, night), L(L(1.0, 0.96, gold), 0.98, night), L(L(0.8, 0.76, gold), 1.04, night));
     if (overcast > 0.3) g.tint.lerp(new THREE.Color(0.97, 1.0, 1.05), overcast * 0.6);
-    g.shadow.setRGB(L(1.03, 0.88, night), L(0.98, 0.96, night), L(0.88, 1.12, night));
+    // Split tone: sunlit highlights warm, sky-lit shade cool by day; lamp-lit highlights warm, shade blue by night.
+    g.shadow.setRGB(L(L(0.95, 0.98, gold), 0.88, night), L(0.99, 0.96, night), L(L(1.07, 1.1, gold), 1.12, night));
     g.high.setRGB(L(L(1.06, 1.14, gold), 1.12, night), L(L(1.0, 0.98, gold), 1.0, night), L(L(0.9, 0.8, gold), 0.86, night));
     g.contrast = L(1.06, 1.06, night) * (1 - overcast * 0.04);
     g.saturation = L(L(1.08, 1.06, gold), 1.04, night) * look.sat;

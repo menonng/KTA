@@ -1175,7 +1175,7 @@ async function boot() {
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;
     const lampCones = scene.userData.lampCones as THREE.Object3D | undefined;
-    if (lampCones) lampCones.visible = SURFACE.uWet.value > 0 && env.night.value > 0.05 && !under;
+    if (lampCones) lampCones.visible = env.night.value > 0.05 && !under;
     {
       const raining = env.weather === 'rain' && !under && !inside && py > -1;
       const kmh = play.car ? Math.abs(play.car.v) * 3.6 : 0;
@@ -1334,6 +1334,8 @@ async function boot() {
     post.atmo.wet = env.surface.uWet.value;
     // At night the haze is lit only by the street, far dimmer than the glowing horizon in the sky LUT.
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
+    // City-lit haze after dark; wet or overcast air carries more of it.
+    post.atmo.glow.setRGB(0.016, 0.0105, 0.007).multiplyScalar(env.night.value * (env.weather === 'clear' ? 1 : 1.5));
     if (!under && !inside) precip.update(dt, camera.position, env.night.value);
     precip.group.visible = !inside;
     mark('camera');
