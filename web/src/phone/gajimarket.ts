@@ -283,6 +283,18 @@ export class GajiMarket implements PhoneApp {
     return !l.shady || this.myTemp >= l.shady.need;
   }
 
+  /** What the saved game keeps: deals done, the player's 가지런 지수, listings gone. */
+  snapshot() {
+    return { trades: this.trades, temp: this.myTemp, sold: this.list.filter((l) => l.sold).map((l) => l.id) };
+  }
+
+  restore(m?: { trades: number; temp: number; sold: number[] }) {
+    if (!m) return;
+    this.trades = m.trades ?? 0;
+    this.myTemp = m.temp ?? 36.5;
+    for (const l of this.list) if (m.sold?.includes(l.id)) l.sold = true;
+  }
+
   /** One more deal done: a new tip-off may have appeared. */
   private traded() {
     this.trades++;

@@ -375,6 +375,8 @@ body {
 .opt nav button.cur { background: #2b3038; color: #fff; border-color: #414854; }
 .opt .opt-x { background: #d8b25a; border-color: #d8b25a; color: #1a1408; font-weight: 700; }
 .opt .opt-x:hover { background: #e6c373; }
+.opt .opt-new { color: #b9b2a4; }
+.opt .opt-new.arm { background: #7d2a22; border-color: #a8433a; color: #f3e9dc; }
 .opt-body { padding: 16px; overflow: auto; }
 .opt-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .opt .opt-q { text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 12px; min-height: 132px; background: #1d2127; }

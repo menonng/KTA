@@ -551,7 +551,7 @@ export class BlackMarket {
   readonly known = new Set<MarketSite>();
   onKnown: (() => void) | null = null;
 
-  private learn(s: MarketSite) {
+  learn(s: MarketSite) {
     if (this.known.has(s)) return false;
     this.known.add(s);
     this.onKnown?.();

@@ -1,0 +1,69 @@
+// Progress kept in the browser that plays (localStorage, like the settings): where the player
+// was, the clock, money, health, weapons and items, the black-market doors found, market deals
+// and delivery runs. Nothing leaves the device; "새로 시작" in the pause screen wipes it.
+import type { ItemId, WeaponId } from './play/arsenal';
+
+const KEY = 'kta.save.v1';
+
+export interface SaveData {
+  v: 1;
+  /** Wall-clock time of the save (ms). */
+  at: number;
+  /** Map the position belongs to. */
+  map: string;
+  x: number;
+  z: number;
+  yaw: number;
+  hours: number;
+  day: number;
+  weather: string;
+  money: number;
+  hp: number;
+  armor: number;
+  arsenal: {
+    owned: WeaponId[];
+    cur: WeaponId;
+    loaded: Partial<Record<WeaponId, number>>;
+    reserve: Partial<Record<WeaponId, number>>;
+    items: Partial<Record<ItemId, number>>;
+  };
+  /** 동 names of the black-market doors on the map. */
+  doors: string[];
+  market: { trades: number; temp: number; sold: number[] };
+  runs: { done: number; earned: number };
+}
+
+export function loadSave(): SaveData | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as SaveData;
+    if (d?.v !== 1 || !Number.isFinite(d.x) || !Number.isFinite(d.z) || !Number.isFinite(d.money)) return null;
+    return d;
+  } catch {
+    return null;
+  }
+}
+
+let off = false;
+
+export function writeSave(d: SaveData): boolean {
+  if (off) return false;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(d));
+    return true;
+  } catch {
+    // Private window or storage full: the game goes on unsaved.
+    return false;
+  }
+}
+
+/** Wipe the save and stop writing (the page is about to reload into a new game). */
+export function clearSave() {
+  off = true;
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* nothing stored */
+  }
+}

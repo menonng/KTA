@@ -44,6 +44,7 @@ import { Commuters } from './sim/commuters';
 import { Delivery } from './phone/delivery';
 import { WeaponWheel, pickClass } from './hud/weaponWheel';
 import { CashFx } from './render/cashfx';
+import { clearSave, loadSave, writeSave } from './save';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -52,14 +53,18 @@ const SCALE = Number(params.get('scale') ?? 1);
 const CROWD = Number(params.get('crowd') ?? Q.crowd);
 /** Where the player was when the quality tier was changed (the page reloads): picked up once. */
 const RESUME_KEY = 'kta.resume';
+/** The game saved in this browser (?fresh starts over without it; benchmarks never use it). */
+const saved = params.has('fresh') || BENCH ? null : loadSave();
 const resume = (() => {
+  type Resume = { x: number; z: number; yaw: number; hours: number; day: number; money: number; weather: Weather };
   try {
     const raw = sessionStorage.getItem(RESUME_KEY);
     sessionStorage.removeItem(RESUME_KEY);
-    return raw ? (JSON.parse(raw) as { x: number; z: number; yaw: number; hours: number; day: number; money: number; weather: Weather }) : null;
+    if (raw) return JSON.parse(raw) as Resume;
   } catch {
-    return null;
+    /* fall through to the saved game */
   }
+  return saved ? ({ x: saved.x, z: saved.z, yaw: saved.yaw, hours: saved.hours, day: saved.day, money: saved.money, weather: saved.weather as Weather } as Resume) : null;
 })();
 
 /**
@@ -430,6 +435,57 @@ async function boot() {
   };
   // Settings / pause screen (Esc, F10): quality tier, key bindings, mouse, sound.
   if (resume) play.money = resume.money;
+  // The saved game: health, what is carried, doors found, deals and runs done.
+  if (saved && saved.map === here.id) {
+    play.hp = Math.max(20, Math.min(100, saved.hp));
+    play.armor = Math.max(0, Math.min(100, saved.armor));
+    const a = play.arsenal, sa = saved.arsenal;
+    const owned = (sa?.owned ?? []).filter((w) => w in WEAPONS);
+    if (owned.length) {
+      a.owned = owned.includes('fist') ? owned : ['fist', ...owned];
+      a.cur = a.owned.includes(sa.cur) ? sa.cur : 'fist';
+      a.loaded = { ...sa.loaded };
+      a.reserve = { ...sa.reserve };
+      a.items = { ...sa.items };
+    }
+    for (const s of bm.sites) if (saved.doors?.includes(s.dong)) bm.learn(s);
+    market.restore(saved.market);
+    delivery.done = saved.runs?.done ?? 0;
+    delivery.earned = saved.runs?.earned ?? 0;
+    setTimeout(() => hud.toast('지난 접속에서 이어갑니다 · 이 브라우저에 저장됨', 2600), 1500);
+  }
+  // Written every few seconds and when the tab is hidden or closed. Underground, in a
+  // chase or on the ground, the last quiet spot on the street is kept as the position.
+  const safe = { x: resume?.x ?? NaN, z: resume?.z ?? NaN, yaw: resume?.yaw ?? 0 };
+  let saveT = 0;
+  const saveNow = () => {
+    if (BENCH || params.has('nosave')) return;
+    const quiet = pv[1] > -0.3 && play.stars === 0 && play.state === 'play';
+    if (quiet || !Number.isFinite(safe.x)) Object.assign(safe, { x: pv[0], z: pv[2], yaw: input.yaw });
+    const a = play.arsenal;
+    writeSave({
+      v: 1,
+      at: Date.now(),
+      map: here.id,
+      x: safe.x,
+      z: safe.z,
+      yaw: safe.yaw,
+      hours,
+      day: dayIndex,
+      weather: env.weather,
+      money: Math.round(play.money),
+      hp: Math.round(play.hp),
+      armor: Math.round(play.armor),
+      arsenal: { owned: a.owned, cur: a.cur, loaded: a.loaded, reserve: a.reserve, items: a.items },
+      doors: [...bm.known].map((s) => s.dong),
+      market: market.snapshot(),
+      runs: { done: delivery.done, earned: delivery.earned },
+    });
+  };
+  addEventListener('pagehide', saveNow);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveNow();
+  });
   const opts = new SettingsPanel();
   opts.onToggle = (open) => {
     input.suspended = open;
@@ -438,6 +494,11 @@ async function boot() {
     last = performance.now();
   };
   opts.onCapture = (fn) => (input.capture = fn);
+  opts.onNewGame = () => {
+    clearSave();
+    const u = new URL(location.href);
+    location.replace(u);
+  };
   opts.onMap = () => wmap.toggle(pv[0], pv[2], pv[3]);
   opts.onApplyQuality = (q) => {
     settings.quality = q;
@@ -939,6 +1000,10 @@ async function boot() {
     requestAnimationFrame(frame);
     const elapsed = now - last;
     if (elapsed < 1000 / FPS_CAP - 1) return;
+    if (now - saveT > 5000) {
+      saveT = now;
+      saveNow();
+    }
     if (wheel.open) {
       wheelT += elapsed / 1000;
       // The mouse turned the view: undo it and point the wheel with the same movement.

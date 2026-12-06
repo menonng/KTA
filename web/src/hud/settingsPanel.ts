@@ -14,6 +14,8 @@ export class SettingsPanel {
   onCapture: ((fn: ((code: string) => void) | null) => void) | null = null;
   /** Open the full map from the pause screen. */
   onMap: (() => void) | null = null;
+  /** "새로 시작": wipe the saved game and reload. */
+  onNewGame: (() => void) | null = null;
 
   private el: HTMLElement;
   private body: HTMLElement;
@@ -34,6 +36,7 @@ export class SettingsPanel {
             <button data-tab="sound">소리 · 화면</button>
           </nav>
           <span class="opt-sp"></span>
+          <button class="opt-new" title="이 브라우저에 저장된 진행 상황을 지우고 처음부터">새로 시작</button>
           <button class="opt-map">지도</button>
           <button class="opt-x">계속하기</button>
         </div>
@@ -48,6 +51,17 @@ export class SettingsPanel {
       }),
     );
     this.el.querySelector('.opt-x')!.addEventListener('click', () => this.toggle(false));
+    // Two clicks: the first arms it.
+    const fresh = this.el.querySelector<HTMLButtonElement>('.opt-new')!;
+    fresh.addEventListener('click', () => {
+      if (fresh.classList.contains('arm')) return this.onNewGame?.();
+      fresh.classList.add('arm');
+      fresh.textContent = '저장 지우고 새로 시작?';
+      setTimeout(() => {
+        fresh.classList.remove('arm');
+        fresh.textContent = '새로 시작';
+      }, 4000);
+    });
     this.el.querySelector('.opt-map')!.addEventListener('click', () => {
       this.toggle(false);
       this.onMap?.();
