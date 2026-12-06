@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { GpuTimer } from './gputimer';
+import { Q } from '../settings';
 
 export interface Grade {
   exposure: number;
@@ -136,6 +137,9 @@ uniform float uTime;
 uniform float uLens;
 uniform float uLensPhase;
 uniform float uAspect;
+uniform vec2 uSunUv;
+uniform vec3 uSunCol;
+uniform float uShaft;
 uniform float uExposure;
 uniform vec3 uTint;
 uniform vec3 uShadow;
@@ -253,7 +257,11 @@ void main() {
     glint = max(0.0, dot(slope, vec2(-0.6, 0.8))) * h * wet * 0.12;
   }
   float ao = mix(1.0, texture2D(tAO, uv).r, uAO);
+#if USE_FXAA
   vec3 c = fxaa(uv) * ao;
+#else
+  vec3 c = fetchS(uv) * ao;
+#endif
   float dz = texture2D(tDepth, uv).x;
   if (dz < 0.99999) {
     vec3 wp = worldAt(uv, dz);
@@ -261,6 +269,7 @@ void main() {
     float dist = length(rd);
     vec3 dir = rd / max(dist, 1e-3);
     // Wet streets: screen-space reflection of the city in the ground plane.
+#if SSR_STEPS > 0
     if (uWet > 0.0 && wp.y < 0.3 && dist < 90.0) {
       vec3 R = reflect(dir, vec3(0.0, 1.0, 0.0));
       float pud = smoothstep(0.5, 0.72, nV(wp.xz * 0.11) * 0.7 + nV(wp.xz * 0.6) * 0.3);
@@ -268,7 +277,7 @@ void main() {
       float strength = uWet * mix(0.2, 0.8, pud) * fres;
       vec3 refl = skyAt(R, 3.0);
       float t = 0.6;
-      for (int i = 0; i < 18; i++) {
+      for (int i = 0; i < SSR_STEPS; i++) {
         vec3 p = wp + R * t;
         vec4 cp = uProjC * (uView * vec4(p, 1.0));
         vec2 suv = cp.xy / cp.w * 0.5 + 0.5;
@@ -284,10 +293,11 @@ void main() {
           refl = mix(refl, skyAt(R, 3.0), smoothstep(8.0, 40.0, t) * 0.5);
           break;
         }
-        t *= 1.28;
+        t *= SSR_GROW;
       }
       c = mix(c, refl, clamp(strength, 0.0, 0.85));
     }
+#endif
     // Aerial perspective: exponential height fog lit by the sky in that direction.
     float k = uFogFalloff;
     float h0 = max(uCamPos.y, 0.0);
@@ -298,6 +308,25 @@ void main() {
     c = mix(c, skyAt(dir, 4.5) * 0.85 * uFogScale, clamp(fogA, 0.0, 0.82));
   }
   c += texture2D(tBloom, uv).rgb * uBloom;
+#ifdef SHAFTS
+  // Light shafts: sky seen along the way to the sun brightens the air in front of the scene.
+  if (uShaft > 0.001) {
+    vec2 toSun = uSunUv - uv;
+    float near = exp(-length(toSun * vec2(uAspect, 1.0)) * 1.7);
+    if (near > 0.02) {
+      vec2 stp = toSun / 24.0 * 0.92;
+      vec2 q = uv + stp * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+      float acc = 0.0;
+      float w = 1.0;
+      for (int i = 0; i < 24; i++) {
+        q += stp;
+        acc += step(0.99999, texture2D(tDepth, q).x) * w;
+        w *= 0.955;
+      }
+      c += uSunCol * (acc / 14.5) * near * uShaft;
+    }
+  }
+#endif
   c *= 1.0 + glint;
   // Eye adaptation: partial correction towards a mid-grey key from the adapted average luminance.
   float adapted = max(texture2D(tAdapt, vec2(0.5)).r, 1e-4);
@@ -375,6 +404,11 @@ export class Post {
   /** Atmosphere inputs (set by main from the Environment). */
   /** Water on the lens (main.ts drives it from rain, shelter and speed). */
   lens = { wet: 0, phase: 0 };
+  /** Sun for the light shafts (top tier): direction towards it, colour, strength 0..1. */
+  sun = { dir: new THREE.Vector3(0, 1, 0), color: new THREE.Color(1, 1, 1), strength: 0 };
+  private sunP = new THREE.Vector3();
+  private sunV = new THREE.Vector3();
+  private sunW = new THREE.Vector3();
   atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number } = { lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1 };
   bytes = 0;
 
@@ -413,6 +447,7 @@ export class Post {
         uKey: { value: 0.085 },
         uTexel: { value: new THREE.Vector2() },
       },
+      defines: { SSR_STEPS: Q.ssrSteps, SSR_GROW: Q.ssrSteps > 24 ? '1.15' : '1.28', USE_FXAA: Q.fxaa ? 1 : 0, ...(Q.shafts ? { SHAFTS: 1 } : {}) },
       depthTest: false,
       depthWrite: false,
     });
@@ -457,6 +492,9 @@ export class Post {
     cu.uLens = { value: 0 };
     cu.uLensPhase = { value: 0 };
     cu.uAspect = { value: 1 };
+    cu.uSunUv = { value: new THREE.Vector2(0.5, 0.5) };
+    cu.uSunCol = { value: new THREE.Color(1, 1, 1) };
+    cu.uShaft = { value: 0 };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.compMat);
     this.quad.frustumCulled = false;
     this.qscene.add(this.quad);
@@ -470,12 +508,12 @@ export class Post {
   }
 
   /** Internal render scale (dynamic resolution); the composite upscales to the canvas. */
-  scale = 1;
+  scale = Q.scale;
   private full = { w: 1, h: 1 };
 
   /** Change the internal render scale (rebuilds the targets; call sparingly). */
   setScale(s: number) {
-    s = Math.min(1, Math.max(0.5, s));
+    s = Math.min(Q.scale, Math.max(0.5, s));
     if (Math.abs(s - this.scale) < 0.01) return;
     this.scale = s;
     this.setSize(this.full.w, this.full.h);
@@ -508,7 +546,8 @@ export class Post {
     this.scene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.ao?.dispose();
     this.aoBlur?.dispose();
-    const aoT = () => new THREE.WebGLRenderTarget(Math.ceil(w / 2), Math.ceil(h / 2), { type: THREE.UnsignedByteType, format: THREE.RedFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const aoDiv = !Q.ao ? 16 : Q.aoFull ? 1 : 2;
+    const aoT = () => new THREE.WebGLRenderTarget(Math.ceil(w / aoDiv), Math.ceil(h / aoDiv), { type: THREE.UnsignedByteType, format: THREE.RedFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.ao = aoT();
     this.aoBlur = aoT();
     this.down = [4, 8, 16].map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
@@ -550,22 +589,24 @@ export class Post {
     r.render(scene, camera);
     T.end();
     T.begin('ao');
-    // Ambient occlusion (half res) + blur.
+    // Ambient occlusion (half res; full res on the top tier) + blur. Skipped on the retro tiers.
     const cam = camera as THREE.PerspectiveCamera;
-    const au = this.aoMat.uniforms;
-    au.tDepth.value = this.scene.depthTexture;
-    au.uProj.value.copy(cam.projectionMatrix);
-    au.uProjInv.value.copy(cam.projectionMatrixInverse);
-    au.uTexel.value.set(1 / this.scene.width, 1 / this.scene.height);
-    this.pass(this.aoMat, this.ao);
-    this.aoBlurMat.uniforms.tAO.value = this.ao.texture;
-    this.aoBlurMat.uniforms.uTexel.value.set(1 / this.ao.width, 1 / this.ao.height);
-    this.pass(this.aoBlurMat, this.aoBlur);
+    if (Q.ao) {
+      const au = this.aoMat.uniforms;
+      au.tDepth.value = this.scene.depthTexture;
+      au.uProj.value.copy(cam.projectionMatrix);
+      au.uProjInv.value.copy(cam.projectionMatrixInverse);
+      au.uTexel.value.set(1 / this.scene.width, 1 / this.scene.height);
+      this.pass(this.aoMat, this.ao);
+      this.aoBlurMat.uniforms.tAO.value = this.ao.texture;
+      this.aoBlurMat.uniforms.uTexel.value.set(1 / this.ao.width, 1 / this.ao.height);
+      this.pass(this.aoBlurMat, this.aoBlur);
+    }
     T.end();
     T.begin('bloom');
     // Downsample chain (first pass thresholds).
     let src: THREE.WebGLRenderTarget = this.scene;
-    this.down.forEach((t, i) => {
+    if (Q.bloom > 0) this.down.forEach((t, i) => {
       this.downMat.uniforms.tSrc.value = src.texture;
       this.downMat.uniforms.uTexel.value.set(1 / src.width, 1 / src.height);
       this.downMat.uniforms.uThreshold.value = i === 0 ? 1.0 : 0.0;
@@ -573,14 +614,16 @@ export class Post {
       src = t;
     });
     // Upsample: up[1] = down[1] + down[2]; up[0] = down[0] + up[1].
-    this.upMat.uniforms.tSrc.value = this.down[1].texture;
-    this.upMat.uniforms.tLow.value = this.down[2].texture;
-    this.upMat.uniforms.uTexel.value.set(1 / this.down[2].width, 1 / this.down[2].height);
-    this.pass(this.upMat, this.up[1]);
-    this.upMat.uniforms.tSrc.value = this.down[0].texture;
-    this.upMat.uniforms.tLow.value = this.up[1].texture;
-    this.upMat.uniforms.uTexel.value.set(1 / this.up[1].width, 1 / this.up[1].height);
-    this.pass(this.upMat, this.up[0]);
+    if (Q.bloom > 0) {
+      this.upMat.uniforms.tSrc.value = this.down[1].texture;
+      this.upMat.uniforms.tLow.value = this.down[2].texture;
+      this.upMat.uniforms.uTexel.value.set(1 / this.down[2].width, 1 / this.down[2].height);
+      this.pass(this.upMat, this.up[1]);
+      this.upMat.uniforms.tSrc.value = this.down[0].texture;
+      this.upMat.uniforms.tLow.value = this.up[1].texture;
+      this.upMat.uniforms.uTexel.value.set(1 / this.up[1].width, 1 / this.up[1].height);
+      this.pass(this.upMat, this.up[0]);
+    }
     // Eye adaptation.
     const now = performance.now();
     const dt = this.lastT ? Math.min(0.25, (now - this.lastT) / 1000) : 10;
@@ -603,7 +646,7 @@ export class Post {
     u.tScene.value = this.scene.texture;
     u.tBloom.value = this.up[0].texture;
     u.tAO.value = this.aoBlur.texture;
-    u.uAO.value = this.aoStrength;
+    u.uAO.value = Q.ao ? this.aoStrength : 0;
     u.tDepth.value = this.scene.depthTexture;
     u.tSkyLUT.value = this.atmo.lut;
     u.uProjInvC.value.copy(cam.projectionMatrixInverse);
@@ -615,7 +658,7 @@ export class Post {
     u.uFogFalloff.value = this.atmo.falloff;
     u.uWet.value = this.atmo.wet;
     u.uTime.value = (performance.now() / 1000) % 1000;
-    u.uLens.value = this.lens.wet;
+    u.uLens.value = Q.lensDrops ? this.lens.wet : 0;
     u.uLensPhase.value = this.lens.phase;
     u.uAspect.value = this.scene.width / this.scene.height;
     u.uFogScale.value = this.atmo.fogScale;
@@ -626,7 +669,16 @@ export class Post {
     u.uContrast.value = g.contrast;
     u.uSat.value = g.saturation;
     u.uVignette.value = g.vignette;
-    u.uBloom.value = g.bloom;
+    u.uBloom.value = g.bloom * Q.bloom;
+    if (Q.shafts) {
+      // Sun on screen (in front of the camera only); the shafts fade as it leaves the view.
+      const sp = this.sunP.copy(this.sun.dir).multiplyScalar(1000).add(u.uCamPos.value).project(cam);
+      const front = this.sunV.copy(this.sun.dir).dot(cam.getWorldDirection(this.sunW));
+      u.uSunUv.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5);
+      const off = Math.max(Math.abs(sp.x), Math.abs(sp.y));
+      u.uShaft.value = front > 0.1 ? this.sun.strength * Math.min(1, Math.max(0, 1.8 - off)) : 0;
+      u.uSunCol.value.copy(this.sun.color);
+    }
     this.pass(this.compMat, null);
     T.end();
   }

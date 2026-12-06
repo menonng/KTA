@@ -2,6 +2,7 @@
 // Building facades (windows, shopfronts, colors, lit windows at night) are
 // computed in the fragment shader, so the city uses no textures at all.
 
+import { Q } from '../settings';
 import { SURFACE } from './surface';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
@@ -322,6 +323,9 @@ float colW = 2.2 + kH1(fSeed * 2.1) * 1.8;
 vec2 gp = vec2(fU / colW, fV / floorH);
 vec2 gw = fwidth(gp);
 float farF = smoothstep(0.2, 0.6, max(gw.x, gw.y));
+#if KTA_Q < 2
+farF = 1.0; // retro tiers: windows are painted on (no rooms behind, no reveals)
+#endif
 float fRough = 0.86;
 vec3 fEmis = vec3(0.0);
 vec3 fCol;
@@ -544,6 +548,9 @@ const FACADE_NORMAL = /* glsl */ `
   vec3 Bw = vec3(0.0, 1.0, 0.0);
   vec3 Tn = Tw;
   if (fRoof > 0.5) { Tn = vec3(1.0, 0.0, 0.0); Bw = vec3(0.0, 0.0, -1.0); }
+#if KTA_Q < 1
+  fNt = vec3(0.0, 0.0, 1.0);
+#endif
   vec3 nP = normalize(Tn * fNt.x * 0.9 + Bw * fNt.y * 0.9 + nW0 * max(fNt.z, 0.25));
   normal = normalize((viewMatrix * vec4(nP, 0.0)).xyz);
 }
@@ -553,8 +560,8 @@ const ROAD = /* glsl */ `
 // Distance LOD: fine grain, litter and cracks are sub-pixel beyond a few tens of metres; skipping
 // them there (coherent branches) is most of the road's cost on integrated GPUs.
 float rDist = distance(vGP, cameraPosition);
-bool rNear = rDist < 40.0;
-bool rMid = rDist < 90.0;
+bool rNear = rDist < 40.0 * float(KTA_Q) * 0.5;
+bool rMid = rDist < 90.0 * (0.4 + 0.3 * float(KTA_Q));
 float rA = vRoad.x;
 float rX = vRoad.y;
 float rZ = vRoad.z;
@@ -772,6 +779,9 @@ const GROUND_NORMAL = /* glsl */ `
   vec3 T = dp2p * duv1.x + dp1p * duv2.x;
   vec3 B = dp2p * duv1.y + dp1p * duv2.y;
   float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
+#if KTA_Q < 1
+  gNt = vec3(0.0, 0.0, 1.0);
+#endif
   vec3 nP = normalize(T * im * gNt.x + B * im * gNt.y + N * max(gNt.z, 0.3));
   normal = normalize((viewMatrix * vec4(nP, 0.0)).xyz);
 }
@@ -871,14 +881,14 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\n${HASH}\n${INTERIOR}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\n${HASH}\n${INTERIOR}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FACADE_NORMAL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-13';
+  m.customProgramCacheKey = () => 'kta-facade-tex-13-q' + Q.shader;
   return m;
 }
 
@@ -920,7 +930,7 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
       .replace('#include <common>', `#include <common>\nvarying vec3 vGP;\nvarying vec3 vGN;\n${extraVert}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(position, 1.0)).xyz;\nvGN = vec3(0.0, 1.0, 0.0);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}`)
+      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}`);
@@ -935,7 +945,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-9';
+  m.customProgramCacheKey = () => 'kta-road-tex-9-q' + Q.shader;
   return m;
 }
 
@@ -955,7 +965,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-7';
+  m.customProgramCacheKey = () => 'kta-ground-tex-7-q' + Q.shader;
   return m;
 }
 
@@ -1142,7 +1152,9 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
 
   // Ground.
   const gmat = createGroundMaterial(tex);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(4800, 4800).rotateX(-Math.PI / 2), gmat);
+  // 50 m cells, not one 4.8 km quad: depth interpolated across a giant triangle is not exact enough
+  // to stay under the road surface 5-8 cm above it (the ground showed through at some resolutions).
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(4800, 4800, 96, 96).rotateX(-Math.PI / 2), gmat);
   ground.receiveShadow = true;
   ground.matrixAutoUpdate = false;
   scene.add(ground);

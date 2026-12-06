@@ -4,6 +4,7 @@
 // in sets (a prop cell streamed by PropStreamer, or a static set such as the
 // shop-front furniture) and the meshes are rebuilt only when a set changes.
 
+import { Q } from '../settings';
 import * as THREE from 'three';
 import { ktx2Loader } from './ktx2';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -24,7 +25,7 @@ export const MODEL = Object.fromEntries(MODEL_NAMES.map((n, i) => [n, i])) as Re
 // Only the larger pieces cast shadows; small ones would double their cost.
 const CASTS = new Set<number>([MODEL.powerbox, MODEL.coveredcar, ...Array.from({ length: N_TREES }, (_, i) => TREES + i), MODEL.shelter, MODEL.smartshelter]);
 /** Draw distance per model (m): small pieces are invisible beyond this anyway. */
-const RANGE = [72, 170, 55, 50, 90, 140, 190, ...Array(N_TREES).fill(230), 160, 220, 90, 110];
+const RANGE = [72, 170, 55, 50, 90, 140, 190, ...Array(N_TREES).fill(230), 160, 220, 90, 110].map((r) => r * Math.min(1.3, Math.max(0.5, Q.lod)));
 
 export interface ModelInst {
   m: number;

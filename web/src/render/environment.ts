@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Grade } from './post';
 import { SURFACE } from './surface';
+import { Q } from '../settings';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow';
 export const WEATHERS: Weather[] = ['clear', 'cloudy', 'rain', 'snow'];
@@ -182,8 +183,8 @@ export class Environment {
     scene.add(this.hemi);
 
     this.sun = new THREE.DirectionalLight(0xffffff, 2.5);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.castShadow = Q.shadow > 0;
+    this.sun.shadow.mapSize.set(Q.shadow || 512, Q.shadow || 512);
     // Sharp enough for thin casters (legs, poles): a wide filter or large biases erase them.
     this.sun.shadow.radius = 1;
     const sc = this.sun.shadow.camera;
@@ -263,10 +264,10 @@ export class Environment {
     this.hemi.color.set(0xfff2e2);
     this.hemi.groundColor.set(0x6e6458).lerp(new THREE.Color(0x221e1a), night);
     this.hemi.intensity = THREE.MathUtils.lerp(0.36, 0.28, night) * (0.7 + 0.3 * look.sun);
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.9, 1.5, night) * (1 + overcast * 0.25);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.9, 1.5, night) * (1 + overcast * 0.25) * Q.ibl;
 
     const fogScale = look.fog * THREE.MathUtils.lerp(1, 1.4, night);
-    this.fog.density = 0.0006 * fogScale;
+    this.fog.density = 0.0006 * fogScale * Q.fog;
     this.fog.falloff = this.weather === 'rain' || this.weather === 'snow' ? 0.006 : 0.011;
     this.fog.sunGlow = look.sun;
 
@@ -286,6 +287,14 @@ export class Environment {
     g.saturation = L(L(1.08, 1.06, gold), 1.04, night) * look.sat;
     g.vignette = L(0.26, 0.4, night);
     g.bloom = L(L(0.06, 0.18, gold), 0.72, night) * (this.weather === 'rain' ? 1.25 : 1);
+    if (Q.retro > 0) {
+      // Retro tiers: a warm, hazy, slightly over-saturated picture with no vignette.
+      g.tint.r *= 1 + 0.05 * Q.retro;
+      g.tint.b *= 1 - 0.08 * Q.retro;
+      g.saturation *= 1 + 0.1 * Q.retro;
+      g.contrast *= 1 + 0.04 * Q.retro;
+      g.vignette *= 1 - 0.8 * Q.retro;
+    }
 
     // Rebuild the LUT + IBL when the light has changed noticeably.
     const key = `${this.weather}|${Math.round(hours * 12)}`;

@@ -47,7 +47,7 @@ export class Hud {
       <div class="hud-toast"></div>
       <div class="hud-over"><div class="hud-over-t"></div><div class="hud-over-s"></div></div>
       <div class="hud-bl"><div class="hud-place"></div><canvas id="minimap" width="190" height="190"></canvas></div>
-      <div class="hud-hint">도보: WASD 이동 · Shift 전력질주 · Space 점프 · Ctrl 구르기 · 좌클릭 공격/사격 · 우클릭 조준 · 휠/Tab 무기 · R 재장전 · E 상호작용 · G 들고 튀기 · F 차 타기 &nbsp;|&nbsp; 차량: W/S 가속·브레이크 · Space 핸드브레이크 · E 경적 · Q 라디오 · F 내리기 &nbsp;|&nbsp; C 뒤돌아보기 · V 카메라 · ↑ 휴대폰 · M 소지품 · P 지도 · F3 정보 · F6 낮/밤 · F7 날씨 · F9 소리 · Alt 커서</div>
+      <div class="hud-hint"></div>
       <div class="hud-reticle"></div><div class="hud-menu"></div>
       <div class="hud-credit"></div>
       <div class="hud-debug"></div>`;
@@ -96,6 +96,12 @@ export class Hud {
     if (t === this.weaponText) return;
     this.weaponText = t;
     this.weapon.textContent = t;
+  }
+  /** Controls line at the bottom of the screen (HTML; null hides it). */
+  setHint(html: string | null) {
+    const el = this.menu.parentElement!.querySelector('.hud-hint') as HTMLElement;
+    el.style.display = html === null ? 'none' : '';
+    if (html !== null) el.innerHTML = html;
   }
   /** The M menu (inventory); null hides it. */
   setMenu(html: string | null) {

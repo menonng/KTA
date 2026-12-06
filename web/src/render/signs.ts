@@ -86,6 +86,7 @@ export async function loadSignTexture(renderer: THREE.WebGLRenderer, pages: numb
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  tex.userData.texSkipMax = 1; // shop names stay readable on the retro tiers
   tex.needsUpdate = true;
   // Drop the CPU copy once uploaded: nothing reads it back.
   tex.onUpdate = () => {

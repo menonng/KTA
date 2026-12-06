@@ -5,6 +5,7 @@
 // ventilation and Line 2 trains and platform doors. Nothing is synthesised as a tone. The in-car radio
 // (radio.ts) and the voices (voice.ts) sit on top. The context starts on the first key press or
 // click (browser autoplay rules); the clips load right after.
+import { settings } from '../settings';
 import { Radio } from './radio';
 import { Voice } from './voice';
 
@@ -60,7 +61,7 @@ export class Audio {
   sfx!: GainNode;
   music!: GainNode;
   radio: Radio | null = null;
-  voice = new Voice((n, o) => this.play(n, o));
+  voice = new Voice((n, o) => this.play(n, { ...o, vol: (o?.vol ?? 1) * settings.voice }));
   private noiseBuf: AudioBuffer | null = null;
   private clips = new Map<string, AudioBuffer>();
   private loops: Record<string, Loop | null> = {};
@@ -323,7 +324,8 @@ export class Audio {
     if (!ctx) return;
     const now = ctx.currentTime;
     const tc = 0.06;
-    this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, now, 0.1);
+    this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8 * settings.master, now, 0.1);
+    this.music.gain.setTargetAtTime(0.55 * settings.music, now, 0.1);
     // Footsteps on the beat of the stride (two per gait cycle).
     if (s.onFoot) {
       const ph = s.onFoot.phase;

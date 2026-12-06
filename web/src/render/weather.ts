@@ -2,6 +2,7 @@
 // flakes (points), both animated entirely in the vertex shader inside a box
 // that wraps around the camera, so the CPU cost is one uniform update.
 
+import { Q } from '../settings';
 import * as THREE from 'three';
 
 const BOX = 50; // horizontal extent (m)
@@ -17,7 +18,7 @@ export class Precipitation {
     let seed = 9;
     const r = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     // Rain: two vertices per drop sharing a base position; aEnd marks the tail.
-    const N = 12000;
+    const N = Math.round(12000 * Q.particles);
     const base = new Float32Array(N * 2 * 3);
     const end = new Float32Array(N * 2);
     for (let i = 0; i < N; i++) {

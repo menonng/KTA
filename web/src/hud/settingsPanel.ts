@@ -1,0 +1,200 @@
+// Settings screen (Esc / F10): graphics quality, key bindings and mouse, sound.
+// The game is paused while it is open.
+
+import { ACTIONS, QUALITY, QUALITY_ORDER, Q, RESERVED, bindKey, keyName, keyOf, resetKeys, saveSettings, settings, type Action, type QualityId } from '../settings';
+
+type Tab = 'gfx' | 'keys' | 'sound';
+
+export class SettingsPanel {
+  open = false;
+  onToggle: ((open: boolean) => void) | null = null;
+  /** Reload with a new quality tier (main stores where the player was first). */
+  onApplyQuality: ((q: QualityId) => void) | null = null;
+  /** Ask main to route the next key press here (null: stop). */
+  onCapture: ((fn: ((code: string) => void) | null) => void) | null = null;
+  /** Open the full map from the pause screen. */
+  onMap: (() => void) | null = null;
+
+  private el: HTMLElement;
+  private body: HTMLElement;
+  private tab: Tab = 'gfx';
+  private pick: QualityId = settings.quality;
+  private waiting: Action | null = null;
+
+  constructor() {
+    this.el = document.createElement('div');
+    this.el.className = 'opt';
+    this.el.innerHTML = `
+      <div class="opt-box" role="dialog" aria-label="설정">
+        <div class="opt-head">
+          <b>일시정지</b>
+          <nav>
+            <button data-tab="gfx">그래픽</button>
+            <button data-tab="keys">조작</button>
+            <button data-tab="sound">소리 · 화면</button>
+          </nav>
+          <span class="opt-sp"></span>
+          <button class="opt-map">지도</button>
+          <button class="opt-x">계속하기</button>
+        </div>
+        <div class="opt-body"></div>
+      </div>`;
+    document.body.appendChild(this.el);
+    this.body = this.el.querySelector('.opt-body')!;
+    this.el.querySelectorAll<HTMLButtonElement>('nav button').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.tab = b.dataset.tab as Tab;
+        this.render();
+      }),
+    );
+    this.el.querySelector('.opt-x')!.addEventListener('click', () => this.toggle(false));
+    this.el.querySelector('.opt-map')!.addEventListener('click', () => {
+      this.toggle(false);
+      this.onMap?.();
+    });
+    // A click on the dimmed backdrop continues the game.
+    this.el.addEventListener('pointerdown', (e) => {
+      if (e.target === this.el) this.toggle(false);
+    });
+  }
+
+  toggle(on = !this.open) {
+    if (on === this.open) return;
+    // Esc while waiting for a key only cancels the capture.
+    if (!on && this.waiting) {
+      this.stopCapture();
+      this.render();
+      return;
+    }
+    this.open = on;
+    this.el.classList.toggle('on', on);
+    if (on) {
+      this.pick = settings.quality;
+      this.render();
+    }
+    this.onToggle?.(on);
+  }
+
+  private stopCapture() {
+    this.waiting = null;
+    this.onCapture?.(null);
+  }
+
+  private render() {
+    this.el.querySelectorAll<HTMLButtonElement>('nav button').forEach((b) => b.classList.toggle('cur', b.dataset.tab === this.tab));
+    if (this.tab === 'gfx') this.renderGfx();
+    else if (this.tab === 'keys') this.renderKeys();
+    else this.renderSound();
+  }
+
+  private renderGfx() {
+    const cards = QUALITY_ORDER.map((id) => {
+      const q = QUALITY[id];
+      const tags = [
+        q.shadow ? `그림자 ${q.shadow}` : '발밑 음영',
+        q.ao ? '주변광 차폐' : '',
+        q.ssrSteps ? '노면 반사' : '',
+        q.shafts ? '빛줄기' : '',
+        `행인 ${q.crowd}명`,
+        q.animFps ? `동작 초당 ${q.animFps}장` : '동작 부드럽게',
+      ].filter(Boolean);
+      return `<button class="opt-q${id === this.pick ? ' cur' : ''}" data-q="${id}">
+        <b>${q.label}${id === Q.id ? ' <i>사용 중</i>' : ''}</b>
+        <span>${q.note}</span>
+        <small>${tags.join(' · ')}</small>
+      </button>`;
+    }).join('');
+    const changed = this.pick !== Q.id;
+    this.body.innerHTML = `
+      <div class="opt-grid">${cards}</div>
+      <p class="opt-note">품질을 바꾸면 화면을 다시 불러옵니다. 위치, 시각, 돈은 그대로 이어집니다.</p>
+      <div class="opt-row"><button class="opt-apply"${changed ? '' : ' disabled'}>${changed ? `「${QUALITY[this.pick].label}」로 바꾸고 다시 불러오기` : '지금 품질 그대로'}</button></div>`;
+    this.body.querySelectorAll<HTMLButtonElement>('.opt-q').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.pick = b.dataset.q as QualityId;
+        this.renderGfx();
+      }),
+    );
+    this.body.querySelector('.opt-apply')!.addEventListener('click', () => {
+      if (this.pick !== Q.id) this.onApplyQuality?.(this.pick);
+    });
+  }
+
+  private renderKeys() {
+    const group = (title: string, mode: Action['mode']) =>
+      `<section><h4>${title}</h4>${ACTIONS.filter((a) => a.mode === mode)
+        .map((a) => {
+          const wait = this.waiting === a;
+          const moved = keyOf(a) !== a.code;
+          return `<div class="opt-key"><span>${a.label}</span><button data-a="${a.id}" class="${wait ? 'wait' : moved ? 'moved' : ''}">${wait ? '키를 누르세요…' : keyName(keyOf(a))}</button></div>`;
+        })
+        .join('')}</section>`;
+    this.body.innerHTML = `
+      <div class="opt-cols">${group('도보', 'foot')}${group('차량', 'car')}${group('공통', 'any')}</div>
+      <p class="opt-note">바꿀 칸을 누른 다음 원하는 키를 누릅니다. 이미 쓰는 키를 고르면 두 동작의 키가 서로 바뀝니다. Esc는 취소입니다.<br>
+      고정: 좌클릭 공격 · 우클릭 조준 · 휠 무기 · Esc/F10 설정 · F3 정보 · F6 낮/밤 · F7 날씨 · F9 소리 끄기 · Alt 커서</p>
+      <div class="opt-row">
+        <label>마우스 감도 <input type="range" class="opt-sens" min="0.3" max="2.5" step="0.05" value="${settings.sens}"><output>${settings.sens.toFixed(2)}</output></label>
+        <label class="opt-check"><input type="checkbox" class="opt-inv"${settings.invertY ? ' checked' : ''}> 상하 반전</label>
+        <span class="opt-sp"></span>
+        <button class="opt-reset">키 기본값으로</button>
+      </div>`;
+    this.body.querySelectorAll<HTMLButtonElement>('.opt-key button').forEach((b) =>
+      b.addEventListener('click', () => {
+        const a = ACTIONS.find((x) => x.id === b.dataset.a)!;
+        if (this.waiting === a) {
+          this.stopCapture();
+          this.renderKeys();
+          return;
+        }
+        this.waiting = a;
+        this.onCapture?.((code) => {
+          if (code !== 'Escape' && !RESERVED.has(code)) bindKey(a, code);
+          this.stopCapture();
+          this.renderKeys();
+        });
+        this.renderKeys();
+      }),
+    );
+    const sens = this.body.querySelector<HTMLInputElement>('.opt-sens')!;
+    sens.addEventListener('input', () => {
+      settings.sens = Number(sens.value);
+      (sens.nextElementSibling as HTMLElement).textContent = settings.sens.toFixed(2);
+      saveSettings();
+    });
+    const inv = this.body.querySelector<HTMLInputElement>('.opt-inv')!;
+    inv.addEventListener('change', () => {
+      settings.invertY = inv.checked;
+      saveSettings();
+    });
+    this.body.querySelector('.opt-reset')!.addEventListener('click', () => {
+      resetKeys();
+      this.renderKeys();
+    });
+  }
+
+  private renderSound() {
+    const slider = (key: 'master' | 'music' | 'voice', label: string) =>
+      `<label class="opt-vol">${label} <input type="range" data-k="${key}" min="0" max="1" step="0.05" value="${settings[key]}"><output>${Math.round(settings[key] * 100)}</output></label>`;
+    this.body.innerHTML = `
+      <div class="opt-list">
+        ${slider('master', '전체 음량')}
+        ${slider('music', '라디오 음악')}
+        ${slider('voice', '목소리 · 대사')}
+        <label class="opt-check"><input type="checkbox" class="opt-hint"${settings.hint ? ' checked' : ''}> 화면 아래 조작 안내 보이기</label>
+      </div>
+      <p class="opt-note">대사 음성은 기계로 합성한 목소리입니다. 음악은 차 안에서만 나옵니다.</p>`;
+    this.body.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) =>
+      r.addEventListener('input', () => {
+        settings[r.dataset.k as 'master' | 'music' | 'voice'] = Number(r.value);
+        (r.nextElementSibling as HTMLElement).textContent = String(Math.round(Number(r.value) * 100));
+        saveSettings();
+      }),
+    );
+    const hint = this.body.querySelector<HTMLInputElement>('.opt-hint')!;
+    hint.addEventListener('change', () => {
+      settings.hint = hint.checked;
+      saveSettings();
+    });
+  }
+}

@@ -8,6 +8,7 @@
 // with a tie-break so two cars blocking each other at a junction cannot both
 // wait forever.
 
+import { Q } from '../settings';
 import * as THREE from 'three';
 import { carParts, CAR_TYPES, paintFor } from './cars';
 import { BUS_ROUTES, pickRoute } from './busRoutes';
@@ -35,7 +36,7 @@ export const CAR_HALF: [number, number][] = [
 const T = { sedan: 0, compact: 1, suv: 2, taxi: 3, truck: 4, bus: 5, large: 6, smallsuv: 7, van: 8, boxy: 9, scooter: 10, motorbike: 11, bicycle: 12, ttareungi: 13 };
 /** Top speed in traffic for two-wheelers (m/s): delivery scooters keep up, bicycles do not. */
 const TWO_VMAX: Record<number, number> = { 10: 12, 11: 13, 12: 5.5, 13: 4.5 };
-const PARK_RANGE = 175;
+const PARK_RANGE = 175 * Math.min(1.3, Math.max(0.6, Q.lod));
 const MAX_MOVING = 72;
 const LIVE_RANGE = 300;
 /** Beyond this distance from the camera cars use the low-detail mesh. */
@@ -746,7 +747,7 @@ export class Traffic {
 }
 
 // ------------------------------------------------------------------ rendering
-function blobTexture(): THREE.Texture {
+export function blobTexture(): THREE.Texture {
   const cv = document.createElement('canvas');
   cv.width = 64;
   cv.height = 128;
@@ -942,7 +943,7 @@ export class CarLayer {
         this.sphere.radius = hl + 2.5;
         if (!this.frustum.intersectsSphere(this.sphere)) return;
       }
-      const far = Math.hypot(c.x - cx, c.z - cz) > NEAR_RANGE ? 1 : 0;
+      const far = Q.minLod >= 2 || Math.hypot(c.x - cx, c.z - cz) > NEAR_RANGE * Q.lod ? 1 : 0;
       const ti = c.t * 2 + far;
       const tm = this.types[ti];
       const k = fill[ti];

@@ -1,6 +1,7 @@
 // Street kit rendering: streamed prop cells (merged meshes built by the Rust
 // core around the player), overhead wires, crosswalks, lamp light pools.
 
+import { Q } from '../settings';
 import * as THREE from 'three';
 import { SURFACE } from './surface';
 import { detail } from './detail';
@@ -22,7 +23,7 @@ export class PropStreamer {
   private timer = 0;
   bytes = 0;
 
-  constructor(private game: Game, private memory: WebAssembly.Memory, private scene: THREE.Scene, night: { value: number }, private radius = 230) {
+  constructor(private game: Game, private memory: WebAssembly.Memory, private scene: THREE.Scene, night: { value: number }, private radius = 230 * Math.min(1.25, Math.max(0.5, Q.lod))) {
     const c = game.prop_cells();
     for (let i = 0; i < c.length; i += 3) this.available.set(`${c[i]},${c[i + 1]}`, [c[i], c[i + 1]]);
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.0 });

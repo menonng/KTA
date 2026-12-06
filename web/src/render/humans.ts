@@ -10,6 +10,8 @@
 // draw call. Atlases: colour (sRGB, hair alpha) and normal (RG) + specular (B).
 
 import * as THREE from 'three';
+import { Q } from '../settings';
+import { blobTexture } from './traffic';
 import { ktx2Loader } from './ktx2';
 import { fetchBinz } from '../net';
 import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
@@ -348,6 +350,8 @@ export class HumanLayer {
 
   /** Add one person. rowA/rowB are animation texture rows, blend between them; scale = body size, shade = colour multiplier. */
   add(lod: number, x: number, y: number, z: number, yaw: number, rowA: number, rowB: number, blend: number, scale = 1, shade = 1, lookYaw = 0, lookPitch = 0, lean = 0, pitch = 0, pivotY = 0.6) {
+    // Lower quality tiers never use the detailed meshes.
+    lod = Math.min(this.meshes.length - 1, Math.max(lod, Q.minLod));
     const i = this.n[lod];
     if (i >= this.cap) return;
     this.n[lod] = i + 1;
@@ -363,7 +367,7 @@ export class HumanLayer {
       const p1 = p0.clone().applyQuaternion(this.qr.clone().invert().multiply(this.q));
       this.v.add(this.piv.copy(p0).sub(p1).applyQuaternion(this.qr));
     }
-    this.look[lod].setXY(i, lookYaw, lookPitch);
+    if (Q.gaze) this.look[lod].setXY(i, lookYaw, lookPitch);
     this.s.set(scale, scale, scale);
     this.m.compose(this.v, this.q, this.s);
     this.meshes[lod].setMatrixAt(i, this.m);
@@ -384,6 +388,13 @@ export class HumanLayer {
   rows(clip: Clip, u: number): [number, number, number] {
     const n = this.kind.clipFrames[clip];
     const f = (((u % 1) + 1) % 1) * n;
+    if (Q.animFps > 0) {
+      // Retro tiers: the clip is sampled at a few poses per second and held (no in-between blend).
+      const secs = this.kind.clipSecs[clip] ?? n / 30;
+      const step = Math.max(1, Math.round(n / secs / Q.animFps));
+      const row = this.kind.clipRow[clip] + ((Math.floor(f / step) * step) % n);
+      return [row, row, 0];
+    }
     const a = Math.floor(f) % n;
     return [this.kind.clipRow[clip] + a, this.kind.clipRow[clip] + ((a + 1) % n), f - Math.floor(f)];
   }
@@ -550,7 +561,26 @@ export class People {
   /** Pedestrians knocked down by vehicles: drawn lying where they fell for a while. */
   private downed: { k: number; x: number; y: number; z: number; yaw: number; scale: number; shade: number; t: number }[] = [];
 
+  /** Soft dark discs under people on the tiers without a shadow map. */
+  private blob: THREE.InstancedMesh | null = null;
+  private nBlob = 0;
+  private bm = new THREE.Matrix4();
+  private shade(x: number, y: number, z: number, s = 1) {
+    const b = this.blob;
+    if (!b || this.nBlob >= b.instanceMatrix.count) return;
+    this.bm.makeScale(0.95 * s, 1, 0.95 * s).setPosition(x, y + 0.03, z);
+    b.setMatrixAt(this.nBlob++, this.bm);
+  }
+
   constructor(kinds: PeopleKinds, readonly count: number, region = 'hongdae') {
+    if (Q.shadow === 0) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: blobTexture(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      this.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, count + 64);
+      this.blob.count = 0;
+      this.blob.frustumCulled = false;
+      this.blob.renderOrder = 1;
+      this.group.add(this.blob);
+    }
     this.hero = new HumanLayer(kinds.hero, 1, 3);
     // Room for vehicle occupants on top of the crowd.
     this.layers = kinds.crowd.map((k) => new HumanLayer(k, count + 48));
@@ -656,7 +686,7 @@ export class People {
     const yawRate = dt > 0 ? wrap(yaw - this.lastYaw) / dt : 0;
     this.lastYaw = yaw;
     // People do not bank into turns at walking pace; a slight lean only when running hard.
-    this.lean = ease(this.lean, THREE.MathUtils.clamp(-yawRate * speed * 0.006 * wRun, -0.05, 0.05), 6, dt);
+    this.lean = Q.lean ? ease(this.lean, THREE.MathUtils.clamp(-yawRate * speed * 0.006 * wRun, -0.05, 0.05), 6, dt) : 0;
     // Gaze follows the camera's view direction (looking where the player looks), within neck limits.
     camera.getWorldDirection(this.camDir);
     const camYaw = Math.atan2(this.camDir.x, this.camDir.z);
@@ -666,6 +696,7 @@ export class People {
     const pitch = facingCam ? 0 : THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(-this.camDir.y, -1, 1)) * 0.5 + 0.05, -0.35, 0.4);
     this.heroLookY = ease(this.heroLookY, rel * (1 - 0.5 * wRun), 5, dt);
     this.heroLookP = ease(this.heroLookP, pitch * (1 - 0.6 * wMove), 5, dt);
+    this.nBlob = 0;
     this.hero.begin();
     if (this.heroAct) {
       const h = this.heroAct;
@@ -683,9 +714,10 @@ export class People {
       this.hero.add(0, px, py + 0.14, pz, yaw, ra, ra, 0, 1, 1, 0, 0, Math.PI / 2);
     } else {
       // A sprint drives the chest forward; moves add their own pitch (a roll turns right over).
-      this.heroPitch = ease(this.heroPitch, 0.1 * sprint, 4, dt);
+      this.heroPitch = Q.lean ? ease(this.heroPitch, 0.1 * sprint, 4, dt) : 0;
       const pitch = this.heroPitch + (pose?.pitch ?? 0);
       this.hero.add(0, px, py + (pose?.lift ?? 0), pz, yaw, a, b, bl, 1, 1, this.heroLookY, this.heroLookP, this.lean, pitch, pose && Math.abs(pose.pitch) > 0.5 ? 0.72 : 0.9);
+      this.shade(px, py, pz);
     }
     this.hero.end();
 
@@ -718,13 +750,14 @@ export class People {
       this.sphere.radius = 1.1;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
       const d = Math.hypot(x - cx, z - cz);
-      if (d > 160) continue;
-      const lod = d < 14 ? 0 : d < 40 ? 1 : 2;
+      if (d > 160 * Math.min(1.25, Q.lod + 0.3)) continue;
+      const lod = d < 14 * Q.lod ? 0 : d < 40 * Q.lod ? 1 : 2;
       const layer = this.layers[this.kindOf[i]];
       const wc = this.walkOf[i];
       const u = crowd[o + 3] / (1.9 * layer.kind.stride[wc]);
       const [ra, rb, f] = layer.rows(wc, u);
       layer.add(lod, x, crowdY[i] ?? 0, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] : 0, lod < 2 ? this.lookP[i] : 0);
+      if (d < 60) this.shade(x, crowdY[i] ?? 0, z, this.scaleOf[i]);
       vis++;
     }
     // Knocked-down pedestrians lie where they fell for 25 s.
@@ -737,7 +770,7 @@ export class People {
       }
       const layer = this.layers[d.k];
       const [ra] = layer.rows('idle', 0);
-      layer.add(Math.hypot(d.x - cx, d.z - cz) < 14 ? 0 : 1, d.x, d.y + 0.14 * d.scale, d.z, d.yaw, ra, ra, 0, d.scale, d.shade, 0, 0, Math.PI / 2);
+      layer.add(Math.hypot(d.x - cx, d.z - cz) < 14 * Q.lod ? 0 : 1, d.x, d.y + 0.14 * d.scale, d.z, d.yaw, ra, ra, 0, d.scale, d.shade, 0, 0, Math.PI / 2);
       vis++;
     }
     for (const l of this.layers) l.end();
@@ -791,11 +824,12 @@ export class People {
       const d = Math.hypot(w.x - camera.position.x, w.z - camera.position.z);
       if (w.down) {
         const [ra] = layer.rows('idle', 0);
-        layer.add(d < 14 ? 0 : d < 40 ? 1 : 2, w.x, w.y + 0.14, w.z, w.yaw, ra, ra, 0, w.scale, w.civ ? 1 : 1 + POLICE_FLAG, 0, 0, Math.PI / 2);
+        layer.add(d < 14 * Q.lod ? 0 : d < 40 * Q.lod ? 1 : 2, w.x, w.y + 0.14, w.z, w.yaw, ra, ra, 0, w.scale, w.civ ? 1 : 1 + POLICE_FLAG, 0, 0, Math.PI / 2);
         this.visible++;
         continue;
       }
-      layer.add(d < 14 ? 0 : d < 40 ? 1 : 2, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, w.civ ? 1 : 1 + POLICE_FLAG);
+      layer.add(d < 14 * Q.lod ? 0 : d < 40 * Q.lod ? 1 : 2, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, w.civ ? 1 : 1 + POLICE_FLAG);
+      this.shade(w.x, w.y, w.z, w.scale);
       this.visible++;
     }
   }
@@ -820,9 +854,13 @@ export class People {
       if (kind.clipFrames[clip] === undefined) continue;
       const secs = clip === 'drive' ? 8 : clip === 'sit' ? 10 : clip === 'ride' ? 6 : kind.clipSecs.idle;
       const [ra, rb, f] = layer.rows(clip, this.seatT / secs + seed);
-      layer.add(d < 14 ? 0 : 1, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, 0.9 + 0.2 * ((seed * 3.7) % 1));
+      layer.add(d < 14 * Q.lod ? 0 : 1, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, 0.9 + 0.2 * ((seed * 3.7) % 1));
       this.visible++;
     }
     for (const l of this.layers) l.end();
+    if (this.blob) {
+      this.blob.count = this.nBlob;
+      this.blob.instanceMatrix.needsUpdate = true;
+    }
   }
 }

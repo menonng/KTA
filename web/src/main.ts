@@ -33,13 +33,27 @@ import { loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/w
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
 import { shopCategory, hoursFor, isOpen } from './sim/hours';
+import { ACTIONS, Q, keyName, keyOf, onSettings, saveSettings, settings } from './settings';
+import { SettingsPanel } from './hud/settingsPanel';
+import { installTextureDetail } from './render/texdetail';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
 const FPS_CAP = Number(params.get('fps') ?? 60);
 const SCALE = Number(params.get('scale') ?? 1);
-const CROWD = Number(params.get('crowd') ?? 160);
+const CROWD = Number(params.get('crowd') ?? Q.crowd);
+/** Where the player was when the quality tier was changed (the page reloads): picked up once. */
+const RESUME_KEY = 'kta.resume';
+const resume = (() => {
+  try {
+    const raw = sessionStorage.getItem(RESUME_KEY);
+    sessionStorage.removeItem(RESUME_KEY);
+    return raw ? (JSON.parse(raw) as { x: number; z: number; yaw: number; hours: number; day: number; money: number; weather: Weather }) : null;
+  } catch {
+    return null;
+  }
+})();
 
 /**
  * A region's map: `data/<name>.tiles.json` lists its 1 km tiles; every tile is fetched and packed
@@ -87,18 +101,21 @@ async function boot() {
   // Renderer.
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'default' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1) * SCALE);
+  // Quality tier: sharper than the screen on 최상 (supersampled on 1x displays), never above the tier's cap.
+  const dpr = window.devicePixelRatio || 1;
+  renderer.setPixelRatio((dpr > 1 ? Math.min(dpr, Q.pixelRatio) : Q.supersample) * SCALE);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.NoToneMapping; // tone mapping + grading happen in Post
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = Q.shadow > 0;
   renderer.info.autoReset = false; // several passes per frame; reset manually
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // The shadow map is redrawn every other frame, or at once after a jump (see frame()).
   renderer.shadowMap.autoUpdate = false;
+  installTextureDetail(renderer);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 1600);
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
   const env = new Environment(scene, renderer);
 
   // Start the big downloads together; each is awaited where it is first needed.
@@ -217,7 +234,7 @@ async function boot() {
     env.setWeather(w);
     precip.set(w);
   };
-  setWeather((params.get('weather') as Weather) || 'clear');
+  setWeather((params.get('weather') as Weather) || resume?.weather || 'clear');
 
   // Cinematic fill light around the player at night (one dynamic light, plan 4.8).
   const fill = new THREE.PointLight(0xffd9a8, 0, 14, 1.6);
@@ -230,7 +247,8 @@ async function boot() {
   scene.add(people.group);
 
   const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
-  game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
+  if (resume) game.spawn(resume.x, resume.z);
+  else game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
 
   const hud = new Hud(document.getElementById('hud')!, atlas.attribution);
   // Where the player comes to after wasted (a hospital by exit 3) and busted (a 지구대 by exit 7).
@@ -279,7 +297,7 @@ async function boot() {
   document.getElementById('minimap')!.addEventListener('click', () => wmap.toggle(pv[0], pv[2], pv[3]));
 
   const input = new Input(canvas);
-  input.yaw = spawnAt.yaw + Math.PI * 0.5;
+  input.yaw = resume ? resume.yaw : spawnAt.yaw + Math.PI * 0.5;
   input.pitch = 0.16;
   input.dist = 5.2;
   {
@@ -325,9 +343,9 @@ async function boot() {
     await Promise.all(jobs);
   };
 
-  let hours = Number(params.get('time') ?? 18.6);
+  let hours = Number(params.get('time') ?? resume?.hours ?? 18.6);
   // 0 = Sunday. Day of week matters: weekends follow their own population and traffic curves.
-  let dayIndex = Number(params.get('day') ?? 2);
+  let dayIndex = Number(params.get('day') ?? resume?.day ?? 2);
   // Region the player is in (the loaded one; world.json lists the rest and the links to them).
   const region = here.id;
   let densityAt = -1;
@@ -347,13 +365,49 @@ async function boot() {
       return `<li${w === a.cur ? ' class="cur"' : ''}>${sp}${rounds}</li>`;
     });
     const il = ITEMS.map((it, i) => `<li><kbd>${i + 1}</kbd> ${ITEM_NAMES[it]} × ${a.items[it] ?? 0}</li>`);
-    return `<h3>소지품</h3><b>무기</b> <small>휠·Tab 바꾸기</small><ul>${wl.join('')}</ul><b>물건</b> <small>숫자키로 사용</small><ul>${il.join('')}</ul><small>방탄복 ${Math.round(play.armor)} · M 닫기</small>`;
+    return `<h3>소지품</h3><b>무기</b> <small>휠·Tab 바꾸기</small><ul>${wl.join('')}</ul><b>물건</b> <small>숫자키로 사용</small><ul>${il.join('')}</ul><small>방탄복 ${Math.round(play.armor)} · ${keyName(keyOf(ACTIONS.find((a) => a.id === 'bag')!))} 닫기</small>`;
   };
   const toggleMenu = (on = !menuOpen) => {
     menuOpen = on;
     hud.setMenu(on ? menuHtml() : null);
   };
+  // Settings / pause screen (Esc, F10): quality tier, key bindings, mouse, sound.
+  if (resume) play.money = resume.money;
+  const opts = new SettingsPanel();
+  opts.onToggle = (open) => {
+    input.suspended = open;
+    if (open && document.pointerLockElement) document.exitPointerLock();
+    if (audio.ctx) void (open ? audio.ctx.suspend() : audio.ctx.resume());
+    last = performance.now();
+  };
+  opts.onCapture = (fn) => (input.capture = fn);
+  opts.onMap = () => wmap.toggle(pv[0], pv[2], pv[3]);
+  opts.onApplyQuality = (q) => {
+    settings.quality = q;
+    saveSettings();
+    try {
+      sessionStorage.setItem(RESUME_KEY, JSON.stringify({ x: pv[0], z: pv[2], yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather }));
+    } catch {
+      /* no session storage: start from the usual spot */
+    }
+    const u = new URL(location.href);
+    u.searchParams.delete('quality');
+    location.replace(u);
+  };
+  // Controls line at the bottom: follows the key bindings.
+  const hintText = () => {
+    const k = (id: string) => keyName(keyOf(ACTIONS.find((a) => a.id === id)!));
+    return (
+      `도보: ${k('fwd')}${k('left')}${k('back')}${k('right')} 이동 · ${k('sprint')} 전력질주 · ${k('jump')} 점프 · ${k('roll')} 구르기 · 좌클릭 공격/사격 · 우클릭 조준 · 휠/${k('weapon')} 무기 · ${k('reload')} 재장전 · ${k('use')} 상호작용 · ${k('snatch')} 들고 튀기 · ${k('enter')} 차 타기` +
+      ` &nbsp;|&nbsp; 차량: ${k('gas')}/${k('brake')} 가속·브레이크 · ${k('handbrake')} 핸드브레이크 · ${k('horn')} 경적 · ${k('radio')} 라디오 · ${k('exit')} 내리기` +
+      ` &nbsp;|&nbsp; ${k('lookBack')} 뒤돌아보기 · ${k('camera')} 카메라 · ${k('phone')} 휴대폰 · ${k('bag')} 소지품 · ${k('map')} 지도 · Esc 설정`
+    );
+  };
+  const applyHint = () => hud.setHint(settings.hint ? hintText() : null);
+  applyHint();
+  onSettings(applyHint);
   input.onKey = (code) => {
+    if (code === 'F10' || (code === 'Escape' && (opts.open || (!phone.open && !wmap.open)))) return opts.toggle();
     const free = play.state === 'play' && !phone.open && !wmap.open;
     const onFoot = !play.driving && free;
     if (menuOpen && /^Digit[1-9]$/.test(code)) {
@@ -367,7 +421,7 @@ async function boot() {
     // ↑ takes the phone out; Esc / Backspace / ↓ go back and put it away.
     if (code === 'ArrowUp' && !phone.open && !wmap.open) return phone.toggle();
     if ((code === 'Escape' || code === 'Backspace' || code === 'ArrowDown') && phone.open && !wmap.open) return phone.back();
-    if (code === 'KeyP' || (code === 'Escape' && !phone.open)) return wmap.toggle(pv[0], pv[2], pv[3]);
+    if (code === 'KeyP' || (code === 'Escape' && wmap.open)) return wmap.toggle(pv[0], pv[2], pv[3]);
     if (code === 'KeyM' && play.state === 'play') toggleMenu();
     if (code === 'F6') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
     if (code === 'F7') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
@@ -449,17 +503,17 @@ async function boot() {
   // Dynamic resolution: hold 60 fps by trading internal resolution (0.6..1.0).
   // Frame times are capped by vsync, so headroom is probed by stepping up after
   // a stretch of on-time frames and stepping back when frames run long.
-  const dr = { slow: 0, ok: 0, lastChange: 0, fixed: params.has('scale') };
+  const dr = { slow: 0, ok: 0, lastChange: 0, fixed: params.has('scale') || Q.minScale >= Q.scale };
   const dynRes = (ms: number, now: number) => {
     if (dr.fixed || now - dr.lastChange < 1500) return;
     if (ms > 18.5) dr.slow++;
     else if (ms < 17.6) dr.ok++;
     if (dr.slow > 20) {
-      post.setScale(post.scale - 0.08);
+      post.setScale(Math.max(Q.minScale, post.scale - 0.08));
       dr.slow = dr.ok = 0;
       dr.lastChange = now;
-    } else if (dr.ok > 360 && post.scale < 1) {
-      post.setScale(post.scale + 0.05);
+    } else if (dr.ok > 360 && post.scale < Q.scale) {
+      post.setScale(Math.min(Q.scale, post.scale + 0.05));
       dr.slow = dr.ok = 0;
       dr.lastChange = now;
     }
@@ -767,7 +821,14 @@ async function boot() {
     if (elapsed < 1000 / FPS_CAP - 1) return;
     const dt = Math.min(elapsed / 1000, 0.1) * play.timeScale;
     last = now;
+    if (opts.open) {
+      // Paused: the world stands still behind the settings screen.
+      renderer.info.reset();
+      post.render(scene, camera, env.grade);
+      return;
+    }
     fstats.push(elapsed);
+    dynRes(elapsed, now);
     fpsAcc += elapsed;
     fpsN++;
     if (fpsAcc > 500) {
@@ -777,6 +838,7 @@ async function boot() {
     }
 
     renderer.info.reset();
+    input.mode = play.driving ? 'car' : 'foot';
     if (BENCH) {
       input.yaw += dt * 0.35;
       input.pitch = 0.55;
@@ -868,7 +930,7 @@ async function boot() {
       const active = BENCH ? people.count : Math.round(people.count * streetActivity(region, hours, dtp));
       game.set_crowd_active(active);
       people.active = active;
-      traffic.target = BENCH ? Infinity : 72 * trafficLevel(region, hours, dtp);
+      traffic.target = BENCH ? Infinity : 72 * Q.traffic * trafficLevel(region, hours, dtp);
     }
     // Shop shutters every 10 game minutes (a flush rebuilds the instance buffers).
     if (modelsLoaded && (Math.abs(hours - shuttersAt) > 1 / 6 || shuttersAt < 0)) {
@@ -1007,6 +1069,21 @@ async function boot() {
     // At night the haze is lit only by the street, far dimmer than the glowing horizon in the sky LUT.
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
     if (!under) precip.update(dt, camera.position, env.night.value);
+    // Sun shadows: redrawn every Nth frame (every frame on 최상), and at once when the view swings
+    // round or the player has moved on, so nothing new comes into view unshadowed.
+    if (Q.shadow > 0) {
+      const swing = Math.abs(Math.atan2(Math.sin(input.yaw - lastShadowYaw), Math.cos(input.yaw - lastShadowYaw)));
+      if (++shadowTick >= Q.shadowEvery || swing > 0.5) {
+        shadowTick = 0;
+        lastShadowYaw = input.yaw;
+        renderer.shadowMap.needsUpdate = true;
+      }
+    }
+    if (Q.shafts) {
+      post.sun.dir.copy(env.sunDirection);
+      post.sun.color.copy(env.sun.color);
+      post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.sunGlow * 0.5;
+    }
     post.render(scene, camera, env.grade);
     mark('render');
     if (++frameCount === 3) onFrames();
@@ -1031,7 +1108,7 @@ async function boot() {
           `RAM wasm   ${st.wasmMB} MB`,
           `GPU est.   ${gpuMB.toFixed(0)} MB`,
           `draw calls ${st.calls}   tris ${(st.triangles / 1000).toFixed(0)}k`,
-          `res scale  ${post.scale.toFixed(2)} (dynamic)`,
+          `res scale  ${post.scale.toFixed(2)} (dynamic) · 품질 ${Q.label}`,
           post.gpu.available ? `GPU time   ${post.gpu.summary().total.toFixed(1)} ms (${post.gpu.summary().parts})` : 'GPU time   n/a (no timer query)',
           '',
         ];
