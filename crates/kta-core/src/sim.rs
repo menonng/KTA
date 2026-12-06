@@ -317,6 +317,10 @@ struct Agent {
     phase: f32,
     /// Sidestep around the player (metres, eased).
     dodge: f32,
+    /// Seconds left running from something frightening (gunfire, a blast).
+    panic: f32,
+    /// Seconds left off the street: game code is driving this person (hit, fleeing, lying down).
+    park: f32,
 }
 
 fn rng(state: &mut u32) -> f32 {
@@ -362,6 +366,8 @@ impl Crowd {
                     lateral,
                     phase: rng(&mut s) * 10.0,
                     dodge: 0.0,
+                    panic: 0.0,
+                    park: 0.0,
                 });
             }
         }
@@ -396,11 +402,35 @@ impl Crowd {
         }
     }
 
-    /// Agent `i` was knocked down: it re-enters the street away from `c`.
-    pub fn knock(&mut self, i: usize, c: P2) {
-        if i < self.agents.len() {
-            self.respawn(i, c);
+    /// Agent `i` leaves the street for `secs` seconds (game code draws and moves the person
+    /// meanwhile); afterwards it walks back in somewhere out of the way. 0 ends it now.
+    pub fn park(&mut self, i: usize, secs: f32) {
+        if let Some(a) = self.agents.get_mut(i) {
+            a.park = secs.max(0.0);
+            a.panic = 0.0;
         }
+    }
+
+    /// Something frightening at `c`: everyone within `r` metres runs away along their walkway
+    /// for about `secs` seconds. Returns how many took fright.
+    pub fn scare(&mut self, c: P2, r: f32, secs: f32) -> usize {
+        let mut n = 0;
+        for i in 0..self.active {
+            let (x, z) = (self.out[i * 4], self.out[i * 4 + 1]);
+            let v = [x - c[0], z - c[1]];
+            if v[0] * v[0] + v[1] * v[1] > r * r {
+                continue;
+            }
+            let k = 0.7 + 0.6 * rng(&mut self.seed);
+            let a = &mut self.agents[i];
+            let path = &self.paths[a.path];
+            let d = [path[a.seg + 1][0] - path[a.seg][0], path[a.seg + 1][1] - path[a.seg][1]];
+            // Along the walkway, whichever way leads away.
+            a.dir = if v[0] * d[0] + v[1] * d[1] >= 0.0 { 1.0 } else { -1.0 };
+            a.panic = a.panic.max(secs * k);
+            n += 1;
+        }
+        n
     }
 
     /// Put agent `i` on a random walkway point 40..150 m from `c` (keeps it if none is found).
@@ -442,6 +472,9 @@ impl Crowd {
         }
         if let Some(c) = player {
             for i in 0..active {
+                if self.agents[i].park > 0.0 {
+                    continue;
+                }
                 let (x, z) = (self.out[i * 4], self.out[i * 4 + 1]);
                 if ((x - c[0]).powi(2) + (z - c[1]).powi(2)).sqrt() > RECYCLE {
                     self.respawn(i, c);
@@ -449,6 +482,12 @@ impl Crowd {
             }
         }
         for (i, a) in self.agents.iter_mut().enumerate().take(active) {
+            if a.park > 0.0 {
+                a.park -= dt;
+                self.out[i * 4] = PARKED;
+                self.out[i * 4 + 1] = PARKED;
+                continue;
+            }
             let path = &self.paths[a.path];
             let p0 = path[a.seg];
             let p1 = path[a.seg + 1];
@@ -474,7 +513,15 @@ impl Crowd {
                     go = 0.0;
                 }
             }
-            a.t += a.dir * a.speed * go * dt / len;
+            // Frightened: a run (about 4 m/s), not stopping for anyone.
+            let pace = if a.panic > 0.0 {
+                a.panic -= dt;
+                go = 1.0;
+                3.4
+            } else {
+                1.0
+            };
+            a.t += a.dir * a.speed * pace * go * dt / len;
             if a.t > 1.0 {
                 if a.seg + 2 < path.len() {
                     a.seg += 1;
@@ -500,7 +547,7 @@ impl Crowd {
             let x = p0[0] + d[0] * a.t + n[0] * (a.lateral + a.dodge);
             let z = p0[1] + d[1] * a.t + n[1] * (a.lateral + a.dodge);
             let yaw = (d[0] * a.dir).atan2(d[1] * a.dir);
-            a.phase += dt * a.speed * 1.9 * if go > 0.0 { 1.0 } else { 0.0 };
+            a.phase += dt * a.speed * pace * 1.9 * if go > 0.0 { 1.0 } else { 0.0 };
             let o = i * 4;
             self.out[o] = x;
             self.out[o + 1] = z;

@@ -227,6 +227,10 @@ export class Audio {
         this.play('bodyhit', { vol: 0.9, rate: r() });
         this.play('crash_light', { vol: 0.35, rate: 0.8 });
         break;
+      case 'pedDown':
+        // A body going down: the thud a moment after the blow.
+        this.play(pick(['fall', 'fall_heavy']), { vol: 0.55, delay: 0.45, rate: r() });
+        break;
       case 'hitByCar':
         this.play('bodyhit', { vol: 1, rate: 0.9 });
         this.play('crash_light', { vol: 0.5, rate: 0.85 });

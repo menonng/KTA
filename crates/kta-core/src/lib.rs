@@ -195,11 +195,15 @@ impl World {
         n
     }
 
-    /// A pedestrian hit by a vehicle leaves the street (JS draws the fallen body); the agent
-    /// walks back in elsewhere.
-    pub fn knock_pedestrian(&mut self, i: usize) {
-        let c = [self.player.state[0], self.player.state[2]];
-        self.crowd.knock(i, c);
+    /// Take pedestrian `i` off the street for `secs` seconds: game code draws the person (hit,
+    /// running away, lying down) and the agent walks back in elsewhere afterwards.
+    pub fn park_pedestrian(&mut self, i: usize, secs: f32) {
+        self.crowd.park(i, secs);
+    }
+
+    /// Gunfire or a blast at (x, z): pedestrians within `r` metres run. Returns how many.
+    pub fn scare_pedestrians(&mut self, x: f32, z: f32, r: f32, secs: f32) -> usize {
+        self.crowd.scare([x, z], r, secs)
     }
 
     pub fn step(&mut self, dt: f32, bits: u32, fwd: [f32; 2]) {

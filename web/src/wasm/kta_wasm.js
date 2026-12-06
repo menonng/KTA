@@ -142,12 +142,6 @@ export class Game {
         return ret;
     }
     /**
-     * @param {number} i
-     */
-    knock_pedestrian(i) {
-        wasm.game_knock_pedestrian(this.__wbg_ptr, i);
-    }
-    /**
      * Street lamp light pools: x, z.
      * @returns {Float32Array}
      */
@@ -204,6 +198,13 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * @param {number} i
+     * @param {number} secs
+     */
+    park_pedestrian(i, secs) {
+        wasm.game_park_pedestrian(this.__wbg_ptr, i, secs);
     }
     /**
      * Parked vehicles: x, z, yaw, type, paint seed per car.
@@ -310,6 +311,17 @@ export class Game {
         var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * @param {number} x
+     * @param {number} z
+     * @param {number} r
+     * @param {number} secs
+     * @returns {number}
+     */
+    scare_pedestrians(x, z, r, secs) {
+        const ret = wasm.game_scare_pedestrians(this.__wbg_ptr, x, z, r, secs);
+        return ret >>> 0;
     }
     /**
      * Number of pedestrians out on the street (the first `n` of the crowd).

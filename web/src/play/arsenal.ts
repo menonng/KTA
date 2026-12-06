@@ -32,7 +32,7 @@ export interface WeaponSpec {
 }
 
 export const WEAPONS: Record<WeaponId, WeaponSpec> = {
-  fist: { name: '주먹', range: 1.4, cd: 0.6, ranged: false, dmg: 14, stun: 0, mag: 0, reload: 0 },
+  fist: { name: '주먹', range: 1.4, cd: 0.6, ranged: false, dmg: 20, stun: 0, mag: 0, reload: 0 },
   stungun: { name: '전기충격기', range: 1.6, cd: 1.2, ranged: false, dmg: 0, stun: 5, mag: 0, reload: 0 },
   gasgun: { name: '가스총', range: 6, cd: 1.0, ranged: true, dmg: 0, stun: 4, mag: 6, reload: 2.2 },
   revolver: { name: '38구경 리볼버', range: 40, cd: 0.45, ranged: true, dmg: 55, stun: 0, mag: 5, reload: 2.4, snd: 0 },

@@ -504,6 +504,17 @@ export interface Walker {
   civ?: boolean;
   /** Lying on the ground (knocked out, stunned). */
   down?: boolean;
+  /** The body to draw (a crowd kind; see People.lookOf) and its colour multiplier. */
+  kind?: number;
+  shade?: number;
+  /**
+   * Reaction pose, each 0..1: `fall` toppled over towards `side` (+1 / -1), `flinch` jolted back
+   * by a blow, `cower` crouched with the head down.
+   */
+  fall?: number;
+  side?: number;
+  flinch?: number;
+  cower?: number;
 }
 
 export class People {
@@ -559,7 +570,13 @@ export class People {
   /** The protagonist lying on the ground (wasted). */
   heroDown = false;
   /** Pedestrians knocked down by vehicles: drawn lying where they fell for a while. */
-  private downed: { k: number; x: number; y: number; z: number; yaw: number; scale: number; shade: number; t: number }[] = [];
+  /** Crowd running (frightened): speed measured from the positions, and the run cycle's phase. */
+  private prevX: Float32Array;
+  private prevZ: Float32Array;
+  private paceOf: Float32Array;
+  private runU: Float32Array;
+  /** Walkers lying down without a fall of their own (officers): how far over they are. */
+  private fallOf = new WeakMap<Walker, number>();
 
   /** Soft dark discs under people on the tiers without a shadow map. */
   private blob: THREE.InstancedMesh | null = null;
@@ -590,6 +607,10 @@ export class People {
     this.scaleOf = new Float32Array(count);
     this.shadeOf = new Float32Array(count);
     this.lookY = new Float32Array(count);
+    this.prevX = new Float32Array(count);
+    this.prevZ = new Float32Array(count);
+    this.paceOf = new Float32Array(count);
+    this.runU = new Float32Array(count);
     this.lookP = new Float32Array(count);
     // Age and sex mix from the region's living population (data/regions.json).
     kinds.crowd.forEach((k, i) => {
@@ -746,6 +767,11 @@ export class People {
       }
       this.lookY[i] = ease(this.lookY[i], wantY, 3, dt);
       this.lookP[i] = ease(this.lookP[i], wantP, 3, dt);
+      // Pace from the distance covered (a jump is a respawn, not a sprint).
+      const moved = Math.hypot(x - this.prevX[i], z - this.prevZ[i]);
+      this.prevX[i] = x;
+      this.prevZ[i] = z;
+      if (dt > 1e-4 && moved < 1.5) this.paceOf[i] = ease(this.paceOf[i], moved / dt, 8, dt);
       this.sphere.center.set(x, 0.9, z);
       this.sphere.radius = 1.1;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
@@ -755,22 +781,19 @@ export class People {
       const layer = this.layers[this.kindOf[i]];
       const wc = this.walkOf[i];
       const u = crowd[o + 3] / (1.9 * layer.kind.stride[wc]);
-      const [ra, rb, f] = layer.rows(wc, u);
-      layer.add(lod, x, crowdY[i] ?? 0, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] : 0, lod < 2 ? this.lookP[i] : 0);
-      if (d < 60) this.shade(x, crowdY[i] ?? 0, z, this.scaleOf[i]);
-      vis++;
-    }
-    // Knocked-down pedestrians lie where they fell for 25 s.
-    for (let j = this.downed.length - 1; j >= 0; j--) {
-      const d = this.downed[j];
-      d.t += dt;
-      if (d.t > 25) {
-        this.downed.splice(j, 1);
-        continue;
+      let [ra, rb, f] = layer.rows(wc, u);
+      // Running for their lives: the run cycle at their pace, chest forward.
+      const wRun = smooth(2.1, 3.1, this.paceOf[i]);
+      let pitch = 0;
+      if (wRun > 0.001) {
+        this.runU[i] = (this.runU[i] + (this.paceOf[i] * dt) / layer.kind.stride.run) % 1;
+        const [r0] = layer.rows('run', this.runU[i]);
+        if (wRun > 0.999) [ra, rb, f] = layer.rows('run', this.runU[i]);
+        else [rb, f] = [r0, wRun];
+        pitch = 0.16 * wRun;
       }
-      const layer = this.layers[d.k];
-      const [ra] = layer.rows('idle', 0);
-      layer.add(Math.hypot(d.x - cx, d.z - cz) < 14 * Q.lod ? 0 : 1, d.x, d.y + 0.14 * d.scale, d.z, d.yaw, ra, ra, 0, d.scale, d.shade, 0, 0, Math.PI / 2);
+      layer.add(lod, x, crowdY[i] ?? 0, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] * (1 - wRun) : 0, lod < 2 ? this.lookP[i] : 0, 0, pitch, 0.9);
+      if (d < 60) this.shade(x, crowdY[i] ?? 0, z, this.scaleOf[i]);
       vis++;
     }
     for (const l of this.layers) l.end();
@@ -781,11 +804,9 @@ export class People {
    * Vehicle occupants, after update() and after the cars moved this frame: (x, hip y, z, yaw,
    * seed, pose) with pose 0 drive, 1 sit, 2 stand (bus aisle; y is then the floor).
    */
-  /** Pedestrian `i` was hit: leave their body lying at (x, z), facing `yaw`. */
-  knockDown(i: number, x: number, y: number, z: number, yaw: number) {
-    if (i < 0 || i >= this.count) return;
-    if (this.downed.length > 12) this.downed.shift();
-    this.downed.push({ k: this.kindOf[i], x, y, z, yaw, scale: this.scaleOf[i], shade: this.shadeOf[i], t: 0 });
+  /** The body pedestrian `i` wears, for a walker that takes their place (hit, running away). */
+  lookOf(i: number) {
+    return { kind: this.kindOf[i], scale: this.scaleOf[i], shade: this.shadeOf[i] };
   }
 
   /**
@@ -796,7 +817,11 @@ export class People {
   addWalkers(dt: number, list: readonly Walker[], camera: THREE.Camera) {
     for (const w of list) {
       let layer: HumanLayer;
-      if (w.civ) {
+      if (w.kind !== undefined && this.layers[w.kind]) {
+        // The same body they wore in the crowd (not drawn until its textures are in, like the crowd).
+        layer = this.layers[w.kind];
+        if (!layer.kind.ready) continue;
+      } else if (w.civ) {
         const civs = this.layers.filter((l, i) => !this.uniformed.includes(i) && l.kind.ready && l.kind.style !== 'child');
         if (!civs.length) continue;
         layer = civs[Math.floor(w.seed * 9973) % civs.length];
@@ -822,13 +847,36 @@ export class People {
         bl = wMove;
       } else [a, b, bl] = layer.rows(walk, w.u);
       const d = Math.hypot(w.x - camera.position.x, w.z - camera.position.z);
-      if (w.down) {
+      const lod = d < 14 * Q.lod ? 0 : d < 40 * Q.lod ? 1 : 2;
+      const shade = (w.shade ?? 1) + (w.civ ? 0 : POLICE_FLAG);
+      // Going over: an explicit fall, or eased here for walkers that only say `down`.
+      let fall = w.fall;
+      if (fall === undefined) {
+        fall = THREE.MathUtils.clamp((this.fallOf.get(w) ?? 0) + (w.down ? dt * 2.4 : -dt * 1.6), 0, 1);
+        this.fallOf.set(w, fall);
+      }
+      const sit = k.clipFrames.sit ? layer.rows('sit', 0)[0] : a;
+      if (fall > 0.001) {
+        // Toppling sideways about the feet, faster as it goes (gravity), knees buckling on the
+        // way down and staying a little bent on the ground; a small bounce as the body lands.
+        const e = fall * fall;
         const [ra] = layer.rows('idle', 0);
-        layer.add(d < 14 * Q.lod ? 0 : d < 40 * Q.lod ? 1 : 2, w.x, w.y + 0.14, w.z, w.yaw, ra, ra, 0, w.scale, w.civ ? 1 : 1 + POLICE_FLAG, 0, 0, Math.PI / 2);
+        const bounce = fall > 0.85 ? Math.sin(((fall - 0.85) / 0.15) * Math.PI) * 0.04 : 0;
+        const fold = 0.38 * Math.sin(Math.PI * Math.min(1, fall * 1.1)) + 0.14 * e + 0.1 * ((w.seed * 7.3) % 1) * e;
+        layer.add(lod, w.x, w.y + (0.14 * e + bounce) * w.scale, w.z, w.yaw, fall < 0.5 ? a : ra, sit, fold, w.scale, shade, 0, 0.3 * e, (w.side ?? 1) * (Math.PI / 2) * e, -0.12 * Math.sin(Math.PI * fall), 0.5);
         this.visible++;
         continue;
       }
-      layer.add(d < 14 * Q.lod ? 0 : d < 40 * Q.lod ? 1 : 2, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, w.civ ? 1 : 1 + POLICE_FLAG);
+      const flinch = w.flinch ?? 0, cower = w.cower ?? 0;
+      if (cower > 0.001) {
+        // Crouched small with the head tucked down.
+        const [ra] = layer.rows('idle', (this.seatT / k.clipSecs.idle + w.seed) % 1);
+        layer.add(lod, w.x, w.y - 0.1 * cower * w.scale, w.z, w.yaw, ra, sit, 0.72 * cower, w.scale, shade, 0, 0.7 * cower, 0, 0.5 * cower, 0.45);
+      } else if (flinch > 0.001) {
+        // Jolted back from the blow: chest and head thrown back, the stride broken.
+        const [ra] = layer.rows('idle', 0);
+        layer.add(lod, w.x, w.y, w.z, w.yaw, a, ra, Math.min(1, bl + flinch), w.scale, shade, 0, -0.4 * flinch, 0.08 * flinch * (w.side ?? 1), -0.24 * flinch, 0.9);
+      } else layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, 0, 0, 0, 0.14 * wRun, 0.9);
       this.shade(w.x, w.y, w.z, w.scale);
       this.visible++;
     }

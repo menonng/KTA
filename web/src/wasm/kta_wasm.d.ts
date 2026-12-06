@@ -46,7 +46,6 @@ export class Game {
      * Walking-surface height (raised pavements, kerb ramps, bus platforms).
      */
     ground_y(x: number, z: number): number;
-    knock_pedestrian(i: number): void;
     /**
      * Street lamp light pools: x, z.
      */
@@ -64,6 +63,7 @@ export class Game {
      * Point features (signals, crossings): x, z, kind.
      */
     nodes(): Float32Array;
+    park_pedestrian(i: number, secs: number): void;
     /**
      * Parked vehicles: x, z, yaw, type, paint seed per car.
      */
@@ -102,6 +102,7 @@ export class Game {
      * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len]
      */
     roads_desc(): Uint32Array;
+    scare_pedestrians(x: number, z: number, r: number, secs: number): number;
     /**
      * Number of pedestrians out on the street (the first `n` of the crowd).
      */
@@ -210,12 +211,12 @@ export interface InitOutput {
     readonly game_entrances: (a: number) => [number, number];
     readonly game_free_meshes: (a: number) => void;
     readonly game_ground_y: (a: number, b: number, c: number) => number;
-    readonly game_knock_pedestrian: (a: number, b: number) => void;
     readonly game_lamps: (a: number) => [number, number];
     readonly game_minimap_buildings: (a: number) => [number, number];
     readonly game_minimap_roads: (a: number) => [number, number];
     readonly game_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly game_nodes: (a: number) => [number, number];
+    readonly game_park_pedestrian: (a: number, b: number, c: number) => void;
     readonly game_parked_cars: (a: number) => [number, number];
     readonly game_ped_y_ptr: (a: number) => number;
     readonly game_place_player: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -227,6 +228,7 @@ export interface InitOutput {
     readonly game_prop_count: (a: number) => number;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_roads_desc: (a: number) => [number, number];
+    readonly game_scare_pedestrians: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_set_crowd_active: (a: number, b: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;

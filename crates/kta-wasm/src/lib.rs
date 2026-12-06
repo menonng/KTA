@@ -250,8 +250,12 @@ impl Game {
         self.w.clear_footprint(x, z, r)
     }
 
-    pub fn knock_pedestrian(&mut self, i: u32) {
-        self.w.knock_pedestrian(i as usize);
+    pub fn park_pedestrian(&mut self, i: u32, secs: f32) {
+        self.w.park_pedestrian(i as usize, secs);
+    }
+
+    pub fn scare_pedestrians(&mut self, x: f32, z: f32, r: f32, secs: f32) -> u32 {
+        self.w.scare_pedestrians(x, z, r, secs) as u32
     }
 
     pub fn step(&mut self, dt: f32, bits: u32, fx: f32, fz: f32) {

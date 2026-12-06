@@ -40,6 +40,8 @@ import { ACTIONS, Q, keyName, keyOf, onSettings, saveSettings, settings } from '
 import { SettingsPanel } from './hud/settingsPanel';
 import { installTextureDetail } from './render/texdetail';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
+import { Commuters } from './sim/commuters';
+import { CashFx } from './render/cashfx';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -291,6 +293,10 @@ async function boot() {
   const bm = new BlackMarket(scene, game, findSites(game, mmData.buildings, traffic.lanes, entrances));
   hud.setMarkets(bm.sites);
   const blasts = new Blasts(scene);
+  const cashFx = new CashFx(scene);
+  // People using the station: down the stairs, through the gates, on and off the trains.
+  const commuters = new Commuters(game.under_spaces());
+  play.commuters = commuters;
   bm.onMove = (dir, x, z, yaw) => {
     game.spawn(x, z);
     game.place_player(x, z, yaw, 0);
@@ -636,6 +642,7 @@ async function boot() {
       parent?.add(station.group);
       return url;
     },
+    commuters,
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
     /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
     placeUnder: (x: number, z: number, y: number) => game.place_under(x, z, y),
@@ -1050,8 +1057,11 @@ async function boot() {
       const far = e.x === undefined ? 0 : Math.hypot(e.x - px, (e.z ?? 0) - pz);
       const k = (py < -9 ? 1 : under ? 0.3 : 0) * Math.max(0, Math.min(1, 1.6 - far / 120));
       if (k > 0) audio.event(e.k, k);
+      if (e.k === 'doorOpen' && e.x !== undefined) commuters.doors(e.x, e.z ?? 0, e.i);
     }
     station.events.length = 0;
+    commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(region, hours, dayType(dayIndex)));
+    commuters.update(dt, px, py, pz);
     underK = inside ? 1 : underK + ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
       const k = underK;
@@ -1083,6 +1093,7 @@ async function boot() {
     for (const f of play.smoke) blasts.puff(f.x, f.y, f.z, f.k);
     play.smoke.length = 0;
     blasts.setCharges(play.charges, now);
+    cashFx.update(play.victims.cash, now);
     phone.setTime(hours);
     mark('light');
     props.update(sx, sz, dt);
@@ -1094,7 +1105,7 @@ async function boot() {
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
     const drawn = [...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()];
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...play.walkers(), ...market.walkers(), ...bm.walkers()], camera);
+    people.addWalkers(dt, [...play.walkers(), ...market.walkers(), ...bm.walkers(), ...commuters.walkers(px, py, pz)], camera);
     people.addRiders(dt, riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf), camera);
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);
