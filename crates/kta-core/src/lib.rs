@@ -136,8 +136,19 @@ impl World {
     /// underground, and comes back up at the stair's open end. Returns [x, z, y, underground].
     pub fn vehicle_under(&mut self, prev: [f32; 2], p: [f32; 2], y: f32, r: f32) -> [f32; 4] {
         if !self.underground {
-            let mut q = p;
-            self.grid.resolve(&mut q, r);
+            // Swept: a motorbike's radius is smaller than what it covers in one frame at speed.
+            let d = [p[0] - prev[0], p[1] - prev[1]];
+            let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+            let n = if len < 12.0 { ((len / (r * 0.45)).ceil() as usize).clamp(1, 64) } else { 1 };
+            let mut q = prev;
+            for i in 1..=n {
+                let t = [prev[0] + d[0] * i as f32 / n as f32, prev[1] + d[1] * i as f32 / n as f32];
+                q = t;
+                self.grid.resolve(&mut q, r);
+                if (q[0] - t[0]).abs() + (q[1] - t[1]).abs() > 1e-4 {
+                    break;
+                }
+            }
             if self.under_enabled {
                 if let Some(f) = self.under.stair_entry(q) {
                     if f > -0.5 {
@@ -195,7 +206,8 @@ impl World {
         // Fixed sub-steps keep collision stable at low frame rates.
         let mut left = if self.driving { 0.0 } else { dt.min(0.25) };
         while left > 1e-5 {
-            let h = left.min(1.0 / 30.0);
+            // 1/60 s: a sprint or a vault moves well under the body radius per step (no tunnelling).
+            let h = left.min(1.0 / 60.0);
             if self.underground {
                 let prev = [self.player.state[0], self.player.state[2]];
                 let y = self.player.state[1];

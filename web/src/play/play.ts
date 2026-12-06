@@ -776,8 +776,36 @@ export class Play {
     return Math.max(0, vn);
   }
 
-  /** Walls and parked cars (core grid): three circles along the car. Returns impact speed. */
+  /**
+   * Walls and parked cars, swept: a fast car (or one long frame) covers more than its own
+   * collision radius in a step and would pass straight through a wall, so the way from where
+   * it was last checked is walked in steps of under half the radius.
+   */
   private walls(c: Car): number {
+    const last = this.lastAt.get(c);
+    const x1 = c.x, z1 = c.z;
+    let hit = 0;
+    const d = last ? Math.hypot(x1 - last[0], z1 - last[1]) : 0;
+    const stride = CAR_HALF[c.t][0] * 0.45;
+    if (last && d > stride && d < 12) {
+      const n = Math.ceil(d / stride);
+      for (let i = 1; i <= n; i++) {
+        const x = last[0] + ((x1 - last[0]) * i) / n, z = last[1] + ((z1 - last[1]) * i) / n;
+        c.x = x;
+        c.z = z;
+        hit = this.wallsAt(c);
+        // Stopped by something: the rest of the step is lost.
+        if (Math.abs(c.x - x) + Math.abs(c.z - z) > 1e-4) break;
+      }
+    } else hit = this.wallsAt(c);
+    if (last) (last[0] = c.x), (last[1] = c.z);
+    else this.lastAt.set(c, [c.x, c.z]);
+    return hit;
+  }
+  private lastAt = new WeakMap<Car, [number, number]>();
+
+  /** Walls and parked cars (core grid): three circles along the car. Returns impact speed. */
+  private wallsAt(c: Car): number {
     const [hw, hl] = CAR_HALF[c.t];
     let ox = 0, oz = 0, n = 0;
     for (const k of [-1, 0, 1]) {
