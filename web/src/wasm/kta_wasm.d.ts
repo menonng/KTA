@@ -102,6 +102,10 @@ export class Game {
      * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len]
      */
     roads_desc(): Uint32Array;
+    /**
+     * Debug: roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each.
+     */
+    roads_near(x: number, z: number, r: number): Float32Array;
     scare_pedestrians(x: number, z: number, r: number, secs: number): number;
     /**
      * Number of pedestrians out on the street (the first `n` of the crowd).
@@ -228,6 +232,7 @@ export interface InitOutput {
     readonly game_prop_count: (a: number) => number;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_roads_desc: (a: number) => [number, number];
+    readonly game_roads_near: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_scare_pedestrians: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_set_crowd_active: (a: number, b: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;

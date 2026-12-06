@@ -1585,6 +1585,12 @@ fn main() {
     median_bus_corridor(&mut roads);
 
     // ---- Bus stops: snapped to the kerb of the nearest carriageway ----
+    // Two passes: the median platforms decide where the carriageways beside the bus lanes
+    // run (they are pushed clear of lanes and platforms), then the kerbside stops are
+    // placed against the moved kerbs.
+    let mut stops: Vec<Stop> = Vec::new();
+    for pass in 0..2 {
+    stops.clear();
     let nearest_carriageway = |p: P2| -> Option<(f32, P2, P2, &Road)> {
         let mut best: Option<(f32, P2, P2, &Road)> = None;
         for r in &roads {
@@ -1620,7 +1626,6 @@ fn main() {
         }
         best
     };
-    let mut stops: Vec<Stop> = Vec::new();
     // Distance of each median stop to its busway (merge keeps the closest).
     let mut stop_bd: Vec<f32> = Vec::new();
     for (lat, lon, name, shelter) in &stop_nodes {
@@ -1670,13 +1675,16 @@ fn main() {
         stops.push(Stop { x: q[0], z: q[1], yaw, kind, name: ni });
         stop_bd.push(bd);
     }
-    eprintln!(
+    if pass == 1 {
+        eprintln!(
         "bus stops: {} ({} median, {} shelters, {} poles)",
         stops.len(),
         stops.iter().filter(|s| s.kind >= stop::MEDIAN).count(),
         stops.iter().filter(|s| s.kind == stop::SHELTER || s.kind == stop::SMART).count(),
         stops.iter().filter(|s| s.kind == stop::POLE).count()
-    );
+        );
+        break;
+    }
     // Dual carriageways next to a median busway: OSM lane counts (turn pockets
     // included) make the halves overlap the bus lanes and platforms, so narrow
     // each half to the space between its centreline and the busway (leaving
@@ -1688,6 +1696,7 @@ fn main() {
             .flat_map(|r| r.pts.windows(2).map(move |s| (s[0], s[1], r.width * 0.5)))
             .collect();
         let platforms: Vec<P2> = stops.iter().filter(|s| s.kind >= stop::MEDIAN).map(|s| [s.x, s.z]).collect();
+        let plat_len: Vec<f32> = stops.iter().filter(|s| s.kind >= stop::MEDIAN).map(|s| if s.kind == stop::MEDIAN_SMART { 24.0 } else { 15.0 }).collect();
         let mut shrunk = 0;
         for r in roads.iter_mut() {
             let base = r.kind & !data::ONEWAY;
@@ -1730,7 +1739,126 @@ fn main() {
                 shrunk += 1;
             }
         }
-        eprintln!("carriageways narrowed beside median busways: {}", shrunk);
+        // OSM draws a half that carries its own bus lane down the middle of lane + bus lane,
+        // so its centreline sits on (or beside) the bus lane and the platform: move such a
+        // half sideways until its inner edge clears the bus lane (0.4 m) and, beside a
+        // platform, the platform too (3.2 m, tapering off over 22 m past its ends).
+        let mut moved = 0;
+        // Vertices shared with other roads (junctions) move along: old position -> new.
+        let vkey = |p: P2| ((p[0] * 20.0).round() as i64, (p[1] * 20.0).round() as i64);
+        let mut carried: std::collections::HashMap<(i64, i64), (P2, f32)> = std::collections::HashMap::new();
+        let mut own: Vec<(usize, usize, (i64, i64))> = Vec::new();
+        for (ri, r) in roads.iter_mut().enumerate() {
+            let base = r.kind & !data::ONEWAY;
+            if r.kind & data::ONEWAY == 0 || !matches!(base, road::PRIMARY | road::SECONDARY | road::TERTIARY) {
+                continue;
+            }
+            let half = r.width * 0.5;
+            let close = r.pts.iter().any(|p| bus.iter().any(|&(a, b, _)| kta_core::geom::dist2(closest_on_segment(*p, a, b).0, *p) < 26.0 * 26.0));
+            if !close {
+                continue;
+            }
+            // Stations every 5 m at most.
+            let mut pts: Vec<P2> = vec![r.pts[0]];
+            let mut orig: Vec<usize> = vec![0];
+            for s in r.pts.windows(2) {
+                let n = (kta_core::geom::dist2(s[0], s[1]).sqrt() / 5.0).ceil().max(1.0) as usize;
+                for k in 1..=n {
+                    let t = k as f32 / n as f32;
+                    pts.push([s[0][0] + (s[1][0] - s[0][0]) * t, s[0][1] + (s[1][1] - s[0][1]) * t]);
+                }
+                orig.push(pts.len() - 1);
+            }
+            let n = pts.len();
+            let mut need = vec![0.0f32; n];
+            let mut out = vec![[0.0f32; 2]; n];
+            for i in 0..n {
+                let (a, b) = (pts[i.saturating_sub(1)], pts[(i + 1).min(n - 1)]);
+                let l = kta_core::geom::dist2(a, b).sqrt().max(1e-3);
+                let dir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+                // Away from the median: the right-hand side of the direction of travel.
+                let right = [-dir[1], dir[0]];
+                out[i] = right;
+                let p = pts[i];
+                let mut best: Option<(f32, P2, P2, f32)> = None;
+                for &(a, b, bh) in &bus {
+                    let bl = kta_core::geom::dist2(a, b).sqrt().max(1e-3);
+                    let bd = [(b[0] - a[0]) / bl, (b[1] - a[1]) / bl];
+                    if (bd[0] * dir[0] + bd[1] * dir[1]).abs() < 0.85 {
+                        continue;
+                    }
+                    let (c, u) = closest_on_segment(p, a, b);
+                    if u <= 0.0 || u >= 1.0 {
+                        continue;
+                    }
+                    let d = kta_core::geom::dist2(p, c).sqrt();
+                    // Signed: how far to the right of the bus lane this point is.
+                    let sd = (p[0] - c[0]) * right[0] + (p[1] - c[1]) * right[1];
+                    if d < 20.0 && sd > -2.5 && best.map_or(true, |x| d < x.0) {
+                        best = Some((sd, c, bd, bh));
+                    }
+                }
+                let Some((sd, c, bd, bh)) = best else { continue };
+                let mut gap = 0.4f32;
+                for (q, hl) in platforms.iter().zip(&plat_len) {
+                    let v = [q[0] - c[0], q[1] - c[1]];
+                    // Platform on this half's side of the bus lane?
+                    if v[0] * right[0] + v[1] * right[1] < 0.5 || v[0] * v[0] + v[1] * v[1] > 70.0 * 70.0 {
+                        continue;
+                    }
+                    let along = (v[0] * bd[0] + v[1] * bd[1]).abs();
+                    let k = ((hl + 25.0 - along) / 22.0).clamp(0.0, 1.0);
+                    gap = gap.max(0.4 + 2.8 * k);
+                }
+                need[i] = (bh + gap + half - sd).max(0.0);
+            }
+            if need.iter().all(|&x| x < 0.05) {
+                continue;
+            }
+            // Widen the pushed stretch a little, then ease it in and out.
+            let dil: Vec<f32> = (0..n).map(|i| (i.saturating_sub(1)..(i + 2).min(n)).map(|j| need[j]).fold(0.0, f32::max)).collect();
+            let sm: Vec<f32> = (0..n)
+                .map(|i| {
+                    let (a, b) = (i.saturating_sub(2), (i + 3).min(n));
+                    dil[a..b].iter().sum::<f32>() / (b - a) as f32
+                })
+                .collect();
+            for i in 0..n {
+                let k = sm[i].max(need[i]);
+                if orig.contains(&i) {
+                    let key = vkey(pts[i]);
+                    let np = [pts[i][0] + out[i][0] * k, pts[i][1] + out[i][1] * k];
+                    let e = carried.entry(key).or_insert((np, k));
+                    if k > e.1 {
+                        *e = (np, k);
+                    }
+                    own.push((ri, i, key));
+                }
+                pts[i] = [pts[i][0] + out[i][0] * k, pts[i][1] + out[i][1] * k];
+            }
+            r.pts = pts;
+            moved += 1;
+        }
+        // Joints between moved pieces agree on one position; side streets and crossing
+        // roads keep meeting the carriageway at the moved vertex.
+        for &(ri, i, key) in &own {
+            roads[ri].pts[i] = carried[&key].0;
+        }
+        let was_moved: std::collections::HashSet<usize> = own.iter().map(|o| o.0).collect();
+        for (ri, r) in roads.iter_mut().enumerate() {
+            if was_moved.contains(&ri) {
+                continue;
+            }
+            for p in r.pts.iter_mut() {
+                if let Some(c) = carried.get(&vkey(*p)) {
+                    *p = c.0;
+                }
+            }
+        }
+        if pass == 0 {
+            eprintln!("carriageways narrowed beside median busways: {}, moved clear of them: {}", shrunk, moved);
+        }
+    }
     }
 
     let mut nodes_out: Vec<Node> = Vec::new();

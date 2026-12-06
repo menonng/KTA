@@ -313,6 +313,19 @@ export class Game {
         return v1;
     }
     /**
+     * Debug: roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    roads_near(x, z, r) {
+        const ret = wasm.game_roads_near(this.__wbg_ptr, x, z, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * @param {number} x
      * @param {number} z
      * @param {number} r

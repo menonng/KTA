@@ -292,6 +292,9 @@ pub struct Crowd {
     agents: Vec<Agent>,
     paths: Vec<Vec<P2>>,
     widths: Vec<f32>,
+    /// One-way halves of a dual carriageway: the pavement is on the right only (the left is
+    /// the median or the bus lanes).
+    right_only: Vec<bool>,
     /// Path index weighted by length, for respawning near the player.
     cum: Vec<f32>,
     seed: u32,
@@ -334,6 +337,7 @@ impl Crowd {
     pub fn new(m: &MapData, count: usize, seed: u32) -> Crowd {
         let mut paths = Vec::new();
         let mut widths = Vec::new();
+        let mut right_only = Vec::new();
         for r in &m.roads {
             let base = r.kind & !crate::data::ONEWAY;
             let ok = matches!(
@@ -346,6 +350,7 @@ impl Crowd {
                     road::PRIMARY | road::SECONDARY | road::TERTIARY => r.width * 0.5 + 1.5,
                     _ => (r.width * 0.5 - 0.6).max(0.0),
                 });
+                right_only.push(r.kind & crate::data::ONEWAY != 0 && matches!(base, road::PRIMARY | road::SECONDARY | road::TERTIARY));
             }
         }
         let mut s = seed | 1;
@@ -355,7 +360,7 @@ impl Crowd {
                 let path = (rng(&mut s) * paths.len() as f32) as usize % paths.len();
                 let segs = paths[path].len() - 1;
                 let w = widths[path];
-                let side = if rng(&mut s) < 0.5 { -1.0 } else { 1.0 };
+                let side = if right_only[path] || rng(&mut s) < 0.5 { -1.0 } else { 1.0 };
                 let lateral = if w > 3.0 { side * w } else { (rng(&mut s) * 2.0 - 1.0) * w };
                 agents.push(Agent {
                     path,
@@ -381,7 +386,7 @@ impl Crowd {
             cum.push(acc);
         }
         let active = agents.len();
-        let mut c = Crowd { out, agents, paths, widths, cum, seed: s, active };
+        let mut c = Crowd { out, agents, paths, widths, right_only, cum, seed: s, active };
         c.step(0.0, None);
         c
     }
@@ -451,7 +456,7 @@ impl Crowd {
                 continue;
             }
             let w = self.widths[path];
-            let side = if rng(&mut self.seed) < 0.5 { -1.0 } else { 1.0 };
+            let side = if self.right_only[path] || rng(&mut self.seed) < 0.5 { -1.0 } else { 1.0 };
             let a = &mut self.agents[i];
             a.path = path;
             a.seg = seg;

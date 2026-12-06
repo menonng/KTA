@@ -875,11 +875,35 @@ impl Props {
                     if nb >= r.pts.len() {
                         continue;
                     }
-                    let q = r.pts[nb];
+                    // Along the road to where the crossing fits (off + 4 m out). Closely
+                    // spaced vertices are walked over; another junction before that point
+                    // means this is a stub inside the crossing.
+                    let off = max_half + 2.5;
+                    let step = if nb == vi + 1 { 1isize } else { -1 };
+                    let (mut k, mut arc, mut q) = (vi as isize, 0.0f32, None);
+                    loop {
+                        let j = k + step;
+                        if j < 0 || j as usize >= r.pts.len() {
+                            break;
+                        }
+                        let (a, b) = (r.pts[k as usize], r.pts[j as usize]);
+                        let l = crate::geom::dist2(a, b).sqrt();
+                        if arc + l >= off + 4.0 {
+                            let t = ((off + 4.0 - arc) / l.max(1e-4)).clamp(0.0, 1.0);
+                            q = Some([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+                            break;
+                        }
+                        let shared = verts.get(&((b[0] * 2.0).round() as i32, (b[1] * 2.0).round() as i32)).map_or(false, |l| l.iter().any(|x| x.0 != ri));
+                        if shared {
+                            break;
+                        }
+                        arc += l;
+                        k = j;
+                    }
+                    let Some(q) = q else { continue };
                     let d = [q[0] - jp[0], q[1] - jp[1]];
                     let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
-                    let off = max_half + 2.5;
-                    if len < off + 4.0 {
+                    if len < 1.0 {
                         continue;
                     }
                     let dir = [d[0] / len, d[1] / len];

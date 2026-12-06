@@ -63,6 +63,20 @@ impl Game {
         self.w.props.tactile.clone()
     }
 
+    /// Debug: roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each.
+    pub fn roads_near(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
+        let mut o = Vec::new();
+        for rd in &self.w.map.roads {
+            if rd.pts.iter().any(|p| (p[0] - x).powi(2) + (p[1] - z).powi(2) < r * r) {
+                o.extend_from_slice(&[rd.kind as f32, rd.width, rd.pts.len() as f32]);
+                for p in &rd.pts {
+                    o.extend_from_slice(p);
+                }
+            }
+        }
+        o
+    }
+
     /// Bus stops: x, z, yaw, kind per stop (kta_core::data::stop).
     pub fn stops(&self) -> Vec<f32> {
         self.w.map.stops.iter().flat_map(|s| [s.x, s.z, s.yaw, s.kind as f32]).collect()

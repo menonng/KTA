@@ -33,6 +33,7 @@ export const game_prop_cells: (a: number) => [number, number];
 export const game_prop_count: (a: number) => number;
 export const game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
 export const game_roads_desc: (a: number) => [number, number];
+export const game_roads_near: (a: number, b: number, c: number, d: number) => [number, number];
 export const game_scare_pedestrians: (a: number, b: number, c: number, d: number, e: number) => number;
 export const game_set_crowd_active: (a: number, b: number) => void;
 export const game_set_crowd_speeds: (a: number, b: number, c: number) => void;
