@@ -388,7 +388,7 @@ export class Trains {
     im.setMatrixAt(n, this.m);
   }
 
-  update(dt: number) {
+  update(dt: number, draw = true) {
     const prev = this.t;
     this.t = (this.t + dt) % (T * 2);
     const p = this.plat;
@@ -403,6 +403,7 @@ export class Trains {
       if (crossed(CLOSE0)) this.events.push({ k: 'doorClose', i });
       if (crossed(LEAVE0)) this.events.push({ k: 'trainOut', i });
       this.arriving[i] = b < ARRIVE + 2;
+      if (!draw) continue;
       const st = this.state(i);
       const tx = side * this.track;
       const yBody = this.yP + BODY_H / 2 - 0.3;
@@ -434,6 +435,7 @@ export class Trains {
         }
       }
     }
+    if (!draw) return;
     this.bodies.count = nb;
     this.cabs.count = nc;
     this.bogies.count = ng;

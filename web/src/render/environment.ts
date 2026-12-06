@@ -297,7 +297,9 @@ export class Environment {
     }
 
     // Rebuild the LUT + IBL when the light has changed noticeably.
-    const key = `${this.weather}|${Math.round(hours * 12)}`;
+    // Every 5 game minutes around dawn and dusk, every 20 otherwise (the prefilter is a visible hitch on slow GPUs).
+    const twilight = (hours > 4.5 && hours < 8.5) || (hours > 16.5 && hours < 20.5);
+    const key = `${this.weather}|${Math.round(hours * (twilight ? 12 : 3))}`;
     if (key !== this.envKey) {
       this.envKey = key;
       this.updateEnvironment();

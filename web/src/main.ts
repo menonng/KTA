@@ -179,7 +179,9 @@ async function boot() {
     const today = dayType(dayIndex);
     const yesterday = dayType((dayIndex + 6) % 7);
     const closed = shops.filter((s) => !isOpen(s.week, h, today, yesterday));
-    const key = closed.length + ':' + closed.map((s) => s.g.label).join(',');
+    let sum = 0;
+    for (const s of closed) sum = (sum * 31 + s.g.label) | 0;
+    const key = closed.length + ':' + sum;
     if (key === closedKey) return;
     closedKey = key;
     models.set(
@@ -492,12 +494,21 @@ async function boot() {
   const PROF = params.has('prof');
   const prof: Record<string, number> = {};
   let profT = 0;
+  /** ?prof: frames in which a CPU section (not the draw) ran long: [section, ms, game hour]. */
+  const spikes: [string, number, number][] = [];
   const mark = (name: string) => {
     if (!PROF) return;
     const t = performance.now();
-    if (name !== 'start') prof[name] = (prof[name] ?? 0) * 0.97 + (t - profT) * 0.03;
+    if (name !== 'start') {
+      const ms = t - profT;
+      prof[name] = (prof[name] ?? 0) * 0.97 + ms * 0.03;
+      prof[name + '.max'] = Math.max(prof[name + '.max'] ?? 0, ms);
+      if (ms > 5 && name !== 'render' && spikes.length < 400) spikes.push([name, +ms.toFixed(1), +hours.toFixed(3)]);
+    }
     profT = t;
   };
+  /** Debug: carry the player along at this velocity (m/s), through anything (streaming tests). */
+  let glide: [number, number] | null = null;
   let shadowTick = 0;
   let lastShadowYaw = 0;
   // Dynamic resolution: hold 60 fps by trading internal resolution (0.6..1.0).
@@ -601,6 +612,8 @@ async function boot() {
     density: () => ({ active: people.active, drawn: people.visible, cars: traffic.cars.length, target: traffic.target, day: dayIndex, hours }),
     player: () => [pv[0], pv[2], pv[1]],
     prof,
+    spikes,
+    glide: (vx: number, vz: number) => (glide = vx || vz ? [vx, vz] : null),
     /** Triangles by mesh name/type (instances included, no frustum test). */
     triBreakdown: () => {
       const out: Record<string, number> = {};
@@ -779,6 +792,7 @@ async function boot() {
     movingCars: () => traffic.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t, v: c.v })),
     signList: () => signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw, v: g.vertical, st: atlas.signs[g.label]?.st })),
   };
+  (api as unknown as { scene: unknown }).scene = scene;
   (window as unknown as { __kta: typeof api }).__kta = api;
 
   function collectStats() {
@@ -866,6 +880,7 @@ async function boot() {
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
     const bits = play.stunT > 0 || aiming || play.punchT >= 0 ? 0 : input.bits;
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
+    if (glide) game.spawn(pv[0] + glide[0] * dt, pv[2] + glide[1] * dt);
     game.step(dt, bits, fx, fz);
     mark('step');
     // Sound: drain the game's events, then the continuous voices (engine, siren, steps, radio).
@@ -937,8 +952,10 @@ async function boot() {
       shuttersAt = hours;
       updateShutters(hours);
     }
+    mark('misc');
     env.setTime(hours);
     env.follow(px, pz);
+    mark('env');
     // In the station: no sun or sky, cool white even light from the ceiling lines.
     const under = game.underground();
     // Down a street stair (still open to the sky) the station's light already takes over: the
@@ -985,9 +1002,11 @@ async function boot() {
 
     market.update(dt, px, pz);
     phone.setTime(hours);
+    mark('light');
     props.update(px, pz, dt);
+    mark('props');
     models.update(px, pz);
-    mark('props+models');
+    mark('models');
     models.setNight(env.night.value);
     signals.update(dt);
     if (!noTraffic && !trafficFrozen) traffic.update(dt, px, pz, cv);
@@ -1069,6 +1088,7 @@ async function boot() {
     // At night the haze is lit only by the street, far dimmer than the glowing horizon in the sky LUT.
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
     if (!under) precip.update(dt, camera.position, env.night.value);
+    mark('camera');
     // Sun shadows: redrawn every Nth frame (every frame on 최상), and at once when the view swings
     // round or the player has moved on, so nothing new comes into view unshadowed.
     if (Q.shadow > 0) {
@@ -1120,6 +1140,7 @@ async function boot() {
       }
     }
 
+    mark('hud');
     if (BENCH) {
       if (!benchStart) benchStart = now + 2000;
       if (now > benchStart) frameTimes.push(elapsed);

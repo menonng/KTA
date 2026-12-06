@@ -902,12 +902,12 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   station.update = (dt, under) => {
     group.visible = true;
     kits.forEach(({ k, tr }, n) => {
-      tr.update(dt);
+      // Instance matrices only while the player is down here; the timetable always runs.
+      tr.update(dt, under);
       k.update(dt, tr.arriving);
       for (const e of tr.events) station.events.push({ ...e, x: plats[n].cx, z: plats[n].cz });
       tr.events.length = 0;
     });
-    void under;
   };
   return station;
 }
