@@ -1,5 +1,5 @@
 // Voices: recorded human sounds (CC0 grunts and screams cut by tools/sfx/build.py) and short
-// spoken Korean lines (tools/voice: machine-generated with Supertonic-3, disclosed in
+// spoken Korean lines (tools/voice: machine-generated with Chatterbox on synthetic reference voices, disclosed in
 // CREDITS.md). The protagonist grunts or says a line on game events; bystanders shout or scream
 // when someone is hit, a gun goes off or their goods are snatched; police call out in a chase.
 // Never browser speech synthesis.

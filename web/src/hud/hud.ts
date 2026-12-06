@@ -65,7 +65,7 @@ export class Hud {
     cars.target = '_blank';
     cars.textContent = '차량 모델 CC BY 4.0';
     credit.appendChild(cars);
-    // Spoken lines are machine-generated (Supertonic-3, OpenRAIL-M asks for this disclosure).
+    // Spoken lines are machine-generated (Chatterbox on synthetic Supertonic-3 reference voices; OpenRAIL-M asks for this disclosure).
     const voice = document.createElement('a');
     voice.href = 'audio/CREDITS.md';
     voice.target = '_blank';

@@ -1,96 +1,132 @@
 {
  "hero_jack": [
-  "hero_jack_M2_0",
-  "hero_jack_M2_1",
-  "hero_jack_M2_2"
+  "hero_jack_hero_0",
+  "hero_jack_hero_1",
+  "hero_jack_hero_2",
+  "hero_jack_hero_3"
  ],
  "hero_crash": [
-  "hero_crash_M2_0",
-  "hero_crash_M2_1",
-  "hero_crash_M2_2"
+  "hero_crash_hero_0",
+  "hero_crash_hero_1",
+  "hero_crash_hero_2",
+  "hero_crash_hero_3"
  ],
  "hero_hit": [
-  "hero_hit_M2_0",
-  "hero_hit_M2_1"
+  "hero_hit_hero_0",
+  "hero_hit_hero_1",
+  "hero_hit_hero_2"
  ],
  "hero_punch": [
-  "hero_punch_M2_0",
-  "hero_punch_M2_1"
+  "hero_punch_hero_0",
+  "hero_punch_hero_1",
+  "hero_punch_hero_2"
  ],
  "hero_wanted": [
-  "hero_wanted_M2_0",
-  "hero_wanted_M2_1",
-  "hero_wanted_M2_2"
+  "hero_wanted_hero_0",
+  "hero_wanted_hero_1",
+  "hero_wanted_hero_2",
+  "hero_wanted_hero_3"
  ],
  "hero_lost": [
-  "hero_lost_M2_0",
-  "hero_lost_M2_1"
+  "hero_lost_hero_0",
+  "hero_lost_hero_1",
+  "hero_lost_hero_2"
  ],
  "hero_busted": [
-  "hero_busted_M2_0"
+  "hero_busted_hero_0",
+  "hero_busted_hero_1"
  ],
  "hero_snatch": [
-  "hero_snatch_M2_0"
+  "hero_snatch_hero_0",
+  "hero_snatch_hero_1"
+ ],
+ "hero_shop": [
+  "hero_shop_hero_0",
+  "hero_shop_hero_1"
  ],
  "ped_hit": [
-  "ped_hit_M1_0",
-  "ped_hit_M1_1",
-  "ped_hit_M1_2",
-  "ped_hit_M1_3",
-  "ped_hit_M3_0",
-  "ped_hit_M3_1",
-  "ped_hit_M3_2",
-  "ped_hit_M3_3",
-  "ped_hit_F2_0",
-  "ped_hit_F2_1",
-  "ped_hit_F2_2",
-  "ped_hit_F2_3",
-  "ped_hit_F4_0",
-  "ped_hit_F4_1",
-  "ped_hit_F4_2",
-  "ped_hit_F4_3"
+  "ped_hit_m1_0",
+  "ped_hit_m1_1",
+  "ped_hit_m1_2",
+  "ped_hit_m1_3",
+  "ped_hit_m3_0",
+  "ped_hit_m3_1",
+  "ped_hit_m3_2",
+  "ped_hit_m3_3",
+  "ped_hit_f2_0",
+  "ped_hit_f2_1",
+  "ped_hit_f2_2",
+  "ped_hit_f2_3",
+  "ped_hit_f4_0",
+  "ped_hit_f4_1",
+  "ped_hit_f4_2",
+  "ped_hit_f4_3"
  ],
  "ped_shot": [
-  "ped_shot_M1_0",
-  "ped_shot_M1_1",
-  "ped_shot_M1_2",
-  "ped_shot_M1_3",
-  "ped_shot_M3_0",
-  "ped_shot_M3_1",
-  "ped_shot_M3_2",
-  "ped_shot_M3_3",
-  "ped_shot_F2_0",
-  "ped_shot_F2_1",
-  "ped_shot_F2_2",
-  "ped_shot_F2_3",
-  "ped_shot_F4_0",
-  "ped_shot_F4_1",
-  "ped_shot_F4_2",
-  "ped_shot_F4_3"
+  "ped_shot_m1_0",
+  "ped_shot_m1_1",
+  "ped_shot_m1_2",
+  "ped_shot_m1_3",
+  "ped_shot_m3_0",
+  "ped_shot_m3_1",
+  "ped_shot_m3_2",
+  "ped_shot_m3_3",
+  "ped_shot_f2_0",
+  "ped_shot_f2_1",
+  "ped_shot_f2_2",
+  "ped_shot_f2_3",
+  "ped_shot_f4_0",
+  "ped_shot_f4_1",
+  "ped_shot_f4_2",
+  "ped_shot_f4_3"
  ],
  "ped_snatch": [
-  "ped_snatch_M5_0",
-  "ped_snatch_M5_1",
-  "ped_snatch_F3_0",
-  "ped_snatch_F3_1"
+  "ped_snatch_m5_0",
+  "ped_snatch_m5_1",
+  "ped_snatch_m5_2",
+  "ped_snatch_f3_0",
+  "ped_snatch_f3_1",
+  "ped_snatch_f3_2"
  ],
  "ped_gas": [
-  "ped_gas_M1_0",
-  "ped_gas_F2_0"
+  "ped_gas_m1_0",
+  "ped_gas_m1_1",
+  "ped_gas_f2_0",
+  "ped_gas_f2_1"
  ],
  "ped_car": [
-  "ped_car_M3_0",
-  "ped_car_M3_1",
-  "ped_car_F4_0",
-  "ped_car_F4_1"
+  "ped_car_m3_0",
+  "ped_car_m3_1",
+  "ped_car_f4_0",
+  "ped_car_f4_1"
  ],
  "cop_stop": [
-  "cop_stop_M4_0",
-  "cop_stop_M4_1",
-  "cop_stop_M4_2"
+  "cop_stop_cop_0",
+  "cop_stop_cop_1",
+  "cop_stop_cop_2",
+  "cop_stop_cop_3"
  ],
  "cop_warn": [
-  "cop_warn_M4_0",
-  "cop_warn_M4_1"
+  "cop_warn_cop_0",
+  "cop_warn_cop_1",
+  "cop_warn_cop_2"
+ ],
+ "dealer_hi": [
+  "dealer_hi_dealer_0",
+  "dealer_hi_dealer_1",
+  "dealer_hi_dealer_2"
+ ],
+ "dealer_buy": [
+  "dealer_buy_dealer_0",
+  "dealer_buy_dealer_1",
+  "dealer_buy_dealer_2"
+ ],
+ "dealer_poor": [
+  "dealer_poor_dealer_0",
+  "dealer_poor_dealer_1"
+ ],
+ "dealer_bye": [
+  "dealer_bye_dealer_0",
+  "dealer_bye_dealer_1"
  ]
 }

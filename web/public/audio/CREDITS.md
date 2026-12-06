@@ -91,7 +91,8 @@
 
 주인공·행인·경찰의 짧은 한국어 대사(`audio/voice/*.mp3`)는 **사람이 녹음한 것이 아니라 AI 음성 합성으로 만든 것**입니다.
 
-- 모델: Supertonic-3 (Supertone Inc.), 모델 라이선스 BigScience Open RAIL-M. 생성물에 대한 권리는 주장하지 않으며, 기계 생성물임을 밝히라는 이용 조건에 따라 여기와 게임 화면 하단에 표기합니다.
-- 패키지: `supertonic` 1.3.1 (MIT)
-- 대사 목록과 생성 스크립트: `tools/voice/lines.json`, `tools/voice/gen.py`
-- 목소리: 주인공 M2, 경찰 M4, 행인 M1·M3·M5·F2·F3·F4
+- 음성 모델: Chatterbox Multilingual (Resemble AI, MIT). 생성물에는 들리지 않는 워터마크(Perth)가 들어 있습니다.
+- 목소리의 음색: 실제 사람의 목소리를 본뜨지 않습니다. 음색 기준으로 쓴 10초 낭독문 자체가 Supertonic-3(Supertone Inc., 모델 라이선스 BigScience Open RAIL-M, 패키지 `supertonic` 1.3.1 MIT)로 만든 합성 음성입니다. 기계 생성물임을 밝히라는 이용 조건에 따라 여기와 게임 화면 하단에 표기합니다.
+- 검수: 대사마다 여러 번 만들어 음성 인식(faster-whisper, MIT) 결과가 대본과 가장 잘 맞는 것을 골랐습니다. 90개 가운데 85개는 인식 결과가 대본과 같았습니다. 나머지 5개(주인공의 감탄사가 섞인 대사 4개, 암시장 상인의 "이번엔 뭐 찾아?")는 감탄사나 한 음절이 다르게 인식됐으며, 사람이 직접 들어 확인한 것은 아닙니다.
+- 대사 목록과 생성 스크립트: `tools/voice/lines.json`, `tools/voice/gen2.py` (이전 방식은 `gen.py`)
+- 목소리: 주인공, 경찰, 암시장 상인, 행인 남 3 · 여 3
