@@ -107,6 +107,21 @@ export class Blasts {
     if (this.scorch.length > 12) this.group.remove(this.scorch.shift()!.m);
   }
 
+  /** One puff from a damaged engine: 0 grey smoke, 1 black smoke, 2 flames (with smoke above). */
+  puff(x: number, y: number, z: number, k: number) {
+    if (this.puffs.length > 400) return;
+    const fire = k === 2;
+    const s = new THREE.Sprite((fire ? this.fireM : this.smokeM).clone());
+    s.position.set(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4);
+    s.material.rotation = Math.random() * 6.28;
+    if (!fire) s.material.color.setScalar(k === 0 ? 2.4 : 0.8);
+    s.material.opacity = 0;
+    this.group.add(s);
+    const v = new THREE.Vector3((Math.random() - 0.5) * 0.4, fire ? 1.6 : 1.1 + Math.random() * 0.6, (Math.random() - 0.5) * 0.4);
+    this.puffs.push({ s, t: 0, life: fire ? 0.5 + Math.random() * 0.3 : 2.5 + Math.random() * 1.5, v, grow: fire ? 0.9 : 2.2, fire });
+    if (fire && Math.random() < 0.5) this.puff(x, y + 1, z, 1);
+  }
+
   /** Charges set (positions), drawn with blinking lights. */
   setCharges(list: { x: number; y: number; z: number; yaw: number }[], now: number) {
     this.c4 ??= weaponModel('c4');

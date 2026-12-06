@@ -22,6 +22,16 @@ export interface Damaged {
 export const HARD = { wall: 1, pole: 1.1, car: 0.75, bike: 0.25, person: 0.04, soft: 0.15 } as const;
 
 /**
+ * Per vehicle type (sedan, compact, SUV, taxi, 1-ton truck, bus, large sedan, small SUV, van,
+ * boxy kei car, scooter, motorbike, bicycle, 또롱이):
+ *  - SOFT: how readily its own body crushes (crumple zones, sheet thickness, frame);
+ *  - IMPACT: how hard it is as the thing that strikes another (bumper height, frame, mass spread).
+ * A body-on-frame SUV or a bus barely dents and wrecks what it hits; a kei car folds.
+ */
+export const SOFT = [1.0, 1.2, 0.8, 1.0, 1.1, 0.45, 0.9, 0.92, 1.05, 1.25, 1.0, 0.9, 1.3, 1.2];
+export const IMPACT = [0.75, 0.62, 0.95, 0.75, 1.0, 1.35, 0.85, 0.85, 0.85, 0.65, 0.3, 0.35, 0.15, 0.18];
+
+/**
  * Record an impact. `px, pz`: the contact point (world); `dv`: closing speed (m/s) along the
  * contact normal; `hard`: hardness factor of the other body (HARD, scaled by mass share for
  * vehicles). `half`: the vehicle's half width and length. Returns the added crush (m).
@@ -40,7 +50,7 @@ export function addDamage(c: Damaged, half: [number, number], px: number, pz: nu
   const two = hw < 0.5;
   const face = end ? (lz > 0 ? 0 : 1) : lx > 0 ? 2 : 3;
   const max = two ? 0.14 : end ? Math.min(1.1, hl * 0.45) : hw * 0.55;
-  const add = Math.min(max - d[face], over * 0.052 * hard * (1 - (d[face] / max) * 0.5));
+  const add = Math.min(max - d[face], over * 0.052 * hard * (SOFT[c.t] ?? 1) * (1 - (d[face] / max) * 0.5));
   if (add <= 0.004) return 0;
   // The dent centre moves towards the new hit in proportion to the crush it adds.
   const pos = end ? Math.max(-hw, Math.min(hw, lx)) : Math.max(-hl, Math.min(hl, lz));

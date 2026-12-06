@@ -22,10 +22,12 @@ import { BIT } from '../platform/input';
 import { STATIONS_PLACED } from '../render/bikes';
 import { PoliceGear } from '../render/policegear';
 import { CarDoor, hasDoor } from '../render/doorfx';
-import { addDamage, HARD } from '../render/damage';
+import { addDamage, HARD, IMPACT } from '../render/damage';
 import { Arsenal, WEAPONS, ITEM_NAMES, BM_PRICES, AMMO_BOX, type Goods, type ItemId, type WeaponId } from './arsenal';
 
-type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number; vx?: number; vz?: number; w?: number; vf?: number; slip?: number; wreckT?: number };
+type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number; vx?: number; vz?: number; w?: number; vf?: number; slip?: number; wreckT?: number;
+  /** Engine damage from rounds and blasts (the crush adds to it), seconds on fire, burnt out. */
+  eng?: number; fireT?: number; burnt?: boolean; smokeT?: number };
 /** A police officer on foot, from car `car` (its door at side `side`). */
 type Officer = Walker & { car: Car; side: number; home: boolean; cd?: number; blank?: boolean; aim?: number; hp?: number; stun?: number; downT?: number; looted?: boolean };
 /** Officers' running speed: faster than the player's run off the mark (3.4 m/s), slower than a
@@ -141,12 +143,18 @@ export class Play {
   blasts: { x: number; y: number; z: number; r: number }[] = [];
   /** Camera shake 0..1 (decays). */
   shake = 0;
+  /** Smoke and flames to draw this frame: position and kind (0 grey smoke, 1 black smoke, 2 fire). */
+  smoke: { x: number; y: number; z: number; k: number }[] = [];
   /** Inside a black market: no weapons, no police. */
   sheltered = false;
+  /** Where the police last saw the player (they search there while the player is out of sight below ground). */
+  private lastSeen = { x: 0, z: 0 };
+  /** Where the helicopter's searchlight points. */
+  heliAim = { x: 0, z: 0 };
   /** Tased: on the ground, unable to move, for this long (s). */
   stunT = 0;
   /** Police helicopter from four stars: position, heading, orbit angle. */
-  heli: { x: number; y: number; z: number; yaw: number; a: number; leaving: boolean } | null = null;
+  heli: { x: number; y: number; z: number; yaw: number; a: number; leaving: boolean; hp: number; fall?: number } | null = null;
   readonly gear: PoliceGear;
   readonly door: CarDoor;
   /** Weapons and items carried. */
@@ -260,23 +268,24 @@ export class Play {
       this.punchT = 0;
       this.events.push({ k: w === 'stungun' ? 'zap' : 'swing' });
       const fx = Math.sin(face), fz = Math.cos(face);
-      const inReach = (x: number, z: number) => {
+      const inReach = (x: number, z: number, y = py) => {
+        if (Math.abs(y - py) > 1.6) return false;
         const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz);
         return d < spec.range + 0.3 && d > 0.05 && (dx * fx + dz * fz) / d > 0.55;
       };
       let hit = false;
       for (const o of this.officers) {
-        if (o.down || !inReach(o.x, o.z)) continue;
+        if (o.down || !inReach(o.x, o.z, o.y)) continue;
         hit = true;
         this.hitOfficer(o, spec.dmg, spec.stun, face);
       }
-      for (const f of this.fled) if (!f.down && inReach(f.x, f.z)) {
+      for (const f of this.fled) if (!f.down && inReach(f.x, f.z, f.y)) {
         f.down = true;
         f.v = 0;
         hit = true;
       }
       for (let i = 0, k = 0; k < this.cv.length; i++, k += 4) {
-        if (!inReach(this.cv[k], this.cv[k + 1])) continue;
+        if (!inReach(this.cv[k], this.cv[k + 1], this.crowdY[i] ?? py)) continue;
         people.knockDown(i, this.cv[k], this.crowdY[i] ?? py, this.cv[k + 1], face + Math.PI / 2);
         game.knock_pedestrian(i);
         hit = true;
@@ -348,7 +357,45 @@ export class Play {
       const t = test(this.cv[k], this.crowdY[i] ?? py, this.cv[k + 1]);
       if (t < best) [best, target] = [t, { k: 'ped', i }];
     }
+    // The ground stops a round aimed down; a car in the way takes it; the helicopter can be hit.
+    if (d.y < -0.01) {
+      const g = Math.max(0.5, (game.ground_y(px, pz) - o.y) / d.y);
+      if (g < best) {
+        best = g;
+        target = null;
+      }
+    }
+    const h = this.heli;
+    let heliT = Infinity;
+    if (h && h.fall === undefined) {
+      const c = new THREE.Vector3(h.x, h.y + 0.4, h.z).sub(o);
+      const t = c.dot(d);
+      if (t > 0 && t < spec.range * 1.5 && c.clone().sub(d.clone().multiplyScalar(t)).length() < 2.6) heliT = t;
+    }
+    const car = this.carOnRay(o, d, Math.min(best, spec.range), this.car);
+    if (car && car.t < best) {
+      best = car.t;
+      target = null;
+    }
     let end = o.clone().add(d.clone().multiplyScalar(best));
+    if (heliT < best || (heliT < Infinity && !target && !car)) {
+      // Rounds strike the helicopter's body (rifle-calibre hurts it most).
+      const e = o.clone().add(d.clone().multiplyScalar(heliT));
+      if (game.camera_clear(hand.x, hand.y, hand.z, e.x, e.y, e.z) > 0.98) {
+        if (!gas) this.gear.shot(hand, e, false);
+        this.hitHeli(spec.dmg * (spec.snd === 3 ? 1.4 : 1));
+        return true;
+      }
+    }
+    if (car && !target && car.t <= best + 1e-3) {
+      const clear = game.camera_clear(hand.x, hand.y, hand.z, end.x, end.y, end.z);
+      if (clear > 0.97) {
+        if (!gas) addDamage(car.c, CAR_HALF[car.c.t], end.x, end.z, 5.5, 0.6);
+        if (!gas) this.gear.shot(hand, end, false);
+        this.carHit(car.c, spec.dmg);
+        return false;
+      }
+    }
     if (target) {
       const clear = game.camera_clear(hand.x, hand.y, hand.z, end.x, end.y, end.z);
       if (clear < 0.97) {
@@ -369,24 +416,126 @@ export class Play {
       people.knockDown(target.i, this.cv[k], this.crowdY[target.i] ?? py, this.cv[k + 1], face + Math.PI / 2);
       game.knock_pedestrian(target.i);
     }
-    // Rounds that reach a car dent it a little and may shatter glass.
-    if (!gas && !target) this.bulletCar(o, d, Math.min(spec.range, o.distanceTo(end) + 0.5));
     return target !== null;
   }
 
-  /** A round along a ray: the first vehicle it passes through takes a small dent where it struck. */
-  private bulletCar(o: THREE.Vector3, d: THREE.Vector3, len: number) {
+  /**
+   * The first vehicle a ray passes through (its box, up to roof height), skipping `skip`.
+   * Marched in 0.25 m steps along the ray: exact enough for car-sized boxes.
+   */
+  private carOnRay(o: THREE.Vector3, d: THREE.Vector3, len: number, skip: CarInst | null): { c: CarInst; t: number } | null {
     let best: { c: CarInst; t: number } | null = null;
-    for (const c of [...this.d.traffic.cars, ...this.solids()]) {
-      const tx = c.x - o.x, tz = c.z - o.z;
-      const t = tx * d.x + tz * d.z;
-      if (t < 0 || t > len || (best && t > best.t)) continue;
-      const hx = o.x + d.x * t - c.x, hz = o.z + d.z * t - c.z;
+    const cars = [...this.d.traffic.cars, ...this.solids()];
+    for (const c of cars) {
+      if (c === skip) continue;
       const h = CAR_HALF[c.t];
-      const [lx, lz] = local(c, c.x + hx, c.z + hz);
-      if (Math.abs(lx) < h[0] && Math.abs(lz) < h[1] && o.y + d.y * t < 1.8) best = { c, t };
+      const r = Math.hypot(h[0], h[1]);
+      // Closest approach of the ray to the car's centre, then march through its circle.
+      const tc = (c.x - o.x) * d.x + (c.z - o.z) * d.z;
+      const dh = Math.hypot(d.x, d.z) || 1;
+      const mid = tc / (dh * dh);
+      const cx = o.x + d.x * mid - c.x, cz = o.z + d.z * mid - c.z;
+      if (cx * cx + cz * cz > r * r) continue;
+      const top = ((c as { y?: number }).y ?? this.d.game.ground_y(c.x, c.z)) + (c.t === 5 ? 3.1 : c.t === 4 || c.t === 8 ? 2.1 : 1.5);
+      for (let t = Math.max(0, mid - r / dh); t <= Math.min(len, mid + r / dh); t += 0.25) {
+        if (best && t >= best.t) break;
+        const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+        if (y > top) continue;
+        const [lx, lz] = local(c, x, z);
+        if (Math.abs(lx) < h[0] && Math.abs(lz) < h[1]) {
+          best = { c, t };
+          break;
+        }
+      }
     }
-    if (best) addDamage(best.c, CAR_HALF[best.c.t], o.x + d.x * best.t, o.z + d.z * best.t, 5.5, 0.6);
+    return best;
+  }
+
+  /** Rounds into a vehicle: engine damage builds up (see stepFire). */
+  private carHit(c: CarInst, dmg: number) {
+    const k = c as Car;
+    k.eng = (k.eng ?? 0) + dmg * 0.25;
+  }
+
+  /**
+   * Engines: a vehicle's engine health is 100 less its engine damage (rounds, blasts) and the crush
+   * over the engine bay (front; the bus's is at the back). Under 45 it smokes, under 20 black
+   * smoke, at 0 it catches fire and after six seconds the fuel goes up. Bicycles have no engine.
+   */
+  private stepFire(dt: number) {
+    const list: Car[] = [...(this.d.traffic.cars as unknown as Car[]), ...(this.solids() as Car[])];
+    if (this.car) list.push(this.car);
+    for (const c of list) {
+      if (c.t >= 12) continue;
+      const d = c.dmg;
+      if (c.burnt) {
+        // Burnt out: flames die down to a smoulder.
+        c.fireT = (c.fireT ?? 0) + dt;
+        if (c.fireT < 40) this.emitSmoke(c, dt, c.fireT < 15 ? 2 : 1, 0.25);
+        continue;
+      }
+      if (!d && !c.eng) continue;
+      const bay = d ? (c.t === 5 ? d[1] : d[0]) : 0;
+      const side = d ? (c.t === 5 ? d[0] : d[1]) + d[2] + d[3] : 0;
+      const eh = 100 - bay * (c.t >= TWO ? 400 : 150) - side * 25 - (c.eng ?? 0);
+      if (eh <= 0) {
+        if (c.fireT === undefined) {
+          c.fireT = 0;
+          if (c === this.car) this.d.hud.toast('차에 불이 붙었습니다! 빨리 내리세요 (F)', 2600);
+          // A driver in traffic stops and abandons it.
+          else if ((this.d.traffic.cars as unknown as Car[]).includes(c)) {
+            c.v = 0;
+            this.wreck(c);
+            c.vx = c.vz = 0;
+          }
+        }
+        c.fireT += dt;
+        this.emitSmoke(c, dt, 2, 0.06);
+        if (c.fireT > 6) this.explodeCar(c);
+      } else if (eh < 45) this.emitSmoke(c, dt, eh < 20 ? 1 : 0, eh < 20 ? 0.12 : 0.3);
+    }
+  }
+
+  private emitSmoke(c: Car, dt: number, k: number, every: number) {
+    c.smokeT = (c.smokeT ?? 0) - dt;
+    if (c.smokeT > 0) return;
+    c.smokeT = every;
+    const hl = CAR_HALF[c.t][1];
+    const [x, z] = world(c, 0, c.t === 5 ? -hl * 0.8 : hl * 0.65);
+    this.smoke.push({ x, y: (c.y ?? this.d.game.ground_y(c.x, c.z)) + (c.t === 5 ? 2.6 : 1.0), z, k });
+  }
+
+  /** The fuel goes up: a blast at the car, which is left a charred shell. */
+  private explodeCar(c: Car) {
+    c.burnt = true;
+    c.fireT = 0;
+    c.color = 0x1d1c1a;
+    c.v = 0;
+    const y = c.y ?? this.d.game.ground_y(c.x, c.z);
+    if (c === this.car) {
+      // Still inside: the blast is survivable only with luck and armour.
+      this.damage(150, 0.25);
+    }
+    const pi = this.police.indexOf(c);
+    if (pi >= 0) {
+      this.police.splice(pi, 1);
+      this.officers = this.officers.filter((o) => o.car !== c || (o.down = true));
+      this.wrecks.push(c);
+    }
+    this.explode(c.x, y, c.z, 0.8);
+  }
+
+  /** The helicopter is hit: at zero it loses its tail rotor and comes down. */
+  private hitHeli(dmg: number) {
+    const h = this.heli;
+    if (!h || h.fall !== undefined) return;
+    h.hp -= dmg;
+    this.events.push({ k: 'punchHit' });
+    if (h.hp <= 0) {
+      h.fall = 0;
+      this.d.hud.toast('경찰 헬기 격추!', 2200);
+      this.crime(1, '경찰 헬기 격추');
+    }
   }
 
   private hitOfficer(o: Officer, dmg: number, stun: number, from: number) {
@@ -424,15 +573,30 @@ export class Play {
     const dp = Math.hypot(px - x, py - y, pz - z);
     this.shake = Math.max(this.shake, Math.min(1, 1.6 - dp / 40));
     this.events.push({ k: 'boom', v: Math.max(0.15, Math.min(1, 1.3 - dp / 120)) });
+    // Parked cars near the blast are knocked loose (out of the collision grid) and join the wrecks.
+    for (const c of [...this.d.cars.parkedCars]) {
+      if (Math.hypot(c.x - x, c.z - z) > R * 0.9 || c.t >= TWO) continue;
+      this.d.cars.takeParked(c);
+      const mine = this.left.indexOf(c);
+      if (mine >= 0) this.left.splice(mine, 1);
+      else this.d.game.clear_footprint(c.x, c.z, CAR_HALF[c.t][1] + 0.35);
+      const m = c as Car;
+      m.v = 0;
+      m.steer = m.stuck = m.back = 0;
+      m.wreckT = 0;
+      this.body(m);
+      this.wrecks.push(m);
+    }
     // Vehicles: crush and fling (traffic leaves its lane as a wreck).
     for (const c of [...traffic.cars, ...this.solids(), ...(this.car ? [this.car] : [])]) {
       const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz);
-      if (d > R) continue;
+      if (d > R || Math.abs(((c as { y?: number }).y ?? game.ground_y(c.x, c.z)) - y) > 4) continue;
       const f = 1 - d / R;
       const h = CAR_HALF[c.t];
       // The contact point: where the blast meets the body (pulled onto its outline).
       const tx = x + (dx / (d || 1)) * Math.max(0, d - Math.min(h[0], h[1])), tz = z + (dz / (d || 1)) * Math.max(0, d - Math.min(h[0], h[1]));
       addDamage(c, h, tx, tz, 8 + 34 * f, HARD.wall * 1.2);
+      (c as Car).eng = ((c as Car).eng ?? 0) + 110 * f;
       const m = c === this.car ? (c as Car) : this.wreck(c);
       if (m.vx === undefined) this.body(m);
       const push = (14 * f * f * 1500) / MASS[c.t];
@@ -444,9 +608,10 @@ export class Play {
         this.damage(70 * f * f, 0.33);
       }
     }
+    if (this.heli && Math.hypot(this.heli.x - x, this.heli.y - y, this.heli.z - z) < R * 0.8) this.hitHeli(999);
     // People: everyone near is thrown flat.
     for (const o of this.officers) {
-      if (Math.hypot(o.x - x, o.z - z) > R * 1.1) continue;
+      if (Math.hypot(o.x - x, o.z - z) > R * 1.1 || Math.abs(o.y - y) > 4) continue;
       o.hp = 0;
       o.downT = 60;
       o.down = true;
@@ -454,7 +619,7 @@ export class Play {
     for (const f of this.fled) if (Math.hypot(f.x - x, f.z - z) < R * 1.2) (f.down = true), (f.v = 0);
     for (let i = 0, j = 0; j < this.cv.length; i++, j += 4) {
       const dx = this.cv[j] - x, dz = this.cv[j + 1] - z;
-      if (dx * dx + dz * dz > (R * 1.3) ** 2) continue;
+      if (dx * dx + dz * dz > (R * 1.3) ** 2 || Math.abs((this.crowdY[i] ?? y) - y) > 4) continue;
       people.knockDown(i, this.cv[j], this.crowdY[i] ?? py, this.cv[j + 1], Math.atan2(dx, dz) + Math.PI / 2);
       game.knock_pedestrian(i);
     }
@@ -600,6 +765,7 @@ export class Play {
     if (this.car) return this.exit();
     let best: { c: CarInst; d: number; moving: boolean } | null = null;
     const consider = (c: CarInst, moving: boolean) => {
+      if ((c as Car).burnt) return;
       const [hw, hl] = CAR_HALF[c.t];
       const [lx, lz] = local(c, px, pz);
       if (Math.abs(lx) > hw + 1.5 || Math.abs(lz) > hl + 0.6) return;
@@ -914,8 +1080,8 @@ export class Play {
     if (vn > 0) {
       // Both bodies bend; the lighter one more (hardness scaled by the mass share).
       const mo0 = MASS[o.t];
-      addDamage(c, CAR_HALF[c.t], best.px, best.pz, vn, HARD.car * Math.min(1.4, (2 * mo0) / (mc + mo0)));
-      addDamage(o, CAR_HALF[o.t], best.px, best.pz, vn, HARD.car * Math.min(1.4, (2 * mc) / (mc + mo0)));
+      addDamage(c, CAR_HALF[c.t], best.px, best.pz, vn, IMPACT[o.t] * Math.min(1.4, (2 * mo0) / (mc + mo0)));
+      addDamage(o, CAR_HALF[o.t], best.px, best.pz, vn, IMPACT[c.t] * Math.min(1.4, (2 * mc) / (mc + mo0)));
       const e = 0.25;
       const j = ((1 + e) * vn) / (1 / mc + 1 / mo);
       c.vx! -= (j / mc) * best.nx;
@@ -1184,13 +1350,16 @@ export class Play {
         imp = this.walls(c);
       }
       if (!c.under) for (const o of [...this.d.traffic.cars]) imp = Math.max(imp, this.bump(c, o) * 0.6);
-      for (const o of this.wrecks) imp = Math.max(imp, this.bump(c, o) * 0.6);
-      for (const o of this.police) {
-        const h = this.bump(c, o);
-        if (h > 6) this.crime(1, '경찰차 들이받음');
-        imp = Math.max(imp, h * 0.6);
+      // Underground (a bike down a station stair) nothing on the street can touch it.
+      if (!c.under) {
+        for (const o of this.wrecks) imp = Math.max(imp, this.bump(c, o) * 0.6);
+        for (const o of this.police) {
+          const h = this.bump(c, o);
+          if (h > 6) this.crime(1, '경찰차 들이받음');
+          imp = Math.max(imp, h * 0.6);
+        }
+        for (const o of this.left) imp = Math.max(imp, this.bump(c, o) * 0.5);
       }
-      for (const o of this.left) imp = Math.max(imp, this.bump(c, o) * 0.5);
       if (imp > 4) this.events.push({ k: 'crash', v: imp });
       if (imp > 11) this.hurt((imp - 11) * 2.2);
       // Pedestrians in the way: knocked down if hit hard enough.
@@ -1198,6 +1367,7 @@ export class Play {
         const [hw, hl] = CAR_HALF[c.t];
         for (let i = 0, k = 0; k < cv.length; i++, k += 4) {
           if (Math.abs(cv[k] - c.x) > hl + 1 || Math.abs(cv[k + 1] - c.z) > hl + 1) continue;
+          if (Math.abs((crowdY[i] ?? 0) - (c.y ?? 0)) > 2) continue;
           const [lx, lz] = local(c, cv[k], cv[k + 1]);
           if (Math.abs(lx) < hw + 0.25 && Math.abs(lz) < hl + 0.25) {
             people.knockDown(i, cv[k], crowdY[i] ?? 0, cv[k + 1], c.yaw + Math.PI / 2);
@@ -1222,7 +1392,7 @@ export class Play {
         if (Math.abs(o.v) < 4) continue;
         const [hw, hl] = CAR_HALF[o.t];
         const [lx, lz] = local(o, pv[0], pv[2]);
-        if (Math.abs(lx) < hw + 0.35 && Math.abs(lz) < hl + 0.35 && this.clock - (o.hitT ?? -9) > 1.5) {
+        if (Math.abs(lx) < hw + 0.35 && Math.abs(lz) < hl + 0.35 && this.clock - (o.hitT ?? -9) > 1.5 && Math.abs(pv[1] - this.d.game.ground_y(o.x, o.z)) < 2) {
           o.hitT = this.clock;
           this.hurt((Math.abs(o.v) - 3) * 9);
           hud.toast('차에 치였습니다', 1200);
@@ -1243,13 +1413,19 @@ export class Play {
     this.crowdY = crowdY;
     this.atkCd -= dt;
     this.arsenal.update(dt);
+    this.stepFire(dt);
     this.shake = Math.max(0, this.shake - dt * 1.8);
     if (this.punchT >= 0) {
       this.punchT += dt;
       if (this.punchT > 0.6) this.punchT = -1;
     }
+    // Below ground (station, black market) the street police cannot see or reach the player:
+    // they search where they last saw them, and the stars fade as usual.
+    const hidden = this.d.game.underground() || this.sheltered || pv[1] < -2;
+    if (!hidden) this.lastSeen = { x: px, z: pz };
+    const qx = hidden ? this.lastSeen.x : px, qz = hidden ? this.lastSeen.z : pz;
     const wantN = this.stars;
-    if (this.police.length < wantN && Math.random() < dt * 0.8) this.spawnPolice(px, pz);
+    if (this.police.length < wantN && Math.random() < dt * 0.8) this.spawnPolice(qx, qz);
     let seen = false;
     for (let i = this.police.length - 1; i >= 0; i--) {
       const p = this.police[i];
@@ -1273,15 +1449,15 @@ export class Play {
         if (far > 140) this.police.splice(i, 1);
         continue;
       }
-      this.policeAI(p, dt, px, pz);
-      if (far < 70 && game.camera_clear(p.x, 1.3, p.z, px, 1.3, pz) > 0.98) seen = true;
+      this.policeAI(p, dt, qx, qz);
+      if (!hidden && far < 70 && game.camera_clear(p.x, 1.3, p.z, px, 1.3, pz) > 0.98) seen = true;
       // Stopped close to the player: the crew gets out (not again right after getting back in).
-      if (Math.abs(p.v) < 1.5 && far < 16 && (p.crewT ?? 99) > 6 && (!c || Math.abs(c.v) < 3)) this.crewOut(p);
+      if (!hidden && Math.abs(p.v) < 1.5 && far < 16 && (p.crewT ?? 99) > 6 && (!c || Math.abs(c.v) < 3)) this.crewOut(p);
     }
-    if (this.officersStep(dt, px, pz, c)) seen = true;
-    if (this.gearStep(dt, px, pz, !c)) seen = true;
+    if (this.officersStep(dt, px, pz, c, hidden)) seen = true;
+    if (this.gearStep(dt, px, pz, !c, hidden)) seen = true;
     // Tased on the ground with an officer at hand: the cuffs go on fast.
-    if (this.stunT > 0 && this.officers.some((o) => !o.home && !o.down && Math.hypot(o.x - px, o.z - pz) < 2.2)) this.arrestT += dt * 2;
+    if (!hidden && this.stunT > 0 && this.officers.some((o) => !o.home && !o.down && Math.hypot(o.x - px, o.z - pz) < 2.2)) this.arrestT += dt * 2;
     if (this.stars > 0) {
       this.unseen = seen ? 0 : this.unseen + dt;
       if (this.unseen > 10 + this.stars * 4) {
@@ -1291,10 +1467,10 @@ export class Play {
       }
       // Arrest: a police car stopped right beside a stopped (or walking) player.
       const slow = c ? Math.abs(c.v) < 1.5 : pv[4] < 2.5;
-      const near = this.police.some((p) => !p.crew && Math.abs(p.v) < 1.5 && Math.hypot(p.x - px, p.z - pz) < 8.5);
+      const near = !hidden && this.police.some((p) => !p.crew && Math.abs(p.v) < 1.5 && Math.hypot(p.x - px, p.z - pz) < 8.5);
       // An officer's hand on the player (on foot), or at the driver's door of a stopped car.
       const [dx, dz] = c ? world(c, CAR_HALF[c.t][0] + 0.5, SEATS[c.t].d[2]) : [px, pz];
-      const grab = this.officers.some((o) => !o.home && !o.down && Math.hypot(o.x - dx, o.z - dz) < (c ? 1.3 : 1.15));
+      const grab = !hidden && this.officers.some((o) => !o.home && !o.down && Math.hypot(o.x - dx, o.z - dz) < (c ? 1.3 : 1.15));
       if (grab && (!c || Math.abs(c.v) < 1.5)) this.arrestT += dt * (c ? 1.6 : 2.6);
       else this.arrestT = slow && near ? this.arrestT + dt : Math.max(0, this.arrestT - dt * 2);
       if (this.arrestT > (c ? 3.5 : 2.5)) return this.begin('busted');
@@ -1339,7 +1515,7 @@ export class Play {
   }
 
   /** Officers chase, or walk back and get in. Returns true if one can see the player. */
-  private officersStep(dt: number, px: number, pz: number, c: Car | null): boolean {
+  private officersStep(dt: number, px: number, pz: number, c: Car | null, hidden: boolean): boolean {
     const { game } = this.d;
     let seen = false;
     // Their target when the player is in a car: its driver's door.
@@ -1365,8 +1541,8 @@ export class Play {
       }
       const dist = Math.hypot(tx - o.x, tz - o.z);
       // Give up when the player is far ahead (or no longer wanted); come back if they return.
-      if (!o.home && (this.stars === 0 || dist > 42)) o.home = true;
-      else if (o.home && this.stars > 0 && dist < 18) o.home = false;
+      if (!o.home && (this.stars === 0 || dist > 42 || hidden)) o.home = true;
+      else if (o.home && this.stars > 0 && dist < 18 && !hidden) o.home = false;
       const [gx, gz] = o.home ? world(car, o.side * (CAR_HALF[car.t][0] + 0.45), 0.25) : [tx, tz];
       const gd = Math.hypot(gx - o.x, gz - o.z);
       if (o.home && gd < 0.6) {
@@ -1433,9 +1609,25 @@ export class Play {
           let p = Math.max(0.15, Math.min(0.7, 0.75 - dist * 0.025)) * (speed > 4 ? 0.5 : 1);
           if (this.stunT > 0) p = 0.9;
           if (c) p *= 0.6;
-          const hit = Math.random() < p;
+          let hit = Math.random() < p;
           const miss = hit ? new THREE.Vector3() : new THREE.Vector3((Math.random() - 0.5) * 2.5, (Math.random() - 0.3) * 1.2, (Math.random() - 0.5) * 2.5);
-          this.gear.shot(hand, body.clone().add(miss), true);
+          let end = body.clone().add(miss);
+          // A car (other than the player's) in the line of fire takes the round.
+          const dir = end.clone().sub(hand);
+          const len = dir.length();
+          dir.divideScalar(len || 1);
+          const blk = this.carOnRay(hand, dir, len - 0.3, c);
+          if (blk) {
+            hit = false;
+            end = hand.clone().addScaledVector(dir, blk.t);
+            addDamage(blk.c, CAR_HALF[blk.c.t], end.x, end.z, 5.5, 0.6);
+          } else if (!hit) {
+            // A miss flies on until a wall or the ground stops it.
+            const far = hand.clone().addScaledVector(dir, 30);
+            end = hand.clone().lerp(far, game.camera_clear(hand.x, hand.y, hand.z, far.x, far.y, far.z));
+            if (dir.y < -0.01) end = hand.clone().addScaledVector(dir, Math.min(hand.distanceTo(end), (game.ground_y(o.x, o.z) - hand.y) / dir.y));
+          }
+          this.gear.shot(hand, end, true);
           this.events.push({ k: 'shot', v: hit ? 1 : 0 });
           if (hit) this.damage(c ? 5 : 18, c ? 0 : 0.7);
         }
@@ -1474,7 +1666,7 @@ export class Play {
   }
 
   /** Taser stun timer, armour pickups and the helicopter. Returns true if the helicopter sees the player. */
-  private gearStep(dt: number, px: number, pz: number, onFoot: boolean): boolean {
+  private gearStep(dt: number, px: number, pz: number, onFoot: boolean, hidden = false): boolean {
     const { hud, people } = this.d;
     // Stun: on the ground; wires stay on while the charge runs.
     if (this.stunT > 0) {
@@ -1505,24 +1697,43 @@ export class Play {
     let seen = false;
     if (this.stars >= 4 && !this.heli) {
       const a = Math.random() * Math.PI * 2;
-      this.heli = { x: px + Math.sin(a) * 170, y: 55, z: pz + Math.cos(a) * 170, yaw: 0, a, leaving: false };
+      this.heli = { x: px + Math.sin(a) * 170, y: 55, z: pz + Math.cos(a) * 170, yaw: 0, a, leaving: false, hp: 500 };
       hud.toast('경찰 헬기 출동', 2000);
     }
     const h = this.heli;
+    if (h && h.fall !== undefined) {
+      // Shot down: spins on its axis and drops, exploding where it hits the ground.
+      h.fall += dt;
+      h.yaw += dt * (2 + h.fall * 3);
+      h.y -= (2 + h.fall * 9) * dt;
+      h.x += Math.sin(h.a) * 6 * dt;
+      h.z += Math.cos(h.a) * 6 * dt;
+      const gy = this.d.game.ground_y(h.x, h.z);
+      if (h.y <= gy + 1.2) {
+        this.heli = null;
+        this.explode(h.x, gy, h.z, 1.5);
+      }
+      return false;
+    }
     if (h) {
       h.leaving = this.stars < 4;
+      // While the player is out of sight below ground it circles where they vanished.
+      const cx = hidden ? this.lastSeen.x : px, cz = hidden ? this.lastSeen.z : pz;
       let gx: number, gz: number, gy: number;
       if (h.leaving) {
-        const d = Math.hypot(h.x - px, h.z - pz) || 1;
-        gx = h.x + ((h.x - px) / d) * 50;
-        gz = h.z + ((h.z - pz) / d) * 50;
+        const d = Math.hypot(h.x - cx, h.z - cz) || 1;
+        gx = h.x + ((h.x - cx) / d) * 50;
+        gz = h.z + ((h.z - cz) / d) * 50;
         gy = 70;
       } else {
         h.a += dt * 0.22;
-        gx = px + Math.sin(h.a) * 28;
-        gz = pz + Math.cos(h.a) * 28;
+        gx = cx + Math.sin(h.a) * 28;
+        gz = cz + Math.cos(h.a) * 28;
         gy = 38;
       }
+      // Searchlight: on the player, or sweeping the streets round the last sighting.
+      const t = this.clock;
+      this.heliAim = hidden ? { x: cx + Math.sin(t * 0.7) * 14, z: cz + Math.cos(t * 0.53) * 14 } : { x: px, z: pz };
       const dx = gx - h.x, dz = gz - h.z;
       const d = Math.hypot(dx, dz);
       const v = Math.min(22, d * 0.8);
@@ -1532,10 +1743,10 @@ export class Play {
       }
       h.y += (gy - h.y) * Math.min(1, dt * 0.5);
       // Nose towards where it is going when moving fast, else towards the player.
-      const look = v > 10 ? Math.atan2(dx, dz) : Math.atan2(px - h.x, pz - h.z);
+      const look = v > 10 ? Math.atan2(dx, dz) : Math.atan2(cx - h.x, cz - h.z);
       h.yaw += wrap(look - h.yaw) * Math.min(1, dt * 1.5);
       const hd = Math.hypot(h.x - px, h.z - pz);
-      if (!h.leaving && hd < 90) seen = true;
+      if (!h.leaving && !hidden && hd < 90) seen = true;
       if (h.leaving && hd > 260) this.heli = null;
     }
     return seen;

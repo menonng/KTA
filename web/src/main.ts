@@ -917,6 +917,8 @@ async function boot() {
       let n = 0;
       for (const c of play.driving ? play.solids() : [...traffic.cars, ...play.solids()]) {
         if (n >= moverBuf.length / 5 || Math.abs(c.x - pv[0]) > 25 || Math.abs(c.z - pv[2]) > 25) continue;
+        // Street vehicles do not block a player below ground (only a bike taken down the stair does).
+        if (pv[1] < -1.5 && !(c as { under?: boolean }).under) continue;
         const h = CAR_HALF[c.t];
         moverBuf.set([c.x, c.z, c.yaw, h[0], h[1]], n * 5);
         n++;
@@ -966,7 +968,14 @@ async function boot() {
         heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
       });
       const h = play.heli;
-      play.gear.update(dt, now / 1000, h ? { x: h.x, y: h.y, z: h.z, yaw: h.yaw, tx: pv[0], tz: pv[2] } : null, env.night.value);
+      let aim = null;
+      if (h) {
+        // The beam stops at the first roof or wall between the helicopter and where it points.
+        const ax = play.heliAim.x, az = play.heliAim.z, ay = game.ground_y(ax, az);
+        const k = game.underground() ? 1 : game.camera_clear(h.x, h.y - 1, h.z, ax, ay, az);
+        aim = { x: h.x, y: h.y, z: h.z, yaw: h.yaw, tx: h.x + (ax - h.x) * k, ty: h.y + (ay - h.y) * k, tz: h.z + (az - h.z) * k };
+      }
+      play.gear.update(dt, now / 1000, aim, env.night.value);
     }
     if (pv.buffer !== memory.buffer || yv.byteOffset !== game.ped_y_ptr()) {
       pv = playerView();
@@ -1071,6 +1080,8 @@ async function boot() {
     blasts.update(dt);
     for (const b of play.blasts) blasts.spawn(b.x, b.y, b.z, b.r);
     play.blasts.length = 0;
+    for (const f of play.smoke) blasts.puff(f.x, f.y, f.z, f.k);
+    play.smoke.length = 0;
     blasts.setCharges(play.charges, now);
     phone.setTime(hours);
     mark('light');

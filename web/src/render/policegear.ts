@@ -146,6 +146,12 @@ export class PoliceGear {
     // Searchlight under the nose (a spot and a faint visible beam).
     this.spot = new THREE.SpotLight(0xfff6e0, 0, 120, 0.2, 0.5, 1.2);
     this.spot.position.set(0, 0.6, 1.6);
+    // Shadowed: the light stops at roofs and awnings instead of shining through them.
+    this.spot.castShadow = true;
+    this.spot.shadow.mapSize.set(1024, 1024);
+    this.spot.shadow.camera.near = 5;
+    this.spot.shadow.camera.far = 140;
+    this.spot.shadow.bias = -0.0008;
     heli.add(this.spot, this.spot.target);
     this.beam = new THREE.Mesh(
       new THREE.ConeGeometry(4, 40, 24, 1, true).translate(0, -20, 0),
@@ -236,7 +242,7 @@ export class PoliceGear {
     }
   }
 
-  update(dt: number, t: number, heli: { x: number; y: number; z: number; yaw: number; tx: number; tz: number } | null, night: number) {
+  update(dt: number, t: number, heli: { x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number } | null, night: number) {
     for (const v of this.vests) {
       v.rotation.y = t * 1.5;
       v.children[0].position.y = 0.6 + Math.sin(t * 2.5) * 0.06;
@@ -256,12 +262,12 @@ export class PoliceGear {
     this.rotor.rotation.y += dt * 40;
     this.tail.rotation.x += dt * 60;
     // The searchlight points at the player (on at night).
-    this.spot.target.position.set(heli.tx - heli.x, -heli.y, heli.tz - heli.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -heli.yaw);
+    this.spot.target.position.set(heli.tx - heli.x, heli.ty - heli.y, heli.tz - heli.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -heli.yaw);
     this.spot.target.position.add(this.spot.position);
     this.spot.intensity = night * 700;
     const bm = this.beam.material as THREE.MeshBasicMaterial;
     bm.opacity = night * 0.025;
-    const dir = new THREE.Vector3(heli.tx - heli.x, -heli.y, heli.tz - heli.z);
+    const dir = new THREE.Vector3(heli.tx - heli.x, heli.ty - heli.y, heli.tz - heli.z);
     const len = dir.length();
     this.beam.scale.set(1, len / 40, 1);
     // Point the cone (its -y axis) down the beam, in the helicopter's frame.
