@@ -53,6 +53,25 @@ impl Proj {
 
 const LIMIT: f32 = 1400.0;
 
+/// A public facility from OSM: a point (in some building) or its grounds.
+struct Place {
+    kind: &'static str,
+    name: String,
+    p: P2,
+    poly: Vec<P2>,
+}
+
+fn facility_kind(t: &HashMap<&str, &str>) -> Option<&'static str> {
+    match t.get("amenity").copied() {
+        Some("police") => Some("police"),
+        Some("fire_station") => Some("fire"),
+        Some("hospital") => Some("hospital"),
+        Some("school") => Some("school"),
+        Some("university") => Some("university"),
+        _ => None,
+    }
+}
+
 fn inside(p: P2) -> bool {
     p[0].abs() < LIMIT && p[1].abs() < LIMIT
 }
@@ -293,6 +312,9 @@ fn main() {
     let mut entrance_nodes = Vec::new();
     // Bus stops (lat, lon, name, shelter tag) and signal / crossing nodes.
     let mut stop_nodes: Vec<(f64, f64, String, Option<bool>)> = Vec::new();
+    // Public facilities (police, fire, hospital, school, university): kind, OSM name, lat, lon.
+    let mut place_nodes: Vec<(&'static str, String, f64, f64)> = Vec::new();
+    let mut places: Vec<Place> = Vec::new();
     let mut feature_nodes: Vec<(f64, f64, u8)> = Vec::new();
     let mut bounds = None;
     let mut bbox = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
@@ -331,6 +353,9 @@ fn main() {
                     (Some("crossing"), Some("traffic_signals")) => feature_nodes.push((lat, lon, node::CROSSING_SIGNALS)),
                     (Some("crossing"), Some("marked" | "zebra" | "uncontrolled")) => feature_nodes.push((lat, lon, node::CROSSING_MARKED)),
                     _ => {}
+                }
+                if let Some(k) = facility_kind(&t) {
+                    place_nodes.push((k, name.to_string(), lat, lon));
                 }
                 if t.contains_key("shop") || t.contains_key("amenity") || t.contains_key("tourism") {
                     poi_nodes.push((id, lat, lon, t));
@@ -483,6 +508,14 @@ fn main() {
             .collect();
         let t = tags_of(w);
         let pts: Vec<P2> = refs.iter().filter_map(|r| nodes.get(r)).map(|&(la, lo)| pr.p(la, lo)).collect();
+        if let Some(k) = facility_kind(&t) {
+            if pts.len() >= 4 && refs.first() == refs.last() {
+                let c = kta_core::geom::centroid(&pts);
+                if inside(c) {
+                    places.push(Place { kind: k, name: t.get("name").copied().unwrap_or("").to_string(), p: c, poly: pts.clone() });
+                }
+            }
+        }
         if t.contains_key("building") && refs.len() >= 4 && refs.first() == refs.last() {
             if let Some(b) = make_building(id as u64, pts.clone(), &t) {
                 buildings.push(b);
@@ -790,6 +823,48 @@ fn main() {
             }
             entrances.push(best.1);
         }
+    }
+
+    // Public facilities: point places (a 치안센터 in a shop row) and grounds (a school, a campus).
+    // Their buildings are public: no shop fronts or shop signs on them.
+    for (k, name, lat, lon) in &place_nodes {
+        let p = pr.p(*lat, *lon);
+        // A university mapped as a point is a department office, not a campus.
+        if !inside(p) || *k == "university" || places.iter().any(|q| q.kind == *k && (kta_core::geom::point_in_polygon(p, &q.poly) || kta_core::geom::dist2(q.p, p) < 60.0 * 60.0)) {
+            continue;
+        }
+        places.push(Place { kind: k, name: name.clone(), p, poly: Vec::new() });
+    }
+    {
+        let mut marked = 0;
+        for pl in &places {
+            if pl.poly.is_empty() {
+                // The building the point stands in, or the nearest wall within 10 m.
+                let mut best: Option<(f32, usize)> = None;
+                for (bi, b) in buildings.iter().enumerate() {
+                    let d = if kta_core::geom::point_in_polygon(pl.p, &b.pts) {
+                        0.0
+                    } else {
+                        (0..b.pts.len()).map(|i| kta_core::geom::dist2(closest_on_segment(pl.p, b.pts[i], b.pts[(i + 1) % b.pts.len()]).0, pl.p)).fold(f32::MAX, f32::min).sqrt()
+                    };
+                    if d < 10.0 && best.map_or(true, |x| d < x.0) {
+                        best = Some((d, bi));
+                    }
+                }
+                if let Some((_, bi)) = best {
+                    buildings[bi].kind = kind::PUBLIC;
+                    marked += 1;
+                }
+            } else {
+                for b in buildings.iter_mut() {
+                    if kta_core::geom::point_in_polygon(kta_core::geom::centroid(&b.pts), &pl.poly) {
+                        b.kind = kind::PUBLIC;
+                        marked += 1;
+                    }
+                }
+            }
+        }
+        eprintln!("public facilities: {} ({} buildings made public)", places.len(), marked);
     }
 
     let road_dist = |p: P2| -> (f32, u8) {
@@ -1977,6 +2052,20 @@ fn main() {
     }
     js.push_str("]}");
     std::fs::write(req_dir.join(format!("{}.signreq.json", args[3])), js).unwrap();
+    // Facilities for the game (names are made up at run time from the 동; these are the
+    // OSM kinds, positions and grounds).
+    {
+        let mut js = String::from("{\"places\":[");
+        for (i, pl) in places.iter().enumerate() {
+            if i > 0 {
+                js.push(',');
+            }
+            let poly: Vec<String> = pl.poly.iter().flat_map(|p| [format!("{:.1}", p[0]), format!("{:.1}", p[1])]).collect();
+            js += &format!("{{\"k\":\"{}\",\"n\":\"{}\",\"x\":{:.1},\"z\":{:.1},\"poly\":[{}]}}", pl.kind, esc(&pl.name), pl.p[0], pl.p[1], poly.join(","));
+        }
+        js.push_str("]}");
+        std::fs::write(out_dir.join(format!("{}.places.json", args[3])), js).unwrap();
+    }
     let _ = std::fs::remove_file(out_dir.join(format!("{}.labels.json", args[3])));
 
     eprintln!(
