@@ -60,6 +60,18 @@ impl World {
         Ok(World { map, chunks, roads, ground, ped_y, grid, player: Player::default(), crowd, props, skirt, spill, under, underground: false, under_enabled: false, movers: Vec::new(), driving: false })
     }
 
+    /// Solid things the game adds after loading (facility fronts, gates, fences):
+    /// x, z, yaw, half width, half depth, height per box. The wall grid is rebuilt once.
+    pub fn add_obstacles(&mut self, b: &[f32]) {
+        for c in b.chunks_exact(6) {
+            let (sn, cs) = c[2].sin_cos();
+            let (ax, az) = ([cs, -sn], [sn, cs]);
+            let corner = |i: f32, j: f32| [c[0] + ax[0] * c[3] * i + az[0] * c[4] * j, c[1] + ax[1] * c[3] * i + az[1] * c[4] * j];
+            self.props.obstacles.push(([corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)], c[5]));
+        }
+        self.grid = SegGrid::with_obstacles(&self.map, 12.0, &self.props.obstacles);
+    }
+
     /// Release generated mesh buffers once the renderer has uploaded them.
     pub fn free_meshes(&mut self) {
         self.chunks = Vec::new();

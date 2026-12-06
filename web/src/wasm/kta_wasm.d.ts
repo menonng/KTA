@@ -5,6 +5,11 @@ export class Game {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Static boxes added by the game (facility fronts, gates, fences): x, z, yaw, half
+     * width, half depth, height each.
+     */
+    add_obstacles(b: Float32Array | number[]): void;
+    /**
      * Station furniture made solid (see Underground::add_boxes).
      */
     add_under_boxes(b: Float32Array | number[]): void;
@@ -201,6 +206,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_game_free: (a: number, b: number) => void;
+    readonly game_add_obstacles: (a: number, b: number, c: number) => void;
     readonly game_add_under_boxes: (a: number, b: number, c: number) => void;
     readonly game_build_prop_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_building_count: (a: number) => number;

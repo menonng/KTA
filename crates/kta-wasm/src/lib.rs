@@ -131,6 +131,12 @@ impl Game {
         self.w.under.add_boxes(b);
     }
 
+    /// Static boxes added by the game (facility fronts, gates, fences): x, z, yaw, half
+    /// width, half depth, height each.
+    pub fn add_obstacles(&mut self, b: &[f32]) {
+        self.w.add_obstacles(b);
+    }
+
     /// Moving vehicles for player collision: x, z, yaw, half width, half length per car.
     pub fn set_movers(&mut self, a: &[f32]) {
         self.w.movers.clear();

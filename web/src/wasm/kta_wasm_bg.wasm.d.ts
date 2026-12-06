@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_game_free: (a: number, b: number) => void;
+export const game_add_obstacles: (a: number, b: number, c: number) => void;
 export const game_add_under_boxes: (a: number, b: number, c: number) => void;
 export const game_build_prop_cell: (a: number, b: number, c: number) => [number, number];
 export const game_building_count: (a: number) => number;

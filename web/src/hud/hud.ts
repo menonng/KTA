@@ -178,6 +178,13 @@ export class Hud {
 
   /** Black-market doors (drawn as a small pistol mark on the minimap). */
   private markets: { x: number; z: number }[] = [];
+  private facilities: { x: number; z: number; k: string; name: string }[] = [];
+  /** Police, fire, hospital, school and campus pins. */
+  setFacilities(f: { x: number; z: number; k: string; name: string }[]) {
+    this.facilities = f;
+    this.last.px = NaN;
+  }
+
   setMarkets(m: { x: number; z: number }[]) {
     this.markets = m;
     this.last.px = NaN;
@@ -284,6 +291,30 @@ export class Hud {
       c.fill();
     }
     c.restore();
+    // Public facilities within the minimap: a small badge each (cross, shield, flame, book, cap).
+    for (const f of this.facilities) {
+      const dx = f.x - px, dz = f.z - pz;
+      if (dx * dx + dz * dz > 105 * 105) continue;
+      const cs = Math.cos(rot), sn = Math.sin(rot);
+      const sx = W / 2 + (dx * cs - dz * sn) * scale, sy = W / 2 + (dx * sn + dz * cs) * scale;
+      const [bg, fg, glyph] =
+        f.k === 'hospital' ? ['#f4f2ea', '#1f8a55', '✚'] : f.k === 'police' ? ['#17366e', '#f4f1e8', '警'] : f.k === 'fire' ? ['#b02a20', '#fff5e6', '119'] : f.k === 'university' ? ['#5b2a22', '#f1e2c4', '大'] : ['#3c5a3a', '#eef0e0', '校'];
+      c.save();
+      c.translate(sx, sy);
+      c.beginPath();
+      c.arc(0, 0, 8, 0, Math.PI * 2);
+      c.fillStyle = bg;
+      c.fill();
+      c.lineWidth = 1;
+      c.strokeStyle = 'rgba(0,0,0,0.45)';
+      c.stroke();
+      c.fillStyle = fg;
+      c.font = `700 ${glyph.length > 1 ? 7 : 10}px Pretendard, sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(glyph, 0, 0.5);
+      c.restore();
+    }
     // Black markets within the minimap's 110 m: a dark disc with a pistol silhouette, upright.
     for (const m of this.markets) {
       const dx = m.x - px, dz = m.z - pz;

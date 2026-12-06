@@ -45,6 +45,7 @@ import { Delivery } from './phone/delivery';
 import { WeaponWheel, pickClass } from './hud/weaponWheel';
 import { CashFx } from './render/cashfx';
 import { clearSave, loadSave, writeSave } from './save';
+import { Facilities } from './render/facilities';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -274,7 +275,7 @@ async function boot() {
   const audio = new Audio();
   let lastStars = 0;
   people.heroPose = moves.pose;
-  const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5) });
+  const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5), facility: (k, x, z) => fac.nearest(k, x, z) });
   // Smartphone (P): home screen and apps; 가지마켓 deals happen at spots in the world.
   const phone = new Phone(document.getElementById('hud')!, (t) => hud.toast(t, 1600));
   const market = new GajiMarket({
@@ -314,6 +315,10 @@ async function boot() {
   // Only the doors the player has been told of, or has found, are on the map.
   bm.onKnown = () => hud.setMarkets([...bm.known]);
   hud.setMarkets([]);
+  // Police boxes, fire stations, hospitals, schools and the campus, dressed from the real places.
+  const fac = new Facilities(game, mmData.buildings);
+  scene.add(fac.group);
+  void fac.load(here.id).then((list) => hud.setFacilities(list.map((f) => ({ x: f.door.x, z: f.door.z, k: f.k, name: f.name }))));
   const blasts = new Blasts(scene);
   let fenceSite = false, fenceCd = 0;
   const cashFx = new CashFx(scene);
@@ -773,6 +778,7 @@ async function boot() {
     },
     /** Moving buses: on a median busway, standing at a stop, position. */
     buses: () => traffic.cars.filter((c) => c.t === 5).map((c) => ({ way: c.lane >= 0 && traffic.lanes[c.lane].busOnly, dwell: +(c.dwell ?? 0).toFixed(1), v: +c.v.toFixed(1), x: Math.round(c.x), z: Math.round(c.z) })),
+    fac,
     busways: () => traffic.lanes.filter((l) => l.busOnly).map((l) => ({ len: Math.round(l.len), next: l.next.length, halts: l.halts?.map(Math.round) ?? [], x: Math.round(l.pts[0]), z: Math.round(l.pts[1]) })),
     /** Pedestrians per age group (DECADES order). */
     ages: () => Array.from(people.ageOf).reduce((a, d) => ((a[d] += 1), a), new Array(8).fill(0)),
@@ -1227,6 +1233,7 @@ async function boot() {
     market.update(dt, px, pz);
     delivery.update(dt, px, pz, py);
     bm.update(dt, px, pz, now);
+    fac.update(px, pz, env.night.value, now / 1000);
     blasts.update(dt);
     for (const b of play.blasts) blasts.spawn(b.x, b.y, b.z, b.r);
     play.blasts.length = 0;

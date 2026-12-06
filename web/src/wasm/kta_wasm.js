@@ -12,6 +12,16 @@ export class Game {
         wasm.__wbg_game_free(ptr, 0);
     }
     /**
+     * Static boxes added by the game (facility fronts, gates, fences): x, z, yaw, half
+     * width, half depth, height each.
+     * @param {Float32Array | number[]} b
+     */
+    add_obstacles(b) {
+        const ptr0 = passArrayF32ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_add_obstacles(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Station furniture made solid (see Underground::add_boxes).
      * @param {Float32Array | number[]} b
      */

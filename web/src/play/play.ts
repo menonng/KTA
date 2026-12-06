@@ -103,6 +103,8 @@ export interface PlayDeps {
   /** Where the player wakes up after dying / is released after an arrest. */
   hospital: { x: number; z: number };
   station: { x: number; z: number };
+  /** The nearest real hospital / police box, once the facilities are in (overrides the two above). */
+  facility?: (k: 'hospital' | 'police', x: number, z: number) => { name: string; door: { x: number; z: number } } | null;
 }
 
 export class Play {
@@ -1934,7 +1936,9 @@ export class Play {
       this.exit(true);
       void c;
     }
-    const at = this.state === 'wasted' ? this.d.hospital : this.d.station;
+    const wasted = this.state === 'wasted';
+    const real = this.d.facility?.(wasted ? 'hospital' : 'police', pv[0], pv[2]) ?? null;
+    const at = real?.door ?? (wasted ? this.d.hospital : this.d.station);
     this.d.game.set_driving(false);
     this.d.game.spawn(at.x, at.z);
     this.d.people.heroDown = false;
@@ -1953,7 +1957,7 @@ export class Play {
     this.d.canvas.style.filter = '';
     this.d.hud.overlay(null);
     this.d.hud.setWanted(0, false);
-    this.d.hud.toast(at === this.d.hospital ? '병원 앞에서 정신을 차렸습니다' : '지구대에서 풀려났습니다', 3000);
+    this.d.hud.toast(wasted ? `${real?.name ?? '병원'} 앞에서 정신을 차렸습니다` : `${real?.name ?? '지구대'}에서 풀려났습니다`, 3000);
   }
 }
 

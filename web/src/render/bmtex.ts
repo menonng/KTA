@@ -2,7 +2,23 @@
 // and roughness maps at 512 px, loaded once and shared (each use takes its own repeat).
 import * as THREE from 'three';
 
-export type BmTexId = 'concrete_wall_006' | 'damaged_concrete_floor' | 'green_metal_rust' | 'corrugated_iron_02' | 'metal_grate_rusty' | 'old_planks_02' | 'metal_plate';
+export type BmTexId =
+  | 'concrete_wall_006'
+  | 'damaged_concrete_floor'
+  | 'green_metal_rust'
+  | 'corrugated_iron_02'
+  | 'metal_grate_rusty'
+  | 'old_planks_02'
+  | 'metal_plate'
+  // Facilities and the campus (render/facilities.ts)
+  | 'brick_wall_001'
+  | 'granite_tile'
+  | 'painted_metal_shutter'
+  | 'blue_metal_plate'
+  | 'brushed_concrete'
+  | 'playground_sand'
+  | 'rubberized_track'
+  | 'sparse_grass';
 
 const loader = new THREE.TextureLoader();
 /** Per file: the texture, its repeated copies (uploaded when the image arrives) and whether it has. */
