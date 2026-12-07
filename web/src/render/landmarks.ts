@@ -59,10 +59,10 @@ export class Landmarks {
     if (m) return m;
     const vc = { vertexColors: true };
     /** A photo-textured surface; `lit` > 0 floodlights it at night in a warm white. */
-    const photo = (id: BmTexId, tint: number, lit = 0, o: THREE.MeshStandardMaterialParameters = {}, grey = false) => {
+    const photo = (id: BmTexId, tint: number, lit = 0, o: THREE.MeshStandardMaterialParameters = {}, grey = false, soft = false) => {
       const p = (grey ? bmMaterialGrey : bmMaterial)(id, 1, 1, tint, { ...vc, ...o });
       p.envMapIntensity = 0.3;
-      if (lit > 0) this.floodlit(p, lit);
+      if (lit > 0) this.floodlit(p, lit, soft);
       return p;
     };
     const paint = (color: number, rough = 0.6, metal = 0.2) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, vertexColors: true });
@@ -91,7 +91,7 @@ export class Landmarks {
         m = photo('roof_slates_02', 0xb9bec6);
         break;
       case 'giwa':
-        m = photo('grey_roof_tiles_02', 0x7b7f86, 0.1);
+        m = photo('grey_roof_tiles_02', 0x7b7f86, 0.2, {}, false, true);
         break;
       case 'plaster':
         m = photo('plastered_wall_04', 0xece4d2, 0.32);
@@ -101,17 +101,17 @@ export class Landmarks {
         m = photo('plastered_wall_04', 0x6fb09c, 0.12, { metalness: 0.15 });
         break;
       case 'wood_red':
-        m = photo('wood_planks_grey', 0xa83c2a, 0.42);
+        m = photo('wood_planks_grey', 0xa83c2a, 0.85, {}, false, true);
         break;
       case 'wood_green':
-        m = photo('wood_planks_grey', 0x3c8a70, 0.42);
+        m = photo('wood_planks_grey', 0x3c8a70, 0.85, {}, false, true);
         break;
       case 'wood_dark':
         m = photo('wood_planks_grey', 0x3d2e24, 0.1);
         break;
       case 'dancheong': {
         const d = new THREE.MeshStandardMaterial({ map: dancheong(), roughness: 0.8, vertexColors: true, envMapIntensity: 0.3 });
-        this.floodlit(d, 0.5);
+        this.floodlit(d, 0.95, true);
         m = d;
         break;
       }
@@ -147,7 +147,7 @@ export class Landmarks {
    * Night floodlighting from lamps at the foot of the walls: the surface's own colour, strongest
    * low down and fading with height, and kept out of the corners the baked AO marks as hidden.
    */
-  private floodlit(m: THREE.MeshStandardMaterial, k: number) {
+  private floodlit(m: THREE.MeshStandardMaterial, k: number, soft = false) {
     m.emissive = new THREE.Color(0xffd9a8);
     m.emissiveMap = m.map;
     m.emissiveIntensity = 0;
@@ -155,8 +155,9 @@ export class Landmarks {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLmY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmY = (modelMatrix * vec4(transformed, 1.0)).y;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vLmY;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb * vColor.rgb * mix(1.5, 0.35, smoothstep(0.0, 26.0, vLmY));');
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${soft ? 'sqrt(vColor.rgb)' : 'vColor.rgb * vColor.rgb'} * mix(1.5, 0.35, smoothstep(0.0, 26.0, vLmY));`);
     };
+    m.customProgramCacheKey = () => `kta-flood-${soft ? 1 : 0}`;
     this.flood.push({ m, k });
   }
 
@@ -252,6 +253,7 @@ export class Landmarks {
         g.position.set(l.x, 0, l.z);
         g.rotation.y = l.yaw;
         g.updateMatrixWorld(true);
+        this.grounds(l, g);
         this.group.add(g);
         this.sites.push({ x: l.x, z: l.z, g });
         this.list.push(l);
@@ -265,6 +267,97 @@ export class Landmarks {
     );
     if (obstacles.length) this.game.add_obstacles(new Float32Array(obstacles));
     return this.list;
+  }
+
+  /**
+   * The ground a landmark stands in: 서울광장's paving and oval lawn before the old city hall,
+   * the lawn island round 숭례문, stone forecourts before 대한문 and the old station. Each patch
+   * spreads from its centre until it meets a carriageway or another building, so it fills the
+   * space the map leaves there and no more.
+   */
+  private grounds(l: Landmark, site: THREE.Object3D) {
+    // Centre ahead of the front (m), reach of the paving (m), lawn: 'oval' | 'island' | none.
+    const plans: Record<string, { fwd: number; reach: number; lawn?: 'oval' | 'island' }> = {
+      cityhall_old: { fwd: 80, reach: 86, lawn: 'oval' },
+      sungnyemun: { fwd: 8, reach: 78, lawn: 'island' },
+      daehanmun: { fwd: 14, reach: 26 },
+      station_old: { fwd: 30, reach: 56 },
+    };
+    const plan = plans[l.id];
+    if (!plan) return;
+    const fx = Math.sin(l.yaw), fz = Math.cos(l.yaw), rx = Math.cos(l.yaw), rz = -Math.sin(l.yaw);
+    const cx = l.x + fx * plan.fwd, cz = l.z + fz * plan.fwd;
+    const o = this.game.roads_near(cx, cz, plan.reach + 60);
+    const roads: { w: number; p: Float32Array }[] = [];
+    for (let i = 0; i < o.length; ) {
+      const k = o[i] & 127, w = o[i + 1], n = o[i + 2];
+      // Footways (7) and bus-lane overlays (10) do not count.
+      if (k !== 7 && k !== 10) roads.push({ w, p: o.subarray(i + 3, i + 3 + n * 2) });
+      i += 3 + n * 2;
+    }
+    const clear = (x: number, z: number) => {
+      let best = 1e9;
+      for (const r of roads)
+        for (let i = 0; i + 3 < r.p.length; i += 2) {
+          const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t) - r.w / 2);
+        }
+      if (best < 2.2) return false;
+      const q = this.game.resolve_circle(x, z, 0.6);
+      return Math.abs(q[0] - x) + Math.abs(q[1] - z) < 1e-3;
+    };
+    // Reach along each ray from the centre, then eased so the outline has no spikes.
+    const N = 64;
+    const raw = new Float32Array(N);
+    for (let a = 0; a < N; a++) {
+      const dx = Math.cos((a / N) * Math.PI * 2), dz = Math.sin((a / N) * Math.PI * 2);
+      let d = 0;
+      while (d + 1.5 <= plan.reach && clear(cx + dx * (d + 1.5), cz + dz * (d + 1.5))) d += 1.5;
+      raw[a] = d;
+    }
+    const reach = new Float32Array(N);
+    for (let a = 0; a < N; a++) reach[a] = Math.min(raw[a], (raw[(a + N - 1) % N] + raw[a] + raw[(a + 1) % N]) / 3);
+    if (Math.max(...reach) < 8) return;
+    // World ray a at distance d, in the landmark's frame (x right, y ahead).
+    const at = (a: number, d: number): [number, number] => {
+      const wx = cx + Math.cos((a / N) * Math.PI * 2) * d - l.x, wz = cz + Math.sin((a / N) * Math.PI * 2) * d - l.z;
+      return [wx * rx + wz * rz, wx * fx + wz * fz];
+    };
+    const patch = (pts: [number, number][], tex: BmTexId, tile: number, rgb: [number, number, number], lift: number) => {
+      const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+      const geo = new THREE.ShapeGeometry(shape);
+      const uv = geo.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile);
+      geo.rotateX(Math.PI / 2);
+      const m = bmMaterial(tex, 1, 1, 0xffffff, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      // The photos are darker than sunlit stone and turf: lifted here.
+      m.color.setRGB(...rgb);
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.y = lift;
+      mesh.receiveShadow = true;
+      mesh.name = 'ground';
+      site.add(mesh);
+    };
+    const STONE: [number, number, number] = [1.75, 1.74, 1.7], TURF: [number, number, number] = [0.8, 1.55, 1.5];
+    patch(Array.from({ length: N }, (_, a) => at(a, reach[a])), 'granite_tile', 3.2, STONE, 0.03);
+    if (plan.lawn === 'oval') {
+      // The oval keeps its shape and shrinks until it sits inside the paving with a walk round it.
+      let k = 1;
+      for (let a = 0; a < N; a++) {
+        const [x, y] = at(a, 1);
+        const along = Math.hypot(x / 50, (y - plan.fwd) / 40) || 1; // 1 / (oval radius on this ray)
+        k = Math.min(k, (reach[a] - 7) * along);
+      }
+      if (k > 0.3) patch(Array.from({ length: N }, (_, a) => [Math.cos((a / N) * Math.PI * 2) * 50 * k, plan.fwd + Math.sin((a / N) * Math.PI * 2) * 40 * k] as [number, number]), 'sparse_grass', 5, TURF, 0.05);
+    } else if (plan.lawn === 'island') {
+      const turf = Array.from({ length: N }, (_, a) => at(a, Math.max(0, Math.min(46, reach[a] - 7))));
+      patch(turf, 'sparse_grass', 5, TURF, 0.05);
+      // The stone walk through the gate, front to back.
+      let y0 = 0, y1 = 0;
+      for (const [x, y] of turf) if (Math.abs(x) < 6) (y0 = Math.min(y0, y)), (y1 = Math.max(y1, y));
+      if (y1 - y0 > 10) patch([[-3.6, y0], [3.6, y0], [3.6, y1], [-3.6, y1]], 'granite_tile', 3.2, STONE, 0.07);
+    }
   }
 
   update(px: number, pz: number, night: number) {
