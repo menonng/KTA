@@ -8,6 +8,7 @@ import { Environment } from './render/environment';
 import { buildWorld, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances } from './render/entrance';
 import { buildStation } from './render/station';
+import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
 import { Hud, setHudRegion } from './hud/hud';
@@ -110,6 +111,7 @@ async function boot() {
   regionName = here.name;
   setDongRegion(here.id);
   setHudRegion(here.id);
+  setStationRegion(here.id);
   // A position saved in another region means nothing here: money, clock and kit still carry over.
   const resumeHere = resume && !(saved && saved.map !== here.id && resume.x === saved.x && resume.z === saved.z) ? resume : null;
   const [wasm, bin, atlas] = await Promise.all([

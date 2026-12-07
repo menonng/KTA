@@ -13,7 +13,7 @@ import type { Game } from '../wasm/kta_wasm.js';
 import { ENT, brushedTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
-import { furnish, AREX, GJ } from './stationkit';
+import { furnish, AREX, GJ, STN } from './stationkit';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
@@ -607,7 +607,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     g.fillStyle = '#f4f4f2';
     g.fillRect(0, 0, w, h);
     // line badges: 239 (Line 2), or A03 (AREX) and K314 (Gyeongui-Jungang)
-    const badges: [string, string][] = line === 2 ? [[LINE2, '239']] : [[AREX, 'A03'], [GJ, 'K314']];
+    const badges: [string, string][] = line === 2 ? [[LINE2, STN.refs[0]]] : STN.refs[1] === STN.refs[2] ? [[AREX, STN.refs[1]]] : [[AREX, STN.refs[1]], [GJ, STN.refs[2]]];
     badges.forEach(([col, ref], i) => {
       const bx = 110 + i * 150;
       g.fillStyle = col;
@@ -624,10 +624,10 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     g.fillStyle = '#1b1c1d';
     g.textAlign = 'left';
     g.font = `bold ${line === 2 ? 108 : 96}px ${FONT}`;
-    g.fillText('홍대입구', tx, h / 2 - 22);
+    g.fillText(STN.name, tx, h / 2 - 22);
     g.font = `${line === 2 ? 48 : 40}px ${FONT}`;
     g.fillStyle = '#4a4c4e';
-    g.fillText('Hongik Univ.  弘大入口', tx + 4, h / 2 + 70);
+    g.fillText(STN.sub, tx + 4, h / 2 + 70);
   });
   const closedTex = signTex(512, 192, (g, w, h) => {
     g.fillStyle = '#f4f4f2';

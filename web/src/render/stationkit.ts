@@ -89,9 +89,9 @@ const ADS: Ad[] = [
     g.fillRect(0, 0, w, h * 0.42);
     text(g, '3개월이면', w * 0.1, h * 0.14, 46, '#fff');
     text(g, '입이 트인다', w * 0.1, h * 0.25, 58, '#ffe14d');
-    text(g, '마포 영어회화', w * 0.1, h * 0.52, 44, '#1d3f8a');
+    text(g, `${STN.adArea} 영어회화`, w * 0.1, h * 0.52, 44, '#1d3f8a');
     text(g, '직장인 저녁반 · 주말반', w * 0.1, h * 0.6, 28, '#333', 'normal');
-    text(g, '홍대입구역 9번 출구 앞', w * 0.1, h * 0.84, 28, '#666', 'normal');
+    text(g, STN.adNear, w * 0.1, h * 0.84, 28, '#666', 'normal');
   },
   // Eye clinic (invented, dummy phone number).
   (g, w, h) => {
@@ -151,16 +151,54 @@ let adTexs: THREE.Texture[] | null = null;
 const adTex = (i: number) => (adTexs ??= ADS.map((d) => tex(384, 640, (g, w, h) => (d(g, w, h), grain(g, w, h, 600, 0.04)))))[i % ADS.length];
 
 // ------------------------------------------------------------------ maps
+/** What the boards of the region's main station say (set once by setStationRegion). */
+export const STN = {
+  name: '홍대입구',
+  sub: 'Hongik Univ.  弘大入口',
+  /** Station numbers: Line 2, then the second hall's lines. */
+  refs: ['239', 'A03', 'K314'],
+  /** Line 2 platform directions: inner circle, outer circle. */
+  dirs2: [['신촌 · 시청', '내선순환  Inner circle  ·  Sinchon · City Hall'], ['합정 · 당산', '외선순환  Outer circle  ·  Hapjeong · Dangsan']],
+  /** The second hall's platform directions. */
+  dirsB: [['디지털미디어시티 · 인천공항', "공항철도  AREX  ·  Incheon Int'l Airport"], ['서강대 · 용산', '경의중앙선  Gyeongui-Jungang  ·  Sogang Univ. · Yongsan']],
+  stripTitle: ['공항철도 · 경의중앙선 노선도', 'AREX · Gyeongui-Jungang Line'],
+  strip: [
+    ['서울역', '공덕', '홍대입구', '디지털미디어시티', '마곡나루', '김포공항', '계양', '검암', '청라국제도시', '영종', '운서', '인천공항1터미널', '인천공항2터미널'],
+    ['문산', '일산', '대곡', '행신', '수색', '디지털미디어시티', '가좌', '홍대입구', '서강대', '공덕', '효창공원앞', '용산', '청량리'],
+  ],
+  adArea: '마포',
+  adNear: '홍대입구역 9번 출구 앞',
+};
+
+/** Boards for the region's main station (call before the station is built). */
+export function setStationRegion(id: string) {
+  if (id !== 'junggu') return;
+  Object.assign(STN, {
+    name: '시청',
+    sub: 'City Hall  市廳',
+    refs: ['201', '132', '132'],
+    dirs2: [['을지로입구 · 왕십리', '내선순환  Inner circle  ·  Euljiro 1-ga · Wangsimni'], ['충정로 · 신촌', '외선순환  Outer circle  ·  Chungjeongno · Sinchon']],
+    dirsB: [['서울역 · 인천 · 신창', '1호선  Line 1  ·  Seoul Station'], ['종각 · 청량리', '1호선  Line 1  ·  Jonggak · Cheongnyangni']],
+    stripTitle: ['1호선 노선도', 'Line 1'],
+    strip: [
+      ['소요산', '의정부', '창동', '청량리', '동대문', '종로3가', '종각', '시청', '서울역', '용산', '노량진', '신도림', '구로'],
+      ['구로', '가산디지털단지', '금천구청', '안양', '금정', '의왕', '수원', '병점', '평택', '천안', '신창'],
+    ],
+    adArea: '시청',
+    adNear: '시청역 9번 출구 앞',
+  });
+}
+
 /** AREX and Gyeongui-Jungang: two straight strip maps, this station highlighted. */
 function stripMapTex() {
   return tex(1024, 640, (g, w, h) => {
     g.fillStyle = '#fafaf8';
     g.fillRect(0, 0, w, h);
-    text(g, '공항철도 · 경의중앙선 노선도', 40, 50, 40, '#1b1c1d');
-    text(g, 'AREX · Gyeongui-Jungang Line', 600, 54, 24, '#666', 'normal');
+    text(g, STN.stripTitle[0], 40, 50, 40, '#1b1c1d');
+    text(g, STN.stripTitle[1], 600, 54, 24, '#666', 'normal');
     const rows: [string, string[], number][] = [
-      [AREX, ['서울역', '공덕', '홍대입구', '디지털미디어시티', '마곡나루', '김포공항', '계양', '검암', '청라국제도시', '영종', '운서', '인천공항1터미널', '인천공항2터미널'], 230],
-      [GJ, ['문산', '일산', '대곡', '행신', '수색', '디지털미디어시티', '가좌', '홍대입구', '서강대', '공덕', '효창공원앞', '용산', '청량리'], 470],
+      [AREX, STN.strip[0], 230],
+      [GJ, STN.strip[1], 470],
     ];
     for (const [col, names, y] of rows) {
       g.strokeStyle = col;
@@ -170,8 +208,9 @@ function stripMapTex() {
       g.lineTo(w - 60, y);
       g.stroke();
       names.forEach((n, i) => {
+        if (!n) return;
         const x = 60 + (i / (names.length - 1)) * (w - 120);
-        const here = n === '홍대입구';
+        const here = n === STN.name;
         g.fillStyle = here ? '#e63b2e' : '#fff';
         g.strokeStyle = here ? '#e63b2e' : '#333';
         g.lineWidth = 3;
@@ -208,7 +247,7 @@ function routeMapTex() {
     names.forEach((n, i) => {
       const a = Math.PI + (i / names.length) * Math.PI * 2;
       const x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
-      const here = n === '홍대입구';
+      const here = n === STN.name;
       g.fillStyle = here ? '#e63b2e' : '#fff';
       g.strokeStyle = here ? '#e63b2e' : '#333';
       g.lineWidth = 3;
@@ -556,8 +595,8 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     const atlas = lit(doorNumberAtlas(), 0.6);
     const mark = new THREE.MeshStandardMaterial({ map: boardMarkTex(), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
     const dirs = (arex
-      ? [directionTex('디지털미디어시티 · 인천공항', '공항철도  AREX  ·  Incheon Int\'l Airport'), directionTex('서강대 · 용산', '경의중앙선  Gyeongui-Jungang  ·  Sogang Univ. · Yongsan')]
-      : [directionTex('신촌 · 시청', '내선순환  Inner circle  ·  Sinchon · City Hall'), directionTex('합정 · 당산', '외선순환  Outer circle  ·  Hapjeong · Dangsan')]
+      ? STN.dirsB.map(([a, b]) => directionTex(a, b))
+      : STN.dirs2.map(([a, b]) => directionTex(a, b))
     ).map((t) => lit(t, 0.7));
     for (const side of [-1, 1]) {
       const ex = side * s.hx;
