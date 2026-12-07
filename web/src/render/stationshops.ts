@@ -60,12 +60,12 @@ function sizeOf(u: ShopUnit): [number, number] {
 // ------------------------------------------------------------------ names (all invented)
 const NAMES: Record<Trade, [string, string][]> = {
   cvs: [['GG24', 'CONVENIENCE STORE'], ['CUZ', '(Be)cause · 24H'], ['SIX-TEN', 'ALWAYS OPEN']],
-  food: [['역전분식', '김밥 · 어묵 · 떡볶이'], ['빵굽는 승강장', 'BAKERY · COFFEE'], ['호두과자 정거장', '갓 구운 호두과자'], ['커피플랫폼', 'TAKE-OUT COFFEE'], ['토스트 3번칸', 'TOAST · JUICE'], ['만주굽는집', '한 봉지 3,000원'], ['꼬마김밥 환승점', 'GIMBAP TO GO'], ['와플대합실', 'WAFFLE · ICE CREAM']],
-  fashion: [['데일리룩 역점', 'WOMEN · CASUAL'], ['옷걸이 9900', '전 품목 균일가'], ['양말천국', 'SOCKS · INNERWEAR'], ['모자와 스카프', 'HAT · SCARF'], ['에브리웨어', 'EVERYDAY WEAR'], ['루즈핏 상점', 'KNIT · SHIRTS'], ['구두와 가방', 'SHOES · BAGS'], ['출근길 옷장', 'OFFICE LOOK']],
-  beauty: [['뷰티스탑', 'COSMETICS'], ['코스메 정거장', 'SKIN CARE · MAKE-UP'], ['립앤네일', 'LIP · NAIL'], ['향기노선', 'PERFUME · BODY']],
-  flower: [['꽃길 플라워', 'FLOWER · PLANT'], ['역앞 꽃집', '꽃다발 · 화분'], ['플로라 스테이션', 'FLOWER SHOP']],
+  food: [['역전분식', '김밥 · 어묵 · 떡볶이'], ['빵굽는 승강장', 'BAKERY · COFFEE'], ['호두과자 정거장', '갓 구운 호두과자'], ['커피플랫폼', 'TAKE-OUT COFFEE'], ['토스트 3번칸', 'TOAST · JUICE'], ['만주굽는집', '한 봉지 3,000원'], ['꼬마김밥 환승점', 'GIMBAP TO GO'], ['와플대합실', 'WAFFLE · ICE CREAM'], ['엄마손김밥', '김밥 · 라면 · 우동'], ['옛날호떡 · 어묵', '따끈한 어묵 국물'], ['역전다방', '커피 · 쌍화차 · 토스트'], ['할매토스트', '계란토스트 2,500원']],
+  fashion: [['데일리룩 역점', 'WOMEN · CASUAL'], ['옷걸이 9900', '전 품목 균일가'], ['양말천국', 'SOCKS · INNERWEAR'], ['모자와 스카프', 'HAT · SCARF'], ['에브리웨어', 'EVERYDAY WEAR'], ['루즈핏 상점', 'KNIT · SHIRTS'], ['구두와 가방', 'SHOES · BAGS'], ['출근길 옷장', 'OFFICE LOOK'], ['보세창고 대방출', '티셔츠 5,000원 균일'], ['서울양말', '양말 · 스타킹 · 내의'], ['이모네 옷가게', '바지 · 조끼 · 몸빼'], ['점포정리 SALE', '전 품목 50%']],
+  beauty: [['뷰티스탑', 'COSMETICS'], ['코스메 정거장', 'SKIN CARE · MAKE-UP'], ['립앤네일', 'LIP · NAIL'], ['향기노선', 'PERFUME · BODY'], ['화장품 할인매장', '정품 30~70% 할인'], ['미용재료 백화점', '가발 · 헤어핀 · 네일']],
+  flower: [['꽃길 플라워', 'FLOWER · PLANT'], ['역앞 꽃집', '꽃다발 · 화분'], ['플로라 스테이션', 'FLOWER SHOP'], ['역전꽃집', '꽃바구니 · 화환 · 배달']],
   pharmacy: [['한걸음약국', '약 PHARMACY'], ['플랫폼약국', '약 PHARMACY'], ['환승약국', '약 PHARMACY']],
-  misc: [['폰케이스 팩토리', 'CASE · CHARGER'], ['수선 · 열쇠 · 도장', '구두수선 30분'], ['복권방 행운역', 'LOTTERY'], ['시계 · 안경줄', '배터리 교체'], ['액세서리 1000', 'ACCESSORY'], ['우산 · 잡화', 'UMBRELLA · GOODS'], ['이어폰 상점', 'AUDIO · CABLE'], ['문구 정거장', 'STATIONERY'], ['건강잡화', '찜질 · 보호대']],
+  misc: [['폰케이스 팩토리', 'CASE · CHARGER'], ['수선 · 열쇠 · 도장', '구두수선 30분'], ['복권방 행운역', 'LOTTERY'], ['시계 · 안경줄', '배터리 교체'], ['액세서리 1000', 'ACCESSORY'], ['우산 · 잡화', 'UMBRELLA · GOODS'], ['이어폰 상점', 'AUDIO · CABLE'], ['문구 정거장', 'STATIONERY'], ['건강잡화', '찜질 · 보호대'], ['만물잡화', '건전지 · 우산 · 장갑'], ['도장 · 열쇠 · 구두', '즉석 수선'], ['중앙복권', '로또 · 연금복권'], ['휴대폰 악세사리', '케이스 · 충전기 · 필름'], ['벨트 · 지갑 · 가방', '소가죽 만원부터'], ['효자손 건강용품', '안마기 · 파스 · 깔창']],
   print: [['무인 프린트존', 'PRINT · COPY · SCAN']],
   mealkit: [['오늘한끼', '무인 밀키트'], ['집밥정거장', 'MEAL KIT 24H']],
   office: [['사무실', 'OFFICE']],
@@ -393,7 +393,94 @@ const board = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void
   return t;
 };
 
+/** How a shop presents itself: a tidy new unit, or one of the two kinds of sign the older
+ * arcades are full of (a printed flex lightbox in loud colours; cut letters on white acrylic). */
+type Age = 'new' | 'flex' | 'acryl';
+const ageOf = (s: Shop): Age => {
+  if (s.trade === 'cvs' || s.trade === 'pharmacy' || s.trade === 'print' || s.trade === 'mealkit' || s.trade === 'office' || s.trade === 'vacant' || s.trade === 'vending' || s.trade === 'locker') return 'new';
+  const h = hash(s.name + '|' + s.trade) % 100;
+  return h < 46 ? 'flex' : h < 74 ? 'acryl' : 'new';
+};
+const FLEX: [string, string, string][] = [['#e8b923', '#b3161c', '#1b1b1b'], ['#b7191f', '#fff3c2', '#ffd21f'], ['#1f4fa3', '#ffffff', '#ffd21f'], ['#1f6a3c', '#fff7b0', '#ffffff'], ['#f08a1c', '#1b1b1b', '#7a1016'], ['#5a1f6e', '#ffe45a', '#ffffff']];
+
+/** An old lightbox sign: loud ground, heavy outlined name, what is sold, the lamp tubes showing
+ * through the yellowed sheet and the grime the years left. */
+function oldSignTex(s: Shop, age: Age) {
+  const W = Math.round(clamp(s.w * 150, 384, 1024)), Hh = 96;
+  const h = hash(s.name);
+  return board(W, Hh, (g) => {
+    const [bg, fg, ac] = age === 'flex' ? FLEX[h % FLEX.length] : ['#f1eee2', ['#b3161c', '#1f3f93', '#1f6a3c', '#222222'][h % 4], '#b3161c'];
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, Hh);
+    if (age === 'flex') {
+      // a second colour block at one end, as printed signs have
+      g.fillStyle = ac;
+      g.fillRect(h % 2 ? 0 : W - 86, 0, 86, Hh);
+      g.fillStyle = bg;
+      g.font = `900 22px ${FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const tag = ['세일', '할인', '도매', '균일가', '전문'][h % 5];
+      g.save();
+      g.translate((h % 2 ? 0 : W - 86) + 43, Hh / 2);
+      g.fillText(tag, 0, 0);
+      g.restore();
+    } else {
+      g.strokeStyle = fg;
+      g.lineWidth = 5;
+      g.strokeRect(5, 5, W - 10, Hh - 10);
+    }
+    const x0 = (age === 'flex' && h % 2 ? 86 : 0) + 22, x1 = W - (age === 'flex' && !(h % 2) ? 86 : 0) - 18;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    let size = 54;
+    g.font = `900 ${size}px ${FONT}`;
+    while (size > 26 && g.measureText(s.name).width > (x1 - x0) * 0.62) g.font = `900 ${(size -= 2)}px ${FONT}`;
+    if (age === 'flex') {
+      g.lineJoin = 'round';
+      g.lineWidth = 8;
+      g.strokeStyle = fg === '#1b1b1b' ? '#ffffff' : '#141414';
+      g.strokeText(s.name, x0, Hh / 2 + 1);
+    }
+    g.fillStyle = fg;
+    g.fillText(s.name, x0, Hh / 2 + 1);
+    const nw = g.measureText(s.name).width;
+    g.font = `700 21px ${FONT}`;
+    g.fillStyle = age === 'flex' ? ac : '#333';
+    const sub = s.sub, sw = g.measureText(sub).width;
+    if (x0 + nw + 24 + sw < x1) {
+      g.textAlign = 'right';
+      g.fillText(sub, x1, Hh / 2 - 14);
+      g.font = `600 17px ${FONT}`;
+      g.fillStyle = age === 'flex' ? fg : '#555';
+      g.fillText(`지하상가 ${1 + (h % 38)}호`, x1, Hh / 2 + 16);
+    }
+    // the tubes behind: brighter bands, dim ends, one tube going
+    for (let x = 0; x < W; x += 4) {
+      const t = (x / W) * Math.max(2, Math.round(s.w / 1.2));
+      const band = 0.5 + 0.5 * Math.cos(t * Math.PI * 2);
+      const dead = Math.floor(t) === h % 5 ? 0.16 : 0;
+      g.fillStyle = `rgba(20,14,6,${(0.05 + 0.13 * band + dead).toFixed(3)})`;
+      g.fillRect(x, 0, 4, Hh);
+    }
+    // yellowing, dust along the top edge, a run of dirt
+    const y = g.createLinearGradient(0, 0, 0, Hh);
+    y.addColorStop(0, 'rgba(70,52,20,0.34)');
+    y.addColorStop(0.25, 'rgba(120,96,40,0.1)');
+    y.addColorStop(1, 'rgba(90,70,30,0.16)');
+    g.fillStyle = y;
+    g.fillRect(0, 0, W, Hh);
+    for (let k = 0; k < 5; k++) {
+      const x = ((h >>> (k * 5)) % 997) / 997 * W;
+      g.fillStyle = 'rgba(40,30,16,0.14)';
+      g.fillRect(x, 0, 3 + (k % 3) * 2, 20 + ((h >>> k) % 50));
+    }
+  });
+}
+
 function signTex(s: Shop) {
+  const age = ageOf(s);
+  if (age !== 'new') return oldSignTex(s, age);
   const [bg, fg] = (s.trade === 'cvs' ? CVS_SIGN[s.name] : undefined) ?? SIGN[s.trade];
   const W = Math.round(clamp(s.w * 150, 384, 1024)), Hh = 96;
   return board(W, Hh, (g) => {
@@ -430,6 +517,44 @@ function signTex(s: Shop) {
       g.fillText(s.sub, W - 24, Hh / 2 - (s.trade === 'cvs' ? 6 : 0));
     }
     g.globalAlpha = 1;
+  });
+}
+
+/** Hand-written price cards on fluorescent paper, eight to a sheet (4 x 2). */
+function cardsTex() {
+  const words: [string, string][] = [['5,000', '균일가'], ['만원', '2장'], ['세일', '50%'], ['1+1', '오늘만'], ['3,000', '양말 5족'], ['창고', '대방출'], ['9,900', '바지'], ['정리', '폐업세일']];
+  const paper = ['#f6f03a', '#ff7fb0', '#7af06a', '#ffa23a', '#f6f03a', '#fdfbf0', '#7ad8f6', '#ff7fb0'];
+  return board(1024, 512, (g) => {
+    words.forEach(([a, b], k) => {
+      const x = (k % 4) * 256, y = Math.floor(k / 4) * 256;
+      g.fillStyle = paper[k];
+      g.fillRect(x, y, 256, 256);
+      // the marker hand: heavy, leaning, never quite level
+      g.save();
+      g.translate(x + 128, y + 128);
+      g.rotate(((k * 37) % 9 - 4) * 0.012);
+      g.transform(1, 0, -0.12, 1, 0, 0);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = k % 3 === 1 ? '#151515' : '#c4161c';
+      g.font = `900 ${a.length > 3 ? 84 : 104}px ${FONT}`;
+      g.fillText(a, 0, -34);
+      g.fillStyle = '#151515';
+      g.font = `900 52px ${FONT}`;
+      g.fillText(b, 0, 62);
+      g.lineWidth = 7;
+      g.strokeStyle = g.fillStyle;
+      g.beginPath();
+      g.moveTo(-92, 100);
+      g.lineTo(96, 94);
+      g.stroke();
+      g.restore();
+      // tape at the top, a curl of shade at the bottom
+      g.fillStyle = 'rgba(230,225,200,0.8)';
+      g.fillRect(x + 96, y, 64, 20);
+      g.fillStyle = 'rgba(0,0,0,0.1)';
+      g.fillRect(x, y + 236, 256, 20);
+    });
   });
 }
 
@@ -725,6 +850,9 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     print: lit(screenTex('무인 프린트', ['문서 출력', '복사 · 스캔', '사진 인화', '증명사진'], '#1c6f9a'), 0.8, { roughness: 0.25 }),
     kiosk: lit(screenTex('셀프 계산', ['상품 바코드 스캔', '카드 · 간편결제', '영수증 출력', '직원 호출'], '#8a3b1e'), 0.8, { roughness: 0.25 }),
     pos: lit(screenTex('POS', ['합계', '카드 결제', '현금', '적립'], '#2f6a4a'), 0.7, { roughness: 0.25 }),
+    cards: lit(cardsTex(), 0.12, { roughness: 0.85 }),
+    table: flatMat(0x8a8378, 0.7),
+    crate: flatMat(0x3d5f8a, 0.6),
     steel: ctx.steel, dark: ctx.dark, glass: ctx.glass,
   };
   // The plank photo is a dark weathered grey: lift it to a pale oak.
@@ -1001,6 +1129,42 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
       }
       counter(hw - 0.4, d / 2 - 0.3, 0.55, Math.min(1.6, d - 1.6), M.laminate, null);
       face(M.print, '-u', hw - 0.02, d / 2 - 0.3, 0.6, 1.3, 2.05);
+    }
+
+    // ---- an older shop spills out of its bay: price cards hung under the sign, a trestle of
+    // goods out on the hall floor, a plastic crate turned over for a seat, a note taped up
+    const age = ageOf(s);
+    if (age !== 'new') {
+      const h = hash(s.name + '|c');
+      const card = (k: number, u: number, v: number, y0: number, size: number) => {
+        const cu = (k % 4) / 4, cv = Math.floor((k % 8) / 4) / 2;
+        face(M.cards, '-v', u, v, size, y0, y0 + size, [cu + 0.004, 0.5 - cv + 0.004, cu + 0.246, 1 - cv - 0.004]);
+      };
+      // cards on strings under the sign band, at uneven heights
+      const n = Math.max(2, Math.min(6, Math.floor(s.w / 1.1)));
+      for (let k = 0; k < n; k++) {
+        const u = -hw + 0.55 + ((s.w - 1.1) * k) / Math.max(1, n - 1);
+        const drop = 0.05 + (((h >>> (k * 3)) & 7) / 7) * 0.22;
+        card((h >>> k) + k * 3, u, -0.17, H - 0.36 - drop, 0.34);
+        box(M.dark, u, -0.17, H - drop / 2 - 0.01, 0.006, drop + 0.02, 0.006);
+      }
+      if (s.trade !== 'food') {
+        // the trestle: goods in a heap, its own card stuck in
+        const tw = Math.min(1.5, s.w * 0.42), tu = (h % 2 ? -1 : 1) * (hw - tw / 2 - 0.35);
+        box(M.table, tu, -0.5, 0.36, tw, 0.72, 0.6);
+        const top = s.trade === 'fashion' ? M.fold : s.trade === 'flower' ? M.flowers : M.trinkets;
+        box(M.white, tu, -0.5, 0.75, tw - 0.04, 0.06, 0.56);
+        level(top, tu - tw / 2 + 0.03, -0.77, tu + tw / 2 - 0.03, -0.23, 0.785, true);
+        face(top, '-v', tu, -0.805, tw - 0.04, 0.5, 0.74, [0, 0.1, 1, 0.3]);
+        card(h >>> 4, tu, -0.5, 0.8, 0.3);
+        solid(tu, -0.5, tw, 0.6, 0.8);
+        // the crate the owner sits on
+        const cu2 = tu - Math.sign(tu) * (tw / 2 + 0.38);
+        box(M.crate, cu2, -0.42, 0.16, 0.36, 0.32, 0.3);
+        solid(cu2, -0.42, 0.36, 0.3, 0.32);
+      }
+      // a taped note on the jamb
+      face(M.notice, '-v', (h % 2 ? 1 : -1) * (hw - 0.05), -0.125, 0.09, 1.2, 1.5, [0.1, 0.2, 0.5, 0.9]);
     }
   }
 

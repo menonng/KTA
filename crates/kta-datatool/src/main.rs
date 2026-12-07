@@ -411,6 +411,7 @@ fn main() {
     let region = region.as_str();
     let origin_station = match region {
         "junggu" => "시청",
+        "sinchon" => "신촌",
         _ => "홍대입구",
     };
     let text = std::fs::read_to_string(&args[1]).expect("read osm");
@@ -557,7 +558,11 @@ fn main() {
         t.insert("amenity", "fast_food");
         poi_nodes.push((id, lat, lon, t));
     }
-    let (lat0, lon0) = if !station_pts.is_empty() {
+    // A region that bridges two others sits midway between them, so that its square overlaps
+    // both by the same width (신촌·아현: between 홍대입구 and 시청).
+    let (lat0, lon0) = if region == "sinchon" {
+        (37.5585, 126.95075)
+    } else if !station_pts.is_empty() {
         let k = station_pts.len() as f64;
         (station_pts.iter().map(|p| p.0).sum::<f64>() / k, station_pts.iter().map(|p| p.1).sum::<f64>() / k)
     } else {

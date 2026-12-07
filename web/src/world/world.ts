@@ -1,7 +1,9 @@
 // World manifest (public/data/world.json): the regions of the game world, which are playable,
 // and the subway links between them. Each region keeps its own local metre frame around its
-// origin (a station node); moving between regions happens by subway, so no shared world frame
-// is needed. Design notes: docs/implementation-plan.md 3.4.2.
+// origin and is built 1.4 km out from it. Neighbouring regions overlap: walking or driving
+// past the middle of the overlap hands the player over to the neighbour at the same place
+// (crossTo), so the streets run on from one region into the next. Far regions are reached by
+// subway. Design notes: docs/implementation-plan.md 3.4.2.
 
 export type RegionState = 'open' | 'next' | 'planned';
 
@@ -73,6 +75,34 @@ export function regionAt(w: World, lat: number, lon: number): Region | null {
 export function toLatLon(r: Region, x: number, z: number): [number, number] {
   const [lat0, lon0] = r.origin ?? r.center;
   return [lat0 - z / 111320, lon0 + x / (111320 * Math.cos((lat0 * Math.PI) / 180))];
+}
+
+/** WGS84 to a region's local metres (x east, z south). */
+export function fromLatLon(r: Region, lat: number, lon: number): [number, number] {
+  const [lat0, lon0] = r.origin ?? r.center;
+  return [(lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), (lat0 - lat) * 111320];
+}
+
+/** How far out from its origin a region is built (kta-datatool LIMIT). */
+export const REGION_HALF = 1400;
+
+/**
+ * The neighbour that should take over at (x, z) of region `here`: an open region in which this
+ * place lies deeper inside than it does here (by 90 m, so that turning back at the seam does not
+ * flip straight back). Null in the middle of a region and at the world's outer edges.
+ */
+export function crossTo(w: World, here: Region, x: number, z: number): { to: Region; x: number; z: number } | null {
+  const mine = REGION_HALF - Math.max(Math.abs(x), Math.abs(z));
+  if (mine > REGION_HALF * 0.5) return null;
+  const [lat, lon] = toLatLon(here, x, z);
+  let best: { to: Region; x: number; z: number } | null = null, bm = mine + 90;
+  for (const r of w.regions) {
+    if (r.id === here.id || r.state !== 'open' || !r.origin) continue;
+    const [rx, rz] = fromLatLon(r, lat, lon);
+    const m = REGION_HALF - Math.max(Math.abs(rx), Math.abs(rz));
+    if (m > bm) (bm = m), (best = { to: r, x: rx, z: rz });
+  }
+  return best;
 }
 
 /** Subway routes out of a region: where each line leads and through which stations. */

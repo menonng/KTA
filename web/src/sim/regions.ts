@@ -17,7 +17,11 @@ export type DayType = 'weekday' | 'weekend';
 type Dong = { name: string; weekday: number[]; weekend: number[]; night: number; day: number };
 type Region = { name: string; gu: string; center: [number, number]; core: string; dongs: Record<string, Dong>; ageSex: Record<string, number> };
 
-const REGIONS = data.regions as unknown as Record<string, Region>;
+const KNOWN = data.regions as unknown as Record<string, Region>;
+/** Regions without their own figures yet borrow a neighbour's (신촌·아현: 홍대's, until its
+ * 행정동 are run through tools/asset-pipeline/region_stats.py). */
+const BORROW: Record<string, string> = { sinchon: 'hongdae' };
+const REGIONS = new Proxy(KNOWN, { get: (t, k: string) => t[k] ?? t[BORROW[k] ?? 'hongdae'] });
 const ARTERIAL = data.traffic.arterial as { weekday: number[]; weekend: number[] };
 const ARTERIAL_PEAK = Math.max(...ARTERIAL.weekday, ...ARTERIAL.weekend);
 

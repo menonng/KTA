@@ -56,6 +56,21 @@ const JUNGGU: [string, number, number][] = [
   ['후암동', 180, 1371],
   ['남영동', -438, 1482],
 ];
+/** 신촌·이대·아현 (origin midway between 홍대입구 and 시청): centres placed by hand, approximate. */
+const SINCHON: typeof DONGS = [
+  ['신촌동', -728, -145],
+  ['연희동', -1522, -1058],
+  ['북아현동', 463, -167],
+  ['충현동', 1037, -668],
+  ['천연동', 905, -1169],
+  ['아현동', 507, 445],
+  ['염리동', -331, 946],
+  ['대흥동', -816, 779],
+  ['노고산동', -1213, 412],
+  ['공덕동', 552, 1169],
+  ['중림동', 1390, -56],
+  ['서교동', -1743, 356],
+];
 const HONGDAE = [...DONGS];
 let gu: (dong: string) => string = (dong) => (dong === '연희동' || dong === '신촌동' ? '서대문구' : '마포구');
 /** The fire station's district name in this region (마포소방서, 중부소방서). */
@@ -67,6 +82,10 @@ export function setDongRegion(id: string) {
     DONGS.splice(0, DONGS.length, ...JUNGGU);
     gu = (dong) => (/사직|종로/.test(dong) ? '종로구' : dong === '충현동' ? '서대문구' : /후암|남영/.test(dong) ? '용산구' : '중구');
     fireName = '중부';
+  } else if (id === 'sinchon') {
+    DONGS.splice(0, DONGS.length, ...SINCHON);
+    gu = (dong) => (/신촌|연희|북아현|충현|천연/.test(dong) ? '서대문구' : dong === '중림동' ? '중구' : '마포구');
+    fireName = '서대문';
   } else {
     DONGS.splice(0, DONGS.length, ...HONGDAE);
     gu = (dong) => (dong === '연희동' || dong === '신촌동' ? '서대문구' : '마포구');

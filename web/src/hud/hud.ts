@@ -12,9 +12,14 @@ const STATIONS_JUNGGU: [string, number, number][] = [
   ['시청역', 0, 0], ['서울역', -400, 1040], ['회현역', 217, 631], ['명동역', 919, 388], ['을지로입구역', 587, -171], ['을지로3가역', 1454, -224],
   ['충무로역', 1614, 338], ['서대문역', -823, -154], ['광화문역', 83, -798], ['종각역', 637, -638],
 ];
+/** 신촌·이대·아현 (origin midway between 홍대입구 and 시청). */
+const STATIONS_SINCHON: [string, number, number][] = [
+  ['신촌역', -1222, 370], ['신촌역(경의중앙선)', -741, -142], ['이대역', -434, 191], ['아현역', 474, 118], ['애오개역', 525, 561], ['충정로역', 1074, -99],
+];
 /** Station names follow the loaded region. */
 export function setHudRegion(id: string) {
   if (id === 'junggu') STATIONS.splice(0, STATIONS.length, ...STATIONS_JUNGGU);
+  if (id === 'sinchon') STATIONS.splice(0, STATIONS.length, ...STATIONS_SINCHON);
 }
 const stationAt = (x: number, z: number) => {
   let best = STATIONS[0], bd = Infinity;

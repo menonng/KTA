@@ -158,6 +158,7 @@ export const STN = { adArea: '마포', adNear: '홍대입구역 9번 출구 앞'
 /** Adverts for the region (call before the station is built). */
 export function setStationRegion(id: string) {
   if (id === 'junggu') Object.assign(STN, { adArea: '시청', adNear: '시청역 9번 출구 앞' });
+  if (id === 'sinchon') Object.assign(STN, { adArea: '신촌', adNear: '신촌역 3번 출구 앞' });
 }
 
 /** A line as a straight strip: stops in order, this station highlighted. */

@@ -34,7 +34,7 @@ import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
 import { WorldMap } from './hud/worldmap';
 import { SURFACE } from './render/surface';
-import { loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
+import { crossTo, loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
 import { shopCategory, hoursFor, isOpen } from './sim/hours';
@@ -62,7 +62,7 @@ const RESUME_KEY = 'kta.resume';
 /** The game saved in this browser (?fresh starts over without it; benchmarks never use it). */
 const saved = params.has('fresh') || BENCH ? null : loadSave();
 const resume = (() => {
-  type Resume = { x: number; z: number; yaw: number; hours: number; day: number; money: number; weather: Weather };
+  type Resume = { x: number; z: number; yaw: number; hours: number; day: number; money: number; weather: Weather; car?: { t: number; color: number; v: number; yaw: number } };
   try {
     const raw = sessionStorage.getItem(RESUME_KEY);
     sessionStorage.removeItem(RESUME_KEY);
@@ -158,6 +158,7 @@ async function boot() {
   setGroundHoles(station.holes);
   game.set_under_enabled(true);
   let underK = 0; // 0 street light .. 1 station light (eased)
+  let crossT = 3, crossing = false; // region seam check (world.ts crossTo)
   const UNDER_SKY = new THREE.Color(0xf4f7fa), UNDER_GROUND = new THREE.Color(0x8a8c8e);
 
   // Signs (shop signs, directories, banners, exit signs) from the map data.
@@ -521,6 +522,11 @@ async function boot() {
   };
   // Settings / pause screen (Esc, F10): quality tier, key bindings, mouse, sound.
   if (resume) play.money = resume.money;
+  // Driven across from the neighbouring region: still at the wheel of the same car.
+  if (resumeHere?.car) {
+    play.give(resumeHere.car.t, resumeHere.x, resumeHere.z, resumeHere.car.yaw);
+    if (play.car) Object.assign(play.car, { color: resumeHere.car.color, v: resumeHere.car.v });
+  }
   // The saved game: health, what is carried, doors found, deals and runs done.
   if (saved) {
     play.hp = Math.max(20, Math.min(100, saved.hp));
@@ -1274,6 +1280,31 @@ async function boot() {
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
     station.update(dt, under, px, pz);
     focusGroundHoles(px, pz);
+    // The seam between two regions: past the middle of their overlap the neighbour takes over,
+    // at the same place, at the same wheel (checked twice a second; never mid-arrest or below ground).
+    crossT -= dt;
+    if (crossT < 0 && !crossing) {
+      crossT = 0.5;
+      const c = !under && !bm.inside && play.state === 'play' && !params.has('nocross') ? crossTo(manifest, here, px, pz) : null;
+      if (c) {
+        crossing = true;
+        saveNow();
+        const car = play.car ? { t: play.car.t, color: play.car.color, v: play.car.v, yaw: play.car.yaw } : undefined;
+        try {
+          sessionStorage.setItem(RESUME_KEY, JSON.stringify({ x: c.x, z: c.z, yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather, car }));
+        } catch {
+          /* private mode: the neighbour opens at its own start */
+        }
+        if (loadEl) {
+          loadEl.textContent = `${c.to.name} 쪽으로 넘어가는 중…`;
+          loadEl.classList.remove('hidden');
+        }
+        const q = new URLSearchParams(location.search);
+        q.set('map', c.to.id);
+        q.delete('fresh');
+        location.search = q.toString();
+      }
+    }
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;
