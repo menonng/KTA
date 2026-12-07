@@ -583,10 +583,10 @@ impl Props {
             let flat = crate::mesh::roof_style(b) != crate::mesh::roof::GABLE;
             let lv = b.levels.max(1) as usize;
             let area = signed_area(&b.pts).abs();
-            let shopish = b.kind != kind::RESIDENTIAL || rng.f() < 0.45;
+            let shopish = !kind::housing(b.kind) || rng.f() < 0.45;
             let villa = (b.kind == kind::RESIDENTIAL || b.kind == kind::OTHER) && (3..=6).contains(&lv) && area < 500.0;
             let c = centroid(&b.pts);
-            let mut ac_left = if b.kind == kind::RESIDENTIAL { 7 } else { 5 };
+            let mut ac_left = if kind::housing(b.kind) { 7 } else { 5 };
             let mut best_edge: Option<(f32, usize, bool)> = None;
             for e in 0..n {
                 let a = b.pts[e];
@@ -757,7 +757,7 @@ impl Props {
                     }
                 }
             }
-            if (b.kind == kind::COMMERCIAL || b.kind == kind::OTHER) && area > 220.0 {
+            if (b.kind == kind::COMMERCIAL || b.kind == kind::OTHER || b.kind >= kind::OFFICE) && area > 220.0 {
                 let k = 2 + (rng.f() * 4.0) as usize;
                 for _ in 0..k {
                     let p = [c[0] + rng.range(-5.0, 5.0), c[1] + rng.range(-5.0, 5.0)];
@@ -847,7 +847,7 @@ impl Props {
                 }
             }
             // Plant on the big slabs: cooling towers, air handlers with their duct runs.
-            if flat && (b.kind == kind::COMMERCIAL || b.kind == kind::OTHER || b.kind == kind::PUBLIC) && area > 350.0 && h >= 18.0 {
+            if flat && (b.kind == kind::COMMERCIAL || b.kind == kind::OTHER || b.kind == kind::PUBLIC || b.kind == kind::OFFICE) && area > 350.0 && h >= 18.0 {
                 let k = 1 + (rng.f() * 3.0) as usize;
                 let o = [c[0] + rng.range(-span, span) * 0.5, c[1] + rng.range(-span, span) * 0.5];
                 let (sn, cs) = ryaw.sin_cos();
@@ -1532,7 +1532,7 @@ pub fn light_spill(m: &MapData) -> (Vec<f32>, Vec<u8>, Vec<u32>) {
     let mut alpha = Vec::new();
     let mut idx = Vec::new();
     for b in &m.buildings {
-        if b.kind == crate::data::kind::RESIDENTIAL {
+        if crate::data::kind::housing(b.kind) || b.kind == crate::data::kind::INDUSTRIAL {
             continue;
         }
         let n = b.pts.len();

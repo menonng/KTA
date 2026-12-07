@@ -645,8 +645,11 @@ fn main() {
             return None;
         }
         let k = match bt {
-            "house" | "detached" | "apartments" | "residential" | "semidetached_house" | "dormitory" | "terrace" => kind::RESIDENTIAL,
-            "commercial" | "retail" | "office" | "hotel" | "mixed" => kind::COMMERCIAL,
+            "apartments" => kind::APARTMENT,
+            "office" => kind::OFFICE,
+            "industrial" | "warehouse" | "factory" | "manufacture" => kind::INDUSTRIAL,
+            "house" | "detached" | "residential" | "semidetached_house" | "dormitory" | "terrace" => kind::RESIDENTIAL,
+            "commercial" | "retail" | "hotel" | "mixed" => kind::COMMERCIAL,
             "school" | "university" | "college" | "church" | "public" | "civic" | "hospital" | "government" => kind::PUBLIC,
             "train_station" | "transportation" | "station" => kind::TRANSPORT,
             _ => kind::OTHER,
@@ -856,7 +859,7 @@ fn main() {
                 pts,
                 height,
                 levels: levels.clamp(1.0, 255.0) as u8,
-                kind: k.min(4),
+                kind: k.min(7),
                 seed: (id >> 16) as u16,
                 ..Default::default()
             });
@@ -1116,8 +1119,32 @@ fn main() {
             && match b.kind {
                 kind::COMMERCIAL | kind::OTHER => roll < 92,
                 kind::RESIDENTIAL => roll < 35,
+                kind::OFFICE => roll < 70,
+                kind::INDUSTRIAL => roll < 30,
+                kind::APARTMENT => roll < 10,
                 _ => false,
             };
+    }
+    {
+        // Building stock by use and district, counted and by floor area (footprint x floors).
+        let mut t = vec![[[0.0f64; 2]; 8]; AREAS.len().max(1)];
+        for b in buildings.iter() {
+            if b.pts.len() < 3 {
+                continue;
+            }
+            let c0 = kta_core::geom::centroid(&b.pts);
+            let ai = area_ix(c0).min(t.len() - 1);
+            let fa = kta_core::geom::signed_area(&b.pts).abs() as f64 * b.levels.max(1) as f64;
+            t[ai][(b.kind & 7) as usize][0] += 1.0;
+            t[ai][(b.kind & 7) as usize][1] += fa;
+        }
+        for (ai, row) in t.iter().enumerate() {
+            let n: f64 = row.iter().map(|c| c[0]).sum();
+            let f: f64 = row.iter().map(|c| c[1]).sum();
+            let names = ["other", "lowres", "shop", "public", "transport", "apartment", "office", "industry"];
+            let line: Vec<String> = (0..8).map(|k| format!("{} {:.1}%/{:.1}%", names[k], 100.0 * row[k][0] / n.max(1.0), 100.0 * row[k][1] / f.max(1.0))).collect();
+            eprintln!("stock[{}] n={} (count%/floor-area%): {}", ai, n, line.join(", "));
+        }
     }
     let faces_road = |bi: usize, ei: usize| -> bool { buildings[bi].street.get(ei).copied().unwrap_or(false) };
     // Signs: map POIs to labels and place them on the nearest building wall.

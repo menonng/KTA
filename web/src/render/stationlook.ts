@@ -147,8 +147,16 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
         vec3 stV3 = normalize(cameraPosition - vStP);
         if (vRef.w > 0.5 && stV3.y > 0.002) {
           float t = vRef.w / stV3.y;
-          float hit = vRef.x - t * dot(stV3.xz, vRef.yz);
-          float fres = 0.04 + 0.96 * pow(1.0 - stV3.y, 5.0);
+          // No floor is one flat mirror: every slab lies a shade out of level, so the image of a
+          // light line steps sideways at each joint, and the polish itself is faintly wavy. The
+          // stone scatters as well as mirrors, so the line arrives as a soft streak, never an edge.
+          vec2 stSl = floor(vMapUv * 4.0 + 0.001);
+          float stTilt = (stH(stSl + 7.3) - 0.5) * 0.02 + (stN(vStP.xz * 1.9) - 0.5) * 0.016 + (stN(vStP.xz * 9.0) - 0.5) * 0.006;
+          float hit = vRef.x - t * dot(stV3.xz, vRef.yz) + t * stTilt;
+          vec2 stJ = abs(fract(vMapUv * 4.0) - 0.5);
+          float stJoint = smoothstep(0.5, 0.485, max(stJ.x, stJ.y));
+          stRough = max(stRough, 0.2) + 0.1 * stH(stSl + 3.1);
+          float fres = (0.04 + 0.96 * pow(1.0 - stV3.y, 5.0)) * 0.55 * stJoint;
           // a ray that travels far has left the hall's lit stretch: fade the sheen out
           float reach = 1.0 - smoothstep(40.0, 110.0, t);
           totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * fres * reach * 0.75 * ${SHEEN} * (1.0 - 0.7 * stDull);

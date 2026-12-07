@@ -161,12 +161,12 @@ pub fn zones(m: &MapData) -> Vec<u8> {
         let area = crate::geom::signed_area(&b.pts).abs();
         let e = cells.entry(key).or_insert([0.0; 7]);
         e[0] += 1.0;
-        if b.kind == kind::RESIDENTIAL {
+        if kind::housing(b.kind) {
             e[1] += 1.0;
         }
         if b.shop {
             e[2] += 1.0;
-        } else if b.kind != kind::RESIDENTIAL {
+        } else if !kind::housing(b.kind) {
             e[3] += 1.0;
         }
         e[4] += area;
@@ -182,6 +182,9 @@ pub fn zones(m: &MapData) -> Vec<u8> {
         .map(|(b, (key, area))| {
             if b.kind == kind::PUBLIC || b.kind == kind::TRANSPORT {
                 return zone::PUBLIC;
+            }
+            if b.kind == kind::INDUSTRIAL {
+                return zone::WORKSHOP;
             }
             let mut t = [0.0f32; 7];
             for dx in -1..=1 {

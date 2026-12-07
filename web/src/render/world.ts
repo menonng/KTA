@@ -441,6 +441,11 @@ if (fRoof > 0.5) {
   else if (fZone < 3.5) { m0 = 0.02; m1 = 0.05; m2 = 0.15; m3 = 0.3; m4 = 0.38; m5 = 0.6; }
   else if (fZone < 4.5) { m0 = 0.1; m1 = 0.16; m2 = 0.4; m3 = 0.56; m4 = 0.72; m5 = 0.95; }
   else { m0 = 0.25; m1 = 0.35; m2 = 0.5; m3 = 0.62; m4 = 0.7; m5 = 0.82; }
+  // The register's own use overrides the district: apartment slabs are painted concrete,
+  // office blocks stone and panel, factories and warehouses bare concrete and metal panel.
+  if (fKind == 5.0) { m0 = 0.0; m1 = 0.0; m2 = 0.92; m3 = 0.92; m4 = 0.92; m5 = 1.0; }
+  else if (fKind == 6.0) { m0 = 0.02; m1 = 0.04; m2 = 0.1; m3 = 0.3; m4 = 0.4; m5 = 0.55; }
+  else if (fKind == 7.0) { m0 = 0.06; m1 = 0.1; m2 = 0.22; m3 = 0.26; m4 = 0.3; m5 = 0.62; }
   float fBrick = 0.0;
   if (r < m0) { layer = 0.0; scale = 1.8; fBrick = 1.0; }
   else if (r < m1) { layer = 1.0; scale = 1.8; fBrick = 1.0; }
@@ -458,6 +463,15 @@ if (fRoof > 0.5) {
   tint *= 0.92 + 0.14 * kH1(fSeed * 6.1);
   vec2 wuv = vec2(fU, fV) / scale + vec2(kH1(fSeed * 8.3), kH1(fSeed * 9.7));
   vec3 wcol = texture(tWallA, vec3(wuv, layer)).rgb * tint;
+  if (fKind == 5.0) {
+    // Apartment block paintwork: pale body, a colour band on the top floors and down one end
+    // of each face, the way the repaint schemes of the complexes are laid out.
+    float ar = kH1(fSeed * 23.1);
+    vec3 body = ar < 0.4 ? vec3(0.8, 0.78, 0.72) : ar < 0.7 ? vec3(0.74, 0.75, 0.76) : vec3(0.82, 0.76, 0.66);
+    vec3 acc = ar < 0.25 ? vec3(0.42, 0.33, 0.26) : ar < 0.5 ? vec3(0.3, 0.38, 0.46) : ar < 0.75 ? vec3(0.36, 0.42, 0.34) : vec3(0.55, 0.36, 0.28);
+    float band = max(step(fH - 5.6, fV), kPulse(fU, 0.3, 1.5, fwidth(fU)));
+    wcol = wcol / max(tint, vec3(0.01)) * mix(body, acc, band * 0.85);
+  }
   fNt = texture(tWallN, vec3(wuv, layer)).xyz * 2.0 - 1.0;
   float streak = kN(vec2(fU * 1.4, fV * 0.05) + fSeed * 2.0);
   wcol *= 1.0 - 0.14 * smoothstep(0.62, 0.95, streak) * smoothstep(fH, fH - 6.0, fV);
@@ -546,7 +560,7 @@ if (fRoof > 0.5) {
       fEmis = (vec3(1.0, 0.95, 0.85) * lamp * (0.5 + 2.0 * uNight) + in_ * uNight * 0.25) * open;
       fNt = mix(fNt, vec3(0.0, 0.0, 1.0), open);
     }
-  } else if (fV >= floorH && (fKind == 2.0 || fKind == 0.0) && fH > 9.5 && kH1(fSeed * 11.3) < (fZone > 2.5 && fZone < 3.5 ? 0.72 : fZone > 1.5 && fZone < 2.5 ? 0.4 : fZone > 3.5 ? 0.06 : 0.18)) {
+  } else if (fV >= floorH && (fKind == 2.0 || fKind == 0.0 || fKind == 6.0) && fH > 9.5 && kH1(fSeed * 11.3) < (fKind == 6.0 ? (fH > 24.0 ? 0.9 : 0.55) : fZone > 2.5 && fZone < 3.5 ? 0.72 : fZone > 1.5 && fZone < 2.5 ? 0.4 : fZone > 3.5 ? 0.06 : 0.18)) {
     // Glass curtain wall on upper floors (2000s-2010s commercial blocks around
     // Hongdae): tinted panels in an aluminium grid, opaque spandrel band at
     // each slab, office floors lit as a whole at night.
@@ -583,9 +597,12 @@ if (fRoof > 0.5) {
     // Shopping streets and offices: wide bands of glazing. Workshops: small windows.
     if (fZone > 1.5 && fZone < 3.5) { winW = min(0.92, winW + 0.26); winH += 0.08; }
     else if (fZone > 3.5 && fZone < 4.5) { winW *= 0.8; winH *= 0.85; }
+    // Apartments: the glazed balcony runs nearly the width of every bay. Factories: few, small.
+    if (fKind == 5.0) { winW = 0.86; winH = 0.56; }
+    else if (fKind == 7.0) { winW = 0.34; winH = 0.3; }
     // The stair of a walk-up shows on the front: the first bay has a tall narrow window at
     // every half landing.
-    float stairB = step(floor(gp.x), 0.5) * step(fZone, 2.5) * step(fH, 24.0) * step(kH1(fSeed * 21.7), 0.7);
+    float stairB = step(floor(gp.x), 0.5) * step(fZone, 2.5) * step(fH, 24.0) * step(fKind, 4.5) * step(kH1(fSeed * 21.7), 0.7);
     if (stairB > 0.5) { gp.y += 0.5; winW = 0.26; winH = 0.62; }
     float cov = kPulse(gp.x, 0.5 - winW * 0.5, 0.5 + winW * 0.5, gw.x)
               * kPulse(gp.y, 0.3, 0.3 + winH, gw.y)

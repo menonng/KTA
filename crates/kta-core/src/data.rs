@@ -230,6 +230,16 @@ pub mod kind {
     pub const COMMERCIAL: u8 = 2;
     pub const PUBLIC: u8 = 3;
     pub const TRANSPORT: u8 = 4;
+    /// Apartment block (아파트, or 공동주택 of seven floors and more).
+    pub const APARTMENT: u8 = 5;
+    /// Office building (업무시설).
+    pub const OFFICE: u8 = 6;
+    /// Factory, warehouse, garage, depot.
+    pub const INDUSTRIAL: u8 = 7;
+    /// Somewhere people live.
+    pub fn housing(k: u8) -> bool {
+        k == RESIDENTIAL || k == APARTMENT
+    }
 }
 
 /// Road classes.
