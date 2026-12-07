@@ -10,9 +10,13 @@
 // bearing, so north of the river stays north, Gimpo stays west of Hongdae, and so on.
 // Everything is drawn in game metres (x east, z south) around the district origin.
 
-import type { MinimapData } from './hud';
+import { badgeOf, type MinimapData } from './hud';
 
 export interface Place {
+  /** Region id (open regions can be travelled to from the map). */
+  id?: string;
+  /** The region being played. */
+  here?: boolean;
   name: string;
   lat: number;
   lon: number;
@@ -44,6 +48,8 @@ const AREAS: [string, number, number][] = [
   ['김포', 37.63, 126.7], ['인천', 37.47, 126.69], ['부천', 37.5, 126.78], ['고양', 37.66, 126.84], ['광명', 37.47, 126.86], ['영종도', 37.49, 126.5],
 ];
 
+// The world is laid out in the first region's frame (홍대입구역); another region's own frame is
+// that one shifted by its origin (WorldMap.setOrigin), close enough at city scale.
 const LAT0 = 37.557293;
 const LON0 = 126.925489;
 const KX = 111320 * Math.cos((LAT0 * Math.PI) / 180);
@@ -107,8 +113,45 @@ export class WorldMap {
   private player = { x: 0, z: 0, yaw: 0 };
   private drag: { x: number; y: number } | null = null;
   private buildingsPath: Path2D | null = null;
+  /** The played region's origin in the world frame (m). */
+  private off: [number, number] = [0, 0];
+  private pins: { x: number; z: number; k: string; name: string }[] = [];
+  private markets: { x: number; z: number }[] = [];
+  /** Asked to travel to another open region (its id). */
+  onTravel: ((id: string, name: string) => void) | null = null;
   open = false;
   onToggle: ((open: boolean) => void) | null = null;
+
+  private hintT = 0;
+  /** A short message in the map's own bar (the HUD toast is hidden behind the map). */
+  hint(text: string, ms = 3000) {
+    const el = this.el.querySelector('.wmap-hint') as HTMLElement;
+    const base = (el.dataset.base ??= el.textContent ?? '');
+    el.textContent = text;
+    el.style.color = '#f2d08a';
+    clearTimeout(this.hintT);
+    this.hintT = window.setTimeout(() => {
+      el.textContent = base;
+      el.style.color = '';
+    }, ms);
+  }
+
+  /** Origin (WGS84) of the region being played: its local metres are drawn from there. */
+  setOrigin(lat: number, lon: number) {
+    this.off = proj(lat, lon);
+  }
+
+  /** Facilities and landmarks (the same pins as the minimap). */
+  setPins(list: { x: number; z: number; k: string; name: string }[]) {
+    this.pins = list;
+    if (this.open) this.draw();
+  }
+
+  /** Black markets the player knows of. */
+  setMarkets(list: { x: number; z: number }[]) {
+    this.markets = list;
+    if (this.open) this.draw();
+  }
 
   /** Places from the world manifest (world/world.ts) replace the built-in list. */
   setPlaces(list: Place[]) {
@@ -135,7 +178,26 @@ export class WorldMap {
         this.draw();
       }),
     );
-    this.canvas.addEventListener('pointerdown', (e) => (this.drag = { x: e.clientX, y: e.clientY }));
+    let downAt: { x: number; y: number } | null = null;
+    this.canvas.addEventListener('pointerdown', (e) => {
+      this.drag = { x: e.clientX, y: e.clientY };
+      downAt = { x: e.clientX, y: e.clientY };
+    });
+    this.canvas.addEventListener('pointerup', (e) => {
+      // A click (not a drag) on another open region: go there.
+      if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5) return;
+      const r = this.canvas.getBoundingClientRect();
+      const d = this.dpr();
+      const wx = this.view.cx + ((e.clientX - r.left) * d - this.canvas.width / 2) / this.view.scale + this.off[0];
+      const wz = this.view.cz + ((e.clientY - r.top) * d - this.canvas.height / 2) / this.view.scale + this.off[1];
+      const reach = (18 * d) / this.view.scale;
+      for (const p of PLACES) {
+        if (p.state !== 'open' || p.here || !p.id) continue;
+        const [x, z] = proj(p.lat, p.lon);
+        // The dot or the label to its right.
+        if (wx > x - reach && wx < x + reach * 7 && Math.abs(wz - z) < reach) return this.onTravel?.(p.id, p.name);
+      }
+    });
     window.addEventListener('pointerup', () => (this.drag = null));
     window.addEventListener('pointermove', (e) => {
       if (!this.drag || !this.open) return;
@@ -214,7 +276,7 @@ export class WorldMap {
       this.view = { cx: this.player.x, cz: this.player.z, scale: Math.min(W / (b.x1 - b.x0), H / (b.z1 - b.z0)) * 1.6 };
     } else {
       const c = proj(37.545, 126.82);
-      this.view = { cx: c[0], cz: c[1], scale: Math.min(W / 72000, H / 44000) };
+      this.view = { cx: c[0] - this.off[0], cz: c[1] - this.off[1], scale: Math.min(W / 72000, H / 44000) };
     }
   }
 
@@ -232,7 +294,9 @@ export class WorldMap {
     c.lineCap = 'round';
     c.lineJoin = 'round';
 
-    // Sea, the airport island, the city limits and the hills.
+    // Sea, the airport island, the city limits and the hills (world frame).
+    c.save();
+    c.translate(-this.off[0], -this.off[1]);
     c.fillStyle = '#17222c';
     c.beginPath();
     c.moveTo(-400000, -400000);
@@ -250,8 +314,8 @@ export class WorldMap {
     c.fill();
     for (const h of HILLS) {
       const g = c.createRadialGradient(h.c[0], h.c[1], 0, h.c[0], h.c[1], h.r);
-      g.addColorStop(0, 'rgba(85,187,68,0.22)');
-      g.addColorStop(1, 'rgba(85,187,68,0)');
+      g.addColorStop(0, 'rgba(96,142,96,0.26)');
+      g.addColorStop(1, 'rgba(96,142,96,0)');
       c.fillStyle = g;
       c.beginPath();
       c.arc(h.c[0], h.c[1], h.r, 0, Math.PI * 2);
@@ -271,13 +335,14 @@ export class WorldMap {
     smooth(c, RIVER);
     c.stroke();
     // Expressways.
-    c.strokeStyle = 'rgba(255,204,17,0.55)';
+    c.strokeStyle = 'rgba(226,170,86,0.6)';
     c.lineWidth = Math.max(40, 2 * s);
     for (const r of ROADS) {
       c.beginPath();
       smooth(c, r);
       c.stroke();
     }
+    c.restore();
 
     // The playable district in detail.
     const d = this.data;
@@ -326,9 +391,53 @@ export class WorldMap {
           c.fillText(String(e.no), e.x, e.z + 0.5 * s);
         }
       }
+      // Facilities and landmarks: the minimap's badges; names once there is room for them.
+      if (sc > 0.16) {
+        const r0 = Math.min(9, 5 + sc * 5) * s;
+        for (const f of this.pins) {
+          const [bg, fg, glyph] = badgeOf(f.k);
+          c.beginPath();
+          c.arc(f.x, f.z, r0, 0, Math.PI * 2);
+          c.fillStyle = bg;
+          c.fill();
+          c.lineWidth = s;
+          c.strokeStyle = 'rgba(0,0,0,0.5)';
+          c.stroke();
+          c.fillStyle = fg;
+          c.font = `700 ${(glyph.length > 1 ? 0.78 : 1.15) * r0}px Pretendard, sans-serif`;
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText(glyph, f.x, f.z + 0.06 * r0);
+          if (f.k === 'landmark' ? sc > 0.3 : sc > 0.75) {
+            c.font = `${f.k === 'landmark' ? 700 : 500} ${11 * s}px Pretendard, sans-serif`;
+            c.textAlign = 'left';
+            c.lineWidth = 3 * s;
+            c.strokeStyle = 'rgba(20,24,28,0.85)';
+            c.strokeText(f.name, f.x + r0 + 3 * s, f.z);
+            c.fillStyle = f.k === 'landmark' ? '#f6e7c1' : '#dfe4e8';
+            c.fillText(f.name, f.x + r0 + 3 * s, f.z);
+          }
+        }
+        for (const m of this.markets) {
+          c.beginPath();
+          c.arc(m.x, m.z, r0, 0, Math.PI * 2);
+          c.fillStyle = '#14171a';
+          c.fill();
+          c.lineWidth = 1.5 * s;
+          c.strokeStyle = '#d9b36a';
+          c.stroke();
+          c.fillStyle = '#d9b36a';
+          c.font = `800 ${1.05 * r0}px Pretendard, sans-serif`;
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('암', m.x, m.z + 0.06 * r0);
+        }
+      }
     }
 
-    // Area and place names (screen-size text).
+    // Area and place names (screen-size text, world frame).
+    c.save();
+    c.translate(-this.off[0], -this.off[1]);
     c.textBaseline = 'middle';
     if (sc < 0.25 && sc > this.canvas.width / 70000) {
       c.textAlign = 'center';
@@ -345,7 +454,7 @@ export class WorldMap {
     }
     c.textAlign = 'left';
     for (const p of PLACES) {
-      if (p.state === 'open' && sc > 0.05) continue; // the district itself is on screen
+      if (p.here && sc > 0.05) continue; // the district itself is on screen
       const [x, y] = proj(p.lat, p.lon);
       const col = p.state === 'open' ? '#3fbf6f' : p.state === 'next' ? '#f2b84b' : '#8b949c';
       c.beginPath();
@@ -359,8 +468,9 @@ export class WorldMap {
       }
       c.font = `${p.state === 'planned' ? 500 : 700} ${13 * s}px Pretendard, sans-serif`;
       c.fillStyle = p.state === 'planned' ? '#c6ccd2' : '#fff';
-      c.fillText(p.name, x + 10 * s, y);
+      c.fillText(p.state === 'open' && !p.here ? `${p.name} · 눌러서 이동` : p.name, x + 10 * s, y);
     }
+    c.restore();
 
     // Player (fixed screen size at any zoom).
     c.save();
@@ -397,7 +507,8 @@ export class WorldMap {
     this.legend([
       '<b>지도</b> · 확대하면 동네, 축소하면 서울과 수도권 (지형은 단순화, 동네 위치·방위는 실제 기준)',
       '<span style="color:#ff9f1c">▲</span> 현재 위치 · <span style="color:#1fa8d6">●</span> 지하철 출구 · <span style="color:#2f6fe0">━</span> 중앙버스전용차로 · <span style="color:#f2b84b">━</span> 도시고속도로',
-      '<span style="color:#3fbf6f">●</span> 플레이 가능 · <span style="color:#f2b84b">●</span> 다음 지역 · <span style="color:#8b949c">●</span> 계획 · ┄ 서울 경계',
+      '★ 랜드마크 · 警 경찰 · 119 소방 · ✚ 병원 · 校 학교 · <span style="color:#d9b36a">암</span> 찾아낸 암시장',
+      '<span style="color:#3fbf6f">●</span> 플레이 가능(다른 지역은 눌러서 이동) · <span style="color:#f2b84b">●</span> 다음 지역 · <span style="color:#8b949c">●</span> 계획 · ┄ 서울 경계',
     ]);
   }
 

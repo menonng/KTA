@@ -320,10 +320,15 @@ async function boot() {
   };
   const mmData = { buildings: game.minimap_buildings(), roads: game.minimap_roads(), entrances };
   hud.setMinimap(mmData);
+  // The full map is built further down; pins that arrive earlier are handed over there.
+  let wmapRef: WorldMap | null = null;
   // Underground black markets: one door per 동, all leading to the same basement.
   const bm = new BlackMarket(scene, game, findSites(game, mmData.buildings, traffic.lanes, entrances));
   // Only the doors the player has been told of, or has found, are on the map.
-  bm.onKnown = () => hud.setMarkets([...bm.known]);
+  bm.onKnown = () => {
+    hud.setMarkets([...bm.known]);
+    wmapRef?.setMarkets([...bm.known]);
+  };
   hud.setMarkets([]);
   // Police boxes, fire stations, hospitals, schools and the campus, dressed from the real places.
   const fac = new Facilities(game, mmData.buildings);
@@ -332,7 +337,10 @@ async function boot() {
   const lms = new Landmarks(game);
   scene.add(lms.group);
   const pins = { fac: [] as { x: number; z: number; k: string; name: string }[], lm: [] as { x: number; z: number; k: string; name: string }[] };
-  const setPins = () => hud.setFacilities([...pins.fac, ...pins.lm]);
+  const setPins = () => {
+    hud.setFacilities([...pins.fac, ...pins.lm]);
+    wmapRef?.setPins([...pins.fac, ...pins.lm]);
+  };
   void fac.load(here.id).then((list) => {
     pins.fac = list.map((f) => ({ x: f.door.x, z: f.door.z, k: f.k, name: f.name }));
     setPins();
@@ -381,12 +389,33 @@ async function boot() {
   };
   // Full map (M, or click the minimap).
   const wmap = new WorldMap(document.getElementById('hud')!);
-  wmap.setPlaces(manifest.regions.map((r) => ({ name: r.name, lat: r.center[0], lon: r.center[1], state: r.state })));
+  wmap.setPlaces(manifest.regions.map((r) => ({ id: r.id, here: r.id === here.id, name: r.name, lat: r.center[0], lon: r.center[1], state: r.state })));
+  if (here.origin) wmap.setOrigin(here.origin[0], here.origin[1]);
   phone.bind('map', () => {
     phone.toggle(false);
     if (!wmap.open) wmap.toggle(pv[0], pv[2], pv[3]);
   });
   wmap.setData(mmData);
+  wmapRef = wmap;
+  wmap.setPins([...pins.fac, ...pins.lm]);
+  wmap.setMarkets([...bm.known]);
+  // Another open region, clicked twice on the map: save here and load it (money, kit and the
+  // clock come along; the position there starts at its station).
+  let travelAsk = { id: '', at: 0 };
+  wmap.onTravel = (id, name) => {
+    if (play.stars > 0) return wmap.hint('수배 중에는 다른 지역으로 이동할 수 없습니다');
+    if (play.state !== 'play') return;
+    const now = performance.now();
+    if (travelAsk.id !== id || now - travelAsk.at > 5000) {
+      travelAsk = { id, at: now };
+      return wmap.hint(`${name}: 이동하려면 한 번 더 누르세요 (돈·장비·시각은 그대로 가져갑니다)`, 5000);
+    }
+    saveNow();
+    const q = new URLSearchParams(location.search);
+    q.set('map', id);
+    q.delete('fresh');
+    location.search = q.toString();
+  };
   wmap.onToggle = (open) => {
     input.enabled = !open;
     if (open && document.pointerLockElement) document.exitPointerLock();

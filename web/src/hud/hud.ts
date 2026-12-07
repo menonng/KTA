@@ -33,6 +33,11 @@ export interface MinimapData {
   entrances: { x: number; z: number; no: number }[];
 }
 
+/** Map badge of a facility kind: [disc, glyph colour, glyph]. */
+export function badgeOf(k: string): [string, string, string] {
+  return k === 'landmark' ? ['#6b4a1f', '#f6e7c1', '★'] : k === 'hospital' ? ['#f4f2ea', '#1f8a55', '✚'] : k === 'police' ? ['#17366e', '#f4f1e8', '警'] : k === 'fire' ? ['#b02a20', '#fff5e6', '119'] : k === 'university' ? ['#5b2a22', '#f1e2c4', '大'] : ['#3c5a3a', '#eef0e0', '校'];
+}
+
 export class Hud {
   private clock: HTMLElement;
   private day: HTMLElement;
@@ -306,8 +311,7 @@ export class Hud {
       if (dx * dx + dz * dz > 105 * 105) continue;
       const cs = Math.cos(rot), sn = Math.sin(rot);
       const sx = W / 2 + (dx * cs - dz * sn) * scale, sy = W / 2 + (dx * sn + dz * cs) * scale;
-      const [bg, fg, glyph] =
-        f.k === 'landmark' ? ['#6b4a1f', '#f6e7c1', '★'] : f.k === 'hospital' ? ['#f4f2ea', '#1f8a55', '✚'] : f.k === 'police' ? ['#17366e', '#f4f1e8', '警'] : f.k === 'fire' ? ['#b02a20', '#fff5e6', '119'] : f.k === 'university' ? ['#5b2a22', '#f1e2c4', '大'] : ['#3c5a3a', '#eef0e0', '校'];
+      const [bg, fg, glyph] = badgeOf(f.k);
       c.save();
       c.translate(sx, sy);
       c.beginPath();
