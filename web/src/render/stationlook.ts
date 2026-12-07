@@ -29,6 +29,30 @@ const COMMON = /* glsl */ `
   }
 `;
 
+// Light and shade. A hall is not evenly lit: the lamps stand in rows 2.4 m apart, each fitting
+// has aged differently and one in a dozen is out, the light thins between the rows and towards
+// the corners, and whole stretches are dimmer than others. stLit is the share of the full light
+// that reaches a point 'across' metres across the rows, 'along' them, 'up' metres under them;
+// 'pool' is how strongly this hall shows it (0 = even light).
+const LIGHT = /* glsl */ `
+  float stLamp(float row, float i) {
+    float a = stH(vec2(row * 1.37 + 3.1, i * 0.73 + 1.9));
+    // one fitting in a dozen is out: its neighbours still light the floor under it
+    return (0.76 + 0.44 * a) * mix(0.4, 1.0, step(0.085, stH(vec2(i * 1.91 + 5.3, row * 0.61 + 9.7))));
+  }
+  float stLit(float across, float along, float up, float pool, vec2 wp) {
+    vec2 g = vec2(across, along) / 2.4;
+    vec2 i = floor(g), f = fract(g);
+    f = f * f * (3.0 - 2.0 * f);
+    float lamp = mix(mix(stLamp(i.x, i.y), stLamp(i.x + 1.0, i.y), f.x), mix(stLamp(i.x, i.y + 1.0), stLamp(i.x + 1.0, i.y + 1.0), f.x), f.y);
+    float d = abs(fract(across / 2.4 + 0.5) - 0.5) * 2.4;
+    float h2 = max(up, 0.6) * max(up, 0.6);
+    float fall = h2 / (h2 + d * d * 3.2);
+    float zone = 0.72 + 0.5 * stN(wp * 0.057 + 11.0);
+    return mix(1.0, max(lamp * mix(0.58, 1.0, fall) * zone * 1.3, 0.32), pool);
+  }
+`;
+
 /** Light of the ceiling lines as the finishes mirror it (station.ts ceil emissive, toned). */
 const LINE_L = 'vec3(2.1, 2.06, 1.96)';
 
@@ -42,8 +66,23 @@ export interface SurfaceOpts {
   rough?: number;
   /** Floors: how much of the ceiling lights the finish mirrors (polished stone 1, setts near 0). */
   sheen?: number;
+  /** How unevenly the hall's lamps light this finish (1; 0 = even light). */
+  pool?: number;
   /** Floors: shade difference between 60 cm slabs (1; 0 for finishes whose photo has its own joints). */
   slab?: number;
+}
+
+let poolNow = 1;
+/** Finishes made inside `make` take this unevenness of light unless they name their own
+ * (a hall under continuous light lines is evener than one under a bare slab with hanging tubes). */
+export function withPool<T>(pool: number, make: () => T): T {
+  const was = poolNow;
+  poolNow = pool;
+  try {
+    return make();
+  } finally {
+    poolNow = was;
+  }
 }
 
 export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind: 'floor' | 'wall', o: SurfaceOpts = {}): M {
@@ -53,7 +92,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
     return `vec3(${f(c.r)}, ${f(c.g)}, ${f(c.b)})`;
   };
   const VM = f(o.vm ?? 3.2), ROUGH = f(o.rough ?? 0.2);
-  const FR = f(o.rough ?? 0.13), SHEEN = f(o.sheen ?? 1), SLAB = f(o.slab ?? 1);
+  const FR = f(o.rough ?? 0.13), SHEEN = f(o.sheen ?? 1), SLAB = f(o.slab ?? 1), POOL = f(o.pool ?? poolNow);
   const dado = o.dado && o.band ? /* glsl */ `
       float stD = stHas * (1.0 - smoothstep(0.88, 0.9, stV));
       diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(o.dado)} * (0.86 + 0.28 * stN(vStP.xz * 23.0 + vStP.y * 31.0)), stD);
@@ -75,6 +114,12 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
       // faint grey film of trodden dust in the lanes
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333))) * 0.93, 0.25 * stDull);
       float stRough = clamp(mix(${FR}, ${FR} + 0.33, stDull) + (stTile - 0.5) * 0.1 * ${SLAB} + (stFine - 0.5) * 0.06, 0.06, 1.0);
+      {
+        float stAlong = dot(vStP.xz, vec2(-vRef.z, vRef.y));
+        // no lamps overhead (a stair, a shaft): only what spills in
+        float stL = vRef.w > 0.5 ? stLit(vRef.x, stAlong, vRef.w, ${POOL}, vStP.xz) : mix(1.0, 0.55, ${POOL});
+        diffuseColor.rgb *= stL;
+      }
     `;
     const wall = /* glsl */ `
       float stV = vMapUv.y * ${VM}; // metres above the floor (walls with a reference only)
@@ -91,6 +136,11 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
       float stTop = max(0.0, vRef.w - stV);
       diffuseColor.rgb *= mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 0.5, stV)) * mix(0.8, 1.0, smoothstep(0.0, 0.6, stTop)), stHas);
       float stRough = clamp(mix(${ROUGH}, 0.22, stPolish) + 0.5 * stDirt * 4.0 + (stBlot - 0.5) * 0.1, 0.1, 1.0);
+      {
+        float stAlong = dot(vStP.xz, vec2(-vRef.z, vRef.y));
+        float stL = vRef.w > 0.5 ? stLit(vRef.x, stAlong, max(stTop, 0.0) + 0.35, ${POOL}, vStP.xz) : mix(1.0, 0.55, ${POOL});
+        diffuseColor.rgb *= stL;
+      }
     `;
     const reflFloor = /* glsl */ `
       {
@@ -122,12 +172,12 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
       }
     `;
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + COMMON)
+      .replace('#include <common>', '#include <common>\n' + COMMON + LIGHT)
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + (kind === 'floor' ? floor : wall))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = stRough;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (kind === 'floor' ? reflFloor : reflWall));
   };
-  m.customProgramCacheKey = () => `station-${kind}-${VM}-${ROUGH}-${SHEEN}-${SLAB}-${o.dado ?? ''}-${o.band ?? ''}`;
+  m.customProgramCacheKey = () => `station-${kind}-${VM}-${ROUGH}-${SHEEN}-${SLAB}-${POOL}-${o.dado ?? ''}-${o.band ?? ''}`;
   return m;
 }
 

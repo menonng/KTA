@@ -19,13 +19,13 @@ import { furnish, AREX, GJ } from './stationkit';
 import { LINES, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial } from './stationfinish';
-import { contactStripMaterial, contactPadMaterial } from './stationlook';
+import { contactStripMaterial, contactPadMaterial, withPool } from './stationlook';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4, SHOP = 5;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
 /** Transfer passage half width (subway.rs TRANSFER_HALF_W). */
 const TRANSFER_HW = 3.5;
-const Y_CONCOURSE = -5.6, Y_PLATFORM = -11.8, H_PLATFORM = 4.4;
+const Y_CONCOURSE = -5.6, H_PLATFORM = 4.4;
 // Track centre: the car side runs ~0.3 m outside the screen doors, as on the real line.
 const TRACK_OFFSET = 6.85;
 /** Vaulted platform ceilings: half width of the vault, and how far the flat sides hang below its crown. */
@@ -209,13 +209,13 @@ interface Hall { plat: Space; def: StationDef; ln: StationLine; L: LineDef; pair
 export interface Station {
   group: THREE.Group;
   /** Every built station: name, line, where its platform and concourse are. */
-  stops: { name: string; line: number; platform: { x: number; z: number; yaw: number }; concourse: { x: number; z: number; yaw: number } }[];
+  stops: { name: string; line: number; platform: { x: number; z: number; yaw: number; y: number }; concourse: { x: number; z: number; yaw: number } }[];
   /** Ground openings over the street stairs (inside the canopies): cx, cz, cos, sin / hx, hz. */
   holes: Rect[];
   /** Under the canopy (street stair top): the camera may rise above the ground there. */
   openAt(x: number, z: number): boolean;
   /** Platform centre (debug teleport). */
-  platform: { x: number; z: number; yaw: number } | null;
+  platform: { x: number; z: number; yaw: number; y: number } | null;
   concourse: { x: number; z: number; yaw: number } | null;
   update(dt: number, playerUnder: boolean, px?: number, pz?: number): void;
   /** Solid furniture for the core: per box level, top, four corners (Underground::add_boxes). */
@@ -267,7 +267,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const hallAt = (x: number, z: number) => halls[plats.indexOf(nearest(plats, x, z))];
   station.stops = halls.map((h) => {
     const c = concs.find((q) => inRect(q, h.plat.cx, h.plat.cz, 0)) ?? nearest(concs, h.plat.cx, h.plat.cz);
-    return { name: h.def.name, line: h.ln.n, platform: { x: h.plat.cx, z: h.plat.cz, yaw: h.plat.yaw }, concourse: { x: c.cx, z: c.cz, yaw: c.yaw } };
+    return { name: h.def.name, line: h.ln.n, platform: { x: h.plat.cx, z: h.plat.cz, yaw: h.plat.yaw, y: h.plat.y0 }, concourse: { x: c.cx, z: c.cz, yaw: c.yaw } };
   });
   // Shops: each box's units from the lease register (its own line's; lines with no box of their
   // own go to the station's first box), laid along the free hall walls. The bays become spaces of
@@ -296,7 +296,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     readSpaces();
     W = game.under_walls();
   }
-  station.platform = { x: plat.cx, z: plat.cz, yaw: plat.yaw };
+  station.platform = { x: plat.cx, z: plat.cz, yaw: plat.yaw, y: plat.y0 };
   station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw };
   // A solid box in space s's frame: centre (lx, lz), half sizes, top height.
   const solid = (s: Rect, level: number, lx: number, lz: number, hx: number, hz: number, top: number) => {
@@ -319,6 +319,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     wells.push({ cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: 1.15, hz: F[i + 5] / 2 });
   }
   const inWell = (x: number, z: number) => wells.some((w) => inRect(w, x, z, -0.05));
+  /** Floor of the platform a well comes down on (each line lies at its own depth). */
+  const wellPlatY = (w: Rect) => spaces.filter((q) => q.kind === PLATFORM).reduce((m, q) => (Math.hypot(q.cx - w.cx, q.cz - w.cz) < Math.hypot(m.cx - w.cx, m.cz - w.cz) ? q : m)).y0;
 
   // ---------------------------------------------------------------- materials
   const tex = {
@@ -364,7 +366,9 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   };
   // A floor mirrors continuous light lines whole; rows of troffers, a vault or hung tubes less.
   const SHEEN: Record<CeilKind, number> = { slat: 1, orange: 0.8, jade: 0.8, panel: 0.5, cream: 0.5, vault: 0.35, open: 0.4 };
-  const floorOf = (k: FloorKind, platform: boolean, ck: CeilKind) => dynB(`floor|${k}|${platform && k === 'granite'}|${SHEEN[ck]}`, () => floorMaterial(k, platform, SHEEN[ck]), true);
+  // how unevenly each kind of ceiling lights the floor under it (kinds of equal sheen share a value)
+  const POOL: Record<CeilKind, number> = { slat: 0.75, orange: 0.9, jade: 0.9, panel: 1, cream: 1, vault: 0.95, open: 1.3 };
+  const floorOf = (k: FloorKind, platform: boolean, ck: CeilKind) => dynB(`floor|${k}|${platform && k === 'granite'}|${SHEEN[ck]}`, () => withPool(POOL[ck], () => floorMaterial(k, platform, SHEEN[ck])), true);
   const ceilOf = (k: CeilKind) => dynB(`ceil|${k}`, () => ceilMaterial(k));
   const inlayB = () => dynB('inlay', inlayMaterial, true);
   const paintB = (key: string, color: number, rough = 0.45) => dynB(`paint|${key}`, () => detail(new THREE.MeshStandardMaterial({ color, roughness: rough }), { kind: 'plastic', scale: 4, amount: 0.5 }));
@@ -682,7 +686,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // Wells: shaft faces between the platform ceiling and the concourse floor, glass balustrades.
   for (const w of wells) {
     const c = [toWorld(w, -w.hx, -w.hz), toWorld(w, w.hx, -w.hz), toWorld(w, w.hx, w.hz), toWorld(w, -w.hx, w.hz)];
-    const yb = Y_PLATFORM + H_PLATFORM, yt = Y_CONCOURSE;
+    const yb = wellPlatY(w) + H_PLATFORM, yt = Y_CONCOURSE;
     for (let e = 0; e < 4; e++) {
       const a = c[e], b = c[(e + 1) % 4];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -728,18 +732,18 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
           // fixed glass panels either side of the opening (the sliding leaves are subwaytrain.ts')
           for (const e of [-1, 1]) {
             const [gx, gz] = toWorld(s, ex, lz + e * 1.67);
-            B.glass.box(gx, Y_PLATFORM + 1.15, gz, s.yaw, 0.03, 2.3, 1.54);
+            B.glass.box(gx, s.y0 + 1.15, gz, s.yaw, 0.03, 2.3, 1.54);
           }
           void x;
           void z;
           const [px, pz] = toWorld(s, ex, lz - car / 8);
-          B.steel.box(px, Y_PLATFORM + 1.3, pz, s.yaw, 0.12, 2.6, 0.12);
+          B.steel.box(px, s.y0 + 1.3, pz, s.yaw, 0.12, 2.6, 0.12);
           const [dx0, dz0] = toWorld(s, ex, lz - 0.9), [dx1, dz1] = toWorld(s, ex, lz + 0.9);
-          B.steel.box(dx0, Y_PLATFORM + 1.15, dz0, s.yaw, 0.08, 2.3, 0.05);
-          B.steel.box(dx1, Y_PLATFORM + 1.15, dz1, s.yaw, 0.08, 2.3, 0.05);
+          B.steel.box(dx0, s.y0 + 1.15, dz0, s.yaw, 0.08, 2.3, 0.05);
+          B.steel.box(dx1, s.y0 + 1.15, dz1, s.yaw, 0.08, 2.3, 0.05);
           // yellow tactile line in front of the doors
           const [tx, tz] = toWorld(s, ex - side * 0.55, lz);
-          B.tactile.box(tx, Y_PLATFORM + 0.006, tz, s.yaw, 0.3, 0.012, car / 4 - 0.1, 0.6);
+          B.tactile.box(tx, s.y0 + 0.006, tz, s.yaw, 0.3, 0.012, car / 4 - 0.1, 0.6);
         }
       }
       // header band over the doors, full length
@@ -749,39 +753,39 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       // fascia over the doors in the operator's colour for this box; the line's colour as a stripe
       // along it, or (the boxes of the 2010s) as the whole band
       if (hall.look.stripe) {
-        bandOf(hall.look.fascia).box(hx, Y_PLATFORM + 2.9, hz, s.yaw, 0.2, 0.6, len);
-        bandOf(lineCol).box(hx, Y_PLATFORM + 2.68, hz, s.yaw, 0.215, 0.05, len);
+        bandOf(hall.look.fascia).box(hx, s.y0 + 2.9, hz, s.yaw, 0.2, 0.6, len);
+        bandOf(lineCol).box(hx, s.y0 + 2.68, hz, s.yaw, 0.215, 0.05, len);
       } else {
-        bandOf(hall.look.fascia).box(hx, Y_PLATFORM + 2.78, hz, s.yaw, 0.2, 0.36, len);
-        bandOf('#eef0ee').box(hx, Y_PLATFORM + 3.08, hz, s.yaw, 0.2, 0.24, len);
+        bandOf(hall.look.fascia).box(hx, s.y0 + 2.78, hz, s.yaw, 0.2, 0.36, len);
+        bandOf('#eef0ee').box(hx, s.y0 + 3.08, hz, s.yaw, 0.2, 0.24, len);
       }
-      B.slab.box(hx, Y_PLATFORM + 3.75, hz, s.yaw, 0.2, 1.1, len);
+      B.slab.box(hx, s.y0 + 3.75, hz, s.yaw, 0.2, 1.1, len);
       // track bed, rails, tunnel wall and soffit
       const tc = side * TRACK_OFFSET;
       const L2 = len + 60;
       const [bx, bz] = toWorld(s, side * (s.hx + 2.75), 0);
-      B.bed.box(bx, Y_PLATFORM - 1.15, bz, s.yaw, 5.5, 0.1, L2, 3);
+      B.bed.box(bx, s.y0 - 1.15, bz, s.yaw, 5.5, 0.1, L2, 3);
       for (const r of [-0.7175, 0.7175]) {
         const [rx, rz] = toWorld(s, tc + r, 0);
-        B.rail.box(rx, Y_PLATFORM - 0.98, rz, s.yaw, 0.07, 0.15, L2);
+        B.rail.box(rx, s.y0 - 0.98, rz, s.yaw, 0.07, 0.15, L2);
       }
       for (let k = -L2 / 2; k < L2 / 2; k += 0.6) {
         const [sx, sz] = toWorld(s, tc, k);
-        B.bed.box(sx, Y_PLATFORM - 1.07, sz, s.yaw, 2.4, 0.08, 0.24, 3);
+        B.bed.box(sx, s.y0 - 1.07, sz, s.yaw, 2.4, 0.08, 0.24, 3);
       }
       // platform edge face down to the track bed
       const [fx, fz] = toWorld(s, ex + side * 0.15, 0);
-      B.slab.box(fx, Y_PLATFORM - 0.55, fz, s.yaw, 0.3, 1.1, len);
+      B.slab.box(fx, s.y0 - 0.55, fz, s.yaw, 0.3, 1.1, len);
       const [wx, wz] = toWorld(s, side * (s.hx + 5.6), 0);
-      B.tunnel.box(wx, Y_PLATFORM + 1.6, wz, s.yaw, 0.3, 5.6, L2, 3);
+      B.tunnel.box(wx, s.y0 + 1.6, wz, s.yaw, 0.3, 5.6, L2, 3);
       const [cx2, cz2] = toWorld(s, side * (s.hx + 2.8), 0);
-      B.tunnel.box(cx2, Y_PLATFORM + H_PLATFORM + 0.05, cz2, s.yaw, 5.8, 0.1, L2, 3);
+      B.tunnel.box(cx2, s.y0 + H_PLATFORM + 0.05, cz2, s.yaw, 5.8, 0.1, L2, 3);
     }
     // tunnel mouths: black beyond the station box
     for (const end of [-1, 1]) {
       for (const side of [-1, 1]) {
         const [x, z] = toWorld(s, side * (s.hx + 2.75), end * (s.hz + 30));
-        B.void.box(x, Y_PLATFORM + 1.6, z, s.yaw, 5.6, 5.6, 0.1);
+        B.void.box(x, s.y0 + 1.6, z, s.yaw, 5.6, 5.6, 0.1);
       }
     }
     // platform columns every 10 m (clear of the stair zones), station name boards on the doors
@@ -795,17 +799,17 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       const hl = halls[plats.indexOf(s)], pc = hl.look.col;
       for (const sx of [-2.6, 2.6]) {
         const [x, z] = toWorld(s, sx, lz);
-        column(hl, pc, s, x, z, Y_PLATFORM, H_PLATFORM, (Math.round((lz + s.hz) / 10) + (sx > 0 ? 2 : 0)) % 4 === 1);
-        solid(s, 1, sx, lz, colHalf(pc), colHalf(pc), Y_PLATFORM + H_PLATFORM);
+        column(hl, pc, s, x, z, s.y0, H_PLATFORM, (Math.round((lz + s.hz) / 10) + (sx > 0 ? 2 : 0)) % 4 === 1);
+        solid(s, 1, sx, lz, colHalf(pc), colHalf(pc), s.y0 + H_PLATFORM);
         nameCols.push({ hl, s, sx, lz, r: pc.d / 2 });
       }
       // Black granite let into the floor between the columns: a fret, and a guide line along each edge.
       if (hl.look.fret && lz + 10 < s.hz - 4) {
-        for (const sx of [-2.6, 2.6]) fret(s, sx, lz + 5, 1.1, 2.0, Y_PLATFORM + 0.004);
+        for (const sx of [-2.6, 2.6]) fret(s, sx, lz + 5, 1.1, 2.0, s.y0 + 0.004);
       }
     }
     if (halls[plats.indexOf(s)].look.fret) {
-      for (const sx of [-1, 1]) strip(inlayB(), s, sx * 3.95 - 0.08, -s.hz, sx * 3.95 + 0.08, s.hz, Y_PLATFORM + 0.004);
+      for (const sx of [-1, 1]) strip(inlayB(), s, sx * 3.95 - 0.08, -s.hz, sx * 3.95 + 0.08, s.hz, s.y0 + 0.004);
     }
   }
 
@@ -938,7 +942,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     const t = colBoards.get(c.hl) ?? colBoards.set(c.hl, colBoardFor(c.hl)).get(c.hl)!;
     const dir = i % 2 ? 1 : -1;
     const [x, z] = toWorld(c.s, c.sx, c.lz + dir * (c.r + 0.03));
-    signMesh(t, 0.66, 0.93, x, Y_PLATFORM + 1.72, z, c.s.yaw + (dir > 0 ? 0 : Math.PI), false);
+    signMesh(t, 0.66, 0.93, x, c.s.y0 + 1.72, z, c.s.yaw + (dir > 0 ? 0 : Math.PI), false);
   }
   const closedTex = signTex(512, 192, (g, w, h) => {
     g.fillStyle = '#f4f4f2';
@@ -1105,7 +1109,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       for (let lz = -p.hz + 10; lz < p.hz; lz += 20) {
         for (const side of [-1, 1]) {
           const [sx, sz] = toWorld(p, side * (p.hx - 0.12), lz);
-          signMesh(board, 2.4, 0.6, sx, Y_PLATFORM + 3.2, sz, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), false);
+          signMesh(board, 2.4, 0.6, sx, p.y0 + 3.2, sz, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), false);
         }
       }
       void b;
@@ -1177,7 +1181,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     const k = furnish({
       plat: p, conc: c, wells, toWorld,
       stairs: allStairs.filter((st) => nearest(plats, st.cx, st.cz) === p),
-      yPlatform: Y_PLATFORM, hPlatform: H_PLATFORM, yConcourse: Y_CONCOURSE,
+      yPlatform: p.y0, hPlatform: H_PLATFORM, yConcourse: Y_CONCOURSE,
       steel: B.steel, dark: B.dark,
       solid, info: { def: hl.def, ln: hl.ln, L: hl.L, pair: hl.pair },
       colRows: c.hx > 9 ? undefined : [0],
@@ -1186,7 +1190,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     });
     for (const m of k.meshes) hl.group.add(m);
     const livery = hl.pair ? { band: AREX, led: 'A  공항철도' } : hl.ln.n === 2 ? undefined : { band: hl.color, led: `${hl.L.badge}  ${hl.L.dest[1].replace(/행$/, '')}` };
-    const tr = new Trains(p, toWorld, Y_PLATFORM, TRACK_OFFSET, livery);
+    const tr = new Trains(p, toWorld, p.y0, TRACK_OFFSET, livery);
     // every box runs on its own timetable
     tr.t += 37 * pi;
     hl.group.add(tr.group);

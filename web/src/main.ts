@@ -816,7 +816,7 @@ async function boot() {
       const p = stop ? stop[where] : where === 'platform' ? station.platform : station.concourse;
       if (!p) return false;
       const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
-      const ok = game.place_under(p.x + c * dx + s * dz, p.z - s * dx + c * dz, where === 'platform' ? -11.8 : -5.6);
+      const ok = game.place_under(p.x + c * dx + s * dz, p.z - s * dx + c * dz, where === 'platform' ? (p as { y?: number }).y ?? -11.8 : -5.6);
       renderer.shadowMap.needsUpdate = true;
       return ok;
     },
@@ -1319,7 +1319,7 @@ async function boot() {
       env.sun.intensity *= 1 - k;
       env.hemi.color.lerp(UNDER_SKY, k);
       env.hemi.groundColor.lerp(UNDER_GROUND, k);
-      env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 1.5, k);
+      env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 1.28, k);
       scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.45, k);
     }
     if (inside) {

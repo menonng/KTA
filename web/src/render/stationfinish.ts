@@ -415,8 +415,9 @@ export function ceilMaterial(kind: CeilKind): THREE.MeshStandardMaterial {
   if (kind === 'open') return new THREE.MeshStandardMaterial({ map, roughness: 0.9 });
   if (kind === 'vault') return new THREE.MeshStandardMaterial({ map, roughness: 0.35, metalness: 0.3, emissive: new THREE.Color(0.2, 0.21, 0.22) });
   const emissiveMap = ceilTex(kind, true);
+  // the lamps shine down: the ceiling between them only gets what the floor throws back
   return new THREE.MeshStandardMaterial({
-    map, emissiveMap, emissive: new THREE.Color(1.0, 0.98, 0.94), emissiveIntensity: kind === 'panel' || kind === 'cream' ? 2.6 : 2.2,
+    map, color: new THREE.Color(0.6, 0.6, 0.61), emissiveMap, emissive: new THREE.Color(1.0, 0.98, 0.94), emissiveIntensity: kind === 'panel' || kind === 'cream' ? 2.8 : 2.4,
     roughness: kind === 'orange' || kind === 'jade' ? 0.28 : kind === 'panel' ? 0.85 : 0.6, metalness: kind === 'orange' || kind === 'jade' ? 0.35 : kind === 'panel' ? 0 : 0.2,
   });
 }
