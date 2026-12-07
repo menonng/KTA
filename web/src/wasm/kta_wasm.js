@@ -22,6 +22,15 @@ export class Game {
         wasm.game_add_obstacles(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * Shop bays off the concourse walls (see Underground::add_bays); before add_under_boxes.
+     * @param {Float32Array | number[]} b
+     */
+    add_under_bays(b) {
+        const ptr0 = passArrayF32ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_add_under_bays(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Station furniture made solid (see Underground::add_boxes).
      * @param {Float32Array | number[]} b
      */
@@ -160,6 +169,23 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * Name of a station feature (F_STATION's name index).
+     * @param {number} i
+     * @returns {string}
+     */
+    map_name(i) {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.game_map_name(this.__wbg_ptr, i);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
     }
     /**
      * Footprints for the minimap: n, x0, z0, x1, z1, ... per building.

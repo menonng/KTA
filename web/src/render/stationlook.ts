@@ -32,7 +32,30 @@ const COMMON = /* glsl */ `
 /** Light of the ceiling lines as the finishes mirror it (station.ts ceil emissive, toned). */
 const LINE_L = 'vec3(2.1, 2.06, 1.96)';
 
-export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind: 'floor' | 'wall'): M {
+export interface SurfaceOpts {
+  /** Walls: metres of height per unit of the map's v (3.2 for the panel textures; the photo's size otherwise). */
+  vm?: number;
+  /** Walls: paint a polished stone dado up to 0.9 m and a band of the line's colour above it. */
+  dado?: string;
+  band?: string;
+  /** Walls: base roughness of the finish (enamel 0.2). */
+  rough?: number;
+}
+
+export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind: 'floor' | 'wall', o: SurfaceOpts = {}): M {
+  const f = (v: number) => v.toFixed(4);
+  const vec = (hex: string) => {
+    const c = new THREE.Color(hex);
+    return `vec3(${f(c.r)}, ${f(c.g)}, ${f(c.b)})`;
+  };
+  const VM = f(o.vm ?? 3.2), ROUGH = f(o.rough ?? 0.2);
+  const dado = o.dado && o.band ? /* glsl */ `
+      float stD = stHas * (1.0 - smoothstep(0.88, 0.9, stV));
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(o.dado)} * (0.86 + 0.28 * stN(vStP.xz * 23.0 + vStP.y * 31.0)), stD);
+      float stBd = stHas * smoothstep(0.9, 0.905, stV) * (1.0 - smoothstep(0.975, 0.98, stV));
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(o.band)}, stBd);
+      float stPolish = max(stD, stBd);
+  ` : 'float stPolish = 0.0;';
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aRef;\nvarying vec4 vRef;\nvarying vec3 vStP;\nvarying vec3 vStN;')
@@ -49,8 +72,9 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
       float stRough = clamp(mix(0.13, 0.46, stDull) + (stTile - 0.5) * 0.1 + (stFine - 0.5) * 0.06, 0.06, 1.0);
     `;
     const wall = /* glsl */ `
-      float stV = vMapUv.y * 3.2; // metres above the floor (walls with a reference only)
+      float stV = vMapUv.y * ${VM}; // metres above the floor (walls with a reference only)
       float stHas = step(0.5, vRef.w);
+      ${dado}
       float stRun = stN(vec2(vMapUv.x * 46.0, vMapUv.y * 1.3));
       float stBlot = stN(vMapUv * vec2(5.0, 4.0) + 3.0);
       // dust washed down the panels, scuffs along the dado, dirt where the mop stops
@@ -61,7 +85,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
       // contact shade at the floor and under the ceiling
       float stTop = max(0.0, vRef.w - stV);
       diffuseColor.rgb *= mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 0.5, stV)) * mix(0.8, 1.0, smoothstep(0.0, 0.6, stTop)), stHas);
-      float stRough = clamp(0.2 + 0.5 * stDirt * 4.0 + (stBlot - 0.5) * 0.1, 0.1, 1.0);
+      float stRough = clamp(mix(${ROUGH}, 0.22, stPolish) + 0.5 * stDirt * 4.0 + (stBlot - 0.5) * 0.1, 0.1, 1.0);
     `;
     const reflFloor = /* glsl */ `
       {
@@ -81,7 +105,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
         vec3 stV3 = normalize(cameraPosition - vStP);
         vec3 stNn = normalize(vStN) * (gl_FrontFacing ? 1.0 : -1.0);
         vec3 stR = reflect(-stV3, stNn);
-        float stUp = max(0.0, vRef.w - vMapUv.y * 3.2);
+        float stUp = max(0.0, vRef.w - vMapUv.y * ${VM});
         if (vRef.w > 0.5 && stR.y > 0.01 && stUp > 0.0) {
           float t = stUp / stR.y;
           float hit = vRef.x + t * dot(stR.xz, vRef.yz);
@@ -98,7 +122,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = stRough;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (kind === 'floor' ? reflFloor : reflWall));
   };
-  m.customProgramCacheKey = () => 'station-' + kind;
+  m.customProgramCacheKey = () => `station-${kind}-${VM}-${ROUGH}-${o.dado ?? ''}-${o.band ?? ''}`;
   return m;
 }
 

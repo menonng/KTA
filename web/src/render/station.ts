@@ -7,16 +7,20 @@
 // laid out on a 1 m grid in each space so holes (stair and escalator wells through the concourse
 // slab, street stair openings) can be cut cell by cell; wall pieces come from the core's wall list.
 
+import { bayRects, buildShops, planShops, type ShopPoint, type ShopUnit } from './stationshops';
+import type { Walker } from './humans';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ENT, brushedTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
-import { furnish, AREX, GJ, STN } from './stationkit';
+import { furnish, AREX, GJ } from './stationkit';
+import { bmMaterial } from './bmtex';
+import { LINES, stationDef, stationShops, type LineDef, type StationDef, type StationLine, type WallKind } from '../sim/stations';
 import { stationSurface, contactStripMaterial, contactPadMaterial } from './stationlook';
 
-const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
+const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4, SHOP = 5;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
 /** Transfer passage half width (subway.rs TRANSFER_HALF_W). */
 const TRANSFER_HW = 3.5;
@@ -111,6 +115,46 @@ function wallTex(band = LINE2) {
     for (let i = 0; i <= 2; i++) { g.beginPath(); g.moveTo(i * 256, 0); g.lineTo(i * 256, dado); g.stroke(); }
     for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(0, (i * dado) / 4); g.lineTo(512, (i * dado) / 4); g.stroke(); }
   });
+}
+
+/** Small glazed ceramic tiles, 10 cm (texture spans 2.4 m x 3.2 m): the finish of the 1970s–80s lines. */
+function tileWallTex(band: string) {
+  return canvasTex(512, 683, (g) => {
+    const r = rng(31);
+    const H = 683, n = 32, th = H / n, tw = 512 / 24;
+    for (let j = 0; j < n; j++) for (let i = 0; i < 24; i++) {
+      // row 0 is the top; the dado is the bottom 0.9 m (9 rows), two band rows above it
+      const fromFloor = n - 1 - j;
+      const k = 0.94 + r() * 0.1;
+      if (fromFloor < 9) g.fillStyle = `rgb(${118 * k},${112 * k},${104 * k})`;
+      else if (fromFloor < 11 || fromFloor === 24) g.fillStyle = band;
+      else g.fillStyle = `rgb(${232 * k},${226 * k},${208 * k})`;
+      g.fillRect(i * tw, j * th, tw, th);
+      if (fromFloor >= 9 && fromFloor < 11 || fromFloor === 24) {
+        g.fillStyle = `rgba(255,255,255,${0.04 + r() * 0.1})`;
+        g.fillRect(i * tw, j * th, tw, th);
+      }
+      // glaze highlight along the top edge of each tile
+      g.fillStyle = 'rgba(255,255,255,0.16)';
+      g.fillRect(i * tw + 1, j * th + 1, tw - 2, 2);
+    }
+    g.strokeStyle = 'rgba(70,66,60,0.75)';
+    g.lineWidth = 1.5;
+    for (let i = 0; i <= 24; i++) { g.beginPath(); g.moveTo(i * tw, 0); g.lineTo(i * tw, H); g.stroke(); }
+    for (let j = 0; j <= n; j++) { g.beginPath(); g.moveTo(0, j * th); g.lineTo(512, j * th); g.stroke(); }
+  });
+}
+
+/** Wall finish of a station box with its line's band (sim/stations.ts WallKind). */
+function wallMaterial(kind: WallKind, band: string) {
+  if (kind === 'brick') {
+    // red brick over a dark granite dado (the photo spans 0.9 m: twelve courses)
+    return stationSurface(bmMaterial('brick_wall_001', 2.4 / 0.9, 3.2 / 0.9, 0xfff2ea), 'wall', { vm: 0.9, dado: '#4f4b48', band, rough: 0.78 });
+  }
+  if (kind === 'stone') {
+    return stationSurface(bmMaterial('granite_wall', 2.4 / 1.5, 3.2 / 1.5, 0xe9e2d4), 'wall', { vm: 1.5, dado: '#55514d', band, rough: 0.32 });
+  }
+  return stationSurface(new THREE.MeshStandardMaterial({ map: kind === 'tile' ? tileWallTex(band) : wallTex(band), roughness: 0.3 }), 'wall');
 }
 
 /** Ceiling: metal slats across, a continuous light line every 2.4 m (colour + emissive). */
@@ -252,8 +296,13 @@ export class Builder {
   }
 }
 
+/** One station box: its platform, the station and line it serves, its identity colour. */
+interface Hall { plat: Space; def: StationDef; ln: StationLine; L: LineDef; pair: boolean; color: string; group: THREE.Group }
+
 export interface Station {
   group: THREE.Group;
+  /** Every built station: name, line, where its platform and concourse are. */
+  stops: { name: string; line: number; platform: { x: number; z: number; yaw: number }; concourse: { x: number; z: number; yaw: number } }[];
   /** Ground openings over the street stairs (inside the canopies): cx, cz, cos, sin / hx, hz. */
   holes: Rect[];
   /** Under the canopy (street stair top): the camera may rise above the ground there. */
@@ -261,42 +310,85 @@ export interface Station {
   /** Platform centre (debug teleport). */
   platform: { x: number; z: number; yaw: number } | null;
   concourse: { x: number; z: number; yaw: number } | null;
-  update(dt: number, playerUnder: boolean): void;
+  update(dt: number, playerUnder: boolean, px?: number, pz?: number): void;
   /** Solid furniture for the core: per box level, top, four corners (Underground::add_boxes). */
   solids: number[];
   /** Train sounds since the last frame (drained by main). */
   events: TrainEvent[];
+  /** Shops in the halls: counters that sell, the clerks behind them, and the list (debug, docs). */
+  shops: { points: ShopPoint[]; clerks: Walker[]; list: { station: string; trade: string; name: string; x: number; z: number; nx: number; nz: number; w: number; d: number }[] };
   /** Debug: set the train timeline (s). */
   setTrainTime(t: number): void;
 }
 
 export function buildStation(game: Game, scene: THREE.Scene): Station {
-  const S = game.under_spaces();
   const spaces: Space[] = [];
-  for (let i = 0; i < S.length; i += 11) {
-    spaces.push({ kind: S[i], cx: S[i + 1], cz: S[i + 2], yaw: S[i + 3], hx: S[i + 4], hz: S[i + 5], y0: S[i + 6], y1: S[i + 7], clear: S[i + 8], level: S[i + 9], open: S[i + 10] > 0.5 });
-  }
-  const W = game.under_walls();
+  const readSpaces = () => {
+    const S = game.under_spaces();
+    for (let i = spaces.length * 11; i < S.length; i += 11) {
+      spaces.push({ kind: S[i], cx: S[i + 1], cz: S[i + 2], yaw: S[i + 3], hx: S[i + 4], hz: S[i + 5], y0: S[i + 6], y1: S[i + 7], clear: S[i + 8], level: S[i + 9], open: S[i + 10] > 0.5 });
+    }
+  };
+  readSpaces();
+  let W = game.under_walls();
   const F = game.under_features();
   const group = new THREE.Group();
   group.name = 'station';
-  const station: Station = { group, holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {} };
+  const station: Station = { group, stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] } };
   if (!spaces.length) return station;
 
   const plats = spaces.filter((s) => s.kind === PLATFORM);
   const concs = spaces.filter((s) => s.kind === CONCOURSE);
   const plat = plats[0], conc = concs[0];
-  // Line of each platform (F_STATION at its centre): 2, or 31 / 30 for the AREX hall.
-  const lineOf = (s: Rect) => {
-    let best = 2, bd = Infinity;
-    for (let i = 0; i < F.length; i += 7) {
-      if (F[i] !== F_STATION) continue;
-      const d = Math.hypot(F[i + 1] - s.cx, F[i + 3] - s.cz);
-      if (d < bd) { bd = d; best = F[i + 5]; }
-    }
-    return best;
-  };
   const nearest = <T extends Rect>(list: T[], x: number, z: number) => list.reduce((a, b) => (Math.hypot(b.cx - x, b.cz - z) < Math.hypot(a.cx - x, a.cz - z) ? b : a));
+  // Each platform's station (F_STATION nearest its centre): name, line, finish.
+  const feats: { x: number; z: number; line: number; name: number }[] = [];
+  for (let i = 0; i < F.length; i += 7) if (F[i] === F_STATION) feats.push({ x: F[i + 1], z: F[i + 3], line: F[i + 5], name: F[i + 6] });
+  const halls: Hall[] = plats.map((p) => {
+    const f = feats.length ? feats.reduce((a, b) => (Math.hypot(b.x - p.cx, b.z - p.cz) < Math.hypot(a.x - p.cx, a.z - p.cz) ? b : a)) : null;
+    const def = stationDef(f ? game.map_name(f.name) : '');
+    const code = f?.line ?? 2;
+    const rail = code === 30 || code === 31;
+    // The AREX / Gyeongui-Jungang hall of a station both call at: one line per track.
+    const pair = rail && def.lines.some((l) => l.n === 30) && def.lines.some((l) => l.n === 31);
+    const ln = def.lines.find((l) => l.n === code) ?? (rail ? def.lines.find((l) => l.n === 30 || l.n === 31) : undefined) ?? def.lines[0];
+    const L = LINES[ln.n] ?? LINES[2];
+    const g = new THREE.Group();
+    g.name = `hall ${def.name}`;
+    return { plat: p, def, ln, L, pair, color: pair ? AREX : L.color, group: g };
+  });
+  const hallAt = (x: number, z: number) => halls[plats.indexOf(nearest(plats, x, z))];
+  station.stops = halls.map((h) => {
+    const c = concs.find((q) => inRect(q, h.plat.cx, h.plat.cz, 0)) ?? nearest(concs, h.plat.cx, h.plat.cz);
+    return { name: h.def.name, line: h.ln.n, platform: { x: h.plat.cx, z: h.plat.cz, yaw: h.plat.yaw }, concourse: { x: c.cx, z: c.cz, yaw: c.yaw } };
+  });
+  // Shops: each box's units from the lease register (its own line's; lines with no box of their
+  // own go to the station's first box), laid along the free hall walls. The bays become spaces of
+  // the core, which opens the hall walls for them. Boxes of the railway operators, which the
+  // register does not cover, get a composed pair (a convenience store and a snack counter).
+  const shopPlan = planShops(spaces, W, F, halls.map((h) => {
+    const same = halls.filter((o) => o.def.name === h.def.name);
+    const data = stationShops(h.def.name);
+    let list = data.filter(([n]) => n === h.ln.n);
+    if (same[0] === h) list = list.concat(data.filter(([n]) => !same.some((o) => o.ln.n === n)));
+    let seed = 2166136261;
+    for (const ch of h.def.name + h.ln.no) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0;
+    const R = rng(seed);
+    let units: ShopUnit[] = list.map(([, trade, area]) => ({ trade, area }));
+    if (!units.length) units = [{ trade: 'cvs', area: 30 }, { trade: 'food', area: 12 }];
+    // mix the trades along the hall
+    for (let i = units.length - 1; i > 0; i--) {
+      const j = Math.floor(R() * (i + 1));
+      [units[i], units[j]] = [units[j], units[i]];
+    }
+    return { x: h.plat.cx, z: h.plat.cz, seed, units: [{ trade: 'vending', area: 0 }, ...units, { trade: 'locker', area: 0 }] };
+  }), Y_CONCOURSE);
+  const bays = bayRects(shopPlan);
+  if (bays.length) {
+    game.add_under_bays(new Float32Array(bays));
+    readSpaces();
+    W = game.under_walls();
+  }
   station.platform = { x: plat.cx, z: plat.cz, yaw: plat.yaw };
   station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw };
   // A solid box in space s's frame: centre (lx, lz), half sizes, top height.
@@ -325,8 +417,6 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const tex = {
     floor: graniteTex([196, 192, 184], 3),
     plat: graniteTex([182, 180, 176], 5),
-    wall: wallTex(),
-    wallA: wallTex(AREX),
     ceil: ceilingTex(false),
     ceilE: ceilingTex(true),
     bed: concreteTex(70, 11),
@@ -336,8 +426,6 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     // polished granite and enamel panels: mirror the ceiling light lines, wear and grime (stationlook)
     floor: stationSurface(new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.35, metalness: 0 }), 'floor'),
     plat: stationSurface(new THREE.MeshStandardMaterial({ map: tex.plat, roughness: 0.4 }), 'floor'),
-    wall: stationSurface(new THREE.MeshStandardMaterial({ map: tex.wall, roughness: 0.3 }), 'wall'),
-    wallA: stationSurface(new THREE.MeshStandardMaterial({ map: tex.wallA, roughness: 0.3 }), 'wall'),
     ceil: new THREE.MeshStandardMaterial({ map: tex.ceil, emissiveMap: tex.ceilE, emissive: new THREE.Color(1.0, 0.98, 0.94), emissiveIntensity: 2.2, roughness: 0.6, metalness: 0.2 }),
     slab: detail(new THREE.MeshStandardMaterial({ color: 0x9c9fa1, roughness: 0.8 }), { kind: 'concrete', scale: 1.2 }),
     // the track box is unlit in reality: keep it dark behind the screen-door glass
@@ -349,9 +437,6 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     tactile: new THREE.MeshStandardMaterial({ map: tactileTex(), roughness: 0.75 }),
     nosing: new THREE.MeshStandardMaterial({ map: nosingTex(), roughness: 0.8 }),
     glass: new THREE.MeshStandardMaterial({ color: 0xa8c4c0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
-    green: detail(new THREE.MeshStandardMaterial({ color: LINE2, roughness: 0.5 }), { kind: 'paint', scale: 2, amount: 0.6 }),
-    arex: detail(new THREE.MeshStandardMaterial({ color: AREX, roughness: 0.5 }), { kind: 'paint', scale: 2, amount: 0.6 }),
-    gj: detail(new THREE.MeshStandardMaterial({ color: GJ, roughness: 0.5 }), { kind: 'paint', scale: 2, amount: 0.6 }),
     shutter: new THREE.MeshStandardMaterial({ map: shutterTex(), roughness: 0.55, metalness: 0.5 }),
     screen: detail(new THREE.MeshStandardMaterial({ color: 0x0e1a26, emissive: new THREE.Color(0.18, 0.42, 0.75), emissiveIntensity: 1.2, roughness: 0.2 }), { kind: 'plastic', scale: 6, amount: 0.5 }),
     void: new THREE.MeshBasicMaterial({ color: 0x050505 }),
@@ -360,7 +445,20 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     aoPad: contactPadMaterial(0.7, 0.45),
   };
   const B: Record<keyof typeof M, Builder> = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as never;
-  for (const k of ['floor', 'plat', 'wall', 'wallA'] as const) B[k].withRef = true;
+  for (const k of ['floor', 'plat'] as const) B[k].withRef = true;
+  // Finishes that differ by station: wall panels of each box, the lines' colour bands.
+  const dyn = new Map<string, { m: THREE.Material; b: Builder }>();
+  const dynB = (key: string, make: () => THREE.Material, withRef = false) => {
+    let e = dyn.get(key);
+    if (!e) {
+      e = { m: make(), b: new Builder() };
+      e.b.withRef = withRef;
+      dyn.set(key, e);
+    }
+    return e.b;
+  };
+  const wallOf = (h: Hall) => dynB(`wall|${h.def.wall}|${h.color}`, () => wallMaterial(h.def.wall, h.color), true);
+  const bandOf = (color: string) => dynB(`band|${color}`, () => detail(new THREE.MeshStandardMaterial({ color, roughness: 0.5 }), { kind: 'paint', scale: 2, amount: 0.6 }));
   M.ao.side = THREE.DoubleSide;
   M.aoPad.side = THREE.DoubleSide;
 
@@ -397,6 +495,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // ---------------------------------------------------------------- floors and ceilings
   const tile = 2.4;
   for (const s of spaces) {
+    if (s.kind === SHOP) continue; // floor, ceiling and walls of a bay are the shop's own (stationshops.ts)
     const stair = s.kind === EXIT_STAIR || s.kind === PLAT_STAIR;
     const fm = s.kind === PLATFORM ? B.plat : B.floor;
     const lift = s.kind === CORRIDOR ? 0.004 : 0; // overlaps at the concourse mouths
@@ -477,8 +576,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
 
   // ---------------------------------------------------------------- walls
   // Platform long edges are screen doors (drawn below), not walls.
-  // AREX hall finishes carry its blue band; Line 2 (and the transfer passage's Line 2 half) green.
-  const wallFor = (x: number, z: number) => (lineOf(nearest(plats, x, z)) === 2 ? B.wall : B.wallA);
+  // Every box and its passages wear the finish of their station.
+  const wallFor = (x: number, z: number) => wallOf(hallAt(x, z));
   const onPlatEdge = (x: number, z: number) =>
     plats.some((p) => {
       const [lx, lz] = toLocal(p, x, z);
@@ -497,6 +596,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     const nx = -(z1 - z0) / (len || 1), nz = (x1 - x0) / (len || 1);
     const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
     const sides = [spaceAt(mx + nx * 0.3, mz + nz * 0.3, level), spaceAt(mx - nx * 0.3, mz - nz * 0.3, level)];
+    if (sides.some((q) => q?.kind === SHOP)) continue;
     // contact shade on the floor along the wall's foot (flat floors)
     if (Math.abs(f1 - f0) < 0.01) {
       sides.forEach((q, i) => {
@@ -550,7 +650,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
 
   // ---------------------------------------------------------------- platform: screen doors, tracks, tunnel
   for (const s of plats) {
-    const ln = lineOf(s);
+    const hall = halls[plats.indexOf(s)];
     const len = 2 * s.hz;
     for (const side of [-1, 1]) {
       const ex = side * s.hx;
@@ -580,7 +680,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       // header band over the doors, full length
       const [hx, hz] = toWorld(s, ex, 0);
       // AREX hall: AREX on one track, Gyeongui-Jungang on the other
-      (ln === 2 ? B.green : side > 0 ? B.arex : B.gj).box(hx, Y_PLATFORM + 2.75, hz, s.yaw, 0.2, 0.3, len);
+      bandOf(hall.pair ? (side > 0 ? AREX : GJ) : hall.color).box(hx, Y_PLATFORM + 2.75, hz, s.yaw, 0.2, 0.3, len);
       B.slab.box(hx, Y_PLATFORM + 3.6, hz, s.yaw, 0.2, 1.4, len);
       // track bed, rails, tunnel wall and soffit
       const tc = side * TRACK_OFFSET;
@@ -670,16 +770,18 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       signs.push(back);
     }
   };
-  const nameBoardFor = (line: number) => signTex(1024, 256, (g, w, h) => {
+  const nameBoardFor = (hl: Hall) => signTex(1024, 256, (g, w, h) => {
+    const single = !hl.pair;
     g.fillStyle = '#f4f4f2';
     g.fillRect(0, 0, w, h);
     // line badges: 239 (Line 2), or A03 (AREX) and K314 (Gyeongui-Jungang)
-    const badges: [string, string][] = line === 2 ? [[LINE2, STN.refs[0]]] : STN.refs[1] === STN.refs[2] ? [[AREX, STN.refs[1]]] : [[AREX, STN.refs[1]], [GJ, STN.refs[2]]];
+    const no = (n: number) => hl.def.lines.find((l) => l.n === n)?.no ?? '';
+    const badges: [string, string][] = single ? [[hl.color, hl.ln.no]] : [[AREX, no(31)], [GJ, no(30)]];
     badges.forEach(([col, ref], i) => {
       const bx = 110 + i * 150;
       g.fillStyle = col;
       g.beginPath();
-      g.arc(bx, h / 2, line === 2 ? 82 : 66, 0, Math.PI * 2);
+      g.arc(bx, h / 2, single ? 82 : 66, 0, Math.PI * 2);
       g.fill();
       g.fillStyle = '#fff';
       g.font = `bold ${ref.length > 3 ? 46 : 60}px ${FONT}`;
@@ -687,14 +789,14 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       g.textBaseline = 'middle';
       g.fillText(ref, bx, h / 2 + 4);
     });
-    const tx = line === 2 ? 240 : 380;
+    const tx = single ? 240 : 380;
     g.fillStyle = '#1b1c1d';
     g.textAlign = 'left';
-    g.font = `bold ${line === 2 ? 108 : 96}px ${FONT}`;
-    g.fillText(STN.name, tx, h / 2 - 22);
-    g.font = `${line === 2 ? 48 : 40}px ${FONT}`;
+    g.font = `bold ${single ? (hl.def.name.length > 4 ? 96 : 108) : 96}px ${FONT}`;
+    g.fillText(hl.def.name, tx, h / 2 - 22);
+    g.font = `${single ? 48 : 40}px ${FONT}`;
     g.fillStyle = '#4a4c4e';
-    g.fillText(STN.sub, tx + 4, h / 2 + 70);
+    g.fillText(`${hl.def.en}  ${hl.def.hanja}`, tx + 4, h / 2 + 70);
   });
   const closedTex = signTex(512, 192, (g, w, h) => {
     g.fillStyle = '#f4f4f2';
@@ -733,10 +835,13 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
     return exitTex.get(no)!;
   };
-  const wayTexFor = (line: number) => signTex(1024, 192, (g, w, h) => {
+  const wayTexs = new Map<string, THREE.Texture>();
+  const wayTexFor = (hl: Hall) => wayTexs.get(hl.pair ? 'pair' : hl.color + hl.L.badge) ?? wayTexs.set(hl.pair ? 'pair' : hl.color + hl.L.badge, wayTexMake(hl)).get(hl.pair ? 'pair' : hl.color + hl.L.badge)!;
+  const wayTexMake = (hl: Hall) => signTex(1024, 192, (g, w, h) => {
+    const single = !hl.pair;
     g.fillStyle = '#2b2d2f';
     g.fillRect(0, 0, w, h);
-    const badges: [string, string][] = line === 2 ? [[LINE2, '2']] : [[AREX, 'A'], [GJ, '경의']];
+    const badges: [string, string][] = single ? [[hl.color, hl.L.badge]] : [[AREX, 'A'], [GJ, '경의']];
     badges.forEach(([col, t], i) => {
       g.fillStyle = col;
       g.beginPath();
@@ -748,14 +853,14 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       g.textBaseline = 'middle';
       g.fillText(t, 90 + i * 110, h / 2 + 3);
     });
-    const tx = line === 2 ? 180 : 290;
+    const tx = single ? 180 : 290;
     g.fillStyle = '#fff';
     g.textAlign = 'left';
-    g.font = `bold ${line === 2 ? 66 : 54}px ${FONT}`;
+    g.font = `bold ${single ? 66 : 54}px ${FONT}`;
     g.fillText('타는 곳  Platform', tx, h / 2 - 8);
     const ex = Math.max(690, tx + g.measureText('타는 곳  Platform').width + 40);
     g.fillStyle = '#ffd23f';
-    g.font = `bold ${line === 2 ? 48 : 42}px ${FONT}`;
+    g.font = `bold ${single ? 48 : 42}px ${FONT}`;
     g.fillText('나가는 곳  Exit', ex, h / 2 + 4);
   });
   /** Transfer passage boards: where the passage leads, an arrow and the line badges. */
@@ -821,7 +926,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         const [sx, sz] = at(u, 0.36);
         B.screen.box(sx, y + 1.15, sz, yaw, 0.6, 0.45, 0.02);
         const [tx, tz] = at(u, 0.36);
-        B.green.box(tx, y + 1.68, tz, yaw, 0.96, 0.14, 0.02);
+        bandOf(hallAt(x, z).color).box(tx, y + 1.68, tz, yaw, 0.96, 0.14, 0.02);
       }
     } else if (kind === F_EXIT_SIGN) {
       signMesh(exitBoard(Math.round(a)), 1.2, 0.6, x, y, z, yaw);
@@ -853,7 +958,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     } else if (kind === F_STATION) {
       // name boards on the screen-door headers, both sides, every 20 m, facing the platform
       const p = nearest(plats, x, z);
-      const board = nameBoardFor(a === 2 ? 2 : 31);
+      const board = nameBoardFor(halls[plats.indexOf(p)]);
+      void a;
       for (let lz = -p.hz + 10; lz < p.hz; lz += 20) {
         for (const side of [-1, 1]) {
           const [sx, sz] = toWorld(p, side * (p.hx - 0.12), lz);
@@ -879,9 +985,9 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
   };
   for (const c of concs) {
-    const ln = lineOf(nearest(plats, c.cx, c.cz));
-    const t = wayTexFor(ln === 2 ? 2 : 31);
-    const zs = ln === 2 ? [-30, -10, 10, 30] : Array.from({ length: Math.floor((2 * c.hz - 20) / 20) + 1 }, (_, k) => -c.hz + 10 + k * 20);
+    const hl = hallAt(c.cx, c.cz);
+    const t = wayTexFor(hl);
+    const zs = !hl.pair ? [-30, -10, 10, 30] : Array.from({ length: Math.floor((2 * c.hz - 20) / 20) + 1 }, (_, k) => -c.hz + 10 + k * 20);
     for (const lz of zs) {
       const [x, z] = toWorld(c, 0, lz);
       if (gateAt(x, z)) continue;
@@ -891,7 +997,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // Transfer passage: boards every 25 m, each side reading towards the line it leads to.
   {
     const toA = transferTex(true), toL2 = transferTex(false);
-    const l2 = plats.find((p) => lineOf(p) === 2) ?? plat;
+    const l2 = plat;
     for (const c of spaces.filter((q) => q.kind === CORRIDOR && Math.abs(q.hx - TRANSFER_HW) < 0.01)) {
       for (let lz = -c.hz + 8; lz < c.hz - 4; lz += 25) {
         const [x, z] = toWorld(c, 0, lz);
@@ -923,25 +1029,32 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // Adverts, maps, arrival boards, door numbers, benches, bins, stair LED strips (stationkit.ts).
   // One kit and one pair of trains per platform; each stair furnishes with its nearest platform.
   const allStairs = spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR);
-  const kits = plats.map((p) => {
-    const ln = lineOf(p);
+  const kits = plats.map((p, pi) => {
+    const hl = halls[pi];
     const c = concs.find((q) => inRect(q, p.cx, p.cz, 0)) ?? nearest(concs, p.cx, p.cz);
     const k = furnish({
       plat: p, conc: c, wells, toWorld,
       stairs: allStairs.filter((st) => nearest(plats, st.cx, st.cz) === p),
       yPlatform: Y_PLATFORM, hPlatform: H_PLATFORM, yConcourse: Y_CONCOURSE,
       steel: B.steel, dark: B.dark,
-      solid, line: ln,
+      solid, info: { def: hl.def, ln: hl.ln, L: hl.L, pair: hl.pair },
       colRows: c.hx > 9 ? undefined : [0],
       skip: gateAt,
     });
-    for (const m of k.meshes) group.add(m);
-    const tr = new Trains(p, toWorld, Y_PLATFORM, TRACK_OFFSET, ln === 2 ? undefined : { band: AREX, led: 'A  공항철도' });
-    // the two halls run on their own timetables
-    if (ln !== 2) tr.t += 37;
-    group.add(tr.group);
+    for (const m of k.meshes) hl.group.add(m);
+    const livery = hl.pair ? { band: AREX, led: 'A  공항철도' } : hl.ln.n === 2 ? undefined : { band: hl.color, led: `${hl.L.badge}  ${hl.L.dest[1].replace(/행$/, '')}` };
+    const tr = new Trains(p, toWorld, Y_PLATFORM, TRACK_OFFSET, livery);
+    // every box runs on its own timetable
+    tr.t += 37 * pi;
+    hl.group.add(tr.group);
     return { k, tr };
   });
+  // Shops along the hall walls (stationshops.ts).
+  {
+    const set = buildShops(shopPlan, { steel: M.steel, dark: M.dark, glass: M.glass, solid });
+    for (const [hi, list] of set.meshes) for (const m of list) halls[hi].group.add(m);
+    station.shops = { points: set.points, clerks: set.clerks, list: shopPlan.map((q) => ({ station: halls[q.hall].def.name, trade: q.trade, name: q.name, x: q.x, z: q.z, nx: q.nx, nz: q.nz, w: q.w, d: q.d })) };
+  }
   station.setTrainTime = (t) => {
     kits.forEach(({ tr }, i) => {
       tr.t = t + i * 37;
@@ -950,27 +1063,78 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   };
 
   // ---------------------------------------------------------------- meshes
-  for (const k of Object.keys(B) as (keyof typeof M)[]) {
-    const g = B[k].geometry();
-    if (!g) continue;
-    g.computeBoundingSphere();
-    const mesh = new THREE.Mesh(g, M[k]);
-    mesh.matrixAutoUpdate = false;
-    mesh.receiveShadow = false;
-    mesh.castShadow = false;
-    if (k === 'glass') mesh.renderOrder = 3;
-    group.add(mesh);
+  // One mesh per material and station box, so a box far from the player is not drawn at all.
+  // Pieces far from every box (another station's stair behind its shutter) stay in the common
+  // group. Triangles go to the box whose platform centre is nearest.
+  const NEAR = 560, SHOW = 700;
+  const ownerOf = (x: number, z: number) => {
+    let best = -1, bd = NEAR;
+    for (let h = 0; h < plats.length; h++) {
+      const d = Math.hypot(plats[h].cx - x, plats[h].cz - z);
+      if (d < bd) { bd = d; best = h; }
+    }
+    return best;
+  };
+  const split = (src: THREE.BufferGeometry): [number, THREE.BufferGeometry][] => {
+    const g = src.index ? src.toNonIndexed() : src;
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    const nt = pos.count / 3;
+    const own = new Int16Array(nt);
+    const count = new Map<number, number>();
+    for (let t = 0; t < nt; t++) {
+      const o = ownerOf((pos.getX(t * 3) + pos.getX(t * 3 + 1) + pos.getX(t * 3 + 2)) / 3, (pos.getZ(t * 3) + pos.getZ(t * 3 + 1) + pos.getZ(t * 3 + 2)) / 3);
+      own[t] = o;
+      count.set(o, (count.get(o) ?? 0) + 1);
+    }
+    if (count.size === 1) return [[own[0], g]];
+    const out: [number, THREE.BufferGeometry][] = [];
+    for (const [o, n] of count) {
+      const part = new THREE.BufferGeometry();
+      for (const name of Object.keys(g.attributes)) {
+        const a = g.getAttribute(name) as THREE.BufferAttribute;
+        const sz = a.itemSize, from = a.array as Float32Array, to = new Float32Array(n * 3 * sz);
+        let w = 0;
+        for (let t = 0; t < nt; t++) {
+          if (own[t] !== o) continue;
+          to.set(from.subarray(t * 3 * sz, (t + 1) * 3 * sz), w);
+          w += 3 * sz;
+        }
+        part.setAttribute(name, new THREE.BufferAttribute(to, sz));
+      }
+      out.push([o, part]);
+    }
+    return out;
+  };
+  const addMeshes = (src: THREE.BufferGeometry | null, mat: THREE.Material, order = 0) => {
+    if (!src) return;
+    for (const [o, g] of split(src)) {
+      g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.matrixAutoUpdate = false;
+      mesh.receiveShadow = false;
+      mesh.castShadow = false;
+      if (order) mesh.renderOrder = order;
+      (o < 0 ? group : halls[o].group).add(mesh);
+    }
+  };
+  for (const k of Object.keys(B) as (keyof typeof M)[]) addMeshes(B[k].geometry(), M[k], k === 'glass' ? 3 : 0);
+  for (const { m, b } of dyn.values()) addMeshes(b.geometry(), m);
+  for (const s of signs) {
+    const o = ownerOf(s.position.x, s.position.z);
+    (o < 0 ? group : halls[o].group).add(s);
   }
-  for (const s of signs) group.add(s);
+  for (const h of halls) group.add(h.group);
   scene.add(group);
 
   // Ceiling lights are emissive; the hall light itself is a cool-white fill while underground
   // (main.ts dims the sun and sky there). A few point lights would cost every pixel: none.
-  station.update = (dt, under) => {
+  station.update = (dt, under, px, pz) => {
     group.visible = true;
     kits.forEach(({ k, tr }, n) => {
-      // Instance matrices only while the player is down here; the timetable always runs.
-      tr.update(dt, under);
+      const near = px === undefined || pz === undefined || Math.hypot(plats[n].cx - px, plats[n].cz - pz) < SHOW;
+      halls[n].group.visible = near;
+      // Instance matrices only while the player is down in this box; the timetable always runs.
+      tr.update(dt, under && near);
       k.update(dt, tr.arriving);
       for (const e of tr.events) station.events.push({ ...e, x: plats[n].cx, z: plats[n].cz });
       tr.events.length = 0;

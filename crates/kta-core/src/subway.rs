@@ -23,6 +23,10 @@ pub const CORRIDOR: u8 = 1;
 pub const EXIT_STAIR: u8 = 2;
 pub const PLATFORM: u8 = 3;
 pub const PLAT_STAIR: u8 = 4;
+/// A shop bay opening off a concourse wall (added by the game from the station's shop list).
+pub const SHOP: u8 = 5;
+/// Clear height of a shop bay (the hall's wall above the opening carries the shop's sign).
+pub const H_SHOP: f32 = 2.6;
 
 /// Floor levels (m): street 0, concourse, platform.
 pub const Y_CONCOURSE: f32 = -5.6;
@@ -200,8 +204,9 @@ impl Hall {
 }
 
 impl Underground {
-    /// Builds Hongik Univ. station: the Line 2 box nearest the map origin and, when the map
-    /// has one close by, the AREX / Gyeongui-Jungang hall with the transfer passage between.
+    /// Builds the map's stations: the Line 2 box nearest the map origin and, when the map has
+    /// one close by, the AREX / Gyeongui-Jungang hall with the transfer passage between; then
+    /// one box for every other station that street entrances can reach.
     pub fn new(m: &MapData) -> Underground {
         let mut u = Underground::default();
         let Some(st) = m.stations.iter().filter(|s| s.line == 2).min_by(|a, b| (a.x * a.x + a.z * a.z).partial_cmp(&(b.x * b.x + b.z * b.z)).unwrap()) else {
@@ -277,6 +282,53 @@ impl Underground {
             }
             u.features.extend_from_slice(&[F_TRANSFER, m0[0], Y_CONCOURSE, m0[1], 0.0, j[0], j[1]]);
             halls.push(hall);
+        }
+
+        // Every other station of the map gets its own box: one hall per station name (a
+        // transfer station's lines share it), at the node of its oldest line, where at least
+        // two street entrances can reach it and no hall already stands.
+        let mut done: Vec<u16> = vec![st.name];
+        if let Some(a) = ar {
+            done.push(a.name);
+        }
+        const ORDER: [u8; 12] = [2, 1, 4, 3, 5, 6, 7, 8, 9, 0, 30, 31];
+        let rank = |l: u8| ORDER.iter().position(|&o| o == l).unwrap_or(ORDER.len());
+        for cand in &m.stations {
+            if done.contains(&cand.name) {
+                continue;
+            }
+            done.push(cand.name);
+            let nodes: Vec<&crate::data::Station> = m.stations.iter().filter(|s| s.name == cand.name).collect();
+            let p = *nodes.iter().min_by_key(|s| rank(s.line)).unwrap();
+            let pc = [p.x, p.z];
+            if halls.iter().any(|h| h.dist(pc) < 170.0) {
+                continue;
+            }
+            let near = m.entrances.iter().filter(|e| nodes.iter().any(|s| dist2([e.x, e.z], [s.x, s.z]) < 300.0 * 300.0)).count();
+            if near < 2 {
+                continue;
+            }
+            // Track axis: the node's own, else towards the next station of its line, else
+            // another node of the same station.
+            let mut pyaw = p.yaw;
+            if pyaw == 0.0 {
+                let nb = m.stations.iter().filter(|s| s.line == p.line && s.line != 0 && s.name != p.name).min_by(|a, b| dist2([a.x, a.z], pc).partial_cmp(&dist2([b.x, b.z], pc)).unwrap());
+                if let Some(nb) = nb {
+                    pyaw = (nb.x - p.x).atan2(nb.z - p.z);
+                } else if let Some(o) = nodes.iter().find(|s| s.yaw != 0.0) {
+                    pyaw = o.yaw;
+                }
+            }
+            if pyaw.sin() < 0.0 {
+                pyaw += std::f32::consts::PI;
+            }
+            let f = frame(pc, pyaw);
+            u.features.extend_from_slice(&[F_STATION, pc[0], Y_PLATFORM, pc[1], pyaw, p.line as f32, p.name as f32]);
+            u.spaces.push(Space { c: pc, yaw: pyaw, hx: cc_half[0], hz: cc_half[1], y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false });
+            u.platform(&f, PLATFORM_HALF_LEN, cc_half[0]);
+            let w = |x: f32, z: f32| f.world([x, z]);
+            let mouths = vec![w(0.0, -cc_half[1]), w(0.0, cc_half[1]), w(-cc_half[0], -52.0), w(cc_half[0], -52.0), w(-cc_half[0], 52.0), w(cc_half[0], 52.0)];
+            halls.push(Hall { f, hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths });
         }
 
         // Street entrances: stair from the canopy's open end, landing, passage to its hall.
@@ -494,6 +546,17 @@ impl Underground {
         self.grids = [SegGrid::from_segments(&self.segs[0], &self.tops[0], 12.0), SegGrid::from_segments(&self.segs[1], &self.tops[1], 12.0)];
     }
 
+    /// Shop bays off the concourse walls: per bay 5 floats — centre x, z, yaw (local +z points
+    /// into the bay, away from the hall), half width along the wall, half depth. Each becomes a
+    /// space on the concourse floor, so the walls open where a bay meets its hall and close round
+    /// the bay. Call before `add_boxes` (the walls are derived again).
+    pub fn add_bays(&mut self, b: &[f32]) {
+        for q in b.chunks_exact(5) {
+            self.spaces.push(Space { c: [q[0], q[1]], yaw: q[2], hx: q[3], hz: q[4], y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_SHOP, kind: SHOP, level: 0, open_start: false });
+        }
+        self.build_walls();
+    }
+
     /// Solid furniture (columns, benches, bins): per box 10 floats — level (0 concourse,
     /// 1 platform), top height, then four corners x, z in order.
     pub fn add_boxes(&mut self, b: &[f32]) {
@@ -584,6 +647,23 @@ mod tests {
     }
 
     #[test]
+    fn a_shop_bay_opens_off_the_hall_wall() {
+        let mut u = Underground::new(&map());
+        // Hall of the test map: yaw 90 deg, so its long axis runs along world x and the side
+        // walls lie at z = -11 and z = +11. A bay 4 m wide, 3 m deep beyond the z = +11 wall.
+        let p_in = [0.0f32, 12.5];
+        assert!(u.floor(p_in, Y_CONCOURSE).is_none());
+        let before = u.walls.len();
+        u.add_bays(&[0.0, 12.49, 0.0, 2.0, 1.51]);
+        assert!((u.floor(p_in, Y_CONCOURSE).unwrap() - Y_CONCOURSE).abs() < 1e-3);
+        assert!(u.walls.len() > before);
+        // The way in is clear: no wall piece crosses the bay's mouth between hall and bay.
+        let crosses = u.walls.chunks(8).any(|w| w[7] == 0.0 && (w[1] - 11.0).abs() < 0.05 && (w[3] - 11.0).abs() < 0.05 && w[0].min(w[2]) < -0.5 && w[0].max(w[2]) > 0.5);
+        assert!(!crosses);
+        assert!((u.ceiling(p_in, Y_CONCOURSE) - (Y_CONCOURSE + H_SHOP)).abs() < 1e-3);
+    }
+
+    #[test]
     fn stair_leads_down_to_the_concourse() {
         let u = Underground::new(&map());
         // Top of the street stair: just inside the open end.
@@ -633,5 +713,27 @@ mod tests {
         let corner = u.spaces.iter().filter(|s| s.kind == CORRIDOR && (s.hx - TRANSFER_HALF_W).abs() < 1e-3).count();
         assert!(corner >= 2);
         assert!(u.floor(a, Y_CONCOURSE).is_some() && u.floor(b, Y_CONCOURSE).is_some());
+    }
+
+    #[test]
+    fn every_reachable_station_gets_a_hall() {
+        let mut m = map();
+        // A second station 800 m away with two exits (its line unknown, no track axis), a second
+        // node of the same station, and a third station with a single exit.
+        m.stations.push(Station { x: 800.0, z: 100.0, yaw: 0.0, line: 0, name: 5 });
+        m.stations.push(Station { x: 830.0, z: 120.0, yaw: 1.2, line: 4, name: 5 });
+        m.stations.push(Station { x: -900.0, z: 0.0, yaw: 0.4, line: 6, name: 6 });
+        m.entrances.push(Entrance { x: 760.0, z: 160.0, yaw: 0.0, exit_no: 1 });
+        m.entrances.push(Entrance { x: 880.0, z: 60.0, yaw: 3.1, exit_no: 2 });
+        m.entrances.push(Entrance { x: -930.0, z: 30.0, yaw: 0.0, exit_no: 1 });
+        let u = Underground::new(&m);
+        let st: Vec<&[f32]> = u.features.chunks(7).filter(|f| f[0] == F_STATION).collect();
+        assert_eq!(st.len(), 2);
+        // The hall stands at the Line 4 node (known lines before unknown ones), named 5.
+        assert_eq!((st[1][1], st[1][3], st[1][5], st[1][6]), (830.0, 120.0, 4.0, 5.0));
+        assert_eq!(u.floor([830.0, 120.0], Y_PLATFORM), Some(Y_PLATFORM));
+        // Its exits lead in; the lone exit of the third station ends at a shutter.
+        assert_eq!(u.features.chunks(7).filter(|f| f[0] == F_SHUTTER).count(), 1);
+        assert_eq!(u.features.chunks(7).filter(|f| f[0] == F_EXIT_SIGN).count(), 3);
     }
 }

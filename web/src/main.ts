@@ -8,6 +8,7 @@ import { Environment } from './render/environment';
 import { buildWorld, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances } from './render/entrance';
 import { buildStation } from './render/station';
+import type { ShopPoint } from './render/stationshops';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
@@ -364,6 +365,7 @@ async function boot() {
   const cashFx = new CashFx(scene);
   // People using the station: down the stairs, through the gates, on and off the trains.
   const commuters = new Commuters(game.under_spaces());
+  let shopNear: ShopPoint | null = null;
   play.commuters = commuters;
   bm.onMove = (dir, x, z, yaw) => {
     game.spawn(x, z);
@@ -632,6 +634,17 @@ async function boot() {
     } else if (code === 'KeyE' && onFoot) {
       if (play.lootable()) play.loot();
       else if (market.key('KeyE')) audio.event('cash');
+      else if (shopNear) {
+        // A station shop's counter (or a vending machine): pay, eat, feel better.
+        const q = shopNear;
+        if (play.money < q.price) hud.toast(`잔액이 부족합니다 · ${q.item} ₩${q.price.toLocaleString('ko-KR')}`, 2000);
+        else {
+          play.money -= q.price;
+          play.hp = Math.min(100, play.hp + q.heal);
+          audio.event('cash');
+          hud.toast(`${q.name}: ${q.item} ₩${q.price.toLocaleString('ko-KR')} · 체력 +${q.heal}`, 2200);
+        }
+      }
     }
     // G (as in GTA): run off with the goods at a deal, else set off the charges.
     if (code === 'KeyG' && onFoot && market.key('KeyG')) audio.event('snatch');
@@ -779,8 +792,10 @@ async function boot() {
     },
     setView: (yaw: number, pitch: number, dist: number) => Object.assign(input, { yaw, pitch, dist }),
     /** Debug: put the player in the station ('platform' or 'concourse'). */
-    station: (where: 'platform' | 'concourse' = 'platform', dz = 0, dx = 0) => {
-      const p = where === 'platform' ? station.platform : station.concourse;
+    station: (where: 'platform' | 'concourse' = 'platform', dz = 0, dx = 0, name?: string, line?: number) => {
+      const stop = name ? station.stops.find((q) => q.name.replace(/역$/, '') === name.replace(/역$/, '') && (line === undefined || q.line === line)) : undefined;
+      if (name && !stop) return false;
+      const p = stop ? stop[where] : where === 'platform' ? station.platform : station.concourse;
       if (!p) return false;
       const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
       const ok = game.place_under(p.x + c * dx + s * dz, p.z - s * dx + c * dz, where === 'platform' ? -11.8 : -5.6);
@@ -825,7 +840,7 @@ async function boot() {
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
     /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
     placeUnder: (x: number, z: number, y: number) => game.place_under(x, z, y),
-    stationInfo: () => ({ platform: station.platform, concourse: station.concourse, holes: station.holes }),
+    stationInfo: () => ({ platform: station.platform, concourse: station.concourse, holes: station.holes, stops: station.stops, shops: station.shops.list }),
     /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart). */
     stops: () => {
       const a = game.stops();
@@ -1239,7 +1254,7 @@ async function boot() {
     // Down a street stair (still open to the sky) the station's light already takes over: the
     // flight is lit by its own fittings, not left in the night.
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
-    station.update(dt, under);
+    station.update(dt, under, px, pz);
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;
@@ -1267,6 +1282,18 @@ async function boot() {
     station.events.length = 0;
     commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(region, hours, dayType(dayIndex)));
     commuters.update(dt, px, py, pz);
+    // Station shops: the counter the player stands at (E buys).
+    {
+      let best: ShopPoint | null = null, bd = 1.8;
+      if (py < -4.5 && py > -7 && !play.driving) {
+        for (const q of station.shops.points) {
+          const d = Math.hypot(q.x - px, q.z - pz);
+          if (d < bd) (bd = d), (best = q);
+        }
+      }
+      if (best && best !== shopNear) hud.toast(`${best.name} · E: ${best.item} ₩${best.price.toLocaleString('ko-KR')}`, 2600);
+      shopNear = best;
+    }
     underK = inside ? 1 : underK + ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
       const k = underK;
@@ -1323,7 +1350,7 @@ async function boot() {
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
     const drawn = [...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()];
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...play.walkers(), ...market.walkers(), ...bm.walkers(), ...commuters.walkers(px, py, pz)], camera);
+    people.addWalkers(dt, [...play.walkers(), ...market.walkers(), ...bm.walkers(), ...commuters.walkers(px, py, pz), ...(py < -0.3 ? station.shops.clerks.filter((c) => Math.abs(c.x - px) < 70 && Math.abs(c.z - pz) < 70) : [])], camera);
     people.addRiders(dt, riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf), camera);
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);

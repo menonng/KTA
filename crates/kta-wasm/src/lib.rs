@@ -126,6 +126,16 @@ impl Game {
         self.w.under.features.clone()
     }
 
+    /// Name of a station feature (F_STATION's name index).
+    pub fn map_name(&self, i: u32) -> String {
+        self.w.map.name(i as u16).to_string()
+    }
+
+    /// Shop bays off the concourse walls (see Underground::add_bays); before add_under_boxes.
+    pub fn add_under_bays(&mut self, b: &[f32]) {
+        self.w.under.add_bays(b);
+    }
+
     /// Station furniture made solid (see Underground::add_boxes).
     pub fn add_under_boxes(&mut self, b: &[f32]) {
         self.w.under.add_boxes(b);

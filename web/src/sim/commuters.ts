@@ -51,6 +51,11 @@ export class Commuters {
   private links: { a: number; b: number; x: number; z: number }[][] = [];
   private streets: number[] = [];
   private plats: number[] = [];
+  /** Street stairs reachable from each platform, the platforms in use round the player, and where that was decided. */
+  private byPlat = new Map<number, number[]>();
+  private active: number[] = [];
+  private fx = 1e9;
+  private fz = 1e9;
   private wells: Space[] = [];
   private seed = 1;
   /** Target headcount (scaled by the time of day). */
@@ -81,11 +86,27 @@ export class Commuters {
       if (s.kind === PLATFORM) this.plats.push(i);
       if (s.kind === PLAT_STAIR) this.wells.push({ ...s, hx: s.hx + 2.4, hz: s.hz + 0.3 });
     });
-    // Street stairs that lead somewhere (some end at another station's shutter).
-    const reach = this.plats.length ? this.bfs(this.plats[0]) : new Map<number, number>();
-    this.sp.forEach((s, i) => {
-      if (s.kind === EXIT_STAIR && reach.has(i)) this.streets.push(i);
-    });
+    // Street stairs by the platform they lead to (some end at another station's shutter).
+    for (const p of this.plats) {
+      const reach = this.bfs(p);
+      const st: number[] = [];
+      this.sp.forEach((s, i) => {
+        if (s.kind === EXIT_STAIR && reach.has(i)) st.push(i);
+      });
+      this.byPlat.set(p, st);
+    }
+  }
+
+  /** Halls the commuters use: the platforms near (x, z) and the street stairs that reach them. */
+  private focus(x: number, z: number) {
+    if (Math.hypot(x - this.fx, z - this.fz) < 40) return;
+    this.fx = x;
+    this.fz = z;
+    const d = (p: number) => Math.hypot(this.sp[p].cx - x, this.sp[p].cz - z);
+    const near = this.plats.filter((p) => d(p) < 420 && this.byPlat.get(p)!.length);
+    // Nobody is kept walking in a station too far away to be seen or reached soon.
+    this.active = near.length ? near : this.plats.filter((p) => this.byPlat.get(p)!.length && d(p) < 560).sort((a, b) => d(a) - d(b)).slice(0, 1);
+    this.streets = [...new Set(this.active.flatMap((p) => this.byPlat.get(p)!))];
   }
 
   private rnd() {
@@ -175,12 +196,15 @@ export class Commuters {
 
   /** A new commuter: from a street stair down to a platform, or (start) anywhere along such a route. */
   private spawn(px: number, pz: number, py: number, anywhere: boolean) {
-    if (!this.streets.length || !this.plats.length) return;
-    const st = this.streets[Math.floor(this.rnd() * this.streets.length)];
+    if (!this.active.length) return;
+    // Mostly the hall the player is nearest to; the others of an interchange keep some life too.
+    const d = (q: number) => Math.hypot(this.sp[q].cx - px, this.sp[q].cz - pz);
+    const p = this.rnd() < 0.6 ? this.active.reduce((a, b) => (d(b) < d(a) ? b : a)) : this.active[Math.floor(this.rnd() * this.active.length)];
+    const own = this.byPlat.get(p)!;
+    const st = own[Math.floor(this.rnd() * own.length)];
     const [sx, sz] = this.streetTop(st);
     // Never appear in front of the player.
     if (!anywhere && Math.hypot(sx - px, sz - pz) < 25 && py > -7) return;
-    const p = this.plats[Math.floor(this.rnd() * this.plats.length)];
     const [wx, wz, side] = this.waitSpot(p);
     const down = this.rnd() < 0.55;
     const c = this.make(sx, sz, st);
@@ -219,9 +243,10 @@ export class Commuters {
     for (const c of this.list) if (c.goal === 'wait' && c.plat === p && c.side === side && !c.path.length) c.wait = 0.5 + this.rnd() * 3;
     // People get off and head for the street.
     const n = 2 + Math.floor(this.rnd() * 6);
-    for (let k = 0; k < n && this.streets.length && this.list.length < this.target + 12; k++) {
+    const own = this.byPlat.get(p) ?? [];
+    for (let k = 0; k < n && own.length && this.list.length < this.target + 12; k++) {
       const [x0, z0] = this.waitSpot(p, side);
-      const st = this.streets[Math.floor(this.rnd() * this.streets.length)];
+      const st = own[Math.floor(this.rnd() * own.length)];
       const [sx, sz] = this.streetTop(st);
       const c = this.make(x0, z0, p);
       const r = this.route(p, x0, z0, st, sx, sz);
@@ -252,6 +277,9 @@ export class Commuters {
 
   update(dt: number, px: number, py: number, pz: number) {
     if (!this.sp.length) return;
+    this.focus(px, pz);
+    // Those left behind in a station the player walked away from are let go.
+    for (let i = this.list.length - 1; i >= 0; i--) if (Math.hypot(this.list[i].x - px, this.list[i].z - pz) > 620) this.list.splice(i, 1);
     if (this.list.length === 0 && this.target > 0) for (let k = 0; k < this.target; k++) this.spawn(px, pz, py, true);
     if (this.list.length < this.target && this.rnd() < dt * 1.5) this.spawn(px, pz, py, false);
     for (let i = this.list.length - 1; i >= 0; i--) {

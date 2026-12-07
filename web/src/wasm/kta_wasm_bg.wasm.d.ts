@@ -3,6 +3,7 @@
 export const memory: WebAssembly.Memory;
 export const __wbg_game_free: (a: number, b: number) => void;
 export const game_add_obstacles: (a: number, b: number, c: number) => void;
+export const game_add_under_bays: (a: number, b: number, c: number) => void;
 export const game_add_under_boxes: (a: number, b: number, c: number) => void;
 export const game_build_prop_cell: (a: number, b: number, c: number) => [number, number];
 export const game_building_count: (a: number) => number;
@@ -18,6 +19,7 @@ export const game_entrances: (a: number) => [number, number];
 export const game_free_meshes: (a: number) => void;
 export const game_ground_y: (a: number, b: number, c: number) => number;
 export const game_lamps: (a: number) => [number, number];
+export const game_map_name: (a: number, b: number) => [number, number];
 export const game_minimap_buildings: (a: number) => [number, number];
 export const game_minimap_roads: (a: number) => [number, number];
 export const game_new: (a: number, b: number, c: number, d: number) => [number, number, number];

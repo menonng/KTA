@@ -10,6 +10,10 @@ export class Game {
      */
     add_obstacles(b: Float32Array | number[]): void;
     /**
+     * Shop bays off the concourse walls (see Underground::add_bays); before add_under_boxes.
+     */
+    add_under_bays(b: Float32Array | number[]): void;
+    /**
      * Station furniture made solid (see Underground::add_boxes).
      */
     add_under_boxes(b: Float32Array | number[]): void;
@@ -55,6 +59,10 @@ export class Game {
      * Street lamp light pools: x, z.
      */
     lamps(): Float32Array;
+    /**
+     * Name of a station feature (F_STATION's name index).
+     */
+    map_name(i: number): string;
     /**
      * Footprints for the minimap: n, x0, z0, x1, z1, ... per building.
      */
@@ -207,6 +215,7 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_game_free: (a: number, b: number) => void;
     readonly game_add_obstacles: (a: number, b: number, c: number) => void;
+    readonly game_add_under_bays: (a: number, b: number, c: number) => void;
     readonly game_add_under_boxes: (a: number, b: number, c: number) => void;
     readonly game_build_prop_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_building_count: (a: number) => number;
@@ -222,6 +231,7 @@ export interface InitOutput {
     readonly game_free_meshes: (a: number) => void;
     readonly game_ground_y: (a: number, b: number, c: number) => number;
     readonly game_lamps: (a: number) => [number, number];
+    readonly game_map_name: (a: number, b: number) => [number, number];
     readonly game_minimap_buildings: (a: number) => [number, number];
     readonly game_minimap_roads: (a: number) => [number, number];
     readonly game_new: (a: number, b: number, c: number, d: number) => [number, number, number];
