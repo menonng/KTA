@@ -602,6 +602,83 @@ function bannerTex() {
   });
 }
 
+/** Sale posters as hung across the front of the clothes shops: two side by side. */
+function saleTex() {
+  return board(512, 340, (g) => {
+    const draw = (x: number, head: string, sub: string) => {
+      g.fillStyle = '#c9232b';
+      g.fillRect(x, 0, 256, 340);
+      g.strokeStyle = '#f6e9c8';
+      g.lineWidth = 6;
+      g.strokeRect(x + 12, 12, 232, 316);
+      g.fillStyle = '#fff6e0';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `900 64px ${FONT}`;
+      g.fillText(head.slice(0, 2), x + 128, 92);
+      g.fillText(head.slice(2), x + 128, 168);
+      g.font = `700 36px ${FONT}`;
+      g.fillStyle = '#ffe14a';
+      g.fillText(sub, x + 128, 262);
+    };
+    draw(0, '파격세일', '50~70% off');
+    draw(256, '창고정리', '5,000원부터');
+  });
+}
+
+/** Price sheets written by hand with a marker, as stuck on the snack carts: 8 across 4 x 2. */
+function paperTex() {
+  const T = [['떡', '1팩 2,000원', '2팩 3,000원'], ['옛날과자', '1봉지', '3,000원'], ['구운계란', '3개', '2,000원'], ['찹쌀약과', '', '2,000원'], ['쑥콩찰떡', '', '5,000원'], ['누룽지', '', '4,000원'], ['붕어빵', '5개', '3,000원'], ['꽈배기', '3개', '2,000원']];
+  return board(1024, 512, (g) => {
+    T.forEach(([a, b, c], k) => {
+      const x = (k % 4) * 256, y = Math.floor(k / 4) * 256;
+      g.fillStyle = '#f7f5ee';
+      g.fillRect(x + 6, y + 6, 244, 244);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.save();
+      g.translate(x + 128, y + 128);
+      g.rotate(((k * 37) % 7 - 3) * 0.012);
+      g.fillStyle = '#16171a';
+      g.font = `800 ${a.length > 3 ? 54 : 78}px ${FONT}`;
+      g.fillText(a, 0, -66);
+      g.font = `700 40px ${FONT}`;
+      if (b) g.fillText(b, 0, 6);
+      g.fillStyle = '#c4202a';
+      g.font = `800 50px ${FONT}`;
+      g.fillText(c, 0, b ? 72 : 44);
+      g.restore();
+    });
+  });
+}
+
+/** Shoes set out in rows on stepped shelves. */
+function shoesTex(seed: number) {
+  const R = rng(seed);
+  return board(512, 256, (g) => {
+    g.fillStyle = '#ecebe6';
+    g.fillRect(0, 0, 512, 256);
+    const pal = ['#1b1b1d', '#3a2a22', '#6b4a33', '#8a8d92', '#f1efe9', '#7a1f2a', '#23314a', '#c9a27a'];
+    for (let r = 0; r < 4; r++) {
+      const y = r * 64;
+      g.fillStyle = '#cfcdc6';
+      g.fillRect(0, y + 56, 512, 8);
+      for (let x = 6; x < 506; x += 30 + R() * 6) {
+        g.fillStyle = pal[Math.floor(R() * pal.length)];
+        const h = 18 + R() * 16;
+        g.beginPath();
+        g.moveTo(x, y + 56);
+        g.lineTo(x, y + 56 - h);
+        g.quadraticCurveTo(x + 8, y + 56 - h - 4, x + 11, y + 56 - h * 0.55);
+        g.quadraticCurveTo(x + 22, y + 56 - h * 0.4, x + 26, y + 50);
+        g.lineTo(x + 26, y + 56);
+        g.closePath();
+        g.fill();
+      }
+    }
+  });
+}
+
 function menuTex(name: string) {
   const rows = MENU[name] ?? MENU['역전분식'];
   return board(768, 256, (g) => {
@@ -888,6 +965,11 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     table: flatMat(0x8a8378, 0.7),
     carton: m2('wood_planks_grey', 1.2, 0xffffff),
     banner: lit(bannerTex(), 0.25, { roughness: 0.7 }),
+    sale: lit(saleTex(), 0.2, { roughness: 0.8 }),
+    paper: lit(paperTex(), 0.18, { roughness: 0.9 }),
+    shoes: lit(shoesTex(41), 0.3),
+    amber: new THREE.MeshStandardMaterial({ color: 0x241a10, emissive: new THREE.Color(1, 0.72, 0.36), emissiveIntensity: 1.5, roughness: 0.6 }),
+    stainless: new THREE.MeshStandardMaterial({ color: 0xb9bcbd, roughness: 0.32, metalness: 0.85 }),
     crate: flatMat(0x3d5f8a, 0.6),
     steel: ctx.steel, dark: ctx.dark, glass: ctx.glass,
   };
@@ -970,8 +1052,16 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
       face(sign, '-v', 0, -0.145, s.w - 0.12, H + 0.02, s.clear - 0.07);
       for (const e of [-1, 1]) box(M.dark, e * (hw - 0.05), -0.06, H / 2, 0.1, H, 0.12);
       if (s.trade === 'vacant') {
-        box(M.shutter, 0, -0.045, (H - 0.05) / 2, s.w - 0.2, H - 0.05, 0.05);
-        box(M.steel, 0, -0.06, 0.06, s.w - 0.2, 0.12, 0.08);
+        // an empty unit: half of them shuttered, the others glazed and dark, a notice taped to the glass
+        if (hash(s.name + s.w + s.x.toFixed(0)) & 1) {
+          box(M.shutter, 0, -0.045, (H - 0.05) / 2, s.w - 0.2, H - 0.05, 0.05);
+          box(M.steel, 0, -0.06, 0.06, s.w - 0.2, 0.12, 0.08);
+        } else {
+          box(M.fascia, 0, -0.02, (H - 0.05) / 2, s.w - 0.2, H - 0.05, 0.02);
+          box(M.glass, 0, -0.06, (H - 0.05) / 2, s.w - 0.2, H - 0.05, 0.015);
+          for (let k = 0, m = Math.max(2, Math.round(s.w / 1.3)); k <= m; k++) box(M.steel, -hw + 0.1 + ((s.w - 0.2) * k) / m, -0.06, H / 2, 0.06, H, 0.06);
+          box(M.steel, 0, -0.06, 0.05, s.w - 0.2, 0.1, 0.06);
+        }
         face(M.notice, '-v', -hw + 1.1, -0.075, 0.5, 1.15, 1.775);
       } else {
         // let office: frosted glazing, a door with a name plate
@@ -1150,6 +1240,63 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
         }
       }
       sell(0, -0.7);
+      if (food) {
+        const hh = hash(s.name + '|f');
+        const bakery = /빵|와플|만주|호두|토스트|커피|다방/.test(s.name);
+        if (bakery) {
+          // A station bakery as photographed: slatted wood behind the counter, the showcase lit
+          // amber, a table of bagged bread out in front, a trolley of trays, a banner on a stand.
+          face(M.wood, '-v', 0, d - 0.035, s.w - 0.1, 0.9, H, [0, 0, (s.w - 0.1) / 1.6, (H - 0.9) / 1.6]);
+          box(M.amber, 0.35, 0.36, 1.33, s.w - 1.76, 0.015, 0.4);
+          const tw = Math.min(1.8, s.w * 0.45), tu = (hh & 1 ? 1 : -1) * (hw - tw / 2 - 0.2);
+          box(M.counterDark, tu, -0.55, 0.38, tw, 0.76, 0.7);
+          for (let k = 0, n = Math.max(2, Math.round(tw / 0.5)); k < n; k++) {
+            const bu = tu - tw / 2 + (k + 0.5) * (tw / n);
+            box(M.wood, bu, -0.55, 0.8, tw / n - 0.06, 0.09, 0.56);
+            level(hh >>> k & 1 ? M.pastry : M.rolls, bu - tw / n / 2 + 0.05, -0.8, bu + tw / n / 2 - 0.05, -0.3, 0.85, true);
+          }
+          face(M.cards, '-v', tu, -0.905, 0.3, 0.3, 0.6, [0.504, 0.504, 0.746, 0.996]);
+          solid(tu, -0.55, tw, 0.7, 0.86);
+          // tray trolley by the side wall
+          const ru = -Math.sign(tu) * (hw - 0.42);
+          for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(M.stainless, ru + a * 0.24, 1.55 + b * 0.3, 0.85, 0.025, 1.7, 0.025);
+          for (let y = 0.25; y < 1.7; y += 0.16) {
+            box(M.stainless, ru, 1.55, y, 0.46, 0.012, 0.6);
+            if ((hh >>> Math.round(y * 10)) & 1) level(M.pastry, ru - 0.2, 1.28, ru + 0.2, 1.82, y + 0.012, true);
+          }
+          solid(ru, 1.55, 0.5, 0.64, 1.7);
+          const bu2 = -Math.sign(tu) * (hw + 0.5);
+          box(M.dark, bu2, -0.3, 0.02, 0.5, 0.04, 0.3);
+          box(M.dark, bu2, -0.3, 0.85, 0.02, 1.7, 0.02);
+          face(M.banner, '-v', bu2, -0.32, 0.6, 0.12, 1.72, [0, 0, 0.5, 1]);
+          solid(bu2, -0.3, 0.6, 0.3, 1.7);
+        } else {
+          // A snack counter: a steel cart on castors out in front heaped with packs, sheets of
+          // paper with the prices in marker stuck all over it, a glass warmer, a fan.
+          const cw = Math.min(2.6, s.w * 0.6), cu = (hh & 1 ? 1 : -1) * (hw - cw / 2 - 0.15);
+          box(M.stainless, cu, -0.6, 0.5, cw, 0.76, 0.7);
+          box(M.stainless, cu, -0.6, 0.9, cw + 0.06, 0.04, 0.76);
+          for (const a of [-1, 1]) for (const b of [-1, 1]) box(M.dark, cu + a * (cw / 2 - 0.1), -0.6 + b * 0.27, 0.06, 0.07, 0.12, 0.07);
+          const n = Math.max(3, Math.round(cw / 0.45));
+          for (let k = 0; k < n; k++) {
+            const pu = cu - cw / 2 + (k + 0.5) * (cw / n);
+            level(k % 2 ? M.rolls : M.pastry, pu - cw / n / 2 + 0.03, -0.9, pu + cw / n / 2 - 0.03, -0.3, 0.925 + (k % 3) * 0.012, true);
+            const q = (hh >>> k) % 8;
+            const uv: [number, number, number, number] = [(q % 4) / 4, q < 4 ? 0.5 : 0, (q % 4) / 4 + 0.25, q < 4 ? 1 : 0.5];
+            if (k % 2 === 0) face(M.paper, '-v', pu, -0.955, 0.34, 0.42, 0.76, uv);
+            else {
+              box(M.dark, pu, -0.4, 1.12, 0.012, 0.4, 0.012);
+              face(M.paper, '-v', pu, -0.41, 0.3, 1.2, 1.5, uv);
+            }
+          }
+          // warmer and fan
+          const wu = cu - Math.sign(cu || 1) * (cw / 2 - 0.3);
+          box(M.glass, wu, -0.55, 1.12, 0.5, 0.4, 0.4);
+          box(M.amber, wu, -0.55, 0.935, 0.46, 0.02, 0.36);
+          box(M.stainless, wu, -0.55, 1.33, 0.52, 0.03, 0.42);
+          solid(cu, -0.6, cw, 0.76, 0.95);
+        }
+      }
     } else if (s.trade === 'pharmacy') {
       // dispensing counter across the back, medicine shelves behind it
       counter(-0.4, d - 1.5, s.w - 0.9, 0.6, M.white, [-0.2, d - 1.5]);
@@ -1211,6 +1358,40 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
           solid(0, d / 2 - 0.1, 1.3, 0.7, 0.98);
         }
         clerk(hw - 1.1, d - 1.0, '-v');
+        // As photographed: the front wide open, rails wheeled out into the hall, sale posters
+        // hung across the front, more clothes high on the walls. Shoe shops: stepped shelves.
+        const hh = hash(s.name + '|w');
+        const shoesShop = /구두|신발/.test(s.name);
+        for (const e of [-1, 1]) {
+          const ru = e * hw * 0.5, rw = Math.min(1.7, hw - 0.5);
+          if (shoesShop) {
+            for (let t = 0; t < 4; t++) {
+              box(M.white, ru, -0.25 - t * 0.2, 0.2 + t * 0.14, rw, 0.4 + t * 0.28 - (t ? 0.28 * t : 0), 0.2);
+              box(M.white, ru, -0.25 - (3 - t) * 0.2, 0.2 + t * 0.16, rw, 0.03, 0.2);
+            }
+            face(M.shoes, '-v', ru, -0.96, rw, 0.05, 0.95, [0, 0, rw / 2.2, 1]);
+            box(M.white, ru, -0.6, 0.45, rw, 0.9, 0.7);
+            level(M.shoes, ru - rw / 2, -0.95, ru + rw / 2, -0.25, 0.905, true);
+            solid(ru, -0.6, rw, 0.72, 0.95);
+          } else {
+            box(M.steel, ru, -0.6, 1.58, rw, 0.03, 0.03);
+            for (const a of [-1, 1]) {
+              box(M.steel, ru + a * rw / 2, -0.6, 0.8, 0.03, 1.6, 0.03);
+              box(M.steel, ru + a * rw / 2, -0.6, 0.04, 0.04, 0.05, 0.5);
+            }
+            for (let u = ru - rw / 2 + 0.08; u < ru + rw / 2 - 0.05; u += 0.075 + R() * 0.03) {
+              const k = Math.floor(R() * 8), drop = 0.02 + R() * 0.03;
+              face(M.hang, '-u', u, -0.6, 0.46, 1.58 - 1.12 - drop, 1.6 - drop, [k / 8, 0, (k + 1) / 8, 1]);
+            }
+            solid(ru, -0.6, rw, 0.5, 1.6);
+          }
+          const q = ((hh >>> (e + 1)) & 1) * 0.5;
+          box(M.dark, ru, -0.06, H - 0.07, 0.006, 0.14, 0.006);
+          face(M.sale, '-v', ru, -0.07, 0.62, H - 0.96, H - 0.14, [q, 0, q + 0.5, 1]);
+          // clothes shown flat, high on the side walls
+          const n = Math.max(2, Math.floor((d - 0.8) / 0.5));
+          face(M.hang, e > 0 ? '-u' : '+u', e * (hw - 0.03), 0.4 + (n * 0.5) / 2, n * 0.5, 1.72, 2.5, [((hh >>> 3) % 3) / 8, 0, ((hh >>> 3) % 3) / 8 + n / 8, 1]);
+        }
       } else {
         // buckets on tiered stands along one side and the back, a work table on the other side
         sideShelf(M.flowers, -1, 0.3, d - 0.45, 1.75);
