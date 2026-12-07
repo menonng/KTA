@@ -219,45 +219,146 @@ def export(name, split=2.2):
 
 
 # ---------------------------------------------------------------- walls with real window depth
-def facade(L, z0, floors, bay, m, depth=0.3, frame='paint_dark', sill='granite_tile', ends=True):
+def facade(L, z0, floors, bay, m, depth=0.3, frame='paint_dark', sill='granite_tile', ends=True, trim='granite_tile', quoin=None):
     """A wall face along +X from 0 to L, facing -Y, standing `depth` proud of y = 0 (where the
     building's body ends): piers and spandrels in front, glass behind them, so the windows are
     real recesses that take shade. floors: dicts with h (storey height), s (sill height),
-    w (window height), ww (window width), optional m (material), arch (round head), lancet."""
+    w (window height), ww (window width), optional m (material), arch (round head), lancet.
+
+    Every window is built out: a stone surround standing proud of the wall with a keystone (or
+    the ring of an arch), a sill on two brackets, and in the recess a timber frame with its
+    glazing bars and a meeting rail. Stone storeys are laid in courses of blocks; brick walls
+    get stone quoins at the ends."""
     n = max(1, round(L / bay))
     bw = L / n
     z = z0
+    R = _rng(int(L * 13 + z0 * 7) + 3)
+    fr, tr = Bat(frame), Bat(trim or 'granite_tile', 0.02)
+    qn = Bat(quoin or 'granite_tile', 0.025)
     for f in floors:
         fm = f.get('m', m)
         h, s, wh, ww = f['h'], f['s'], f['w'], min(f['ww'], bw - 0.5)
+        stone = fm in ('granite_wall', 'stone_block_wall')
+        cb = Bat(fm, 0.022) if stone else None
+
+        def mass(w_, h_, cx_, cz_):
+            """A piece of wall: one box, or for stone, courses of blocks."""
+            if not stone or h_ < 0.3 or w_ < 0.3:
+                box((w_, depth, h_), (cx_, -depth / 2, cz_), fm, 0)
+                return
+            box((w_, depth - 0.05, h_), (cx_, -depth / 2 + 0.025, cz_), fm, 0)
+            nc = max(1, round(h_ / 0.46))
+            ch = h_ / nc
+            for c in range(nc):
+                x = cx_ - w_ / 2 - (0.45 if c % 2 else 0)
+                while x < cx_ + w_ / 2 - 1e-3:
+                    l_ = 0.9 + 0.5 * R()
+                    a, b = max(x, cx_ - w_ / 2), min(x + l_, cx_ + w_ / 2)
+                    if cx_ + w_ / 2 - b < 0.3:
+                        b = cx_ + w_ / 2
+                    x = b if b >= cx_ + w_ / 2 else x + l_
+                    if b - a < 0.08:
+                        continue
+                    cb.box((b - a - 0.018, 0.08, ch - 0.018), ((a + b) / 2, -depth - 0.012 * R(), cz_ - h_ / 2 + (c + 0.5) * ch), tint=-0.04 - 0.2 * R())
+
         if f.get('blank'):
-            box((L, depth, h), (L / 2, -depth / 2, z + h / 2), fm, 0)
+            mass(L, h, L / 2, z + h / 2)
+            if cb:
+                cb.done()
             z += h
             continue
         if s > 0:
-            box((L, depth, s), (L / 2, -depth / 2, z + s / 2), fm, 0)
+            mass(L, s, L / 2, z + s / 2)
         top = h - s - wh
         if top > 0:
-            box((L, depth, top), (L / 2, -depth / 2, z + h - top / 2), fm, 0)
+            mass(L, top, L / 2, z + h - top / 2)
         box((L, 0.04, wh), (L / 2, -0.02, z + s + wh / 2), 'glass', 0)
         pw = bw - ww
         for i in range(n + 1):
             x = i * bw
             w = pw if 0 < i < n else pw / 2
             cx = x if 0 < i < n else (w / 2 if i == 0 else L - w / 2)
-            box((w, depth, wh), (cx, -depth / 2, z + s + wh / 2), fm, 0)
+            mass(w, wh, cx, z + s + wh / 2)
+        zs, zt_ = z + s, z + s + wh
+        arch, lancet = f.get('arch'), f.get('lancet')
         for i in range(n):
             cx = (i + 0.5) * bw
-            if f.get('arch'):
-                arch_fill(cx, z + s + wh - ww / 2, ww / 2, z + s + wh, -depth, 0, fm)
-            if f.get('lancet'):
-                arch_fill(cx, z + s + wh - ww * 0.9, ww / 2, z + s + wh, -depth, 0, fm, pointed=0.8)
-            box((0.06, 0.06, wh), (cx, -0.07, z + s + wh / 2), frame, 0)
-            if wh > 1.6:
-                box((ww, 0.06, 0.06), (cx, -0.07, z + s + wh * 0.62), frame, 0)
-            if sill:
-                box((ww + 0.24, depth + 0.14, 0.14), (cx, -depth / 2 - 0.07, z + s - 0.02), sill, 0.02)
+            r = ww / 2
+            spring = zt_ - (r if arch else ww * 0.9 if lancet else 0)
+            if arch:
+                arch_fill(cx, spring, r, zt_, -depth, 0, fm)
+            if lancet:
+                arch_fill(cx, spring, r, zt_, -depth, 0, fm, pointed=0.8)
+            # the frame in the recess: jambs, head, sill rail, glazing bars, meeting rail
+            yf = -0.09
+            for e in (-1, 1):
+                fr.box((0.07, 0.07, spring - zs), (cx + e * (r - 0.035), yf, (zs + spring) / 2))
+            fr.box((ww, 0.07, 0.08), (cx, yf, zs + 0.04))
+            cols = 2 if ww < 1.3 else 3 if ww < 2.2 else 4
+            for c in range(1, cols):
+                fr.box((0.035, 0.04, spring - zs), (cx - r + ww * c / cols, yf, (zs + spring) / 2))
+            rows = max(1, round((spring - zs) / 0.62))
+            for q in range(1, rows):
+                thick = 0.07 if q == rows // 2 and rows > 2 else 0.035
+                fr.box((ww, 0.05, thick), (cx, yf, zs + (spring - zs) * q / rows))
+            if arch or lancet:
+                fr.box((ww, 0.07, 0.07), (cx, yf, spring))
+                if arch:
+                    for q in range(1, 4):
+                        a_ = PI * q / 4
+                        fr.beam((cx, yf, spring), (cx + (r - 0.04) * math.cos(a_), yf, spring + (r - 0.04) * math.sin(a_)), 0.035, 0.04)
+                    pts = arc(cx, spring, r - 0.035, 0, PI, 10)
+                    for q in range(10):
+                        fr.beam((pts[q][0], yf, pts[q][1]), (pts[q + 1][0], yf, pts[q + 1][1]), 0.07, 0.07)
+                else:
+                    fr.beam((cx, yf, spring), (cx, yf, spring + ww * 0.85), 0.035, 0.04)
+            else:
+                fr.box((ww, 0.07, 0.07), (cx, yf, zt_ - 0.035))
+            if not trim:
+                continue
+            # the surround, standing 6 cm proud of the wall
+            yo, tw_ = -depth - 0.03, 0.17
+            if lancet:
+                pass
+            elif arch:
+                nv = 9
+                for q in range(nv):
+                    a0, a1 = PI * q / nv + 0.01, PI * (q + 1) / nv - 0.01
+                    o = 0.05 if q == nv // 2 else 0.0
+                    pts = arc(cx, spring, r + tw_ + o, a0, a1, 2) + arc(cx, spring, r, a1, a0, 2)
+                    nn = len(pts)
+                    vs = [(p_[0], yo - 0.045 - o, p_[1]) for p_ in pts] + [(p_[0], yo + 0.06, p_[1]) for p_ in pts]
+                    tr.faces(vs, [tuple(range(nn)), tuple(range(2 * nn - 1, nn - 1, -1))] + [(k, (k + 1) % nn, nn + (k + 1) % nn, nn + k) for k in range(nn)], -0.05 * (q % 2))
+                for e in (-1, 1):
+                    tr.box((tw_, 0.1, spring - zs), (cx + e * (r + tw_ / 2), yo, (zs + spring) / 2))
+                    tr.box((tw_ + 0.06, 0.14, 0.14), (cx + e * (r + tw_ / 2), yo - 0.01, spring), tint=-0.05)
+            else:
+                for e in (-1, 1):
+                    tr.box((tw_, 0.1, wh), (cx + e * (r + tw_ / 2), yo, zs + wh / 2))
+                tr.box((ww + 2 * tw_ + 0.12, 0.14, 0.2), (cx, yo - 0.02, zt_ + 0.1))
+                tr.box((0.26, 0.2, 0.3), (cx, yo - 0.03, zt_ + 0.13), tint=-0.06)
+                tr.box((ww + 2 * tw_ + 0.26, 0.2, 0.07), (cx, yo - 0.04, zt_ + 0.235))
+            if sill and s > 0.3:
+                tr.box((ww + 2 * tw_ + 0.2, depth + 0.2, 0.13), (cx, -depth / 2 - 0.1, zs - 0.03))
+                for e in (-1, 1):
+                    tr.box((0.14, 0.14, 0.2), (cx + e * (r + 0.02), -depth - 0.05, zs - 0.19), tint=-0.08)
+        # quoins: long and short stones up the ends of a brick wall
+        if ends and (quoin or fm.startswith('brick')):
+            k = 0
+            zz = z
+            while zz < z + h - 0.05:
+                hh = min(0.36, z + h - zz)
+                wq = 0.62 if k % 2 == 0 else 0.4
+                for x in (wq / 2, L - wq / 2):
+                    qn.box((wq, 0.08, hh - 0.02), (x, -depth - 0.02, zz + hh / 2), tint=-0.03 - 0.12 * R())
+                zz += hh
+                k += 1
+        if cb:
+            cb.done()
         z += h
+    fr.done()
+    tr.done()
+    qn.done()
     return z
 
 
@@ -291,7 +392,18 @@ def band(poly, z, h, out, m, chamfer=0.03):
             continue
         a = math.atan2(y1 - y0, x1 - x0)
         with Group() as g:
-            box((L + 2 * out, out, h), (L / 2, -out / 2, z + h / 2), m, chamfer)
+            if h >= 0.4 and out >= 0.5:
+                # a cornice: a bed moulding, a row of dentils, the corona, a cap
+                box((L + 2 * out * 0.45, out * 0.45, h * 0.3), (L / 2, -out * 0.225, z + h * 0.15), m, 0.02)
+                dt = Bat(m, 0.0)
+                nd = max(2, int((L + out) / 0.34))
+                for k in range(nd):
+                    dt.box((0.17, 0.16, h * 0.26), (-out * 0.3 + (k + 0.5) * (L + out * 0.6) / nd, -out * 0.45 - 0.08, z + h * 0.43))
+                dt.done()
+                box((L + 2 * out, out, h * 0.3), (L / 2, -out / 2, z + h * 0.71), m, chamfer)
+                box((L + 2 * out + 0.12, out + 0.06, h * 0.14), (L / 2, -out / 2 - 0.03, z + h * 0.93), m, 0.02)
+            else:
+                box((L + 2 * out, out, h), (L / 2, -out / 2, z + h / 2), m, chamfer)
         g.move(a, (x0, y0, 0))
 
 

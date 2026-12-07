@@ -62,8 +62,8 @@ function sizeOf(u: ShopUnit): [number, number] {
 // ------------------------------------------------------------------ names (all invented)
 const NAMES: Record<Trade, [string, string][]> = {
   cvs: [['GG24', 'CONVENIENCE STORE'], ['CUZ', '(Be)cause · 24H'], ['SIX-TEN', 'ALWAYS OPEN']],
-  food: [['역전분식', '김밥 · 어묵 · 떡볶이'], ['빵굽는 승강장', 'BAKERY · COFFEE'], ['호두과자 정거장', '갓 구운 호두과자'], ['커피플랫폼', 'TAKE-OUT COFFEE'], ['토스트 3번칸', 'TOAST · JUICE'], ['만주굽는집', '한 봉지 3,000원'], ['꼬마김밥 환승점', 'GIMBAP TO GO'], ['와플대합실', 'WAFFLE · ICE CREAM'], ['엄마손김밥', '김밥 · 라면 · 우동'], ['옛날호떡 · 어묵', '따끈한 어묵 국물'], ['역전다방', '커피 · 쌍화차 · 토스트'], ['할매토스트', '계란토스트 2,500원']],
-  fashion: [['데일리룩 역점', 'WOMEN · CASUAL'], ['옷걸이 9900', '전 품목 균일가'], ['양말천국', 'SOCKS · INNERWEAR'], ['모자와 스카프', 'HAT · SCARF'], ['에브리웨어', 'EVERYDAY WEAR'], ['루즈핏 상점', 'KNIT · SHIRTS'], ['구두와 가방', 'SHOES · BAGS'], ['출근길 옷장', 'OFFICE LOOK'], ['보세창고 대방출', '티셔츠 5,000원 균일'], ['서울양말', '양말 · 스타킹 · 내의'], ['이모네 옷가게', '바지 · 조끼 · 몸빼'], ['점포정리 SALE', '전 품목 50%']],
+  food: [['역전분식', '김밥 · 어묵 · 떡볶이'], ['빵굽는 승강장', 'BAKERY · COFFEE'], ['호두과자 정거장', '갓 구운 호두과자'], ['커피플랫폼', 'TAKE-OUT COFFEE'], ['토스트 3번칸', 'TOAST · JUICE'], ['만주굽는집', '한 봉지 3,000원'], ['꼬마김밥 환승점', 'GIMBAP TO GO'], ['와플대합실', 'WAFFLE · ICE CREAM'], ['엄마손김밥', '김밥 · 라면 · 우동'], ['옛날호떡 · 어묵', '따끈한 어묵 국물'], ['역전다방', '커피 · 쌍화차 · 토스트'], ['할매토스트', '계란토스트 2,500원'], ['천원빵집', '전 품목 1,000원'], ['과일정거장', '제철 과일 · 컵과일'], ['브레드앤레일', 'DAILY BAKERY'], ['천원의 빵', '카스텔라 · 크림빵'], ['밀밭제과', '매일 굽는 빵']],
+  fashion: [['데일리룩 역점', 'WOMEN · CASUAL'], ['옷걸이 9900', '전 품목 균일가'], ['양말천국', 'SOCKS · INNERWEAR'], ['모자와 스카프', 'HAT · SCARF'], ['에브리웨어', 'EVERYDAY WEAR'], ['루즈핏 상점', 'KNIT · SHIRTS'], ['구두와 가방', 'SHOES · BAGS'], ['출근길 옷장', 'OFFICE LOOK'], ['보세창고 대방출', '티셔츠 5,000원 균일'], ['서울양말', '양말 · 스타킹 · 내의'], ['이모네 옷가게', '바지 · 조끼 · 몸빼'], ['점포정리 SALE', '전 품목 50%'], ['수입의류 할인매장', '구제 · 수입의류'], ['수입의류 창고', '한 벌 9,900원']],
   beauty: [['뷰티스탑', 'COSMETICS'], ['코스메 정거장', 'SKIN CARE · MAKE-UP'], ['립앤네일', 'LIP · NAIL'], ['향기노선', 'PERFUME · BODY'], ['화장품 할인매장', '정품 30~70% 할인'], ['미용재료 백화점', '가발 · 헤어핀 · 네일']],
   flower: [['꽃길 플라워', 'FLOWER · PLANT'], ['역앞 꽃집', '꽃다발 · 화분'], ['플로라 스테이션', 'FLOWER SHOP'], ['역전꽃집', '꽃바구니 · 화환 · 배달']],
   pharmacy: [['한걸음약국', '약 PHARMACY'], ['플랫폼약국', '약 PHARMACY'], ['환승약국', '약 PHARMACY']],
@@ -399,6 +399,8 @@ const board = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void
 type Age = 'new' | 'flex' | 'acryl';
 const ageOf = (s: Shop): Age => {
   if (s.trade === 'cvs' || s.trade === 'pharmacy' || s.trade === 'print' || s.trade === 'mealkit' || s.trade === 'office' || s.trade === 'vacant' || s.trade === 'vending' || s.trade === 'locker') return 'new';
+  if (s.trade === 'food' && /천원|과일|브레드|제과/.test(s.name)) return 'new';
+  if (/수입의류/.test(s.name)) return 'new';
   const h = hash(s.name + '|' + s.trade) % 100;
   return h < 46 ? 'flex' : h < 74 ? 'acryl' : 'new';
 };
@@ -479,7 +481,87 @@ function oldSignTex(s: Shop, age: Age) {
   });
 }
 
+/** How a food unit is fitted out, from its name (each after photographs of that kind of shop). */
+type FoodKind = 'cheap' | 'fruit' | 'cafe' | 'bakery' | 'snack';
+const foodKind = (name: string): FoodKind => (/천원/.test(name) ? 'cheap' : /과일/.test(name) ? 'fruit' : /브레드/.test(name) ? 'cafe' : /빵|제과|와플|만주|호두|토스트|커피|다방/.test(name) ? 'bakery' : 'snack');
+
+/** Signs of the shop kinds that have a look of their own. */
+function kindSignTex(s: Shop, kind: FoodKind) {
+  const W = Math.round(clamp(s.w * 150, 384, 1024)), Hh = 96;
+  return board(W, Hh, (g) => {
+    g.textBaseline = 'middle';
+    if (kind === 'cheap') {
+      // a printed yellow banner tied over the fascia
+      g.fillStyle = '#f6d21c';
+      g.fillRect(0, 0, W, Hh);
+      g.textAlign = 'left';
+      g.fillStyle = '#16335f';
+      const k = Math.min(1, W / 700);
+      g.font = `900 ${Math.round(44 * k)}px ${FONT}`;
+      g.fillText('크림빵 · 카스텔라', 18, Hh / 2 + 2);
+      const w = g.measureText('크림빵 · 카스텔라').width;
+      g.lineJoin = 'round';
+      g.lineWidth = 9;
+      g.strokeStyle = '#ffffff';
+      g.font = `900 ${Math.round(74 * k)}px ${FONT}`;
+      g.strokeText('1,000원', 18 + w + 22, Hh / 2 + 4);
+      g.fillStyle = '#d11a1f';
+      g.fillText('1,000원', 18 + w + 22, Hh / 2 + 4);
+      // eyelets and creases
+      g.fillStyle = 'rgba(60,50,10,0.5)';
+      for (let x = 14; x < W; x += 120) for (const y of [8, Hh - 8]) g.fillRect(x - 3, y - 3, 6, 6);
+      for (let x = 90; x < W; x += 170) {
+        g.fillStyle = 'rgba(120,96,0,0.12)';
+        g.fillRect(x, 0, 5, Hh);
+      }
+    } else if (kind === 'cafe') {
+      // letters standing off a wall of white slats, lit from behind
+      for (let y = 0; y < Hh; y += 12) {
+        g.fillStyle = '#4a4640';
+        g.fillRect(0, y, W, 12);
+        g.fillStyle = y % 24 ? '#f1eee6' : '#f8f6f0';
+        g.fillRect(0, y, W, 9);
+      }
+      g.textAlign = 'center';
+      g.shadowColor = 'rgba(255,236,190,0.95)';
+      g.shadowBlur = 14;
+      g.fillStyle = '#2f2a26';
+      g.font = `800 50px ${FONT}`;
+      g.fillText(s.name, W / 2, Hh / 2 - 12);
+      g.font = `600 19px ${FONT}`;
+      g.fillText(s.sub, W / 2, Hh / 2 + 28);
+    } else {
+      // cut-out lit letters on a dark band, a round mark before them
+      g.fillStyle = '#1b1d1c';
+      g.fillRect(0, 0, W, Hh);
+      g.font = `900 56px ${FONT}`;
+      const w = g.measureText(s.name).width, x0 = W / 2 - w / 2 + 34;
+      g.fillStyle = '#3fae4a';
+      g.beginPath();
+      g.arc(x0 - 50, Hh / 2, 32, 0, 7);
+      g.fill();
+      g.fillStyle = '#f4f6ee';
+      g.font = `800 20px ${FONT}`;
+      g.textAlign = 'center';
+      g.fillText('과일', x0 - 50, Hh / 2 - 9);
+      g.fillText('매일', x0 - 50, Hh / 2 + 13);
+      g.textAlign = 'left';
+      g.font = `900 56px ${FONT}`;
+      g.shadowColor = 'rgba(160,255,120,0.8)';
+      g.shadowBlur = 12;
+      [...s.name].forEach((ch, i) => {
+        g.fillStyle = i % 2 ? '#f2d83a' : '#58c456';
+        g.fillText(ch, x0 + g.measureText(s.name.slice(0, i)).width, Hh / 2 + 2);
+      });
+    }
+  });
+}
+
 function signTex(s: Shop) {
+  if (s.trade === 'food') {
+    const k = foodKind(s.name);
+    if (k === 'cheap' || k === 'fruit' || k === 'cafe') return kindSignTex(s, k);
+  }
   const age = ageOf(s);
   if (age !== 'new') return oldSignTex(s, age);
   const [bg, fg] = (s.trade === 'cvs' ? CVS_SIGN[s.name] : undefined) ?? SIGN[s.trade];
@@ -676,6 +758,339 @@ function shoesTex(seed: number) {
         g.fill();
       }
     }
+  });
+}
+
+/** Bread in clear wrappers heaped on a table, seen from above: loaves, buns, sponge slabs, each with its label. */
+function breadTex(seed: number) {
+  const R = rng(seed);
+  return board(512, 512, (g) => {
+    g.fillStyle = '#b98f58';
+    g.fillRect(0, 0, 512, 512);
+    const crust = ['#c98a3c', '#b8742c', '#d9a654', '#a8642a', '#e2c078', '#8e5524', '#d6b06a', '#e8cf9a'];
+    for (let k = 0; k < 150; k++) {
+      const x = R() * 512, y = R() * 512, w = 44 + R() * 34, h = 30 + R() * 22, a = (R() - 0.5) * 1.6, kind = Math.floor(R() * 3);
+      g.save();
+      g.translate(x, y);
+      g.rotate(a);
+      g.fillStyle = 'rgba(40,24,8,0.3)';
+      g.fillRect(-w / 2 + 3, -h / 2 + 4, w, h);
+      // the wrapper
+      g.fillStyle = 'rgba(238,236,226,0.55)';
+      g.fillRect(-w / 2, -h / 2, w, h);
+      const c = crust[Math.floor(R() * crust.length)];
+      g.fillStyle = c;
+      g.beginPath();
+      if (kind === 0) g.ellipse(0, 0, w * 0.4, h * 0.4, 0, 0, 7);
+      else if (kind === 1) g.rect(-w * 0.4, -h * 0.36, w * 0.8, h * 0.72);
+      else {
+        g.ellipse(-w * 0.2, 0, w * 0.2, h * 0.36, 0, 0, 7);
+        g.ellipse(w * 0.2, 0, w * 0.2, h * 0.36, 0, 0, 7);
+      }
+      g.fill();
+      g.fillStyle = 'rgba(70,36,10,0.35)';
+      if (kind === 1) for (let i = -2; i <= 2; i++) g.fillRect(i * w * 0.14 - 1, -h * 0.34, 2, h * 0.68);
+      else g.fillRect(-w * 0.2, -h * 0.05, w * 0.4, h * 0.1);
+      // glare on the film, the price sticker
+      g.fillStyle = 'rgba(255,255,255,0.5)';
+      g.fillRect(-w * 0.42, -h * 0.42, w * 0.5, 3);
+      g.fillRect(-w * 0.45, -h * 0.3, 3, h * 0.5);
+      if (R() < 0.45) {
+        g.fillStyle = R() < 0.5 ? '#f4f1e6' : '#e8c62a';
+        g.fillRect(w * 0.1, h * 0.1, w * 0.28, h * 0.26);
+        g.fillStyle = '#b01c22';
+        g.fillRect(w * 0.14, h * 0.2, w * 0.2, 3);
+      }
+      g.restore();
+    }
+  });
+}
+
+/** Wooden trays of wrapped bread set at a slope on a counter, each with a white price ticket on its lip. */
+function trayBreadTex(seed: number) {
+  const R = rng(seed);
+  return board(1024, 256, (g) => {
+    g.fillStyle = '#3a2a1c';
+    g.fillRect(0, 0, 1024, 256);
+    const crust = ['#c98a3c', '#b8742c', '#d9a654', '#a8642a', '#e2c078', '#8e5524'];
+    for (let k = 0; k < 6; k++) {
+      const x0 = k * 170.6 + 4, w = 162;
+      g.fillStyle = '#b07a3e';
+      g.fillRect(x0, 4, w, 248);
+      g.fillStyle = '#d2a468';
+      g.fillRect(x0 + 8, 12, w - 16, 204);
+      for (let i = 0; i < w - 16; i += 9) {
+        g.fillStyle = 'rgba(90,56,22,0.12)';
+        g.fillRect(x0 + 8 + i, 12, 2, 204);
+      }
+      const c = crust[Math.floor(R() * crust.length)], round = R() < 0.5;
+      for (let r = 0; r < 3; r++) for (let q = 0; q < 2; q++) {
+        if (R() < 0.15) continue;
+        const cx = x0 + 46 + q * 70 + (R() - 0.5) * 8, cy = 48 + r * 66 + (R() - 0.5) * 8;
+        g.fillStyle = 'rgba(40,24,8,0.3)';
+        g.fillRect(cx - 30, cy - 24, 64, 54);
+        g.fillStyle = 'rgba(240,238,228,0.6)';
+        g.fillRect(cx - 33, cy - 28, 66, 56);
+        g.fillStyle = c;
+        g.beginPath();
+        if (round) g.ellipse(cx, cy, 26, 21, 0, 0, 7);
+        else g.rect(cx - 27, cy - 19, 54, 38);
+        g.fill();
+        g.fillStyle = 'rgba(255,240,200,0.35)';
+        g.beginPath();
+        g.ellipse(cx - 6, cy - 6, 13, 8, 0, 0, 7);
+        g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.55)';
+        g.fillRect(cx - 30, cy - 25, 34, 3);
+      }
+      // ticket on the lip
+      g.fillStyle = '#f6f4ec';
+      g.fillRect(x0 + 44, 214, 76, 38);
+      g.fillStyle = '#26272a';
+      g.fillRect(x0 + 52, 222, 44, 4);
+      g.fillStyle = '#b01c22';
+      g.font = `800 17px ${FONT}`;
+      g.textBaseline = 'middle';
+      g.textAlign = 'center';
+      g.fillText(['1,400', '2,000', '1,800', '2,500', '3,000', '1,500'][Math.floor(R() * 6)], x0 + 82, 240);
+    }
+  });
+}
+
+/** Clothes thrown in a bin: sleeves and legs every way up. */
+function clothHeapTex(seed: number, pal: string[]) {
+  const R = rng(seed);
+  return board(512, 512, (g) => {
+    g.fillStyle = '#2c2a2c';
+    g.fillRect(0, 0, 512, 512);
+    for (let k = 0; k < 170; k++) {
+      const x = R() * 512, y = R() * 512, w = 60 + R() * 80, h = 26 + R() * 44;
+      g.save();
+      g.translate(x, y);
+      g.rotate(R() * 6.3);
+      g.fillStyle = 'rgba(0,0,0,0.3)';
+      g.fillRect(-w / 2 + 3, -h / 2 + 5, w, h);
+      g.fillStyle = pal[Math.floor(R() * pal.length)];
+      g.beginPath();
+      g.moveTo(-w / 2, -h / 2);
+      g.quadraticCurveTo(0, -h / 2 - 8 * R(), w / 2, -h / 2 + 4);
+      g.lineTo(w / 2 - 6 * R(), h / 2);
+      g.quadraticCurveTo(0, h / 2 + 6 * R(), -w / 2 + 5, h / 2 - 3);
+      g.closePath();
+      g.fill();
+      // folds
+      for (let i = 0; i < 3; i++) {
+        g.strokeStyle = i % 2 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.22)';
+        g.lineWidth = 2;
+        g.beginPath();
+        const fx = (R() - 0.5) * w * 0.8;
+        g.moveTo(fx, -h / 2);
+        g.quadraticCurveTo(fx + 10 * (R() - 0.5), 0, fx + 14 * (R() - 0.5), h / 2);
+        g.stroke();
+      }
+      g.restore();
+    }
+  });
+}
+
+/** Fruit set out in round red baskets on a table, a black card with the price chalked on by each kind. */
+function fruitTex(seed: number) {
+  const R = rng(seed);
+  const kinds: [string, string, number][] = [['#f0c232', '#c99a1c', 5], ['#e8a01e', '#b8721a', 5], ['#d8452e', '#9a2416', 5], ['#f2d9a0', '#e79a8a', 4], ['#7aa83a', '#4f7a22', 4], ['#6a2f6e', '#3a1840', 9], ['#f0e0b0', '#d9bf7a', 6], ['#e86a3a', '#b8421c', 5]];
+  return board(1024, 512, (g) => {
+    g.fillStyle = '#4a7a3a';
+    g.fillRect(0, 0, 1024, 512);
+    for (let c = 0; c < 8; c++) {
+      const [a, b, n] = kinds[(c + Math.floor(R() * 3)) % kinds.length];
+      for (let r = 0; r < 4; r++) {
+        const cx = 64 + c * 128 + (R() - 0.5) * 6, cy = 64 + r * 128 + (R() - 0.5) * 6;
+        g.fillStyle = 'rgba(0,0,0,0.3)';
+        g.beginPath();
+        g.ellipse(cx + 4, cy + 6, 58, 58, 0, 0, 7);
+        g.fill();
+        g.fillStyle = '#c8261e';
+        g.beginPath();
+        g.ellipse(cx, cy, 58, 58, 0, 0, 7);
+        g.fill();
+        g.fillStyle = '#8f1712';
+        g.beginPath();
+        g.ellipse(cx, cy, 48, 48, 0, 0, 7);
+        g.fill();
+        for (let i = 0; i < n; i++) {
+          const t = (i / Math.max(1, n - 1)) * 6.283, rr = i === 0 ? 0 : 27, fr = n > 6 ? 15 : 21;
+          const fx = cx + Math.cos(t) * rr, fy = cy + Math.sin(t) * rr;
+          g.fillStyle = b;
+          g.beginPath();
+          g.ellipse(fx + 1, fy + 2, fr, fr, 0, 0, 7);
+          g.fill();
+          g.fillStyle = a;
+          g.beginPath();
+          g.ellipse(fx, fy, fr - 1.5, fr - 1.5, 0, 0, 7);
+          g.fill();
+          g.fillStyle = 'rgba(255,255,255,0.4)';
+          g.beginPath();
+          g.ellipse(fx - fr * 0.3, fy - fr * 0.35, fr * 0.3, fr * 0.2, -0.6, 0, 7);
+          g.fill();
+        }
+      }
+    }
+  });
+}
+
+/** Black cards with the price chalked on, eight to a sheet (4 x 2). */
+function chalkTex() {
+  const T: [string, string][] = [['참외', '10,000'], ['복숭아', '10,000'], ['체리 1팩', '15,000'], ['바나나', '4,000'], ['사과 5개', '10,000'], ['귤 한바구니', '5,000'], ['샤인머스캣', '12,000'], ['컵과일', '3,500']];
+  return board(1024, 512, (g) => {
+    T.forEach(([a, b], k) => {
+      const x = (k % 4) * 256, y = Math.floor(k / 4) * 256;
+      g.fillStyle = '#17181a';
+      g.fillRect(x + 4, y + 4, 248, 248);
+      g.save();
+      g.translate(x + 128, y + 128);
+      g.rotate(((k * 29) % 7 - 3) * 0.014);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#f2f0e6';
+      g.font = `700 ${a.length > 4 ? 46 : 62}px ${FONT}`;
+      g.fillText(a, 0, -52);
+      g.fillStyle = k % 2 ? '#f4e36a' : '#f6f4ea';
+      g.font = `800 72px ${FONT}`;
+      g.fillText(b, 0, 44);
+      g.restore();
+    });
+  });
+}
+
+/** White glazed brick tiles in half bond, grey joints, as on a bakery counter front. */
+function brickTileTex() {
+  const t = canvasTex(256, 256, (g) => {
+    g.fillStyle = '#9a9c9a';
+    g.fillRect(0, 0, 256, 256);
+    for (let r = 0; r < 8; r++) for (let c = -1; c < 4; c++) {
+      const x = c * 64 + (r % 2) * 32, y = r * 32;
+      const k = 236 + ((r * 7 + c * 13) % 5) * 3;
+      g.fillStyle = `rgb(${k},${k},${k - 4})`;
+      g.fillRect(x + 1.5, y + 1.5, 61, 29);
+      g.fillStyle = 'rgba(255,255,255,0.5)';
+      g.fillRect(x + 4, y + 4, 54, 3);
+      g.fillStyle = 'rgba(0,0,0,0.06)';
+      g.fillRect(x + 2, y + 25, 60, 5);
+    }
+  });
+  return t;
+}
+
+/** Horizontal white slats with the shadow gap between, cladding a shop's fascia. */
+function slatTex() {
+  return canvasTex(64, 256, (g) => {
+    for (let r = 0; r < 8; r++) {
+      const y = r * 32;
+      g.fillStyle = '#4a4640';
+      g.fillRect(0, y, 64, 32);
+      const gr = g.createLinearGradient(0, y, 0, y + 24);
+      gr.addColorStop(0, '#fbfaf6');
+      gr.addColorStop(0.7, '#e9e6de');
+      gr.addColorStop(1, '#c9c5bb');
+      g.fillStyle = gr;
+      g.fillRect(0, y, 64, 24);
+    }
+  });
+}
+
+/** The yellow printed banners of a 1,000-won bread stall: the table skirts (upper half) and a standing notice (lower half). */
+function cheapTex() {
+  return board(1024, 512, (g) => {
+    g.fillStyle = '#f6d21c';
+    g.fillRect(0, 0, 1024, 512);
+    g.textBaseline = 'middle';
+    const skirt = (x: number, a: string, b: string) => {
+      g.textAlign = 'left';
+      g.fillStyle = '#16335f';
+      g.font = `900 84px ${FONT}`;
+      g.fillText(a, x + 22, 128);
+      const w = g.measureText(a).width;
+      g.lineJoin = 'round';
+      g.lineWidth = 12;
+      g.strokeStyle = '#ffffff';
+      g.font = `900 132px ${FONT}`;
+      g.strokeText(b, x + 40 + w, 132);
+      g.fillStyle = '#d11a1f';
+      g.fillText(b, x + 40 + w, 132);
+    };
+    skirt(0, '오늘 구운 빵', '전부 다');
+    g.fillStyle = '#d11a1f';
+    g.fillRect(0, 250, 1024, 12);
+    // lower half: two panels
+    g.textAlign = 'center';
+    g.fillStyle = '#d11a1f';
+    g.fillRect(0, 262, 512, 250);
+    g.fillStyle = '#fff6c8';
+    g.font = `900 170px ${FONT}`;
+    g.fillText('1,000', 230, 392);
+    g.font = `900 70px ${FONT}`;
+    g.fillText('원', 462, 420);
+    g.fillStyle = '#16335f';
+    g.font = `900 84px ${FONT}`;
+    g.fillText('치즈·호두·크림', 768, 340);
+    g.fillStyle = '#d11a1f';
+    g.fillText('카스텔라', 768, 440);
+  });
+}
+
+/** A tall standing banner of a discount clothes shop: yellow ground, two words to a line. */
+function tallBannerTex() {
+  return board(256, 768, (g) => {
+    g.fillStyle = '#f4cf1a';
+    g.fillRect(0, 0, 256, 768);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `900 112px ${FONT}`;
+    ['수입', '의류', '할인', '매장'].forEach((t, i) => {
+      g.fillStyle = i < 2 ? '#1c3f9a' : '#d11a1f';
+      g.fillText(t, 128, 110 + i * 182);
+    });
+  });
+}
+
+/** Pale oak boards (1.2 m square): shop floors, furniture, trays. */
+function oakTex() {
+  const R = rng(61);
+  return canvasTex(512, 512, (g) => {
+    for (let b = 0; b < 8; b++) {
+      const k = R();
+      g.fillStyle = `rgb(${Math.round(196 + k * 26)},${Math.round(158 + k * 24)},${Math.round(108 + k * 22)})`;
+      g.fillRect(b * 64, 0, 64, 512);
+      for (let i = 0; i < 26; i++) {
+        g.fillStyle = `rgba(${R() < 0.5 ? '110,74,36' : '236,208,160'},${(0.05 + R() * 0.1).toFixed(3)})`;
+        g.fillRect(b * 64 + R() * 62, 0, 1 + R() * 2, 512);
+      }
+      g.fillStyle = 'rgba(70,44,20,0.5)';
+      g.fillRect(b * 64, 0, 1.5, 512);
+      const y = R() * 512;
+      g.fillRect(b * 64, y, 64, 1.5);
+    }
+  });
+}
+
+/** Corrugated cardboard: a carton's side with its tape and a printed mark (0.5 m). */
+function cardboardTex() {
+  const R = rng(62);
+  return canvasTex(256, 256, (g) => {
+    g.fillStyle = '#b98d5a';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 300; i++) {
+      g.fillStyle = `rgba(${R() < 0.5 ? '90,62,30' : '226,190,140'},${(0.03 + R() * 0.06).toFixed(3)})`;
+      g.fillRect(R() * 256, R() * 256, 20 + R() * 60, 1.5);
+    }
+    g.fillStyle = 'rgba(214,190,140,0.75)';
+    g.fillRect(0, 112, 256, 30);
+    g.strokeStyle = 'rgba(60,40,20,0.55)';
+    g.lineWidth = 3;
+    g.strokeRect(1.5, 1.5, 253, 253);
+    g.fillStyle = 'rgba(120,40,30,0.6)';
+    g.fillRect(28, 176, 70, 44);
+    g.fillStyle = 'rgba(50,40,30,0.55)';
+    for (let k = 0; k < 3; k++) g.fillRect(120, 180 + k * 15, 100 - k * 22, 6);
   });
 }
 
@@ -971,13 +1386,31 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     amber: new THREE.MeshStandardMaterial({ color: 0x241a10, emissive: new THREE.Color(1, 0.72, 0.36), emissiveIntensity: 1.5, roughness: 0.6 }),
     stainless: new THREE.MeshStandardMaterial({ color: 0xb9bcbd, roughness: 0.32, metalness: 0.85 }),
     crate: flatMat(0x3d5f8a, 0.6),
+    bread: lit(breadTex(51), 0.22, { roughness: 0.55 }),
+    trayBread: lit(trayBreadTex(52), 0.25, { roughness: 0.6 }),
+    heap: lit(clothHeapTex(53, cloth), 0.15, { roughness: 0.95 }),
+    fruit: lit(fruitTex(54), 0.3, { roughness: 0.6 }),
+    chalk: lit(chalkTex(), 0.12, { roughness: 0.9 }),
+    brickTile: new THREE.MeshStandardMaterial({ map: (() => { const t = brickTileTex(); t.repeat.set(1 / 0.6, 1 / 0.6); return t; })(), roughness: 0.25, side: THREE.DoubleSide }),
+    slat: new THREE.MeshStandardMaterial({ map: (() => { const t = slatTex(); t.repeat.set(1, 1 / 0.72); return t; })(), roughness: 0.6, side: THREE.DoubleSide }),
+    cheap: lit(cheapTex(), 0.3, { roughness: 0.75 }),
+    tall: lit(tallBannerTex(), 0.25, { roughness: 0.75 }),
+    plasterOrange: m2('plastered_wall_04', 2.2, 0xe98a3a),
+    lamp: new THREE.MeshStandardMaterial({ color: 0xfff4dc, emissive: new THREE.Color(1, 0.9, 0.72), emissiveIntensity: 3.2, roughness: 0.5 }),
+    cage: flatMat(0x2f5fa8, 0.45, { metalness: 0.5 }),
+    sack: flatMat(0xdedcd4, 0.8),
     steel: ctx.steel, dark: ctx.dark, glass: ctx.glass,
   };
   // The plank photo is a dark weathered grey: lift it to a pale oak.
-  M.wood.color.setRGB(2.5, 2.15, 1.75);
+  for (const [m, t, size] of [[M.wood, oakTex(), 1.2], [M.carton, cardboardTex(), 0.5]] as [THREE.MeshStandardMaterial, THREE.Texture, number][]) {
+    t.repeat.set(1 / size, 1 / size);
+    m.map = t;
+    m.normalMap = m.roughnessMap = m.aoMap = null;
+    m.roughness = 0.75;
+    m.color.setRGB(1, 1, 1);
+  }
   M.tile.color.setRGB(1.7, 1.66, 1.58);
   M.plasterDark.color.setRGB(0.5, 0.56, 0.5);
-  M.carton.color.setRGB(2.3, 1.75, 1.2);
   const cache = new Map<string, THREE.Material>();
   const once = (key: string, make: () => THREE.Material) => cache.get(key) ?? (cache.set(key, make()), cache.get(key)!);
 
@@ -1084,8 +1517,10 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
 
     // ---- a bay: shell
     const wood = s.trade === 'fashion' || s.trade === 'beauty' || s.trade === 'food' || s.trade === 'flower';
-    const wall = s.trade === 'food' || s.trade === 'fashion' ? M.plasterWarm : s.trade === 'flower' ? M.plasterDark : M.plaster;
-    level(wood ? M.wood : M.tile, -hw, -0.02, hw, d, 0.005);
+    const fk = s.trade === 'food' ? foodKind(s.name) : null;
+    const discount = s.trade === 'fashion' && /수입의류/.test(s.name);
+    const wall = fk === 'fruit' ? M.plasterOrange : fk === 'cheap' || fk === 'cafe' ? M.plaster : s.trade === 'food' || s.trade === 'fashion' ? M.plasterWarm : s.trade === 'flower' ? M.plasterDark : M.plaster;
+    level(wood && fk !== 'cheap' ? M.wood : M.tile, -hw, -0.02, hw, d, 0.005);
     box(M.steel, 0, 0, 0.006, s.w, 0.012, 0.1);
     {
       // ceiling: LED panel modules of 1.2 m
@@ -1110,10 +1545,20 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     }
     box(M.fascia, 0, -0.04, fy, s.w + 0.26, fh, 0.22);
     face(sign, '-v', 0, -0.155, s.w - 0.12, H + 0.02, s.clear - 0.07);
+    if (fk === 'cafe' || fk === 'cheap') {
+      // cladding over the band and the returns: white slats down to the floor (the bakery café),
+      // or the same yellow banner carried round the corners (the 1,000-won stall)
+      for (const e of [-1, 1]) {
+        const n = e > 0 ? '+u' : '-u', u = e * (hw + 0.135);
+        if (fk === 'cafe') face(M.slat, n, u, d / 2 - 0.02, d + 0.04, 0, s.clear, [0, 0, (d + 0.04) / 0.5, s.clear]);
+        else face(M.cheap, n, u, d / 2 - 0.02, d + 0.04, H + 0.02, s.clear - 0.07, e > 0 ? [0, 0.52, 0.62, 1] : [0.5, 0, 1, 0.49]);
+      }
+      if (fk === 'cafe') for (const e of [-1, 1]) face(M.slat, '-v', e * (hw + 0.065), -0.152, 0.13, 0, s.clear, [0, 0, 0.26, s.clear]);
+    }
     // ---- the front. Counter trades and the older open shops stay open across the whole width;
     // the others get a glazed front with a doorway, and their goods set out on wheeled racks
     // along the glass (every in-station store in the photographs does this).
-    const glazed = s.trade === 'cvs' || s.trade === 'pharmacy' || s.trade === 'beauty' || s.trade === 'mealkit' || s.trade === 'print';
+    const glazed = s.trade === 'cvs' || s.trade === 'pharmacy' || s.trade === 'beauty' || s.trade === 'mealkit' || s.trade === 'print' || discount;
     if (glazed) {
       const door = Math.min(1.7, s.w * 0.36), du = s.trade === 'cvs' || s.trade === 'beauty' ? Math.min(0.5, hw - door / 2 - 1.2) : 0;
       const outGoods = s.trade === 'cvs' ? [M.snacks, M.daily] : s.trade === 'pharmacy' ? [M.medicine, M.daily] : s.trade === 'beauty' ? [M.cosmetic, M.cosmetic] : s.trade === 'mealkit' ? [M.chilled, M.snacks] : [];
@@ -1129,6 +1574,11 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
         // the colour band of film along the glass at hand height
         box(M.fascia, u, 0.005, 0.95, w - 0.06, 0.07, 0.012);
         solid(u, 0.02, w, 0.1, H);
+        if (discount) for (let k = 0, m = Math.max(1, Math.floor(w / 0.9)); k < m; k++) {
+          const q = (hh >>> (k + n * 2)) % 8;
+          face(M.cards, '-v', u0 + (w * (k + 0.5)) / m, 0.005, 0.36, 1.25 + (q % 3) * 0.12, 1.61 + (q % 3) * 0.12, [(q % 4) / 4 + 0.004, q < 4 ? 0.504 : 0.004, (q % 4) / 4 + 0.246, q < 4 ? 0.996 : 0.496]);
+          n++;
+        }
         // racks outside: wire shelving on castors, goods facing the hall
         if (!outGoods.length) continue;
         const rw = 0.92, cnt = Math.floor((w - 0.15) / (rw + 0.05));
@@ -1210,14 +1660,199 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
       level(m, u - su / 2 + 0.03, v - sv / 2 + 0.03, u + su / 2 - 0.03, v + sv / 2 - 0.03, 0.97, true);
     };
 
-    if (s.trade === 'food' || s.trade === 'misc') {
+    /** Goods heaped on a surface: a mound of facets, low at the rim. */
+    const heap = (m: THREE.Material, u0: number, v0: number, u1: number, v1: number, y: number, h: number, seed: number) => {
+      const nu = Math.max(2, Math.round((u1 - u0) / 0.28)), nv = Math.max(2, Math.round((v1 - v0) / 0.24)), Rh = rng(seed);
+      const hs: number[][] = [];
+      for (let j = 0; j <= nv; j++) {
+        hs.push([]);
+        for (let i = 0; i <= nu; i++) hs[j].push(y + (i === 0 || i === nu || j === 0 || j === nv ? 0.03 + 0.05 * Rh() : h * (0.5 + 0.5 * Rh())));
+      }
+      const su = Math.min(1, (u1 - u0) / 1.7), sv = Math.min(1, (v1 - v0) / 1.7), ou = (1 - su) * Rh(), ov = (1 - sv) * Rh();
+      const pt = (i: number, j: number) => {
+        const [x, z] = P(u0 + ((u1 - u0) * i) / nu, v0 + ((v1 - v0) * j) / nv);
+        return [x, s.y + hs[j][i], z];
+      };
+      const uv = (i: number, j: number) => [ou + (su * i) / nu, ov + (sv * j) / nv];
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) B(m).quad(pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j), uv(i, j), uv(i, j + 1), uv(i + 1, j + 1), uv(i + 1, j));
+      // the rim hangs over the edge a little
+      face(m, '-v', (u0 + u1) / 2, v0, u1 - u0, y - 0.02, y + 0.06, [ou, ov, ou + su, ov + 0.04]);
+    };
+    /** A sloping top between (v0, y0) and (v1, y1); the texture's foot is on the near edge. */
+    const slope = (m: THREE.Material, u0: number, u1: number, v0: number, y0: number, v1: number, y1: number, uv: [number, number, number, number] = [0, 0, 1, 1]) => {
+      const a = P(u0, v0), b = P(u0, v1), c = P(u1, v1), e = P(u1, v0);
+      B(m).quad([a[0], s.y + y0, a[1]], [b[0], s.y + y1, b[1]], [c[0], s.y + y1, c[1]], [e[0], s.y + y0, e[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]], [uv[0], uv[1]]);
+    };
+    /** A sign on a stand out in the hall. */
+    const standing = (m: THREE.Material, u: number, w: number, h: number, uv: [number, number, number, number]) => {
+      box(M.dark, u, -0.3, 0.02, w - 0.08, 0.04, 0.3);
+      box(M.dark, u, -0.3, h / 2, 0.02, h, 0.02);
+      face(m, '-v', u, -0.32, w, 0.12, h + 0.02, uv);
+      solid(u, -0.3, w, 0.3, h);
+    };
+    /** A trolley of baking trays. */
+    const trolley = (u: number, v: number, seed: number) => {
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(M.stainless, u + a * 0.24, v + b * 0.3, 0.85, 0.025, 1.7, 0.025);
+      for (let y = 0.25; y < 1.7; y += 0.16) {
+        box(M.stainless, u, v, y, 0.46, 0.012, 0.6);
+        if ((seed >>> Math.round(y * 10)) & 1) level(M.pastry, u - 0.2, v - 0.27, u + 0.2, v + 0.27, y + 0.012, true);
+      }
+      solid(u, v, 0.5, 0.64, 1.7);
+    };
+
+    if (fk === 'cheap') {
+      // The 1,000-won bread stall as photographed: no counter and no glass, trestles across the
+      // whole front heaped with wrapped bread, a printed yellow skirt round them, cartons of
+      // stock stacked wherever there is room, a plastic stool, the seller standing behind.
+      const hh = hash(s.name + '|k'), e = hh & 1 ? 1 : -1;
+      const gap = 0.75, tw = s.w - 0.3 - gap, tu = -e * (gap / 2);
+      box(M.table, tu, -0.15, 0.71, tw, 0.04, 0.96);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) box(M.steel, tu + a * (tw / 2 - 0.06), -0.15 + b * 0.42, 0.35, 0.035, 0.7, 0.035);
+      face(M.cheap, '-v', tu, -0.635, tw, 0.06, 0.73, [0, 0.52, 1, 1]);
+      face(M.cheap, e > 0 ? '+u' : '-u', tu + e * (tw / 2 + 0.005), -0.15, 0.96, 0.06, 0.73, [0, 0, 0.5, 0.49]);
+      heap(M.bread, tu - tw / 2 + 0.02, -0.62, tu + tw / 2 - 0.02, 0.0, 0.73, 0.24, hh);
+      // a step at the back of the table, more bread on it, price cards stuck in
+      box(M.carton, tu, 0.17, 0.86, tw - 0.1, 0.26, 0.3);
+      heap(M.bread, tu - tw / 2 + 0.06, 0.02, tu + tw / 2 - 0.06, 0.32, 0.99, 0.18, hh >>> 3);
+      for (let k = 0, n = Math.max(2, Math.round(tw / 0.9)); k < n; k++) {
+        const u = tu - tw / 2 + ((k + 0.5) * tw) / n, q = (hh >>> k) % 8;
+        box(M.dark, u, -0.02, 1.02, 0.008, 0.34, 0.008);
+        face(M.paper, '-v', u, -0.03, 0.26, 1.06, 1.32, [(q % 4) / 4, q < 4 ? 0.5 : 0, (q % 4) / 4 + 0.25, q < 4 ? 1 : 0.5]);
+      }
+      solid(tu, -0.15, tw, 0.96, 1.1);
+      // the big price hung under the band at the open end
+      face(M.cheap, '-v', e * (hw - 0.55), -0.165, 0.86, H - 0.44, H - 0.02, [0, 0, 0.5, 0.49]);
+      // stock: cartons against the back wall, a few out by the table end, the stool
+      for (let u = -hw + 0.35; u < hw - 0.3; u += 0.56) {
+        const n = 1 + ((hh >>> Math.round(u * 3 + 20)) % 4);
+        for (let k = 0; k < n; k++) box(M.carton, u + ((k * 7) % 3) * 0.015, d - 0.3, 0.19 + k * 0.38, 0.52, 0.37, 0.42);
+      }
+      solid(0, d - 0.3, s.w - 0.3, 0.44, 1.2);
+      const cu = -e * (hw + 0.42);
+      box(M.carton, cu, -0.25, 0.19, 0.5, 0.38, 0.4);
+      box(M.carton, cu + 0.03, -0.27, 0.56, 0.46, 0.36, 0.38);
+      solid(cu, -0.25, 0.52, 0.42, 0.75);
+      const su = e * (hw - 0.3);
+      box(M.crate, su, -0.75, 0.42, 0.3, 0.035, 0.3);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) box(M.crate, su + a * 0.13, -0.75 + b * 0.13, 0.2, 0.03, 0.4, 0.03);
+      solid(su, -0.75, 0.3, 0.3, 0.44);
+      trolley(-e * (hw - 0.4), d - 1.15, hh);
+      clerk(tu * 0.4, 0.95, '-v');
+      sell(tu, -1.25);
+    } else if (fk === 'fruit') {
+      // The fruit shop as photographed: orange walls, the front wide open, two stepped tables of
+      // red baskets out in the hall either side of the way in, black cards with the prices in
+      // chalk, glass-door fridges inside, spotlights on a track under the band.
+      const hh = hash(s.name + '|k');
+      const B8 = 0.25;
+      for (const e of [-1, 1]) {
+        const tw = Math.floor((hw - 0.7) / B8) * B8, tu = e * (hw - tw / 2 - 0.08), cols = Math.round(tw / B8);
+        const o = (((hh >>> (e + 1)) % 3) / 8);
+        const uvA: [number, number, number, number] = [o, 0, o + Math.min(8, cols) / 8, 0.75], uvB: [number, number, number, number] = [o, 0.25, o + Math.min(8, cols) / 8, 1];
+        box(M.wood, tu, -0.5, 0.3, tw, 0.6, 0.76);
+        slope(M.fruit, tu - tw / 2, tu + tw / 2, -0.88, 0.605, -0.12, 0.66, uvA);
+        box(M.wood, tu, 0.25, 0.44, tw, 0.88, 0.74);
+        slope(M.fruit, tu - tw / 2, tu + tw / 2, -0.12, 0.89, 0.62, 1.0, uvB);
+        for (let k = 0; k < cols; k += 2) {
+          const u = tu - tw / 2 + (k + 0.5) * B8, q = (hh >>> k) % 8;
+          const uv: [number, number, number, number] = [(q % 4) / 4 + 0.004, q < 4 ? 0.504 : 0.004, (q % 4) / 4 + 0.246, q < 4 ? 0.996 : 0.496];
+          face(M.chalk, '-v', u, -0.9 + (k % 4 ? 0 : 0.78), 0.2, k % 4 ? 0.62 : 0.92, k % 4 ? 0.82 : 1.12, uv);
+        }
+        solid(tu, -0.13, tw, 1.5, 1.0);
+        // lamps on the track
+        box(M.dark, tu, 0.18, H - 0.06, tw + 0.3, 0.04, 0.05);
+        for (let u = tu - tw / 2 + 0.2; u < tu + tw / 2; u += 0.62) {
+          box(M.dark, u, 0.18, H - 0.17, 0.09, 0.18, 0.09);
+          box(M.lamp, u, 0.18, H - 0.265, 0.07, 0.012, 0.07);
+        }
+      }
+      sideShelf(M.fridge, -1, 0.9, d - 0.45, 2.0);
+      face(M.glass, '+u', -hw + 0.43, (0.9 + d - 0.45) / 2, d - 1.35, 0.1, 1.98);
+      {
+        // boxed fruit stepped up the back wall
+        const w = s.w - 0.9;
+        for (let t = 0; t < 3; t++) {
+          box(M.wood, 0.35, d - 0.25 - (2 - t) * 0.0, 0.3 + t * 0.52, w, 0.04, 0.5);
+          slope(M.fruit, 0.35 - w / 2, 0.35 + w / 2, d - 0.5, 0.34 + t * 0.52, d - 0.04, 0.6 + t * 0.52, [(t * 3) / 8 % 0.5, t / 4, ((t * 3) / 8 % 0.5) + Math.min(0.5, w / 4), t / 4 + 0.5]);
+        }
+        solid(0.35, d - 0.25, w, 0.5, 1.7);
+      }
+      counter(hw - 0.5, d - 1.35, 0.6, 1.1, M.wood, [hw - 0.5, d - 1.5]);
+      box(M.stainless, hw - 0.5, d - 1.05, 1.0, 0.34, 0.1, 0.3);
+      clerk(hw - 1.2, d - 1.3, '-v');
+      sell(0, -0.6);
+    } else if (fk === 'cafe') {
+      // The bakery café as photographed: the box clad in white slats, a glass showcase and the
+      // till inside under hanging lamps, tables and wooden chairs set out on the hall floor.
+      const hh = hash(s.name + '|k'), e = hh & 1 ? 1 : -1;
+      const cw = Math.max(2.2, s.w * 0.56), cu = -e * (hw - 0.15 - cw / 2);
+      face(M.slat, '-v', 0, d - 0.035, s.w - 0.1, 0, H, [0, 0, (s.w - 0.1) / 0.5, H]);
+      counter(cu, 1.2, cw, 0.7, M.white, [cu + e * (cw / 2 - 0.4), 1.2]);
+      face(M.slat, '-v', cu, 0.845, cw, 0.02, 0.9, [0, 0, cw / 0.5, 0.9]);
+      display(M.pastry, cu - e * 0.35, 1.12, cw - 1.1, 0.5);
+      box(M.amber, cu - e * 0.35, 1.12, 1.33, cw - 1.16, 0.015, 0.44);
+      face(M.pos, '+v', cu + e * (cw / 2 - 0.4), 1.36, 0.26, 1.07, 1.37);
+      for (let k = 0, n = Math.max(2, Math.round(cw / 0.9)); k < n; k++) {
+        const u = cu - cw / 2 + ((k + 0.5) * cw) / n;
+        box(M.dark, u, 1.0, H - 0.32, 0.01, 0.64, 0.01);
+        box(M.dark, u, 1.0, H - 0.68, 0.2, 0.1, 0.2);
+        box(M.lamp, u, 1.0, H - 0.76, 0.16, 0.06, 0.16);
+      }
+      // back counter: oven, machines, the menu over them; a bread wall beside
+      box(M.steel, 0, d - 0.32, 0.45, s.w - 0.1, 0.9, 0.6);
+      box(M.dark, -hw + 0.7, d - 0.32, 1.18, 0.7, 0.55, 0.5);
+      box(M.stainless, 0.2, d - 0.32, 1.12, 0.5, 0.44, 0.42);
+      for (let t = 0; t < 3; t++) {
+        const u = e * (hw - 0.85);
+        box(M.wood, u, d - 0.2, 1.05 + t * 0.4, 1.3, 0.03, 0.34);
+        slope(M.trayBread, u - 0.62, u + 0.62, d - 0.36, 1.08 + t * 0.4, d - 0.06, 1.2 + t * 0.4, [(t * 0.17) % 0.5, 0.1, ((t * 0.17) % 0.5) + 0.5, 0.86]);
+      }
+      const menu = once(`menu|${s.name}`, () => lit(menuTex('빵굽는 승강장'), 0.8, { roughness: 0.4 }));
+      face(menu, '-v', -e * 0.6, d - 0.05, 1.8, 1.7, 2.3);
+      solid(0, d - 0.32, s.w - 0.1, 0.6, 1.4);
+      clerk(cu, 1.95, '-v');
+      sell(cu, 0.3);
+      // tables and chairs outside
+      const chair = (u: number, v: number, back: number) => {
+        box(M.wood, u, v, 0.45, 0.4, 0.035, 0.4);
+        for (const a of [-1, 1]) for (const b of [-1, 1]) box(M.wood, u + a * 0.17, v + b * 0.17, 0.225, 0.035, 0.45, 0.035);
+        box(M.wood, u + back * 0.19, v, 0.72, 0.03, 0.34, 0.38);
+        for (const b of [-1, 1]) box(M.wood, u + back * 0.19, v + b * 0.17, 0.62, 0.03, 0.34, 0.035);
+        solid(u, v, 0.42, 0.42, 0.9);
+      };
+      for (let k = 0, n = s.w >= 5 ? 3 : 2; k < n; k++) {
+        const u = -hw + 0.9 + ((s.w - 1.8) * k) / Math.max(1, n - 1), v = -0.75;
+        box(M.wood, u, v, 0.72, 0.62, 0.035, 0.62);
+        box(M.steel, u, v, 0.36, 0.05, 0.7, 0.05);
+        box(M.steel, u, v, 0.015, 0.4, 0.03, 0.4);
+        solid(u, v, 0.6, 0.6, 0.74);
+        chair(u - 0.6, v, -1);
+        chair(u + 0.6, v, 1);
+      }
+    } else if (s.trade === 'food' || s.trade === 'misc') {
       // counter service across the front: nobody walks in, the clerk serves over the counter
       const food = s.trade === 'food';
-      counter(0, 0.45, s.w - 0.24, 0.7, food ? M.counterDark : M.laminate, [-hw + 0.6, 0.5]);
-      display(food ? (hash(s.name) & 1 ? M.pastry : M.rolls) : M.trinkets, 0.35, 0.36, s.w - 1.7, 0.46);
+      const tiled = fk === 'bakery';
+      counter(0, 0.45, s.w - 0.24, 0.7, tiled ? M.brickTile : food ? M.counterDark : M.laminate, [-hw + 0.6, 0.5]);
       face(M.pos, '+v', -hw + 0.6, 0.66, 0.26, 1.07, 1.37);
+      if (tiled) {
+        // As photographed: a counter faced in white brick tile, wooden trays of wrapped bread
+        // sloping towards the customer in two steps, a ticket on every tray, notices on the tiles.
+        const u0 = -hw + 1.15, u1 = hw - 0.14, w = u1 - u0, n = Math.max(2, Math.round(w / 0.42)), o = (hash(s.name) % 3) / 6;
+        const span = Math.min(6, n) / 6;
+        box(M.counterDark, (u0 + u1) / 2, 0.36, 1.0, w, 0.12, 0.5);
+        slope(M.trayBread, u0, u1, 0.06, 0.96, 0.46, 1.1, [o * 0, 0, span, 1]);
+        box(M.counterDark, (u0 + u1) / 2, 0.62, 1.12, w, 0.3, 0.3);
+        slope(M.trayBread, u0, u1, 0.46, 1.2, 0.8, 1.34, [1 - span, 0, 1, 1]);
+        box(M.wood, -hw + 0.6, 0.45, 0.99, 0.6, 0.1, 0.5);
+        const h2 = hash(s.name + '|p');
+        for (let k = 0; k < 2; k++) {
+          const q = (h2 >>> (k * 3)) % 8, u = -hw + 1.0 + k * 0.55 + (h2 & 1) * (s.w - 2.6);
+          face(M.paper, '-v', u, 0.094, 0.4, 0.3, 0.7, [(q % 4) / 4, q < 4 ? 0.5 : 0, (q % 4) / 4 + 0.25, q < 4 ? 1 : 0.5]);
+        }
+      } else display(food ? (hash(s.name) & 1 ? M.pastry : M.rolls) : M.trinkets, 0.35, 0.36, s.w - 1.7, 0.46);
       // the counter front: a lit showcase of the goods (snack counters: pictures of what is sold)
-      {
+      if (!tiled) {
         const m = food ? (hash(s.name) & 1 ? M.pastry : M.rolls) : M.trinkets, cw = s.w - 0.6;
         box(M.steel, 0, 0.09, 0.5, cw + 0.06, 0.52, 0.02);
         face(m, '-v', 0, 0.075, cw, 0.27, 0.73, [0, 0, cw / 2.2, 1]);
@@ -1242,14 +1877,12 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
       sell(0, -0.7);
       if (food) {
         const hh = hash(s.name + '|f');
-        const bakery = /빵|와플|만주|호두|토스트|커피|다방/.test(s.name);
-        if (bakery) {
+        if (fk === 'bakery') {
           // A station bakery as photographed: slatted wood behind the counter, the showcase lit
           // amber, a table of bagged bread out in front, a trolley of trays, a banner on a stand.
           face(M.wood, '-v', 0, d - 0.035, s.w - 0.1, 0.9, H, [0, 0, (s.w - 0.1) / 1.6, (H - 0.9) / 1.6]);
-          box(M.amber, 0.35, 0.36, 1.33, s.w - 1.76, 0.015, 0.4);
           const tw = Math.min(1.8, s.w * 0.45), tu = (hh & 1 ? 1 : -1) * (hw - tw / 2 - 0.2);
-          box(M.counterDark, tu, -0.55, 0.38, tw, 0.76, 0.7);
+          box(M.wood, tu, -0.55, 0.38, tw, 0.76, 0.7);
           for (let k = 0, n = Math.max(2, Math.round(tw / 0.5)); k < n; k++) {
             const bu = tu - tw / 2 + (k + 0.5) * (tw / n);
             box(M.wood, bu, -0.55, 0.8, tw / n - 0.06, 0.09, 0.56);
@@ -1362,9 +1995,39 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
         // hung across the front, more clothes high on the walls. Shoe shops: stepped shelves.
         const hh = hash(s.name + '|w');
         const shoesShop = /구두|신발/.test(s.name);
+        if (discount || (hh & 6) === 0) {
+          // a tall banner on a stand at one side; at the other the roll cage the stock came in
+          const be = hh & 8 ? 1 : -1;
+          if (discount) standing(M.tall, be * (hw + 0.5), 0.62, 1.8, [0, 0, 1, 1]);
+          const cu = -be * (hw + 0.55), cv = 0.55;
+          box(M.cage, cu, cv, 0.14, 0.7, 0.04, 0.8);
+          for (const a of [-1, 1]) for (const b of [-1, 1]) {
+            box(M.cage, cu + a * 0.34, cv + b * 0.39, 0.9, 0.03, 1.56, 0.03);
+            box(M.dark, cu + a * 0.3, cv + b * 0.34, 0.06, 0.06, 0.12, 0.06);
+          }
+          for (let y = 0.5; y < 1.7; y += 0.38) for (const a of [-1, 1]) box(M.cage, cu + a * 0.34, cv, y, 0.02, 0.02, 0.8);
+          for (let y = 0.5; y < 1.7; y += 0.38) box(M.cage, cu, cv + 0.39, y, 0.7, 0.02, 0.02);
+          box(M.sack, cu, cv, 0.45, 0.6, 0.56, 0.68);
+          box(M.sack, cu + 0.03, cv - 0.02, 0.95, 0.52, 0.4, 0.6);
+          solid(cu, cv, 0.72, 0.82, 1.7);
+        }
         for (const e of [-1, 1]) {
           const ru = e * hw * 0.5, rw = Math.min(1.7, hw - 0.5);
-          if (shoesShop) {
+          if (!shoesShop && e === (hh & 16 ? 1 : -1) && (discount || hh & 32)) {
+            // bins on castors: boarded sides, clothes thrown in to be rummaged through
+            const bw = Math.min(1.15, rw / 2 - 0.03);
+            for (const a of [-1, 1]) {
+              const bu = ru + a * (bw / 2 + 0.03);
+              box(M.wood, bu, -0.6, 0.47, bw, 0.6, 0.66);
+              box(M.carton, bu, -0.6, 0.8, bw + 0.04, 0.08, 0.7);
+              for (const p of [-1, 1]) for (const q of [-1, 1]) box(M.dark, bu + p * (bw / 2 - 0.08), -0.6 + q * 0.25, 0.085, 0.06, 0.17, 0.06);
+              heap(M.heap, bu - bw / 2 + 0.03, -0.9, bu + bw / 2 - 0.03, -0.3, 0.78, 0.26, hh + a);
+              const q = (hh >>> (a + 2)) % 8;
+              box(M.dark, bu, -0.6, 1.1, 0.01, 0.4, 0.01);
+              face(M.cards, '-v', bu, -0.61, 0.3, 1.14, 1.44, [(q % 4) / 4 + 0.004, q < 4 ? 0.504 : 0.004, (q % 4) / 4 + 0.246, q < 4 ? 0.996 : 0.496]);
+              solid(bu, -0.6, bw, 0.68, 1.05);
+            }
+          } else if (shoesShop) {
             for (let t = 0; t < 4; t++) {
               box(M.white, ru, -0.25 - t * 0.2, 0.2 + t * 0.14, rw, 0.4 + t * 0.28 - (t ? 0.28 * t : 0), 0.2);
               box(M.white, ru, -0.25 - (3 - t) * 0.2, 0.2 + t * 0.16, rw, 0.03, 0.2);
