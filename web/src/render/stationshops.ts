@@ -149,7 +149,15 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
     const rs = runs.filter((r) => r.hall === hi).sort((p, q) => p.key - q.key);
     if (!rs.length) return;
     const dims = h.units.map(sizeOf);
-    const total = rs.reduce((n, r) => n + r.len, 0), need = dims.reduce((n, d) => n + d[0], 0);
+    const total = rs.reduce((n, r) => n + r.len, 0);
+    let need = dims.reduce((n, d) => n + d[0], 0);
+    // A station with more units than wall: narrower fronts (never under 3 m) before any is left out.
+    const room = total * 0.9 - 1.2 * (h.units.length + rs.length);
+    if (need > room) {
+      const f = Math.max(0.45, room / need);
+      for (const d of dims) if (d[1] > 0) d[0] = Math.max(3, Math.round(d[0] * f * 2) / 2);
+      need = dims.reduce((n, d) => n + d[0], 0);
+    }
     const gap = Math.max(1.2, (total - need) / (h.units.length + rs.length));
     const lead = Math.min(gap / 2, 2.5);
     const R = rng(h.seed);
