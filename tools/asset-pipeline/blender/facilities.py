@@ -195,7 +195,7 @@ def export(name, extra=(), split=1.1, ground=120, samples=48, cull=0.0):
         lay = bm.loops.layers.color.get('Col')
         # Not the glass: a pane runs behind a whole wall, so a triangle of it can have all three
         # corners behind piers and still show in the window between them.
-        keep = {i for i, s in enumerate(me.materials) if s.name == 'glass'}
+        keep = {i for i, s in enumerate(me.materials) if s.name in ('glass', 'giwa')}  # roof: its vertices lie under the tile ribs
         dead = [f for f in bm.faces if f.material_index not in keep and all(max(l[lay][0], l[lay][1], l[lay][2]) <= cull for l in f.loops)]
         bmesh.ops.delete(bm, geom=dead, context='FACES')
         bm.to_mesh(me)
@@ -203,6 +203,15 @@ def export(name, extra=(), split=1.1, ground=120, samples=48, cull=0.0):
         me.validate()
         col = me.color_attributes['Col']
         print(f'{name}: {len(dead)} covered faces dropped')
+    # Per-part tints (landmarks.Bat): multiplied into the baked shade, warmer as they darken.
+    ta = me.attributes.get('tint')
+    if ta is not None and ta.domain == 'FACE':
+        for poly in me.polygons:
+            t = ta.data[poly.index].value
+            if t:
+                for li in poly.loop_indices:
+                    c = col.data[li].color
+                    col.data[li].color = (min(1, c[0] * (1 + t * 0.62)), min(1, c[1] * (1 + t * 0.88)), min(1, c[2] * (1 + t * 1.3)), 1)
     # Glass and lamps are not darkened by their surroundings.
     names = [s.name for s in me.materials]
     for poly in me.polygons:
