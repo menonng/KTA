@@ -45,7 +45,8 @@ pub struct World {
 
 impl World {
     pub fn new(bytes: &[u8], seed: u32, crowd: usize) -> Result<World, data::ParseError> {
-        let map = data::parse(bytes)?;
+        let mut map = data::parse(bytes)?;
+        subway::settle_entrances(&mut map.entrances);
         let chunks = mesh::build_chunks(&map, 96.0);
         let crowd = Crowd::new(&map, crowd, seed);
         let mut props = Props::new(&map);

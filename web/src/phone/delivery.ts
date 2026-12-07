@@ -16,6 +16,8 @@ export interface DeliveryShop { x: number; z: number; yaw: number; name: string;
 export interface DeliveryDeps {
   game: Game;
   lanes: Lane[];
+  /** Whether a spot lies among the map's buildings (drop points stay on the map). */
+  built?: (x: number, z: number) => boolean;
   scene: THREE.Scene;
   shops: DeliveryShop[];
   pay: (n: number) => void;
@@ -116,6 +118,8 @@ export class Delivery implements PhoneApp {
       if (dd < lo || dd > hi) continue;
       const r = this.d.game.resolve_circle(sx, sz, 0.8);
       if (Math.abs(r[0] - sx) + Math.abs(r[1] - sz) > 1e-3) continue;
+      // a road can run on past the built streets (the map's edge): no customer lives out there
+      if (this.d.built && !this.d.built(sx, sz)) continue;
       return [sx, sz];
     }
     return null;

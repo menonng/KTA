@@ -5,7 +5,7 @@ import wasmUrl from './wasm/kta_wasm_bg.wasm?url';
 import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.subset.woff2?url';
 import { Input } from './platform/input';
 import { Environment } from './render/environment';
-import { buildWorld, setGroundHoles, setShopPlans } from './render/world';
+import { buildWorld, focusGroundHoles, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances } from './render/entrance';
 import { buildStation } from './render/station';
 import type { ShopPoint } from './render/stationshops';
@@ -305,9 +305,27 @@ async function boot() {
     event: (k) => audio.event(k),
   });
   // 달려요: delivery and courier runs for honest money.
+  // Where the map is built up: 50 m cells holding a building. Roads run on beyond the last
+  // houses, and a delivery must not end out there.
+  const builtCells = new Set<number>();
+  {
+    const bb = game.minimap_buildings();
+    for (let i = 0; i < bb.length; ) {
+      const n = bb[i++];
+      builtCells.add(Math.floor(bb[i] / 50) * 100003 + Math.floor(bb[i + 1] / 50));
+      i += n * 2;
+    }
+  }
+  const builtAt = (x: number, z: number) => {
+    const cx = Math.floor(x / 50), cz = Math.floor(z / 50);
+    let n = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (builtCells.has((cx + a) * 100003 + cz + b)) n++;
+    return n >= 4;
+  };
   const delivery = new Delivery({
     game,
     lanes,
+    built: builtAt,
     scene,
     shops: shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, name: (atlas.signs[g.label]?.t ?? '가게').split('\n')[0], cat })),
     pay: (n) => (play.money -= n),
@@ -1255,6 +1273,7 @@ async function boot() {
     // flight is lit by its own fittings, not left in the night.
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
     station.update(dt, under, px, pz);
+    focusGroundHoles(px, pz);
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;

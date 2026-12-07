@@ -900,10 +900,23 @@ const HOLES = {
   uHoleH: { value: Array.from({ length: MAX_HOLES }, () => new THREE.Vector2()) },
   uHoleN: { value: 0 },
 };
-export function setGroundHoles(holes: { cx: number; cz: number; yaw: number; hx: number; hz: number }[]) {
-  const n = Math.min(holes.length, MAX_HOLES);
+type GroundHole = { cx: number; cz: number; yaw: number; hx: number; hz: number };
+let allHoles: GroundHole[] = [];
+let holesAt: [number, number] | null = null;
+export function setGroundHoles(holes: GroundHole[]) {
+  allHoles = holes.slice();
+  holesAt = null;
+  focusGroundHoles(0, 0);
+}
+/** A map has more street stairs than the shader's loop holds: keep the ones nearest the camera
+ * (re-picked when it has moved 12 m). */
+export function focusGroundHoles(x: number, z: number) {
+  if (holesAt && Math.hypot(x - holesAt[0], z - holesAt[1]) < 12) return;
+  holesAt = [x, z];
+  if (allHoles.length > MAX_HOLES) allHoles.sort((p, q) => Math.hypot(p.cx - x, p.cz - z) - Math.hypot(q.cx - x, q.cz - z));
+  const n = Math.min(allHoles.length, MAX_HOLES);
   for (let i = 0; i < n; i++) {
-    const h = holes[i];
+    const h = allHoles[i];
     HOLES.uHole.value[i].set(h.cx, h.cz, Math.cos(h.yaw), Math.sin(h.yaw));
     HOLES.uHoleH.value[i].set(h.hx, h.hz);
   }

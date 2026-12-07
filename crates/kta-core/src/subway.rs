@@ -12,9 +12,7 @@
 //! stairs cut holes in the concourse floor. Collision uses one wall grid per
 //! level (concourse, platform), picked by the walker's height.
 
-use crate::data::MapData;
-#[cfg(test)]
-use crate::data::Entrance;
+use crate::data::{Entrance, MapData};
 use crate::geom::{closest_on_segment, dist2, P2};
 use crate::sim::SegGrid;
 
@@ -137,6 +135,66 @@ fn rect_between(a: P2, b: P2, half_w: f32, y: f32, kind: u8, level: u8, ext: f32
     let d = [b[0] - a[0], b[1] - a[1]];
     let l = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-3);
     Space { c: [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5], yaw: d[0].atan2(d[1]), hx: half_w, hz: l * 0.5 + ext, y0: y, y1: y, clear: H_CONCOURSE, kind, level, open_start: false }
+}
+
+/// What one street entrance takes up: its opening, stair and landing with the walls round them.
+pub fn entrance_rect(e: &Entrance) -> Space {
+    let (sn, cs) = e.yaw.sin_cos();
+    let back = ENT_OPEN_LEN * 0.5 + ENT_WALL;
+    let fwd = -Y_CONCOURSE * 2.0 - ENT_OPEN_LEN * 0.5 + 3.0 + 0.3;
+    let mid = (fwd - back) * 0.5;
+    Space { c: [e.x + sn * mid, e.z + cs * mid], yaw: e.yaw, hx: 1.8 + ENT_WALL, hz: (fwd + back) * 0.5, y0: 0.0, y1: 0.0, clear: 0.0, kind: 255, level: 0, open_start: false }
+}
+
+/// Two oriented rectangles overlap (separating axes).
+pub fn rects_overlap(a: &Space, b: &Space) -> bool {
+    let (ca, cb) = (a.corners(), b.corners());
+    for s in [a, b] {
+        let (ax, az) = s.axes();
+        for n in [ax, az] {
+            let pr = |cs: &[P2; 4]| cs.iter().fold((f32::MAX, f32::MIN), |m, c| { let d = c[0] * n[0] + c[1] * n[1]; (m.0.min(d), m.1.max(d)) });
+            let (pa, pb) = (pr(&ca), pr(&cb));
+            if pa.1 < pb.0 || pb.1 < pa.0 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// The map gives where each exit stands; which way its stair runs is estimated from the street.
+/// Two exits a few metres apart can so be given stairs that run into each other. Turn such
+/// stairs about (first one of the pair, then both) until they clear each other and every other
+/// exit. Returns how many exits were turned.
+pub fn settle_entrances(es: &mut [Entrance]) -> usize {
+    let pi = std::f32::consts::PI;
+    let clash = |es: &[Entrance], i: usize, skip: usize| (0..es.len()).any(|k| k != i && k != skip && rects_overlap(&entrance_rect(&es[i]), &entrance_rect(&es[k])));
+    let mut turned = 0;
+    for i in 0..es.len() {
+        for j in i + 1..es.len() {
+            if (es[i].x - es[j].x).abs() > 40.0 || (es[i].z - es[j].z).abs() > 40.0 || !rects_overlap(&entrance_rect(&es[i]), &entrance_rect(&es[j])) {
+                continue;
+            }
+            let (yi, yj) = (es[i].yaw, es[j].yaw);
+            let half = std::f32::consts::FRAC_PI_2;
+            let tries = [(0.0, pi), (pi, 0.0), (pi, pi), (0.0, half), (0.0, -half), (half, 0.0), (-half, 0.0), (pi, half), (pi, -half), (half, pi), (-half, pi)];
+            let mut ok = false;
+            for (di, dj) in tries {
+                es[i].yaw = (yi + di).rem_euclid(2.0 * pi);
+                es[j].yaw = (yj + dj).rem_euclid(2.0 * pi);
+                if !rects_overlap(&entrance_rect(&es[i]), &entrance_rect(&es[j])) && !clash(es, i, j) && !clash(es, j, i) {
+                    turned += (di != 0.0) as usize + (dj != 0.0) as usize;
+                    ok = true;
+                    break;
+                }
+            }
+            if !ok {
+                es[i].yaw = yi;
+                es[j].yaw = yj;
+            }
+        }
+    }
+    turned
 }
 
 /// Station frame: a zero-size space used for its local/world transforms.
