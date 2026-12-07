@@ -8,6 +8,7 @@
 // space's edge lies inside another space at the same floor height; a route is the chain of those
 // joints, walked in straight lines. Inside a concourse the platform-stair wells are walked round.
 import type { Walker } from '../render/humans';
+import { edgeOf, inOf, sidePlat } from './platform';
 
 const CONCOURSE = 0, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 
@@ -167,6 +168,11 @@ export class Commuters {
 
   private randomIn(s: number, mx: number, mz: number): [number, number] {
     const S = this.sp[s];
+    if (S.kind === PLATFORM && sidePlat(S)) {
+      // on one of the two platforms, not between the tracks
+      const e = edgeOf(S) + 0.6;
+      return world(S, (this.rnd() < 0.5 ? -1 : 1) * (e + this.rnd() * Math.max(0, S.hx - mx - e)), (this.rnd() * 2 - 1) * Math.max(0, S.hz - mz));
+    }
     return world(S, (this.rnd() * 2 - 1) * Math.max(0, S.hx - mx), (this.rnd() * 2 - 1) * Math.max(0, S.hz - mz));
   }
 
@@ -182,7 +188,7 @@ export class Commuters {
       lz = (this.rnd() * 2 - 1) * (S.hz - 12);
       if (Math.abs(Math.abs(lz) - 28) > 9) break; // not in front of the stairs
     }
-    const [x, z] = world(S, side * (S.hx - 0.75 - this.rnd() * 0.5), lz);
+    const [x, z] = world(S, side * (edgeOf(S) - inOf(S) * (0.75 + this.rnd() * 0.5)), lz);
     return [x, z, side];
   }
 
@@ -297,7 +303,7 @@ export class Commuters {
           c.wait = undefined;
           const S = this.sp[c.plat!];
           const [lx, lz] = local(S, c.x, c.z);
-          const [x, z] = world(S, Math.sign(lx || 1) * (S.hx + 0.3), lz);
+          const [x, z] = world(S, Math.sign(lx || 1) * (edgeOf(S) + inOf(S) * 0.3), lz);
           c.path = [{ x, z, s: c.plat! }];
           c.goal = 'board';
         }
@@ -311,7 +317,7 @@ export class Commuters {
         }
         c.v = Math.max(0, c.v - dt * 3);
         const S = this.sp[c.plat!];
-        const [ox, oz] = world(S, c.side! * 10, local(S, c.x, c.z)[1]);
+        const [ox, oz] = world(S, inOf(S) > 0 ? c.side! * 10 : 0, local(S, c.x, c.z)[1]);
         const want = Math.atan2(ox - c.x, oz - c.z);
         let e = want - c.yaw;
         e = Math.atan2(Math.sin(e), Math.cos(e));

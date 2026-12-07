@@ -3,6 +3,7 @@
 // opposite a screen door, both sets of doors open together, it waits, closes, and pulls out.
 // The screen-door leaves are animated here too. Every surface has its own painted texture.
 import * as THREE from 'three';
+import { edgeOf, inOf } from '../sim/platform';
 
 type ToWorld = (s: { cx: number; cz: number; yaw: number }, lx: number, lz: number) => [number, number];
 interface Plat { cx: number; cz: number; yaw: number; hx: number; hz: number }
@@ -413,7 +414,7 @@ export class Trains {
           this.put(this.bodies, nb++, tx, yBody, cz);
           for (const e of [-6.8, 6.8]) this.put(this.bogies, ng++, tx, this.yP - 0.72, cz + e);
           // Platform-side door leaves of this car, sliding apart.
-          const fx = tx - side * (BODY_W / 2 + 0.025);
+          const fx = tx - side * inOf(p) * (BODY_W / 2 + 0.025);
           for (const d of [-7.5, -2.5, 2.5, 7.5]) {
             for (const s of [-1, 1]) {
               this.put(this.leaves, nl++, fx, this.yP + DOOR_H / 2 + 0.03, cz + d + s * (DOOR_W / 4 + st.door * (DOOR_W / 2 - 0.02)), side > 0 ? 0 : Math.PI);
@@ -430,7 +431,7 @@ export class Trains {
         for (let d = 0; d < 4; d++) {
           const lz = -p.hz + c * CAR + (d + 0.5) * (CAR / 4);
           for (const s of [-1, 1]) {
-            this.put(this.psd, np++, side * (p.hx - 0.06), this.yP + 1.07, lz + s * (0.46 + st.door * 0.88));
+            this.put(this.psd, np++, side * (edgeOf(p) - inOf(p) * 0.06), this.yP + 1.07, lz + s * (0.46 + st.door * 0.88));
           }
         }
       }

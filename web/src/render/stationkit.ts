@@ -5,6 +5,7 @@
 // stainless benches, recycling bins, fire hose cabinets, LED strips under the stair handrails and
 // CCTV domes. Every surface has its own texture (canvas-drawn here, or the shared steel/plastic).
 import * as THREE from 'three';
+import { edgeOf, inOf, sidePlat } from '../sim/platform';
 import { LINES, directions, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 
 const FONT = '"Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
@@ -600,8 +601,8 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
       : [D[1], D[0]]
     ).map(([a, b]) => lit(directionTex(a, b), 0.7));
     for (const side of [-1, 1]) {
-      const ex = side * s.hx;
-      const face = s.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2); // towards the platform
+      const ex = side * edgeOf(s), IN = inOf(s);
+      const face = s.yaw + (side * IN > 0 ? -Math.PI / 2 : Math.PI / 2); // towards the platform
       for (let c = 0; c < ncar; c++) {
         // Cars numbered from the end trains arrive at.
         const carNo = side > 0 ? c : ncar - 1 - c;
@@ -609,30 +610,30 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
           const doorNo = side > 0 ? d : 3 - d;
           const lz = -s.hz + c * 20 + (d + 0.5) * 5;
           // Number plate on the header band.
-          const [nx, nz] = toWorld(s, ex - side * 0.112, lz);
+          const [nx, nz] = toWorld(s, ex - side * IN * 0.112, lz);
           P.add(atlas, 0.42, 0.21, nx, yP + 2.75, nz, face, { uv: [carNo / 10, 1 - (doorNo + 1) / 4, (carNo + 1) / 10, 1 - doorNo / 4] });
           // Boarding marks either side of the door, chevrons pointing at it.
           for (const off of [-0.75, 0.75]) {
-            const [mx, mz] = toWorld(s, ex - side * 1.1, lz + off);
+            const [mx, mz] = toWorld(s, ex - side * IN * 1.1, lz + off);
             P.add(mark, 0.5, 0.7, mx, yP + 0.012, mz, face + Math.PI, { flat: true });
           }
         }
       }
       // Direction boards on the header between the name boards.
       for (let lz = -s.hz + 20; lz < s.hz - 2; lz += 20) {
-        const [dx, dz] = toWorld(s, ex - side * 0.112, lz);
+        const [dx, dz] = toWorld(s, ex - side * IN * 0.112, lz);
         P.add(dirs[side > 0 ? 0 : 1], 2.1, 0.35, dx, yP + 3.25, dz, face);
       }
     }
     // Arrival indicators hanging over each platform edge, two-sided, along the platform.
     for (let lz = -s.hz + 15; lz < s.hz - 5; lz += 40) {
       for (const side of [-1, 1]) {
-        const [x, z] = toWorld(s, side * (s.hx - 1.8), lz);
+        const [x, z] = toWorld(s, side * (edgeOf(s) - inOf(s) * 1.8), lz);
         const m = pidsMats[side > 0 ? 0 : 1];
         dark.box(x, yP + 3.0, z, s.yaw, 1.7, 0.46, 0.12);
         for (const flip of [0, Math.PI]) P.add(m, 1.6, 0.4, x + Math.sin(s.yaw + flip) * 0.062, yP + 3.0, z + Math.cos(s.yaw + flip) * 0.062, s.yaw + flip);
         for (const r of [-0.6, 0.6]) {
-          const [rx, rz] = toWorld(s, side * (s.hx - 1.8) + r, lz);
+          const [rx, rz] = toWorld(s, side * (edgeOf(s) - inOf(s) * 1.8) + r, lz);
           steel.box(rx, yP + (3.23 + k.hPlatform) / 2, rz, s.yaw, 0.03, k.hPlatform - 3.23, 0.03);
         }
       }
@@ -640,6 +641,28 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     // Benches between the columns, back to back on the platform axis, and adverts / route maps on
     // the columns facing the doors.
     for (let lz = -s.hz + 6; lz < s.hz - 4; lz += 10) {
+      if (sidePlat(s)) {
+        // side platforms: adverts and route maps on the outer walls, benches along them
+        for (const sx of [-1, 1]) {
+          const inw = s.yaw + (sx > 0 ? -Math.PI / 2 : Math.PI / 2);
+          if (nearWell(s, lz, 1.5)) continue;
+          const [ox, oz] = toWorld(s, sx * (s.hx - 0.03), lz);
+          if ((Math.round((lz + s.hz) / 10) & 1) === 0) lightbox(ads[adN++ % ads.length], 1.6, 1.1, ox, yP + 1.7, oz, inw);
+          else lightbox(route, 1.2, 0.76, ox, yP + 1.6, oz, inw);
+          if (nearWell(s, lz + 5, 2.5) || lz + 5 > s.hz - 4) continue;
+          const bxl = sx * (s.hx - 0.3);
+          k.solid?.(s, 1, bxl, lz + 5, 0.26, 0.97, yP + 0.85);
+          for (let j = 0; j < 4; j++) {
+            const [bx, bz] = toWorld(s, bxl - sx * (j * 0.11 - 0.16), lz + 5);
+            steel.box(bx, yP + 0.44, bz, inw, 1.9, 0.03, 0.09);
+          }
+          for (const e of [-0.8, 0.8]) {
+            const [lx, lzz] = toWorld(s, bxl, lz + 5 + e);
+            dark.box(lx, yP + 0.21, lzz, inw, 0.06, 0.42, 0.42);
+          }
+        }
+        continue;
+      }
       if (nearWell(s, lz, 1.2)) continue;
       for (const sx of [-2.6, 2.6]) {
         const out = s.yaw + (sx > 0 ? Math.PI / 2 : -Math.PI / 2);

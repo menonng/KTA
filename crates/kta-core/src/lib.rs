@@ -7,6 +7,7 @@ pub mod kerb;
 pub mod mesh;
 pub mod props;
 pub mod sim;
+pub mod station_depth;
 pub mod subway;
 
 use data::MapData;

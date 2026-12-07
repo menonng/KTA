@@ -10,6 +10,7 @@
 import { buildShops, planShops, type ShopPoint, type ShopUnit } from './stationshops';
 import type { Walker } from './humans';
 import * as THREE from 'three';
+import { edgeOf, inOf, sidePlat } from '../sim/platform';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ENT, brushedTex, tactileTex } from './entrance';
@@ -28,6 +29,8 @@ const TRANSFER_HW = 3.5;
 const Y_CONCOURSE = -5.6, H_PLATFORM = 4.4;
 // Track centre: the car side runs ~0.3 m outside the screen doors, as on the real line.
 const TRACK_OFFSET = 6.85;
+/** Platform edge to track centre. */
+const EDGE_TRACK = 1.85;
 /** Vaulted platform ceilings: half width of the vault, and how far the flat sides hang below its crown. */
 const VAULT_HW = 2.0, VAULT_DROP = 0.75;
 const LINE2 = '#00a84d'; // Seoul Metro Line 2 green (the line's own identity colour)
@@ -245,6 +248,11 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   if (!spaces.length) return station;
 
   const plats = spaces.filter((s) => s.kind === PLATFORM);
+  /** Somewhere to stand on a platform: its middle, or the middle of one of two side platforms. */
+  const standOn = (p: Rect & { y0: number }) => {
+    const off = sidePlat(p) ? (edgeOf(p) + p.hx) / 2 - 0.6 : 0;
+    return { x: p.cx + Math.cos(p.yaw) * off, z: p.cz - Math.sin(p.yaw) * off, yaw: p.yaw, y: p.y0 };
+  };
   const concs = spaces.filter((s) => s.kind === CONCOURSE);
   const plat = plats[0], conc = concs[0];
   const nearest = <T extends Rect>(list: T[], x: number, z: number) => list.reduce((a, b) => (Math.hypot(b.cx - x, b.cz - z) < Math.hypot(a.cx - x, a.cz - z) ? b : a));
@@ -267,7 +275,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const hallAt = (x: number, z: number) => halls[plats.indexOf(nearest(plats, x, z))];
   station.stops = halls.map((h) => {
     const c = concs.find((q) => inRect(q, h.plat.cx, h.plat.cz, 0)) ?? nearest(concs, h.plat.cx, h.plat.cz);
-    return { name: h.def.name, line: h.ln.n, platform: { x: h.plat.cx, z: h.plat.cz, yaw: h.plat.yaw, y: h.plat.y0 }, concourse: { x: c.cx, z: c.cz, yaw: c.yaw } };
+    return { name: h.def.name, line: h.ln.n, platform: standOn(h.plat), concourse: { x: c.cx, z: c.cz, yaw: c.yaw } };
   });
   // Shops: each box's units from the lease register (its own line's; lines with no box of their
   // own go to the station's first box), laid along the free hall walls: boxes built out from
@@ -290,7 +298,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
     return { x: h.plat.cx, z: h.plat.cz, seed, units: [{ trade: 'vending', area: 0 }, ...units, { trade: 'locker', area: 0 }] };
   }), Y_CONCOURSE);
-  station.platform = { x: plat.cx, z: plat.cz, yaw: plat.yaw, y: plat.y0 };
+  station.platform = standOn(plat);
   station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw };
   // A solid box in space s's frame: centre (lx, lz), half sizes, top height.
   const solid = (s: Rect, level: number, lx: number, lz: number, hx: number, hz: number, top: number) => {
@@ -500,10 +508,14 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       }
     } else {
       // Flat floor on a 1 m grid; concourse cells over a well are cut.
-      const nx = Math.max(1, Math.ceil((2 * s.hx) / 1)), nz = Math.max(1, Math.ceil((2 * s.hz) / 1));
-      const dx = (2 * s.hx) / nx, dz = (2 * s.hz) / nz;
+      // (side platforms: a strip either side of the track trench)
+      const strips = onPlat && sidePlat(s) ? [[-s.hx, -edgeOf(s)], [edgeOf(s), s.hx]] : [[-s.hx, s.hx]];
+      const nz = Math.max(1, Math.ceil((2 * s.hz) / 1)), dz = (2 * s.hz) / nz;
+      for (const [sx0, sx1] of strips) {
+      const nx = Math.max(1, Math.ceil((sx1 - sx0) / 1));
+      const dx = (sx1 - sx0) / nx;
       for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-        const lx0 = -s.hx + i * dx, lz0 = -s.hz + j * dz;
+        const lx0 = sx0 + i * dx, lz0 = -s.hz + j * dz;
         const [mx, mz] = toWorld(s, lx0 + dx / 2, lz0 + dz / 2);
         if (s.level === 0 && inWell(mx, mz)) continue;
         const y = s.y0 + lift;
@@ -513,6 +525,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         const U = [[lx0, lz0], [lx0 + dx, lz0], [lx0 + dx, lz0 + dz], [lx0, lz0 + dz]].map(([a, b]) => [a / tile, b / tile]);
         const R = c.map(([x, z]) => refOf(s, x, z));
         fm.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
+      }
       }
     }
     // Ceiling (not over platform stairs: they open into the concourse well).
@@ -524,6 +537,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       const lz0 = zc0 + j * dzc, lx0 = -s.hx + i * dxc;
       const [mx, mz] = toWorld(s, lx0 + dxc / 2, lz0 + dzc / 2);
       if (s.level === 1 && inWell(mx, mz)) continue; // platform ceiling open to the wells
+      if (onPlat && sidePlat(s) && Math.abs(lx0 + dxc / 2) < edgeOf(s) - 0.1) continue; // over the tracks: the tunnel soffit
       let ya = floorAt(s, lz0) + s.clear, yb = floorAt(s, lz0 + dzc) + s.clear;
       if (s.kind === EXIT_STAIR) {
         ya = Math.min(ya, ENT.SOFFIT);
@@ -603,7 +617,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const onPlatEdge = (x: number, z: number) =>
     plats.some((p) => {
       const [lx, lz] = toLocal(p, x, z);
-      return Math.abs(Math.abs(lx) - p.hx) < 0.05 && Math.abs(lz) <= p.hz + 0.05;
+      return !sidePlat(p) && Math.abs(Math.abs(lx) - p.hx) < 0.05 && Math.abs(lz) <= p.hz + 0.05;
     });
   const wallTop = (x: number, z: number, floor: number, clear: number, level: number) => {
     let top = floor + clear;
@@ -715,8 +729,9 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   for (const s of plats) {
     const hall = halls[plats.indexOf(s)];
     const len = 2 * s.hz;
+    const E = edgeOf(s), IN = inOf(s), sideP = sidePlat(s);
     for (const side of [-1, 1]) {
-      const ex = side * s.hx;
+      const ex = side * E;
       // door modules: 4 doors per 20 m car, glass with steel frames, header with the line band
       const car = 20, ncar = Math.floor(len / car);
       for (let c = 0; c < ncar; c++) {
@@ -736,7 +751,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
           B.steel.box(dx0, s.y0 + 1.15, dz0, s.yaw, 0.08, 2.3, 0.05);
           B.steel.box(dx1, s.y0 + 1.15, dz1, s.yaw, 0.08, 2.3, 0.05);
           // yellow tactile line in front of the doors
-          const [tx, tz] = toWorld(s, ex - side * 0.55, lz);
+          const [tx, tz] = toWorld(s, ex - side * IN * 0.55, lz);
           B.tactile.box(tx, s.y0 + 0.006, tz, s.yaw, 0.3, 0.012, car / 4 - 0.1, 0.6);
         }
       }
@@ -755,10 +770,12 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       }
       B.slab.box(hx, s.y0 + 3.75, hz, s.yaw, 0.2, 1.1, len);
       // track bed, rails, tunnel wall and soffit
-      const tc = side * TRACK_OFFSET;
+      const tc = side * (E + IN * EDGE_TRACK);
+      // the way from the doors to the track: outwards from an island, inwards between side platforms
+      const bedW = sideP ? E : 5.5, bedC = side * (sideP ? E / 2 : E + 2.75);
       const L2 = len + 60;
-      const [bx, bz] = toWorld(s, side * (s.hx + 2.75), 0);
-      B.bed.box(bx, s.y0 - 1.15, bz, s.yaw, 5.5, 0.1, L2, 3);
+      const [bx, bz] = toWorld(s, bedC, 0);
+      B.bed.box(bx, s.y0 - 1.15, bz, s.yaw, bedW, 0.1, L2, 3);
       for (const r of [-0.7175, 0.7175]) {
         const [rx, rz] = toWorld(s, tc + r, 0);
         B.rail.box(rx, s.y0 - 0.98, rz, s.yaw, 0.07, 0.15, L2);
@@ -768,18 +785,26 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         B.bed.box(sx, s.y0 - 1.07, sz, s.yaw, 2.4, 0.08, 0.24, 3);
       }
       // platform edge face down to the track bed
-      const [fx, fz] = toWorld(s, ex + side * 0.15, 0);
+      const [fx, fz] = toWorld(s, ex + side * IN * 0.15, 0);
       B.slab.box(fx, s.y0 - 0.55, fz, s.yaw, 0.3, 1.1, len);
-      const [wx, wz] = toWorld(s, side * (s.hx + 5.6), 0);
-      B.tunnel.box(wx, s.y0 + 1.6, wz, s.yaw, 0.3, 5.6, L2, 3);
-      const [cx2, cz2] = toWorld(s, side * (s.hx + 2.8), 0);
-      B.tunnel.box(cx2, s.y0 + H_PLATFORM + 0.05, cz2, s.yaw, 5.8, 0.1, L2, 3);
+      if (!sideP) {
+        const [wx, wz] = toWorld(s, side * (s.hx + 5.6), 0);
+        B.tunnel.box(wx, s.y0 + 1.6, wz, s.yaw, 0.3, 5.6, L2, 3);
+      } else {
+        // beyond the platform ends the running tunnel's own walls
+        for (const end of [-1, 1]) {
+          const [wx, wz] = toWorld(s, side * (E + 0.15), end * (s.hz + 15));
+          B.tunnel.box(wx, s.y0 + 1.6, wz, s.yaw, 0.3, 5.6, 30, 3);
+        }
+      }
+      const [cx2, cz2] = toWorld(s, bedC, 0);
+      B.tunnel.box(cx2, s.y0 + H_PLATFORM + 0.05, cz2, s.yaw, bedW + 0.3, 0.1, L2, 3);
     }
     // tunnel mouths: black beyond the station box
     for (const end of [-1, 1]) {
       for (const side of [-1, 1]) {
-        const [x, z] = toWorld(s, side * (s.hx + 2.75), end * (s.hz + 30));
-        B.void.box(x, s.y0 + 1.6, z, s.yaw, 5.6, 5.6, 0.1);
+        const [x, z] = toWorld(s, side * (sideP ? E / 2 : E + 2.75), end * (s.hz + 30));
+        B.void.box(x, s.y0 + 1.6, z, s.yaw, (sideP ? E : 5.5) + 0.1, 5.6, 0.1);
       }
     }
     // platform columns every 10 m (clear of the stair zones), station name boards on the doors
@@ -791,6 +816,12 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         return Math.abs(lz - wl) < w.hz + 1.2;
       })) continue;
       const hl = halls[plats.indexOf(s)], pc = hl.look.col;
+      if (sideP) {
+        // side platforms: one row of columns between the two tracks
+        const [x, z] = toWorld(s, 0, lz);
+        column(hl, { ...pc, round: false, d: 0.6, seat: false }, s, x, z, s.y0 - 1.1, H_PLATFORM + 1.1);
+        continue;
+      }
       for (const sx of [-2.6, 2.6]) {
         const [x, z] = toWorld(s, sx, lz);
         column(hl, pc, s, x, z, s.y0, H_PLATFORM, (Math.round((lz + s.hz) / 10) + (sx > 0 ? 2 : 0)) % 4 === 1);
@@ -802,7 +833,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         for (const sx of [-2.6, 2.6]) fret(s, sx, lz + 5, 1.1, 2.0, s.y0 + 0.004);
       }
     }
-    if (halls[plats.indexOf(s)].look.fret) {
+    if (halls[plats.indexOf(s)].look.fret && !sideP) {
       for (const sx of [-1, 1]) strip(inlayB(), s, sx * 3.95 - 0.08, -s.hz, sx * 3.95 + 0.08, s.hz, s.y0 + 0.004);
     }
   }
@@ -1184,7 +1215,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     });
     for (const m of k.meshes) hl.group.add(m);
     const livery = hl.pair ? { band: AREX, led: 'A  공항철도' } : hl.ln.n === 2 ? undefined : { band: hl.color, led: `${hl.L.badge}  ${hl.L.dest[1].replace(/행$/, '')}` };
-    const tr = new Trains(p, toWorld, p.y0, TRACK_OFFSET, livery);
+    const tr = new Trains(p, toWorld, p.y0, edgeOf(p) + inOf(p) * EDGE_TRACK, livery);
     // every box runs on its own timetable
     tr.t += 37 * pi;
     hl.group.add(tr.group);
