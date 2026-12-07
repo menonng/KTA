@@ -14,6 +14,7 @@ import { ENT, brushedTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { furnish, AREX, GJ, STN } from './stationkit';
+import { stationSurface, contactStripMaterial, contactPadMaterial } from './stationlook';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
@@ -194,17 +195,25 @@ export class Builder {
   pos: number[] = [];
   nrm: number[] = [];
   uv: number[] = [];
+  /** Per vertex: ceiling light-line reference (stationSurface), zeros where there is none. */
+  ref: number[] = [];
+  withRef = false;
   extra: THREE.BufferGeometry[] = [];
-  /** Quad a b c d (counter-clockwise seen from the front), uv per corner. */
-  quad(a: number[], b: number[], c: number[], d: number[], ua: number[], ub: number[], uc: number[], ud: number[]) {
+  /** Quad a b c d (counter-clockwise seen from the front), uv per corner; r = aRef per corner. */
+  quad(a: number[], b: number[], c: number[], d: number[], ua: number[], ub: number[], uc: number[], ud: number[], r?: number[][]) {
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
     const l = Math.hypot(n[0], n[1], n[2]) || 1;
     n[0] /= l; n[1] /= l; n[2] /= l;
+    const Z = [0, 0, 0, 0];
+    const R = r ? [r[0], r[1], r[2], r[0], r[2], r[3]] : [Z, Z, Z, Z, Z, Z];
+    let k = 0;
     for (const [p, u] of [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]] as [number[], number[]][]) {
       this.pos.push(p[0], p[1], p[2]);
       this.nrm.push(n[0], n[1], n[2]);
       this.uv.push(u[0], u[1]);
+      const q = R[k++];
+      this.ref.push(q[0], q[1], q[2], q[3]);
     }
   }
   /** Box (size sx, sy, sz) centred at x, y, z, turned by yaw; uv in metres / uvScale. */
@@ -230,6 +239,13 @@ export class Builder {
       g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
       parts.push(g);
+    }
+    if (this.withRef) {
+      for (const g of parts) {
+        if (g.getAttribute('aRef')) continue;
+        const n = g.getAttribute('position').count;
+        g.setAttribute('aRef', new THREE.Float32BufferAttribute(g === parts[parts.length - 1] && this.pos.length ? this.ref : new Float32Array(n * 4), 4));
+      }
     }
     if (!parts.length) return null;
     return mergeGeometries(parts, false);
@@ -317,10 +333,11 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     tunnel: concreteTex(96, 13),
   };
   const M = {
-    floor: new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.35, metalness: 0 }),
-    plat: new THREE.MeshStandardMaterial({ map: tex.plat, roughness: 0.4 }),
-    wall: new THREE.MeshStandardMaterial({ map: tex.wall, roughness: 0.3 }),
-    wallA: new THREE.MeshStandardMaterial({ map: tex.wallA, roughness: 0.3 }),
+    // polished granite and enamel panels: mirror the ceiling light lines, wear and grime (stationlook)
+    floor: stationSurface(new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.35, metalness: 0 }), 'floor'),
+    plat: stationSurface(new THREE.MeshStandardMaterial({ map: tex.plat, roughness: 0.4 }), 'floor'),
+    wall: stationSurface(new THREE.MeshStandardMaterial({ map: tex.wall, roughness: 0.3 }), 'wall'),
+    wallA: stationSurface(new THREE.MeshStandardMaterial({ map: tex.wallA, roughness: 0.3 }), 'wall'),
     ceil: new THREE.MeshStandardMaterial({ map: tex.ceil, emissiveMap: tex.ceilE, emissive: new THREE.Color(1.0, 0.98, 0.94), emissiveIntensity: 2.2, roughness: 0.6, metalness: 0.2 }),
     slab: detail(new THREE.MeshStandardMaterial({ color: 0x9c9fa1, roughness: 0.8 }), { kind: 'concrete', scale: 1.2 }),
     // the track box is unlit in reality: keep it dark behind the screen-door glass
@@ -338,8 +355,44 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     shutter: new THREE.MeshStandardMaterial({ map: shutterTex(), roughness: 0.55, metalness: 0.5 }),
     screen: detail(new THREE.MeshStandardMaterial({ color: 0x0e1a26, emissive: new THREE.Color(0.18, 0.42, 0.75), emissiveIntensity: 1.2, roughness: 0.2 }), { kind: 'plastic', scale: 6, amount: 0.5 }),
     void: new THREE.MeshBasicMaterial({ color: 0x050505 }),
+    // contact shade on the floor: along walls, around column bases
+    ao: contactStripMaterial(),
+    aoPad: contactPadMaterial(0.7, 0.45),
   };
   const B: Record<keyof typeof M, Builder> = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as never;
+  for (const k of ['floor', 'plat', 'wall', 'wallA'] as const) B[k].withRef = true;
+  M.ao.side = THREE.DoubleSide;
+  M.aoPad.side = THREE.DoubleSide;
+
+  // Ceiling light-line reference of a point in a flat space (stationlook aRef): distance across
+  // the lines, the across axis in world x / z, clear height. Lines run along the long axis.
+  const flat = spaces.filter((q) => q.kind !== EXIT_STAIR && q.kind !== PLAT_STAIR);
+  const refOf = (q: Space, x: number, z: number): number[] => {
+    const [lx, lz] = toLocal(q, x, z);
+    const { ax, az } = axes(q.yaw);
+    return q.hz >= q.hx ? [lx, ax[0], ax[1], q.clear] : [lz, az[0], az[1], q.clear];
+  };
+  const spaceAt = (x: number, z: number, level: number) => flat.find((q) => q.level === level && inRect(q, x, z, 0.02));
+  const NOREF = [0, 0, 0, 0];
+  /** Square column of the hall's wall finish, dado at its foot, with its contact shade. */
+  const column = (BW: Builder, q: Space, x: number, z: number, y0: number, h: number, w: number) => {
+    const { ax, az } = axes(q.yaw);
+    const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * (w / 2), z + (ax[1] * i + az[1] * j) * (w / 2)]);
+    for (let i = 0; i < 4; i++) {
+      const a = cs[(i + 1) % 4], b = cs[i];
+      const ra = refOf(q, a[0], a[1]), rb = refOf(q, b[0], b[1]);
+      // the panel texture is 3.2 m tall (dado at its foot): above that, panels only
+      const u1 = w / tile, h1 = Math.min(h, 3.2), v1 = h1 / 3.2;
+      BW.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h1, b[1]], [a[0], y0 + h1, a[1]], [0, 0], [u1, 0], [u1, v1], [0, v1], [ra, rb, rb, ra]);
+      if (h > h1) {
+        const v2 = 0.3 + (h - h1) / 3.2;
+        BW.quad([a[0], y0 + h1, a[1]], [b[0], y0 + h1, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]], [0, 0.3], [u1, 0.3], [u1, v2], [0, v2]);
+      }
+    }
+    const k = ((0.7 + 0.9) * w) / 0.7 / 2;
+    const ps = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * k, y0 + 0.009, z + (ax[1] * i + az[1] * j) * k]);
+    B.aoPad.quad(ps[0], ps[3], ps[2], ps[1], [0, 0], [0, 1], [1, 1], [1, 0]);
+  };
 
   // ---------------------------------------------------------------- floors and ceilings
   const tile = 2.4;
@@ -393,7 +446,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dx, lz0), toWorld(s, lx0 + dx, lz0 + dz), toWorld(s, lx0, lz0 + dz)];
         const P = c.map(([x, z]) => [x, y, z]);
         const U = c.map(([x, z]) => [x / tile, z / tile]);
-        fm.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1]);
+        const R = c.map(([x, z]) => refOf(s, x, z));
+        fm.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
       }
     }
     // Ceiling (not over platform stairs: they open into the concourse well).
@@ -438,8 +492,20 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   };
   for (let i = 0; i < W.length; i += 8) {
     const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
-    if (level === 1 && onPlatEdge((x0 + x1) / 2, (z0 + z1) / 2)) continue;
     const len = Math.hypot(x1 - x0, z1 - z0);
+    // The hall on either side of the wall (front face looks along (-dz, dx)).
+    const nx = -(z1 - z0) / (len || 1), nz = (x1 - x0) / (len || 1);
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    const sides = [spaceAt(mx + nx * 0.3, mz + nz * 0.3, level), spaceAt(mx - nx * 0.3, mz - nz * 0.3, level)];
+    // contact shade on the floor along the wall's foot (flat floors)
+    if (Math.abs(f1 - f0) < 0.01) {
+      sides.forEach((q, i) => {
+        if (!q) return;
+        const sg = i === 0 ? 0.5 : -0.5, y = f0 + 0.009;
+        B.ao.quad([x0, y, z0], [x1, y, z1], [x1 + nx * sg, y, z1 + nz * sg], [x0 + nx * sg, y, z0 + nz * sg], [0, 0], [1, 0], [1, 1], [0, 1]);
+      });
+    }
+    if (level === 1 && onPlatEdge(mx, mz)) continue;
     const BW = wallFor((x0 + x1) / 2, (z0 + z1) / 2);
     const n = Math.max(1, Math.ceil(len / 1));
     let u = 0;
@@ -456,8 +522,9 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       // Panels hang from a fixed datum so the dado band stays level on ramps.
       const v = (y: number, f: number) => (y - f) / 3.2;
       // both faces (walls separate spaces; seen from either side)
-      BW.quad([a[0], fa, a[1]], [b[0], fb, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]], [u, v(fa, fa)], [u + du, v(fb, fb)], [u + du, v(tb, fb)], [u, v(ta, fa)]);
-      BW.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [u + du, 0], [u, 0], [u, v(ta, fa)], [u + du, v(tb, fb)]);
+      const rf = sides.map((q) => (q ? [refOf(q, a[0], a[1]), refOf(q, b[0], b[1])] : [NOREF, NOREF]));
+      BW.quad([a[0], fa, a[1]], [b[0], fb, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]], [u, v(fa, fa)], [u + du, v(fb, fb)], [u + du, v(tb, fb)], [u, v(ta, fa)], [rf[0][0], rf[0][1], rf[0][1], rf[0][0]]);
+      BW.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [u + du, 0], [u, 0], [u, v(ta, fa)], [u + du, v(tb, fb)], [rf[1][1], rf[1][0], rf[1][0], rf[1][1]]);
       u += du;
     }
   }
@@ -552,7 +619,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       })) continue;
       for (const sx of [-2.6, 2.6]) {
         const [x, z] = toWorld(s, sx, lz);
-        wallFor(x, z).box(x, Y_PLATFORM + H_PLATFORM / 2, z, s.yaw, 0.6, H_PLATFORM, 0.6, tile);
+        column(wallFor(x, z), s, x, z, Y_PLATFORM, H_PLATFORM, 0.6);
         solid(s, 1, sx, lz, 0.32, 0.32, Y_PLATFORM + H_PLATFORM);
       }
     }
@@ -573,7 +640,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       for (const sx of rows) {
         const [x, z] = toWorld(s, sx, lz);
         if (inWell(x, z) || wells.some((w) => inRect(w, x, z, 1.0)) || gateAt(x, z)) continue;
-        wallFor(x, z).box(x, Y_CONCOURSE + s.clear / 2, z, s.yaw, 0.7, s.clear, 0.7, tile);
+        column(wallFor(x, z), s, x, z, Y_CONCOURSE, s.clear, 0.7);
         solid(s, 0, sx, lz, 0.4, 0.4, Y_CONCOURSE + s.clear);
       }
     }

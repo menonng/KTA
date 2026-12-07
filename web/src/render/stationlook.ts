@@ -1,0 +1,137 @@
+// Station finishes: what makes a polished hall read as one — the ceiling light lines mirrored in
+// the granite floor and the enamel wall panels, wear where people walk, grime where nobody cleans,
+// and contact shade where walls and columns meet the floor.
+//
+// The reflection is analytic, not a render pass: every floor and wall vertex carries aRef =
+// (distance across the light lines in metres, the across axis in world x / z, clear height). The
+// lines sit every 2.4 m across (stationCeiling uv), so the reflected ray's hit point on the
+// ceiling tells how far it lands from the nearest line. Rough or far surfaces smear the line into
+// an even sheen (the lines cover 7.8 % of the ceiling).
+
+import * as THREE from 'three';
+
+const COMMON = /* glsl */ `
+  varying vec4 vRef;
+  varying vec3 vStP;
+  varying vec3 vStN;
+  float stH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float stN(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(stH(i), stH(i + vec2(1.0, 0.0)), f.x), mix(stH(i + vec2(0.0, 1.0)), stH(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  // Light line seen by a ray that lands 'hit' metres across the lines after 't' metres of travel.
+  float stLine(float hit, float t, float rough) {
+    float d = abs(fract(hit / 2.4 + 0.5) - 0.5) * 2.4;
+    float w = 0.094 + 0.015 + rough * (0.07 + 0.09 * t);
+    float sharp = smoothstep(w, w * 0.35, d) * min(1.0, 0.16 / w);
+    return max(sharp, 0.078 * smoothstep(0.25, 1.1, w));
+  }
+`;
+
+/** Light of the ceiling lines as the finishes mirror it (station.ts ceil emissive, toned). */
+const LINE_L = 'vec3(2.1, 2.06, 1.96)';
+
+export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind: 'floor' | 'wall'): M {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aRef;\nvarying vec4 vRef;\nvarying vec3 vStP;\nvarying vec3 vStN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRef = aRef;\nvStP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvStN = normalize(mat3(modelMatrix) * objectNormal);');
+    const floor = /* glsl */ `
+      // foot traffic dulls the polish in broad lanes; each slab took the polish a little differently
+      float stBig = stN(vStP.xz * 0.21) * 0.62 + stN(vStP.xz * 0.83 + 17.0) * 0.38;
+      float stDull = smoothstep(0.38, 0.72, stBig);
+      float stTile = stH(floor(vStP.xz / 0.6 + 0.001));
+      float stFine = stN(vStP.xz * 11.0);
+      diffuseColor.rgb *= (1.0 - 0.1 * stDull) * (0.955 + 0.09 * stTile) * (0.97 + 0.06 * stFine);
+      // faint grey film of trodden dust in the lanes
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333))) * 0.93, 0.25 * stDull);
+      float stRough = clamp(mix(0.13, 0.46, stDull) + (stTile - 0.5) * 0.1 + (stFine - 0.5) * 0.06, 0.06, 1.0);
+    `;
+    const wall = /* glsl */ `
+      float stV = vMapUv.y * 3.2; // metres above the floor (walls with a reference only)
+      float stHas = step(0.5, vRef.w);
+      float stRun = stN(vec2(vMapUv.x * 46.0, vMapUv.y * 1.3));
+      float stBlot = stN(vMapUv * vec2(5.0, 4.0) + 3.0);
+      // dust washed down the panels, scuffs along the dado, dirt where the mop stops
+      float stDirt = 0.1 * smoothstep(0.45, 0.9, stRun) * smoothstep(0.2, 0.75, stBlot);
+      stDirt += stHas * 0.22 * smoothstep(0.32, 0.0, stV) * (0.5 + 0.5 * stBlot);
+      stDirt += stHas * 0.1 * smoothstep(0.16, 0.0, abs(stV - 0.55)) * smoothstep(0.4, 0.8, stN(vec2(vMapUv.x * 9.0, 2.0)));
+      diffuseColor.rgb *= 1.0 - stDirt;
+      // contact shade at the floor and under the ceiling
+      float stTop = max(0.0, vRef.w - stV);
+      diffuseColor.rgb *= mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 0.5, stV)) * mix(0.8, 1.0, smoothstep(0.0, 0.6, stTop)), stHas);
+      float stRough = clamp(0.2 + 0.5 * stDirt * 4.0 + (stBlot - 0.5) * 0.1, 0.1, 1.0);
+    `;
+    const reflFloor = /* glsl */ `
+      {
+        vec3 stV3 = normalize(cameraPosition - vStP);
+        if (vRef.w > 0.5 && stV3.y > 0.002) {
+          float t = vRef.w / stV3.y;
+          float hit = vRef.x - t * dot(stV3.xz, vRef.yz);
+          float fres = 0.04 + 0.96 * pow(1.0 - stV3.y, 5.0);
+          // a ray that travels far has left the hall's lit stretch: fade the sheen out
+          float reach = 1.0 - smoothstep(40.0, 110.0, t);
+          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * fres * reach * 0.75 * (1.0 - 0.7 * stDull);
+        }
+      }
+    `;
+    const reflWall = /* glsl */ `
+      {
+        vec3 stV3 = normalize(cameraPosition - vStP);
+        vec3 stNn = normalize(vStN) * (gl_FrontFacing ? 1.0 : -1.0);
+        vec3 stR = reflect(-stV3, stNn);
+        float stUp = max(0.0, vRef.w - vMapUv.y * 3.2);
+        if (vRef.w > 0.5 && stR.y > 0.01 && stUp > 0.0) {
+          float t = stUp / stR.y;
+          float hit = vRef.x + t * dot(stR.xz, vRef.yz);
+          float nv = clamp(dot(stV3, stNn), 0.0, 1.0);
+          float fres = 0.05 + 0.95 * pow(1.0 - nv, 5.0);
+          float reach = 1.0 - smoothstep(30.0, 80.0, t);
+          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * fres * reach * 0.8;
+        }
+      }
+    `;
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + COMMON)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + (kind === 'floor' ? floor : wall))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = stRough;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (kind === 'floor' ? reflFloor : reflWall));
+  };
+  m.customProgramCacheKey = () => 'station-' + kind;
+  return m;
+}
+
+function alphaTex(w: number, h: number, alpha: (u: number, v: number) => number) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = 0;
+    img.data[i + 3] = Math.round(255 * Math.min(1, Math.max(0, alpha((x + 0.5) / w, 1 - (y + 0.5) / h))));
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+/** Contact shade laid on the floor along a wall: v = 0 at the wall, fading out by v = 1. */
+export function contactStripMaterial() {
+  const map = alphaTex(4, 64, (_u, v) => 0.5 * Math.pow(1 - v, 2.2));
+  return new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+}
+
+/** Contact shade around a square base: the texture spans the base plus `spread` on every side. */
+export function contactPadMaterial(base: number, spread: number) {
+  const size = base + 2 * spread;
+  const map = alphaTex(64, 64, (u, v) => {
+    const x = Math.abs(u - 0.5) * size - base / 2, y = Math.abs(v - 0.5) * size - base / 2;
+    const d = Math.hypot(Math.max(x, 0), Math.max(y, 0));
+    return x < 0 && y < 0 ? 0.5 : 0.5 * Math.pow(Math.max(0, 1 - d / spread), 2.2);
+  });
+  return new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+}
