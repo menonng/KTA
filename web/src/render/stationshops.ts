@@ -21,11 +21,11 @@ export interface Shop {
   trade: Trade;
   name: string;
   sub: string;
-  /** Middle of the front on the wall line, hall floor height. */
+  /** Middle of the shop's front (out in the hall, `d` before the wall), hall floor height. */
   x: number; z: number; y: number;
-  /** Unit vector into the bay, and its heading. */
+  /** Unit vector from the front towards the wall behind, and its heading. */
   nx: number; nz: number; yaw: number;
-  /** Width along the wall and depth behind it (0: a flat front standing on the hall side). */
+  /** Width along the wall, and how far the shop stands out from it into the hall (0: a flat front on the wall). */
   w: number; d: number;
   /** Clear height of the hall at the wall. */
   clear: number;
@@ -36,7 +36,8 @@ export interface ShopPoint { x: number; z: number; name: string; item: string; p
 
 interface SpaceLike { kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; level: number }
 const CONCOURSE = 0;
-const F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_SHUTTER = 5;
+const PLAT_STAIR = 4;
+const F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
 /** Clear height of a bay (kta_core::subway::H_SHOP). */
 const H = 2.6;
 const FONT = '"Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
@@ -53,7 +54,8 @@ function sizeOf(u: ShopUnit): [number, number] {
   if (u.trade === 'vending') return [2.4, 0];
   if (u.trade === 'locker') return [3.4, 0];
   if (u.trade === 'vacant' || u.trade === 'office') return [clamp(Math.round(Math.sqrt(a) * 2.2) / 2, 3, 6), 0];
-  const d = a >= 18 ? 4.4 : a >= 9 ? 3.6 : 2.8;
+  // Shops in the photographs are boxes built out from the wall, a few metres deep.
+  const d = a >= 18 ? 3.4 : a >= 9 ? 2.9 : 2.4;
   return [clamp(Math.round((a / d) * 2) / 2, 3, 7.5), d];
 }
 
@@ -104,7 +106,11 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
     else if (k === F_EXIT_SIGN || k === F_SHUTTER) keep.push([x, z, 3.5]);
     else if (k === F_GATES) for (const e of [-1, 1]) keep.push([x + Math.cos(yaw) * e * a * 0.5, z - Math.sin(yaw) * e * a * 0.5, 2.8]);
   }
-  const DEEP = [0.4, 1.2, 2.2, 3.2, 4.2, 4.9];
+  // The shop stands in the hall: the floor it takes, and a strip in front for the goods set out
+  // and the people looking at them, must be hall floor clear of the wells and the gate lines.
+  const DEEP = [0.5, 1.4, 2.3, 3.2, 4.1, 4.9];
+  const wells: SpaceLike[] = lvl0.filter((q) => q.kind === PLAT_STAIR);
+  for (let i = 0; i < F.length; i += 7) if (F[i] === F_ESCALATOR) wells.push({ kind: PLAT_STAIR, cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: 1.15, hz: F[i + 5] / 2, level: 0 });
   interface Run { hall: number; x: number; z: number; tx: number; tz: number; nx: number; nz: number; len: number; clear: number; key: number }
   const runs: Run[] = [];
   for (let i = 0; i < W.length; i += 8) {
@@ -121,7 +127,10 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
     const free = (s: number) => {
       const px = x0 + tx * s, pz = z0 + tz * s;
       if (keep.some(([kx, kz, r]) => Math.hypot(px - kx, pz - kz) < r)) return false;
-      return !DEEP.some((d) => lvl0.some((q) => inRect(q, px + nx * d, pz + nz * d, 0.3)));
+      return !DEEP.some((d) => {
+        const qx = px - nx * d, qz = pz - nz * d;
+        return !inRect(conc, qx, qz, 0) || wells.some((q) => inRect(q, qx, qz, 0.8)) || keep.some(([kx, kz, r]) => Math.hypot(qx - kx, qz - kz) < r * 0.7);
+      });
     };
     let hall = 0;
     halls.forEach((h, k) => {
@@ -172,18 +181,10 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
       const n = used.get(u.trade) ?? Math.floor(R() * list.length);
       used.set(u.trade, n + 1);
       const [name, sub] = list[n % list.length];
-      out.push({ hall: hi, trade: u.trade, name, sub, x: r.x + r.tx * s, z: r.z + r.tz * s, y: yConcourse, nx: r.nx, nz: r.nz, yaw: Math.atan2(r.nx, r.nz), w, d, clear: r.clear });
+      out.push({ hall: hi, trade: u.trade, name, sub, x: r.x + r.tx * s - r.nx * d, z: r.z + r.tz * s - r.nz * d, y: yConcourse, nx: r.nx, nz: r.nz, yaw: Math.atan2(r.nx, r.nz), w, d, clear: r.clear });
       cur += w + gap;
     });
   });
-  return out;
-}
-
-/** Bays for the core (Underground::add_bays): centre x, z, yaw, half width, half depth. */
-export function bayRects(shops: Shop[]): number[] {
-  const out: number[] = [];
-  // 2 cm into the hall, so the hall wall opens along the whole front.
-  for (const s of shops) if (s.d > 0) out.push(s.x + s.nx * (s.d / 2 - 0.01), s.z + s.nz * (s.d / 2 - 0.01), s.yaw, s.w / 2, s.d / 2 + 0.01);
   return out;
 }
 
@@ -568,6 +569,39 @@ const MENU: Record<string, [string, string][]> = {
   '꼬마김밥 환승점': [['꼬마김밥 6줄', '3,500'], ['꼬마김밥 10줄', '5,500'], ['유부초밥', '4,000'], ['컵떡볶이', '3,000'], ['어묵 국물', '1,000'], ['음료', '1,500']],
   와플대합실: [['생크림 와플', '2,500'], ['사과잼 와플', '2,500'], ['초코 와플', '3,000'], ['소프트 아이스크림', '2,000'], ['커피', '2,000'], ['핫초코', '2,800']],
 };
+/** Two standing banners side by side (invented offers). */
+function bannerTex() {
+  return board(512, 720, (g) => {
+    const draw = (x: number, bg: string, fg: string, head: string, lines: string[], price: string) => {
+      g.fillStyle = bg;
+      g.fillRect(x, 0, 256, 720);
+      g.fillStyle = fg;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `800 54px ${FONT}`;
+      g.fillText(head, x + 128, 90);
+      g.fillRect(x + 40, 140, 176, 4);
+      g.font = `600 30px ${FONT}`;
+      lines.forEach((l, i) => g.fillText(l, x + 128, 200 + i * 48));
+      // the picture: a cup
+      g.beginPath();
+      g.moveTo(x + 78, 400);
+      g.lineTo(x + 178, 400);
+      g.lineTo(x + 162, 560);
+      g.lineTo(x + 94, 560);
+      g.closePath();
+      g.fill();
+      g.fillStyle = bg;
+      g.fillRect(x + 84, 440, 88, 46);
+      g.fillStyle = '#ffe14a';
+      g.font = `900 60px ${FONT}`;
+      g.fillText(price, x + 128, 640);
+    };
+    draw(0, '#1f2a33', '#f3efe6', '원두커피', ['갓 내린 한 잔', '아이스 가능'], '1,200');
+    draw(256, '#f1ede2', '#7a2f1e', '도시락', ['매일 새로 들어와요', '전자레인지 무료'], '4,500');
+  });
+}
+
 function menuTex(name: string) {
   const rows = MENU[name] ?? MENU['역전분식'];
   return board(768, 256, (g) => {
@@ -823,7 +857,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     plasterWarm: m2('plastered_wall_04', 2.2, 0xe9d8bf),
     plasterDark: m2('plastered_wall_04', 2.2, 0x55504c),
     shutter: m2('painted_metal_shutter', 1.4, 0xc9ccca, { metalness: 0.4 }),
-    ceil: new THREE.MeshStandardMaterial({ map: ceilTex(false), emissiveMap: ceilTex(true), emissive: new THREE.Color(1, 0.97, 0.9), emissiveIntensity: 1.6, roughness: 0.8, side: THREE.DoubleSide }),
+    ceil: new THREE.MeshStandardMaterial({ map: ceilTex(false), emissiveMap: ceilTex(true), emissive: new THREE.Color(1, 0.97, 0.9), emissiveIntensity: 2.3, roughness: 0.8, side: THREE.DoubleSide }),
     white: flatMat(0xe9e8e3, 0.45),
     laminate: flatMat(0xd8d2c6, 0.5),
     counterDark: flatMat(0x3a2f29, 0.55),
@@ -852,6 +886,8 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     pos: lit(screenTex('POS', ['합계', '카드 결제', '현금', '적립'], '#2f6a4a'), 0.7, { roughness: 0.25 }),
     cards: lit(cardsTex(), 0.12, { roughness: 0.85 }),
     table: flatMat(0x8a8378, 0.7),
+    carton: m2('wood_planks_grey', 1.2, 0xffffff),
+    banner: lit(bannerTex(), 0.25, { roughness: 0.7 }),
     crate: flatMat(0x3d5f8a, 0.6),
     steel: ctx.steel, dark: ctx.dark, glass: ctx.glass,
   };
@@ -859,6 +895,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
   M.wood.color.setRGB(2.5, 2.15, 1.75);
   M.tile.color.setRGB(1.7, 1.66, 1.58);
   M.plasterDark.color.setRGB(0.5, 0.56, 0.5);
+  M.carton.color.setRGB(2.3, 1.75, 1.2);
   const cache = new Map<string, THREE.Material>();
   const once = (key: string, make: () => THREE.Material) => cache.get(key) ?? (cache.set(key, make()), cache.get(key)!);
 
@@ -967,13 +1004,81 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
       B(M.ceil).quad([c[0][0], s.y + H, c[0][1]], [c[1][0], s.y + H, c[1][1]], [c[2][0], s.y + H, c[2][1]], [c[3][0], s.y + H, c[3][1]], U[0], U[1], U[2], U[3]);
     }
     const wallQ = (n: '-v' | '-u' | '+u', u: number, v: number, w: number) => face(wall, n, u, v, w, 0, H, [0, 0, w, H]);
-    wallQ('-v', 0, d, s.w);
+    wallQ('-v', 0, d - 0.03, s.w);
     wallQ('-u', hw, d / 2, d);
     wallQ('+u', -hw, d / 2, d);
-    // jambs and the sign band over the opening
-    for (const e of [-1, 1]) box(M.dark, e * (hw - 0.05), 0.04, H / 2, 0.1, H, 0.3);
-    box(M.fascia, 0, -0.04, (H - 0.06 + s.clear) / 2, s.w, s.clear - H + 0.06, 0.22);
+    // The box stands out from the hall wall: side walls of film-covered glazing in aluminium
+    // frames, a dark band from the door head to the hall ceiling round the three open sides.
+    const fh = s.clear - H + 0.06, fy = (H - 0.06 + s.clear) / 2;
+    for (const e of [-1, 1]) {
+      box(M.steel, e * (hw + 0.035), d / 2, H / 2, 0.07, H, d);
+      face(M.office, e > 0 ? '+u' : '-u', e * (hw + 0.075), d / 2, d - 0.12, 0.12, H - 0.08, [0, 0, (d - 0.12) / 2.4, 1]);
+      box(M.fascia, e * (hw + 0.03), d / 2 - 0.02, fy, 0.2, fh, d + 0.04);
+      solid(e * (hw + 0.035), d / 2, 0.12, d, s.clear);
+      // corner posts
+      box(M.dark, e * (hw - 0.05), 0.04, H / 2, 0.1, H, 0.3);
+    }
+    box(M.fascia, 0, -0.04, fy, s.w + 0.26, fh, 0.22);
     face(sign, '-v', 0, -0.155, s.w - 0.12, H + 0.02, s.clear - 0.07);
+    // ---- the front. Counter trades and the older open shops stay open across the whole width;
+    // the others get a glazed front with a doorway, and their goods set out on wheeled racks
+    // along the glass (every in-station store in the photographs does this).
+    const glazed = s.trade === 'cvs' || s.trade === 'pharmacy' || s.trade === 'beauty' || s.trade === 'mealkit' || s.trade === 'print';
+    if (glazed) {
+      const door = Math.min(1.7, s.w * 0.36), du = s.trade === 'cvs' || s.trade === 'beauty' ? Math.min(0.5, hw - door / 2 - 1.2) : 0;
+      const outGoods = s.trade === 'cvs' ? [M.snacks, M.daily] : s.trade === 'pharmacy' ? [M.medicine, M.daily] : s.trade === 'beauty' ? [M.cosmetic, M.cosmetic] : s.trade === 'mealkit' ? [M.chilled, M.snacks] : [];
+      const hh = hash(s.name + s.w);
+      let n = 0;
+      for (const [u0, u1] of [[-hw + 0.1, du - door / 2], [du + door / 2, hw - 0.1]]) {
+        const w = u1 - u0, u = (u0 + u1) / 2;
+        if (w < 0.3) continue;
+        box(M.glass, u, 0.02, (H - 0.3) / 2 + 0.1, w, H - 0.5, 0.02);
+        box(M.steel, u, 0.02, 0.06, w, 0.12, 0.06);
+        box(M.steel, u, 0.02, H - 0.2, w, 0.1, 0.06);
+        for (let k = 0, m = Math.max(1, Math.round(w / 1.3)); k <= m; k++) box(M.steel, u0 + (w * k) / m, 0.02, H / 2, 0.05, H, 0.06);
+        // the colour band of film along the glass at hand height
+        box(M.fascia, u, 0.005, 0.95, w - 0.06, 0.07, 0.012);
+        solid(u, 0.02, w, 0.1, H);
+        // racks outside: wire shelving on castors, goods facing the hall
+        if (!outGoods.length) continue;
+        const rw = 0.92, cnt = Math.floor((w - 0.15) / (rw + 0.05));
+        for (let k = 0; k < cnt; k++, n++) {
+          const ru = u0 + 0.1 + rw / 2 + k * (rw + 0.05) + (u1 > du ? w - 0.15 - cnt * (rw + 0.05) : 0);
+          if ((hh >>> n) % 5 === 0 && s.trade === 'cvs') {
+            // an ice cream chest instead
+            box(M.white, ru, -0.42, 0.42, rw, 0.84, 0.62);
+            box(M.glass, ru, -0.42, 0.86, rw - 0.06, 0.03, 0.56);
+            level(M.chilled, ru - rw / 2 + 0.06, -0.68, ru + rw / 2 - 0.06, -0.16, 0.8, true);
+            solid(ru, -0.42, rw, 0.62, 0.88);
+            continue;
+          }
+          const rh = 1.55 + ((hh >>> (n + 3)) & 1) * 0.2, g = outGoods[(n + (hh & 1)) % 2], o = ((hh >>> n) & 3) * 0.17;
+          for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(M.white, ru + a * (rw / 2 - 0.012), -0.36 + b * 0.19, rh / 2 + 0.04, 0.024, rh, 0.024);
+          for (let y = 0.14; y < rh; y += 0.34) box(M.white, ru, -0.36, y, rw, 0.016, 0.4);
+          face(g, '-v', ru, -0.5, rw - 0.05, 0.14, rh, [o, 0.02, o + (rw - 0.05) / 2, 0.98]);
+          face(g, '+v', ru, -0.22, rw - 0.05, 0.14, rh, [o + 0.3, 0.02, o + 0.3 + (rw - 0.05) / 2, 0.98]);
+          if (((hh >>> (n + 5)) & 1) === 0) face(M.cards, '-v', ru, -0.565, 0.3, rh - 0.02, rh + 0.28, [((hh >>> n) % 4) / 4 + 0.004, 0.504, ((hh >>> n) % 4) / 4 + 0.246, 0.996]);
+          solid(ru, -0.36, rw, 0.42, rh);
+        }
+      }
+      // door head, and what stands by the door: a banner on a stand, cartons, a crate
+      box(M.steel, du, 0.02, H - 0.2, door, 0.1, 0.06);
+      const be = hh & 8 ? 1 : -1, bu = be * (hw + 0.55);
+      if (s.trade === 'cvs' || s.trade === 'beauty') {
+        box(M.dark, bu, -0.3, 0.02, 0.5, 0.04, 0.3);
+        box(M.dark, bu, -0.3, 0.85, 0.02, 1.7, 0.02);
+        face(M.banner, '-v', bu, -0.32, 0.6, 0.12, 1.72, [(hh >>> 6) % 2 ? 0.5 : 0, 0, (hh >>> 6) % 2 ? 1 : 0.5, 1]);
+        solid(bu, -0.3, 0.6, 0.3, 1.7);
+      }
+      if (s.trade === 'cvs') {
+        const cu = -be * (hw + 0.5);
+        box(M.carton, cu, 0.5, 0.2, 0.5, 0.4, 0.4);
+        box(M.carton, cu + 0.04, 0.48, 0.58, 0.44, 0.36, 0.36);
+        box(M.crate, cu, 1.05, 0.15, 0.56, 0.3, 0.38);
+        box(M.crate, cu, 1.05, 0.46, 0.56, 0.3, 0.38);
+        solid(cu, 0.75, 0.56, 1.0, 0.76);
+      }
+    }
 
     // ---- fittings
     /** Shelving against the back wall between u0 and u1. */

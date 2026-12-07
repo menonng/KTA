@@ -7,7 +7,7 @@
 // laid out on a 1 m grid in each space so holes (stair and escalator wells through the concourse
 // slab, street stair openings) can be cut cell by cell; wall pieces come from the core's wall list.
 
-import { bayRects, buildShops, planShops, type ShopPoint, type ShopUnit } from './stationshops';
+import { buildShops, planShops, type ShopPoint, type ShopUnit } from './stationshops';
 import type { Walker } from './humans';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -270,8 +270,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     return { name: h.def.name, line: h.ln.n, platform: { x: h.plat.cx, z: h.plat.cz, yaw: h.plat.yaw, y: h.plat.y0 }, concourse: { x: c.cx, z: c.cz, yaw: c.yaw } };
   });
   // Shops: each box's units from the lease register (its own line's; lines with no box of their
-  // own go to the station's first box), laid along the free hall walls. The bays become spaces of
-  // the core, which opens the hall walls for them. Boxes of the railway operators, which the
+  // own go to the station's first box), laid along the free hall walls: boxes built out from
+  // the wall into the hall, as in the photographs of the real ones. Boxes of the railway operators, which the
   // register does not cover, get a composed pair (a convenience store and a snack counter).
   const shopPlan = planShops(spaces, W, F, halls.map((h) => {
     const same = halls.filter((o) => o.def.name === h.def.name);
@@ -290,12 +290,6 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
     return { x: h.plat.cx, z: h.plat.cz, seed, units: [{ trade: 'vending', area: 0 }, ...units, { trade: 'locker', area: 0 }] };
   }), Y_CONCOURSE);
-  const bays = bayRects(shopPlan);
-  if (bays.length) {
-    game.add_under_bays(new Float32Array(bays));
-    readSpaces();
-    W = game.under_walls();
-  }
   station.platform = { x: plat.cx, z: plat.cz, yaw: plat.yaw, y: plat.y0 };
   station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw };
   // A solid box in space s's frame: centre (lx, lz), half sizes, top height.
