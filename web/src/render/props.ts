@@ -3,6 +3,7 @@
 
 import { Q } from '../settings';
 import * as THREE from 'three';
+import { lampLighting, setLamps } from './lampgrid';
 import { SURFACE } from './surface';
 import { detail } from './detail';
 import { weather } from './weathering';
@@ -204,7 +205,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
 
   // Light pools under street lamps (night only, additive).
   const lp = game.lamps();
-  const nL = lp.length / 2;
+  const nL = lp.length / 3;
   const lg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const lm = new THREE.ShaderMaterial({
     vertexShader: /* glsl */ `
@@ -248,11 +249,14 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   lm.uniforms.uNight = night;
   const pools = new THREE.InstancedMesh(lg, lm, Math.max(1, nL));
   for (let i = 0; i < nL; i++) {
-    m.compose(new THREE.Vector3(lp[i * 2], 0.17, lp[i * 2 + 1]), new THREE.Quaternion(), new THREE.Vector3(17, 1, 17));
+    m.compose(new THREE.Vector3(lp[i * 3], 0.17, lp[i * 3 + 1]), new THREE.Quaternion(), new THREE.Vector3(17, 1, 17).multiplyScalar(lp[i * 3 + 2] > 7 ? 1 : 0.7));
     pools.setMatrixAt(i, m);
   }
   pools.count = nL;
   pools.renderOrder = 2;
+  // With real lamp lighting (lampgrid.ts) the painted pools are not drawn.
+  pools.visible = !lampLighting();
+  setLamps(lp);
   scene.add(pools);
 
   // Lit air under each lamp head by night: a faint cone of haze, and in rain the drizzle in it.
@@ -304,7 +308,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   });
   const cones = new THREE.InstancedMesh(coneG, coneM, Math.max(1, nL));
   for (let i = 0; i < nL; i++) {
-    m.compose(new THREE.Vector3(lp[i * 2], 7.82, lp[i * 2 + 1]), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+    m.compose(new THREE.Vector3(lp[i * 3], lp[i * 3 + 2] - 0.08, lp[i * 3 + 1]), new THREE.Quaternion(), new THREE.Vector3(lp[i * 3 + 2] / 7.9, lp[i * 3 + 2] / 7.9, lp[i * 3 + 2] / 7.9));
     cones.setMatrixAt(i, m);
   }
   cones.count = nL;

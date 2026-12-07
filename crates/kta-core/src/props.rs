@@ -299,7 +299,7 @@ pub struct Props {
     pub parked: Vec<f32>,
     /// x, z, yaw, width, length
     pub crosswalks: Vec<f32>,
-    /// x, z of light pools under street lamps
+    /// x, z, height of the street lamps' heads
     pub lamps: Vec<f32>,
     /// Tactile paving: x, y, z, yaw, size x, size z, kind (TACTILE_*). Lines run along local z.
     pub tactile: Vec<f32>,
@@ -905,10 +905,18 @@ impl Props {
             .map(|n| [n.x, n.z])
             .collect();
         let main_arm = |roads: &[usize]| roads.iter().any(|&r| matches!(m.roads[r].kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY));
+        let main_count = |roads: &[usize]| roads.iter().filter(|&&r| matches!(m.roads[r].kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY)).count();
         let signalised: Vec<bool> = jlist
             .iter()
-            .map(|(jp, _, roads)| main_arm(roads) && signal_nodes.iter().any(|q| crate::geom::dist2(*q, *jp) < 30.0 * 30.0))
+            .map(|(jp, _, roads)| {
+                // Signals stand where main roads meet, or right on a signal node: a lane that
+                // merely joins an avenue near a signalled junction has none of its own.
+                let near = |r: f32| signal_nodes.iter().any(|q| crate::geom::dist2(*q, *jp) < r * r);
+                main_arm(roads) && ((main_count(roads) >= 2 && near(24.0)) || near(8.0))
+            })
             .collect();
+        // Marked crossings from the map (signalled or zebra): where people actually cross.
+        let crossing_nodes: Vec<P2> = m.nodes.iter().filter(|n| n.kind != 0).map(|n| [n.x, n.z]).collect();
         let mut site_of: Vec<i32> = vec![-1; jlist.len()];
         let mut sites: Vec<(P2, usize, f32, f32)> = Vec::new(); // centre sum, count, axis, axis width
         for i in 0..jlist.len() {
@@ -1011,6 +1019,12 @@ impl Props {
                     }
                     let dir = [d[0] / len, d[1] / len];
                     let cpos = [jp[0] + dir[0] * (off + 2.0), jp[1] + dir[1] * (off + 2.0)];
+                    // A crossing over a main road only where there is one: at signals, at a
+                    // crossing marked on the map, or where two main roads meet (local streets).
+                    let marked = crossing_nodes.iter().any(|q| crate::geom::dist2(*q, cpos) < 13.0 * 13.0);
+                    if site < 0 && !marked && !(base == road::TERTIARY && main_count(roads) >= 2) {
+                        continue;
+                    }
                     self.crosswalks.extend_from_slice(&[cpos[0], cpos[1], yaw_of(dir), r.width, 3.6]);
                     if site < 0 {
                         continue;
@@ -1115,7 +1129,7 @@ impl Props {
                         self.bx([q[0] + inward[0] * 0.9, 8.05, q[1] + inward[1] * 0.9], yaw_of(inward), [0.08, 0.1, 1.8], rgb(0x4a4f55));
                         let hp = [q[0] + inward[0] * 1.75, q[1] + inward[1] * 1.75];
                         self.bx([hp[0], 7.9, hp[1]], yaw_of(inward), [0.32, 0.12, 0.62], glow(0xfff1d0));
-                        self.lamps.extend_from_slice(&[hp[0], hp[1]]);
+                        self.lamps.extend_from_slice(&[hp[0], hp[1], 7.9]);
                     }
                 }
                 // Telecom / power cabinets on the pavement, facing the road.
@@ -1156,7 +1170,7 @@ impl Props {
                     self.cyl([q[0], 0.0, q[1]], 0.07, 4.2, 6, rgb(0x2f3438));
                     self.obstacle(q, 0.0, 0.08, 0.08, 4.0);
                     self.ico([q[0], 4.4, q[1]], 0.0, [0.5, 0.5, 0.5], glow(0xffe2b0));
-                    self.lamps.extend_from_slice(&[q[0], q[1]]);
+                    self.lamps.extend_from_slice(&[q[0], q[1], 4.4]);
                 }
             }
 
@@ -1194,6 +1208,16 @@ impl Props {
                         self.bx([q[0], 9.75, q[1]], yaw_of(across), [0.1, 0.12, 1.7], rgb(0x5b5b58));
                         if rng.f() < 0.35 {
                             self.cyl([q[0] + dir[0] * 0.35, 8.1, q[1] + dir[1] * 0.35], 0.26, 0.85, 7, rgb(0x6d7276));
+                        }
+                        // Security light (보안등) on every other pole: the lamps of the back streets.
+                        if placed.len() % 2 == 0 {
+                            let iw = [p[0] - q[0], p[1] - q[1]];
+                            let il = (iw[0] * iw[0] + iw[1] * iw[1]).sqrt().max(1e-3);
+                            let iw = [iw[0] / il, iw[1] / il];
+                            self.bx([q[0] + iw[0] * 0.55, 5.55, q[1] + iw[1] * 0.55], yaw_of(iw), [0.06, 0.06, 1.1], rgb(0x5b5b58));
+                            let hp = [q[0] + iw[0] * 1.05, q[1] + iw[1] * 1.05];
+                            self.bx([hp[0], 5.45, hp[1]], yaw_of(iw), [0.26, 0.1, 0.46], glow(0xfff4dc));
+                            self.lamps.extend_from_slice(&[hp[0], hp[1], 5.4]);
                         }
                         placed.push((q, across));
                     }

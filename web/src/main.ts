@@ -35,6 +35,7 @@ import { FrameStats } from './hud/framestats';
 import { WorldMap } from './hud/worldmap';
 import { SURFACE } from './render/surface';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
+import { installLampLighting, updateLampGrid } from './render/lampgrid';
 import { loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
@@ -128,6 +129,8 @@ async function boot() {
     font.load().then((f) => document.fonts.add(f)),
   ]);
   const memory = wasm.memory as WebAssembly.Memory;
+  // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
+  installLampLighting(Q.shader >= 1);
   const game = new Game(new Uint8Array(bin), 20261127, CROWD);
 
   // Renderer.
@@ -1416,6 +1419,7 @@ async function boot() {
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
     camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
     world.stream.update(camera.position.x, camera.position.z, 3);
+    updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
     if (under) {
       // Entering a street stair: the camera must not trail behind into the ground; pull it in
       // until it is inside the stair opening or low enough to stay under the street.

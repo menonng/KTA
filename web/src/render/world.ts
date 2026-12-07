@@ -563,15 +563,20 @@ if (fRoof > 0.5) {
     float back;
     vec3 room = vec3(0.5);
     if (farF < 0.999) room = kRoom(cell, rT, vec3(pw * 6.0, floorH * 0.73, 9.0), pI * 1.3 + floor(cg.y) * 7.1 + fSeed, 1.0, back);
-    float lit = step(0.5, kH2(vec2(floor(cg.y), fSeed)));
-    vec3 inside = mix(room, vec3(0.5), farF) * mix(vec3(1.0), vec3(0.88, 0.94, 1.0), uNight);
-    float level = mix(0.035, 0.8 * lit + 0.02, uNight);
+    // By night an office block is mostly dark: a room here and there still lit (each room spans
+    // six panes), now and then a whole floor, in warm or cool white.
+    float litR = step(0.74, kH2(vec2(floor(cg.y) * 3.1 + pI, fSeed)));
+    float litF = step(0.9, kH2(vec2(floor(cg.y), fSeed * 1.7)));
+    float lit = max(litR, litF);
+    vec3 lampC = mix(vec3(1.0, 0.9, 0.74), vec3(0.86, 0.93, 1.0), step(0.45, kH2(vec2(pI, floor(cg.y) + fSeed))));
+    vec3 inside = mix(room, vec3(0.5), farF) * mix(vec3(1.0), lampC, uNight);
+    float level = mix(0.035, 0.62 * lit + 0.006, uNight);
     float fr3 = max(fres, 0.32);
     fCol = mix(vec3(0.02), vec3(0.36, 0.37, 0.39), frm);
     fCol = mix(fCol, tintG * 0.12, span);
     fRough = mix(0.06, 0.4, frm);
     fNt = vec3(0.0, 0.0, 1.0);
-    fEmis = (inside * level * tintG * (1.0 - fr3) + skyRefl * tintG * fr3 * 1.6) * glassC + skyRefl * tintG * fr3 * 1.2 * span;
+    fEmis = (inside * level * mix(tintG, vec3(0.5) + tintG * 0.9, uNight) * (1.0 - fr3) + skyRefl * tintG * fr3 * 1.6) * glassC + skyRefl * tintG * fr3 * 1.2 * span;
   } else if (fV >= floorH) {
     float winW = 0.40 + kH1(fSeed * 4.3) * 0.32;
     float winH = 0.42 + kH1(fSeed * 5.9) * 0.2;
