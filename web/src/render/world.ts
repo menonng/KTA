@@ -1015,6 +1015,8 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
   const stats: WorldStats = { chunks: 0, buildings: 0, buildingTris: 0, roadTris: 0, gpuBytes: 0, spill: null };
   const bmat = createBuildingMaterial(night, tex, sky);
   const n = game.chunk_count();
+  /** Where the map's own data lies (x, z, radius): the filler city keeps out of it. */
+  const used: [number, number, number][] = [];
   for (let i = 0; i < n; i++) {
     const d = game.chunk_desc(i);
     const buf = memory.buffer;
@@ -1028,6 +1030,7 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
     g.setAttribute('aFacade', new THREE.BufferAttribute(att, 4).onUpload(disposeArray));
     g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
     const b = game.chunk_bounds(i);
+    used.push([b[0], b[2], b[3]]);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(b[0], b[1], b[2]), b[3]);
     g.boundingBox = new THREE.Box3(
       new THREE.Vector3(b[0] - b[3], 0, b[2] - b[3]),
@@ -1052,6 +1055,7 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
   const rpos = new Float32Array(buf, r[0], r[1]).slice();
   const ratt = new Float32Array(buf, r[2], r[3]).slice();
   const ridx = new Uint32Array(buf, r[4], r[5]).slice();
+  for (let i = 0; i < rpos.length; i += 3 * 16) used.push([rpos[i], rpos[i + 2], 0]);
   rg.setAttribute('position', new THREE.BufferAttribute(rpos, 3));
   const up = new Int8Array(buf, r[6], r[7]).slice();
   rg.setAttribute('normal', new THREE.BufferAttribute(up, 3, true).onUpload(disposeArray));
@@ -1172,13 +1176,45 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
   ground.matrixAutoUpdate = false;
   scene.add(ground);
 
-  scene.add(buildSkylineFiller(night));
+  scene.add(buildSkylineFiller(night, used));
   return stats;
 }
 
-/** Low-detail city ring beyond the data area so the horizon is not empty. */
-function buildSkylineFiller(night: { value: number }): THREE.InstancedMesh {
-  const count = 900;
+/**
+ * Low-detail city beyond the data area so the horizon is not empty. It stands only where the map
+ * has nothing of its own: the area the buildings and roads cover is rasterised, widened by a
+ * margin, and the boxes are scattered over the band outside it.
+ */
+function buildSkylineFiller(night: { value: number }, used: [number, number, number][]): THREE.InstancedMesh {
+  const CELL = 40, HALF = 2400, G = (HALF * 2) / CELL, MARGIN = 3;
+  const occ = new Uint8Array(G * G);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z, r] of used) {
+    x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r);
+    const a = Math.max(0, Math.floor((x - r + HALF) / CELL) - MARGIN), b = Math.min(G - 1, Math.floor((x + r + HALF) / CELL) + MARGIN);
+    const c = Math.max(0, Math.floor((z - r + HALF) / CELL) - MARGIN), e = Math.min(G - 1, Math.floor((z + r + HALF) / CELL) + MARGIN);
+    for (let j = c; j <= e; j++) for (let i = a; i <= b; i++) occ[j * G + i] = 1;
+  }
+  if (!used.length) x0 = z0 = -600, x1 = z1 = 600;
+  // Close the gaps inside the map (parks, rivers, wide junctions): a cell with data on both sides
+  // along a row or a column is inside.
+  const inside = new Uint8Array(occ);
+  for (let j = 0; j < G; j++) {
+    let a = -1, b = -1;
+    for (let i = 0; i < G; i++) if (occ[j * G + i]) { if (a < 0) a = i; b = i; }
+    for (let i = a; a >= 0 && i <= b; i++) inside[j * G + i] = 1;
+  }
+  for (let i = 0; i < G; i++) {
+    let a = -1, b = -1;
+    for (let j = 0; j < G; j++) if (occ[j * G + i]) { if (a < 0) a = j; b = j; }
+    for (let j = a; a >= 0 && j <= b; j++) inside[j * G + i] = 1;
+  }
+  const free = (x: number, z: number) => {
+    const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL);
+    return i < 0 || j < 0 || i >= G || j >= G || !inside[j * G + i];
+  };
+  const BAND = 560;
+  const count = 1500;
   const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const mat = new THREE.MeshStandardMaterial({ color: 0x8a8d92, roughness: 0.9 });
   // Window grid on the walls (world-space), dark by day, some lit at night; the body darkens at night.
@@ -1214,15 +1250,17 @@ function buildSkylineFiller(night: { value: number }): THREE.InstancedMesh {
   const q = new THREE.Quaternion();
   let s = 7;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < count; i++) {
-    const a = rnd() * Math.PI * 2;
-    const d = 620 + rnd() * 520;
-    const w = 18 + rnd() * 30;
-    const h = 12 + Math.pow(rnd(), 2) * 70;
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI);
-    m.compose(new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d), q, new THREE.Vector3(w, h, w * (0.6 + rnd())));
-    inst.setMatrixAt(i, m);
+  let placed = 0;
+  for (let k = 0; k < count * 12 && placed < count; k++) {
+    const x = x0 - BAND + rnd() * (x1 - x0 + BAND * 2), z = z0 - BAND + rnd() * (z1 - z0 + BAND * 2);
+    const w = 18 + rnd() * 30, h = 12 + Math.pow(rnd(), 2) * 70, dz = w * (0.6 + rnd()), yaw = rnd() * Math.PI;
+    const r = Math.hypot(w, dz) / 2;
+    if (!free(x, z) || !free(x + r, z) || !free(x - r, z) || !free(x, z + r) || !free(x, z - r)) continue;
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(w, h, dz));
+    inst.setMatrixAt(placed++, m);
   }
+  inst.count = placed;
   inst.frustumCulled = false;
   return inst;
 }
