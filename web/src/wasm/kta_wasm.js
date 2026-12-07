@@ -74,6 +74,7 @@ export class Game {
         return ret;
     }
     /**
+     * Bounding sphere of chunk `i` (cx, cy, cz, r): known without meshing it.
      * @param {number} i
      * @returns {Float32Array}
      */
@@ -84,22 +85,24 @@ export class Game {
         return v1;
     }
     /**
+     * Mesh chunk `i` (far = the distant form) and describe the result, valid until the next call:
+     * [pos_ptr, pos_len, nrm_ptr, nrm_len, attr_ptr, attr_len, idx_ptr, idx_len, buildings]
+     * @param {number} i
+     * @param {boolean} far
+     * @returns {Uint32Array}
+     */
+    chunk_build(i, far) {
+        const ret = wasm.game_chunk_build(this.__wbg_ptr, i, far);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * @returns {number}
      */
     chunk_count() {
         const ret = wasm.game_chunk_count(this.__wbg_ptr);
         return ret >>> 0;
-    }
-    /**
-     * [pos_ptr, pos_len, nrm_ptr, nrm_len, attr_ptr, attr_len, idx_ptr, idx_len, buildings]
-     * @param {number} i
-     * @returns {Uint32Array}
-     */
-    chunk_desc(i) {
-        const ret = wasm.game_chunk_desc(this.__wbg_ptr, i);
-        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
     }
     /**
      * Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.

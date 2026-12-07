@@ -938,6 +938,8 @@ export interface WorldStats {
   gpuBytes: number;
   /** Night light-spill layer; hidden in daylight to skip the pass. */
   spill: THREE.Mesh | null;
+  /** Building chunks around the camera (meshed and dropped as it moves). */
+  stream: ChunkStream;
 }
 
 function disposeArray(this: THREE.BufferAttribute) {
@@ -1154,15 +1156,43 @@ function busText(): THREE.Texture {
   return t;
 }
 
-export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.Scene, night: { value: number }, tex: TextureSet, sky: SkyUniforms): WorldStats {
-  const stats: WorldStats = { chunks: 0, buildings: 0, buildingTris: 0, roadTris: 0, gpuBytes: 0, spill: null };
-  const bmat = createBuildingMaterial(night, tex, sky);
-  const n = game.chunk_count();
-  /** Where the map's own data lies (x, z, radius): the filler city keeps out of it. */
-  const used: [number, number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    const d = game.chunk_desc(i);
-    const buf = memory.buffer;
+/**
+ * Building meshes follow the camera: the map can be any size, what is in memory is the ring
+ * around the viewer. Within `near` a chunk has its full form, out to `far` the distant form
+ * (walls and flat roof, no shadow), beyond that nothing (the air hides it). Chunks are meshed by
+ * the core on demand, a few per frame, nearest first.
+ */
+export class ChunkStream {
+  private readonly n: number;
+  private readonly bounds: Float32Array;
+  private readonly state: Uint8Array; // 0 none, 1 distant, 2 full
+  private readonly meshes: (THREE.Mesh | null)[];
+  private readonly bytes: Float64Array;
+  near = 520;
+  far = 1700;
+  constructor(private game: Game, private memory: WebAssembly.Memory, private scene: THREE.Scene, private mat: THREE.Material, private stats: WorldStats) {
+    this.n = game.chunk_count();
+    this.bounds = new Float32Array(this.n * 4);
+    for (let i = 0; i < this.n; i++) this.bounds.set(game.chunk_bounds(i), i * 4);
+    this.state = new Uint8Array(this.n);
+    this.meshes = new Array(this.n).fill(null);
+    this.bytes = new Float64Array(this.n);
+  }
+  private drop(i: number) {
+    const m = this.meshes[i];
+    if (!m) return;
+    this.scene.remove(m);
+    m.geometry.dispose();
+    this.meshes[i] = null;
+    this.stats.chunks--;
+    this.stats.buildings -= m.userData.buildings as number;
+    this.stats.buildingTris -= m.userData.tris as number;
+    this.stats.gpuBytes -= this.bytes[i];
+  }
+  private build(i: number, far: boolean) {
+    this.drop(i);
+    const d = this.game.chunk_build(i, far);
+    const buf = this.memory.buffer;
     const g = new THREE.BufferGeometry();
     const pos = new Float32Array(buf, d[0], d[1]).slice();
     const nrm = new Int8Array(buf, d[2], d[3]).slice();
@@ -1172,23 +1202,61 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true).onUpload(disposeArray));
     g.setAttribute('aFacade', new THREE.BufferAttribute(att, 4).onUpload(disposeArray));
     g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
-    const b = game.chunk_bounds(i);
-    used.push([b[0], b[2], b[3]]);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(b[0], b[1], b[2]), b[3]);
-    g.boundingBox = new THREE.Box3(
-      new THREE.Vector3(b[0] - b[3], 0, b[2] - b[3]),
-      new THREE.Vector3(b[0] + b[3], b[1] + b[3], b[2] + b[3]),
-    );
-    const mesh = new THREE.Mesh(g, bmat);
-    mesh.castShadow = true;
+    const b = this.bounds, o = i * 4;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(b[o], b[o + 1], b[o + 2]), b[o + 3]);
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(b[o] - b[o + 3], 0, b[o + 2] - b[o + 3]), new THREE.Vector3(b[o] + b[o + 3], b[o + 1] + b[o + 3], b[o + 2] + b[o + 3]));
+    const mesh = new THREE.Mesh(g, this.mat);
+    mesh.castShadow = !far;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
-    scene.add(mesh);
-    stats.chunks++;
-    stats.buildings += d[8];
-    stats.buildingTris += d[7] / 3;
-    stats.gpuBytes += pos.byteLength + nrm.byteLength + att.byteLength + idx.byteLength;
+    mesh.userData = { buildings: d[8], tris: d[7] / 3 };
+    this.scene.add(mesh);
+    this.meshes[i] = mesh;
+    this.bytes[i] = pos.byteLength + nrm.byteLength + att.byteLength + idx.byteLength;
+    this.stats.chunks++;
+    this.stats.buildings += d[8];
+    this.stats.buildingTris += d[7] / 3;
+    this.stats.gpuBytes += this.bytes[i];
+  }
+  /** Bring the ring around (x, z) up to date: at most `budget` chunks are meshed per call. */
+  update(x: number, z: number, budget = 3) {
+    const b = this.bounds, todo: [number, number, number][] = [];
+    for (let i = 0; i < this.n; i++) {
+      const d = Math.hypot(b[i * 4] - x, b[i * 4 + 2] - z) - b[i * 4 + 3];
+      const cur = this.state[i];
+      // Hysteresis: a chunk keeps its form a little past the radius it was given it at.
+      let want = d < this.near ? 2 : d < this.far ? 1 : 0;
+      if (cur === 2 && want === 1 && d < this.near * 1.2) want = 2;
+      if (cur !== 0 && want === 0 && d < this.far * 1.12) want = cur === 2 ? 1 : cur;
+      if (want === cur) continue;
+      if (want === 0) {
+        this.drop(i);
+        this.state[i] = 0;
+      } else todo.push([d, i, want]);
+    }
+    if (!todo.length) return 0;
+    todo.sort((p, q) => p[0] - q[0]);
+    const k = Math.min(budget, todo.length);
+    for (let j = 0; j < k; j++) {
+      this.build(todo[j][1], todo[j][2] === 1);
+      this.state[todo[j][1]] = todo[j][2];
+    }
+    return todo.length - k;
+  }
+}
+
+export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.Scene, night: { value: number }, tex: TextureSet, sky: SkyUniforms): WorldStats {
+  const stats: WorldStats = { chunks: 0, buildings: 0, buildingTris: 0, roadTris: 0, gpuBytes: 0, spill: null, stream: null as unknown as ChunkStream };
+  const bmat = createBuildingMaterial(night, tex, sky);
+  const n = game.chunk_count();
+  /** Where the map's own data lies (x, z, radius): the filler city keeps out of it. */
+  const used: [number, number, number][] = [];
+  const stream = new ChunkStream(game, memory, scene, bmat, stats);
+  stats.stream = stream;
+  for (let i = 0; i < n; i++) {
+    const b = game.chunk_bounds(i);
+    used.push([b[0], b[2], b[3]]);
   }
 
   // Roads + sidewalks (one mesh).

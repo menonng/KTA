@@ -281,6 +281,10 @@ async function boot() {
   scene.add(people.group);
 
   const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
+  // Buildings stream in around the camera: the full ring at the start, a few chunks a frame after.
+  world.stream.far = Q.far + 150;
+  world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
+  world.stream.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
   if (resumeHere) game.spawn(resumeHere.x, resumeHere.z);
   else game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
 
@@ -803,6 +807,7 @@ async function boot() {
   document.getElementById('loading')?.classList.add('hidden');
 
   const api = {
+    scene,
     setTime: (h: number) => (hours = h),
     setWeather: (w: Weather) => setWeather(w),
     teleport: (x: number, z: number) => {
@@ -829,9 +834,11 @@ async function boot() {
       for (const c of showCars) c.dmg = Float32Array.of(f, r, l, rt, fx, -fx, lz, -lz);
     },
     shot: (ex: number, ey: number, ez: number, tx: number, ty: number, tz: number, fov = 60) => {
-      const cam = new THREE.PerspectiveCamera(fov, renderer.domElement.width / renderer.domElement.height, 0.1, 2000);
+      const cam = new THREE.PerspectiveCamera(fov, renderer.domElement.width / renderer.domElement.height, 0.5, 9000);
       cam.position.set(ex, ey, ez);
       cam.lookAt(tx, ty, tz);
+      // Debug view from anywhere: bring in the buildings around what it looks at.
+      world.stream.update(tx, tz, Infinity);
       renderer.setRenderTarget(null);
       renderer.clear();
       renderer.render(scene, cam);
@@ -1408,6 +1415,7 @@ async function boot() {
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
     camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
+    world.stream.update(camera.position.x, camera.position.z, 3);
     if (under) {
       // Entering a street stair: the camera must not trail behind into the ground; pull it in
       // until it is inside the stair opening or low enough to stay under the street.

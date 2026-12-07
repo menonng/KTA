@@ -1260,6 +1260,15 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   };
   for (const k of Object.keys(B) as (keyof typeof M)[]) addMeshes(B[k].geometry(), M[k], k === 'glass' ? 3 : 0);
   for (const { m, b } of dyn.values()) addMeshes(b.geometry(), m);
+  // The builders' number lists are many times the size of the meshes made from them (hundreds of
+  // MB for a few dozen stations): let them go now.
+  for (const b of [...Object.values(B), ...[...dyn.values()].map((d) => d.b)] as Builder[]) {
+    b.pos = [];
+    b.nrm = [];
+    b.uv = [];
+    b.ref = [];
+    b.extra = [];
+  }
   for (const s of signs) {
     const o = ownerOf(s.position.x, s.position.z);
     (o < 0 ? group : halls[o].group).add(s);

@@ -34,6 +34,7 @@ impl MeshBuf {
         self.attr.extend_from_slice(&a);
         i
     }
+    #[allow(dead_code)]
     fn finish_bounds(&mut self) {
         if self.pos.is_empty() {
             return;
@@ -266,25 +267,80 @@ fn wrap_cm(v: f32) -> u16 {
     ((v * 100.0).round() as i64).rem_euclid(65536) as u16
 }
 
-pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
-    let mut map: HashMap<(i32, i32), Vec<MeshBuf>> = HashMap::new();
-    let mut tri = Vec::new();
-    let zs = zones(m);
+/// A chunk of buildings that is meshed on demand: the map is far larger than what is drawn, so
+/// only the chunks around the camera exist as meshes (see `build_chunk`).
+pub struct ChunkPlan {
+    /// Building indices.
+    pub ids: Vec<u32>,
+    /// Bounding sphere: cx, cy, cz, r.
+    pub bounds: [f32; 4],
+}
+
+/// Split the map's buildings into square cells (and into parts that fit 16-bit indices).
+pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
+    let mut map: HashMap<(i32, i32), Vec<(Vec<u32>, usize)>> = HashMap::new();
     for (bi, b) in m.buildings.iter().enumerate() {
-        let p = &b.pts;
-        let n = p.len();
+        let n = b.pts.len();
         if n < 3 {
             continue;
         }
-        let h = b.height.max(3.0);
-        let c = crate::geom::centroid(p);
+        let c = crate::geom::centroid(&b.pts);
         let key = ((c[0] / cell).floor() as i32, (c[1] / cell).floor() as i32);
         let need = n * 24 + 16;
         let list = map.entry(key).or_default();
-        if list.last().map_or(true, |mb| mb.vcount() + need > 65000) {
-            list.push(MeshBuf::default());
+        if list.last().map_or(true, |l| l.1 + need > 65000) {
+            list.push((Vec::new(), 0));
         }
-        let mb = list.last_mut().unwrap();
+        let l = list.last_mut().unwrap();
+        l.0.push(bi as u32);
+        l.1 += need;
+    }
+    let mut out: Vec<ChunkPlan> = map
+        .into_values()
+        .flatten()
+        .map(|(ids, _)| {
+            let (mut mn, mut mx) = ([f32::MAX; 3], [f32::MIN; 3]);
+            for &i in &ids {
+                let b = &m.buildings[i as usize];
+                let top = b.height.max(3.0) + 3.0;
+                for v in &b.pts {
+                    mn = [mn[0].min(v[0] - 0.8), 0.0, mn[2].min(v[1] - 0.8)];
+                    mx = [mx[0].max(v[0] + 0.8), mx[1].max(top), mx[2].max(v[1] + 0.8)];
+                }
+            }
+            let c = [(mn[0] + mx[0]) * 0.5, mx[1] * 0.5, (mn[2] + mx[2]) * 0.5];
+            let r = ((mx[0] - c[0]).powi(2) + (mx[1] - c[1]).powi(2) + (mx[2] - c[2]).powi(2)).sqrt();
+            ChunkPlan { ids, bounds: [c[0], c[1], c[2], r] }
+        })
+        .collect();
+    // Deterministic order (by bounds) for stable draw order.
+    out.sort_by(|a, b| {
+        a.bounds[0]
+            .partial_cmp(&b.bounds[0])
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.bounds[2].partial_cmp(&b.bounds[2]).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    out
+}
+
+/// Every chunk at full detail (tests and tools; the game meshes chunks one at a time).
+pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
+    let zs = zones(m);
+    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, c, false)).collect()
+}
+
+/// Mesh one chunk. `far`: the distant form (walls and a flat roof only: no parapets, tile skirts
+/// or gables), about a quarter of the vertices.
+pub fn build_chunk(m: &MapData, zs: &[u8], plan: &ChunkPlan, far: bool) -> MeshBuf {
+    let mut mb_own = MeshBuf::default();
+    let mb = &mut mb_own;
+    let mut tri = Vec::new();
+    for &bi in &plan.ids {
+        let bi = bi as usize;
+        let b = &m.buildings[bi];
+        let p = &b.pts;
+        let n = p.len();
+        let h = b.height.max(3.0);
         mb.buildings += 1;
         let kf_wall = kindflags(b.kind, false, h);
         // Bit 3 of kind marks a street-facing shop-front wall (glass + signage).
@@ -292,7 +348,7 @@ pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
         let kf_roof = kindflags(b.kind, true, h);
         // The top three bits of the seed carry the zone to the facade shader.
         let seed = (b.seed & 0x1fff) | ((zs[bi] as u16) << 13);
-        let style = roof_style(b);
+        let style = if far { roof::FLAT } else { roof_style(b) };
         if style == roof::GABLE {
             gable(mb, p, h, seed, kf_wall, kf_roof, b);
             continue;
@@ -321,7 +377,7 @@ pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
             let b1 = mb.push([bb[0], 0.0, bb[1]], nn, [u1, 0, seed, kf]);
             mb.idx.extend_from_slice(&[b0, t0, t1, b0, t1, b1]);
             // Roof parapet (난간벽): outer face continues the wall, inner face looks onto the roof.
-            if h > 5.0 {
+            if h > 5.0 && !far {
                 let hp = h + 0.9;
                 let hv2 = cm(hp);
                 let o0 = mb.push([a[0], h, a[1]], nn, [u0, hv, seed, kf_wall]);
@@ -385,18 +441,8 @@ pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
             mb.idx.extend_from_slice(&[base + t[0] as u16, base + t[2] as u16, base + t[1] as u16]);
         }
     }
-    let mut out: Vec<MeshBuf> = map.into_values().flatten().collect();
-    for mb in &mut out {
-        mb.finish_bounds();
-    }
-    // Deterministic order (by bounds) for stable draw order.
-    out.sort_by(|a, b| {
-        a.bounds[0]
-            .partial_cmp(&b.bounds[0])
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(a.bounds[2].partial_cmp(&b.bounds[2]).unwrap_or(std::cmp::Ordering::Equal))
-    });
-    out
+    mb.bounds = plan.bounds;
+    mb_own
 }
 
 #[derive(Default)]

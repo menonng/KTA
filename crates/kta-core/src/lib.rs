@@ -16,7 +16,11 @@ use sim::{Crowd, Player, SegGrid};
 
 pub struct World {
     pub map: MapData,
-    pub chunks: Vec<MeshBuf>,
+    /// Building chunks (meshed on demand by `build_chunk`) and the zone of every building.
+    pub chunk_plan: Vec<mesh::ChunkPlan>,
+    pub zones: Vec<u8>,
+    /// The chunk mesh built last (the renderer copies it out straight away).
+    pub chunk_buf: MeshBuf,
     pub roads: RoadBuf,
     /// Walking-surface heights (raised pavements, kerb ramps).
     pub ground: kerb::Ground,
@@ -47,7 +51,8 @@ impl World {
     pub fn new(bytes: &[u8], seed: u32, crowd: usize) -> Result<World, data::ParseError> {
         let mut map = data::parse(bytes)?;
         subway::settle_entrances(&mut map.entrances);
-        let chunks = mesh::build_chunks(&map, 96.0);
+        let chunk_plan = mesh::plan_chunks(&map, 96.0);
+        let zones = mesh::zones(&map);
         let crowd = Crowd::new(&map, crowd, seed);
         let mut props = Props::new(&map);
         let (roads, mut ground) = mesh::build_roads(&map, &props.crosswalks);
@@ -58,7 +63,7 @@ impl World {
         let spill = props::light_spill(&map);
         let ped_y = vec![0.0; crowd.len()];
         let under = subway::Underground::new(&map);
-        Ok(World { map, chunks, roads, ground, ped_y, grid, player: Player::default(), crowd, props, skirt, spill, under, underground: false, under_enabled: false, movers: Vec::new(), driving: false })
+        Ok(World { map, chunk_plan, zones, chunk_buf: MeshBuf::default(), roads, ground, ped_y, grid, player: Player::default(), crowd, props, skirt, spill, under, underground: false, under_enabled: false, movers: Vec::new(), driving: false })
     }
 
     /// Solid things the game adds after loading (facility fronts, gates, fences):
@@ -73,9 +78,14 @@ impl World {
         self.grid = SegGrid::with_obstacles(&self.map, 12.0, &self.props.obstacles);
     }
 
+    /// Mesh chunk `i` into `chunk_buf` (full detail, or the distant form).
+    pub fn build_chunk(&mut self, i: usize, far: bool) {
+        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.chunk_plan[i], far);
+    }
+
     /// Release generated mesh buffers once the renderer has uploaded them.
     pub fn free_meshes(&mut self) {
-        self.chunks = Vec::new();
+        self.chunk_buf = MeshBuf::default();
         self.roads = RoadBuf::default();
         self.skirt = (Vec::new(), Vec::new(), Vec::new());
         self.spill = (Vec::new(), Vec::new(), Vec::new());

@@ -23,12 +23,14 @@ impl Game {
     }
 
     pub fn chunk_count(&self) -> u32 {
-        self.w.chunks.len() as u32
+        self.w.chunk_plan.len() as u32
     }
 
+    /// Mesh chunk `i` (far = the distant form) and describe the result, valid until the next call:
     /// [pos_ptr, pos_len, nrm_ptr, nrm_len, attr_ptr, attr_len, idx_ptr, idx_len, buildings]
-    pub fn chunk_desc(&self, i: u32) -> Vec<u32> {
-        let c = &self.w.chunks[i as usize];
+    pub fn chunk_build(&mut self, i: u32, far: bool) -> Vec<u32> {
+        self.w.build_chunk(i as usize, far);
+        let c = &self.w.chunk_buf;
         vec![
             ptr(&c.pos), c.pos.len() as u32,
             ptr(&c.nrm), c.nrm.len() as u32,
@@ -38,8 +40,9 @@ impl Game {
         ]
     }
 
+    /// Bounding sphere of chunk `i` (cx, cy, cz, r): known without meshing it.
     pub fn chunk_bounds(&self, i: u32) -> Vec<f32> {
-        self.w.chunks[i as usize].bounds.to_vec()
+        self.w.chunk_plan[i as usize].bounds.to_vec()
     }
 
     /// [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len]

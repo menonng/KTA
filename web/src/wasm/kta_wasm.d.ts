@@ -27,12 +27,16 @@ export class Game {
      * Camera collision: free fraction of target -> camera (1 = clear).
      */
     camera_clear(tx: number, ty: number, tz: number, cx: number, cy: number, cz: number): number;
-    chunk_bounds(i: number): Float32Array;
-    chunk_count(): number;
     /**
+     * Bounding sphere of chunk `i` (cx, cy, cz, r): known without meshing it.
+     */
+    chunk_bounds(i: number): Float32Array;
+    /**
+     * Mesh chunk `i` (far = the distant form) and describe the result, valid until the next call:
      * [pos_ptr, pos_len, nrm_ptr, nrm_len, attr_ptr, attr_len, idx_ptr, idx_len, buildings]
      */
-    chunk_desc(i: number): Uint32Array;
+    chunk_build(i: number, far: boolean): Uint32Array;
+    chunk_count(): number;
     /**
      * Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.
      */
@@ -221,8 +225,8 @@ export interface InitOutput {
     readonly game_building_count: (a: number) => number;
     readonly game_camera_clear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly game_chunk_bounds: (a: number, b: number) => [number, number];
+    readonly game_chunk_build: (a: number, b: number, c: number) => [number, number];
     readonly game_chunk_count: (a: number) => number;
-    readonly game_chunk_desc: (a: number, b: number) => [number, number];
     readonly game_clear_footprint: (a: number, b: number, c: number, d: number) => number;
     readonly game_crosswalks: (a: number) => [number, number];
     readonly game_crowd_count: (a: number) => number;
