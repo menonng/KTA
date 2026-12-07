@@ -1195,6 +1195,11 @@ async function boot() {
     const wspec = play.arsenal.spec;
     people.heroAction =
       play.punchT >= 0 ? { clip: 'punch', u: play.punchT / 0.6, w: 1 } : aimK > 0.01 && wspec.ranged ? { clip: 'aim', u: (now / 2000) % 1, w: aimK } : null;
+    // What draws the eyes of passers-by: landmarks, flashing lamps, anything burning.
+    people.interests.length = 0;
+    for (const l of lms.list) if (Math.abs(l.x - px) < 220 && Math.abs(l.z - pz) < 220) people.interests.push({ x: l.x, z: l.z, r: 75, up: true, duty: 0.3 });
+    if (play.stars > 0) for (const c of play.police) people.interests.push({ x: c.x, z: c.z, r: 32, duty: 0.85 });
+    for (const c of play.wrecks) if ((c.fireT ?? 0) > 0 && !c.burnt) people.interests.push({ x: c.x, z: c.z, r: 40, duty: 0.95 });
     people.update(dt, px, py, pz, pv[3], pv[4], cv, yv, camera);
     {
       camera.getWorldDirection(aimDir);

@@ -557,6 +557,13 @@ export class People {
   /** Kinds dressed dark enough to pass for police officers under a vest (suits). */
   private uniformed: number[] = [];
   private seatT = 0;
+  private gazeT = 0;
+  /**
+   * Things worth a look this frame (set by the game): a landmark towering over the street, a
+   * car on fire, flashing lamps. `r` is how far it draws eyes, `up` tilts the head back, `duty`
+   * is the share of the time any one passer-by spends looking (0..1).
+   */
+  interests: { x: number; z: number; r: number; up?: boolean; duty: number }[] = [];
   /** The protagonist at the wheel: seat position (hip) and heading; null on foot. */
   heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number; pitch?: number } | null = null;
   /**
@@ -743,6 +750,7 @@ export class People {
     this.hero.end();
 
     // Crowd.
+    this.gazeT += dt;
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pm);
     const cx = camera.position.x;
@@ -763,6 +771,30 @@ export class People {
         if (Math.abs(relp) < 1.9) {
           wantY = THREE.MathUtils.clamp(relp, -1.1, 1.1);
           wantP = 0.08;
+        }
+      }
+      if (!wantY) {
+        // Otherwise the street itself: whatever nearby is worth a look, each person in turn.
+        for (const s of this.interests) {
+          const dxs = s.x - x, dzs = s.z - z;
+          const ds = dxs * dxs + dzs * dzs;
+          if (ds > s.r * s.r || ds < 4) continue;
+          if ((i * 0.6180339 + this.gazeT * 0.07) % 1 > s.duty) continue;
+          const rel = wrap(Math.atan2(dxs, dzs) - pyaw);
+          if (Math.abs(rel) > 1.9) continue;
+          wantY = THREE.MathUtils.clamp(rel, -1.1, 1.1);
+          wantP = s.up ? -0.22 - 0.1 * Math.min(1, 30 / Math.sqrt(ds)) : 0.04;
+          break;
+        }
+      }
+      if (!wantY) {
+        // Nothing in particular: a glance to one side now and then (a window, a sign, a phone).
+        const beat = this.gazeT * 0.13 + i * 0.37;
+        const ph = beat % 1, n = Math.floor(beat) * 12.9898 + i * 78.233;
+        const h = Math.abs(Math.sin(n) * 43758.5453) % 1;
+        if (ph < 0.16 && h > 0.35) {
+          wantY = (h > 0.675 ? 1 : -1) * (0.3 + 0.5 * ((h * 7.31) % 1));
+          wantP = h > 0.86 ? 0.32 : 0.05;
         }
       }
       this.lookY[i] = ease(this.lookY[i], wantY, 3, dt);
