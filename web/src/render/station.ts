@@ -16,9 +16,10 @@ import { ENT, brushedTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { furnish, AREX, GJ } from './stationkit';
-import { bmMaterial } from './bmtex';
-import { LINES, stationDef, stationShops, type LineDef, type StationDef, type StationLine, type WallKind } from '../sim/stations';
-import { stationSurface, contactStripMaterial, contactPadMaterial } from './stationlook';
+import { LINES, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
+import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
+import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial } from './stationfinish';
+import { contactStripMaterial, contactPadMaterial } from './stationlook';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4, SHOP = 5;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
@@ -27,6 +28,8 @@ const TRANSFER_HW = 3.5;
 const Y_CONCOURSE = -5.6, Y_PLATFORM = -11.8, H_PLATFORM = 4.4;
 // Track centre: the car side runs ~0.3 m outside the screen doors, as on the real line.
 const TRACK_OFFSET = 6.85;
+/** Vaulted platform ceilings: half width of the vault, and how far the flat sides hang below its crown. */
+const VAULT_HW = 2.0, VAULT_DROP = 0.75;
 const LINE2 = '#00a84d'; // Seoul Metro Line 2 green (the line's own identity colour)
 
 interface Space {
@@ -69,106 +72,6 @@ export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext
 export function rng(seed: number) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-}
-
-/** Granite floor tiles, 4 x 4 tiles of 0.6 m (texture spans 2.4 m). */
-function graniteTex(base: [number, number, number], seed: number) {
-  return canvasTex(512, 512, (g) => {
-    const r = rng(seed);
-    const T = 128;
-    for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 4; tx++) {
-      const k = 0.94 + r() * 0.1;
-      g.fillStyle = `rgb(${base[0] * k},${base[1] * k},${base[2] * k})`;
-      g.fillRect(tx * T, ty * T, T, T);
-      for (let i = 0; i < 900; i++) {
-        const v = r();
-        const c = v < 0.5 ? 0.6 + r() * 0.2 : 1.05 + r() * 0.15;
-        g.fillStyle = `rgba(${base[0] * c},${base[1] * c},${base[2] * c},0.7)`;
-        g.fillRect(tx * T + r() * T, ty * T + r() * T, 1 + r() * 2, 1 + r() * 2);
-      }
-    }
-    g.strokeStyle = 'rgba(60,60,58,0.55)';
-    g.lineWidth = 2;
-    for (let i = 0; i <= 4; i++) {
-      g.beginPath(); g.moveTo(i * T, 0); g.lineTo(i * T, 512); g.stroke();
-      g.beginPath(); g.moveTo(0, i * T); g.lineTo(512, i * T); g.stroke();
-    }
-  });
-}
-
-/** Enamel wall panels (texture spans 2.4 m wide x 3.2 m tall): pale panels over a darker dado. */
-function wallTex(band = LINE2) {
-  return canvasTex(512, 683, (g) => {
-    const r = rng(7);
-    const H = 683, dado = H - (0.9 / 3.2) * H;
-    for (let py = 0; py < 4; py++) for (let px = 0; px < 2; px++) {
-      const k = 0.97 + r() * 0.05;
-      g.fillStyle = `rgb(${226 * k},${224 * k},${216 * k})`;
-      g.fillRect(px * 256, (py * dado) / 4, 256, dado / 4);
-    }
-    g.fillStyle = '#6f7275';
-    g.fillRect(0, dado, 512, H - dado);
-    g.fillStyle = band;
-    g.fillRect(0, dado - 14, 512, 10);
-    g.strokeStyle = 'rgba(90,90,88,0.6)';
-    g.lineWidth = 2;
-    for (let i = 0; i <= 2; i++) { g.beginPath(); g.moveTo(i * 256, 0); g.lineTo(i * 256, dado); g.stroke(); }
-    for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(0, (i * dado) / 4); g.lineTo(512, (i * dado) / 4); g.stroke(); }
-  });
-}
-
-/** Small glazed ceramic tiles, 10 cm (texture spans 2.4 m x 3.2 m): the finish of the 1970s–80s lines. */
-function tileWallTex(band: string) {
-  return canvasTex(512, 683, (g) => {
-    const r = rng(31);
-    const H = 683, n = 32, th = H / n, tw = 512 / 24;
-    for (let j = 0; j < n; j++) for (let i = 0; i < 24; i++) {
-      // row 0 is the top; the dado is the bottom 0.9 m (9 rows), two band rows above it
-      const fromFloor = n - 1 - j;
-      const k = 0.94 + r() * 0.1;
-      if (fromFloor < 9) g.fillStyle = `rgb(${118 * k},${112 * k},${104 * k})`;
-      else if (fromFloor < 11 || fromFloor === 24) g.fillStyle = band;
-      else g.fillStyle = `rgb(${232 * k},${226 * k},${208 * k})`;
-      g.fillRect(i * tw, j * th, tw, th);
-      if (fromFloor >= 9 && fromFloor < 11 || fromFloor === 24) {
-        g.fillStyle = `rgba(255,255,255,${0.04 + r() * 0.1})`;
-        g.fillRect(i * tw, j * th, tw, th);
-      }
-      // glaze highlight along the top edge of each tile
-      g.fillStyle = 'rgba(255,255,255,0.16)';
-      g.fillRect(i * tw + 1, j * th + 1, tw - 2, 2);
-    }
-    g.strokeStyle = 'rgba(70,66,60,0.75)';
-    g.lineWidth = 1.5;
-    for (let i = 0; i <= 24; i++) { g.beginPath(); g.moveTo(i * tw, 0); g.lineTo(i * tw, H); g.stroke(); }
-    for (let j = 0; j <= n; j++) { g.beginPath(); g.moveTo(0, j * th); g.lineTo(512, j * th); g.stroke(); }
-  });
-}
-
-/** Wall finish of a station box with its line's band (sim/stations.ts WallKind). */
-function wallMaterial(kind: WallKind, band: string) {
-  if (kind === 'brick') {
-    // red brick over a dark granite dado (the photo spans 0.9 m: twelve courses)
-    return stationSurface(bmMaterial('brick_wall_001', 2.4 / 0.9, 3.2 / 0.9, 0xfff2ea), 'wall', { vm: 0.9, dado: '#4f4b48', band, rough: 0.78 });
-  }
-  if (kind === 'stone') {
-    return stationSurface(bmMaterial('granite_wall', 2.4 / 1.5, 3.2 / 1.5, 0xe9e2d4), 'wall', { vm: 1.5, dado: '#55514d', band, rough: 0.32 });
-  }
-  return stationSurface(new THREE.MeshStandardMaterial({ map: kind === 'tile' ? tileWallTex(band) : wallTex(band), roughness: 0.3 }), 'wall');
-}
-
-/** Ceiling: metal slats across, a continuous light line every 2.4 m (colour + emissive). */
-function ceilingTex(emissive: boolean) {
-  return canvasTex(256, 256, (g) => {
-    g.fillStyle = emissive ? '#000' : '#c9cbcc';
-    g.fillRect(0, 0, 256, 256);
-    if (!emissive) {
-      g.fillStyle = 'rgba(110,112,114,0.6)';
-      for (let i = 0; i < 16; i++) g.fillRect(0, i * 16, 256, 2);
-    }
-    g.fillStyle = emissive ? '#fff' : '#f4f6f6';
-    g.fillRect(118, 0, 20, 256);
-  });
 }
 
 /** Rolling shutter (texture spans the 3.6 m x 2.8 m door): galvanised slats, bottom rail, lock. */
@@ -244,24 +147,27 @@ export class Builder {
   withRef = false;
   extra: THREE.BufferGeometry[] = [];
   /** Quad a b c d (counter-clockwise seen from the front), uv per corner; r = aRef per corner. */
-  quad(a: number[], b: number[], c: number[], d: number[], ua: number[], ub: number[], uc: number[], ud: number[], r?: number[][]) {
+  quad(a: number[], b: number[], c: number[], d: number[], ua: number[], ub: number[], uc: number[], ud: number[], r?: number[][], nrm?: number[][]) {
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
     const l = Math.hypot(n[0], n[1], n[2]) || 1;
     n[0] /= l; n[1] /= l; n[2] /= l;
     const Z = [0, 0, 0, 0];
     const R = r ? [r[0], r[1], r[2], r[0], r[2], r[3]] : [Z, Z, Z, Z, Z, Z];
+    // per-corner normals (round columns): a b c a c d
+    const N = nrm ? [nrm[0], nrm[1], nrm[2], nrm[0], nrm[2], nrm[3]] : null;
     let k = 0;
     for (const [p, u] of [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]] as [number[], number[]][]) {
       this.pos.push(p[0], p[1], p[2]);
-      this.nrm.push(n[0], n[1], n[2]);
+      if (N) this.nrm.push(N[k][0], N[k][1], N[k][2]);
+      else this.nrm.push(n[0], n[1], n[2]);
       this.uv.push(u[0], u[1]);
       const q = R[k++];
       this.ref.push(q[0], q[1], q[2], q[3]);
     }
   }
   /** Box (size sx, sy, sz) centred at x, y, z, turned by yaw; uv in metres / uvScale. */
-  box(x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, uvScale = 1) {
+  box(x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, uvScale = 1, uvScaleV = uvScale) {
     const g = new THREE.BoxGeometry(sx, sy, sz).toNonIndexed();
     const uv = g.getAttribute('uv') as THREE.BufferAttribute;
     // scale box uvs to metres so tiled textures keep their size
@@ -270,7 +176,8 @@ export class Builder {
     for (let i = 0; i < uv.count; i++) {
       const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
       const [u, v] = ax > 0.5 ? [p.getZ(i), p.getY(i)] : ay > 0.5 ? [p.getX(i), p.getZ(i)] : [p.getX(i), p.getY(i)];
-      uv.setXY(i, u / uvScale, v / uvScale);
+      // side faces: v is height (walls map 3.2 m of height where they map 2.4 m of run)
+      uv.setXY(i, u / uvScale, v / (ay > 0.5 ? uvScale : uvScaleV));
     }
     g.rotateY(yaw).translate(x, y, z);
     this.extra.push(g);
@@ -297,7 +204,7 @@ export class Builder {
 }
 
 /** One station box: its platform, the station and line it serves, its identity colour. */
-interface Hall { plat: Space; def: StationDef; ln: StationLine; L: LineDef; pair: boolean; color: string; group: THREE.Group }
+interface Hall { plat: Space; def: StationDef; ln: StationLine; L: LineDef; pair: boolean; color: string; look: Look; group: THREE.Group }
 
 export interface Station {
   group: THREE.Group;
@@ -347,7 +254,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const halls: Hall[] = plats.map((p) => {
     const f = feats.length ? feats.reduce((a, b) => (Math.hypot(b.x - p.cx, b.z - p.cz) < Math.hypot(a.x - p.cx, a.z - p.cz) ? b : a)) : null;
     const def = stationDef(f ? game.map_name(f.name) : '');
-    const code = f?.line ?? 2;
+    const code = def.box ?? f?.line ?? 2;
     const rail = code === 30 || code === 31;
     // The AREX / Gyeongui-Jungang hall of a station both call at: one line per track.
     const pair = rail && def.lines.some((l) => l.n === 30) && def.lines.some((l) => l.n === 31);
@@ -355,7 +262,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     const L = LINES[ln.n] ?? LINES[2];
     const g = new THREE.Group();
     g.name = `hall ${def.name}`;
-    return { plat: p, def, ln, L, pair, color: pair ? AREX : L.color, group: g };
+    return { plat: p, def, ln, L, pair, color: pair ? AREX : L.color, look: lookOf(def.name, ln.n), group: g };
   });
   const hallAt = (x: number, z: number) => halls[plats.indexOf(nearest(plats, x, z))];
   station.stops = halls.map((h) => {
@@ -415,18 +322,12 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
 
   // ---------------------------------------------------------------- materials
   const tex = {
-    floor: graniteTex([196, 192, 184], 3),
-    plat: graniteTex([182, 180, 176], 5),
-    ceil: ceilingTex(false),
-    ceilE: ceilingTex(true),
     bed: concreteTex(70, 11),
     tunnel: concreteTex(96, 13),
   };
   const M = {
-    // polished granite and enamel panels: mirror the ceiling light lines, wear and grime (stationlook)
-    floor: stationSurface(new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.35, metalness: 0 }), 'floor'),
-    plat: stationSurface(new THREE.MeshStandardMaterial({ map: tex.plat, roughness: 0.4 }), 'floor'),
-    ceil: new THREE.MeshStandardMaterial({ map: tex.ceil, emissiveMap: tex.ceilE, emissive: new THREE.Color(1.0, 0.98, 0.94), emissiveIntensity: 2.2, roughness: 0.6, metalness: 0.2 }),
+    // hanging fluorescent lines under an open ceiling
+    lamp: lampMaterial(),
     slab: detail(new THREE.MeshStandardMaterial({ color: 0x9c9fa1, roughness: 0.8 }), { kind: 'concrete', scale: 1.2 }),
     // the track box is unlit in reality: keep it dark behind the screen-door glass
     bed: new THREE.MeshStandardMaterial({ map: tex.bed, color: 0x4a4a4a, roughness: 0.95 }),
@@ -445,8 +346,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     aoPad: contactPadMaterial(0.7, 0.45),
   };
   const B: Record<keyof typeof M, Builder> = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as never;
-  for (const k of ['floor', 'plat'] as const) B[k].withRef = true;
-  // Finishes that differ by station: wall panels of each box, the lines' colour bands.
+  // Finishes that differ by station (sim/stationlooks.ts): claddings, floors, ceilings, colours.
   const dyn = new Map<string, { m: THREE.Material; b: Builder }>();
   const dynB = (key: string, make: () => THREE.Material, withRef = false) => {
     let e = dyn.get(key);
@@ -457,7 +357,17 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
     return e.b;
   };
-  const wallOf = (h: Hall) => dynB(`wall|${h.def.wall}|${h.color}`, () => wallMaterial(h.def.wall, h.color), true);
+  // Panels and banded tiles carry the line's colour; the other claddings are shared by every box.
+  const finOf = (h: Hall, f: Finish) => {
+    const band = f === 'enamel' || f === 'tileIvory' ? h.color : '';
+    return dynB(`fin|${f}|${band}`, () => finishMaterial(f, band), true);
+  };
+  // A floor mirrors continuous light lines whole; rows of troffers, a vault or hung tubes less.
+  const SHEEN: Record<CeilKind, number> = { slat: 1, orange: 0.8, jade: 0.8, panel: 0.5, cream: 0.5, vault: 0.35, open: 0.4 };
+  const floorOf = (k: FloorKind, platform: boolean, ck: CeilKind) => dynB(`floor|${k}|${platform && k === 'granite'}|${SHEEN[ck]}`, () => floorMaterial(k, platform, SHEEN[ck]), true);
+  const ceilOf = (k: CeilKind) => dynB(`ceil|${k}`, () => ceilMaterial(k));
+  const inlayB = () => dynB('inlay', inlayMaterial, true);
+  const paintB = (key: string, color: number, rough = 0.45) => dynB(`paint|${key}`, () => detail(new THREE.MeshStandardMaterial({ color, roughness: rough }), { kind: 'plastic', scale: 4, amount: 0.5 }));
   const bandOf = (color: string) => dynB(`band|${color}`, () => detail(new THREE.MeshStandardMaterial({ color, roughness: 0.5 }), { kind: 'paint', scale: 2, amount: 0.6 }));
   M.ao.side = THREE.DoubleSide;
   M.aoPad.side = THREE.DoubleSide;
@@ -472,24 +382,75 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   };
   const spaceAt = (x: number, z: number, level: number) => flat.find((q) => q.level === level && inRect(q, x, z, 0.02));
   const NOREF = [0, 0, 0, 0];
-  /** Square column of the hall's wall finish, dado at its foot, with its contact shade. */
-  const column = (BW: Builder, q: Space, x: number, z: number, y0: number, h: number, w: number) => {
+  /** Tube round (x, z) from y0 to y1: smooth normals, the cladding's uv, the ceiling reference. */
+  const tube = (BW: Builder, q: Space | null, x: number, z: number, r: number, y0: number, y1: number, seg = 24, v0 = 0) => {
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
+      const n0 = [Math.sin(a0), 0, Math.cos(a0)], n1 = [Math.sin(a1), 0, Math.cos(a1)];
+      const p0 = [x + n0[0] * r, z + n0[2] * r], p1 = [x + n1[0] * r, z + n1[2] * r];
+      const u0 = (a0 * r) / tile, u1 = (a1 * r) / tile;
+      const r0 = q ? refOf(q, p0[0], p0[1]) : NOREF, r1 = q ? refOf(q, p1[0], p1[1]) : NOREF;
+      const va = v0, vb = v0 + (y1 - y0) / 3.2;
+      BW.quad([p0[0], y0, p0[1]], [p1[0], y0, p1[1]], [p1[0], y1, p1[1]], [p0[0], y1, p0[1]], [u0, va], [u1, va], [u1, vb], [u0, vb], [r0, r1, r1, r0], [n0, n1, n1, n0]);
+    }
+  };
+  /**
+   * Column of a box (sim/stationlooks.ts): square or round, in its cladding, with its contact
+   * shade; round ones stand in a steel shoe, and may carry a ring of seats or a band of dark tiles.
+   */
+  const column = (hl: Hall, c: ColumnLook, q: Space, x: number, z: number, y0: number, h: number, accent = false) => {
+    const BW = finOf(hl, accent && c.accent ? c.accent : c.finish);
     const { ax, az } = axes(q.yaw);
-    const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * (w / 2), z + (ax[1] * i + az[1] * j) * (w / 2)]);
-    for (let i = 0; i < 4; i++) {
-      const a = cs[(i + 1) % 4], b = cs[i];
-      const ra = refOf(q, a[0], a[1]), rb = refOf(q, b[0], b[1]);
-      // the panel texture is 3.2 m tall (dado at its foot): above that, panels only
-      const u1 = w / tile, h1 = Math.min(h, 3.2), v1 = h1 / 3.2;
-      BW.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h1, b[1]], [a[0], y0 + h1, a[1]], [0, 0], [u1, 0], [u1, v1], [0, v1], [ra, rb, rb, ra]);
-      if (h > h1) {
-        const v2 = 0.3 + (h - h1) / 3.2;
-        BW.quad([a[0], y0 + h1, a[1]], [b[0], y0 + h1, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]], [0, 0.3], [u1, 0.3], [u1, v2], [0, v2]);
+    const w = c.d;
+    if (c.round) {
+      const r = w / 2;
+      tube(BW, q, x, z, r, y0, y0 + h);
+      tube(B.steel, null, x, z, r + 0.02, y0, y0 + 0.14);
+      tube(B.steel, null, x, z, r + 0.015, y0 + h - 0.1, y0 + h);
+      if (c.cap) tube(paintB('capTile', 0x1d1b1a, 0.3), null, x, z, r + 0.006, y0 + h - 0.62, y0 + h - 0.34);
+      if (c.seat) {
+        // a steel ring on a dark drum, eight moulded seats facing outwards
+        const R = r + 0.34;
+        tube(B.dark, null, x, z, r + 0.1, y0, y0 + 0.36);
+        const ring = new THREE.CylinderGeometry(R + 0.08, R + 0.08, 0.045, 28).toNonIndexed();
+        ring.translate(x, y0 + 0.385, z);
+        B.steel.extra.push(ring);
+        const seat = paintB('seatBlue', 0x1b55ad, 0.35);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + q.yaw + Math.PI / 8;
+          const [dx, dz] = [Math.sin(a), Math.cos(a)];
+          seat.box(x + dx * R, y0 + 0.44, z + dz * R, a, 0.44, 0.07, 0.4);
+          seat.box(x + dx * (r + 0.1), y0 + 0.62, z + dz * (r + 0.1), a, 0.44, 0.36, 0.06);
+        }
+      }
+    } else {
+      const banded = c.finish === 'enamel' || c.finish === 'tileIvory';
+      const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * (w / 2), z + (ax[1] * i + az[1] * j) * (w / 2)]);
+      for (let i = 0; i < 4; i++) {
+        const a = cs[(i + 1) % 4], b = cs[i];
+        const ra = refOf(q, a[0], a[1]), rb = refOf(q, b[0], b[1]);
+        // banded finishes are 3.2 m tall with the dado at their foot: above that, panels only
+        const u0 = i * (w / tile), u1 = u0 + w / tile, h1 = banded ? Math.min(h, 3.2) : h, v1 = h1 / 3.2;
+        BW.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h1, b[1]], [a[0], y0 + h1, a[1]], [u0, 0], [u1, 0], [u1, v1], [u0, v1], [ra, rb, rb, ra]);
+        if (h > h1) {
+          const v2 = 0.3 + (h - h1) / 3.2;
+          BW.quad([a[0], y0 + h1, a[1]], [b[0], y0 + h1, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]], [u0, 0.3], [u1, 0.3], [u1, v2], [u0, v2]);
+        }
       }
     }
-    const k = ((0.7 + 0.9) * w) / 0.7 / 2;
+    const k = ((0.7 + 0.9) * (c.seat ? w + 0.9 : w)) / 0.7 / 2;
     const ps = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * k, y0 + 0.009, z + (ax[1] * i + az[1] * j) * k]);
     B.aoPad.quad(ps[0], ps[3], ps[2], ps[1], [0, 0], [0, 1], [1, 1], [1, 0]);
+  };
+  /** Half extent of a column for collision (its seats included). */
+  const colHalf = (c: ColumnLook) => c.d / 2 + (c.seat ? 0.45 : 0.02);
+  /** A flat strip on a floor, in the frame of space q (inlays: mirrors the lights like the slabs). */
+  const strip = (BF: Builder, q: Space, lx0: number, lz0: number, lx1: number, lz1: number, y: number) => {
+    const c = [toWorld(q, lx0, lz0), toWorld(q, lx1, lz0), toWorld(q, lx1, lz1), toWorld(q, lx0, lz1)];
+    const P = c.map(([x, z]) => [x, y, z]);
+    const U = [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]].map(([a, b]) => [a / tile, b / tile]);
+    const R = c.map(([x, z]) => refOf(q, x, z));
+    BF.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
   };
 
   // ---------------------------------------------------------------- floors and ceilings
@@ -497,7 +458,13 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   for (const s of spaces) {
     if (s.kind === SHOP) continue; // floor, ceiling and walls of a bay are the shop's own (stationshops.ts)
     const stair = s.kind === EXIT_STAIR || s.kind === PLAT_STAIR;
-    const fm = s.kind === PLATFORM ? B.plat : B.floor;
+    const lk = hallAt(s.cx, s.cz).look;
+    const onPlat = s.kind === PLATFORM;
+    // stair flights are granite whatever the hall is paved with
+    const fk = onPlat ? lk.pfloor ?? lk.floor : lk.floor;
+    const ck = onPlat ? lk.pceil ?? lk.ceil : lk.ceil;
+    const fm = floorOf(stair && fk === 'setts' ? 'granite' : fk, onPlat, ck);
+    const cm = ceilOf(ck);
     const lift = s.kind === CORRIDOR ? 0.004 : 0; // overlaps at the concourse mouths
     if (stair) {
       // Steps of ~0.16 m rise; tread + dark nosing strip. Each tread sits on the collision ramp
@@ -544,7 +511,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         const y = s.y0 + lift;
         const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dx, lz0), toWorld(s, lx0 + dx, lz0 + dz), toWorld(s, lx0, lz0 + dz)];
         const P = c.map(([x, z]) => [x, y, z]);
-        const U = c.map(([x, z]) => [x / tile, z / tile]);
+        // joints run with the space, not with the map's north
+        const U = [[lx0, lz0], [lx0 + dx, lz0], [lx0 + dx, lz0 + dz], [lx0, lz0 + dz]].map(([a, b]) => [a / tile, b / tile]);
         const R = c.map(([x, z]) => refOf(s, x, z));
         fm.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
       }
@@ -563,6 +531,31 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         ya = Math.min(ya, ENT.SOFFIT);
         yb = Math.min(yb, ENT.SOFFIT);
       }
+      if (ck === 'vault' && onPlat) {
+        // a barrel vault between the column rows, flat panels beside it
+        const lxm = lx0 + dxc / 2;
+        if (Math.abs(lxm) > VAULT_HW) {
+          const y = s.y0 + s.clear - VAULT_DROP;
+          const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)];
+          const U = [[lx0, lz0], [lx0 + dxc, lz0], [lx0 + dxc, lz0 + dzc], [lx0, lz0 + dzc]].map(([a, b]) => [a / tile + 0.5, b / tile]);
+          ceilOf('panel').quad([c[0][0], y, c[0][1]], [c[1][0], y, c[1][1]], [c[2][0], y, c[2][1]], [c[3][0], y, c[3][1]], U[0], U[1], U[2], U[3]);
+        } else {
+          const vy = (lx: number) => s.y0 + s.clear - VAULT_DROP + VAULT_DROP * Math.cos((Math.PI / 2) * Math.min(1, Math.abs(lx) / VAULT_HW));
+          for (let h2 = 0; h2 < 2; h2++) {
+            const a0 = lx0 + (h2 * dxc) / 2, a1 = a0 + dxc / 2;
+            const c = [toWorld(s, a0, lz0), toWorld(s, a1, lz0), toWorld(s, a1, lz0 + dzc), toWorld(s, a0, lz0 + dzc)];
+            const U = [[a0, lz0], [a1, lz0], [a1, lz0 + dzc], [a0, lz0 + dzc]].map(([a, b]) => [a / tile, b / tile]);
+            cm.quad([c[0][0], vy(a0), c[0][1]], [c[1][0], vy(a1), c[1][1]], [c[2][0], vy(a1), c[2][1]], [c[3][0], vy(a0), c[3][1]], U[0], U[1], U[2], U[3]);
+          }
+          // light lines along the springing
+          for (const e of [lx0, lx0 + dxc]) {
+            if (Math.abs(Math.abs(e) - VAULT_HW) > 0.01) continue;
+            const [x, z] = toWorld(s, e, lz0 + dzc / 2);
+            B.lamp.box(x, s.y0 + s.clear - VAULT_DROP - 0.03, z, s.yaw, 0.14, 0.05, dzc - 0.04);
+          }
+        }
+        continue;
+      }
       const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)];
       const P = [[c[0][0], ya, c[0][1]], [c[1][0], ya, c[1][1]], [c[2][0], yb, c[2][1]], [c[3][0], yb, c[3][1]]];
       // ceiling uv: light lines run along the space's long axis
@@ -570,14 +563,45 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         const [lx, lz] = toLocal(s, x, z);
         return s.hz >= s.hx ? [lx / tile + 0.5, lz / tile] : [lz / tile + 0.5, lx / tile];
       });
-      B.ceil.quad(P[0], P[1], P[2], P[3], U[0], U[1], U[2], U[3]);
+      cm.quad(P[0], P[1], P[2], P[3], U[0], U[1], U[2], U[3]);
+    }
+    // Open ceiling: fluorescent lines hung under the slab every 2.4 m, a duct and pipes above them.
+    if (ck === 'open' && !stair) {
+      const along = s.hz >= s.hx;
+      const L = along ? s.hz : s.hx, Wd = along ? s.hx : s.hz;
+      const at = (across: number, run: number) => (along ? toWorld(s, across, run) : toWorld(s, run, across));
+      const yaw = along ? s.yaw : s.yaw + Math.PI / 2;
+      const top = s.y0 + s.clear;
+      const seg = 4, n = Math.max(1, Math.round((2 * L) / seg)), dl = (2 * L) / n;
+      for (let j = 0; j < n; j++) {
+        const run = -L + (j + 0.5) * dl;
+        const clear = (across: number) => {
+          const [x, z] = at(across, run);
+          return !(s.level === 1 && inWell(x, z));
+        };
+        for (let across = -Math.floor((Wd - 0.3) / 2.4) * 2.4; across <= Wd - 0.3; across += 2.4) {
+          if (!clear(across)) continue;
+          const [x, z] = at(across, run);
+          B.lamp.box(x, top - 0.52, z, yaw, 0.05, 0.05, dl - 0.25);
+          B.dark.box(x, top - 0.47, z, yaw, 0.1, 0.05, dl - 0.05);
+          B.steel.box(x, top - 0.22, z, yaw, 0.015, 0.45, 0.015);
+        }
+        for (const [across, w, hgt, drop] of [[-1.2, 0.7, 0.36, 0.2], [1.2, 0.16, 0.16, 0.12], [1.5, 0.1, 0.1, 0.1], [3.6, 0.5, 0.3, 0.18]] as const) {
+          if (Math.abs(across) > Wd - 0.5 || !clear(across)) continue;
+          const [x, z] = at(across, run);
+          B.steel.box(x, top - drop - hgt / 2, z, yaw, w, hgt, dl + 0.01, 1.2);
+        }
+      }
     }
   }
 
   // ---------------------------------------------------------------- walls
   // Platform long edges are screen doors (drawn below), not walls.
   // Every box and its passages wear the finish of their station.
-  const wallFor = (x: number, z: number) => wallOf(hallAt(x, z));
+  const wallFor = (x: number, z: number, onStair = false) => {
+    const h = hallAt(x, z);
+    return finOf(h, onStair ? h.look.stair ?? h.look.wall : h.look.wall);
+  };
   const onPlatEdge = (x: number, z: number) =>
     plats.some((p) => {
       const [lx, lz] = toLocal(p, x, z);
@@ -606,7 +630,33 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       });
     }
     if (level === 1 && onPlatEdge(mx, mz)) continue;
-    const BW = wallFor((x0 + x1) / 2, (z0 + z1) / 2);
+    // Brick arches along the hall walls (시청 Line 2): piers every 3.6 m, a segmental arch between
+    // each pair, the wall itself the back of the niche.
+    const wh = hallAt(mx, mz);
+    if (wh.look.arches && level === 0 && Math.abs(f1 - f0) < 0.01 && len >= 3 && f0 + clear <= ENT.SOFFIT + 0.01) {
+      const BA = finOf(wh, wh.look.wall);
+      const ux = (x1 - x0) / len, uz = (z1 - z0) / len, wyaw = Math.atan2(ux, uz);
+      const D = 0.16, top = f0 + clear, nb = Math.max(1, Math.round(len / 3.6)), bl = len / nb;
+      sides.forEach((q, si) => {
+        if (!q) return;
+        const sg = si === 0 ? 1 : -1;
+        const at = (t: number): [number, number] => [x0 + ux * t + nx * sg * (D / 2), z0 + uz * t + nz * sg * (D / 2)];
+        for (let b = 0; b <= nb; b++) {
+          const [px, pz] = at(Math.min(len - 0.25, Math.max(0.25, b * bl)));
+          BA.box(px, f0 + clear / 2, pz, wyaw, D, clear, 0.5, tile, 3.2);
+        }
+        for (let b = 0; b < nb; b++) {
+          const t0 = b * bl + 0.25, span = bl - 0.5, n = 10;
+          for (let i = 0; i < n; i++) {
+            const xi = ((i + 0.5) / n - 0.5) * 2;
+            const ya = f0 + 1.95 + 0.6 * Math.sqrt(1 - xi * xi * 0.92);
+            const [px, pz] = at(t0 + ((i + 0.5) / n) * span);
+            BA.box(px, (ya + top) / 2, pz, wyaw, D, top - ya, span / n + 0.002, tile, 3.2);
+          }
+        }
+      });
+    }
+    const BW = wallFor((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(f1 - f0) > 0.01);
     const n = Math.max(1, Math.ceil(len / 1));
     let u = 0;
     for (let k = 0; k < n; k++) {
@@ -648,6 +698,21 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
   }
 
+  /** Platform columns that carry a name board: hall, space, local position, half size. */
+  const nameCols: { hl: Hall; s: Space; sx: number; lz: number; r: number }[] = [];
+  /** Fret (번개무늬) of black granite bars round (lx, lz), half sizes a across and b along. */
+  const fret = (q: Space, lx: number, lz: number, a: number, b: number, y: number) => {
+    const w = 0.26, BF = inlayB();
+    // a squared spiral: each bar from the last corner to the next, as fractions of the half sizes
+    const pts: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -0.45], [0.45, -0.45], [0.45, 0.45], [-0.4, 0.45]];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];
+      const ax0 = Math.min(x0, x1) * a - w / 2, ax1 = Math.max(x0, x1) * a + w / 2;
+      const bz0 = Math.min(z0, z1) * b - w / 2, bz1 = Math.max(z0, z1) * b + w / 2;
+      strip(BF, q, lx + ax0, lz + bz0, lx + ax1, lz + bz1, y + i * 0.0004);
+    }
+  };
+
   // ---------------------------------------------------------------- platform: screen doors, tracks, tunnel
   for (const s of plats) {
     const hall = halls[plats.indexOf(s)];
@@ -680,8 +745,17 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       // header band over the doors, full length
       const [hx, hz] = toWorld(s, ex, 0);
       // AREX hall: AREX on one track, Gyeongui-Jungang on the other
-      bandOf(hall.pair ? (side > 0 ? AREX : GJ) : hall.color).box(hx, Y_PLATFORM + 2.75, hz, s.yaw, 0.2, 0.3, len);
-      B.slab.box(hx, Y_PLATFORM + 3.6, hz, s.yaw, 0.2, 1.4, len);
+      const lineCol = hall.pair ? (side > 0 ? AREX : GJ) : hall.color;
+      // fascia over the doors in the operator's colour for this box; the line's colour as a stripe
+      // along it, or (the boxes of the 2010s) as the whole band
+      if (hall.look.stripe) {
+        bandOf(hall.look.fascia).box(hx, Y_PLATFORM + 2.9, hz, s.yaw, 0.2, 0.6, len);
+        bandOf(lineCol).box(hx, Y_PLATFORM + 2.68, hz, s.yaw, 0.215, 0.05, len);
+      } else {
+        bandOf(hall.look.fascia).box(hx, Y_PLATFORM + 2.78, hz, s.yaw, 0.2, 0.36, len);
+        bandOf('#eef0ee').box(hx, Y_PLATFORM + 3.08, hz, s.yaw, 0.2, 0.24, len);
+      }
+      B.slab.box(hx, Y_PLATFORM + 3.75, hz, s.yaw, 0.2, 1.1, len);
       // track bed, rails, tunnel wall and soffit
       const tc = side * TRACK_OFFSET;
       const L2 = len + 60;
@@ -711,17 +785,27 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       }
     }
     // platform columns every 10 m (clear of the stair zones), station name boards on the doors
+    // and on the columns
     for (let lz = -s.hz + 6; lz < s.hz - 4; lz += 10) {
       if (wells.some((w) => {
         const [wx, wz] = [w.cx, w.cz];
         const [, wl] = toLocal(s, wx, wz);
         return Math.abs(lz - wl) < w.hz + 1.2;
       })) continue;
+      const hl = halls[plats.indexOf(s)], pc = hl.look.col;
       for (const sx of [-2.6, 2.6]) {
         const [x, z] = toWorld(s, sx, lz);
-        column(wallFor(x, z), s, x, z, Y_PLATFORM, H_PLATFORM, 0.6);
-        solid(s, 1, sx, lz, 0.32, 0.32, Y_PLATFORM + H_PLATFORM);
+        column(hl, pc, s, x, z, Y_PLATFORM, H_PLATFORM, (Math.round((lz + s.hz) / 10) + (sx > 0 ? 2 : 0)) % 4 === 1);
+        solid(s, 1, sx, lz, colHalf(pc), colHalf(pc), Y_PLATFORM + H_PLATFORM);
+        nameCols.push({ hl, s, sx, lz, r: pc.d / 2 });
       }
+      // Black granite let into the floor between the columns: a fret, and a guide line along each edge.
+      if (hl.look.fret && lz + 10 < s.hz - 4) {
+        for (const sx of [-2.6, 2.6]) fret(s, sx, lz + 5, 1.1, 2.0, Y_PLATFORM + 0.004);
+      }
+    }
+    if (halls[plats.indexOf(s)].look.fret) {
+      for (const sx of [-1, 1]) strip(inlayB(), s, sx * 3.95 - 0.08, -s.hz, sx * 3.95 + 0.08, s.hz, Y_PLATFORM + 0.004);
     }
   }
 
@@ -740,8 +824,9 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       for (const sx of rows) {
         const [x, z] = toWorld(s, sx, lz);
         if (inWell(x, z) || wells.some((w) => inRect(w, x, z, 1.0)) || gateAt(x, z)) continue;
-        column(wallFor(x, z), s, x, z, Y_CONCOURSE, s.clear, 0.7);
-        solid(s, 0, sx, lz, 0.4, 0.4, Y_CONCOURSE + s.clear);
+        const hl = hallAt(x, z), cc = hl.look.ccol ?? hl.look.col;
+        column(hl, cc, s, x, z, Y_CONCOURSE, s.clear);
+        solid(s, 0, sx, lz, colHalf(cc), colHalf(cc), Y_CONCOURSE + s.clear);
       }
     }
   }
@@ -798,6 +883,63 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     g.fillStyle = '#4a4c4e';
     g.fillText(`${hl.def.en}  ${hl.def.hanja}`, tx + 4, h / 2 + 70);
   });
+  /** Upright name board of the platform columns: number, name, the neighbours on a dotted line. */
+  const colBoardFor = (hl: Hall) => signTex(512, 720, (g, w, h) => {
+    const frame = hl.look.frame ?? hl.color;
+    g.fillStyle = frame;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f6f6f4';
+    g.fillRect(22, 22, w - 44, h - 44);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = hl.color;
+    g.beginPath();
+    g.arc(w / 2, 118, 62, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.font = `bold ${hl.ln.no.length > 3 ? 44 : 56}px ${FONT}`;
+    g.fillText(hl.ln.no, w / 2, 122);
+    g.fillStyle = '#1b1c1d';
+    const nm = hl.def.name;
+    g.font = `bold ${nm.length > 4 ? 84 : nm.length > 3 ? 104 : 124}px ${FONT}`;
+    g.fillText(nm, w / 2, 282);
+    g.font = `40px ${FONT}`;
+    g.fillText(hl.def.en, w / 2, 378);
+    g.font = `32px ${FONT}`;
+    g.fillStyle = '#4a4c4e';
+    g.fillText(hl.def.hanja, w / 2, 430);
+    // dotted line with the neighbours
+    g.strokeStyle = '#7b7d80';
+    g.lineWidth = 3;
+    g.setLineDash([3, 9]);
+    g.beginPath();
+    g.moveTo(70, 506);
+    g.lineTo(w - 70, 506);
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#f6f6f4';
+    g.beginPath();
+    g.arc(w / 2, 506, 11, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#1b1c1d';
+    g.font = `bold 46px ${FONT}`;
+    const fit = (t: string, x: number) => {
+      g.font = `bold ${t.length > 5 ? 34 : 46}px ${FONT}`;
+      g.fillText(t, x, 590);
+    };
+    if (hl.ln.prev) fit(hl.ln.prev, w * 0.27);
+    if (hl.ln.next) fit(hl.ln.next, w * 0.73);
+  });
+  const colBoards = new Map<Hall, THREE.Texture>();
+  for (const [i, c] of nameCols.entries()) {
+    // every other column pair, on the faces that look along the platform
+    if (Math.round((c.lz + c.s.hz) / 10) % 2) continue;
+    const t = colBoards.get(c.hl) ?? colBoards.set(c.hl, colBoardFor(c.hl)).get(c.hl)!;
+    const dir = i % 2 ? 1 : -1;
+    const [x, z] = toWorld(c.s, c.sx, c.lz + dir * (c.r + 0.03));
+    signMesh(t, 0.66, 0.93, x, Y_PLATFORM + 1.72, z, c.s.yaw + (dir > 0 ? 0 : Math.PI), false);
+  }
   const closedTex = signTex(512, 192, (g, w, h) => {
     g.fillStyle = '#f4f4f2';
     g.fillRect(0, 0, w, h);
@@ -1039,6 +1181,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       steel: B.steel, dark: B.dark,
       solid, info: { def: hl.def, ln: hl.ln, L: hl.L, pair: hl.pair },
       colRows: c.hx > 9 ? undefined : [0],
+      platColR: hl.look.col.d / 2, concColR: (hl.look.ccol ?? hl.look.col).d / 2,
       skip: gateAt,
     });
     for (const m of k.meshes) hl.group.add(m);

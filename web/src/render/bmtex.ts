@@ -25,7 +25,16 @@ export type BmTexId =
   | 'grey_roof_tiles_02'
   | 'roof_slates_02'
   | 'plastered_wall_04'
-  | 'wood_planks_grey';
+  | 'wood_planks_grey'
+  // Subway station finishes (render/stationfinish.ts)
+  | 'exterior_wall_cladding_02'
+  | 'brick_wall_10'
+  | 'long_white_tiles'
+  | 'rounded_square_tiled_wall'
+  | 'floor_pattern_02'
+  | 'terrazzo_tiles'
+  | 'granite_tile_03'
+  | 'floor_tiles_02';
 
 const loader = new THREE.TextureLoader();
 /** Per file: the texture, its repeated copies (uploaded when the image arrives) and whether it has. */

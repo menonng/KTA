@@ -75,6 +75,8 @@ export interface StationDef {
   hanja: string;
   /** Lines calling here; the first is the line of the built platform. */
   lines: StationLine[];
+  /** The line whose box is built here, where it is not the one the map data names (서울역: Line 4, the red-tiled one). */
+  box?: number;
   wall: WallKind;
   /** Four places on the station-area map (real places around the station). */
   around: [string, string, string, string];
@@ -116,6 +118,9 @@ export const STATIONS: Record<string, StationDef> = {
   종각: S('종각', 'Jonggak', '鐘閣', 'tile', [{ n: 1, no: '131', prev: '종로3가', next: '시청' }], ['보신각', '청계천', '종로', '인사동'], '1호선(1974년 개통)'),
   서대문: S('서대문', 'Seodaemun', '西大門', 'stone', [{ n: 5, no: '532', prev: '충정로', next: '광화문' }], ['경희궁', '정동', '독립문', '충정로'], '5호선(1996년 개통)'),
 };
+
+// 서울역 is known for the red tile and brick of its Line 4 box: that is the one built.
+STATIONS.서울역.box = 4;
 
 /** A station by the name on the map (with or without 역); unknown stations get a plain Line 2 box. */
 export function stationDef(name: string): StationDef {

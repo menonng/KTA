@@ -38,8 +38,12 @@ export interface SurfaceOpts {
   /** Walls: paint a polished stone dado up to 0.9 m and a band of the line's colour above it. */
   dado?: string;
   band?: string;
-  /** Walls: base roughness of the finish (enamel 0.2). */
+  /** Walls: base roughness of the finish (enamel 0.2). Floors: roughness where nobody walks (polished stone 0.13). */
   rough?: number;
+  /** Floors: how much of the ceiling lights the finish mirrors (polished stone 1, setts near 0). */
+  sheen?: number;
+  /** Floors: shade difference between 60 cm slabs (1; 0 for finishes whose photo has its own joints). */
+  slab?: number;
 }
 
 export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind: 'floor' | 'wall', o: SurfaceOpts = {}): M {
@@ -49,6 +53,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
     return `vec3(${f(c.r)}, ${f(c.g)}, ${f(c.b)})`;
   };
   const VM = f(o.vm ?? 3.2), ROUGH = f(o.rough ?? 0.2);
+  const FR = f(o.rough ?? 0.13), SHEEN = f(o.sheen ?? 1), SLAB = f(o.slab ?? 1);
   const dado = o.dado && o.band ? /* glsl */ `
       float stD = stHas * (1.0 - smoothstep(0.88, 0.9, stV));
       diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(o.dado)} * (0.86 + 0.28 * stN(vStP.xz * 23.0 + vStP.y * 31.0)), stD);
@@ -64,12 +69,12 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
       // foot traffic dulls the polish in broad lanes; each slab took the polish a little differently
       float stBig = stN(vStP.xz * 0.21) * 0.62 + stN(vStP.xz * 0.83 + 17.0) * 0.38;
       float stDull = smoothstep(0.38, 0.72, stBig);
-      float stTile = stH(floor(vStP.xz / 0.6 + 0.001));
+      float stTile = stH(floor(vMapUv * 4.0 + 0.001));
       float stFine = stN(vStP.xz * 11.0);
-      diffuseColor.rgb *= (1.0 - 0.1 * stDull) * (0.955 + 0.09 * stTile) * (0.97 + 0.06 * stFine);
+      diffuseColor.rgb *= (1.0 - 0.1 * stDull) * (1.0 + 0.09 * ${SLAB} * (stTile - 0.5)) * (0.97 + 0.06 * stFine);
       // faint grey film of trodden dust in the lanes
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333))) * 0.93, 0.25 * stDull);
-      float stRough = clamp(mix(0.13, 0.46, stDull) + (stTile - 0.5) * 0.1 + (stFine - 0.5) * 0.06, 0.06, 1.0);
+      float stRough = clamp(mix(${FR}, ${FR} + 0.33, stDull) + (stTile - 0.5) * 0.1 * ${SLAB} + (stFine - 0.5) * 0.06, 0.06, 1.0);
     `;
     const wall = /* glsl */ `
       float stV = vMapUv.y * ${VM}; // metres above the floor (walls with a reference only)
@@ -96,7 +101,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
           float fres = 0.04 + 0.96 * pow(1.0 - stV3.y, 5.0);
           // a ray that travels far has left the hall's lit stretch: fade the sheen out
           float reach = 1.0 - smoothstep(40.0, 110.0, t);
-          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * fres * reach * 0.75 * (1.0 - 0.7 * stDull);
+          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * fres * reach * 0.75 * ${SHEEN} * (1.0 - 0.7 * stDull);
         }
       }
     `;
@@ -122,7 +127,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = stRough;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (kind === 'floor' ? reflFloor : reflWall));
   };
-  m.customProgramCacheKey = () => `station-${kind}-${VM}-${ROUGH}-${o.dado ?? ''}-${o.band ?? ''}`;
+  m.customProgramCacheKey = () => `station-${kind}-${VM}-${ROUGH}-${SHEEN}-${SLAB}-${o.dado ?? ''}-${o.band ?? ''}`;
   return m;
 }
 

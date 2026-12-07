@@ -436,6 +436,9 @@ export interface KitCtx {
   info: { def: StationDef; ln: StationLine; L: LineDef; pair: boolean };
   /** Concourse column rows (local x); default ±5.5. */
   colRows?: number[];
+  /** Half width of the platform and concourse columns (their claddings differ by station). */
+  platColR?: number;
+  concColR?: number;
   /** Points where no column stands (gate lines). */
   skip?: (x: number, z: number) => boolean;
 }
@@ -549,9 +552,9 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
         // Facing the hall axis (towards local x = 0); a middle row alternates its faces.
         const dir = sx !== 0 ? Math.sign(sx) : (adN & 1 ? 1 : -1);
         const inward = s.yaw + (dir > 0 ? -Math.PI / 2 : Math.PI / 2);
-        const [fx, fz] = toWorld(s, sx - dir * 0.36, lz);
+        const [fx, fz] = toWorld(s, sx - dir * ((k.concColR ?? 0.35) + 0.01), lz);
         lightbox(ads[adN++ % ads.length], 0.6, 1.0, fx, yC + 1.55, fz, inward);
-        const [ox, oz] = toWorld(s, sx + dir * 0.36, lz);
+        const [ox, oz] = toWorld(s, sx + dir * ((k.concColR ?? 0.35) + 0.01), lz);
         const out = inward + Math.PI;
         if ((adN & 3) === 1) lightbox(area, 0.62, 0.4, ox, yC + 1.5, oz, out);
         else if ((adN & 3) === 3) {
@@ -562,7 +565,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     }
     // Recycling bins against the columns' hall faces, every other bay.
     for (let lz = -s.hz + 12; lz < s.hz - 4; lz += 16) {
-      for (const sx of k.colRows ? [] : [-4.7, 4.7]) {
+      for (const sx of k.colRows ? [] : [-1, 1].map((d) => d * (5.5 - (k.concColR ?? 0.35) - 0.45))) {
         const [x, z] = toWorld(s, sx, lz);
         if (k.wells.some((w) => Math.hypot(x - w.cx, z - w.cz) < Math.max(w.hx, w.hz) + 0.8)) continue;
         const face = s.yaw + (sx > 0 ? -Math.PI / 2 : Math.PI / 2);
@@ -639,7 +642,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
       if (nearWell(s, lz, 1.2)) continue;
       for (const sx of [-2.6, 2.6]) {
         const out = s.yaw + (sx > 0 ? Math.PI / 2 : -Math.PI / 2);
-        const [ox, oz] = toWorld(s, sx + Math.sign(sx) * 0.31, lz);
+        const [ox, oz] = toWorld(s, sx + Math.sign(sx) * ((k.platColR ?? 0.3) + 0.01), lz);
         if ((Math.round((lz + s.hz) / 10) & 1) === 0) lightbox(ads[adN++ % ads.length], 0.5, 0.9, ox, yP + 1.6, oz, out);
         else lightbox(route, 0.56, 0.36, ox, yP + 1.55, oz, out);
       }

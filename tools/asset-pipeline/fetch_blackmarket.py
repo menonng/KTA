@@ -33,6 +33,15 @@ IDS = {
     'roof_slates_02': 'slate roofs (cathedral, station)',
     'plastered_wall_04': 'render (old city hall)',
     'wood_planks_grey': 'timber (gate pavilion, doors)',
+    # Subway stations (web/src/render/stationfinish.ts): finishes seen in photos of the real halls
+    'exterior_wall_cladding_02': 'red brick tile (서울역 Line 4 columns, 시청 Line 2 piers)',
+    'brick_wall_10': 'dark red-brown brick (시청 Line 2 concourse walls and arches)',
+    'long_white_tiles': 'white glazed tiles laid upright (Line 1 round columns)',
+    'rounded_square_tiled_wall': 'small square wall tiles (1980s Line 4 walls)',
+    'floor_pattern_02': 'fan-pattern setts (시청 Line 2 concourse floor)',
+    'terrazzo_tiles': 'terrazzo floor slabs',
+    'granite_tile_03': 'speckled granite wall slabs',
+    'floor_tiles_02': 'pale stone slabs (walls and floors of the 1990s lines)',
 }
 # Diffuse maps regraded after download: (darkest, brightest, colour cast).
 GRADE = {'stone_block_wall': (96, 214, (1.0, 0.985, 0.95))}
