@@ -45,6 +45,8 @@ export class Landmarks {
   readonly list: Landmark[] = [];
   private mats = new Map<string, THREE.Material>();
   private lamps: { m: THREE.MeshStandardMaterial; day: number; night: number }[] = [];
+  /** How far into the night it is (0..1), for the lit windows. */
+  private nightU = { value: 0 };
   /** Floodlit surfaces: emissive follows the night. */
   private flood: { m: THREE.MeshStandardMaterial; k: number }[] = [];
   private sites: { x: number; z: number; g: THREE.Object3D }[] = [];
@@ -118,9 +120,31 @@ export class Landmarks {
       case 'curtain':
         m = new THREE.MeshStandardMaterial({ map: curtain(), roughness: 0.16, metalness: 0.55, envMapIntensity: 1.25, vertexColors: true });
         break;
-      case 'glass':
-        m = new THREE.MeshStandardMaterial({ color: 0x1c2b31, metalness: 0.7, roughness: 0.08, envMapIntensity: 1.4 });
+      case 'glass': {
+        // Windows: by night rooms are lit behind most of them (offices working late, the halls
+        // of a museum or a library kept lit for show), each pane a little different.
+        const g = new THREE.MeshStandardMaterial({ color: 0x1c2b31, metalness: 0.7, roughness: 0.08, envMapIntensity: 1.4 });
+        const u = this.nightU;
+        g.onBeforeCompile = (sh) => {
+          sh.uniforms.uLmNight = u;
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLmP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vLmP;\nuniform float uLmNight;')
+            .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+              {
+                vec3 c = floor(vec3(vLmP.x / 1.7, vLmP.y / 2.6, vLmP.z / 1.7));
+                float h = fract(sin(dot(c, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+                float h2 = fract(h * 57.31);
+                float on = step(0.3, h);
+                // a blind half drawn, a lamp nearer one side: the pane is not one flat colour
+                float shade = 0.72 + 0.28 * sin(vLmP.y * 2.4 + h2 * 6.283) * sin((vLmP.x + vLmP.z) * 1.9 + h * 6.283);
+                totalEmissiveRadiance += mix(vec3(1.0, 0.74, 0.44), vec3(1.0, 0.9, 0.74), h2) * (0.38 + 0.55 * h2) * shade * on * uLmNight;
+              }`);
+        };
+        g.customProgramCacheKey = () => 'kta-lm-window';
+        m = g;
         break;
+      }
       case 'paint_white':
         m = paint(0xdcdad3);
         break;
@@ -155,9 +179,9 @@ export class Landmarks {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLmY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmY = (modelMatrix * vec4(transformed, 1.0)).y;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vLmY;')
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${soft ? 'sqrt(vColor.rgb)' : 'vColor.rgb * vColor.rgb'} * mix(1.5, 0.35, smoothstep(0.0, 26.0, vLmY));`);
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${soft ? 'sqrt(vColor.rgb)' : 'vColor.rgb'} * mix(1.7, 0.7, smoothstep(0.0, 30.0, vLmY));`);
     };
-    m.customProgramCacheKey = () => `kta-flood-${soft ? 1 : 0}`;
+    m.customProgramCacheKey = () => `kta-flood2-${soft ? 1 : 0}`;
     this.flood.push({ m, k });
   }
 
@@ -363,7 +387,9 @@ export class Landmarks {
   update(px: number, pz: number, night: number) {
     for (const s of this.sites) s.g.visible = Math.hypot(s.x - px, s.z - pz) < SHOW;
     for (const l of this.lamps) l.m.emissiveIntensity = l.day + (l.night - l.day) * night;
-    for (const f of this.flood) f.m.emissiveIntensity = f.k * night;
+    // floodlights come on at dusk at full strength (a lit monument, not a dim one)
+    for (const f of this.flood) f.m.emissiveIntensity = f.k * 1.75 * night;
+    this.nightU.value = night;
   }
 }
 
