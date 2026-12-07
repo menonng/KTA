@@ -391,13 +391,17 @@ impl Underground {
     /// Floors that meet at p within a step of each other count as one surface.
     fn joined(&self, i: usize, p: P2, y: f32) -> bool {
         self.spaces.iter().enumerate().any(|(j, s)| {
-            j != i && (s.level == self.spaces[i].level || s.kind == PLAT_STAIR) && s.contains(p, 0.0) && (s.floor(p) - y).abs() < 0.4 && !self.in_hole(j, p)
+            j != i && (s.level == self.spaces[i].level || s.kind == PLAT_STAIR || self.spaces[i].kind == PLAT_STAIR) && s.contains(p, 0.0) && (s.floor(p) - y).abs() < 0.4 && !self.in_hole(j, p)
         })
     }
 
     /// A platform stair opens a hole in the concourse floor above it.
     fn in_hole(&self, i: usize, p: P2) -> bool {
         let s = &self.spaces[i];
+        if s.kind == PLATFORM {
+            // the stair stands on the platform: under its flight there is no platform to walk
+            return self.spaces.iter().any(|h| h.kind == PLAT_STAIR && h.contains(p, -0.01));
+        }
         if s.kind != CONCOURSE && s.kind != CORRIDOR {
             return false;
         }
@@ -453,7 +457,7 @@ impl Underground {
                 let inside = |t: f32| {
                     let p = at(t);
                     let y = s.floor(p);
-                    self.spaces.iter().enumerate().any(|(j, o)| j != i && (o.level == s.level || o.kind == PLAT_STAIR) && o.contains(p, 0.0) && (o.floor(p) - y).abs() < 0.4)
+                    self.spaces.iter().enumerate().any(|(j, o)| j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR) && o.contains(p, 0.0) && (o.floor(p) - y).abs() < 0.4)
                 };
                 let reach = |t: f32, dir: f32| {
                     let dt = 0.02 / len.max(1e-3);
@@ -488,13 +492,15 @@ impl Underground {
             }
         }
         // Hole railings: glass balustrades along the sides and low end of each platform stair,
-        // on the concourse level; the stair sides are solid walls on the platform level.
+        // on the concourse level; the stair sides are solid walls on the platform level too.
         for s in self.spaces.iter().filter(|s| s.kind == PLAT_STAIR) {
             let cs = s.corners();
-            for (a, b) in [(cs[1], cs[2]), (cs[3], cs[0]), (cs[0], cs[1])] {
+            for (a, b) in [(cs[1], cs[2]), (cs[3], cs[0])] {
                 segs[0].push([a, b]);
                 segs[1].push([a, b]);
             }
+            // The low end is a railing round the hole upstairs and the way out downstairs.
+            segs[0].push([cs[0], cs[1]]);
         }
         let feats = self.features.clone();
         for f in feats.chunks(7) {
@@ -643,6 +649,34 @@ mod tests {
             stations: vec![Station { x: 0.0, z: 0.0, yaw: std::f32::consts::FRAC_PI_2, line: 2, name: 0 }],
             entrances: vec![Entrance { x: 30.0, z: 40.0, yaw: 0.0, exit_no: 1 }],
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_walker_can_go_down_to_the_platform_and_back() {
+        let mut u = Underground::new(&map());
+        // shop bays re-derive the walls; furniture boxes come after (as the renderer does)
+        u.add_bays(&[]);
+        for st in u.spaces.clone().iter().filter(|s| s.kind == PLAT_STAIR) {
+            for dir in [-1.0f32, 1.0] {
+                // down: from the concourse beyond the high end; up: from the platform beyond the low end
+                let mut p = st.world([0.0, -dir * (st.hz + 1.0)]);
+                let mut y = if dir < 0.0 { Y_CONCOURSE } else { Y_PLATFORM };
+                let goal = if dir < 0.0 { Y_PLATFORM } else { Y_CONCOURSE };
+                let d = st.world([0.0, 1.0]);
+                let o = st.world([0.0, 0.0]);
+                let step = [(d[0] - o[0]) * 0.05 * dir, (d[1] - o[1]) * 0.05 * dir];
+                for _ in 0..((2.0 * st.hz + 2.5) / 0.05) as usize {
+                    let prev = p;
+                    p = [p[0] + step[0], p[1] + step[1]];
+                    u.grid(y).resolve(&mut p, 0.3);
+                    match u.floor(p, y) {
+                        Some(f) => y = f,
+                        None => p = prev,
+                    }
+                }
+                assert!((y - goal).abs() < 0.05, "stuck at y {y} (wanted {goal}) at {p:?}, stair {:?} hz {}", st.c, st.hz);
+            }
         }
     }
 
