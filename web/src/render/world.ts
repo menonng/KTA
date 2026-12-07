@@ -1312,9 +1312,15 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
 
   // Ground.
   const gmat = createGroundMaterial(tex);
-  // 50 m cells, not one 4.8 km quad: depth interpolated across a giant triangle is not exact enough
+  // 50 m cells, not one giant quad: depth interpolated across a giant triangle is not exact enough
   // to stay under the road surface 5-8 cm above it (the ground showed through at some resolutions).
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(4800, 4800, 96, 96).rotateX(-Math.PI / 2), gmat);
+  // It spans the whole map (whatever its extent) and 1 km beyond.
+  let gx0 = -1400, gx1 = 1400, gz0 = -1400, gz1 = 1400;
+  for (const [x, z, r] of used) {
+    gx0 = Math.min(gx0, x - r); gx1 = Math.max(gx1, x + r); gz0 = Math.min(gz0, z - r); gz1 = Math.max(gz1, z + r);
+  }
+  const gw = Math.ceil((gx1 - gx0 + 2000) / 50) * 50, gd = Math.ceil((gz1 - gz0 + 2000) / 50) * 50;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd, gw / 50, gd / 50).rotateX(-Math.PI / 2).translate((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2), gmat);
   ground.receiveShadow = true;
   ground.matrixAutoUpdate = false;
   scene.add(ground);
@@ -1329,35 +1335,40 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
  * margin, and the boxes are scattered over the band outside it.
  */
 function buildSkylineFiller(night: { value: number }, used: [number, number, number][]): THREE.InstancedMesh {
-  const CELL = 40, HALF = 2400, G = (HALF * 2) / CELL, MARGIN = 3;
-  const occ = new Uint8Array(G * G);
+  const CELL = 40, MARGIN = 3, BAND = 560;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const [x, z, r] of used) {
     x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r);
-    const a = Math.max(0, Math.floor((x - r + HALF) / CELL) - MARGIN), b = Math.min(G - 1, Math.floor((x + r + HALF) / CELL) + MARGIN);
-    const c = Math.max(0, Math.floor((z - r + HALF) / CELL) - MARGIN), e = Math.min(G - 1, Math.floor((z + r + HALF) / CELL) + MARGIN);
-    for (let j = c; j <= e; j++) for (let i = a; i <= b; i++) occ[j * G + i] = 1;
   }
   if (!used.length) x0 = z0 = -600, x1 = z1 = 600;
+  // The grid covers the whole map (any size or shape) plus the band the boxes go into.
+  const OX = x0 - BAND - CELL * MARGIN, OZ = z0 - BAND - CELL * MARGIN;
+  const GX = Math.ceil((x1 + BAND + CELL * MARGIN - OX) / CELL), GZ = Math.ceil((z1 + BAND + CELL * MARGIN - OZ) / CELL);
+  const occ = new Uint8Array(GX * GZ);
+  for (const [x, z, r] of used) {
+    const a = Math.max(0, Math.floor((x - r - OX) / CELL) - MARGIN), b = Math.min(GX - 1, Math.floor((x + r - OX) / CELL) + MARGIN);
+    const c = Math.max(0, Math.floor((z - r - OZ) / CELL) - MARGIN), e = Math.min(GZ - 1, Math.floor((z + r - OZ) / CELL) + MARGIN);
+    for (let j = c; j <= e; j++) for (let i = a; i <= b; i++) occ[j * GX + i] = 1;
+  }
   // Close the gaps inside the map (parks, rivers, wide junctions): a cell with data on both sides
   // along a row or a column is inside.
   const inside = new Uint8Array(occ);
-  for (let j = 0; j < G; j++) {
+  for (let j = 0; j < GZ; j++) {
     let a = -1, b = -1;
-    for (let i = 0; i < G; i++) if (occ[j * G + i]) { if (a < 0) a = i; b = i; }
-    for (let i = a; a >= 0 && i <= b; i++) inside[j * G + i] = 1;
+    for (let i = 0; i < GX; i++) if (occ[j * GX + i]) { if (a < 0) a = i; b = i; }
+    for (let i = a; a >= 0 && i <= b; i++) inside[j * GX + i] = 1;
   }
-  for (let i = 0; i < G; i++) {
+  for (let i = 0; i < GX; i++) {
     let a = -1, b = -1;
-    for (let j = 0; j < G; j++) if (occ[j * G + i]) { if (a < 0) a = j; b = j; }
-    for (let j = a; a >= 0 && j <= b; j++) inside[j * G + i] = 1;
+    for (let j = 0; j < GZ; j++) if (occ[j * GX + i]) { if (a < 0) a = j; b = j; }
+    for (let j = a; a >= 0 && j <= b; j++) inside[j * GX + i] = 1;
   }
   const free = (x: number, z: number) => {
-    const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL);
-    return i < 0 || j < 0 || i >= G || j >= G || !inside[j * G + i];
+    const i = Math.floor((x - OX) / CELL), j = Math.floor((z - OZ) / CELL);
+    return i < 0 || j < 0 || i >= GX || j >= GZ || !inside[j * GX + i];
   };
-  const BAND = 560;
-  const count = 1500;
+  // As dense as around a single 2.8 km square, whatever the map's extent.
+  const count = Math.min(5000, Math.max(1500, Math.round((1500 * (x1 - x0 + BAND * 2) * (z1 - z0 + BAND * 2)) / (3920 * 3920))));
   const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const mat = new THREE.MeshStandardMaterial({ color: 0x8a8d92, roughness: 0.9 });
   // Window grid on the walls (world-space), dark by day, some lit at night; the body darkens at night.

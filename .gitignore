@@ -13,3 +13,7 @@
 # 중구 원본 OSM(30 MB)은 tools/world/fetch_region.py로 다시 받습니다
 /data-src/osm/junggu.osm
 __pycache__/
+# 하나의 월드(seoul) 입력: 구역 자료를 tools/world/merge_regions.py로 합친 파생물입니다
+/data-src/osm/seoul.osm
+/data-src/osm/sinchon.osm
+/data-src/biz/seoul_stores.tsv

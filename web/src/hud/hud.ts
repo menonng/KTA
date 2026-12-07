@@ -2,6 +2,7 @@
 // cache), controls hint, attribution and a debug overlay.
 
 import { dongAt, guOf } from '../sim/dongs';
+import { areas } from '../world/areas';
 /** Subway stations in and around the region (game metres; OSM): an exit takes the nearest one's name. */
 const STATIONS: [string, number, number][] = [
   ['홍대입구역', 0, 0], ['합정역', -1044, 881], ['상수역', -229, 1058], ['망원역', -1356, 141], ['신촌역', 1008, 238],
@@ -18,6 +19,17 @@ const STATIONS_SINCHON: [string, number, number][] = [
 ];
 /** Station names follow the loaded region. */
 export function setHudRegion(id: string) {
+  if (areas().length > 1) {
+    // The one world: all tables in the world frame; a station two tables share is kept once.
+    const tables: Record<string, [string, number, number][]> = { hongdae: [...STATIONS], sinchon: STATIONS_SINCHON, junggu: STATIONS_JUNGGU };
+    const all: [string, number, number][] = [];
+    for (const a of areas())
+      for (const [n, x, z] of tables[a.id] ?? []) {
+        if (!all.some((q) => q[0] === n && Math.hypot(q[1] - x - a.x, q[2] - z - a.z) < 400)) all.push([n, x + a.x, z + a.z]);
+      }
+    STATIONS.splice(0, STATIONS.length, ...all);
+    return;
+  }
   if (id === 'junggu') STATIONS.splice(0, STATIONS.length, ...STATIONS_JUNGGU);
   if (id === 'sinchon') STATIONS.splice(0, STATIONS.length, ...STATIONS_SINCHON);
 }

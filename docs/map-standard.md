@@ -92,6 +92,8 @@
 
 ## 5. 새 지역을 만드는 순서
 
+> 2026-12-07부터 플레이 가능한 곳은 하나의 지도(`seoul`)입니다. 새 동네는 별도 지역이 아니라 이 지도의 **구역**으로 더합니다. 아래 순서에서 2~3번은 구역 자료를 `tools/world/merge_regions.py`로 합친 뒤 `seoul`로 돌리고, 구역 중심은 `kta-datatool`의 `AREAS`와 `world.json`의 `areas`에 적습니다. 손으로 채우는 표는 구역 자기 좌표로 적어 두면 불러올 때 월드 좌표로 옮겨집니다. 자세한 구조는 `docs/implementation-plan.md` 3.4.3절.
+
 1. OSM과 상가·건물·가로수 자료를 받습니다.
 2. `KTA_TILE=1000 cargo run --release -p kta-datatool -- data-src/osm/<지역>.osm web/public/data <지역> data-src/gen` 으로 타일, 간판 요청, 시설 목록을 만듭니다.
 3. 간판 라벨 수가 바뀌면 `node tools/signgen/gen.mjs data-src/gen/<지역>.signreq.json web/public 14` 로 간판 이미지를 다시 굽습니다.

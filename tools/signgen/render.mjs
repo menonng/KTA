@@ -1413,7 +1413,11 @@ async function loadFonts(designs) {
 
 window.signgen = async (reqs, maxPages, region) => {
   setRegion(region);
-  const designs = reqs.map((r, i) => withFallbacks(makeDesign(r, i)));
+  // The one world: each request names the area it stands in (r), and is named after that area.
+  const designs = reqs.map((r, i) => {
+    if (r.r) setRegion(r.r);
+    return withFallbacks(makeDesign(r, i));
+  });
   await loadFonts(designs);
 
   // Size, then shrink density until everything fits into maxPages.
@@ -1462,9 +1466,9 @@ window.signgen = async (reqs, maxPages, region) => {
       g: d.glow,
     });
   });
-  const b64 = [];
-  for (const p of pages) b64.push(await toB64(new Uint8Array(p.buffer)));
-  return { meta, pages: b64, scale, size: S };
+  // Pages are fetched one at a time (signPage): a whole world's atlas is too large for one reply.
+  window.signPage = (i) => toB64(new Uint8Array(pages[i].buffer));
+  return { meta, pages: pages.length, scale, size: S };
 };
 
 // Preview: paint designs onto a contact sheet over a wall colour so cut-out

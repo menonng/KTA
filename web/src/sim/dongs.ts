@@ -3,6 +3,8 @@
 // Nearest of each 동's approximate centroid (a Voronoi split): close to the real boundaries at
 // street scale, and enough for place names on the HUD and in apps.
 
+import { areaAt, areas } from '../world/areas';
+
 /** [name, x, z] — centroids from lat/lon (x = Δlon·88 200, z = −Δlat·110 950). */
 export const DONGS: [string, number, number][] = [
   ['서교동', -485, 475],
@@ -75,10 +77,21 @@ const HONGDAE = [...DONGS];
 let gu: (dong: string) => string = (dong) => (dong === '연희동' || dong === '신촌동' ? '서대문구' : '마포구');
 /** The fire station's district name in this region (마포소방서, 중부소방서). */
 export let fireName = '마포';
+const FIRE: Record<string, string> = { hongdae: '마포', sinchon: '서대문', junggu: '중부' };
+/** The fire station's district name at a place (the one world spans several). */
+export const fireNameAt = (x: number, z: number) => (areas().length > 1 ? FIRE[areaAt(x, z).id] ?? fireName : fireName);
 
 /** Switch the 동 table to a region's (before anything reads it). */
 export function setDongRegion(id: string) {
-  if (id === 'junggu') {
+  if (areas().length > 1) {
+    // The one world: every area's table, shifted from the area's own frame into the world's.
+    const tables: Record<string, typeof DONGS> = { hongdae: HONGDAE, sinchon: SINCHON, junggu: JUNGGU };
+    const all: typeof DONGS = [];
+    for (const a of areas()) for (const [n, x, z] of tables[a.id] ?? []) all.push([n, x + a.x, z + a.z]);
+    DONGS.splice(0, DONGS.length, ...all);
+    gu = (dong) =>
+      /사직|종로/.test(dong) ? '종로구' : /후암|남영/.test(dong) ? '용산구' : /신촌|연희|북아현|충현|천연/.test(dong) ? '서대문구' : /소공|명동|회현|을지로|필동|중림/.test(dong) ? '중구' : '마포구';
+  } else if (id === 'junggu') {
     DONGS.splice(0, DONGS.length, ...JUNGGU);
     gu = (dong) => (/사직|종로/.test(dong) ? '종로구' : dong === '충현동' ? '서대문구' : /후암|남영/.test(dong) ? '용산구' : '중구');
     fireName = '중부';

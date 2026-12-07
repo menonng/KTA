@@ -1,19 +1,20 @@
 {
  "version": 1,
- "_doc": "월드 매니페스트. 지역마다 자기 원점(역 노드) 기준 로컬 좌표(m, x 동쪽·z 남쪽)를 쓰고, 지역 사이 이동은 지하철 연결(links)로 합니다. state: open(플레이 가능) · next(다음 제작) · planned(계획). bbox는 [남, 서, 북, 동] WGS84. 문서: docs/implementation-plan.md 3.4.2",
- "default": "hongdae",
+ "_doc": "월드 매니페스트. 플레이 가능한 곳은 하나의 월드(seoul)이고, 한 원점(홍대입구역) 기준 로컬 좌표(m, x 동쪽·z 남쪽)를 씁니다. areas는 그 안의 구역(업종·지명·통계가 구역마다 다름)이며 따로 불러오지 않습니다. 아직 만들지 않은 지역은 지하철 연결(links)로 이어집니다. state: open(플레이 가능) · next(다음 제작) · planned(계획). bbox는 [남, 서, 북, 동] WGS84. 문서: docs/implementation-plan.md 3.4.2",
+ "default": "seoul",
  "regions": [
   {
-   "id": "hongdae",
-   "name": "홍대",
+   "id": "seoul",
+   "name": "서울 (홍대·신촌·중구)",
    "gu": [
     "마포구",
-    "서대문구"
+    "서대문구",
+    "중구"
    ],
    "state": "open",
    "center": [
-    37.5563,
-    126.9236
+    37.56,
+    126.9507
    ],
    "origin": [
     37.5572933,
@@ -23,10 +24,10 @@
     37.53933,
     126.90283,
     37.57526,
-    126.94815
+    127.01
    ],
-   "tiles": "hongdae.tiles.json",
-   "signs": "hongdae.signs.json",
+   "tiles": "seoul.tiles.json",
+   "signs": "seoul.signs.json",
    "stations": [
     "홍대입구",
     "합정",
@@ -37,64 +38,10 @@
     "가좌",
     "광흥창",
     "대흥",
-    "마포구청"
-   ]
-  },
-  {
-   "id": "sinchon",
-   "name": "신촌·이대·아현",
-   "gu": [
-    "서대문구",
-    "마포구"
-   ],
-   "state": "open",
-   "center": [
-    37.5585,
-    126.95075
-   ],
-   "origin": [
-    37.5585,
-    126.95075
-   ],
-   "bbox": [
-    37.5459,
-    126.9349,
-    37.5711,
-    126.9666
-   ],
-   "tiles": "sinchon.tiles.json",
-   "signs": "sinchon.signs.json",
-   "stations": [
-    "신촌",
+    "마포구청",
     "이대",
     "아현",
-    "애오개"
-   ]
-  },
-  {
-   "id": "junggu",
-   "name": "명동·시청·을지로",
-   "gu": [
-    "중구"
-   ],
-   "state": "open",
-   "center": [
-    37.5636,
-    126.985
-   ],
-   "origin": [
-    37.564403,
-    126.975963
-   ],
-   "bbox": [
-    37.553,
-    126.966,
-    37.572,
-    127.01
-   ],
-   "tiles": "junggu.tiles.json",
-   "signs": "junggu.signs.json",
-   "stations": [
+    "애오개",
     "서울역",
     "시청",
     "을지로입구",
@@ -103,6 +50,44 @@
     "회현",
     "충무로",
     "을지로4가"
+   ],
+   "areas": [
+    {
+     "id": "hongdae",
+     "name": "홍대",
+     "origin": [
+      37.5572933,
+      126.9254895
+     ],
+     "center": [
+      37.5563,
+      126.9236
+     ]
+    },
+    {
+     "id": "sinchon",
+     "name": "신촌·이대·아현",
+     "origin": [
+      37.5585,
+      126.95075
+     ],
+     "center": [
+      37.5585,
+      126.95075
+     ]
+    },
+    {
+     "id": "junggu",
+     "name": "명동·시청·을지로",
+     "origin": [
+      37.5644035,
+      126.9759626
+     ],
+     "center": [
+      37.5636,
+      126.985
+     ]
+    }
    ]
   },
   {
@@ -241,28 +226,7 @@
  ],
  "links": [
   {
-   "from": "hongdae",
-   "to": "junggu",
-   "line": "2",
-   "via": [
-    "신촌",
-    "이대",
-    "아현",
-    "충정로",
-    "시청"
-   ]
-  },
-  {
-   "from": "hongdae",
-   "to": "junggu",
-   "line": "공항철도",
-   "via": [
-    "공덕",
-    "서울역"
-   ]
-  },
-  {
-   "from": "hongdae",
+   "from": "seoul",
    "to": "gimpo",
    "line": "공항철도",
    "via": [
@@ -285,7 +249,7 @@
    ]
   },
   {
-   "from": "hongdae",
+   "from": "seoul",
    "to": "yeouido",
    "line": "6·5",
    "via": [
@@ -298,7 +262,7 @@
    ]
   },
   {
-   "from": "junggu",
+   "from": "seoul",
    "to": "jongno",
    "line": "1",
    "via": [
@@ -307,7 +271,7 @@
    ]
   },
   {
-   "from": "junggu",
+   "from": "seoul",
    "to": "itaewon",
    "line": "6",
    "via": [
@@ -317,7 +281,7 @@
    ]
   },
   {
-   "from": "junggu",
+   "from": "seoul",
    "to": "seongsu",
    "line": "2",
    "via": [

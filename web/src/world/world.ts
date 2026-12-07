@@ -1,9 +1,7 @@
-// World manifest (public/data/world.json): the regions of the game world, which are playable,
-// and the subway links between them. Each region keeps its own local metre frame around its
-// origin and is built 1.4 km out from it. Neighbouring regions overlap: walking or driving
-// past the middle of the overlap hands the player over to the neighbour at the same place
-// (crossTo), so the streets run on from one region into the next. Far regions are reached by
-// subway. Design notes: docs/implementation-plan.md 3.4.2.
+// World manifest (public/data/world.json): the game world. The playable part is ONE map in one
+// metre frame (x east, z south, origin at 홍대입구): its `areas` (홍대, 신촌·아현, 명동·시청) are
+// neighbourhoods of that map, loaded together and never switched between. Regions listed as
+// planned are places not built yet. Design notes: docs/implementation-plan.md 3.4.2.
 
 export type RegionState = 'open' | 'next' | 'planned';
 
@@ -21,6 +19,8 @@ export interface Region {
   tiles?: string;
   signs?: string;
   stations: string[];
+  /** Areas inside the region (the one world): parts of the same map, never loaded separately. */
+  areas?: { id: string; name: string; origin: [number, number]; center: [number, number] }[];
 }
 
 export interface Link {
@@ -38,8 +38,8 @@ export interface World {
 
 /** Built-in copy of the playable region, used when world.json cannot be fetched. */
 const FALLBACK: World = {
-  default: 'hongdae',
-  regions: [{ id: 'hongdae', name: '홍대', gu: ['마포구'], state: 'open', center: [37.5563, 126.9236], tiles: 'hongdae.tiles.json', signs: 'hongdae.signs.json', stations: [] }],
+  default: 'seoul',
+  regions: [{ id: 'seoul', name: '서울', gu: ['마포구', '서대문구', '중구'], state: 'open', center: [37.56, 126.9507], origin: [37.5572933, 126.9254895], tiles: 'seoul.tiles.json', signs: 'seoul.signs.json', stations: [] }],
   links: [],
 };
 
@@ -74,36 +74,17 @@ export function regionAt(w: World, lat: number, lon: number): Region | null {
 /** Local metres (x east, z south) of a region to WGS84. */
 export function toLatLon(r: Region, x: number, z: number): [number, number] {
   const [lat0, lon0] = r.origin ?? r.center;
-  return [lat0 - z / 111320, lon0 + x / (111320 * Math.cos((lat0 * Math.PI) / 180))];
+  return [lat0 - z / 110574, lon0 + x / (111320 * Math.cos((lat0 * Math.PI) / 180))];
 }
 
 /** WGS84 to a region's local metres (x east, z south). */
 export function fromLatLon(r: Region, lat: number, lon: number): [number, number] {
   const [lat0, lon0] = r.origin ?? r.center;
-  return [(lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), (lat0 - lat) * 111320];
+  return [(lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), (lat0 - lat) * 110574];
 }
 
 /** How far out from its origin a region is built (kta-datatool LIMIT). */
 export const REGION_HALF = 1400;
-
-/**
- * The neighbour that should take over at (x, z) of region `here`: an open region in which this
- * place lies deeper inside than it does here (by 90 m, so that turning back at the seam does not
- * flip straight back). Null in the middle of a region and at the world's outer edges.
- */
-export function crossTo(w: World, here: Region, x: number, z: number): { to: Region; x: number; z: number } | null {
-  const mine = REGION_HALF - Math.max(Math.abs(x), Math.abs(z));
-  if (mine > REGION_HALF * 0.5) return null;
-  const [lat, lon] = toLatLon(here, x, z);
-  let best: { to: Region; x: number; z: number } | null = null, bm = mine + 90;
-  for (const r of w.regions) {
-    if (r.id === here.id || r.state !== 'open' || !r.origin) continue;
-    const [rx, rz] = fromLatLon(r, lat, lon);
-    const m = REGION_HALF - Math.max(Math.abs(rx), Math.abs(rz));
-    if (m > bm) (bm = m), (best = { to: r, x: rx, z: rz });
-  }
-  return best;
-}
 
 /** Subway routes out of a region: where each line leads and through which stations. */
 export function routesFrom(w: World, id: string): { to: Region; line: string; via: string[] }[] {

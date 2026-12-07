@@ -117,8 +117,6 @@ export class WorldMap {
   private off: [number, number] = [0, 0];
   private pins: { x: number; z: number; k: string; name: string }[] = [];
   private markets: { x: number; z: number }[] = [];
-  /** Asked to travel to another open region (its id). */
-  onTravel: ((id: string, name: string) => void) | null = null;
   open = false;
   onToggle: ((open: boolean) => void) | null = null;
 
@@ -178,25 +176,8 @@ export class WorldMap {
         this.draw();
       }),
     );
-    let downAt: { x: number; y: number } | null = null;
     this.canvas.addEventListener('pointerdown', (e) => {
       this.drag = { x: e.clientX, y: e.clientY };
-      downAt = { x: e.clientX, y: e.clientY };
-    });
-    this.canvas.addEventListener('pointerup', (e) => {
-      // A click (not a drag) on another open region: go there.
-      if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5) return;
-      const r = this.canvas.getBoundingClientRect();
-      const d = this.dpr();
-      const wx = this.view.cx + ((e.clientX - r.left) * d - this.canvas.width / 2) / this.view.scale + this.off[0];
-      const wz = this.view.cz + ((e.clientY - r.top) * d - this.canvas.height / 2) / this.view.scale + this.off[1];
-      const reach = (18 * d) / this.view.scale;
-      for (const p of PLACES) {
-        if (p.state !== 'open' || p.here || !p.id) continue;
-        const [x, z] = proj(p.lat, p.lon);
-        // The dot or the label to its right.
-        if (wx > x - reach && wx < x + reach * 7 && Math.abs(wz - z) < reach) return this.onTravel?.(p.id, p.name);
-      }
     });
     window.addEventListener('pointerup', () => (this.drag = null));
     window.addEventListener('pointermove', (e) => {
@@ -468,7 +449,7 @@ export class WorldMap {
       }
       c.font = `${p.state === 'planned' ? 500 : 700} ${13 * s}px Pretendard, sans-serif`;
       c.fillStyle = p.state === 'planned' ? '#c6ccd2' : '#fff';
-      c.fillText(p.state === 'open' && !p.here ? `${p.name} · 눌러서 이동` : p.name, x + 10 * s, y);
+      c.fillText(p.name, x + 10 * s, y);
     }
     c.restore();
 
@@ -508,7 +489,7 @@ export class WorldMap {
       '<b>지도</b> · 확대하면 동네, 축소하면 서울과 수도권 (지형은 단순화, 동네 위치·방위는 실제 기준)',
       '<span style="color:#ff9f1c">▲</span> 현재 위치 · <span style="color:#1fa8d6">●</span> 지하철 출구 · <span style="color:#2f6fe0">━</span> 중앙버스전용차로 · <span style="color:#f2b84b">━</span> 도시고속도로',
       '★ 랜드마크 · 警 경찰 · 119 소방 · ✚ 병원 · 校 학교 · <span style="color:#d9b36a">암</span> 찾아낸 암시장',
-      '<span style="color:#3fbf6f">●</span> 플레이 가능(다른 지역은 눌러서 이동) · <span style="color:#f2b84b">●</span> 다음 지역 · <span style="color:#8b949c">●</span> 계획 · ┄ 서울 경계',
+      '<span style="color:#3fbf6f">●</span> 플레이 가능(전부 이어진 한 맵) · <span style="color:#f2b84b">●</span> 다음 지역 · <span style="color:#8b949c">●</span> 계획 · ┄ 서울 경계',
     ]);
   }
 

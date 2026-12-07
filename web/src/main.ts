@@ -34,7 +34,8 @@ import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
 import { WorldMap } from './hud/worldmap';
 import { SURFACE } from './render/surface';
-import { crossTo, loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
+import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
+import { loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
 import { shopCategory, hoursFor, isOpen } from './sim/hours';
@@ -110,11 +111,16 @@ async function boot() {
   // Without ?map the game opens where it was saved.
   const here = pickRegion(manifest, params.get('map') ?? saved?.map ?? null);
   regionName = here.name;
+  // One world, one frame: its areas only tell the tables below which names and figures apply where.
+  setAreas(here.origin ?? here.center, here.areas, here.id);
   setDongRegion(here.id);
   setHudRegion(here.id);
   setStationRegion(here.id);
   // A position saved in another region means nothing here: money, clock and kit still carry over.
-  const resumeHere = resume && !(saved && saved.map !== here.id && resume.x === saved.x && resume.z === saved.z) ? resume : null;
+  // (A game saved when the areas were separate maps is moved into the world's frame.)
+  const fromSave = !!(resume && saved && resume.x === saved.x && resume.z === saved.z);
+  const moved = fromSave && saved!.map !== here.id && hasArea(saved!.map) ? areaOffset(saved!.map) : null;
+  const resumeHere = !resume ? null : moved ? { ...resume, x: resume.x + moved[0], z: resume.z + moved[1] } : fromSave && saved!.map !== here.id ? null : resume;
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
     loadRegion(here.id),
@@ -158,7 +164,6 @@ async function boot() {
   setGroundHoles(station.holes);
   game.set_under_enabled(true);
   let underK = 0; // 0 street light .. 1 station light (eased)
-  let crossT = 3, crossing = false; // region seam check (world.ts crossTo)
   const UNDER_SKY = new THREE.Color(0xf4f7fa), UNDER_GROUND = new THREE.Color(0x8a8c8e);
 
   // Signs (shop signs, directories, banners, exit signs) from the map data.
@@ -412,7 +417,14 @@ async function boot() {
   };
   // Full map (M, or click the minimap).
   const wmap = new WorldMap(document.getElementById('hud')!);
-  wmap.setPlaces(manifest.regions.map((r) => ({ id: r.id, here: r.id === here.id, name: r.name, lat: r.center[0], lon: r.center[1], state: r.state })));
+  // The world's own areas are labels on the one map; other regions are places not built yet.
+  wmap.setPlaces(
+    manifest.regions.flatMap((r): Parameters<WorldMap['setPlaces']>[0] =>
+      r.id === here.id && r.areas?.length
+        ? r.areas.map((a) => ({ here: true, name: a.name, lat: a.center[0], lon: a.center[1], state: r.state }))
+        : [{ id: r.id, here: r.id === here.id, name: r.name, lat: r.center[0], lon: r.center[1], state: r.state }],
+    ),
+  );
   if (here.origin) wmap.setOrigin(here.origin[0], here.origin[1]);
   phone.bind('map', () => {
     phone.toggle(false);
@@ -422,23 +434,6 @@ async function boot() {
   wmapRef = wmap;
   wmap.setPins([...pins.fac, ...pins.lm]);
   wmap.setMarkets([...bm.known]);
-  // Another open region, clicked twice on the map: save here and load it (money, kit and the
-  // clock come along; the position there starts at its station).
-  let travelAsk = { id: '', at: 0 };
-  wmap.onTravel = (id, name) => {
-    if (play.stars > 0) return wmap.hint('수배 중에는 다른 지역으로 이동할 수 없습니다');
-    if (play.state !== 'play') return;
-    const now = performance.now();
-    if (travelAsk.id !== id || now - travelAsk.at > 5000) {
-      travelAsk = { id, at: now };
-      return wmap.hint(`${name}: 이동하려면 한 번 더 누르세요 (돈·장비·시각은 그대로 가져갑니다)`, 5000);
-    }
-    saveNow();
-    const q = new URLSearchParams(location.search);
-    q.set('map', id);
-    q.delete('fresh');
-    location.search = q.toString();
-  };
   wmap.onToggle = (open) => {
     input.enabled = !open;
     if (open && document.pointerLockElement) document.exitPointerLock();
@@ -496,7 +491,8 @@ async function boot() {
   // 0 = Sunday. Day of week matters: weekends follow their own population and traffic curves.
   let dayIndex = Number(params.get('day') ?? resume?.day ?? 2);
   // Region the player is in (the loaded one; world.json lists the rest and the links to them).
-  const region = here.id;
+  // Population and traffic figures follow the area the player is in.
+  const regionAtPlayer = () => (here.areas?.length ? areaAt(pv[0], pv[2]).id : here.id);
   let densityAt = -1;
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
@@ -1256,10 +1252,10 @@ async function boot() {
     if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0) {
       densityAt = hours;
       const dtp = dayType(dayIndex);
-      const active = BENCH ? people.count : Math.round(people.count * streetActivity(region, hours, dtp));
+      const active = BENCH ? people.count : Math.round(people.count * streetActivity(regionAtPlayer(), hours, dtp));
       game.set_crowd_active(active);
       people.active = active;
-      traffic.target = BENCH ? Infinity : 72 * Q.traffic * trafficLevel(region, hours, dtp);
+      traffic.target = BENCH ? Infinity : 72 * Q.traffic * trafficLevel(regionAtPlayer(), hours, dtp);
     }
     // Shop shutters every 10 game minutes (a flush rebuilds the instance buffers).
     if (modelsLoaded && (Math.abs(hours - shuttersAt) > 1 / 6 || shuttersAt < 0)) {
@@ -1280,31 +1276,6 @@ async function boot() {
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
     station.update(dt, under, px, pz);
     focusGroundHoles(px, pz);
-    // The seam between two regions: past the middle of their overlap the neighbour takes over,
-    // at the same place, at the same wheel (checked twice a second; never mid-arrest or below ground).
-    crossT -= dt;
-    if (crossT < 0 && !crossing) {
-      crossT = 0.5;
-      const c = !under && !bm.inside && play.state === 'play' && !params.has('nocross') ? crossTo(manifest, here, px, pz) : null;
-      if (c) {
-        crossing = true;
-        saveNow();
-        const car = play.car ? { t: play.car.t, color: play.car.color, v: play.car.v, yaw: play.car.yaw } : undefined;
-        try {
-          sessionStorage.setItem(RESUME_KEY, JSON.stringify({ x: c.x, z: c.z, yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather, car }));
-        } catch {
-          /* private mode: the neighbour opens at its own start */
-        }
-        if (loadEl) {
-          loadEl.textContent = `${c.to.name} 쪽으로 넘어가는 중…`;
-          loadEl.classList.remove('hidden');
-        }
-        const q = new URLSearchParams(location.search);
-        q.set('map', c.to.id);
-        q.delete('fresh');
-        location.search = q.toString();
-      }
-    }
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;
@@ -1330,7 +1301,7 @@ async function boot() {
       if (e.k === 'doorOpen' && e.x !== undefined) commuters.doors(e.x, e.z ?? 0, e.i);
     }
     station.events.length = 0;
-    commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(region, hours, dayType(dayIndex)));
+    commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
     commuters.update(dt, px, py, pz);
     // Station shops: the counter the player stands at (E buys).
     {

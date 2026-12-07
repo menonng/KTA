@@ -72,8 +72,37 @@ fn facility_kind(t: &HashMap<&str, &str>) -> Option<&'static str> {
     }
 }
 
+/// The areas of the one world ("seoul"): each is built LIMIT out from its own centre and the
+/// squares overlap, so the world is their union in a single frame (origin: the first centre).
+const AREAS: [(&str, f64, f64); 3] = [("hongdae", 37.5572933, 126.9254895), ("sinchon", 37.5585, 126.95075), ("junggu", 37.5644035, 126.9759626)];
+
+thread_local! {
+    /// Area centres in map metres (a single region: itself at the origin).
+    static CENTRES: std::cell::RefCell<Vec<(&'static str, P2)>> = std::cell::RefCell::new(vec![("hongdae", [0.0, 0.0])]);
+    /// Area whose signs are being made, and the area of every label made so far.
+    static CUR_AREA: std::cell::Cell<u8> = std::cell::Cell::new(0);
+    static LABEL_AREA: std::cell::RefCell<Vec<u8>> = std::cell::RefCell::new(Vec::new());
+}
+
 fn inside(p: P2) -> bool {
-    p[0].abs() < LIMIT && p[1].abs() < LIMIT
+    CENTRES.with(|c| c.borrow().iter().any(|(_, q)| (p[0] - q[0]).abs() < LIMIT && (p[1] - q[1]).abs() < LIMIT))
+}
+
+/// Index of the area a point belongs to: the one whose centre is nearest (square distance).
+fn area_ix(p: P2) -> usize {
+    CENTRES.with(|c| {
+        let c = c.borrow();
+        let d = |q: &P2| (p[0] - q[0]).abs().max((p[1] - q[1]).abs());
+        (0..c.len()).min_by(|a, b| d(&c[*a].1).total_cmp(&d(&c[*b].1))).unwrap_or(0)
+    })
+}
+
+fn area_of(p: P2) -> &'static str {
+    CENTRES.with(|c| c.borrow()[area_ix(p)].0)
+}
+
+fn set_area(p: P2) {
+    CUR_AREA.with(|c| c.set(area_ix(p) as u8));
 }
 
 /// One sign-image request per placed sign. The sign generator (tools/signgen)
@@ -93,6 +122,7 @@ struct Label {
 
 fn push_label(labels: &mut Vec<Label>, l: Label) -> u16 {
     labels.push(l);
+    LABEL_AREA.with(|a| a.borrow_mut().push(CUR_AREA.with(|c| c.get())));
     (labels.len() - 1) as u16
 }
 
@@ -476,11 +506,32 @@ fn main() {
             _ => {}
         }
     }
+    // A region that bridges two others sits midway between them, so that its square overlaps
+    // both by the same width (신촌·아현: between 홍대입구 and 시청).
+    let (lat0, lon0) = if region == "seoul" {
+        (AREAS[0].1, AREAS[0].2)
+    } else if region == "sinchon" {
+        (37.5585, 126.95075)
+    } else if !station_pts.is_empty() {
+        let k = station_pts.len() as f64;
+        (station_pts.iter().map(|p| p.0).sum::<f64>() / k, station_pts.iter().map(|p| p.1).sum::<f64>() / k)
+    } else {
+        bounds.unwrap_or((37.5572, 126.9245))
+    };
+    let pr = Proj::new(lat0, lon0);
+    let whole = region == "seoul";
+    CENTRES.with(|c| {
+        *c.borrow_mut() = if whole {
+            AREAS.iter().map(|(n, la, lo)| (*n, pr.p(*la, *lo))).collect()
+        } else {
+            vec![(match region { "junggu" => "junggu", "sinchon" => "sinchon", _ => "hongdae" }, [0.0, 0.0])]
+        }
+    });
     // Chain stores missing from OSM. Coordinates: Nominatim geocodes of the
     // published addresses where known (맘스터치 랩 양화로 129, 쉐이크쉑 양화로 186);
     // McDonald's / Burger King are approximate spots on 양화로 between them
     // (exact branch addresses could not be confirmed).
-    let extra: Vec<(i64, f64, f64, &str)> = if region == "hongdae" { vec![
+    let extra: Vec<(i64, f64, f64, &str)> = if region == "hongdae" || whole { vec![
         (-9_000_001, 37.5550608, 126.9206937, "맘스터치"),
         (-9_000_002, 37.5576790, 126.9258420, "쉐이크쉑"),
         (-9_000_003, 37.5559300, 126.9224100, "맥도날드"),
@@ -533,14 +584,15 @@ fn main() {
             if f.len() < 7 {
                 continue;
             }
-            let Some(cat) = signature_kind(region, f[4], f[5]) else { continue };
             let (Ok(lat), Ok(lon)) = (f[0].parse::<f64>(), f[1].parse::<f64>()) else { continue };
+            let area = area_of(pr.p(lat, lon));
+            let Some(cat) = signature_kind(area, f[4], f[5]) else { continue };
             // The register leaves the floor blank for many rows: travel agents are upstairs
             // offices, the rest are taken as street-level shops.
             let floor = f[6].trim().parse::<usize>().unwrap_or(if cat == "travel" { 3 } else { 1 }).min(9);
             // 중구 holds thousands of print shops, jewellers and travel agents: every second or
             // third gets its own sign, the rest stay in the general mix.
-            if region != "hongdae" && hash(k as u64 ^ 0x51ed) % 100 >= (if matches!(cat, "print" | "travel") { 30 } else { 50 }) {
+            if area != "hongdae" && hash(k as u64 ^ 0x51ed) % 100 >= (if matches!(cat, "print" | "travel") { 30 } else { 50 }) {
                 continue;
             }
             let mut t: Tags = HashMap::new();
@@ -558,17 +610,6 @@ fn main() {
         t.insert("amenity", "fast_food");
         poi_nodes.push((id, lat, lon, t));
     }
-    // A region that bridges two others sits midway between them, so that its square overlaps
-    // both by the same width (신촌·아현: between 홍대입구 and 시청).
-    let (lat0, lon0) = if region == "sinchon" {
-        (37.5585, 126.95075)
-    } else if !station_pts.is_empty() {
-        let k = station_pts.len() as f64;
-        (station_pts.iter().map(|p| p.0).sum::<f64>() / k, station_pts.iter().map(|p| p.1).sum::<f64>() / k)
-    } else {
-        bounds.unwrap_or((37.5572, 126.9245))
-    };
-    let pr = Proj::new(lat0, lon0);
 
     let mut ways: HashMap<i64, Vec<i64>> = HashMap::new();
     let mut buildings: Vec<Building> = Vec::new();
@@ -829,7 +870,7 @@ fn main() {
     let mut landmarks_js = String::from("{\"landmarks\":[");
     {
         let mut n = 0;
-        for l in LANDMARKS.iter().filter(|l| l.region == region) {
+        for l in LANDMARKS.iter().filter(|l| whole || l.region == region) {
             let c = pr.p(l.lat, l.lon);
             if !inside(c) {
                 continue;
@@ -1100,6 +1141,7 @@ fn main() {
         if !inside(p) {
             continue;
         }
+        set_area(p);
         // Nearest street-facing wall within 30 m (side and back walls only
         // win when no street-facing wall is close).
         let mut best: Option<(f32, usize, usize, f32)> = None;
@@ -1306,17 +1348,23 @@ fn main() {
         ("주류 소매", "liquor"), ("시각 디자인", "studio"), ("광고 대행", "studio"), ("인테리어 디자인", "studio"), ("제품 디자인", "studio"),
         ("패션/섬유", "studio"), ("건축 설계", "studio"), ("녹음", "studio"),
     ];
-    let (mut ground_w, mut upper_w): (Vec<(&'static str, u32)>, Vec<(&'static str, u32)>) = (Vec::new(), Vec::new());
+    // One mix per area: the fronts of each area are drawn from its own register rows.
+    let n_areas = CENTRES.with(|c| c.borrow().len());
+    let area_name = |a: usize| CENTRES.with(|c| c.borrow()[a].0);
+    let mut mix_g: Vec<HashMap<&'static str, u32>> = vec![HashMap::new(); n_areas];
+    let mut mix_u: Vec<HashMap<&'static str, u32>> = vec![HashMap::new(); n_areas];
     if let Ok(txt) = std::fs::read_to_string(format!("data-src/biz/{}_stores.tsv", region)) {
-        let mut g: HashMap<&'static str, u32> = HashMap::new();
-        let mut u: HashMap<&'static str, u32> = HashMap::new();
         for line in txt.lines().filter(|l| !l.starts_with('#')) {
             let f: Vec<&str> = line.split('\t').collect();
             if f.len() < 7 {
                 continue;
             }
-            // Hongdae's own trades already stand at their registered positions (above).
-            if signature_kind(region, f[4], f[5]).is_some() {
+            let ai = match (f[0].parse::<f64>(), f[1].parse::<f64>()) {
+                (Ok(lat), Ok(lon)) => area_ix(pr.p(lat, lon)),
+                _ => 0,
+            };
+            // An area's own trades already stand at their registered positions (above).
+            if signature_kind(area_name(ai), f[4], f[5]).is_some() {
                 continue;
             }
             let Some(&(_, key)) = BIZ_MAP.iter().find(|(pat, _)| f[4].contains(pat)) else { continue };
@@ -1324,14 +1372,19 @@ fn main() {
             let upstairs = floor.parse::<i32>().map_or(false, |n| n >= 2);
             // Offices upstairs: about one in three shows lettering worth a sign.
             let w = if key == "studio" { 1 } else { 3 };
-            *(if upstairs { u.entry(key) } else { g.entry(key) }).or_insert(0) += w;
+            *(if upstairs { mix_u[ai].entry(key) } else { mix_g[ai].entry(key) }).or_insert(0) += w;
         }
+    }
+    let mut ground_w: Vec<Vec<(&'static str, u32)>> = Vec::new();
+    let mut upper_w: Vec<Vec<(&'static str, u32)>> = Vec::new();
+    for ai in 0..n_areas {
+        let (mut g, mut u) = (std::mem::take(&mut mix_g[ai]), std::mem::take(&mut mix_u[ai]));
         // Trades the register files under a general kind or does not hold at all: self-photo
         // booths (under 사진촬영업), tattoo studios (not a registrable trade), clubs and live
         // clubs (주점), record shops, tarot. A handful of each among the generated fronts, so
         // the streets between the registered ones read as Hongdae too. This part is a
         // judgement, not a count.
-        if region == "hongdae" {
+        if area_name(ai) == "hongdae" && !g.is_empty() {
             for (k, w) in [("photobooth", 24), ("vintage", 12), ("tattoo", 9), ("club", 6), ("livehall", 9), ("record", 6), ("tarot", 6), ("artshop", 3)] {
                 *g.entry(k).or_insert(0) += w;
             }
@@ -1343,18 +1396,11 @@ fn main() {
         let mut uv: Vec<(&'static str, u32)> = u.into_iter().collect();
         gv.sort();
         uv.sort();
-        eprintln!("store register mix: ground {:?}", { let mut t = gv.clone(); t.sort_by(|a, b| b.1.cmp(&a.1)); t.truncate(12); t });
-        ground_w = gv;
-        upper_w = uv;
+        eprintln!("store register mix ({}): ground {:?}", area_name(ai), { let mut t = gv.clone(); t.sort_by(|a, b| b.1.cmp(&a.1)); t.truncate(12); t });
+        // Too few rows to speak for an area (a strip of a neighbouring register): the default mix.
+        ground_w.push(if gv.iter().map(|x| x.1).sum::<u32>() < 600 { GROUND_DEFAULT.to_vec() } else { gv });
+        upper_w.push(if uv.iter().map(|x| x.1).sum::<u32>() < 300 { UPPER_DEFAULT.to_vec() } else { uv });
     }
-    if ground_w.is_empty() {
-        ground_w = GROUND_DEFAULT.to_vec();
-    }
-    if upper_w.is_empty() {
-        upper_w = UPPER_DEFAULT.to_vec();
-    }
-    let ground: &[(&'static str, u32)] = &ground_w;
-    let upper: &[(&'static str, u32)] = &upper_w;
     fn wpick(list: &[(&'static str, u32)], r: f32) -> &'static str {
         let total: u32 = list.iter().map(|x| x.1).sum();
         let mut v = (r * total as f32) as u32;
@@ -1404,10 +1450,16 @@ fn main() {
         }
         Pool { uses: vec![Vec::new(); ix.len()], ix, h: salt ^ 0x1234 }
     };
-    let mut pool_f = make_pool(&mut labels, "fascia", 560, ground, 6.5, &[1.15], 0xf1);
-    let mut pool_u = make_pool(&mut labels, "upper", 220, upper, 6.0, &[0.95], 0xf2);
-    let mut pool_s = make_pool(&mut labels, "sheet", 160, upper, 6.0, &[0.95], 0xf5);
-    let mut pool_v = make_pool(&mut labels, "vert", 200, VERT, 0.72, &[2.6, 3.2, 3.8, 4.4], 0xf3);
+    // Pools per area: the made-up names on the fronts carry the area's own place names.
+    let (mut pools_f, mut pools_u, mut pools_s, mut pools_v) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for ai in 0..n_areas {
+        CUR_AREA.with(|c| c.set(ai as u8));
+        let k = ai as u64 * 0x9e37;
+        pools_f.push(make_pool(&mut labels, "fascia", 560, &ground_w[ai], 6.5, &[1.15], 0xf1 + k));
+        pools_u.push(make_pool(&mut labels, "upper", 220, &upper_w[ai], 6.0, &[0.95], 0xf2 + k));
+        pools_s.push(make_pool(&mut labels, "sheet", 160, &upper_w[ai], 6.0, &[0.95], 0xf5 + k));
+        pools_v.push(make_pool(&mut labels, "vert", 200, VERT, 0.72, &[2.6, 3.2, 3.8, 4.4], 0xf3 + k));
+    }
     let ads: [(&str, &str, &str); 12] = [
         ("기가커피", "#3A2416", "#FFD400"), ("라떼", "#FFFFFF", "#DA291C"), ("심송", "#FFFFFF", "#1428A0"),
         ("CUZ", "#FFFFFF", "#652F8D"), ("스타덕스", "#FFFFFF", "#00704A"), ("농담식품 매운라면", "#FFFFFF", "#C8102E"),
@@ -1421,6 +1473,10 @@ fn main() {
         if !b.shop {
             continue;
         }
+        let ai = area_ix(b.pts[0]);
+        CUR_AREA.with(|c| c.set(ai as u8));
+        let (pool_f, pool_u, pool_s, pool_v) = (&mut pools_f[ai], &mut pools_u[ai], &mut pools_s[ai], &mut pools_v[ai]);
+        let upper: &[(&'static str, u32)] = &upper_w[ai];
         let n = b.pts.len();
         let lv = b.levels as u32;
         let mut h = hash(bi as u64 * 31 + 7);
@@ -2237,6 +2293,11 @@ fn main() {
             "{{\"k\":\"{}\",\"c\":\"{}\",\"t\":\"{}\",\"fg\":\"{}\",\"bg\":\"{}\",\"w\":{:.2},\"h\":{:.2},\"s\":{},\"f\":{},\"ten\":[{}]}}",
             l.kind, l.cat, esc(&l.brand), l.fg, l.bg, l.w, l.h, l.seed % 4_294_967_296, l.floor, ten.join(",")
         );
+        // The area a sign stands in (the one world only): the sign generator names it after that area.
+        if whole {
+            js.pop();
+            let _ = write!(js, ",\"r\":\"{}\"}}", area_name(LABEL_AREA.with(|a| a.borrow()[i]) as usize));
+        }
     }
     js.push_str("]}");
     std::fs::write(req_dir.join(format!("{}.signreq.json", args[3])), js).unwrap();

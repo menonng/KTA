@@ -51,7 +51,11 @@ await page.goto(`http://127.0.0.1:${port}/page.html`);
 await page.waitForFunction(() => window.signgenReady === true);
 const t0 = Date.now();
 const res = await page.evaluate(([r, mp, region]) => window.signgen(r, mp, region), [req.signs, maxPages, name]);
-console.log(`rendered ${res.meta.length} signs into ${res.pages.length} pages (density scale ${res.scale.toFixed(3)}) in ${Date.now() - t0} ms`);
+console.log(`rendered ${res.meta.length} signs into ${res.pages} pages (density scale ${res.scale.toFixed(3)}) in ${Date.now() - t0} ms`);
+const prevDir = join(here, 'work');
+mkdirSync(prevDir, { recursive: true });
+const nPages = res.pages;
+for (let i = 0; i < nPages; i++) writeFileSync(join(prevDir, `page${i}.rgba`), Buffer.from(await page.evaluate((k) => window.signPage(k), i), 'base64'));
 await browser.close();
 server.close();
 
@@ -61,11 +65,8 @@ const S = res.size;
 const prefix = name === 'hongdae' ? 'signs_' : `signs_${name}_`;
 const mine = new RegExp(`^${prefix}\\d+\\.ktx2$`);
 for (const f of readdirSync(join(pubDir, 'textures'))) if (mine.test(f)) rmSync(join(pubDir, 'textures', f));
-const raws = res.pages.map((b) => new Uint8Array(Buffer.from(b, 'base64')));
-// Debug previews (not shipped).
-const prevDir = join(here, 'work');
-mkdirSync(prevDir, { recursive: true });
-raws.forEach((r, i) => writeFileSync(join(prevDir, `page${i}.rgba`), r));
+// The raw pages stay in work/ (debug previews, not shipped).
+const raws = Array.from({ length: nPages }, (_, i) => i);
 
 if (process.env.PREVIEW) {
   console.log('PREVIEW: pages written to work/, encoding skipped');

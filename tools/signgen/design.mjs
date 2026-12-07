@@ -57,6 +57,7 @@ const PLACE = ['홍대', '서교', '연남', '합정', '상수', '동교', '망�
 // in before a region's signs are designed (the Hongdae lists are the ones the first atlas used).
 const REGIONS = {
   hongdae: { place: [...PLACE], bbq: ['마포', '홍대', '연남', '제주', '포천', '수원', '서교'], vintage: ['홍대', '동묘', '광장', '서교'], art: ['홍예', '와우', '서교'], church: ['홍대', '서교'], branch: ['홍대점', '홍대입구역점'] },
+  sinchon: { place: ['신촌', '이대', '아현', '창천', '대현', '노고산', '대흥', '북아현', '염리', '연희'], bbq: ['마포', '신촌', '아현', '제주', '포천', '수원', '창천'], vintage: ['신촌', '이대', '동묘', '광장'], art: ['신촌', '이화', '창천'], church: ['신촌', '아현'], branch: ['신촌점', '신촌역점'] },
   junggu: { place: ['명동', '을지로', '충무로', '남대문', '시청', '회현', '소공', '북창', '정동', '무교'], bbq: ['마포', '명동', '을지로', '제주', '포천', '수원', '북창'], vintage: ['명동', '동묘', '광장', '남대문'], art: ['충무로', '을지', '명동'], church: ['명동', '정동'], branch: ['명동점', '시청역점'] },
 };
 let HERE = REGIONS.hongdae;
