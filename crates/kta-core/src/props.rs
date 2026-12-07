@@ -580,6 +580,7 @@ impl Props {
             }
             let mut rng = Rng::new(b.seed as u32 * 7919 + bi as u32);
             let h = b.height.max(3.0);
+            let flat = crate::mesh::roof_style(b) != crate::mesh::roof::GABLE;
             let lv = b.levels.max(1) as usize;
             let area = signed_area(&b.pts).abs();
             let shopish = b.kind != kind::RESIDENTIAL || rng.f() < 0.45;
@@ -666,7 +667,7 @@ impl Props {
 
             // Rooftop clutter (옥상): stair tower (계단실/옥탑) by a corner and a
             // water tank on a stand on many mid-rise blocks.
-            if h >= 8.0 && area > 45.0 {
+            if flat && h >= 8.0 && area > 45.0 {
                 let k0 = (rng.f() * n as f32) as usize % n;
                 let v0 = b.pts[k0];
                 let dc = [c[0] - v0[0], c[1] - v0[1]];
@@ -695,7 +696,7 @@ impl Props {
                 }
             }
             // Outdoor AC units grouped on flat roofs.
-            if h >= 6.0 && area > 60.0 && rng.f() < 0.55 {
+            if flat && h >= 6.0 && area > 60.0 && rng.f() < 0.55 {
                 let n = 1 + (rng.f() * 3.0) as usize;
                 for k in 0..n {
                     let q = [c[0] + rng.range(-2.0, 2.0) + k as f32 * 0.95, c[1] + rng.range(-2.0, 2.0)];
@@ -727,14 +728,14 @@ impl Props {
 
             // Rooftop: water tank, rooftop room (옥탑방), AC clusters.
             let inside = |p: P2| point_in_polygon(p, &b.pts);
-            if lv <= 8 && rng.f() < 0.55 {
+            if flat && lv <= 8 && rng.f() < 0.55 {
                 let p = [c[0] + rng.range(-2.0, 2.0), c[1] + rng.range(-2.0, 2.0)];
                 if inside(p) {
-                    let col = rng.pick(&[0x3a6fb0, 0xd9d9d9, 0x9aa0a6, 0x5f8c4a, 0x2f8fbf]);
+                    let col = rng.pick(&[0xd9a81e, 0xd9a81e, 0xe0b632, 0x3a6fb0, 0xd9d9d9, 0x9aa0a6, 0x2f8fbf]);
                     self.cyl([p[0], h, p[1]], rng.range(0.55, 0.8), 1.35, 8, rgb(col));
                 }
             }
-            if b.kind != kind::COMMERCIAL && (3..=7).contains(&lv) && area > 90.0 && rng.f() < 0.4 {
+            if flat && b.kind != kind::COMMERCIAL && (3..=7).contains(&lv) && area > 90.0 && rng.f() < 0.4 {
                 if let Some((len, e, _)) = best_edge {
                     let a = b.pts[e];
                     let cc = b.pts[(e + 1) % n];
@@ -763,6 +764,108 @@ impl Props {
                     if inside(p) {
                         self.bx([p[0], h, p[1]], rng.range(0.0, 1.0), [1.0, 0.9, 0.7], rgb(0xc9c7bf));
                     }
+                }
+            }
+            // What the aerial photographs show on the slabs besides tanks and stair heads.
+            let span = (area.sqrt() * 0.32).clamp(1.5, 9.0);
+            let ryaw = best_edge.map_or(0.0, |(len, e, _)| {
+                let a = b.pts[e];
+                let cc = b.pts[(e + 1) % n];
+                yaw_of([(cc[0] - a[0]) / len.max(0.01), (cc[1] - a[1]) / len.max(0.01)])
+            });
+            let fits = |p: P2, r: f32| inside([p[0] + r, p[1]]) && inside([p[0] - r, p[1]]) && inside([p[0], p[1] + r]) && inside([p[0], p[1] - r]);
+            if flat && h > 5.0 {
+                // Plant boxes and tubs along one side: lettuce, peppers, a persimmon in a tub.
+                if b.kind == kind::RESIDENTIAL && rng.f() < 0.4 {
+                    let k = 2 + (rng.f() * 5.0) as usize;
+                    let o = [c[0] + rng.range(-span, span) * 0.6, c[1] + rng.range(-span, span) * 0.6];
+                    let (sn, cs) = ryaw.sin_cos();
+                    for i in 0..k {
+                        let t = i as f32 * 0.95;
+                        let p = [o[0] + cs * t, o[1] - sn * t];
+                        if !fits(p, 0.6) {
+                            continue;
+                        }
+                        let tub = rng.pick(&[0x7a4a32, 0x8a5a3c, 0x9a3b2a, 0x5a5d60, 0x2d4f8a]);
+                        self.bx([p[0], h + 0.17, p[1]], ryaw, [0.85, 0.34, 0.42], rgb(tub));
+                        let leaf = rng.pick(&[0x3f6f34, 0x4f8038, 0x2f5a2c, 0x6a8f3a]);
+                        let s = rng.range(0.35, 0.75);
+                        self.ico([p[0], h + 0.34 + s * 0.32, p[1]], rng.range(0.0, 3.0), [0.8, s, 0.45], rgb(leaf));
+                    }
+                }
+                // A low platform to sit out on (평상), sometimes under a parasol.
+                if b.kind == kind::RESIDENTIAL && rng.f() < 0.14 {
+                    let p = [c[0] + rng.range(-span, span) * 0.5, c[1] + rng.range(-span, span) * 0.5];
+                    if fits(p, 1.2) {
+                        self.bx([p[0], h + 0.2, p[1]], ryaw, [1.9, 0.08, 1.4], rgb(0x9a7b52));
+                        self.bx([p[0], h + 0.08, p[1]], ryaw, [1.7, 0.16, 1.2], rgb(0x5a4632));
+                        if rng.f() < 0.4 {
+                            self.cyl([p[0], h + 0.2, p[1]], 0.025, 2.0, 5, rgb(0xd8d8d4));
+                            self.cyl([p[0], h + 2.1, p[1]], 1.1, 0.12, 8, rgb(rng.pick(&[0x2f5fb8, 0xb8452f, 0xe9e4d6, 0x3a7a4a])));
+                        }
+                    }
+                }
+                // A washing line between two posts.
+                if b.kind == kind::RESIDENTIAL && rng.f() < 0.22 {
+                    let p = [c[0] + rng.range(-span, span) * 0.5, c[1] + rng.range(-span, span) * 0.5];
+                    let (sn, cs) = ryaw.sin_cos();
+                    let w = rng.range(2.2, 3.6);
+                    let (a, e) = ([p[0] - cs * w * 0.5, p[1] + sn * w * 0.5], [p[0] + cs * w * 0.5, p[1] - sn * w * 0.5]);
+                    if fits(a, 0.3) && fits(e, 0.3) {
+                        self.cyl([a[0], h, a[1]], 0.025, 1.9, 5, rgb(0x8a8d90));
+                        self.cyl([e[0], h, e[1]], 0.025, 1.9, 5, rgb(0x8a8d90));
+                        self.bx([p[0], h + 1.85, p[1]], ryaw, [w, 0.02, 0.02], rgb(0xdcdcd8));
+                        let cnt = 2 + (rng.f() * 4.0) as usize;
+                        for i in 0..cnt {
+                            let t = (i as f32 + 0.5) / cnt as f32 - 0.5;
+                            let q = [p[0] + cs * w * t * 0.85, p[1] - sn * w * t * 0.85];
+                            let col = rng.pick(&[0xf0efea, 0xe8e2d2, 0x7f9fc0, 0xc9a2a8, 0x4a4f58, 0xd8c890]);
+                            let hh = rng.range(0.5, 1.1);
+                            self.bx([q[0], h + 1.84 - hh * 0.5, q[1]], ryaw, [rng.range(0.35, 0.6), hh, 0.02], rgb(col));
+                        }
+                    }
+                }
+                // Something kept under a blue tarpaulin; stacked plastic chairs; a ladder left out.
+                if rng.f() < 0.18 {
+                    let p = [c[0] + rng.range(-span, span) * 0.7, c[1] + rng.range(-span, span) * 0.7];
+                    if fits(p, 1.0) {
+                        self.bx([p[0], h + 0.3, p[1]], rng.range(0.0, 3.0), [rng.range(1.2, 2.2), 0.6, rng.range(0.9, 1.4)], rgb(rng.pick(&[0x2a56a8, 0x2a56a8, 0x3a6a3a, 0x8a8d90])));
+                    }
+                }
+                // Solar panels in rows on a frame, facing the same way.
+                if area > 70.0 && rng.f() < if b.kind == kind::PUBLIC { 0.45 } else { 0.1 } {
+                    let rows = 1 + (rng.f() * 3.0) as usize;
+                    let o = [c[0] + rng.range(-span, span) * 0.4, c[1] + rng.range(-span, span) * 0.4];
+                    let w = (span * 0.9).clamp(2.0, 6.0);
+                    for r in 0..rows {
+                        let p = [o[0], o[1] + r as f32 * 1.5];
+                        if fits(p, w * 0.5) {
+                            self.add(Prim { shape: SHAPE_BOX, segs: 0, color: rgb(0x1c2a44), pos: [p[0], h + 0.75, p[1]], yaw: 0.0, pitch: 0.45, size: [w, 0.05, 1.05] });
+                            self.bx([p[0], h + 0.35, p[1] + 0.3], 0.0, [w, 0.7, 0.04], rgb(0x9a9da0));
+                        }
+                    }
+                }
+            }
+            // Plant on the big slabs: cooling towers, air handlers with their duct runs.
+            if flat && (b.kind == kind::COMMERCIAL || b.kind == kind::OTHER || b.kind == kind::PUBLIC) && area > 350.0 && h >= 18.0 {
+                let k = 1 + (rng.f() * 3.0) as usize;
+                let o = [c[0] + rng.range(-span, span) * 0.5, c[1] + rng.range(-span, span) * 0.5];
+                let (sn, cs) = ryaw.sin_cos();
+                for i in 0..k {
+                    let t = i as f32 * 3.0;
+                    let p = [o[0] + cs * t, o[1] - sn * t];
+                    if !fits(p, 1.6) {
+                        continue;
+                    }
+                    self.bx([p[0], h + 0.2, p[1]], ryaw, [2.6, 0.4, 2.6], rgb(0x6b6e70));
+                    self.cyl([p[0], h + 0.4, p[1]], 1.15, 2.1, 12, rgb(rng.pick(&[0xcfd2d0, 0xbfc4c2, 0xd8d2bf])));
+                    self.cyl([p[0], h + 2.5, p[1]], 0.8, 0.35, 12, rgb(0x55585a));
+                }
+                let q = [o[0] - sn * 4.5, o[1] - cs * 4.5];
+                if fits(q, 2.6) {
+                    self.bx([q[0], h + 0.9, q[1]], ryaw, [4.6, 1.8, 2.2], rgb(0xb9bcba));
+                    self.bx([q[0], h + 1.95, q[1]], ryaw, [4.8, 0.1, 2.4], rgb(0x8a8d8c));
+                    self.bx([q[0] + cs * 4.0, h + 0.55, q[1] - sn * 4.0], ryaw, [3.6, 0.5, 0.6], rgb(0xa9acaa));
                 }
             }
         }

@@ -56,11 +56,207 @@ impl MeshBuf {
     }
 }
 
+/// A small house under a pitched roof: four walls, two gables, two slopes with an overhang.
+fn gable(mb: &mut MeshBuf, p: &[P2], h: f32, seed: u16, kf_wall: u16, kf_roof: u16, b: &crate::data::Building) {
+    let e0 = dist(p[0], p[1]);
+    let e1 = dist(p[1], p[2]);
+    // k: the first of the two long edges (the eaves); the ridge runs along them.
+    let k = if e0 >= e1 { 0 } else { 1 };
+    let q = [p[k], p[(k + 1) % 4], p[(k + 2) % 4], p[(k + 3) % 4]];
+    let short = dist(q[1], q[2]);
+    let rise = (short * 0.5 * 0.5).clamp(1.0, 2.6);
+    let ma = [(q[1][0] + q[2][0]) * 0.5, (q[1][1] + q[2][1]) * 0.5];
+    let mb_ = [(q[3][0] + q[0][0]) * 0.5, (q[3][1] + q[0][1]) * 0.5];
+    let hv = cm(h);
+    let mut u = 0.0f32;
+    for i in 0..4 {
+        let a = q[i];
+        let bb = q[(i + 1) % 4];
+        let d = [bb[0] - a[0], bb[1] - a[1]];
+        let len = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-3);
+        let (nx, nz) = (d[1] / len, -d[0] / len);
+        let nn = [(nx * 127.0) as i8, 0, (nz * 127.0) as i8];
+        let (u0, u1) = (cm(u), cm(u + len));
+        let street = b.shop && b.street.get((i + k) % 4).copied().unwrap_or(false);
+        let kf = if street { kindflags((b.kind & 7) | 8, false, h) } else { kf_wall };
+        let b0 = mb.push([a[0], 0.0, a[1]], nn, [u0, 0, seed, kf]);
+        let t0 = mb.push([a[0], h, a[1]], nn, [u0, hv, seed, kf]);
+        let t1 = mb.push([bb[0], h, bb[1]], nn, [u1, hv, seed, kf]);
+        let b1 = mb.push([bb[0], 0.0, bb[1]], nn, [u1, 0, seed, kf]);
+        mb.idx.extend_from_slice(&[b0, t0, t1, b0, t1, b1]);
+        if i % 2 == 1 {
+            // gable end
+            let m = if i == 1 { ma } else { mb_ };
+            let g0 = mb.push([a[0], h, a[1]], nn, [u0, hv, seed, kf_wall]);
+            let g1 = mb.push([m[0], h + rise, m[1]], nn, [cm(u + len * 0.5), cm(h + rise), seed, kf_wall]);
+            let g2 = mb.push([bb[0], h, bb[1]], nn, [u1, hv, seed, kf_wall]);
+            mb.idx.extend_from_slice(&[g0, g1, g2]);
+        } else {
+            // slope from the eave (overhanging the wall) up to the ridge, running past both gables
+            let (ra, rb) = if i == 0 { (mb_, ma) } else { (ma, mb_) };
+            let run = (rise * rise + short * short * 0.25).sqrt();
+            let ns = n8([nx * rise, short * 0.5, nz * rise]);
+            let over = 0.45;
+            let drop = over * rise / (short * 0.5);
+            let (ex, ez) = (d[0] / len * 0.35, d[1] / len * 0.35);
+            let (ox, oz) = (nx * over, nz * over);
+            let ul = cm(u + len + 0.7);
+            let rv = cm(run + over);
+            let s0 = mb.push([a[0] - ex + ox, h - drop, a[1] - ez + oz], ns, [0, 0, seed, kf_roof]);
+            let s1 = mb.push([ra[0] - ex, h + rise, ra[1] - ez], ns, [0, rv, seed, kf_roof]);
+            let s2 = mb.push([rb[0] + ex, h + rise, rb[1] + ez], ns, [ul, rv, seed, kf_roof]);
+            let s3 = mb.push([bb[0] + ex + ox, h - drop, bb[1] + ez + oz], ns, [ul, 0, seed, kf_roof]);
+            mb.idx.extend_from_slice(&[s0, s1, s2, s0, s2, s3]);
+            // underside
+            let nd = [-ns[0], -ns[1], -ns[2]];
+            let d0 = mb.push([a[0] - ex + ox, h - drop - 0.04, a[1] - ez + oz], nd, [u0, hv, seed, kf_wall]);
+            let d1 = mb.push([ra[0] - ex, h + rise - 0.04, ra[1] - ez], nd, [u0, hv, seed, kf_wall]);
+            let d2 = mb.push([rb[0] + ex, h + rise - 0.04, rb[1] + ez], nd, [u1, hv, seed, kf_wall]);
+            let d3 = mb.push([bb[0] + ex + ox, h - drop - 0.04, bb[1] + ez + oz], nd, [u1, hv, seed, kf_wall]);
+            mb.idx.extend_from_slice(&[d0, d2, d1, d0, d3, d2]);
+        }
+        u += len;
+    }
+}
+
 /// Pack kind (4 bits), roof flag (1 bit) and height in 0.5 m (11 bits).
 pub fn kindflags(kind: u8, roof: bool, height: f32) -> u16 {
     let h = ((height * 2.0).round() as u32).min(2047) as u16;
     (kind as u16 & 0xF) | if roof { ROOF_FLAG } else { 0 } | (h << 5)
 }
+
+/// What kind of district a building stands in. Not the statutory zoning map: it is read off the
+/// buildings themselves (use, height, shop fronts) over the surrounding blocks, which is what
+/// makes a street look like a housing alley, a shopping street or an office district.
+pub mod zone {
+    /// Low-rise housing: detached houses, 다가구·다세대 villas.
+    pub const RESIDENTIAL: u8 = 0;
+    /// Housing with shops and cafés on the ground floors.
+    pub const MIXED: u8 = 1;
+    /// Shopping streets: 상가 blocks, signs on every floor.
+    pub const COMMERCIAL: u8 = 2;
+    /// Office district: towers and large blocks.
+    pub const OFFICE: u8 = 3;
+    /// Workshops, wholesale markets, printing alleys: low, old, hard-used.
+    pub const WORKSHOP: u8 = 4;
+    /// Public buildings, campuses, stations.
+    pub const PUBLIC: u8 = 5;
+}
+
+/// The zone of every building (same order as `m.buildings`).
+pub fn zones(m: &MapData) -> Vec<u8> {
+    use crate::data::kind;
+    const CELL: f32 = 70.0;
+    // per cell: count, residential, shops, non-residential without shop, footprint, tall footprint, levels
+    let mut cells: HashMap<(i32, i32), [f32; 7]> = HashMap::new();
+    let mut info = Vec::with_capacity(m.buildings.len());
+    for b in &m.buildings {
+        if b.pts.len() < 3 {
+            info.push(((0, 0), 0.0));
+            continue;
+        }
+        let c = crate::geom::centroid(&b.pts);
+        let key = ((c[0] / CELL).floor() as i32, (c[1] / CELL).floor() as i32);
+        let area = crate::geom::signed_area(&b.pts).abs();
+        let e = cells.entry(key).or_insert([0.0; 7]);
+        e[0] += 1.0;
+        if b.kind == kind::RESIDENTIAL {
+            e[1] += 1.0;
+        }
+        if b.shop {
+            e[2] += 1.0;
+        } else if b.kind != kind::RESIDENTIAL {
+            e[3] += 1.0;
+        }
+        e[4] += area;
+        if b.height >= 30.0 {
+            e[5] += area;
+        }
+        e[6] += b.levels.max(1) as f32;
+        info.push((key, area));
+    }
+    m.buildings
+        .iter()
+        .zip(info)
+        .map(|(b, (key, area))| {
+            if b.kind == kind::PUBLIC || b.kind == kind::TRANSPORT {
+                return zone::PUBLIC;
+            }
+            let mut t = [0.0f32; 7];
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    if let Some(e) = cells.get(&(key.0 + dx, key.1 + dz)) {
+                        for k in 0..7 {
+                            t[k] += e[k];
+                        }
+                    }
+                }
+            }
+            let n = t[0].max(1.0);
+            let (res, shop, other) = (t[1] / n, t[2] / n, t[3] / n);
+            let tall = t[5] / t[4].max(1.0);
+            let levels = t[6] / n;
+            if b.height >= 45.0 || tall > 0.4 || (tall > 0.22 && area > 600.0) {
+                zone::OFFICE
+            } else if shop > 0.5 && levels >= 2.6 {
+                zone::COMMERCIAL
+            } else if other > 0.45 && levels < 4.2 && res < 0.3 {
+                zone::WORKSHOP
+            } else if shop > 0.5 {
+                zone::COMMERCIAL
+            } else if shop > 0.2 || res < 0.45 {
+                zone::MIXED
+            } else {
+                zone::RESIDENTIAL
+            }
+        })
+        .collect()
+}
+
+/// How a building is roofed. Decided from the building alone so the mesh and the rooftop
+/// props agree.
+pub mod roof {
+    /// Flat slab behind a parapet.
+    pub const FLAT: u8 = 0;
+    /// Flat slab with a skirt of roof tiles round the parapet (다세대·다가구 of the 80s-90s).
+    pub const SKIRT: u8 = 1;
+    /// Pitched tile roof over a small old house.
+    pub const GABLE: u8 = 2;
+}
+
+pub fn roof_style(b: &crate::data::Building) -> u8 {
+    let h = b.height.max(3.0);
+    if b.kind != crate::data::kind::RESIDENTIAL {
+        return roof::FLAT;
+    }
+    let r = (b.seed as u32).wrapping_mul(2654435761) >> 16 & 0xff;
+    if b.pts.len() == 4 && h <= 7.5 {
+        let e0 = dist(b.pts[0], b.pts[1]);
+        let e1 = dist(b.pts[1], b.pts[2]);
+        let (short, long) = if e0 < e1 { (e0, e1) } else { (e1, e0) };
+        if short >= 3.5 && short <= 11.0 && long <= 18.0 && r < 150 {
+            return roof::GABLE;
+        }
+    }
+    if h > 5.0 && h <= 17.0 && r < 120 {
+        return roof::SKIRT;
+    }
+    roof::FLAT
+}
+
+fn dist(a: P2, b: P2) -> f32 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
+}
+
+fn n8(v: [f32; 3]) -> [i8; 3] {
+    let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-6);
+    [(v[0] / l * 127.0) as i8, (v[1] / l * 127.0) as i8, (v[2] / l * 127.0) as i8]
+}
+
+/// Width of the tile skirt beyond the wall, and where its foot and head sit against the roof slab.
+const SKIRT_OUT: f32 = 0.55;
+const SKIRT_FOOT: f32 = 0.12;
+const SKIRT_HEAD: f32 = 0.98;
 
 fn cm(v: f32) -> u16 {
     (v * 100.0).round().clamp(0.0, 65535.0) as u16
@@ -73,7 +269,8 @@ fn wrap_cm(v: f32) -> u16 {
 pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
     let mut map: HashMap<(i32, i32), Vec<MeshBuf>> = HashMap::new();
     let mut tri = Vec::new();
-    for b in &m.buildings {
+    let zs = zones(m);
+    for (bi, b) in m.buildings.iter().enumerate() {
         let p = &b.pts;
         let n = p.len();
         if n < 3 {
@@ -82,7 +279,7 @@ pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
         let h = b.height.max(3.0);
         let c = crate::geom::centroid(p);
         let key = ((c[0] / cell).floor() as i32, (c[1] / cell).floor() as i32);
-        let need = n * 12 + n;
+        let need = n * 24 + 16;
         let list = map.entry(key).or_default();
         if list.last().map_or(true, |mb| mb.vcount() + need > 65000) {
             list.push(MeshBuf::default());
@@ -93,7 +290,13 @@ pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
         // Bit 3 of kind marks a street-facing shop-front wall (glass + signage).
         let kf_shop = kindflags((b.kind & 7) | 8, false, h);
         let kf_roof = kindflags(b.kind, true, h);
-        let seed = b.seed;
+        // The top three bits of the seed carry the zone to the facade shader.
+        let seed = (b.seed & 0x1fff) | ((zs[bi] as u16) << 13);
+        let style = roof_style(b);
+        if style == roof::GABLE {
+            gable(mb, p, h, seed, kf_wall, kf_roof, b);
+            continue;
+        }
 
         // Walls
         let mut u = 0.0f32;
@@ -132,6 +335,40 @@ pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
                 let i2 = mb.push([bb[0], hp, bb[1]], ni, [u1, hv2, seed, kf_wall]);
                 let i3 = mb.push([bb[0], h, bb[1]], ni, [u1, hv, seed, kf_wall]);
                 mb.idx.extend_from_slice(&[i0, i2, i1, i0, i3, i2]);
+            }
+            if style == roof::SKIRT && h > 5.0 {
+                // Tiles laid from the parapet head down over the wall head, and the soffit under them.
+                let ns = n8([nx * 0.82, 0.57, nz * 0.82]);
+                let (ox, oz) = (nx * SKIRT_OUT, nz * SKIRT_OUT);
+                let run = cm(((SKIRT_HEAD - SKIRT_FOOT).powi(2) + SKIRT_OUT * SKIRT_OUT).sqrt());
+                let s0 = mb.push([a[0] + ox, h + SKIRT_FOOT, a[1] + oz], ns, [u0, 0, seed, kf_roof]);
+                let s1 = mb.push([a[0], h + SKIRT_HEAD, a[1]], ns, [u0, run, seed, kf_roof]);
+                let s2 = mb.push([bb[0], h + SKIRT_HEAD, bb[1]], ns, [u1, run, seed, kf_roof]);
+                let s3 = mb.push([bb[0] + ox, h + SKIRT_FOOT, bb[1] + oz], ns, [u1, 0, seed, kf_roof]);
+                mb.idx.extend_from_slice(&[s0, s1, s2, s0, s2, s3]);
+                let nd = [0, -127, 0];
+                let hv0 = cm(h);
+                let f0 = mb.push([a[0], h + SKIRT_FOOT, a[1]], nd, [u0, hv0, seed, kf_wall]);
+                let f1 = mb.push([a[0] + ox, h + SKIRT_FOOT, a[1] + oz], nd, [u0, hv0, seed, kf_wall]);
+                let f2 = mb.push([bb[0] + ox, h + SKIRT_FOOT, bb[1] + oz], nd, [u1, hv0, seed, kf_wall]);
+                let f3 = mb.push([bb[0], h + SKIRT_FOOT, bb[1]], nd, [u1, hv0, seed, kf_wall]);
+                mb.idx.extend_from_slice(&[f0, f1, f2, f0, f2, f3]);
+                // Hip at the corner this edge starts from: the wedge between the two skirts.
+                let pv = p[(i + n - 1) % n];
+                let dp = [a[0] - pv[0], a[1] - pv[1]];
+                let lp = (dp[0] * dp[0] + dp[1] * dp[1]).sqrt();
+                if lp > 1e-3 {
+                    let (px, pz) = (dp[1] / lp, -dp[0] / lp);
+                    // Convex corners only (a reflex corner's skirts already meet).
+                    if dp[0] * d[1] - dp[1] * d[0] > 0.0 {
+                        let nh = n8([(nx + px) * 0.5, 0.6, (nz + pz) * 0.5]);
+                        let apex = mb.push([a[0], h + SKIRT_HEAD, a[1]], nh, [u0, run, seed, kf_roof]);
+                        let q0 = mb.push([a[0] + px * SKIRT_OUT, h + SKIRT_FOOT, a[1] + pz * SKIRT_OUT], nh, [u0, 0, seed, kf_roof]);
+                        let q1 = mb.push([a[0] + (px + nx) * SKIRT_OUT, h + SKIRT_FOOT, a[1] + (pz + nz) * SKIRT_OUT], nh, [u0 + 55, 0, seed, kf_roof]);
+                        let q2 = mb.push([a[0] + ox, h + SKIRT_FOOT, a[1] + oz], nh, [u0 + 110, 0, seed, kf_roof]);
+                        mb.idx.extend_from_slice(&[q0, apex, q1, q1, apex, q2]);
+                    }
+                }
             }
             u += len;
         }

@@ -312,6 +312,9 @@ const FACADE = /* glsl */ `
 float fU = vFacade.x * 0.01;
 float fV = vFacade.y * 0.01;
 float fSeed = floor(vFacadeId.x + 0.5);
+// District of the building (kta_core::mesh::zone), carried in the top bits of the seed:
+// 0 housing, 1 housing with shops, 2 shopping street, 3 offices, 4 workshops and markets, 5 public.
+float fZone = floor(fSeed / 8192.0);
 float fKf = floor(vFacadeId.y + 0.5);
 float fKind = mod(fKf, 16.0);
 float fShopE = step(7.5, fKind); // street-facing shop-front wall
@@ -351,25 +354,107 @@ vec3 skyRefl;
   skyRefl = rr.y < 0.0 ? grd : (rr.y < sky ? bld : skyC);
 }
 if (fRoof > 0.5) {
-  vec2 uv = vec2(fU, fV) / 3.0;
-  fCol = texture(tWallA, vec3(uv, 8.0)).rgb * (0.85 + 0.25 * kH1(fSeed * 1.9));
+  // Roofs as the aerial photographs show them. Flat slabs: a waterproofing coat rolled on in
+  // green (most low-rise housing), grey or off-white, worn through where people walk and stained
+  // where water stands; profiled steel sheet on sheds and workshops; grey slabs with joints on
+  // the office blocks. Sloping faces (tile skirts, pitched house roofs): courses of tiles.
+  vec2 rp = vec2(fU, fV);
+  vec2 uv = rp / 3.0;
+  vec3 conc = texture(tWallA, vec3(uv, 8.0)).rgb;
   fNt = texture(tWallN, vec3(uv, 8.0)).xyz * 2.0 - 1.0;
-  if (kH1(fSeed * 3.7) > 0.86) fCol *= vec3(0.62, 0.95, 0.66);
-  else if (kH1(fSeed * 5.3) > 0.82) fCol *= vec3(0.6, 0.92, 0.9);
-  fCol = mix(fCol, vec3(0.86, 0.88, 0.92), uSnow * smoothstep(0.25, 0.5, kN(vec2(fU, fV) * 0.4) + 0.2));
+  float rs = kH1(fSeed * 3.7), rs2 = kH1(fSeed * 5.3);
+  if (nW0.y < 0.97) {
+    vec3 tc = rs2 < 0.36 ? vec3(0.36, 0.13, 0.09) : rs2 < 0.6 ? vec3(0.5, 0.2, 0.1) : rs2 < 0.78 ? vec3(0.13, 0.14, 0.16) : rs2 < 0.9 ? vec3(0.1, 0.2, 0.26) : vec3(0.14, 0.24, 0.13);
+    float course = fV / 0.3;
+    float pan = fU / 0.24;
+    vec2 tw = fwidth(vec2(pan, course));
+    float nearT = 1.0 - smoothstep(0.25, 0.7, max(tw.x, tw.y));
+    float cy = fract(course), cx = fract(pan);
+    float lap = mix(1.0, 0.55 + 0.45 * smoothstep(0.0, 0.3, 1.0 - cy), nearT);
+    float roll = mix(1.0, 0.8 + 0.2 * sin(cx * 3.14159), nearT);
+    float each = mix(1.0, 0.86 + 0.28 * kH2(floor(vec2(pan, course)) + fSeed), nearT);
+    fCol = tc * lap * roll * each * (0.8 + 0.4 * kN(rp * 0.4 + fSeed));
+    // moss and soot in the valleys
+    fCol = mix(fCol, fCol * vec3(0.7, 0.78, 0.6), 0.5 * smoothstep(0.55, 0.9, kN(rp * 0.7 + fSeed * 2.0)));
+    fNt = normalize(vec3((cx - 0.5) * 0.9 * nearT, (0.5 - cy) * 0.5 * nearT, 1.0));
+    fRough = 0.62;
+  } else {
+    // class: 0 green coat, 1 grey coat, 2 off-white coat, 3 red oxide coat, 4 profiled sheet, 5 dark felt, 6 slab
+    float cls;
+    if (fZone > 2.5 && fZone < 3.5) cls = rs < 0.62 ? 6.0 : rs < 0.8 ? 5.0 : rs < 0.93 ? 2.0 : 0.0;
+    else if (fZone > 3.5 && fZone < 4.5) cls = rs < 0.3 ? 4.0 : rs < 0.62 ? 1.0 : rs < 0.82 ? 0.0 : rs < 0.92 ? 5.0 : 3.0;
+    else if (fZone > 1.5) cls = fH > 20.0 ? (rs < 0.55 ? 6.0 : rs < 0.75 ? 1.0 : rs < 0.9 ? 0.0 : 2.0) : (rs < 0.34 ? 0.0 : rs < 0.7 ? 1.0 : rs < 0.84 ? 2.0 : rs < 0.93 ? 5.0 : 4.0);
+    else if (fZone > 0.5) cls = rs < 0.42 ? 0.0 : rs < 0.72 ? 1.0 : rs < 0.83 ? 2.0 : rs < 0.9 ? 3.0 : rs < 0.95 ? 4.0 : 5.0;
+    else cls = rs < 0.52 ? 0.0 : rs < 0.76 ? 1.0 : rs < 0.85 ? 2.0 : rs < 0.93 ? 3.0 : rs < 0.97 ? 4.0 : 5.0;
+    vec3 coat = cls < 0.5 ? mix(vec3(0.05, 0.27, 0.1), vec3(0.1, 0.34, 0.16), rs2)
+              : cls < 1.5 ? mix(vec3(0.3, 0.3, 0.29), vec3(0.43, 0.42, 0.39), rs2)
+              : cls < 2.5 ? mix(vec3(0.62, 0.62, 0.58), vec3(0.72, 0.7, 0.64), rs2)
+              : cls < 3.5 ? mix(vec3(0.34, 0.11, 0.08), vec3(0.42, 0.17, 0.1), rs2)
+              : cls < 4.5 ? (rs2 < 0.6 ? vec3(0.1, 0.2, 0.4) : rs2 < 0.85 ? vec3(0.45, 0.47, 0.48) : vec3(0.38, 0.16, 0.1))
+              : cls < 5.5 ? vec3(0.07, 0.075, 0.08) : vec3(0.36, 0.36, 0.35);
+    float grain = dot(conc, vec3(0.33));
+    if (cls > 3.5 && cls < 4.5) {
+      // profiled sheet: ribs every 0.33 m, lapped lengths, rust creeping from the fixings
+      float along = rs2 > 0.5 ? fU : fV, across = rs2 > 0.5 ? fV : fU;
+      float rb = across / 0.33;
+      float rw = fwidth(rb);
+      float rib = kPulse(fract(rb), 0.0, 0.16, rw) * (1.0 - smoothstep(0.3, 0.8, rw));
+      fCol = coat * (0.85 + 0.25 * rib) * (0.92 + 0.12 * step(0.5, fract(along / 3.6)));
+      float rust = smoothstep(0.62, 0.9, kN(rp * 0.6 + fSeed));
+      fCol = mix(fCol, vec3(0.2, 0.09, 0.04), 0.55 * rust);
+      fNt = normalize(vec3(0.0, 0.0, 1.0) + (rs2 > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)) * (rib - 0.5) * 0.5);
+      fRough = 0.42;
+    } else {
+      fCol = coat * (0.55 + 1.1 * grain);
+      // lanes left by the roller, the coat worn through to the screed, standing-water stains
+      float lane = kN(vec2((rs2 > 0.5 ? fU : fV) * 2.2, (rs2 > 0.5 ? fV : fU) * 0.15) + fSeed);
+      fCol *= 0.9 + 0.2 * lane;
+      float wear = smoothstep(0.58, 0.9, kN(rp * 0.3 + fSeed * 1.3)) * (cls > 5.5 ? 0.0 : 0.75);
+      fCol = mix(fCol, conc * vec3(0.62, 0.6, 0.56), wear);
+      float damp = smoothstep(0.55, 0.85, kN(rp * 0.11 + fSeed * 2.7));
+      fCol *= 1.0 - 0.3 * damp;
+      fCol = mix(fCol, fCol * vec3(0.8, 0.86, 0.7), 0.35 * smoothstep(0.7, 0.95, kN(rp * 0.9 + fSeed)));
+      if (cls > 5.5) {
+        // slab laid in bays, the joints sealed dark
+        vec2 j = rp / 3.0;
+        vec2 jw = fwidth(j);
+        float joint = clamp(kPulse(fract(j.x), 0.0, 0.02, jw.x) + kPulse(fract(j.y), 0.0, 0.02, jw.y), 0.0, 1.0) * (1.0 - smoothstep(0.2, 0.6, max(jw.x, jw.y)));
+        fCol *= 1.0 - 0.45 * joint;
+      }
+      fRough = cls < 3.5 ? 0.82 : 0.95;
+    }
+  }
+  fCol = mix(fCol, vec3(0.86, 0.88, 0.92), uSnow * smoothstep(0.25, 0.5, kN(rp * 0.4) + 0.2));
 } else {
   float r = kH1(fSeed * 1.37 + 3.1);
   float layer = 2.0;
   float scale = 2.5;
   vec3 tint = vec3(1.0);
-  if (r < 0.18) { layer = 0.0; scale = 1.8; }
-  else if (r < 0.34) { layer = 3.0; scale = 1.2; }
-  else if (r < 0.50) { layer = 2.0; scale = 2.5; tint = vec3(1.04, 1.03, 1.0); }
-  else if (r < 0.63) { layer = 6.0; scale = 3.0; }
-  else if (r < 0.72) { layer = 7.0; scale = 1.8; tint = vec3(1.05); }
-  else if (r < 0.82) { layer = 4.0; scale = 1.2; }
-  else if (r < 0.91) { layer = 1.0; scale = 1.8; }
-  else { layer = 2.0; scale = 2.5; tint = vec3(0.78, 0.9, 1.02); }
+  // Cladding by district, in the proportions the street photographs show: red and brown brick
+  // with painted render in the housing alleys; small facade tiles and panels on the shopping
+  // streets; stone, panels and glass among the offices; bare concrete and old tile round the
+  // workshops. Cumulative shares for: red brick, brown brick, render, tile, brown tile, concrete, panel.
+  float m0, m1, m2, m3, m4, m5;
+  if (fZone < 0.5) { m0 = 0.4; m1 = 0.54; m2 = 0.8; m3 = 0.88; m4 = 0.93; m5 = 0.96; }
+  else if (fZone < 1.5) { m0 = 0.24; m1 = 0.34; m2 = 0.58; m3 = 0.74; m4 = 0.84; m5 = 0.93; }
+  else if (fZone < 2.5) { m0 = 0.06; m1 = 0.12; m2 = 0.3; m3 = 0.55; m4 = 0.7; m5 = 0.82; }
+  else if (fZone < 3.5) { m0 = 0.02; m1 = 0.05; m2 = 0.15; m3 = 0.3; m4 = 0.38; m5 = 0.6; }
+  else if (fZone < 4.5) { m0 = 0.1; m1 = 0.16; m2 = 0.4; m3 = 0.56; m4 = 0.72; m5 = 0.95; }
+  else { m0 = 0.25; m1 = 0.35; m2 = 0.5; m3 = 0.62; m4 = 0.7; m5 = 0.82; }
+  float fBrick = 0.0;
+  if (r < m0) { layer = 0.0; scale = 1.8; fBrick = 1.0; }
+  else if (r < m1) { layer = 1.0; scale = 1.8; fBrick = 1.0; }
+  else if (r < m2) {
+    layer = 2.0; scale = 2.5;
+    float pr = kH1(fSeed * 7.9);
+    tint = pr < 0.4 ? vec3(1.04, 1.03, 1.0) : pr < 0.6 ? vec3(0.78, 0.9, 1.02) : pr < 0.75 ? vec3(1.0, 0.9, 0.78) : pr < 0.88 ? vec3(0.86, 0.86, 0.86) : vec3(0.9, 1.0, 0.86);
+  }
+  else if (r < m3) { layer = 3.0; scale = 1.2; }
+  else if (r < m4) { layer = 4.0; scale = 1.2; }
+  else if (r < m5) { layer = 6.0; scale = 3.0; }
+  else { layer = 7.0; scale = 1.8; tint = vec3(1.05); }
+  // Hard-used districts are dirtier, office districts kept clean.
+  float fKeep = fZone > 3.5 && fZone < 4.5 ? 1.5 : fZone > 2.5 && fZone < 3.5 ? 0.45 : 1.0;
   tint *= 0.92 + 0.14 * kH1(fSeed * 6.1);
   vec2 wuv = vec2(fU, fV) / scale + vec2(kH1(fSeed * 8.3), kH1(fSeed * 9.7));
   vec3 wcol = texture(tWallA, vec3(wuv, layer)).rgb * tint;
@@ -384,7 +469,7 @@ if (fRoof > 0.5) {
   // and sills, soot and damp gather low, the paint yellows unevenly.
   {
     float dirt = kH1(fSeed * 5.3);
-    dirt = 0.25 + 0.95 * dirt * dirt;
+    dirt = (0.25 + 0.95 * dirt * dirt) * fKeep;
     float rain = smoothstep(0.55, 0.95, kN(vec2(fU * 5.0, fV * 0.12) + fSeed * 1.9)) * (0.6 + 0.4 * kN(vec2(fU * 0.7, fV * 0.6)));
     wcol *= 1.0 - 0.22 * dirt * rain;
     float blot = smoothstep(0.5, 0.92, kN(vec2(fU, fV) * 0.45 + fSeed * 6.1));
@@ -438,7 +523,30 @@ if (fRoof > 0.5) {
       fEmis = (inside * level * vec3(0.86, 0.92, 0.9) * (1.0 - fres) + skyRefl * fres) * glass;
     }
     if (fV > 2.76) fCol = gcol * 0.85;
-  } else if (fV >= floorH && (fKind == 2.0 || fKind == 0.0) && fH > 9.5 && kH1(fSeed * 11.3) < 0.36) {
+  } else if (fV < 2.7 && fZone < 1.5 && fKind == 1.0 && fH > 9.0 && fH < 21.0 && kH1(fSeed * 19.3) < 0.42) {
+    // Villa on columns (필로티): the ground floor is the car park, open to the street between
+    // the columns, the entrance and stair at one end.
+    float bw = 3.6 + 1.4 * kH1(fSeed * 20.9);
+    float bx = fU / bw;
+    float col = kPulse(fract(bx), 0.0, 0.5 / bw, fwidth(bx));
+    float open = (1.0 - col) * step(0.0, fV) * (1.0 - kPulse(fV, 2.45, 2.7, fwidth(fV)));
+    if (open > 0.001) {
+      // look into the bay: floor, soffit, back wall 6 m in
+      float t = 6.0 / max(rT.z, 0.05);
+      float yb = fV + rT.y * t;
+      vec3 in_ = yb < 0.0 ? vec3(0.085, 0.085, 0.09) : yb > 2.45 ? vec3(0.13, 0.13, 0.125) : vec3(0.05, 0.05, 0.052);
+      float tf = yb < 0.0 ? fV / max(-rT.y, 1e-3) : yb > 2.45 ? (2.45 - fV) / max(rT.y, 1e-3) : t;
+      float depth = clamp(tf * rT.z / 6.0, 0.0, 1.0);
+      in_ *= mix(1.0, 0.35, depth);
+      // parking bay lines on the floor, a strip light on the soffit
+      float xin = fU + rT.x * tf * fUs;
+      if (yb < 0.0) in_ = mix(in_, vec3(0.5), 0.5 * kPulse(fract(xin / 2.4), 0.0, 0.05, 0.02) * step(0.15, depth));
+      float lamp = yb > 2.45 ? kPulse(fract(xin / bw), 0.4, 0.6, 0.02) * kPulse(depth, 0.3, 0.42, 0.02) : 0.0;
+      fCol = mix(fCol, in_, open);
+      fEmis = (vec3(1.0, 0.95, 0.85) * lamp * (0.5 + 2.0 * uNight) + in_ * uNight * 0.25) * open;
+      fNt = mix(fNt, vec3(0.0, 0.0, 1.0), open);
+    }
+  } else if (fV >= floorH && (fKind == 2.0 || fKind == 0.0) && fH > 9.5 && kH1(fSeed * 11.3) < (fZone > 2.5 && fZone < 3.5 ? 0.72 : fZone > 1.5 && fZone < 2.5 ? 0.4 : fZone > 3.5 ? 0.06 : 0.18)) {
     // Glass curtain wall on upper floors (2000s-2010s commercial blocks around
     // Hongdae): tinted panels in an aluminium grid, opaque spandrel band at
     // each slab, office floors lit as a whole at night.
@@ -467,6 +575,13 @@ if (fRoof > 0.5) {
   } else if (fV >= floorH) {
     float winW = 0.40 + kH1(fSeed * 4.3) * 0.32;
     float winH = 0.42 + kH1(fSeed * 5.9) * 0.2;
+    // Shopping streets and offices: wide bands of glazing. Workshops: small windows.
+    if (fZone > 1.5 && fZone < 3.5) { winW = min(0.92, winW + 0.26); winH += 0.08; }
+    else if (fZone > 3.5 && fZone < 4.5) { winW *= 0.8; winH *= 0.85; }
+    // The stair of a walk-up shows on the front: the first bay has a tall narrow window at
+    // every half landing.
+    float stairB = step(floor(gp.x), 0.5) * step(fZone, 2.5) * step(fH, 24.0) * step(kH1(fSeed * 21.7), 0.7);
+    if (stairB > 0.5) { gp.y += 0.5; winW = 0.26; winH = 0.62; }
     float cov = kPulse(gp.x, 0.5 - winW * 0.5, 0.5 + winW * 0.5, gw.x)
               * kPulse(gp.y, 0.3, 0.3 + winH, gw.y)
               * step(0.9, fH - fV);
@@ -494,6 +609,27 @@ if (fRoof > 0.5) {
       float sill = sx * kPulse(fy, 0.27, 0.3, gw.y) * (1.0 - farF);
       float sillSh = sx * kPulse(fy, 0.2, 0.27, gw.y) * (1.0 - farF);
       fCol = mix(fCol, fCol * 1.18, sill) * (1.0 - 0.3 * sillSh);
+    }
+    // Brick fronts: a stone lintel over and a sill under every opening. Housing: the outdoor
+    // unit of the air conditioner on brackets under some windows.
+    {
+      float fy = fract(gp.y);
+      float sxw = kPulse(gp.x, 0.5 - winW * 0.56, 0.5 + winW * 0.56, gw.x) * step(0.9, fH - fV);
+      float stone = sxw * (kPulse(fy, 0.3 + winH, 0.3 + winH + 0.055, gw.y) + kPulse(fy, 0.245, 0.3, gw.y)) * fBrick * (1.0 - farF);
+      fCol = mix(fCol, vec3(0.4, 0.39, 0.37) * (0.85 + 0.2 * kN(vec2(fU * 3.0, fV * 3.0))), stone * (1.0 - cov));
+      float acS = kH2(floor(gp) + fSeed * 0.71);
+      if (fZone < 1.5 && acS < 0.14 && stairB < 0.5) {
+        vec2 ap = vec2((fract(gp.x) - 0.5) * colW + (acS - 0.1) * 3.0, fy * floorH - 0.28);
+        float box = kPulse(ap.x, -0.4, 0.4, 0.01) * kPulse(ap.y, 0.0, 0.56, 0.01) * (1.0 - farF) * step(0.9, fH - fV);
+        if (box > 0.001) {
+          float fan = 1.0 - smoothstep(0.19, 0.21, length(ap - vec2(-0.1, 0.28)));
+          float grille = 0.75 + 0.25 * step(0.5, fract(ap.y / 0.035));
+          vec3 ac = mix(vec3(0.46, 0.46, 0.44), vec3(0.1) * grille, fan);
+          ac *= 1.0 - 0.3 * kPulse(ap.y, 0.0, 0.03, 0.005);
+          fCol = mix(fCol, ac, box);
+          fNt = mix(fNt, vec3(0.0, 0.0, 1.0), box);
+        }
+      }
     }
     fCol = mix(fCol, wcol * jShade, jamb);
     fNt = mix(fNt, vec3(0.0, 0.0, 1.0), jamb);
@@ -527,14 +663,21 @@ if (fRoof > 0.5) {
       float fr2 = max(fres, 0.16);
       fEmis = (inside * level * (1.0 - fr2) + skyRefl * fr2) * glassA;
       // Security bars (방범창) on low floors of houses and villas.
-      if ((fKind == 1.0 || fKind == 0.0) && floor(gp.y) <= 2.0 && kH1(fSeed * 3.3) < 0.6) {
+      if ((fKind == 1.0 || fKind == 0.0) && fZone < 1.5 && floor(gp.y) <= 2.0 && kH1(fSeed * 3.3) < 0.6) {
         float bx = fU / 0.13;
         float bars = kPulse(bx, 0.0, 0.2, fwidth(bx)) * (1.0 - farF) * glassA;
         fCol = mix(fCol, vec3(0.72, 0.72, 0.7), bars);
         fEmis *= 1.0 - bars;
       }
     }
-    fCol = mix(fCol, vec3(0.78, 0.79, 0.8), frameW);
+    {
+      // sliding sashes: the meeting stile down the middle, a transom on the taller windows
+      float mull = kPulse(gpG.x, 0.5 - 0.02 / colW, 0.5 + 0.02 / colW, gw.x) + (winH > 0.5 ? kPulse(fract(gpG.y), 0.3 + winH * 0.7, 0.3 + winH * 0.7 + 0.012, gw.y) : 0.0);
+      float mm = clamp(mull, 0.0, 1.0) * glassA * (1.0 - farF);
+      fCol = mix(fCol, vec3(0.78, 0.79, 0.8), mm);
+      fEmis *= 1.0 - mm;
+    }
+    fCol = mix(fCol, (fZone > 2.5 && fZone < 3.5) ? vec3(0.2, 0.21, 0.22) : vec3(0.78, 0.79, 0.8), frameW);
   }
   if (fH - fV < 0.32) fCol *= 0.82;
   fCol *= 1.0 - 0.18 * uWet;
