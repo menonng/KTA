@@ -18,6 +18,8 @@ export interface DeliveryDeps {
   lanes: Lane[];
   /** Whether a spot lies among the map's buildings (drop points stay on the map). */
   built?: (x: number, z: number) => boolean;
+  /** Whether a point stands inside a building's footprint (no one can walk there). */
+  inBuilding?: (x: number, z: number) => boolean;
   scene: THREE.Scene;
   shops: DeliveryShop[];
   pay: (n: number) => void;
@@ -107,22 +109,55 @@ export class Delivery implements PhoneApp {
 
   /** A free pavement spot beside a street, between `lo` and `hi` metres from (x, z). */
   private spot(x: number, z: number, lo: number, hi: number): [number, number] | null {
-    const lanes = this.d.lanes;
-    for (let tries = 0; tries < 80 && lanes.length; tries++) {
-      const L = lanes[Math.floor(this.rnd() * lanes.length)];
-      const k = 2 * Math.floor(this.rnd() * (L.pts.length / 2 - 1));
+    // Lane points within the distance band. (Drawing lanes at random from the whole city and
+    // keeping those in the band found one only now and then on a map this size: orders came
+    // up empty.)
+    const cand: number[] = [];
+    this.d.lanes.forEach((L, li) => {
+      for (let k = 0; k + 3 < L.pts.length; k += 2) {
+        const dd = Math.hypot(L.pts[k] - x, L.pts[k + 1] - z);
+        if (dd >= lo && dd <= hi) cand.push(li, k);
+      }
+    });
+    for (let tries = 0; tries < 60 && cand.length; tries++) {
+      const c = 2 * Math.floor(this.rnd() * (cand.length / 2));
+      const L = this.d.lanes[cand[c]], k = cand[c + 1];
       const x0 = L.pts[k], z0 = L.pts[k + 1];
       const hx = L.pts[k + 2] - x0, hz = L.pts[k + 3] - z0, hl = Math.hypot(hx, hz) || 1;
-      const sx = x0 - (hz / hl) * 6.5, sz = z0 + (hx / hl) * 6.5;
-      const dd = Math.hypot(sx - x, sz - z);
-      if (dd < lo || dd > hi) continue;
-      const r = this.d.game.resolve_circle(sx, sz, 0.8);
-      if (Math.abs(r[0] - sx) + Math.abs(r[1] - sz) > 1e-3) continue;
+      if (hl < 0.5) continue;
+      // Out from the lane to its kerb side, to the first stretch of pavement clear of walls. (A
+      // fixed offset put the drop in the carriageway of wide roads and, beside narrow streets,
+      // inside the buildings, where no one could reach it.) Pavement stands a kerb above the
+      // road; inside a building there is no pavement; median bus platforms stand higher.
+      let spot: [number, number] | null = null;
+      for (let o = 2.5; o <= 16 && !spot; o += 0.5) {
+        const sx = x0 - (hz / hl) * o, sz = z0 + (hx / hl) * o;
+        const gy = this.d.game.ground_y(sx, sz);
+        if (gy < 0.1 || gy > 0.2) continue;
+        const r = this.d.game.resolve_circle(sx, sz, 0.8);
+        if (Math.abs(r[0] - sx) + Math.abs(r[1] - sz) > 1e-3 || this.d.inBuilding?.(sx, sz)) continue;
+        spot = [sx, sz];
+      }
+      if (!spot) continue;
+      const [sx, sz] = spot;
       // a road can run on past the built streets (the map's edge): no customer lives out there
       if (this.d.built && !this.d.built(sx, sz)) continue;
       return [sx, sz];
     }
     return null;
+  }
+
+  /** The shop's door: just out from under its sign, on open ground. A sign can face a yard or
+   * stand back from the building line, so try further out, then the other way, before giving
+   * the shop up. */
+  private door(s: DeliveryShop): [number, number] | null {
+    for (const dir of [1, -1]) {
+      for (const o of [1.6, 2.4, 3.4]) {
+        const [x, z] = this.d.game.resolve_circle(s.x + Math.sin(s.yaw) * o * dir, s.z + Math.cos(s.yaw) * o * dir, 0.5);
+        if (!this.d.inBuilding?.(x, z)) return [x, z];
+      }
+    }
+    return this.d.inBuilding ? null : [s.x + Math.sin(s.yaw) * 1.6, s.z + Math.cos(s.yaw) * 1.6];
   }
 
   /** Fresh orders around the player: three food runs and a courier job. */
@@ -132,8 +167,9 @@ export class Delivery implements PhoneApp {
     const food = near.filter((s) => FOOD.test(s.cat));
     const bonus = 1 + Math.min(0.3, this.done * 0.02);
     const add = (s: DeliveryShop, quick: boolean) => {
-      // The shop's door: just out from under its sign.
-      const [fx, fz] = this.d.game.resolve_circle(s.x + Math.sin(s.yaw) * 1.6, s.z + Math.cos(s.yaw) * 1.6, 0.5);
+      const door = this.door(s);
+      if (!door) return;
+      const [fx, fz] = door;
       const drop = this.spot(fx, fz, quick ? 450 : 140, quick ? 1100 : 420);
       if (!drop) return;
       const dist = Math.hypot(drop[0] - fx, drop[1] - fz);

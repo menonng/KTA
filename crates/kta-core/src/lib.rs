@@ -52,6 +52,7 @@ impl World {
     pub fn new(bytes: &[u8], seed: u32, crowd: usize) -> Result<World, data::ParseError> {
         let mut map = data::parse(bytes)?;
         subway::settle_entrances(&mut map.entrances);
+        subway::Underground::settle_against_halls(&mut map);
         let chunk_plan = mesh::plan_chunks(&map, 96.0);
         let zones = mesh::zones(&map);
         let crowd = Crowd::new(&map, crowd, seed);
@@ -239,7 +240,7 @@ impl World {
             if self.underground {
                 let prev = [self.player.state[0], self.player.state[2]];
                 let y = self.player.state[1];
-                self.player.step(self.under.grid(y), h, bits, fwd);
+                self.player.step(self.under.grid(y), y, h, bits, fwd);
                 let p = [self.player.state[0], self.player.state[2]];
                 match self.under.floor(p, y) {
                     Some(f) => self.player.state[1] = f,
@@ -257,7 +258,7 @@ impl World {
                     }
                 }
             } else {
-                self.player.step(&self.grid, h, bits, fwd);
+                self.player.step(&self.grid, 0.0, h, bits, fwd);
                 if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]]).filter(|_| self.under_enabled) {
                     if f > -0.5 {
                         self.underground = true;

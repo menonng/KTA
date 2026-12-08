@@ -113,10 +113,23 @@ pub struct Underground {
     pub walls: Vec<f32>,
     pub features: Vec<f32>,
     grids: [SegGrid; 2],
-    /// Collision segments per level and their top heights (kept to add furniture later).
+    /// Concourse-level collision by the walker's height (BIN_TOP downwards in BIN steps): a street
+    /// stair that runs over or down into a passage or hall only meets the walls at its height.
+    bins: Vec<SegGrid>,
+    /// Collision segments per level, their top heights and the height band each one blocks
+    /// (bottom, top; kept to add furniture later).
     segs: [Vec<[P2; 2]>; 2],
     tops: [Vec<f32>; 2],
+    bands: [Vec<[f32; 2]>; 2],
 }
+
+/// Concourse-level wall grids per walker height: from BIN_TOP down to the level split, BIN apart.
+const BIN_TOP: f32 = 0.5;
+const BIN: f32 = 0.5;
+/// What of a walker a wall can stop: from knee height to above the head (m over the feet).
+const BODY_LO: f32 = 0.5;
+const BODY_HI: f32 = 1.75;
+const ANY: [f32; 2] = [f32::NEG_INFINITY, f32::INFINITY];
 
 impl Default for Underground {
     fn default() -> Self {
@@ -125,8 +138,10 @@ impl Default for Underground {
             walls: Vec::new(),
             features: Vec::new(),
             grids: [SegGrid::from_segments(&[], &[], 12.0), SegGrid::from_segments(&[], &[], 12.0)],
+            bins: Vec::new(),
             segs: [Vec::new(), Vec::new()],
             tops: [Vec::new(), Vec::new()],
+            bands: [Vec::new(), Vec::new()],
         }
     }
 }
@@ -275,7 +290,11 @@ const AR_HALF_W: f32 = 8.0;
 const AR_MAX_HALF: f32 = 150.0;
 /// Gate lines and ticket machines along the station axis (from the station node).
 const GATE_Z: f32 = 44.0;
-const MACH_Z: f32 = 53.0;
+/// (the bank of machines stands against the -x wall between the side mouths and the hall's end,
+/// clear of the passage that meets the wall at SIDE_MOUTH_Z)
+const MACH_Z: f32 = 56.5;
+/// Where the side passages of a box meet its long walls.
+const SIDE_MOUTH_Z: f32 = 49.0;
 
 /// One station hall: its frame (at the station node, along the tracks), the concourse
 /// rectangle (in frame coordinates, z from z0 to z1) and how passages meet it.
@@ -298,6 +317,17 @@ impl Hall {
         (dx * dx + dz * dz).sqrt()
     }
 
+    /// Ways a passage from p can join the concourse (knee, joint), the nearest mouth first.
+    fn ways(&self, p: P2) -> Vec<(P2, P2)> {
+        if self.mouths.is_empty() {
+            return vec![self.joint(p)];
+        }
+        let mut ms = self.mouths.clone();
+        ms.sort_by(|a, b| dist2(*a, p).partial_cmp(&dist2(*b, p)).unwrap());
+        let l = self.f.local(p);
+        ms.into_iter().map(|m| (self.f.world([l[0], self.f.local(m)[1]]), m)).collect()
+    }
+
     /// Where a passage from p joins the concourse: the joint and a knee that makes the
     /// last leg meet the wall squarely. Joints stay out of the paid area and clear of the
     /// ticket machines.
@@ -314,7 +344,7 @@ impl Hall {
             z = if z < 0.0 { -(GATE_Z + 4.5) } else { GATE_Z + 4.5 };
         }
         if (z.abs() - MACH_Z).abs() < 3.2 && l[0] < 0.0 {
-            z = z.signum() * (MACH_Z + 3.5);
+            z = z.signum() * (MACH_Z - 3.6);
         }
         let side = if l[0] < 0.0 { -self.hx } else { self.hx };
         if l[0].abs() <= self.hx {
@@ -331,9 +361,45 @@ impl Underground {
     /// one close by, the AREX / Gyeongui-Jungang hall with the transfer passage between; then
     /// one box for every other station that street entrances can reach.
     pub fn new(m: &MapData) -> Underground {
+        let (mut u, halls) = Underground::halls(m);
+        if !halls.is_empty() {
+            u.entrances(m, &halls);
+            u.build_walls();
+        }
+        u
+    }
+
+    /// Turns about the street stairs that would run down into a hall's paid area (past its gate
+    /// lines) where the other way does not: the stair then lands outside the gates. The map
+    /// gives where an exit stands; which way its stair runs is the game's estimate. Call before
+    /// anything is built from the entrances. Returns how many were turned.
+    pub fn settle_against_halls(m: &mut MapData) -> usize {
+        let (_, halls) = Underground::halls(m);
+        let paid = |e: &Entrance| {
+            let r = entrance_rect(e);
+            halls.iter().any(|h| rects_overlap(&r, &Space { c: h.f.c, yaw: h.f.yaw, hx: h.hx, hz: GATE_Z + 0.3, ..frame(h.f.c, h.f.yaw) }))
+        };
+        let mut turned = 0;
+        for i in 0..m.entrances.len() {
+            if !paid(&m.entrances[i]) {
+                continue;
+            }
+            let mut f = m.entrances[i].clone();
+            f.yaw = (f.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU);
+            let fr = entrance_rect(&f);
+            if !paid(&f) && !m.entrances.iter().enumerate().any(|(k, o)| k != i && rects_overlap(&fr, &entrance_rect(o))) {
+                m.entrances[i] = f;
+                turned += 1;
+            }
+        }
+        turned
+    }
+
+    /// The station boxes, halls, platforms and transfer passages (everything but the exits).
+    fn halls(m: &MapData) -> (Underground, Vec<Hall>) {
         let mut u = Underground::default();
         let Some(st) = m.stations.iter().filter(|s| s.line == 2).min_by(|a, b| (a.x * a.x + a.z * a.z).partial_cmp(&(b.x * b.x + b.z * b.z)).unwrap()) else {
-            return u;
+            return (u, Vec::new());
         };
         let c = [st.x, st.z];
         // Track axis, folded so "along" points roughly east (stable naming of the ends).
@@ -350,7 +416,7 @@ impl Underground {
         let cc_half = [11.0, 62.0];
         u.spaces.push(Space { c, yaw, hx: cc_half[0], hz: cc_half[1], y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false });
         u.platform(&station, PLATFORM_HALF_LEN, cc_half[0], yp, side);
-        let mouths = vec![at(0.0, -cc_half[1]), at(0.0, cc_half[1]), at(-cc_half[0], -52.0), at(cc_half[0], -52.0), at(-cc_half[0], 52.0), at(cc_half[0], 52.0)];
+        let mouths = vec![at(0.0, -cc_half[1]), at(0.0, cc_half[1]), at(-cc_half[0], -SIDE_MOUTH_Z), at(cc_half[0], -SIDE_MOUTH_Z), at(-cc_half[0], SIDE_MOUTH_Z), at(cc_half[0], SIDE_MOUTH_Z)];
         let mut halls = vec![Hall { f: station.clone(), hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths }];
 
         // AREX (31) / Gyeongui-Jungang (30): one hall under 경의선숲길 at their station node.
@@ -455,7 +521,7 @@ impl Underground {
             u.spaces.push(Space { c: pc, yaw: pyaw, hx: cc_half[0], hz: cc_half[1], y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false });
             u.platform(&f, PLATFORM_HALF_LEN, cc_half[0], pyp, pside);
             let w = |x: f32, z: f32| f.world([x, z]);
-            let mouths = vec![w(0.0, -cc_half[1]), w(0.0, cc_half[1]), w(-cc_half[0], -52.0), w(cc_half[0], -52.0), w(-cc_half[0], 52.0), w(cc_half[0], 52.0)];
+            let mouths = vec![w(0.0, -cc_half[1]), w(0.0, cc_half[1]), w(-cc_half[0], -SIDE_MOUTH_Z), w(cc_half[0], -SIDE_MOUTH_Z), w(-cc_half[0], SIDE_MOUTH_Z), w(cc_half[0], SIDE_MOUTH_Z)];
             halls.push(Hall { f: f.clone(), hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths });
             let first = halls.len() - 1;
 
@@ -544,8 +610,16 @@ impl Underground {
                 halls.push(qh);
             }
         }
+        (u, halls)
+    }
 
-        // Street entrances: stair from the canopy's open end, landing, passage to its hall.
+    /// Street entrances: stair from the canopy's open end, landing, passage to its hall.
+    fn entrances(&mut self, m: &MapData, halls: &[Hall]) {
+        let u = self;
+        // Stairs and landings first, so the passages can keep out from under the low end of
+        // every flight (where no one could walk beneath it).
+        let mut ends: Vec<Option<(P2, usize)>> = Vec::new();
+        let mut flights: Vec<Space> = Vec::new();
         for e in &m.entrances {
             let (sn, cs) = e.yaw.sin_cos();
             let az = [sn, cs];
@@ -557,25 +631,40 @@ impl Underground {
             let bottom = [top[0] + az[0] * run, top[1] + az[1] * run];
             let land_end = [bottom[0] + az[0] * 3.0, bottom[1] + az[1] * 3.0];
             u.spaces.push(rect_between(bottom, land_end, 1.8, Y_CONCOURSE, CORRIDOR, 0, 0.3));
-            let h = halls.iter().min_by(|a, b| a.dist(land_end).partial_cmp(&b.dist(land_end)).unwrap()).unwrap();
-            if h.dist(land_end) > REACH {
+            // the flight below 2.4 m over the concourse floor, with its walls
+            let low = 2.4 * run / depth;
+            flights.push(Space { c: [bottom[0] - az[0] * low * 0.5, bottom[1] - az[1] * low * 0.5], yaw: e.yaw, hx: ENT_HALF_W + ENT_WALL, hz: low * 0.5, ..frame(bottom, e.yaw) });
+            let h = (0..halls.len()).min_by(|a, b| halls[*a].dist(land_end).partial_cmp(&halls[*b].dist(land_end)).unwrap()).unwrap();
+            if halls[h].dist(land_end) > REACH {
                 // Another station's exit: the stair ends at its closed shutter.
                 u.features.extend_from_slice(&[F_SHUTTER, land_end[0], Y_CONCOURSE, land_end[1], e.yaw, 3.6, e.exit_no as f32]);
+                ends.push(None);
                 continue;
             }
+            ends.push(Some((land_end, h)));
             // Exit number sign over the passage at the landing, facing back down the passage.
             if e.exit_no > 0 {
                 u.features.extend_from_slice(&[F_EXIT_SIGN, land_end[0], Y_CONCOURSE + 2.55, land_end[1], e.yaw + std::f32::consts::PI, e.exit_no as f32, 0.0]);
             }
-            // Passage in two legs (along the station axis, then across) so it meets the hall squarely.
-            let (knee, j) = h.joint(land_end);
-            u.spaces.push(rect_between(land_end, knee, 2.0, Y_CONCOURSE, CORRIDOR, 0, 2.0));
-            if dist2(knee, j) > 0.01 {
-                u.spaces.push(rect_between(knee, j, 2.0, Y_CONCOURSE, CORRIDOR, 0, 2.0));
-            }
         }
-        u.build_walls();
-        u
+        // Passages in two legs (along the station axis, then across) so they meet the hall
+        // squarely: to the nearest mouth whose legs pass under no low flight, unless that is
+        // more than 60 m longer than the way to the nearest mouth.
+        for (land_end, h) in ends.into_iter().flatten() {
+            let legs = |(knee, j): (P2, P2)| {
+                let mut v = vec![rect_between(land_end, knee, 2.0, Y_CONCOURSE, CORRIDOR, 0, 2.0)];
+                if dist2(knee, j) > 0.01 {
+                    v.push(rect_between(knee, j, 2.0, Y_CONCOURSE, CORRIDOR, 0, 2.0));
+                }
+                v
+            };
+            let len = |(knee, j): (P2, P2)| dist2(land_end, knee).sqrt() + dist2(knee, j).sqrt();
+            let ways = halls[h].ways(land_end);
+            let first = ways[0];
+            let clear = |w: (P2, P2)| legs(w).iter().all(|l| !flights.iter().any(|f| rects_overlap(l, f)));
+            let best = ways.iter().copied().filter(|w| len(*w) < len(first) + 60.0).find(|w| clear(*w)).unwrap_or(first);
+            u.spaces.extend(legs(best));
+        }
     }
 
     /// Island platform under a hall: two stairs up from its centre line, each with an
@@ -637,6 +726,7 @@ impl Underground {
 
     fn build_walls(&mut self) {
         let mut segs: [Vec<[P2; 2]>; 2] = [Vec::new(), Vec::new()];
+        let mut bands: [Vec<[f32; 2]>; 2] = [Vec::new(), Vec::new()];
         let mut walls = Vec::new();
         let step = 0.5f32;
         for (i, s) in self.spaces.iter().enumerate() {
@@ -661,7 +751,8 @@ impl Underground {
                 let at = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
                 let open_at = |t: f32| {
                     let p = at(t);
-                    self.joined(i, [p[0] + nrm[0] * 0.05, p[1] + nrm[1] * 0.05], s.floor(p))
+                    let q = [p[0] + nrm[0] * 0.05, p[1] + nrm[1] * 0.05];
+                    self.joined(i, q, s.floor(p)) || self.stair_through(s, q)
                 };
                 // Where the edge turns from closed (tc) to open (to): bisected to a few mm, so a
                 // wall runs right up to the opening instead of stopping at the last 0.5 m sample
@@ -684,7 +775,7 @@ impl Underground {
                 let inside = |t: f32| {
                     let p = at(t);
                     let y = s.floor(p);
-                    self.spaces.iter().enumerate().any(|(j, o)| j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR) && o.contains(p, 0.0) && (o.floor(p) - y).abs() < 0.4)
+                    self.spaces.iter().enumerate().any(|(j, o)| j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR) && o.contains(p, 0.0) && (o.floor(p) - y).abs() < 0.4) || self.stair_through(s, p)
                 };
                 let reach = |t: f32, dir: f32| {
                     let dt = 0.02 / len.max(1e-3);
@@ -706,7 +797,7 @@ impl Underground {
                         (false, None) => run = Some(if k == 0 { 0.0 } else { (reach(cross(t, last_t), -1.0) - ov).max(0.0) }),
                         (true, Some(t0)) => {
                             let t1 = (reach(cross(last_t, t), 1.0) + ov).min(1.0);
-                            push_wall(&mut walls, &mut segs, s, at(t0), at(t1));
+                            push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), at(t1));
                             run = None;
                         }
                         _ => {}
@@ -714,7 +805,7 @@ impl Underground {
                     last_t = t;
                 }
                 if let Some(t0) = run {
-                    push_wall(&mut walls, &mut segs, s, at(t0), b);
+                    push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), b);
                 }
             }
         }
@@ -729,6 +820,10 @@ impl Underground {
             // The low end is a railing round the hole upstairs and the way out downstairs.
             segs[0].push([cs[0], cs[1]]);
         }
+        // (railings so far stop a walker at any height; gate lines and machines stand on the
+        // concourse floor, so a street stair coming down over them clears them)
+        bands[0].resize(segs[0].len(), ANY);
+        let conc = [Y_CONCOURSE - 0.3, Y_CONCOURSE + 2.2];
         let feats = self.features.clone();
         for f in feats.chunks(7) {
             let (kind, x, z, yaw, a) = (f[0], f[1], f[3], f[4], f[5]);
@@ -744,10 +839,12 @@ impl Underground {
                     let fence = u0 < -half + 2.0 || u0 > half - 3.0;
                     let w = if fence { 1.0 } else { 0.4 };
                     segs[0].push([pt(u0, 0.0), pt(u0 + w, 0.0)]);
+                    bands[0].push(conc);
                     if !fence {
                         // Cabinet depth (1.2 m) so nobody slips diagonally through.
                         segs[0].push([pt(u0, -0.6), pt(u0, 0.6)]);
                         segs[0].push([pt(u0 + w, -0.6), pt(u0 + w, 0.6)]);
+                        bands[0].extend([conc, conc]);
                     }
                     u0 += 1.0;
                 }
@@ -756,6 +853,7 @@ impl Underground {
                 let q = [pt(-half, -0.35), pt(half, -0.35), pt(half, 0.35), pt(-half, 0.35)];
                 for k in 0..4 {
                     segs[0].push([q[k], q[(k + 1) % 4]]);
+                    bands[0].push(conc);
                 }
             } else if kind == F_ESCALATOR {
                 // Escalator pair beside the stair: solid on both levels (ride is not simulated).
@@ -765,6 +863,7 @@ impl Underground {
                 for k in 0..4 {
                     segs[0].push([q[k], q[(k + 1) % 4]]);
                     segs[1].push([q[k], q[(k + 1) % 4]]);
+                    bands[0].push(ANY);
                 }
             }
         }
@@ -775,14 +874,51 @@ impl Underground {
                 segs[1].push([sp.world([sx, -sp.hz]), sp.world([sx, sp.hz])]);
             }
         }
+        // railings, gates, machines, escalators and screen doors stop a walker at any height
+        for k in 0..2 {
+            bands[k].resize(segs[k].len(), ANY);
+        }
         self.walls = walls;
         self.tops = [vec![50.0; segs[0].len()], vec![50.0; segs[1].len()]];
         self.segs = segs;
+        self.bands = bands;
         self.rebuild_grids();
+    }
+
+    /// A street stair passes through flat space `s` at p: its flight is there, above the floor
+    /// but below the slab over it. The space's wall stays open across the flight (the stair comes
+    /// down through it); the stair's own walls and the height bands keep both walkers apart.
+    fn stair_through(&self, s: &Space, p: P2) -> bool {
+        if s.level != 0 || s.y0 != s.y1 || s.kind == EXIT_STAIR || s.kind == PLAT_STAIR {
+            return false;
+        }
+        self.spaces.iter().any(|t| t.kind == EXIT_STAIR && t.contains(p, 0.0) && {
+            let f = t.floor(p);
+            f > s.y0 + 0.4 && f < s.y0 + s.clear + 0.6
+        })
     }
 
     fn rebuild_grids(&mut self) {
         self.grids = [SegGrid::from_segments(&self.segs[0], &self.tops[0], 12.0), SegGrid::from_segments(&self.segs[1], &self.tops[1], 12.0)];
+        // Concourse level per walker height: the segments whose band meets the body of a walker
+        // standing anywhere in the bin.
+        let split = (Y_CONCOURSE + Y_PLATFORM) * 0.5;
+        let n = ((BIN_TOP - split) / BIN).ceil() as usize;
+        self.bins = (0..n)
+            .map(|k| {
+                let hi = BIN_TOP - k as f32 * BIN;
+                let lo = hi - BIN;
+                let mut sg = Vec::new();
+                let mut tp = Vec::new();
+                for (j, b) in self.bands[0].iter().enumerate() {
+                    if b[0] < hi + BODY_HI && b[1] > lo + BODY_LO {
+                        sg.push(self.segs[0][j]);
+                        tp.push(self.tops[0][j]);
+                    }
+                }
+                SegGrid::from_segments(&sg, &tp, 12.0)
+            })
+            .collect();
     }
 
     /// Shop bays off the concourse walls: per bay 5 floats — centre x, z, yaw (local +z points
@@ -806,6 +942,8 @@ impl Underground {
                 let c = [q[2 + ((k + 1) % 4) * 2], q[3 + ((k + 1) % 4) * 2]];
                 self.segs[lv].push([a, c]);
                 self.tops[lv].push(q[1]);
+                // furniture stands on its level's floor: a stair passing above clears it
+                self.bands[lv].push([if lv == 0 { Y_CONCOURSE - 0.3 } else { f32::NEG_INFINITY }, q[1]]);
             }
         }
         self.rebuild_grids();
@@ -816,7 +954,12 @@ impl Underground {
     }
 
     pub fn grid(&self, y: f32) -> &SegGrid {
-        &self.grids[Self::level_of(y)]
+        let lv = Self::level_of(y);
+        if lv == 0 && !self.bins.is_empty() {
+            let k = ((BIN_TOP - y) / BIN).floor().clamp(0.0, (self.bins.len() - 1) as f32) as usize;
+            return &self.bins[k];
+        }
+        &self.grids[lv]
     }
 
     /// Floor under p nearest to the walker's current height (None = no space here).
@@ -855,14 +998,31 @@ impl Underground {
     }
 }
 
-fn push_wall(walls: &mut Vec<f32>, segs: &mut [Vec<[P2; 2]>; 2], s: &Space, a: P2, b: P2) {
+fn push_wall(walls: &mut Vec<f32>, segs: &mut [Vec<[P2; 2]>; 2], bands: &mut [Vec<[f32; 2]>; 2], s: &Space, a: P2, b: P2) {
     if dist2(a, b) < 0.01 {
         return;
     }
     walls.extend_from_slice(&[a[0], a[1], b[0], b[1], s.floor(a), s.floor(b), s.clear, s.level as f32]);
-    segs[s.level as usize].push([a, b]);
+    let lv = s.level as usize;
+    if s.kind == EXIT_STAIR {
+        // A street stair's walls in pieces of at most a metre, each blocking from under its
+        // flight (the stair's slab) to its ceiling: a passage may run beneath the upper flight.
+        let n = (dist2(a, b).sqrt()).ceil().max(1.0) as usize;
+        for k in 0..n {
+            let (t0, t1) = (k as f32 / n as f32, (k + 1) as f32 / n as f32);
+            let p = [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0];
+            let q = [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1];
+            let (fp, fq) = (s.floor(p), s.floor(q));
+            segs[lv].push([p, q]);
+            bands[lv].push([fp.min(fq) - 0.3, fp.max(fq) + s.clear]);
+        }
+        return;
+    }
+    segs[lv].push([a, b]);
+    bands[lv].push(if s.kind == PLAT_STAIR || s.y0 != s.y1 { ANY } else { [s.y0 - 0.05, s.y0 + s.clear + 0.05] });
     if s.kind == PLAT_STAIR {
         segs[0].push([a, b]);
+        bands[0].push(ANY);
     }
 }
 
@@ -911,6 +1071,69 @@ mod tests {
                 assert!((y - goal).abs() < 0.05, "stuck at y {y} (wanted {goal}) at {p:?}, stair {:?} hz {}", st.c, st.hz);
             }
         }
+    }
+
+    /// Walks from p in steps of `d` with the game's floor and wall rules; returns where it ends.
+    fn walk(u: &Underground, mut p: P2, mut y: f32, d: P2, n: usize) -> (P2, f32) {
+        for _ in 0..n {
+            let prev = p;
+            p = [p[0] + d[0], p[1] + d[1]];
+            u.grid(y).resolve(&mut p, crate::sim::BODY_R);
+            match u.floor(p, y) {
+                Some(f) => y = f,
+                None => p = prev,
+            }
+        }
+        (p, y)
+    }
+
+    #[test]
+    fn a_street_stair_passes_over_a_passage() {
+        // A passage along x at z = 0, and a street stair down along +z whose upper flight crosses
+        // it (floor -0.5 .. -2.5 over the passage), landing beyond.
+        let mut u = Underground::default();
+        u.spaces.push(rect_between([-20.0, 0.0], [20.0, 0.0], 2.0, Y_CONCOURSE, CORRIDOR, 0, 0.0));
+        u.spaces.push(Space { c: [0.0, 2.6], yaw: 0.0, hx: ENT_HALF_W, hz: 5.6, y0: 0.0, y1: Y_CONCOURSE, clear: 3.0, kind: EXIT_STAIR, level: 0, open_start: true });
+        u.spaces.push(rect_between([0.0, 8.2], [0.0, 11.2], 1.8, Y_CONCOURSE, CORRIDOR, 0, 0.3));
+        u.build_walls();
+        // down the stair, over the passage, to the landing
+        let (p, y) = walk(&u, [0.0, -2.95], 0.0, [0.0, 0.05], 260);
+        assert!((y - Y_CONCOURSE).abs() < 0.01 && p[1] > 10.0, "stair walker stopped at {p:?} y {y}");
+        // along the passage underneath it
+        let (p, y) = walk(&u, [-15.0, 0.0], Y_CONCOURSE, [0.05, 0.0], 600);
+        assert!((y - Y_CONCOURSE).abs() < 0.01 && p[0] > 14.0, "passage walker stopped at {p:?}");
+        // and the passage is walled where no stair comes through
+        let mut q = [-10.0, 1.9];
+        u.grid(Y_CONCOURSE).resolve(&mut q, crate::sim::BODY_R);
+        assert!(q[1] < 1.8);
+    }
+
+    #[test]
+    fn side_mouths_are_clear_of_the_ticket_machines() {
+        let u = Underground::new(&map());
+        let f = frame([0.0, 0.0], std::f32::consts::FRAC_PI_2);
+        for sx in [-1.0f32, 1.0] {
+            for sz in [-1.0f32, 1.0] {
+                for k in 0..15 {
+                    let lz = sz * (SIDE_MOUTH_Z - 1.4 + k as f32 * 0.2);
+                    let p = f.world([sx * 10.6, lz]);
+                    let mut q = p;
+                    u.grid(Y_CONCOURSE).resolve(&mut q, crate::sim::BODY_R);
+                    assert!(dist2(p, q) < 1e-6, "mouth blocked at local ({}, {lz})", sx * 10.6);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_stair_into_the_paid_area_is_turned_about() {
+        let mut m = map();
+        // An exit over the hall's paid area (the hall runs along x), its stair heading inwards.
+        m.entrances = vec![Entrance { x: -50.0, z: 5.0, yaw: std::f32::consts::FRAC_PI_2, exit_no: 8 }];
+        assert_eq!(Underground::settle_against_halls(&mut m), 1);
+        assert!((m.entrances[0].yaw - 1.5 * std::f32::consts::PI).abs() < 1e-4);
+        // A stair that already runs outwards stays as it is.
+        assert_eq!(Underground::settle_against_halls(&mut m), 0);
     }
 
     #[test]
