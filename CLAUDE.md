@@ -43,6 +43,9 @@ cargo run --release -q -p kta-core --example station_dump -- web/public/data/til
 cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ```
 
+- **배포는 Cloudflare Pages**가 `claude/korea-gta-implementation-plan-cu0rom` 푸시마다 `npm run build`로 합니다. 파일 하나가 25 MiB를 넘으면 배포 전체가 실패합니다(2026-12-07 옛 서울역 모델 31 MB로 하루 넘게 실패했습니다). `npm run build`가 먼저 `scripts/check-sizes.mjs`로 검사하니 푸시 전에 돌립니다. 배포 결과는 `gh api repos/menonng/kta/commits/<sha>/check-runs`의 "Cloudflare Pages"로 확인합니다.
+- Blender로 랜드마크를 다시 내보내면 `cd tools/asset-pipeline && npm ci && node compress_landmarks.mjs ../../web/public/models`로 양자화·meshopt 압축합니다(로더가 MeshoptDecoder를 씁니다).
+
 - 코어(`crates/`)를 바꾸면 wasm을 다시 빌드해 `web/src/wasm`을 함께 커밋합니다. 병합할 때 wasm 바이너리가 충돌하면 다시 빌드해서 해결합니다.
 - 브라우저 확인은 Playwright로 합니다. 불러오기는 `createRequire('/usr/lib/node_modules/')('playwright')`이고, 실행 인자는 `['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']`입니다.
 - 쓸 만한 URL 인자는 다음과 같습니다.

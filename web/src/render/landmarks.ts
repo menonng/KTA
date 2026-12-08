@@ -9,6 +9,7 @@
 // are.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Game } from '../wasm/kta_wasm';
 import { bmMaterial, bmMaterialGrey, canvasTexture, type BmTexId } from './bmtex';
 
@@ -256,7 +257,8 @@ export class Landmarks {
     await Promise.all(
       raw.landmarks.map(async (l) => {
         const [gltf, side] = await Promise.all([
-          new GLTFLoader().loadAsync(`models/lm_${l.id}.glb`),
+          // (quantised and meshopt-compressed: tools/asset-pipeline/compress_landmarks.mjs)
+          new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/lm_${l.id}.glb`),
           fetch(`models/lm_${l.id}.json`).then((r) => r.json() as Promise<{ colliders: number[][] }>).catch(() => ({ colliders: [] as number[][] })),
         ]);
         const g = gltf.scene;
