@@ -43,6 +43,7 @@ import { shopCategory, hoursFor, isOpen } from './sim/hours';
 import { ACTIONS, Q, keyName, keyOf, onSettings, saveSettings, settings } from './settings';
 import { SettingsPanel } from './hud/settingsPanel';
 import { installTextureDetail } from './render/texdetail';
+import { installSpecularAA } from './render/specaa';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 import { Commuters } from './sim/commuters';
 import { Ride, RIDE_X, RIDE_Z } from './sim/metro';
@@ -153,6 +154,7 @@ async function boot() {
   // The shadow map is redrawn every other frame, or at once after a jump (see frame()).
   renderer.shadowMap.autoUpdate = false;
   installTextureDetail(renderer);
+  installSpecularAA();
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
