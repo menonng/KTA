@@ -42,6 +42,22 @@ const stationAt = (x: number, z: number) => {
   return best[0];
 };
 
+/** The nearest subway station to (x, z) and how far it is (m). */
+export function stationNear(x: number, z: number): { name: string; d: number } {
+  let best = STATIONS[0], bd = Infinity;
+  for (const s of STATIONS) {
+    const d = Math.hypot(s[1] - x, s[2] - z);
+    if (d < bd) [best, bd] = [s, d];
+  }
+  return { name: best[0], d: bd };
+}
+
+/** How a news item names a spot: the station when one is close, else the 동 ('홍대입구역', '연남동'). */
+export function placeName(x: number, z: number): string {
+  const s = stationNear(x, z);
+  return s.d < 450 ? s.name.replace(/\(.*\)$/, '') : dongAt(x, z);
+}
+
 const DAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 
 export interface MinimapData {

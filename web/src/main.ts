@@ -12,8 +12,12 @@ import type { ShopPoint } from './render/stationshops';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
-import { Hud, setHudRegion } from './hud/hud';
+import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play } from './play/play';
+import { Provocations, type ProvokeKind } from './play/provoke';
+import { Buzz, postViral } from './phone/buzz';
+import { CAR_HL, CAR_HW, SEATS } from './render/traininterior';
+import { LINES } from './sim/stations';
 import { Moves } from './play/moves';
 import { Audio } from './audio/audio';
 import { Phone } from './phone/phone';
@@ -453,6 +457,44 @@ async function boot() {
   const crowdLog = { down: 0, other: 0 };
   // Riding the trains: the car stands off the map; the stations' trains keep its timetable.
   const ride = new Ride(scene, station, game.ground_y(RIDE_X, RIDE_Z), (seed) => people.riderLook(seed));
+  // Somebody else starts it (play/provoke.ts): elders, the 노약자석, a drunk at night. Filmed
+  // retaliation goes round on 웅성, the phone's trending-clip app.
+  const buzz = new Buzz();
+  phone.add(buzz);
+  /** Night-life streets (bars, clubs, 포차) round these stations: where drunks are about at night. */
+  const NIGHTLIFE = ['홍대입구역', '합정역', '상수역', '신촌역', '신촌역(경의중앙선)', '이대역', '을지로3가역', '종각역'];
+  const provoke = new Provocations({
+    game,
+    play,
+    people,
+    scene,
+    hudEl: document.getElementById('hud')!,
+    voice: (n, o) => audio.voice.clip(n, o),
+    place: (x, z) => placeName(x, z),
+    hours: () => hours,
+    nightlife: (x, z) => {
+      const s = stationNear(x, z);
+      return s.d < 650 && NIGHTLIFE.includes(s.name);
+    },
+    train: () => {
+      if (!ride.inside) return null;
+      const lx = pv[0] - RIDE_X, lz = pv[2] - RIDE_Z;
+      const s = ride.heroSeat;
+      return {
+        cx: RIDE_X,
+        cz: RIDE_Z,
+        y: ride.floor,
+        hw: CAR_HW,
+        hl: CAR_HL,
+        seat: s >= 0 ? SEATS[s].priority : null,
+        // In front of the three-seat priority benches at either end of the car.
+        standPriority: s < 0 && Math.abs(lz) > 7.9 && Math.abs(lx) < CAR_HW,
+        line: LINES[ride.line]?.ko ?? '지하철',
+        map: ride.pos(),
+      };
+    },
+    viral: (c) => postViral(buzz, phone, c, keyName(keyOf(ACTIONS.find((a) => a.id === 'phone')!))),
+  });
   let rideHint = '';
   const setYaw = (y: number) => {
     input.yaw = y;
@@ -885,6 +927,13 @@ async function boot() {
 
   const api = {
     scene,
+    /**
+     * Debug: somebody starts it right next to the player ('elder', 'drunk'; 'seat' while riding a
+     * train). provokeState() shows the incident, viralNow() delivers a pending clip at once.
+     */
+    provoke: (kind: ProvokeKind = 'elder') => provoke.force(kind, cv, yv),
+    provokeState: () => provoke.state(),
+    viralNow: () => provoke.viralNow(),
     setTime: (h: number) => (hours = h),
     setWeather: (w: Weather) => setWeather(w),
     teleport: (x: number, z: number) => {
@@ -989,6 +1038,15 @@ async function boot() {
         if (to === 'arrive' && r.phase === 'run') r.runT = r.runLen - 0.05;
         if (to === 'open' && r.phase === 'station') station.trainPhase(r.box, r.track, ARRIVE + 1.5);
         return r.phase;
+      },
+      /** Sit down in a free seat: a priority (노약자석) one by default. Returns the seat or -1. */
+      sit: (priority = true) => {
+        if (!ride.inside || ride.heroSeat >= 0) return -1;
+        const s = SEATS.findIndex((q, k) => q.priority === priority && ride.seatNear(RIDE_X + q.side * 0.72, RIDE_Z + q.z) === k);
+        if (s < 0) return -1;
+        game.place_player(RIDE_X + SEATS[s].side * 0.62, RIDE_Z + SEATS[s].z, SEATS[s].side > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
+        ride.sit(s);
+        return s;
       },
       state: () => ({ inside: ride.inside, phase: ride.phase, box: ride.box, name: station.boxes[ride.box]?.name, track: ride.track, line: ride.line, speed: ride.speed, off: ride.car.platOff, side: ride.car.platSide, pos: ride.pos() }),
     },
@@ -1290,6 +1348,7 @@ async function boot() {
     const [fx, fz] = input.forward();
     // Driving, police, wanted level, health (before the core step: it places the player).
     play.update(dt, input.bits, { brake: input.held('Space') }, pv, cv, yv);
+    provoke.update(dt, pv, cv, yv);
     // Moving cars near the player are solid (pedestrians are handled in the core).
     {
       let n = 0;
@@ -1307,7 +1366,7 @@ async function boot() {
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
     const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = play.stunT > 0 || aiming || play.punchT >= 0 || bm.busy || ride.busy || ride.heroSeat >= 0 || shop.open ? 0 : input.bits;
+    const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || bm.busy || ride.busy || ride.heroSeat >= 0 || shop.open ? 0 : input.bits;
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
@@ -1383,7 +1442,14 @@ async function boot() {
     if (aiming) game.place_player(px, pz, input.yaw + Math.PI, 0);
     const wspec = play.arsenal.spec;
     people.heroAction =
-      play.punchT >= 0 ? { clip: 'punch', u: play.punchT / 0.6, w: 1 } : aimK > 0.01 && wspec.ranged ? { clip: 'aim', u: (now / 2000) % 1, w: aimK } : null;
+      play.punchT >= 0
+        ? { clip: 'punch', u: play.punchT / 0.6, w: 1 }
+        : aimK > 0.01 && wspec.ranged
+          ? { clip: 'aim', u: (now / 2000) % 1, w: aimK }
+          : play.staggerT > 0
+            ? // Knocked off balance by a jab or a shove: arms thrown out for a moment.
+              { clip: 'flail', u: 0.3 + (0.45 - play.staggerT), w: 0.45 * Math.sin((play.staggerT / 0.45) * Math.PI) }
+            : null;
     // What draws the eyes of passers-by: landmarks, flashing lamps, anything burning.
     people.interests.length = 0;
     for (const l of lms.list) if (Math.abs(l.x - px) < 220 && Math.abs(l.z - pz) < 220) people.interests.push({ x: l.x, z: l.z, r: 75, up: true, duty: 0.3 });
@@ -1439,6 +1505,7 @@ async function boot() {
     for (const k of ride.sounds) audio.event(k, 0.75);
     ride.sounds.length = 0;
     play.sheltered = riding || !!bm.inside;
+    play.riding = riding;
     {
       // seated on the train: the hero sits (his body stays where the core has him, in front of the seat)
       const sp = ride.seatPose();
@@ -1666,7 +1733,10 @@ async function boot() {
       post.sun.color.copy(env.sun.color);
       post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.sunGlow * 0.5;
     }
+    provoke.draw(camera, window.innerWidth, window.innerHeight);
     post.render(scene, camera, env.grade);
+    // The phone camera rolls on the punch: a still of this very frame for the clip.
+    if (provoke.wantSnap) provoke.takeSnap(renderer.domElement);
     mark('render');
     if (++frameCount === 3) onFrames();
 

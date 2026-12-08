@@ -15,6 +15,8 @@ export interface PhoneApp {
   back?(): boolean;
   /** The app was closed (home or phone put away). */
   close?(): void;
+  /** Unread count shown on the home-screen icon (0 / undefined: none). */
+  badge?: number;
 }
 
 const ICON = {
@@ -98,7 +100,7 @@ export class Phone {
     this.current = null;
     this.screen.className = 'ph-screen ph-homescreen';
     this.screen.innerHTML = `<div class="ph-grid">${this.apps
-      .map((a, i) => `<button class="ph-app" data-i="${i}"><span class="ph-ico" style="background:${a.color}">${a.icon}</span><span class="ph-name">${a.name}</span></button>`)
+      .map((a, i) => `<button class="ph-app" data-i="${i}"><span class="ph-ico" style="background:${a.color}">${a.icon}${a.badge ? `<i class="ph-badge">${a.badge}</i>` : ''}</span><span class="ph-name">${a.name}</span></button>`)
       .join('')}</div>`;
     this.screen.querySelectorAll<HTMLElement>('.ph-app').forEach((b) => b.addEventListener('click', () => this.launch(this.apps[Number(b.dataset.i)])));
   }
@@ -113,6 +115,35 @@ export class Phone {
     this.screen.className = `ph-screen ph-app-${app.id}`;
     this.screen.innerHTML = '';
     app.open(this.screen, this);
+  }
+
+  /**
+   * A notification banner at the top of the screen (the phone need not be open): the app's icon,
+   * a title and a line, for a few seconds. The app's badge goes up by one.
+   */
+  notify(appId: string, title: string, body: string, hint = '', ms = 7000) {
+    const app = this.apps.find((a) => a.id === appId);
+    if (app) app.badge = (app.badge ?? 0) + 1;
+    if (this.open && !this.current) this.home();
+    const el = document.createElement('div');
+    el.className = 'ph-note';
+    el.innerHTML = `<span class="ph-ico" style="background:${app?.color ?? '#555'}">${app?.icon ?? ''}</span><span class="ph-note-t"><b></b><span></span><small></small></span>`;
+    el.querySelector('b')!.textContent = `${app?.name ?? ''} · ${title}`;
+    (el.querySelector('.ph-note-t > span') as HTMLElement).textContent = body;
+    el.querySelector('small')!.textContent = hint;
+    el.addEventListener('mousedown', (e) => e.stopPropagation());
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      el.remove();
+      this.toggle(true);
+      if (app) this.launch(app);
+    });
+    this.root.parentElement!.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('on'));
+    window.setTimeout(() => {
+      el.classList.remove('on');
+      window.setTimeout(() => el.remove(), 400);
+    }, ms);
   }
 
   /** Open an app by id (debug / shortcuts). */
