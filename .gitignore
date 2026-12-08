@@ -17,3 +17,13 @@ __pycache__/
 /data-src/osm/seoul.osm
 /data-src/osm/sinchon.osm
 /data-src/biz/seoul_stores.tsv
+# 서쪽 확장(영등포·용산·은평) 원자료와 그 파생물: tools/world/fetch_extent.py, docs/implementation-plan.md 3.4.4
+/data-src/boundary/
+/data-src/osm-chunks/
+/data-src/osm/west3.osm
+/data-src/osm/west3_subway.json
+/data-src/osm/world.osm
+/data-src/osm/world_subway.json
+/data-src/world/
+/data-src/biz-raw/
+/data-src/pop-raw/
