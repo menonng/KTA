@@ -1,12 +1,13 @@
 // The kitbash parts, generated in code at start-up with an LOD chain each (see mesh.ts for the
-// vertex layout). Dimensions follow the Seoul alleys: 10.5 m spun-concrete poles with a
-// galvanised cross-arm, pin insulators and pole transformers; 800 x 560 mm air-conditioner
+// vertex layout). Dimensions follow the Seoul alleys: 14 and 16 m spun-concrete poles with a
+// galvanised cross-arm, pin insulators, cut-outs and pole transformers; 800 x 560 mm air-conditioner
 // outdoor units on angle brackets; aluminium sash balconies on the villas; yellow city-gas risers
 // with a meter on every floor; PVC drain pipes; stainless and FRP water tanks on the slabs.
 //
 // Local frame of façade parts: +x along the wall, +y up, +z out of the wall (z = 0 on the wall).
 // Ground parts face +z (away from the wall they stand against, or towards the junction).
 
+import * as THREE from 'three';
 import { KB } from './mesh';
 import { L } from './tex';
 import type { PartType } from './layer';
@@ -399,18 +400,25 @@ function tank(lod: number) {
 // ---------------------------------------------------------------------------------------------
 // Alley parts.
 
-/** 한전 concrete pole: the 12 m spun pole of the low-voltage lines with telecom attachments
- * (2.0 m in the ground, 10.0 m above), 190 mm at the top and tapering 1/75 (323 mm at the
- * ground). Origin: foot; +z points to the road, the cross-arm runs along z, 0.25 m under the
- * top. Parts: 1-3 pole transformers (+x, -x, -z), 4 a cluster of telecom terminal boxes,
- * 5 coiled slack cable, 6 a security light on a short arm. */
+/** 한전 spun-concrete pole, built as the 16 m equipment pole (기기장치주: 2.5 m in the ground,
+ * 13.5 m above); a 14 m line pole (11.6 m above) is the same part with its upper fittings let
+ * down by the instance's size y (aKS.y = height - 13.5: every vertex anchored [0, 1, 0] follows
+ * the top). Layers after the KEPCO training-centre study (2007, table 2): the 22.9 kV cross-arm
+ * 0.25 m under the top, the cut-out (COS) and arrester arm 0.75 m below it, the transformers
+ * between 2.8 and 4.0 m under the top, the low-voltage rack at 8.3 m and the telecom messengers
+ * at 7.4 and 7.1 m above ground (those stay put on both heights). 190 mm at the top, tapering
+ * 1/75 (about 400 mm at the ground). Origin: foot; +z points to the road, the arms run along z.
+ * Parts: 1-3 pole transformers (+x, -x, -z; part 1 also brings the cut-out arm), 4 a cluster
+ * of telecom terminal boxes, 5 coiled slack cable, 6 a security light on a short arm. */
 function pole(lod: number) {
-  const H = 10.0, R0 = 0.162, R1 = 0.095;
+  const H = 13.5, R0 = 0.2, R1 = 0.095;
   const rAt = (y: number) => R0 + (R1 - R0) * (y / H);
+  const UP: V3 = [0, 1, 0];
+  const up = { a0: UP, a1: UP };
   const segs = lod === 0 ? 14 : lod === 1 ? 8 : 5;
   const k = new KB().s({ layer: L.CONC, mode: 1, part: 0, ao: 1 });
-  k.cyl([0, 0, 0], R0, R1, H, segs, { caps: 2, ao0: 0.7 });
-  k.s({ mode: 0 }).cyl([0, H, 0], R1 + 0.01, 0.02, 0.12, segs, { caps: 0 });
+  k.cyl([0, 0, 0], R0, R1, H, segs, { caps: 2, ao0: 0.7, a1: UP });
+  k.s({ mode: 0 }).cyl([0, H, 0], R1 + 0.01, 0.02, 0.12, segs, { caps: 0, ...up });
   if (lod < 2) {
     // guard sleeve and the flyers
     // (guard 1.2-1.5 m tall; flyers and stickers at 1.2-2.2 m)
@@ -419,64 +427,108 @@ function pole(lod: number) {
     // pole number plate (about 15 x 8 cm) facing the road
     k.s({ layer: L.STAINLESS, mode: 0 }).box([-0.075, 2.35, rAt(2.4) - 0.01], [0.075, 2.43, rAt(2.4) + 0.006]);
   }
-  // cross-arm (완금) with braces and a U-bolt band
+  // 22.9 kV cross-arm (완철, 2.4 m galvanised angle) with braces and a U-bolt band
   k.s({ layer: L.STEEL, mode: 0 });
-  const AY = 9.75;
+  const AY = H - 0.25;
   if (lod === 0) {
-    k.box([-0.045, AY - 0.045, -0.9], [0.045, AY - 0.04, 0.9]);
-    k.box([0.04, AY - 0.045, -0.9], [0.045, AY + 0.045, 0.9]);
-  } else k.box([-0.045, AY - 0.045, -0.9], [0.045, AY + 0.045, 0.9]);
-  k.cyl([0, AY - 0.06, 0], rAt(AY) + 0.012, rAt(AY) + 0.012, 0.12, Math.min(segs, 10), { caps: 0 });
+    k.box([-0.045, AY - 0.045, -1.2], [0.045, AY - 0.04, 1.2], up);
+    k.box([0.04, AY - 0.045, -1.2], [0.045, AY + 0.045, 1.2], up);
+  } else k.box([-0.045, AY - 0.045, -1.2], [0.045, AY + 0.045, 1.2], up);
+  k.cyl([0, AY - 0.06, 0], rAt(AY) + 0.012, rAt(AY) + 0.012, 0.12, Math.min(segs, 10), { caps: 0, ...up });
   if (lod < 2) {
     for (const sz of [-1, 1]) {
       const len = Math.hypot(0.62, 0.5);
-      k.at([0, AY - 0.55, 0], 0, sz * -Math.atan2(0.62, 0.5)).box([-0.02, 0, -0.006], [0.02, len, 0.006]).pop();
+      k.at([0, AY - 0.55, 0], 0, sz * -Math.atan2(0.62, 0.5)).box([-0.02, 0, -0.006], [0.02, len, 0.006], up).pop();
     }
   }
-  // pin insulators (애자) on the arm, a rack for the neutral, clamps for the telecom lines
+  // pin insulators (애자) on the arm
   const ins = (x: number, y: number, z: number) => {
-    if (lod === 0) k.lathe([x, y, z], [[0.012, 0], [0.012, 0.03], [0.07, 0.05], [0.055, 0.08], [0.06, 0.1], [0.035, 0.13], [0.03, 0.16], [0, 0.17]], 10);
-    else k.cyl([x, y, z], 0.05, 0.035, 0.15, lod === 1 ? 6 : 4, { caps: 2 });
+    if (lod === 0) k.lathe([x, y, z], [[0.012, 0], [0.012, 0.03], [0.07, 0.05], [0.055, 0.08], [0.06, 0.1], [0.035, 0.13], [0.03, 0.16], [0, 0.17]], 10, { a: UP });
+    else k.cyl([x, y, z], 0.05, 0.035, 0.15, lod === 1 ? 6 : 4, { caps: 2, ...up });
   };
   k.s({ layer: L.PAINT });
   ins(0, AY + 0.045, 0.75);
   ins(0, AY + 0.045, -0.75);
   if (lod < 2) ins(0, AY + 0.045, 0.3);
+  // low-voltage neutral rack (8.3 m) and the telecom messenger clamps (7.4, 7.1 m)
   k.s({ layer: L.STEEL });
-  k.box([-0.03, 9.1, rAt(9.1)], [0.03, 9.22, rAt(9.1) + 0.12]);
-  if (lod < 2) for (const [y, z] of [[7.9, 0.2], [7.6, -0.25]] as const) k.box([-0.03, y - 0.05, -Math.abs(z)], [0.03, y + 0.03, Math.abs(z)]);
+  k.box([-0.03, 8.24, rAt(8.3)], [0.03, 8.36, rAt(8.3) + 0.12]);
+  if (lod < 2) for (const [y, z] of [[7.4, 0.2], [7.1, -0.25]] as const) k.box([-0.03, y - 0.05, -Math.abs(z)], [0.03, y + 0.03, Math.abs(z)]);
   // (no step bolts: the alleys' poles show none)
-  // transformers: 1 on +x, 2 on -x, 3 on -z (bank of three)
-  const xf = (part: number, yaw: number) => {
+  // part 1: the cut-out arm 0.75 m under the cross-arm: two fused cut-outs (COS, ~0.6 m, hung
+  // slanting) and two surge arresters (~0.4 m) standing on it
+  const CY = AY - 0.75;
+  k.s({ part: 1, layer: L.STEEL, mode: 0 });
+  k.box([0.06, CY - 0.04, -0.7], [0.12, CY + 0.02, 0.7], up);
+  k.cyl([0, CY - 0.05, 0], rAt(CY) + 0.012, rAt(CY) + 0.012, 0.1, Math.min(segs, 10), { caps: 0, ...up });
+  if (lod < 2) {
+    k.box([0, CY - 0.03, -0.03], [0.07, CY + 0.01, 0.03], up);
+    k.s({ layer: L.PAINT });
+    for (const z of [-0.38, 0.38]) {
+      // cut-out body hanging forward of the arm, tilted 20 degrees
+      k.at([0.16, CY - 0.02, z], 0, 0, -0.35).cyl([0, -0.58, 0], 0.025, 0.025, 0.58, lod === 0 ? 6 : 4, { caps: 2, ...up }).pop();
+      if (lod === 0) k.at([0.16, CY - 0.02, z], 0, 0, -0.35).lathe([0, -0.62, 0], [[0.03, 0], [0.05, 0.03], [0.035, 0.06], [0.05, 0.09], [0.03, 0.12], [0, 0.13]], 8, { a: UP }).pop();
+    }
+    for (const z of [-0.62, 0.62]) {
+      if (lod === 0) k.lathe([0.09, CY + 0.02, z], [[0.03, 0], [0.045, 0.04], [0.03, 0.08], [0.045, 0.12], [0.03, 0.16], [0.045, 0.2], [0.03, 0.24], [0.035, 0.36], [0.012, 0.4], [0, 0.41]], 8, { a: UP });
+      else k.cyl([0.09, CY + 0.02, z], 0.04, 0.03, 0.4, 5, { caps: 2, ...up });
+    }
+    if (lod === 0) {
+      // jumpers: line -> cut-out top, arrester leads
+      k.s({ layer: L.CABLE });
+      for (const sz of [-1, 1]) {
+        k.tube([[0, AY + 0.2, sz * 0.75], [0.08, AY - 0.05, sz * 0.6], [0.16, CY + 0.02, sz * 0.38]], 0.008, 4, { a: [UP, UP, UP] });
+        k.tube([[0.09, CY + 0.43, sz * 0.62], [0.05, AY + 0.1, sz * 0.7], [0, AY + 0.2, sz * 0.75]], 0.006, 4, { a: [UP, UP, UP] });
+      }
+    }
+  }
+  // transformers (단상 50 kVA: about 0.52 x 0.66 x 1.21 m, a rounded drum): 1 on +x, 2 on -x,
+  // 3 on -z hung a little lower (a bank of three); hanger brackets 0.5 m apart
+  const TY = H - 4.0;
+  const xf = (part: number, yaw: number, dy: number) => {
+    const yb = TY + dy;
+    const off = rAt(yb + 0.6) + 0.33;
+    const sg = lod === 0 ? 14 : lod === 1 ? 8 : 5;
     k.s({ part, layer: L.TRANSF, mode: 1 });
     k.at([0, 0, 0], yaw);
-    const off = rAt(8.2) + 0.3;
-    k.cyl([off, 7.85, 0], 0.25, 0.25, 0.85, lod === 0 ? 14 : lod === 1 ? 8 : 5, { caps: 3, uRep: 1, v0: 0.05, v1: 0.95 });
+    k.cyl([off, yb, 0], 0.28, 0.28, 1.12, sg, { caps: 3, uRep: 1, v0: 0.05, v1: 0.95, ...up });
     k.s({ layer: L.TRANSF, mode: 0 });
+    k.cyl([off, yb + 1.12, 0], 0.295, 0.23, 0.08, sg, { caps: 2, ...up });
     if (lod < 2) {
-      k.cyl([off, 8.7, 0], 0.26, 0.2, 0.06, lod === 0 ? 14 : 8, { caps: 2 });
-      // hanger bracket and band
-      k.s({ layer: L.STEEL }).box([rAt(8.4), 8.45, -0.03], [off - 0.24, 8.55, 0.03]);
-      k.box([rAt(8.0), 7.95, -0.03], [off - 0.24, 8.05, 0.03]);
-      // bushings and drop leads up to the line
+      k.cyl([off, yb - 0.03, 0], 0.26, 0.28, 0.03, sg, { caps: 1, ...up });
+      // cooling fins on the far side
+      if (lod === 0) {
+        for (let i = -2; i <= 2; i++) {
+          const a = i * 0.38;
+          k.at([off, yb + 0.15, 0], a).box([0.27, 0, -0.008], [0.335, 0.78, 0.008], up).pop();
+        }
+      }
+      // hanger brackets and bands
+      k.s({ layer: L.STEEL });
+      for (const hy of [yb + 0.85, yb + 0.35]) {
+        k.box([rAt(hy), hy - 0.05, -0.035], [off - 0.27, hy + 0.05, 0.035], up);
+        k.cyl([0, hy - 0.04, 0], rAt(hy) + 0.012, rAt(hy) + 0.012, 0.08, Math.min(segs, 8), { caps: 0, ...up });
+      }
+      // bushings
       k.s({ layer: L.PAINT });
       for (const z of [-0.1, 0.1]) {
-        if (lod === 0) k.lathe([off, 8.76, z], [[0.025, 0], [0.04, 0.03], [0.03, 0.06], [0.04, 0.09], [0.02, 0.13], [0, 0.14]], 8);
-        else k.cyl([off, 8.76, z], 0.035, 0.02, 0.13, 5);
+        if (lod === 0) k.lathe([off, yb + 1.2, z], [[0.025, 0], [0.04, 0.03], [0.03, 0.06], [0.04, 0.09], [0.02, 0.13], [0, 0.14]], 8, { a: UP });
+        else k.cyl([off, yb + 1.2, z], 0.035, 0.02, 0.13, 5, { ...up });
       }
       if (lod === 0) {
+        // drop leads up to the cut-outs, the secondary down to the low-voltage rack
         k.s({ layer: L.CABLE });
-        k.tube([[off, 8.9, -0.1], [off - 0.05, 9.3, -0.3], [0, AY + 0.15, -0.75]], 0.008, 4);
-        k.tube([[off, 8.9, 0.1], [off - 0.05, 9.3, 0.3], [0, AY + 0.15, 0.75]], 0.008, 4);
-        // fused cut-out on the arm
-        k.s({ layer: L.PAINT }).cyl([0.07, AY - 0.4, 0.55], 0.02, 0.02, 0.32, 6);
+        for (const sz of [-1, 1]) {
+          k.tube([[off, yb + 1.34, sz * 0.1], [off * 0.7, yb + 1.9, sz * 0.25], [0.2, CY - 0.62, sz * 0.38]], 0.007, 4, { a: [UP, UP, UP] });
+        }
+        k.tube([[off - 0.2, yb + 0.1, 0.12], [off - 0.25, yb - 0.4, 0.15], [0.05, 8.42, rAt(8.3) + 0.1]], 0.009, 4, { a: [UP, UP, [0, 0, 0]] });
       }
     }
     k.pop();
   };
-  xf(1, 0);
-  xf(2, Math.PI);
-  xf(3, Math.PI / 2);
+  xf(1, 0, 0);
+  xf(2, Math.PI, 0);
+  xf(3, Math.PI / 2, -0.35);
   // 4: telecom terminal boxes, a cluster in grey and black plastic around the pole
   const bz = rAt(6.6) + 0.02;
   k.s({ part: 4, layer: L.PAINT, mode: 0 });
@@ -489,7 +541,7 @@ function pole(lod: number) {
     k.s({ layer: L.STEEL }).cyl([0, 6.55, 0], rAt(6.55) + 0.01, rAt(6.55) + 0.01, 0.05, Math.min(segs, 10), { caps: 0 });
     if (lod === 0) {
       k.s({ layer: L.CABLE });
-      k.tube([[0.08, 6.85, bz + 0.08], [0.08, 7.2, bz + 0.05], [0.05, 7.55, 0.2]], 0.012, 4);
+      k.tube([[0.08, 6.85, bz + 0.08], [0.08, 7.0, bz + 0.05], [0.05, 7.35, 0.2]], 0.012, 4);
       k.tube([[-0.08, 6.35, bz + 0.08], [-0.1, 6.0, bz + 0.04], [-0.1, 5.2, rAt(5.2) + 0.02], [-0.1, 4.5, rAt(4.5) + 0.02]], 0.01, 4);
     }
   }
@@ -510,6 +562,274 @@ function pole(lod: number) {
     }
     k.tube(pts, lod === 0 ? 0.014 : 0.02, lod === 0 ? 4 : 3);
   }
+  return k.build();
+}
+
+/** Used-clothing bin (의류수거함) after the bins the districts put up from 2020: a narrow, tall
+ * box with a half-round (arched) roof on four short legs, the coloured upper panel with the
+ * lettering and the slot, a dark-grey lower panel. About 0.65 wide, 0.70 deep, 1.72 m to the
+ * crown (photo proportions, low confidence). Texture regions of its layer (explicit uv, the
+ * variant is the instance's layer offset): u 0..0.6 front, 0.6..0.8 sides, 0.8..1 roof. */
+function clothbinPart(k: KB, part: number, lod: number) {
+  const W = 0.65, D = 0.7, Y0 = 0.1, Y1 = 1.4, R = W / 2;
+  const x0 = -W / 2, x1 = W / 2, zb = -D / 2, zf = D / 2;
+  const fu = (x: number) => (0.6 * (x - x0)) / W;
+  const fv = (y: number) => (y - Y0) / (Y1 + R - Y0);
+  const su = (z: number) => 0.6 + (0.2 * (z - zb)) / D;
+  const sv = (y: number) => (y - Y0) / (Y1 - Y0);
+  k.s({ layer: L.CLOTHBIN, mode: 11, part, ao: 1 });
+  // front, sides, back, bottom
+  k.plane([[x0, Y0, zf], [x1, Y0, zf], [x1, Y1, zf], [x0, Y1, zf]], [0, 0, 1], [[fu(x0), fv(Y0)], [fu(x1), fv(Y0)], [fu(x1), fv(Y1)], [fu(x0), fv(Y1)]]);
+  k.plane([[x1, Y0, zf], [x1, Y0, zb], [x1, Y1, zb], [x1, Y1, zf]], [1, 0, 0], [[su(zf), sv(Y0)], [su(zb), sv(Y0)], [su(zb), sv(Y1)], [su(zf), sv(Y1)]]);
+  k.plane([[x0, Y0, zb], [x0, Y0, zf], [x0, Y1, zf], [x0, Y1, zb]], [-1, 0, 0], [[su(zb), sv(Y0)], [su(zf), sv(Y0)], [su(zf), sv(Y1)], [su(zb), sv(Y1)]]);
+  k.plane([[x1, Y0, zb], [x0, Y0, zb], [x0, Y1, zb], [x1, Y1, zb]], [0, 0, -1], [[0.62, 0.1], [0.78, 0.1], [0.78, 0.9], [0.62, 0.9]]);
+  k.plane([[x0, Y0, zb], [x1, Y0, zb], [x1, Y0, zf], [x0, Y0, zf]], [0, -1, 0], [[0.62, 0.05], [0.78, 0.05], [0.78, 0.1], [0.62, 0.1]]);
+  // arched caps front and back, the roof shell (overhanging 3 cm front and back)
+  const n = lod === 0 ? 12 : 6;
+  const P = (t: number, r: number): [number, number] => [Math.cos((t / n) * Math.PI) * r, Y1 + Math.sin((t / n) * Math.PI) * r];
+  const cf = k.v([0, Y1, zf], [0, 0, 1], [fu(0), fv(Y1)]);
+  const cb = k.v([0, Y1, zb], [0, 0, -1], [0.7, 0.95]);
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = P(i, R), [bx, by] = P(i + 1, R);
+    k.tri(cf, k.v([ax, ay, zf], [0, 0, 1], [fu(ax), fv(ay)]), k.v([bx, by, zf], [0, 0, 1], [fu(bx), fv(by)]));
+    k.tri(cb, k.v([bx, by, zb], [0, 0, -1], [0.7, 0.95]), k.v([ax, ay, zb], [0, 0, -1], [0.7, 0.95]));
+  }
+  const RR = R + 0.012, za = zb - 0.03, zc = zf + 0.03;
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = P(i, RR), [bx, by] = P(i + 1, RR);
+    const na: V3 = [ax / RR, (ay - Y1) / RR, 0], nb: V3 = [bx / RR, (by - Y1) / RR, 0];
+    const va = i / n, vb = (i + 1) / n;
+    const q0 = k.v([bx, by, zc], nb, [1, vb]), q1 = k.v([ax, ay, zc], na, [1, va]), q2 = k.v([ax, ay, za], na, [0.8, va]), q3 = k.v([bx, by, za], nb, [0.8, vb]);
+    k.quad(q0, q1, q2, q3);
+    // underside of the overhang and the rim
+    const r0 = k.v([bx, by, za], [-nb[0], -nb[1], 0], [0.85, vb]), r1 = k.v([ax, ay, za], [-na[0], -na[1], 0], [0.85, va]);
+    const r2 = k.v([ax, ay, zc], [-na[0], -na[1], 0], [0.85, va]), r3 = k.v([bx, by, zc], [-nb[0], -nb[1], 0], [0.85, vb]);
+    k.quad(r0, r1, r2, r3);
+    if (lod === 0) {
+      for (const [z, s] of [[zc, 1], [za, -1]] as const) {
+        const [ix, iy] = P(i, R), [jx, jy] = P(i + 1, R);
+        const e0 = k.v([ix, iy, z], [0, 0, s], [0.9, va]), e1 = k.v([ax, ay, z], [0, 0, s], [0.9, va]), e2 = k.v([bx, by, z], [0, 0, s], [0.9, vb]), e3 = k.v([jx, jy, z], [0, 0, s], [0.9, vb]);
+        if (s > 0) k.quad(e0, e1, e2, e3);
+        else k.quad(e0, e3, e2, e1);
+      }
+    }
+  }
+  // legs, the slot with its hood
+  k.s({ layer: L.STEEL, mode: 0 });
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) k.box([sx * (W / 2 - 0.05) - 0.02, 0, sz * (D / 2 - 0.05) - 0.02], [sx * (W / 2 - 0.05) + 0.02, Y0, sz * (D / 2 - 0.05) + 0.02], { skip: 'yY' });
+  if (lod === 0) {
+    k.s({ layer: L.RUBBER }).box([-0.17, 1.02, zf], [0.17, 1.2, zf + 0.004], { skip: 'z' });
+    k.s({ layer: L.PAINT }).at([0, 1.2, zf], 0, 0.5).box([-0.19, -0.015, 0], [0.19, 0.015, 0.2], { aoBottom: 0.7 }).pop();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Street litter and seating, delivery scooters.
+
+/** A tied refuse bag sitting on the ground: a slumped, bulging body narrowing to the twisted
+ * neck with the two handle ears knotted on top. Size (width x height x depth) about a filled
+ * 20 L bag (0.35 x 0.45 x 0.25 m) times `s`. */
+function bag(k: KB, at: V3, yaw: number, s: number, lod: number, tilt = 0) {
+  const sg = lod === 0 ? 9 : 5;
+  k.at(at, yaw, tilt);
+  k.push(new THREE.Matrix4().makeScale(0.9 * s, s, 0.62 * s));
+  const prof: [number, number][] =
+    lod === 0
+      ? [[0.0, 0.0], [0.15, 0.005], [0.2, 0.05], [0.215, 0.13], [0.205, 0.24], [0.17, 0.33], [0.1, 0.4], [0.035, 0.44], [0.022, 0.47]]
+      : [[0.0, 0.0], [0.19, 0.03], [0.21, 0.2], [0.13, 0.38], [0.025, 0.46]];
+  k.lathe([0, 0, 0], prof, sg, { uRep: 2 });
+  k.pop();
+  // the knot: two flattened ears
+  if (lod === 0) {
+    for (const sd of [-1, 1]) k.at([sd * 0.035 * s, 0.47 * s, 0], 0, 0, sd * 0.7).box([-0.012 * s, 0, -0.03 * s], [0.012 * s, 0.09 * s, 0.03 * s]).pop();
+  } else k.box([-0.04 * s, 0.45 * s, -0.02 * s], [0.04 * s, 0.52 * s, 0.02 * s]);
+  k.pop();
+}
+
+/** Refuse put out by a pole, a tree guard or a corner (종량제 봉투 더미). Parts 1-8 bag slots in
+ * the order a pile grows (big bags at the back, small ones in front, two on top); 9 flattened
+ * cardboard leaning at the back; 10 a box with its flaps open. The bags' colour is the
+ * instance's tint (white general-waste bags, sky-blue reuse bags, yellow food-waste bags: one
+ * instance per colour, each with its own slots). Origin on the ground, back to +z = away from
+ * the wall or pole at -z. */
+function bags(lod: number) {
+  const k = new KB();
+  const slots: [V3, number, number, number][] = [
+    // position, size, yaw, tilt
+    [[-0.3, 0, -0.12], 1.3, 0.3, 0],
+    [[0.12, 0, -0.16], 1.0, -0.4, 0.05],
+    [[-0.08, 0, 0.22], 1.0, 1.2, -0.06],
+    [[0.44, 0, -0.02], 0.95, 0.8, 0.12],
+    [[0.3, 0, 0.32], 0.75, -0.9, 0],
+    [[-0.16, 0.5, -0.1], 0.9, 2.2, 0.15],
+    [[-0.55, 0.13, 0.28], 0.8, 0.4, 1.45],
+    [[0.22, 0.42, 0.04], 0.72, -1.7, -0.2],
+  ];
+  slots.forEach(([p, s, yaw, tilt], i) => {
+    k.s({ layer: L.BAG, mode: 0, part: i + 1, ao: 1 });
+    bag(k, p, yaw, s, lod, tilt);
+  });
+  // 9: flattened cartons leaning back
+  k.s({ layer: L.CARDBOARD, mode: 0, part: 9 });
+  k.at([0.7, 0, -0.32], 0.15, -0.22).box([-0.3, 0, -0.012], [0.3, 0.72, 0.012], { aoBottom: 0.8 }).pop();
+  k.at([0.76, 0, -0.26], -0.1, -0.3).box([-0.24, 0, -0.01], [0.24, 0.55, 0.01], { aoBottom: 0.8 }).pop();
+  // 10: an open box
+  k.s({ part: 10 });
+  k.at([-0.8, 0, 0.12], 0.5).box([-0.2, 0, -0.15], [0.2, 0.28, 0.15], { skip: 'Y', aoBottom: 0.8 });
+  if (lod === 0) {
+    k.at([0, 0.28, 0.15], 0, -0.5).box([-0.2, 0, -0.005], [0.2, 0.005, 0.15]).pop();
+    k.at([0.2, 0.28, 0], 0, 0, -0.6).box([0, 0, -0.15], [0.005, 0.12, 0.15]).pop();
+  }
+  k.pop();
+  return k.build();
+}
+
+/** Seats put out on the street (all origin on the ground, backs to -z, facing +z): 1-3 one-piece
+ * moulded plastic chairs in a row (0.6 m apart; the colour is the instance's tint); 4 a low
+ * pojangmacha stool; 5 a worn office chair; 6 a wooden platform (평상, 1.8 x 0.9 x 0.41 m). */
+function seats(lod: number) {
+  const k = new KB();
+  const chair = (x: number, yaw: number) => {
+    k.at([x, 0, 0], yaw);
+    const SY = 0.43;
+    // seat with a rolled front edge
+    k.box([-0.22, SY - 0.03, -0.2], [0.22, SY, 0.22], { aoBottom: 0.85 });
+    if (lod === 0) k.box([-0.22, SY - 0.06, 0.19], [0.22, SY, 0.23]);
+    // splayed legs
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      const lx = sx * 0.2, lz = sz * 0.19;
+      k.at([lx, 0, lz], 0, sz * 0.08, -sx * 0.08).box([-0.025, 0, -0.025], [0.025, SY - 0.02, 0.025], { skip: 'Y' }).pop();
+    }
+    // back: slats between two uprights, curved round the sitter
+    k.at([0, SY, -0.2], 0, -0.16);
+    for (const sx of [-1, 1]) k.box([sx * 0.21 - 0.025, 0, -0.025], [sx * 0.21 + 0.025, 0.42, 0.02]);
+    const sl = lod === 0 ? 4 : 2;
+    for (let i = 0; i < sl; i++) {
+      const y = 0.12 + (i * 0.28) / Math.max(1, sl - 1);
+      k.box([-0.2, y, -0.02], [0.2, y + 0.06, 0.012]);
+    }
+    k.box([-0.23, 0.4, -0.03], [0.23, 0.45, 0.02]);
+    k.pop();
+    k.pop();
+  };
+  k.s({ layer: L.PLASTIC, mode: 0, part: 1, ao: 1 });
+  chair(-0.6, 0.08);
+  k.s({ part: 2 });
+  chair(0, -0.05);
+  k.s({ part: 3 });
+  chair(0.6, 0.12);
+  // 4: low stool
+  k.s({ part: 4, layer: L.PLASTIC });
+  k.cyl([0, 0.27, 0], 0.16, 0.16, 0.03, lod === 0 ? 12 : 6, { caps: 3 });
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) k.at([sx * 0.11, 0, sz * 0.11], 0, sz * 0.12, -sx * 0.12).box([-0.022, 0, -0.022], [0.022, 0.28, 0.022], { skip: 'Y' }).pop();
+  // 5: office chair: five-star base on casters, gas column, cushion and back in worn fabric
+  k.s({ part: 5, layer: L.RUBBER, mode: 0 });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + 0.3;
+    k.at([0, 0.08, 0], a).box([0, -0.02, -0.025], [0.3, 0.02, 0.025]).pop();
+    if (lod === 0) k.cyl([Math.cos(a) * 0.29, 0, -Math.sin(a) * 0.29], 0.03, 0.03, 0.06, 6, { caps: 2 });
+  }
+  k.s({ layer: L.STEEL }).cyl([0, 0.08, 0], 0.025, 0.025, 0.3, lod === 0 ? 8 : 5, { caps: 0 });
+  k.s({ layer: L.RUBBER }).cyl([0, 0.1, 0], 0.045, 0.045, 0.14, lod === 0 ? 8 : 5, { caps: 2 });
+  k.s({ layer: L.FABRIC });
+  k.box([-0.24, 0.38, -0.22], [0.24, 0.47, 0.24], { aoBottom: 0.7 });
+  k.at([0, 0.47, -0.24], 0, -0.12).box([-0.22, 0.06, -0.07], [0.22, 0.6, 0], { aoBottom: 0.8 }).pop();
+  k.s({ layer: L.RUBBER }).box([-0.03, 0.4, -0.29], [0.03, 0.62, -0.24]);
+  if (lod === 0) for (const sx of [-1, 1]) k.box([sx * 0.25 - 0.025, 0.47, -0.12], [sx * 0.25 + 0.025, 0.66, 0.12]);
+  // 6: wooden platform (평상): plank top on six legs with aprons
+  k.s({ part: 6, layer: L.WOOD, mode: 0 });
+  k.box([-0.9, 0.36, -0.45], [0.9, 0.41, 0.45], { aoBottom: 0.75 });
+  k.box([-0.88, 0.26, -0.44], [0.88, 0.36, -0.41]);
+  k.box([-0.88, 0.26, 0.41], [0.88, 0.36, 0.44]);
+  for (const x of [-0.84, 0, 0.84]) for (const z of [-0.39, 0.39]) k.box([x - 0.04, 0, z - 0.04], [x + 0.04, 0.36, z + 0.04], { skip: 'Y', aoBottom: 0.7 });
+  return k.build();
+}
+
+/** A 125 cc delivery scooter parked on its side stand (two common models: 1.935 x 0.74 x 1.10-1.16 m,
+ * wheelbase 1.33 m, 14-inch wheels, seat 0.77 m). Length along z (+z the front). Parts: 1 black
+ * top box (0.48 x 0.40 x 0.33) on the rear rack; 2 a windscreen; 3 winter handlebar muffs (토시);
+ * 4 a knee blanket hanging from the bars; 5 a phone holder; 6 a soft insulated bag instead of
+ * the box. The body plastics are tinted per instance (white, grey, black). */
+function scooter(lod: number) {
+  const k = new KB().s({ layer: L.RUBBER, mode: 0, part: 0, ao: 1 });
+  const WR = 0.275, ZF = 0.665, ZR = -0.665;
+  const ws = lod === 0 ? 14 : 7;
+  // tyres (cylinders across x) and rims
+  for (const z of [ZF, ZR]) {
+    k.at([0, WR, z], 0, 0, Math.PI / 2).cyl([0, -0.06, 0], WR, WR, 0.12, ws, { caps: 0 }).pop();
+    k.s({ layer: L.STEEL });
+    for (const sx of [-1, 1]) k.at([sx * 0.061, WR, z], 0, 0, -sx * Math.PI / 2).disc([0, 0, 0], WR * 0.68, ws, 1).pop();
+    k.s({ layer: L.RUBBER });
+    if (lod === 0) for (const sx of [-1, 1]) k.at([sx * 0.06, WR, z], 0, 0, -sx * Math.PI / 2).cyl([0, 0, 0], WR, WR * 0.68, 0.001, ws, { caps: 0 }).pop();
+  }
+  // body plastics (tinted)
+  k.s({ layer: L.PLASTIC });
+  // front fender, fork
+  k.box([-0.075, WR + 0.22, ZF - 0.22], [0.075, WR + 0.27, ZF + 0.2]);
+  k.s({ layer: L.STEEL });
+  for (const sx of [-1, 1]) k.at([sx * 0.07, WR, ZF], 0, -0.42).box([-0.018, 0, -0.018], [0.018, 0.6, 0.018]).pop();
+  k.s({ layer: L.PLASTIC });
+  // apron (front shield) slanting back, with the leg shield behind it
+  k.at([0, 0.38, 0.5], 0, -0.3).box([-0.21, 0, -0.07], [0.21, 0.68, 0.07], { aoBottom: 0.85 }).pop();
+  k.at([0, 0.98, 0.32], 0, -0.3).box([-0.17, 0, -0.08], [0.17, 0.12, 0.06]).pop();
+  // floorboard and centre tunnel
+  k.box([-0.19, 0.28, -0.2], [0.19, 0.36, 0.38], { aoBottom: 0.7 });
+  k.box([-0.11, 0.36, -0.15], [0.11, 0.52, 0.3]);
+  // seat cowl over the engine, tapering to the tail
+  k.box([-0.18, 0.4, -0.55], [0.18, 0.72, -0.08], { aoBottom: 0.8 });
+  k.at([0, 0.5, -0.55], 0, -0.25).box([-0.15, 0, -0.38], [0.15, 0.22, 0]).pop();
+  // rear fender and swingarm / engine case
+  k.s({ layer: L.PAINT });
+  k.box([0.03, 0.18, ZR - 0.05], [0.16, 0.42, -0.08], { aoBottom: 0.7 });
+  k.s({ layer: L.RUBBER });
+  k.box([-0.1, WR + 0.18, ZR - 0.3], [0.1, WR + 0.24, ZR + 0.15]);
+  // seat
+  k.box([-0.165, 0.72, -0.78], [0.165, 0.79, 0.0], { aoBottom: 0.9 });
+  if (lod === 0) k.box([-0.15, 0.79, -0.78], [0.15, 0.81, -0.42]);
+  // handlebar: cover, bars, grips, mirrors
+  k.s({ layer: L.PLASTIC });
+  k.box([-0.2, 0.98, 0.36], [0.2, 1.08, 0.52]);
+  k.s({ layer: L.STEEL });
+  k.box([-0.36, 1.02, 0.4], [0.36, 1.045, 0.43]);
+  k.s({ layer: L.RUBBER });
+  for (const sx of [-1, 1]) k.box([sx * 0.37 - 0.06, 1.01, 0.395], [sx * 0.37 + 0.06, 1.055, 0.435]);
+  if (lod === 0) {
+    k.s({ layer: L.STEEL });
+    for (const sx of [-1, 1]) {
+      k.tube([[sx * 0.22, 1.06, 0.44], [sx * 0.27, 1.2, 0.42], [sx * 0.29, 1.27, 0.42]], 0.008, 4);
+      k.s({ layer: L.RUBBER }).box([sx * 0.29 - 0.06, 1.26, 0.41], [sx * 0.29 + 0.06, 1.33, 0.43]).s({ layer: L.STEEL });
+    }
+    // head and tail lights, muffler, plate, rack
+    k.s({ layer: L.GLASS }).at([0, 0.86, 0.6], 0, -0.3).box([-0.12, 0, 0], [0.12, 0.07, 0.02]).pop();
+    k.s({ layer: L.HYDRANT }).box([-0.08, 0.62, -0.96], [0.08, 0.66, -0.93]);
+    k.s({ layer: L.STEEL }).at([0.19, 0.32, -0.42], 0, Math.PI / 2 - 0.12).cyl([0, 0, 0], 0.05, 0.045, 0.42, 8, { caps: 3 }).pop();
+    k.s({ layer: L.STAINLESS }).at([0, 0.5, -0.97], 0, 0.5).box([-0.1, 0, 0], [0.1, 0.15, 0.01]).pop();
+  }
+  k.s({ layer: L.STEEL });
+  k.box([-0.16, 0.8, -0.98], [0.16, 0.82, -0.62]);
+  // side stand (the instance leans the scooter onto it)
+  k.at([-0.16, 0.28, -0.05], 0, 0, -0.5).box([-0.012, -0.3, -0.012], [0.012, 0, 0.012]).pop();
+  // 1: top box
+  k.s({ part: 1, layer: L.TOPBOX });
+  k.box([-0.24, 0.82, -1.05], [0.24, 1.17, -0.68], { aoBottom: 0.8 });
+  k.box([-0.245, 1.17, -1.055], [0.245, 1.22, -0.675]);
+  if (lod === 0) k.s({ layer: L.STEEL }).box([-0.05, 1.12, -0.675], [0.05, 1.16, -0.665]);
+  // 6: soft insulated bag strapped on instead
+  k.s({ part: 6, layer: L.INSUL });
+  k.box([-0.23, 0.82, -1.02], [0.23, 1.15, -0.66], { aoBottom: 0.8 });
+  if (lod === 0) k.box([-0.2, 1.15, -0.95], [0.2, 1.19, -0.73]);
+  // 2: windscreen
+  k.s({ part: 2, layer: L.GLASS });
+  k.at([0, 1.06, 0.54], 0, -0.42).box([-0.2, 0, -0.004], [0.2, 0.42, 0.004]).pop();
+  // 3: handlebar muffs (quilted)
+  k.s({ part: 3, layer: L.QUILT });
+  for (const sx of [-1, 1]) k.box([sx * 0.38 - 0.13, 0.96, 0.33], [sx * 0.38 + 0.13, 1.12, 0.5], { aoBottom: 0.85 });
+  // 4: knee blanket hanging from the bars to the floorboard
+  k.s({ part: 4, layer: L.QUILT });
+  k.at([0, 0.4, 0.36], 0, -0.12).box([-0.26, 0, -0.02], [0.26, 0.6, 0.015]).pop();
+  // 5: phone holder
+  k.s({ part: 5, layer: L.RUBBER });
+  k.box([-0.045, 1.1, 0.44], [0.045, 1.26, 0.455]);
   return k.build();
 }
 
@@ -595,10 +915,7 @@ function clutter(lod: number) {
     k.cyl([x, 0.035, 0], 0.13, 0.025, 0.66, seg(12), { caps: 2, uRep: 1, v0: 0.08, v1: 1 });
   }
   // 24: used-clothing bin
-  k.s({ layer: L.CLOTHBIN, mode: 10, part: 24 });
-  k.box([-0.5, 0, -0.4], [0.5, 1.75, 0.4], { decal: 'Z', decalLayer: L.CLOTHBIN, aoBottom: 0.8 });
-  k.at([0, 1.75, 0], 0, 0).box([-0.52, 0, -0.42], [0.52, 0.06, 0.42]).pop();
-  if (lod === 0) k.s({ layer: L.PAINT, mode: 0 }).box([-0.3, 1.25, 0.4], [0.3, 1.5, 0.48]);
+  clothbinPart(k, 24, lod);
   return k.build();
 }
 
@@ -728,6 +1045,9 @@ export const T = {
   CLUTTER: 14,
   BIKE: 15,
   CORNER: 16,
+  BAGS: 17,
+  SEATS: 18,
+  SCOOTER: 19,
 } as const;
 
 /** Ring radius (m) the façade parts are drawn to; the far LODs of the big parts reach `far`. */
@@ -752,6 +1072,9 @@ export function partTypes(ring: number, far: number, low: boolean): PartType[] {
     { name: 'clutter', lods: [{ geom: clutter(0), far: near * 1.2 }, { geom: clutter(1), far: r * 1.1 }], shadow: 0 },
     { name: 'bike', lods: [{ geom: bike(0), far: near * 0.8 }, { geom: bike(1), far: r }], shadow: 0 },
     { name: 'corner', lods: [{ geom: cornerKit(0), far: near * 1.4 }, { geom: cornerKit(1), far: r * 1.3 }], shadow: 0 },
+    { name: 'bags', lods: [{ geom: bags(0), far: near * 0.9 }, { geom: bags(1), far: r }], shadow: 0 },
+    { name: 'seats', lods: [{ geom: seats(0), far: near }, { geom: seats(1), far: r }], shadow: 0 },
+    { name: 'scooter', lods: [{ geom: scooter(0), far: near }, { geom: scooter(1), far: r * 1.1 }], shadow: 0 },
   ];
   if (low) {
     // retro tiers: the poles and the rooftop tanks and towers, at their simplest

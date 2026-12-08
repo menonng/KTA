@@ -264,8 +264,20 @@ pub const M_PARASOL: u8 = 19;
 /// parameters. Clutter: variant / count, seed 0..1, density rank 0..1 (a tier draws the ranks
 /// below its density, see `Props::kit_obstacles`).
 /// Concrete utility pole (한전 콘크리트 전주): flags (bits 0-1 transformers, 2 telecom box,
-/// 3 slack coil, 4 security light, 5 the road lies along +across), seed, height.
+/// 3 slack coil, 4 security light, 5 the road lies along +across), seed, height above ground
+/// (POLE_EQUIP for the 16 m equipment pole that carries transformers, POLE_LINE for a 14 m line
+/// pole).
 pub const K_POLE: u8 = 64;
+/// Height above ground (m) of a 16 m equipment pole (기기장치주: 2.5 m set in the ground, KEPCO
+/// training-centre study 2007, table 3); the cross-arm 0.25 m under its top, the low-voltage line
+/// at LV_LINE_Y and the telecom messengers at TEL_LINE_Y (table 2, equipment pole with telecom).
+pub const POLE_EQUIP: f32 = 13.5;
+/// Height above ground (m) of a 14 m line pole (2.4 m in the ground).
+pub const POLE_LINE: f32 = 11.6;
+/// Low-voltage (neutral rack) and the two telecom messenger heights on every pole: the lines run
+/// level along the street whatever the pole; only the 22.9 kV arm follows the pole top.
+pub const LV_LINE_Y: f32 = 8.3;
+pub const TEL_LINE_Y: [f32; 2] = [7.4, 7.1];
 /// One wire span between two points with catenary sag: ax, ay, az, bx, (yaw slot) by, bz, sag.
 pub const K_SPAN: u8 = 65;
 /// Traffic mirror (도로반사경) on its own post at an alley corner, facing the junction.
@@ -1266,7 +1278,7 @@ impl Props {
                 let side = if rng.f() < 0.5 { 1.0 } else { -1.0 };
                 let mut poles: Vec<(P2, P2)> = Vec::new();
                 walk(27.0, 5.0, &mut |p, dir| poles.push((p, dir)));
-                let mut placed: Vec<(P2, P2)> = Vec::new();
+                let mut placed: Vec<(P2, P2, f32)> = Vec::new();
                 for &(p, dir) in &poles {
                     let mut ok = None;
                     for sd in [side, -side] {
@@ -1295,11 +1307,16 @@ impl Props {
                         let across = [dir[1], -dir[0]];
                         let mut pr = Rng::new((q[0] * 7.0) as i32 as u32 ^ ((q[1] * 11.0) as i32 as u32).rotate_left(13));
                         let mut flags = 0u32;
-                        if rng.f() < 0.35 {
-                            // Pole transformers (주상변압기): one, a pair or a bank of three.
+                        // Equipment pole (기기주) with pole transformers (주상변압기): one, a pair
+                        // or a bank of three. About one pole in five: an ESTIMATE (no published
+                        // ratio; a 50 kVA transformer serves a few dozen households, spans are
+                        // 30-40 m in dense housing). Same draw as before, so nothing else moves.
+                        let equip = rng.f() < 0.2;
+                        if equip {
                             let r = pr.f();
                             flags |= if r < 0.62 { 1 } else if r < 0.9 { 2 } else { 3 };
                         }
+                        let top = if equip { POLE_EQUIP } else { POLE_LINE };
                         if pr.f() < 0.45 {
                             flags |= 4; // telecom terminal box (통신 단자함)
                         }
@@ -1312,8 +1329,8 @@ impl Props {
                         if (p[0] - q[0]) * across[0] + (p[1] - q[1]) * across[1] > 0.0 {
                             flags |= 32;
                         }
-                        self.inst(K_POLE, [q[0], 0.0, q[1]], yaw_of(across), [flags as f32, pr.f(), 10.5]);
-                        self.obstacle(q, 0.0, 0.17, 0.17, 10.5);
+                        self.inst(K_POLE, [q[0], 0.0, q[1]], yaw_of(across), [flags as f32, pr.f(), top]);
+                        self.obstacle(q, 0.0, 0.17, 0.17, top);
                         // Security light (보안등) on every other pole: the lamps of the back streets.
                         if placed.len() % 2 == 0 {
                             let iw = [p[0] - q[0], p[1] - q[1]];
@@ -1324,19 +1341,28 @@ impl Props {
                             self.bx([hp[0], 5.45, hp[1]], yaw_of(iw), [0.26, 0.1, 0.46], glow(0xfff4dc));
                             self.lamps.extend_from_slice(&[hp[0], hp[1], 5.4]);
                         }
-                        placed.push((q, across));
+                        placed.push((q, across, top));
                     }
                 }
                 for w in placed.windows(2) {
-                    let (a, aa) = w[0];
-                    let (b, _) = w[1];
+                    let (a, aa, ta) = w[0];
+                    let (b, _, tb) = w[1];
                     let span = crate::geom::dist2(a, b).sqrt();
                     if span > 45.0 {
                         continue;
                     }
-                    for (lat, hgt, sag) in [(0.75, 9.8, 0.45), (-0.75, 9.8, 0.45), (0.0, 9.15, 0.6), (0.2, 7.9, 0.9), (-0.25, 7.6, 1.1)] {
-                        let pa = [a[0] + aa[0] * lat, hgt, a[1] + aa[1] * lat];
-                        let pb = [b[0] + aa[0] * lat, hgt, b[1] + aa[1] * lat];
+                    // 22.9 kV conductors on the insulators of each pole's arm (0.25 m under its
+                    // top), the neutral and the telecom messengers level along the street.
+                    let hv = |t: f32| t - 0.06;
+                    for (lat, ha, hb, sag) in [
+                        (0.75, hv(ta), hv(tb), 0.45),
+                        (-0.75, hv(ta), hv(tb), 0.45),
+                        (0.0, LV_LINE_Y, LV_LINE_Y, 0.6),
+                        (0.2, TEL_LINE_Y[0], TEL_LINE_Y[0], 0.9),
+                        (-0.25, TEL_LINE_Y[1], TEL_LINE_Y[1], 1.1),
+                    ] {
+                        let pa = [a[0] + aa[0] * lat, ha, a[1] + aa[1] * lat];
+                        let pb = [b[0] + aa[0] * lat, hb, b[1] + aa[1] * lat];
                         self.wire(pa, pb, sag + span * 0.008, 8);
                     }
                 }
@@ -1399,10 +1425,10 @@ impl Props {
                     }
                 }
                 // Service drops to nearby buildings.
-                for &(q, _) in &placed {
+                for &(q, _, _) in &placed {
                     if rng.f() < 0.55 {
                         if let Some((wp, wn)) = ctx.wall_near(q, 14.0) {
-                            let pa = [q[0], 8.3, q[1]];
+                            let pa = [q[0], LV_LINE_Y, q[1]];
                             let pb = [wp[0] + wn[0] * 0.05, 6.2, wp[1] + wn[1] * 0.05];
                             self.wire(pa, pb, 0.5, 6);
                         }

@@ -170,7 +170,7 @@ export class KB {
     return this;
   }
   /** Surface of revolution about +y through `b`: profile of (radius, height) pairs, bottom up. */
-  lathe(b: V3, prof: [number, number][], segs: number, o: { uRep?: number; arc?: number; phase?: number } = {}) {
+  lathe(b: V3, prof: [number, number][], segs: number, o: { uRep?: number; arc?: number; phase?: number; a?: V3 } = {}) {
     const arc = o.arc ?? Math.PI * 2, ph = o.phase ?? 0;
     const rings: number[][] = [];
     let vAcc = 0;
@@ -187,7 +187,7 @@ export class KB {
       for (let i = 0; i <= segs; i++) {
         const t = i / segs, ang = ph + t * arc;
         const cx = Math.cos(ang), cz = Math.sin(ang);
-        ring.push(this.v([b[0] + cx * r, b[1] + y, b[2] + cz * r], [cx * dy, -dr, cz * dy], [o.uRep !== undefined ? t * o.uRep : t * arc * Math.max(r, 0.05), vAcc]));
+        ring.push(this.v([b[0] + cx * r, b[1] + y, b[2] + cz * r], [cx * dy, -dr, cz * dy], [o.uRep !== undefined ? t * o.uRep : t * arc * Math.max(r, 0.05), vAcc], o.a));
       }
       rings.push(ring);
     }

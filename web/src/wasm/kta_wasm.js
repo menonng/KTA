@@ -275,6 +275,19 @@ export class Game {
         }
     }
     /**
+     * Road surface marks of one streaming cell (kta_core::marks): x, y, z, yaw, width, length,
+     * tile, seed per mark.
+     * @param {number} cx
+     * @param {number} cz
+     * @returns {Float32Array}
+     */
+    marks_cell(cx, cz) {
+        const ret = wasm.game_marks_cell(this.__wbg_ptr, cx, cz);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Footprints for the minimap: n, x0, z0, x1, z1, ... per building.
      * @returns {Float32Array}
      */

@@ -4,6 +4,7 @@
 pub mod data;
 pub mod geom;
 pub mod kerb;
+pub mod marks;
 pub mod mesh;
 pub mod props;
 pub mod sim;
@@ -123,6 +124,11 @@ impl World {
             self.ground.offer(k, g);
         }
         self.roads = rb;
+    }
+
+    /// Road surface marks of streaming cell (cx, cz) (see marks.rs).
+    pub fn marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
+        marks::cell(&self.map, &self.cells, &self.props.crosswalks, (cx, cz))
     }
 
     /// Contact shadows (spill false) or night light spill (spill true) of cell (cx, cz) into

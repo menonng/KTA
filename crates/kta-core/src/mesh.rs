@@ -469,7 +469,7 @@ pub struct RoadBuf {
 
 pub const SIDEWALK: u8 = 9;
 
-fn road_y(kind: u8) -> f32 {
+pub(crate) fn road_y(kind: u8) -> f32 {
     match kind {
         road::PRIMARY => 0.080,
         road::SECONDARY => 0.072,

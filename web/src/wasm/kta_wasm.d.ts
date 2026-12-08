@@ -103,6 +103,11 @@ export class Game {
      */
     map_name(i: number): string;
     /**
+     * Road surface marks of one streaming cell (kta_core::marks): x, y, z, yaw, width, length,
+     * tile, seed per mark.
+     */
+    marks_cell(cx: number, cz: number): Float32Array;
+    /**
      * Footprints for the minimap: n, x0, z0, x1, z1, ... per building.
      */
     minimap_buildings(): Float32Array;
@@ -304,6 +309,7 @@ export interface InitOutput {
     readonly game_ground_y: (a: number, b: number, c: number) => number;
     readonly game_lamps: (a: number) => [number, number];
     readonly game_map_name: (a: number, b: number) => [number, number];
+    readonly game_marks_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_minimap_buildings: (a: number) => [number, number];
     readonly game_minimap_roads: (a: number) => [number, number];
     readonly game_new: (a: number, b: number, c: number, d: number) => [number, number, number];
