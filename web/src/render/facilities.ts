@@ -342,7 +342,11 @@ export class Facilities {
       const cx = (pt.a[0] + pt.b[0]) / 2, cz = (pt.a[1] + pt.b[1]) / 2;
       this.portal(pt, !!hpoly && (inPoly(cx, cz, hpoly) || edgeDist(cx, cz, hpoly) < 30));
     }
-    for (const p of raw.places) {
+    // Place by place in the core's ground-cell order: the walking-surface heights asked here come
+    // from a cache of a few cells while the game sets up (each cell is built once).
+    const order = this.game.ground_order(Float32Array.from(raw.places.flatMap((p) => [p.x, p.z])));
+    for (const i of order) {
+      const p = raw.places[i];
       if (p.k === 'school' && (!p.n || /학원/.test(p.n)) && !p.poly.length) continue;
       // The fictional campus is Hongdae's; other colleges get their grounds and no gate or name.
       if (p.k === 'university' && region !== 'hongdae' && !(region === 'seoul' && areaAt(p.x, p.z).id === 'hongdae')) {

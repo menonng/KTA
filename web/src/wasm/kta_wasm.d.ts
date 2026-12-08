@@ -18,7 +18,7 @@ export class Game {
      */
     add_under_boxes(b: Float32Array | number[]): void;
     /**
-     * Build one prop cell into the reused scratch mesh.
+     * Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
      * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
      */
     build_prop_cell(cx: number, cz: number): Uint32Array;
@@ -91,9 +91,19 @@ export class Game {
      */
     ground_cells(): Int32Array;
     /**
+     * The order to visit points (x, z pairs) in so that each walking-surface cell is built once
+     * while setting up (point indices).
+     */
+    ground_order(xz: Float32Array | number[]): Uint32Array;
+    /**
      * Walking-surface height (raised pavements, kerb ramps, bus platforms).
      */
     ground_y(x: number, z: number): number;
+    /**
+     * Walking-surface heights at many points (x, z pairs), asked in ground-cell order (use it for
+     * heights all over the map while setting up: each cell is built once).
+     */
+    ground_ys(xz: Float32Array | number[]): Float32Array;
     /**
      * Street lamp light pools: x, z.
      */
@@ -147,9 +157,12 @@ export class Game {
      */
     prop_cell_instances(cx: number, cz: number): Float32Array;
     /**
-     * Prop cells: flattened (cx, cz, primitive count). Cell size is 128 m.
+     * Prop cells that may hold something: flattened (cx, cz, 0). Cell size is 128 m.
      */
     prop_cells(): Int32Array;
+    /**
+     * Primitives in the prop cells built so far.
+     */
     prop_count(): number;
     /**
      * The game has set itself up: walking-surface cells far from the player may be dropped.
@@ -201,6 +214,10 @@ export class Game {
     set_player_air(lift: number, air: boolean, vx: number, vz: number): void;
     set_under_enabled(on: boolean): void;
     /**
+     * Walking-surface height under each signal head (found while the core set up).
+     */
+    signal_head_ys(): Float32Array;
+    /**
      * Signal heads: kind (0 vehicle, 1 pedestrian), x, z, yaw, group, site, reach.
      */
     signal_heads(): Float32Array;
@@ -250,6 +267,12 @@ export class Game {
      */
     tactile(): Float32Array;
     /**
+     * Overhead wire spans, handed over once (the core keeps none afterwards): ax, ay, az, bx,
+     * by, bz, sag, segments per span; the client draws each as `segments` straight pieces
+     * sagging by `sag` at mid-span.
+     */
+    take_wire_spans(): Float32Array;
+    /**
      * Ceiling height above the player while underground (camera clamp).
      */
     under_ceiling(x: number, z: number, y: number): number;
@@ -271,10 +294,6 @@ export class Game {
      * Player vehicle against the station: [x, z, y, underground] (see World::vehicle_under).
      */
     vehicle_under(px: number, pz: number, x: number, z: number, y: number, r: number): Float32Array;
-    /**
-     * Wire line segments: x0, y0, z0, x1, y1, z1, ...
-     */
-    wires(): Float32Array;
 }
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -306,7 +325,9 @@ export interface InitOutput {
     readonly game_free_meshes: (a: number) => void;
     readonly game_ground_cell_size: (a: number) => number;
     readonly game_ground_cells: (a: number) => [number, number];
+    readonly game_ground_order: (a: number, b: number, c: number) => [number, number];
     readonly game_ground_y: (a: number, b: number, c: number) => number;
+    readonly game_ground_ys: (a: number, b: number, c: number) => [number, number];
     readonly game_lamps: (a: number) => [number, number];
     readonly game_map_name: (a: number, b: number) => [number, number];
     readonly game_marks_cell: (a: number, b: number, c: number) => [number, number];
@@ -337,6 +358,7 @@ export interface InitOutput {
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_under_enabled: (a: number, b: number) => void;
+    readonly game_signal_head_ys: (a: number) => [number, number];
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];
     readonly game_signal_sites: (a: number) => [number, number];
@@ -351,13 +373,13 @@ export interface InitOutput {
     readonly game_stream_stats: (a: number) => [number, number];
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
+    readonly game_take_wire_spans: (a: number) => [number, number];
     readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_features: (a: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
     readonly game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
-    readonly game_wires: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

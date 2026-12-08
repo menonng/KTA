@@ -1,6 +1,7 @@
 //! KTA game core: platform-independent world state, procedural meshes and
 //! simulation. Compiled to WASM for the web client and tested natively.
 
+pub mod cellgrid;
 pub mod data;
 pub mod geom;
 pub mod kerb;
@@ -41,6 +42,8 @@ pub struct World {
     pub player: Player,
     pub crowd: Crowd,
     pub props: Props,
+    /// The prop cell built last (the renderer asks for its instances, then for its mesh).
+    pub prop_cell: Option<props::PropCell>,
     /// Ground contact-shadow strips of the cell built last (strip_cell): positions, alpha, indices.
     pub skirt: (Vec<f32>, Vec<u8>, Vec<u32>),
     /// Night light-spill strips in front of shop walls (cell built last).
@@ -60,6 +63,11 @@ pub struct World {
 
 impl World {
     pub fn new(bytes: &[u8], seed: u32, crowd: usize) -> Result<World, data::ParseError> {
+        World::new_with(bytes, seed, crowd, stream::BOOT_BYTES)
+    }
+
+    /// `new` with the walking-surface cache held to `boot_bytes` while setting up.
+    pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<World, data::ParseError> {
         let mut map = data::parse(bytes)?;
         subway::settle_entrances(&mut map.entrances);
         subway::Underground::settle_against_halls(&mut map);
@@ -72,6 +80,7 @@ impl World {
         // stay; release_boot() lets the cache follow the player from then on.
         let cells = stream::CellIndex::new(&map);
         let ground = stream::GroundCache::default();
+        ground.boot_bytes.set(boot_bytes);
         {
             let (cw, pl) = (props.crosswalks.clone(), props.platforms.clone());
             let h = |p: geom::P2| ground.height(p, |k| stream::road_cell(&map, &cells, &cw, &pl, k, false).1);
@@ -93,6 +102,7 @@ impl World {
             player: Player::default(),
             crowd,
             props,
+            prop_cell: None,
             skirt: Default::default(),
             spill: Default::default(),
             under,
@@ -106,6 +116,57 @@ impl World {
     /// Walking-surface height at p (0 on carriageways): the cell around p is built if needed.
     pub fn ground_height(&self, p: geom::P2) -> f32 {
         self.ground.height(p, |k| stream::road_cell(&self.map, &self.cells, &self.props.crosswalks, &self.props.platforms, k, false).1)
+    }
+
+    /// Prop cell (cx, cz) (placed now unless it was the last one asked for).
+    fn prop_cell(&mut self, cx: i32, cz: i32) -> &props::PropCell {
+        let k = (cx, cz);
+        if self.prop_cell.as_ref().map_or(true, |c| c.key != k) {
+            let c = self.props.cell(&self.map, k, &|p| self.ground_height(p));
+            self.props.prim_count += c.prims.len();
+            self.prop_cell = Some(c);
+        }
+        self.prop_cell.as_ref().unwrap()
+    }
+
+    /// Model and kit instances of prop cell (cx, cz), flattened (8 floats each).
+    pub fn prop_cell_instances(&mut self, cx: i32, cz: i32) -> Vec<f32> {
+        self.prop_cell(cx, cz).insts.iter().flatten().copied().collect()
+    }
+
+    /// Mesh the primitives of prop cell (cx, cz) into `props.scratch`; returns the index count.
+    pub fn build_prop_cell(&mut self, cx: i32, cz: i32) -> usize {
+        self.prop_cell(cx, cz);
+        let c = self.prop_cell.take().unwrap();
+        let n = self.props.build_mesh(&c.prims);
+        self.prop_cell = Some(c);
+        n
+    }
+
+    /// Walking-surface heights at many points (x, z pairs), asked in ground-cell order: while
+    /// setting up, the cache holds a few cells, so heights asked all over the map in the caller's
+    /// order would build cells again and again (plan 3.4.4 ③).
+    pub fn ground_heights(&self, xz: &[f32]) -> Vec<f32> {
+        let mut out = vec![0.0; xz.len() / 2];
+        for i in self.ground_order(xz) {
+            let i = i as usize;
+            out[i] = self.ground_height([xz[i * 2], xz[i * 2 + 1]]);
+        }
+        out
+    }
+
+    /// The order to visit points (x, z pairs) in so that each walking-surface cell is built once:
+    /// by ground cell, from whichever end the cache already holds (the sweep before ended there).
+    pub fn ground_order(&self, xz: &[f32]) -> Vec<u32> {
+        let key = |i: u32| stream::cell_of([xz[i as usize * 2], xz[i as usize * 2 + 1]]);
+        let mut order: Vec<u32> = (0..(xz.len() / 2) as u32).collect();
+        order.sort_by_key(|&i| key(i));
+        if let (Some(&a), Some(&b)) = (order.first(), order.last()) {
+            if self.ground.contains(key(b)) && !self.ground.contains(key(a)) {
+                order.reverse();
+            }
+        }
+        order
     }
 
     /// Setting up is over: walking-surface cells far from the player may be dropped now.
@@ -207,6 +268,7 @@ impl World {
         self.roads = RoadBuf::default();
         self.skirt = (Vec::new(), Vec::new(), Vec::new());
         self.spill = (Vec::new(), Vec::new(), Vec::new());
+        self.prop_cell = None;
     }
 
     /// Solid moving things: vehicles (oriented boxes) and pedestrians (circles).

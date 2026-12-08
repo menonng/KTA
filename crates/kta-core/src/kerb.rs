@@ -56,6 +56,7 @@ fn bbox(poly: &[P2]) -> (P2, P2) {
 }
 
 /// Lowered kerb at one end of a crosswalk.
+#[derive(Clone, Copy)]
 struct Ramp {
     c: P2,
     /// Across the road (crosswalk walking direction).
@@ -84,28 +85,105 @@ impl Ramp {
     }
 }
 
+/// Ids per 8 m cell: a hash map while the surface is built, then (`Ground::freeze`) packed into
+/// one offset per cell over the streaming cell and one id array. A hash entry with its own small
+/// vector cost about 70 bytes per 8 m cell, most of a cell's memory (plan 3.4.4 ③).
+enum Bins {
+    Hash(HashMap<(i32, i32), Vec<u32>>),
+    Packed { k0: (i32, i32), w: i32, h: i32, offs: Vec<u32>, ids: Vec<u32> },
+}
+
+impl Default for Bins {
+    fn default() -> Bins {
+        Bins::Hash(HashMap::new())
+    }
+}
+
+impl Bins {
+    fn get(&self, k: (i32, i32)) -> &[u32] {
+        match self {
+            Bins::Hash(m) => m.get(&k).map_or(&[], |v| v.as_slice()),
+            Bins::Packed { k0, w, h, offs, ids } => {
+                let (x, z) = (k.0 - k0.0, k.1 - k0.1);
+                if x < 0 || z < 0 || x >= *w || z >= *h {
+                    return &[];
+                }
+                let c = (z * w + x) as usize;
+                &ids[offs[c] as usize..offs[c + 1] as usize]
+            }
+        }
+    }
+
+    fn insert_box(&mut self, lo: P2, hi: P2, id: u32) {
+        let Bins::Hash(grid) = self else { panic!("a frozen ground takes no more shapes") };
+        let (x0, z0) = key(lo);
+        let (x1, z1) = key(hi);
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                grid.entry((x, z)).or_default().push(id);
+            }
+        }
+    }
+
+    /// The cells k0..=k1 only, ids renumbered through `remap`, packed.
+    fn pack(&self, k0: (i32, i32), k1: (i32, i32), remap: &[u32]) -> Bins {
+        let (w, h) = (k1.0 - k0.0 + 1, k1.1 - k0.1 + 1);
+        let mut offs = Vec::with_capacity((w * h) as usize + 1);
+        let mut ids = Vec::new();
+        offs.push(0);
+        for z in k0.1..=k1.1 {
+            for x in k0.0..=k1.0 {
+                ids.extend(self.get((x, z)).iter().map(|&i| remap[i as usize]));
+                offs.push(ids.len() as u32);
+            }
+        }
+        ids.shrink_to_fit();
+        Bins::Packed { k0, w, h, offs, ids }
+    }
+
+    fn bytes(&self) -> usize {
+        match self {
+            Bins::Hash(m) => m.values().map(|l| l.capacity() * 4 + 40).sum(),
+            Bins::Packed { offs, ids, .. } => (offs.capacity() + ids.capacity()) * 4,
+        }
+    }
+}
+
 pub struct Ground {
-    polys: Vec<Vec<P2>>,
+    /// Polygon i is pts[offs[i]..offs[i + 1]].
+    pts: Vec<P2>,
+    offs: Vec<u32>,
     /// Surface height per polygon (pavements KERB_H, bus platforms higher).
     heights: Vec<f32>,
-    grid: HashMap<(i32, i32), Vec<u32>>,
+    grid: Bins,
     ramps: Vec<Ramp>,
-    ramp_grid: HashMap<(i32, i32), Vec<u32>>,
+    ramp_grid: Bins,
 }
 
 impl Default for Ground {
     fn default() -> Ground {
-        Ground { polys: Vec::new(), heights: Vec::new(), grid: HashMap::new(), ramps: Vec::new(), ramp_grid: HashMap::new() }
+        Ground { pts: Vec::new(), offs: vec![0], heights: Vec::new(), grid: Bins::default(), ramps: Vec::new(), ramp_grid: Bins::default() }
     }
 }
 
 impl Ground {
+    fn poly(&self, i: usize) -> &[P2] {
+        &self.pts[self.offs[i] as usize..self.offs[i + 1] as usize]
+    }
+
+    fn push_poly(&mut self, pts: &[P2], h: f32) {
+        let id = self.heights.len() as u32;
+        let (lo, hi) = bbox(pts);
+        self.grid.insert_box(lo, hi, id);
+        self.pts.extend_from_slice(pts);
+        self.offs.push(self.pts.len() as u32);
+        self.heights.push(h);
+    }
+
     fn ramp_drop(&self, p: P2) -> f32 {
         let mut d = 0.0f32;
-        if let Some(list) = self.ramp_grid.get(&key(p)) {
-            for &i in list {
-                d = d.max(self.ramps[i as usize].drop(p));
-            }
+        for &i in self.ramp_grid.get(key(p)) {
+            d = d.max(self.ramps[i as usize].drop(p));
         }
         d
     }
@@ -113,14 +191,12 @@ impl Ground {
     /// Walking surface height at p (0 on carriageways, alleys and plazas).
     pub fn height(&self, p: P2) -> f32 {
         let mut best = 0.0f32;
-        if let Some(list) = self.grid.get(&key(p)) {
-            for &i in list {
-                if point_in_polygon(p, &self.polys[i as usize]) {
-                    let h = self.heights[i as usize];
-                    best = best.max(if h == KERB_H { KERB_H - self.ramp_drop(p) } else { h });
-                    if h != KERB_H {
-                        return h;
-                    }
+        for &i in self.grid.get(key(p)) {
+            if point_in_polygon(p, self.poly(i as usize)) {
+                let h = self.heights[i as usize];
+                best = best.max(if h == KERB_H { KERB_H - self.ramp_drop(p) } else { h });
+                if h != KERB_H {
+                    return h;
                 }
             }
         }
@@ -130,24 +206,58 @@ impl Ground {
     /// Extra raised surfaces (median bus platforms).
     pub fn add_platforms(&mut self, list: &[([P2; 4], f32)]) {
         for (q, h) in list {
-            let id = self.polys.len() as u32;
-            let (lo, hi) = bbox(q);
-            insert_box(&mut self.grid, lo, hi, id);
-            self.polys.push(q.to_vec());
-            self.heights.push(*h);
+            self.push_poly(q, *h);
         }
     }
 
+    /// Done building: only heights in [lo, hi] will be asked from now on. The shapes and ramps
+    /// nothing there touches are dropped (a cell's surface is built from whole roads, km long)
+    /// and the cell lists are packed. Heights in [lo, hi] are unchanged.
+    pub fn freeze(&mut self, lo: P2, hi: P2) {
+        let (k0, k1) = (key(lo), key(hi));
+        let mark = |bins: &Bins, n: usize| {
+            let mut keep = vec![false; n];
+            for z in k0.1..=k1.1 {
+                for x in k0.0..=k1.0 {
+                    for &i in bins.get((x, z)) {
+                        keep[i as usize] = true;
+                    }
+                }
+            }
+            let mut remap = vec![u32::MAX; n];
+            let mut next = 0;
+            for (i, k) in keep.iter().enumerate() {
+                if *k {
+                    remap[i] = next;
+                    next += 1;
+                }
+            }
+            remap
+        };
+        let remap = mark(&self.grid, self.heights.len());
+        let (mut pts, mut offs, mut heights) = (Vec::new(), vec![0u32], Vec::new());
+        for (i, &r) in remap.iter().enumerate() {
+            if r != u32::MAX {
+                pts.extend_from_slice(self.poly(i));
+                offs.push(pts.len() as u32);
+                heights.push(self.heights[i]);
+            }
+        }
+        self.grid = self.grid.pack(k0, k1, &remap);
+        (self.pts, self.offs, self.heights) = (pts, offs, heights);
+        let remap = mark(&self.ramp_grid, self.ramps.len());
+        let ramps: Vec<Ramp> = remap.iter().zip(self.ramps.iter()).filter(|(r, _)| **r != u32::MAX).map(|(_, rp)| *rp).collect();
+        self.ramp_grid = self.ramp_grid.pack(k0, k1, &remap);
+        self.ramps = ramps;
+    }
+
     pub fn pavement_cells(&self) -> usize {
-        self.polys.len()
+        self.heights.len()
     }
 
     /// Approximate heap bytes (statistics).
     pub fn bytes(&self) -> usize {
-        let v: usize = self.polys.iter().map(|p| p.capacity() * 8 + 24).sum();
-        let g: usize = self.grid.values().map(|l| l.capacity() * 4 + 40).sum();
-        let r: usize = self.ramp_grid.values().map(|l| l.capacity() * 4 + 40).sum();
-        v + g + r + self.heights.capacity() * 4 + self.ramps.capacity() * 32
+        self.pts.capacity() * 8 + self.offs.capacity() * 4 + self.grid.bytes() + self.ramp_grid.bytes() + self.heights.capacity() * 4 + self.ramps.capacity() * 32
     }
 }
 
@@ -231,7 +341,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf
         let ramp = Ramp { c: [c[0], c[1]], az: [sn, cs], ax: [cs, -sn], half_w: c[3] * 0.5, half_l: c[4] * 0.5 };
         let reach = ramp.half_w + 2.0 + ramp.half_l;
         let id = g.ramps.len() as u32;
-        insert_box(&mut g.ramp_grid, [c[0] - reach, c[1] - reach], [c[0] + reach, c[1] + reach], id);
+        g.ramp_grid.insert_box([c[0] - reach, c[1] - reach], [c[0] + reach, c[1] + reach], id);
         g.ramps.push(ramp);
     }
 
@@ -343,7 +453,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf
                     }
                 }
                 let mid = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5];
-                let ramp_near = g.ramp_grid.get(&key(mid)).map_or(false, |l| {
+                let ramp_near = Some(g.ramp_grid.get(key(mid))).map_or(false, |l| {
                     l.iter().any(|&i| {
                         let rp = &g.ramps[i as usize];
                         let reach = rp.half_w + 2.0 + rp.half_l + (hi[0] - lo[0]).max(hi[1] - lo[1]) * 0.5;
@@ -446,11 +556,7 @@ fn emit(rb: &mut RoadBuf, g: &mut Ground, poly: &[(P2, Edge)], eps: f32, sw: f32
     if area.abs() < 1e-4 {
         return;
     }
-    let id = g.polys.len() as u32;
-    let (lo, hi) = bbox(&pts);
-    insert_box(&mut g.grid, lo, hi, id);
-    g.polys.push(pts.clone());
-    g.heights.push(KERB_H);
+    g.push_poly(&pts, KERB_H);
     let top = |g: &Ground, p: P2| KERB_H + eps - g.ramp_drop(p);
     let base = (rb.pos.len() / 3) as u32;
     for &p in &pts {

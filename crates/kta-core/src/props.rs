@@ -1,14 +1,46 @@
 //! Seoul street kit: procedural props placed from the map with deterministic
 //! rules (building seed / road index), streamed as merged meshes per 128 m
-//! cell. Primitives are stored compactly (36 B each); geometry is only built
-//! for cells near the camera, into a reused scratch buffer.
+//! cell.
+//!
+//! The placement is run twice over (docs/implementation-plan.md 3.4.4 ⑤-1). Once at start for
+//! the whole map, keeping only what the game uses everywhere: collision footprints, parked cars,
+//! crossings, signals, lamps, tactile paving, overhead wire spans, and the alley clutter and
+//! crossing parasols (decided against everything placed before them, so they are kept as placed).
+//! Then again for one 128 m cell whenever the renderer asks for it, keeping only the primitives
+//! and model instances inside that cell: every building, road, tree and stop draws from its own
+//! random stream and asks the same map-wide index, so a cell comes out exactly as the whole-map
+//! placement would have it (`cells_match_the_whole_map_build`).
 
+use crate::cellgrid::CellGrid;
 use crate::data::{kind, road, MapData, ONEWAY};
 use crate::geom::{centroid, closest_on_segment, point_in_polygon, signed_area, P2};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use crate::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
 
 pub const CELL: f32 = 128.0;
+
+pub type Key = (i32, i32);
+
+fn key_of(x: f32, z: f32) -> Key {
+    ((x / CELL).floor() as i32, (z / CELL).floor() as i32)
+}
+
+/// A surveyed tree is looked at for the cells within this distance (a tree standing in a
+/// carriageway is moved to the kerb, at most a wide road's half width or two).
+const TREE_REACH: f32 = 64.0;
+/// Bus stops: their platform, shelter and pole stand within a few metres of the stop point.
+const STOP_REACH: f32 = 32.0;
+
+/// What a placement run keeps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Keep {
+    /// Everything, for the whole map (the reference the cell builds are checked against).
+    All,
+    /// The map-wide lists only (start of the game).
+    Global,
+    /// The primitives and model instances of one cell only.
+    Cell(Key),
+}
 
 #[derive(Clone, Copy)]
 pub struct Rng(u32);
@@ -39,7 +71,7 @@ pub const SHAPE_OCT: u8 = 2;
 pub const SHAPE_ICO: u8 = 3;
 
 /// One primitive: box/cylinder (origin at bottom center) or octahedron (center).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Prim {
     pub shape: u8,
     pub segs: u8,
@@ -199,31 +231,34 @@ fn emit(m: &mut PropMesh, pr: &Prim) {
     }
 }
 
-/// Uniform grid over 2D segments (roads or building walls) for proximity queries.
+/// Uniform grid over 2D boxes (road segments, building footprints) for proximity queries,
+/// stored sparsely (see `CellGrid`).
+#[derive(Default)]
 struct Grid {
     min: P2,
     cell: f32,
     w: i32,
     h: i32,
-    cells: Vec<Vec<u32>>,
+    cells: CellGrid,
 }
 
 impl Grid {
-    fn new(min: P2, max: P2, cell: f32) -> Grid {
+    /// `each` lists the box (lo, hi) of every id in id order (called twice).
+    fn new(min: P2, max: P2, cell: f32, each: &dyn Fn(&mut dyn FnMut(P2, P2, u32))) -> Grid {
         let w = (((max[0] - min[0]) / cell).ceil() as i32).max(1) + 1;
         let h = (((max[1] - min[1]) / cell).ceil() as i32).max(1) + 1;
-        Grid { min, cell, w, h, cells: vec![Vec::new(); (w * h) as usize] }
-    }
-    fn insert_box(&mut self, lo: P2, hi: P2, id: u32) {
-        let x0 = ((lo[0] - self.min[0]) / self.cell).floor().max(0.0) as i32;
-        let x1 = (((hi[0] - self.min[0]) / self.cell).floor() as i32).min(self.w - 1);
-        let z0 = ((lo[1] - self.min[1]) / self.cell).floor().max(0.0) as i32;
-        let z1 = (((hi[1] - self.min[1]) / self.cell).floor() as i32).min(self.h - 1);
-        for z in z0..=z1 {
-            for x in x0..=x1 {
-                self.cells[(z * self.w + x) as usize].push(id);
-            }
-        }
+        let cells = CellGrid::build(w as usize, h as usize, &|f| {
+            each(&mut |lo, hi, id| {
+                let x0 = ((lo[0] - min[0]) / cell).floor().max(0.0) as i32;
+                let x1 = (((hi[0] - min[0]) / cell).floor() as i32).min(w - 1);
+                let z0 = ((lo[1] - min[1]) / cell).floor().max(0.0) as i32;
+                let z1 = (((hi[1] - min[1]) / cell).floor() as i32).min(h - 1);
+                if x0 <= x1 && z0 <= z1 {
+                    f([x0 as usize, x1 as usize, z0 as usize, z1 as usize], id);
+                }
+            })
+        });
+        Grid { min, cell, w, h, cells }
     }
     fn near(&self, p: P2, out: &mut Vec<u32>) {
         out.clear();
@@ -234,13 +269,32 @@ impl Grid {
                 if x < 0 || z < 0 || x >= self.w || z >= self.h {
                     continue;
                 }
-                for &id in &self.cells[(z * self.w + x) as usize] {
+                for &id in self.cells.get(x as i64, z as i64) {
                     if !out.contains(&id) {
                         out.push(id);
                     }
                 }
             }
         }
+    }
+    /// Ids in the cells over [lo, hi] (sorted, once each).
+    fn ids_in(&self, lo: P2, hi: P2) -> Vec<u32> {
+        let mut v = Vec::new();
+        let x0 = ((lo[0] - self.min[0]) / self.cell).floor() as i64;
+        let x1 = ((hi[0] - self.min[0]) / self.cell).floor() as i64;
+        let z0 = ((lo[1] - self.min[1]) / self.cell).floor() as i64;
+        let z1 = ((hi[1] - self.min[1]) / self.cell).floor() as i64;
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                v.extend_from_slice(self.cells.get(x, z));
+            }
+        }
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+    fn bytes(&self) -> usize {
+        self.cells.bytes()
     }
 }
 
@@ -340,26 +394,35 @@ fn pick_car(rng: &mut Rng, main: bool) -> u8 {
 
 /// Points hashed into square cells: "is any point within r of p" without a pass over all of
 /// them (junctions, signal and crossing nodes: tens of thousands on the whole map).
+#[derive(Default)]
 struct PtGrid {
     cell: f32,
-    map: HashMap<(i32, i32), Vec<P2>>,
+    /// Cell -> range of `pts`.
+    map: HashMap<(i32, i32), (u32, u32)>,
+    pts: Vec<P2>,
 }
 
 impl PtGrid {
     fn new(cell: f32, pts: &[P2]) -> PtGrid {
-        let mut map: HashMap<(i32, i32), Vec<P2>> = HashMap::new();
-        for p in pts {
-            map.entry(((p[0] / cell).floor() as i32, (p[1] / cell).floor() as i32)).or_default().push(*p);
+        let key = |p: &P2| ((p[0] / cell).floor() as i32, (p[1] / cell).floor() as i32);
+        let mut order: Vec<u32> = (0..pts.len() as u32).collect();
+        order.sort_by_key(|&i| key(&pts[i as usize]));
+        let mut g = PtGrid { cell, map: HashMap::new(), pts: Vec::with_capacity(pts.len()) };
+        for i in order {
+            let p = pts[i as usize];
+            let n = g.pts.len() as u32;
+            g.map.entry(key(&p)).or_insert((n, n)).1 = n + 1;
+            g.pts.push(p);
         }
-        PtGrid { cell, map }
+        g
     }
     fn any_within(&self, p: P2, r: f32) -> bool {
         let (x0, x1) = (((p[0] - r) / self.cell).floor() as i32, ((p[0] + r) / self.cell).floor() as i32);
         let (z0, z1) = (((p[1] - r) / self.cell).floor() as i32, ((p[1] + r) / self.cell).floor() as i32);
         for cx in x0..=x1 {
             for cz in z0..=z1 {
-                if let Some(v) = self.map.get(&(cx, cz)) {
-                    if v.iter().any(|q| crate::geom::dist2(*q, p) < r * r) {
+                if let Some(&(a, b)) = self.map.get(&(cx, cz)) {
+                    if self.pts[a as usize..b as usize].iter().any(|q| crate::geom::dist2(*q, p) < r * r) {
                         return true;
                     }
                 }
@@ -367,19 +430,150 @@ impl PtGrid {
         }
         false
     }
+    fn bytes(&self) -> usize {
+        self.pts.len() * 8 + self.map.capacity() * 17
+    }
+}
+
+/// Junctions: road vertices shared by 2+ roads (0.5 m grid), in a fixed order (HashMap order is
+/// random per run): point, its (road, vertex) list, the roads through it. Also the vertex map.
+type Junctions = (HashMap<(i32, i32), Vec<(usize, usize)>>, Vec<(P2, Vec<(usize, usize)>, Vec<usize>)>);
+
+fn junctions(m: &MapData) -> Junctions {
+    let mut verts: HashMap<(i32, i32), Vec<(usize, usize)>> = HashMap::new();
+    for (ri, r) in m.roads.iter().enumerate() {
+        for (vi, p) in r.pts.iter().enumerate() {
+            verts.entry(((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32)).or_default().push((ri, vi));
+        }
+    }
+    let mut jlist: Vec<(P2, Vec<(usize, usize)>, Vec<usize>)> = Vec::new();
+    let mut keys: Vec<&(i32, i32)> = verts.keys().collect();
+    keys.sort();
+    for key in keys {
+        let list = &verts[key];
+        let mut roads: Vec<usize> = list.iter().map(|x| x.0).collect();
+        roads.sort();
+        roads.dedup();
+        if roads.len() < 2 {
+            continue;
+        }
+        jlist.push(([key.0 as f32 * 0.5, key.1 as f32 * 0.5], list.clone(), roads));
+    }
+    (verts, jlist)
+}
+
+/// One road segment for the proximity queries: ends, half width, kind, road index.
+#[derive(Clone, Copy)]
+struct RoadSeg {
+    a: P2,
+    b: P2,
+    half: f32,
+    kind: u8,
+    road: u32,
+}
+
+/// The map-wide index the placement asks (nearest road, inside a building, nearest wall,
+/// junctions): built once and kept, so a cell placed later sees the same answers.
+#[derive(Default)]
+pub struct PropIndex {
+    road_grid: Grid,
+    road_segs: Vec<RoadSeg>,
+    bld_grid: Grid,
+    junctions: PtGrid,
+}
+
+impl PropIndex {
+    pub fn new(m: &MapData) -> PropIndex {
+        let mut mn = [f32::MAX, f32::MAX];
+        let mut mx = [f32::MIN, f32::MIN];
+        for b in &m.buildings {
+            for p in &b.pts {
+                mn = [mn[0].min(p[0]), mn[1].min(p[1])];
+                mx = [mx[0].max(p[0]), mx[1].max(p[1])];
+            }
+        }
+        for r in &m.roads {
+            for p in &r.pts {
+                mn = [mn[0].min(p[0]), mn[1].min(p[1])];
+                mx = [mx[0].max(p[0]), mx[1].max(p[1])];
+            }
+        }
+        if mn[0] > mx[0] {
+            mn = [0.0, 0.0];
+            mx = [1.0, 1.0];
+        }
+        let mut road_segs = Vec::new();
+        for (ri, r) in m.roads.iter().enumerate() {
+            for s in r.pts.windows(2) {
+                road_segs.push(RoadSeg { a: s[0], b: s[1], half: r.width * 0.5, kind: r.kind, road: ri as u32 });
+            }
+        }
+        road_segs.shrink_to_fit();
+        let road_grid = Grid::new(mn, mx, 24.0, &|f| {
+            for (id, s) in road_segs.iter().enumerate() {
+                let pad = s.half + 6.0;
+                f([s.a[0].min(s.b[0]) - pad, s.a[1].min(s.b[1]) - pad], [s.a[0].max(s.b[0]) + pad, s.a[1].max(s.b[1]) + pad], id as u32);
+            }
+        });
+        let bld_grid = Grid::new(mn, mx, 24.0, &|f| {
+            for (i, b) in m.buildings.iter().enumerate() {
+                let (lo, hi) = bbox(&b.pts);
+                f([lo[0] - 2.0, lo[1] - 2.0], [hi[0] + 2.0, hi[1] + 2.0], i as u32);
+            }
+        });
+        let (_, jlist) = junctions(m);
+        let pts: Vec<P2> = jlist.iter().map(|j| j.0).collect();
+        PropIndex { road_grid, road_segs, bld_grid, junctions: PtGrid::new(32.0, &pts) }
+    }
+
+    /// Approximate bytes held.
+    pub fn bytes(&self) -> usize {
+        self.road_grid.bytes() + self.bld_grid.bytes() + self.road_segs.capacity() * std::mem::size_of::<RoadSeg>() + self.junctions.bytes()
+    }
+}
+
+fn bbox(pts: &[P2]) -> (P2, P2) {
+    let mut lo = [f32::MAX, f32::MAX];
+    let mut hi = [f32::MIN, f32::MIN];
+    for p in pts {
+        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+        hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+    }
+    (lo, hi)
+}
+
+/// The primitives and model instances of one prop cell, raised onto the walking surface.
+#[derive(Default)]
+pub struct PropCell {
+    pub key: Key,
+    pub prims: Vec<Prim>,
+    /// model, x, y, z, yaw, sx, sy, sz
+    pub insts: Vec<[f32; 8]>,
 }
 
 pub struct Props {
-    cells: HashMap<(i32, i32), Vec<Prim>>,
+    keep: Keep,
+    cells: HashMap<Key, Vec<Prim>>,
     /// Model instances per cell: model, x, y, z, yaw, sx, sy, sz.
-    insts: HashMap<(i32, i32), Vec<[f32; 8]>>,
+    insts: HashMap<Key, Vec<[f32; 8]>>,
+    /// Instances decided once for the whole map, per cell, not yet raised onto the walking
+    /// surface: the alley clutter (it keeps clear of everything placed before it in map order, so
+    /// a cell cannot redo it alone) and the crossing parasols (they need the walking surface).
+    fixed: HashMap<Key, Vec<[f32; 8]>>,
+    /// Cells something may stand in (a map-wide run does not place the building props, so every
+    /// cell a building reaches into is listed).
+    listed: HashSet<Key>,
+    /// The index the placement asks, kept for the cell builds.
+    ix: PropIndex,
     /// Solid footprints (corner quads) for the collision grid: parked cars,
     /// street cabinets.
     pub obstacles: Vec<([P2; 4], f32)>,
     /// Footprints of the alley clutter (K_* records) with their density rank: solid only where a
     /// quality tier draws them (`kit_density`).
     pub kit_obstacles: Vec<([P2; 4], f32, f32)>,
-    pub wires: Vec<f32>,
+    /// Overhead wire spans: ax, ay, az, bx, by, bz, sag, segments (a catenary of straight
+    /// pieces). The client takes them once (`take_wire_spans`) and draws them as lines.
+    pub wire_spans: Vec<f32>,
     /// Parked vehicles: x, z, yaw, type (see CAR_HALF), paint seed.
     pub parked: Vec<f32>,
     /// x, z, yaw, width, length
@@ -399,25 +593,26 @@ pub struct Props {
     pub signal_heads: Vec<f32>,
     /// Stop lines: x, z, yaw (along the road, away from the junction), width.
     pub stop_lines: Vec<f32>,
+    /// Walking-surface height under each signal head (set by `finish`).
+    pub signal_y: Vec<f32>,
     pub scratch: PropMesh,
+    /// Primitives in the cells built so far (statistics).
     pub prim_count: usize,
 }
 
 struct Ctx<'a> {
     m: &'a MapData,
-    road_grid: Grid,
-    road_segs: Vec<(P2, P2, f32, u8)>,
-    bld_grid: Grid,
+    ix: &'a PropIndex,
     tmp: Vec<u32>,
 }
 
 impl<'a> Ctx<'a> {
     /// Nearest road (distance beyond its edge, kind) within `r` of p.
     fn road_near(&mut self, p: P2, r: f32) -> Option<(f32, u8)> {
-        self.road_grid.near(p, &mut self.tmp);
+        self.ix.road_grid.near(p, &mut self.tmp);
         let mut best: Option<(f32, u8)> = None;
         for &i in &self.tmp {
-            let (a, b, half, k) = self.road_segs[i as usize];
+            let RoadSeg { a, b, half, kind: k, .. } = self.ix.road_segs[i as usize];
             let (c, _) = closest_on_segment(p, a, b);
             let d = crate::geom::dist2(p, c).sqrt() - half;
             if d < r && best.map_or(true, |bb| d < bb.0) {
@@ -429,10 +624,10 @@ impl<'a> Ctx<'a> {
     /// If p lies on a carriageway (or within `margin` of its edge), the point
     /// pushed out to `margin` beyond the edge, with that road's kind.
     fn out_of_carriageway(&mut self, p: P2, margin: f32) -> Option<(P2, u8)> {
-        self.road_grid.near(p, &mut self.tmp);
+        self.ix.road_grid.near(p, &mut self.tmp);
         let mut best: Option<(f32, P2, u8)> = None;
         for &i in &self.tmp {
-            let (a, b, half, k) = self.road_segs[i as usize];
+            let RoadSeg { a, b, half, kind: k, .. } = self.ix.road_segs[i as usize];
             if matches!(k & !ONEWAY, road::FOOTWAY | road::PEDESTRIAN) {
                 continue;
             }
@@ -455,10 +650,10 @@ impl<'a> Ctx<'a> {
     }
     /// Direction of the nearest road segment.
     fn road_dir(&mut self, p: P2) -> Option<P2> {
-        self.road_grid.near(p, &mut self.tmp);
+        self.ix.road_grid.near(p, &mut self.tmp);
         let mut best: Option<(f32, P2)> = None;
         for &i in &self.tmp {
-            let (a, b, _, _) = self.road_segs[i as usize];
+            let RoadSeg { a, b, .. } = self.ix.road_segs[i as usize];
             let (c, _) = closest_on_segment(p, a, b);
             let d = crate::geom::dist2(p, c);
             if best.map_or(true, |bb| d < bb.0) {
@@ -469,7 +664,7 @@ impl<'a> Ctx<'a> {
         best.map(|b| b.1)
     }
     fn in_building(&mut self, p: P2, margin: f32) -> bool {
-        self.bld_grid.near(p, &mut self.tmp);
+        self.ix.bld_grid.near(p, &mut self.tmp);
         for &i in &self.tmp {
             let b = &self.m.buildings[i as usize];
             if point_in_polygon(p, &b.pts) {
@@ -489,7 +684,7 @@ impl<'a> Ctx<'a> {
     }
     /// Nearest building wall point within r: (point, outward normal).
     fn wall_near(&mut self, p: P2, r: f32) -> Option<(P2, P2)> {
-        self.bld_grid.near(p, &mut self.tmp);
+        self.ix.bld_grid.near(p, &mut self.tmp);
         let mut best: Option<(f32, P2, P2)> = None;
         for &i in &self.tmp {
             let b = &self.m.buildings[i as usize];
@@ -509,62 +704,84 @@ impl<'a> Ctx<'a> {
     }
 }
 
+/// The listed indices, or all of 0..n.
+fn pick(only: Option<&[u32]>, n: usize) -> Vec<u32> {
+    only.map_or_else(|| (0..n as u32).collect(), |v| v.to_vec())
+}
+
 fn yaw_of(n: P2) -> f32 {
     n[0].atan2(n[1])
 }
 
-fn make_ctx(m: &MapData) -> Ctx<'_> {
-    let mut mn = [f32::MAX, f32::MAX];
-    let mut mx = [f32::MIN, f32::MIN];
-    for b in &m.buildings {
-        for p in &b.pts {
-            mn = [mn[0].min(p[0]), mn[1].min(p[1])];
-            mx = [mx[0].max(p[0]), mx[1].max(p[1])];
+/// Subway entrances by 32 m cell (an opening and its pad span less than a cell): "does q stand in
+/// a stair opening or on its parapets (plus pad)" without a pass over every entrance.
+struct EntCells(HashMap<(i32, i32), Vec<(P2, f32)>>);
+
+impl EntCells {
+    fn new(m: &MapData) -> EntCells {
+        let mut ent_cells: HashMap<(i32, i32), Vec<(P2, f32)>> = HashMap::new();
+        for e in &m.entrances {
+            let c = [e.x, e.z];
+            let k = ((c[0] / 32.0).floor() as i32, (c[1] / 32.0).floor() as i32);
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    ent_cells.entry((k.0 + dx, k.1 + dz)).or_default().push((c, e.yaw));
+                }
+            }
+        }
+        EntCells(ent_cells)
+    }
+    fn hit(&self, q: P2, pad: f32) -> bool {
+        self.0.get(&((q[0] / 32.0).floor() as i32, (q[1] / 32.0).floor() as i32)).map_or(false, |v| {
+            v.iter().any(|(c, yaw)| {
+                let (sn, cs) = yaw.sin_cos();
+                let d = [q[0] - c[0], q[1] - c[1]];
+                let lx = d[0] * cs - d[1] * sn;
+                let lz = d[0] * sn + d[1] * cs;
+                lx.abs() < ENT_HALF_W + ENT_WALL + pad && lz.abs() < ENT_OPEN_LEN * 0.5 + ENT_WALL + pad
+            })
+        })
+    }
+    fn prims(&self, v: &mut Vec<Prim>) {
+        if !self.0.is_empty() {
+            v.retain(|pr| !self.hit([pr.pos[0], pr.pos[2]], 0.5));
         }
     }
-    for r in &m.roads {
-        for p in &r.pts {
-            mn = [mn[0].min(p[0]), mn[1].min(p[1])];
-            mx = [mx[0].max(p[0]), mx[1].max(p[1])];
+    fn insts(&self, v: &mut Vec<[f32; 8]>) {
+        if !self.0.is_empty() {
+            v.retain(|i| !self.hit([i[1], i[3]], 0.9));
         }
     }
-    if mn[0] > mx[0] {
-        mn = [0.0, 0.0];
-        mx = [1.0, 1.0];
-    }
-    let mut road_grid = Grid::new(mn, mx, 24.0);
-    let mut road_segs = Vec::new();
-    for r in &m.roads {
-        for s in r.pts.windows(2) {
-            let id = road_segs.len() as u32;
-            road_segs.push((s[0], s[1], r.width * 0.5, r.kind));
-            let pad = r.width * 0.5 + 6.0;
-            road_grid.insert_box(
-                [s[0][0].min(s[1][0]) - pad, s[0][1].min(s[1][1]) - pad],
-                [s[0][0].max(s[1][0]) + pad, s[0][1].max(s[1][1]) + pad],
-                id,
-            );
+}
+
+/// Raise what stands on the ground onto the walking surface (raised pavements, ramps, platforms).
+fn lift_prims(v: &mut [Prim], g: &dyn Fn(P2) -> f32) {
+    for pr in v {
+        if pr.pos[1] < 0.35 && pr.shape != SHAPE_OCT && pr.shape != SHAPE_ICO {
+            pr.pos[1] += g([pr.pos[0], pr.pos[2]]);
         }
     }
-    let mut bld_grid = Grid::new(mn, mx, 24.0);
-    for (i, b) in m.buildings.iter().enumerate() {
-        let mut lo = [f32::MAX, f32::MAX];
-        let mut hi = [f32::MIN, f32::MIN];
-        for p in &b.pts {
-            lo = [lo[0].min(p[0]), lo[1].min(p[1])];
-            hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+}
+
+fn lift_insts(v: &mut [[f32; 8]], g: &dyn Fn(P2) -> f32) {
+    for it in v {
+        // Manholes sit in the carriageway; everything else follows the ground.
+        if it[2] < 0.35 && it[0] as u8 != M_MANHOLE {
+            it[2] += g([it[1], it[3]]);
         }
-        bld_grid.insert_box([lo[0] - 2.0, lo[1] - 2.0], [hi[0] + 2.0, hi[1] + 2.0], i as u32);
     }
-    Ctx { m, road_grid, road_segs, bld_grid, tmp: Vec::new() }
 }
 
 impl Props {
-    pub fn new(m: &MapData) -> Props {
-        let mut ctx = make_ctx(m);
-        let mut p = Props {
+    fn empty(keep: Keep) -> Props {
+        Props {
+            keep,
             cells: HashMap::new(),
-            wires: Vec::new(),
+            insts: HashMap::new(),
+            fixed: HashMap::new(),
+            listed: HashSet::new(),
+            ix: PropIndex::default(),
+            wire_spans: Vec::new(),
             crosswalks: Vec::new(),
             lamps: Vec::new(),
             tactile: Vec::new(),
@@ -573,50 +790,68 @@ impl Props {
             signal_points: Vec::new(),
             signal_heads: Vec::new(),
             stop_lines: Vec::new(),
+            signal_y: Vec::new(),
             scratch: PropMesh::default(),
             prim_count: 0,
-            insts: HashMap::new(),
             obstacles: Vec::new(),
             kit_obstacles: Vec::new(),
             parked: Vec::new(),
-        };
-        p.place_buildings(&mut ctx);
-        p.place_streets(&mut ctx);
-        p.place_trees(&mut ctx);
-        p.place_stops(&mut ctx);
-        p.place_clutter(&mut ctx);
-        // Subway entrances: nothing may stand in a stair opening or on its parapets.
-        let ents: Vec<(P2, f32)> = m.entrances.iter().map(|e| ([e.x, e.z], e.yaw)).collect();
-        // Entrances by 32 m cell (an opening and its pad span less than a cell): each prim only
-        // looks at the few around it, not at every entrance of the map.
-        let mut ent_cells: HashMap<(i32, i32), Vec<(P2, f32)>> = HashMap::new();
-        for &(c, yaw) in &ents {
-            let k = ((c[0] / 32.0).floor() as i32, (c[1] / 32.0).floor() as i32);
-            for dx in -1..=1 {
-                for dz in -1..=1 {
-                    ent_cells.entry((k.0 + dx, k.1 + dz)).or_default().push((c, yaw));
+        }
+    }
+
+    /// The map-wide placement (start of the game): collision footprints, parked cars, crossings,
+    /// signals, lamps, wires, clutter. The building props are left to the cell builds. Call
+    /// `finish` once the walking surface can be asked.
+    pub fn new(m: &MapData) -> Props {
+        Props::run(m, Keep::Global)
+    }
+
+    /// Everything for the whole map, kept per cell as the game held it before the cell builds
+    /// (the reference for the tests and the native checks). Call `finish` after it too.
+    pub fn whole(m: &MapData) -> Props {
+        Props::run(m, Keep::All)
+    }
+
+    fn run(m: &MapData, keep: Keep) -> Props {
+        let ix = PropIndex::new(m);
+        let mut p = Props::empty(keep);
+        {
+            let mut ctx = Ctx { m, ix: &ix, tmp: Vec::new() };
+            if keep == Keep::All {
+                p.place_buildings(&mut ctx, None);
+            }
+            p.place_streets(&mut ctx, None);
+            p.place_trees(&mut ctx, None);
+            p.place_stops(&mut ctx, None);
+            p.place_clutter(&mut ctx);
+        }
+        if keep == Keep::Global {
+            // The building props come with the cells: list every cell a building reaches into.
+            for b in &m.buildings {
+                if b.pts.len() < 3 {
+                    continue;
+                }
+                let (lo, hi) = bbox(&b.pts);
+                let (k0, k1) = (key_of(lo[0] - 2.0, lo[1] - 2.0), key_of(hi[0] + 2.0, hi[1] + 2.0));
+                for cz in k0.1..=k1.1 {
+                    for cx in k0.0..=k1.0 {
+                        p.listed.insert((cx, cz));
+                    }
                 }
             }
         }
-        let in_ent = |q: P2, pad: f32| {
-            ent_cells.get(&((q[0] / 32.0).floor() as i32, (q[1] / 32.0).floor() as i32)).map_or(false, |v| v.iter().any(|(c, yaw)| {
-                let (sn, cs) = yaw.sin_cos();
-                let d = [q[0] - c[0], q[1] - c[1]];
-                let lx = d[0] * cs - d[1] * sn;
-                let lz = d[0] * sn + d[1] * cs;
-                lx.abs() < ENT_HALF_W + ENT_WALL + pad && lz.abs() < ENT_OPEN_LEN * 0.5 + ENT_WALL + pad
-            }))
-        };
-        if !ents.is_empty() {
+        // Subway entrances: nothing may stand in a stair opening or on its parapets.
+        let ents = EntCells::new(m);
+        if !ents.0.is_empty() {
             for v in p.cells.values_mut() {
-                v.retain(|pr| !in_ent([pr.pos[0], pr.pos[2]], 0.5));
+                ents.prims(v);
             }
-            for v in p.insts.values_mut() {
-                v.retain(|i| !in_ent([i[1], i[3]], 0.9));
+            for v in p.insts.values_mut().chain(p.fixed.values_mut()) {
+                ents.insts(v);
             }
-            p.obstacles.retain(|(q, _)| !in_ent([(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5], 0.8));
-            p.kit_obstacles.retain(|(q, _, _)| !in_ent([(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5], 0.8));
-            let parked: Vec<f32> = p.parked.chunks(5).filter(|c| !in_ent([c[0], c[1]], 1.6)).flatten().copied().collect();
+            p.obstacles.retain(|(q, _)| !ents.hit([(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5], 0.8));
+            p.kit_obstacles.retain(|(q, _, _)| !ents.hit([(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5], 0.8));
+            let parked: Vec<f32> = p.parked.chunks(5).filter(|c| !ents.hit([c[0], c[1]], 1.6)).flatten().copied().collect();
             p.parked = parked;
         }
         // Parapet walls on both sides and across the portal end; the open end leads down.
@@ -632,22 +867,112 @@ impl Props {
             let o = hz + ENT_WALL * 0.5;
             p.obstacle([e.x + az[0] * o, e.z + az[1] * o], e.yaw, ENT_HALF_W + ENT_WALL, ENT_WALL * 0.5, ENT_PARAPET);
         }
-        p.prim_count = p.cells.values().map(|v| v.len()).sum();
+        p.ix = ix;
+        p.shrink();
         p
     }
 
+    fn shrink(&mut self) {
+        self.obstacles.shrink_to_fit();
+        self.kit_obstacles.shrink_to_fit();
+        self.wire_spans.shrink_to_fit();
+        self.parked.shrink_to_fit();
+        self.crosswalks.shrink_to_fit();
+        self.lamps.shrink_to_fit();
+        self.tactile.shrink_to_fit();
+        self.platforms.shrink_to_fit();
+        for v in self.fixed.values_mut() {
+            v.shrink_to_fit();
+        }
+        self.fixed.shrink_to_fit();
+        self.listed.shrink_to_fit();
+    }
+
+    /// Place prop cell `k` alone: the buildings, roads, trees and stops that reach into it are run
+    /// again (each from its own random stream, against the kept index) and only what stands in
+    /// the cell is kept; the map-wide clutter of the cell joins it, and the lot is raised onto the
+    /// walking surface `g`.
+    pub fn cell(&self, m: &MapData, k: Key, g: &dyn Fn(P2) -> f32) -> PropCell {
+        let lo = [k.0 as f32 * CELL, k.1 as f32 * CELL];
+        let hi = [lo[0] + CELL, lo[1] + CELL];
+        let mut p = Props::empty(Keep::Cell(k));
+        let mut ctx = Ctx { m, ix: &self.ix, tmp: Vec::new() };
+        // Building props stand within 2 m of the footprint (the index boxes carry that pad).
+        let blds = self.ix.bld_grid.ids_in(lo, hi);
+        p.place_buildings(&mut ctx, Some(&blds));
+        // Road props stand within the road's half width + 4 m (the index boxes carry + 6 m).
+        let mut roads: Vec<u32> = self.ix.road_grid.ids_in(lo, hi).into_iter().map(|s| self.ix.road_segs[s as usize].road).collect();
+        roads.sort_unstable();
+        roads.dedup();
+        p.place_streets(&mut ctx, Some(&roads));
+        let near = |x: f32, z: f32, r: f32| x > lo[0] - r && x < hi[0] + r && z > lo[1] - r && z < hi[1] + r;
+        let trees: Vec<u32> = m.trees.iter().enumerate().filter(|(_, t)| near(t.x, t.z, TREE_REACH)).map(|(i, _)| i as u32).collect();
+        p.place_trees(&mut ctx, Some(&trees));
+        let stops: Vec<u32> = m.stops.iter().enumerate().filter(|(_, s)| near(s.x, s.z, STOP_REACH)).map(|(i, _)| i as u32).collect();
+        p.place_stops(&mut ctx, Some(&stops));
+        let mut prims = p.cells.remove(&k).unwrap_or_default();
+        let mut insts = p.insts.remove(&k).unwrap_or_default();
+        let ents = EntCells::new(m);
+        ents.prims(&mut prims);
+        ents.insts(&mut insts);
+        if let Some(f) = self.fixed.get(&k) {
+            insts.extend_from_slice(f);
+        }
+        lift_prims(&mut prims, g);
+        lift_insts(&mut insts, g);
+        PropCell { key: k, prims, insts }
+    }
+
+    /// A whole-map run's cell `k` (Keep::All), raised onto `g` the way `cell` raises it.
+    pub fn whole_cell(&self, k: Key, g: &dyn Fn(P2) -> f32) -> PropCell {
+        let mut prims = self.cells.get(&k).cloned().unwrap_or_default();
+        let mut insts = self.insts.get(&k).cloned().unwrap_or_default();
+        if let Some(f) = self.fixed.get(&k) {
+            insts.extend_from_slice(f);
+        }
+        lift_prims(&mut prims, g);
+        lift_insts(&mut insts, g);
+        PropCell { key: k, prims, insts }
+    }
+
+    fn global(&self) -> bool {
+        !matches!(self.keep, Keep::Cell(_))
+    }
+
     fn add(&mut self, pr: Prim) {
-        let key = ((pr.pos[0] / CELL).floor() as i32, (pr.pos[2] / CELL).floor() as i32);
-        self.cells.entry(key).or_default().push(pr);
+        let key = key_of(pr.pos[0], pr.pos[2]);
+        match self.keep {
+            Keep::Global => {
+                self.listed.insert(key);
+            }
+            Keep::Cell(c) if c != key => {}
+            _ => self.cells.entry(key).or_default().push(pr),
+        }
     }
 
     fn inst(&mut self, model: u8, pos: [f32; 3], yaw: f32, scale: [f32; 3]) {
-        let key = ((pos[0] / CELL).floor() as i32, (pos[2] / CELL).floor() as i32);
-        self.insts.entry(key).or_default().push([model as f32, pos[0], pos[1], pos[2], yaw, scale[0], scale[1], scale[2]]);
+        let key = key_of(pos[0], pos[2]);
+        match self.keep {
+            Keep::Global => {
+                self.listed.insert(key);
+            }
+            Keep::Cell(c) if c != key => {}
+            _ => self.insts.entry(key).or_default().push([model as f32, pos[0], pos[1], pos[2], yaw, scale[0], scale[1], scale[2]]),
+        }
+    }
+
+    /// An instance decided by the map-wide run (see `fixed`).
+    fn fixed_inst(&mut self, model: u8, pos: [f32; 3], yaw: f32, scale: [f32; 3]) {
+        let key = key_of(pos[0], pos[2]);
+        self.listed.insert(key);
+        self.fixed.entry(key).or_default().push([model as f32, pos[0], pos[1], pos[2], yaw, scale[0], scale[1], scale[2]]);
     }
 
     /// Box footprint centred on c, rotated by yaw (local x = width, z = depth).
     fn obstacle(&mut self, c: P2, yaw: f32, hx: f32, hz: f32, height: f32) {
+        if !self.global() {
+            return;
+        }
         let (sn, cs) = yaw.sin_cos();
         let ax = [cs, -sn];
         let az = [sn, cs];
@@ -655,11 +980,16 @@ impl Props {
         self.obstacles.push(([corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)], height));
     }
 
-    /// Model instances of one cell, flattened (8 floats each).
-    pub fn cell_instances(&self, cx: i32, cz: i32) -> Vec<f32> {
-        self.insts.get(&(cx, cz)).map(|v| v.iter().flatten().copied().collect()).unwrap_or_default()
+    /// Approximate bytes held by the map-wide lists and the index.
+    pub fn bytes(&self) -> usize {
+        let fixed: usize = self.fixed.values().map(|v| v.capacity() * 32 + 32).sum();
+        self.ix.bytes()
+            + fixed
+            + self.listed.capacity() * 9
+            + self.obstacles.capacity() * 36
+            + self.kit_obstacles.capacity() * 40
+            + (self.wire_spans.capacity() + self.parked.capacity() + self.crosswalks.capacity() + self.lamps.capacity() + self.tactile.capacity()) * 4
     }
-
     fn bx(&mut self, pos: [f32; 3], yaw: f32, size: [f32; 3], color: [u8; 4]) {
         self.add(Prim { shape: SHAPE_BOX, segs: 0, color, pos, yaw, pitch: 0.0, size });
     }
@@ -670,9 +1000,12 @@ impl Props {
         self.add(Prim { shape: SHAPE_ICO, segs: 0, color, pos, yaw, pitch: 0.0, size });
     }
 
-    fn place_buildings(&mut self, ctx: &mut Ctx) {
+    /// Wall and roof props of the buildings (all, or the listed ones in index order).
+    fn place_buildings(&mut self, ctx: &mut Ctx, only: Option<&[u32]>) {
         let m = ctx.m;
-        for (bi, b) in m.buildings.iter().enumerate() {
+        for bi in pick(only, m.buildings.len()) {
+            let bi = bi as usize;
+            let b = &m.buildings[bi];
             let n = b.pts.len();
             if n < 3 {
                 continue;
@@ -967,30 +1300,23 @@ impl Props {
         }
     }
 
-    fn place_streets(&mut self, ctx: &mut Ctx) {
+    /// Street props: junction signals and crossings (map-wide runs only; they put nothing in the
+    /// cells), then each road's furniture (all roads, or the listed ones in index order).
+    fn place_streets(&mut self, ctx: &mut Ctx, only: Option<&[u32]>) {
+        if self.global() {
+            self.place_junctions(ctx);
+        }
         let m = ctx.m;
-        // Junctions: road vertices shared by 2+ roads (0.5 m grid).
-        let mut verts: HashMap<(i32, i32), Vec<(usize, usize)>> = HashMap::new();
-        for (ri, r) in m.roads.iter().enumerate() {
-            for (vi, p) in r.pts.iter().enumerate() {
-                verts.entry(((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32)).or_default().push((ri, vi));
-            }
+        for ri in pick(only, m.roads.len()) {
+            self.place_road(ctx, ri as usize);
         }
-        // Junction points in a fixed order (HashMap order is random per run).
-        let mut jlist: Vec<(P2, Vec<(usize, usize)>, Vec<usize>)> = Vec::new();
-        let mut keys: Vec<&(i32, i32)> = verts.keys().collect();
-        keys.sort();
-        for key in keys {
-            let list = &verts[key];
-            let mut roads: Vec<usize> = list.iter().map(|x| x.0).collect();
-            roads.sort();
-            roads.dedup();
-            if roads.len() < 2 {
-                continue;
-            }
-            jlist.push(([key.0 as f32 * 0.5, key.1 as f32 * 0.5], list.clone(), roads));
-        }
-        let junction_pts: Vec<P2> = jlist.iter().map(|j| j.0).collect();
+    }
+
+    /// Signalised junctions (sites, points, heads, stop lines, the poles' footprints) and the
+    /// crossings.
+    fn place_junctions(&mut self, ctx: &mut Ctx) {
+        let m = ctx.m;
+        let (verts, jlist) = junctions(m);
         // Signalised junctions: an OSM signal node within 30 m and a main road
         // through it. Points of one crossing (dual carriageways give several)
         // are grouped into a site that runs one signal cycle.
@@ -1160,10 +1486,17 @@ impl Props {
                 }
             }
         }
-        let junction_grid = PtGrid::new(32.0, &junction_pts);
-        let near_junction = |p: P2, r: f32| junction_grid.any_within(p, r);
+    }
 
-        for (ri, r) in m.roads.iter().enumerate() {
+    /// One road's furniture: lamps, cabinets, manholes, poles and wires, parked cars. All of it
+    /// comes from the road's own random stream and the map-wide index, so a cell build that runs
+    /// the road again places the same.
+    fn place_road(&mut self, ctx: &mut Ctx, ri: usize) {
+        let m = ctx.m;
+        let ix = ctx.ix;
+        let near_junction = |p: P2, r: f32| ix.junctions.any_within(p, r);
+        {
+            let r = &m.roads[ri];
             let base = r.kind & !ONEWAY;
             let oneway = r.kind & ONEWAY != 0;
             let half = r.width * 0.5;
@@ -1441,9 +1774,10 @@ impl Props {
     /// Surveyed street trees (서울시 가로수 위치정보): species model, size
     /// variation, and an iron guard grate where the tree stands in a main-road
     /// pavement. Survey points that land on a carriageway are nudged to its edge.
-    fn place_trees(&mut self, ctx: &mut Ctx) {
+    fn place_trees(&mut self, ctx: &mut Ctx, only: Option<&[u32]>) {
         let m = ctx.m;
-        for t in &m.trees {
+        for i in pick(only, m.trees.len()) {
+            let t = &m.trees[i as usize];
             let mut p = [t.x, t.z];
             let mut main = false;
             for _ in 0..2 {
@@ -1474,10 +1808,11 @@ impl Props {
 
     /// Bus stops: Seoul roadside shelters, pole signs and the median platforms
     /// of the Yanghwa-ro bus lane (홍대입구: 스마트쉘터 on a 3-berth platform).
-    fn place_stops(&mut self, ctx: &mut Ctx) {
+    fn place_stops(&mut self, ctx: &mut Ctx, only: Option<&[u32]>) {
         use crate::data::stop;
         let m = ctx.m;
-        for s in &m.stops {
+        for i in pick(only, m.stops.len()) {
+            let s = &m.stops[i as usize];
             let face = [s.yaw.sin(), s.yaw.cos()];
             let along = [face[1], -face[0]];
             let c = [s.x, s.z];
@@ -1542,22 +1877,52 @@ impl Props {
     /// Second pass once the walking surface is known: crossing kit, then sit
     /// ground-level props on raised pavements, ramps and platforms.
     pub fn finish(&mut self, m: &MapData, g: &dyn Fn(P2) -> f32) {
-        let mut ctx = make_ctx(m);
-        self.place_crossing_kit(&mut ctx, g);
-        self.prim_count = self.cells.values().map(|v| v.len()).sum();
-        self.lift(g);
+        let ix = std::mem::take(&mut self.ix);
+        {
+            let mut ctx = Ctx { m, ix: &ix, tmp: Vec::new() };
+            self.place_crossing_kit(&mut ctx, g);
+        }
+        self.ix = ix;
+        self.shrink();
     }
 
     /// At every crosswalk end on a raised pavement: a band of dot blocks across
     /// the ramp 30 cm back from the kerb with a guide line into the pavement
     /// (교통약자 편의시설 기준), and on the main roads a folded shade parasol
     /// (접이식 그늘막, wrapped for the winter from November).
+    ///
+    /// One sweep in ground-cell order (the heights come from a cache of a few cells while booting,
+    /// so each cell is built once): the tactile paving laid before (bus stops) is raised onto the
+    /// walking surface as its cell comes up, and the crossing kit's own as it is laid; the ground
+    /// under each signal head is noted on the way (`signal_y`).
     fn place_crossing_kit(&mut self, ctx: &mut Ctx, g: &dyn Fn(P2) -> f32) {
         let cw = self.crosswalks.clone();
-        // In ground-cell order: the heights come from a cache of a few cells while booting.
         let mut order: Vec<&[f32]> = cw.chunks(5).collect();
         order.sort_by_key(|c| crate::stream::cell_of([c[0], c[1]]));
+        // Points to raise as their cell comes up: (cell, point, tactile record or signal head).
+        let mut laid: Vec<(crate::stream::Key, P2, usize, bool)> = Vec::new();
+        for (i, t) in self.tactile.chunks(7).enumerate() {
+            laid.push((crate::stream::cell_of([t[0], t[2]]), [t[0], t[2]], i, false));
+        }
+        for (i, h) in self.signal_heads.chunks(7).enumerate() {
+            laid.push((crate::stream::cell_of([h[1], h[2]]), [h[1], h[2]], i, true));
+        }
+        laid.sort_by_key(|l| l.0);
+        self.signal_y = vec![0.0; self.signal_heads.len() / 7];
+        let mut next = 0;
+        let lift_upto = |tactile: &mut Vec<f32>, signal_y: &mut Vec<f32>, next: &mut usize, k: Option<crate::stream::Key>| {
+            while *next < laid.len() && k.map_or(true, |k| laid[*next].0 <= k) {
+                let (_, p, i, head) = laid[*next];
+                if head {
+                    signal_y[i] = g(p);
+                } else {
+                    tactile[i * 7 + 1] = g(p);
+                }
+                *next += 1;
+            }
+        };
         for c in order {
+            lift_upto(&mut self.tactile, &mut self.signal_y, &mut next, Some(crate::stream::cell_of([c[0], c[1]])));
             let (sn, cs) = c[2].sin_cos();
             let az = [sn, cs];
             let ax = [cs, -sn];
@@ -1578,22 +1943,23 @@ impl Props {
                     continue;
                 }
                 // Dot band across the crosswalk width (local x = along the kerb).
-                self.tactile.extend_from_slice(&[band[0], 0.0, band[1], yaw_of(out), half_l * 2.0, 0.6, TACTILE_DOTS]);
+                self.tactile.extend_from_slice(&[band[0], g(band), band[1], yaw_of(out), half_l * 2.0, 0.6, TACTILE_DOTS]);
                 let line_len = (sw - 1.2).max(0.6);
                 let lc = [band[0] + out[0] * (0.3 + line_len * 0.5), band[1] + out[1] * (0.3 + line_len * 0.5)];
                 if !ctx.in_building(lc, 0.0) {
-                    self.tactile.extend_from_slice(&[lc[0], 0.0, lc[1], yaw_of(out), 0.3, line_len, TACTILE_LINES]);
+                    self.tactile.extend_from_slice(&[lc[0], g(lc), lc[1], yaw_of(out), 0.3, line_len, TACTILE_LINES]);
                 }
                 let main = matches!(kind & !ONEWAY, road::PRIMARY | road::SECONDARY);
                 if main && rng.f() < 0.7 {
                     let pp = [c[0] + out[0] * (half_w + 1.7) + az[0] * (half_l + 1.3), c[1] + out[1] * (half_w + 1.7) + az[1] * (half_l + 1.3)];
                     if !ctx.in_building(pp, 1.0) && g(pp) > crate::kerb::KERB_H - 0.01 {
-                        self.inst(M_PARASOL, [pp[0], 0.0, pp[1]], rng.range(0.0, 6.28), [1.0, 1.0, 1.0]);
+                        self.fixed_inst(M_PARASOL, [pp[0], 0.0, pp[1]], rng.range(0.0, 6.28), [1.0, 1.0, 1.0]);
                         self.obstacle(pp, 0.0, 0.16, 0.16, 3.0);
                     }
                 }
             }
         }
+        lift_upto(&mut self.tactile, &mut self.signal_y, &mut next, None);
     }
 
     /// Footprint of a piece of alley clutter: solid where the quality tier draws it (rank below
@@ -1697,7 +2063,7 @@ impl Props {
                     }
                     let to = [jp[0] - q[0], jp[1] - q[1]];
                     let yaw = yaw_of(to);
-                    self.inst(kind, [q[0], 0.0, q[1]], yaw, [0.0, rng.f(), 0.0]);
+                    self.fixed_inst(kind, [q[0], 0.0, q[1]], yaw, [0.0, rng.f(), 0.0]);
                     self.kit_obstacle(q, yaw, 0.07, 0.07, 3.0, 0.0);
                     mark(&mut taken, q, 0.4);
                     break;
@@ -1730,7 +2096,7 @@ impl Props {
                     let q = [p[0] + nrm[0] * off, p[1] + nrm[1] * off];
                     if !ctx.in_building(q, 0.4) && free(&taken, q, 0.5) {
                         let yaw = yaw_of([-nrm[0], -nrm[1]]);
-                        self.inst(K_HYDRANT, [q[0], 0.0, q[1]], yaw, [0.0, rng.f(), 0.0]);
+                        self.fixed_inst(K_HYDRANT, [q[0], 0.0, q[1]], yaw, [0.0, rng.f(), 0.0]);
                         self.kit_obstacle(q, yaw, 0.17, 0.17, 0.9, 0.0);
                         mark(&mut taken, q, 0.4);
                     }
@@ -1840,7 +2206,7 @@ impl Props {
                     if !free(&taken, q, r) {
                         continue;
                     }
-                    self.inst(kind, [q[0], 0.0, q[1]], yaw, [var, seed, rank]);
+                    self.fixed_inst(kind, [q[0], 0.0, q[1]], yaw, [var, seed, rank]);
                     self.kit_obstacle(q, yaw, hx, hz, height, rank);
                     mark(&mut taken, q, r);
                 }
@@ -1848,89 +2214,51 @@ impl Props {
         }
     }
 
-    /// Sit ground-level props on the walking surface (raised pavements, ramps, platforms).
-    /// Raise what stands on the ground onto the walking surface, a ground cell at a time (the
-    /// heights come from a cache of a few cells while booting: one sweep builds each cell once).
-    /// A prop cell (128 m) lies inside one ground cell (512 m, same grid origin).
-    fn lift(&mut self, g: &dyn Fn(P2) -> f32) {
-        type Job = (Vec<(i32, i32)>, Vec<(i32, i32)>, Vec<usize>);
-        let gk = |k: &(i32, i32)| crate::stream::cell_of([k.0 as f32 * CELL, k.1 as f32 * CELL]);
-        let mut jobs: HashMap<crate::stream::Key, Job> = HashMap::new();
-        for k in self.cells.keys() {
-            jobs.entry(gk(k)).or_default().0.push(*k);
-        }
-        for k in self.insts.keys() {
-            jobs.entry(gk(k)).or_default().1.push(*k);
-        }
-        for (i, t) in self.tactile.chunks(7).enumerate() {
-            jobs.entry(crate::stream::cell_of([t[0], t[2]])).or_default().2.push(i);
-        }
-        let mut order: Vec<_> = jobs.into_iter().collect();
-        // Backwards: the crossing kit swept the cells forwards just before, so the cells it used
-        // last are still in the cache.
-        order.sort_by_key(|(k, _)| std::cmp::Reverse(*k));
-        for (_, (mut cells, mut insts, tactile)) in order {
-            cells.sort();
-            insts.sort();
-            for k in &cells {
-                for pr in self.cells.get_mut(k).into_iter().flatten() {
-                    if pr.pos[1] < 0.35 && pr.shape != SHAPE_OCT && pr.shape != SHAPE_ICO {
-                        pr.pos[1] += g([pr.pos[0], pr.pos[2]]);
-                    }
-                }
-            }
-            for k in &insts {
-                for it in self.insts.get_mut(k).into_iter().flatten() {
-                    let m = it[0] as u8;
-                    // Manholes sit in the carriageway; everything else follows the ground.
-                    if it[2] < 0.35 && m != M_MANHOLE {
-                        it[2] += g([it[1], it[3]]);
-                    }
-                }
-            }
-            for i in tactile {
-                let t = &mut self.tactile[i * 7..i * 7 + 7];
-                t[1] = g([t[0], t[2]]);
-            }
-        }
-    }
-
     fn wire(&mut self, a: [f32; 3], b: [f32; 3], sag: f32, segs: usize) {
         // The same span for the client's cable tubes near the camera (render/kit/alley.ts).
         self.inst(K_SPAN, a, b[0], [b[1], b[2], sag]);
-        let mut prev = a;
-        for i in 1..=segs {
-            let t = i as f32 / segs as f32;
-            let p = [
-                a[0] + (b[0] - a[0]) * t,
-                a[1] + (b[1] - a[1]) * t - sag * 4.0 * t * (1.0 - t),
-                a[2] + (b[2] - a[2]) * t,
-            ];
-            self.wires.extend_from_slice(&prev);
-            self.wires.extend_from_slice(&p);
-            prev = p;
+        if self.global() {
+            self.wire_spans.extend_from_slice(&[a[0], a[1], a[2], b[0], b[1], b[2], sag, segs as f32]);
         }
     }
 
-    /// Cells that contain props: flattened (cx, cz, count).
+    /// Hand the wire spans over (the client keeps them; they are not needed here again).
+    pub fn take_wire_spans(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.wire_spans)
+    }
+
+    /// The straight pieces of the wire spans: two points (x, y, z) each, the catenary sagging by
+    /// `sag` at mid-span (what the client draws from `take_wire_spans`).
+    pub fn wire_segments(spans: &[f32]) -> Vec<f32> {
+        let mut o = Vec::new();
+        for s in spans.chunks_exact(8) {
+            let (a, b, sag, segs) = ([s[0], s[1], s[2]], [s[3], s[4], s[5]], s[6], s[7] as usize);
+            let mut prev = a;
+            for i in 1..=segs {
+                let t = i as f32 / segs as f32;
+                let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4.0 * t * (1.0 - t), a[2] + (b[2] - a[2]) * t];
+                o.extend_from_slice(&prev);
+                o.extend_from_slice(&p);
+                prev = p;
+            }
+        }
+        o
+    }
+
+    /// Cells that may hold props, sorted: flattened (cx, cz, 0) (the count is not known before a
+    /// cell is built).
     pub fn cell_list(&self) -> Vec<i32> {
-        let mut v: Vec<(i32, i32, usize)> = self.cells.iter().map(|(k, p)| (k.0, k.1, p.len())).collect();
-        for k in self.insts.keys() {
-            if !self.cells.contains_key(k) {
-                v.push((k.0, k.1, 0));
-            }
-        }
+        let mut v: Vec<Key> = self.listed.iter().chain(self.cells.keys()).chain(self.insts.keys()).copied().collect();
         v.sort();
-        v.into_iter().flat_map(|(x, z, n)| [x, z, n as i32]).collect()
+        v.dedup();
+        v.into_iter().flat_map(|(x, z)| [x, z, 0]).collect()
     }
 
-    /// Build the merged mesh for one cell into the scratch buffer.
-    pub fn build_cell(&mut self, cx: i32, cz: i32) -> usize {
+    /// Mesh a cell's primitives into the scratch buffer.
+    pub fn build_mesh(&mut self, prims: &[Prim]) -> usize {
         self.scratch.clear();
-        if let Some(list) = self.cells.get(&(cx, cz)) {
-            for pr in list {
-                emit(&mut self.scratch, pr);
-            }
+        for pr in prims {
+            emit(&mut self.scratch, pr);
         }
         self.scratch.idx.len()
     }
@@ -2001,4 +2329,164 @@ pub fn ao_skirts(m: &MapData) -> (Vec<f32>, Vec<u8>, Vec<u32>) {
         }
     }
     (pos, alpha, idx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::{node, stop, Building, Entrance, Node, Road, Stop, Tree};
+
+    /// A small town: avenues, a busway, residential alleys and lanes, blocks of mixed buildings,
+    /// street trees (some surveyed in the carriageway), every kind of bus stop, signals,
+    /// crossings and subway entrances.
+    fn town() -> MapData {
+        let mut m = MapData { names: vec![String::new()], ..Default::default() };
+        let ext = 700.0;
+        // Crossing roads share their vertices at the junctions, as in the map data.
+        let mut xs: Vec<(f32, u8, f32)> = Vec::new();
+        let mut zs: Vec<(f32, u8, f32)> = Vec::new();
+        for i in -2..=2 {
+            let c = i as f32 * 300.0 + 11.0;
+            let (k, w) = if i == 0 { (road::PRIMARY, 26.0) } else if i % 2 == 0 { (road::SECONDARY, 16.0) } else { (road::TERTIARY, 11.0) };
+            zs.push((c, k, w));
+            xs.push((c, k | if i == 1 { ONEWAY } else { 0 }, w));
+        }
+        // Alleys every 60 m inside the blocks.
+        for j in 0..22 {
+            let c = -650.0 + j as f32 * 60.0 + 29.0;
+            let kind = match j % 4 {
+                0 => road::RESIDENTIAL,
+                1 => road::SERVICE,
+                2 => road::RESIDENTIAL | ONEWAY,
+                _ => road::FOOTWAY,
+            };
+            let w = if j % 3 == 0 { 8.0 } else { 5.0 };
+            zs.push((c, kind, w));
+            if j % 2 == 0 {
+                xs.push((c + 7.0, road::RESIDENTIAL, 7.0));
+            }
+        }
+        let mut xv: Vec<f32> = xs.iter().map(|r| r.0).chain([-ext, ext]).collect();
+        let mut zv: Vec<f32> = zs.iter().map(|r| r.0).chain([-ext, ext]).collect();
+        xv.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        zv.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        for &(z, kind, width) in &zs {
+            m.roads.push(Road { pts: xv.iter().map(|&x| [x, z]).collect(), kind, width, name: 0 });
+        }
+        for &(x, kind, width) in &xs {
+            m.roads.push(Road { pts: zv.iter().map(|&z| [x, z]).collect(), kind, width, name: 0 });
+        }
+        m.roads.push(Road { pts: vec![[-ext, 13.0], [ext, 13.0]], kind: road::BUS, width: 7.0, name: 0 });
+        m.roads.push(Road { pts: vec![[-200.0, -420.0], [200.0, -380.0]], kind: road::PEDESTRIAN, width: 10.0, name: 0 });
+        // Buildings: rows along the alleys, every kind, height and roof.
+        let kinds = [kind::RESIDENTIAL, kind::COMMERCIAL, kind::OTHER, kind::PUBLIC, kind::OFFICE, kind::APARTMENT, kind::INDUSTRIAL];
+        let mut seed = 1u32;
+        for bz in 0..44 {
+            for bx in 0..56 {
+                seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+                let x = -680.0 + bx as f32 * 24.5 + (seed >> 8) as f32 % 3.0;
+                let z = -676.0 + bz as f32 * 30.0 + 6.0;
+                let (w, d) = (9.0 + (seed >> 12) as f32 % 12.0, 8.0 + (seed >> 16) as f32 % 10.0);
+                let levels = 1 + (seed >> 20) % 12;
+                let pts = vec![[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
+                m.buildings.push(Building {
+                    street: vec![true, seed % 3 == 0, true, false],
+                    pts,
+                    height: levels as f32 * 3.1,
+                    levels: levels as u8,
+                    kind: kinds[(seed >> 24) as usize % kinds.len()],
+                    seed: (seed >> 4) as u16,
+                    shop: seed % 5 < 2,
+                    grounds: 0,
+                });
+            }
+        }
+        // Street trees along the avenues; every seventh surveyed out in the carriageway.
+        for i in 0..400 {
+            let t = -690.0 + i as f32 * 3.45;
+            let off = if i % 7 == 0 { 2.0 } else { 14.5 };
+            m.trees.push(Tree { x: t, z: 11.0 + off, species: (i % 9) as u8, size: (i * 37 % 255) as u8 });
+            m.trees.push(Tree { x: 311.0 + off, z: t, species: (i % 5) as u8, size: (i * 11 % 255) as u8 });
+        }
+        for (i, k) in [stop::POLE, stop::SHELTER, stop::SMART, stop::MEDIAN, stop::MEDIAN_SMART].into_iter().enumerate() {
+            let x = -500.0 + i as f32 * 230.0;
+            let z = if k >= stop::MEDIAN { 13.0 } else { 26.5 };
+            m.stops.push(Stop { x, z, yaw: std::f32::consts::PI, kind: k, name: 0 });
+        }
+        for i in -2..=2 {
+            for j in -2..=2 {
+                let (x, z) = (i as f32 * 300.0 + 11.0, j as f32 * 300.0 + 11.0);
+                if (i + j) % 2 == 0 {
+                    m.nodes.push(Node { x: x + 5.0, z: z - 4.0, kind: node::SIGNALS });
+                } else {
+                    m.nodes.push(Node { x: x + 18.0, z, kind: node::CROSSING_MARKED });
+                }
+            }
+        }
+        m.nodes.push(Node { x: -341.0, z: 89.0, kind: node::CROSSING_SIGNALS });
+        for (x, z, yaw) in [(30.0, 30.0, 0.0), (-280.0, 27.0, 1.57), (320.0, -301.0, 3.1), (-589.0, 333.0, 0.7)] {
+            m.entrances.push(Entrance { x, z, yaw, exit_no: 1 });
+        }
+        m
+    }
+
+    /// A walking surface with raised and level patches (the kerb height in places).
+    fn ground(p: P2) -> f32 {
+        if ((p[0] / 37.0).floor() as i32 + (p[1] / 41.0).floor() as i32).rem_euclid(3) == 0 {
+            crate::kerb::KERB_H
+        } else {
+            0.0
+        }
+    }
+
+    #[test]
+    fn cells_match_the_whole_map_build() {
+        let m = town();
+        let mut whole = Props::whole(&m);
+        whole.finish(&m, &ground);
+        let mut glob = Props::new(&m);
+        glob.finish(&m, &ground);
+        // The map-wide lists are the same as the whole-map run's.
+        assert!(glob.obstacles == whole.obstacles);
+        assert!(glob.kit_obstacles == whole.kit_obstacles);
+        assert_eq!(glob.parked, whole.parked);
+        assert_eq!(glob.crosswalks, whole.crosswalks);
+        assert_eq!(glob.lamps, whole.lamps);
+        assert_eq!(glob.tactile, whole.tactile);
+        assert!(glob.platforms == whole.platforms);
+        assert_eq!(glob.signal_sites, whole.signal_sites);
+        assert_eq!(glob.signal_points, whole.signal_points);
+        assert_eq!(glob.signal_heads, whole.signal_heads);
+        assert_eq!(glob.stop_lines, whole.stop_lines);
+        assert_eq!(glob.signal_y, whole.signal_y);
+        for (h, y) in glob.signal_heads.chunks(7).zip(&glob.signal_y) {
+            assert_eq!(*y, ground([h[1], h[2]]));
+        }
+        assert_eq!(glob.wire_spans, whole.wire_spans);
+        assert!(glob.fixed == whole.fixed);
+        // The town exercises the kit: signals, poles and wires, parked cars, clutter, parasols.
+        assert!(!glob.signal_heads.is_empty() && !glob.wire_spans.is_empty() && !glob.parked.is_empty());
+        assert!(glob.fixed.values().flatten().any(|i| i[0] as u8 == M_PARASOL));
+        assert!(glob.fixed.values().flatten().any(|i| i[0] as u8 == K_FOODBIN || i[0] as u8 == K_POTS));
+        // Every cell built alone is the whole-map run's cell.
+        let mut keys: Vec<Key> = whole.cells.keys().chain(whole.insts.keys()).chain(whole.fixed.keys()).copied().collect();
+        keys.sort();
+        keys.dedup();
+        let listed: HashSet<Key> = glob.cell_list().chunks(3).map(|c| (c[0], c[1])).collect();
+        let (mut prims, mut insts) = (0, 0);
+        for k in keys {
+            let a = glob.cell(&m, k, &ground);
+            let b = whole.whole_cell(k, &ground);
+            assert_eq!(a.prims, b.prims, "primitives of cell {k:?}");
+            assert_eq!(a.insts, b.insts, "instances of cell {k:?}");
+            assert!(listed.contains(&k) || (a.prims.is_empty() && a.insts.is_empty()), "cell {k:?} not listed");
+            prims += a.prims.len();
+            insts += a.insts.len();
+        }
+        assert!(prims > 5000 && insts > 3000, "prims {prims} insts {insts}");
+        // Each wire span is drawn as its straight pieces.
+        let segs = Props::wire_segments(&glob.wire_spans);
+        let pieces: f32 = glob.wire_spans.chunks(8).map(|s| s[7]).sum();
+        assert_eq!(segs.len(), pieces as usize * 6);
+    }
 }

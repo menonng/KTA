@@ -40,7 +40,7 @@ export class Game {
         wasm.game_add_under_boxes(this.__wbg_ptr, ptr0, len0);
     }
     /**
-     * Build one prop cell into the reused scratch mesh.
+     * Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
      * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
      * @param {number} cx
      * @param {number} cz
@@ -238,6 +238,20 @@ export class Game {
         return v1;
     }
     /**
+     * The order to visit points (x, z pairs) in so that each walking-surface cell is built once
+     * while setting up (point indices).
+     * @param {Float32Array | number[]} xz
+     * @returns {Uint32Array}
+     */
+    ground_order(xz) {
+        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_ground_order(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
      * Walking-surface height (raised pavements, kerb ramps, bus platforms).
      * @param {number} x
      * @param {number} z
@@ -246,6 +260,20 @@ export class Game {
     ground_y(x, z) {
         const ret = wasm.game_ground_y(this.__wbg_ptr, x, z);
         return ret;
+    }
+    /**
+     * Walking-surface heights at many points (x, z pairs), asked in ground-cell order (use it for
+     * heights all over the map while setting up: each cell is built once).
+     * @param {Float32Array | number[]} xz
+     * @returns {Float32Array}
+     */
+    ground_ys(xz) {
+        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_ground_ys(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
     }
     /**
      * Street lamp light pools: x, z.
@@ -409,7 +437,7 @@ export class Game {
         return v1;
     }
     /**
-     * Prop cells: flattened (cx, cz, primitive count). Cell size is 128 m.
+     * Prop cells that may hold something: flattened (cx, cz, 0). Cell size is 128 m.
      * @returns {Int32Array}
      */
     prop_cells() {
@@ -419,6 +447,7 @@ export class Game {
         return v1;
     }
     /**
+     * Primitives in the prop cells built so far.
      * @returns {number}
      */
     prop_count() {
@@ -547,6 +576,16 @@ export class Game {
      */
     set_under_enabled(on) {
         wasm.game_set_under_enabled(this.__wbg_ptr, on);
+    }
+    /**
+     * Walking-surface height under each signal head (found while the core set up).
+     * @returns {Float32Array}
+     */
+    signal_head_ys() {
+        const ret = wasm.game_signal_head_ys(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * Signal heads: kind (0 vehicle, 1 pedestrian), x, z, yaw, group, site, reach.
@@ -696,6 +735,18 @@ export class Game {
         return v1;
     }
     /**
+     * Overhead wire spans, handed over once (the core keeps none afterwards): ax, ay, az, bx,
+     * by, bz, sag, segments per span; the client draws each as `segments` straight pieces
+     * sagging by `sag` at mid-span.
+     * @returns {Float32Array}
+     */
+    take_wire_spans() {
+        const ret = wasm.game_take_wire_spans(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Ceiling height above the player while underground (camera clamp).
      * @param {number} x
      * @param {number} z
@@ -756,16 +807,6 @@ export class Game {
      */
     vehicle_under(px, pz, x, z, y, r) {
         const ret = wasm.game_vehicle_under(this.__wbg_ptr, px, pz, x, z, y, r);
-        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
-    }
-    /**
-     * Wire line segments: x0, y0, z0, x1, y1, z1, ...
-     * @returns {Float32Array}
-     */
-    wires() {
-        const ret = wasm.game_wires(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
