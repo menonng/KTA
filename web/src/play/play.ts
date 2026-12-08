@@ -32,7 +32,9 @@ type Car = CarInst & { v: number; steer: number; stuck: number; back: number; se
   eng?: number; fireT?: number; burnt?: boolean; smokeT?: number;
   /** The player had a hand in this vehicle's damage (their rounds, a ram, a blast they set off):
    * only then do its fire and blast count against them. */
-  blame?: boolean };
+  blame?: boolean;
+  /** Being cleared away: seconds into sinking out of sight. */
+  sinkT?: number };
 /** A police officer on foot, from car `car` (its door at side `side`). */
 type Officer = Walker & { car: Car; side: number; home: boolean; cd?: number; blank?: boolean; aim?: number; hp?: number; stun?: number; downT?: number; looted?: boolean };
 /** Officers' running speed: faster than the player's run off the mark (3.4 m/s), slower than a
@@ -128,6 +130,8 @@ export class Play {
   police: Car[] = [];
   /** Traffic cars knocked out of their lanes: free bodies sliding to a stop, then left standing. */
   wrecks: Car[] = [];
+  /** Wrecks being cleared away: sinking into the ground, drawn but no longer solid. */
+  private sinking: { c: Car; y0: number }[] = [];
   /** Cars the player left: solid, and traffic stops for them. */
   private left: CarInst[] = [];
   /** Vehicles standing at their stations (patrol car, ambulance, fire engine): solid, and there for the taking. */
@@ -288,7 +292,9 @@ export class Play {
 
   /** Moving vehicles to draw on top of the traffic. */
   movers(): CarInst[] {
-    return this.car ? [this.car, ...this.police, ...this.wrecks] : [...this.police, ...this.wrecks];
+    const out: CarInst[] = this.car ? [this.car, ...this.police, ...this.wrecks] : [...this.police, ...this.wrecks];
+    for (const s of this.sinking) out.push(s.c);
+    return out;
   }
 
   // ------------------------------------------------------------------ crimes
@@ -592,6 +598,8 @@ export class Play {
     c.fireT = 0;
     c.color = 0x1d1c1a;
     c.v = 0;
+    // Whoever was at the wheel is gone.
+    if (c !== this.car) c.empty = true;
     const y = c.y ?? this.d.game.ground_y(c.x, c.z);
     if (c === this.car) {
       // Still inside: the blast is survivable only with luck and armour.
@@ -913,7 +921,7 @@ export class Play {
     if (this.car) return this.exit();
     let best: { c: CarInst; d: number; moving: boolean } | null = null;
     const consider = (c: CarInst, moving: boolean) => {
-      if ((c as Car).burnt) return;
+      if ((c as Car).burnt || (c as Car).sinkT !== undefined) return;
       const [hw, hl] = CAR_HALF[c.t];
       const [lx, lz] = local(c, px, pz);
       if (Math.abs(lx) > hw + 1.5 || Math.abs(lz) > hl + 0.6) return;
@@ -976,7 +984,8 @@ export class Play {
   }
 
   private board(c: CarInst, moving: boolean, px: number, pz: number) {
-    this.car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, player: true, v: moving ? (c as unknown as Car).v * 0.5 : 0, steer: 0, stuck: 0, back: 0, roll: c.roll ?? 0, y: c.y, pitch: c.pitch, under: c.under };
+    const k = c as Car;
+    this.car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, player: true, v: moving ? k.v * 0.5 : 0, steer: 0, stuck: 0, back: 0, roll: c.roll ?? 0, y: c.y, pitch: c.pitch, under: c.under, dmg: c.dmg, eng: k.eng, fireT: k.fireT, blame: k.blame };
     this.d.game.set_driving(true);
     this.d.traffic.playerBox = CAR_HALF[c.t];
     // Walk (or, taking it from its driver, run) to the door first.
@@ -1108,7 +1117,7 @@ export class Play {
    */
   fenceQuote() {
     const c = this.car;
-    if (!c || c.t === TTAREUNGI || c.t === 5 || ((c.t === 0 || c.t === 4) && (c.route ?? 0) >= 1)) return 0;
+    if (!c || c.burnt || c.t === TTAREUNGI || c.t === 5 || ((c.t === 0 || c.t === 4) && (c.route ?? 0) >= 1)) return 0;
     const wear = Math.min(0.8, damageTotal(c) * 0.35 + (c.eng ?? 0) / 160);
     return Math.round((FENCE[c.t] * (1 - wear)) / 10000) * 10000;
   }
@@ -1128,11 +1137,19 @@ export class Play {
   /** Off the vehicle: leave it parked (or docked) and put the player at (x, z) or by the driver's door. */
   private finishExit(fx?: number, fz?: number) {
     const c = this.car!;
-    const parked: CarInst = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, y: c.y, pitch: c.pitch, under: c.under };
+    // The damage stays with it: dents, a failing engine, a fire that is still burning.
+    const parked: Car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, y: c.y, pitch: c.pitch, under: c.under, dmg: c.dmg, eng: c.eng, fireT: c.fireT, blame: c.blame, v: 0, steer: 0, stuck: 0, back: 0 };
     const st = c.t === TTAREUNGI && this.rent ? this.stationAt(c.x, c.z) : null;
     // Returned at a station: into the first free dock.
     const slot = st?.slots.find((q) => !this.d.cars.parkedCars.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.4));
-    if (st && slot && this.rent) {
+    // Burnt out: not parked but left lying as a wreck, cleared away in time like any other.
+    if (c.burnt && !c.under) {
+      c.player = false;
+      c.empty = true;
+      c.wreckT = 0;
+      this.body(c);
+      this.wrecks.push(c);
+    } else if (st && slot && this.rent) {
       Object.assign(parked, { x: slot.x, z: slot.z, yaw: slot.yaw });
       this.d.cars.addParked(parked);
       const min = Math.ceil(this.rent.min);
@@ -1420,12 +1437,19 @@ export class Play {
     }
   }
 
-  /** Knocked-out traffic: the driver stands on the brakes while the car slides and spins to a stop. */
+  /**
+   * Knocked-out traffic: the driver stands on the brakes while the car slides and spins to a stop.
+   * Wrecks are cleared away where the player will not see it happen: far off at once; a burnt-out
+   * shell once its fire is out and the player has moved off (or after a few minutes unless they
+   * stand right by it), and any other wreck after a while; near the player they sink slowly into
+   * the road instead of vanishing.
+   */
   private stepWrecks(dt: number, px: number, pz: number) {
     for (let i = this.wrecks.length - 1; i >= 0; i--) {
       const w = this.wrecks[i];
       w.wreckT = (w.wreckT ?? 0) + dt;
-      if (Math.hypot(w.vx ?? 0, w.vz ?? 0) > 0.05 || Math.abs(w.w ?? 0) > 0.02) {
+      const moving = Math.hypot(w.vx ?? 0, w.vz ?? 0) > 0.05 || Math.abs(w.w ?? 0) > 0.02;
+      if (moving) {
         this.drive(w, dt, 0, 0, true);
         w.w = (w.w ?? 0) * Math.max(0, 1 - dt * 1.5);
         this.walls(w);
@@ -1433,8 +1457,27 @@ export class Play {
         for (const o of [...this.d.traffic.cars]) this.bump(w, o);
         for (const o of this.wrecks) if (o !== w) this.bump(w, o);
       }
-      const far = Math.hypot(w.x - px, w.z - pz) > 150;
-      if ((far && w.wreckT > 5) || (this.wrecks.length > 12 && i === 0)) this.wrecks.splice(i, 1);
+      const d = Math.hypot(w.x - px, w.z - pz);
+      const ft = w.fireT ?? 0;
+      let gone = false, sink = false;
+      if ((d > 150 && w.wreckT > 5) || this.wrecks.length > 24) gone = true;
+      else if (!moving && w.burnt && ((ft > 40 && d > 35) || (ft > 150 && d > 8))) sink = true;
+      else if (!moving && !w.burnt && w.wreckT > 150 && d > 40) sink = true;
+      else if (this.wrecks.length > 14 && i === 0 && d > 15) sink = true;
+      if (gone || sink) {
+        this.wrecks.splice(i, 1);
+        if (sink) {
+          w.sinkT = 0;
+          this.sinking.push({ c: w, y0: w.y ?? this.d.game.ground_y(w.x, w.z) });
+        }
+      }
+    }
+    for (let i = this.sinking.length - 1; i >= 0; i--) {
+      const { c, y0 } = this.sinking[i];
+      c.sinkT = (c.sinkT ?? 0) + dt;
+      // Slow at first, about 2.5 m down after six and a half seconds.
+      c.y = y0 - 0.06 * c.sinkT * c.sinkT;
+      if (c.sinkT > 6.5) this.sinking.splice(i, 1);
     }
   }
 
