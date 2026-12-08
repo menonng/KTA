@@ -50,14 +50,25 @@ interface Space {
 
 /** Oriented rectangle helpers (same axes as kta_core::subway::Space). */
 const axes = (yaw: number) => ({ ax: [Math.cos(yaw), -Math.sin(yaw)], az: [Math.sin(yaw), Math.cos(yaw)] });
-function toWorld(s: { cx: number; cz: number; yaw: number }, lx: number, lz: number): [number, number] {
-  const { ax, az } = axes(s.yaw);
-  return [s.cx + ax[0] * lx + az[0] * lz, s.cz + ax[1] * lx + az[1] * lz];
+// cos / sin of a frame's yaw, kept on the object the first time (frames never turn once made):
+// the whole map's halls ask millions of times while they are built.
+type Framed = { cx: number; cz: number; yaw: number; _c?: number; _s?: number; _y?: number };
+function cosSin(s: Framed): [number, number] {
+  if (s._y !== s.yaw) {
+    s._c = Math.cos(s.yaw);
+    s._s = Math.sin(s.yaw);
+    s._y = s.yaw;
+  }
+  return [s._c!, s._s!];
 }
-function toLocal(s: { cx: number; cz: number; yaw: number }, x: number, z: number): [number, number] {
-  const { ax, az } = axes(s.yaw);
+function toWorld(s: Framed, lx: number, lz: number): [number, number] {
+  const [c, n] = cosSin(s);
+  return [s.cx + c * lx + n * lz, s.cz - n * lx + c * lz];
+}
+function toLocal(s: Framed, x: number, z: number): [number, number] {
+  const [c, n] = cosSin(s);
   const dx = x - s.cx, dz = z - s.cz;
-  return [dx * ax[0] + dz * ax[1], dx * az[0] + dz * az[1]];
+  return [dx * c - dz * n, dx * n + dz * c];
 }
 const floorAt = (s: Space, lz: number) => s.y0 + (s.y1 - s.y0) * Math.min(1, Math.max(0, (lz + s.hz) / (2 * s.hz)));
 
@@ -67,6 +78,31 @@ const inRect = (r: Rect, x: number, z: number, m = 0) => {
   const [lx, lz] = toLocal(r, x, z);
   return Math.abs(lx) <= r.hx + m && Math.abs(lz) <= r.hz + m;
 };
+/**
+ * The rectangles of `list` that may hold (x, z) within MARGIN, in list order (so `find` returns
+ * what it did over the whole list): a 32 m grid, each rectangle in every cell its bounds reach.
+ */
+const RECT_MARGIN = 1.5;
+export function rectIndex<T extends Rect>(list: T[]): (x: number, z: number) => T[] {
+  const C = 32;
+  const g = new Map<number, T[]>();
+  const key = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+  for (const r of list) {
+    const [c, n] = cosSin(r);
+    const ex = Math.abs(c) * r.hx + Math.abs(n) * r.hz + RECT_MARGIN;
+    const ez = Math.abs(n) * r.hx + Math.abs(c) * r.hz + RECT_MARGIN;
+    for (let i = Math.floor((r.cx - ex) / C); i <= Math.floor((r.cx + ex) / C); i++) {
+      for (let j = Math.floor((r.cz - ez) / C); j <= Math.floor((r.cz + ez) / C); j++) {
+        const k = key(i, j);
+        const v = g.get(k);
+        if (v) v.push(r);
+        else g.set(k, [r]);
+      }
+    }
+  }
+  const none: T[] = [];
+  return (x, z) => g.get(key(Math.floor(x / C), Math.floor(z / C))) ?? none;
+}
 
 // ------------------------------------------------------------------ textures
 export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, srgb = true, repeat = true) {
@@ -317,7 +353,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     g.name = `hall ${def.name}`;
     return { plat: p, def, ln, L, pair, color: pair ? AREX : L.color, look: lookOf(def.name, ln.n), group: g };
   });
-  const hallAt = (x: number, z: number) => halls[plats.indexOf(nearest(plats, x, z))];
+  const platIndex = new Map(plats.map((p, i) => [p, i] as [Space, number]));
+  const hallAt = (x: number, z: number) => halls[platIndex.get(nearest(plats, x, z))!];
   /** A box's top hall (its halls stack under one another; the street exits land on the top one). */
   const topHall = (p: Rect) => concs.filter((q) => inRect(q, p.cx, p.cz, 0)).sort((a, b) => b.y0 - a.y0)[0] ?? nearest(concs, p.cx, p.cz);
   station.stops = halls.map((h) => {
@@ -360,7 +397,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     const [x, z] = toWorld(s, 0, -s.hz + CANOPY / 2);
     station.holes.push({ cx: x, cz: z, yaw: s.yaw, hx: s.hx + 0.02, hz: CANOPY / 2 });
   }
-  station.openAt = (x, z) => station.holes.some((h) => inRect(h, x, z, 0.4));
+  const holesAt = rectIndex(station.holes);
+  station.openAt = (x, z) => holesAt(x, z).some((h) => inRect(h, x, z, 0.4));
   // Wells through the floors: platform stairs and escalators, each from its foot (y0) up to the
   // floor at its top (y1); `head`: how far below that floor it opens into it (see WELL_RISE).
   interface Well extends Rect { y0: number; y1: number; head: number; esc: boolean }
@@ -371,22 +409,24 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     if (F[i] !== F_ESCALATOR) continue;
     wells.push({ cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: 1.15, hz: F[i + 5] / 2, y0: F[i + 2], y1: F[i + 2] + F[i + 6], head: headOf(F[i + 6]), esc: true });
   }
+  const wellsAt = rectIndex(wells);
+  const spacesAt = rectIndex(spaces);
   const wellY = (w: Well, lz: number) => w.y0 + (w.y1 - w.y0) * Math.min(1, Math.max(0, (lz + w.hz) / (2 * w.hz)));
   /** The floor at y has an opening here: a flight comes down through it. */
   const topHole = (x: number, z: number, y: number) =>
-    wells.some((w) => Math.abs(w.y1 - y) < 0.4 && inRect(w, x, z, -0.05) && wellY(w, toLocal(w, x, z)[1]) > y - w.head);
+    wellsAt(x, z).some((w) => Math.abs(w.y1 - y) < 0.4 && inRect(w, x, z, -0.05) && wellY(w, toLocal(w, x, z)[1]) > y - w.head);
   /** The ceiling of a hall (floor y, clear height c) is open here: a flight rises out of it. */
   const footOpen = (x: number, z: number, y: number, c: number) =>
-    wells.some((w) => Math.abs(w.y0 - y) < 0.4 && inRect(w, x, z, -0.05) && (w.head === Infinity || wellY(w, toLocal(w, x, z)[1]) + STAIR_CLEAR > y + c - 0.05));
+    wellsAt(x, z).some((w) => Math.abs(w.y0 - y) < 0.4 && inRect(w, x, z, -0.05) && (w.head === Infinity || wellY(w, toLocal(w, x, z)[1]) + STAIR_CLEAR > y + c - 0.05));
   /** Ceiling of the hall a flight comes down into (a platform, or a landing of a deep station's stack). */
   const footCeil = (w: Well) => {
     const [fx, fz] = toWorld(w, 0, -w.hz + 0.5);
-    const q = spaces.find((o) => (o.kind === PLATFORM || o.kind === LANDING) && Math.abs(o.y0 - w.y0) < 0.4 && inRect(o, fx, fz, 0.05));
+    const q = spacesAt(fx, fz).find((o) => (o.kind === PLATFORM || o.kind === LANDING) && Math.abs(o.y0 - w.y0) < 0.4 && inRect(o, fx, fz, 0.05));
     return w.y0 + (q ? q.clear : H_PLATFORM);
   };
   /** Top of the flight whose side wall passes (x, z): its walls stop at the floor it climbs to. */
   const stairTop = (x: number, z: number) => {
-    const q = spaces.find((o) => o.kind === PLAT_STAIR && inRect(o, x, z, 0.05));
+    const q = spacesAt(x, z).find((o) => o.kind === PLAT_STAIR && inRect(o, x, z, 0.05));
     return q ? Math.max(q.y0, q.y1) : Infinity;
   };
   // A street stair (or a transfer ramp rising out of a hall) that comes down through a passage
@@ -394,9 +434,11 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // Underground::stair_through).
   const streetStairs = spaces.filter((q) => q.kind === EXIT_STAIR);
   const throughs = spaces.filter((q) => q.kind === EXIT_STAIR || (q.kind === CORRIDOR && q.y0 !== q.y1));
+  const throughsAt = rectIndex(throughs);
+  const streetStairsAt = rectIndex(streetStairs);
   const stairThrough = (s: Space, x: number, z: number) =>
     s.level === 0 && s.y0 === s.y1 && s.kind !== EXIT_STAIR && s.kind !== PLAT_STAIR &&
-    throughs.some((t) => {
+    throughsAt(x, z).some((t) => {
       if (!inRect(t, x, z, 0.05)) return false;
       const f = floorAt(t, toLocal(t, x, z)[1]);
       return f > s.y0 + 0.4 && f < s.y0 + s.clear + 0.6;
@@ -459,6 +501,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // Ceiling light-line reference of a point in a flat space (stationlook aRef): distance across
   // the lines, the across axis in world x / z, clear height. Lines run along the long axis.
   const flat = spaces.filter((q) => q.kind !== EXIT_STAIR && q.kind !== PLAT_STAIR);
+  const flatAt = rectIndex(flat);
   const refOf = (q: Space, x: number, z: number): number[] => {
     const [lx, lz] = toLocal(q, x, z);
     const { ax, az } = axes(q.yaw);
@@ -466,7 +509,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   };
   // (halls stack: the one whose floor is at y there; any, for y on a flight)
   const spaceAt = (x: number, z: number, level: number, y?: number) =>
-    flat.find((q) => q.level === level && inRect(q, x, z, 0.02) && (y === undefined || Math.abs(floorAt(q, toLocal(q, x, z)[1]) - y) < 0.45));
+    flatAt(x, z).find((q) => q.level === level && inRect(q, x, z, 0.02) && (y === undefined || Math.abs(floorAt(q, toLocal(q, x, z)[1]) - y) < 0.45));
   const NOREF = [0, 0, 0, 0];
   /** Tube round (x, z) from y0 to y1: smooth normals, the cladding's uv, the ceiling reference. */
   const tube = (BW: Builder, q: Space | null, x: number, z: number, r: number, y0: number, y1: number, seg = 24, v0 = 0) => {
@@ -706,7 +749,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const wallTop = (x: number, z: number, floor: number, clear: number, level: number) => {
     let top = floor + clear;
     if (level === 1) top = Math.min(top, stairTop(x, z)); // platform stairs: the well's balustrade takes over above
-    if (level === 0 && top > ENT.SOFFIT) top = station.holes.some((h) => inRect(h, x, z, 0.02)) ? 0 : ENT.SOFFIT;
+    if (level === 0 && top > ENT.SOFFIT) top = holesAt(x, z).some((h) => inRect(h, x, z, 0.02)) ? 0 : ENT.SOFFIT;
     return Math.max(top, floor + 0.05);
   };
   for (let i = 0; i < W.length; i += 8) {
@@ -760,7 +803,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       const t0 = k / n, t1 = (k + 1) / n;
       const a = [x0 + (x1 - x0) * t0, z0 + (z1 - z0) * t0], b = [x0 + (x1 - x0) * t1, z0 + (z1 - z0) * t1];
       // In a street opening the granite parapet faces (entrance.ts) are the walls.
-      if (level === 0 && station.holes.some((h) => inRect(h, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.02))) { u += len / n / tile; continue; }
+      if (level === 0 && holesAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).some((h) => inRect(h, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.02))) { u += len / n / tile; continue; }
       // ramps (stairs): start the wall below the step corners
       const drop = Math.abs(f1 - f0) > 0.01 ? 0.3 : 0;
       const fa = f0 + (f1 - f0) * t0 - drop, fb = f0 + (f1 - f0) * t1 - drop;
@@ -974,14 +1017,10 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
   }
 
-  const gateAt = (x: number, z: number) => {
-    for (let i = 0; i < F.length; i += 7) {
-      if (F[i] !== F_GATES) continue;
-      const r = { cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: F[i + 5] / 2, hz: 1.5 };
-      if (inRect(r, x, z, 0)) return true;
-    }
-    return false;
-  };
+  const gateRects: Rect[] = [];
+  for (let i = 0; i < F.length; i += 7) if (F[i] === F_GATES) gateRects.push({ cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: F[i + 5] / 2, hz: 1.5 });
+  const gatesAt = rectIndex(gateRects);
+  const gateAt = (x: number, z: number) => gatesAt(x, z).some((r) => inRect(r, x, z, 0));
   // concourse columns (the narrower AREX hall has one row down the middle)
   for (const s of concs) {
     const rows = s.hx > 9 ? [-5.5, 5.5] : [0];
@@ -990,7 +1029,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         const [x, z] = toWorld(s, sx, lz);
         // (nor under a street stair that comes down into the hall)
         // (nor in a flight standing in this hall at its foot, from a hall stacked over it)
-        if (topHole(x, z, s.y0) || wells.some((w) => (Math.abs(w.y1 - s.y0) < 0.4 || Math.abs(w.y0 - s.y0) < 0.4) && inRect(w, x, z, 1.0)) || gateAt(x, z) || streetStairs.some((t) => inRect(t, x, z, 0.8))) continue;
+        if (topHole(x, z, s.y0) || wellsAt(x, z).some((w) => (Math.abs(w.y1 - s.y0) < 0.4 || Math.abs(w.y0 - s.y0) < 0.4) && inRect(w, x, z, 1.0)) || gateAt(x, z) || streetStairsAt(x, z).some((t) => inRect(t, x, z, 0.8))) continue;
         const hl = hallAt(x, z), cc = hl.look.ccol ?? hl.look.col;
         column(hl, cc, s, x, z, s.y0, s.clear);
         solid(s, 0, sx, lz, colHalf(cc), colHalf(cc), s.y0 + s.clear);

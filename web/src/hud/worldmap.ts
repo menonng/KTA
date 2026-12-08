@@ -112,7 +112,9 @@ export class WorldMap {
   private view = { cx: 0, cz: 0, scale: 1 };
   private player = { x: 0, z: 0, yaw: 0 };
   private drag: { x: number; y: number } | null = null;
-  private buildingsPath: Path2D | null = null;
+  // Building outlines in 128 m tiles, made when the map is first drawn: one Path2D of the whole
+  // map's buildings took minutes to build (it grows worse than linearly), freezing the page.
+  private buildingTiles: { x0: number; z0: number; path: Path2D }[] | null = null;
   /** The played region's origin in the world frame (m). */
   private off: [number, number] = [0, 0];
   private pins: { x: number; z: number; k: string; name: string }[] = [];
@@ -215,7 +217,6 @@ export class WorldMap {
     this.data = d;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     const b = d.buildings;
-    const path = new Path2D();
     for (let i = 0; i < b.length; ) {
       const n = b[i++];
       for (let k = 0; k < n; k++) {
@@ -223,14 +224,34 @@ export class WorldMap {
         x1 = Math.max(x1, b[i]);
         z0 = Math.min(z0, b[i + 1]);
         z1 = Math.max(z1, b[i + 1]);
-        if (k === 0) path.moveTo(b[i], b[i + 1]);
-        else path.lineTo(b[i], b[i + 1]);
         i += 2;
       }
-      path.closePath();
     }
-    this.buildingsPath = path;
+    this.buildingTiles = null;
     this.bounds = { x0, z0, x1, z1 };
+  }
+
+  /** The building outlines by 128 m tile (by each building's first corner). */
+  private tiles() {
+    if (this.buildingTiles || !this.data) return this.buildingTiles ?? [];
+    const T = 128;
+    const byKey = new Map<number, { x0: number; z0: number; path: Path2D }>();
+    const b = this.data.buildings;
+    for (let i = 0; i < b.length; ) {
+      const n = b[i++];
+      const tx = Math.floor(b[i] / T), tz = Math.floor(b[i + 1] / T);
+      const key = (tx + 4096) * 8192 + (tz + 4096);
+      let t = byKey.get(key);
+      if (!t) byKey.set(key, (t = { x0: tx * T, z0: tz * T, path: new Path2D() }));
+      for (let k = 0; k < n; k++) {
+        if (k === 0) t.path.moveTo(b[i], b[i + 1]);
+        else t.path.lineTo(b[i], b[i + 1]);
+        i += 2;
+      }
+      t.path.closePath();
+    }
+    this.buildingTiles = [...byKey.values()];
+    return this.buildingTiles;
   }
 
   toggle(px: number, pz: number, pyaw: number) {
@@ -355,9 +376,15 @@ export class WorldMap {
           }
         }
       }
-      if (this.buildingsPath && sc > 0.12) {
+      if (sc > 0.12) {
         c.fillStyle = '#3a434c';
-        c.fill(this.buildingsPath);
+        // only the tiles on screen (a building reaches at most ~150 m past its tile's corner)
+        const v = this.view, W = this.canvas.width, H = this.canvas.height;
+        const hw = W / 2 / v.scale + 160, hh = H / 2 / v.scale + 160;
+        for (const t of this.tiles()) {
+          if (t.x0 > v.cx + hw || t.x0 + 128 < v.cx - hw || t.z0 > v.cz + hh || t.z0 + 128 < v.cz - hh) continue;
+          c.fill(t.path);
+        }
       }
       if (sc > 0.3) {
         for (const e of d.entrances) {

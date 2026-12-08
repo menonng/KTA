@@ -8,7 +8,7 @@
 // left of someone facing in; heights from the hall floor.
 
 import * as THREE from 'three';
-import { Builder, canvasTex, rng } from './station';
+import { Builder, canvasTex, rectIndex, rng } from './station';
 import { bmMaterial } from './bmtex';
 import type { ShopTrade } from '../sim/stations';
 import type { Walker } from './humans';
@@ -118,6 +118,11 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
   for (let i = 0; i < F.length; i += 7) if (F[i] === F_ESCALATOR) wells.push({ kind: PLAT_STAIR, cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: 1.15, hz: F[i + 5] / 2 + RUNOFF, level: 0 });
   // a street stair that comes down into the hall, and its landing
   for (const q of spaces) if (q.kind === EXIT_STAIR) wells.push({ ...q, hz: q.hz + 3.3 });
+  // (looked up by 32 m cell: the whole map has some 90 000 wall pieces and thousands of each)
+  const concsAt = rectIndex(concs);
+  const wellsAt = rectIndex(wells);
+  const keepAt = rectIndex(keep.map(([x, z, r]) => ({ cx: x, cz: z, yaw: 0, hx: r, hz: r, k: [x, z, r] as [number, number, number] })));
+  const kept = (px: number, pz: number, f: number) => keepAt(px, pz).some(({ k: [kx, kz, r] }) => Math.hypot(px - kx, pz - kz) < r * f);
   interface Run { hall: number; x: number; z: number; y: number; tx: number; tz: number; nx: number; nz: number; len: number; clear: number; key: number }
   const runs: Run[] = [];
   for (let i = 0; i < W.length; i += 8) {
@@ -128,17 +133,17 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
     const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
     // the hall on this wall's floor (a box stacks a hall at each of its upper levels)
     const onFloor = (c: SpaceLike) => Math.abs((c.y0 ?? f0) - f0) < 0.01;
-    const a = concs.find((c) => onFloor(c) && inRect(c, mx - tz * 0.3, mz + tx * 0.3, 0)), b = concs.find((c) => onFloor(c) && inRect(c, mx + tz * 0.3, mz - tx * 0.3, 0));
+    const a = concsAt(mx - tz * 0.3, mz + tx * 0.3).find((c) => onFloor(c) && inRect(c, mx - tz * 0.3, mz + tx * 0.3, 0)), b = concsAt(mx + tz * 0.3, mz - tx * 0.3).find((c) => onFloor(c) && inRect(c, mx + tz * 0.3, mz - tx * 0.3, 0));
     if (!!a === !!b) continue;
     const conc = (a ?? b)!;
     // into the bay: away from the hall
     const nx = a ? tz : -tz, nz = a ? -tx : tx;
     const free = (s: number) => {
       const px = x0 + tx * s, pz = z0 + tz * s;
-      if (keep.some(([kx, kz, r]) => Math.hypot(px - kx, pz - kz) < r)) return false;
+      if (kept(px, pz, 1)) return false;
       return !DEEP.some((d) => {
         const qx = px - nx * d, qz = pz - nz * d;
-        return !inRect(conc, qx, qz, 0) || wells.some((q) => inRect(q, qx, qz, 0.8)) || keep.some(([kx, kz, r]) => Math.hypot(qx - kx, qz - kz) < r * 0.7);
+        return !inRect(conc, qx, qz, 0) || wellsAt(qx, qz).some((q) => inRect(q, qx, qz, 0.8)) || kept(qx, qz, 0.7);
       });
     };
     let hall = 0;

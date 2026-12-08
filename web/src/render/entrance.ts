@@ -241,19 +241,36 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
       i += 3 + n * 2;
     }
   }
-  const surfaceY = (x: number, z: number) => {
-    let y = Math.max(0, game.ground_y(x, z));
-    for (const r of roads) {
-      if (r.y <= y) continue;
-      for (let k = 0; k + 3 < r.pts.length; k += 2) {
-        const ax = r.pts[k], az = r.pts[k + 1], bx = r.pts[k + 2], bz = r.pts[k + 3];
-        const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
-        const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / L));
-        if (Math.hypot(x - ax - dx * t, z - az - dz * t) < r.h + 0.05) {
-          y = r.y;
-          break;
+  // The ribbon pieces by 32 m cell (every piece in each cell its bounds reach): looking through
+  // every road of the whole map for each point took tens of seconds while loading.
+  // (The answer is the highest ribbon over the point, so the order looked in does not matter.)
+  const C = 32;
+  const seg = new Map<number, number[]>(); // y, half width, ax, az, bx, bz per piece
+  const cell = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+  for (const r of roads) {
+    for (let k = 0; k + 3 < r.pts.length; k += 2) {
+      const ax = r.pts[k], az = r.pts[k + 1], bx = r.pts[k + 2], bz = r.pts[k + 3];
+      const m = r.h + 0.1;
+      for (let i = Math.floor((Math.min(ax, bx) - m) / C); i <= Math.floor((Math.max(ax, bx) + m) / C); i++) {
+        for (let j = Math.floor((Math.min(az, bz) - m) / C); j <= Math.floor((Math.max(az, bz) + m) / C); j++) {
+          const key = cell(i, j);
+          let v = seg.get(key);
+          if (!v) seg.set(key, (v = []));
+          v.push(r.y, r.h, ax, az, bx, bz);
         }
       }
+    }
+  }
+  const surfaceY = (x: number, z: number) => {
+    let y = Math.max(0, game.ground_y(x, z));
+    const v = seg.get(cell(Math.floor(x / C), Math.floor(z / C)));
+    if (!v) return y;
+    for (let k = 0; k < v.length; k += 6) {
+      if (v[k] <= y) continue;
+      const ax = v[k + 2], az = v[k + 3], bx = v[k + 4], bz = v[k + 5];
+      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / L));
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < v[k + 1] + 0.05) y = v[k];
     }
     return y;
   };
