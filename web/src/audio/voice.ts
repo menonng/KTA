@@ -77,6 +77,20 @@ export class Voice {
     return len;
   }
 
+  /**
+   * Say one particular take by name (a bystander's line picked for its words). Returns its
+   * length, 0 when the voice bank does not have it (the caller shows the words on screen anyway).
+   */
+  clip(name: string, o: { vol?: number; delay?: number; pan?: number; lp?: number } = {}) {
+    if (!this.enabled || !Object.values(this.lines).some((g) => g.includes(name))) return 0;
+    const now = performance.now() / 1000;
+    if (now < this.crowdBusy && !name.startsWith('hero')) return 0;
+    const len = this.play(name, { vol: o.vol ?? 0.55, delay: o.delay ?? 0, pan: o.pan, lp: o.lp });
+    if (name.startsWith('hero')) this.heroBusy = now + (o.delay ?? 0) + len;
+    else this.crowdBusy = now + (o.delay ?? 0) + len;
+    return len;
+  }
+
   event(k: string, v = 0) {
     if (!this.enabled) return;
     const now = performance.now() / 1000;

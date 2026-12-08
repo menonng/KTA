@@ -306,6 +306,10 @@ export class Audio {
       case 'swing':
         this.play(pick(['swing', 'swing2']), { vol: 0.5, rate: r() });
         break;
+      case 'poke':
+        // A cane, an umbrella or a drunk's loose fist landing on the protagonist: a dull tap.
+        this.play('bodyhit', { vol: 0.4, rate: 1.25 + Math.random() * 0.15 });
+        break;
       case 'punchHit':
         this.play(pick(['punch', 'punch2']), { vol: 0.85, rate: r() });
         break;

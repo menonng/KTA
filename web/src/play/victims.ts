@@ -47,6 +47,13 @@ export type Victim = Walker & {
   bounces?: number;
   /** Going over: angular speed about the feet (rad/s). */
   fallV?: number;
+  /**
+   * Driven by other game code (play/provoke.ts: someone picking a fight, a bystander filming or
+   * stepping in): no reaction of their own until they are struck or frightened, which lets go.
+   */
+  held?: boolean;
+  /** In the train car: cower in place instead of running off (there is nowhere to run). */
+  stay?: boolean;
 };
 
 /** Height of the hips (the tumbling pivot) and the body's half thickness, in body units. */
@@ -72,6 +79,8 @@ export class Victims {
   events: { k: 'down' | 'dead' | 'scream' | 'thud'; x: number; z: number; air?: boolean; v?: number }[] = [];
   /** Station commuters back on their feet: the station walks them out again. */
   released: Victim[] = [];
+  /** Held people let go because they were struck ('hit') or frightened ('scare'); drained by provoke.ts. */
+  unheld: { v: Victim; k: 'hit' | 'scare' }[] = [];
 
   constructor(private d: Deps) {}
 
@@ -120,6 +129,11 @@ export class Victims {
    */
   hit(v: Victim, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; tx: number; tz: number }) {
     if (v.dead) return;
+    if (v.held) {
+      v.held = false;
+      v.act = undefined;
+      this.unheld.push({ v, k: 'hit' });
+    }
     v.hp -= dmg;
     v.tx = o.tx;
     v.tz = o.tz;
@@ -162,6 +176,12 @@ export class Victims {
 
   /** Frightened without being touched (a gun pointed their way, shots close by). */
   scare(v: Victim, tx: number, tz: number) {
+    if (v.held) {
+      v.held = false;
+      v.act = undefined;
+      this.unheld.push({ v, k: 'scare' });
+      if (v.st === 'stagger') v.st = 'cower';
+    }
     v.tx = tx;
     v.tz = tz;
     if (v.st === 'stagger' || v.st === 'fly' || v.st === 'fall' || v.st === 'down' || v.st === 'up') return;
@@ -263,6 +283,11 @@ export class Victims {
     for (let n = this.list.length - 1; n >= 0; n--) {
       const v = this.list[n];
       v.t += dt;
+      if (v.held) {
+        // Someone else moves them; only keep the crowd agent parked.
+        if (v.i >= 0) this.d.game.park_pedestrian(v.i, HOLD);
+        continue;
+      }
       // The blow's velocity carries them a little and dies away.
       const sp = Math.hypot(v.vx, v.vz);
       if (sp > 0.05) {
@@ -303,6 +328,11 @@ export class Victims {
           }
           break;
         case 'flee': {
+          if (v.stay) {
+            v.st = 'cower';
+            v.t = 0;
+            break;
+          }
           if (v.under) {
             this.released.push(v);
             this.list.splice(n, 1);
@@ -397,6 +427,16 @@ export class Victims {
         }
         this.list.splice(n, 1);
       }
+    }
+  }
+
+  /** Let someone go at once (back to the crowd, or simply gone). */
+  drop(v: Victim) {
+    const n = this.list.indexOf(v);
+    if (n >= 0) this.list.splice(n, 1);
+    if (v.i >= 0 && this.by.get(v.i) === v) {
+      this.d.game.park_pedestrian(v.i, 0.1);
+      this.by.delete(v.i);
     }
   }
 

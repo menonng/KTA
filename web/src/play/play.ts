@@ -155,12 +155,25 @@ export class Play {
   smoke: { x: number; y: number; z: number; k: number }[] = [];
   /** Inside a black market: no weapons, no police. */
   sheltered = false;
+  /** Riding a subway car (sheltered too, but a fist fight can still break out). */
+  riding = false;
   /** Where the police last saw the player (they search there while the player is out of sight below ground). */
   private lastSeen = { x: 0, z: 0 };
   /** Where the helicopter's searchlight points. */
   heliAim = { x: 0, z: 0 };
   /** Tased: on the ground, unable to move, for this long (s). */
   stunT = 0;
+  /** Held by a bystander who stepped in (play/provoke.ts): no walking for this long (s). */
+  heldT = 0;
+  /** Knocked off balance by a small blow (a cane, a drunk's swing): seconds left of the stagger. */
+  staggerT = 0;
+  /** A 112 call is fresh: police come sooner and from closer for this long (s). */
+  rushT = 0;
+  /**
+   * What the arrest screen says if the player is caught for the current wanted level (set by
+   * provoke.ts when the player hit back at someone who started it; cleared once the stars are gone).
+   */
+  arrestNote: string | null = null;
   /** Police helicopter from four stars: position, heading, orbit angle. */
   heli: { x: number; y: number; z: number; yaw: number; a: number; leaving: boolean; hp: number; fall?: number } | null = null;
   readonly gear: PoliceGear;
@@ -287,7 +300,8 @@ export class Play {
     const { game, people, hud } = this.d;
     const pv = this.pv;
     const px = pv[0], py = pv[1], pz = pv[2];
-    if (this.sheltered) {
+    // In the train car fists still work (a scuffle over the 노약자석); weapons stay put away.
+    if (this.sheltered && !(this.riding && w === 'fist')) {
       this.atkCd = 1;
       hud.toast('여기서는 무기를 꺼내지 않는 게 좋겠습니다', 1600);
       return;
@@ -837,6 +851,43 @@ export class Play {
     if (this.stars > before) this.d.hud.toast(`${why} · 수배 ${'★'.repeat(this.stars)}`);
   }
 
+  /**
+   * Someone called 112 about the player: the wanted level goes to at least `stars` at once (no
+   * adding up with what the same blow already counted) and the police hurry.
+   */
+  report(stars: number, why: string) {
+    const before = this.stars;
+    this.stars = Math.min(5, Math.max(this.stars, stars));
+    this.unseen = 0;
+    this.rushT = 60;
+    this.events.push({ k: 'crime', v: this.stars });
+    if (this.stars > before) this.d.hud.toast(`${why} · 수배 ${'★'.repeat(this.stars)}`, 3200);
+  }
+
+  /** The police are told where the player is (or is heading) while out of their sight. */
+  tipOff(x: number, z: number) {
+    this.lastSeen = { x, z };
+    this.unseen = 0;
+  }
+
+  /**
+   * A small blow to the player on foot (a cane, an umbrella, a drunk's swing, a shove): `dmg`
+   * health, a stagger and a push of `push` metres along `from` (radians, the way the force goes).
+   */
+  jolt(dmg: number, from: number, push: number) {
+    if (this.state !== 'play' || this.car) return;
+    if (dmg > 0) this.damage(dmg, 0.5);
+    this.staggerT = 0.45;
+    this.shake = Math.max(this.shake, 0.06 + push * 0.05);
+    const { game } = this.d;
+    const px = this.pv[0], pz = this.pv[2];
+    // Below ground the street's walls do not apply: no push there, only the stagger.
+    if (push > 0 && this.pv[1] > -1 && !game.underground()) {
+      const r = game.resolve_circle(px + Math.sin(from) * push, pz + Math.cos(from) * push, 0.3);
+      game.place_player(r[0], r[1], this.pv[3], this.pv[4]);
+    }
+  }
+
   private witnesses(x: number, z: number, cv: Float32Array, r = 14) {
     let n = 0;
     for (let i = 0; i < cv.length; i += 4) if (Math.abs(cv[i] - x) < r && Math.abs(cv[i + 1] - z) < r && Math.hypot(cv[i] - x, cv[i + 1] - z) < r) n++;
@@ -1374,15 +1425,17 @@ export class Play {
   }
 
   // ------------------------------------------------------------------ police
-  private spawnPolice(px: number, pz: number) {
-    // A lane point in a ring round the player (out of sight, not too far to arrive).
+  private spawnPolice(px: number, pz: number, near = false) {
+    // A lane point in a ring round the player (out of sight, not too far to arrive); after a
+    // fresh 112 call the nearest patrol is already close by.
     const spots: [number, number, number][] = [];
+    const r0 = near ? 30 : 55, r1 = near ? 75 : 120;
     for (const L of this.d.traffic.lanes) {
       if (L.busOnly) continue;
       for (let i = 0; i + 3 < L.pts.length; i += 2) {
         const x = L.pts[i], z = L.pts[i + 1];
         const dd = Math.hypot(x - px, z - pz);
-        if (dd > 55 && dd < 120) spots.push([x, z, Math.atan2(L.pts[i + 2] - x, L.pts[i + 3] - z)]);
+        if (dd > r0 && dd < r1) spots.push([x, z, Math.atan2(L.pts[i + 2] - x, L.pts[i + 3] - z)]);
       }
     }
     if (!spots.length) return;
@@ -1582,7 +1635,9 @@ export class Play {
     if (!hidden) this.lastSeen = { x: px, z: pz };
     const qx = hidden ? this.lastSeen.x : px, qz = hidden ? this.lastSeen.z : pz;
     const wantN = this.stars;
-    if (this.police.length < wantN && Math.random() < dt * 0.8) this.spawnPolice(qx, qz);
+    const rush = this.rushT > 0;
+    this.rushT = Math.max(0, this.rushT - dt);
+    if (this.police.length < wantN && Math.random() < dt * (rush ? 3 : 0.8)) this.spawnPolice(qx, qz, rush);
     let seen = false;
     for (let i = this.police.length - 1; i >= 0; i--) {
       const p = this.police[i];
@@ -1617,7 +1672,7 @@ export class Play {
     if (!hidden && this.stunT > 0 && this.officers.some((o) => !o.home && !o.down && Math.hypot(o.x - px, o.z - pz) < 2.2)) this.arrestT += dt * 2;
     if (this.stars > 0) {
       this.unseen = seen ? 0 : this.unseen + dt;
-      if (this.unseen > 10 + this.stars * 4) {
+      if (this.unseen > 10 + this.stars * 4 + (rush ? 20 : 0)) {
         this.stars--;
         this.unseen = 0;
         hud.toast(this.stars ? `수배 ${'★'.repeat(this.stars)}` : '수배 해제');
@@ -1631,7 +1686,12 @@ export class Play {
       if (grab && (!c || Math.abs(c.v) < 1.5)) this.arrestT += dt * (c ? 1.6 : 2.6);
       else this.arrestT = slow && near ? this.arrestT + dt : Math.max(0, this.arrestT - dt * 2);
       if (this.arrestT > (c ? 3.5 : 2.5)) return this.begin('busted');
-    } else this.arrestT = 0;
+    } else {
+      this.arrestT = 0;
+      this.arrestNote = null;
+    }
+    this.heldT = Math.max(0, this.heldT - dt);
+    this.staggerT = Math.max(0, this.staggerT - dt);
     hud.setWanted(this.stars, seen);
     this.stepWrecks(dt, px, pz);
     this.d.traffic.obstacles = this.solids().map((o) => ({ x: o.x, z: o.z, hw: CAR_HALF[o.t][0], hl: CAR_HALF[o.t][1] }));
@@ -1951,7 +2011,9 @@ export class Play {
     if (kind === 'wasted') this.d.people.heroDown = !this.car;
     const fee = kind === 'wasted' ? Math.min(this.money, 30000) : Math.min(this.money, 50000);
     this.money -= fee;
-    this.d.hud.overlay(kind, kind === 'wasted' ? `병원비 ₩${fee.toLocaleString('ko-KR')}이 청구되었습니다` : `벌금 ₩${fee.toLocaleString('ko-KR')} · 지구대에서 풀려납니다`);
+    const note = kind === 'busted' ? this.arrestNote : null;
+    this.arrestNote = null;
+    this.d.hud.overlay(kind, kind === 'wasted' ? `병원비 ₩${fee.toLocaleString('ko-KR')}이 청구되었습니다` : note ? `${note}\n벌금 ₩${fee.toLocaleString('ko-KR')} · 지구대에서 풀려납니다` : `벌금 ₩${fee.toLocaleString('ko-KR')} · 지구대에서 풀려납니다`);
   }
 
   private endScreen(dt: number, pv: Float32Array) {
@@ -1984,6 +2046,9 @@ export class Play {
     this.stars = 0;
     this.arrestT = 0;
     this.stunT = 0;
+    this.heldT = 0;
+    this.staggerT = 0;
+    this.rushT = 0;
     this.heli = null;
     this.gear.setWires(null);
     this.officers = [];
