@@ -20,7 +20,9 @@ export interface Region {
   signs?: string;
   stations: string[];
   /** Areas inside the region (the one world): parts of the same map, never loaded separately. */
-  areas?: { id: string; name: string; origin: [number, number]; center: [number, number] }[];
+  areas?: { id: string; name: string; origin: [number, number]; center: [number, number]; gu?: string; square?: boolean }[];
+  /** 구 outlines (WGS84 rings) that decide the area of a place beyond the area squares (areas.ts). */
+  districts?: { gu: string; ring: [number, number][] }[];
 }
 
 export interface Link {

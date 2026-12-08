@@ -118,7 +118,7 @@ async function boot() {
   const here = pickRegion(manifest, params.get('map') ?? saved?.map ?? null);
   regionName = here.name;
   // One world, one frame: its areas only tell the tables below which names and figures apply where.
-  setAreas(here.origin ?? here.center, here.areas, here.id);
+  setAreas(here.origin ?? here.center, here.areas, here.id, here.districts);
   setDongRegion(here.id);
   setHudRegion(here.id);
   setStationRegion(here.id);
@@ -301,6 +301,7 @@ async function boot() {
   world.stream.far = Q.far + 150;
   world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
   world.stream.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
+  signLayer.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
   if (resumeHere) game.spawn(resumeHere.x, resumeHere.z);
   else game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
 
@@ -388,7 +389,7 @@ async function boot() {
     hud.setFacilities([...pins.fac, ...pins.lm]);
     wmapRef?.setPins([...pins.fac, ...pins.lm]);
   };
-  void fac.load(here.id).then((list) => {
+  const facReady = fac.load(here.id).then((list) => {
     pins.fac = list.map((f) => ({ x: f.door.x, z: f.door.z, k: f.k, name: f.name }));
     setPins();
     // Trees on the school and campus lawns and round the campus edge.
@@ -405,10 +406,13 @@ async function boot() {
       else if (f.k === 'fire') play.addFleet({ t: 4, ...f.bay, color: 0xffffff, route: 3, seed });
     }
   });
-  void lms.load(here.id).then((list) => {
+  const lmsReady = lms.load(here.id).then((list) => {
     pins.lm = list.map((l) => ({ x: l.x, z: l.z, k: 'landmark', name: l.name }));
     setPins();
   });
+  // Everything that asks for ground heights all over the map has set itself up: from now on the
+  // core keeps only the walking-surface cells around the player (plan 3.4.4).
+  void Promise.allSettled([facReady, lmsReady]).then(() => game.release_boot());
   const blasts = new Blasts(scene);
   let fenceSite = false, fenceCd = 0;
   const cashFx = new CashFx(scene);
@@ -865,6 +869,8 @@ async function boot() {
       game.spawn(x, z);
       renderer.shadowMap.needsUpdate = true;
       props.update(x, z, 0, true);
+      world.stream.update(x, z, Infinity);
+      signLayer.update(x, z, Infinity);
     },
     setView: (yaw: number, pitch: number, dist: number) => Object.assign(input, { yaw, pitch, dist }),
     /** Debug: put the player in the station ('platform' or 'concourse'). */
@@ -890,6 +896,7 @@ async function boot() {
       cam.lookAt(tx, ty, tz);
       // Debug view from anywhere: bring in the buildings around what it looks at.
       world.stream.update(tx, tz, Infinity);
+      signLayer.update(tx, tz, Infinity);
       renderer.setRenderTarget(null);
       renderer.clear();
       renderer.render(scene, cam);
@@ -992,6 +999,12 @@ async function boot() {
     signalSites: () => signals.sites.map((s) => [s.x, s.z, s.axis]),
     signalHeads: () => Array.from(game.signal_heads()),
     stats: () => collectStats(),
+    /** Streaming: ground cells (meshes held / built / dropped), building chunks, core height cells. */
+    streamStats: () => {
+      const g = world.stream.ground;
+      const c = game.stream_stats();
+      return { groundCells: g?.cellCount ?? 0, groundMeshes: g?.loaded ?? 0, groundBuilt: g?.built ?? 0, groundDropped: g?.dropped ?? 0, chunks: world.chunks, signCells: signLayer.cellsLoaded, signCellsTotal: signLayer.cellsTotal, signFaces: signLayer.faces, coreGroundCells: c[0], coreGroundMB: +(c[1] / 1048576).toFixed(1), coreGroundBuilds: c[2] };
+    },
     /** Debug: hide/show meshes whose name|material type|program key matches (profiling). */
     hide: (re: string, hidden = true) => {
       const rx = new RegExp(re);
@@ -1240,6 +1253,13 @@ async function boot() {
     mark('start');
     input.update();
     const [fx, fz] = input.forward();
+    // The core's memory grows while ground cells stream in (last frame's stream update): views
+    // into it go stale and must be taken again.
+    if (pv.buffer !== memory.buffer || yv.byteOffset !== game.ped_y_ptr()) {
+      pv = playerView();
+      cv = crowdView();
+      yv = pedYView();
+    }
     // Driving, police, wanted level, health (before the core step: it places the player).
     play.update(dt, input.bits, { brake: input.held('Space') }, pv, cv, yv);
     // Moving cars near the player are solid (pedestrians are handled in the core).
@@ -1547,6 +1567,7 @@ async function boot() {
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
     camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
     world.stream.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 3);
+    signLayer.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 2);
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
     if (under && !riding) {
       // Entering a street stair: the camera must not trail behind into the ground; pull it in

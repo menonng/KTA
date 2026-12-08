@@ -8,12 +8,17 @@ pub mod mesh;
 pub mod props;
 pub mod sim;
 pub mod station_depth;
+pub mod stream;
 pub mod subway;
 
 use data::MapData;
 use mesh::{MeshBuf, RoadBuf};
 use props::Props;
 use sim::{Crowd, Player, SegGrid};
+
+/// Walking-surface cells farther than this from the player are dropped (they are rebuilt when
+/// asked for again). Wider than the crowd and the traffic around the player.
+pub const GROUND_KEEP: f32 = 900.0;
 
 pub struct World {
     pub map: MapData,
@@ -22,18 +27,21 @@ pub struct World {
     pub zones: Vec<u8>,
     /// The chunk mesh built last (the renderer copies it out straight away).
     pub chunk_buf: MeshBuf,
+    /// The road cell built last (see road_cell): carriageways and pavements of one streaming cell.
     pub roads: RoadBuf,
-    /// Walking-surface heights (raised pavements, kerb ramps).
-    pub ground: kerb::Ground,
+    /// Which roads and buildings each streaming cell is built from.
+    pub cells: stream::CellIndex,
+    /// Walking-surface heights (raised pavements, kerb ramps), a streaming cell at a time.
+    pub ground: stream::GroundCache,
     /// Ground height under each pedestrian (same order as the crowd).
     pub ped_y: Vec<f32>,
     pub grid: SegGrid,
     pub player: Player,
     pub crowd: Crowd,
     pub props: Props,
-    /// Ground contact-shadow strips: positions, alpha, indices.
+    /// Ground contact-shadow strips of the cell built last (strip_cell): positions, alpha, indices.
     pub skirt: (Vec<f32>, Vec<u8>, Vec<u32>),
-    /// Night light-spill strips in front of shop walls.
+    /// Night light-spill strips in front of shop walls (cell built last).
     pub spill: (Vec<f32>, Vec<u8>, Vec<u32>),
     /// Subway station spaces under the street.
     pub under: subway::Underground,
@@ -56,15 +64,74 @@ impl World {
         let zones = mesh::zones(&map);
         let crowd = Crowd::new(&map, crowd, seed);
         let mut props = Props::new(&map);
-        let (roads, mut ground) = mesh::build_roads(&map, &props.crosswalks);
-        ground.add_platforms(&props.platforms);
-        props.finish(&map, &ground);
+        // The walking surface is built a streaming cell at a time when first asked for. While the
+        // game sets up (props here, then the renderer's stations, signals, facilities) the cells
+        // stay; release_boot() lets the cache follow the player from then on.
+        let cells = stream::CellIndex::new(&map);
+        let ground = stream::GroundCache::default();
+        {
+            let (cw, pl) = (props.crosswalks.clone(), props.platforms.clone());
+            let h = |p: geom::P2| ground.height(p, |k| stream::road_cell(&map, &cells, &cw, &pl, k, false).1);
+            props.finish(&map, &h);
+        }
         let grid = SegGrid::with_obstacles(&map, 12.0, &props.obstacles);
-        let skirt = props::ao_skirts(&map);
-        let spill = props::light_spill(&map);
         let ped_y = vec![0.0; crowd.len()];
         let under = subway::Underground::new(&map);
-        Ok(World { map, chunk_plan, zones, chunk_buf: MeshBuf::default(), roads, ground, ped_y, grid, player: Player::default(), crowd, props, skirt, spill, under, underground: false, under_enabled: false, movers: Vec::new(), driving: false })
+        Ok(World {
+            map,
+            chunk_plan,
+            zones,
+            chunk_buf: MeshBuf::default(),
+            roads: RoadBuf::default(),
+            cells,
+            ground,
+            ped_y,
+            grid,
+            player: Player::default(),
+            crowd,
+            props,
+            skirt: Default::default(),
+            spill: Default::default(),
+            under,
+            underground: false,
+            under_enabled: false,
+            movers: Vec::new(),
+            driving: false,
+        })
+    }
+
+    /// Walking-surface height at p (0 on carriageways): the cell around p is built if needed.
+    pub fn ground_height(&self, p: geom::P2) -> f32 {
+        self.ground.height(p, |k| stream::road_cell(&self.map, &self.cells, &self.props.crosswalks, &self.props.platforms, k, false).1)
+    }
+
+    /// Setting up is over: walking-surface cells far from the player may be dropped now.
+    pub fn release_boot(&mut self) {
+        self.ground.boot.set(false);
+        let p = [self.player.state[0], self.player.state[2]];
+        self.ground.trim(p, GROUND_KEEP);
+    }
+
+    /// Mesh the carriageways and pavements of streaming cell (cx, cz) into `roads`; its walking
+    /// surface goes into the height cache on the way.
+    pub fn build_road_cell(&mut self, cx: i32, cz: i32) {
+        let k = (cx, cz);
+        let (rb, g) = stream::road_cell(&self.map, &self.cells, &self.props.crosswalks, &self.props.platforms, k, true);
+        if !self.ground.contains(k) {
+            self.ground.offer(k, g);
+        }
+        self.roads = rb;
+    }
+
+    /// Contact shadows (spill false) or night light spill (spill true) of cell (cx, cz) into
+    /// `skirt` / `spill`.
+    pub fn build_strip_cell(&mut self, cx: i32, cz: i32, spill: bool) {
+        let s = stream::strip_cell(&self.map, &self.cells, (cx, cz), spill);
+        if spill {
+            self.spill = s;
+        } else {
+            self.skirt = s;
+        }
     }
 
     /// Solid things the game adds after loading (facility fronts, gates, fences):
@@ -128,7 +195,7 @@ impl World {
 
     pub fn spawn(&mut self, x: f32, z: f32) {
         self.underground = false;
-        self.player.state[1] = self.ground.height([x, z]);
+        self.player.state[1] = self.ground_height([x, z]);
         self.player.state[0] = x;
         self.player.state[2] = z;
         let mut p = [x, z];
@@ -181,7 +248,7 @@ impl World {
                     }
                 }
             }
-            return [q[0], q[1], self.ground.height(q), 0.0];
+            return [q[0], q[1], self.ground_height(q), 0.0];
         }
         let mut q = p;
         self.under.grid(y).resolve(&mut q, r.min(0.95));
@@ -190,7 +257,7 @@ impl World {
             None if y > -0.45 => {
                 self.underground = false;
                 self.grid.resolve(&mut q, r);
-                [q[0], q[1], self.ground.height(q), 0.0]
+                [q[0], q[1], self.ground_height(q), 0.0]
             }
             None => [prev[0], prev[1], y, 1.0],
         }
@@ -276,17 +343,20 @@ impl World {
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
         if !self.underground {
-            let gy = self.ground.height([self.player.state[0], self.player.state[2]]);
+            let gy = self.ground_height([self.player.state[0], self.player.state[2]]);
             self.player.state[1] += (gy - self.player.state[1]) * k;
         }
+        self.ground.trim(pp, GROUND_KEEP);
+        let mut ped_y = std::mem::take(&mut self.ped_y);
         let st = &self.crowd.out;
-        self.ped_y.resize(st.len() / 4, 0.0);
-        for (i, y) in self.ped_y.iter_mut().enumerate() {
+        ped_y.resize(st.len() / 4, 0.0);
+        for (i, y) in ped_y.iter_mut().enumerate() {
             if st[i * 4] >= sim::PARKED {
                 continue;
             }
-            let gy = self.ground.height([st[i * 4], st[i * 4 + 1]]);
+            let gy = self.ground_height([st[i * 4], st[i * 4 + 1]]);
             *y += (gy - *y) * k;
         }
+        self.ped_y = ped_y;
     }
 }

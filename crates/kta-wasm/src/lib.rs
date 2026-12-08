@@ -13,13 +13,20 @@ fn ptr<T>(v: &[T]) -> u32 {
     v.as_ptr() as usize as u32
 }
 
+/// Bytes reserved at start for the streamed layers (plan 3.4.4: about 20 MB of ground cells
+/// within GROUND_KEEP plus the road and strip meshes being handed over).
+const STREAM_HEADROOM: usize = 48 << 20;
+
 #[wasm_bindgen]
 impl Game {
     #[wasm_bindgen(constructor)]
     pub fn new(data: &[u8], seed: u32, crowd: u32) -> Result<Game, JsError> {
-        World::new(data, seed, crowd as usize)
-            .map(|w| Game { w })
-            .map_err(|e| JsError::new(e.0))
+        let g = World::new(data, seed, crowd as usize).map(|w| Game { w }).map_err(|e| JsError::new(e.0))?;
+        // Head room for what streams in later (ground cells, road meshes): the memory grows now,
+        // before JS takes views into it, and the freed block is reused, so the memory does not
+        // grow (and detach those views) in the middle of a frame.
+        drop(std::hint::black_box(Vec::<u8>::with_capacity(STREAM_HEADROOM)));
+        Ok(g)
     }
 
     pub fn chunk_count(&self) -> u32 {
@@ -45,7 +52,47 @@ impl Game {
         self.w.chunk_plan[i as usize].bounds.to_vec()
     }
 
-    /// [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len]
+    /// Streaming cells with something on the ground (roads, buildings): cx, cz pairs. A cell is
+    /// kta_core::stream::CELL metres square, cell (cx, cz) starting at (cx, cz) * CELL.
+    pub fn ground_cells(&self) -> Vec<i32> {
+        self.w.cells.list().into_iter().flat_map(|k| [k.0, k.1]).collect()
+    }
+
+    pub fn ground_cell_size(&self) -> f32 {
+        kta_core::stream::CELL
+    }
+
+    /// Mesh the carriageways and pavements of one streaming cell; describe it like roads_desc
+    /// (valid until the next call).
+    pub fn road_cell(&mut self, cx: i32, cz: i32) -> Vec<u32> {
+        self.w.build_road_cell(cx, cz);
+        self.roads_desc()
+    }
+
+    /// Contact shadows (spill false) or night light spill (spill true) of one streaming cell:
+    /// [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] (valid until the next call).
+    pub fn strip_cell(&mut self, cx: i32, cz: i32, spill: bool) -> Vec<u32> {
+        self.w.build_strip_cell(cx, cz, spill);
+        if spill {
+            self.spill_desc()
+        } else {
+            self.skirt_desc()
+        }
+    }
+
+    /// The game has set itself up: walking-surface cells far from the player may be dropped.
+    pub fn release_boot(&mut self) {
+        self.w.release_boot();
+    }
+
+    /// Streaming statistics: walking-surface cells held, their bytes, cells built so far, WASM
+    /// heap bytes in use by the map's resident data (approximate).
+    pub fn stream_stats(&self) -> Vec<f64> {
+        vec![self.w.ground.len() as f64, self.w.ground.bytes() as f64, self.w.ground.builds.get() as f64]
+    }
+
+    /// [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len] of the road
+    /// cell built last.
     pub fn roads_desc(&self) -> Vec<u32> {
         let r = &self.w.roads;
         vec![ptr(&r.pos), r.pos.len() as u32, ptr(&r.attr), r.attr.len() as u32, ptr(&r.idx), r.idx.len() as u32, ptr(&r.nrm), r.nrm.len() as u32]
@@ -53,7 +100,7 @@ impl Game {
 
     /// Walking-surface height (raised pavements, kerb ramps, bus platforms).
     pub fn ground_y(&self, x: f32, z: f32) -> f32 {
-        self.w.ground.height([x, z])
+        self.w.ground_height([x, z])
     }
 
     /// Pointer to one float per pedestrian: eased ground height under the feet.
