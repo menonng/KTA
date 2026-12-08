@@ -34,7 +34,7 @@ export interface Shop {
 /** What a shop sells at its counter: item, price, health given. */
 export interface ShopPoint { x: number; z: number; name: string; item: string; price: number; heal: number; hall: number }
 
-interface SpaceLike { kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; level: number }
+interface SpaceLike { kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; level: number; y0?: number }
 const CONCOURSE = 0;
 const EXIT_STAIR = 2;
 const PLAT_STAIR = 4;
@@ -96,7 +96,7 @@ export interface PlanHall { x: number; z: number; units: ShopUnit[]; seed: numbe
  * the ticket machines, with nothing else behind the wall where a bay goes. Units that do not fit
  * are left out.
  */
-export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array, halls: PlanHall[], yConcourse: number): Shop[] {
+export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array, halls: PlanHall[]): Shop[] {
   const lvl0 = spaces.filter((s) => s.level === 0);
   const concs = lvl0.filter((s) => s.kind === CONCOURSE);
   if (!concs.length || !halls.length) return [];
@@ -118,15 +118,17 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
   for (let i = 0; i < F.length; i += 7) if (F[i] === F_ESCALATOR) wells.push({ kind: PLAT_STAIR, cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: 1.15, hz: F[i + 5] / 2 + RUNOFF, level: 0 });
   // a street stair that comes down into the hall, and its landing
   for (const q of spaces) if (q.kind === EXIT_STAIR) wells.push({ ...q, hz: q.hz + 3.3 });
-  interface Run { hall: number; x: number; z: number; tx: number; tz: number; nx: number; nz: number; len: number; clear: number; key: number }
+  interface Run { hall: number; x: number; z: number; y: number; tx: number; tz: number; nx: number; nz: number; len: number; clear: number; key: number }
   const runs: Run[] = [];
   for (let i = 0; i < W.length; i += 8) {
     const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
     const len = Math.hypot(x1 - x0, z1 - z0);
-    if (level !== 0 || len < 5 || Math.abs(f0 - yConcourse) > 0.01 || Math.abs(f1 - yConcourse) > 0.01) continue;
+    if (level !== 0 || len < 5 || Math.abs(f1 - f0) > 0.01) continue;
     const tx = (x1 - x0) / len, tz = (z1 - z0) / len;
     const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-    const a = concs.find((c) => inRect(c, mx - tz * 0.3, mz + tx * 0.3, 0)), b = concs.find((c) => inRect(c, mx + tz * 0.3, mz - tx * 0.3, 0));
+    // the hall on this wall's floor (a box stacks a hall at each of its upper levels)
+    const onFloor = (c: SpaceLike) => Math.abs((c.y0 ?? f0) - f0) < 0.01;
+    const a = concs.find((c) => onFloor(c) && inRect(c, mx - tz * 0.3, mz + tx * 0.3, 0)), b = concs.find((c) => onFloor(c) && inRect(c, mx + tz * 0.3, mz - tx * 0.3, 0));
     if (!!a === !!b) continue;
     const conc = (a ?? b)!;
     // into the bay: away from the hall
@@ -153,7 +155,8 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
           const cx = x0 + tx * (s0 + l / 2), cz = z0 + tz * (s0 + l / 2);
           const lz = (cx - conc.cx) * Math.sin(conc.yaw) + (cz - conc.cz) * Math.cos(conc.yaw);
           const lx = (cx - conc.cx) * Math.cos(conc.yaw) - (cz - conc.cz) * Math.sin(conc.yaw);
-          runs.push({ hall, x: x0 + tx * s0, z: z0 + tz * s0, tx, tz, nx, nz, len: l, clear, key: Math.round(lz) * 4 + (lx > 0 ? 1 : 0) });
+          // (the top hall's walls first: the one the street exits come down to)
+          runs.push({ hall, x: x0 + tx * s0, z: z0 + tz * s0, y: f0, tx, tz, nx, nz, len: l, clear, key: Math.round(-f0 * 10) * 10000 + Math.round(lz) * 4 + (lx > 0 ? 1 : 0) });
         }
         s0 = -1;
       }
@@ -188,7 +191,7 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
       const n = used.get(u.trade) ?? Math.floor(R() * list.length);
       used.set(u.trade, n + 1);
       const [name, sub] = list[n % list.length];
-      out.push({ hall: hi, trade: u.trade, name, sub, x: r.x + r.tx * s - r.nx * d, z: r.z + r.tz * s - r.nz * d, y: yConcourse, nx: r.nx, nz: r.nz, yaw: Math.atan2(r.nx, r.nz), w, d, clear: r.clear });
+      out.push({ hall: hi, trade: u.trade, name, sub, x: r.x + r.tx * s - r.nx * d, z: r.z + r.tz * s - r.nz * d, y: r.y, nx: r.nx, nz: r.nz, yaw: Math.atan2(r.nx, r.nz), w, d, clear: r.clear });
       cur += w + gap;
     });
   });

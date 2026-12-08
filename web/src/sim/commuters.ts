@@ -12,7 +12,7 @@ import { edgeOf, inOf, sidePlat } from './platform';
 
 const CONCOURSE = 0, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 
-interface Space { kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; y0: number; y1: number }
+interface Space { kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; y0: number; y1: number; open: boolean }
 interface Pt { x: number; z: number; s: number }
 
 const local = (s: Space, x: number, z: number): [number, number] => {
@@ -80,7 +80,7 @@ export class Commuters {
 
   constructor(spaces: Float32Array) {
     for (let i = 0; i < spaces.length; i += 11) {
-      this.sp.push({ kind: spaces[i], cx: spaces[i + 1], cz: spaces[i + 2], yaw: spaces[i + 3], hx: spaces[i + 4], hz: spaces[i + 5], y0: spaces[i + 6], y1: spaces[i + 7] });
+      this.sp.push({ kind: spaces[i], cx: spaces[i + 1], cz: spaces[i + 2], yaw: spaces[i + 3], hx: spaces[i + 4], hz: spaces[i + 5], y0: spaces[i + 6], y1: spaces[i + 7], open: spaces[i + 10] > 0.5 });
     }
     const n = this.sp.length;
     this.links = Array.from({ length: n }, () => []);
@@ -103,12 +103,13 @@ export class Commuters {
       if (s.kind === PLATFORM) this.plats.push(i);
       if (s.kind === PLAT_STAIR) this.wells.push({ ...s, hx: s.hx + 2.4, hz: s.hz + 0.3 });
     });
-    // Street stairs by the platform they lead to (some end at another station's shutter).
+    // Street stairs by the platform they lead to (some end at another station's shutter): the
+    // flight that opens onto the pavement (a deep exit's further flights are underground).
     for (const p of this.plats) {
       const reach = this.bfs(p);
       const st: number[] = [];
       this.sp.forEach((s, i) => {
-        if (s.kind === EXIT_STAIR && reach.has(i)) st.push(i);
+        if (s.kind === EXIT_STAIR && s.open && reach.has(i)) st.push(i);
       });
       this.byPlat.set(p, st);
     }
@@ -453,7 +454,7 @@ export class Commuters {
 
   /** Street-stair tops (where the street crowd goes down): x, z. */
   tops(): [number, number][] {
-    return this.sp.map((s, i) => (s.kind === EXIT_STAIR ? this.streetTop(i) : null)).filter((q): q is [number, number] => q !== null);
+    return this.sp.map((s, i) => (s.kind === EXIT_STAIR && s.open ? this.streetTop(i) : null)).filter((q): q is [number, number] => q !== null);
   }
 
   /**

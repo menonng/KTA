@@ -26,7 +26,8 @@ const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4,
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
 /** Transfer passage half width (subway.rs TRANSFER_HALF_W). */
 const TRANSFER_HW = 3.5;
-const Y_CONCOURSE = -5.6, H_PLATFORM = 4.4;
+// (each box's halls stand at its own levels: every height comes from the core's spaces)
+const H_PLATFORM = 4.4;
 /**
  * Platform flights (subway.rs WELL_RISE, WELL_HEAD): one of up to WELL_RISE of rise opens through
  * the floor at its top along its whole length (a well); a longer one is an inclined tunnel under a
@@ -218,15 +219,15 @@ interface Hall { plat: Space; def: StationDef; ln: StationLine; L: LineDef; pair
 
 export interface Station {
   group: THREE.Group;
-  /** Every built station: name, line, where its platform and concourse are. */
-  stops: { name: string; line: number; platform: { x: number; z: number; yaw: number; y: number }; concourse: { x: number; z: number; yaw: number } }[];
+  /** Every built station: name, line, where its platform and concourse (its top hall, where the street exits land) are. */
+  stops: { name: string; line: number; platform: { x: number; z: number; yaw: number; y: number }; concourse: { x: number; z: number; yaw: number; y: number } }[];
   /** Ground openings over the street stairs (inside the canopies): cx, cz, cos, sin / hx, hz. */
   holes: Rect[];
   /** Under the canopy (street stair top): the camera may rise above the ground there. */
   openAt(x: number, z: number): boolean;
   /** Platform centre (debug teleport). */
   platform: { x: number; z: number; yaw: number; y: number } | null;
-  concourse: { x: number; z: number; yaw: number } | null;
+  concourse: { x: number; z: number; yaw: number; y: number } | null;
   update(dt: number, playerUnder: boolean, px?: number, pz?: number): void;
   /** Solid furniture for the core: per box level, top, four corners (Underground::add_boxes). */
   solids: number[];
@@ -317,9 +318,11 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     return { plat: p, def, ln, L, pair, color: pair ? AREX : L.color, look: lookOf(def.name, ln.n), group: g };
   });
   const hallAt = (x: number, z: number) => halls[plats.indexOf(nearest(plats, x, z))];
+  /** A box's top hall (its halls stack under one another; the street exits land on the top one). */
+  const topHall = (p: Rect) => concs.filter((q) => inRect(q, p.cx, p.cz, 0)).sort((a, b) => b.y0 - a.y0)[0] ?? nearest(concs, p.cx, p.cz);
   station.stops = halls.map((h) => {
-    const c = concs.find((q) => inRect(q, h.plat.cx, h.plat.cz, 0)) ?? nearest(concs, h.plat.cx, h.plat.cz);
-    return { name: h.def.name, line: h.ln.n, platform: standOn(h.plat), concourse: { x: c.cx, z: c.cz, yaw: c.yaw } };
+    const c = topHall(h.plat);
+    return { name: h.def.name, line: h.ln.n, platform: standOn(h.plat), concourse: { x: c.cx, z: c.cz, yaw: c.yaw, y: c.y0 } };
   });
   // Shops: each box's units from the lease register (its own line's; lines with no box of their
   // own go to the station's first box), laid along the free hall walls: boxes built out from
@@ -341,18 +344,19 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       [units[i], units[j]] = [units[j], units[i]];
     }
     return { x: h.plat.cx, z: h.plat.cz, seed, units: [{ trade: 'vending', area: 0 }, ...units, { trade: 'locker', area: 0 }] };
-  }), Y_CONCOURSE);
+  }));
   station.platform = standOn(plat);
-  station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw };
+  station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw, y: conc.y0 };
   // A solid box in space s's frame: centre (lx, lz), half sizes, top height.
   const solid = (s: Rect, level: number, lx: number, lz: number, hx: number, hz: number, top: number) => {
     station.solids.push(level, top);
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) station.solids.push(...toWorld(s, lx + a * hx, lz + b * hz));
   };
 
-  // Street stair openings: the stair from its open end to the portal (entrance.ts walls it).
+  // Street stair openings: the stair from its open end to the portal (entrance.ts walls it);
+  // a deep exit's further flights are underground.
   const CANOPY = ENT.OPEN;
-  for (const s of spaces.filter((q) => q.kind === EXIT_STAIR)) {
+  for (const s of spaces.filter((q) => q.kind === EXIT_STAIR && q.open)) {
     const [x, z] = toWorld(s, 0, -s.hz + CANOPY / 2);
     station.holes.push({ cx: x, cz: z, yaw: s.yaw, hx: s.hx + 0.02, hz: CANOPY / 2 });
   }
@@ -385,12 +389,14 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     const q = spaces.find((o) => o.kind === PLAT_STAIR && inRect(o, x, z, 0.05));
     return q ? Math.max(q.y0, q.y1) : Infinity;
   };
-  // A street stair that comes down through a passage or hall (crosses it below its slab):
-  // the flat space has no ceiling over the flight (matches Underground::stair_through).
+  // A street stair (or a transfer ramp rising out of a hall) that comes down through a passage
+  // or hall (crosses it below its slab): the flat space has no ceiling over the flight (matches
+  // Underground::stair_through).
   const streetStairs = spaces.filter((q) => q.kind === EXIT_STAIR);
+  const throughs = spaces.filter((q) => q.kind === EXIT_STAIR || (q.kind === CORRIDOR && q.y0 !== q.y1));
   const stairThrough = (s: Space, x: number, z: number) =>
     s.level === 0 && s.y0 === s.y1 && s.kind !== EXIT_STAIR && s.kind !== PLAT_STAIR &&
-    streetStairs.some((t) => {
+    throughs.some((t) => {
       if (!inRect(t, x, z, 0.05)) return false;
       const f = floorAt(t, toLocal(t, x, z)[1]);
       return f > s.y0 + 0.4 && f < s.y0 + s.clear + 0.6;
@@ -458,7 +464,9 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     const { ax, az } = axes(q.yaw);
     return q.hz >= q.hx ? [lx, ax[0], ax[1], q.clear] : [lz, az[0], az[1], q.clear];
   };
-  const spaceAt = (x: number, z: number, level: number) => flat.find((q) => q.level === level && inRect(q, x, z, 0.02));
+  // (halls stack: the one whose floor is at y there; any, for y on a flight)
+  const spaceAt = (x: number, z: number, level: number, y?: number) =>
+    flat.find((q) => q.level === level && inRect(q, x, z, 0.02) && (y === undefined || Math.abs(floorAt(q, toLocal(q, x, z)[1]) - y) < 0.45));
   const NOREF = [0, 0, 0, 0];
   /** Tube round (x, z) from y0 to y1: smooth normals, the cladding's uv, the ceiling reference. */
   const tube = (BW: Builder, q: Space | null, x: number, z: number, r: number, y0: number, y1: number, seg = 24, v0 = 0) => {
@@ -535,7 +543,9 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const tile = 2.4;
   for (const s of spaces) {
     if (s.kind === SHOP) continue; // floor, ceiling and walls of a bay are the shop's own (stationshops.ts)
-    const stair = s.kind === EXIT_STAIR || s.kind === PLAT_STAIR;
+    // (a transfer passage steeper than 1:4 is a stair: subway.rs TRANSFER_STAIR)
+    const steep = s.kind === CORRIDOR && Math.abs(s.y1 - s.y0) > 0.5 * s.hz;
+    const stair = s.kind === EXIT_STAIR || s.kind === PLAT_STAIR || steep;
     const lk = hallAt(s.cx, s.cz).look;
     const onPlat = s.kind === PLATFORM;
     // stair flights are granite whatever the hall is paved with
@@ -579,7 +589,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
         B.steel.extra.push(g);
       }
     } else {
-      // Flat floor on a 1 m grid; concourse cells over a well are cut.
+      // Flat floor on a 1 m grid; concourse cells over a well are cut. (A transfer ramp's floor
+      // slopes along it.)
       // (side platforms: a strip either side of the track trench)
       const strips = onPlat && sidePlat(s) ? [[-s.hx, -edgeOf(s)], [edgeOf(s), s.hx]] : [[-s.hx, s.hx]];
       const nz = Math.max(1, Math.ceil((2 * s.hz) / 1)), dz = (2 * s.hz) / nz;
@@ -589,10 +600,10 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
         const lx0 = sx0 + i * dx, lz0 = -s.hz + j * dz;
         const [mx, mz] = toWorld(s, lx0 + dx / 2, lz0 + dz / 2);
-        if (topHole(mx, mz, s.y0)) continue;
-        const y = s.y0 + lift;
+        if (topHole(mx, mz, floorAt(s, lz0 + dz / 2))) continue;
+        const ya = floorAt(s, lz0) + lift, yb = floorAt(s, lz0 + dz) + lift;
         const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dx, lz0), toWorld(s, lx0 + dx, lz0 + dz), toWorld(s, lx0, lz0 + dz)];
-        const P = c.map(([x, z]) => [x, y, z]);
+        const P = c.map(([x, z], k) => [x, k < 2 ? ya : yb, z]);
         // joints run with the space, not with the map's north
         const U = [[lx0, lz0], [lx0 + dx, lz0], [lx0 + dx, lz0 + dz], [lx0, lz0 + dz]].map(([a, b]) => [a / tile, b / tile]);
         const R = c.map(([x, z]) => refOf(s, x, z));
@@ -704,7 +715,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     // The hall on either side of the wall (front face looks along (-dz, dx)).
     const nx = -(z1 - z0) / (len || 1), nz = (x1 - x0) / (len || 1);
     const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-    const sides = [spaceAt(mx + nx * 0.3, mz + nz * 0.3, level), spaceAt(mx - nx * 0.3, mz - nz * 0.3, level)];
+    const fmid = Math.abs(f1 - f0) < 0.01 ? f0 : undefined;
+    const sides = [spaceAt(mx + nx * 0.3, mz + nz * 0.3, level, fmid), spaceAt(mx - nx * 0.3, mz - nz * 0.3, level, fmid)];
     if (sides.some((q) => q?.kind === SHOP)) continue;
     // contact shade on the floor along the wall's foot (flat floors)
     if (Math.abs(f1 - f0) < 0.01) {
@@ -977,10 +989,11 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       for (const sx of rows) {
         const [x, z] = toWorld(s, sx, lz);
         // (nor under a street stair that comes down into the hall)
-        if (topHole(x, z, s.y0) || wells.some((w) => Math.abs(w.y1 - s.y0) < 0.4 && inRect(w, x, z, 1.0)) || gateAt(x, z) || streetStairs.some((t) => inRect(t, x, z, 0.8))) continue;
+        // (nor in a flight standing in this hall at its foot, from a hall stacked over it)
+        if (topHole(x, z, s.y0) || wells.some((w) => (Math.abs(w.y1 - s.y0) < 0.4 || Math.abs(w.y0 - s.y0) < 0.4) && inRect(w, x, z, 1.0)) || gateAt(x, z) || streetStairs.some((t) => inRect(t, x, z, 0.8))) continue;
         const hl = hallAt(x, z), cc = hl.look.ccol ?? hl.look.col;
-        column(hl, cc, s, x, z, Y_CONCOURSE, s.clear);
-        solid(s, 0, sx, lz, colHalf(cc), colHalf(cc), Y_CONCOURSE + s.clear);
+        column(hl, cc, s, x, z, s.y0, s.clear);
+        solid(s, 0, sx, lz, colHalf(cc), colHalf(cc), s.y0 + s.clear);
       }
     }
   }
@@ -1271,13 +1284,13 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
   }
   // hanging way-finding boards over each concourse axis (every 20 m, clear of the gate lines)
-  const hang = (t: THREE.Texture, s: Rect & { clear: number }, lx: number, lz: number, yaw: number) => {
+  const hang = (t: THREE.Texture, s: Rect & { clear: number; y0: number }, lx: number, lz: number, yaw: number) => {
     const [x, z] = toWorld(s, lx, lz);
-    signMesh(t, 3.2, 0.6, x, Y_CONCOURSE + 2.6, z, yaw);
+    signMesh(t, 3.2, 0.6, x, s.y0 + 2.6, z, yaw);
     // Hung from the ceiling on two rods.
     for (const r of [-1.3, 1.3]) {
       const [rx, rz] = [x + Math.cos(yaw) * r, z - Math.sin(yaw) * r];
-      B.steel.box(rx, Y_CONCOURSE + (2.9 + s.clear) / 2, rz, yaw, 0.03, s.clear - 2.9, 0.03);
+      B.steel.box(rx, s.y0 + (2.9 + s.clear) / 2, rz, yaw, 0.03, s.clear - 2.9, 0.03);
     }
   };
   for (const c of concs) {
@@ -1286,7 +1299,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     const zs = !hl.pair ? [-30, -10, 10, 30] : Array.from({ length: Math.floor((2 * c.hz - 20) / 20) + 1 }, (_, k) => -c.hz + 10 + k * 20);
     for (const lz of zs) {
       const [x, z] = toWorld(c, 0, lz);
-      if (gateAt(x, z)) continue;
+      // (not in a well's opening, nor over a flight coming up through the floor)
+      if (gateAt(x, z) || topHole(x, z, c.y0) || footOpen(x, z, c.y0, c.clear)) continue;
       hang(t, c, 0, lz, c.yaw);
     }
   }
@@ -1294,20 +1308,21 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   {
     const toA = transferTex(true), toL2 = transferTex(false);
     const l2 = plat;
-    for (const c of spaces.filter((q) => q.kind === CORRIDOR && Math.abs(q.hx - TRANSFER_HW) < 0.01)) {
+    for (const c of spaces.filter((q) => q.kind === CORRIDOR && Math.abs(q.hx - TRANSFER_HW) < 0.01 && Math.abs(q.y1 - q.y0) <= 0.5 * q.hz)) {
       for (let lz = -c.hz + 8; lz < c.hz - 4; lz += 25) {
         const [x, z] = toWorld(c, 0, lz);
+        const yf = floorAt(c, lz);
         // the face towards Line 2 reads "to AREX" and the other way round
         const [, l2z] = toLocal(c, l2.cx, l2.cz);
         const yaw = l2z < 0 ? c.yaw + Math.PI : c.yaw;
         const [px, pz] = [x + Math.sin(yaw) * 0.03, z + Math.cos(yaw) * 0.03];
-        signMesh(toA, 3.2, 0.6, px, Y_CONCOURSE + 2.6, pz, yaw, false);
-        signMesh(toL2, 3.2, 0.6, x - Math.sin(yaw) * 0.03, Y_CONCOURSE + 2.6, z - Math.cos(yaw) * 0.03, yaw + Math.PI, false);
+        signMesh(toA, 3.2, 0.6, px, yf + 2.6, pz, yaw, false);
+        signMesh(toL2, 3.2, 0.6, x - Math.sin(yaw) * 0.03, yf + 2.6, z - Math.cos(yaw) * 0.03, yaw + Math.PI, false);
         for (const r of [-1.3, 1.3]) {
           const [rx, rz] = [x + Math.cos(c.yaw) * r, z - Math.sin(c.yaw) * r];
-          B.steel.box(rx, Y_CONCOURSE + (2.9 + c.clear) / 2, rz, c.yaw, 0.03, c.clear - 2.9, 0.03);
+          B.steel.box(rx, yf + (2.9 + c.clear) / 2, rz, c.yaw, 0.03, c.clear - 2.9, 0.03);
         }
-        B.dark.box(x, Y_CONCOURSE + 2.6, z, yaw, 3.24, 0.64, 0.04);
+        B.dark.box(x, yf + 2.6, z, yaw, 3.24, 0.64, 0.04);
       }
     }
   }
@@ -1346,11 +1361,11 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const runOf = (hl: Hall): [number, number] => (hl.pair ? [runDir(0, 31), runDir(1, 30)] : [runDir(0, hl.ln.n), runDir(1, hl.ln.n)]);
   const kits = plats.map((p, pi) => {
     const hl = halls[pi];
-    const c = concs.find((q) => inRect(q, p.cx, p.cz, 0)) ?? nearest(concs, p.cx, p.cz);
+    const c = topHall(p);
     const k = furnish({
       plat: p, conc: c, wells, toWorld,
       stairs: allStairs.filter((st) => nearest(plats, st.cx, st.cz) === p),
-      yPlatform: p.y0, hPlatform: p.clear, yConcourse: Y_CONCOURSE,
+      yPlatform: p.y0, hPlatform: p.clear, yConcourse: c.y0,
       steel: B.steel, dark: B.dark,
       solid, info: { def: hl.def, ln: hl.ln, L: hl.L, pair: hl.pair, run: runOf(hl), toNext: [runOf(hl)[0] * zNext[pi] > 0, runOf(hl)[1] * zNext[pi] > 0] },
       colRows: c.hx > 9 ? undefined : [0],
