@@ -334,13 +334,26 @@ async function boot() {
   // Where the map is built up: 50 m cells holding a building. Roads run on beyond the last
   // houses, and a delivery must not end out there.
   const builtCells = new Set<number>();
-  {
-    const bb = game.minimap_buildings();
-    for (let i = 0; i < bb.length; ) {
-      const n = bb[i++];
-      builtCells.add(Math.floor(bb[i] / 50) * 100003 + Math.floor(bb[i + 1] / 50));
-      i += n * 2;
+  // Footprints by every 50 m cell their bounds touch (start index into bb), to tell whether a
+  // point stands inside a building: a pick-up or drop point must be somewhere one can walk to.
+  const footCells = new Map<number, number[]>();
+  const bb = game.minimap_buildings();
+  for (let i = 0; i < bb.length; ) {
+    const n = bb[i];
+    builtCells.add(Math.floor(bb[i + 1] / 50) * 100003 + Math.floor(bb[i + 2] / 50));
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < n; k++) {
+      const x = bb[i + 1 + k * 2], z = bb[i + 2 + k * 2];
+      x0 = Math.min(x0, x), x1 = Math.max(x1, x), z0 = Math.min(z0, z), z1 = Math.max(z1, z);
     }
+    for (let cx = Math.floor(x0 / 50); cx <= Math.floor(x1 / 50); cx++)
+      for (let cz = Math.floor(z0 / 50); cz <= Math.floor(z1 / 50); cz++) {
+        const key = cx * 100003 + cz;
+        const list = footCells.get(key);
+        if (list) list.push(i);
+        else footCells.set(key, [i]);
+      }
+    i += 1 + n * 2;
   }
   const builtAt = (x: number, z: number) => {
     const cx = Math.floor(x / 50), cz = Math.floor(z / 50);
@@ -348,10 +361,21 @@ async function boot() {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (builtCells.has((cx + a) * 100003 + cz + b)) n++;
     return n >= 4;
   };
+  const inBuilding = (x: number, z: number) =>
+    (footCells.get(Math.floor(x / 50) * 100003 + Math.floor(z / 50)) ?? []).some((i) => {
+      const n = bb[i];
+      let c = false;
+      for (let k = 0, j = n - 1; k < n; j = k++) {
+        const xi = bb[i + 1 + k * 2], zi = bb[i + 2 + k * 2], xj = bb[i + 1 + j * 2], zj = bb[i + 2 + j * 2];
+        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+      }
+      return c;
+    });
   const delivery = new Delivery({
     game,
     lanes,
     built: builtAt,
+    inBuilding,
     scene,
     shops: shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, name: (atlas.signs[g.label]?.t ?? '가게').split('\n')[0], cat })),
     pay: (n) => (play.money -= n),
