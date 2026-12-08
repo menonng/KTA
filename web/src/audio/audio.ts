@@ -231,6 +231,10 @@ export class Audio {
         // A body going down: the thud a moment after the blow.
         this.play(pick(['fall', 'fall_heavy']), { vol: 0.55, delay: 0.45, rate: r() });
         break;
+      case 'pedThud':
+        // A thrown body hitting the ground (or a wall), louder the faster it came down.
+        this.play(v > 6 ? 'fall_heavy' : 'fall', { vol: Math.min(0.9, 0.3 + v * 0.07), rate: r() });
+        break;
       case 'hitByCar':
         this.play('bodyhit', { vol: 1, rate: 0.9 });
         this.play('crash_light', { vol: 0.5, rate: 0.85 });

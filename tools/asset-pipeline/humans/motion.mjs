@@ -490,3 +490,113 @@ export function designedAction(body, mode, fps = 20, seconds = 1) {
   }
   return { data: out, frames: n, speed: 0 };
 }
+
+/**
+ * Limp bodies for the game's physics: no muscle tone, the limbs go where the throw takes them.
+ *   flail  - airborne after a car or a blast: arms flung up and windmilling, legs kicking loose,
+ *            the head lagging behind the body. The game tumbles the whole model over it.
+ *   sprawl - four held poses for a body lying where it landed: 0-1 on the back (face up), 2-3
+ *            on the front (face down). The game lays the model flat by pitching it -90 / +90
+ *            degrees, so the limbs stay near the body's frontal plane (which becomes the floor):
+ *            on the back nothing goes more than a little behind it (-z), face down nothing more
+ *            than a little in front (+z); limbs only lift off the floor on the side that faces up.
+ */
+export function designedLimp(body, mode, fps = 10, seconds = 1.2) {
+  const sprawl = mode === 'sprawl';
+  const n = sprawl ? 4 : Math.max(2, Math.round(fps * seconds));
+  const restDir = (b) => v3.norm(v3.sub(body.defs[b][2], body.defs[b][1]));
+  const stride = 3 + BONES.length * 4;
+  const out = new Float32Array(n * stride);
+  const D = Math.PI / 180;
+  const Rx = (a) => m3.rot('X', a / D), Ry = (a) => m3.rot('Y', a / D), Rz = (a) => m3.rot('Z', a / D);
+  const N = (x, y, z) => v3.norm([x, y, z]);
+  // Floor-plane poses: [upperarm, lowerarm, upperleg, lowerleg] per side (L = +x), z as seen
+  // lying on the back; face down mirrors z (and the floor side stays the floor side).
+  const POSES = [
+    {
+      // On the back: left arm flung up beside the head, right arm out low, right knee up and
+      // fallen out a little, head turned to the left.
+      L: [N(0.74, 0.62, -0.08), N(0.42, 0.9, -0.06), N(0.26, -0.96, -0.05), N(0.3, -0.95, -0.03)],
+      R: [N(-0.58, -0.8, -0.1), N(-0.32, -0.94, -0.08), N(-0.2, -0.9, 0.38), N(-0.08, -0.86, -0.42)],
+      head: [55, 8], twist: 6, bend: 5, feet: 55,
+    },
+    {
+      // On the back: both arms out at the sides, forearms up, legs apart, the left knee rolled out.
+      L: [N(0.96, 0.18, -0.1), N(0.55, 0.82, -0.08), N(0.46, -0.87, 0.06), N(0.06, -0.99, -0.1)],
+      R: [N(-0.95, 0.06, -0.1), N(-0.82, -0.55, -0.08), N(-0.2, -0.98, -0.04), N(-0.18, -0.98, -0.03)],
+      head: [-48, -6], twist: -8, bend: -9, feet: 45,
+    },
+    {
+      // Face down: right arm up by the head, left arm down by the side palm up, left knee drawn
+      // up and out along the floor, head turned onto the right cheek.
+      L: [N(0.34, -0.93, 0.12), N(0.2, -0.97, 0.12), N(0.58, -0.81, 0.04), N(-0.12, -0.99, 0.05)],
+      R: [N(-0.72, 0.68, 0.1), N(-0.24, 0.97, 0.08), N(-0.12, -0.99, 0.03), N(-0.1, -0.99, 0.04)],
+      head: [-50, 12], twist: -5, bend: -7, feet: -15,
+    },
+    {
+      // Face down: both arms down along the sides, palms up, legs straight and a little apart,
+      // toes turned in, head turned onto the left cheek.
+      L: [N(0.3, -0.94, 0.14), N(0.16, -0.97, 0.14), N(0.15, -0.99, 0.03), N(0.1, -0.99, 0.05)],
+      R: [N(-0.28, -0.95, 0.14), N(-0.2, -0.97, 0.13), N(-0.2, -0.98, 0.03), N(-0.06, -0.99, 0.05)],
+      head: [50, -10], twist: 4, bend: 6, feet: -20,
+    },
+  ];
+  for (let k = 0; k < n; k++) {
+    const W = {};
+    if (sprawl) {
+      const p = POSES[k];
+      const prone = k >= 2;
+      W.root = m3.mul(Ry(p.twist * 0.5 * D), Rz(p.bend * 0.5 * D));
+      W.spineLow = m3.mul(W.root, Rz(p.bend * 0.3 * D));
+      W.spineMid = m3.mul(W.spineLow, m3.mul(Ry(p.twist * 0.5 * D), Rz(p.bend * 0.4 * D)));
+      W.chest = m3.mul(W.spineMid, Rz(p.bend * 0.3 * D));
+      // The head rolls onto a cheek (face down it has to: the nose would be in the floor).
+      W.neck = m3.mul(W.chest, m3.mul(Ry(p.head[0] * 0.5 * D), Rx((prone ? 0 : 6) * D)));
+      W.head = m3.mul(W.chest, m3.mul(Ry(p.head[0] * D), Rz(p.head[1] * D)));
+      for (const [s, side] of [['L', 1], ['R', -1]]) {
+        const [ua, la, th, sh] = p[s];
+        const up = ua[1] > 0.3;
+        W[`clavicle.${s}`] = m3.mul(W.chest, Rz(side * (up ? 14 : -4) * D));
+        W[`upperarm.${s}`] = rotFromTo(restDir(`upperarm.${s}`), ua);
+        W[`lowerarm.${s}`] = rotFromTo(restDir(`lowerarm.${s}`), la);
+        // Wrists dead: the hand carries on along the forearm and drops toward the floor.
+        W[`wrist.${s}`] = rotFromTo(restDir(`wrist.${s}`), v3.norm(v3.add(la, [0, 0, prone ? 0.25 : -0.25])));
+        W[`upperleg.${s}`] = rotFromTo(restDir(`upperleg.${s}`), th);
+        W[`lowerleg.${s}`] = rotFromTo(restDir(`lowerleg.${s}`), sh);
+        // Feet follow the shins and flop: out to the side on the back, toes pointed (and turned
+        // in) face down, where a foot at a right angle would stand on its toes.
+        W[`foot.${s}`] = m3.mul(W[`lowerleg.${s}`], m3.mul(Ry(side * p.feet * D), Rx((prone ? 68 : 22) * D)));
+      }
+    } else {
+      const t = k / fps;
+      const ph = (2 * Math.PI * t) / seconds;
+      // Back arched by the throw, head snapping behind it.
+      W.root = Rx(-6 * D + 4 * D * Math.sin(ph));
+      W.spineLow = m3.mul(W.root, Rx(-4 * D + 3 * D * Math.sin(ph + 0.6)));
+      W.spineMid = m3.mul(W.spineLow, m3.mul(Rx(-5 * D + 4 * D * Math.sin(ph + 1.1)), Rz(5 * D * Math.sin(ph))));
+      W.chest = m3.mul(W.spineMid, m3.mul(Rx(-4 * D + 3 * D * Math.sin(ph + 1.5)), Ry(6 * D * Math.sin(ph + 0.4))));
+      W.neck = m3.mul(W.chest, Rx(-12 * D + 8 * D * Math.sin(ph + 2.0)));
+      W.head = m3.mul(W.neck, m3.mul(Rx(-14 * D + 10 * D * Math.sin(ph + 2.4)), Ry(16 * D * Math.sin(ph + 0.9))));
+      for (const [s, side] of [['L', 1], ['R', -1]]) {
+        // Arms windmill out of phase; elbows trail the upper arms.
+        const f = ph + (side > 0 ? 0 : Math.PI * 0.8);
+        const ua = N(side * (0.62 + 0.25 * Math.cos(f)), 0.3 + 0.6 * Math.sin(f), 0.35 * Math.cos(f + 1.2));
+        const la = v3.norm(v3.add(ua, [side * 0.1, 0.35 * Math.sin(f - 0.7), 0.4 * Math.cos(f + 0.4)]));
+        W[`clavicle.${s}`] = m3.mul(W.chest, Rz(side * (8 + 6 * Math.sin(f)) * D));
+        W[`upperarm.${s}`] = rotFromTo(restDir(`upperarm.${s}`), ua);
+        W[`lowerarm.${s}`] = rotFromTo(restDir(`lowerarm.${s}`), la);
+        W[`wrist.${s}`] = rotFromTo(restDir(`wrist.${s}`), v3.norm(v3.add(la, [0, -0.35, 0.1])));
+        // Legs kick loose: thighs swing, knees fold and open behind them.
+        const g = ph + (side > 0 ? Math.PI : 0);
+        const th = N(side * (0.2 + 0.08 * Math.sin(g)), -0.85, 0.6 * Math.sin(g) + 0.25);
+        const sh = N(side * 0.12, -0.75, -0.7 + 0.45 * Math.sin(g + 1.1));
+        W[`upperleg.${s}`] = rotFromTo(restDir(`upperleg.${s}`), th);
+        W[`lowerleg.${s}`] = rotFromTo(restDir(`lowerleg.${s}`), sh);
+        W[`foot.${s}`] = m3.mul(W[`lowerleg.${s}`], m3.mul(Ry(side * 15 * D), Rx(40 * D)));
+      }
+    }
+    const o = k * stride;
+    BONES.forEach((b, bi) => out.set(quatFromM3(W[b]), o + 3 + bi * 4));
+  }
+  return { data: out, frames: n, speed: 0 };
+}

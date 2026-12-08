@@ -4,7 +4,7 @@
 // seconds without touching meshes or textures (people/build_motion.mjs).
 
 import { join } from 'node:path';
-import { loadClip, findLoop, retarget, designedIdle, designedSit, designedAction } from '../humans/motion.mjs';
+import { loadClip, findLoop, retarget, designedIdle, designedSit, designedAction, designedLimp } from '../humans/motion.mjs';
 import { BI, BONES, PARENT } from '../humans/skeleton.mjs';
 
 // ---- quaternion helpers (x, y, z, w) ----
@@ -408,6 +408,9 @@ export const CLIP_SPECS = {
   // The protagonist's fighting moves (every variant gets them; only the hero plays them).
   aim: { action: 'aim', seconds: 2, fps: 10 },
   punch: { action: 'punch', seconds: 0.6, fps: 20 },
+  // Limp bodies for the physics: tumbling through the air, and lying where they landed.
+  flail: { limp: 'flail', seconds: 1.2, fps: 10 },
+  sprawl: { limp: 'sprawl', seconds: 4, fps: 1 },
 };
 
 /** variants: { name: { pivot: [[x,y,z]...20], defs: { bone: [pivot, from, to] } } }. Returns { clips, buffer }. */
@@ -431,7 +434,14 @@ export function buildClips(CMU, variants, fps = 30) {
   const clips = {};
   for (const [cn, spec] of Object.entries(CLIP_SPECS)) {
     const c = { variants: {} };
-    if (spec.action) {
+    if (spec.limp) {
+      for (const [name, b] of Object.entries(variants)) {
+        const r = designedLimp(b, spec.limp, spec.fps, spec.seconds);
+        c.frames = r.frames;
+        c.fps = spec.fps;
+        c.variants[name] = { data: push(r.data), speed: 0 };
+      }
+    } else if (spec.action) {
       for (const [name, b] of Object.entries(variants)) {
         const r = designedAction(b, spec.action, spec.fps, spec.seconds);
         c.frames = r.frames;

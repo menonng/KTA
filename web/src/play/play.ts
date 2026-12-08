@@ -220,14 +220,14 @@ export class Play {
    * the victim, or null when `i` is not out on the street.
    */
   /** A station commuter is struck: the station lets go of them and they react like anyone. */
-  private hitCommuter(c: Commuter, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number }) {
+  private hitCommuter(c: Commuter, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number }) {
     this.commuters?.release(c);
     const v = this.victims.adopt(c, true);
     v.st = 'stagger';
     this.victims.hit(v, dmg, from, { ...o, tx: this.pv[0], tz: this.pv[2] });
   }
 
-  private hitPed(i: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number }) {
+  private hitPed(i: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number }) {
     const k = i * 4, cv = this.cv;
     let v = this.victims.of(i);
     if (!v) {
@@ -680,10 +680,12 @@ export class Play {
       o.downT = 60;
       o.down = true;
     }
-    // Thrown outwards, hurt by how close they were: 220 at the centre, nothing at the edge.
+    // Thrown outwards and up, hurt by how close they were: 220 at the centre, nothing at the
+    // edge. The blast catches the whole body, so it tumbles either way.
     const blast = (dx: number, dz: number) => {
       const f = Math.max(0, 1 - Math.hypot(dx, dz) / (R * 1.3));
-      return { dmg: 220 * f * f, from: Math.atan2(dx, dz), o: { shove: 3 + 9 * f, drop: true, lethal: true } };
+      const turn = (Math.sin(dx * 12.9898 + dz * 78.233) * 43758.5453) % 1;
+      return { dmg: 220 * f * f, from: Math.atan2(dx, dz), o: { shove: 3 + 9 * f, drop: true, lethal: true, lift: f > 0.15 ? 2.5 + 6 * f : 0, spin: (turn < 0 ? -1 : 1) * (2 + 5 * f) } };
     };
     for (const f of this.victims.list) {
       const dx = f.x - x, dz = f.z - z;
@@ -1441,7 +1443,9 @@ export class Play {
     this.victims.update(dt, pv[0], pv[2]);
     for (const v of this.victims.released.splice(0)) this.commuters?.resume(v as unknown as Commuter, pv[0], pv[2], pv[1]);
     for (const e of this.victims.events.splice(0)) {
-      this.events.push({ k: e.k === 'scream' ? 'pedHit' : 'pedDown' });
+      // A body in the air makes its thud where it lands, not a moment after the blow.
+      if (e.k === 'thud') this.events.push({ k: 'pedThud', v: e.v });
+      else if (!e.air) this.events.push({ k: e.k === 'scream' ? 'pedHit' : 'pedDown' });
       if (e.k === 'dead') this.crime(this.witnesses(e.x, e.z, cv, 25) >= 1 ? 2 : 1, '살인');
     }
     if (!this.car) {
@@ -1509,13 +1513,26 @@ export class Play {
           if (Math.abs((crowdY[i] ?? 0) - (c.y ?? 0)) > 2) continue;
           const [lx, lz] = local(c, cv[k], cv[k + 1]);
           if (Math.abs(lx) < hw + 0.25 && Math.abs(lz) < hl + 0.25) {
-            // Thrown ahead and aside, hurt by the speed: about 30 km/h puts most people down for good.
+            // Thrown ahead and aside, hurt by the speed: about 30 km/h puts most people down for
+            // good. Faster than a jog the bumper takes the legs and the body goes up over the
+            // bonnet: about 0.8 m into the air at 30 km/h, 2 m at 60.
             const sp = Math.abs(c.v), dir = c.yaw + (c.v < 0 ? Math.PI : 0) + Math.sign(lx || 1) * 0.5;
-            this.hitPed(i, (sp - 2) * 14, dir, { shove: 2 + sp * 0.75, drop: sp > 4.5, lethal: true });
+            this.hitPed(i, (sp - 2) * 14, dir, { shove: 2 + sp * 0.75, drop: sp > 4.5, lethal: true, lift: sp > 4.5 ? 1.2 + sp * 0.32 : 0 });
             c.v *= 0.85;
             this.events.push({ k: 'pedHit' });
             this.crime(1, '보행자 사고');
           }
+        }
+        // People already out of the crowd (running away, getting up) are hit the same way.
+        for (const f of this.victims.list) {
+          if (f.under || f.st === 'fly' || f.st === 'fall' || f.st === 'down' || (f.st === 'stagger' && f.t < 0.6) || Math.abs(f.y - (c.y ?? 0)) > 2) continue;
+          const [lx, lz] = local(c, f.x, f.z);
+          if (Math.abs(lx) >= hw + 0.25 || Math.abs(lz) >= hl + 0.25) continue;
+          const sp = Math.abs(c.v), dir = c.yaw + (c.v < 0 ? Math.PI : 0) + Math.sign(lx || 1) * 0.5;
+          this.victims.hit(f, (sp - 2) * 14, dir, { shove: 2 + sp * 0.75, drop: sp > 4.5, lethal: true, lift: sp > 4.5 ? 1.2 + sp * 0.32 : 0, tx: c.x, tz: c.z });
+          c.v *= 0.85;
+          this.events.push({ k: 'pedHit' });
+          this.crime(1, '보행자 사고');
         }
       }
       game.place_player(c.x, c.z, c.yaw, Math.abs(c.v));

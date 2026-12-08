@@ -5,7 +5,10 @@
 //   stagger  jolted back by the blow, shoved a step along it
 //   flee     running from where it came from, sliding along walls
 //   cower    crouched with the head down (some people freeze instead of running)
-//   fall     going over, thrown along the blow
+//   fly      thrown through the air by a car or a blast: a ballistic arc with the body tumbling
+//            about its hips and the limbs loose, bouncing once or twice where it lands
+//   fall     going over about the feet (an inverted pendulum: slow to start, fast at the end),
+//            onto the face if pushed from behind, onto the back if from the front
 //   down     on the ground: knocked out (gets up after a while) or dead (stays)
 //   up       getting back to their feet, then limping away
 //
@@ -17,7 +20,7 @@ export type Victim = Walker & {
   /** Crowd index this person was taken from (-1: a driver, a commuter, a trader). */
   i: number;
   hp: number;
-  st: 'stagger' | 'flee' | 'cower' | 'fall' | 'down' | 'up';
+  st: 'stagger' | 'flee' | 'cower' | 'fly' | 'fall' | 'down' | 'up';
   /** Seconds in the current state, and seconds left before they leave the scene. */
   t: number;
   life: number;
@@ -37,7 +40,19 @@ export type Victim = Walker & {
   limp?: boolean;
   /** Called once when they go down (for the first time). */
   went?: boolean;
+  /** In the air: upward speed (m/s), tumble rates (rad/s), bounces so far. */
+  vy?: number;
+  spinV?: number;
+  rollV?: number;
+  bounces?: number;
+  /** Going over: angular speed about the feet (rad/s). */
+  fallV?: number;
 };
+
+/** Height of the hips (the tumbling pivot) and the body's half thickness, in body units. */
+const HIP = 0.95;
+const THICK = 0.12;
+const G = 9.8;
 
 export interface Cash { x: number; y: number; z: number; amt: number; t: number }
 
@@ -54,7 +69,7 @@ export class Victims {
   readonly cash: Cash[] = [];
   private by = new Map<number, Victim>();
   /** One-shot happenings: someone went down ('down', dead or not), someone screamed ('scream'). */
-  events: { k: 'down' | 'dead' | 'scream'; x: number; z: number }[] = [];
+  events: { k: 'down' | 'dead' | 'scream' | 'thud'; x: number; z: number; air?: boolean; v?: number }[] = [];
   /** Station commuters back on their feet: the station walks them out again. */
   released: Victim[] = [];
 
@@ -103,7 +118,7 @@ export class Victims {
    * m/s along it. `drop` throws them down whatever is left (a car, a blast); `lethal` decides
    * whether someone at zero is dead or only out cold (fists and stun weapons knock out).
    */
-  hit(v: Victim, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; tx: number; tz: number }) {
+  hit(v: Victim, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; tx: number; tz: number }) {
     if (v.dead) return;
     v.hp -= dmg;
     v.tx = o.tx;
@@ -114,18 +129,23 @@ export class Victims {
     v.life = Math.max(v.life, 14);
     if (v.hp <= 0 || o.drop || o.stun) {
       if (v.hp <= 0 && o.lethal) v.dead = true;
-      if (v.st !== 'down' && v.st !== 'fall') {
+      const lift = v.under ? 0 : o.lift ?? 0;
+      if (lift > 1.5 && (v.st !== 'fly' || (v.vy ?? 0) < lift)) this.launch(v, from, lift, o.spin);
+      else if (v.st !== 'down' && v.st !== 'fall' && v.st !== 'fly') {
         v.st = 'fall';
         v.t = 0;
-        // Thrown the way the blow goes: fall to whichever side that is.
-        const rel = Math.sin(from - v.yaw);
-        v.side = Math.abs(rel) > 0.2 ? Math.sign(rel) : (v.seed * 91.7) % 1 < 0.5 ? 1 : -1;
+        // Pushed from behind they go over forwards, onto the face; from the front onto the back.
+        const fwd = Math.cos(from - v.yaw);
+        v.prone = fwd > 0.15 ? true : fwd < -0.15 ? false : (v.seed * 91.7) % 1 < 0.5;
+        v.pose = undefined;
+        v.fall = 0.02;
+        v.fallV = 0.5 + Math.abs(fwd) * sh * 0.45;
       }
       // Out cold for longer the harder they were hit.
       v.life = v.dead ? 75 : Math.max(o.stun ?? 0, 6 + ((v.seed * 57.1) % 1) * 5 + Math.min(8, Math.max(0, -v.hp) * 0.1));
       if (!v.went) {
         v.went = true;
-        this.events.push({ k: v.dead ? 'dead' : 'down', x: v.x, z: v.z });
+        this.events.push({ k: v.dead ? 'dead' : 'down', x: v.x, z: v.z, air: v.st === 'fly' });
         if (v.cash > 0) {
           this.cash.push({ x: v.x + Math.sin(from) * 0.7, y: v.y, z: v.z + Math.cos(from) * 0.7, amt: v.cash, t: 0 });
           v.cash = 0;
@@ -133,7 +153,7 @@ export class Victims {
       } else if (v.dead) this.events.push({ k: 'dead', x: v.x, z: v.z });
       return;
     }
-    if (v.st === 'down' || v.st === 'fall') return;
+    if (v.st === 'down' || v.st === 'fall' || v.st === 'fly') return;
     v.st = 'stagger';
     v.t = 0;
     v.side = (v.seed * 31.3) % 1 < 0.5 ? 1 : -1;
@@ -144,10 +164,69 @@ export class Victims {
   scare(v: Victim, tx: number, tz: number) {
     v.tx = tx;
     v.tz = tz;
-    if (v.st === 'stagger' || v.st === 'fall' || v.st === 'down' || v.st === 'up') return;
+    if (v.st === 'stagger' || v.st === 'fly' || v.st === 'fall' || v.st === 'down' || v.st === 'up') return;
     v.st = (v.seed * 17.9) % 1 < 0.22 ? 'cower' : 'flee';
     v.t = 0;
     v.life = Math.max(v.life, 10);
+  }
+
+  /**
+   * Into the air at `lift` m/s. A car takes the legs out from under the body, so it tumbles head
+   * back towards the car (`spin` overrides that, e.g. a blast). Someone already lying is picked up
+   * from where they lie: the tumble starts from their angle, about their hips.
+   */
+  private launch(v: Victim, from: number, lift: number, spin?: number) {
+    const s = v.scale;
+    if (v.st === 'fall' || v.st === 'down' || v.st === 'up') {
+      const a = (v.fall ?? 0) * (Math.PI / 2), dir = v.prone ? 1 : -1;
+      v.x += Math.sin(v.yaw) * dir * Math.sin(a) * HIP * s;
+      v.z += Math.cos(v.yaw) * dir * Math.sin(a) * HIP * s;
+      v.air = HIP * s * (Math.cos(a) - 1) + THICK * s * Math.sin(a);
+      v.spin = dir * a;
+      v.roll = 0;
+    } else if (v.st !== 'fly') {
+      v.air = 0;
+      v.spin = 0;
+      v.roll = 0;
+    }
+    const fwd = Math.cos(from - v.yaw), r = ((v.seed * 71.3 + v.t * 3.1) % 1) - 0.5;
+    v.vy = lift;
+    v.spinV = (spin ?? -fwd * (1 + lift * 0.3)) + r * 1.6;
+    v.rollV = Math.sin(from - v.yaw) * lift * 0.45 + r * 1.2;
+    v.bounces = 0;
+    v.fall = 0;
+    v.st = 'fly';
+    v.t = 0;
+  }
+
+  /** Lowest point of a tumbling body below its hips (m): feet, head, or its side when flat. */
+  private reach(v: Victim) {
+    const up = Math.cos(v.spin ?? 0) * Math.cos(v.roll ?? 0);
+    return Math.max(HIP * up, -0.85 * up, 0) * v.scale + THICK * v.scale * (1 - Math.abs(up));
+  }
+
+  /**
+   * Down from the air: the tumble is turned into a fall about the feet that carries on from the
+   * angle the body landed at (face down or up as it came), with the hips where they were.
+   */
+  private land(v: Victim) {
+    const sp = v.spin ?? 0, rl = v.roll ?? 0, s = v.scale;
+    // Body axis (feet to head) in the world, and which way the face points.
+    const ax = -Math.cos(sp) * Math.sin(rl), ay = Math.cos(sp) * Math.cos(rl), az = Math.sin(sp);
+    const X = ax * Math.cos(v.yaw) + az * Math.sin(v.yaw), Z = -ax * Math.sin(v.yaw) + az * Math.cos(v.yaw);
+    const h = Math.hypot(X, Z);
+    v.prone = Math.sin(sp) * Math.cos(rl) > 0;
+    if (h > 0.05) {
+      v.x -= X * HIP * s;
+      v.z -= Z * HIP * s;
+      v.yaw = v.prone ? Math.atan2(X, Z) : Math.atan2(-X, -Z);
+    }
+    v.fall = Math.min(1, Math.max(0.02, Math.atan2(h, ay) / (Math.PI / 2)));
+    v.fallV = Math.min(5, Math.max(1, Math.abs(v.spinV ?? 0) * 0.6));
+    v.pose = undefined;
+    v.air = v.spin = v.roll = undefined;
+    v.st = 'fall';
+    v.t = 0;
   }
 
   /** Cash picked up within reach of (x, y, z): the amount. */
@@ -187,8 +266,15 @@ export class Victims {
       // The blow's velocity carries them a little and dies away.
       const sp = Math.hypot(v.vx, v.vz);
       if (sp > 0.05) {
-        this.move(v, v.vx * dt, v.vz * dt);
-        const k = Math.max(0, 1 - dt * (v.st === 'down' ? 9 : 5));
+        const got = this.move(v, v.vx * dt, v.vz * dt);
+        // In the air only drag slows them; against a wall they stop dead and drop.
+        if (v.st === 'fly' && got < 0.5 && sp > 2) {
+          v.vx *= -0.2;
+          v.vz *= -0.2;
+          v.spinV = (v.spinV ?? 0) * -0.5;
+          this.events.push({ k: 'thud', x: v.x, z: v.z, v: sp });
+        }
+        const k = Math.max(0, 1 - dt * (v.st === 'fly' ? 0.25 : v.st === 'down' ? 9 : 5));
         v.vx *= k;
         v.vz *= k;
       }
@@ -237,14 +323,48 @@ export class Victims {
           v.life -= dt;
           break;
         }
-        case 'fall':
-          v.fall = Math.min(1, v.t / 0.6);
+        case 'fly': {
           v.v = 0;
-          if (v.t >= 0.6) {
+          v.fall = 0;
+          v.vy = (v.vy ?? 0) - G * dt;
+          v.air = (v.air ?? 0) + v.vy * dt;
+          v.spin = (v.spin ?? 0) + (v.spinV ?? 0) * dt;
+          v.roll = (v.roll ?? 0) + (v.rollV ?? 0) * dt;
+          // Hips this far up need this much room below them: touching down?
+          const gap = v.air + HIP * v.scale - this.reach(v);
+          if (gap <= 0 && v.vy < 0) {
+            v.air -= gap;
+            this.events.push({ k: 'thud', x: v.x, z: v.z, v: -v.vy });
+            if (v.vy < -4 && (v.bounces ?? 0) < 2) {
+              // Bounce: most of the energy goes into the ground, the tumble slows and skews.
+              v.bounces = (v.bounces ?? 0) + 1;
+              v.vy *= -0.3;
+              v.spinV = (v.spinV ?? 0) * 0.45 + (((v.seed * 13.7 + v.bounces) % 1) - 0.5) * 3;
+              v.rollV = (v.rollV ?? 0) * 0.5;
+              v.vx *= 0.6;
+              v.vz *= 0.6;
+            } else {
+              v.vx *= 0.5;
+              v.vz *= 0.5;
+              this.land(v);
+            }
+          }
+          if (v.t > 6) this.land(v);
+          break;
+        }
+        case 'fall': {
+          // An inverted pendulum about the feet: gravity tips it over faster and faster.
+          let a = (v.fall ?? 0) * (Math.PI / 2);
+          v.fallV = (v.fallV ?? 0.5) + 8.4 * Math.sin(Math.max(0.03, a)) * dt;
+          a += v.fallV * dt;
+          v.fall = Math.min(1, a / (Math.PI / 2));
+          v.v = 0;
+          if (v.fall >= 1) {
             v.st = 'down';
             v.t = 0;
           }
           break;
+        }
         case 'down':
           v.fall = 1;
           v.v = 0;
@@ -258,6 +378,7 @@ export class Victims {
           v.fall = Math.max(0, 1 - v.t / 1.3);
           if (v.t >= 1.3) {
             v.fall = 0;
+            v.prone = undefined;
             v.st = 'flee';
             v.t = 0;
             v.limp = true;

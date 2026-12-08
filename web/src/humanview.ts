@@ -44,7 +44,8 @@ list.forEach((k, i) => {
   layer.begin();
   const [a, b, bl] = layer.rows(clip, t);
   // ?grey=0..7: grey-hair level (packed with the shade as the crowd does).
-  layer.add(lod, (i - (list.length - 1) / 2) * gap, 0, 0, yawView, a, b, bl, 1, 1 + 2 * Number(qs.get('grey') ?? 0), lookYaw, 0);
+  const pitch = Number(qs.get('pitch') ?? 0), lean = Number(qs.get('lean') ?? 0), piv = Number(qs.get('piv') ?? 0.6);
+  layer.add(lod, (i - (list.length - 1) / 2) * gap, Number(qs.get('y') ?? 0), 0, yawView, a, b, bl, 1, 1 + 2 * Number(qs.get('grey') ?? 0), lookYaw, 0, lean, pitch, piv);
   layer.end();
 });
 const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 100);

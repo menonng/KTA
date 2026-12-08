@@ -384,6 +384,12 @@ export class HumanLayer {
     });
   }
 
+  /** Texture row of one held frame of a clip (the sprawled poses). */
+  frame(clip: Clip, f: number) {
+    const n = this.kind.clipFrames[clip] ?? 0;
+    return n ? this.kind.clipRow[clip] + (((f % n) + n) % n) : this.rows('idle', 0)[0];
+  }
+
   /** Texture rows and blend for a looping clip at cycle position `u` (0..1). */
   rows(clip: Clip, u: number): [number, number, number] {
     const n = this.kind.clipFrames[clip];
@@ -515,6 +521,17 @@ export interface Walker {
   side?: number;
   flinch?: number;
   cower?: number;
+  /**
+   * Thrown through the air (a car, a blast): the feet origin `air` m above the ground, the body
+   * tumbling about its hips, `spin` head over heels (+ = forward) and `roll` sideways (radians),
+   * limbs flailing. Undefined on the ground.
+   */
+  air?: number;
+  spin?: number;
+  roll?: number;
+  /** Going over (`fall`) face down rather than onto the back; `pose` picks the sprawled pose. */
+  prone?: boolean;
+  pose?: number;
 }
 
 export class People {
@@ -903,18 +920,33 @@ export class People {
       // Going over: an explicit fall, or eased here for walkers that only say `down`.
       let fall = w.fall;
       if (fall === undefined) {
-        fall = THREE.MathUtils.clamp((this.fallOf.get(w) ?? 0) + (w.down ? dt * 2.4 : -dt * 1.6), 0, 1);
-        this.fallOf.set(w, fall);
+        const p = THREE.MathUtils.clamp((this.fallOf.get(w) ?? 0) + (w.down ? dt * 2.2 : -dt * 1.4), 0, 1);
+        this.fallOf.set(w, p);
+        // Gathering speed as it goes over (gravity), and slow to start getting up.
+        fall = p * p;
       }
       const sit = k.clipFrames.sit ? layer.rows('sit', 0)[0] : a;
+      if (w.air !== undefined && k.clipFrames.flail) {
+        // In the air: limbs flailing, the whole body tumbling about the hips.
+        w.u = (w.u + dt / k.clipSecs.flail) % 1;
+        const [fa, fb, fbl] = layer.rows('flail', w.u + w.seed);
+        layer.add(lod, w.x, w.y + w.air, w.z, w.yaw, fa, fb, fbl, w.scale, shade, 0, 0, w.roll ?? 0, w.spin || 1e-4, 0.95);
+        this.shade(w.x, w.y, w.z, w.scale * 1.2);
+        this.visible++;
+        continue;
+      }
       if (fall > 0.001) {
-        // Toppling sideways about the feet, faster as it goes (gravity), knees buckling on the
-        // way down and staying a little bent on the ground; a small bounce as the body lands.
-        const e = fall * fall;
+        // Going over about the feet, onto the back or the front (`fall` is the angle, 0 standing,
+        // 1 flat), the limbs going limp into one of the sprawled poses as the body comes down.
+        const prone = w.prone ?? (w.seed * 13.1) % 1 < 0.5;
+        const pose = w.pose ?? (prone ? 2 : 0) + ((w.seed * 7.7) % 1 < 0.5 ? 1 : 0);
+        const lie = k.clipFrames.sprawl ? layer.frame('sprawl', pose) : sit;
         const [ra] = layer.rows('idle', 0);
-        const bounce = fall > 0.85 ? Math.sin(((fall - 0.85) / 0.15) * Math.PI) * 0.04 : 0;
-        const fold = 0.38 * Math.sin(Math.PI * Math.min(1, fall * 1.1)) + 0.14 * e + 0.1 * ((w.seed * 7.3) % 1) * e;
-        layer.add(lod, w.x, w.y + (0.14 * e + bounce) * w.scale, w.z, w.yaw, fall < 0.5 ? a : ra, sit, fold, w.scale, shade, 0, 0.3 * e, (w.side ?? 1) * (Math.PI / 2) * e, -0.12 * Math.sin(Math.PI * fall), 0.5);
+        const limp = smooth(0.05, 0.75, fall);
+        const ang = (prone ? 1 : -1) * (Math.PI / 2) * fall;
+        // Lying a little over on one side; the body's thickness lifts it off the floor.
+        const roll = (((w.seed * 31.7) % 1) - 0.5) * 0.24 * fall;
+        layer.add(lod, w.x, w.y + 0.12 * w.scale * Math.sin((Math.PI / 2) * fall), w.z, w.yaw, fall < 0.3 ? a : ra, lie, limp, w.scale, shade, 0, 0, roll, ang || 1e-4, 0);
         this.visible++;
         continue;
       }
