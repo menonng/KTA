@@ -512,6 +512,12 @@ async function boot() {
       };
     },
     viral: (c) => postViral(buzz, phone, c, keyName(keyOf(ACTIONS.find((a) => a.id === 'phone')!))),
+    passengers: {
+      take: (ok, z, maxD) => ride.takePassenger(ok, z, maxD),
+      give: (x, z, yaw, seed, seat) => ride.givePassenger(x, z, yaw, seed, seat),
+      clear: (x, z) => ride.clearOfStanding(x, z),
+      look: (seed) => people.riderLook(seed),
+    },
   });
   let rideHint = '';
   const setYaw = (y: number) => {

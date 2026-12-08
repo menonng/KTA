@@ -128,5 +128,24 @@
  "dealer_bye": [
   "dealer_bye_dealer_0",
   "dealer_bye_dealer_1"
+ ],
+ "old_scold": [
+  "old_scold_om_0",
+  "old_scold_om_1",
+  "old_scold_om_2",
+  "old_scold_of_0",
+  "old_scold_of_1",
+  "old_scold_of_2"
+ ],
+ "old_jab": [
+  "old_jab_om_0",
+  "old_jab_om_1",
+  "old_jab_of_0",
+  "old_jab_of_1"
+ ],
+ "old_quit": [
+  "old_quit_om_0",
+  "old_quit_om_1",
+  "old_quit_of_0"
  ]
 }

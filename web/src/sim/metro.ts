@@ -747,6 +747,70 @@ export class Ride {
     return p.distanceTo(target);
   }
 
+  // ------------------------------------------------------------------ passengers lent out
+  /**
+   * Hand a passenger of the car over to other game code (play/provoke.ts: the elder who comes to
+   * scold, a passenger who films, one who steps in): the nearest along the car to world z within
+   * maxD m whose body `ok` accepts, standing ones first (a seated one counts 0.8 m further).
+   * They are taken out of the car's own seats and standing places. World coordinates.
+   */
+  takePassenger(ok: (kind: number) => boolean, z: number, maxD: number) {
+    if (!this.inside) return null;
+    const lz = z - RIDE_Z;
+    let bs = -1, bst = -1, bd = maxD;
+    this.stands.forEach((p, k) => {
+      const lk = this.look(p.seed);
+      const d = Math.abs(p.z - lz);
+      if (lk && ok(lk.kind) && d < bd) (bd = d), (bst = k), (bs = -1);
+    });
+    for (let s = 0; s < SEATS.length; s++) {
+      if (this.seats[s] <= 0) continue;
+      const lk = this.look(this.seats[s]);
+      const d = Math.abs(SEATS[s].z - lz) + 0.8;
+      if (lk && ok(lk.kind) && d < bd) (bd = d), (bs = s), (bst = -1);
+    }
+    if (bst >= 0) {
+      const p = this.stands.splice(bst, 1)[0];
+      return { x: RIDE_X + p.x, z: RIDE_Z + p.z, yaw: p.yaw, seed: p.seed, seat: -1, look: this.look(p.seed)! };
+    }
+    if (bs >= 0) {
+      const seed = this.seats[bs], q = SEATS[bs];
+      this.seats[bs] = 0;
+      return { x: RIDE_X + q.side * 1.2, z: RIDE_Z + q.z, yaw: q.side > 0 ? -Math.PI / 2 : Math.PI / 2, seed, seat: bs, look: this.look(seed)! };
+    }
+    return null;
+  }
+
+  /** A passenger given back (world position): walks to `seat` if it is still free, else stands. */
+  givePassenger(x: number, z: number, yaw: number, seed: number, seat: number) {
+    if (!this.inside) return;
+    const lx = x - RIDE_X, lz = Math.max(-CAR_HL + 0.4, Math.min(CAR_HL - 0.4, z - RIDE_Z));
+    const w = this.walker(seed, lx, lz);
+    if (!w) return;
+    w.yaw = yaw;
+    if (seat >= 0 && !this.seats[seat] && !this.movers.some((o) => o.seat === seat)) {
+      const q = SEATS[seat];
+      this.movers.push(this.mover(w, { plat: false, then: 'sit', seat, delay: 0.3, path: [[q.side * 0.45, lz], [q.side * 0.45, q.z], [q.side * 0.72, q.z]] }));
+    } else {
+      // To the straps along the nearer bench.
+      const sx = lx >= 0 ? 1 : -1;
+      this.movers.push(this.mover(w, { plat: false, then: 'stand', seat: -1, delay: 0.3, path: [[sx * 0.62, lz]] }));
+    }
+  }
+
+  /** A point in the car (world) pushed out of the standing passengers (0.45 m round each). */
+  clearOfStanding(x: number, z: number): [number, number] {
+    let lx = x - RIDE_X, lz = z - RIDE_Z;
+    for (const p of this.stands) {
+      const dx = lx - p.x, dz = lz - p.z, d = Math.hypot(dx, dz);
+      if (d < 0.45 && d > 1e-4) {
+        lx = p.x + (dx / d) * 0.45;
+        lz = p.z + (dz / d) * 0.45;
+      }
+    }
+    return [RIDE_X + lx, RIDE_Z + lz];
+  }
+
   /** Seated and standing passengers and those waiting outside, into the rider buffer from slot n. */
   riders(buf: Float32Array, n: number) {
     if (!this.inside) return n;

@@ -82,6 +82,48 @@ export interface ProvokeDeps {
   train(): TrainInfo | null;
   /** Deliver a viral clip (phone notification and the app's feed). */
   viral(c: ViralClip): void;
+  /** The fellow passengers of the train car (sim/metro.ts Ride), while riding. */
+  passengers: Passengers;
+}
+
+/** A fellow passenger handed over from the car (world position). */
+export interface Passenger {
+  x: number;
+  z: number;
+  yaw: number;
+  seed: number;
+  /** The seat they got up from (-1: they were standing). */
+  seat: number;
+  look: { kind: number; scale: number; shade: number };
+}
+
+export interface Passengers {
+  /**
+   * Take the passenger nearest along the car to `z` (world), at most `maxD` m from it, whose body
+   * `ok` accepts: standing ones first, then seated. They are no longer the car's to draw.
+   */
+  take(ok: (kind: number) => boolean, z: number, maxD: number): Passenger | null;
+  /** Give one back: they walk to `seat` if it is still free, else stand where they are. */
+  give(x: number, z: number, yaw: number, seed: number, seat: number): void;
+  /** Keep a point clear of the standing passengers (world): the point pushed out of them. */
+  clear(x: number, z: number): [number, number];
+  /** The body the car draws a passenger with this seed in (people.riderLook). */
+  look(seed: number): { kind: number; scale: number; shade: number } | null;
+}
+
+/** A bystander's phone: raised, held up filming, lowered (to walk, or when it is over). */
+interface Film {
+  v: Victim;
+  /** Filming one-handed (right hand) rather than with both. */
+  one: boolean;
+  s: 'still' | 'up' | 'hold' | 'down' | 'walk';
+  /** How far up the phone is (0 at the side, 1 held up), and the pose's weight over the stance. */
+  p: number;
+  w: number;
+  /** Seconds into the hold (the drift loop). */
+  t: number;
+  /** A spot to walk to first, phone down (passengers coming from further down the car). */
+  go: { x: number; z: number } | null;
 }
 
 type Phase = 'come' | 'scold' | 'jab' | 'leave' | 'struck';
@@ -126,26 +168,42 @@ interface Incident {
   forced?: boolean;
 }
 
-// ------------------------------------------------------------------ lines (shown on screen)
+// ------------------------------------------------------------------ lines (spoken and shown)
+/** A line over someone's head, and its recorded take: voice group and index in tools/voice/lines.json. */
+interface Line {
+  say: string;
+  g: string;
+  n: number;
+}
+const V = (g: string, say: string[], from = 0): Line[] => say.map((t, i) => ({ say: t, g, n: from + i }));
 const L = {
-  elderScold: ['어허! 눈을 어디다 두고 다녀!', '요즘 젊은 것들은 어른을 몰라봐!', '사과를 해야지, 사과를!', '내가 너만 한 손주가 있어!', '어디 어른 앞을 가로막고 서 있어!'],
-  elderJab: ['이 녀석이!', '어른이 말하는데!', '쯧쯧쯧!', '버릇없는 놈 같으니!', '어디서 눈을 똑바로 떠!'],
-  elderQuit: ['에잉, 말세야 말세.', '쯧쯧, 부모가 뭘 가르쳤는지…', '어이구, 내가 참는다.'],
-  seatScold: ['젊은 사람이 노약자석에 앉아 있어?', '거기 노약자석이야! 일어나!', '여기가 어디라고 앉아 있어!', '요즘 애들은 경로석도 몰라?'],
-  seatStand: ['노약자석 앞을 떡 막고 서서는!', '비켜! 어른 앉게!'],
-  seatYield: ['진작 그럴 것이지.', '어이구, 이제야 일어나네.'],
-  drunkPick: ['어이, 뭘 봐?', '너 지금 나 쳤냐?', '내가 누군 줄 알아? 어?', '야, 이리 와 봐. 얘기 좀 하자.', '젊은 놈이 어디서 눈을 부라려!'],
-  drunkJab: ['어쭈?', '한 판 붙어?', '딸꾹… 덤벼!', '내가 왕년에 말이야…', '피하지 마, 인마!'],
-  drunkQuit: ['에이, 재미없네… 2차 가자!', '딸꾹… 오늘은 봐준다.', '어디 갔어… 딸꾹.'],
-  aggHitElder: ['아이고, 사람 죽네!', '아이고, 허리야!', '사람 살려!'],
-  aggHitDrunk: ['어? 쳤어? 지금 쳤지?!', '아이고, 나 맞았어!', '폭행이야, 폭행!'],
-  witElder: ['어디 어르신한테!', '노인을 때려요? 미쳤어요?', '젊은 사람이 어르신을!'],
-  witDrunk: ['왜 사람을 때려요!', '때리는 거 다 봤어요!'],
-  grab: ['어딜 도망가!', '경찰 올 때까지 못 가요!', '잡았어요! 잡았어요!'],
-  shove: ['가만히 있어요!', '어딜 가!', '이 사람 잡아!'],
-  filmStart: ['어, 저거 뭐야?', '찍어 찍어.', '헐…', '와, 대박.'],
-  filmAfter: ['다 찍었어요!', '방금 때리는 거 다 찍혔어요!', '와, 이건 올려야 돼.'],
-  heroJabbed: ['아, 왜 이러세요!', '아니, 잠깐만요!', '제가 뭘 했다고요!'],
+  elderScold: V('old_scold', ['어허! 눈을 어디다 두고 다녀!', '요즘 젊은 것들은 어른을 몰라봐!', '사과를 해야지, 사과를!']),
+  elderJab: V('old_jab', ['이 녀석이!', '버릇없는 놈 같으니!']),
+  elderQuit: V('old_quit', ['에잉, 말세야 말세.', '어이구, 내가 참는다.']),
+  seatScold: V('seat_scold', ['젊은 사람이 노약자석에 앉아 있어?', '거기 노약자석이야! 일어나!']),
+  seatStand: V('seat_scold', ['노약자석 앞을 떡 막고 서서는!'], 2),
+  seatYield: V('seat_yield', ['진작 그럴 것이지.']),
+  drunkPick: V('drunk', ['어이, 뭘 봐?', '너 지금 나 쳤냐?', '내가 누군 줄 알아? 어?']),
+  drunkJab: V('drunk', ['어쭈?', '한 판 붙어?'], 3),
+  drunkQuit: V('drunk', ['에이, 재미없네… 2차 가자!', '딸꾹… 오늘은 봐준다.'], 5),
+  aggHitElder: V('old_hurt', ['아이고, 사람 죽네!', '아이고, 허리야!']),
+  aggHitDrunk: V('drunk', ['어? 쳤어? 지금 쳤지?!', '폭행이야, 폭행!'], 7),
+  witElder: V('wit_elder', ['어디 어르신한테!', '노인을 때려요? 미쳤어요?']),
+  witDrunk: V('wit_drunk', ['왜 사람을 때려요!']),
+  grab: V('grab', ['어딜 도망가!', '경찰 올 때까지 못 가요!']),
+  shove: V('grab', ['가만히 있어요!', '이 사람 잡아!'], 2),
+  filmStart: V('film_start', ['어, 저거 뭐야?', '찍어 찍어.']),
+  filmAfter: V('film_after', ['다 찍었어요!', '방금 때리는 거 다 찍혔어요!']),
+  heroJabbed: V('hero_jabbed', ['아, 왜 이러세요!', '아니, 잠깐만요!', '제가 뭘 했다고요!']),
+};
+/** Which recorded voice a man or a woman speaks a group's lines in (the voices of lines.json). */
+const VOICES: Record<string, { m: string; f: string }> = {
+  wit_elder: { m: 'm1', f: 'f2' },
+  wit_drunk: { m: 'm3', f: 'f4' },
+  grab: { m: 'm3', f: 'f4' },
+  call112: { m: 'm1', f: 'f2' },
+  film_start: { m: 'm1', f: 'f2' },
+  film_after: { m: 'm1', f: 'f2' },
 };
 
 /** Voice takes whose words match a line (see tools/voice/lines.json: group_voice_index). */
@@ -196,10 +254,18 @@ export class Provocations {
   private m4 = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private v3 = new THREE.Vector3();
+  private v4 = new THREE.Vector3();
   private s3 = new THREE.Vector3(1, 1, 1);
   private up = new THREE.Vector3(0, 1, 0);
   private pv = new Float32Array(6);
   private clock = 0;
+  /** Filmers' phones, and those still being lowered after they were let go. */
+  private film = new Map<Victim, Film>();
+  private lowering: { st: Film; c: Incident }[] = [];
+  /** Passengers taken from the car: the seat they got up from (-1: standing, or from the next car). */
+  private from = new Map<Victim, number>();
+  /** Passengers getting up from their seat: seconds into it, from and to (x across the car). */
+  private rise = new Map<Victim, { t: number; x0: number; x1: number }>();
   /** Finished incidents, for the debug hook. */
   log: { kind: ProvokeKind; struck: boolean; filmed: boolean; place: string }[] = [];
 
@@ -285,13 +351,12 @@ export class Provocations {
     const train = this.d.train();
     if (kind === 'seat') {
       if (!train) return false;
-      const seed = Math.random();
-      const look = people.lookFor('old', seed);
-      if (!look) return false;
-      // From a few steps down the car (the priority benches are at its ends), walking up.
-      const toward = pz > train.cz ? -1 : 1;
-      const z = Math.max(train.cz - train.hl + 0.6, Math.min(train.cz + train.hl - 0.6, pz + toward * 5.5));
-      agg = this.extra({ x: train.cx, y: train.y, z, yaw: toward > 0 ? Math.PI : 0, seed, ...look });
+      // An elderly passenger of this car gets up and comes over; with none aboard, one comes in
+      // from the next car through the end door nearer the player and down the aisle.
+      const old = (k: number) => people.kindInfo(k)?.style === 'old';
+      const got = this.passenger(train, old, pz, train.hl * 2, pz > train.cz ? 1 : -1);
+      if (!got) return false;
+      agg = got;
       extras = [agg];
     } else {
       if (i < 0 || !cv || !crowdY) return false;
@@ -334,6 +399,33 @@ export class Provocations {
     return true;
   }
 
+  /**
+   * A passenger of the car for a part: the nearest fitting one within `maxD` m along the car of z
+   * (standing ones first; the seated get up), else someone from the next car coming in through
+   * the end door at `end` (+1: the car's +z end) and down the aisle. Null if neither can be had.
+   */
+  private passenger(train: TrainInfo, ok: (kind: number) => boolean, z: number, maxD: number, end: number): Victim | null {
+    const P = this.d.passengers;
+    const p = P.take(ok, z, maxD);
+    if (p) {
+      const v = this.extra({ x: p.x, y: train.y, z: p.z, yaw: p.yaw, seed: p.seed, ...p.look });
+      this.from.set(v, p.seat);
+      // Up from the seat (0.9 s) to the edge of the aisle in front of it.
+      if (p.seat >= 0) this.rise.set(v, { t: 0, x0: train.cx + Math.sign(p.x - train.cx) * 1.05, x1: train.cx + Math.sign(p.x - train.cx) * 0.7 });
+      return v;
+    }
+    // A body the car itself would draw for this seed, so they look the same once given back.
+    for (let k = 0; k < 400; k++) {
+      const seed = 0.001 + Math.random() * 0.998;
+      const look = P.look(seed);
+      if (!look || !ok(look.kind)) continue;
+      const v = this.extra({ x: train.cx, y: train.y, z: train.cz + end * (train.hl - 0.35), yaw: end > 0 ? Math.PI : 0, seed, ...look });
+      this.from.set(v, -1);
+      return v;
+    }
+    return null;
+  }
+
   /** A walker made up on the spot (train passengers), handed to the victims as one of theirs. */
   private extra(w: { x: number; y: number; z: number; yaw: number; seed: number; kind: number; scale: number; shade: number }): Victim {
     const base: Walker = { x: w.x, y: w.y, z: w.z, yaw: w.yaw, v: 0, u: w.seed, seed: w.seed, scale: w.scale, kind: w.kind, shade: w.shade, civ: true };
@@ -356,9 +448,28 @@ export class Provocations {
     const { play } = this.d;
     // People who were held and got hit or frightened since the last frame.
     for (const e of play.victims.unheld.splice(0)) this.unheld(e.v, e.k);
+    // Passengers getting up: the seated pose eased out as they rise and step into the aisle.
+    for (const [v, r] of this.rise) {
+      r.t += dt;
+      const k = Math.min(1, r.t / 0.9), e = k * k * (3 - 2 * k);
+      v.x = r.x0 + (r.x1 - r.x0) * e;
+      v.act = k < 1 ? { clip: 'sit', u: 0.25, w: 1 - e } : undefined;
+      if (k >= 1 || !play.victims.list.includes(v)) this.rise.delete(v);
+    }
     const c = this.cur;
     if (!c) this.look(dt, cv, crowdY);
     else this.step(c, dt, cv, crowdY);
+    // Phones going back down before their owners walk off.
+    for (let n = this.lowering.length - 1; n >= 0; n--) {
+      const { st, c: ci } = this.lowering[n];
+      const gone = !play.victims.list.includes(st.v) || (ci.under && !this.d.train());
+      if (!gone) this.stepFilm(st, dt, st.v.x + Math.sin(st.v.yaw), st.v.z + Math.cos(st.v.yaw), ci.under);
+      if (gone || st.w <= 0) {
+        this.lowering.splice(n, 1);
+        this.film.delete(st.v);
+        this.letGo(st.v, ci);
+      }
+    }
     // The clip going round: delivered once the player is back on their feet.
     if (this.pending && (this.pending.at -= dt) <= 0 && play.state === 'play') {
       const c2 = this.pending.c;
@@ -385,6 +496,8 @@ export class Provocations {
       return;
     }
     // A filmer or a helper struck or frightened: no longer ours (the usual crime rules apply).
+    v.act = undefined;
+    this.film.delete(v);
     c.filmers = c.filmers.filter((f) => f !== v);
     c.helpers = c.helpers.filter((h) => h.v !== v);
   }
@@ -412,7 +525,8 @@ export class Provocations {
       case 'come': {
         // The elderly passenger walks down the car to the player.
         const tx = train ? train.cx + (px - train.cx) * 0.35 : px, tz = pz;
-        if (this.walkTo(a, tx, tz, 0.9, dt, 0.5)) {
+        // An elderly pace, slower still in a swaying car.
+        if (this.walkTo(a, tx, tz, 0.9, dt, 0.7)) {
           c.phase = 'scold';
           c.t = 0;
           this.say(a, train?.seat ? pickOf(L.seatScold) : pickOf(L.seatStand), 'agg');
@@ -511,6 +625,18 @@ export class Provocations {
 
   /** Walk `w` towards (x, z) at up to `top` m/s; true once within `near` m. */
   private walkTo(w: Victim, x: number, z: number, near: number, dt: number, top: number, sway = false) {
+    if (this.rise.has(w)) {
+      // Still getting up.
+      w.v = 0;
+      return false;
+    }
+    const train = w.stay ? this.d.train() : null;
+    if (train && Math.abs(z - w.z) > 1.2) {
+      // In the car: down the middle of the aisle between the standing passengers at the straps,
+      // stepping aside only near the end.
+      x = train.cx + Math.max(-0.3, Math.min(0.3, x - train.cx));
+      top = Math.min(top, 2.2);
+    }
     const dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz);
     if (d < near) {
       w.v = Math.max(0, w.v - dt * 4);
@@ -529,9 +655,11 @@ export class Provocations {
   private move(w: Victim, dx: number, dz: number) {
     const train = this.d.train();
     if (w.stay && train) {
-      // Inside the car: kept between the benches and the end walls.
-      w.x = Math.max(train.cx - train.hw + 0.35, Math.min(train.cx + train.hw - 0.35, w.x + dx));
-      w.z = Math.max(train.cz - train.hl + 0.25, Math.min(train.cz + train.hl - 0.25, w.z + dz));
+      // Inside the car: in the aisle (clear of the seated passengers' knees), between the end
+      // walls, round the standing passengers.
+      const [x, z] = this.d.passengers.clear(w.x + dx, w.z + dz);
+      w.x = Math.max(train.cx - 0.75, Math.min(train.cx + 0.75, x));
+      w.z = Math.max(train.cz - train.hl + 0.25, Math.min(train.cz + train.hl - 0.25, z));
       w.y = train.y;
       return;
     }
@@ -555,19 +683,26 @@ export class Provocations {
     const mx = (a.x + px) / 2, mz = (a.z + pz) / 2;
     const train = this.d.train();
     if (train) {
-      // Standing passengers a few steps down the car take out their phones.
+      // Passengers of this car a few steps away take out their phones (standing ones first; the
+      // seated get up). With nobody fitting aboard, someone from the next car walks in to film.
       if (c.filmers.length >= 2 || Math.random() > 0.5) return;
-      const seed = Math.random();
-      const look = people.lookFor(seed < 0.5 ? 'young' : 'adult', seed);
-      if (!look) return;
-      const side = c.filmers.length ? -1 : 1;
-      // Down the car, towards its middle (the player is often at an end, by the priority seats).
+      const adult = (k: number) => {
+        const s = people.kindInfo(k)?.style;
+        return s === 'young' || s === 'adult' || s === 'heavy';
+      };
+      // The end of the car away from the player (towards its middle) when someone walks in.
       const toward = pz > train.cz ? -1 : 1;
-      const z = Math.max(train.cz - train.hl + 1, Math.min(train.cz + train.hl - 1, pz + toward * (3 + c.filmers.length * 2 + Math.random())));
-      const f = this.extra({ x: train.cx + side * 0.5, y: train.y, z, yaw: 0, seed, ...look });
+      const f = this.passenger(train, adult, pz, 9, toward);
+      if (!f) return;
       c.extras.push(f);
       c.filmers.push(f);
-      f.act = { clip: 'aim', u: 0.5, w: 0 };
+      const st = this.filmOf(f);
+      if (Math.abs(f.z - pz) > 7) {
+        // Walked in: stops 3-5 m down the aisle from the player, beside it.
+        const z = Math.max(train.cz - train.hl + 1, Math.min(train.cz + train.hl - 1, pz + toward * (3 + c.filmers.length * 1.5 + Math.random())));
+        st.go = { x: train.cx + (c.filmers.length % 2 ? 0.45 : -0.45), z };
+        st.s = 'walk';
+      }
       if (Math.random() < 0.5) this.say(f, pickOf(L.filmStart), 'film');
       return;
     }
@@ -591,7 +726,7 @@ export class Provocations {
     f.st = 'cower';
     f.cower = 0;
     f.v = 0;
-    f.act = { clip: 'aim', u: 0.5, w: 0 };
+    this.filmOf(f);
     if (c.forced && bd > 14) this.fetch(f, mx, mz, 7 + Math.random() * 4);
     c.filmers.push(f);
     if (Math.random() < 0.4) this.say(f, pickOf(L.filmStart), 'film');
@@ -606,18 +741,77 @@ export class Provocations {
     v.y = this.d.game.ground_y(v.x, v.z);
   }
 
-  /** Filmers turn to follow the scene with their phones up (the gun-aiming pose, softened). */
+  /** The phone state of a filmer (made on first use: one in three films one-handed). */
+  private filmOf(v: Victim): Film {
+    let st = this.film.get(v);
+    if (!st) {
+      st = { v, one: (v.seed * 53.3) % 1 < 0.33, s: 'still', p: 0, w: 0, t: (v.seed * 17.1) % 4, go: null };
+      this.film.set(v, st);
+    }
+    return st;
+  }
+
+  /**
+   * Filmers stand and film: turned to the scene, the phone raised (0.5 s) and held up, following
+   * it. To get closer they lower the phone first and walk with it down (nobody films mid-stride
+   * here), then raise it again.
+   */
   private poseFilmers(c: Incident, dt: number) {
     const a = c.agg, px = this.pv[0], pz = this.pv[2];
     const mx = (a.x + px) / 2, mz = (a.z + pz) / 2;
     for (const f of c.filmers) {
-      f.yaw = turn(f.yaw, Math.atan2(mx - f.x, mz - f.z), dt * 3);
-      const d = Math.hypot(mx - f.x, mz - f.z);
-      // Edging closer for a better shot after the blow, never right into it.
-      if (c.phase === 'struck' && d > 6) this.walkTo(f, mx, mz, 5.5, dt, 0.9);
-      else f.v = Math.max(0, f.v - dt * 4);
-      const w = Math.min(0.72, (f.act?.w ?? 0) + dt * 1.5);
-      f.act = { clip: 'aim', u: 0.5, w };
+      const st = this.filmOf(f);
+      // Edging closer for a better shot after the blow (on the street), never right into it.
+      if (!st.go && !c.under && c.phase === 'struck' && Math.hypot(mx - f.x, mz - f.z) > 7) st.go = { x: mx, z: mz };
+      this.stepFilm(st, dt, mx, mz, c.under);
+    }
+  }
+
+  private stepFilm(st: Film, dt: number, mx: number, mz: number, under: boolean) {
+    const f = st.v;
+    if (this.rise.has(f)) return;
+    if (st.go) {
+      if (st.s === 'up' || st.s === 'hold') st.s = 'down';
+      if (st.s === 'still' && st.w <= 0.02) st.s = 'walk';
+      if (st.s === 'walk') {
+        const near = under ? 0.3 : 5.5;
+        if (this.walkTo(f, st.go.x, st.go.z, near, dt, under ? 1.0 : 0.9)) {
+          st.go = null;
+          st.s = 'still';
+        }
+      }
+    } else {
+      f.v = Math.max(0, f.v - dt * 4);
+      if ((st.s === 'still' || st.s === 'walk') && f.v < 0.15) {
+        st.s = 'up';
+        st.p = 0;
+      }
+    }
+    // Turned to the scene (slowly, following it, while the phone is up).
+    if (st.s !== 'walk') f.yaw = turn(f.yaw, Math.atan2(mx - f.x, mz - f.z), dt * (st.s === 'hold' ? 1.4 : 3));
+    const up = st.one ? 'phoneup1' : 'phoneup';
+    switch (st.s) {
+      case 'up':
+        st.w = Math.min(1, st.w + dt * 6);
+        st.p = Math.min(1, st.p + dt / 0.5);
+        if (st.p >= 1) {
+          st.s = 'hold';
+          st.t = 0;
+        }
+        f.act = { clip: up, u: st.p, w: st.w, once: true };
+        break;
+      case 'hold':
+        st.t += dt;
+        f.act = { clip: st.one ? 'phone1' : 'phone', u: (st.t / 4) % 1, w: 1 };
+        break;
+      case 'down':
+        st.p = Math.max(0, st.p - dt / 0.45);
+        if (st.p <= 0) st.w = Math.max(0, st.w - dt * 6);
+        f.act = st.w > 0 ? { clip: up, u: st.p, w: st.w, once: true } : undefined;
+        if (st.w <= 0) st.s = 'still';
+        break;
+      default:
+        f.act = undefined;
     }
   }
 
@@ -664,11 +858,13 @@ export class Provocations {
     const train = this.d.train();
     const taken: Victim[] = [];
     if (train) {
-      const seed = Math.random();
-      const look = people.lookFor('adult', seed, 'm');
-      if (look) {
-        const z = Math.max(train.cz - train.hl + 1, Math.min(train.cz + train.hl - 1, pz + (pz > train.cz ? -4 : 4)));
-        const h = this.extra({ x: train.cx, y: train.y, z, yaw: 0, seed, ...look });
+      // A man of this car steps in (from the next car if there is none).
+      const man = (k: number) => {
+        const i = people.kindInfo(k);
+        return !!i && i.sex === 'm' && (i.style === 'adult' || i.style === 'young' || i.style === 'heavy');
+      };
+      const h = this.passenger(train, man, pz, train.hl * 2, pz > train.cz ? 1 : -1);
+      if (h) {
         c.extras.push(h);
         taken.push(h);
       }
@@ -725,6 +921,8 @@ export class Provocations {
 
   private profileOfWalker(v: Victim): 'm' | 'f' {
     if (v.i >= 0) return this.d.people.profileOf(v.i).sex;
+    const k = v.kind !== undefined ? this.d.people.kindInfo(v.kind) : null;
+    if (k) return k.sex;
     return (v.seed * 13.7) % 1 < 0.5 ? 'm' : 'f';
   }
 
@@ -748,7 +946,9 @@ export class Provocations {
       const who = c.filmers[0] ?? c.helpers[1]?.v ?? c.helpers[0]?.v ?? c.agg;
       const where = train ? `지금 ${train.line} 열차 안인데요` : `여기 ${c.place} 앞인데요`;
       const victim = c.kind === 'drunk' ? '아저씨를' : '어르신을';
-      this.say(who, `여보세요, 112죠? ${where}, 젊은 남자가 ${victim} 때렸어요!`, 'call', 0, 4.5);
+      // Spoken without the place's name ("여기 역 앞인데요"); the bubble names it.
+      const n = train ? 2 : c.kind === 'drunk' ? 1 : 0;
+      this.say(who, { say: `여보세요, 112죠? ${where}, 젊은 남자가 ${victim} 때렸어요!`, g: 'call112', n }, 'call', 0, 4.5);
     } else if (c.called === 2 && c.callT > 5.5 && c.filmers.length) {
       c.called = 3;
       this.say(c.filmers[c.filmers.length - 1], pickOf(L.filmAfter), 'film');
@@ -775,6 +975,7 @@ export class Provocations {
         this.release(v, c);
         continue;
       }
+      // Running at the player (in a moving car, hurrying down the aisle: walkTo caps it).
       if (d > 0.8) this.walkTo(v, px, pz, 0.75, dt, c.kind === 'drunk' ? 3.0 : 3.5);
       else {
         v.v = Math.max(0, v.v - dt * 6);
@@ -799,14 +1000,29 @@ export class Provocations {
     if ((c.t > 7 && c.helpers.every((h) => h.done) && (far > 30 || play.stars === 0)) || c.t > 60 || (c.under && !train)) this.end(c, true);
   }
 
-  /** Let a held person go about their business (walking off, not running). */
+  /** Let a held person go about their business (a phone up is lowered first). */
   private release(v: Victim, c: Incident) {
+    const st = this.film.get(v);
+    if (st && st.w > 0.02 && this.d.play.victims.list.includes(v)) {
+      st.go = null;
+      st.s = 'down';
+      if (!this.lowering.some((l) => l.st === st)) this.lowering.push({ st, c });
+      return;
+    }
+    this.film.delete(v);
+    this.letGo(v, c);
+  }
+
+  /** Walking off (not running); passengers go back to their seat or a place to stand. */
+  private letGo(v: Victim, c: Incident) {
     const { play } = this.d;
     v.act = undefined;
     if (c.extras.includes(v)) {
-      // Made-up passengers just stay put in the car and are dropped when the ride ends.
-      v.held = true;
-      v.v = 0;
+      c.extras = c.extras.filter((e) => e !== v);
+      const train = this.d.train();
+      if (train && play.victims.list.includes(v)) this.d.passengers.give(v.x, v.z, v.yaw, v.seed, this.from.get(v) ?? -1);
+      this.from.delete(v);
+      play.victims.drop(v);
       return;
     }
     if (!v.held || !play.victims.list.includes(v)) return;
@@ -838,15 +1054,33 @@ export class Provocations {
     this.log.push({ kind: c.kind, struck: c.phase === 'struck' || struck, filmed: c.filmed, place: c.place });
     for (const f of c.filmers) this.release(f, c);
     for (const h of c.helpers) this.release(h.v, c);
-    if (c.agg.held) this.release(c.agg, c);
-    // The made-up passengers go with the car.
-    for (const v of c.extras) play.victims.drop(v);
+    // Gone through the end door into the next car, or back among the passengers.
+    if (c.phase === 'leave' && c.under) {
+      c.extras = c.extras.filter((e) => e !== c.agg);
+      this.from.delete(c.agg);
+      play.victims.drop(c.agg);
+    } else if (c.agg.held) this.release(c.agg, c);
+    // Anyone else made up for the car goes back to it (or with it, off the train).
+    for (const v of c.extras.slice()) if (!this.lowering.some((l) => l.st.v === v)) this.letGo(v, c);
     this.sticks.count = 0;
   }
 
   // ------------------------------------------------------------------ talk
-  /** A line over someone's head (null: the protagonist). `delay` s before it shows. */
-  private say(who: Spot | null, text: string, tone: string, delay = 0, life = 2.8) {
+  /**
+   * A line over someone's head (null: the protagonist), `delay` s before it shows. A Line is also
+   * spoken in the speaker's voice: elders in the old man's or woman's, the drunk in his own,
+   * bystanders by sex (VOICES), the protagonist in his.
+   */
+  private say(who: Spot | null, line: string | Line, tone: string, delay = 0, life = 2.8) {
+    const text = typeof line === 'string' ? line : line.say;
+    if (typeof line !== 'string') {
+      const sex = who && 'seed' in who ? this.profileOfWalker(who as Victim) : Math.random() < 0.5 ? 'm' : 'f';
+      const voice = tone === 'hero' ? 'hero' : line.g === 'drunk' ? 'dk' : tone === 'agg' ? (sex === 'm' ? 'om' : 'of') : VOICES[line.g]?.[sex];
+      if (voice) {
+        const d = who ? Math.hypot(who.x - this.pv[0], who.z - this.pv[2]) : 0;
+        this.d.voice(`${line.g}_${voice}_${line.n}`, { vol: (tone === 'hero' ? 0.8 : 0.75) * Math.max(0.3, 1 - d / 35), delay });
+      }
+    }
     // One line per speaker at a time.
     for (const b of this.bubbles) if (b.who === who && b.t >= 0) b.life = Math.min(b.life, b.t + 0.05);
     const el = document.createElement('div');
@@ -878,21 +1112,17 @@ export class Provocations {
     }
     const c = this.cur;
     let np = 0;
-    if (c) {
-      for (const f of c.filmers) {
-        if (np >= 8 || !f.act || f.act.w < 0.3) continue;
-        // In both hands at chest height, a forearm's length out, screen towards the face.
-        const s = f.scale, fx = Math.sin(f.yaw), fz = Math.cos(f.yaw);
-        this.q.setFromAxisAngle(this.up, f.yaw);
-        this.v3.set(f.x + fx * 0.42 * s, f.y + 1.36 * s, f.z + fz * 0.42 * s);
-        this.m4.compose(this.v3, this.q, this.s3);
-        this.phones.setMatrixAt(np, this.m4);
-        this.q.setFromAxisAngle(this.up, f.yaw + Math.PI);
-        this.v3.set(f.x + fx * 0.413 * s, f.y + 1.36 * s, f.z + fz * 0.413 * s);
-        this.m4.compose(this.v3, this.q, this.s3);
-        this.screens.setMatrixAt(np, this.m4);
-        np++;
-      }
+    // In the hands as the pose has them (people.phoneOf), screen to the eyes.
+    const holders = [...(c ? c.filmers : []), ...this.lowering.map((l) => l.st.v)];
+    for (const f of holders) {
+      if (np >= 8 || !this.d.people.phoneOf(f, this.v3, this.q)) continue;
+      this.m4.compose(this.v3, this.q, this.s3);
+      this.phones.setMatrixAt(np, this.m4);
+      // The lit screen just proud of the front face.
+      this.v3.add(this.v4.set(0, 0, 0.0065).applyQuaternion(this.q));
+      this.m4.compose(this.v3, this.q, this.s3);
+      this.screens.setMatrixAt(np, this.m4);
+      np++;
     }
     this.phones.count = this.screens.count = np;
     this.phones.instanceMatrix.needsUpdate = this.screens.instanceMatrix.needsUpdate = true;
@@ -984,7 +1214,9 @@ export class Provocations {
     return {
       cool: +this.cool.toFixed(1),
       pending: this.pending ? +this.pending.at.toFixed(1) : null,
-      cur: c ? { kind: c.kind, phase: c.phase, jabs: c.jabs, filmers: c.filmers.length, helpers: c.helpers.filter((h) => !h.done).length, filmed: c.filmed, place: c.place, agg: { x: +c.agg.x.toFixed(1), z: +c.agg.z.toFixed(1) } } : null,
+      // Who films from where (x, y, z, heading), the phone's state, and whether they came from the car.
+      film: c ? c.filmers.map((f) => ({ x: +f.x.toFixed(2), y: +f.y.toFixed(2), z: +f.z.toFixed(2), yaw: +f.yaw.toFixed(2), s: this.film.get(f)?.s, one: this.film.get(f)?.one, p: +(this.film.get(f)?.p ?? 0).toFixed(2), from: this.from.get(f) })) : [],
+      cur: c ? { kind: c.kind, phase: c.phase, jabs: c.jabs, filmers: c.filmers.length, helpers: c.helpers.filter((h) => !h.done).length, filmed: c.filmed, place: c.place, agg: { x: +c.agg.x.toFixed(1), z: +c.agg.z.toFixed(1), from: this.from.get(c.agg) }, helpersAt: c.helpers.map((h) => ({ x: +h.v.x.toFixed(1), z: +h.v.z.toFixed(1), from: this.from.get(h.v) })) } : null,
       log: this.log,
     };
   }
