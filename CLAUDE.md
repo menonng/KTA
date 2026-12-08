@@ -1,0 +1,107 @@
+# KTA 작업 안내 (새 세션 인수인계)
+
+서울 마포·서대문·중구·종로·용산·영등포·은평 일대를 실제 지도 자료로 짓는 브라우저 오픈월드 게임입니다. 엔진 코어는 Rust(`crates/kta-core`, WASM은 `crates/kta-wasm`), 화면은 TypeScript + three.js(`web/`)입니다. 설계와 날짜별 작업 기록은 `docs/implementation-plan.md`, 가상 브랜드 목록은 `docs/brand-bible.md`, 맵 표준 체크리스트는 `docs/map-standard.md`, 자산 라이선스는 `docs/licenses.md`에 있습니다.
+
+## 소통
+
+- 대화와 문서는 한국어 존댓말 합니다체로 씁니다. 코드 주석은 영어로 씁니다.
+- 사용자가 지정한 8색 팔레트(#FF0045, #FF7E00, #FFCC11, #55BB44, #39C5BB, #3355BB, #660099, #FFB4CC)는 쓰지 않습니다. 색은 직접 정합니다. 지하철 노선 공식 색은 그대로 씁니다.
+- 한계는 숨기지 않습니다. 이 컨테이너에는 GPU가 없어 화면 확인은 소프트웨어 렌더러(swiftshader)로만 합니다. 실제 GPU 프레임 시간은 잴 수 없다고 밝힙니다.
+- 사용자가 한동안 소식을 못 들었으면 무엇을 하는지 짧게 알립니다.
+
+## 꼭 지킬 규칙
+
+- **실제처럼, 근거를 보고 만듭니다.** 공간 하나를 짓기 전에 실제 사진을 10장 이상 봅니다. 랜드마크는 고품질로 사실적으로 만듭니다. 지붕은 위성사진, 외벽은 로드뷰 사진을 따릅니다. 배경 건물이 길이나 공간을 침범하지 않게 하고, 건물 모양은 동네 성격(용도지역)을 따릅니다.
+- **역은 실제 구조를 따릅니다.** 역 내부 사진과 3D 구조 자료를 찾아서 참고합니다. 승강장 깊이는 서울교통공사 역사심도정보를 따르고, 층 구성은 승강기 높이 자료(OA-12514)와 구내도를 따릅니다(`tools/world/station_route.py`, `crates/kta-core/src/station_route.rs`). 역 안에는 빵집·옷가게 같은 점포를 둡니다.
+- **원작 자료를 쓰지 않습니다.** GTA 파일·음악을 쓰지 않고, CJ 등 원작 캐릭터를 재현하지 않습니다. 주인공은 독자 디자인입니다.
+- **브랜드는 가상·패러디만 씁니다.** 예: GG24, CUZ, 홍예대학교(弘藝大學校), 동네 영상 앱 '웅성'. 실존 이름(弘益大學校 등)은 쓰지 않습니다. 새 이름은 `docs/brand-bible.md`에 먼저 올립니다.
+- **자산은 CC0·MIT·오픈소스 라이선스만 씁니다.** 출처는 `docs/licenses.md`에 적습니다.
+- **참고 사진은 보기만 합니다.** 커밋하지 않고 텍스처로도 쓰지 않습니다. 스크래치패드에만 둡니다.
+- **원자료는 커밋하지 않습니다(.gitignore에 있음).** 대상은 다음과 같습니다.
+  - OSM: `data-src/osm/*.osm`, `world_subway.json`, `west3*`
+  - 원자료 폴더: `data-src/boundary`, `osm-chunks`, `biz-raw`, `pop-raw`, `world`, `bldg-raw`, `trees`, `station-lifts`
+  - 기타: CSV·zip·xlsx 원본, FairFace, CMU BVH, `web/public/_ov`
+- **개인정보를 밖으로 보내지 않습니다.** 사용자 이메일·개인정보를 외부 요청에 넣지 않습니다. 직접 받을 때 User-Agent는 `station-reference-fetch/1.0`입니다. API 키를 대화에 쓰지 않고, 프록시를 우회하지 않습니다.
+- **내려받은 파일은 따로 둡니다.** 새 빈 폴더에 두고, 스크립트는 다른 폴더에 둡니다. 내려받은 파일을 읽는 Python은 `python3 -I`로 실행합니다. namu.wiki는 403이 나므로 namu.moe 미러를 씁니다.
+
+## Git
+
+- 작업 브랜치는 `claude/korea-gta-implementation-plan-cu0rom` 하나입니다. 여기에만 커밋하고 push합니다. PR은 요청이 있을 때만 만듭니다.
+- 턴을 끝내기 전에 커밋하고 push합니다. Stop 훅이 추적되지 않은 파일을 검사합니다.
+- 커밋 메시지와 코드에 모델 ID를 쓰지 않습니다. 커밋 끝에는 세션이 알려 주는 Co-Authored-By / Claude-Session 줄을 붙입니다.
+- `rm`에 glob을 쓰지 않습니다. 실행 중인 셸까지 걸릴 수 있는 `pkill -f` 패턴을 쓰지 않습니다. `npx @gltf-transform/cli`는 거부된 적이 있으니 다시 시도하지 않습니다.
+
+## 빌드·검사
+
+```sh
+cd web && npx tsc --noEmit                                     # 타입 검사
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 30개)
+cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
+  && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
+cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
+cargo run --release -q -p kta-core --example station_dump -- web/public/data/tiles seoul > out.json   # 역 구조 덤프
+cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
+```
+
+- 코어(`crates/`)를 바꾸면 wasm을 다시 빌드해 `web/src/wasm`을 함께 커밋합니다. 병합할 때 wasm 바이너리가 충돌하면 다시 빌드해서 해결합니다.
+- 브라우저 확인은 Playwright로 합니다. 불러오기는 `createRequire('/usr/lib/node_modules/')('playwright')`이고, 실행 인자는 `['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']`입니다.
+- 쓸 만한 URL 인자는 다음과 같습니다.
+  - `?tiles=1&tc=ix,iz`: 가벼운 지도. 타일 하나와 그 주변만 불러옵니다.
+  - `?fresh&nosave`: 저장된 진행 상태를 쓰지 않습니다.
+  - `?quality=low|medium|high|ultra`, `?time=13`, `?nokit`
+- 디버그용 `window.__kta` 함수는 다음과 같습니다.
+  - 이동: `teleport(x, z)`, `station(where, dz, dx, name, line)`, `placeUnder`
+  - 촬영·정보: `shot(eye..., target..., fov)`, `stats()`, `stationInfo()`
+  - 근경 키트: `kit()`, `kitNear`, `kitFind`
+  - 시비: `provoke('elder'|'drunk'|'seat')`
+- **메모리 주의 (기계 15 GB).** 새 전체 지도를 띄운 브라우저는 약 8 GB를 써서, 전에 OOM으로 프로세스가 죽은 적이 있습니다.
+  - 브라우저는 한 번에 하나만 띄웁니다.
+  - 띄우기 전에 `free -g`로 여유를 확인합니다. 전체 지도는 9 GB 이상, 가벼운 지도(`?tiles=1`)는 6 GB 이상이어야 합니다.
+  - 전체 지도는 swiftshader에서 불러오는 데 약 5분이 걸립니다. 가능하면 `?tiles=1`로 확인합니다.
+
+## 서브에이전트 배분 (사용자 지시)
+
+- 웹에서 실제 참고 사진·자료를 찾는 조사 역할은 sonnet, 노력 high로 맡깁니다.
+- 구현 역할은 opus, 노력 high로 맡기고, worktree에서 일하게 합니다.
+- 병합·검사·push는 메인 세션이 합니다.
+- 서브에이전트에게도 위 규칙을 그대로 전달합니다: 원자료·참고 사진 커밋 금지, 팔레트 금지, 브라우저 하나, 합니다체.
+
+## 산출물
+
+- 역사 3D 구조 뷰어(역별 층 구성·깊이 비교): https://claude.ai/artifact/PDknzDpV7yERm6LkbsFTAd
+  - 데이터를 바꾸려면 `station_dump` JSON을 페이지의 `__DATA__` 자리에 넣어 다시 게시합니다.
+
+## 남은 일 (2026-12-08 기준)
+
+### 역
+- 고가·지상역의 실제 구조. 대상은 당산·대림 2호선, 코레일 1호선 대방·신길·영등포·신도림·용산, 경의중앙선 서울역·신촌입니다. 지금은 지하에 임시 상자로 있습니다.
+- 공덕 6호선 역 상자가 지도에 생기지 않는 문제(노드 문제로 추정)
+- 9호선 실측 깊이 찾기
+- 대합실이 나뉜 역(광화문·신촌·명동) 나누기
+- 엘리베이터 칸과 이대 경사형 엘리베이터
+- 실제 환승 통로 길이. 합정 75 m, 홍대입구 2호선↔공항철도 355 m, 2호선↔경의중앙선 305 m, 시청 101 m
+- 출구 번호를 문자열로 바꾸기("1-1"). 시청 시티스타몰 입구(4742,−978)는 지우거나 이름을 바꿉니다.
+- 데이터 도구의 출입구 폭을 약 40 m로 넓히기
+- 을지로입구 광장(relation 16492469)을 보도로 처리하기
+
+### 근경 디테일 (키트배시)
+- 변압기가 붙는 기기주를 16 m로. 지금은 코어의 전선 높이가 하나라 모든 전주 높이가 같습니다.
+- 의류수거함을 파란 드럼형으로 바꾸기
+- 종량제 봉투 더미, 간이 의자, 배달 오토바이 추가
+- 노면 표시와 맨홀·배수 그레이팅
+- 실제 GPU에서 프레임 시간 측정
+
+### 시비·방관 시스템
+- 새 대사 음성 생성(`tools/voice/lines.json`). Chatterbox TTS가 있는 환경에서 합니다.
+- 휴대폰 촬영 동작 만들기
+- 열차 안 목격자가 그 자리에 나타나지 않고 걸어오게 하기
+
+### 지도·성능
+- 새 지도의 메모리 줄이기. 지금 wasm이 512~531 MB로 목표 300 MB를 넘습니다. 방법은 셀 단위 소품 배치, 성긴 경로 격자, 역별 지하, 구별 간판 아틀라스입니다.
+- 옛 지도 로딩이 8초 느려진 문제
+- 새 구역 랜드마크 모델
+
+### 그 밖
+- 캠퍼스 경비실·고깔·차단기, 포장(회색 화강석 블록 + 적갈색 벽돌)
+- #67 모든 모델에 실제 이미지 텍스처. 최소한 GTA SA 수준을 목표로 합니다.
+- 문서 갱신과 최종 보고(한계를 솔직하게 적기)
