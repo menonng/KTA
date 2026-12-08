@@ -897,6 +897,28 @@ async function boot() {
       renderer.render(scene, cam);
       return renderer.domElement.toDataURL();
     },
+    /** Debug: one full frame (scene, sun shadows centred on the target, post chain at full scale)
+     * from an arbitrary eye, drawn synchronously so nothing else moves between two calls. Returns
+     * the canvas pixels (RGBA, bottom-up) when `read` is set. Used to measure frame-to-frame shimmer. */
+    frame: (ex: number, ey: number, ez: number, tx: number, ty: number, tz: number, fov = 55, read = true) => {
+      post.setScale(Q.scale);
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      camera.position.set(ex, ey, ez);
+      camera.lookAt(tx, ty, tz);
+      camera.updateMatrixWorld();
+      env.follow(tx, tz);
+      world.stream.update(ex, ez, Infinity);
+      renderer.shadowMap.needsUpdate = true;
+      renderer.info.reset();
+      post.render(scene, camera, env.grade);
+      if (!read) return null;
+      const gl = renderer.getContext();
+      const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      const px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return { w, h, px };
+    },
     stationTop: (size = 140, dx = 0, dz = 0) => {
       const P = station.platform;
       if (!P) return '';
