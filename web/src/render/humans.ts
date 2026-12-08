@@ -532,6 +532,11 @@ export interface Walker {
   /** Going over (`fall`) face down rather than onto the back; `pose` picks the sprawled pose. */
   prone?: boolean;
   pose?: number;
+  /**
+   * An upper-body action over the gait (clip, phase 0..1, weight): a jab with a cane, a phone
+   * held up to film. Ignored while falling, cowering or flinching.
+   */
+  act?: { clip: string; u: number; w: number };
 }
 
 export class People {
@@ -872,6 +877,30 @@ export class People {
     return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1) };
   }
 
+  /** Sex, build and age group of crowd pedestrian `i` (who is elderly, who is a middle-aged man). */
+  profileOf(i: number): { sex: 'm' | 'f'; style: string; age: Decade } {
+    const k = this.layers[this.kindOf[i]]?.kind;
+    return { sex: k?.sex ?? 'm', style: k?.style ?? 'adult', age: DECADES[this.ageOf[i]] ?? '30s' };
+  }
+
+  /**
+   * A body of the given build for someone who was never in the crowd (a passenger in the train
+   * car), grey-haired when old. Null until such a body has its textures.
+   */
+  lookFor(style: string, seed: number, sex?: 'm' | 'f'): { kind: number; scale: number; shade: number } | null {
+    const pool: number[] = [];
+    this.layers.forEach((l, i) => {
+      if (l.kind.style === style && (!sex || l.kind.sex === sex) && l.kind.ready) pool.push(i);
+    });
+    if (!pool.length) return null;
+    const kind = pool[Math.floor(seed * 9973) % pool.length];
+    const k = this.layers[kind].kind;
+    const old = style === 'old';
+    const scale = (k.sex === 'f' ? 0.93 : 0.95) * (old ? 0.95 : 1) * (0.97 + 0.06 * ((seed * 7.31) % 1));
+    const grey = old ? GREY_LEVELS - 1 : 0;
+    return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1) + 2 * grey };
+  }
+
   /** The body pedestrian `i` wears, for a walker that takes their place (hit, running away). */
   lookOf(i: number) {
     return { kind: this.kindOf[i], scale: this.scaleOf[i], shade: this.shadeOf[i] };
@@ -959,6 +988,10 @@ export class People {
         // Jolted back from the blow: chest and head thrown back, the stride broken.
         const [ra] = layer.rows('idle', 0);
         layer.add(lod, w.x, w.y, w.z, w.yaw, a, ra, Math.min(1, bl + flinch), w.scale, shade, 0, -0.4 * flinch, 0.08 * flinch * (w.side ?? 1), -0.24 * flinch, 0.9);
+      } else if (w.act && w.act.w > 0.005 && k.clipFrames[w.act.clip]) {
+        // An action over the gait, as the protagonist's (see heroAction).
+        const [ra] = layer.rows(w.act.clip, w.act.u);
+        layer.add(lod, w.x, w.y, w.z, w.yaw, bl > 0.5 ? b : a, ra, Math.min(1, w.act.w), w.scale, shade, 0, 0, 0, 0.14 * wRun, 0.9);
       } else layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, 0, 0, 0, 0.14 * wRun, 0.9);
       this.shade(w.x, w.y, w.z, w.scale);
       this.visible++;
