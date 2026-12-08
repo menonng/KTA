@@ -505,6 +505,25 @@ const LANDMARKS: &[Landmark] = &[
     Landmark { region: "junggu", id: "daehanmun", name: "대한문", lat: 37.56504, lon: 126.976551, bearing: 105.0, clear: [-12.0, -8.0, 12.0, 8.0] },
 ];
 
+/// Landmarks of the western areas not modelled yet (hooks): area, id, name, approximate centre.
+/// When a model exists, an entry moves to LANDMARKS with the centroid of its OSM outline, the
+/// bearing of its front and its clear box (plan 3.4.4).
+#[allow(dead_code)]
+const LANDMARK_HOOKS: &[(&str, &str, &str, f64, f64)] = &[
+    ("yeouido", "tower63", "63빌딩", 37.5198, 126.9403),
+    ("yeouido", "assembly", "국회의사당", 37.5318, 126.9140),
+    ("yeouido", "ifc", "IFC서울", 37.5251, 126.9255),
+    ("yeouido", "parc1", "파크원", 37.5264, 126.9284),
+    ("yeouido", "yeouido_park", "여의도공원", 37.5262, 126.9227),
+    ("yeongdeungpo", "times_square", "타임스퀘어", 37.5171, 126.9033),
+    ("yeongdeungpo", "ydp_station", "영등포역", 37.5156, 126.9077),
+    ("yongsan", "yongsan_station", "용산역", 37.5298, 126.9648),
+    ("yongsan", "war_memorial", "전쟁기념관", 37.5365, 126.9772),
+    ("yongsan", "amorepacific", "아모레퍼시픽 본사", 37.5287, 126.9686),
+    ("ichon", "museum", "국립중앙박물관", 37.5239, 126.9803),
+    ("itaewon", "namsan_tower", "N서울타워", 37.5512, 126.9882),
+];
+
 fn signature_kind(region: &str, cat3: &str, name: &str) -> Option<&'static str> {
     let has = |ws: &[&str]| ws.iter().any(|w| name.contains(w));
     if region == "junggu" {
