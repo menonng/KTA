@@ -22,3 +22,8 @@ __pycache__/
 /.claude/worktrees/
 /data-src/boundary/
 /data-src/osm-chunks/
+/data-src/biz-raw/
+/data-src/pop-raw/
+/data-src/world/
+/data-src/osm/west3.osm
+/data-src/osm/west3_subway.json
