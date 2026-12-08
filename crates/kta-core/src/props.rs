@@ -1528,7 +1528,9 @@ impl Props {
             jobs.entry(crate::stream::cell_of([t[0], t[2]])).or_default().2.push(i);
         }
         let mut order: Vec<_> = jobs.into_iter().collect();
-        order.sort_by_key(|(k, _)| *k);
+        // Backwards: the crossing kit swept the cells forwards just before, so the cells it used
+        // last are still in the cache.
+        order.sort_by_key(|(k, _)| std::cmp::Reverse(*k));
         for (_, (mut cells, mut insts, tactile)) in order {
             cells.sort();
             insts.sort();

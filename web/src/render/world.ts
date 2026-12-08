@@ -1514,7 +1514,9 @@ export class GroundStream {
     }
     if (!todo.length) return 0;
     todo.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-    const k = Math.min(budget, todo.length);
+    // A full update (start, teleport) builds only what is close; the far ring follows a cell a
+    // frame, so the first frame does not wait for every road out to the haze.
+    const k = budget === Infinity ? todo.filter((t) => t[0] < this.near).length : Math.min(budget, todo.length);
     for (let j = 0; j < k; j++) this.build(todo[j][1], todo[j][2]);
     return todo.length - k;
   }
