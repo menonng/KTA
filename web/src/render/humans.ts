@@ -27,6 +27,8 @@ interface VariantInfo {
   /** 'ea' East Asian (the default crowd), 'other' (kept for foreign-visitor districts). */
   eth?: string;
   pivots: number[];
+  /** Per bone: rest start and end points (6 numbers), giving each bone's direction. */
+  defs?: number[];
   pos: number;
   nrm: number;
   uv: number;
@@ -67,6 +69,16 @@ export class HumanKind {
   readonly eth: string;
   /** Rest position of the neck joint (head turns pivot here). */
   readonly neckPivot: THREE.Vector3;
+  /** Bones per animation frame (three texels each). */
+  readonly nb: number;
+  /**
+   * Where a hand holds things, in the rest pose: per hand (left, right) the wrist bone, the grip
+   * point (palm, a little along the fingers), the fingers' and the palm's directions. The phone
+   * clips (tools/asset-pipeline/humans/motion.mjs designedPhone) place the hands by the same points.
+   */
+  readonly hold: { bone: number; grip: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3 }[] = [];
+  /** Between the eyes, in the rest pose, and the head bone. */
+  readonly eye: { bone: number; p: THREE.Vector3 };
 
   /** False until the real textures are in (crowd textures stream in after the first frames). */
   ready = true;
@@ -91,8 +103,22 @@ export class HumanKind {
       this.lods.push(g);
     }
     const nb = h.bones.length;
+    this.nb = nb;
     const ni = h.bones.indexOf('neck');
     this.neckPivot = new THREE.Vector3(v.pivots[ni * 3], v.pivots[ni * 3 + 1], v.pivots[ni * 3 + 2]);
+    const pv = (b: number) => new THREE.Vector3(v.pivots[b * 3], v.pivots[b * 3 + 1], v.pivots[b * 3 + 2]);
+    for (const [name, side] of [['wrist.L', 1], ['wrist.R', -1]] as const) {
+      const b = h.bones.indexOf(name);
+      const d = v.defs;
+      const fingers = d ? new THREE.Vector3(d[b * 6 + 3] - d[b * 6], d[b * 6 + 4] - d[b * 6 + 1], d[b * 6 + 5] - d[b * 6 + 2]).normalize() : new THREE.Vector3(side * 0.3, -0.9, 0.3).normalize();
+      // Hands hang at rest with the palms to the thighs and the thumbs forward.
+      const thumb = new THREE.Vector3(-side * 0.45, 0.15, 0.88).normalize();
+      thumb.addScaledVector(fingers, -thumb.dot(fingers)).normalize();
+      const palm = new THREE.Vector3().crossVectors(fingers, thumb).normalize().multiplyScalar(side);
+      this.hold.push({ bone: b, grip: pv(b).addScaledVector(fingers, 0.07).addScaledVector(palm, 0.02), fingers, palm });
+    }
+    const hi = h.bones.indexOf('head');
+    this.eye = { bone: hi, p: pv(hi).add(new THREE.Vector3(0, 0.077, 0.095)) };
     const clips = Object.keys(h.clips) as Clip[];
     this.walks = clips.filter((c) => c.startsWith('walk'));
     const rows = clips.reduce((s, c) => s + h.clips[c].frames, 0);
@@ -536,7 +562,7 @@ export interface Walker {
    * An upper-body action over the gait (clip, phase 0..1, weight): a jab with a cane, a phone
    * held up to film. Ignored while falling, cowering or flinching.
    */
-  act?: { clip: string; u: number; w: number };
+  act?: { clip: string; u: number; w: number; once?: boolean };
 }
 
 export class People {
@@ -611,6 +637,12 @@ export class People {
   private runU: Float32Array;
   /** Walkers lying down without a fall of their own (officers): how far over they are. */
   private fallOf = new WeakMap<Walker, number>();
+  /** Walkers drawn in an action pose this frame: their layer and the two rows blended (phoneOf). */
+  private drawn = new WeakMap<Walker, { layer: HumanLayer; a: number; b: number; bl: number; clip: string; frame: number }>();
+  private frameNo = 0;
+  private mA = new Float32Array(12);
+  private hv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  private hm = new THREE.Matrix4();
 
   /** Soft dark discs under people on the tiers without a shadow map. */
   private blob: THREE.InstancedMesh | null = null;
@@ -695,6 +727,7 @@ export class People {
   }
 
   update(dt: number, px: number, py: number, pz: number, yaw: number, speed: number, crowd: Float32Array, crowdY: Float32Array, camera: THREE.Camera) {
+    this.frameNo++;
     // Protagonist: idle / walk / run blended by speed, gait cycles kept in step.
     const k = this.hero.kind;
     // The walk whose own pace is closest to the player's walking speed (1.55 m/s).
@@ -874,7 +907,7 @@ export class People {
     const kind = pool[Math.floor(seed * 9973) % pool.length];
     const k = this.layers[kind].kind;
     const scale = (k.style === 'child' ? 0.95 : k.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
-    return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1) };
+    return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1) + (k.style === 'old' ? 2 * (GREY_LEVELS - 1) : 0) };
   }
 
   /** Sex, build and age group of crowd pedestrian `i` (who is elderly, who is a middle-aged man). */
@@ -989,13 +1022,81 @@ export class People {
         const [ra] = layer.rows('idle', 0);
         layer.add(lod, w.x, w.y, w.z, w.yaw, a, ra, Math.min(1, bl + flinch), w.scale, shade, 0, -0.4 * flinch, 0.08 * flinch * (w.side ?? 1), -0.24 * flinch, 0.9);
       } else if (w.act && w.act.w > 0.005 && k.clipFrames[w.act.clip]) {
-        // An action over the gait, as the protagonist's (see heroAction).
-        const [ra] = layer.rows(w.act.clip, w.act.u);
-        layer.add(lod, w.x, w.y, w.z, w.yaw, bl > 0.5 ? b : a, ra, Math.min(1, w.act.w), w.scale, shade, 0, 0, 0, 0.14 * wRun, 0.9);
+        // An action over the gait, as the protagonist's (see heroAction). `once`: played through
+        // a single time (u 0..1 from the first frame to the last, no wrap back to the start).
+        const n = k.clipFrames[w.act.clip];
+        const u = w.act.once ? (Math.min(1, Math.max(0, w.act.u)) * (n - 1)) / n : w.act.u;
+        const [ra, rb, rf] = layer.rows(w.act.clip, u);
+        const ar = rf > 0.5 ? rb : ra;
+        const g = bl > 0.5 ? b : a, wt = Math.min(1, w.act.w);
+        layer.add(lod, w.x, w.y, w.z, w.yaw, g, ar, wt, w.scale, shade, 0, 0, 0, 0.14 * wRun, 0.9);
+        this.drawn.set(w, { layer, a: g, b: ar, bl: wt, clip: w.act.clip, frame: this.frameNo });
       } else layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, 0, 0, 0, 0.14 * wRun, 0.9);
       this.shade(w.x, w.y, w.z, w.scale);
       this.visible++;
     }
+  }
+
+  /** Bone `bone` of the pose blended from rows a and b (as the vertex shader does), into mA (3 x 4, row-major). */
+  private boneAt(k: HumanKind, a: number, b: number, bl: number, bone: number) {
+    const t = k.anim.image.data as Float32Array;
+    const ia = (a * k.nb * 3 + bone * 3) * 4, ib = (b * k.nb * 3 + bone * 3) * 4;
+    for (let j = 0; j < 12; j++) this.mA[j] = t[ia + j] * (1 - bl) + t[ib + j] * bl;
+    return this.mA;
+  }
+
+  private static apply(m: Float32Array, p: THREE.Vector3, out: THREE.Vector3, dir = false) {
+    const w = dir ? 0 : 1;
+    return out.set(m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3] * w, m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7] * w, m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11] * w);
+  }
+
+  /**
+   * The phone in a walker's hands this frame (drawn in a phone clip: phone / phone1, raised or
+   * lowered with phoneup / phoneup1): its centre and orientation in the world, screen (+z) to the
+   * eyes, long side (+y) up. False when they were not drawn holding one.
+   */
+  phoneOf(w: Walker, pos: THREE.Vector3, quat: THREE.Quaternion): boolean {
+    const d = this.drawn.get(w);
+    if (!d || d.frame !== this.frameNo || !d.clip.startsWith('phone')) return false;
+    const k = d.layer.kind;
+    const [gL, gR, up, fR, eye, n] = this.hv;
+    const one = d.clip.endsWith('1');
+    // Both hands' grips (or the right one) and the fingers, posed.
+    let m = this.boneAt(k, d.a, d.b, d.bl, k.hold[1].bone);
+    People.apply(m, k.hold[1].grip, gR);
+    People.apply(m, k.hold[1].fingers, fR, true);
+    if (one) {
+      pos.copy(gR);
+      up.copy(fR);
+    } else {
+      m = this.boneAt(k, d.a, d.b, d.bl, k.hold[0].bone);
+      People.apply(m, k.hold[0].grip, gL);
+      People.apply(m, k.hold[0].fingers, up, true);
+      up.add(fR).normalize();
+      // The grips are on the long sides 3 cm under the middle.
+      pos.copy(gL).add(gR).multiplyScalar(0.5).addScaledVector(up, 0.03);
+    }
+    m = this.boneAt(k, d.a, d.b, d.bl, k.eye.bone);
+    People.apply(m, k.eye.p, eye);
+    n.copy(eye).sub(pos).normalize();
+    up.addScaledVector(n, -up.dot(n)).normalize();
+    const x = eye.crossVectors(up, n);
+    this.hm.makeBasis(x, up, n);
+    quat.setFromRotationMatrix(this.hm);
+    // Model space to the world: body scale, heading, position.
+    const q = this.q2.setFromAxisAngle(this.up2, w.yaw);
+    pos.multiplyScalar(w.scale).applyQuaternion(q).add(this.v2.set(w.x, w.y, w.z));
+    quat.premultiply(q);
+    return true;
+  }
+  private q2 = new THREE.Quaternion();
+  private up2 = new THREE.Vector3(0, 1, 0);
+  private v2 = new THREE.Vector3();
+
+  /** Build and sex of a crowd body (a kind index from lookFor / riderLook). */
+  kindInfo(kind: number): { sex: 'm' | 'f'; style: string } | null {
+    const k = this.layers[kind]?.kind;
+    return k ? { sex: k.sex, style: k.style } : null;
   }
 
   addRiders(dt: number, riders: Float32Array, nRiders: number, camera: THREE.Camera) {
@@ -1018,7 +1119,9 @@ export class People {
       if (kind.clipFrames[clip] === undefined) continue;
       const secs = clip === 'drive' ? 8 : clip === 'sit' ? 10 : clip === 'ride' ? 6 : kind.clipSecs.idle;
       const [ra, rb, f] = layer.rows(clip, this.seatT / secs + seed);
-      layer.add(d < 14 * Q.lod ? 0 : 1, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, 0.9 + 0.2 * ((seed * 3.7) % 1));
+      // Grey-haired when old (as riderLook, so a passenger who gets up keeps the same hair).
+      const shade = 0.9 + 0.2 * ((seed * 3.7) % 1) + (kind.style === 'old' && pose !== 0 && pose !== 3 ? 2 * (GREY_LEVELS - 1) : 0);
+      layer.add(d < 14 * Q.lod ? 0 : 1, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, shade);
       this.visible++;
     }
     for (const l of this.layers) l.end();

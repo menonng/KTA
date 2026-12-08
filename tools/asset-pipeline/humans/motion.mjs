@@ -491,6 +491,178 @@ export function designedAction(body, mode, fps = 20, seconds = 1) {
   return { data: out, frames: n, speed: 0 };
 }
 
+/** Spherical interpolation of unit quaternions (x, y, z, w). */
+function qslerp(a, b, t) {
+  let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  const s = d < 0 ? -1 : 1;
+  d = Math.min(1, Math.abs(d));
+  if (d > 0.9995) {
+    const q = a.map((x, i) => x + (s * b[i] - x) * t);
+    const l = Math.hypot(...q) || 1;
+    return q.map((x) => x / l);
+  }
+  const th = Math.acos(d), k0 = Math.sin((1 - t) * th) / Math.sin(th), k1 = (s * Math.sin(t * th)) / Math.sin(th);
+  return a.map((x, i) => x * k0 + b[i] * k1);
+}
+
+/**
+ * Filming with a phone (the bystanders who film instead of helping), as people do it: the phone
+ * upright 25-30 cm in front of the face and a little under the eyes, the elbows bent and kept in
+ * at the sides, the head tipped down to the screen, feet planted square.
+ *   phone, phone1      held (both hands / the right hand alone), looping: the phone drifts a few
+ *                      centimetres as it follows the scene, the chest turning with it
+ *   phoneup, phoneup1  raising it from the arms hanging as in the idle (0.5 s; the game plays it
+ *                      backwards to lower the phone). Its last frame is the hold's first.
+ * The arm is placed by two-bone IK to a grip on the phone; hands and forearms get their roll
+ * from a full frame (fingers and thumb direction), not the shortest arc, so the palms face the
+ * phone. The character faces +Z, its left side is +X.
+ */
+export function designedPhone(body, mode, fps = 10, seconds = 4) {
+  const one = mode.endsWith('1');
+  const up = mode.startsWith('phoneup');
+  const n = up ? Math.round(fps * seconds) + 1 : Math.max(2, Math.round(fps * seconds));
+  const P = (b) => body.pivot[BI[b]];
+  const restDir = (b) => v3.norm(v3.sub(body.defs[b][2], body.defs[b][1]));
+  const stride = 3 + BONES.length * 4;
+  const out = new Float32Array(n * stride);
+  const D = Math.PI / 180;
+  const Rx = (a) => m3.rot('X', a / D), Ry = (a) => m3.rot('Y', a / D), Rz = (a) => m3.rot('Z', a / D);
+  const legLen = (s) => [v3.len(v3.sub(P(`lowerleg.${s}`), P(`upperleg.${s}`))), v3.len(v3.sub(P(`foot.${s}`), P(`lowerleg.${s}`)))];
+  // Rotation taking the rest frame (r1 primary, r2 hint) onto the target frame (t1, t2).
+  const rotMap = (r1, r2, t1, t2) => m3.mul(frame(t1, t2), m3.T(frame(r1, r2)));
+  // Thumb side of the hand at rest (the hands hang, palms to the thighs, thumbs forward).
+  const restThumb = (side) => v3.norm([-side * 0.45, 0.15, 0.88]);
+
+  const legs = (W, rootP) => {
+    for (const [s, side] of [['L', 1], ['R', -1]]) {
+      const hip = v3.add(rootP, m3.apply(W.root, v3.sub(P(`upperleg.${s}`), P('root'))));
+      const ankle = v3.add(P(`foot.${s}`), [side * 0.015, 0.003, 0.03]);
+      const [l1, l2] = legLen(s);
+      const d = Math.min(v3.len(v3.sub(ankle, hip)), l1 + l2 - 1e-4);
+      const dir = v3.norm(v3.sub(ankle, hip));
+      const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+      const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+      const bend = v3.norm(v3.sub([side * 0.15, 0, 1], v3.scale(dir, v3.dot([side * 0.15, 0, 1], dir))));
+      const knee = v3.add(hip, v3.add(v3.scale(dir, a), v3.scale(bend, h)));
+      W[`upperleg.${s}`] = rotFromTo(restDir(`upperleg.${s}`), v3.norm(v3.sub(knee, hip)));
+      W[`lowerleg.${s}`] = rotFromTo(restDir(`lowerleg.${s}`), v3.norm(v3.sub(ankle, knee)));
+      W[`foot.${s}`] = Ry(side * 10 * D);
+    }
+  };
+  // The idle's arms and head (its pose at t = 0), the start of the raise.
+  const idleArm = (W, s, side) => {
+    W[`clavicle.${s}`] = m3.mul(W.chest, Rz(-side * 6 * D));
+    W[`upperarm.${s}`] = rotFromTo(restDir(`upperarm.${s}`), v3.norm([side * 0.13, -1, 0.03]));
+    W[`lowerarm.${s}`] = rotFromTo(restDir(`lowerarm.${s}`), v3.norm([side * 0.07, -0.94, 0.3]));
+    W[`wrist.${s}`] = rotFromTo(restDir(`wrist.${s}`), v3.norm([side * 0.02, -0.96, 0.27]));
+  };
+  const idlePose = () => {
+    const W = {};
+    const rootOff = [0, -0.004, 0];
+    W.root = m3.I();
+    W.spineLow = m3.I();
+    W.spineMid = Rx(-1.5 * D);
+    W.chest = m3.mul(W.spineMid, Rx(-2.5 * D));
+    W.neck = Rx(-5 * D);
+    W.head = Rx(-2 * D);
+    idleArm(W, 'L', 1);
+    idleArm(W, 'R', -1);
+    legs(W, v3.add(P('root'), rootOff));
+    return { W, rootOff };
+  };
+  /** The hold at drift phase ph (radians; 0 = the raise's end). */
+  const phonePose = (ph) => {
+    const W = {};
+    const rootOff = [0, -0.006, 0];
+    // Following the scene: the chest turns a few degrees and back, the phone drifts with it.
+    const yaw = 4 * D * Math.sin(ph) + 1.5 * D * Math.sin(2 * ph);
+    const breath = Math.sin(3 * ph);
+    W.root = Ry(yaw * 0.25);
+    W.spineLow = m3.mul(W.root, Ry(yaw * 0.25));
+    W.spineMid = m3.mul(W.spineLow, m3.mul(Ry(yaw * 0.25), Rx(-1.5 * D)));
+    W.chest = m3.mul(W.spineMid, m3.mul(Ry(yaw * 0.25), Rx((-3 - 0.6 * breath) * D)));
+    // Head tipped down to the screen (level gaze is about -5 / -2 here).
+    W.neck = m3.mul(Ry(yaw * 0.6), Rx(3 * D));
+    W.head = m3.mul(Ry(yaw), Rx((11 + 1.5 * Math.sin(2 * ph + 0.5) - 1.5 * Math.sin(0.5)) * D));
+    // Joint positions down the chain (forward kinematics of the pivots).
+    const rootP = v3.add(P('root'), rootOff);
+    const pos = { root: rootP };
+    const chain = [['spineLow', 'root'], ['spineMid', 'spineLow'], ['chest', 'spineMid'], ['neck', 'chest'], ['head', 'neck']];
+    for (const s of ['L', 'R']) chain.push([`clavicle.${s}`, 'chest'], [`upperarm.${s}`, `clavicle.${s}`]);
+    for (const s of ['L', 'R']) W[`clavicle.${s}`] = m3.mul(W.chest, Rz((s === 'L' ? -1 : 1) * 3 * D));
+    for (const [b, p] of chain) pos[b] = v3.add(pos[p], m3.apply(W[p], v3.sub(P(b), P(p))));
+    const eye = v3.add(pos.head, m3.apply(W.head, [0, 0.077, 0.095]));
+    // The phone: 24 cm out from the eyes and 11 cm under them, turned with the chest, drifting.
+    const Y = Ry(yaw);
+    const off = [one ? -0.035 : 0, -0.11 + 0.008 * Math.sin(2 * ph), 0.24 + 0.01 * Math.sin(ph)];
+    const phone = v3.add(eye, m3.apply(Y, v3.add(off, [0.012 * Math.sin(ph), 0, 0])));
+    const arm = (s, side, grip, fingers, thumbHint) => {
+      const f = v3.norm(m3.apply(Y, fingers));
+      let t = m3.apply(Y, thumbHint);
+      t = v3.norm(v3.sub(t, v3.scale(f, v3.dot(t, f))));
+      // Palm: cross(fingers, thumb) for the left hand, the opposite for the right (mirror).
+      const palm = v3.scale(v3.norm(v3.cross(f, t)), side);
+      // The wrist joint sits behind the grip point: back along the fingers, off the palm.
+      const T = v3.sub(v3.sub(grip, v3.scale(f, 0.07)), v3.scale(palm, 0.02));
+      const S = pos[`upperarm.${s}`];
+      const l1 = v3.len(v3.sub(P(`lowerarm.${s}`), P(`upperarm.${s}`)));
+      const l2 = v3.len(v3.sub(P(`wrist.${s}`), P(`lowerarm.${s}`)));
+      const d = Math.min(v3.len(v3.sub(T, S)), l1 + l2 - 1e-4);
+      const dir = v3.norm(v3.sub(T, S));
+      const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+      const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+      // Elbows down and in at the sides, a touch behind the shoulder line.
+      const pole = [side * 0.4, -1, -0.5];
+      const bend = v3.norm(v3.sub(pole, v3.scale(dir, v3.dot(pole, dir))));
+      const E = v3.add(S, v3.add(v3.scale(dir, a), v3.scale(bend, h)));
+      const ua = v3.norm(v3.sub(E, S)), la = v3.norm(v3.sub(T, E));
+      // Upper arm: the elbow hinges forward at rest, towards the forearm here.
+      W[`upperarm.${s}`] = rotMap(restDir(`upperarm.${s}`), [0, 0, 1], ua, la);
+      // Forearm and hand roll together (the thumb side).
+      W[`lowerarm.${s}`] = rotMap(restDir(`lowerarm.${s}`), restThumb(side), la, t);
+      W[`wrist.${s}`] = rotMap(restDir(`wrist.${s}`), restThumb(side), f, t);
+    };
+    if (one) {
+      // Right hand alone: the phone stands in the palm, fingers up its back, thumb on the side.
+      arm('R', -1, phone, [0.12, 0.92, 0.3], [-1, 0, -0.25]);
+      W['clavicle.L'] = m3.mul(W.chest, Rz(-6 * D));
+      W['upperarm.L'] = rotFromTo(restDir('upperarm.L'), v3.norm([0.13, -1, 0.05]));
+      W['lowerarm.L'] = rotFromTo(restDir('lowerarm.L'), v3.norm([0.07, -0.94, 0.3]));
+      W['wrist.L'] = rotFromTo(restDir('wrist.L'), v3.norm([0.02, -0.96, 0.27]));
+    } else {
+      // Both hands at the phone's long sides, lower half, palms facing in, thumbs to the screen.
+      for (const [s, side] of [['L', 1], ['R', -1]]) {
+        const grip = v3.add(phone, m3.apply(Y, [side * 0.043, -0.03, 0.004]));
+        arm(s, side, grip, [-side * 0.22, 0.86, 0.42], [0, 0.35, -1]);
+      }
+    }
+    legs(W, rootP);
+    return { W, rootOff };
+  };
+
+  const ease = (x) => x * x * (3 - 2 * x);
+  for (let k = 0; k < n; k++) {
+    const o = k * stride;
+    if (up) {
+      const p = ease(k / (n - 1));
+      const a = idlePose(), b = phonePose(0);
+      for (let i = 0; i < 3; i++) out[o + i] = a.rootOff[i] + (b.rootOff[i] - a.rootOff[i]) * p;
+      // The forearms come up a little ahead of the upper arms (the hand leads).
+      BONES.forEach((bn, bi) => {
+        const lead = /lowerarm|wrist/.test(bn) ? Math.min(1, p * 1.15) : p;
+        out.set(qslerp(quatFromM3(a.W[bn]), quatFromM3(b.W[bn]), lead), o + 3 + bi * 4);
+      });
+    } else {
+      const { W, rootOff } = phonePose((2 * Math.PI * k) / n);
+      out[o] = rootOff[0];
+      out[o + 1] = rootOff[1];
+      out[o + 2] = rootOff[2];
+      BONES.forEach((bn, bi) => out.set(quatFromM3(W[bn]), o + 3 + bi * 4));
+    }
+  }
+  return { data: out, frames: n, speed: 0 };
+}
+
 /**
  * Limp bodies for the game's physics: no muscle tone, the limbs go where the throw takes them.
  *   flail  - airborne after a car or a blast: arms flung up and windmilling, legs kicking loose,

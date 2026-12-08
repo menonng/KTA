@@ -7,8 +7,9 @@ see refs below), so no real person's voice is cloned. Every line is generated a 
 take whose speech recognition (faster-whisper, MIT) matches the text best is kept, so a garbled or
 mispronounced take never ships.
 
-Usage (in a venv with chatterbox-tts, faster-whisper, ffmpeg on PATH):
+Usage (in a venv with chatterbox-tts, faster-whisper, supertonic, ffmpeg on PATH):
   python3 tools/voice/gen2.py <supertonic-cli> [group ...]
+TORCH_THREADS limits the CPU threads (default: all cores).
 """
 import difflib, json, os, re, subprocess, sys, tempfile
 import numpy as np
@@ -21,8 +22,8 @@ cli = sys.argv[1]
 only = set(sys.argv[2:])
 lines = json.load(open(os.path.join(root, 'lines.json'), encoding='utf8'))
 
-# Reference passages: Supertonic voice, speed, pitch shift (semitones), text. Plain narration,
-# about ten seconds, so the clone takes the timbre and not a mood.
+# Reference passages: Supertonic voice, speed, pitch shift (semitones)[, extra ffmpeg filter].
+# Plain narration, about ten seconds, so the clone takes the timbre and not a mood.
 PASSAGE = '오늘은 아침부터 비가 조금 내렸어요. 지하철을 타고 홍대 앞에 나가서 친구를 만나고, 늦게까지 이야기를 하다가 집에 돌아왔습니다.'
 REFS = {
     'hero': ('M2', 1.0, 0.0),
@@ -35,14 +36,21 @@ REFS = {
     'cop': ('M4', 1.0, 0.0),
     # The dealer: an older, lower, slower man.
     'dealer': ('M5', 0.92, -3.0),
+    # Elders (the 70-somethings who start it in play/provoke.ts): slower and lower than any stock
+    # voice, with a slight tremor. Made from the synthetic voices only, nobody real.
+    'om': ('M1', 0.85, -3.5, 'vibrato=f=5.5:d=0.06'),
+    'of': ('F3', 0.85, -2.5, 'vibrato=f=5.5:d=0.06'),
+    # The drunk 아저씨 (40s-50s): a little lower and slower than M5.
+    'dk': ('M5', 0.95, -1.5),
 }
 
-torch.set_num_threads(max(1, os.cpu_count() or 1))
+threads = int(os.environ.get('TORCH_THREADS', 0)) or max(1, os.cpu_count() or 1)
+torch.set_num_threads(threads)
 from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 from faster_whisper import WhisperModel
 
 model = ChatterboxMultilingualTTS.from_pretrained(device='cpu')
-asr = WhisperModel('small', device='cpu', compute_type='int8')
+asr = WhisperModel('small', device='cpu', compute_type='int8', cpu_threads=threads)
 
 norm = lambda s: re.sub(r'[^가-힣]', '', s)
 
@@ -59,15 +67,16 @@ def ffmpeg(*a):
 
 with tempfile.TemporaryDirectory() as tmp:
     refs = {}
-    for name, (v, speed, semi) in REFS.items():
+    for name, (v, speed, semi, *extra) in REFS.items():
         raw = os.path.join(tmp, f'ref_{name}_raw.wav')
         subprocess.run([cli, 'tts', PASSAGE, '-o', raw, '--voice', v, '--lang', 'ko', '--steps', '16', '--speed', str(speed)], check=True, capture_output=True)
         ref = os.path.join(tmp, f'ref_{name}.wav')
+        af = []
         if semi:
             f = 2 ** (semi / 12)
-            ffmpeg('-i', raw, '-af', f'asetrate=44100*{f:.4f},aresample=44100,atempo={1 / f:.4f}', '-ac', '1', ref)
-        else:
-            ffmpeg('-i', raw, '-ac', '1', ref)
+            af.append(f'asetrate=44100*{f:.4f},aresample=44100,atempo={1 / f:.4f}')
+        af += extra
+        ffmpeg('-i', raw, *(['-af', ','.join(af)] if af else []), '-ac', '1', ref)
         refs[name] = ref
 
     # The index always lists every line in lines.json; naming groups regenerates only those.

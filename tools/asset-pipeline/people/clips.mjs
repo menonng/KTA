@@ -4,7 +4,7 @@
 // seconds without touching meshes or textures (people/build_motion.mjs).
 
 import { join } from 'node:path';
-import { loadClip, findLoop, retarget, designedIdle, designedSit, designedAction, designedLimp } from '../humans/motion.mjs';
+import { loadClip, findLoop, retarget, designedIdle, designedSit, designedAction, designedLimp, designedPhone } from '../humans/motion.mjs';
 import { BI, BONES, PARENT } from '../humans/skeleton.mjs';
 
 // ---- quaternion helpers (x, y, z, w) ----
@@ -411,10 +411,15 @@ export const CLIP_SPECS = {
   // Limp bodies for the physics: tumbling through the air, and lying where they landed.
   flail: { limp: 'flail', seconds: 1.2, fps: 10 },
   sprawl: { limp: 'sprawl', seconds: 4, fps: 1 },
+  // Bystanders filming on a phone: raising it (both hands / one), then holding it up.
+  phoneup: { phone: 'phoneup', seconds: 0.5, fps: 20 },
+  phone: { phone: 'phone', seconds: 4, fps: 10 },
+  phoneup1: { phone: 'phoneup1', seconds: 0.5, fps: 20 },
+  phone1: { phone: 'phone1', seconds: 4, fps: 10 },
 };
 
 /** variants: { name: { pivot: [[x,y,z]...20], defs: { bone: [pivot, from, to] } } }. Returns { clips, buffer }. */
-export function buildClips(CMU, variants, fps = 30) {
+export function buildClips(CMU, variants, fps = 30, only = null) {
   const chunks = [];
   let offset = 0;
   // Stored as int16: root offset in 1/8192 m (+-4 m), quaternion components x 32767.
@@ -433,8 +438,16 @@ export function buildClips(CMU, variants, fps = 30) {
   };
   const clips = {};
   for (const [cn, spec] of Object.entries(CLIP_SPECS)) {
+    if (only && !only.includes(cn)) continue;
     const c = { variants: {} };
-    if (spec.limp) {
+    if (spec.phone) {
+      for (const [name, b] of Object.entries(variants)) {
+        const r = designedPhone(b, spec.phone, spec.fps, spec.seconds);
+        c.frames = r.frames;
+        c.fps = spec.fps;
+        c.variants[name] = { data: push(r.data), speed: 0 };
+      }
+    } else if (spec.limp) {
       for (const [name, b] of Object.entries(variants)) {
         const r = designedLimp(b, spec.limp, spec.fps, spec.seconds);
         c.frames = r.frames;
