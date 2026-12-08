@@ -2224,11 +2224,15 @@ fn main() {
         let j: serde_json::Value = serde_json::from_str(&txt).expect("subway json");
         let els = j["elements"].as_array().cloned().unwrap_or_default();
         let line_of = |name: &str, r: &str| -> u8 {
-            if let Some(n) = name.strip_suffix("호선").and_then(|d| d.parse::<u8>().ok()) {
-                return n;
+            // "6호선", "서울 지하철 1호선": the number just before 호선
+            if let Some(head) = name.strip_suffix("호선") {
+                let digits: String = head.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<Vec<_>>().into_iter().rev().collect();
+                if let Ok(n) = digits.parse::<u8>() {
+                    return n;
+                }
             }
             match r.chars().next() {
-                Some('K') => 30,
+                Some('K') | Some('P') => 30, // Gyeongui-Jungang (Seoul / Korail numbering)
                 Some('A') => 31,
                 Some(c) if c.is_ascii_digit() => r.split(',').next().and_then(|x| x.get(0..1)).and_then(|d| d.parse().ok()).unwrap_or(0),
                 _ => 0,
@@ -2255,9 +2259,52 @@ fn main() {
             if !inside(p) {
                 continue;
             }
-            let name = e["tags"]["name"].as_str().unwrap_or("");
+            // Korail calls 서울역 "서울": one station, one name.
+            let name = match e["tags"]["name"].as_str().unwrap_or("") {
+                "서울" => "서울역",
+                n => n,
+            };
             let rf = e["tags"]["ref"].as_str().unwrap_or("");
-            let line = line_of("", rf);
+            let mut line = line_of("", rf);
+            // Korail lines go by the way's name (경의선 / 용산선: Gyeongui-Jungang; 경부선: Line 1
+            // trains); Seoul Metro's by their number.
+            let kind_of = |r: &Road| -> u8 {
+                if r.kind != 0 {
+                    return r.kind;
+                }
+                match names.get(r.name as usize).map(|n| n.as_str()).unwrap_or("") {
+                    "경의선" | "용산선" | "경의중앙선" => 30,
+                    "인천국제공항선" | "공항철도" => 31,
+                    "경부선" => 1,
+                    _ => 0,
+                }
+            };
+            // The nearest track of line `l` (of any line when 0) within `reach` metres: (d², line, yaw).
+            let nearest = |l: u8, reach: f32| {
+                let mut near = (reach * reach, 0u8, 0.0f32);
+                for r in rails.iter() {
+                    let k = kind_of(r);
+                    if k == 0 || (l != 0 && k != l) {
+                        continue;
+                    }
+                    for s in r.pts.windows(2) {
+                        let (c, _) = closest_on_segment(p, s[0], s[1]);
+                        let d = kta_core::geom::dist2(p, c);
+                        if d < near.0 {
+                            near = (d, k, (s[1][0] - s[0][0]).atan2(s[1][1] - s[0][1]));
+                        }
+                    }
+                }
+                near
+            };
+            let mut inferred = false;
+            // No ref on the node (OSM has 18 such here: 대흥, 애오개, 광흥창, 종각, ...): the line
+            // whose track runs nearest, if one passes within 120 m. (A ref on a line the game
+            // does not run, such as GTX-A's X106, stays 0.)
+            if line == 0 && rf.is_empty() {
+                line = nearest(0, 120.0).1;
+                inferred = line != 0;
+            }
             // Track axis: the nearest centreline of the same line (any line when unknown).
             let mut best = (f32::MAX, 0.0f32);
             for r in rails.iter().filter(|r| line == 0 || r.kind == line) {
@@ -2269,8 +2316,19 @@ fn main() {
                     }
                 }
             }
+            if best.0 == f32::MAX && line != 0 {
+                // a Korail line whose ways carry a name but no number
+                let n = nearest(line, 400.0);
+                if n.1 != 0 {
+                    best = (n.0, n.2);
+                }
+            }
+            let yaw = best.1;
             let ni = intern(name, &mut names);
-            stations.push(Station { x: p[0], z: p[1], yaw: best.1, line, name: ni });
+            if inferred {
+                eprintln!("  station {name}: no ref, line {line} from the nearest track");
+            }
+            stations.push(Station { x: p[0], z: p[1], yaw, line, name: ni });
         }
         eprintln!("subway: {} rail ways, {} stations", rails.len(), stations.len());
     }

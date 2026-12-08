@@ -552,7 +552,10 @@ export class Ride {
       // the marks of the timetable
       if (crossed(ARRIVE) && this.openedAt !== b) {
         const hereDef = stationDef(s.name);
-        const other = hereDef.lines.filter((l) => l.n !== this.line).map((l) => (LINES[l.n] ?? L).ko);
+        // its other lines: from the description and from the boxes built there
+        const ns = new Set([...hereDef.lines.map((l) => l.n), ...B.filter((q) => q.name === s.name).map((q) => q.line)]);
+        ns.delete(this.line);
+        const other = [...ns].filter((n) => LINES[n]).map((n) => LINES[n].ko);
         this.toasts.push(`${s.name}역입니다. 내리실 문은 ${this.sideWord(side)}입니다.${other.length ? ` ${other.join(', ')}으로 갈아타실 수 있습니다.` : ''}`);
       }
       if (crossed(OPEN1 - 2) && this.openedAt !== b) {

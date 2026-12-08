@@ -144,7 +144,9 @@ export const LINE_SEQ: Record<number, string[]> = {
 export function stationDef(name: string, line?: number): StationDef {
   const key = name.replace(/역$/, '');
   const known = STATIONS[name] ?? STATIONS[key] ?? STATIONS[key + '역'];
-  if (known) return known;
+  // A box of a line the description does not cover (신촌 on the Gyeongui-Jungang line, a
+  // station of its own) gets the plain box of that line.
+  if (known && (!line || !LINES[line] || line === known.box || known.lines.some((l) => l.n === line))) return known;
   const n = line && LINES[line] ? line : 2;
   const seq = LINE_SEQ[n] ?? [];
   const i = seq.indexOf(key);

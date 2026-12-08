@@ -18,7 +18,16 @@ fn main() {
     let m = map.unwrap();
     for s in &m.stations {
         let near = m.entrances.iter().filter(|e| ((e.x - s.x).powi(2) + (e.z - s.z).powi(2)).sqrt() < 300.0).count();
-        println!("{:>10} line {:>2} at ({:>6.0}, {:>6.0}) yaw {:>5.2} exits<300m {}", m.names[s.name as usize], s.line, s.x, s.z, s.yaw, near);
+        println!("{:>10} line {:>2} at ({:>6.0}, {:>6.0}) yaw {:>5.2} ({:e}) exits<300m {}", m.names[s.name as usize], s.line, s.x, s.z, s.yaw, s.yaw, near);
     }
     println!("entrances {}", m.entrances.len());
+    // The boxes the game builds: station, line, platform floor, axis.
+    let u = kta_core::subway::Underground::new(&m);
+    for f in u.features.chunks(7) {
+        if f[0] == kta_core::subway::F_STATION {
+            println!("box {:>10} line {:>2} at ({:>6.0}, {:>6.0}) floor {:>6.1} yaw {:>5.2}", m.names[f[6] as usize], f[5], f[1], f[3], f[2], f[4]);
+        } else if f[0] == kta_core::subway::F_TRANSFER {
+            println!("transfer ({:.0}, {:.0}) -> ({:.0}, {:.0})", f[1], f[3], f[5], f[6]);
+        }
+    }
 }

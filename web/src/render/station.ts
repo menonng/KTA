@@ -298,7 +298,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const halls: Hall[] = plats.map((p) => {
     const f = feats.length ? feats.reduce((a, b) => (Math.hypot(b.x - p.cx, b.z - p.cz) < Math.hypot(a.x - p.cx, a.z - p.cz) ? b : a)) : null;
     const def = stationDef(f ? game.map_name(f.name) : '', f?.line);
-    const code = def.box ?? f?.line ?? 2;
+    // the box's own line (a transfer station has one box per line); 서울역's first box is Line 4
+    const code = f && def.lines.some((l) => l.n === f.line) ? f.line : def.box ?? f?.line ?? 2;
     const rail = code === 30 || code === 31;
     // The AREX / Gyeongui-Jungang hall of a station both call at: one line per track.
     const pair = rail && def.lines.some((l) => l.n === 30) && def.lines.some((l) => l.n === 31);

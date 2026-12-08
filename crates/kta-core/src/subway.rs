@@ -155,11 +155,23 @@ pub fn station_real(name: &str, line: u8) -> Option<(f32, bool)> {
 /// within what one flight from the concourse can reach, and clear of the concourse slab),
 /// else the line's usual depth and an island.
 fn box_form(m: &MapData, st: &crate::data::Station) -> (f32, bool) {
-    let line = box_line(m, st);
-    match station_real(m.names.get(st.name as usize).map_or("", |n| n.as_str()), line) {
+    line_form(m.names.get(st.name as usize).map_or("", |n| n.as_str()), box_line(m, st))
+}
+
+fn line_form(name: &str, line: u8) -> (f32, bool) {
+    match station_real(name, line) {
         Some((d, side)) => (-d.clamp(10.2, 27.2), side),
         None => (platform_y(line), false),
     }
+}
+
+/// Nodes of one name within this many metres are one station (시청's Line 1 and 2 nodes
+/// stand 316 m apart, joined by a long transfer passage); farther, two stations.
+const SAME_STATION: f32 = 350.0;
+
+/// Lines the game builds platforms for.
+fn line_built(l: u8) -> bool {
+    (1..=9).contains(&l) || l == 30 || l == 31
 }
 
 /// Platform floor of a line's stations. The order follows how deep the lines were dug (Line 1
@@ -438,12 +450,99 @@ impl Underground {
             }
             let f = frame(pc, pyaw);
             let (pyp, pside) = box_form(m, p);
-            u.features.extend_from_slice(&[F_STATION, pc[0], pyp, pc[1], pyaw, p.line as f32, p.name as f32]);
+            let pline = box_line(m, p);
+            u.features.extend_from_slice(&[F_STATION, pc[0], pyp, pc[1], pyaw, pline as f32, p.name as f32]);
             u.spaces.push(Space { c: pc, yaw: pyaw, hx: cc_half[0], hz: cc_half[1], y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false });
             u.platform(&f, PLATFORM_HALF_LEN, cc_half[0], pyp, pside);
             let w = |x: f32, z: f32| f.world([x, z]);
             let mouths = vec![w(0.0, -cc_half[1]), w(0.0, cc_half[1]), w(-cc_half[0], -52.0), w(cc_half[0], -52.0), w(-cc_half[0], 52.0), w(cc_half[0], 52.0)];
-            halls.push(Hall { f, hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths });
+            halls.push(Hall { f: f.clone(), hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths });
+            let first = halls.len() - 1;
+
+            // The station's other lines (환승역): each its own platform under its own node, at
+            // its line's depth, with a transfer passage at concourse level to the first hall.
+            // A node of the same name farther off than SAME_STATION is another station of that
+            // name (신촌 on the Gyeongui-Jungang line): a hall of its own with its own exits.
+            let name = m.names.get(p.name as usize).map_or("", |n| n.as_str());
+            let mut lines: Vec<(u8, &crate::data::Station)> = Vec::new();
+            for q in nodes.iter().copied() {
+                if line_built(q.line) && q.line != pline && !lines.iter().any(|l| l.0 == q.line) {
+                    lines.push((q.line, q));
+                }
+            }
+            lines.sort_by_key(|l| rank(l.0));
+            for (ql, q) in lines {
+                let qn = [q.x, q.z];
+                let apart = dist2(qn, pc).sqrt();
+                if apart > SAME_STATION {
+                    let nq = m.entrances.iter().filter(|e| dist2([e.x, e.z], qn) < 300.0 * 300.0).count();
+                    if nq < 2 || halls.iter().any(|h| h.dist(qn) < 170.0) {
+                        continue;
+                    }
+                }
+                let mut qyaw = if apart < 40.0 { pyaw } else { q.yaw };
+                if qyaw == 0.0 {
+                    qyaw = m
+                        .stations
+                        .iter()
+                        .filter(|s| s.line == ql && s.name != q.name)
+                        .min_by(|a, b| dist2([a.x, a.z], qn).partial_cmp(&dist2([b.x, b.z], qn)).unwrap())
+                        .map_or(pyaw, |nb| (nb.x - q.x).atan2(nb.z - q.z));
+                }
+                if qyaw.sin() < 0.0 {
+                    qyaw += std::f32::consts::PI;
+                }
+                let (mut qy, qside) = line_form(name, ql);
+                // Where its node is the first hall's own (one node for both lines), beside it.
+                let base = if apart < 40.0 { f.world([cc_half[0] + AR_HALF_W + 14.0, 0.0]) } else { qn };
+                let bf = frame(base, qyaw);
+                // Try the node first, then along its line and to either side, until the
+                // platform and its stairs keep clear of the platforms and stairs already dug.
+                let mut placed = None;
+                'tries: for (ox, oz) in [(0.0, 0.0), (0.0, 40.0), (0.0, -40.0), (24.0, 0.0), (-24.0, 0.0), (0.0, 75.0), (0.0, -75.0), (24.0, 40.0), (-24.0, -40.0)] {
+                    for deeper in [0.0f32, 6.5] {
+                        let y = (qy - deeper).max(-27.2);
+                        let qc = bf.world([ox, oz]);
+                        let qf = frame(qc, qyaw);
+                        let mut t = Underground::default();
+                        t.platform(&qf, PLATFORM_HALF_LEN, cc_half[0], y, qside);
+                        let clash = t.spaces.iter().any(|a| {
+                            u.spaces.iter().any(|b| {
+                                let dug = |k: u8| k == PLATFORM || k == PLAT_STAIR;
+                                if !dug(a.kind) || !dug(b.kind) || !rects_overlap(a, b) {
+                                    return false;
+                                }
+                                // platforms stacked a storey apart may cross
+                                !(a.kind == PLATFORM && b.kind == PLATFORM && (a.y0 - b.y0).abs() >= H_PLATFORM + 1.5)
+                            })
+                        });
+                        if !clash {
+                            placed = Some((qc, y));
+                            break 'tries;
+                        }
+                    }
+                }
+                let Some((qc, y)) = placed else { continue };
+                qy = y;
+                let qf = frame(qc, qyaw);
+                u.features.extend_from_slice(&[F_STATION, qc[0], qy, qc[1], qyaw, ql as f32, p.name as f32]);
+                u.spaces.push(Space { c: qc, yaw: qyaw, hx: cc_half[0], hz: cc_half[1], y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false });
+                u.platform(&qf, PLATFORM_HALF_LEN, cc_half[0], qy, qside);
+                let qh = Hall { f: qf, hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths: Vec::new() };
+                if apart <= SAME_STATION && halls[first].dist(qc) > 0.0 && qh.dist(pc) > 0.0 {
+                    // 환승통로: out of the first hall towards the other, then into it squarely
+                    let (k1, j1) = halls[first].joint(qc);
+                    let (k2, j2) = qh.joint(k1);
+                    let legs = [j1, k1, k2, j2];
+                    for w2 in legs.windows(2) {
+                        if dist2(w2[0], w2[1]) > 0.01 {
+                            u.spaces.push(rect_between(w2[0], w2[1], TRANSFER_HALF_W, Y_CONCOURSE, CORRIDOR, 0, TRANSFER_HALF_W));
+                        }
+                    }
+                    u.features.extend_from_slice(&[F_TRANSFER, j1[0], Y_CONCOURSE, j1[1], 0.0, j2[0], j2[1]]);
+                }
+                halls.push(qh);
+            }
         }
 
         // Street entrances: stair from the canopy's open end, landing, passage to its hall.
@@ -884,6 +983,39 @@ mod tests {
         let corner = u.spaces.iter().filter(|s| s.kind == CORRIDOR && (s.hx - TRANSFER_HALF_W).abs() < 1e-3).count();
         assert!(corner >= 2);
         assert!(u.floor(a, Y_CONCOURSE).is_some() && u.floor(b, Y_CONCOURSE).is_some());
+    }
+
+    #[test]
+    fn a_transfer_station_gets_a_platform_per_line() {
+        let mut m = map();
+        // Station 5: Line 2 and Line 5 nodes 160 m apart, crossing; a Line 30 node of the same
+        // name 900 m off is another station (its own hall, no passage).
+        m.stations.push(Station { x: 900.0, z: 0.0, yaw: 1.5, line: 2, name: 5 });
+        m.stations.push(Station { x: 1000.0, z: 125.0, yaw: 0.3, line: 5, name: 5 });
+        m.stations.push(Station { x: 900.0, z: 900.0, yaw: 1.0, line: 30, name: 5 });
+        for (x, z) in [(860.0, 40.0), (950.0, -40.0), (1040.0, 160.0), (860.0, 950.0), (950.0, 860.0)] {
+            m.entrances.push(Entrance { x, z, yaw: 0.0, exit_no: 1 });
+        }
+        let u = Underground::new(&m);
+        let st: Vec<&[f32]> = u.features.chunks(7).filter(|f| f[0] == F_STATION && f[6] == 5.0).collect();
+        assert_eq!(st.iter().map(|f| f[5] as u8).collect::<Vec<_>>(), vec![2, 5, 30]);
+        // each line's platform at its own depth, standing where its floor is
+        for f in &st {
+            assert_eq!(u.floor([f[1], f[3]], f[2]), Some(f[2]), "line {}", f[5]);
+        }
+        // one passage joins the Line 2 and Line 5 halls (the other 신촌 stands alone)
+        let t: Vec<&[f32]> = u.features.chunks(7).filter(|f| f[0] == F_TRANSFER).collect();
+        assert_eq!(t.len(), 1);
+        assert!(u.floor([t[0][1], t[0][3]], Y_CONCOURSE).is_some() && u.floor([t[0][5], t[0][6]], Y_CONCOURSE).is_some());
+        // no stair of one line cuts through another line's platform
+        let dug: Vec<&Space> = u.spaces.iter().filter(|s| s.kind == PLATFORM || s.kind == PLAT_STAIR).collect();
+        for (i, a) in dug.iter().enumerate() {
+            for b in &dug[i + 1..] {
+                if rects_overlap(a, b) && (a.kind == PLAT_STAIR || b.kind == PLAT_STAIR) {
+                    assert!((a.y0 - b.y0).abs() < 0.01, "stair through another platform");
+                }
+            }
+        }
     }
 
     #[test]
