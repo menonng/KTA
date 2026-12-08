@@ -102,6 +102,8 @@ pub fn road_cell(m: &MapData, ix: &CellIndex, crosswalks: &[f32], platforms: &[(
     let mut g = crate::kerb::build_some(m, ids, &cw, &mut rb);
     let pl: Vec<([P2; 4], f32)> = platforms.iter().filter(|(q, _)| q.iter().any(|p| near(*p, lo, hi, MARGIN))).cloned().collect();
     g.add_platforms(&pl);
+    // Only heights inside the cell are asked of it (GroundCache): keep what lies there.
+    g.freeze(lo, hi);
     if mesh {
         keep_in(&mut rb, lo, hi);
     } else {
@@ -155,58 +157,80 @@ pub fn strip_cell(m: &MapData, ix: &CellIndex, k: Key, spill: bool) -> (Vec<f32>
 /// Walking-surface heights, built a cell at a time when first asked and dropped again when the
 /// player is far away. While `boot` is set the game asks for heights all over the map (it sets
 /// up props, facilities and landmarks in a sweep over the map): no player to keep cells around
-/// then, so the least recently used cell goes once BOOT_CELLS are held.
+/// then, so the least recently used cells go once the cells held pass `boot_bytes`.
 pub struct GroundCache {
-    cells: RefCell<HashMap<Key, (Ground, u32)>>,
+    /// Per cell: the surface, when it was last used, its bytes.
+    cells: RefCell<HashMap<Key, (Ground, u32, usize)>>,
     tick: Cell<u32>,
+    held: Cell<usize>,
     pub boot: Cell<bool>,
+    /// Bytes of cells held at most while booting (BOOT_BYTES).
+    pub boot_bytes: Cell<usize>,
     /// Cells built so far (statistics).
     pub builds: Cell<u32>,
 }
 
 impl Default for GroundCache {
     fn default() -> Self {
-        GroundCache { cells: RefCell::new(HashMap::new()), tick: Cell::new(0), boot: Cell::new(true), builds: Cell::new(0) }
+        GroundCache {
+            cells: RefCell::new(HashMap::new()),
+            tick: Cell::new(0),
+            held: Cell::new(0),
+            boot: Cell::new(true),
+            boot_bytes: Cell::new(BOOT_BYTES),
+            builds: Cell::new(0),
+        }
     }
 }
 
-/// Cells held at most while booting (about 0.5 MB each on the Seoul map): the WASM memory grows
-/// to the boot peak and never shrinks, so the peak is what counts.
-pub const BOOT_CELLS: usize = 64;
+/// Cells held at most while booting, in bytes (a cell is about 0.3 MB on the Seoul maps: about
+/// 80 cells, all of the 20 km² map): the WASM memory grows to the boot peak and never shrinks, so
+/// the peak is what counts.
+pub const BOOT_BYTES: usize = 24 << 20;
 
 impl GroundCache {
-    fn make_room(&self) {
-        let mut c = self.cells.borrow_mut();
-        if self.boot.get() && c.len() >= BOOT_CELLS {
-            if let Some(k) = c.iter().min_by_key(|(_, v)| v.1).map(|(k, _)| *k) {
-                c.remove(&k);
-            }
+    /// While booting, drop the least recently used cells until `more` bytes fit the budget.
+    fn make_room(&self, more: usize) {
+        if !self.boot.get() {
+            return;
         }
+        let mut c = self.cells.borrow_mut();
+        while !c.is_empty() && self.held.get() + more > self.boot_bytes.get() {
+            let Some(k) = c.iter().min_by_key(|(_, v)| v.1).map(|(k, _)| *k) else { break };
+            let (_, _, b) = c.remove(&k).unwrap();
+            self.held.set(self.held.get() - b);
+        }
+    }
+
+    fn insert(&self, k: Key, g: Ground, t: u32) {
+        let b = g.bytes();
+        self.make_room(b);
+        if let Some(old) = self.cells.borrow_mut().insert(k, (g, t, b)) {
+            self.held.set(self.held.get() - old.2);
+        }
+        self.held.set(self.held.get() + b);
     }
 
     pub fn height(&self, p: P2, build: impl FnOnce(Key) -> Ground) -> f32 {
         let k = cell_of(p);
         let t = self.tick.get().wrapping_add(1);
         self.tick.set(t);
-        if let Some((g, used)) = self.cells.borrow_mut().get_mut(&k) {
+        if let Some((g, used, _)) = self.cells.borrow_mut().get_mut(&k) {
             *used = t;
             return g.height(p);
         }
         let g = build(k);
         self.builds.set(self.builds.get() + 1);
         let h = g.height(p);
-        self.make_room();
-        self.cells.borrow_mut().insert(k, (g, t));
+        self.insert(k, g, t);
         h
     }
 
     /// A cell built elsewhere (with its road mesh) goes into the cache.
     pub fn offer(&self, k: Key, g: Ground) {
-        let t = self.tick.get();
         if !self.contains(k) {
-            self.make_room();
+            self.insert(k, g, self.tick.get());
         }
-        self.cells.borrow_mut().entry(k).or_insert((g, t));
     }
 
     pub fn contains(&self, k: Key) -> bool {
@@ -218,12 +242,18 @@ impl GroundCache {
         if self.boot.get() {
             return;
         }
-        self.cells.borrow_mut().retain(|k, _| {
+        let mut held = self.held.get();
+        self.cells.borrow_mut().retain(|k, v| {
             let (lo, hi) = bounds(*k);
             let dx = (lo[0] - p[0]).max(p[0] - hi[0]).max(0.0);
             let dz = (lo[1] - p[1]).max(p[1] - hi[1]).max(0.0);
-            dx * dx + dz * dz < r * r
+            let keep = dx * dx + dz * dz < r * r;
+            if !keep {
+                held -= v.2;
+            }
+            keep
         });
+        self.held.set(held);
     }
 
     pub fn len(&self) -> usize {
@@ -236,7 +266,7 @@ impl GroundCache {
 
     /// Approximate bytes held.
     pub fn bytes(&self) -> usize {
-        self.cells.borrow().values().map(|(g, _)| g.bytes()).sum()
+        self.held.get()
     }
 }
 

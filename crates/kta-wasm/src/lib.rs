@@ -13,9 +13,11 @@ fn ptr<T>(v: &[T]) -> u32 {
     v.as_ptr() as usize as u32
 }
 
-/// Bytes reserved at start for the streamed layers (plan 3.4.4: about 20 MB of ground cells
-/// within GROUND_KEEP plus the road and strip meshes being handed over).
-const STREAM_HEADROOM: usize = 48 << 20;
+/// Bytes reserved at start for the streamed layers (plan 3.4.4: the ground cells within
+/// GROUND_KEEP, about 0.3 MB each since they are packed, the road and strip meshes being handed
+/// over and the prop cell being built). The boot cache of ground cells (stream::BOOT_BYTES) is
+/// freed into the same space at release_boot.
+const STREAM_HEADROOM: usize = 32 << 20;
 
 #[wasm_bindgen]
 impl Game {
@@ -103,6 +105,18 @@ impl Game {
         self.w.ground_height([x, z])
     }
 
+    /// Walking-surface heights at many points (x, z pairs), asked in ground-cell order (use it for
+    /// heights all over the map while setting up: each cell is built once).
+    pub fn ground_ys(&self, xz: &[f32]) -> Vec<f32> {
+        self.w.ground_heights(xz)
+    }
+
+    /// The order to visit points (x, z pairs) in so that each walking-surface cell is built once
+    /// while setting up (point indices).
+    pub fn ground_order(&self, xz: &[f32]) -> Vec<u32> {
+        self.w.ground_order(xz)
+    }
+
     /// Pointer to one float per pedestrian: eased ground height under the feet.
     pub fn ped_y_ptr(&self) -> u32 {
         ptr(&self.w.ped_y)
@@ -149,6 +163,11 @@ impl Game {
     /// Signal heads: kind (0 vehicle, 1 pedestrian), x, z, yaw, group, site, reach.
     pub fn signal_heads(&self) -> Vec<f32> {
         self.w.props.signal_heads.clone()
+    }
+
+    /// Walking-surface height under each signal head (found while the core set up).
+    pub fn signal_head_ys(&self) -> Vec<f32> {
+        self.w.props.signal_y.clone()
     }
 
     /// Stop lines: x, z, yaw, width.

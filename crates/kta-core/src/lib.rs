@@ -62,6 +62,11 @@ pub struct World {
 
 impl World {
     pub fn new(bytes: &[u8], seed: u32, crowd: usize) -> Result<World, data::ParseError> {
+        World::new_with(bytes, seed, crowd, stream::BOOT_BYTES)
+    }
+
+    /// `new` with the walking-surface cache held to `boot_bytes` while setting up.
+    pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<World, data::ParseError> {
         let mut map = data::parse(bytes)?;
         subway::settle_entrances(&mut map.entrances);
         subway::Underground::settle_against_halls(&mut map);
@@ -74,6 +79,7 @@ impl World {
         // stay; release_boot() lets the cache follow the player from then on.
         let cells = stream::CellIndex::new(&map);
         let ground = stream::GroundCache::default();
+        ground.boot_bytes.set(boot_bytes);
         {
             let (cw, pl) = (props.crosswalks.clone(), props.platforms.clone());
             let h = |p: geom::P2| ground.height(p, |k| stream::road_cell(&map, &cells, &cw, &pl, k, false).1);
@@ -134,6 +140,32 @@ impl World {
         let n = self.props.build_mesh(&c.prims);
         self.prop_cell = Some(c);
         n
+    }
+
+    /// Walking-surface heights at many points (x, z pairs), asked in ground-cell order: while
+    /// setting up, the cache holds a few cells, so heights asked all over the map in the caller's
+    /// order would build cells again and again (plan 3.4.4 ③).
+    pub fn ground_heights(&self, xz: &[f32]) -> Vec<f32> {
+        let mut out = vec![0.0; xz.len() / 2];
+        for i in self.ground_order(xz) {
+            let i = i as usize;
+            out[i] = self.ground_height([xz[i * 2], xz[i * 2 + 1]]);
+        }
+        out
+    }
+
+    /// The order to visit points (x, z pairs) in so that each walking-surface cell is built once:
+    /// by ground cell, from whichever end the cache already holds (the sweep before ended there).
+    pub fn ground_order(&self, xz: &[f32]) -> Vec<u32> {
+        let key = |i: u32| stream::cell_of([xz[i as usize * 2], xz[i as usize * 2 + 1]]);
+        let mut order: Vec<u32> = (0..(xz.len() / 2) as u32).collect();
+        order.sort_by_key(|&i| key(i));
+        if let (Some(&a), Some(&b)) = (order.first(), order.last()) {
+            if self.ground.contains(key(b)) && !self.ground.contains(key(a)) {
+                order.reverse();
+            }
+        }
+        order
     }
 
     /// Setting up is over: walking-surface cells far from the player may be dropped now.

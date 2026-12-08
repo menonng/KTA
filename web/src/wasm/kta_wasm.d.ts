@@ -91,9 +91,19 @@ export class Game {
      */
     ground_cells(): Int32Array;
     /**
+     * The order to visit points (x, z pairs) in so that each walking-surface cell is built once
+     * while setting up (point indices).
+     */
+    ground_order(xz: Float32Array | number[]): Uint32Array;
+    /**
      * Walking-surface height (raised pavements, kerb ramps, bus platforms).
      */
     ground_y(x: number, z: number): number;
+    /**
+     * Walking-surface heights at many points (x, z pairs), asked in ground-cell order (use it for
+     * heights all over the map while setting up: each cell is built once).
+     */
+    ground_ys(xz: Float32Array | number[]): Float32Array;
     /**
      * Street lamp light pools: x, z.
      */
@@ -198,6 +208,10 @@ export class Game {
      */
     set_player_air(lift: number, air: boolean, vx: number, vz: number): void;
     set_under_enabled(on: boolean): void;
+    /**
+     * Walking-surface height under each signal head (found while the core set up).
+     */
+    signal_head_ys(): Float32Array;
     /**
      * Signal heads: kind (0 vehicle, 1 pedestrian), x, z, yaw, group, site, reach.
      */
@@ -306,7 +320,9 @@ export interface InitOutput {
     readonly game_free_meshes: (a: number) => void;
     readonly game_ground_cell_size: (a: number) => number;
     readonly game_ground_cells: (a: number) => [number, number];
+    readonly game_ground_order: (a: number, b: number, c: number) => [number, number];
     readonly game_ground_y: (a: number, b: number, c: number) => number;
+    readonly game_ground_ys: (a: number, b: number, c: number) => [number, number];
     readonly game_lamps: (a: number) => [number, number];
     readonly game_map_name: (a: number, b: number) => [number, number];
     readonly game_minimap_buildings: (a: number) => [number, number];
@@ -336,6 +352,7 @@ export interface InitOutput {
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_under_enabled: (a: number, b: number) => void;
+    readonly game_signal_head_ys: (a: number) => [number, number];
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];
     readonly game_signal_sites: (a: number) => [number, number];

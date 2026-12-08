@@ -581,6 +581,8 @@ pub struct Props {
     pub signal_heads: Vec<f32>,
     /// Stop lines: x, z, yaw (along the road, away from the junction), width.
     pub stop_lines: Vec<f32>,
+    /// Walking-surface height under each signal head (set by `finish`).
+    pub signal_y: Vec<f32>,
     pub scratch: PropMesh,
     /// Primitives in the cells built so far (statistics).
     pub prim_count: usize,
@@ -776,6 +778,7 @@ impl Props {
             signal_points: Vec::new(),
             signal_heads: Vec::new(),
             stop_lines: Vec::new(),
+            signal_y: Vec::new(),
             scratch: PropMesh::default(),
             prim_count: 0,
             obstacles: Vec::new(),
@@ -1854,7 +1857,6 @@ impl Props {
             self.place_crossing_kit(&mut ctx, g);
         }
         self.ix = ix;
-        self.lift_tactile(g);
         self.shrink();
     }
 
@@ -1862,12 +1864,39 @@ impl Props {
     /// the ramp 30 cm back from the kerb with a guide line into the pavement
     /// (교통약자 편의시설 기준), and on the main roads a folded shade parasol
     /// (접이식 그늘막, wrapped for the winter from November).
+    ///
+    /// One sweep in ground-cell order (the heights come from a cache of a few cells while booting,
+    /// so each cell is built once): the tactile paving laid before (bus stops) is raised onto the
+    /// walking surface as its cell comes up, and the crossing kit's own as it is laid; the ground
+    /// under each signal head is noted on the way (`signal_y`).
     fn place_crossing_kit(&mut self, ctx: &mut Ctx, g: &dyn Fn(P2) -> f32) {
         let cw = self.crosswalks.clone();
-        // In ground-cell order: the heights come from a cache of a few cells while booting.
         let mut order: Vec<&[f32]> = cw.chunks(5).collect();
         order.sort_by_key(|c| crate::stream::cell_of([c[0], c[1]]));
+        // Points to raise as their cell comes up: (cell, point, tactile record or signal head).
+        let mut laid: Vec<(crate::stream::Key, P2, usize, bool)> = Vec::new();
+        for (i, t) in self.tactile.chunks(7).enumerate() {
+            laid.push((crate::stream::cell_of([t[0], t[2]]), [t[0], t[2]], i, false));
+        }
+        for (i, h) in self.signal_heads.chunks(7).enumerate() {
+            laid.push((crate::stream::cell_of([h[1], h[2]]), [h[1], h[2]], i, true));
+        }
+        laid.sort_by_key(|l| l.0);
+        self.signal_y = vec![0.0; self.signal_heads.len() / 7];
+        let mut next = 0;
+        let lift_upto = |tactile: &mut Vec<f32>, signal_y: &mut Vec<f32>, next: &mut usize, k: Option<crate::stream::Key>| {
+            while *next < laid.len() && k.map_or(true, |k| laid[*next].0 <= k) {
+                let (_, p, i, head) = laid[*next];
+                if head {
+                    signal_y[i] = g(p);
+                } else {
+                    tactile[i * 7 + 1] = g(p);
+                }
+                *next += 1;
+            }
+        };
         for c in order {
+            lift_upto(&mut self.tactile, &mut self.signal_y, &mut next, Some(crate::stream::cell_of([c[0], c[1]])));
             let (sn, cs) = c[2].sin_cos();
             let az = [sn, cs];
             let ax = [cs, -sn];
@@ -1888,11 +1917,11 @@ impl Props {
                     continue;
                 }
                 // Dot band across the crosswalk width (local x = along the kerb).
-                self.tactile.extend_from_slice(&[band[0], 0.0, band[1], yaw_of(out), half_l * 2.0, 0.6, TACTILE_DOTS]);
+                self.tactile.extend_from_slice(&[band[0], g(band), band[1], yaw_of(out), half_l * 2.0, 0.6, TACTILE_DOTS]);
                 let line_len = (sw - 1.2).max(0.6);
                 let lc = [band[0] + out[0] * (0.3 + line_len * 0.5), band[1] + out[1] * (0.3 + line_len * 0.5)];
                 if !ctx.in_building(lc, 0.0) {
-                    self.tactile.extend_from_slice(&[lc[0], 0.0, lc[1], yaw_of(out), 0.3, line_len, TACTILE_LINES]);
+                    self.tactile.extend_from_slice(&[lc[0], g(lc), lc[1], yaw_of(out), 0.3, line_len, TACTILE_LINES]);
                 }
                 let main = matches!(kind & !ONEWAY, road::PRIMARY | road::SECONDARY);
                 if main && rng.f() < 0.7 {
@@ -1904,6 +1933,7 @@ impl Props {
                 }
             }
         }
+        lift_upto(&mut self.tactile, &mut self.signal_y, &mut next, None);
     }
 
     /// Footprint of a piece of alley clutter: solid where the quality tier draws it (rank below
@@ -2158,19 +2188,6 @@ impl Props {
         }
     }
 
-    /// Raise the tactile paving onto the walking surface, a ground cell at a time (the heights come
-    /// from a cache of a few cells while booting: one sweep builds each cell once). Backwards: the
-    /// crossing kit swept the cells forwards just before, so the cells it used last are still in
-    /// the cache. (The props of the cells are raised when each cell is built.)
-    fn lift_tactile(&mut self, g: &dyn Fn(P2) -> f32) {
-        let mut order: Vec<usize> = (0..self.tactile.len() / 7).collect();
-        order.sort_by_key(|&i| std::cmp::Reverse(crate::stream::cell_of([self.tactile[i * 7], self.tactile[i * 7 + 2]])));
-        for i in order {
-            let t = &mut self.tactile[i * 7..i * 7 + 7];
-            t[1] = g([t[0], t[2]]);
-        }
-    }
-
     fn wire(&mut self, a: [f32; 3], b: [f32; 3], sag: f32, segs: usize) {
         // The same span for the client's cable tubes near the camera (render/kit/alley.ts).
         self.inst(K_SPAN, a, b[0], [b[1], b[2], sag]);
@@ -2415,6 +2432,10 @@ mod tests {
         assert_eq!(glob.signal_points, whole.signal_points);
         assert_eq!(glob.signal_heads, whole.signal_heads);
         assert_eq!(glob.stop_lines, whole.stop_lines);
+        assert_eq!(glob.signal_y, whole.signal_y);
+        for (h, y) in glob.signal_heads.chunks(7).zip(&glob.signal_y) {
+            assert_eq!(*y, ground([h[1], h[2]]));
+        }
         assert_eq!(glob.wire_spans, whole.wire_spans);
         assert!(glob.fixed == whole.fixed);
         // The town exercises the kit: signals, poles and wires, parked cars, clutter, parasols.

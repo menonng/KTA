@@ -276,13 +276,20 @@ async function boot() {
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(carLayer.group);
   const traffic = new Traffic(lanes);
-  // Junction signals (4-aspect vehicle heads, pedestrian heads with countdown, stop lines).
+  // Junction signals (4-aspect vehicle heads, pedestrian heads with countdown, stop lines). The
+  // ground under each head was found while the core set up (no walking-surface cells built here).
+  const heads = new Float32Array(game.signal_heads());
+  const headY = new Map<string, number>();
+  {
+    const ys = game.signal_head_ys();
+    for (let i = 0; i * 7 < heads.length; i++) headY.set(`${heads[i * 7 + 1]},${heads[i * 7 + 2]}`, ys[i]);
+  }
   const signals = new Signals(
     new Float32Array(game.signal_sites()),
     new Float32Array(game.signal_points()),
-    new Float32Array(game.signal_heads()),
+    heads,
     new Float32Array(game.stop_lines()),
-    (x, z) => game.ground_y(x, z),
+    (x, z) => headY.get(`${x},${z}`) ?? game.ground_y(x, z),
   );
   scene.add(signals.group);
   traffic.setSignals(signals);

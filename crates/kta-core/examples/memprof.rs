@@ -85,7 +85,7 @@ fn main() {
     println!("wire spans taken ({:.1} MB)  held {:.1} MB", spans.len() as f64 * 4e-6, cur() - base);
     drop(spans);
     w.release_boot();
-    println!("release_boot  held {:.1} MB", cur() - base);
+    println!("release_boot  held {:.1} MB (ground {} cells, {:.1} MB)", cur() - base, w.ground.len(), w.ground.bytes() as f64 / 1e6);
     // The prop cells the renderer streams in around the player (230 m), one after another.
     let (mut n, mut worst, mut prims, mut insts) = (0, 0.0f64, 0, 0);
     let t = Instant::now();
