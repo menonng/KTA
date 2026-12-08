@@ -1073,6 +1073,12 @@ fn main() {
                 for b in buildings.iter_mut() {
                     if kta_core::geom::point_in_polygon(kta_core::geom::centroid(&b.pts), &pl.poly) {
                         b.kind = kind::PUBLIC;
+                        // The school's or campus's own buildings get their own facade styles.
+                        b.grounds = match pl.kind {
+                            "school" => kta_core::data::grounds::SCHOOL,
+                            "university" => kta_core::data::grounds::CAMPUS,
+                            _ => b.grounds,
+                        };
                         marked += 1;
                     }
                 }

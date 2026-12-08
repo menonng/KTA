@@ -313,7 +313,8 @@ float fU = vFacade.x * 0.01;
 float fV = vFacade.y * 0.01;
 float fSeed = floor(vFacadeId.x + 0.5);
 // District of the building (kta_core::mesh::zone), carried in the top bits of the seed:
-// 0 housing, 1 housing with shops, 2 shopping street, 3 offices, 4 workshops and markets, 5 public.
+// 0 housing, 1 housing with shops, 2 shopping street, 3 offices, 4 workshops and markets, 5 public,
+// 6 school buildings, 7 university campus.
 float fZone = floor(fSeed / 8192.0);
 float fKf = floor(vFacadeId.y + 0.5);
 float fKind = mod(fKf, 16.0);
@@ -323,6 +324,10 @@ float fRoof = mod(floor(fKf / 16.0), 2.0);
 float fH = floor(fKf / 32.0) * 0.5;
 float floorH = 3.3;
 float colW = 2.2 + kH1(fSeed * 2.1) * 1.8;
+// Schools: 3.6 m storeys of classrooms in regular bays. Campus halls: taller storeys (lecture
+// rooms, studios), wider bays.
+if (fZone > 6.5) { floorH = 4.0; colW = 2.8 + kH1(fSeed * 2.1) * 1.4; }
+else if (fZone > 5.5) { floorH = 3.6; colW = 3.0 + kH1(fSeed * 2.1) * 0.5; }
 vec2 gp = vec2(fU / colW, fV / floorH);
 vec2 gw = fwidth(gp);
 float farF = smoothstep(0.2, 0.6, max(gw.x, gw.y));
@@ -381,7 +386,9 @@ if (fRoof > 0.5) {
   } else {
     // class: 0 green coat, 1 grey coat, 2 off-white coat, 3 red oxide coat, 4 profiled sheet, 5 dark felt, 6 slab
     float cls;
-    if (fZone > 2.5 && fZone < 3.5) cls = rs < 0.62 ? 6.0 : rs < 0.8 ? 5.0 : rs < 0.93 ? 2.0 : 0.0;
+    if (fZone > 6.5) cls = rs < 0.5 ? 6.0 : rs < 0.75 ? 1.0 : rs < 0.9 ? 0.0 : 2.0;
+    else if (fZone > 5.5) cls = rs < 0.66 ? 0.0 : rs < 0.88 ? 1.0 : 2.0;
+    else if (fZone > 2.5 && fZone < 3.5) cls = rs < 0.62 ? 6.0 : rs < 0.8 ? 5.0 : rs < 0.93 ? 2.0 : 0.0;
     else if (fZone > 3.5 && fZone < 4.5) cls = rs < 0.3 ? 4.0 : rs < 0.62 ? 1.0 : rs < 0.82 ? 0.0 : rs < 0.92 ? 5.0 : 3.0;
     else if (fZone > 1.5) cls = fH > 20.0 ? (rs < 0.55 ? 6.0 : rs < 0.75 ? 1.0 : rs < 0.9 ? 0.0 : 2.0) : (rs < 0.34 ? 0.0 : rs < 0.7 ? 1.0 : rs < 0.84 ? 2.0 : rs < 0.93 ? 5.0 : 4.0);
     else if (fZone > 0.5) cls = rs < 0.42 ? 0.0 : rs < 0.72 ? 1.0 : rs < 0.83 ? 2.0 : rs < 0.9 ? 3.0 : rs < 0.95 ? 4.0 : 5.0;
@@ -440,7 +447,12 @@ if (fRoof > 0.5) {
   else if (fZone < 2.5) { m0 = 0.06; m1 = 0.12; m2 = 0.3; m3 = 0.55; m4 = 0.7; m5 = 0.82; }
   else if (fZone < 3.5) { m0 = 0.02; m1 = 0.05; m2 = 0.15; m3 = 0.3; m4 = 0.38; m5 = 0.6; }
   else if (fZone < 4.5) { m0 = 0.1; m1 = 0.16; m2 = 0.4; m3 = 0.56; m4 = 0.72; m5 = 0.95; }
-  else { m0 = 0.25; m1 = 0.35; m2 = 0.5; m3 = 0.62; m4 = 0.7; m5 = 0.82; }
+  else if (fZone < 5.5) { m0 = 0.25; m1 = 0.35; m2 = 0.5; m3 = 0.62; m4 = 0.7; m5 = 0.82; }
+  // Schools: mostly painted render (cream, white, beige) over the concrete frame, some older
+  // red-brick blocks. The campus: dark red and brown brick halls, exposed concrete, a few
+  // newer panel-and-glass buildings.
+  else if (fZone < 6.5) { m0 = 0.24; m1 = 0.3; m2 = 0.93; m3 = 0.95; m4 = 0.96; m5 = 0.99; }
+  else { m0 = 0.48; m1 = 0.66; m2 = 0.72; m3 = 0.75; m4 = 0.78; m5 = 0.9; }
   // The register's own use overrides the district: apartment slabs are painted concrete,
   // office blocks stone and panel, factories and warehouses bare concrete and metal panel.
   if (fKind == 5.0) { m0 = 0.0; m1 = 0.0; m2 = 0.92; m3 = 0.92; m4 = 0.92; m5 = 1.0; }
@@ -453,13 +465,15 @@ if (fRoof > 0.5) {
     layer = 2.0; scale = 2.5;
     float pr = kH1(fSeed * 7.9);
     tint = pr < 0.4 ? vec3(1.04, 1.03, 1.0) : pr < 0.6 ? vec3(0.78, 0.9, 1.02) : pr < 0.75 ? vec3(1.0, 0.9, 0.78) : pr < 0.88 ? vec3(0.86, 0.86, 0.86) : vec3(0.9, 1.0, 0.86);
+    // School paint: ivory, white, warm beige or a pale grey-green.
+    if (fZone > 5.5 && fZone < 6.5) tint = pr < 0.38 ? vec3(1.08, 1.04, 0.93) : pr < 0.62 ? vec3(1.1, 1.1, 1.07) : pr < 0.85 ? vec3(1.05, 0.97, 0.86) : vec3(0.96, 1.02, 0.95);
   }
   else if (r < m3) { layer = 3.0; scale = 1.2; }
   else if (r < m4) { layer = 4.0; scale = 1.2; }
   else if (r < m5) { layer = 6.0; scale = 3.0; }
   else { layer = 7.0; scale = 1.8; tint = vec3(1.05); }
   // Hard-used districts are dirtier, office districts kept clean.
-  float fKeep = fZone > 3.5 && fZone < 4.5 ? 1.5 : fZone > 2.5 && fZone < 3.5 ? 0.45 : 1.0;
+  float fKeep = fZone > 3.5 && fZone < 4.5 ? 1.5 : fZone > 2.5 && fZone < 3.5 ? 0.45 : fZone > 5.5 ? 0.7 : 1.0;
   tint *= 0.92 + 0.14 * kH1(fSeed * 6.1);
   vec2 wuv = vec2(fU, fV) / scale + vec2(kH1(fSeed * 8.3), kH1(fSeed * 9.7));
   vec3 wcol = texture(tWallA, vec3(wuv, layer)).rgb * tint;
@@ -495,6 +509,22 @@ if (fRoof > 0.5) {
   float band = kPulse(gp.y, 0.0, 0.03, gw.y);
   float under = kPulse(gp.y, -0.025, 0.0, gw.y) * (1.0 - farF);
   fCol = wcol * (1.0 - 0.14 * band) * (1.0 - 0.35 * under);
+  if (fZone > 5.5 && fZone < 6.5 && fBrick < 0.5) {
+    // School paintwork: a band of colour along every floor under the windows (the spandrel)
+    // and up the stair tower at one end of the block, as the 교사동 repaint schemes go.
+    float sr = kH1(fSeed * 29.3);
+    vec3 acc = sr < 0.3 ? vec3(0.6, 0.33, 0.23) : sr < 0.55 ? vec3(0.4, 0.53, 0.42) : sr < 0.8 ? vec3(0.36, 0.45, 0.6) : vec3(0.72, 0.58, 0.33);
+    float spandrel = kPulse(fract(gp.y), 0.03, 0.27, gw.y) * step(floorH, fV) * step(0.9, fH - fV);
+    // (kPulse is periodic: a single strip needs a plain edge.)
+    float tower = 1.0 - smoothstep(4.0, 4.0 + 2.0 * fwidth(fU), fU);
+    float lum = dot(texture(tWallA, vec3(wuv, layer)).rgb, vec3(0.33));
+    fCol = mix(fCol, acc * (0.7 + 0.6 * lum), max(spandrel * 0.85, tower * 0.75));
+  }
+  if (fZone > 6.5 && fBrick > 0.5) {
+    // Campus brick halls: exposed concrete floor bands between the brick.
+    float slab = kPulse(fract(gp.y), 0.0, 0.07, gw.y) * step(floorH * 0.9, fV);
+    fCol = mix(fCol, texture(tWallA, vec3(wuv * 0.7, 6.0)).rgb * 0.95, slab * 0.9);
+  }
   fNt = normalize(mix(fNt, vec3(0.0, 0.85, 0.53), band * (1.0 - farF) * step(1.0, gp.y)));
   bool shop = fShopE > 0.5;
   if (fV < floorH && shop) {
@@ -597,6 +627,9 @@ if (fRoof > 0.5) {
     // Shopping streets and offices: wide bands of glazing. Workshops: small windows.
     if (fZone > 1.5 && fZone < 3.5) { winW = min(0.92, winW + 0.26); winH += 0.08; }
     else if (fZone > 3.5 && fZone < 4.5) { winW *= 0.8; winH *= 0.85; }
+    // Classrooms: wide windows filling each bay. Campus: big lecture-room and studio glazing.
+    else if (fZone > 5.5 && fZone < 6.5) { winW = 0.86; winH = 0.5; }
+    else if (fZone > 6.5) { winW = 0.6 + kH1(fSeed * 4.3) * 0.3; winH = 0.52 + kH1(fSeed * 5.9) * 0.14; }
     // Apartments: the glazed balcony runs nearly the width of every bay. Factories: few, small.
     if (fKind == 5.0) { winW = 0.86; winH = 0.56; }
     else if (fKind == 7.0) { winW = 0.34; winH = 0.3; }

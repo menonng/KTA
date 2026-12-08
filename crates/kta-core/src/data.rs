@@ -30,6 +30,16 @@ pub struct Building {
     pub shop: bool,
     /// Per edge (pts[i] -> pts[i+1]): the wall faces a street.
     pub street: Vec<bool>,
+    /// Inside the grounds of a school (`grounds::SCHOOL`) or a university campus
+    /// (`grounds::CAMPUS`): drawn in their own facade styles.
+    pub grounds: u8,
+}
+
+/// Grounds a building stands in (stored in bits 3-5 of the kind byte, free in older tiles).
+pub mod grounds {
+    pub const NONE: u8 = 0;
+    pub const SCHOOL: u8 = 1;
+    pub const CAMPUS: u8 = 2;
 }
 
 #[derive(Clone, Debug, Default)]
@@ -374,7 +384,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
         for _ in 0..n {
             pts.push(r.pt()?);
         }
-        buildings.push(Building { pts, height, levels, kind: kraw & 0x3F, seed, shop: kraw & 0x40 != 0, street });
+        buildings.push(Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07 });
     }
     let mut roads = Vec::with_capacity(nr);
     for _ in 0..nr {
@@ -507,7 +517,7 @@ pub fn write_tile(m: &MapData, off: [f32; 2]) -> Vec<u8> {
         o.extend_from_slice(&(b.pts.len() as u16).to_le_bytes());
         o.extend_from_slice(&((b.height * 10.0).round() as u16).to_le_bytes());
         o.push(b.levels);
-        o.push((b.kind & 0x3F) | if b.shop { 0x40 } else { 0 });
+        o.push((b.kind & 0x07) | ((b.grounds & 0x07) << 3) | if b.shop { 0x40 } else { 0 });
         o.extend_from_slice(&b.seed.to_le_bytes());
         let mut mask = vec![0u8; b.pts.len().div_ceil(8)];
         for (i, &f) in b.street.iter().enumerate().take(b.pts.len()) {
@@ -606,6 +616,7 @@ mod tests {
                 seed: 77,
                 shop: true,
                 street: vec![true, false, true],
+                grounds: grounds::CAMPUS,
             }],
             roads: vec![Road { pts: vec![[0.0, 0.0], [5.0, 5.0]], kind: 1, width: 20.0, name: 1 }],
             entrances: vec![Entrance { x: 1.0, z: 2.0, yaw: 1.0, exit_no: 9 }],
@@ -647,7 +658,7 @@ mod tests {
         assert_eq!(mm.stations.len(), 1);
         assert_eq!(p.buildings[0].pts.len(), 3);
         assert!((p.buildings[0].height - 12.3).abs() < 0.05);
-        assert!(p.buildings[0].shop && p.buildings[0].kind == 2);
+        assert!(p.buildings[0].shop && p.buildings[0].kind == 2 && p.buildings[0].grounds == grounds::CAMPUS);
         assert_eq!(p.buildings[0].street, vec![true, false, true]);
         assert_eq!(p.entrances[0].exit_no, 9);
         assert!(p.signs[0].vertical);

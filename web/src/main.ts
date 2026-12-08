@@ -1148,7 +1148,7 @@ async function boot() {
     movingCars: () => traffic.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t, v: c.v })),
     signList: () => signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw, v: g.vertical, st: atlas.signs[g.label]?.st })),
   };
-  Object.assign(api, { scene, game, bm, play, shop });
+  Object.assign(api, { scene, game, bm, play, shop, fac });
   (window as unknown as { __kta: typeof api }).__kta = api;
 
   function collectStats() {

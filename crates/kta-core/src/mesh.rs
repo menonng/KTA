@@ -140,8 +140,12 @@ pub mod zone {
     pub const OFFICE: u8 = 3;
     /// Workshops, wholesale markets, printing alleys: low, old, hard-used.
     pub const WORKSHOP: u8 = 4;
-    /// Public buildings, campuses, stations.
+    /// Public buildings, stations.
     pub const PUBLIC: u8 = 5;
+    /// School buildings (교사동): long blocks of classrooms, painted, with bands of colour.
+    pub const SCHOOL: u8 = 6;
+    /// University campus buildings: brick and concrete halls, tall floors, big studio windows.
+    pub const CAMPUS: u8 = 7;
 }
 
 /// The zone of every building (same order as `m.buildings`).
@@ -180,6 +184,11 @@ pub fn zones(m: &MapData) -> Vec<u8> {
         .iter()
         .zip(info)
         .map(|(b, (key, area))| {
+            match b.grounds {
+                crate::data::grounds::SCHOOL => return zone::SCHOOL,
+                crate::data::grounds::CAMPUS => return zone::CAMPUS,
+                _ => {}
+            }
             if b.kind == kind::PUBLIC || b.kind == kind::TRANSPORT {
                 return zone::PUBLIC;
             }
