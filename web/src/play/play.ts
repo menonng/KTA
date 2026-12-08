@@ -29,7 +29,10 @@ import { Arsenal, WEAPONS, ITEM_NAMES, BM_PRICES, AMMO_BOX, type Goods, type Ite
 
 type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number; vx?: number; vz?: number; w?: number; vf?: number; slip?: number; wreckT?: number;
   /** Engine damage from rounds and blasts (the crush adds to it), seconds on fire, burnt out. */
-  eng?: number; fireT?: number; burnt?: boolean; smokeT?: number };
+  eng?: number; fireT?: number; burnt?: boolean; smokeT?: number;
+  /** The player had a hand in this vehicle's damage (their rounds, a ram, a blast they set off):
+   * only then do its fire and blast count against them. */
+  blame?: boolean };
 /** A police officer on foot, from car `car` (its door at side `side`). */
 type Officer = Walker & { car: Car; side: number; home: boolean; cd?: number; blank?: boolean; aim?: number; hp?: number; stun?: number; downT?: number; looted?: boolean };
 /** Officers' running speed: faster than the player's run off the mark (3.4 m/s), slower than a
@@ -175,7 +178,7 @@ export class Play {
    */
   arrestNote: string | null = null;
   /** Police helicopter from four stars: position, heading, orbit angle. */
-  heli: { x: number; y: number; z: number; yaw: number; a: number; leaving: boolean; hp: number; fall?: number } | null = null;
+  heli: { x: number; y: number; z: number; yaw: number; a: number; leaving: boolean; hp: number; fall?: number; blame?: boolean } | null = null;
   readonly gear: PoliceGear;
   readonly door: CarDoor;
   /** Weapons and items carried. */
@@ -233,14 +236,14 @@ export class Play {
    * the victim, or null when `i` is not out on the street.
    */
   /** A station commuter is struck: the station lets go of them and they react like anyone. */
-  private hitCommuter(c: Commuter, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number }) {
+  private hitCommuter(c: Commuter, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
     this.commuters?.release(c);
     const v = this.victims.adopt(c, true);
     v.st = 'stagger';
     this.victims.hit(v, dmg, from, { ...o, tx: this.pv[0], tz: this.pv[2] });
   }
 
-  private hitPed(i: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number }) {
+  private hitPed(i: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
     const k = i * 4, cv = this.cv;
     let v = this.victims.of(i);
     if (!v) {
@@ -528,10 +531,11 @@ export class Play {
     return best;
   }
 
-  /** Rounds into a vehicle: engine damage builds up (see stepFire). */
+  /** The player's rounds into a vehicle: engine damage builds up (see stepFire). */
   private carHit(c: CarInst, dmg: number) {
     const k = c as Car;
     k.eng = (k.eng ?? 0) + dmg * 0.25;
+    k.blame = true;
   }
 
   /**
@@ -599,19 +603,22 @@ export class Play {
       this.officers = this.officers.filter((o) => o.car !== c || (o.down = true));
       this.wrecks.push(c);
     }
-    this.explode(c.x, y, c.z, 0.8);
+    // The player's doing only if they shot it, rammed it or blew it up (see Car.blame): a car
+    // that the police shot up, or that caught from someone else's blast, is not their crime.
+    this.explode(c.x, y, c.z, 0.8, !!c.blame, '차량 폭파');
   }
 
   /** The helicopter is hit: at zero it loses its tail rotor and comes down. */
-  private hitHeli(dmg: number) {
+  private hitHeli(dmg: number, byPlayer = true) {
     const h = this.heli;
     if (!h || h.fall !== undefined) return;
     h.hp -= dmg;
     this.events.push({ k: 'punchHit' });
     if (h.hp <= 0) {
       h.fall = 0;
+      h.blame = byPlayer;
       this.d.hud.toast('경찰 헬기 격추!', 2200);
-      this.crime(1, '경찰 헬기 격추');
+      if (byPlayer) this.crime(1, '경찰 헬기 격추');
     }
   }
 
@@ -631,7 +638,7 @@ export class Play {
   detonate(): number {
     if (!this.charges.length || this.state !== 'play') return 0;
     const n = this.charges.length;
-    for (const c of this.charges.splice(0)) this.explode(c.x, c.y, c.z, 1);
+    for (const c of this.charges.splice(0)) this.explode(c.x, c.y, c.z, 1, true);
     this.events.push({ k: 'c4beep' });
     if (!this.arsenal.c4 && this.arsenal.cur === 'c4') this.arsenal.cycle(1);
     return n;
@@ -640,9 +647,12 @@ export class Play {
   /**
    * A blast at (x, y, z), `k` = strength (1: a brick of C4). Vehicles within 10 m are crushed on
    * the side facing it and thrown; people within 13 m are knocked flat; the player within 8 m is
-   * hurt (armour soaks a third). Heard across the district: three stars.
+   * hurt (armour soaks a third). Heard across the district: three stars, but only when the
+   * player set it off (`byPlayer`: their charge, or a car they shot, rammed or blew up). Someone
+   * else's blast is no crime of theirs, and neither is what it does: the cars it sets alight and
+   * the people it kills are not put down to them.
    */
-  explode(x: number, y: number, z: number, k = 1) {
+  explode(x: number, y: number, z: number, k = 1, byPlayer = false, why = '폭발물 사용') {
     const { game, people, traffic } = this.d;
     const R = 10 * k;
     this.blasts.push({ x, y, z, r: R });
@@ -662,6 +672,7 @@ export class Play {
       m.v = 0;
       m.steer = m.stuck = m.back = 0;
       m.wreckT = 0;
+      if (byPlayer) m.blame = true;
       this.body(m);
       this.wrecks.push(m);
     }
@@ -676,6 +687,7 @@ export class Play {
       addDamage(c, h, tx, tz, 8 + 34 * f, HARD.wall * 1.2);
       (c as Car).eng = ((c as Car).eng ?? 0) + 110 * f;
       const m = c === this.car ? (c as Car) : this.wreck(c);
+      if (byPlayer) m.blame = true;
       if (m.vx === undefined) this.body(m);
       const push = (14 * f * f * 1500) / MASS[c.t];
       m.vx = (m.vx ?? 0) + (dx / (d || 1)) * push;
@@ -686,7 +698,7 @@ export class Play {
         this.damage(70 * f * f, 0.33);
       }
     }
-    if (this.heli && Math.hypot(this.heli.x - x, this.heli.y - y, this.heli.z - z) < R * 0.8) this.hitHeli(999);
+    if (this.heli && Math.hypot(this.heli.x - x, this.heli.y - y, this.heli.z - z) < R * 0.8) this.hitHeli(999, byPlayer);
     // People: everyone near is thrown flat.
     for (const o of this.officers) {
       if (Math.hypot(o.x - x, o.z - z) > R * 1.1 || Math.abs(o.y - y) > 4) continue;
@@ -699,7 +711,7 @@ export class Play {
     const blast = (dx: number, dz: number) => {
       const f = Math.max(0, 1 - Math.hypot(dx, dz) / (R * 1.3));
       const turn = (Math.sin(dx * 12.9898 + dz * 78.233) * 43758.5453) % 1;
-      return { dmg: 220 * f * f, from: Math.atan2(dx, dz), o: { shove: 3 + 9 * f, drop: true, lethal: true, lift: f > 0.15 ? 2.5 + 6 * f : 0, spin: (turn < 0 ? -1 : 1) * (2 + 5 * f) } };
+      return { dmg: 220 * f * f, from: Math.atan2(dx, dz), o: { shove: 3 + 9 * f, drop: true, lethal: true, lift: f > 0.15 ? 2.5 + 6 * f : 0, spin: (turn < 0 ? -1 : 1) * (2 + 5 * f), world: !byPlayer } };
     };
     for (const f of this.victims.list) {
       const dx = f.x - x, dz = f.z - z;
@@ -728,7 +740,7 @@ export class Play {
       this.stunT = Math.max(this.stunT, 0.8 + 1.6 * f);
       this.events.push({ k: 'hitByCar' });
     }
-    if (!this.sheltered) this.crime(Math.max(1, 3 - this.stars), '폭발물 사용');
+    if (byPlayer && !this.sheltered) this.crime(Math.max(1, 3 - this.stars), why);
   }
 
   /** A black-market purchase. Returns the dealer's toast line, or null when the money is short. */
@@ -1261,6 +1273,8 @@ export class Play {
       other.z += best.nz * best.pen * (1 - share);
     }
     if (vn > 0) {
+      // A ram by the player's car, or by a wreck they set going, is theirs (see Car.blame).
+      if (c === this.car || c.blame) (o as Car).blame = true;
       // Both bodies bend; the lighter one more (hardness scaled by the mass share).
       const mo0 = MASS[o.t];
       addDamage(c, CAR_HALF[c.t], best.px, best.pz, vn, IMPACT[o.t] * Math.min(1.4, (2 * mo0) / (mc + mo0)));
@@ -1499,7 +1513,8 @@ export class Play {
       // A body in the air makes its thud where it lands, not a moment after the blow.
       if (e.k === 'thud') this.events.push({ k: 'pedThud', v: e.v });
       else if (!e.air) this.events.push({ k: e.k === 'scream' ? 'pedHit' : 'pedDown' });
-      if (e.k === 'dead') this.crime(this.witnesses(e.x, e.z, cv, 25) >= 1 ? 2 : 1, '살인');
+      // (not a death from someone else's blast)
+      if (e.k === 'dead' && !e.world) this.crime(this.witnesses(e.x, e.z, cv, 25) >= 1 ? 2 : 1, '살인');
     }
     if (!this.car) {
       const got = this.victims.collect(pv[0], pv[1], pv[2]);
@@ -1928,7 +1943,7 @@ export class Play {
       const gy = this.d.game.ground_y(h.x, h.z);
       if (h.y <= gy + 1.2) {
         this.heli = null;
-        this.explode(h.x, gy, h.z, 1.5);
+        this.explode(h.x, gy, h.z, 1.5, h.blame !== false, '경찰 헬기 추락');
       }
       return false;
     }
