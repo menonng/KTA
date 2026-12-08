@@ -159,6 +159,18 @@ async function boot() {
     if (gb.step()) break;
   }
   const game: Game = gb.finish();
+  // Between the big setup steps below: let the page answer (a resolved await alone does not).
+  // (how long each step took is kept in window.__bootTimes: [step, ms] — the step named is the next)
+  const bootTimes: [string, number][] = [];
+  (window as unknown as { __bootTimes: typeof bootTimes }).__bootTimes = bootTimes;
+  let stepT = performance.now();
+  const pause = async (what: string) => {
+    const now = performance.now();
+    bootTimes.push([what, Math.round(now - stepT)]);
+    if (loadEl && !loadEl.classList.contains('hidden')) loadEl.textContent = `${regionName} 준비 중… ${what}`;
+    await yieldNow();
+    stepT = performance.now();
+  };
 
   // Renderer.
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -185,10 +197,13 @@ async function boot() {
   const humansP = loadHumans(renderer);
   const carModelsP = loadCarModels(renderer, env.night);
   const tex = await loadTextures(renderer);
+  await pause('거리');
   const world = buildWorld(game, memory, scene, env.night, tex, { uTop: env.uniforms.uTop, uHorizon: env.uniforms.uHorizon });
+  await pause('역 출입구');
   // Exits of every station in the region; nearest to 홍대입구역 first, so lookups by exit number
   // (spawn, bike docks, missions) find this station's exits.
   const entrances = buildEntrances(game, scene, env.night).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  await pause('지하철역');
   // Hongik Univ. station under the street: drawn from the core's layout, entered by the canopies.
   const station = buildStation(game, scene);
   if (station.solids.length) game.add_under_boxes(new Float32Array(station.solids));
@@ -197,6 +212,7 @@ async function boot() {
   let underK = 0; // 0 street light .. 1 station light (eased)
   const UNDER_SKY = new THREE.Color(0xf4f7fa), UNDER_GROUND = new THREE.Color(0x8a8c8e);
 
+  await pause('간판');
   // Signs (shop signs, directories, banners, exit signs) from the map data.
   // The artwork streams in after the first frames (about 15 MB of KTX2).
   const s = game.signs();
@@ -212,6 +228,7 @@ async function boot() {
     signLayer.setTexture(tex);
     signTexBytes = bytes;
   });
+  await pause('거리 소품');
   const street = buildStreetDetails(game, scene, env.night);
   const props = new PropStreamer(game, memory, scene, env.night);
   // CC0 models (Poly Haven): streamed with the prop cells, plus static sets.
@@ -281,6 +298,7 @@ async function boot() {
   const post = new Post(renderer);
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
+  await pause('차량');
   const lanes = buildLanes(new Float32Array(game.minimap_roads()));
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(carLayer.group);
@@ -327,6 +345,7 @@ async function boot() {
   scene.add(fill);
   // People: the protagonist and the crowd (MakeHuman bodies + CMU motion capture).
   const kinds = await humansP;
+  await pause('사람');
   const people = new People(kinds, game.crowd_count());
   const riderBuf = new Float32Array(6 * 160);
   game.set_crowd_speeds(people.speedOf);
@@ -473,6 +492,7 @@ async function boot() {
   // Everything that asks for ground heights all over the map has set itself up: from now on the
   // core keeps only the walking-surface cells around the player (plan 3.4.4).
   void Promise.allSettled([facReady, lmsReady]).then(() => game.release_boot());
+  await pause('마무리');
   const blasts = new Blasts(scene);
   let fenceSite = false, fenceCd = 0;
   const cashFx = new CashFx(scene);

@@ -84,11 +84,28 @@ export class Commuters {
     }
     const n = this.sp.length;
     this.links = Array.from({ length: n }, () => []);
+    // (spaces by 32 m cell, each in every cell its bounds reach with 1 m to spare, in order: the
+    // spaces that may hold a point are the ones in its cell, in the order the whole list had)
+    const C = 32;
+    const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+    const cells = new Map<number, number[]>();
+    this.sp.forEach((s, b) => {
+      const c = Math.abs(Math.cos(s.yaw)), sn = Math.abs(Math.sin(s.yaw));
+      const ex = c * s.hx + sn * s.hz + 1, ez = sn * s.hx + c * s.hz + 1;
+      for (let i = Math.floor((s.cx - ex) / C); i <= Math.floor((s.cx + ex) / C); i++) {
+        for (let j = Math.floor((s.cz - ez) / C); j <= Math.floor((s.cz + ez) / C); j++) {
+          const k = cellKey(i, j);
+          const v = cells.get(k);
+          if (v) v.push(b);
+          else cells.set(k, [b]);
+        }
+      }
+    });
     for (let a = 0; a < n; a++) {
       const A = this.sp[a];
       for (const [ex, ez] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
         const [mx, mz] = world(A, ex * (A.hx - 0.05), ez * (A.hz - 0.05));
-        for (let b = 0; b < n; b++) {
+        for (const b of cells.get(cellKey(Math.floor(mx / C), Math.floor(mz / C))) ?? []) {
           if (b === a) continue;
           const B = this.sp[b];
           if (!inside(B, mx, mz, 0.3) || Math.abs(floorAt(A, mx, mz) - floorAt(B, mx, mz)) > 0.45) continue;

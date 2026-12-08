@@ -185,6 +185,16 @@ function signTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: nu
 const FONT = '"Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 
 // ------------------------------------------------------------------ geometry builder
+let unitBoxCache: { p: Float32Array; n: Float32Array } | null = null;
+/** The corners and normals of THREE.BoxGeometry(1, 1, 1), unindexed (36 corners). */
+function unitBox() {
+  if (!unitBoxCache) {
+    const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+    unitBoxCache = { p: g.getAttribute('position').array as Float32Array, n: g.getAttribute('normal').array as Float32Array };
+  }
+  return unitBoxCache;
+}
+
 export class Builder {
   pos: number[] = [];
   nrm: number[] = [];
@@ -195,41 +205,61 @@ export class Builder {
   extra: THREE.BufferGeometry[] = [];
   /** Quad a b c d (counter-clockwise seen from the front), uv per corner; r = aRef per corner. */
   quad(a: number[], b: number[], c: number[], d: number[], ua: number[], ub: number[], uc: number[], ud: number[], r?: number[][], nrm?: number[][]) {
-    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-    const l = Math.hypot(n[0], n[1], n[2]) || 1;
-    n[0] /= l; n[1] /= l; n[2] /= l;
-    const Z = [0, 0, 0, 0];
-    const R = r ? [r[0], r[1], r[2], r[0], r[2], r[3]] : [Z, Z, Z, Z, Z, Z];
-    // per-corner normals (round columns): a b c a c d
-    const N = nrm ? [nrm[0], nrm[1], nrm[2], nrm[0], nrm[2], nrm[3]] : null;
-    let k = 0;
-    for (const [p, u] of [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]] as [number[], number[]][]) {
+    // (no lists made per call: the whole map's halls make millions of these)
+    const e10 = b[0] - a[0], e11 = b[1] - a[1], e12 = b[2] - a[2], e20 = c[0] - a[0], e21 = c[1] - a[1], e22 = c[2] - a[2];
+    let n0 = e11 * e22 - e12 * e21, n1 = e12 * e20 - e10 * e22, n2 = e10 * e21 - e11 * e20;
+    const l = Math.hypot(n0, n1, n2) || 1;
+    n0 /= l; n1 /= l; n2 /= l;
+    // corners a b c a c d
+    const put = (p: number[], u: number[], k: number) => {
       this.pos.push(p[0], p[1], p[2]);
-      if (N) this.nrm.push(N[k][0], N[k][1], N[k][2]);
-      else this.nrm.push(n[0], n[1], n[2]);
+      if (nrm) { const q = nrm[k]; this.nrm.push(q[0], q[1], q[2]); }
+      else this.nrm.push(n0, n1, n2);
       this.uv.push(u[0], u[1]);
-      const q = R[k++];
-      this.ref.push(q[0], q[1], q[2], q[3]);
-    }
+      if (r) { const q = r[k]; this.ref.push(q[0], q[1], q[2], q[3]); }
+      else this.ref.push(0, 0, 0, 0);
+    };
+    put(a, ua, 0);
+    put(b, ub, 1);
+    put(c, uc, 2);
+    put(a, ua, 0);
+    put(c, uc, 2);
+    put(d, ud, 3);
   }
   /** Box (size sx, sy, sz) centred at x, y, z, turned by yaw; uv in metres / uvScale. */
   box(x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, uvScale = 1, uvScaleV = uvScale) {
-    const g = new THREE.BoxGeometry(sx, sy, sz).toNonIndexed();
-    const uv = g.getAttribute('uv') as THREE.BufferAttribute;
-    // scale box uvs to metres so tiled textures keep their size
-    const p = g.getAttribute('position') as THREE.BufferAttribute;
-    const n = g.getAttribute('normal') as THREE.BufferAttribute;
-    for (let i = 0; i < uv.count; i++) {
-      const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
-      const [u, v] = ax > 0.5 ? [p.getZ(i), p.getY(i)] : ay > 0.5 ? [p.getX(i), p.getZ(i)] : [p.getX(i), p.getY(i)];
-      // side faces: v is height (walls map 3.2 m of height where they map 2.4 m of run)
-      uv.setXY(i, u / uvScale, v / (ay > 0.5 ? uvScale : uvScaleV));
+    // (the unit box's 36 corners, scaled, turned and moved here: a BoxGeometry per box cost
+    // seconds for the whole map. Boxes in a row share one geometry in `extra`, in its place.)
+    const T = unitBox();
+    let run = this.boxRun;
+    if (!run || this.extra[this.extra.length - 1] !== run.g) {
+      run = this.boxRun = { g: new THREE.BufferGeometry(), pos: [], nrm: [], uv: [] };
+      this.extra.push(run.g);
+      this.runs.push(run);
     }
-    g.rotateY(yaw).translate(x, y, z);
-    this.extra.push(g);
+    const c = Math.cos(yaw), sn = Math.sin(yaw);
+    for (let i = 0; i < 36; i++) {
+      const px = T.p[i * 3] * sx, py = T.p[i * 3 + 1] * sy, pz = T.p[i * 3 + 2] * sz;
+      const nx = T.n[i * 3], ny = T.n[i * 3 + 1], nz = T.n[i * 3 + 2];
+      const ax = Math.abs(nx), ay = Math.abs(ny);
+      // side faces: v is height (walls map 3.2 m of height where they map 2.4 m of run)
+      const u = ax > 0.5 ? pz : px, v = ax > 0.5 ? py : ay > 0.5 ? pz : py;
+      run.uv.push(u / uvScale, v / (ay > 0.5 ? uvScale : uvScaleV));
+      run.pos.push(c * px + sn * pz + x, py + y, -sn * px + c * pz + z);
+      run.nrm.push(c * nx + sn * nz, ny, -sn * nx + c * nz);
+    }
   }
+  private boxRun: { g: THREE.BufferGeometry; pos: number[]; nrm: number[]; uv: number[] } | null = null;
+  private runs: { g: THREE.BufferGeometry; pos: number[]; nrm: number[]; uv: number[] }[] = [];
   geometry(): THREE.BufferGeometry | null {
+    for (const r of this.runs) {
+      if (r.g.getAttribute('position')) continue;
+      r.g.setAttribute('position', new THREE.Float32BufferAttribute(r.pos, 3));
+      r.g.setAttribute('normal', new THREE.Float32BufferAttribute(r.nrm, 3));
+      r.g.setAttribute('uv', new THREE.Float32BufferAttribute(r.uv, 2));
+    }
+    this.runs = [];
+    this.boxRun = null;
     const parts = [...this.extra];
     if (this.pos.length) {
       const g = new THREE.BufferGeometry();
@@ -1379,6 +1409,14 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // Adverts, maps, arrival boards, door numbers, benches, bins, stair LED strips (stationkit.ts).
   // One kit and one pair of trains per platform; each stair furnishes with its nearest platform.
   const allStairs = spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR);
+  // each stair under the platform nearest it (worked out once, not once per platform)
+  const stairsOf = new Map<Space, Space[]>();
+  for (const st of allStairs) {
+    const p = nearest(plats, st.cx, st.cz);
+    const v = stairsOf.get(p);
+    if (v) v.push(st);
+    else stairsOf.set(p, [st]);
+  }
   // Which way along each box lies its line's next station: from where that station's box (or its
   // map point) really is, so the direction boards and the trains agree with the map.
   const stationAt = (name: string, line: number): [number, number] | null => {
@@ -1403,7 +1441,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     const c = topHall(p);
     const k = furnish({
       plat: p, conc: c, wells, toWorld,
-      stairs: allStairs.filter((st) => nearest(plats, st.cx, st.cz) === p),
+      stairs: stairsOf.get(p) ?? [],
       yPlatform: p.y0, hPlatform: p.clear, yConcourse: c.y0,
       steel: B.steel, dark: B.dark,
       solid, info: { def: hl.def, ln: hl.ln, L: hl.L, pair: hl.pair, run: runOf(hl), toNext: [runOf(hl)[0] * zNext[pi] > 0, runOf(hl)[1] * zNext[pi] > 0] },
@@ -1460,11 +1498,29 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // Pieces far from every box (another station's stair behind its shutter) stay in the common
   // group. Triangles go to the box whose platform centre is nearest.
   const NEAR = 560, SHOW = 700;
+  // (platform centres by NEAR-sized cell: the nearest within NEAR is in the 3 x 3 cells round a
+  // point; ties go to the lower index, as a walk through the whole list in order gave)
+  const ownerCells = new Map<number, number[]>();
+  const ownerKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+  plats.forEach((p, h) => {
+    const k = ownerKey(Math.floor(p.cx / NEAR), Math.floor(p.cz / NEAR));
+    const v = ownerCells.get(k);
+    if (v) v.push(h);
+    else ownerCells.set(k, [h]);
+  });
   const ownerOf = (x: number, z: number) => {
-    let best = -1, bd = NEAR;
-    for (let h = 0; h < plats.length; h++) {
-      const d = Math.hypot(plats[h].cx - x, plats[h].cz - z);
-      if (d < bd) { bd = d; best = h; }
+    // (squared distances: Math.hypot per triangle was most of the time spent here)
+    let best = -1, bd = NEAR * NEAR;
+    const ci = Math.floor(x / NEAR), cj = Math.floor(z / NEAR);
+    for (let i = ci - 1; i <= ci + 1; i++) {
+      for (let j = cj - 1; j <= cj + 1; j++) {
+        const v = ownerCells.get(ownerKey(i, j));
+        if (!v) continue;
+        for (const h of v) {
+          const dx = plats[h].cx - x, dz = plats[h].cz - z, d = dx * dx + dz * dz;
+          if (d < bd || (d === bd && best >= 0 && h < best)) { bd = d; best = h; }
+        }
+      }
     }
     return best;
   };
@@ -1480,23 +1536,23 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       count.set(o, (count.get(o) ?? 0) + 1);
     }
     if (count.size === 1) return [[own[0], g]];
-    const out: [number, THREE.BufferGeometry][] = [];
-    for (const [o, n] of count) {
-      const part = new THREE.BufferGeometry();
-      for (const name of Object.keys(g.attributes)) {
-        const a = g.getAttribute(name) as THREE.BufferAttribute;
-        const sz = a.itemSize, from = a.array as Float32Array, to = new Float32Array(n * 3 * sz);
-        let w = 0;
-        for (let t = 0; t < nt; t++) {
-          if (own[t] !== o) continue;
-          to.set(from.subarray(t * 3 * sz, (t + 1) * 3 * sz), w);
-          w += 3 * sz;
-        }
-        part.setAttribute(name, new THREE.BufferAttribute(to, sz));
+    // one pass per attribute, each triangle copied to its owner's part (in the same order)
+    const owners = [...count.keys()];
+    const slot = new Map(owners.map((o, i) => [o, i] as [number, number]));
+    const parts = owners.map(() => new THREE.BufferGeometry());
+    for (const name of Object.keys(g.attributes)) {
+      const a = g.getAttribute(name) as THREE.BufferAttribute;
+      const sz = a.itemSize, from = a.array as Float32Array, n3 = 3 * sz;
+      const to = owners.map((o) => new Float32Array(count.get(o)! * n3));
+      const w = new Int32Array(owners.length);
+      for (let t = 0; t < nt; t++) {
+        const k = slot.get(own[t])!;
+        to[k].set(from.subarray(t * n3, (t + 1) * n3), w[k]);
+        w[k] += n3;
       }
-      out.push([o, part]);
+      owners.forEach((_, k) => parts[k].setAttribute(name, new THREE.BufferAttribute(to[k], sz)));
     }
-    return out;
+    return owners.map((o, k) => [o, parts[k]] as [number, THREE.BufferGeometry]);
   };
   const addMeshes = (src: THREE.BufferGeometry | null, mat: THREE.Material, order = 0) => {
     if (!src) return;

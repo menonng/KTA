@@ -312,6 +312,18 @@ export function buildLanes(roads: Float32Array): Lane[] {
     }
   }
   // Join lane ends to nearby lane starts heading roughly the same way (no U-turns).
+  // (lane starts by 32 m cell: a start within 30 m of an end is in the 3 x 3 cells round it;
+  // trying every pair took seconds for the whole map)
+  const SC = 32;
+  const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+  const starts = new Map<number, number[]>();
+  lanes.forEach((L, b) => {
+    const k = cellKey(Math.floor(L.pts[0] / SC), Math.floor(L.pts[1] / SC));
+    const v = starts.get(k);
+    if (v) v.push(b);
+    else starts.set(k, [b]);
+  });
+  const near: number[] = [];
   for (let a = 0; a < lanes.length; a++) {
     const A = lanes[a];
     const m = A.pts.length;
@@ -322,7 +334,11 @@ export function buildLanes(roads: Float32Array): Lane[] {
     const dl = Math.hypot(dx, dz) || 1;
     dx /= dl;
     dz /= dl;
-    for (let b = 0; b < lanes.length; b++) {
+    near.length = 0;
+    const ci = Math.floor(ex / SC), cj = Math.floor(ez / SC);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const b of starts.get(cellKey(i, j)) ?? []) near.push(b);
+    near.sort((p, q) => p - q); // (in lane order, as before)
+    for (const b of near) {
       if (a === b) continue;
       const B = lanes[b];
       const sx = B.pts[0];
@@ -347,6 +363,16 @@ export function buildLanes(roads: Float32Array): Lane[] {
   }
   // General lanes alongside a busway (same heading, within the carriageway).
   const ways = lanes.filter((l) => l.busOnly);
+  // (busway points by 32 m cell: a point within 16 m is in the 3 x 3 cells round the lane's middle)
+  const wayPts = new Map<number, Lane[]>();
+  for (const W of ways) {
+    for (let i = 0; i + 3 < W.pts.length; i += 2) {
+      const k = cellKey(Math.floor(W.pts[i] / SC), Math.floor(W.pts[i + 1] / SC));
+      const v = wayPts.get(k);
+      if (!v) wayPts.set(k, [W]);
+      else if (v[v.length - 1] !== W) v.push(W);
+    }
+  }
   for (const L of lanes) {
     if (L.busOnly || !ways.length) continue;
     const m = (L.pts.length >> 2) << 1;
@@ -355,7 +381,10 @@ export function buildLanes(roads: Float32Array): Lane[] {
     const hx = L.pts[m + 2] - L.pts[m - 2] || L.pts[2] - L.pts[0];
     const hz = L.pts[m + 3] - L.pts[m - 1] || L.pts[3] - L.pts[1];
     const hl = Math.hypot(hx, hz) || 1;
-    L.besideBusway = ways.some((W) => {
+    const cand = new Set<Lane>();
+    const ci = Math.floor(mx / SC), cj = Math.floor(mz / SC);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const W of wayPts.get(cellKey(i, j)) ?? []) cand.add(W);
+    L.besideBusway = [...cand].some((W) => {
       for (let i = 0; i + 3 < W.pts.length; i += 2) {
         const wx = W.pts[i + 2] - W.pts[i];
         const wz = W.pts[i + 3] - W.pts[i + 1];
