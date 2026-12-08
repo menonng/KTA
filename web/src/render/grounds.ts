@@ -355,12 +355,13 @@ export function standGeometry(S: number[], P: number[], tread = 0.85, rise = 0.4
 }
 
 /**
- * The block over the road of a gate building: where the outline crosses the road, teal glass
- * behind white fins with a white band at each 4 m storey; a tiled soffit with two stepped
- * beams along the road; a roof. Returns meshes; `jambs` are the stone-clad walls either side
+ * The block over the road of a gate building. 홍문관 (`hongmun`): where the outline crosses
+ * the road, teal glass behind white fins with a white band at each 4 m storey, a tiled soffit
+ * with two stepped beams along the road. Any other: glass between stone spandrels, a stone
+ * soffit with light panels. Both have a roof. Returns meshes; `jambs` are the stone-clad walls either side
  * of the opening (start, end, the side the opening is on).
  */
-export function portalMeshes(pt: Portal) {
+export function portalMeshes(pt: Portal, hongmun = false) {
   const p = pt.p;
   const n = p.length / 2;
   const [ax, az] = pt.a, [bx, bz] = pt.b;
@@ -374,7 +375,7 @@ export function portalMeshes(pt: Portal) {
   const y0 = pt.y0, top = pt.h;
   // The block over the road (홍문관's): teal reflective curtain wall behind dense white fins,
   // a thin white band at every floor, a white fascia over the soffit and a white parapet.
-  const glass: THREE.BufferGeometry[] = [], fins: THREE.BufferGeometry[] = [];
+  const glass: THREE.BufferGeometry[] = [], fins: THREE.BufferGeometry[] = [], stone: THREE.BufferGeometry[] = [], mull: THREE.BufferGeometry[] = [];
   const faces: { x0: number; z0: number; x1: number; z1: number }[] = [];
   const fascia = 0.6, parapet = 1.0;
   for (let i = 0; i < n; i++) {
@@ -392,11 +393,29 @@ export function portalMeshes(pt: Portal) {
     // rotateY(th) turns +z to the outward normal and +x along the edge
     const th = Math.atan2(ox, oz);
     const place = (g: THREE.BufferGeometry, y: number, out: number) => g.rotateY(th).translate(mx + ox * out, y, mz + oz * out);
+    const u0 = Math.round((x0 * 7.3 + z0 * 3.1) / 1.5) * 1.5;
+    if (!hongmun) {
+      // Any other block over a road: glass between stone spandrels, one per storey, mullions
+      // every 1.5 m.
+      const gh = top - y0 - 3.2;
+      const pg = new THREE.PlaneGeometry(len, gh);
+      const pu = pg.attributes.uv as THREE.BufferAttribute;
+      for (let q = 0; q < pu.count; q++) pu.setXY(q, (u0 + pu.getX(q) * len) / 12, (pu.getY(q) * gh) / 16);
+      glass.push(place(pg, y0 + 2.2 + gh / 2, -0.06));
+      stone.push(place(new THREE.BoxGeometry(len + 0.3, 2.2, 0.5), y0 + 1.1, 0));
+      for (let y = y0 + 2.2 + storey - 0.9; y < top - 1.4; y += storey) stone.push(place(new THREE.BoxGeometry(len + 0.3, 0.9, 0.42), y + 0.45, -0.04));
+      stone.push(place(new THREE.BoxGeometry(len + 0.3, 1.6, 0.5), top - 0.4, 0));
+      const k = Math.max(1, Math.round(len / 1.5));
+      for (let s = 1; s < k; s++) {
+        const t = s / k - 0.5;
+        mull.push(new THREE.BoxGeometry(0.08, gh, 0.14).rotateY(th).translate(mx + ex * len * t, y0 + 2.2 + gh / 2, mz + ez * len * t));
+      }
+      continue;
+    }
     const gb = y0 + fascia, gh = top - parapet - gb;
     // glass from the fascia to the parapet, one texture tile = 8 bays of 1.5 m by 4 storeys
     const pg = new THREE.PlaneGeometry(len, gh);
     const pu = pg.attributes.uv as THREE.BufferAttribute;
-    const u0 = Math.round((x0 * 7.3 + z0 * 3.1) / 1.5) * 1.5;
     for (let q = 0; q < pu.count; q++) pu.setXY(q, (u0 + pu.getX(q) * len) / 12, (pu.getY(q) * gh) / 16);
     glass.push(place(pg, gb + gh / 2, -0.04));
     // white fascia, floor bands and parapet
@@ -413,7 +432,8 @@ export function portalMeshes(pt: Portal) {
   // soffit: small champagne tiles, with two stepped beams running along the road
   const soffit = new THREE.ShapeGeometry(shapeOf(p)).rotateX(Math.PI / 2).translate(0, y0, 0);
   const sUv = soffit.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < sUv.count; i++) sUv.setXY(i, sUv.getX(i) / 1.2, sUv.getY(i) / 1.2);
+  const st = hongmun ? 1.2 : 1.6;
+  for (let i = 0; i < sUv.count; i++) sUv.setXY(i, sUv.getX(i) / st, sUv.getY(i) / st);
   const roof = new THREE.ShapeGeometry(shapeOf(p)).rotateX(Math.PI / 2).translate(0, top + 0.2, 0);
   let u0 = Infinity, u1 = -Infinity;
   for (let i = 0; i < n; i++) {
@@ -422,7 +442,7 @@ export function portalMeshes(pt: Portal) {
   }
   const beams: THREE.BufferGeometry[] = [];
   const bl = u1 - u0 - 0.6, bu = (u0 + u1) / 2;
-  if (bl > 2 && hi - lo > 8)
+  if (hongmun && bl > 2 && hi - lo > 8)
     for (const f of [0.3, 0.7]) {
       const v = lo + (hi - lo) * f, cx = ax + ux * bu + nx * v, cz = az + uz * bu + nz * v;
       for (const [w, d, y] of [[2.4, 0.5, y0 - 0.25], [1.2, 0.5, y0 - 0.75]])
@@ -435,9 +455,21 @@ export function portalMeshes(pt: Portal) {
     if (!(onCut(i) && onCut(j) && Math.abs(nd(i) - nd(j)) < 0.1)) continue;
     jambs.push({ x0: p[i * 2], z0: p[i * 2 + 1], x1: p[j * 2], z1: p[j * 2 + 1], side: Math.abs(nd(i) - lo) < 0.05 ? -1 : 1 });
   }
+  // light panels in the soffit of a plain block: a grid across the opening
+  const lights: THREE.BufferGeometry[] = [];
+  if (!hongmun)
+    for (let u = -l; u <= l * 2; u += 3.5)
+      for (let v = lo + 2; v <= hi - 2; v += 3.5) {
+        const x = ax + ux * u + nx * v, z = az + uz * u + nz * v;
+        if (!inPoly(x, z, p) || edgeDist(x, z, p) < 1) continue;
+        lights.push(new THREE.PlaneGeometry(1.2, 1.2).rotateX(Math.PI / 2).rotateY(-Math.atan2(uz, ux)).translate(x, y0 - 0.02, z));
+      }
   return {
     glass: glass.length ? mergeGeometries(glass) : null,
     fins: fins.length ? mergeGeometries(fins) : null,
+    stone: stone.length ? mergeGeometries(stone) : null,
+    mullions: mull.length ? mergeGeometries(mull) : null,
+    lights: lights.length ? mergeGeometries(lights) : null,
     soffit,
     beams: beams.length ? mergeGeometries(beams) : null,
     roof,

@@ -245,6 +245,11 @@ impl Game {
         o
     }
 
+    /// Building heights (m), in the order of `minimap_buildings`.
+    pub fn building_heights(&self) -> Vec<f32> {
+        self.w.map.buildings.iter().map(|b| b.height).collect()
+    }
+
     /// Roads for the minimap: n, kind, width, x0, z0, ... per road.
     pub fn minimap_roads(&self) -> Vec<f32> {
         let mut o = Vec::new();

@@ -60,6 +60,16 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * Building heights (m), in the order of `minimap_buildings`.
+     * @returns {Float32Array}
+     */
+    building_heights() {
+        const ret = wasm.game_building_heights(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Camera collision: free fraction of target -> camera (1 = clear).
      * @param {number} tx
      * @param {number} ty

@@ -24,6 +24,10 @@ export class Game {
     build_prop_cell(cx: number, cz: number): Uint32Array;
     building_count(): number;
     /**
+     * Building heights (m), in the order of `minimap_buildings`.
+     */
+    building_heights(): Float32Array;
+    /**
      * Camera collision: free fraction of target -> camera (1 = clear).
      */
     camera_clear(tx: number, ty: number, tz: number, cx: number, cy: number, cz: number): number;
@@ -244,6 +248,7 @@ export interface InitOutput {
     readonly game_add_under_boxes: (a: number, b: number, c: number) => void;
     readonly game_build_prop_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_building_count: (a: number) => number;
+    readonly game_building_heights: (a: number) => [number, number];
     readonly game_camera_clear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly game_chunk_bounds: (a: number, b: number) => [number, number];
     readonly game_chunk_build: (a: number, b: number, c: number) => [number, number];

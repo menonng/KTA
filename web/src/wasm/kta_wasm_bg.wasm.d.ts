@@ -7,6 +7,7 @@ export const game_add_under_bays: (a: number, b: number, c: number) => void;
 export const game_add_under_boxes: (a: number, b: number, c: number) => void;
 export const game_build_prop_cell: (a: number, b: number, c: number) => [number, number];
 export const game_building_count: (a: number) => number;
+export const game_building_heights: (a: number) => [number, number];
 export const game_camera_clear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
 export const game_chunk_bounds: (a: number, b: number) => [number, number];
 export const game_chunk_build: (a: number, b: number, c: number) => [number, number];
