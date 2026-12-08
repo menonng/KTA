@@ -1,4 +1,4 @@
-// Walks every platform stair of the map's stations down and back up, and every street stair
+// Walks every platform stair (each flight of a deep station's stack, from its top floor to its foot) down and back up, and every street stair
 // down to its landing, with the game's floor and wall rules; reports where a walker sticks:
 // cargo run -p kta-core --example stairwalk -- web/public/data/tiles seoul
 use kta_core::{data, subway};
@@ -43,8 +43,8 @@ fn main() {
         for dir in [-1.0f32, 1.0] {
             all += 1;
             let p = st.world([0.0, -dir * (st.hz + 1.0)]);
-            let y = if dir < 0.0 { subway::Y_CONCOURSE } else { st.y0 };
-            let goal = if dir < 0.0 { st.y0 } else { subway::Y_CONCOURSE };
+            let y = if dir < 0.0 { st.y1 } else { st.y0 };
+            let goal = if dir < 0.0 { st.y0 } else { st.y1 };
             if u.floor(p, y).is_none() {
                 println!("no floor at start ({:.1}, {:.1}) y {y} (stair ({:.0}, {:.0}) y0 {} dir {dir})", p[0], p[1], st.c[0], st.c[1], st.y0);
             }
@@ -57,6 +57,40 @@ fn main() {
         }
     }
     println!("platform stair walks {all}, stuck {bad}");
+    // Deep stations' stacks: from the foot of each flight that lands on an intermediate floor,
+    // across its landing to the top of the next flight down, and down that one.
+    let (mut tbad, mut tall) = (0, 0);
+    let flights: Vec<subway::Space> = u.spaces.iter().filter(|s| s.kind == subway::PLAT_STAIR).cloned().collect();
+    for s in &flights {
+        let on_landing = u.spaces.iter().any(|l| l.kind == subway::LANDING && (l.y0 - s.y0).abs() < 0.01 && l.contains(s.c, 0.0));
+        if !on_landing {
+            continue;
+        }
+        let Some(t) = flights.iter().filter(|t| (t.y1 - s.y0).abs() < 0.01 && t.hx == s.hx).min_by(|a, b| {
+            let d = |q: &subway::Space| (q.c[0] - s.c[0]).hypot(q.c[1] - s.c[1]);
+            d(a).partial_cmp(&d(b)).unwrap()
+        }) else {
+            tbad += 1;
+            println!("no flight down from the landing at ({:.0}, {:.0}) y {:.1}", s.c[0], s.c[1], s.y0);
+            continue;
+        };
+        tall += 1;
+        let from = s.world([0.0, -s.hz - 1.2]);
+        let to = t.world([0.0, t.hz + 1.2]);
+        let n = ((to[0] - from[0]).hypot(to[1] - from[1]) / 0.05).ceil().max(1.0) as usize;
+        let step = [(to[0] - from[0]) / n as f32, (to[1] - from[1]) / n as f32];
+        let (p, y) = walk(&u, from, s.y0, step, n);
+        let ok = (p[0] - to[0]).hypot(p[1] - to[1]) < 0.3 && (y - t.y1).abs() < 0.05;
+        // and on down the next flight to its foot
+        let d = t.world([0.0, -1.0]);
+        let o = t.world([0.0, 0.0]);
+        let (q, y2) = walk(&u, p, y, [(d[0] - o[0]) * 0.05, (d[1] - o[1]) * 0.05], ((2.0 * t.hz + 2.5) / 0.05) as usize);
+        if !ok || (y2 - t.y0).abs() > 0.05 {
+            tbad += 1;
+            println!("stuck turning on the landing ({:.0}, {:.0}) y {:.1}: at ({:.1}, {:.1}) y {y:.2}, then ({:.1}, {:.1}) y {y2:.2} want {:.2}", s.c[0], s.c[1], s.y0, p[0], p[1], q[0], q[1], t.y0);
+        }
+    }
+    println!("landing turns {tall}, stuck {tbad}");
     let (mut sbad, mut sall) = (0, 0);
     for st in u.spaces.clone().iter().filter(|s| s.kind == subway::EXIT_STAIR) {
         sall += 1;
@@ -183,6 +217,8 @@ fn main() {
         }
     }
     println!("lattice {n}, landings checked {checked}, cut off {lost}");
+    let (bins, grids, cells, segs) = u.grid_stats();
+    println!("wall grids: {bins} height bins, {grids} grids, {cells} cells, {segs} segments");
     // DEBUG=x,z: the lattice round a point by component (H: joined to a hall, o: other, #: wall).
     if let Ok(d) = std::env::var("DEBUG") {
         let v: Vec<f32> = d.split(',').map(|t| t.parse().unwrap()).collect();
