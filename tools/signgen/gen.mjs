@@ -86,5 +86,5 @@ let total = 0;
 raws.forEach((_, i) => (total += statSync(join(pubDir, 'textures', `${prefix}${i}.ktx2`)).size));
 console.log(`encoded ${raws.length} pages, ${(total / 1048576).toFixed(2)} MB in ${((Date.now() - t1) / 1000).toFixed(0)} s`);
 mkdirSync(join(pubDir, 'data'), { recursive: true });
-writeFileSync(join(pubDir, 'data', `${name}.signs.json`), JSON.stringify({ attribution: req.attribution, pages: raws.length, size: S, prefix, signs: res.meta }));
+writeFileSync(join(pubDir, 'data', `${name}.signs.json`), JSON.stringify({ attribution: req.attribution, pages: raws.length, size: S, prefix, groups: res.groups, signs: res.meta }));
 console.log(`${name}.signs.json written`);

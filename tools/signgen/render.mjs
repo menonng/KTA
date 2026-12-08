@@ -1347,20 +1347,27 @@ function blit(page, img, W, H, px, py) {
 }
 
 function pack(items, maxPages) {
-  const order = items.map((_, i) => i).sort((a, b) => items[b].H - items[a].H || items[b].W - items[a].W);
+  // Grouped by area (items[i].g, in order of first appearance) so that an area's artwork sits on
+  // its own run of pages and can be loaded with it; tallest first within a group.
+  const order = items.map((_, i) => i).sort((a, b) => (items[a].g ?? 0) - (items[b].g ?? 0) || items[b].H - items[a].H || items[b].W - items[a].W);
   const pos = new Array(items.length);
-  let page = 0, x = PAD, y = PAD, shelf = 0;
+  let page = 0, x = PAD, y = PAD, shelf = 0, gcur = null;
+  const groups = [];
   for (const i of order) {
     const it = items[i];
     if (it.W + 2 * PAD > S || it.H + 2 * PAD > S) throw new Error('sign too large: ' + i);
+    // A new group starts on a fresh page.
+    if (gcur !== null && it.g !== gcur && (x > PAD || y > PAD)) { page++; x = PAD; y = PAD; shelf = 0; }
+    if (it.g !== gcur) { gcur = it.g; groups[it.g ?? 0] = [page, page]; }
     if (x + it.W + PAD > S) { x = PAD; y += shelf + 2 * PAD; shelf = 0; }
     if (y + it.H + PAD > S) { page++; x = PAD; y = PAD; shelf = 0; }
     if (page >= maxPages) return null;
     pos[i] = { page, x, y };
+    groups[it.g ?? 0][1] = page;
     x += it.W + 2 * PAD;
     shelf = Math.max(shelf, it.H);
   }
-  return { pos, pages: page + 1 };
+  return { pos, pages: page + 1, groups };
 }
 
 async function toB64(u8) {
@@ -1411,6 +1418,10 @@ async function loadFonts(designs) {
 
 }
 
+/** Atlas page group of an area: the three old areas share one, each 구 beyond them has its own. */
+const GROUPS = { yeouido: 1, yeongdeungpo: 1, mullae: 1, singil: 1, daerim: 1, yongsan: 2, itaewon: 2, huam: 2, ichon: 2, susaek: 3, eungam: 3, nokbeon: 3, yeonsinnae: 3, jingwan: 3 };
+const group = (r) => GROUPS[r] ?? 0;
+
 window.signgen = async (reqs, maxPages, region) => {
   setRegion(region);
   // The one world: each request names the area it stands in (r), and is named after that area.
@@ -1425,6 +1436,7 @@ window.signgen = async (reqs, maxPages, region) => {
   for (let tries = 0; tries < 20; tries++) {
     designs.forEach((d) => (d._scale = scale));
     sizes = designs.map(sizeOf);
+    sizes.forEach((z, i) => (z.g = group(reqs[i].r)));
     packed = pack(sizes, maxPages);
     if (packed) break;
     scale *= 0.94;
@@ -1468,7 +1480,7 @@ window.signgen = async (reqs, maxPages, region) => {
   });
   // Pages are fetched one at a time (signPage): a whole world's atlas is too large for one reply.
   window.signPage = (i) => toB64(new Uint8Array(pages[i].buffer));
-  return { meta, pages: pages.length, scale, size: S };
+  return { meta, pages: pages.length, scale, size: S, groups: packed.groups };
 };
 
 // Preview: paint designs onto a contact sheet over a wall colour so cut-out
