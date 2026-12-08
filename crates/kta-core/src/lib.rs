@@ -136,6 +136,48 @@ impl World {
         }
     }
 
+    /// The facade kit's view of the buildings of streaming cell (cx, cz) (render/kit/facade.ts):
+    /// per building [index, corners, height, seed (zone in the top three bits, as the facade
+    /// shader gets it), kind, roof style, levels], then per corner x, z and 1 where the wall from
+    /// it is a shop front. Gabled houses list their corners from the first eave, the order their
+    /// walls are meshed in (`mesh::build_chunk`), so the walls run along the facade's u the same.
+    pub fn facade_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
+        let mut o = Vec::new();
+        let Some(ids) = self.cells.buildings.get(&(cx, cz)) else { return o };
+        for &bi in ids {
+            let b = &self.map.buildings[bi as usize];
+            let n = b.pts.len();
+            if n < 3 {
+                continue;
+            }
+            let style = mesh::roof_style(b);
+            let seed = (b.seed & 0x1fff) | ((self.zones[bi as usize] as u16) << 13);
+            o.extend_from_slice(&[bi as f32, n as f32, b.height.max(3.0), seed as f32, b.kind as f32, style as f32, b.levels as f32]);
+            let k = if style == mesh::roof::GABLE && n == 4 {
+                let d = |i: usize, j: usize| (b.pts[i][0] - b.pts[j][0]).hypot(b.pts[i][1] - b.pts[j][1]);
+                if d(0, 1) >= d(1, 2) { 0 } else { 1 }
+            } else {
+                0
+            };
+            for i in 0..n {
+                let j = (i + k) % n;
+                let p = b.pts[j];
+                let shop = b.shop && b.street.get(j).copied().unwrap_or(false);
+                o.extend_from_slice(&[p[0], p[1], shop as u8 as f32]);
+            }
+        }
+        o
+    }
+
+    /// The alley clutter a quality tier draws (density rank below `density`, 0 for none) is
+    /// solid: its footprints join the obstacles and the wall grid is rebuilt once.
+    pub fn set_kit_density(&mut self, density: f32) {
+        let mut obs = self.props.obstacles.clone();
+        obs.extend(self.props.kit_density(density));
+        self.grid = SegGrid::with_obstacles(&self.map, 12.0, &obs);
+        self.props.obstacles = obs;
+    }
+
     /// Solid things the game adds after loading (facility fronts, gates, fences):
     /// x, z, yaw, half width, half depth, height per box. The wall grid is rebuilt once.
     pub fn add_obstacles(&mut self, b: &[f32]) {

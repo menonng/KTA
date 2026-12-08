@@ -1,0 +1,848 @@
+// Code-drawn textures for the kitbash parts: one array texture, one layer per material, painted
+// at start-up from tileable value noise, gradients, stains, rust runs and canvas text (flyers,
+// labels). Nothing is downloaded. RGB is the albedo (sRGB); A is the roughness, and A below
+// 0.04 cuts the surface out (crate lattices, torn flyers, leaves).
+//
+// Box-projected layers cover 1 x 1 m; decal layers (explicit UVs) map a whole face.
+
+import * as THREE from 'three';
+
+/** Layer indices (`aM.x` of the kit geometry). Layers listed together are variants of one
+ * material (an instance adds its variant to the base layer). */
+export const L = {
+  CONC: 0, // spun-concrete pole
+  FLYER: 1, // layers of flyers and stickers on a pole (cut out between them)
+  BAND: 2, // yellow-black guard sleeve
+  STEEL: 3, // galvanised steel: cross-arms, brackets, stands
+  PAINT: 4, // neutral painted steel with chips and rust (tinted per instance)
+  TRANSF: 5, // pole transformer drum
+  ACFRONT: 6, // air-conditioner outdoor unit, front face
+  SASH: 7, // anodised aluminium
+  GLASS: 8, // window glass with what hangs behind it
+  GAS: 9, // yellow city-gas pipe paint
+  METER: 10, // gas meter face
+  EMETER: 11, // electric meter box face
+  PVC: 12, // grey PVC drain pipe
+  STAINLESS: 13, // brushed stainless tank
+  FRP: 14, // bolted FRP panel tank
+  RENDER: 15, // painted render (tinted): rooftop rooms, columns, slabs
+  DOOR: 16, // steel door
+  AWNING: 17, // 17..20 awning fabrics
+  PLASTIC: 21, // moulded plastic (tinted)
+  CRATE: 22, // beer-crate side lattice
+  FOODBIN: 23, // food-waste bin front
+  CLOTHBIN: 24, // 24..26 used-clothing bin fronts
+  RUBBER: 27, // tyre rubber
+  CONE: 28, // traffic cone
+  STYRO: 29, // styrofoam
+  SOIL: 30, // soil
+  LEAF: 31, // leaves (cut out)
+  POT: 32, // terracotta
+  MIRROR: 33, // convex mirror face
+  CCTVSIGN: 34, // CCTV warning sign
+  HYDRANT: 35, // red hydrant paint
+  TBOX: 36, // telecom terminal box front
+  CABLE: 37, // black PE cable
+  GRANITE: 38, // granite sill
+  TILE: 39, // small façade tile (balcony parapets)
+  COUNT: 40,
+} as const;
+
+// ---------------------------------------------------------------------------------------------
+// Tileable value noise.
+
+let seed = 1;
+function rnd() {
+  seed = (seed * 16807) % 2147483647;
+  return seed / 2147483647;
+}
+const PERM = new Uint8Array(512);
+{
+  const p = Array.from({ length: 256 }, (_, i) => i);
+  for (let i = 255; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [p[i], p[j]] = [p[j], p[i]];
+  }
+  for (let i = 0; i < 512; i++) PERM[i] = p[i & 255];
+}
+function lat(x: number, y: number, per: number, s: number) {
+  x = ((x % per) + per) % per;
+  y = ((y % per) + per) % per;
+  return PERM[(PERM[(x + s) & 255] + y) & 255] / 255;
+}
+/** Value noise of period `per` cells over the unit tile, at (u, v) in 0..1 (evaluated directly). */
+function vnRaw(u: number, v: number, per: number, s: number) {
+  const x = u * per, y = v * per;
+  const xi = Math.floor(x), yi = Math.floor(y);
+  let fx = x - xi, fy = y - yi;
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  const a = lat(xi, yi, per, s), b = lat(xi + 1, yi, per, s), c = lat(xi, yi + 1, per, s), d = lat(xi + 1, yi + 1, per, s);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+// Noise fields, one per period, sampled four times per lattice cell (at most once per texel)
+// and read back bilinearly; a seed shifts the lookup across the tile instead of making a field
+// of its own, so every layer reuses the same few fields: evaluating the noise at every texel of
+// every layer is what made baking slow.
+let fields: ({ m: number; d: Float32Array; k: number } | undefined)[] = [];
+let curN = 256;
+function field(per: number) {
+  const m = Math.min(curN, Math.max(8, per * 4));
+  const d = new Float32Array(m * m);
+  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) d[y * m + x] = vnRaw(x / m, y / m, per, 0);
+  return (fields[per] = { m, d, k: m / per });
+}
+// per-seed shift across the tile (fractions), golden-ratio sequences
+const SHIFT = new Float32Array(8192);
+for (let s = 0; s < 4096; s++) {
+  SHIFT[s * 2] = (s * 0.6180339) % 1;
+  SHIFT[s * 2 + 1] = (s * 0.7548776) % 1;
+}
+type Field = { m: number; d: Float32Array; k: number };
+/** Read a field bilinearly; the seed shifts the lookup by whole cells of period `per` (and
+ * mirrors it), so the tile still wraps. */
+function look(f: Field, u: number, v: number, per: number, s: number) {
+  const m = f.m, d = f.d;
+  const si = (s & 4095) * 2;
+  const x = (s & 1 ? 1 - u : u) * m + Math.floor(SHIFT[si] * per) * f.k + 8 * m;
+  const y = v * m + Math.floor(SHIFT[si + 1] * per) * f.k + 8 * m;
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const fx = x - xi, fy = y - yi;
+  const x0 = xi % m, y0 = yi % m;
+  const x1 = x0 + 1 === m ? 0 : x0 + 1, r0 = y0 * m, r1 = (y0 + 1 === m ? 0 : y0 + 1) * m;
+  const a = d[r0 + x0], b = d[r0 + x1], c = d[r1 + x0], e = d[r1 + x1];
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + e) * fx * fy;
+}
+/** Value noise of period `per` cells over the unit tile, at (u, v) in 0..1. */
+function vn(u: number, v: number, per: number, s = 0) {
+  if (per > 160) return vnRaw(u, v, per, s);
+  return look(fields[per] ?? field(per), u, v, per, s);
+}
+// fractal sums, one field per (period, octaves), built from the plain fields
+let fbms: (Field | undefined)[] = [];
+function fbmField(per: number, oct: number): Field {
+  const m = Math.min(curN, Math.max(8, (per << (oct - 1)) * 4));
+  const d = new Float32Array(m * m);
+  for (let y = 0; y < m; y++)
+    for (let x = 0; x < m; x++) {
+      let a = 0, w = 0.5, t = 0;
+      for (let i = 0; i < oct; i++) {
+        a += vn(x / m, y / m, per << i, i * 34) * w;
+        t += w;
+        w *= 0.5;
+      }
+      d[y * m + x] = a / t;
+    }
+  return (fbms[per * 8 + oct] = { m, d, k: m / per });
+}
+function fbm(u: number, v: number, per: number, oct = 4, s = 0) {
+  if (per > 40 || oct > 7) {
+    let a = 0, w = 0.5, t = 0;
+    for (let i = 0; i < oct; i++) {
+      a += vn(u, v, per << i, s + i * 17) * w;
+      t += w;
+      w *= 0.5;
+    }
+    return a / t;
+  }
+  return look(fbms[per * 8 + oct] ?? fbmField(per, oct), u, v, per, s);
+}
+const ss = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const hex = (c: number): [number, number, number] => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
+
+// ---------------------------------------------------------------------------------------------
+// One layer being painted: colour (sRGB 0..1) and roughness per texel.
+
+class Px {
+  readonly c: Float32Array;
+  readonly r: Float32Array;
+  constructor(readonly n: number) {
+    this.c = new Float32Array(n * n * 3);
+    this.r = new Float32Array(n * n).fill(0.8);
+  }
+  /** Run f(u, v, i) over every texel (u, v in 0..1, v up). */
+  each(f: (u: number, v: number, i: number) => void) {
+    const n = this.n;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) f((x + 0.5) / n, 1 - (y + 0.5) / n, y * n + x);
+  }
+  fill(col: [number, number, number], rough: number) {
+    this.each((_u, _v, i) => {
+      this.c.set(col, i * 3);
+      this.r[i] = rough;
+    });
+  }
+  mul(i: number, k: number) {
+    this.c[i * 3] *= k;
+    this.c[i * 3 + 1] *= k;
+    this.c[i * 3 + 2] *= k;
+  }
+  mix(i: number, col: [number, number, number], t: number) {
+    if (t <= 0) return;
+    t = Math.min(1, t);
+    for (let k = 0; k < 3; k++) this.c[i * 3 + k] += (col[k] - this.c[i * 3 + k]) * t;
+  }
+  /** Mottling, fine grain and dirt that every surface in the alleys has. */
+  age(amount = 1, s = 0) {
+    this.each((u, v, i) => {
+      const m = fbm(u, v, 4, 4, s);
+      const g = vn(u, v, 64, s + 3);
+      this.mul(i, 1 + ((m - 0.5) * 0.28 + (g - 0.5) * 0.08) * amount);
+      // blotches of grime
+      const b = ss(0.6, 0.85, fbm(u, v, 3, 3, s + 9));
+      this.mix(i, [0.18, 0.16, 0.13], b * 0.35 * amount);
+      this.r[i] = Math.min(1, this.r[i] + b * 0.15 * amount);
+    });
+  }
+  /** Vertical rain / rust runs (dark or rust coloured), tileable in u. */
+  runs(col: [number, number, number], density: number, strength: number, s = 0) {
+    this.each((u, v, i) => {
+      const col_ = vn(u, 0.5, 48, s);
+      const len = vn(u, v, 6, s + 5);
+      const t = ss(1 - density, 1, col_) * ss(0.35, 0.75, len) * (0.6 + 0.4 * vn(u, v, 24, s + 2));
+      this.mix(i, col, t * strength);
+    });
+  }
+  /** Spots of rust or chipped paint. */
+  spots(col: [number, number, number], thr: number, per: number, s = 0, rough = 0.9) {
+    this.each((u, v, i) => {
+      const t = ss(thr, thr + 0.06, fbm(u, v, per, 3, s));
+      this.mix(i, col, t);
+      if (t > 0.5) this.r[i] = rough;
+    });
+  }
+  rect(x0: number, y0: number, x1: number, y1: number, col: [number, number, number], rough?: number) {
+    this.each((u, v, i) => {
+      if (u >= x0 && u <= x1 && v >= y0 && v <= y1) {
+        this.c.set(col, i * 3);
+        if (rough !== undefined) this.r[i] = rough;
+      }
+    });
+  }
+}
+
+/** Text and shapes drawn with the browser's canvas, read back as coverage. */
+function canvasLayer(n: number, draw: (g: CanvasRenderingContext2D, n: number) => void): Uint8ClampedArray {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const g = cv.getContext('2d', { willReadFrequently: true })!;
+  g.clearRect(0, 0, n, n);
+  draw(g, n);
+  return g.getImageData(0, 0, n, n).data;
+}
+/** Blend a canvas drawing over the layer (canvas y down = v down). */
+function stamp(px: Px, img: Uint8ClampedArray, rough?: number) {
+  const n = px.n;
+  for (let i = 0; i < n * n; i++) {
+    const a = img[i * 4 + 3] / 255;
+    if (a <= 0) continue;
+    px.mix(i, [img[i * 4] / 255, img[i * 4 + 1] / 255, img[i * 4 + 2] / 255], a);
+    if (rough !== undefined) px.r[i] += (rough - px.r[i]) * a;
+  }
+}
+
+const FONT = '"Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif';
+
+// ---------------------------------------------------------------------------------------------
+// The layers.
+
+type Painter = (px: Px) => void;
+
+const concrete: Painter = (px) => {
+  px.fill(hex(0x9d9b95), 0.88);
+  px.each((u, v, i) => {
+    // aggregate speckle and pores of spun concrete
+    const sp = vn(u, v, 128, 11);
+    px.mul(i, 0.93 + 0.12 * sp);
+    if (vn(u, v, 96, 12) > 0.86) px.mul(i, 0.78);
+    // faint spinning lines around the pole
+    px.mul(i, 1 - 0.04 * vn(0.5, v, 64, 13));
+  });
+  px.age(1.1, 21);
+  px.runs([0.33, 0.31, 0.28], 0.35, 0.45, 23);
+};
+
+/** Flyers, stickers and tape on a pole: the layers people paste on every pole at walking height
+ * (rooms to let, loans, quick delivery, lost cats, missing-key services), old ones torn half off.
+ * Phone numbers and words are generic. Cut out between the papers (the pole shows through). */
+const flyers: Painter = (px) => {
+  const n = px.n;
+  px.fill([0, 0, 0], 0);
+  const cut = new Float32Array(n * n);
+  const words = ['원룸 임대', '전세 월세', '급매', '열쇠', '퀵서비스', '대출 상담', '이사 짐센터', '고양이를 찾습니다', '수리', '방 있음', '피아노', '현수막', '청소', '24시', '분실물'];
+  let s = 977;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const img = canvasLayer(n, (g) => {
+    for (let k = 0; k < 26; k++) {
+      const w = n * (0.12 + r() * 0.22), h = n * (0.1 + r() * 0.25);
+      const x = r() * n, y = r() * n * 0.9;
+      const old = r() < 0.45;
+      const paper = old ? ['#c9c3b2', '#bdb7a0', '#d0c9b6'][k % 3] : ['#f3f1ea', '#f5e66a', '#f2c9d6', '#cfe6f5', '#ffffff', '#f7d48a'][k % 6];
+      for (const dx of [-n, 0, n]) {
+        g.save();
+        g.translate(x + dx, y);
+        g.rotate((r() - 0.5) * 0.25);
+        g.fillStyle = paper;
+        // torn bottom edge on the old ones
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(w, 0);
+        const tear = old ? h * (0.3 + r() * 0.5) : h;
+        for (let t = 1; t >= 0; t -= 0.1) g.lineTo(w * t, tear + (old ? (r() - 0.5) * h * 0.25 : 0));
+        g.closePath();
+        g.fill();
+        g.fillStyle = old ? 'rgba(70,60,50,0.55)' : ['#1a1a1a', '#c0182a', '#1f3f9a', '#1a1a1a'][k % 4];
+        g.font = `700 ${Math.max(7, h * 0.18)}px ${FONT}`;
+        g.textBaseline = 'top';
+        g.fillText(words[k % words.length], w * 0.07, h * 0.08, w * 0.86);
+        g.font = `500 ${Math.max(5, h * 0.11)}px ${FONT}`;
+        const tel = `010-${(1000 + Math.floor(r() * 9000)).toString()}-${(1000 + Math.floor(r() * 9000)).toString()}`;
+        if (!old || r() < 0.5) g.fillText(tel, w * 0.07, h * 0.42, w * 0.86);
+        // tear-off strips with the number repeated
+        if (!old && r() < 0.5) {
+          g.strokeStyle = 'rgba(0,0,0,0.35)';
+          for (let t = 0.1; t < 0.95; t += 0.12) {
+            g.beginPath();
+            g.moveTo(w * t, h * 0.68);
+            g.lineTo(w * t, h);
+            g.stroke();
+          }
+        }
+        // tape at the corners
+        g.fillStyle = 'rgba(230,225,200,0.75)';
+        g.fillRect(-3, -2, 10, 5);
+        g.fillRect(w - 7, -2, 10, 5);
+        g.restore();
+      }
+    }
+    // small round and square stickers
+    for (let k = 0; k < 30; k++) {
+      const x = r() * n, y = r() * n, rr = n * (0.012 + r() * 0.025);
+      g.fillStyle = ['#e33', '#fc0', '#fff', '#2a6', '#36c', '#111'][k % 6];
+      if (k % 2) {
+        g.beginPath();
+        g.arc(x, y, rr, 0, Math.PI * 2);
+        g.fill();
+      } else g.fillRect(x, y, rr * 2.4, rr * 1.4);
+    }
+  });
+  for (let i = 0; i < n * n; i++) cut[i] = img[i * 4 + 3] / 255;
+  stamp(px, img);
+  px.each((u, v, i) => {
+    // sun-bleached and grimy
+    px.mul(i, 0.82 + 0.18 * fbm(u, v, 6, 3, 41));
+    px.mix(i, [0.5, 0.47, 0.4], ss(0.55, 0.85, fbm(u, v, 3, 3, 43)) * 0.35);
+    px.r[i] = cut[i] > 0.5 ? 0.85 : 0;
+  });
+};
+
+const band: Painter = (px) => {
+  px.each((u, v, i) => {
+    const d = (u * 4 + v * 2) % 1;
+    px.c.set(d < 0.5 ? hex(0xe0b312) : hex(0x1d1d1b), i * 3);
+    px.r[i] = 0.55;
+  });
+  px.age(1.2, 51);
+  px.spots([0.55, 0.53, 0.5], 0.72, 5, 53, 0.9); // scuffed through to the grey plastic
+};
+
+const steel: Painter = (px) => {
+  px.fill(hex(0x8d9193), 0.5);
+  px.each((u, v, i) => {
+    // zinc spangle
+    px.mul(i, 0.9 + 0.18 * vn(u, v, 40, 61) + 0.06 * vn(u, v, 120, 62));
+  });
+  px.age(0.8, 63);
+  px.spots(hex(0x6b3d1f), 0.74, 6, 65, 0.95);
+  px.runs(hex(0x7a4523), 0.25, 0.55, 67);
+};
+
+const paint: Painter = (px) => {
+  px.fill(hex(0xd9d7d1), 0.55);
+  px.age(0.9, 71);
+  px.spots(hex(0x7a7d80), 0.76, 7, 73, 0.6); // chipped to the primer
+  px.spots(hex(0x6a3a1c), 0.8, 9, 75, 0.95); // and to rust
+  px.runs(hex(0x6e4024), 0.2, 0.45, 77);
+};
+
+const transformer: Painter = (px) => {
+  px.fill(hex(0xbdbfba), 0.5);
+  px.age(0.9, 81);
+  px.runs(hex(0x4f4a44), 0.35, 0.5, 83);
+  const img = canvasLayer(px.n, (g, n) => {
+    // nameplate and a warning label (decal UVs: u around the drum, v up)
+    g.fillStyle = '#e8e6df';
+    g.fillRect(n * 0.42, n * 0.3, n * 0.16, n * 0.18);
+    g.fillStyle = '#333';
+    g.font = `600 ${n * 0.03}px ${FONT}`;
+    g.fillText('22.9kV', n * 0.44, n * 0.36);
+    g.fillText('50kVA', n * 0.44, n * 0.42);
+    g.fillStyle = '#d6b012';
+    g.fillRect(n * 0.43, n * 0.55, n * 0.14, n * 0.08);
+    g.fillStyle = '#b01818';
+    g.font = `800 ${n * 0.045}px ${FONT}`;
+    g.fillText('위험', n * 0.46, n * 0.61);
+    // painted pole number
+    g.fillStyle = '#f0f0ea';
+    g.font = `700 ${n * 0.05}px ${FONT}`;
+    g.fillText('T-' + 17, n * 0.08, n * 0.72);
+  });
+  stamp(px, img, 0.6);
+};
+
+const acFront: Painter = (px) => {
+  px.fill(hex(0xd8d6cf), 0.5);
+  px.age(0.9, 91);
+  const n = px.n;
+  px.each((u, v, i) => {
+    // fan grille on the left, louvres on the right (u across the front, v up)
+    const fx = (u - 0.36) / 0.3, fy = (v - 0.52) / 0.42;
+    const r = Math.hypot(fx * 0.3 / 0.21, fy);
+    if (r < 0.95) {
+      const ring = Math.abs(((r * 8) % 1) - 0.5) < 0.16 ? 1 : 0;
+      const spoke = Math.abs(((Math.atan2(fy, fx) / (Math.PI / 3)) % 1 + 1) % 1 - 0.5) < 0.04 ? 1 : 0;
+      const hole = 1 - Math.max(ring, spoke);
+      px.mix(i, [0.06, 0.06, 0.06], hole * 0.9);
+      if (r < 0.18) px.mix(i, [0.28, 0.28, 0.27], 1);
+      px.r[i] = 0.6;
+    }
+    if (u > 0.72 && u < 0.95 && v > 0.12 && v < 0.88) {
+      if ((v * 40) % 1 < 0.35) px.mix(i, [0.42, 0.42, 0.4], 0.8);
+    }
+    // dark grime along the top edge and rust at the bottom
+    px.mix(i, [0.25, 0.22, 0.18], ss(0.9, 1, v) * 0.5);
+    px.mix(i, hex(0x6a3a1c), ss(0.1, 0, v) * ss(0.5, 0.8, vn(u, v, 20, 93)));
+  });
+  px.runs(hex(0x5a4a3a), 0.4, 0.35, 95);
+  const img = canvasLayer(n, (g) => {
+    g.fillStyle = '#9aa0a4';
+    g.fillRect(n * 0.75, n * 0.06, n * 0.18, n * 0.05);
+  });
+  stamp(px, img);
+};
+
+const sash: Painter = (px) => {
+  px.fill(hex(0xb4b6b6), 0.35);
+  px.each((u, v, i) => px.mul(i, 0.94 + 0.1 * vn(u * 0.1, v, 160, 101)));
+  px.age(0.8, 103);
+  px.runs([0.3, 0.29, 0.27], 0.3, 0.35, 105);
+};
+
+const glass: Painter = (px) => {
+  px.fill([0.05, 0.06, 0.065], 0.06);
+  px.each((u, v, i) => {
+    // curtains, boxes and laundry behind the glass, the film of dust on it
+    const c = fbm(u, v, 3, 3, 111);
+    if (c > 0.58) px.mix(i, c > 0.68 ? [0.42, 0.38, 0.32] : [0.2, 0.22, 0.24], 0.55);
+    px.mix(i, [0.3, 0.3, 0.28], ss(0.5, 0.9, fbm(u, v, 8, 3, 113)) * 0.25);
+    px.r[i] = 0.05 + 0.25 * ss(0.5, 0.9, fbm(u, v, 8, 3, 113));
+  });
+};
+
+const gas: Painter = (px) => {
+  px.fill(hex(0xd8a714), 0.5);
+  px.age(0.9, 121);
+  px.spots(hex(0x8a8c8c), 0.78, 8, 123, 0.6);
+  px.runs([0.32, 0.27, 0.15], 0.35, 0.5, 125);
+};
+
+const meter: Painter = (px) => {
+  px.fill(hex(0xb9bbb8), 0.5);
+  px.age(1, 131);
+  const img = canvasLayer(px.n, (g, n) => {
+    g.fillStyle = '#2a2d2e';
+    g.fillRect(n * 0.18, n * 0.2, n * 0.64, n * 0.28);
+    g.fillStyle = '#e8e8e2';
+    g.font = `700 ${n * 0.13}px monospace`;
+    g.fillText('0' + 4 + '7' + '3' + '1', n * 0.22, n * 0.42);
+    g.fillStyle = '#d4a514';
+    g.fillRect(n * 0.18, n * 0.62, n * 0.64, n * 0.14);
+    g.fillStyle = '#222';
+    g.font = `700 ${n * 0.09}px ${FONT}`;
+    g.fillText('도시가스', n * 0.24, n * 0.73);
+  });
+  stamp(px, img, 0.4);
+  px.runs([0.25, 0.22, 0.18], 0.3, 0.4, 133);
+};
+
+const emeter: Painter = (px) => {
+  px.fill(hex(0xa3a8a8), 0.5);
+  px.age(1, 141);
+  const img = canvasLayer(px.n, (g, n) => {
+    // a window in the door with the meters behind it
+    g.fillStyle = '#1b1e20';
+    g.fillRect(n * 0.08, n * 0.12, n * 0.84, n * 0.46);
+    for (let k = 0; k < 4; k++) {
+      g.fillStyle = '#d8d6cc';
+      g.fillRect(n * (0.12 + k * 0.2), n * 0.18, n * 0.16, n * 0.3);
+      g.fillStyle = '#111';
+      g.fillRect(n * (0.14 + k * 0.2), n * 0.24, n * 0.12, n * 0.06);
+    }
+    g.strokeStyle = '#555';
+    g.lineWidth = n * 0.01;
+    g.strokeRect(n * 0.04, n * 0.06, n * 0.92, n * 0.88);
+    g.fillStyle = '#f2f0e8';
+    g.fillRect(n * 0.3, n * 0.68, n * 0.4, n * 0.1);
+    g.fillStyle = '#c0182a';
+    g.font = `800 ${n * 0.07}px ${FONT}`;
+    g.fillText('전기 계량기', n * 0.32, n * 0.76);
+    g.fillStyle = '#333';
+    g.fillRect(n * 0.84, n * 0.62, n * 0.05, n * 0.12);
+  });
+  stamp(px, img, 0.35);
+  px.runs([0.3, 0.26, 0.2], 0.4, 0.45, 143);
+};
+
+const pvc: Painter = (px) => {
+  px.fill(hex(0xb7b8b4), 0.45);
+  px.age(0.8, 151);
+  px.runs([0.22, 0.2, 0.17], 0.45, 0.55, 153);
+};
+
+const stainless: Painter = (px) => {
+  px.fill(hex(0xb8bcbe), 0.28);
+  px.each((u, v, i) => px.mul(i, 0.9 + 0.14 * vn(u, v * 0.05, 200, 161)));
+  px.each((u, v, i) => {
+    const w = ss(0.55, 0.85, fbm(u, v, 5, 3, 163));
+    px.mix(i, [0.55, 0.53, 0.48], w * 0.4);
+    px.r[i] = 0.28 + w * 0.3;
+  });
+  px.runs([0.45, 0.4, 0.33], 0.35, 0.4, 165);
+};
+
+const frp: Painter = (px) => {
+  px.fill(hex(0xd9d7cf), 0.6);
+  px.age(1, 171);
+  px.each((u, v, i) => {
+    // 1 m panels with flanges and bolts at the seams
+    const eu = Math.min(u, 1 - u), ev = Math.min(v, 1 - v);
+    if (eu < 0.025 || ev < 0.025) px.mul(i, 0.75);
+    const bu = (u * 8) % 1, bv = (v * 8) % 1;
+    if ((eu < 0.025 && Math.abs(bv - 0.5) < 0.12) || (ev < 0.025 && Math.abs(bu - 0.5) < 0.12)) px.mix(i, [0.35, 0.33, 0.3], 0.8);
+    // pillowed panel
+    px.mul(i, 0.92 + 0.1 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI));
+  });
+  px.runs([0.4, 0.36, 0.28], 0.4, 0.4, 173);
+};
+
+const render: Painter = (px) => {
+  px.fill(hex(0xd4d1c8), 0.9);
+  px.each((u, v, i) => px.mul(i, 0.92 + 0.12 * fbm(u, v, 16, 3, 181)));
+  px.age(1.2, 183);
+  px.runs([0.3, 0.28, 0.25], 0.45, 0.5, 185);
+  px.spots([0.55, 0.55, 0.5], 0.8, 6, 187, 0.95); // patched cracks
+};
+
+const door: Painter = (px) => {
+  px.fill(hex(0x8e9890), 0.5);
+  px.age(1, 191);
+  const img = canvasLayer(px.n, (g, n) => {
+    g.strokeStyle = 'rgba(0,0,0,0.45)';
+    g.lineWidth = n * 0.012;
+    g.strokeRect(n * 0.1, n * 0.08, n * 0.8, n * 0.36);
+    g.strokeRect(n * 0.1, n * 0.52, n * 0.8, n * 0.4);
+    g.fillStyle = '#2a2a28';
+    g.fillRect(n * 0.78, n * 0.48, n * 0.08, n * 0.04);
+    g.fillStyle = '#3a3c3c';
+    g.fillRect(n * 0.25, n * 0.84, n * 0.5, n * 0.06);
+  });
+  stamp(px, img);
+  px.runs(hex(0x6a3a1c), 0.3, 0.5, 193);
+  px.spots(hex(0x6a3a1c), 0.8, 8, 195, 0.95);
+};
+
+function awning(c1: number, c2: number, stripe: number, s: number): Painter {
+  return (px) => {
+    px.each((u, v, i) => {
+      const on = stripe > 0 ? (u * stripe) % 1 < 0.5 : false;
+      px.c.set(hex(on ? c2 : c1), i * 3);
+      px.r[i] = 0.85;
+      // weave
+      px.mul(i, 0.95 + 0.06 * ((Math.floor(u * 256) + Math.floor(v * 256)) % 2));
+    });
+    px.age(1.1, s);
+    px.runs([0.2, 0.2, 0.18], 0.5, 0.45, s + 2);
+    px.each((u, v, i) => px.mul(i, 1 - 0.25 * ss(0.6, 0.9, fbm(u, v, 2, 2, s + 5)))); // faded by the sun
+  };
+}
+
+const plastic: Painter = (px) => {
+  px.fill(hex(0xe2e0da), 0.5);
+  px.age(0.8, 201);
+  px.each((u, v, i) => px.mul(i, 0.96 + 0.06 * vn(u, v, 90, 203)));
+};
+
+const crate: Painter = (px) => {
+  px.fill(hex(0xe4e2dc), 0.5);
+  px.age(0.8, 211);
+  px.each((u, v, i) => {
+    // lattice of rounded slots in a frame; the bottom band solid
+    if (u < 0.06 || u > 0.94 || v < 0.16 || v > 0.86) return;
+    const cu = (u - 0.06) / 0.88 * 6, cv = (v - 0.16) / 0.7 * 3;
+    const fu = cu % 1, fv = cv % 1;
+    const hole = Math.abs(fu - 0.5) < 0.36 && Math.abs(fv - 0.5) < 0.32;
+    if (hole) px.r[i] = 0;
+  });
+  const img = canvasLayer(px.n, (g, n) => {
+    g.fillStyle = 'rgba(255,255,255,0.0)';
+    g.font = `800 ${n * 0.06}px ${FONT}`;
+    g.fillStyle = 'rgba(40,40,40,0.35)';
+    g.fillText('공병 반환', n * 0.34, n * 0.95);
+  });
+  stamp(px, img);
+};
+
+const foodbin: Painter = (px) => {
+  px.fill(hex(0xe5e1d6), 0.55);
+  px.age(1.1, 221);
+  const img = canvasLayer(px.n, (g, n) => {
+    g.fillStyle = 'rgba(30,30,30,0.85)';
+    g.font = `800 ${n * 0.13}px ${FONT}`;
+    g.fillText('음식물', n * 0.27, n * 0.42);
+    g.font = `700 ${n * 0.07}px ${FONT}`;
+    g.fillText('전용 수거용기', n * 0.26, n * 0.53);
+    g.fillStyle = 'rgba(255,255,255,0.9)';
+    g.fillRect(n * 0.3, n * 0.62, n * 0.4, n * 0.14);
+    g.fillStyle = '#c0182a';
+    g.font = `700 ${n * 0.05}px ${FONT}`;
+    g.fillText('납부필증', n * 0.37, n * 0.7);
+  });
+  stamp(px, img, 0.5);
+  px.runs([0.3, 0.25, 0.15], 0.5, 0.5, 223);
+};
+
+function clothbin(col: number, s: number): Painter {
+  return (px) => {
+    px.fill(hex(col), 0.55);
+    px.age(1, s);
+    const img = canvasLayer(px.n, (g, n) => {
+      g.fillStyle = '#2b2b2b';
+      g.fillRect(n * 0.2, n * 0.14, n * 0.6, n * 0.14);
+      g.fillStyle = '#f4f2ea';
+      g.font = `800 ${n * 0.1}px ${FONT}`;
+      g.fillText('의류수거함', n * 0.17, n * 0.45);
+      g.font = `600 ${n * 0.045}px ${FONT}`;
+      g.fillText('헌옷 · 신발 · 가방', n * 0.28, n * 0.55);
+      g.fillText('쓰레기를 넣지 마세요', n * 0.25, n * 0.62);
+    });
+    stamp(px, img);
+    px.spots(hex(0x6a3a1c), 0.76, 7, s + 3, 0.95);
+    px.runs(hex(0x5a3a20), 0.35, 0.5, s + 5);
+  };
+}
+
+const rubber: Painter = (px) => {
+  px.fill(hex(0x1d1d1e), 0.85);
+  px.each((u, v, i) => {
+    const t = (u * 24) % 1;
+    if (Math.abs(t - 0.5) < 0.12 && v > 0.2 && v < 0.8) px.mul(i, 0.55);
+    px.mix(i, [0.42, 0.4, 0.36], ss(0.6, 0.9, fbm(u, v, 4, 3, 231)) * 0.35); // dust
+  });
+};
+
+const cone: Painter = (px) => {
+  px.each((u, v, i) => {
+    const white = (v > 0.42 && v < 0.56) || (v > 0.68 && v < 0.77);
+    px.c.set(white ? hex(0xe9e9e4) : hex(0xe0521b), i * 3);
+    px.r[i] = white ? 0.35 : 0.55;
+    if (v < 0.08) px.c.set(hex(0x1e1e1e), i * 3);
+  });
+  px.age(1.2, 241);
+  px.runs([0.25, 0.2, 0.15], 0.45, 0.4, 243);
+};
+
+const styro: Painter = (px) => {
+  px.fill(hex(0xecebe6), 0.95);
+  px.each((u, v, i) => {
+    const b = vn(u, v, 96, 251);
+    px.mul(i, 0.93 + 0.1 * b);
+    px.mix(i, [0.42, 0.36, 0.28], ss(0.55, 0.9, fbm(u, v, 4, 3, 253)) * 0.5 * ss(0.7, 0.2, v)); // soil splashed up the sides
+  });
+};
+
+const soil: Painter = (px) => {
+  px.fill(hex(0x3d2f24), 0.95);
+  px.each((u, v, i) => {
+    px.mul(i, 0.8 + 0.4 * vn(u, v, 64, 261));
+    if (vn(u, v, 48, 263) > 0.8) px.mix(i, [0.55, 0.5, 0.45], 0.6); // perlite and stones
+  });
+};
+
+const leaf: Painter = (px) => {
+  px.fill([0, 0, 0], 0);
+  const img = canvasLayer(px.n, (g, n) => {
+    let s = 4111;
+    const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < 140; k++) {
+      const x = r() * n, y = r() * n, l = n * (0.04 + r() * 0.07), a = r() * Math.PI * 2;
+      const g1 = 90 + Math.floor(r() * 60), g2 = 120 + Math.floor(r() * 70);
+      g.fillStyle = `rgb(${40 + Math.floor(r() * 40)},${g2},${30 + Math.floor(r() * 30)})`;
+      g.beginPath();
+      g.ellipse(x, y, l, l * 0.42, a, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = `rgba(30,${g1},20,0.6)`;
+      g.beginPath();
+      g.moveTo(x - Math.cos(a) * l, y - Math.sin(a) * l);
+      g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+      g.stroke();
+    }
+  });
+  stamp(px, img);
+  for (let i = 0; i < px.n * px.n; i++) px.r[i] = img[i * 4 + 3] > 128 ? 0.7 : 0;
+};
+
+const pot: Painter = (px) => {
+  px.fill(hex(0x9c4f32), 0.85);
+  px.age(1.1, 271);
+  px.each((u, v, i) => px.mix(i, [0.82, 0.8, 0.74], ss(0.62, 0.85, fbm(u, v, 5, 3, 273)) * 0.45 * (1 - v))); // salt bloom
+};
+
+const mirror: Painter = (px) => {
+  px.each((u, v, i) => {
+    const x = u - 0.5, y = v - 0.5, r = Math.hypot(x, y) * 2;
+    if (r > 0.86) {
+      px.c.set(hex(0xe2621c), i * 3); // orange rim
+      px.r[i] = 0.5;
+      return;
+    }
+    // a fisheye of sky, walls and the road
+    const sky = y > 0.05 - 0.15 * x * x ? 1 : 0;
+    const base: [number, number, number] = sky ? [0.62, 0.68, 0.74] : y > -0.18 ? [0.36, 0.34, 0.32] : [0.24, 0.24, 0.25];
+    px.c.set(base, i * 3);
+    px.mix(i, [0.18, 0.17, 0.16], (vn(u, v, 12, 281) > 0.62 && !sky ? 1 : 0) * 0.6);
+    px.mul(i, 1 - 0.35 * r * r);
+    px.r[i] = 0.05 + 0.2 * ss(0.6, 0.9, fbm(u, v, 6, 3, 283));
+  });
+};
+
+const cctvSign: Painter = (px) => {
+  px.fill(hex(0xf0c419), 0.5);
+  px.age(0.8, 291);
+  const img = canvasLayer(px.n, (g, n) => {
+    g.fillStyle = '#1b1b1b';
+    g.font = `800 ${n * 0.2}px ${FONT}`;
+    g.fillText('CCTV', n * 0.2, n * 0.4);
+    g.font = `800 ${n * 0.13}px ${FONT}`;
+    g.fillText('녹화중', n * 0.28, n * 0.62);
+    g.font = `600 ${n * 0.055}px ${FONT}`;
+    g.fillText('범죄예방 방범용', n * 0.24, n * 0.78);
+    g.strokeStyle = '#1b1b1b';
+    g.lineWidth = n * 0.02;
+    g.strokeRect(n * 0.05, n * 0.05, n * 0.9, n * 0.9);
+  });
+  stamp(px, img);
+};
+
+const hydrant: Painter = (px) => {
+  px.fill(hex(0xb81d19), 0.5);
+  px.age(1, 301);
+  px.spots([0.5, 0.48, 0.46], 0.78, 8, 303, 0.7);
+  px.runs([0.25, 0.1, 0.06], 0.3, 0.4, 305);
+  const img = canvasLayer(px.n, (g, n) => {
+    g.fillStyle = '#f0eee6';
+    g.fillRect(0, n * 0.6, n, n * 0.08);
+    g.font = `800 ${n * 0.08}px ${FONT}`;
+    g.fillText('소화전', n * 0.38, n * 0.52);
+  });
+  stamp(px, img);
+};
+
+const tbox: Painter = (px) => {
+  px.fill(hex(0xc9c6bb), 0.55);
+  px.age(1.1, 311);
+  const img = canvasLayer(px.n, (g, n) => {
+    g.fillStyle = '#2d55a0';
+    g.fillRect(n * 0.15, n * 0.12, n * 0.7, n * 0.12);
+    g.fillStyle = '#fff';
+    g.font = `700 ${n * 0.08}px ${FONT}`;
+    g.fillText('통신 단자함', n * 0.2, n * 0.21);
+    g.fillStyle = '#222';
+    g.font = `600 ${n * 0.06}px monospace`;
+    g.fillText('No.' + 2 + '0' + 4, n * 0.3, n * 0.4);
+    // stickers of the companies that use it (generic colours, no names)
+    for (const [x, c] of [[0.2, '#d33'], [0.45, '#2a8'], [0.68, '#e80']] as [number, string][]) {
+      g.fillStyle = c;
+      g.fillRect(n * x, n * 0.6, n * 0.16, n * 0.1);
+    }
+    g.fillStyle = '#333';
+    g.fillRect(n * 0.46, n * 0.78, n * 0.08, n * 0.06);
+  });
+  stamp(px, img);
+  px.runs(hex(0x5a4a3a), 0.4, 0.5, 313);
+};
+
+const cable: Painter = (px) => {
+  px.fill(hex(0x151617), 0.45);
+  px.each((u, v, i) => px.mix(i, [0.4, 0.38, 0.34], ss(0.65, 0.95, fbm(u, v, 4, 3, 321)) * 0.3));
+};
+
+const granite: Painter = (px) => {
+  px.fill(hex(0x8f8d89), 0.6);
+  px.each((u, v, i) => {
+    const s = vn(u, v, 160, 331);
+    if (s > 0.78) px.mul(i, 0.55);
+    else if (s < 0.2) px.mul(i, 1.25);
+    px.mul(i, 0.95 + 0.1 * vn(u, v, 40, 333));
+  });
+  px.age(0.8, 335);
+};
+
+const tile: Painter = (px) => {
+  px.fill(hex(0xc8c2b6), 0.5);
+  px.each((u, v, i) => {
+    const tu = (u * 9) % 1, tv = (v * 18) % 1;
+    if (tu < 0.06 || tv < 0.12) px.mix(i, [0.45, 0.43, 0.4], 0.8);
+    else px.mul(i, 0.92 + 0.12 * lat(Math.floor(u * 9), Math.floor(v * 18), 9, 341));
+  });
+  px.age(1, 343);
+  px.runs([0.3, 0.28, 0.24], 0.4, 0.5, 345);
+};
+
+const PAINTERS: Painter[] = [
+  concrete, flyers, band, steel, paint, transformer, acFront, sash, glass, gas, meter, emeter, pvc, stainless, frp, render, door,
+  // shop awnings in the alleys: maroon, green, grey canvas
+  awning(0x6a2443, 0xe9e4da, 6, 351), awning(0x1f5a3a, 0xece8dc, 6, 361), awning(0x6b6e70, 0xdcd9d0, 4, 371), awning(0x5a2a3c, 0x5a2a3c, 0, 381),
+  plastic, crate, foodbin, clothbin(0x3f7a45, 391), clothbin(0x2e5a8c, 395), clothbin(0x8c3a2a, 399), rubber, cone, styro, soil, leaf, pot, mirror,
+  cctvSign, hydrant, tbox, cable, granite, tile,
+];
+
+/** Milliseconds each layer took to paint (the last bake). */
+export const bakeMs: number[] = [];
+
+/** Paint every layer into one array texture (`size` texels a side). */
+export function bakeKitTexture(size: number): THREE.DataArrayTexture {
+  if (PAINTERS.length !== L.COUNT) throw new Error('kit texture layers out of step');
+  const n = size;
+  curN = n;
+  fields = [];
+  fbms = [];
+  const data = new Uint8Array(n * n * 4 * L.COUNT);
+  PAINTERS.forEach((p, li) => {
+    const t0 = performance.now();
+    const px = new Px(n);
+    p(px);
+    bakeMs[li] = Math.round(performance.now() - t0);
+    const o = li * n * n * 4;
+    for (let i = 0; i < n * n; i++) {
+      data[o + i * 4] = Math.max(0, Math.min(255, px.c[i * 3] * 255));
+      data[o + i * 4 + 1] = Math.max(0, Math.min(255, px.c[i * 3 + 1] * 255));
+      data[o + i * 4 + 2] = Math.max(0, Math.min(255, px.c[i * 3 + 2] * 255));
+      data[o + i * 4 + 3] = Math.max(0, Math.min(255, px.r[i] * 255));
+    }
+  });
+  fields = [];
+  fbms = [];
+  const t = new THREE.DataArrayTexture(data, n, n, L.COUNT);
+  t.format = THREE.RGBAFormat;
+  t.type = THREE.UnsignedByteType;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}

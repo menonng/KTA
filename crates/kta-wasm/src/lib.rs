@@ -260,6 +260,16 @@ impl Game {
         self.w.free_meshes();
     }
 
+    /// Buildings of one streaming cell for the facade kit (see World::facade_cell).
+    pub fn facade_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
+        self.w.facade_cell(cx, cz)
+    }
+
+    /// Make the alley clutter of a quality tier solid (call once, at start).
+    pub fn set_kit_density(&mut self, density: f32) {
+        self.w.set_kit_density(density);
+    }
+
     pub fn building_count(&self) -> u32 {
         self.w.map.buildings.len() as u32
     }

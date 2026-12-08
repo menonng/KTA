@@ -259,6 +259,45 @@ pub const M_SMART_SHELTER: u8 = 17;
 pub const M_STOP_POLE: u8 = 18;
 pub const M_PARASOL: u8 = 19;
 
+/// Alley kit records (web/src/render/kit/alley.ts), carried in the same per-cell instance lists as
+/// the models (ids from 64 up; the client splits them off): model, x, y, z, yaw, then three
+/// parameters. Clutter: variant / count, seed 0..1, density rank 0..1 (a tier draws the ranks
+/// below its density, see `Props::kit_obstacles`).
+/// Concrete utility pole (한전 콘크리트 전주): flags (bits 0-1 transformers, 2 telecom box,
+/// 3 slack coil, 4 security light, 5 the road lies along +across), seed, height.
+pub const K_POLE: u8 = 64;
+/// One wire span between two points with catenary sag: ax, ay, az, bx, (yaw slot) by, bz, sag.
+pub const K_SPAN: u8 = 65;
+/// Traffic mirror (도로반사경) on its own post at an alley corner, facing the junction.
+pub const K_MIRROR: u8 = 66;
+/// Crime-prevention CCTV pole (방범 CCTV) with its yellow sign.
+pub const K_CCTV: u8 = 67;
+/// Above-ground fire hydrant (지상식 소화전).
+pub const K_HYDRANT: u8 = 68;
+/// Food-waste bin (음식물 쓰레기 수거용기, 120 L on wheels).
+pub const K_FOODBIN: u8 = 69;
+/// Stack of plastic beer crates.
+pub const K_CRATES: u8 = 70;
+/// A row of flower pots (화분).
+pub const K_POTS: u8 = 71;
+/// Styrofoam boxes used as vegetable beds (스티로폼 텃밭).
+pub const K_STYRO: u8 = 72;
+/// A bicycle parked against the wall.
+pub const K_BIKE: u8 = 73;
+/// Used-clothing bin (의류수거함).
+pub const K_CLOTHBIN: u8 = 74;
+/// Rooftop stair tower (계단실 / 옥탑): size, height + 10 x colour, depth.
+pub const K_TOWER: u8 = 77;
+/// Rooftop water tank; the yaw slot is the variant (0 stainless, 1 blue, 2 green, 3 ivory FRP,
+/// 4 yellow PE, 5 blue PE, 6 grey PE): radius, height, on a stand (1) or not (0).
+pub const K_TANK: u8 = 78;
+/// Room built on the slab (옥탑방): width, colour index, depth.
+pub const K_ROOFROOM: u8 = 79;
+/// Traffic cone left to keep a parking spot.
+pub const K_CONE: u8 = 75;
+/// Old tyres stacked by the wall (also kept for parking spots).
+pub const K_TYRES: u8 = 76;
+
 /// Tactile paving (점자블록) kinds for `Props::tactile`.
 pub const TACTILE_DOTS: f32 = 0.0;
 pub const TACTILE_LINES: f32 = 1.0;
@@ -325,6 +364,9 @@ pub struct Props {
     /// Solid footprints (corner quads) for the collision grid: parked cars,
     /// street cabinets.
     pub obstacles: Vec<([P2; 4], f32)>,
+    /// Footprints of the alley clutter (K_* records) with their density rank: solid only where a
+    /// quality tier draws them (`kit_density`).
+    pub kit_obstacles: Vec<([P2; 4], f32, f32)>,
     pub wires: Vec<f32>,
     /// Parked vehicles: x, z, yaw, type (see CAR_HALF), paint seed.
     pub parked: Vec<f32>,
@@ -523,12 +565,14 @@ impl Props {
             prim_count: 0,
             insts: HashMap::new(),
             obstacles: Vec::new(),
+            kit_obstacles: Vec::new(),
             parked: Vec::new(),
         };
         p.place_buildings(&mut ctx);
         p.place_streets(&mut ctx);
         p.place_trees(&mut ctx);
         p.place_stops(&mut ctx);
+        p.place_clutter(&mut ctx);
         // Subway entrances: nothing may stand in a stair opening or on its parapets.
         let ents: Vec<(P2, f32)> = m.entrances.iter().map(|e| ([e.x, e.z], e.yaw)).collect();
         // Entrances by 32 m cell (an opening and its pad span less than a cell): each prim only
@@ -559,6 +603,7 @@ impl Props {
                 v.retain(|i| !in_ent([i[1], i[3]], 0.9));
             }
             p.obstacles.retain(|(q, _)| !in_ent([(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5], 0.8));
+            p.kit_obstacles.retain(|(q, _, _)| !in_ent([(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5], 0.8));
             let parked: Vec<f32> = p.parked.chunks(5).filter(|c| !in_ent([c[0], c[1]], 1.6)).flatten().copied().collect();
             p.parked = parked;
         }
@@ -658,9 +703,9 @@ impl Props {
                         break;
                     }
                     if rng.f() < if b.kind == kind::RESIDENTIAL { 0.22 } else { 0.12 } {
-                        let u = rng.range(0.6, len - 0.6);
-                        let p = at(u, 0.21);
-                        self.inst(M_AIRCON, [p[0], f as f32 * 3.3 - 0.08, p[1]], yaw, [1.0, 1.0, 1.0]);
+                        // (The units themselves are the client's facade kit, lined up with the
+                        // painted windows: the draws stay so the props after them do not move.)
+                        let _ = (rng.range(0.6, len - 0.6), f, yaw);
                         ac_left -= 1;
                     }
                 }
@@ -703,8 +748,8 @@ impl Props {
                 let next = b.pts[(k + 1) % n];
                 let o = [(p[0] - prev[0]) + (p[0] - next[0]), (p[1] - prev[1]) + (p[1] - next[1])];
                 let l = (o[0] * o[0] + o[1] * o[1]).sqrt().max(1e-4);
-                let q = [p[0] + o[0] / l * 0.12, p[1] + o[1] / l * 0.12];
-                self.cyl([q[0], 0.0, q[1]], 0.055, h + 0.6, 5, rgb(if rng.f() < 0.5 { 0xcfcfcf } else { 0x6b6b6b }));
+                // Drawn by the client's facade kit (선홈통 with their fittings).
+                let _ = (o, l, rng.f());
             }
 
             // Rooftop clutter (옥상): stair tower (계단실/옥탑) by a corner and a
@@ -719,21 +764,20 @@ impl Props {
                 let e = b.pts[(k0 + 1) % n];
                 let ey = yaw_of([e[1] - v0[1], v0[0] - e[0]]);
                 if crate::geom::point_in_polygon(q, &b.pts) && rng.f() < 0.7 {
-                    let col = rng.pick(&[0xd8d4ca, 0xc9c4b8, 0xb9b2a4, 0xe2ddd2, 0x9aa0a4]);
+                    let col = rng.pick(&[0, 1, 2, 3, 4]);
                     let th = rng.range(2.5, 2.9);
-                    self.bx([q[0], h + th * 0.5, q[1]], ey, [sz, th, sz * rng.range(0.8, 1.1)], rgb(col));
-                    self.bx([q[0], h + th + 0.08, q[1]], ey, [sz + 0.3, 0.16, sz * 1.1 + 0.3], rgb(0x8a8a84));
-                    // Door on one face.
-                    let (sn, cs) = ey.sin_cos();
-                    self.bx([q[0] + sn * (sz * 0.5 + 0.01), h + 1.0, q[1] + cs * (sz * 0.5 + 0.01)], ey, [0.9, 2.0, 0.04], rgb(0x4a5058));
+                    // Drawn by the client's kit (render/kit): size, height + 10 x colour, depth.
+                    let depth = sz * rng.range(0.8, 1.1);
+                    self.inst(K_TOWER, [q[0], h, q[1]], ey, [sz, th + col as f32 * 10.0, depth]);
                 }
                 if rng.f() < 0.5 {
                     let q2 = [c[0] + rng.range(-1.5, 1.5), c[1] + rng.range(-1.5, 1.5)];
                     if crate::geom::point_in_polygon(q2, &b.pts) {
-                        let tank = rng.pick(&[0xc7cbcf, 0xc7cbcf, 0x3a6ea5, 0x2f7d52, 0xd9d2c0]);
+                        // Stainless (twice as likely), blue, green, ivory FRP; on a steel stand.
+                        let tank = rng.pick(&[0, 0, 1, 2, 3]);
                         let r = rng.range(0.6, 0.85);
-                        self.bx([q2[0], h + 0.25, q2[1]], 0.0, [r * 2.2, 0.5, r * 2.2], rgb(0x6b6e70));
-                        self.cyl([q2[0], h + 0.5, q2[1]], r, rng.range(1.4, 1.9), 12, rgb(tank));
+                        let th = rng.range(1.4, 1.9);
+                        self.inst(K_TANK, [q2[0], h, q2[1]], tank as f32, [r, th, 1.0]);
                     }
                 }
             }
@@ -758,12 +802,8 @@ impl Props {
                         let yaw = yaw_of(nrm);
                         let w = (len * 0.7).min(7.0);
                         let mid = [a[0] + d[0] * len * 0.5, a[1] + d[1] * len * 0.5];
-                        let rail = rng.pick(&[0x2b2d30, 0xdedcd6, 0x3d4f5c]);
-                        for f in 1..lv {
-                            let y = f as f32 * 3.3;
-                            self.bx([mid[0] + nrm[0] * 0.55, y - 0.14, mid[1] + nrm[1] * 0.55], yaw, [w, 0.14, 1.1], rgb(0xbdb8ae));
-                            self.bx([mid[0] + nrm[0] * 1.08, y, mid[1] + nrm[1] * 1.08], yaw, [w, 1.0, 0.05], rgb(rail));
-                        }
+                        // Balconies are the client's facade kit (on the window bays of the shader).
+                        let _ = (rng.pick(&[0, 1, 2]), w, mid, yaw);
                     }
                 }
             }
@@ -773,8 +813,10 @@ impl Props {
             if flat && lv <= 8 && rng.f() < 0.55 {
                 let p = [c[0] + rng.range(-2.0, 2.0), c[1] + rng.range(-2.0, 2.0)];
                 if inside(p) {
-                    let col = rng.pick(&[0xd9a81e, 0xd9a81e, 0xe0b632, 0x3a6fb0, 0xd9d9d9, 0x9aa0a6, 0x2f8fbf]);
-                    self.cyl([p[0], h, p[1]], rng.range(0.55, 0.8), 1.35, 8, rgb(col));
+                    // Round plastic tanks straight on the slab: yellow (most), blue, grey, sky blue.
+                    let col = rng.pick(&[4, 4, 4, 5, 6, 6, 5]);
+                    let r = rng.range(0.55, 0.8);
+                    self.inst(K_TANK, [p[0], h, p[1]], col as f32, [r, 1.35, 0.0]);
                 }
             }
             if flat && b.kind != kind::COMMERCIAL && (3..=7).contains(&lv) && area > 90.0 && rng.f() < 0.4 {
@@ -793,9 +835,9 @@ impl Props {
                         inside(w)
                     });
                     if ok {
-                        let col = rng.pick(&[0x6f8fb3, 0xe8e4dc, 0x8fae7d, 0xc96b4b, 0x9db7c9]);
-                        self.bx([p[0], h, p[1]], yaw, [sx, 2.4, sz], rgb(col));
-                        self.bx([p[0], h + 2.4, p[1]], yaw, [sx + 0.3, 0.1, sz + 0.3], rgb(0x6a6d70));
+                        // 옥탑방 (a room built on the slab): width, colour, depth.
+                        let col = rng.pick(&[0, 1, 2, 3, 4]);
+                        self.inst(K_ROOFROOM, [p[0], h, p[1]], yaw, [sx, col as f32, sz]);
                     }
                 }
             }
@@ -1248,12 +1290,30 @@ impl Props {
                                 self.obstacle(cq, yaw, 0.38, 0.19, 1.0);
                             }
                         }
-                        self.cyl([q[0], 0.0, q[1]], 0.15, 10.5, 7, rgb(0x8f8f8a));
+                        // The pole itself (cross-arm, insulators, transformers, telecom boxes) is the
+                        // client's alley kit; what it carries is decided here.
                         let across = [dir[1], -dir[0]];
-                        self.bx([q[0], 9.75, q[1]], yaw_of(across), [0.1, 0.12, 1.7], rgb(0x5b5b58));
+                        let mut pr = Rng::new((q[0] * 7.0) as i32 as u32 ^ ((q[1] * 11.0) as i32 as u32).rotate_left(13));
+                        let mut flags = 0u32;
                         if rng.f() < 0.35 {
-                            self.cyl([q[0] + dir[0] * 0.35, 8.1, q[1] + dir[1] * 0.35], 0.26, 0.85, 7, rgb(0x6d7276));
+                            // Pole transformers (주상변압기): one, a pair or a bank of three.
+                            let r = pr.f();
+                            flags |= if r < 0.62 { 1 } else if r < 0.9 { 2 } else { 3 };
                         }
+                        if pr.f() < 0.45 {
+                            flags |= 4; // telecom terminal box (통신 단자함)
+                        }
+                        if pr.f() < 0.4 {
+                            flags |= 8; // coiled slack cable
+                        }
+                        if placed.len() % 2 == 0 {
+                            flags |= 16;
+                        }
+                        if (p[0] - q[0]) * across[0] + (p[1] - q[1]) * across[1] > 0.0 {
+                            flags |= 32;
+                        }
+                        self.inst(K_POLE, [q[0], 0.0, q[1]], yaw_of(across), [flags as f32, pr.f(), 10.5]);
+                        self.obstacle(q, 0.0, 0.17, 0.17, 10.5);
                         // Security light (보안등) on every other pole: the lamps of the back streets.
                         if placed.len() % 2 == 0 {
                             let iw = [p[0] - q[0], p[1] - q[1]];
@@ -1510,6 +1570,258 @@ impl Props {
         }
     }
 
+    /// Footprint of a piece of alley clutter: solid where the quality tier draws it (rank below
+    /// the tier's density, see `kit_density`).
+    fn kit_obstacle(&mut self, c: P2, yaw: f32, hx: f32, hz: f32, height: f32, rank: f32) {
+        let (sn, cs) = yaw.sin_cos();
+        let ax = [cs, -sn];
+        let az = [sn, cs];
+        let corner = |i: f32, j: f32| [c[0] + ax[0] * hx * i + az[0] * hz * j, c[1] + ax[1] * hx * i + az[1] * hz * j];
+        self.kit_obstacles.push(([corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)], height, rank));
+    }
+
+    /// The solid footprints of the alley clutter a tier draws (rank < density).
+    pub fn kit_density(&self, density: f32) -> Vec<([P2; 4], f32)> {
+        self.kit_obstacles.iter().filter(|o| o.2 < density).map(|o| (o.0, o.1)).collect()
+    }
+
+    /// Alley furniture and clutter (drawn by the client's alley kit, render/kit/alley.ts):
+    /// traffic mirrors and CCTV poles at the corners of alley junctions, fire hydrants on the
+    /// pavements, and along the walls of the alleys what people leave there: pots and styrofoam
+    /// vegetable boxes, bicycles, food-waste bins, crates, cones and tyres keeping a parking spot,
+    /// a used-clothing bin. Off the carriageways and stair openings, clear of parked cars, poles
+    /// and cabinets; housing alleys get the most. Runs after the streets (its own random streams,
+    /// so nothing placed before it moves).
+    fn place_clutter(&mut self, ctx: &mut Ctx) {
+        let m = ctx.m;
+        // What already stands on the ground: centre and radius, on a 4 m grid.
+        let mut taken: HashMap<(i32, i32), Vec<(P2, f32)>> = HashMap::new();
+        let key = |p: P2| ((p[0] / 4.0).floor() as i32, (p[1] / 4.0).floor() as i32);
+        let mark = |t: &mut HashMap<(i32, i32), Vec<(P2, f32)>>, p: P2, r: f32| t.entry(key(p)).or_default().push((p, r));
+        let free = |t: &HashMap<(i32, i32), Vec<(P2, f32)>>, p: P2, r: f32| {
+            let k = key(p);
+            for dx in -2..=2 {
+                for dz in -2..=2 {
+                    if let Some(v) = t.get(&(k.0 + dx, k.1 + dz)) {
+                        if v.iter().any(|(q, rq)| crate::geom::dist2(*q, p) < (r + rq) * (r + rq)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            true
+        };
+        for (q, _) in &self.obstacles {
+            let c = [(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5];
+            let r = crate::geom::dist2(q[0], q[2]).sqrt() * 0.5;
+            if r < 4.0 {
+                mark(&mut taken, c, r);
+            }
+        }
+        let alleyish = |k: u8| matches!(k & !ONEWAY, road::RESIDENTIAL | road::SERVICE | road::FOOTWAY | road::PEDESTRIAN);
+        let major = |k: u8| matches!(k & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK | road::BUS);
+
+        // Junction corners: a convex traffic mirror on most alley junctions, a CCTV pole on some.
+        let mut verts: HashMap<(i32, i32), Vec<(usize, usize)>> = HashMap::new();
+        for (ri, r) in m.roads.iter().enumerate() {
+            for (vi, p) in r.pts.iter().enumerate() {
+                verts.entry(((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32)).or_default().push((ri, vi));
+            }
+        }
+        let mut keys: Vec<(i32, i32)> = verts.keys().copied().collect();
+        keys.sort();
+        for k in keys {
+            let list = &verts[&k];
+            let mut roads: Vec<usize> = list.iter().map(|x| x.0).collect();
+            roads.sort();
+            roads.dedup();
+            if roads.len() < 2 || roads.iter().any(|&r| major(m.roads[r].kind)) || !roads.iter().any(|&r| alleyish(m.roads[r].kind)) {
+                continue;
+            }
+            let jp = [k.0 as f32 * 0.5, k.1 as f32 * 0.5];
+            let mut rng = Rng::new((k.0 as u32).wrapping_mul(73856093) ^ (k.1 as u32).wrapping_mul(19349663));
+            let half = roads.iter().map(|&r| m.roads[r].width * 0.5).fold(1.5f32, f32::max);
+            // Along the first arm and across it.
+            let (ri, vi) = list[0];
+            let r = &m.roads[ri];
+            let nb = if vi + 1 < r.pts.len() { r.pts[vi + 1] } else { r.pts[vi.saturating_sub(1)] };
+            let d = [nb[0] - jp[0], nb[1] - jp[1]];
+            let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
+            if l < 1e-3 {
+                continue;
+            }
+            let a = [d[0] / l, d[1] / l];
+            let b = [a[1], -a[0]];
+            let want = [(K_MIRROR, rng.f() < 0.55), (K_CCTV, rng.f() < 0.2)];
+            let mut corners = [(1.0f32, 1.0f32), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)];
+            let rot = (rng.f() * 4.0) as usize % 4;
+            corners.rotate_left(rot);
+            let mut ci = 0;
+            for (kind, on) in want {
+                if !on {
+                    continue;
+                }
+                while ci < 4 {
+                    let (sa, sb) = corners[ci];
+                    ci += 1;
+                    let o = half + 0.5;
+                    let q = [jp[0] + (a[0] * sa + b[0] * sb) * o, jp[1] + (a[1] * sa + b[1] * sb) * o];
+                    if ctx.in_building(q, 0.25) || ctx.road_near(q, 0.05).is_some() || !free(&taken, q, 0.5) {
+                        continue;
+                    }
+                    let to = [jp[0] - q[0], jp[1] - q[1]];
+                    let yaw = yaw_of(to);
+                    self.inst(kind, [q[0], 0.0, q[1]], yaw, [0.0, rng.f(), 0.0]);
+                    self.kit_obstacle(q, yaw, 0.07, 0.07, 3.0, 0.0);
+                    mark(&mut taken, q, 0.4);
+                    break;
+                }
+            }
+        }
+
+        // Fire hydrants on the pavements of the through streets, one every 150 m or so.
+        for (ri, r) in m.roads.iter().enumerate() {
+            let base = r.kind & !ONEWAY;
+            if !matches!(base, road::SECONDARY | road::TERTIARY | road::RESIDENTIAL) {
+                continue;
+            }
+            let half = r.width * 0.5;
+            let mut rng = Rng::new((ri as u32).wrapping_mul(2654435761) ^ 0x5bd1e995);
+            let mut carry = 40.0 + rng.f() * 80.0;
+            for s in r.pts.windows(2) {
+                let d = [s[1][0] - s[0][0], s[1][1] - s[0][1]];
+                let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+                if len < 1e-3 {
+                    continue;
+                }
+                let dir = [d[0] / len, d[1] / len];
+                let mut t = carry;
+                while t < len {
+                    let p = [s[0][0] + dir[0] * t, s[0][1] + dir[1] * t];
+                    let sd = if rng.f() < 0.5 { 1.0 } else { -1.0 };
+                    let nrm = [dir[1] * sd, -dir[0] * sd];
+                    let off = if base == road::RESIDENTIAL { half + 0.35 } else { half + 0.5 };
+                    let q = [p[0] + nrm[0] * off, p[1] + nrm[1] * off];
+                    if !ctx.in_building(q, 0.4) && free(&taken, q, 0.5) {
+                        let yaw = yaw_of([-nrm[0], -nrm[1]]);
+                        self.inst(K_HYDRANT, [q[0], 0.0, q[1]], yaw, [0.0, rng.f(), 0.0]);
+                        self.kit_obstacle(q, yaw, 0.17, 0.17, 0.9, 0.0);
+                        mark(&mut taken, q, 0.4);
+                    }
+                    t += 130.0 + rng.f() * 60.0;
+                }
+                carry = t - len;
+            }
+        }
+
+        // Against the walls of the alleys.
+        for (bi, b) in m.buildings.iter().enumerate() {
+            let n = b.pts.len();
+            if n < 3 {
+                continue;
+            }
+            let mut rng = Rng::new((b.seed as u32).wrapping_mul(92821) ^ (bi as u32).wrapping_mul(7919) ^ 0x2545f491);
+            let housing = kind::housing(b.kind) || b.kind == kind::OTHER;
+            let density = if housing && !b.shop { 1.0 } else if housing { 0.7 } else if b.shop { 0.55 } else { 0.35 };
+            for e in 0..n {
+                let a = b.pts[e];
+                let c = b.pts[(e + 1) % n];
+                let d = [c[0] - a[0], c[1] - a[1]];
+                let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+                if len < 2.5 {
+                    continue;
+                }
+                let dir = [d[0] / len, d[1] / len];
+                let nrm = [dir[1], -dir[0]];
+                let mid = [a[0] + d[0] * 0.5, a[1] + d[1] * 0.5];
+                let Some((_, rk)) = ctx.road_near([mid[0] + nrm[0] * 2.5, mid[1] + nrm[1] * 2.5], 3.5) else { continue };
+                if !alleyish(rk) || (b.shop && b.street.get(e).copied().unwrap_or(false)) {
+                    continue;
+                }
+                let yaw = yaw_of(nrm);
+                let mut u = 1.0 + rng.f() * 1.2;
+                while u < len - 0.9 {
+                    let at = u;
+                    u += 2.4 + rng.f() * 1.6;
+                    // The first bay of the first wall is where the stair and the door usually are.
+                    if e == 0 && at < 4.4 {
+                        continue;
+                    }
+                    if rng.f() > 0.22 * density {
+                        continue;
+                    }
+                    let w = rng.f() * 100.0;
+                    // (kind, count / variant, half along the wall, half out from it, height)
+                    // Weights after the alley photographs (research/alley_reference.md §7): pots,
+                    // bins, bikes, cones and crates are common; styrofoam planters and tyres were
+                    // not seen, so they stay rare.
+                    let crates = |k: f32| (K_CRATES, k, (k * 0.5).ceil() * 0.25 + 0.05, 0.22, 1.2);
+                    let pick: (u8, f32, f32, f32, f32) = if housing {
+                        if w < 34.0 {
+                            let k = 2.0 + (rng.f() * 5.0).floor();
+                            (K_POTS, k, k * 0.21, 0.24, 0.8)
+                        } else if w < 38.0 {
+                            let k = 1.0 + (rng.f() * 3.0).floor();
+                            (K_STYRO, k, k * 0.31, 0.22, 0.6)
+                        } else if w < 52.0 {
+                            (K_BIKE, (rng.f() * 4.0).floor(), 0.85, 0.3, 1.0)
+                        } else if w < 70.0 {
+                            (K_FOODBIN, (rng.f() * 2.0).floor(), 0.3, 0.33, 1.0)
+                        } else if w < 72.0 {
+                            (K_TYRES, 1.0 + (rng.f() * 4.0).floor(), 0.33, 0.33, 0.8)
+                        } else if w < 82.0 {
+                            (K_CONE, 1.0 + (rng.f() * 2.0).floor(), 0.2, 0.2, 0.75)
+                        } else if w < 90.0 {
+                            crates(2.0 + (rng.f() * 4.0).floor())
+                        } else {
+                            (K_CLOTHBIN, (rng.f() * 3.0).floor(), 0.55, 0.45, 1.8)
+                        }
+                    } else if w < 32.0 {
+                        crates(2.0 + (rng.f() * 5.0).floor())
+                    } else if w < 52.0 {
+                        (K_FOODBIN, (rng.f() * 2.0).floor(), 0.3, 0.33, 1.0)
+                    } else if w < 68.0 {
+                        (K_BIKE, (rng.f() * 4.0).floor(), 0.85, 0.3, 1.0)
+                    } else if w < 80.0 {
+                        (K_CONE, 1.0 + (rng.f() * 2.0).floor(), 0.2, 0.2, 0.75)
+                    } else if w < 95.0 {
+                        let k = 2.0 + (rng.f() * 3.0).floor();
+                        (K_POTS, k, k * 0.21, 0.24, 0.8)
+                    } else if w < 96.0 {
+                        (K_TYRES, 1.0 + (rng.f() * 3.0).floor(), 0.33, 0.33, 0.8)
+                    } else {
+                        (K_CLOTHBIN, (rng.f() * 3.0).floor(), 0.55, 0.45, 1.8)
+                    };
+                    let (kind, var, hx, hz, height) = pick;
+                    let seed = rng.f();
+                    let rank = rng.f();
+                    if at - hx < 0.3 || at + hx > len - 0.3 {
+                        continue;
+                    }
+                    let out = 0.04 + hz;
+                    let q = [a[0] + dir[0] * at + nrm[0] * out, a[1] + dir[1] * at + nrm[1] * out];
+                    let tip = [q[0] + nrm[0] * hz, q[1] + nrm[1] * hz];
+                    if ctx.in_building(q, 0.0) || ctx.in_building(tip, 0.0) {
+                        continue;
+                    }
+                    // Not out in a through street, and not far into an alley's lane.
+                    if let Some((dd, k)) = ctx.road_near(tip, 0.0) {
+                        if major(k) || dd < -0.9 {
+                            continue;
+                        }
+                    }
+                    let r = hx.max(hz) + 0.2;
+                    if !free(&taken, q, r) {
+                        continue;
+                    }
+                    self.inst(kind, [q[0], 0.0, q[1]], yaw, [var, seed, rank]);
+                    self.kit_obstacle(q, yaw, hx, hz, height, rank);
+                    mark(&mut taken, q, r);
+                }
+            }
+        }
+    }
+
     /// Sit ground-level props on the walking surface (raised pavements, ramps, platforms).
     /// Raise what stands on the ground onto the walking surface, a ground cell at a time (the
     /// heights come from a cache of a few cells while booting: one sweep builds each cell once).
@@ -1558,6 +1870,8 @@ impl Props {
     }
 
     fn wire(&mut self, a: [f32; 3], b: [f32; 3], sag: f32, segs: usize) {
+        // The same span for the client's cable tubes near the camera (render/kit/alley.ts).
+        self.inst(K_SPAN, a, b[0], [b[1], b[2], sag]);
         let mut prev = a;
         for i in 1..=segs {
             let t = i as f32 / segs as f32;
