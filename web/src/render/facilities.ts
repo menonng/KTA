@@ -231,6 +231,18 @@ export class Facilities {
     return Math.abs(p[0] - x) + Math.abs(p[1] - z) < 1e-3;
   }
 
+  /** Inside some building's footprint (collision only pushes out near the walls). */
+  private inBuilding(x: number, z: number) {
+    const b = this.buildings;
+    for (let i = 0; i < b.length; ) {
+      const n = b[i++];
+      const i0 = i;
+      i += n * 2;
+      if (n >= 3 && Math.abs(b[i0] - x) < 150 && Math.abs(b[i0 + 1] - z) < 150 && inPoly(x, z, b, i0, n)) return true;
+    }
+    return false;
+  }
+
   private loadRoads(x: number, z: number, r: number) {
     const o = this.game.roads_near(x, z, r);
     this.roads = [];
@@ -611,7 +623,7 @@ export class Facilities {
     if (nx * out[0] + nz * out[1] < 0) (nx = -nx), (nz = -nz);
     for (const [px, pz, sx, sz] of [[best.x0, best.z0, -ex, -ez], [best.x1, best.z1, ex, ez]]) {
       const x = px + sx * 1.9, z = pz + sz * 1.9;
-      if (this.free(x - nx * 0.6, z - nz * 0.6, 0.3)) continue;
+      if (!this.inBuilding(x - nx * 0.6, z - nz * 0.6)) continue;
       const yaw = Math.atan2(nx, nz);
       const h = pt.y0 - 2.6;
       const panel = new THREE.Mesh(metricUV(new THREE.BoxGeometry(2.3, h, 0.14).rotateY(yaw).translate(x + nx * 0.07, 1.4 + h / 2, z + nz * 0.07), 1.4), this.material('granite_tile'));
