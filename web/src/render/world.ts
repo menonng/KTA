@@ -401,7 +401,8 @@ if (fRoof > 0.5) {
   } else {
     // class: 0 green coat, 1 grey coat, 2 off-white coat, 3 red oxide coat, 4 profiled sheet, 5 dark felt, 6 slab
     float cls;
-    if (fZone > 6.5) cls = rs < 0.5 ? 6.0 : rs < 0.75 ? 1.0 : rs < 0.9 ? 0.0 : 2.0;
+    // Campus: the aerial photographs show the green waterproofing coat on most hall roofs.
+    if (fZone > 6.5) cls = rs < 0.68 ? 0.0 : rs < 0.84 ? 1.0 : rs < 0.94 ? 6.0 : 2.0;
     else if (fZone > 5.5) cls = rs < 0.66 ? 0.0 : rs < 0.88 ? 1.0 : 2.0;
     else if (fZone > 2.5 && fZone < 3.5) cls = rs < 0.62 ? 6.0 : rs < 0.8 ? 5.0 : rs < 0.93 ? 2.0 : 0.0;
     else if (fZone > 3.5 && fZone < 4.5) cls = rs < 0.3 ? 4.0 : rs < 0.62 ? 1.0 : rs < 0.82 ? 0.0 : rs < 0.92 ? 5.0 : 3.0;
@@ -464,11 +465,11 @@ if (fRoof > 0.5) {
   else if (fZone < 4.5) { m0 = 0.1; m1 = 0.16; m2 = 0.4; m3 = 0.56; m4 = 0.72; m5 = 0.95; }
   else if (fZone < 5.5) { m0 = 0.25; m1 = 0.35; m2 = 0.5; m3 = 0.62; m4 = 0.7; m5 = 0.82; }
   // Schools: mostly painted render (cream, white, beige) over the concrete frame, some older
-  // red-brick blocks. The campus (as its photographs show): pale tile and light granite
-  // halls with long window bands, exposed concrete, metal panel and glass on the newer
-  // buildings, a few older brick ones.
+  // red-brick blocks. The campus (as its photographs show): mostly old white and grey painted
+  // concrete halls of 4-10 storeys with ribbon windows under slab sunshades; a few granite-clad
+  // (student union), bare concrete, dark metal-panel extensions and a little brick.
   else if (fZone < 6.5) { m0 = 0.24; m1 = 0.3; m2 = 0.93; m3 = 0.95; m4 = 0.96; m5 = 0.99; }
-  else { m0 = 0.1; m1 = 0.2; m2 = 0.3; m3 = 0.62; m4 = 0.66; m5 = 0.8; }
+  else { m0 = 0.03; m1 = 0.08; m2 = 0.76; m3 = 0.84; m4 = 0.85; m5 = 0.95; }
   // The register's own use overrides the district: apartment slabs are painted concrete,
   // office blocks stone and panel, factories and warehouses bare concrete and metal panel.
   if (fKind == 5.0) { m0 = 0.0; m1 = 0.0; m2 = 0.92; m3 = 0.92; m4 = 0.92; m5 = 1.0; }
@@ -483,6 +484,8 @@ if (fRoof > 0.5) {
     tint = pr < 0.4 ? vec3(1.04, 1.03, 1.0) : pr < 0.6 ? vec3(0.78, 0.9, 1.02) : pr < 0.75 ? vec3(1.0, 0.9, 0.78) : pr < 0.88 ? vec3(0.86, 0.86, 0.86) : vec3(0.9, 1.0, 0.86);
     // School paint: ivory, white, warm beige or a pale grey-green.
     if (fZone > 5.5 && fZone < 6.5) tint = pr < 0.38 ? vec3(1.08, 1.04, 0.93) : pr < 0.62 ? vec3(1.1, 1.1, 1.07) : pr < 0.85 ? vec3(1.05, 0.97, 0.86) : vec3(0.96, 1.02, 0.95);
+    // Campus paint: white, light grey, warm off-white, a darker grey.
+    else if (fZone > 6.5) tint = pr < 0.45 ? vec3(1.12, 1.12, 1.1) : pr < 0.7 ? vec3(0.93, 0.94, 0.95) : pr < 0.9 ? vec3(1.07, 1.04, 0.97) : vec3(0.8, 0.81, 0.82);
   }
   else if (r < m3) {
     layer = 3.0; scale = 1.2;
@@ -491,12 +494,14 @@ if (fRoof > 0.5) {
   }
   else if (r < m4) { layer = 4.0; scale = 1.2; }
   else if (r < m5) { layer = 6.0; scale = 3.0; }
-  else { layer = 7.0; scale = 1.8; tint = vec3(1.05); }
+  else { layer = 7.0; scale = 1.8; tint = fZone > 6.5 ? vec3(0.5, 0.52, 0.55) : vec3(1.05); } // campus: dark grey metal panel
   // Hard-used districts are dirtier, office districts kept clean.
   float fKeep = fZone > 3.5 && fZone < 4.5 ? 1.5 : fZone > 2.5 && fZone < 3.5 ? 0.45 : fZone > 5.5 ? 0.7 : 1.0;
   tint *= 0.92 + 0.14 * kH1(fSeed * 6.1);
   vec2 wuv = vec2(fU, fV) / scale + vec2(kH1(fSeed * 8.3), kH1(fSeed * 9.7));
   vec3 wcol = texture(tWallA, vec3(wuv, layer)).rgb * tint;
+  // Campus paint is a cool white or grey, not the warm render of the housing alleys.
+  if (fZone > 6.5 && layer == 2.0) wcol = mix(wcol, vec3(dot(wcol, vec3(0.3, 0.59, 0.11))) * 1.1, 0.8);
   if (fKind == 5.0) {
     // Apartment block paintwork: pale body, a colour band on the top floors and down one end
     // of each face, the way the repaint schemes of the complexes are laid out.
@@ -613,7 +618,8 @@ if (fRoof > 0.5) {
     }
   } else if (fV >= floorH && (((fKind == 2.0 || fKind == 0.0 || fKind == 6.0) && fH > 9.5 && kH1(fSeed * 11.3) < (fKind == 6.0 ? (fH > 24.0 ? 0.9 : 0.55) : fZone > 2.5 && fZone < 3.5 ? 0.72 : fZone > 1.5 && fZone < 2.5 ? 0.4 : fZone > 3.5 ? 0.06 : 0.18))
       // the campus's tall newer halls
-      || (fZone > 6.5 && fH > 22.0 && kH1(fSeed * 11.3) < 0.4))) {
+      // (few: the photographs show glass on only a handful of halls, the tallest among them)
+      || (fZone > 6.5 && fH > 34.0 && kH1(fSeed * 11.3) < 0.3))) {
     // Glass curtain wall on upper floors (2000s-2010s commercial blocks around
     // Hongdae): tinted panels in an aluminium grid, opaque spandrel band at
     // each slab, office floors lit as a whole at night.
@@ -653,7 +659,9 @@ if (fRoof > 0.5) {
     else if (fZone > 3.5 && fZone < 4.5) { winW *= 0.8; winH *= 0.85; }
     // Classrooms: wide windows filling each bay. Campus: big lecture-room and studio glazing.
     else if (fZone > 5.5 && fZone < 6.5) { winW = 0.86; winH = 0.5; }
-    else if (fZone > 6.5) { winW = 0.6 + kH1(fSeed * 4.3) * 0.3; winH = 0.52 + kH1(fSeed * 5.9) * 0.14; }
+    // Campus painted halls: continuous ribbon windows (bays meet at a thin mullion); brick halls
+    // keep punched openings.
+    else if (fZone > 6.5) { winW = fBrick > 0.5 ? 0.6 + kH1(fSeed * 4.3) * 0.2 : 0.97; winH = 0.44 + kH1(fSeed * 5.9) * 0.1; }
     // Apartments: the glazed balcony runs nearly the width of every bay. Factories: few, small.
     if (fKind == 5.0) { winW = 0.86; winH = 0.56; }
     else if (fKind == 7.0) { winW = 0.34; winH = 0.3; }
@@ -761,6 +769,19 @@ if (fRoof > 0.5) {
       fEmis *= 1.0 - mm;
     }
     fCol = mix(fCol, (fZone > 2.5 && fZone < 3.5) ? vec3(0.2, 0.21, 0.22) : vec3(0.78, 0.79, 0.8), frameW);
+    if (fZone > 6.5 && fBrick < 0.5) {
+      // Campus halls: a projecting concrete slab sunshade over every window band. Its lit
+      // edge runs along the wall over the glass, its shadow falls across the top of the glass.
+      float fy = fract(gp.y);
+      float top = 0.3 + winH;
+      float lip = kPulse(fy, top, top + 0.07, gw.y) * step(0.9, fH - fV);
+      float lipSh = kPulse(fy, top + 0.07, top + 0.1, gw.y) * step(0.9, fH - fV) * (1.0 - farF);
+      float shade = kPulse(fy, 0.3 + winH * 0.6, top, gw.y) * cov;
+      fCol = mix(fCol, vec3(0.84, 0.84, 0.82) * (0.92 + 0.12 * kN(vec2(fU * 0.8, fV * 2.0) + fSeed)), lip);
+      fCol *= (1.0 - 0.3 * lipSh) * (1.0 - 0.35 * shade);
+      fEmis *= 1.0 - 0.45 * shade;
+      fNt = normalize(mix(fNt, vec3(0.0, 0.85, 0.53), lip * (1.0 - farF)));
+    }
   }
   if (fH - fV < 0.32) fCol *= 0.82;
   fCol *= 1.0 - 0.18 * uWet;
