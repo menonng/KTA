@@ -324,7 +324,7 @@ def main():
         line, name = k
         pdepth, pfloor = depths.get(k) or rail[k]
         if pdepth < 7.0:
-            continue  # at grade, elevated or barely below the street: no route (the core's own rule)
+            continue  # at grade, elevated or barely below the street: no route (subway.rs: a placeholder box under ABOVE_GRADE_BELOW, else its fallback rule)
         if k in ov:
             lv, tr, src, conf = ov[k]
             fb = None
