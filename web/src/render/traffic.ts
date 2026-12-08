@@ -110,6 +110,8 @@ export interface CarInst {
   under?: boolean;
   /** Crush per face and dent centres (render/damage.ts). */
   dmg?: Float32Array;
+  /** No one inside any more (burnt out, abandoned): no occupants drawn. */
+  empty?: boolean;
 }
 
 /** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
@@ -171,7 +173,7 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
   for (const c of cars) {
     if (Math.abs(c.x - cx) > RIDER_RANGE || Math.abs(c.z - cz) > RIDER_RANGE) continue;
     if (Math.hypot(c.x - cx, c.z - cz) > RIDER_RANGE) continue;
-    if (c.player || c.crew) continue;
+    if (c.player || c.crew || c.empty) continue;
     const seed = (c.seed ??= Math.random());
     const st = SEATS[c.t];
     put(c, st.d[0], st.d[1], st.d[2], seed, c.t >= T.scooter ? RIDER_RIDE : RIDER_DRIVE);

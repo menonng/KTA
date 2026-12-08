@@ -1,7 +1,8 @@
 // Explosions: a fireball of additive billboards that swells and burns out in under a second,
 // black smoke rolling up for several seconds, debris thrown out and falling back, and a scorch
-// mark left on the ground. No dynamic light (adding one would recompile every material at the
-// first blast); the fireball's brightness reaches the bloom instead. Also draws the C4 charges
+// mark left on the ground (it weathers away over a couple of minutes; the debris goes too). No
+// dynamic light (adding one would recompile every material at the first blast); the fireball's
+// brightness reaches the bloom instead. Also draws the C4 charges
 // waiting for the detonator, their LEDs blinking.
 import * as THREE from 'three';
 import { weaponModel } from './handgun';
@@ -98,13 +99,21 @@ export class Blasts {
       this.group.add(m);
       this.bits.push({ m, v: new THREE.Vector3(Math.cos(a) * sp, 5 + Math.random() * 9, Math.sin(a) * sp), w: new THREE.Vector3(Math.random() * 12, Math.random() * 12, Math.random() * 12), t: 0, floor: y + 0.03 });
     }
-    const sc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.scorchM);
+    // Its own material: each mark fades on its own clock.
+    const sc = new THREE.Mesh(this.scorchGeo, this.scorchM.clone());
     sc.rotation.set(-Math.PI / 2, 0, Math.random() * 6.28);
     sc.scale.setScalar(4.5 * k);
     sc.position.set(x, y + 0.02, z);
     this.group.add(sc);
     this.scorch.push({ m: sc, t: 0 });
-    if (this.scorch.length > 12) this.group.remove(this.scorch.shift()!.m);
+    if (this.scorch.length > 12) this.dropScorch(this.scorch.shift()!);
+  }
+
+  private scorchGeo = new THREE.PlaneGeometry(1, 1);
+
+  private dropScorch(s: { m: THREE.Mesh; t: number }) {
+    this.group.remove(s.m);
+    (s.m.material as THREE.Material).dispose();
   }
 
   /** One puff from a damaged engine: 0 grey smoke, 1 black smoke, 2 flames (with smoke above). */
@@ -175,11 +184,23 @@ export class Blasts {
           b.v.set(b.v.x * 0.3, Math.abs(b.v.y) > 3 ? -b.v.y * 0.25 : 0, b.v.z * 0.3);
         }
       }
-      if (b.t > 25) {
+      // Debris lies about for a while, then sinks out of sight and is gone.
+      if (b.t > 40) b.m.position.y -= dt * 0.04;
+      if (b.t > 45) {
         this.group.remove(b.m);
         this.bits.splice(i, 1);
       }
     }
-    for (const s of this.scorch) s.t += dt;
+    // Scorch marks: dark for a minute, then weathering away over the next.
+    for (let i = this.scorch.length - 1; i >= 0; i--) {
+      const s = this.scorch[i];
+      s.t += dt;
+      const m = s.m.material as THREE.MeshBasicMaterial;
+      m.opacity = 1 - Math.min(1, Math.max(0, (s.t - 60) / 70));
+      if (s.t > 130) {
+        this.dropScorch(s);
+        this.scorch.splice(i, 1);
+      }
+    }
   }
 }
