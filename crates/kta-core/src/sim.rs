@@ -1,6 +1,7 @@
 //! Simulation: player movement with building collision, and pedestrians.
 //! Uses a uniform grid of wall segments; no physics engine is needed yet.
 
+use crate::cellgrid::CellGrid;
 use crate::data::{road, MapData};
 use crate::geom::{closest_on_segment, P2};
 use std::collections::HashMap;
@@ -8,9 +9,11 @@ use std::collections::HashMap;
 pub struct SegGrid {
     pub min: P2,
     pub cell: f32,
+    /// Extent of the grid in cells (the walls' bounding box).
     pub w: usize,
     pub h: usize,
-    pub cells: Vec<Vec<u32>>,
+    /// Segment ids per cell, stored sparsely (empty blocks of the box hold nothing).
+    pub cells: CellGrid,
     pub segs: Vec<[P2; 2]>,
     /// Wall height per segment (for the camera ray test).
     pub heights: Vec<f32>,
@@ -31,21 +34,28 @@ impl SegGrid {
             mn = [0.0, 0.0];
             mx = [1.0, 1.0];
         }
+        SegGrid::index(mn, mx, cell, segs.to_vec(), heights.to_vec())
+    }
+
+    /// Bin the segments into cells over [mn, mx].
+    fn index(mn: P2, mx: P2, cell: f32, segs: Vec<[P2; 2]>, heights: Vec<f32>) -> SegGrid {
         let w = (((mx[0] - mn[0]) / cell).ceil() as usize).max(1) + 1;
         let h = (((mx[1] - mn[1]) / cell).ceil() as usize).max(1) + 1;
-        let mut cells = vec![Vec::new(); w * h];
-        for (i, s) in segs.iter().enumerate() {
-            let x0 = ((s[0][0].min(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
-            let x1 = ((s[0][0].max(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
-            let z0 = ((s[0][1].min(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
-            let z1 = ((s[0][1].max(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
-            for z in z0..=z1.min(h - 1) {
-                for x in x0..=x1.min(w - 1) {
-                    cells[z * w + x].push(i as u32);
-                }
+        let cells = CellGrid::build(w, h, &|f| {
+            for (i, s) in segs.iter().enumerate() {
+                let x0 = ((s[0][0].min(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
+                let x1 = ((s[0][0].max(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
+                let z0 = ((s[0][1].min(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
+                let z1 = ((s[0][1].max(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
+                f([x0, x1, z0, z1], i as u32);
             }
-        }
-        SegGrid { min: mn, cell, w, h, cells, segs: segs.to_vec(), heights: heights.to_vec() }
+        });
+        SegGrid { min: mn, cell, w, h, cells, segs, heights }
+    }
+
+    /// Approximate bytes held.
+    pub fn bytes(&self) -> usize {
+        self.cells.bytes() + self.segs.len() * 16 + self.heights.len() * 4
     }
 
     pub fn new(m: &MapData, cell: f32) -> SegGrid {
@@ -99,21 +109,7 @@ impl SegGrid {
             mn = [0.0, 0.0];
             mx = [1.0, 1.0];
         }
-        let w = (((mx[0] - mn[0]) / cell).ceil() as usize).max(1) + 1;
-        let h = (((mx[1] - mn[1]) / cell).ceil() as usize).max(1) + 1;
-        let mut cells = vec![Vec::new(); w * h];
-        for (i, s) in segs.iter().enumerate() {
-            let x0 = ((s[0][0].min(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
-            let x1 = ((s[0][0].max(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
-            let z0 = ((s[0][1].min(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
-            let z1 = ((s[0][1].max(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
-            for z in z0..=z1.min(h - 1) {
-                for x in x0..=x1.min(w - 1) {
-                    cells[z * w + x].push(i as u32);
-                }
-            }
-        }
-        SegGrid { min: mn, cell, w, h, cells, segs, heights }
+        SegGrid::index(mn, mx, cell, segs, heights)
     }
 
     /// First wall hit along the 3D segment a -> b (x, y, z), as a fraction of
@@ -129,7 +125,7 @@ impl SegGrid {
         let mut best = 1.0f32;
         for z in cz0..=cz1 {
             for x in cx0..=cx1 {
-                for &si in &self.cells[z as usize * self.w + x as usize] {
+                for &si in self.cells.get(x, z) {
                     let s = self.segs[si as usize];
                     let e = [s[1][0] - s[0][0], s[1][1] - s[0][1]];
                     let den = d[0] * e[1] - d[1] * e[0];
@@ -171,7 +167,7 @@ impl SegGrid {
                     if x < 0 || z < 0 || x >= self.w as i64 || z >= self.h as i64 {
                         continue;
                     }
-                    for &si in &self.cells[z as usize * self.w + x as usize] {
+                    for &si in self.cells.get(x, z) {
                         if self.heights.get(si as usize).is_some_and(|&h| h <= clear) {
                             continue;
                         }

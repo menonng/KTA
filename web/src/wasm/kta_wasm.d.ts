@@ -18,7 +18,7 @@ export class Game {
      */
     add_under_boxes(b: Float32Array | number[]): void;
     /**
-     * Build one prop cell into the reused scratch mesh.
+     * Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
      * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
      */
     build_prop_cell(cx: number, cz: number): Uint32Array;
@@ -142,9 +142,12 @@ export class Game {
      */
     prop_cell_instances(cx: number, cz: number): Float32Array;
     /**
-     * Prop cells: flattened (cx, cz, primitive count). Cell size is 128 m.
+     * Prop cells that may hold something: flattened (cx, cz, 0). Cell size is 128 m.
      */
     prop_cells(): Int32Array;
+    /**
+     * Primitives in the prop cells built so far.
+     */
     prop_count(): number;
     /**
      * The game has set itself up: walking-surface cells far from the player may be dropped.
@@ -245,6 +248,12 @@ export class Game {
      */
     tactile(): Float32Array;
     /**
+     * Overhead wire spans, handed over once (the core keeps none afterwards): ax, ay, az, bx,
+     * by, bz, sag, segments per span; the client draws each as `segments` straight pieces
+     * sagging by `sag` at mid-span.
+     */
+    take_wire_spans(): Float32Array;
+    /**
      * Ceiling height above the player while underground (camera clamp).
      */
     under_ceiling(x: number, z: number, y: number): number;
@@ -266,10 +275,6 @@ export class Game {
      * Player vehicle against the station: [x, z, y, underground] (see World::vehicle_under).
      */
     vehicle_under(px: number, pz: number, x: number, z: number, y: number, r: number): Float32Array;
-    /**
-     * Wire line segments: x0, y0, z0, x1, y1, z1, ...
-     */
-    wires(): Float32Array;
 }
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -345,13 +350,13 @@ export interface InitOutput {
     readonly game_stream_stats: (a: number) => [number, number];
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
+    readonly game_take_wire_spans: (a: number) => [number, number];
     readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_features: (a: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
     readonly game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
-    readonly game_wires: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

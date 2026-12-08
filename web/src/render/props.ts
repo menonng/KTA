@@ -136,9 +136,35 @@ export class PropStreamer {
   }
 }
 
+/**
+ * Wire spans (ax, ay, az, bx, by, bz, sag, pieces per span) as line segments: each span sags by
+ * `sag` at mid-span (parabola), drawn as `pieces` straight pieces (Props::wire_segments in the core).
+ */
+function wireSegments(spans: Float32Array): Float32Array {
+  let n = 0;
+  for (let i = 7; i < spans.length; i += 8) n += spans[i];
+  const out = new Float32Array(n * 6);
+  let o = 0;
+  for (let i = 0; i + 7 < spans.length; i += 8) {
+    const ax = spans[i], ay = spans[i + 1], az = spans[i + 2];
+    const bx = spans[i + 3], by = spans[i + 4], bz = spans[i + 5];
+    const sag = spans[i + 6], k = spans[i + 7];
+    let px = ax, py = ay, pz = az;
+    for (let j = 1; j <= k; j++) {
+      const t = j / k;
+      const x = ax + (bx - ax) * t, y = ay + (by - ay) * t - sag * 4 * t * (1 - t), z = az + (bz - az) * t;
+      out[o++] = px; out[o++] = py; out[o++] = pz;
+      out[o++] = x; out[o++] = y; out[o++] = z;
+      px = x; py = y; pz = z;
+    }
+  }
+  return out;
+}
+
 export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { value: number }) {
-  // Overhead wires: one draw call.
-  const w = game.wires();
+  // Overhead wires: one draw call. The core hands the spans over once (it keeps none) and each
+  // span becomes its catenary of straight pieces here, outside the WASM memory.
+  const w = wireSegments(game.take_wire_spans());
   const wg = new THREE.BufferGeometry();
   wg.setAttribute('position', new THREE.BufferAttribute(w, 3));
   wg.computeBoundingSphere();

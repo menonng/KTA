@@ -415,26 +415,27 @@ impl Game {
         self.w.crowd.len() as u32
     }
 
-    /// Prop cells: flattened (cx, cz, primitive count). Cell size is 128 m.
+    /// Prop cells that may hold something: flattened (cx, cz, 0). Cell size is 128 m.
     pub fn prop_cells(&self) -> Vec<i32> {
         self.w.props.cell_list()
     }
 
+    /// Primitives in the prop cells built so far.
     pub fn prop_count(&self) -> u32 {
         self.w.props.prim_count as u32
     }
 
-    /// Build one prop cell into the reused scratch mesh.
+    /// Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
     /// Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
     pub fn build_prop_cell(&mut self, cx: i32, cz: i32) -> Vec<u32> {
-        self.w.props.build_cell(cx, cz);
+        self.w.build_prop_cell(cx, cz);
         let m = &self.w.props.scratch;
         vec![ptr(&m.pos), m.pos.len() as u32, ptr(&m.nrm), m.nrm.len() as u32, ptr(&m.col), m.col.len() as u32, ptr(&m.idx), m.idx.len() as u32]
     }
 
     /// Model instances of one prop cell: model, x, y, z, yaw, sx, sy, sz per instance.
-    pub fn prop_cell_instances(&self, cx: i32, cz: i32) -> Vec<f32> {
-        self.w.props.cell_instances(cx, cz)
+    pub fn prop_cell_instances(&mut self, cx: i32, cz: i32) -> Vec<f32> {
+        self.w.prop_cell_instances(cx, cz)
     }
 
     /// Parked vehicles: x, z, yaw, type, paint seed per car.
@@ -442,9 +443,11 @@ impl Game {
         self.w.props.parked.clone()
     }
 
-    /// Wire line segments: x0, y0, z0, x1, y1, z1, ...
-    pub fn wires(&self) -> Vec<f32> {
-        self.w.props.wires.clone()
+    /// Overhead wire spans, handed over once (the core keeps none afterwards): ax, ay, az, bx,
+    /// by, bz, sag, segments per span; the client draws each as `segments` straight pieces
+    /// sagging by `sag` at mid-span.
+    pub fn take_wire_spans(&mut self) -> Vec<f32> {
+        self.w.props.take_wire_spans()
     }
 
     /// Crosswalks: x, z, yaw, width, length.
