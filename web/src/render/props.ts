@@ -12,6 +12,18 @@ import { ModelLayer } from './models';
 
 const CELL = 128;
 
+/**
+ * Near end of the overhead lines (start, end of the fade in metres from the camera): inside it
+ * the kit's cable tubes hang instead (render/kit/wires.ts). (0, 0): lines everywhere.
+ */
+export const WIRE_NEAR = { value: new THREE.Vector2(0, 0) };
+
+/** Receiver of the kit records (core model ids 64 and up) of the prop cells. */
+export interface KitSink {
+  load(key: string, recs: Float32Array): void;
+  drop(key: string): void;
+}
+
 function disposeArray(this: THREE.BufferAttribute) {
   (this as unknown as { array: unknown }).array = null;
 }
@@ -20,6 +32,7 @@ export class PropStreamer {
   private available = new Map<string, [number, number]>();
   private loaded = new Map<string, { mesh: THREE.Mesh | null; bytes: number }>();
   models: ModelLayer | null = null;
+  kit: KitSink | null = null;
   private material: THREE.MeshStandardMaterial;
   private timer = 0;
   bytes = 0;
@@ -68,6 +81,7 @@ export class PropStreamer {
           v.mesh.geometry.dispose();
         }
         this.models?.remove('cell:' + key);
+        this.kit?.drop(key);
         this.bytes -= v.bytes;
         this.loaded.delete(key);
       }
@@ -76,7 +90,22 @@ export class PropStreamer {
 
   private load(key: string) {
     const [cx, cz] = this.available.get(key)!;
-    this.models?.set('cell:' + key, ModelLayer.fromFlat(this.game.prop_cell_instances(cx, cz)));
+    const flat = this.game.prop_cell_instances(cx, cz);
+    // kit records (ids 64 and up) go to the kitbash layer, the rest are models
+    let nk = 0;
+    for (let i = 0; i + 7 < flat.length; i += 8) if (flat[i] >= 64) nk++;
+    if (nk) {
+      const kit = new Float32Array(nk * 8), rest = new Float32Array(flat.length - nk * 8);
+      let a = 0, b = 0;
+      for (let i = 0; i + 7 < flat.length; i += 8) {
+        if (flat[i] >= 64) kit.set(flat.subarray(i, i + 8), (a++) * 8);
+        else rest.set(flat.subarray(i, i + 8), (b++) * 8);
+      }
+      this.models?.set('cell:' + key, ModelLayer.fromFlat(rest));
+      this.kit?.load(key, kit);
+    } else {
+      this.models?.set('cell:' + key, ModelLayer.fromFlat(flat));
+    }
     const d = this.game.build_prop_cell(cx, cz);
     if (d[1] === 0) {
       this.loaded.set(key, { mesh: null, bytes: 0 });
@@ -120,9 +149,14 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   // cable that thick really has (about 1000 px tall view assumed), never below a faint trace.
   const wireMat = new THREE.LineBasicMaterial({ color: 0x1b1d20, transparent: true });
   wireMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWireNear = WIRE_NEAR;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vCover;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvCover = clamp(0.025 * projectionMatrix[1][1] * 500.0 / max(-mvPosition.z, 0.1), 0.2, 1.0);');
+      .replace('#include <common>', '#include <common>\nvarying float vCover;\nuniform vec2 uWireNear;')
+      .replace(
+        '#include <project_vertex>',
+        // (near the camera the kit's tubes hang instead: hand over across the fade band)
+        '#include <project_vertex>\nvCover = clamp(0.025 * projectionMatrix[1][1] * 500.0 / max(-mvPosition.z, 0.1), 0.2, 1.0);\nif (uWireNear.y > 0.0) vCover *= smoothstep(uWireNear.x, uWireNear.y, length(mvPosition.xyz));',
+      );
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vCover;')
       .replace('#include <opaque_fragment>', 'diffuseColor.a *= vCover;\n#include <opaque_fragment>');

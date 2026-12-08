@@ -652,6 +652,9 @@ if (fRoof > 0.5) {
     fNt = vec3(0.0, 0.0, 1.0);
     fEmis = (inside * level * mix(tintG, vec3(0.5) + tintG * 0.9, uNight) * (1.0 - fr3) + skyRefl * tintG * fr3 * 1.6) * glassC + skyRefl * tintG * fr3 * 1.2 * span;
   } else if (fV >= floorH) {
+    // Inside the kitbash ring real surrounds, sills, bars and outdoor units stand on the wall
+    // (render/kit/facade.ts): fade the painted ones out under them.
+    float kitK = uKitRing.y > 0.0 ? 1.0 - smoothstep(uKitRing.x, uKitRing.y, distance(vWP, cameraPosition)) : 0.0;
     float winW = 0.40 + kH1(fSeed * 4.3) * 0.32;
     float winH = 0.42 + kH1(fSeed * 5.9) * 0.2;
     // Shopping streets and offices: wide bands of glazing. Workshops: small windows.
@@ -696,8 +699,8 @@ if (fRoof > 0.5) {
       float wash = sx * smoothstep(0.3, 0.02, fy) * step(fy, 0.3) * smoothstep(0.35, 0.8, st) * (1.0 - cov) * (1.0 - farF);
       fCol *= 1.0 - 0.22 * wash;
       // Sill nose: a lit lip just under the opening and its shadow on the wall below.
-      float sill = sx * kPulse(fy, 0.27, 0.3, gw.y) * (1.0 - farF);
-      float sillSh = sx * kPulse(fy, 0.2, 0.27, gw.y) * (1.0 - farF);
+      float sill = sx * kPulse(fy, 0.27, 0.3, gw.y) * (1.0 - farF) * (1.0 - kitK);
+      float sillSh = sx * kPulse(fy, 0.2, 0.27, gw.y) * (1.0 - farF) * (1.0 - kitK);
       fCol = mix(fCol, fCol * 1.18, sill) * (1.0 - 0.3 * sillSh);
     }
     // Brick fronts: a stone lintel over and a sill under every opening. Housing: the outdoor
@@ -705,12 +708,12 @@ if (fRoof > 0.5) {
     {
       float fy = fract(gp.y);
       float sxw = kPulse(gp.x, 0.5 - winW * 0.56, 0.5 + winW * 0.56, gw.x) * step(0.9, fH - fV);
-      float stone = sxw * (kPulse(fy, 0.3 + winH, 0.3 + winH + 0.055, gw.y) + kPulse(fy, 0.245, 0.3, gw.y)) * fBrick * (1.0 - farF);
+      float stone = sxw * (kPulse(fy, 0.3 + winH, 0.3 + winH + 0.055, gw.y) + kPulse(fy, 0.245, 0.3, gw.y)) * fBrick * (1.0 - farF) * (1.0 - kitK);
       fCol = mix(fCol, vec3(0.4, 0.39, 0.37) * (0.85 + 0.2 * kN(vec2(fU * 3.0, fV * 3.0))), stone * (1.0 - cov));
       float acS = kH2(floor(gp) + fSeed * 0.71);
-      if (fZone < 1.5 && acS < 0.14 && stairB < 0.5) {
+      if (fZone < 1.5 && acS < 0.14 && stairB < 0.5 && kitK < 0.999) {
         vec2 ap = vec2((fract(gp.x) - 0.5) * colW + (acS - 0.1) * 3.0, fy * floorH - 0.28);
-        float box = kPulse(ap.x, -0.4, 0.4, 0.01) * kPulse(ap.y, 0.0, 0.56, 0.01) * (1.0 - farF) * step(0.9, fH - fV);
+        float box = kPulse(ap.x, -0.4, 0.4, 0.01) * kPulse(ap.y, 0.0, 0.56, 0.01) * (1.0 - farF) * step(0.9, fH - fV) * (1.0 - kitK);
         if (box > 0.001) {
           float fan = 1.0 - smoothstep(0.19, 0.21, length(ap - vec2(-0.1, 0.28)));
           float grille = 0.75 + 0.25 * kPulse(ap.y / 0.035, 0.5, 1.0, gw.y * floorH / 0.035);
@@ -756,7 +759,7 @@ if (fRoof > 0.5) {
       // Security bars (방범창) on low floors of houses and villas.
       if ((fKind == 1.0 || fKind == 0.0) && fZone < 1.5 && floor(gp.y) <= 2.0 && kH1(fSeed * 3.3) < 0.6) {
         float bx = fU / 0.13;
-        float bars = kPulse(bx, 0.0, 0.2, fwidth(bx)) * (1.0 - farF) * glassA;
+        float bars = kPulse(bx, 0.0, 0.2, fwidth(bx)) * (1.0 - farF) * glassA * (1.0 - kitK);
         fCol = mix(fCol, vec3(0.72, 0.72, 0.7), bars);
         fEmis *= 1.0 - bars;
       }
@@ -1130,6 +1133,9 @@ export function setShopPlans(shops: { x: number; z: number; yaw: number; w: numb
   SHOP_PLANS.rect.value.set(x0, z0, cell, n);
 }
 
+/** Fade band (start, end in metres from the camera) of the façade kit ring; (0, 0) when off. */
+export const KIT_RING = { value: new THREE.Vector2(0, 0) };
+
 export function createBuildingMaterial(night: { value: number }, tex: TextureSet, sky: SkyUniforms) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.0 });
   m.onBeforeCompile = (s) => {
@@ -1142,20 +1148,21 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.uniforms.uHorizon = sky.uHorizon;
     s.uniforms.uWet = SURFACE.uWet;
     s.uniforms.uSnow = SURFACE.uSnow;
+    s.uniforms.uKitRing = KIT_RING;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aFacade;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade.xy;\nvFacadeId = aFacade.zw;\nvWP = (modelMatrix * vec4(position, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * normal);');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\n${HASH}\n${INTERIOR}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\n${HASH}\n${INTERIOR}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FACADE_NORMAL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-13-q' + Q.shader;
+  m.customProgramCacheKey = () => 'kta-facade-tex-14-q' + Q.shader;
   return m;
 }
 

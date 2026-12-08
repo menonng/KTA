@@ -204,6 +204,18 @@ export class Game {
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }
+    /**
+     * Buildings of one streaming cell for the facade kit (see World::facade_cell).
+     * @param {number} cx
+     * @param {number} cz
+     * @returns {Float32Array}
+     */
+    facade_cell(cx, cz) {
+        const ret = wasm.game_facade_cell(this.__wbg_ptr, cx, cz);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
     free_meshes() {
         wasm.game_free_meshes(this.__wbg_ptr);
     }
@@ -489,6 +501,13 @@ export class Game {
      */
     set_driving(on) {
         wasm.game_set_driving(this.__wbg_ptr, on);
+    }
+    /**
+     * Make the alley clutter of a quality tier solid (call once, at start).
+     * @param {number} density
+     */
+    set_kit_density(density) {
+        wasm.game_set_kit_density(this.__wbg_ptr, density);
     }
     /**
      * Moving vehicles for player collision: x, z, yaw, half width, half length per car.

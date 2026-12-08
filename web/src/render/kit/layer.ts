@@ -1,0 +1,338 @@
+// Instanced drawing of the kitbash parts: one InstancedMesh per part type and LOD, all sharing
+// one array texture and one shader. Instances are handed over per type as flat records and
+// sorted into the LOD meshes by distance (with a margin), a few types per frame; the shader
+// cross-fades neighbouring LODs and the ring's edge by screen-door dithering at the exact
+// per-frame distance, so nothing pops.
+
+import * as THREE from 'three';
+import { SURFACE } from '../surface';
+import { weather } from '../weathering';
+
+/** Floats per instance record: x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, layer offset. */
+export const STRIDE = 14;
+
+export interface Lod {
+  geom: THREE.BufferGeometry;
+  /** Far end of this LOD (m); the next one takes over there. */
+  far: number;
+}
+export interface PartType {
+  name: string;
+  lods: Lod[];
+  /** LODs up to this index cast sun shadows (-1: none). */
+  shadow: number;
+  /** Fade band at the far end of the last LOD (m). */
+  fadeOut?: number;
+}
+
+const KIT_VERT_PARS = /* glsl */ `
+attribute vec3 aAnchor;
+attribute vec4 aM;
+attribute vec4 aKS;
+attribute vec4 aKT;
+uniform vec4 uKitFade;
+varying vec3 vKUV;
+varying vec3 vKTint;
+varying float vKAO;
+varying vec2 vKFade;
+`;
+// Stretch by the instance size; parts not in the instance's mask collapse to a point.
+const KIT_BEGIN = /* glsl */ `
+vec3 transformed = position + aAnchor * aKS.xyz;
+if (aM.z > 0.5 && mod(floor(aKS.w / exp2(aM.z - 1.0) + 0.001), 2.0) < 0.5) transformed = vec3(0.0);
+`;
+const KIT_UV = /* glsl */ `
+{
+  float mode = mod(aM.y, 10.0);
+  vec3 an = abs(objectNormal);
+  vec2 kuv = an.x > an.y && an.x > an.z ? vec2(transformed.z, transformed.y) : an.y > an.z ? transformed.xz : transformed.xy;
+  if (mode > 0.5 && mode < 1.5) kuv = uv;
+  else if (mode > 1.5) kuv = vec2(uv.x, transformed.y);
+  vKUV = vec3(kuv, aM.x + (aM.y > 9.5 ? aKT.w : 0.0));
+  vKTint = aKT.rgb;
+  vKAO = aM.w;
+  vec4 kO = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  float kd = distance(kO.xyz, cameraPosition);
+  vKFade = vec2(uKitFade.y > uKitFade.x ? smoothstep(uKitFade.x, uKitFade.y, kd) : 1.0, 1.0 - smoothstep(uKitFade.z, uKitFade.w, kd));
+}
+`;
+const KIT_FRAG_PARS = /* glsl */ `
+precision highp sampler2DArray;
+uniform sampler2DArray tKit;
+uniform float uKitWet;
+varying vec3 vKUV;
+varying vec3 vKTint;
+varying float vKAO;
+varying vec2 vKFade;
+float kitDither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+`;
+const KIT_COLOR = /* glsl */ `
+vec4 kTex = texture(tKit, vKUV);
+if (kTex.a < 0.04) discard;
+{
+  float h = kitDither();
+  if (h > vKFade.y || 1.0 - h > vKFade.x) discard;
+}
+diffuseColor.rgb *= kTex.rgb * vKTint * vKAO;
+diffuseColor.rgb *= 1.0 - 0.25 * uKitWet;
+`;
+const KIT_ROUGH = /* glsl */ `
+roughnessFactor *= mix(kTex.a, kTex.a * 0.45, uKitWet);
+`;
+
+let program = 0;
+function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.tKit = { value: tex };
+    s.uniforms.uKitFade = { value: fade };
+    s.uniforms.uKitWet = SURFACE.uWet;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\n${KIT_VERT_PARS}`)
+      .replace('#include <begin_vertex>', KIT_BEGIN)
+      .replace('#include <uv_vertex>', '#include <uv_vertex>')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${KIT_UV}`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\n${KIT_FRAG_PARS}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${KIT_COLOR}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${KIT_ROUGH}`);
+  };
+  m.customProgramCacheKey = () => 'kta-kit-2';
+  // Splash grime near the ground, rain streaks, chips (world space, on top of the drawn wear).
+  weather(m, 0.55, 'kit');
+  return m;
+}
+// Shadow pass: the same stretch and part mask, no texture.
+function kitDepthMaterial(): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aAnchor;\nattribute vec4 aM;\nattribute vec4 aKS;')
+      .replace('#include <begin_vertex>', KIT_BEGIN);
+  };
+  m.customProgramCacheKey = () => 'kta-kit-depth-1';
+  return m;
+}
+
+interface Slot {
+  mesh: THREE.InstancedMesh;
+  ks: THREE.InstancedBufferAttribute;
+  kt: THREE.InstancedBufferAttribute;
+  cap: number;
+  fade: THREE.Vector4;
+  near: number;
+  far: number;
+}
+
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler(0, 0, 0, 'YXZ');
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3(1, 1, 1);
+
+export class KitLayer {
+  readonly group = new THREE.Group();
+  private slots: Slot[][] = [];
+  private data: Float32Array[] = [];
+  private counts: number[] = [];
+  private dirty: boolean[] = [];
+  private at: [number, number, number][] = [];
+  private rr = 0;
+  private depth = kitDepthMaterial();
+  /** Triangles in the instances last committed (all LODs, before culling). */
+  tris = 0;
+
+  constructor(readonly types: PartType[], private tex: THREE.Texture, private shadows: boolean) {
+    this.group.name = 'kitbash';
+    for (const t of types) {
+      const row: Slot[] = [];
+      let near = 0;
+      t.lods.forEach((l, li) => {
+        const fade = new THREE.Vector4();
+        const last = li === t.lods.length - 1;
+        const band = last ? t.fadeOut ?? Math.max(3, l.far * 0.08) : Math.max(1.5, l.far * 0.04);
+        const nb = li === 0 ? 0 : Math.max(1.5, near * 0.04);
+        fade.set(li === 0 ? 0 : near - nb, li === 0 ? 0 : near + nb, l.far - band, l.far + (last ? 0 : band));
+        const mat = kitMaterial(tex, fade);
+        const slot = this.alloc(l.geom, mat, 16);
+        slot.fade = fade;
+        slot.near = li === 0 ? 0 : near - nb;
+        slot.far = l.far + (last ? 0 : band);
+        slot.mesh.castShadow = this.shadows && li <= t.shadow;
+        slot.mesh.receiveShadow = true;
+        slot.mesh.name = `kit:${t.name}:${li}`;
+        row.push(slot);
+        near = l.far;
+      });
+      this.slots.push(row);
+      this.data.push(new Float32Array(0));
+      this.counts.push(0);
+      this.dirty.push(false);
+      this.at.push([Infinity, 0, 0]);
+    }
+  }
+
+  private alloc(geom: THREE.BufferGeometry, mat: THREE.Material, cap: number): Slot {
+    const mesh = new THREE.InstancedMesh(geom, mat, cap);
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.frustumCulled = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.customDepthMaterial = this.depth;
+    const ks = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    const kt = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    ks.setUsage(THREE.DynamicDrawUsage);
+    kt.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    geom.setAttribute('aKS', ks);
+    geom.setAttribute('aKT', kt);
+    this.group.add(mesh);
+    return { mesh, ks, kt, cap, fade: new THREE.Vector4(), near: 0, far: 0 };
+  }
+
+  private grow(slot: Slot, need: number) {
+    if (need <= slot.cap) return;
+    let cap = slot.cap;
+    while (cap < need) cap *= 2;
+    const old = slot.mesh;
+    const geom = old.geometry;
+    const mesh = new THREE.InstancedMesh(geom, old.material, cap);
+    mesh.castShadow = old.castShadow;
+    mesh.receiveShadow = old.receiveShadow;
+    mesh.name = old.name;
+    mesh.matrixAutoUpdate = false;
+    mesh.customDepthMaterial = this.depth;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    slot.ks = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    slot.kt = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    slot.ks.setUsage(THREE.DynamicDrawUsage);
+    slot.kt.setUsage(THREE.DynamicDrawUsage);
+    geom.setAttribute('aKS', slot.ks);
+    geom.setAttribute('aKT', slot.kt);
+    this.group.remove(old);
+    old.dispose();
+    this.group.add(mesh);
+    slot.mesh = mesh;
+    slot.cap = cap;
+  }
+
+  /** Replace the instances of type `t` (`count` records of STRIDE floats). */
+  set(t: number, data: Float32Array, count: number) {
+    this.data[t] = data;
+    this.counts[t] = count;
+    this.dirty[t] = true;
+  }
+  count(t: number) {
+    return this.counts[t];
+  }
+
+  /**
+   * Sort the instances into their LOD meshes around the camera: the types whose data changed
+   * or that the camera moved 4 m away from since their last pass, `budget` types per call.
+   */
+  update(cam: THREE.Vector3, budget = 3) {
+    const n = this.types.length;
+    let done = 0;
+    for (let k = 0; k < n && done < budget; k++) {
+      const t = (this.rr + k) % n;
+      const a = this.at[t];
+      const moved = (a[0] - cam.x) ** 2 + (a[1] - cam.y) ** 2 + (a[2] - cam.z) ** 2 > 16;
+      if (!this.dirty[t] && !(moved && this.counts[t] > 0)) continue;
+      this.commit(t, cam);
+      done++;
+      if (done === budget) this.rr = (t + 1) % n;
+    }
+    // everything visible at once after a jump (teleport): budget Infinity
+  }
+  /** All types now (after a jump). */
+  flush(cam: THREE.Vector3) {
+    for (let t = 0; t < this.types.length; t++) this.commit(t, cam);
+  }
+
+  private commit(t: number, cam: THREE.Vector3) {
+    const row = this.slots[t];
+    const d = this.data[t], cnt = this.counts[t];
+    const M = 6; // metres the camera may move before the next pass
+    // Count per LOD first.
+    const per = new Array<number>(row.length).fill(0);
+    const dist = new Float32Array(cnt);
+    for (let i = 0; i < cnt; i++) {
+      const o = i * STRIDE;
+      const dd = Math.hypot(d[o] - cam.x, d[o + 1] - cam.y, d[o + 2] - cam.z);
+      dist[i] = dd;
+      for (let l = 0; l < row.length; l++) if (dd >= row[l].near - M && dd <= row[l].far + M) per[l]++;
+    }
+    let tris = 0;
+    for (let l = 0; l < row.length; l++) {
+      const slot = row[l];
+      this.grow(slot, per[l]);
+      const mesh = slot.mesh;
+      const im = mesh.instanceMatrix.array as Float32Array;
+      const ks = slot.ks.array as Float32Array, kt = slot.kt.array as Float32Array;
+      let j = 0;
+      for (let i = 0; i < cnt; i++) {
+        const dd = dist[i];
+        if (dd < slot.near - M || dd > slot.far + M) continue;
+        const o = i * STRIDE;
+        _p.set(d[o], d[o + 1], d[o + 2]);
+        _e.set(d[o + 4], d[o + 3], d[o + 5]);
+        _q.setFromEuler(_e);
+        _m.compose(_p, _q, _s);
+        _m.toArray(im, j * 16);
+        ks[j * 4] = d[o + 6];
+        ks[j * 4 + 1] = d[o + 7];
+        ks[j * 4 + 2] = d[o + 8];
+        ks[j * 4 + 3] = d[o + 9];
+        kt[j * 4] = d[o + 10];
+        kt[j * 4 + 1] = d[o + 11];
+        kt[j * 4 + 2] = d[o + 12];
+        kt[j * 4 + 3] = d[o + 13];
+        j++;
+      }
+      mesh.count = j;
+      mesh.visible = j > 0;
+      if (j > 0) {
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0, j * 16);
+        mesh.instanceMatrix.needsUpdate = true;
+        slot.ks.clearUpdateRanges();
+        slot.ks.addUpdateRange(0, j * 4);
+        slot.ks.needsUpdate = true;
+        slot.kt.clearUpdateRanges();
+        slot.kt.addUpdateRange(0, j * 4);
+        slot.kt.needsUpdate = true;
+        // Bounds of the instances (a sphere around the camera ring, padded for stretched parts).
+        mesh.boundingSphere = new THREE.Sphere(cam.clone(), slot.far + M + 12);
+        const ix = mesh.geometry.index;
+        tris += j * (ix ? ix.count / 3 : 0);
+      }
+    }
+    this.tris += tris - (this.lastTris[t] ?? 0);
+    this.lastTris[t] = tris;
+    this.at[t] = [cam.x, cam.y, cam.z];
+    this.dirty[t] = false;
+  }
+  private lastTris: number[] = [];
+
+  /** Meshes with instances (draw calls before shadows), and per type: instances, triangles. */
+  stats() {
+    let calls = 0, shadowCalls = 0;
+    const types: Record<string, number> = {};
+    this.slots.forEach((row, t) => {
+      for (const s of row) {
+        if (s.mesh.visible) {
+          calls++;
+          if (s.mesh.castShadow) shadowCalls++;
+        }
+      }
+      types[this.types[t].name] = this.counts[t];
+    });
+    return { calls, shadowCalls, tris: this.tris, types };
+  }
+  /** Triangle counts of each type's LODs (one instance, every optional part shown). */
+  lodTris() {
+    const out: Record<string, number[]> = {};
+    for (const t of this.types) out[t.name] = t.lods.map((l) => (l.geom.index ? l.geom.index.count / 3 : 0));
+    return out;
+  }
+}

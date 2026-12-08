@@ -79,6 +79,10 @@ export class Game {
      * Flattened entrances: x, z, yaw, exit_no.
      */
     entrances(): Float32Array;
+    /**
+     * Buildings of one streaming cell for the facade kit (see World::facade_cell).
+     */
+    facade_cell(cx: number, cz: number): Float32Array;
     free_meshes(): void;
     ground_cell_size(): number;
     /**
@@ -177,6 +181,10 @@ export class Game {
      * Driving: the core stops moving the player itself (see place_player).
      */
     set_driving(on: boolean): void;
+    /**
+     * Make the alley clutter of a quality tier solid (call once, at start).
+     */
+    set_kit_density(density: number): void;
     /**
      * Moving vehicles for player collision: x, z, yaw, half width, half length per car.
      */
@@ -289,6 +297,7 @@ export interface InitOutput {
     readonly game_crowd_release: (a: number, b: number) => void;
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
     readonly game_entrances: (a: number) => [number, number];
+    readonly game_facade_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_free_meshes: (a: number) => void;
     readonly game_ground_cell_size: (a: number) => number;
     readonly game_ground_cells: (a: number) => [number, number];
@@ -318,6 +327,7 @@ export interface InitOutput {
     readonly game_set_crowd_active: (a: number, b: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;
+    readonly game_set_kit_density: (a: number, b: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_under_enabled: (a: number, b: number) => void;

@@ -26,6 +26,8 @@ import { ITEM_NAMES, WEAPONS, type ItemId } from './play/arsenal';
 import { Post } from './render/post';
 import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails } from './render/props';
+import { Kit } from './render/kit';
+import { bakeMs } from './render/kit/tex';
 import { ModelLayer, MODEL, storefrontFurniture, type ModelInst } from './render/models';
 import { CAR_HALF, CarLayer, Traffic, buildLanes, riders, type CarInst } from './render/traffic';
 import { twoWheelSpots } from './render/bikes';
@@ -87,8 +89,14 @@ const resume = (() => {
  * Falls back to a single `data/<name>.bin`.
  */
 async function loadRegion(name: string): Promise<ArrayBuffer> {
-  const man = await fetch(`data/${name}.tiles.json`).then((r) => (r.ok ? (r.json() as Promise<{ tiles: { file: string }[] }>) : null)).catch(() => null);
+  const man = await fetch(`data/${name}.tiles.json`).then((r) => (r.ok ? (r.json() as Promise<{ tiles: { file: string; ix: number; iz: number }[] }>) : null)).catch(() => null);
   if (!man) return fetch(`data/${name}.bin`).then((r) => r.arrayBuffer());
+  // ?tiles=N: only the tiles within N of tile ?tc=ix,iz (default 0,0), a lighter map for tests.
+  const tr = params.get('tiles');
+  if (tr !== null) {
+    const [tx, tz] = (params.get('tc') ?? '0,0').split(',').map(Number);
+    man.tiles = man.tiles.filter((t) => Math.max(Math.abs(t.ix - tx), Math.abs(t.iz - tz)) <= Number(tr));
+  }
   const parts = await Promise.all(man.tiles.map((t) => fetch(`data/${t.file}`).then((r) => r.arrayBuffer())));
   const head = 8 + 4 * parts.length;
   const out = new Uint8Array(head + parts.reduce((a, b) => a + b.byteLength, 0));
@@ -197,6 +205,12 @@ async function boot() {
   const models = new ModelLayer(renderer);
   scene.add(models.group);
   props.models = models;
+  // Kitbash ring: façade and alley detail as real geometry near the camera (?nokit: off).
+  const kit = params.has('nokit') ? null : new Kit(game, 230 * Math.min(1.25, Math.max(0.5, Q.lod)));
+  if (kit) {
+    scene.add(kit.group);
+    props.kit = kit.sink;
+  }
   const shutters: ModelInst[] = signs
     .filter((g) => g.mount === 6)
     .map((g) => ({ m: MODEL.shutter, x: g.x, y: 0.1, z: g.z, yaw: g.yaw, sx: g.w / 1.08, sy: g.h / 2.4, sz: 1 }));
@@ -518,6 +532,7 @@ async function boot() {
   {
     const sp = new Float32Array(memory.buffer, game.player_ptr(), 6);
     props.update(sp[0], sp[2], 0, true);
+    kit?.flush(new THREE.Vector3(sp[0], sp[1] + 2, sp[2]));
   }
   input.enabled = !BENCH;
   // Compile both light setups (fill light on/off) for every object, including
@@ -895,6 +910,7 @@ async function boot() {
       game.spawn(x, z);
       renderer.shadowMap.needsUpdate = true;
       props.update(x, z, 0, true);
+      kit?.flush(new THREE.Vector3(x, camera.position.y, z));
       world.stream.update(x, z, Infinity);
       signLayer.update(x, z, Infinity);
     },
@@ -923,6 +939,7 @@ async function boot() {
       // Debug view from anywhere: bring in the buildings around what it looks at.
       world.stream.update(tx, tz, Infinity);
       signLayer.update(tx, tz, Infinity);
+      kit?.flush(cam.position);
       renderer.setRenderTarget(null);
       renderer.clear();
       renderer.render(scene, cam);
@@ -940,6 +957,8 @@ async function boot() {
       camera.updateMatrixWorld();
       env.follow(tx, tz);
       world.stream.update(ex, ez, Infinity);
+      props.update(ex, ez, 0, true);
+      kit?.flush(camera.position);
       renderer.shadowMap.needsUpdate = true;
       renderer.info.reset();
       post.render(scene, camera, env.grade);
@@ -1047,6 +1066,10 @@ async function boot() {
     signalSites: () => signals.sites.map((s) => [s.x, s.z, s.axis]),
     signalHeads: () => Array.from(game.signal_heads()),
     stats: () => collectStats(),
+    /** Debug: kitbash ring counts, triangles per part LOD, texture bake time. */
+    kit: () => (kit ? { ...kit.stats(), lodTris: kit.lodTris(), bakeMs: Math.round(kit.bakeMs), layerMs: bakeMs.join(' ') } : null),
+    kitNear: (x: number, z: number, r = 5) => kit?.facade?.near(x, z, r) ?? [],
+    kitFind: (zone: number, kind: number, n = 10) => kit?.facade?.find(camera.position.x, camera.position.z, zone, kind, n) ?? [],
     /** Streaming: ground cells (meshes held / built / dropped), building chunks, core height cells. */
     streamStats: () => {
       const g = world.stream.ground;
@@ -1248,6 +1271,7 @@ async function boot() {
       crowd: CROWD,
       people: people.visible,
       pixelRatio: renderer.getPixelRatio(),
+      ...(kit ? (({ calls, tris, wireTris, buildings }) => ({ kitCalls: calls, kitTris: tris + wireTris, kitBuildings: buildings }))(kit.stats()) : {}),
     };
   }
 
@@ -1616,6 +1640,7 @@ async function boot() {
     camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
     world.stream.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 3);
     signLayer.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 2);
+    kit?.update(camera.position, dt);
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
     if (under && !riding) {
       // Entering a street stair: the camera must not trail behind into the ground; pull it in

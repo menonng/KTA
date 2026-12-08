@@ -22,6 +22,7 @@ export const game_crowd_ptr: (a: number) => number;
 export const game_crowd_release: (a: number, b: number) => void;
 export const game_crowd_set_doors: (a: number, b: number, c: number) => void;
 export const game_entrances: (a: number) => [number, number];
+export const game_facade_cell: (a: number, b: number, c: number) => [number, number];
 export const game_free_meshes: (a: number) => void;
 export const game_ground_cell_size: (a: number) => number;
 export const game_ground_cells: (a: number) => [number, number];
@@ -51,6 +52,7 @@ export const game_scare_pedestrians: (a: number, b: number, c: number, d: number
 export const game_set_crowd_active: (a: number, b: number) => void;
 export const game_set_crowd_speeds: (a: number, b: number, c: number) => void;
 export const game_set_driving: (a: number, b: number) => void;
+export const game_set_kit_density: (a: number, b: number) => void;
 export const game_set_movers: (a: number, b: number, c: number) => void;
 export const game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
 export const game_set_under_enabled: (a: number, b: number) => void;
