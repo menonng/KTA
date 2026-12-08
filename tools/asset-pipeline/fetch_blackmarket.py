@@ -26,6 +26,10 @@ IDS = {
     'playground_sand': 'school yard',
     'rubberized_track': 'running track',
     'sparse_grass': 'campus lawn',
+    'baseball_playground': 'decomposed-granite (마사토) sports fields of schools and the campus',
+    'patterned_concrete_pavers': 'interlocking concrete pavers (campus plazas and walks)',
+    'painted_concrete': 'green painted hard courts (basketball, multi-sport)',
+    'rubber_tiles': 'rubber safety tiles (playgrounds)',
     # Landmarks (tools/asset-pipeline/blender/landmarks.py)
     'stone_block_wall': 'dressed granite blocks (city gate base, plinths)',
     'granite_wall': 'granite ashlar (bank, station bands)',

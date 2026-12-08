@@ -391,6 +391,11 @@ async function boot() {
   void fac.load(here.id).then((list) => {
     pins.fac = list.map((f) => ({ x: f.door.x, z: f.door.z, k: f.k, name: f.name }));
     setPins();
+    // Trees on the school and campus lawns and round the campus edge.
+    void modelsReady.then(() => {
+      models.set('grounds', fac.trees);
+      models.flush();
+    });
     // Each station keeps its own vehicle outside: a patrol car, an ambulance (2), a fire engine (3).
     for (const f of list) {
       if (!f.bay) continue;

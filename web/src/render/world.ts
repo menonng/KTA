@@ -449,10 +449,11 @@ if (fRoof > 0.5) {
   else if (fZone < 4.5) { m0 = 0.1; m1 = 0.16; m2 = 0.4; m3 = 0.56; m4 = 0.72; m5 = 0.95; }
   else if (fZone < 5.5) { m0 = 0.25; m1 = 0.35; m2 = 0.5; m3 = 0.62; m4 = 0.7; m5 = 0.82; }
   // Schools: mostly painted render (cream, white, beige) over the concrete frame, some older
-  // red-brick blocks. The campus: dark red and brown brick halls, exposed concrete, a few
-  // newer panel-and-glass buildings.
+  // red-brick blocks. The campus (as its photographs show): pale tile and light granite
+  // halls with long window bands, exposed concrete, metal panel and glass on the newer
+  // buildings, a few older brick ones.
   else if (fZone < 6.5) { m0 = 0.24; m1 = 0.3; m2 = 0.93; m3 = 0.95; m4 = 0.96; m5 = 0.99; }
-  else { m0 = 0.48; m1 = 0.66; m2 = 0.72; m3 = 0.75; m4 = 0.78; m5 = 0.9; }
+  else { m0 = 0.1; m1 = 0.2; m2 = 0.3; m3 = 0.62; m4 = 0.66; m5 = 0.8; }
   // The register's own use overrides the district: apartment slabs are painted concrete,
   // office blocks stone and panel, factories and warehouses bare concrete and metal panel.
   if (fKind == 5.0) { m0 = 0.0; m1 = 0.0; m2 = 0.92; m3 = 0.92; m4 = 0.92; m5 = 1.0; }
@@ -468,7 +469,11 @@ if (fRoof > 0.5) {
     // School paint: ivory, white, warm beige or a pale grey-green.
     if (fZone > 5.5 && fZone < 6.5) tint = pr < 0.38 ? vec3(1.08, 1.04, 0.93) : pr < 0.62 ? vec3(1.1, 1.1, 1.07) : pr < 0.85 ? vec3(1.05, 0.97, 0.86) : vec3(0.96, 1.02, 0.95);
   }
-  else if (r < m3) { layer = 3.0; scale = 1.2; }
+  else if (r < m3) {
+    layer = 3.0; scale = 1.2;
+    // Campus: half of it light granite slabs instead of small tile.
+    if (fZone > 6.5 && kH1(fSeed * 31.7) < 0.5) { layer = 5.0; scale = 2.2; tint = vec3(1.14, 1.12, 1.08); }
+  }
   else if (r < m4) { layer = 4.0; scale = 1.2; }
   else if (r < m5) { layer = 6.0; scale = 3.0; }
   else { layer = 7.0; scale = 1.8; tint = vec3(1.05); }
@@ -590,7 +595,9 @@ if (fRoof > 0.5) {
       fEmis = (vec3(1.0, 0.95, 0.85) * lamp * (0.5 + 2.0 * uNight) + in_ * uNight * 0.25) * open;
       fNt = mix(fNt, vec3(0.0, 0.0, 1.0), open);
     }
-  } else if (fV >= floorH && (fKind == 2.0 || fKind == 0.0 || fKind == 6.0) && fH > 9.5 && kH1(fSeed * 11.3) < (fKind == 6.0 ? (fH > 24.0 ? 0.9 : 0.55) : fZone > 2.5 && fZone < 3.5 ? 0.72 : fZone > 1.5 && fZone < 2.5 ? 0.4 : fZone > 3.5 ? 0.06 : 0.18)) {
+  } else if (fV >= floorH && (((fKind == 2.0 || fKind == 0.0 || fKind == 6.0) && fH > 9.5 && kH1(fSeed * 11.3) < (fKind == 6.0 ? (fH > 24.0 ? 0.9 : 0.55) : fZone > 2.5 && fZone < 3.5 ? 0.72 : fZone > 1.5 && fZone < 2.5 ? 0.4 : fZone > 3.5 ? 0.06 : 0.18))
+      // the campus's tall newer halls
+      || (fZone > 6.5 && fH > 22.0 && kH1(fSeed * 11.3) < 0.4))) {
     // Glass curtain wall on upper floors (2000s-2010s commercial blocks around
     // Hongdae): tinted panels in an aluminium grid, opaque spandrel band at
     // each slab, office floors lit as a whole at night.

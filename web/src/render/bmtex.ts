@@ -19,6 +19,10 @@ export type BmTexId =
   | 'playground_sand'
   | 'rubberized_track'
   | 'sparse_grass'
+  | 'baseball_playground'
+  | 'patterned_concrete_pavers'
+  | 'painted_concrete'
+  | 'rubber_tiles'
   // Landmarks (render/landmarks.ts)
   | 'stone_block_wall'
   | 'granite_wall'

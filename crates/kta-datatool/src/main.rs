@@ -61,6 +61,30 @@ struct Place {
     poly: Vec<P2>,
 }
 
+/// What lies in a school's or campus's grounds (OSM areas inside its outline): pitches with their
+/// sport and surface, bleachers, lawns and woods, car parks, playgrounds.
+struct GroundFeat {
+    kind: &'static str,
+    sport: String,
+    surface: String,
+    pts: Vec<P2>,
+}
+
+fn ground_kind(t: &HashMap<&str, &str>) -> Option<&'static str> {
+    if t.get("layer").and_then(|v| v.parse::<i32>().ok()).map_or(false, |l| l < 0) || t.contains_key("building") {
+        return None;
+    }
+    match (t.get("leisure").copied(), t.get("landuse").copied(), t.get("natural").copied(), t.get("amenity").copied()) {
+        (Some("pitch"), _, _, _) => Some("pitch"),
+        (Some("track"), _, _, _) => Some("track"),
+        (Some("bleachers"), _, _, _) => Some("stand"),
+        (Some("playground"), _, _, _) => Some("play"),
+        (Some("park" | "garden"), _, _, _) | (_, Some("grass" | "forest" | "village_green"), _, _) | (_, _, Some("wood" | "scrub" | "grassland"), _) => Some("green"),
+        (_, _, _, Some("parking")) if t.get("parking").map_or(true, |v| *v == "surface") => Some("parking"),
+        _ => None,
+    }
+}
+
 fn facility_kind(t: &HashMap<&str, &str>) -> Option<&'static str> {
     match t.get("amenity").copied() {
         Some("police") => Some("police"),
@@ -457,6 +481,7 @@ fn main() {
     // Public facilities (police, fire, hospital, school, university): kind, OSM name, lat, lon.
     let mut place_nodes: Vec<(&'static str, String, f64, f64)> = Vec::new();
     let mut places: Vec<Place> = Vec::new();
+    let mut ground_feats: Vec<GroundFeat> = Vec::new();
     let mut feature_nodes: Vec<(f64, f64, u8)> = Vec::new();
     let mut bounds = None;
     let mut bbox = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
@@ -703,6 +728,12 @@ fn main() {
                 }
             }
         }
+        if let Some(k) = ground_kind(&t) {
+            if pts.len() >= 4 && refs.first() == refs.last() && pts.len() == refs.len() {
+                let f = |k: &str| t.get(k).copied().unwrap_or("").to_string();
+                ground_feats.push(GroundFeat { kind: k, sport: f("sport"), surface: f("surface"), pts: pts.clone() });
+            }
+        }
         if t.contains_key("building") && refs.len() >= 4 && refs.first() == refs.last() {
             if let Some(b) = make_building(id as u64, pts.clone(), &t) {
                 buildings.push(b);
@@ -865,6 +896,122 @@ fn main() {
             });
         }
         eprintln!("GIS buildings: {} (height {}, floors {}, fallback {}) replacing {} OSM buildings", buildings.len(), n_h, n_fl, n_fb, osm_b.len());
+    }
+
+    // Gate buildings: a tall block that a carriageway runs straight through (OSM maps the
+    // footprint over the road, e.g. 홍문관, the campus gate the road passes under). The ground
+    // floors are split into two wings either side of the road; the part over the road becomes a
+    // portal the game builds as a block standing on the wings (places.json "portals").
+    let mut portals: Vec<(Vec<P2>, f32, f32, P2, P2)> = Vec::new();
+    {
+        let clip = |poly: &[P2], n: P2, c: f32| -> Vec<P2> {
+            // Keep the side where n.p >= c (Sutherland-Hodgman against one line).
+            let mut out = Vec::new();
+            for i in 0..poly.len() {
+                let a = poly[(i + poly.len() - 1) % poly.len()];
+                let b = poly[i];
+                let da = n[0] * a[0] + n[1] * a[1] - c;
+                let db = n[0] * b[0] + n[1] * b[1] - c;
+                let cut = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+                if db >= 0.0 {
+                    if da < 0.0 {
+                        out.push(cut(da / (da - db)));
+                    }
+                    out.push(b);
+                } else if da >= 0.0 {
+                    out.push(cut(da / (da - db)));
+                }
+            }
+            out
+        };
+        let mut split: Vec<(usize, Vec<Building>)> = Vec::new();
+        for (bi, b) in buildings.iter().enumerate() {
+            if b.height < 25.0 {
+                continue;
+            }
+            let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+            for p in &b.pts {
+                lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+                hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+            }
+            let mut best: Option<(f32, P2, P2, f32)> = None;
+            for r in &roads {
+                let k = r.kind & !data::ONEWAY;
+                if !matches!(k, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::RESIDENTIAL | road::SERVICE | road::LINK) {
+                    continue;
+                }
+                if r.pts.iter().all(|p| p[0] < lo[0] - 30.0 || p[0] > hi[0] + 30.0 || p[1] < lo[1] - 30.0 || p[1] > hi[1] + 30.0) {
+                    continue;
+                }
+                // Walk the road in half-metre steps: the stretch inside the footprint, entered and left.
+                let mut first: Option<P2> = None;
+                let mut last: Option<P2> = None;
+                let (mut was_in, mut entered, mut left) = (false, false, false);
+                for (si, sg) in r.pts.windows(2).enumerate() {
+                    let l = kta_core::geom::dist2(sg[0], sg[1]).sqrt();
+                    let steps = (l / 0.5).ceil().max(1.0) as usize;
+                    for k in 0..=steps {
+                        if si > 0 && k == 0 {
+                            continue;
+                        }
+                        let t = k as f32 / steps as f32;
+                        let q = [sg[0][0] + (sg[1][0] - sg[0][0]) * t, sg[0][1] + (sg[1][1] - sg[0][1]) * t];
+                        let inn = kta_core::geom::point_in_polygon(q, &b.pts);
+                        if inn {
+                            if first.is_none() {
+                                entered = si > 0 || k > 0;
+                                first = Some(q);
+                            }
+                            last = Some(q);
+                        } else if was_in {
+                            left = true;
+                        }
+                        was_in = inn;
+                    }
+                }
+                if let (Some(a), Some(c)) = (first, last) {
+                    let len = kta_core::geom::dist2(a, c).sqrt();
+                    if entered && left && len > 6.0 && best.map_or(true, |x| len > x.0) {
+                        best = Some((len, a, c, r.width));
+                    }
+                }
+            }
+            let Some((_, a, c, w)) = best else { continue };
+            let d = [c[0] - a[0], c[1] - a[1]];
+            let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
+            let n = [-d[1] / l, d[0] / l];
+            let c0 = n[0] * a[0] + n[1] * a[1];
+            let hw = (w * 0.5 + 3.5).clamp(8.0, 12.0);
+            let wing_l = clip(&b.pts, n, c0 + hw);
+            let wing_r = clip(&b.pts, [-n[0], -n[1]], -(c0 - hw));
+            let mid = clip(&clip(&b.pts, [-n[0], -n[1]], -(c0 + hw)), n, c0 - hw);
+            let area = |p: &[P2]| kta_core::geom::signed_area(p).abs();
+            // A gate: two real wings either side and a narrow span over the road. A road that only
+            // clips a corner or runs along a wall (the data a little off) is not one.
+            let total = area(&b.pts);
+            if area(&wing_l) < 0.15 * total || area(&wing_r) < 0.15 * total || area(&mid) > 0.3 * total {
+                continue;
+            }
+            let mut parts = Vec::new();
+            for w in [wing_l, wing_r] {
+                if w.len() >= 3 && area(&w) > 30.0 {
+                    let mut nb = b.clone();
+                    nb.street = vec![false; w.len()];
+                    nb.pts = w;
+                    parts.push(nb);
+                }
+            }
+            if mid.len() < 3 || area(&mid) < 20.0 {
+                continue;
+            }
+            let y0 = (b.height * 0.33).clamp(8.0, 24.0);
+            eprintln!("portal: a {:.0} m building split round the road at ({:.0}, {:.0}), opening {:.0} m wide, {:.0} m high", b.height, (a[0] + c[0]) * 0.5, (a[1] + c[1]) * 0.5, hw * 2.0, y0);
+            portals.push((mid, y0, b.height, a, c));
+            split.push((bi, parts));
+        }
+        for (bi, parts) in split.into_iter().rev() {
+            buildings.splice(bi..bi + 1, parts);
+        }
     }
 
     // Hand-built landmarks stand where the real ones do: the generated buildings under them go,
@@ -2339,6 +2486,22 @@ fn main() {
         eprintln!("subway: {} rail ways, {} stations", rails.len(), stations.len());
     }
 
+    // The campus's buildings with their heights (places.json, written below).
+    let place_blds: Vec<String> = places
+        .iter()
+        .map(|pl| {
+            if pl.kind != "university" || pl.poly.is_empty() {
+                return String::new();
+            }
+            let flat = |pts: &[P2]| pts.iter().flat_map(|p| [format!("{:.1}", p[0]), format!("{:.1}", p[1])]).collect::<Vec<String>>().join(",");
+            buildings
+                .iter()
+                .filter(|b| kta_core::geom::point_in_polygon(kta_core::geom::centroid(&b.pts), &pl.poly))
+                .map(|b| format!("{{\"h\":{:.1},\"p\":[{}]}}", b.height, flat(&b.pts)))
+                .collect::<Vec<String>>()
+                .join(",")
+        })
+        .collect();
     let map = MapData { origin_lat: lat0, origin_lon: lon0, buildings, roads, entrances, signs, names, trees, stops, nodes: nodes_out, rails, stations };
     let out_dir = std::path::Path::new(&args[2]);
     std::fs::create_dir_all(out_dir).unwrap();
@@ -2400,8 +2563,24 @@ fn main() {
             if i > 0 {
                 js.push(',');
             }
-            let poly: Vec<String> = pl.poly.iter().flat_map(|p| [format!("{:.1}", p[0]), format!("{:.1}", p[1])]).collect();
-            js += &format!("{{\"k\":\"{}\",\"n\":\"{}\",\"x\":{:.1},\"z\":{:.1},\"poly\":[{}]}}", pl.kind, esc(&pl.name), pl.p[0], pl.p[1], poly.join(","));
+            let flat = |pts: &[P2]| pts.iter().flat_map(|p| [format!("{:.1}", p[0]), format!("{:.1}", p[1])]).collect::<Vec<String>>().join(",");
+            js += &format!("{{\"k\":\"{}\",\"n\":\"{}\",\"x\":{:.1},\"z\":{:.1},\"poly\":[{}]", pl.kind, esc(&pl.name), pl.p[0], pl.p[1], flat(&pl.poly));
+            if !pl.poly.is_empty() && (pl.kind == "school" || pl.kind == "university") {
+                // The grounds: what OSM maps inside the outline, and the heights of the buildings
+                // standing in it (the campus gate spans the road between the wings of the tallest).
+                let g: Vec<String> = ground_feats
+                    .iter()
+                    .filter(|f| kta_core::geom::point_in_polygon(kta_core::geom::centroid(&f.pts), &pl.poly))
+                    .map(|f| format!("{{\"t\":\"{}\",\"s\":\"{}\",\"u\":\"{}\",\"p\":[{}]}}", f.kind, esc(&f.sport), esc(&f.surface), flat(&f.pts[..f.pts.len() - 1])))
+                    .collect();
+                js += &format!(",\"g\":[{}],\"b\":[{}]", g.join(","), place_blds[i]);
+            }
+            js.push('}');
+        }
+        js.push_str("],\"portals\":[");
+        for (i, (mid, y0, h, a, c)) in portals.iter().enumerate() {
+            let flat: Vec<String> = mid.iter().flat_map(|p| [format!("{:.1}", p[0]), format!("{:.1}", p[1])]).collect();
+            js += &format!("{}{{\"y0\":{:.1},\"h\":{:.1},\"a\":[{:.1},{:.1}],\"b\":[{:.1},{:.1}],\"p\":[{}]}}", if i > 0 { "," } else { "" }, y0, h, a[0], a[1], c[0], c[1], flat.join(","));
         }
         js.push_str("]}");
         std::fs::write(out_dir.join(format!("{}.places.json", args[3])), js).unwrap();
