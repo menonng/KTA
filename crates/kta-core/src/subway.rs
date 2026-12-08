@@ -39,8 +39,14 @@ pub const MIN_STOREY: f32 = 4.8;
 pub const WELL_RISE: f32 = 9.0;
 pub const WELL_HEAD: f32 = 3.3;
 
-/// Floor levels (m): street 0, concourse, platform.
-pub const Y_CONCOURSE: f32 = -5.6;
+/// Foot of a street stair's first flight (m): the flight from the pavement opening keeps its
+/// length whatever the station; deeper halls are reached by further flights past a landing.
+/// Also the floor of the shutter landing at another station's exit.
+pub const Y_FIRST_FLIGHT: f32 = -5.6;
+/// Most rise of one street stair flight below the first (a landing between flights).
+pub const EXIT_FLIGHT_RISE: f32 = 5.6;
+/// Length of the landing between street stair flights and at the foot of the last one.
+pub const EXIT_LANDING: f32 = 3.0;
 /// Street entrance: the stair opening in the pavement, from its open end (the top step) to the
 /// portal where the stair passes under the slab. The entrance point is the opening's centre.
 pub const ENT_OPEN_LEN: f32 = 6.4;
@@ -67,7 +73,7 @@ pub const F_MACHINES: f32 = 2.0; // a = count
 pub const F_EXIT_SIGN: f32 = 3.0; // a = exit number
 pub const F_ESCALATOR: f32 = 4.0; // a = run length, b = rise (signed: + goes up along yaw)
 pub const F_SHUTTER: f32 = 5.0; // closed shutter across a passage: a = width, b = exit number
-pub const F_TRANSFER: f32 = 6.0; // transfer passage: from (x, z) to (a, b)
+pub const F_TRANSFER: f32 = 6.0; // transfer passage: from (x, y, z) to (a, b); the yaw slot holds the far end's floor
 
 /// AREX / Gyeongui-Jungang island platform: 8-car trains (160 m) with some spare length.
 pub const AR_PLATFORM_HALF_LEN: f32 = 84.0;
@@ -125,6 +131,12 @@ pub struct Underground {
     /// Wall pieces: x0, z0, x1, z1, floor y0, floor y1 (at each end), clear height, level.
     pub walls: Vec<f32>,
     pub features: Vec<f32>,
+    /// Street stairs, one record per entrance: top of the open end (x, z), end of the landing at
+    /// the foot of its last flight (x, z), that landing's floor, 1 where it ends at a shutter.
+    pub exit_runs: Vec<[f32; 6]>,
+    /// The walking line of each street stair (same order as `exit_runs`): from the open end
+    /// through each turn to the end of the last landing.
+    pub exit_paths: Vec<Vec<[f32; 2]>>,
     /// Collision by the walker's height (BIN_TOP downwards in BIN steps, `bin_grid` picks the
     /// grid of each bin): a street stair that runs over or down into a passage or hall, or a
     /// floor of a deep station's stack, only meets the walls at its height.
@@ -154,6 +166,8 @@ impl Default for Underground {
             spaces: Vec::new(),
             walls: Vec::new(),
             features: Vec::new(),
+            exit_runs: Vec::new(),
+            exit_paths: Vec::new(),
             grids: Vec::new(),
             bin_grid: Vec::new(),
             empty: SegGrid::from_segments(&[], &[], 12.0),
@@ -247,36 +261,164 @@ fn line_form(name: &str, line: u8) -> (f32, bool, u8) {
     }
 }
 
-/// How a box's platform is reached from its concourse (B1).
+/// How a box's platform is reached from its top level (where the street exits land).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Climb {
     /// One flight (with an escalator beside it on an island) at each end, through a well.
     Direct,
-    /// One long inclined flight and escalator at each end, in a tunnel from the concourse to the
-    /// platform's end (이대: 27 m deep on two floors).
+    /// One long inclined flight and escalator at each end, in a tunnel from the top level to the
+    /// platform's end, past the floors no passenger stands on (이대: one 20 m escalator).
     Incline,
-    /// Intermediate floors (B2 .. above the platform): flights that turn back at a landing hall
-    /// on every floor (충정로 Line 5: B5 at 31 m).
+    /// Passenger levels between the top and the platform (halls, the gate level, landings): one
+    /// flight between each two, a well or an incline by its rise (충정로 Line 5: B1, B2, B4, B5).
     Levels(u8),
 }
 
-/// Chooses the climb from the measured platform floor and the station's basement floors: an
-/// intermediate floor for every basement floor between the concourse and the platform (fewer
-/// where they would be lower than MIN_STOREY); a deep station with no floor between, an
-/// incline; a shallow one, a single flight.
-pub fn climb(yp: f32, floors: u8) -> Climb {
-    let rise = Y_CONCOURSE - yp;
-    let mut mezz = floors.saturating_sub(2);
-    while mezz > 0 && rise / (mezz as f32 + 1.0) < MIN_STOREY {
-        mezz -= 1;
+/// What a passenger level of a station is for (see station_route.rs).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Role {
+    /// Where the street exits land, outside the gates.
+    Entry,
+    /// A further hall outside the gates, below the entry level.
+    Hall,
+    /// The fare gates (when it is the top level, the exits land on it too).
+    Gate,
+    /// A hall or landing below the gates (in the paid area), or an inferred transit landing.
+    Landing,
+    Platform,
+}
+
+impl Role {
+    pub fn name(self) -> &'static str {
+        match self {
+            Role::Entry => "entry",
+            Role::Hall => "hall",
+            Role::Gate => "gate",
+            Role::Landing => "landing",
+            Role::Platform => "platform",
+        }
     }
-    if mezz > 0 {
-        Climb::Levels(mezz)
-    } else if rise <= WELL_RISE {
-        Climb::Direct
+}
+
+/// One passenger level: floor height (m, negative below the street), basement floor (0 when not
+/// known), role, and whether its depth or existence is inferred rather than taken from a source.
+#[derive(Clone, Copy, Debug)]
+pub struct Level {
+    pub y: f32,
+    pub floor: u8,
+    pub role: Role,
+    pub inferred: bool,
+}
+
+/// The passenger levels of one line's box, top (street exits) to bottom (platform).
+///
+/// The box is built from it: every level from the top down to the gate level (or the transfer
+/// level, where that is deeper) is a full hall over the whole box, stacked one under another and
+/// joined by flights at the box's ends (outside the gates) or in its middle (inside them); below
+/// the deepest full hall the flights descend over the platform's ends, turning on a landing at
+/// every further level (LANDING spaces). Each flight is a well up to WELL_RISE, else an incline.
+#[derive(Clone, Debug)]
+pub struct Route {
+    pub levels: Vec<Level>,
+    /// The level transfer passages to the station's other lines attach to.
+    pub transfer: usize,
+    pub source: &'static str,
+    pub confidence: &'static str,
+}
+
+impl Route {
+    pub fn top(&self) -> f32 {
+        self.levels[0].y
+    }
+    pub fn platform(&self) -> f32 {
+        self.levels[self.levels.len() - 1].y
+    }
+    /// Index of the gate level.
+    pub fn gate(&self) -> usize {
+        self.levels.iter().position(|l| l.role == Role::Gate).unwrap_or(0)
+    }
+    /// Index of the deepest full hall (see Route).
+    pub fn deepest_hall(&self) -> usize {
+        self.gate().max(self.transfer).min(self.levels.len() - 2)
+    }
+    pub fn climb(&self) -> Climb {
+        match self.levels.len() {
+            2 if self.top() - self.platform() <= WELL_RISE => Climb::Direct,
+            2 => Climb::Incline,
+            n => Climb::Levels((n - 2) as u8),
+        }
+    }
+    /// The same route with its platform `d` m deeper (a transfer box moved a storey down).
+    pub fn deeper(&self, d: f32) -> Route {
+        let mut r = self.clone();
+        let n = r.levels.len();
+        r.levels[n - 1].y -= d;
+        r
+    }
+}
+
+/// Form of a flight between two consecutive levels: "well" (a stair and escalator opening
+/// through the floor above all along) up to WELL_RISE of rise, else "incline" (one long escalator
+/// and stair in a tunnel that passes the floors between without stopping).
+pub fn flight_form(rise: f32) -> &'static str {
+    if rise <= WELL_RISE {
+        "well"
     } else {
-        Climb::Incline
+        "incline"
     }
+}
+
+/// Horizontal run of a platform flight: a short one at the pitch of a stair, a longer one at an
+/// escalator's 30 degrees (1.75; an incline's tunnel at exactly 30 degrees, 1.732).
+pub fn flight_run(rise: f32) -> f32 {
+    rise * if rise > WELL_RISE {
+        1.732
+    } else if rise > 6.6 {
+        1.75
+    } else {
+        2.0
+    }
+}
+
+/// Gate level of a box with no route in the table: one storey (the fallback rule's B2 rise,
+/// station_route.py) above the platform, and no shallower than this.
+const FALLBACK_RISE: f32 = 4.6;
+const FALLBACK_TOP: f32 = -4.0;
+
+/// The passenger route of a line's box whose platform floor is `yp`: the generated table's
+/// (station_route.rs: the 구내도 research, the lift heights, or the fitted fallback rule) with its
+/// platform at `yp`, else the fallback rule (the gate level FALLBACK_RISE above the platform).
+pub fn route_for(name: &str, line: u8, yp: f32) -> Route {
+    let k = depth_key(name);
+    if let Some(r) = crate::station_route::STATION_ROUTE.iter().find(|r| r.0 == line && depth_key(r.1) == k) {
+        let role = |c: u8| match c {
+            0 => Role::Entry,
+            1 => Role::Hall,
+            2 => Role::Gate,
+            3 => Role::Landing,
+            _ => Role::Platform,
+        };
+        let mut levels: Vec<Level> = r.2.iter().map(|l| Level { y: -l.1, floor: l.0, role: role(l.2), inferred: l.3 }).collect();
+        let n = levels.len();
+        levels[n - 1].y = yp;
+        // (a platform recorded shallower than the table's levels above it: keep a storey clear)
+        if levels.len() >= 2 && levels[n - 2].y - yp >= 2.0 {
+            return Route { levels, transfer: r.3 as usize, source: r.4, confidence: r.5 };
+        }
+    }
+    let top = (yp + FALLBACK_RISE).min(FALLBACK_TOP).max(yp + 2.0);
+    Route {
+        levels: vec![Level { y: top, floor: 0, role: Role::Gate, inferred: true }, Level { y: yp, floor: 0, role: Role::Platform, inferred: false }],
+        transfer: 0,
+        source: "fallback",
+        confidence: "low",
+    }
+}
+
+/// Route of a station box (its line and platform floor as box_form gives them).
+fn box_route(m: &MapData, st: &crate::data::Station) -> Route {
+    let name = m.names.get(st.name as usize).map_or("", |n| n.as_str());
+    route_for(name, box_line(m, st), box_form(m, st).0)
 }
 
 /// How far below the floor at its top a platform flight opens into that floor (see WELL_RISE).
@@ -329,7 +471,7 @@ fn box_line(m: &MapData, st: &crate::data::Station) -> u8 {
 pub fn entrance_rect(e: &Entrance) -> Space {
     let (sn, cs) = e.yaw.sin_cos();
     let back = ENT_OPEN_LEN * 0.5 + ENT_WALL;
-    let fwd = -Y_CONCOURSE * 2.0 - ENT_OPEN_LEN * 0.5 + 3.0 + 0.3;
+    let fwd = -Y_FIRST_FLIGHT * 2.0 - ENT_OPEN_LEN * 0.5 + EXIT_LANDING + 0.3;
     let mid = (fwd - back) * 0.5;
     Space { c: [e.x + sn * mid, e.z + cs * mid], yaw: e.yaw, hx: 1.8 + ENT_WALL, hz: (fwd + back) * 0.5, y0: 0.0, y1: 0.0, clear: 0.0, kind: 255, level: 0, open_start: false }
 }
@@ -414,6 +556,10 @@ struct Hall {
     /// Line 2 box: fixed mouths at the ends and sides. Empty = passages meet the long side
     /// squarely wherever they arrive (the AREX hall).
     mouths: Vec<P2>,
+    /// Floor of the top level (where the street passages arrive) and of the level transfer
+    /// passages attach to.
+    y: f32,
+    ty: f32,
 }
 
 impl Hall {
@@ -440,6 +586,11 @@ impl Hall {
     /// last leg meet the wall squarely. Joints stay out of the paid area and clear of the
     /// ticket machines.
     fn joint(&self, p: P2) -> (P2, P2) {
+        self.joint_at(p, None)
+    }
+
+    /// `joint`, arriving above the hall at `x` across its axis instead of where p is.
+    fn joint_at(&self, p: P2, x: Option<f32>) -> (P2, P2) {
         if !self.mouths.is_empty() {
             let m = *self.mouths.iter().min_by(|a, b| dist2(**a, p).partial_cmp(&dist2(**b, p)).unwrap()).unwrap();
             let l = self.f.local(p);
@@ -456,9 +607,12 @@ impl Hall {
         }
         let side = if l[0] < 0.0 { -self.hx } else { self.hx };
         if l[0].abs() <= self.hx {
-            // Arrives above the hall: straight along the axis.
-            let j = self.f.world([l[0], z]);
-            return (j, j);
+            // Arrives above the hall: straight along the axis (at x: over to it first).
+            let Some(x) = x else {
+                let j = self.f.world([l[0], z]);
+                return (j, j);
+            };
+            return (self.f.world([x, l[1]]), self.f.world([x, z]));
         }
         (self.f.world([l[0], z]), self.f.world([side, z]))
     }
@@ -517,15 +671,17 @@ impl Underground {
         }
         let station = frame(c, yaw);
         let at = |x: f32, z: f32| station.world([x, z]);
-        let (yp, side, floors) = box_form(m, st);
+        let (yp, side, _) = box_form(m, st);
+        let route = box_route(m, st);
         u.features.extend_from_slice(&[F_STATION, c[0], yp, c[1], yaw, st.line as f32, st.name as f32]);
 
-        // Concourse (B1) and platform (B2).
+        // The top hall (where the street passages arrive), the halls under it, and the platform.
         let cc_half = [11.0, 62.0];
-        u.spaces.push(Space { c, yaw, hx: cc_half[0], hz: cc_half[1], y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false });
-        u.platform_for(&station, PLATFORM_HALF_LEN, cc_half[0], yp, side, floors);
+        let top = Space { c, yaw, hx: cc_half[0], hz: cc_half[1], y0: route.top(), y1: route.top(), clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false };
+        u.spaces.push(top.clone());
+        u.platform_for(&station, PLATFORM_HALF_LEN, cc_half[0], &top, &route, side);
         let mouths = vec![at(0.0, -cc_half[1]), at(0.0, cc_half[1]), at(-cc_half[0], -SIDE_MOUTH_Z), at(cc_half[0], -SIDE_MOUTH_Z), at(-cc_half[0], SIDE_MOUTH_Z), at(cc_half[0], SIDE_MOUTH_Z)];
-        let mut halls = vec![Hall { f: station.clone(), hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths }];
+        let mut halls = vec![Hall { f: station.clone(), hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths, y: route.top(), ty: route.levels[route.transfer].y }];
 
         // AREX (31) / Gyeongui-Jungang (30): one hall under 경의선숲길 at their station node.
         let ar = m
@@ -562,13 +718,16 @@ impl Underground {
             }
             let (z0, z1) = (z0.max(-AR_MAX_HALF), z1.min(AR_MAX_HALF));
             let cc = af.world([0.0, (z0 + z1) * 0.5]);
-            u.spaces.push(Space { c: cc, yaw: ayaw, hx: AR_HALF_W, hz: (z1 - z0) * 0.5, y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false });
-            // its recorded (or estimated, RAIL_DEPTH) depth and floors; the climb keeps within the
+            // its recorded (or estimated, RAIL_DEPTH) depth and route; the climb keeps within the
             // hall's middle whatever the depth
-            let (ayp, aside, afl) = line_form(m.names.get(a.name as usize).map_or("", |n| n.as_str()), a.line);
+            let aname = m.names.get(a.name as usize).map_or("", |n| n.as_str());
+            let (ayp, aside, _) = line_form(aname, a.line);
+            let ar_route = route_for(aname, a.line, ayp);
+            let atop = Space { c: cc, yaw: ayaw, hx: AR_HALF_W, hz: (z1 - z0) * 0.5, y0: ar_route.top(), y1: ar_route.top(), clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false };
+            u.spaces.push(atop.clone());
             u.features.extend_from_slice(&[F_STATION, ac[0], ayp, ac[1], ayaw, a.line as f32, a.name as f32]);
-            u.platform_for(&af, AR_PLATFORM_HALF_LEN, AR_HALF_W, ayp, aside, afl);
-            let hall = Hall { f: af.clone(), hx: AR_HALF_W, z0, z1, mouths: Vec::new() };
+            u.platform_for(&af, AR_PLATFORM_HALF_LEN, AR_HALF_W, &atop, &ar_route, aside);
+            let hall = Hall { f: af.clone(), hx: AR_HALF_W, z0, z1, mouths: Vec::new(), y: ar_route.top(), ty: ar_route.levels[ar_route.transfer].y };
             // Transfer passage (환승통로): from the Line 2 box end nearest the hall, out along
             // the Line 2 axis, then across to the hall's side.
             let ends = [at(0.0, -cc_half[1]), at(0.0, cc_half[1])];
@@ -576,12 +735,7 @@ impl Underground {
             let out = station.local(m0)[1].signum();
             let stub = at(0.0, out * (cc_half[1] + 14.0));
             let (knee, j) = hall.joint(stub);
-            u.spaces.push(rect_between(m0, stub, TRANSFER_HALF_W, Y_CONCOURSE, CORRIDOR, 0, TRANSFER_HALF_W));
-            u.spaces.push(rect_between(stub, knee, TRANSFER_HALF_W, Y_CONCOURSE, CORRIDOR, 0, TRANSFER_HALF_W));
-            if dist2(knee, j) > 0.01 {
-                u.spaces.push(rect_between(knee, j, TRANSFER_HALF_W, Y_CONCOURSE, CORRIDOR, 0, TRANSFER_HALF_W));
-            }
-            u.features.extend_from_slice(&[F_TRANSFER, m0[0], Y_CONCOURSE, m0[1], 0.0, j[0], j[1]]);
+            u.passage(&[m0, stub, knee, j], halls[0].ty, hall.ty);
             halls.push(hall);
         }
 
@@ -624,14 +778,16 @@ impl Underground {
                 pyaw += std::f32::consts::PI;
             }
             let f = frame(pc, pyaw);
-            let (pyp, pside, pfl) = box_form(m, p);
+            let (pyp, pside, _) = box_form(m, p);
             let pline = box_line(m, p);
+            let proute = box_route(m, p);
             u.features.extend_from_slice(&[F_STATION, pc[0], pyp, pc[1], pyaw, pline as f32, p.name as f32]);
-            u.spaces.push(Space { c: pc, yaw: pyaw, hx: cc_half[0], hz: cc_half[1], y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false });
-            u.platform_for(&f, PLATFORM_HALF_LEN, cc_half[0], pyp, pside, pfl);
+            let ptop = Space { c: pc, yaw: pyaw, hx: cc_half[0], hz: cc_half[1], y0: proute.top(), y1: proute.top(), clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false };
+            u.spaces.push(ptop.clone());
+            u.platform_for(&f, PLATFORM_HALF_LEN, cc_half[0], &ptop, &proute, pside);
             let w = |x: f32, z: f32| f.world([x, z]);
             let mouths = vec![w(0.0, -cc_half[1]), w(0.0, cc_half[1]), w(-cc_half[0], -SIDE_MOUTH_Z), w(cc_half[0], -SIDE_MOUTH_Z), w(-cc_half[0], SIDE_MOUTH_Z), w(cc_half[0], SIDE_MOUTH_Z)];
-            halls.push(Hall { f: f.clone(), hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths });
+            halls.push(Hall { f: f.clone(), hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths, y: proute.top(), ty: proute.levels[proute.transfer].y });
             let first = halls.len() - 1;
 
             // The station's other lines (환승역): each its own platform under its own node, at
@@ -667,55 +823,62 @@ impl Underground {
                 if qyaw.sin() < 0.0 {
                     qyaw += std::f32::consts::PI;
                 }
-                let (mut qy, qside, qfl) = line_form(name, ql);
+                let (qy0, qside, _) = line_form(name, ql);
+                let qroute = route_for(name, ql, qy0);
                 // Where its node is the first hall's own (one node for both lines), beside it.
                 let base = if apart < 40.0 { f.world([cc_half[0] + AR_HALF_W + 14.0, 0.0]) } else { qn };
                 let bf = frame(base, qyaw);
                 // Try the node first, then along its line and to either side, until the
                 // platform and its stairs keep clear of the platforms, stairs and landings
                 // already dug; only where none of those does, a storey deeper than recorded.
+                let hall_at = |qc: P2, r: &Route| Space { c: qc, yaw: qyaw, hx: cc_half[0], hz: cc_half[1], y0: r.top(), y1: r.top(), clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false };
+                // Try the node first, then along its line and to either side, until the box's
+                // platform, stairs, landings and halls keep clear of those already dug (halls
+                // only where they would cut through another's floors at a different height);
+                // only where none of those does, the platform a storey deeper than recorded, and
+                // at last without the halls' check.
                 let mut placed = None;
-                'tries: for deeper in [0.0f32, 6.5] {
+                'tries: for (deeper, halls_too) in [(0.0f32, true), (6.5, true), (0.0, false), (6.5, false)] {
                     for (ox, oz) in [(0.0, 0.0), (0.0, 40.0), (0.0, -40.0), (24.0, 0.0), (-24.0, 0.0), (0.0, 75.0), (0.0, -75.0), (24.0, 40.0), (-24.0, -40.0)] {
-                        let y = qy - deeper;
+                        let r = qroute.deeper(deeper);
                         let qc = bf.world([ox, oz]);
                         let qf = frame(qc, qyaw);
                         let mut t = Underground::default();
-                        t.platform_for(&qf, PLATFORM_HALF_LEN, cc_half[0], y, qside, qfl);
-                        let clash = t.spaces.iter().any(|a| {
-                            u.spaces.iter().any(|b| {
-                                let dug = |k: u8| k == PLATFORM || k == PLAT_STAIR || k == LANDING;
-                                if !dug(a.kind) || !dug(b.kind) || !rects_overlap(a, b) {
-                                    return false;
-                                }
-                                // platforms stacked a storey apart may cross
-                                !(a.kind == PLATFORM && b.kind == PLATFORM && (a.y0 - b.y0).abs() >= H_PLATFORM + 1.5)
-                            })
-                        });
+                        let qtop = hall_at(qc, &r);
+                        t.spaces.push(qtop.clone());
+                        t.platform_for(&qf, PLATFORM_HALF_LEN, cc_half[0], &qtop, &r, qside);
+                        let clash = t.spaces.iter().any(|a| u.spaces.iter().any(|b| dug_clash(a, b, halls_too)));
                         if !clash {
-                            placed = Some((qc, y));
+                            placed = Some((qc, r));
                             break 'tries;
                         }
                     }
                 }
-                let Some((qc, y)) = placed else { continue };
-                qy = y;
+                let Some((qc, r)) = placed else { continue };
+                let qy = r.platform();
                 let qf = frame(qc, qyaw);
                 u.features.extend_from_slice(&[F_STATION, qc[0], qy, qc[1], qyaw, ql as f32, p.name as f32]);
-                u.spaces.push(Space { c: qc, yaw: qyaw, hx: cc_half[0], hz: cc_half[1], y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false });
-                u.platform_for(&qf, PLATFORM_HALF_LEN, cc_half[0], qy, qside, qfl);
-                let qh = Hall { f: qf, hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths: Vec::new() };
-                if apart <= SAME_STATION && halls[first].dist(qc) > 0.0 && qh.dist(pc) > 0.0 {
-                    // 환승통로: out of the first hall towards the other, then into it squarely
-                    let (k1, j1) = halls[first].joint(qc);
-                    let (k2, j2) = qh.joint(k1);
-                    let legs = [j1, k1, k2, j2];
-                    for w2 in legs.windows(2) {
-                        if dist2(w2[0], w2[1]) > 0.01 {
-                            u.spaces.push(rect_between(w2[0], w2[1], TRANSFER_HALF_W, Y_CONCOURSE, CORRIDOR, 0, TRANSFER_HALF_W));
-                        }
-                    }
-                    u.features.extend_from_slice(&[F_TRANSFER, j1[0], Y_CONCOURSE, j1[1], 0.0, j2[0], j2[1]]);
+                let qtop = hall_at(qc, &r);
+                u.spaces.push(qtop.clone());
+                u.platform_for(&qf, PLATFORM_HALF_LEN, cc_half[0], &qtop, &r, qside);
+                let qh = Hall { f: qf, hx: cc_half[0], z0: -cc_half[1], z1: cc_half[1], mouths: Vec::new(), y: r.top(), ty: r.levels[r.transfer].y };
+                // the station's hall nearest the new one (not under another line's hall to reach it)
+                let src = (first..halls.len()).min_by(|a, b| halls[*a].dist(qc).partial_cmp(&halls[*b].dist(qc)).unwrap()).unwrap();
+                if apart <= SAME_STATION && halls[src].dist(qc) > 0.0 && qh.dist(halls[src].f.c) > 0.0 {
+                    // 환승통로: out of that hall towards the other, then into it squarely; from
+                    // the one's transfer level to the other's, sloping where they differ
+                    // (beside the middle where it would cut into a flight or landing there)
+                    let (k1, j1) = halls[src].joint(qc);
+                    let hit = |a: P2, b: P2| {
+                        let r = rect_between(a, b, TRANSFER_HALF_W, qh.ty, CORRIDOR, 0, TRANSFER_HALF_W);
+                        u.spaces.iter().any(|o| matches!(o.kind, PLAT_STAIR | LANDING | EXIT_STAIR) && crosses(&r, o))
+                    };
+                    let (k2, j2) = [None, Some(qh.hx - 4.0), Some(4.0 - qh.hx)]
+                        .into_iter()
+                        .map(|x| qh.joint_at(k1, x))
+                        .find(|&(k2, j2)| !hit(k1, k2) && !hit(k2, j2))
+                        .unwrap_or_else(|| qh.joint(k1));
+                    u.passage(&[j1, k1, k2, j2], halls[src].ty, qh.ty);
                 }
                 halls.push(qh);
             }
@@ -723,115 +886,236 @@ impl Underground {
         (u, halls)
     }
 
-    /// Street entrances: stair from the canopy's open end, landing, passage to its hall.
+    /// Street entrances: stairs from the canopy's open end down to the top level of the hall they
+    /// serve, landing, passage to that hall. Up to EXIT_FLIGHT_RISE + 0.6 of depth one flight at
+    /// 1:2 (the pavement opening is the same whatever follows); deeper, as few flights of equal rise
+    /// (at most EXIT_FLIGHT_RISE) as reach it, a landing of EXIT_LANDING between each two. The
+    /// flights after the first run straight on, or where that would cut into a platform flight,
+    /// a landing, a transfer passage or another exit's stair, turn back beside the first (a
+    /// U-turn on a landing as wide as both).
     fn entrances(&mut self, m: &MapData, halls: &[Hall]) {
         let u = self;
         // Stairs and landings first, so the passages can keep out from under the low end of
         // every flight (where no one could walk beneath it).
         let mut ends: Vec<Option<(P2, usize)>> = Vec::new();
         let mut flights: Vec<Space> = Vec::new();
+        // the escalators as spaces (for the stairs to keep clear of them)
+        let escalators: Vec<Space> = u
+            .features
+            .chunks(7)
+            .filter(|f| f[0] == F_ESCALATOR)
+            .map(|f| Space { c: [f[1], f[3]], yaw: f[4], hx: 1.15, hz: f[5] * 0.5, y0: f[2], y1: f[2] + f[6], clear: 3.0, kind: PLAT_STAIR, level: 1, open_start: false })
+            .collect();
         for e in &m.entrances {
             let (sn, cs) = e.yaw.sin_cos();
-            let az = [sn, cs];
-            let depth = -Y_CONCOURSE;
-            let run = depth * 2.0;
+            let (az, ax) = ([sn, cs], [cs, -sn]);
             let top = [e.x - az[0] * ENT_OPEN_LEN * 0.5, e.z - az[1] * ENT_OPEN_LEN * 0.5];
-            let sc = [top[0] + az[0] * run * 0.5, top[1] + az[1] * run * 0.5];
-            u.spaces.push(Space { c: sc, yaw: e.yaw, hx: ENT_HALF_W, hz: run * 0.5, y0: 0.0, y1: Y_CONCOURSE, clear: 3.0, kind: EXIT_STAIR, level: 0, open_start: true });
-            let bottom = [top[0] + az[0] * run, top[1] + az[1] * run];
-            let land_end = [bottom[0] + az[0] * 3.0, bottom[1] + az[1] * 3.0];
-            u.spaces.push(rect_between(bottom, land_end, 1.8, Y_CONCOURSE, CORRIDOR, 0, 0.3));
-            // the flight below 2.4 m over the concourse floor, with its walls
-            let low = 2.4 * run / depth;
-            flights.push(Space { c: [bottom[0] - az[0] * low * 0.5, bottom[1] - az[1] * low * 0.5], yaw: e.yaw, hx: ENT_HALF_W + ENT_WALL, hz: low * 0.5, ..frame(bottom, e.yaw) });
-            let h = (0..halls.len()).min_by(|a, b| halls[*a].dist(land_end).partial_cmp(&halls[*b].dist(land_end)).unwrap()).unwrap();
-            if halls[h].dist(land_end) > REACH {
+            let go = |p: P2, d: P2, l: f32| [p[0] + d[0] * l, p[1] + d[1] * l];
+            // the hall it serves: nearest to where a one-flight stair would land
+            let probe = go(top, az, -Y_FIRST_FLIGHT * 2.0 + EXIT_LANDING);
+            let h = (0..halls.len()).min_by(|a, b| halls[*a].dist(probe).partial_cmp(&halls[*b].dist(probe)).unwrap()).unwrap();
+            let reach = halls[h].dist(probe) <= REACH;
+            let yb = if reach { halls[h].y } else { Y_FIRST_FLIGHT };
+            let n = if yb >= -(EXIT_FLIGHT_RISE + 0.6) { 1 } else { (-yb / EXIT_FLIGHT_RISE).ceil() as usize };
+            let rise = -yb / n as f32;
+            let run = rise * 2.0;
+            // One way of laying the flights: `turn` 0 straight on, else the side (+-1) the
+            // flights after the first step over to as they come back. Returns the spaces, the
+            // low ends of the flights and where the last landing ends.
+            let lay = |turn: f32| {
+                let mut sp: Vec<Space> = Vec::new();
+                let mut low: Vec<Space> = Vec::new();
+                let (mut p, mut d) = (top, az);
+                let mut path = vec![top];
+                let off = [ax[0] * turn * (2.0 * (ENT_HALF_W + ENT_WALL)), ax[1] * turn * (2.0 * (ENT_HALF_W + ENT_WALL))];
+                for k in 0..n {
+                    let ya = -rise * k as f32;
+                    if k > 0 {
+                        if turn == 0.0 {
+                            sp.push(rect_between(p, go(p, d, EXIT_LANDING), 1.8, ya, CORRIDOR, 0, 0.3));
+                            p = go(p, d, EXIT_LANDING);
+                        } else {
+                            // a landing across both lanes; the next flight comes back in the other
+                            let s = if k % 2 == 1 { 1.0 } else { -1.0 };
+                            let c = go([p[0] + off[0] * s * 0.5, p[1] + off[1] * s * 0.5], d, EXIT_LANDING * 0.5 - 0.15);
+                            sp.push(Space { c, yaw: d[0].atan2(d[1]), hx: ENT_HALF_W + ENT_WALL + 1.8, hz: EXIT_LANDING * 0.5 + 0.15, y0: ya, y1: ya, clear: H_CONCOURSE, kind: CORRIDOR, level: 0, open_start: false });
+                            let mid = go(p, d, EXIT_LANDING * 0.5);
+                            path.extend([p, mid, [mid[0] + off[0] * s, mid[1] + off[1] * s]]);
+                            p = [p[0] + off[0] * s, p[1] + off[1] * s];
+                            d = [-d[0], -d[1]];
+                        }
+                    }
+                    sp.push(Space { c: go(p, d, run * 0.5), yaw: d[0].atan2(d[1]), hx: ENT_HALF_W, hz: run * 0.5, y0: ya, y1: ya - rise, clear: 3.0, kind: EXIT_STAIR, level: 0, open_start: k == 0 });
+                    p = go(p, d, run);
+                    // the flight below 2.4 m over the floor at its foot, with its walls
+                    let l = (2.4 * run / rise).min(run);
+                    low.push(Space { c: go(p, d, -l * 0.5), yaw: d[0].atan2(d[1]), hx: ENT_HALF_W + ENT_WALL, hz: l * 0.5, ..frame(p, 0.0) });
+                }
+                let land_end = go(p, d, EXIT_LANDING);
+                sp.push(rect_between(p, land_end, 1.8, yb, CORRIDOR, 0, 0.3));
+                path.extend([p, land_end]);
+                (sp, low, land_end, path)
+            };
+            let cuts = |sp: &[Space]| {
+                sp.iter().skip(1).any(|a| {
+                    u.spaces.iter().chain(escalators.iter()).any(|b| matches!(b.kind, PLAT_STAIR | LANDING | EXIT_STAIR | CORRIDOR | PLATFORM) && crosses(a, b))
+                })
+            };
+            let mut way = lay(0.0);
+            if n > 1 && cuts(&way.0) {
+                // turn towards the hall first
+                let toward = if (halls[h].f.c[0] - top[0]) * ax[0] + (halls[h].f.c[1] - top[1]) * ax[1] >= 0.0 { 1.0 } else { -1.0 };
+                for t in [toward, -toward] {
+                    let w = lay(t);
+                    if !cuts(&w.0) {
+                        way = w;
+                        break;
+                    }
+                }
+            }
+            let (sp, low, land_end, path) = way;
+            u.exit_paths.push(path);
+            u.spaces.extend(sp);
+            flights.extend(low);
+            u.exit_runs.push([top[0], top[1], land_end[0], land_end[1], yb, (!reach) as u8 as f32]);
+            let e_yaw = {
+                let l = u.spaces.len() - 1;
+                u.spaces[l].yaw
+            };
+            if !reach {
                 // Another station's exit: the stair ends at its closed shutter.
-                u.features.extend_from_slice(&[F_SHUTTER, land_end[0], Y_CONCOURSE, land_end[1], e.yaw, 3.6, e.exit_no as f32]);
+                u.features.extend_from_slice(&[F_SHUTTER, land_end[0], yb, land_end[1], e_yaw, 3.6, e.exit_no as f32]);
                 ends.push(None);
                 continue;
             }
             ends.push(Some((land_end, h)));
             // Exit number sign over the passage at the landing, facing back down the passage.
             if e.exit_no > 0 {
-                u.features.extend_from_slice(&[F_EXIT_SIGN, land_end[0], Y_CONCOURSE + 2.55, land_end[1], e.yaw + std::f32::consts::PI, e.exit_no as f32, 0.0]);
+                u.features.extend_from_slice(&[F_EXIT_SIGN, land_end[0], yb + 2.55, land_end[1], e_yaw + std::f32::consts::PI, e.exit_no as f32, 0.0]);
             }
         }
         // Passages in two legs (along the station axis, then across) so they meet the hall
         // squarely: to the nearest mouth whose legs pass under no low flight, unless that is
         // more than 60 m longer than the way to the nearest mouth.
         for (land_end, h) in ends.into_iter().flatten() {
+            let y = halls[h].y;
             let legs = |(knee, j): (P2, P2)| {
-                let mut v = vec![rect_between(land_end, knee, 2.0, Y_CONCOURSE, CORRIDOR, 0, 2.0)];
+                let mut v = vec![rect_between(land_end, knee, 2.0, y, CORRIDOR, 0, 2.0)];
                 if dist2(knee, j) > 0.01 {
-                    v.push(rect_between(knee, j, 2.0, Y_CONCOURSE, CORRIDOR, 0, 2.0));
+                    v.push(rect_between(knee, j, 2.0, y, CORRIDOR, 0, 2.0));
                 }
                 v
             };
             let len = |(knee, j): (P2, P2)| dist2(land_end, knee).sqrt() + dist2(knee, j).sqrt();
             let ways = halls[h].ways(land_end);
             let first = ways[0];
-            let clear = |w: (P2, P2)| legs(w).iter().all(|l| !flights.iter().any(|f| rects_overlap(l, f)));
+            // (nor through a transfer passage or landing at another height)
+            let clear = |w: (P2, P2)| legs(w).iter().all(|l| !flights.iter().any(|f| rects_overlap(l, f)) && !u.spaces.iter().any(|o| (o.kind == CORRIDOR || o.kind == LANDING) && crosses(l, o)));
             let best = ways.iter().copied().filter(|w| len(*w) < len(first) + 60.0).find(|w| clear(*w)).unwrap_or(first);
             u.spaces.extend(legs(best));
         }
     }
 
-    /// Island platform under a hall: two stairs up from its centre line, each with an
-    /// escalator pair beside it; gate lines across the concourse and ticket machines.
-    fn platform(&mut self, f: &Space, half_len: f32, cc_hx: f32, yp: f32, side: bool) {
-        let yaw = f.yaw;
-        let hx = if side { SIDE_HALF_W } else { PLATFORM_HALF_W };
-        // (a shallow platform's hall is lower: its ceiling stays under the concourse slab)
-        let clear = H_PLATFORM.min(Y_CONCOURSE - 0.4 - yp).max(3.0);
-        self.spaces.push(Space { c: f.c, yaw, hx, hz: half_len, y0: yp, y1: yp, clear, kind: PLATFORM, level: 1, open_start: false });
-        let rise = Y_CONCOURSE - yp;
-        // a short flight at the pitch of a stair, a long one at an escalator's 30 degrees
-        let run = rise * if rise > 6.6 { 1.75 } else { 2.0 };
-        // The flights start 22 m from the middle and run outwards, ending short of the gate
-        // lines; a deep station's long bank starts nearer the middle instead.
-        let start = if run <= 20.0 { 22.0 } else { (42.0 - run).max(4.0) };
-        for sgn in [-1.0f32, 1.0] {
-            let z0 = start * sgn;
-            let zc = z0 + run * 0.5 * sgn;
-            let syaw = if sgn > 0.0 { yaw } else { yaw + std::f32::consts::PI };
-            if side {
-                // one stair against the outer wall of each platform
-                for sx in [-1.0f32, 1.0] {
-                    let sc = f.world([sx * (SIDE_HALF_W - 1.2), zc]);
-                    self.spaces.push(Space { c: sc, yaw: syaw, hx: 1.2, hz: run * 0.5, y0: yp, y1: Y_CONCOURSE, clear: 3.0, kind: PLAT_STAIR, level: 1, open_start: false });
-                }
-                continue;
-            }
-            let sc = f.world([-0.9, zc]);
-            self.spaces.push(Space { c: sc, yaw: syaw, hx: 1.5, hz: run * 0.5, y0: yp, y1: Y_CONCOURSE, clear: 3.0, kind: PLAT_STAIR, level: 1, open_start: false });
-            let ec = f.world([1.6, zc]);
-            self.features.extend_from_slice(&[F_ESCALATOR, ec[0], yp, ec[1], syaw, run, rise]);
+    /// A transfer passage (환승통로) through the points `pts`, from floor `ya` at the first to `yb` at
+    /// the last. Where the two differ one leg holds a ramp of at most 1:8 (flat at `ya` before it,
+    /// at `yb` after), placed as late as it is clear of every platform, flight, landing, hall and
+    /// passage at another height: passages out of one hall share their first legs at its floor.
+    /// Halls that touch leave no room between them; the ramp then rises inside the lower one,
+    /// from its floor to the passage's level. (A leg's rectangle runs on past each knee to fill
+    /// the corner; a ramp stops a half width short of a knee.)
+    fn passage(&mut self, pts: &[P2], ya: f32, yb: f32) {
+        let pts: Vec<P2> = pts.iter().enumerate().filter(|(i, p)| *i == 0 || dist2(**p, pts[i - 1]) > 0.01).map(|(_, p)| *p).collect();
+        if pts.len() < 2 {
+            return;
         }
-        self.gates(f, cc_hx);
+        let (a, b) = (pts[0], pts[pts.len() - 1]);
+        let flat = (ya - yb).abs() < 0.05;
+        let mut plan = None;
+        if !flat {
+            plan = self.ramp_plan(&pts, ya, yb, false);
+            if plan.is_none() {
+                // run the end in the lower hall on into it by the ramp's length
+                let want = (ya - yb).abs() * 8.0 + TRANSFER_HALF_W;
+                let mut q = pts.clone();
+                let k = q.len() - 1;
+                let (i, j) = if ya < yb { (0, 1) } else { (k, k - 1) };
+                let l = dist2(q[i], q[j]).sqrt();
+                q[i] = [q[i][0] + (q[i][0] - q[j][0]) / l * want, q[i][1] + (q[i][1] - q[j][1]) / l * want];
+                plan = self.ramp_plan(&q, ya, yb, true);
+            }
+        }
+        let (pts, (ramp, t0, l)) = match plan {
+            Some(p) => p,
+            None => {
+                let n = pts.len() - 1;
+                let longest = (0..n).max_by(|a, b| dist2(pts[*a], pts[*a + 1]).partial_cmp(&dist2(pts[*b], pts[*b + 1])).unwrap()).unwrap();
+                let l = dist2(pts[longest], pts[longest + 1]).sqrt();
+                (pts, (longest, 0.0, l))
+            }
+        };
+        for i in 0..pts.len() - 1 {
+            if flat || i != ramp {
+                let y = if flat || i < ramp { ya } else { yb };
+                self.spaces.push(rect_between(pts[i], pts[i + 1], TRANSFER_HALF_W, y, CORRIDOR, 0, TRANSFER_HALF_W));
+            } else {
+                self.spaces.extend(ramp_pieces(&pts, i, t0, l, ya, yb));
+            }
+        }
+        self.features.extend_from_slice(&[F_TRANSFER, a[0], ya, a[1], yb, b[0], b[1]]);
     }
 
-    /// Gate lines across the concourse and ticket machines, at both ends of a box.
-    fn gates(&mut self, f: &Space, cc_hx: f32) {
+    /// Where a transfer passage's ramp goes (`passage`): leg, start along it, length; None where
+    /// no place is clear. `in_low`: the ramp may lie inside the lower end's hall.
+    fn ramp_plan(&self, pts: &[P2], ya: f32, yb: f32, in_low: bool) -> Option<(Vec<P2>, (usize, f32, f32))> {
+        let n = pts.len() - 1;
+        let len = |i: usize| dist2(pts[i], pts[i + 1]).sqrt();
+        let low = ya.min(yb);
+        let clear = |v: &[Space]| {
+            !v.iter().any(|r| {
+                self.spaces.iter().any(|b| {
+                    let flat_b = b.y0 == b.y1 && (b.kind == CONCOURSE || b.kind == CORRIDOR);
+                    let joins = flat_b && r.y0 == r.y1 && (b.y0 - r.y0).abs() < 0.05;
+                    let hall_low = in_low && b.kind == CONCOURSE && (b.y0 - low).abs() < 0.05;
+                    !joins && !hall_low && matches!(b.kind, PLATFORM | PLAT_STAIR | LANDING | CONCOURSE | CORRIDOR | EXIT_STAIR) && crosses(r, b)
+                })
+            })
+        };
+        let want = (ya - yb).abs() * 8.0;
+        // the room on leg i (a half width short of each knee)
+        let room = |i: usize| {
+            let lo = if i > 0 { TRANSFER_HALF_W } else { 0.0 };
+            let hi = len(i) - if i < n - 1 { TRANSFER_HALF_W } else { 0.0 };
+            (lo, hi)
+        };
+        for i in (0..n).rev() {
+            let (lo, hi) = room(i);
+            if hi - lo < want {
+                continue;
+            }
+            let mut t0 = hi - want;
+            loop {
+                if clear(&ramp_pieces(pts, i, t0, want, ya, yb)) {
+                    return Some((pts.to_vec(), (i, t0, want)));
+                }
+                if t0 <= lo {
+                    break;
+                }
+                t0 = (t0 - 2.0).max(lo);
+            }
+        }
+        // steeper, over a whole leg
+        (0..n).rev().find(|&i| room(i).1 - room(i).0 > 1.0 && clear(&ramp_pieces(pts, i, room(i).0, room(i).1 - room(i).0, ya, yb))).map(|i| (pts.to_vec(), (i, room(i).0, room(i).1 - room(i).0)))
+    }
+
+    /// Gate lines across the hall and ticket machines, at both ends of a box, on floor y.
+    fn gates(&mut self, f: &Space, cc_hx: f32, y: f32) {
         let yaw = f.yaw;
         for sgn in [-1.0f32, 1.0] {
             let g = f.world([0.0, GATE_Z * sgn]);
-            self.features.extend_from_slice(&[F_GATES, g[0], Y_CONCOURSE, g[1], yaw, cc_hx * 2.0, 0.0]);
+            self.features.extend_from_slice(&[F_GATES, g[0], y, g[1], yaw, cc_hx * 2.0, 0.0]);
             let mc = f.world([-cc_hx + 0.45, MACH_Z * sgn]);
-            self.features.extend_from_slice(&[F_MACHINES, mc[0], Y_CONCOURSE, mc[1], yaw + std::f32::consts::FRAC_PI_2, 4.0, 0.0]);
+            self.features.extend_from_slice(&[F_MACHINES, mc[0], y, mc[1], yaw + std::f32::consts::FRAC_PI_2, 4.0, 0.0]);
         }
-    }
-
-    /// A box's platform and the way down to it, chosen from its measured depth and basement
-    /// floors (see `climb`). Returns the climb built.
-    fn platform_for(&mut self, f: &Space, half_len: f32, cc_hx: f32, yp: f32, side: bool, floors: u8) -> Climb {
-        let c = climb(yp, floors);
-        match c {
-            Climb::Direct => self.platform(f, half_len, cc_hx, yp, side),
-            Climb::Incline => self.platform_deep(f, half_len, cc_hx, yp, side, 0),
-            Climb::Levels(m) => self.platform_deep(f, half_len, cc_hx, yp, side, m),
-        }
-        c
     }
 
     /// One bank of a flight in frame f: centred across the axis at x, along it at zc, running up
@@ -849,70 +1133,96 @@ impl Underground {
         self.features.extend_from_slice(&[F_ESCALATOR, ec[0], y0, ec[1], syaw, run, y1 - y0]);
     }
 
-    /// A deep box: the platform under its hall and, at each end, either one long incline
-    /// (`mezz` 0) or a stack of flights that turn back at a landing hall on every intermediate
-    /// floor (`mezz` floors, evenly spaced between the concourse and the platform).
+    /// Everything of a box below its top hall `top` (already pushed), from its route:
     ///
-    /// The stack stands over the platform 22 m from the middle, like a one-storey stair: the
-    /// first flight runs down inwards from the concourse; the next turns back outwards beside
-    /// it, and so on, the lanes alternating so that each flight comes down through a well in
-    /// the landing above and lands inside the landing below. The last flight lands on the
-    /// platform (an island's middle, or against each side platform's outer wall).
-    fn platform_deep(&mut self, f: &Space, half_len: f32, cc_hx: f32, yp: f32, side: bool, mezz: u8) {
+    /// * the further full halls (levels down to the gate level, or the transfer level where that
+    ///   is deeper), each the top hall's rectangle at its own floor;
+    /// * the flights between them: outside the gates (above the gate level) a bank at each end of
+    ///   the box, down outwards from 47 m out (the walker turns at its foot and comes back to the
+    ///   gate lines at GATE_Z); inside them, one bank in the box's middle;
+    /// * below the deepest full hall, at each end over the platform, one flight per level: the
+    ///   first down outwards from 22 m out, the next turning back inwards beside it from a landing
+    ///   (LANDING) on that level, and so on, the lanes alternating so the last lands on the
+    ///   platform in its own lane (an island's middle, each side platform's outer wall);
+    /// * the platform, and the gate lines and ticket machines on the gate level.
+    ///
+    /// A flight up to WELL_RISE is a well; a longer one an incline (`flight_run`).
+    fn platform_for(&mut self, f: &Space, half_len: f32, cc_hx: f32, top: &Space, r: &Route, side: bool) -> Climb {
         let yaw = f.yaw;
         let pi = std::f32::consts::PI;
+        let lv = &r.levels;
+        let g = r.gate();
+        let h = r.deepest_hall();
+        for l in &lv[1..=h] {
+            self.spaces.push(Space { y0: l.y, y1: l.y, ..top.clone() });
+        }
+        for i in 0..h {
+            let (ya, yb) = (lv[i].y, lv[i + 1].y);
+            let run = flight_run(ya - yb);
+            if i < g {
+                // outside the gates: at both ends, clear of the gate lines on the floor below
+                let za = if ya - yb > WELL_RISE { (61.0 - run).min(47.0) } else { (61.0 - run).min(47.0).max(GATE_Z + 1.5) };
+                for sgn in [-1.0f32, 1.0] {
+                    // up the flight is inwards
+                    let syaw = if sgn > 0.0 { yaw + pi } else { yaw };
+                    self.bank(f, 0.0, (za + run * 0.5) * sgn, syaw, run, yb, ya, false);
+                }
+            } else {
+                self.bank(f, 0.0, 0.0, yaw + pi, run, yb, ya, false);
+            }
+        }
+        // the stack from the deepest hall down to the platform
+        let ys: Vec<f32> = lv[h..].iter().map(|l| l.y).collect();
+        let yp = ys[ys.len() - 1];
+        let n = ys.len() - 1;
         let hx = if side { SIDE_HALF_W } else { PLATFORM_HALF_W };
-        self.spaces.push(Space { c: f.c, yaw, hx, hz: half_len, y0: yp, y1: yp, clear: H_PLATFORM, kind: PLATFORM, level: 1, open_start: false });
-        let rise = Y_CONCOURSE - yp;
+        let clear = H_PLATFORM.min(ys[n - 1] - 0.4 - yp).max(3.0);
+        self.spaces.push(Space { c: f.c, yaw, hx, hz: half_len, y0: yp, y1: yp, clear, kind: PLATFORM, level: 1, open_start: false });
+        let runs: Vec<f32> = (0..n).map(|k| flight_run(ys[k] - ys[k + 1])).collect();
+        // where each flight starts (distance from the middle): flight k runs outwards when k is even
+        let mut cs = vec![22.0f32];
+        for k in 0..n {
+            let c = cs[k];
+            cs.push(if k % 2 == 0 { c + runs[k] } else { c - runs[k] });
+        }
+        let far = cs.iter().cloned().fold(f32::MIN, f32::max);
+        let near = cs.iter().cloned().fold(f32::MAX, f32::min);
+        let shift = (far - (half_len - 4.0)).max(0.0).min(near - 4.0).max(0.0);
+        for c in cs.iter_mut() {
+            *c -= shift;
+        }
         // Lanes across the axis, the platform's own first: an island's in its middle with the
         // next beside it; a side platform's against its outer wall with the next inside it.
         let groups: Vec<[f32; 2]> = if side { vec![[-(SIDE_HALF_W - 1.2), -4.6], [SIDE_HALF_W - 1.2, 4.6]] } else { vec![[0.0, -5.3]] };
-        if mezz == 0 {
-            // Incline: at an escalator's 30 degrees, from the concourse inside the gate lines
-            // down and outwards to near the platform's end.
-            let run = rise * 1.732;
-            let top = 30.0f32.min(half_len - 4.0 - run).max(4.0);
-            for sgn in [-1.0f32, 1.0] {
-                let zc = (top + run * 0.5) * sgn;
-                // up the flight is inwards
-                let syaw = if sgn > 0.0 { yaw + pi } else { yaw };
-                for g in &groups {
-                    self.bank(f, g[0], zc, syaw, run, yp, Y_CONCOURSE, side);
-                }
-            }
-            self.gates(f, cc_hx);
-            return;
-        }
-        let n = mezz as usize + 1;
-        let h = rise / n as f32;
-        let run = h * if h > 6.6 { 1.75 } else { 2.0 };
-        let (zi, zo) = (22.0f32, 22.0 + run);
         for sgn in [-1.0f32, 1.0] {
-            let zc = (zi + run * 0.5) * sgn;
             for k in 0..n {
-                let y1 = Y_CONCOURSE - k as f32 * h;
-                let y0 = if k + 1 == n { yp } else { y1 - h };
+                let out = k % 2 == 0;
+                let zc = (cs[k] + cs[k + 1]) * 0.5 * sgn;
+                // up a flight that runs down outwards is inwards
+                let syaw = if (sgn > 0.0) == out { yaw + pi } else { yaw };
                 let lane = (n - 1 - k) % 2;
-                // flight 0 runs down inwards (up is outwards), flight 1 down outwards, ...
-                let up_out = k % 2 == 0;
-                let syaw = if (sgn > 0.0) == up_out { yaw } else { yaw + pi };
-                for g in &groups {
-                    self.bank(f, g[lane], zc, syaw, run, y0, y1, side);
+                for gr in &groups {
+                    self.bank(f, gr[lane], zc, syaw, runs[k], ys[k + 1], ys[k], side);
                 }
                 if k == 0 {
                     continue;
                 }
-                // the landing on this floor: round both lanes, with room to turn at either end
-                for g in &groups {
+                // the landing on this level: round both lanes, from the turn (where the flight
+                // above lands and this one starts) on past it to turn round in, and back over
+                // both flights
+                let m = runs[k - 1].max(runs[k]) + 1.0;
+                let (z0, z1) = if out { (cs[k] - 4.0, cs[k] + m) } else { (cs[k] - m, cs[k] + 4.0) };
+                for gr in &groups {
                     let ext = |x: f32| if side { [x - 1.5, x + 1.5] } else { [x - 2.7, x + 3.05] };
-                    let (a, b) = (ext(g[0]), ext(g[1]));
+                    let (a, b) = (ext(gr[0]), ext(gr[1]));
                     let (x0, x1) = (a[0].min(b[0]), a[1].max(b[1]));
-                    let c = f.world([(x0 + x1) * 0.5, (zi + zo) * 0.5 * sgn]);
-                    self.spaces.push(Space { c, yaw, hx: (x1 - x0) * 0.5, hz: (zo - zi) * 0.5 + 4.0, y0: y1, y1, clear: H_CONCOURSE, kind: LANDING, level: LEVEL_LANDING, open_start: false });
+                    let c = f.world([(x0 + x1) * 0.5, (z0 + z1) * 0.5 * sgn]);
+                    self.spaces.push(Space { c, yaw, hx: (x1 - x0) * 0.5, hz: (z1 - z0) * 0.5, y0: ys[k], y1: ys[k], clear: H_CONCOURSE, kind: LANDING, level: LEVEL_LANDING, open_start: false });
                 }
             }
         }
-        self.gates(f, cc_hx);
+        self.gates(f, cc_hx, lv[g].y);
+        r.climb()
     }
 
     /// Floors that meet at p within a step of each other count as one surface.
@@ -1045,12 +1355,12 @@ impl Underground {
             segs[1].push([s.world([-s.hx, lz]), s.world([s.hx, lz])]);
             bands[1].push([s.y1 - 0.3, s.y1 + 1.2]);
         }
-        // (gate lines and machines stand on the concourse floor, so a street stair coming down
-        // over them clears them)
-        let conc = [Y_CONCOURSE - 0.3, Y_CONCOURSE + 2.2];
+        // (gate lines and machines stand on their hall's floor, so a street stair coming down
+        // over them, or a walker on the hall below or above, clears them)
         let feats = self.features.clone();
         for f in feats.chunks(7) {
             let (kind, x, z, yaw, a) = (f[0], f[1], f[3], f[4], f[5]);
+            let conc = [f[2] - 0.3, f[2] + 2.2];
             let (sn, csn) = yaw.sin_cos();
             let ax = [csn, -sn];
             let az = [sn, csn];
@@ -1110,14 +1420,14 @@ impl Underground {
         self.rebuild_grids();
     }
 
-    /// A street stair passes through flat space `s` at p: its flight is there, above the floor
-    /// but below the slab over it. The space's wall stays open across the flight (the stair comes
+    /// A street stair (or a transfer ramp rising out of a hall) passes through flat space `s` at
+    /// p: its flight is there, above the floor but below the slab over it. The space's wall stays open across the flight (the stair comes
     /// down through it); the stair's own walls and the height bands keep both walkers apart.
     fn stair_through(&self, s: &Space, p: P2) -> bool {
         if s.level != 0 || s.y0 != s.y1 || s.kind == EXIT_STAIR || s.kind == PLAT_STAIR {
             return false;
         }
-        self.spaces.iter().any(|t| t.kind == EXIT_STAIR && t.contains(p, 0.0) && {
+        self.spaces.iter().any(|t| (t.kind == EXIT_STAIR || (t.kind == CORRIDOR && t.y0 != t.y1)) && t.contains(p, 0.0) && {
             let f = t.floor(p);
             f > s.y0 + 0.4 && f < s.y0 + s.clear + 0.6
         })
@@ -1162,15 +1472,24 @@ impl Underground {
         }
     }
 
-    /// Shop bays off the concourse walls: per bay 5 floats — centre x, z, yaw (local +z points
-    /// into the bay, away from the hall), half width along the wall, half depth. Each becomes a
-    /// space on the concourse floor, so the walls open where a bay meets its hall and close round
+    /// Shop bays off the hall walls: per bay 6 floats — centre x, z, yaw (local +z points into the
+    /// bay, away from the hall), half width along the wall, half depth, floor (the hall's). Each
+    /// becomes a space on that floor, so the walls open where a bay meets its hall and close round
     /// the bay. Call before `add_boxes` (the walls are derived again).
     pub fn add_bays(&mut self, b: &[f32]) {
-        for q in b.chunks_exact(5) {
-            self.spaces.push(Space { c: [q[0], q[1]], yaw: q[2], hx: q[3], hz: q[4], y0: Y_CONCOURSE, y1: Y_CONCOURSE, clear: H_SHOP, kind: SHOP, level: 0, open_start: false });
+        for q in b.chunks_exact(6) {
+            self.spaces.push(Space { c: [q[0], q[1]], yaw: q[2], hx: q[3], hz: q[4], y0: q[5], y1: q[5], clear: H_SHOP, kind: SHOP, level: 0, open_start: false });
         }
         self.build_walls();
+    }
+
+    /// The highest flat floor of `level` under p no higher than y (furniture stands on it).
+    fn floor_below(&self, p: P2, y: f32, level: usize) -> Option<f32> {
+        self.spaces
+            .iter()
+            .filter(|s| (s.level as usize).min(1) == level && s.y0 == s.y1 && s.y0 <= y + 0.05 && s.contains(p, 0.3))
+            .map(|s| s.y0)
+            .fold(None, |m: Option<f32>, v| Some(m.map_or(v, |m| m.max(v))))
     }
 
     /// Solid furniture (columns, benches, bins): per box 10 floats — level (0 concourse,
@@ -1183,9 +1502,11 @@ impl Underground {
                 let c = [q[2 + ((k + 1) % 4) * 2], q[3 + ((k + 1) % 4) * 2]];
                 self.segs[lv].push([a, c]);
                 self.tops[lv].push(q[1]);
-                // furniture stands on its level's floor: a stair passing above clears it
-                // (on the platforms and landings: up to 5 m tall, a column, from its floor)
-                self.bands[lv].push([if lv == 0 { Y_CONCOURSE - 0.3 } else { q[1] - 5.0 }, q[1]]);
+                // furniture stands on the floor under it: a stair passing above, or a walker on a
+                // hall stacked under it, clears it (on the platforms and landings: up to 5 m
+                // tall, a column, from its floor)
+                let base = if lv == 0 { self.floor_below(a, q[1], 0).map_or(q[1] - 3.2, |f| f - 0.3) } else { q[1] - 5.0 };
+                self.bands[lv].push([base, q[1]]);
             }
         }
         self.rebuild_grids();
@@ -1239,6 +1560,61 @@ impl Underground {
     pub fn stair_entry(&self, p: P2) -> Option<f32> {
         self.spaces.iter().filter(|s| s.kind == EXIT_STAIR && s.contains(p, 0.0)).map(|s| s.floor(p)).next()
     }
+}
+
+/// Two spaces of different boxes would cut into each other: platforms, flights and landings
+/// wherever their footprints overlap (platforms stacked a storey apart may cross); with `halls`,
+/// also a hall and any of those (or another hall) whose heights overlap, unless two halls are at
+/// one floor (they merge into one).
+/// Leg i of a transfer passage as a flat piece at ya, a ramp from t0 along it over l, and a flat
+/// piece at yb (the flat pieces run on past the knees by the passage's half width).
+fn ramp_pieces(pts: &[P2], i: usize, t0: f32, l: f32, ya: f32, yb: f32) -> Vec<Space> {
+    let (a, b) = (pts[i], pts[i + 1]);
+    let len = dist2(a, b).sqrt();
+    let d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    let at = |t: f32| [a[0] + d[0] * t, a[1] + d[1] * t];
+    let mut v = Vec::new();
+    if t0 > 0.05 {
+        v.push(rect_between(at(-TRANSFER_HALF_W), at(t0), TRANSFER_HALF_W, ya, CORRIDOR, 0, 0.0));
+    }
+    let mut r = rect_between(at(t0), at(t0 + l), TRANSFER_HALF_W, ya, CORRIDOR, 0, 0.0);
+    r.y1 = yb;
+    v.push(r);
+    if t0 + l < len - 0.05 {
+        v.push(rect_between(at(t0 + l), at(len + TRANSFER_HALF_W), TRANSFER_HALF_W, yb, CORRIDOR, 0, 0.0));
+    }
+    v
+}
+
+/// Two spaces would cut into each other: their footprints overlap and their heights (floor to
+/// ceiling, with 0.4 m of slab) overlap, unless both are flat at one floor (they merge).
+fn crosses(a: &Space, b: &Space) -> bool {
+    if !rects_overlap(a, b) {
+        return false;
+    }
+    if a.y0 == a.y1 && b.y0 == b.y1 && (a.y0 - b.y0).abs() < 0.4 {
+        return false;
+    }
+    let span = |s: &Space| (s.y0.min(s.y1) - 0.4, s.y0.max(s.y1) + s.clear);
+    let (p, q) = (span(a), span(b));
+    p.0 < q.1 && q.0 < p.1
+}
+
+fn dug_clash(a: &Space, b: &Space, halls: bool) -> bool {
+    let dug = |k: u8| k == PLATFORM || k == PLAT_STAIR || k == LANDING;
+    let hall = |k: u8| halls && k == CONCOURSE;
+    if !(dug(a.kind) || hall(a.kind)) || !(dug(b.kind) || hall(b.kind)) || !rects_overlap(a, b) {
+        return false;
+    }
+    if dug(a.kind) && dug(b.kind) {
+        return !(a.kind == PLATFORM && b.kind == PLATFORM && (a.y0 - b.y0).abs() >= H_PLATFORM + 1.5);
+    }
+    if a.kind == CONCOURSE && b.kind == CONCOURSE && (a.y0 - b.y0).abs() < 0.4 {
+        return false;
+    }
+    let span = |s: &Space| (s.y0.min(s.y1) - 0.4, s.y0.max(s.y1) + s.clear + 0.4);
+    let (p, q) = (span(a), span(b));
+    p.0 < q.1 && q.0 < p.1
 }
 
 fn push_wall(walls: &mut Vec<f32>, segs: &mut [Vec<[P2; 2]>; 2], bands: &mut [Vec<[f32; 2]>; 2], s: &Space, a: P2, b: P2) {
@@ -1310,6 +1686,11 @@ mod tests {
         }
     }
 
+    /// Top hall of the test map's box (a Line 2 station with no record: the fallback route).
+    fn yt() -> f32 {
+        route_for("", 2, Y_PLATFORM).top()
+    }
+
     #[test]
     fn a_walker_can_go_down_to_the_platform_and_back() {
         let mut u = Underground::new(&map());
@@ -1317,10 +1698,10 @@ mod tests {
         u.add_bays(&[]);
         for st in u.spaces.clone().iter().filter(|s| s.kind == PLAT_STAIR) {
             for dir in [-1.0f32, 1.0] {
-                // down: from the concourse beyond the high end; up: from the platform beyond the low end
+                // down: from the floor beyond the high end; up: from the floor beyond the low end
                 let mut p = st.world([0.0, -dir * (st.hz + 1.0)]);
-                let mut y = if dir < 0.0 { Y_CONCOURSE } else { st.y0 };
-                let goal = if dir < 0.0 { st.y0 } else { Y_CONCOURSE };
+                let mut y = if dir < 0.0 { st.y1 } else { st.y0 };
+                let goal = if dir < 0.0 { st.y0 } else { st.y1 };
                 let d = st.world([0.0, 1.0]);
                 let o = st.world([0.0, 0.0]);
                 let step = [(d[0] - o[0]) * 0.05 * dir, (d[1] - o[1]) * 0.05 * dir];
@@ -1352,24 +1733,31 @@ mod tests {
         (p, y)
     }
 
+    /// Walks in a straight line from a to b (both on floors); returns where it ends.
+    fn walk_to(u: &Underground, a: P2, y: f32, b: P2) -> (P2, f32) {
+        let n = (dist2(a, b).sqrt() / 0.05).ceil().max(1.0) as usize;
+        walk(u, a, y, [(b[0] - a[0]) / n as f32, (b[1] - a[1]) / n as f32], n)
+    }
+
     #[test]
     fn a_street_stair_passes_over_a_passage() {
         // A passage along x at z = 0, and a street stair down along +z whose upper flight crosses
         // it (floor -0.5 .. -2.5 over the passage), landing beyond.
+        let y = Y_FIRST_FLIGHT;
         let mut u = Underground::default();
-        u.spaces.push(rect_between([-20.0, 0.0], [20.0, 0.0], 2.0, Y_CONCOURSE, CORRIDOR, 0, 0.0));
-        u.spaces.push(Space { c: [0.0, 2.6], yaw: 0.0, hx: ENT_HALF_W, hz: 5.6, y0: 0.0, y1: Y_CONCOURSE, clear: 3.0, kind: EXIT_STAIR, level: 0, open_start: true });
-        u.spaces.push(rect_between([0.0, 8.2], [0.0, 11.2], 1.8, Y_CONCOURSE, CORRIDOR, 0, 0.3));
+        u.spaces.push(rect_between([-20.0, 0.0], [20.0, 0.0], 2.0, y, CORRIDOR, 0, 0.0));
+        u.spaces.push(Space { c: [0.0, 2.6], yaw: 0.0, hx: ENT_HALF_W, hz: 5.6, y0: 0.0, y1: y, clear: 3.0, kind: EXIT_STAIR, level: 0, open_start: true });
+        u.spaces.push(rect_between([0.0, 8.2], [0.0, 11.2], 1.8, y, CORRIDOR, 0, 0.3));
         u.build_walls();
         // down the stair, over the passage, to the landing
-        let (p, y) = walk(&u, [0.0, -2.95], 0.0, [0.0, 0.05], 260);
-        assert!((y - Y_CONCOURSE).abs() < 0.01 && p[1] > 10.0, "stair walker stopped at {p:?} y {y}");
+        let (p, yy) = walk(&u, [0.0, -2.95], 0.0, [0.0, 0.05], 260);
+        assert!((yy - y).abs() < 0.01 && p[1] > 10.0, "stair walker stopped at {p:?} y {yy}");
         // along the passage underneath it
-        let (p, y) = walk(&u, [-15.0, 0.0], Y_CONCOURSE, [0.05, 0.0], 600);
-        assert!((y - Y_CONCOURSE).abs() < 0.01 && p[0] > 14.0, "passage walker stopped at {p:?}");
+        let (p, yy) = walk(&u, [-15.0, 0.0], y, [0.05, 0.0], 600);
+        assert!((yy - y).abs() < 0.01 && p[0] > 14.0, "passage walker stopped at {p:?}");
         // and the passage is walled where no stair comes through
         let mut q = [-10.0, 1.9];
-        u.grid(Y_CONCOURSE).resolve(&mut q, crate::sim::BODY_R);
+        u.grid(y).resolve(&mut q, crate::sim::BODY_R);
         assert!(q[1] < 1.8);
     }
 
@@ -1383,7 +1771,7 @@ mod tests {
                     let lz = sz * (SIDE_MOUTH_Z - 1.4 + k as f32 * 0.2);
                     let p = f.world([sx * 10.6, lz]);
                     let mut q = p;
-                    u.grid(Y_CONCOURSE).resolve(&mut q, crate::sim::BODY_R);
+                    u.grid(yt()).resolve(&mut q, crate::sim::BODY_R);
                     assert!(dist2(p, q) < 1e-6, "mouth blocked at local ({}, {lz})", sx * 10.6);
                 }
             }
@@ -1398,14 +1786,44 @@ mod tests {
         assert_eq!(station_real("애오개", 5).map(|r| r.0), Some(24.5));
         assert_eq!(station_real("을지로3가", 2).map(|r| r.0), Some(11.6));
         assert_eq!(station_record("홍대입구", 31).map(|r| r.2), Some(4));
-        assert_eq!(climb(-10.05, 2), Climb::Direct);
-        assert_eq!(climb(-27.31, 2), Climb::Incline);
-        assert_eq!(climb(-30.94, 5), Climb::Levels(3));
-        // 명동: B4 at 18.47 m, but two floors between would be lower than a storey
-        assert_eq!(climb(-18.47, 4), Climb::Levels(1));
+        // and the route table finds the same names
+        assert!((route_for("서울역", 1, -11.85).top() + 7.25).abs() < 1e-3);
+        assert!((route_for("서울역", 4, -13.95).top() + 9.28).abs() < 1e-3);
+        assert_eq!(route_for("시청", 1, -10.05).climb(), Climb::Direct);
+        assert_eq!(route_for("이대", 2, -27.31).climb(), Climb::Incline);
+        assert_eq!(route_for("충정로", 5, -30.94).climb(), Climb::Levels(2));
+        // a station the table lacks: the gate level one storey over the platform
+        let r = route_for("없는역", 2, -12.0);
+        assert_eq!(r.levels.len(), 2);
+        assert!((r.top() + 7.4).abs() < 1e-3 && r.levels[0].role == Role::Gate);
     }
 
-    /// Every flight of a deep box walks top to foot, and each landing turns into the next flight.
+    #[test]
+    fn known_stations_get_their_researched_structure() {
+        // 애오개 (Line 5): B1 concourse with the gates, one long escalator past B2 to a hall on B3,
+        // then down to the B4 platforms
+        let r = route_for("애오개", 5, -24.5);
+        let roles: Vec<Role> = r.levels.iter().map(|l| l.role).collect();
+        assert_eq!(roles, vec![Role::Gate, Role::Landing, Role::Platform]);
+        assert_eq!(r.levels[1].floor, 3);
+        assert_eq!(flight_form(r.levels[0].y - r.levels[1].y), "incline");
+        assert_eq!(flight_form(r.levels[1].y - r.levels[2].y), "well");
+        // 이대: no hall or landing between the concourse and the platform
+        let r = route_for("이대", 2, -27.31);
+        assert_eq!(r.levels.len(), 2);
+        // 상수 (Line 6): an entrance hall on B1, the gates on B2, the platform on B3
+        let r = route_for("상수", 6, -21.53);
+        assert_eq!(r.gate(), 1);
+        assert_eq!(r.levels[r.gate()].floor, 2);
+        assert_eq!(r.levels[0].role, Role::Entry);
+        assert!(r.levels[0].y > r.levels[1].y + 4.0);
+        // 충정로: both lines' transfer level is B2, at one height
+        let (a, b) = (route_for("충정로", 2, -15.31), route_for("충정로", 5, -30.94));
+        assert_eq!((a.levels[a.transfer].floor, b.levels[b.transfer].floor), (2, 2));
+        assert!((a.levels[a.transfer].y - b.levels[b.transfer].y).abs() < 0.01);
+    }
+
+    /// Every flight of a box walks top to foot, and each landing turns into the next flight.
     fn walk_down_every_flight(u: &Underground) {
         let flights: Vec<Space> = u.spaces.iter().filter(|s| s.kind == PLAT_STAIR).cloned().collect();
         for s in &flights {
@@ -1413,43 +1831,85 @@ mod tests {
             let o = s.world([0.0, 0.0]);
             let (_, y) = walk(u, s.world([0.0, s.hz + 1.0]), s.y1, [(d[0] - o[0]) * 0.05, (d[1] - o[1]) * 0.05], ((2.0 * s.hz + 2.5) / 0.05) as usize);
             assert!((y - s.y0).abs() < 0.05, "stuck on the flight at {:?} at y {y}, want {}", s.c, s.y0);
-            if (s.y0 - Y_CONCOURSE).abs() < 0.01 || !u.spaces.iter().any(|l| l.kind == LANDING && (l.y0 - s.y0).abs() < 0.01) {
+            if !u.spaces.iter().any(|l| l.kind == LANDING && (l.y0 - s.y0).abs() < 0.01 && l.contains(s.c, 0.0)) {
                 continue;
             }
             let t = flights.iter().filter(|t| (t.y1 - s.y0).abs() < 0.01 && t.hx == s.hx).min_by(|a, b| dist2(a.c, s.c).partial_cmp(&dist2(b.c, s.c)).unwrap()).unwrap();
             let (from, to) = (s.world([0.0, -s.hz - 1.2]), t.world([0.0, t.hz + 1.2]));
-            let n = (dist2(from, to).sqrt() / 0.05).ceil() as usize;
-            let (p, y) = walk(u, from, s.y0, [(to[0] - from[0]) / n as f32, (to[1] - from[1]) / n as f32], n);
+            let (p, y) = walk_to(u, from, s.y0, to);
             assert!(dist2(p, to) < 0.1 && (y - s.y0).abs() < 0.01, "stuck on the landing at {p:?}");
         }
     }
 
-    #[test]
-    fn a_deep_station_has_a_floor_for_each_basement_level() {
-        // 충정로 Line 5: B5 at 30.94 m: three landings between the concourse and the platform
-        // (a second station 900 m from the map's Line 2 box, with two exits)
+    /// A second station of the given name and line 900 m east of the test map's box, with two exits.
+    fn with_station(name: &str, line: u8) -> MapData {
         let mut m = map();
-        m.names = vec!["".into(), "충정로".into()];
-        m.stations.push(Station { x: 900.0, z: 0.0, yaw: 1.5, line: 5, name: 1 });
+        m.names = vec!["".into(), name.into()];
+        m.stations.push(Station { x: 900.0, z: 0.0, yaw: 1.5, line, name: 1 });
         m.entrances.push(Entrance { x: 860.0, z: 40.0, yaw: 0.0, exit_no: 1 });
         m.entrances.push(Entrance { x: 950.0, z: -40.0, yaw: 3.1, exit_no: 2 });
-        let mut u = Underground::new(&m);
+        m
+    }
+
+    fn far<'a>(u: &'a Underground, kind: u8) -> Vec<&'a Space> {
+        u.spaces.iter().filter(|s| s.kind == kind && s.c[0] > 500.0).collect()
+    }
+
+    #[test]
+    fn a_deep_station_follows_its_route() {
+        // 충정로 Line 5: B1 concourse, B2 hall (the transfer level, so a full hall), one long run
+        // past B3 to a landing on B4, the platform on B5 at 30.94 m
+        let mut u = Underground::new(&with_station("충정로", 5));
         u.add_bays(&[]);
-        let plat = u.spaces.iter().find(|s| s.kind == PLATFORM && s.c[0] > 500.0).unwrap();
+        let plat = far(&u, PLATFORM)[0];
         assert!((plat.y0 + 30.94).abs() < 1e-3);
-        let mut ys: Vec<f32> = u.spaces.iter().filter(|s| s.kind == LANDING).map(|s| s.y0).collect();
-        ys.sort_by(|a, b| b.partial_cmp(a).unwrap());
+        let mut halls: Vec<f32> = far(&u, CONCOURSE).iter().map(|s| s.y0).collect();
+        halls.sort_by(|a, b| b.partial_cmp(a).unwrap());
+        assert_eq!(halls.len(), 2);
+        assert!((halls[0] + 6.82).abs() < 1e-3 && (halls[1] + 11.31).abs() < 1e-3);
+        let mut ys: Vec<f32> = far(&u, LANDING).iter().map(|s| s.y0).collect();
         ys.dedup();
-        assert_eq!(ys.len(), 3);
-        for w in ys.windows(2) {
-            assert!(w[0] - w[1] >= MIN_STOREY - 1e-3);
+        assert_eq!(ys.len(), 1);
+        assert!((ys[0] + 22.11).abs() < 1e-3);
+        // the gates stand on B1
+        let g = u.features.chunks(7).find(|f| f[0] == F_GATES && f[1] > 500.0).unwrap();
+        assert!((g[2] + 6.82).abs() < 1e-3);
+        // the B2 -> B4 flights are inclines, B4 -> B5 wells
+        for s in far(&u, PLAT_STAIR) {
+            if (s.y1 + 11.31).abs() < 0.01 && (s.y0 + 22.11).abs() < 0.01 {
+                assert!(well_depth(s).is_finite());
+            }
         }
         walk_down_every_flight(&u);
-        // a walker on a landing does not meet the walls of the floor above or below
-        let l = u.spaces.iter().find(|s| s.kind == LANDING).unwrap();
-        let mut q = l.c;
-        u.grid(l.y0).resolve(&mut q, crate::sim::BODY_R);
+        // a walker on the landing does not meet the walls of the floor above or below
+        let l = far(&u, LANDING)[0];
         assert!(u.floor(l.world([0.0, l.hz - 1.0]), l.y0).is_some());
+    }
+
+    #[test]
+    fn an_entrance_hall_over_the_gate_level() {
+        // 상수 Line 6: the exits land on the B1 hall; flights at the box ends down to the B2 hall
+        // with the gates; one flight on to the platform. A walker gets from the street stair's
+        // landing to the platform.
+        let mut u = Underground::new(&with_station("상수", 6));
+        u.add_bays(&[]);
+        let mut halls: Vec<f32> = far(&u, CONCOURSE).iter().map(|s| s.y0).collect();
+        halls.sort_by(|a, b| b.partial_cmp(a).unwrap());
+        assert!((halls[0] + 10.53).abs() < 1e-3 && (halls[1] + 16.13).abs() < 1e-3);
+        let g: Vec<&[f32]> = u.features.chunks(7).filter(|f| f[0] == F_GATES && f[1] > 500.0).collect();
+        assert_eq!(g.len(), 2);
+        assert!(g.iter().all(|f| (f[2] + 16.13).abs() < 1e-3));
+        // the street stairs come down (past a landing) to the B1 hall
+        for r in u.exit_runs.iter().filter(|r| r[0] > 500.0) {
+            assert!((r[4] + 10.53).abs() < 1e-3);
+            let st = u.spaces.iter().find(|s| s.kind == EXIT_STAIR && s.open_start && s.contains([r[0], r[1]], 0.1)).unwrap();
+            let (d, o) = (st.world([0.0, 1.0]), st.world([0.0, 0.0]));
+            let len = dist2([r[0], r[1]], [r[2], r[3]]).sqrt();
+            let (_, y) = walk(&u, st.world([0.0, -st.hz + 0.05]), 0.0, [(d[0] - o[0]) * 0.05, (d[1] - o[1]) * 0.05], (len / 0.05) as usize);
+            assert!((y - r[4]).abs() < 0.01, "street stair ends at {y}");
+        }
+        walk_down_every_flight(&u);
+        assert_eq!(far(&u, LANDING).len(), 0);
     }
 
     #[test]
@@ -1462,14 +1922,15 @@ mod tests {
         assert_eq!(u.spaces.iter().filter(|s| s.kind == LANDING).count(), 0);
         let fl: Vec<&Space> = u.spaces.iter().filter(|s| s.kind == PLAT_STAIR).collect();
         assert_eq!(fl.len(), 2);
+        let y = -7.31;
         for s in &fl {
-            assert!((s.y0 + 27.31).abs() < 1e-3 && (s.y1 - Y_CONCOURSE).abs() < 1e-3);
-            // the concourse is open over the top of the flight only, solid over the tunnel below
+            assert!((s.y0 + 27.31).abs() < 1e-3 && (s.y1 - y).abs() < 1e-3);
+            // the hall is open over the top of the flight only, solid over the tunnel below
             let top = s.world([0.0, s.hz - 1.0]);
-            assert_ne!(u.floor(top, Y_CONCOURSE), Some(Y_CONCOURSE));
+            assert_ne!(u.floor(top, y), Some(y));
             let low = s.world([0.0, s.hz - 20.0]);
             if u.spaces.iter().any(|c| c.kind == CONCOURSE && c.contains(low, 0.0)) {
-                assert_eq!(u.floor(low, Y_CONCOURSE), Some(Y_CONCOURSE));
+                assert_eq!(u.floor(low, y), Some(y));
             }
         }
         walk_down_every_flight(&u);
@@ -1489,18 +1950,19 @@ mod tests {
     #[test]
     fn a_shop_bay_opens_off_the_hall_wall() {
         let mut u = Underground::new(&map());
+        let y = yt();
         // Hall of the test map: yaw 90 deg, so its long axis runs along world x and the side
         // walls lie at z = -11 and z = +11. A bay 4 m wide, 3 m deep beyond the z = +11 wall.
         let p_in = [0.0f32, 12.5];
-        assert!(u.floor(p_in, Y_CONCOURSE).is_none());
+        assert!(u.floor(p_in, y).is_none());
         let before = u.walls.len();
-        u.add_bays(&[0.0, 12.49, 0.0, 2.0, 1.51]);
-        assert!((u.floor(p_in, Y_CONCOURSE).unwrap() - Y_CONCOURSE).abs() < 1e-3);
+        u.add_bays(&[0.0, 12.49, 0.0, 2.0, 1.51, y]);
+        assert!((u.floor(p_in, y).unwrap() - y).abs() < 1e-3);
         assert!(u.walls.len() > before);
         // The way in is clear: no wall piece crosses the bay's mouth between hall and bay.
         let crosses = u.walls.chunks(8).any(|w| w[7] == 0.0 && (w[1] - 11.0).abs() < 0.05 && (w[3] - 11.0).abs() < 0.05 && w[0].min(w[2]) < -0.5 && w[0].max(w[2]) > 0.5);
         assert!(!crosses);
-        assert!((u.ceiling(p_in, Y_CONCOURSE) - (Y_CONCOURSE + H_SHOP)).abs() < 1e-3);
+        assert!((u.ceiling(p_in, y) - (y + H_SHOP)).abs() < 1e-3);
     }
 
     #[test]
@@ -1509,12 +1971,17 @@ mod tests {
         // Top of the street stair: just inside the open end.
         let top = [30.0, 40.0 - ENT_OPEN_LEN * 0.5 + 0.05];
         assert!(u.stair_entry(top).unwrap() > -0.1);
-        // Halfway down.
+        // Halfway down the first flight.
         let mid = [30.0, 40.0 - ENT_OPEN_LEN * 0.5 + 5.6];
         let f = u.floor(mid, -2.8).unwrap();
         assert!((f + 2.8).abs() < 0.2, "{f}");
+        // The hall is deeper than the first flight: a landing, a second flight, its landing.
+        let r = u.exit_runs[0];
+        assert!((r[4] - yt()).abs() < 1e-3 && r[5] == 0.0);
+        assert_eq!(u.spaces.iter().filter(|s| s.kind == EXIT_STAIR).count(), 2);
+        assert_eq!(u.floor([r[2], r[3]], yt()), Some(yt()));
         // The concourse floor at the station centre.
-        assert_eq!(u.floor([0.0, 0.0], Y_CONCOURSE), Some(Y_CONCOURSE));
+        assert_eq!(u.floor([0.0, 0.0], yt()), Some(yt()));
         // Platform below it.
         assert_eq!(u.floor([0.0, 0.0], Y_PLATFORM), Some(Y_PLATFORM));
         assert!(!u.walls.is_empty());
@@ -1523,12 +1990,14 @@ mod tests {
     #[test]
     fn concourse_has_a_hole_over_each_platform_stair() {
         let u = Underground::new(&map());
-        // Station axis is +x (yaw pi/2); stair centre at along 22 + 6.2 = 28.2, across -0.9.
-        let over = [28.2, 0.9];
-        assert_eq!(u.floor(over, Y_CONCOURSE), None);
+        let y = yt();
+        // Station axis is +x (yaw pi/2); the flight runs down outwards from 22 m out:
+        // centre at along 22 + run / 2, across -0.9.
+        let over = [22.0 + flight_run(y - Y_PLATFORM) * 0.5, 0.9];
+        assert_eq!(u.floor(over, y), None);
         // On the stair at mid height.
-        let f = u.floor(over, (Y_CONCOURSE + Y_PLATFORM) * 0.5).unwrap();
-        assert!((f - (Y_CONCOURSE + Y_PLATFORM) * 0.5).abs() < 0.3);
+        let f = u.floor(over, (y + Y_PLATFORM) * 0.5).unwrap();
+        assert!((f - (y + Y_PLATFORM) * 0.5).abs() < 0.3);
     }
 
     #[test]
@@ -1544,18 +2013,31 @@ mod tests {
         assert_eq!(n(F_TRANSFER), 1);
         assert_eq!(n(F_SHUTTER), 1);
         assert_eq!(u.spaces.iter().filter(|s| s.kind == PLATFORM).count(), 2);
-        // The AREX concourse and platform at its node.
-        assert_eq!(u.floor([270.0, -110.0], Y_CONCOURSE), Some(Y_CONCOURSE));
-        // (the airport railroad lies deeper than Line 2)
+        // The AREX concourse and platform at its node, deeper than Line 2's.
         let ay = u.features.chunks(7).filter(|f| f[0] == F_STATION).nth(1).unwrap()[2];
+        let at = route_for("", 31, ay).top();
+        assert!(at < yt() - 1.0);
+        assert_eq!(u.floor([270.0, -110.0], at), Some(at));
         assert!(ay < Y_PLATFORM - 1.0);
         assert_eq!(u.floor([270.0, -110.0], ay), Some(ay));
-        // Walk the transfer passage: every point between its ends has a concourse-level floor.
+        // The transfer passage runs from Line 2's hall down to the AREX hall: walk it leg by leg.
         let t = u.features.chunks(7).find(|f| f[0] == F_TRANSFER).unwrap();
-        let (a, b) = ([t[1], t[3]], [t[5], t[6]]);
-        let corner = u.spaces.iter().filter(|s| s.kind == CORRIDOR && (s.hx - TRANSFER_HALF_W).abs() < 1e-3).count();
-        assert!(corner >= 2);
-        assert!(u.floor(a, Y_CONCOURSE).is_some() && u.floor(b, Y_CONCOURSE).is_some());
+        assert!((t[2] - yt()).abs() < 1e-3 && (t[4] - at).abs() < 1e-3);
+        let legs: Vec<&Space> = u.spaces.iter().filter(|s| s.kind == CORRIDOR && (s.hx - TRANSFER_HALF_W).abs() < 1e-3).collect();
+        assert!(legs.len() >= 2);
+        assert_eq!(legs.iter().filter(|s| s.y0 != s.y1).count(), 1);
+        let (mut p, mut y) = ([t[1], t[3]], t[2]);
+        for s in &legs {
+            let (a, b) = (s.world([0.0, -s.hz + 0.5]), s.world([0.0, s.hz - 0.5]));
+            let (q, yy) = walk_to(&u, p, y, a);
+            assert!(dist2(q, a) < 0.05, "stuck before the leg at {q:?}");
+            let (q, yy) = walk_to(&u, q, yy, b);
+            assert!(dist2(q, b) < 0.05, "stuck on the leg at {q:?} y {yy}");
+            p = q;
+            y = yy;
+        }
+        let (q, yy) = walk_to(&u, p, y, [t[5], t[6]]);
+        assert!(dist2(q, [t[5], t[6]]) < 0.05 && (yy - at).abs() < 0.01, "ends at {q:?} y {yy}");
     }
 
     #[test]
@@ -1576,16 +2058,17 @@ mod tests {
         for f in &st {
             assert_eq!(u.floor([f[1], f[3]], f[2]), Some(f[2]), "line {}", f[5]);
         }
-        // one passage joins the Line 2 and Line 5 halls (the other 신촌 stands alone)
+        // one passage joins the Line 2 and Line 5 halls (the other 신촌 stands alone), each end at
+        // its own hall's floor
         let t: Vec<&[f32]> = u.features.chunks(7).filter(|f| f[0] == F_TRANSFER).collect();
         assert_eq!(t.len(), 1);
-        assert!(u.floor([t[0][1], t[0][3]], Y_CONCOURSE).is_some() && u.floor([t[0][5], t[0][6]], Y_CONCOURSE).is_some());
+        assert!(u.floor([t[0][1], t[0][3]], t[0][2]).is_some() && u.floor([t[0][5], t[0][6]], t[0][4]).is_some());
         // no stair of one line cuts through another line's platform
         let dug: Vec<&Space> = u.spaces.iter().filter(|s| s.kind == PLATFORM || s.kind == PLAT_STAIR).collect();
         for (i, a) in dug.iter().enumerate() {
             for b in &dug[i + 1..] {
                 if rects_overlap(a, b) && (a.kind == PLAT_STAIR || b.kind == PLAT_STAIR) {
-                    assert!((a.y0 - b.y0).abs() < 0.01, "stair through another platform");
+                    assert!((a.y0 - b.y0).abs() < 0.01 || (a.y1 - b.y1).abs() < 0.01, "stair through another platform");
                 }
             }
         }

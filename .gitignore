@@ -27,3 +27,5 @@ __pycache__/
 /data-src/world/
 /data-src/osm/west3.osm
 /data-src/osm/west3_subway.json
+# 서울교통공사 승강기 길이·높이 원자료(OA-12514): tools/world/station_route.py 입력, 커밋하지 않습니다
+/data-src/station-lifts/
