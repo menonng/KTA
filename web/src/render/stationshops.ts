@@ -36,6 +36,7 @@ export interface ShopPoint { x: number; z: number; name: string; item: string; p
 
 interface SpaceLike { kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; level: number }
 const CONCOURSE = 0;
+const EXIT_STAIR = 2;
 const PLAT_STAIR = 4;
 const F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
 /** Clear height of a bay (kta_core::subway::H_SHOP). */
@@ -115,6 +116,8 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
   const RUNOFF = 2.4;
   const wells: SpaceLike[] = spaces.filter((q) => q.kind === PLAT_STAIR).map((q) => ({ ...q, hz: q.hz + RUNOFF }));
   for (let i = 0; i < F.length; i += 7) if (F[i] === F_ESCALATOR) wells.push({ kind: PLAT_STAIR, cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: 1.15, hz: F[i + 5] / 2 + RUNOFF, level: 0 });
+  // a street stair that comes down into the hall, and its landing
+  for (const q of spaces) if (q.kind === EXIT_STAIR) wells.push({ ...q, hz: q.hz + 3.3 });
   interface Run { hall: number; x: number; z: number; tx: number; tz: number; nx: number; nz: number; len: number; clear: number; key: number }
   const runs: Run[] = [];
   for (let i = 0; i < W.length; i += 8) {

@@ -358,6 +358,16 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     wells.push({ cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: 1.15, hz: F[i + 5] / 2 });
   }
   const inWell = (x: number, z: number) => wells.some((w) => inRect(w, x, z, -0.05));
+  // A street stair that comes down through a passage or hall (crosses it below its slab):
+  // the flat space has no ceiling over the flight (matches Underground::stair_through).
+  const streetStairs = spaces.filter((q) => q.kind === EXIT_STAIR);
+  const stairThrough = (s: Space, x: number, z: number) =>
+    s.level === 0 && s.y0 === s.y1 && s.kind !== EXIT_STAIR && s.kind !== PLAT_STAIR &&
+    streetStairs.some((t) => {
+      if (!inRect(t, x, z, 0.05)) return false;
+      const f = floorAt(t, toLocal(t, x, z)[1]);
+      return f > s.y0 + 0.4 && f < s.y0 + s.clear + 0.6;
+    });
   /** Floor of the platform a well comes down on (each line lies at its own depth). */
   const wellPlatY = (w: Rect) => spaces.filter((q) => q.kind === PLATFORM).reduce((m, q) => (Math.hypot(q.cx - w.cx, q.cz - w.cz) < Math.hypot(m.cx - w.cx, m.cz - w.cz) ? q : m)).y0;
 
@@ -574,6 +584,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       const lz0 = zc0 + j * dzc, lx0 = -s.hx + i * dxc;
       const [mx, mz] = toWorld(s, lx0 + dxc / 2, lz0 + dzc / 2);
       if (s.level === 1 && inWell(mx, mz)) continue; // platform ceiling open to the wells
+      if (stairThrough(s, mx, mz)) continue;
       if (onPlat && sidePlat(s) && Math.abs(lx0 + dxc / 2) < edgeOf(s) - 0.1) continue; // over the tracks: the tunnel soffit
       let ya = floorAt(s, lz0) + s.clear, yb = floorAt(s, lz0 + dzc) + s.clear;
       if (s.kind === EXIT_STAIR) {
@@ -889,7 +900,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     for (let lz = -s.hz + 8; lz < s.hz - 4; lz += 8) {
       for (const sx of rows) {
         const [x, z] = toWorld(s, sx, lz);
-        if (inWell(x, z) || wells.some((w) => inRect(w, x, z, 1.0)) || gateAt(x, z)) continue;
+        // (nor under a street stair that comes down into the hall)
+        if (inWell(x, z) || wells.some((w) => inRect(w, x, z, 1.0)) || gateAt(x, z) || streetStairs.some((t) => inRect(t, x, z, 0.8))) continue;
         const hl = hallAt(x, z), cc = hl.look.ccol ?? hl.look.col;
         column(hl, cc, s, x, z, Y_CONCOURSE, s.clear);
         solid(s, 0, sx, lz, colHalf(cc), colHalf(cc), Y_CONCOURSE + s.clear);

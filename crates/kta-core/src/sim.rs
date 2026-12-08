@@ -153,11 +153,12 @@ impl SegGrid {
 
     /// Push a circle out of nearby wall segments.
     pub fn resolve(&self, p: &mut P2, r: f32) {
-        self.resolve_above(p, r, -1.0)
+        self.resolve_above(p, r, f32::NEG_INFINITY)
     }
 
-    /// As `resolve`, but segments whose top is at or below `clear` (m) are passed over
-    /// (the player in the air over a bollard, a parked car's bonnet, a parapet).
+    /// As `resolve`, but segments whose top is at or below `clear` (m, the same datum as the
+    /// segment heights) are passed over (the player in the air over a bollard, a parked car's
+    /// bonnet, a parapet, a station bench).
     pub fn resolve_above(&self, p: &mut P2, r: f32, clear: f32) {
         for _ in 0..3 {
             let cx = ((p[0] - self.min[0]) / self.cell).floor() as i64;
@@ -171,7 +172,7 @@ impl SegGrid {
                         continue;
                     }
                     for &si in &self.cells[z as usize * self.w + x as usize] {
-                        if clear > 0.0 && self.heights.get(si as usize).is_some_and(|&h| h <= clear) {
+                        if self.heights.get(si as usize).is_some_and(|&h| h <= clear) {
                             continue;
                         }
                         let s = self.segs[si as usize];
@@ -226,7 +227,9 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn step(&mut self, grid: &SegGrid, dt: f32, bits: u32, fwd: P2) {
+    /// `base`: the floor the feet are lifted from, on the datum of the grid's heights (the street's
+    /// heights are over the pavement, 0; the station's are absolute, so its floor height).
+    pub fn step(&mut self, grid: &SegGrid, base: f32, dt: f32, bits: u32, fwd: P2) {
         let right = [-fwd[1], fwd[0]];
         let mut mv = [0.0f32, 0.0f32];
         if bits & input::FWD != 0 {
@@ -267,7 +270,7 @@ impl Player {
         let mut p = [self.state[0], self.state[2]];
         p[0] += self.vel[0] * dt;
         p[1] += self.vel[1] * dt;
-        grid.resolve_above(&mut p, crate::sim::BODY_R, if self.lift > 0.05 { self.lift } else { -1.0 });
+        grid.resolve_above(&mut p, crate::sim::BODY_R, if self.lift > 0.05 { base + self.lift } else { f32::NEG_INFINITY });
         self.state[0] = p[0];
         self.state[2] = p[1];
         let sp = (self.vel[0] * self.vel[0] + self.vel[1] * self.vel[1]).sqrt();
@@ -1129,6 +1132,21 @@ impl Crowd {
 mod tests {
     use super::*;
     use crate::data::Building;
+
+    #[test]
+    fn a_jump_clears_only_what_is_lower_than_the_feet() {
+        // A bench 0.45 m high in a station hall whose floor is at -5.6 (heights are absolute).
+        let g = SegGrid::from_segments(&[[[-1.0, 0.0], [1.0, 0.0]]], &[-5.15], 12.0);
+        let mut p = [0.0, 0.1];
+        g.resolve_above(&mut p, 0.27, -5.6 + 0.2);
+        assert!(p[1] > 0.26, "a hop of 0.2 m went through the bench");
+        let mut p = [0.0, 0.1];
+        g.resolve_above(&mut p, 0.27, -5.6 + 0.6);
+        assert!((p[1] - 0.1).abs() < 1e-6, "a 0.6 m jump should pass over it");
+        let mut p = [0.0, 0.1];
+        g.resolve(&mut p, 0.27);
+        assert!(p[1] > 0.26);
+    }
 
     #[test]
     fn camera_ray_hits_wall_below_roof_only() {
