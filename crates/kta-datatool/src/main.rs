@@ -35,6 +35,209 @@ fn parse_num(s: &str) -> Option<f32> {
     t.parse().ok()
 }
 
+/// The line one station number belongs to: "626" Line 6, "K312" / "P..." Gyeongui-Jungang (30),
+/// "A02" AREX (31); anything else (GTX-A's "X106") 0.
+fn line_of_ref(r: &str) -> u8 {
+    match r.trim().chars().next() {
+        Some('K') | Some('P') => 30,
+        Some('A') => 31,
+        Some(c) if c.is_ascii_digit() => c.to_digit(10).unwrap() as u8,
+        _ => 0,
+    }
+}
+
+/// Every line a station node's ref names, in order: one node often stands for a transfer
+/// station's lines together ("529;626" 공덕, "238,622" 합정, "135;K110" 용산).
+fn lines_of_refs(r: &str) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    for l in r.split([';', ',']).map(line_of_ref) {
+        if l != 0 && !out.contains(&l) {
+            out.push(l);
+        }
+    }
+    out
+}
+
+/// A rail way's line: its own number, else by the Korail line's name (경의선 / 용산선 / 경원선:
+/// the Gyeongui-Jungang service; 경부선: Line 1 trains).
+fn rail_line(kind: u8, name: &str) -> u8 {
+    if kind != 0 {
+        return kind;
+    }
+    match name {
+        "경의선" | "용산선" | "경원선" | "경의중앙선" => 30,
+        "인천국제공항선" | "공항철도" => 31,
+        "경부선" => 1,
+        _ => 0,
+    }
+}
+
+/// Lines the game builds platforms for.
+fn line_built(l: u8) -> bool {
+    (1..=9).contains(&l) || l == 30 || l == 31
+}
+
+/// The nearest point and direction of line `l`'s track within `reach` m of `p`: (d², point, yaw).
+fn nearest_track(rails: &[(u8, Vec<P2>)], p: P2, l: u8, reach: f32) -> Option<(f32, P2, f32)> {
+    let mut best: Option<(f32, P2, f32)> = None;
+    for (k, pts) in rails {
+        if *k != l {
+            continue;
+        }
+        for s in pts.windows(2) {
+            let (c, _) = closest_on_segment(p, s[0], s[1]);
+            let d = kta_core::geom::dist2(p, c);
+            if d < reach * reach && best.is_none_or(|b| d < b.0) {
+                best = Some((d, c, (s[1][0] - s[0][0]).atan2(s[1][1] - s[0][1])));
+            }
+        }
+    }
+    best
+}
+
+/// The lines a station node stands for: those its ref names; else (no ref) on a subway node
+/// (station=subway) the subway lines whose tracks pass within 60 m (불광 3 and 6, 영등포구청 2
+/// and 5); else the nearest line within 120 m. (Korail and AREX tunnels run side by side under
+/// 경의선숲길, so a train node takes only its nearest: 서강대 is not an AREX stop.)
+fn station_lines(rf: &str, station: &str, rails: &[(u8, Vec<P2>)], p: P2) -> (Vec<u8>, bool) {
+    let named = lines_of_refs(rf);
+    if !named.is_empty() || !rf.trim().is_empty() {
+        return (named, false);
+    }
+    let mut near: Vec<(f32, u8)> = Vec::new();
+    for l in if station == "subway" { &[1u8, 2, 3, 4, 5, 6, 7, 8, 9][..] } else { &[][..] } {
+        let l = *l;
+        if let Some((d, _, _)) = nearest_track(rails, p, l, 60.0) {
+            near.push((d, l));
+        }
+    }
+    near.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    if near.is_empty() {
+        let mut best = (f32::MAX, 0u8);
+        for l in [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 30, 31] {
+            if let Some((d, _, _)) = nearest_track(rails, p, l, 120.0) {
+                if d < best.0 {
+                    best = (d, l);
+                }
+            }
+        }
+        return (if best.1 != 0 { vec![best.1] } else { Vec::new() }, true);
+    }
+    (near.into_iter().map(|n| n.1).collect(), true)
+}
+
+/// `kta-datatool --patch-stations <tiles_dir> <region> <stations.json> [x,z ...]`: rebuilds
+/// only the station list of a tiled region from OSM station nodes (Overpass shape: railway=station
+/// nodes with name / ref), and drops the street entrances standing at the given points. Every
+/// other table is written back byte for byte, so a fix to how stations are read needs neither
+/// the raw OSM extract, the building register, the trees nor the store data of a full build.
+fn patch_stations(args: &[String]) {
+    let (dir, region, src) = (std::path::Path::new(&args[2]), args[3].as_str(), &args[4]);
+    let drops: Vec<P2> = args[5..]
+        .iter()
+        .map(|a| {
+            let v: Vec<f32> = a.split(',').map(|x| x.parse().expect("x,z")).collect();
+            [v[0], v[1]]
+        })
+        .collect();
+    let man_path = dir.parent().unwrap().join(format!("{region}.tiles.json"));
+    let man_txt = std::fs::read_to_string(&man_path).expect("tiles manifest");
+    let man: serde_json::Value = serde_json::from_str(&man_txt).unwrap();
+    let t = man["tile"].as_f64().unwrap() as f32;
+    let mut tiles: Vec<((i32, i32), String, MapData)> = Vec::new();
+    for e in man["tiles"].as_array().unwrap() {
+        let f = e["file"].as_str().unwrap().to_string();
+        let bytes = std::fs::read(dir.parent().unwrap().join(&f)).unwrap();
+        let m = data::parse(&bytes).unwrap();
+        let ij = (e["ix"].as_i64().unwrap() as i32, e["iz"].as_i64().unwrap() as i32);
+        let off = [(ij.0 as f32 + 0.5) * t, (ij.1 as f32 + 0.5) * t];
+        assert!(data::write_tile(&m, off) == bytes, "{f} does not read back byte for byte");
+        tiles.push((ij, f, m));
+    }
+    let (lat0, lon0) = (tiles[0].2.origin_lat, tiles[0].2.origin_lon);
+    let pr = Proj::new(lat0, lon0);
+    let rails: Vec<(u8, Vec<P2>)> = tiles.iter().flat_map(|(_, _, m)| m.rails.iter().map(|r| (rail_line(r.kind, m.name(r.name)), r.pts.clone()))).collect();
+    let keys: Vec<(i32, i32)> = tiles.iter().map(|(ij, _, _)| *ij).collect();
+    let tile_of = |p: P2| keys.iter().position(|ij| *ij == ((p[0] / t).floor() as i32, (p[1] / t).floor() as i32));
+    let mut changed = vec![false; tiles.len()];
+    let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(src).expect("stations json")).unwrap();
+    for e in j["elements"].as_array().unwrap() {
+        if e["type"] != "node" || e["tags"]["railway"] != "station" {
+            continue;
+        }
+        let p = pr.p(e["lat"].as_f64().unwrap(), e["lon"].as_f64().unwrap());
+        let Some(home) = tile_of(p) else { continue };
+        let name = match e["tags"]["name"].as_str().unwrap_or("") {
+            "서울" => "서울역",
+            n => n,
+        };
+        let (lines, inferred) = station_lines(e["tags"]["ref"].as_str().unwrap_or(""), e["tags"]["station"].as_str().unwrap_or(""), &rails, p);
+        let lines: Vec<u8> = lines.into_iter().filter(|l| line_built(*l)).collect();
+        // This node's own entries (the full build put one at the node), and every entry of the name.
+        let at_node: Vec<(usize, usize)> = tiles
+            .iter()
+            .enumerate()
+            .flat_map(|(ti, (_, _, m))| m.stations.iter().enumerate().filter(move |(_, s)| m.name(s.name) == name && (s.x - p[0]).abs() < 1.0 && (s.z - p[1]).abs() < 1.0).map(move |(si, _)| (ti, si)))
+            .collect();
+        let has = |tiles: &Vec<((i32, i32), String, MapData)>, l: u8| tiles.iter().any(|(_, _, m)| m.stations.iter().any(|s| s.line == l && m.name(s.name) == name && kta_core::geom::dist2([s.x, s.z], p) < 600.0 * 600.0));
+        for &l in &lines {
+            if has(&tiles, l) {
+                continue;
+            }
+            // The track of that line by the node: its platform's place and axis.
+            let (q, yaw) = match nearest_track(&rails, p, l, 300.0) {
+                Some((_, c, y)) => (c, y),
+                None => (p, 0.0),
+            };
+            // An entry at this node whose line it does not stand for (0, or one another node of
+            // the name already gives) takes the missing line; else a new entry on that track.
+            let spare = at_node.iter().copied().find(|&(ti, si)| {
+                let s = &tiles[ti].2.stations[si];
+                !lines.contains(&s.line) && (s.line == 0 || tiles.iter().map(|(_, _, m)| m.stations.iter().filter(|o| o.line == s.line && m.name(o.name) == name).count()).sum::<usize>() > 1)
+            });
+            if let Some((ti, si)) = spare {
+                let s = &mut tiles[ti].2.stations[si];
+                eprintln!("  {name}: entry at ({:.0}, {:.0}) line {} -> {l}", s.x, s.z, s.line);
+                s.line = l;
+                s.yaw = yaw;
+                changed[ti] = true;
+            } else {
+                let ti = tile_of(q).unwrap_or(home);
+                let m = &mut tiles[ti].2;
+                let ni = m.intern(name);
+                m.stations.push(Station { x: q[0], z: q[1], yaw, line: l, name: ni });
+                changed[ti] = true;
+                eprintln!("  {name}: line {l} added at ({:.0}, {:.0}){}", q[0], q[1], if inferred { " (no ref: from the tracks)" } else { "" });
+            }
+        }
+    }
+    for d in &drops {
+        for (ti, (_, _, m)) in tiles.iter_mut().enumerate() {
+            let before = m.entrances.len();
+            m.entrances.retain(|e| kta_core::geom::dist2([e.x, e.z], *d) > 4.0);
+            if m.entrances.len() != before {
+                changed[ti] = true;
+                eprintln!("  entrance at ({:.0}, {:.0}) dropped", d[0], d[1]);
+            }
+        }
+    }
+    let mut man_out = man_txt.clone();
+    for (ti, ((ix, iz), f, m)) in tiles.iter().enumerate() {
+        if !changed[ti] {
+            continue;
+        }
+        let off = [(*ix as f32 + 0.5) * t, (*iz as f32 + 0.5) * t];
+        let b = data::write_tile(m, off);
+        let old = std::fs::metadata(dir.parent().unwrap().join(f)).unwrap().len();
+        let key = format!("\"file\":\"{f}\",\"bytes\":{old}}}");
+        assert!(man_out.contains(&key), "manifest entry for {f}");
+        man_out = man_out.replace(&key, &format!("\"file\":\"{f}\",\"bytes\":{}}}", b.len()));
+        std::fs::write(dir.parent().unwrap().join(f), &b).unwrap();
+        eprintln!("wrote {f} ({old} -> {} bytes)", b.len());
+    }
+    std::fs::write(&man_path, man_out).unwrap();
+}
+
 struct Proj {
     lat0: f64,
     lon0: f64,
@@ -602,6 +805,9 @@ fn signature_kind(region: &str, cat3: &str, name: &str) -> Option<&'static str> 
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--patch-stations") && args.len() >= 5 {
+        return patch_stations(&args);
+    }
     if args.len() < 4 {
         eprintln!("usage: kta-datatool <input.osm> <out_dir> <name>");
         std::process::exit(2);
@@ -2613,6 +2819,8 @@ fn main() {
                 rails.push(Road { pts, kind: line_of(name, ""), width: 0.0, name: ni });
             }
         }
+        // Each rail way's line, Korail ways by name (경원선 too: 이촌, 서빙고, 한남).
+        let line_rails: Vec<(u8, Vec<P2>)> = rails.iter().map(|r| (rail_line(r.kind, names.get(r.name as usize).map_or("", |n| n.as_str())), r.pts.clone())).collect();
         for e in &els {
             if e["type"] != "node" || e["tags"]["railway"] != "station" {
                 continue;
@@ -2627,70 +2835,42 @@ fn main() {
                 n => n,
             };
             let rf = e["tags"]["ref"].as_str().unwrap_or("");
-            let mut line = line_of("", rf);
-            // Korail lines go by the way's name (경의선 / 용산선: Gyeongui-Jungang; 경부선: Line 1
-            // trains); Seoul Metro's by their number.
-            let kind_of = |r: &Road| -> u8 {
-                if r.kind != 0 {
-                    return r.kind;
+            // Every line the node stands for: one node is often a transfer station's lines
+            // together ("529;626" 공덕). No ref (OSM has 18 such here: 대흥, 애오개, 광흥창, ...):
+            // the lines whose tracks pass by (see station_lines). A ref on a line the game does
+            // not run, such as GTX-A's X106, stays 0.
+            let (lines, inferred) = station_lines(rf, e["tags"]["station"].as_str().unwrap_or(""), &line_rails, p);
+            let lines = if lines.is_empty() { vec![0] } else { lines };
+            let ni = intern(name, &mut names);
+            for (k, &line) in lines.iter().enumerate() {
+                if k > 0 && stations.iter().any(|s| s.line == line && s.name == ni && kta_core::geom::dist2([s.x, s.z], p) < 600.0 * 600.0) {
+                    continue;
                 }
-                match names.get(r.name as usize).map(|n| n.as_str()).unwrap_or("") {
-                    "경의선" | "용산선" | "경의중앙선" => 30,
-                    "인천국제공항선" | "공항철도" => 31,
-                    "경부선" => 1,
-                    _ => 0,
-                }
-            };
-            // The nearest track of line `l` (of any line when 0) within `reach` metres: (d², line, yaw).
-            let nearest = |l: u8, reach: f32| {
-                let mut near = (reach * reach, 0u8, 0.0f32);
-                for r in rails.iter() {
-                    let k = kind_of(r);
-                    if k == 0 || (l != 0 && k != l) {
-                        continue;
-                    }
-                    for s in r.pts.windows(2) {
-                        let (c, _) = closest_on_segment(p, s[0], s[1]);
-                        let d = kta_core::geom::dist2(p, c);
-                        if d < near.0 {
-                            near = (d, k, (s[1][0] - s[0][0]).atan2(s[1][1] - s[0][1]));
+                // The first line at the node, with the nearest centreline's axis (any line's when
+                // unknown); every further line on its own track by the node.
+                let (q, yaw) = if k == 0 {
+                    let mut best = (f32::MAX, 0.0f32);
+                    for (_, pts) in line_rails.iter().filter(|(l, _)| line == 0 || *l == line) {
+                        for s in pts.windows(2) {
+                            let (c, _) = closest_on_segment(p, s[0], s[1]);
+                            let d = kta_core::geom::dist2(p, c);
+                            if d < best.0 {
+                                best = (d, (s[1][0] - s[0][0]).atan2(s[1][1] - s[0][1]));
+                            }
                         }
                     }
-                }
-                near
-            };
-            let mut inferred = false;
-            // No ref on the node (OSM has 18 such here: 대흥, 애오개, 광흥창, 종각, ...): the line
-            // whose track runs nearest, if one passes within 120 m. (A ref on a line the game
-            // does not run, such as GTX-A's X106, stays 0.)
-            if line == 0 && rf.is_empty() {
-                line = nearest(0, 120.0).1;
-                inferred = line != 0;
-            }
-            // Track axis: the nearest centreline of the same line (any line when unknown).
-            let mut best = (f32::MAX, 0.0f32);
-            for r in rails.iter().filter(|r| line == 0 || r.kind == line) {
-                for s in r.pts.windows(2) {
-                    let (c, _) = closest_on_segment(p, s[0], s[1]);
-                    let d = kta_core::geom::dist2(p, c);
-                    if d < best.0 {
-                        best = (d, (s[1][0] - s[0][0]).atan2(s[1][1] - s[0][1]));
+                    (p, best.1)
+                } else {
+                    match nearest_track(&line_rails, p, line, 300.0) {
+                        Some((_, c, y)) => (c, y),
+                        None => (p, 0.0),
                     }
+                };
+                if inferred {
+                    eprintln!("  station {name}: no ref, line {line} from the tracks");
                 }
+                stations.push(Station { x: q[0], z: q[1], yaw, line, name: ni });
             }
-            if best.0 == f32::MAX && line != 0 {
-                // a Korail line whose ways carry a name but no number
-                let n = nearest(line, 400.0);
-                if n.1 != 0 {
-                    best = (n.0, n.2);
-                }
-            }
-            let yaw = best.1;
-            let ni = intern(name, &mut names);
-            if inferred {
-                eprintln!("  station {name}: no ref, line {line} from the nearest track");
-            }
-            stations.push(Station { x: p[0], z: p[1], yaw, line, name: ni });
         }
         eprintln!("subway: {} rail ways, {} stations", rails.len(), stations.len());
     }
