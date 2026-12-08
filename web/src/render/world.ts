@@ -22,7 +22,15 @@ float kN(vec2 p) {
 float kPI(float x, float a, float b) { return floor(x) * (b - a) + clamp(fract(x), a, b) - a; }
 float kPulse(float x, float a, float b, float w) {
   w = max(w, 1e-4);
-  return clamp((kPI(x + 0.5 * w, a, b) - kPI(x - 0.5 * w, a, b)) / w, 0.0, 1.0);
+  float v = clamp((kPI(x + 0.5 * w, a, b) - kPI(x - 0.5 * w, a, b)) / w, 0.0, 1.0);
+  // A one-pixel box still beats against a pattern near the pixel pitch (moire that crawls as the
+  // view moves): from about two pixels per period down, settle on the pattern's mean.
+  return mix(v, clamp(b - a, 0.0, 1.0), smoothstep(0.4, 0.9, w));
+}
+// Box-filtered coverage of the single interval [a, b] by a pixel footprint w centred at x.
+float kBand(float x, float a, float b, float w) {
+  w = max(w, 1e-4);
+  return clamp((min(x + 0.5 * w, b) - max(x - 0.5 * w, a)) / w, 0.0, 1.0);
 }
 `;
 
@@ -331,6 +339,13 @@ else if (fZone > 5.5) { floorH = 3.6; colW = 3.0 + kH1(fSeed * 2.1) * 0.5; }
 vec2 gp = vec2(fU / colW, fV / floorH);
 vec2 gw = fwidth(gp);
 float farF = smoothstep(0.2, 0.6, max(gw.x, gw.y));
+// Rooms behind the glass (furniture, shelves of goods, floor seams, blinds, curtains) are made of
+// parts far smaller than a window; ray-cast once per pixel they shimmer as the view moves long
+// before the window itself gets small. They give way to the room's mean colour (as bright as the
+// room, so lit windows keep their glow) while a window cell shrinks from about 20 to 5 pixels
+// (s = the cell footprint in cells per pixel); farF then blends to the far look as before.
+#define K_ROOM_FADE(s) max(farF, smoothstep(0.05, 0.2, s))
+float fVw = fwidth(fV);
 #if KTA_Q < 2
 farF = 1.0; // retro tiers: windows are painted on (no rooms behind, no reveals)
 #endif
@@ -554,12 +569,13 @@ if (fRoof > 0.5) {
       float nB = 3.0 + floor(kH1(fSeed * 17.9) * 3.0);
       float shopI = floor(bay / nB);
       vec2 cell = vec2((bay - shopI * nB + fract(mx)) / nB, clamp((fV - 0.35) / 2.35, 0.0, 1.0));
-      vec3 room = vec3(0.7);
+      vec3 room = vec3(0.6, 0.55, 0.5);
       // The shop's trade from its sign, looked up at the middle of the room just inside the glass.
       vec3 rc = vWP + Tw * fUs * ((shopI + 0.5) * nB * mw - fU) - nW0 * 1.0;
       vec2 sg = (rc.xz - uShopRect.xy) / uShopRect.z;
       if (sg.x >= 0.0 && sg.y >= 0.0 && sg.x < uShopRect.w && sg.y < uShopRect.w) kPlan = floor(texelFetch(uShopMap, ivec2(sg), 0).r * 255.0 + 0.5) - 1.0;
-      if (farF < 0.999) room = kRoom(cell, rT, vec3(mw * nB, 2.35, 7.0), shopI + fSeed, 2.0, back);
+      float roomF = K_ROOM_FADE(max(mwid, fVw / 2.35));
+      if (roomF < 0.999) room = mix(kRoom(cell, rT, vec3(mw * nB, 2.35, 7.0), shopI + fSeed, 2.0, back), vec3(0.6, 0.55, 0.5), roomF);
       kPlan = -1.0; // skip the ray-cast where it is faded out
       vec3 lightC = bs < 0.35 ? vec3(1.0, 1.0, 1.02) : bs < 0.7 ? vec3(1.0, 0.86, 0.66) : vec3(1.0, 0.74, 0.55);
       float on = mix(step(0.15, kH1(floor(bay / (3.0 + floor(kH1(fSeed * 17.9) * 3.0))) + fSeed * 0.3)), 0.85, farF);
@@ -612,8 +628,9 @@ if (fRoof > 0.5) {
     float pI = floor(floor(cg.x) / 6.0);
     vec2 cell = vec2((floor(cg.x) - pI * 6.0 + fract(cg.x)) / 6.0, clamp((fract(cg.y) - 0.265) / 0.735, 0.0, 1.0));
     float back;
-    vec3 room = vec3(0.5);
-    if (farF < 0.999) room = kRoom(cell, rT, vec3(pw * 6.0, floorH * 0.73, 9.0), pI * 1.3 + floor(cg.y) * 7.1 + fSeed, 1.0, back);
+    vec3 room = vec3(0.58, 0.57, 0.55);
+    float roomF = K_ROOM_FADE(max(cgw.x, cgw.y));
+    if (roomF < 0.999) room = mix(kRoom(cell, rT, vec3(pw * 6.0, floorH * 0.73, 9.0), pI * 1.3 + floor(cg.y) * 7.1 + fSeed, 1.0, back), vec3(0.58, 0.57, 0.55), roomF);
     // By night an office block is mostly dark: a room here and there still lit (each room spans
     // six panes), now and then a whole floor, in warm or cool white.
     float litR = step(0.74, kH2(vec2(floor(cg.y) * 3.1 + pI, fSeed)));
@@ -650,13 +667,16 @@ if (fRoof > 0.5) {
     // Wall thickness: the glass sits 12-28 cm back in the opening. Seen at an angle, the ray
     // reaches the glass plane shifted, and where the shift leaves the opening it meets the
     // reveal: the soffit (dark), the sill (lit from above) or a side jamb.
+    float roomF = K_ROOM_FADE(max(gw.x, gw.y));
     float revD = (0.12 + 0.16 * kH1(fSeed * 14.3)) * (1.0 - farF);
     vec2 gpG = gp + rT.xy * (revD / max(rT.z, 0.12)) / vec2(colW, floorH);
+    // (edges of the reveal filtered over the pixel footprint like the opening itself)
+    vec2 c0 = floor(gp);
     float inG = kPulse(gpG.x, 0.5 - winW * 0.5, 0.5 + winW * 0.5, gw.x) * kPulse(gpG.y, 0.3, 0.3 + winH, gw.y)
-              * step(floor(gp.x), gpG.x) * step(gpG.x, floor(gp.x) + 1.0) * step(floor(gp.y), gpG.y) * step(gpG.y, floor(gp.y) + 1.0);
+              * kBand(gpG.x, c0.x, c0.x + 1.0, gw.x) * kBand(gpG.y, c0.y, c0.y + 1.0, gw.y);
     float jamb = cov * (1.0 - inG);
     float fyG = fract(gpG.y);
-    float jShade = fyG > 0.3 + winH ? 0.42 : (fyG < 0.3 ? 0.95 : 0.66);
+    float jShade = mix(mix(0.66, 0.42, kBand(fyG, 0.3 + winH, 2.0, gw.y)), 0.95, kBand(fyG, -1.0, 0.3, gw.y));
     float frameW = (1.0 - farF) * (1.0 - kPulse(gpG.x, 0.5 - winW * 0.44, 0.5 + winW * 0.44, gw.x)
               * kPulse(gpG.y, 0.3 + winH * 0.04, 0.3 + winH * 0.96, gw.y)) * cov * inG;
     float glassA = cov * inG - frameW;
@@ -685,7 +705,7 @@ if (fRoof > 0.5) {
         float box = kPulse(ap.x, -0.4, 0.4, 0.01) * kPulse(ap.y, 0.0, 0.56, 0.01) * (1.0 - farF) * step(0.9, fH - fV);
         if (box > 0.001) {
           float fan = 1.0 - smoothstep(0.19, 0.21, length(ap - vec2(-0.1, 0.28)));
-          float grille = 0.75 + 0.25 * step(0.5, fract(ap.y / 0.035));
+          float grille = 0.75 + 0.25 * kPulse(ap.y / 0.035, 0.5, 1.0, gw.y * floorH / 0.035);
           vec3 ac = mix(vec3(0.46, 0.46, 0.44), vec3(0.1) * grille, fan);
           ac *= 1.0 - 0.3 * kPulse(ap.y, 0.0, 0.03, 0.005);
           fCol = mix(fCol, ac, box);
@@ -705,15 +725,16 @@ if (fRoof > 0.5) {
       vec2 wc = floor(gpG);
       float ws = kH2(wc + fSeed * 0.37);
       float rs = kH2(vec2(roomI, wc.y) + fSeed * 0.37);
-      vec3 room = vec3(0.6);
-      if (farF < 0.999) {
+      vec3 room = vec3(0.6, 0.57, 0.53);
+      if (roomF < 0.999) {
         room = kRoom(cell, rT, vec3(colW * nRoom, floorH, 4.5 + 3.0 * kH1(fSeed * 16.7)), rs * 97.0, 0.0, back);
         // Curtains / blinds on some windows.
         float wy = (cell.y - 0.3) / winH;
         float blinds = step(0.72, kH1(ws * 9.1)) * step(1.0 - kH1(ws * 3.3) * 0.7, wy);
-        room = mix(room, vec3(0.86, 0.84, 0.78) * (0.85 + 0.15 * step(0.5, fract(wy * 18.0))), blinds);
+        room = mix(room, vec3(0.86, 0.84, 0.78) * (0.85 + 0.15 * kPulse(wy * 18.0, 0.5, 1.0, gw.y * 18.0 / winH)), blinds);
         float curtain = step(0.8, kH1(ws * 5.9)) * step(abs(fract(gpG.x) - 0.5), winW * 0.5) * step(winW * 0.22, abs(fract(gpG.x) - 0.5));
         room = mix(room, mix(vec3(0.7, 0.55, 0.45), vec3(0.5, 0.6, 0.7), kH1(ws * 1.3)), curtain);
+        room = mix(room, vec3(0.6, 0.57, 0.53), roomF);
       }
       float lit = step(0.5, rs);
       vec3 lightC = mix(vec3(1.0, 0.78, 0.5), vec3(0.75, 0.86, 1.0), step(0.85, rs));
@@ -776,6 +797,13 @@ rZ -= 32.0 * rRed;
 float rOne = step(15.5, rZ);
 float rK = mod(rZ, 16.0);
 float rHw = vRoad.w;
+// Pixel footprint in road metres (along, across), taken here outside every branch. Joints, kerb
+// speckle, block colours and painted lines below are box-filtered by it, or fade to their mean
+// once smaller than a pixel: unfiltered they turn to crawling noise as the camera moves.
+// (gradient length per axis: fwidth's |dx| + |dy| overstates it by up to 1.4x and would wash
+// out dashes that are still resolved)
+vec2 rpW = vec2(length(vec2(dFdx(rA), dFdy(rA))), length(vec2(dFdx(rX), dFdy(rX))));
+float rpF = max(rpW.x, rpW.y);
 float gl = 0.0;
 vec2 guv = vec2(rA, rX) / 4.0;
 if (rK > 5.5 && rK < 6.5) { gl = 2.0; guv = vec2(rA, rX) / 2.0; }
@@ -789,35 +817,45 @@ if (rK > 8.5 && rK < 9.5) {
   // kerb, sand joints, a few newer replacement blocks; 200 mm granite kerb top.
   guv = rp;
   vec2 bp = rp / 0.3;
+  vec2 bw = rpW / 0.3;
   vec2 bi = floor(bp);
   vec2 bf = fract(bp) - 0.5;
   vec2 ed = 0.5 - abs(bf);
   float e = min(ed.x, ed.y);
-  float h1 = kH2(bi + 17.0);
+  // Per-block tone only while a block covers a few pixels (else it is noise per pixel).
+  float bF = 1.0 - smoothstep(0.25, 0.8, max(bw.x, bw.y));
+  float h1 = mix(0.5, kH2(bi + 17.0), bF);
   float h2 = kH2(bi * 1.37 + 5.0);
   vec3 blk = vec3(0.44, 0.43, 0.41) * (0.9 + 0.15 * h1);
-  if (h2 < 0.05) blk *= vec3(0.8, 0.82, 0.86);
-  else if (h2 > 0.975) blk *= vec3(1.07, 1.05, 1.0);
-  float gr = rNear ? kN(rp * 23.0) * 0.6 + kN(rp * 61.0) * 0.4 : 0.5;
+  if (h2 < 0.05) blk *= mix(vec3(1.0), vec3(0.8, 0.82, 0.86), bF);
+  else if (h2 > 0.975) blk *= mix(vec3(1.0), vec3(1.07, 1.05, 1.0), bF);
+  float gr = rNear ? mix(0.5, kN(rp * 23.0), 1.0 - smoothstep(0.012, 0.03, rpF)) * 0.6 + mix(0.5, kN(rp * 61.0), 1.0 - smoothstep(0.004, 0.012, rpF)) * 0.4 : 0.5;
   blk *= 0.9 + 0.16 * gr;
   blk *= (0.86 + 0.18 * kN(rp * 0.09 + 2.0)) * (0.95 + 0.08 * kN(rp * 0.7 + 8.0));
-  float joint = 1.0 - smoothstep(0.01, 0.028, e);
+  // Sand joints on the block edges: box-filtered, with the authored 18 mm softness up close.
+  vec2 jw = max(bw, vec2(0.018));
+  float joint = max(kPulse(bp.x + 0.019, 0.0, 0.038, jw.x), kPulse(bp.y + 0.019, 0.0, 0.038, jw.y));
   rc = mix(blk, blk * vec3(0.42, 0.41, 0.4), joint);
+  // Bevelled arrises: a normal that flips within a pixel only sparkles, so it fades out
+  // before the bevel shrinks below a pixel.
   vec2 edir = ed.x < ed.y ? vec2(sign(bf.x), 0.0) : vec2(0.0, sign(bf.y));
-  gNt = normalize(vec3(edir * (1.0 - smoothstep(0.0, 0.045, e)) * 0.7, 1.0));
+  gNt = normalize(vec3(edir * (1.0 - smoothstep(0.0, 0.045, e)) * 0.7 * (1.0 - smoothstep(0.02, 0.07, max(bw.x, bw.y))), 1.0));
   if (rX < 0.2) {
     // Granite kerb top (화강석 경계석), 1 m stones.
+    // Granite speckle (4 mm grains): their mean once a grain is under a pixel.
     float sp = kH2(floor(rp * 260.0) + 3.0);
+    float spF = 1.0 - smoothstep(0.3, 1.0, rpF * 260.0);
     vec3 gran = vec3(0.6, 0.6, 0.59) * (0.9 + 0.12 * kN(rp * 3.0));
-    gran = mix(gran, vec3(0.3), step(0.86, sp) * 0.8);
-    gran = mix(gran, vec3(0.82), step(sp, 0.08) * 0.6);
-    float kj = 1.0 - smoothstep(0.0, 0.012, min(fract(rA), 1.0 - fract(rA)));
+    gran = mix(gran, vec3(0.3), mix(0.112, step(0.86, sp) * 0.8, spF));
+    gran = mix(gran, vec3(0.82), mix(0.048, step(sp, 0.08) * 0.6, spF));
+    float kj = kPulse(rA + 0.006, 0.0, 0.012, max(rpW.x, 0.012));
     rc = mix(gran, gran * 0.5, max(kj, 1.0 - smoothstep(0.185, 0.2, 0.2 - rX + 0.185)));
-    gNt = normalize(vec3(0.0, (1.0 - smoothstep(0.0, 0.025, rX)) * -0.8, 1.0));
+    gNt = normalize(vec3(0.0, (1.0 - smoothstep(0.0, 0.025, rX)) * -0.8 * (1.0 - smoothstep(0.01, 0.04, rpW.y)), 1.0));
   }
   rc *= mix(0.82, 1.0, smoothstep(0.0, 0.5, rHw - rX));
   if (rNear) {
     vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
+    lit.a *= 1.0 - smoothstep(0.006, 0.02, rpF);
     rc = mix(rc, lit.rgb, lit.a);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
   }
@@ -825,10 +863,11 @@ if (rK > 8.5 && rK < 9.5) {
   // Kerb face: sawn granite, joints every metre, road grime at the foot.
   guv = vec2(rA, rX);
   float sp = kH2(floor(vec2(rA, rX) * 260.0) + 9.0);
+  float spF = 1.0 - smoothstep(0.3, 1.0, rpF * 260.0);
   vec3 gran = vec3(0.56, 0.56, 0.55) * (0.88 + 0.14 * kN(vec2(rA * 3.0, rX * 9.0)));
-  gran = mix(gran, vec3(0.28), step(0.86, sp) * 0.8);
-  gran = mix(gran, vec3(0.8), step(sp, 0.08) * 0.6);
-  float kj = 1.0 - smoothstep(0.0, 0.01, min(fract(rA), 1.0 - fract(rA)));
+  gran = mix(gran, vec3(0.28), mix(0.112, step(0.86, sp) * 0.8, spF));
+  gran = mix(gran, vec3(0.8), mix(0.048, step(sp, 0.08) * 0.6, spF));
+  float kj = kPulse(rA + 0.005, 0.0, 0.01, max(rpW.x, 0.01));
   rc = mix(gran, gran * 0.45, kj) * mix(0.55, 1.0, smoothstep(0.06, 0.13, rX));
 } else if (rK > 11.5 && rK < 12.5) {
   // Back edge of a raised pavement.
@@ -866,7 +905,7 @@ if (rK > 8.5 && rK < 9.5) {
     vec2 lo = vec2(1.0 + 5.0 * kH2(pc + 2.0), 0.3 + 0.8 * kH2(pc + 3.0));
     vec2 hi = lo + vec2(2.0 + 5.0 * kH2(pc + 4.0), 0.8 + 1.4 * kH2(pc + 5.0));
     vec2 dq = min(pf - lo, hi - pf);
-    float inside = step(0.0, min(dq.x, dq.y));
+    float inside = kBand(pf.x, lo.x, hi.x, rpW.x) * kBand(pf.y, lo.y, hi.y, rpW.y);
     float seam = inside * smoothstep(0.05, 0.0, min(dq.x, dq.y));
     rc = mix(rc, rc * vec3(0.7, 0.72, 0.76), inside * 0.9);
     rc *= 1.0 - 0.45 * seam;
@@ -884,6 +923,7 @@ if (rK > 8.5 && rK < 9.5) {
   rc *= (0.86 + 0.2 * kN(rp * 0.07 + 2.0)) * (0.93 + 0.12 * kN(rp * 0.6 + 8.0));
   if (rNear) {
     vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
+    lit.a *= 1.0 - smoothstep(0.006, 0.02, rpF);
     rc = mix(rc, lit.rgb, lit.a);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
   }
@@ -899,23 +939,22 @@ if (rK < 3.5 || (rK > 7.5 && rK < 8.5)) {
   float ax = abs(rX);
   float edge = rHw - ax;
   if (rOne < 0.5) {
-    if (rK < 2.5 && ax > 0.08 && ax < 0.26) rc = mix(rc, yel, wear);
-    if (rK >= 2.5 && ax < 0.08 && fract(rA / 8.0) < 0.5) rc = mix(rc, yel, wear);
+    // Painted lines as box-filtered coverage (far down a road a dash is under a pixel tall).
+    if (rK < 2.5) rc = mix(rc, yel, wear * kBand(ax, 0.08, 0.26, rpW.y));
+    else rc = mix(rc, yel, wear * kBand(ax, -1.0, 0.08, rpW.y) * kPulse(rA / 8.0, 0.0, 0.5, rpW.x / 8.0));
     float lane = ax / 3.25;
-    float lf = min(fract(lane), 1.0 - fract(lane));
-    if (rK < 2.5 && ax > 1.2 && edge > 1.0 && lf < 0.035 && fract(rA / 9.0) < 0.5) rc = mix(rc, wht, wear);
+    if (rK < 2.5 && ax > 1.2 && edge > 1.0) rc = mix(rc, wht, wear * kPulse(lane + 0.035, 0.0, 0.07, rpW.y / 3.25) * kPulse(rA / 9.0, 0.0, 0.5, rpW.x / 9.0));
   } else {
     float fromL = rX + rHw;
     float lane = fromL / 3.25;
-    float lf = min(fract(lane), 1.0 - fract(lane));
-    if (fromL > 1.0 && edge > 1.0 && lf < 0.035 && fract(rA / 9.0) < 0.5) rc = mix(rc, wht, wear);
-    if (rHw - rX > 0.15 && rHw - rX < 0.3) rc = mix(rc, yel, wear);
+    if (fromL > 1.0 && edge > 1.0) rc = mix(rc, wht, wear * kPulse(lane + 0.035, 0.0, 0.07, rpW.y / 3.25) * kPulse(rA / 9.0, 0.0, 0.5, rpW.x / 9.0));
+    rc = mix(rc, yel, wear * kBand(rHw - rX, 0.15, 0.3, rpW.y));
   }
-  if (edge > 0.3 && edge < 0.45) rc = mix(rc, wht, wear);
+  rc = mix(rc, wht, wear * kBand(edge, 0.3, 0.45, rpW.y));
 } else if (rK > 9.5 && rK < 10.5) {
   // Bus-only lane edges: blue solid lines (노면표시 504, 청색).
   float edge = rHw - abs(rX);
-  if (edge > 0.2 && edge < 0.4) rc = mix(rc, vec3(0.1, 0.26, 0.6), wear);
+  rc = mix(rc, vec3(0.1, 0.26, 0.6), wear * kBand(edge, 0.2, 0.4, rpW.y));
   // '버스전용' painted in each lane every 50 m, letters stretched along the lane (노면표시 534),
   // reading for the lane's own traffic (right-hand: +rA traffic in the rX < 0 lane).
   float along = mod(rA, 50.0);
@@ -1174,11 +1213,13 @@ export function createGroundMaterial(tex: TextureSet) {
   m.onBeforeCompile = groundShader(
     tex,
     `vec2 guv = vGP.xz / 2.0;
+     vec2 gpW = fwidth(vGP.xz);
      vec3 gNt = texture(tGroundN, vec3(guv, 1.0)).xyz * 2.0 - 1.0;
      vec3 gc = texture(tGroundA, vec3(guv, 1.0)).rgb * 0.85;
      gc *= (0.86 + 0.2 * kN(vGP.xz * 0.07 + 2.0)) * (0.93 + 0.12 * kN(vGP.xz * 0.6 + 8.0));
      if (distance(vGP, cameraPosition) < 40.0) {
        vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
+       lit.a *= 1.0 - smoothstep(0.006, 0.02, max(gpW.x, gpW.y));
        gc = mix(gc, lit.rgb, lit.a);
        gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
      }

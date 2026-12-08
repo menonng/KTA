@@ -111,7 +111,10 @@ export class ModelLayer {
               if (mm) for (const m of mm) m.data = new Uint8Array(0);
             };
           }
-          if (mat.alphaTest > 0) mat.side = THREE.DoubleSide;
+          if (mat.alphaTest > 0) {
+            mat.side = THREE.DoubleSide;
+            mat.alphaToCoverage = Q.msaa > 0; // stable cut-out edges with MSAA (see streetkit)
+          }
           mesh.geometry.computeBoundingSphere();
           this.parts[mi].push({ geo: mesh.geometry, mat, local: mesh.matrixWorld.clone(), mesh: null });
         });

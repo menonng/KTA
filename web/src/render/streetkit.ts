@@ -14,6 +14,7 @@
 // folded crossing shade parasol (접이식 그늘막, wrapped for winter).
 
 import * as THREE from 'three';
+import { Q } from '../settings';
 import { detail } from './detail';
 import { glass, weather } from './weathering';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -265,7 +266,9 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
   barkTex.wrapT = THREE.RepeatWrapping;
   barkN.wrapS = barkN.wrapT = THREE.RepeatWrapping;
   const woodMat = new THREE.MeshStandardMaterial({ map: barkTex, normalMap: barkN, roughness: 0.93 });
-  const cardMat = new THREE.MeshStandardMaterial({ map: cardsTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.82 });
+  // Alpha to coverage on the multisampled tiers: the leaf cut-outs get soft, stable edges instead
+  // of a hard test that makes thin twigs and distant crowns flicker.
+  const cardMat = new THREE.MeshStandardMaterial({ map: cardsTex, alphaTest: 0.5, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide, roughness: 0.82 });
   const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
   const grass = grassTuft(7);
   return SPECIES.map((s, i) => {
