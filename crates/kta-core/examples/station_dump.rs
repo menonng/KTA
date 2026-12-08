@@ -1,7 +1,9 @@
 // Dumps the underground the game builds, station by station, as JSON (for the 3D structure
 // viewer): every space (box, floor heights, clear height, kind, level), the station boxes with
 // their line and platform floor, transfer passages, exit stairs, and the operator's recorded
-// depth for comparison.
+// depth for comparison. Each line also says how its platform is reached ("climb": direct, incline
+// or levels), the heights of its intermediate floors ("levels"), the table's basement floor count
+// and where the depth came from ("source"). Space kind 6 is a landing (intermediate floor, level 2).
 //   cargo run --release -p kta-core --example station_dump -- web/public/data/tiles seoul > out.json
 use kta_core::data;
 use kta_core::subway::{self, Underground};
@@ -73,11 +75,35 @@ fn main() {
         for (k, &i) in ids.iter().enumerate() {
             let b = &boxes[i];
             let real = subway::station_real(&b.name, b.line);
+            let rec = subway::station_record(&b.name, b.line);
+            let floors = rec.map_or(0, |r| r.2);
+            let climb = subway::climb(b.y, floors);
+            let rail = subway::RAIL_DEPTH.iter().find(|r| r.0 == b.line && subway::depth_key(r.1) == subway::depth_key(&b.name));
+            let source = match (rec, rail) {
+                (None, _) => "line default".to_string(),
+                (Some(_), Some(r)) => r.5.to_string(),
+                (Some(_), None) => "서울교통공사 역사심도정보".to_string(),
+            };
+            // intermediate floors: the landings under this box's concourse
+            let mut levels: Vec<f32> = u
+                .spaces
+                .iter()
+                .filter(|s| s.kind == subway::LANDING && ((s.c[0] - b.x).powi(2) + (s.c[1] - b.z).powi(2)).sqrt() < 120.0 && s.y0 > b.y)
+                .map(|s| (s.y0 * 100.0).round() / 100.0)
+                .collect();
+            levels.sort_by(|a, b| b.partial_cmp(a).unwrap());
+            levels.dedup();
+            let (cname, nlev) = match climb {
+                subway::Climb::Direct => ("direct", 0),
+                subway::Climb::Incline => ("incline", 0),
+                subway::Climb::Levels(m) => ("levels", m),
+            };
+            let _ = nlev;
             if k > 0 {
                 out.push(',');
             }
             out.push_str(&format!(
-                "{{\"line\":{},\"x\":{:.1},\"z\":{:.1},\"floor\":{:.2},\"yaw\":{:.3},\"real\":{},\"side\":{}}}",
+                "{{\"line\":{},\"x\":{:.1},\"z\":{:.1},\"floor\":{:.2},\"yaw\":{:.3},\"real\":{},\"side\":{},\"floors\":{},\"climb\":\"{}\",\"levels\":[{}],\"source\":\"{}\"}}",
                 b.line,
                 b.x - cx,
                 b.z - cz,
@@ -85,6 +111,10 @@ fn main() {
                 b.yaw,
                 real.map_or("null".to_string(), |r| format!("{:.2}", r.0)),
                 real.map_or("null".to_string(), |r| r.1.to_string()),
+                floors,
+                cname,
+                levels.iter().map(|y| format!("{:.2}", y)).collect::<Vec<_>>().join(","),
+                esc(&source),
             ));
         }
         out.push_str("],\"spaces\":[");
