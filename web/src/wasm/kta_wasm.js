@@ -1,6 +1,12 @@
 /* @ts-self-types="./kta_wasm.d.ts" */
 
 export class Game {
+    static __wrap(ptr) {
+        const obj = Object.create(Game.prototype);
+        obj.__wbg_ptr = ptr;
+        GameFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
@@ -813,6 +819,75 @@ export class Game {
     }
 }
 if (Symbol.dispose) Game.prototype[Symbol.dispose] = Game.prototype.free;
+
+/**
+ * The world built a stage at a time (kta_core::WorldBoot): JS yields between `step` calls so
+ * the page keeps answering while the whole map is set up (seconds in one call otherwise, which
+ * browsers report as an unresponsive page).
+ */
+export class GameBoot {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        GameBootFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_gameboot_free(ptr, 0);
+    }
+    /**
+     * Stages done, of `stages()`.
+     * @returns {number}
+     */
+    done() {
+        const ret = wasm.gameboot_done(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The game, once every stage has run (this object is used up).
+     * @returns {Game}
+     */
+    finish() {
+        const ptr = this.__destroy_into_raw();
+        const ret = wasm.gameboot_finish(ptr);
+        return Game.__wrap(ret);
+    }
+    /**
+     * @param {Uint8Array | number[]} data
+     * @param {number} seed
+     * @param {number} crowd
+     */
+    constructor(data, seed, crowd) {
+        const val2 = +seed;
+        const val3 = +crowd;
+        const ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameboot_new(ptr0, len0, val2, val3);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        GameBootFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    stages() {
+        const ret = wasm.gameboot_stages(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Runs the next stage; true once all are done.
+     * @returns {boolean}
+     */
+    step() {
+        const ret = wasm.gameboot_step(this.__wbg_ptr);
+        return ret !== 0;
+    }
+}
+if (Symbol.dispose) GameBoot.prototype[Symbol.dispose] = GameBoot.prototype.free;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -841,6 +916,9 @@ function __wbg_get_imports() {
 const GameFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_game_free(ptr, 1));
+const GameBootFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_gameboot_free(ptr, 1));
 
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;

@@ -1,6 +1,6 @@
 import './style.css';
 import * as THREE from 'three';
-import init, { Game } from './wasm/kta_wasm.js';
+import init, { Game, GameBoot } from './wasm/kta_wasm.js';
 import wasmUrl from './wasm/kta_wasm_bg.wasm?url';
 import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.subset.woff2?url';
 import { Input } from './platform/input';
@@ -149,7 +149,16 @@ async function boot() {
   const memory = wasm.memory as WebAssembly.Memory;
   // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
   installLampLighting(Q.shader >= 1);
-  const game = new Game(new Uint8Array(bin), 20261127, CROWD_POOL);
+  // The whole map takes seconds to set up: a stage at a time, yielding between them, so the page
+  // keeps answering (one long call made browsers report it as unresponsive).
+  const gb = new GameBoot(new Uint8Array(bin), 20261127, CROWD_POOL);
+  const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+  for (;;) {
+    if (loadEl) loadEl.textContent = `${regionName} 짓는 중… ${gb.done()}/${gb.stages()}`;
+    await yieldNow();
+    if (gb.step()) break;
+  }
+  const game: Game = gb.finish();
 
   // Renderer.
   const canvas = document.getElementById('view') as HTMLCanvasElement;

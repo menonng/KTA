@@ -1320,9 +1320,89 @@ impl Underground {
     }
 
     /// Floors that meet at p within a step of each other count as one surface.
-    fn joined(&self, i: usize, p: P2, y: f32) -> bool {
-        self.spaces.iter().enumerate().any(|(j, s)| {
-            j != i && (s.level == self.spaces[i].level || s.kind == PLAT_STAIR || self.spaces[i].kind == PLAT_STAIR) && s.contains(p, 0.0) && (s.floor(p) - y).abs() < 0.4 && !self.in_hole(j, p)
+    /// For each space, the spaces whose bounds come within 1 m of its own (itself included):
+    /// every probe of `build_walls` lies on or just outside a space's edge, so only these can
+    /// hold it. (Checking all of them made the walls of the whole map take seconds.)
+    fn neighbours(&self) -> Vec<Vec<usize>> {
+        let bb: Vec<[f32; 4]> = self
+            .spaces
+            .iter()
+            .map(|s| {
+                let c = s.corners();
+                let (mut x0, mut z0, mut x1, mut z1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+                for p in c {
+                    x0 = x0.min(p[0]);
+                    z0 = z0.min(p[1]);
+                    x1 = x1.max(p[0]);
+                    z1 = z1.max(p[1]);
+                }
+                [x0 - 1.0, z0 - 1.0, x1 + 1.0, z1 + 1.0]
+            })
+            .collect();
+        // (sorted by x0, so each space meets only those whose spans can overlap its own)
+        let mut order: Vec<usize> = (0..bb.len()).collect();
+        order.sort_by(|a, b| bb[*a][0].partial_cmp(&bb[*b][0]).unwrap());
+        let mut near = vec![Vec::new(); bb.len()];
+        for (k, &i) in order.iter().enumerate() {
+            for &j in &order[k..] {
+                if bb[j][0] > bb[i][2] {
+                    break;
+                }
+                if bb[j][1] <= bb[i][3] && bb[i][1] <= bb[j][3] {
+                    near[i].push(j);
+                    if j != i {
+                        near[j].push(i);
+                    }
+                }
+            }
+        }
+        for v in near.iter_mut() {
+            v.sort_unstable();
+        }
+        near
+    }
+
+    /// Another floor continues at p (height y) past an edge of space i, where no flight's hole
+    /// opens it. (Only the spaces near i are looked at.)
+    fn joined_near(&self, near: &[Vec<usize>], i: usize, p: P2, y: f32) -> bool {
+        near[i].iter().any(|&j| {
+            let s = &self.spaces[j];
+            j != i && (s.level == self.spaces[i].level || s.kind == PLAT_STAIR || self.spaces[i].kind == PLAT_STAIR) && s.contains(p, 0.0) && (s.floor(p) - y).abs() < 0.4 && !self.in_hole_near(near, j, p)
+        })
+    }
+
+    /// `in_hole`, looking only at the spaces near space i (a flight holding p overlaps it).
+    fn in_hole_near(&self, near: &[Vec<usize>], i: usize, p: P2) -> bool {
+        let s = &self.spaces[i];
+        if s.kind != CONCOURSE && s.kind != CORRIDOR && s.kind != PLATFORM && s.kind != LANDING {
+            return false;
+        }
+        let y = s.floor(p);
+        near[i].iter().map(|&j| &self.spaces[j]).any(|h| {
+            if h.kind != PLAT_STAIR || !h.contains(p, -0.01) {
+                return false;
+            }
+            let f = h.floor(p);
+            let well = well_depth(h);
+            if (h.y1 - y).abs() < 0.4 {
+                return f < y - 0.3 && f > y - well;
+            }
+            (h.y0 - y).abs() < 0.4 && (well.is_infinite() || f < y + s.clear)
+        })
+    }
+
+    /// A street stair (or a transfer ramp rising out of a hall) passes through flat space i at
+    /// p: its flight is there, above the floor but below the slab over it. The space's wall stays open across the flight (the stair comes
+    /// down through it); the stair's own walls and the height bands keep both walkers apart.
+    /// (Only the spaces near i are looked at.)
+    fn stair_through_near(&self, near: &[Vec<usize>], i: usize, p: P2) -> bool {
+        let s = &self.spaces[i];
+        if s.level != 0 || s.y0 != s.y1 || s.kind == EXIT_STAIR || s.kind == PLAT_STAIR {
+            return false;
+        }
+        near[i].iter().map(|&j| &self.spaces[j]).any(|t| (t.kind == EXIT_STAIR || (t.kind == CORRIDOR && t.y0 != t.y1)) && t.contains(p, 0.0) && {
+            let f = t.floor(p);
+            f > s.y0 + 0.4 && f < s.y0 + s.clear + 0.6
         })
     }
 
@@ -1355,6 +1435,7 @@ impl Underground {
         let mut bands: [Vec<[f32; 2]>; 2] = [Vec::new(), Vec::new()];
         let mut walls = Vec::new();
         let step = 0.5f32;
+        let near = self.neighbours();
         for (i, s) in self.spaces.iter().enumerate() {
             let cs = s.corners();
             for e in 0..4 {
@@ -1378,7 +1459,7 @@ impl Underground {
                 let open_at = |t: f32| {
                     let p = at(t);
                     let q = [p[0] + nrm[0] * 0.05, p[1] + nrm[1] * 0.05];
-                    self.joined(i, q, s.floor(p)) || self.stair_through(s, q)
+                    self.joined_near(&near, i, q, s.floor(p)) || self.stair_through_near(&near, i, q)
                 };
                 // Where the edge turns from closed (tc) to open (to): bisected to a few mm, so a
                 // wall runs right up to the opening instead of stopping at the last 0.5 m sample
@@ -1401,7 +1482,10 @@ impl Underground {
                 let inside = |t: f32| {
                     let p = at(t);
                     let y = s.floor(p);
-                    self.spaces.iter().enumerate().any(|(j, o)| j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR) && o.contains(p, 0.0) && (o.floor(p) - y).abs() < 0.4) || self.stair_through(s, p)
+                    near[i].iter().any(|&j| {
+                        let o = &self.spaces[j];
+                        j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR) && o.contains(p, 0.0) && (o.floor(p) - y).abs() < 0.4
+                    }) || self.stair_through_near(&near, i, p)
                 };
                 let reach = |t: f32, dir: f32| {
                     let dt = 0.02 / len.max(1e-3);
@@ -1512,19 +1596,6 @@ impl Underground {
         self.segs = segs;
         self.bands = bands;
         self.rebuild_grids();
-    }
-
-    /// A street stair (or a transfer ramp rising out of a hall) passes through flat space `s` at
-    /// p: its flight is there, above the floor but below the slab over it. The space's wall stays open across the flight (the stair comes
-    /// down through it); the stair's own walls and the height bands keep both walkers apart.
-    fn stair_through(&self, s: &Space, p: P2) -> bool {
-        if s.level != 0 || s.y0 != s.y1 || s.kind == EXIT_STAIR || s.kind == PLAT_STAIR {
-            return false;
-        }
-        self.spaces.iter().any(|t| (t.kind == EXIT_STAIR || (t.kind == CORRIDOR && t.y0 != t.y1)) && t.contains(p, 0.0) && {
-            let f = t.floor(p);
-            f > s.y0 + 0.4 && f < s.y0 + s.clear + 0.6
-        })
     }
 
     fn rebuild_grids(&mut self) {

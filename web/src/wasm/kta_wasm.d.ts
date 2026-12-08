@@ -296,11 +296,36 @@ export class Game {
     vehicle_under(px: number, pz: number, x: number, z: number, y: number, r: number): Float32Array;
 }
 
+/**
+ * The world built a stage at a time (kta_core::WorldBoot): JS yields between `step` calls so
+ * the page keeps answering while the whole map is set up (seconds in one call otherwise, which
+ * browsers report as an unresponsive page).
+ */
+export class GameBoot {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Stages done, of `stages()`.
+     */
+    done(): number;
+    /**
+     * The game, once every stage has run (this object is used up).
+     */
+    finish(): Game;
+    constructor(data: Uint8Array | number[], seed: number, crowd: number);
+    stages(): number;
+    /**
+     * Runs the next stage; true once all are done.
+     */
+    step(): boolean;
+}
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_game_free: (a: number, b: number) => void;
+    readonly __wbg_gameboot_free: (a: number, b: number) => void;
     readonly game_add_obstacles: (a: number, b: number, c: number) => void;
     readonly game_add_under_bays: (a: number, b: number, c: number) => void;
     readonly game_add_under_boxes: (a: number, b: number, c: number) => void;
@@ -380,6 +405,11 @@ export interface InitOutput {
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
     readonly game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly gameboot_done: (a: number) => number;
+    readonly gameboot_finish: (a: number) => number;
+    readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly gameboot_stages: (a: number) => number;
+    readonly gameboot_step: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

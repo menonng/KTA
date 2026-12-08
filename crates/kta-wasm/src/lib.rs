@@ -19,16 +19,56 @@ fn ptr<T>(v: &[T]) -> u32 {
 /// freed into the same space at release_boot.
 const STREAM_HEADROOM: usize = 32 << 20;
 
+/// The world built a stage at a time (kta_core::WorldBoot): JS yields between `step` calls so
+/// the page keeps answering while the whole map is set up (seconds in one call otherwise, which
+/// browsers report as an unresponsive page).
 #[wasm_bindgen]
-impl Game {
+pub struct GameBoot {
+    b: kta_core::WorldBoot,
+}
+
+#[wasm_bindgen]
+impl GameBoot {
     #[wasm_bindgen(constructor)]
-    pub fn new(data: &[u8], seed: u32, crowd: u32) -> Result<Game, JsError> {
-        let g = World::new(data, seed, crowd as usize).map(|w| Game { w }).map_err(|e| JsError::new(e.0))?;
+    pub fn new(data: &[u8], seed: u32, crowd: u32) -> Result<GameBoot, JsError> {
+        kta_core::WorldBoot::new(data, seed, crowd as usize).map(|b| GameBoot { b }).map_err(|e| JsError::new(e.0))
+    }
+
+    /// Runs the next stage; true once all are done.
+    pub fn step(&mut self) -> bool {
+        self.b.step()
+    }
+
+    /// Stages done, of `stages()`.
+    pub fn done(&self) -> u32 {
+        self.b.stage() as u32
+    }
+
+    pub fn stages(&self) -> u32 {
+        kta_core::WorldBoot::STAGES as u32
+    }
+
+    /// The game, once every stage has run (this object is used up).
+    pub fn finish(self) -> Game {
+        Game::with_headroom(self.b.finish())
+    }
+}
+
+impl Game {
+    fn with_headroom(w: World) -> Game {
         // Head room for what streams in later (ground cells, road meshes): the memory grows now,
         // before JS takes views into it, and the freed block is reused, so the memory does not
         // grow (and detach those views) in the middle of a frame.
         drop(std::hint::black_box(Vec::<u8>::with_capacity(STREAM_HEADROOM)));
-        Ok(g)
+        Game { w }
+    }
+}
+
+#[wasm_bindgen]
+impl Game {
+    #[wasm_bindgen(constructor)]
+    pub fn new(data: &[u8], seed: u32, crowd: u32) -> Result<Game, JsError> {
+        World::new(data, seed, crowd as usize).map(Game::with_headroom).map_err(|e| JsError::new(e.0))
     }
 
     pub fn chunk_count(&self) -> u32 {

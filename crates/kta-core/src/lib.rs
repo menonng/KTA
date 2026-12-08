@@ -61,6 +61,111 @@ pub struct World {
     pub driving: bool,
 }
 
+/// A World built a stage at a time, so a page can draw (and answer input) between the stages:
+/// the whole map takes seconds, too long for one task on a browser's main thread. `step` until it
+/// returns true, then `finish`. Each stage does exactly what `World::new` did in that order.
+pub struct WorldBoot {
+    stage: u8,
+    seed: u32,
+    crowd_n: usize,
+    map: MapData,
+    chunk_plan: Vec<mesh::ChunkPlan>,
+    zones: Vec<u8>,
+    crowd: Option<Crowd>,
+    props: Option<Props>,
+    cells: Option<stream::CellIndex>,
+    ground: stream::GroundCache,
+    grid: Option<SegGrid>,
+    under: Option<subway::Underground>,
+}
+
+impl WorldBoot {
+    /// How many stages `step` runs.
+    pub const STAGES: u8 = 5;
+
+    pub fn new(bytes: &[u8], seed: u32, crowd: usize) -> Result<WorldBoot, data::ParseError> {
+        WorldBoot::new_with(bytes, seed, crowd, stream::BOOT_BYTES)
+    }
+
+    pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<WorldBoot, data::ParseError> {
+        let mut map = data::parse(bytes)?;
+        subway::settle_entrances(&mut map.entrances);
+        subway::Underground::settle_against_halls(&mut map);
+        let ground = stream::GroundCache::default();
+        ground.boot_bytes.set(boot_bytes);
+        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, chunk_plan: Vec::new(), zones: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None })
+    }
+
+    /// Stages done so far (0..=STAGES).
+    pub fn stage(&self) -> u8 {
+        self.stage
+    }
+
+    /// Runs the next stage; true once all are done.
+    pub fn step(&mut self) -> bool {
+        match self.stage {
+            0 => {
+                self.chunk_plan = mesh::plan_chunks(&self.map, 96.0);
+                self.zones = mesh::zones(&self.map);
+                self.crowd = Some(Crowd::new(&self.map, self.crowd_n, self.seed));
+            }
+            1 => {
+                self.props = Some(Props::new(&self.map));
+            }
+            2 => {
+                // The walking surface is built a streaming cell at a time when first asked for.
+                // While the game sets up (props here, then the renderer's stations, signals,
+                // facilities) the cells stay; release_boot() lets the cache follow the player.
+                let cells = stream::CellIndex::new(&self.map);
+                let props = self.props.as_mut().unwrap();
+                let (map, ground) = (&self.map, &self.ground);
+                let (cw, pl) = (props.crosswalks.clone(), props.platforms.clone());
+                let h = |p: geom::P2| ground.height(p, |k| stream::road_cell(map, &cells, &cw, &pl, k, false).1);
+                props.finish(map, &h);
+                self.cells = Some(cells);
+            }
+            3 => {
+                self.grid = Some(SegGrid::with_obstacles(&self.map, 12.0, &self.props.as_ref().unwrap().obstacles));
+            }
+            4 => {
+                self.under = Some(subway::Underground::new(&self.map));
+            }
+            _ => {}
+        }
+        self.stage = (self.stage + 1).min(Self::STAGES);
+        self.stage >= Self::STAGES
+    }
+
+    /// The World, once every stage has run.
+    pub fn finish(self) -> World {
+        assert!(self.stage >= Self::STAGES, "WorldBoot::finish before the last stage");
+        let crowd = self.crowd.unwrap();
+        let ped_y = vec![0.0; crowd.len()];
+        World {
+            map: self.map,
+            chunk_plan: self.chunk_plan,
+            zones: self.zones,
+            chunk_buf: MeshBuf::default(),
+            roads: RoadBuf::default(),
+            cells: self.cells.unwrap(),
+            ground: self.ground,
+            ped_y,
+            grid: self.grid.unwrap(),
+            player: Player::default(),
+            crowd,
+            props: self.props.unwrap(),
+            prop_cell: None,
+            skirt: Default::default(),
+            spill: Default::default(),
+            under: self.under.unwrap(),
+            underground: false,
+            under_enabled: false,
+            movers: Vec::new(),
+            driving: false,
+        }
+    }
+}
+
 impl World {
     pub fn new(bytes: &[u8], seed: u32, crowd: usize) -> Result<World, data::ParseError> {
         World::new_with(bytes, seed, crowd, stream::BOOT_BYTES)
@@ -68,49 +173,9 @@ impl World {
 
     /// `new` with the walking-surface cache held to `boot_bytes` while setting up.
     pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<World, data::ParseError> {
-        let mut map = data::parse(bytes)?;
-        subway::settle_entrances(&mut map.entrances);
-        subway::Underground::settle_against_halls(&mut map);
-        let chunk_plan = mesh::plan_chunks(&map, 96.0);
-        let zones = mesh::zones(&map);
-        let crowd = Crowd::new(&map, crowd, seed);
-        let mut props = Props::new(&map);
-        // The walking surface is built a streaming cell at a time when first asked for. While the
-        // game sets up (props here, then the renderer's stations, signals, facilities) the cells
-        // stay; release_boot() lets the cache follow the player from then on.
-        let cells = stream::CellIndex::new(&map);
-        let ground = stream::GroundCache::default();
-        ground.boot_bytes.set(boot_bytes);
-        {
-            let (cw, pl) = (props.crosswalks.clone(), props.platforms.clone());
-            let h = |p: geom::P2| ground.height(p, |k| stream::road_cell(&map, &cells, &cw, &pl, k, false).1);
-            props.finish(&map, &h);
-        }
-        let grid = SegGrid::with_obstacles(&map, 12.0, &props.obstacles);
-        let ped_y = vec![0.0; crowd.len()];
-        let under = subway::Underground::new(&map);
-        Ok(World {
-            map,
-            chunk_plan,
-            zones,
-            chunk_buf: MeshBuf::default(),
-            roads: RoadBuf::default(),
-            cells,
-            ground,
-            ped_y,
-            grid,
-            player: Player::default(),
-            crowd,
-            props,
-            prop_cell: None,
-            skirt: Default::default(),
-            spill: Default::default(),
-            under,
-            underground: false,
-            under_enabled: false,
-            movers: Vec::new(),
-            driving: false,
-        })
+        let mut b = WorldBoot::new_with(bytes, seed, crowd, boot_bytes)?;
+        while !b.step() {}
+        Ok(b.finish())
     }
 
     /// Walking-surface height at p (0 on carriageways): the cell around p is built if needed.

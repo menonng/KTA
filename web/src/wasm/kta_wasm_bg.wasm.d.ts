@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_game_free: (a: number, b: number) => void;
+export const __wbg_gameboot_free: (a: number, b: number) => void;
 export const game_add_obstacles: (a: number, b: number, c: number) => void;
 export const game_add_under_bays: (a: number, b: number, c: number) => void;
 export const game_add_under_boxes: (a: number, b: number, c: number) => void;
@@ -81,6 +82,11 @@ export const game_under_spaces: (a: number) => [number, number];
 export const game_under_walls: (a: number) => [number, number];
 export const game_underground: (a: number) => number;
 export const game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+export const gameboot_done: (a: number) => number;
+export const gameboot_finish: (a: number) => number;
+export const gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+export const gameboot_stages: (a: number) => number;
+export const gameboot_step: (a: number) => number;
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;
