@@ -315,6 +315,33 @@ impl Game {
         self.w.crowd.set_active(n as usize);
     }
 
+    /// Doors pedestrians go in at: [x, z, kind] triples (0 shop, 1 subway stair top).
+    pub fn crowd_set_doors(&mut self, d: &[f32]) {
+        let doors = d.chunks_exact(3).map(|c| kta_core::sim::Door { p: [c[0], c[1]], kind: c[2] as u8 }).collect();
+        self.w.crowd.set_doors(doors);
+    }
+
+    /// What the crowd did since the last call: [agent, kind, x, z] per event (kind 1: went down a
+    /// subway stair at x, z).
+    pub fn crowd_events(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.w.crowd.events)
+    }
+
+    /// Take a pedestrian out of sight off the street for the station's walkers (-1: none).
+    pub fn crowd_borrow(&mut self) -> i32 {
+        self.w.crowd.borrow()
+    }
+
+    /// A pedestrian off the street (borrowed, or gone down a stair) comes up at (x, z).
+    pub fn crowd_emerge(&mut self, i: u32, x: f32, z: f32) {
+        self.w.crowd.emerge(i as usize, [x, z]);
+    }
+
+    /// A pedestrian off the street will come back out of sight later instead.
+    pub fn crowd_release(&mut self, i: u32) {
+        self.w.crowd.release(i as usize);
+    }
+
     /// Pace factors per pedestrian (same order as the crowd).
     pub fn set_crowd_speeds(&mut self, f: &[f32]) {
         for (i, v) in f.iter().enumerate() {

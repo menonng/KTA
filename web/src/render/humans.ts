@@ -541,6 +541,11 @@ export class People {
   /** On-foot moves (play/moves.ts): lift, tuck, frozen phase, pitch. */
   heroPose: { lift: number; tuck: number; freeze: number | null; pitch: number } | null = null;
   /** Gait cycle position of the protagonist (camera bob follows the footfalls). */
+  /** Hide the hero for this frame (the camera is inside his head in a tight space); call after update(). */
+  set heroHidden(v: boolean) {
+    if (v) for (const m of this.hero.meshes) m.visible = false;
+  }
+
   get heroPhase() {
     return this.heroU;
   }
@@ -565,7 +570,7 @@ export class People {
    */
   interests: { x: number; z: number; r: number; up?: boolean; duty: number }[] = [];
   /** The protagonist at the wheel: seat position (hip) and heading; null on foot. */
-  heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number; pitch?: number } | null = null;
+  heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number; pitch?: number; sit?: boolean } | null = null;
   /**
    * Getting in or out of a vehicle: body origin and heading, walking speed (m/s) and how far into
    * the seated pose (0 standing … 1 seated). Takes precedence over heroSeat while set.
@@ -735,7 +740,8 @@ export class People {
       this.hero.add(0, h.x, h.y, h.z, h.yaw, wa, sa, h.seat, 1, 1, 0, 0, h.lean ?? 0);
     } else if (this.heroSeat) {
       const st = this.heroSeat;
-      const [ra, rb, f] = this.hero.rows(st.ride ? 'ride' : 'drive', this.idleU);
+      const clip = st.sit && this.hero.kind.clipFrames.sit !== undefined ? 'sit' : st.ride ? 'ride' : 'drive';
+      const [ra, rb, f] = this.hero.rows(clip, this.idleU);
       this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1, 0, 0, st.lean ?? 0);
     } else if (this.heroDown) {
       const [ra] = this.hero.rows('idle', 0);
@@ -836,6 +842,19 @@ export class People {
    * Vehicle occupants, after update() and after the cars moved this frame: (x, hip y, z, yaw,
    * seed, pose) with pose 0 drive, 1 sit, 2 stand (bus aisle; y is then the floor).
    */
+  /**
+   * The body a seated or standing vehicle occupant with this seed is drawn in (addRiders), so a
+   * walker who sits down, or gets up, keeps the same person's looks.
+   */
+  riderLook(seed: number): { kind: number; scale: number; shade: number } | null {
+    const pool = this.seatable;
+    if (!pool.length) return null;
+    const kind = pool[Math.floor(seed * 9973) % pool.length];
+    const k = this.layers[kind].kind;
+    const scale = (k.style === 'child' ? 0.95 : k.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
+    return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1) };
+  }
+
   /** The body pedestrian `i` wears, for a walker that takes their place (hit, running away). */
   lookOf(i: number) {
     return { kind: this.kindOf[i], scale: this.scaleOf[i], shade: this.shadeOf[i] };

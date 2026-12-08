@@ -126,11 +126,39 @@ export class Game {
         return v1;
     }
     /**
+     * Take a pedestrian out of sight off the street for the station's walkers (-1: none).
+     * @returns {number}
+     */
+    crowd_borrow() {
+        const ret = wasm.game_crowd_borrow(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * @returns {number}
      */
     crowd_count() {
         const ret = wasm.game_crowd_count(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * A pedestrian off the street (borrowed, or gone down a stair) comes up at (x, z).
+     * @param {number} i
+     * @param {number} x
+     * @param {number} z
+     */
+    crowd_emerge(i, x, z) {
+        wasm.game_crowd_emerge(this.__wbg_ptr, i, x, z);
+    }
+    /**
+     * What the crowd did since the last call: [agent, kind, x, z] per event (kind 1: went down a
+     * subway stair at x, z).
+     * @returns {Float32Array}
+     */
+    crowd_events() {
+        const ret = wasm.game_crowd_events(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * Pointer to 4 floats per pedestrian: x, z, yaw, phase.
@@ -139,6 +167,22 @@ export class Game {
     crowd_ptr() {
         const ret = wasm.game_crowd_ptr(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * A pedestrian off the street will come back out of sight later instead.
+     * @param {number} i
+     */
+    crowd_release(i) {
+        wasm.game_crowd_release(this.__wbg_ptr, i);
+    }
+    /**
+     * Doors pedestrians go in at: [x, z, kind] triples (0 shop, 1 subway stair top).
+     * @param {Float32Array | number[]} d
+     */
+    crowd_set_doors(d) {
+        const ptr0 = passArrayF32ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_crowd_set_doors(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * Flattened entrances: x, z, yaw, exit_no.

@@ -269,7 +269,10 @@ impl World {
         if !self.underground && !self.driving {
             self.push_out_of_movers();
         }
-        self.crowd.step(dt.min(0.25), Some([self.player.state[0], self.player.state[2]]));
+        // The camera stands a few metres behind the player, looking the way they go.
+        let pp = [self.player.state[0], self.player.state[2]];
+        self.crowd.set_view([pp[0] - fwd[0] * 4.0, pp[1] - fwd[1] * 4.0], fwd);
+        self.crowd.step(dt.min(0.25), Some(pp));
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
         if !self.underground {

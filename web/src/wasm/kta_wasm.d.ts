@@ -45,11 +45,32 @@ export class Game {
      * Crosswalks: x, z, yaw, width, length.
      */
     crosswalks(): Float32Array;
+    /**
+     * Take a pedestrian out of sight off the street for the station's walkers (-1: none).
+     */
+    crowd_borrow(): number;
     crowd_count(): number;
+    /**
+     * A pedestrian off the street (borrowed, or gone down a stair) comes up at (x, z).
+     */
+    crowd_emerge(i: number, x: number, z: number): void;
+    /**
+     * What the crowd did since the last call: [agent, kind, x, z] per event (kind 1: went down a
+     * subway stair at x, z).
+     */
+    crowd_events(): Float32Array;
     /**
      * Pointer to 4 floats per pedestrian: x, z, yaw, phase.
      */
     crowd_ptr(): number;
+    /**
+     * A pedestrian off the street will come back out of sight later instead.
+     */
+    crowd_release(i: number): void;
+    /**
+     * Doors pedestrians go in at: [x, z, kind] triples (0 shop, 1 subway stair top).
+     */
+    crowd_set_doors(d: Float32Array | number[]): void;
     /**
      * Flattened entrances: x, z, yaw, exit_no.
      */
@@ -229,8 +250,13 @@ export interface InitOutput {
     readonly game_chunk_count: (a: number) => number;
     readonly game_clear_footprint: (a: number, b: number, c: number, d: number) => number;
     readonly game_crosswalks: (a: number) => [number, number];
+    readonly game_crowd_borrow: (a: number) => number;
     readonly game_crowd_count: (a: number) => number;
+    readonly game_crowd_emerge: (a: number, b: number, c: number, d: number) => void;
+    readonly game_crowd_events: (a: number) => [number, number];
     readonly game_crowd_ptr: (a: number) => number;
+    readonly game_crowd_release: (a: number, b: number) => void;
+    readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
     readonly game_entrances: (a: number) => [number, number];
     readonly game_free_meshes: (a: number) => void;
     readonly game_ground_y: (a: number, b: number, c: number) => number;

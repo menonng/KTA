@@ -12,12 +12,12 @@ const CAR = 20; // slot per car on the platform (19.5 m body + gangway)
 const BODY_L = 19.5, BODY_W = 3.12, BODY_H = 3.25;
 const DOOR_W = 1.3, DOOR_H = 1.85;
 /** Seconds in one cycle per track, and the timeline inside it. */
-const T = 150;
-const ARRIVE = 20, OPEN0 = 22, OPEN1 = 24.5, CLOSE0 = 50, CLOSE1 = 52.5, LEAVE0 = 55, LEAVE1 = 75;
+export const T = 150;
+export const ARRIVE = 20, OPEN0 = 22, OPEN1 = 24.5, CLOSE0 = 50, CLOSE1 = 52.5, LEAVE0 = 55, LEAVE1 = 75;
 /** Braking / pull-out distance (m): 60 km/h braked evenly to a stop over 20 s. */
 const RUN = 167;
 
-function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, rep = false) {
+export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, rep = false) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -29,13 +29,13 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
   return t;
 }
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
 /** Lit car interior seen through a window: cream panels, grab handles, longitudinal seats. */
-function interior(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seats: boolean, r: () => number) {
+export function interior(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seats: boolean, r: () => number) {
   const grd = g.createLinearGradient(0, y, 0, y + h);
   grd.addColorStop(0, '#f4f1e6');
   grd.addColorStop(0.55, '#dcd8c9');
@@ -277,7 +277,7 @@ function underTex() {
 }
 
 /** Screen-door leaf: glass in a thin stainless frame, a warning sticker. */
-function psdTex() {
+export function psdTex() {
   return canvasTex(128, 256, (g) => {
     g.clearRect(0, 0, 128, 256);
     g.fillStyle = 'rgba(190,215,220,0.16)';
@@ -321,8 +321,8 @@ export class Trains {
   private psd: THREE.InstancedMesh;
   /** Timeline clock (s); both tracks run off it half a cycle apart. */
   t = 5;
-  private ncar: number;
-  private stopZ: number;
+  readonly ncar: number;
+  readonly stopZ: number;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private v = new THREE.Vector3();
@@ -333,8 +333,10 @@ export class Trains {
     private plat: Plat,
     private toWorld: ToWorld,
     private yP: number,
-    private track: number,
+    readonly track: number,
     livery: { band: string; led: string } = { band: '#2f9a48', led: '2  순환' },
+    /** Way each track's trains run (+1: towards local +z). */
+    readonly run: [number, number] = [1, -1],
   ) {
     this.group.name = 'trains';
     this.ncar = Math.floor((2 * plat.hz) / CAR);
@@ -361,9 +363,19 @@ export class Trains {
     this.update(0);
   }
 
+  /** Set the clock so that track `i` is `tt` seconds into its cycle (both tracks move together). */
+  phase(i: number, tt: number) {
+    this.t = (((tt - i * T * 0.5) % (T * 2)) + T * 2) % (T * 2);
+  }
+
+  /** Seconds into its cycle on track `i`. */
+  cycle(i: number) {
+    return (this.t + i * T * 0.5) % T;
+  }
+
   /** Train position along the platform (local z of its centre) and door opening for track i. */
-  private state(i: number): { z: number | null; door: number } {
-    const dir = i === 0 ? 1 : -1;
+  state(i: number): { z: number | null; door: number } {
+    const dir = this.run[i];
     const t = (this.t + i * T * 0.5) % T;
     if (t < ARRIVE) {
       const u = t / ARRIVE;

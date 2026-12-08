@@ -45,6 +45,8 @@ import { SettingsPanel } from './hud/settingsPanel';
 import { installTextureDetail } from './render/texdetail';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 import { Commuters } from './sim/commuters';
+import { Ride, RIDE_X, RIDE_Z } from './sim/metro';
+import { ARRIVE, LEAVE1, OPEN1 } from './render/subwaytrain';
 import { Delivery } from './phone/delivery';
 import { WeaponWheel, pickClass } from './hud/weaponWheel';
 import { CashFx } from './render/cashfx';
@@ -59,6 +61,9 @@ const BENCH = params.has('bench');
 const FPS_CAP = Number(params.get('fps') ?? 60);
 const SCALE = Number(params.get('scale') ?? 1);
 const CROWD = Number(params.get('crowd') ?? Q.crowd);
+// On top of the street's own numbers: people down in a subway station (the station's walkers are
+// street pedestrians gone down the stairs; the street stays as busy meanwhile).
+const CROWD_POOL = CROWD + 128;
 /** Where the player was when the quality tier was changed (the page reloads): picked up once. */
 const RESUME_KEY = 'kta.resume';
 /** The game saved in this browser (?fresh starts over without it; benchmarks never use it). */
@@ -131,7 +136,7 @@ async function boot() {
   const memory = wasm.memory as WebAssembly.Memory;
   // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
   installLampLighting(Q.shader >= 1);
-  const game = new Game(new Uint8Array(bin), 20261127, CROWD);
+  const game = new Game(new Uint8Array(bin), 20261127, CROWD_POOL);
 
   // Renderer.
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -210,10 +215,18 @@ async function boot() {
     .filter((s) => !['rent', 'church', 'stack', 'exit'].includes(s.cat));
   setShopPlans(shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, cat })));
   let closedKey = '';
+  // Shops open now: the street crowd goes in at their doors (sent to the core when it changes).
+  let openNow = shops;
+  let doorsDirty = true;
   const updateShutters = (h: number) => {
     const today = dayType(dayIndex);
     const yesterday = dayType((dayIndex + 6) % 7);
     const closed = shops.filter((s) => !isOpen(s.week, h, today, yesterday));
+    {
+      const shut = new Set(closed);
+      openNow = shops.filter((s) => !shut.has(s));
+      doorsDirty = true;
+    }
     let sum = 0;
     for (const s of closed) sum = (sum * 31 + s.g.label) | 0;
     const key = closed.length + ':' + sum;
@@ -398,6 +411,22 @@ async function boot() {
   const commuters = new Commuters(game.under_spaces());
   let shopNear: ShopPoint | null = null;
   play.commuters = commuters;
+  // The station's walkers are street pedestrians gone down the stairs, and come back up as them.
+  commuters.crowd = {
+    borrow: () => game.crowd_borrow(),
+    emerge: (i, x, z) => game.crowd_emerge(i, x, z),
+    release: (i) => game.crowd_release(i),
+    look: (i) => people.lookOf(i),
+  };
+  const stairTops = commuters.tops();
+  const crowdLog = { down: 0, other: 0 };
+  // Riding the trains: the car stands off the map; the stations' trains keep its timetable.
+  const ride = new Ride(scene, station, game.ground_y(RIDE_X, RIDE_Z), (seed) => people.riderLook(seed));
+  let rideHint = '';
+  const setYaw = (y: number) => {
+    input.yaw = y;
+    renderer.shadowMap.needsUpdate = true;
+  };
   bm.onMove = (dir, x, z, yaw) => {
     game.spawn(x, z);
     game.place_player(x, z, yaw, 0);
@@ -658,6 +687,20 @@ async function boot() {
         audio.event('knock');
         hud.toast('안에서 대답이 없습니다 · 수배 중에는 열어 주지 않습니다', 2400);
       }
+    } else if (code === 'KeyE' && onFoot && (ride.inside || ride.hint)) {
+      // On a train: off at the open doors. On a platform at an open door: on.
+      if (ride.inside) {
+        if (ride.heroSeat >= 0) {
+          const q = ride.stand();
+          people.heroSeat = null;
+          game.place_player(q.x, q.z, q.yaw, 0);
+        } else if (ride.canAlight(pv[2])) ride.alight(game, setYaw, pv[2] - RIDE_Z);
+        else {
+          const s = ride.seatNear(pv[0], pv[2]);
+          if (s >= 0) ride.sit(s);
+          else hud.toast('문이 열리면 내릴 수 있습니다 · 빈자리 앞에서 E: 앉기', 1800);
+        }
+      } else ride.board(game, setYaw);
     } else if (code === 'KeyE' && onFoot) {
       if (play.lootable()) play.loot();
       else if (market.key('KeyE')) audio.event('cash');
@@ -867,6 +910,35 @@ async function boot() {
     },
     commuters,
     delivery,
+    /** Debug: the subway ride. */
+    ride: {
+      boxes: () => station.boxes.map((b, i) => ({ i, name: b.name, line: b.line, side: b.side, ncar: b.ncar, run: b.run, x: b.cx, z: b.cz })),
+      /** Stand at an open door of box `name` (line) on track i, doors open, and step on. */
+      board: (name: string, line?: number, i = 0) => {
+        const b = station.boxes.findIndex((q) => q.name === name && (line === undefined || q.line === line));
+        if (b < 0) return 'no box';
+        const B = station.boxes[b];
+        station.trainPhase(b, i, OPEN1 + 2);
+        const sd = i === 0 ? 1 : -1, edge = B.side ? 3.8 : B.hx, IN = B.side ? -1 : 1;
+        const lx = sd * (edge - IN * 0.6), lz = B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5;
+        const c = Math.cos(B.yaw), n = Math.sin(B.yaw);
+        game.place_under(B.cx + lx * c + lz * n, B.cz - lx * n + lz * c, B.y0);
+        const p = playerView();
+        ride.check(p[0], p[1], p[2]);
+        if (!ride.hint) return 'no door';
+        ride.board(game, setYaw);
+        return ride.hint.label;
+      },
+      /** Skip ahead: to the departure, to the end of the run, or to the doors opening. */
+      jump: (to: 'leave' | 'arrive' | 'open') => {
+        const r = ride as unknown as { phase: string; runT: number; runLen: number; box: number; track: number };
+        if (to === 'leave' && r.phase === 'station') station.trainPhase(r.box, r.track, LEAVE1 - 0.2);
+        if (to === 'arrive' && r.phase === 'run') r.runT = r.runLen - 0.05;
+        if (to === 'open' && r.phase === 'station') station.trainPhase(r.box, r.track, ARRIVE + 1.5);
+        return r.phase;
+      },
+      state: () => ({ inside: ride.inside, phase: ride.phase, box: ride.box, name: station.boxes[ride.box]?.name, track: ride.track, line: ride.line, speed: ride.speed, off: ride.car.platOff, side: ride.car.platSide, pos: ride.pos() }),
+    },
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
     /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
     placeUnder: (x: number, z: number, y: number) => game.place_under(x, z, y),
@@ -1050,6 +1122,8 @@ async function boot() {
       return out.sort((a, b) => a.d - b.d).slice(0, n);
     },
     freezeTraffic: (on: boolean) => (trafficFrozen = on),
+    /** Debug: street pedestrians handed to the station (down) and other crowd events; stair tops. */
+    crowdLog: () => ({ ...crowdLog, commuters: commuters.list.length, agents: cv.length / 4, tops: stairTops.length, doors: openNow.length }),
     play,
     input,
     fire: () => fire(),
@@ -1105,7 +1179,7 @@ async function boot() {
       lamps: street.lamps,
       postMB: +(post.bytes / 1048576).toFixed(1),
       texMB: +(tex.bytes / 1048576).toFixed(1),
-      crowd: people.count,
+      crowd: CROWD,
       people: people.visible,
       pixelRatio: renderer.getPixelRatio(),
     };
@@ -1180,15 +1254,32 @@ async function boot() {
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
     const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = play.stunT > 0 || aiming || play.punchT >= 0 || bm.busy || shop.open ? 0 : input.bits;
+    const bits = play.stunT > 0 || aiming || play.punchT >= 0 || bm.busy || ride.busy || ride.heroSeat >= 0 || shop.open ? 0 : input.bits;
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
     if (glide) game.spawn(pv[0] + glide[0] * dt, pv[2] + glide[1] * dt);
     game.step(dt, bits, fx, fz);
+    if (doorsDirty) {
+      // Doors the crowd goes in at: open shops (just in front of the fascia sign) and stair tops.
+      doorsDirty = false;
+      const d: number[] = [];
+      for (const { g } of openNow) d.push(g.x + Math.sin(g.yaw) * 0.6, g.z + Math.cos(g.yaw) * 0.6, 0);
+      for (const [x, z] of stairTops) d.push(x, z, 1);
+      game.crowd_set_doors(new Float32Array(d));
+    }
     {
-      const cl = bm.clamp(pv[0], pv[2]);
+      // Pedestrians who went down a subway stair: the station's walkers carry on as them.
+      const ev = game.crowd_events();
+      for (let k = 0; k + 3 < ev.length; k += 4)
+        if (ev[k + 1] === 1) commuters.enter(ev[k], ev[k + 2], ev[k + 3]), crowdLog.down++;
+        else crowdLog.other++;
+    }
+    {
+      const cl = bm.clamp(pv[0], pv[2]) ?? ride.clamp(pv[0], pv[2]);
       if (cl) game.place_player(cl[0], cl[1], pv[3], pv[4]);
+      // walked out through an open door onto the platform
+      if (ride.outThrough(pv[0], pv[2])) ride.alight(game, setYaw, pv[2] - RIDE_Z);
     }
     mark('step');
     // Sound: drain the game's events, then the continuous voices (engine, siren, steps, radio).
@@ -1262,7 +1353,7 @@ async function boot() {
     if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0) {
       densityAt = hours;
       const dtp = dayType(dayIndex);
-      const active = BENCH ? people.count : Math.round(people.count * streetActivity(regionAtPlayer(), hours, dtp));
+      const active = BENCH ? CROWD : Math.round(CROWD * streetActivity(regionAtPlayer(), hours, dtp));
       game.set_crowd_active(active);
       people.active = active;
       traffic.target = BENCH ? Infinity : 72 * Q.traffic * trafficLevel(regionAtPlayer(), hours, dtp);
@@ -1277,14 +1368,38 @@ async function boot() {
     env.follow(px, pz);
     mark('env');
     // In the station: no sun or sky, cool white even light from the ceiling lines.
-    const under = game.underground();
+    const riding = ride.inside;
+    const under = game.underground() || riding;
     const inside = !!bm.inside;
-    // Streaming and traffic follow the door while the player is down in a black market.
-    const sx = bm.inside ? bm.inside.x : px, sz = bm.inside ? bm.inside.z : pz;
+    // Streaming and traffic follow the door while the player is down in a black market, and the
+    // train's place on the line while riding.
+    const rp = ride.pos();
+    const sx = bm.inside ? bm.inside.x : rp ? rp.x : px, sz = bm.inside ? bm.inside.z : rp ? rp.z : pz;
     // Down a street stair (still open to the sky) the station's light already takes over: the
     // flight is lit by its own fittings, not left in the night.
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
-    station.update(dt, under, px, pz);
+    station.update(dt, under, sx, sz);
+    ride.activity = streetActivity(regionAtPlayer(), hours, dayType(dayIndex));
+    ride.update(dt);
+    for (const t of ride.toasts) hud.toast(t, 3400);
+    ride.toasts.length = 0;
+    for (const k of ride.sounds) audio.event(k, 0.75);
+    ride.sounds.length = 0;
+    play.sheltered = riding || !!bm.inside;
+    {
+      // seated on the train: the hero sits (his body stays where the core has him, in front of the seat)
+      const sp = ride.seatPose();
+      if (sp) people.heroSeat = { ...sp, sit: true };
+      else if (people.heroSeat && (people.heroSeat as { sit?: boolean }).sit) people.heroSeat = null;
+    }
+    // At an open train door on a platform: E gets on.
+    if (!riding && !play.driving && play.state === 'play' && game.underground()) ride.check(px, py, pz);
+    else ride.hint = null;
+    {
+      const h = ride.hint ? `E: 탑승 · ${ride.hint.label}` : '';
+      if (h && h !== rideHint) hud.toast(h, 2400);
+      rideHint = h;
+    }
     focusGroundHoles(px, pz);
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
@@ -1293,7 +1408,7 @@ async function boot() {
     const lampCones = scene.userData.lampCones as THREE.Object3D | undefined;
     if (lampCones) lampCones.visible = env.night.value > 0.05 && !under;
     {
-      const raining = env.weather === 'rain' && !under && !inside && py > -1;
+      const raining = env.weather === 'rain' && !under && !inside && !riding && py > -1;
       const kmh = play.car ? Math.abs(play.car.v) * 3.6 : 0;
       const speedMix = Math.min(1, Math.max(0, (kmh - 20) / 100));
       const target = raining ? (play.car ? 0.35 + 0.65 * speedMix : 0.22) : 0;
@@ -1325,7 +1440,7 @@ async function boot() {
       if (best && best !== shopNear) hud.toast(`${best.name} · E: ${best.item} ₩${best.price.toLocaleString('ko-KR')}`, 2600);
       shopNear = best;
     }
-    underK = inside ? 1 : underK + ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
+    underK = inside || riding ? 1 : underK + ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
       const k = underK;
       env.sun.intensity *= 1 - k;
@@ -1333,6 +1448,14 @@ async function boot() {
       env.hemi.groundColor.lerp(UNDER_GROUND, k);
       env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 1.28, k);
       scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.45, k);
+    }
+    if (riding) {
+      // In the car: two lines of white tubes over cream panels, an even bright light.
+      env.sun.intensity = 0;
+      env.hemi.color.setRGB(0.97, 0.98, 1.0);
+      env.hemi.groundColor.setRGB(0.5, 0.5, 0.48);
+      env.hemi.intensity = 1.35;
+      scene.environmentIntensity = 0.4;
     }
     if (inside) {
       // The basement: only its own tubes and bulb, a little murky bounce off the concrete.
@@ -1381,8 +1504,8 @@ async function boot() {
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
     const drawn = [...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()];
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...play.walkers(), ...market.walkers(), ...bm.walkers(), ...commuters.walkers(px, py, pz), ...(py < -0.3 ? station.shops.clerks.filter((c) => Math.abs(c.x - px) < 70 && Math.abs(c.z - pz) < 70) : [])], camera);
-    people.addRiders(dt, riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf), camera);
+    people.addWalkers(dt, [...play.walkers(), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(px, py, pz), ...(py < -0.3 ? station.shops.clerks.filter((c) => Math.abs(c.x - px) < 70 && Math.abs(c.z - pz) < 70) : [])], camera);
+    people.addRiders(dt, riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf)), camera);
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);
     mark('cars');
@@ -1396,7 +1519,7 @@ async function boot() {
         input.yaw += e * Math.min(1, dt * 2.2);
       }
       input.dist = (7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0)) * CAR_K[camStep];
-    } else if (!BENCH) input.dist = FOOT_DIST[camStep] * (bm.inside ? 0.7 : 1);
+    } else if (!BENCH) input.dist = FOOT_DIST[camStep] * (bm.inside ? 0.7 : riding ? 0.5 : 1);
     // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
     const lift = pc ? 0 : Math.max(0, moves.lift) * 0.6 + moves.bob - moves.kick;
     camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift + aimK * 0.12, pz);
@@ -1418,9 +1541,9 @@ async function boot() {
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
     camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
-    world.stream.update(camera.position.x, camera.position.z, 3);
+    world.stream.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 3);
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
-    if (under) {
+    if (under && !riding) {
       // Entering a street stair: the camera must not trail behind into the ground; pull it in
       // until it is inside the stair opening or low enough to stay under the street.
       let d = camDist;
@@ -1450,7 +1573,12 @@ async function boot() {
       camTarget.z += rz * k;
     }
     bm.cameraClamp(camera.position, camTarget);
+    {
+      const d = ride.cameraClamp(camera.position, camTarget);
+      people.heroHidden = d < 0.7;
+    }
     camera.lookAt(camTarget);
+    if (riding && ride.sway) camera.rotateZ(ride.sway);
     if (!pc && moves.camRoll) camera.rotateZ(moves.camRoll);
     if (play.shake > 0.001) {
       // Blasts and heavy guns: a short shudder of the view.
@@ -1467,7 +1595,7 @@ async function boot() {
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
     // City-lit haze after dark; wet or overcast air carries more of it.
     post.atmo.glow.setRGB(0.016, 0.0105, 0.007).multiplyScalar(env.night.value * (env.weather === 'clear' ? 1 : 1.5));
-    if (!under && !inside) precip.update(dt, camera.position, env.night.value);
+    if (!under && !inside && !riding) precip.update(dt, camera.position, env.night.value);
     precip.group.visible = !inside;
     mark('camera');
     // Sun shadows: redrawn every Nth frame (every frame on 최상), and at once when the view swings

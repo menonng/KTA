@@ -44,7 +44,21 @@ export type Commuter = Walker & {
   wait?: number;
   downT?: number;
   panic?: boolean;
+  /** The street pedestrian this is (kta-core Crowd index): off the street while down here. */
+  agent?: number;
 };
+
+/** The street crowd, for handing people over at the stair tops (main wires it to the core). */
+export interface CrowdLink {
+  /** An out-of-sight pedestrian taken off the street for the station (-1: none). */
+  borrow(): number;
+  /** Pedestrian i comes up onto the street at (x, z). */
+  emerge(i: number, x: number, z: number): void;
+  /** Pedestrian i will come back onto the street out of sight later (rode off, or was let go). */
+  release(i: number): void;
+  /** The body pedestrian i wears in the crowd. */
+  look(i: number): { kind: number; scale: number };
+}
 
 export class Commuters {
   readonly list: Commuter[] = [];
@@ -61,6 +75,8 @@ export class Commuters {
   private seed = 1;
   /** Target headcount (scaled by the time of day). */
   target = 40;
+  /** The street crowd (set by main): commuters are street pedestrians gone down the stairs. */
+  crowd: CrowdLink | null = null;
 
   constructor(spaces: Float32Array) {
     for (let i = 0; i < spaces.length; i += 11) {
@@ -192,12 +208,57 @@ export class Commuters {
     return [x, z, side];
   }
 
-  private make(x: number, z: number, s: number): Commuter {
+  private make(x: number, z: number, s: number, agent = -2): Commuter | null {
     const age = this.rnd();
-    return {
+    const c: Commuter = {
       x, z, y: floorAt(this.sp[s], x, z), yaw: this.rnd() * 6.28, v: 0, u: this.rnd(), seed: this.rnd(), scale: 0.94 + this.rnd() * 0.12, civ: true,
       path: [], si: s, goal: 'street', pace: age < 0.15 ? 0.95 : 1.15 + this.rnd() * 0.35,
     };
+    if (this.crowd) {
+      // the same person as one of the street's: borrowed out of sight, or the one who came down
+      const i = agent === -2 ? this.crowd.borrow() : agent;
+      if (i < 0) return null;
+      const lk = this.crowd.look(i);
+      c.agent = i;
+      c.kind = lk.kind;
+      c.scale = lk.scale;
+    }
+    return c;
+  }
+
+  /** Hand a commuter back: up onto the street at their stair top, or off with the train. */
+  private finish(c: Commuter, street: boolean) {
+    if (c.agent === undefined || !this.crowd) return;
+    if (street) this.crowd.emerge(c.agent, c.x, c.z);
+    else this.crowd.release(c.agent);
+    c.agent = undefined;
+  }
+
+  /** A street pedestrian (crowd index i) has reached the stair top at (x, z): down they come. */
+  enter(i: number, x: number, z: number) {
+    let best = -1, bd = 14;
+    for (const st of this.streets) {
+      const [sx, sz] = this.streetTop(st);
+      const d = Math.hypot(sx - x, sz - z);
+      if (d < bd) (bd = d), (best = st);
+    }
+    const plats = best < 0 ? [] : this.active.filter((p) => this.byPlat.get(p)!.includes(best));
+    if (best < 0 || !plats.length) {
+      // a station nobody is watching: they ride off unseen and turn up again later
+      this.crowd?.release(i);
+      return;
+    }
+    const p = plats[Math.floor(this.rnd() * plats.length)];
+    const [sx, sz] = this.streetTop(best);
+    const [wx, wz, side] = this.waitSpot(p);
+    const c = this.make(sx, sz, best, i);
+    const r = c && this.route(best, sx, sz, p, wx, wz);
+    if (!c || !r) {
+      this.crowd?.release(i);
+      return;
+    }
+    Object.assign(c, { path: r, goal: 'wait', plat: p, side });
+    this.list.push(c);
   }
 
   /** A new commuter: from a street stair down to a platform, or (start) anywhere along such a route. */
@@ -212,18 +273,24 @@ export class Commuters {
     // Never appear in front of the player.
     if (!anywhere && Math.hypot(sx - px, sz - pz) < 25 && py > -7) return;
     const [wx, wz, side] = this.waitSpot(p);
-    const down = this.rnd() < 0.55;
+    const P = this.sp[p];
+    // People come up from the platforms off the trains (doors()); someone appearing on a platform
+    // out of nowhere only where the player cannot see it.
+    const platSeen = Math.hypot(P.cx - px, P.cz - pz) < P.hz + 60 && Math.abs(py - P.y0) < 4;
+    const down = this.rnd() < 0.55 || (!anywhere && platSeen);
+    if (down && !anywhere && Math.hypot(sx - px, sz - pz) < 60 && py > -1.5) return;
     const c = this.make(sx, sz, st);
+    if (!c) return;
     if (down) {
       const r = this.route(st, sx, sz, p, wx, wz);
-      if (!r) return;
+      if (!r) return this.finish(c, false);
       Object.assign(c, { path: r, goal: 'wait', plat: p, side });
     } else {
       // Going up: starts on the platform.
       const [ax, az] = this.randomIn(p, 1.2, 14);
       Object.assign(c, { x: ax, z: az, si: p, y: floorAt(this.sp[p], ax, az) });
       const r = this.route(p, ax, az, st, sx, sz);
-      if (!r) return;
+      if (!r) return this.finish(c, false);
       c.path = r;
     }
     if (anywhere) {
@@ -235,7 +302,7 @@ export class Commuters {
       c.z = q.z;
       c.si = q.s;
       c.y = floorAt(this.sp[c.si], c.x, c.z);
-      if (!c.path.length && !down) return;
+      if (!c.path.length && !down) return this.finish(c, false);
     }
     this.list.push(c);
   }
@@ -250,14 +317,27 @@ export class Commuters {
     // People get off and head for the street.
     const n = 2 + Math.floor(this.rnd() * 6);
     const own = this.byPlat.get(p) ?? [];
+    const S = this.sp[p];
     for (let k = 0; k < n && own.length && this.list.length < this.target + 12; k++) {
       const [x0, z0] = this.waitSpot(p, side);
+      // out of the train through the nearest door, then across the platform
+      const lz = local(S, x0, z0)[1];
+      const dz = Math.round((lz + S.hz - 2.5) / 5) * 5 - S.hz + 2.5;
+      const [dx, dzw] = world(S, side * (edgeOf(S) + inOf(S) * 0.35), dz);
       const st = own[Math.floor(this.rnd() * own.length)];
       const [sx, sz] = this.streetTop(st);
-      const c = this.make(x0, z0, p);
+      const c = this.make(dx, dzw, p);
+      if (!c) continue;
       const r = this.route(p, x0, z0, st, sx, sz);
-      if (!r) continue;
-      c.path = r;
+      if (!r) {
+        this.finish(c, false);
+        continue;
+      }
+      c.y = S.y0;
+      c.path = [{ x: x0, z: z0, s: p }, ...r];
+      c.wait = undefined;
+      c.u = this.rnd();
+      c.v = 0.6;
       this.list.push(c);
     }
   }
@@ -285,7 +365,11 @@ export class Commuters {
     if (!this.sp.length) return;
     this.focus(px, pz);
     // Those left behind in a station the player walked away from are let go.
-    for (let i = this.list.length - 1; i >= 0; i--) if (Math.hypot(this.list[i].x - px, this.list[i].z - pz) > 620) this.list.splice(i, 1);
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      if (Math.hypot(this.list[i].x - px, this.list[i].z - pz) <= 620) continue;
+      this.finish(this.list[i], false);
+      this.list.splice(i, 1);
+    }
     if (this.list.length === 0 && this.target > 0) for (let k = 0; k < this.target; k++) this.spawn(px, pz, py, true);
     if (this.list.length < this.target && this.rnd() < dt * 1.5) this.spawn(px, pz, py, false);
     for (let i = this.list.length - 1; i >= 0; i--) {
@@ -293,7 +377,10 @@ export class Commuters {
       if (c.down) {
         c.v = 0;
         c.downT = (c.downT ?? 0) + dt;
-        if (c.downT > 40) this.list.splice(i, 1);
+        if (c.downT > 40) {
+          this.finish(c, false);
+          this.list.splice(i, 1);
+        }
         continue;
       }
       if (c.wait !== undefined) {
@@ -312,6 +399,8 @@ export class Commuters {
       if (!tgt) {
         // Arrived: off up the stair or onto the train, or waiting facing the doors.
         if (c.goal !== 'wait') {
+          // up at the street: the same person walks on in the crowd; or onto the train
+          this.finish(c, c.goal === 'street');
           this.list.splice(i, 1);
           continue;
         }
@@ -359,6 +448,12 @@ export class Commuters {
   release(c: Commuter) {
     const i = this.list.indexOf(c);
     if (i >= 0) this.list.splice(i, 1);
+    this.finish(c, false);
+  }
+
+  /** Street-stair tops (where the street crowd goes down): x, z. */
+  tops(): [number, number][] {
+    return this.sp.map((s, i) => (s.kind === EXIT_STAIR ? this.streetTop(i) : null)).filter((q): q is [number, number] => q !== null);
   }
 
   /**

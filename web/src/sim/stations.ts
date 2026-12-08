@@ -122,10 +122,33 @@ export const STATIONS: Record<string, StationDef> = {
 // 서울역 is known for the red tile and brick of its Line 4 box: that is the one built.
 STATIONS.서울역.box = 4;
 
-/** A station by the name on the map (with or without 역); unknown stations get a plain Line 2 box. */
-export function stationDef(name: string): StationDef {
+/**
+ * Each line's stations in this map, in order (towards `next`, the second of LineDef.ends). Rides
+ * run along these between the boxes that are built; stations not described above take their
+ * neighbours from here.
+ */
+export const LINE_SEQ: Record<number, string[]> = {
+  1: ['종로5가', '종로3가', '종각', '시청', '서울역', '남영'],
+  2: ['당산', '합정', '홍대입구', '신촌', '이대', '아현', '충정로', '시청', '을지로입구', '을지로3가'],
+  4: ['동대문역사문화공원', '충무로', '명동', '회현', '서울역', '숙대입구'],
+  5: ['마포', '공덕', '애오개', '충정로', '서대문', '광화문', '종로3가'],
+  6: ['마포구청', '망원', '합정', '상수', '광흥창', '대흥', '공덕'],
+  30: ['수색', '디지털미디어시티', '가좌', '홍대입구', '서강대', '공덕'],
+  31: ['서울역', '공덕', '홍대입구', '디지털미디어시티'],
+};
+
+/**
+ * A station by the name on the map (with or without 역). Stations not described above get a
+ * plain box of the line the map gives (`line`), with their neighbours from LINE_SEQ.
+ */
+export function stationDef(name: string, line?: number): StationDef {
   const key = name.replace(/역$/, '');
-  return STATIONS[name] ?? STATIONS[key] ?? S(key || '역', '', '', 'enamel', [{ n: 2, no: '', prev: '', next: '' }], ['', '', '', ''], '');
+  const known = STATIONS[name] ?? STATIONS[key] ?? STATIONS[key + '역'];
+  if (known) return known;
+  const n = line && LINES[line] ? line : 2;
+  const seq = LINE_SEQ[n] ?? [];
+  const i = seq.indexOf(key);
+  return S(key || '역', '', '', 'enamel', [{ n, no: '', prev: i > 0 ? seq[i - 1] : '', next: i >= 0 && i + 1 < seq.length ? seq[i + 1] : '' }], ['', '', '', ''], '');
 }
 
 /** Shop units of a station from the lease register: [line, trade, area m²]. */

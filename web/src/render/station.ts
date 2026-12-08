@@ -10,14 +10,14 @@
 import { buildShops, planShops, type ShopPoint, type ShopUnit } from './stationshops';
 import type { Walker } from './humans';
 import * as THREE from 'three';
-import { edgeOf, inOf, sidePlat } from '../sim/platform';
+import { edgeOf, inOf, runDir, sidePlat } from '../sim/platform';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ENT, brushedTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { furnish, AREX, GJ } from './stationkit';
-import { LINES, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
+import { LINE_SEQ, LINES, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial } from './stationfinish';
 import { contactStripMaterial, contactPadMaterial, withPool } from './stationlook';
@@ -229,6 +229,39 @@ export interface Station {
   shops: { points: ShopPoint[]; clerks: Walker[]; list: { station: string; trade: string; name: string; x: number; z: number; nx: number; nz: number; w: number; d: number }[] };
   /** Debug: set the train timeline (s). */
   setTrainTime(t: number): void;
+  /** Every platform box, for riding the trains (metro.ts). */
+  boxes: StopBox[];
+  /** Box b's train on track i: seconds into its cycle, local z of its middle (null: away), doors 0..1. */
+  train(b: number, i: number): { t: number; z: number | null; door: number };
+  /** Set box b's clock so that track i is `tt` seconds into its cycle. */
+  trainPhase(b: number, i: number, tt: number): void;
+  /** The name board of box b (the texture on its screen-door headers). */
+  nameBoard(b: number): THREE.Texture;
+}
+
+/** A platform box as the ride sees it. */
+export interface StopBox {
+  name: string;
+  line: number;
+  color: string;
+  /** Platform space: centre, yaw, half sizes, floor. */
+  cx: number;
+  cz: number;
+  yaw: number;
+  hx: number;
+  hz: number;
+  y0: number;
+  /** Side platforms (상대식). */
+  side: boolean;
+  /** Where a stopped train's middle stands (local z), and its cars. */
+  stopZ: number;
+  ncar: number;
+  /** Track centre line distance from the axis. */
+  track: number;
+  /** Way each track's trains run (+1: towards local +z). */
+  run: [number, number];
+  /** The line's stations in order (for the strip map). */
+  stops: string[];
 }
 
 export function buildStation(game: Game, scene: THREE.Scene): Station {
@@ -244,7 +277,10 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const F = game.under_features();
   const group = new THREE.Group();
   group.name = 'station';
-  const station: Station = { group, stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] } };
+  const station: Station = {
+    group, stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
+    boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
+  };
   if (!spaces.length) return station;
 
   const plats = spaces.filter((s) => s.kind === PLATFORM);
@@ -261,7 +297,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   for (let i = 0; i < F.length; i += 7) if (F[i] === F_STATION) feats.push({ x: F[i + 1], z: F[i + 3], line: F[i + 5], name: F[i + 6] });
   const halls: Hall[] = plats.map((p) => {
     const f = feats.length ? feats.reduce((a, b) => (Math.hypot(b.x - p.cx, b.z - p.cz) < Math.hypot(a.x - p.cx, a.z - p.cz) ? b : a)) : null;
-    const def = stationDef(f ? game.map_name(f.name) : '');
+    const def = stationDef(f ? game.map_name(f.name) : '', f?.line);
     const code = def.box ?? f?.line ?? 2;
     const rail = code === 30 || code === 31;
     // The AREX / Gyeongui-Jungang hall of a station both call at: one line per track.
@@ -1200,6 +1236,25 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // Adverts, maps, arrival boards, door numbers, benches, bins, stair LED strips (stationkit.ts).
   // One kit and one pair of trains per platform; each stair furnishes with its nearest platform.
   const allStairs = spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR);
+  // Which way along each box lies its line's next station: from where that station's box (or its
+  // map point) really is, so the direction boards and the trains agree with the map.
+  const stationAt = (name: string, line: number): [number, number] | null => {
+    if (!name) return null;
+    const hs = halls.filter((h) => h.def.name === name);
+    const h = hs.find((q) => q.ln.n === line) ?? hs[0];
+    if (h) return [h.plat.cx, h.plat.cz];
+    const f = feats.find((q) => stationDef(game.map_name(q.name)).name === name);
+    return f ? [f.x, f.z] : null;
+  };
+  const zNext = halls.map((h) => {
+    const ax = Math.sin(h.plat.yaw), az = Math.cos(h.plat.yaw);
+    const nx = stationAt(h.ln.next, h.ln.n), pv = stationAt(h.ln.prev, h.ln.n);
+    if (nx) return (nx[0] - h.plat.cx) * ax + (nx[1] - h.plat.cz) * az >= 0 ? 1 : -1;
+    if (pv) return (pv[0] - h.plat.cx) * ax + (pv[1] - h.plat.cz) * az >= 0 ? -1 : 1;
+    return 1;
+  });
+  const lineStops = (hl: Hall) => LINE_SEQ[hl.pair ? 31 : hl.ln.n] ?? [hl.def.name];
+  const runOf = (hl: Hall): [number, number] => (hl.pair ? [runDir(0, 31), runDir(1, 30)] : [runDir(0, hl.ln.n), runDir(1, hl.ln.n)]);
   const kits = plats.map((p, pi) => {
     const hl = halls[pi];
     const c = concs.find((q) => inRect(q, p.cx, p.cz, 0)) ?? nearest(concs, p.cx, p.cz);
@@ -1208,14 +1263,14 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       stairs: allStairs.filter((st) => nearest(plats, st.cx, st.cz) === p),
       yPlatform: p.y0, hPlatform: H_PLATFORM, yConcourse: Y_CONCOURSE,
       steel: B.steel, dark: B.dark,
-      solid, info: { def: hl.def, ln: hl.ln, L: hl.L, pair: hl.pair },
+      solid, info: { def: hl.def, ln: hl.ln, L: hl.L, pair: hl.pair, run: runOf(hl), toNext: [runOf(hl)[0] * zNext[pi] > 0, runOf(hl)[1] * zNext[pi] > 0] },
       colRows: c.hx > 9 ? undefined : [0],
       platColR: hl.look.col.d / 2, concColR: (hl.look.ccol ?? hl.look.col).d / 2,
       skip: gateAt,
     });
     for (const m of k.meshes) hl.group.add(m);
     const livery = hl.pair ? { band: AREX, led: 'A  공항철도' } : hl.ln.n === 2 ? undefined : { band: hl.color, led: `${hl.L.badge}  ${hl.L.dest[1].replace(/행$/, '')}` };
-    const tr = new Trains(p, toWorld, p.y0, edgeOf(p) + inOf(p) * EDGE_TRACK, livery);
+    const tr = new Trains(p, toWorld, p.y0, edgeOf(p) + inOf(p) * EDGE_TRACK, livery, runOf(hl));
     // every box runs on its own timetable
     tr.t += 37 * pi;
     hl.group.add(tr.group);
@@ -1227,6 +1282,29 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     for (const [hi, list] of set.meshes) for (const m of list) halls[hi].group.add(m);
     station.shops = { points: set.points, clerks: set.clerks, list: shopPlan.map((q) => ({ station: halls[q.hall].def.name, trade: q.trade, name: q.name, x: q.x, z: q.z, nx: q.nx, nz: q.nz, w: q.w, d: q.d })) };
   }
+  station.boxes = halls.map((hl, i) => {
+    const p = hl.plat, tr = kits[i].tr;
+    return {
+      name: hl.def.name, line: hl.pair ? 31 : hl.ln.n, color: hl.color,
+      cx: p.cx, cz: p.cz, yaw: p.yaw, hx: p.hx, hz: p.hz, y0: p.y0, side: sidePlat(p),
+      stopZ: tr.stopZ, ncar: tr.ncar, track: tr.track, run: runOf(hl),
+      stops: lineStops(hl),
+    };
+  });
+  station.train = (b, i) => {
+    const tr = kits[b].tr, st = tr.state(i);
+    return { t: tr.cycle(i), z: st.z, door: st.door };
+  };
+  station.trainPhase = (b, i, tt) => {
+    kits[b].tr.phase(i, tt);
+    kits[b].tr.update(0, false);
+  };
+  const boards = new Map<number, THREE.Texture>();
+  station.nameBoard = (b) => {
+    let t = boards.get(b);
+    if (!t) boards.set(b, (t = nameBoardFor(halls[b])));
+    return t;
+  };
   station.setTrainTime = (t) => {
     kits.forEach(({ tr }, i) => {
       tr.t = t + i * 37;

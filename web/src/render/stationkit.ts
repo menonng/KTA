@@ -435,7 +435,7 @@ export interface KitCtx {
   /** Make a box solid: space, level (0 concourse, 1 platform), centre, half sizes, top height. */
   solid?: (s: Rect, level: number, lx: number, lz: number, hx: number, hz: number, top: number) => void;
   /** The station and the line of this platform; `pair` = the AREX / Gyeongui-Jungang hall (one line per track). */
-  info: { def: StationDef; ln: StationLine; L: LineDef; pair: boolean };
+  info: { def: StationDef; ln: StationLine; L: LineDef; pair: boolean; run?: [number, number]; toNext?: [boolean, boolean] };
   /** Concourse column rows (local x); default ±5.5. */
   colRows?: number[];
   /** Half width of the platform and concourse columns (their claddings differ by station). */
@@ -524,6 +524,11 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     [pidsTex(L.ko, L.dest[1], '전역 출발'), pidsTex(L.ko, L.dest[1], coming)],
     [pidsTex(L.ko, L.dest[0], '3분 후 도착'), pidsTex(L.ko, L.dest[0], coming)],
   ];
+  // Which track's trains run towards `next` (from where the next station really lies).
+  const toNext = k.info.toNext ?? [true, false];
+  const run = k.info.run ?? [1, -1];
+  if (!arex && toNext[0] === toNext[1]) toNext[1] = !toNext[0];
+  if (!arex && !toNext[0]) pids.reverse();
   const pidsMats = pids.map((p) => lit(p[0], 1.0, { roughness: 0.3 }));
   const yP = k.yPlatform, yC = k.yConcourse;
   const nearWell = (s: Rect, lz: number, pad: number) =>
@@ -594,20 +599,22 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     const ncar = Math.floor(len / 20);
     const atlas = lit(doorNumberAtlas(), 0.6);
     const mark = new THREE.MeshStandardMaterial({ map: boardMarkTex(), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
-    // side > 0 runs towards `next`; the pair hall has AREX on that side, Gyeongui-Jungang on the other
+    // Which way each track runs comes from the line's running side (toNext: track 0 runs towards
+    // the next station); the pair hall has AREX on one side, Gyeongui-Jungang on the other.
     const D = directions(def, ln);
     const dirs = (arex
       ? [['디지털미디어시티 · 인천공항', "공항철도  AREX  ·  Incheon Int'l Airport"], ['서강대 · 용산', '경의중앙선  Gyeongui-Jungang  ·  Sogang Univ. · Yongsan']]
-      : [D[1], D[0]]
+      : toNext[0] ? [D[1], D[0]] : [D[0], D[1]]
     ).map(([a, b]) => lit(directionTex(a, b), 0.7));
     for (const side of [-1, 1]) {
       const ex = side * edgeOf(s), IN = inOf(s);
       const face = s.yaw + (side * IN > 0 ? -Math.PI / 2 : Math.PI / 2); // towards the platform
       for (let c = 0; c < ncar; c++) {
-        // Cars numbered from the end trains arrive at.
-        const carNo = side > 0 ? c : ncar - 1 - c;
+        // Cars and doors numbered from the front of the train (the way it runs on this side).
+        const fwd = run[side > 0 ? 0 : 1] > 0;
+        const carNo = fwd ? ncar - 1 - c : c;
         for (let d = 0; d < 4; d++) {
-          const doorNo = side > 0 ? d : 3 - d;
+          const doorNo = fwd ? 3 - d : d;
           const lz = -s.hz + c * 20 + (d + 0.5) * 5;
           // Number plate on the header band.
           const [nx, nz] = toWorld(s, ex - side * IN * 0.112, lz);

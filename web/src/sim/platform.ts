@@ -11,3 +11,11 @@ export const sidePlat = (s: { hx: number }) => s.hx > 7;
 export const edgeOf = (s: { hx: number }) => (sidePlat(s) ? SIDE_EDGE : s.hx);
 /** +1 where the platform lies inside the doors (island), -1 where it lies outside them. */
 export const inOf = (s: { hx: number }) => (sidePlat(s) ? -1 : 1);
+
+/**
+ * Seoul Metro's own lines and AREX keep right; Line 1 and Korail's lines (경의중앙선) keep left,
+ * as the railways did from the start. Track 0 is the one on the +x side of a platform box.
+ */
+export const keepsRight = (line: number) => line !== 1 && line !== 30;
+/** Way (+1: towards the box's local +z) the trains on track `i` run. */
+export const runDir = (i: number, line: number) => (i === 0 ? 1 : -1) * (keepsRight(line) ? -1 : 1);
