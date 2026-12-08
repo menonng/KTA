@@ -19,6 +19,8 @@ import type { Walker } from '../render/humans';
 export type Victim = Walker & {
   /** Crowd index this person was taken from (-1: a driver, a commuter, a trader). */
   i: number;
+  /** The last blow was not the player's (someone else's blast): their death is no crime of the player's. */
+  world?: boolean;
   hp: number;
   st: 'stagger' | 'flee' | 'cower' | 'fly' | 'fall' | 'down' | 'up';
   /** Seconds in the current state, and seconds left before they leave the scene. */
@@ -76,7 +78,8 @@ export class Victims {
   readonly cash: Cash[] = [];
   private by = new Map<number, Victim>();
   /** One-shot happenings: someone went down ('down', dead or not), someone screamed ('scream'). */
-  events: { k: 'down' | 'dead' | 'scream' | 'thud'; x: number; z: number; air?: boolean; v?: number }[] = [];
+  /** `world`: the blow that did it was not the player's (someone else's blast). */
+  events: { k: 'down' | 'dead' | 'scream' | 'thud'; x: number; z: number; air?: boolean; v?: number; world?: boolean }[] = [];
   /** Station commuters back on their feet: the station walks them out again. */
   released: Victim[] = [];
   /** Held people let go because they were struck ('hit') or frightened ('scare'); drained by provoke.ts. */
@@ -127,8 +130,9 @@ export class Victims {
    * m/s along it. `drop` throws them down whatever is left (a car, a blast); `lethal` decides
    * whether someone at zero is dead or only out cold (fists and stun weapons knock out).
    */
-  hit(v: Victim, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; tx: number; tz: number }) {
+  hit(v: Victim, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; tx: number; tz: number; world?: boolean }) {
     if (v.dead) return;
+    v.world = !!o.world;
     if (v.held) {
       v.held = false;
       v.act = undefined;
@@ -159,12 +163,12 @@ export class Victims {
       v.life = v.dead ? 75 : Math.max(o.stun ?? 0, 6 + ((v.seed * 57.1) % 1) * 5 + Math.min(8, Math.max(0, -v.hp) * 0.1));
       if (!v.went) {
         v.went = true;
-        this.events.push({ k: v.dead ? 'dead' : 'down', x: v.x, z: v.z, air: v.st === 'fly' });
+        this.events.push({ k: v.dead ? 'dead' : 'down', x: v.x, z: v.z, air: v.st === 'fly', world: v.world });
         if (v.cash > 0) {
           this.cash.push({ x: v.x + Math.sin(from) * 0.7, y: v.y, z: v.z + Math.cos(from) * 0.7, amt: v.cash, t: 0 });
           v.cash = 0;
         }
-      } else if (v.dead) this.events.push({ k: 'dead', x: v.x, z: v.z });
+      } else if (v.dead) this.events.push({ k: 'dead', x: v.x, z: v.z, world: v.world });
       return;
     }
     if (v.st === 'down' || v.st === 'fall' || v.st === 'fly') return;

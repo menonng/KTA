@@ -756,6 +756,7 @@ impl Underground {
         // transfer station's lines share it), at the node of its oldest line, where at least
         // two street entrances can reach it and no hall already stands.
         let mut done: Vec<u16> = vec![st.name];
+
         if let Some(a) = ar {
             done.push(a.name);
         }
@@ -824,7 +825,14 @@ impl Underground {
                         continue;
                     }
                 }
-                let mut qyaw = if apart < 40.0 { pyaw } else { q.yaw };
+                // One node for both lines: its axis, unless the line's own track crosses it (공덕
+                // 5 and 6 meet at right angles under the junction); then its own, from its node.
+                let fold = |a: f32| (a.rem_euclid(std::f32::consts::PI) - pyaw.rem_euclid(std::f32::consts::PI)).abs();
+                let crossing = apart < 40.0 && q.yaw != 0.0 && {
+                    let d = fold(q.yaw);
+                    d.min(std::f32::consts::PI - d) > 0.5
+                };
+                let mut qyaw = if apart < 40.0 && !crossing { pyaw } else { q.yaw };
                 if qyaw == 0.0 {
                     qyaw = m
                         .stations
@@ -839,7 +847,7 @@ impl Underground {
                 let (qy0, qside, _) = line_form(name, ql);
                 let qroute = route_for(name, ql, qy0);
                 // Where its node is the first hall's own (one node for both lines), beside it.
-                let base = if apart < 40.0 { f.world([cc_half[0] + AR_HALF_W + 14.0, 0.0]) } else { qn };
+                let base = if apart < 40.0 && !crossing { f.world([cc_half[0] + AR_HALF_W + 14.0, 0.0]) } else { qn };
                 let bf = frame(base, qyaw);
                 // Try the node first, then along its line and to either side, until the
                 // platform and its stairs keep clear of the platforms, stairs and landings
@@ -852,7 +860,8 @@ impl Underground {
                 // at last without the halls' check.
                 let mut placed = None;
                 'tries: for (deeper, halls_too) in [(0.0f32, true), (6.5, true), (0.0, false), (6.5, false)] {
-                    for (ox, oz) in [(0.0, 0.0), (0.0, 40.0), (0.0, -40.0), (24.0, 0.0), (-24.0, 0.0), (0.0, 75.0), (0.0, -75.0), (24.0, 40.0), (-24.0, -40.0)] {
+                    // (farther spots last, before a deeper platform: 여의도's Line 9 box beside Line 5's)
+                    for (ox, oz) in [(0.0, 0.0), (0.0, 40.0), (0.0, -40.0), (24.0, 0.0), (-24.0, 0.0), (0.0, 75.0), (0.0, -75.0), (24.0, 40.0), (-24.0, -40.0), (0.0, 110.0), (0.0, -110.0), (48.0, 0.0), (-48.0, 0.0), (48.0, 75.0), (-48.0, -75.0), (0.0, 150.0), (0.0, -150.0)] {
                         let r = qroute.deeper(deeper);
                         let qc = bf.world([ox, oz]);
                         let qf = frame(qc, qyaw);
@@ -862,6 +871,9 @@ impl Underground {
                         t.platform_for(&qf, PLATFORM_HALF_LEN, cc_half[0], &qtop, &r, qside);
                         let clash = t.spaces.iter().any(|a| u.spaces.iter().any(|b| dug_clash(a, b, halls_too)));
                         if !clash {
+                            if std::env::var_os("KTA_DEBUG_PLACE").is_some() {
+                                eprintln!("place {name} line {ql}: deeper {deeper} halls {halls_too} offset ({ox}, {oz})");
+                            }
                             placed = Some((qc, r));
                             break 'tries;
                         }
@@ -928,7 +940,8 @@ impl Underground {
         let u = self;
         // Stairs and landings first, so the passages can keep out from under the low end of
         // every flight (where no one could walk beneath it).
-        let mut ends: Vec<Option<(P2, usize)>> = Vec::new();
+        // (where its stair ends, its hall, and the range of its own stair's spaces)
+        let mut ends: Vec<Option<(P2, usize, std::ops::Range<usize>)>> = Vec::new();
         let mut flights: Vec<Space> = Vec::new();
         // the escalators as spaces (for the stairs to keep clear of them)
         let escalators: Vec<Space> = u
@@ -1033,6 +1046,7 @@ impl Underground {
             }
             let (sp, low, land_end, path) = way;
             u.exit_paths.push(path);
+            let own = u.spaces.len()..u.spaces.len() + sp.len();
             u.spaces.extend(sp);
             flights.extend(low);
             u.exit_runs.push([top[0], top[1], land_end[0], land_end[1], yb, (!reach) as u8 as f32]);
@@ -1046,7 +1060,7 @@ impl Underground {
                 ends.push(None);
                 continue;
             }
-            ends.push(Some((land_end, h)));
+            ends.push(Some((land_end, h, own)));
             // Exit number sign over the passage at the landing, facing back down the passage.
             if e.exit_no > 0 {
                 u.features.extend_from_slice(&[F_EXIT_SIGN, land_end[0], yb + 2.55, land_end[1], e_yaw + std::f32::consts::PI, e.exit_no as f32, 0.0]);
@@ -1055,7 +1069,7 @@ impl Underground {
         // Passages in two legs (along the station axis, then across) so they meet the hall
         // squarely: to the nearest mouth whose legs pass under no low flight, unless that is
         // more than 60 m longer than the way to the nearest mouth.
-        for (land_end, h) in ends.into_iter().flatten() {
+        for (land_end, h, own) in ends.into_iter().flatten() {
             let y = halls[h].y;
             let legs = |(knee, j): (P2, P2)| {
                 let mut v = vec![rect_between(land_end, knee, 2.0, y, CORRIDOR, 0, 2.0)];
@@ -1071,9 +1085,21 @@ impl Underground {
             let first = ways[0];
             let diag: Vec<(P2, P2)> = ways.iter().map(|w| (land_end, w.1)).collect();
             ways.extend(diag);
-            // (nor through a transfer passage, landing or platform flight at another height)
-            let clear = |w: (P2, P2)| legs(w).iter().all(|l| !flights.iter().any(|f| rects_overlap(l, f)) && !u.spaces.iter().chain(escalators.iter()).any(|o| matches!(o.kind, CORRIDOR | LANDING | PLAT_STAIR) && crosses(l, o)));
-            let best = ways.iter().copied().filter(|w| len(*w) < len(first) + 60.0).find(|w| clear(*w)).unwrap_or(first);
+            // (nor through a transfer passage, landing, platform flight or another exit's stair at
+            // another height: 삼각지's passage at -7.2 m over the top of a stair down to -11.3 m)
+            // (where no way is clear of all of them, the first clear of the other stairs: a slab
+            // over a stair stops whoever walks it, a corner through a passage does not)
+            let off_stairs = |w: (P2, P2)| legs(w).iter().all(|l| !u.spaces.iter().enumerate().any(|(i, o)| o.kind == EXIT_STAIR && !own.contains(&i) && crosses(l, o)));
+            let clear = |w: (P2, P2)| {
+                off_stairs(w)
+                    && legs(w).iter().all(|l| {
+                        !flights.iter().any(|f| rects_overlap(l, f))
+                            && !u.spaces.iter().any(|o| matches!(o.kind, CORRIDOR | LANDING | PLAT_STAIR) && crosses(l, o))
+                            && !escalators.iter().any(|o| crosses(l, o))
+                    })
+            };
+            let near: Vec<(P2, P2)> = ways.iter().copied().filter(|w| len(*w) < len(first) + 60.0).collect();
+            let best = near.iter().copied().find(|w| clear(*w)).or_else(|| if off_stairs(first) { None } else { near.iter().copied().find(|w| off_stairs(*w)) }).unwrap_or(first);
             u.spaces.extend(legs(best));
         }
     }
