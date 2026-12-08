@@ -514,52 +514,59 @@ export class Facilities {
   }
 
   // ---------------------------------------------------------------- gate buildings
-  /** Glass of a gate block: tinted, reflective, with the rooms behind lit at night (one tile = 8 bays by 4 storeys). */
+  /**
+   * Glass of a gate block (홍문관's): teal and reflective, the offices behind lit at night by
+   * rows of white fluorescent tubes (one tile = 8 bays by 4 storeys).
+   */
   private glassMat() {
     const W = 256, H = 256, cw = W / 8, rh = H / 4;
-    const cells: { lit: boolean; warm: boolean; blind: number }[] = [];
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) {
-      const h = hash(c, r, 3);
-      cells.push({ lit: h < 0.45, warm: hash(c, r, 5) < 0.55, blind: hash(c, r, 7) < 0.35 ? 0.2 + hash(c, r, 9) * 0.5 : 0 });
-    }
-    // The glass of each storey is the lower 3.1 of its 4 m (the spandrel covers the rest).
-    const cell = (g: CanvasRenderingContext2D, fill: (i: number, x: number, y: number, w: number, h: number) => void) => {
-      for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) {
-        const y1 = H - r * rh, y0 = y1 - rh * 0.78;
-        fill(r * 8 + c, c * cw, y0, cw, y1 - y0);
-      }
+    const cells: { lit: boolean; tone: number }[] = [];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) cells.push({ lit: hash(c, r, 3) < 0.7, tone: hash(c, r, 5) });
+    const each = (fill: (k: (typeof cells)[number], x: number, y: number, w: number, h: number) => void) => {
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) fill(cells[r * 8 + c], c * cw, H - (r + 1) * rh, cw, rh);
     };
     const map = canvasTexture(W, H, (g) => {
-      g.fillStyle = '#26343a';
+      g.fillStyle = '#2b575a';
       g.fillRect(0, 0, W, H);
-      cell(g, (i, x, y, w, h) => {
-        const k = cells[i];
-        g.fillStyle = k.lit ? '#33454c' : '#223035';
-        g.fillRect(x + 1, y, w - 2, h);
-        if (k.blind) {
-          // a roller blind part way down
-          g.fillStyle = '#8f8a7e';
-          g.fillRect(x + 1, y, w - 2, h * k.blind);
-        }
+      each((k, x, y, w, h) => {
+        // the sky in the upper panes, the darker room in the lower, a spandrel strip at the slab
+        const gr = g.createLinearGradient(0, y, 0, y + h);
+        gr.addColorStop(0, `rgb(${58 + k.tone * 14},${112 + k.tone * 12},${112 + k.tone * 10})`);
+        gr.addColorStop(1, `rgb(${30 + k.tone * 8},${70 + k.tone * 8},${72 + k.tone * 8})`);
+        g.fillStyle = gr;
+        g.fillRect(x + 1, y + 2, w - 2, h - 9);
+        g.fillStyle = '#1d3a3c';
+        g.fillRect(x, y + h - 7, w, 7);
       });
     });
     const em = canvasTexture(W, H, (g) => {
       g.fillStyle = '#000';
       g.fillRect(0, 0, W, H);
-      cell(g, (i, x, y, w, h) => {
-        const k = cells[i];
+      each((k, x, y, w, h) => {
         if (!k.lit) return;
-        g.fillStyle = k.warm ? '#ffd9a0' : '#e4ecff';
-        g.fillRect(x + 1, y + h * k.blind, w - 2, h * (1 - k.blind));
-        if (k.blind) {
-          g.fillStyle = k.warm ? '#7a5c38' : '#5d6370';
-          g.fillRect(x + 1, y, w - 2, h * k.blind);
-        }
+        // the ceiling's tube row, and the glow of the room under it
+        const gr = g.createLinearGradient(0, y + 2, 0, y + h - 9);
+        gr.addColorStop(0, '#f4f8ff');
+        gr.addColorStop(0.18, '#c9d6e6');
+        gr.addColorStop(1, '#4c5866');
+        g.fillStyle = gr;
+        g.fillRect(x + 1, y + 2, w - 2, h - 11);
       });
     });
     for (const t of [map, em]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    const m = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0, metalness: 0.55, roughness: 0.1, envMapIntensity: 1.25 });
-    this.lit.push({ m, day: 0, night: 0.85 });
+    const m = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0, metalness: 0.6, roughness: 0.08, envMapIntensity: 1.3 });
+    this.lit.push({ m, day: 0, night: 0.9 });
+    return m;
+  }
+
+  /** Warm off-white flamed granite of the gate piers. */
+  private pierStone() {
+    let m = this.mats.get('pier_stone');
+    if (!m) {
+      m = bmMaterial('granite_tile', 1, 1, 0xe6ddcf, { roughness: 0.9 });
+      (m as THREE.MeshStandardMaterial).envMapIntensity = 0.3;
+      this.mats.set('pier_stone', m);
+    }
     return m;
   }
 
@@ -575,17 +582,14 @@ export class Facilities {
       mesh.receiveShadow = true;
       site.add(mesh);
     };
-    const stone = this.material('granite_tile');
     add(m.glass, this.glassMat());
-    if (m.stone) add(metricUV(m.stone, 1.4), stone);
-    add(m.mullions, new THREE.MeshStandardMaterial({ color: 0x3b3f43, metalness: 0.6, roughness: 0.42 }));
-    add(m.soffit, stone, false);
+    // white powder-coated aluminium fins and bands
+    add(m.fins && metricUV(m.fins, 1.5), bmMaterial('metal_plate', 1, 1, 0xf0efea, { metalness: 0.3, roughness: 0.45 }));
+    const tiles = bmMaterial('rounded_square_tiled_wall', 1, 1, 0xdccfb2, { roughness: 0.5 });
+    tiles.envMapIntensity = 0.45;
+    add(m.soffit, tiles, false);
+    add(m.beams && metricUV(m.beams, 1.2), tiles);
     add(scaleUV(m.roof, 3), bmMaterial('brushed_concrete', 1, 1, 0x9c9a94));
-    if (m.lights) {
-      const e = new THREE.MeshStandardMaterial({ color: 0xdedede, emissive: 0xfff4e2, emissiveIntensity: 0.5, roughness: 0.5 });
-      this.lit.push({ m: e, day: 0.5, night: 2.8 });
-      add(m.lights, e, false);
-    }
     // The wing walls along the opening, faced in stone from the road up to the soffit.
     const jg: THREE.BufferGeometry[] = [];
     for (const j of m.jambs) {
@@ -595,56 +599,125 @@ export class Facilities {
       const off = -j.side * 0.06;
       jg.push(new THREE.BoxGeometry(len, pt.y0, 0.1).rotateY(Math.atan2(-dz, dx)).translate((j.x0 + j.x1) / 2 + m.frame.nx * off, pt.y0 / 2, (j.z0 + j.z1) / 2 + m.frame.nz * off));
     }
-    if (jg.length) add(metricUV(mergeGeometries(jg), 1.4), stone);
+    if (jg.length) add(metricUV(mergeGeometries(jg), 1.2), this.pierStone());
     let cx = 0, cz = 0;
     const n = pt.p.length / 2;
     for (let i = 0; i < n; i++) (cx += pt.p[i * 2] / n), (cz += pt.p[i * 2 + 1] / n);
     this.addSite(cx, cz, pt.p, site);
   }
 
-  /** The campus name down the outer pier of the gate building (弘藝大學校), on a stone panel. */
+  /**
+   * What stands on the gate's piers: the campus name (弘藝大學校) in dark metal letters down the
+   * left pier as one comes from the street, a bronze relief on the campus side, and the low
+   * granite name stone outside on the right among pines.
+   */
   private gateLetters(pt: Portal, out: [number, number], site: THREE.Group) {
     const m = this.portalFaces.get(pt);
     if (!m) return;
-    let best: (typeof m.faces)[number] | null = null, bd = 0.4;
+    const mx0 = (pt.a[0] + pt.b[0]) / 2, mz0 = (pt.a[1] + pt.b[1]) / 2;
+    // The faces across the road: the street one (farthest along `out`) and the campus one.
+    let street: (typeof m.faces)[number] | null = null, campus: (typeof m.faces)[number] | null = null, sb = 0.4, cb = -0.4;
     for (const f of m.faces) {
       const dx = f.x1 - f.x0, dz = f.z1 - f.z0, l = Math.hypot(dx, dz);
-      // a face across the road: along the cut direction
       const along = Math.abs((dx * m.frame.nx + dz * m.frame.nz) / l);
-      const mx = (f.x0 + f.x1) / 2, mz = (f.z0 + f.z1) / 2;
-      const side = (mx - (pt.a[0] + pt.b[0]) / 2) * out[0] + (mz - (pt.a[1] + pt.b[1]) / 2) * out[1];
-      if (along > 0.8 && side > bd) (bd = side), (best = f);
+      if (along < 0.8) continue;
+      const side = ((f.x0 + f.x1) / 2 - mx0) * out[0] + ((f.z0 + f.z1) / 2 - mz0) * out[1];
+      if (side > sb) (sb = side), (street = f);
+      if (side < cb) (cb = side), (campus = f);
     }
-    if (!best) return;
-    // Past the end of the face onto the wing, on whichever side there is wall.
-    const dx = best.x1 - best.x0, dz = best.z1 - best.z0, l = Math.hypot(dx, dz);
-    const ex = dx / l, ez = dz / l;
-    let nx = ez, nz = -ex;
-    if (nx * out[0] + nz * out[1] < 0) (nx = -nx), (nz = -nz);
-    for (const [px, pz, sx, sz] of [[best.x0, best.z0, -ex, -ez], [best.x1, best.z1, ex, ez]]) {
-      const x = px + sx * 1.9, z = pz + sz * 1.9;
-      if (!this.inBuilding(x - nx * 0.6, z - nz * 0.6)) continue;
-      const yaw = Math.atan2(nx, nz);
-      const h = pt.y0 - 2.6;
-      const panel = new THREE.Mesh(metricUV(new THREE.BoxGeometry(2.3, h, 0.14).rotateY(yaw).translate(x + nx * 0.07, 1.4 + h / 2, z + nz * 0.07), 1.4), this.material('granite_tile'));
-      panel.castShadow = panel.receiveShadow = true;
-      site.add(panel);
-      const tex = canvasTexture(128, 640, (g) => {
-        g.clearRect(0, 0, 128, 640);
-        g.fillStyle = '#fff';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.font = `700 108px 'Noto Serif KR', 'Noto Serif CJK KR', serif`;
-        [...'弘藝大學校'].forEach((ch, i) => g.fillText(ch, 64, 64 + i * 128));
-      });
-      const letters = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.7, Math.min(h - 0.6, 8.5)),
-        new THREE.MeshStandardMaterial({ color: 0xb08d57, alphaMap: tex, transparent: false, alphaTest: 0.5, metalness: 0.85, roughness: 0.35 }),
-      );
-      letters.position.set(x + nx * 0.15, 1.4 + h - 0.3 - Math.min(h - 0.6, 8.5) / 2, z + nz * 0.15);
-      letters.rotation.y = yaw;
-      site.add(letters);
-      return;
+    // The pier past one end of a face: the end on the side asked for (+1 = the viewer's left
+    // looking in along `look`), else the other, wherever there is wall.
+    const pier = (f: (typeof m.faces)[number], look: [number, number], want: number) => {
+      const dx = f.x1 - f.x0, dz = f.z1 - f.z0, l = Math.hypot(dx, dz);
+      const ex = dx / l, ez = dz / l;
+      // facing out of the face, toward the viewer
+      const nx = -look[0], nz = -look[1];
+      const left: [number, number] = [look[1], -look[0]];
+      const ends: [number, number, number, number][] = [[f.x0, f.z0, -ex, -ez], [f.x1, f.z1, ex, ez]];
+      ends.sort((a, b) => want * ((b[2] * left[0] + b[3] * left[1]) - (a[2] * left[0] + a[3] * left[1])));
+      for (const [px, pz, sx, sz] of ends) {
+        const x = px + sx * 2.2, z = pz + sz * 2.2;
+        if (this.inBuilding(x - nx * 0.6, z - nz * 0.6)) return { x, z, nx, nz, sx, sz, yaw: Math.atan2(nx, nz) };
+      }
+      return null;
+    };
+    if (street) {
+      const p = pier(street, [-out[0], -out[1]], 1);
+      if (p) {
+        // five letters about 1 m tall at 1.7 m centres, over the middle of the pier's height
+        const tex = canvasTexture(128, 128 * 5, (g) => {
+          g.clearRect(0, 0, 128, 640);
+          g.fillStyle = '#fff';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.font = `700 112px 'Noto Serif KR', 'Noto Serif CJK KR', 'Nanum Myeongjo', serif`;
+          [...'弘藝大學校'].forEach((ch, i) => g.fillText(ch, 64, 64 + i * 128));
+        });
+        const geos: THREE.BufferGeometry[] = [];
+        const mid = pt.y0 * 0.5;
+        [...'弘藝大學校'].forEach((_, i) => {
+          const y = mid + (2 - i) * 1.7;
+          // a few layers make the cut letters read as solid from an angle
+          for (let k = 0; k < 4; k++) {
+            const g = new THREE.PlaneGeometry(1.05, 1.05);
+            const uv = g.attributes.uv as THREE.BufferAttribute;
+            for (let q = 0; q < uv.count; q++) uv.setY(q, (4 - i + uv.getY(q)) / 5);
+            geos.push(g.rotateY(p.yaw).translate(p.x + p.nx * (0.03 + k * 0.025), y, p.z + p.nz * (0.03 + k * 0.025)));
+          }
+        });
+        const letters = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color: 0x404346, metalness: 0.75, roughness: 0.4, alphaMap: tex, alphaTest: 0.5, side: THREE.DoubleSide }));
+        letters.castShadow = true;
+        site.add(letters);
+      }
+      // The name stone: a low dark blue-grey granite slab on the street side, right of the gate.
+      const r = pier(street, [-out[0], -out[1]], -1);
+      if (r) {
+        const sx = r.x + r.sx * 5 + out[0] * 4.5, sz = r.z + r.sz * 5 + out[1] * 4.5;
+        if (this.free(sx, sz, 2) && this.roadDist(sx, sz) > 2.5) {
+          const yaw = Math.atan2(out[0], out[1]);
+          const slab = new THREE.Mesh(metricUV(new THREE.BoxGeometry(3.4, 1.1, 0.6).rotateY(yaw).translate(sx, 0.55, sz), 1.2), bmMaterial('granite_tile', 1, 1, 0x56606a, { roughness: 0.55 }));
+          slab.castShadow = slab.receiveShadow = true;
+          site.add(slab);
+          const name = canvasTexture(512, 160, (g) => {
+            g.clearRect(0, 0, 512, 160);
+            g.fillStyle = '#fff';
+            g.textAlign = 'center';
+            fit(g, '홍예대학교', 256, 72, 440, 70, 700);
+            g.font = `600 30px 'Noto Sans KR', sans-serif`;
+            g.fillText('HONGYE UNIVERSITY', 256, 128);
+          });
+          const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.9).rotateY(yaw).translate(sx + out[0] * 0.31, 0.58, sz + out[1] * 0.31), new THREE.MeshStandardMaterial({ color: 0xd4d8dc, metalness: 0.9, roughness: 0.3, alphaMap: name, alphaTest: 0.5 }));
+          site.add(plate);
+          this.addBox(sx, sz, yaw, 1.7, 0.3, 1.1);
+          for (const [a, b] of [[-3.2, 1.6], [0.4, 2.4], [3.4, 1.4]]) {
+            const tx = sx + Math.cos(yaw) * a - out[0] * b, tz = sz - Math.sin(yaw) * a - out[1] * b;
+            if (this.free(tx, tz, 0.6)) this.tree(tx, tz, [MODEL.tree_pine], [], 0.9);
+          }
+        }
+      }
+    }
+    // The campus face: a thin bronze bar on one pier, a tall relief under a sunburst on the other.
+    if (campus) {
+      const bronze = new THREE.MeshStandardMaterial({ color: 0x5a4632, metalness: 0.8, roughness: 0.5 });
+      const look: [number, number] = [out[0], out[1]];
+      const geos: THREE.BufferGeometry[] = [];
+      const a = pier(campus, look, 1), b = pier(campus, look, -1);
+      if (a) geos.push(new THREE.BoxGeometry(0.22, pt.y0 * 0.62, 0.12).rotateY(a.yaw).translate(a.x + a.nx * 0.06, pt.y0 * 0.42, a.z + a.nz * 0.06));
+      if (b && (!a || Math.hypot(a.x - b.x, a.z - b.z) > 3)) {
+        const h = pt.y0 * 0.55, cy = pt.y0 * 0.4;
+        geos.push(new THREE.BoxGeometry(0.9, h, 0.18).rotateY(b.yaw).translate(b.x + b.nx * 0.09, cy, b.z + b.nz * 0.09));
+        const sy = cy + h / 2 + 1.4;
+        for (let k = 0; k < 12; k++) {
+          const ang = (k / 12) * Math.PI * 2, len = k % 2 ? 0.9 : 1.5;
+          geos.push(new THREE.BoxGeometry(0.12, len, 0.1).translate(0, len / 2 + 0.25, 0).rotateZ(ang).rotateY(b.yaw).translate(b.x + b.nx * 0.08, sy, b.z + b.nz * 0.08));
+        }
+        geos.push(new THREE.CylinderGeometry(0.32, 0.32, 0.16, 16).rotateX(Math.PI / 2).rotateY(b.yaw).translate(b.x + b.nx * 0.1, sy, b.z + b.nz * 0.1));
+      }
+      if (geos.length) {
+        const rel = new THREE.Mesh(mergeGeometries(geos.map((g) => g.index ? g.toNonIndexed() : g)), bronze);
+        rel.castShadow = true;
+        site.add(rel);
+      }
     }
   }
 
@@ -670,16 +743,35 @@ export class Facilities {
     for (const f of pitches) {
       const pm = pitchMarkings(f);
       const surf = pitchSurface(f, pm.kind);
-      site.add(flat(f.p, surf.tex, surf.tile, y + 0.012, surf.tint, 3));
-      site.add(pm.lines.mesh(y + 0.018, 0xe9e6dc, 5));
-      for (const g of pm.goals) {
+      // A campus's big decomposed-granite ground has next to no markings and small
+      // five-a-side goals moved about it; its courts are painted dark green.
+      const dirtField = campus && surf.tex === 'baseball_playground' && area(f.p) > 3000;
+      const court = campus && pm.kind === 'basketball';
+      site.add(flat(f.p, surf.tex, surf.tile, y + 0.012, court ? 0x5f8f6c : surf.tint, 3));
+      if (!dirtField) site.add(pm.lines.mesh(y + 0.018, 0xe9e6dc, 5));
+      const goal = (x: number, z: number, yaw: number, w: number, hs: number, d = 1) => {
         const { g: k } = this.kit('goal');
-        k.position.set(g.x, y + 0.012, g.z);
-        k.rotation.y = g.yaw;
-        k.scale.set(g.w, g.w > 1 ? 1.22 : 1, 1);
+        k.position.set(x, y + 0.012, z);
+        k.rotation.y = yaw;
+        k.scale.set(w, hs, d);
         site.add(k);
-      }
-      for (const h of pm.hoops) this.hoop(h.x, h.z, h.yaw, site);
+      };
+      if (dirtField && pm.goals.length) {
+        const b = obb(f.p), g0 = pm.goals[0];
+        // the kit's heading for a goal facing (dx, dz), from the end goal facing the centre
+        const base = g0.yaw - Math.atan2(b.cx - g0.x, b.cz - g0.z);
+        const spots: [number, number, number][] = [[0.9, 0, -1], [-0.9, 0, 1], [0.42, 0.82, 0], [0.42, -0.82, 0], [-0.4, 0.8, 0], [-0.4, -0.8, 0]];
+        for (const [su, sv, face] of spots) {
+          const j = hash(b.cx + su, b.cz + sv, 11);
+          const u = su * b.hl + (j - 0.5) * 6, v = sv * b.hw + (hash(su, sv, 12) - 0.5) * 3;
+          const x = b.cx + b.ux * u - b.uz * v, z = b.cz + b.uz * u + b.ux * v;
+          // ends face along the field, the side pairs face across it
+          const dx = face ? b.ux * face : (sv > 0 ? b.uz : -b.uz), dz = face ? b.uz * face : (sv > 0 ? -b.ux : b.ux);
+          goal(x, z, base + Math.atan2(dx, dz) + (j - 0.5) * 0.5, 0.6, 1, 0.7);
+        }
+      } else for (const g of pm.goals) goal(g.x, g.z, g.yaw, g.w, g.w > 1 ? 1.22 : 1);
+      for (const h of pm.hoops) this.hoop(h.x, h.z, h.yaw, site, court);
+      if (court) this.ballNet(f.p, site, y);
       taken.push(f.p);
     }
     for (const f of feats) {
@@ -692,15 +784,20 @@ export class Facilities {
         if (d < bd) (bd = d), (P = q);
       }
       if (!P) continue;
-      const st = standGeometry(f.p, P.p);
-      const mesh = new THREE.Mesh(st.geo, this.standMat());
+      // A campus ground's long stand: bare concrete wings of up to ten rows either side of a
+      // white centre under the headquarters pavilion (홍예대 대운동장).
+      const big = campus && area(P.p) > 3000;
+      const st = standGeometry(f.p, P.p, 0.85, 0.42, big ? 10 : 14, big ? 15 : 0);
+      const big2 = big && st.len > 45;
+      const mesh = new THREE.Mesh(st.geo, [this.standMat(), big2 ? this.whiteConcrete() : this.standMat()]);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.position.y = y;
       site.add(mesh);
       for (const b of st.boxes) this.addBox(...b);
+      if (big2) this.pavilion(st, site, y);
       taken.push(f.p);
     }
-    const kinds = campus ? [MODEL.tree_zelkova, MODEL.tree_cherry, MODEL.tree_pine, MODEL.tree_maple, MODEL.tree_zelkova] : [MODEL.tree_zelkova, MODEL.tree_cherry, MODEL.tree_plane, MODEL.tree];
+    const kinds = campus ? [MODEL.tree_plane, MODEL.tree_plane, MODEL.tree, MODEL.tree_maple, MODEL.tree_cherry, MODEL.tree_zelkova] : [MODEL.tree_zelkova, MODEL.tree_cherry, MODEL.tree_plane, MODEL.tree];
     for (const f of feats) {
       if (f.t !== 'green' || area(f.p) < 25) continue;
       site.add(flat(f.p, 'sparse_grass', 3, y + 0.008, 0xf2f5ea, 2));
@@ -732,6 +829,162 @@ export class Facilities {
       this.mats.set('_stand', m);
     }
     return m;
+  }
+
+  private whiteConcrete() {
+    let m = this.mats.get('_white_concrete');
+    if (!m) {
+      m = bmMaterial('brushed_concrete', 1, 1, 0xf2f0ea);
+      (m as THREE.MeshStandardMaterial).envMapIntensity = 0.35;
+      this.mats.set('_white_concrete', m);
+    }
+    return m;
+  }
+
+  /**
+   * The headquarters pavilion over the middle of a campus ground's stand: a white concrete
+   * arcade of seven arches on a podium behind the top row, a flat roof cantilevered toward the
+   * pitch with a railing and a rack of floodlights; stainless rails up the wings' aisles and a
+   * blue-tiled cascade beside it.
+   */
+  private pavilion(st: ReturnType<typeof standGeometry>, site: THREE.Group, y: number) {
+    const { mid } = st;
+    const W = 27, D = 7, H = 4.6, rise = 0.42, tread = 0.85;
+    const floor = mid.rows * rise;
+    // along the stand, and up it (away from the pitch)
+    const ex = mid.nz, ez = -mid.nx, nx = mid.nx, nz = mid.nz;
+    const yaw = Math.atan2(nx, nz);
+    const back = mid.depth + D / 2;
+    const cx = mid.x + nx * back, cz = mid.z + nz * back;
+    const at = (a: number, o: number): [number, number] => [cx + ex * a + nx * o, cz + ez * a + nz * o];
+    const white = this.whiteConcrete();
+    const geos: THREE.BufferGeometry[] = [];
+    const box = (w: number, h: number, d: number, a: number, o: number, yc: number) => {
+      const [x, z] = at(a, o);
+      geos.push(new THREE.BoxGeometry(w, h, d).rotateY(yaw).translate(x, y + yc, z));
+    };
+    // podium up to the top row, then the arcade's front wall with seven arched openings
+    box(W, floor, D, 0, 0, floor / 2);
+    const front = new THREE.Shape();
+    front.moveTo(-W / 2, 0), front.lineTo(W / 2, 0), front.lineTo(W / 2, H), front.lineTo(-W / 2, H), front.lineTo(-W / 2, 0);
+    const bay = W / 7, ow = bay - 0.9, spring = H - 0.9 - ow / 2;
+    for (let k = 0; k < 7; k++) {
+      const c = -W / 2 + bay * (k + 0.5);
+      const hole = new THREE.Path();
+      hole.moveTo(c - ow / 2, 0);
+      hole.lineTo(c + ow / 2, 0);
+      hole.lineTo(c + ow / 2, spring);
+      hole.absarc(c, spring, ow / 2, 0, Math.PI, false);
+      hole.lineTo(c - ow / 2, 0);
+      front.holes.push(hole);
+    }
+    const [fx, fz] = at(0, -D / 2 + 0.3);
+    geos.push(new THREE.ExtrudeGeometry(front, { depth: 0.6, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.3).rotateY(yaw + Math.PI).translate(fx, y + floor, fz));
+    box(W, H, 0.3, 0, D / 2 - 0.15, floor + H / 2); // back wall
+    for (const s of [-1, 1]) box(0.5, H, D, (s * (W - 0.5)) / 2, 0, floor + H / 2);
+    // flat roof, cantilevered 2.5 m toward the pitch
+    box(W + 1.2, 0.45, D + 2.5, 0, -1.25, floor + H + 0.22);
+    const g = mergeGeometries(geos.map((q) => (q.index ? q.toNonIndexed() : q)).map((q) => { q.deleteAttribute('normal'); q.computeVertexNormals(); return q; }));
+    const mesh = new THREE.Mesh(metricUV(g, 2.5), white);
+    mesh.castShadow = mesh.receiveShadow = true;
+    site.add(mesh);
+    const [px, pz] = at(0, 0);
+    this.addBox(px, pz, Math.atan2(-ez, ex), W / 2, D / 2, floor + H);
+    // railing round the roof and the floodlight rack on it
+    const steel = bmMaterial('metal_plate', 1, 1, 0xd9dcdf, { metalness: 0.85, roughness: 0.3 });
+    const rg: THREE.BufferGeometry[] = [];
+    const ry = y + floor + H + 0.45;
+    const rail = (a0: number, o0: number, a1: number, o1: number, y0: number, y1: number) => {
+      const [x0, z0] = at(a0, o0), [x1, z1] = at(a1, o1);
+      const l = Math.hypot(x1 - x0, z1 - z0, y1 - y0);
+      const m4 = new THREE.Matrix4().lookAt(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1), new THREE.Vector3(0, 1, 0));
+      rg.push(new THREE.CylinderGeometry(0.03, 0.03, l, 6).rotateX(Math.PI / 2).applyMatrix4(m4).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
+    };
+    const hw = (W + 1.2) / 2 - 0.2, f0 = -D / 2 - 2.5 + 0.2, b0 = D / 2 - 0.2;
+    for (const [a0, o0, a1, o1] of [[-hw, f0, hw, f0], [hw, f0, hw, b0], [hw, b0, -hw, b0], [-hw, b0, -hw, f0]]) {
+      rail(a0, o0, a1, o1, ry + 1.05, ry + 1.05);
+      const l = Math.hypot(a1 - a0, o1 - o0), k = Math.max(1, Math.round(l / 2));
+      for (let s = 0; s <= k; s++) {
+        const a = a0 + ((a1 - a0) * s) / k, o = o0 + ((o1 - o0) * s) / k;
+        rail(a, o, a, o, ry, ry + 1.05);
+      }
+    }
+    // the rack: two posts, a beam, eight lamps tilted at the pitch
+    const lamps: THREE.BufferGeometry[] = [];
+    for (const a of [-9, 9]) rail(a, 0, a, 0, ry, ry + 3.2);
+    rail(-10, 0, 10, 0, ry + 3.2, ry + 3.2);
+    for (let k = 0; k < 8; k++) {
+      const a = -8.4 + k * 2.4, [x, z] = at(a, -0.35);
+      lamps.push(new THREE.BoxGeometry(0.7, 0.55, 0.22).rotateX(0.55).rotateY(yaw + Math.PI).translate(x, ry + 3.0, z));
+    }
+    site.add(new THREE.Mesh(mergeGeometries(rg), steel));
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0x2a2c2e, emissive: 0xf4f1e8, emissiveIntensity: 0, metalness: 0.5, roughness: 0.4 });
+    this.lit.push({ m: lampMat, day: 0, night: 2.4 });
+    site.add(new THREE.Mesh(mergeGeometries(lamps), lampMat));
+    // stainless handrails up the wings' aisles, every 12 m
+    const sr: THREE.BufferGeometry[] = [];
+    const L = st.len;
+    for (let a = 6; a < L - 4; a += 12) {
+      if (Math.abs(a - L / 2) < 17) continue;
+      let i = 0;
+      while (i + 1 < st.alongAt.length && st.alongAt[i + 1] < a) i++;
+      const [ax, az] = st.chain[i], [anx, anz] = st.nrm[i], d = st.depth[i];
+      const rows = Math.floor(d / tread);
+      if (rows < 3) continue;
+      const p0 = new THREE.Vector3(ax + anx * 0.4, y + rise + 0.9, az + anz * 0.4);
+      const p1 = new THREE.Vector3(ax + anx * (rows * tread - 0.4), y + rows * rise + 0.9, az + anz * (rows * tread - 0.4));
+      const l = p0.distanceTo(p1);
+      const m4 = new THREE.Matrix4().lookAt(p0, p1, new THREE.Vector3(0, 1, 0));
+      sr.push(new THREE.CylinderGeometry(0.025, 0.025, l, 6).rotateX(Math.PI / 2).applyMatrix4(m4).translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2));
+      for (let k = 1; k <= rows; k += 3) {
+        const o = k * tread - tread / 2;
+        sr.push(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 6).translate(ax + anx * o, y + k * rise + 0.45, az + anz * o));
+      }
+    }
+    if (sr.length) site.add(new THREE.Mesh(mergeGeometries(sr), steel));
+    // the blue-tiled cascade beside the pavilion, stepping down the rows to the pitch
+    const blue = bmMaterial('rounded_square_tiled_wall', 1, 1, 0x3f86b4, { roughness: 0.25 });
+    blue.envMapIntensity = 0.8;
+    const cg: THREE.BufferGeometry[] = [];
+    const ca = W / 2 + 1.6;
+    for (let k = 0; k < mid.rows; k++) {
+      const o = k * tread + tread / 2, [x, z] = [mid.x + ex * ca + nx * o, mid.z + ez * ca + nz * o];
+      cg.push(new THREE.BoxGeometry(1.4, 0.06, tread).rotateY(yaw).translate(x, y + (k + 1) * rise - 0.12, z));
+      cg.push(new THREE.BoxGeometry(1.4, rise, 0.06).rotateY(yaw).translate(x - nx * tread / 2, y + (k + 0.5) * rise - 0.1, z - nz * tread / 2));
+    }
+    if (cg.length) site.add(new THREE.Mesh(metricUV(mergeGeometries(cg), 1.2), blue));
+  }
+
+  /** A green ball-stop net along both ends of a court: dark green posts and netting, 4 m high. */
+  private ballNet(p: number[], site: THREE.Group, y: number) {
+    const b = obb(p);
+    const tex = canvasTexture(64, 64, (g) => {
+      g.clearRect(0, 0, 64, 64);
+      g.strokeStyle = '#fff';
+      g.lineWidth = 3;
+      for (let k = 0; k <= 64; k += 16) {
+        g.beginPath(), g.moveTo(k, 0), g.lineTo(k, 64), g.stroke();
+        g.beginPath(), g.moveTo(0, k), g.lineTo(64, k), g.stroke();
+      }
+    });
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    const H = 4, posts: THREE.BufferGeometry[] = [], nets: THREE.BufferGeometry[] = [];
+    for (const s of [-1, 1]) {
+      const o = b.hl + 1.5;
+      const cx = b.cx + b.ux * o * s, cz = b.cz + b.uz * o * s;
+      const w = b.hw * 2 + 4;
+      const net = new THREE.PlaneGeometry(w, H);
+      const uv = net.attributes.uv as THREE.BufferAttribute;
+      for (let q = 0; q < uv.count; q++) uv.setXY(q, (uv.getX(q) * w) / 0.3, (uv.getY(q) * H) / 0.3);
+      nets.push(net.rotateY(Math.atan2(b.ux, b.uz)).translate(cx, y + H / 2, cz));
+      for (let k = 0; k <= Math.round(w / 3); k++) {
+        const v = -w / 2 + (w * k) / Math.round(w / 3);
+        posts.push(new THREE.CylinderGeometry(0.05, 0.05, H, 8).translate(cx - b.uz * v, y + H / 2, cz + b.ux * v));
+      }
+      this.addBox(cx, cz, Math.atan2(-b.ux, -b.uz), w / 2, 0.1, H);
+    }
+    site.add(new THREE.Mesh(mergeGeometries(posts), bmMaterial('blue_metal_plate', 1, 1, 0x2f5a3a, { metalness: 0.4 })));
+    site.add(new THREE.Mesh(mergeGeometries(nets), new THREE.MeshStandardMaterial({ color: 0x2f6b3f, alphaMap: tex, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8 })));
   }
 
   /** A tree at (x, z) if it is clear of buildings, paths and roads and of what else is laid out there. */
@@ -778,11 +1031,11 @@ export class Facilities {
   private benchGeo: { legs: THREE.BufferGeometry; slats: THREE.BufferGeometry } | null = null;
 
   /** A basketball post at (x, z) facing `yaw`. */
-  private hoop(x: number, z: number, yaw: number, site: THREE.Group) {
+  private hoop(x: number, z: number, yaw: number, site: THREE.Group, blue = false) {
     let geo = this.hoopGeo;
     if (!geo) geo = this.hoopGeo = hoopGeometry();
     const parts: [THREE.BufferGeometry, THREE.Material][] = [
-      [geo.metal, this.material('paint_dark')],
+      [geo.metal, this.material(blue ? 'paint_blue' : 'paint_dark')],
       [geo.board, new THREE.MeshStandardMaterial({ color: 0xe8ebec, roughness: 0.35, metalness: 0.05 })],
       [geo.ring, new THREE.MeshStandardMaterial({ color: 0xd2552a, roughness: 0.5, metalness: 0.4 })],
     ];

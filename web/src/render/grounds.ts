@@ -254,7 +254,7 @@ export function hoopGeometry() {
  * `tread`, each `rise` higher. Returns the geometry and the solid boxes of the rows that are
  * too high to walk through (x, z, yaw, half length, half depth, height).
  */
-export function standGeometry(S: number[], P: number[], tread = 0.85, rise = 0.42, maxRows = 14) {
+export function standGeometry(S: number[], P: number[], tread = 0.85, rise = 0.42, maxRows = 14, white = 0) {
   const n = S.length / 2;
   const pt = (i: number): [number, number] => [S[((i % n) + n) % n * 2], S[((i % n) + n) % n * 2 + 1]];
   const on = Array.from({ length: n }, (_, i) => edgeDist(pt(i)[0], pt(i)[1], P) < 1.2);
@@ -299,10 +299,12 @@ export function standGeometry(S: number[], P: number[], tread = 0.85, rise = 0.4
     while (d < 40 && inPoly(cx + nx * (d + 0.25), cz + nz * (d + 0.25), S)) d += 0.25;
     depth.push(Math.max(0, d - 0.2));
   }
-  const pos: number[] = [], uv: number[] = [];
+  // Two material groups: the bare wings (0) and, within `white` of the middle, the painted centre (1).
+  const pos: number[][] = [[], []], uv: number[][] = [[], []];
+  let tgt = 0;
   const quad = (a: number[], b: number[], c: number[], d: number[], ua: number[], ub: number[], uc: number[], ud: number[]) => {
-    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-    uv.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud);
+    pos[tgt].push(...a, ...b, ...c, ...a, ...c, ...d);
+    uv[tgt].push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud);
   };
   const boxes: [number, number, number, number, number, number][] = [];
   // A stand outline mapped over the slope behind it is deeper than the rows on it.
@@ -316,6 +318,7 @@ export function standGeometry(S: number[], P: number[], tread = 0.85, rise = 0.4
     const off = (i: number, o: number) => [chain[i][0] + nrm[i][0] * o, chain[i][1] + nrm[i][1] * o];
     for (let i = 0; i + 1 < m; i++) {
       if (!inc(i) || !inc(i + 1)) continue;
+      tgt = white > 0 && Math.abs((alongAt[i] + alongAt[i + 1]) / 2 - along / 2) < white ? 1 : 0;
       const [a0x, a0z] = off(i, o0), [b0x, b0z] = off(i + 1, o0), [a1x, a1z] = off(i, o1), [b1x, b1z] = off(i + 1, o1);
       // tread
       quad([a0x, y1, a0z], [b0x, y1, b0z], [b1x, y1, b1z], [a1x, y1, a1z], [a0x, a0z], [b0x, b0z], [b1x, b1z], [a1x, a1z]);
@@ -339,17 +342,23 @@ export function standGeometry(S: number[], P: number[], tread = 0.85, rise = 0.4
     }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv.map((v) => v / 2.5), 2));
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...pos[0], ...pos[1]], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([...uv[0], ...uv[1]].map((v) => v / 2.5), 2));
+  g.addGroup(0, pos[0].length / 3, 0);
+  g.addGroup(pos[0].length / 3, pos[1].length / 3, 1);
   g.computeVertexNormals();
-  return { geo: g, boxes, top: rows * rise };
+  // The middle of the front edge: where, which way the rows climb, how deep they go there.
+  let im = 0;
+  for (let i = 0; i < m; i++) if (Math.abs(alongAt[i] - along / 2) < Math.abs(alongAt[im] - along / 2)) im = i;
+  const mid = { x: chain[im][0], z: chain[im][1], nx: nrm[im][0], nz: nrm[im][1], depth: depth[im], rows: Math.ceil(depth[im] / tread - 0.01) };
+  return { geo: g, boxes, top: rows * rise, len: along, mid, chain, nrm, depth, alongAt };
 }
 
 /**
- * The block over the road of a gate building: faces in bands of glass between stone
- * spandrels (one per 4 m storey) where the outline crosses the road, a stone soffit with
- * light panels, a roof. Returns meshes; `jambs` are the stone-clad walls either side of the
- * opening (start, end, the side the opening is on).
+ * The block over the road of a gate building: where the outline crosses the road, teal glass
+ * behind white fins with a white band at each 4 m storey; a tiled soffit with two stepped
+ * beams along the road; a roof. Returns meshes; `jambs` are the stone-clad walls either side
+ * of the opening (start, end, the side the opening is on).
  */
 export function portalMeshes(pt: Portal) {
   const p = pt.p;
@@ -363,8 +372,11 @@ export function portalMeshes(pt: Portal) {
   const onCut = (i: number) => Math.abs(nd(i) - lo) < 0.05 || Math.abs(nd(i) - hi) < 0.05;
   const storey = 4;
   const y0 = pt.y0, top = pt.h;
-  const glass: THREE.BufferGeometry[] = [], stone: THREE.BufferGeometry[] = [], mull: THREE.BufferGeometry[] = [];
+  // The block over the road (홍문관's): teal reflective curtain wall behind dense white fins,
+  // a thin white band at every floor, a white fascia over the soffit and a white parapet.
+  const glass: THREE.BufferGeometry[] = [], fins: THREE.BufferGeometry[] = [];
   const faces: { x0: number; z0: number; x1: number; z1: number }[] = [];
+  const fascia = 0.6, parapet = 1.0;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     if (onCut(i) && onCut(j) && Math.abs(nd(i) - nd(j)) < 0.1) continue; // shared with a wing
@@ -380,36 +392,41 @@ export function portalMeshes(pt: Portal) {
     // rotateY(th) turns +z to the outward normal and +x along the edge
     const th = Math.atan2(ox, oz);
     const place = (g: THREE.BufferGeometry, y: number, out: number) => g.rotateY(th).translate(mx + ox * out, y, mz + oz * out);
-    const gh = top - y0 - 3.2;
-    // glass from the fascia to the parapet, set back behind the stone
+    const gb = y0 + fascia, gh = top - parapet - gb;
+    // glass from the fascia to the parapet, one texture tile = 8 bays of 1.5 m by 4 storeys
     const pg = new THREE.PlaneGeometry(len, gh);
     const pu = pg.attributes.uv as THREE.BufferAttribute;
     const u0 = Math.round((x0 * 7.3 + z0 * 3.1) / 1.5) * 1.5;
     for (let q = 0; q < pu.count; q++) pu.setXY(q, (u0 + pu.getX(q) * len) / 12, (pu.getY(q) * gh) / 16);
-    glass.push(place(pg, y0 + 2.2 + gh / 2, -0.06));
-    // stone fascia under the glass, spandrel band per storey, parapet
-    stone.push(place(new THREE.BoxGeometry(len + 0.3, 2.2, 0.5), y0 + 1.1, 0));
-    for (let y = y0 + 2.2 + storey - 0.9; y < top - 1.4; y += storey) stone.push(place(new THREE.BoxGeometry(len + 0.3, 0.9, 0.42), y + 0.45, -0.04));
-    stone.push(place(new THREE.BoxGeometry(len + 0.3, 1.6, 0.5), top - 0.4, 0));
-    // mullions every 1.5 m
-    const k = Math.max(1, Math.round(len / 1.5));
-    for (let s = 1; s < k; s++) {
+    glass.push(place(pg, gb + gh / 2, -0.04));
+    // white fascia, floor bands and parapet
+    fins.push(place(new THREE.BoxGeometry(len + 0.3, fascia, 0.36), y0 + fascia / 2, 0.1));
+    for (let y = gb + storey; y < top - parapet - 0.5; y += storey) fins.push(place(new THREE.BoxGeometry(len + 0.2, 0.22, 0.2), y, 0.08));
+    fins.push(place(new THREE.BoxGeometry(len + 0.3, parapet, 0.36), top - parapet / 2, 0.1));
+    // vertical fins every 0.75 m, standing proud of the glass
+    const k = Math.max(1, Math.round(len / 0.75));
+    for (let s = 0; s <= k; s++) {
       const t = s / k - 0.5;
-      mull.push(new THREE.BoxGeometry(0.08, gh, 0.14).rotateY(th).translate(mx + ex * len * t, y0 + 2.2 + gh / 2, mz + ez * len * t));
+      fins.push(new THREE.BoxGeometry(0.07, gh, 0.32).rotateY(th).translate(mx + ex * len * t + ox * 0.14, gb + gh / 2, mz + ez * len * t + oz * 0.14));
     }
   }
-  // soffit and roof
+  // soffit: small champagne tiles, with two stepped beams running along the road
   const soffit = new THREE.ShapeGeometry(shapeOf(p)).rotateX(Math.PI / 2).translate(0, y0, 0);
   const sUv = soffit.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < sUv.count; i++) sUv.setXY(i, sUv.getX(i) / 1.6, sUv.getY(i) / 1.6);
+  for (let i = 0; i < sUv.count; i++) sUv.setXY(i, sUv.getX(i) / 1.2, sUv.getY(i) / 1.2);
   const roof = new THREE.ShapeGeometry(shapeOf(p)).rotateX(Math.PI / 2).translate(0, top + 0.2, 0);
-  // light panels in the soffit: a grid across the opening
-  const lights: THREE.BufferGeometry[] = [];
-  for (let u = -l; u <= l * 2; u += 3.5)
-    for (let v = lo + 2; v <= hi - 2; v += 3.5) {
-      const x = ax + ux * u + nx * v, z = az + uz * u + nz * v;
-      if (!inPoly(x, z, p) || edgeDist(x, z, p) < 1) continue;
-      lights.push(new THREE.PlaneGeometry(1.2, 1.2).rotateX(Math.PI / 2).rotateY(-Math.atan2(uz, ux)).translate(x, y0 - 0.02, z));
+  let u0 = Infinity, u1 = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const u = (p[i * 2] - ax) * ux + (p[i * 2 + 1] - az) * uz;
+    (u0 = Math.min(u0, u)), (u1 = Math.max(u1, u));
+  }
+  const beams: THREE.BufferGeometry[] = [];
+  const bl = u1 - u0 - 0.6, bu = (u0 + u1) / 2;
+  if (bl > 2 && hi - lo > 8)
+    for (const f of [0.3, 0.7]) {
+      const v = lo + (hi - lo) * f, cx = ax + ux * bu + nx * v, cz = az + uz * bu + nz * v;
+      for (const [w, d, y] of [[2.4, 0.5, y0 - 0.25], [1.2, 0.5, y0 - 0.75]])
+        beams.push(new THREE.BoxGeometry(w, d, bl).rotateY(Math.atan2(ux, uz)).translate(cx, y, cz));
     }
   // the jambs: the wing walls along the opening, faced in stone from the road up to the soffit
   const jambs: { x0: number; z0: number; x1: number; z1: number; side: number }[] = [];
@@ -420,11 +437,10 @@ export function portalMeshes(pt: Portal) {
   }
   return {
     glass: glass.length ? mergeGeometries(glass) : null,
-    stone: stone.length ? mergeGeometries(stone) : null,
-    mullions: mull.length ? mergeGeometries(mull) : null,
+    fins: fins.length ? mergeGeometries(fins) : null,
     soffit,
+    beams: beams.length ? mergeGeometries(beams) : null,
     roof,
-    lights: lights.length ? mergeGeometries(lights) : null,
     jambs,
     faces,
     frame: { ux, uz, nx, nz, lo, hi },
