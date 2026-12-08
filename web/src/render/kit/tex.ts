@@ -31,7 +31,7 @@ export const L = {
   PLASTIC: 21, // moulded plastic (tinted)
   CRATE: 22, // beer-crate side lattice
   FOODBIN: 23, // food-waste bin front
-  CLOTHBIN: 24, // 24..26 used-clothing bin fronts
+  CLOTHBIN: 24, // 24..26 used-clothing bins (Mapo blue, Yongsan navy and gold, old grey with a green roof)
   RUBBER: 27, // tyre rubber
   CONE: 28, // traffic cone
   STYRO: 29, // styrofoam
@@ -45,7 +45,14 @@ export const L = {
   CABLE: 37, // black PE cable
   GRANITE: 38, // granite sill
   TILE: 39, // small façade tile (balcony parapets)
-  COUNT: 40,
+  BAG: 40, // refuse-bag film (tinted: general, reuse, food)
+  CARDBOARD: 41, // flattened cartons
+  WOOD: 42, // weathered planks (평상)
+  FABRIC: 43, // worn office-chair fabric
+  TOPBOX: 44, // delivery top box
+  QUILT: 45, // quilted black nylon (handlebar muffs, knee blanket)
+  INSUL: 46, // blue insulated delivery bag
+  COUNT: 47,
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -368,7 +375,8 @@ const paint: Painter = (px) => {
 };
 
 const transformer: Painter = (px) => {
-  px.fill(hex(0xbdbfba), 0.5);
+  // pale grey-green drum (#8e9690 weathered, lifted a little: the pole tint darkens it)
+  px.fill(hex(0x9aa39c), 0.5);
   px.age(0.9, 81);
   px.runs(hex(0x4f4a44), 0.35, 0.5, 83);
   const img = canvasLayer(px.n, (g, n) => {
@@ -613,25 +621,262 @@ const foodbin: Painter = (px) => {
   px.runs([0.3, 0.25, 0.15], 0.5, 0.5, 223);
 };
 
-function clothbin(col: number, s: number): Painter {
+/**
+ * Used-clothing bin layer (explicit uv): u 0..0.6 the front (v from the foot of the body to the
+ * crown of the arch), 0.6..0.8 the sides (v over the body), 0.8..1 the roof. `top` the upper
+ * panel, `low` the lower panel (about the lowest 35 % of the body), `roof`, `ink` the lettering;
+ * `gold` adds the gilt borders of the navy bins; `old` the stickers, tape and rust of a bin that
+ * has stood for years. The text is generic (no association names or phone numbers).
+ */
+function clothbin(top: number, low: number, roof: number, ink: string, gold: boolean, old: boolean, s: number): Painter {
   return (px) => {
-    px.fill(hex(col), 0.55);
-    px.age(1, s);
-    const img = canvasLayer(px.n, (g, n) => {
-      g.fillStyle = '#2b2b2b';
-      g.fillRect(n * 0.2, n * 0.14, n * 0.6, n * 0.14);
-      g.fillStyle = '#f4f2ea';
-      g.font = `800 ${n * 0.1}px ${FONT}`;
-      g.fillText('의류수거함', n * 0.17, n * 0.45);
-      g.font = `600 ${n * 0.045}px ${FONT}`;
-      g.fillText('헌옷 · 신발 · 가방', n * 0.28, n * 0.55);
-      g.fillText('쓰레기를 넣지 마세요', n * 0.25, n * 0.62);
+    const n = px.n;
+    px.each((u, v, i) => {
+      const c = u >= 0.8 ? roof : u >= 0.6 ? (v < 0.35 ? low : top) : v < 0.277 ? low : top;
+      px.c.set(hex(c), i * 3);
+      px.r[i] = 0.45;
+      // a seam between the panels
+      if (u < 0.6 && Math.abs(v - 0.277) < 0.006) px.mul(i, 0.6);
+      if (u >= 0.6 && u < 0.8 && Math.abs(v - 0.35) < 0.007) px.mul(i, 0.6);
+      // the roof edge darker where it meets the body
+      if (u >= 0.8) px.mul(i, 0.92 + 0.08 * Math.sin(v * Math.PI));
     });
-    stamp(px, img);
-    px.spots(hex(0x6a3a1c), 0.76, 7, s + 3, 0.95);
-    px.runs(hex(0x5a3a20), 0.35, 0.5, s + 5);
+    px.age(old ? 1.3 : 0.7, s);
+    const sr = (() => {
+      let q = s * 31 + 7;
+      return () => ((q = (q * 16807) % 2147483647) / 2147483647);
+    })();
+    // y of the canvas from v of the front: (1 - v) * n; text squashed to undo the front's
+    // non-square mapping (0.65 m over 0.6 of u, 1.63 m over v)
+    const img = canvasLayer(n, (g) => {
+      const W = n * 0.6;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const text = (t: string, x: number, y: number, size: number, weight = 800, col = ink) => {
+        g.save();
+        g.translate(x, y);
+        g.scale(1, 0.68);
+        g.fillStyle = col;
+        g.font = `${weight} ${size}px ${FONT}`;
+        g.fillText(t, 0, 0, W * 0.92);
+        g.restore();
+      };
+      // title in the arch, a line of what goes in
+      text('의류수거함', W / 2, n * (1 - 0.8), n * 0.1);
+      text('헌옷 · 신발 · 가방 · 이불', W / 2, n * (1 - 0.735), n * 0.045, 600);
+      // the slot (dark) and its frame
+      g.fillStyle = 'rgba(20,20,22,0.9)';
+      g.fillRect(W * 0.23, n * (1 - 0.69), W * 0.54, n * 0.12);
+      // O / X boxes of what is and is not taken
+      for (const [cx, ok] of [[0.3, true], [0.7, false]] as const) {
+        g.fillStyle = 'rgba(255,255,255,0.92)';
+        g.fillRect(W * (cx - 0.17), n * (1 - 0.53), W * 0.34, n * 0.16);
+        g.strokeStyle = ok ? '#1f6fc0' : '#c02a2a';
+        g.lineWidth = n * 0.012;
+        const x = W * cx, y = n * (1 - 0.47);
+        if (ok) {
+          g.beginPath();
+          g.ellipse(x, y, W * 0.07, n * 0.032, 0, 0, Math.PI * 2);
+          g.stroke();
+        } else {
+          g.beginPath();
+          g.moveTo(x - W * 0.06, y - n * 0.03);
+          g.lineTo(x + W * 0.06, y + n * 0.03);
+          g.moveTo(x + W * 0.06, y - n * 0.03);
+          g.lineTo(x - W * 0.06, y + n * 0.03);
+          g.stroke();
+        }
+        g.fillStyle = '#333';
+        g.save();
+        g.translate(x, n * (1 - 0.395));
+        g.scale(1, 0.68);
+        g.font = `600 ${n * 0.026}px ${FONT}`;
+        g.textAlign = 'center';
+        g.fillText(ok ? '의류 · 신발' : '솜이불 · 베개', 0, 0);
+        g.restore();
+      }
+      // management plate and the fine print on the lower panel
+      g.fillStyle = 'rgba(240,240,236,0.9)';
+      g.fillRect(W * 0.12, n * (1 - 0.24), W * 0.76, n * 0.09);
+      g.fillStyle = 'rgba(40,40,40,0.8)';
+      for (let r = 0; r < 3; r++) g.fillRect(W * 0.16, n * (1 - 0.225 + r * 0.025), W * (0.3 + 0.35 * sr()), n * 0.008);
+      text('관리번호  0' + (3 + Math.floor(sr() * 6)) + '-' + (100 + Math.floor(sr() * 800)), W / 2, n * (1 - 0.12), n * 0.03, 600, 'rgba(235,235,230,0.85)');
+      text('무단투기 금지', W / 2, n * (1 - 0.07), n * 0.028, 600, 'rgba(235,235,230,0.7)');
+      if (gold) {
+        g.strokeStyle = '#b99b4e';
+        g.lineWidth = n * 0.008;
+        g.strokeRect(W * 0.06, n * (1 - 0.95), W * 0.88, n * 0.64);
+        g.beginPath();
+        g.arc(W / 2, n * (1 - 0.86), W * 0.18, Math.PI * 1.05, Math.PI * 1.95);
+        g.stroke();
+        // gilt band on the sides and the roof
+        g.fillStyle = '#b99b4e';
+        g.fillRect(n * 0.6, n * (1 - 0.38), n * 0.2, n * 0.012);
+        g.fillRect(n * 0.8, 0, n * 0.012, n);
+        g.fillRect(n * 0.988, 0, n * 0.012, n);
+      }
+      // stickers (flyers, removal-service ads) and white tape on the old ones
+      const stick = old ? 9 : 2;
+      for (let k = 0; k < stick; k++) {
+        const side = sr() < 0.6;
+        const x = side ? n * (0.6 + sr() * 0.17) : W * (0.05 + sr() * 0.75);
+        const y = n * (0.25 + sr() * 0.6);
+        g.save();
+        g.translate(x, y);
+        g.rotate((sr() - 0.5) * 0.4);
+        g.fillStyle = ['#f4f1e6', '#f1d64e', '#e9e4d6', '#d8eef8', '#f5c7d0'][k % 5];
+        const w = n * (0.035 + sr() * 0.05), h = n * (0.025 + sr() * 0.04);
+        g.fillRect(-w / 2, -h / 2, w, h);
+        g.fillStyle = 'rgba(30,30,30,0.6)';
+        g.fillRect(-w * 0.4, -h * 0.25, w * 0.8, h * 0.12);
+        g.fillRect(-w * 0.4, h * 0.05, w * 0.5, h * 0.1);
+        g.restore();
+      }
+      if (old) {
+        g.strokeStyle = 'rgba(236,234,226,0.85)';
+        g.lineWidth = n * 0.018;
+        for (let k = 0; k < 3; k++) {
+          g.beginPath();
+          const y0 = n * (0.3 + sr() * 0.5);
+          g.moveTo(W * (0.05 + sr() * 0.2), y0);
+          g.lineTo(W * (0.6 + sr() * 0.35), y0 + (sr() - 0.5) * n * 0.08);
+          g.stroke();
+        }
+      }
+    });
+    stamp(px, img, 0.55);
+    // chipped corners to rust, a rust run from the roof seam
+    px.spots(hex(0x6a3a1c), old ? 0.72 : 0.84, 7, s + 3, 0.95);
+    px.each((u, v, i) => {
+      if (u < 0.6 && v > 0.77 && v < 0.82) px.mix(i, hex(0x6e4024), ss(0.55, 0.9, vn(u, v, 24, s + 9)) * (old ? 0.7 : 0.3));
+    });
+    px.runs(hex(0x5a3a20), old ? 0.45 : 0.2, old ? 0.55 : 0.3, s + 5);
   };
 }
+
+/** Refuse bag film: thin translucent white with the contents showing through as darker shapes,
+ * creases and the printed band (the district's words in one ink colour; the tint of an instance
+ * turns it into a reuse or food bag). */
+const bagFilm: Painter = (px) => {
+  px.fill(hex(0xe9ecec), 0.3);
+  px.each((u, v, i) => {
+    const c = fbm(u, v, 3, 3, 401);
+    // what is inside: dark lumps, coloured packaging
+    if (c > 0.55) px.mix(i, c > 0.66 ? [0.35, 0.33, 0.3] : [0.62, 0.6, 0.55], ss(0.55, 0.75, c) * 0.55);
+    if (vn(u, v, 6, 403) > 0.8) px.mix(i, [0.7, 0.45, 0.35], 0.25);
+    // creases: thin bright and dark lines
+    const cr = vn(u * 0.6, v * 1.6, 24, 405);
+    if (Math.abs(cr - 0.5) < 0.02) px.mul(i, 1.12);
+    else if (Math.abs(cr - 0.42) < 0.015) px.mul(i, 0.82);
+    px.r[i] = 0.22 + 0.25 * ss(0.5, 0.8, c);
+  });
+  const img = canvasLayer(px.n, (g, n) => {
+    // printed band: two lines of text and pictograms in one ink (box-projected, so it repeats)
+    g.fillStyle = 'rgba(40,110,170,0.75)';
+    g.fillRect(0, n * 0.38, n, n * 0.03);
+    g.font = `800 ${n * 0.07}px ${FONT}`;
+    g.fillText('종량제 봉투', n * 0.08, n * 0.5);
+    g.font = `600 ${n * 0.04}px ${FONT}`;
+    g.fillText('20L · 배출 18시~24시', n * 0.1, n * 0.57);
+    for (let k = 0; k < 6; k++) {
+      g.beginPath();
+      g.arc(n * (0.12 + k * 0.14), n * 0.66, n * 0.025, 0, Math.PI * 2);
+      g.stroke();
+    }
+  });
+  stamp(px, img, 0.35);
+  px.age(0.5, 407);
+};
+
+const cardboard: Painter = (px) => {
+  px.fill(hex(0xb08a5a), 0.85);
+  px.each((u, v, i) => {
+    px.mul(i, 0.92 + 0.12 * vn(u, v, 48, 411));
+    if ((v * 40) % 1 < 0.08) px.mul(i, 0.94); // flutes
+  });
+  const img = canvasLayer(px.n, (g, n) => {
+    g.fillStyle = 'rgba(40,40,40,0.75)';
+    g.font = `800 ${n * 0.09}px ${FONT}`;
+    g.fillText('취급주의', n * 0.2, n * 0.3);
+    g.fillStyle = 'rgba(200,190,170,0.9)';
+    g.fillRect(0, n * 0.48, n, n * 0.05); // tape
+  });
+  stamp(px, img);
+  px.age(1.1, 413);
+  px.runs([0.4, 0.3, 0.2], 0.4, 0.4, 415);
+};
+
+const wood: Painter = (px) => {
+  px.fill(hex(0xa98a63), 0.8);
+  px.each((u, v, i) => {
+    // planks along x (u) 0.12 m wide, grain, grey weathering
+    const pl = Math.floor(v * 8.3);
+    const f = (v * 8.3) % 1;
+    px.mul(i, 0.86 + 0.18 * lat(pl, 0, 64, 421) + 0.1 * (vn(u * 0.2, v * 8, 96, 423) - 0.5));
+    if (f < 0.07) px.mix(i, [0.12, 0.1, 0.08], 0.85);
+    px.mix(i, [0.55, 0.53, 0.5], ss(0.45, 0.8, fbm(u, v, 3, 3, 425)) * 0.5);
+  });
+  px.age(1, 427);
+};
+
+const fabric: Painter = (px) => {
+  px.fill(hex(0x3b3d40), 0.95);
+  px.each((u, v, i) => {
+    px.mul(i, 0.9 + 0.2 * vn(u, v, 128, 431));
+    px.mix(i, [0.55, 0.52, 0.48], ss(0.62, 0.85, fbm(u, v, 4, 3, 433)) * 0.4); // worn, dusty patches
+  });
+};
+
+/** Delivery top box: black plastic, a lid seam, a reflector strip and stickers (generic). */
+const topbox: Painter = (px) => {
+  px.fill(hex(0x2b2c2e), 0.45);
+  px.age(0.8, 441);
+  const img = canvasLayer(px.n, (g, n) => {
+    g.fillStyle = '#a8a9a6';
+    g.fillRect(0, n * 0.18, n, n * 0.012);
+    g.fillStyle = '#c21d1d';
+    g.fillRect(n * 0.3, n * 0.62, n * 0.4, n * 0.035);
+    let q = 4441;
+    const r = () => ((q = (q * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < 5; k++) {
+      g.fillStyle = ['#f2f0e8', '#f1c232', '#3a9ad9', '#e65a2a', '#ffffff'][k];
+      const x = r() * n * 0.8, y = n * (0.25 + r() * 0.3), w = n * (0.08 + r() * 0.1);
+      g.fillRect(x, y, w, w * 0.6);
+      g.fillStyle = 'rgba(20,20,20,0.7)';
+      g.fillRect(x + w * 0.1, y + w * 0.2, w * 0.6, w * 0.08);
+    }
+    g.fillStyle = 'rgba(240,240,236,0.85)';
+    g.font = `700 ${n * 0.05}px ${FONT}`;
+    g.fillText('안전운행', n * 0.38, n * 0.8);
+  });
+  stamp(px, img, 0.5);
+};
+
+const quilt: Painter = (px) => {
+  px.fill(hex(0x1f2022), 0.6);
+  px.each((u, v, i) => {
+    // quilting: diamond stitches, padded bulges between them
+    const a = ((u + v) * 8) % 1, b = ((u - v + 4) * 8) % 1;
+    const d = Math.min(Math.min(a, 1 - a), Math.min(b, 1 - b));
+    px.mul(i, d < 0.04 ? 0.55 : 0.9 + 0.35 * Math.min(1, d * 4));
+    px.r[i] = d < 0.04 ? 0.9 : 0.45;
+  });
+  px.age(0.6, 451);
+};
+
+const insul: Painter = (px) => {
+  px.fill(hex(0x2d5fa0), 0.75);
+  px.each((u, v, i) => px.mul(i, 0.9 + 0.15 * vn(u, v, 96, 461)));
+  const img = canvasLayer(px.n, (g, n) => {
+    g.fillStyle = '#c9ccd0';
+    g.fillRect(0, n * 0.12, n, n * 0.03); // zip
+    g.fillStyle = 'rgba(240,240,236,0.9)';
+    g.font = `800 ${n * 0.08}px ${FONT}`;
+    g.fillText('보온', n * 0.38, n * 0.55);
+  });
+  stamp(px, img);
+  px.age(1, 463);
+};
 
 const rubber: Painter = (px) => {
   px.fill(hex(0x1d1d1e), 0.85);
@@ -804,8 +1049,14 @@ const PAINTERS: Painter[] = [
   concrete, flyers, band, steel, paint, transformer, acFront, sash, glass, gas, meter, emeter, pvc, stainless, frp, render, door,
   // shop awnings in the alleys: maroon, green, grey canvas
   awning(0x6a2443, 0xe9e4da, 6, 351), awning(0x1f5a3a, 0xece8dc, 6, 361), awning(0x6b6e70, 0xdcd9d0, 4, 371), awning(0x5a2a3c, 0x5a2a3c, 0, 381),
-  plastic, crate, foodbin, clothbin(0x3f7a45, 391), clothbin(0x2e5a8c, 395), clothbin(0x8c3a2a, 399), rubber, cone, styro, soil, leaf, pot, mirror,
+  plastic, crate, foodbin,
+  // used-clothing bins: Mapo's blue, Yongsan's navy with gilt, an old grey one with a green roof
+  clothbin(0x3c7fc0, 0x5a5f63, 0x3a7bbb, '#f4f2ea', false, false, 391),
+  clothbin(0x1d2748, 0x1a2038, 0x1f2a4d, '#c9ab5e', true, false, 395),
+  clothbin(0x6b7074, 0x5d615e, 0x3f8f37, '#f0eee6', false, true, 399),
+  rubber, cone, styro, soil, leaf, pot, mirror,
   cctvSign, hydrant, tbox, cable, granite, tile,
+  bagFilm, cardboard, wood, fabric, topbox, quilt, insul,
 ];
 
 /** Milliseconds each layer took to paint (the last bake). */

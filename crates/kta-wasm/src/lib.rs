@@ -80,6 +80,12 @@ impl Game {
         }
     }
 
+    /// Road surface marks of one streaming cell (kta_core::marks): x, y, z, yaw, width, length,
+    /// tile, seed per mark.
+    pub fn marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
+        self.w.marks_cell(cx, cz)
+    }
+
     /// The game has set itself up: walking-surface cells far from the player may be dropped.
     pub fn release_boot(&mut self) {
         self.w.release_boot();
