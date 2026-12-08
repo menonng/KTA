@@ -1009,8 +1009,11 @@ export class Facilities {
   private whiteConcrete() {
     let m = this.mats.get('_white_concrete');
     if (!m) {
-      m = bmMaterial('brushed_concrete', 1, 1, 0xf2f0ea);
-      (m as THREE.MeshStandardMaterial).envMapIntensity = 0.35;
+      // the concrete photo is mid grey: lifted to white paint (linear gain per channel)
+      const w = bmMaterial('brushed_concrete', 1, 1, 0xffffff);
+      w.color.setRGB(4.6, 5.0, 5.6);
+      w.envMapIntensity = 0.95;
+      m = w;
       this.mats.set('_white_concrete', m);
     }
     return m;
