@@ -545,18 +545,24 @@ fn ribbon(rb: &mut RoadBuf, pts: &[P2], left: f32, right: f32, y: f32, kind_attr
 /// (x, z, yaw, width, length each) lower the kerb at their ends.
 pub fn build_roads(m: &MapData, crosswalks: &[f32]) -> (RoadBuf, crate::kerb::Ground) {
     let mut rb = RoadBuf::default();
-    for (i, r) in m.roads.iter().enumerate() {
-        let base = r.kind & !ONEWAY;
-        let oneway = r.kind & ONEWAY != 0;
-        let eps = (i % 16) as f32 * 0.0004;
-        let h = r.width * 0.5;
-        // Hongdae Red Road: 어울마당로 has red anti-slip surfacing along both edges.
-        let red = m.name(r.name) == "어울마당로";
-        let kind_attr = base as f32 + if oneway { 16.0 } else { 0.0 } + if red { 32.0 } else { 0.0 };
-        ribbon(&mut rb, &r.pts, h, -h, road_y(base) + eps, kind_attr, h);
+    for i in 0..m.roads.len() {
+        road_ribbon(&mut rb, m, i);
     }
     let ground = crate::kerb::build(m, crosswalks, &mut rb);
     (rb, ground)
+}
+
+/// The carriageway of road `i` (its map index sets the small height offset against z-fighting).
+pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize) {
+    let r = &m.roads[i];
+    let base = r.kind & !ONEWAY;
+    let oneway = r.kind & ONEWAY != 0;
+    let eps = (i % 16) as f32 * 0.0004;
+    let h = r.width * 0.5;
+    // Hongdae Red Road: 어울마당로 has red anti-slip surfacing along both edges.
+    let red = m.name(r.name) == "어울마당로";
+    let kind_attr = base as f32 + if oneway { 16.0 } else { 0.0 } + if red { 32.0 } else { 0.0 };
+    ribbon(rb, &r.pts, h, -h, road_y(base) + eps, kind_attr, h);
 }
 
 #[cfg(test)]

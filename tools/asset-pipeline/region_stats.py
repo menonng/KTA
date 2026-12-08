@@ -4,8 +4,10 @@ Inputs (not committed, large raw files):
   1. Seoul living population by 행정동, one month (data.seoul.go.kr OA-14991, LOCAL_PEOPLE_DONG_YYYYMM.csv)
   2. Text of "2024 서울특별시 교통량 조사자료.pdf" (data.seoul.go.kr OA-15064), from `pdftotext -layout`
 
-Usage: python3 -I region_stats.py LOCAL_PEOPLE_DONG_202511.csv traffic2024.txt out.json
-(pass - for the traffic text to keep the traffic profile already in out.json)
+Usage: python3 -I region_stats.py LOCAL_PEOPLE_DONG_202511.csv traffic2024.txt out.json [areas.json]
+(pass - for the traffic text to keep the traffic profile already in out.json; areas.json is
+web/src/data/west_areas.json from tools/world/areas.py, whose areas are added as regions: their
+행정동 and, as the core, the 행정동 with the most register rows)
 
 Both datasets are 공공누리 1유형 (attribution); the output keeps only aggregates.
 """
@@ -120,5 +122,17 @@ def main(pop_csv, traffic_txt, out_path):
     print(res['traffic'])
 
 
+def add_areas(path):
+    j = json.load(open(path, encoding='utf-8'))
+    for a in j['areas']:
+        ds = [d for d in j['dongs'] if d['area'] == a['id']]
+        if not ds:
+            continue
+        core = max(ds, key=lambda d: d['stores'])['code']
+        REGIONS[a['id']] = {'name': a['name'], 'gu': a['gu'], 'core': core, 'dongs': {d['code']: d['name'] for d in ds}, 'center': a['origin']}
+
+
 if __name__ == '__main__':
+    if len(sys.argv) > 4:
+        add_areas(sys.argv[4])
     main(*sys.argv[1:4])

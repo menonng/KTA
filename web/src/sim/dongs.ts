@@ -4,6 +4,7 @@
 // street scale, and enough for place names on the HUD and in apps.
 
 import { areaAt, areas } from '../world/areas';
+import west from '../data/west_areas.json';
 
 /** [name, x, z] — centroids from lat/lon (x = Δlon·88 200, z = −Δlat·110 950). */
 export const DONGS: [string, number, number][] = [
@@ -78,6 +79,11 @@ let gu: (dong: string) => string = (dong) => (dong === '연희동' || dong === '
 /** The fire station's district name in this region (마포소방서, 중부소방서). */
 export let fireName = '마포';
 const FIRE: Record<string, string> = { hongdae: '마포', sinchon: '서대문', junggu: '중부' };
+/** 영등포구·용산구·은평구 (tools/world/areas.py): 행정동 centroids of the store register's rows, in
+ * the world frame, and their 구; each 구 has its own fire station (영등포·용산·은평소방서). */
+const WEST: typeof DONGS = west.dongs.map((d) => [d.name, d.x, d.z]);
+const WEST_GU = new Map(west.dongs.map((d) => [d.name, d.gu]));
+for (const a of west.areas) FIRE[a.id] = a.gu.replace('구', '');
 /** The fire station's district name at a place (the one world spans several). */
 export const fireNameAt = (x: number, z: number) => (areas().length > 1 ? FIRE[areaAt(x, z).id] ?? fireName : fireName);
 
@@ -88,9 +94,13 @@ export function setDongRegion(id: string) {
     const tables: Record<string, typeof DONGS> = { hongdae: HONGDAE, sinchon: SINCHON, junggu: JUNGGU };
     const all: typeof DONGS = [];
     for (const a of areas()) for (const [n, x, z] of tables[a.id] ?? []) all.push([n, x + a.x, z + a.z]);
+    // The western 구 come in the world frame already; the old tables keep 후암·남영 (용산구) where
+    // the 중구 square reaches into them.
+    if (areas().some((a) => WEST.length && west.areas.some((w) => w.id === a.id))) for (const d of WEST) if (!all.some((q) => q[0] === d[0])) all.push(d);
     DONGS.splice(0, DONGS.length, ...all);
     gu = (dong) =>
-      /사직|종로/.test(dong) ? '종로구' : /후암|남영/.test(dong) ? '용산구' : /신촌|연희|북아현|충현|천연/.test(dong) ? '서대문구' : /소공|명동|회현|을지로|필동|중림/.test(dong) ? '중구' : '마포구';
+      WEST_GU.get(dong) ??
+      (/사직|종로/.test(dong) ? '종로구' : /후암|남영/.test(dong) ? '용산구' : /신촌|연희|북아현|충현|천연/.test(dong) ? '서대문구' : /소공|명동|회현|을지로|필동|중림/.test(dong) ? '중구' : '마포구');
   } else if (id === 'junggu') {
     DONGS.splice(0, DONGS.length, ...JUNGGU);
     gu = (dong) => (/사직|종로/.test(dong) ? '종로구' : dong === '충현동' ? '서대문구' : /후암|남영/.test(dong) ? '용산구' : '중구');

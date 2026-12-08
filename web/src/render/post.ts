@@ -72,7 +72,6 @@ vec3 viewPos(vec2 uv) {
   vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   return v.xyz / v.w;
 }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   float d0 = texture2D(tDepth, vUv).x;
   if (d0 >= 0.99999) { gl_FragColor = vec4(1.0); return; }
@@ -84,7 +83,11 @@ void main() {
   vec3 dx = abs(pr.z - p.z) < abs(p.z - pl.z) ? pr - p : p - pl;
   vec3 dy = abs(pu.z - p.z) < abs(p.z - pd.z) ? pu - p : p - pd;
   vec3 n = normalize(cross(dx, dy));
-  float a = hash(gl_FragCoord.xy) * 6.2831853;
+  // Kernel rotation from a 4x4 interleaved pattern (16 angles) rather than white noise: the 4x4
+  // blur below then averages every angle exactly once, so no residual noise is left to boil in
+  // screen space while the scene moves under it.
+  vec2 cell4 = mod(floor(gl_FragCoord.xy), 4.0);
+  float a = (dot(cell4, vec2(1.0, 4.0)) * 0.6180339 + 0.25) * 6.2831853;
   vec3 rv = vec3(cos(a), sin(a), 0.0);
   vec3 t = normalize(rv - n * dot(rv, n));
   vec3 b = cross(n, t);
@@ -532,7 +535,7 @@ export class Post {
     // Packed R11G11B10 float colour (4 B/px instead of 8) where renderable:
     // HDR range kept, alpha not needed. Halves bandwidth of every pass.
     const packed = this.renderer.extensions.has('EXT_color_buffer_float');
-    const mk = (sw: number, sh: number, depth: boolean) => {
+    const mk = (sw: number, sh: number, depth: boolean, samples = 0) => {
       const t = new THREE.WebGLRenderTarget(Math.max(1, sw), Math.max(1, sh), {
         type: THREE.HalfFloatType,
         format: packed ? THREE.RGBFormat : THREE.RGBAFormat,
@@ -540,6 +543,7 @@ export class Post {
         stencilBuffer: false,
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
+        samples,
       });
       if (packed) t.texture.internalFormat = 'R11F_G11F_B10F';
       return t;
@@ -548,7 +552,12 @@ export class Post {
     this.scene?.dispose();
     this.down.forEach((t) => t.dispose());
     this.up.forEach((t) => t.dispose());
-    this.scene = mk(w, h, true);
+    // The scene itself is multisampled on the upper tiers (resolved, depth included, before the
+    // passes below read it): one shading sample per pixel but several coverage samples, so the
+    // edges of poles, wires, mullions, railings and distant kerbs stop crawling as the camera
+    // moves, without the blur of a post filter.
+    const samples = Math.min(Q.msaa, this.renderer.capabilities.maxSamples);
+    this.scene = mk(w, h, true, samples);
     this.scene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.ao?.dispose();
     this.aoBlur?.dispose();
@@ -558,7 +567,7 @@ export class Post {
     this.aoBlur = aoT();
     this.down = [4, 8, 16].map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
     this.up = [4, 8].map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
-    this.bytes = w * h * (bpp + 4) + [...this.down, ...this.up].reduce((s, t) => s + t.width * t.height * bpp, 0) + this.ao.width * this.ao.height * 2;
+    this.bytes = w * h * (bpp + 4) * (1 + samples) + [...this.down, ...this.up].reduce((s, t) => s + t.width * t.height * bpp, 0) + this.ao.width * this.ao.height * 2;
     this.compMat.uniforms.uTexel.value.set(1 / w, 1 / h);
   }
 

@@ -268,7 +268,7 @@ function vestLetters() {
 }
 
 function skinnedMaterial(kind: HumanKind): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ map: kind.colour, normalMap: kind.normal, roughness: 1, metalness: 0, alphaTest: 0.45, side: THREE.DoubleSide });
+  const mat = new THREE.MeshStandardMaterial({ map: kind.colour, normalMap: kind.normal, roughness: 1, metalness: 0, alphaTest: 0.45, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide });
   mat.normalScale.set(1, 1);
   mat.defines = { USE_PACKED_NORMALMAP: '' };
   mat.onBeforeCompile = (s) => {

@@ -125,6 +125,9 @@ export class Environment {
   private envRT: THREE.WebGLRenderTarget | null = null;
   private envKey = '';
   private sunDir = new THREE.Vector3();
+  private snapR = new THREE.Vector3();
+  private snapU = new THREE.Vector3();
+  private snapT = new THREE.Vector3();
   private time = 0;
   private lastSet = 0;
 
@@ -327,8 +330,23 @@ export class Environment {
 
   /** Keep the shadow frustum around the player. */
   follow(x: number, z: number) {
-    this.sun.target.position.set(x, 0, z);
-    this.sun.position.set(x + this.sunDir.x * 140, this.sunDir.y * 140, z + this.sunDir.z * 140);
+    // Move the frustum in whole shadow-map texels (in the light's own frame): a frustum sliding
+    // by fractions of a texel resamples every shadow edge each frame, and the edges crawl and
+    // sparkle as the player walks. Snapped, the texel grid stays fixed to the world.
+    const sc = this.sun.shadow.camera;
+    const texel = (sc.right - sc.left) / this.sun.shadow.mapSize.x;
+    const d = this.sunDir;
+    const r = this.snapR.set(d.z, 0, -d.x); // cross(up, d): the shadow camera's right axis
+    const rl = r.length();
+    const t = this.snapT.set(x, 0, z);
+    if (rl > 1e-3) {
+      r.multiplyScalar(1 / rl);
+      const u = this.snapU.crossVectors(d, r); // its up axis
+      const a = t.dot(r), b = t.dot(u);
+      t.addScaledVector(r, Math.round(a / texel) * texel - a).addScaledVector(u, Math.round(b / texel) * texel - b);
+    }
+    this.sun.target.position.copy(t);
+    this.sun.position.set(t.x + d.x * 140, t.y + d.y * 140, t.z + d.z * 140);
     this.sun.target.updateMatrixWorld();
     this.sky.position.set(x, 0, z);
   }

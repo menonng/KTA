@@ -22,7 +22,15 @@ float kN(vec2 p) {
 float kPI(float x, float a, float b) { return floor(x) * (b - a) + clamp(fract(x), a, b) - a; }
 float kPulse(float x, float a, float b, float w) {
   w = max(w, 1e-4);
-  return clamp((kPI(x + 0.5 * w, a, b) - kPI(x - 0.5 * w, a, b)) / w, 0.0, 1.0);
+  float v = clamp((kPI(x + 0.5 * w, a, b) - kPI(x - 0.5 * w, a, b)) / w, 0.0, 1.0);
+  // A one-pixel box still beats against a pattern near the pixel pitch (moire that crawls as the
+  // view moves): from about two pixels per period down, settle on the pattern's mean.
+  return mix(v, clamp(b - a, 0.0, 1.0), smoothstep(0.4, 0.9, w));
+}
+// Box-filtered coverage of the single interval [a, b] by a pixel footprint w centred at x.
+float kBand(float x, float a, float b, float w) {
+  w = max(w, 1e-4);
+  return clamp((min(x + 0.5 * w, b) - max(x - 0.5 * w, a)) / w, 0.0, 1.0);
 }
 `;
 
@@ -331,6 +339,13 @@ else if (fZone > 5.5) { floorH = 3.6; colW = 3.0 + kH1(fSeed * 2.1) * 0.5; }
 vec2 gp = vec2(fU / colW, fV / floorH);
 vec2 gw = fwidth(gp);
 float farF = smoothstep(0.2, 0.6, max(gw.x, gw.y));
+// Rooms behind the glass (furniture, shelves of goods, floor seams, blinds, curtains) are made of
+// parts far smaller than a window; ray-cast once per pixel they shimmer as the view moves long
+// before the window itself gets small. They give way to the room's mean colour (as bright as the
+// room, so lit windows keep their glow) while a window cell shrinks from about 20 to 5 pixels
+// (s = the cell footprint in cells per pixel); farF then blends to the far look as before.
+#define K_ROOM_FADE(s) max(farF, smoothstep(0.05, 0.2, s))
+float fVw = fwidth(fV);
 #if KTA_Q < 2
 farF = 1.0; // retro tiers: windows are painted on (no rooms behind, no reveals)
 #endif
@@ -386,7 +401,8 @@ if (fRoof > 0.5) {
   } else {
     // class: 0 green coat, 1 grey coat, 2 off-white coat, 3 red oxide coat, 4 profiled sheet, 5 dark felt, 6 slab
     float cls;
-    if (fZone > 6.5) cls = rs < 0.5 ? 6.0 : rs < 0.75 ? 1.0 : rs < 0.9 ? 0.0 : 2.0;
+    // Campus: the aerial photographs show the green waterproofing coat on most hall roofs.
+    if (fZone > 6.5) cls = rs < 0.68 ? 0.0 : rs < 0.84 ? 1.0 : rs < 0.94 ? 6.0 : 2.0;
     else if (fZone > 5.5) cls = rs < 0.66 ? 0.0 : rs < 0.88 ? 1.0 : 2.0;
     else if (fZone > 2.5 && fZone < 3.5) cls = rs < 0.62 ? 6.0 : rs < 0.8 ? 5.0 : rs < 0.93 ? 2.0 : 0.0;
     else if (fZone > 3.5 && fZone < 4.5) cls = rs < 0.3 ? 4.0 : rs < 0.62 ? 1.0 : rs < 0.82 ? 0.0 : rs < 0.92 ? 5.0 : 3.0;
@@ -449,11 +465,11 @@ if (fRoof > 0.5) {
   else if (fZone < 4.5) { m0 = 0.1; m1 = 0.16; m2 = 0.4; m3 = 0.56; m4 = 0.72; m5 = 0.95; }
   else if (fZone < 5.5) { m0 = 0.25; m1 = 0.35; m2 = 0.5; m3 = 0.62; m4 = 0.7; m5 = 0.82; }
   // Schools: mostly painted render (cream, white, beige) over the concrete frame, some older
-  // red-brick blocks. The campus (as its photographs show): pale tile and light granite
-  // halls with long window bands, exposed concrete, metal panel and glass on the newer
-  // buildings, a few older brick ones.
+  // red-brick blocks. The campus (as its photographs show): mostly old white and grey painted
+  // concrete halls of 4-10 storeys with ribbon windows under slab sunshades; a few granite-clad
+  // (student union), bare concrete, dark metal-panel extensions and a little brick.
   else if (fZone < 6.5) { m0 = 0.24; m1 = 0.3; m2 = 0.93; m3 = 0.95; m4 = 0.96; m5 = 0.99; }
-  else { m0 = 0.1; m1 = 0.2; m2 = 0.3; m3 = 0.62; m4 = 0.66; m5 = 0.8; }
+  else { m0 = 0.03; m1 = 0.08; m2 = 0.76; m3 = 0.84; m4 = 0.85; m5 = 0.95; }
   // The register's own use overrides the district: apartment slabs are painted concrete,
   // office blocks stone and panel, factories and warehouses bare concrete and metal panel.
   if (fKind == 5.0) { m0 = 0.0; m1 = 0.0; m2 = 0.92; m3 = 0.92; m4 = 0.92; m5 = 1.0; }
@@ -468,6 +484,8 @@ if (fRoof > 0.5) {
     tint = pr < 0.4 ? vec3(1.04, 1.03, 1.0) : pr < 0.6 ? vec3(0.78, 0.9, 1.02) : pr < 0.75 ? vec3(1.0, 0.9, 0.78) : pr < 0.88 ? vec3(0.86, 0.86, 0.86) : vec3(0.9, 1.0, 0.86);
     // School paint: ivory, white, warm beige or a pale grey-green.
     if (fZone > 5.5 && fZone < 6.5) tint = pr < 0.38 ? vec3(1.08, 1.04, 0.93) : pr < 0.62 ? vec3(1.1, 1.1, 1.07) : pr < 0.85 ? vec3(1.05, 0.97, 0.86) : vec3(0.96, 1.02, 0.95);
+    // Campus paint: white, light grey, warm off-white, a darker grey.
+    else if (fZone > 6.5) tint = pr < 0.45 ? vec3(1.12, 1.12, 1.1) : pr < 0.7 ? vec3(0.93, 0.94, 0.95) : pr < 0.9 ? vec3(1.07, 1.04, 0.97) : vec3(0.8, 0.81, 0.82);
   }
   else if (r < m3) {
     layer = 3.0; scale = 1.2;
@@ -476,12 +494,14 @@ if (fRoof > 0.5) {
   }
   else if (r < m4) { layer = 4.0; scale = 1.2; }
   else if (r < m5) { layer = 6.0; scale = 3.0; }
-  else { layer = 7.0; scale = 1.8; tint = vec3(1.05); }
+  else { layer = 7.0; scale = 1.8; tint = fZone > 6.5 ? vec3(0.5, 0.52, 0.55) : vec3(1.05); } // campus: dark grey metal panel
   // Hard-used districts are dirtier, office districts kept clean.
   float fKeep = fZone > 3.5 && fZone < 4.5 ? 1.5 : fZone > 2.5 && fZone < 3.5 ? 0.45 : fZone > 5.5 ? 0.7 : 1.0;
   tint *= 0.92 + 0.14 * kH1(fSeed * 6.1);
   vec2 wuv = vec2(fU, fV) / scale + vec2(kH1(fSeed * 8.3), kH1(fSeed * 9.7));
   vec3 wcol = texture(tWallA, vec3(wuv, layer)).rgb * tint;
+  // Campus paint is a cool white or grey, not the warm render of the housing alleys.
+  if (fZone > 6.5 && layer == 2.0) wcol = mix(wcol, vec3(dot(wcol, vec3(0.3, 0.59, 0.11))) * 1.1, 0.8);
   if (fKind == 5.0) {
     // Apartment block paintwork: pale body, a colour band on the top floors and down one end
     // of each face, the way the repaint schemes of the complexes are laid out.
@@ -554,12 +574,13 @@ if (fRoof > 0.5) {
       float nB = 3.0 + floor(kH1(fSeed * 17.9) * 3.0);
       float shopI = floor(bay / nB);
       vec2 cell = vec2((bay - shopI * nB + fract(mx)) / nB, clamp((fV - 0.35) / 2.35, 0.0, 1.0));
-      vec3 room = vec3(0.7);
+      vec3 room = vec3(0.6, 0.55, 0.5);
       // The shop's trade from its sign, looked up at the middle of the room just inside the glass.
       vec3 rc = vWP + Tw * fUs * ((shopI + 0.5) * nB * mw - fU) - nW0 * 1.0;
       vec2 sg = (rc.xz - uShopRect.xy) / uShopRect.z;
       if (sg.x >= 0.0 && sg.y >= 0.0 && sg.x < uShopRect.w && sg.y < uShopRect.w) kPlan = floor(texelFetch(uShopMap, ivec2(sg), 0).r * 255.0 + 0.5) - 1.0;
-      if (farF < 0.999) room = kRoom(cell, rT, vec3(mw * nB, 2.35, 7.0), shopI + fSeed, 2.0, back);
+      float roomF = K_ROOM_FADE(max(mwid, fVw / 2.35));
+      if (roomF < 0.999) room = mix(kRoom(cell, rT, vec3(mw * nB, 2.35, 7.0), shopI + fSeed, 2.0, back), vec3(0.6, 0.55, 0.5), roomF);
       kPlan = -1.0; // skip the ray-cast where it is faded out
       vec3 lightC = bs < 0.35 ? vec3(1.0, 1.0, 1.02) : bs < 0.7 ? vec3(1.0, 0.86, 0.66) : vec3(1.0, 0.74, 0.55);
       float on = mix(step(0.15, kH1(floor(bay / (3.0 + floor(kH1(fSeed * 17.9) * 3.0))) + fSeed * 0.3)), 0.85, farF);
@@ -597,7 +618,8 @@ if (fRoof > 0.5) {
     }
   } else if (fV >= floorH && (((fKind == 2.0 || fKind == 0.0 || fKind == 6.0) && fH > 9.5 && kH1(fSeed * 11.3) < (fKind == 6.0 ? (fH > 24.0 ? 0.9 : 0.55) : fZone > 2.5 && fZone < 3.5 ? 0.72 : fZone > 1.5 && fZone < 2.5 ? 0.4 : fZone > 3.5 ? 0.06 : 0.18))
       // the campus's tall newer halls
-      || (fZone > 6.5 && fH > 22.0 && kH1(fSeed * 11.3) < 0.4))) {
+      // (few: the photographs show glass on only a handful of halls, the tallest among them)
+      || (fZone > 6.5 && fH > 34.0 && kH1(fSeed * 11.3) < 0.3))) {
     // Glass curtain wall on upper floors (2000s-2010s commercial blocks around
     // Hongdae): tinted panels in an aluminium grid, opaque spandrel band at
     // each slab, office floors lit as a whole at night.
@@ -612,8 +634,9 @@ if (fRoof > 0.5) {
     float pI = floor(floor(cg.x) / 6.0);
     vec2 cell = vec2((floor(cg.x) - pI * 6.0 + fract(cg.x)) / 6.0, clamp((fract(cg.y) - 0.265) / 0.735, 0.0, 1.0));
     float back;
-    vec3 room = vec3(0.5);
-    if (farF < 0.999) room = kRoom(cell, rT, vec3(pw * 6.0, floorH * 0.73, 9.0), pI * 1.3 + floor(cg.y) * 7.1 + fSeed, 1.0, back);
+    vec3 room = vec3(0.58, 0.57, 0.55);
+    float roomF = K_ROOM_FADE(max(cgw.x, cgw.y));
+    if (roomF < 0.999) room = mix(kRoom(cell, rT, vec3(pw * 6.0, floorH * 0.73, 9.0), pI * 1.3 + floor(cg.y) * 7.1 + fSeed, 1.0, back), vec3(0.58, 0.57, 0.55), roomF);
     // By night an office block is mostly dark: a room here and there still lit (each room spans
     // six panes), now and then a whole floor, in warm or cool white.
     float litR = step(0.74, kH2(vec2(floor(cg.y) * 3.1 + pI, fSeed)));
@@ -636,7 +659,9 @@ if (fRoof > 0.5) {
     else if (fZone > 3.5 && fZone < 4.5) { winW *= 0.8; winH *= 0.85; }
     // Classrooms: wide windows filling each bay. Campus: big lecture-room and studio glazing.
     else if (fZone > 5.5 && fZone < 6.5) { winW = 0.86; winH = 0.5; }
-    else if (fZone > 6.5) { winW = 0.6 + kH1(fSeed * 4.3) * 0.3; winH = 0.52 + kH1(fSeed * 5.9) * 0.14; }
+    // Campus painted halls: continuous ribbon windows (bays meet at a thin mullion); brick halls
+    // keep punched openings.
+    else if (fZone > 6.5) { winW = fBrick > 0.5 ? 0.6 + kH1(fSeed * 4.3) * 0.2 : 0.97; winH = 0.44 + kH1(fSeed * 5.9) * 0.1; }
     // Apartments: the glazed balcony runs nearly the width of every bay. Factories: few, small.
     if (fKind == 5.0) { winW = 0.86; winH = 0.56; }
     else if (fKind == 7.0) { winW = 0.34; winH = 0.3; }
@@ -650,13 +675,16 @@ if (fRoof > 0.5) {
     // Wall thickness: the glass sits 12-28 cm back in the opening. Seen at an angle, the ray
     // reaches the glass plane shifted, and where the shift leaves the opening it meets the
     // reveal: the soffit (dark), the sill (lit from above) or a side jamb.
+    float roomF = K_ROOM_FADE(max(gw.x, gw.y));
     float revD = (0.12 + 0.16 * kH1(fSeed * 14.3)) * (1.0 - farF);
     vec2 gpG = gp + rT.xy * (revD / max(rT.z, 0.12)) / vec2(colW, floorH);
+    // (edges of the reveal filtered over the pixel footprint like the opening itself)
+    vec2 c0 = floor(gp);
     float inG = kPulse(gpG.x, 0.5 - winW * 0.5, 0.5 + winW * 0.5, gw.x) * kPulse(gpG.y, 0.3, 0.3 + winH, gw.y)
-              * step(floor(gp.x), gpG.x) * step(gpG.x, floor(gp.x) + 1.0) * step(floor(gp.y), gpG.y) * step(gpG.y, floor(gp.y) + 1.0);
+              * kBand(gpG.x, c0.x, c0.x + 1.0, gw.x) * kBand(gpG.y, c0.y, c0.y + 1.0, gw.y);
     float jamb = cov * (1.0 - inG);
     float fyG = fract(gpG.y);
-    float jShade = fyG > 0.3 + winH ? 0.42 : (fyG < 0.3 ? 0.95 : 0.66);
+    float jShade = mix(mix(0.66, 0.42, kBand(fyG, 0.3 + winH, 2.0, gw.y)), 0.95, kBand(fyG, -1.0, 0.3, gw.y));
     float frameW = (1.0 - farF) * (1.0 - kPulse(gpG.x, 0.5 - winW * 0.44, 0.5 + winW * 0.44, gw.x)
               * kPulse(gpG.y, 0.3 + winH * 0.04, 0.3 + winH * 0.96, gw.y)) * cov * inG;
     float glassA = cov * inG - frameW;
@@ -685,7 +713,7 @@ if (fRoof > 0.5) {
         float box = kPulse(ap.x, -0.4, 0.4, 0.01) * kPulse(ap.y, 0.0, 0.56, 0.01) * (1.0 - farF) * step(0.9, fH - fV);
         if (box > 0.001) {
           float fan = 1.0 - smoothstep(0.19, 0.21, length(ap - vec2(-0.1, 0.28)));
-          float grille = 0.75 + 0.25 * step(0.5, fract(ap.y / 0.035));
+          float grille = 0.75 + 0.25 * kPulse(ap.y / 0.035, 0.5, 1.0, gw.y * floorH / 0.035);
           vec3 ac = mix(vec3(0.46, 0.46, 0.44), vec3(0.1) * grille, fan);
           ac *= 1.0 - 0.3 * kPulse(ap.y, 0.0, 0.03, 0.005);
           fCol = mix(fCol, ac, box);
@@ -705,15 +733,16 @@ if (fRoof > 0.5) {
       vec2 wc = floor(gpG);
       float ws = kH2(wc + fSeed * 0.37);
       float rs = kH2(vec2(roomI, wc.y) + fSeed * 0.37);
-      vec3 room = vec3(0.6);
-      if (farF < 0.999) {
+      vec3 room = vec3(0.6, 0.57, 0.53);
+      if (roomF < 0.999) {
         room = kRoom(cell, rT, vec3(colW * nRoom, floorH, 4.5 + 3.0 * kH1(fSeed * 16.7)), rs * 97.0, 0.0, back);
         // Curtains / blinds on some windows.
         float wy = (cell.y - 0.3) / winH;
         float blinds = step(0.72, kH1(ws * 9.1)) * step(1.0 - kH1(ws * 3.3) * 0.7, wy);
-        room = mix(room, vec3(0.86, 0.84, 0.78) * (0.85 + 0.15 * step(0.5, fract(wy * 18.0))), blinds);
+        room = mix(room, vec3(0.86, 0.84, 0.78) * (0.85 + 0.15 * kPulse(wy * 18.0, 0.5, 1.0, gw.y * 18.0 / winH)), blinds);
         float curtain = step(0.8, kH1(ws * 5.9)) * step(abs(fract(gpG.x) - 0.5), winW * 0.5) * step(winW * 0.22, abs(fract(gpG.x) - 0.5));
         room = mix(room, mix(vec3(0.7, 0.55, 0.45), vec3(0.5, 0.6, 0.7), kH1(ws * 1.3)), curtain);
+        room = mix(room, vec3(0.6, 0.57, 0.53), roomF);
       }
       float lit = step(0.5, rs);
       vec3 lightC = mix(vec3(1.0, 0.78, 0.5), vec3(0.75, 0.86, 1.0), step(0.85, rs));
@@ -740,6 +769,19 @@ if (fRoof > 0.5) {
       fEmis *= 1.0 - mm;
     }
     fCol = mix(fCol, (fZone > 2.5 && fZone < 3.5) ? vec3(0.2, 0.21, 0.22) : vec3(0.78, 0.79, 0.8), frameW);
+    if (fZone > 6.5 && fBrick < 0.5) {
+      // Campus halls: a projecting concrete slab sunshade over every window band. Its lit
+      // edge runs along the wall over the glass, its shadow falls across the top of the glass.
+      float fy = fract(gp.y);
+      float top = 0.3 + winH;
+      float lip = kPulse(fy, top, top + 0.07, gw.y) * step(0.9, fH - fV);
+      float lipSh = kPulse(fy, top + 0.07, top + 0.1, gw.y) * step(0.9, fH - fV) * (1.0 - farF);
+      float shade = kPulse(fy, 0.3 + winH * 0.6, top, gw.y) * cov;
+      fCol = mix(fCol, vec3(0.84, 0.84, 0.82) * (0.92 + 0.12 * kN(vec2(fU * 0.8, fV * 2.0) + fSeed)), lip);
+      fCol *= (1.0 - 0.3 * lipSh) * (1.0 - 0.35 * shade);
+      fEmis *= 1.0 - 0.45 * shade;
+      fNt = normalize(mix(fNt, vec3(0.0, 0.85, 0.53), lip * (1.0 - farF)));
+    }
   }
   if (fH - fV < 0.32) fCol *= 0.82;
   fCol *= 1.0 - 0.18 * uWet;
@@ -776,6 +818,13 @@ rZ -= 32.0 * rRed;
 float rOne = step(15.5, rZ);
 float rK = mod(rZ, 16.0);
 float rHw = vRoad.w;
+// Pixel footprint in road metres (along, across), taken here outside every branch. Joints, kerb
+// speckle, block colours and painted lines below are box-filtered by it, or fade to their mean
+// once smaller than a pixel: unfiltered they turn to crawling noise as the camera moves.
+// (gradient length per axis: fwidth's |dx| + |dy| overstates it by up to 1.4x and would wash
+// out dashes that are still resolved)
+vec2 rpW = vec2(length(vec2(dFdx(rA), dFdy(rA))), length(vec2(dFdx(rX), dFdy(rX))));
+float rpF = max(rpW.x, rpW.y);
 float gl = 0.0;
 vec2 guv = vec2(rA, rX) / 4.0;
 if (rK > 5.5 && rK < 6.5) { gl = 2.0; guv = vec2(rA, rX) / 2.0; }
@@ -789,35 +838,45 @@ if (rK > 8.5 && rK < 9.5) {
   // kerb, sand joints, a few newer replacement blocks; 200 mm granite kerb top.
   guv = rp;
   vec2 bp = rp / 0.3;
+  vec2 bw = rpW / 0.3;
   vec2 bi = floor(bp);
   vec2 bf = fract(bp) - 0.5;
   vec2 ed = 0.5 - abs(bf);
   float e = min(ed.x, ed.y);
-  float h1 = kH2(bi + 17.0);
+  // Per-block tone only while a block covers a few pixels (else it is noise per pixel).
+  float bF = 1.0 - smoothstep(0.25, 0.8, max(bw.x, bw.y));
+  float h1 = mix(0.5, kH2(bi + 17.0), bF);
   float h2 = kH2(bi * 1.37 + 5.0);
   vec3 blk = vec3(0.44, 0.43, 0.41) * (0.9 + 0.15 * h1);
-  if (h2 < 0.05) blk *= vec3(0.8, 0.82, 0.86);
-  else if (h2 > 0.975) blk *= vec3(1.07, 1.05, 1.0);
-  float gr = rNear ? kN(rp * 23.0) * 0.6 + kN(rp * 61.0) * 0.4 : 0.5;
+  if (h2 < 0.05) blk *= mix(vec3(1.0), vec3(0.8, 0.82, 0.86), bF);
+  else if (h2 > 0.975) blk *= mix(vec3(1.0), vec3(1.07, 1.05, 1.0), bF);
+  float gr = rNear ? mix(0.5, kN(rp * 23.0), 1.0 - smoothstep(0.012, 0.03, rpF)) * 0.6 + mix(0.5, kN(rp * 61.0), 1.0 - smoothstep(0.004, 0.012, rpF)) * 0.4 : 0.5;
   blk *= 0.9 + 0.16 * gr;
   blk *= (0.86 + 0.18 * kN(rp * 0.09 + 2.0)) * (0.95 + 0.08 * kN(rp * 0.7 + 8.0));
-  float joint = 1.0 - smoothstep(0.01, 0.028, e);
+  // Sand joints on the block edges: box-filtered, with the authored 18 mm softness up close.
+  vec2 jw = max(bw, vec2(0.018));
+  float joint = max(kPulse(bp.x + 0.019, 0.0, 0.038, jw.x), kPulse(bp.y + 0.019, 0.0, 0.038, jw.y));
   rc = mix(blk, blk * vec3(0.42, 0.41, 0.4), joint);
+  // Bevelled arrises: a normal that flips within a pixel only sparkles, so it fades out
+  // before the bevel shrinks below a pixel.
   vec2 edir = ed.x < ed.y ? vec2(sign(bf.x), 0.0) : vec2(0.0, sign(bf.y));
-  gNt = normalize(vec3(edir * (1.0 - smoothstep(0.0, 0.045, e)) * 0.7, 1.0));
+  gNt = normalize(vec3(edir * (1.0 - smoothstep(0.0, 0.045, e)) * 0.7 * (1.0 - smoothstep(0.02, 0.07, max(bw.x, bw.y))), 1.0));
   if (rX < 0.2) {
     // Granite kerb top (화강석 경계석), 1 m stones.
+    // Granite speckle (4 mm grains): their mean once a grain is under a pixel.
     float sp = kH2(floor(rp * 260.0) + 3.0);
+    float spF = 1.0 - smoothstep(0.3, 1.0, rpF * 260.0);
     vec3 gran = vec3(0.6, 0.6, 0.59) * (0.9 + 0.12 * kN(rp * 3.0));
-    gran = mix(gran, vec3(0.3), step(0.86, sp) * 0.8);
-    gran = mix(gran, vec3(0.82), step(sp, 0.08) * 0.6);
-    float kj = 1.0 - smoothstep(0.0, 0.012, min(fract(rA), 1.0 - fract(rA)));
+    gran = mix(gran, vec3(0.3), mix(0.112, step(0.86, sp) * 0.8, spF));
+    gran = mix(gran, vec3(0.82), mix(0.048, step(sp, 0.08) * 0.6, spF));
+    float kj = kPulse(rA + 0.006, 0.0, 0.012, max(rpW.x, 0.012));
     rc = mix(gran, gran * 0.5, max(kj, 1.0 - smoothstep(0.185, 0.2, 0.2 - rX + 0.185)));
-    gNt = normalize(vec3(0.0, (1.0 - smoothstep(0.0, 0.025, rX)) * -0.8, 1.0));
+    gNt = normalize(vec3(0.0, (1.0 - smoothstep(0.0, 0.025, rX)) * -0.8 * (1.0 - smoothstep(0.01, 0.04, rpW.y)), 1.0));
   }
   rc *= mix(0.82, 1.0, smoothstep(0.0, 0.5, rHw - rX));
   if (rNear) {
     vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
+    lit.a *= 1.0 - smoothstep(0.006, 0.02, rpF);
     rc = mix(rc, lit.rgb, lit.a);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
   }
@@ -825,10 +884,11 @@ if (rK > 8.5 && rK < 9.5) {
   // Kerb face: sawn granite, joints every metre, road grime at the foot.
   guv = vec2(rA, rX);
   float sp = kH2(floor(vec2(rA, rX) * 260.0) + 9.0);
+  float spF = 1.0 - smoothstep(0.3, 1.0, rpF * 260.0);
   vec3 gran = vec3(0.56, 0.56, 0.55) * (0.88 + 0.14 * kN(vec2(rA * 3.0, rX * 9.0)));
-  gran = mix(gran, vec3(0.28), step(0.86, sp) * 0.8);
-  gran = mix(gran, vec3(0.8), step(sp, 0.08) * 0.6);
-  float kj = 1.0 - smoothstep(0.0, 0.01, min(fract(rA), 1.0 - fract(rA)));
+  gran = mix(gran, vec3(0.28), mix(0.112, step(0.86, sp) * 0.8, spF));
+  gran = mix(gran, vec3(0.8), mix(0.048, step(sp, 0.08) * 0.6, spF));
+  float kj = kPulse(rA + 0.005, 0.0, 0.01, max(rpW.x, 0.01));
   rc = mix(gran, gran * 0.45, kj) * mix(0.55, 1.0, smoothstep(0.06, 0.13, rX));
 } else if (rK > 11.5 && rK < 12.5) {
   // Back edge of a raised pavement.
@@ -866,7 +926,7 @@ if (rK > 8.5 && rK < 9.5) {
     vec2 lo = vec2(1.0 + 5.0 * kH2(pc + 2.0), 0.3 + 0.8 * kH2(pc + 3.0));
     vec2 hi = lo + vec2(2.0 + 5.0 * kH2(pc + 4.0), 0.8 + 1.4 * kH2(pc + 5.0));
     vec2 dq = min(pf - lo, hi - pf);
-    float inside = step(0.0, min(dq.x, dq.y));
+    float inside = kBand(pf.x, lo.x, hi.x, rpW.x) * kBand(pf.y, lo.y, hi.y, rpW.y);
     float seam = inside * smoothstep(0.05, 0.0, min(dq.x, dq.y));
     rc = mix(rc, rc * vec3(0.7, 0.72, 0.76), inside * 0.9);
     rc *= 1.0 - 0.45 * seam;
@@ -884,6 +944,7 @@ if (rK > 8.5 && rK < 9.5) {
   rc *= (0.86 + 0.2 * kN(rp * 0.07 + 2.0)) * (0.93 + 0.12 * kN(rp * 0.6 + 8.0));
   if (rNear) {
     vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
+    lit.a *= 1.0 - smoothstep(0.006, 0.02, rpF);
     rc = mix(rc, lit.rgb, lit.a);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
   }
@@ -899,23 +960,22 @@ if (rK < 3.5 || (rK > 7.5 && rK < 8.5)) {
   float ax = abs(rX);
   float edge = rHw - ax;
   if (rOne < 0.5) {
-    if (rK < 2.5 && ax > 0.08 && ax < 0.26) rc = mix(rc, yel, wear);
-    if (rK >= 2.5 && ax < 0.08 && fract(rA / 8.0) < 0.5) rc = mix(rc, yel, wear);
+    // Painted lines as box-filtered coverage (far down a road a dash is under a pixel tall).
+    if (rK < 2.5) rc = mix(rc, yel, wear * kBand(ax, 0.08, 0.26, rpW.y));
+    else rc = mix(rc, yel, wear * kBand(ax, -1.0, 0.08, rpW.y) * kPulse(rA / 8.0, 0.0, 0.5, rpW.x / 8.0));
     float lane = ax / 3.25;
-    float lf = min(fract(lane), 1.0 - fract(lane));
-    if (rK < 2.5 && ax > 1.2 && edge > 1.0 && lf < 0.035 && fract(rA / 9.0) < 0.5) rc = mix(rc, wht, wear);
+    if (rK < 2.5 && ax > 1.2 && edge > 1.0) rc = mix(rc, wht, wear * kPulse(lane + 0.035, 0.0, 0.07, rpW.y / 3.25) * kPulse(rA / 9.0, 0.0, 0.5, rpW.x / 9.0));
   } else {
     float fromL = rX + rHw;
     float lane = fromL / 3.25;
-    float lf = min(fract(lane), 1.0 - fract(lane));
-    if (fromL > 1.0 && edge > 1.0 && lf < 0.035 && fract(rA / 9.0) < 0.5) rc = mix(rc, wht, wear);
-    if (rHw - rX > 0.15 && rHw - rX < 0.3) rc = mix(rc, yel, wear);
+    if (fromL > 1.0 && edge > 1.0) rc = mix(rc, wht, wear * kPulse(lane + 0.035, 0.0, 0.07, rpW.y / 3.25) * kPulse(rA / 9.0, 0.0, 0.5, rpW.x / 9.0));
+    rc = mix(rc, yel, wear * kBand(rHw - rX, 0.15, 0.3, rpW.y));
   }
-  if (edge > 0.3 && edge < 0.45) rc = mix(rc, wht, wear);
+  rc = mix(rc, wht, wear * kBand(edge, 0.3, 0.45, rpW.y));
 } else if (rK > 9.5 && rK < 10.5) {
   // Bus-only lane edges: blue solid lines (노면표시 504, 청색).
   float edge = rHw - abs(rX);
-  if (edge > 0.2 && edge < 0.4) rc = mix(rc, vec3(0.1, 0.26, 0.6), wear);
+  rc = mix(rc, vec3(0.1, 0.26, 0.6), wear * kBand(edge, 0.2, 0.4, rpW.y));
   // '버스전용' painted in each lane every 50 m, letters stretched along the lane (노면표시 534),
   // reading for the lane's own traffic (right-hand: +rA traffic in the rX < 0 lane).
   float along = mod(rA, 50.0);
@@ -998,8 +1058,8 @@ export interface WorldStats {
   buildingTris: number;
   roadTris: number;
   gpuBytes: number;
-  /** Night light-spill layer; hidden in daylight to skip the pass. */
-  spill: THREE.Mesh | null;
+  /** Night light-spill layer (a group of streamed cells); hidden in daylight to skip the pass. */
+  spill: THREE.Object3D | null;
   /** Building chunks around the camera (meshed and dropped as it moves). */
   stream: ChunkStream;
 }
@@ -1174,11 +1234,13 @@ export function createGroundMaterial(tex: TextureSet) {
   m.onBeforeCompile = groundShader(
     tex,
     `vec2 guv = vGP.xz / 2.0;
+     vec2 gpW = fwidth(vGP.xz);
      vec3 gNt = texture(tGroundN, vec3(guv, 1.0)).xyz * 2.0 - 1.0;
      vec3 gc = texture(tGroundA, vec3(guv, 1.0)).rgb * 0.85;
      gc *= (0.86 + 0.2 * kN(vGP.xz * 0.07 + 2.0)) * (0.93 + 0.12 * kN(vGP.xz * 0.6 + 8.0));
      if (distance(vGP, cameraPosition) < 40.0) {
        vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
+       lit.a *= 1.0 - smoothstep(0.006, 0.02, max(gpW.x, gpW.y));
        gc = mix(gc, lit.rgb, lit.a);
        gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
      }
@@ -1232,6 +1294,8 @@ export class ChunkStream {
   private readonly bytes: Float64Array;
   near = 520;
   far = 1700;
+  /** The ground-level layers stream along with the buildings (same centre, own radii). */
+  ground: GroundStream | null = null;
   constructor(private game: Game, private memory: WebAssembly.Memory, private scene: THREE.Scene, private mat: THREE.Material, private stats: WorldStats) {
     this.n = game.chunk_count();
     this.bounds = new Float32Array(this.n * 4);
@@ -1283,6 +1347,12 @@ export class ChunkStream {
   }
   /** Bring the ring around (x, z) up to date: at most `budget` chunks are meshed per call. */
   update(x: number, z: number, budget = 3) {
+    if (this.ground) {
+      this.ground.far = this.far;
+      this.ground.near = Math.min(this.near + 130, this.far);
+      // A road cell costs about as much as a few building chunks: one a frame while streaming.
+      this.ground.update(x, z, budget === Infinity ? Infinity : 1);
+    }
     const b = this.bounds, todo: [number, number, number][] = [];
     for (let i = 0; i < this.n; i++) {
       const d = Math.hypot(b[i * 4] - x, b[i * 4 + 2] - z) - b[i * 4 + 3];
@@ -1308,6 +1378,212 @@ export class ChunkStream {
   }
 }
 
+/** Contact shadow strips along walls (cheap baked AO). */
+function createSkirtMaterial() {
+  return new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <fog_pars_vertex>
+      attribute float aA;
+      varying float vA;
+      void main() {
+        vA = aA;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <fog_pars_fragment>
+      varying float vA;
+      void main() {
+        float a = vA * vA * 0.6;
+        #ifdef USE_FOG
+          a *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
+        #endif
+        gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+      }`,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
+    fog: true,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+/**
+ * Night light spill from shop fronts: multiply-add blending (dst * (1 + k)) brightens the
+ * pavement in proportion to its own albedo, like real light.
+ */
+function createSpillMaterial(night: { value: number }) {
+  return new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+      attribute float aA;
+      varying float vA;
+      varying vec3 vP;
+      void main() {
+        vA = aA;
+        vP = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uNight;
+      varying float vA;
+      varying vec3 vP;
+      float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      void main() {
+        // Pools in front of individual shop bays rather than an even band.
+        float bay = h(floor(vP.xz / 3.2));
+        float k = vA * vA * uNight * (1.6 + 2.4 * bay);
+        gl_FragColor = vec4(k * vec3(1.0, 0.82, 0.62), 1.0);
+      }`,
+    uniforms: { uNight: night },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.DstColorFactor,
+    blendDst: THREE.OneFactor,
+  });
+}
+
+/** One streamed layer of a ground cell: 0 roads and pavements, 1 contact shadows, 2 night spill. */
+type GroundLayer = 0 | 1 | 2;
+
+/**
+ * The ground-level layers follow the camera in square cells (kta_core::stream::CELL, 512 m):
+ * carriageways and pavements out to the building ring's far edge, contact shadows and night
+ * light spill to `near` (they are faint, a few metres wide, and lost in the haze beyond). The
+ * core builds a cell on demand from the map data around it (and caches the cell's walking
+ * surface for ground_y); the mesh is dropped again once the camera is far away, so GPU memory
+ * and draw calls follow the view radius, not the map's extent (plan 3.4.4).
+ */
+export class GroundStream {
+  readonly size: number;
+  private readonly cells: Int32Array;
+  private readonly meshes: (THREE.Mesh | null)[][];
+  private readonly bytes: Float64Array[];
+  readonly spillGroup = new THREE.Group();
+  /** Roads out to `far` (m from the cell's nearest point), shadows and spill out to `near`. */
+  far = 1700;
+  near = 650;
+  built = 0;
+  dropped = 0;
+  constructor(private game: Game, private memory: WebAssembly.Memory, private scene: THREE.Scene, private roadMat: THREE.Material, private skirtMat: THREE.Material, private spillMat: THREE.Material, private stats: WorldStats) {
+    this.size = game.ground_cell_size();
+    this.cells = game.ground_cells();
+    const n = this.cells.length / 2;
+    this.meshes = [new Array(n).fill(null), new Array(n).fill(null), new Array(n).fill(null)];
+    this.bytes = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
+    this.spillGroup.matrixAutoUpdate = false;
+    scene.add(this.spillGroup);
+  }
+  /** Centre and radius of every cell (the filler city and the ground plane keep to them). */
+  extents(): [number, number, number][] {
+    const out: [number, number, number][] = [];
+    const h = this.size / 2;
+    for (let i = 0; i < this.cells.length; i += 2) out.push([this.cells[i] * this.size + h, this.cells[i + 1] * this.size + h, h * Math.SQRT2]);
+    return out;
+  }
+  /** Meshes held now (all layers). */
+  get loaded() {
+    let n = 0;
+    for (const l of this.meshes) for (const m of l) if (m && m.visible) n++;
+    return n;
+  }
+  get cellCount() {
+    return this.cells.length / 2;
+  }
+  private drop(layer: GroundLayer, i: number) {
+    const m = this.meshes[layer][i];
+    if (!m) return;
+    m.removeFromParent();
+    m.geometry.dispose();
+    this.meshes[layer][i] = null;
+    this.stats.gpuBytes -= this.bytes[layer][i];
+    if (layer === 0) this.stats.roadTris -= m.userData.tris as number;
+    this.dropped++;
+  }
+  private build(layer: GroundLayer, i: number) {
+    const cx = this.cells[i * 2], cz = this.cells[i * 2 + 1];
+    const g = new THREE.BufferGeometry();
+    let bytes = 0;
+    let tris = 0;
+    if (layer === 0) {
+      const r = this.game.road_cell(cx, cz);
+      if (!r[5]) return this.empty(layer, i);
+      const buf = this.memory.buffer;
+      const pos = new Float32Array(buf, r[0], r[1]).slice();
+      const att = new Float32Array(buf, r[2], r[3]).slice();
+      const nrm = new Int8Array(buf, r[6], r[7]).slice();
+      const idx32 = new Uint32Array(buf, r[4], r[5]);
+      const idx = pos.length / 3 < 65536 ? Uint16Array.from(idx32) : idx32.slice();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3).onUpload(disposeArray));
+      g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true).onUpload(disposeArray));
+      g.setAttribute('aRoad', new THREE.BufferAttribute(att, 4).onUpload(disposeArray));
+      g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
+      bytes = pos.byteLength + att.byteLength + nrm.byteLength + idx.byteLength;
+      tris = idx.length / 3;
+    } else {
+      const d = this.game.strip_cell(cx, cz, layer === 2);
+      if (!d[5]) return this.empty(layer, i);
+      const buf = this.memory.buffer;
+      const pos = new Float32Array(buf, d[0], d[1]).slice();
+      const a = new Uint8Array(buf, d[2], d[3]).slice();
+      const idx32 = new Uint32Array(buf, d[4], d[5]);
+      const idx = pos.length / 3 < 65536 ? Uint16Array.from(idx32) : idx32.slice();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3).onUpload(disposeArray));
+      g.setAttribute('aA', new THREE.BufferAttribute(a, 1, true).onUpload(disposeArray));
+      g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
+      bytes = pos.byteLength + a.byteLength + idx.byteLength;
+    }
+    // Bounds known from the cell: no pass over the vertices (they are freed after upload).
+    const s = this.size, x0 = cx * s, z0 = cz * s;
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(x0 - 40, -1, z0 - 40), new THREE.Vector3(x0 + s + 40, 2, z0 + s + 40));
+    g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+    const mesh = new THREE.Mesh(g, layer === 0 ? this.roadMat : layer === 1 ? this.skirtMat : this.spillMat);
+    mesh.matrixAutoUpdate = false;
+    if (layer === 0) mesh.receiveShadow = true;
+    else mesh.renderOrder = layer;
+    mesh.userData = { tris };
+    (layer === 2 ? this.spillGroup : this.scene).add(mesh);
+    this.meshes[layer][i] = mesh;
+    this.bytes[layer][i] = bytes;
+    this.stats.gpuBytes += bytes;
+    this.stats.roadTris += tris;
+    this.built++;
+  }
+  /** A cell with nothing in this layer: remembered as built (an empty placeholder). */
+  private empty(layer: GroundLayer, i: number) {
+    const m = new THREE.Mesh();
+    m.visible = false;
+    m.userData = { tris: 0 };
+    this.meshes[layer][i] = m;
+    this.bytes[layer][i] = 0;
+  }
+  /** Bring the cells around (x, z) up to date: at most `budget` cells are built per call. */
+  update(x: number, z: number, budget = 1) {
+    const s = this.size, todo: [number, GroundLayer, number][] = [];
+    for (let i = 0; i < this.cells.length / 2; i++) {
+      const x0 = this.cells[i * 2] * s, z0 = this.cells[i * 2 + 1] * s;
+      const d = Math.hypot(Math.max(x0 - x, x - x0 - s, 0), Math.max(z0 - z, z - z0 - s, 0));
+      for (const layer of [0, 1, 2] as GroundLayer[]) {
+        const r = layer === 0 ? this.far : this.near;
+        const has = !!this.meshes[layer][i];
+        // Hysteresis: a cell stays a little past the radius it came in at.
+        if (!has && d < r) todo.push([d, layer, i]);
+        else if (has && d > r * 1.15 + 60) this.drop(layer, i);
+      }
+    }
+    if (!todo.length) return 0;
+    todo.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    // A full update (start, teleport) builds only what is close; the far ring follows a cell a
+    // frame, so the first frame does not wait for every road out to the haze.
+    const k = budget === Infinity ? todo.filter((t) => t[0] < this.near).length : Math.min(budget, todo.length);
+    for (let j = 0; j < k; j++) this.build(todo[j][1], todo[j][2]);
+    return todo.length - k;
+  }
+}
+
 export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.Scene, night: { value: number }, tex: TextureSet, sky: SkyUniforms): WorldStats {
   const stats: WorldStats = { chunks: 0, buildings: 0, buildingTris: 0, roadTris: 0, gpuBytes: 0, spill: null, stream: null as unknown as ChunkStream };
   const bmat = createBuildingMaterial(night, tex, sky);
@@ -1321,122 +1597,12 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
     used.push([b[0], b[2], b[3]]);
   }
 
-  // Roads + sidewalks (one mesh).
-  const r = game.roads_desc();
-  const buf = memory.buffer;
-  const rg = new THREE.BufferGeometry();
-  const rpos = new Float32Array(buf, r[0], r[1]).slice();
-  const ratt = new Float32Array(buf, r[2], r[3]).slice();
-  const ridx = new Uint32Array(buf, r[4], r[5]).slice();
-  for (let i = 0; i < rpos.length; i += 3 * 16) used.push([rpos[i], rpos[i + 2], 0]);
-  rg.setAttribute('position', new THREE.BufferAttribute(rpos, 3));
-  const up = new Int8Array(buf, r[6], r[7]).slice();
-  rg.setAttribute('normal', new THREE.BufferAttribute(up, 3, true).onUpload(disposeArray));
-  rg.setAttribute('aRoad', new THREE.BufferAttribute(ratt, 4).onUpload(disposeArray));
-  rg.setIndex(new THREE.BufferAttribute(ridx, 1).onUpload(disposeArray));
-  rg.computeBoundingSphere();
-  (rg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
-  const roads = new THREE.Mesh(rg, createRoadMaterial(tex));
-  roads.receiveShadow = true;
-  roads.matrixAutoUpdate = false;
-  scene.add(roads);
-  stats.roadTris = ridx.length / 3;
-  stats.gpuBytes += rpos.byteLength + ratt.byteLength + ridx.byteLength + up.byteLength;
-
-  // Ground contact shadows along walls (cheap baked AO).
-  const sk = game.skirt_desc();
-  const sb = memory.buffer;
-  const sg = new THREE.BufferGeometry();
-  const spos = new Float32Array(sb, sk[0], sk[1]).slice();
-  sg.setAttribute('position', new THREE.BufferAttribute(spos, 3));
-  sg.setAttribute('aA', new THREE.BufferAttribute(new Uint8Array(sb, sk[2], sk[3]).slice(), 1, true).onUpload(disposeArray));
-  sg.setIndex(new THREE.BufferAttribute(new Uint32Array(sb, sk[4], sk[5]).slice(), 1).onUpload(disposeArray));
-  sg.computeBoundingSphere();
-  (sg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
-  const skirt = new THREE.Mesh(
-    sg,
-    new THREE.ShaderMaterial({
-      vertexShader: /* glsl */ `
-        #include <common>
-        #include <fog_pars_vertex>
-        attribute float aA;
-        varying float vA;
-        void main() {
-          vA = aA;
-          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mvPosition;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: /* glsl */ `
-        #include <common>
-        #include <fog_pars_fragment>
-        varying float vA;
-        void main() {
-          float a = vA * vA * 0.6;
-          #ifdef USE_FOG
-            a *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
-          #endif
-          gl_FragColor = vec4(0.0, 0.0, 0.0, a);
-        }`,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
-      fog: true,
-      transparent: true,
-      depthWrite: false,
-    }),
-  );
-  skirt.renderOrder = 1;
-  skirt.matrixAutoUpdate = false;
-  scene.add(skirt);
-  stats.gpuBytes += spos.byteLength + sk[3] + sk[5] * 4;
-
-  // Night light spill from shop fronts: multiply-add blending (dst * (1 + k))
-  // brightens the pavement in proportion to its own albedo, like real light.
-  const sp = game.spill_desc();
-  const pg = new THREE.BufferGeometry();
-  const ppos = new Float32Array(sb, sp[0], sp[1]).slice();
-  pg.setAttribute('position', new THREE.BufferAttribute(ppos, 3));
-  pg.setAttribute('aA', new THREE.BufferAttribute(new Uint8Array(sb, sp[2], sp[3]).slice(), 1, true).onUpload(disposeArray));
-  pg.setIndex(new THREE.BufferAttribute(new Uint32Array(sb, sp[4], sp[5]).slice(), 1).onUpload(disposeArray));
-  pg.computeBoundingSphere();
-  (pg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
-  const spill = new THREE.Mesh(
-    pg,
-    new THREE.ShaderMaterial({
-      vertexShader: /* glsl */ `
-        attribute float aA;
-        varying float vA;
-        varying vec3 vP;
-        void main() {
-          vA = aA;
-          vP = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform float uNight;
-        varying float vA;
-        varying vec3 vP;
-        float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-        void main() {
-          // Pools in front of individual shop bays rather than an even band.
-          float bay = h(floor(vP.xz / 3.2));
-          float k = vA * vA * uNight * (1.6 + 2.4 * bay);
-          gl_FragColor = vec4(k * vec3(1.0, 0.82, 0.62), 1.0);
-        }`,
-      uniforms: { uNight: night },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.CustomBlending,
-      blendEquation: THREE.AddEquation,
-      blendSrc: THREE.DstColorFactor,
-      blendDst: THREE.OneFactor,
-    }),
-  );
-  spill.renderOrder = 2;
-  spill.matrixAutoUpdate = false;
-  spill.frustumCulled = true;
-  scene.add(spill);
-  stats.gpuBytes += ppos.byteLength + sp[3] + sp[5] * 4;
-  stats.spill = spill;
+  // Roads and pavements, wall contact shadows and night light spill: streamed per ground cell
+  // (GroundStream) around the camera, like the building chunks.
+  const ground0 = new GroundStream(game, memory, scene, createRoadMaterial(tex), createSkirtMaterial(), createSpillMaterial(night), stats);
+  stream.ground = ground0;
+  stats.spill = ground0.spillGroup;
+  for (const [x, z, r] of ground0.extents()) used.push([x, z, r]);
 
   game.free_meshes();
 

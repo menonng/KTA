@@ -11,7 +11,7 @@ fn main() {
     for j in 0..n {
         for i in 0..n {
             let p = [x - h + (i as f32 + 0.5) / n as f32 * 2.0 * h, z - h + (j as f32 + 0.5) / n as f32 * 2.0 * h];
-            let g = w.ground.height(p);
+            let g = w.ground_height(p);
             img[j * n + i] = if g > 0.14 { 230 } else if g > 0.01 { 150 } else { 40 };
         }
     }

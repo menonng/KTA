@@ -115,7 +115,19 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   wg.computeBoundingSphere();
   (wg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
   (wg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
-  const wires = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x1b1d20 }));
+  // GL lines are one pixel wide at any distance: a 2-3 cm cable far off would be a solid line that
+  // breaks up and crawls as it slides between pixel rows. Its opacity follows the pixel coverage a
+  // cable that thick really has (about 1000 px tall view assumed), never below a faint trace.
+  const wireMat = new THREE.LineBasicMaterial({ color: 0x1b1d20, transparent: true });
+  wireMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vCover;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvCover = clamp(0.025 * projectionMatrix[1][1] * 500.0 / max(-mvPosition.z, 0.1), 0.2, 1.0);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vCover;')
+      .replace('#include <opaque_fragment>', 'diffuseColor.a *= vCover;\n#include <opaque_fragment>');
+  };
+  const wires = new THREE.LineSegments(wg, wireMat);
   wires.matrixAutoUpdate = false;
   scene.add(wires);
 

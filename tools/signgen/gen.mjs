@@ -64,7 +64,13 @@ const S = res.size;
 // for the others. Only this region's old pages are cleared.
 const prefix = name === 'hongdae' ? 'signs_' : `signs_${name}_`;
 const mine = new RegExp(`^${prefix}\\d+\\.ktx2$`);
-for (const f of readdirSync(join(pubDir, 'textures'))) if (mine.test(f)) rmSync(join(pubDir, 'textures', f));
+// SIGNGEN_RESUME=1: an encode that was cut off goes on where it stopped (the render is
+// deterministic, so the pages already encoded are still right).
+const resume = !!process.env.SIGNGEN_RESUME;
+if (!resume) for (const f of readdirSync(join(pubDir, 'textures'))) if (mine.test(f)) rmSync(join(pubDir, 'textures', f));
+// The atlas description first: it holds the whole render, the pages only its pixels.
+mkdirSync(join(pubDir, 'data'), { recursive: true });
+writeFileSync(join(pubDir, 'data', `${name}.signs.json`), JSON.stringify({ attribution: req.attribution, pages: nPages, size: S, prefix, groups: res.groups, signs: res.meta }));
 // The raw pages stay in work/ (debug previews, not shipped).
 const raws = Array.from({ length: nPages }, (_, i) => i);
 
@@ -76,6 +82,7 @@ if (process.env.PREVIEW) {
 // merges them into one texture array, and per-page files allow streaming).
 mkdirSync(join(pubDir, 'textures'), { recursive: true });
 const jobs = raws.map((_, i) => () => new Promise((resolve, reject) => {
+  if (resume && existsSync(join(pubDir, 'textures', `${prefix}${i}.ktx2`))) return resolve();
   const p = spawn(process.execPath, [join(here, 'enc_page.mjs'), join(prevDir, `page${i}.rgba`), String(S), join(pubDir, 'textures', `${prefix}${i}.ktx2`)], { stdio: ['ignore', 'ignore', 'inherit'] });
   p.on('exit', (c) => (c === 0 ? resolve() : reject(new Error('page ' + i + ' failed'))));
 }));
@@ -85,6 +92,4 @@ await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, async () => {
 let total = 0;
 raws.forEach((_, i) => (total += statSync(join(pubDir, 'textures', `${prefix}${i}.ktx2`)).size));
 console.log(`encoded ${raws.length} pages, ${(total / 1048576).toFixed(2)} MB in ${((Date.now() - t1) / 1000).toFixed(0)} s`);
-mkdirSync(join(pubDir, 'data'), { recursive: true });
-writeFileSync(join(pubDir, 'data', `${name}.signs.json`), JSON.stringify({ attribution: req.attribution, pages: raws.length, size: S, prefix, signs: res.meta }));
 console.log(`${name}.signs.json written`);
