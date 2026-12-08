@@ -1058,8 +1058,8 @@ export interface WorldStats {
   buildingTris: number;
   roadTris: number;
   gpuBytes: number;
-  /** Night light-spill layer; hidden in daylight to skip the pass. */
-  spill: THREE.Mesh | null;
+  /** Night light-spill layer (a group of streamed cells); hidden in daylight to skip the pass. */
+  spill: THREE.Object3D | null;
   /** Building chunks around the camera (meshed and dropped as it moves). */
   stream: ChunkStream;
 }
@@ -1294,6 +1294,8 @@ export class ChunkStream {
   private readonly bytes: Float64Array;
   near = 520;
   far = 1700;
+  /** The ground-level layers stream along with the buildings (same centre, own radii). */
+  ground: GroundStream | null = null;
   constructor(private game: Game, private memory: WebAssembly.Memory, private scene: THREE.Scene, private mat: THREE.Material, private stats: WorldStats) {
     this.n = game.chunk_count();
     this.bounds = new Float32Array(this.n * 4);
@@ -1345,6 +1347,12 @@ export class ChunkStream {
   }
   /** Bring the ring around (x, z) up to date: at most `budget` chunks are meshed per call. */
   update(x: number, z: number, budget = 3) {
+    if (this.ground) {
+      this.ground.far = this.far;
+      this.ground.near = Math.min(this.near + 130, this.far);
+      // A road cell costs about as much as a few building chunks: one a frame while streaming.
+      this.ground.update(x, z, budget === Infinity ? Infinity : 1);
+    }
     const b = this.bounds, todo: [number, number, number][] = [];
     for (let i = 0; i < this.n; i++) {
       const d = Math.hypot(b[i * 4] - x, b[i * 4 + 2] - z) - b[i * 4 + 3];
@@ -1370,6 +1378,212 @@ export class ChunkStream {
   }
 }
 
+/** Contact shadow strips along walls (cheap baked AO). */
+function createSkirtMaterial() {
+  return new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <fog_pars_vertex>
+      attribute float aA;
+      varying float vA;
+      void main() {
+        vA = aA;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <fog_pars_fragment>
+      varying float vA;
+      void main() {
+        float a = vA * vA * 0.6;
+        #ifdef USE_FOG
+          a *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
+        #endif
+        gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+      }`,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
+    fog: true,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+/**
+ * Night light spill from shop fronts: multiply-add blending (dst * (1 + k)) brightens the
+ * pavement in proportion to its own albedo, like real light.
+ */
+function createSpillMaterial(night: { value: number }) {
+  return new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+      attribute float aA;
+      varying float vA;
+      varying vec3 vP;
+      void main() {
+        vA = aA;
+        vP = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uNight;
+      varying float vA;
+      varying vec3 vP;
+      float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      void main() {
+        // Pools in front of individual shop bays rather than an even band.
+        float bay = h(floor(vP.xz / 3.2));
+        float k = vA * vA * uNight * (1.6 + 2.4 * bay);
+        gl_FragColor = vec4(k * vec3(1.0, 0.82, 0.62), 1.0);
+      }`,
+    uniforms: { uNight: night },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.DstColorFactor,
+    blendDst: THREE.OneFactor,
+  });
+}
+
+/** One streamed layer of a ground cell: 0 roads and pavements, 1 contact shadows, 2 night spill. */
+type GroundLayer = 0 | 1 | 2;
+
+/**
+ * The ground-level layers follow the camera in square cells (kta_core::stream::CELL, 512 m):
+ * carriageways and pavements out to the building ring's far edge, contact shadows and night
+ * light spill to `near` (they are faint, a few metres wide, and lost in the haze beyond). The
+ * core builds a cell on demand from the map data around it (and caches the cell's walking
+ * surface for ground_y); the mesh is dropped again once the camera is far away, so GPU memory
+ * and draw calls follow the view radius, not the map's extent (plan 3.4.4).
+ */
+export class GroundStream {
+  readonly size: number;
+  private readonly cells: Int32Array;
+  private readonly meshes: (THREE.Mesh | null)[][];
+  private readonly bytes: Float64Array[];
+  readonly spillGroup = new THREE.Group();
+  /** Roads out to `far` (m from the cell's nearest point), shadows and spill out to `near`. */
+  far = 1700;
+  near = 650;
+  built = 0;
+  dropped = 0;
+  constructor(private game: Game, private memory: WebAssembly.Memory, private scene: THREE.Scene, private roadMat: THREE.Material, private skirtMat: THREE.Material, private spillMat: THREE.Material, private stats: WorldStats) {
+    this.size = game.ground_cell_size();
+    this.cells = game.ground_cells();
+    const n = this.cells.length / 2;
+    this.meshes = [new Array(n).fill(null), new Array(n).fill(null), new Array(n).fill(null)];
+    this.bytes = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
+    this.spillGroup.matrixAutoUpdate = false;
+    scene.add(this.spillGroup);
+  }
+  /** Centre and radius of every cell (the filler city and the ground plane keep to them). */
+  extents(): [number, number, number][] {
+    const out: [number, number, number][] = [];
+    const h = this.size / 2;
+    for (let i = 0; i < this.cells.length; i += 2) out.push([this.cells[i] * this.size + h, this.cells[i + 1] * this.size + h, h * Math.SQRT2]);
+    return out;
+  }
+  /** Meshes held now (all layers). */
+  get loaded() {
+    let n = 0;
+    for (const l of this.meshes) for (const m of l) if (m && m.visible) n++;
+    return n;
+  }
+  get cellCount() {
+    return this.cells.length / 2;
+  }
+  private drop(layer: GroundLayer, i: number) {
+    const m = this.meshes[layer][i];
+    if (!m) return;
+    m.removeFromParent();
+    m.geometry.dispose();
+    this.meshes[layer][i] = null;
+    this.stats.gpuBytes -= this.bytes[layer][i];
+    if (layer === 0) this.stats.roadTris -= m.userData.tris as number;
+    this.dropped++;
+  }
+  private build(layer: GroundLayer, i: number) {
+    const cx = this.cells[i * 2], cz = this.cells[i * 2 + 1];
+    const g = new THREE.BufferGeometry();
+    let bytes = 0;
+    let tris = 0;
+    if (layer === 0) {
+      const r = this.game.road_cell(cx, cz);
+      if (!r[5]) return this.empty(layer, i);
+      const buf = this.memory.buffer;
+      const pos = new Float32Array(buf, r[0], r[1]).slice();
+      const att = new Float32Array(buf, r[2], r[3]).slice();
+      const nrm = new Int8Array(buf, r[6], r[7]).slice();
+      const idx32 = new Uint32Array(buf, r[4], r[5]);
+      const idx = pos.length / 3 < 65536 ? Uint16Array.from(idx32) : idx32.slice();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3).onUpload(disposeArray));
+      g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true).onUpload(disposeArray));
+      g.setAttribute('aRoad', new THREE.BufferAttribute(att, 4).onUpload(disposeArray));
+      g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
+      bytes = pos.byteLength + att.byteLength + nrm.byteLength + idx.byteLength;
+      tris = idx.length / 3;
+    } else {
+      const d = this.game.strip_cell(cx, cz, layer === 2);
+      if (!d[5]) return this.empty(layer, i);
+      const buf = this.memory.buffer;
+      const pos = new Float32Array(buf, d[0], d[1]).slice();
+      const a = new Uint8Array(buf, d[2], d[3]).slice();
+      const idx32 = new Uint32Array(buf, d[4], d[5]);
+      const idx = pos.length / 3 < 65536 ? Uint16Array.from(idx32) : idx32.slice();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3).onUpload(disposeArray));
+      g.setAttribute('aA', new THREE.BufferAttribute(a, 1, true).onUpload(disposeArray));
+      g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
+      bytes = pos.byteLength + a.byteLength + idx.byteLength;
+    }
+    // Bounds known from the cell: no pass over the vertices (they are freed after upload).
+    const s = this.size, x0 = cx * s, z0 = cz * s;
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(x0 - 40, -1, z0 - 40), new THREE.Vector3(x0 + s + 40, 2, z0 + s + 40));
+    g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+    const mesh = new THREE.Mesh(g, layer === 0 ? this.roadMat : layer === 1 ? this.skirtMat : this.spillMat);
+    mesh.matrixAutoUpdate = false;
+    if (layer === 0) mesh.receiveShadow = true;
+    else mesh.renderOrder = layer;
+    mesh.userData = { tris };
+    (layer === 2 ? this.spillGroup : this.scene).add(mesh);
+    this.meshes[layer][i] = mesh;
+    this.bytes[layer][i] = bytes;
+    this.stats.gpuBytes += bytes;
+    this.stats.roadTris += tris;
+    this.built++;
+  }
+  /** A cell with nothing in this layer: remembered as built (an empty placeholder). */
+  private empty(layer: GroundLayer, i: number) {
+    const m = new THREE.Mesh();
+    m.visible = false;
+    m.userData = { tris: 0 };
+    this.meshes[layer][i] = m;
+    this.bytes[layer][i] = 0;
+  }
+  /** Bring the cells around (x, z) up to date: at most `budget` cells are built per call. */
+  update(x: number, z: number, budget = 1) {
+    const s = this.size, todo: [number, GroundLayer, number][] = [];
+    for (let i = 0; i < this.cells.length / 2; i++) {
+      const x0 = this.cells[i * 2] * s, z0 = this.cells[i * 2 + 1] * s;
+      const d = Math.hypot(Math.max(x0 - x, x - x0 - s, 0), Math.max(z0 - z, z - z0 - s, 0));
+      for (const layer of [0, 1, 2] as GroundLayer[]) {
+        const r = layer === 0 ? this.far : this.near;
+        const has = !!this.meshes[layer][i];
+        // Hysteresis: a cell stays a little past the radius it came in at.
+        if (!has && d < r) todo.push([d, layer, i]);
+        else if (has && d > r * 1.15 + 60) this.drop(layer, i);
+      }
+    }
+    if (!todo.length) return 0;
+    todo.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    // A full update (start, teleport) builds only what is close; the far ring follows a cell a
+    // frame, so the first frame does not wait for every road out to the haze.
+    const k = budget === Infinity ? todo.filter((t) => t[0] < this.near).length : Math.min(budget, todo.length);
+    for (let j = 0; j < k; j++) this.build(todo[j][1], todo[j][2]);
+    return todo.length - k;
+  }
+}
+
 export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.Scene, night: { value: number }, tex: TextureSet, sky: SkyUniforms): WorldStats {
   const stats: WorldStats = { chunks: 0, buildings: 0, buildingTris: 0, roadTris: 0, gpuBytes: 0, spill: null, stream: null as unknown as ChunkStream };
   const bmat = createBuildingMaterial(night, tex, sky);
@@ -1383,122 +1597,12 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
     used.push([b[0], b[2], b[3]]);
   }
 
-  // Roads + sidewalks (one mesh).
-  const r = game.roads_desc();
-  const buf = memory.buffer;
-  const rg = new THREE.BufferGeometry();
-  const rpos = new Float32Array(buf, r[0], r[1]).slice();
-  const ratt = new Float32Array(buf, r[2], r[3]).slice();
-  const ridx = new Uint32Array(buf, r[4], r[5]).slice();
-  for (let i = 0; i < rpos.length; i += 3 * 16) used.push([rpos[i], rpos[i + 2], 0]);
-  rg.setAttribute('position', new THREE.BufferAttribute(rpos, 3));
-  const up = new Int8Array(buf, r[6], r[7]).slice();
-  rg.setAttribute('normal', new THREE.BufferAttribute(up, 3, true).onUpload(disposeArray));
-  rg.setAttribute('aRoad', new THREE.BufferAttribute(ratt, 4).onUpload(disposeArray));
-  rg.setIndex(new THREE.BufferAttribute(ridx, 1).onUpload(disposeArray));
-  rg.computeBoundingSphere();
-  (rg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
-  const roads = new THREE.Mesh(rg, createRoadMaterial(tex));
-  roads.receiveShadow = true;
-  roads.matrixAutoUpdate = false;
-  scene.add(roads);
-  stats.roadTris = ridx.length / 3;
-  stats.gpuBytes += rpos.byteLength + ratt.byteLength + ridx.byteLength + up.byteLength;
-
-  // Ground contact shadows along walls (cheap baked AO).
-  const sk = game.skirt_desc();
-  const sb = memory.buffer;
-  const sg = new THREE.BufferGeometry();
-  const spos = new Float32Array(sb, sk[0], sk[1]).slice();
-  sg.setAttribute('position', new THREE.BufferAttribute(spos, 3));
-  sg.setAttribute('aA', new THREE.BufferAttribute(new Uint8Array(sb, sk[2], sk[3]).slice(), 1, true).onUpload(disposeArray));
-  sg.setIndex(new THREE.BufferAttribute(new Uint32Array(sb, sk[4], sk[5]).slice(), 1).onUpload(disposeArray));
-  sg.computeBoundingSphere();
-  (sg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
-  const skirt = new THREE.Mesh(
-    sg,
-    new THREE.ShaderMaterial({
-      vertexShader: /* glsl */ `
-        #include <common>
-        #include <fog_pars_vertex>
-        attribute float aA;
-        varying float vA;
-        void main() {
-          vA = aA;
-          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mvPosition;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: /* glsl */ `
-        #include <common>
-        #include <fog_pars_fragment>
-        varying float vA;
-        void main() {
-          float a = vA * vA * 0.6;
-          #ifdef USE_FOG
-            a *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
-          #endif
-          gl_FragColor = vec4(0.0, 0.0, 0.0, a);
-        }`,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
-      fog: true,
-      transparent: true,
-      depthWrite: false,
-    }),
-  );
-  skirt.renderOrder = 1;
-  skirt.matrixAutoUpdate = false;
-  scene.add(skirt);
-  stats.gpuBytes += spos.byteLength + sk[3] + sk[5] * 4;
-
-  // Night light spill from shop fronts: multiply-add blending (dst * (1 + k))
-  // brightens the pavement in proportion to its own albedo, like real light.
-  const sp = game.spill_desc();
-  const pg = new THREE.BufferGeometry();
-  const ppos = new Float32Array(sb, sp[0], sp[1]).slice();
-  pg.setAttribute('position', new THREE.BufferAttribute(ppos, 3));
-  pg.setAttribute('aA', new THREE.BufferAttribute(new Uint8Array(sb, sp[2], sp[3]).slice(), 1, true).onUpload(disposeArray));
-  pg.setIndex(new THREE.BufferAttribute(new Uint32Array(sb, sp[4], sp[5]).slice(), 1).onUpload(disposeArray));
-  pg.computeBoundingSphere();
-  (pg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
-  const spill = new THREE.Mesh(
-    pg,
-    new THREE.ShaderMaterial({
-      vertexShader: /* glsl */ `
-        attribute float aA;
-        varying float vA;
-        varying vec3 vP;
-        void main() {
-          vA = aA;
-          vP = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform float uNight;
-        varying float vA;
-        varying vec3 vP;
-        float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-        void main() {
-          // Pools in front of individual shop bays rather than an even band.
-          float bay = h(floor(vP.xz / 3.2));
-          float k = vA * vA * uNight * (1.6 + 2.4 * bay);
-          gl_FragColor = vec4(k * vec3(1.0, 0.82, 0.62), 1.0);
-        }`,
-      uniforms: { uNight: night },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.CustomBlending,
-      blendEquation: THREE.AddEquation,
-      blendSrc: THREE.DstColorFactor,
-      blendDst: THREE.OneFactor,
-    }),
-  );
-  spill.renderOrder = 2;
-  spill.matrixAutoUpdate = false;
-  spill.frustumCulled = true;
-  scene.add(spill);
-  stats.gpuBytes += ppos.byteLength + sp[3] + sp[5] * 4;
-  stats.spill = spill;
+  // Roads and pavements, wall contact shadows and night light spill: streamed per ground cell
+  // (GroundStream) around the camera, like the building chunks.
+  const ground0 = new GroundStream(game, memory, scene, createRoadMaterial(tex), createSkirtMaterial(), createSpillMaterial(night), stats);
+  stream.ground = ground0;
+  stats.spill = ground0.spillGroup;
+  for (const [x, z, r] of ground0.extents()) used.push([x, z, r]);
 
   game.free_meshes();
 

@@ -3,6 +3,7 @@
 
 import { dongAt, guOf } from '../sim/dongs';
 import { areas } from '../world/areas';
+import west from '../data/west_areas.json';
 /** Subway stations in and around the region (game metres; OSM): an exit takes the nearest one's name. */
 const STATIONS: [string, number, number][] = [
   ['홍대입구역', 0, 0], ['합정역', -1044, 881], ['상수역', -229, 1058], ['망원역', -1356, 141], ['신촌역', 1008, 238],
@@ -27,6 +28,8 @@ export function setHudRegion(id: string) {
       for (const [n, x, z] of tables[a.id] ?? []) {
         if (!all.some((q) => q[0] === n && Math.hypot(q[1] - x - a.x, q[2] - z - a.z) < 400)) all.push([n, x + a.x, z + a.z]);
       }
+    // 영등포구·용산구·은평구 (tools/world/areas.py, OSM stations): already in the world frame.
+    for (const s of west.stations) if (areas().some((a) => a.id === s.area) && !all.some((q) => q[0] === s.name && Math.hypot(q[1] - s.x, q[2] - s.z) < 400)) all.push([s.name, s.x, s.z]);
     STATIONS.splice(0, STATIONS.length, ...all);
     return;
   }

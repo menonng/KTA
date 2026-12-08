@@ -287,6 +287,37 @@ fn pick_car(rng: &mut Rng, main: bool) -> u8 {
     }
 }
 
+/// Points hashed into square cells: "is any point within r of p" without a pass over all of
+/// them (junctions, signal and crossing nodes: tens of thousands on the whole map).
+struct PtGrid {
+    cell: f32,
+    map: HashMap<(i32, i32), Vec<P2>>,
+}
+
+impl PtGrid {
+    fn new(cell: f32, pts: &[P2]) -> PtGrid {
+        let mut map: HashMap<(i32, i32), Vec<P2>> = HashMap::new();
+        for p in pts {
+            map.entry(((p[0] / cell).floor() as i32, (p[1] / cell).floor() as i32)).or_default().push(*p);
+        }
+        PtGrid { cell, map }
+    }
+    fn any_within(&self, p: P2, r: f32) -> bool {
+        let (x0, x1) = (((p[0] - r) / self.cell).floor() as i32, ((p[0] + r) / self.cell).floor() as i32);
+        let (z0, z1) = (((p[1] - r) / self.cell).floor() as i32, ((p[1] + r) / self.cell).floor() as i32);
+        for cx in x0..=x1 {
+            for cz in z0..=z1 {
+                if let Some(v) = self.map.get(&(cx, cz)) {
+                    if v.iter().any(|q| crate::geom::dist2(*q, p) < r * r) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+}
+
 pub struct Props {
     cells: HashMap<(i32, i32), Vec<Prim>>,
     /// Model instances per cell: model, x, y, z, yaw, sx, sy, sz.
@@ -500,14 +531,25 @@ impl Props {
         p.place_stops(&mut ctx);
         // Subway entrances: nothing may stand in a stair opening or on its parapets.
         let ents: Vec<(P2, f32)> = m.entrances.iter().map(|e| ([e.x, e.z], e.yaw)).collect();
+        // Entrances by 32 m cell (an opening and its pad span less than a cell): each prim only
+        // looks at the few around it, not at every entrance of the map.
+        let mut ent_cells: HashMap<(i32, i32), Vec<(P2, f32)>> = HashMap::new();
+        for &(c, yaw) in &ents {
+            let k = ((c[0] / 32.0).floor() as i32, (c[1] / 32.0).floor() as i32);
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    ent_cells.entry((k.0 + dx, k.1 + dz)).or_default().push((c, yaw));
+                }
+            }
+        }
         let in_ent = |q: P2, pad: f32| {
-            ents.iter().any(|(c, yaw)| {
+            ent_cells.get(&((q[0] / 32.0).floor() as i32, (q[1] / 32.0).floor() as i32)).map_or(false, |v| v.iter().any(|(c, yaw)| {
                 let (sn, cs) = yaw.sin_cos();
                 let d = [q[0] - c[0], q[1] - c[1]];
                 let lx = d[0] * cs - d[1] * sn;
                 let lz = d[0] * sn + d[1] * cs;
                 lx.abs() < ENT_HALF_W + ENT_WALL + pad && lz.abs() < ENT_OPEN_LEN * 0.5 + ENT_WALL + pad
-            })
+            }))
         };
         if !ents.is_empty() {
             for v in p.cells.values_mut() {
@@ -906,17 +948,19 @@ impl Props {
             .collect();
         let main_arm = |roads: &[usize]| roads.iter().any(|&r| matches!(m.roads[r].kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY));
         let main_count = |roads: &[usize]| roads.iter().filter(|&&r| matches!(m.roads[r].kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY)).count();
+        let signal_grid = PtGrid::new(32.0, &signal_nodes);
         let signalised: Vec<bool> = jlist
             .iter()
             .map(|(jp, _, roads)| {
                 // Signals stand where main roads meet, or right on a signal node: a lane that
                 // merely joins an avenue near a signalled junction has none of its own.
-                let near = |r: f32| signal_nodes.iter().any(|q| crate::geom::dist2(*q, *jp) < r * r);
+                let near = |r: f32| signal_grid.any_within(*jp, r);
                 main_arm(roads) && ((main_count(roads) >= 2 && near(24.0)) || near(8.0))
             })
             .collect();
         // Marked crossings from the map (signalled or zebra): where people actually cross.
         let crossing_nodes: Vec<P2> = m.nodes.iter().filter(|n| n.kind != 0).map(|n| [n.x, n.z]).collect();
+        let crossing_grid = PtGrid::new(32.0, &crossing_nodes);
         let mut site_of: Vec<i32> = vec![-1; jlist.len()];
         let mut sites: Vec<(P2, usize, f32, f32)> = Vec::new(); // centre sum, count, axis, axis width
         for i in 0..jlist.len() {
@@ -1021,7 +1065,7 @@ impl Props {
                     let cpos = [jp[0] + dir[0] * (off + 2.0), jp[1] + dir[1] * (off + 2.0)];
                     // A crossing over a main road only where there is one: at signals, at a
                     // crossing marked on the map, or where two main roads meet (local streets).
-                    let marked = crossing_nodes.iter().any(|q| crate::geom::dist2(*q, cpos) < 13.0 * 13.0);
+                    let marked = crossing_grid.any_within(cpos, 13.0);
                     if site < 0 && !marked && !(base == road::TERTIARY && main_count(roads) >= 2) {
                         continue;
                     }
@@ -1062,7 +1106,8 @@ impl Props {
                 }
             }
         }
-        let near_junction = |p: P2, r: f32| junction_pts.iter().any(|j| crate::geom::dist2(*j, p) < r * r);
+        let junction_grid = PtGrid::new(32.0, &junction_pts);
+        let near_junction = |p: P2, r: f32| junction_grid.any_within(p, r);
 
         for (ri, r) in m.roads.iter().enumerate() {
             let base = r.kind & !ONEWAY;
@@ -1410,7 +1455,7 @@ impl Props {
 
     /// Second pass once the walking surface is known: crossing kit, then sit
     /// ground-level props on raised pavements, ramps and platforms.
-    pub fn finish(&mut self, m: &MapData, g: &crate::kerb::Ground) {
+    pub fn finish(&mut self, m: &MapData, g: &dyn Fn(P2) -> f32) {
         let mut ctx = make_ctx(m);
         self.place_crossing_kit(&mut ctx, g);
         self.prim_count = self.cells.values().map(|v| v.len()).sum();
@@ -1421,9 +1466,12 @@ impl Props {
     /// the ramp 30 cm back from the kerb with a guide line into the pavement
     /// (교통약자 편의시설 기준), and on the main roads a folded shade parasol
     /// (접이식 그늘막, wrapped for the winter from November).
-    fn place_crossing_kit(&mut self, ctx: &mut Ctx, g: &crate::kerb::Ground) {
+    fn place_crossing_kit(&mut self, ctx: &mut Ctx, g: &dyn Fn(P2) -> f32) {
         let cw = self.crosswalks.clone();
-        for c in cw.chunks(5) {
+        // In ground-cell order: the heights come from a cache of a few cells while booting.
+        let mut order: Vec<&[f32]> = cw.chunks(5).collect();
+        order.sort_by_key(|c| crate::stream::cell_of([c[0], c[1]]));
+        for c in order {
             let (sn, cs) = c[2].sin_cos();
             let az = [sn, cs];
             let ax = [cs, -sn];
@@ -1440,7 +1488,7 @@ impl Props {
                 // Only where this end of the crossing lands on a raised pavement
                 // (not the median of a dual carriageway).
                 let top = [c[0] + out[0] * (half_w + 2.0), c[1] + out[1] * (half_w + 2.0)];
-                if ctx.in_building(band, 0.0) || g.height(top) < crate::kerb::KERB_H - 0.01 {
+                if ctx.in_building(band, 0.0) || g(top) < crate::kerb::KERB_H - 0.01 {
                     continue;
                 }
                 // Dot band across the crosswalk width (local x = along the kerb).
@@ -1453,7 +1501,7 @@ impl Props {
                 let main = matches!(kind & !ONEWAY, road::PRIMARY | road::SECONDARY);
                 if main && rng.f() < 0.7 {
                     let pp = [c[0] + out[0] * (half_w + 1.7) + az[0] * (half_l + 1.3), c[1] + out[1] * (half_w + 1.7) + az[1] * (half_l + 1.3)];
-                    if !ctx.in_building(pp, 1.0) && g.height(pp) > crate::kerb::KERB_H - 0.01 {
+                    if !ctx.in_building(pp, 1.0) && g(pp) > crate::kerb::KERB_H - 0.01 {
                         self.inst(M_PARASOL, [pp[0], 0.0, pp[1]], rng.range(0.0, 6.28), [1.0, 1.0, 1.0]);
                         self.obstacle(pp, 0.0, 0.16, 0.16, 3.0);
                     }
@@ -1463,25 +1511,49 @@ impl Props {
     }
 
     /// Sit ground-level props on the walking surface (raised pavements, ramps, platforms).
-    fn lift(&mut self, g: &crate::kerb::Ground) {
-        for list in self.cells.values_mut() {
-            for pr in list.iter_mut() {
-                if pr.pos[1] < 0.35 && pr.shape != SHAPE_OCT && pr.shape != SHAPE_ICO {
-                    pr.pos[1] += g.height([pr.pos[0], pr.pos[2]]);
+    /// Raise what stands on the ground onto the walking surface, a ground cell at a time (the
+    /// heights come from a cache of a few cells while booting: one sweep builds each cell once).
+    /// A prop cell (128 m) lies inside one ground cell (512 m, same grid origin).
+    fn lift(&mut self, g: &dyn Fn(P2) -> f32) {
+        type Job = (Vec<(i32, i32)>, Vec<(i32, i32)>, Vec<usize>);
+        let gk = |k: &(i32, i32)| crate::stream::cell_of([k.0 as f32 * CELL, k.1 as f32 * CELL]);
+        let mut jobs: HashMap<crate::stream::Key, Job> = HashMap::new();
+        for k in self.cells.keys() {
+            jobs.entry(gk(k)).or_default().0.push(*k);
+        }
+        for k in self.insts.keys() {
+            jobs.entry(gk(k)).or_default().1.push(*k);
+        }
+        for (i, t) in self.tactile.chunks(7).enumerate() {
+            jobs.entry(crate::stream::cell_of([t[0], t[2]])).or_default().2.push(i);
+        }
+        let mut order: Vec<_> = jobs.into_iter().collect();
+        // Backwards: the crossing kit swept the cells forwards just before, so the cells it used
+        // last are still in the cache.
+        order.sort_by_key(|(k, _)| std::cmp::Reverse(*k));
+        for (_, (mut cells, mut insts, tactile)) in order {
+            cells.sort();
+            insts.sort();
+            for k in &cells {
+                for pr in self.cells.get_mut(k).into_iter().flatten() {
+                    if pr.pos[1] < 0.35 && pr.shape != SHAPE_OCT && pr.shape != SHAPE_ICO {
+                        pr.pos[1] += g([pr.pos[0], pr.pos[2]]);
+                    }
                 }
             }
-        }
-        for list in self.insts.values_mut() {
-            for it in list.iter_mut() {
-                let m = it[0] as u8;
-                // Manholes sit in the carriageway; everything else follows the ground.
-                if it[2] < 0.35 && m != M_MANHOLE {
-                    it[2] += g.height([it[1], it[3]]);
+            for k in &insts {
+                for it in self.insts.get_mut(k).into_iter().flatten() {
+                    let m = it[0] as u8;
+                    // Manholes sit in the carriageway; everything else follows the ground.
+                    if it[2] < 0.35 && m != M_MANHOLE {
+                        it[2] += g([it[1], it[3]]);
+                    }
                 }
             }
-        }
-        for t in self.tactile.chunks_mut(7) {
-            t[1] = g.height([t[0], t[2]]);
+            for i in tactile {
+                let t = &mut self.tactile[i * 7..i * 7 + 7];
+                t[1] = g([t[0], t[2]]);
+            }
         }
     }
 

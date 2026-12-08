@@ -158,42 +158,12 @@ function signMaterial(night: { value: number }, atlasSize: number) {
   return { m, tSigns };
 }
 
-export function buildSigns(atlas: SignAtlas, input: SignInst[], night: { value: number }) {
-  // Mount 6 (roller shutters) are models, not artwork.
-  input = input.filter((s) => s.mount !== 6);
-  // Vertical signs are boxes seen from both sides: a face on each side.
-  type Face = SignInst & { meta: SignMeta; pitch?: number; rect?: [number, number, number, number] };
-  const faces: Face[] = [];
-  const AWN_TILT = 0.36; // awning slope below horizontal (rad)
-  const AWN_VAL = 0.26; // valance drop (m)
-  for (const s of input) {
-    const meta = atlas.signs[s.label];
-    if (!meta) continue;
-    const nx = Math.sin(s.yaw);
-    const nz = Math.cos(s.yaw);
-    if (s.mount === MOUNT.awning) {
-      // Tile rows 0-70 % are the slope, the rest the valance (see signgen).
-      const [u0, vb, u1, vt] = meta.r;
-      const vs = vt + 0.7 * (vb - vt);
-      const L = s.h;
-      const out = Math.cos(AWN_TILT) * L;
-      const drop = Math.sin(AWN_TILT) * L;
-      faces.push({ ...s, x: s.x + nx * out * 0.5, z: s.z + nz * out * 0.5, y: s.y - drop * 0.5, h: L, meta, pitch: -(Math.PI / 2 - AWN_TILT), rect: [u0, vs, u1, vt] });
-      faces.push({ ...s, x: s.x + nx * (out + 0.004), z: s.z + nz * (out + 0.004), y: s.y - drop - AWN_VAL * 0.5, h: AWN_VAL, meta, rect: [u0, vb, u1, vs] });
-      // Underside: the same fabric seen from the pavement (stripes show through).
-      const lo = 0.026;
-      faces.push({ ...s, x: s.x + nx * (out * 0.5 - Math.sin(AWN_TILT) * lo), z: s.z + nz * (out * 0.5 - Math.sin(AWN_TILT) * lo), y: s.y - drop * 0.5 - Math.cos(AWN_TILT) * lo, h: L, meta, pitch: Math.PI / 2 + AWN_TILT, rect: [u0, vs, u1, vt] });
-      continue;
-    }
-    if (s.vertical) {
-      const half = (meta.box?.depth ?? 0.3) * 0.5 + 0.006;
-      faces.push({ ...s, x: s.x + nx * half, z: s.z + nz * half, meta });
-      faces.push({ ...s, x: s.x - nx * half, z: s.z - nz * half, yaw: s.yaw + Math.PI, meta });
-    } else {
-      faces.push({ ...s, x: s.x - nx * meta.off, z: s.z - nz * meta.off, meta });
-    }
-  }
-
+/**
+ * Sign artwork and its hardware, streamed in square cells (CELL) around the camera: a cell's
+ * instanced meshes are built when it comes within `radius` and disposed again beyond it, so the
+ * GPU holds the signs in view, not the map's (plan 3.4.4: the Seoul map has ~470,000 signs).
+ */
+export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: number }) {
   // Spatial cells (128 m): each cell is its own instanced mesh so the main
   // and shadow cameras cull far signage instead of drawing all of it.
   const CELL = 128;
@@ -201,8 +171,8 @@ export function buildSigns(atlas: SignAtlas, input: SignInst[], night: { value: 
   const group = new THREE.Group();
   const { m: mat, tSigns } = signMaterial(night, atlas.size);
   const boxMat = detail(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.15 }), { kind: 'paint', amount: 0.7 });
-  const plane = new THREE.PlaneGeometry(1, 1);
   const cube = new THREE.BoxGeometry(1, 1, 1);
+  const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2);
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -210,181 +180,278 @@ export function buildSigns(atlas: SignAtlas, input: SignInst[], night: { value: 
   const qp = new THREE.Quaternion();
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3();
-
-  const faceCells = new Map<string, Face[]>();
-  for (const f of faces) {
-    const k = keyOf(f.x, f.z);
-    (faceCells.get(k) ?? faceCells.set(k, []).get(k)!).push(f);
+  // Mount 6 (roller shutters) are models, not artwork.
+  const cells = new Map<string, { x: number; z: number; list: SignInst[]; meshes: THREE.Object3D[] | null; faces: number; boxes: number }>();
+  for (const s of all) {
+    if (s.mount === 6) continue;
+    const k = keyOf(s.x, s.z);
+    let c = cells.get(k);
+    if (!c) cells.set(k, (c = { x: (Math.floor(s.x / CELL) + 0.5) * CELL, z: (Math.floor(s.z / CELL) + 0.5) * CELL, list: [], meshes: null, faces: 0, boxes: 0 }));
+    c.list.push(s);
   }
   let faceCount = 0;
-  for (const list of faceCells.values()) {
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.index = plane.index;
-    geo.setAttribute('position', plane.getAttribute('position'));
-    geo.setAttribute('normal', plane.getAttribute('normal'));
-    geo.setAttribute('uv', plane.getAttribute('uv'));
-    const rect = new Float32Array(list.length * 4);
-    const info = new Float32Array(list.length * 4);
-    list.forEach((f, i) => {
-      rect.set(f.rect ?? f.meta.r, i * 4);
-      info.set([f.meta.l, f.w, f.h, f.meta.iw], i * 4);
-    });
-    geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4).onUpload(dropArray));
-    geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4).onUpload(dropArray));
-    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach((f, i) => {
-      q.setFromAxisAngle(up, f.yaw);
-      if (f.pitch) q.multiply(qp.setFromAxisAngle(xAxis, f.pitch));
-      mesh.setMatrixAt(i, m4.compose(pos.set(f.x, f.y, f.z), q, scl.set(f.w, f.h, 1)));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-    mesh.instanceMatrix.onUpload(dropArray); // static: no CPU copy needed after upload
-    mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false;
-    group.add(mesh);
-    faceCount += list.length;
-  }
-
-  // Light boxes, panels, brackets and billboard legs.
-  type BoxI = { x: number; y: number; z: number; yaw: number; sx: number; sy: number; sz: number; col: THREE.Color; pitch?: number };
-  const boxCells = new Map<string, BoxI[]>();
-  const add = (x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, col: THREE.Color, pitch?: number) => {
-    const k = keyOf(x, z);
-    (boxCells.get(k) ?? boxCells.set(k, []).get(k)!).push({ x, y, z, yaw, sx, sy, sz, col, pitch });
-  };
-  const discs: BoxI[] = [];
-  const dark = new THREE.Color(0x2a2c30);
-  const steel = new THREE.Color(0x4a4d52);
-  for (const s of input) {
-    const meta = atlas.signs[s.label];
-    if (!meta) continue;
-    const nx = Math.sin(s.yaw);
-    const nz = Math.cos(s.yaw);
-    const b = meta.box;
-    // Tangent along the wall for wall-mounted signs.
-    const tx = Math.cos(s.yaw);
-    const tz = -Math.sin(s.yaw);
-    if (s.mount === MOUNT.awning) {
-      // Fabric underside (casts the shadow) just below the printed slope.
-      const L = s.h;
-      const out = Math.cos(AWN_TILT) * L;
-      const drop = Math.sin(AWN_TILT) * L;
-      const lift = 0.013;
-      add(s.x + nx * (out * 0.5 - Math.sin(AWN_TILT) * lift), s.y - drop * 0.5 - Math.cos(AWN_TILT) * lift, s.z + nz * (out * 0.5 - Math.sin(AWN_TILT) * lift), s.yaw, s.w - 0.01, L - 0.01, 0.008, new THREE.Color(b?.color ?? '#555555'), -(Math.PI / 2 - AWN_TILT));
-      // Two thin arms from the wall to the front bar.
-      for (const side of [-0.5, 0.5]) {
-        const ax = s.x + tx * (s.w * side - Math.sign(side) * 0.05);
-        const az = s.z + tz * (s.w * side - Math.sign(side) * 0.05);
-        add(ax + nx * out * 0.5, s.y - drop - 0.03, az + nz * out * 0.5, s.yaw, 0.03, 0.03, out, steel);
-      }
-      continue;
-    }
-    if (s.mount === MOUNT.disc) {
-      discs.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, sx: s.w + 0.05, sy: s.h + 0.05, sz: b?.depth ?? 0.1, col: new THREE.Color(b?.color ?? '#2a2f33') });
-      const gap = Math.max(0.06, 0.62 - s.w * 0.5);
-      const wx = Math.cos(s.yaw);
-      const wz = -Math.sin(s.yaw);
-      const bx = s.x - wx * (s.w * 0.5 + gap * 0.5);
-      const bz = s.z - wz * (s.w * 0.5 + gap * 0.5);
-      add(bx, s.y + s.h * 0.5 + 0.04, bz, s.yaw + Math.PI / 2, gap + s.w * 0.5, 0.05, 0.05, steel);
-      continue;
-    }
-    if (s.mount === MOUNT.cross) {
-      // Cut-out neon cross on a short mast standing on the roof.
-      add(s.x, s.y - s.h * 0.5 - 0.25, s.z, s.yaw, 0.1, 0.5, 0.1, dark);
-      continue;
-    }
-    if (s.mount === MOUNT.stand) {
-      const depth = b?.depth ?? 0.2;
-      add(s.x, s.y, s.z, s.yaw, s.w + 0.06, s.h + 0.06, depth, new THREE.Color(b?.color ?? '#a7abb0'));
-      // Weighted base.
-      add(s.x, s.y - s.h * 0.5 - 0.03, s.z, s.yaw, s.w + 0.14, 0.06, depth + 0.22, dark);
-      continue;
-    }
-    if (s.vertical) {
-      const depth = b?.depth ?? 0.3;
-      add(s.x, s.y, s.z, s.yaw, s.w + 0.06, s.h + 0.06, depth, new THREE.Color(b?.color ?? '#a7abb0'));
-      // Brackets from the inner edge back to the wall (wall normal = (cos, -sin)).
-      const wx = Math.cos(s.yaw);
-      const wz = -Math.sin(s.yaw);
-      const gap = Math.max(0.06, (meta.st === 'stack' ? 0.75 : 0.6) - s.w * 0.5);
-      const cx = s.x - wx * (s.w * 0.5 + gap * 0.5);
-      const cz = s.z - wz * (s.w * 0.5 + gap * 0.5);
-      for (const k of [-0.42, 0.42]) add(cx, s.y + s.h * k, cz, s.yaw + Math.PI / 2, gap + 0.04, 0.05, 0.05, steel);
-      continue;
-    }
-    if (!b) continue;
-    const off = meta.off + b.depth * 0.5 + 0.008;
-    add(s.x - nx * off, s.y, s.z - nz * off, s.yaw, s.w + 0.07, s.h + 0.07, b.depth, new THREE.Color(b.color));
-    if (b.frame && s.mount === MOUNT.wall && s.y < 6) {
-      // Storefront cladding: pilasters from the pavement to the fascia and a
-      // kick plate under the glass (the face sits 0.25 m off the wall).
-      const fc = new THREE.Color(b.frame);
-      const pw = 0.3;
-      const ph = s.y - s.h * 0.5 - 0.035;
-      if (ph > 1.5) {
-        for (const side of [-1, 1]) {
-          const lat = side * (s.w * 0.5 + 0.035 - pw * 0.5);
-          add(s.x + tx * lat - nx * 0.125, ph * 0.5, s.z + tz * lat - nz * 0.125, s.yaw, pw, ph, 0.25, fc);
-        }
-        add(s.x - nx * 0.21, 0.15, s.z - nz * 0.21, s.yaw, Math.max(0.2, s.w - 2 * pw + 0.07), 0.3, 0.08, fc);
-      }
-    }
-    if (b.legs) {
-      const legH = 1.6;
-      const base = s.y - s.h / 2 - legH;
-      for (const side of [-0.35, 0.35]) {
-        const lx = Math.cos(s.yaw) * s.w * side;
-        const lz = -Math.sin(s.yaw) * s.w * side;
-        add(s.x + lx - nx * 0.3, base + legH / 2, s.z + lz - nz * 0.3, s.yaw, 0.18, legH, 0.18, dark);
-      }
-    }
-  }
   let boxCount = 0;
-  for (const list of boxCells.values()) {
-    const boxes = new THREE.InstancedMesh(cube, boxMat, list.length);
-    list.forEach((o, i) => {
-      q.setFromAxisAngle(up, o.yaw);
-      if (o.pitch) q.multiply(qp.setFromAxisAngle(xAxis, o.pitch));
-      boxes.setMatrixAt(i, m4.compose(pos.set(o.x, o.y, o.z), q, scl.set(o.sx, o.sy, o.sz)));
-      boxes.setColorAt(i, o.col);
-    });
-    boxes.castShadow = true;
-    boxes.receiveShadow = true;
-    boxes.instanceMatrix.needsUpdate = true;
-    boxes.computeBoundingSphere();
-    boxes.instanceMatrix.onUpload(dropArray);
-    boxes.instanceColor?.onUpload(dropArray);
-    boxes.matrixAutoUpdate = false;
-    group.add(boxes);
-    boxCount += list.length;
-  }
-  if (discs.length) {
-    // Round blade signs: a short cylinder with its axis across the sign.
-    const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2);
-    const dm = new THREE.InstancedMesh(cyl, boxMat, discs.length);
-    discs.forEach((o, i) => {
-      q.setFromAxisAngle(up, o.yaw);
-      dm.setMatrixAt(i, m4.compose(pos.set(o.x, o.y, o.z), q, scl.set(o.sx, o.sy, o.sz)));
-      dm.setColorAt(i, o.col);
-    });
-    dm.castShadow = true;
-    dm.receiveShadow = true;
-    dm.computeBoundingSphere();
-    dm.matrixAutoUpdate = false;
-    group.add(dm);
-    boxCount += discs.length;
+
+  /** The meshes of one cell's signs. */
+  function buildCell(input: SignInst[]) {
+    const out: THREE.Object3D[] = [];
+    let faceCount = 0;
+    let boxCount = 0;
+    // Vertical signs are boxes seen from both sides: a face on each side.
+    type Face = SignInst & { meta: SignMeta; pitch?: number; rect?: [number, number, number, number] };
+    const faces: Face[] = [];
+    const AWN_TILT = 0.36; // awning slope below horizontal (rad)
+    const AWN_VAL = 0.26; // valance drop (m)
+    for (const s of input) {
+      const meta = atlas.signs[s.label];
+      if (!meta) continue;
+      const nx = Math.sin(s.yaw);
+      const nz = Math.cos(s.yaw);
+      if (s.mount === MOUNT.awning) {
+        // Tile rows 0-70 % are the slope, the rest the valance (see signgen).
+        const [u0, vb, u1, vt] = meta.r;
+        const vs = vt + 0.7 * (vb - vt);
+        const L = s.h;
+        const out = Math.cos(AWN_TILT) * L;
+        const drop = Math.sin(AWN_TILT) * L;
+        faces.push({ ...s, x: s.x + nx * out * 0.5, z: s.z + nz * out * 0.5, y: s.y - drop * 0.5, h: L, meta, pitch: -(Math.PI / 2 - AWN_TILT), rect: [u0, vs, u1, vt] });
+        faces.push({ ...s, x: s.x + nx * (out + 0.004), z: s.z + nz * (out + 0.004), y: s.y - drop - AWN_VAL * 0.5, h: AWN_VAL, meta, rect: [u0, vb, u1, vs] });
+        // Underside: the same fabric seen from the pavement (stripes show through).
+        const lo = 0.026;
+        faces.push({ ...s, x: s.x + nx * (out * 0.5 - Math.sin(AWN_TILT) * lo), z: s.z + nz * (out * 0.5 - Math.sin(AWN_TILT) * lo), y: s.y - drop * 0.5 - Math.cos(AWN_TILT) * lo, h: L, meta, pitch: Math.PI / 2 + AWN_TILT, rect: [u0, vs, u1, vt] });
+        continue;
+      }
+      if (s.vertical) {
+        const half = (meta.box?.depth ?? 0.3) * 0.5 + 0.006;
+        faces.push({ ...s, x: s.x + nx * half, z: s.z + nz * half, meta });
+        faces.push({ ...s, x: s.x - nx * half, z: s.z - nz * half, yaw: s.yaw + Math.PI, meta });
+      } else {
+        faces.push({ ...s, x: s.x - nx * meta.off, z: s.z - nz * meta.off, meta });
+      }
+    }
+
+    // A plane of the cell's own: disposing the cell frees all of its buffers.
+    const plane = new THREE.PlaneGeometry(1, 1);
+    const faceCells = new Map<string, Face[]>();
+    for (const f of faces) {
+      const k = keyOf(f.x, f.z);
+      (faceCells.get(k) ?? faceCells.set(k, []).get(k)!).push(f);
+    }
+    for (const list of faceCells.values()) {
+      const geo = new THREE.InstancedBufferGeometry();
+      geo.index = plane.index;
+      geo.setAttribute('position', plane.getAttribute('position'));
+      geo.setAttribute('normal', plane.getAttribute('normal'));
+      geo.setAttribute('uv', plane.getAttribute('uv'));
+      const rect = new Float32Array(list.length * 4);
+      const info = new Float32Array(list.length * 4);
+      list.forEach((f, i) => {
+        rect.set(f.rect ?? f.meta.r, i * 4);
+        info.set([f.meta.l, f.w, f.h, f.meta.iw], i * 4);
+      });
+      geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4).onUpload(dropArray));
+      geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4).onUpload(dropArray));
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((f, i) => {
+        q.setFromAxisAngle(up, f.yaw);
+        if (f.pitch) q.multiply(qp.setFromAxisAngle(xAxis, f.pitch));
+        mesh.setMatrixAt(i, m4.compose(pos.set(f.x, f.y, f.z), q, scl.set(f.w, f.h, 1)));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.instanceMatrix.onUpload(dropArray); // static: no CPU copy needed after upload
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      out.push(mesh);
+      faceCount += list.length;
+    }
+
+    // Light boxes, panels, brackets and billboard legs.
+    type BoxI = { x: number; y: number; z: number; yaw: number; sx: number; sy: number; sz: number; col: THREE.Color; pitch?: number };
+    const boxCells = new Map<string, BoxI[]>();
+    const add = (x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, col: THREE.Color, pitch?: number) => {
+      const k = keyOf(x, z);
+      (boxCells.get(k) ?? boxCells.set(k, []).get(k)!).push({ x, y, z, yaw, sx, sy, sz, col, pitch });
+    };
+    const discs: BoxI[] = [];
+    const dark = new THREE.Color(0x2a2c30);
+    const steel = new THREE.Color(0x4a4d52);
+    for (const s of input) {
+      const meta = atlas.signs[s.label];
+      if (!meta) continue;
+      const nx = Math.sin(s.yaw);
+      const nz = Math.cos(s.yaw);
+      const b = meta.box;
+      // Tangent along the wall for wall-mounted signs.
+      const tx = Math.cos(s.yaw);
+      const tz = -Math.sin(s.yaw);
+      if (s.mount === MOUNT.awning) {
+        // Fabric underside (casts the shadow) just below the printed slope.
+        const L = s.h;
+        const out = Math.cos(AWN_TILT) * L;
+        const drop = Math.sin(AWN_TILT) * L;
+        const lift = 0.013;
+        add(s.x + nx * (out * 0.5 - Math.sin(AWN_TILT) * lift), s.y - drop * 0.5 - Math.cos(AWN_TILT) * lift, s.z + nz * (out * 0.5 - Math.sin(AWN_TILT) * lift), s.yaw, s.w - 0.01, L - 0.01, 0.008, new THREE.Color(b?.color ?? '#555555'), -(Math.PI / 2 - AWN_TILT));
+        // Two thin arms from the wall to the front bar.
+        for (const side of [-0.5, 0.5]) {
+          const ax = s.x + tx * (s.w * side - Math.sign(side) * 0.05);
+          const az = s.z + tz * (s.w * side - Math.sign(side) * 0.05);
+          add(ax + nx * out * 0.5, s.y - drop - 0.03, az + nz * out * 0.5, s.yaw, 0.03, 0.03, out, steel);
+        }
+        continue;
+      }
+      if (s.mount === MOUNT.disc) {
+        discs.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, sx: s.w + 0.05, sy: s.h + 0.05, sz: b?.depth ?? 0.1, col: new THREE.Color(b?.color ?? '#2a2f33') });
+        const gap = Math.max(0.06, 0.62 - s.w * 0.5);
+        const wx = Math.cos(s.yaw);
+        const wz = -Math.sin(s.yaw);
+        const bx = s.x - wx * (s.w * 0.5 + gap * 0.5);
+        const bz = s.z - wz * (s.w * 0.5 + gap * 0.5);
+        add(bx, s.y + s.h * 0.5 + 0.04, bz, s.yaw + Math.PI / 2, gap + s.w * 0.5, 0.05, 0.05, steel);
+        continue;
+      }
+      if (s.mount === MOUNT.cross) {
+        // Cut-out neon cross on a short mast standing on the roof.
+        add(s.x, s.y - s.h * 0.5 - 0.25, s.z, s.yaw, 0.1, 0.5, 0.1, dark);
+        continue;
+      }
+      if (s.mount === MOUNT.stand) {
+        const depth = b?.depth ?? 0.2;
+        add(s.x, s.y, s.z, s.yaw, s.w + 0.06, s.h + 0.06, depth, new THREE.Color(b?.color ?? '#a7abb0'));
+        // Weighted base.
+        add(s.x, s.y - s.h * 0.5 - 0.03, s.z, s.yaw, s.w + 0.14, 0.06, depth + 0.22, dark);
+        continue;
+      }
+      if (s.vertical) {
+        const depth = b?.depth ?? 0.3;
+        add(s.x, s.y, s.z, s.yaw, s.w + 0.06, s.h + 0.06, depth, new THREE.Color(b?.color ?? '#a7abb0'));
+        // Brackets from the inner edge back to the wall (wall normal = (cos, -sin)).
+        const wx = Math.cos(s.yaw);
+        const wz = -Math.sin(s.yaw);
+        const gap = Math.max(0.06, (meta.st === 'stack' ? 0.75 : 0.6) - s.w * 0.5);
+        const cx = s.x - wx * (s.w * 0.5 + gap * 0.5);
+        const cz = s.z - wz * (s.w * 0.5 + gap * 0.5);
+        for (const k of [-0.42, 0.42]) add(cx, s.y + s.h * k, cz, s.yaw + Math.PI / 2, gap + 0.04, 0.05, 0.05, steel);
+        continue;
+      }
+      if (!b) continue;
+      const off = meta.off + b.depth * 0.5 + 0.008;
+      add(s.x - nx * off, s.y, s.z - nz * off, s.yaw, s.w + 0.07, s.h + 0.07, b.depth, new THREE.Color(b.color));
+      if (b.frame && s.mount === MOUNT.wall && s.y < 6) {
+        // Storefront cladding: pilasters from the pavement to the fascia and a
+        // kick plate under the glass (the face sits 0.25 m off the wall).
+        const fc = new THREE.Color(b.frame);
+        const pw = 0.3;
+        const ph = s.y - s.h * 0.5 - 0.035;
+        if (ph > 1.5) {
+          for (const side of [-1, 1]) {
+            const lat = side * (s.w * 0.5 + 0.035 - pw * 0.5);
+            add(s.x + tx * lat - nx * 0.125, ph * 0.5, s.z + tz * lat - nz * 0.125, s.yaw, pw, ph, 0.25, fc);
+          }
+          add(s.x - nx * 0.21, 0.15, s.z - nz * 0.21, s.yaw, Math.max(0.2, s.w - 2 * pw + 0.07), 0.3, 0.08, fc);
+        }
+      }
+      if (b.legs) {
+        const legH = 1.6;
+        const base = s.y - s.h / 2 - legH;
+        for (const side of [-0.35, 0.35]) {
+          const lx = Math.cos(s.yaw) * s.w * side;
+          const lz = -Math.sin(s.yaw) * s.w * side;
+          add(s.x + lx - nx * 0.3, base + legH / 2, s.z + lz - nz * 0.3, s.yaw, 0.18, legH, 0.18, dark);
+        }
+      }
+    }
+    for (const list of boxCells.values()) {
+      const boxes = new THREE.InstancedMesh(cube, boxMat, list.length);
+      list.forEach((o, i) => {
+        q.setFromAxisAngle(up, o.yaw);
+        if (o.pitch) q.multiply(qp.setFromAxisAngle(xAxis, o.pitch));
+        boxes.setMatrixAt(i, m4.compose(pos.set(o.x, o.y, o.z), q, scl.set(o.sx, o.sy, o.sz)));
+        boxes.setColorAt(i, o.col);
+      });
+      boxes.castShadow = true;
+      boxes.receiveShadow = true;
+      boxes.instanceMatrix.needsUpdate = true;
+      boxes.computeBoundingSphere();
+      boxes.instanceMatrix.onUpload(dropArray);
+      boxes.instanceColor?.onUpload(dropArray);
+      boxes.matrixAutoUpdate = false;
+      out.push(boxes);
+      boxCount += list.length;
+    }
+    if (discs.length) {
+      // Round blade signs: a short cylinder with its axis across the sign.
+      const dm = new THREE.InstancedMesh(cyl, boxMat, discs.length);
+      discs.forEach((o, i) => {
+        q.setFromAxisAngle(up, o.yaw);
+        dm.setMatrixAt(i, m4.compose(pos.set(o.x, o.y, o.z), q, scl.set(o.sx, o.sy, o.sz)));
+        dm.setColorAt(i, o.col);
+      });
+      dm.castShadow = true;
+      dm.receiveShadow = true;
+      dm.computeBoundingSphere();
+      dm.matrixAutoUpdate = false;
+      out.push(dm);
+      boxCount += discs.length;
+    }
+    return { out, faceCount, boxCount };
   }
   group.matrixAutoUpdate = false;
 
-  return {
+  const layer = {
     group,
-    count: input.length,
-    faces: faceCount,
-    boxes: boxCount,
+    count: all.length,
+    faces: 0,
+    boxes: 0,
+    /** Cells held now, and built and dropped so far. */
+    cellsLoaded: 0,
+    cellsTotal: cells.size,
+    built: 0,
+    dropped: 0,
+    /** Signs come in within this distance of the camera (m, to the cell centre). */
+    radius: 700,
     setTexture(tex: THREE.Texture) {
       tSigns.value = tex;
     },
+    /** Build the cells now in range (at most `budget`, nearest first) and drop the far ones. */
+    update(x: number, z: number, budget = 2) {
+      const todo: [number, typeof cells extends Map<string, infer C> ? C : never][] = [];
+      const r = layer.radius, drop = r * 1.2 + 100;
+      for (const c of cells.values()) {
+        const d = Math.hypot(c.x - x, c.z - z);
+        if (!c.meshes && d < r) todo.push([d, c]);
+        else if (c.meshes && d > drop) {
+          for (const m of c.meshes) {
+            m.removeFromParent();
+            (m as THREE.InstancedMesh).dispose();
+            // The face meshes own their geometry; the boxes and discs share cube and cyl.
+            const g = (m as THREE.Mesh).geometry;
+            if (g !== cube && g !== cyl) g.dispose();
+          }
+          c.meshes = null;
+          faceCount -= c.faces;
+          boxCount -= c.boxes;
+          layer.cellsLoaded--;
+          layer.dropped++;
+        }
+      }
+      todo.sort((a, b) => a[0] - b[0]);
+      for (let i = 0; i < Math.min(budget, todo.length); i++) {
+        const c = todo[i][1];
+        const b = buildCell(c.list);
+        c.meshes = b.out;
+        c.faces = b.faceCount;
+        c.boxes = b.boxCount;
+        for (const m of b.out) group.add(m);
+        faceCount += b.faceCount;
+        boxCount += b.boxCount;
+        layer.cellsLoaded++;
+        layer.built++;
+      }
+      layer.faces = faceCount;
+      layer.boxes = boxCount;
+      return Math.max(0, todo.length - budget);
+    },
   };
+  return layer;
 }

@@ -96,28 +96,155 @@ fn facility_kind(t: &HashMap<&str, &str>) -> Option<&'static str> {
     }
 }
 
-/// The areas of the one world ("seoul"): each is built LIMIT out from its own centre and the
-/// squares overlap, so the world is their union in a single frame (origin: the first centre).
-const AREAS: [(&str, f64, f64); 3] = [("hongdae", 37.5572933, 126.9254895), ("sinchon", 37.5585, 126.95075), ("junggu", 37.5644035, 126.9759626)];
+/// The areas of the one world ("seoul"), in a single frame (origin: the first centre): id,
+/// centre (lat, lon), the 구 it stands for. The first SQUARE_AREAS are built LIMIT out from their
+/// centre and their squares overlap; the rest of the world is the 구 outlines of
+/// tools/world/extent.json (KTA_EXTENT), each area being the part of its 구 nearest its centre.
+/// Centres: the neighbourhood's main station or 행정동 cluster (docs/implementation-plan.md 3.4.4).
+const AREAS: &[(&str, f64, f64, &str)] = &[
+    ("hongdae", 37.5572933, 126.9254895, "마포구"),
+    ("sinchon", 37.5585, 126.95075, "마포구"),
+    ("junggu", 37.5644035, 126.9759626, "중구"),
+    ("yeouido", 37.5250, 126.9260, "영등포구"),
+    ("yeongdeungpo", 37.5170, 126.9070, "영등포구"),
+    ("mullae", 37.5270, 126.8940, "영등포구"),
+    ("singil", 37.5060, 126.9180, "영등포구"),
+    ("daerim", 37.4935, 126.8960, "영등포구"),
+    ("yongsan", 37.5300, 126.9650, "용산구"),
+    ("itaewon", 37.5345, 126.9946, "용산구"),
+    ("huam", 37.5455, 126.9700, "용산구"),
+    ("ichon", 37.5205, 126.9770, "용산구"),
+    ("susaek", 37.5820, 126.9010, "은평구"),
+    ("eungam", 37.5960, 126.9150, "은평구"),
+    ("nokbeon", 37.6050, 126.9330, "은평구"),
+    ("yeonsinnae", 37.6190, 126.9180, "은평구"),
+    ("jingwan", 37.6380, 126.9190, "은평구"),
+];
+const SQUARE_AREAS: usize = 3;
+
+/// The world beyond the area squares on a 20 m raster: 0 outside, 1 within the buffer around a
+/// 구 outline, 2 + k inside the outline of the k-th 구 in `gus`.
+struct Extent {
+    x0: f32,
+    z0: f32,
+    nx: usize,
+    nz: usize,
+    cells: Vec<u8>,
+    gus: Vec<String>,
+}
+const EXTENT_STEP: f32 = 20.0;
+
+impl Extent {
+    fn at(&self, p: P2) -> u8 {
+        let (i, j) = (((p[0] - self.x0) / EXTENT_STEP).floor(), ((p[1] - self.z0) / EXTENT_STEP).floor());
+        if i < 0.0 || j < 0.0 || i as usize >= self.nx || j as usize >= self.nz {
+            return 0;
+        }
+        self.cells[j as usize * self.nx + i as usize]
+    }
+    fn load(path: &str, pr: &Proj) -> Option<Extent> {
+        let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+        let buf = j["buffer"].as_f64().unwrap_or(150.0) as f32;
+        let mut gus: Vec<String> = Vec::new();
+        let mut polys: Vec<(Vec<P2>, u8)> = Vec::new();
+        for p in j["polys"].as_array()? {
+            let ring: Vec<P2> = p["ring"].as_array()?.iter().map(|q| pr.p(q[0].as_f64().unwrap(), q[1].as_f64().unwrap())).collect();
+            let gu = p["gu"].as_str().unwrap_or("");
+            // Only a 구 with areas of its own decides the area; a link strip only adds ground.
+            let k = if AREAS.iter().any(|a| a.3 == gu) {
+                let k = gus.iter().position(|g| g == gu).unwrap_or_else(|| {
+                    gus.push(gu.to_string());
+                    gus.len() - 1
+                });
+                2 + k as u8
+            } else {
+                1
+            };
+            polys.push((ring, k));
+        }
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for (r, _) in &polys {
+            for q in r {
+                lo = [lo[0].min(q[0]), lo[1].min(q[1])];
+                hi = [hi[0].max(q[0]), hi[1].max(q[1])];
+            }
+        }
+        let (x0, z0) = (lo[0] - buf - EXTENT_STEP, lo[1] - buf - EXTENT_STEP);
+        let nx = ((hi[0] + buf + EXTENT_STEP - x0) / EXTENT_STEP).ceil() as usize;
+        let nz = ((hi[1] + buf + EXTENT_STEP - z0) / EXTENT_STEP).ceil() as usize;
+        let mut cells = vec![0u8; nx * nz];
+        for (ring, k) in &polys {
+            let (mut a, mut b) = ([f32::MAX; 2], [f32::MIN; 2]);
+            for q in ring {
+                a = [a[0].min(q[0]), a[1].min(q[1])];
+                b = [b[0].max(q[0]), b[1].max(q[1])];
+            }
+            let (i0, i1) = (((a[0] - buf - x0) / EXTENT_STEP) as usize, (((b[0] + buf - x0) / EXTENT_STEP) as usize + 1).min(nx));
+            let (j0, j1) = (((a[1] - buf - z0) / EXTENT_STEP) as usize, (((b[1] + buf - z0) / EXTENT_STEP) as usize + 1).min(nz));
+            for jz in j0..j1 {
+                for ix in i0..i1 {
+                    let c = &mut cells[jz * nx + ix];
+                    if *c >= 2 {
+                        continue;
+                    }
+                    let p = [x0 + (ix as f32 + 0.5) * EXTENT_STEP, z0 + (jz as f32 + 0.5) * EXTENT_STEP];
+                    if kta_core::geom::point_in_polygon(p, ring) {
+                        *c = *k;
+                    } else if *c == 0 {
+                        let n = ring.len();
+                        let near = (0..n).any(|e| {
+                            let (q, _) = kta_core::geom::closest_on_segment(p, ring[e], ring[(e + 1) % n]);
+                            kta_core::geom::dist2(p, q) < buf * buf
+                        });
+                        if near {
+                            *c = 1;
+                        }
+                    }
+                }
+            }
+        }
+        Some(Extent { x0, z0, nx, nz, cells, gus })
+    }
+}
 
 thread_local! {
-    /// Area centres in map metres (a single region: itself at the origin).
-    static CENTRES: std::cell::RefCell<Vec<(&'static str, P2)>> = std::cell::RefCell::new(vec![("hongdae", [0.0, 0.0])]);
+    /// Area centres in map metres (a single region: itself at the origin), their 구, and whether
+    /// the area is built as a square around its centre.
+    static CENTRES: std::cell::RefCell<Vec<(&'static str, P2, &'static str, bool)>> = std::cell::RefCell::new(vec![("hongdae", [0.0, 0.0], "마포구", true)]);
+    static EXTENT: std::cell::RefCell<Option<Extent>> = std::cell::RefCell::new(None);
     /// Area whose signs are being made, and the area of every label made so far.
     static CUR_AREA: std::cell::Cell<u8> = std::cell::Cell::new(0);
     static LABEL_AREA: std::cell::RefCell<Vec<u8>> = std::cell::RefCell::new(Vec::new());
 }
 
-fn inside(p: P2) -> bool {
-    CENTRES.with(|c| c.borrow().iter().any(|(_, q)| (p[0] - q[0]).abs() < LIMIT && (p[1] - q[1]).abs() < LIMIT))
+fn in_square(p: P2) -> bool {
+    CENTRES.with(|c| c.borrow().iter().any(|(_, q, _, sq)| *sq && (p[0] - q[0]).abs() < LIMIT && (p[1] - q[1]).abs() < LIMIT))
 }
 
-/// Index of the area a point belongs to: the one whose centre is nearest (square distance).
+fn inside(p: P2) -> bool {
+    in_square(p) || EXTENT.with(|e| e.borrow().as_ref().map_or(false, |e| e.at(p) > 0))
+}
+
+/// Index of the area a point belongs to. Inside the outline of a 구 that has areas: the nearest
+/// (square distance) of that 구's areas; else inside an area square: the nearest square area;
+/// else the nearest area. web/src/world/areas.ts (areaAt) applies the same rule.
 fn area_ix(p: P2) -> usize {
+    let gu: Option<String> = EXTENT.with(|e| {
+        e.borrow().as_ref().and_then(|e| {
+            let k = e.at(p);
+            (k >= 2).then(|| e.gus[(k - 2) as usize].clone())
+        })
+    });
+    let sq = in_square(p);
     CENTRES.with(|c| {
         let c = c.borrow();
         let d = |q: &P2| (p[0] - q[0]).abs().max((p[1] - q[1]).abs());
-        (0..c.len()).min_by(|a, b| d(&c[*a].1).total_cmp(&d(&c[*b].1))).unwrap_or(0)
+        let best = |ok: &dyn Fn(usize) -> bool| (0..c.len()).filter(|&i| ok(i)).min_by(|a, b| d(&c[*a].1).total_cmp(&d(&c[*b].1)));
+        gu.as_deref()
+            .and_then(|g| best(&|i| c[i].2 == g))
+            .or_else(|| if sq { best(&|i| c[i].3) } else { None })
+            .or_else(|| best(&|_| true))
+            .unwrap_or(0)
     })
 }
 
@@ -378,6 +505,25 @@ const LANDMARKS: &[Landmark] = &[
     Landmark { region: "junggu", id: "daehanmun", name: "대한문", lat: 37.56504, lon: 126.976551, bearing: 105.0, clear: [-12.0, -8.0, 12.0, 8.0] },
 ];
 
+/// Landmarks of the western areas not modelled yet (hooks): area, id, name, approximate centre.
+/// When a model exists, an entry moves to LANDMARKS with the centroid of its OSM outline, the
+/// bearing of its front and its clear box (plan 3.4.4).
+#[allow(dead_code)]
+const LANDMARK_HOOKS: &[(&str, &str, &str, f64, f64)] = &[
+    ("yeouido", "tower63", "63빌딩", 37.5198, 126.9403),
+    ("yeouido", "assembly", "국회의사당", 37.5318, 126.9140),
+    ("yeouido", "ifc", "IFC서울", 37.5251, 126.9255),
+    ("yeouido", "parc1", "파크원", 37.5264, 126.9284),
+    ("yeouido", "yeouido_park", "여의도공원", 37.5262, 126.9227),
+    ("yeongdeungpo", "times_square", "타임스퀘어", 37.5171, 126.9033),
+    ("yeongdeungpo", "ydp_station", "영등포역", 37.5156, 126.9077),
+    ("yongsan", "yongsan_station", "용산역", 37.5298, 126.9648),
+    ("yongsan", "war_memorial", "전쟁기념관", 37.5365, 126.9772),
+    ("yongsan", "amorepacific", "아모레퍼시픽 본사", 37.5287, 126.9686),
+    ("ichon", "museum", "국립중앙박물관", 37.5239, 126.9803),
+    ("itaewon", "namsan_tower", "N서울타워", 37.5512, 126.9882),
+];
+
 fn signature_kind(region: &str, cat3: &str, name: &str) -> Option<&'static str> {
     let has = |ws: &[&str]| ws.iter().any(|w| name.contains(w));
     if region == "junggu" {
@@ -547,11 +693,24 @@ fn main() {
     let whole = region == "seoul";
     CENTRES.with(|c| {
         *c.borrow_mut() = if whole {
-            AREAS.iter().map(|(n, la, lo)| (*n, pr.p(*la, *lo))).collect()
+            AREAS.iter().enumerate().map(|(i, (n, la, lo, gu))| (*n, pr.p(*la, *lo), *gu, i < SQUARE_AREAS)).collect()
         } else {
-            vec![(match region { "junggu" => "junggu", "sinchon" => "sinchon", _ => "hongdae" }, [0.0, 0.0])]
+            let n = match region { "junggu" => "junggu", "sinchon" => "sinchon", _ => "hongdae" };
+            vec![(n, [0.0, 0.0], AREAS.iter().find(|a| a.0 == n).map_or("", |a| a.3), true)]
         }
     });
+    // The world beyond the squares: the 구 outlines (tools/world/extent.py).
+    if whole {
+        let path = std::env::var("KTA_EXTENT").unwrap_or_else(|_| "tools/world/extent.json".into());
+        let e = Extent::load(&path, &pr);
+        match &e {
+            Some(e) => eprintln!("extent {}: {}x{} cells, {:.1} km2, 구 {:?}", path, e.nx, e.nz, e.cells.iter().filter(|c| **c > 0).count() as f32 * EXTENT_STEP * EXTENT_STEP / 1e6, e.gus),
+            None => eprintln!("extent {}: none (area squares only)", path),
+        }
+        EXTENT.with(|x| *x.borrow_mut() = e);
+    }
+    // Store register extract (상가(상권)정보, tools/world): KTA_BIZ, else data-src/biz/<region>_stores.tsv.
+    let biz_path = std::env::var("KTA_BIZ").unwrap_or_else(|_| format!("data-src/biz/{}_stores.tsv", region));
     // Chain stores missing from OSM. Coordinates: Nominatim geocodes of the
     // published addresses where known (맘스터치 랩 양화로 129, 쉐이크쉑 양화로 186);
     // McDonald's / Burger King are approximate spots on 양화로 between them
@@ -565,7 +724,7 @@ fn main() {
     // Convenience stores from the store register (real positions; brand names become the
     // parody brands through the usual brand mapping). OSM nodes of the same brand within
     // 20 m are kept instead.
-    if let Ok(txt) = std::fs::read_to_string(format!("data-src/biz/{}_stores.tsv", region)) {
+    if let Ok(txt) = std::fs::read_to_string(&biz_path) {
         let mut added = 0;
         for (k, line) in txt.lines().filter(|l| !l.starts_with('#')).enumerate() {
             let f: Vec<&str> = line.split('\t').collect();
@@ -925,6 +1084,11 @@ fn main() {
             out
         };
         let mut split: Vec<(usize, Vec<Building>)> = Vec::new();
+        // Road boxes: most roads are rejected by box alone (the map holds ~10^5 of them).
+        let road_box: Vec<[f32; 4]> = roads
+            .iter()
+            .map(|r| r.pts.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]))
+            .collect();
         for (bi, b) in buildings.iter().enumerate() {
             if b.height < 25.0 {
                 continue;
@@ -935,7 +1099,11 @@ fn main() {
                 hi = [hi[0].max(p[0]), hi[1].max(p[1])];
             }
             let mut best: Option<(f32, P2, P2, f32)> = None;
-            for r in &roads {
+            for (ri, r) in roads.iter().enumerate() {
+                let bx = road_box[ri];
+                if bx[2] < lo[0] - 30.0 || bx[0] > hi[0] + 30.0 || bx[3] < lo[1] - 30.0 || bx[1] > hi[1] + 30.0 {
+                    continue;
+                }
                 let k = r.kind & !data::ONEWAY;
                 if !matches!(k, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::RESIDENTIAL | road::SERVICE | road::LINK) {
                     continue;
@@ -1234,15 +1402,33 @@ fn main() {
         eprintln!("public facilities: {} ({} buildings made public)", places.len(), marked);
     }
 
+    // Road segments on a grid, each in every cell its box (padded by half its width and
+    // ROAD_PAD) touches. road_dist's callers ask whether a road is within a few metres, so it
+    // looks only at the point's cell: any road whose edge is nearer than ROAD_PAD is there.
+    const ROAD_CELL: f32 = 32.0;
+    const ROAD_PAD: f32 = 8.0;
+    let mut road_cells: HashMap<(i32, i32), Vec<(u32, u32)>> = HashMap::new();
+    for (ri, r) in roads.iter().enumerate() {
+        for (si, sg) in r.pts.windows(2).enumerate() {
+            let pad = r.width * 0.5 + ROAD_PAD;
+            let (x0, x1) = (((sg[0][0].min(sg[1][0]) - pad) / ROAD_CELL).floor() as i32, ((sg[0][0].max(sg[1][0]) + pad) / ROAD_CELL).floor() as i32);
+            let (z0, z1) = (((sg[0][1].min(sg[1][1]) - pad) / ROAD_CELL).floor() as i32, ((sg[0][1].max(sg[1][1]) + pad) / ROAD_CELL).floor() as i32);
+            for cx in x0..=x1 {
+                for cz in z0..=z1 {
+                    road_cells.entry((cx, cz)).or_default().push((ri as u32, si as u32));
+                }
+            }
+        }
+    }
     let road_dist = |p: P2| -> (f32, u8) {
         let mut best = (f32::MAX, 0u8);
-        for r in &roads {
-            for sgm in r.pts.windows(2) {
-                let (c, _) = closest_on_segment(p, sgm[0], sgm[1]);
-                let d = kta_core::geom::dist2(p, c).sqrt() - r.width * 0.5;
-                if d < best.0 {
-                    best = (d, r.kind & !data::ONEWAY);
-                }
+        let key = ((p[0] / ROAD_CELL).floor() as i32, (p[1] / ROAD_CELL).floor() as i32);
+        for &(ri, si) in road_cells.get(&key).map(|v| v.as_slice()).unwrap_or(&[]) {
+            let r = &roads[ri as usize];
+            let (c, _) = closest_on_segment(p, r.pts[si as usize], r.pts[si as usize + 1]);
+            let d = kta_core::geom::dist2(p, c).sqrt() - r.width * 0.5;
+            if d < best.0 {
+                best = (d, r.kind & !data::ONEWAY);
             }
         }
         best
@@ -1280,7 +1466,7 @@ fn main() {
     }
     {
         // Building stock by use and district, counted and by floor area (footprint x floors).
-        let mut t = vec![[[0.0f64; 2]; 8]; AREAS.len().max(1)];
+        let mut t = vec![[[0.0f64; 2]; 8]; CENTRES.with(|c| c.borrow().len())];
         for b in buildings.iter() {
             if b.pts.len() < 3 {
                 continue;
@@ -1296,7 +1482,7 @@ fn main() {
             let f: f64 = row.iter().map(|c| c[1]).sum();
             let names = ["other", "lowres", "shop", "public", "transport", "apartment", "office", "industry"];
             let line: Vec<String> = (0..8).map(|k| format!("{} {:.1}%/{:.1}%", names[k], 100.0 * row[k][0] / n.max(1.0), 100.0 * row[k][1] / f.max(1.0))).collect();
-            eprintln!("stock[{}] n={} (count%/floor-area%): {}", ai, n, line.join(", "));
+            eprintln!("stock[{}] n={} (count%/floor-area%): {}", CENTRES.with(|c| c.borrow()[ai].0), n, line.join(", "));
         }
     }
     let faces_road = |bi: usize, ei: usize| -> bool { buildings[bi].street.get(ei).copied().unwrap_or(false) };
@@ -1315,6 +1501,14 @@ fn main() {
         let li = *cross_label.get_or_insert_with(|| push_label(labels, Label { kind: "cross", cat: "church".into(), brand: String::new(), fg: "", bg: "", w: 1.1, h: 2.0, seed: 7, floor: 0, tenants: vec![] }));
         signs.push(Sign { x: a[0] + dir[0] * s - nrm[0] * 1.2, z: a[1] + dir[1] * s - nrm[1] * 1.2, y: b.height + 0.5 + 1.0, yaw: nrm[0].atan2(nrm[1]), w: 1.1, h: 2.0, label: li, vertical: true, mount: 5 });
     };
+    // Buildings by their first corner on a 120 m grid (the reach of the search below).
+    let mut bld_cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+    for (bi, b) in buildings.iter().enumerate() {
+        if let Some(c) = b.pts.first() {
+            bld_cells.entry(((c[0] / 120.0).floor() as i32, (c[1] / 120.0).floor() as i32)).or_default().push(bi as u32);
+        }
+    }
+    let mut near_b: Vec<u32> = Vec::new();
     for (id, lat, lon, t) in &poi_nodes {
         let Some((txt, fg, bg, is_brand)) = classify(t, *id as u64) else { continue };
         let p = pr.p(*lat, *lon);
@@ -1325,7 +1519,17 @@ fn main() {
         // Nearest street-facing wall within 30 m (side and back walls only
         // win when no street-facing wall is close).
         let mut best: Option<(f32, usize, usize, f32)> = None;
-        for (bi, b) in buildings.iter().enumerate() {
+        near_b.clear();
+        let (kx, kz) = ((p[0] / 120.0).floor() as i32, (p[1] / 120.0).floor() as i32);
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                near_b.extend_from_slice(bld_cells.get(&(kx + dx, kz + dz)).map(|v| v.as_slice()).unwrap_or(&[]));
+            }
+        }
+        // Same order as a pass over all buildings (ties go to the lower index).
+        near_b.sort_unstable();
+        for &bi in &near_b {
+            let (bi, b) = (bi as usize, &buildings[bi as usize]);
             let c = b.pts[0];
             if (c[0] - p[0]).abs() > 120.0 || (c[1] - p[1]).abs() > 120.0 {
                 continue;
@@ -1533,14 +1737,16 @@ fn main() {
     let area_name = |a: usize| CENTRES.with(|c| c.borrow()[a].0);
     let mut mix_g: Vec<HashMap<&'static str, u32>> = vec![HashMap::new(); n_areas];
     let mut mix_u: Vec<HashMap<&'static str, u32>> = vec![HashMap::new(); n_areas];
-    if let Ok(txt) = std::fs::read_to_string(format!("data-src/biz/{}_stores.tsv", region)) {
+    if let Ok(txt) = std::fs::read_to_string(&biz_path) {
         for line in txt.lines().filter(|l| !l.starts_with('#')) {
             let f: Vec<&str> = line.split('\t').collect();
             if f.len() < 7 {
                 continue;
             }
+            // Rows of the map only: the register extract covers the whole box around it.
             let ai = match (f[0].parse::<f64>(), f[1].parse::<f64>()) {
-                (Ok(lat), Ok(lon)) => area_ix(pr.p(lat, lon)),
+                (Ok(lat), Ok(lon)) if inside(pr.p(lat, lon)) => area_ix(pr.p(lat, lon)),
+                (Ok(_), Ok(_)) => continue,
                 _ => 0,
             };
             // An area's own trades already stand at their registered positions (above).
@@ -1635,10 +1841,13 @@ fn main() {
     for ai in 0..n_areas {
         CUR_AREA.with(|c| c.set(ai as u8));
         let k = ai as u64 * 0x9e37;
-        pools_f.push(make_pool(&mut labels, "fascia", 560, &ground_w[ai], 6.5, &[1.15], 0xf1 + k));
-        pools_u.push(make_pool(&mut labels, "upper", 220, &upper_w[ai], 6.0, &[0.95], 0xf2 + k));
-        pools_s.push(make_pool(&mut labels, "sheet", 160, &upper_w[ai], 6.0, &[0.95], 0xf5 + k));
-        pools_v.push(make_pool(&mut labels, "vert", 200, VERT, 0.72, &[2.6, 3.2, 3.8, 4.4], 0xf3 + k));
+        // The extent areas are many and share the atlas: a quarter of the designs each (a design
+        // still never repeats within sight; the pool just reuses it sooner).
+        let q = if CENTRES.with(|c| c.borrow()[ai].3) { 4 } else { 1 };
+        pools_f.push(make_pool(&mut labels, "fascia", 140 * q, &ground_w[ai], 6.5, &[1.15], 0xf1 + k));
+        pools_u.push(make_pool(&mut labels, "upper", 55 * q, &upper_w[ai], 6.0, &[0.95], 0xf2 + k));
+        pools_s.push(make_pool(&mut labels, "sheet", 40 * q, &upper_w[ai], 6.0, &[0.95], 0xf5 + k));
+        pools_v.push(make_pool(&mut labels, "vert", 50 * q, VERT, 0.72, &[2.6, 3.2, 3.8, 4.4], 0xf3 + k));
     }
     let ads: [(&str, &str, &str); 12] = [
         ("기가커피", "#3A2416", "#FFD400"), ("라떼", "#FFFFFF", "#DA291C"), ("심송", "#FFFFFF", "#1428A0"),

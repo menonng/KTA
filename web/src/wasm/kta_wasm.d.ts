@@ -80,6 +80,12 @@ export class Game {
      */
     entrances(): Float32Array;
     free_meshes(): void;
+    ground_cell_size(): number;
+    /**
+     * Streaming cells with something on the ground (roads, buildings): cx, cz pairs. A cell is
+     * kta_core::stream::CELL metres square, cell (cx, cz) starting at (cx, cz) * CELL.
+     */
+    ground_cells(): Int32Array;
     /**
      * Walking-surface height (raised pavements, kerb ramps, bus platforms).
      */
@@ -137,11 +143,21 @@ export class Game {
     prop_cells(): Int32Array;
     prop_count(): number;
     /**
+     * The game has set itself up: walking-surface cells far from the player may be dropped.
+     */
+    release_boot(): void;
+    /**
      * Circle pushed out of building walls: [x, z].
      */
     resolve_circle(x: number, z: number, r: number): Float32Array;
     /**
-     * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len]
+     * Mesh the carriageways and pavements of one streaming cell; describe it like roads_desc
+     * (valid until the next call).
+     */
+    road_cell(cx: number, cz: number): Uint32Array;
+    /**
+     * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len] of the road
+     * cell built last.
      */
     roads_desc(): Uint32Array;
     /**
@@ -207,6 +223,16 @@ export class Game {
      */
     stops(): Float32Array;
     /**
+     * Streaming statistics: walking-surface cells held, their bytes, cells built so far, WASM
+     * heap bytes in use by the map's resident data (approximate).
+     */
+    stream_stats(): Float64Array;
+    /**
+     * Contact shadows (spill false) or night light spill (spill true) of one streaming cell:
+     * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] (valid until the next call).
+     */
+    strip_cell(cx: number, cz: number, spill: boolean): Uint32Array;
+    /**
      * Tactile paving: x, y, z, yaw, size x, size z, kind (0 dots, 1 lines).
      */
     tactile(): Float32Array;
@@ -264,6 +290,8 @@ export interface InitOutput {
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
     readonly game_entrances: (a: number) => [number, number];
     readonly game_free_meshes: (a: number) => void;
+    readonly game_ground_cell_size: (a: number) => number;
+    readonly game_ground_cells: (a: number) => [number, number];
     readonly game_ground_y: (a: number, b: number, c: number) => number;
     readonly game_lamps: (a: number) => [number, number];
     readonly game_map_name: (a: number, b: number) => [number, number];
@@ -281,7 +309,9 @@ export interface InitOutput {
     readonly game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
+    readonly game_release_boot: (a: number) => void;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_road_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_roads_desc: (a: number) => [number, number];
     readonly game_roads_near: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_scare_pedestrians: (a: number, b: number, c: number, d: number, e: number) => number;
@@ -302,6 +332,8 @@ export interface InitOutput {
     readonly game_stop_lines: (a: number) => [number, number];
     readonly game_stop_name: (a: number, b: number) => [number, number];
     readonly game_stops: (a: number) => [number, number];
+    readonly game_stream_stats: (a: number) => [number, number];
+    readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
     readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_features: (a: number) => [number, number];

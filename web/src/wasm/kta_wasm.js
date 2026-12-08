@@ -208,6 +208,24 @@ export class Game {
         wasm.game_free_meshes(this.__wbg_ptr);
     }
     /**
+     * @returns {number}
+     */
+    ground_cell_size() {
+        const ret = wasm.game_ground_cell_size(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Streaming cells with something on the ground (roads, buildings): cx, cz pairs. A cell is
+     * kta_core::stream::CELL metres square, cell (cx, cz) starting at (cx, cz) * CELL.
+     * @returns {Int32Array}
+     */
+    ground_cells() {
+        const ret = wasm.game_ground_cells(this.__wbg_ptr);
+        var v1 = getArrayI32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Walking-surface height (raised pavements, kerb ramps, bus platforms).
      * @param {number} x
      * @param {number} z
@@ -383,6 +401,12 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * The game has set itself up: walking-surface cells far from the player may be dropped.
+     */
+    release_boot() {
+        wasm.game_release_boot(this.__wbg_ptr);
+    }
+    /**
      * Circle pushed out of building walls: [x, z].
      * @param {number} x
      * @param {number} z
@@ -396,7 +420,21 @@ export class Game {
         return v1;
     }
     /**
-     * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len]
+     * Mesh the carriageways and pavements of one streaming cell; describe it like roads_desc
+     * (valid until the next call).
+     * @param {number} cx
+     * @param {number} cz
+     * @returns {Uint32Array}
+     */
+    road_cell(cx, cz) {
+        const ret = wasm.game_road_cell(this.__wbg_ptr, cx, cz);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len] of the road
+     * cell built last.
      * @returns {Uint32Array}
      */
     roads_desc() {
@@ -591,6 +629,31 @@ export class Game {
         return v1;
     }
     /**
+     * Streaming statistics: walking-surface cells held, their bytes, cells built so far, WASM
+     * heap bytes in use by the map's resident data (approximate).
+     * @returns {Float64Array}
+     */
+    stream_stats() {
+        const ret = wasm.game_stream_stats(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * Contact shadows (spill false) or night light spill (spill true) of one streaming cell:
+     * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] (valid until the next call).
+     * @param {number} cx
+     * @param {number} cz
+     * @param {boolean} spill
+     * @returns {Uint32Array}
+     */
+    strip_cell(cx, cz, spill) {
+        const ret = wasm.game_strip_cell(this.__wbg_ptr, cx, cz, spill);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Tactile paving: x, y, z, yaw, size x, size z, kind (0 dots, 1 lines).
      * @returns {Float32Array}
      */
@@ -711,6 +774,11 @@ function getArrayF32FromWasm0(ptr, len) {
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
+function getArrayF64FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
 function getArrayI32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getInt32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
@@ -727,6 +795,14 @@ function getFloat32ArrayMemory0() {
         cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
     }
     return cachedFloat32ArrayMemory0;
+}
+
+let cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+    if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+        cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+    }
+    return cachedFloat64ArrayMemory0;
 }
 
 let cachedInt32ArrayMemory0 = null;
@@ -800,6 +876,7 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     wasmModule = module;
     cachedFloat32ArrayMemory0 = null;
+    cachedFloat64ArrayMemory0 = null;
     cachedInt32ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;

@@ -141,6 +141,14 @@ impl Ground {
     pub fn pavement_cells(&self) -> usize {
         self.polys.len()
     }
+
+    /// Approximate heap bytes (statistics).
+    pub fn bytes(&self) -> usize {
+        let v: usize = self.polys.iter().map(|p| p.capacity() * 8 + 24).sum();
+        let g: usize = self.grid.values().map(|l| l.capacity() * 4 + 40).sum();
+        let r: usize = self.ramp_grid.values().map(|l| l.capacity() * 4 + 40).sum();
+        v + g + r + self.heights.capacity() * 4 + self.ramps.capacity() * 32
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -209,6 +217,14 @@ fn seg_poly_near(s: &Seg, poly: &[P2], margin: f32) -> bool {
 /// Builds the raised pavements into `rb` and returns the walkable index.
 /// `crosswalks` holds x, z, yaw, width, length per crosswalk (Props).
 pub fn build(m: &MapData, crosswalks: &[f32], rb: &mut RoadBuf) -> Ground {
+    let ids: Vec<u32> = (0..m.roads.len() as u32).collect();
+    build_some(m, &ids, crosswalks, rb)
+}
+
+/// `build` for some of the map's roads (a streaming cell and its margin): the pavements of the
+/// roads `ids`, cut by each other. A road keeps its map index for the small height offsets, so
+/// neighbouring cells build identical surfaces where they overlap.
+pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf) -> Ground {
     let mut g = Ground::default();
     for c in crosswalks.chunks(5) {
         let (sn, cs) = c[2].sin_cos();
@@ -222,7 +238,8 @@ pub fn build(m: &MapData, crosswalks: &[f32], rb: &mut RoadBuf) -> Ground {
     // Carriageways that cut pavements (footways do not: they often run on them).
     let mut segs: Vec<Seg> = Vec::new();
     let mut seg_grid: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
-    for (ri, r) in m.roads.iter().enumerate() {
+    for &ri in ids {
+        let (ri, r) = (ri as usize, &m.roads[ri as usize]);
         let base = r.kind & !ONEWAY;
         if base == road::FOOTWAY {
             continue;
@@ -241,7 +258,8 @@ pub fn build(m: &MapData, crosswalks: &[f32], rb: &mut RoadBuf) -> Ground {
     }
 
     let mut cand: Vec<u32> = Vec::new();
-    for (ri, r) in m.roads.iter().enumerate() {
+    for &ri in ids {
+        let (ri, r) = (ri as usize, &m.roads[ri as usize]);
         let sw = pavement_width(r.kind);
         let n = r.pts.len();
         if sw <= 0.0 || n < 2 {
