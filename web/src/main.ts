@@ -23,6 +23,7 @@ import { Phone } from './phone/phone';
 import { GajiMarket } from './phone/gajimarket';
 import { HeldWeapon } from './render/handgun';
 import { BlackMarket, findSites } from './render/blackmarket';
+import { BmGuard } from './play/bmguard';
 import { Blasts } from './render/explosion';
 import { ShopPanel } from './hud/shopPanel';
 import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal';
@@ -257,6 +258,7 @@ async function boot() {
   };
   let underK = 0; // 0 street light .. 1 station light (eased)
   const UNDER_SKY = new THREE.Color(0xf4f7fa), UNDER_GROUND = new THREE.Color(0x8a8c8e);
+  const BM_SKY = new THREE.Color(0.62, 0.56, 0.44), BM_GROUND = new THREE.Color(0.2, 0.17, 0.13);
 
   await pause('간판');
   // Signs (shop signs, directories, banners, exit signs) from the map data.
@@ -502,14 +504,18 @@ async function boot() {
   hud.setMinimap(mmData);
   // The full map is built further down; pins that arrive earlier are handed over there.
   let wmapRef: WorldMap | null = null;
-  // Underground black markets: one door per 동, all leading to the same basement.
-  const bm = new BlackMarket(scene, game, findSites(game, mmData.buildings, traffic.lanes, entrances));
+  // Underground black markets: look-alike doors in each 동, one real, a stair down to a basement
+  // under the alley (the doors are found once the stations are open: see bm.setup below).
+  const bm = new BlackMarket(scene, game);
+  bm.people = people.group;
   // Only the doors the player has been told of, or has found, are on the map.
   bm.onKnown = () => {
     hud.setMarkets([...bm.known]);
     wmapRef?.setMarkets([...bm.known]);
   };
   hud.setMarkets([]);
+  bm.onToast = (t) => hud.toast(t, 2200);
+  bm.onSound = (k) => audio.event(k === 'door' ? 'bmDoor' : 'knock');
   // Police boxes, fire stations, hospitals, schools and the campus, dressed from the real places.
   const fac = new Facilities(game, mmData.buildings);
   scene.add(fac.group);
@@ -649,24 +655,26 @@ async function boot() {
     input.yaw = y;
     renderer.shadowMap.needsUpdate = true;
   };
-  bm.onMove = (dir, x, z, yaw) => {
-    game.spawn(x, z);
-    game.place_player(x, z, yaw, 0);
-    input.yaw = yaw + Math.PI;
-    play.sheltered = dir === 'in';
-    renderer.shadowMap.needsUpdate = true;
-    audio.event('bmDoor');
-    if (dir === 'in') {
-      const d = audio.voice.say('dealer_hi', { delay: 0.9, vol: 0.8, lp: 7000 });
-      audio.voice.say('hero_shop', { delay: 1.3 + d, vol: 0.75 });
-    }
-  };
+  // The dealer's house rules: warnings (n/3), his fists or his gun, raids (play/bmguard.ts).
+  const guard = new BmGuard({
+    bm,
+    play,
+    scene,
+    toast: (t, ms) => hud.toast(t, ms),
+    sayVoice: (g) => {
+      const d = audio.voice.say(g, { delay: 0.3, vol: 0.8, lp: 7000 });
+      audio.voice.say('hero_shop', { delay: 0.7 + d, vol: 0.75 });
+    },
+  });
+  play.onMarketOffense = (how) => guard.offense(how);
   const shop = new ShopPanel({
     money: () => play.money,
     owned: () => play.arsenal.owned,
     rounds: (w) => (play.arsenal.loaded[w] ?? 0) + (play.arsenal.reserve[w] ?? 0),
     armor: () => play.armor,
-    buy: (b) => play.buy(b),
+    buy: (b) => play.buy(b, guard.priceK),
+    markup: () => guard.priceK,
+    refuse: () => guard.refusal(),
     onResult: (ok) => audio.voice.say(ok ? 'dealer_buy' : 'dealer_poor', { vol: 0.8, lp: 7000 }),
   });
   shop.onToggle = (open) => {
@@ -801,7 +809,11 @@ async function boot() {
       a.reserve = { ...sa.reserve };
       a.items = { ...sa.items };
     }
-    for (const s of bm.sites) if (saved.doors?.includes(s.dong)) bm.learn(s);
+    bm.restoreKnown(saved.doors ?? []);
+    if (saved.bm) {
+      bm.moves = { ...saved.bm.moves };
+      guard.markup = [...saved.bm.markup];
+    }
     // Listings are per region: what was sold elsewhere is not marked here.
     market.restore(saved.map === here.id ? saved.market : { ...saved.market, sold: [] });
     delivery.done = saved.runs?.done ?? 0;
@@ -837,6 +849,7 @@ async function boot() {
       market: market.snapshot(),
       runs: { done: delivery.done, earned: delivery.earned },
       bag: shopping.snapshot(),
+      bm: { moves: bm.moves, markup: guard.markup },
     });
   };
   addEventListener('pagehide', saveNow);
@@ -916,13 +929,10 @@ async function boot() {
     }
     // E: interact (pay a seller, take a downed officer's gun); in a car the horn (held, below).
     if (code === 'KeyE' && onFoot && bm.near) {
-      const r = bm.key(play.stars);
-      if (r === 'shop') shop.toggle(true);
-      else if (r === 'enter') audio.event('knock');
-      else if (r === 'exit') audio.voice.say('dealer_bye', { vol: 0.75, lp: 7000 });
-      else if (r === 'refused') {
-        audio.event('knock');
-        hud.toast('안에서 대답이 없습니다 · 수배 중에는 열어 주지 않습니다', 2400);
+      if (bm.key() === 'shop') {
+        const no = guard.refusal();
+        if (no) hud.toast(no, 1800);
+        else shop.toggle(true);
       }
     } else if (code === 'KeyE' && onFoot && (ride.inside || ride.hint)) {
       // On a train: off at the open doors. On a platform at an open door: on.
@@ -992,7 +1002,7 @@ async function boot() {
   // hero to the crosshair first, as aiming does.
   const aimDir = new THREE.Vector3();
   const fire = () => {
-    if (play.driving || play.state !== 'play' || phone.open || wmap.open || shop.open || bm.busy) return;
+    if (play.driving || play.state !== 'play' || phone.open || wmap.open || shop.open) return;
     const spec = play.arsenal.spec;
     const face = input.mouseR || spec.ranged ? input.yaw + Math.PI : pv[3];
     if (face !== pv[3]) game.place_player(pv[0], pv[2], face, pv[4]);
@@ -1521,7 +1531,7 @@ async function boot() {
     movingCars: () => traffic.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t, v: c.v })),
     signList: () => signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw, v: g.vertical, st: atlas.signs[g.label]?.st })),
   };
-  Object.assign(api, { scene, game, bm, play, shop, fac });
+  Object.assign(api, { scene, game, bm, guard, play, shop, fac });
   (window as unknown as { __kta: typeof api }).__kta = api;
 
   function collectStats() {
@@ -1644,7 +1654,7 @@ async function boot() {
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
     const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || bm.busy || ride.busy || ride.heroSeat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits);
+    const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
@@ -1668,7 +1678,7 @@ async function boot() {
         else crowdLog.other++;
     }
     {
-      const cl = bm.clamp(pv[0], pv[2]) ?? ride.clamp(pv[0], pv[2]);
+      const cl = ride.clamp(pv[0], pv[2]);
       if (cl) game.place_player(cl[0], cl[1], pv[3], pv[4]);
       // walked out through an open door onto the platform
       if (ride.outThrough(pv[0], pv[2])) ride.alight(game, setYaw, pv[2] - RIDE_Z);
@@ -1788,7 +1798,8 @@ async function boot() {
     ride.sounds.length = 0;
     for (const c of ride.cues) audio.announce.cue(c);
     ride.cues.length = 0;
-    play.sheltered = riding || !!bm.inside;
+    play.sheltered = riding;
+    play.inMarket = !!bm.inside;
     play.riding = riding;
     {
       // seated on the train: the hero sits (his body stays where the core has him, in front of the seat)
@@ -1833,7 +1844,8 @@ async function boot() {
     audio.announce.update({ station, ride, px, py, pz });
     commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
     commuters.update(dt, px, py, pz);
-    underK = inside || riding ? 1 : underK + ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
+    // (down a black market's stair the light follows the depth: the street stays lit at the door)
+    underK = riding ? 1 : underK + ((bm.here ? bm.underK : under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
       const k = underK;
       env.sun.intensity *= 1 - k;
@@ -1850,13 +1862,13 @@ async function boot() {
       env.hemi.intensity = 1.35;
       scene.environmentIntensity = 0.4;
     }
-    if (inside) {
-      // The basement: only its own tubes and bulb, a little murky bounce off the concrete.
-      env.sun.intensity = 0;
-      env.hemi.color.setRGB(0.22, 0.24, 0.18);
-      env.hemi.groundColor.setRGB(0.1, 0.08, 0.06);
-      env.hemi.intensity = 0.55;
-      scene.environmentIntensity = 0.12;
+    if (bm.here && bm.underK > 0.001) {
+      // The basement (lit in its own shaders): the people down there get a murky warm bounce.
+      const k = bm.underK;
+      env.hemi.color.lerp(BM_SKY, k);
+      env.hemi.groundColor.lerp(BM_GROUND, k);
+      env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 0.95, k);
+      scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.12, k);
     }
     fill.position.set(px + Math.sin(input.yaw) * 2.0, 3.2, pz + Math.cos(input.yaw) * 2.0);
     fill.intensity = env.night.value * 5;
@@ -1876,7 +1888,12 @@ async function boot() {
     }
     market.update(dt, px, pz);
     delivery.update(dt, px, pz, py);
-    bm.update(dt, px, pz, now);
+    // The black markets' doors are found once the stations are open (their basements must miss
+    // the stations' spaces, and the station build reads the core's spaces before that).
+    if (stationReady && !bm.ready) bm.setup(findSites(game, mmData.buildings, traffic.lanes, entrances));
+    bm.update(dt, px, py, pz, now, game.underground(), 1 - env.night.value, camera);
+    guard.pp = { x: px, y: py, z: pz };
+    guard.update(dt, aiming, camera, window.innerWidth, window.innerHeight);
     fac.update(px, pz, env.night.value, now / 1000);
     lms.update(px, pz, env.night.value);
     blasts.update(dt);
@@ -1948,7 +1965,7 @@ async function boot() {
       let d = camDist;
       for (; d > 0.6; d -= 0.25) {
         const qy = Math.max(py + 0.35, 1.6 + py + oy * d);
-        if (qy <= -0.15 || station.openAt(px + ox * d, pz + oz * d)) break;
+        if (qy <= -0.15 || station.openAt(px + ox * d, pz + oz * d) || bm.openAt(px + ox * d, pz + oz * d)) break;
       }
       if (d < camDist) {
         camDist = d;
@@ -1957,7 +1974,7 @@ async function boot() {
       // Keep the camera under the station ceiling (and below the street outside the stair openings).
       const c = game.under_ceiling(px, pz, py); // 0: none found
       let top = (c !== 0 ? c : py + 2.6) - 0.25;
-      if (!station.openAt(camera.position.x, camera.position.z)) top = Math.min(top, -0.15);
+      if (!station.openAt(camera.position.x, camera.position.z) && !bm.openAt(camera.position.x, camera.position.z)) top = Math.min(top, -0.15);
       camera.position.y = Math.max(Math.min(camera.position.y, top), py + 0.35);
     }
     if (aimK > 0.01) {
@@ -1971,7 +1988,7 @@ async function boot() {
       camTarget.x += rx * k;
       camTarget.z += rz * k;
     }
-    bm.cameraClamp(camera.position, camTarget);
+    bm.cameraFix(camera.position, camTarget);
     {
       const d = ride.cameraClamp(camera.position, camTarget);
       people.heroHidden = d < 0.7;
