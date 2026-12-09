@@ -16,6 +16,7 @@ import type { ModelInst } from './models';
 import { buildPlazas } from './plazas';
 import { buildCheonggye, loadDowntown } from './cheonggye';
 import { buildDeoksu } from './deoksu';
+import { buildElevated } from './elevated';
 
 export interface Landmark {
   id: string;
@@ -261,6 +262,10 @@ export class Landmarks {
     const raw = await fetch(`data/${region}.landmarks.json`)
       .then((r) => (r.ok ? (r.json() as Promise<{ landmarks: Landmark[] }>) : { landmarks: [] }))
       .catch(() => ({ landmarks: [] as Landmark[] }));
+    // Halls over a through road (elevated stations): decks on piers, the road running under.
+    // Built from the map alone, so they do not wait for the landmark models below.
+    const piers = buildElevated(this.game, this.group).obstacles;
+    if (piers.length) this.game.add_obstacles(new Float32Array(piers));
     const obstacles: number[] = [];
     await Promise.all(
       raw.landmarks.map(async (l) => {

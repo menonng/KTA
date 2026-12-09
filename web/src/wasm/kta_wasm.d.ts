@@ -114,6 +114,11 @@ export class Game {
      */
     lamps(): Float32Array;
     /**
+     * Buildings lifted over a road (kta_core::overroad): per building [points, piers, height,
+     * underside, x, z ..., pier x, z ...].
+     */
+    lifted(): Float32Array;
+    /**
      * Name of a station feature (F_STATION's name index).
      */
     map_name(i: number): string;
@@ -374,6 +379,7 @@ export interface InitOutput {
     readonly game_ground_y: (a: number, b: number, c: number) => number;
     readonly game_ground_ys: (a: number, b: number, c: number) => [number, number];
     readonly game_lamps: (a: number) => [number, number];
+    readonly game_lifted: (a: number) => [number, number];
     readonly game_map_name: (a: number, b: number) => [number, number];
     readonly game_marks_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_minimap_buildings: (a: number) => [number, number];

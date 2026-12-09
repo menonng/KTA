@@ -8,6 +8,7 @@ pub mod geom;
 pub mod kerb;
 pub mod marks;
 pub mod mesh;
+pub mod overroad;
 pub mod props;
 pub mod sim;
 pub mod station_depth;
@@ -30,6 +31,8 @@ pub const PED_BUILD_R: f32 = 400.0;
 
 pub struct World {
     pub map: MapData,
+    /// Buildings standing over a through road, taken off the ground (`overroad::lift`).
+    pub lifted: Vec<overroad::Lifted>,
     /// Building chunks (meshed on demand by `build_chunk`) and the zone of every building.
     pub chunk_plan: Vec<mesh::ChunkPlan>,
     pub zones: Vec<u8>,
@@ -76,6 +79,7 @@ pub struct WorldBoot {
     seed: u32,
     crowd_n: usize,
     map: MapData,
+    lifted: Vec<overroad::Lifted>,
     chunk_plan: Vec<mesh::ChunkPlan>,
     zones: Vec<u8>,
     styles: Vec<u8>,
@@ -97,12 +101,13 @@ impl WorldBoot {
 
     pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<WorldBoot, data::ParseError> {
         let mut map = data::parse(bytes)?;
+        let lifted = overroad::lift(&mut map);
         streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
         subway::Underground::settle_against_halls(&mut map);
         let ground = stream::GroundCache::default();
         ground.boot_bytes.set(boot_bytes);
-        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None })
+        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None })
     }
 
     /// Stages done so far (0..=STAGES).
@@ -153,6 +158,7 @@ impl WorldBoot {
         let ped_y = vec![0.0; crowd.len()];
         World {
             map: self.map,
+            lifted: self.lifted,
             chunk_plan: self.chunk_plan,
             zones: self.zones,
             styles: self.styles,

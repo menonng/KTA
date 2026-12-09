@@ -370,6 +370,18 @@ impl Game {
         self.w.map.buildings.len() as u32
     }
 
+    /// Buildings lifted over a road (kta_core::overroad): per building [points, piers, height,
+    /// underside, x, z ..., pier x, z ...].
+    pub fn lifted(&self) -> Vec<f32> {
+        let mut o = Vec::new();
+        for l in &self.w.lifted {
+            o.extend([l.pts.len() as f32, l.piers.len() as f32, l.height, l.base]);
+            o.extend(l.pts.iter().flatten());
+            o.extend(l.piers.iter().flatten());
+        }
+        o
+    }
+
     /// Flattened entrances: x, z, yaw, exit_no.
     pub fn entrances(&self) -> Vec<f32> {
         self.w.map.entrances.iter().flat_map(|e| [e.x, e.z, e.yaw, e.exit_no as f32]).collect()

@@ -303,6 +303,17 @@ export class Game {
         return v1;
     }
     /**
+     * Buildings lifted over a road (kta_core::overroad): per building [points, piers, height,
+     * underside, x, z ..., pier x, z ...].
+     * @returns {Float32Array}
+     */
+    lifted() {
+        const ret = wasm.game_lifted(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Name of a station feature (F_STATION's name index).
      * @param {number} i
      * @returns {string}

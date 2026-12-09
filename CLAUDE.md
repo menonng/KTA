@@ -36,7 +36,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 37개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 38개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
@@ -83,6 +83,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 역
 - 고가·지상역의 실제 구조. 대상은 당산·대림 2호선, 코레일 1호선 대방·신길·영등포·신도림·용산, 경의중앙선 서울역·신촌입니다. 지금은 지하에 임시 상자로 있습니다.
+  - 도로 위에 선 역사 5동(당산 등)은 기둥 위로 올렸습니다(`crates/kta-core/src/overroad.rs`, `web/src/render/elevated.ts`). 승강장·선로를 그 위로 옮기고 출입구 계단을 잇는 일이 남았습니다.
 - 9호선 실측 깊이 찾기
 - 대합실이 나뉜 역(광화문·신촌·명동) 나누기
 - 엘리베이터 칸과 이대 경사형 엘리베이터

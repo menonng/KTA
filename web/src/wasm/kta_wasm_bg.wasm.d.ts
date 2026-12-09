@@ -32,6 +32,7 @@ export const game_ground_order: (a: number, b: number, c: number) => [number, nu
 export const game_ground_y: (a: number, b: number, c: number) => number;
 export const game_ground_ys: (a: number, b: number, c: number) => [number, number];
 export const game_lamps: (a: number) => [number, number];
+export const game_lifted: (a: number) => [number, number];
 export const game_map_name: (a: number, b: number) => [number, number];
 export const game_marks_cell: (a: number, b: number, c: number) => [number, number];
 export const game_minimap_buildings: (a: number) => [number, number];
