@@ -1715,6 +1715,8 @@ async function boot() {
     ride.toasts.length = 0;
     for (const k of ride.sounds) audio.event(k, 0.75);
     ride.sounds.length = 0;
+    for (const c of ride.cues) audio.announce.cue(c);
+    ride.cues.length = 0;
     play.sheltered = riding || !!bm.inside;
     play.riding = riding;
     {
@@ -1757,6 +1759,7 @@ async function boot() {
       if (e.k === 'doorOpen' && e.x !== undefined) commuters.doors(e.x, e.z ?? 0, e.i);
     }
     station.events.length = 0;
+    audio.announce.update({ station, ride, px, py, pz });
     commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
     commuters.update(dt, px, py, pz);
     // Station shops: the counter the player stands at (E buys).

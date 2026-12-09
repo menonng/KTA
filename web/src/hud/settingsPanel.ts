@@ -199,7 +199,7 @@ export class SettingsPanel {
         ${slider('voice', '목소리 · 대사')}
         <label class="opt-check"><input type="checkbox" class="opt-hint"${settings.hint ? ' checked' : ''}> 화면 아래 조작 안내 보이기</label>
       </div>
-      <p class="opt-note">대사 음성은 기계로 합성한 목소리입니다. 음악은 차 안에서만 나옵니다.</p>`;
+      <p class="opt-note">대사와 지하철 안내방송 음성은 기계로 합성한 목소리입니다. 음악은 차 안과 지하철 안내방송에서 나옵니다.</p>`;
     this.body.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) =>
       r.addEventListener('input', () => {
         settings[r.dataset.k as 'master' | 'music' | 'voice'] = Number(r.value);
