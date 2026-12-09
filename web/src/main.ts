@@ -1988,9 +1988,8 @@ async function boot() {
       camTarget.x += rx * k;
       camTarget.z += rz * k;
     }
-    bm.cameraFix(camera.position, camTarget);
     {
-      const d = ride.cameraClamp(camera.position, camTarget);
+      const d = Math.min(bm.cameraFix(camera.position, camTarget), ride.cameraClamp(camera.position, camTarget));
       people.heroHidden = d < 0.7;
     }
     camera.lookAt(camTarget);

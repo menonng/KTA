@@ -1083,25 +1083,39 @@ export class BlackMarket {
    * The camera on the stair: it may stand in the alley or in the passage, never inside the walls
    * either side of the door. Pulls it in along its line to the target where it would be.
    */
-  cameraFix(p: THREE.Vector3, target: THREE.Vector3) {
+  /**
+   * Keeps the camera inside the passage, stair and room while the player is in them (the
+   * building and the ground around are not drawn from inside, so a camera outside these
+   * volumes would see the street through them). Slides it up or down into the volume first,
+   * then pulls it in along the line to the target. Returns the camera-target distance.
+   */
+  cameraFix(p: THREE.Vector3, target: THREE.Vector3): number {
     const s = this.inside;
-    if (!s) return;
-    const ok = (x: number, z: number) => {
+    if (!s) return Infinity;
+    const y0 = s.y;
+    const range = (x: number, z: number): [number, number] | null => {
       const [u, v] = toFrame(s, x, z);
-      if (v < -0.08) return true;
-      if (v < V_ROOM + 0.1) return Math.abs(u) < PASS_HW - 0.12;
-      return Math.abs(u) < HD - 0.2 && v < V_ROOM + 2 * HW - 0.2;
+      if (v < -0.08) return [y0 + 0.15, Infinity];
+      if (v < V_ROOM + 0.05) return Math.abs(u) < PASS_HW - 0.1 ? [y0 + floorAt(v) + 0.12, y0 + ceilAt(v) - 0.1] : null;
+      if (Math.abs(u) < HD - 0.2 && v < V_ROOM + 2 * HW - 0.2) return [y0 - DEPTH + 0.12, y0 - DEPTH + HH - 0.15];
+      return null;
     };
-    if (ok(p.x, p.z)) return;
+    const ok = (x: number, y: number, z: number) => {
+      const r = range(x, z);
+      return !!r && y > r[0] && y < r[1];
+    };
+    const r = range(p.x, p.z);
+    if (r) p.y = Math.min(Math.max(p.y, r[0] + 0.01), r[1] - 0.01);
     let t = 1;
-    for (let k = 1; k <= 24; k++) {
-      const q = k / 24;
-      if (!ok(target.x + (p.x - target.x) * q, target.z + (p.z - target.z) * q)) {
-        t = (k - 1) / 24;
+    for (let k = 1; k <= 32; k++) {
+      const q = k / 32;
+      if (!ok(target.x + (p.x - target.x) * q, target.y + (p.y - target.y) * q, target.z + (p.z - target.z) * q)) {
+        t = (k - 1) / 32;
         break;
       }
     }
-    p.set(target.x + (p.x - target.x) * t, target.y + (p.y - target.y) * t, target.z + (p.z - target.z) * t);
+    if (t < 1) p.set(target.x + (p.x - target.x) * t, target.y + (p.y - target.y) * t, target.z + (p.z - target.z) * t);
+    return p.distanceTo(target);
   }
 
   /** Over the stair or out in front of a market's door: the camera may stand above the street. */
