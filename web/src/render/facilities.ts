@@ -415,7 +415,8 @@ export class Facilities {
   private front(p: RawPlace, name: string, site: THREE.Group) {
     const b = this.buildings;
     const kit = KIT[p.k as 'police' | 'fire' | 'hospital'];
-    let best: { s: number; mx: number; mz: number; nx: number; nz: number; len: number } | null = null;
+    type Cand = { s: number; mx: number; mz: number; nx: number; nz: number; len: number };
+    const cands: Cand[] = [];
     for (let i = 0; i < b.length; ) {
       const n = b[i++];
       const i0 = i;
@@ -441,9 +442,16 @@ export class Facilities {
         const rd = this.roadDist(mx + nx * 2, mz + nz * 2);
         if (rd > 40) continue;
         const s = (inside ? 6 : 0) - near * 0.3 - Math.abs(rd - (kit.d + 1)) * 0.25 + Math.min(len, kit.w * 1.3) * 0.2;
-        if (!best || s > best.s) best = { s, mx, mz, nx, nz, len };
+        cands.push({ s, mx, mz, nx, nz, len });
       }
     }
+    // The best front whose box, its forecourt and the door point are out in the open: collision
+    // only pushes out near walls, so a point deep inside the next building looked free (서광지구대
+    // 노고산 치안센터, a map point with no outline, opened into the block behind it and anyone
+    // released there was shut in).
+    cands.sort((p, q) => q.s - p.s);
+    const d = kit.d + 1.5;
+    const best = cands.find((c) => !this.inBuilding(c.mx + c.nx * 1.4, c.mz + c.nz * 1.4) && !this.inBuilding(c.mx + c.nx * kit.d, c.mz + c.nz * kit.d) && !this.inBuilding(c.mx + c.nx * d, c.mz + c.nz * d));
     if (!best) return null;
     const { mx, mz, nx, nz } = best;
     const yaw = Math.atan2(nx, nz);
@@ -542,8 +550,23 @@ export class Facilities {
       this.bayOf.set(p, { x: cx, z: cz, yaw: cy });
       break;
     }
-    const d = kit.d + 1.5;
     return { x: mx + nx * d, z: mz + nz * d, nx, nz };
+  }
+
+  /**
+   * (x, z), or where the player can stand nearest it if that is inside a building: the first
+   * point out in the open on rings of 1 m steps (up to 60 m), 24 directions each.
+   */
+  safeSpot(x: number, z: number): { x: number; z: number } {
+    if (!this.inBuilding(x, z) && this.free(x, z, 0.4)) return { x, z };
+    for (let r = 1; r <= 60; r++) {
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        const qx = x + Math.sin(a) * r, qz = z + Math.cos(a) * r;
+        if (!this.inBuilding(qx, qz) && this.free(qx, qz, 0.6)) return { x: qx, z: qz };
+      }
+    }
+    return { x, z };
   }
 
   // ---------------------------------------------------------------- gate buildings

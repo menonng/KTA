@@ -370,7 +370,7 @@ async function boot() {
   const audio = new Audio();
   let lastStars = 0;
   people.heroPose = moves.pose;
-  const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5), facility: (k, x, z) => fac.nearest(k, x, z) });
+  const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5), facility: (k, x, z) => fac.nearest(k, x, z), safe: (x, z) => fac.safeSpot(x, z) });
   // Smartphone (P): home screen and apps; 가지마켓 deals happen at spots in the world.
   const phone = new Phone(document.getElementById('hud')!, (t) => hud.toast(t, 1600));
   const market = new GajiMarket({
@@ -988,6 +988,9 @@ async function boot() {
 
   const api = {
     scene,
+    /** Debug: the facilities (name, kind, door) and where a wake-up at (x, z) would put the player. */
+    facs: () => fac.list.map((f) => ({ k: f.k, name: f.name, x: f.x, z: f.z, door: f.door })),
+    safeSpot: (x: number, z: number) => fac.safeSpot(x, z),
     /**
      * Debug: somebody starts it right next to the player ('elder', 'drunk'; 'seat' while riding a
      * train). provokeState() shows the incident, viralNow() delivers a pending clip at once.

@@ -110,6 +110,8 @@ export interface PlayDeps {
   station: { x: number; z: number };
   /** The nearest real hospital / police box, once the facilities are in (overrides the two above). */
   facility?: (k: 'hospital' | 'police', x: number, z: number) => { name: string; door: { x: number; z: number } } | null;
+  /** The nearest place out in the open to (x, z) (a wake-up point never inside a building). */
+  safe?: (x: number, z: number) => { x: number; z: number };
 }
 
 export class Play {
@@ -2095,7 +2097,8 @@ export class Play {
     }
     const wasted = this.state === 'wasted';
     const real = this.d.facility?.(wasted ? 'hospital' : 'police', pv[0], pv[2]) ?? null;
-    const at = real?.door ?? (wasted ? this.d.hospital : this.d.station);
+    const at0 = real?.door ?? (wasted ? this.d.hospital : this.d.station);
+    const at = this.d.safe?.(at0.x, at0.z) ?? at0;
     this.d.game.set_driving(false);
     this.d.game.spawn(at.x, at.z);
     this.d.people.heroDown = false;
