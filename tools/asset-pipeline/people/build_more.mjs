@@ -1,0 +1,65 @@
+// Extra designed clips loaded after the start (people_more.json + people_more.binz), so the
+// boot download stays as it is: the protagonist's eating and drinking moves (his variant only)
+// and the shop clerks' work (every crowd variant). The game adds them to each body's animation
+// texture when they arrive (render/humans.ts loadMoreClips).
+//
+//   node people/build_more.mjs <models dir>
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { BONES } from '../humans/skeleton.mjs';
+import { designedUse } from '../humans/use.mjs';
+
+const [OUT] = process.argv.slice(2);
+if (!OUT) throw new Error('usage: node people/build_more.mjs <models dir>');
+const header = JSON.parse(readFileSync(join(OUT, 'people.json'), 'utf8'));
+const names = Object.keys(header.variants);
+const hero = names.includes('hero') ? 'hero' : names[0];
+
+// clip: [seconds, fps, once, who]
+const SPECS = {
+  eat2: [3.2, 10, false, 'hero'],
+  eat1: [3, 10, false, 'hero'],
+  sip: [3.5, 10, false, 'hero'],
+  straw: [4, 10, false, 'hero'],
+  pick: [2.6, 10, false, 'hero'],
+  lick: [2.6, 10, false, 'hero'],
+  swig: [3, 10, false, 'hero'],
+  open: [1, 10, true, 'hero'],
+  toss: [0.9, 10, true, 'hero'],
+  wipe: [3, 10, false, 'crowd'],
+  shelf: [4, 10, false, 'crowd'],
+  bow: [1.6, 10, true, 'crowd'],
+};
+
+const variants = {};
+for (const [name, v] of Object.entries(header.variants)) {
+  const pivot = BONES.map((_, i) => v.pivots.slice(i * 3, i * 3 + 3));
+  const defs = Object.fromEntries(BONES.map((b, i) => [b, [pivot[i], v.defs.slice(i * 6, i * 6 + 3), v.defs.slice(i * 6 + 3, i * 6 + 6)]]));
+  variants[name] = { pivot, defs, sex: v.sex, style: v.style ?? 'adult' };
+}
+const stride = BONES.length * 4 + 3;
+const chunks = [];
+let at = 0;
+const clips = {};
+for (const [cn, [seconds, fps, once, who]] of Object.entries(SPECS)) {
+  const c = { fps, variants: {} };
+  for (const [name, b] of Object.entries(variants)) {
+    if (who === 'hero' ? name !== hero : name === hero) continue;
+    const r = designedUse(b, cn, fps, seconds, once);
+    const arr = new Int16Array(r.data.length);
+    for (let i = 0; i < r.data.length; i++) arr[i] = Math.max(-32767, Math.min(32767, Math.round(r.data[i] * (i % stride < 3 ? 8192 : 32767))));
+    const buf = Buffer.from(arr.buffer);
+    chunks.push(buf);
+    c.frames = r.frames;
+    c.variants[name] = { data: at, speed: 0 };
+    at += buf.length;
+  }
+  clips[cn] = c;
+}
+const buffer = Buffer.concat(chunks);
+writeFileSync(join(OUT, 'people_more.binz'), gzipSync(buffer, { level: 9 }));
+writeFileSync(join(OUT, 'people_more.json'), JSON.stringify({ animFormat: 'i16', anim: 'people_more.binz', clips }));
+
+
+console.log(`wrote people_more.binz ${(buffer.length / 1024).toFixed(0)} KB raw, ${Object.keys(clips).length} clips`);

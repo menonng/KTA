@@ -55,7 +55,11 @@ interface Header {
 /** Per-variant GPU data: geometry per LOD, textures, animation texture, clip offsets. */
 export class HumanKind {
   readonly lods: THREE.BufferGeometry[] = [];
-  readonly anim: THREE.DataTexture;
+  anim: THREE.DataTexture;
+  /** The animation texture as a uniform shared by every material of this body (swapped by addClips). */
+  readonly animU: { value: THREE.DataTexture | null } = { value: null };
+  private parents: number[];
+  private piv: number[];
   readonly clipRow: Record<Clip, number> = {};
   readonly clipFrames: Record<Clip, number> = {};
   /** Length of one loop of each clip (s). */
@@ -119,26 +123,37 @@ export class HumanKind {
     }
     const hi = h.bones.indexOf('head');
     this.eye = { bone: hi, p: pv(hi).add(new THREE.Vector3(0, 0.077, 0.095)) };
+    this.parents = h.parents;
+    this.piv = v.pivots;
     const clips = Object.keys(h.clips) as Clip[];
     this.walks = clips.filter((c) => c.startsWith('walk'));
     const rows = clips.reduce((s, c) => s + h.clips[c].frames, 0);
     const tex = new Float32Array(rows * nb * 3 * 4);
-    const piv = v.pivots;
+    this.bake(h.clips, h.animFormat, h.fps, anim, clips, 0, tex);
+    this.anim = new THREE.DataTexture(tex, nb * 3, rows, THREE.RGBAFormat, THREE.FloatType);
+    this.anim.needsUpdate = true;
+    this.animU.value = this.anim;
+  }
+
+  /** Bake clips (frames of root offset + bone quaternions) into bone matrices from texture row `row0`. */
+  private bake(all: Header['clips'], fmt: string | undefined, fps0: number, anim: ArrayBuffer, clips: Clip[], row0: number, tex: Float32Array) {
+    const nb = this.nb, piv = this.piv, parents = this.parents, variant = this.variant;
     const W: THREE.Matrix4[] = new Array(nb);
     const P: THREE.Vector3[] = new Array(nb);
     const q = new THREE.Quaternion();
-    let row = 0;
+    let row = row0;
     for (const c of clips) {
-      const cl = h.clips[c];
+      const cl = all[c];
       const cv = cl.variants[variant];
+      if (!cv) continue;
       this.clipRow[c] = row;
       this.clipFrames[c] = cl.frames;
-      this.clipSecs[c] = cl.frames / (cl.fps ?? h.fps);
+      this.clipSecs[c] = cl.frames / (cl.fps ?? fps0);
       this.speed[c] = cv.speed;
       this.stride[c] = Math.max(0.1, cv.speed * this.clipSecs[c]);
       const n = cl.frames * (3 + nb * 4);
       let data: Float32Array;
-      if (h.animFormat === 'i16') {
+      if (fmt === 'i16') {
         const raw = new Int16Array(anim, cv.data, n);
         data = new Float32Array(n);
         for (let i = 0; i < n; i++) data[i] = raw[i] / (i % (3 + nb * 4) < 3 ? 8192 : 32767);
@@ -148,7 +163,7 @@ export class HumanKind {
         for (let b = 0; b < nb; b++) {
           q.set(data[o + 3 + b * 4], data[o + 4 + b * 4], data[o + 5 + b * 4], data[o + 6 + b * 4]);
           W[b] = new THREE.Matrix4().makeRotationFromQuaternion(q);
-          const p = h.parents[b];
+          const p = parents[b];
           const rest = new THREE.Vector3(piv[b * 3], piv[b * 3 + 1], piv[b * 3 + 2]);
           if (p < 0) P[b] = rest.clone().add(new THREE.Vector3(data[o], data[o + 1], data[o + 2]));
           else P[b] = rest.clone().sub(new THREE.Vector3(piv[p * 3], piv[p * 3 + 1], piv[p * 3 + 2])).applyMatrix4(W[p]).add(P[p]);
@@ -162,8 +177,27 @@ export class HumanKind {
         }
       }
     }
-    this.anim = new THREE.DataTexture(tex, nb * 3, rows, THREE.RGBAFormat, THREE.FloatType);
+    return row;
+  }
+
+  /**
+   * More clips after the start (people_more.json): appended to the animation texture, which is
+   * swapped for a taller one (every material of this body reads it through animU).
+   */
+  addClips(more: { animFormat?: string; clips: Header['clips'] }, anim: ArrayBuffer) {
+    const names = (Object.keys(more.clips) as Clip[]).filter((c) => more.clips[c].variants[this.variant] && this.clipFrames[c] === undefined);
+    if (!names.length) return;
+    const old = this.anim.image.data as Float32Array;
+    const rows0 = this.anim.image.height;
+    const rows = rows0 + names.reduce((s, c) => s + more.clips[c].frames, 0);
+    const tex = new Float32Array(rows * this.nb * 3 * 4);
+    tex.set(old);
+    this.bake(more.clips, more.animFormat, 10, anim, names, rows0, tex);
+    const prev = this.anim;
+    this.anim = new THREE.DataTexture(tex, this.nb * 3, rows, THREE.RGBAFormat, THREE.FloatType);
     this.anim.needsUpdate = true;
+    this.animU.value = this.anim;
+    prev.dispose();
   }
 
   onTextures(fn: () => void) {
@@ -197,6 +231,20 @@ mat4 kBone(float row, float bone) {
   return mat4(vec4(r0.x, r1.x, r2.x, 0.0), vec4(r0.y, r1.y, r2.y, 0.0), vec4(r0.z, r1.z, r2.z, 0.0), vec4(r0.w, r1.w, r2.w, 1.0));
 }
 mat4 kBlend(float bone) { return (1.0 - aAnimI.z) * kBone(aAnimI.x, bone) + aAnimI.z * kBone(aAnimI.y, bone); }
+#ifdef KTA_UPPER
+// The protagonist using something in his hands over any gait: the upper body (spineMid up to the
+// hands) from a second clip pair, re-seated on the gait's lower spine.
+attribute vec4 aUpI;     // rows A, B, blend, weight
+mat4 kBlendU(float bone) { return (1.0 - aUpI.z) * kBone(aUpI.x, bone) + aUpI.z * kBone(aUpI.y, bone); }
+mat4 kRe;
+mat4 kPose(float bone) {
+  mat4 m = kBlend(bone);
+  if (aUpI.w > 0.001 && bone > 1.5 && bone < 13.5) m = (1.0 - aUpI.w) * m + aUpI.w * (kRe * kBlendU(bone));
+  return m;
+}
+#else
+mat4 kPose(float bone) { return kBlend(bone); }
+#endif
 // Rotation about a point: yaw about Y, then pitch about X (positive = look down).
 mat4 kTurn(vec3 p, float yaw, float pitch) {
   float cy = cos(yaw), sy = sin(yaw), cp = cos(pitch), sp = sin(pitch);
@@ -210,13 +258,16 @@ mat4 kTurn(vec3 p, float yaw, float pitch) {
 }
 mat4 kSkin() {
   mat4 m = mat4(0.0);
+#ifdef KTA_UPPER
+  kRe = aUpI.w > 0.001 ? kBlend(1.0) * inverse(kBlendU(1.0)) : mat4(1.0);
+#endif
   bool look = abs(aLook.x) + abs(aLook.y) > 0.002;
-  vec3 np = look ? (kBlend(4.0) * vec4(uNeckPivot, 1.0)).xyz : vec3(0.0);
+  vec3 np = look ? (kPose(4.0) * vec4(uNeckPivot, 1.0)).xyz : vec3(0.0);
   for (int i = 0; i < 4; i++) {
     float w = aWeights[i];
     if (w <= 0.0) continue;
     float b = aBones[i];
-    mat4 bm = kBlend(b);
+    mat4 bm = kPose(b);
     // Head (5) turns fully, neck (4) by part of it, about the animated neck joint.
     if (look && b > 3.5 && b < 5.5) {
       float k = b > 4.5 ? 1.0 : 0.45;
@@ -274,7 +325,7 @@ if (vGrey > 0.0) {
   }
 }`;
 
-const lookUniforms = (kind: HumanKind) => ({ uAnim: { value: kind.anim }, uNeckPivot: { value: kind.neckPivot } });
+const lookUniforms = (kind: HumanKind) => ({ uAnim: kind.animU, uNeckPivot: { value: kind.neckPivot } });
 
 let vestTxt: THREE.CanvasTexture | null = null;
 /** POLICE lettering for the back of the vest (alpha only). */
@@ -293,10 +344,10 @@ function vestLetters() {
   return vestTxt;
 }
 
-function skinnedMaterial(kind: HumanKind): THREE.MeshStandardMaterial {
+function skinnedMaterial(kind: HumanKind, upper = false): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ map: kind.colour, normalMap: kind.normal, roughness: 1, metalness: 0, alphaTest: 0.45, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide });
   mat.normalScale.set(1, 1);
-  mat.defines = { USE_PACKED_NORMALMAP: '' };
+  mat.defines = upper ? { USE_PACKED_NORMALMAP: '', KTA_UPPER: '' } : { USE_PACKED_NORMALMAP: '' };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() } });
     s.vertexShader = s.vertexShader
@@ -309,19 +360,20 @@ function skinnedMaterial(kind: HumanKind): THREE.MeshStandardMaterial {
       // Specular map (normal atlas blue) -> roughness.
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);');
   };
-  mat.customProgramCacheKey = () => 'kta-person-4';
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-4u' : 'kta-person-4');
   return mat;
 }
 
-function skinnedDepth(kind: HumanKind): THREE.MeshDepthMaterial {
+function skinnedDepth(kind: HumanKind, upper = false): THREE.MeshDepthMaterial {
   const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: kind.colour, alphaTest: 0.45 });
+  if (upper) mat.defines = { KTA_UPPER: '' };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, lookUniforms(kind));
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
       .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvGrey = 0.0;\nvVest = 0.0;\nvRest = position;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
   };
-  mat.customProgramCacheKey = () => 'kta-person-depth-2';
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-depth-2u' : 'kta-person-depth-2');
   return mat;
 }
 
@@ -330,7 +382,12 @@ export class HumanLayer {
   readonly meshes: THREE.InstancedMesh[] = [];
   private anim: THREE.InstancedBufferAttribute[] = [];
   private look: THREE.InstancedBufferAttribute[] = [];
+  private upA: THREE.InstancedBufferAttribute[] = [];
   private n: number[];
+  /** LOD and index of the last person added, and their instance matrix. */
+  private lastL = 0;
+  private lastI = -1;
+  readonly lastM = new THREE.Matrix4();
   private qr = new THREE.Quaternion();
   private fwd = new THREE.Vector3(0, 0, 1);
   private m = new THREE.Matrix4();
@@ -341,9 +398,9 @@ export class HumanLayer {
   private side = new THREE.Vector3(1, 0, 0);
   private piv = new THREE.Vector3();
 
-  constructor(readonly kind: HumanKind, readonly cap: number, shadowLods = 2) {
-    const mat = skinnedMaterial(kind);
-    const depth = skinnedDepth(kind);
+  constructor(readonly kind: HumanKind, readonly cap: number, shadowLods = 2, readonly upper = false) {
+    const mat = skinnedMaterial(kind, upper);
+    const depth = skinnedDepth(kind, upper);
     kind.onTextures(() => {
       mat.map = kind.colour;
       mat.normalMap = kind.normal;
@@ -356,6 +413,11 @@ export class HumanLayer {
       const look = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aLook', look);
       this.look.push(look);
+      if (upper) {
+        const up = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
+        geo.setAttribute('aUpI', up);
+        this.upA.push(up);
+      }
       const mesh = new THREE.InstancedMesh(geo, mat, cap);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.count = 0;
@@ -372,6 +434,7 @@ export class HumanLayer {
 
   begin() {
     this.n.fill(0);
+    this.lastI = -1;
   }
 
   /** Add one person. rowA/rowB are animation texture rows, blend between them; scale = body size, shade = colour multiplier. */
@@ -398,6 +461,15 @@ export class HumanLayer {
     this.m.compose(this.v, this.q, this.s);
     this.meshes[lod].setMatrixAt(i, this.m);
     this.anim[lod].setXYZW(i, rowA, rowB, blend, shade);
+    this.lastL = lod;
+    this.lastI = i;
+    this.lastM.copy(this.m);
+    if (this.upper) this.upA[lod].setXYZW(i, 0, 0, 0, 0);
+  }
+
+  /** The upper body of the person just added from rows a / b (blend bl) at weight w (upper layers only). */
+  setUpper(a: number, b: number, bl: number, w: number) {
+    if (this.upper && this.lastI >= 0) this.upA[this.lastL].setXYZW(this.lastI, a, b, bl, w);
   }
 
   end() {
@@ -407,6 +479,7 @@ export class HumanLayer {
       mesh.instanceMatrix.needsUpdate = true;
       this.anim[l].needsUpdate = true;
       this.look[l].needsUpdate = true;
+      if (this.upper) this.upA[l].needsUpdate = true;
     });
   }
 
@@ -629,6 +702,14 @@ export class People {
   heroAction: { clip: string; u: number; w: number } | null = null;
   /** The protagonist lying on the ground (wasted). */
   heroDown = false;
+  /**
+   * Something used in the hands (eating, drinking: play/use.ts) over whatever the legs do: the
+   * upper body plays `clip` at phase u (0..1; `once`: first to last frame) with weight w.
+   */
+  heroUse: { clip: string; u: number; w: number; once?: boolean } | null = null;
+  /** The protagonist's rows this frame (gait and upper body), for heroGrip. */
+  private hu = { a: 0, b: 0, bl: 0, ua: 0, ub: 0, ubl: 0, w: 0, frame: -1 };
+  private moreP: Promise<void> | null = null;
   /** Pedestrians knocked down by vehicles: drawn lying where they fell for a while. */
   /** Crowd running (frightened): speed measured from the positions, and the run cycle's phase. */
   private prevX: Float32Array;
@@ -664,7 +745,7 @@ export class People {
       this.blob.renderOrder = 1;
       this.group.add(this.blob);
     }
-    this.hero = new HumanLayer(kinds.hero, 1, 3);
+    this.hero = new HumanLayer(kinds.hero, 1, 3, true);
     // Room for vehicle occupants on top of the crowd.
     this.layers = kinds.crowd.map((k) => new HumanLayer(k, count + 48));
     for (const l of [this.hero, ...this.layers]) for (const m of l.meshes) this.group.add(m);
@@ -805,7 +886,21 @@ export class People {
       // A sprint drives the chest forward; moves add their own pitch (a roll turns right over).
       this.heroPitch = Q.lean ? ease(this.heroPitch, 0.1 * sprint, 4, dt) : 0;
       const pitch = this.heroPitch + (pose?.pitch ?? 0);
-      this.hero.add(0, px, py + (pose?.lift ?? 0), pz, yaw, a, b, bl, 1, 1, this.heroLookY, this.heroLookP, this.lean, pitch, pose && Math.abs(pose.pitch) > 0.5 ? 0.72 : 0.9);
+      const use = this.heroUse;
+      const uw = use && k.clipFrames[use.clip] ? Math.min(1, use.w) : 0;
+      this.hero.add(0, px, py + (pose?.lift ?? 0), pz, yaw, a, b, bl, 1, 1, this.heroLookY * (1 - uw), this.heroLookP * (1 - uw), this.lean, pitch, pose && Math.abs(pose.pitch) > 0.5 ? 0.72 : 0.9);
+      const hu = this.hu;
+      hu.a = a;
+      hu.b = b;
+      hu.bl = bl;
+      hu.w = uw;
+      hu.frame = this.frameNo;
+      if (use && uw > 0.001) {
+        const n = k.clipFrames[use.clip];
+        const u = use.once ? (Math.min(1, Math.max(0, use.u)) * (n - 1)) / n : use.u;
+        [hu.ua, hu.ub, hu.ubl] = this.hero.rows(use.clip, u);
+        this.hero.setUpper(hu.ua, hu.ub, hu.ubl, uw);
+      }
       this.shade(px, py, pz);
     }
     this.hero.end();
@@ -1035,6 +1130,58 @@ export class People {
       this.shade(w.x, w.y, w.z, w.scale);
       this.visible++;
     }
+  }
+
+  /** Length (s) of one of the protagonist's clips, undefined until it is loaded. */
+  heroClipSecs(clip: string): number | undefined {
+    return this.hero.kind.clipSecs[clip];
+  }
+
+  /** The protagonist's materials (render/outfit.ts recolours his top through them). */
+  heroMaterials(): THREE.Material[] {
+    return [...new Set(this.hero.meshes.map((m) => m.material as THREE.Material))];
+  }
+
+  /** The extra clips (people_more.json: eating, drinking, shop work), loaded once on first call. */
+  more(): Promise<void> {
+    this.moreP ??= (async () => {
+      const h = (await fetch('models/people_more.json').then((r) => r.json())) as { animFormat?: string; anim: string; clips: Header['clips'] };
+      const anim = await fetchBinz('models/' + h.anim);
+      for (const l of [this.hero, ...this.layers]) l.kind.addClips(h, anim);
+    })().catch((e) => console.warn('people_more', e));
+    return this.moreP;
+  }
+
+  private gm = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
+  private rowsM(k: HumanKind, a: number, b: number, bl: number, bone: number, out: THREE.Matrix4) {
+    const m = this.boneAt(k, a, b, bl, bone);
+    return out.set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], 0, 0, 0, 1);
+  }
+
+  /**
+   * The protagonist's hand `side` (0 left, 1 right) as drawn this frame, in the world: the grip
+   * point, the fingers' and the palm's directions. False when he was not drawn on foot.
+   */
+  heroGrip(side: number, p: THREE.Vector3, f: THREE.Vector3, palm: THREE.Vector3): boolean {
+    const h = this.hu;
+    if (h.frame !== this.frameNo || this.heroSeat || this.heroAct || this.heroDown) return false;
+    const k = this.hero.kind, hold = k.hold[side];
+    const [G, G1, C1, C] = this.gm;
+    this.rowsM(k, h.a, h.b, h.bl, hold.bone, G);
+    if (h.w > 0.001) {
+      this.rowsM(k, h.a, h.b, h.bl, 1, G1);
+      this.rowsM(k, h.ua, h.ub, h.ubl, 1, C1);
+      this.rowsM(k, h.ua, h.ub, h.ubl, hold.bone, C);
+      C1.invert();
+      G1.multiply(C1).multiply(C);
+      const g = G.elements, u = G1.elements;
+      for (let i = 0; i < 16; i++) g[i] = g[i] * (1 - h.w) + u[i] * h.w;
+    }
+    G.premultiply(this.hero.lastM);
+    p.copy(hold.grip).applyMatrix4(G);
+    f.copy(hold.fingers).transformDirection(G);
+    palm.copy(hold.palm).transformDirection(G);
+    return true;
   }
 
   /** Bone `bone` of the pose blended from rows a and b (as the vertex shader does), into mA (3 x 4, row-major). */

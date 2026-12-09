@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadHumans, HumanLayer, type Clip } from './render/humans';
+import { fetchBinz } from './net';
 
 const qs = new URLSearchParams(location.search);
 const W = 1440, H = 900;
@@ -30,8 +31,14 @@ const kinds = await loadHumans(renderer);
 // Crowd textures stream in after the start: wait so every variant draws.
 await kinds.texturesReady;
 const all = [kinds.hero, ...kinds.crowd];
+// ?more: the clips loaded after the start too (people_more.json: eating, shop work).
+if (qs.has('more')) {
+  const h = await fetch('models/people_more.json').then((r) => r.json());
+  const anim = await fetchBinz('models/' + h.anim);
+  for (const k of all) k.addClips(h, anim);
+}
 const only = qs.get('only')?.split(',');
-const list = only ? all.filter((k) => only.includes(k.variant)) : all;
+const list = (only ? all.filter((k) => only.includes(k.variant)) : all).filter((k) => k.clipFrames[(qs.get('clip') ?? 'idle') as Clip] !== undefined);
 const t = Number(qs.get('t') ?? 0.15);
 const lod = Number(qs.get('lod') ?? 0);
 const clip = (qs.get('clip') ?? 'idle') as Clip;
