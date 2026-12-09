@@ -1209,6 +1209,12 @@ export class Provocations {
     return true;
   }
 
+  /** The quarrel going on now (for bystanders such as the shop clerks): where, and whether it came to blows. */
+  get scene(): { x: number; z: number; y: number; struck: boolean } | null {
+    const c = this.cur;
+    return c ? { x: c.agg.x, z: c.agg.z, y: c.agg.y, struck: c.phase === 'struck' } : null;
+  }
+
   state() {
     const c = this.cur;
     return {

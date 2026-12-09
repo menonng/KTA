@@ -42,6 +42,8 @@ const N = (x, y, z) => v3.norm([x, y, z]);
 const CUP_R = [N(0.4, 0, 0.9), [0, 1, 0]]; // right hand round a cup, thumb up its side
 const SIDE_L = [N(0, -0.35, 0.94), N(0, 0.94, 0.35)]; // both hands at a bun's sides, palms in
 const SIDE_R = SIDE_L;
+// A right hand raised to the face: fingers round the far side, the hand in line with the forearm.
+const UP_R = N(0.55, 0.4, 0.75);
 const PALM_DOWN_R = [N(0, -0.15, 1), [1, 0, 0]];
 const PALM_DOWN_L = [N(0, -0.15, 1), [-1, 0, 0]];
 const MOUTH = [0, -0.075, -0.01];
@@ -61,8 +63,8 @@ const MODES = {
     const c = lerp([0, -0.4 + 0.01 * Math.sin(u * 12.6), 0.27], [0, -0.085, 0.1], at);
     return {
       lean: 2 + 4 * bite, neck: 2 + 6 * at + 5 * bite, head: 3 + 6 * (1 - at) + 4 * bite + chew,
-      L: { at: 'eye', p: v3.add(c, [0.068, 0, 0]), f: SIDE_L[0], t: SIDE_L[1] },
-      R: { at: 'eye', p: v3.add(c, [-0.068, 0, 0]), f: SIDE_R[0], t: SIDE_R[1] },
+      L: { at: 'eye', p: v3.add(c, [0.068, 0, 0]), f: lerp(SIDE_L[0], N(-0.25, 0.75, 0.6), at), t: lerp(SIDE_L[1], N(0, 0.5, -0.85), at) },
+      R: { at: 'eye', p: v3.add(c, [-0.068, 0, 0]), f: lerp(SIDE_R[0], N(0.25, 0.75, 0.6), at), t: lerp(SIDE_R[1], N(0, 0.5, -0.85), at) },
     };
   },
   eat1: (u) => {
@@ -72,7 +74,7 @@ const MODES = {
     const t = lerp(N(0.15, 1, 0.25), N(0.1, 0.78, -0.62), at);
     return {
       lean: 2 + 3 * bite, neck: 2 + 5 * at + 4 * bite, head: 4 + 5 * (1 - at) + 3 * bite,
-      R: { at: 'eye', p: c, f: N(0.3, -0.1, 0.95), t, r: 0.03, pole: [-0.5, -1, -0.4] },
+      R: { at: 'eye', p: c, f: lerp(N(0.3, -0.1, 0.95), N(0.5, 0.45, 0.75), at), t, r: 0.03, pole: [-0.5, -1, -0.4] },
     };
   },
   sip: (u) => {
@@ -82,7 +84,7 @@ const MODES = {
     const t = lerp(N(0, 1, 0.08), N(0, 0.78, -0.62), at * 0.6 + tip * 0.4);
     return {
       lean: 1, neck: 1 + 3 * at - 4 * tip, head: 5 * (1 - at) - 6 * tip,
-      R: { at: 'eye', p: c, f: CUP_R[0], t, r: 0.042, pole: [-0.5, -1, -0.45] },
+      R: { at: 'eye', p: c, f: lerp(CUP_R[0], UP_R, at), t, r: 0.042, pole: [-0.9, -0.75, -0.15] },
     };
   },
   straw: (u) => {
@@ -91,7 +93,7 @@ const MODES = {
     const c = lerp([-0.15, -0.46, 0.22], v3.add(MOUTH, [0.0, -0.165 + pull, 0.085]), at);
     return {
       lean: 2 + 3 * at, neck: 2 + 9 * at, head: 4 + 7 * at,
-      R: { at: 'eye', p: c, f: CUP_R[0], t: lerp(N(0, 1, 0.08), N(0.05, 0.92, -0.38), at), r: 0.036, pole: [-0.45, -1, -0.5] },
+      R: { at: 'eye', p: c, f: lerp(CUP_R[0], UP_R, at), t: lerp(N(0, 1, 0.08), N(0.05, 0.92, -0.38), at), r: 0.036, pole: [-0.45, -1, -0.5] },
     };
   },
   pick: (u) => {
@@ -116,7 +118,7 @@ const MODES = {
     const c = lerp([-0.11, -0.33, 0.25], v3.add(MOUTH, [0.0, -0.105, 0.085]), at);
     return {
       lean: 2 + 4 * at, neck: 3 + 7 * at - 3 * lk, head: 4 + 9 * at - 8 * lk,
-      R: { at: 'eye', p: c, f: N(0.3, -0.1, 0.95), t: lerp(N(0.1, 1, 0.15), N(0.1, 0.95, -0.25), at), r: 0.028, pole: [-0.5, -1, -0.4] },
+      R: { at: 'eye', p: c, f: lerp(N(0.3, -0.1, 0.95), UP_R, at), t: lerp(N(0.1, 1, 0.15), N(0.1, 0.95, -0.25), at), r: 0.028, pole: [-0.5, -1, -0.4] },
     };
   },
   swig: (u) => {
@@ -126,7 +128,7 @@ const MODES = {
     const t = lerp(N(0, 1, 0.08), N(0, 0.25, -0.97), at * 0.55 + tip * 0.45);
     return {
       lean: 0, neck: 1 + 2 * at - 8 * tip, head: 5 * (1 - at) - 12 * tip,
-      R: { at: 'eye', p: c, f: CUP_R[0], t, r: 0.033, pole: [-0.5, -1, -0.45] },
+      R: { at: 'eye', p: c, f: lerp(CUP_R[0], UP_R, at), t, r: 0.033, pole: [-0.9, -0.75, -0.15] },
     };
   },
   open: (u) => {
@@ -239,7 +241,10 @@ export function designedUse(body, mode, fps = 10, seconds = 3, once = false) {
       const E = v3.add(S, v3.add(v3.scale(dir, a), v3.scale(bend, hh)));
       const ua = v3.norm(v3.sub(E, S)), la = v3.norm(v3.sub(T, E));
       W[`upperarm.${s}`] = rotMap(restDir(`upperarm.${s}`), [0, 0, 1], ua, la);
-      W[`lowerarm.${s}`] = rotMap(restDir(`lowerarm.${s}`), restThumb(side), la, t);
+      // The forearm rolls with the hand: the thumb carried through the shortest turn from the
+      // fingers onto the forearm (a thumb hint nearly along the forearm would flip the roll).
+      const tf = m3.apply(rotFromTo(f, la), t);
+      W[`lowerarm.${s}`] = rotMap(restDir(`lowerarm.${s}`), restThumb(side), la, tf);
       W[`wrist.${s}`] = rotMap(restDir(`wrist.${s}`), restThumb(side), f, t);
     };
     const hang = (s, side) => {

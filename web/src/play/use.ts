@@ -141,6 +141,7 @@ export class Use {
         if (c.t >= 0.35) {
           c.phase = first === 'open' ? 'open' : 'eat';
           c.t = 0;
+          if (first === 'open') this.d.sound('open');
         }
         break;
       case 'open': {
@@ -186,8 +187,14 @@ export class Use {
         c.u = 0;
         c.once = c.clip === 'open';
         if (c.t >= 0.6) {
-          c.phase = 'toss';
           c.t = 0;
+          if (g.motion === 'pick') {
+            // The cup is in the left hand (the toss clip throws with the right): let it go from there.
+            c.thrown = true;
+            this.hands?.throw(g, ctx.yaw, ctx.floor);
+            this.d.sound('toss');
+            c.phase = 'end';
+          } else c.phase = 'toss';
         }
         break;
       case 'toss': {
@@ -198,6 +205,7 @@ export class Use {
         if (!c.thrown && c.u >= 0.5) {
           c.thrown = true;
           this.hands?.throw(g, ctx.yaw, ctx.floor);
+          this.d.sound('toss');
         }
         if (c.t >= s) {
           c.phase = 'end';

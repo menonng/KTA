@@ -114,6 +114,8 @@ export class Clerks {
   private py = 0;
   private pz = 1e9;
   private more = false;
+  /** A station just taken: the clerks of open shops are already at work (nobody walks in at once). */
+  private fresh = false;
   // Speech over their heads (same look as provoke.ts's).
   private layer: HTMLElement;
   private bubbles: { who: Clerk; el: HTMLElement; t: number; life: number }[] = [];
@@ -145,6 +147,7 @@ export class Clerks {
     this.shops = set.list;
     this.points = set.points;
     this.list.length = 0;
+    this.fresh = true;
     for (const c0 of set.clerks) {
       const c = c0 as Clerk;
       Object.assign(c, {
@@ -370,6 +373,8 @@ export class Clerks {
     const k = this.d.clock();
     const victims = this.d.victims.list;
     let anyNear = false;
+    const fresh = this.fresh;
+    this.fresh = false;
     for (const c of this.list) {
       c.reportT = Math.max(0, c.reportT - dt);
       c.alarmT += dt;
@@ -387,6 +392,10 @@ export class Clerks {
       }
       const s = this.shopOf(c);
       const open = this.hoursOpen(c.shop) && c.hold <= k.abs;
+      if (fresh) {
+        if (open) this.reset(c, 'work');
+        continue;
+      }
       if (far) {
         // Out of sight: simply where the hours say.
         if (c.duty === 'flee') c.duty = 'off';

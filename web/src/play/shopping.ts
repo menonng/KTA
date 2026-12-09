@@ -1,0 +1,201 @@
+// The station shops as the player meets them: the clerks (play/clerks.ts), the counter's goods
+// panel, the bag (play/bag.ts, its panel on M), using what was bought (play/use.ts) and wearing
+// it (render/outfit.ts, loaded with the first thing worn). main.ts makes one and forwards keys,
+// the frame and the save to it.
+import type * as THREE from 'three';
+import type { People } from '../render/humans';
+import type { ShopPoint } from '../render/stationshops';
+import type { ShopClerk } from '../render/stationshops';
+import type { Outfit } from '../render/outfit';
+import { Clerks, type ShopInfo, type ClerkDeps } from './clerks';
+import { Bag, type BagSave } from './bag';
+import { Use, type UseCtx } from './use';
+import { GOODS, goodsFor, won, type Good } from './goods';
+import { StorePanel, BagPanel } from '../hud/goodsPanel';
+
+export interface ShoppingDeps {
+  people: People;
+  scene: THREE.Scene;
+  hudEl: HTMLElement;
+  victims: ClerkDeps['victims'];
+  report(stars: number, why: string): void;
+  clock: ClerkDeps['clock'];
+  voice: ClerkDeps['voice'];
+  money(): number;
+  pay(n: number): void;
+  heal(n: number): void;
+  toast(text: string, ms?: number): void;
+  sound(name: string, vol?: number): void;
+  /** The weapons list (HTML) and the black-market items for the bag panel. */
+  weapons(): string;
+  extras(): { name: string; n: number; use(): string }[];
+  keys(): string;
+  /** A panel opened or closed (main stops the controls and frees the mouse). */
+  onPanel(open: boolean): void;
+}
+
+type ShopSet = { points: ShopPoint[]; clerks: ShopClerk[]; list: ShopInfo[] };
+
+const TRADE_SUB: Record<string, string> = {
+  food: '분식', bakery: '빵집', cafe: '카페', cvs: '편의점', pharmacy: '약국', fashion: '옷가게', beauty: '화장품',
+  flower: '꽃집', vending: '자판기', mealkit: '무인 밀키트', misc: '잡화',
+};
+
+export class Shopping {
+  readonly clerks: Clerks;
+  readonly bag = new Bag();
+  readonly use: Use;
+  readonly store: StorePanel;
+  readonly panel: BagPanel;
+  private outfit: Outfit | null = null;
+  private outfitP: Promise<void> | null = null;
+  private at: { p: ShopPoint; s: ShopInfo } | null = null;
+  private set: ShopSet | null = null;
+
+  constructor(private d: ShoppingDeps) {
+    this.clerks = new Clerks({ people: d.people, scene: d.scene, hudEl: d.hudEl, victims: d.victims, report: d.report, clock: d.clock, voice: d.voice });
+    this.use = new Use({
+      people: d.people,
+      scene: d.scene,
+      bag: this.bag,
+      heal: d.heal,
+      addMoney: (n) => d.pay(-n),
+      toast: d.toast,
+      wear: (g) => this.wear(g),
+      sound: (k) => {
+        // No eating sounds in the library: a soft rustle for a bite or a sip, the wrapper's tear
+        // as velcro, a light drop for the rubbish.
+        if (k === 'bite' || k === 'sip') d.sound('cloth', 0.12);
+        else if (k === 'open') d.sound('velcro', 0.22);
+        else if (k === 'toss') d.sound('land2', 0.18);
+      },
+    });
+    this.store = new StorePanel({ money: d.money, count: (id) => this.bag.count(id), buy: (id) => this.buy(id) });
+    this.panel = new BagPanel({
+      bag: this.bag,
+      weapons: d.weapons,
+      extras: d.extras,
+      use: (id) => this.use.start(id),
+      drop: (id) => {
+        const g = GOODS[id];
+        this.bag.take(id);
+        return `${g.name}을(를) 버렸습니다`;
+      },
+      keys: d.keys,
+    });
+    const redraw = this.bag.onChange;
+    this.bag.onChange = () => {
+      redraw?.();
+      this.look();
+    };
+    this.store.onToggle = (open) => d.onPanel(open || this.panel.open);
+    this.panel.onToggle = (open) => d.onPanel(open || this.store.open);
+  }
+
+  get open() {
+    return this.store.open || this.panel.open;
+  }
+
+  /** The bag on M (instead of the old list). */
+  toggleBag(on?: boolean) {
+    this.store.toggle(false);
+    this.panel.toggle(on);
+  }
+
+  /** Keys while a panel is open (true: taken). */
+  key(code: string) {
+    return this.store.key(code) || this.panel.key(code);
+  }
+
+  /** E at a counter: the goods panel, if someone serves (or a machine). False when not at one. */
+  counter(): boolean {
+    const at = this.at;
+    if (!at) return false;
+    const r = this.clerks.serve(at.p.shop);
+    if (!r.ok) {
+      this.d.toast(`${at.s.name} · ${r.why}`, 2200);
+      return true;
+    }
+    const goods = goodsFor(at.s.trade, at.s.name);
+    const c = this.clerks.clerkOf(at.p.shop);
+    this.store.show({ name: at.s.name, sub: `${TRADE_SUB[at.s.trade] ?? ''}${r.staffed ? '' : ' · 무인'}`, staffed: r.staffed, goods }, r.staffed && c ? '어서 오세요. 천천히 고르세요.' : '화면을 눌러 고르세요.');
+    return true;
+  }
+
+  private buy(id: string): { ok: boolean; line: string } {
+    const g = GOODS[id];
+    const at = this.at;
+    if (!g || !at) return { ok: false, line: '' };
+    const r = this.clerks.serve(at.p.shop);
+    if (!r.ok) return { ok: false, line: r.why };
+    if (this.d.money() < g.price) return { ok: false, line: `잔액이 부족합니다 · ${g.name} ${won(g.price)}` };
+    if (!this.bag.fits(id)) return { ok: false, line: '가방이 가득 찼습니다 · M에서 정리하세요' };
+    this.d.pay(g.price);
+    this.bag.add(id);
+    this.d.sound('cash', 0.6);
+    if (r.staffed) this.clerks.thank(at.p.shop);
+    return { ok: true, line: `${g.name} ${won(g.price)} · 가방에 넣었습니다 (M)` };
+  }
+
+  /** Put on / take off. */
+  private wear(g: Good): string {
+    if (g.top) this.bag.top = this.bag.top === g.id ? null : g.id;
+    else if (g.cap) this.bag.cap = this.bag.cap === g.id ? null : g.id;
+    else return '';
+    this.bag.onChange?.();
+    const on = this.bag.top === g.id || this.bag.cap === g.id;
+    return on ? `${g.name}을(를) 입었습니다` : `${g.name}을(를) 벗었습니다`;
+  }
+
+  /** The look follows the bag (the outfit module loads the first time something is worn). */
+  private look() {
+    const want = !!(this.bag.top || this.bag.cap);
+    if (!this.outfit) {
+      if (want)
+        this.outfitP ??= import('../render/outfit').then((m) => {
+          this.outfit = new m.Outfit(this.d.people, this.d.scene);
+          this.look();
+        });
+      return;
+    }
+    this.outfit.top(this.bag.top ? GOODS[this.bag.top] : null);
+    this.outfit.hat(this.bag.cap ? GOODS[this.bag.cap] : null);
+  }
+
+  /**
+   * Each frame before the people: the station's shops, the clerks, the counter the player stands
+   * at (a hint), and the good in his hands. Returns the counter (for main's E).
+   */
+  update(dt: number, set: ShopSet, px: number, py: number, pz: number, ctx: UseCtx) {
+    if (set !== this.set) {
+      this.set = set;
+      this.clerks.sync(set);
+    }
+    this.clerks.update(dt, px, py, pz);
+    let at: { p: ShopPoint; s: ShopInfo } | null = null;
+    if (py < -4.5 && py > -7 && ctx.free) at = this.clerks.pointNear(px, pz, 1.8);
+    if (at && at.p !== this.at?.p) {
+      const r = this.clerks.serve(at.p.shop);
+      this.d.toast(r.ok ? `${at.s.name} · E: 물건 보기` : `${at.s.name} · ${r.why}`, 2400);
+    }
+    if (!at && this.store.open) this.store.toggle(false);
+    this.at = at;
+    this.use.update(dt, ctx);
+    return at;
+  }
+
+  /** Each frame after the people are drawn: the held good, the cap, the clerks' bubbles. */
+  draw(dt: number, camera: THREE.Camera, w: number, h: number) {
+    this.use.draw(dt);
+    this.outfit?.update();
+    this.clerks.draw(camera, w, h);
+  }
+
+  snapshot(): BagSave {
+    return this.bag.snapshot();
+  }
+
+  restore(s: BagSave | undefined) {
+    this.bag.restore(s);
+  }
+}

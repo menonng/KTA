@@ -200,6 +200,11 @@ export class HumanKind {
     prev.dispose();
   }
 
+  /** Bone `b`'s joint in the rest pose (model space). */
+  pivot(b: number): THREE.Vector3 {
+    return new THREE.Vector3(this.piv[b * 3], this.piv[b * 3 + 1], this.piv[b * 3 + 2]);
+  }
+
   onTextures(fn: () => void) {
     this.texListeners.push(fn);
   }
@@ -235,6 +240,10 @@ mat4 kBlend(float bone) { return (1.0 - aAnimI.z) * kBone(aAnimI.x, bone) + aAni
 // The protagonist using something in his hands over any gait: the upper body (spineMid up to the
 // hands) from a second clip pair, re-seated on the gait's lower spine.
 attribute vec4 aUpI;     // rows A, B, blend, weight
+uniform vec3 uShL;       // upper-arm joints (rest), for sleeves
+uniform vec3 uShR;
+uniform vec4 uTop;       // worn top: colour, style (0 none, 1 tee, 2 knit, 3 shirt, 4 hoodie, 5 vest)
+varying float vTop;      // 1 torso (the tank top), 2 short-sleeve band, 3 rest of the upper arm, 4 forearm
 mat4 kBlendU(float bone) { return (1.0 - aUpI.z) * kBone(aUpI.x, bone) + aUpI.z * kBone(aUpI.y, bone); }
 mat4 kRe;
 mat4 kPose(float bone) {
@@ -300,7 +309,22 @@ float kHead = 0.0;
 for (int i = 0; i < 4; i++) kHead += aBones[i] > 4.5 && aBones[i] < 5.5 ? aWeights[i] : 0.0;
 vec3 kRel = position - uNeckPivot;
 bool kScalp = (kHead > 0.5 && (kRel.y > 0.15 || (kRel.y > 0.09 && kRel.z < -0.01))) || (kHead > 0.3 && kRel.y > -0.05 && kRel.z < -0.04);
-vGrey = kGq / ${GREY_LEVELS.toFixed(1)} * (kScalp ? 1.0 : 0.0);`;
+vGrey = kGq / ${GREY_LEVELS.toFixed(1)} * (kScalp ? 1.0 : 0.0);
+#ifdef KTA_UPPER
+vTop = 0.0;
+if (uTop.w > 0.5) {
+  float kUa = 0.0, kLa = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float b = aBones[i];
+    kUa += abs(b - 7.0) < 0.5 || abs(b - 11.0) < 0.5 ? aWeights[i] : 0.0;
+    kLa += abs(b - 8.0) < 0.5 || abs(b - 12.0) < 0.5 ? aWeights[i] : 0.0;
+  }
+  float kSh = min(distance(position, uShL), distance(position, uShR));
+  if (kTorso > 0.55 && position.y > 0.97 && position.y < 1.5) vTop = 1.0;
+  else if (kUa > 0.4) vTop = kSh < 0.15 ? 2.0 : 3.0;
+  else if (kLa > 0.5) vTop = 4.0;
+}
+#endif`;
 const GREY_FS = /* glsl */ `
 if (vVest > 0.5) {
   // Neon patrol vest with two reflective bands; POLICE across the back.
@@ -324,6 +348,62 @@ if (vGrey > 0.0) {
     diffuseColor.rgb = mix(kc, vec3(0.52, 0.51, 0.49) * (0.5 + kl * 2.6), clamp(kg, 0.0, 1.0));
   }
 }`;
+
+/**
+ * The protagonist's worn top (render/outfit.ts sets these): colour and style, second colour.
+ * Shared by his materials; the style 0 keeps the model's own tank top.
+ */
+export const HERO_TOP = {
+  uTop: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uTop2: { value: new THREE.Vector3() },
+  uShL: { value: new THREE.Vector3() },
+  uShR: { value: new THREE.Vector3() },
+};
+// Over the model's white tank top (its light, unsaturated texels on the torso) and the bare arms
+// (sleeves: short for a tee, long for the knit, shirt and hoodie), the worn top's cloth, keeping
+// the folds' shading. Patterns come from the rest-pose position: knit ribs, a shirt check with a
+// placket, a hoodie's pouch pocket and strings, a quilted vest's channels and zip.
+const TOP_FS = /* glsl */ `
+#ifdef KTA_UPPER
+if (vTop > 0.5) {
+  float kst = uTop.w;
+  bool kArm = vTop > 1.5;
+  bool kOn = !kArm || (kst < 1.5 ? vTop < 2.5 : kst < 4.5);
+  vec3 kc0 = diffuseColor.rgb;
+  float kl0 = dot(kc0, vec3(0.3, 0.59, 0.11));
+  float ks0 = max(kc0.r, max(kc0.g, kc0.b)) - min(kc0.r, min(kc0.g, kc0.b));
+  if (!kArm && (kl0 < 0.4 || ks0 > 0.18)) kOn = false;
+  if (kOn) {
+    float ksh = kArm ? clamp(0.75 + (kl0 - 0.3) * 0.8, 0.62, 1.05) : clamp(0.35 + kl0 * 0.72, 0.6, 1.05);
+    vec3 kc = uTop.rgb;
+    vec3 p = vRest;
+    if (kst > 1.5 && kst < 2.5) {
+      // Knit: fine ribs, a cable down the front.
+      kc *= 0.9 + 0.1 * step(0.5, fract(p.x * 120.0 + p.z * 120.0));
+      float kcab = abs(p.x - 0.05) < 0.025 && p.z > 0.0 && !kArm ? 1.0 : 0.0;
+      kc *= 1.0 - kcab * 0.12 * step(0.5, fract(p.y * 30.0 + (p.x - 0.05) * 40.0));
+    } else if (kst > 2.5 && kst < 3.5) {
+      // Shirt: check (two colours, darker where the bands cross), a placket with buttons.
+      float kx = step(0.55, fract((p.x + p.z) * 9.0)), ky = step(0.55, fract(p.y * 9.0));
+      kc = mix(kc, uTop2, 0.5 * kx + 0.5 * ky);
+      if (!kArm && p.z > 0.0 && abs(p.x) < 0.012) kc = mix(kc, vec3(0.92), 0.25) * (fract(p.y * 11.0) < 0.12 ? 0.6 : 1.0);
+    } else if (kst > 3.5 && kst < 4.5) {
+      // Hoodie: pouch pocket, ribbed hem and cuffs, strings at the neck.
+      if (!kArm && p.z > 0.0 && p.y > 1.0 && p.y < 1.14 && abs(p.x) < 0.11 + (1.14 - p.y) * 0.25) kc = mix(kc, uTop2, 0.6);
+      if (!kArm && p.y < 1.02) kc *= 0.85 + 0.15 * step(0.5, fract(p.x * 140.0));
+      if (!kArm && p.z > 0.0 && p.y > 1.28 && p.y < 1.4 && abs(abs(p.x) - 0.035) < 0.005) kc = vec3(0.9, 0.9, 0.88);
+    } else if (kst > 4.5) {
+      // Quilted vest: stitched channels, a zip.
+      kc *= fract(p.y * 16.0) < 0.1 ? 0.72 : 0.95 + 0.05 * sin(fract(p.y * 16.0) * 3.14159);
+      if (p.z > 0.0 && abs(p.x) < 0.006) kc = vec3(0.12);
+    } else if (uTop2.x + uTop2.y + uTop2.z > 0.01 && !kArm && p.z > 0.0 && p.y > 1.3 && p.y < 1.33 && p.x > 0.05 && p.x < 0.11) {
+      // Tee: small chest lettering.
+      kc = mix(kc, uTop2, step(0.45, fract(p.x * 160.0)));
+    }
+    diffuseColor.rgb = kc * ksh;
+  }
+}
+#endif`;
 
 const lookUniforms = (kind: HumanKind) => ({ uAnim: kind.animU, uNeckPivot: { value: kind.neckPivot } });
 
@@ -350,13 +430,18 @@ function skinnedMaterial(kind: HumanKind, upper = false): THREE.MeshStandardMate
   mat.defines = upper ? { USE_PACKED_NORMALMAP: '', KTA_UPPER: '' } : { USE_PACKED_NORMALMAP: '' };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() } });
+    if (upper) {
+      Object.assign(s.uniforms, HERO_TOP);
+      HERO_TOP.uShL.value.copy(kind.pivot(7));
+      HERO_TOP.uShR.value.copy(kind.pivot(11));
+    }
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
       .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nuniform sampler2D uVestTxt;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\n' + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
+      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vTop;\nuniform vec4 uTop;\nuniform vec3 uTop2;\n#endif')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + GREY_FS + TOP_FS + '\ndiffuseColor.rgb *= vShade;')
       // Specular map (normal atlas blue) -> roughness.
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);');
   };
@@ -708,7 +793,7 @@ export class People {
    */
   heroUse: { clip: string; u: number; w: number; once?: boolean } | null = null;
   /** The protagonist's rows this frame (gait and upper body), for heroGrip. */
-  private hu = { a: 0, b: 0, bl: 0, ua: 0, ub: 0, ubl: 0, w: 0, frame: -1 };
+  private hu = { a: 0, b: 0, bl: 0, ua: 0, ub: 0, ubl: 0, w: 0, ly: 0, lp: 0, frame: -1 };
   private moreP: Promise<void> | null = null;
   /** Pedestrians knocked down by vehicles: drawn lying where they fell for a while. */
   /** Crowd running (frightened): speed measured from the positions, and the run cycle's phase. */
@@ -894,6 +979,8 @@ export class People {
       hu.b = b;
       hu.bl = bl;
       hu.w = uw;
+      hu.ly = this.heroLookY * (1 - uw);
+      hu.lp = this.heroLookP * (1 - uw);
       hu.frame = this.frameNo;
       if (use && uw > 0.001) {
         const n = k.clipFrames[use.clip];
@@ -1137,6 +1224,12 @@ export class People {
     return this.hero.kind.clipSecs[clip];
   }
 
+  /** The protagonist's eye point and neck joint in his rest pose (model space; the head bone is 5). */
+  heroRest(): { eye: THREE.Vector3; neck: THREE.Vector3 } {
+    const k = this.hero.kind;
+    return { eye: k.eye.p.clone(), neck: k.neckPivot.clone() };
+  }
+
   /** The protagonist's materials (render/outfit.ts recolours his top through them). */
   heroMaterials(): THREE.Material[] {
     return [...new Set(this.hero.meshes.map((m) => m.material as THREE.Material))];
@@ -1163,24 +1256,50 @@ export class People {
    * point, the fingers' and the palm's directions. False when he was not drawn on foot.
    */
   heroGrip(side: number, p: THREE.Vector3, f: THREE.Vector3, palm: THREE.Vector3): boolean {
-    const h = this.hu;
-    if (h.frame !== this.frameNo || this.heroSeat || this.heroAct || this.heroDown) return false;
-    const k = this.hero.kind, hold = k.hold[side];
-    const [G, G1, C1, C] = this.gm;
-    this.rowsM(k, h.a, h.b, h.bl, hold.bone, G);
-    if (h.w > 0.001) {
-      this.rowsM(k, h.a, h.b, h.bl, 1, G1);
-      this.rowsM(k, h.ua, h.ub, h.ubl, 1, C1);
-      this.rowsM(k, h.ua, h.ub, h.ubl, hold.bone, C);
-      C1.invert();
-      G1.multiply(C1).multiply(C);
-      const g = G.elements, u = G1.elements;
-      for (let i = 0; i < 16; i++) g[i] = g[i] * (1 - h.w) + u[i] * h.w;
-    }
-    G.premultiply(this.hero.lastM);
+    const hold = this.hero.kind.hold[side];
+    const G = this.gm[3];
+    if (!this.heroBone(hold.bone, G)) return false;
     p.copy(hold.grip).applyMatrix4(G);
     f.copy(hold.fingers).transformDirection(G);
     palm.copy(hold.palm).transformDirection(G);
+    return true;
+  }
+
+  private gt = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3()] as const;
+  /**
+   * The protagonist's bone `bone` as drawn this frame (the gait, the upper-body clip over it and,
+   * for the neck and head, the look turn), rest model space -> world. False when he was not drawn
+   * on foot.
+   */
+  heroBone(bone: number, out: THREE.Matrix4): boolean {
+    const h = this.hu;
+    if (h.frame !== this.frameNo || this.heroSeat || this.heroAct || this.heroDown) return false;
+    const k = this.hero.kind;
+    const [G, G1, C1] = this.gm;
+    const pose = (b: number, o: THREE.Matrix4) => {
+      this.rowsM(k, h.a, h.b, h.bl, b, o);
+      if (h.w > 0.001 && b > 1.5 && b < 13.5) {
+        this.rowsM(k, h.a, h.b, h.bl, 1, G1);
+        this.rowsM(k, h.ua, h.ub, h.ubl, 1, C1);
+        const C = this.gt[1];
+        this.rowsM(k, h.ua, h.ub, h.ubl, b, C);
+        C1.invert();
+        G1.multiply(C1).multiply(C);
+        const g = o.elements, u = G1.elements;
+        for (let i = 0; i < 16; i++) g[i] = g[i] * (1 - h.w) + u[i] * h.w;
+      }
+      return o;
+    };
+    pose(bone, out);
+    if ((bone === 4 || bone === 5) && Math.abs(h.ly) + Math.abs(h.lp) > 0.002) {
+      // The look turn about the posed neck joint (kTurn in the vertex shader).
+      const np = this.gt[2].copy(k.neckPivot).applyMatrix4(pose(4, G));
+      const kk = bone === 5 ? 1 : 0.45;
+      const R = this.gt[0].makeRotationY(h.ly * kk).multiply(G.makeRotationX(h.lp * kk));
+      R.setPosition(np.clone().sub(np.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(R))));
+      out.premultiply(R);
+    }
+    out.premultiply(this.hero.lastM);
     return true;
   }
 
