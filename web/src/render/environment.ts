@@ -27,9 +27,10 @@ float h21s(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 const NIGHT_SKY = /* glsl */ `
 {
   float up = max(direction.y, 0.0);
-  texColor += mix(vec3(0.0008, 0.0012, 0.0028), vec3(0.0002, 0.0003, 0.0009), up) * uNight;
+  // A big city's night sky is never black: scattered street light fills it, dull grey-brown overhead.
+  texColor += mix(vec3(0.0105, 0.0098, 0.0112), vec3(0.0046, 0.0048, 0.0068), sqrt(up)) * uNight;
   // Light pollution: warm glow hugging the horizon.
-  texColor += uCity * (pow(1.0 - up, 5.0) + 0.45 * pow(1.0 - up, 1.6)) * uNight;
+  texColor += uCity * (pow(1.0 - up, 5.0) + 0.55 * pow(1.0 - up, 1.8)) * uNight;
   if (direction.y > 0.02 && uStars > 0.0) {
     vec2 g = floor(direction.xz / (direction.y + 0.4) * 300.0);
     float st = step(0.9982, h21s(g)) * smoothstep(0.02, 0.25, direction.y);
@@ -45,7 +46,7 @@ const SKY_PATCH = (frag: string) =>
   frag
     .replace('uniform float time;', `uniform float time;\n${NIGHT_UNIFORMS}`)
     .replace('// Clouds', `${NIGHT_SKY}\n// Clouds`)
-    .replace('cloudColor *= max( dayFactor, 0.03 );', 'cloudColor *= max( dayFactor, 0.03 );\ncloudColor += uCity * (0.5 + 0.8 * shade) * uNight * 1.6;')
+    .replace('cloudColor *= max( dayFactor, 0.03 );', 'cloudColor *= max( dayFactor, 0.03 );\ncloudColor += uCity * (0.5 + 0.8 * shade) * uNight * 0.9;')
     .replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( texColor * uSkyScale, 1.0 );');
 
 const c = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
@@ -54,8 +55,8 @@ const PAL = {
   dayHorizon: c(0.72, 0.83, 0.95),
   goldTop: c(0.3, 0.36, 0.62),
   goldHorizon: c(1.0, 0.6, 0.36),
-  nightTop: c(0.004, 0.005, 0.009),
-  nightHorizon: c(0.03, 0.025, 0.022),
+  nightTop: c(0.012, 0.012, 0.017),
+  nightHorizon: c(0.085, 0.062, 0.046),
   sunDay: c(1.0, 0.94, 0.84),
   sunGold: c(1.0, 0.6, 0.34),
   moon: c(0.62, 0.68, 0.85),
@@ -238,7 +239,7 @@ export class Environment {
     u.uStars.value = this.weather === 'clear' ? 1 : 0;
     u.uMoonDir.value.set(-this.sunDir.x * 0.6 + 0.2, Math.abs(this.sunDir.y) * 0.5 + 0.35, -this.sunDir.z * 0.6 + 0.3).normalize();
     // Overcast night: the cloud deck glows brighter orange over the city.
-    (u.uCity.value as THREE.Color).setRGB(0.0125, 0.0078, 0.0046).multiplyScalar(this.weather === 'clear' ? 1 : 1.8);
+    (u.uCity.value as THREE.Color).setRGB(0.05, 0.033, 0.021).multiplyScalar(this.weather === 'clear' ? 1 : 1.7);
     // Preetham radiance grows fast with sun height while our sun light does
     // not: scale the sky down at midday and under overcast to keep them in balance.
     const overcastK = 1 - look.sun;
@@ -265,9 +266,10 @@ export class Environment {
     this.sunDir.normalize();
     // Sky light comes from the IBL; the hemisphere light only adds a warm bounce.
     this.hemi.color.set(0xfff2e2);
-    this.hemi.groundColor.set(0x6e6458).lerp(new THREE.Color(0x221e1a), night);
-    this.hemi.intensity = THREE.MathUtils.lerp(0.36, 0.28, night) * (0.7 + 0.3 * look.sun);
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.9, 1.5, night) * (1 + overcast * 0.25) * Q.ibl;
+    this.hemi.groundColor.set(0x6e6458).lerp(new THREE.Color(0x3d352d), night); // by night: light bounced off lit streets
+    this.hemi.intensity = THREE.MathUtils.lerp(0.36 * (0.7 + 0.3 * look.sun), 0.4, night);
+    // (the light tiers take a larger share of the sky glow by night, or their streets go black)
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.9 * Q.ibl, 1.5 * Math.max(Q.ibl, 0.75), night) * (1 + overcast * 0.25);
 
     // Thicker air at dawn and dusk (the low sun lights it, which is where the depth comes from) and by night.
     const fogScale = look.fog * THREE.MathUtils.lerp(1 + 0.6 * gold, 1.4, night);
