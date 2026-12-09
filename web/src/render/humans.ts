@@ -15,6 +15,7 @@ import { blobTexture } from './traffic';
 import { ktx2Loader } from './ktx2';
 import { fetchBinz } from '../net';
 import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
+import { ACT_CLIP, ACT_PROP, RIDER_LOOK, type Prop } from './acts';
 
 /** Clip names: idle, run, walk0..walkN. */
 export type Clip = string;
@@ -228,6 +229,8 @@ varying float vShade;
 varying float vGrey;
 varying float vVest;
 varying vec3 vRest;
+varying float vHair;
+varying float vFace;
 mat4 kBone(float row, float bone) {
   ivec2 c = ivec2(int(bone) * 3, int(row));
   vec4 r0 = texelFetch(uAnim, c, 0);
@@ -310,6 +313,10 @@ for (int i = 0; i < 4; i++) kHead += aBones[i] > 4.5 && aBones[i] < 5.5 ? aWeigh
 vec3 kRel = position - uNeckPivot;
 bool kScalp = (kHead > 0.5 && (kRel.y > 0.15 || (kRel.y > 0.09 && kRel.z < -0.01))) || (kHead > 0.3 && kRel.y > -0.05 && kRel.z < -0.04);
 vGrey = kGq / ${GREY_LEVELS.toFixed(1)} * (kScalp ? 1.0 : 0.0);
+// Not greying (under forty): the scalp hair and the face's skin, for the young look (GREY_FS).
+float kYoung = kGq < 0.5 ? 1.0 : 0.0;
+vHair = kYoung * (kScalp ? 1.0 : 0.0);
+vFace = kYoung * (kHead > 0.5 && kRel.z > 0.015 && kRel.y > -0.03 && kRel.y < 0.16 ? 1.0 : 0.0);
 #ifdef KTA_UPPER
 // Arm weights and the distance from the shoulder joint, interpolated: the fragment shader picks
 // the region (a per-vertex choice would leave half triangles unpainted along every border).
@@ -325,6 +332,25 @@ if (uTop.w > 0.5) {
 }
 #endif`;
 const GREY_FS = /* glsl */ `
+if (uYouth > 0.5 && vHair + vFace > 0.0) {
+  // The crowd's avatars were made with mid-grey hair and deep-shaded faces (sunken eye sockets,
+  // creases), which reads as old at street distance. Under forty: the hair near black (a warm
+  // dark brown now and then), the skin's dark creases lifted towards the face's own tone.
+  vec3 kc = diffuseColor.rgb;
+  float kl = dot(kc, vec3(0.3, 0.59, 0.11));
+  float ksat = max(kc.r, max(kc.g, kc.b)) - min(kc.r, min(kc.g, kc.b));
+  if (vHair > 0.5 && kl < 0.34 && ksat < 0.14) {
+    float kb = fract(vShade * 37.0) < 0.22 ? 1.0 : 0.0;
+    vec3 kd = mix(vec3(0.035, 0.03, 0.028), vec3(0.11, 0.065, 0.04), kb);
+    diffuseColor.rgb = kd * (0.55 + kl * 2.2);
+  } else if (vFace > 0.5 && kc.r > kc.g && kc.g > kc.b * 0.9 && kc.r - kc.b > 0.04 && kl > 0.05) {
+    float kt = max(kl, 0.4);
+    vec3 kn = kc * mix(1.0, kt / kl, 0.6);
+    // Red-shaded lids and creases: towards the skin's own hue.
+    kn = mix(kn, vec3(kt) * vec3(1.18, 0.98, 0.84), 0.25 * clamp((kc.r - kc.g) * 4.0 - 0.4, 0.0, 1.0));
+    diffuseColor.rgb = kn;
+  }
+}
 if (vVest > 0.5) {
   // Neon patrol vest with two reflective bands; POLICE across the back.
   vec3 kv = vec3(0.74, 0.9, 0.14);
@@ -431,23 +457,30 @@ function vestLetters() {
   return vestTxt;
 }
 
-function skinnedMaterial(kind: HumanKind, upper = false): THREE.MeshStandardMaterial {
+/**
+ * Skinned material. `upper`: can play an upper-body clip over the gait (KTA_UPPER). `hero`: the
+ * protagonist (his worn top; no young-look adjustment, his model has its own textures).
+ */
+function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ map: kind.colour, normalMap: kind.normal, roughness: 1, metalness: 0, alphaTest: 0.45, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide });
   mat.normalScale.set(1, 1);
   mat.defines = upper ? { USE_PACKED_NORMALMAP: '', KTA_UPPER: '' } : { USE_PACKED_NORMALMAP: '' };
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() } });
-    if (upper) {
+    Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() }, uYouth: { value: hero ? 0 : 1 } });
+    if (upper && hero) {
       Object.assign(s.uniforms, HERO_TOP);
       HERO_TOP.uShL.value.copy(kind.pivot(7));
       HERO_TOP.uShR.value.copy(kind.pivot(11));
+    } else if (upper) {
+      // Same program as the protagonist's; no worn top of his on the crowd.
+      Object.assign(s.uniforms, { uTop: { value: new THREE.Vector4(0, 0, 0, 0) }, uTop2: { value: new THREE.Vector3() }, uShL: { value: kind.pivot(7) }, uShR: { value: kind.pivot(11) } });
     }
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
       .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying vec3 vTopW;\nuniform vec4 uTop;\nuniform vec3 uTop2;\n#endif')
+      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying vec3 vTopW;\nuniform vec4 uTop;\nuniform vec3 uTop2;\n#endif')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + GREY_FS + TOP_FS + '\ndiffuseColor.rgb *= vShade;')
       // Specular map (normal atlas blue) -> roughness.
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);');
@@ -463,7 +496,7 @@ function skinnedDepth(kind: HumanKind, upper = false): THREE.MeshDepthMaterial {
     Object.assign(s.uniforms, lookUniforms(kind));
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
-      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvGrey = 0.0;\nvVest = 0.0;\nvRest = position;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvGrey = 0.0;\nvVest = 0.0;\nvRest = position;\nvHair = 0.0;\nvFace = 0.0;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
   };
   mat.customProgramCacheKey = () => (upper ? 'kta-person-depth-2u' : 'kta-person-depth-2');
   return mat;
@@ -490,8 +523,8 @@ export class HumanLayer {
   private side = new THREE.Vector3(1, 0, 0);
   private piv = new THREE.Vector3();
 
-  constructor(readonly kind: HumanKind, readonly cap: number, shadowLods = 2, readonly upper = false) {
-    const mat = skinnedMaterial(kind, upper);
+  constructor(readonly kind: HumanKind, readonly cap: number, shadowLods = 2, readonly upper = false, hero = upper) {
+    const mat = skinnedMaterial(kind, upper, hero);
     const depth = skinnedDepth(kind, upper);
     kind.onTextures(() => {
       mat.map = kind.colour;
@@ -728,6 +761,32 @@ export interface Walker {
    * held up to film. Ignored while falling, cowering or flinching.
    */
   act?: { clip: string; u: number; w: number; once?: boolean };
+  /**
+   * An upper-body clip over whatever the legs do (walking, standing, crouched): a phone, a guard
+   * against blows, grabbing hold. Unlike `act` the gait goes on underneath.
+   */
+  upper?: { clip: string; u: number; w: number };
+  /** The thing in their hands to draw (render/carried.ts). */
+  prop?: Prop;
+  /** Head turned (yaw, pitch; radians) relative to the body. */
+  look?: [number, number];
+}
+
+/** Someone drawn this frame holding something (render/carried.ts places it in their hands). */
+export interface Hold {
+  prop: Exclude<Prop, null>;
+  kind: HumanKind;
+  /** Gait rows and blend, upper-body rows, blend and weight. */
+  a: number;
+  b: number;
+  bl: number;
+  ua: number;
+  ub: number;
+  ubl: number;
+  w: number;
+  /** Instance matrix (model -> world). */
+  m: THREE.Matrix4;
+  seed: number;
 }
 
 export class People {
@@ -736,6 +795,16 @@ export class People {
   speedOf: Float32Array;
   /** Age group of each pedestrian (index into DECADES). */
   ageOf: Uint8Array;
+  /** What each pedestrian is doing with their hands (render/acts.ts ACT; set by sim/streetlife.ts). */
+  actOf: Uint8Array;
+  /** Head turn each pedestrian wants on top of the act (yaw, pitch), e.g. a photo of a landmark. */
+  private upAct: Uint8Array;
+  private upW: Float32Array;
+  /** Sideways sway (radians) of a drunk walk, per pedestrian (sim/streetlife.ts; 0 sober). */
+  sway: Float32Array;
+  /** People drawn holding something this frame (close ones only), for render/carried.ts. */
+  readonly holds: Hold[] = [];
+  private holdPool: Hold[] = [];
   private hero: HumanLayer;
   private layers: HumanLayer[];
   private kindOf: Uint8Array;
@@ -839,7 +908,8 @@ export class People {
     }
     this.hero = new HumanLayer(kinds.hero, 1, 3, true);
     // Room for vehicle occupants on top of the crowd.
-    this.layers = kinds.crowd.map((k) => new HumanLayer(k, count + 48));
+    // Upper-body capable (an act over the walk), sharing the protagonist's program.
+    this.layers = kinds.crowd.map((k) => new HumanLayer(k, count + 48, 2, true, false));
     for (const l of [this.hero, ...this.layers]) for (const m of l.meshes) this.group.add(m);
     this.kindOf = new Uint8Array(count);
     this.walkOf = new Array(count);
@@ -851,6 +921,10 @@ export class People {
     this.paceOf = new Float32Array(count);
     this.runU = new Float32Array(count);
     this.lookP = new Float32Array(count);
+    this.actOf = new Uint8Array(count);
+    this.upAct = new Uint8Array(count);
+    this.upW = new Float32Array(count);
+    this.sway = new Float32Array(count);
     // Age and sex mix from the region's living population (data/regions.json).
     kinds.crowd.forEach((k, i) => {
       if (/padding|coat/.test(k.variant)) return;
@@ -1006,24 +1080,28 @@ export class People {
     const cx = camera.position.x;
     const cz = camera.position.z;
     for (const l of this.layers) l.begin();
+    this.holdPool.push(...this.holds);
+    this.holds.length = 0;
     let vis = 0;
     for (let i = 0; i < Math.min(this.count, this.active); i++) {
       const o = i * 4;
       const x = crowd[o];
       const z = crowd[o + 1];
       const pyaw = crowd[o + 2];
-      // Glance at the protagonist when passing close by (within neck limits, ahead or beside).
+      // Glance at the protagonist when passing close by (within neck limits, ahead or beside):
+      // about half of those not busy with something in their hands.
       const dxp = px - x, dzp = pz - z;
       const dp = Math.hypot(dxp, dzp);
       let wantY = 0, wantP = 0;
-      if (dp < 5.5 && dp > 0.4) {
+      const busy = this.actOf[i] !== 0 && this.actOf[i] !== 19 && this.actOf[i] !== 20;
+      if (dp < 5.5 && dp > 0.4 && !busy && ((i * 0.754877) % 1) < 0.5) {
         const relp = wrap(Math.atan2(dxp, dzp) - pyaw);
         if (Math.abs(relp) < 1.9) {
           wantY = THREE.MathUtils.clamp(relp, -1.1, 1.1);
           wantP = 0.08;
         }
       }
-      if (!wantY) {
+      if (!wantY && !busy) {
         // Otherwise the street itself: whatever nearby is worth a look, each person in turn.
         for (const s of this.interests) {
           const dxs = s.x - x, dzs = s.z - z;
@@ -1037,12 +1115,13 @@ export class People {
           break;
         }
       }
-      if (!wantY) {
-        // Nothing in particular: a glance to one side now and then (a window, a sign, a phone).
-        const beat = this.gazeT * 0.13 + i * 0.37;
+      if (!wantY && !busy) {
+        // Nothing in particular: now and then a glance to one side (a window, a sign) — rare, so
+        // the street does not look like a crowd of people scanning about.
+        const beat = this.gazeT * 0.09 + i * 0.37;
         const ph = beat % 1, n = Math.floor(beat) * 12.9898 + i * 78.233;
         const h = Math.abs(Math.sin(n) * 43758.5453) % 1;
-        if (ph < 0.16 && h > 0.35) {
+        if (ph < 0.08 && h > 0.6) {
           wantY = (h > 0.675 ? 1 : -1) * (0.3 + 0.5 * ((h * 7.31) % 1));
           wantP = h > 0.86 ? 0.32 : 0.05;
         }
@@ -1074,7 +1153,23 @@ export class People {
         else [rb, f] = [r0, wRun];
         pitch = 0.16 * wRun;
       }
-      layer.add(lod, x, crowdY[i] ?? 0, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] * (1 - wRun) : 0, lod < 2 ? this.lookP[i] : 0, 0, pitch, 0.9);
+      // What they do with their hands: an upper-body clip eased in and out (one act at a time; a
+      // new one waits for the old to be put away). Not while running, not far off.
+      const want = wRun > 0.05 ? 0 : this.actOf[i];
+      if (this.upAct[i] !== want) {
+        this.upW[i] = Math.max(0, this.upW[i] - dt * 3);
+        if (this.upW[i] <= 0) this.upAct[i] = want;
+      } else this.upW[i] = Math.min(1, this.upW[i] + dt * 2.5);
+      const act = this.upAct[i], uclip = ACT_CLIP[act];
+      const uw = uclip && lod < 2 && layer.kind.clipFrames[uclip] ? this.upW[i] : 0;
+      const kLook = 1 - uw * 0.85;
+      // A drunk walk home sways from side to side (sim/streetlife.ts sets `sway`).
+      layer.add(lod, x, crowdY[i] ?? 0, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] * (1 - wRun) * kLook : 0, lod < 2 ? this.lookP[i] * kLook : 0, this.sway[i] ? this.sway[i] * Math.sin(this.gazeT * 1.7 + i) : 0, pitch, 0.9);
+      if (uw > 0.001) {
+        const [ua, ub, ubl] = layer.rows(uclip!, this.gazeT / (layer.kind.clipSecs[uclip!] || 3) + ((i * 0.618) % 1));
+        layer.setUpper(ua, ub, ubl, uw);
+        if (lod === 0 && d < 16) this.hold(ACT_PROP[act], layer, ra, rb, f, ua, ub, ubl, uw, i * 0.618);
+      } else if (lod === 0 && d < 16 && (act === 19 || act === 20)) this.hold(ACT_PROP[act], layer, ra, rb, f, 0, 0, 0, 0, i * 0.618);
       if (d < 60) this.shade(x, crowdY[i] ?? 0, z, this.scaleOf[i]);
       vis++;
     }
@@ -1202,10 +1297,21 @@ export class People {
         continue;
       }
       const flinch = w.flinch ?? 0, cower = w.cower ?? 0;
+      const up = w.upper && w.upper.w > 0.005 && k.clipFrames[w.upper.clip] ? w.upper : null;
       if (cower > 0.001) {
-        // Crouched small with the head tucked down.
+        // Crouched small with the head tucked down (or crouched over someone, pinning them).
         const [ra] = layer.rows('idle', (this.seatT / k.clipSecs.idle + w.seed) % 1);
-        layer.add(lod, w.x, w.y - 0.1 * cower * w.scale, w.z, w.yaw, ra, sit, 0.72 * cower, w.scale, shade, 0, 0.7 * cower, 0, 0.5 * cower, 0.45);
+        layer.add(lod, w.x, w.y - 0.1 * cower * w.scale, w.z, w.yaw, ra, sit, 0.72 * cower, w.scale, shade, 0, up ? 0 : 0.7 * cower, 0, up ? 0.15 * cower : 0.5 * cower, 0.45);
+        if (up) {
+          const [ua, ub, ubl] = layer.rows(up.clip, up.u);
+          layer.setUpper(ua, ub, ubl, Math.min(1, up.w));
+        }
+      } else if (up && flinch < 0.3) {
+        // Walking or standing with something going on in the hands (a phone, a guard, a grab).
+        layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, w.look?.[0] ?? 0, w.look?.[1] ?? 0, 0, 0.14 * wRun, 0.9);
+        const [ua, ub, ubl] = layer.rows(up.clip, up.u);
+        layer.setUpper(ua, ub, ubl, Math.min(1, up.w));
+        if (w.prop && lod === 0) this.hold(w.prop, layer, a, b, bl, ua, ub, ubl, Math.min(1, up.w), w.seed);
       } else if (flinch > 0.001) {
         // Jolted back from the blow: chest and head thrown back, the stride broken.
         const [ra] = layer.rows('idle', 0);
@@ -1220,10 +1326,57 @@ export class People {
         const g = bl > 0.5 ? b : a, wt = Math.min(1, w.act.w);
         layer.add(lod, w.x, w.y, w.z, w.yaw, g, ar, wt, w.scale, shade, 0, 0, 0, 0.14 * wRun, 0.9);
         this.drawn.set(w, { layer, a: g, b: ar, bl: wt, clip: w.act.clip, frame: this.frameNo });
-      } else layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, 0, 0, 0, 0.14 * wRun, 0.9);
+      } else layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, w.look?.[0] ?? 0, w.look?.[1] ?? 0, 0, 0.14 * wRun, 0.9);
       this.shade(w.x, w.y, w.z, w.scale);
       this.visible++;
     }
+  }
+
+  /** Note someone just drawn on `layer` as holding `prop` (rows as drawn). */
+  private hold(prop: Prop, layer: HumanLayer, a: number, b: number, bl: number, ua: number, ub: number, ubl: number, w: number, seed: number) {
+    if (!prop || this.holds.length >= 48) return;
+    const h = this.holdPool.pop() ?? ({ m: new THREE.Matrix4() } as Hold);
+    h.prop = prop;
+    h.kind = layer.kind;
+    h.a = a;
+    h.b = b;
+    h.bl = bl;
+    h.ua = ua;
+    h.ub = ub;
+    h.ubl = ubl;
+    h.w = w;
+    h.seed = seed;
+    h.m.copy(layer.lastM);
+    this.holds.push(h);
+  }
+
+  private hm2 = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
+  /**
+   * Bone `bone` of someone noted in `holds` as drawn (the gait with the upper-body clip
+   * re-seated on it, as the vertex shader does), model -> world, into `out`.
+   */
+  holdBone(h: Hold, bone: number, out: THREE.Matrix4): THREE.Matrix4 {
+    const k = h.kind;
+    this.rowsM(k, h.a, h.b, h.bl, bone, out);
+    if (h.w > 0.001 && bone > 1.5 && bone < 13.5) {
+      const [G1, C1, C] = this.hm2;
+      this.rowsM(k, h.a, h.b, h.bl, 1, G1);
+      this.rowsM(k, h.ua, h.ub, h.ubl, 1, C1);
+      this.rowsM(k, h.ua, h.ub, h.ubl, bone, C);
+      G1.multiply(C1.invert()).multiply(C);
+      const g = out.elements, u = G1.elements;
+      for (let i = 0; i < 16; i++) g[i] = g[i] * (1 - h.w) + u[i] * h.w;
+    }
+    return out.premultiply(h.m);
+  }
+
+  /** Hand `side` (0 left, 1 right) of someone in `holds`: grip point, fingers and palm directions (world). */
+  holdHand(h: Hold, side: number, p: THREE.Vector3, f: THREE.Vector3, palm: THREE.Vector3) {
+    const hold = h.kind.hold[side];
+    const G = this.holdBone(h, hold.bone, this.gm[2]);
+    p.copy(hold.grip).applyMatrix4(G);
+    f.copy(hold.fingers).transformDirection(G);
+    palm.copy(hold.palm).transformDirection(G);
   }
 
   /** Length (s) of one of the protagonist's clips, undefined until it is loaded. */
@@ -1377,7 +1530,9 @@ export class People {
     this.seatT += dt;
     for (let i = 0; i < nRiders && riders; i++) {
       const o = i * 6;
-      const x = riders[o], y = riders[o + 1], z = riders[o + 2], seed = riders[o + 4], pose = riders[o + 5];
+      const x = riders[o], y = riders[o + 1], z = riders[o + 2], seed = riders[o + 4], code = riders[o + 5];
+      // Pose, what the hands do and a glance, packed (render/acts.ts riderPose).
+      const pose = code % 8, act = Math.floor(code / 8) % 32, look = RIDER_LOOK[Math.floor(code / 256)] ?? RIDER_LOOK[0];
       this.sphere.center.set(x, y + 0.4, z);
       this.sphere.radius = 0.9;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
@@ -1394,7 +1549,14 @@ export class People {
       const [ra, rb, f] = layer.rows(clip, this.seatT / secs + seed);
       // Grey-haired when old (as riderLook, so a passenger who gets up keeps the same hair).
       const shade = 0.9 + 0.2 * ((seed * 3.7) % 1) + (kind.style === 'old' && pose !== 0 && pose !== 3 ? 2 * (GREY_LEVELS - 1) : 0);
-      layer.add(d < 14 * Q.lod ? 0 : 1, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, shade);
+      const lod = d < 14 * Q.lod ? 0 : 1;
+      layer.add(lod, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, shade, look[0], look[1]);
+      const uclip = ACT_CLIP[act];
+      if (uclip && kind.clipFrames[uclip]) {
+        const [ua, ub, ubl] = layer.rows(uclip, this.seatT / (kind.clipSecs[uclip] || 3) + ((seed * 7.7) % 1));
+        layer.setUpper(ua, ub, ubl, 1);
+        if (lod === 0 && d < 12) this.hold(ACT_PROP[act], layer, ra, rb, f, ua, ub, ubl, 1, seed);
+      } else if (lod === 0 && d < 12 && act === 20) this.hold('buds', layer, ra, rb, f, 0, 0, 0, 0, seed);
       this.visible++;
     }
     for (const l of this.layers) l.end();

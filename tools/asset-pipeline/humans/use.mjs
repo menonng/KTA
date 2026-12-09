@@ -15,6 +15,13 @@
 //   shelf   facing a shelf, both hands reaching out to set goods straight, side to side
 //   bow     a shop greeting: hands together at the belly, a 30-degree bow from the hips, once
 //
+// Everyday life (crowd and train passengers; render/humans.ts plays these on the upper body over a
+// walk, a stand or a seat): text / text1 a phone read in two hands / one hand, call a phone at the
+// ear, carry a takeaway cup, umb an umbrella's shaft, talk a hand making a point, strap / pole a
+// hand on a train's strap or pole, doze hands on the lap and the head nodding, read a book, bag a
+// hand on a shoulder strap, smoke a cigarette to the lips, box a parcel in both hands, packs thumbs
+// under backpack straps; and for citizens who step in: grab, press (pinning someone down), guard.
+//
 // The arms are placed by two-bone IK to a grip with a full hand frame (fingers, thumb), as the
 // phone clips (motion.mjs designedPhone); the game hangs the held object on the same grip
 // (render/handheld.ts uses the hand frame: palm towards the object, thumb along its axis).
@@ -175,6 +182,160 @@ const MODES = {
       lean: 30 * b, neck: -1 + 6 * b, head: 3 + 6 * b, root: [0, -0.008 * b, -0.05 * b], hipsBow: true,
       R: { at: 'chest', p: [-0.025, -0.36, 0.17], f: N(0.7, -0.6, 0.3), t: N(0.2, 0.3, 0.9), r: 0.02, pole: [-0.6, -1, 0] },
       L: { at: 'chest', p: [0.025, -0.37, 0.19], f: N(-0.7, -0.6, 0.3), t: N(-0.2, 0.3, 0.9), r: 0.02, pole: [0.6, -1, 0] },
+    };
+  },
+
+  // ---- everyday life (crowd and passengers; upper body over a walk, a stand or a seat) ----
+  text: (u) => {
+    // Phone held in both hands at the chest, thumbs on the screen, head well down.
+    const a = u * Math.PI * 2;
+    const c = [0.005 * Math.sin(a), -0.36 + 0.006 * Math.sin(2 * a), 0.26];
+    return {
+      lean: 3, neck: 9, head: 20 + 1.5 * Math.sin(a * 2 + 0.4),
+      L: { at: 'eye', p: v3.add(c, [0.043, -0.03, 0.004]), f: N(-0.22, 0.86, 0.42), t: N(0, 0.35, -1), r: 0.02, pole: [0.4, -1, -0.5] },
+      R: { at: 'eye', p: v3.add(c, [-0.043, -0.03 + 0.008 * Math.max(0, Math.sin(a * 3)), 0.004]), f: N(0.22, 0.86, 0.42), t: N(0, 0.35, -1), r: 0.02, pole: [-0.4, -1, -0.5] },
+    };
+  },
+  text1: (u) => {
+    // The phone in the right hand alone, low before the chest (walking and reading it).
+    const a = u * Math.PI * 2;
+    return {
+      lean: 2, neck: 8, head: 17 + 1.5 * Math.sin(a),
+      R: { at: 'eye', p: [-0.07, -0.37 + 0.006 * Math.sin(a), 0.25], f: N(0.12, 0.92, 0.3), t: N(-1, 0, -0.25), r: 0.02, pole: [-0.4, -1, -0.5] },
+    };
+  },
+  call: (u) => {
+    // On the phone: the phone at the right ear, elbow out and down, the head tipped to it.
+    const a = u * Math.PI * 2;
+    return {
+      lean: 1, yaw: 4 * Math.sin(a), neck: 1, head: 3 + 2 * Math.sin(a * 2),
+      R: { at: 'eye', p: [-0.092, -0.035 + 0.004 * Math.sin(a), -0.07], f: N(0.1, 0.9, -0.4), t: N(0, 0.3, -1), r: 0.012, pole: [-1, -0.7, 0.1] },
+    };
+  },
+  carry: (u) => {
+    // A takeaway coffee in the right hand at the waist, forearm forward, bobbing with the step.
+    const a = u * Math.PI * 2;
+    return {
+      lean: 0, neck: 0, head: 3,
+      R: { at: 'eye', p: [-0.17, -0.6 + 0.008 * Math.sin(2 * a), 0.19], f: CUP_R[0], t: [0, 1, 0], r: 0.042, pole: [-0.9, -0.75, -0.15] },
+    };
+  },
+  umb: (u) => {
+    // An umbrella's shaft in the right fist before the shoulder, canopy over the head.
+    const a = u * Math.PI * 2;
+    return {
+      lean: 1, neck: 0, head: 2,
+      R: { at: 'eye', p: [-0.06, -0.4 + 0.006 * Math.sin(2 * a), 0.21], f: CUP_R[0], t: [0, 1, 0], r: 0.016, pole: [-0.8, -1, 0] },
+    };
+  },
+  talk: (u) => {
+    // Talking: the right hand comes up and opens to make a point, twice a loop; head nods.
+    const g = key([[0, 0], [0.12, 1], [0.3, 1], [0.42, 0.2], [0.55, 0.9], [0.75, 0.9], [0.9, 0], [1, 0]], u);
+    const w = Math.sin(u * Math.PI * 8) * g;
+    return {
+      lean: 1, yaw: 3 * w, neck: 1, head: 2 + 4 * Math.sin(u * Math.PI * 6),
+      R: { at: 'eye', p: lerp([-0.19, -0.75, 0.12], [-0.15 + 0.03 * w, -0.5, 0.3], g), f: lerp(N(0.1, -1, 0.15), N(0.3, 0.1, 0.95), g), t: lerp(N(0, 0, 1), N(0.2, 1, -0.1), g), pole: [-0.6, -1, -0.2] },
+    };
+  },
+  strap: (u) => {
+    // Standing in a train: the right hand up on a strap, the body giving to the car's sway.
+    const a = u * Math.PI * 2;
+    return {
+      lean: 0, yaw: 2 * Math.sin(a), neck: 2, head: 4, root: [0.012 * Math.sin(a), -0.006, 0],
+      R: { at: 'body', p: [-0.17 - 0.012 * Math.sin(a), 1.92, 0.1], f: N(0, 0.3, 1), t: N(1, 0, 0), r: 0.02, pole: [-1, -0.2, -0.3] },
+    };
+  },
+  pole: (u) => {
+    // A hand round an upright pole before the shoulder (the car's grab poles), swaying a little.
+    const a = u * Math.PI * 2;
+    return {
+      lean: 0, yaw: 2 * Math.sin(a), neck: 1, head: 6, root: [0.01 * Math.sin(a), -0.006, 0],
+      R: { at: 'body', p: [-0.12, 1.32, 0.3], f: CUP_R[0], t: [0, 1, 0], r: 0.02, pole: [-0.9, -1, -0.2] },
+    };
+  },
+  doze: (u) => {
+    // Dozing in a seat: hands on the lap, the head sinking forward, a jerk back up, sinking again.
+    const nod = key([[0, 0.2], [0.75, 1], [0.8, 1], [0.84, 0.05], [1, 0.2]], u);
+    return {
+      lean: 4, neck: 6 + 18 * nod, head: 6 + 22 * nod,
+      L: { at: 'chest', p: [0.1, -0.36, 0.25], f: N(-0.25, -0.2, 1), t: N(-0.9, 0.3, 0), r: 0.02, pole: [0.5, -1, -0.3] },
+      R: { at: 'chest', p: [-0.1, -0.37, 0.25], f: N(0.25, -0.2, 1), t: N(0.9, 0.3, 0), r: 0.02, pole: [-0.5, -1, -0.3] },
+    };
+  },
+  read: (u) => {
+    // A book open in both hands, low before the chest; a page turned once a loop.
+    const turn = ss(0.7, 0.8, u) * (1 - ss(0.8, 0.9, u));
+    const c = [0, -0.4, 0.3];
+    return {
+      lean: 4, neck: 10, head: 18,
+      L: { at: 'eye', p: v3.add(c, [0.085, -0.05, 0]), f: N(-0.3, 0.6, 0.7), t: N(0, 0.4, -0.9), r: 0.02, pole: [0.4, -1, -0.5] },
+      R: { at: 'eye', p: v3.add(c, [-0.085 + 0.07 * turn, -0.05 + 0.04 * turn, 0.01]), f: N(0.3, 0.6, 0.7), t: N(0, 0.4, -0.9), r: 0.02, pole: [-0.4, -1, -0.5] },
+    };
+  },
+  bag: (u) => {
+    // The strap of a shoulder bag pulled up, the hand riding on it at the right shoulder.
+    const tug = ss(0.2, 0.35, u) * (1 - ss(0.5, 0.7, u));
+    return {
+      lean: 1, neck: 1, head: 3 + 4 * tug,
+      R: { at: 'chest', p: [-0.12, 0.02 + 0.04 * tug, 0.12], f: N(0.1, -1, 0.1), t: N(0, 0, 1), r: 0.02, pole: [-0.7, -1, 0.1] },
+    };
+  },
+  smoke: (u) => {
+    // A cigarette between the fingers at the chest, up to the lips, held, down; head back to exhale.
+    const at = key([[0, 0], [0.3, 0], [0.42, 1], [0.55, 1], [0.66, 0], [1, 0]], u);
+    const out = ss(0.62, 0.7, u) * (1 - ss(0.8, 0.9, u));
+    return {
+      lean: 0, neck: 0 - 3 * out, head: 2 * (1 - at) - 8 * out,
+      R: { at: 'eye', p: lerp([-0.16, -0.46, 0.2], v3.add(MOUTH, [-0.012, -0.01, 0.06]), at), f: lerp(N(0.3, 0.3, 0.9), UP_R, at), t: N(0, 1, 0.1), r: 0.01, pole: [-0.9, -0.75, -0.15] },
+    };
+  },
+  grab: (u) => {
+    // Grabbing hold of someone before you: both hands out at chest height, tugging.
+    const a = u * Math.PI * 2;
+    const z = 0.43 + 0.05 * Math.sin(a);
+    return {
+      lean: 10, yaw: 6 * Math.sin(a), neck: 2, head: 4, root: [0, -0.02, 0],
+      L: { at: 'eye', p: [0.16, -0.42, z], f: N(-0.3, 0, 1), t: N(0, 1, 0), r: 0.04, pole: [0.6, -1, -0.3] },
+      R: { at: 'eye', p: [-0.16, -0.44, z + 0.02], f: N(0.3, 0, 1), t: N(0, 1, 0), r: 0.04, pole: [-0.6, -1, -0.3] },
+    };
+  },
+  press: (u) => {
+    // Pinning someone on the floor: bent right over from the hips, both hands pressing down.
+    const a = u * Math.PI * 2;
+    const y = 0.58 + 0.03 * Math.sin(a);
+    return {
+      lean: 38, neck: 6, head: 10, root: [0, -0.03, -0.06], hipsBow: true,
+      L: { at: 'body', p: [0.15, y, 0.5], f: N(-0.1, -0.6, 0.8), t: N(-1, 0, 0), r: 0.03, pole: [0.6, -0.8, -0.2] },
+      R: { at: 'body', p: [-0.15, y + 0.02, 0.52], f: N(0.1, -0.6, 0.8), t: N(1, 0, 0), r: 0.03, pole: [-0.6, -0.8, -0.2] },
+    };
+  },
+  guard: (u) => {
+    // Covering up against blows: forearms up before the face, head tucked, flinching.
+    const a = u * Math.PI * 2;
+    const f = 0.01 * Math.sin(a * 2);
+    return {
+      lean: 10, neck: 8, head: 12,
+      L: { at: 'eye', p: [0.07, -0.08 + f, 0.2], f: N(-0.2, 1, 0.3), t: N(-0.2, 0, 1), r: 0.03, pole: [0.8, -1, 0.2] },
+      R: { at: 'eye', p: [-0.07, -0.1 - f, 0.21], f: N(0.2, 1, 0.3), t: N(0.2, 0, 1), r: 0.03, pole: [-0.8, -1, 0.2] },
+    };
+  },
+  box: (u) => {
+    // A parcel carried before the belly in both hands, palms against its sides.
+    const a = u * Math.PI * 2;
+    const y = 1.02 + 0.008 * Math.sin(2 * a);
+    return {
+      lean: -2, neck: 2, head: 5,
+      L: { at: 'body', p: [0.17, y, 0.3], f: N(0, 0, 1), t: N(0, 1, 0), r: 0.02, pole: [0.5, -1, -0.4] },
+      R: { at: 'body', p: [-0.17, y, 0.3], f: N(0, 0, 1), t: N(0, 1, 0), r: 0.02, pole: [-0.5, -1, -0.4] },
+    };
+  },
+  packs: (u) => {
+    // Thumbs hooked under a backpack's shoulder straps at the chest (students walking).
+    const a = u * Math.PI * 2;
+    return {
+      lean: 2, neck: 0, head: 3 + 2 * Math.sin(a),
+      L: { at: 'chest', p: [0.11, -0.02, 0.13], f: N(0.1, -1, 0.2), t: N(0, 0, 1), r: 0.02, pole: [0.8, -1, 0] },
+      R: { at: 'chest', p: [-0.11, -0.02, 0.13], f: N(-0.1, -1, 0.2), t: N(0, 0, 1), r: 0.02, pole: [-0.8, -1, 0] },
     };
   },
 };

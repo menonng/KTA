@@ -523,6 +523,17 @@ impl Game {
         self.w.crowd.len() as u32
     }
 
+    /// What each pedestrian is doing (one byte each, kta_core::sim::STAND_* | IN_GROUP | JOGGING
+    /// | GROUP_LEAD), same order as the crowd.
+    pub fn crowd_info_ptr(&self) -> u32 {
+        ptr(&self.w.crowd.info)
+    }
+
+    /// Hour of the day for the crowd (runners come out mornings and evenings).
+    pub fn set_crowd_hour(&mut self, h: f32) {
+        self.w.crowd.set_hour(h);
+    }
+
     /// Prop cells that may hold something: flattened (cx, cz, 0). Cell size is 128 m.
     pub fn prop_cells(&self) -> Vec<i32> {
         self.w.props.cell_list()
@@ -579,4 +590,39 @@ impl Game {
         let s = &self.w.spill;
         vec![ptr(&s.0), s.0.len() as u32, ptr(&s.1), s.1.len() as u32, ptr(&s.2), s.2.len() as u32]
     }
+}
+
+// ------------------------------------------------------------------ bystanders and passengers (kta_core::folk)
+
+/// What a bystander does when someone attacks people: 0 flee, 1 freeze, 2 film, 3 call 112,
+/// 4 step in to fight, 5 tackle a gunman from behind. `decade` 0 child .. 7 seventies; `build` 0
+/// adult, 1 young, 2 heavy, 3 old, 4 child; `weapon` 0 fists, 1 stun gun, 2 gas gun, 3 gun, 4 blast.
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn resist_role(male: bool, decade: u8, build: u8, dist: f32, behind: bool, allies: u32, fighters: u32, weapon: u8, reloading: bool, down: bool, confined: bool, u: f32, v: f32) -> u8 {
+    use kta_core::folk::{resist_role, Bystander, Scene};
+    resist_role(&Bystander { male, decade, build, dist, behind }, &Scene { allies, fighters, weapon, reloading, down, confined }, u, v)
+}
+
+/// Standing places in a subway car: x, z, facing per slot, in the order people take them.
+#[wasm_bindgen]
+pub fn car_slots() -> Vec<f32> {
+    kta_core::folk::car_slots().into_iter().flatten().collect()
+}
+
+/// A free standing place (index into car_slots) at least `gap` m from every (x, z) in `taken`, or -1.
+#[wasm_bindgen]
+pub fn car_pick_slot(taken: &[f32], gap: f32, u: f32) -> i32 {
+    let slots = kta_core::folk::car_slots();
+    let t: Vec<[f32; 2]> = taken.chunks_exact(2).map(|c| [c[0], c[1]]).collect();
+    kta_core::folk::pick_slot(&slots, &t, gap, u).map(|i| i as i32).unwrap_or(-1)
+}
+
+/// The free standing place nearest (x, z) (index into car_slots) at least `gap` m from every
+/// (x, z) in `taken`, or -1.
+#[wasm_bindgen]
+pub fn car_nearest_slot(taken: &[f32], gap: f32, x: f32, z: f32) -> i32 {
+    let slots = kta_core::folk::car_slots();
+    let t: Vec<[f32; 2]> = taken.chunks_exact(2).map(|c| [c[0], c[1]]).collect();
+    kta_core::folk::nearest_slot(&slots, &t, gap, x, z).map(|i| i as i32).unwrap_or(-1)
 }

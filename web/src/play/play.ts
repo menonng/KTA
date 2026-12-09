@@ -25,6 +25,7 @@ import { CarDoor, hasDoor } from '../render/doorfx';
 import { addDamage, damageTotal, HARD, IMPACT } from '../render/damage';
 import { Victims, type Victim } from './victims';
 import type { Commuters, Commuter } from '../sim/commuters';
+import type { TrainFolk } from './resist';
 import type { Clerks, Clerk } from './clerks';
 import { Arsenal, WEAPONS, ITEM_NAMES, BM_PRICES, AMMO_BOX, type Goods, type ItemId, type WeaponId } from './arsenal';
 
@@ -208,6 +209,10 @@ export class Play {
   commuters: Commuters | null = null;
   /** The station shops' clerks (set by main): people like anyone else (play/clerks.ts). */
   clerks: Clerks | null = null;
+  /** The train car's passengers (set by main): struck and shot like anyone else while riding. */
+  train: TrainFolk | null = null;
+  /** Called when the player's violence lands or a shot is fired (play/resist.ts: bystanders react). */
+  onViolence: ((x: number, z: number, w: WeaponId) => void) | null = null;
   private vests: { x: number; z: number; y: number; back: number }[] = [];
   private wireT = 0;
   private lastSpeed = 0;
@@ -258,6 +263,43 @@ export class Play {
     const v = this.victims.adopt(c as unknown as Victim, true);
     v.st = 'stagger';
     this.victims.hit(v, dmg, from, { ...o, tx: this.pv[0], tz: this.pv[2] });
+  }
+
+  /** A passenger of the train car is struck (id from TrainFolk.targets): out of their place, and they react. */
+  private hitRider(id: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+    const t = this.train;
+    const w = t?.takeOut(id);
+    if (!t || !w) return null;
+    const v = this.victims.adopt(w, true);
+    v.stay = true;
+    v.keep = (x, z) => t.keepIn(x, z);
+    v.y = t.floorY;
+    v.st = 'stagger';
+    this.victims.hit(v, dmg, from, { ...o, tx: this.pv[0], tz: this.pv[2] });
+    return v;
+  }
+
+  /** The crowd as last seen (positions and floor heights), for the bystanders' module. */
+  get crowdNow() {
+    return { cv: this.cv, y: this.crowdY };
+  }
+
+  /** Held down by bystanders: on the ground for at least `t` s (the police cuff a player held down). */
+  pin(t: number) {
+    if (this.state !== 'play' || this.car) return;
+    this.stunT = Math.max(this.stunT, t);
+  }
+
+  /** Handed over to the police by citizens who held the player down (the arrest screen says why). */
+  citizenArrest(note: string) {
+    if (this.state !== 'play') return;
+    this.arrestNote = note;
+    this.begin('busted');
+  }
+
+  /** A line on the HUD. */
+  toast(msg: string, ms = 2600) {
+    this.d.hud.toast(msg, ms);
   }
 
   private hitPed(i: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
@@ -322,8 +364,8 @@ export class Play {
     const { game, people, hud } = this.d;
     const pv = this.pv;
     const px = pv[0], py = pv[1], pz = pv[2];
-    // In the train car fists still work (a scuffle over the 노약자석); weapons stay put away.
-    if (this.sheltered && !(this.riding && w === 'fist')) {
+    // In the train car any hand weapon works (a C4 brick stays put away); in a market none.
+    if (this.sheltered && !(this.riding && w !== 'c4')) {
       this.atkCd = 1;
       hud.toast('여기서는 무기를 꺼내지 않는 게 좋겠습니다', 1600);
       return;
@@ -375,6 +417,10 @@ export class Play {
         this.hitClerk(c, spec.dmg, face, blow);
         struck = true;
       }
+      // Passengers of the car (their places shift as they leave them: highest id first).
+      const riders = (this.riding && this.train?.targets().filter((t) => inReach(t.x, t.z, t.y)).sort((a, b) => b.id - a.id)) || [];
+      for (const t of riders) if (this.hitRider(t.id, spec.dmg, face, blow)) struck = true;
+      if (struck) this.onViolence?.(px, pz, w);
       if (struck && py < -1) this.commuters?.panic(px, pz, py);
       if (struck) this.clerks?.alarm(px, pz, py, 1);
       if (struck) {
@@ -413,6 +459,7 @@ export class Play {
     }
     this.events.push({ k: gas ? 'gas' : 'pshot', v: spec.snd ?? 0 });
     this.shake = Math.max(this.shake, [0.05, 0.04, 0.16, 0.07][spec.snd ?? 0] ?? 0.05);
+    if (!gas || anyHit) this.onViolence?.(px, pz, w);
     // A gunshot in a Korean street: everyone hears it.
     if (!gas) this.crime(Math.max(1, 3 - this.stars), '총기 발포');
     else if (anyHit) this.crime(1, '가스총 사용');
@@ -432,7 +479,7 @@ export class Play {
     // Nearest body along the ray (a 0.45 m wide target from the knees to the head), in range and
     // not behind a wall.
     let best = spec.range;
-    let target: { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Victim } | { k: 'com'; c: Commuter } | { k: 'clerk'; c: Clerk } | null = null;
+    let target: { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Victim } | { k: 'com'; c: Commuter } | { k: 'clerk'; c: Clerk } | { k: 'rider'; id: number } | null = null;
     // Where on the body the round passes: above the shoulders is the head.
     let head = false, wasHead = false;
     const test = (x: number, y: number, z: number, lying = false) => {
@@ -467,6 +514,10 @@ export class Play {
     for (const c of this.clerks?.targets ?? []) {
       const t = test(c.x, c.y, c.z);
       if (t < best) [best, target, head] = [t, { k: 'clerk', c }, wasHead];
+    }
+    if (this.riding) for (const r of this.train?.targets() ?? []) {
+      const t = test(r.x, r.y - (r.seated ? 0.45 : 0), r.z);
+      if (t < best) [best, target, head] = [t, { k: 'rider', id: r.id }, wasHead];
     }
     // The ground stops a round aimed down; a car in the way takes it; the helicopter can be hit.
     if (d.y < -0.01) {
@@ -526,6 +577,7 @@ export class Play {
     else if (target?.k === 'ped') this.hitPed(target.i, dmg, along, blow);
     else if (target?.k === 'com') this.hitCommuter(target.c, dmg, along, blow);
     else if (target?.k === 'clerk') this.hitClerk(target.c, dmg, along, blow);
+    else if (target?.k === 'rider') this.hitRider(target.id, dmg, along, blow);
     return target !== null;
   }
 

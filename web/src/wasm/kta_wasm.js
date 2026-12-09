@@ -177,6 +177,15 @@ export class Game {
         return v1;
     }
     /**
+     * What each pedestrian is doing (one byte each, kta_core::sim::STAND_* | IN_GROUP | JOGGING
+     * | GROUP_LEAD), same order as the crowd.
+     * @returns {number}
+     */
+    crowd_info_ptr() {
+        const ret = wasm.game_crowd_info_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * Pointer to 4 floats per pedestrian: x, z, yaw, phase.
      * @returns {number}
      */
@@ -569,6 +578,13 @@ export class Game {
         wasm.game_set_crowd_active(this.__wbg_ptr, n);
     }
     /**
+     * Hour of the day for the crowd (runners come out mornings and evenings).
+     * @param {number} h
+     */
+    set_crowd_hour(h) {
+        wasm.game_set_crowd_hour(this.__wbg_ptr, h);
+    }
+    /**
      * Pace factors per pedestrian (same order as the crowd).
      * @param {Float32Array | number[]} f
      */
@@ -942,6 +958,76 @@ export class GameBoot {
     }
 }
 if (Symbol.dispose) GameBoot.prototype[Symbol.dispose] = GameBoot.prototype.free;
+
+/**
+ * The free standing place nearest (x, z) (index into car_slots) at least `gap` m from every
+ * (x, z) in `taken`, or -1.
+ * @param {Float32Array | number[]} taken
+ * @param {number} gap
+ * @param {number} x
+ * @param {number} z
+ * @returns {number}
+ */
+export function car_nearest_slot(taken, gap, x, z) {
+    const val2 = +gap;
+    const val3 = +x;
+    const val4 = +z;
+    const ptr0 = passArrayF32ToWasm0(taken, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.car_nearest_slot(ptr0, len0, val2, val3, val4);
+    return ret;
+}
+
+/**
+ * A free standing place (index into car_slots) at least `gap` m from every (x, z) in `taken`, or -1.
+ * @param {Float32Array | number[]} taken
+ * @param {number} gap
+ * @param {number} u
+ * @returns {number}
+ */
+export function car_pick_slot(taken, gap, u) {
+    const val2 = +gap;
+    const val3 = +u;
+    const ptr0 = passArrayF32ToWasm0(taken, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.car_pick_slot(ptr0, len0, val2, val3);
+    return ret;
+}
+
+/**
+ * Standing places in a subway car: x, z, facing per slot, in the order people take them.
+ * @returns {Float32Array}
+ */
+export function car_slots() {
+    const ret = wasm.car_slots();
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * What a bystander does when someone attacks people: 0 flee, 1 freeze, 2 film, 3 call 112,
+ * 4 step in to fight, 5 tackle a gunman from behind. `decade` 0 child .. 7 seventies; `build` 0
+ * adult, 1 young, 2 heavy, 3 old, 4 child; `weapon` 0 fists, 1 stun gun, 2 gas gun, 3 gun, 4 blast.
+ * @param {boolean} male
+ * @param {number} decade
+ * @param {number} build
+ * @param {number} dist
+ * @param {boolean} behind
+ * @param {number} allies
+ * @param {number} fighters
+ * @param {number} weapon
+ * @param {boolean} reloading
+ * @param {boolean} down
+ * @param {boolean} confined
+ * @param {number} u
+ * @param {number} v
+ * @returns {number}
+ */
+export function resist_role(male, decade, build, dist, behind, allies, fighters, weapon, reloading, down, confined, u, v) {
+    const ret = wasm.resist_role(male, decade, build, dist, behind, allies, fighters, weapon, reloading, down, confined, u, v);
+    return ret;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
