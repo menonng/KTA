@@ -292,6 +292,11 @@ export class Game {
      */
     take_wire_spans(): Float32Array;
     /**
+     * The player carried into a frame turned by `a` (rad): turn the velocity with it
+     * (walking on and off a subway car, whose inside is simulated in its own room).
+     */
+    turn_player(a: number): void;
+    /**
      * Ceiling height above the player while underground (camera clamp).
      */
     under_ceiling(x: number, z: number, y: number): number;
@@ -422,6 +427,7 @@ export interface InitOutput {
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
     readonly game_take_wire_spans: (a: number) => [number, number];
+    readonly game_turn_player: (a: number, b: number) => void;
     readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_features: (a: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];

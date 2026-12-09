@@ -222,6 +222,16 @@ pub struct Player {
 }
 
 impl Player {
+    /// The frame the player moves in turned by `a` (rad, about the vertical, the way headings
+    /// grow): the velocity and any forced push are turned with it, so a walker carried over into
+    /// a frame turned by `a` (the subway car's own room) keeps going the same way on screen.
+    pub fn turn_frame(&mut self, a: f32) {
+        let (s, c) = a.sin_cos();
+        let t = |v: P2| [v[0] * c + v[1] * s, -v[0] * s + v[1] * c];
+        self.vel = t(self.vel);
+        self.push = t(self.push);
+    }
+
     /// `base`: the floor the feet are lifted from, on the datum of the grid's heights (the street's
     /// heights are over the pavement, 0; the station's are absolute, so its floor height).
     pub fn step(&mut self, grid: &SegGrid, base: f32, dt: f32, bits: u32, fwd: P2) {
@@ -1141,6 +1151,16 @@ mod tests {
         let mut p = [0.0, 0.1];
         g.resolve(&mut p, 0.27);
         assert!(p[1] > 0.26);
+    }
+
+    #[test]
+    fn turning_the_frame_turns_the_velocity() {
+        let mut p = Player { state: [0.0; 6], vel: [0.0, 1.4], lift: 0.0, air: false, boost: 0.0, push: [0.0, 0.0] };
+        // Heading +z, frame turned by +90 degrees: +x (atan2(x, z) = heading + 90 degrees).
+        p.turn_frame(std::f32::consts::FRAC_PI_2);
+        assert!((p.vel[0] - 1.4).abs() < 1e-5 && p.vel[1].abs() < 1e-5, "{:?}", p.vel);
+        p.turn_frame(-std::f32::consts::FRAC_PI_2);
+        assert!(p.vel[0].abs() < 1e-5 && (p.vel[1] - 1.4).abs() < 1e-5, "{:?}", p.vel);
     }
 
     #[test]

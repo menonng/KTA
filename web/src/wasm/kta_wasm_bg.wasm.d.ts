@@ -80,6 +80,7 @@ export const game_street_styles: (a: number) => [number, number];
 export const game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
 export const game_tactile: (a: number) => [number, number];
 export const game_take_wire_spans: (a: number) => [number, number];
+export const game_turn_player: (a: number, b: number) => void;
 export const game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
 export const game_under_features: (a: number) => [number, number];
 export const game_under_spaces: (a: number) => [number, number];

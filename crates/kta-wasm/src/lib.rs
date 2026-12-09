@@ -431,6 +431,12 @@ impl Game {
         self.w.place_player(x, z, yaw, speed);
     }
 
+    /// The player carried into a frame turned by `a` (rad): turn the velocity with it
+    /// (walking on and off a subway car, whose inside is simulated in its own room).
+    pub fn turn_player(&mut self, a: f32) {
+        self.w.player.turn_frame(a);
+    }
+
     /// Circle pushed out of building walls: [x, z].
     pub fn resolve_circle(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
         self.w.resolve_circle(x, z, r).to_vec()
