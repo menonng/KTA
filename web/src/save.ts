@@ -2,6 +2,7 @@
 // was, the clock, money, health, weapons and items, the black-market doors found, market deals
 // and delivery runs. Nothing leaves the device; "새로 시작" in the pause screen wipes it.
 import type { ItemId, WeaponId } from './play/arsenal';
+import type { BagSave } from './play/bag';
 
 const KEY = 'kta.save.v1';
 
@@ -31,6 +32,8 @@ export interface SaveData {
   doors: string[];
   market: { trades: number; temp: number; sold: number[] };
   runs: { done: number; earned: number };
+  /** Goods bought in the station shops (play/bag.ts); absent in older saves. */
+  bag?: BagSave;
 }
 
 export function loadSave(): SaveData | null {

@@ -7,7 +7,7 @@
 // laid out on a 1 m grid in each space so holes (stair and escalator wells through the concourse
 // slab, street stair openings) can be cut cell by cell; wall pieces come from the core's wall list.
 
-import { buildShops, planShops, type ShopPoint, type ShopUnit } from './stationshops';
+import { buildShops, planShops, type ShopClerk, type ShopPoint, type ShopUnit } from './stationshops';
 import type { Walker } from './humans';
 import * as THREE from 'three';
 import { edgeOf, inOf, runDir, sidePlat } from '../sim/platform';
@@ -373,7 +373,7 @@ export interface Station {
   /** Train sounds since the last frame (drained by main). */
   events: TrainEvent[];
   /** Shops in the halls: counters that sell, the clerks behind them, and the list (debug, docs). */
-  shops: { points: ShopPoint[]; clerks: Walker[]; list: { station: string; trade: string; name: string; x: number; z: number; nx: number; nz: number; w: number; d: number }[] };
+  shops: { points: ShopPoint[]; clerks: ShopClerk[]; list: { station: string; trade: string; name: string; x: number; z: number; y: number; nx: number; nz: number; w: number; d: number }[] };
   /** Debug: set the train timeline (s). */
   setTrainTime(t: number): void;
   /** Every platform box, for riding the trains (metro.ts). */
@@ -1585,7 +1585,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
   {
     const set = buildShops(shopPlan, { steel: M.steel, dark: M.dark, glass: M.glass, solid });
     for (const [hi, list] of set.meshes) for (const m of list) halls[hi].group.add(m);
-    station.shops = { points: set.points, clerks: set.clerks, list: shopPlan.map((q) => ({ station: halls[q.hall].def.name, trade: q.trade, name: q.name, x: q.x, z: q.z, nx: q.nx, nz: q.nz, w: q.w, d: q.d })) };
+    station.shops = { points: set.points, clerks: set.clerks, list: shopPlan.map((q) => ({ station: halls[q.hall].def.name, trade: q.trade, name: q.name, x: q.x, z: q.z, y: q.y, nx: q.nx, nz: q.nz, w: q.w, d: q.d })) };
   }
   station.boxes = halls.map((hl, i) => {
     const p = hl.plat, tr = kits[i].tr;

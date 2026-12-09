@@ -1197,7 +1197,10 @@ export class Provocations {
     tmp.set(cv);
     tmp[k] = x;
     tmp[k + 1] = z;
-    if (!this.start(kind, i, tmp, crowdY)) return '시작하지 못했습니다';
+    // On the player's floor too (a station hall is below the street the crowd walks).
+    const tmpY = new Float32Array(crowdY);
+    tmpY[i] = this.pv[1];
+    if (!this.start(kind, i, tmp, tmpY)) return '시작하지 못했습니다';
     this.cur!.forced = true;
     return `${kind === 'elder' ? '노인' : '취객'} 시비 시작`;
   }
@@ -1207,6 +1210,12 @@ export class Provocations {
     if (!this.pending) return false;
     this.pending.at = 0;
     return true;
+  }
+
+  /** The quarrel going on now (for bystanders such as the shop clerks): where, and whether it came to blows. */
+  get scene(): { x: number; z: number; y: number; struck: boolean } | null {
+    const c = this.cur;
+    return c ? { x: c.agg.x, z: c.agg.z, y: c.agg.y, struck: c.phase === 'struck' } : null;
   }
 
   state() {

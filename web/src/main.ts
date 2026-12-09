@@ -8,7 +8,6 @@ import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances } from './render/entrance';
 import { startStation } from './render/station';
-import type { ShopPoint } from './render/stationshops';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
@@ -26,7 +25,7 @@ import { HeldWeapon } from './render/handgun';
 import { BlackMarket, findSites } from './render/blackmarket';
 import { Blasts } from './render/explosion';
 import { ShopPanel } from './hud/shopPanel';
-import { ITEM_NAMES, WEAPONS, type ItemId } from './play/arsenal';
+import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal';
 import { Post } from './render/post';
 import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails } from './render/props';
@@ -62,6 +61,7 @@ import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { Landmarks } from './render/landmarks';
 import { setDongRegion } from './sim/dongs';
+import { Shopping } from './play/shopping';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -545,8 +545,37 @@ async function boot() {
   const cashFx = new CashFx(scene);
   // People using the station: down the stairs, through the gates, on and off the trains.
   const commuters = new Commuters(game.under_spaces());
-  let shopNear: ShopPoint | null = null;
   play.commuters = commuters;
+  // The station shops: clerks who live their day, goods into the bag, eating and wearing them.
+  let clockWrap = 0, clockLast = 0;
+  const shopping = new Shopping({
+    people,
+    scene,
+    hudEl: document.getElementById('hud')!,
+    victims: play.victims,
+    report: (stars, why) => play.report(stars, why),
+    clock: () => {
+      // Absolute game minutes, carried on over the week's wrap.
+      let abs = dayIndex * 1440 + hours * 60 + clockWrap;
+      if (abs < clockLast - 3000) (clockWrap += 7 * 1440), (abs += 7 * 1440);
+      clockLast = abs;
+      return { hour: hours, today: dayType(dayIndex), yesterday: dayType((dayIndex + 6) % 7), abs };
+    },
+    voice: (n, o) => audio.voice.clip(n, o),
+    money: () => play.money,
+    pay: (n) => (play.money -= n),
+    heal: (n) => (play.hp = Math.min(100, play.hp + n)),
+    toast: (t, ms) => hud.toast(t, ms ?? 2000),
+    sound: (n, vol) => audio.play(n, { vol: vol ?? 0.5 }),
+    weapons: () => `<ul>${weaponList().join('')}</ul><small>Tab 누르고 있기: 무기 휠 · 숫자 1~8: 종류별 · 방탄복 ${Math.round(play.armor)}</small>`,
+    extras: () => ITEMS.map((it) => ({ name: ITEM_NAMES[it], n: play.arsenal.items[it] ?? 0, use: () => play.useItem(it) })),
+    keys: () => keyName(keyOf(ACTIONS.find((a) => a.id === 'bag')!)),
+    onPanel: (open) => {
+      input.enabled = !open;
+      if (open && document.pointerLockElement) document.exitPointerLock();
+    },
+  });
+  play.clerks = shopping.clerks;
   // The station's walkers are street pedestrians gone down the stairs, and come back up as them.
   commuters.crowd = {
     borrow: () => game.crowd_borrow(),
@@ -725,13 +754,17 @@ async function boot() {
   let camStep = 0;
   let menuOpen = false;
   const ITEMS = Object.keys(ITEM_NAMES) as ItemId[];
-  const menuHtml = () => {
+  const weaponList = () => {
     const a = play.arsenal;
-    const wl = a.owned.map((w) => {
+    return a.owned.map((w) => {
       const sp = WEAPONS[w].name;
       const rounds = w === 'c4' ? ` ${a.c4}개` : WEAPONS[w].mag ? ` ${a.loaded[w] ?? 0} / ${a.reserve[w] ?? 0}` : '';
       return `<li${w === a.cur ? ' class="cur"' : ''}>${sp}${rounds}</li>`;
     });
+  };
+  const menuHtml = () => {
+    const a = play.arsenal;
+    const wl = weaponList();
     const il = ITEMS.map((it, i) => `<li><kbd>${i + 1}</kbd> ${ITEM_NAMES[it]} × ${a.items[it] ?? 0}</li>`);
     return `<h3>소지품</h3><b>무기</b> <small>Tab 누르고 있기: 무기 휠 · 숫자 1~8: 종류별</small><ul>${wl.join('')}</ul><b>물건</b> <small>이 창에서 숫자키로 사용</small><ul>${il.join('')}</ul><small>방탄복 ${Math.round(play.armor)} · ${keyName(keyOf(ACTIONS.find((a) => a.id === 'bag')!))} 닫기</small>`;
   };
@@ -764,6 +797,7 @@ async function boot() {
     market.restore(saved.map === here.id ? saved.market : { ...saved.market, sold: [] });
     delivery.done = saved.runs?.done ?? 0;
     delivery.earned = saved.runs?.earned ?? 0;
+    shopping.restore(saved.bag);
     setTimeout(() => hud.toast('지난 접속에서 이어갑니다 · 이 브라우저에 저장됨', 2600), 1500);
   }
   // Written every few seconds and when the tab is hidden or closed. Underground, in a
@@ -793,6 +827,7 @@ async function boot() {
       doors: [...new Set([...[...bm.known].map((s) => s.dong), ...(saved?.doors ?? []).filter((d) => !bm.sites.some((b) => b.dong === d))])],
       market: market.snapshot(),
       runs: { done: delivery.done, earned: delivery.earned },
+      bag: shopping.snapshot(),
     });
   };
   addEventListener('pagehide', saveNow);
@@ -843,6 +878,10 @@ async function boot() {
       if (code === 'Escape' || code === 'KeyE') shop.toggle(false);
       return;
     }
+    if (shopping.open) {
+      shopping.key(code);
+      return;
+    }
     if (code === 'F10' || (code === 'Escape' && (opts.open || (!phone.open && !wmap.open)))) return opts.toggle();
     const free = play.state === 'play' && !phone.open && !wmap.open;
     const onFoot = !play.driving && free;
@@ -852,13 +891,14 @@ async function boot() {
       toggleMenu(true);
       return;
     }
+    if ((code === 'Space' || code === 'ControlLeft') && onFoot) shopping.use.cancel('');
     if (code === 'Space' && onFoot && play.stunT <= 0) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
     if (code === 'ControlLeft' && onFoot) moves.roll(pv[4], pv[3]);
     // ↑ takes the phone out; Esc / Backspace / ↓ go back and put it away.
     if (code === 'ArrowUp' && !phone.open && !wmap.open) return phone.toggle();
     if ((code === 'Escape' || code === 'Backspace' || code === 'ArrowDown') && phone.open && !wmap.open) return phone.back();
     if (code === 'KeyP' || (code === 'Escape' && wmap.open)) return wmap.toggle(...mapAt());
-    if (code === 'KeyM' && play.state === 'play') toggleMenu();
+    if (code === 'KeyM' && play.state === 'play') shopping.toggleBag();
     if (code === 'F6') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
     if (code === 'F7') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
     if (code === 'F9') {
@@ -892,17 +932,8 @@ async function boot() {
     } else if (code === 'KeyE' && onFoot) {
       if (play.lootable()) play.loot();
       else if (market.key('KeyE')) audio.event('cash');
-      else if (shopNear) {
-        // A station shop's counter (or a vending machine): pay, eat, feel better.
-        const q = shopNear;
-        if (play.money < q.price) hud.toast(`잔액이 부족합니다 · ${q.item} ₩${q.price.toLocaleString('ko-KR')}`, 2000);
-        else {
-          play.money -= q.price;
-          play.hp = Math.min(100, play.hp + q.heal);
-          audio.event('cash');
-          hud.toast(`${q.name}: ${q.item} ₩${q.price.toLocaleString('ko-KR')} · 체력 +${q.heal}`, 2200);
-        }
-      }
+      // A station shop's counter (or a vending machine): the goods, if someone serves.
+      else shopping.counter();
     }
     // G (as in GTA): run off with the goods at a deal, else set off the charges.
     if (code === 'KeyG' && onFoot && market.key('KeyG')) audio.event('snatch');
@@ -1108,6 +1139,23 @@ async function boot() {
      */
     provoke: (kind: ProvokeKind = 'elder') => provoke.force(kind, cv, yv),
     provokeState: () => provoke.state(),
+    // Station shops: clerks near the player, the bag, using a good, the counter's panel.
+    clerks: (r = 40) => shopping.clerks.state(pv[0], pv[2], r),
+    bag: () => shopping.snapshot(),
+    give: (id: string, n = 1) => shopping.bag.add(id, n),
+    useGood: (id: string) => shopping.use.start(id),
+    useState: () => shopping.use.state(),
+    counter: () => shopping.counter(),
+    bagPanel: (on?: boolean) => shopping.toggleBag(on),
+    heroYaw: () => pv[3],
+    arm: (w: WeaponId = 'pistol') => {
+      const a = play.arsenal;
+      if (!a.owned.includes(w)) a.owned.push(w);
+      a.cur = w;
+      a.loaded[w] = WEAPONS[w].mag;
+      a.reserve[w] = 60;
+    },
+    shopPoints: (r = 60) => station.shops.points.filter((q) => Math.hypot(q.x - pv[0], q.z - pv[2]) < r).map((q) => ({ x: q.x, z: q.z, shop: q.shop, trade: q.trade, name: station.shops.list[q.shop]?.name })),
     viralNow: () => provoke.viralNow(),
     setTime: (h: number) => (hours = h),
     setWeather: (w: Weather) => setWeather(w),
@@ -1587,7 +1635,7 @@ async function boot() {
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
     const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || bm.busy || ride.busy || ride.heroSeat >= 0 || shop.open ? 0 : input.bits;
+    const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || bm.busy || ride.busy || ride.heroSeat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
@@ -1678,6 +1726,8 @@ async function boot() {
     for (const l of lms.list) if (Math.abs(l.x - px) < 220 && Math.abs(l.z - pz) < 220) people.interests.push({ x: l.x, z: l.z, r: 75, up: true, duty: 0.3 });
     if (play.stars > 0) for (const c of play.police) people.interests.push({ x: c.x, z: c.z, r: 32, duty: 0.85 });
     for (const c of play.wrecks) if ((c.fireT ?? 0) > 0 && !c.burnt) people.interests.push({ x: c.x, z: c.z, r: 40, duty: 0.95 });
+    shopping.clerks.scene = provoke.scene;
+    shopping.update(dt, station.shops, px, py, pz, { free: !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && play.heldT <= 0 && !aiming && play.punchT < 0 && ride.heroSeat < 0 && !moves.busy, yaw: pv[3], floor: py });
     people.update(dt, px, py, pz, pv[3], pv[4], cv, yv, camera);
     {
       camera.getWorldDirection(aimDir);
@@ -1771,18 +1821,6 @@ async function boot() {
     station.events.length = 0;
     commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
     commuters.update(dt, px, py, pz);
-    // Station shops: the counter the player stands at (E buys).
-    {
-      let best: ShopPoint | null = null, bd = 1.8;
-      if (py < -4.5 && py > -7 && !play.driving) {
-        for (const q of station.shops.points) {
-          const d = Math.hypot(q.x - px, q.z - pz);
-          if (d < bd) (bd = d), (best = q);
-        }
-      }
-      if (best && best !== shopNear) hud.toast(`${best.name} · E: ${best.item} ₩${best.price.toLocaleString('ko-KR')}`, 2600);
-      shopNear = best;
-    }
     underK = inside || riding ? 1 : underK + ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
       const k = underK;
@@ -1847,7 +1885,7 @@ async function boot() {
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
     const drawn = [...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()];
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...play.walkers(), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(px, py, pz), ...(py < -0.3 ? station.shops.clerks.filter((c) => Math.abs(c.x - px) < 70 && Math.abs(c.z - pz) < 70) : [])], camera);
+    people.addWalkers(dt, [...play.walkers(), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(px, py, pz), ...(py < -0.3 ? shopping.clerks.walkers(px, py, pz) : [])], camera);
     people.addRiders(dt, riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf)), camera);
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);
@@ -1963,6 +2001,7 @@ async function boot() {
       post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.sunGlow * 0.5;
     }
     provoke.draw(camera, window.innerWidth, window.innerHeight);
+    shopping.draw(dt, camera, window.innerWidth, window.innerHeight);
     post.render(scene, camera, env.grade);
     if (!firstFrameMs) firstFrameMs = Math.round(performance.now() - t0);
     // The phone camera rolls on the punch: a still of this very frame for the clip.

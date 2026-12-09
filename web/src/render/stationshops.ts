@@ -32,8 +32,10 @@ export interface Shop {
   clear: number;
 }
 
-/** What a shop sells at its counter: item, price, health given. */
-export interface ShopPoint { x: number; z: number; name: string; item: string; price: number; heal: number; hall: number }
+/** Where a shop serves (its counter, a vending machine's slot): the shop (index in the plan), its trade and name. */
+export interface ShopPoint { x: number; z: number; name: string; item: string; price: number; heal: number; hall: number; shop: number; trade: Trade }
+/** Someone behind a counter: the shop (index in the plan) they work in. */
+export type ShopClerk = Walker & { shop: number };
 
 interface SpaceLike { kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; level: number; y0?: number }
 const CONCOURSE = 0;
@@ -1346,7 +1348,7 @@ export interface ShopSet {
   /** Meshes per hall index. */
   meshes: Map<number, THREE.Mesh[]>;
   points: ShopPoint[];
-  clerks: Walker[];
+  clerks: ShopClerk[];
 }
 
 export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
@@ -1436,7 +1438,9 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
   const bags = new Map<number, Map<THREE.Material, Builder>>();
   const R = rng(7331);
 
+  let si = -1;
   for (const s of shops) {
+    si++;
     let bag = bags.get(s.hall);
     if (!bag) bags.set(s.hall, (bag = new Map()));
     const B = (m: THREE.Material) => {
@@ -1468,13 +1472,12 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     const clerk = (u: number, v: number, towards: '-v' | '-u' | '+u') => {
       const [x, z] = P(u, v);
       const [dx, dz] = towards === '-v' ? [-s.nx, -s.nz] : towards === '-u' ? [-tx, -tz] : [tx, tz];
-      set.clerks.push({ x, y: s.y, z, yaw: Math.atan2(dx, dz), v: 0, u: R(), seed: R(), scale: 0.95 + R() * 0.1, civ: true });
+      set.clerks.push({ x, y: s.y, z, yaw: Math.atan2(dx, dz), v: 0, u: R(), seed: R(), scale: 0.95 + R() * 0.1, civ: true, shop: si });
     };
     const sell = (u: number, v: number) => {
-      const it = SELL[s.trade];
-      if (!it) return;
+      const it = SELL[s.trade] ?? ['물건', 0, 0];
       const [x, z] = P(u, v);
-      set.points.push({ x, z, name: s.name || '자판기', item: it[0], price: it[1], heal: it[2], hall: s.hall });
+      set.points.push({ x, z, name: s.name || '자판기', item: it[0], price: it[1], heal: it[2], hall: s.hall, shop: si, trade: s.trade });
     };
     const hw = s.w / 2, d = s.d;
     const sign = once(`sign|${s.trade}|${s.name}|${s.sub}|${s.w}`, () => lit(signTex(s), s.trade === 'vacant' ? 0.05 : 0.85, { roughness: 0.4 }));
@@ -1978,7 +1981,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
         face(cvs ? M.daily : M.cosmetic, '-u', hw - 0.02, 1.35, 1.9, 1.2, 2.2, [0, 0.5, 0.95, 1]);
         clerk(hw - 0.4, 1.4, '-u');
         if (d - 0.45 - 2.6 > 0.8) sideShelf(goods, 1, 2.6, d - 0.45);
-        if (cvs) sell(hw - 1.8, 1.35);
+        sell(hw - 1.8, 1.35);
       }
       if (s.w >= 5.4 && d >= 4) gondola(goods, -0.35, 1.3, d - 1.5);
       else if (!cvs && !kit && s.w >= 4.4 && d >= 3.4) {
@@ -2009,6 +2012,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
           solid(0, d / 2 - 0.1, 1.3, 0.7, 0.98);
         }
         clerk(hw - 1.1, d - 1.0, '-v');
+        sell(Math.max(-hw + 0.8, hw - 1.6), Math.max(0.4, d - 2.1));
         // As photographed: the front wide open, rails wheeled out into the hall, sale posters
         // hung across the front, more clothes high on the walls. Shoe shops: stepped shelves.
         const hh = hash(s.name + '|w');
@@ -2080,6 +2084,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
         counter(hw - 0.5, d / 2 - 0.2, 0.7, Math.min(1.8, d - 1.6), M.wood, null);
         box(M.white, hw - 0.5, d / 2 - 0.2, 1.02, 0.1, 0.16, 0.9);
         clerk(hw - 1.25, d / 2 - 0.1, '-v');
+        sell(0, 0.45);
         // buckets set out at the front, by the jamb
         box(M.dark, -hw + 0.75, 0.42, 0.2, 0.9, 0.4, 0.5);
         face(M.flowers, '-v', -hw + 0.75, 0.41, 0.9, 0.36, 1.0, [0.02, 0.36, 0.44, 0.66]);

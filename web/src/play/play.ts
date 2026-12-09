@@ -25,6 +25,7 @@ import { CarDoor, hasDoor } from '../render/doorfx';
 import { addDamage, damageTotal, HARD, IMPACT } from '../render/damage';
 import { Victims, type Victim } from './victims';
 import type { Commuters, Commuter } from '../sim/commuters';
+import type { Clerks, Clerk } from './clerks';
 import { Arsenal, WEAPONS, ITEM_NAMES, BM_PRICES, AMMO_BOX, type Goods, type ItemId, type WeaponId } from './arsenal';
 
 type Car = CarInst & { v: number; steer: number; stuck: number; back: number; seen?: number; hitT?: number; crewT?: number; vx?: number; vz?: number; w?: number; vf?: number; slip?: number; wreckT?: number;
@@ -205,6 +206,8 @@ export class Play {
   readonly victims: Victims;
   /** The station's commuters (set by main): they can be hit like anyone else. */
   commuters: Commuters | null = null;
+  /** The station shops' clerks (set by main): people like anyone else (play/clerks.ts). */
+  clerks: Clerks | null = null;
   private vests: { x: number; z: number; y: number; back: number }[] = [];
   private wireT = 0;
   private lastSpeed = 0;
@@ -245,6 +248,14 @@ export class Play {
   private hitCommuter(c: Commuter, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
     this.commuters?.release(c);
     const v = this.victims.adopt(c, true);
+    v.st = 'stagger';
+    this.victims.hit(v, dmg, from, { ...o, tx: this.pv[0], tz: this.pv[2] });
+  }
+
+  /** A shop clerk is struck: the shop lets go of them and they react like anyone. */
+  private hitClerk(c: Clerk, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+    this.clerks?.release(c);
+    const v = this.victims.adopt(c as unknown as Victim, true);
     v.st = 'stagger';
     this.victims.hit(v, dmg, from, { ...o, tx: this.pv[0], tz: this.pv[2] });
   }
@@ -360,7 +371,12 @@ export class Play {
         this.hitCommuter(c, spec.dmg, face, blow);
         struck = true;
       }
+      for (const c of this.clerks?.targets ?? []) if (inReach(c.x, c.z, c.y)) {
+        this.hitClerk(c, spec.dmg, face, blow);
+        struck = true;
+      }
       if (struck && py < -1) this.commuters?.panic(px, pz, py);
+      if (struck) this.clerks?.alarm(px, pz, py, 1);
       if (struck) {
         hit = true;
         if (this.witnesses(px, pz, this.cv) >= 2) this.crime(1, w === 'stungun' ? '전기충격기 사용' : '폭행');
@@ -405,6 +421,7 @@ export class Play {
       game.scare_pedestrians(px, pz, 45, 9);
       for (const v of this.victims.list) if (Math.hypot(v.x - px, v.z - pz) < 30) this.victims.scare(v, px, pz);
       if (py < -1) this.commuters?.panic(px, pz, py);
+      this.clerks?.alarm(px, pz, py, 2);
     }
   }
 
@@ -415,7 +432,7 @@ export class Play {
     // Nearest body along the ray (a 0.45 m wide target from the knees to the head), in range and
     // not behind a wall.
     let best = spec.range;
-    let target: { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Victim } | { k: 'com'; c: Commuter } | null = null;
+    let target: { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Victim } | { k: 'com'; c: Commuter } | { k: 'clerk'; c: Clerk } | null = null;
     // Where on the body the round passes: above the shoulders is the head.
     let head = false, wasHead = false;
     const test = (x: number, y: number, z: number, lying = false) => {
@@ -446,6 +463,10 @@ export class Play {
     for (const c of this.commuters?.list ?? []) {
       const t = test(c.x, c.y, c.z);
       if (t < best) [best, target, head] = [t, { k: 'com', c }, wasHead];
+    }
+    for (const c of this.clerks?.targets ?? []) {
+      const t = test(c.x, c.y, c.z);
+      if (t < best) [best, target, head] = [t, { k: 'clerk', c }, wasHead];
     }
     // The ground stops a round aimed down; a car in the way takes it; the helicopter can be hit.
     if (d.y < -0.01) {
@@ -504,6 +525,7 @@ export class Play {
     else if (target?.k === 'fled') this.victims.hit(target.f, dmg, along, { ...blow, tx: px, tz: pz });
     else if (target?.k === 'ped') this.hitPed(target.i, dmg, along, blow);
     else if (target?.k === 'com') this.hitCommuter(target.c, dmg, along, blow);
+    else if (target?.k === 'clerk') this.hitClerk(target.c, dmg, along, blow);
     return target !== null;
   }
 
@@ -741,7 +763,14 @@ export class Play {
       const b = blast(dx, dz);
       this.hitCommuter(c, b.dmg, b.from, b.o);
     }
+    for (const c of this.clerks?.targets ?? []) {
+      const dx = c.x - x, dz = c.z - z;
+      if (dx * dx + dz * dz > (R * 1.3) ** 2 || Math.abs(c.y - y) > 4) continue;
+      const b = blast(dx, dz);
+      this.hitClerk(c, b.dmg, b.from, b.o);
+    }
     if (y < -1) this.commuters?.panic(x, z, y);
+    this.clerks?.alarm(x, z, y, 2);
     game.scare_pedestrians(x, z, 70, 12);
     for (const v of this.victims.list) this.victims.scare(v, x, z);
     if (!this.car && dp < R * 0.8) {
@@ -1553,7 +1582,10 @@ export class Play {
     this.hurtT += dt;
     // People who were hit or frightened; what they dropped; what happened to them.
     this.victims.update(dt, pv[0], pv[2]);
-    for (const v of this.victims.released.splice(0)) this.commuters?.resume(v as unknown as Commuter, pv[0], pv[2], pv[1]);
+    for (const v of this.victims.released.splice(0)) {
+      if (this.clerks?.owns(v)) this.clerks.resume(v);
+      else this.commuters?.resume(v as unknown as Commuter, pv[0], pv[2], pv[1]);
+    }
     for (const e of this.victims.events.splice(0)) {
       // A body in the air makes its thud where it lands, not a moment after the blow.
       if (e.k === 'thud') this.events.push({ k: 'pedThud', v: e.v });
