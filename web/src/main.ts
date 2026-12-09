@@ -645,6 +645,7 @@ async function boot() {
     },
   });
   /** Debug: walk as the forward key would, in a set direction, for t seconds (tests). */
+  // (fx, fz: a direction on the map, turned into the car's frame while the player is in one)
   let debugWalk: { fx: number; fz: number; t: number } | null = null;
   /** Debug: doors just opened at box `name` (line) on track i, the player `back` m out from a door; the way in. */
   const standAt = (name: string, line: number | undefined, i: number, back: number) => {
@@ -1285,12 +1286,13 @@ async function boot() {
       board: (name: string, line?: number, i = 0) => {
         const r = standAt(name, line, i, 1);
         if (!r) return 'no box';
-        debugWalk = { fx: r.fx, fz: r.fz, t: 2.5 };
+        debugWalk = { fx: r.fx, fz: r.fz, t: 1.8 };
         return r.label;
       },
       /** Debug: walk as the forward key would towards world (x, z) for t seconds. */
       walk: (x: number, z: number, t = 2) => {
-        const dx = x - pv[0], dz = z - pv[2], l = Math.hypot(dx, dz) || 1;
+        const w = ride.inside ? ride.world(pv[0], pv[2]) : [pv[0], pv[2]];
+        const dx = x - w[0], dz = z - w[1], l = Math.hypot(dx, dz) || 1;
         debugWalk = { fx: dx / l, fz: dz / l, t };
       },
       /** Turn the camera so that the forward key walks towards world (x, z) (or room (x, z) while riding). */
@@ -1654,8 +1656,10 @@ async function boot() {
     let [fx, fz] = input.forward();
     let walkBits = 0;
     if (debugWalk) {
-      fx = debugWalk.fx;
-      fz = debugWalk.fz;
+      // on the map's heading; in the car's frame (headings there are the map's less its own)
+      const y = Math.atan2(-debugWalk.fx, -debugWalk.fz) - ride.yawOff;
+      fx = -Math.sin(y);
+      fz = -Math.cos(y);
       walkBits = BIT.FWD;
       if ((debugWalk.t -= dt) <= 0) debugWalk = null;
     }
