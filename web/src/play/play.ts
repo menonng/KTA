@@ -1420,9 +1420,10 @@ export class Play {
     const H = HANDLING[c.t];
     // A crushed front loses power (radiator, engine mounts); a bent side pulls the steering.
     const dm = c.dmg;
-    const hurt = dm ? Math.min(0.65, dm[0] * 0.7 + (dm[0] + dm[1] + dm[2] + dm[3]) * 0.12) : 0;
+    // (Kept mild: a few scrapes in a back street must not leave a car that crawls and veers.)
+    const hurt = dm ? Math.min(0.4, dm[0] * 0.45 + (dm[0] + dm[1] + dm[2] + dm[3]) * 0.07) : 0;
     const top = TOP[c.t] * (1 - hurt), acc = ACC[c.t] * (1 - hurt * 0.8);
-    if (dm) steerIn += Math.max(-0.25, Math.min(0.25, (dm[3] - dm[2]) * 0.35));
+    if (dm) steerIn += Math.max(-0.08, Math.min(0.08, (dm[3] - dm[2]) * 0.12));
     this.body(c);
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
     const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);

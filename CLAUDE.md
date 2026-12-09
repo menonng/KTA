@@ -125,7 +125,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 지하철 주행·안내방송·상가 (2026-12-09 반영분의 나머지)
 - 열차를 타는 동안 코어의 플레이어 좌표는 지도 밖 객차 방에 그대로 있습니다(실제 위치는 `__kta.ride.where()`)
-- 안내방송 음성은 CPU로 만든 것이라 일부 역명 발음이 어색합니다. 문장·기준 음성·모델은 `tools/voice/announce_lines.py`, `announce_voices.json`에 있어 GPU가 있는 곳에서 다시 만들 수 있습니다. 실제 방송 음악·실제 사람 목소리는 쓰지 않습니다
+- 안내방송 한국어는 Supertonic-3가 직접 읽은 것으로 바꿨습니다(`tools/voice/announce_ko_direct.py`, 271개). 이 컨테이너에서는 소리를 들어 볼 수 없어 음성 인식 점수와 길이로만 검수했으니, 어색한 역명은 사용자가 알려 주면 `--only id`로 다시 만듭니다. 영어·중국어·일본어는 Chatterbox 그대로입니다(`announce_gen.py`, `announce_voices.json`). 실제 방송 음악·실제 사람 목소리는 쓰지 않습니다
 - 상가 점원은 말풍선뿐이고 음성이 없습니다. 옷은 색만 바뀝니다
 
 ### 운전·길 (2026-12-09 반영분의 나머지, `crates/kta-core/src/setback.rs`, `examples/lanecheck.rs`)
