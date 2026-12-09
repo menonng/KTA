@@ -36,7 +36,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 40개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 41개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)

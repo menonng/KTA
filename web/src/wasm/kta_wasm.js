@@ -807,6 +807,14 @@ export class Game {
         return v1;
     }
     /**
+     * The player carried into a frame turned by `a` (rad): turn the velocity with it
+     * (walking on and off a subway car, whose inside is simulated in its own room).
+     * @param {number} a
+     */
+    turn_player(a) {
+        wasm.game_turn_player(this.__wbg_ptr, a);
+    }
+    /**
      * Ceiling height above the player while underground (camera clamp).
      * @param {number} x
      * @param {number} z
