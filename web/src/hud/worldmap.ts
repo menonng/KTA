@@ -117,6 +117,11 @@ export class WorldMap {
   private buildingTiles: { x0: number; z0: number; path: Path2D }[] | null = null;
   /** The played region's origin in the world frame (m). */
   private off: [number, number] = [0, 0];
+  private river: { water: Path2D; islands: Path2D } | null = null;
+  /** The river's surface and its islands in game metres (data/<region>.river.json). */
+  setRiver(water: Path2D, islands: Path2D) {
+    this.river = { water, islands };
+  }
   private pins: { x: number; z: number; k: string; name: string }[] = [];
   private markets: { x: number; z: number }[] = [];
   open = false;
@@ -352,6 +357,13 @@ export class WorldMap {
       const b = this.bounds;
       c.fillStyle = '#2e353c';
       c.fillRect(b.x0 - 60, b.z0 - 60, b.x1 - b.x0 + 120, b.z1 - b.z0 + 120);
+      // The river as surveyed (the stylised one above only shows beyond the district).
+      if (this.river) {
+        c.fillStyle = '#2b4a63';
+        c.fill(this.river.water);
+        c.fillStyle = '#34403a';
+        c.fill(this.river.islands);
+      }
       const r = d.roads;
       for (const pass of [0, 1]) {
         for (let i = 0; i < r.length; ) {

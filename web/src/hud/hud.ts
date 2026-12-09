@@ -240,6 +240,13 @@ export class Hud {
     this.last.px = NaN;
   }
 
+  /** The river's surface and its islands (world metres), filled under the roads of the minimap. */
+  setRiver(water: Path2D, islands: Path2D) {
+    this.river = { water, islands };
+    this.last.px = NaN;
+  }
+  private river: { water: Path2D; islands: Path2D } | null = null;
+
   setMinimap(d: MinimapData) {
     const b = d.buildings;
     for (let i = 0; i < b.length; ) {
@@ -320,6 +327,12 @@ export class Hud {
     c.translate(-px, -pz);
     c.lineCap = 'round';
     c.lineJoin = 'round';
+    if (this.river) {
+      c.fillStyle = '#24405a';
+      c.fill(this.river.water);
+      c.fillStyle = '#1f2a27';
+      c.fill(this.river.islands);
+    }
     for (const g of this.roadPaths) {
       c.strokeStyle = g.color;
       c.lineWidth = g.width;

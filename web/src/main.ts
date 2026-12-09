@@ -686,6 +686,22 @@ async function boot() {
     if (!wmap.open) wmap.toggle(...mapAt());
   });
   wmap.setData(mmData);
+  // The Han on both maps: its surveyed outline, fetched once the game is up.
+  void fetch(`data/${here.id}.river.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<{ water: [number, number][]; islands: [number, number][][] }>) : null))
+    .then((d) => {
+      if (!d) return;
+      const ring = (path: Path2D, pts: [number, number][]) => {
+        pts.forEach(([x, z], i) => (i ? path.lineTo(x, z) : path.moveTo(x, z)));
+        path.closePath();
+      };
+      const water = new Path2D(), islands = new Path2D();
+      ring(water, d.water);
+      for (const i of d.islands) ring(islands, i);
+      hud.setRiver(water, islands);
+      wmap.setRiver(water, islands);
+    })
+    .catch(() => undefined);
   wmapRef = wmap;
   wmap.setPins([...pins.fac, ...pins.lm]);
   wmap.setMarkets([...bm.known]);
