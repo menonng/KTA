@@ -16,6 +16,8 @@
 
 import * as THREE from 'three';
 import { detail } from './detail';
+import { ST, styleAt } from './streetstyle';
+import { isDowntown } from './world';
 import { weather } from './weathering';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -327,6 +329,25 @@ export class Signals {
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
+      // 종로: a wide red anti-skid band on the approach behind each stop line (street
+      // photographs of 종로1-2가); the line itself stays white on it.
+      const red: number[] = [];
+      for (let i = 0; i < ns; i++) if (styleAt(stops[i * 4], stops[i * 4 + 1]) === ST.JONGNO && isDowntown(stops[i * 4], stops[i * 4 + 1])) red.push(i);
+      if (red.length) {
+        const band = new THREE.InstancedMesh(geo, detail(new THREE.MeshStandardMaterial({ color: 0x7a2a22, roughness: 0.85 }), { kind: 'paint', scale: 1.6, amount: 0.8 }), red.length);
+        const L = 6;
+        red.forEach((i, k) => {
+          const yaw = stops[i * 4 + 2];
+          // dir points away from the junction, the way the approaching traffic comes from
+          const dx = Math.sin(yaw), dz = Math.cos(yaw);
+          q.setFromAxisAngle(up, yaw);
+          m.compose(new THREE.Vector3(stops[i * 4] + dx * (0.25 + L / 2), 0.104, stops[i * 4 + 1] + dz * (0.25 + L / 2)), q, new THREE.Vector3(stops[i * 4 + 3], 1, L));
+          band.setMatrixAt(k, m);
+        });
+        band.receiveShadow = true;
+        band.matrixAutoUpdate = false;
+        this.group.add(band);
+      }
     }
   }
 

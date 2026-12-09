@@ -390,7 +390,8 @@ pub const K_TOWER: u8 = 77;
 pub const K_TANK: u8 = 78;
 /// Room built on the slab (옥탑방): width, colour index, depth.
 pub const K_ROOFROOM: u8 = 79;
-/// Black steel bollard at a downtown crossing (자동차 진입억제용 말뚝), facing the road.
+/// Bollard at a downtown crossing (자동차 진입억제용 말뚝), facing the road: parameter 0 is the
+/// kind (0 black steel with a yellow band, 1 low round granite post).
 pub const K_BOLLARD: u8 = 80;
 /// Traffic cone left to keep a parking spot.
 pub const K_CONE: u8 = 75;
@@ -632,6 +633,8 @@ pub struct PropIndex {
     /// Bus stops.
     stops: PtGrid,
     pub downtown: Downtown,
+    /// The style of the named avenue nearest each spot (crate::streets).
+    pub streets: crate::streets::StreetStyles,
 }
 
 impl PropIndex {
@@ -677,12 +680,12 @@ impl PropIndex {
         let pts: Vec<P2> = jlist.iter().map(|j| j.0).collect();
         let tree_pts: Vec<P2> = m.trees.iter().map(|t| [t.x, t.z]).collect();
         let stop_pts: Vec<P2> = m.stops.iter().map(|t| [t.x, t.z]).collect();
-        PropIndex { road_grid, road_segs, bld_grid, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m) }
+        PropIndex { road_grid, road_segs, bld_grid, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), streets: crate::streets::StreetStyles::new(m) }
     }
 
     /// Approximate bytes held.
     pub fn bytes(&self) -> usize {
-        self.road_grid.bytes() + self.bld_grid.bytes() + self.road_segs.capacity() * std::mem::size_of::<RoadSeg>() + self.junctions.bytes() + self.trees.bytes() + self.stops.bytes() + self.downtown.bytes()
+        self.road_grid.bytes() + self.bld_grid.bytes() + self.road_segs.capacity() * std::mem::size_of::<RoadSeg>() + self.junctions.bytes() + self.trees.bytes() + self.stops.bytes() + self.downtown.bytes() + self.streets.bytes()
     }
 }
 
@@ -1097,6 +1100,11 @@ impl Props {
     /// The downtown cells the placement dresses as the city centre (the renderer paves them).
     pub fn downtown(&self) -> &Downtown {
         &self.ix.downtown
+    }
+
+    /// The avenue styles (crate::streets) the placement and the renderer's pavements follow.
+    pub fn streets(&self) -> &crate::streets::StreetStyles {
+        &self.ix.streets
     }
 
     fn add(&mut self, pr: Prim) {
@@ -1682,6 +1690,47 @@ impl Props {
                 }
             };
 
+            if base == road::BUS && r.pts.len() >= 2 {
+                // 종로's median (street photographs 2017-2020): a low black pipe fence down the
+                // middle between the two bus lanes, broken at the junctions and the median stops.
+                // Drawn once, by the eastbound lane, 0.2 m beyond its left (median) edge.
+                let (a, b) = (r.pts[0], r.pts[r.pts.len() - 1]);
+                let k = r.pts.len() / 2;
+                let mid = [(r.pts[k - 1][0] + r.pts[k][0]) * 0.5, (r.pts[k - 1][1] + r.pts[k][1]) * 0.5];
+                if b[0] > a[0] && ix.downtown.at(mid) && ix.streets.at(mid) == crate::streets::style::JONGNO {
+                    let mut posts = Vec::new();
+                    walk(2.0, 1.0, &mut |p, dir| posts.push((p, dir)));
+                    let mut run: Vec<(P2, P2)> = Vec::new();
+                    let flush = |me: &mut Props, run: &mut Vec<(P2, P2)>| {
+                        if run.len() >= 3 {
+                            for w in run.windows(2) {
+                                let (p, q) = (w[0].0, w[1].0);
+                                let c = [(p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5];
+                                let len = crate::geom::dist2(p, q).sqrt();
+                                let yaw = (q[0] - p[0]).atan2(q[1] - p[1]);
+                                for y in [0.42, 0.86] {
+                                    me.bx([c[0], y, c[1]], yaw, [0.045, 0.045, len + 0.04], rgb(0x1d1f21));
+                                }
+                                me.obstacle(c, yaw, 0.05, len * 0.5, 0.9);
+                            }
+                            for &(p, _) in run.iter() {
+                                me.bx([p[0], 0.0, p[1]], 0.0, [0.055, 0.9, 0.055], rgb(0x1d1f21));
+                            }
+                        }
+                        run.clear();
+                    };
+                    for &(p, dir) in &posts {
+                        let left = [dir[1], -dir[0]];
+                        let q = [p[0] + left[0] * (half + 0.2), p[1] + left[1] * (half + 0.2)];
+                        if near_junction(q, 14.0) || ix.stops.any_within(q, 22.0) {
+                            flush(self, &mut run);
+                            continue;
+                        }
+                        run.push((q, dir));
+                    }
+                    flush(self, &mut run);
+                }
+            }
             if major {
                 let sides: &[f32] = if oneway { &[-1.0] } else { &[1.0, -1.0] };
                 // Procedural ginkgo rows only when the map has no surveyed trees.
@@ -1729,7 +1778,7 @@ impl Props {
                             let model = M_TREE + species.min(crate::data::species::COUNT - 1);
                             self.inst(model, [q[0], 0.0, q[1]], tr.range(0.0, 6.28), [sc * gw, sc * tr.range(0.92, 1.1) * gh, sc * gw]);
                             self.obstacle(q, 0.0, 0.14 * sc * gw, 0.14 * sc * gw, 3.0);
-                            self.bx([q[0], 0.0, q[1]], yaw_of(dir), [1.3, 0.02, 1.3], rgb(0x2e2f30));
+                            self.tree_base(ix, q, yaw_of(dir));
                         }
                     }
                 }
@@ -1967,6 +2016,19 @@ impl Props {
         }
     }
 
+    /// What a main-road street tree stands in, facing the road along yaw: on 세종대로 a continuous
+    /// planting strip (a low brown timber edge round lilyturf and shrubs, about 1.4 m wide, the
+    /// trees 8-10 m apart in it), elsewhere a square cast-iron grate flush with the pavement
+    /// (가로수 보호판, about 1.3 m).
+    fn tree_base(&mut self, ix: &PropIndex, p: P2, yaw: f32) {
+        if ix.downtown.at(p) && ix.streets.at(p) == crate::streets::style::SEJONG {
+            self.bx([p[0], 0.0, p[1]], yaw, [1.45, 0.16, 9.0], rgb(0x5a4632));
+            self.bx([p[0], 0.0, p[1]], yaw, [1.25, 0.2, 8.8], rgb(0x3d5a2e));
+        } else {
+            self.bx([p[0], 0.0, p[1]], yaw, [1.3, 0.02, 1.3], rgb(0x2e2f30));
+        }
+    }
+
     /// Surveyed street trees (서울시 가로수 위치정보): species model, size
     /// variation, and an iron guard grate where the tree stands in a main-road
     /// pavement. Survey points that land on a carriageway are nudged to its edge.
@@ -2002,7 +2064,7 @@ impl Props {
             if main {
                 // 가로수 보호판: square cast-iron grate flush with the pavement.
                 let yaw = ctx.road_dir(p).map_or(0.0, yaw_of);
-                self.bx([p[0], 0.0, p[1]], yaw, [1.3, 0.02, 1.3], rgb(0x2e2f30));
+                self.tree_base(ctx.ix, p, yaw);
             }
         }
     }
@@ -2051,6 +2113,14 @@ impl Props {
                         self.inst(M_SHELTER, [c[0] - face[0] * 0.35, ph, c[1] - face[1] * 0.35], s.yaw, [1.0, 1.0, 1.0]);
                         self.obstacle([c[0] - face[0] * 0.9, c[1] - face[1] * 0.9], s.yaw, 3.9, 0.12, 2.6);
                     }
+                }
+                stop::ISLAND => {
+                    // A median platform without its stop (crate::streets::settle): a bare
+                    // granite-edged refuge island, as long as the platform was.
+                    let (hl, hw, ph) = (15.0, 1.45, 0.22);
+                    let corner = |i: f32, j: f32| [c[0] + along[0] * hl * i + face[0] * hw * j, c[1] + along[1] * hl * i + face[1] * hw * j];
+                    self.platforms.push(([corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)], ph));
+                    self.bx([c[0], 0.0, c[1]], yaw_of(along), [hw * 2.0, ph, hl * 2.0], rgb(0x9a9890));
                 }
                 stop::SHELTER | stop::SMART => {
                     if ctx.in_building(c, 0.3) {
@@ -2150,11 +2220,14 @@ impl Props {
                 if !ctx.in_building(lc, 0.0) {
                     self.tactile.extend_from_slice(&[lc[0], g(lc), lc[1], yaw_of(out), 0.3, line_len, TACTILE_LINES]);
                 }
-                if ctx.ix.downtown.at(band) {
+                let st = ctx.ix.streets.at(band);
+                if ctx.ix.downtown.at(band) && st != crate::streets::style::SEJONG {
                     // Downtown: a row of black steel bollards (자동차 진입억제용 말뚝) across the
                     // lowered kerb, about 1.5 m apart and 0.3 m back from the kerb line, as at the
                     // crossings by 서울광장 (보도 설치 및 관리 지침: 0.3 m from the carriageway,
-                    // 1.5 m spacing).
+                    // 1.5 m spacing). By 대한문 and down 을지로 they are low round granite posts
+                    // instead; 세종대로's pavements have almost none (street photographs).
+                    let granite = matches!(st, crate::streets::style::EULJI | crate::streets::style::DEOKSU);
                     let n = ((half_l * 2.0 / 1.5).floor() as i32 + 1).clamp(2, 6);
                     let span = (n - 1) as f32 * 1.5;
                     for i in 0..n {
@@ -2164,8 +2237,13 @@ impl Props {
                             continue;
                         }
                         let yaw = yaw_of(out);
-                        self.fixed_inst(K_BOLLARD, [q[0], 0.0, q[1]], yaw, [0.0, 0.0, 0.0]);
-                        self.kit_obstacle(q, yaw, 0.08, 0.08, 0.9, 0.0);
+                        if granite {
+                            self.fixed_inst(K_BOLLARD, [q[0], 0.0, q[1]], yaw, [1.0, 0.0, 0.0]);
+                            self.kit_obstacle(q, yaw, 0.2, 0.2, 0.45, 0.0);
+                        } else {
+                            self.fixed_inst(K_BOLLARD, [q[0], 0.0, q[1]], yaw, [0.0, 0.0, 0.0]);
+                            self.kit_obstacle(q, yaw, 0.08, 0.08, 0.9, 0.0);
+                        }
                     }
                 }
                 let main = matches!(kind & !ONEWAY, road::PRIMARY | road::SECONDARY);

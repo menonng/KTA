@@ -281,8 +281,9 @@ export class AlleyKit {
       return;
     }
     if (m === K.BOLLARD) {
-      // black paint
-      put(o, T.CORNER, x, y, z, yaw, 0, 0, 0, 4, 0.13, 0.13, 0.14, 0);
+      // s0: 0 black steel with a yellow band, 1 low round granite post (kta_core::props K_BOLLARD)
+      if (s0 > 0.5) put(o, T.CORNER, x, y, z, yaw, 0, 0, 0, 8, 1, 1, 1, 0);
+      else put(o, T.CORNER, x, y, z, yaw, 0, 0, 0, 4, 0.13, 0.13, 0.14, 0);
       return;
     }
     if (m === K.HYDRANT) {

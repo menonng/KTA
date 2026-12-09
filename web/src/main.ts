@@ -368,7 +368,7 @@ async function boot() {
     // Buses on the median busways dwell at the median platforms.
     const st = game.stops();
     const med: [number, number][] = [];
-    for (let i = 0; i < st.length; i += 4) if (st[i + 3] >= 3) med.push([st[i], st[i + 1]]);
+    for (let i = 0; i < st.length; i += 4) if (st[i + 3] === 3 || st[i + 3] === 4) med.push([st[i], st[i + 1]]);
     traffic.setBusStops(med);
   }
   const noTraffic = params.has('notraffic');
@@ -1237,7 +1237,7 @@ async function boot() {
     /** Debug: finish building the station now. */
     stationNow: () => stationTick(Infinity),
     stationInfo: () => ({ platform: station.platform, concourse: station.concourse, holes: station.holes, stops: station.stops, shops: station.shops.list }),
-    /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart). */
+    /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart, 5 bare island). */
     stops: () => {
       const a = game.stops();
       return Array.from({ length: a.length / 4 }, (_, i) => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], game.stop_name(i)]);
