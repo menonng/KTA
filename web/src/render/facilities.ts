@@ -60,6 +60,8 @@ const KIT: Record<'police' | 'fire' | 'hospital', { w: number; d: number }> = {
 const UNI = '홍예대학교';
 /** Cell of the road-piece grid behind roadDist (m). */
 const RG = 16;
+/** Rings of RG cells roadDist searches (about 770 m) before it walks every road piece instead. */
+const RING_MAX = 48;
 const SHOW = 260;
 
 function inPoly(x: number, z: number, p: ArrayLike<number>, i0 = 0, n = p.length / 2) {
@@ -319,27 +321,48 @@ export class Facilities {
     // bounds, widened by half the road, touch): once the nearest edge found is no further than
     // the ring just searched reaches, no piece further out can be nearer. The same minimum as a
     // walk over every piece, which the campus and school layouts asked for thousands of times.
+    // Far from every road piece held (a site outside the tiles of the light map, ?tiles=1, has
+    // none for kilometres) the rings would grow by the hundred: past RING_MAX the walk over every
+    // piece is cheaper, and gives the same minimum.
     const g = (this.roadGrid ??= this.gridRoads());
     let best = 1e9;
     const ci = Math.floor(x / RG), cj = Math.floor(z / RG);
+    if (!Number.isFinite(ci) || !Number.isFinite(cj)) return this.roadDistAll(x, z, foot);
     const seen = new Set<number>();
+    const look = (i: number, j: number) => {
+      for (const q of g.cells.get((i + 4096) * 8192 + (j + 4096)) ?? []) {
+        if (seen.has(q)) continue;
+        seen.add(q);
+        const [ri, si] = g.segs[q];
+        const r = this.roads[ri];
+        if (r.k === 10 || (r.k === 7 && !foot)) continue;
+        const d = segDist(x, z, r.p[si], r.p[si + 1], r.p[si + 2], r.p[si + 3]) - r.w / 2;
+        if (d < best) best = d;
+      }
+    };
     for (let k = 0; ; k++) {
-      for (let i = ci - k; i <= ci + k; i++)
-        for (let j = cj - k; j <= cj + k; j++) {
-          if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== k) continue;
-          for (const q of g.cells.get((i + 4096) * 8192 + (j + 4096)) ?? []) {
-            if (seen.has(q)) continue;
-            seen.add(q);
-            const [ri, si] = g.segs[q];
-            const r = this.roads[ri];
-            if (r.k === 10 || (r.k === 7 && !foot)) continue;
-            const d = segDist(x, z, r.p[si], r.p[si + 1], r.p[si + 2], r.p[si + 3]) - r.w / 2;
-            if (d < best) best = d;
-          }
-        }
+      if (k > RING_MAX) return this.roadDistAll(x, z, foot);
+      // The ring's border cells only: its top and bottom rows, then the columns between them.
+      if (k === 0) look(ci, cj);
+      else {
+        for (let i = ci - k; i <= ci + k; i++) (look(i, cj - k), look(i, cj + k));
+        for (let j = cj - k + 1; j <= cj + k - 1; j++) (look(ci - k, j), look(ci + k, j));
+      }
       if (best <= k * RG) return best;
       if (ci - k <= g.i0 && ci + k >= g.i1 && cj - k <= g.j0 && cj + k >= g.j1) return best;
     }
+  }
+  /** roadDist by a walk over every road piece held. */
+  private roadDistAll(x: number, z: number, foot: boolean) {
+    let best = 1e9;
+    for (const r of this.roads) {
+      if (r.k === 10 || (r.k === 7 && !foot)) continue;
+      for (let si = 0; si + 3 < r.p.length; si += 2) {
+        const d = segDist(x, z, r.p[si], r.p[si + 1], r.p[si + 2], r.p[si + 3]) - r.w / 2;
+        if (d < best) best = d;
+      }
+    }
+    return best;
   }
   private roadGrid: { cells: Map<number, number[]>; segs: [number, number][]; i0: number; i1: number; j0: number; j1: number } | null = null;
   private gridRoads() {

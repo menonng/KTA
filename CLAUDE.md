@@ -76,7 +76,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 역사 3D 구조 뷰어(역별 층 구성·깊이 비교): https://claude.ai/artifact/PDknzDpV7yERm6LkbsFTAd
   - 데이터를 바꾸려면 `station_dump` JSON을 페이지의 `__DATA__` 자리에 넣어 다시 게시합니다.
 
-## 남은 일 (2026-12-08 기준)
+## 남은 일 (2026-12-09 기준)
 
 빠진 노선 역 보충은 `cargo run --release -p kta-datatool -- --patch-stations <tiles_dir> seoul <stations.json> [x,z ...]`로 기존 타일만 고칩니다(OSM 역 노드 JSON 필요, 원자료는 커밋하지 않습니다).
 
@@ -101,6 +101,12 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 새 대사 음성 생성(`tools/voice/lines.json`). Chatterbox TTS가 있는 환경에서 합니다.
 - 휴대폰 촬영 동작 만들기
 - 열차 안 목격자가 그 자리에 나타나지 않고 걸어오게 하기
+
+### 종로·시청 (2026-12-09 일부 반영, `props.rs` `Downtown`, `render/plazas.ts`)
+- 청계천 물길: 데이터 도구에서 OSM waterway와 보행로 윤곽으로 지면을 4~5 m 파고 석축·계단을 넣기
+- 랜드마크: 광화문, 세종문화회관, 교보빌딩, 종로타워. 최근 건축물은 신청사처럼 단순형으로
+- 종로 말고 다른 중앙버스차로의 실제 색 확인, 광화문광장 나무 수(실제 약 5,000그루), 바닥분수 효과
+- 종각 남동쪽 빈 땅: OSM에 건물 윤곽이 없음. 실제 상태 확인 필요
 
 ### 지도·성능
 - 새 지도의 메모리 줄이기. 지금 wasm이 512~531 MB로 목표 300 MB를 넘습니다. 방법은 셀 단위 소품 배치, 성긴 경로 격자, 역별 지하, 구별 간판 아틀라스입니다.

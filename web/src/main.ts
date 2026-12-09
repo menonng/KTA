@@ -140,6 +140,36 @@ async function boot() {
   const fromSave = !!(resume && saved && resume.x === saved.x && resume.z === saved.z);
   const moved = fromSave && saved!.map !== here.id && hasArea(saved!.map) ? areaOffset(saved!.map) : null;
   const resumeHere = !resume ? null : moved ? { ...resume, x: resume.x + moved[0], z: resume.z + moved[1] } : fromSave && saved!.map !== here.id ? null : resume;
+  // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
+  installLampLighting(Q.shader >= 1);
+  // Renderer.
+  const canvas = document.getElementById('view') as HTMLCanvasElement;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' });
+  // Quality tier: sharper than the screen on 최상 (supersampled on 1x displays), never above the tier's cap.
+  const dpr = window.devicePixelRatio || 1;
+  renderer.setPixelRatio((dpr > 1 ? Math.min(dpr, Q.pixelRatio) : Q.supersample) * SCALE);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.NoToneMapping; // tone mapping + grading happen in Post
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = Q.shadow > 0;
+  renderer.info.autoReset = false; // several passes per frame; reset manually
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // The shadow map is redrawn every other frame, or at once after a jump (see frame()).
+  renderer.shadowMap.autoUpdate = false;
+  installTextureDetail(renderer);
+  installSpecularAA();
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
+  const env = new Environment(scene, renderer);
+
+  // Start the big downloads together, before the map is fetched and set up: the network and the
+  // texture decoders (workers) run while the core builds the world. Each is awaited where it is
+  // first needed.
+  const humansP = loadHumans(renderer);
+  const carModelsP = loadCarModels(renderer, env.night);
+  const texP = loadTextures(renderer);
+
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
     loadRegion(here.id),
@@ -148,8 +178,6 @@ async function boot() {
   ]);
   const tFetched = performance.now();
   const memory = wasm.memory as WebAssembly.Memory;
-  // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
-  installLampLighting(Q.shader >= 1);
   // The whole map takes seconds to set up: a stage at a time, yielding between them, so the page
   // keeps answering (one long call made browsers report it as unresponsive).
   const gb = new GameBoot(new Uint8Array(bin), 20261127, CROWD_POOL);
@@ -173,31 +201,7 @@ async function boot() {
     stepT = performance.now();
   };
 
-  // Renderer.
-  const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' });
-  // Quality tier: sharper than the screen on 최상 (supersampled on 1x displays), never above the tier's cap.
-  const dpr = window.devicePixelRatio || 1;
-  renderer.setPixelRatio((dpr > 1 ? Math.min(dpr, Q.pixelRatio) : Q.supersample) * SCALE);
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.toneMapping = THREE.NoToneMapping; // tone mapping + grading happen in Post
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = Q.shadow > 0;
-  renderer.info.autoReset = false; // several passes per frame; reset manually
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  // The shadow map is redrawn every other frame, or at once after a jump (see frame()).
-  renderer.shadowMap.autoUpdate = false;
-  installTextureDetail(renderer);
-  installSpecularAA();
-
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
-  const env = new Environment(scene, renderer);
-
-  // Start the big downloads together; each is awaited where it is first needed.
-  const humansP = loadHumans(renderer);
-  const carModelsP = loadCarModels(renderer, env.night);
-  const tex = await loadTextures(renderer);
+  const tex = await texP;
   await pause('거리');
   const world = buildWorld(game, memory, scene, env.night, tex, { uTop: env.uniforms.uTop, uHorizon: env.uniforms.uHorizon });
   await pause('역 출입구');
