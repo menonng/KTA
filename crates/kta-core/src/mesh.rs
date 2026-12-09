@@ -338,12 +338,13 @@ pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
 /// Every chunk at full detail (tests and tools; the game meshes chunks one at a time).
 pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
     let zs = zones(m);
-    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, c, false)).collect()
+    let st = crate::facade::styles(m, &zs);
+    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, &st, c, false)).collect()
 }
 
 /// Mesh one chunk. `far`: the distant form (walls and a flat roof only: no parapets, tile skirts
 /// or gables), about a quarter of the vertices.
-pub fn build_chunk(m: &MapData, zs: &[u8], plan: &ChunkPlan, far: bool) -> MeshBuf {
+pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], plan: &ChunkPlan, far: bool) -> MeshBuf {
     let mut mb_own = MeshBuf::default();
     let mb = &mut mb_own;
     let mut tri = Vec::new();
@@ -358,8 +359,8 @@ pub fn build_chunk(m: &MapData, zs: &[u8], plan: &ChunkPlan, far: bool) -> MeshB
         // Bit 3 of kind marks a street-facing shop-front wall (glass + signage).
         let kf_shop = kindflags((b.kind & 7) | 8, false, h);
         let kf_roof = kindflags(b.kind, true, h);
-        // The top three bits of the seed carry the zone to the facade shader.
-        let seed = (b.seed & 0x1fff) | ((zs[bi] as u16) << 13);
+        // The seed carries the zone (top three bits) and the facade type to the facade shader.
+        let seed = crate::facade::pack(b, zs[bi], st[bi]);
         let style = if far { roof::FLAT } else { roof_style(b) };
         if style == roof::GABLE {
             gable(mb, p, h, seed, kf_wall, kf_roof, b);
