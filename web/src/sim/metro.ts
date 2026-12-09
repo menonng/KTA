@@ -1238,11 +1238,12 @@ export class Ride {
   }
 
   /**
-   * Keep the camera in the car, or let it out through an open door onto the platform (and in
-   * through one from the platform). Inside, it slides along the walls and the ceiling rather
-   * than being pulled in to the head, so looking across the car keeps some distance along it.
-   * Room coordinates inside, world outside. Returns how far it ends up from the target (main
-   * hides the hero when the camera is in his head).
+   * Keep the camera to the car, or let it through an open door: out onto the platform from
+   * inside, in from the platform. The car's side wall on the platform side (x = side * CAR_HW) is
+   * crossed only through an open door; elsewhere the camera is pulled back to the target's side.
+   * Inside, it slides along the walls and the ceiling rather than being pulled in to the head, so
+   * looking across the car keeps some distance along it. Room coordinates inside, world outside.
+   * Returns how far it ends up from the target (main hides the hero when the camera is in his head).
    */
   cameraClamp(p: THREE.Vector3, target: THREE.Vector3) {
     if (!this.att) return Infinity;
@@ -1250,37 +1251,40 @@ export class Ride {
     const side = this.car.platSide;
     const want = c.distanceTo(t);
     const cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-    if (!(side * t.x < BODY_HW && Math.abs(t.x) < BODY_HW && Math.abs(t.z) < CAR_HL)) {
-      // From the platform (or the doorway): into the car only through an open door.
-      if (side * c.x >= BODY_HW || Math.abs(c.z) > CAR_HL + 0.3 || !this.inside && side * t.x < EDGE) return want;
-      if (this.through(t, c, BODY_HW) >= 0) {
-        c.x = cl(c.x, -CAR_HW + 0.14, CAR_HW);
-        c.z = cl(c.z, -CAR_HL + 0.18, CAR_HL - 0.18);
-        c.y = cl(c.y, 0.4, CAR_H - 0.16);
-      } else if (this.inside) {
-        // (a door shutting on a camera that looked in: pulled back to the platform's side of it)
-        const k = Math.max(0, (side * t.x - BODY_HW - 0.05) / Math.max(1e-3, side * (t.x - c.x)));
-        c.lerpVectors(t, c, Math.min(1, k));
+    const W = CAR_HW - 0.14;
+    const inCar = (q: THREE.Vector3) => side * q.x < W;
+    const tIn = inCar(t), cIn = inCar(c);
+    if (!tIn && !cIn) return want;
+    if (tIn !== cIn) {
+      const f = this.through(t, c, W);
+      if (f < 0) {
+        // not through a door: back to the target's side of the wall (its outer face from the platform)
+        const sa = side * t.x, sb = side * c.x, w = tIn ? W : BODY_HW + 0.06;
+        const g = Math.abs(sb - sa) > 1e-6 ? cl((w - sa) / (sb - sa), 0, 1) : 0;
+        c.lerpVectors(t, c, Math.max(0, g - 0.08 / Math.max(want, 0.1)));
+      } else if (!cIn) {
+        // out through the door onto the platform
+        this.fromCar(c, p);
+        return c.distanceTo(t);
       }
+    }
+    if (!inCar(c) && !tIn) {
       this.fromCar(c, p);
       return c.distanceTo(t);
     }
-    // From inside: out through the platform-side wall only at an open door.
-    if (side * c.x > CAR_HW - 0.14 && this.through(t, c, CAR_HW - 0.14) >= 0) {
-      c.y = cl(c.y, 0.4, 2.8);
-      this.fromCar(c, p);
-      return c.distanceTo(t);
-    }
+    // In the car: within its walls, floor and ceiling.
     const x0 = -CAR_HW + 0.14, x1 = CAR_HW - 0.14;
     const z0 = -CAR_HL + 0.18, z1 = CAR_HL - 0.18;
     c.x = cl(c.x, x0, x1);
     c.z = cl(c.z, z0, z1);
-    // what the wall took off the distance, given back along the car (behind the player's back)
-    const d = c.distanceTo(t);
-    if (d < want - 0.05) {
-      const dz = c.z - t.z;
-      const k = Math.sqrt(Math.max(0, want * want - (c.x - t.x) ** 2 - (c.y - t.y) ** 2));
-      c.z = cl(t.z + (dz >= 0 ? 1 : -1) * Math.max(Math.abs(dz), Math.min(k, 1.6)), z0, z1);
+    if (tIn) {
+      // what the wall took off the distance, given back along the car (behind the player's back)
+      const d = c.distanceTo(t);
+      if (d < want - 0.05) {
+        const dz = c.z - t.z;
+        const k = Math.sqrt(Math.max(0, want * want - (c.x - t.x) ** 2 - (c.y - t.y) ** 2));
+        c.z = cl(t.z + (dz >= 0 ? 1 : -1) * Math.max(Math.abs(dz), Math.min(k, 1.6)), z0, z1);
+      }
     }
     c.y = cl(c.y, 0.4, CAR_H - 0.16);
     this.fromCar(c, p);

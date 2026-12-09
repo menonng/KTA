@@ -1326,7 +1326,7 @@ async function boot() {
         ride.sit(s);
         return s;
       },
-      state: () => ({ inK: ride.inK, inside: ride.inside, phase: ride.phase, box: ride.box, name: station.boxes[ride.box]?.name, track: ride.track, line: ride.line, speed: ride.speed, off: ride.car.platOff, side: ride.car.platSide, pos: ride.pos(), run: ride.runInfo() }),
+      state: () => ({ cam: camera.position.toArray(), camQ: camera.quaternion.toArray(), inK: ride.inK, inside: ride.inside, phase: ride.phase, box: ride.box, name: station.boxes[ride.box]?.name, track: ride.track, line: ride.line, speed: ride.speed, off: ride.car.platOff, side: ride.car.platSide, pos: ride.pos(), run: ride.runInfo() }),
       /** Mid-run: on to fraction f of the run (1: its end, braking into the platform). */
       seek: (f: number) => ride.seek(f),
       /** Mid-run: a train the other way, `ahead` m in front. */
