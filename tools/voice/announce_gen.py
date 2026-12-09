@@ -28,6 +28,7 @@ ap.add_argument('--lang', default='ko,en,zh,ja')
 ap.add_argument('--only', default='')
 ap.add_argument('--force', action='store_true')
 ap.add_argument('--takes', type=int, default=4)
+ap.add_argument('--repace', action='store_true', help='only slow down clips made before pacing existed, then stop')
 args = ap.parse_args()
 
 out = os.path.join(root, '..', '..', 'web', 'public', 'audio', 'announce')
@@ -92,11 +93,53 @@ def units(lang, s):
 
 
 RATE = {'ko': 4.2, 'en': 3.6, 'zh': 4.0, 'ja': 7.0}
+# The pace of the real announcements: calm, about 4.4 syllables a second in Korean. The model
+# rushes long sentences (up to 8 a second); those are slowed down (pitch kept), never by more
+# than a quarter.
+PACE = {'ko': 4.4, 'en': 3.4, 'zh': 4.2, 'ja': 7.5}
+
+
+def tempo(lang, say, dur):
+    rate = units(lang, say) / max(0.1, dur)
+    return 1.0 if rate <= PACE[lang] * 1.04 else max(0.75, PACE[lang] / rate)
 
 
 def ffmpeg(*a):
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *a], check=True)
 
+
+def load_index():
+    try:
+        return json.load(open(idx_path, encoding='utf8'))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def save_index(clips, paced):
+    index = {'clips': dict(sorted(clips.items())), 'paced': sorted(paced), **AL.meta()}
+    json.dump(index, open(idx_path, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+
+
+if args.repace:
+    ix = load_index()
+    clips, paced = ix.get('clips', {}), set(ix.get('paced', []))
+    by = {c[0]: c for c in AL.clips()}
+    with tempfile.TemporaryDirectory() as tmp:
+        for cid, dur in list(clips.items()):
+            if cid in paced or cid not in by:
+                continue
+            lang = by[cid][1]
+            f = tempo(lang, speakable(lang, by[cid][2]), dur)
+            if f < 1:
+                src = os.path.join(out, cid + '.mp3')
+                t = os.path.join(tmp, cid + '.wav')
+                ffmpeg('-i', src, t)
+                ffmpeg('-i', t, '-af', f'atempo={f:.3f},loudnorm=I=-17:TP=-1.5', '-ar', '24000', '-ac', '1', '-b:a', '48k', src)
+                clips[cid] = round(dur / f, 3)
+                print(f'{cid}: x{f:.2f} -> {clips[cid]} s', flush=True)
+            paced.add(cid)
+    save_index(clips, paced)
+    sys.exit(0)
 
 todo = [c for c in AL.clips() if c[3] <= args.tier and c[1] in args.lang.split(',')]
 if args.only:
@@ -118,11 +161,6 @@ print(f'{len(todo)} fragments to make', flush=True)
 model = ChatterboxMultilingualTTS.from_pretrained(device='cpu')
 asr = WhisperModel('small', device='cpu', compute_type='int8', cpu_threads=threads)
 
-try:
-    index = json.load(open(idx_path, encoding='utf8'))
-except FileNotFoundError:
-    index = {}
-clipsIdx = index.get('clips', {})
 report_path = os.path.join(root, 'announce_report.tsv')
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -172,15 +210,14 @@ with tempfile.TemporaryDirectory() as tmp:
         cut = os.path.join(tmp, cid + '_cut.wav')
         ta.save(cut, torch.from_numpy(x[a:b].copy()).unsqueeze(0), sr)
         dst = os.path.join(out, cid + '.mp3')
-        ffmpeg('-i', cut, '-af', 'highpass=f=80,loudnorm=I=-17:TP=-1.5', '-ar', '24000', '-ac', '1', '-b:a', '48k', dst)
+        f = tempo(lang, say, (b - a) / sr)
+        ffmpeg('-i', cut, '-af', f'highpass=f=80,atempo={f:.3f},loudnorm=I=-17:TP=-1.5', '-ar', '24000', '-ac', '1', '-b:a', '48k', dst)
         # Re-read the index first: another run (another language) may have added to it.
-        try:
-            clipsIdx = json.load(open(idx_path, encoding='utf8')).get('clips', {})
-        except (FileNotFoundError, ValueError):
-            pass
-        clipsIdx[cid] = round((b - a) / sr, 3)
-        index = {'clips': dict(sorted(clipsIdx.items())), **AL.meta()}
-        json.dump(index, open(idx_path, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+        ix = load_index()
+        clipsIdx, paced = ix.get('clips', {}), set(ix.get('paced', []))
+        clipsIdx[cid] = round((b - a) / sr / f, 3)
+        paced.add(cid)
+        save_index(clipsIdx, paced)
         line = f'{s:.2f}\t{cid}\t{text}\t{heard}\t{time.time() - t0:.0f}s'
         open(report_path, 'a', encoding='utf8').write(line + '\n')
         print(line, flush=True)
