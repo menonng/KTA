@@ -225,6 +225,11 @@ export class Game {
     set_player_air(lift: number, air: boolean, vx: number, vz: number): void;
     set_under_enabled(on: boolean): void;
     /**
+     * Rooms below the street added by the game (black markets), replacing the last set: see
+     * Underground::set_rooms for the layout of `spaces` (10 floats each) and `walls` (6 each).
+     */
+    set_under_rooms(spaces: Float32Array | number[], walls: Float32Array | number[]): void;
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      */
     signal_head_ys(): Float32Array;
@@ -404,6 +409,7 @@ export interface InitOutput {
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_under_enabled: (a: number, b: number) => void;
+    readonly game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_signal_head_ys: (a: number) => [number, number];
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];
