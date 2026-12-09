@@ -27,6 +27,7 @@ import { Blasts } from './render/explosion';
 import { ShopPanel } from './hud/shopPanel';
 import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal';
 import { Post } from './render/post';
+import { installUltraMaterials } from './render/ultramat';
 import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails } from './render/props';
 import { Kit } from './render/kit';
@@ -158,6 +159,7 @@ async function boot() {
   renderer.shadowMap.autoUpdate = false;
   installTextureDetail(renderer);
   installSpecularAA();
+  installUltraMaterials(renderer); // 최상: soft sun shadows, hashed cut-outs under TAA
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
@@ -340,6 +342,7 @@ async function boot() {
     models.flush();
   });
   const post = new Post(renderer);
+  post.light = env.sun;
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
   await pause('차량');

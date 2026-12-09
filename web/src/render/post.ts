@@ -6,6 +6,9 @@
 import * as THREE from 'three';
 import { GpuTimer } from './gputimer';
 import { Q } from '../settings';
+import { ULTRA, JITTER, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
+import { frameNoise } from './ultramat';
+import { lampStrength, nearestLamps } from './lampgrid';
 
 export interface Grade {
   exposure: number;
@@ -144,6 +147,7 @@ uniform float uAspect;
 uniform vec2 uSunUv;
 uniform vec3 uSunCol;
 uniform float uShaft;
+uniform float uContactK;
 uniform float uExposure;
 uniform vec3 uTint;
 uniform vec3 uShadow;
@@ -247,6 +251,7 @@ float lensHeight(vec2 p) {
   return max(0.65 * lensLayer(p, 38.0, 0.0, wet, false), lensLayer(p + vec2(0.13, 0.21), 12.0, uLensPhase * 0.52, wet, true));
 }
 vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+/*ULTRA_DECL*/
 void main() {
   vec2 uv = vUv;
   float glint = 0.0;
@@ -261,12 +266,24 @@ void main() {
     glint = max(0.0, dot(slope, vec2(-0.6, 0.8))) * h * wet * 0.12;
   }
   float ao = mix(1.0, texture2D(tAO, uv).r, uAO);
+#ifdef CONTACT
+  ao *= mix(1.0, texture2D(tAO, uv).g, uContactK);
+#endif
 #if USE_FXAA
   vec3 c = fxaa(uv) * ao;
 #else
   vec3 c = fetchS(uv) * ao;
 #endif
   float dz = texture2D(tDepth, uv).x;
+#ifdef VOL_STEPS
+  vec3 volC;
+  {
+    vec3 vw = worldAt(uv, min(dz, 0.99999));
+    vec3 vr = vw - uCamPos;
+    float vl = length(vr);
+    volC = volLight(vr / max(vl, 1e-3), dz < 0.99999 ? vl : 1e4);
+  }
+#endif
   if (dz < 0.99999) {
     vec3 wp = worldAt(uv, dz);
     vec3 rd = wp - uCamPos;
@@ -290,6 +307,19 @@ void main() {
         float sceneDist = length(sp - uCamPos);
         float rayDist = length(p - uCamPos);
         if (sceneDist < rayDist - 0.05 && rayDist - sceneDist < t * 0.35 + 0.6) {
+#ifdef SSR_REFINE
+          // Binary search between the last two steps: the reflection lands on the hit itself,
+          // not up to a step short of it (no stair-stepping on reflected kerbs and poles).
+          float ta = t / SSR_GROW, tb = t;
+          for (int r = 0; r < 5; r++) {
+            float tm = 0.5 * (ta + tb);
+            vec3 pm = wp + R * tm;
+            vec4 cm = uProjC * (uView * vec4(pm, 1.0));
+            vec2 muv = cm.xy / cm.w * 0.5 + 0.5;
+            float sd = length(worldAt(muv, texture2D(tDepth, muv).x) - uCamPos);
+            if (sd < length(pm - uCamPos) - 0.05) { tb = tm; suv = muv; } else ta = tm;
+          }
+#endif
           // Rough wet asphalt: blur the hit and fade it with distance travelled.
           vec2 bl = vec2(0.004, 0.012) * (0.5 + t * 0.06);
           suv += ripP(wp.xz) * uWet * 0.012;
@@ -315,6 +345,10 @@ void main() {
     vec3 air = skyAt(dir, 4.5) * 0.85 * uFogScale + uAirGlow * mix(0.55, 1.0, exp(-max(wp.y, 0.0) * 0.03));
     c = mix(c, air, clamp(fogA, 0.0, 0.82));
   }
+#ifdef VOL_STEPS
+  // In front of the haze: the lit air between the camera and the scene.
+  c += volC;
+#endif
   c += texture2D(tBloom, uv).rgb * uBloom;
 #ifdef SHAFTS
   // Light shafts: sky seen along the way to the sun brightens the air in front of the scene.
@@ -419,6 +453,24 @@ export class Post {
   private sunW = new THREE.Vector3();
   atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number; glow: THREE.Color } = { lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1, glow: new THREE.Color(0, 0, 0) };
   bytes = 0;
+  /** The sun light (shadow map, matrix, colour) for the volumetric light and contact shadows (최상). */
+  light: THREE.DirectionalLight | null = null;
+  // 최상: TAA targets and state.
+  private taaMat: THREE.ShaderMaterial | null = null;
+  private filmMat: THREE.ShaderMaterial | null = null;
+  private ldr: THREE.WebGLRenderTarget | null = null;
+  private hist: THREE.WebGLRenderTarget[] = [];
+  private histIdx = 0;
+  private histValid = false;
+  private frameNo = 0;
+  private prevVP = new THREE.Matrix4();
+  private prevCam = new THREE.Vector3();
+  private projSave = new THREE.Matrix4();
+  private projInvSave = new THREE.Matrix4();
+  private tmpV = new THREE.Vector3();
+  private warmed = false;
+  private volLamps = new Float32Array(VOL_LAMPS * 4);
+  private volLampsAt = new THREE.Vector3(Infinity, 0, 0);
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.gpu = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
@@ -438,7 +490,7 @@ export class Post {
     });
     this.compMat = new THREE.ShaderMaterial({
       vertexShader: vs,
-      fragmentShader: compFs,
+      fragmentShader: compFs.replace('/*ULTRA_DECL*/', ULTRA.vol ? volGlsl : ''),
       uniforms: {
         tScene: { value: null },
         tBloom: { value: null },
@@ -456,7 +508,15 @@ export class Post {
         uKey: { value: 0.085 },
         uTexel: { value: new THREE.Vector2() },
       },
-      defines: { SSR_STEPS: Q.ssrSteps, SSR_GROW: Q.ssrSteps > 24 ? '1.15' : '1.28', USE_FXAA: Q.fxaa ? 1 : 0, ...(Q.shafts ? { SHAFTS: 1 } : {}) },
+      defines: {
+        SSR_STEPS: Q.ssrSteps,
+        SSR_GROW: Q.ssrSteps > 24 ? '1.15' : '1.28',
+        USE_FXAA: Q.fxaa && !ULTRA.taa ? 1 : 0,
+        ...(Q.shafts ? { SHAFTS: 1 } : {}),
+        ...(Q.ssrSteps > 24 ? { SSR_REFINE: 1 } : {}),
+        ...(ULTRA.contact ? { CONTACT: 1 } : {}),
+        ...(ULTRA.vol ? { VOL_STEPS: ULTRA.vol, ...(renderer.shadowMap.type === THREE.BasicShadowMap ? {} : { VOL_SHADOW_CMP: 1 }) } : {}),
+      },
       depthTest: false,
       depthWrite: false,
     });
@@ -472,18 +532,40 @@ export class Post {
     }
     this.aoMat = new THREE.ShaderMaterial({
       vertexShader: vs,
-      fragmentShader: aoFs,
-      uniforms: { tDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uProjInv: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uKernel: { value: kernel }, uRadius: { value: 0.75 } },
+      fragmentShader: ULTRA.gtao ? gtaoFs : aoFs,
+      uniforms: {
+        tDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uProjInv: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uKernel: { value: kernel }, uRadius: { value: ULTRA.gtao ? 1.0 : 0.75 },
+        uFrame: { value: 0 }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uContact: { value: 0 },
+      },
       depthTest: false,
       depthWrite: false,
     });
     this.aoBlurMat = new THREE.ShaderMaterial({
       vertexShader: vs,
-      fragmentShader: aoBlurFs,
-      uniforms: { tAO: { value: null }, uTexel: { value: new THREE.Vector2() } },
+      fragmentShader: ULTRA.gtao ? aoBlurDepthFs : aoBlurFs,
+      uniforms: { tAO: { value: null }, uTexel: { value: new THREE.Vector2() }, tDepth: { value: null }, uZ: { value: new THREE.Vector2(1, 1) } },
       depthTest: false,
       depthWrite: false,
     });
+    if (ULTRA.taa) {
+      this.taaMat = new THREE.ShaderMaterial({
+        vertexShader: vs,
+        fragmentShader: taaFs,
+        uniforms: {
+          tCur: { value: null }, tHist: { value: null }, tDepth: { value: null }, uProjInvJ: { value: new THREE.Matrix4() }, uViewInv: { value: new THREE.Matrix4() },
+          uPrevVP: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uHistSize: { value: new THREE.Vector2() }, uReset: { value: 1 },
+        },
+        depthTest: false,
+        depthWrite: false,
+      });
+      this.filmMat = new THREE.ShaderMaterial({
+        vertexShader: vs,
+        fragmentShader: filmFs,
+        uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: ULTRA.film ? 0.6 : 0 }, uGrain: { value: ULTRA.film ? 0.012 : 0 }, uFringe: { value: ULTRA.film ? 0.006 : 0 }, uFrame: { value: 0 } },
+        depthTest: false,
+        depthWrite: false,
+      });
+    }
     const cu = this.compMat.uniforms;
     cu.tAO = { value: null };
     cu.uAO = { value: 0.75 };
@@ -504,6 +586,15 @@ export class Post {
     cu.uSunUv = { value: new THREE.Vector2(0.5, 0.5) };
     cu.uSunCol = { value: new THREE.Color(1, 1, 1) };
     cu.uShaft = { value: 0 };
+    cu.uContactK = { value: 0 };
+    cu.uSunM = { value: new THREE.Matrix4() };
+    cu.uVolSun = { value: new THREE.Color(0, 0, 0) };
+    cu.uVolDir = { value: new THREE.Vector3(0, 1, 0) };
+    cu.uVolDensity = { value: 0 };
+    cu.uVolNight = { value: 0 };
+    cu.uVolFrame = { value: 0 };
+    cu.uVolLamps = { value: this.volLamps };
+    cu.tSunDepth = { value: null };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.compMat);
     this.quad.frustumCulled = false;
     this.qscene.add(this.quad);
@@ -556,18 +647,30 @@ export class Post {
     // passes below read it): one shading sample per pixel but several coverage samples, so the
     // edges of poles, wires, mullions, railings and distant kerbs stop crawling as the camera
     // moves, without the blur of a post filter.
-    const samples = Math.min(Q.msaa, this.renderer.capabilities.maxSamples);
+    // TAA (최상) resolves edges over frames instead: no multisampled scene buffer then.
+    const samples = ULTRA.taa ? 0 : Math.min(Q.msaa, this.renderer.capabilities.maxSamples);
     this.scene = mk(w, h, true, samples);
     this.scene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.ao?.dispose();
     this.aoBlur?.dispose();
     const aoDiv = !Q.ao ? 16 : Q.aoFull ? 1 : 2;
-    const aoT = () => new THREE.WebGLRenderTarget(Math.ceil(w / aoDiv), Math.ceil(h / aoDiv), { type: THREE.UnsignedByteType, format: THREE.RedFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const aoT = () => new THREE.WebGLRenderTarget(Math.ceil(w / aoDiv), Math.ceil(h / aoDiv), { type: THREE.UnsignedByteType, format: ULTRA.contact ? THREE.RGFormat : THREE.RedFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.ao = aoT();
     this.aoBlur = aoT();
     this.down = [4, 8, 16].map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
     this.up = [4, 8].map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
-    this.bytes = w * h * (bpp + 4) * (1 + samples) + [...this.down, ...this.up].reduce((s, t) => s + t.width * t.height * bpp, 0) + this.ao.width * this.ao.height * 2;
+    this.ldr?.dispose();
+    this.hist.forEach((t) => t.dispose());
+    this.ldr = null;
+    this.hist = [];
+    if (ULTRA.taa) {
+      // Graded image and two history buffers, half float (8-bit would band once averaged).
+      const hdr = () => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.ldr = hdr();
+      this.hist = [hdr(), hdr()];
+      this.histValid = false;
+    }
+    this.bytes = w * h * (bpp + 4) * (1 + samples) + [...this.down, ...this.up].reduce((s, t) => s + t.width * t.height * bpp, 0) + this.ao.width * this.ao.height * (ULTRA.contact ? 4 : 2) + (ULTRA.taa ? w * h * 8 * 3 : 0);
     this.compMat.uniforms.uTexel.value.set(1 / w, 1 / h);
   }
 
@@ -594,7 +697,32 @@ export class Post {
     this.renderer.setRenderTarget(this.scene);
     const p = this.renderer.compileAsync(scene, camera, target ?? null);
     this.renderer.setRenderTarget(null);
-    return p;
+    return this.warmed || !(ULTRA.taa || ULTRA.gtao) ? p : Promise.all([p, this.warmUltra()]);
+  }
+
+  /**
+   * 최상: start the top tier's own post programs with the scene's, so they compile on the
+   * driver's threads during loading rather than on the first frame. Each is compiled for the
+   * target it draws into (the output colour space is part of the program).
+   */
+  private warmUltra(): Promise<unknown> {
+    this.warmed = true;
+    const r = this.renderer;
+    const jobs: Promise<unknown>[] = [];
+    const one = (mat: THREE.ShaderMaterial | null, target: THREE.WebGLRenderTarget | null) => {
+      if (!mat) return;
+      const m = new THREE.Mesh(this.quad.geometry, mat);
+      m.frustumCulled = false;
+      r.setRenderTarget(target);
+      jobs.push(r.compileAsync(m, this.cam, this.qscene));
+    };
+    one(this.aoMat, this.ao);
+    one(this.aoBlurMat, this.aoBlur);
+    one(this.compMat, this.ldr);
+    one(this.taaMat, this.hist[0] ?? null);
+    one(this.filmMat, null);
+    r.setRenderTarget(null);
+    return Promise.all(jobs);
   }
 
   /** GPU pass timings (F3 overlay). */
@@ -604,19 +732,42 @@ export class Post {
     const r = this.renderer;
     const T = this.gpu;
     T.poll();
+    const cam = camera as THREE.PerspectiveCamera;
+    // 최상: sub-pixel jitter of the projection for this frame (undone at the end of the frame);
+    // every pass below reconstructs positions with the jittered matrices, matching the depth.
+    const taa = this.taaMat !== null && cam.isPerspectiveCamera;
+    this.frameNo = (this.frameNo + 1) % 1024;
+    frameNoise.x = this.frameNo % 64;
+    if (taa) {
+      this.projSave.copy(cam.projectionMatrix);
+      this.projInvSave.copy(cam.projectionMatrixInverse);
+      const j = JITTER[this.frameNo % JITTER.length];
+      cam.projectionMatrix.elements[8] += (j[0] * 2) / this.scene.width;
+      cam.projectionMatrix.elements[9] += (j[1] * 2) / this.scene.height;
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    }
     T.begin('scene');
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
     T.end();
     T.begin('ao');
     // Ambient occlusion (half res; full res on the top tier) + blur. Skipped on the retro tiers.
-    const cam = camera as THREE.PerspectiveCamera;
+    const sun = this.light;
+    const sunK = sun && sun.castShadow ? Math.min(1, sun.intensity / 2) : 0;
     if (Q.ao) {
       const au = this.aoMat.uniforms;
       au.tDepth.value = this.scene.depthTexture;
       au.uProj.value.copy(cam.projectionMatrix);
       au.uProjInv.value.copy(cam.projectionMatrixInverse);
       au.uTexel.value.set(1 / this.scene.width, 1 / this.scene.height);
+      if (ULTRA.gtao) {
+        au.uFrame.value = this.frameNo;
+        au.uContact.value = ULTRA.contact && sunK > 0.02 ? 1 : 0;
+        if (sun) au.uSunV.value.subVectors(sun.position, sun.target.position).normalize().transformDirection(cam.matrixWorldInverse);
+        const bu = this.aoBlurMat.uniforms;
+        bu.tDepth.value = this.scene.depthTexture;
+        bu.uZ.value.set(-cam.projectionMatrix.elements[14], -cam.projectionMatrix.elements[10]);
+      }
       this.pass(this.aoMat, this.ao);
       this.aoBlurMat.uniforms.tAO.value = this.ao.texture;
       this.aoBlurMat.uniforms.uTexel.value.set(1 / this.ao.width, 1 / this.ao.height);
@@ -700,7 +851,56 @@ export class Post {
       u.uShaft.value = front > 0.1 ? this.sun.strength * Math.min(1, Math.max(0, 1.8 - off)) : 0;
       u.uSunCol.value.copy(this.sun.color);
     }
-    this.pass(this.compMat, null);
+    u.uContactK.value = ULTRA.contact ? 0.6 * sunK : 0;
+    if (ULTRA.vol) {
+      const map = sun?.shadow.map?.depthTexture ?? null;
+      u.tSunDepth.value = map;
+      u.uSunM.value.copy(sun ? sun.shadow.matrix : u.uSunM.value);
+      if (sun) u.uVolDir.value.subVectors(sun.position, sun.target.position).normalize();
+      (u.uVolSun.value as THREE.Color).copy(sun?.color ?? (u.uVolSun.value as THREE.Color)).multiplyScalar(map ? sunK * 2 : 0);
+      // Thicker air in haze and rain, as the aerial fog; nothing underground (density 0 there).
+      u.uVolDensity.value = this.atmo.density * 1.5;
+      u.uVolNight.value = lampStrength();
+      const cp = u.uCamPos.value as THREE.Vector3;
+      if (u.uVolNight.value > 0.01 && cp.distanceToSquared(this.volLampsAt) > 16) {
+        nearestLamps(cp.x, cp.z, VOL_LAMPS, 160, this.volLamps);
+        this.volLampsAt.copy(cp);
+      }
+      u.uVolFrame.value = this.frameNo;
+    }
+    this.pass(this.compMat, taa ? this.ldr : null);
     T.end();
+    if (taa) {
+      T.begin('taa');
+      // Temporal resolve into the other history buffer, then sharpen and grain to the screen.
+      const camPos = this.tmpV.setFromMatrixPosition(cam.matrixWorld);
+      const jump = camPos.distanceTo(this.prevCam) > 6;
+      const tu = this.taaMat!.uniforms;
+      const src = this.hist[this.histIdx];
+      const dst = this.hist[1 - this.histIdx];
+      tu.tCur.value = this.ldr!.texture;
+      tu.tHist.value = src.texture;
+      tu.tDepth.value = this.scene.depthTexture;
+      tu.uProjInvJ.value.copy(cam.projectionMatrixInverse);
+      tu.uViewInv.value.copy(cam.matrixWorld);
+      tu.uPrevVP.value.copy(this.prevVP);
+      tu.uTexel.value.set(1 / this.ldr!.width, 1 / this.ldr!.height);
+      tu.uHistSize.value.set(src.width, src.height);
+      tu.uReset.value = this.histValid && !jump ? 0 : 1;
+      this.pass(this.taaMat!, dst);
+      this.histIdx = 1 - this.histIdx;
+      this.histValid = true;
+      const fu = this.filmMat!.uniforms;
+      fu.tSrc.value = dst.texture;
+      fu.uTexel.value.set(1 / dst.width, 1 / dst.height);
+      fu.uFrame.value = this.frameNo;
+      this.pass(this.filmMat!, null);
+      // Undo the jitter; remember this frame's unjittered view-projection for the next reprojection.
+      cam.projectionMatrix.copy(this.projSave);
+      cam.projectionMatrixInverse.copy(this.projInvSave);
+      this.prevVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      this.prevCam.copy(camPos);
+      T.end();
+    }
   }
 }
