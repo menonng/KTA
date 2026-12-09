@@ -2081,7 +2081,7 @@ async function boot() {
 
     if (now - lastHud > 100) {
       lastHud = now;
-      hud.update(hours, dayIndex, play.money, sx, sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff);
+      hud.update(hours, dayIndex, play.money, riding ? wpx : sx, riding ? wpz : sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff);
       hud.setReticle(aimK > 0.5 && wspec.ranged);
       hud.setWeapon(play.driving || play.state !== 'play' ? '' : play.arsenal.label(play.charges.length) + (play.lootable() ? ' · E 총 빼앗기' : ''));
       if (menuOpen) hud.setMenu(menuHtml());
