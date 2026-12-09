@@ -603,6 +603,9 @@ export class BlackMarket {
   }
 
   /** Set the doors up (from findSites) and hand the real basements to the core. */
+  /** How long finding the doors and setting up took (ms), for `__kta.bm`. */
+  setupMs = 0;
+
   setup(list: { dong: string; sites: MarketSite[] }[]) {
     this.dongs = list.map((d) => ({ ...d, real: 0, meshes: d.sites.map(() => null) }));
     this.mats = doorMaterials();

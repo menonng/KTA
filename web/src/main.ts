@@ -1890,7 +1890,11 @@ async function boot() {
     delivery.update(dt, px, pz, py);
     // The black markets' doors are found once the stations are open (their basements must miss
     // the stations' spaces, and the station build reads the core's spaces before that).
-    if (stationReady && !bm.ready) bm.setup(findSites(game, mmData.buildings, traffic.lanes, entrances));
+    if (stationReady && !bm.ready) {
+      const t0 = performance.now();
+      bm.setup(findSites(game, mmData.buildings, traffic.lanes, entrances));
+      bm.setupMs = performance.now() - t0;
+    }
     bm.update(dt, px, py, pz, now, game.underground(), 1 - env.night.value, camera);
     guard.pp = { x: px, y: py, z: pz };
     guard.update(dt, aiming, camera, window.innerWidth, window.innerHeight);
