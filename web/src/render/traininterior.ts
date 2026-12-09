@@ -554,8 +554,8 @@ export class TrainCar {
     // cove; framed posters flat on the door pockets and the end walls; cards hanging across the
     // car from the ceiling's centre line
     {
-      const adM = new THREE.MeshStandardMaterial({ map: adAtlas(), roughness: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-      const mapM = new THREE.MeshStandardMaterial({ roughness: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+      const adM = new THREE.MeshStandardMaterial({ map: adAtlas(), roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+      const mapM = new THREE.MeshStandardMaterial({ roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
       this.mapMats.push(mapM);
       const AP: Parts = new Map();
       type UV = [number, number, number, number];

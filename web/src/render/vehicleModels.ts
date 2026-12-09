@@ -294,7 +294,20 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
       bus.near.push(...busSigns());
       // The model is an outer shell only: an interior, so the windows do not show the street
       // through the bus (render/businterior.ts).
+      // Drawn with the route-sign decal's program (same material kind, alpha test, shader patch
+      // and key), so the bus adds no shader program: its geometry carries aRoute = 0 and v
+      // stretched so the patch's row remap gives back its own atlas coordinates.
       const inside = busInteriorParts();
+      const rows = BUS_ROUTES.length;
+      for (const g of [inside.near, inside.far]) {
+        const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+        for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - rows * (1 - uv.getY(i)));
+        g.setAttribute('aRoute', new THREE.Float32BufferAttribute(new Float32Array(uv.count), 1));
+      }
+      if (!inside.mat.userData.route) {
+        inside.mat.userData.route = true;
+        remapRoute(inside.mat);
+      }
       bus.near.push({ geo: inside.near, mat: inside.mat, tint: false, shadow: false });
       bus.far.push({ geo: inside.far, mat: inside.mat, tint: false, shadow: false });
     }
@@ -355,17 +368,20 @@ function serviceBar(): CarPart {
  * destination signs behind the windscreen, the first side window and the rear window, the
  * route-type letter disk on both flanks and the low-floor badge by the front door.
  */
+/** Atlas row by bus route (aRoute): the sign materials' shader patch. */
+function remapRoute(m: THREE.Material) {
+  const rows = BUS_ROUTES.length.toFixed(1);
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aRoute;')
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.y = 1.0 - (aRoute + 1.0 - vMapUv.y) / ${rows};`);
+  };
+  m.customProgramCacheKey = () => `kta-bussign-${m.type}`;
+}
+
 function busSigns(): CarPart[] {
   const tex = busSignAtlas();
-  const rows = BUS_ROUTES.length.toFixed(1);
-  const remap = (m: THREE.Material) => {
-    m.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aRoute;')
-        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.y = 1.0 - (aRoute + 1.0 - vMapUv.y) / ${rows};`);
-    };
-    m.customProgramCacheKey = () => `kta-bussign-${m.type}`;
-  };
+  const remap = remapRoute;
   const hw = 1.34 * BUS_WX;
   const plane = (w: number, h: number, cell: readonly [number, number], at: [number, number, number], yaw: number) => {
     const g = new THREE.PlaneGeometry(w, h);

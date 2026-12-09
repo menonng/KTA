@@ -426,6 +426,7 @@ function interiorGeometry(near: boolean): THREE.BufferGeometry {
       const a0 = (i / 10) * Math.PI * 2, a1 = ((i + 1) / 10) * Math.PI * 2;
       const p = (a: number, rr: number) => [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.6, cz + Math.sin(a) * rr * 0.8];
       G.quad(p(a0, r), p(a1, r), p(a1, r - 0.035), p(a0, r - 0.035), 'dash');
+      G.quad(p(a1, r), p(a0, r), p(a0, r - 0.035), p(a1, r - 0.035), 'dash');
     }
     G.box(cx, cy - 0.12, cz + 0.08, 0.06, 0.3, 0.06, 'dash');
     // partition: frame and a lower panel; glass over it is left out (the dark frame reads)
@@ -458,6 +459,7 @@ let MAT: THREE.MeshStandardMaterial | null = null;
  * the bus's lods). One atlas material for both.
  */
 export function busInteriorParts(): { near: THREE.BufferGeometry; far: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial } {
-  MAT ??= new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.7, metalness: 0.05, side: THREE.DoubleSide });
+  // (front faces only, alpha test on an opaque atlas: the same program as the route-sign decals)
+  MAT ??= new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.7, metalness: 0.05, alphaTest: 0.5 });
   return { near: interiorGeometry(true), far: interiorGeometry(false), mat: MAT };
 }
