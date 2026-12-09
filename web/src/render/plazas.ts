@@ -20,6 +20,9 @@ import * as THREE from 'three';
 import { bmMaterial, type BmTexId } from './bmtex';
 import { inPoly, obb } from './grounds';
 import type { ModelInst } from './models';
+import { canvasTexture } from './bmtex';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { paintStyle, ST } from './streetstyle';
 
 type Pt = [number, number];
 
@@ -46,6 +49,16 @@ const GWH_BEDS: Pt[][] = [
 const GWH_LAWN: Pt[] = [[4515.3, -1932.6], [4513.2, -1880.5], [4528.7, -1879.8], [4531.6, -1931.7]];
 /** The floor fountain before the 이순신 statue (OSM 259850108, 명량분수 / 12.23 분수). */
 const GWH_FOUNTAIN: Pt[] = [[4533.0, -1527.6], [4548.3, -1527.3], [4542.6, -1473.1], [4538.0, -1473.3]];
+/**
+ * 광화문광장's open paving (style 6 in render/streetstyle.ts): OSM's 광화문광장 way 759569676 on
+ * the east (the 세종대로 side), carried west to the garden beds' line (x 4490, ESTIMATE: the plaza
+ * is 60 m wide since 2022 and the old west carriageway is paved over).
+ */
+export const GWH_PLAZA: Pt[] = [
+  [4540.7, -1451.5], [4543.6, -1456.0], [4551.2, -1531.0], [4551.8, -1563.7], [4551.5, -1574.2], [4550.2, -1629.8],
+  [4546.8, -1730.2], [4538.6, -1759.2], [4536.6, -1780.0], [4536.8, -1861.9], [4537.0, -1932.1], [4523.9, -1944.8],
+  [4490.0, -1944.8], [4489.0, -1452.0],
+];
 /** 역사물길: 212 m from the 삼군부 site (north-west) south to the 한글분수 (ESTIMATE of its line). */
 const GWH_CHANNEL: [Pt, Pt] = [[4492.0, -1900], [4492.0, -1688]];
 
@@ -121,6 +134,63 @@ function stoneMat(tex: BmTexId, tile: number, rgb: [number, number, number], off
   return m;
 }
 
+/**
+ * The silver pipe fence along 광화문광장's road edge (street photographs): stainless posts 2 m
+ * apart, two rails, 0.9 m high, 0.4 m in from the kerb, open at the crossings.
+ */
+function pipeFence(group: THREE.Group, obstacles: number[], crossings: ArrayLike<number>) {
+  const edge = GWH_PLAZA.slice(0, 12);
+  const ends: Pt[] = [];
+  for (let i = 0; i + 4 < crossings.length; i += 5) {
+    const [x, z, yaw, w] = [crossings[i], crossings[i + 1], crossings[i + 2], crossings[i + 3]];
+    const ax = Math.cos(yaw), az = -Math.sin(yaw);
+    ends.push([x + (ax * w) / 2, z + (az * w) / 2], [x - (ax * w) / 2, z - (az * w) / 2]);
+  }
+  const open = (x: number, z: number) => ends.some(([ex, ez]) => Math.hypot(x - ex, z - ez) < 4.2);
+  // Points every 2 m along the edge, 0.4 m inside (west of) it.
+  const pts: (Pt | null)[] = [];
+  for (let i = 0; i + 1 < edge.length; i++) {
+    const [ax, az] = edge[i], [bx, bz] = edge[i + 1];
+    const len = Math.hypot(bx - ax, bz - az);
+    for (let t = 0; t < len; t += 2) {
+      // (the edge runs roughly north-south; the plaza is to its west)
+      const x = ax + ((bx - ax) * t) / len - 0.4, z = az + ((bz - az) * t) / len;
+      pts.push(open(x, z) ? null : [x, z]);
+    }
+  }
+  const post = new THREE.CylinderGeometry(0.03, 0.03, 0.9, 8).translate(0, 0.45, 0);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (!p) continue;
+    parts.push(post.clone().translate(p[0], 0.15, p[1]));
+    const q = pts[i + 1];
+    if (!q) continue;
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const yaw = Math.atan2(q[0] - p[0], q[1] - p[1]);
+    for (const y of [0.45, 0.88]) {
+      const r = new THREE.CylinderGeometry(0.024, 0.024, len, 8).rotateX(Math.PI / 2).rotateY(yaw);
+      parts.push(r.translate((p[0] + q[0]) / 2, 0.15 + y, (p[1] + q[1]) / 2));
+    }
+    obstacles.push((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, yaw, 0.06, len / 2, 1.0);
+  }
+  if (!parts.length) return;
+  const brushed = canvasTexture(16, 128, (g) => {
+    for (let y = 0; y < 128; y++) {
+      const v = 185 + Math.floor(Math.random() * 50);
+      g.fillStyle = `rgb(${v},${v},${v + 4})`;
+      g.fillRect(0, y, 16, 1);
+    }
+  });
+  brushed.wrapS = brushed.wrapT = THREE.RepeatWrapping;
+  const m = new THREE.MeshStandardMaterial({ color: 0xd2d6da, metalness: 0.9, roughness: 0.28, map: brushed });
+  const mesh = new THREE.Mesh(mergeGeometries(parts), m);
+  for (const g of parts) g.dispose();
+  mesh.castShadow = true;
+  mesh.name = 'gwh-fence';
+  group.add(mesh);
+}
+
 export interface Plazas {
   trees: ModelInst[];
   /** Collision boxes: x, z, yaw, half x, half z, height each (Game.add_obstacles). */
@@ -131,9 +201,10 @@ export interface Plazas {
  * Lay the plazas of `region` into `group`. `free(x, z, r)`: is a circle clear of the map's walls
  * and obstacles (trees are only planted there).
  */
-export function buildPlazas(region: string, group: THREE.Group, free: (x: number, z: number, r: number) => boolean): Plazas {
+export function buildPlazas(region: string, group: THREE.Group, free: (x: number, z: number, r: number) => boolean, crossings: ArrayLike<number> = []): Plazas {
   const out: Plazas = { trees: [], obstacles: [] };
   if (region !== 'seoul') return out;
+  paintStyle(GWH_PLAZA, ST.GWANGHWAMUN);
   const turf = stoneMat('sparse_grass', 5, TURF, -3);
   // Matte: full sky reflection paints the dark zenith into lawns seen from above.
   turf.envMapIntensity = 0.25;
@@ -202,7 +273,8 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
           const x = o.cx + o.ux * u - o.uz * v, z = o.cz + o.uz * u + o.ux * v;
           if (!inPoly(x, z, bp)) continue;
           const h = hash(x, z, 7);
-          tree(h < 0.5 ? TREE.zelkova : h < 0.8 ? TREE.pine : TREE.maple, x, z, 0.45, 0.9 + 0.25 * hash(x, z, 8));
+          // Mostly pines in clumps, with ginkgoes (the west edge in the street photographs).
+          tree(h < 0.55 ? TREE.pine : h < 0.8 ? TREE.ginkgo : TREE.zelkova, x, z, 0.45, 0.9 + 0.25 * hash(x, z, 8));
         }
       }
     }
@@ -228,6 +300,7 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
     water.position.set((x0 + x1) / 2, 0.1, (z0 + z1) / 2);
     water.rotation.y = yaw;
     group.add(water);
+    pipeFence(group, out.obstacles, crossings);
   }
   return out;
 }

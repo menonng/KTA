@@ -109,6 +109,8 @@ pub mod stop {
     pub const MEDIAN: u8 = 3;
     /// Median platform with a 스마트쉘터 (홍대입구, 2021-08-27).
     pub const MEDIAN_SMART: u8 = 4;
+    /// A median platform left without its stop (kta_core::streets::settle): a bare refuge island.
+    pub const ISLAND: u8 = 5;
 }
 
 /// A subway station on one line: position and track axis.

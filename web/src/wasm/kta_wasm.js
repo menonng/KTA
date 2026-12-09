@@ -728,6 +728,26 @@ export class Game {
         return v1;
     }
     /**
+     * Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
+     * @returns {Float32Array}
+     */
+    street_style_box() {
+        const ret = wasm.game_street_style_box(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Avenue styles (kta_core::streets::style), one byte per cell, row by row (z rows).
+     * @returns {Uint8Array}
+     */
+    street_styles() {
+        const ret = wasm.game_street_styles(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
      * Contact shadows (spill false) or night light spill (spill true) of one streaming cell:
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] (valid until the next call).
      * @param {number} cx
@@ -949,6 +969,11 @@ function getArrayI32FromWasm0(ptr, len) {
 function getArrayU32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
 }
 
 let cachedFloat32ArrayMemory0 = null;

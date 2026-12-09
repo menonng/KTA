@@ -4,6 +4,7 @@
 
 import { Q } from '../settings';
 import { SURFACE } from './surface';
+import { STREET, STREET_LIB, setStreetStyles } from './streetstyle';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { TextureSet } from './textures';
@@ -815,7 +816,10 @@ bool rMid = rDist < 90.0 * (0.4 + 0.3 * float(KTA_Q));
 float rA = vRoad.x;
 float rX = vRoad.y;
 float rZ = vRoad.z;
-// kind + 16 one-way + 32 Hongdae Red Road edges (어울마당로) + 64 plain bus lane (종로).
+// kind + 16 one-way + 32 Hongdae Red Road edges (어울마당로) + 64 plain bus lane (종로) + 128 a
+// median bus lane the street does not have, drawn as a general lane (kta_core::streets).
+float rGen = step(127.5, rZ);
+rZ -= 128.0 * rGen;
 float rPlain = step(63.5, rZ);
 rZ -= 64.0 * rPlain;
 float rRed = step(31.5, rZ);
@@ -831,6 +835,7 @@ float rDt = kDowntown(vGP.xz);
 // out dashes that are still resolved)
 vec2 rpW = vec2(length(vec2(dFdx(rA), dFdy(rA))), length(vec2(dFdx(rX), dFdy(rX))));
 float rpF = max(rpW.x, rpW.y);
+vec2 rgW = fwidth(vGP.xz); // world footprint (patterns laid in world metres, 광화문광장)
 float gl = 0.0;
 vec2 guv = vec2(rA, rX) / 4.0;
 if (rK > 5.5 && rK < 6.5) { gl = 2.0; guv = vec2(rA, rX) / 2.0; }
@@ -868,8 +873,12 @@ if (rK > 8.5 && rK < 9.5) {
   vec2 edir = ed.x < ed.y ? vec2(sign(bf.x), 0.0) : vec2(0.0, sign(bf.y));
   gNt = normalize(vec3(edir * (1.0 - smoothstep(0.0, 0.045, e)) * 0.7 * (1.0 - smoothstep(0.02, 0.07, max(bw.x, bw.y))), 1.0));
   if (rDt > 0.0) {
-    // Downtown: granite slabs, the long side along the kerb.
-    rc = mix(rc, kSlab(rp, rpW), rDt);
+    // Downtown: granite slabs, the long side along the kerb, or the avenue's own pavement
+    // (render/streetstyle.ts), and the yellow guide line along the kerb.
+    int rSt = kStreet(vGP.xz);
+    vec3 pv = rSt == 6 ? kPave(vGP.xz, rgW, 6, -1.0, 0.0) : rSt > 0 ? kPave(rp, rpW, rSt, rX, rHw) : kSlab(rp, rpW);
+    if (rHw > 2.5) pv = kTactile(pv, rp, rpW, rX);
+    rc = mix(rc, pv, rDt);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), rDt));
   }
   if (rX < 0.2) {
@@ -923,7 +932,7 @@ if (rK > 8.5 && rK < 9.5) {
     // asphalt between the blue lines (kta_core::mesh::PLAIN_BUS_STREETS).
     float l = dot(rc, vec3(0.333));
     float tr = exp(-pow((fract((rX + rHw) / 3.5) - 0.3) / 0.08, 2.0)) + exp(-pow((fract((rX + rHw) / 3.5) - 0.75) / 0.08, 2.0));
-    if (rPlain < 0.5) rc = mix(vec3(0.42, 0.16, 0.13) * (0.75 + 0.6 * l), rc, 0.18 + 0.25 * tr);
+    if (rPlain < 0.5 && rGen < 0.5) rc = mix(vec3(0.42, 0.16, 0.13) * (0.75 + 0.6 * l), rc, 0.18 + 0.25 * tr);
   }
   // Wheel paths (polished, slightly lighter) and an oily band between them, per 3.25 m lane.
   float lanePos = fract((rOne < 0.5 ? abs(rX) : rX + rHw) / 3.25);
@@ -955,8 +964,11 @@ if (rK > 8.5 && rK < 9.5) {
   gNt = texture(tGroundN, vec3(guv, gl)).xyz * 2.0 - 1.0;
   rc *= (0.86 + 0.2 * kN(rp * 0.07 + 2.0)) * (0.93 + 0.12 * kN(rp * 0.6 + 8.0));
   if (rDt > 0.0) {
-    // Downtown footways and pedestrian streets: granite slabs, not brick pavers.
-    rc = mix(rc, kSlab(rp, rpW), rDt);
+    // Downtown footways and pedestrian streets: granite slabs (or the avenue's pavement), not
+    // brick pavers.
+    int rSt = kStreet(vGP.xz);
+    vec3 pv = rSt == 6 ? kPave(vGP.xz, rgW, 6, -1.0, 0.0) : rSt > 0 ? kPave(rp, rpW, rSt, -1.0, 0.0) : kSlab(rp, rpW);
+    rc = mix(rc, pv, rDt);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), rDt));
   }
   if (rNear) {
@@ -989,6 +1001,11 @@ if (rK < 3.5 || (rK > 7.5 && rK < 8.5)) {
     rc = mix(rc, yel, wear * kBand(rHw - rX, 0.15, 0.3, rpW.y));
   }
   rc = mix(rc, wht, wear * kBand(edge, 0.3, 0.45, rpW.y));
+} else if (rK > 9.5 && rK < 10.5 && rGen > 0.5) {
+  // A general lane after all: the yellow centre line on its median (left, +rX) edge, which with
+  // the opposite lane's makes the double line, and a dashed white lane line on the other.
+  rc = mix(rc, yel, wear * kBand(rHw - rX, 0.05, 0.2, rpW.y));
+  rc = mix(rc, wht, wear * kBand(rX + rHw, 0.0, 0.15, rpW.y) * kPulse(rA / 9.0, 0.0, 0.5, rpW.x / 9.0));
 } else if (rK > 9.5 && rK < 10.5) {
   // Bus-only lane edges: blue solid lines (노면표시 504, 청색).
   float edge = rHw - abs(rX);
@@ -1280,11 +1297,12 @@ const HOLE_DISCARD = `for (int i = 0; i < ${MAX_HOLES}; i++) {
   vec2 d = vGP.xz - h.xy;
   vec2 l = vec2(d.x * h.z - d.y * h.w, d.x * h.w + d.y * h.z);
   if (abs(l.x) < uHoleH[i].x && abs(l.y) < uHoleH[i].y && abs(vGP.y) < 0.6) discard;
-}`;
+}
+if (abs(vGP.y) < 0.6 && kChannel(vGP.xz)) discard;`;
 
 function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
-    Object.assign(s.uniforms, HOLES, DOWNTOWN);
+    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET);
     s.uniforms.tGroundA = { value: tex.groundA };
     s.uniforms.tGroundN = { value: tex.groundN };
     s.uniforms.tBusText = { value: busText() };
@@ -1295,7 +1313,7 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
       .replace('#include <common>', `#include <common>\nvarying vec3 vGP;\nvarying vec3 vGN;\n${extraVert}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(position, 1.0)).xyz;\nvGN = vec3(0.0, 1.0, 0.0);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}`)
+      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}`);
@@ -1310,7 +1328,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-11-q' + Q.shader;
+  m.customProgramCacheKey = () => 'kta-road-tex-12-q' + Q.shader;
   return m;
 }
 
@@ -1325,8 +1343,9 @@ export function createGroundMaterial(tex: TextureSet) {
      gc *= (0.86 + 0.2 * kN(vGP.xz * 0.07 + 2.0)) * (0.93 + 0.12 * kN(vGP.xz * 0.6 + 8.0));
      float gDt = kDowntown(vGP.xz);
      if (gDt > 0.0) {
-       // Downtown open ground (forecourts, plazas): granite slabs.
-       gc = mix(gc, kSlab(vGP.xz, gpW), gDt);
+       // Downtown open ground (forecourts, plazas): granite slabs, or the avenue's pavement.
+       int gSt = kStreet(vGP.xz);
+       gc = mix(gc, gSt > 0 ? kPave(vGP.xz, gpW, gSt, -1.0, 0.0) : kSlab(vGP.xz, gpW), gDt);
        gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gDt));
      }
      if (distance(vGP, cameraPosition) < 40.0) {
@@ -1338,7 +1357,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-9-q' + Q.shader;
+  m.customProgramCacheKey = () => 'kta-ground-tex-10-q' + Q.shader;
   return m;
 }
 
@@ -1679,6 +1698,7 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
   const stats: WorldStats = { chunks: 0, buildings: 0, buildingTris: 0, roadTris: 0, gpuBytes: 0, spill: null, stream: null as unknown as ChunkStream };
   const bmat = createBuildingMaterial(night, tex, sky);
   setDowntown(game);
+  setStreetStyles(game);
   const n = game.chunk_count();
   /** Where the map's own data lies (x, z, radius): the filler city keeps out of it. */
   const used: [number, number, number][] = [];

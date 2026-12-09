@@ -263,6 +263,14 @@ export class Game {
      */
     stream_stats(): Float64Array;
     /**
+     * Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
+     */
+    street_style_box(): Float32Array;
+    /**
+     * Avenue styles (kta_core::streets::style), one byte per cell, row by row (z rows).
+     */
+    street_styles(): Uint8Array;
+    /**
      * Contact shadows (spill false) or night light spill (spill true) of one streaming cell:
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] (valid until the next call).
      */
@@ -402,6 +410,8 @@ export interface InitOutput {
     readonly game_stop_name: (a: number, b: number) => [number, number];
     readonly game_stops: (a: number) => [number, number];
     readonly game_stream_stats: (a: number) => [number, number];
+    readonly game_street_style_box: (a: number) => [number, number];
+    readonly game_street_styles: (a: number) => [number, number];
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
     readonly game_take_wire_spans: (a: number) => [number, number];

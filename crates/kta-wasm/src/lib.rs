@@ -179,6 +179,16 @@ impl Game {
         self.w.props.downtown().raster()
     }
 
+    /// Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
+    pub fn street_style_box(&self) -> Vec<f32> {
+        self.w.props.streets().header().to_vec()
+    }
+
+    /// Avenue styles (kta_core::streets::style), one byte per cell, row by row (z rows).
+    pub fn street_styles(&self) -> Vec<u8> {
+        self.w.props.streets().cells().to_vec()
+    }
+
     /// Debug: roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each.
     pub fn roads_near(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
         let mut o = Vec::new();

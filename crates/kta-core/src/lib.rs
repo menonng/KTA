@@ -12,6 +12,7 @@ pub mod sim;
 pub mod station_depth;
 pub mod station_route;
 pub mod stream;
+pub mod streets;
 pub mod subway;
 
 use data::MapData;
@@ -92,6 +93,7 @@ impl WorldBoot {
 
     pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<WorldBoot, data::ParseError> {
         let mut map = data::parse(bytes)?;
+        streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
         subway::Underground::settle_against_halls(&mut map);
         let ground = stream::GroundCache::default();
