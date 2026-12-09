@@ -141,7 +141,10 @@ async function boot() {
   // (A game saved when the areas were separate maps is moved into the world's frame.)
   const fromSave = !!(resume && saved && resume.x === saved.x && resume.z === saved.z);
   const moved = fromSave && saved!.map !== here.id && hasArea(saved!.map) ? areaOffset(saved!.map) : null;
-  const resumeHere = !resume ? null : moved ? { ...resume, x: resume.x + moved[0], z: resume.z + moved[1] } : fromSave && saved!.map !== here.id ? null : resume;
+  const resumeAt = !resume ? null : moved ? { ...resume, x: resume.x + moved[0], z: resume.z + moved[1] } : fromSave && saved!.map !== here.id ? null : resume;
+  // Older builds kept the black market's basement 9 km off the map and could save the player
+  // there: such a position is dropped (the game starts at the usual spot, the rest carries over).
+  const resumeHere = resumeAt && (Math.abs(resumeAt.x) > 8000 || Math.abs(resumeAt.z) > 8000) ? null : resumeAt;
   // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
   installLampLighting(Q.shader >= 1);
   // Renderer.
@@ -812,8 +815,8 @@ async function boot() {
   let saveT = 0;
   const saveNow = () => {
     if (BENCH || params.has('nosave')) return;
-    const quiet = pv[1] > -0.3 && play.stars === 0 && play.state === 'play';
-    if (quiet || !Number.isFinite(safe.x)) Object.assign(safe, { x: pv[0], z: pv[2], yaw: input.yaw });
+    const quiet = pv[1] > -0.3 && play.stars === 0 && play.state === 'play' && !bm.inside && !game.underground();
+    if (quiet || !Number.isFinite(safe.x)) Object.assign(safe, bm.inside ? { x: bm.inside.x + bm.inside.nx * 1.2, z: bm.inside.z + bm.inside.nz * 1.2, yaw: input.yaw } : { x: pv[0], z: pv[2], yaw: input.yaw });
     const a = play.arsenal;
     writeSave({
       v: 1,
@@ -859,7 +862,7 @@ async function boot() {
     settings.qualitySet = true;
     saveSettings();
     try {
-      sessionStorage.setItem(RESUME_KEY, JSON.stringify({ x: pv[0], z: pv[2], yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather }));
+      sessionStorage.setItem(RESUME_KEY, JSON.stringify({ x: bm.inside ? bm.inside.x + bm.inside.nx * 1.2 : pv[0], z: bm.inside ? bm.inside.z + bm.inside.nz * 1.2 : pv[2], yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather }));
     } catch {
       /* no session storage: start from the usual spot */
     }
