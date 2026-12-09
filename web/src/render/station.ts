@@ -384,6 +384,10 @@ export interface Station {
   trainPhase(b: number, i: number, tt: number): void;
   /** The name board of box b (the texture on its screen-door headers). */
   nameBoard(b: number): THREE.Texture;
+  /** Leave car c of box b's train on track i out (the ride draws it); b = -1: none. */
+  hideCar(b: number, i: number, c: number): void;
+  /** The black ends beyond each platform's track (hidden while riding through them). */
+  mouths(show: boolean): void;
 }
 
 /** A platform box as the ride sees it. */
@@ -409,6 +413,8 @@ export interface StopBox {
   run: [number, number];
   /** The line's stations in order (for the strip map). */
   stops: string[];
+  /** The trains' livery band colour. */
+  band: string;
 }
 
 /** The end of the current build slice (performance.now() ms): the builder yields once past it. */
@@ -432,6 +438,7 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
   const station: Station = {
     group: new THREE.Group(), stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
     boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
+    hideCar: () => {}, mouths: () => {},
   };
   station.group.name = 'station';
   const gen = stationSteps(game, scene, station);
@@ -1594,8 +1601,23 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
       cx: p.cx, cz: p.cz, yaw: p.yaw, hx: p.hx, hz: p.hz, y0: p.y0, side: sidePlat(p),
       stopZ: tr.stopZ, ncar: tr.ncar, track: tr.track, run: runOf(hl),
       stops: lineStops(hl),
+      band: hl.pair ? AREX : hl.ln.n === 2 ? '#2f9a48' : hl.color,
     };
   });
+  let hidden = [-1, -1, -1];
+  station.hideCar = (b, i, c) => {
+    if (hidden[0] === b && hidden[1] === i && hidden[2] === c) return;
+    const was = hidden[0];
+    hidden = [b, i, c];
+    for (const k of [was, b]) {
+      if (k < 0 || !kits[k]) continue;
+      kits[k].tr.hide = k === b ? [i, c] : [-1, -1];
+      kits[k].tr.update(0);
+    }
+  };
+  station.mouths = (show) => {
+    M.void.visible = show;
+  };
   station.train = (b, i) => {
     const tr = kits[b].tr, st = tr.state(i);
     return { t: tr.cycle(i), z: st.z, door: st.door };

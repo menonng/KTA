@@ -6,9 +6,8 @@
 // evacuation walkway along the outer wall, and a row of columns between the tracks where they
 // run 4 m apart. Beside a platform the tube stays open on that side (the car shows the platform).
 //
-// Geometry is in world coordinates; the group's matrix (set by the ride every frame) carries it
-// into the car's room off the map, so what slides past the windows is the real tunnel at the
-// real place. Every surface has its own painted texture, made the first time a train is ridden.
+// Geometry is in world coordinates, drawn where it is (the ride draws the car and the camera at
+// the car's real place on the line; the matrix passed to update is the identity). Every surface has its own painted texture, made the first time a train is ridden.
 import * as THREE from 'three';
 import { BODY_H, BODY_L, BODY_W, cabTex, canvasTex, rng, roofTex, sideTex, underTex } from './subwaytrain';
 import type { Path } from '../sim/metroroute';
@@ -232,6 +231,8 @@ class Builder {
 
 export class RideTunnel {
   readonly group = new THREE.Group();
+  /** The real stations are drawn round the car: leave the tube out beside their platforms. */
+  skipPlatforms = false;
   private path: Path | null = null;
   private pieces = new Map<number, THREE.Group>();
   private mats: Mats | null = null;
@@ -315,6 +316,9 @@ export class RideTunnel {
     };
     const cols: [number, number, number, number][] = [];
     for (let i = i0; i < i1; i++) {
+      // Beside a platform the real station is drawn (its track bed, walls and the tunnel 30 m on
+      // past each end): nothing of the tube there.
+      if (this.skipPlatforms && (p.cut[i] || p.cut[i + 1])) continue;
       const j = i + 1, s0 = i * p.step, s1 = j * p.step;
       const ui = p.ut[i], uj = p.ut[j];
       // open on a platform's side only where both ends are beside it

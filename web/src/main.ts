@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
 import wasmUrl from './wasm/kta_wasm_bg.wasm?url';
 import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.subset.woff2?url';
-import { Input } from './platform/input';
+import { BIT, Input } from './platform/input';
 import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances } from './render/entrance';
@@ -54,7 +54,7 @@ import { installSpecularAA } from './render/specaa';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 import { Commuters } from './sim/commuters';
 import { Ride, RIDE_X, RIDE_Z } from './sim/metro';
-import { ARRIVE, LEAVE1, OPEN1 } from './render/subwaytrain';
+import { ARRIVE, CLOSE0, LEAVE1, OPEN1 } from './render/subwaytrain';
 import { Delivery } from './phone/delivery';
 import { WeaponWheel, pickClass } from './hud/weaponWheel';
 import { CashFx } from './render/cashfx';
@@ -254,6 +254,8 @@ async function boot() {
   };
   let underK = 0; // 0 street light .. 1 station light (eased)
   const UNDER_SKY = new THREE.Color(0xf4f7fa), UNDER_GROUND = new THREE.Color(0x8a8c8e);
+  // In a subway car with its doors shut: two lines of white tubes over cream panels.
+  const CAR_SKY = new THREE.Color(0.97, 0.98, 1.0), CAR_GROUND = new THREE.Color(0.5, 0.5, 0.48);
 
   await pause('간판');
   // Signs (shop signs, directories, banners, exit signs) from the map data.
@@ -589,8 +591,9 @@ async function boot() {
   };
   const stairTops = commuters.tops();
   const crowdLog = { down: 0, other: 0 };
-  // Riding the trains: the train runs the real line (its tracks from the map); the car's inside
-  // is simulated off the map, the tunnel outside drawn where the train really is.
+  // Riding the trains: walked into through an open door, the train runs the real line (its tracks
+  // from the map); the player in the car is simulated in the car's own frame, drawn where the
+  // train really is (sim/metro.ts).
   const ride = new Ride(scene, station, game.ground_y(RIDE_X, RIDE_Z), (seed) => people.riderLook(seed), () => game.rails());
   /** Where the player is on the map, and heading: the train's place while riding. */
   const mapAt = (): [number, number, number] => {
@@ -641,7 +644,22 @@ async function boot() {
       look: (seed) => people.riderLook(seed),
     },
   });
-  let rideHint = '';
+  /** Debug: walk as the forward key would, in a set direction, for t seconds (tests). */
+  let debugWalk: { fx: number; fz: number; t: number } | null = null;
+  /** Debug: doors just opened at box `name` (line) on track i, the player `back` m out from a door; the way in. */
+  const standAt = (name: string, line: number | undefined, i: number, back: number) => {
+    stationTick(Infinity);
+    const b = station.boxes.findIndex((q) => q.name === name && (line === undefined || q.line === line));
+    if (b < 0) return null;
+    const B = station.boxes[b];
+    station.trainPhase(b, i, OPEN1 + 2);
+    const sd = i === 0 ? 1 : -1, edge = B.side ? 3.8 : B.hx, IN = B.side ? -1 : 1;
+    const lx = sd * (edge - IN * back), lz = B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5;
+    const c = Math.cos(B.yaw), n = Math.sin(B.yaw);
+    game.place_under(B.cx + lx * c + lz * n, B.cz - lx * n + lz * c, B.y0);
+    const ax = sd * IN;
+    return { label: ride.label(b, i), fx: ax * c, fz: -ax * n };
+  };
   const setYaw = (y: number) => {
     input.yaw = y;
     renderer.shadowMap.needsUpdate = true;
@@ -921,20 +939,17 @@ async function boot() {
         audio.event('knock');
         hud.toast('안에서 대답이 없습니다 · 수배 중에는 열어 주지 않습니다', 2400);
       }
-    } else if (code === 'KeyE' && onFoot && (ride.inside || ride.hint)) {
-      // On a train: off at the open doors. On a platform at an open door: on.
-      if (ride.inside) {
-        if (ride.heroSeat >= 0) {
-          const q = ride.stand();
-          people.heroSeat = null;
-          game.place_player(q.x, q.z, q.yaw, 0);
-        } else if (ride.canAlight(pv[2])) ride.alight(game, setYaw, pv[2] - RIDE_Z);
-        else {
-          const s = ride.seatNear(pv[0], pv[2]);
-          if (s >= 0) ride.sit(s);
-          else hud.toast('문이 열리면 내릴 수 있습니다 · 빈자리 앞에서 E: 앉기', 1800);
-        }
-      } else ride.board(game, setYaw);
+    } else if (code === 'KeyE' && onFoot && ride.inside) {
+      // On a train E is for the seats only: on and off is by walking through an open door.
+      if (ride.heroSeat >= 0) {
+        const q = ride.stand();
+        people.heroSeat = null;
+        game.place_player(q.x, q.z, q.yaw, 0);
+      } else {
+        const s = ride.seatNear(pv[0], pv[2]);
+        if (s >= 0) ride.sit(s);
+        else hud.toast('빈자리 앞에서 E: 앉기 · 문이 열려 있을 때 걸어 나가면 내립니다', 1800);
+      }
     } else if (code === 'KeyE' && onFoot) {
       if (play.lootable()) play.loot();
       else if (market.key('KeyE')) audio.event('cash');
@@ -1252,30 +1267,54 @@ async function boot() {
     delivery,
     /** Debug: the subway ride. */
     ride: {
+      /** Where the forward key walks the player in a set direction for t seconds, or null. */
+      walking: () => debugWalk,
       boxes: () => (stationTick(Infinity), station.boxes).map((b, i) => ({ i, name: b.name, line: b.line, side: b.side, ncar: b.ncar, run: b.run, x: b.cx, z: b.cz })),
-      /** Stand at an open door of box `name` (line) on track i, doors open, and step on. */
-      board: (name: string, line?: number, i = 0) => {
-        stationTick(Infinity);
-        const b = station.boxes.findIndex((q) => q.name === name && (line === undefined || q.line === line));
-        if (b < 0) return 'no box';
-        const B = station.boxes[b];
-        station.trainPhase(b, i, OPEN1 + 2);
-        const sd = i === 0 ? 1 : -1, edge = B.side ? 3.8 : B.hx, IN = B.side ? -1 : 1;
-        const lx = sd * (edge - IN * 0.6), lz = B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5;
-        const c = Math.cos(B.yaw), n = Math.sin(B.yaw);
-        game.place_under(B.cx + lx * c + lz * n, B.cz - lx * n + lz * c, B.y0);
-        const p = playerView();
-        ride.check(p[0], p[1], p[2]);
-        if (!ride.hint) return 'no door';
-        ride.board(game, setYaw);
-        return ride.hint.label;
+      /**
+       * Doors open at box `name` (line) on track i (just opened), the player on the platform
+       * `back` m out from a door of the fifth car, the camera turned so that the forward key walks
+       * in at it. Returns where the train goes ('신촌 방면').
+       */
+      stand: (name: string, line?: number, i = 0, back = 1.5) => {
+        const r = standAt(name, line, i, back);
+        if (!r) return 'no box';
+        setYaw(Math.atan2(-r.fx, -r.fz));
+        return r.label;
       },
+      /** As stand, 1 m out, then walking in as the forward key would (the same way in as on foot). */
+      board: (name: string, line?: number, i = 0) => {
+        const r = standAt(name, line, i, 1);
+        if (!r) return 'no box';
+        debugWalk = { fx: r.fx, fz: r.fz, t: 2.5 };
+        return r.label;
+      },
+      /** Debug: walk as the forward key would towards world (x, z) for t seconds. */
+      walk: (x: number, z: number, t = 2) => {
+        const dx = x - pv[0], dz = z - pv[2], l = Math.hypot(dx, dz) || 1;
+        debugWalk = { fx: dx / l, fz: dz / l, t };
+      },
+      /** Turn the camera so that the forward key walks towards world (x, z) (or room (x, z) while riding). */
+      face: (x: number, z: number) => {
+        setYaw(Math.atan2(-(x - pv[0]), -(z - pv[2])));
+        return input.yaw;
+      },
+      /** Turn the camera so that the forward key walks towards the nearest door of the car shown (in, or out). */
+      faceDoor: () => {
+        const t = ride.doorAim(pv[0], pv[2]);
+        if (!t) return null;
+        setYaw(Math.atan2(-(t[0] - pv[0]), -(t[1] - pv[2])));
+        return t;
+      },
+      /** The car shown with its inside (box, track, car, its doors in the world). */
+      shown: () => ride.shown(),
       /** Skip ahead: to the departure, to the end of the run, or to the doors opening. */
-      jump: (to: 'leave' | 'arrive' | 'open') => {
+      jump: (to: 'leave' | 'arrive' | 'open' | 'close') => {
         const r = ride as unknown as { phase: string; runT: number; runLen: number; box: number; track: number };
         if (to === 'leave' && r.phase === 'station') station.trainPhase(r.box, r.track, LEAVE1 - 0.2);
         if (to === 'arrive' && r.phase === 'run') ride.seek(1);
         if (to === 'open' && r.phase === 'station') station.trainPhase(r.box, r.track, ARRIVE + 1.5);
+        // (doors open all the while from here to there: nothing seen jumps)
+        if (to === 'close' && r.phase === 'station' && station.train(r.box, r.track).door > 0.99) station.trainPhase(r.box, r.track, CLOSE0 - 3);
         return r.phase;
       },
       /** Sit down in a free seat: a priority (노약자석) one by default. Returns the seat or -1. */
@@ -1287,7 +1326,7 @@ async function boot() {
         ride.sit(s);
         return s;
       },
-      state: () => ({ inside: ride.inside, phase: ride.phase, box: ride.box, name: station.boxes[ride.box]?.name, track: ride.track, line: ride.line, speed: ride.speed, off: ride.car.platOff, side: ride.car.platSide, pos: ride.pos(), run: ride.runInfo() }),
+      state: () => ({ inK: ride.inK, inside: ride.inside, phase: ride.phase, box: ride.box, name: station.boxes[ride.box]?.name, track: ride.track, line: ride.line, speed: ride.speed, off: ride.car.platOff, side: ride.car.platSide, pos: ride.pos(), run: ride.runInfo() }),
       /** Mid-run: on to fraction f of the run (1: its end, braking into the platform). */
       seek: (f: number) => ride.seek(f),
       /** Mid-run: a train the other way, `ahead` m in front. */
@@ -1612,7 +1651,14 @@ async function boot() {
     }
     mark('start');
     input.update();
-    const [fx, fz] = input.forward();
+    let [fx, fz] = input.forward();
+    let walkBits = 0;
+    if (debugWalk) {
+      fx = debugWalk.fx;
+      fz = debugWalk.fz;
+      walkBits = BIT.FWD;
+      if ((debugWalk.t -= dt) <= 0) debugWalk = null;
+    }
     // The core's memory grows while ground cells stream in (last frame's stream update): views
     // into it go stale and must be taken again.
     if (pv.buffer !== memory.buffer || yv.byteOffset !== game.ped_y_ptr()) {
@@ -1641,7 +1687,7 @@ async function boot() {
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
     const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || bm.busy || ride.busy || ride.heroSeat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits);
+    const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || bm.busy || ride.busy || ride.heroSeat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
@@ -1667,8 +1713,9 @@ async function boot() {
     {
       const cl = bm.clamp(pv[0], pv[2]) ?? ride.clamp(pv[0], pv[2]);
       if (cl) game.place_player(cl[0], cl[1], pv[3], pv[4]);
-      // walked out through an open door onto the platform
-      if (ride.outThrough(pv[0], pv[2])) ride.alight(game, setYaw, pv[2] - RIDE_Z);
+      // In and out of a train through its open doors: only the frame the player is simulated in
+      // changes (the car's room or the station), nothing on screen moves.
+      if (!play.driving && play.state === 'play') ride.handover(game, pv, input.yaw, setYaw, dt);
     }
     mark('step');
     // Sound: drain the game's events, then the continuous voices (engine, siren, steps, radio).
@@ -1716,6 +1763,32 @@ async function boot() {
     const px = pv[0];
     const py = pv[1];
     const pz = pv[2];
+    // The stations' trains and the ride move before anything is drawn round them (the player in a
+    // car is drawn where the car is now). In the station: no sun or sky, cool white even light
+    // from the ceiling lines.
+    const riding = ride.inside;
+    const under = game.underground() || riding;
+    const inside = !!bm.inside;
+    // Streaming and traffic follow the door while the player is down in a black market, and the
+    // train's place on the line while riding.
+    const rp = ride.pos();
+    const sx = bm.inside ? bm.inside.x : rp ? rp.x : px, sz = bm.inside ? bm.inside.z : rp ? rp.z : pz;
+    // Down a street stair (still open to the sky) the station's light already takes over: the
+    // flight is lit by its own fittings, not left in the night.
+    const stairK = Math.min(1, Math.max(0, -py / 2.5));
+    station.update(dt, under, sx, sz);
+    ride.activity = streetActivity(regionAtPlayer(), hours, dayType(dayIndex));
+    ride.update(dt, px, py, pz);
+    for (const t of ride.toasts) hud.toast(t, 3400);
+    ride.toasts.length = 0;
+    for (const k of ride.sounds) audio.event(k, 0.75);
+    ride.sounds.length = 0;
+    for (const c of ride.cues) audio.announce.cue(c);
+    ride.cues.length = 0;
+    // Where the player is drawn and what the world round them follows: in a train car the core
+    // has them in the car's own room, drawn at the car's real place.
+    const wpv = ride.worldOf(px, py, pz, pv[3]);
+    const wpx = wpv.x, wpy = wpv.y, wpz = wpv.z, wyaw = wpv.yaw;
     if (aiming) game.place_player(px, pz, input.yaw + Math.PI, 0);
     const wspec = play.arsenal.spec;
     people.heroAction =
@@ -1733,13 +1806,13 @@ async function boot() {
     if (play.stars > 0) for (const c of play.police) people.interests.push({ x: c.x, z: c.z, r: 32, duty: 0.85 });
     for (const c of play.wrecks) if ((c.fireT ?? 0) > 0 && !c.burnt) people.interests.push({ x: c.x, z: c.z, r: 40, duty: 0.95 });
     shopping.clerks.scene = provoke.scene;
-    shopping.update(dt, station.shops, px, py, pz, { free: !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && play.heldT <= 0 && !aiming && play.punchT < 0 && ride.heroSeat < 0 && !moves.busy, yaw: pv[3], floor: py });
-    people.update(dt, px, py, pz, pv[3], pv[4], cv, yv, camera);
+    shopping.update(dt, station.shops, wpx, wpy, wpz, { free: !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && play.heldT <= 0 && !aiming && play.punchT < 0 && ride.heroSeat < 0 && !moves.busy, yaw: pv[3], floor: py });
+    people.update(dt, wpx, wpy, wpz, wyaw, pv[4], cv, yv, camera);
     {
       camera.getWorldDirection(aimDir);
       const show = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0;
       const w = play.arsenal.cur;
-      held.update(w === 'fist' ? null : w, px, py, pz, pv[3], aimK > 0.6 && wspec.ranged, Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)), 1, !show);
+      held.update(w === 'fist' ? null : w, wpx, wpy, wpz, wyaw, aimK > 0.6 && wspec.ranged, Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)), 1, !show);
     }
     mark('people');
 
@@ -1765,41 +1838,16 @@ async function boot() {
     env.setTime(hours);
     env.follow(px, pz);
     mark('env');
-    // In the station: no sun or sky, cool white even light from the ceiling lines.
-    const riding = ride.inside;
-    const under = game.underground() || riding;
-    const inside = !!bm.inside;
-    // Streaming and traffic follow the door while the player is down in a black market, and the
-    // train's place on the line while riding.
-    const rp = ride.pos();
-    const sx = bm.inside ? bm.inside.x : rp ? rp.x : px, sz = bm.inside ? bm.inside.z : rp ? rp.z : pz;
-    // Down a street stair (still open to the sky) the station's light already takes over: the
-    // flight is lit by its own fittings, not left in the night.
-    const stairK = Math.min(1, Math.max(0, -py / 2.5));
-    station.update(dt, under, sx, sz);
-    ride.activity = streetActivity(regionAtPlayer(), hours, dayType(dayIndex));
-    ride.update(dt);
-    for (const t of ride.toasts) hud.toast(t, 3400);
-    ride.toasts.length = 0;
-    for (const k of ride.sounds) audio.event(k, 0.75);
-    ride.sounds.length = 0;
-    for (const c of ride.cues) audio.announce.cue(c);
-    ride.cues.length = 0;
     play.sheltered = riding || !!bm.inside;
     play.riding = riding;
     {
       // seated on the train: the hero sits (his body stays where the core has him, in front of the seat)
       const sp = ride.seatPose();
-      if (sp) people.heroSeat = { ...sp, sit: true };
+      if (sp) {
+        const q = ride.worldOf(sp.x, sp.y, sp.z, sp.yaw);
+        people.heroSeat = { x: q.x, y: q.y, z: q.z, yaw: q.yaw, sit: true };
+      }
       else if (people.heroSeat && (people.heroSeat as { sit?: boolean }).sit) people.heroSeat = null;
-    }
-    // At an open train door on a platform: E gets on.
-    if (!riding && !play.driving && play.state === 'play' && game.underground()) ride.check(px, py, pz);
-    else ride.hint = null;
-    {
-      const h = ride.hint ? `E: 탑승 · ${ride.hint.label}` : '';
-      if (h && h !== rideHint) hud.toast(h, 2400);
-      rideHint = h;
     }
     focusGroundHoles(px, pz);
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
@@ -1827,9 +1875,9 @@ async function boot() {
       if (e.k === 'doorOpen' && e.x !== undefined) commuters.doors(e.x, e.z ?? 0, e.i);
     }
     station.events.length = 0;
-    audio.announce.update({ station, ride, px, py, pz });
+    audio.announce.update({ station, ride, px: wpx, py: wpy, pz: wpz });
     commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
-    commuters.update(dt, px, py, pz);
+    commuters.update(dt, wpx, wpy, wpz);
     underK = inside || riding ? 1 : underK + ((under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
       const k = underK;
@@ -1839,13 +1887,15 @@ async function boot() {
       env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 1.28, k);
       scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.45, k);
     }
-    if (riding) {
-      // In the car: two lines of white tubes over cream panels, an even bright light.
-      env.sun.intensity = 0;
-      env.hemi.color.setRGB(0.97, 0.98, 1.0);
-      env.hemi.groundColor.setRGB(0.5, 0.5, 0.48);
-      env.hemi.intensity = 1.35;
-      scene.environmentIntensity = 0.4;
+    if (riding && ride.inK > 0.001) {
+      // In the car with its doors shut: two lines of white tubes over cream panels, an even bright
+      // light (eased in from the station's as the doors close, and back as they open).
+      const k = ride.inK;
+      env.sun.intensity *= 1 - k;
+      env.hemi.color.lerp(CAR_SKY, k);
+      env.hemi.groundColor.lerp(CAR_GROUND, k);
+      env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 1.35, k);
+      scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.4, k);
     }
     if (inside) {
       // The basement: only its own tubes and bulb, a little murky bounce off the concrete.
@@ -1894,7 +1944,7 @@ async function boot() {
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
     const drawn = [...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()];
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...play.walkers(), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(px, py, pz), ...(py < -0.3 ? shopping.clerks.walkers(px, py, pz) : [])], camera);
+    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : [])], camera);
     people.addRiders(dt, riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf)), camera);
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);
@@ -1909,7 +1959,7 @@ async function boot() {
         input.yaw += e * Math.min(1, dt * 2.2);
       }
       input.dist = (7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0)) * CAR_K[camStep];
-    } else if (!BENCH) input.dist = FOOT_DIST[camStep] * (bm.inside ? 0.7 : riding ? 0.5 : 1);
+    } else if (!BENCH) input.dist = FOOT_DIST[camStep] * (bm.inside ? 0.7 : riding ? 1 - 0.5 * ride.inK : 1);
     // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
     const lift = pc ? 0 : Math.max(0, moves.lift) * 0.6 + moves.bob - moves.kick;
     camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift + aimK * 0.12, pz);
@@ -1927,7 +1977,16 @@ async function boot() {
     const oy = Math.sin(input.pitch);
     const oz = Math.cos(camYaw) * cp;
     const want = input.dist + (2.3 - input.dist) * aimK;
-    const clear = game.camera_clear(px, 1.45 + py, pz, px + ox * (want + 0.5), 1.6 + py + oy * (want + 0.5), pz + oz * (want + 0.5));
+    let clear = game.camera_clear(px, 1.45 + py, pz, px + ox * (want + 0.5), 1.6 + py + oy * (want + 0.5), pz + oz * (want + 0.5));
+    {
+      // On a platform, looking in at a train's open door: the station's walls up to the screen
+      // doors' line count, the car beyond is the ride's (ride.cameraClamp).
+      const f = ride.camThrough(px, 1.45 + py, pz, px + ox * (want + 0.5), 1.6 + py + oy * (want + 0.5), pz + oz * (want + 0.5));
+      if (f > 0 && clear < 1) {
+        const k = f * 0.97;
+        if (game.camera_clear(px, 1.45 + py, pz, px + ox * (want + 0.5) * k, 1.45 + py + (0.15 + oy * (want + 0.5)) * k, pz + oz * (want + 0.5) * k) > 0.999) clear = 1;
+      }
+    }
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
     camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
@@ -1982,6 +2041,8 @@ async function boot() {
       camera.rotateX((Math.random() - 0.5) * k);
       camera.rotateY((Math.random() - 0.5) * k);
     }
+    // In a train car: the camera, placed in the car's room, carried to where the car really is.
+    ride.viewCamera(camera);
 
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);
