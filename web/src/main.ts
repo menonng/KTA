@@ -1891,16 +1891,21 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     delivery.update(dt, px, pz, py);
     // The black markets' doors are found once the stations are open (their basements must miss
     // the stations' spaces, and the station build reads the core's spaces before that).
-    if (stationReady && !bm.ready) {
-      // The door search runs in slices of ~4 ms a frame (a single pass stalls a frame on the full map).
-      const t0 = performance.now();
-      bmSearch ??= siteSearch(game, mmData.buildings, traffic.lanes, entrances);
-      let r = bmSearch.next();
-      while (!r.done && performance.now() - t0 < 4) r = bmSearch.next();
-      if (r.done) bm.setup(r.value);
-      const dt0 = performance.now() - t0;
-      bm.setupMs += dt0;
-      bm.setupMaxMs = Math.max(bm.setupMaxMs, dt0);
+    if (stationReady && !bm.ready && !bmSearch) {
+      // The door search runs in ~4 ms slices between frames (one pass stalls a frame on the full
+      // map); not tied to the frame rate, so a slow frame does not hold it up.
+      const g = (bmSearch = siteSearch(game, mmData.buildings, traffic.lanes, entrances));
+      const step = () => {
+        const t0 = performance.now();
+        let r = g.next();
+        while (!r.done && performance.now() - t0 < 4) r = g.next();
+        if (r.done) bm.setup(r.value);
+        const d = performance.now() - t0;
+        bm.setupMs += d;
+        bm.setupMaxMs = Math.max(bm.setupMaxMs, d);
+        if (!r.done) setTimeout(step, 0);
+      };
+      step();
     }
     bm.update(dt, px, py, pz, now, game.underground(), 1 - env.night.value, camera);
     guard.pp = { x: px, y: py, z: pz };

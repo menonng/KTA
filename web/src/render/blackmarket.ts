@@ -292,7 +292,7 @@ const LIGHTS = {
   bmLP: { value: Array.from({ length: NL }, () => new THREE.Vector3()) },
   bmLC: { value: Array.from({ length: NL }, () => new THREE.Color(0, 0, 0)) },
   bmLR: { value: new Array(NL).fill(1) },
-  bmAmb: { value: new THREE.Color(0.075, 0.07, 0.058) },
+  bmAmb: { value: new THREE.Color(0.16, 0.15, 0.125) },
 };
 const LIT_PARS = /* glsl */ `
 uniform vec3 bmLP[${NL}];
@@ -1015,8 +1015,8 @@ export class BlackMarket {
       g.add(mesh);
       this.tubes.push({ mesh, base, flick, t: 0, on: 1, li });
     };
-    tube(-2.4, 0.6, 9, true, 2);
-    tube(0.6, -2.4, 7, false, 3);
+    tube(-2.4, 0.6, 26, true, 2);
+    tube(0.6, -2.4, 21, false, 3);
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.9, 4), plate);
     cord.position.set(1.7, HH - 0.45, 0);
     g.add(cord);
@@ -1083,13 +1083,13 @@ export class BlackMarket {
     const roomL = (i: number, x: number, z: number, y: number, r: number) => set(i, ...roomToFrame(x, z), y - DEPTH, r);
     set(0, 0, 0.75, 2.2, 5);
     set(1, PASS_HW - 0.2, LAND + RUN * 0.55, floorAt(LAND + RUN * 0.55) + 1.95, 5.5);
-    roomL(2, -2.4, 0.6, HH - 0.25, 11);
-    roomL(3, 0.6, -2.4, HH - 0.25, 11);
-    roomL(4, 1.7, 0, HH - 1.05, 7);
+    roomL(2, -2.4, 0.6, HH - 0.25, 13);
+    roomL(3, 0.6, -2.4, HH - 0.25, 13);
+    roomL(4, 1.7, 0, HH - 1.05, 8);
     set(5, 0, -0.4, 1.3, 7);
-    LIGHTS.bmLC.value[4].setRGB(1.0, 0.61, 0.33).multiplyScalar(7);
-    LIGHTS.bmLC.value[0].setRGB(1.0, 0.7, 0.42).multiplyScalar(2.2);
-    LIGHTS.bmLC.value[1].setRGB(0.82, 0.86, 0.7).multiplyScalar(2.6);
+    LIGHTS.bmLC.value[4].setRGB(1.0, 0.61, 0.33).multiplyScalar(12);
+    LIGHTS.bmLC.value[0].setRGB(1.0, 0.7, 0.42).multiplyScalar(3.5);
+    LIGHTS.bmLC.value[1].setRGB(0.82, 0.86, 0.7).multiplyScalar(4);
   }
 
   /** People to draw: the dealer and the raiders while the basement is drawn. */
@@ -1289,7 +1289,7 @@ export class BlackMarket {
       lc[t.li].setRGB(0.78, 0.83, 0.64).multiplyScalar(t.base * (0.8 + 0.2 * k));
     }
     // The bulb sways a touch on its cord.
-    lc[4].setRGB(1.0, 0.61, 0.33).multiplyScalar(7 * (0.95 + 0.05 * Math.sin(now * 0.0021) * Math.sin(now * 0.0057)));
+    lc[4].setRGB(1.0, 0.61, 0.33).multiplyScalar(12 * (0.95 + 0.05 * Math.sin(now * 0.0021) * Math.sin(now * 0.0057)));
     // Dead channel on the television.
     this.tv.t -= dt;
     if (this.tv.t <= 0) {
