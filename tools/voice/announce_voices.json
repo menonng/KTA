@@ -1,0 +1,19 @@
+{
+  "_comment": "안내방송 음성 설정(tools/voice/announce_gen.py --config). 모델·기준 음성·생성 값을 여기서 바꿔 다시 돌립니다. refs의 각 언어는 supertonic(합성 기준 음성: voice, lang, speed, passage) 또는 wav(직접 준비한 기준 음성 파일 경로; 실존 인물·실제 성우 녹음 금지, 라이선스가 확인된 합성·본인 녹음만) 중 하나입니다. model.dir에 미세조정한 체크포인트 폴더를 주면 그것을 씁니다(없으면 Hugging Face의 ResembleAI/chatterbox).",
+  "model": { "name": "chatterbox-mtl", "dir": null, "device": "cpu" },
+  "asr": { "name": "small", "compute_type": "int8" },
+  "generate": { "exaggeration": 0.35, "cfg_weight": 0.5, "temperature": 0.7, "takes": 2 },
+  "passages": {
+    "ko": "오늘도 시립 도서관을 찾아 주셔서 감사합니다. 열람실은 저녁 아홉 시까지 이용하실 수 있으며, 반납하실 책은 안내 데스크 옆 반납함에 넣어 주시기 바랍니다.",
+    "en": "Thank you for visiting the city library today. The reading room is open until nine in the evening, and returned books can be placed in the box next to the information desk.",
+    "ja": "本日も市立図書館をご利用いただき、ありがとうございます。閲覧室は午後九時までご利用いただけます。返却の本は、案内カウンター横の返却ボックスへお入れください。"
+  },
+  "refs": {
+    "ko": { "supertonic": "F4", "lang": "ko", "speed": 0.95 },
+    "en": { "supertonic": "F1", "lang": "en", "speed": 0.95 },
+    "ja": { "supertonic": "F2", "lang": "ja", "speed": 0.95 },
+    "zh": { "supertonic": "F3", "lang": "ja", "speed": 0.95 }
+  },
+  "pace": { "ko": 4.4, "en": 3.4, "zh": 4.2, "ja": 7.5 },
+  "accept": { "ko": 0.93, "en": 0.9, "zh": 0.95, "ja": 0.95 }
+}
