@@ -630,6 +630,8 @@ export class BlackMarket {
     this.nearest = null;
     if (this.inside) {
       const lx = px - RX, lz = pz - RZ;
+      // Walking onto the foot of the stair takes the player up and out (no key needed).
+      if (!this.trans && lx < -4.55 && lz > 0.0) this.trans = { t: 0, dir: 'out', site: this.inside, done: false };
       if (Math.hypot(lx - EXIT.x, lz - EXIT.z) < 1.3) this.near = 'exit';
       else if (Math.hypot(lx - SHOP.x, lz - SHOP.z) < 1.5) this.near = 'shop';
       // The dealer keeps an eye on the customer.
