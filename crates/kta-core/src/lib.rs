@@ -9,6 +9,7 @@ pub mod kerb;
 pub mod marks;
 pub mod mesh;
 pub mod overroad;
+pub mod setback;
 pub mod props;
 pub mod sim;
 pub mod station_depth;

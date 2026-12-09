@@ -228,6 +228,77 @@ fn patch_stations(args: &[String]) {
     std::fs::write(&man_path, man_out).unwrap();
 }
 
+/// Pulls footprints back off the carriageways (kta_core::setback) across a set of maps that
+/// share one coordinate frame (the tiles of a region, or one whole map); signs follow their walls.
+fn setback_maps(maps: &mut [&mut MapData]) -> (kta_core::setback::Stats, Vec<bool>) {
+    use kta_core::setback;
+    let roads = setback::Roads::new(maps.iter().flat_map(|m| m.roads.iter()));
+    let mut st = setback::Stats::default();
+    let mut walls: Vec<(Vec<P2>, Vec<P2>)> = Vec::new();
+    let mut changed = vec![false; maps.len()];
+    for (i, m) in maps.iter_mut().enumerate() {
+        for b in m.buildings.iter_mut() {
+            if let Some(old) = roads.building(b, &mut st) {
+                walls.push((old, b.pts.clone()));
+                changed[i] = true;
+            }
+            st.spans += roads.spans(b) as usize;
+        }
+    }
+    for (i, m) in maps.iter_mut().enumerate() {
+        let n = setback::carry(&mut m.signs, &walls);
+        st.signs += n;
+        changed[i] |= n > 0;
+    }
+    (st, changed)
+}
+
+/// `kta-datatool --patch-setback <tiles_dir> <region> [--dry]`: pulls the footprints of built
+/// tiles back off the carriageways and rewrites the tiles that changed (every other table is
+/// written back as read). `--dry` only reports.
+fn patch_setback(args: &[String]) {
+    let (dir, region) = (std::path::Path::new(&args[2]), args[3].as_str());
+    let dry = args.iter().any(|a| a == "--dry");
+    let man_path = dir.parent().unwrap().join(format!("{region}.tiles.json"));
+    let man_txt = std::fs::read_to_string(&man_path).expect("tiles manifest");
+    let man: serde_json::Value = serde_json::from_str(&man_txt).unwrap();
+    let t = man["tile"].as_f64().unwrap() as f32;
+    let mut tiles: Vec<((i32, i32), String, MapData)> = Vec::new();
+    for e in man["tiles"].as_array().unwrap() {
+        let f = e["file"].as_str().unwrap().to_string();
+        let bytes = std::fs::read(dir.parent().unwrap().join(&f)).unwrap();
+        let m = data::parse(&bytes).unwrap();
+        let ij = (e["ix"].as_i64().unwrap() as i32, e["iz"].as_i64().unwrap() as i32);
+        let off = [(ij.0 as f32 + 0.5) * t, (ij.1 as f32 + 0.5) * t];
+        assert!(data::write_tile(&m, off) == bytes, "{f} does not read back byte for byte");
+        tiles.push((ij, f, m));
+    }
+    let total: usize = tiles.iter().map(|t| t.2.buildings.len()).sum();
+    let (st, changed) = {
+        let mut maps: Vec<&mut MapData> = tiles.iter_mut().map(|t| &mut t.2).collect();
+        setback_maps(&mut maps)
+    };
+    eprintln!("{} of {total} footprints pulled back ({} corners), {} left as they were (would collapse), {} still span a street, {} signs moved with their walls", st.moved, st.corners, st.collapsed, st.spans, st.signs);
+    if dry {
+        return;
+    }
+    let mut man_out = man_txt.clone();
+    for (ti, ((ix, iz), f, m)) in tiles.iter().enumerate() {
+        if !changed[ti] {
+            continue;
+        }
+        let off = [(*ix as f32 + 0.5) * t, (*iz as f32 + 0.5) * t];
+        let b = data::write_tile(m, off);
+        let old = std::fs::metadata(dir.parent().unwrap().join(f)).unwrap().len();
+        let key = format!("\"file\":\"{f}\",\"bytes\":{old}}}");
+        assert!(man_out.contains(&key), "manifest entry for {f}");
+        man_out = man_out.replace(&key, &format!("\"file\":\"{f}\",\"bytes\":{}}}", b.len()));
+        std::fs::write(dir.parent().unwrap().join(f), &b).unwrap();
+    }
+    std::fs::write(&man_path, man_out).unwrap();
+    eprintln!("wrote {} tiles", changed.iter().filter(|c| **c).count());
+}
+
 struct Proj {
     lat0: f64,
     lon0: f64,
@@ -797,6 +868,9 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--patch-stations") && args.len() >= 5 {
         return patch_stations(&args);
+    }
+    if args.get(1).map(String::as_str) == Some("--patch-setback") && args.len() >= 4 {
+        return patch_setback(&args);
     }
     if args.len() < 4 {
         eprintln!("usage: kta-datatool <input.osm> <out_dir> <name>");
@@ -2881,7 +2955,10 @@ fn main() {
                 .join(",")
         })
         .collect();
-    let map = MapData { origin_lat: lat0, origin_lon: lon0, buildings, roads, entrances, signs, names, trees, stops, nodes: nodes_out, rails, stations };
+    let mut map = MapData { origin_lat: lat0, origin_lon: lon0, buildings, roads, entrances, signs, names, trees, stops, nodes: nodes_out, rails, stations };
+    // Footprints over a street's centre line (two surveys that do not quite agree) step back.
+    let (sb, _) = setback_maps(&mut [&mut map]);
+    eprintln!("setback: {} footprints pulled back ({} corners), {} signs moved", sb.moved, sb.corners, sb.signs);
     let out_dir = std::path::Path::new(&args[2]);
     std::fs::create_dir_all(out_dir).unwrap();
     // KTA_TILE=<metres>: split the region into tiles on the world grid (origin at the region's

@@ -36,11 +36,12 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 38개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 39개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
 cargo run --release -q -p kta-core --example station_dump -- web/public/data/tiles seoul > out.json   # 역 구조 덤프
+cargo run --release -q -p kta-core --example lanecheck -- web/public/data/tiles seoul   # 모든 차로를 차 크기 원으로 훑어 막힌 곳 세기 (건물·주차·전주)
 cargo run --release -q -p kta-core --example steptime -- web/public/data/tiles seoul   # 부팅 단계·프레임별 코어 시간·지면 셀 생성 시간·소품/지면 결과 체크섬
 cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ```
@@ -126,6 +127,12 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 열차를 타는 동안 코어의 플레이어 좌표는 지도 밖 객차 방에 그대로 있습니다(실제 위치는 `__kta.ride.where()`)
 - 안내방송 음성은 CPU로 만든 것이라 일부 역명 발음이 어색합니다. 문장·기준 음성·모델은 `tools/voice/announce_lines.py`, `announce_voices.json`에 있어 GPU가 있는 곳에서 다시 만들 수 있습니다. 실제 방송 음악·실제 사람 목소리는 쓰지 않습니다
 - 상가 점원은 말풍선뿐이고 음성이 없습니다. 옷은 색만 바뀝니다
+
+### 운전·길 (2026-12-09 반영분의 나머지, `crates/kta-core/src/setback.rs`, `examples/lanecheck.rs`)
+- 길이 건물 한가운데를 지나는 곳 1,162동(완전히 막힌 단면 약 930곳)은 그대로입니다. 필로티·통로로 만들지, 길을 끊을지 정해야 합니다
+- 건물 윤곽을 다시 받으면 `kta-datatool --patch-setback web/public/data/tiles seoul`을 다시 돌립니다(전체 빌드에는 들어 있습니다)
+- 운전 감각(가속·조향·충돌 반응)은 사용자 확인이 필요합니다. 어디서 어떻게 안 되는지 구체적으로 듣지 못했습니다
+- 새 지도에서 점프가 안 된다는 보고는 가벼운 지도에서 재현하지 못했습니다(제자리 점프 0.52 m 확인). 전체 지도에서 다시 확인해야 합니다
 
 ### 그 밖
 - 캠퍼스 경비실·고깔·차단기, 포장(회색 화강석 블록 + 적갈색 벽돌)

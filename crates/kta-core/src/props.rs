@@ -1881,7 +1881,8 @@ impl Props {
                     for sd in [side, -side] {
                         let nrm = [dir[1] * sd, -dir[0] * sd];
                         let q = [p[0] + nrm[0] * (half + 0.35), p[1] + nrm[1] * (half + 0.35)];
-                        if !ctx.in_building(q, 0.3) {
+                        // Beside its own street, and not out in the lanes of the one it meets.
+                        if !ctx.in_building(q, 0.3) && ctx.out_of_carriageway(q, 0.15).is_none() {
                             ok = Some(q);
                             break;
                         }
@@ -1992,6 +1993,12 @@ impl Props {
                             let off = half - hw - 0.2;
                             let q = [p[0] + nrm[0] * off, p[1] + nrm[1] * off];
                             if ctx.in_building(q, hw + 0.4) || near_junction(q, half + 6.5) {
+                                continue;
+                            }
+                            // Room left to drive past it: a car's width beside it, clear of walls
+                            // (streets drawn 6 m wide are often narrower between the houses).
+                            let pass = off - hw - 1.2;
+                            if ctx.in_building([p[0] + nrm[0] * pass, p[1] + nrm[1] * pass], 1.05) {
                                 continue;
                             }
                             let yaw = yaw_of(dir) + if rng.f() < 0.5 { std::f32::consts::PI } else { 0.0 };
