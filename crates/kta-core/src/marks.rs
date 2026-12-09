@@ -11,10 +11,9 @@
 //! whose centre lies inside it.
 
 use crate::data::{grounds, road, MapData, ONEWAY};
-use crate::geom::{centroid, closest_on_segment, dist2, P2};
+use crate::geom::{centroid, closest_on_segment, dist2, FastMap, P2};
 use crate::props::Rng;
 use crate::stream::{CellIndex, Key, CELL};
-use std::collections::HashMap;
 
 /// Floats per mark: x, y, z, yaw (local +z along it), width (local x), length (local z), tile,
 /// seed 0..1.
@@ -159,7 +158,7 @@ pub fn cell(m: &MapData, ix: &CellIndex, crosswalks: &[f32], k: Key) -> Vec<f32>
 
     // Junctions among the roads that reach the cell: vertices shared by two roads (0.5 m grid),
     // with the widest half width there and whether a through street is one of them.
-    let mut verts: HashMap<(i32, i32), (u32, f32, bool, u32)> = HashMap::new();
+    let mut verts: FastMap<(i32, i32), (u32, f32, bool, u32)> = FastMap::default();
     for &ri in ids {
         let r = &m.roads[ri as usize];
         let major = matches!(r.kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK | road::BUS);

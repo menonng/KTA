@@ -99,7 +99,7 @@ pub fn road_cell(m: &MapData, ix: &CellIndex, crosswalks: &[f32], platforms: &[(
         }
     }
     let cw: Vec<f32> = crosswalks.chunks(5).filter(|c| near([c[0], c[1]], lo, hi, MARGIN)).flatten().copied().collect();
-    let mut g = crate::kerb::build_some(m, ids, &cw, &mut rb);
+    let mut g = crate::kerb::build_some(m, ids, &cw, if mesh { Some(&mut rb) } else { None });
     let pl: Vec<([P2; 4], f32)> = platforms.iter().filter(|(q, _)| q.iter().any(|p| near(*p, lo, hi, MARGIN))).cloned().collect();
     g.add_platforms(&pl);
     // Only heights inside the cell are asked of it (GroundCache): keep what lies there.
@@ -117,7 +117,7 @@ fn keep_in(rb: &mut RoadBuf, lo: P2, hi: P2) {
     let nv = rb.pos.len() / 3;
     let mut remap = vec![u32::MAX; nv];
     let mut idx = Vec::with_capacity(rb.idx.len());
-    let (mut pos, mut attr, mut nrm) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut pos, mut attr, mut nrm) = (Vec::with_capacity(rb.pos.len()), Vec::with_capacity(rb.attr.len()), Vec::with_capacity(rb.nrm.len()));
     for t in rb.idx.chunks_exact(3) {
         let c = [
             (rb.pos[t[0] as usize * 3] + rb.pos[t[1] as usize * 3] + rb.pos[t[2] as usize * 3]) / 3.0,
@@ -224,6 +224,15 @@ impl GroundCache {
         let h = g.height(p);
         self.insert(k, g, t);
         h
+    }
+
+    /// Height at p if its cell is already held (nothing is built).
+    pub fn peek(&self, p: P2) -> Option<f32> {
+        let t = self.tick.get();
+        let mut c = self.cells.borrow_mut();
+        let (g, used, _) = c.get_mut(&cell_of(p))?;
+        *used = t;
+        Some(g.height(p))
     }
 
     /// A cell built elsewhere (with its road mesh) goes into the cache.

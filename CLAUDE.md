@@ -35,11 +35,12 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 30개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 33개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
 cargo run --release -q -p kta-core --example station_dump -- web/public/data/tiles seoul > out.json   # 역 구조 덤프
+cargo run --release -q -p kta-core --example steptime -- web/public/data/tiles seoul   # 프레임별 코어 시간·지면 셀 생성 시간·결과 체크섬
 cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ```
 
@@ -51,7 +52,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 쓸 만한 URL 인자는 다음과 같습니다.
   - `?tiles=1&tc=ix,iz`: 가벼운 지도. 타일 하나와 그 주변만 불러옵니다.
   - `?fresh&nosave`: 저장된 진행 상태를 쓰지 않습니다.
-  - `?quality=low|medium|high|ultra`, `?time=13`, `?nokit`
+  - `?quality=low|basic|high|ultra`(주지 않으면 그래픽 카드로 자동 선택, 소프트웨어 렌더러는 낮음), `?time=13`, `?nokit`, `?prof`(구간별 프레임 시간 `__kta.prof`, `__kta.spikes`)
 - 디버그용 `window.__kta` 함수는 다음과 같습니다.
   - 이동: `teleport(x, z)`, `station(where, dz, dx, name, line)`, `placeUnder`
   - 촬영·정보: `shot(eye..., target..., fov)`, `stats()`, `stationInfo()`

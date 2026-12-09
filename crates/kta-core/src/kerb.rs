@@ -8,9 +8,8 @@
 //! another carriageway or a ramp are split into ~1 m cells and clipped.
 
 use crate::data::{road, MapData, ONEWAY};
-use crate::geom::{closest_on_segment, dist2, point_in_polygon, P2};
+use crate::geom::{closest_on_segment, dist2, point_in_polygon, FastMap, P2};
 use crate::mesh::RoadBuf;
-use std::collections::HashMap;
 
 /// Kerb height above the carriageway (서울 보도 경계석 노출 높이 약 15 cm).
 pub const KERB_H: f32 = 0.15;
@@ -35,7 +34,7 @@ fn key(p: P2) -> (i32, i32) {
     ((p[0] / GC).floor() as i32, (p[1] / GC).floor() as i32)
 }
 
-fn insert_box(grid: &mut HashMap<(i32, i32), Vec<u32>>, lo: P2, hi: P2, id: u32) {
+fn insert_box(grid: &mut FastMap<(i32, i32), Vec<u32>>, lo: P2, hi: P2, id: u32) {
     let (x0, z0) = key(lo);
     let (x1, z1) = key(hi);
     for z in z0..=z1 {
@@ -89,13 +88,13 @@ impl Ramp {
 /// one offset per cell over the streaming cell and one id array. A hash entry with its own small
 /// vector cost about 70 bytes per 8 m cell, most of a cell's memory (plan 3.4.4 ③).
 enum Bins {
-    Hash(HashMap<(i32, i32), Vec<u32>>),
+    Hash(FastMap<(i32, i32), Vec<u32>>),
     Packed { k0: (i32, i32), w: i32, h: i32, offs: Vec<u32>, ids: Vec<u32> },
 }
 
 impl Default for Bins {
     fn default() -> Bins {
-        Bins::Hash(HashMap::new())
+        Bins::Hash(FastMap::default())
     }
 }
 
@@ -300,6 +299,24 @@ struct Seg {
     road: usize,
 }
 
+/// Box (x0, z0, x1, z1) of the points within `half` of the segment, a hair wider for rounding.
+fn reach_box(s: &Seg) -> [f32; 4] {
+    let r = s.half + 1e-3;
+    [s.a[0].min(s.b[0]) - r, s.a[1].min(s.b[1]) - r, s.a[0].max(s.b[0]) + r, s.a[1].max(s.b[1]) + r]
+}
+
+fn poly_box(poly: &[(P2, Edge)]) -> [f32; 4] {
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for (p, _) in poly {
+        b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+    }
+    b
+}
+
+fn boxes_touch(a: &[f32; 4], b: &[f32; 4]) -> bool {
+    a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
+}
+
 fn seg_poly_near(s: &Seg, poly: &[P2], margin: f32) -> bool {
     let r = s.half + margin;
     for &p in poly {
@@ -328,13 +345,14 @@ fn seg_poly_near(s: &Seg, poly: &[P2], margin: f32) -> bool {
 /// `crosswalks` holds x, z, yaw, width, length per crosswalk (Props).
 pub fn build(m: &MapData, crosswalks: &[f32], rb: &mut RoadBuf) -> Ground {
     let ids: Vec<u32> = (0..m.roads.len() as u32).collect();
-    build_some(m, &ids, crosswalks, rb)
+    build_some(m, &ids, crosswalks, Some(rb))
 }
 
 /// `build` for some of the map's roads (a streaming cell and its margin): the pavements of the
 /// roads `ids`, cut by each other. A road keeps its map index for the small height offsets, so
 /// neighbouring cells build identical surfaces where they overlap.
-pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf) -> Ground {
+/// `rb` None: only the walking surface (heights) is wanted, no mesh.
+pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&mut RoadBuf>) -> Ground {
     let mut g = Ground::default();
     for c in crosswalks.chunks(5) {
         let (sn, cs) = c[2].sin_cos();
@@ -347,7 +365,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf
 
     // Carriageways that cut pavements (footways do not: they often run on them).
     let mut segs: Vec<Seg> = Vec::new();
-    let mut seg_grid: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+    let mut seg_grid: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
     for &ri in ids {
         let (ri, r) = (ri as usize, &m.roads[ri as usize]);
         let base = r.kind & !ONEWAY;
@@ -368,6 +386,8 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf
     }
 
     let mut cand: Vec<u32> = Vec::new();
+    let mut cand_bb: Vec<[f32; 4]> = Vec::new();
+    let mut pts: Vec<P2> = Vec::new();
     for &ri in ids {
         let (ri, r) = (ri as usize, &m.roads[ri as usize]);
         let sw = pavement_width(r.kind);
@@ -437,6 +457,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf
                 // Anything to cut here?
                 let (lo, hi) = bbox(&quad);
                 cand.clear();
+                cand_bb.clear();
                 {
                     let (x0, z0) = key(lo);
                     let (x1, z1) = key(hi);
@@ -446,6 +467,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf
                                 for &id in l {
                                     if segs[id as usize].road != ri && !cand.contains(&id) && seg_poly_near(&segs[id as usize], &quad, 0.0) {
                                         cand.push(id);
+                                        cand_bb.push(reach_box(&segs[id as usize]));
                                     }
                                 }
                             }
@@ -464,7 +486,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf
                 let last = i == n - 2;
                 if cand.is_empty() && !ramp_near {
                     let poly = [(in0, Edge::Kerb), (in1, if last { Edge::Skirt } else { Edge::None }), (out1, Edge::Skirt), (out0, if first { Edge::Skirt } else { Edge::None })];
-                    emit(rb, &mut g, &poly, eps, sw, &frame);
+                    emit(rb.as_deref_mut(), &mut g, &poly, eps, sw, &frame);
                 } else {
                     let na = ((seg_len / 1.0).ceil() as usize).clamp(1, 400);
                     let nc = ((sw / 0.8).ceil() as usize).max(1);
@@ -482,10 +504,17 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf
                             let e_end = if last && ia == na - 1 { Edge::Skirt } else { Edge::None };
                             let e_start = if first && ia == 0 { Edge::Skirt } else { Edge::None };
                             let mut poly = vec![(at(u0, v0), e_in), (at(u1, v0), e_end), (at(u1, v1), e_out), (at(u0, v1), e_start)];
+                            // Clipping only shrinks the cell, so a carriageway out of reach of
+                            // its box can be passed over (seg_poly_near would say no).
+                            let cell_bb = poly_box(&poly);
+                            pts.clear();
+                            pts.extend(poly.iter().map(|q| q.0));
                             let mut dropped = false;
-                            for &id in &cand {
+                            for (&id, bb) in cand.iter().zip(&cand_bb) {
+                                if !boxes_touch(bb, &cell_bb) {
+                                    continue;
+                                }
                                 let s = &segs[id as usize];
-                                let pts: Vec<P2> = poly.iter().map(|q| q.0).collect();
                                 if !seg_poly_near(s, &pts, 0.0) {
                                     continue;
                                 }
@@ -516,13 +545,15 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], rb: &mut RoadBuf
                                         dropped = true;
                                         break;
                                     }
+                                    pts.clear();
+                                    pts.extend(poly.iter().map(|q| q.0));
                                 } else if dist2(c, cp) < s.half * s.half {
                                     dropped = true;
                                     break;
                                 }
                             }
                             if !dropped {
-                                emit(rb, &mut g, &poly, eps, sw, &frame);
+                                emit(rb.as_deref_mut(), &mut g, &poly, eps, sw, &frame);
                             }
                         }
                     }
@@ -542,7 +573,7 @@ fn push_v(rb: &mut RoadBuf, p: [f32; 3], attr: [f32; 4], n: [i8; 3]) -> u32 {
     i
 }
 
-fn emit(rb: &mut RoadBuf, g: &mut Ground, poly: &[(P2, Edge)], eps: f32, sw: f32, frame: &dyn Fn(P2) -> [f32; 2]) {
+fn emit(rb: Option<&mut RoadBuf>, g: &mut Ground, poly: &[(P2, Edge)], eps: f32, sw: f32, frame: &dyn Fn(P2) -> [f32; 2]) {
     if poly.len() < 3 {
         return;
     }
@@ -557,6 +588,7 @@ fn emit(rb: &mut RoadBuf, g: &mut Ground, poly: &[(P2, Edge)], eps: f32, sw: f32
         return;
     }
     g.push_poly(&pts, KERB_H);
+    let Some(rb) = rb else { return };
     let top = |g: &Ground, p: P2| KERB_H + eps - g.ramp_drop(p);
     let base = (rb.pos.len() / 3) as u32;
     for &p in &pts {

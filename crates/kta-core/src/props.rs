@@ -13,7 +13,7 @@
 
 use crate::cellgrid::CellGrid;
 use crate::data::{kind, road, MapData, ONEWAY};
-use crate::geom::{centroid, closest_on_segment, point_in_polygon, signed_area, P2};
+use crate::geom::{centroid, closest_on_segment, point_in_polygon, signed_area, FastMap, P2};
 use std::collections::{HashMap, HashSet};
 use crate::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
 
@@ -398,7 +398,7 @@ fn pick_car(rng: &mut Rng, main: bool) -> u8 {
 struct PtGrid {
     cell: f32,
     /// Cell -> range of `pts`.
-    map: HashMap<(i32, i32), (u32, u32)>,
+    map: FastMap<(i32, i32), (u32, u32)>,
     pts: Vec<P2>,
 }
 
@@ -407,7 +407,7 @@ impl PtGrid {
         let key = |p: &P2| ((p[0] / cell).floor() as i32, (p[1] / cell).floor() as i32);
         let mut order: Vec<u32> = (0..pts.len() as u32).collect();
         order.sort_by_key(|&i| key(&pts[i as usize]));
-        let mut g = PtGrid { cell, map: HashMap::new(), pts: Vec::with_capacity(pts.len()) };
+        let mut g = PtGrid { cell, map: FastMap::default(), pts: Vec::with_capacity(pts.len()) };
         for i in order {
             let p = pts[i as usize];
             let n = g.pts.len() as u32;

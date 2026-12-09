@@ -133,6 +133,10 @@ export const RESERVED = new Set(['Escape', 'F3', 'F6', 'F7', 'F9', 'F10', 'AltLe
 
 export interface Settings {
   quality: QualityId;
+  /** The player picked the tier on the settings screen; until then it follows the graphics card. */
+  qualitySet: boolean;
+  /** Ceiling learned while the tier was automatic: a session that stayed too slow lowers it. */
+  autoCap: QualityId | null;
   /** action id -> key code (only the ones changed from the default). */
   keys: Record<string, string>;
   /** Mouse look speed factor and vertical inversion. */
@@ -147,7 +151,7 @@ export interface Settings {
 }
 
 const KEY = 'kta.settings.v1';
-const DEFAULTS: Settings = { quality: 'high', keys: {}, sens: 1, invertY: false, master: 1, music: 1, voice: 1, hint: true };
+const DEFAULTS: Settings = { quality: 'high', qualitySet: false, autoCap: null, keys: {}, sens: 1, invertY: false, master: 1, music: 1, voice: 1, hint: true };
 
 function read(): Settings {
   try {
@@ -156,6 +160,10 @@ function read(): Settings {
     const s = JSON.parse(raw) as Partial<Settings>;
     const out: Settings = { ...DEFAULTS, ...s, keys: { ...(s.keys ?? {}) } };
     if (!QUALITY[out.quality]) out.quality = 'high';
+    // Saved before the tier became automatic: 'high' was the old default (stored as soon as any
+    // other setting changed), so only another tier shows a choice the player made.
+    if (s.qualitySet === undefined) out.qualitySet = s.quality !== undefined && s.quality !== 'high';
+    if (out.autoCap && !QUALITY[out.autoCap]) out.autoCap = null;
     return out;
   } catch {
     return { ...DEFAULTS, keys: {} };
@@ -178,10 +186,68 @@ export function saveSettings() {
   for (const fn of listeners) fn();
 }
 
+/** The lower of two tiers. */
+export function minTier(a: QualityId, b: QualityId): QualityId {
+  return QUALITY_ORDER.indexOf(a) <= QUALITY_ORDER.indexOf(b) ? a : b;
+}
+/** One tier down (low stays low). */
+export function lowerTier(q: QualityId): QualityId {
+  return QUALITY_ORDER[Math.max(0, QUALITY_ORDER.indexOf(q) - 1)];
+}
+
+/** What the graphics card suggests: its name as the browser reports it and the tier it starts on. */
+export interface GpuGuess {
+  name: string;
+  tier: QualityId;
+  /** Short Korean reason for the HUD and the settings screen. */
+  why: string;
+}
+
+/**
+ * Guess a starting tier from the GPU name (WEBGL_debug_renderer_info) and the machine's memory.
+ * Integrated graphics (most laptops) start on 기본: 높음 draws about 3.5 M triangles with shadows,
+ * AO, reflections and 4x MSAA, which only a separate graphics card keeps smooth. Never picks 최상.
+ */
+export function guessGpu(): GpuGuess {
+  let name = '';
+  try {
+    const c = document.createElement('canvas');
+    const gl = (c.getContext('webgl2', { powerPreference: 'high-performance' }) ?? c.getContext('webgl')) as WebGLRenderingContext | null;
+    if (!gl) return { name: '', tier: 'low', why: 'WebGL을 쓸 수 없는 환경' };
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    return { name: '', tier: 'basic', why: '그래픽 카드를 알 수 없음' };
+  }
+  const n = name.toLowerCase();
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const touch = (nav.maxTouchPoints ?? 0) > 1;
+  let tier: QualityId = 'basic';
+  let why = '내장 그래픽';
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/.test(n)) [tier, why] = ['low', '소프트웨어 렌더러'];
+  else if (/mali|adreno|powervr|videocore|tegra/.test(n) || (/apple gpu/.test(n) && touch)) [tier, why] = ['low', '휴대 기기 그래픽'];
+  else if (/geforce mx|mx\s?\d{3}/.test(n)) [tier, why] = ['basic', '보급형 노트북 그래픽'];
+  else if (/nvidia|geforce|quadro|rtx|gtx|radeon\s*(rx|pro|r9|vii)|arc\(tm\) a\d|arc a\d/.test(n)) [tier, why] = ['high', '외장 그래픽 카드'];
+  else if (/apple m\d.*(pro|max|ultra)/.test(n)) [tier, why] = ['high', 'Apple 고성능 칩'];
+  else if (!n) why = '그래픽 카드를 알 수 없음';
+  // Little memory or few cores: a light machine whatever the GPU says.
+  if ((nav.deviceMemory ?? 8) <= 2 || (nav.hardwareConcurrency ?? 8) <= 2) [tier, why] = ['low', '메모리·코어가 적은 기기'];
+  else if (tier === 'high' && ((nav.deviceMemory ?? 8) <= 4 || (nav.hardwareConcurrency ?? 8) <= 4)) [tier, why] = ['basic', '메모리·코어가 적은 기기'];
+  return { name, tier, why };
+}
+
 /** ?quality=low|basic|high|ultra overrides the stored tier for this visit (tests, comparisons). */
-const forced = new URLSearchParams(location.search).get('quality') as QualityId | null;
+const forcedParam = new URLSearchParams(location.search).get('quality') as QualityId | null;
+const forced = forcedParam && QUALITY[forcedParam] ? forcedParam : null;
+/** Set when the tier was picked automatically for this visit (no choice saved, no ?quality). */
+export const autoQuality: GpuGuess | null = forced || settings.qualitySet ? null : guessGpu();
 /** The tier this page was started with. */
-export const Q: QualitySpec = { ...QUALITY[forced && QUALITY[forced] ? forced : settings.quality] };
+export const Q: QualitySpec = {
+  ...QUALITY[forced ?? (autoQuality ? minTier(autoQuality.tier, settings.autoCap ?? 'high') : settings.quality)],
+};
+/** The tier came from ?quality (tests): nothing about it is learned or saved. */
+export const qualityForced = forced !== null;
 {
   // ?qo=far:1600,lod:1 — override single fields of the tier (debugging and comparisons).
   const qo = new URLSearchParams(location.search).get('qo');

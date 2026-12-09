@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { detail } from './detail';
 import { ktx2Loader } from './ktx2';
+import { Q } from '../settings';
 
 export interface SignBox {
   color: string;
@@ -67,8 +68,12 @@ export async function loadSignTexture(renderer: THREE.WebGLRenderer, pages: numb
   const loader = ktx2Loader(renderer);
   const parts = (await Promise.all(Array.from({ length: pages }, (_, i) => loader.loadAsync(`textures/${prefix}${i}.ktx2`)))) as THREE.CompressedTexture[];
   const first = parts[0];
+  // The retro tiers draw the signs one mip level down (texdetail caps their skip at 1): leave the
+  // top level out of the upload altogether, a quarter of the memory (about 50 MB instead of 200).
+  const drop = Q.texSkip > 0 && first.mipmaps!.length > 1 && first.image.width >= 1024 ? 1 : 0;
   let bytes = 0;
-  const mipmaps = first.mipmaps!.map((m0, level) => {
+  const mipmaps = first.mipmaps!.slice(drop).map((m0, k) => {
+    const level = k + drop;
     const len = (m0.data as Uint8Array).byteLength;
     const data = new Uint8Array(len * pages);
     parts.forEach((p, i) => data.set(p.mipmaps![level].data as Uint8Array, i * len));
@@ -82,20 +87,32 @@ export async function loadSignTexture(renderer: THREE.WebGLRenderer, pages: numb
     for (const m of p.mipmaps as unknown as { data: Uint8Array }[]) m.data = new Uint8Array(0);
     p.dispose();
   }
-  const tex = new THREE.CompressedArrayTexture(mipmaps as unknown as THREE.CompressedTextureMipmap[], first.image.width, first.image.height, pages, first.format as THREE.CompressedPixelFormat, first.type);
+  const tex = new THREE.CompressedArrayTexture(mipmaps as unknown as THREE.CompressedTextureMipmap[], mipmaps[0].width, mipmaps[0].height, pages, first.format as THREE.CompressedPixelFormat, first.type);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  tex.userData.texSkipMax = 1; // shop names stay readable on the retro tiers
-  tex.needsUpdate = true;
-  // Drop the CPU copy once uploaded: nothing reads it back.
+  tex.userData.texSkipMax = drop ? 0 : 1; // shop names stay readable on the retro tiers
+  // A few pages per frame: the whole atlas in one call stalls that frame (4.4 s under the
+  // software renderer, a visible hitch on integrated graphics). The next batch is queued for the
+  // next frame, not from inside the upload: other draws in the same frame would upload it at once.
+  let next = 0;
+  const batch = () => {
+    for (let k = 0; k < SIGN_PAGES_PER_FRAME && next < pages; k++) tex.addLayerUpdate(next++);
+    tex.needsUpdate = true;
+  };
+  batch();
   tex.onUpdate = () => {
-    for (const m of tex.mipmaps as unknown as { data: Uint8Array | null }[]) m.data = new Uint8Array(0);
+    if (next < pages) requestAnimationFrame(batch);
+    // Drop the CPU copy once every page is up: nothing reads it back.
+    else for (const m of tex.mipmaps as unknown as { data: Uint8Array | null }[]) m.data = new Uint8Array(0);
   };
   return { tex, bytes };
 }
+
+/** Atlas pages sent to the GPU per frame while the signs come in. */
+const SIGN_PAGES_PER_FRAME = 2;
 
 const HASH = /* glsl */ `
 float sH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

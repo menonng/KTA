@@ -46,7 +46,7 @@ import { loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/w
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
 import { shopCategory, hoursFor, isOpen } from './sim/hours';
-import { ACTIONS, Q, keyName, keyOf, onSettings, saveSettings, settings } from './settings';
+import { ACTIONS, Q, QUALITY, autoQuality, keyName, keyOf, lowerTier, onSettings, qualityForced, saveSettings, settings } from './settings';
 import { SettingsPanel } from './hud/settingsPanel';
 import { installTextureDetail } from './render/texdetail';
 import { installSpecularAA } from './render/specaa';
@@ -174,7 +174,7 @@ async function boot() {
 
   // Renderer.
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'default' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' });
   // Quality tier: sharper than the screen on 최상 (supersampled on 1x displays), never above the tier's cap.
   const dpr = window.devicePixelRatio || 1;
   renderer.setPixelRatio((dpr > 1 ? Math.min(dpr, Q.pixelRatio) : Q.supersample) * SCALE);
@@ -762,6 +762,7 @@ async function boot() {
   opts.onMap = () => wmap.toggle(pv[0], pv[2], pv[3]);
   opts.onApplyQuality = (q) => {
     settings.quality = q;
+    settings.qualitySet = true;
     saveSettings();
     try {
       sessionStorage.setItem(RESUME_KEY, JSON.stringify({ x: pv[0], z: pv[2], yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather }));
@@ -977,6 +978,30 @@ async function boot() {
     if (dr.ok > 400) dr.ok = 0;
     if (dr.slow && dr.ok > 60) dr.slow = Math.max(0, dr.slow - 1);
   };
+  // Too slow for the tier: frames over 45 ms on average (about 22 fps) for two 10 s stretches in a
+  // row with the dynamic resolution already at its floor. An automatic tier starts one lower from
+  // the next visit on (and the player is told); a tier the player chose only gets the advice, once.
+  let loadEnd = Infinity;
+  const slow = { acc: 0, n: 0, bad: 0, done: BENCH || qualityForced || Q.id === 'low' };
+  const watchSlow = (ms: number, now: number) => {
+    if (slow.done || now - loadEnd < 25000 || document.visibilityState !== 'visible') return;
+    if (ms > 250) return; // a tab switch or a one-off stall, not the frame rate
+    slow.acc += ms;
+    slow.n++;
+    if (slow.acc < 10000) return;
+    const mean = slow.acc / slow.n;
+    slow.acc = slow.n = 0;
+    const floor = dr.fixed || post.scale <= Q.minScale + 0.01;
+    slow.bad = mean > 45 && floor ? slow.bad + 1 : 0;
+    if (slow.bad < 2) return;
+    slow.done = true;
+    const lower = lowerTier(Q.id);
+    if (autoQuality) {
+      settings.autoCap = lower;
+      saveSettings();
+      hud.toast(`화면이 계속 느려 다음 접속부터 「${QUALITY[lower].label}」 품질로 시작합니다 · 지금 바꾸려면 Esc → 그래픽`, 7000);
+    } else hud.toast(`화면이 계속 느립니다 (평균 ${Math.round(1000 / mean)} fps) · Esc → 그래픽에서 「${QUALITY[lower].label}」로 낮추면 부드러워집니다`, 7000);
+  };
   let benchStart = 0;
   let last = performance.now();
   let lastHud = 0;
@@ -985,6 +1010,19 @@ async function boot() {
   let fps = 0;
   const loadMs = performance.now() - t0;
   document.getElementById('loading')?.classList.add('hidden');
+  loadEnd = performance.now();
+  // The tier was picked from the graphics card: say so once per tier, with where to change it.
+  if (autoQuality && Q.id !== 'high') {
+    const why = autoQuality.why;
+    let told = '';
+    try {
+      told = localStorage.getItem('kta.autoTold') ?? '';
+      localStorage.setItem('kta.autoTold', Q.id);
+    } catch {
+      /* private window */
+    }
+    if (told !== Q.id) setTimeout(() => hud.toast(`${why}에 맞춰 「${Q.label}」 품질로 시작합니다 · Esc → 그래픽에서 바꿀 수 있습니다`, 6000), 4500);
+  }
 
   const api = {
     scene,
@@ -1410,6 +1448,7 @@ async function boot() {
     }
     fstats.push(elapsed);
     dynRes(elapsed, now);
+    watchSlow(elapsed, now);
     fpsAcc += elapsed;
     fpsN++;
     if (fpsAcc > 500) {
@@ -1438,6 +1477,7 @@ async function boot() {
     // Driving, police, wanted level, health (before the core step: it places the player).
     play.update(dt, input.bits, { brake: input.held('Space') }, pv, cv, yv);
     provoke.update(dt, pv, cv, yv);
+    mark('play');
     // Moving cars near the player are solid (pedestrians are handled in the core).
     {
       let n = 0;
@@ -1460,7 +1500,9 @@ async function boot() {
     if (input.mouseL && play.arsenal.spec.auto) fire();
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
     if (glide) game.spawn(pv[0] + glide[0] * dt, pv[2] + glide[1] * dt);
+    mark('pre');
     game.step(dt, bits, fx, fz);
+    mark('core');
     if (doorsDirty) {
       // Doors the crowd goes in at: open shops (just in front of the fascia sign) and stair tops.
       doorsDirty = false;
@@ -1750,9 +1792,13 @@ async function boot() {
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
     camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
+    mark('cam');
     world.stream.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 3);
+    mark('ground');
     signLayer.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 2);
+    mark('signs');
     kit?.update(camera.position, dt);
+    mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
     if (under && !riding) {
       // Entering a street stair: the camera must not trail behind into the ground; pull it in

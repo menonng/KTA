@@ -3,8 +3,7 @@
 
 use crate::cellgrid::CellGrid;
 use crate::data::{road, MapData};
-use crate::geom::{closest_on_segment, P2};
-use std::collections::HashMap;
+use crate::geom::{closest_on_segment, FastMap, P2};
 
 pub struct SegGrid {
     pub min: P2,
@@ -325,10 +324,10 @@ pub struct Crowd {
     junc_off: Vec<u32>,
     junc: Vec<(u32, u32)>,
     doors: Vec<Door>,
-    dgrid: HashMap<(i32, i32), Vec<u32>>,
+    dgrid: FastMap<(i32, i32), Vec<u32>>,
     /// Walkway segments (path, segment) by SCELL square: finding walkways near a point without
     /// looking through the whole city.
-    sgrid: HashMap<(i32, i32), Vec<(u32, u32)>>,
+    sgrid: FastMap<(i32, i32), Vec<(u32, u32)>>,
     /// The camera: position and unit forward (keeps arrivals and departures out of sight).
     view: Option<(P2, P2)>,
     /// For the game: [agent, kind, x, z] per event (kind 1: went down a subway stair at x, z).
@@ -473,7 +472,7 @@ impl Crowd {
             }
         }
         let vc = |p: P2| ((p[0] / 2.0).floor() as i32, (p[1] / 2.0).floor() as i32);
-        let mut vg: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+        let mut vg: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
         for (k, q) in verts.iter().enumerate() {
             vg.entry(vc(*q)).or_default().push(k as u32);
         }
@@ -496,7 +495,7 @@ impl Crowd {
             }
         }
         junc_off.push(junc.len() as u32);
-        let mut sgrid: HashMap<(i32, i32), Vec<(u32, u32)>> = HashMap::new();
+        let mut sgrid: FastMap<(i32, i32), Vec<(u32, u32)>> = FastMap::default();
         for (pi, p) in paths.iter().enumerate() {
             for (si, w) in p.windows(2).enumerate() {
                 let n = (dist(w[0], w[1]) / (SCELL * 0.5)).ceil().max(1.0) as usize;
@@ -528,7 +527,7 @@ impl Crowd {
             junc_off,
             junc,
             doors: Vec::new(),
-            dgrid: HashMap::new(),
+            dgrid: FastMap::default(),
             sgrid,
             view: None,
             events: Vec::new(),

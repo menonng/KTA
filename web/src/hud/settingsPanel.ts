@@ -1,9 +1,11 @@
 // Settings screen (Esc / F10): graphics quality, key bindings and mouse, sound.
 // The game is paused while it is open.
 
-import { ACTIONS, QUALITY, QUALITY_ORDER, Q, RESERVED, bindKey, keyName, keyOf, resetKeys, saveSettings, settings, type Action, type QualityId } from '../settings';
+import { ACTIONS, QUALITY, QUALITY_ORDER, Q, RESERVED, autoQuality, bindKey, keyName, keyOf, resetKeys, saveSettings, settings, type Action, type QualityId } from '../settings';
 
 type Tab = 'gfx' | 'keys' | 'sound';
+
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 export class SettingsPanel {
   open = false;
@@ -20,7 +22,7 @@ export class SettingsPanel {
   private el: HTMLElement;
   private body: HTMLElement;
   private tab: Tab = 'gfx';
-  private pick: QualityId = settings.quality;
+  private pick: QualityId = Q.id;
   private waiting: Action | null = null;
 
   constructor() {
@@ -83,7 +85,7 @@ export class SettingsPanel {
     this.open = on;
     this.el.classList.toggle('on', on);
     if (on) {
-      this.pick = settings.quality;
+      this.pick = Q.id;
       this.render();
     }
     this.onToggle?.(on);
@@ -121,7 +123,7 @@ export class SettingsPanel {
     const changed = this.pick !== Q.id;
     this.body.innerHTML = `
       <div class="opt-grid">${cards}</div>
-      <p class="opt-note">품질을 바꾸면 화면을 다시 불러옵니다. 위치, 시각, 돈은 그대로 이어집니다.</p>
+      <p class="opt-note">${autoQuality ? `지금 품질은 자동으로 골랐습니다 (${esc(autoQuality.why)}${autoQuality.name ? ` · ${esc(autoQuality.name)}` : ''}). 직접 고르면 그 품질을 계속 씁니다.<br>` : ''}품질을 바꾸면 화면을 다시 불러옵니다. 위치, 시각, 돈은 그대로 이어집니다.</p>
       <div class="opt-row"><button class="opt-apply"${changed ? '' : ' disabled'}>${changed ? `「${QUALITY[this.pick].label}」로 바꾸고 다시 불러오기` : '지금 품질 그대로'}</button></div>`;
     this.body.querySelectorAll<HTMLButtonElement>('.opt-q').forEach((b) =>
       b.addEventListener('click', () => {

@@ -22,6 +22,9 @@ use sim::{Crowd, Player, SegGrid};
 /// Walking-surface cells farther than this from the player are dropped (they are rebuilt when
 /// asked for again). Wider than the crowd and the traffic around the player.
 pub const GROUND_KEEP: f32 = 900.0;
+/// Pedestrians farther than this from the player do not make their ground cell be built (the
+/// crowd is drawn and recycled well inside it).
+pub const PED_BUILD_R: f32 = 400.0;
 
 pub struct World {
     pub map: MapData,
@@ -527,11 +530,26 @@ impl World {
         let mut ped_y = std::mem::take(&mut self.ped_y);
         let st = &self.crowd.out;
         ped_y.resize(st.len() / 4, 0.0);
+        // Pedestrians read the cells already held. A missing cell is built only near the player,
+        // and one a step: right after loading (or a jump across the map) the crowd is still spread
+        // over the whole map, and building every cell it stood in took seconds in one frame.
+        let mut builds = 1;
         for (i, y) in ped_y.iter_mut().enumerate() {
             if st[i * 4] >= sim::PARKED {
                 continue;
             }
-            let gy = self.ground_height([st[i * 4], st[i * 4 + 1]]);
+            let p = [st[i * 4], st[i * 4 + 1]];
+            let gy = match self.ground.peek(p) {
+                Some(h) => h,
+                None => {
+                    let (dx, dz) = (p[0] - pp[0], p[1] - pp[1]);
+                    if builds == 0 || dx * dx + dz * dz > PED_BUILD_R * PED_BUILD_R {
+                        continue;
+                    }
+                    builds -= 1;
+                    self.ground_height(p)
+                }
+            };
             *y += (gy - *y) * k;
         }
         self.ped_y = ped_y;

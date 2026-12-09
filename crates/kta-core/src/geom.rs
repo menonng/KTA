@@ -6,6 +6,50 @@
 
 pub type P2 = [f32; 2];
 
+/// Small fast hasher for integer grid keys (the multiply-rotate scheme of rustc's FxHash). The
+/// standard SipHash costs more than the lookups it guards in the per-cell grids; nothing here
+/// depends on a map's iteration order (the standard hasher is randomly seeded anyway).
+#[derive(Default, Clone, Copy)]
+pub struct FxHasher(u64);
+
+impl FxHasher {
+    #[inline]
+    fn add(&mut self, w: u64) {
+        self.0 = (self.0.rotate_left(5) ^ w).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl std::hash::Hasher for FxHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.add(b as u64);
+        }
+    }
+    #[inline]
+    fn write_i32(&mut self, i: i32) {
+        self.add(i as u32 as u64);
+    }
+    #[inline]
+    fn write_u32(&mut self, i: u32) {
+        self.add(i as u64);
+    }
+    #[inline]
+    fn write_u64(&mut self, i: u64) {
+        self.add(i);
+    }
+    #[inline]
+    fn write_usize(&mut self, i: usize) {
+        self.add(i as u64);
+    }
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// HashMap with FxHasher (grid cells keyed by integer coordinates).
+pub type FastMap<K, V> = std::collections::HashMap<K, V, std::hash::BuildHasherDefault<FxHasher>>;
+
 pub fn signed_area(p: &[P2]) -> f32 {
     let n = p.len();
     let mut a = 0.0;
