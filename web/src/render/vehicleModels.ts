@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { CarLods, CarPart, CarType } from './cars';
 import { BUS_ROUTES, CELL, busSignAtlas } from './busRoutes';
+import { busInteriorParts } from './businterior';
 
 /** The bus model is 2.68 m across the body; Korean city buses are 2.49 m wide. */
 const BUS_WX = 0.93;
@@ -289,7 +290,14 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
       if (ex.dims) dims.set(type, type === 'bus' ? [ex.dims[0] * BUS_WX, ex.dims[1], ex.dims[2]] : ex.dims);
     });
     const bus = lods.get('bus');
-    if (bus) bus.near.push(...busSigns());
+    if (bus) {
+      bus.near.push(...busSigns());
+      // The model is an outer shell only: an interior, so the windows do not show the street
+      // through the bus (render/businterior.ts).
+      const inside = busInteriorParts();
+      bus.near.push({ geo: inside.near, mat: inside.mat, tint: false, shadow: false });
+      bus.far.push({ geo: inside.far, mat: inside.mat, tint: false, shadow: false });
+    }
     const truck = lods.get('truck');
     if (truck) for (const l of [truck.near, truck.far]) l.push(serviceBar());
     return { lods, dims, texBytes };
