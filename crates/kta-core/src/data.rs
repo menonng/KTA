@@ -111,6 +111,20 @@ pub mod stop {
     pub const MEDIAN_SMART: u8 = 4;
 }
 
+/// Line number of a rail way: its own kind, else by the Korail line names OSM gives
+/// (경원선 too: 이촌, 서빙고, 한남 are Gyeongui-Jungang stations). 0: not known.
+pub fn rail_line(kind: u8, name: &str) -> u8 {
+    if kind != 0 {
+        return kind;
+    }
+    match name {
+        "경의선" | "용산선" | "경원선" | "경의중앙선" => 30,
+        "인천국제공항선" | "공항철도" => 31,
+        "경부선" => 1,
+        _ => 0,
+    }
+}
+
 /// A subway station on one line: position and track axis.
 #[derive(Clone, Debug, Default)]
 pub struct Station {

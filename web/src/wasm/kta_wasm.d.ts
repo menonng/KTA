@@ -170,6 +170,12 @@ export class Game {
      */
     prop_count(): number;
     /**
+     * Subway track centrelines of the loaded tiles (OSM railway=subway ways, cut at the tile
+     * edges with the cut point in both pieces): line (kta_core::data::rail_line, 0 unknown),
+     * n, then n (x, z) pairs per way. Called once, when the player first rides a train.
+     */
+    rails(): Float32Array;
+    /**
      * The game has set itself up: walking-surface cells far from the player may be dropped.
      */
     release_boot(): void;
@@ -376,6 +382,7 @@ export interface InitOutput {
     readonly game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
+    readonly game_rails: (a: number) => [number, number];
     readonly game_release_boot: (a: number) => void;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_road_cell: (a: number, b: number, c: number) => [number, number];

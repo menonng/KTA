@@ -60,17 +60,7 @@ fn lines_of_refs(r: &str) -> Vec<u8> {
 
 /// A rail way's line: its own number, else by the Korail line's name (경의선 / 용산선 / 경원선:
 /// the Gyeongui-Jungang service; 경부선: Line 1 trains).
-fn rail_line(kind: u8, name: &str) -> u8 {
-    if kind != 0 {
-        return kind;
-    }
-    match name {
-        "경의선" | "용산선" | "경원선" | "경의중앙선" => 30,
-        "인천국제공항선" | "공항철도" => 31,
-        "경부선" => 1,
-        _ => 0,
-    }
-}
+use kta_core::data::rail_line;
 
 /// Lines the game builds platforms for.
 fn line_built(l: u8) -> bool {

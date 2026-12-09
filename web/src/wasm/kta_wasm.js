@@ -472,6 +472,18 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * Subway track centrelines of the loaded tiles (OSM railway=subway ways, cut at the tile
+     * edges with the cut point in both pieces): line (kta_core::data::rail_line, 0 unknown),
+     * n, then n (x, z) pairs per way. Called once, when the player first rides a train.
+     * @returns {Float32Array}
+     */
+    rails() {
+        const ret = wasm.game_rails(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * The game has set itself up: walking-surface cells far from the player may be dropped.
      */
     release_boot() {

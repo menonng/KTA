@@ -6,7 +6,9 @@
 // every door, advert frames and the line's strip map in the coves, a gangway door at each end.
 //
 // The car stands still in a room off the map (like the black market's basement); what moves is
-// outside the windows: tunnel wall segments sliding past, and at a station the platform (screen
+// outside the windows. On a ride the real tunnel on the line's map coordinates is placed around
+// the car (render/ridetunnel.ts, setWorldTunnel); the car's own sliding wall segments are the
+// fallback when that is off. At a station the platform (screen
 // doors with the station's name, floor, columns, waiting people) braking in from ahead and
 // pulling away behind. Car frame: +z is the way the train runs, x < 0 is the right-hand side,
 // floor at y = 0.
@@ -380,6 +382,9 @@ export class TrainCar {
   /** Which side the platform is on (+1 / -1), and how far ahead its middle is (null: none). */
   platSide = -1;
   platOff: number | null = null;
+  /** The real tunnel is drawn outside (render/ridetunnel.ts): the car's own sliding walls stay hidden. */
+  private worldTunnel = false;
+  private bedRoof: THREE.Mesh[] = [];
 
   constructor() {
     this.group.name = 'train car';
@@ -577,6 +582,7 @@ export class TrainCar {
     const roof = new THREE.Mesh(new THREE.PlaneGeometry(4.8, NSEG * SEG).rotateX(Math.PI / 2), bedM);
     roof.position.y = 3.8;
     this.group.add(roof);
+    this.bedRoof = [bed, roof];
     // outer skin of the car under the windows, so the dark beyond is the car's own side
     const skin = new THREE.MeshStandardMaterial({ color: 0x8e9398, roughness: 0.35, metalness: 0.6 });
     for (const sx of [-1, 1]) {
@@ -680,6 +686,12 @@ export class TrainCar {
     }
   }
 
+  /** The real tunnel stands outside (true), or the car's own sliding walls do. */
+  setWorldTunnel(on: boolean) {
+    this.worldTunnel = on;
+    for (const m of this.bedRoof) m.visible = !on;
+  }
+
   /** Doors on side `side` (+1 / -1) open by `open` (0..1); the screen doors outside with them. */
   setDoors(side: number, open: number) {
     for (const [si, sx] of [[0, -1], [1, 1]] as const) {
@@ -740,7 +752,7 @@ export class TrainCar {
         z = ((z + span / 2) % span + span) % span - span / 2;
         m.position.z = z;
         // where the platform is, its wall stands there instead
-        m.visible = !(off !== null && sx === this.platSide && Math.abs(z - off) < this.platHL + SEG / 2);
+        m.visible = !this.worldTunnel && !(off !== null && sx === this.platSide && Math.abs(z - off) < this.platHL + SEG / 2);
       });
     }
     this.plat.visible = off !== null && Math.abs(off) < this.platHL + 140;
