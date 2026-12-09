@@ -3,7 +3,9 @@
 // three (priority seats) at the ends, one seat of each bench end for expectant mothers, stainless
 // stanchions and glass draught screens at the bench ends, a grab rail with hanging straps and a
 // luggage rack over each bench, two continuous light lines in the ceiling, the LED strip over
-// every door, advert frames and the line's strip map in the coves, a gangway door at each end.
+// every door, advert cards and the line's strip map in the sloping cove over the windows (tilted
+// down to the aisle), framed posters flat on the door-pocket panels and the end walls, a few cards
+// hanging across the car from the ceiling's centre line, a gangway door at each end.
 //
 // The car stands still in a room off the map (like the black market's basement); what moves is
 // outside the windows. On a ride the real tunnel on the line's map coordinates is placed around
@@ -16,6 +18,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvasTex, interior, psdTex, rng } from './subwaytrain';
 import { objTex, TEX } from './objtex';
+import { ADS, adAtlas } from './trainads';
 
 export const CAR_HW = 1.45;
 export const CAR_HL = 9.6;
@@ -30,6 +33,10 @@ const SEAT_Y = 0.44;
 /** Outer face of the car body and the screen doors outside it. */
 const BODY_HW = 1.56;
 export const PSD_X = 1.81;
+/** Top of the cove's steep lower facet (|x|, y): the advert frames sit on it. */
+const COVE_X = 1.31, COVE_Y = 2.15;
+/** Door pockets: the solid wall panel each side of a door that the open leaf slides behind. */
+const POCKET = 0.64;
 /** One tunnel wall segment. */
 const SEG = 10;
 const NSEG = 18;
@@ -242,9 +249,13 @@ function graniteTex() {
 
 /** The line's strip map for the coves: its stops on a band of the line's colour. */
 function stripMapTex(color: string, stops: string[], here = '') {
-  return canvasTex(1024, 96, (g) => {
+  // (1024 x 160: the 6:1 of the 1.5 m by 0.24 m frame it fills)
+  return canvasTex(1024, 160, (g) => {
     g.fillStyle = '#f7f6f2';
-    g.fillRect(0, 0, 1024, 96);
+    g.fillRect(0, 0, 1024, 160);
+    g.fillStyle = color;
+    g.fillRect(0, 0, 1024, 10);
+    g.translate(0, 32);
     g.fillStyle = color;
     g.fillRect(20, 44, 984, 8);
     const n = Math.max(2, stops.length);
@@ -262,31 +273,6 @@ function stripMapTex(color: string, stops: string[], here = '') {
       g.textAlign = 'center';
       g.fillText(s, x, i % 2 ? 84 : 28);
     });
-  });
-}
-
-/** Advert cards in the cove frames (made-up advertisers). */
-const ADS: [string, string, string, string][] = [
-  ['#1f3d5c', '#f2efe6', '가지마켓', '동네에서 사고팔기 · 앱에서'],
-  ['#efe9dc', '#7b2a1d', '홍예대학교', '2027학년도 정시 모집 안내'],
-  ['#20201f', '#e9d9b8', 'CUZ', '겨울 신상 · (Be)cause'],
-  ['#e8eef0', '#11407a', 'GG24', '1+1 따뜻한 음료'],
-  ['#3a2a44', '#f4e6f0', '마포 치과', '스케일링 · 임플란트 상담'],
-  ['#f0e6d0', '#30402b', '한강 러닝 크루', '매주 목요일 망원 출발'],
-];
-function adTex(i: number) {
-  const [bg, fg, a, b] = ADS[i % ADS.length];
-  return canvasTex(256, 128, (g) => {
-    g.fillStyle = bg;
-    g.fillRect(0, 0, 256, 128);
-    g.fillStyle = fg;
-    g.font = 'bold 34px Pretendard, sans-serif';
-    g.fillText(a, 16, 58);
-    g.font = '17px Pretendard, sans-serif';
-    g.fillText(b, 16, 92);
-    g.globalAlpha = 0.25;
-    g.fillRect(200, 12, 44, 44);
-    g.globalAlpha = 1;
   });
 }
 
@@ -374,6 +360,7 @@ export class TrainCar {
   private boardMats: THREE.MeshStandardMaterial[] = [];
   private headerMat: THREE.MeshStandardMaterial;
   private mapMats: THREE.MeshStandardMaterial[] = [];
+  private mapKey = '';
   private platForm = '';
   /** Half length of the platform outside (m). */
   platHL = 102;
@@ -386,6 +373,7 @@ export class TrainCar {
   /** The real tunnel is drawn outside (render/ridetunnel.ts): the car's own sliding walls stay hidden. */
   private worldTunnel = false;
   private bedRoof: THREE.Mesh[] = [];
+  private platAdM: THREE.MeshStandardMaterial | null = null;
 
   constructor() {
     this.group.name = 'train car';
@@ -413,8 +401,12 @@ export class TrainCar {
     addBox(P, ceilM, 0, CAR_H + 0.02, 0, 1.9, 0.04, 2 * CAR_HL);
     for (const sx of [-1, 1]) {
       addBox(P, lightM, sx * 0.62, CAR_H - 0.01, 0, 0.12, 0.02, 2 * CAR_HL - 0.4);
-      // the cove between the wall and the flat ceiling
-      addPlane(P, panelM, [[sx * CAR_HW, 1.92, -CAR_HL], [sx * CAR_HW, 1.92, CAR_HL], [sx * 0.95, CAR_H + 0.02, CAR_HL], [sx * 0.95, CAR_H + 0.02, -CAR_HL]], [[0, 0], [8, 0], [8, 1], [0, 1]]);
+      // the cove between the wall and the flat ceiling: a steep lower facet that carries the
+      // advert frames, a shallow upper one up to the ceiling (both wound to face the aisle: the
+      // single plane before faced away on the x < 0 side and was culled, a hole over the windows)
+      const zA = sx > 0 ? -CAR_HL : CAR_HL, zB = -zA;
+      addPlane(P, panelM, [[sx * CAR_HW, 1.92, zA], [sx * CAR_HW, 1.92, zB], [sx * COVE_X, COVE_Y, zB], [sx * COVE_X, COVE_Y, zA]], [[0, 0], [8, 0], [8, 0.4], [0, 0.4]]);
+      addPlane(P, panelM, [[sx * COVE_X, COVE_Y, zA], [sx * COVE_X, COVE_Y, zB], [sx * 0.95, CAR_H + 0.02, zB], [sx * 0.95, CAR_H + 0.02, zA]], [[0, 0.4], [8, 0.4], [8, 1], [0, 1]]);
     }
     // air duct grille down the middle
     addBox(P, darkM, 0, CAR_H, 0, 0.3, 0.02, 2 * CAR_HL - 0.6);
@@ -433,13 +425,26 @@ export class TrainCar {
         const len = b - a, mid = (a + b) / 2;
         addBox(P, panelM, wx, 0.43, mid, 0.06, 0.86, len, [len / 1.5, 1]);
         addBox(P, panelM, wx, 1.83, mid, 0.06, 0.18, len, [len / 1.5, 0.3]);
-        // window pillars: one in the middle of a long span, one each end
-        const pill = len > 3 ? [a + 0.12, mid, b - 0.12] : [a + 0.1, b - 0.1];
-        for (const pz of pill) addBox(P, panelM, wx, 1.3, pz, 0.06, 0.88, 0.24);
-        addBox(P, glassM, sx * (CAR_HW + 0.05), 1.3, mid, 0.01, 0.9, len);
+        // door pockets beside the doors (solid panels: the open leaves slide behind them, and
+        // they carry the framed posters); the window between them
+        let wa = a, wb = b;
+        if (a > -CAR_HL + 0.01) {
+          addBox(P, panelM, wx, 1.3, a + POCKET / 2, 0.06, 0.88, POCKET, [POCKET / 1.5, 0.6]);
+          wa = a + POCKET;
+        }
+        if (b < CAR_HL - 0.01) {
+          addBox(P, panelM, wx, 1.3, b - POCKET / 2, 0.06, 0.88, POCKET, [POCKET / 1.5, 0.6]);
+          wb = b - POCKET;
+        }
+        const wl = wb - wa, wm = (wa + wb) / 2;
+        // window pillars: at the ends of the window and in the middle of a long one
+        addBox(P, panelM, wx, 1.3, wa + 0.05, 0.06, 0.88, 0.1);
+        addBox(P, panelM, wx, 1.3, wb - 0.05, 0.06, 0.88, 0.1);
+        if (wl > 2) addBox(P, panelM, wx, 1.3, wm, 0.06, 0.88, 0.24);
+        addBox(P, glassM, sx * (CAR_HW + 0.05), 1.3, wm, 0.01, 0.9, wl);
         // the window rubber
-        addBox(P, darkM, sx * (CAR_HW + 0.0), 0.87, mid, 0.04, 0.03, len);
-        addBox(P, darkM, sx * (CAR_HW + 0.0), 1.74, mid, 0.04, 0.03, len);
+        addBox(P, darkM, sx * (CAR_HW + 0.0), 0.87, wm, 0.04, 0.03, wl);
+        addBox(P, darkM, sx * (CAR_HW + 0.0), 1.74, wm, 0.04, 0.03, wl);
       }
       // over each door: the lintel and its LED strip (filled below)
       for (const dz of DOOR_Z) {
@@ -518,7 +523,9 @@ export class TrainCar {
       for (const dz of DOOR_Z) {
         for (const e of [-1, 1]) {
           const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.04, DOOR_H, DOOR_HW), leafM);
-          leaf.position.set(sx * (CAR_HW + 0.02), DOOR_H / 2, dz + e * DOOR_HW / 2);
+          // (behind the lining's inner face at CAR_HW: open, the leaf slides into the pocket;
+          // before, leaf and lining shared one plane and flickered while the doors stood open)
+          leaf.position.set(sx * (CAR_HW + 0.06), DOOR_H / 2, dz + e * DOOR_HW / 2);
           leaf.userData = { dz, e };
           this.leaves[si].push(leaf);
           this.group.add(leaf);
@@ -542,26 +549,67 @@ export class TrainCar {
         this.group.add(mesh);
       }
     }
-    // strip maps over the doors' neighbours and adverts in the coves
-    let adN = 0;
-    for (const sx of [-1, 1]) {
-      for (const b of BENCHES) {
-        const len = b.z1 - b.z0;
-        const n = Math.max(1, Math.floor(len / 0.9));
-        for (let k = 0; k < n; k++) {
-          const zc = b.z0 + ((k + 0.5) * len) / n;
-          const strip = b.n === 7 && k === Math.floor(n / 2);
-          const mat = strip ? new THREE.MeshStandardMaterial({ roughness: 0.5 }) : new THREE.MeshStandardMaterial({ map: adTex(adN++), roughness: 0.5 });
-          if (strip) this.mapMats.push(mat);
-          const g = new THREE.PlaneGeometry(strip ? 0.84 : 0.7, 0.3);
-          // tilted with the cove
-          g.rotateX(-0.45);
-          g.rotateY(sx > 0 ? -Math.PI / 2 : Math.PI / 2);
-          const mesh = new THREE.Mesh(g, mat);
-          mesh.position.set(sx * (CAR_HW - 0.24), 2.05, zc);
-          this.group.add(mesh);
+    // adverts, all on one atlas (trainads.ts): cards in the frames of the cove's lower facet,
+    // tilted down to the aisle with it; the line's strip map in the middle of each long bench's
+    // cove; framed posters flat on the door pockets and the end walls; cards hanging across the
+    // car from the ceiling's centre line
+    {
+      const adM = new THREE.MeshStandardMaterial({ map: adAtlas(), roughness: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+      const mapM = new THREE.MeshStandardMaterial({ roughness: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+      this.mapMats.push(mapM);
+      const AP: Parts = new Map();
+      type UV = [number, number, number, number];
+      const quad = (m: THREE.Material, p: number[][], uv: UV) => addPlane(AP, m, p, [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]]);
+      // a card on the cove's lower facet from z0 to z1, 6 mm off it toward the aisle
+      const dx = COVE_X - CAR_HW, dy = COVE_Y - 1.92, dl = Math.hypot(dx, dy);
+      const nx = -dy / dl, ny = dx / dl;
+      const facet = (m: THREE.Material, sx: number, z0: number, z1: number, uv: UV) => {
+        const pt = (t: number, z: number) => [sx * (CAR_HW + dx * t + nx * 0.006), 1.92 + dy * t + ny * 0.006, z];
+        const [za, zb] = sx > 0 ? [z0, z1] : [z1, z0];
+        quad(m, [pt(0.07, za), pt(0.07, zb), pt(0.93, zb), pt(0.93, za)], uv);
+      };
+      // a framed poster flat on the side wall, centred at z
+      const flat = (sx: number, z: number, w: number, y0: number, y1: number, uv: UV) => {
+        const x = sx * (CAR_HW - 0.006), [za, zb] = sx > 0 ? [z - w / 2, z + w / 2] : [z + w / 2, z - w / 2];
+        quad(adM, [[x, y0, za], [x, y0, zb], [x, y1, zb], [x, y1, za]], uv);
+      };
+      let k = 0;
+      for (const sx of [-1, 1]) {
+        for (const b of BENCHES) {
+          const mid = (b.z0 + b.z1) / 2;
+          if (b.n === 7) {
+            facet(mapM, sx, mid - 0.75, mid + 0.75, [0, 0, 1, 1]);
+            for (const e of [-1, 1]) facet(adM, sx, mid + e * 1.17 - 0.36, mid + e * 1.17 + 0.36, ADS.coveUV(k++));
+          } else facet(adM, sx, mid - 0.36, mid + 0.36, ADS.coveUV(k++));
+        }
+        // posters on most door pockets
+        DOOR_Z.forEach((dz, i) => {
+          for (const e of [-1, 1]) {
+            const q = i * 2 + (e > 0 ? 1 : 0) + (sx > 0 ? 8 : 0);
+            if (q % 3 === 2) continue;
+            flat(sx, dz + e * (DOOR_HW + 0.02 + POCKET / 2), 0.4, 1.04, 1.57, ADS.posterUV(q));
+          }
+        });
+      }
+      // end walls: a poster each side of the gangway door
+      for (const e of [-1, 1]) {
+        for (const x of [-1.02, 1.02]) {
+          const z = e * (CAR_HL - 0.006), uv = ADS.posterUV((x > 0 ? 3 : 4) + (e > 0 ? 1 : 0));
+          const [xa, xb] = e > 0 ? [x + 0.2, x - 0.2] : [x - 0.2, x + 0.2];
+          quad(adM, [[xa, 1.2, z], [xb, 1.2, z], [xb, 1.73, z], [xa, 1.73, z]], uv);
         }
       }
+      // hanging cards across the car over the middle of each long bench, printed both sides
+      [-5, 0, 5].forEach((z, i) => {
+        for (const e of [-1, 1]) {
+          const uv = ADS.hangUV(i + (e > 0 ? 1 : 0));
+          const [xa, xb] = e > 0 ? [-0.3, 0.3] : [0.3, -0.3];
+          const zz = z + e * 0.003;
+          quad(adM, [[xa, 1.9, zz], [xb, 1.9, zz], [xb, 2.16, zz], [xa, 2.16, zz]], uv);
+        }
+        for (const x of [-0.26, 0.26]) addBox(AP, steelM, x, 2.18, z, 0.006, 0.05, 0.006);
+      });
+      flush(AP, this.group);
     }
 
     // tunnel wall segments, both sides, and the trackbed and roof between them
@@ -610,10 +658,15 @@ export class TrainCar {
       m.emissiveMap = look.board;
       m.needsUpdate = true;
     }
-    for (const m of this.mapMats) {
-      m.map?.dispose();
-      m.map = stripMapTex(line.color, line.stops, line.here);
-      m.needsUpdate = true;
+    const key = `${line.color}|${line.here}|${line.stops.join(',')}`;
+    if (key !== this.mapKey) {
+      this.mapKey = key;
+      const t = stripMapTex(line.color, line.stops, line.here);
+      for (const m of this.mapMats) {
+        m.map?.dispose();
+        m.map = t;
+        m.needsUpdate = true;
+      }
     }
     const form = `${look.side}:${look.ncar}:${look.hz.toFixed(1)}`;
     if (this.platForm === form) return;
@@ -657,7 +710,11 @@ export class TrainCar {
     if (look.side) {
       // the wall behind a side platform: tiles to the dado, adverts and boards above
       addBox(P, wallM, far + 0.1, 1.75, 0, 0.2, 3.5, L);
-      for (let z = -PLAT_HL + 8; z < PLAT_HL; z += 14) addBox(P, new THREE.MeshStandardMaterial({ map: adTex(Math.floor((z + 200) / 14)), roughness: 0.4 }), far - 0.01, 1.6, z, 0.02, 1.0, 1.6);
+      const adM = (this.platAdM ??= new THREE.MeshStandardMaterial({ map: adAtlas(), roughness: 0.4 }));
+      for (let z = -PLAT_HL + 8, i = 0; z < PLAT_HL; z += 14, i++) {
+        const uv = ADS.hangUV(i);
+        addPlane(P, adM, [[far - 0.01, 1.12, z - 0.8], [far - 0.01, 1.12, z + 0.8], [far - 0.01, 2.08, z + 0.8], [far - 0.01, 2.08, z - 0.8]], [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]]);
+      }
     } else {
       // island: two rows of columns, benches between them, the other track's doors beyond
       for (let z = -PLAT_HL + 6; z < PLAT_HL - 4; z += 10) {
