@@ -76,6 +76,33 @@ export function installLampLighting(on: boolean) {
 }
 
 export const lampLighting = () => enabled;
+/** Lamp power by height (main road luminaires against security lights), as in the grid. */
+const lampPower = (h: number) => (h > 7 ? 2.3 : h > 5 ? 1.25 : 1.0);
+
+/** Current lamp strength (0 by day, 1 at night). */
+export const lampStrength = () => (enabled ? data[3] : 0);
+
+/**
+ * The `n` lamps nearest to (x, z) within `range` m, written as x, head height, z, power into
+ * `out` (4 floats each; unused slots get power 0). For the volumetric haze round the lamps.
+ */
+export function nearestLamps(x: number, z: number, n: number, range: number, out: Float32Array) {
+  out.fill(0);
+  const best: [number, number][] = [];
+  const r2 = range * range;
+  for (let i = 0; i < lamps.length; i += 3) {
+    const dx = lamps[i] - x, dz = lamps[i + 1] - z;
+    const d = dx * dx + dz * dz;
+    if (d > r2) continue;
+    if (best.length < n) best.push([d, i]);
+    else {
+      let w = 0;
+      for (let k = 1; k < n; k++) if (best[k][0] > best[w][0]) w = k;
+      if (best[w][0] > d) best[w] = [d, i];
+    }
+  }
+  best.forEach(([, i], k) => out.set([lamps[i], lamps[i + 2], lamps[i + 1], lampPower(lamps[i + 2])], k * 4));
+}
 
 /** The map's lamps (x, z, height each). */
 export function setLamps(list: Float32Array | number[]) {
@@ -107,8 +134,7 @@ export function updateLampGrid(cx: number, cz: number, night: number) {
     const x = lamps[i], z = lamps[i + 1], h = lamps[i + 2];
     const gx = Math.floor((x - ox) / CELL), gz = Math.floor((z - oz) / CELL);
     if (gx < -reach || gz < -reach || gx >= N + reach || gz >= N + reach) continue;
-    // Taller lamps are stronger (main road luminaires against security lights).
-    const power = h > 7 ? 2.3 : h > 5 ? 1.25 : 1.0;
+    const power = lampPower(h);
     for (let j = gz - reach; j <= gz + reach; j++) {
       if (j < 0 || j >= N) continue;
       for (let k = gx - reach; k <= gx + reach; k++) {

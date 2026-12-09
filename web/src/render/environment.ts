@@ -191,10 +191,10 @@ export class Environment {
     // Sharp enough for thin casters (legs, poles): a wide filter or large biases erase them.
     this.sun.shadow.radius = 1;
     const sc = this.sun.shadow.camera;
-    sc.left = -38;
-    sc.right = 38;
-    sc.top = 38;
-    sc.bottom = -38;
+    sc.left = -Q.shadowBox;
+    sc.right = Q.shadowBox;
+    sc.top = Q.shadowBox;
+    sc.bottom = -Q.shadowBox;
     sc.near = 1;
     sc.far = 320;
     this.sun.shadow.bias = -0.00012;
