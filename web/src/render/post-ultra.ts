@@ -73,15 +73,18 @@ vec3 clipBox(vec3 mn, vec3 mx, vec3 q) {
   float m = max(a.x, max(a.y, a.z));
   return m > 1.0 ? c + v / m : q;
 }
+// A pixel that is not a number (a 0/0 or a pow of a negative somewhere upstream; drivers differ
+// in where those turn up) would be blended into the history and spread from there for good.
+vec3 sane(vec3 c, vec3 alt) { return any(isnan(c)) || any(isinf(c)) ? alt : c; }
 void main() {
-  vec3 cur = texture2D(tCur, vUv).rgb;
+  vec3 cur = sane(texture2D(tCur, vUv).rgb, vec3(0.0));
   // Nearest depth of the 3x3 neighbourhood: edges of foreground objects carry their own motion.
   float d = 1.0;
   vec2 duv = vUv;
   vec3 m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e4), mx = vec3(-1e4);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec2 o = vec2(float(x), float(y)) * uTexel;
-    vec3 s = toY(texture2D(tCur, vUv + o).rgb);
+    vec3 s = toY(sane(texture2D(tCur, vUv + o).rgb, cur));
     m1 += s; m2 += s * s; mn = min(mn, s); mx = max(mx, s);
     float sd = texture2D(tDepth, vUv + o).x;
     if (sd < d) { d = sd; duv = vUv + o; }
@@ -99,13 +102,13 @@ void main() {
   vec3 sig = sqrt(abs(m2 / 9.0 - mu * mu));
   // Tighter box while moving (ghost trails), looser when still (less flicker on thin detail).
   float g = mix(1.25, 0.8, clamp(px / 4.0, 0.0, 1.0));
-  vec3 h = toY(histCR(prevUv));
+  vec3 h = toY(sane(histCR(prevUv), cur));
   h = clipBox(max(mu - g * sig, mn), min(mu + g * sig, mx), h);
   vec3 cy = toY(cur);
   float a = mix(0.085, 0.22, clamp(px / 8.0, 0.0, 1.0));
   // Luma weighting (anti-flicker): bright sub-pixel sparkles weigh less.
   float wc = a / (1.0 + cy.x), wh = (1.0 - a) / (1.0 + h.x);
-  vec3 r = fromY((cy * wc + h * wh) / (wc + wh));
+  vec3 r = sane(fromY((cy * wc + h * wh) / (wc + wh)), cur);
   gl_FragColor = vec4(max(r, 0.0), 1.0);
 }`;
 
