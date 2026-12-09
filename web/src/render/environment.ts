@@ -28,7 +28,7 @@ const NIGHT_SKY = /* glsl */ `
 {
   float up = max(direction.y, 0.0);
   // A big city's night sky is never black: scattered street light fills it, dull grey-brown overhead.
-  texColor += mix(vec3(0.0105, 0.0098, 0.0112), vec3(0.0046, 0.0048, 0.0068), sqrt(up)) * uNight;
+  texColor += mix(vec3(0.016, 0.0145, 0.016), vec3(0.007, 0.0072, 0.0098), sqrt(up)) * uNight;
   // Light pollution: warm glow hugging the horizon.
   texColor += uCity * (pow(1.0 - up, 5.0) + 0.55 * pow(1.0 - up, 1.8)) * uNight;
   if (direction.y > 0.02 && uStars > 0.0) {
@@ -55,8 +55,8 @@ const PAL = {
   dayHorizon: c(0.72, 0.83, 0.95),
   goldTop: c(0.3, 0.36, 0.62),
   goldHorizon: c(1.0, 0.6, 0.36),
-  nightTop: c(0.012, 0.012, 0.017),
-  nightHorizon: c(0.085, 0.062, 0.046),
+  nightTop: c(0.018, 0.018, 0.024),
+  nightHorizon: c(0.12, 0.088, 0.064),
   sunDay: c(1.0, 0.94, 0.84),
   sunGold: c(1.0, 0.6, 0.34),
   moon: c(0.62, 0.68, 0.85),
@@ -239,7 +239,7 @@ export class Environment {
     u.uStars.value = this.weather === 'clear' ? 1 : 0;
     u.uMoonDir.value.set(-this.sunDir.x * 0.6 + 0.2, Math.abs(this.sunDir.y) * 0.5 + 0.35, -this.sunDir.z * 0.6 + 0.3).normalize();
     // Overcast night: the cloud deck glows brighter orange over the city.
-    (u.uCity.value as THREE.Color).setRGB(0.05, 0.033, 0.021).multiplyScalar(this.weather === 'clear' ? 1 : 1.7);
+    (u.uCity.value as THREE.Color).setRGB(0.08, 0.053, 0.034).multiplyScalar(this.weather === 'clear' ? 1 : 1.6);
     // Preetham radiance grows fast with sun height while our sun light does
     // not: scale the sky down at midday and under overcast to keep them in balance.
     const overcastK = 1 - look.sun;
@@ -284,7 +284,7 @@ export class Environment {
 
     const L = THREE.MathUtils.lerp;
     const g = this.grade;
-    g.exposure = L(L(0.66, 0.82, gold), 1.25, night) * (this.weather === 'snow' ? 0.82 : 1) * (1 - overcast * 0.06);
+    g.exposure = L(L(0.66, 0.82, gold), 1.34, night) * (this.weather === 'snow' ? 0.82 : 1) * (1 - overcast * 0.06);
     g.tint.setRGB(L(L(1.08, 1.12, gold), 1.0, night), L(L(1.0, 0.96, gold), 0.98, night), L(L(0.8, 0.76, gold), 1.04, night));
     if (overcast > 0.3) g.tint.lerp(new THREE.Color(0.97, 1.0, 1.05), overcast * 0.6);
     // Split tone: sunlit highlights warm, sky-lit shade cool by day; lamp-lit highlights warm, shade blue by night.
