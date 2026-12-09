@@ -1197,7 +1197,10 @@ export class Provocations {
     tmp.set(cv);
     tmp[k] = x;
     tmp[k + 1] = z;
-    if (!this.start(kind, i, tmp, crowdY)) return '시작하지 못했습니다';
+    // On the player's floor too (a station hall is below the street the crowd walks).
+    const tmpY = new Float32Array(crowdY);
+    tmpY[i] = this.pv[1];
+    if (!this.start(kind, i, tmp, tmpY)) return '시작하지 못했습니다';
     this.cur!.forced = true;
     return `${kind === 'elder' ? '노인' : '취객'} 시비 시작`;
   }

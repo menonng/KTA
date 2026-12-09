@@ -629,7 +629,7 @@ export class Clerks {
   state(px: number, pz: number, r = 40) {
     return this.list
       .filter((c) => Math.hypot(c.x - px, c.z - pz) < r)
-      .map((c) => ({ shop: this.shops[c.shop]?.name, trade: this.shops[c.shop]?.trade, duty: c.duty, job: c.job, act: c.act?.clip, x: +c.x.toFixed(2), z: +c.z.toFixed(2), why: c.why, serve: this.serve(c.shop) }));
+      .map((c) => ({ shop: this.shops[c.shop]?.name, trade: this.shops[c.shop]?.trade, duty: c.duty, job: c.job, jobT: +c.jobT.toFixed(1), act: c.act?.clip, actW: c.act ? +c.act.w.toFixed(2) : 0, x: +c.x.toFixed(2), z: +c.z.toFixed(2), why: c.why, serve: this.serve(c.shop) }));
   }
 
   /** Shop points near (x, z) with their shop info. */

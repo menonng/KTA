@@ -16,7 +16,7 @@ import type { People } from '../render/humans';
 import type { Handheld, HoldMode } from '../render/handheld';
 import type * as THREE from 'three';
 import { BIT } from '../platform/input';
-import { GOODS, type Good, type Motion } from './goods';
+import { GOODS, eul, type Good, type Motion } from './goods';
 import type { Bag } from './bag';
 
 type Phase = 'load' | 'take' | 'open' | 'eat' | 'done' | 'toss' | 'end';
@@ -70,7 +70,7 @@ export class Use {
       bag.hold = bag.hold === id ? null : id;
       bag.onChange?.();
       void this.load();
-      return { line: bag.hold ? `${g.name}을(를) 손에 들었습니다` : `${g.name}을(를) 가방에 넣었습니다`, close: !!bag.hold };
+      return { line: bag.hold ? `${eul(g.name)} 손에 들었습니다` : `${eul(g.name)} 가방에 넣었습니다`, close: !!bag.hold };
     }
     if (this.cur) return { line: '지금 다른 걸 쓰는 중입니다' };
     const usable = g.motion || g.kind === 'med' || g.kind === 'lotto' || g.id === 'handcream' || g.id === 'lipbalm';
@@ -82,7 +82,7 @@ export class Use {
     void this.load();
     const verb = g.kind === 'drink' ? '마십니다' : g.kind === 'food' ? '먹습니다' : g.kind === 'lotto' ? '긁습니다' : '씁니다';
     const how = g.pace === 'stop' ? ' · 서서' : g.pace === 'slow' ? ' · 천천히 걸으며' : '';
-    return { line: `${g.name}을(를) ${verb}${how}`, close: true };
+    return { line: `${eul(g.name)} ${verb}${how}`, close: true };
   }
 
   /** Stopped by the game (a punch, a car, a blow). Hardly started: it goes back in the bag. */
@@ -91,7 +91,7 @@ export class Use {
     if (!c) return;
     if ((c.phase === 'load' || c.phase === 'take' || c.phase === 'open' || (c.phase === 'eat' && c.bites < (c.g.bites ?? 1) / 2)) && c.g.id !== 'handcream' && c.g.id !== 'lipbalm') {
       this.d.bag.add(c.g.id);
-      if (why) this.d.toast(`${c.g.name}을(를) 다시 넣었습니다${why ? ` · ${why}` : ''}`, 1600);
+      if (why) this.d.toast(`${eul(c.g.name)} 다시 넣었습니다${why ? ` · ${why}` : ''}`, 1600);
     }
     this.cur = null;
     this.d.people.heroUse = null;

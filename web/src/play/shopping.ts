@@ -10,7 +10,7 @@ import type { Outfit } from '../render/outfit';
 import { Clerks, type ShopInfo, type ClerkDeps } from './clerks';
 import { Bag, type BagSave } from './bag';
 import { Use, type UseCtx } from './use';
-import { GOODS, goodsFor, won, type Good } from './goods';
+import { GOODS, goodsFor, won, eul, type Good } from './goods';
 import { StorePanel, BagPanel } from '../hud/goodsPanel';
 
 export interface ShoppingDeps {
@@ -79,7 +79,7 @@ export class Shopping {
       drop: (id) => {
         const g = GOODS[id];
         this.bag.take(id);
-        return `${g.name}을(를) 버렸습니다`;
+        return `${eul(g.name)} 버렸습니다`;
       },
       keys: d.keys,
     });
@@ -144,7 +144,7 @@ export class Shopping {
     else return '';
     this.bag.onChange?.();
     const on = this.bag.top === g.id || this.bag.cap === g.id;
-    return on ? `${g.name}을(를) 입었습니다` : `${g.name}을(를) 벗었습니다`;
+    return on ? `${eul(g.name)} 입었습니다` : `${eul(g.name)} 벗었습니다`;
   }
 
   /** The look follows the bag (the outfit module loads the first time something is worn). */
@@ -173,7 +173,10 @@ export class Shopping {
     }
     this.clerks.update(dt, px, py, pz);
     let at: { p: ShopPoint; s: ShopInfo } | null = null;
-    if (py < -4.5 && py > -7 && ctx.free) at = this.clerks.pointNear(px, pz, 1.8);
+    if (py < -2 && ctx.free) {
+      at = this.clerks.pointNear(px, pz, 1.8);
+      if (at && Math.abs(at.s.y - py) > 1.6) at = null;
+    }
     if (at && at.p !== this.at?.p) {
       const r = this.clerks.serve(at.p.shop);
       this.d.toast(r.ok ? `${at.s.name} · E: 물건 보기` : `${at.s.name} · ${r.why}`, 2400);

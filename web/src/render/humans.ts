@@ -243,7 +243,7 @@ attribute vec4 aUpI;     // rows A, B, blend, weight
 uniform vec3 uShL;       // upper-arm joints (rest), for sleeves
 uniform vec3 uShR;
 uniform vec4 uTop;       // worn top: colour, style (0 none, 1 tee, 2 knit, 3 shirt, 4 hoodie, 5 vest)
-varying float vTop;      // 1 torso (the tank top), 2 short-sleeve band, 3 rest of the upper arm, 4 forearm
+varying vec3 vTopW;      // upper-arm weight, forearm weight, distance from the shoulder joint
 mat4 kBlendU(float bone) { return (1.0 - aUpI.z) * kBone(aUpI.x, bone) + aUpI.z * kBone(aUpI.y, bone); }
 mat4 kRe;
 mat4 kPose(float bone) {
@@ -311,7 +311,9 @@ vec3 kRel = position - uNeckPivot;
 bool kScalp = (kHead > 0.5 && (kRel.y > 0.15 || (kRel.y > 0.09 && kRel.z < -0.01))) || (kHead > 0.3 && kRel.y > -0.05 && kRel.z < -0.04);
 vGrey = kGq / ${GREY_LEVELS.toFixed(1)} * (kScalp ? 1.0 : 0.0);
 #ifdef KTA_UPPER
-vTop = 0.0;
+// Arm weights and the distance from the shoulder joint, interpolated: the fragment shader picks
+// the region (a per-vertex choice would leave half triangles unpainted along every border).
+vTopW = vec3(0.0, 0.0, 1.0);
 if (uTop.w > 0.5) {
   float kUa = 0.0, kLa = 0.0;
   for (int i = 0; i < 4; i++) {
@@ -319,10 +321,7 @@ if (uTop.w > 0.5) {
     kUa += abs(b - 7.0) < 0.5 || abs(b - 11.0) < 0.5 ? aWeights[i] : 0.0;
     kLa += abs(b - 8.0) < 0.5 || abs(b - 12.0) < 0.5 ? aWeights[i] : 0.0;
   }
-  float kSh = min(distance(position, uShL), distance(position, uShR));
-  if (kTorso > 0.55 && position.y > 0.97 && position.y < 1.5) vTop = 1.0;
-  else if (kUa > 0.4) vTop = kSh < 0.15 ? 2.0 : 3.0;
-  else if (kLa > 0.5) vTop = 4.0;
+  vTopW = vec3(kUa, kLa, min(distance(position, uShL), distance(position, uShR)));
 }
 #endif`;
 const GREY_FS = /* glsl */ `
@@ -365,6 +364,12 @@ export const HERO_TOP = {
 // placket, a hoodie's pouch pocket and strings, a quilted vest's channels and zip.
 const TOP_FS = /* glsl */ `
 #ifdef KTA_UPPER
+// Region: 1 trunk (the tank top's place), 2 short-sleeve band, 3 rest of the upper arm, 4 forearm.
+float vTop = 0.0;
+if (uTop.w > 0.5) {
+  if (vTopW.x + vTopW.y > 0.35 && vRest.y > 0.9) vTop = vTopW.x >= vTopW.y ? (vTopW.z < 0.15 ? 2.0 : 3.0) : 4.0;
+  else if (vRest.y > 0.93 && vRest.y < 1.5 && abs(vRest.x) < 0.24) vTop = 1.0;
+}
 if (vTop > 0.5) {
   float kst = uTop.w;
   bool kArm = vTop > 1.5;
@@ -372,7 +377,9 @@ if (vTop > 0.5) {
   vec3 kc0 = diffuseColor.rgb;
   float kl0 = dot(kc0, vec3(0.3, 0.59, 0.11));
   float ks0 = max(kc0.r, max(kc0.g, kc0.b)) - min(kc0.r, min(kc0.g, kc0.b));
-  if (!kArm && (kl0 < 0.4 || ks0 > 0.18)) kOn = false;
+  // On the trunk: the tank's own cloth (light, unsaturated); with sleeves, also the bare
+  // shoulders round the arm holes, up to the neckline.
+  if (!kArm && (kl0 < 0.4 || ks0 > 0.18) && !(kst < 4.5 && (vRest.y < 1.43 || (abs(vRest.x) > 0.11 && vRest.y < 1.52)))) kOn = false;
   if (kOn) {
     float ksh = kArm ? clamp(0.75 + (kl0 - 0.3) * 0.8, 0.62, 1.05) : clamp(0.35 + kl0 * 0.72, 0.6, 1.05);
     vec3 kc = uTop.rgb;
@@ -440,7 +447,7 @@ function skinnedMaterial(kind: HumanKind, upper = false): THREE.MeshStandardMate
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
       .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vTop;\nuniform vec4 uTop;\nuniform vec3 uTop2;\n#endif')
+      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying vec3 vTopW;\nuniform vec4 uTop;\nuniform vec3 uTop2;\n#endif')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + GREY_FS + TOP_FS + '\ndiffuseColor.rgb *= vShade;')
       // Specular map (normal atlas blue) -> roughness.
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);');

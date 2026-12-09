@@ -182,3 +182,11 @@ export function hoursCat(trade: string, name: string): string {
 }
 
 export const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
+
+/** The name with its object particle (을 after a final consonant, 를 after a vowel). */
+export function eul(name: string): string {
+  const c = name.charCodeAt(name.length - 1);
+  if (c >= 0xac00 && c <= 0xd7a3) return name + ((c - 0xac00) % 28 ? '을' : '를');
+  // Latin letters and digits, as read out in Korean.
+  return name + (/[lmnLMN0136780]$/.test(name) ? '을' : '를');
+}

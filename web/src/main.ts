@@ -567,7 +567,7 @@ async function boot() {
     heal: (n) => (play.hp = Math.min(100, play.hp + n)),
     toast: (t, ms) => hud.toast(t, ms ?? 2000),
     sound: (n, vol) => audio.play(n, { vol: vol ?? 0.5 }),
-    weapons: () => menuHtml(),
+    weapons: () => `<ul>${weaponList().join('')}</ul><small>Tab 누르고 있기: 무기 휠 · 숫자 1~8: 종류별 · 방탄복 ${Math.round(play.armor)}</small>`,
     extras: () => ITEMS.map((it) => ({ name: ITEM_NAMES[it], n: play.arsenal.items[it] ?? 0, use: () => play.useItem(it) })),
     keys: () => keyName(keyOf(ACTIONS.find((a) => a.id === 'bag')!)),
     onPanel: (open) => {
@@ -748,13 +748,17 @@ async function boot() {
   let camStep = 0;
   let menuOpen = false;
   const ITEMS = Object.keys(ITEM_NAMES) as ItemId[];
-  const menuHtml = () => {
+  const weaponList = () => {
     const a = play.arsenal;
-    const wl = a.owned.map((w) => {
+    return a.owned.map((w) => {
       const sp = WEAPONS[w].name;
       const rounds = w === 'c4' ? ` ${a.c4}개` : WEAPONS[w].mag ? ` ${a.loaded[w] ?? 0} / ${a.reserve[w] ?? 0}` : '';
       return `<li${w === a.cur ? ' class="cur"' : ''}>${sp}${rounds}</li>`;
     });
+  };
+  const menuHtml = () => {
+    const a = play.arsenal;
+    const wl = weaponList();
     const il = ITEMS.map((it, i) => `<li><kbd>${i + 1}</kbd> ${ITEM_NAMES[it]} × ${a.items[it] ?? 0}</li>`);
     return `<h3>소지품</h3><b>무기</b> <small>Tab 누르고 있기: 무기 휠 · 숫자 1~8: 종류별</small><ul>${wl.join('')}</ul><b>물건</b> <small>이 창에서 숫자키로 사용</small><ul>${il.join('')}</ul><small>방탄복 ${Math.round(play.armor)} · ${keyName(keyOf(ACTIONS.find((a) => a.id === 'bag')!))} 닫기</small>`;
   };
