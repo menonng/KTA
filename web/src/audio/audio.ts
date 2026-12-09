@@ -8,6 +8,7 @@
 import { settings } from '../settings';
 import { Radio } from './radio';
 import { Voice } from './voice';
+import { Announcer } from './announce';
 
 /** Engine per vehicle type (traffic.ts T): recorded loop, playback rate at idle and at the top, gears, level. */
 interface EngineSpec {
@@ -62,6 +63,8 @@ export class Audio {
   music!: GainNode;
   radio: Radio | null = null;
   voice = new Voice((n, o) => this.play(n, { ...o, vol: (o?.vol ?? 1) * settings.voice }));
+  /** Subway announcements (loaded the first time the player is underground or on a train). */
+  announce = new Announcer(() => (this.ctx ? { ctx: this.ctx, out: this.master } : null));
   private noiseBuf: AudioBuffer | null = null;
   private clips = new Map<string, AudioBuffer>();
   private loops: Record<string, Loop | null> = {};

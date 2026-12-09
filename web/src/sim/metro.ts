@@ -89,6 +89,13 @@ const legSpeed = (l: Leg, s: number) =>
 
 export interface BoardHint { b: number; i: number; c: number; d: number; label: string }
 
+/** Moments of a ride for the announcements (audio/announce.ts). side: +1 the doors open on the left. */
+export type RideCue =
+  | { k: 'board' | 'alight' }
+  | { k: 'approach'; name: string; line: number; side: number; back: boolean }
+  | { k: 'close'; line: number }
+  | { k: 'depart'; line: number; dir: number; next: string };
+
 export class Ride {
   readonly car = new TrainCar();
   inside = false;
@@ -117,6 +124,7 @@ export class Ride {
   /** Messages for the HUD and sounds for the mixer since the last frame (drained by main). */
   readonly toasts: string[] = [];
   readonly sounds: string[] = [];
+  readonly cues: RideCue[] = [];
   /** An open door the player stands at (E boards). */
   hint: BoardHint | null = null;
   private fadeEl: HTMLDivElement;
@@ -132,6 +140,8 @@ export class Ride {
   heroSeat = -1;
   private closedAt = -1;
   private toldNext = false;
+  /** The coming-in announcement given on this run (audio/announce.ts). */
+  private cuedNext = false;
   /** The line's track (loaded when first needed), the runs of this hop, where along them. */
   private net: RailNet | null | undefined;
   private legs: Leg[] = [];
@@ -388,6 +398,12 @@ export class Ride {
     }
   }
 
+  /** Where box b's train on track i heads: the way along LINE_SEQ and the next built station (announcements). */
+  heading(b: number, i: number) {
+    const h = this.hopFrom(b, i, this.boxes()[b].line);
+    return { dir: h.seqDir, next: h.nb === b ? '' : this.nameOf(h.nb) };
+  }
+
   /** Step on through the door in `hint`. Returns false if there is none. */
   board(game: { spawn(x: number, z: number): void; place_player(x: number, z: number, yaw: number, v: number): void }, setYaw: (y: number) => void) {
     const h = this.hint;
@@ -410,6 +426,7 @@ export class Ride {
       this.closedAt = -1;
       this.toldNext = false;
       this.inside = true;
+      this.cues.push({ k: 'board' });
       this.car.group.visible = true;
       this.dressStation(h.b);
       const side = this.platSide(B, h.i);
@@ -459,6 +476,7 @@ export class Ride {
       game.place_player(x, z, yaw, 0);
       setYaw(yaw + Math.PI);
       this.inside = false;
+      this.cues.push({ k: 'alight' });
       this.heroSeat = -1;
       this.car.group.visible = false;
       this.tunnel.clear();
@@ -714,12 +732,14 @@ export class Ride {
         this.closedAt = b;
         this.sounds.push('doorClose');
         this.toasts.push('출입문 닫습니다.');
+        this.cues.push({ k: 'close', line: this.line });
         this.doorsShut();
       }
       if (crossed(LEAVE0)) {
         this.sounds.push('trainOut');
         const h = this.hop;
         if (h) this.car.setLED(h.nb === b ? '회차 운행' : `다음 역  ${this.nameOf(h.nb)}`);
+        if (h) this.cues.push({ k: 'depart', line: this.line, dir: h.seqDir, next: h.nb === b ? '' : this.nameOf(h.nb) });
       }
       this.car.setDoors(side, st.door);
       if (t >= LEAVE1 || (st.z === null && t0 >= LEAVE0)) {
@@ -744,6 +764,7 @@ export class Ride {
         this.waits = [];
         this.movers = this.movers.filter((m) => !m.plat);
         this.toldNext = false;
+        this.cuedNext = false;
         off = null;
       }
       this.prevT = t;
@@ -756,6 +777,13 @@ export class Ride {
         const sideB = this.platSide(nb, h.ni);
         this.toasts.push(h.nb === this.box ? '이 열차는 회차합니다.' : `이번 역은 ${nb.name}역입니다. 내리실 문은 ${this.sideWord(sideB)}입니다.`);
         this.car.setLED(`이번 역은  ${nb.name}  ·  내리실 문  ${this.sideWord(sideB)}`);
+      }
+      // The coming-in announcement: on the last leg, some 12 s before the platform's braking
+      // stretch (about half a minute before the stop, as on the real lines).
+      const lastLeg = this.legs[this.legs.length - 1];
+      if (!this.cuedNext && this.runT > 2 && (!lastLeg || (this.legI >= this.legs.length - 1 && (lastLeg.sTo - this.s) / Math.max(this.v, 5) < 12))) {
+        this.cuedNext = true;
+        this.cues.push({ k: 'approach', name: B[h.nb].name, line: this.line, side: this.platSide(B[h.nb], h.ni), back: h.nb === this.box });
       }
       // along the leg: line speed, braked to V for the platform's own braking stretch
       let arrive = false;

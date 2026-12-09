@@ -119,7 +119,7 @@ export class Hud {
     const voice = document.createElement('a');
     voice.href = 'audio/CREDITS.md';
     voice.target = '_blank';
-    voice.textContent = ' · 대사 음성 AI 합성';
+    voice.textContent = ' · 대사·안내방송 음성 AI 합성';
     credit.appendChild(voice);
     this.canvas = root.querySelector('#minimap')!;
     this.ctx = this.canvas.getContext('2d')!;
