@@ -36,7 +36,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 41개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 42개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
@@ -65,6 +65,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
   - 브라우저는 한 번에 하나만 띄웁니다.
   - 띄우기 전에 `free -g`로 여유를 확인합니다. 전체 지도는 9 GB 이상, 가벼운 지도(`?tiles=1`)는 6 GB 이상이어야 합니다.
   - 전체 지도는 swiftshader에서 낮음 품질로 불러오는 데 약 30초가 걸리지만(2026-12-09 측정) 그 뒤 초당 1프레임쯤이라 움직임 시험은 어렵습니다. 가능하면 `?tiles=1`로 확인합니다.
+  - 개발 서버(vite)로 브라우저 시험이 도는 동안에는 그 작업 폴더의 `web/` 아래 파일을 고치지 않습니다. 페이지가 다시 불려 시험이 깨집니다(2026-12-09에 겪음). 고치면서 시험하려면 빌드 사본을 `vite preview --outDir <사본>`으로 띄웁니다.
   - 브라우저 잠금(`flock scratchpad/browser.lock`)은 한 번에 8분 이내로 잡습니다. 에이전트 여럿이 30분씩 잡으면 서로 한 시간씩 기다립니다.
 
 ## 서브에이전트 배분 (사용자 지시)
@@ -135,6 +136,13 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 건물 윤곽을 다시 받으면 `kta-datatool --patch-setback web/public/data/tiles seoul`을 다시 돌립니다(전체 빌드에는 들어 있습니다)
 - 운전 감각(가속·조향·충돌 반응)은 사용자 확인이 필요합니다. 어디서 어떻게 안 되는지 구체적으로 듣지 못했습니다
 - 새 지도에서 점프가 안 된다는 보고는 재현하지 못했습니다. 전체 지도에서도 새 구역(시청·영등포·은평 쪽) 세 곳과 홍대에서 스페이스를 누르면 웅크림→공중 동작이 시작됩니다(`scratchpad/fullmap/jump.mjs` 방식). 다만 소프트웨어 렌더러는 전체 지도에서 초당 1프레임쯤이라 높이는 제대로 못 쟀습니다. 사용자에게 어디서 어떻게 안 되는지 물어봐야 합니다
+
+### 암시장·버스·역 편의점 (2026-12-09 반영분의 나머지, `render/blackmarket.ts`, `play/bmguard.ts`, `render/businterior.ts`, `render/cvsstore.ts`)
+- 암시장은 골목의 진짜 문 뒤 건물 밑에 있고 걸어서 드나듭니다(코어 `Underground::set_rooms`). 문 찾기는 역이 열린 뒤 조각내어 돕니다. 전체 지도에서의 문 수·문 찾기 시간, 실제 GPU에서의 동작은 재지 못했습니다
+- 동교동 진짜 문 왼쪽 1.2 m·앞 3.2 m 지점에 보이지 않는 충돌체가 있어, 그 자리에서 시작하면 움직이지 못합니다(원인 미확인)
+- 사장의 새 대사는 말풍선뿐입니다(`tools/voice/lines.json`에 문장만 있음)
+- 버스 안에 카메라를 넣으면 겉껍데기가 한쪽 면뿐이라 창틀이 안 보입니다. 객차 안 3인칭 카메라가 선반에 파고듭니다(`sim/metro.ts`의 카메라 제한)
+- 주인공 기본 상의는 남색·크림 체크 셔츠입니다(`render/humans.ts` `HERO_PLAIN`). 모델의 흰 민소매 그대로는 원작 캐릭터와 닮아 보여 쓰지 않습니다
 
 ### 그 밖
 - 캠퍼스 경비실·고깔·차단기, 포장(회색 화강석 블록 + 적갈색 벽돌)

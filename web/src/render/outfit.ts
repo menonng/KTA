@@ -1,8 +1,8 @@
-// What the protagonist wears from his bag (play/use.ts): a top recolours the model's tank top
+// What the protagonist wears from his bag (play/use.ts): a top repaints the model's torso
 // and paints sleeves over the bare arms (the HERO_TOP uniforms in render/humans.ts, no new
 // geometry); a cap is a small mesh hung on the head bone. Loaded with the first thing worn.
 import * as THREE from 'three';
-import { HERO_TOP, type People } from './humans';
+import { HERO_TOP, heroPlainTop, type People } from './humans';
 import type { Good, Top } from '../play/goods';
 
 const STYLE: Record<Top, number> = { tee: 1, knit: 2, shirt: 3, hoodie: 4, vest: 5 };
@@ -113,10 +113,10 @@ export class Outfit {
     this.base.makeTranslation(eye.x, eye.y + 0.042, eye.z - 0.075);
   }
 
-  /** Wear a top (null: back to the model's own tank top). */
+  /** Wear a top (null: back to his everyday check shirt). */
   top(g: Good | null) {
     if (!g?.top) {
-      HERO_TOP.uTop.value.set(0, 0, 0, 0);
+      heroPlainTop();
       return;
     }
     const c = new THREE.Color(g.col);
