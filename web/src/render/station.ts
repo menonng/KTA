@@ -755,16 +755,13 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
         const [nx, nz] = toWorld(s, 0, lz + (rise > 0 ? -run / 2 + 0.04 : run / 2 - 0.04));
         B.nosing.box(nx, yt + 0.003, nz, s.yaw, s.hx * 2 - 0.1, 0.008, 0.05, 0.3);
       }
-      // sloped soffit under the flight (seen from the platform below the concourse well), clad
-      // like the hall's ceiling: in bare grey concrete its underside read as a black blade
+      // sloped soffit under the flight (seen from the platform below the concourse well)
       {
         const len = Math.hypot(2 * s.hz, rise);
         const g = new THREE.BoxGeometry(s.hx * 2, 0.25, len).toNonIndexed();
-        const uv = g.getAttribute('uv') as THREE.BufferAttribute;
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * s.hx * 2) / tile, (uv.getY(i) * len) / tile);
         const [x, z] = toWorld(s, 0, 0);
         g.rotateX(-Math.atan2(rise, 2 * s.hz)).rotateY(s.yaw).translate(x, (s.y0 + s.y1) / 2 - h - 0.14, z);
-        cm.extra.push(g);
+        B.slab.extra.push(g);
       }
       // handrails along both sides
       for (const sx of [-1, 1]) {
