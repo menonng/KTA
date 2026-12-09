@@ -1023,6 +1023,13 @@ function cornerKit(lod: number) {
   k.s({ layer: L.CCTVSIGN }).box([-0.25, 2.2, 0.06], [0.25, 2.65, 0.08], { decal: 'Z', decalLayer: L.CCTVSIGN });
   k.s({ layer: L.CONE }).box([-0.11, 1.2, 0.06], [0.11, 1.5, 0.16], { aoBottom: 0.8 }); // 비상벨
   if (lod === 0) k.s({ layer: L.HYDRANT }).cyl([0, 1.33, 0.16], 0.035, 0.035, 0.02, 8);
+  // 3: steel bollard at a downtown crossing (자동차 진입억제용 말뚝): 180 mm post, 0.85 m, a domed
+  // cap, a bright band under it and a base plate; painted, tinted black per instance.
+  k.s({ part: 3, layer: L.PAINT, mode: 0 });
+  k.cyl([0, 0, 0], 0.12, 0.12, 0.02, segs, { caps: 2 });
+  k.cyl([0, 0.02, 0], 0.09, 0.09, 0.8, segs, { caps: 0 });
+  k.lathe([0, 0.82, 0], [[0.09, 0], [0.085, 0.025], [0.06, 0.05], [0, 0.06]], segs);
+  k.s({ layer: L.STAINLESS }).cyl([0, 0.68, 0], 0.092, 0.092, 0.05, segs, { caps: 0 });
   return k.build();
 }
 

@@ -76,6 +76,11 @@ export class Game {
      */
     crowd_set_doors(d: Float32Array | number[]): void;
     /**
+     * Downtown office share per 100 m cell (kta_core::props::Downtown::raster): x0, z0, cell,
+     * width, height, then the shares row by row. 0.3 and up is downtown.
+     */
+    downtown_grid(): Float32Array;
+    /**
      * Flattened entrances: x, z, yaw, exit_no.
      */
     entrances(): Float32Array;
@@ -345,6 +350,7 @@ export interface InitOutput {
     readonly game_crowd_ptr: (a: number) => number;
     readonly game_crowd_release: (a: number, b: number) => void;
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
+    readonly game_downtown_grid: (a: number) => [number, number];
     readonly game_entrances: (a: number) => [number, number];
     readonly game_facade_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_free_meshes: (a: number) => void;

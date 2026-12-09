@@ -201,6 +201,17 @@ export class Game {
         wasm.game_crowd_set_doors(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * Downtown office share per 100 m cell (kta_core::props::Downtown::raster): x0, z0, cell,
+     * width, height, then the shares row by row. 0.3 and up is downtown.
+     * @returns {Float32Array}
+     */
+    downtown_grid() {
+        const ret = wasm.game_downtown_grid(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Flattened entrances: x, z, yaw, exit_no.
      * @returns {Float32Array}
      */

@@ -9,6 +9,7 @@
 | 행정동별 시간대·연령대 인구 (`web/src/data/regions.json`에 집계값만) | 서울특별시 「서울 생활인구(내국인)」 2025-11 (data.seoul.go.kr OA-14991) | 공공누리 제1유형: 출처표시 | 출처 표기 유지. 원본 CSV는 저장소에 넣지 않음 |
 | 매장 위치 2곳 좌표 | Nominatim(OpenStreetMap) 지오코딩 | ODbL 1.0 | OSM 출처 표기에 포함 |
 | 구 경계(영등포구·용산구·은평구·마포구, `tools/world/extent.json`, `world.json` districts) | OpenStreetMap 경계 관계(Nominatim으로 받음, `tools/world/extent.py`) | ODbL 1.0 | OSM 출처 표기에 포함. 받은 원본 JSON은 저장소에 넣지 않음 |
+| 서울광장·광화문광장 윤곽 좌표 (`web/src/render/plazas.ts`) | OpenStreetMap 웨이(서울광장 둘레 보도, 광화문광장 화단·잔디(육조마당 1293019248 등), 바닥분수 259850108)를 월드 좌표로 바꿔 코드에 적음 | ODbL 1.0 | OSM 출처 표기에 포함. 받은 원본 OSM은 저장소에 넣지 않음. 목재 길·소나무 간격·역사물길 위치는 공개 설명을 보고 추정함 |
 | 서쪽 구역 행정동 중심·업종 비율 (`web/src/data/west_areas.json`, 집계값만) | 소상공인시장진흥공단 「상가(상권)정보」 2026-09-30 서울 (공공데이터포털) | 공공데이터포털 표기: 이용허락범위 제한 없음 | 출처 표기 유지. 원본 CSV와 추출본(`data-src/world/`)은 저장소에 넣지 않음 |
 | 한글 폰트 Pretendard | orioncactus/pretendard | SIL Open Font License 1.1 | 폰트 단독 판매 금지, 라이선스 고지 |
 | three.js | mrdoob/three.js | MIT | 저작권 고지 |

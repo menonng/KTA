@@ -95,7 +95,7 @@ pub fn road_cell(m: &MapData, ix: &CellIndex, crosswalks: &[f32], platforms: &[(
     let mut rb = RoadBuf::default();
     if mesh {
         for &i in ids {
-            crate::mesh::road_ribbon(&mut rb, m, i as usize);
+            crate::mesh::road_ribbon(&mut rb, m, i as usize, Some(ids));
         }
     }
     let cw: Vec<f32> = crosswalks.chunks(5).filter(|c| near([c[0], c[1]], lo, hi, MARGIN)).flatten().copied().collect();
@@ -300,7 +300,7 @@ mod tests {
         let ix = CellIndex::new(&m);
         let mut whole = RoadBuf::default();
         for i in 0..m.roads.len() {
-            crate::mesh::road_ribbon(&mut whole, &m, i);
+            crate::mesh::road_ribbon(&mut whole, &m, i, None);
         }
         let g = crate::kerb::build(&m, &[], &mut whole);
         let mut tris = 0;

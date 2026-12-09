@@ -22,6 +22,7 @@ export const game_crowd_events: (a: number) => [number, number];
 export const game_crowd_ptr: (a: number) => number;
 export const game_crowd_release: (a: number, b: number) => void;
 export const game_crowd_set_doors: (a: number, b: number, c: number) => void;
+export const game_downtown_grid: (a: number) => [number, number];
 export const game_entrances: (a: number) => [number, number];
 export const game_facade_cell: (a: number, b: number, c: number) => [number, number];
 export const game_free_meshes: (a: number) => void;

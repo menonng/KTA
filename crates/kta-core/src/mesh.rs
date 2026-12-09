@@ -546,14 +546,15 @@ fn ribbon(rb: &mut RoadBuf, pts: &[P2], left: f32, right: f32, y: f32, kind_attr
 pub fn build_roads(m: &MapData, crosswalks: &[f32]) -> (RoadBuf, crate::kerb::Ground) {
     let mut rb = RoadBuf::default();
     for i in 0..m.roads.len() {
-        road_ribbon(&mut rb, m, i);
+        road_ribbon(&mut rb, m, i, None);
     }
     let ground = crate::kerb::build(m, crosswalks, &mut rb);
     (rb, ground)
 }
 
 /// The carriageway of road `i` (its map index sets the small height offset against z-fighting).
-pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize) {
+/// `near`: the roads around it (a streaming cell's list), or None for the whole map.
+pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>) {
     let r = &m.roads[i];
     let base = r.kind & !ONEWAY;
     let oneway = r.kind & ONEWAY != 0;
@@ -561,8 +562,53 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize) {
     let h = r.width * 0.5;
     // Hongdae Red Road: 어울마당로 has red anti-slip surfacing along both edges.
     let red = m.name(r.name) == "어울마당로";
-    let kind_attr = base as f32 + if oneway { 16.0 } else { 0.0 } + if red { 32.0 } else { 0.0 };
+    let plain = base == road::BUS && bus_lane_plain(m, i, near);
+    let kind_attr = base as f32 + if oneway { 16.0 } else { 0.0 } + if red { 32.0 } else { 0.0 } + if plain { 64.0 } else { 0.0 };
     ribbon(rb, &r.pts, h, -h, road_y(base) + eps, kind_attr, h);
+}
+
+/// Streets whose median bus lanes are plain asphalt between the blue lane lines, without the
+/// red surfacing of the older Seoul busways: 종로 (opened 2017-12-31; the photographs of 종로1가
+/// in 2018 and 2020 show grey asphalt, blue lines and the median stops). Only streets seen in
+/// photographs are listed; the others keep the red.
+const PLAIN_BUS_STREETS: &[&str] = &["종로"];
+
+/// Is bus lane `i` (an unnamed overlay in the map) on one of `PLAIN_BUS_STREETS`? Its street is
+/// the named carriageway nearest the middle of the lane.
+fn bus_lane_plain(m: &MapData, i: usize, near: Option<&[u32]>) -> bool {
+    let r = &m.roads[i];
+    if r.pts.len() < 2 {
+        return false;
+    }
+    let k = r.pts.len() / 2;
+    let mid = [(r.pts[k - 1][0] + r.pts[k][0]) * 0.5, (r.pts[k - 1][1] + r.pts[k][1]) * 0.5];
+    let mut best: Option<(f32, u16)> = None;
+    let mut look = |j: usize| {
+        let o = &m.roads[j];
+        if j == i || o.name == 0 || !matches!(o.kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY) {
+            return;
+        }
+        for s in o.pts.windows(2) {
+            let (c, _) = crate::geom::closest_on_segment(mid, s[0], s[1]);
+            let d = crate::geom::dist2(mid, c).sqrt() - o.width * 0.5;
+            if d < 10.0 && best.map_or(true, |b| d < b.0) {
+                best = Some((d, o.name));
+            }
+        }
+    };
+    match near {
+        Some(ids) => {
+            for &j in ids {
+                look(j as usize);
+            }
+        }
+        None => {
+            for j in 0..m.roads.len() {
+                look(j);
+            }
+        }
+    }
+    best.map_or(false, |b| PLAIN_BUS_STREETS.contains(&m.name(b.1)))
 }
 
 #[cfg(test)]
