@@ -3,6 +3,7 @@
 
 pub mod cellgrid;
 pub mod data;
+pub mod facade;
 pub mod geom;
 pub mod kerb;
 pub mod marks;
@@ -32,6 +33,8 @@ pub struct World {
     /// Building chunks (meshed on demand by `build_chunk`) and the zone of every building.
     pub chunk_plan: Vec<mesh::ChunkPlan>,
     pub zones: Vec<u8>,
+    /// Facade type of every building (`facade::styles`).
+    pub styles: Vec<u8>,
     /// The chunk mesh built last (the renderer copies it out straight away).
     pub chunk_buf: MeshBuf,
     /// The road cell built last (see road_cell): carriageways and pavements of one streaming cell.
@@ -75,6 +78,7 @@ pub struct WorldBoot {
     map: MapData,
     chunk_plan: Vec<mesh::ChunkPlan>,
     zones: Vec<u8>,
+    styles: Vec<u8>,
     crowd: Option<Crowd>,
     props: Option<Props>,
     cells: Option<stream::CellIndex>,
@@ -98,7 +102,7 @@ impl WorldBoot {
         subway::Underground::settle_against_halls(&mut map);
         let ground = stream::GroundCache::default();
         ground.boot_bytes.set(boot_bytes);
-        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, chunk_plan: Vec::new(), zones: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None })
+        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None })
     }
 
     /// Stages done so far (0..=STAGES).
@@ -112,6 +116,7 @@ impl WorldBoot {
             0 => {
                 self.chunk_plan = mesh::plan_chunks(&self.map, 96.0);
                 self.zones = mesh::zones(&self.map);
+                self.styles = facade::styles(&self.map, &self.zones);
                 self.crowd = Some(Crowd::new(&self.map, self.crowd_n, self.seed));
             }
             1 => {
@@ -150,6 +155,7 @@ impl WorldBoot {
             map: self.map,
             chunk_plan: self.chunk_plan,
             zones: self.zones,
+            styles: self.styles,
             chunk_buf: MeshBuf::default(),
             roads: RoadBuf::default(),
             cells: self.cells.unwrap(),
@@ -288,7 +294,7 @@ impl World {
                 continue;
             }
             let style = mesh::roof_style(b);
-            let seed = (b.seed & 0x1fff) | ((self.zones[bi as usize] as u16) << 13);
+            let seed = facade::pack(b, self.zones[bi as usize], self.styles[bi as usize]);
             o.extend_from_slice(&[bi as f32, n as f32, b.height.max(3.0), seed as f32, b.kind as f32, style as f32, b.levels as f32]);
             let k = if style == mesh::roof::GABLE && n == 4 {
                 let d = |i: usize, j: usize| (b.pts[i][0] - b.pts[j][0]).hypot(b.pts[i][1] - b.pts[j][1]);
@@ -329,7 +335,7 @@ impl World {
 
     /// Mesh chunk `i` into `chunk_buf` (full detail, or the distant form).
     pub fn build_chunk(&mut self, i: usize, far: bool) {
-        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.chunk_plan[i], far);
+        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.chunk_plan[i], far);
     }
 
     /// Release generated mesh buffers once the renderer has uploaded them.
