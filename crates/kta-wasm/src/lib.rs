@@ -282,6 +282,12 @@ impl Game {
         self.w.under.add_bays(b);
     }
 
+    /// Rooms below the street added by the game (black markets), replacing the last set: see
+    /// Underground::set_rooms for the layout of `spaces` (10 floats each) and `walls` (6 each).
+    pub fn set_under_rooms(&mut self, spaces: &[f32], walls: &[f32]) {
+        self.w.under.set_rooms(spaces, walls);
+    }
+
     /// Station furniture made solid (see Underground::add_boxes).
     pub fn add_under_boxes(&mut self, b: &[f32]) {
         self.w.under.add_boxes(b);

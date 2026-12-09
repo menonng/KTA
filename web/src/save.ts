@@ -34,6 +34,11 @@ export interface SaveData {
   runs: { done: number; earned: number };
   /** Goods bought in the station shops (play/bag.ts); absent in older saves. */
   bag?: BagSave;
+  /**
+   * Black markets (absent in older saves): how many times each 동's market moved after a raid,
+   * and the 동s whose dealer charges half again on the next visit (once) after shooting the player.
+   */
+  bm?: { moves: Record<string, number>; markup: string[] };
 }
 
 export function loadSave(): SaveData | null {

@@ -63,6 +63,7 @@ export const game_set_kit_density: (a: number, b: number) => void;
 export const game_set_movers: (a: number, b: number, c: number) => void;
 export const game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
 export const game_set_under_enabled: (a: number, b: number) => void;
+export const game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
 export const game_signal_head_ys: (a: number) => [number, number];
 export const game_signal_heads: (a: number) => [number, number];
 export const game_signal_points: (a: number) => [number, number];

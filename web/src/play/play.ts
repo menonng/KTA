@@ -163,8 +163,15 @@ export class Play {
   shake = 0;
   /** Smoke and flames to draw this frame: position and kind (0 grey smoke, 1 black smoke, 2 fire). */
   smoke: { x: number; y: number; z: number; k: number }[] = [];
-  /** Inside a black market: no weapons, no police. */
+  /** On a train (or anywhere else weapons stay put away): no weapons, no police. */
   sheltered = false;
+  /**
+   * Down a black market's stair or in its basement: a click with a weapon is not a fight but an
+   * offence the dealer answers (play/bmguard.ts): 'swing' a fist or a stun gun, 'fire' a gun (the
+   * round goes off), 'place' a C4 charge.
+   */
+  inMarket = false;
+  onMarketOffense: ((how: 'swing' | 'fire' | 'place') => void) | null = null;
   /** Riding a subway car (sheltered too, but a fist fight can still break out). */
   riding = false;
   /** Where the police last saw the player (they search there while the player is out of sight below ground). */
@@ -322,6 +329,24 @@ export class Play {
     const { game, people, hud } = this.d;
     const pv = this.pv;
     const px = pv[0], py = pv[1], pz = pv[2];
+    if (this.inMarket) {
+      const how = w === 'c4' ? 'place' : spec.ranged ? 'fire' : 'swing';
+      this.atkCd = Math.max(0.3, spec.cd);
+      if (how === 'swing') {
+        this.punchT = 0;
+        this.events.push({ k: w === 'stungun' ? 'zap' : 'swing' });
+      } else if (how === 'fire') {
+        if (!ars.fire()) {
+          // An empty gun still pointed and clicked: as bad as drawing it.
+          this.events.push({ k: 'dry' });
+          this.onMarketOffense?.('swing');
+          return;
+        }
+        this.events.push({ k: 'pshot', v: spec.snd ?? 0 });
+      }
+      this.onMarketOffense?.(how);
+      return;
+    }
     // In the train car fists still work (a scuffle over the 노약자석); weapons stay put away.
     if (this.sheltered && !(this.riding && w === 'fist')) {
       this.atkCd = 1;
@@ -782,10 +807,13 @@ export class Play {
     if (byPlayer && !this.sheltered) this.crime(Math.max(1, 3 - this.stars), why);
   }
 
-  /** A black-market purchase. Returns the dealer's toast line, or null when the money is short. */
-  buy(what: 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'c4' | 'vest' | `ammo:${WeaponId}`): string | null {
+  /**
+   * A black-market purchase at `k` times the list price (1.5 for one visit after the dealer had
+   * to shoot). Returns the dealer's toast line, or null when the money is short.
+   */
+  buy(what: 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'c4' | 'vest' | `ammo:${WeaponId}`, k = 1): string | null {
     const a = this.arsenal;
-    const price = what.startsWith('ammo:') ? BM_PRICES.ammo[what.slice(5) as WeaponId] ?? 0 : BM_PRICES[what as 'c4'];
+    const price = Math.round((what.startsWith('ammo:') ? BM_PRICES.ammo[what.slice(5) as WeaponId] ?? 0 : BM_PRICES[what as 'c4']) * k);
     if (this.money < price) return null;
     this.money -= price;
     this.events.push({ k: 'cash' });
@@ -2096,6 +2124,23 @@ export class Play {
   }
 
   // ------------------------------------------------------------------ death / arrest
+  /** Arrested on the spot (the police followed the player into a black market): `note` on the screen. */
+  bust(note: string) {
+    if (this.state !== 'play') return;
+    this.arrestNote = note;
+    this.begin('busted');
+  }
+
+  /** Shot dead on the spot, armour or not (the black-market dealer's submachine gun). */
+  execute() {
+    if (this.state !== 'play') return;
+    this.armor = 0;
+    this.hp = 0;
+    this.hurtT = 0;
+    this.d.hud.setHealth(0);
+    this.begin('wasted');
+  }
+
   private begin(kind: 'wasted' | 'busted') {
     this.events.push({ k: kind });
     this.state = kind;

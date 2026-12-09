@@ -618,6 +618,26 @@ export class Game {
         wasm.game_set_under_enabled(this.__wbg_ptr, on);
     }
     /**
+     * Rooms below the street added by the game (black markets), replacing the last set: see
+     * Underground::set_rooms for the layout of `spaces` (10 floats each) and `walls` (6 each).
+     * @param {Float32Array | number[]} spaces
+     * @param {Float32Array | number[]} walls
+     */
+    set_under_rooms(spaces, walls) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF32ToWasm0(spaces, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(walls, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.game_set_under_rooms(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      * @returns {Float32Array}
      */

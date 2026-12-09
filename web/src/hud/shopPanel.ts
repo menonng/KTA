@@ -23,6 +23,10 @@ export interface ShopDeps {
   armor: () => number;
   /** Returns the result line, or null when the money is short. */
   buy: (b: Buy) => string | null;
+  /** Price factor now (1.5 for the one visit after the dealer had to shoot). */
+  markup?: () => number;
+  /** The dealer will not sell (null: he will), and what he says. */
+  refuse?: () => string | null;
   onResult: (ok: boolean, line: string) => void;
 }
 
@@ -54,6 +58,12 @@ export class ShopPanel {
     this.body.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button[data-buy]') as HTMLButtonElement | null;
       if (!b) return;
+      const no = this.d.refuse?.() ?? null;
+      if (no) {
+        this.msg.textContent = no;
+        this.msg.className = 'bm-msg no';
+        return;
+      }
       const line = this.d.buy(b.dataset.buy as Buy);
       this.msg.textContent = line ?? '돈이 모자랍니다';
       this.msg.className = `bm-msg ${line ? 'ok' : 'no'}`;
@@ -75,10 +85,11 @@ export class ShopPanel {
 
   private render() {
     const owned = this.d.owned();
-    this.cash.textContent = `가진 돈 ${won(this.d.money())}`;
+    const k = this.d.markup?.() ?? 1;
+    this.cash.textContent = `가진 돈 ${won(this.d.money())}${k > 1 ? ` · 오늘은 ${Math.round((k - 1) * 100)}% 더 받음` : ''}`;
     const money = this.d.money();
     const rows = GOODS.map((g) => {
-      const price = BM_PRICES[g.id as 'c4'];
+      const price = Math.round(BM_PRICES[g.id as 'c4'] * k);
       const have =
         g.id === 'vest' ? (this.d.armor() >= 100 ? '착용 중' : '') : g.id === 'c4' ? (this.d.rounds('c4') ? `${this.d.rounds('c4')}개 있음` : '') : owned.includes(g.id as WeaponId) ? '가지고 있음' : '';
       return `<div class="bm-row"><div><b>${g.name}</b><small>${g.note}</small></div><i>${have}</i><button data-buy="${g.id}" ${money < price ? 'class="poor"' : ''}>${won(price)}</button></div>`;
@@ -86,7 +97,7 @@ export class ShopPanel {
     const ammo = (Object.keys(AMMO_BOX) as WeaponId[])
       .filter((w) => owned.includes(w))
       .map((w) => {
-        const price = BM_PRICES.ammo[w]!;
+        const price = Math.round(BM_PRICES.ammo[w]! * k);
         return `<div class="bm-row ammo"><div><b>${WEAPONS[w].name} 탄약</b><small>${AMMO_BOX[w]}발 한 상자 · 지금 ${this.d.rounds(w)}발</small></div><i></i><button data-buy="ammo:${w}" ${money < price ? 'class="poor"' : ''}>${won(price)}</button></div>`;
       });
     this.body.innerHTML = `<h4>무기</h4>${rows.join('')}${ammo.length ? `<h4>탄약</h4>${ammo.join('')}` : ''}`;

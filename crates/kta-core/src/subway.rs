@@ -29,6 +29,9 @@ pub const H_SHOP: f32 = 2.6;
 /// where one flight of the stack turns into the next. Its level is LEVEL_LANDING.
 pub const LANDING: u8 = 6;
 pub const LEVEL_LANDING: u8 = 2;
+/// A room the game adds below the street (the black markets' stairs and basements): walked like
+/// the station, walled by the segments the game hands over with it (`Underground::set_rooms`).
+pub const ROOM: u8 = 7;
 /// Least floor-to-floor height of a station's stack: a landing hall's clear height
 /// (H_CONCOURSE), the slab under the floor above, and the platform hall's height under the
 /// lowest landing.
@@ -148,6 +151,12 @@ pub struct Underground {
     segs: [Vec<[P2; 2]>; 2],
     tops: [Vec<f32>; 2],
     bands: [Vec<[f32; 2]>; 2],
+    /// Rooms added by the game (`set_rooms`): where they start in `spaces`, how many, and their
+    /// walls (segment, height band), kept apart from the station's so they can be replaced.
+    rooms_at: usize,
+    rooms_n: usize,
+    room_segs: Vec<[P2; 2]>,
+    room_bands: Vec<[f32; 2]>,
 }
 
 /// Wall grids per walker height: from BIN_TOP down past the deepest floor, BIN apart.
@@ -174,6 +183,10 @@ impl Default for Underground {
             segs: [Vec::new(), Vec::new()],
             tops: [Vec::new(), Vec::new()],
             bands: [Vec::new(), Vec::new()],
+            rooms_at: 0,
+            rooms_n: 0,
+            room_segs: Vec::new(),
+            room_bands: Vec::new(),
         }
     }
 }
@@ -1437,6 +1450,10 @@ impl Underground {
         let step = 0.5f32;
         let near = self.neighbours();
         for (i, s) in self.spaces.iter().enumerate() {
+            // (the game's rooms come with their own walls)
+            if s.kind == ROOM || (i >= self.rooms_at && i < self.rooms_at + self.rooms_n) {
+                continue;
+            }
             let cs = s.corners();
             for e in 0..4 {
                 if e == 0 && s.open_start {
@@ -1620,9 +1637,15 @@ impl Underground {
                     }
                 }
             }
+            // (the game's rooms as a third list)
+            for (j, b) in self.room_bands.iter().enumerate() {
+                if b[0] < hi + BODY_HI && b[1] > lo + BODY_LO {
+                    ids.push((2, j));
+                }
+            }
             if last.as_ref() != Some(&ids) {
-                let sg: Vec<[P2; 2]> = ids.iter().map(|&(lv, j)| self.segs[lv][j]).collect();
-                let tp: Vec<f32> = ids.iter().map(|&(lv, j)| self.tops[lv][j]).collect();
+                let sg: Vec<[P2; 2]> = ids.iter().map(|&(lv, j)| if lv == 2 { self.room_segs[j] } else { self.segs[lv][j] }).collect();
+                let tp: Vec<f32> = ids.iter().map(|&(lv, j)| if lv == 2 { 50.0 } else { self.tops[lv][j] }).collect();
                 let (mut mn, mut mx) = ([f32::MAX; 2], [f32::MIN; 2]);
                 for q in sg.iter().flatten() {
                     mn = [mn[0].min(q[0]), mn[1].min(q[1])];
@@ -1673,6 +1696,31 @@ impl Underground {
                 let base = if lv == 0 { self.floor_below(a, q[1], 0).map_or(q[1] - 3.2, |f| f - 0.3) } else { q[1] - 5.0 };
                 self.bands[lv].push([base, q[1]]);
             }
+        }
+        self.rebuild_grids();
+    }
+
+    /// Rooms below the street added by the game, replacing the ones it added before: per space
+    /// 10 floats — centre x, z, yaw, half width, half depth, floor at local -z and +z, clear
+    /// height, kind (EXIT_STAIR for the piece open to the street at its -z edge, ROOM otherwise),
+    /// 1 if its -z edge is open. Per wall 6 floats — x0, z0, x1, z1 and the band of walker heights
+    /// it stops (bottom, top). The station's own spaces and walls are left as they are.
+    pub fn set_rooms(&mut self, spaces: &[f32], walls: &[f32]) {
+        if self.rooms_n > 0 {
+            self.spaces.drain(self.rooms_at..self.rooms_at + self.rooms_n);
+        }
+        self.rooms_at = self.spaces.len();
+        self.rooms_n = 0;
+        for q in spaces.chunks_exact(10) {
+            let kind = if q[8] as u8 == EXIT_STAIR { EXIT_STAIR } else { ROOM };
+            self.spaces.push(Space { c: [q[0], q[1]], yaw: q[2], hx: q[3], hz: q[4], y0: q[5], y1: q[6], clear: q[7], kind, level: 0, open_start: q[9] > 0.5 });
+            self.rooms_n += 1;
+        }
+        self.room_segs.clear();
+        self.room_bands.clear();
+        for w in walls.chunks_exact(6) {
+            self.room_segs.push([[w[0], w[1]], [w[2], w[3]]]);
+            self.room_bands.push([w[4], w[5]]);
         }
         self.rebuild_grids();
     }
@@ -1907,6 +1955,50 @@ mod tests {
     fn walk_to(u: &Underground, a: P2, y: f32, b: P2) -> (P2, f32) {
         let n = (dist2(a, b).sqrt() / 0.05).ceil().max(1.0) as usize;
         walk(u, a, y, [(b[0] - a[0]) / n as f32, (b[1] - a[1]) / n as f32], n)
+    }
+
+    #[test]
+    fn a_game_room_is_walked_down_into_and_out_of() {
+        // A black market's door in a wall along x (alley at z < 0): a landing reaching 0.45 m out,
+        // a flight down 3.9 m, a 12 x 9 m room; walls handed over with them.
+        let mut u = Underground::default();
+        let (y, d) = (0.0, 3.9);
+        let sp = [
+            0.0, 0.425, 0.0, 0.6, 0.875, y, y, 2.4, EXIT_STAIR as f32, 1.0, // landing, z -0.45..1.3
+            0.0, 4.1, 0.0, 0.6, 2.8, y, y - d, 2.5, ROOM as f32, 0.0, // flight, z 1.3..6.9
+            0.0, 12.9, 0.0, 4.5, 6.0, y - d, y - d, 3.6, ROOM as f32, 0.0, // room, z 6.9..18.9
+        ];
+        let band_p = [y - d - 0.1, y + 2.5];
+        let band_r = [y - d - 0.1, y - d + 3.6];
+        let mut w: Vec<f32> = Vec::new();
+        let mut wall = |a: P2, b: P2, band: [f32; 2]| w.extend_from_slice(&[a[0], a[1], b[0], b[1], band[0], band[1]]);
+        wall([-0.6, -0.45], [-0.6, 6.9], band_p);
+        wall([0.6, -0.45], [0.6, 6.9], band_p);
+        wall([-4.5, 6.9], [-0.6, 6.9], band_r);
+        wall([0.6, 6.9], [4.5, 6.9], band_r);
+        wall([-4.5, 6.9], [-4.5, 18.9], band_r);
+        wall([4.5, 6.9], [4.5, 18.9], band_r);
+        wall([-4.5, 18.9], [4.5, 18.9], band_r);
+        u.set_rooms(&sp, &w);
+        assert!(u.stair_entry([0.0, -0.3]).is_some(), "the landing's open end is a stair entry");
+        let (p, f) = walk_to(&u, [0.0, -0.3], y, [0.0, 10.0]);
+        assert!((p[1] - 10.0).abs() < 0.05 && (f - (y - d)).abs() < 0.01, "down in the room: {p:?} {f}");
+        let (p, _) = walk_to(&u, [0.0, 10.0], f, [3.0, 15.0]);
+        assert!((p[0] - 3.0).abs() < 0.05, "across the room: {p:?}");
+        // Back up from an angle: the walls guide the walker into the flight and up to the street.
+        let (p, f) = walk_to(&u, [3.0, 15.0], y - d, [0.2, 7.5]);
+        let (p, f) = walk_to(&u, p, f, [0.0, -0.4]);
+        assert!(p[1] < -0.3 && (f - y).abs() < 0.01, "out at the door: {p:?} {f}");
+        // The room's walls do not stop a walker on the landing, the passage walls do.
+        let mut q = [3.0, 0.5];
+        u.grid(y).resolve(&mut q, crate::sim::BODY_R);
+        assert_eq!(q, [3.0, 0.5]);
+        let mut q = [0.5, 0.5];
+        u.grid(y).resolve(&mut q, crate::sim::BODY_R);
+        assert!(q[0] < 0.6 - crate::sim::BODY_R + 0.01, "{q:?}");
+        // Replaced by an empty set: gone.
+        u.set_rooms(&[], &[]);
+        assert!(u.stair_entry([0.0, -0.3]).is_none() && u.floor([0.0, 10.0], y - d).is_none());
     }
 
     #[test]
