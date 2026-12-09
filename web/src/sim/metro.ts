@@ -6,22 +6,43 @@
 // one) puts the player on that platform; staying on rides on to the next station, and back from
 // the end of the line.
 //
-// The car itself stands in a room off the map (render/traininterior.ts); the stations' own trains
-// are moved to match, so the train the player steps off is the one the people on the platform see
-// arrive. Fellow passengers sit and stand in the car, get off at stops, and the people waiting on
-// the platform outside get on.
-import type * as THREE from 'three';
+// The train runs on the real line: between two stations it follows the line's own track as the
+// map has it (sim/metroroute.ts: the OSM track joined to the two platform tracks, the floor easing
+// from one platform's depth to the other's), at the speed a Seoul train keeps (up to 80 km/h,
+// braking evenly into the platform), and the tunnel outside the windows is that track's tube
+// (render/ridetunnel.ts). Where the train is (`pose`) is a real place on the map: the minimap,
+// the full map, and the streaming of the street and the station round it follow it, so the
+// station the player gets off at is there when the doors open.
+//
+// The car's inside is simulated in a room off the map (render/traininterior.ts), as before: the
+// core keeps the player on its flat floor, and seats, standing room, passengers and the camera
+// work in the car's own frame. What is drawn outside (the tunnel) is carried into that frame
+// every frame by the car's pose on the line, which looks the same as the car moving through the
+// tunnel. The stations' own trains are moved to match, so the train the player steps off is the
+// one the people on the platform see arrive. Fellow passengers sit and stand in the car, get off
+// at stops, and the people waiting on the platform outside get on.
+import * as THREE from 'three';
 import type { Station, StopBox } from '../render/station';
 import type { Walker } from '../render/humans';
-import { ARRIVE, CLOSE0, LEAVE0, LEAVE1, OPEN1 } from '../render/subwaytrain';
+import { ARRIVE, CLOSE0, LEAVE0, LEAVE1, OPEN1, RUN } from '../render/subwaytrain';
 import { CAR_H, CAR_HL, CAR_HW, DOOR_HW, DOOR_Z, PSD_X, SEATS, TrainCar } from '../render/traininterior';
+import { RideTunnel } from '../render/ridetunnel';
 import { LINE_SEQ, LINES, stationDef } from './stations';
 import { SIDE_EDGE } from './platform';
+import { RailNet, boxToWorld, crossBackPath, hopPath, poseAt, straightPath, trackX, trackYaw, type HopPath, type Path, type Pose } from './metroroute';
 
-/** Where the car stands, off the map (the black market's room is at 9000, 9000). */
+/** Where the car's inside is simulated, off the map (the black market's room is at 9000, 9000). */
 export const RIDE_X = 9060, RIDE_Z = 9000;
-/** Cruising speed between stations (m/s), and the share of the real running time kept. */
-const V = 16.7, RUN_K = 0.5;
+/**
+ * Speeds on the line (m/s): running out of and into a platform (the stations' timetable brakes
+ * from this evenly over RUN m), the line speed (80 km/h), and the rate it speeds up and brakes
+ * at between them (the same as braking into a platform).
+ */
+const V = (2 * RUN) / (LEAVE1 - LEAVE0), V_MAX = 22.2, ACC = (V * V) / (2 * RUN);
+/** Speed of a train passing the other way on the other track (m/s). */
+const PASS_V = 20;
+/** Past the stop where a train turns back beyond the end of the line: run out at V, braked to a stand. */
+const TURN = RUN + (V * V) / (2 * ACC);
 const STOP_DOORS = [-7.5, -2.5, 2.5, 7.5];
 
 const edgeOfBox = (b: StopBox) => (b.side ? SIDE_EDGE : b.hx);
@@ -56,6 +77,15 @@ interface Mover {
 }
 
 interface Hop { nb: number; ni: number; seqDir: number; terminal: boolean }
+
+/**
+ * One run along a path: from s = sFrom at speed vFrom to s = sTo at vTo (s of the train's middle),
+ * the player's car `offFrom` .. `offTo` m ahead of the middle (cars counted alike at both ends).
+ */
+interface Leg { hp: HopPath; sFrom: number; sTo: number; vFrom: number; vTo: number; offFrom: number; offTo: number }
+
+const legSpeed = (l: Leg, s: number) =>
+  Math.max(0.6, Math.min(V_MAX, Math.sqrt(l.vFrom * l.vFrom + 2 * ACC * Math.max(0, s - l.sFrom)), Math.sqrt(l.vTo * l.vTo + 2 * ACC * Math.max(0, l.sTo - s))));
 
 export interface BoardHint { b: number; i: number; c: number; d: number; label: string }
 
@@ -102,17 +132,39 @@ export class Ride {
   heroSeat = -1;
   private closedAt = -1;
   private toldNext = false;
+  /** The line's track (loaded when first needed), the runs of this hop, where along them. */
+  private net: RailNet | null | undefined;
+  private legs: Leg[] = [];
+  /** The run just ended: the car follows its path while braking in (it bends; the next run's does not). */
+  private arr: Leg | null = null;
+  private legI = 0;
+  private s = 0;
+  private v = 0;
+  /** Standing at a turn-back beyond the end of the line (s; -1: waiting for the switch over). */
+  private dwell = 0;
+  /** Which box the platform outside is dressed for (in a run, the departure or the arrival one). */
+  private dressed = -1;
+  /** Where the car is on the map: its middle at floor height, heading, grade. */
+  readonly pose: Pose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 };
+  /** The tunnel outside (world geometry carried into the car's room). */
+  readonly tunnel = new RideTunnel();
+  private passHeard = false;
+  private room = new THREE.Matrix4();
+  private tmpM = new THREE.Matrix4();
 
   constructor(
     scene: THREE.Scene,
     private readonly station: Station,
     groundY: number,
     private readonly look: Look,
+    /** The loaded map's subway tracks (Game.rails), asked for at the first ride. */
+    private readonly rails: () => Float32Array | null = () => null,
   ) {
     this.fy = groundY;
     this.car.group.position.set(RIDE_X, this.fy, RIDE_Z);
     this.car.group.visible = false;
     scene.add(this.car.group);
+    scene.add(this.tunnel.group);
     this.fadeEl = document.createElement('div');
     this.fadeEl.className = 'bm-fade';
     document.body.appendChild(this.fadeEl);
@@ -194,6 +246,11 @@ export class Ride {
       // No other station of this line on the map: out and back to the other platform face.
       return { nb: a, ni: 1 - i, seqDir: -dir, terminal: true };
     }
+    if (ahead(nb) < 0 && A.run[1 - i] === -A.run[i]) {
+      // The next station lies behind this train (the end of the built line, or boarded facing
+      // out of it): it runs out past the platform, turns back, and comes in to the other face.
+      return { nb: a, ni: 1 - i, seqDir: dir, terminal: true };
+    }
     const Bb = B[nb];
     let ux = Bb.cx - A.cx, uz = Bb.cz - A.cz;
     const l = Math.hypot(ux, uz) || 1;
@@ -205,6 +262,84 @@ export class Ride {
 
   private nameOf(b: number) {
     return this.boxes()[b]?.name ?? '';
+  }
+
+  // ------------------------------------------------------------------ on the map
+
+  /** How far the player's car is ahead of the train's middle, along the way it runs at box b, track i. */
+  private carOff(b: StopBox, i: number) {
+    return ((this.carIndex(b, i) + 0.5) * 20 - b.ncar * 10) * b.run[i];
+  }
+
+  /** The runs of the current hop: along the line's track, or out past the end and back. */
+  private buildLegs() {
+    const h = this.hop;
+    this.legs = [];
+    this.legI = 0;
+    this.dwell = 0;
+    if (!h) return;
+    if (this.net === undefined) {
+      const r = this.rails();
+      this.net = r && r.length ? new RailNet(r) : null;
+    }
+    const B = this.boxes(), A = B[this.box], i = this.track, N = B[h.nb], j = h.ni;
+    const off = this.carOff(A, i);
+    if (h.nb === this.box) {
+      // Out past the platform's end, braked to a stand, and back over the crossover to the
+      // other face (where both faces' trains run the same way, back in along that one).
+      const far = TURN + A.ncar * 10 + 60;
+      const out = straightPath(A, i, A.hz + 200, far);
+      const back = A.run[j] === -A.run[i] ? crossBackPath(A, i, j, TURN, far) : straightPath(A, j, far, A.hz + 200);
+      const sBack = A.run[j] === -A.run[i] ? back.sA : back.sA - TURN;
+      this.legs.push({ hp: out, sFrom: out.sA + RUN, sTo: out.sA + TURN, vFrom: V, vTo: 0, offFrom: off, offTo: off });
+      this.legs.push({ hp: back, sFrom: sBack, sTo: back.sB - RUN, vFrom: 0, vTo: V, offFrom: -off, offTo: -off });
+      return;
+    }
+    const hp = hopPath(this.net ?? null, A, i, N, j);
+    if (hp.path.fallback) console.warn(`[metro] no track between ${A.name} and ${N.name} (line ${A.line}) on the loaded map: a smooth curve stands in`);
+    this.legs.push({ hp, sFrom: hp.sA + RUN, sTo: Math.max(hp.sA + RUN + 1, hp.sB - RUN), vFrom: V, vTo: V, offFrom: off, offTo: this.carOff(N, j) });
+  }
+
+  /** The player's car's middle on the current leg (s of the path), mid-run. */
+  private legCarS() {
+    const l = this.legs[this.legI];
+    const f = Math.max(0, Math.min(1, (this.s - l.sFrom) / Math.max(1, l.sTo - l.sFrom)));
+    return this.s + l.offFrom + (l.offTo - l.offFrom) * f;
+  }
+
+  /** Where the car stands at box b on track i with the train's middle at local z (pose and path s). */
+  private boxPose(b: number, i: number, z: number) {
+    const s = this.boxes()[b];
+    const lz = carZ(s, z, this.carIndex(s, i));
+    const [x, wz] = boxToWorld(s, trackX(s, i), lz);
+    const p = this.pose;
+    p.x = x;
+    p.z = wz;
+    p.y = s.y0;
+    p.yaw = trackYaw(s, i);
+    p.grade = 0;
+  }
+
+  /** The car's room from the world: what the tunnel group is drawn through. */
+  private roomMatrix() {
+    const P = this.pose, m = this.room, t = this.tmpM;
+    m.makeTranslation(-P.x, -P.y, -P.z);
+    m.premultiply(t.makeRotationY(-P.yaw));
+    m.premultiply(t.makeRotationX(Math.atan(P.grade)));
+    m.premultiply(t.makeTranslation(RIDE_X, this.fy, RIDE_Z));
+    return m;
+  }
+
+  /** Heading of the car on the map (0 when not riding): add to headings in the car's frame. */
+  get yawOff() {
+    return this.inside ? this.pose.yaw : 0;
+  }
+
+  /** A point in the car's room (world x, z there) to where it is on the map. */
+  world(x: number, z: number): [number, number] {
+    const P = this.pose, c = Math.cos(P.yaw), n = Math.sin(P.yaw);
+    const lx = x - RIDE_X, lz = z - RIDE_Z;
+    return [P.x + lx * c + lz * n, P.z - lx * n + lz * c];
   }
 
   private sideWord(side: number) {
@@ -266,6 +401,8 @@ export class Ride {
       this.hop = this.hopFrom(h.b, h.i, this.line);
       this.seqDir = this.hop.seqDir;
       this.phase = 'station';
+      this.arr = null;
+      this.buildLegs();
       this.prevT = this.station.train(h.b, h.i).t;
       this.prevOff = null;
       this.boardedAt = h.b;
@@ -282,6 +419,9 @@ export class Ride {
       const st0 = this.station.train(h.b, h.i);
       this.car.platOff = st0.z === null ? null : -carZ(B, st0.z, h.c) * B.run[h.i];
       this.prevOff = this.car.platOff;
+      this.dressed = h.b;
+      if (st0.z !== null) this.boxPose(h.b, h.i, st0.z);
+      this.car.setWorldTunnel(true);
       // those waiting at these doors get on too
       if (st0.t < CLOSE0 - 8) this.turnover(side);
       // just inside the door the player came through, facing into the car
@@ -321,6 +461,8 @@ export class Ride {
       this.inside = false;
       this.heroSeat = -1;
       this.car.group.visible = false;
+      this.tunnel.clear();
+      this.legs = [];
       this.movers = [];
       this.waits = [];
       this.stands = [];
@@ -548,7 +690,10 @@ export class Ride {
       const c = this.carIndex(s, i);
       const t = st.t, t0 = this.prevT;
       const crossed = (m: number) => (t0 <= t ? t0 < m && t >= m : t0 < m || t >= m);
-      if (st.z !== null) off = -carZ(s, st.z, c) * s.run[i];
+      if (st.z !== null) {
+        off = -carZ(s, st.z, c) * s.run[i];
+        this.boxPose(b, i, st.z);
+      }
       // the marks of the timetable
       if (crossed(ARRIVE) && this.openedAt !== b) {
         const hereDef = stationDef(s.name);
@@ -578,13 +723,24 @@ export class Ride {
       }
       this.car.setDoors(side, st.door);
       if (t >= LEAVE1 || (st.z === null && t0 >= LEAVE0)) {
-        // gone into the tunnel: run to the next station
-        const h = this.hop ?? this.hopFrom(b, i, this.line, this.seqDir);
-        const A = B[b], Bb = B[h.nb];
-        const dist = h.nb === b ? 600 : Math.hypot(Bb.cx - A.cx, Bb.cz - A.cz);
-        this.runLen = Math.max(8, ((dist - 2 * 167) / V) * RUN_K);
+        // out of the platform's braking stretch: on along the line to the next station
+        if (!this.hop) this.hop = this.hopFrom(b, i, this.line, this.seqDir);
+        if (!this.legs.length) this.buildLegs();
+        this.legI = 0;
+        this.s = this.legs[0].sFrom;
+        this.v = V;
+        this.dwell = 0;
+        // (a rough figure for the debug panel: the length run at the mean speed)
+        this.runLen = this.legs.reduce((a, l) => a + (l.sTo - l.sFrom) / ((V + V_MAX) / 2), 0);
         this.runT = 0;
         this.phase = 'run';
+        this.passHeard = false;
+        // Now and then a train the other way passes on the other track mid-run.
+        const l = this.legs[0];
+        if (this.legs.length === 1 && this.rnd() < 0.6) {
+          const sm = l.sFrom + (l.sTo - l.sFrom) * (0.25 + 0.5 * this.rnd());
+          this.passAt(sm + PASS_V * ((sm - l.sFrom) / ((V + V_MAX) / 2)));
+        }
         this.waits = [];
         this.movers = this.movers.filter((m) => !m.plat);
         this.toldNext = false;
@@ -601,7 +757,57 @@ export class Ride {
         this.toasts.push(h.nb === this.box ? '이 열차는 회차합니다.' : `이번 역은 ${nb.name}역입니다. 내리실 문은 ${this.sideWord(sideB)}입니다.`);
         this.car.setLED(`이번 역은  ${nb.name}  ·  내리실 문  ${this.sideWord(sideB)}`);
       }
-      if (this.runT >= this.runLen) {
+      // along the leg: line speed, braked to V for the platform's own braking stretch
+      let arrive = false;
+      const leg = this.legs[this.legI];
+      if (this.dwell > 0) {
+        // stood at the turn-back: the driver changes ends
+        this.v = 0;
+        this.dwell -= dt;
+        if (this.dwell <= 0 && !this.trans) {
+          this.dwell = -1;
+          this.go(() => {
+            const A = B[this.box];
+            this.pf = Math.max(0, A.ncar - 1 - this.pf);
+            this.legI++;
+            this.s = this.legs[this.legI].sFrom;
+            this.dwell = 0;
+          });
+        } else if (this.dwell <= 0) this.dwell = 0.01;
+      } else if (this.dwell < 0) this.v = 0;
+      else if (leg) {
+        this.v = legSpeed(leg, this.s);
+        this.s = Math.min(leg.sTo, this.s + this.v * dt);
+        if (this.s >= leg.sTo - 1e-3) {
+          if (this.legI + 1 < this.legs.length) {
+            this.dwell = 5;
+            this.v = 0;
+            this.toasts.push('회차 중입니다. 잠시 후 반대 방향으로 출발합니다.');
+          } else arrive = true;
+        }
+      } else arrive = true;
+      if (!arrive) {
+        // a platform beside the car mid-run (pulling out of one, or coming in to the next):
+        // shown outside, where the tunnel stays open for it
+        const l = this.legs[this.legI];
+        if (l) {
+          const sc = this.legCarS();
+          const near: [number, number, number][] = [];
+          if (this.legI === 0) near.push([this.box, this.track, l.hp.sA - B[this.box].stopZ * B[this.box].run[this.track]]);
+          if (this.legI === this.legs.length - 1) near.push([h.nb, h.ni, l.hp.sB - B[h.nb].stopZ * B[h.nb].run[h.ni]]);
+          let best: [number, number, number] | null = null;
+          for (const q of near) if (Math.abs(q[2] - sc) < B[q[0]].hz + 141 && (!best || Math.abs(q[2] - sc) < Math.abs(best[2] - sc))) best = q;
+          if (best) {
+            if (this.dressed !== best[0]) {
+              this.dressed = best[0];
+              this.dressStation(best[0]);
+            }
+            side = this.platSide(B[best[0]], best[1]);
+            off = best[2] - sc;
+          }
+        }
+      }
+      if (arrive) {
         // braking in alongside the next platform: that box's train is this one
         const nb = h.nb, ni = h.ni;
         this.station.trainPhase(nb, ni, 0);
@@ -614,19 +820,55 @@ export class Ride {
         this.boardedAt = -1;
         this.seqDir = h.seqDir;
         this.hop = this.hopFrom(nb, ni, this.line, this.seqDir);
-        this.dressStation(nb);
+        this.arr = this.legs[this.legs.length - 1] ?? null;
+        this.buildLegs();
+        if (this.dressed !== nb) this.dressStation(nb);
+        this.dressed = nb;
         const s = B[nb];
         side = this.platSide(s, ni);
         this.car.platSide = side;
         this.waitersFor(nb);
         const st = this.station.train(nb, ni);
         off = st.z === null ? null : -carZ(s, st.z, this.carIndex(s, ni)) * s.run[ni];
+        if (st.z !== null) this.boxPose(nb, ni, st.z);
         this.prevOff = off;
         this.sounds.push('trainIn');
       }
     }
+    // where the car is on the line, and the tunnel round it
+    // (in a station the train's place comes from its timetable: braking in along the run that
+    // brought it, pulling out along the next one; both are the platform track in the box)
+    let tunnelS = 0;
+    let tp: Path | null = null;
+    if (this.phase === 'run') {
+      const l = this.legs[this.legI];
+      if (l) {
+        tunnelS = this.legCarS();
+        tp = l.hp.path;
+      }
+    } else {
+      const sb = B[this.box], st = this.station.train(this.box, this.track);
+      const dz = ((st.z ?? sb.stopZ) - sb.stopZ) * sb.run[this.track];
+      if (this.arr && st.t < ARRIVE + 1) {
+        tp = this.arr.hp.path;
+        tunnelS = this.arr.hp.sB + dz + this.arr.offTo;
+      } else if (this.legs[0]) {
+        this.arr = null;
+        tp = this.legs[0].hp.path;
+        tunnelS = this.legs[0].hp.sA + dz + this.carOff(sb, this.track);
+      }
+    }
+    if (tp) poseAt(tp, tunnelS, this.pose);
+    this.tunnel.setPath(tp);
+    this.tunnel.update(tunnelS, this.roomMatrix(), this.busy);
+    this.tunnel.stepPasser(dt, tunnelS);
+    const pa = this.tunnel.passerAt;
+    if (pa !== null && !this.passHeard && Math.abs(pa - tunnelS) < 140) {
+      this.passHeard = true;
+      this.sounds.push('trainIn');
+    }
     // speed past the windows
-    if (this.phase === 'run') this.speed = Math.min(V, this.speed + dt * 2);
+    if (this.phase === 'run') this.speed = this.v;
     else if (off !== null && this.prevOff !== null) this.speed = Math.abs(off - this.prevOff) / Math.max(dt, 1e-3);
     else this.speed = 0;
     this.prevOff = off;
@@ -640,15 +882,43 @@ export class Ride {
     this.sway = k * (0.006 * Math.sin(this.swayT * 1.7) + 0.003 * Math.sin(this.swayT * 4.3 + 1.1));
   }
 
-  /** Where the player is on the map while riding (streaming, sounds, the minimap). */
-  pos(): { x: number; z: number; y: number } | null {
+  /** Where the player's car is on the map while riding (streaming, sounds, the minimap): its middle at floor height, heading. */
+  pos(): { x: number; z: number; y: number; yaw: number } | null {
     if (!this.inside) return null;
-    const B = this.boxes();
-    const A = B[this.box];
-    if (this.phase === 'station' || !this.hop) return { x: A.cx, z: A.cz, y: A.y0 };
-    const N = B[this.hop.nb];
-    const f = Math.min(1, this.runT / Math.max(1, this.runLen));
-    return { x: A.cx + (N.cx - A.cx) * f, z: A.cz + (N.cz - A.cz) * f, y: A.y0 + (N.y0 - A.y0) * f };
+    const P = this.pose;
+    return { x: P.x, z: P.z, y: P.y, yaw: P.yaw };
+  }
+
+  /** A train the other way, its front at s on the current path. */
+  private passAt(s: number) {
+    const L = LINES[this.line] ?? LINES[2];
+    const A = this.boxes()[this.box];
+    this.tunnel.startPasser(s, PASS_V, A?.ncar ?? 10, this.line === 2 ? '#2f9a48' : L.color, `${L.badge}  ${L.dest[0].replace(/행$/, '')}`);
+  }
+
+  /** Debug: a train the other way, `ahead` m in front of the car now (mid-run). */
+  passNow(ahead = 300) {
+    if (!this.inside || this.phase !== 'run' || !this.legs.length) return false;
+    this.passHeard = false;
+    this.passAt(this.legCarS() + ahead);
+    return true;
+  }
+
+  /** Debug: mid-run, on to fraction f of the current leg (1: the end of the run). */
+  seek(f: number) {
+    if (!this.inside || this.phase !== 'run' || !this.legs.length) return false;
+    if (f >= 1) this.legI = this.legs.length - 1;
+    const l = this.legs[this.legI];
+    this.dwell = 0;
+    this.s = l.sFrom + (l.sTo - l.sFrom) * Math.min(f, 0.9995);
+    return true;
+  }
+
+  /** Debug: the run in hand (path length, whether the real track was found, where along it). */
+  runInfo() {
+    const l = this.legs[this.legI];
+    if (!l) return null;
+    return { legs: this.legs.length, leg: this.legI, len: Math.round(l.hp.path.len), fallback: l.hp.path.fallback, s: +this.s.toFixed(1), sFrom: Math.round(l.sFrom), sTo: Math.round(l.sTo), v: +this.v.toFixed(1), pose: { ...this.pose } };
   }
 
   /** Doors open and the player near one of them (E gets off rather than sits down). */

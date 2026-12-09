@@ -556,8 +556,14 @@ async function boot() {
   };
   const stairTops = commuters.tops();
   const crowdLog = { down: 0, other: 0 };
-  // Riding the trains: the car stands off the map; the stations' trains keep its timetable.
-  const ride = new Ride(scene, station, game.ground_y(RIDE_X, RIDE_Z), (seed) => people.riderLook(seed));
+  // Riding the trains: the train runs the real line (its tracks from the map); the car's inside
+  // is simulated off the map, the tunnel outside drawn where the train really is.
+  const ride = new Ride(scene, station, game.ground_y(RIDE_X, RIDE_Z), (seed) => people.riderLook(seed), () => game.rails());
+  /** Where the player is on the map, and heading: the train's place while riding. */
+  const mapAt = (): [number, number, number] => {
+    const r = ride.pos();
+    return r ? [r.x, r.z, pv[3] + r.yaw] : [pv[0], pv[2], pv[3]];
+  };
   // Somebody else starts it (play/provoke.ts): elders, the 노약자석, a drunk at night. Filmed
   // retaliation goes round on 웅성, the phone's trending-clip app.
   const buzz = new Buzz();
@@ -644,7 +650,7 @@ async function boot() {
   if (here.origin) wmap.setOrigin(here.origin[0], here.origin[1]);
   phone.bind('map', () => {
     phone.toggle(false);
-    if (!wmap.open) wmap.toggle(pv[0], pv[2], pv[3]);
+    if (!wmap.open) wmap.toggle(...mapAt());
   });
   wmap.setData(mmData);
   wmapRef = wmap;
@@ -654,7 +660,7 @@ async function boot() {
     input.enabled = !open;
     if (open && document.pointerLockElement) document.exitPointerLock();
   };
-  document.getElementById('minimap')!.addEventListener('click', () => wmap.toggle(pv[0], pv[2], pv[3]));
+  document.getElementById('minimap')!.addEventListener('click', () => wmap.toggle(...mapAt()));
 
   const input = new Input(canvas);
   input.yaw = resumeHere ? resumeHere.yaw : spawnAt.yaw + Math.PI * 0.5;
@@ -806,7 +812,7 @@ async function boot() {
     const u = new URL(location.href);
     location.replace(u);
   };
-  opts.onMap = () => wmap.toggle(pv[0], pv[2], pv[3]);
+  opts.onMap = () => wmap.toggle(...mapAt());
   opts.onApplyQuality = (q) => {
     settings.quality = q;
     settings.qualitySet = true;
@@ -851,7 +857,7 @@ async function boot() {
     // ↑ takes the phone out; Esc / Backspace / ↓ go back and put it away.
     if (code === 'ArrowUp' && !phone.open && !wmap.open) return phone.toggle();
     if ((code === 'Escape' || code === 'Backspace' || code === 'ArrowDown') && phone.open && !wmap.open) return phone.back();
-    if (code === 'KeyP' || (code === 'Escape' && wmap.open)) return wmap.toggle(pv[0], pv[2], pv[3]);
+    if (code === 'KeyP' || (code === 'Escape' && wmap.open)) return wmap.toggle(...mapAt());
     if (code === 'KeyM' && play.state === 'play') toggleMenu();
     if (code === 'F6') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
     if (code === 'F7') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
@@ -1214,7 +1220,7 @@ async function boot() {
       jump: (to: 'leave' | 'arrive' | 'open') => {
         const r = ride as unknown as { phase: string; runT: number; runLen: number; box: number; track: number };
         if (to === 'leave' && r.phase === 'station') station.trainPhase(r.box, r.track, LEAVE1 - 0.2);
-        if (to === 'arrive' && r.phase === 'run') r.runT = r.runLen - 0.05;
+        if (to === 'arrive' && r.phase === 'run') ride.seek(1);
         if (to === 'open' && r.phase === 'station') station.trainPhase(r.box, r.track, ARRIVE + 1.5);
         return r.phase;
       },
@@ -1227,7 +1233,13 @@ async function boot() {
         ride.sit(s);
         return s;
       },
-      state: () => ({ inside: ride.inside, phase: ride.phase, box: ride.box, name: station.boxes[ride.box]?.name, track: ride.track, line: ride.line, speed: ride.speed, off: ride.car.platOff, side: ride.car.platSide, pos: ride.pos() }),
+      state: () => ({ inside: ride.inside, phase: ride.phase, box: ride.box, name: station.boxes[ride.box]?.name, track: ride.track, line: ride.line, speed: ride.speed, off: ride.car.platOff, side: ride.car.platSide, pos: ride.pos(), run: ride.runInfo() }),
+      /** Mid-run: on to fraction f of the run (1: its end, braking into the platform). */
+      seek: (f: number) => ride.seek(f),
+      /** Mid-run: a train the other way, `ahead` m in front. */
+      pass: (ahead?: number) => ride.passNow(ahead),
+      /** The player's place on the map while riding. */
+      where: () => (ride.inside ? ride.world(pv[0], pv[2]) : [pv[0], pv[2]]),
     },
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
     /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
@@ -1960,7 +1972,7 @@ async function boot() {
 
     if (now - lastHud > 100) {
       lastHud = now;
-      hud.update(hours, dayIndex, play.money, sx, sz, pv[3], input.yaw);
+      hud.update(hours, dayIndex, play.money, sx, sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff);
       hud.setReticle(aimK > 0.5 && wspec.ranged);
       hud.setWeapon(play.driving || play.state !== 'play' ? '' : play.arsenal.label(play.charges.length) + (play.lootable() ? ' · E 총 빼앗기' : ''));
       if (menuOpen) hud.setMenu(menuHtml());
