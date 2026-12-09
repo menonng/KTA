@@ -70,8 +70,10 @@ export function bmMaterial(id: BmTexId, rx = 1, ry = rx, tint = 0xffffff, o: THR
     if (rx === 1 && ry === 1) return e.t;
     const c = e.t.clone();
     c.repeat.set(rx, ry);
+    // Texture.copy() marks the copy for upload; before the photo has arrived that makes three warn
+    // "no image data" every frame the material is drawn. Clear it until the image is in.
     if (e.done) c.needsUpdate = true;
-    else e.copies.push(c);
+    else (c.version = 0, e.copies.push(c));
     return c;
   };
   return new THREE.MeshStandardMaterial({
