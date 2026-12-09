@@ -39,6 +39,8 @@ pub struct Stats {
     pub collapsed: usize,
     pub spans: usize,
     pub signs: usize,
+    pub removed: usize,
+    pub signs_removed: usize,
 }
 
 fn key(x: f32, z: f32) -> (i32, i32) {
@@ -98,11 +100,12 @@ impl Roads {
                 }
                 let side = h.signum();
                 let d = s * side;
-                if d >= c || d < -DEEP {
+                // (a corner already at the line, give or take the tiles' rounding, stays)
+                if d >= c - 0.08 || d < -DEEP {
                     continue;
                 }
                 // past the segment's end only the round of its cap counts
-                if (t < 0.0 || t > len) && geom::closest_on_segment(q, a, b).1 >= c * c {
+                if (t < 0.0 || t > len) && seg_d2(q, a, b) >= c * c {
                     continue;
                 }
                 let k = (c - d) * side;
@@ -191,7 +194,8 @@ pub fn carry(signs: &mut [Sign], walls: &[(Vec<P2>, Vec<P2>)]) -> usize {
         for &(wi, i) in grid.get(&key(p[0], p[1])).map(|v| v.as_slice()).unwrap_or(&[]) {
             let (old, new) = &walls[wi as usize];
             let (i, j) = (i as usize, (i as usize + 1) % old.len());
-            let (c, d2) = geom::closest_on_segment(p, old[i], old[j]);
+            let c = geom::closest_on_segment(p, old[i], old[j]).0;
+            let d2 = geom::dist2(p, c);
             if d2 >= reach * reach || best.is_some_and(|b| b.0 <= d2) {
                 continue;
             }
@@ -209,6 +213,64 @@ pub fn carry(signs: &mut [Sign], walls: &[(Vec<P2>, Vec<P2>)]) -> usize {
         }
     }
     n
+}
+
+/// Squared distance from a point to a segment. (`geom::closest_on_segment` hands back the point
+/// and how far along it is, not how far away.)
+fn seg_d2(p: P2, a: P2, b: P2) -> f32 {
+    geom::dist2(p, geom::closest_on_segment(p, a, b).0)
+}
+
+/// A footprint this small with a street's centre line still through it is a shed or a lean-to
+/// surveyed onto the alley: it is taken out, with its signs (`drop_signs`).
+pub const SMALL: f32 = 100.0;
+
+/// Signs of footprints that were removed: those inside one, or on or just before its walls and
+/// no nearer to a wall of a building that stays (`kept`: the outlines that remain). Returns how
+/// many went.
+pub fn drop_signs(signs: &mut Vec<Sign>, gone: &[Vec<P2>], kept: &[&[P2]]) -> usize {
+    let cells = |f: &[P2], pad: f32| {
+        let (mut x0, mut z0, mut x1, mut z1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for p in f {
+            x0 = x0.min(p[0]);
+            z0 = z0.min(p[1]);
+            x1 = x1.max(p[0]);
+            z1 = z1.max(p[1]);
+        }
+        let (k0, k1) = (key(x0 - pad, z0 - pad), key(x1 + pad, z1 + pad));
+        (k0.0..=k1.0).flat_map(move |cx| (k0.1..=k1.1).map(move |cz| (cx, cz)))
+    };
+    let mut grid: std::collections::HashMap<(i32, i32), (Vec<u32>, Vec<u32>)> = Default::default();
+    for (i, f) in gone.iter().enumerate() {
+        for c in cells(f, 2.5) {
+            grid.entry(c).or_default().0.push(i as u32);
+        }
+    }
+    for (i, f) in kept.iter().enumerate() {
+        for c in cells(f, 2.5) {
+            if let Some(e) = grid.get_mut(&c) {
+                e.1.push(i as u32);
+            }
+        }
+    }
+    // Squared distance from a point to the nearest edge of an outline.
+    let edge = |p: P2, f: &[P2]| (0..f.len()).map(|k| seg_d2(p, f[k], f[(k + 1) % f.len()])).fold(f32::MAX, f32::min);
+    let before = signs.len();
+    signs.retain(|s| {
+        let p = [s.x, s.z];
+        let reach: f32 = if s.mount == 3 { 2.2 } else { 0.9 };
+        let Some((g, k)) = grid.get(&key(p[0], p[1])) else { return true };
+        if g.iter().any(|&i| geom::point_in_polygon(p, &gone[i as usize])) {
+            return false;
+        }
+        let dg = g.iter().map(|&i| edge(p, &gone[i as usize])).fold(f32::MAX, f32::min);
+        if dg >= reach * reach {
+            return true;
+        }
+        let dk = k.iter().map(|&i| edge(p, kept[i as usize])).fold(f32::MAX, f32::min);
+        dk < dg
+    });
+    before - signs.len()
 }
 
 #[cfg(test)]
@@ -232,9 +294,32 @@ mod tests {
         let mut signs = vec![Sign { x: -0.6, y: 3.0, z: 4.0, ..Default::default() }];
         assert_eq!(carry(&mut signs, &[(old, b.pts.clone())]), 1);
         assert!((signs[0].x - 1.7).abs() < 0.01, "sign at {}", signs[0].x);
+        // the neighbour's sign across the street, in the same grid cell, stays where it is
+        let mut far = vec![Sign { x: -6.0, y: 3.0, z: 4.0, ..Default::default() }, Sign { x: 4.0, y: 3.0, z: 20.0, ..Default::default() }];
+        assert_eq!(carry(&mut far, &[(roads_old(), b.pts.clone())]), 0);
+        assert_eq!((far[0].x, far[1].x), (-6.0, 4.0));
         // a block the street runs through is left as it is
         let mut span = Building { pts: vec![[-6.0, 20.0], [6.0, 20.0], [6.0, 30.0], [-6.0, 30.0]], height: 9.0, ..Default::default() };
         assert!(roads.building(&mut span, &mut st).is_none());
         assert!(roads.spans(&span));
+    }
+
+    fn roads_old() -> Vec<P2> {
+        vec![[-0.5, 0.0], [9.0, 0.0], [9.0, 8.0], [-0.5, 8.0]]
+    }
+
+    #[test]
+    fn a_removed_shed_takes_its_own_signs_and_not_the_neighbours() {
+        let shed: Vec<P2> = vec![[-2.0, 0.0], [2.0, 0.0], [2.0, 4.0], [-2.0, 4.0]];
+        let house: Vec<P2> = vec![[2.6, 0.0], [10.0, 0.0], [10.0, 4.0], [2.6, 4.0]];
+        let mut signs = vec![
+            Sign { x: 0.0, y: 3.0, z: 2.0, ..Default::default() },   // inside the shed
+            Sign { x: 0.0, y: 3.0, z: -0.3, ..Default::default() },  // on its front wall
+            Sign { x: 2.45, y: 3.0, z: 2.0, ..Default::default() },  // on the house's side wall, nearer to it
+            Sign { x: 6.0, y: 3.0, z: -0.3, ..Default::default() },  // on the house's front
+            Sign { x: 0.0, y: 3.0, z: -20.0, ..Default::default() }, // far away
+        ];
+        assert_eq!(drop_signs(&mut signs, &[shed], &[&house]), 2);
+        assert_eq!(signs.iter().map(|s| s.x).collect::<Vec<_>>(), vec![2.45, 6.0, 0.0]);
     }
 }

@@ -236,19 +236,38 @@ fn setback_maps(maps: &mut [&mut MapData]) -> (kta_core::setback::Stats, Vec<boo
     let mut st = setback::Stats::default();
     let mut walls: Vec<(Vec<P2>, Vec<P2>)> = Vec::new();
     let mut changed = vec![false; maps.len()];
+    let mut gone: Vec<Vec<P2>> = Vec::new();
     for (i, m) in maps.iter_mut().enumerate() {
         for b in m.buildings.iter_mut() {
             if let Some(old) = roads.building(b, &mut st) {
                 walls.push((old, b.pts.clone()));
                 changed[i] = true;
             }
-            st.spans += roads.spans(b) as usize;
         }
+        // Small footprints a street still runs through go (sheds surveyed onto the alley).
+        let before = m.buildings.len();
+        m.buildings.retain(|b| {
+            if b.pts.len() < 3 || !roads.spans(b) {
+                return true;
+            }
+            if signed_area(&b.pts).abs() < setback::SMALL {
+                gone.push(b.pts.clone());
+                return false;
+            }
+            st.spans += 1;
+            true
+        });
+        st.removed += before - m.buildings.len();
+        changed[i] |= before != m.buildings.len();
     }
+    let kept: Vec<Vec<P2>> = if gone.is_empty() { Vec::new() } else { maps.iter().flat_map(|m| m.buildings.iter().map(|b| b.pts.clone())).collect() };
+    let kept: Vec<&[P2]> = kept.iter().map(|v| v.as_slice()).collect();
     for (i, m) in maps.iter_mut().enumerate() {
         let n = setback::carry(&mut m.signs, &walls);
         st.signs += n;
-        changed[i] |= n > 0;
+        let d = setback::drop_signs(&mut m.signs, &gone, &kept);
+        st.signs_removed += d;
+        changed[i] |= n > 0 || d > 0;
     }
     (st, changed)
 }
@@ -278,7 +297,7 @@ fn patch_setback(args: &[String]) {
         let mut maps: Vec<&mut MapData> = tiles.iter_mut().map(|t| &mut t.2).collect();
         setback_maps(&mut maps)
     };
-    eprintln!("{} of {total} footprints pulled back ({} corners), {} left as they were (would collapse), {} still span a street, {} signs moved with their walls", st.moved, st.corners, st.collapsed, st.spans, st.signs);
+    eprintln!("{} of {total} footprints pulled back ({} corners), {} left as they were (would collapse), {} signs moved with their walls; {} small footprints a street ran through removed with {} signs, {} larger ones still span a street", st.moved, st.corners, st.collapsed, st.signs, st.removed, st.signs_removed, st.spans);
     if dry {
         return;
     }
@@ -2958,7 +2977,7 @@ fn main() {
     let mut map = MapData { origin_lat: lat0, origin_lon: lon0, buildings, roads, entrances, signs, names, trees, stops, nodes: nodes_out, rails, stations };
     // Footprints over a street's centre line (two surveys that do not quite agree) step back.
     let (sb, _) = setback_maps(&mut [&mut map]);
-    eprintln!("setback: {} footprints pulled back ({} corners), {} signs moved", sb.moved, sb.corners, sb.signs);
+    eprintln!("setback: {} footprints pulled back ({} corners), {} signs moved, {} small footprints in a street removed", sb.moved, sb.corners, sb.signs, sb.removed);
     let out_dir = std::path::Path::new(&args[2]);
     std::fs::create_dir_all(out_dir).unwrap();
     // KTA_TILE=<metres>: split the region into tiles on the world grid (origin at the region's

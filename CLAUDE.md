@@ -36,7 +36,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 39개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 40개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
@@ -129,7 +129,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 상가 점원은 말풍선뿐이고 음성이 없습니다. 옷은 색만 바뀝니다
 
 ### 운전·길 (2026-12-09 반영분의 나머지, `crates/kta-core/src/setback.rs`, `examples/lanecheck.rs`)
-- 길이 건물 한가운데를 지나는 곳 1,162동(완전히 막힌 단면 약 930곳)은 그대로입니다. 필로티·통로로 만들지, 길을 끊을지 정해야 합니다
+- 길이 건물 한가운데를 지나는 곳 가운데 100 m² 미만 974동은 지웠고, 100 m² 이상 196동(완전히 막힌 단면 약 184곳)은 그대로입니다. 필로티·통로로 만들지, 길을 끊을지 정해야 합니다(`examples/spans.rs`로 목록)
+- `geom::closest_on_segment`의 두 번째 값은 거리가 아니라 선분 위 위치(0~1)입니다. 거리는 돌려받은 점으로 따로 잽니다
 - 건물 윤곽을 다시 받으면 `kta-datatool --patch-setback web/public/data/tiles seoul`을 다시 돌립니다(전체 빌드에는 들어 있습니다)
 - 운전 감각(가속·조향·충돌 반응)은 사용자 확인이 필요합니다. 어디서 어떻게 안 되는지 구체적으로 듣지 못했습니다
 - 새 지도에서 점프가 안 된다는 보고는 가벼운 지도에서 재현하지 못했습니다(제자리 점프 0.52 m 확인). 전체 지도에서 다시 확인해야 합니다
