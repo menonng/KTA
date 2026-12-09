@@ -9,13 +9,13 @@ type ToWorld = (s: { cx: number; cz: number; yaw: number }, lx: number, lz: numb
 interface Plat { cx: number; cz: number; yaw: number; hx: number; hz: number }
 
 const CAR = 20; // slot per car on the platform (19.5 m body + gangway)
-const BODY_L = 19.5, BODY_W = 3.12, BODY_H = 3.25;
+export const BODY_L = 19.5, BODY_W = 3.12, BODY_H = 3.25;
 const DOOR_W = 1.3, DOOR_H = 1.85;
 /** Seconds in one cycle per track, and the timeline inside it. */
 export const T = 150;
 export const ARRIVE = 20, OPEN0 = 22, OPEN1 = 24.5, CLOSE0 = 50, CLOSE1 = 52.5, LEAVE0 = 55, LEAVE1 = 75;
 /** Braking / pull-out distance (m): 60 km/h braked evenly to a stop over 20 s. */
-const RUN = 167;
+export const RUN = 167;
 
 export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, rep = false) {
   const c = document.createElement('canvas');
@@ -86,7 +86,7 @@ export function interior(g: CanvasRenderingContext2D, x: number, y: number, w: n
 }
 
 /** Car side (one 19.5 m x 3.25 m face): corrugated stainless, green band, windows, door openings. */
-function sideTex(emissive: boolean, band = '#2f9a48') {
+export function sideTex(emissive: boolean, band = '#2f9a48') {
   const W = 1024, H = 192;
   const px = W / BODY_L, py = H / BODY_H;
   return canvasTex(W, H, (g) => {
@@ -196,7 +196,7 @@ function leafTex() {
 }
 
 /** Cab front: black windscreen band, LED destination, headlights, gangway door. */
-function cabTex(emissive: boolean, band = '#2f9a48', led = '2  순환') {
+export function cabTex(emissive: boolean, band = '#2f9a48', led = '2  순환') {
   return canvasTex(256, 256, (g) => {
     g.fillStyle = emissive ? '#000' : '#c3c7cb';
     g.fillRect(0, 0, 256, 256);
@@ -233,7 +233,7 @@ function cabTex(emissive: boolean, band = '#2f9a48', led = '2  순환') {
 }
 
 /** Roof: grey with air-conditioner housings and ribbing. */
-function roofTex() {
+export function roofTex() {
   return canvasTex(64, 512, (g) => {
     const r = rng(23);
     g.fillStyle = '#7d8287';
@@ -256,7 +256,7 @@ function roofTex() {
 }
 
 /** Underframe / bogie: dark equipment boxes, wheels. */
-function underTex() {
+export function underTex() {
   return canvasTex(128, 64, (g) => {
     g.fillStyle = '#2a2c2f';
     g.fillRect(0, 0, 128, 64);

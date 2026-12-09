@@ -179,6 +179,16 @@ impl Game {
         self.w.props.downtown().raster()
     }
 
+    /// Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
+    pub fn street_style_box(&self) -> Vec<f32> {
+        self.w.props.streets().header().to_vec()
+    }
+
+    /// Avenue styles (kta_core::streets::style), one byte per cell, row by row (z rows).
+    pub fn street_styles(&self) -> Vec<u8> {
+        self.w.props.streets().cells().to_vec()
+    }
+
     /// Debug: roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each.
     pub fn roads_near(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
         let mut o = Vec::new();
@@ -188,6 +198,21 @@ impl Game {
                 for p in &rd.pts {
                     o.extend_from_slice(p);
                 }
+            }
+        }
+        o
+    }
+
+    /// Subway track centrelines of the loaded tiles (OSM railway=subway ways, cut at the tile
+    /// edges with the cut point in both pieces): line (kta_core::data::rail_line, 0 unknown),
+    /// n, then n (x, z) pairs per way. Called once, when the player first rides a train.
+    pub fn rails(&self) -> Vec<f32> {
+        let m = &self.w.map;
+        let mut o = Vec::new();
+        for r in &m.rails {
+            o.extend_from_slice(&[kta_core::data::rail_line(r.kind, m.name(r.name)) as f32, r.pts.len() as f32]);
+            for p in &r.pts {
+                o.extend_from_slice(p);
             }
         }
         o

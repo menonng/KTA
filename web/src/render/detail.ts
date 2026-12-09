@@ -124,12 +124,23 @@ export function detailTexture() {
 }
 
 export type DetailKind = 'auto' | 'paint' | 'concrete' | 'plastic' | 'wood';
-const FIXED: Record<Exclude<DetailKind, 'auto'>, string> = {
-  paint: 'vec4(1.0, 0.0, 0.0, 0.0)',
-  concrete: 'vec4(0.0, 1.0, 0.0, 0.0)',
-  plastic: 'vec4(0.0, 0.0, 1.0, 0.0)',
-  wood: 'vec4(0.0, 0.0, 0.0, 1.0)',
+const FIXED: Record<Exclude<DetailKind, 'auto'>, [number, number, number, number]> = {
+  paint: [1, 0, 0, 0],
+  concrete: [0, 1, 0, 0],
+  plastic: [0, 0, 1, 0],
+  wood: [0, 0, 0, 1],
 };
+
+/**
+ * Cache key of what a material already had before a patch is chained on: its own key, or, when it
+ * has none (three's default is the source text of onBeforeCompile, which after chaining would be
+ * the patch's own text for every material), the source of the previous onBeforeCompile.
+ */
+export function prevKeyOf(m: THREE.Material): string {
+  const own = m.customProgramCacheKey;
+  if (own !== THREE.Material.prototype.customProgramCacheKey) return own.call(m);
+  return m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ? '' : m.onBeforeCompile.toString();
+}
 
 /**
  * Give a flat-coloured material a material texture. `scale` = texture repeats per metre,
@@ -140,10 +151,16 @@ export function detail<M extends THREE.MeshStandardMaterial>(m: M, opts: { kind?
   const scale = opts.scale ?? 1.6;
   const amount = opts.amount ?? 1;
   const prev = m.onBeforeCompile;
-  const prevKey = m.customProgramCacheKey?.bind(m);
+  const prevKey = prevKeyOf(m);
+  // scale, amount and the fixed pattern are uniforms: every material of one kind (auto / fixed)
+  // over the same base shares one program
+  const uDt = { value: new THREE.Vector2(scale, amount) };
+  const uDtW = { value: new THREE.Vector4(...(kind === 'auto' ? [0, 0, 0, 0] : FIXED[kind])) };
   m.onBeforeCompile = (s, r) => {
     prev?.call(m, s, r);
     s.uniforms.tDetail = { value: detailTexture() };
+    s.uniforms.uDt = uDt;
+    s.uniforms.uDtW = uDtW;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vDtP;\nvarying vec3 vDtN;')
       .replace(
@@ -174,28 +191,31 @@ export function detail<M extends THREE.MeshStandardMaterial>(m: M, opts: { kind?
         float wC = smoothstep(0.25, 0.55, dl) * (1.0 - smoothstep(0.1, 0.25, ds)) * (1.0 - met);
         vec4 dW = vec4(wP * (1.0 - wW), wC, wR + 0.15, wW * 1.5);
         dW /= dot(dW, vec4(1.0));`
-        : `vec4 dW = ${FIXED[kind]};`;
+        : `vec4 dW = uDtW;`;
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDtP;\nvarying vec3 vDtN;\nuniform sampler2D tDetail;\nfloat gDetail = 0.5;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vDtP;\nvarying vec3 vDtN;\nuniform sampler2D tDetail;\nuniform vec2 uDt;\nuniform vec4 uDtW;\nfloat gDetail = 0.5;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        #ifdef KTEX
+        if (ktOn < 0.5)
+        #endif
         {
           vec3 bw = pow(abs(normalize(vDtN)), vec3(4.0));
           bw /= (bw.x + bw.y + bw.z);
-          vec3 P = vDtP * ${scale.toFixed(3)};
+          vec3 P = vDtP * uDt.x;
           vec4 dt = texture2D(tDetail, P.zy) * bw.x + texture2D(tDetail, P.xz) * bw.y + texture2D(tDetail, P.xy) * bw.z;
           ${weights}
           gDetail = dot(dt, dW);
-          diffuseColor.rgb *= clamp(1.0 + (gDetail - 0.5) * ${(0.9 * amount).toFixed(3)}, 0.4, 1.5);
+          diffuseColor.rgb *= clamp(1.0 + (gDetail - 0.5) * 0.9 * uDt.y, 0.4, 1.5);
         }`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor + (0.5 - gDetail) * ${(0.5 * amount).toFixed(3)}, 0.04, 1.0);`,
+        roughnessFactor = clamp(roughnessFactor + (0.5 - gDetail) * 0.5 * uDt.y, 0.04, 1.0);`,
       );
   };
-  m.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|detail-${kind}-${scale}-${amount}`;
+  m.customProgramCacheKey = () => `${prevKey}|detail-${kind === 'auto' ? 'a' : 'f'}`;
   return m;
 }

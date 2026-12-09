@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { Q } from '../settings';
 import { detail } from './detail';
+import { objTex, layerAlpha, TEX } from './objtex';
 import { glass, weather } from './weathering';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -345,10 +346,13 @@ class Kit {
   }
   private paint(g: THREE.BufferGeometry, col: number) {
     const c = new THREE.Color(col);
+    // what it is made of rides in the alpha (objtex.ts): painted frame steel, the steel bench
+    const layer = col === STEEL || col === STEEL_LIGHT || col === 0x1a1c1e ? TEX.LAMPPOST : col === 0x8a8f94 ? TEX.HAIRLINE : -1;
+    const al = layer < 0 ? 1 : layerAlpha(layer) / 255;
     const n = g.getAttribute('position').count;
-    const a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    const a = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b, al], i * 4);
+    g.setAttribute('color', new THREE.BufferAttribute(a, 4));
     if (g.index) g = g.toNonIndexed();
     g.deleteAttribute('uv');
     this.parts.push(g);
@@ -372,10 +376,10 @@ export interface StreetKitMats {
 
 export function kitMaterials(): StreetKitMats {
   return {
-    frame: detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }), 0.8, 'kit')),
+    frame: objTex(detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }), 0.8, 'kit'))),
     glass: glass({ key: 'kit' }),
     light: detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.25 }), { kind: 'plastic', amount: 0.5 }),
-    fabric: detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 0.6, 'fabric'), { kind: 'wood', scale: 6 }),
+    fabric: objTex(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 0.6, 'fabric'), { layer: TEX.TARP, scale: 1.5 }),
   };
 }
 

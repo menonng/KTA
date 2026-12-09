@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { Q } from '../../settings';
 import type { Game } from '../../wasm/kta_wasm.js';
 import { KIT_RING } from '../world';
-import { bakeMs as layerMs, startKitTexture } from './tex';
+import { bakeMs as layerMs, sharedKitTexture, startKitTexture } from './tex';
 import { partTypes, disposeParts } from './parts';
 import { KitLayer } from './layer';
 import { FacadeKit } from './facade';
@@ -62,7 +62,7 @@ export class Kit {
     const low = ring <= 0;
     this.ring = ring;
     // (painted a few layers at a time once the game is up: bake())
-    this.texBake = startKitTexture(low ? 128 : 256);
+    this.texBake = sharedKitTexture();
     this.tex = this.texBake.tex;
     this.tex.anisotropy = Math.min(4, Q.aniso);
     const types = partTypes(Math.max(ring, 40), far, low);

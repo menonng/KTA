@@ -12,6 +12,7 @@ import { Builder, canvasTex, rectIndex, rng } from './station';
 import { bmMaterial } from './bmtex';
 import type { ShopTrade } from '../sim/stations';
 import type { Walker } from './humans';
+import { objTex, TEX } from './objtex';
 
 export type Trade = ShopTrade | 'vending' | 'locker';
 export interface ShopUnit { trade: Trade; area: number }
@@ -31,8 +32,10 @@ export interface Shop {
   clear: number;
 }
 
-/** What a shop sells at its counter: item, price, health given. */
-export interface ShopPoint { x: number; z: number; name: string; item: string; price: number; heal: number; hall: number }
+/** Where a shop serves (its counter, a vending machine's slot): the shop (index in the plan), its trade and name. */
+export interface ShopPoint { x: number; z: number; name: string; item: string; price: number; heal: number; hall: number; shop: number; trade: Trade }
+/** Someone behind a counter: the shop (index in the plan) they work in. */
+export type ShopClerk = Walker & { shop: number };
 
 interface SpaceLike { kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; level: number; y0?: number }
 const CONCOURSE = 0;
@@ -1345,14 +1348,16 @@ export interface ShopSet {
   /** Meshes per hall index. */
   meshes: Map<number, THREE.Mesh[]>;
   points: ShopPoint[];
-  clerks: Walker[];
+  clerks: ShopClerk[];
 }
 
 export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
   const set: ShopSet = { meshes: new Map(), points: [], clerks: [] };
   if (!shops.length) return set;
   const m2 = (id: Parameters<typeof bmMaterial>[0], size: number, tint: number, o: THREE.MeshStandardMaterialParameters = {}) => bmMaterial(id, 1 / size, 1 / size, tint, { side: THREE.DoubleSide, ...o });
-  const flatMat = (color: number, rough = 0.6, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, side: THREE.DoubleSide, ...o });
+  // every fitting gets the texture of what it is made of (objtex.ts)
+  const flatMat = (color: number, rough = 0.6, o: THREE.MeshStandardMaterialParameters = {}, layer: number = TEX.PLASTIC, scale = 1.5) =>
+    objTex(new THREE.MeshStandardMaterial({ color, roughness: rough, side: THREE.DoubleSide, ...o }), { layer, scale });
   const snack = ['#c8402f', '#e0a12a', '#2f6fb0', '#3f9a5a', '#7a3f92', '#e8e2d2', '#d86a2a', '#20242a', '#c9537a', '#5aa7b8'];
   const soft = ['#e7c9cf', '#f1e6d6', '#c7d9d2', '#d9cfe6', '#f3f0ea', '#e8b8a6', '#b9c9dd', '#2f2f33', '#c79aa6'];
   const cloth = ['#2b2f3a', '#6d7078', '#c8b79a', '#8a2f38', '#d9d4c8', '#3c5a74', '#4a5b40', '#b98a5a', '#e6e2da', '#1e1e20', '#9a6a7c'];
@@ -1365,11 +1370,11 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     plasterDark: m2('plastered_wall_04', 2.2, 0x55504c),
     shutter: m2('painted_metal_shutter', 1.4, 0xc9ccca, { metalness: 0.4 }),
     ceil: new THREE.MeshStandardMaterial({ map: ceilTex(false), emissiveMap: ceilTex(true), emissive: new THREE.Color(1, 0.97, 0.9), emissiveIntensity: 2.3, roughness: 0.8, side: THREE.DoubleSide }),
-    white: flatMat(0xe9e8e3, 0.45),
+    white: flatMat(0xe9e8e3, 0.45, {}, TEX.ENAMEL, 0.8),
     laminate: flatMat(0xd8d2c6, 0.5),
-    counterDark: flatMat(0x3a2f29, 0.55),
-    counterTop: flatMat(0x2a2b2d, 0.3),
-    fascia: flatMat(0x232527, 0.6),
+    counterDark: flatMat(0x3a2f29, 0.55, {}, TEX.WOOD, 1),
+    counterTop: flatMat(0x2a2b2d, 0.3, {}, TEX.GRANITE, 1),
+    fascia: flatMat(0x232527, 0.6, {}, TEX.PAINT, 1),
     snacks: lit(rowsTex({ bg: '#dcdad4', shelf: '#f2f1ec', rows: 5, pal: snack, styles: ['bag', 'box', 'bag', 'can', 'box'], seed: 11 }), 0.3),
     daily: lit(rowsTex({ bg: '#dcdad4', shelf: '#f2f1ec', rows: 6, pal: snack, styles: ['box', 'tube', 'bottle', 'box', 'bag', 'can'], seed: 12 }), 0.3),
     fridge: lit(rowsTex({ bg: '#eef4f6', shelf: '#dfe6e9', rows: 5, pal: ['#b3272d', '#2a5ea8', '#e3a51b', '#2f8a57', '#f1f1ec', '#7a4a2a', '#1c1c1c', '#e06a2a', '#8cc3d9'], styles: ['bottle', 'can', 'bottle', 'can', 'bottle'], seed: 13, fridge: true }), 0.75),
@@ -1399,7 +1404,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     paper: lit(paperTex(), 0.18, { roughness: 0.9 }),
     shoes: lit(shoesTex(41), 0.3),
     amber: new THREE.MeshStandardMaterial({ color: 0x241a10, emissive: new THREE.Color(1, 0.72, 0.36), emissiveIntensity: 1.5, roughness: 0.6 }),
-    stainless: new THREE.MeshStandardMaterial({ color: 0xb9bcbd, roughness: 0.32, metalness: 0.85 }),
+    stainless: objTex(new THREE.MeshStandardMaterial({ color: 0xb9bcbd, roughness: 0.32, metalness: 0.85 }), { layer: TEX.HAIRLINE, scale: 2 }),
     crate: flatMat(0x3d5f8a, 0.6),
     bread: lit(breadTex(51), 0.22, { roughness: 0.55 }),
     trayBread: lit(trayBreadTex(52), 0.25, { roughness: 0.6 }),
@@ -1412,8 +1417,8 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     tall: lit(tallBannerTex(), 0.25, { roughness: 0.75 }),
     plasterOrange: m2('plastered_wall_04', 2.2, 0xe98a3a),
     lamp: new THREE.MeshStandardMaterial({ color: 0xfff4dc, emissive: new THREE.Color(1, 0.9, 0.72), emissiveIntensity: 3.2, roughness: 0.5 }),
-    cage: flatMat(0x2f5fa8, 0.45, { metalness: 0.5 }),
-    sack: flatMat(0xdedcd4, 0.8),
+    cage: flatMat(0x2f5fa8, 0.45, { metalness: 0.5 }, TEX.PAINT, 2),
+    sack: flatMat(0xdedcd4, 0.8, {}, TEX.TARP, 2),
     steel: ctx.steel, dark: ctx.dark, glass: ctx.glass,
   };
   // The plank photo is a dark weathered grey: lift it to a pale oak.
@@ -1433,7 +1438,9 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
   const bags = new Map<number, Map<THREE.Material, Builder>>();
   const R = rng(7331);
 
+  let si = -1;
   for (const s of shops) {
+    si++;
     let bag = bags.get(s.hall);
     if (!bag) bags.set(s.hall, (bag = new Map()));
     const B = (m: THREE.Material) => {
@@ -1465,13 +1472,12 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     const clerk = (u: number, v: number, towards: '-v' | '-u' | '+u') => {
       const [x, z] = P(u, v);
       const [dx, dz] = towards === '-v' ? [-s.nx, -s.nz] : towards === '-u' ? [-tx, -tz] : [tx, tz];
-      set.clerks.push({ x, y: s.y, z, yaw: Math.atan2(dx, dz), v: 0, u: R(), seed: R(), scale: 0.95 + R() * 0.1, civ: true });
+      set.clerks.push({ x, y: s.y, z, yaw: Math.atan2(dx, dz), v: 0, u: R(), seed: R(), scale: 0.95 + R() * 0.1, civ: true, shop: si });
     };
     const sell = (u: number, v: number) => {
-      const it = SELL[s.trade];
-      if (!it) return;
+      const it = SELL[s.trade] ?? ['물건', 0, 0];
       const [x, z] = P(u, v);
-      set.points.push({ x, z, name: s.name || '자판기', item: it[0], price: it[1], heal: it[2], hall: s.hall });
+      set.points.push({ x, z, name: s.name || '자판기', item: it[0], price: it[1], heal: it[2], hall: s.hall, shop: si, trade: s.trade });
     };
     const hw = s.w / 2, d = s.d;
     const sign = once(`sign|${s.trade}|${s.name}|${s.sub}|${s.w}`, () => lit(signTex(s), s.trade === 'vacant' ? 0.05 : 0.85, { roughness: 0.4 }));
@@ -1975,7 +1981,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
         face(cvs ? M.daily : M.cosmetic, '-u', hw - 0.02, 1.35, 1.9, 1.2, 2.2, [0, 0.5, 0.95, 1]);
         clerk(hw - 0.4, 1.4, '-u');
         if (d - 0.45 - 2.6 > 0.8) sideShelf(goods, 1, 2.6, d - 0.45);
-        if (cvs) sell(hw - 1.8, 1.35);
+        sell(hw - 1.8, 1.35);
       }
       if (s.w >= 5.4 && d >= 4) gondola(goods, -0.35, 1.3, d - 1.5);
       else if (!cvs && !kit && s.w >= 4.4 && d >= 3.4) {
@@ -2006,6 +2012,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
           solid(0, d / 2 - 0.1, 1.3, 0.7, 0.98);
         }
         clerk(hw - 1.1, d - 1.0, '-v');
+        sell(Math.max(-hw + 0.8, hw - 1.6), Math.max(0.4, d - 2.1));
         // As photographed: the front wide open, rails wheeled out into the hall, sale posters
         // hung across the front, more clothes high on the walls. Shoe shops: stepped shelves.
         const hh = hash(s.name + '|w');
@@ -2077,6 +2084,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
         counter(hw - 0.5, d / 2 - 0.2, 0.7, Math.min(1.8, d - 1.6), M.wood, null);
         box(M.white, hw - 0.5, d / 2 - 0.2, 1.02, 0.1, 0.16, 0.9);
         clerk(hw - 1.25, d / 2 - 0.1, '-v');
+        sell(0, 0.45);
         // buckets set out at the front, by the jamb
         box(M.dark, -hw + 0.75, 0.42, 0.2, 0.9, 0.4, 0.5);
         face(M.flowers, '-v', -hw + 0.75, 0.41, 0.9, 0.36, 1.0, [0.02, 0.36, 0.44, 0.66]);

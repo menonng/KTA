@@ -7,7 +7,7 @@
 // laid out on a 1 m grid in each space so holes (stair and escalator wells through the concourse
 // slab, street stair openings) can be cut cell by cell; wall pieces come from the core's wall list.
 
-import { buildShops, planShops, type ShopPoint, type ShopUnit } from './stationshops';
+import { buildShops, planShops, type ShopClerk, type ShopPoint, type ShopUnit } from './stationshops';
 import type { Walker } from './humans';
 import * as THREE from 'three';
 import { edgeOf, inOf, runDir, sidePlat } from '../sim/platform';
@@ -16,6 +16,7 @@ import type { Game } from '../wasm/kta_wasm.js';
 import { ENT, brushedTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
+import { objTex, TEX } from './objtex';
 import { furnish, AREX, GJ } from './stationkit';
 import { LINE_SEQ, LINES, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
@@ -372,7 +373,7 @@ export interface Station {
   /** Train sounds since the last frame (drained by main). */
   events: TrainEvent[];
   /** Shops in the halls: counters that sell, the clerks behind them, and the list (debug, docs). */
-  shops: { points: ShopPoint[]; clerks: Walker[]; list: { station: string; trade: string; name: string; x: number; z: number; nx: number; nz: number; w: number; d: number }[] };
+  shops: { points: ShopPoint[]; clerks: ShopClerk[]; list: { station: string; trade: string; name: string; x: number; z: number; y: number; nx: number; nz: number; w: number; d: number }[] };
   /** Debug: set the train timeline (s). */
   setTrainTime(t: number): void;
   /** Every platform box, for riding the trains (metro.ts). */
@@ -598,8 +599,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     bed: new THREE.MeshStandardMaterial({ map: tex.bed, color: 0x4a4a4a, roughness: 0.95 }),
     tunnel: new THREE.MeshStandardMaterial({ map: tex.tunnel, color: 0x3c3c3c, roughness: 0.9 }),
     steel: new THREE.MeshStandardMaterial({ map: brushedTex(), roughness: 0.3, metalness: 0.85 }),
-    rail: detail(new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.9 }), { kind: 'paint', scale: 4, amount: 1.4 }),
-    dark: detail(new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }), { kind: 'plastic', scale: 3 }),
+    rail: objTex(new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.9 }), { layer: TEX.HAIRLINE, scale: 2 }),
+    dark: objTex(new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }), { layer: TEX.PAINT, scale: 2, amount: 0.8 }),
     tactile: new THREE.MeshStandardMaterial({ map: tactileTex(), roughness: 0.75 }),
     nosing: new THREE.MeshStandardMaterial({ map: nosingTex(), roughness: 0.8 }),
     glass: new THREE.MeshStandardMaterial({ color: 0xa8c4c0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
@@ -634,8 +635,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
   const floorOf = (k: FloorKind, platform: boolean, ck: CeilKind) => dynB(`floor|${k}|${platform && k === 'granite'}|${SHEEN[ck]}`, () => withPool(POOL[ck], () => floorMaterial(k, platform, SHEEN[ck])), true);
   const ceilOf = (k: CeilKind) => dynB(`ceil|${k}`, () => ceilMaterial(k));
   const inlayB = () => dynB('inlay', inlayMaterial, true);
-  const paintB = (key: string, color: number, rough = 0.45) => dynB(`paint|${key}`, () => detail(new THREE.MeshStandardMaterial({ color, roughness: rough }), { kind: 'plastic', scale: 4, amount: 0.5 }));
-  const bandOf = (color: string) => dynB(`band|${color}`, () => detail(new THREE.MeshStandardMaterial({ color, roughness: 0.5 }), { kind: 'paint', scale: 2, amount: 0.6 }));
+  const paintB = (key: string, color: number, rough = 0.45, layer: number = TEX.SEAT) => dynB(`paint|${key}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: rough }), { layer, scale: 2 }));
+  const bandOf = (color: string) => dynB(`band|${color}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: 0.5 }), { layer: TEX.ENAMEL, scale: 0.8 }));
   M.ao.side = THREE.DoubleSide;
   M.aoPad.side = THREE.DoubleSide;
 
@@ -677,7 +678,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
       tube(BW, q, x, z, r, y0, y0 + h);
       tube(B.steel, null, x, z, r + 0.02, y0, y0 + 0.14);
       tube(B.steel, null, x, z, r + 0.015, y0 + h - 0.1, y0 + h);
-      if (c.cap) tube(paintB('capTile', 0x1d1b1a, 0.3), null, x, z, r + 0.006, y0 + h - 0.62, y0 + h - 0.34);
+      if (c.cap) tube(paintB('capTile', 0x1d1b1a, 0.3, TEX.TILE), null, x, z, r + 0.006, y0 + h - 0.62, y0 + h - 0.34);
       if (c.seat) {
         // a steel ring on a dark drum, eight moulded seats facing outwards
         const R = r + 0.34;
@@ -1584,7 +1585,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
   {
     const set = buildShops(shopPlan, { steel: M.steel, dark: M.dark, glass: M.glass, solid });
     for (const [hi, list] of set.meshes) for (const m of list) halls[hi].group.add(m);
-    station.shops = { points: set.points, clerks: set.clerks, list: shopPlan.map((q) => ({ station: halls[q.hall].def.name, trade: q.trade, name: q.name, x: q.x, z: q.z, nx: q.nx, nz: q.nz, w: q.w, d: q.d })) };
+    station.shops = { points: set.points, clerks: set.clerks, list: shopPlan.map((q) => ({ station: halls[q.hall].def.name, trade: q.trade, name: q.name, x: q.x, z: q.z, y: q.y, nx: q.nx, nz: q.nz, w: q.w, d: q.d })) };
   }
   station.boxes = halls.map((hl, i) => {
     const p = hl.plat, tr = kits[i].tr;

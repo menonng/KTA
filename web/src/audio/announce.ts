@@ -299,7 +299,7 @@ export class Announcer {
     // the music first: the transfer music at a transfer station (Seoul Metro lines), else the operator's chime
     const music = op === 'l9' ? 'm_chime_9' : op === 'arex' ? 'm_chime_arex' : op === 'korail' ? 'm_chime_korail' : other.length ? 'm_transfer' : 'm_chime_in';
     const voiceAt = music === 'm_transfer' ? 2.6 : music === 'm_chime_arex' ? 1.6 : 1.1;
-    return { steps: [{ clip: music, bus: 'music', t: 0 }, ...v], voiceAt, duck: 0.3, wait: 4, what: `approach ${name} L${line} ${lr}${last ? ' last' : ''}${other.length ? ' xfer ' + other.join(',') : ''}` };
+    return { steps: [{ clip: music, bus: 'music', t: 0 }, ...v], voiceAt, duck: 0.3, wait: 12, what: `approach ${name} L${line} ${lr}${last ? ' last' : ''}${other.length ? ' xfer ' + other.join(',') : ''}` };
   }
 
   /** In the car, pulling out: where the train is bound (first time on this ride or after turning back), else the next stop. */
@@ -327,7 +327,7 @@ export class Announcer {
       }
     } else if (next) say(`ko_next_${this.key(next)}`);
     if (!v.length) return null;
-    return { steps: v, voiceAt: 2.5, duck: 1, wait: 6, what: `depart L${line} dir ${dir}${next ? ' next ' + next : ''}` };
+    return { steps: v, voiceAt: 2.5, duck: 1, wait: 4, what: `depart L${line} dir ${dir}${next ? ' next ' + next : ''}` };
   }
 
   /** In the car, the doors about to close. */

@@ -10,6 +10,8 @@
 | 매장 위치 2곳 좌표 | Nominatim(OpenStreetMap) 지오코딩 | ODbL 1.0 | OSM 출처 표기에 포함 |
 | 구 경계(영등포구·용산구·은평구·마포구, `tools/world/extent.json`, `world.json` districts) | OpenStreetMap 경계 관계(Nominatim으로 받음, `tools/world/extent.py`) | ODbL 1.0 | OSM 출처 표기에 포함. 받은 원본 JSON은 저장소에 넣지 않음 |
 | 서울광장·광화문광장 윤곽 좌표 (`web/src/render/plazas.ts`) | OpenStreetMap 웨이(서울광장 둘레 보도, 광화문광장 화단·잔디(육조마당 1293019248 등), 바닥분수 259850108)를 월드 좌표로 바꿔 코드에 적음 | ODbL 1.0 | OSM 출처 표기에 포함. 받은 원본 OSM은 저장소에 넣지 않음. 목재 길·소나무 간격·역사물길 위치는 공개 설명을 보고 추정함 |
+| 청계천 물길·덕수궁 담 (`web/public/data/seoul.downtown.json`, `tools/world/downtown_extras.py`), 광화문광장 바닥 윤곽(`plazas.ts` `GWH_PLAZA`) | OpenStreetMap: Overpass API(maps.mail.ru 미러, 2026-12-09)로 받은 청계천 waterway·옹벽·다리·징검다리·계단, 덕수궁 담(way 26658458)·대한문(way 377289797), 광화문광장(way 759569676) | ODbL 1.0 | OSM 출처 표기에 포함. 가공한 JSON은 ODbL로 공개(파일 안 `_source`). 받은 원본 Overpass JSON은 저장소에 넣지 않음. 물길 폭은 옹벽·보도·청계천로에서 추정, 광화문광장 서쪽 경계는 화단 줄로 추정 |
+| 종로·시청 거리 모습 참고 (보도 포장·가로수·볼라드·청계천 단면·덕수궁 담·중앙버스차로·정류장, `crates/kta-core/src/streets.rs`, `web/src/render/streetstyle.ts`·`cheonggye.ts`·`deoksu.ts`·`plazas.ts`) | Mapillary 거리 사진(공식 API) 약 100장. 작성자: alt9800, filipb, ruslan_fat, motov, mapconcierge, lisbethw1130, hcyen, zuraimi, AmarTT, kilburn, scangiano, xma, shogohirasawa | CC BY-SA 4.0 | 사진은 보기만 하고 구조 정보(포장 무늬·배치·높이·색 계열)만 참고함. 사진·텍스처를 저장소나 게임에 넣지 않음(스크래치패드에만 둠). 작성자 표기 유지 |
 | 서쪽 구역 행정동 중심·업종 비율 (`web/src/data/west_areas.json`, 집계값만) | 소상공인시장진흥공단 「상가(상권)정보」 2026-09-30 서울 (공공데이터포털) | 공공데이터포털 표기: 이용허락범위 제한 없음 | 출처 표기 유지. 원본 CSV와 추출본(`data-src/world/`)은 저장소에 넣지 않음 |
 | 한글 폰트 Pretendard | orioncactus/pretendard | SIL Open Font License 1.1 | 폰트 단독 판매 금지, 라이선스 고지 |
 | three.js | mrdoob/three.js | MIT | 저작권 고지 |
@@ -33,6 +35,8 @@
 | 사람 동작 (걷기 35_01, 달리기 35_17, 서 있기 77_02, Rocketbox 골격에 리타깃) | CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), BVH 변환본(cgspeed / una-dinosauria/cmu-mocap) | 연구·상업 모두 자유 사용 | 감사 문구 권장: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." |
 | 자동차·버스 모델 (`web/public/models/vehicles.glb`) | Sketchfab 업로드본(Objaverse 데이터셋 경유): DanielZhabotinsky 「Generic sedan 2010」·「City Compact '95」·「Generic SUV」, razor24 「2015 Hyundai Tucson」, yunho98 「Hyundai - Pother II (Bongo III)」, PolyLabs 「City Bus」 — 실제 치수로 맞추고 텍스처를 한 장으로 합치고 폴리곤을 줄여 사용(`tools/asset-pipeline/vehicles/`) | CC BY 4.0 | 저작자·원본 주소·라이선스·변경 사실 표기: `web/public/licenses/vehicles-CREDITS.txt`. 투싼·포터 모델에는 현대 로고가 남아 있어 상업 배포 전 지워야 함 |
 | 앉은 자세 동작 (운전 drive, 승객 sit) | 직접 제작(`tools/asset-pipeline/humans/motion.mjs`의 `designedSit`) | 프로젝트 자체 | — |
+| 먹기·마시기·점원 일 동작 (`web/public/models/people_more.*`: eat2·eat1·sip·straw·pick·lick·swig·open·toss·wipe·shelf·bow) | 직접 제작(`tools/asset-pipeline/humans/use.mjs`, 역기구학으로 손 위치를 정한 설계 동작) | 프로젝트 자체 | — |
+| 역 상가 물건 아이콘·손에 든 물건·포장·옷 무늬·모자 텍스처 (`web/src/hud/goodIcons.ts`, `web/src/render/handheld.ts`, `web/src/render/outfit.ts`, `humans.ts`의 `TOP_FS`) | 직접 그림(캔버스·셰이더 절차 생성). 상표는 `docs/brand-bible.md`의 가상 이름만 씀 | 자체 제작 | 없음 |
 | glTF Transform, meshoptimizer | donmccurdy/glTF-Transform, zeux/meshoptimizer | MIT | 빌드 도구로만 사용(모델 감소·압축). 게임은 three.js에 포함된 meshopt 디코더(MIT)를 씁니다 |
 | Basis Universal 트랜스코더 (`web/public/basis/`) | BinomialLLC/basis_universal (three.js 배포본) | Apache-2.0 | 저작권 고지 |
 | ktx2-encoder | gz65555/ktx2-encoder | MIT | 빌드 도구로만 사용 |

@@ -170,6 +170,12 @@ export class Game {
      */
     prop_count(): number;
     /**
+     * Subway track centrelines of the loaded tiles (OSM railway=subway ways, cut at the tile
+     * edges with the cut point in both pieces): line (kta_core::data::rail_line, 0 unknown),
+     * n, then n (x, z) pairs per way. Called once, when the player first rides a train.
+     */
+    rails(): Float32Array;
+    /**
      * The game has set itself up: walking-surface cells far from the player may be dropped.
      */
     release_boot(): void;
@@ -262,6 +268,14 @@ export class Game {
      * heap bytes in use by the map's resident data (approximate).
      */
     stream_stats(): Float64Array;
+    /**
+     * Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
+     */
+    street_style_box(): Float32Array;
+    /**
+     * Avenue styles (kta_core::streets::style), one byte per cell, row by row (z rows).
+     */
+    street_styles(): Uint8Array;
     /**
      * Contact shadows (spill false) or night light spill (spill true) of one streaming cell:
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] (valid until the next call).
@@ -376,6 +390,7 @@ export interface InitOutput {
     readonly game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
+    readonly game_rails: (a: number) => [number, number];
     readonly game_release_boot: (a: number) => void;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_road_cell: (a: number, b: number, c: number) => [number, number];
@@ -402,6 +417,8 @@ export interface InitOutput {
     readonly game_stop_name: (a: number, b: number) => [number, number];
     readonly game_stops: (a: number) => [number, number];
     readonly game_stream_stats: (a: number) => [number, number];
+    readonly game_street_style_box: (a: number) => [number, number];
+    readonly game_street_styles: (a: number) => [number, number];
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
     readonly game_take_wire_spans: (a: number) => [number, number];

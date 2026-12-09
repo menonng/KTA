@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { WIRE_NEAR } from '../props';
+import { objTex, TEX } from '../objtex';
 
 const SEG = 14;
 const RAD = 5;
@@ -82,6 +83,7 @@ export class WireTubes {
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${FRAG}`);
     };
     m.customProgramCacheKey = () => 'kta-wire-tube-1';
+    objTex(m, { layer: TEX.CABLE, scale: 3 });
     this.alloc(256);
     this.mesh = new THREE.Mesh(this.geom, m);
     this.mesh.name = 'kit:wires';

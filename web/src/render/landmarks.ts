@@ -14,6 +14,8 @@ import type { Game } from '../wasm/kta_wasm';
 import { bmMaterial, bmMaterialGrey, canvasTexture, type BmTexId } from './bmtex';
 import type { ModelInst } from './models';
 import { buildPlazas } from './plazas';
+import { buildCheonggye, loadDowntown } from './cheonggye';
+import { buildDeoksu } from './deoksu';
 
 export interface Landmark {
   id: string;
@@ -255,6 +257,7 @@ export class Landmarks {
   }
 
   async load(region: string) {
+    const downtown = loadDowntown(region);
     const raw = await fetch(`data/${region}.landmarks.json`)
       .then((r) => (r.ok ? (r.json() as Promise<{ landmarks: Landmark[] }>) : { landmarks: [] }))
       .catch(() => ({ landmarks: [] as Landmark[] }));
@@ -296,10 +299,16 @@ export class Landmarks {
         }
       }),
     );
-    const plazas = buildPlazas(region, this.plazas, (x, z, r) => this.free(x, z, r));
+    const plazas = buildPlazas(region, this.plazas, (x, z, r) => this.free(x, z, r), this.game.crosswalks());
     this.group.add(this.plazas);
     this.trees = plazas.trees;
     obstacles.push(...plazas.obstacles);
+    // 청계천's channel and 덕수궁's wall (data/<region>.downtown.json)
+    const extras = await downtown;
+    if (extras) {
+      obstacles.push(...buildCheonggye(extras, this.plazas).obstacles);
+      obstacles.push(...buildDeoksu(extras, this.plazas).obstacles);
+    }
     if (obstacles.length) this.game.add_obstacles(new Float32Array(obstacles));
     return this.list;
   }

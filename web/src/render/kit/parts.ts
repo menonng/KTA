@@ -1029,7 +1029,12 @@ function cornerKit(lod: number) {
   k.cyl([0, 0, 0], 0.12, 0.12, 0.02, segs, { caps: 2 });
   k.cyl([0, 0.02, 0], 0.09, 0.09, 0.8, segs, { caps: 0 });
   k.lathe([0, 0.82, 0], [[0.09, 0], [0.085, 0.025], [0.06, 0.05], [0, 0.06]], segs);
-  k.s({ layer: L.STAINLESS }).cyl([0, 0.68, 0], 0.092, 0.092, 0.05, segs, { caps: 0 });
+  // the yellow reflective band near the top (종로·청계천로 street photographs)
+  k.s({ layer: L.GAS }).cyl([0, 0.66, 0], 0.092, 0.092, 0.07, segs, { caps: 0 });
+  // 4: low round granite post (대한문, 을지로): 0.45 m, 0.4 m across, a domed top
+  k.s({ part: 4, layer: L.GRANITE, mode: 0 });
+  k.cyl([0, 0, 0], 0.2, 0.19, 0.36, segs, { caps: 0 });
+  k.lathe([0, 0.36, 0], [[0.19, 0], [0.17, 0.04], [0.12, 0.075], [0, 0.09]], segs);
   return k.build();
 }
 
