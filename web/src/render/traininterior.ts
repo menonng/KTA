@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvasTex, interior, psdTex, rng } from './subwaytrain';
+import { objTex, TEX } from './objtex';
 
 export const CAR_HW = 1.45;
 export const CAR_HL = 9.6;
@@ -390,17 +391,17 @@ export class TrainCar {
     };
     const floorM = new THREE.MeshStandardMaterial({ map: tex(floorTex(), 2, 16), roughness: 0.85 });
     const panelM = new THREE.MeshStandardMaterial({ map: panelTex(), roughness: 0.45 });
-    const ceilM = new THREE.MeshStandardMaterial({ color: 0xf2f1ec, roughness: 0.6 });
+    const ceilM = objTex(new THREE.MeshStandardMaterial({ color: 0xf2f1ec, roughness: 0.6 }), { layer: TEX.ENAMEL, scale: 0.8 });
     const lightM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: new THREE.Color(1.6, 1.6, 1.55), roughness: 0.3 });
-    const steelM = new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: 0.22, metalness: 0.9 });
-    const darkM = new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.6 });
+    const steelM = objTex(new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: 0.22, metalness: 0.9 }), { layer: TEX.HAIRLINE, scale: 2 });
+    const darkM = objTex(new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.6 }), { layer: TEX.PAINT, scale: 2, amount: 0.8 });
     const glassM = new THREE.MeshStandardMaterial({ color: 0x9fb4b8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.12, depthWrite: false });
     const screenM = new THREE.MeshStandardMaterial({ color: 0xa9c0c4, roughness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
     // Ordinary seats in deep blue moquette; priority seats in ochre; one seat in dusty rose at
     // the end of each bench for expectant mothers.
     const seatM = (base: string, fleck: string, n: number) => new THREE.MeshStandardMaterial({ map: tex(seatTex(base, fleck), n, 1), roughness: 0.95 });
     const seatBlue = seatM('#27406a', '#5f7fb0', 1), seatGold = seatM('#9a6a2a', '#d0a35a', 1), seatRose = seatM('#a0566c', '#d891a6', 1);
-    const strapM = new THREE.MeshStandardMaterial({ color: 0xe7e3d6, roughness: 0.5 });
+    const strapM = objTex(new THREE.MeshStandardMaterial({ color: 0xe7e3d6, roughness: 0.5 }), { layer: TEX.PLASTIC, scale: 3 });
 
     // floor, ceiling and the light lines
     addBox(P, floorM, 0, -0.02, 0, 2 * CAR_HW, 0.04, 2 * CAR_HL);
@@ -560,7 +561,7 @@ export class TrainCar {
 
     // tunnel wall segments, both sides, and the trackbed and roof between them
     const tunM = new THREE.MeshStandardMaterial({ map: tunnelTex(false), emissiveMap: tunnelTex(true), emissive: new THREE.Color(1.4, 1.3, 1.1), roughness: 0.9 });
-    const bedM = new THREE.MeshStandardMaterial({ color: 0x1d1c1a, roughness: 1 });
+    const bedM = objTex(new THREE.MeshStandardMaterial({ color: 0x1d1c1a, roughness: 1 }), { layer: TEX.CONC });
     for (const [si, sx] of [[0, -1], [1, 1]] as const) {
       for (let k = 0; k < NSEG; k++) {
         const g = new THREE.PlaneGeometry(SEG, 5.2);
@@ -578,7 +579,7 @@ export class TrainCar {
     roof.position.y = 3.8;
     this.group.add(roof);
     // outer skin of the car under the windows, so the dark beyond is the car's own side
-    const skin = new THREE.MeshStandardMaterial({ color: 0x8e9398, roughness: 0.35, metalness: 0.6 });
+    const skin = objTex(new THREE.MeshStandardMaterial({ color: 0x8e9398, roughness: 0.35, metalness: 0.6 }), { layer: TEX.HAIRLINE });
     for (const sx of [-1, 1]) {
       const g = new THREE.BoxGeometry(0.02, 1.2, 2 * CAR_HL);
       const mesh = new THREE.Mesh(g, skin);
@@ -587,7 +588,7 @@ export class TrainCar {
     }
 
     // the platform outside (built once; its look is set per station)
-    this.headerMat = new THREE.MeshStandardMaterial({ color: 0x2f9a48, roughness: 0.5 });
+    this.headerMat = objTex(new THREE.MeshStandardMaterial({ color: 0x2f9a48, roughness: 0.5 }), { layer: TEX.ENAMEL, scale: 0.8 });
     this.psdLeaves = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 2.1, 0.92), new THREE.MeshStandardMaterial({ map: psdTex(), transparent: true, roughness: 0.08, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide }), 2 * 40);
     this.psdLeaves.frustumCulled = false;
     this.plat.add(this.platInner, this.psdLeaves);
@@ -621,14 +622,14 @@ export class TrainCar {
     this.boardMats = [];
     const P: Parts = new Map();
     const glassM = new THREE.MeshStandardMaterial({ map: psdTex(), transparent: true, roughness: 0.08, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide });
-    const steelM = new THREE.MeshStandardMaterial({ color: 0xbfc3c6, roughness: 0.3, metalness: 0.8 });
-    const slabM = new THREE.MeshStandardMaterial({ color: 0xdedcd6, roughness: 0.6 });
+    const steelM = objTex(new THREE.MeshStandardMaterial({ color: 0xbfc3c6, roughness: 0.3, metalness: 0.8 }), { layer: TEX.HAIRLINE, scale: 2 });
+    const slabM = objTex(new THREE.MeshStandardMaterial({ color: 0xdedcd6, roughness: 0.6 }), { layer: TEX.PAVE });
     const floorM = new THREE.MeshStandardMaterial({ map: graniteTex(), roughness: 0.35 });
     (floorM.map as THREE.Texture).repeat.set(look.side ? 4 : 8, 160);
-    const wallM = new THREE.MeshStandardMaterial({ color: 0xe9e6dd, roughness: 0.5 });
-    const ceilM = new THREE.MeshStandardMaterial({ color: 0xd5d6d4, roughness: 0.7 });
+    const wallM = objTex(new THREE.MeshStandardMaterial({ color: 0xe9e6dd, roughness: 0.5 }), { layer: TEX.ENAMEL, scale: 0.8 });
+    const ceilM = objTex(new THREE.MeshStandardMaterial({ color: 0xd5d6d4, roughness: 0.7 }), { layer: TEX.ENAMEL, scale: 0.8 });
     const lineM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: new THREE.Color(1.5, 1.5, 1.45) });
-    const tactM = new THREE.MeshStandardMaterial({ color: 0xd8b21c, roughness: 0.7 });
+    const tactM = objTex(new THREE.MeshStandardMaterial({ color: 0xd8b21c, roughness: 0.7 }), { layer: TEX.PLASTIC, scale: 3 });
     const L = 2 * PLAT_HL;
     const width = look.side ? 4.8 : 10;
     const far = PSD_X + width;

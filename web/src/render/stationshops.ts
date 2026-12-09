@@ -12,6 +12,7 @@ import { Builder, canvasTex, rectIndex, rng } from './station';
 import { bmMaterial } from './bmtex';
 import type { ShopTrade } from '../sim/stations';
 import type { Walker } from './humans';
+import { objTex, TEX } from './objtex';
 
 export type Trade = ShopTrade | 'vending' | 'locker';
 export interface ShopUnit { trade: Trade; area: number }
@@ -1352,7 +1353,9 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
   const set: ShopSet = { meshes: new Map(), points: [], clerks: [] };
   if (!shops.length) return set;
   const m2 = (id: Parameters<typeof bmMaterial>[0], size: number, tint: number, o: THREE.MeshStandardMaterialParameters = {}) => bmMaterial(id, 1 / size, 1 / size, tint, { side: THREE.DoubleSide, ...o });
-  const flatMat = (color: number, rough = 0.6, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, side: THREE.DoubleSide, ...o });
+  // every fitting gets the texture of what it is made of (objtex.ts)
+  const flatMat = (color: number, rough = 0.6, o: THREE.MeshStandardMaterialParameters = {}, layer: number = TEX.PLASTIC, scale = 1.5) =>
+    objTex(new THREE.MeshStandardMaterial({ color, roughness: rough, side: THREE.DoubleSide, ...o }), { layer, scale });
   const snack = ['#c8402f', '#e0a12a', '#2f6fb0', '#3f9a5a', '#7a3f92', '#e8e2d2', '#d86a2a', '#20242a', '#c9537a', '#5aa7b8'];
   const soft = ['#e7c9cf', '#f1e6d6', '#c7d9d2', '#d9cfe6', '#f3f0ea', '#e8b8a6', '#b9c9dd', '#2f2f33', '#c79aa6'];
   const cloth = ['#2b2f3a', '#6d7078', '#c8b79a', '#8a2f38', '#d9d4c8', '#3c5a74', '#4a5b40', '#b98a5a', '#e6e2da', '#1e1e20', '#9a6a7c'];
@@ -1365,11 +1368,11 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     plasterDark: m2('plastered_wall_04', 2.2, 0x55504c),
     shutter: m2('painted_metal_shutter', 1.4, 0xc9ccca, { metalness: 0.4 }),
     ceil: new THREE.MeshStandardMaterial({ map: ceilTex(false), emissiveMap: ceilTex(true), emissive: new THREE.Color(1, 0.97, 0.9), emissiveIntensity: 2.3, roughness: 0.8, side: THREE.DoubleSide }),
-    white: flatMat(0xe9e8e3, 0.45),
+    white: flatMat(0xe9e8e3, 0.45, {}, TEX.ENAMEL, 0.8),
     laminate: flatMat(0xd8d2c6, 0.5),
-    counterDark: flatMat(0x3a2f29, 0.55),
-    counterTop: flatMat(0x2a2b2d, 0.3),
-    fascia: flatMat(0x232527, 0.6),
+    counterDark: flatMat(0x3a2f29, 0.55, {}, TEX.WOOD, 1),
+    counterTop: flatMat(0x2a2b2d, 0.3, {}, TEX.GRANITE, 1),
+    fascia: flatMat(0x232527, 0.6, {}, TEX.PAINT, 1),
     snacks: lit(rowsTex({ bg: '#dcdad4', shelf: '#f2f1ec', rows: 5, pal: snack, styles: ['bag', 'box', 'bag', 'can', 'box'], seed: 11 }), 0.3),
     daily: lit(rowsTex({ bg: '#dcdad4', shelf: '#f2f1ec', rows: 6, pal: snack, styles: ['box', 'tube', 'bottle', 'box', 'bag', 'can'], seed: 12 }), 0.3),
     fridge: lit(rowsTex({ bg: '#eef4f6', shelf: '#dfe6e9', rows: 5, pal: ['#b3272d', '#2a5ea8', '#e3a51b', '#2f8a57', '#f1f1ec', '#7a4a2a', '#1c1c1c', '#e06a2a', '#8cc3d9'], styles: ['bottle', 'can', 'bottle', 'can', 'bottle'], seed: 13, fridge: true }), 0.75),
@@ -1399,7 +1402,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     paper: lit(paperTex(), 0.18, { roughness: 0.9 }),
     shoes: lit(shoesTex(41), 0.3),
     amber: new THREE.MeshStandardMaterial({ color: 0x241a10, emissive: new THREE.Color(1, 0.72, 0.36), emissiveIntensity: 1.5, roughness: 0.6 }),
-    stainless: new THREE.MeshStandardMaterial({ color: 0xb9bcbd, roughness: 0.32, metalness: 0.85 }),
+    stainless: objTex(new THREE.MeshStandardMaterial({ color: 0xb9bcbd, roughness: 0.32, metalness: 0.85 }), { layer: TEX.HAIRLINE, scale: 2 }),
     crate: flatMat(0x3d5f8a, 0.6),
     bread: lit(breadTex(51), 0.22, { roughness: 0.55 }),
     trayBread: lit(trayBreadTex(52), 0.25, { roughness: 0.6 }),
@@ -1412,8 +1415,8 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     tall: lit(tallBannerTex(), 0.25, { roughness: 0.75 }),
     plasterOrange: m2('plastered_wall_04', 2.2, 0xe98a3a),
     lamp: new THREE.MeshStandardMaterial({ color: 0xfff4dc, emissive: new THREE.Color(1, 0.9, 0.72), emissiveIntensity: 3.2, roughness: 0.5 }),
-    cage: flatMat(0x2f5fa8, 0.45, { metalness: 0.5 }),
-    sack: flatMat(0xdedcd4, 0.8),
+    cage: flatMat(0x2f5fa8, 0.45, { metalness: 0.5 }, TEX.PAINT, 2),
+    sack: flatMat(0xdedcd4, 0.8, {}, TEX.TARP, 2),
     steel: ctx.steel, dark: ctx.dark, glass: ctx.glass,
   };
   // The plank photo is a dark weathered grey: lift it to a pale oak.

@@ -6,6 +6,7 @@
 // Box-projected layers cover 1 x 1 m; decal layers (explicit UVs) map a whole face.
 
 import * as THREE from 'three';
+import { Q } from '../../settings';
 
 /** Layer indices (`aM.x` of the kit geometry). Layers listed together are variants of one
  * material (an instance adds its variant to the base layer). */
@@ -52,7 +53,22 @@ export const L = {
   TOPBOX: 44, // delivery top box
   QUILT: 45, // quilted black nylon (handlebar muffs, knee blanket)
   INSUL: 46, // blue insulated delivery bag
-  COUNT: 47,
+  // Layers below are also sampled by the street, station and vehicle materials outside the kit
+  // (render/objtex.ts, and the prop cells of the core: crates/kta-core/src/props.rs `tl`), as a
+  // pattern relative to the layer's mean colour. Keep the core's numbers in step.
+  LAMPPOST: 47, // painted lamp-post steel: sticker and tape residue, chips to the zinc
+  CASTIRON: 48, // cast-iron tree grate / cover: studs, rust bloom, polished high points
+  SHUTBOX: 49, // roller-shutter housing: ribbed sheet, dents, a repair sticker
+  LOUVRE: 50, // condenser / air-handler casing: louvre slats, panel seams, screws
+  TARP: 51, // woven PE tarpaulin: weave, creases, sun fade
+  SOLAR: 52, // solar module: cells, busbars, white gaps
+  PAVE: 53, // concrete paving: aggregate, gum spots, stains
+  ENAMEL: 54, // enamelled steel panel: joints, screws, orange peel
+  HAIRLINE: 55, // hairline stainless: fine streaks one way, fingerprints
+  SEAT: 56, // moulded FRP seat: gloss, scuffs, scratches
+  TREAD: 57, // tyre: tread blocks, sidewall lettering band, road dust
+  CLOTH: 58, // woven clothing fabric: twill, pilling, creases
+  COUNT: 59,
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -1045,6 +1061,284 @@ const tile: Painter = (px) => {
   px.runs([0.3, 0.28, 0.24], 0.4, 0.5, 345);
 };
 
+// ---------------------------------------------------------------------------------------------
+// Layers shared with the street, station and vehicle materials (objtex.ts). They are read as a
+// pattern around their own mean colour, so the base colour painted here only sets how the
+// details stand out from it (a white sticker on a charcoal post stays white).
+
+/** Small seeded generator for the canvas drawings below. */
+function lcg(seed: number) {
+  let s = seed;
+  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
+}
+/** Draw `f` once per wrap neighbour so a shape over the edge continues on the other side. */
+function wrap(g: CanvasRenderingContext2D, n: number, f: () => void) {
+  for (const dx of [-n, 0, n])
+    for (const dy of [-n, 0, n]) {
+      g.save();
+      g.translate(dx, dy);
+      f();
+      g.restore();
+    }
+}
+
+/** Seoul street-lamp post (charcoal paint): orange peel, sticker and tape residue where flyers
+ * were scraped off, a few fresh stickers, chips through to the zinc, rust at the chips. */
+const lamppost: Painter = (px) => {
+  px.fill(hex(0x4b5056), 0.5);
+  px.each((u, v, i) => px.mul(i, 0.93 + 0.1 * vn(u, v, 128, 471) + 0.05 * lat(Math.floor(u * 96), 0, 96, 472)));
+  const r = lcg(4711);
+  const img = canvasLayer(px.n, (g, n) => {
+    // scraped-off flyers: pale paper fibre and glue, torn outlines
+    for (let k = 0; k < 4; k++) {
+      const x = r() * n, y = r() * n, w = n * (0.08 + r() * 0.14), h = n * (0.06 + r() * 0.16);
+      const fill = `rgba(${Math.round(120 + r() * 30)},${Math.round(118 + r() * 28)},${Math.round(108 + r() * 25)},${(0.18 + r() * 0.22).toFixed(2)})`;
+      const top: number[] = [], bot: number[] = [];
+      for (let t = 0; t <= 8; t++) {
+        top.push((r() - 0.5) * h * 0.2);
+        bot.push(h * (0.5 + r() * 0.5));
+      }
+      wrap(g, n, () => {
+        g.fillStyle = fill;
+        g.beginPath();
+        g.moveTo(x, y + top[0]);
+        for (let t = 0; t <= 8; t++) g.lineTo(x + (w * t) / 8, y + top[t]);
+        for (let t = 8; t >= 0; t--) g.lineTo(x + (w * t) / 8, y + bot[t]);
+        g.closePath();
+        g.fill();
+      });
+    }
+    // tape bands wrapped round the post (cable ties, old banners)
+    {
+      const y = r() * n, h = n * 0.012;
+      g.fillStyle = 'rgba(120,118,104,0.3)';
+      g.fillRect(0, y, n, h);
+    }
+    // a few fresh stickers: small, square or round, with a word
+    const words = ['열쇠', '대출', '퀵', '이사', '수리', '24시'];
+    for (let k = 0; k < 3; k++) {
+      const x = r() * n * 0.9, y = r() * n * 0.9, w = n * (0.035 + r() * 0.04);
+      const bg = ['#f4f2ea', '#f2d64b', '#e9eef2', '#d9e9cf'][k % 4];
+      wrap(g, n, () => {
+        g.fillStyle = bg;
+        if (k % 2) {
+          g.beginPath();
+          g.arc(x + w / 2, y + w / 2, w / 2, 0, Math.PI * 2);
+          g.fill();
+        } else g.fillRect(x, y, w * 1.6, w);
+        g.fillStyle = ['#c0182a', '#1a1a1a', '#1f3f9a'][k % 3];
+        g.font = `800 ${Math.max(6, w * 0.38)}px ${FONT}`;
+        g.fillText(words[k % words.length], x + w * 0.12, y + w * 0.62, w * 1.4);
+      });
+    }
+  });
+  stamp(px, img, 0.75);
+  px.spots(hex(0x8d9295), 0.79, 9, 475, 0.45); // chipped to the zinc
+  px.spots(hex(0x6b3d1f), 0.84, 9, 476, 0.95); // rust where it has been bare longest
+  px.runs(hex(0x5a3a26), 0.18, 0.35, 477);
+  px.age(0.7, 478);
+};
+
+/** Cast iron (tree grates, covers): a raised stud grid, mill scale, rust bloom in the hollows,
+ * the studs worn bright where people step. */
+const castIron: Painter = (px) => {
+  px.fill(hex(0x34312e), 0.75);
+  px.each((u, v, i) => {
+    px.mul(i, 0.85 + 0.3 * vn(u, v, 160, 481));
+    // stud grid, every 1/12 m, offset rows
+    const gu = u * 12 + (Math.floor(v * 12) % 2) * 0.5, gv = v * 12;
+    const d = Math.hypot((gu % 1) - 0.5, (gv % 1) - 0.5);
+    if (d < 0.2) {
+      px.mix(i, [0.5, 0.49, 0.46], 0.55 * (1 - d / 0.2));
+      px.r[i] = 0.35;
+    } else if (d < 0.26) px.mul(i, 0.7);
+    // rust in the hollows
+    const rb = ss(0.5, 0.8, fbm(u, v, 5, 3, 483));
+    px.mix(i, [0.42, 0.22, 0.11], rb * 0.6 * (d < 0.2 ? 0.3 : 1));
+    if (rb > 0.5 && d >= 0.2) px.r[i] = 0.9;
+  });
+  px.age(1, 485);
+};
+
+/** Roller-shutter housing: ribbed galvanised sheet along the shopfront, dents, rust runs from the
+ * seams, a repair sticker with a number. */
+const shutBox: Painter = (px) => {
+  px.fill(hex(0x8c9095), 0.45);
+  px.each((u, v, i) => {
+    const rib = (v * 16) % 1;
+    px.mul(i, rib < 0.1 ? 0.72 : rib < 0.18 ? 1.12 : 0.96 + 0.04 * Math.sin(rib * Math.PI));
+    px.mul(i, 0.95 + 0.08 * lat(Math.floor(v * 128), 0, 128, 491));
+    if (u < 0.012) px.mul(i, 0.6); // lap seam every metre
+    px.mul(i, 1 - 0.18 * ss(0.78, 0.95, fbm(u, v, 6, 2, 493))); // dents
+  });
+  const img = canvasLayer(px.n, (g, n) => {
+    const x = n * 0.42, y = n * 0.35, w = n * 0.22, h = n * 0.1;
+    g.fillStyle = '#efe9d6';
+    g.fillRect(x, y, w, h);
+    g.fillStyle = '#b3141f';
+    g.font = `800 ${h * 0.45}px ${FONT}`;
+    g.fillText('셔터 수리', x + w * 0.06, y + h * 0.48, w * 0.9);
+    g.fillStyle = '#222';
+    g.font = `600 ${h * 0.3}px ${FONT}`;
+    g.fillText('010-382-5517', x + w * 0.06, y + h * 0.88, w * 0.9);
+  });
+  stamp(px, img, 0.6);
+  px.runs(hex(0x6e4024), 0.22, 0.5, 497);
+  px.spots(hex(0x6b3d1f), 0.83, 7, 498, 0.95);
+  px.age(1, 499);
+};
+
+/** Condenser and air-handler casing: louvre slats with a shadow under each, panel seams every
+ * half metre with screws, a rating plate, dust in the slats. */
+const louvre: Painter = (px) => {
+  px.fill(hex(0xc9c7bf), 0.5);
+  px.each((u, v, i) => {
+    const sl = (v * 25) % 1;
+    px.mul(i, sl < 0.22 ? 0.55 : sl < 0.32 ? 1.1 : 1);
+    if (sl < 0.22) px.mix(i, [0.25, 0.24, 0.22], 0.4 * ss(0.4, 0.8, fbm(u, v, 6, 2, 501)));
+    const pu = (u * 2) % 1;
+    if (pu < 0.01 || pu > 0.99) px.mul(i, 0.62);
+    const sv = (v * 4) % 1;
+    if ((pu < 0.03 || pu > 0.97) && Math.abs(sv - 0.5) < 0.012) px.mix(i, [0.3, 0.3, 0.3], 0.8);
+  });
+  px.rect(0.62, 0.08, 0.78, 0.15, hex(0xdcdad2), 0.4);
+  px.rect(0.635, 0.095, 0.765, 0.105, hex(0x6a6a66));
+  px.runs([0.32, 0.29, 0.25], 0.4, 0.5, 503);
+  px.age(1, 505);
+};
+
+/** Woven polyethylene tarpaulin: coarse basket weave, creases, faded and dusty on top. */
+const tarp: Painter = (px) => {
+  px.fill(hex(0x2a56a8), 0.7);
+  px.each((u, v, i) => {
+    const over = (Math.floor(u * 128) + Math.floor(v * 128)) % 2 === 0;
+    const fu = (u * 128) % 1, fv = (v * 128) % 1;
+    px.mul(i, over ? 1.04 - 0.12 * Math.abs(fv - 0.5) : 0.94 - 0.12 * Math.abs(fu - 0.5));
+    // creases: ridges of a low noise
+    const ridge = 1 - Math.min(1, Math.abs(fbm(u, v, 3, 3, 511) - 0.5) * 18);
+    px.mul(i, 1 + 0.25 * ridge);
+    if (ridge > 0.6) px.r[i] = 0.5;
+    px.mix(i, [0.62, 0.66, 0.72], ss(0.45, 0.85, fbm(u, v, 2, 2, 513)) * 0.35); // sun fade, dust
+  });
+  px.age(0.8, 515);
+};
+
+/** Solar module: blue-black cells about 16 cm with white gaps, two busbars and fine fingers per
+ * cell, dust settled at the lower edge of each cell. */
+const solar: Painter = (px) => {
+  px.fill(hex(0x1c2a44), 0.12);
+  px.each((u, v, i) => {
+    const cu = (u * 6) % 1, cv = (v * 6) % 1;
+    if (cu < 0.035 || cv < 0.035) {
+      px.c.set(hex(0xd8dbe0), i * 3);
+      px.r[i] = 0.4;
+      return;
+    }
+    px.mul(i, 0.85 + 0.3 * vn(u, v, 90, 521)); // poly-crystal sheen
+    if (Math.abs(cu - 0.36) < 0.012 || Math.abs(cu - 0.7) < 0.012) px.mix(i, [0.75, 0.76, 0.78], 0.85);
+    if ((cv * 22) % 1 < 0.08) px.mix(i, [0.45, 0.48, 0.55], 0.35);
+    px.mix(i, [0.5, 0.48, 0.44], ss(0.7, 1, 1 - cv) * 0.25 * vn(u, v, 12, 523));
+  });
+  px.age(0.4, 525);
+};
+
+/** Concrete paving: aggregate, the black chewing-gum spots of a busy pavement, stains, hairline
+ * cracks. */
+const pave: Painter = (px) => {
+  px.fill(hex(0x9a9890), 0.85);
+  px.each((u, v, i) => {
+    px.mul(i, 0.9 + 0.14 * vn(u, v, 128, 531) + 0.08 * (fbm(u, v, 6, 3, 532) - 0.5));
+    if (vn(u, v, 128, 533) > 0.85) px.mul(i, 0.8);
+    if (Math.abs(vn(u, v, 7, 534) - 0.5) < 0.006) px.mul(i, 0.6);
+    px.mix(i, [0.3, 0.29, 0.27], ss(0.66, 0.9, fbm(u, v, 3, 3, 535)) * 0.35);
+  });
+  const r = lcg(5371);
+  const img = canvasLayer(px.n, (g, n) => {
+    for (let k = 0; k < 40; k++) {
+      const x = r() * n, y = r() * n, rad = n * (0.004 + r() * 0.009), e = 0.7 + r() * 0.4, rot = r() * 3;
+      const c = Math.round(30 + r() * 40), a = (0.55 + r() * 0.35).toFixed(2);
+      wrap(g, n, () => {
+        g.fillStyle = `rgba(${c},${c},${c - 4},${a})`;
+        g.beginPath();
+        g.ellipse(x, y, rad, rad * e, rot, 0, Math.PI * 2);
+        g.fill();
+      });
+    }
+  });
+  stamp(px, img, 0.6);
+  px.age(0.8, 539);
+};
+
+/** Enamelled steel panel (station fascias and bands): panel joints with a dark gap, screw heads
+ * near the joints, slight orange peel, scuffs. */
+const enamel: Painter = (px) => {
+  px.fill(hex(0xd9dad6), 0.22);
+  px.each((u, v, i) => {
+    px.mul(i, 0.97 + 0.05 * vn(u, v, 90, 541));
+    if (u < 0.006 || u > 0.994) px.mix(i, [0.12, 0.12, 0.12], 0.8);
+    const su = Math.min(u, 1 - u), sv = (v * 2) % 1;
+    if (Math.abs(su - 0.025) < 0.006 && Math.abs(sv - 0.5) < 0.012) px.mix(i, [0.55, 0.56, 0.57], 0.9);
+    const sc = ss(0.72, 0.9, fbm(u, v, 8, 3, 543));
+    px.mul(i, 1 - 0.08 * sc);
+    px.r[i] = 0.22 + 0.25 * sc;
+  });
+  px.age(0.35, 545);
+};
+
+/** Hairline stainless (handrails, gates, kiosks): fine streaks one way, a few long scratches,
+ * fingerprints and smears. */
+const hairline: Painter = (px) => {
+  px.fill(hex(0xb9bcbd), 0.3);
+  px.each((u, v, i) => {
+    px.mul(i, 0.9 + 0.12 * lat(Math.floor(v * 256), 0, 256, 551) + 0.05 * vn(u, v, 16, 552));
+    if (lat(Math.floor(v * 256), 0, 256, 553) > 0.985 && vn(u, v, 4, 554) > 0.5) px.mul(i, 1.15);
+    const fp = ss(0.65, 0.85, fbm(u, v, 10, 3, 555));
+    px.mix(i, [0.6, 0.6, 0.58], fp * 0.25);
+    px.r[i] = 0.26 + 0.25 * fp;
+  });
+};
+
+/** Moulded FRP seat: glossy, fine scratches, dull scuffed patches where people sit. */
+const seat: Painter = (px) => {
+  px.fill(hex(0x2f5fa8), 0.28);
+  px.each((u, v, i) => {
+    px.mul(i, 0.96 + 0.06 * vn(u, v, 60, 561));
+    const sc = ss(0.6, 0.85, fbm(u, v, 4, 3, 563));
+    px.mix(i, [0.5, 0.55, 0.62], sc * 0.18);
+    px.r[i] = 0.28 + 0.35 * sc;
+    if (Math.abs(vn(u, v * 3, 64, 565) - 0.5) < 0.005) px.mul(i, 1.2);
+  });
+  px.age(0.4, 567);
+};
+
+/** Tyre: tread blocks, grooves with grey road dust in them (no decal: works box- or
+ * object-projected). */
+const tread: Painter = (px) => {
+  px.fill(hex(0x1f1f20), 0.85);
+  px.each((u, v, i) => {
+    const bu = (u * 20) % 1, bv = (v * 8) % 1;
+    const groove = bu < 0.18 || (bv < 0.12 && (Math.floor(u * 20) + Math.floor(v * 8)) % 2 === 0);
+    if (groove) {
+      px.mul(i, 0.55);
+      px.mix(i, [0.42, 0.4, 0.37], 0.25);
+      px.r[i] = 0.95;
+    }
+    px.mul(i, 0.92 + 0.12 * vn(u, v, 128, 571));
+    px.mix(i, [0.45, 0.43, 0.4], ss(0.6, 0.9, fbm(u, v, 4, 3, 573)) * 0.3);
+  });
+};
+
+/** Clothing fabric: twill diagonals, fine weave noise, pilling and soft creases. */
+const cloth: Painter = (px) => {
+  px.fill(hex(0x8a8a88), 0.92);
+  px.each((u, v, i) => {
+    px.mul(i, ((Math.floor(u * 192) + Math.floor(v * 192)) % 3) === 0 ? 1.08 : 0.95);
+    px.mul(i, 0.94 + 0.1 * vn(u, v, 128, 581));
+    px.mul(i, 0.9 + 0.25 * (1 - Math.min(1, Math.abs(fbm(u, v, 3, 3, 583) - 0.5) * 6)));
+    if (vn(u, v, 128, 585) > 0.9) px.mul(i, 1.15); // pills
+  });
+};
+
 const PAINTERS: Painter[] = [
   concrete, flyers, band, steel, paint, transformer, acFront, sash, glass, gas, meter, emeter, pvc, stainless, frp, render, door,
   // shop awnings in the alleys: maroon, green, grey canvas
@@ -1057,6 +1351,7 @@ const PAINTERS: Painter[] = [
   rubber, cone, styro, soil, leaf, pot, mirror,
   cctvSign, hydrant, tbox, cable, granite, tile,
   bagFilm, cardboard, wood, fabric, topbox, quilt, insul,
+  lamppost, castIron, shutBox, louvre, tarp, solar, pave, enamel, hairline, seat, tread, cloth,
 ];
 
 /** Milliseconds each layer took to paint (the last bake). */
@@ -1124,4 +1419,15 @@ export function startKitTexture(size: number): { tex: THREE.DataArrayTexture; st
       return true;
     },
   };
+}
+
+let shared: ReturnType<typeof startKitTexture> | null = null;
+/**
+ * The one kit texture of the page, shared by the kit and by every material that samples its layers
+ * (objtex.ts): 128 texels a side on the tiers without the kit ring, 256 with it. Painted a slice
+ * at a time after the first frame (Kit.bake); until then every layer is the same flat grey, which
+ * objtex reads as "no pattern".
+ */
+export function sharedKitTexture() {
+  return (shared ??= startKitTexture(Q.kit <= 0 ? 128 : 256));
 }

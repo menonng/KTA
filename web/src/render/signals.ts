@@ -16,6 +16,7 @@
 
 import * as THREE from 'three';
 import { detail } from './detail';
+import { objTex, layerAlpha, TEX } from './objtex';
 import { weather } from './weathering';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -141,10 +142,12 @@ class Kit {
   }
   private paint(g: THREE.BufferGeometry, col: number) {
     const c = new THREE.Color(col);
+    // what it is made of rides in the alpha (objtex.ts): galvanised poles, painted housings
+    const al = layerAlpha(col === 0x7f8488 ? TEX.STEEL : TEX.PAINT) / 255;
     const n = g.getAttribute('position').count;
-    const a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    const a = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b, al], i * 4);
+    g.setAttribute('color', new THREE.BufferAttribute(a, 4));
     g.deleteAttribute('uv');
     this.parts.push(g.index ? g.toNonIndexed() : g);
   }
@@ -271,7 +274,7 @@ export class Signals {
     if (kit.parts.length) {
       const g = mergeGeometries(kit.parts)!;
       g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), 0.8, 'signal')));
+      const mesh = new THREE.Mesh(g, objTex(detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), 0.8, 'signal'))));
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;

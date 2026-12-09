@@ -7,6 +7,7 @@ import { lampLighting, setLamps } from './lampgrid';
 import { SURFACE } from './surface';
 import { detail } from './detail';
 import { weather } from './weathering';
+import { objTex } from './objtex';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ModelLayer } from './models';
 
@@ -53,6 +54,8 @@ export class PropStreamer {
     m.customProgramCacheKey = () => 'kta-props-1';
     weather(m, 1, 'props');
     detail(m);
+    // the core marks what each primitive is made of in its vertex alpha (props.rs `tl`)
+    objTex(m);
     this.material = m;
   }
 
