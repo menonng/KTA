@@ -488,6 +488,7 @@ async function boot() {
   const lmsReady = lms.load(here.id).then((list) => {
     pins.lm = list.map((l) => ({ x: l.x, z: l.z, k: 'landmark', name: l.name }));
     setPins();
+    void modelsReady.then(() => (models.set('plazas', lms.trees), models.flush()));
   });
   // Everything that asks for ground heights all over the map has set itself up: from now on the
   // core keeps only the walking-surface cells around the player (plan 3.4.4).

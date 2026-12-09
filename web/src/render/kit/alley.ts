@@ -35,6 +35,7 @@ export const K = {
   TOWER: 77,
   TANK: 78,
   ROOFROOM: 79,
+  BOLLARD: 80,
 } as const;
 
 /** Height above ground the pole part is built for (the 16 m equipment pole, parts.ts). */
@@ -277,6 +278,11 @@ export class AlleyKit {
     if (low) return;
     if (m === K.MIRROR || m === K.CCTV) {
       put(o, T.CORNER, x, y, z, yaw, 0, 0, 0, m === K.MIRROR ? 1 : 2, 1, 1, 1, 0);
+      return;
+    }
+    if (m === K.BOLLARD) {
+      // black paint
+      put(o, T.CORNER, x, y, z, yaw, 0, 0, 0, 4, 0.13, 0.13, 0.14, 0);
       return;
     }
     if (m === K.HYDRANT) {

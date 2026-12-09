@@ -12,6 +12,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Game } from '../wasm/kta_wasm';
 import { bmMaterial, bmMaterialGrey, canvasTexture, type BmTexId } from './bmtex';
+import type { ModelInst } from './models';
+import { buildPlazas } from './plazas';
 
 export interface Landmark {
   id: string;
@@ -51,6 +53,9 @@ export class Landmarks {
   /** Floodlit surfaces: emissive follows the night. */
   private flood: { m: THREE.MeshStandardMaterial; k: number }[] = [];
   private sites: { x: number; z: number; g: THREE.Object3D }[] = [];
+  /** 서울광장 and 광화문광장 (render/plazas.ts), and the trees planted in them (for Models). */
+  private plazas = new THREE.Group();
+  trees: ModelInst[] = [];
 
   constructor(private game: Game) {
     this.group.name = 'landmarks';
@@ -291,20 +296,41 @@ export class Landmarks {
         }
       }),
     );
+    const plazas = buildPlazas(region, this.plazas, (x, z, r) => this.free(x, z, r));
+    this.group.add(this.plazas);
+    this.trees = plazas.trees;
+    obstacles.push(...plazas.obstacles);
     if (obstacles.length) this.game.add_obstacles(new Float32Array(obstacles));
     return this.list;
   }
 
+  /** Is a circle clear of carriageways (by 1 m) and of the map's walls and obstacles? */
+  private free(x: number, z: number, r: number) {
+    const o = this.game.roads_near(x, z, 40);
+    for (let i = 0; i < o.length; ) {
+      const k = o[i] & 127, w = o[i + 1], n = o[i + 2];
+      if (k !== 7 && k !== 10)
+        for (let j = i + 3; j + 3 < i + 3 + n * 2; j += 2) {
+          const ax = o[j], az = o[j + 1], dx = o[j + 2] - ax, dz = o[j + 3] - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          if (Math.hypot(x - ax - dx * t, z - az - dz * t) - w / 2 < r + 1) return false;
+        }
+      i += 3 + n * 2;
+    }
+    const q = this.game.resolve_circle(x, z, r);
+    return Math.abs(q[0] - x) + Math.abs(q[1] - z) < 1e-3;
+  }
+
   /**
-   * The ground a landmark stands in: 서울광장's paving and oval lawn before the old city hall,
-   * the lawn island round 숭례문, stone forecourts before 대한문 and the old station. Each patch
-   * spreads from its centre until it meets a carriageway or another building, so it fills the
+   * The ground a landmark stands in: the lawn island round 숭례문, stone forecourts before 대한문
+   * and the old station. Each patch spreads from its centre until it meets a carriageway or another building, so it fills the
    * space the map leaves there and no more.
    */
   private grounds(l: Landmark, site: THREE.Object3D) {
-    // Centre ahead of the front (m), reach of the paving (m), lawn: 'oval' | 'island' | none.
-    const plans: Record<string, { fwd: number; reach: number; lawn?: 'oval' | 'island' }> = {
-      cityhall_old: { fwd: 80, reach: 86, lawn: 'oval' },
+    // Centre ahead of the front (m), reach of the paving (m), lawn: 'island' | none.
+    const plans: Record<string, { fwd: number; reach: number; lawn?: 'island' }> = {
+      // (서울광장 before cityhall_old is laid from its real outline in render/plazas.ts, on the
+      // city centre's light granite ground)
       sungnyemun: { fwd: 8, reach: 78, lawn: 'island' },
       daehanmun: { fwd: 14, reach: 26 },
       station_old: { fwd: 30, reach: 56 },
@@ -367,16 +393,7 @@ export class Landmarks {
     };
     const STONE: [number, number, number] = [1.75, 1.74, 1.7], TURF: [number, number, number] = [0.8, 1.55, 1.5];
     patch(Array.from({ length: N }, (_, a) => at(a, reach[a])), 'granite_tile', 3.2, STONE, 0.03);
-    if (plan.lawn === 'oval') {
-      // The oval keeps its shape and shrinks until it sits inside the paving with a walk round it.
-      let k = 1;
-      for (let a = 0; a < N; a++) {
-        const [x, y] = at(a, 1);
-        const along = Math.hypot(x / 50, (y - plan.fwd) / 40) || 1; // 1 / (oval radius on this ray)
-        k = Math.min(k, (reach[a] - 7) * along);
-      }
-      if (k > 0.3) patch(Array.from({ length: N }, (_, a) => [Math.cos((a / N) * Math.PI * 2) * 50 * k, plan.fwd + Math.sin((a / N) * Math.PI * 2) * 40 * k] as [number, number]), 'sparse_grass', 5, TURF, 0.05);
-    } else if (plan.lawn === 'island') {
+    if (plan.lawn === 'island') {
       const turf = Array.from({ length: N }, (_, a) => at(a, Math.max(0, Math.min(46, reach[a] - 7))));
       patch(turf, 'sparse_grass', 5, TURF, 0.05);
       // The stone walk through the gate, front to back.

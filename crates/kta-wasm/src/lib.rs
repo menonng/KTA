@@ -173,6 +173,12 @@ impl Game {
         self.w.props.tactile.clone()
     }
 
+    /// Downtown office share per 100 m cell (kta_core::props::Downtown::raster): x0, z0, cell,
+    /// width, height, then the shares row by row. 0.3 and up is downtown.
+    pub fn downtown_grid(&self) -> Vec<f32> {
+        self.w.props.downtown().raster()
+    }
+
     /// Debug: roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each.
     pub fn roads_near(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
         let mut o = Vec::new();

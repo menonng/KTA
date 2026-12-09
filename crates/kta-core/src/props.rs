@@ -359,6 +359,8 @@ pub const K_TOWER: u8 = 77;
 pub const K_TANK: u8 = 78;
 /// Room built on the slab (옥탑방): width, colour index, depth.
 pub const K_ROOFROOM: u8 = 79;
+/// Black steel bollard at a downtown crossing (자동차 진입억제용 말뚝), facing the road.
+pub const K_BOLLARD: u8 = 80;
 /// Traffic cone left to keep a parking spot.
 pub const K_CONE: u8 = 75;
 /// Old tyres stacked by the wall (also kept for parking spots).
@@ -400,6 +402,8 @@ struct PtGrid {
     /// Cell -> range of `pts`.
     map: FastMap<(i32, i32), (u32, u32)>,
     pts: Vec<P2>,
+    /// Index of each point in the list it was built from.
+    ids: Vec<u32>,
 }
 
 impl PtGrid {
@@ -407,14 +411,34 @@ impl PtGrid {
         let key = |p: &P2| ((p[0] / cell).floor() as i32, (p[1] / cell).floor() as i32);
         let mut order: Vec<u32> = (0..pts.len() as u32).collect();
         order.sort_by_key(|&i| key(&pts[i as usize]));
-        let mut g = PtGrid { cell, map: FastMap::default(), pts: Vec::with_capacity(pts.len()) };
+        let mut g = PtGrid { cell, map: FastMap::default(), pts: Vec::with_capacity(pts.len()), ids: Vec::with_capacity(pts.len()) };
         for i in order {
             let p = pts[i as usize];
             let n = g.pts.len() as u32;
             g.map.entry(key(&p)).or_insert((n, n)).1 = n + 1;
             g.pts.push(p);
+            g.ids.push(i);
         }
         g
+    }
+    /// The nearest point within r of p (its index in the list the grid was built from).
+    fn nearest(&self, p: P2, r: f32) -> Option<u32> {
+        let (x0, x1) = (((p[0] - r) / self.cell).floor() as i32, ((p[0] + r) / self.cell).floor() as i32);
+        let (z0, z1) = (((p[1] - r) / self.cell).floor() as i32, ((p[1] + r) / self.cell).floor() as i32);
+        let mut best: Option<(f32, u32)> = None;
+        for cx in x0..=x1 {
+            for cz in z0..=z1 {
+                if let Some(&(a, b)) = self.map.get(&(cx, cz)) {
+                    for k in a as usize..b as usize {
+                        let d = crate::geom::dist2(self.pts[k], p);
+                        if d < r * r && best.map_or(true, |bb| d < bb.0) {
+                            best = Some((d, self.ids[k]));
+                        }
+                    }
+                }
+            }
+        }
+        best.map(|b| b.1)
     }
     fn any_within(&self, p: P2, r: f32) -> bool {
         let (x0, x1) = (((p[0] - r) / self.cell).floor() as i32, ((p[0] + r) / self.cell).floor() as i32);
@@ -431,7 +455,99 @@ impl PtGrid {
         false
     }
     fn bytes(&self) -> usize {
-        self.pts.len() * 8 + self.map.capacity() * 17
+        self.pts.len() * 12 + self.map.capacity() * 17
+    }
+}
+
+/// Side (m) of a downtown cell (`Downtown`).
+pub const DT_CELL: f32 = 100.0;
+/// Cells either way that count towards a cell's share (5 x 5 cells: a 500 m square).
+const DT_REACH: i32 = 2;
+/// Share of the built footprint in office blocks from which a cell counts as downtown.
+pub const DT_SHARE: f32 = 0.3;
+/// Downtown avenue trees: height and crown-width factors over the street-tree models (a
+/// ginkgo 11 m to about 14 m, a plane's crown 6.4 m to about 9 m across, the size the old rows
+/// of 종로 and 세종대로 show in the photographs, 4-5 storeys).
+const DT_TREE_GROW: (f32, f32) = (1.25, 1.45);
+/// Spacing (m) of the downtown avenue rows where the survey has gaps (종로's surveyed trees
+/// stand 7-10 m apart).
+const DT_TREE_STEP: f32 = 8.0;
+
+/// The central business districts (도심·부도심): where the office blocks stand, the streets are
+/// dressed as the city centre is. Seoul had buried 62.2 % of its distribution lines by the end
+/// of 2023 (서울시, mediahub.seoul.go.kr/archives/2012616), the arterials and the business
+/// districts first: around 시청·광화문·종로 the poles, the wires and the corner mirrors of the
+/// back streets are gone, the pavements are granite slabs, the street trees old and large.
+///
+/// Read off the map, not drawn by hand: per 100 m cell, the share of the built footprint over
+/// the 500 m square around it that stands in office blocks (`mesh::zones` OFFICE, housing
+/// excluded, so tall apartment blocks do not count). On the Seoul map 0.3 takes in 시청·광화문·
+/// 종로1-2가·명동·여의도 and the 공덕 towers and none of 홍대 (its alleys stay below 0.3);
+/// 익선동, 인사동 and the 세운·을지로 workshops stay out too, as their overhead lines do.
+#[derive(Default)]
+pub struct Downtown {
+    /// Office share (0..1) of the cells that have buildings within reach.
+    share: FastMap<(i32, i32), f32>,
+}
+
+impl Downtown {
+    pub fn new(m: &MapData) -> Downtown {
+        let zones = crate::mesh::zones(m);
+        let key = |p: P2| ((p[0] / DT_CELL).floor() as i32, (p[1] / DT_CELL).floor() as i32);
+        // per cell: footprint, office footprint
+        let mut own: FastMap<(i32, i32), [f32; 2]> = FastMap::default();
+        for (i, b) in m.buildings.iter().enumerate() {
+            if b.pts.len() < 3 {
+                continue;
+            }
+            let a = signed_area(&b.pts).abs();
+            let e = own.entry(key(centroid(&b.pts))).or_insert([0.0; 2]);
+            e[0] += a;
+            if zones[i] == crate::mesh::zone::OFFICE && !kind::housing(b.kind) {
+                e[1] += a;
+            }
+        }
+        let mut sum: FastMap<(i32, i32), [f32; 2]> = FastMap::default();
+        for (&k, e) in &own {
+            for dz in -DT_REACH..=DT_REACH {
+                for dx in -DT_REACH..=DT_REACH {
+                    let t = sum.entry((k.0 + dx, k.1 + dz)).or_insert([0.0; 2]);
+                    t[0] += e[0];
+                    t[1] += e[1];
+                }
+            }
+        }
+        let share = sum.into_iter().filter(|(_, t)| t[1] > 0.0).map(|(k, t)| (k, t[1] / t[0].max(1.0))).collect();
+        Downtown { share }
+    }
+    /// Office share of the cell at p (0 where no building is near).
+    pub fn share(&self, p: P2) -> f32 {
+        self.share.get(&((p[0] / DT_CELL).floor() as i32, (p[1] / DT_CELL).floor() as i32)).copied().unwrap_or(0.0)
+    }
+    /// Is p downtown?
+    pub fn at(&self, p: P2) -> bool {
+        self.share(p) >= DT_SHARE
+    }
+    /// The shares as a raster for the renderer: x0, z0 (corner of the first cell), cell size,
+    /// width, height, then width x height shares (row by row, z rows).
+    pub fn raster(&self) -> Vec<f32> {
+        if self.share.is_empty() {
+            return vec![0.0, 0.0, DT_CELL, 0.0, 0.0];
+        }
+        let (mut x0, mut z0, mut x1, mut z1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for &(x, z) in self.share.keys() {
+            (x0, z0, x1, z1) = (x0.min(x), z0.min(z), x1.max(x), z1.max(z));
+        }
+        let (w, h) = ((x1 - x0 + 1) as usize, (z1 - z0 + 1) as usize);
+        let mut out = vec![0.0f32; 5 + w * h];
+        out[..5].copy_from_slice(&[x0 as f32 * DT_CELL, z0 as f32 * DT_CELL, DT_CELL, w as f32, h as f32]);
+        for (&(x, z), &s) in &self.share {
+            out[5 + (z - z0) as usize * w + (x - x0) as usize] = s;
+        }
+        out
+    }
+    fn bytes(&self) -> usize {
+        self.share.capacity() * 13
     }
 }
 
@@ -480,6 +596,11 @@ pub struct PropIndex {
     road_segs: Vec<RoadSeg>,
     bld_grid: Grid,
     junctions: PtGrid,
+    /// Surveyed street trees (their map positions).
+    trees: PtGrid,
+    /// Bus stops.
+    stops: PtGrid,
+    pub downtown: Downtown,
 }
 
 impl PropIndex {
@@ -523,12 +644,14 @@ impl PropIndex {
         });
         let (_, jlist) = junctions(m);
         let pts: Vec<P2> = jlist.iter().map(|j| j.0).collect();
-        PropIndex { road_grid, road_segs, bld_grid, junctions: PtGrid::new(32.0, &pts) }
+        let tree_pts: Vec<P2> = m.trees.iter().map(|t| [t.x, t.z]).collect();
+        let stop_pts: Vec<P2> = m.stops.iter().map(|t| [t.x, t.z]).collect();
+        PropIndex { road_grid, road_segs, bld_grid, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m) }
     }
 
     /// Approximate bytes held.
     pub fn bytes(&self) -> usize {
-        self.road_grid.bytes() + self.bld_grid.bytes() + self.road_segs.capacity() * std::mem::size_of::<RoadSeg>() + self.junctions.bytes()
+        self.road_grid.bytes() + self.bld_grid.bytes() + self.road_segs.capacity() * std::mem::size_of::<RoadSeg>() + self.junctions.bytes() + self.trees.bytes() + self.stops.bytes() + self.downtown.bytes()
     }
 }
 
@@ -937,6 +1060,11 @@ impl Props {
 
     fn global(&self) -> bool {
         !matches!(self.keep, Keep::Cell(_))
+    }
+
+    /// The downtown cells the placement dresses as the city centre (the renderer paves them).
+    pub fn downtown(&self) -> &Downtown {
+        &self.ix.downtown
     }
 
     fn add(&mut self, pr: Prim) {
@@ -1545,6 +1673,34 @@ impl Props {
                         self.bx([q[0], 0.0, q[1]], yaw_of(dir), [1.2, 0.1, 1.2], rgb(0x3b3b3b));
                     }
                 }
+                // Downtown avenues (see `Downtown`): the survey has gaps where 종로 and 세종대로
+                // stand in unbroken rows (photographs of 종로1가 2018, 2020), so the rows are
+                // filled in at the survey's own spacing, with the species of the nearest
+                // surveyed tree, wherever no surveyed tree stands within 7 m.
+                if !m.trees.is_empty() && matches!(base, road::PRIMARY | road::SECONDARY) {
+                    let mut spots = Vec::new();
+                    walk(DT_TREE_STEP, 4.5, &mut |p, dir| spots.push((p, dir)));
+                    for &(p, dir) in &spots {
+                        for &sd in sides {
+                            let nrm = [dir[1] * sd, -dir[0] * sd];
+                            let q = [p[0] + nrm[0] * (half + 1.4), p[1] + nrm[1] * (half + 1.4)];
+                            if !ix.downtown.at(q) || ix.trees.any_within(q, 7.0) || ix.stops.any_within(q, 10.0) || near_junction(q, half + 8.0) {
+                                continue;
+                            }
+                            if ctx.in_building(q, 1.6) || ctx.out_of_carriageway(q, 0.8).is_some() {
+                                continue;
+                            }
+                            let species = ix.trees.nearest(q, 80.0).map_or(crate::data::species::ZELKOVA, |i| m.trees[i as usize].species);
+                            let mut tr = Rng::new((q[0] * 13.0) as i32 as u32 ^ ((q[1] * 7.0) as i32 as u32).rotate_left(16));
+                            let sc = tr.range(0.86, 1.14);
+                            let (gh, gw) = DT_TREE_GROW;
+                            let model = M_TREE + species.min(crate::data::species::COUNT - 1);
+                            self.inst(model, [q[0], 0.0, q[1]], tr.range(0.0, 6.28), [sc * gw, sc * tr.range(0.92, 1.1) * gh, sc * gw]);
+                            self.obstacle(q, 0.0, 0.14 * sc * gw, 0.14 * sc * gw, 3.0);
+                            self.bx([q[0], 0.0, q[1]], yaw_of(dir), [1.3, 0.02, 1.3], rgb(0x2e2f30));
+                        }
+                    }
+                }
                 // Street lamps.
                 let mut lamps = Vec::new();
                 walk(30.0, 12.0, &mut |p, dir| lamps.push((p, dir)));
@@ -1623,6 +1779,14 @@ impl Props {
                         }
                     }
                     if let Some(q) = ok {
+                        if ix.downtown.at(q) {
+                            // Downtown the lines run underground (see `Downtown`): no pole, no
+                            // wires. The road's own random stream keeps its place (the cabinet
+                            // and equipment draws below), so its parked cars stay where they were.
+                            rng.f();
+                            rng.f();
+                            continue;
+                        }
                         // A cabinet at the foot of some poles.
                         if rng.f() < 0.18 {
                             let inward = [p[0] - q[0], p[1] - q[1]];
@@ -1795,9 +1959,14 @@ impl Props {
             let mut tr = Rng::new((p[0] * 13.0) as i32 as u32 ^ ((p[1] * 7.0) as i32 as u32).rotate_left(16));
             let sc = 0.82 + t.size as f32 / 255.0 * 0.4;
             let model = M_TREE + t.species.min(crate::data::species::COUNT - 1);
-            self.inst(model, [p[0], 0.0, p[1]], tr.range(0.0, 6.28), [sc, sc * tr.range(0.92, 1.1), sc]);
+            let yaw = tr.range(0.0, 6.28);
+            let hk = tr.range(0.92, 1.1);
+            // The old avenue trees of the city centre (see `Downtown`): taller and much wider
+            // than the young trees of the back streets, their crowns meeting over the pavement.
+            let (gh, gw) = if main && ctx.ix.downtown.at(p) { DT_TREE_GROW } else { (1.0, 1.0) };
+            self.inst(model, [p[0], 0.0, p[1]], yaw, [sc * gw, sc * hk * gh, sc * gw]);
             // Trunk: about 25-35 cm across at chest height on these street trees.
-            self.obstacle(p, 0.0, 0.14 * sc, 0.14 * sc, 3.0);
+            self.obstacle(p, 0.0, 0.14 * sc * gw, 0.14 * sc * gw, 3.0);
             if main {
                 // 가로수 보호판: square cast-iron grate flush with the pavement.
                 let yaw = ctx.road_dir(p).map_or(0.0, yaw_of);
@@ -1949,6 +2118,24 @@ impl Props {
                 if !ctx.in_building(lc, 0.0) {
                     self.tactile.extend_from_slice(&[lc[0], g(lc), lc[1], yaw_of(out), 0.3, line_len, TACTILE_LINES]);
                 }
+                if ctx.ix.downtown.at(band) {
+                    // Downtown: a row of black steel bollards (자동차 진입억제용 말뚝) across the
+                    // lowered kerb, about 1.5 m apart and 0.3 m back from the kerb line, as at the
+                    // crossings by 서울광장 (보도 설치 및 관리 지침: 0.3 m from the carriageway,
+                    // 1.5 m spacing).
+                    let n = ((half_l * 2.0 / 1.5).floor() as i32 + 1).clamp(2, 6);
+                    let span = (n - 1) as f32 * 1.5;
+                    for i in 0..n {
+                        let t = -span * 0.5 + i as f32 * 1.5;
+                        let q = [c[0] + out[0] * (half_w + 0.3) + az[0] * t, c[1] + out[1] * (half_w + 0.3) + az[1] * t];
+                        if ctx.in_building(q, 0.3) || g(q) < 0.02 {
+                            continue;
+                        }
+                        let yaw = yaw_of(out);
+                        self.fixed_inst(K_BOLLARD, [q[0], 0.0, q[1]], yaw, [0.0, 0.0, 0.0]);
+                        self.kit_obstacle(q, yaw, 0.08, 0.08, 0.9, 0.0);
+                    }
+                }
                 let main = matches!(kind & !ONEWAY, road::PRIMARY | road::SECONDARY);
                 if main && rng.f() < 0.7 {
                     let pp = [c[0] + out[0] * (half_w + 1.7) + az[0] * (half_l + 1.3), c[1] + out[1] * (half_w + 1.7) + az[1] * (half_l + 1.3)];
@@ -2027,7 +2214,10 @@ impl Props {
             let mut roads: Vec<usize> = list.iter().map(|x| x.0).collect();
             roads.sort();
             roads.dedup();
-            if roads.len() < 2 || roads.iter().any(|&r| major(m.roads[r].kind)) || !roads.iter().any(|&r| alleyish(m.roads[r].kind)) {
+            // Only where a lane cars use comes in (a mirror is for the drivers): not where the
+            // footways of a plaza or a park meet (광화문광장 had one in the middle of its paving).
+            let drivable = |k: u8| matches!(k & !ONEWAY, road::RESIDENTIAL | road::SERVICE);
+            if roads.len() < 2 || roads.iter().any(|&r| major(m.roads[r].kind)) || !roads.iter().any(|&r| drivable(m.roads[r].kind)) {
                 continue;
             }
             let jp = [k.0 as f32 * 0.5, k.1 as f32 * 0.5];
