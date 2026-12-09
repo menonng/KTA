@@ -13,6 +13,7 @@ import { bmMaterial } from './bmtex';
 import type { ShopTrade } from '../sim/stations';
 import type { Walker } from './humans';
 import { objTex, TEX } from './objtex';
+import { buildCvs, cvsDoor, cvsKiosk } from './cvsstore';
 
 export type Trade = ShopTrade | 'vending' | 'locker';
 export interface ShopUnit { trade: Trade; area: number }
@@ -59,6 +60,9 @@ function sizeOf(u: ShopUnit): [number, number] {
   if (u.trade === 'locker') return [3.4, 0];
   if (u.trade === 'vacant' || u.trade === 'office') return [clamp(Math.round(Math.sqrt(a) * 2.2) / 2, 3, 6), 0];
   // Shops in the photographs are boxes built out from the wall, a few metres deep.
+  // Convenience stores large enough to walk into get the depth for an aisle each side of a
+  // gondola between the coolers and the window (cvsstore.ts); the small ones are kiosks.
+  if (u.trade === 'cvs' && a >= 18) return [clamp(Math.round((a / 3.9) * 2) / 2, 4.8, 9), 3.9];
   const d = a >= 18 ? 3.4 : a >= 9 ? 2.9 : 2.4;
   return [clamp(Math.round((a / d) * 2) / 2, 3, 7.5), d];
 }
@@ -1579,9 +1583,11 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     // ---- the front. Counter trades and the older open shops stay open across the whole width;
     // the others get a glazed front with a doorway, and their goods set out on wheeled racks
     // along the glass (every in-station store in the photographs does this).
-    const glazed = s.trade === 'cvs' || s.trade === 'pharmacy' || s.trade === 'beauty' || s.trade === 'mealkit' || s.trade === 'print' || discount;
+    const kiosk = s.trade === 'cvs' && cvsKiosk(s.w, d);
+    const glazed = (s.trade === 'cvs' && !kiosk) || s.trade === 'pharmacy' || s.trade === 'beauty' || s.trade === 'mealkit' || s.trade === 'print' || discount;
+    const door = Math.min(1.7, s.w * 0.36);
+    const du = s.trade === 'cvs' ? cvsDoor(hw, door) : s.trade === 'beauty' ? Math.min(0.5, hw - door / 2 - 1.2) : 0;
     if (glazed) {
-      const door = Math.min(1.7, s.w * 0.36), du = s.trade === 'cvs' || s.trade === 'beauty' ? Math.min(0.5, hw - door / 2 - 1.2) : 0;
       const outGoods = s.trade === 'cvs' ? [M.snacks, M.daily] : s.trade === 'pharmacy' ? [M.medicine, M.daily] : s.trade === 'beauty' ? [M.cosmetic, M.cosmetic] : s.trade === 'mealkit' ? [M.chilled, M.snacks] : [];
       const hh = hash(s.name + s.w);
       let n = 0;
@@ -1605,7 +1611,8 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
         const rw = 0.92, cnt = Math.floor((w - 0.15) / (rw + 0.05));
         for (let k = 0; k < cnt; k++, n++) {
           const ru = u0 + 0.1 + rw / 2 + k * (rw + 0.05) + (u1 > du ? w - 0.15 - cnt * (rw + 0.05) : 0);
-          if ((hh >>> n) % 5 === 0 && s.trade === 'cvs') {
+          const byDoor = u1 > du ? k === 0 : k === cnt - 1;
+          if (s.trade === 'cvs' && (byDoor || (hh >>> n) % 5 === 0)) {
             // an ice cream chest instead
             box(M.white, ru, -0.42, 0.42, rw, 0.84, 0.62);
             box(M.glass, ru, -0.42, 0.86, rw - 0.06, 0.03, 0.56);
@@ -1962,8 +1969,18 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
         sideShelf(M.daily, -1, 0.5, d - 2.2, 1.6);
       }
       sell(-0.2, d - 2.3);
-    } else if (s.trade === 'cvs' || s.trade === 'beauty' || s.trade === 'mealkit') {
-      const cvs = s.trade === 'cvs', kit = s.trade === 'mealkit';
+    } else if (s.trade === 'cvs') {
+      buildCvs({
+        hw, d, du, door, R,
+        box, face, solid, clerk, sell,
+        quad: (m, a, b, c, e, ua, ub, uc, ue) => {
+          const pa = P(a[0], a[2]), pb = P(b[0], b[2]), pc = P(c[0], c[2]), pe = P(e[0], e[2]);
+          B(m).quad([pa[0], s.y + a[1], pa[1]], [pb[0], s.y + b[1], pb[1]], [pc[0], s.y + c[1], pc[1]], [pe[0], s.y + e[1], pe[1]], ua, ub, uc, ue);
+        },
+        M: { white: M.white, steel: M.steel, dark: M.dark, glass: M.glass, stainless: M.stainless, counterTop: M.counterTop, fascia: M.fascia, pos: M.pos, shutter: M.shutter, carton: M.carton },
+      });
+    } else if (s.trade === 'beauty' || s.trade === 'mealkit') {
+      const cvs = false as boolean, kit = s.trade === 'mealkit';
       const goods = cvs ? M.snacks : kit ? M.chilled : M.cosmetic;
       backShelf(cvs ? M.fridge : goods, -hw + 0.05, hw - 0.05);
       sideShelf(cvs ? M.daily : goods, -1, 0.5, d - 0.45);

@@ -8,6 +8,7 @@
 // with a tie-break so two cars blocking each other at a junction cannot both
 // wait forever.
 
+import { BUS_FLOOR, BUS_SEATS, BUS_STAND } from './businterior';
 import { Q } from '../settings';
 import * as THREE from 'three';
 import { carParts, CAR_TYPES, paintFor } from './cars';
@@ -179,13 +180,13 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     put(c, st.d[0], st.d[1], st.d[2], seed, c.t >= T.scooter ? RIDER_RIDE : RIDER_DRIVE);
     if (c.t === 5) {
       // City bus: window seats (low floor up front, raised rear section) and a few standing.
-      for (let row = 0; row < 9; row++) {
-        const z = 2.3 - row * 0.82;
-        if (z < 1.2 && z > -0.6) continue; // middle door
-        const y = z < -2.0 ? 1.08 : 0.86;
-        for (const side of [1, -1]) if (hh(seed, row * 2 + (side > 0 ? 0 : 1)) < 0.55) put(c, side * 0.82, y, z, hh(seed, 40 + row * 2 + side), RIDER_SIT);
-      }
-      for (let k = 0; k < 3; k++) if (hh(seed, 80 + k) < 0.5) put(c, (hh(seed, 90 + k) - 0.5) * 0.5, 0.36, 0.9 - k * 0.55, hh(seed, 100 + k), RIDER_STAND);
+      // On the seats of the bus interior (render/businterior.ts), window seats first.
+      BUS_SEATS.forEach((q, k) => {
+        if (hh(seed, k) < (Math.abs(q.x) > 0.6 ? 0.5 : 0.22)) put(c, q.x, q.hip, q.z, hh(seed, 40 + k), RIDER_SIT);
+      });
+      BUS_STAND.forEach(([x, z], k) => {
+        if (hh(seed, 80 + k) < 0.3) put(c, x, BUS_FLOOR, z, hh(seed, 100 + k), RIDER_STAND);
+      });
       continue;
     }
     if (c.t >= T.scooter) continue;
