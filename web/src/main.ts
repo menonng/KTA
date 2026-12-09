@@ -216,13 +216,38 @@ async function boot() {
   const stationBuild = startStation(game, scene);
   const station = stationBuild.station;
   let stationReady = false;
-  const stationTick = (ms: number) => {
-    if (stationReady || !stationBuild.step(ms)) return stationReady;
+  /** Built, its shader programs compiling before it is drawn. */
+  let stationOpening = false;
+  /** When the stations were open, ms after the start of boot (0 until then). */
+  let stationMs = 0;
+  const openStation = () => {
+    if (stationReady) return;
     stationReady = true;
+    if (!station.group.parent) scene.add(station.group);
     if (station.solids.length) game.add_under_boxes(new Float32Array(station.solids));
     setGroundHoles(station.holes);
     game.set_under_enabled(true);
-    return true;
+    stationMs = Math.round(performance.now() - t0);
+  };
+  /**
+   * Build for about `ms`; true once the stations are open. Built a slice at a time, the halls are
+   * kept out of the scene until their programs are compiled (compileAsync: off the main thread
+   * where the browser has KHR_parallel_shader_compile), or the first frame that saw them stalled
+   * on every station material at once. `ms` Infinity (debug, rides) builds and opens at once.
+   */
+  const stationTick = (ms: number) => {
+    if (stationReady) return true;
+    if (!stationOpening && !stationBuild.step(ms)) return false;
+    if (ms === Infinity) {
+      openStation();
+      return true;
+    }
+    if (!stationOpening) {
+      stationOpening = true;
+      station.group.removeFromParent();
+      renderer.compileAsync(station.group, camera, scene).catch(() => undefined).then(openStation);
+    }
+    return false;
   };
   let underK = 0; // 0 street light .. 1 station light (eased)
   const UNDER_SKY = new THREE.Color(0xf4f7fa), UNDER_GROUND = new THREE.Color(0x8a8c8e);
@@ -1043,14 +1068,14 @@ async function boot() {
   loadEnd = performance.now();
   loaded();
   // The kit's texture, then the stations, a slice at a time between frames from now on: about half
-  // as long as the last frame took (6-50 ms), so a slow machine still gets them built soon.
-  let stationMs = 0;
+  // as long as the last frame took (6-250 ms), so a slow machine still gets them built soon.
+  // (up to 250 ms: where a frame already takes a second, as on a software renderer, 50 ms slices
+  // left the stations unbuilt for minutes)
   let lastFrameMs = 16;
   const stationPump = () => {
-    const ms = Math.min(50, Math.max(6, lastFrameMs * 0.5));
+    const ms = Math.min(250, Math.max(6, lastFrameMs * 0.5));
     if (kit && !kit.bake(ms)) setTimeout(stationPump, 0);
-    else if (stationTick(ms)) stationMs = Math.round(performance.now() - t0);
-    else setTimeout(stationPump, 0);
+    else if (!stationTick(ms) && !stationOpening) setTimeout(stationPump, 0);
   };
   setTimeout(stationPump, 0);
   // The tier was picked from the graphics card: say so once per tier, with where to change it.
