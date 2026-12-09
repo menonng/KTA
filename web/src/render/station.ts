@@ -427,7 +427,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
  * set by the first slice); its halls, trains, shops and solid boxes are only there once done, so
  * the street stairs must stay shut (holes, under boxes, set_under_enabled) until then.
  */
-export function startStation(game: Game, scene: THREE.Scene): { station: Station; step(ms: number): boolean } {
+export function startStation(game: Game, scene: THREE.Scene): { station: Station; step(ms: number): boolean; slowest: number } {
   const station: Station = {
     group: new THREE.Group(), stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
     boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
@@ -437,13 +437,17 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
   let done = false;
   return {
     station,
+    /** The longest slice so far (ms) asked for less than Infinity: how long a frame waited on it. */
+    slowest: 0,
     step(ms: number) {
       if (done) return true;
-      sliceEnd = performance.now() + ms;
+      const t = performance.now();
+      sliceEnd = t + ms;
       try {
         done = !!gen.next().done;
       } finally {
         sliceEnd = Infinity;
+        if (ms !== Infinity) this.slowest = Math.max(this.slowest, performance.now() - t);
       }
       return done;
     },

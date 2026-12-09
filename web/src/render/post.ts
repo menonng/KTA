@@ -584,10 +584,15 @@ export class Post {
     this.renderer.setRenderTarget(null);
   }
 
-  /** Like compile, but lets the driver compile in parallel (KHR_parallel_shader_compile) without blocking. */
-  compileAsync(scene: THREE.Scene, camera: THREE.Camera): Promise<unknown> {
+  /**
+   * Like compile, but lets the driver compile in parallel (KHR_parallel_shader_compile) without
+   * blocking. Compiled for the scene target (linear output): with no target set, three.js builds
+   * the sRGB-output variants, which the game never draws with. `target`: the scene whose lights
+   * apply when `scene` is an object not in it.
+   */
+  compileAsync(scene: THREE.Object3D, camera: THREE.Camera, target?: THREE.Scene): Promise<unknown> {
     this.renderer.setRenderTarget(this.scene);
-    const p = this.renderer.compileAsync(scene, camera);
+    const p = this.renderer.compileAsync(scene, camera, target ?? null);
     this.renderer.setRenderTarget(null);
     return p;
   }

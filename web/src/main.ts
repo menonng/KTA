@@ -245,7 +245,7 @@ async function boot() {
     if (!stationOpening) {
       stationOpening = true;
       station.group.removeFromParent();
-      renderer.compileAsync(station.group, camera, scene).catch(() => undefined).then(openStation);
+      post.compileAsync(station.group, camera, scene).catch(() => undefined).then(openStation);
     }
     return false;
   };
@@ -1061,7 +1061,7 @@ async function boot() {
   if (loadEl) loadEl.textContent = `${regionName} 준비 중… 셰이더`;
   bootTimes.push(['셰이더', Math.round(performance.now() - stepT)]);
   stepT = performance.now();
-  await renderer.compileAsync(scene, camera).catch(() => undefined);
+  await post.compileAsync(scene, camera).catch(() => undefined);
   bootTimes.push(['끝', Math.round(performance.now() - stepT)]);
   const loadMs = performance.now() - t0;
   document.getElementById('loading')?.classList.add('hidden');
@@ -1462,6 +1462,7 @@ async function boot() {
       loadMs: Math.round(loadMs),
       firstFrameMs,
       stationMs,
+      stationSlowestMs: Math.round(stationBuild.slowest),
       fps: Math.round(fps),
       calls: info.render.calls,
       triangles: info.render.triangles,
