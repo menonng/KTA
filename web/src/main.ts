@@ -22,7 +22,7 @@ import { Audio } from './audio/audio';
 import { Phone } from './phone/phone';
 import { GajiMarket } from './phone/gajimarket';
 import { HeldWeapon } from './render/handgun';
-import { BlackMarket, findSites } from './render/blackmarket';
+import { BlackMarket, siteSearch } from './render/blackmarket';
 import { BmGuard } from './play/bmguard';
 import { Blasts } from './render/explosion';
 import { ShopPanel } from './hud/shopPanel';
@@ -507,6 +507,7 @@ async function boot() {
   // Underground black markets: look-alike doors in each 동, one real, a stair down to a basement
   // under the alley (the doors are found once the stations are open: see bm.setup below).
   const bm = new BlackMarket(scene, game);
+let bmSearch: ReturnType<typeof siteSearch> | null = null;
   bm.people = people.group;
   // Only the doors the player has been told of, or has found, are on the map.
   bm.onKnown = () => {
@@ -1891,9 +1892,15 @@ async function boot() {
     // The black markets' doors are found once the stations are open (their basements must miss
     // the stations' spaces, and the station build reads the core's spaces before that).
     if (stationReady && !bm.ready) {
+      // The door search runs in slices of ~4 ms a frame (a single pass stalls a frame on the full map).
       const t0 = performance.now();
-      bm.setup(findSites(game, mmData.buildings, traffic.lanes, entrances));
-      bm.setupMs = performance.now() - t0;
+      bmSearch ??= siteSearch(game, mmData.buildings, traffic.lanes, entrances);
+      let r = bmSearch.next();
+      while (!r.done && performance.now() - t0 < 4) r = bmSearch.next();
+      if (r.done) bm.setup(r.value);
+      const dt0 = performance.now() - t0;
+      bm.setupMs += dt0;
+      bm.setupMaxMs = Math.max(bm.setupMaxMs, dt0);
     }
     bm.update(dt, px, py, pz, now, game.underground(), 1 - env.night.value, camera);
     guard.pp = { x: px, y: py, z: pz };

@@ -129,6 +129,15 @@ function footprint(s: MarketSite): Rect[] {
  * and of the other candidates' basements); the 동's real door is picked among them later.
  */
 export function findSites(game: Game, buildings: Float32Array, lanes: Lane[], avoid: { x: number; z: number }[]): { dong: string; sites: MarketSite[] }[] {
+  const g = siteSearch(game, buildings, lanes, avoid);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** findSites in slices: yields after the preparation and after each 동, returns the list. */
+export function* siteSearch(game: Game, buildings: Float32Array, lanes: Lane[], avoid: { x: number; z: number }[]): Generator<void, { dong: string; sites: MarketSite[] }[]> {
   // Lane points every ~4 m in a 16 m hash, for the distance to the nearest road.
   const CELL = 16;
   const hash = new Map<number, number[]>();
@@ -147,6 +156,7 @@ export function findSites(game: Game, buildings: Float32Array, lanes: Lane[], av
       }
     }
   }
+  yield;
   const laneDist = (x: number, z: number) => {
     let best = 99;
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
@@ -193,6 +203,7 @@ export function findSites(game: Game, buildings: Float32Array, lanes: Lane[], av
   };
   const out: { dong: string; sites: MarketSite[] }[] = [];
   const taken: Rect[] = [];
+  let work = 0;
   const seen = new Set<string>();
   // Footprint centroids once, by 240 m cell (every 동 looks only at the cells round its centre).
   const R = 240;
@@ -213,6 +224,7 @@ export function findSites(game: Game, buildings: Float32Array, lanes: Lane[], av
     a.push(foot.length);
     foot.push({ i0, n, bx, bz });
   }
+  yield;
   for (const [dong, cx, cz] of DONGS) {
     if (seen.has(dong)) continue;
     seen.add(dong);
@@ -222,6 +234,7 @@ export function findSites(game: Game, buildings: Float32Array, lanes: Lane[], av
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) near.push(...(byCell.get(key(gx + dx, gz + dz)) ?? []));
     near.sort((a, b) => a - b);
     for (const f of near) {
+      if (++work % 32 === 0) yield;
       const { i0, n, bx, bz } = foot[f];
       const dc = Math.hypot(bx - cx, bz - cz);
       if (dc > R) continue;
@@ -266,6 +279,7 @@ export function findSites(game: Game, buildings: Float32Array, lanes: Lane[], av
       taken.push(...fp);
     }
     if (sites.length) out.push({ dong, sites });
+    yield;
   }
   return out;
 }
@@ -278,7 +292,7 @@ const LIGHTS = {
   bmLP: { value: Array.from({ length: NL }, () => new THREE.Vector3()) },
   bmLC: { value: Array.from({ length: NL }, () => new THREE.Color(0, 0, 0)) },
   bmLR: { value: new Array(NL).fill(1) },
-  bmAmb: { value: new THREE.Color(0.05, 0.05, 0.04) },
+  bmAmb: { value: new THREE.Color(0.075, 0.07, 0.058) },
 };
 const LIT_PARS = /* glsl */ `
 uniform vec3 bmLP[${NL}];
@@ -603,8 +617,9 @@ export class BlackMarket {
   }
 
   /** Set the doors up (from findSites) and hand the real basements to the core. */
-  /** How long finding the doors and setting up took (ms), for `__kta.bm`. */
+  /** Time spent finding the doors and setting up (ms, all slices) and the longest slice, for `__kta.bm`. */
   setupMs = 0;
+  setupMaxMs = 0;
 
   setup(list: { dong: string; sites: MarketSite[] }[]) {
     this.dongs = list.map((d) => ({ ...d, real: 0, meshes: d.sites.map(() => null) }));
@@ -1098,9 +1113,10 @@ export class BlackMarket {
     const y0 = s.y;
     const range = (x: number, z: number): [number, number] | null => {
       const [u, v] = toFrame(s, x, z);
-      if (v < -0.08) return [y0 + 0.15, Infinity];
-      if (v < V_ROOM + 0.05) return Math.abs(u) < PASS_HW - 0.1 ? [y0 + floorAt(v) + 0.12, y0 + ceilAt(v) - 0.1] : null;
-      if (Math.abs(u) < HD - 0.2 && v < V_ROOM + 2 * HW - 0.2) return [y0 - DEPTH + 0.12, y0 - DEPTH + HH - 0.15];
+      // (margins keep the near plane, 0.3 m out and ~0.28 m wide, off the walls and ceilings)
+      if (v < -0.08) return [y0 + 0.25, Infinity];
+      if (v < V_ROOM + 0.05) return Math.abs(u) < PASS_HW - 0.3 ? [y0 + Math.max(floorAt(v), floorAt(v - 0.4)) + 0.25, y0 + Math.min(ceilAt(v), ceilAt(v + 0.4)) - 0.32] : null;
+      if (Math.abs(u) < HD - 0.35 && v < V_ROOM + 2 * HW - 0.35) return [y0 - DEPTH + 0.25, y0 - DEPTH + HH - 0.32];
       return null;
     };
     const ok = (x: number, y: number, z: number) => {
