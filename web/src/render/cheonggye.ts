@@ -118,6 +118,25 @@ function rippleNormals() {
 }
 
 /** A strip down the stream between two section lines: corner a to corner b on one side. */
+/** A handrail 6 cm wide and 5 cm deep along a run of (point, across-normal) pairs. */
+function handrail(st: Strip, pn: [number, number, number][], s: number[]) {
+  const top: [number, number, number][] = [], face: [number, number, number][] = [], back: [number, number, number][] = [];
+  const u: number[] = [], v: number[] = [];
+  for (let i = 0; i + 1 < pn.length; i += 2) {
+    const [x, y, z] = pn[i], [nx, , nz] = pn[i + 1];
+    const a: [number, number, number] = [x + nx * 0.03, y + 0.02, z + nz * 0.03];
+    const b: [number, number, number] = [x - nx * 0.03, y + 0.02, z - nz * 0.03];
+    top.push(a, b);
+    face.push(a, [a[0], y - 0.03, a[2]]);
+    back.push(b, [b[0], y - 0.03, b[2]]);
+    u.push(s[i / 2], s[i / 2]);
+    v.push(0, 1);
+  }
+  st.add(top, u, v);
+  st.add(face, u, v);
+  st.add(back, u, v);
+}
+
 class Strip {
   pos: number[] = [];
   uv: number[] = [];
@@ -232,7 +251,7 @@ export function buildCheonggye(d: DowntownData, group: THREE.Group): Channel {
   const ripple = rippleNormals();
   ripple.colorSpace = THREE.NoColorSpace;
   ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping;
-  const waterMat = new THREE.MeshStandardMaterial({ color: 0x24403c, roughness: 0.08, metalness: 0.1, normalMap: ripple, normalScale: new THREE.Vector2(0.35, 0.35) });
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0x24403c, roughness: 0.08, metalness: 0.1, normalMap: ripple, normalScale: new THREE.Vector2(0.18, 0.18) });
   const water = bands.water.mesh(waterMat);
   water.onBeforeRender = () => {
     const t = SURFACE.uTime.value;
@@ -242,21 +261,26 @@ export function buildCheonggye(d: DowntownData, group: THREE.Group): Channel {
   g.name = 'cheonggye';
   g.add(bands.upper.mesh(mat('stone_block_wall', [0.95, 0.95, 0.97])));
   g.add(bands.ledge.mesh(mat('sparse_grass', [0.75, 1.3, 1.2])));
-  g.add(bands.lower.mesh(mat('granite_wall', [1.05, 1.07, 1.1])));
+  g.add(bands.lower.mesh(mat('stone_block_wall', [1.12, 1.1, 1.06])));
   g.add(bands.walk.mesh(mat('granite_tile_03', [1.5, 1.38, 1.32])));
   g.add(bands.lip.mesh(mat('granite_wall', [0.9, 0.9, 0.92])));
   g.add(bands.coping.mesh(mat('granite_tile', [1.45, 1.45, 1.42])));
   g.add(water);
 
-  // Railing along both edges (broken where a bridge crosses) and the matching collision.
+  // Railing along both edges (broken where a bridge crosses) and the matching collision. The
+  // uprights are an alpha cut, which thins out to nothing in the distance as it mips down, so the
+  // handrail on top is real geometry and keeps the line of the railing far away.
+  const hand = new Strip();
   {
     const rail = new Strip();
     const tex = railTexture();
     for (const side of [1, -1]) {
       let p: [number, number, number][] = [], u: number[] = [], v: number[] = [];
+      let hp: [number, number, number][] = [], hu: number[] = [];
       const flush = () => {
         if (p.length >= 4) rail.add(p, u, v);
-        (p = []), (u = []), (v = []);
+        if (hp.length >= 4) handrail(hand, hp, hu);
+        (p = []), (u = []), (v = []), (hp = []), (hu = []);
       };
       S.forEach((q, i) => {
         const W = (side > 0 ? q.wl : q.wr) + 0.15;
@@ -265,6 +289,8 @@ export function buildCheonggye(d: DowntownData, group: THREE.Group): Channel {
         p.push([x, Y.coping + RAIL_H, z], [x, Y.coping, z]);
         u.push(q.s / 0.12, q.s / 0.12);
         v.push(0, 1);
+        hp.push([x, Y.coping + RAIL_H, z], [q.nx, 0, q.nz]);
+        hu.push(q.s);
         if (i > 0 && p.length >= 4) {
           const [ax, , az] = p[p.length - 4];
           const l = Math.hypot(x - ax, z - az);
@@ -293,6 +319,7 @@ export function buildCheonggye(d: DowntownData, group: THREE.Group): Channel {
         const ox = -b.uz * b.hw * sd, oz = b.ux * b.hw * sd;
         const a: [number, number, number] = [b.cx + ox - b.ux * b.hl, 0, b.cz + oz - b.uz * b.hl];
         const c: [number, number, number] = [b.cx + ox + b.ux * b.hl, 0, b.cz + oz + b.uz * b.hl];
+        handrail(hand, [[a[0], Y.coping + RAIL_H, a[2]], [-b.uz, 0, b.ux], [c[0], Y.coping + RAIL_H, c[2]], [-b.uz, 0, b.ux]], [0, b.hl * 2]);
         railGeo.add(
           [
             [a[0], Y.coping + RAIL_H, a[2]],
@@ -314,6 +341,12 @@ export function buildCheonggye(d: DowntownData, group: THREE.Group): Channel {
       const rm = railGeo.mesh(new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.5, metalness: 0.55, alphaMap: railTexture(), alphaTest: 0.5, side: THREE.DoubleSide }));
       g.add(rm);
     }
+  }
+
+  {
+    const hm = hand.mesh(new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.45, metalness: 0.6, side: THREE.DoubleSide }));
+    hm.castShadow = true;
+    g.add(hm);
   }
 
   // The nearest sample to a point and the point's offset (+ left) from the centreline.
