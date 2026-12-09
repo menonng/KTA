@@ -1064,27 +1064,23 @@ export const bakeMs: number[] = [];
 
 /** Paint every layer into one array texture (`size` texels a side). */
 export function bakeKitTexture(size: number): THREE.DataArrayTexture {
+  const b = startKitTexture(size);
+  b.step(Infinity);
+  return b.tex;
+}
+
+/**
+ * The array texture at once, every layer a plain grey; `step(ms)` paints layers for about that
+ * long (one at least) and says whether all are done (then the texture is sent again whole).
+ */
+export function startKitTexture(size: number): { tex: THREE.DataArrayTexture; step(ms: number): boolean } {
   if (PAINTERS.length !== L.COUNT) throw new Error('kit texture layers out of step');
   const n = size;
-  curN = n;
-  fields = [];
-  fbms = [];
   const data = new Uint8Array(n * n * 4 * L.COUNT);
-  PAINTERS.forEach((p, li) => {
-    const t0 = performance.now();
-    const px = new Px(n);
-    p(px);
-    bakeMs[li] = Math.round(performance.now() - t0);
-    const o = li * n * n * 4;
-    for (let i = 0; i < n * n; i++) {
-      data[o + i * 4] = Math.max(0, Math.min(255, px.c[i * 3] * 255));
-      data[o + i * 4 + 1] = Math.max(0, Math.min(255, px.c[i * 3 + 1] * 255));
-      data[o + i * 4 + 2] = Math.max(0, Math.min(255, px.c[i * 3 + 2] * 255));
-      data[o + i * 4 + 3] = Math.max(0, Math.min(255, px.r[i] * 255));
-    }
-  });
-  fields = [];
-  fbms = [];
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = data[i + 1] = data[i + 2] = 132;
+    data[i + 3] = 210;
+  }
   const t = new THREE.DataArrayTexture(data, n, n, L.COUNT);
   t.format = THREE.RGBAFormat;
   t.type = THREE.UnsignedByteType;
@@ -1095,5 +1091,37 @@ export function bakeKitTexture(size: number): THREE.DataArrayTexture {
   t.generateMipmaps = true;
   t.anisotropy = 4;
   t.needsUpdate = true;
-  return t;
+  let li = 0;
+  return {
+    tex: t,
+    step(ms: number) {
+      if (li >= PAINTERS.length) return true;
+      const end = performance.now() + ms;
+      // (the painters share per-size caches: set up for this bake, dropped when it is done)
+      if (li === 0) {
+        curN = n;
+        fields = [];
+        fbms = [];
+      }
+      do {
+        const t0 = performance.now();
+        const px = new Px(n);
+        PAINTERS[li](px);
+        bakeMs[li] = Math.round(performance.now() - t0);
+        const o = li * n * n * 4;
+        for (let i = 0; i < n * n; i++) {
+          data[o + i * 4] = Math.max(0, Math.min(255, px.c[i * 3] * 255));
+          data[o + i * 4 + 1] = Math.max(0, Math.min(255, px.c[i * 3 + 1] * 255));
+          data[o + i * 4 + 2] = Math.max(0, Math.min(255, px.c[i * 3 + 2] * 255));
+          data[o + i * 4 + 3] = Math.max(0, Math.min(255, px.r[i] * 255));
+        }
+        li++;
+      } while (li < PAINTERS.length && performance.now() < end);
+      if (li < PAINTERS.length) return false;
+      fields = [];
+      fbms = [];
+      t.needsUpdate = true;
+      return true;
+    },
+  };
 }

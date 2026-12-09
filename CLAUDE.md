@@ -40,7 +40,7 @@ cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
 cargo run --release -q -p kta-core --example station_dump -- web/public/data/tiles seoul > out.json   # 역 구조 덤프
-cargo run --release -q -p kta-core --example steptime -- web/public/data/tiles seoul   # 프레임별 코어 시간·지면 셀 생성 시간·결과 체크섬
+cargo run --release -q -p kta-core --example steptime -- web/public/data/tiles seoul   # 부팅 단계·프레임별 코어 시간·지면 셀 생성 시간·소품/지면 결과 체크섬
 cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ```
 
@@ -55,7 +55,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
   - `?quality=low|basic|high|ultra`(주지 않으면 그래픽 카드로 자동 선택, 소프트웨어 렌더러는 낮음), `?time=13`, `?nokit`, `?prof`(구간별 프레임 시간 `__kta.prof`, `__kta.spikes`)
 - 디버그용 `window.__kta` 함수는 다음과 같습니다.
   - 이동: `teleport(x, z)`, `station(where, dz, dx, name, line)`, `placeUnder`
-  - 촬영·정보: `shot(eye..., target..., fov)`, `stats()`, `stationInfo()`
+  - 촬영·정보: `shot(eye..., target..., fov)`, `stats()`(`loadMs`, `firstFrameMs`, `stationMs` 포함), `stationInfo()`
+  - 역: 역 내부는 로딩이 끝난 뒤 조금씩 지어집니다. `stationReady()`는 다 지었으면 걸린 시간(ms), 아니면 0입니다. `stationNow()`는 바로 끝까지 짓습니다. `station(...)`과 `ride.*`는 알아서 먼저 다 짓습니다.
   - 근경 키트: `kit()`, `kitNear`, `kitFind`
   - 시비: `provoke('elder'|'drunk'|'seat')`
 - **메모리 주의 (기계 15 GB).** 새 전체 지도를 띄운 브라우저는 약 8 GB를 써서, 전에 OOM으로 프로세스가 죽은 적이 있습니다.

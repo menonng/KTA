@@ -7,7 +7,7 @@ import { Input } from './platform/input';
 import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances } from './render/entrance';
-import { buildStation } from './render/station';
+import { startStation } from './render/station';
 import type { ShopPoint } from './render/stationshops';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
@@ -146,6 +146,7 @@ async function boot() {
     fetch(`data/${here.signs ?? `${here.id}.signs.json`}`).then((r) => r.json() as Promise<SignAtlas>),
     font.load().then((f) => document.fonts.add(f)),
   ]);
+  const tFetched = performance.now();
   const memory = wasm.memory as WebAssembly.Memory;
   // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
   installLampLighting(Q.shader >= 1);
@@ -161,7 +162,7 @@ async function boot() {
   const game: Game = gb.finish();
   // Between the big setup steps below: let the page answer (a resolved await alone does not).
   // (how long each step took is kept in window.__bootTimes: [step, ms] — the step named is the next)
-  const bootTimes: [string, number][] = [];
+  const bootTimes: [string, number][] = [['코어', Math.round(tFetched - t0)], ['렌더러', Math.round(performance.now() - tFetched)]];
   (window as unknown as { __bootTimes: typeof bootTimes }).__bootTimes = bootTimes;
   let stepT = performance.now();
   const pause = async (what: string) => {
@@ -204,11 +205,21 @@ async function boot() {
   // (spawn, bike docks, missions) find this station's exits.
   const entrances = buildEntrances(game, scene, env.night).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
   await pause('지하철역');
-  // Hongik Univ. station under the street: drawn from the core's layout, entered by the canopies.
-  const station = buildStation(game, scene);
-  if (station.solids.length) game.add_under_boxes(new Float32Array(station.solids));
-  setGroundHoles(station.holes);
-  game.set_under_enabled(true);
+  // The stations under the street, drawn from the core's layout and entered by the canopies.
+  // Building every hall takes seconds, so it runs a slice at a time once the game is up
+  // (stationPump below); the street stairs open (holes, solid boxes, the core's underground) when
+  // it is done. Until then the canopies stand over closed ground.
+  const stationBuild = startStation(game, scene);
+  const station = stationBuild.station;
+  let stationReady = false;
+  const stationTick = (ms: number) => {
+    if (stationReady || !stationBuild.step(ms)) return stationReady;
+    stationReady = true;
+    if (station.solids.length) game.add_under_boxes(new Float32Array(station.solids));
+    setGroundHoles(station.holes);
+    game.set_under_enabled(true);
+    return true;
+  };
   let underK = 0; // 0 street light .. 1 station light (eased)
   const UNDER_SKY = new THREE.Color(0xf4f7fa), UNDER_GROUND = new THREE.Color(0x8a8c8e);
 
@@ -224,7 +235,11 @@ async function boot() {
   const signLayer = buildSigns(atlas, signs, env.night);
   scene.add(signLayer.group);
   let signTexBytes = 0;
-  const signsReady = loadSignTexture(renderer, atlas.pages, atlas.prefix).then(({ tex, bytes }) => {
+  // (about 50-70 MB: fetched once loading is over, so it does not share the line with the map,
+  // the cars and the people the game cannot start without)
+  let loaded = () => {};
+  const afterLoad = new Promise<void>((r) => (loaded = r));
+  const signsReady = afterLoad.then(() => loadSignTexture(renderer, atlas.pages, atlas.prefix)).then(({ tex, bytes }) => {
     signLayer.setTexture(tex);
     signTexBytes = bytes;
   });
@@ -352,6 +367,7 @@ async function boot() {
   scene.add(people.group);
 
   const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
+  await pause('건물 링');
   // Buildings stream in around the camera: the full ring at the start, a few chunks a frame after.
   world.stream.far = Q.far + 150;
   world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
@@ -359,6 +375,7 @@ async function boot() {
   signLayer.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
   if (resumeHere) game.spawn(resumeHere.x, resumeHere.z);
   else game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
+  await pause('HUD');
 
   const hud = new Hud(document.getElementById('hud')!, atlas.attribution);
   // Where the player comes to after wasted (a hospital by exit 3) and busted (a 지구대 by exit 7).
@@ -1008,9 +1025,29 @@ async function boot() {
   let fpsAcc = 0;
   let fpsN = 0;
   let fps = 0;
+  // The shader programs of what is in view, compiled before the first frame needs them: where the
+  // browser compiles them on its own threads (KHR_parallel_shader_compile) the page keeps
+  // answering meanwhile; without that it costs what the first frame would have.
+  if (loadEl) loadEl.textContent = `${regionName} 준비 중… 셰이더`;
+  bootTimes.push(['셰이더', Math.round(performance.now() - stepT)]);
+  stepT = performance.now();
+  await renderer.compileAsync(scene, camera).catch(() => undefined);
+  bootTimes.push(['끝', Math.round(performance.now() - stepT)]);
   const loadMs = performance.now() - t0;
   document.getElementById('loading')?.classList.add('hidden');
   loadEnd = performance.now();
+  loaded();
+  // The kit's texture, then the stations, a slice at a time between frames from now on: about half
+  // as long as the last frame took (6-50 ms), so a slow machine still gets them built soon.
+  let stationMs = 0;
+  let lastFrameMs = 16;
+  const stationPump = () => {
+    const ms = Math.min(50, Math.max(6, lastFrameMs * 0.5));
+    if (kit && !kit.bake(ms)) setTimeout(stationPump, 0);
+    else if (stationTick(ms)) stationMs = Math.round(performance.now() - t0);
+    else setTimeout(stationPump, 0);
+  };
+  setTimeout(stationPump, 0);
   // The tier was picked from the graphics card: say so once per tier, with where to change it.
   if (autoQuality && Q.id !== 'high') {
     const why = autoQuality.why;
@@ -1049,6 +1086,7 @@ async function boot() {
     setView: (yaw: number, pitch: number, dist: number) => Object.assign(input, { yaw, pitch, dist }),
     /** Debug: put the player in the station ('platform' or 'concourse'). */
     station: (where: 'platform' | 'concourse' = 'platform', dz = 0, dx = 0, name?: string, line?: number) => {
+      stationTick(Infinity);
       const stop = name ? station.stops.find((q) => q.name.replace(/역$/, '') === name.replace(/역$/, '') && (line === undefined || q.line === line)) : undefined;
       if (name && !stop) return false;
       const p = stop ? stop[where] : where === 'platform' ? station.platform : station.concourse;
@@ -1102,6 +1140,7 @@ async function boot() {
       return { w, h, px };
     },
     stationTop: (size = 140, dx = 0, dz = 0) => {
+      stationTick(Infinity);
       const P = station.platform;
       if (!P) return '';
       const cam = new THREE.OrthographicCamera(-size / 2, size / 2, size / 4, -size / 4, 0.1, 100);
@@ -1123,9 +1162,10 @@ async function boot() {
     delivery,
     /** Debug: the subway ride. */
     ride: {
-      boxes: () => station.boxes.map((b, i) => ({ i, name: b.name, line: b.line, side: b.side, ncar: b.ncar, run: b.run, x: b.cx, z: b.cz })),
+      boxes: () => (stationTick(Infinity), station.boxes).map((b, i) => ({ i, name: b.name, line: b.line, side: b.side, ncar: b.ncar, run: b.run, x: b.cx, z: b.cz })),
       /** Stand at an open door of box `name` (line) on track i, doors open, and step on. */
       board: (name: string, line?: number, i = 0) => {
+        stationTick(Infinity);
         const b = station.boxes.findIndex((q) => q.name === name && (line === undefined || q.line === line));
         if (b < 0) return 'no box';
         const B = station.boxes[b];
@@ -1162,6 +1202,10 @@ async function boot() {
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
     /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
     placeUnder: (x: number, z: number, y: number) => game.place_under(x, z, y),
+    /** Debug: is the station built yet (it is built in slices after loading)? Time it took. */
+    stationReady: () => (stationReady ? stationMs : 0),
+    /** Debug: finish building the station now. */
+    stationNow: () => stationTick(Infinity),
     stationInfo: () => ({ platform: station.platform, concourse: station.concourse, holes: station.holes, stops: station.stops, shops: station.shops.list }),
     /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart). */
     stops: () => {
@@ -1386,6 +1430,8 @@ async function boot() {
     const perfMem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     return {
       loadMs: Math.round(loadMs),
+      firstFrameMs,
+      stationMs,
       fps: Math.round(fps),
       calls: info.render.calls,
       triangles: info.render.triangles,
@@ -1416,10 +1462,13 @@ async function boot() {
     };
   }
 
+  /** From the page's start to the end of the first frame drawn after loading (ms). */
+  let firstFrameMs = 0;
   function frame(now: number) {
     requestAnimationFrame(frame);
     const elapsed = now - last;
     if (elapsed < 1000 / FPS_CAP - 1) return;
+    lastFrameMs = elapsed;
     if (now - saveT > 5000) {
       saveT = now;
       saveNow();
@@ -1872,6 +1921,7 @@ async function boot() {
     }
     provoke.draw(camera, window.innerWidth, window.innerHeight);
     post.render(scene, camera, env.grade);
+    if (!firstFrameMs) firstFrameMs = Math.round(performance.now() - t0);
     // The phone camera rolls on the punch: a still of this very frame for the clip.
     if (provoke.wantSnap) provoke.takeSnap(renderer.domElement);
     mark('render');

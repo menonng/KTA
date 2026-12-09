@@ -58,6 +58,8 @@ const KIT: Record<'police' | 'fire' | 'hospital', { w: number; d: number }> = {
   hospital: { w: 10.2, d: 7 },
 };
 const UNI = '홍예대학교';
+/** Cell of the road-piece grid behind roadDist (m). */
+const RG = 16;
 const SHOW = 260;
 
 function inPoly(x: number, z: number, p: ArrayLike<number>, i0 = 0, n = p.length / 2) {
@@ -249,6 +251,45 @@ export class Facilities {
   }
 
   // ---------------------------------------------------------------- queries
+  /** Footprints (start in `buildings`, corner count, bounds) by 64 m cell, made when first asked. */
+  private foot: { i0: number; n: number; x0: number; z0: number; x1: number; z1: number }[] | null = null;
+  private footCells = new Map<number, number[]>();
+  /**
+   * Footprints whose bounds meet the box [x0, x1] x [z0, z1], in list order (every query asked of
+   * the whole list before, which cost seconds per station front for the whole map).
+   */
+  private footIn(x0: number, z0: number, x1: number, z1: number): { i0: number; n: number; x0: number; z0: number; x1: number; z1: number }[] {
+    const C = 64, key = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+    if (!this.foot) {
+      const b = this.buildings;
+      this.foot = [];
+      for (let i = 0; i < b.length; ) {
+        const n = b[i++];
+        const i0 = i;
+        i += n * 2;
+        if (n < 3) continue;
+        let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
+        for (let k = 0; k < n; k++) {
+          const x = b[i0 + k * 2], z = b[i0 + k * 2 + 1];
+          bx0 = Math.min(bx0, x), bx1 = Math.max(bx1, x), bz0 = Math.min(bz0, z), bz1 = Math.max(bz1, z);
+        }
+        const f = this.foot.length;
+        this.foot.push({ i0, n, x0: bx0, z0: bz0, x1: bx1, z1: bz1 });
+        for (let ci = Math.floor(bx0 / C); ci <= Math.floor(bx1 / C); ci++)
+          for (let cj = Math.floor(bz0 / C); cj <= Math.floor(bz1 / C); cj++) {
+            const v = this.footCells.get(key(ci, cj));
+            if (v) v.push(f);
+            else this.footCells.set(key(ci, cj), [f]);
+          }
+      }
+    }
+    const ids = new Set<number>();
+    for (let ci = Math.floor(x0 / C); ci <= Math.floor(x1 / C); ci++)
+      for (let cj = Math.floor(z0 / C); cj <= Math.floor(z1 / C); cj++) for (const f of this.footCells.get(key(ci, cj)) ?? []) ids.add(f);
+    const foot = this.foot;
+    return [...ids].sort((a, b) => a - b).map((f) => foot[f]).filter((f) => f.x1 >= x0 && f.x0 <= x1 && f.z1 >= z0 && f.z0 <= z1);
+  }
+
   private free(x: number, z: number, r: number) {
     const p = this.game.resolve_circle(x, z, r);
     return Math.abs(p[0] - x) + Math.abs(p[1] - z) < 1e-3;
@@ -257,18 +298,14 @@ export class Facilities {
   /** Inside some building's footprint (collision only pushes out near the walls). */
   private inBuilding(x: number, z: number) {
     const b = this.buildings;
-    for (let i = 0; i < b.length; ) {
-      const n = b[i++];
-      const i0 = i;
-      i += n * 2;
-      if (n >= 3 && Math.abs(b[i0] - x) < 150 && Math.abs(b[i0 + 1] - z) < 150 && inPoly(x, z, b, i0, n)) return true;
-    }
+    for (const { i0, n } of this.footIn(x, z, x, z)) if (Math.abs(b[i0] - x) < 150 && Math.abs(b[i0 + 1] - z) < 150 && inPoly(x, z, b, i0, n)) return true;
     return false;
   }
 
   private loadRoads(x: number, z: number, r: number) {
     const o = this.game.roads_near(x, z, r);
     this.roads = [];
+    this.roadGrid = null;
     for (let i = 0; i < o.length; ) {
       const k = o[i] & 127, w = o[i + 1], n = o[i + 2];
       this.roads.push({ k, w, p: Array.from(o.subarray(i + 3, i + 3 + n * 2)) });
@@ -278,15 +315,56 @@ export class Facilities {
 
   /** Distance to the nearest road edge (carriageways and alleys; footways when asked). */
   private roadDist(x: number, z: number, foot = false) {
+    // Rings of 16 m cells outwards from the point (the road pieces filed in every cell their
+    // bounds, widened by half the road, touch): once the nearest edge found is no further than
+    // the ring just searched reaches, no piece further out can be nearer. The same minimum as a
+    // walk over every piece, which the campus and school layouts asked for thousands of times.
+    const g = (this.roadGrid ??= this.gridRoads());
     let best = 1e9;
-    for (const r of this.roads) {
-      if (r.k === 10 || (r.k === 7 && !foot)) continue;
-      for (let i = 0; i + 3 < r.p.length; i += 2) {
-        const d = segDist(x, z, r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3]) - r.w / 2;
-        if (d < best) best = d;
-      }
+    const ci = Math.floor(x / RG), cj = Math.floor(z / RG);
+    const seen = new Set<number>();
+    for (let k = 0; ; k++) {
+      for (let i = ci - k; i <= ci + k; i++)
+        for (let j = cj - k; j <= cj + k; j++) {
+          if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== k) continue;
+          for (const q of g.cells.get((i + 4096) * 8192 + (j + 4096)) ?? []) {
+            if (seen.has(q)) continue;
+            seen.add(q);
+            const [ri, si] = g.segs[q];
+            const r = this.roads[ri];
+            if (r.k === 10 || (r.k === 7 && !foot)) continue;
+            const d = segDist(x, z, r.p[si], r.p[si + 1], r.p[si + 2], r.p[si + 3]) - r.w / 2;
+            if (d < best) best = d;
+          }
+        }
+      if (best <= k * RG) return best;
+      if (ci - k <= g.i0 && ci + k >= g.i1 && cj - k <= g.j0 && cj + k >= g.j1) return best;
     }
-    return best;
+  }
+  private roadGrid: { cells: Map<number, number[]>; segs: [number, number][]; i0: number; i1: number; j0: number; j1: number } | null = null;
+  private gridRoads() {
+    const cells = new Map<number, number[]>();
+    const segs: [number, number][] = [];
+    let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
+    this.roads.forEach((r, ri) => {
+      for (let si = 0; si + 3 < r.p.length; si += 2) {
+        const h = Math.max(0, r.w / 2);
+        const a0 = Math.floor((Math.min(r.p[si], r.p[si + 2]) - h) / RG), a1 = Math.floor((Math.max(r.p[si], r.p[si + 2]) + h) / RG);
+        const b0 = Math.floor((Math.min(r.p[si + 1], r.p[si + 3]) - h) / RG), b1 = Math.floor((Math.max(r.p[si + 1], r.p[si + 3]) + h) / RG);
+        const q = segs.length;
+        segs.push([ri, si]);
+        (i0 = Math.min(i0, a0)), (i1 = Math.max(i1, a1)), (j0 = Math.min(j0, b0)), (j1 = Math.max(j1, b1));
+        for (let i = a0; i <= a1; i++)
+          for (let j = b0; j <= b1; j++) {
+            const key = (i + 4096) * 8192 + (j + 4096);
+            const v = cells.get(key);
+            if (v) v.push(q);
+            else cells.set(key, [q]);
+          }
+      }
+    });
+    if (!segs.length) (i0 = i1 = j0 = j1 = 0);
+    return { cells, segs, i0, i1, j0, j1 };
   }
 
   private addBox(x: number, z: number, yaw: number, hx: number, hz: number, h: number) {
@@ -417,11 +495,11 @@ export class Facilities {
     const kit = KIT[p.k as 'police' | 'fire' | 'hospital'];
     type Cand = { s: number; mx: number; mz: number; nx: number; nz: number; len: number };
     const cands: Cand[] = [];
-    for (let i = 0; i < b.length; ) {
-      const n = b[i++];
-      const i0 = i;
-      i += n * 2;
-      if (n < 3) continue;
+    // (a footprint counts when it is within 14 m of the point or inside the place's outline: only
+    // those whose bounds meet the point and outline's bounds, 14 m out, can be)
+    let px0 = p.x, px1 = p.x, pz0 = p.z, pz1 = p.z;
+    for (let k = 0; k + 1 < p.poly.length; k += 2) (px0 = Math.min(px0, p.poly[k])), (px1 = Math.max(px1, p.poly[k])), (pz0 = Math.min(pz0, p.poly[k + 1])), (pz1 = Math.max(pz1, p.poly[k + 1]));
+    for (const { i0, n } of this.footIn(px0 - 14, pz0 - 14, px1 + 14, pz1 + 14)) {
       let near = Infinity;
       const inside = p.poly.length ? inPoly(b[i0], b[i0 + 1], p.poly) : inPoly(p.x, p.z, b, i0, n);
       for (let k = 0; k < n; k++) {

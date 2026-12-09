@@ -195,12 +195,43 @@ function unitBox() {
   return unitBoxCache;
 }
 
+/** A growable list of floats (the builders write millions of these: no JS arrays of numbers). */
+class FloatBuf {
+  a = new Float32Array(1024);
+  n = 0;
+  room(k: number) {
+    if (this.n + k <= this.a.length) return;
+    let len = this.a.length * 2;
+    while (len < this.n + k) len *= 2;
+    const b = new Float32Array(len);
+    b.set(this.a.subarray(0, this.n));
+    this.a = b;
+  }
+  /** The floats written (a view: whoever keeps it as it is trims it, see `trim`). */
+  take() {
+    return this.a.subarray(0, this.n);
+  }
+}
+
+/** A geometry whose attributes are views into larger buffers, given arrays of their own size. */
+function trim(g: THREE.BufferGeometry) {
+  for (const name of Object.keys(g.attributes)) {
+    const a = g.getAttribute(name) as THREE.BufferAttribute;
+    const arr = a.array as Float32Array;
+    if (arr.byteLength < arr.buffer.byteLength) g.setAttribute(name, new THREE.BufferAttribute(arr.slice(), a.itemSize));
+  }
+  return g;
+}
+
+/** Box geometry laid in a row, kept apart from the quads (their order in the mesh as before). */
+interface BoxRun { g: THREE.BufferGeometry; pos: FloatBuf; nrm: FloatBuf; uv: FloatBuf }
+
 export class Builder {
-  pos: number[] = [];
-  nrm: number[] = [];
-  uv: number[] = [];
+  private P = new FloatBuf();
+  private N = new FloatBuf();
+  private U = new FloatBuf();
   /** Per vertex: ceiling light-line reference (stationSurface), zeros where there is none. */
-  ref: number[] = [];
+  private R = new FloatBuf();
   withRef = false;
   extra: THREE.BufferGeometry[] = [];
   /** Quad a b c d (counter-clockwise seen from the front), uv per corner; r = aRef per corner. */
@@ -210,14 +241,25 @@ export class Builder {
     let n0 = e11 * e22 - e12 * e21, n1 = e12 * e20 - e10 * e22, n2 = e10 * e21 - e11 * e20;
     const l = Math.hypot(n0, n1, n2) || 1;
     n0 /= l; n1 /= l; n2 /= l;
+    const { P, N, U, R } = this;
+    P.room(18);
+    N.room(18);
+    U.room(12);
+    R.room(24);
     // corners a b c a c d
     const put = (p: number[], u: number[], k: number) => {
-      this.pos.push(p[0], p[1], p[2]);
-      if (nrm) { const q = nrm[k]; this.nrm.push(q[0], q[1], q[2]); }
-      else this.nrm.push(n0, n1, n2);
-      this.uv.push(u[0], u[1]);
-      if (r) { const q = r[k]; this.ref.push(q[0], q[1], q[2], q[3]); }
-      else this.ref.push(0, 0, 0, 0);
+      const pa = P.a, na = N.a;
+      pa[P.n] = p[0]; pa[P.n + 1] = p[1]; pa[P.n + 2] = p[2];
+      P.n += 3;
+      if (nrm) { const q = nrm[k]; na[N.n] = q[0]; na[N.n + 1] = q[1]; na[N.n + 2] = q[2]; }
+      else { na[N.n] = n0; na[N.n + 1] = n1; na[N.n + 2] = n2; }
+      N.n += 3;
+      U.a[U.n] = u[0]; U.a[U.n + 1] = u[1];
+      U.n += 2;
+      const ra = R.a;
+      if (r) { const q = r[k]; ra[R.n] = q[0]; ra[R.n + 1] = q[1]; ra[R.n + 2] = q[2]; ra[R.n + 3] = q[3]; }
+      else ra[R.n] = ra[R.n + 1] = ra[R.n + 2] = ra[R.n + 3] = 0;
+      R.n += 4;
     };
     put(a, ua, 0);
     put(b, ub, 1);
@@ -233,50 +275,80 @@ export class Builder {
     const T = unitBox();
     let run = this.boxRun;
     if (!run || this.extra[this.extra.length - 1] !== run.g) {
-      run = this.boxRun = { g: new THREE.BufferGeometry(), pos: [], nrm: [], uv: [] };
+      run = this.boxRun = { g: new THREE.BufferGeometry(), pos: new FloatBuf(), nrm: new FloatBuf(), uv: new FloatBuf() };
       this.extra.push(run.g);
       this.runs.push(run);
     }
     const c = Math.cos(yaw), sn = Math.sin(yaw);
+    const { pos, nrm, uv } = run;
+    pos.room(108);
+    nrm.room(108);
+    uv.room(72);
+    const pa = pos.a, na = nrm.a, ua = uv.a;
+    let pi = pos.n, ui = uv.n;
     for (let i = 0; i < 36; i++) {
       const px = T.p[i * 3] * sx, py = T.p[i * 3 + 1] * sy, pz = T.p[i * 3 + 2] * sz;
       const nx = T.n[i * 3], ny = T.n[i * 3 + 1], nz = T.n[i * 3 + 2];
       const ax = Math.abs(nx), ay = Math.abs(ny);
       // side faces: v is height (walls map 3.2 m of height where they map 2.4 m of run)
       const u = ax > 0.5 ? pz : px, v = ax > 0.5 ? py : ay > 0.5 ? pz : py;
-      run.uv.push(u / uvScale, v / (ay > 0.5 ? uvScale : uvScaleV));
-      run.pos.push(c * px + sn * pz + x, py + y, -sn * px + c * pz + z);
-      run.nrm.push(c * nx + sn * nz, ny, -sn * nx + c * nz);
+      ua[ui] = u / uvScale;
+      ua[ui + 1] = v / (ay > 0.5 ? uvScale : uvScaleV);
+      ui += 2;
+      pa[pi] = c * px + sn * pz + x;
+      pa[pi + 1] = py + y;
+      pa[pi + 2] = -sn * px + c * pz + z;
+      na[pi] = c * nx + sn * nz;
+      na[pi + 1] = ny;
+      na[pi + 2] = -sn * nx + c * nz;
+      pi += 3;
     }
+    pos.n = nrm.n = pi;
+    uv.n = ui;
   }
-  private boxRun: { g: THREE.BufferGeometry; pos: number[]; nrm: number[]; uv: number[] } | null = null;
-  private runs: { g: THREE.BufferGeometry; pos: number[]; nrm: number[]; uv: number[] }[] = [];
-  geometry(): THREE.BufferGeometry | null {
+  private boxRun: BoxRun | null = null;
+  private runs: BoxRun[] = [];
+  /** Everything built, as separate unindexed geometries in mesh order (see `geometry`). */
+  parts(): THREE.BufferGeometry[] {
     for (const r of this.runs) {
       if (r.g.getAttribute('position')) continue;
-      r.g.setAttribute('position', new THREE.Float32BufferAttribute(r.pos, 3));
-      r.g.setAttribute('normal', new THREE.Float32BufferAttribute(r.nrm, 3));
-      r.g.setAttribute('uv', new THREE.Float32BufferAttribute(r.uv, 2));
+      r.g.setAttribute('position', new THREE.BufferAttribute(r.pos.take(), 3));
+      r.g.setAttribute('normal', new THREE.BufferAttribute(r.nrm.take(), 3));
+      r.g.setAttribute('uv', new THREE.BufferAttribute(r.uv.take(), 2));
     }
     this.runs = [];
     this.boxRun = null;
-    const parts = [...this.extra];
-    if (this.pos.length) {
+    const parts = this.extra.map((g) => (g.index ? g.toNonIndexed() : g));
+    const main = this.P.n > 0;
+    if (main) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+      g.setAttribute('position', new THREE.BufferAttribute(this.P.take(), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(this.N.take(), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(this.U.take(), 2));
       parts.push(g);
     }
     if (this.withRef) {
       for (const g of parts) {
         if (g.getAttribute('aRef')) continue;
         const n = g.getAttribute('position').count;
-        g.setAttribute('aRef', new THREE.Float32BufferAttribute(g === parts[parts.length - 1] && this.pos.length ? this.ref : new Float32Array(n * 4), 4));
+        g.setAttribute('aRef', new THREE.BufferAttribute(g === parts[parts.length - 1] && main ? this.R.take() : new Float32Array(n * 4), 4));
       }
     }
+    return parts;
+  }
+  /** Everything built, merged into one geometry (null when nothing was). */
+  geometry(): THREE.BufferGeometry | null {
+    const parts = this.parts();
     if (!parts.length) return null;
     return mergeGeometries(parts, false);
+  }
+  /** Let the lists go (they are many times the size of the meshes made from them). */
+  free() {
+    this.P = new FloatBuf();
+    this.N = new FloatBuf();
+    this.U = new FloatBuf();
+    this.R = new FloatBuf();
+    this.extra = [];
   }
 }
 
@@ -338,7 +410,47 @@ export interface StopBox {
   stops: string[];
 }
 
+/** The end of the current build slice (performance.now() ms): the builder yields once past it. */
+let sliceEnd = Infinity;
+const late = () => sliceEnd !== Infinity && performance.now() > sliceEnd;
+
+/** Every station built at once (tests and tools; the game uses startStation). */
 export function buildStation(game: Game, scene: THREE.Scene): Station {
+  const b = startStation(game, scene);
+  b.step(Infinity);
+  return b.station;
+}
+
+/**
+ * The stations built a slice at a time: `step(ms)` works for about that long and says whether the
+ * build is done. The station object is live from the start (stops, platform, concourse, holes are
+ * set by the first slice); its halls, trains, shops and solid boxes are only there once done, so
+ * the street stairs must stay shut (holes, under boxes, set_under_enabled) until then.
+ */
+export function startStation(game: Game, scene: THREE.Scene): { station: Station; step(ms: number): boolean } {
+  const station: Station = {
+    group: new THREE.Group(), stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
+    boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
+  };
+  station.group.name = 'station';
+  const gen = stationSteps(game, scene, station);
+  let done = false;
+  return {
+    station,
+    step(ms: number) {
+      if (done) return true;
+      sliceEnd = performance.now() + ms;
+      try {
+        done = !!gen.next().done;
+      } finally {
+        sliceEnd = Infinity;
+      }
+      return done;
+    },
+  };
+}
+
+function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Generator<void, void, void> {
   const spaces: Space[] = [];
   const readSpaces = () => {
     const S = game.under_spaces();
@@ -349,13 +461,8 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   readSpaces();
   let W = game.under_walls();
   const F = game.under_features();
-  const group = new THREE.Group();
-  group.name = 'station';
-  const station: Station = {
-    group, stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
-    boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
-  };
-  if (!spaces.length) return station;
+  const group = station.group;
+  if (!spaces.length) return;
 
   const plats = spaces.filter((s) => s.kind === PLATFORM);
   /** Somewhere to stand on a platform: its middle, or the middle of one of two side platforms. */
@@ -615,6 +722,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // ---------------------------------------------------------------- floors and ceilings
   const tile = 2.4;
   for (const s of spaces) {
+    if (late()) yield;
     if (s.kind === SHOP) continue; // floor, ceiling and walls of a bay are the shop's own (stationshops.ts)
     // (a transfer passage steeper than 1:4 is a stair: subway.rs TRANSFER_STAIR)
     const steep = s.kind === CORRIDOR && Math.abs(s.y1 - s.y0) > 0.5 * s.hz;
@@ -783,6 +891,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     return Math.max(top, floor + 0.05);
   };
   for (let i = 0; i < W.length; i += 8) {
+    if (late()) yield;
     const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
     const len = Math.hypot(x1 - x0, z1 - z0);
     // The hall on either side of the wall (front face looks along (-dz, dx)).
@@ -852,6 +961,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // Tunnel flights (deeper than a well): a sloped soffit between the hall at the foot and the
   // opening at the top, the escalators' own side walls, and the slab edge at the opening's low end.
   for (const w of wells) {
+    if (late()) yield;
     if (w.head === Infinity) continue;
     const rise = w.y1 - w.y0, cb = footCeil(w);
     const lzAt = (y: number) => -w.hz + (2 * w.hz * (y - w.y0)) / rise;
@@ -900,6 +1010,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   // Wells: shaft faces between the ceiling of the hall at the foot and the floor at the top,
   // glass balustrades round the opening.
   for (const w of wells) {
+    if (late()) yield;
     if (w.head !== Infinity) continue;
     const c = [toWorld(w, -w.hx, -w.hz), toWorld(w, w.hx, -w.hz), toWorld(w, w.hx, w.hz), toWorld(w, -w.hx, w.hz)];
     const yb = footCeil(w), yt = w.y1;
@@ -935,6 +1046,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
 
   // ---------------------------------------------------------------- platform: screen doors, tracks, tunnel
   for (const s of plats) {
+    if (late()) yield;
     const hall = halls[plats.indexOf(s)];
     const len = 2 * s.hz;
     const E = edgeOf(s), IN = inOf(s), sideP = sidePlat(s);
@@ -1053,6 +1165,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   const gateAt = (x: number, z: number) => gatesAt(x, z).some((r) => inRect(r, x, z, 0));
   // concourse columns (the narrower AREX hall has one row down the middle)
   for (const s of concs) {
+    if (late()) yield;
     const rows = s.hx > 9 ? [-5.5, 5.5] : [0];
     for (let lz = -s.hz + 8; lz < s.hz - 4; lz += 8) {
       for (const sx of rows) {
@@ -1169,6 +1282,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   });
   const colBoards = new Map<Hall, THREE.Texture>();
   for (const [i, c] of nameCols.entries()) {
+    if (late()) yield;
     // every other column pair, on the faces that look along the platform
     if (Math.round((c.lz + c.s.hz) / 10) % 2) continue;
     const t = colBoards.get(c.hl) ?? colBoards.set(c.hl, colBoardFor(c.hl)).get(c.hl)!;
@@ -1272,6 +1386,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   });
 
   for (let i = 0; i < F.length; i += 7) {
+    if (late()) yield;
     const [kind, x, y, z, yaw, a, b] = [F[i], F[i + 1], F[i + 2], F[i + 3], F[i + 4], F[i + 5], F[i + 6]];
     const { ax, az } = axes(yaw);
     const at = (u: number, v: number): [number, number] => [x + ax[0] * u + az[0] * v, z + ax[1] * u + az[1] * v];
@@ -1363,6 +1478,7 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
   };
   for (const c of concs) {
+    if (late()) yield;
     const hl = hallAt(c.cx, c.cz);
     const t = wayTexFor(hl);
     const zs = !hl.pair ? [-30, -10, 10, 30] : Array.from({ length: Math.floor((2 * c.hz - 20) / 20) + 1 }, (_, k) => -c.hz + 10 + k * 20);
@@ -1436,7 +1552,9 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   });
   const lineStops = (hl: Hall) => LINE_SEQ[hl.pair ? 31 : hl.ln.n] ?? [hl.def.name];
   const runOf = (hl: Hall): [number, number] => (hl.pair ? [runDir(0, 31), runDir(1, 30)] : [runDir(0, hl.ln.n), runDir(1, hl.ln.n)]);
-  const kits = plats.map((p, pi) => {
+  const kits: { k: ReturnType<typeof furnish>; tr: Trains }[] = [];
+  for (const [pi, p] of plats.entries()) {
+    if (late()) yield;
     const hl = halls[pi];
     const c = topHall(p);
     const k = furnish({
@@ -1455,9 +1573,10 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     // every box runs on its own timetable
     tr.t += 37 * pi;
     hl.group.add(tr.group);
-    return { k, tr };
-  });
+    kits.push({ k, tr });
+  }
   // Shops along the hall walls (stationshops.ts).
+  if (late()) yield;
   {
     const set = buildShops(shopPlan, { steel: M.steel, dark: M.dark, glass: M.glass, solid });
     for (const [hi, list] of set.meshes) for (const m of list) halls[hi].group.add(m);
@@ -1524,39 +1643,49 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
     }
     return best;
   };
-  const split = (src: THREE.BufferGeometry): [number, THREE.BufferGeometry][] => {
-    const g = src.index ? src.toNonIndexed() : src;
-    const pos = g.getAttribute('position') as THREE.BufferAttribute;
-    const nt = pos.count / 3;
-    const own = new Int16Array(nt);
+  // A builder's parts split by owner box, as one merged geometry split would be (the parts' triangles
+  // in order), without making the merged copy first.
+  const split = (parts: THREE.BufferGeometry[]): [number, THREE.BufferGeometry][] => {
+    if (!parts.length) return [];
+    const owns = parts.map((g) => {
+      const pos = g.getAttribute('position') as THREE.BufferAttribute;
+      const a = pos.array as Float32Array;
+      const nt = pos.count / 3;
+      const own = new Int16Array(nt);
+      for (let t = 0, o = 0; t < nt; t++, o += 9) own[t] = ownerOf((a[o] + a[o + 3] + a[o + 6]) / 3, (a[o + 2] + a[o + 5] + a[o + 8]) / 3);
+      return own;
+    });
     const count = new Map<number, number>();
-    for (let t = 0; t < nt; t++) {
-      const o = ownerOf((pos.getX(t * 3) + pos.getX(t * 3 + 1) + pos.getX(t * 3 + 2)) / 3, (pos.getZ(t * 3) + pos.getZ(t * 3 + 1) + pos.getZ(t * 3 + 2)) / 3);
-      own[t] = o;
-      count.set(o, (count.get(o) ?? 0) + 1);
-    }
-    if (count.size === 1) return [[own[0], g]];
-    // one pass per attribute, each triangle copied to its owner's part (in the same order)
+    for (const own of owns) for (let t = 0; t < own.length; t++) count.set(own[t], (count.get(own[t]) ?? 0) + 1);
     const owners = [...count.keys()];
+    if (owners.length === 1 && parts.length === 1) return [[owners[0], trim(parts[0])]];
+    // one pass per attribute, each triangle copied to its owner's part (in the same order)
     const slot = new Map(owners.map((o, i) => [o, i] as [number, number]));
-    const parts = owners.map(() => new THREE.BufferGeometry());
-    for (const name of Object.keys(g.attributes)) {
-      const a = g.getAttribute(name) as THREE.BufferAttribute;
-      const sz = a.itemSize, from = a.array as Float32Array, n3 = 3 * sz;
+    const out = owners.map(() => new THREE.BufferGeometry());
+    for (const name of Object.keys(parts[0].attributes)) {
+      const sz = parts[0].getAttribute(name).itemSize, n3 = 3 * sz;
       const to = owners.map((o) => new Float32Array(count.get(o)! * n3));
       const w = new Int32Array(owners.length);
-      for (let t = 0; t < nt; t++) {
-        const k = slot.get(own[t])!;
-        to[k].set(from.subarray(t * n3, (t + 1) * n3), w[k]);
-        w[k] += n3;
-      }
-      owners.forEach((_, k) => parts[k].setAttribute(name, new THREE.BufferAttribute(to[k], sz)));
+      parts.forEach((g, pi) => {
+        const from = (g.getAttribute(name) as THREE.BufferAttribute).array as Float32Array;
+        const own = owns[pi];
+        // (runs of triangles going to the same box copied at once; a subarray per triangle was
+        // most of the time spent here)
+        for (let t = 0; t < own.length; ) {
+          let e = t + 1;
+          while (e < own.length && own[e] === own[t]) e++;
+          const k = slot.get(own[t])!;
+          to[k].set(from.subarray(t * n3, e * n3), w[k]);
+          w[k] += (e - t) * n3;
+          t = e;
+        }
+      });
+      owners.forEach((_, k) => out[k].setAttribute(name, new THREE.BufferAttribute(to[k], sz)));
     }
-    return owners.map((o, k) => [o, parts[k]] as [number, THREE.BufferGeometry]);
+    return owners.map((o, k) => [o, out[k]] as [number, THREE.BufferGeometry]);
   };
-  const addMeshes = (src: THREE.BufferGeometry | null, mat: THREE.Material, order = 0) => {
-    if (!src) return;
-    for (const [o, g] of split(src)) {
+  const addMeshes = (parts: THREE.BufferGeometry[], mat: THREE.Material, order = 0) => {
+    for (const [o, g] of split(parts)) {
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, mat);
       mesh.matrixAutoUpdate = false;
@@ -1566,17 +1695,17 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       (o < 0 ? group : halls[o].group).add(mesh);
     }
   };
-  for (const k of Object.keys(B) as (keyof typeof M)[]) addMeshes(B[k].geometry(), M[k], k === 'glass' ? 3 : 0);
-  for (const { m, b } of dyn.values()) addMeshes(b.geometry(), m);
+  for (const k of Object.keys(B) as (keyof typeof M)[]) {
+    if (late()) yield;
+    addMeshes(B[k].parts(), M[k], k === 'glass' ? 3 : 0);
+  }
+  for (const { m, b } of dyn.values()) {
+    if (late()) yield;
+    addMeshes(b.parts(), m);
+  }
   // The builders' number lists are many times the size of the meshes made from them (hundreds of
   // MB for a few dozen stations): let them go now.
-  for (const b of [...Object.values(B), ...[...dyn.values()].map((d) => d.b)] as Builder[]) {
-    b.pos = [];
-    b.nrm = [];
-    b.uv = [];
-    b.ref = [];
-    b.extra = [];
-  }
+  for (const b of [...Object.values(B), ...[...dyn.values()].map((d) => d.b)] as Builder[]) b.free();
   for (const s of signs) {
     const o = ownerOf(s.position.x, s.position.z);
     (o < 0 ? group : halls[o].group).add(s);
@@ -1598,5 +1727,4 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
       tr.events.length = 0;
     });
   };
-  return station;
 }

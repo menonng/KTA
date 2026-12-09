@@ -88,21 +88,38 @@ export function findSites(game: Game, buildings: Float32Array, lanes: Lane[], av
   };
   const sites: MarketSite[] = [];
   const seen = new Set<string>();
+  // Footprint centroids once, by 240 m cell (every 동 looks only at the cells round its centre;
+  // footprints are still taken in list order, so the same door wins as with a walk over all).
+  const R = 240;
+  const foot: { i0: number; n: number; bx: number; bz: number }[] = [];
+  const byCell = new Map<number, number[]>();
+  for (let i = 0; i < buildings.length; ) {
+    const n = buildings[i++];
+    const i0 = i;
+    i += n * 2;
+    if (n < 3) continue;
+    let bx = 0, bz = 0;
+    for (let k = 0; k < n; k++) (bx += buildings[i0 + k * 2]), (bz += buildings[i0 + k * 2 + 1]);
+    bx /= n;
+    bz /= n;
+    const kk = key(Math.floor(bx / R), Math.floor(bz / R));
+    let a = byCell.get(kk);
+    if (!a) byCell.set(kk, (a = []));
+    a.push(foot.length);
+    foot.push({ i0, n, bx, bz });
+  }
   for (const [dong, cx, cz] of DONGS) {
     if (seen.has(dong)) continue;
     seen.add(dong);
     let best: MarketSite | null = null, bestS = -Infinity;
-    for (let i = 0; i < buildings.length; ) {
-      const n = buildings[i++];
-      const i0 = i;
-      i += n * 2;
-      if (n < 3) continue;
-      let bx = 0, bz = 0;
-      for (let k = 0; k < n; k++) (bx += buildings[i0 + k * 2]), (bz += buildings[i0 + k * 2 + 1]);
-      bx /= n;
-      bz /= n;
+    const near: number[] = [];
+    const gx = Math.floor(cx / R), gz = Math.floor(cz / R);
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) near.push(...(byCell.get(key(gx + dx, gz + dz)) ?? []));
+    near.sort((a, b) => a - b);
+    for (const f of near) {
+      const { i0, n, bx, bz } = foot[f];
       const dc = Math.hypot(bx - cx, bz - cz);
-      if (dc > 240) continue;
+      if (dc > R) continue;
       for (let k = 0; k < n; k++) {
         const ax = buildings[i0 + k * 2], az = buildings[i0 + k * 2 + 1];
         const k2 = (k + 1) % n;

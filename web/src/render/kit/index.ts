@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { Q } from '../../settings';
 import type { Game } from '../../wasm/kta_wasm.js';
 import { KIT_RING } from '../world';
-import { bakeKitTexture } from './tex';
+import { bakeMs as layerMs, startKitTexture } from './tex';
 import { partTypes, disposeParts } from './parts';
 import { KitLayer } from './layer';
 import { FacadeKit } from './facade';
@@ -45,7 +45,15 @@ export class Kit {
   /** Prop cells hand their kit records here (PropStreamer.kit). */
   readonly sink: KitSink;
   private tex: THREE.DataArrayTexture;
-  bakeMs = 0;
+  private texBake: ReturnType<typeof startKitTexture>;
+  /** Milliseconds the texture's layers took to paint, all told. */
+  get bakeMs() {
+    return layerMs.reduce((a, b) => a + b, 0);
+  }
+  /** Paint the texture's layers for about `ms`; true once all are painted. */
+  bake(ms: number) {
+    return this.texBake.step(ms);
+  }
 
   /** `far`: reach of the big parts' last LODs (the prop streaming radius). */
   constructor(game: Game, far: number) {
@@ -53,10 +61,10 @@ export class Kit {
     const ring = Q.kit;
     const low = ring <= 0;
     this.ring = ring;
-    const t0 = performance.now();
-    this.tex = bakeKitTexture(low ? 128 : 256);
+    // (painted a few layers at a time once the game is up: bake())
+    this.texBake = startKitTexture(low ? 128 : 256);
+    this.tex = this.texBake.tex;
     this.tex.anisotropy = Math.min(4, Q.aniso);
-    this.bakeMs = performance.now() - t0;
     const types = partTypes(Math.max(ring, 40), far, low);
     this.layer = new KitLayer(types, this.tex, Q.shadow > 0 && !low);
     this.group.add(this.layer.group);

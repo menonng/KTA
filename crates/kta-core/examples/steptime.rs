@@ -17,7 +17,45 @@ fn main() {
         out.extend(p);
     }
     let crowd: usize = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(228);
-    let mut w = kta_core::World::new(&out, 20261127, crowd).unwrap();
+    // Boot stages (what the loading screen waits for in GameBoot).
+    let t = std::time::Instant::now();
+    let mut b = kta_core::WorldBoot::new(&out, 20261127, crowd).unwrap();
+    let mut st = vec![("parse", t.elapsed().as_secs_f64() * 1e3)];
+    loop {
+        let t = std::time::Instant::now();
+        let done = b.step();
+        st.push(("stage", t.elapsed().as_secs_f64() * 1e3));
+        if done {
+            break;
+        }
+    }
+    let t = std::time::Instant::now();
+    let mut w = b.finish();
+    st.push(("finish", t.elapsed().as_secs_f64() * 1e3));
+    println!("boot ms: {}", st.iter().map(|(n, ms)| format!("{n} {ms:.0}")).collect::<Vec<_>>().join(", "));
+    {
+        // What the boot placed: obstacles, kit obstacles, parked cars, wires, and the prop cells
+        // round the middle of the map (a change to the placement code must leave these alone).
+        let mut h = 0xcbf29ce484222325u64;
+        let mut eat = |x: f32| h = (h ^ x.to_bits() as u64).wrapping_mul(0x100000001b3);
+        for (q, t) in &w.props.obstacles {
+            q.iter().for_each(|p| (eat(p[0]), eat(p[1])).1);
+            eat(*t);
+        }
+        for (q, a, b) in &w.props.kit_obstacles {
+            q.iter().for_each(|p| (eat(p[0]), eat(p[1])).1);
+            eat(*a);
+            eat(*b);
+        }
+        w.props.parked.iter().for_each(|x| eat(*x));
+        w.props.wire_spans.iter().for_each(|x| eat(*x));
+        for cz in -40..40 {
+            for cx in -40..40 {
+                w.prop_cell_instances(cx, cz).iter().for_each(|x| eat(*x));
+            }
+        }
+        println!("props hash {h:016x} (obstacles {}, kit {}, parked {})", w.props.obstacles.len(), w.props.kit_obstacles.len(), w.props.parked.len() / 5);
+    }
     let e = w.map.entrances.iter().find(|e| e.exit_no == 9).or(w.map.entrances.first()).cloned().unwrap();
     let (x0, z0) = (e.x + e.yaw.cos() * 4.0, e.z - e.yaw.sin() * 4.0);
     w.spawn(x0, z0);

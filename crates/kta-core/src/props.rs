@@ -231,6 +231,35 @@ fn emit(m: &mut PropMesh, pr: &Prim) {
     }
 }
 
+/// Marks for `Grid::near`: an id is taken once per query (a stamp per id; each query has its own
+/// stamp), in place of a search through the list so far, which made the map-wide placement
+/// quadratic in how many footprints and road pieces a query sees.
+#[derive(Default)]
+struct Seen {
+    stamp: Vec<u32>,
+    now: u32,
+}
+
+impl Seen {
+    fn next(&mut self) {
+        self.now = self.now.wrapping_add(1);
+        if self.now == 0 {
+            self.stamp.iter_mut().for_each(|s| *s = 0);
+            self.now = 1;
+        }
+    }
+    /// True the first time `id` comes up in this query.
+    fn first(&mut self, id: u32) -> bool {
+        let i = id as usize;
+        if i >= self.stamp.len() {
+            self.stamp.resize(i + 1, 0);
+        }
+        let new = self.stamp[i] != self.now;
+        self.stamp[i] = self.now;
+        new
+    }
+}
+
 /// Uniform grid over 2D boxes (road segments, building footprints) for proximity queries,
 /// stored sparsely (see `CellGrid`).
 #[derive(Default)]
@@ -260,8 +289,10 @@ impl Grid {
         });
         Grid { min, cell, w, h, cells }
     }
-    fn near(&self, p: P2, out: &mut Vec<u32>) {
+    /// Ids in the 3 x 3 cells round p, once each, in the order the cells list them.
+    fn near(&self, p: P2, out: &mut Vec<u32>, seen: &mut Seen) {
         out.clear();
+        seen.next();
         let cx = ((p[0] - self.min[0]) / self.cell).floor() as i32;
         let cz = ((p[1] - self.min[1]) / self.cell).floor() as i32;
         for z in cz - 1..=cz + 1 {
@@ -270,7 +301,7 @@ impl Grid {
                     continue;
                 }
                 for &id in self.cells.get(x as i64, z as i64) {
-                    if !out.contains(&id) {
+                    if seen.first(id) {
                         out.push(id);
                     }
                 }
@@ -437,10 +468,10 @@ impl PtGrid {
 
 /// Junctions: road vertices shared by 2+ roads (0.5 m grid), in a fixed order (HashMap order is
 /// random per run): point, its (road, vertex) list, the roads through it. Also the vertex map.
-type Junctions = (HashMap<(i32, i32), Vec<(usize, usize)>>, Vec<(P2, Vec<(usize, usize)>, Vec<usize>)>);
+type Junctions = (FastMap<(i32, i32), Vec<(usize, usize)>>, Vec<(P2, Vec<(usize, usize)>, Vec<usize>)>);
 
 fn junctions(m: &MapData) -> Junctions {
-    let mut verts: HashMap<(i32, i32), Vec<(usize, usize)>> = HashMap::new();
+    let mut verts: FastMap<(i32, i32), Vec<(usize, usize)>> = FastMap::default();
     for (ri, r) in m.roads.iter().enumerate() {
         for (vi, p) in r.pts.iter().enumerate() {
             verts.entry(((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32)).or_default().push((ri, vi));
@@ -604,12 +635,13 @@ struct Ctx<'a> {
     m: &'a MapData,
     ix: &'a PropIndex,
     tmp: Vec<u32>,
+    seen: Seen,
 }
 
 impl<'a> Ctx<'a> {
     /// Nearest road (distance beyond its edge, kind) within `r` of p.
     fn road_near(&mut self, p: P2, r: f32) -> Option<(f32, u8)> {
-        self.ix.road_grid.near(p, &mut self.tmp);
+        self.ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
         let mut best: Option<(f32, u8)> = None;
         for &i in &self.tmp {
             let RoadSeg { a, b, half, kind: k, .. } = self.ix.road_segs[i as usize];
@@ -624,7 +656,7 @@ impl<'a> Ctx<'a> {
     /// If p lies on a carriageway (or within `margin` of its edge), the point
     /// pushed out to `margin` beyond the edge, with that road's kind.
     fn out_of_carriageway(&mut self, p: P2, margin: f32) -> Option<(P2, u8)> {
-        self.ix.road_grid.near(p, &mut self.tmp);
+        self.ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
         let mut best: Option<(f32, P2, u8)> = None;
         for &i in &self.tmp {
             let RoadSeg { a, b, half, kind: k, .. } = self.ix.road_segs[i as usize];
@@ -650,7 +682,7 @@ impl<'a> Ctx<'a> {
     }
     /// Direction of the nearest road segment.
     fn road_dir(&mut self, p: P2) -> Option<P2> {
-        self.ix.road_grid.near(p, &mut self.tmp);
+        self.ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
         let mut best: Option<(f32, P2)> = None;
         for &i in &self.tmp {
             let RoadSeg { a, b, .. } = self.ix.road_segs[i as usize];
@@ -664,7 +696,7 @@ impl<'a> Ctx<'a> {
         best.map(|b| b.1)
     }
     fn in_building(&mut self, p: P2, margin: f32) -> bool {
-        self.ix.bld_grid.near(p, &mut self.tmp);
+        self.ix.bld_grid.near(p, &mut self.tmp, &mut self.seen);
         for &i in &self.tmp {
             let b = &self.m.buildings[i as usize];
             if point_in_polygon(p, &b.pts) {
@@ -684,7 +716,7 @@ impl<'a> Ctx<'a> {
     }
     /// Nearest building wall point within r: (point, outward normal).
     fn wall_near(&mut self, p: P2, r: f32) -> Option<(P2, P2)> {
-        self.ix.bld_grid.near(p, &mut self.tmp);
+        self.ix.bld_grid.near(p, &mut self.tmp, &mut self.seen);
         let mut best: Option<(f32, P2, P2)> = None;
         for &i in &self.tmp {
             let b = &self.m.buildings[i as usize];
@@ -715,11 +747,11 @@ fn yaw_of(n: P2) -> f32 {
 
 /// Subway entrances by 32 m cell (an opening and its pad span less than a cell): "does q stand in
 /// a stair opening or on its parapets (plus pad)" without a pass over every entrance.
-struct EntCells(HashMap<(i32, i32), Vec<(P2, f32)>>);
+struct EntCells(FastMap<(i32, i32), Vec<(P2, f32)>>);
 
 impl EntCells {
     fn new(m: &MapData) -> EntCells {
-        let mut ent_cells: HashMap<(i32, i32), Vec<(P2, f32)>> = HashMap::new();
+        let mut ent_cells: FastMap<(i32, i32), Vec<(P2, f32)>> = FastMap::default();
         for e in &m.entrances {
             let c = [e.x, e.z];
             let k = ((c[0] / 32.0).floor() as i32, (c[1] / 32.0).floor() as i32);
@@ -816,7 +848,7 @@ impl Props {
         let ix = PropIndex::new(m);
         let mut p = Props::empty(keep);
         {
-            let mut ctx = Ctx { m, ix: &ix, tmp: Vec::new() };
+            let mut ctx = Ctx { m, ix: &ix, tmp: Vec::new(), seen: Seen::default() };
             if keep == Keep::All {
                 p.place_buildings(&mut ctx, None);
             }
@@ -896,7 +928,7 @@ impl Props {
         let lo = [k.0 as f32 * CELL, k.1 as f32 * CELL];
         let hi = [lo[0] + CELL, lo[1] + CELL];
         let mut p = Props::empty(Keep::Cell(k));
-        let mut ctx = Ctx { m, ix: &self.ix, tmp: Vec::new() };
+        let mut ctx = Ctx { m, ix: &self.ix, tmp: Vec::new(), seen: Seen::default() };
         // Building props stand within 2 m of the footprint (the index boxes carry that pad).
         let blds = self.ix.bld_grid.ids_in(lo, hi);
         p.place_buildings(&mut ctx, Some(&blds));
@@ -1879,7 +1911,7 @@ impl Props {
     pub fn finish(&mut self, m: &MapData, g: &dyn Fn(P2) -> f32) {
         let ix = std::mem::take(&mut self.ix);
         {
-            let mut ctx = Ctx { m, ix: &ix, tmp: Vec::new() };
+            let mut ctx = Ctx { m, ix: &ix, tmp: Vec::new(), seen: Seen::default() };
             self.place_crossing_kit(&mut ctx, g);
         }
         self.ix = ix;
@@ -1987,10 +2019,10 @@ impl Props {
     fn place_clutter(&mut self, ctx: &mut Ctx) {
         let m = ctx.m;
         // What already stands on the ground: centre and radius, on a 4 m grid.
-        let mut taken: HashMap<(i32, i32), Vec<(P2, f32)>> = HashMap::new();
+        let mut taken: FastMap<(i32, i32), Vec<(P2, f32)>> = FastMap::default();
         let key = |p: P2| ((p[0] / 4.0).floor() as i32, (p[1] / 4.0).floor() as i32);
-        let mark = |t: &mut HashMap<(i32, i32), Vec<(P2, f32)>>, p: P2, r: f32| t.entry(key(p)).or_default().push((p, r));
-        let free = |t: &HashMap<(i32, i32), Vec<(P2, f32)>>, p: P2, r: f32| {
+        let mark = |t: &mut FastMap<(i32, i32), Vec<(P2, f32)>>, p: P2, r: f32| t.entry(key(p)).or_default().push((p, r));
+        let free = |t: &FastMap<(i32, i32), Vec<(P2, f32)>>, p: P2, r: f32| {
             let k = key(p);
             for dx in -2..=2 {
                 for dz in -2..=2 {
@@ -2014,7 +2046,7 @@ impl Props {
         let major = |k: u8| matches!(k & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK | road::BUS);
 
         // Junction corners: a convex traffic mirror on most alley junctions, a CCTV pole on some.
-        let mut verts: HashMap<(i32, i32), Vec<(usize, usize)>> = HashMap::new();
+        let mut verts: FastMap<(i32, i32), Vec<(usize, usize)>> = FastMap::default();
         for (ri, r) in m.roads.iter().enumerate() {
             for (vi, p) in r.pts.iter().enumerate() {
                 verts.entry(((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32)).or_default().push((ri, vi));

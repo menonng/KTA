@@ -290,7 +290,15 @@ function areaMapTex(def: StationDef, col: string) {
 
 // ------------------------------------------------------------------ platform signage
 /** Arrival indicator: black LED panel, amber dot-matrix text. */
+/** Arrival boards by text: every box of a line shows the same ones (drawn once, shared). */
+const pidsTexs = new Map<string, THREE.CanvasTexture>();
 function pidsTex(line: string, dest: string, state: string) {
+  const key = `${line}|${dest}|${state}`;
+  let t = pidsTexs.get(key);
+  if (!t) pidsTexs.set(key, (t = pidsDraw(line, dest, state)));
+  return t;
+}
+function pidsDraw(line: string, dest: string, state: string) {
   return tex(512, 128, (g, w, h) => {
     g.fillStyle = '#0b0b0c';
     g.fillRect(0, 0, w, h);
