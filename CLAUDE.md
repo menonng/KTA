@@ -36,7 +36,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 33개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 37개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
@@ -104,7 +104,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 열차 안 목격자가 그 자리에 나타나지 않고 걸어오게 하기
 
 ### 종로·시청 (2026-12-09 일부 반영, `props.rs` `Downtown`, `render/plazas.ts`)
-- 청계천 물길: 데이터 도구에서 OSM waterway와 보행로 윤곽으로 지면을 4~5 m 파고 석축·계단을 넣기
+- 청계천: 물길과 석축은 보이기만 합니다(`render/cheonggye.ts`). 산책로를 걸을 수 있게 하고 행인이 물길 위에 뜨지 않게 하기
+- 세종대로: 화면에서는 중앙버스차로를 없앴지만 교통 시뮬레이션은 아직 그 차로를 버스 전용으로 봅니다
 - 랜드마크: 광화문, 세종문화회관, 교보빌딩, 종로타워. 최근 건축물은 신청사처럼 단순형으로
 - 종로 말고 다른 중앙버스차로의 실제 색 확인, 광화문광장 나무 수(실제 약 5,000그루), 바닥분수 효과
 - 종각 남동쪽 빈 땅: OSM에 건물 윤곽이 없음. 실제 상태 확인 필요
@@ -113,6 +114,17 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 새 지도의 메모리 줄이기. 지금 wasm이 512~531 MB로 목표 300 MB를 넘습니다. 방법은 셀 단위 소품 배치, 성긴 경로 격자, 역별 지하, 구별 간판 아틀라스입니다.
 - 옛 지도 로딩이 8초 느려진 문제
 - 새 구역 랜드마크 모델
+
+### 외벽·거리 (2026-12-09 반영분의 나머지, `crates/kta-core/src/facade.rs`, `web/public/data/seoul.facades.json`)
+- 건물별 외벽 표는 30동뿐입니다. 사진을 못 찾은 큰길가 건물 13곳과 홍대·신촌 쪽 건물별 지정
+- 필로티 주차·방범창·실외기 같은 주택가 세부, 복도식 아파트
+- 홍대 레드로드(적갈색 노면·붉은 볼라드), 연남동 숲길의 남은 레일, 망원시장 아치 지붕
+- 참고 사진은 Mapillary 공식 API와 웹에서 찾은 사진만 봅니다. 구글 스트리트뷰·카카오 로드뷰·네이버 거리뷰는 약관 때문에 쓰지 않습니다
+
+### 지하철 주행·안내방송·상가 (2026-12-09 반영분의 나머지)
+- 열차를 타는 동안 코어의 플레이어 좌표는 지도 밖 객차 방에 그대로 있습니다(실제 위치는 `__kta.ride.where()`)
+- 안내방송 음성은 CPU로 만든 것이라 일부 역명 발음이 어색합니다. 문장·기준 음성·모델은 `tools/voice/announce_lines.py`, `announce_voices.json`에 있어 GPU가 있는 곳에서 다시 만들 수 있습니다. 실제 방송 음악·실제 사람 목소리는 쓰지 않습니다
+- 상가 점원은 말풍선뿐이고 음성이 없습니다. 옷은 색만 바뀝니다
 
 ### 그 밖
 - 캠퍼스 경비실·고깔·차단기, 포장(회색 화강석 블록 + 적갈색 벽돌)

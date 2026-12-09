@@ -41,7 +41,8 @@ import { WorldMap } from './hud/worldmap';
 import { SURFACE } from './render/surface';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
 import { installLampLighting, updateLampGrid } from './render/lampgrid';
-import { loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
+import { fromLatLon, loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
+import { loadFacadeTable } from './render/facadetable';
 import { Precipitation } from './render/weather';
 import { WEATHERS, type Weather } from './render/environment';
 import { shopCategory, hoursFor, isOpen } from './sim/hours';
@@ -708,6 +709,8 @@ async function boot() {
   let frameCount = 0;
   let onFrames: () => void = () => {};
   const framesDrawn = new Promise<void>((r) => (onFrames = r));
+  // Surveyed building facades (small table, after the first frames).
+  void framesDrawn.then(() => loadFacadeTable(game, here.id, (la, lo) => fromLatLon(here, la, lo), () => kit?.facade?.replan()));
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const precompile = async () => {
     // Everything visible only inside this synchronous block (no frame can be drawn in between);

@@ -4,7 +4,8 @@
 // around the camera.
 //
 // Everything is placed from the same numbers the façade shader paints with (world.ts FACADE):
-// the building seed with its zone in the top three bits, the kind, the height rounded to 0.5 m,
+// the building seed with its zone in the top three bits and its facade type (kta_core::facade)
+// in bits 8-12, or its surveyed row (render/facadetable.ts), the kind, the height rounded to 0.5 m,
 // the bay width colW and storey height floorH, the window size, the shader's own hashes (kH1,
 // kH2, mirrored here in float32), and the facade coordinate u that runs on round each building's
 // walls. So a surround frames a painted window exactly, and the shader fades out its painted
@@ -17,6 +18,7 @@ import type { Game } from '../../wasm/kta_wasm.js';
 import { L } from './tex';
 import { T } from './parts';
 import { STRIDE, type KitLayer } from './layer';
+import { FACADE_ROWS } from '../facadetable';
 
 // ---- the shader's hashes in float32 ---------------------------------------------------------
 const f = Math.fround;
@@ -71,47 +73,50 @@ interface Look {
    * building gets no window parts (they could frame windows the wall does not show).
    */
   unsure: boolean;
+  /** Storeys of the lobby podium (no windows of the floors above on them). */
+  podStoreys: number;
+  /** Crown kind (3: a solid band in place of the top storey's windows). */
+  crown: number;
 }
 
 function look(b: Bld): Look {
   const s = b.seed, z = b.zone, k = b.kind;
   const fH = Math.min(Math.round(b.h * 2), 2047) * 0.5;
+  // facade type (kta_core::facade, bits 8-12 of the seed) or the surveyed row (facadetable.ts)
+  const row = FACADE_ROWS.get(b.id);
+  const type = Math.floor(s / 256) % 32;
+  const mat = row ? row.mat : type % 8;
+  const fen = row ? row.fen : type >> 3;
+  // the shader's dequantised table values (RGBA8 / 255 times its scale)
+  const deq = (v: number, q: number, scale: number) => f(f(Math.max(1, Math.min(255, Math.round(v * q))) / 255) * f(scale));
   let floorH = 3.3;
   let colW = f(2.2 + f(kH1(mul(s, 2.1)) * f(1.8)));
+  if (fen === 2) colW = f(1.25 + f(kH1(mul(s, 2.1)) * f(0.75)));
+  else if (fen === 1) colW = f(1.3 + f(kH1(mul(s, 2.1)) * f(0.6)));
   if (z > 6.5) {
     floorH = 4.0;
     colW = f(2.8 + kH1(mul(s, 2.1)) * 1.4);
   } else if (z > 5.5) {
     floorH = 3.6;
     colW = f(3.0 + kH1(mul(s, 2.1)) * 0.5);
+  } else if ((z === 3 || k === 6) && fH > 24) {
+    floorH = f(3.6 + f(0.6 * kH1(mul(s, 2.9))));
   }
-  // cladding: is it brick (the campus window width and the stone lintels depend on it)
-  const r = kH1(f(mul(s, 1.37) + f(3.1)));
-  let m0, m1;
-  if (z < 0.5) [m0, m1] = [0.4, 0.54];
-  else if (z < 1.5) [m0, m1] = [0.24, 0.34];
-  else if (z < 2.5) [m0, m1] = [0.06, 0.12];
-  else if (z < 3.5) [m0, m1] = [0.02, 0.05];
-  else if (z < 4.5) [m0, m1] = [0.1, 0.16];
-  else if (z < 5.5) [m0, m1] = [0.25, 0.35];
-  else if (z < 6.5) [m0, m1] = [0.24, 0.3];
-  else [m0, m1] = [0.03, 0.08];
-  if (k === 5) [m0, m1] = [0, 0];
-  else if (k === 6) [m0, m1] = [0.02, 0.04];
-  else if (k === 7) [m0, m1] = [0.06, 0.1];
-  const brick = r < m1;
-  void m0;
-  const h113 = kH1(mul(s, 11.3));
+  if (row?.bay) colW = deq(row.bay, 10, 25.5);
+  if (row?.storey) floorH = deq(row.storey, 20, 12.75);
+  const brick = fen !== 3 && (mat === 1 || mat === 2);
+  // Only punched windows get surrounds and sills (ribbon, fins and curtain walls have none).
+  const curtain = fen !== 0;
   const near = (h: number, t: number) => Math.abs(h - t) < 0.012;
-  const cA = (k === 2 || k === 0 || k === 6) && fH > 9.5, cT = k === 6 ? (fH > 24 ? 0.9 : 0.55) : z > 2.5 && z < 3.5 ? 0.72 : z > 1.5 && z < 2.5 ? 0.4 : z > 3.5 ? 0.06 : 0.18;
-  const cB = z > 6.5 && fH > 34;
-  const curtain = (cA && h113 < cT) || (cB && h113 < 0.3);
   const pA = z < 1.5 && k === 1 && fH > 9 && fH < 21;
   const h193 = kH1(mul(s, 19.3));
   const piloti = pA && h193 < 0.42;
   let winW = 0.4 + kH1(mul(s, 4.3)) * 0.32;
   let winH = 0.42 + kH1(mul(s, 5.9)) * 0.2;
-  if (z > 1.5 && z < 3.5) {
+  if (z < 1.5) {
+    winW = 0.36 + kH1(mul(s, 4.3)) * 0.26;
+    winH = 0.4 + kH1(mul(s, 5.9)) * 0.16;
+  } else if (z > 1.5 && z < 3.5) {
     winW = Math.min(0.92, winW + 0.26);
     winH += 0.08;
   } else if (z > 3.5 && z < 4.5) {
@@ -131,14 +136,33 @@ function look(b: Bld): Look {
     winW = 0.34;
     winH = 0.3;
   }
-  const sA = z <= 2.5 && fH <= 24 && k <= 4.5;
+  if (fen === 1) {
+    winW = 0.975;
+    winH = 0.5 + 0.14 * kH1(mul(s, 5.9));
+  } else if (fen === 2) {
+    winW = 0.56 + 0.16 * kH1(mul(s, 4.3));
+    winH = 0.66;
+  } else if (mat === 7 && z > 1.5 && k !== 5) {
+    winW = 0.42 + 0.22 * kH1(mul(s, 4.3)) + (fH > 30 ? 0.12 : 0);
+    winH = 0.48 + 0.14 * kH1(mul(s, 5.9)) + (fH > 30 ? 0.06 : 0);
+  }
+  if (row?.winW) winW = deq(row.winW, 255, 1);
+  if (row?.winH) winH = deq(row.winH, 255, 1);
+  const sA = z <= 2.5 && fH <= 24 && k <= 4.5 && fen === 0 && !row;
   const h217 = kH1(mul(s, 21.7));
   const stairOK = sA && h217 <= 0.7;
-  const unsure = (cA && near(h113, cT)) || (cB && near(h113, 0.3)) || (pA && near(h193, 0.42)) || (sA && near(h217, 0.7));
+  // podium storeys (no windows of the storeys above on them) and the crown band
+  const podAuto = (z === 3 || k === 6 || fen >= 2) && (fH > 20 || fen === 3) && k !== 5 && z < 5.5;
+  const podK = row ? row.podium : podAuto ? 1 : 0;
+  const podStoreys = podK > 0 ? (row?.podiumStoreys ? Math.min(4, row.podiumStoreys) : fH > 60 && kH1(mul(s, 35.3)) < 0.5 ? 2 : 1) : 0;
+  const crA = !row && fH > 14 && k !== 5 && z > 0.5 && z < 5.5;
+  const h331 = kH1(mul(s, 33.1));
+  const crown = row ? row.crown : crA ? Math.floor(h331 * (fen === 3 ? 4 : 3.4)) : 0;
+  const unsure = (pA && near(h193, 0.42)) || (sA && near(h217, 0.7)) || (crA && fen !== 3 && near(h331, 3 / 3.4)) || (podAuto && fH > 60 && near(kH1(mul(s, 35.3)), 0.5));
   const bars = (k === 1 || k === 0) && z < 1.5 && kH1(mul(s, 3.3)) < 0.6;
   const mw = 1.6 + kH1(mul(s, 7.7)) * 1.4;
   const nB = 3 + Math.floor(kH1(mul(s, 17.9)) * 3);
-  return { floorH, colW, fH, winW, winH, brick, curtain, piloti, stairOK, bars, mw, nB, unsure };
+  return { floorH, colW, fH, winW, winH, brick, curtain, piloti, stairOK, bars, mw, nB, unsure, podStoreys, crown };
 }
 
 /** A wall of a building: corners, facade u at its ends, outward normal. */
@@ -351,6 +375,11 @@ export class FacadeKit {
       this.assembleT = 0.2;
     }
   }
+  /** Plan every building again (the surveyed facades came in). */
+  replan() {
+    this.entries.clear();
+    this.dirty = true;
+  }
   /** Bring everything near (x, z) in at once (start, teleport). */
   flush(x: number, z: number) {
     this.update(x, z, 1, 1e9);
@@ -391,7 +420,9 @@ export class FacadeKit {
       while ((j + 1 + 0.3 + wh) * lk.floorH <= lk.fH - 0.9) j++;
       return j;
     };
-    const jTop = topFloor(lk.winH);
+    let jTop = topFloor(lk.winH);
+    // a solid crown band takes the top storey's windows
+    while (lk.crown === 3 && jTop > 0 && (jTop + 0.3 + lk.winH) * lk.floorH > lk.fH - lk.floorH * 0.8) jTop--;
     // storeys fully under the roof (balconies, meters)
     const jStorey = Math.max(0, Math.floor(lk.fH / lk.floorH + 1e-3) - 1);
     const open = (w: Wall, u: number) => {
@@ -506,7 +537,7 @@ export class FacadeKit {
             }
             continue;
           }
-          for (let j = 1; j <= jTop; j++) {
+          for (let j = Math.max(1, lk.podStoreys); j <= jTop; j++) {
             if (covered.has(`${w.i}:${k}:${j}`)) continue;
             const y = (j + 0.3) * lk.floorH, wh = lk.winH * lk.floorH;
             put(p, T.FRAME, x, y, z, yaw, 0, 0, ww, wh, 0, surround | (sill === 3 ? 4 : 8), fTint, fTint, fTint, 0);
