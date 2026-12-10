@@ -1,7 +1,7 @@
 // Settings screen (Esc / F10): graphics quality, key bindings and mouse, sound.
 // The game is paused while it is open.
 
-import { ACTIONS, QUALITY, QUALITY_ORDER, Q, RESERVED, autoQuality, bindKey, keyName, keyOf, resetKeys, saveSettings, settings, type Action, type QualityId } from '../settings';
+import { ACTIONS, QUALITY, QUALITY_ORDER, Q, RESERVED, TECHS, autoQuality, qualityForced, bindKey, keyName, keyOf, resetKeys, saveSettings, settings, type Action, type QualityId } from '../settings';
 
 type Tab = 'gfx' | 'keys' | 'sound';
 
@@ -11,7 +11,7 @@ export class SettingsPanel {
   open = false;
   onToggle: ((open: boolean) => void) | null = null;
   /** Reload with a new quality tier (main stores where the player was first). */
-  onApplyQuality: ((q: QualityId) => void) | null = null;
+  onApplyQuality: ((q: QualityId, pin?: boolean) => void) | null = null;
   /** Ask main to route the next key press here (null: stop). */
   onCapture: ((fn: ((code: string) => void) | null) => void) | null = null;
   /** Open the full map from the pause screen. */
@@ -124,7 +124,7 @@ export class SettingsPanel {
     this.body.innerHTML = `
       <div class="opt-grid">${cards}</div>
       <p class="opt-note">${autoQuality ? `지금 품질은 자동으로 골랐습니다 (${esc(autoQuality.why)}${autoQuality.name ? ` · ${esc(autoQuality.name)}` : ''}). 직접 고르면 그 품질을 계속 씁니다.<br>` : ''}품질을 바꾸면 화면을 다시 불러옵니다. 위치, 시각, 돈은 그대로 이어집니다.</p>
-      <div class="opt-row"><button class="opt-apply"${changed ? '' : ' disabled'}>${changed ? `「${QUALITY[this.pick].label}」로 바꾸고 다시 불러오기` : '지금 품질 그대로'}</button></div>`;
+      <div class="opt-row"><button class="opt-apply"${changed ? '' : ' disabled'}>${changed ? `「${QUALITY[this.pick].label}」로 바꾸고 다시 불러오기` : '지금 품질 그대로'}</button></div>${this.techHtml()}`;
     this.body.querySelectorAll<HTMLButtonElement>('.opt-q').forEach((b) =>
       b.addEventListener('click', () => {
         this.pick = b.dataset.q as QualityId;
@@ -134,6 +134,30 @@ export class SettingsPanel {
     this.body.querySelector('.opt-apply')!.addEventListener('click', () => {
       if (this.pick !== Q.id) this.onApplyQuality?.(this.pick);
     });
+    this.body.querySelectorAll<HTMLInputElement>('.opt-tech input').forEach((c) =>
+      c.addEventListener('change', () => {
+        const k = c.dataset.k!;
+        settings.techOff = settings.techOff.filter((x) => x !== k);
+        if (!c.checked) settings.techOff.push(k);
+        saveSettings();
+        this.renderGfx();
+      }),
+    );
+    this.body.querySelector('.opt-tech-apply')?.addEventListener('click', () => this.onApplyQuality?.(Q.id, false));
+  }
+
+  /** Per-technique switches of the running tier (최상·높음): find the one that misbehaves. */
+  private techHtml() {
+    const base = QUALITY[Q.id] as unknown as Record<string, unknown>;
+    const list = TECHS.filter((t) => base[t.key]);
+    if (!list.length) return '';
+    const now = Q as unknown as Record<string, unknown>;
+    const pending = list.some((t) => !!now[t.key] === settings.techOff.includes(t.key));
+    const rows = list
+      .map((t) => `<label class="opt-tech"><input type="checkbox" data-k="${t.key}"${settings.techOff.includes(t.key) ? '' : ' checked'}> <b>${t.label}</b> <small>${t.note}</small></label>`)
+      .join('');
+    return `<section class="opt-techs"><h4>세부 기법 — 화면이 이상하면 하나씩 꺼 보고 알려 주세요</h4>${rows}
+      <div class="opt-row"><button class="opt-apply opt-tech-apply"${pending && !qualityForced ? '' : ' disabled'}>${qualityForced ? '주소의 quality 인자로 고정됨' : pending ? '적용하고 다시 불러오기' : '지금 설정 그대로'}</button></div></section>`;
   }
 
   private renderKeys() {

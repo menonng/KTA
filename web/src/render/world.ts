@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { TextureSet } from './textures';
 import { FACADE_TABLE } from './facadetable';
+import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
 
 const HASH = /* glsl */ `
 // Sine-free hashes (stable for large inputs on all GPUs).
@@ -714,6 +715,13 @@ if (fRoof > 0.5) {
       float on = mix(step(0.15, kH1(floor(bay / (3.0 + floor(kH1(fSeed * 17.9) * 3.0))) + fSeed * 0.3)), 0.85, farF);
       vec3 inside = mix(room * lightC, vec3(0.75, 0.7, 0.62), farF);
       float level = mix(0.2, 0.5, uNight) * on;
+      // >>> night window lighting (render/nightlight.ts): a shop window is the brightest thing on a
+      // Seoul street after dark; shut ones (by the hour, uNightMix.z) keep a dim night light.
+      {
+        float openN = step(kH1(shopI * 3.31 + fSeed * 0.71), uNightMix.z);
+        level = mix(0.2, mix(0.12, 1.25, openN), uNight) * on;
+      }
+      // <<< night window lighting
       fCol = mix(fCol, vec3(0.02), glass);
       fNt = mix(fNt, vec3(0.0, 0.0, 1.0), glass);
       fRough = mix(fRough, 0.06, glass);
@@ -781,6 +789,13 @@ if (fRoof > 0.5) {
     float lit = max(litR, litF);
     vec3 lampC = mix(vec3(1.0, 0.9, 0.74), vec3(0.86, 0.93, 1.0), step(0.45, kH2(vec2(pI, floor(cg.y) + fSeed))));
     vec3 inside = mix(room, vec3(0.5), farF) * mix(vec3(1.0), lampC, uNight);
+    // >>> night window lighting (render/nightlight.ts): office rooms lit by the hour (uNightMix.x)
+    litR = step(1.0 - 0.85 * uNightMix.x, kH2(vec2(floor(cg.y) * 3.1 + pI, fSeed)));
+    litF = step(1.0 - 0.3 * uNightMix.x, kH2(vec2(floor(cg.y), fSeed * 1.7)));
+    lit = max(litR, litF);
+    // (far away the mean of the lit share, so a tower does not go black or white as a whole)
+    lit = mix(lit, 0.85 * uNightMix.x + 0.08, farF);
+    // <<< night window lighting
     float level = mix(0.035, 0.62 * lit + 0.006, uNight);
     float fr3 = max(fres, mix(0.32, 0.62, mirrorG));
     level *= 1.0 - 0.7 * mirrorG * (1.0 - uNight);
@@ -901,6 +916,22 @@ if (fRoof > 0.5) {
       vec3 lightC = mix(vec3(1.0, 0.78, 0.5), vec3(0.75, 0.86, 1.0), step(0.85, rs));
       float level = mix(0.09, 0.85 * lit + 0.025, uNight);
       vec3 inside = mix(room * mix(vec3(1.0), lightC, uNight), vec3(0.55, 0.5, 0.45) * mix(0.5, 0.48 + 0.0 * lit, uNight), farF);
+      // >>> night window lighting (render/nightlight.ts): the share of lit rooms follows the
+      // building's use and the hour (offices empty after the evening, homes stay lit until past
+      // midnight), daylight-white LED in about half the homes and warm white in the rest, and a
+      // television's flicker in some living rooms. Far away and on the painted-window tiers the
+      // window keeps its light colour.
+      {
+        float occ = (fZone > 2.5 && fZone < 3.5) || fKind == 6.0 ? uNightMix.x : fZone > 1.5 && fZone < 2.5 ? mix(uNightMix.x, uNightMix.y, 0.5) : uNightMix.y;
+        lit = step(1.0 - occ, rs);
+        lightC = mix(vec3(1.0, 0.76, 0.5), vec3(0.8, 0.88, 1.0), step(0.5, fract(rs * 13.7)));
+        float tv = lit * step(fract(rs * 29.3), 0.16) * step(fZone, 1.5);
+        float fl = kN(vec2(uNightMix.w * 6.0, rs * 91.0));
+        lightC = mix(lightC, vec3(0.55, 0.7, 1.0) * (0.45 + 0.9 * fl), tv);
+        level = mix(0.09, (0.85 - 0.25 * tv) * lit + 0.025, uNight);
+        inside = mix(room * mix(vec3(1.0), lightC, uNight), mix(vec3(0.3, 0.27, 0.24), lightC * 0.62, uNight), farF);
+      }
+      // <<< night window lighting
       fCol = mix(fCol, vec3(0.02), glassA);
       fRough = mix(fRough, 0.05, glassA);
       fNt = mix(fNt, vec3(0.0, 0.0, 1.0), cov);
@@ -1351,6 +1382,7 @@ export const KIT_RING = { value: new THREE.Vector2(0, 0) };
 export function createBuildingMaterial(night: { value: number }, tex: TextureSet, sky: SkyUniforms) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.0 });
   m.onBeforeCompile = (s) => {
+    s.uniforms.uNightMix = NIGHT_MIX; // night window lighting (render/nightlight.ts)
     s.uniforms.uNight = night;
     s.uniforms.uShopMap = SHOP_PLANS.map;
     s.uniforms.uShopRect = SHOP_PLANS.rect;
@@ -1376,6 +1408,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FACADE_NORMAL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
+    s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
   m.customProgramCacheKey = () => 'kta-facade-tex-15-q' + Q.shader;
   return m;
@@ -1727,7 +1760,7 @@ function createSpillMaterial(night: { value: number }) {
       void main() {
         // Pools in front of individual shop bays rather than an even band.
         float bay = h(floor(vP.xz / 3.2));
-        float k = vA * vA * uNight * (1.6 + 2.4 * bay);
+        float k = vA * vA * uNight * (2.6 + 3.4 * bay); // (night: shop light on the pavement, stronger)
         gl_FragColor = vec4(k * vec3(1.0, 0.82, 0.62), 1.0);
       }`,
     uniforms: { uNight: night },
@@ -1983,12 +2016,15 @@ function buildSkylineFiller(night: { value: number }, used: [number, number, num
           float wx = smoothstep(0.22 - w.x, 0.22 + w.x, f.x) * (1.0 - smoothstep(0.78 - w.x, 0.78 + w.x, f.x));
           float wy = smoothstep(0.3 - w.y, 0.3 + w.y, f.y) * (1.0 - smoothstep(0.76 - w.y, 0.76 + w.y, f.y));
           fWin = wall * wx * wy * step(1.0, vFW.y);
-          fLit = step(0.55, fract(sin(dot(floor(g), vec2(41.3, 289.1)) + vFS * 17.0) * 43758.5453));
+          // (night window lighting: lit share by the hour, offices and homes mixed)
+          fLit = step(1.0 - mix(uNightMix.x, uNightMix.y, 0.6), fract(sin(dot(floor(g), vec2(41.3, 289.1)) + vFS * 17.0) * 43758.5453));
           diffuseColor.rgb *= (0.75 + 0.5 * vFS) * mix(1.0, 0.45, fWin);
           diffuseColor.rgb *= 1.0 - 0.75 * uNight;
         }`,
       )
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fWin * fLit * vec3(1.0, 0.8, 0.55) * 0.75 * uNight;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fWin * fLit * mix(vec3(1.0, 0.78, 0.52), vec3(0.82, 0.9, 1.0), step(0.5, fract(vFS * 7.3 + vFW.y * 0.03))) * 0.9 * uNight;');
+    s.uniforms.uNightMix = NIGHT_MIX;
+    s.fragmentShader = NIGHT_DECL + s.fragmentShader;
   };
   mat.customProgramCacheKey = () => 'kta-skyline-2';
   const inst = new THREE.InstancedMesh(geo, mat, count);

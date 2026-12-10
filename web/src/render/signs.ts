@@ -169,7 +169,7 @@ function signMaterial(night: { value: number }, atlasSize: number) {
         diffuseColor.rgb = sCol;
         vec3 sEm = sCol * em;`,
       )
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEm * mix(0.3, 1.3, uNight);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEm * mix(0.3, 2.4, uNight); // (night: lit signs are what lights a Seoul street)');
   };
   m.customProgramCacheKey = () => 'kta-signs-5';
   return { m, tSigns };

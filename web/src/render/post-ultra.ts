@@ -28,6 +28,11 @@ export function halton(i: number, b: number) {
 /** Sub-pixel offsets (pixels, -0.5..0.5) for 16 frames. */
 export const JITTER: [number, number][] = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5]);
 
+/** Not-a-number / infinity test on the bits (cannot be folded away like isnan()). */
+export const BAD = /* glsl */ `
+bool bad(float x) { return (floatBitsToUint(x) & 0x7f800000u) == 0x7f800000u; }
+bool bad3(vec3 c) { return bad(c.x) || bad(c.y) || bad(c.z); }`;
+
 const IGN = /* glsl */ `
 float ignN(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 
@@ -75,11 +80,14 @@ vec3 clipBox(vec3 mn, vec3 mx, vec3 q) {
 }
 // A pixel that is not a number (a 0/0 or a pow of a negative somewhere upstream; drivers differ
 // in where those turn up) would be blended into the history and spread from there for good.
-vec3 sane(vec3 c, vec3 alt) { return any(isnan(c)) || any(isinf(c)) ? alt : c; }
+// Tested on the bits (an all-ones exponent is NaN or Inf): some shader compilers fold isnan()
+// away under fast-math, integer tests they cannot. Then clamped to the graded range.
+${BAD}
+vec3 sane(vec3 c, vec3 alt) { return bad3(c) ? alt : min(max(c, 0.0), 4.0); }
 void main() {
   vec3 cur = sane(texture2D(tCur, vUv).rgb, vec3(0.0));
   // Nearest depth of the 3x3 neighbourhood: edges of foreground objects carry their own motion.
-  float d = 1.0;
+  float d = 1.0, dFar = 0.0;
   vec2 duv = vUv;
   vec3 m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e4), mx = vec3(-1e4);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -88,28 +96,42 @@ void main() {
     m1 += s; m2 += s * s; mn = min(mn, s); mx = max(mx, s);
     float sd = texture2D(tDepth, vUv + o).x;
     if (sd < d) { d = sd; duv = vUv + o; }
+    dFar = max(dFar, sd);
   }
   vec4 v = uProjInvJ * vec4(duv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   v /= v.w;
-  vec4 pc = d >= 0.99999 ? uPrevVP * vec4(mat3(uViewInv) * v.xyz, 0.0) : uPrevVP * (uViewInv * vec4(v.xyz, 1.0));
+  bool sky = d >= 0.99999;
+  // View depth of this pixel's (dilated) surface, kept in the history's alpha for the next frame.
+  float zNow = sky ? 1e4 : -v.z;
+  vec4 pc = sky ? uPrevVP * vec4(mat3(uViewInv) * v.xyz, 0.0) : uPrevVP * (uViewInv * vec4(v.xyz, 1.0));
   vec2 prevUv = vUv + (pc.xy / pc.w * 0.5 + 0.5 - duv);
   if (uReset > 0.5 || pc.w <= 0.0 || prevUv.x < 0.0 || prevUv.y < 0.0 || prevUv.x > 1.0 || prevUv.y > 1.0) {
-    gl_FragColor = vec4(cur, 1.0);
+    gl_FragColor = vec4(cur, zNow);
     return;
   }
+  // Disocclusion and moving objects (there are no per-object motion vectors): the depth the
+  // history saw there against the depth this surface had in the previous view. A mismatch means
+  // the history shows something else (a car that drove on, a person who walked past), so it
+  // gets little weight instead of leaving a trail. Lenient where the 3x3 spans an edge.
+  vec4 vf = uProjInvJ * vec4(0.0, 0.0, dFar * 2.0 - 1.0, 1.0);
+  float spread = sky ? 0.0 : clamp((-vf.z / vf.w - zNow) / max(zNow, 0.1), 0.0, 1.0);
+  float hz = texture2D(tHist, prevUv).a;
+  float zPrev = sky ? 1e4 : pc.w;
+  float rel = bad(hz) ? 1.0 : abs(hz - zPrev) / max(min(hz, zPrev), 0.1);
+  float dis = sky && hz > 5e3 ? 0.0 : smoothstep(0.04 + spread, 0.16 + 2.0 * spread, rel);
   float px = length((vUv - prevUv) / uTexel);
   vec3 mu = m1 / 9.0;
   vec3 sig = sqrt(abs(m2 / 9.0 - mu * mu));
   // Tighter box while moving (ghost trails), looser when still (less flicker on thin detail).
-  float g = mix(1.25, 0.8, clamp(px / 4.0, 0.0, 1.0));
+  float g = mix(mix(1.25, 0.8, clamp(px / 4.0, 0.0, 1.0)), 0.5, dis);
   vec3 h = toY(sane(histCR(prevUv), cur));
   h = clipBox(max(mu - g * sig, mn), min(mu + g * sig, mx), h);
   vec3 cy = toY(cur);
-  float a = mix(0.085, 0.22, clamp(px / 8.0, 0.0, 1.0));
+  float a = mix(mix(0.085, 0.22, clamp(px / 8.0, 0.0, 1.0)), 0.85, dis);
   // Luma weighting (anti-flicker): bright sub-pixel sparkles weigh less.
   float wc = a / (1.0 + cy.x), wh = (1.0 - a) / (1.0 + h.x);
   vec3 r = sane(fromY((cy * wc + h * wh) / (wc + wh)), cur);
-  gl_FragColor = vec4(max(r, 0.0), 1.0);
+  gl_FragColor = vec4(r, zNow);
 }`;
 
 export const filmFs = /* glsl */ `
@@ -210,11 +232,13 @@ void main() {
         t = t * t;
         vec2 o = dir * sr * t;
         o += sign(o) * uTexel; // at least a texel away
-        vec3 s0 = viewPos(vUv + o) - p;
-        vec3 s1 = viewPos(vUv - o) - p;
+        vec2 u0 = vUv + o, u1 = vUv - o;
+        vec3 s0 = viewPos(u0) - p;
+        vec3 s1 = viewPos(u1) - p;
         float l0 = length(s0), l1 = length(s1);
-        float w0 = clamp((rad - l0) / (rad * 0.4), 0.0, 1.0);
-        float w1 = clamp((rad - l1) / (rad * 0.4), 0.0, 1.0);
+        // Off-screen taps read the clamped edge texel (a false wall at the border): no weight.
+        float w0 = clamp((rad - l0) / (rad * 0.4), 0.0, 1.0) * step(0.0, min(min(u0.x, u0.y), 1.0 - max(u0.x, u0.y)));
+        float w1 = clamp((rad - l1) / (rad * 0.4), 0.0, 1.0) * step(0.0, min(min(u1.x, u1.y), 1.0 - max(u1.x, u1.y)));
         hc0 = max(hc0, mix(low0, dot(s0 / max(l0, 1e-4), V), w0));
         hc1 = max(hc1, mix(low1, dot(s1 / max(l1, 1e-4), V), w1));
       }
@@ -230,6 +254,8 @@ void main() {
     ao = clamp(vis * 0.5, 0.0, 1.0);
     // Multiple bounces off mid-grey city surfaces (Jimenez' fit, albedo 0.45).
     ao = max(ao, ((ao * 0.586 - 1.516) * ao + 1.930) * ao);
+    // Far away the depth buffer's steps (24 bits: ~0.2 m at 1 km) turn into normal noise: fade out.
+    ao = mix(ao, 1.0, smoothstep(250.0, 600.0, -p.z));
   }
   // Contact shadows: a short march towards the sun catches the small occluders the shadow map
   // misses (kerbs, steps, bollards, feet, window reveals).

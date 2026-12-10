@@ -11,6 +11,7 @@ import * as THREE from 'three';
 
 const CELL = 16, N = 128; // 128 x 128 cells = 2 km square around the camera
 const RANGE = 19; // metres a lamp reaches
+const LAMP_GAIN = 1.7; // night strength in the grid header (lampStrength() stays 0..1)
 const W = N * 2, H = N * 2 + 1; // 2 x 2 texels per cell, plus the header row
 const data = new Float32Array(W * H * 4);
 const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
@@ -80,7 +81,7 @@ export const lampLighting = () => enabled;
 const lampPower = (h: number) => (h > 7 ? 2.3 : h > 5 ? 1.25 : 1.0);
 
 /** Current lamp strength (0 by day, 1 at night). */
-export const lampStrength = () => (enabled ? data[3] : 0);
+export const lampStrength = () => (enabled ? data[3] / LAMP_GAIN : 0);
 
 /**
  * The `n` lamps nearest to (x, z) within `range` m, written as x, head height, z, power into
@@ -113,7 +114,8 @@ export function setLamps(list: Float32Array | number[]) {
 /** Keep the grid around the camera and set the strength (0 by day). */
 export function updateLampGrid(cx: number, cz: number, night: number) {
   if (!enabled) return;
-  const power = night * 1.0;
+  // (night: Seoul's LED street lights keep the road and pavement plainly lit, not a dim glow)
+  const power = night * LAMP_GAIN;
   if (Math.hypot(cx - at[0], cz - at[1]) < 96) {
     if (data[3] !== power) {
       data[3] = power;

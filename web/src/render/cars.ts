@@ -881,6 +881,18 @@ function materials(night: { value: number }) {
   const paint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.04 });
   // Light factory tint: reflective, but the cabin shows through up close.
   const glass = new THREE.MeshStandardMaterial({ color: 0x2a323a, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.6, transparent: true, opacity: 0.62, depthWrite: false });
+  // Lit cabins by night: glass whose geometry carries aLit = 1 (the buses) shows the lit saloon
+  // behind it; other glass has no such attribute (reads 0), so it is one program for all glass.
+  glass.onBeforeCompile = (s) => {
+    s.uniforms.uNight = night;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aLit;\nvarying float vLit;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = aLit;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vLit;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.95, 0.97, 1.0) * vLit * uNight * 1.4;');
+  };
+  glass.customProgramCacheKey = () => 'kta-carglass-1';
 
   const trim = detail(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.55, metalness: 0.3, side: THREE.DoubleSide }), { kind: 'plastic', scale: 3, amount: 0.7 });
   const lights = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.2, metalness: 0.1 });

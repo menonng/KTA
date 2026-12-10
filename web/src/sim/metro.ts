@@ -1416,6 +1416,11 @@ export class Ride {
     return c.distanceTo(t);
   }
 
+  /** Room to world while riding (the frame the camera is carried in, for the TAA history), else null. */
+  get carryMatrix(): THREE.Matrix4 | null {
+    return this.inside ? this.toW : null;
+  }
+
   /** The camera, placed in the room while riding, carried to the car's real place (call last). */
   viewCamera(cam: THREE.Camera) {
     if (!this.inside) return;
