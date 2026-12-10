@@ -870,6 +870,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       river = new River({ game, han: h, play, moves, people, audio, hud, scene });
       Object.assign((window as unknown as { __kta: object }).__kta, { swim: { state: () => river!.state(), dunk: (x: number, z: number) => river!.dunk(x, z, pv), river }, boat: { list: () => river!.boats.info(), board: (i: number) => river!.boardAt(i, pv), docks: () => h.docks } });
     });
+  // Down on the tracks through a broken screen door or a platform's staff door (play/track.ts),
+  // loaded the first time the player is down in a station.
+  let track: import('./play/track').Track | null = null;
+  let trackLoad: Promise<import('./play/track').Track> | null = null;
+  const loadTrack = () =>
+    (trackLoad ??= import('./play/track').then(({ Track }) => (track = new Track({ game, station, play, moves, people, audio, hud, scene, glass, rails: () => game.rails(), busy: () => ride.inside || ride.busy || busRide.aboard }))));
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const precompile = async () => {
     // Everything visible only inside a synchronous block (no frame can be drawn in between).
@@ -1082,6 +1088,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (code === 'F10' || (code === 'Escape' && (opts.open || (!phone.open && !wmap.open)))) return opts.toggle();
     // In the river (swimming, a car in the water): its own keys first.
     if (!wmap.open && river?.key(code, pv)) return;
+    if (!wmap.open && track?.key(code, pv)) return;
     const free = play.state === 'play' && !phone.open && !wmap.open;
     const onFoot = !play.driving && free;
     if (menuOpen && /^Digit[1-9]$/.test(code)) {
@@ -1923,6 +1930,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const glassCam = new THREE.Vector3();
   const glassCar = (x: number, z: number) => carLayer.parkedCars.reduce<CarInst | null>((m, c) => (c.t < 10 && (!m || Math.hypot(c.x - x, c.z - z) < Math.hypot(m.x - x, m.z - z)) ? c : m), null);
   Object.assign(api, { glass, glassSnd, glassCar }); // glassCar: nearest parked car (debug)
+  Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
   function collectStats() {
     const info = renderer.info;
@@ -2076,6 +2084,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // Past the Han's rail or off a bridge: the bank, the water, a car going in (play/swim.ts).
     river?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz, input.held('ControlLeft') || input.held('KeyC'), input.held('Space'), ride.busy || busRide.aboard, camera);
+    if (!track && stationReady && game.underground()) void loadTrack();
+    track?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz);
     if (doorsDirty) {
       // Doors the crowd goes in at: open shops (just in front of the fascia sign) and stair tops.
       doorsDirty = false;
@@ -2460,7 +2470,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camTarget.z += rz * k;
     }
     {
-      const d = Math.min(bm.cameraFix(camera.position, camTarget), ride.cameraClamp(camera.position, camTarget), play.driving ? Infinity : busRide.cameraClamp(camera.position, camTarget));
+      const d = Math.min(bm.cameraFix(camera.position, camTarget), track?.active ? track.cameraClamp(camera.position, camTarget) : ride.cameraClamp(camera.position, camTarget), play.driving ? Infinity : busRide.cameraClamp(camera.position, camTarget));
       people.heroHidden = d < 0.7;
     }
     camera.lookAt(camTarget);

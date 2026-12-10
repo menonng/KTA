@@ -153,4 +153,42 @@ export class WaterAudio {
       }
     }
   }
+
+  /** A train in the tunnel: low rumble of wheels on rail, level 0..1 (0 stops it). */
+  setRumble(k: number) {
+    const ctx = this.ctx;
+    if (k <= 0.01 || !ctx) {
+      if (this.rumble) {
+        const r = this.rumble;
+        const t = this.audio.ctx!.currentTime;
+        r.g.gain.setTargetAtTime(0, t, 0.15);
+        r.s.stop(t + 0.8);
+        this.rumble = null;
+      }
+      return;
+    }
+    if (!this.rumble) {
+      const s = ctx.createBufferSource();
+      s.buffer = this.noiseBuf(ctx);
+      s.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.Q.value = 0.8;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      s.connect(f).connect(g).connect(this.audio.sfx);
+      s.start();
+      this.rumble = { s, f, g };
+    }
+    const t = ctx.currentTime;
+    this.rumble.f.frequency.setTargetAtTime(120 + 520 * k, t, 0.1);
+    this.rumble.g.gain.setTargetAtTime(0.32 * k * k, t, 0.1);
+  }
+  private rumble: { s: AudioBufferSourceNode; f: BiquadFilterNode; g: GainNode } | null = null;
+
+  /** A heavy blow (struck by a train). */
+  thud() {
+    this.burst(90, 0.6, 0.005, 0.5, 0.9, 0.6);
+    this.burst(900, 0.8, 0.002, 0.2, 0.35, 0.5);
+  }
 }
