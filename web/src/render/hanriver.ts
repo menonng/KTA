@@ -1141,8 +1141,12 @@ export class HanRiver {
       im.computeBoundingSphere();
       this.group.add(im);
     };
-    inst(new THREE.CylinderGeometry(1, 1, 1, 20, 1), concM, cyl);
-    inst(new THREE.BoxGeometry(1, 1, 1), concM, box);
+    // The piers get their own copy of the deck concrete: one material drawn by both plain and
+    // instanced meshes swaps three.js programs (and redoes the program lookup) twice a frame.
+    const concI = concM.clone();
+    concI.onBeforeCompile = concM.onBeforeCompile;
+    inst(new THREE.CylinderGeometry(1, 1, 1, 20, 1), concI, cyl);
+    inst(new THREE.BoxGeometry(1, 1, 1), concI, box);
     inst(new THREE.BoxGeometry(1, 1, 1), triMat(steelTexture(), 0xffffff, 0.5, { roughness: 0.55, metalness: 0.25 }), mem);
   }
 

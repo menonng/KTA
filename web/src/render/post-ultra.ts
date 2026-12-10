@@ -1,7 +1,7 @@
 // Top-tier (최상) additions to the post chain, all switchable from the quality table:
 //  - TAA: Halton(2,3) sub-pixel jitter of the projection, history reprojected from the depth
-//    buffer (camera motion), 3x3 YCoCg variance clipping against ghosting on moving cars and
-//    people, Catmull-Rom history fetch so the image stays sharp. Runs on the graded image, so
+//    buffer (camera motion; the player's own vehicle with its own motion), 3x3 YCoCg variance
+//    clipping against ghosting on moving cars and people, Catmull-Rom history fetch so the image stays sharp. Runs on the graded image, so
 //    the noisy terms of the composite (AO, contact shadows, volumetric march, SSR) are
 //    accumulated over frames too, which is what lets them use few samples per pixel.
 //  - GTAO: ground-truth (horizon-based) ambient occlusion, Jimenez et al. 2016, two slices of
@@ -46,6 +46,12 @@ uniform mat4 uPrevVP;
 uniform vec2 uTexel;
 uniform vec2 uHistSize;
 uniform float uReset;
+// One rigid body moving with the camera (the player's vehicle): world -> its frame now, its
+// frame -> world last frame, half extents in its frame (y from the ground up), on/off.
+uniform mat4 uMovInv;
+uniform mat4 uMovPrev;
+uniform vec3 uMovHalf;
+uniform float uMovOn;
 varying vec2 vUv;
 vec3 toY(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
 vec3 fromY(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
@@ -103,7 +109,15 @@ void main() {
   bool sky = d >= 0.99999;
   // View depth of this pixel's (dilated) surface, kept in the history's alpha for the next frame.
   float zNow = sky ? 1e4 : -v.z;
-  vec4 pc = sky ? uPrevVP * vec4(mat3(uViewInv) * v.xyz, 0.0) : uPrevVP * (uViewInv * vec4(v.xyz, 1.0));
+  vec4 wp = uViewInv * vec4(v.xyz, 1.0);
+  // On the player's vehicle the surface moved with it since the last frame: carry the point back
+  // with the vehicle's own motion (the camera follows it, so it stands nearly still on screen;
+  // reprojected as if it stood still in the world it smeared at speed).
+  if (!sky && uMovOn > 0.5) {
+    vec3 lp = (uMovInv * wp).xyz;
+    if (abs(lp.x) < uMovHalf.x && abs(lp.z) < uMovHalf.z && lp.y > -0.4 && lp.y < uMovHalf.y) wp = uMovPrev * vec4(lp, 1.0);
+  }
+  vec4 pc = sky ? uPrevVP * vec4(mat3(uViewInv) * v.xyz, 0.0) : uPrevVP * wp;
   vec2 prevUv = vUv + (pc.xy / pc.w * 0.5 + 0.5 - duv);
   if (uReset > 0.5 || pc.w <= 0.0 || prevUv.x < 0.0 || prevUv.y < 0.0 || prevUv.x > 1.0 || prevUv.y > 1.0) {
     gl_FragColor = vec4(cur, zNow);

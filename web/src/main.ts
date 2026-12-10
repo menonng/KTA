@@ -1,3 +1,4 @@
+import './render/singlepass'; // first: patches Material before any module makes one
 import './style.css';
 import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
@@ -39,6 +40,7 @@ import { twoWheelSpots } from './render/bikes';
 import { loadCarModels } from './render/cars';
 import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
+import { FramePacer } from './platform/pacing';
 import { WorldMap } from './hud/worldmap';
 import { SURFACE } from './render/surface';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
@@ -78,6 +80,7 @@ import { GlassAudio } from './audio/glass';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
+// Frame-rate cap (design: 60 on high-refresh screens too); ?fps=0 draws on every refresh.
 const FPS_CAP = Number(params.get('fps') ?? 60);
 const SCALE = Number(params.get('scale') ?? 1);
 const CROWD = Number(params.get('crowd') ?? Q.crowd);
@@ -826,6 +829,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         o.visible = true;
       }
     });
+    // Street furniture and trees not in range yet: stand-ins for this pass only (render/models.ts).
+    const standIns = models.standIns();
+    for (const m of standIns) scene.add(m);
     const fillWas = fill.visible;
     const jobs: Promise<unknown>[] = [];
     for (const on of [true, false]) {
@@ -843,6 +849,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     renderer.setRenderTarget(null);
     fill.visible = fillWas;
     for (const o of hidden) o.visible = false;
+    for (const m of standIns) {
+      scene.remove(m);
+      m.dispose();
+    }
     await Promise.all(jobs);
   };
 
@@ -1135,18 +1145,24 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let camDist = 5.2;
   const frameTimes: number[] = [];
   const fstats = new FrameStats();
+  // Even frame spacing under the cap: every n-th display refresh (platform/pacing.ts).
+  const pacer = new FramePacer(FPS_CAP);
   const moverBuf = new Float32Array(5 * 48);
+  const moverQ = new THREE.Quaternion(), moverE = new THREE.Euler(), moverP = new THREE.Vector3(), moverS = new THREE.Vector3(1, 1, 1);
   // ?prof: per-section CPU time (ms, running mean) in __kta.prof.
   const PROF = params.has('prof');
   const prof: Record<string, number> = {};
   let profT = 0;
   /** ?prof: frames in which a CPU section (not the draw) ran long: [section, ms, game hour]. */
   const spikes: [string, number, number][] = [];
+  /** ?prof: the last frame's CPU time per section (ms), for frame-by-frame drive tests. */
+  const profLast: Record<string, number> = {};
   const mark = (name: string) => {
     if (!PROF) return;
     const t = performance.now();
     if (name !== 'start') {
       const ms = t - profT;
+      profLast[name] = ms;
       prof[name] = (prof[name] ?? 0) * 0.97 + ms * 0.03;
       prof[name + '.max'] = Math.max(prof[name + '.max'] ?? 0, ms);
       if (ms > 5 && name !== 'render' && spikes.length < 400) spikes.push([name, +ms.toFixed(1), +hours.toFixed(3)]);
@@ -1162,9 +1178,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // a stretch of on-time frames and stepping back when frames run long.
   const dr = { slow: 0, ok: 0, lastChange: 0, fixed: params.has('scale') || Q.minScale >= Q.scale };
   const dynRes = (ms: number, now: number) => {
+    // (the frame pacer may step to fewer frames a second while the resolution is at its floor)
+    pacer.hold = !dr.fixed && post.scale > Q.minScale + 0.01;
     if (dr.fixed || now - dr.lastChange < 1500) return;
-    if (ms > 18.5) dr.slow++;
-    else if (ms < 17.6) dr.ok++;
+    // On time: within half a refresh of the paced interval (60 Hz: 16.7 ms; 144 Hz at 72 fps: 13.9).
+    const tgt = pacer.targetMs, slack = pacer.refreshMs * 0.5;
+    if (ms > Math.max(18.5, tgt + slack)) dr.slow++;
+    else if (ms < Math.max(17.6, tgt + slack * 0.5)) dr.ok++;
     if (dr.slow > 20) {
       post.setScale(Math.max(Q.minScale, post.scale - 0.08));
       dr.slow = dr.ok = 0;
@@ -1463,6 +1483,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     player: () => [pv[0], pv[2], pv[1]],
     prof,
     spikes,
+    profLast,
+    /** Debug (drive tests): the camera, frames drawn, the traffic lanes. */
+    cam: camera,
+    frameNo: () => frameCount,
+    lanes: () => traffic.lanes,
     glide: (vx: number, vz: number) => (glide = vx || vz ? [vx, vz] : null),
     /** Triangles by mesh name/type (instances included, no frustum test). */
     triBreakdown: () => {
@@ -1756,7 +1781,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   function frame(now: number) {
     requestAnimationFrame(frame);
     const elapsed = now - last;
-    if (elapsed < 1000 / FPS_CAP - 1) return;
+    if (!pacer.tick(now, elapsed)) return;
     lastFrameMs = elapsed;
     if (now - saveT > 5000) {
       saveT = now;
@@ -1823,9 +1848,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // Driving, police, wanted level, health (before the core step: it places the player).
     play.update(dt, input.bits, { brake: input.held('Space') }, pv, cv, yv);
+    mark('play');
     provoke.update(dt, pv, cv, yv);
     resist.update(dt, pv);
-    mark('play');
+    mark('provoke');
     // Moving cars near the player are solid (pedestrians are handled in the core).
     {
       let n = 0;
@@ -2044,6 +2070,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     audio.announce.update({ station, ride, px: wpx, py: wpy, pz: wpz });
     commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
     commuters.update(dt, wpx, wpy, wpz);
+    mark('commuters');
     // (down a black market's stair the light follows the depth: the street stays lit at the door)
     underK = riding ? 1 : underK + ((bm.here ? bm.underK : under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
@@ -2090,6 +2117,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     market.update(dt, px, pz);
     delivery.update(dt, px, pz, py);
+    mark('apps');
     // The black markets' doors are found once the stations are open (their basements must miss
     // the stations' spaces, and the station build reads the core's spaces before that).
     if (stationReady && !bm.ready && !bmSearch) {
@@ -2109,10 +2137,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       step();
     }
     bm.update(dt, px, py, pz, now, game.underground(), 1 - env.night.value, camera);
+    mark('bm');
     guard.pp = { x: px, y: py, z: pz };
     guard.update(dt, aiming, camera, window.innerWidth, window.innerHeight);
     fac.update(px, pz, env.night.value, now / 1000);
     lms.update(px, pz, env.night.value);
+    mark('sites');
     // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load
     // some time after the start (never with the first screen).
     for (const b of play.blasts) glass.blast(b.x, b.y, b.z, b.r);
@@ -2240,6 +2270,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     ride.viewCamera(camera);
     // 최상 TAA: history carried with the train car, dropped on a cut between kinds of place.
     post.carry = ride.carryMatrix;
+    {
+      // 최상 TAA: the player's vehicle reprojected with its own motion (render/post-ultra.ts).
+      const mc = play.car, mv = post.mover;
+      mv.on = !!mc && !riding;
+      if (mc) {
+        moverQ.setFromEuler(moverE.set(-(mc.pitch ?? 0), mc.yaw, -(mc.lean ?? 0), 'YXZ'));
+        mv.m.compose(moverP.set(mc.x, mc.y ?? 0, mc.z), moverQ, moverS);
+        const h = CAR_HALF[mc.t];
+        mv.half.set(h[0] + 0.35, mc.t === 5 ? 3.8 : 2.6, h[1] + 0.35);
+      }
+    }
     post.cut((riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0));
 
     post.atmo.lut = env.lut.texture;
@@ -2293,6 +2334,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
           `1% low     ${f.low1.toFixed(1)}`,
           `0.1% low   ${f.low01.toFixed(1)}`,
           `worst      ${f.worstMs.toFixed(1)} ms`,
+          `pacing     ${pacer.summary()}`,
           `RAM JS     ${pm ? (pm.usedJSHeapSize / 1048576).toFixed(0) + ' / ' + (pm.totalJSHeapSize / 1048576).toFixed(0) + ' MB' : 'n/a (Chrome only)'}`,
           `RAM wasm   ${st.wasmMB} MB`,
           `GPU est.   ${gpuMB.toFixed(0)} MB`,

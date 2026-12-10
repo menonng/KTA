@@ -61,6 +61,8 @@ export class ModelLayer {
   private dirty = new Set<number>();
   private full: ModelInst[][] = MODEL_NAMES.map(() => []);
   private cullAt = { x: 1e9, z: 1e9 };
+  /** Where each model's instances were last culled (x, z). */
+  private cullAtM = new Float32Array(MODEL_NAMES.length * 2).fill(1e9);
   private recull = new Set<number>();
   private loaded = false;
   private kit: StreetKitMats = kitMaterials();
@@ -123,6 +125,31 @@ export class ModelLayer {
     this.loaded = true;
     for (let i = 0; i < MODEL_NAMES.length; i++) this.dirty.add(i);
     this.flush();
+  }
+
+  /**
+   * Stand-ins for the parts not on the map yet (no instance in range so far): one instance each,
+   * as they will be drawn (instanced, instance colours, shadow casting), for a precompile pass to
+   * build their programs before the first one comes into view (a compile there is a hitch on a
+   * real GPU, met every few hundred metres when driving). The caller adds them for one pass and
+   * then disposes of them.
+   */
+  standIns(): THREE.InstancedMesh[] {
+    const out: THREE.InstancedMesh[] = [];
+    if (!this.loaded) return out;
+    const c = new THREE.Color(1, 1, 1);
+    this.parts.forEach((parts, mi) => {
+      for (const part of parts) {
+        if (part.mesh) continue;
+        const m = new THREE.InstancedMesh(part.geo, part.mat, 1);
+        m.setColorAt(0, c);
+        m.castShadow = CASTS.has(mi) && part.lod !== 'far';
+        m.receiveShadow = true;
+        m.frustumCulled = false;
+        out.push(m);
+      }
+    });
+    return out;
   }
 
   /** Night level 0..1: lights of shelters, displays and adverts. */
@@ -192,10 +219,23 @@ export class ModelLayer {
   /** Keep only instances within each model's draw distance (re-run as the player moves). */
   update(x: number, z: number) {
     if (!this.loaded) return;
-    if ((x - this.cullAt.x) ** 2 + (z - this.cullAt.z) ** 2 > 36) {
-      for (let i = 0; i < MODEL_NAMES.length; i++) this.recull.add(i);
-      this.cull(x, z);
-    }
+    // Each model is culled again once the player has moved a twelfth of its draw distance (at
+    // least 6 m) from where it last was, the stalest first and at most a few models a frame: all
+    // of them every 6 m (as before) stalled a frame several times a second at driving speed.
+    // (a jump: the start, a teleport: all at once)
+    const jump = (x - this.cullAt.x) ** 2 + (z - this.cullAt.z) ** 2 > 50 * 50;
+    let n = jump ? -1e9 : 0;
+    for (let pass = 0; pass < 2 && n < 3; pass++)
+      for (let i = 0; i < MODEL_NAMES.length && n < 3; i++) {
+        const lim = Math.max(6, RANGE[i] / 12);
+        const d2 = (x - this.cullAtM[i * 2]) ** 2 + (z - this.cullAtM[i * 2 + 1]) ** 2;
+        // first pass: twice past the limit (overdue), then the rest that are due
+        if (d2 > lim * lim * (pass === 0 ? 4 : 1)) {
+          if (!this.recull.has(i)) n++;
+          this.recull.add(i);
+        }
+      }
+    if (this.recull.size) this.cull(x, z);
   }
 
   private cull(x: number, z: number) {
@@ -208,6 +248,8 @@ export class ModelLayer {
     const s = new THREE.Vector3();
     const c = new THREE.Color();
     for (const mi of this.recull) {
+      this.cullAtM[mi * 2] = x;
+      this.cullAtM[mi * 2 + 1] = z;
       const r2 = RANGE[mi] * RANGE[mi];
       const all = this.full[mi].filter((it) => (it.x - x) ** 2 + (it.z - z) ** 2 < r2);
       const l2 = LOD_DIST * LOD_DIST;
