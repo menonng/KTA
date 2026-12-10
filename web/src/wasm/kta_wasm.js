@@ -601,6 +601,14 @@ export class Game {
         wasm.game_set_driving(this.__wbg_ptr, on);
     }
     /**
+     * Open or shut fare gate lane i (see under_gate_pieces).
+     * @param {number} i
+     * @param {boolean} open
+     */
+    set_gate_open(i, open) {
+        wasm.game_set_gate_open(this.__wbg_ptr, i, open);
+    }
+    /**
      * Make the alley clutter of a quality tier solid (call once, at start).
      * @param {number} density
      */
@@ -867,6 +875,19 @@ export class Game {
      */
     under_features() {
         const ret = wasm.game_under_features(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Fare gate lines in pieces (kta_core::subway::gate_pieces), 10 floats each: kind (0 fence,
+     * 1 cabinet, 2 lane, 3 wide lane), centre x, floor y, centre z, the line's yaw, width along
+     * the line, length across it, the paid side (+1 / -1 along the line's local z), the lane
+     * index for `set_gate_open` (-1 for fences and cabinets), and the gate line's index.
+     * @returns {Float32Array}
+     */
+    under_gate_pieces() {
+        const ret = wasm.game_under_gate_pieces(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;

@@ -8,6 +8,8 @@ import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances } from './render/entrance';
 import { startStation } from './render/station';
+import { TCard } from './play/tcard';
+import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
@@ -572,6 +574,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // People using the station: down the stairs, through the gates, on and off the trains.
   const commuters = new Commuters(game.under_spaces());
   play.commuters = commuters;
+  // The transit card (play/tcard.ts) and the stations' fare gates and card machines (play/gates.ts).
+  const card = new TCard({ audio, people, scene, camera, root: document.getElementById('hud')! });
+  card.clock = () => ({ abs: dayIndex * 1440 + hours * 60, hour: hours });
+  const gates = new Gates({ game, card, commuters, money: () => play.money, pay: (n) => (play.money -= n) });
   // The station shops: clerks who live their day, goods into the bag, eating and wearing them.
   let clockWrap = 0, clockLast = 0;
   const shopping = new Shopping({
@@ -909,6 +915,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     delivery.done = saved.runs?.done ?? 0;
     delivery.earned = saved.runs?.earned ?? 0;
     shopping.restore(saved.bag);
+    card.restore(saved.card);
     setTimeout(() => hud.toast('지난 접속에서 이어갑니다 · 이 브라우저에 저장됨', 2600), 1500);
   }
   // Written every few seconds and when the tab is hidden or closed. Underground, in a
@@ -940,6 +947,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       runs: { done: delivery.done, earned: delivery.earned },
       bag: shopping.snapshot(),
       bm: { moves: bm.moves, markup: guard.markup },
+      card: card.snapshot(),
     });
   };
   addEventListener('pagehide', saveNow);
@@ -997,6 +1005,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       shopping.key(code);
       return;
     }
+    if (gates.panelOpen) {
+      gates.panelKey(code);
+      return;
+    }
     if (code === 'F10' || (code === 'Escape' && (opts.open || (!phone.open && !wmap.open)))) return opts.toggle();
     const free = play.state === 'play' && !phone.open && !wmap.open;
     const onFoot = !play.driving && free;
@@ -1042,7 +1054,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         else hud.toast('빈자리 앞에서 E: 앉기 · 문이 열려 있을 때 걸어 나가면 내립니다', 1800);
       }
     } else if (code === 'KeyE' && onFoot) {
-      if (play.lootable()) play.loot();
+      // A card machine beside the gates: the top-up panel.
+      if (game.underground() && gates.key()) void 0;
+      else if (play.lootable()) play.loot();
       else if (market.key('KeyE')) audio.event('cash');
       // A station shop's counter (or a vending machine): the goods, if someone serves.
       else shopping.counter();
@@ -1689,6 +1703,29 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     signList: () => signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw, v: g.vertical, st: atlas.signs[g.label]?.st })),
   };
   Object.assign(api, { scene, game, bm, guard, play, shop, fac });
+  // Transit card and fare gates (the bus hook calls card.tap('bus-in' | 'bus-out', readerPos, info)).
+  Object.assign(api, {
+    card: {
+      tap: (kind: 'gate-in' | 'gate-out' | 'bus-in' | 'bus-out', at: { x: number; y: number; z: number }, info?: { station?: string; line?: string }) => card.tap(kind, at, info),
+      balance: () => card.balance,
+      set: (n: number) => (card.balance = n),
+      state: () => card.state(),
+      card,
+    },
+    gates: {
+      near: () => gates.nearInfo(pv[0], pv[2]),
+      stats: () => ({ ...gates.stats, lanes: gates.lanes.length, lines: gates.lines.length, machines: gates.machines.length, evasion: gates.lastEvasion }),
+      paid: () => gates.paidLine(pv[0], pv[1], pv[2])?.station ?? null,
+      topUp: (n: number) => gates.topUp(n),
+      reader: (i: number, dir: number) => {
+        const L = gates.lanes.find((l) => l.i === i);
+        return L ? gates.reader(L, dir) : null;
+      },
+      lanes: () => gates.lanes.map((l) => ({ i: l.i, x: l.x, y: l.y, z: l.z, yaw: l.yaw, w: l.w, paid: l.paid, station: l.line.station })),
+      machines: () => gates.machines,
+      gates,
+    },
+  });
   (window as unknown as { __kta: typeof api }).__kta = api;
 
   // ---- Breakable glass (play/glass.ts, render/glassfx.ts, audio/glass.ts): rounds, blows and the
@@ -1969,9 +2006,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     for (const c of play.wrecks) if ((c.fireT ?? 0) > 0 && !c.burnt) people.interests.push({ x: c.x, z: c.z, r: 40, duty: 0.95 });
     shopping.clerks.scene = provoke.scene;
     shopping.update(dt, station.shops, wpx, wpy, wpz, { free: !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && play.heldT <= 0 && !aiming && play.punchT < 0 && ride.heroSeat < 0 && !moves.busy, yaw: pv[3], floor: py });
+    // The card's reach and reader line; the fare gates (taps, flaps, evasion, machines).
+    if (stationReady && !gates.ready) gates.init(station);
+    card.frame(dt);
+    gates.update(dt, px, py, pz, game.underground(), riding);
     game.set_crowd_hour(hours);
     life.update(dt, cv);
     people.update(dt, wpx, wpy, wpz, wyaw, pv[4], cv, yv, camera);
+    card.afterPeople();
     {
       camera.getWorldDirection(aimDir);
       const show = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0;

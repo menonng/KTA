@@ -225,6 +225,10 @@ export class Game {
      */
     set_driving(on: boolean): void;
     /**
+     * Open or shut fare gate lane i (see under_gate_pieces).
+     */
+    set_gate_open(i: number, open: boolean): void;
+    /**
      * Make the alley clutter of a quality tier solid (call once, at start).
      */
     set_kit_density(density: number): void;
@@ -323,6 +327,13 @@ export class Game {
      * Station features: kind, x, y, z, yaw, a, b (see kta_core::subway::F_*).
      */
     under_features(): Float32Array;
+    /**
+     * Fare gate lines in pieces (kta_core::subway::gate_pieces), 10 floats each: kind (0 fence,
+     * 1 cabinet, 2 lane, 3 wide lane), centre x, floor y, centre z, the line's yaw, width along
+     * the line, length across it, the paid side (+1 / -1 along the line's local z), the lane
+     * index for `set_gate_open` (-1 for fences and cabinets), and the gate line's index.
+     */
+    under_gate_pieces(): Float32Array;
     /**
      * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
      */
@@ -453,6 +464,7 @@ export interface InitOutput {
     readonly game_set_crowd_hour: (a: number, b: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;
+    readonly game_set_gate_open: (a: number, b: number, c: number) => void;
     readonly game_set_kit_density: (a: number, b: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -479,6 +491,7 @@ export interface InitOutput {
     readonly game_turn_player: (a: number, b: number) => void;
     readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_features: (a: number) => [number, number];
+    readonly game_under_gate_pieces: (a: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;

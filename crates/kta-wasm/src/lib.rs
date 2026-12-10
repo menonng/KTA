@@ -272,6 +272,37 @@ impl Game {
         self.w.under.features.clone()
     }
 
+    /// Fare gate lines in pieces (kta_core::subway::gate_pieces), 10 floats each: kind (0 fence,
+    /// 1 cabinet, 2 lane, 3 wide lane), centre x, floor y, centre z, the line's yaw, width along
+    /// the line, length across it, the paid side (+1 / -1 along the line's local z), the lane
+    /// index for `set_gate_open` (-1 for fences and cabinets), and the gate line's index.
+    pub fn under_gate_pieces(&self) -> Vec<f32> {
+        use kta_core::subway::{gate_pieces, F_GATES, GATE_CAB_L, GP_CABINET, GP_FENCE};
+        let mut v = Vec::new();
+        let mut lane = 0.0f32;
+        for (li, f) in self.w.under.features.chunks(7).filter(|f| f[0] == F_GATES).enumerate() {
+            let (x, y, z, yaw, a, sgn) = (f[1], f[2], f[3], f[4], f[5], f[6]);
+            let (sn, cs) = yaw.sin_cos();
+            for (u0, u1, k) in gate_pieces(a) {
+                let u = (u0 + u1) * 0.5;
+                let l = if k == GP_FENCE { 0.05 } else { GATE_CAB_L };
+                let id = if k == GP_FENCE || k == GP_CABINET {
+                    -1.0
+                } else {
+                    lane += 1.0;
+                    lane - 1.0
+                };
+                v.extend_from_slice(&[k as f32, x + cs * u, y, z - sn * u, yaw, u1 - u0, l, -sgn, id, li as f32]);
+            }
+        }
+        v
+    }
+
+    /// Open or shut fare gate lane i (see under_gate_pieces).
+    pub fn set_gate_open(&mut self, i: u32, open: bool) {
+        self.w.under.set_gate_open(i as usize, open);
+    }
+
     /// Name of a station feature (F_STATION's name index).
     pub fn map_name(&self, i: u32) -> String {
         self.w.map.name(i as u16).to_string()
