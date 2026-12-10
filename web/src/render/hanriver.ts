@@ -282,9 +282,16 @@ function waterMat(field: RiverField, tex: THREE.Texture, box: number[]) {
         `{
           float dist = length(vWW - cameraPosition);
           vec2 p = vWW.xz;
-          vec3 n1 = texture2D(tRip, p * 0.019 + uTime * vec2(0.0095, 0.0031)).xyz * 2.0 - 1.0;
-          vec3 n2 = texture2D(tRip, p * 0.061 + uTime * vec2(-0.0042, 0.0118)).xyz * 2.0 - 1.0;
-          vec2 g = n1.xy * 0.6 + n2.xy * 0.45;
+          // each layer is turned off the texture's axes by its own angle, so the two tilings never line up
+          // into a grid; the tangent-space slopes are turned back by the same angle
+          const mat2 R1 = mat2(0.9336, 0.3584, -0.3584, 0.9336);
+          const mat2 R2 = mat2(0.6157, -0.7880, 0.7880, 0.6157);
+          vec3 n1 = texture2D(tRip, (R1 * p) * 0.019 + uTime * vec2(0.0095, 0.0031)).xyz * 2.0 - 1.0;
+          vec3 n2 = texture2D(tRip, (R2 * p) * 0.0637 + uTime * vec2(-0.0042, 0.0118)).xyz * 2.0 - 1.0;
+          vec2 g = (n1.xy * R1) * 0.6 + (n2.xy * R2) * 0.45;
+          // wind lanes: patches a few hundred metres across where the surface is rougher or slicker
+          float lane = texture2D(tRip, vec2(p.x * 0.0023 + p.y * 0.0011, p.y * 0.0019 - p.x * 0.0009) + uTime * 0.0007).r;
+          g *= 0.7 + 0.6 * clamp(0.5 + 2.0 * (lane * 2.0 - 1.0), 0.0, 1.0);
           ${ultra ? 'g += (texture2D(tRip, p * 0.23 + uTime * vec2(0.021, -0.017)).xy * 2.0 - 1.0) * 0.25 * (1.0 - smoothstep(20.0, 120.0, dist));' : ''}
           // far off the ripples are below a pixel: the surface reads as a calmer mirror
           g *= mix(0.5, 0.1, smoothstep(40.0, 900.0, dist));
@@ -293,7 +300,7 @@ function waterMat(field: RiverField, tex: THREE.Texture, box: number[]) {
         }`,
       );
   };
-  m.customProgramCacheKey = () => 'han-water-1' + (ultra ? 'u' : '');
+  m.customProgramCacheKey = () => 'han-water-2' + (ultra ? 'u' : '');
   void field;
   return m;
 }
