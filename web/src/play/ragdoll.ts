@@ -65,7 +65,7 @@ export const RAG = {
   settle: 0.12,
   sleepSecs: 0.5,
   /** Getting up: seconds from lying to standing. */
-  riseSecs: 1.05,
+  riseSecs: 1.2,
 };
 
 /** A push on a body: velocity change (m/s) at a point, spread over radius r; `all` = share given to the whole body. */

@@ -1838,6 +1838,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       blast: (x = pv[0], z = pv[2], r = 10) => play.explode(x, game.underground() ? pv[1] : game.ground_y(x, z), z, r / 10, false, '시험'),
       list: () => rag.list.map((r) => ({ x: +r.px.toFixed(2), z: +r.pz.toFixed(2), mode: r.mode, awake: r.awake, still: r.still, rise: +r.rise.toFixed(2), t: +r.t.toFixed(2), hero: !!r.w.hero, clear: +r.clearance().toFixed(3), err: +r.linkError().toFixed(3) })),
       step: (n = 1) => rag.step(n),
+      /** Street-stair tops (x, z), to drop someone down a flight. */
+      tops: () => stairTops,
       set paused(b: boolean) {
         rag.paused = b;
       },
