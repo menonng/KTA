@@ -907,6 +907,21 @@ export class Game {
         return v1;
     }
     /**
+     * A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
+     * and the floor there nearest y (NaN: no station space).
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    under_point(x, z, y, r) {
+        const ret = wasm.game_under_point(this.__wbg_ptr, x, z, y, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
      * @returns {Float32Array}
      */

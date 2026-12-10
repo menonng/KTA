@@ -16,6 +16,7 @@ import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './re
 import { loadHumans, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
+import { Ragdolls, RAG, useCarHalf } from './play/ragdoll';
 import { Provocations, type ProvokeKind } from './play/provoke';
 import { Buzz, postViral } from './phone/buzz';
 import { CAR_HL, CAR_HW, SEATS } from './render/traininterior';
@@ -457,6 +458,11 @@ async function boot() {
   let lastStars = 0;
   people.heroPose = moves.pose;
   const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5), facility: (k, x, z) => fac.nearest(k, x, z), safe: (x, z) => fac.safeSpot(x, z) });
+  // Falls are ragdolls (play/ragdoll.ts): nothing is made until someone goes down.
+  useCarHalf(CAR_HALF);
+  const rag = new Ragdolls({ game, pose: (w, out) => people.pose(w, out), cars: () => [...traffic.cars, ...play.movers(), ...play.solids()], eye: () => camera.position });
+  play.victims.ragdoll = true;
+  play.victims.onBlast = (x, y, z, R) => rag.blast(x, y, z, R);
   // Smartphone (P): home screen and apps; 가지마켓 deals happen at spots in the world.
   const phone = new Phone(document.getElementById('hud')!, (t) => hud.toast(t, 1600));
   const market = new GajiMarket({
@@ -1844,6 +1850,39 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     crowdLog: () => ({ ...crowdLog, commuters: commuters.list.length, agents: cv.length / 4, tops: stairTops.length, doors: openNow.length }),
     play,
     input,
+    /**
+     * Ragdolls: stats(); drop(i, [vx, vy, vz], dead) knocks the i-th nearest street pedestrian
+     * flat with that push at the chest ('hero': the protagonist); blast(x, z, r) sets off a blast
+     * (r m, 10 = a brick of C4); list(); step(n) extra fixed steps; RAG, the tunable table.
+     */
+    ragdoll: {
+      stats: () => rag.stats(),
+      drop: (i: number | 'hero' = 0, imp: number[] = [0, 0, 3], dead = false) => {
+        const kick = (x: number, y: number, z: number) => ({ x, y, z, vx: imp[0] ?? 0, vy: imp[1] ?? 0, vz: imp[2] ?? 0, r: 0.45, all: 0.35 });
+        if (i === 'hero') {
+          play.pin(3);
+          (people.heroBody.kicks ??= []).push(kick(pv[0], pv[1] + 1.3, pv[2]));
+          return 'hero';
+        }
+        const near: number[] = [];
+        for (let k = 0; k < cv.length; k += 4) if (cv[k] < 1e5) near.push(k / 4);
+        near.sort((a, b) => Math.hypot(cv[a * 4] - pv[0], cv[a * 4 + 1] - pv[2]) - Math.hypot(cv[b * 4] - pv[0], cv[b * 4 + 1] - pv[2]));
+        const v = near[i] !== undefined ? play.dropPed(near[i], dead) : null;
+        if (!v) return null;
+        (v.kicks ??= []).push(kick(v.x, v.y + 1.3, v.z));
+        return { x: v.x, z: v.z };
+      },
+      blast: (x = pv[0], z = pv[2], r = 10) => play.explode(x, game.underground() ? pv[1] : game.ground_y(x, z), z, r / 10, false, '시험'),
+      list: () => rag.list.map((r) => ({ x: +r.px.toFixed(2), z: +r.pz.toFixed(2), mode: r.mode, awake: r.awake, still: r.still, rise: +r.rise.toFixed(2), t: +r.t.toFixed(2), hero: !!r.w.hero, clear: +r.clearance().toFixed(3), err: +r.linkError().toFixed(3) })),
+      step: (n = 1) => rag.step(n),
+      /** Street-stair tops (x, z), to drop someone down a flight. */
+      tops: () => stairTops,
+      set paused(b: boolean) {
+        rag.paused = b;
+      },
+      RAG,
+      rag,
+    },
     fire: () => fire(),
     rounds: () => bulletFx.stats(),
     bulletFx,
@@ -2229,6 +2268,18 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     gates.update(dt, px, py, pz, game.underground(), riding);
     game.set_crowd_hour(hours);
     life.update(dt, cv);
+    {
+      // Ragdolls: everyone lying this frame, the protagonist's stand-in included (it follows him
+      // until he goes down, then he follows it: the camera stays on the body).
+      const hb = people.heroBody;
+      if (!hb.rag) Object.assign(hb, { x: wpx, y: wpy, z: wpz, yaw: wyaw, v: pv[4] });
+      hb.down = people.heroDown && !riding;
+      (hb as { under?: boolean }).under = game.underground();
+      rag.update(dt, [...play.walkers(), hb]);
+      for (const t of rag.thuds) play.victims.events.push({ k: 'thud', x: t.x, z: t.z, v: t.v });
+      if (hb.rag && hb.rag.rise < 0 && !riding) game.place_player(hb.x, hb.z, hb.yaw, 0);
+      mark('ragdoll');
+    }
     people.update(dt, wpx, wpy, wpz, wyaw, pv[4], cv, yv, camera);
     card.afterPeople();
     {

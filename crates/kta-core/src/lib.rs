@@ -528,6 +528,16 @@ impl World {
         }
     }
 
+    /// A body part underground (a ragdoll's limb, web/src/play/ragdoll.ts): the circle of radius
+    /// r at (x, z) pushed out of the station walls at height y, and the floor under it nearest y
+    /// (NaN where no station space is there).
+    pub fn under_point(&self, x: f32, z: f32, y: f32, r: f32) -> [f32; 3] {
+        let mut q = [x, z];
+        self.under.grid(y).resolve(&mut q, r.min(0.95));
+        let f = self.under.floor(q, y).unwrap_or(f32::NAN);
+        [q[0], q[1], f]
+    }
+
     /// Push a circle out of building walls (vehicle collision from JS).
     pub fn resolve_circle(&self, x: f32, z: f32, r: f32) -> [f32; 2] {
         let mut p = [x, z];
