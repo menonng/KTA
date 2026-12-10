@@ -113,7 +113,7 @@ export class Outfit {
     this.base.makeTranslation(eye.x, eye.y + 0.042, eye.z - 0.075);
   }
 
-  /** Wear a top (null: back to his everyday check shirt). */
+  /** Wear a top (null: back to his everyday sleeveless top). */
   top(g: Good | null) {
     if (!g?.top) {
       heroPlainTop();

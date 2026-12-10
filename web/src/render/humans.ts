@@ -376,19 +376,17 @@ if (vGrey > 0.0) {
 
 /**
  * The protagonist's worn top (render/outfit.ts sets these): colour and style, second colour.
- * Shared by his materials; the style 0 would show the model's own tank top (not used).
+ * Shared by his materials; the style 0 keeps the model's own white sleeveless top, which is what
+ * he wears when nothing from his bag is on.
  */
-// What he wears when nothing from his bag is on: a navy and cream check shirt, his own look
-// (the base model's white tank top is never shown as it is).
-const HERO_PLAIN = { col: new THREE.Color(0x2b3a52), col2: new THREE.Color(0xd9d2c0), style: 3 };
-/** Back to his everyday shirt. */
+/** Back to his everyday top (the model's own). */
 export function heroPlainTop() {
-  HERO_TOP.uTop.value.set(HERO_PLAIN.col.r, HERO_PLAIN.col.g, HERO_PLAIN.col.b, HERO_PLAIN.style);
-  HERO_TOP.uTop2.value.set(HERO_PLAIN.col2.r, HERO_PLAIN.col2.g, HERO_PLAIN.col2.b);
+  HERO_TOP.uTop.value.set(0, 0, 0, 0);
+  HERO_TOP.uTop2.value.set(0, 0, 0);
 }
 export const HERO_TOP = {
-  uTop: { value: new THREE.Vector4(HERO_PLAIN.col.r, HERO_PLAIN.col.g, HERO_PLAIN.col.b, HERO_PLAIN.style) },
-  uTop2: { value: new THREE.Vector3(HERO_PLAIN.col2.r, HERO_PLAIN.col2.g, HERO_PLAIN.col2.b) },
+  uTop: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uTop2: { value: new THREE.Vector3() },
   uShL: { value: new THREE.Vector3() },
   uShR: { value: new THREE.Vector3() },
 };
