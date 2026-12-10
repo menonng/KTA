@@ -129,7 +129,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 지하철 주행·안내방송·상가 (2026-12-09 반영분의 나머지)
 - 열차를 타는 동안 코어의 플레이어 좌표는 지도 밖 객차 방에 그대로 있습니다(실제 위치는 `__kta.ride.where()`)
-- 안내방송 한국어는 Supertonic-3가 직접 읽은 것으로 바꿨습니다(`tools/voice/announce_ko_direct.py`, 271개). 이 컨테이너에서는 소리를 들어 볼 수 없어 음성 인식 점수와 길이로만 검수했으니, 어색한 역명은 사용자가 알려 주면 `--only id`로 다시 만듭니다. 영어·중국어·일본어는 Chatterbox 그대로입니다(`announce_gen.py`, `announce_voices.json`). 실제 방송 음악·실제 사람 목소리는 쓰지 않습니다
+- 안내방송은 2026-12-10부터 한국어·일본어를 MeloTTS(MIT) 내장 음성, 중국어를 Kokoro-82M v1.1-zh(Apache-2.0)가 대본을 직접 읽습니다(`tools/voice/announce_direct.py`, 설정 `announce_voices.json`의 `direct`, 검수 기록 `announce_report_direct.tsv`). 영어만 Chatterbox 그대로입니다(`announce_gen.py`). '모든 언어에서 영어 억양' 보고의 원인은 네 언어 목소리가 모두 영어권 Supertonic 기본 음성에서 나온 것으로 봤습니다(추정). 이 컨테이너에서는 소리를 들어 볼 수 없어 음성 인식 점수·언어 판별 확률·길이로만 검수했으니, 어색한 역명은 사용자가 알려 주면 `--only id --takes 6`으로 다시 만듭니다. 조각 주소에는 내용 해시(`index.json`의 `v`)가 붙어 다시 만든 소리가 옛 캐시에 가리지 않습니다. 생성 환경(MeloTTS·sherpa-onnx)과 모델은 커밋하지 않습니다(`$KTA_TTS_MODELS`). 실제 방송 음악·실제 사람 목소리는 쓰지 않습니다
+- 대사 음성(`audio/voice` 103개)도 같은 원인(Chatterbox가 Supertonic 음성을 흉내)으로 영어 억양이 의심됩니다. 측정만 했고 다시 만들지 않았습니다
 - 상가 점원은 말풍선뿐이고 음성이 없습니다. 옷은 색만 바뀝니다
 
 ### 운전·길 (2026-12-09 반영분의 나머지, `crates/kta-core/src/setback.rs`, `examples/lanecheck.rs`)

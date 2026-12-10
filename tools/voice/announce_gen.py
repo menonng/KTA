@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Subway announcement voices: Korean, English, Chinese and Japanese fragments (the sentence list
+"""(Since 2026-12-10 only English is made here: Korean, Chinese and Japanese are read directly by
+native models in announce_direct.py, see announce_voices.json "direct".)
+Subway announcement voices: Korean, English, Chinese and Japanese fragments (the sentence list
 in announce_lines.py) synthesised with Chatterbox Multilingual (Resemble AI, MIT; outputs carry its
 inaudible Perth watermark). Writes web/public/audio/announce/<id>.mp3 and index.json (clip lengths
 + the table the game reads).
@@ -27,6 +29,8 @@ import argparse, difflib, importlib.util, json, os, re, subprocess, sys, tempfil
 import numpy as np
 
 root = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, root)
+from announce_stamp import stamp
 
 ap = argparse.ArgumentParser()
 ap.add_argument('cli', help='the supertonic command (makes the synthetic reference passages)')
@@ -138,6 +142,7 @@ def load_index():
 def save_index(clips, paced):
     index = {'clips': dict(sorted(clips.items())), 'paced': sorted(paced), **AL.meta()}
     json.dump(index, open(idx_path, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+    stamp(out)  # content stamps: a regenerated clip gets a new URL in the game
 
 
 if args.repace:
