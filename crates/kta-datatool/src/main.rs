@@ -578,11 +578,16 @@ fn patch_roadclear(args: &[String]) {
         }
         let off = [(*ix as f32 + 0.5) * t, (*iz as f32 + 0.5) * t];
         let b = data::write_tile(m, off);
-        let old = std::fs::metadata(dir.parent().unwrap().join(f)).unwrap().len();
-        let key = format!("\"file\":\"{f}\",\"bytes\":{old}}}");
-        assert!(man_out.contains(&key), "manifest entry for {f}");
-        man_out = man_out.replace(&key, &format!("\"file\":\"{f}\",\"bytes\":{}}}", b.len()));
         std::fs::write(dir.parent().unwrap().join(f), &b).unwrap();
+    }
+    // Every entry's byte count from the file as it now is (a merge can bring a manifest whose
+    // counts are another branch's).
+    for (_, f, _) in &tiles {
+        let len = std::fs::metadata(dir.parent().unwrap().join(f)).unwrap().len();
+        let key = format!("\"file\":\"{f}\",\"bytes\":");
+        let at = man_out.find(&key).unwrap_or_else(|| panic!("manifest entry for {f}")) + key.len();
+        let end = at + man_out[at..].find(|c: char| !c.is_ascii_digit()).unwrap();
+        man_out.replace_range(at..end, &len.to_string());
     }
     std::fs::write(&man_path, man_out).unwrap();
     eprintln!("wrote {} tiles", changed.iter().filter(|c| **c).count());

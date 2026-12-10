@@ -98,7 +98,7 @@ export class Hud {
       <div class="hud-over"><div class="hud-over-t"></div><div class="hud-over-s"></div></div>
       <div class="hud-bl"><div class="hud-place"></div><canvas id="minimap" width="190" height="190"></canvas></div>
       <div class="hud-hint"></div>
-      <div class="hud-reticle"></div><div class="hud-menu"></div>
+      <div class="hud-reticle"></div><div class="hud-lock"></div><div class="hud-menu"></div>
       <div class="hud-credit"></div>
       <div class="hud-debug"></div>`;
     this.clock = root.querySelector('.hud-clock')!;
@@ -129,17 +129,31 @@ export class Hud {
     this.toastEl = root.querySelector('.hud-toast')!;
     this.over = root.querySelector('.hud-over')!;
     this.reticle = root.querySelector('.hud-reticle')!;
+    this.lock = root.querySelector('.hud-lock')!;
     this.weapon = root.querySelector('.hud-weapon')!;
     this.menu = root.querySelector('.hud-menu')!;
   }
 
   private reticle: HTMLElement;
+  private lock: HTMLElement;
+  private lockOn = false;
   private weapon: HTMLElement;
   private menu: HTMLElement;
   private weaponText = '';
   /** Aim reticle at the screen centre. */
   setReticle(on: boolean) {
     this.reticle.classList.toggle('on', on);
+  }
+  /** Mark on whoever a round from the hip would go to (screen pixels), or none. */
+  setLock(at: { x: number; y: number } | null) {
+    if (!at) {
+      if (this.lockOn) this.lock.classList.remove('on');
+      this.lockOn = false;
+      return;
+    }
+    this.lock.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+    if (!this.lockOn) this.lock.classList.add('on');
+    this.lockOn = true;
   }
   /** Weapon in hand and its rounds (empty: hidden). */
   setWeapon(t: string) {

@@ -39,6 +39,8 @@ interface Index {
   xfer: Record<string, number[]>;
   /** Destination (Korean) → key. */
   dests: Record<string, string>;
+  /** Content stamp per clip (tools/voice/announce_stamp.py): a regenerated clip gets a new URL. */
+  v?: Record<string, string>;
 }
 
 type Bus = 'voice' | 'music';
@@ -217,7 +219,8 @@ export class Announcer {
     const a = this.audio();
     if (!a) return;
     this.loading = true;
-    void fetch('audio/announce/index.json')
+    // Always revalidated (a 304 when unchanged): the clip stamps in it decide every clip's URL.
+    void fetch('audio/announce/index.json', { cache: 'no-cache' })
       .then((r) => r.json())
       .then((j: Index) => {
         this.idx = j;
@@ -240,7 +243,7 @@ export class Announcer {
       const a = this.audio();
       p = !a
         ? Promise.resolve(null)
-        : fetch(`audio/announce/${k}.mp3`)
+        : fetch(`audio/announce/${k}.mp3${this.idx?.v?.[k] ? `?v=${this.idx.v[k]}` : ''}`)
             .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
             .then((b) => a.ctx.decodeAudioData(b))
             .catch(() => null);

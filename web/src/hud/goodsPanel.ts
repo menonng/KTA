@@ -5,6 +5,7 @@
 //               what was bought with counts: use (eat, drink, put on, hold), drop.
 import { GOODS, won, type Good } from '../play/goods';
 import { BAG_SLOTS, type Bag } from '../play/bag';
+import { CLOTHES, BASE, SLOT_NAME, SLOT_ORDER, type Slot } from '../play/clothes';
 import { goodIcon } from './goodIcons';
 
 const CSS = `
@@ -46,6 +47,14 @@ const CSS = `
 .gd-info div { flex: 1; }
 .gd-info b { display: block; }
 .gd-info small { color: #6f6b62; }
+.gd-sec small { font-weight: 500; letter-spacing: 0; color: #8a8a80; margin-left: 6px; }
+.gd-ward { padding: 4px 16px 6px; display: grid; gap: 4px; }
+.gd-wrow { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 8px; }
+.gd-wrow b { font-size: 13px; color: #4a5a50; }
+.gd-wrow div { display: flex; flex-wrap: wrap; gap: 4px; }
+.gd-panel .gd-wrow button { padding: 3px 9px; font-size: 13px; }
+.gd-panel .gd-wrow button.on { border-color: #c7862a; background: #fff3d8; font-weight: 700; }
+.gd-wrow button i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid rgba(0,0,0,0.2); }
 `;
 
 function css() {
@@ -158,6 +167,8 @@ export interface BagDeps {
   extras(): { name: string; n: number; use(): string }[];
   /** Use / put on / hold a good: the line to show, and whether to close the bag (to watch it). */
   use(id: string): { line: string; close?: boolean };
+  /** The wardrobe: put a piece (null: the model's own) into its slot; the line to show. */
+  wear(id: string | null, slot: Slot): string;
   drop(id: string): string;
   /** Key names for the footer. */
   keys(): string;
@@ -184,6 +195,12 @@ export class BagPanel {
       if (slot?.dataset.slot) {
         this.sel = slot.dataset.slot;
         this.render();
+        return;
+      }
+      const wr = t.closest('button[data-wear]') as HTMLButtonElement | null;
+      if (wr) {
+        const id = wr.dataset.wear!;
+        this.say(this.d.wear(id === '-' ? null : id, wr.dataset.ws as Slot));
         return;
       }
       const act = t.closest('button[data-act]') as HTMLButtonElement | null;
@@ -259,12 +276,29 @@ export class BagPanel {
 
   private verb(g: Good) {
     const b = this.d.bag;
-    if (g.kind === 'wear') return (g.cap ? b.cap : b.top) === g.id ? '벗기' : '입기';
+    if (g.kind === 'wear') return g.cloth && b.wearing(g.cloth) ? '벗기' : '입기';
     if (g.kind === 'hold') return b.hold === g.id ? '내려놓기' : '손에 들기';
     if (g.kind === 'food') return '먹기';
     if (g.kind === 'drink' || g.kind === 'med') return g.model === 'pills' || g.model === 'box' || g.model === 'pack' ? '쓰기' : '마시기';
     if (g.kind === 'lotto') return '긁기';
     return '쓰기';
+  }
+
+  /** One row per clothing slot: what is on, and every piece he has for it (the model's own first). */
+  private wardrobe() {
+    const b = this.d.bag;
+    return SLOT_ORDER.map((slot) => {
+      const base = BASE[slot];
+      const opts: string[] = [];
+      const cur = b.worn[slot];
+      opts.push(`<button data-wear="-" data-ws="${slot}" class="${cur === null ? 'on' : ''}">${base ? CLOTHES[base].name : '없음'}</button>`);
+      for (const id of b.items.keys()) {
+        const c = CLOTHES[id];
+        if (!c || c.slot !== slot) continue;
+        opts.push(`<button data-wear="${id}" data-ws="${slot}" class="${cur === id ? 'on' : ''}" title="${c.note}"><i style="background:${c.col}"></i>${c.name}</button>`);
+      }
+      return `<div class="gd-wrow"><b>${SLOT_NAME[slot]}</b><div>${opts.join('')}</div></div>`;
+    }).join('');
   }
 
   private render() {
@@ -280,7 +314,7 @@ export class BagPanel {
         continue;
       }
       const g = GOODS[id];
-      const on = b.top === id || b.cap === id || b.hold === id;
+      const on = (g.cloth && b.wearing(g.cloth)) || b.hold === id;
       slots.push(`<div class="gd-slot${id === this.sel ? ' sel' : ''}" data-slot="${id}" title="${g.name}">${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}<img alt="" src="${goodIcon(g)}"><span>×${b.count(id)}</span>${on ? `<em>${g.kind === 'hold' ? '손' : '착용'}</em>` : ''}</div>`);
     }
     const g = this.sel ? GOODS[this.sel] : null;
@@ -293,6 +327,8 @@ export class BagPanel {
         <div class="gd-head"><b>소지품</b><span>${this.d.keys()}</span><em></em><button class="gd-x">닫기</button></div>
         <div class="gd-sec">무기</div><div class="gd-weap">${this.d.weapons()}</div>
         ${ex.length ? `<div class="gd-sec">특수 물건</div><div class="gd-weap">${ex.map((e, i) => `<button data-extra="${i}" ${e.n ? '' : 'disabled'}>${e.name} × ${e.n}</button>`).join(' ')}</div>` : ''}
+        <div class="gd-sec">옷장 <small>누르면 입고, 입은 것을 다시 누르면 벗습니다</small></div>
+        <div class="gd-ward">${this.wardrobe()}</div>
         <div class="gd-sec">가방 (${ids.length}/${BAG_SLOTS})</div>
         <div class="gd-grid">${slots.join('')}</div>
         <div class="gd-info">${info}</div>

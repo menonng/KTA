@@ -15,5 +15,11 @@
     "zh": { "supertonic": "F3", "lang": "ja", "speed": 0.95 }
   },
   "pace": { "ko": 4.4, "en": 3.4, "zh": 4.2, "ja": 7.5 },
-  "accept": { "ko": 0.93, "en": 0.9, "zh": 0.95, "ja": 0.95 }
+  "accept": { "ko": 0.93, "en": 0.9, "zh": 0.95, "ja": 0.95 },
+  "_comment_direct": "direct: 한국어·중국어·일본어는 그 언어가 모국어인 모델의 기본 합성 음성이 직접 읽습니다(tools/voice/announce_direct.py, 2026-12-10). 기준 음성을 흉내 내지 않으므로 억양이 기준 음성에서 오지 않습니다. 모델 폴더는 $KTA_TTS_MODELS(기본 ~/.cache/kta-tts) 아래에 둡니다. 영어는 위의 Chatterbox 설정 그대로입니다(announce_gen.py).",
+  "direct": {
+    "ko": { "engine": "melo", "language": "KR", "src": "$KTA_TTS_MODELS/melotts-0.1.1", "ckpt": "$KTA_TTS_MODELS/MeloTTS-Korean", "speed": 1.1, "takes": 3 },
+    "ja": { "engine": "melo", "language": "JP", "src": "$KTA_TTS_MODELS/melotts-0.1.1", "ckpt": "$KTA_TTS_MODELS/MeloTTS-Japanese", "speed": 1.0, "takes": 3 },
+    "zh": { "engine": "sherpa", "model": "kokoro", "dir": "$KTA_TTS_MODELS/kokoro-multi-lang-v1_1", "sid": 30, "speed": 1.25, "takes": 1 }
+  }
 }

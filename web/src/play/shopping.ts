@@ -11,6 +11,7 @@ import { Clerks, type ShopInfo, type ClerkDeps } from './clerks';
 import { Bag, type BagSave } from './bag';
 import { Use, type UseCtx } from './use';
 import { GOODS, goodsFor, won, eul, type Good } from './goods';
+import { CLOTHES, SLOT_NAME, dressed, type Slot } from './clothes';
 import { StorePanel, BagPanel } from '../hud/goodsPanel';
 
 export interface ShoppingDeps {
@@ -76,6 +77,7 @@ export class Shopping {
       weapons: d.weapons,
       extras: d.extras,
       use: (id) => this.use.start(id),
+      wear: (id, slot) => this.dress(id, slot),
       drop: (id) => {
         const g = GOODS[id];
         this.bag.take(id);
@@ -139,27 +141,30 @@ export class Shopping {
 
   /** Put on / take off. */
   private wear(g: Good): string {
-    if (g.top) this.bag.top = this.bag.top === g.id ? null : g.id;
-    else if (g.cap) this.bag.cap = this.bag.cap === g.id ? null : g.id;
-    else return '';
-    this.bag.onChange?.();
-    const on = this.bag.top === g.id || this.bag.cap === g.id;
-    return on ? `${eul(g.name)} 입었습니다` : `${eul(g.name)} 벗었습니다`;
+    if (!g.cloth || !this.bag.wear(g.cloth)) return '';
+    return this.bag.wearing(g.cloth) ? `${eul(g.name)} 입었습니다` : `${eul(g.name)} 벗었습니다`;
+  }
+
+  /** The wardrobe in the bag panel: a piece (or null: the model's own) into a slot. */
+  private dress(id: string | null, slot: Slot): string {
+    if (!this.bag.wear(id, slot)) return '';
+    const c = id ? CLOTHES[id] : null;
+    if (!c) return `${SLOT_NAME[slot]}: 원래 차림으로 돌아왔습니다`;
+    return this.bag.wearing(c.id) ? `${eul(c.name)} 입었습니다` : `${eul(c.name)} 벗었습니다`;
   }
 
   /** The look follows the bag (the outfit module loads the first time something is worn). */
   private look() {
-    const want = !!(this.bag.top || this.bag.cap);
+    const worn = this.bag.worn;
     if (!this.outfit) {
-      if (want)
+      if (dressed(worn))
         this.outfitP ??= import('../render/outfit').then((m) => {
           this.outfit = new m.Outfit(this.d.people, this.d.scene);
           this.look();
         });
       return;
     }
-    this.outfit.top(this.bag.top ? GOODS[this.bag.top] : null);
-    this.outfit.hat(this.bag.cap ? GOODS[this.bag.cap] : null);
+    this.outfit.set(worn);
   }
 
   /**

@@ -35,7 +35,7 @@ import { carShell } from '../render/carshell';
 import { car_nearest_slot, car_pick_slot, car_slots } from '../wasm/kta_wasm';
 import { OFF_SEATED, OFF_STANDING, seated, standing, type CarMoment } from './carfolk';
 import { RideTunnel } from '../render/ridetunnel';
-import { LINE_SEQ, LINES, stationDef } from './stations';
+import { LINES, seqOf, stationDef } from './stations';
 import { SIDE_EDGE } from './platform';
 import { RailNet, boxToWorld, crossBackPath, hopPath, poseAt, straightPath, trackX, trackYaw, type HopPath, type Path, type Pose } from './metroroute';
 
@@ -267,14 +267,16 @@ export class Ride {
     for (let j = 0; j < B.length; j++) {
       if (B[j].name !== name) continue;
       if (B[j].line === line) return j;
-      if (any < 0) any = j;
+      // Only the two railways that share a hall stand in for each other (홍대입구's AREX hall is
+      // the Gyeongui-Jungang line's too); any other line's platform is not this line's stop.
+      if (any < 0 && (line === 30 || line === 31) && (B[j].line === 30 || B[j].line === 31)) any = j;
     }
     return any;
   }
 
   /** The next built station along the line from box a, going `dir` along LINE_SEQ (-1 if none). */
   private along(a: number, line: number, dir: number) {
-    const seq = LINE_SEQ[line] ?? [];
+    const seq = seqOf(line, this.boxes()[a].name);
     const idx = seq.indexOf(this.boxes()[a].name);
     if (idx < 0) return -1;
     for (let j = idx + dir; j >= 0 && j < seq.length; j += dir) {
@@ -422,7 +424,7 @@ export class Ride {
     const L = LINES[this.line] ?? LINES[2];
     this.car.setStation(
       { board: this.station.nameBoard(b), color: B.color, side: B.side, hz: B.hz, ncar: B.ncar },
-      { color: L.color, stops: LINE_SEQ[this.line] ?? [B.name], here: B.name },
+      { color: L.color, stops: seqOf(this.line, B.name).length ? seqOf(this.line, B.name) : [B.name], here: B.name },
     );
   }
 
