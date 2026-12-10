@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { TextureSet } from './textures';
 import { FACADE_TABLE } from './facadetable';
+import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 
 const HASH = /* glsl */ `
 // Sine-free hashes (stable for large inputs on all GPUs).
@@ -719,6 +720,8 @@ if (fRoof > 0.5) {
       fRough = mix(fRough, 0.06, glass);
       fres = max(fres, 0.06);
       fEmis = (inside * level * vec3(0.86, 0.92, 0.9) * (1.0 - fres) + skyRefl * fres) * glass;
+      // [glass damage] broken / cracked shop fronts and lobbies (render/glassfx.ts)
+      kGlass(glass, vec2(fU, fV), vec2(mw, gH), gBot, 0.0, vec4((bay + pier) * mw, gBot, (bay + 1.0) * mw, gTop), lobby ? (fH > 60.0 ? 2.0 : 1.0) : (fZone < 1.5 && fH <= 12.0 && kH1(fSeed * 61.7) < 0.5 ? 0.0 : 1.0), inside * level * 1.2, fSeed, Tw * fUs, skyRefl, fCol, fEmis, fRough);
     }
     if (fV > gTop + 0.06) fCol = gcol * 0.85;
     if (lobby) fCol = mix(fCol, frameC, frame);
@@ -791,6 +794,8 @@ if (fRoof > 0.5) {
     fRough = mix(0.06, 0.4, frm);
     fNt = capSide > 0.0 ? normalize(vec3(0.6 * capSide, 0.0, 1.0)) : vec3(0.0, 0.0, 1.0);
     fEmis = (inside * level * mix(tintG, vec3(0.5) + tintG * 0.9, uNight) * (1.0 - fr3) + skyRefl * tintG * fr3 * 1.6) * glassC + skyRefl * tintG * fr3 * 1.2 * span;
+    // [glass damage] curtain-wall panes (render/glassfx.ts)
+    { float g0 = spanOn > 0.5 ? 0.265 : 0.03; vec2 ci = floor(cg); kGlass(glassC, vec2(fU, fV), vec2(pw, floorH), floorH, 0.0, vec4((ci.x + capW) * pw, floorH * (1.0 + ci.y + g0), (ci.x + 1.0) * pw, floorH * (2.0 + ci.y)), 2.0, inside * max(level, 0.04), fSeed, Tw * fUs, skyRefl, fCol, fEmis, fRough); }
   } else if (fV >= fBase) {
     // Inside the kitbash ring real surrounds, sills, bars and outdoor units stand on the wall
     // (render/kit/facade.ts): fade the painted ones out under them.
@@ -906,6 +911,8 @@ if (fRoof > 0.5) {
       fNt = mix(fNt, vec3(0.0, 0.0, 1.0), cov);
       float fr2 = max(fres, 0.16);
       fEmis = (inside * level * (1.0 - fr2) + skyRefl * fr2) * glassA;
+      // [glass damage] punched, ribbon and fin windows (render/glassfx.ts)
+      { vec2 ci = floor(gpG); kGlass(glassA, gpG * vec2(colW, floorH), vec2(colW, floorH), 0.0, stairB * 0.5 * floorH, vec4((ci.x + 0.5 - winW * 0.5) * colW, (ci.y + 0.3) * floorH, (ci.x + 0.5 + winW * 0.5) * colW, (ci.y + 0.3 + winH) * floorH), (fKind == 7.0 || stairB > 0.5) ? 3.0 : (fZone < 1.5 || (fZone > 3.5 && fZone < 4.5) || (fZone > 1.5 && fZone < 2.5 && fH <= 15.0)) ? 0.0 : fH > 40.0 ? 2.0 : 1.0, inside * level, fSeed, Tw * fUs, skyRefl, fCol, fEmis, fRough); }
       // Security bars (방범창) on low floors of houses and villas.
       if ((fKind == 1.0 || fKind == 0.0) && fZone < 1.5 && floor(gp.y) <= 2.0 && kH1(fSeed * 3.3) < 0.6) {
         float bx = fU / 0.13;
@@ -1364,13 +1371,14 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.uniforms.uFacIdx = FACADE_TABLE.uFacIdx;
     s.uniforms.uFacPar = FACADE_TABLE.uFacPar;
     s.uniforms.uFacRect = FACADE_TABLE.uFacRect;
+    Object.assign(s.uniforms, FACADE_GLASS); // breakable glass (render/glassfx.ts)
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aFacade;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade.xy;\nvFacadeId = aFacade.zw;\nvWP = (modelMatrix * vec4(position, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * normal);');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\n${HASH}\n${INTERIOR}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\n${HASH}\n${INTERIOR}\n${FACADE_GLASS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')

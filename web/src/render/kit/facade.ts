@@ -38,7 +38,7 @@ export function kH2(px: number, py: number) {
 }
 const mul = (s: number, k: number) => f(f(s) * f(k));
 
-interface Bld {
+export interface Bld {
   id: number;
   n: number;
   h: number;
@@ -54,7 +54,7 @@ interface Bld {
 }
 
 /** What the façade shader does with one building (the parts of world.ts FACADE that place things). */
-interface Look {
+export interface Look {
   floorH: number;
   colW: number;
   fH: number;
@@ -79,7 +79,7 @@ interface Look {
   crown: number;
 }
 
-function look(b: Bld): Look {
+export function look(b: Bld): Look {
   const s = b.seed, z = b.zone, k = b.kind;
   const fH = Math.min(Math.round(b.h * 2), 2047) * 0.5;
   // facade type (kta_core::facade, bits 8-12 of the seed) or the surveyed row (facadetable.ts)
@@ -166,7 +166,7 @@ function look(b: Bld): Look {
 }
 
 /** A wall of a building: corners, facade u at its ends, outward normal. */
-interface Wall {
+export interface Wall {
   i: number;
   ax: number;
   az: number;
@@ -179,7 +179,7 @@ interface Wall {
   len: number;
   shop: boolean;
 }
-function walls(b: Bld): Wall[] {
+export function walls(b: Bld): Wall[] {
   const out: Wall[] = [];
   let u = 0;
   for (let i = 0; i < b.n; i++) {

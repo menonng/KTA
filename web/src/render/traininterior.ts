@@ -15,6 +15,8 @@
 // pulling away behind. Car frame: +z is the way the train runs, x < 0 is the right-hand side,
 // floor at y = 0.
 import * as THREE from 'three';
+import { TRAIN_GLASS, glassMaterial } from '../play/glass';
+import { GK } from './glassfx';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvasTex, interior, psdTex, rng } from './subwaytrain';
 import { objTex, TEX } from './objtex';
@@ -389,6 +391,9 @@ export class TrainCar {
     const steelM = objTex(new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: 0.22, metalness: 0.9 }), { layer: TEX.HAIRLINE, scale: 2 });
     const darkM = objTex(new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.6 }), { layer: TEX.PAINT, scale: 2, amount: 0.8 });
     const glassM = new THREE.MeshStandardMaterial({ color: 0x9fb4b8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.12, depthWrite: false });
+    // breakable side windows (play/glass.ts): tempered safety glass, registered in the car's frame
+    glassMaterial(glassM, TRAIN_GLASS);
+    TRAIN_GLASS.clear();
     const screenM = new THREE.MeshStandardMaterial({ color: 0xa9c0c4, roughness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
     // Ordinary seats in deep blue moquette; priority seats in ochre; one seat in dusty rose at
     // the end of each bench for expectant mothers.
@@ -442,6 +447,7 @@ export class TrainCar {
         addBox(P, panelM, wx, 1.3, wb - 0.05, 0.06, 0.88, 0.1);
         if (wl > 2) addBox(P, panelM, wx, 1.3, wm, 0.06, 0.88, 0.24);
         addBox(P, glassM, sx * (CAR_HW + 0.05), 1.3, wm, 0.01, 0.9, wl);
+        TRAIN_GLASS.add({ c: new THREE.Vector3(sx * (CAR_HW + 0.05), 1.3, wm), U: new THREE.Vector3(0, 0, 1), V: new THREE.Vector3(0, 1, 0), hw: wl / 2, hh: 0.45, kind: GK.TEMPERED, tag: 'train' });
         // the window rubber
         addBox(P, darkM, sx * (CAR_HW + 0.0), 0.87, wm, 0.04, 0.03, wl);
         addBox(P, darkM, sx * (CAR_HW + 0.0), 1.74, wm, 0.04, 0.03, wl);

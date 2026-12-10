@@ -65,6 +65,9 @@ import { serviceClock } from './render/vehicleModels';
 import { Landmarks } from './render/landmarks';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
+import { Glass, TRAIN_GLASS, causeOf } from './play/glass';
+import { carGlassHook } from './render/damage';
+import { GlassAudio } from './audio/glass';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -1592,6 +1595,28 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   Object.assign(api, { scene, game, bm, guard, play, shop, fac });
   (window as unknown as { __kta: typeof api }).__kta = api;
 
+  // ---- Breakable glass (play/glass.ts, render/glassfx.ts, audio/glass.ts): rounds, blows and the
+  // car meet building panes, station glass and the subway car's windows; bystanders hear it.
+  const glassSnd = new GlassAudio(audio, camera);
+  const glass = new Glass({
+    game,
+    scene,
+    onNoise: (x, y, z, shop, loud) => play.glassBroken(x, y, z, shop, loud),
+    sound: (n, x, y, z, v, r) => glassSnd.play(n, x, y, z, v, r),
+    alarm: (x, y, z) => glassSnd.alarm(x, y, z),
+  });
+  glass.setShops(shops.map(({ g, cat }) => ({ x: g.x, z: g.z, w: g.w, cat })));
+  TRAIN_GLASS.toLocal = (p, o) => ride.carPoint(p, o);
+  TRAIN_GLASS.toWorld = (p, o) => o.copy(p).applyMatrix4(ride.car.group.matrixWorld);
+  TRAIN_GLASS.live = () => !!ride.car.group.parent && ride.car.group.visible;
+  play.onGlassShot = (o, end, w, wall, car) => (car ? glass.carShot(car, o, end, causeOf(w)) : glass.shot(o, end, causeOf(w), wall));
+  carGlassHook.crash = (c, face, along, dv, hard) => glass.carCrash(c as CarInst, face, along, dv, hard);
+  play.onGlassBlow = (x, y, z, face, w, reach) => void glass.blow(x, y, z, face, causeOf(w), reach);
+  play.onGlassRam = (x, z, nx, nz, dv) => glass.ram(x, game.ground_y(x, z), z, nx, nz, dv);
+  const glassCam = new THREE.Vector3();
+  const glassCar = (x: number, z: number) => carLayer.parkedCars.reduce<CarInst | null>((m, c) => (c.t < 10 && (!m || Math.hypot(c.x - x, c.z - z) < Math.hypot(m.x - x, m.z - z)) ? c : m), null);
+  Object.assign(api, { glass, glassSnd, glassCar }); // glassCar: nearest parked car (debug)
+
   function collectStats() {
     const info = renderer.info;
     const perfMem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
@@ -1982,6 +2007,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     guard.update(dt, aiming, camera, window.innerWidth, window.innerHeight);
     fac.update(px, pz, env.night.value, now / 1000);
     lms.update(px, pz, env.night.value);
+    // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load
+    // some time after the start (never with the first screen).
+    for (const b of play.blasts) glass.blast(b.x, b.y, b.z, b.r);
+    glass.update(dt, camera.getWorldPosition(glassCam), pv[0], pv[2]);
+    glassSnd.update(dt);
+    if (now > 20000) glassSnd.load();
     blasts.update(dt);
     for (const b of play.blasts) blasts.spawn(b.x, b.y, b.z, b.r);
     play.blasts.length = 0;

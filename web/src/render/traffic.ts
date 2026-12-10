@@ -111,6 +111,10 @@ export interface CarInst {
   under?: boolean;
   /** Crush per face and dent centres (render/damage.ts). */
   dmg?: Float32Array;
+  /** Windows (play/glass.ts): broken tempered panes (1 +x side, 2 -x side, 4 rear) and the
+   * laminated windscreen's crack, hits + (across position + 1) / 2.01 (0: whole). */
+  glassBits?: number;
+  glassWeb?: number;
   /** No one inside any more (burnt out, abandoned): no occupants drawn. */
   empty?: boolean;
 }
@@ -1007,7 +1011,7 @@ export class CarLayer {
           a.dmg.setXYZW(k, d[0], d[1], d[2], d[3]);
           a.pos.setXYZW(k, d[4], d[5], d[6], d[7]);
         } else a.dmg.setXYZW(k, 0, 0, 0, 0);
-        a.box.setXY(k, CAR_HALF[c.t][0], CAR_HALF[c.t][1]);
+        a.box.setXYZW(k, CAR_HALF[c.t][0], CAR_HALF[c.t][1], c.glassBits ?? 0, c.glassWeb ?? 0);
       }
       const two = c.t >= T.scooter;
       this.s.set(hw * 2 + (two ? 0.2 : 0.5), 1, hl * 2 + (two ? 0.3 : 0.6));
