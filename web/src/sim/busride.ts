@@ -85,6 +85,8 @@ export class BusRide {
   bus: TrafficCar | null = null;
   /** The player is in the bus (past the door line). */
   aboard = false;
+  /** The player is up above the bus (on its roof, play/climb.ts): its body does not push him off. */
+  above = false;
   /** Seat the hero sits on (BUS_SEATS index), or -1. */
   seat = -1;
   /** Drawn height above the core's (the bus floor): added to what is drawn and the camera. */
@@ -352,7 +354,7 @@ export class BusRide {
       } else [lx, lz] = this.inside(lx, lz);
       [lx, lz] = this.clearOfStanding(lx, lz);
       if (lx < -HW - 0.05) this.off(d);
-    } else if (Math.abs(lx) < HW + R && Math.abs(lz) < HL + R) {
+    } else if (!this.above && Math.abs(lx) < HW + R && Math.abs(lz) < HL + R) {
       // outside, against the body: solid, but for an open door's passage (not as it shuts)
       let pass = -1;
       for (let i = 0; i < 2; i++) if (lx < 0 && this.passHalf(i) > 0 && Math.abs(lz - DOOR_MID[i]) < this.passHalf(i) + 0.02) pass = i;
@@ -384,6 +386,11 @@ export class BusRide {
       if (dd >= 0 && this.door[dd] > 0.3) fy = pv[1] + (p.y + p.k * BUS_FLOOR - pv[1]) * smooth(-HW - 0.4, -HW, lx);
     }
     this.easeLift(dt, pv, fy);
+  }
+
+  /** The core's height jumped by `dy` on purpose (onto a roof, off an edge): no easing over it. */
+  shift(dy: number) {
+    this.vy += dy;
   }
 
   private easeLift(dt: number, pv: Float32Array, fy: number) {

@@ -83,6 +83,7 @@ import { GlassAudio } from './audio/glass';
 import { BusRide } from './sim/busride';
 import { createRenderer, watchContext, showNoWebGL, NoWebGL } from './platform/glcontext';
 import { BUS_ROUTES } from './render/busRoutes';
+import { freedom } from './play/freedom';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -759,6 +760,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     hudEl: document.getElementById('hud')!,
     driving: () => play.driving,
   });
+  // Climbing onto things, roofs, street shops, bikes (play/freedom.ts).
+  const free = freedom({ game, moves, play, traffic, busRide, scene, busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || !!bm.inside || shop.open || shopping.open });
   // The bus readers charge the transit card: the route's kind sets the fare (express 광역, village
   // 마을; play/tcard.ts baseOf), the reader's screen shows the fare or why the card was refused.
   busRide.onTap = (kind, at) => {
@@ -1899,6 +1902,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       gates,
     },
   });
+  Object.assign(api, free.api);
   (window as unknown as { __kta: typeof api }).__kta = api;
   // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
   void api.signsReady.then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours }) }));
@@ -2047,6 +2051,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         if (n >= moverBuf.length / 5 || Math.abs(c.x - pv[0]) > 25 || Math.abs(c.z - pv[2]) > 25) continue;
         // (the bus that can be walked into keeps the player out, or in, itself: sim/busride.ts)
         if (c === busRide.bus && !play.driving) continue;
+        // (nor one the player stands on or is climbing onto: play/climb.ts)
+        if (!play.driving && free.above(c)) continue;
         // Street vehicles do not block a player below ground (only a bike taken down the stair does).
         if (pv[1] < -1.5 && !(c as { under?: boolean }).under) continue;
         const h = CAR_HALF[c.t];
@@ -2062,6 +2068,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
+    free.pre(dt, pv);
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
     if (glide) game.spawn(pv[0] + glide[0] * dt, pv[2] + glide[1] * dt);
     // In a bus: carried with it since the last frame (the view turns with it) before walking.
@@ -2070,6 +2077,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     game.step(dt, bits, fx, fz);
     mark('core');
     if (!play.driving && play.state === 'play') busRide.post(dt, pv, game);
+    free.post(dt, pv);
     play.onBus = busRide.aboard;
     // the card's clips before the first tap on a bus (stations warm them at the gates)
     if (!busCardWarm && busRide.door[0] > 0.5) {
@@ -2163,7 +2171,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Down a street stair (still open to the sky) the station's light already takes over: the
     // flight is lit by its own fittings, not left in the night.
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
-    station.update(dt, under, sx, sz);
+    station.update(dt, under, sx, sz, free.up);
     ride.activity = streetActivity(regionAtPlayer(), hours, dayType(dayIndex));
     ride.hour = hours;
     ride.update(dt, px, py, pz);

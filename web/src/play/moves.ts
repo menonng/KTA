@@ -13,7 +13,17 @@ const JUMP_V = 3.7;
 /** Highest obstacle top (above the ground) the player vaults / clambers over. */
 const VAULT_MAX = 1.65;
 
-type Act = 'none' | 'crouch' | 'air' | 'land' | 'hard' | 'roll' | 'vault';
+type Act = 'none' | 'crouch' | 'air' | 'land' | 'hard' | 'roll' | 'vault' | 'climb';
+
+/** A move driven from outside (play/climb.ts: hauling up onto a ledge): the pose and travel it sets. */
+export interface ExtMove {
+  lift: number;
+  tuck: number;
+  pitch: number;
+  freeze: number | null;
+  vx: number;
+  vz: number;
+}
 
 export interface HeroPose {
   /** Feet above the ground (m). */
@@ -48,6 +58,17 @@ export class Moves {
   /** Forced travel during a vault / roll. */
   private dir = 0;
   private pushSpeed = 0;
+  /** What the feet stand on, above the pavement (a roof, a car's roof: play/climb.ts sets it). */
+  base = 0;
+  /** Extra clearance over walls while airborne (a roof's parapet in a running leap). */
+  pass = 0;
+  /** Extra clearance over walls whatever the move (a stair's top landing over the roof's parapet). */
+  gate = 0;
+  /** Space on foot goes here first (play/climb.ts: a ledge to haul up onto): true when taken,
+   * 'leap' for a plain jump whatever is ahead (off a roof's edge at a run). */
+  onSpace: ((px: number, py: number, pz: number, yaw: number, speed: number) => boolean | 'leap') | null = null;
+  /** The move while `act` is 'climb'. */
+  ext: ExtMove | null = null;
 
   constructor(private game: Game) {}
 
@@ -58,7 +79,9 @@ export class Moves {
   /** Space on foot: vault when a low obstacle is right ahead, otherwise jump. */
   jump(px: number, py: number, pz: number, yaw: number, speed: number) {
     if (this.act !== 'none' && this.act !== 'land') return;
-    const top = this.obstacleAhead(px, py, pz, yaw, speed);
+    const took = this.onSpace?.(px, py, pz, yaw, speed) ?? false;
+    if (took === true) return;
+    const top = took === 'leap' ? null : this.obstacleAhead(px, py, pz, yaw, speed);
     if (top !== null) {
       this.act = 'vault';
       this.t = 0;
@@ -195,6 +218,18 @@ export class Moves {
         }
         break;
       }
+      case 'climb': {
+        const e = this.ext;
+        if (!e) {
+          this.act = 'none';
+          break;
+        }
+        this.lift = e.lift;
+        p.tuck = e.tuck;
+        p.pitch = e.pitch;
+        p.freeze = e.freeze;
+        break;
+      }
       default:
         p.tuck = 0;
         p.freeze = null;
@@ -208,11 +243,16 @@ export class Moves {
     }
     p.lift = this.lift;
     // Over a vault the core must let the player through the obstacle; in the air, keep the momentum.
-    const air = this.act === 'air' || this.act === 'vault';
-    const clear = this.act === 'vault' ? this.vault.top + 0.1 : Math.max(0, this.lift);
-    const forced = this.act === 'vault' || this.act === 'roll';
-    const ps = forced ? this.pushSpeed * (this.act === 'roll' ? 1 - 0.4 * Math.min(1, this.t / 0.75) : 1) : 0;
-    this.game.set_player_air(clear, air, Math.sin(this.dir) * ps, Math.cos(this.dir) * ps);
+    const air = this.act === 'air' || this.act === 'vault' || this.act === 'climb';
+    let clear = this.act === 'vault' ? this.vault.top + 0.1 : Math.max(0, this.lift);
+    // Up on something: walls up to the feet are passed over (the edge one stands by included).
+    if (this.base > 0.01) clear += this.base + 0.03 + (this.act === 'air' ? this.pass : 0) + this.gate;
+    if (this.act === 'climb' && this.ext) this.game.set_player_air(clear, true, this.ext.vx, this.ext.vz);
+    else {
+      const forced = this.act === 'vault' || this.act === 'roll';
+      const ps = forced ? this.pushSpeed * (this.act === 'roll' ? 1 - 0.4 * Math.min(1, this.t / 0.75) : 1) : 0;
+      this.game.set_player_air(clear, air, Math.sin(this.dir) * ps, Math.cos(this.dir) * ps);
+    }
 
     // Sprint feel: the camera widens and drops into a shoulder-heavy bob in step with the stride.
     const sprint = this.act === 'none' || this.act === 'land' ? boost * Math.min(1, speed / 4) : this.wasSprint;

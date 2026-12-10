@@ -1,0 +1,546 @@
+// Climbing and standing on things: walls, kiosks, parked cars, the roofs of moving cars, buses and
+// trucks, low roofs, and the outside stairs and roofs of play/../render/rooftops.ts.
+//
+// How (the core keeps the player on the pavement; see kta_core::climb):
+//   - Surfaces: footprints with a top height. The static ones (building outlines up to 30 m,
+//     the prop generator's boxes: parked cars, cabinets, kiosks, shelters) come from the core near
+//     the player (`surfaces_near`), refreshed as he moves; vehicles in traffic are added every frame
+//     from their pose; other modules add their own (`providers`: the roof stairs, a roof's
+//     furniture), which may be sloped (a stair flight) or solid at the player's level.
+//   - `floor` is the top the feet stand on. It goes to the core (`set_player_floor`: the drawn
+//     height, camera, rounds and the police all follow) and to the jump layer (moves.base: walls up
+//     to the feet are passed over, so one walks off an edge, and a taller wall still stops him).
+//   - Every frame the highest top under the feet within a step is what he stands on. Walked off
+//     an edge he falls (the jump layer's flight, from rest); a flight ending on something higher
+//     (a car roof, the next roof) lands on it. Falls hurt from 3 m and kill from 12 m.
+//   - Space with a top 0.5-2.6 m above the feet within arm's reach ahead: hauled up onto it (a
+//     hand on it and a swing over below 1.5 m, a hang and a pull-up above). The player stays on a
+//     moving vehicle he stands on (carried with it each frame like the bus floor, sim/busride.ts).
+import type { Game } from '../wasm/kta_wasm.js';
+import type { Moves } from './moves';
+import { CAR_HALF, type CarInst } from '../render/traffic';
+
+/** Highest ledge (above the feet) the player hauls himself up onto; reach of the hands. */
+export const CLIMB_MAX = 2.6;
+const CLIMB_MIN = 0.5;
+/** A top this much above the feet is stepped onto while walking (a kerb, a stair's next tread). */
+const STEP = 0.45;
+/** Static surfaces are fetched for this radius, again once the player is REFRESH m from the last fetch. */
+const FETCH_R = 40;
+const REFRESH = 12;
+/** Roofs higher than this are not fetched (nobody climbs onto them and nothing lands there). */
+const MAX_TOP = 32;
+/** Falls: hurt from this drop (m), fatal from this one. */
+const HURT_FROM = 3;
+const FATAL_FROM = 12;
+/** Body radius against walls the client adds (the roof room, a water tank, the stair's rails). */
+const BODY = 0.27;
+
+/** Roof height of each vehicle type (m; the same order as CAR_HALF): standing on its roof. */
+export const CAR_TOP = [1.45, 1.5, 1.75, 1.5, 2.05, 3.15, 1.47, 1.65, 1.98, 1.62, 0, 0, 0, 0];
+
+export interface Surface {
+  kind: 'roof' | 'box' | 'car' | 'stair' | 'prop';
+  /** Top height above the pavement (for a sloped one, at its start). */
+  top: number;
+  /** Outline, x, z pairs (convex or not). */
+  pts: Float32Array;
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  /** A moving vehicle stood on is carried with. */
+  car?: CarInst;
+  /** Sloped (a stair flight): height `top` at u = 0 rising by `rise` over `len` along (ux, uz) from (ox, oz). */
+  slope?: { ox: number; oz: number; ux: number; uz: number; len: number; rise: number };
+  /** Solid at the player's level from `top - height` up to `top` (the client pushes him out). */
+  solid?: number;
+  /** While standing on it: kept within its outline but for these edges (index i: pts[i] -> pts[i+1]). */
+  rails?: boolean[];
+  /** Walls up to this much above the feet are passed while on it (a parapet under a stair's top landing). */
+  gate?: number;
+  /** Who made it (a building's index, a debug label). */
+  tag?: number;
+}
+
+export interface ClimbHooks {
+  /** The player is walking about (not driving, riding, in a menu or knocked down). */
+  free(): boolean;
+  /** Traffic cars (moving): their roofs can be stood on. */
+  cars(): readonly CarInst[];
+  /** Hurt by a fall (`n` health), or killed by one. */
+  hurt(n: number): void;
+  kill(): void;
+  /** The drawn height jumped by `dy` (sim/busride.ts eases it otherwise). */
+  shift(dy: number): void;
+  /** One-shot sound / voice events. */
+  event(k: string): void;
+}
+
+const inPoly = (pts: Float32Array, x: number, z: number) => {
+  let inside = false;
+  const n = pts.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = pts[i * 2], zi = pts[i * 2 + 1], xj = pts[j * 2], zj = pts[j * 2 + 1];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi || 1e-9) + xi) inside = !inside;
+  }
+  return inside;
+};
+
+function bounds(s: Surface) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < s.pts.length; i += 2) {
+    x0 = Math.min(x0, s.pts[i]);
+    x1 = Math.max(x1, s.pts[i]);
+    z0 = Math.min(z0, s.pts[i + 1]);
+    z1 = Math.max(z1, s.pts[i + 1]);
+  }
+  s.x0 = x0;
+  s.z0 = z0;
+  s.x1 = x1;
+  s.z1 = z1;
+  return s;
+}
+
+/** A box surface (centre, yaw as headings grow, half width across, half length along). */
+export function boxSurface(kind: Surface['kind'], x: number, z: number, yaw: number, hw: number, hl: number, top: number, extra: Partial<Surface> = {}): Surface {
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  const pts = new Float32Array(8);
+  const k = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = k[i];
+    // across: (c, -s); along: (s, c)
+    pts[i * 2] = x + c * hw * a + s * hl * b;
+    pts[i * 2 + 1] = z - s * hw * a + c * hl * b;
+  }
+  return bounds({ kind, top, pts, x0: 0, z0: 0, x1: 0, z1: 0, ...extra });
+}
+
+export function polySurface(kind: Surface['kind'], pts: Float32Array, top: number, extra: Partial<Surface> = {}): Surface {
+  return bounds({ kind, top, pts, x0: 0, z0: 0, x1: 0, z1: 0, ...extra });
+}
+
+/** Height of surface `s` at (x, z) (its top, or along its slope). */
+export function topAt(s: Surface, x: number, z: number) {
+  const sl = s.slope;
+  if (!sl) return s.top;
+  const u = Math.max(0, Math.min(sl.len, (x - sl.ox) * sl.ux + (z - sl.oz) * sl.uz));
+  return s.top + (sl.rise * u) / sl.len;
+}
+
+const contains = (s: Surface, x: number, z: number) => x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && inPoly(s.pts, x, z);
+
+type Haul = { t: number; dur: number; from: number; to: number; wall: number; sx: number; sz: number; ex: number; ez: number; hang: boolean; target: Surface };
+
+export class Climb {
+  /** Standing height above the pavement (the top under the feet). */
+  floor = 0;
+  /** What the feet stand on (null: the pavement). */
+  on: Surface | null = null;
+  /** Other modules' surfaces near (x, z) (render/rooftops.ts). */
+  readonly providers: ((x: number, z: number) => readonly Surface[])[] = [];
+  private stat: Surface[] = [];
+  private dyn: Surface[] = [];
+  private all: Surface[] = [];
+  private fetchedAt = [Infinity, Infinity];
+  private last = [NaN, NaN];
+  /** Pose of the vehicle stood on, last frame (to carry the player with it). */
+  private carPose: { c: CarInst; x: number; z: number; yaw: number } | null = null;
+  /** Highest point of the current flight (absolute feet height). */
+  private peak = 0;
+  private wasAir = false;
+  private haul: Haul | null = null;
+  /** Parked vehicles' types by rough position (the core's boxes are all 1.4 m high). */
+  private parked = new Map<number, number>();
+  /** Debug: the last fall (drop, damage). */
+  lastFall: { drop: number; dmg: number } | null = null;
+  falls = 0;
+  climbs = 0;
+
+  constructor(private game: Game, private moves: Moves, private hooks: ClimbHooks, parked: Float32Array) {
+    for (let i = 0; i + 4 < parked.length; i += 5) this.parked.set(Math.round(parked[i] * 2) * 100003 + Math.round(parked[i + 1] * 2), parked[i + 3]);
+    moves.onSpace = (px, py, pz, yaw, speed) => this.space(px, py, pz, yaw, speed);
+  }
+
+  /** Feet height above the pavement (standing height plus any jump). */
+  get feet() {
+    return this.floor + Math.max(0, this.moves.lift);
+  }
+
+  /** The player is up on something (or hauling himself up): street vehicles under him are not in the way. */
+  above(c: CarInst) {
+    if (this.haul?.target.car === c || this.on?.car === c) return true;
+    return this.feet > (CAR_TOP[c.t] || 1.5) - 0.1;
+  }
+
+  /** Everything that can be stood on near the player this frame. */
+  surfaces() {
+    return this.all;
+  }
+
+  private fetch(x: number, z: number) {
+    this.fetchedAt = [x, z];
+    const a = this.game.surfaces_near(x, z, FETCH_R, MAX_TOP);
+    const out: Surface[] = [];
+    for (let i = 0; i < a.length; ) {
+      const kind = a[i], tag = a[i + 1], n = a[i + 3];
+      let top = a[i + 2];
+      const pts = a.slice(i + 4, i + 4 + n * 2);
+      i += 4 + n * 2;
+      if (kind === 1) {
+        // Thin things (poles, rails, a shelter's back wall) are vaulted, not stood on.
+        const w = Math.hypot(pts[2] - pts[0], pts[3] - pts[1]), d = Math.hypot(pts[4] - pts[2], pts[5] - pts[3]);
+        if (Math.min(w, d) < 0.3 || top < 0.3) continue;
+        if (tag === 3) {
+          // A parked vehicle: the roof of its own type.
+          const cx = (pts[0] + pts[4]) / 2, cz = (pts[1] + pts[5]) / 2;
+          const t = this.parked.get(Math.round(cx * 2) * 100003 + Math.round(cz * 2));
+          if (t !== undefined && CAR_TOP[t]) top = CAR_TOP[t];
+        }
+        out.push(polySurface('box', pts, top, { tag }));
+      } else out.push(polySurface('roof', pts, top, { tag: -1 }));
+    }
+    this.stat = out;
+  }
+
+  /** The highest top under (x, z) at most `reach` above `feet` (0: the pavement), and what it is. */
+  support(x: number, z: number, feet: number, reach = STEP): { top: number; s: Surface | null } {
+    let best = 0, bs: Surface | null = null;
+    for (const s of this.all) {
+      if (s.solid !== undefined || !contains(s, x, z)) continue;
+      const t = topAt(s, x, z);
+      if (t <= feet + reach && t > best) {
+        best = t;
+        bs = s;
+      }
+    }
+    // A stair flight under the feet is followed up and down however fast he goes.
+    const on = this.on;
+    if (on?.slope && contains(on, x, z)) {
+      const t = topAt(on, x, z);
+      if (t >= best - 0.05) return { top: t, s: on };
+    }
+    return { top: best, s: bs };
+  }
+
+  private reset() {
+    if (this.floor !== 0) this.hooks.shift(-this.floor);
+    this.floor = 0;
+    this.on = null;
+    this.haul = null;
+    this.carPose = null;
+    this.moves.base = 0;
+    this.moves.pass = 0;
+    this.moves.ext = null;
+    if (this.moves.act === 'climb') this.moves.act = 'none';
+    this.game.set_player_floor(0);
+  }
+
+  /** Move the standing height to `f`, keeping the feet where they are (the jump height takes the difference). */
+  private rebase(f: number) {
+    const d = f - this.floor;
+    if (!d) return;
+    this.floor = f;
+    this.moves.lift -= d;
+    this.hooks.shift(d);
+  }
+
+  /** Before the jump layer and the core step: carried by a vehicle, what is under the feet, falls. */
+  pre(dt: number, pv: Float32Array) {
+    const x = pv[0], z = pv[2];
+    const jumped = Number.isNaN(this.last[0]) || Math.hypot(x - this.last[0], z - this.last[1]) > 8;
+    this.last = [x, z];
+    if (!this.hooks.free() || this.game.underground() || pv[1] < -1) {
+      if (this.floor || this.on || this.haul) this.reset();
+      return;
+    }
+    if (jumped && (this.floor || this.on)) this.reset();
+    if (Math.hypot(x - this.fetchedAt[0], z - this.fetchedAt[1]) > REFRESH) this.fetch(x, z);
+    // Vehicles near: their roofs this frame.
+    this.dyn.length = 0;
+    for (const c of this.hooks.cars()) {
+      const top = CAR_TOP[c.t];
+      if (!top || Math.abs(c.x - x) > 14 || Math.abs(c.z - z) > 14) continue;
+      const [hw, hl] = CAR_HALF[c.t];
+      this.dyn.push(boxSurface('car', c.x, c.z, c.yaw, hw * 0.92, hl * 0.95, top, { car: c }));
+    }
+    this.all = this.stat.concat(this.dyn);
+    for (const p of this.providers) for (const s of p(x, z)) this.all.push(s);
+
+    // Carried by the vehicle stood on (or being climbed): moved and turned with it since last frame.
+    const carried = this.haul?.target.car ?? this.on?.car ?? null;
+    if (carried && this.carPose?.c === carried) {
+      const cp = this.carPose;
+      const dyaw = Math.atan2(Math.sin(carried.yaw - cp.yaw), Math.cos(carried.yaw - cp.yaw));
+      if (Math.hypot(carried.x - cp.x, carried.z - cp.z) < 6) {
+        // the player's offset from the vehicle, in its frame, then back out in its new pose
+        const dx = x - cp.x, dz = z - cp.z, s = Math.sin(dyaw), c = Math.cos(dyaw);
+        const nx = carried.x + dx * c + dz * s, nz = carried.z - dx * s + dz * c;
+        this.game.place_player(nx, nz, pv[3] + dyaw, pv[4]);
+        if (dyaw) this.game.turn_player(dyaw);
+        if (this.haul) {
+          const h = this.haul;
+          for (const k of ['s', 'e'] as const) {
+            const ox = h[`${k}x`] - cp.x, oz = h[`${k}z`] - cp.z;
+            h[`${k}x`] = carried.x + ox * c + oz * s;
+            h[`${k}z`] = carried.z - ox * s + oz * c;
+          }
+        }
+      }
+    }
+    this.carPose = carried ? { c: carried, x: carried.x, z: carried.z, yaw: carried.yaw } : null;
+
+    if (this.haul) {
+      this.stepHaul(dt, pv);
+      return;
+    }
+    const m = this.moves;
+    const air = m.act === 'air' || m.act === 'vault' || m.act === 'crouch';
+    const feet = this.floor + Math.max(0, m.lift);
+    const sup = this.support(x, z, feet, air ? 0.05 : STEP);
+    if (air) {
+      if (m.act === 'air') {
+        if (!this.wasAir) this.peak = feet;
+        this.peak = Math.max(this.peak, feet);
+      }
+      // Over something else: measure the flight from it (landing on it when the feet get there).
+      if (Math.abs(sup.top - this.floor) > 1e-3) this.rebase(sup.top);
+      this.on = sup.s;
+    } else {
+      if (this.wasAir) this.landed();
+      if (sup.top < this.floor - STEP) {
+        // Off the edge: falling from rest (the way he was going carries on).
+        this.rebase(sup.top);
+        if (m.act === 'none' || m.act === 'land') {
+          m.act = 'air';
+          m.vy = 0;
+          m.t = 0;
+          this.peak = this.floor + m.lift;
+          this.wasAir = true;
+        }
+      } else if (sup.top !== this.floor) {
+        // A step up or down (eased in the drawn height, not taken up by the jump height).
+        this.floor = sup.top;
+        if (m.act === 'roll') m.lift = Math.min(m.lift, 0);
+      }
+      this.on = sup.s;
+    }
+    this.wasAir = m.act === 'air';
+    m.base = this.floor;
+    m.gate = this.on?.gate ?? 0;
+    if (m.act !== 'air') m.pass = 0;
+    this.game.set_player_floor(this.floor);
+  }
+
+  /** After the core step: kept on a railed stair, out of solid things at the player's level. */
+  post(pv: Float32Array) {
+    if (!this.hooks.free() || this.game.underground()) return;
+    let x = pv[0], z = pv[2];
+    const ox = x, oz = z;
+    const feet = this.feet;
+    for (const s of this.all) {
+      if (s.solid === undefined) continue;
+      if (s.top <= feet + STEP || s.top - s.solid > feet + 1.7) continue;
+      if (x < s.x0 - BODY || x > s.x1 + BODY || z < s.z0 - BODY || z > s.z1 + BODY) continue;
+      [x, z] = pushOut(s.pts, x, z, BODY);
+    }
+    const on = this.on;
+    if (on?.rails && !this.haul && this.moves.act !== 'air') [x, z] = keepIn(on.pts, on.rails, x, z, 0.22);
+    if (x !== ox || z !== oz) this.game.place_player(x, z, pv[3], pv[4]);
+  }
+
+  private landed() {
+    const drop = this.peak - this.floor;
+    this.peak = this.floor;
+    if (drop < HURT_FROM) return;
+    this.falls++;
+    if (drop >= FATAL_FROM) {
+      this.lastFall = { drop, dmg: 999 };
+      this.hooks.event('landHard');
+      this.hooks.kill();
+      return;
+    }
+    const dmg = Math.round((drop - HURT_FROM) * 9 + 4);
+    this.lastFall = { drop, dmg };
+    this.hooks.hurt(dmg);
+  }
+
+  /** Space on foot: a ledge ahead within reach is climbed ('leap' from a roof's edge at a sprint). */
+  private space(px: number, _py: number, pz: number, yaw: number, speed: number): boolean | 'leap' {
+    if (!this.hooks.free() || this.game.underground()) return false;
+    const feet = this.floor;
+    const dx = Math.sin(yaw), dz = Math.cos(yaw);
+    // Up on a roof at a run, its edge ahead: a running leap over the parapet (to the next roof).
+    if (this.on?.kind === 'roof' && speed > 3.8) {
+      const e = this.support(px + dx * 1.6, pz + dz * 1.6, feet, 0.05);
+      if (e.s !== this.on) {
+        this.moves.pass = 1.0;
+        return 'leap';
+      }
+    }
+    // The nearest top within reach ahead: the first point (0.35-1.1 m out) standing on something
+    // 0.5-2.6 m above the feet, with room above it for the body.
+    for (let d = 0.35; d <= 1.1; d += 0.15) {
+      const x = px + dx * (BODY + d), z = pz + dz * (BODY + d);
+      let best: Surface | null = null, top = -1;
+      for (const s of this.all) {
+        if (s.solid !== undefined || s.slope || !contains(s, x, z)) continue;
+        const t = topAt(s, x, z);
+        // (a roof over 5 m has a parapet 0.9 m above it to get over)
+        const wall = s.kind === 'roof' && t > 5 ? t + 0.9 : t;
+        if (t - feet >= CLIMB_MIN && wall - feet <= CLIMB_MAX && t > top) {
+          best = s;
+          top = t;
+        }
+      }
+      if (!best) continue;
+      // Something higher still right there (a wall over the ledge): not this way.
+      if (this.support(x, z, top + 1.6, 0).top > top + 0.05) return false;
+      // A thin ledge (a wall's coping) at a run is vaulted, not climbed onto.
+      const deep = contains(best, x + dx * 0.45, z + dz * 0.45);
+      if (!deep && top - feet <= 1.65) return false;
+      // Land 0.45 m in from the edge, or as far as it goes.
+      const lx = deep ? x + dx * 0.45 : x, lz = deep ? z + dz * 0.45 : z;
+      const y = _py - feet;
+      // (the core's walls: nothing taller between him and the ledge at chest and head height)
+      const g = this.game;
+      if (g.camera_clear(px, y + top + 0.35, pz, lx, y + top + 0.35, lz) < 0.98) return false;
+      if (g.camera_clear(px, y + top + 1.5, pz, lx, y + top + 1.5, lz) < 0.98) return false;
+      const wall = best.kind === 'roof' && top > 5 ? top + 0.9 : top;
+      const hang = wall - feet > 1.5;
+      this.haul = { t: 0, dur: hang ? 1.15 : 0.6, from: feet, to: top, wall, sx: px, sz: pz, ex: lx, ez: lz, hang, target: best };
+      this.moves.act = 'climb';
+      this.moves.ext = { lift: 0, tuck: 0, pitch: 0, freeze: 0.2, vx: 0, vz: 0 };
+      this.moves.t = 0;
+      this.climbs++;
+      this.hooks.event(hang ? 'clamber' : 'vault');
+      return true;
+    }
+    return false;
+  }
+
+  private stepHaul(dt: number, pv: Float32Array) {
+    const h = this.haul!;
+    const e = this.moves.ext!;
+    h.t += dt;
+    const u = Math.min(1, h.t / h.dur);
+    const rise = h.wall - h.from;
+    // Hands on the edge: up first (a pull-up when hanging, a hop and a hand when low), over it, onto the feet.
+    const up = h.hang ? (u < 0.15 ? u * 1.2 : u < 0.7 ? 0.18 + ((u - 0.15) / 0.55) * 0.84 : 1.02) : Math.min(1.04, u * 1.9);
+    const over = h.hang ? Math.max(0, (u - 0.55) / 0.45) : Math.max(0, (u - 0.3) / 0.7);
+    e.lift = Math.min(rise + 0.04, rise * up + (h.hang && u < 0.15 ? 0.4 * (u / 0.15) : 0));
+    e.tuck = h.hang ? (u < 0.55 ? 0.15 + 0.3 * u : 0.6 * (1 - over) + 0.1) : 0.55 * Math.sin(u * Math.PI);
+    e.pitch = h.hang ? (u < 0.5 ? -0.08 : 0.35 * Math.sin(over * Math.PI)) : 0.3 * Math.sin(u * Math.PI);
+    e.freeze = 0.2;
+    // Forward only once the feet are over the edge (the core's wall below the ledge stops him before).
+    const left = Math.hypot(h.ex - pv[0], h.ez - pv[2]);
+    if (over > 0 && left > 0.02 && e.lift > rise - 0.15) {
+      const remain = Math.max(0.05, (1 - over) * h.dur);
+      const v = Math.min(4, left / remain);
+      e.vx = ((h.ex - pv[0]) / left) * v;
+      e.vz = ((h.ez - pv[2]) / left) * v;
+    } else e.vx = e.vz = 0;
+    if (u >= 1) {
+      this.haul = null;
+      // Onto the top: it becomes the floor, the feet on it.
+      this.moves.lift = e.lift;
+      this.rebase(h.to);
+      // (over a parapet: the last drop onto the roof is a short fall)
+      if (this.moves.lift > 0.1) {
+        this.moves.act = 'air';
+        this.moves.vy = 0;
+      } else {
+        this.moves.lift = 0;
+        this.moves.act = 'land';
+      }
+      this.moves.t = 0;
+      this.moves.ext = null;
+      this.on = h.target;
+      this.peak = this.floor;
+      this.wasAir = false;
+      this.hooks.event('land');
+    }
+    this.moves.base = this.floor;
+    this.game.set_player_floor(this.floor);
+  }
+
+  /** Debug: the player put at (x, z) on the highest thing there (a roof, a car, the pavement). */
+  put(x: number, z: number) {
+    this.reset();
+    this.fetch(x, z);
+    this.all = this.stat.concat(this.dyn);
+    for (const p of this.providers) for (const s of p(x, z)) this.all.push(s);
+    this.game.place_player(x, z, 0, 0);
+    this.last = [x, z];
+    const sup = this.support(x, z, 99, 0);
+    this.floor = sup.top;
+    this.on = sup.s;
+    this.moves.base = this.floor;
+    this.game.set_player_floor(this.floor);
+    return this.state();
+  }
+
+  /** Debug: state for the test scripts. */
+  state() {
+    return {
+      floor: +this.floor.toFixed(3),
+      feet: +this.feet.toFixed(3),
+      on: this.on ? { kind: this.on.kind, top: +this.on.top.toFixed(2), tag: this.on.tag ?? null, car: this.on.car ? this.on.car.t : null } : null,
+      act: this.moves.act,
+      lift: +this.moves.lift.toFixed(3),
+      haul: this.haul ? { u: +(this.haul.t / this.haul.dur).toFixed(2), to: this.haul.to, hang: this.haul.hang } : null,
+      surfaces: this.all.length,
+      climbs: this.climbs,
+      falls: this.falls,
+      lastFall: this.lastFall,
+    };
+  }
+}
+
+/** Out of polygon `pts` (by the nearest edge) by `r`, if inside or within `r` of it. */
+function pushOut(pts: Float32Array, x: number, z: number, r: number): [number, number] {
+  const n = pts.length / 2;
+  const inside = inPoly(pts, x, z);
+  let bd = Infinity, bx = x, bz = z, nx = 0, nz = 0;
+  for (let i = 0; i < n; i++) {
+    const ax = pts[i * 2], az = pts[i * 2 + 1], cx = pts[((i + 1) % n) * 2], cz = pts[((i + 1) % n) * 2 + 1];
+    const ex = cx - ax, ez = cz - az, l2 = ex * ex + ez * ez || 1;
+    const u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
+    const qx = ax + ex * u, qz = az + ez * u;
+    const d = Math.hypot(x - qx, z - qz);
+    if (d < bd) {
+      bd = d;
+      bx = qx;
+      bz = qz;
+      const l = Math.sqrt(l2);
+      // outward normal for a polygon of either winding: away from the inside
+      nx = ez / l;
+      nz = -ex / l;
+      if (inPoly(pts, qx + nx * 0.01, qz + nz * 0.01)) (nx = -nx), (nz = -nz);
+    }
+  }
+  if (!inside && bd >= r) return [x, z];
+  return [bx + nx * r, bz + nz * r];
+}
+
+/** Inside polygon `pts` by `r` from its railed edges (the open ones let him through). */
+function keepIn(pts: Float32Array, rails: boolean[], x: number, z: number, r: number): [number, number] {
+  const n = pts.length / 2;
+  for (let i = 0; i < n; i++) {
+    if (!rails[i]) continue;
+    const ax = pts[i * 2], az = pts[i * 2 + 1], cx = pts[((i + 1) % n) * 2], cz = pts[((i + 1) % n) * 2 + 1];
+    const ex = cx - ax, ez = cz - az, l = Math.hypot(ex, ez) || 1;
+    // inward normal
+    let nx = -ez / l, nz = ex / l;
+    const mx = (ax + cx) / 2, mz = (az + cz) / 2;
+    if (!inPoly(pts, mx + nx * 0.01, mz + nz * 0.01)) (nx = -nx), (nz = -nz);
+    const along = ((x - ax) * ex + (z - az) * ez) / l;
+    if (along < -0.3 || along > l + 0.3) continue;
+    const d = (x - ax) * nx + (z - az) * nz;
+    if (d < r) {
+      x += nx * (r - d);
+      z += nz * (r - d);
+    }
+  }
+  return [x, z];
+}

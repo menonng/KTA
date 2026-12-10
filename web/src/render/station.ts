@@ -369,7 +369,8 @@ export interface Station {
   /** Platform centre (debug teleport). */
   platform: { x: number; z: number; yaw: number; y: number } | null;
   concourse: { x: number; z: number; yaw: number; y: number } | null;
-  update(dt: number, playerUnder: boolean, px?: number, pz?: number): void;
+  /** `up`: the player's height above the pavement (from a roof the stair wells are seen from farther). */
+  update(dt: number, playerUnder: boolean, px?: number, pz?: number, up?: number): void;
   /** Debug views from below the street set this: every hall in range shows wherever the player stands. */
   showAll?: boolean;
   /** Solid furniture for the core: per box level, top, four corners (Underground::add_boxes). */
@@ -1748,14 +1749,16 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
   const PEEK = 90;
   const holeOwner = station.holes.map((h) => ownerOf(h.cx, h.cz));
   const peek = new Uint8Array(halls.length);
-  station.update = (dt, under, px, pz) => {
+  station.update = (dt, under, px, pz, up = 0) => {
     group.visible = true;
     const street = !under && !station.showAll && px !== undefined && pz !== undefined;
     if (street) {
       peek.fill(0);
+      // Up on a roof the wells are seen from farther off: 6 m more for every metre up.
+      const reach = PEEK + 6 * Math.max(0, up);
       station.holes.forEach((h, i) => {
         const o = holeOwner[i];
-        if (o >= 0 && !peek[o] && (h.cx - px!) ** 2 + (h.cz - pz!) ** 2 < PEEK * PEEK) peek[o] = 1;
+        if (o >= 0 && !peek[o] && (h.cx - px!) ** 2 + (h.cz - pz!) ** 2 < reach * reach) peek[o] = 1;
       });
     }
     kits.forEach(({ k, tr }, n) => {

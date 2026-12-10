@@ -246,6 +246,10 @@ export class Game {
      * `vx, vz`: velocity forced during a vault or roll (0, 0 = none).
      */
     set_player_air(lift: number, air: boolean, vx: number, vz: number): void;
+    /**
+     * The player's standing height above the pavement (a roof, a car's roof: web/src/play/climb.ts).
+     */
+    set_player_floor(h: number): void;
     set_under_enabled(on: boolean): void;
     /**
      * Rooms below the street added by the game (black markets), replacing the last set: see
@@ -309,6 +313,11 @@ export class Game {
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] (valid until the next call).
      */
     strip_cell(cx: number, cz: number, spill: boolean): Uint32Array;
+    /**
+     * Footprints near (x, z) that can be stood on (kta_core::climb): per surface [kind, tag,
+     * top, n, x0, z0, ..].
+     */
+    surfaces_near(x: number, z: number, r: number, max_top: number): Float32Array;
     /**
      * Tactile paving: x, y, z, yaw, size x, size z, kind (0 dots, 1 lines).
      */
@@ -474,6 +483,7 @@ export interface InitOutput {
     readonly game_set_kit_density: (a: number, b: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_set_player_floor: (a: number, b: number) => void;
     readonly game_set_under_enabled: (a: number, b: number) => void;
     readonly game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_signal_head_ys: (a: number) => [number, number];
@@ -492,6 +502,7 @@ export interface InitOutput {
     readonly game_street_style_box: (a: number) => [number, number];
     readonly game_street_styles: (a: number) => [number, number];
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_surfaces_near: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
     readonly game_take_wire_spans: (a: number) => [number, number];
     readonly game_turn_player: (a: number, b: number) => void;

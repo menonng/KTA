@@ -356,6 +356,17 @@ impl Game {
         self.w.player.push = [vx, vz];
     }
 
+    /// The player's standing height above the pavement (a roof, a car's roof: web/src/play/climb.ts).
+    pub fn set_player_floor(&mut self, h: f32) {
+        self.w.floor = h;
+    }
+
+    /// Footprints near (x, z) that can be stood on (kta_core::climb): per surface [kind, tag,
+    /// top, n, x0, z0, ..].
+    pub fn surfaces_near(&self, x: f32, z: f32, r: f32, max_top: f32) -> Vec<f32> {
+        self.w.surfaces_near([x, z], r, max_top)
+    }
+
     /// Sprint build-up 0..1.
     pub fn player_boost(&self) -> f32 {
         self.w.player.boost
