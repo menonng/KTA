@@ -28,6 +28,9 @@ import { HeldWeapon } from './render/handgun';
 import { BlackMarket, siteSearch } from './render/blackmarket';
 import { BmGuard } from './play/bmguard';
 import { Blasts } from './render/explosion';
+import { Debris, type DebrisWorld } from './render/debris';
+import { CarJolt } from './render/jolt';
+import { installHeadBeams, updateHeadBeams, beamShare, headBeams } from './render/headbeams';
 import { ShopPanel } from './hud/shopPanel';
 import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal';
 import { Post } from './render/post';
@@ -167,6 +170,7 @@ async function boot() {
   const resumeHere = resumeAt && (Math.abs(resumeAt.x) > 8000 || Math.abs(resumeAt.z) > 8000) ? null : resumeAt;
   // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
   installLampLighting(Q.shader >= 1);
+  installHeadBeams(Q.beams); // 높음·최상: low beams as real lights (render/headbeams.ts)
   // Renderer.
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   // No context: a few gentler tries, then a screen that says what to do (platform/glcontext.ts).
@@ -582,6 +586,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   void Promise.allSettled([facReady, lmsReady]).then(() => game.release_boot());
   await pause('마무리');
   const blasts = new Blasts(scene);
+  // Explosion debris (built on the first blast), body heave, headlamp beams' camera direction.
+  let debris: Debris | null = null;
+  const jolt = new CarJolt();
+  const beamFwd = new THREE.Vector3();
+  const debrisWorld: DebrisWorld = {
+    ground: (x, z) => game.ground_y(x, z),
+    clear: (ax, ay, az, bx, by, bz) => game.camera_clear(ax, ay, az, bx, by, bz),
+    smoke: (x, y, z, k) => blasts.puff(x, y, z, k),
+    player: null,
+    hitPlayer: (from, speed) => play.jolt(Math.min(22, speed * 1.4), from, Math.min(1.1, speed * 0.07)),
+  };
   let fenceSite = false, fenceCd = 0;
   const cashFx = new CashFx(scene);
   // Rounds in flight and their marks where they land (nothing is built until the first shot).
@@ -1804,6 +1819,19 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         showCars.push({ t, x: x + Math.sin(yaw) * off, z: z + Math.cos(yaw) * off, yaw, color: colors[t % colors.length], seed: 0.37 + i * 0.11 });
       });
     },
+    /** Debug: blow up a shown car (carShow) or the nearest traffic car, or a charge; debris and heave state. */
+    boom: {
+      car: (i = 0) => {
+        let c: CarInst | undefined = showCars[i];
+        if (!c) c = [...traffic.cars].sort((a, b) => Math.hypot(a.x - pv[0], a.z - pv[2]) - Math.hypot(b.x - pv[0], b.z - pv[2]))[0];
+        if (!c) return null;
+        (play as unknown as { explodeCar: (c: CarInst) => void }).explodeCar(c);
+        return { x: c.x, z: c.z, t: c.t };
+      },
+      c4: (x: number, z: number) => play.explode(x, game.ground_y(x, z), z, 1, false),
+      stats: () => ({ debris: debris?.count ?? 0, moving: debris?.moving ?? 0, thrown: debris?.thrown ?? 0, age: +(debris?.age ?? 0).toFixed(2), jolt: jolt.active }),
+      pose: (i = 0) => (showCars[i] ? jolt.offset(showCars[i]) : null),
+    },
     precompile: () => precompile(),
     programs: () => (renderer.info.programs ?? []).map((p) => `${p.name}|${p.cacheKey}`),
     nearestPeds: (n = 5) => {
@@ -2356,7 +2384,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     glassSnd.update(dt);
     if (now > 20000) glassSnd.load();
     blasts.update(dt);
-    for (const b of play.blasts) blasts.spawn(b.x, b.y, b.z, b.r);
+    for (const b of play.blasts) {
+      blasts.spawn(b.x, b.y, b.z, b.r);
+      // Pieces torn off what blew up, and the heave of the bodies (render/debris.ts, jolt.ts).
+      const src = b.car ? { half: CAR_HALF[b.car.t], yaw: b.car.yaw, paint: b.paint ?? b.car.color, big: b.car.t === 5 || b.car.t === 4 } : undefined;
+      (debris ??= new Debris(scene)).burst(b.x, b.y, b.z, b.r, src);
+      jolt.blast(b.x, b.z, b.r, b.car);
+    }
+    if (debris) {
+      debrisWorld.player = !play.car && !game.underground() ? { x: pv[0], y: pv[1], z: pv[2] } : null;
+      debris.update(dt, debrisWorld);
+    }
     play.blasts.length = 0;
     for (const f of play.smoke) blasts.puff(f.x, f.y, f.z, f.k);
     play.smoke.length = 0;
@@ -2373,14 +2411,22 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     signals.update(dt);
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
+    jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
     // Drivers and passengers follow the cars' new positions.
     people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : [])], camera);
     people.addRiders(dt, riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf)), camera);
     carried.update();
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);
+    jolt.restore();
     // Headlamp beams and tail glow on the road by night (made after the first frames: no new first-frame program).
-    if (frameCount > 30) carLightsFor(scene, env.night).update(drawn, camera.position.x, camera.position.z);
+    // 높음·최상: the nearest cars' low beams are real lights; their painted pools give way.
+    if (headBeams()) {
+      updateHeadBeams(drawn, camera.position, camera.getWorldDirection(beamFwd), env.night.value, under, dt);
+      const tb = (carLayer as unknown as { beam?: THREE.Object3D }).beam;
+      if (tb) tb.visible = false; // the layer's own pool sprite (the painted pools stand in for the far cars)
+    }
+    if (frameCount > 30) carLightsFor(scene, env.night).update(drawn, camera.position.x, camera.position.z, undefined, headBeams() ? beamShare : undefined);
     mark('cars');
     // In a car the camera sits higher and further back, and swings round behind it when moving.
     const pc = play.car;

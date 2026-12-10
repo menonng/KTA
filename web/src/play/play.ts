@@ -175,8 +175,9 @@ export class Play {
   armor = 0;
   /** C4 charges set and waiting for the detonator. */
   charges: { x: number; y: number; z: number; yaw: number }[] = [];
-  /** Explosions this frame, for the renderer (drained by main). */
-  blasts: { x: number; y: number; z: number; r: number }[] = [];
+  /** Explosions this frame, for the renderer (drained by main); `car` and its `paint` before the
+   * fire when a vehicle blew up (its debris and the heave of its body: render/debris.ts, jolt.ts). */
+  blasts: { x: number; y: number; z: number; r: number; car?: CarInst; paint?: number }[] = [];
   /** Camera shake 0..1 (decays). */
   shake = 0;
   /** Smoke and flames to draw this frame: position and kind (0 grey smoke, 1 black smoke, 2 fire). */
@@ -803,6 +804,7 @@ export class Play {
 
   /** The fuel goes up: a blast at the car, which is left a charred shell. */
   private explodeCar(c: Car) {
+    const paint = c.color;
     c.burnt = true;
     c.fireT = 0;
     c.color = 0x1d1c1a;
@@ -823,6 +825,8 @@ export class Play {
     // The player's doing only if they shot it, rammed it or blew it up (see Car.blame): a car
     // that the police shot up, or that caught from someone else's blast, is not their crime.
     this.explode(c.x, y, c.z, 0.8, !!c.blame, '차량 폭파');
+    const b = this.blasts[this.blasts.length - 1];
+    if (b) Object.assign(b, { car: c, paint });
   }
 
   /** The helicopter is hit: at zero it loses its tail rotor and comes down. */

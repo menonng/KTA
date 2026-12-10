@@ -8,6 +8,7 @@
 // shader is compiled), and the texture is added to the built-in material uniform sets. The grid's
 // origin travels in the texture's first texel, so no per-material uniform needs updating.
 import * as THREE from 'three';
+import { NATURAL_NIGHT, LAMP_COLOUR_GLSL, lampKind } from './nightlook';
 
 const CELL = 16, N = 128; // 128 x 128 cells = 2 km square around the camera
 const RANGE = 19; // metres a lamp reaches
@@ -18,6 +19,10 @@ const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType)
 tex.minFilter = tex.magFilter = THREE.NearestFilter;
 tex.generateMipmaps = false;
 tex.needsUpdate = true;
+// three clones the built-in uniforms per material, textures included, and a clone only uploads
+// when it is new: the grid's later changes (re-centring, the night strength) reached the GPU only
+// when some new material happened to compile. One shared object for every material instead.
+(tex as unknown as { clone: () => THREE.DataTexture }).clone = () => tex;
 
 let lamps: Float32Array = new Float32Array(0); // x, z, height per lamp
 let at = [Infinity, Infinity];
@@ -28,6 +33,10 @@ export function installLampLighting(on: boolean) {
   enabled = on;
   if (!on) return;
   for (const k of ['standard', 'physical', 'lambert', 'phong', 'toon'] as const) (THREE.ShaderLib[k].uniforms as Record<string, THREE.IUniform>).tKtaLamps = { value: tex };
+  if (NATURAL_NIGHT) {
+    installNatural();
+    return;
+  }
   THREE.ShaderChunk.lights_pars_begin += /* glsl */ `
     uniform highp sampler2D tKtaLamps;
     // Lamps of the cell around a world position: diffuse light on a surface facing n, and the
@@ -71,6 +80,63 @@ export function installLampLighting(on: boolean) {
         float ktaR = max(material.roughness, 0.08);
         float ktaS = pow(max(dot(ktaN, ktaH), 0.0), 2.0 / (ktaR * ktaR) - 1.0) * (0.25 / (ktaR * ktaR));
         reflectedLight.directSpecular += vec3(1.0, 0.93, 0.8) * ktaKey.w * min(texelFetch(tKtaLamps, ivec2(0, 0), 0).w, 2.3) * min(ktaS, 40.0) * material.specularColor * max(dot(ktaN, ktaKey.xyz), 0.0);
+      #endif
+    }
+  `;
+}
+
+/**
+ * The natural night's lamp term (높음·최상, render/nightlook.ts): each lamp's own source colour
+ * (its kind travels in the power slot, kind * 8 + power), a full cut-off luminaire (nothing at or
+ * above the head's height, so walls are lit at the foot and dark above), plain facing (no wrap:
+ * a face turned away from the lamp gets none of it) and a falloff close to the inverse square.
+ */
+function installNatural() {
+  THREE.ShaderChunk.lights_pars_begin += /* glsl */ `
+    uniform highp sampler2D tKtaLamps;
+    ${LAMP_COLOUR_GLSL}
+    vec3 ktaLamps(vec3 wp, vec3 n, out vec4 key, out vec3 keyC) {
+      key = vec4(0.0);
+      keyC = vec3(0.0);
+      vec4 hd = texelFetch(tKtaLamps, ivec2(0, 0), 0);
+      if (hd.w <= 0.001 || wp.y < -1.5) return vec3(0.0);
+      vec2 g = (wp.xz - hd.xy) / ${CELL.toFixed(1)};
+      if (g.x < 0.0 || g.y < 0.0 || g.x >= ${N.toFixed(1)} || g.y >= ${N.toFixed(1)}) return vec3(0.0);
+      ivec2 c = ivec2(g) * 2 + ivec2(0, 1);
+      vec3 sum = vec3(0.0);
+      for (int i = 0; i < 4; i++) {
+        vec4 L = texelFetch(tKtaLamps, c + ivec2(i & 1, i >> 1), 0);
+        if (L.w <= 0.0) continue;
+        float kind = floor(L.w / 8.0);
+        float P = L.w - kind * 8.0;
+        vec3 d = vec3(L.x, L.z, L.y) - wp;
+        float r2 = dot(d, d);
+        float k = clamp(1.0 - r2 / ${(RANGE * RANGE).toFixed(1)}, 0.0, 1.0);
+        vec3 l = d * inversesqrt(max(r2, 1e-4));
+        float down = smoothstep(0.02, 0.34, l.y);
+        float e = P * k * k * down / (1.0 + r2 * 0.055);
+        float ndl = clamp(dot(n, l) * 0.97 + 0.03, 0.0, 1.0);
+        vec3 col = ktaLampCol(kind);
+        sum += e * ndl * col;
+        if (e > key.w) { key = vec4(l, e); keyC = col; }
+      }
+      return sum * hd.w;
+    }
+  `;
+  THREE.ShaderChunk.lights_fragment_end += /* glsl */ `
+    {
+      mat3 ktaV = transpose(mat3(viewMatrix));
+      vec3 ktaWp = cameraPosition + ktaV * geometryPosition;
+      vec3 ktaN = ktaV * geometryNormal;
+      vec4 ktaKey;
+      vec3 ktaKC;
+      vec3 ktaE = ktaLamps(ktaWp, ktaN, ktaKey, ktaKC);
+      reflectedLight.directDiffuse += ktaE * BRDF_Lambert(material.diffuseColor);
+      #ifdef STANDARD
+        vec3 ktaH = normalize(ktaKey.xyz + ktaV * geometryViewDir);
+        float ktaR = max(material.roughness, 0.08);
+        float ktaS = pow(max(dot(ktaN, ktaH), 0.0), 2.0 / (ktaR * ktaR) - 1.0) * (0.25 / (ktaR * ktaR));
+        reflectedLight.directSpecular += ktaKC * ktaKey.w * min(texelFetch(tKtaLamps, ivec2(0, 0), 0).w, 2.3) * min(ktaS, 40.0) * material.specularColor * max(dot(ktaN, ktaKey.xyz), 0.0);
       #endif
     }
   `;
@@ -160,7 +226,7 @@ export function updateLampGrid(cx: number, cz: number, night: number) {
         data[t] = x;
         data[t + 1] = z;
         data[t + 2] = h;
-        data[t + 3] = power;
+        data[t + 3] = NATURAL_NIGHT ? power + 8 * lampKind(x, z, h) : power;
       }
     }
   }
