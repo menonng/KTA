@@ -335,6 +335,11 @@ export class Game {
      */
     under_gate_pieces(): Float32Array;
     /**
+     * A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
+     * and the floor there nearest y (NaN: no station space).
+     */
+    under_point(x: number, z: number, y: number, r: number): Float32Array;
+    /**
      * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
      */
     under_spaces(): Float32Array;
@@ -492,6 +497,7 @@ export interface InitOutput {
     readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_features: (a: number) => [number, number];
     readonly game_under_gate_pieces: (a: number) => [number, number];
+    readonly game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;

@@ -92,6 +92,7 @@ export const game_turn_player: (a: number, b: number) => void;
 export const game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
 export const game_under_features: (a: number) => [number, number];
 export const game_under_gate_pieces: (a: number) => [number, number];
+export const game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const game_under_spaces: (a: number) => [number, number];
 export const game_under_walls: (a: number) => [number, number];
 export const game_underground: (a: number) => number;
