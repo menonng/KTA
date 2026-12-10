@@ -19,7 +19,7 @@ import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { objTex, TEX } from './objtex';
 import { furnish, AREX, GJ } from './stationkit';
-import { LINE_SEQ, LINES, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
+import { LINES, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial } from './stationfinish';
 import { contactStripMaterial, contactPadMaterial, withPool } from './stationlook';
@@ -1548,7 +1548,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     if (pv) return (pv[0] - h.plat.cx) * ax + (pv[1] - h.plat.cz) * az >= 0 ? -1 : 1;
     return 1;
   });
-  const lineStops = (hl: Hall) => LINE_SEQ[hl.pair ? 31 : hl.ln.n] ?? [hl.def.name];
+  const lineStops = (hl: Hall) => {
+    const q = seqOf(hl.pair ? 31 : hl.ln.n, hl.def.name);
+    return q.length ? q : [hl.def.name];
+  };
   const runOf = (hl: Hall): [number, number] => (hl.pair ? [runDir(0, 31), runDir(1, 30)] : [runDir(0, hl.ln.n), runDir(1, hl.ln.n)]);
   const kits: { k: ReturnType<typeof furnish>; tr: Trains }[] = [];
   for (const [pi, p] of plats.entries()) {

@@ -35,11 +35,11 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   fist: { name: '주먹', range: 1.4, cd: 0.6, ranged: false, dmg: 20, stun: 0, mag: 0, reload: 0 },
   stungun: { name: '전기충격기', range: 1.6, cd: 1.2, ranged: false, dmg: 0, stun: 5, mag: 0, reload: 0 },
   gasgun: { name: '가스총', range: 6, cd: 1.0, ranged: true, dmg: 0, stun: 4, mag: 6, reload: 2.2 },
-  revolver: { name: '38구경 리볼버', range: 40, cd: 0.45, ranged: true, dmg: 55, stun: 0, mag: 5, reload: 2.4, snd: 0 },
-  pistol: { name: '9mm 권총', range: 50, cd: 0.26, ranged: true, dmg: 42, stun: 0, mag: 15, reload: 1.6, spread: 0.012, snd: 0 },
-  smg: { name: '기관단총', range: 40, cd: 0.075, ranged: true, dmg: 22, stun: 0, mag: 30, reload: 2.0, auto: true, spread: 0.035, snd: 1 },
-  shotgun: { name: '펌프 산탄총', range: 20, cd: 0.95, ranged: true, dmg: 24, stun: 0, mag: 6, reload: 3.0, pellets: 8, spread: 0.075, snd: 2 },
-  rifle: { name: '돌격소총', range: 120, cd: 0.11, ranged: true, dmg: 40, stun: 0, mag: 30, reload: 2.4, auto: true, spread: 0.012, snd: 3 },
+  revolver: { name: '38구경 리볼버', range: 40, cd: 0.45, ranged: true, dmg: 70, stun: 0, mag: 5, reload: 2.4, snd: 0 },
+  pistol: { name: '9mm 권총', range: 50, cd: 0.26, ranged: true, dmg: 52, stun: 0, mag: 15, reload: 1.6, spread: 0.012, snd: 0 },
+  smg: { name: '기관단총', range: 40, cd: 0.075, ranged: true, dmg: 30, stun: 0, mag: 30, reload: 2.0, auto: true, spread: 0.035, snd: 1 },
+  shotgun: { name: '펌프 산탄총', range: 20, cd: 0.95, ranged: true, dmg: 26, stun: 0, mag: 6, reload: 3.0, pellets: 8, spread: 0.075, snd: 2 },
+  rifle: { name: '돌격소총', range: 120, cd: 0.11, ranged: true, dmg: 60, stun: 0, mag: 30, reload: 2.4, auto: true, spread: 0.012, snd: 3 },
   // Placed, not fired: left click sets a charge at your feet, the detonate key sets them all off.
   c4: { name: 'C4 폭약', range: 0, cd: 0.8, ranged: false, dmg: 0, stun: 0, mag: 0, reload: 0 },
 };

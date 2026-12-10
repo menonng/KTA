@@ -26,7 +26,7 @@ export interface LineDef {
 export const LINES: Record<number, LineDef> = {
   1: {
     color: '#0052a4', badge: '1', ko: '1호선', en: 'Line 1', ends: ['소요산', '인천 · 신창'], endsEn: ['Soyosan', 'Incheon · Sinchang'], dest: ['소요산행', '인천행'],
-    stops: ['소요산', '의정부', '창동', '청량리', '동대문', '종로3가', '종각', '시청', '서울역', '남영', '용산', '노량진', '신도림', '구로', '인천'],
+    stops: ['소요산', '의정부', '창동', '청량리', '동대문', '종로3가', '종각', '시청', '서울역', '남영', '용산', '노량진', '대방', '신길', '영등포', '신도림', '구로', '인천'],
   },
   2: {
     color: '#00a84d', badge: '2', ko: '2호선', en: 'Line 2', ends: ['외선순환', '내선순환'], endsEn: ['Outer circle', 'Inner circle'], dest: ['신도림행', '성수행'],
@@ -34,19 +34,36 @@ export const LINES: Record<number, LineDef> = {
   },
   4: {
     color: '#00a5de', badge: '4', ko: '4호선', en: 'Line 4', ends: ['진접', '오이도'], endsEn: ['Jinjeop', 'Oido'], dest: ['진접행', '오이도행'],
-    stops: ['진접', '당고개', '노원', '창동', '혜화', '동대문', '충무로', '명동', '회현', '서울역', '숙대입구', '삼각지', '사당', '금정', '오이도'],
+    stops: ['진접', '당고개', '노원', '창동', '혜화', '동대문', '충무로', '명동', '회현', '서울역', '숙대입구', '삼각지', '신용산', '이촌', '사당', '금정', '오이도'],
   },
   5: {
     color: '#996cac', badge: '5', ko: '5호선', en: 'Line 5', ends: ['방화', '하남검단산 · 마천'], endsEn: ['Banghwa', 'Hanam Geomdansan · Macheon'], dest: ['방화행', '하남검단산행'],
-    stops: ['방화', '김포공항', '목동', '여의도', '공덕', '애오개', '충정로', '서대문', '광화문', '종로3가', '왕십리', '천호', '강동', '하남검단산'],
+    stops: ['방화', '김포공항', '목동', '양평', '영등포구청', '영등포시장', '신길', '여의도', '여의나루', '마포', '공덕', '애오개', '충정로', '서대문', '광화문', '종로3가', '왕십리', '천호', '하남검단산'],
   },
   6: {
     color: '#cd7c2f', badge: '6', ko: '6호선', en: 'Line 6', ends: ['응암', '신내'], endsEn: ['Eungam', 'Sinnae'], dest: ['응암행', '신내행'],
-    stops: ['응암', '디지털미디어시티', '마포구청', '망원', '합정', '상수', '광흥창', '대흥', '공덕', '삼각지', '이태원', '약수', '동묘앞', '석계', '신내'],
+    stops: ['응암', '새절', '증산', '디지털미디어시티', '월드컵경기장', '마포구청', '망원', '합정', '상수', '광흥창', '대흥', '공덕', '효창공원앞', '삼각지', '녹사평', '이태원', '한강진', '약수', '동묘앞', '신내'],
+  },
+  3: {
+    color: '#ef7c1c', badge: '3', ko: '3호선', en: 'Line 3', ends: ['대화', '오금'], endsEn: ['Daehwa', 'Ogeum'], dest: ['대화행', '오금행'],
+    stops: ['대화', '원당', '삼송', '구파발', '연신내', '불광', '녹번', '홍제', '독립문', '경복궁', '종로3가', '충무로', '약수', '옥수', '고속터미널', '교대', '양재', '수서', '오금'],
+  },
+  7: {
+    color: '#747f00', badge: '7', ko: '7호선', en: 'Line 7', ends: ['장암', '석남'], endsEn: ['Jangam', 'Seongnam'], dest: ['장암행', '석남행'],
+    stops: ['장암', '노원', '태릉입구', '군자', '건대입구', '청담', '고속터미널', '이수', '숭실대입구', '보라매', '신풍', '대림', '가산디지털단지', '광명사거리', '온수', '부평구청', '석남'],
+  },
+  9: {
+    color: '#bdb092', badge: '9', ko: '9호선', en: 'Line 9', ends: ['개화', '중앙보훈병원'], endsEn: ['Gaehwa', 'VHS Medical Center'], dest: ['개화행', '중앙보훈병원행'],
+    stops: ['개화', '김포공항', '마곡나루', '가양', '염창', '신목동', '선유도', '당산', '국회의사당', '여의도', '샛강', '노량진', '동작', '고속터미널', '신논현', '종합운동장', '올림픽공원', '중앙보훈병원'],
+  },
+  // The Sillim light rail line (the map data gives it no number: 0).
+  0: {
+    color: '#6789ca', badge: '신림', ko: '신림선', en: 'Sillim Line', ends: ['샛강', '관악산'], endsEn: ['Saetgang', 'Gwanaksan'], dest: ['샛강행', '관악산행'],
+    stops: ['샛강', '대방', '서울지방병무청', '보라매', '보라매공원', '보라매병원', '당곡', '신림', '서원', '서울대벤처타운', '관악산'],
   },
   30: {
     color: '#77c4a3', badge: '경의', ko: '경의중앙선', en: 'Gyeongui-Jungang Line', ends: ['문산', '용산 · 용문'], endsEn: ['Munsan', 'Yongsan · Yongmun'], dest: ['문산행', '용문행'],
-    stops: ['문산', '일산', '대곡', '행신', '수색', '디지털미디어시티', '가좌', '홍대입구', '서강대', '공덕', '효창공원앞', '용산', '청량리'],
+    stops: ['문산', '일산', '대곡', '행신', '수색', '디지털미디어시티', '가좌', '홍대입구', '서강대', '공덕', '효창공원앞', '용산', '이촌', '서빙고', '청량리'],
   },
   31: {
     color: '#0065b3', badge: 'A', ko: '공항철도', en: 'AREX', ends: ['서울역', '인천공항2터미널'], endsEn: ['Seoul Station', "Incheon Int'l Airport"], dest: ['서울역행', '인천공항2터미널행'],
@@ -128,14 +145,51 @@ STATIONS.서울역.box = 4;
  * neighbours from here.
  */
 export const LINE_SEQ: Record<number, string[]> = {
-  1: ['종로5가', '종로3가', '종각', '시청', '서울역', '남영'],
-  2: ['당산', '합정', '홍대입구', '신촌', '이대', '아현', '충정로', '시청', '을지로입구', '을지로3가'],
-  4: ['동대문역사문화공원', '충무로', '명동', '회현', '서울역', '숙대입구'],
-  5: ['마포', '공덕', '애오개', '충정로', '서대문', '광화문', '종로3가'],
-  6: ['마포구청', '망원', '합정', '상수', '광흥창', '대흥', '공덕'],
-  30: ['수색', '디지털미디어시티', '가좌', '홍대입구', '서강대', '공덕'],
-  31: ['서울역', '공덕', '홍대입구', '디지털미디어시티'],
+  1: ['동대문', '종로5가', '종로3가', '종각', '시청', '서울역', '남영', '용산', '노량진', '대방', '신길', '영등포', '신도림', '구로'],
+  // The circle, from its south-west round to the centre (towards the end: the inner circle's way).
+  2: ['신대방', '구로디지털단지', '대림', '신도림', '문래', '영등포구청', '당산', '합정', '홍대입구', '신촌', '이대', '아현', '충정로', '시청', '을지로입구', '을지로3가', '을지로4가'],
+  3: ['지축', '구파발', '연신내', '불광', '녹번', '홍제', '무악재', '독립문', '경복궁', '안국', '종로3가', '을지로3가', '충무로', '동대입구', '약수'],
+  4: ['혜화', '동대문', '동대문역사문화공원', '충무로', '명동', '회현', '서울역', '숙대입구', '삼각지', '신용산', '이촌', '동작'],
+  5: ['오목교', '양평', '영등포구청', '영등포시장', '신길', '여의도', '여의나루', '마포', '공덕', '애오개', '충정로', '서대문', '광화문', '종로3가', '을지로4가', '동대문역사문화공원'],
+  // The one-way loop at the Eungam end, laid out the way trains go round it (응암 → 역촌 → 불광 →
+  // 독바위 → 연신내 → 구산) when read towards the start; a train then turns back at 구산 here,
+  // where the real one runs on to 응암.
+  6: ['구산', '연신내', '독바위', '불광', '역촌', '응암', '새절', '증산', '디지털미디어시티', '월드컵경기장', '마포구청', '망원', '합정', '상수', '광흥창', '대흥', '공덕', '효창공원앞', '삼각지', '녹사평', '이태원', '한강진', '버티고개', '약수'],
+  7: ['장승배기', '신대방삼거리', '보라매', '신풍', '대림', '남구로', '가산디지털단지'],
+  9: ['염창', '신목동', '선유도', '당산', '국회의사당', '여의도', '샛강', '노량진', '노들', '흑석', '동작'],
+  30: ['화전', '수색', '디지털미디어시티', '가좌', '홍대입구', '서강대', '공덕', '효창공원앞', '용산', '이촌', '서빙고', '한남', '옥수'],
+  31: ['서울역', '공덕', '홍대입구', '디지털미디어시티', '마곡나루'],
+  0: ['샛강', '대방', '서울지방병무청', '보라매', '보라매공원', '보라매병원', '당곡', '신림'],
 };
+
+/** Branches off a line's main run: Line 2's Sinjeong branch, the Gyeongui line's spur to 서울역. */
+export const LINE_BRANCH: Record<number, string[][]> = {
+  2: [['까치산', '신정네거리', '양천구청', '도림천', '신도림']],
+  30: [['가좌', '신촌', '서울역']],
+};
+
+/** The run of `line` that station `name` is on: the main one, else a branch (else the main one). */
+export function seqOf(line: number, name: string): string[] {
+  const main = LINE_SEQ[line] ?? [];
+  const on = (q: string[]) => q.includes(name) || q.includes(name.replace(/역$/, ''));
+  if (on(main)) return main;
+  return (LINE_BRANCH[line] ?? []).find(on) ?? main;
+}
+
+/** Romanised names of the stations that have no description above (the operators' own spellings). */
+const EN: Record<string, string> = {
+  당산: 'Dangsan', 영등포구청: 'Yeongdeungpo-gu Office', 문래: 'Mullae', 신도림: 'Sindorim', 구로디지털단지: 'Guro Digital Complex', 대림: 'Daerim', 도림천: 'Dorimcheon',
+  이대: 'Ewha Womans Univ.', 아현: 'Ahyeon', 충정로: 'Chungjeongno', 연신내: 'Yeonsinnae', 구파발: 'Gupabal', 녹번: 'Nokbeon', 불광: 'Bulgwang',
+  신용산: 'Sinyongsan', 숙대입구: "Sookmyung Women's Univ.", 삼각지: 'Samgakji', 이촌: 'Ichon', 여의도: 'Yeouido', 신길: 'Singil', 영등포시장: 'Yeongdeungpo Market',
+  양평: 'Yangpyeong', 여의나루: 'Yeouinaru', 마포: 'Mapo', 애오개: 'Aeogae', 공덕: 'Gongdeok', 응암: 'Eungam', 역촌: 'Yeokchon', 구산: 'Gusan', 증산: 'Jeungsan',
+  새절: 'Saejeol', 월드컵경기장: 'World Cup Stadium', 디지털미디어시티: 'Digital Media City', 마포구청: 'Mapo-gu Office', 대흥: 'Daeheung', 효창공원앞: 'Hyochang Park',
+  녹사평: 'Noksapyeong', 한강진: 'Hangangjin', 이태원: 'Itaewon', 버티고개: 'Beotigogae', 보라매: 'Boramae', 신풍: 'Sinpung', 국회의사당: 'National Assembly',
+  선유도: 'Seonyudo', 신목동: 'Sinmokdong', 샛강: 'Saetgang', 대방: 'Daebang', 영등포: 'Yeongdeungpo', 용산: 'Yongsan', 서빙고: 'Seobinggo',
+  서울지방병무청: 'Seoul Regional Military Manpower Office', 신촌: 'Sinchon', 서울역: 'Seoul Station', 홍대입구: 'Hongik Univ.', 합정: 'Hapjeong', 시청: 'City Hall',
+};
+
+/** The finish typical of the years a line was built (see the head of this file). */
+const WALL_OF: Record<number, WallKind> = { 1: 'tile', 3: 'tile', 4: 'tile', 5: 'stone', 6: 'stone', 7: 'stone', 9: 'enamel', 0: 'enamel' };
 
 /**
  * A station by the name on the map (with or without 역). Stations not described above get a
@@ -146,11 +200,11 @@ export function stationDef(name: string, line?: number): StationDef {
   const known = STATIONS[name] ?? STATIONS[key] ?? STATIONS[key + '역'];
   // A box of a line the description does not cover (신촌 on the Gyeongui-Jungang line, a
   // station of its own) gets the plain box of that line.
-  if (known && (!line || !LINES[line] || line === known.box || known.lines.some((l) => l.n === line))) return known;
-  const n = line && LINES[line] ? line : 2;
-  const seq = LINE_SEQ[n] ?? [];
+  if (known && (line === undefined || !LINES[line] || line === known.box || known.lines.some((l) => l.n === line))) return known;
+  const n = line !== undefined && LINES[line] ? line : 2;
+  const seq = seqOf(n, key);
   const i = seq.indexOf(key);
-  return S(key || '역', '', '', 'enamel', [{ n, no: '', prev: i > 0 ? seq[i - 1] : '', next: i >= 0 && i + 1 < seq.length ? seq[i + 1] : '' }], ['', '', '', ''], '');
+  return S(key || '역', EN[key] ?? '', '', WALL_OF[n] ?? 'enamel', [{ n, no: '', prev: i > 0 ? seq[i - 1] : '', next: i >= 0 && i + 1 < seq.length ? seq[i + 1] : '' }], ['', '', '', ''], '');
 }
 
 /** Shop units of a station from the lease register: [line, trade, area m²]. */

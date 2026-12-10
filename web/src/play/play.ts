@@ -39,6 +39,12 @@ type Car = CarInst & { v: number; steer: number; stuck: number; back: number; se
   sinkT?: number };
 /** A police officer on foot, from car `car` (its door at side `side`). */
 type Officer = Walker & { car: Car; side: number; home: boolean; cd?: number; blank?: boolean; aim?: number; hp?: number; stun?: number; downT?: number; looted?: boolean };
+/** Someone a round or a blow can land on. */
+type Body = { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Victim } | { k: 'com'; c: Commuter } | { k: 'clerk'; c: Clerk } | { k: 'rider'; id: number };
+/** What a round ended on (render/bulletfx.ts picks the puff by it). */
+export type RoundHit = 'air' | 'wall' | 'ground' | 'car' | 'body';
+/** Guns one hand can fire from the driver's seat. */
+export const DRIVE_BY: ReadonlySet<WeaponId> = new Set<WeaponId>(['revolver', 'pistol', 'smg']);
 /** Officers' running speed: faster than the player's run off the mark (3.4 m/s), slower than a
  * full sprint (6.6 m/s): only a sustained sprint gets away. */
 const OFFICER_RUN = 4.8;
@@ -178,6 +184,8 @@ export class Play {
   /** Breakable glass (play/glass.ts): a round from `o` to `end` (`wall`: stopped by a wall), a blow
    * at arm's reach that hit no one, a car against a wall at closing speed `dv`. */
   onGlassShot: ((o: THREE.Vector3, end: THREE.Vector3, w: WeaponId, wall: boolean, car?: CarInst) => void) | null = null;
+  /** A round in flight from `from` to where it ended at `to` (render/bulletfx.ts draws it). */
+  onRound: ((from: THREE.Vector3, to: THREE.Vector3, hit: RoundHit) => void) | null = null;
   onGlassBlow: ((x: number, y: number, z: number, face: number, w: WeaponId, reach: number) => void) | null = null;
   onGlassRam: ((x: number, z: number, nx: number, nz: number, dv: number) => void) | null = null;
   /** Riding a subway car (sheltered too, but a fist fight can still break out). */
@@ -207,6 +215,8 @@ export class Play {
   readonly arsenal = new Arsenal();
   /** Seconds left before the next attack; the punch in progress (seconds into it, -1: none). */
   private atkCd = 0;
+  /** Rounds lately fired (cools off in time): how far gunfire alone raises the wanted level. */
+  private gunHeat = 0;
   punchT = -1;
   /** Last frame's player and crowd state (attacks happen between frames, on a click). */
   private pv = new Float32Array(6);
@@ -264,7 +274,7 @@ export class Play {
    * the victim, or null when `i` is not out on the street.
    */
   /** A station commuter is struck: the station lets go of them and they react like anyone. */
-  private hitCommuter(c: Commuter, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitCommuter(c: Commuter, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
     this.commuters?.release(c);
     const v = this.victims.adopt(c, true);
     v.st = 'stagger';
@@ -272,7 +282,7 @@ export class Play {
   }
 
   /** A shop clerk is struck: the shop lets go of them and they react like anyone. */
-  private hitClerk(c: Clerk, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitClerk(c: Clerk, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
     this.clerks?.release(c);
     const v = this.victims.adopt(c as unknown as Victim, true);
     v.st = 'stagger';
@@ -280,7 +290,7 @@ export class Play {
   }
 
   /** A passenger of the train car is struck (id from TrainFolk.targets): out of their place, and they react. */
-  private hitRider(id: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitRider(id: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
     const t = this.train;
     const w = t?.takeOut(id);
     if (!t || !w) return null;
@@ -316,7 +326,7 @@ export class Play {
     this.d.hud.toast(msg, ms);
   }
 
-  private hitPed(i: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitPed(i: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
     const k = i * 4, cv = this.cv;
     let v = this.victims.of(i);
     if (!v) {
@@ -372,9 +382,11 @@ export class Play {
    * Left click: punch / stun at arm's length ahead, or fire along the aim ray (camera centre).
    * `ray` = origin and unit direction of the aim (camera), `face` = the hero's heading.
    */
-  attack(ray: { o: THREE.Vector3; d: THREE.Vector3 } | null, face: number) {
-    if (this.state !== 'play' || this.car || this.stunT > 0 || this.anim || this.atkCd > 0) return;
+  attack(ray: { o: THREE.Vector3; d: THREE.Vector3; hip?: boolean } | null, face: number) {
+    if (this.state !== 'play' || this.stunT > 0 || this.anim || this.atkCd > 0) return;
     const ars = this.arsenal, w = ars.cur, spec = WEAPONS[w];
+    // At the wheel only a gun that one hand can hold fires (out of the window).
+    if (this.car && !DRIVE_BY.has(w)) return;
     const { game, people, hud } = this.d;
     const pv = this.pv;
     const px = pv[0], py = pv[1], pz = pv[2];
@@ -473,9 +485,13 @@ export class Play {
       return;
     }
     this.atkCd = spec.cd;
-    const aim = ray ? ray.d.clone() : new THREE.Vector3(Math.sin(face), 0, Math.cos(face));
-    const hand = new THREE.Vector3(px + Math.sin(face) * 0.6 - Math.cos(face) * 0.06, py + 1.38, pz + Math.cos(face) * 0.6 + Math.sin(face) * 0.06);
-    const o = ray ? ray.o : hand;
+    // The round leaves the muzzle, not the camera: `eye` is where its path starts (just ahead of
+    // the hero's chest, or the driver's window), `hand` where the flash and the streak begin.
+    const seat = this.car ? -0.3 : 0;
+    const reach = this.car ? 1.15 : 0.6;
+    const hand = new THREE.Vector3(px + Math.sin(face) * reach - Math.cos(face) * 0.06, py + 1.38 + seat, pz + Math.cos(face) * reach + Math.sin(face) * 0.06);
+    const o = new THREE.Vector3(px + Math.sin(face) * 0.15, py + 1.38 + seat, pz + Math.cos(face) * 0.15);
+    const aim = this.aimDir(ray, face, o, hand, spec.range);
     const gas = w === 'gasgun';
     let anyHit = false;
     // Each pellet (one for most guns) scatters inside the weapon's cone.
@@ -493,7 +509,14 @@ export class Play {
     this.events.push({ k: gas ? 'gas' : 'pshot', v: spec.snd ?? 0 });
     this.shake = Math.max(this.shake, [0.05, 0.04, 0.16, 0.07][spec.snd ?? 0] ?? 0.05);
     // A gunshot in a Korean street: everyone hears it.
-    if (!gas) this.crime(Math.max(1, 3 - this.stars), '총기 발포');
+    if (!gas) {
+      // A shot is heard: two stars. Only a long burst makes it three on its own; what the
+      // rounds do to people (a wounding, a killing) is counted where it happens.
+      this.gunHeat = Math.min(30, this.gunHeat + 1);
+      const want = this.gunHeat >= 12 ? 3 : 2;
+      if (this.stars < want) this.crime(want - this.stars, '총기 발포');
+      else this.unseen = 0;
+    }
     else if (anyHit) this.crime(1, '가스총 사용');
     // Gunfire empties the street: everyone in earshot runs, those near enough to see freeze or bolt.
     if (!gas) {
@@ -513,52 +536,27 @@ export class Play {
     // Nearest body along the ray (a 0.45 m wide target from the knees to the head), in range and
     // not behind a wall.
     let best = spec.range;
-    let target: { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Victim } | { k: 'com'; c: Commuter } | { k: 'clerk'; c: Clerk } | { k: 'rider'; id: number } | null = null;
+    let target: Body | null = null;
     // Where on the body the round passes: above the shoulders is the head.
-    let head = false, wasHead = false;
-    const test = (x: number, y: number, z: number, lying = false) => {
+    let head = false;
+    this.eachBody((x, y, z, lying, b) => {
       const c = new THREE.Vector3(x, y + (lying ? 0.25 : 1.0), z).sub(o);
       const t = c.dot(d);
-      if (t < 0.5) return Infinity;
+      if (t < 0.2 || t >= best) return;
       const perp = c.clone().sub(d.clone().multiplyScalar(t));
       const r = Math.hypot(perp.x, perp.z);
-      if (lying ? r > 0.8 || Math.abs(perp.y) > 0.3 : r > 0.45 || Math.abs(perp.y) > 0.75) return Infinity;
-      wasHead = !lying && perp.y < -0.48 && r < 0.2;
-      return Math.hypot(x - px, z - pz) <= spec.range ? t : Infinity;
-    };
-    for (const of of this.officers) {
-      if (of.down) continue;
-      const t = test(of.x, of.y, of.z);
-      if (t < best) [best, target, head] = [t, { k: 'officer', o: of }, wasHead];
-    }
-    for (const f of this.victims.list) {
-      if (f.dead) continue;
-      const t = test(f.x, f.y, f.z, f.st === 'down');
-      if (t < best) [best, target, head] = [t, { k: 'fled', f }, wasHead];
-    }
-    for (let i = 0, k = 0; k < this.cv.length; i++, k += 4) {
-      if (!(this.cv[k] < 1e5)) continue;
-      const t = test(this.cv[k], this.crowdY[i] ?? py, this.cv[k + 1]);
-      if (t < best) [best, target, head] = [t, { k: 'ped', i }, wasHead];
-    }
-    for (const c of this.commuters?.list ?? []) {
-      const t = test(c.x, c.y, c.z);
-      if (t < best) [best, target, head] = [t, { k: 'com', c }, wasHead];
-    }
-    for (const c of this.clerks?.targets ?? []) {
-      const t = test(c.x, c.y, c.z);
-      if (t < best) [best, target, head] = [t, { k: 'clerk', c }, wasHead];
-    }
-    if (this.riding) for (const r of this.train?.targets() ?? []) {
-      const t = test(r.x, r.y - (r.seated ? 0.45 : 0), r.z);
-      if (t < best) [best, target, head] = [t, { k: 'rider', id: r.id }, wasHead];
-    }
+      if (lying ? r > 0.8 || Math.abs(perp.y) > 0.3 : r > 0.45 || Math.abs(perp.y) > 0.75) return;
+      if (Math.hypot(x - px, z - pz) > spec.range) return;
+      [best, target, head] = [t, b, !lying && perp.y < -0.48 && r < 0.2];
+    });
+    let ground = false;
     // The ground stops a round aimed down; a car in the way takes it; the helicopter can be hit.
     if (d.y < -0.01) {
       const g = Math.max(0.5, (game.ground_y(px, pz) - o.y) / d.y);
       if (g < best) {
         best = g;
         target = null;
+        ground = true;
       }
     }
     const h = this.heli;
@@ -572,13 +570,14 @@ export class Play {
     if (car && car.t < best) {
       best = car.t;
       target = null;
+      ground = false;
     }
     let end = o.clone().add(d.clone().multiplyScalar(best));
     if (heliT < best || (heliT < Infinity && !target && !car)) {
       // Rounds strike the helicopter's body (rifle-calibre hurts it most).
       const e = o.clone().add(d.clone().multiplyScalar(heliT));
       if (game.camera_clear(hand.x, hand.y, hand.z, e.x, e.y, e.z) > 0.98) {
-        if (!gas) this.gear.shot(hand, e, false);
+        if (!gas) this.round(hand, e, 'car', tracer);
         this.hitHeli(spec.dmg * (spec.snd === 3 ? 1.4 : 1));
         return true;
       }
@@ -587,7 +586,7 @@ export class Play {
       const clear = game.camera_clear(hand.x, hand.y, hand.z, end.x, end.y, end.z);
       if (clear > 0.97) {
         if (!gas) addDamage(car.c, CAR_HALF[car.c.t], end.x, end.z, 5.5, 0.6);
-        if (!gas) this.gear.shot(hand, end, false);
+        if (!gas) this.round(hand, end, 'car', tracer);
         this.carHit(car.c, spec.dmg);
         if (!gas) this.onGlassShot?.(hand, end, this.arsenal.cur, false, car.c);
         return false;
@@ -602,23 +601,108 @@ export class Play {
         wallHit = true;
       }
     } else {
-      const far = o.clone().add(d.clone().multiplyScalar(spec.range));
+      // Nobody in the way: on to the ground (if it was aimed down) or the first wall.
+      const far = o.clone().add(d.clone().multiplyScalar(Math.min(best, spec.range)));
       const clr = game.camera_clear(hand.x, hand.y, hand.z, far.x, far.y, far.z);
       end = hand.clone().lerp(far, clr);
       wallHit = clr < 0.999;
     }
     if (!gas) this.onGlassShot?.(hand, end, this.arsenal.cur, wallHit);
-    if (!gas && (tracer || target)) this.gear.shot(hand, end, !target);
-    // A round through the head counts two and a half times.
+    if (!gas) this.round(hand, end, target ? 'body' : wallHit ? 'wall' : ground ? 'ground' : 'air', tracer);
+    // A round through the head counts two and a half times. Anyone a bullet leaves at half or
+    // less goes down where they stand (`wound`).
     const dmg = spec.dmg * (head ? 2.5 : 1), along = Math.atan2(d.x, d.z);
-    const blow = { shove: gas ? 0.4 : 1.2 + spec.dmg * 0.03, lethal: !gas, stun: spec.stun || undefined };
-    if (target?.k === 'officer') this.hitOfficer(target.o, dmg, spec.stun, face);
-    else if (target?.k === 'fled') this.victims.hit(target.f, dmg, along, { ...blow, tx: px, tz: pz });
-    else if (target?.k === 'ped') this.hitPed(target.i, dmg, along, blow);
-    else if (target?.k === 'com') this.hitCommuter(target.c, dmg, along, blow);
-    else if (target?.k === 'clerk') this.hitClerk(target.c, dmg, along, blow);
-    else if (target?.k === 'rider') this.hitRider(target.id, dmg, along, blow);
-    return target !== null;
+    const blow = { shove: gas ? 0.4 : 1.2 + spec.dmg * 0.03, lethal: !gas, wound: !gas, stun: spec.stun || undefined };
+    const tg = target as Body | null;
+    if (tg?.k === 'officer') this.hitOfficer(tg.o, dmg, spec.stun, face);
+    else if (tg?.k === 'fled') this.victims.hit(tg.f, dmg, along, { ...blow, tx: px, tz: pz });
+    else if (tg?.k === 'ped') this.hitPed(tg.i, dmg, along, blow);
+    else if (tg?.k === 'com') this.hitCommuter(tg.c, dmg, along, blow);
+    else if (tg?.k === 'clerk') this.hitClerk(tg.c, dmg, along, blow);
+    else if (tg?.k === 'rider') this.hitRider(tg.id, dmg, along, blow);
+    return tg !== null;
+  }
+
+  /** A round fired from `from` that ended at `to`: the muzzle flash (once a shot) and its streak. */
+  private round(from: THREE.Vector3, to: THREE.Vector3, hit: RoundHit, flash = true) {
+    if (flash) this.gear.shot(from, to, false);
+    this.onRound?.(from, to, hit);
+  }
+
+  /** Everyone a round or a blow could land on, with where they are (`lying`: on the ground). */
+  private eachBody(f: (x: number, y: number, z: number, lying: boolean, b: Body) => void) {
+    const py = this.pv[1];
+    for (const o of this.officers) if (!o.down) f(o.x, o.y, o.z, false, { k: 'officer', o });
+    for (const v of this.victims.list) if (!v.dead) f(v.x, v.y, v.z, v.st === 'down', { k: 'fled', f: v });
+    for (let i = 0, k = 0; k < this.cv.length; i++, k += 4) {
+      if (this.cv[k] < 1e5) f(this.cv[k], this.crowdY[i] ?? py, this.cv[k + 1], false, { k: 'ped', i });
+    }
+    for (const c of this.commuters?.list ?? []) f(c.x, c.y, c.z, false, { k: 'com', c });
+    for (const c of this.clerks?.targets ?? []) f(c.x, c.y, c.z, false, { k: 'clerk', c });
+    if (this.riding) for (const r of this.train?.targets() ?? []) f(r.x, r.y - (r.seated ? 0.45 : 0), r.z, false, { k: 'rider', id: r.id });
+  }
+
+  /**
+   * Who a gun fired from the hip goes to: the person nearest the heading `face`, within a
+   * narrow band ahead and in plain sight (the lock GTA: San Andreas gives its handguns). Returns
+   * the point on their chest, or null when nobody is there.
+   */
+  hipTarget(face: number, range: number): THREE.Vector3 | null {
+    const { game } = this.d;
+    const px = this.pv[0], py = this.pv[1], pz = this.pv[2];
+    const fx = Math.sin(face), fz = Math.cos(face), far = Math.min(range, 45);
+    const found: { s: number; p: THREE.Vector3 }[] = [];
+    this.eachBody((x, y, z, lying) => {
+      const dx = x - px, dz = z - pz;
+      const ahead = dx * fx + dz * fz;
+      if (ahead < 0.5 || ahead > far || Math.abs(y - py) > 7) return;
+      const side = Math.abs(dx * fz - dz * fx);
+      if (side > Math.max(0.9, ahead * 0.17)) return;
+      found.push({ s: side / (0.9 + ahead * 0.17) + ahead * 0.012 + (lying ? 0.5 : 0), p: new THREE.Vector3(x, y + (lying ? 0.25 : 1.15), z) });
+    });
+    found.sort((a, b) => a.s - b.s);
+    for (const c of found.slice(0, 5)) {
+      if (game.camera_clear(px, py + 1.38, pz, c.p.x, c.p.y, c.p.z) > 0.97) return c.p;
+    }
+    return null;
+  }
+
+  /**
+   * The way a round goes. Aimed (right mouse held), it goes to the first thing under the
+   * crosshair beyond the hero, so muzzle and camera agree. From the hip (or the driver's seat)
+   * it goes to `hipTarget`, else level along the camera's heading, and up when the camera looks up.
+   */
+  private aimDir(ray: { o: THREE.Vector3; d: THREE.Vector3; hip?: boolean } | null, face: number, o: THREE.Vector3, hand: THREE.Vector3, range: number): THREE.Vector3 {
+    const level = new THREE.Vector3(Math.sin(face), 0, Math.cos(face));
+    if (!ray) return level;
+    const { game } = this.d;
+    if (ray.hip) {
+      const t = this.hipTarget(face, range);
+      if (t) return t.sub(o).normalize();
+      level.y = Math.max(0, ray.d.y);
+      return level.normalize();
+    }
+    // Along the camera's ray, from just past the hero: the nearest body, car, wall or the ground.
+    const start = Math.max(0.5, o.clone().sub(ray.o).dot(ray.d) + 0.4);
+    const from = ray.o.clone().addScaledVector(ray.d, start);
+    let best = range;
+    this.eachBody((x, y, z, lying) => {
+      const c = new THREE.Vector3(x, y + (lying ? 0.25 : 1.0), z).sub(from);
+      const t = c.dot(ray.d);
+      if (t < 0 || t >= best) return;
+      const perp = c.sub(ray.d.clone().multiplyScalar(t));
+      const r = Math.hypot(perp.x, perp.z);
+      if (lying ? r > 0.8 || Math.abs(perp.y) > 0.3 : r > 0.45 || Math.abs(perp.y) > 0.75) return;
+      best = t;
+    });
+    if (ray.d.y < -0.01) best = Math.min(best, Math.max(0, (game.ground_y(this.pv[0], this.pv[2]) - from.y) / ray.d.y));
+    const car = this.carOnRay(from, ray.d, best, this.car);
+    if (car) best = Math.min(best, car.t);
+    const far = from.clone().addScaledVector(ray.d, best);
+    const at = from.clone().lerp(far, game.camera_clear(from.x, from.y, from.z, far.x, far.y, far.z));
+    const dir = at.sub(o);
+    // Something right at the muzzle: the crosshair's own direction will do.
+    return dir.length() < 1.2 ? ray.d.clone() : dir.normalize();
   }
 
   /**
@@ -1835,6 +1919,7 @@ export class Play {
     this.cv = cv;
     this.crowdY = crowdY;
     this.atkCd -= dt;
+    this.gunHeat = Math.max(0, this.gunHeat - dt * 0.4);
     this.arsenal.update(dt);
     this.stepFire(dt);
     this.shake = Math.max(0, this.shake - dt * 1.8);
@@ -2057,7 +2142,7 @@ export class Play {
             end = hand.clone().lerp(far, game.camera_clear(hand.x, hand.y, hand.z, far.x, far.y, far.z));
             if (dir.y < -0.01) end = hand.clone().addScaledVector(dir, Math.min(hand.distanceTo(end), (game.ground_y(o.x, o.z) - hand.y) / dir.y));
           }
-          this.gear.shot(hand, end, true);
+          this.round(hand, end, hit ? 'body' : blk ? 'car' : 'wall');
           this.events.push({ k: 'shot', v: hit ? 1 : 0 });
           if (hit) this.damage(c ? 5 : 18, c ? 0 : 0.7);
         }

@@ -130,9 +130,10 @@ export class Victims {
   /**
    * A blow: `dmg` health, from direction `from` (the way the force travels, radians), `shove`
    * m/s along it. `drop` throws them down whatever is left (a car, a blast); `lethal` decides
-   * whether someone at zero is dead or only out cold (fists and stun weapons knock out).
+   * whether someone at zero is dead or only out cold (fists and stun weapons knock out);
+   * `wound` (a bullet) puts anyone left at half or less on the ground, alive.
    */
-  hit(v: Victim, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; stun?: number; lift?: number; spin?: number; tx: number; tz: number; world?: boolean }) {
+  hit(v: Victim, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; tx: number; tz: number; world?: boolean }) {
     if (v.dead) return;
     v.world = !!o.world;
     if (v.held) {
@@ -147,7 +148,7 @@ export class Victims {
     v.vx += Math.sin(from) * sh;
     v.vz += Math.cos(from) * sh;
     v.life = Math.max(v.life, 14);
-    if (v.hp <= 0 || o.drop || o.stun) {
+    if (v.hp <= 0 || o.drop || o.stun || (o.wound && v.hp <= 50)) {
       if (v.hp <= 0 && o.lethal) v.dead = true;
       const lift = v.under ? 0 : o.lift ?? 0;
       if (lift > 1.5 && (v.st !== 'fly' || (v.vy ?? 0) < lift)) this.launch(v, from, lift, o.spin);
