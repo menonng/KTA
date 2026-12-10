@@ -36,7 +36,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 50개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 51개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
@@ -136,7 +136,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - `geom::closest_on_segment`의 두 번째 값은 거리가 아니라 선분 위 위치(0~1)입니다. 거리는 돌려받은 점으로 따로 잽니다
 - 건물 윤곽을 다시 받으면 `kta-datatool --patch-setback web/public/data/tiles seoul`을 다시 돌립니다(전체 빌드에는 들어 있습니다)
 - 운전 감각(가속·조향·충돌 반응)은 사용자 확인이 필요합니다. 어디서 어떻게 안 되는지 구체적으로 듣지 못했습니다
-- 새 지도에서 점프가 안 된다는 보고는 재현하지 못했습니다. 전체 지도에서도 새 구역(시청·영등포·은평 쪽) 세 곳과 홍대에서 스페이스를 누르면 웅크림→공중 동작이 시작됩니다(`scratchpad/fullmap/jump.mjs` 방식). 다만 소프트웨어 렌더러는 전체 지도에서 초당 1프레임쯤이라 높이는 제대로 못 쟀습니다. 사용자에게 어디서 어떻게 안 되는지 물어봐야 합니다
+- 점프가 안 된다는 보고는 휴대폰을 켠 상태에서 스페이스가 막혀 있던 것이 원인이었고 고쳤습니다(2026-12-10, `main.ts` `afoot`). 휴대폰과 지도 창을 모두 닫고도 안 되는 곳이 있으면 위치를 들어야 합니다. 소프트웨어 렌더러는 전체 지도에서 초당 1프레임쯤이라 점프 높이는 가벼운 지도에서만 쟀습니다(0.52 m)
 
 ### 승객·행인·시민 저항 (2026-12-10 반영분의 나머지, `crates/kta-core/src/folk.rs`, `sim/carfolk.ts`, `sim/streetlife.ts`, `render/carried.ts`, `play/resist.ts`)
 - 승객은 맞고 다치며, 앉은·선 승객마다 하는 일이 있고(휴대폰·졸기·책·손잡이 등), 선 자리는 코어 `folk::car_slots`가 겹치지 않게 고릅니다. 시민 역할은 도망·얼어붙기·촬영·112 신고·맞서기·뒤에서 덮치기입니다
@@ -164,6 +164,13 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 못 한 것: 52 m 너머 단계 그림자, 유리·젖은 노면 반사 개선, AgX 톤매핑과 자동 노출, 하늘, 피사계 심도·모션 블러, 물체별 움직임 벡터
 - 2층 위 돌출·네온 간판이 실제 홍대·을지로보다 성깁니다. 랜드마크와 지하철 출입구의 밤 조명도 없습니다
 - 최상의 첫 프레임 프로그램 수가 130 → 141로 늘었습니다(낮음·기본·높음은 그대로). 측정 스크립트는 `scratchpad/night/shoot.mjs` 방식입니다
+
+### 교통카드·개찰구 (2026-12-10 반영분의 나머지, `web/src/play/tcard.ts`, `play/gates.ts`, `render/faregates.ts`, 코어 `subway.rs` `resolve_gates`)
+- 티마니 카드(시작 잔액 18,000원)로 모든 역 개찰구를 걸어서 지나면 자동으로 태그됩니다. 날개는 평소 열려 있다가 태그하지 않은 사람이 들어서면 닫힙니다(`FLAPS_IDLE_OPEN`). 충전은 개찰구 옆 충전기에서 E, 숫자 1~4입니다. 닫힌 날개를 점프로 넘으면 부정승차이고 근처에 2명 이상 있으면 부가금 48,050원입니다(`FARE.surchargeX`)
+- 운임·환승 규칙은 `tcard.ts`의 `FARE` 표 하나에 있습니다(지하철 1,550원, 시내버스 1,500원, 10 km 넘으면 5 km마다 100원, 환승 30분). 최소 잔액 규칙과 부가금 액수, 함체 치수·통로 방향 배분은 조사에서 확인된 자료를 찾지 못해 추정입니다
+- 디버그: `__kta.card.tap/balance/set/state`, `__kta.gates.near/stats/paid/topUp/reader/lanes/machines`
+- 화면으로 보지 못한 것: 열차로 다른 역에 내린 뒤의 하차 운임(코드 경로만), 승객이 날개를 여는 횟수. 소리는 들어 보지 못했습니다(`tools/sfx/tcard.py` 합성, 길이·주파수만 확인)
+- 빠진 것: 편의점 충전, 1회용 카드, 우대 카드, 역무원. 손 뻗기는 구운 동작이라 단말기를 정확히 겨누지 않습니다. 환승 통로가 유료 구역 밖인 역은 다른 노선 개찰구로 다시 들어가야 합니다
 
 ### 암시장·버스·역 편의점 (2026-12-09 반영분의 나머지, `render/blackmarket.ts`, `play/bmguard.ts`, `render/businterior.ts`, `render/cvsstore.ts`)
 - 암시장은 골목의 진짜 문 뒤 건물 밑에 있고 걸어서 드나듭니다(코어 `Underground::set_rooms`). 문 찾기는 역이 열린 뒤 조각내어 돕니다. 전체 지도에서의 문 수·문 찾기 시간, 실제 GPU에서의 동작은 재지 못했습니다
