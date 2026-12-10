@@ -448,7 +448,7 @@ export function goodIcon(g: Good): string {
           c.lineTo(68, y);
           c.stroke();
         }
-      } else if (g.col2) label('SEOUL', 48, 46, 9, g.col2);
+      } else if (cl?.print && g.col2) label(cl.print === '뭐신사' ? 'MWOSINSA' : cl.print, 48, 46, cl.print.length > 5 ? 6 : 9, g.col2);
       break;
     }
     case 'coat': {
