@@ -78,6 +78,7 @@ import { Glass, TRAIN_GLASS, causeOf } from './play/glass';
 import { carGlassHook } from './render/damage';
 import { GlassAudio } from './audio/glass';
 import { BusRide } from './sim/busride';
+import { createRenderer, watchContext, showNoWebGL, NoWebGL } from './platform/glcontext';
 import { BUS_ROUTES } from './render/busRoutes';
 
 const params = new URLSearchParams(location.search);
@@ -164,7 +165,9 @@ async function boot() {
   installLampLighting(Q.shader >= 1);
   // Renderer.
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' });
+  // No context: a few gentler tries, then a screen that says what to do (platform/glcontext.ts).
+  const renderer = await createRenderer(canvas);
+  watchContext(canvas, Q.id);
   // Quality tier: sharper than the screen on 최상 (supersampled on 1x displays), never above the tier's cap.
   const dpr = window.devicePixelRatio || 1;
   renderer.setPixelRatio((dpr > 1 ? Math.min(dpr, Q.pixelRatio) : Q.supersample) * SCALE);
@@ -2490,6 +2493,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
 boot().catch((e) => {
   console.error(e);
+  if (e instanceof NoWebGL) {
+    showNoWebGL(e);
+    return;
+  }
   const el = document.getElementById('loading');
   if (el) el.textContent = `불러오기 실패: ${e?.message ?? e}`;
 });

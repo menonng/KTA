@@ -269,9 +269,22 @@ const forcedParam = new URLSearchParams(location.search).get('quality') as Quali
 const forced = forcedParam && QUALITY[forcedParam] ? forcedParam : null;
 /** Set when the tier was picked automatically for this visit (no choice saved, no ?quality). */
 export const autoQuality: GpuGuess | null = forced || settings.qualitySet ? null : guessGpu();
+/**
+ * A graphics context lost earlier in this visit (platform/glcontext.ts left the tier it ran at):
+ * one tier lower until the tab is closed, so a card that ran out of memory does not loop.
+ */
+const lostAt = (() => {
+  try {
+    const t = JSON.parse(sessionStorage.getItem('kta.ctxLost') ?? 'null')?.tier as QualityId | undefined;
+    return t && QUALITY[t] ? t : null;
+  } catch {
+    return null;
+  }
+})();
+const startTier = autoQuality ? minTier(autoQuality.tier, settings.autoCap ?? 'ultra') : settings.quality;
 /** The tier this page was started with. */
 export const Q: QualitySpec = {
-  ...QUALITY[forced ?? (autoQuality ? minTier(autoQuality.tier, settings.autoCap ?? 'ultra') : settings.quality)],
+  ...QUALITY[forced ?? (lostAt ? minTier(startTier, lowerTier(lostAt)) : startTier)],
 };
 /** The tier came from ?quality (tests): nothing about it is learned or saved. */
 export const qualityForced = forced !== null;
