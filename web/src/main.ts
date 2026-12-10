@@ -1424,9 +1424,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       world.stream.update(tx, tz, Infinity);
       signLayer.update(tx, tz, Infinity);
       kit?.flush(cam.position);
+      // An eye below the street sees the halls the street view leaves out.
+      station.showAll = ey < 0 || ty < 0;
+      station.update(0, false, tx, tz);
       renderer.setRenderTarget(null);
       renderer.clear();
       renderer.render(scene, cam);
+      station.showAll = false;
       return renderer.domElement.toDataURL();
     },
     /** Debug: one full frame (scene, sun shadows centred on the target, post chain at full scale)
@@ -1443,9 +1447,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       world.stream.update(ex, ez, Infinity);
       props.update(ex, ez, 0, true);
       kit?.flush(camera.position);
+      station.showAll = ey < 0 || ty < 0;
+      station.update(0, false, tx, tz);
       renderer.shadowMap.needsUpdate = true;
       renderer.info.reset();
       post.render(scene, camera, env.grade);
+      station.showAll = false;
       if (!read) return null;
       const gl = renderer.getContext();
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
@@ -2518,8 +2525,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     busRide.drawSay(dt, camera, window.innerWidth, window.innerHeight);
     shopping.draw(dt, camera, window.innerWidth, window.innerHeight);
     // Behind the full-screen map the 3D view is all but hidden (a 92 % veil): one frame in eight
-    // keeps streaming, uploads and the temporal passes alive and leaves the GPU to the map.
-    if (!wmap.open || mapFrames++ % 8 === 0) post.render(scene, camera, env.grade);
+    // keeps streaming, uploads and the temporal passes alive and leaves the GPU to the map; none
+    // at all while the map is being dragged, zoomed or painted.
+    if (!wmap.open || (!wmap.busy() && mapFrames++ % 8 === 0)) post.render(scene, camera, env.grade);
     if (!wmap.open) mapFrames = 0;
     if (!firstFrameMs) firstFrameMs = Math.round(performance.now() - t0);
     // The phone camera rolls on the punch: a still of this very frame for the clip.

@@ -258,8 +258,15 @@ export class WorldMap {
     ]);
   }
 
+  private lastInput = 0;
+  /** Being dragged, zoomed or still painting tiles: the game leaves the whole frame to the map. */
+  busy() {
+    return this.open && (this.wanted.length > 0 || performance.now() - this.lastInput < 350);
+  }
+
   /** One redraw per display frame however many pointer and wheel events arrive in it. */
   private invalidate() {
+    this.lastInput = performance.now();
     if (!this.raf && this.open) this.raf = requestAnimationFrame(() => this.tick());
   }
 
@@ -272,7 +279,7 @@ export class WorldMap {
     if (this.wanted.length) {
       // Paint waiting tiles in what is left of about half a frame; the rest shows next frame.
       this.pump(t0 + PAINT_BUDGET_MS);
-      this.invalidate();
+      if (!this.raf) this.raf = requestAnimationFrame(() => this.tick());
     }
     this.perf.frames++;
     this.perf.tickMaxMs = Math.max(this.perf.tickMaxMs, performance.now() - t0);
