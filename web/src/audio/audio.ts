@@ -226,6 +226,10 @@ export class Audio {
         this.play(v > 14 ? 'crash_big' : v > 6 ? 'crash_mid' : 'crash_light', { vol: 0.55 + 0.45 * s, rate: r() });
         break;
       }
+      case 'scrape':
+        // A glance along a wall or a parked car (play.ts): a short, thin grind, quiet.
+        this.play('crash_light', { vol: 0.1 + 0.05 * Math.min(3, v), rate: 1.55 + Math.random() * 0.2, lp: 2600 });
+        break;
       case 'pedHit':
         this.play('bodyhit', { vol: 0.9, rate: r() });
         this.play('crash_light', { vol: 0.35, rate: 0.8 });

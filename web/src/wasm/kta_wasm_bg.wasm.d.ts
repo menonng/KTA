@@ -17,6 +17,7 @@ export const game_chunk_bounds: (a: number, b: number) => [number, number];
 export const game_chunk_build: (a: number, b: number, c: number) => [number, number];
 export const game_chunk_count: (a: number) => number;
 export const game_clear_footprint: (a: number, b: number, c: number, d: number) => number;
+export const game_contact_at: (a: number, b: number, c: number, d: number) => [number, number];
 export const game_crosswalks: (a: number) => [number, number];
 export const game_crowd_borrow: (a: number) => number;
 export const game_crowd_count: (a: number) => number;
