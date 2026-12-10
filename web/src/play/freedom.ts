@@ -9,6 +9,7 @@ import type { Play } from './play';
 import type { CarInst, Traffic } from '../render/traffic';
 import type { BusRide } from '../sim/busride';
 import { Climb } from './climb';
+import type { Rooftops } from '../render/rooftops';
 
 export interface FreedomDeps {
   game: Game;
@@ -37,10 +38,25 @@ export function freedom(d: FreedomDeps) {
     },
     new Float32Array(game.parked_cars()),
   );
+  // The roofs' stairs and furniture: loaded a few seconds in (nothing of it on the first screen).
+  let roofs: Rooftops | null = null;
+  let t = 0, loading = false;
+  const at = [0, 0];
   return {
     climb,
+    get roofs() {
+      return roofs;
+    },
     /** Before the jump layer and the core step. */
     pre(dt: number, pv: Float32Array) {
+      t += dt;
+      at[0] = pv[0];
+      at[1] = pv[2];
+      if (!loading && t > 5) {
+        loading = true;
+        void import('../render/rooftops').then((m) => (roofs = new m.Rooftops(d.scene, game, climb)));
+      }
+      roofs?.update(dt, pv[0], pv[2]);
       climb.pre(dt, pv);
       busRide.above = climb.feet > 2.4;
     },
@@ -60,6 +76,18 @@ export function freedom(d: FreedomDeps) {
         state: () => climb.state(),
         put: (x: number, z: number) => climb.put(x, z),
         climb,
+      },
+      roof: {
+        near: () => roofs?.near(at[0], at[1]) ?? [],
+        goto: (i: number) => {
+          const s = roofs?.sites[i];
+          if (!s) return null;
+          climb.put(s.foot.x, s.foot.z);
+          return { foot: s.foot, head: s.head, top: s.top, floors: s.floors };
+        },
+        get roofs() {
+          return roofs;
+        },
       },
     },
   };

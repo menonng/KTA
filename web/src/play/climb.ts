@@ -175,6 +175,11 @@ export class Climb {
     return this.feet > (CAR_TOP[c.t] || 1.5) - 0.1;
   }
 
+  /** The roofs fetched from the core near the player (render/rooftops.ts picks from them). */
+  roofs() {
+    return this.stat.filter((s) => s.kind === 'roof');
+  }
+
   /** Everything that can be stood on near the player this frame. */
   surfaces() {
     return this.all;
@@ -208,22 +213,33 @@ export class Climb {
   /** The highest top under (x, z) at most `reach` above `feet` (0: the pavement), and what it is. */
   support(x: number, z: number, feet: number, reach = STEP): { top: number; s: Surface | null } {
     let best = 0, bs: Surface | null = null;
+    const cand = this.cand;
+    cand.length = 0;
     for (const s of this.all) {
       if (s.solid !== undefined || !contains(s, x, z)) continue;
       const t = topAt(s, x, z);
-      if (t <= feet + reach && t > best) {
+      if (t > feet + reach) continue;
+      cand.push(s);
+      if (t > best) {
         best = t;
         bs = s;
       }
     }
-    // A stair flight under the feet is followed up and down however fast he goes.
     const on = this.on;
+    // A stair flight under the feet is followed up and down however fast he goes, until a
+    // landing takes over at its end (another flight stacked over it does not).
     if (on?.slope && contains(on, x, z)) {
       const t = topAt(on, x, z);
-      if (t >= best - 0.05) return { top: t, s: on };
+      if (t >= best - 0.05 || bs?.slope) return { top: t, s: on };
     }
+    // Two flights meet at a landing: the one not just come along (up the next, or down the last).
+    if (bs?.slope && bs === this.prevSlope)
+      for (const s of cand) if (s !== bs && s.slope && topAt(s, x, z) > best - 0.12) return { top: topAt(s, x, z), s };
     return { top: best, s: bs };
   }
+  private cand: Surface[] = [];
+  /** The stair flight stood on last (at a landing, the other flight is the way on). */
+  private prevSlope: Surface | null = null;
 
   private reset() {
     if (this.floor !== 0) this.hooks.shift(-this.floor);
@@ -327,6 +343,8 @@ export class Climb {
       }
       this.on = sup.s;
     }
+    if (this.on?.slope) this.prevSlope = this.on;
+    else if (!this.on || this.on.kind !== 'stair') this.prevSlope = null;
     this.wasAir = m.act === 'air';
     m.base = this.floor;
     m.gate = this.on?.gate ?? 0;
