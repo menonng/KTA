@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Korean subway announcement fragments spoken directly by Supertonic-3 (Supertone Inc.; a Korean
+"""(Superseded 2026-12-10 by announce_direct.py: MeloTTS reads Korean; kept as the record of the
+12-09 clips.) Korean subway announcement fragments spoken directly by Supertonic-3 (Supertone Inc.; a Korean
 text-to-speech model, so Korean is read with native rhythm and intonation). The first set went
 through Chatterbox Multilingual with a Supertonic reference voice; its English was fine but its
 Korean had a foreign cadence. Only the Korean clips are replaced; the sentence list
@@ -17,6 +18,8 @@ import numpy as np
 import soundfile as sf
 
 root = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, root)
+from announce_stamp import stamp
 ap = argparse.ArgumentParser()
 ap.add_argument('cli')
 ap.add_argument('--lines', default=os.path.join(root, 'announce_lines.py'))
@@ -100,6 +103,7 @@ with tempfile.TemporaryDirectory() as tmp:
         clips[cid] = round(dur / f, 3)
         paced.add(cid)
         json.dump({'clips': dict(sorted(clips.items())), 'paced': sorted(paced), **AL.meta()}, open(idx_path, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+        stamp(out)
         line = f'{s:.2f}\t{cid}\t{text}\t{heard}\t{rate:.1f}/s x{f:.2f}\t{time.time() - t0:.0f}s'
         report.write(line + '\n')
         report.flush()
