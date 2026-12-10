@@ -210,8 +210,8 @@ export class BulletFx {
         i++;
         head.copy(s.a).addScaledVector(s.d, Math.min(s.s, s.len));
         tail.copy(s.a).addScaledVector(s.d, Math.max(0, Math.min(s.s - TAIL, s.len)));
-        // Wide enough to cover a pixel and a half however far it is.
-        const w = Math.max(0.03, to.copy(head).sub(cam).length() * 0.0024);
+        // Wide enough to cover about two pixels however far it is.
+        const w = Math.max(0.045, to.copy(head).sub(cam).length() * 0.003);
         side.crossVectors(s.d, to).normalize().multiplyScalar(w);
         const k = n * 12;
         arr[k] = tail.x - side.x; arr[k + 1] = tail.y - side.y; arr[k + 2] = tail.z - side.z;
