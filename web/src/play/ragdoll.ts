@@ -46,7 +46,7 @@ export const RAG = {
   /** Steps per second. */
   hz: 90,
   /** How hard joint limits are enforced each pass (0..1). */
-  limit: 0.7,
+  limit: 0.35,
   /** Muscle tone just after the blow: pull towards the pose held (per step), and how long it lasts (s). */
   tone: 0.22,
   toneSecs: 0.5,
@@ -59,7 +59,10 @@ export const RAG = {
   maxActive: 16,
   maxBodies: 72,
   /** A body slower than this (m/s) for sleepSecs stops being computed. */
-  sleepSpeed: 0.09,
+  sleepSpeed: 0.12,
+  /** Below this speed (m/s, every part) a lying body is damped by `settle` a step to come to rest. */
+  settleSpeed: 0.35,
+  settle: 0.12,
   sleepSecs: 0.5,
   /** Getting up: seconds from lying to standing. */
   riseSecs: 1.05,
@@ -162,6 +165,17 @@ export interface RagDeps {
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const _pu = new THREE.Vector3(), _pt = new THREE.Vector3(), _pa = new THREE.Vector3(), _pw = new THREE.Vector3();
+const _qr = new THREE.Quaternion();
+
+/** Clamp an angle into [lo, hi]; outside, go to whichever bound is nearer around the circle. */
+function clampWrap(a: number, lo: number, hi: number): number {
+  if (a >= lo && a <= hi) return a;
+  const TAU = Math.PI * 2;
+  const dLo = (((lo - a) % TAU) + TAU) % TAU; // turning up to lo
+  const dHi = (((a - hi) % TAU) + TAU) % TAU; // turning down to hi
+  return dLo < dHi ? lo : hi;
+}
 const _m = new THREE.Matrix4();
 const _sx = new THREE.Vector3(), _sy = new THREE.Vector3(), _sz = new THREE.Vector3();
 const PA = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -381,17 +395,22 @@ export class Ragdoll implements RagView {
     }
     // Walls and floors where each part now is.
     this.collideWorld(game);
-    // Muscle tone fading out: the held shape about the pelvis, turned with it.
+    // Muscle tone fading out: a damped drive (on the speeds, so it cannot pump energy in) towards
+    // the held shape about the pelvis, turned with it.
     const tk = this.t < RAG.toneSecs ? RAG.tone * this.tone * (1 - this.t / RAG.toneSecs) ** 2 : 0;
     if (tk > 0.001) {
       this.frames(_q, _q2);
       _q.multiply(_q3.copy(this.qp0).invert());
+      const vpx = X[0] - P[0], vpy = X[1] - P[1], vpz = X[2] - P[2];
+      const kd = Math.min(1, tk * 3);
       for (let i = 1; i < n; i++) {
         const o = i * 3;
         _v.set(this.off[o], this.off[o + 1], this.off[o + 2]).applyQuaternion(_q);
-        X[o] += (X[0] + _v.x - X[o]) * tk;
-        X[o + 1] += (X[1] + _v.y - X[o + 1]) * tk;
-        X[o + 2] += (X[2] + _v.z - X[o + 2]) * tk;
+        const ex = X[0] + _v.x - X[o], ey = X[1] + _v.y - X[o + 1], ez = X[2] + _v.z - X[o + 2];
+        const rx = X[o] - P[o] - vpx, ry = X[o + 1] - P[o + 1] - vpy, rz = X[o + 2] - P[o + 2] - vpz;
+        P[o] -= ex * tk * 0.5 - rx * kd;
+        P[o + 1] -= ey * tk * 0.5 - ry * kd;
+        P[o + 2] -= ez * tk * 0.5 - rz * kd;
       }
     }
     for (let it = 0; it < RAG.iters; it++) {
@@ -409,9 +428,12 @@ export class Ragdoll implements RagView {
       const o = i * 3, nx = this.wn[i * 2], nz = this.wn[i * 2 + 1];
       if (nx * X[o] + nz * X[o + 2] - this.wd[i] > 0.02) continue;
       const vn = (X[o] - P[o]) * nx + (X[o + 2] - P[o + 2]) * nz;
-      if (vn < 0) {
-        P[o] += nx * vn;
-        P[o + 2] += nz * vn;
+      // No speed into the wall, and being pushed out of it does not throw the part off it.
+      const cap = 0.5 * h;
+      if (vn < 0 || vn > cap) {
+        const dv = vn < 0 ? vn : vn - cap;
+        P[o] += nx * dv;
+        P[o + 2] += nz * dv;
       }
       P[o] += (X[o] - P[o]) * 0.3;
       P[o + 2] += (X[o + 2] - P[o + 2]) * 0.3;
@@ -428,7 +450,7 @@ export class Ragdoll implements RagView {
       if (vy < 0) {
         if ((i === PEL || i === BEL || i === HED) && -vy / h > thud) thud = -vy / h;
         P[o + 1] = X[o + 1];
-      }
+      } else if (vy > 0.6 * h) P[o + 1] = X[o + 1] - 0.6 * h; // lifted onto a kerb or step edge: no throw upwards
       P[o] += (X[o] - P[o]) * fr;
       P[o + 2] += (X[o + 2] - P[o + 2]) * fr;
     }
@@ -439,9 +461,16 @@ export class Ragdoll implements RagView {
       const d = X[i] - P[i];
       v2 = Math.max(v2, d * d);
     }
-    if (Math.sqrt(v2) / h < RAG.sleepSpeed && this.t > 0.6) this.calmT += h;
+    const vmax = Math.sqrt(v2) / h;
+    // Settling: once every part is slow, bleed the last of the motion away so that small
+    // contact-versus-limit fights do not keep a lying body twitching.
+    if (this.t > 0.8 && vmax < RAG.settleSpeed) {
+      const k = 1 - RAG.settle;
+      for (let i = 0; i < n * 3; i++) P[i] = X[i] - (X[i] - P[i]) * k;
+    }
+    if (vmax < RAG.sleepSpeed && this.t > 0.6) this.calmT += h;
     else this.calmT = 0;
-    if (this.calmT > RAG.sleepSecs || this.t > 14) {
+    if (this.calmT > RAG.sleepSecs || this.t > 14 || (this.t > 5 && vmax < RAG.settleSpeed)) {
       this.awake = false;
       this.still = true;
     }
@@ -466,23 +495,51 @@ export class Ragdoll implements RagView {
     X[bo + 2] -= dz * k * wb;
   }
 
-  /** Move point c (child) towards target t, with a share of the opposite move on point j (its joint). */
-  private pull(c: number, j: number, tx: number, ty: number, tz: number) {
-    const X = this.x, co = c * 3, jo = j * 3;
-    const ex = (tx - X[co]) * RAG.limit, ey = (ty - X[co + 1]) * RAG.limit, ez = (tz - X[co + 2]) * RAG.limit;
-    const wc = this.iw[c], wj = this.iw[j], s = wc + wj;
-    X[co] += (ex * wc) / s;
-    X[co + 1] += (ey * wc) / s;
-    X[co + 2] += (ez * wc) / s;
-    X[jo] -= (ex * wj) / s;
-    X[jo + 1] -= (ey * wj) / s;
-    X[jo + 2] -= (ez * wj) / s;
+  /**
+   * Turn the segment j-c about j towards target t, and the parent's point p about j the other way
+   * (an angle constraint: shares go by m·l², so the joint stop slows the heavier side less and
+   * the parent is counter-turned instead of the whole body being dragged round).
+   */
+  private pull(c: number, j: number, p: number, tx: number, ty: number, tz: number) {
+    const X = this.x, co = c * 3, jo = j * 3, po = p * 3;
+    const u = _pu.set(X[co] - X[jo], X[co + 1] - X[jo + 1], X[co + 2] - X[jo + 2]);
+    const t = _pt.set(tx - X[jo], ty - X[jo + 1], tz - X[jo + 2]);
+    const lc = u.length(), lt = t.length();
+    if (lc < 1e-6 || lt < 1e-6) return;
+    const ang = Math.acos(Math.max(-1, Math.min(1, u.dot(t) / (lc * lt))));
+    if (ang < 1e-5) return;
+    const axis = _pa.crossVectors(u, t);
+    if (axis.lengthSq() < 1e-12) return;
+    axis.normalize();
+    const w = _pw.set(X[po] - X[jo], X[po + 1] - X[jo + 1], X[po + 2] - X[jo + 2]);
+    const ic = lc * lc / this.iw[c], ip = w.lengthSq() / this.iw[p];
+    const fc = ip / (ic + ip);
+    const th = ang * RAG.limit;
+    const cx = X[jo] + u.x, cy = X[jo + 1] + u.y, cz = X[jo + 2] + u.z;
+    const px = X[jo] + w.x, py = X[jo + 1] + w.y, pz = X[jo + 2] + w.z;
+    u.applyQuaternion(_qr.setFromAxisAngle(axis, th * fc));
+    w.applyQuaternion(_qr.setFromAxisAngle(axis, -th * (1 - fc)));
+    // New places, then all three shifted back so their centre of mass stays where it was
+    // (otherwise every correction would push the body along and add momentum).
+    const dcx = X[jo] + u.x - cx, dcy = X[jo + 1] + u.y - cy, dcz = X[jo + 2] + u.z - cz;
+    const dpx = X[jo] + w.x - px, dpy = X[jo + 1] + w.y - py, dpz = X[jo + 2] + w.z - pz;
+    const mc = 1 / this.iw[c], mp = 1 / this.iw[p], mj = 1 / this.iw[j], m = mc + mp + mj;
+    const sx = (mc * dcx + mp * dpx) / m, sy = (mc * dcy + mp * dpy) / m, sz = (mc * dcz + mp * dpz) / m;
+    X[co] = cx + dcx - sx;
+    X[co + 1] = cy + dcy - sy;
+    X[co + 2] = cz + dcz - sz;
+    X[po] = px + dpx - sx;
+    X[po + 1] = py + dpy - sy;
+    X[po + 2] = pz + dpz - sz;
+    X[jo] -= sx;
+    X[jo + 1] -= sy;
+    X[jo + 2] -= sz;
   }
 
   /**
-   * Joint ranges. Cones are box limits on the child's direction in its parent's frame (side x,
-   * up y, forward z; `out` mirrors x so +x is away from the body); hinges keep the shin behind
-   * the thigh and the forearm in front of the upper arm, bending in their own plane only.
+   * Joint ranges. Swing limits on the child's direction in its parent's frame (side x, up y,
+   * forward z); hinges keep the shin behind the thigh and the forearm in front of the upper arm,
+   * bending in their own plane only. Corrections are angle constraints (see `pull`).
    */
   private limits() {
     const X = this.x;
@@ -495,31 +552,35 @@ export class Ragdoll implements RagView {
     ca[0].set(1, 0, 0).applyQuaternion(_q2);
     ca[1].set(0, 1, 0).applyQuaternion(_q2);
     ca[2].set(0, 0, 1).applyQuaternion(_q2);
-    const cone =(j: number, c: number, ax: THREE.Vector3[], side: number, xlo: number, xhi: number, ylo: number, yhi: number, zlo: number, zhi: number) => {
+    // Swing limits. The child's direction in the parent frame is read as two angles: `a`, the
+    // swing from the rest axis (up `ds` = 1, down -1) towards the frame's forward, and `b`, the
+    // tilt out to the side (`side` mirrors x so +b is away from the body). Each is clamped to its
+    // range, out-of-range angles going to the nearer bound across the wrap, and the direction is
+    // rebuilt from the clamped pair, so the target is always a valid, continuous direction.
+    const cone = (j: number, c: number, p: number, ax: THREE.Vector3[], side: number, ds: number, alo: number, ahi: number, blo: number, bhi: number) => {
       const jo = j * 3, co = c * 3;
       _v.set(X[co] - X[jo], X[co + 1] - X[jo + 1], X[co + 2] - X[jo + 2]);
       const l = _v.length();
       if (l < 1e-5) return;
       _v.divideScalar(l);
-      let x = _v.dot(ax[0]) * side, y = _v.dot(ax[1]), z = _v.dot(ax[2]);
-      const cx = Math.min(xhi, Math.max(xlo, x)), cy = Math.min(yhi, Math.max(ylo, y)), cz = Math.min(zhi, Math.max(zlo, z));
-      if (cx === x && cy === y && cz === z) return;
-      x = cx;
-      y = cy;
-      z = cz;
-      const m = Math.hypot(x, y, z) || 1;
-      _v2.copy(ax[0]).multiplyScalar((x * side) / m).addScaledVector(ax[1], y / m).addScaledVector(ax[2], z / m);
-      this.pull(c, j, X[jo] + _v2.x * l, X[jo + 1] + _v2.y * l, X[jo + 2] + _v2.z * l);
+      const sx = Math.max(-1, Math.min(1, _v.dot(ax[0]) * side));
+      const ry = _v.dot(ax[1]) * ds, fz = _v.dot(ax[2]);
+      const a = Math.atan2(fz, ry), b = Math.asin(sx);
+      const na = clampWrap(a, alo, ahi), nb = Math.min(bhi, Math.max(blo, b));
+      if (na === a && nb === b) return;
+      const cb = Math.cos(nb), ca2 = Math.cos(na) * cb * ds, sa = Math.sin(na) * cb;
+      _v2.copy(ax[0]).multiplyScalar(Math.sin(nb) * side).addScaledVector(ax[1], ca2).addScaledVector(ax[2], sa);
+      this.pull(c, j, p, X[jo] + _v2.x * l, X[jo + 1] + _v2.y * l, X[jo + 2] + _v2.z * l);
     };
-    // Spine (chest up in the pelvis frame), neck (head in the chest frame).
-    cone(BEL, NEC, pa, 1, -0.45, 0.45, 0.55, 1, -0.4, 0.75);
-    cone(NEC, HED, ca, 1, -0.6, 0.6, 0.4, 1, -0.55, 0.8);
-    // Hips: flexion to about 110 degrees, extension 25, out 50, in 20.
-    cone(HIL, KNL, pa, 1, -0.33, 0.78, -1, 0.35, -0.42, 1);
-    cone(HIR, KNR, pa, -1, -0.33, 0.78, -1, 0.35, -0.42, 1);
-    // Shoulders: nearly free, but not through the chest.
-    cone(SHL, ELL, ca, 1, -0.45, 1, -1, 0.97, -0.75, 1);
-    cone(SHR, ELR, ca, -1, -0.45, 1, -1, 0.97, -0.75, 1);
+    // Spine (chest over the pelvis), neck (head over the chest): bend forward more than back.
+    cone(BEL, NEC, PEL, pa, 1, 1, -0.45, 0.9, -0.45, 0.45);
+    cone(NEC, HED, BEL, ca, 1, 1, -0.6, 0.85, -0.6, 0.6);
+    // Hips: flexion to about 115 degrees, extension 25, out 50, in 20.
+    cone(HIL, KNL, BEL, pa, 1, -1, -0.45, 2.0, -0.35, 0.87);
+    cone(HIR, KNR, BEL, pa, -1, -1, -0.45, 2.0, -0.35, 0.87);
+    // Shoulders: nearly free (up to overhead), but not far behind the back or across the chest.
+    cone(SHL, ELL, BEL, ca, 1, -1, -0.9, 3.0, -0.5, 1.5);
+    cone(SHR, ELR, BEL, ca, -1, -1, -0.9, 3.0, -0.5, 1.5);
     // Knees and elbows.
     this.hinge(HIL, KNL, ANL, pa, 1, -1);
     this.hinge(HIR, KNR, ANR, pa, -1, -1);
@@ -537,10 +598,13 @@ export class Ragdoll implements RagView {
     const u = _v.set(X[jo] - X[ao], X[jo + 1] - X[ao + 1], X[jo + 2] - X[ao + 2]);
     if (u.lengthSq() < 1e-10) return;
     u.normalize();
-    // Forward of the limb: the frame's forward with the limb's own direction taken out.
-    const f = _v2.copy(ax[2]).addScaledVector(u, -ax[2].dot(u));
-    if (f.lengthSq() < 1e-6) f.copy(ax[1]).multiplyScalar(-sense).addScaledVector(u, -ax[1].dot(u) * -sense);
-    if (f.lengthSq() < 1e-8) return;
+    // Forward of the limb. Knees bend about the pelvis side axis (the hip cone keeps the thigh
+    // well away from it); elbows use the chest forward with the arm's own direction taken out,
+    // and are left free where that is ill-defined rather than flipping between axes.
+    const f = _v2;
+    if (sense < 0) f.crossVectors(ax[0], u).multiplyScalar(-1);
+    else f.copy(ax[2]).addScaledVector(u, -ax[2].dot(u));
+    if (f.lengthSq() < 0.09) return;
     f.normalize();
     const sd = _v3.crossVectors(u, f);
     const s = _sx.set(X[co] - X[jo], X[co + 1] - X[jo + 1], X[co + 2] - X[jo + 2]);
@@ -557,7 +621,7 @@ export class Ragdoll implements RagView {
     const t = _sy.copy(u).multiplyScalar(along).addScaledVector(f, nf * sense).addScaledVector(sd, ns);
     t.multiplyScalar(l / (t.length() || 1));
     void side;
-    this.pull(c, j, X[jo] + t.x, X[jo + 1] + t.y, X[jo + 2] + t.z);
+    this.pull(c, j, a, X[jo] + t.x, X[jo + 1] + t.y, X[jo + 2] + t.z);
   }
 
   /** Floors and walls for every part at its new place (one query each a step). */
@@ -629,9 +693,9 @@ export class Ragdoll implements RagView {
   private wd = new Float32Array(NP);
   private wHas = new Uint8Array(NP);
 
-  /** Parts behind their wall plane are moved onto it; the move adds no speed (no bouncing off walls). */
+  /** Parts behind their wall plane are moved onto it (the speed this gives is capped after the passes). */
   private wallClamp() {
-    const X = this.x, P = this.p;
+    const X = this.x;
     for (let i = 0; i < NP; i++) {
       if (!this.wHas[i]) continue;
       const o = i * 3, nx = this.wn[i * 2], nz = this.wn[i * 2 + 1];
@@ -639,21 +703,16 @@ export class Ragdoll implements RagView {
       if (d <= 0) continue;
       X[o] += nx * d;
       X[o + 2] += nz * d;
-      P[o] += nx * d;
-      P[o + 2] += nz * d;
     }
   }
 
-  /** Parts below their floor are lifted onto it; the lift adds no speed (a step edge does not throw the body up). */
+  /** Parts below their floor are lifted onto it (the speed this gives is capped after the passes). */
   private floorClamp() {
-    const X = this.x, P = this.p;
+    const X = this.x;
     for (let i = 0; i < NP; i++) {
       if (!this.gHas[i]) continue;
       const m = this.g[i] + this.r[i], o = i * 3 + 1;
-      if (X[o] < m) {
-        P[o] += m - X[o];
-        X[o] = m;
-      }
+      if (X[o] < m) X[o] = m;
     }
   }
 
