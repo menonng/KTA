@@ -485,6 +485,13 @@ export class Post {
   private hadCarry = false;
   private carryM = new THREE.Matrix4();
   private historyCut = true;
+  /**
+   * 최상: the player's vehicle (its frame to world now, half extents with y the height), or null.
+   * The TAA reprojects its pixels with its own motion (there are no per-object motion vectors).
+   */
+  readonly mover = { on: false, m: new THREE.Matrix4(), half: new THREE.Vector3() };
+  private moverPrev = new THREE.Matrix4();
+  private hadMover = false;
   /** Drop the TAA history (a camera cut: teleport, entering or leaving a room drawn elsewhere). */
   resetHistory() {
     this.historyCut = true;
@@ -585,6 +592,7 @@ export class Post {
         uniforms: {
           tCur: { value: null }, tHist: { value: null }, tDepth: { value: null }, uProjInvJ: { value: new THREE.Matrix4() }, uViewInv: { value: new THREE.Matrix4() },
           uPrevVP: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uHistSize: { value: new THREE.Vector2() }, uReset: { value: 1 },
+          uMovInv: { value: new THREE.Matrix4() }, uMovPrev: { value: new THREE.Matrix4() }, uMovHalf: { value: new THREE.Vector3() }, uMovOn: { value: 0 },
         },
         depthTest: false,
         depthWrite: false,
@@ -924,6 +932,15 @@ export class Post {
       tu.uTexel.value.set(1 / this.ldr!.width, 1 / this.ldr!.height);
       tu.uHistSize.value.set(src.width, src.height);
       tu.uReset.value = this.histValid && !jump ? 0 : 1;
+      const mv = this.mover;
+      tu.uMovOn.value = mv.on && this.hadMover ? 1 : 0;
+      if (mv.on) {
+        tu.uMovInv.value.copy(mv.m).invert();
+        tu.uMovPrev.value.copy(this.moverPrev);
+        tu.uMovHalf.value.copy(mv.half);
+        this.moverPrev.copy(mv.m);
+      }
+      this.hadMover = mv.on;
       this.pass(this.taaMat!, dst);
       this.histIdx = 1 - this.histIdx;
       this.histValid = true;

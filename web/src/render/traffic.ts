@@ -41,6 +41,10 @@ const TWO_VMAX: Record<number, number> = { 10: 12, 11: 13, 12: 5.5, 13: 4.5 };
 const PARK_RANGE = 175 * Math.min(1.3, Math.max(0.6, Q.lod));
 const MAX_MOVING = 72;
 const LIVE_RANGE = 300;
+/** Spawn index: lane pieces of at most PIECE m, binned in SPAWN_CELL m cells. */
+const PIECE = 24;
+const SPAWN_CELL = 64;
+const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 /** Beyond this distance from the camera cars use the low-detail mesh. */
 const NEAR_RANGE = 42;
 
@@ -454,8 +458,18 @@ export class Traffic {
   readonly cars: Mover[] = [];
   private rnd = 1234567;
   private tmp = { x: 0, z: 0, dx: 0, dz: 0 };
-  private weights: Float32Array;
-  private total = 0;
+  /**
+   * Lane pieces (at most PIECE m of a lane each) binned in SPAWN_CELL grid cells, for placing cars
+   * near the player: a pick over the whole map's lanes (the old way) almost never lands in the
+   * 150-260 m ring on the full map, so every car left behind at speed retried 24 picks, each a
+   * walk over all lanes, every frame.
+   */
+  private pieceLane: Int32Array;
+  private pieceS: Float32Array;
+  private pieceW: Float32Array;
+  private cellPieces = new Map<number, number[]>();
+  /** Pieces in the ring round the player and their running weights (rebuilt as the player moves). */
+  private ring: { x: number; z: number; minD: number; maxD: number; ids: number[]; acc: Float32Array; total: number } | null = null;
 
   private signals: Signals | null = null;
   /** Cars wanted on the roads around the player (time of day sets it, up to MAX_MOVING). */
@@ -601,14 +615,49 @@ export class Traffic {
   }
 
   constructor(readonly lanes: Lane[]) {
-    this.weights = new Float32Array(lanes.length);
-    let acc = 0;
+    const lane: number[] = [], s0: number[] = [], w: number[] = [];
+    const at = { x: 0, z: 0, dx: 0, dz: 0 };
     lanes.forEach((l, i) => {
-      // Busways carry only buses: a share of the traffic close to their real headways.
-      acc += l.busOnly ? l.len * 0.35 : l.len;
-      this.weights[i] = acc;
+      const n = Math.max(1, Math.ceil(l.len / PIECE));
+      const piece = l.len / n;
+      for (let k = 0; k < n; k++) {
+        laneAt(l, (k + 0.5) * piece, at);
+        const id = lane.length;
+        lane.push(i);
+        s0.push(k * piece);
+        // Busways carry only buses: a share of the traffic close to their real headways.
+        w.push(l.busOnly ? piece * 0.35 : piece);
+        const key = cellKey(Math.floor(at.x / SPAWN_CELL), Math.floor(at.z / SPAWN_CELL));
+        const c = this.cellPieces.get(key);
+        if (c) c.push(id);
+        else this.cellPieces.set(key, [id]);
+      }
     });
-    this.total = acc;
+    this.pieceLane = Int32Array.from(lane);
+    this.pieceS = Float32Array.from(s0);
+    this.pieceW = Float32Array.from(w);
+  }
+
+  /** The lane pieces whose cell may hold points minD..maxD from (px, pz), weighted by length. */
+  private ringAt(px: number, pz: number, minD: number, maxD: number) {
+    const r = this.ring;
+    if (r && r.minD === minD && r.maxD === maxD && Math.abs(r.x - px) < SPAWN_CELL * 0.5 && Math.abs(r.z - pz) < SPAWN_CELL * 0.5) return r;
+    const ids: number[] = [];
+    const half = SPAWN_CELL * Math.SQRT1_2 + SPAWN_CELL * 0.5; // the cell's reach plus the slack before a rebuild
+    const c0x = Math.floor((px - maxD - half) / SPAWN_CELL), c1x = Math.floor((px + maxD + half) / SPAWN_CELL);
+    const c0z = Math.floor((pz - maxD - half) / SPAWN_CELL), c1z = Math.floor((pz + maxD + half) / SPAWN_CELL);
+    for (let cz = c0z; cz <= c1z; cz++)
+      for (let cx = c0x; cx <= c1x; cx++) {
+        const list = this.cellPieces.get(cellKey(cx, cz));
+        if (!list) continue;
+        const d = Math.hypot((cx + 0.5) * SPAWN_CELL - px, (cz + 0.5) * SPAWN_CELL - pz);
+        if (d > maxD + half || d < minD - half) continue;
+        for (const id of list) ids.push(id);
+      }
+    const acc = r && r.acc.length >= ids.length ? r.acc : new Float32Array(Math.max(64, ids.length * 2));
+    let t = 0;
+    for (let i = 0; i < ids.length; i++) acc[i] = t += this.pieceW[ids[i]];
+    return (this.ring = { x: px, z: pz, minD, maxD, ids, acc, total: t });
   }
 
   private rand() {
@@ -641,12 +690,21 @@ export class Traffic {
 
   /** Place a car on a random lane point, `minD`..`maxD` from (px, pz). */
   private spawn(car: Mover | null, px: number, pz: number, minD: number, maxD: number): Mover | null {
+    const ring = this.ringAt(px, pz, minD, maxD);
+    if (!ring.ids.length) return null;
     for (let tries = 0; tries < 24; tries++) {
-      const r = this.rand() * this.total;
-      let li = 0;
-      while (li < this.weights.length - 1 && this.weights[li] < r) li++;
+      // A piece by length (binary search of the running weights), then a point along it.
+      const r = this.rand() * ring.total;
+      let lo = 0, hi = ring.ids.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (ring.acc[mid] < r) lo = mid + 1;
+        else hi = mid;
+      }
+      const id = ring.ids[lo];
+      const li = this.pieceLane[id];
       const L = this.lanes[li];
-      const s = this.rand() * L.len;
+      const s = Math.min(L.len, this.pieceS[id] + this.rand() * Math.min(PIECE, L.len - this.pieceS[id]));
       laneAt(L, s, this.tmp);
       const d = Math.hypot(this.tmp.x - px, this.tmp.z - pz);
       if (d < minD || d > maxD) continue;
@@ -953,6 +1011,18 @@ interface TypeMeshes {
   dmg: ReturnType<typeof damageAttributes>[];
 }
 
+/**
+ * Mark the first n instances of a per-instance attribute for upload. The buffers are sized for
+ * every parked car of a type on the whole map (tens of thousands on the full map) while only the
+ * few hundred in range are drawn: a plain needsUpdate re-sent all of them every frame.
+ */
+function uploadFirst(a: THREE.BufferAttribute, n: number) {
+  if (n <= 0) return;
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, n * a.itemSize);
+  a.needsUpdate = true;
+}
+
 export class CarLayer {
   readonly group = new THREE.Group();
   private types: TypeMeshes[] = [];
@@ -1136,19 +1206,24 @@ export class CarLayer {
     for (let t = 0; t < CAR_TYPES.length; t++) for (const c of this.parkedVis[t]) put(c, false);
     for (const c of moving) put(c, true);
     for (let ti = 0; ti < this.types.length; ti++) {
-      for (const mesh of this.types[ti].meshes) {
-        mesh.count = fill[ti];
-        mesh.instanceMatrix.needsUpdate = true;
-        if (this.types[ti].spin) this.types[ti].spin!.needsUpdate = true;
-        for (const a of this.types[ti].route) a.needsUpdate = true;
-        for (const a of this.types[ti].dmg) a.dmg.needsUpdate = a.pos.needsUpdate = a.box.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      const n = fill[ti], tm = this.types[ti];
+      for (const mesh of tm.meshes) {
+        mesh.count = n;
+        uploadFirst(mesh.instanceMatrix, n);
+        if (mesh.instanceColor) uploadFirst(mesh.instanceColor, n);
       }
-      this.visible += fill[ti];
+      if (tm.spin) uploadFirst(tm.spin, n);
+      for (const a of tm.route) uploadFirst(a, n);
+      for (const a of tm.dmg) {
+        uploadFirst(a.dmg, n);
+        uploadFirst(a.pos, n);
+        uploadFirst(a.box, n);
+      }
+      this.visible += n;
     }
     this.blob.count = blobs;
-    this.blob.instanceMatrix.needsUpdate = true;
+    uploadFirst(this.blob.instanceMatrix, blobs);
     this.beam.count = beams;
-    this.beam.instanceMatrix.needsUpdate = true;
+    uploadFirst(this.beam.instanceMatrix, beams);
   }
 }

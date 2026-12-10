@@ -123,7 +123,7 @@ export class Environment {
   private lutScene = new THREE.Scene();
   private lutCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private pmrem: THREE.PMREMGenerator;
-  private envRT: THREE.WebGLRenderTarget | null = null;
+  private envRT: THREE.WebGLCubeRenderTarget | null = null;
   private envKey = '';
   private sunDir = new THREE.Vector3();
   private snapR = new THREE.Vector3();
@@ -326,10 +326,15 @@ export class Environment {
     r.render(this.lutScene, this.lutCam);
     r.setRenderTarget(prev);
     u.showSunDisc.value = disc;
-    const env = this.pmrem.fromEquirectangular(this.lut.texture);
-    this.envRT?.dispose();
-    this.envRT = env;
-    this.scene.environment = env.texture;
+    // Prefiltered into the same target each time: the environment texture stays the same object,
+    // so the materials keep their programs (a new texture made three.js look every material's
+    // program up again on that frame) and no new GPU memory is allocated.
+    const env = this.pmrem.fromEquirectangular(this.lut.texture, this.envRT ?? null);
+    if (env !== this.envRT) {
+      this.envRT?.dispose();
+      this.envRT = env;
+      this.scene.environment = env.texture;
+    }
   }
 
   /** Keep the shadow frustum around the player. */
