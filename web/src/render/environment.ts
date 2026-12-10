@@ -267,9 +267,12 @@ export class Environment {
     // Sky light comes from the IBL; the hemisphere light only adds a warm bounce.
     this.hemi.color.set(0xfff2e2);
     this.hemi.groundColor.set(0x6e6458).lerp(new THREE.Color(0x3d352d), night); // by night: light bounced off lit streets
-    this.hemi.intensity = THREE.MathUtils.lerp(0.36 * (0.7 + 0.3 * look.sun), 0.4, night);
+    // (by night a little less even fill than the earlier raise: the street lamps, shop windows,
+    // signs and lit rooms now carry the light, and the contrast between lit and unlit is what
+    // reads as a city at night rather than a grey dusk)
+    this.hemi.intensity = THREE.MathUtils.lerp(0.36 * (0.7 + 0.3 * look.sun), 0.34, night);
     // (the light tiers take a larger share of the sky glow by night, or their streets go black)
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.9 * Q.ibl, 1.5 * Math.max(Q.ibl, 0.75), night) * (1 + overcast * 0.25);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.9 * Q.ibl, 1.25 * Math.max(Q.ibl, 0.75), night) * (1 + overcast * 0.25);
 
     // Thicker air at dawn and dusk (the low sun lights it, which is where the depth comes from) and by night.
     const fogScale = look.fog * THREE.MathUtils.lerp(1 + 0.6 * gold, 1.4, night);
