@@ -36,7 +36,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 42개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 50개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
@@ -66,7 +66,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
   - 띄우기 전에 `free -g`로 여유를 확인합니다. 전체 지도는 9 GB 이상, 가벼운 지도(`?tiles=1`)는 6 GB 이상이어야 합니다.
   - 전체 지도는 swiftshader에서 낮음 품질로 불러오는 데 약 30초가 걸리지만(2026-12-09 측정) 그 뒤 초당 1프레임쯤이라 움직임 시험은 어렵습니다. 가능하면 `?tiles=1`로 확인합니다.
   - 개발 서버(vite)로 브라우저 시험이 도는 동안에는 그 작업 폴더의 `web/` 아래 파일을 고치지 않습니다. 페이지가 다시 불려 시험이 깨집니다(2026-12-09에 겪음). 고치면서 시험하려면 빌드 사본을 `vite preview --outDir <사본>`으로 띄웁니다.
-  - 브라우저 잠금(`flock scratchpad/browser.lock`)은 한 번에 8분 이내로 잡습니다. 에이전트 여럿이 30분씩 잡으면 서로 한 시간씩 기다립니다.
+  - 브라우저 잠금(`flock scratchpad/browser.lock`)은 한 번에 8분 이내로 잡습니다. 시간 제한은 잠금 안쪽에 둡니다(`flock <잠금> timeout 470 node ...`). 바깥에 두면 잠금을 기다린 시간까지 세어 시험이 중간에 끊깁니다. 에이전트 여럿이 30분씩 잡으면 서로 한 시간씩 기다립니다.
 
 ## 서브에이전트 배분 (사용자 지시)
 
@@ -136,6 +136,12 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 건물 윤곽을 다시 받으면 `kta-datatool --patch-setback web/public/data/tiles seoul`을 다시 돌립니다(전체 빌드에는 들어 있습니다)
 - 운전 감각(가속·조향·충돌 반응)은 사용자 확인이 필요합니다. 어디서 어떻게 안 되는지 구체적으로 듣지 못했습니다
 - 새 지도에서 점프가 안 된다는 보고는 재현하지 못했습니다. 전체 지도에서도 새 구역(시청·영등포·은평 쪽) 세 곳과 홍대에서 스페이스를 누르면 웅크림→공중 동작이 시작됩니다(`scratchpad/fullmap/jump.mjs` 방식). 다만 소프트웨어 렌더러는 전체 지도에서 초당 1프레임쯤이라 높이는 제대로 못 쟀습니다. 사용자에게 어디서 어떻게 안 되는지 물어봐야 합니다
+
+### 승객·행인·시민 저항 (2026-12-10 반영분의 나머지, `crates/kta-core/src/folk.rs`, `sim/carfolk.ts`, `sim/streetlife.ts`, `render/carried.ts`, `play/resist.ts`)
+- 승객은 맞고 다치며, 앉은·선 승객마다 하는 일이 있고(휴대폰·졸기·책·손잡이 등), 선 자리는 코어 `folk::car_slots`가 겹치지 않게 고릅니다. 시민 역할은 도망·얼어붙기·촬영·112 신고·맞서기·뒤에서 덮치기입니다
+- 화면으로 보지 못한 것: 총 든 사람을 뒤에서 덮치기(코어 테스트만), 열차 안 제압 뒤 다음 역 인계, 우산·백팩 장면
+- 빠진 것: 아이와 걷는 어른, 벤치에 앉기, 횡단보도에서 신호 기다리기. 동작은 IK로 설계한 것이라 모션캡처만큼 자연스럽지 않고, 소품은 카메라 가까이 48명까지만 붙습니다
+- 가벼운 지도 시작점은 기본 군중 수로 길에 4명쯤만 나옵니다. 거리 장면 확인은 `&crowd=320`으로 합니다. 디버그: `__kta.npcTally()`, `carFolk()`, `resist`, `carAttack()`
 
 ### 암시장·버스·역 편의점 (2026-12-09 반영분의 나머지, `render/blackmarket.ts`, `play/bmguard.ts`, `render/businterior.ts`, `render/cvsstore.ts`)
 - 암시장은 골목의 진짜 문 뒤 건물 밑에 있고 걸어서 드나듭니다(코어 `Underground::set_rooms`). 문 찾기는 역이 열린 뒤 조각내어 돕니다. 전체 지도에서의 문 수·문 찾기 시간, 실제 GPU에서의 동작은 재지 못했습니다
