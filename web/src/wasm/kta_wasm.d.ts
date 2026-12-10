@@ -257,8 +257,8 @@ export class Game {
      */
     set_under_rooms(spaces: Float32Array | number[], walls: Float32Array | number[]): void;
     /**
-     * Doorways in building walls the player walks through (x0, z0, x1, z1 each, on the wall
-     * line): the street shops' doors (web/src/play/stores.ts). Replaces the last set.
+     * Doorways in building walls the player walks through (x0, z0, x1, z1, head height each, on
+     * the wall line): the street shops' doors (web/src/play/stores.ts). Replaces the last set.
      */
     set_wall_gaps(g: Float32Array | number[]): void;
     /**

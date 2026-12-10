@@ -86,9 +86,13 @@ mod tests {
             p.state[2]
         };
         assert!(walk(&g, 2.0) < 0.0, "through a wall without a door");
-        g.gaps.push([[1.4, 0.0], [2.6, 0.0]]);
+        g.gaps.push(([[1.4, 0.0], [2.6, 0.0]], 2.4));
         assert!(walk(&g, 2.0) > 1.0, "the doorway did not let him in");
         assert!(walk(&g, 5.0) < 0.0, "through the wall beside the doorway");
+        // a ray through the doorway under its head passes, over it or beside it does not
+        assert!(g.raycast([2.0, 1.5, -2.0], [2.0, 1.5, 2.0]) > 0.99, "a ray stopped in the doorway");
+        assert!(g.raycast([2.0, 2.8, -2.0], [2.0, 2.8, 2.0]) < 0.6, "a ray through the wall over the doorway");
+        assert!(g.raycast([5.0, 1.5, -2.0], [5.0, 1.5, 2.0]) < 0.6, "a ray through the wall beside the doorway");
     }
 
     use crate::data::{Building, MapData};

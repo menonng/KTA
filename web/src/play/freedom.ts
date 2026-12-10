@@ -10,6 +10,10 @@ import type { CarInst, Traffic } from '../render/traffic';
 import type { BusRide } from '../sim/busride';
 import { Climb } from './climb';
 import type { Rooftops } from '../render/rooftops';
+import type { Stores } from './stores';
+import type { Shopping } from './shopping';
+import type { StreetCvs } from '../render/storefront';
+import type { Walker } from '../render/humans';
 
 export interface FreedomDeps {
   game: Game;
@@ -18,6 +22,16 @@ export interface FreedomDeps {
   traffic: Traffic;
   busRide: BusRide;
   scene: THREE.Scene;
+  camera: THREE.Camera;
+  shopping: Shopping;
+  /** The convenience stores' fascia signs on the streets (main.ts `cvs`). */
+  cvs: readonly StreetCvs[];
+  /** Aiming a gun (right mouse, a ranged weapon). */
+  aiming: () => boolean;
+  /** Breakable glass panes known so far (play/glass.ts list()). */
+  panes: () => { key: string; broken: boolean; x: number; y: number; z: number; hw: number }[];
+  toast: (text: string, ms?: number) => void;
+  sound: (name: string, vol?: number) => void;
   /** Something else has the player (a train ride, a black market, a shop's panel). */
   busy: () => boolean;
 }
@@ -40,7 +54,9 @@ export function freedom(d: FreedomDeps) {
   );
   // The roofs' stairs and furniture: loaded a few seconds in (nothing of it on the first screen).
   let roofs: Rooftops | null = null;
-  let t = 0, loading = false;
+  // The street stores (play/stores.ts, render/storefront.ts): likewise.
+  let stores: Stores | null = null;
+  let t = 0, loading = false, loadingStores = false;
   const at = [0, 0];
   return {
     climb,
@@ -56,14 +72,27 @@ export function freedom(d: FreedomDeps) {
         loading = true;
         void import('../render/rooftops').then((m) => (roofs = new m.Rooftops(d.scene, game, climb)));
       }
+      if (!loadingStores && t > 6 && d.cvs.length) {
+        loadingStores = true;
+        void import('./stores').then(
+          (m) => (stores = new m.Stores({ game, scene: d.scene, play, shopping: d.shopping, climb, list: d.cvs, aiming: d.aiming, panes: d.panes, toast: d.toast, sound: d.sound })),
+        );
+      }
       roofs?.update(dt, pv[0], pv[2]);
       climb.pre(dt, pv);
+      stores?.update(dt, pv, d.camera);
       busRide.above = climb.feet > 2.4;
     },
     /** After the core step. */
     post(_dt: number, pv: Float32Array) {
       climb.post(pv);
     },
+    /** E on foot: a street store's counter (false: not at one). */
+    interact: () => stores?.interact() ?? false,
+    /** The street stores' clerks, for the people layer. */
+    walkers: (): Walker[] => stores?.walkers(at[0], at[1]) ?? [],
+    /** The camera kept inside a street store's room (distance from the target to the camera). */
+    cameraClamp: (cam: THREE.Vector3, target: THREE.Vector3) => stores?.cameraClamp(cam, target) ?? Infinity,
     /** A street vehicle the player is above (or climbing onto): not solid to him. */
     above: (c: CarInst) => climb.above(c),
     /** Height of the player's feet above the pavement (what the station's stair wells are seen from). */
@@ -76,6 +105,17 @@ export function freedom(d: FreedomDeps) {
         state: () => climb.state(),
         put: (x: number, z: number) => climb.put(x, z),
         climb,
+      },
+      store: {
+        near: () => stores?.near(at[0], at[1]) ?? [],
+        /** Every store sign on the map (nearest first). */
+        signs: () => d.cvs.map((c, i) => ({ i, x: Math.round(c.x), z: Math.round(c.z), name: c.name ?? '', dist: Math.round(Math.hypot(c.x - at[0], c.z - at[1])) })).sort((a, b) => a.dist - b.dist),
+        enter: (k: number) => stores?.enter(k) ?? null,
+        rob: () => stores?.rob() ?? false,
+        state: () => stores?.state() ?? null,
+        get stores() {
+          return stores;
+        },
       },
       roof: {
         near: () => roofs?.near(at[0], at[1]) ?? [],

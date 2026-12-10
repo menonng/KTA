@@ -683,8 +683,8 @@ export class Game {
         wasm.game_set_under_rooms(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
-     * Doorways in building walls the player walks through (x0, z0, x1, z1 each, on the wall
-     * line): the street shops' doors (web/src/play/stores.ts). Replaces the last set.
+     * Doorways in building walls the player walks through (x0, z0, x1, z1, head height each, on
+     * the wall line): the street shops' doors (web/src/play/stores.ts). Replaces the last set.
      * @param {Float32Array | number[]} g
      */
     set_wall_gaps(g) {

@@ -63,6 +63,8 @@ export interface Surface {
   gate?: number;
   /** Who made it (a building's index, a debug label). */
   tag?: number;
+  /** Solid, but its top can be stood on (a counter, a ledge: got up onto with Space). */
+  stand?: boolean;
 }
 
 export interface ClimbHooks {
@@ -216,7 +218,7 @@ export class Climb {
     const cand = this.cand;
     cand.length = 0;
     for (const s of this.all) {
-      if (s.solid !== undefined || !contains(s, x, z)) continue;
+      if ((s.solid !== undefined && !s.stand) || !contains(s, x, z)) continue;
       const t = topAt(s, x, z);
       if (t > feet + reach) continue;
       cand.push(s);
@@ -405,7 +407,7 @@ export class Climb {
       const x = px + dx * (BODY + d), z = pz + dz * (BODY + d);
       let best: Surface | null = null, top = -1;
       for (const s of this.all) {
-        if (s.solid !== undefined || s.slope || !contains(s, x, z)) continue;
+        if ((s.solid !== undefined && !s.stand) || s.slope || !contains(s, x, z)) continue;
         const t = topAt(s, x, z);
         // (a roof over 5 m has a parapet 0.9 m above it to get over)
         const wall = s.kind === 'roof' && t > 5 ? t + 0.9 : t;
@@ -419,7 +421,8 @@ export class Climb {
       if (this.support(x, z, top + 1.6, 0).top > top + 0.05) return this.why('higher');
       // A thin ledge (a wall's coping) at a run is vaulted, not climbed onto.
       const deep = contains(best, x + dx * 0.45, z + dz * 0.45);
-      if (!deep && top - feet <= 1.65) return this.why('thin');
+      // (the client's own furniture has no core box for the jump layer's vault: stepped onto)
+      if (!deep && top - feet <= 1.65 && !best.stand) return this.why('thin');
       // Land 0.45 m in from the edge, or as far as it goes.
       const lx = deep ? x + dx * 0.45 : x, lz = deep ? z + dz * 0.45 : z;
       const y = _py - feet;

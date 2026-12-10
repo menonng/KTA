@@ -323,7 +323,7 @@ async function boot() {
   const cvs = signs
     .map((g, i) => ({ g, i }))
     .filter(({ g }) => g.mount === 0 && !g.vertical && g.y < 5 && /^(GG24|CUZ|SIX-TEN)/.test(atlas.signs[g.label]?.t ?? ''))
-    .map(({ g, i }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, seed: i * 2654435761 }));
+    .map(({ g, i }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, seed: i * 2654435761, name: atlas.signs[g.label]?.t }));
   // Ground-floor shops with their opening hours (OSM-derived, data/hours.json). Closed ones
   // get their roller shutter down under the fascia sign; nothing stops the player at the door.
   const shops = signs
@@ -761,7 +761,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     driving: () => play.driving,
   });
   // Climbing onto things, roofs, street shops, bikes (play/freedom.ts).
-  const free = freedom({ game, moves, play, traffic, busRide, scene, busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || !!bm.inside || shop.open || shopping.open });
+  const free = freedom({
+    game, moves, play, traffic, busRide, scene, camera, shopping, cvs,
+    aiming: () => input.mouseR && !play.driving && play.arsenal.spec.ranged,
+    panes: () => glass.list(),
+    toast: (t, ms) => hud.toast(t, ms ?? 2000),
+    sound: (n, vol) => audio.play(n, { vol: vol ?? 0.5 }),
+    busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || !!bm.inside || shop.open || shopping.open,
+  });
+  const storeCounter = () => free.interact();
   // The bus readers charge the transit card: the route's kind sets the fare (express 광역, village
   // 마을; play/tcard.ts baseOf), the reader's screen shows the fare or why the card was refused.
   busRide.onTap = (kind, at) => {
@@ -1131,8 +1139,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       if (game.underground() && gates.key()) void 0;
       else if (play.lootable()) play.loot();
       else if (market.key('KeyE')) audio.event('cash');
-      // A station shop's counter (or a vending machine): the goods, if someone serves.
-      else shopping.counter();
+      // A street store's counter (play/stores.ts), else a station shop's (or a vending machine).
+      else if (!storeCounter()) shopping.counter();
     }
     // G (as in GTA): run off with the goods at a deal, else set off the charges.
     if (code === 'KeyG' && onFoot && market.key('KeyG')) audio.event('snatch');
@@ -2382,7 +2390,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : [])], camera);
+    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers())], camera);
     people.addRiders(dt, riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf)), camera);
     carried.update();
     mark('traffic');
@@ -2472,7 +2480,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camTarget.z += rz * k;
     }
     {
-      const d = Math.min(bm.cameraFix(camera.position, camTarget), ride.cameraClamp(camera.position, camTarget), play.driving ? Infinity : busRide.cameraClamp(camera.position, camTarget));
+      const d = Math.min(bm.cameraFix(camera.position, camTarget), ride.cameraClamp(camera.position, camTarget), play.driving ? Infinity : busRide.cameraClamp(camera.position, camTarget), play.driving ? Infinity : free.cameraClamp(camera.position, camTarget));
       people.heroHidden = d < 0.7;
     }
     camera.lookAt(camTarget);

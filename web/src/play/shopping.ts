@@ -52,6 +52,8 @@ export class Shopping {
   private outfitP: Promise<void> | null = null;
   private at: { p: ShopPoint; s: ShopInfo } | null = null;
   private set: ShopSet | null = null;
+  /** A counter outside the stations (play/stores.ts) whose panel is open: its own clerk serves. */
+  private ext: { name: string; thank?: () => void; ok?: () => string } | null = null;
 
   constructor(private d: ShoppingDeps) {
     this.clerks = new Clerks({ people: d.people, scene: d.scene, hudEl: d.hudEl, victims: d.victims, report: d.report, clock: d.clock, voice: d.voice });
@@ -90,7 +92,10 @@ export class Shopping {
       redraw?.();
       this.look();
     };
-    this.store.onToggle = (open) => d.onPanel(open || this.panel.open);
+    this.store.onToggle = (open) => {
+      if (!open) this.ext = null;
+      d.onPanel(open || this.panel.open);
+    };
     this.panel.onToggle = (open) => d.onPanel(open || this.store.open);
   }
 
@@ -124,8 +129,36 @@ export class Shopping {
     return true;
   }
 
+  /**
+   * The goods panel of a counter outside the stations (play/stores.ts): `ok` says why it cannot
+   * sell now (empty: it can), `thank` is its clerk's thanks.
+   */
+  openAt(name: string, trade: string, sub: string, thank?: () => void, ok?: () => string) {
+    this.ext = null;
+    this.store.show({ name, sub, staffed: true, goods: goodsFor(trade, name) }, '어서 오세요. 천천히 고르세요.');
+    this.ext = { name, thank, ok };
+  }
+
+  /** Close the panel opened by openAt (the player walked off). */
+  closeAt() {
+    if (this.ext) this.store.toggle(false);
+    this.ext = null;
+  }
+
   private buy(id: string): { ok: boolean; line: string } {
     const g = GOODS[id];
+    const ext = this.ext;
+    if (g && ext) {
+      const no = ext.ok?.() ?? '';
+      if (no) return { ok: false, line: no };
+      if (this.d.money() < g.price) return { ok: false, line: `잔액이 부족합니다 · ${g.name} ${won(g.price)}` };
+      if (!this.bag.fits(id)) return { ok: false, line: '가방이 가득 찼습니다 · M에서 정리하세요' };
+      this.d.pay(g.price);
+      this.bag.add(id);
+      this.d.sound('cash', 0.6);
+      ext.thank?.();
+      return { ok: true, line: `${g.name} ${won(g.price)} · 가방에 넣었습니다 (M)` };
+    }
     const at = this.at;
     if (!g || !at) return { ok: false, line: '' };
     const r = this.clerks.serve(at.p.shop);
@@ -186,7 +219,7 @@ export class Shopping {
       const r = this.clerks.serve(at.p.shop);
       this.d.toast(r.ok ? `${at.s.name} · E: 물건 보기` : `${at.s.name} · ${r.why}`, 2400);
     }
-    if (!at && this.store.open) this.store.toggle(false);
+    if (!at && this.store.open && !this.ext) this.store.toggle(false);
     this.at = at;
     this.use.update(dt, ctx);
     return at;
