@@ -1545,7 +1545,8 @@ export class Play {
       c.vx! *= 0.985;
       c.vz! *= 0.985;
       this.sync(c);
-      if (c === this.car) {
+      // (leaning on a wall at a crawl, throttle held, is silent: only a real knock or slide grinds)
+      if (c === this.car && (into > 1.0 || Math.hypot(c.vx!, c.vz!) > 1.5)) {
         this.scrapeV = Math.max(this.scrapeV, into);
         this.knockWhat = what;
         this.knockAt = [cx - nx * hw, cz - nz * hw];

@@ -92,6 +92,8 @@ fn main() {
         touch: usize,
         dmg: usize,
         crash: usize,
+        /// crashes the game still calls crashes under the glance rule (play.ts / crashlog.ts)
+        knock: usize,
         by: [usize; 7],
         touch_by: [usize; 7],
     }
@@ -217,6 +219,10 @@ fn main() {
                     if imp > 2.58 {
                         e.dmg += 1;
                     }
+                    // web/src/play/crashlog.ts: SCRAPE_V 3, GLANCE_V 7, GLANCE_RATIO 0.42
+                    if imp > 4.0 && (imp >= 7.0 || imp >= speed * 0.42) {
+                        e.knock += 1;
+                    }
                     if imp > 4.0 {
                         e.crash += 1;
                         e.by[c as usize] += 1;
@@ -290,12 +296,17 @@ fn main() {
         tot.touch += e.touch;
         tot.dmg += e.dmg;
         tot.crash += e.crash;
+        tot.knock += e.knock;
         for i in 0..7 {
             tot.by[i] += e.by[i];
             tot.touch_by[i] += e.touch_by[i];
         }
     }
     let km = tot.m / 1000.0;
+    for (k, e) in &by {
+        println!("kind {k}: {:.3} crash/km left once grazes only scrape (glance rule)", e.knock as f64 / (e.m / 1000.0).max(1e-6));
+    }
+    println!("all: {:.3} crash/km left once grazes only scrape (glance rule)", tot.knock as f64 / km);
     println!("all  {km:7.1} {:9.2} {:11.2} {:9.3} | {}", tot.touch as f64 / km, tot.dmg as f64 / km, tot.crash as f64 / km, tot.by[1..].iter().map(|&x| format!("{:.3}", x as f64 / km)).collect::<Vec<_>>().join(" / "));
     println!("alleys: {:.1} km of {:.1} km ({:.2}%) leave less than {PASS} m to drive through (walls, parked cars, furniture; seen 2.4 m back to 6 m ahead)", narrow as f64 * STEP as f64 / 1000.0, passed as f64 * STEP as f64 / 1000.0, narrow as f64 * 100.0 / passed.max(1) as f64);
     println!("touches by cause: {}", (1..7).map(|i| format!("{} {}", KINDS[i], tot.touch_by[i])).collect::<Vec<_>>().join(", "));
