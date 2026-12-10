@@ -1445,6 +1445,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
         const g = new THREE.BoxGeometry(1.0, 0.1, lenS).toNonIndexed();
         g.rotateX(-slope).rotateY(yaw).translate(cx, y + rise / 2, cz);
         B.dark.extra.push(g);
+        // The truss under the steps, clad in stainless: from the platform below one sees its
+        // soffit and sides, not the dark tread band.
+        const gt = new THREE.BoxGeometry(1.16, 0.8, lenS).toNonIndexed();
+        gt.rotateX(-slope).rotateY(yaw).translate(cx, y + rise / 2 - 0.46 / Math.cos(slope), cz);
+        B.steel.extra.push(gt);
         for (const side of [-0.55, 0.55]) {
           const [bx, bz] = at(u + side, 0);
           const gb = new THREE.BoxGeometry(0.04, 0.9, lenS).toNonIndexed();

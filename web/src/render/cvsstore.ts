@@ -101,7 +101,7 @@ function drawAtlas(): HTMLCanvasElement {
   // --- ramyeon cups and bowls: round lids, the brand band
   {
     const y = strip(S.CUPS, '#d9d6cf');
-    const kinds: [string, string, string][] = [['#c4161c', '#fff', '매운라면'], ['#e64312', '#111', '불탁볶음면'], ['#f2f0ea', '#c4161c', '사골곰탕면'], ['#1d1d1f', '#f5c400', '짜장큰컵'], ['#f4a51c', '#5a2a0a', '카레우동'], ['#2a6e3a', '#fff', '김치사발'], ['#e9e0c8', '#2d4f9a', '튀김우동'], ['#9b1b1f', '#ffd34a', '육개장']];
+    const kinds: [string, string, string][] = [['#c4161c', '#fff', '매운라면'], ['#e64312', '#111', '불탁볶음면'], ['#f2f0ea', '#c4161c', '사골곰탕면'], ['#1d1d1f', '#f5c400', '짜장큰컵'], ['#f4a51c', '#5a2a0a', '카레우동'], ['#2a6e3a', '#fff', '김치큰컵'], ['#e9e0c8', '#2d4f9a', '튀김우동'], ['#9b1b1f', '#ffd34a', '육개장']];
     let x = 4;
     while (x < AW - 90) {
       const [c, t, name] = pick(kinds), big = R() < 0.4, w = big ? 84 : 62, h = big ? 74 : 92;
@@ -149,7 +149,7 @@ function drawAtlas(): HTMLCanvasElement {
   // --- boxes: biscuits, chocolate, sweets
   {
     const y = strip(S.BOXES, '#dcd9d2');
-    const kinds: [string, string, string][] = [['#b3121a', '#fff', '초코파이'], ['#f2e3c4', '#7a3a12', '버터쿠키'], ['#3a2412', '#e8c37a', '다크초콜릿'], ['#f05a8c', '#fff', '딸기웨하스'], ['#e8b923', '#1d1d1f', '허니스틱'], ['#2a5ea8', '#fff', '민트캔디'], ['#5a8a2a', '#fff', '녹차롤'], ['#f7f4ec', '#2f6fb0', '우유비스킷']];
+    const kinds: [string, string, string][] = [['#b3121a', '#fff', '초코파이'], ['#f2e3c4', '#7a3a12', '버터쿠키'], ['#3a2412', '#e8c37a', '다크초콜릿'], ['#f05a8c', '#fff', '딸기웨하스'], ['#e8b923', '#1d1d1f', '꿀스틱칩'], ['#2a5ea8', '#fff', '민트캔디'], ['#5a8a2a', '#fff', '녹차롤'], ['#f7f4ec', '#2f6fb0', '우유비스킷']];
     let x = 4;
     while (x < AW - 80) {
       const [c, t, name] = pick(kinds), w = 44 + Math.floor(R() * 40), h = 48 + Math.floor(R() * 56);
