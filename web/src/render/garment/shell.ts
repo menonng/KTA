@@ -515,13 +515,14 @@ function hood(b: Body, c: Cloth): Piece {
       // Across: from the left side of the neck round the back to the right (angles 70..290 deg).
       const ang = (70 + (j / cols) * 220) * (Math.PI / 180);
       const bin = Math.round((ang / (Math.PI * 2)) * 24) % 24;
-      const rim = prof[bin] + s.thick + 0.02;
+      const rim = prof[bin] + s.thick + s.loose + 0.022;
       // The pouch narrows and drops down the back; it bulges out in its middle.
       const narrow = 1 - 0.45 * k;
       const x = b.neck.x + Math.sin(ang) * rim * narrow * (1 + 0.6 * k);
       const y = y0 + 0.01 - k * 0.24 + Math.abs(Math.cos(ang)) * 0;
       const zr = b.neck.z + Math.cos(ang) * rim;
-      const bz = backZ(y, x) - s.thick - 0.012 - 0.035 * Math.sin(Math.PI * Math.min(1, k * 1.15)) * Math.max(0, -Math.cos(ang));
+      // Outside the hoodie's own back (its shell stands thick + loose off the body), bulging out in the middle.
+      const bz = backZ(y, x) - s.thick - s.loose - 0.014 - 0.045 * Math.sin(Math.PI * Math.min(1, k * 1.15)) * Math.max(0, -Math.cos(ang));
       const z = k < 0.15 ? zr + (bz - zr) * (k / 0.15) * 0.5 : Math.min(bz, zr);
       const anchor = b.nearest(x, y, z + 0.03);
       row.push(G.add(vtmp.set(x, y, z), UP, j / cols, k, [[3, 0.75 - 0.25 * (1 - k)], [4, 0.25 * (1 - k)], [2, 0.25]], anchor));

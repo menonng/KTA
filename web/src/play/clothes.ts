@@ -111,7 +111,7 @@ export const CLOTHES: Record<string, Cloth> = Object.fromEntries(
     C({ id: 'pj_pants', slot: 'bottom', name: '잠옷 바지', note: '회청색 줄무늬 면 플란넬', price: 13000, col: '#8c9bb0', col2: '#e9e6de', fabric: 'flannel', shape: { waist: 0.15, leg: 0.97, thick: 0.009, loose: 0.025 } }),
     // ---- shoes
     C({ id: 'sneakers', slot: 'shoes', name: '흰 운동화', note: '흰 가죽 · 고무 밑창', price: 59000, col: '#efede8', col2: '#d8d2c4', fabric: 'leather', shape: { shoe: 'sneaker', thick: 0.008, loose: 0.004 } }),
-    C({ id: 'slides', slot: 'shoes', name: '슬리퍼와 흰 양말', note: '검정 슬리퍼 · 흰 목양말', price: 12000, col: '#22262c', col2: '#f2f1ec', fabric: 'rubber', shape: { shoe: 'slide', socks: 0.74, thick: 0.004, loose: 0.0 } }),
+    C({ id: 'slides', slot: 'shoes', name: '슬리퍼와 흰 양말', note: '검정 슬리퍼 · 흰 목양말', price: 12000, col: '#22262c', col2: '#f2f1ec', fabric: 'rubber', shape: { shoe: 'slide', socks: 0.8, thick: 0.003, loose: 0.0 } }),
     // ---- hats
     C({ id: 'cap', slot: 'hat', name: '야구모자', note: '검정 · 머리에 씀', price: 12000, col: '#202226', col2: '#e8e4da', fabric: 'cap', shape: { hat: 'cap', thick: 0.008, loose: 0 }, crowd: 'cap', tags: ['young', 'student', 'adult', 'm', 'f'] }),
     C({ id: 'cap_beige', slot: 'hat', name: '야구모자', note: '베이지 · 머리에 씀', price: 12000, col: '#cdb995', col2: '#5a4a32', fabric: 'cap', shape: { hat: 'cap', thick: 0.008, loose: 0 }, crowd: 'cap', tags: ['young', 'adult', 'old', 'm', 'f'] }),

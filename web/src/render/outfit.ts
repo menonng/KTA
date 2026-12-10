@@ -17,7 +17,10 @@ import { pieceGeometry, bodyCover, attach, at } from './garment/assemble';
 
 interface Built {
   cloth: Cloth;
+  /** Over the body the cloth is cut from (a finer LOD than the drawn one on the low tier). */
   fields: Fields;
+  /** Over the drawn body (his body's cover). */
+  cover: Fields;
   pieces: Piece[];
 }
 
@@ -25,6 +28,7 @@ export class Outfit {
   private layer: HumanLayer;
   private lod = -1;
   private body: Body | null = null;
+  private cut: Body | null = null;
   private built = new Map<string, Built>();
   private mats = new Map<string, THREE.MeshStandardMaterial>();
   private depth: THREE.MeshDepthMaterial;
@@ -54,8 +58,11 @@ export class Outfit {
       this.built.clear();
       this.lod = lod;
       this.body = bodyOf(this.layer.kind, lod);
+      // The coarsest body (low tier) has gaps where its own tank top hangs over the jeans: the
+      // cloth is cut from the next finer one (skinned the same way), the cover drawn on his.
+      this.cut = lod >= 2 ? bodyOf(this.layer.kind, lod - 1) : this.body;
     }
-    const body = this.body!;
+    const body = this.body!, cut = this.cut!;
     this.clear();
     const list: Built[] = [];
     for (const slot of SLOTS) {
@@ -64,12 +71,12 @@ export class Outfit {
       if (!c || c.base) continue;
       let b = this.built.get(c.id);
       if (!b) {
-        const fl = fields(body, c);
+        const fl = fields(cut, c);
         const pieces: Piece[] = [];
-        const sp = shellPiece(body, c, fl);
+        const sp = shellPiece(cut, c, fl);
         if (sp) pieces.push(sp);
-        pieces.push(...partPieces(body, c));
-        b = { cloth: c, fields: fl, pieces };
+        pieces.push(...partPieces(cut, c));
+        b = { cloth: c, fields: fl, cover: cut === body ? fl : fields(body, c), pieces };
         this.built.set(c.id, b);
       }
       list.push(b);
@@ -95,9 +102,9 @@ export class Outfit {
     });
     // His body: hidden under anything worn (slot 1), bare skin under shorts where nothing covers it.
     const hide = new Float32Array(body.nw).fill(-1);
-    for (const b of list) for (let v = 0; v < body.nw; v++) hide[v] = Math.max(hide[v], b.fields.hide[v]);
+    for (const b of list) for (let v = 0; v < body.nw; v++) hide[v] = Math.max(hide[v], b.cover.hide[v]);
     let bare: Float32Array | null = null;
-    for (const b of list) if (b.fields.bare) bare = b.fields.bare;
+    for (const b of list) if (b.cover.bare) bare = b.cover.bare;
     const cov = bodyCover(body, [null, hide], bare);
     geo.setAttribute('aCov', cov.c1);
     geo.setAttribute('aBare', cov.bare);
@@ -110,7 +117,7 @@ export class Outfit {
     let m = this.mats.get(c.id);
     if (!m) {
       const size = Q.minLod >= 2 ? 256 : Q.minLod >= 1 ? 512 : 1024;
-      const tex = clothTextures(c, metrics(body, c), size);
+      const tex = clothTextures(c, metrics(this.cut ?? body, c), size);
       const [rough, bump] = CLOTH_LOOK[c.fabric] ?? [0.9, 1];
       m = clothMaterial(this.layer.kind, tex.map, tex.bump, rough, 1, bump);
       this.mats.set(c.id, m);
