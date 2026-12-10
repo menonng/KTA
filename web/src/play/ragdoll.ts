@@ -890,7 +890,34 @@ export class Ragdoll implements RagView {
       out[o + 10] = e[10];
       out[o + 11] = mz - (e[2] * rx + e[6] * ry + e[10] * rz);
     }
+    // A degenerate frame (parts on top of each other) must not reach the GPU: keep the last good pose.
+    const good = (this.goodBones ??= new Float32Array(out.length));
+    for (let i = 0; i < out.length; i++) {
+      if (!Number.isFinite(out[i])) {
+        if (this.ver > 0) out.set(good);
+        return;
+      }
+    }
+    good.set(out);
     this.ver++;
+  }
+  private goodBones: Float32Array | null = null;
+
+  private backup = new Float32Array(NP * 3);
+  /** Keep the points as they are (restored if a step goes wrong). */
+  save() {
+    this.backup.set(this.x);
+  }
+  /** After the steps: any point not a number puts the body back as saved, at rest. Returns false then. */
+  sane(): boolean {
+    for (let i = 0; i < NP * 3; i++) {
+      if (!Number.isFinite(this.x[i]) || !Number.isFinite(this.p[i])) {
+        this.x.set(this.backup);
+        this.p.set(this.backup);
+        return false;
+      }
+    }
+    return true;
   }
 
   /** Largest link error (m), for tests. */
@@ -937,6 +964,8 @@ export class Ragdolls {
   private extra = 0;
   /** Physics paused (debug; still made, drawn and kicked). */
   paused = false;
+  /** Steps that went wrong (a point not a number) and were undone. */
+  nans = 0;
   readonly h = 1 / RAG.hz;
 
   constructor(private d: RagDeps) {}
@@ -1050,7 +1079,9 @@ export class Ragdolls {
     this.extra = 0;
     for (const r of awake) {
       let thud = 0;
+      r.save();
       for (let s = 0; s < steps && r.awake; s++) thud = Math.max(thud, r.step(this.d.game, cars, this.carV));
+      if (!r.sane()) this.nans++;
       r.thudT -= dt;
       if (thud > 3 && r.thudT <= 0) {
         r.thudT = 0.3;
@@ -1100,6 +1131,6 @@ export class Ragdolls {
       else if (r.awake) awake++;
       else still++;
     }
-    return { bodies: this.list.length, awake, asleep: still, rising, ms: +this.ms.toFixed(3), msMean: +this.msMean.toFixed(3), maxActive: RAG.maxActive };
+    return { bodies: this.list.length, awake, asleep: still, rising, ms: +this.ms.toFixed(3), msMean: +this.msMean.toFixed(3), maxActive: RAG.maxActive, nans: this.nans };
   }
 }
