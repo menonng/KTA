@@ -63,6 +63,34 @@ export function bankFloor(d: number, low = Q.id === 'low'): number {
   return d < BANK_EDGE + 6 ? toe + (BED - toe) * ((d - BANK_EDGE) / 6) : BED;
 }
 
+/**
+ * Boat landings (선착장) on the map, where OpenStreetMap has them (amenity=ferry_terminal /
+ * man_made=pier, fetched 2026-12-10): a floating pontoon at the foot of the bank's steps, the
+ * guard rail open above it (a car can be driven down there and into the water).
+ */
+const DOCK_SITES: Record<string, [string, number, number][]> = {
+  seoul: [
+    ['여의도', 791, 3135],
+    ['망원', -2719, 297],
+    ['잠두봉', -1512, 1345],
+    ['이촌', 3266, 4163],
+  ],
+};
+/** A pontoon: centre, unit tangent along the bank, unit normal into the river, half sizes. */
+export interface Dock {
+  name: string;
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+  nx: number;
+  nz: number;
+  hl: number;
+  hw: number;
+}
+/** Pontoon deck height. */
+export const DOCK_TOP = Y_WATER + 0.35;
+
 /** A pier footing in the water, as an oriented box (centre, unit across-deck axis, half sizes). */
 export interface PierBox {
   x: number;
@@ -493,6 +521,8 @@ export class HanRiver {
   decks: Deck[] = [];
   /** Pier footings in the water (swimmers and boats go round them). */
   readonly piers: PierBox[] = [];
+  /** Boat landings (DOCK_SITES), placed on the bank by build(). */
+  readonly docks: Dock[] = [];
   /** The low islands' outlines with their bounds (islandFloor). */
   private isles: { ring: P[]; x0: number; z0: number; x1: number; z1: number }[] = [];
   stats: HanStats = { ms: 0, banks: 0, bankVerts: 0, decks: 0, piers: 0, obstacles: 0, streaks: 0, islands: 0, trees: 0, floating: 0, bridges: {} };
@@ -501,7 +531,7 @@ export class HanRiver {
   private roadSegs: number[] = [];
   private roadGrid = new Map<number, number[]>();
 
-  private constructor(readonly field: RiverField, readonly doc: BankDoc, readonly tex: THREE.Texture) {
+  private constructor(readonly field: RiverField, readonly doc: BankDoc, readonly tex: THREE.Texture, readonly region = '') {
     this.group.name = 'hanriver';
   }
 
@@ -526,7 +556,7 @@ export class HanRiver {
       tex.colorSpace = THREE.NoColorSpace;
       tex.needsUpdate = true;
       const field = new RiverField(px, bmp.width, bmp.height, doc.box[0], doc.box[1], doc.cell);
-      return new HanRiver(field, doc, tex);
+      return new HanRiver(field, doc, tex, region);
     } catch {
       return null;
     }
@@ -561,6 +591,54 @@ export class HanRiver {
       const d = distRing(s.ring, x, z);
       if (pip(s.ring, x, z)) return Y_WATER + Math.min(2.2, 0.15 + d * 0.12);
       if (d < 17) return Y_WATER - 0.4 - Math.min(2.5, d * 0.15);
+    }
+    return null;
+  }
+
+  /** Each landing on the bank: from its mapped point along the field to just off the steps. */
+  private placeDocks() {
+    const want = BANK_EDGE + 2.6;
+    for (const [name, x0, z0] of DOCK_SITES[this.region] ?? []) {
+      let x = x0, z = z0, ok = false;
+      for (let i = 0; i < 400; i++) {
+        const s = this.sdf(x, z);
+        if (s <= -32) break;
+        const gx = this.sdf(x + 1, z) - this.sdf(x - 1, z), gz = this.sdf(x, z + 1) - this.sdf(x, z - 1), l = Math.hypot(gx, gz);
+        if (l < 1e-3) {
+          // mid-river (the field is flat there): head for the nearest bank
+          const [lx, lz] = this.landNear(x, z);
+          const d = Math.hypot(lx - x, lz - z) || 1;
+          x += ((lx - x) / d) * 2;
+          z += ((lz - z) / d) * 2;
+          continue;
+        }
+        if (Math.abs(s - want) < 0.3) {
+          ok = !this.onDeck(x, z, 12);
+          const nx = gx / l, nz = gz / l;
+          if (ok) this.docks.push({ name, x, z, tx: -nz, tz: nx, nx, nz, hl: 7, hw: 2.2 });
+          break;
+        }
+        const k = Math.max(-1.5, Math.min(1.5, (s - want) * 0.5));
+        x -= (gx / l) * k;
+        z -= (gz / l) * k;
+      }
+    }
+  }
+
+  /** Is (x, z) where the bank's rail is left open above a landing? */
+  dockGap(x: number, z: number) {
+    for (const d of this.docks) {
+      const dx = x - d.x, dz = z - d.z;
+      if (Math.abs(dx * d.tx + dz * d.tz) < 5 && Math.abs(dx * d.nx + dz * d.nz) < 40) return true;
+    }
+    return false;
+  }
+
+  /** The landing whose pontoon (x, z) is on, grown by r, or null. */
+  dockAt(x: number, z: number, r = 0): Dock | null {
+    for (const d of this.docks) {
+      const dx = x - d.x, dz = z - d.z;
+      if (Math.abs(dx * d.tx + dz * d.tz) < d.hl + r && Math.abs(dx * d.nx + dz * d.nz) < d.hw + r) return d;
     }
     return null;
   }
@@ -656,6 +734,7 @@ export class HanRiver {
   async build(scene: THREE.Scene, roads: Float32Array, rails: Float32Array, buildings: Float32Array, lamps: Float32Array, night: { value: number }) {
     const t0 = performance.now();
     this.findDecks(roads, rails);
+    this.placeDocks();
     await idle();
     this.buildBanks();
     await idle();
@@ -873,7 +952,7 @@ export class HanRiver {
         for (let i = i0; i <= i1; i++) {
           const [cx, cz] = L.c[i], [nx, nz] = L.n[i];
           const x = cx + nx * RAIL_D, z = cz + nz * RAIL_D;
-          if (this.onDeck(x, z, 0.4)) {
+          if (this.onDeck(x, z, 0.4) || this.dockGap(x, z)) {
             flushRun();
             continue;
           }

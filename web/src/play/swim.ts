@@ -22,7 +22,7 @@
 // saw them.
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
-import { BANK_EDGE, Y_WATER, bankFloor, type HanRiver } from '../render/hanriver';
+import { BANK_EDGE, DOCK_TOP, Y_WATER, bankFloor, type HanRiver } from '../render/hanriver';
 import { BIT } from '../platform/input';
 import { addSwimClips } from '../render/swimclips';
 import { WaterFx } from '../render/splash';
@@ -33,8 +33,9 @@ import type { People } from '../render/humans';
 import type { Audio } from '../audio/audio';
 import type { Hud } from '../hud/hud';
 import type { WeaponId } from './arsenal';
+import { Boats } from '../sim/boats';
 
-type Mode = 'off' | 'bank' | 'air' | 'swim' | 'dive' | 'climb';
+type Mode = 'off' | 'bank' | 'air' | 'swim' | 'dive' | 'climb' | 'boat';
 
 /** Feet while swimming at the surface (the head and shoulders out). */
 const FLOAT = Y_WATER - 1.1;
@@ -88,6 +89,8 @@ export class River {
   sink: Sink | null = null;
   readonly fx: WaterFx;
   readonly snd: WaterAudio;
+  /** the boats at the landings (sim/boats.ts) */
+  readonly boats: Boats;
   /** Extra control from outside (boats board / leave the water through these). */
   suspended = false;
   private strokeU = 0;
@@ -108,6 +111,7 @@ export class River {
   constructor(private d: Deps) {
     this.fx = new WaterFx(d.scene);
     this.snd = new WaterAudio(d.audio);
+    this.boats = new Boats(d.han, d.scene, this.fx, this.snd);
     // Breath and stamina: two thin bars above the minimap's corner, only while they matter.
     this.gauge = document.createElement('div');
     Object.assign(this.gauge.style, { position: 'fixed', left: '50%', bottom: '92px', transform: 'translateX(-50%)', width: '180px', display: 'none', zIndex: '20', pointerEvents: 'none', font: '11px sans-serif', color: '#e8eef0', textShadow: '0 1px 2px #000' });
@@ -130,7 +134,7 @@ export class River {
     document.body.appendChild(this.gauge);
     // Under water: a murky green-brown veil, darker towards the edges (no new shader).
     this.veil = document.createElement('div');
-    Object.assign(this.veil.style, { position: 'fixed', inset: '0', pointerEvents: 'none', display: 'none', zIndex: '5', background: 'radial-gradient(ellipse at 50% 30%, rgba(52,86,70,0.55) 0%, rgba(22,44,38,0.82) 60%, rgba(8,20,18,0.95) 100%)', backdropFilter: 'blur(2px)' });
+    Object.assign(this.veil.style, { position: 'fixed', inset: '0', pointerEvents: 'none', display: 'none', zIndex: '4', background: 'radial-gradient(ellipse at 50% 30%, rgba(52,86,70,0.55) 0%, rgba(22,44,38,0.82) 60%, rgba(8,20,18,0.95) 100%)', backdropFilter: 'blur(2px)' });
     document.body.appendChild(this.veil);
     // The surface seen from below: a dim, rippled ceiling that follows the camera.
     const c = document.createElement('canvas');
@@ -169,7 +173,8 @@ export class River {
   private floorAt(x: number, z: number) {
     const b = bankFloor(this.d.han.sdf(x, z));
     const i = this.d.han.islandFloor(x, z);
-    return i === null ? b : Math.max(b, i);
+    const f = i === null ? b : Math.max(b, i);
+    return this.d.han.dockAt(x, z) ? Math.max(f, DOCK_TOP) : f;
   }
 
   /** Is the rail between the land and (x, z)? (inside its line, not where a deck crosses) */
@@ -254,6 +259,22 @@ export class River {
       return true;
     }
     if (this.mode === 'off') return false;
+    if (code === 'KeyF') {
+      if (this.mode === 'boat') {
+        this.leaveBoat(pv);
+        return true;
+      }
+      const b = (this.mode === 'bank' || this.mode === 'swim') && this.boats.near(this.x, this.z);
+      if (b) {
+        this.boats.board(b);
+        this.mode = 'boat';
+        this.vx = this.vz = this.vy = 0;
+        this.d.hud.toast(`${b.name} · W/S 가속·후진 · A/D 방향 · F 내리기`, 2600);
+        this.note(`board ${b.i}`);
+        return true;
+      }
+    }
+    if (this.mode === 'boat') return code === 'Space' || code === 'ControlLeft' || code === 'KeyC' || code === 'Tab';
     if (code === 'Space') {
       if (this.mode === 'bank') {
         if (!this.tryClimbOver()) {
@@ -276,6 +297,7 @@ export class River {
   /** Swimmers keep their hands for swimming: a handgun at the surface at most. */
   blocksWeapon(w: WeaponId) {
     if (this.mode === 'off' || this.mode === 'bank' || this.suspended) return false;
+    if (this.mode === 'boat') return !(w === 'pistol' || w === 'revolver' || w === 'smg');
     if (this.mode === 'swim' && (w === 'pistol' || w === 'revolver')) return false;
     return true;
   }
@@ -332,16 +354,36 @@ export class River {
     if (this.suspended) return;
     this.carStep(dt, pv);
     if (this.mode === 'off') {
+      this.boats.update(dt, 0, pv[0], pv[2]);
       if (play.driving || play.state !== 'play' || rideBusy || game.underground()) return;
       if (pv[1] < -1) return;
       if (han.sdf(pv[0], pv[2]) <= 0.8 || han.onDeck(pv[0], pv[2], 0.15)) return;
       this.enter(pv, Math.max(0, this.d.moves.lift), this.d.moves.act === 'air' ? this.d.moves.vy : 0);
     }
-    // Moved by something else (a teleport, a respawn, a car or a boat taken): let go.
+    // Moved by something else (a teleport, a respawn, a car taken): let go.
     if (play.driving || play.state !== 'play' || Math.hypot(pv[0] - this.x, pv[2] - this.z) > 2.5) {
+      if (this.mode === 'boat') this.boats.leave();
+      this.d.people.heroSeat = null;
       this.exit(null);
+      this.boats.update(dt, 0, pv[0], pv[2]);
       return;
     }
+    if (this.mode === 'boat') {
+      const knock = this.boats.update(dt, bits, this.x, this.z);
+      if (knock > 7) this.hurt((knock - 7) * 3);
+      const b = this.boats.aboard!;
+      const s = this.boats.seat(b);
+      this.x = s.x;
+      this.z = s.z;
+      this.y = s.y;
+      this.yaw = s.yaw;
+      game.place_player(s.x, s.z, s.yaw, 0);
+      pv[1] = s.y;
+      this.d.people.heroSeat = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, sit: b.kind === 'duck', lean: -b.roll, pitch: b.pitch };
+      this.showGauge();
+      return;
+    }
+    this.boats.update(dt, 0, pv[0], pv[2]);
     let mx = 0, mz = 0;
     if (bits & BIT.FWD) (mx += fx), (mz += fz);
     if (bits & BIT.BACK) (mx -= fx), (mz -= fz);
@@ -552,6 +594,7 @@ export class River {
       // the rail stops anyone going back towards the land (never someone already past it)
       if (this.y < 1.3 && this.railAt(x, z) && this.d.han.sdf(x, z) < s0) return false;
       if (this.d.han.pierAt(x, z, BODY_R) && this.y < Y_WATER + 1.5) return false;
+      if (this.y < Y_WATER + 0.3 && this.boats.hullAt(x, z, BODY_R)) return false;
       const f = this.floorAt(x, z);
       // a face too high to step up (the bank's last step from the water, the slope's toe); a
       // swimmer floats over anything that stays under the surface
@@ -681,6 +724,49 @@ export class River {
 
   // ------------------------------------------------------------------------------------------
 
+  /** Debug: straight to the helm of boat i. */
+  boardAt(i: number, pv: Float32Array) {
+    const b = this.boats.list[i];
+    if (!b) return false;
+    if (this.mode === 'boat') this.boats.leave();
+    this.dunk(b.x, b.z, pv);
+    this.boats.board(b);
+    this.mode = 'boat';
+    return true;
+  }
+
+  /** F at the helm: onto a pontoon or a step within reach, else over the side into the water. */
+  private leaveBoat(pv: Float32Array) {
+    const b = this.boats.leave()!;
+    this.d.people.heroSeat = null;
+    const hb = b.mesh.userData.beam / 2;
+    const ca = Math.cos(b.yaw), sa = Math.sin(b.yaw);
+    let to: [number, number, number] | null = null;
+    for (const [lx, lz] of [[hb + 0.7, 0], [-hb - 0.7, 0], [hb + 1.2, 0.8], [-hb - 1.2, 0.8], [0, b.mesh.userData.len / 2 + 0.8]]) {
+      const x = b.x + lx * ca + lz * sa, z = b.z - lx * sa + lz * ca;
+      const f = this.floorAt(x, z);
+      if (f > Y_WATER - 0.3 && f < Y_WATER + 1.8 && !this.boats.hullAt(x, z, 0.2)) {
+        to = [x, z, f];
+        break;
+      }
+    }
+    if (to) {
+      this.x = to[0];
+      this.z = to[1];
+      this.y = to[2];
+      this.mode = 'bank';
+      this.d.game.place_player(this.x, this.z, this.yaw, 0);
+      pv[1] = this.y;
+      this.d.moves.events.push('land');
+    } else {
+      const x = b.x + (hb + 0.8) * ca, z = b.z - (hb + 0.8) * sa;
+      this.dunk(x, z, pv);
+      this.fx.splash(x, Y_WATER + 0.05, z, 0.35);
+      this.snd.splash(0.3);
+    }
+    this.note(`left boat ${b.i} -> ${this.mode}`);
+  }
+
   /** The hero's pose for this frame (after main has set its own heroAction). */
   pose() {
     const { people, moves } = this.d;
@@ -715,7 +801,7 @@ export class River {
   }
 
   /** The view under the water: veil, the surface overhead, thicker air (after main's own settings). */
-  atmo(post: { density: number; glow: THREE.Color }, camera: THREE.Camera) {
+  atmo(post: { density: number; glow: THREE.Color; fogScale: number }, camera: THREE.Camera) {
     const cy = camera.position.y;
     const u = this.mode !== 'off' && !this.suspended && cy < Y_WATER - 0.05 ? 1 : 0;
     this.under = u;
@@ -723,7 +809,9 @@ export class River {
     this.ceiling.visible = !!u;
     if (u) {
       this.ceiling.position.set(camera.position.x, Y_WATER - 0.02, camera.position.z);
-      post.density = Math.max(post.density, 0.05);
+      // thick, dark olive-green water (the sky's colour is taken out of the haze)
+      post.density = 0.09;
+      post.fogScale = 0.03;
       post.glow.setRGB(0.012, 0.03, 0.024);
     }
   }

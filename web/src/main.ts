@@ -868,7 +868,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       // Past the rail and in the water: swimming, diving, a car going in (play/swim.ts).
       const { River } = await import('./play/swim');
       river = new River({ game, han: h, play, moves, people, audio, hud, scene });
-      Object.assign((window as unknown as { __kta: object }).__kta, { swim: { state: () => river!.state(), dunk: (x: number, z: number) => river!.dunk(x, z, pv), river } });
+      Object.assign((window as unknown as { __kta: object }).__kta, { swim: { state: () => river!.state(), dunk: (x: number, z: number) => river!.dunk(x, z, pv), river }, boat: { list: () => river!.boats.info(), board: (i: number) => river!.boardAt(i, pv), docks: () => h.docks } });
     });
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const precompile = async () => {
