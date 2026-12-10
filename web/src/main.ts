@@ -1006,9 +1006,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       toggleMenu(true);
       return;
     }
+    // Jumping and rolling stay available with the phone in hand (the phone takes no Space or Ctrl;
+    // walking was never blocked by it, so a dead jump key read as a bug).
+    const afoot = !play.driving && play.state === 'play' && !wmap.open;
     if ((code === 'Space' || code === 'ControlLeft') && onFoot) shopping.use.cancel('');
-    if (code === 'Space' && onFoot && play.stunT <= 0) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
-    if (code === 'ControlLeft' && onFoot) moves.roll(pv[4], pv[3]);
+    if (code === 'Space' && afoot && play.stunT <= 0) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
+    if (code === 'ControlLeft' && afoot) moves.roll(pv[4], pv[3]);
     // ↑ takes the phone out; Esc / Backspace / ↓ go back and put it away.
     if (code === 'ArrowUp' && !phone.open && !wmap.open) return phone.toggle();
     if ((code === 'Escape' || code === 'Backspace' || code === 'ArrowDown') && phone.open && !wmap.open) return phone.back();
