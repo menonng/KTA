@@ -873,40 +873,54 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     });
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const precompile = async () => {
-    // Everything visible only inside this synchronous block (no frame can be drawn in between);
-    // compileAsync starts the programs here and only waits for the driver afterwards.
-    const hidden: THREE.Object3D[] = [];
-    scene.traverse((o) => {
-      if (!o.visible) {
-        hidden.push(o);
-        o.visible = true;
-      }
-    });
-    // Street furniture and trees not in range yet: stand-ins for this pass only (render/models.ts).
-    const standIns = models.standIns();
-    for (const m of standIns) scene.add(m);
+    // Everything visible only inside a synchronous block (no frame can be drawn in between).
+    const reveal = () => {
+      const hidden: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if (!o.visible) {
+          hidden.push(o);
+          o.visible = true;
+        }
+      });
+      // Street furniture and trees not in range yet: stand-ins for this pass only (render/models.ts).
+      const standIns = models.standIns();
+      for (const m of standIns) scene.add(m);
+      return () => {
+        for (const o of hidden) o.visible = false;
+        for (const m of standIns) {
+          scene.remove(m);
+          m.dispose();
+        }
+      };
+    };
+    // Two lights come and go, and each changes every lit program: the night fill light and the
+    // police helicopter's searchlight (a shadowed spot). All four combinations are compiled, so
+    // neither dusk, dawn nor the helicopter's arrival compiles anything. compileAsync starts the
+    // programs here and only waits for the driver afterwards.
     const fillWas = fill.visible;
+    const heliWas = play.gear.heli.visible;
+    let restore = reveal();
     const jobs: Promise<unknown>[] = [];
-    for (const on of [true, false]) {
-      fill.visible = on;
-      jobs.push(post.compileAsync(scene, camera));
+    for (const heli of [true, false]) {
+      play.gear.heli.visible = heli;
+      for (const on of [true, false]) {
+        fill.visible = on;
+        jobs.push(post.compileAsync(scene, camera));
+      }
     }
-    // One draw into a tiny off-screen target also builds the shadow-map depth programs,
-    // which compile() does not cover.
-    renderer.setRenderTarget(warmRT);
-    for (const on of [true, false]) {
-      fill.visible = on;
-      renderer.shadowMap.needsUpdate = true;
-      renderer.render(scene, camera);
-    }
-    renderer.setRenderTarget(null);
+    play.gear.heli.visible = heliWas;
     fill.visible = fillWas;
-    for (const o of hidden) o.visible = false;
-    for (const m of standIns) {
-      scene.remove(m);
-      m.dispose();
-    }
+    restore();
     await Promise.all(jobs);
+    // One draw into a tiny off-screen target also builds the shadow-map depth programs, which
+    // compile() does not cover (they do not depend on the lights). After the wait above, so this
+    // draw does not have to block on the colour programs.
+    restore = reveal();
+    renderer.setRenderTarget(warmRT);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    restore();
   };
 
   let hours = Number(params.get('time') ?? resume?.hours ?? 18.6);
