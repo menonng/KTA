@@ -15,12 +15,21 @@ import * as THREE from 'three';
 /** Floor heights: the low front section and the raised rear one (m above the road). */
 export const BUS_FLOOR = 0.36, BUS_FLOOR_REAR = 0.62;
 /** Where the floor steps up (z), just behind the middle door. */
-const STEP_Z = -2.5;
+export const STEP_Z = -2.5;
 /** Inner face of the side walls (|x|), the window band, the ceiling. */
-const WX = 1.19, WIN0 = 1.42, WIN1 = 2.72, CEIL = 2.9;
+export const WX = 1.19, WIN0 = 1.42, WIN1 = 2.72, CEIL = 2.9;
 /** Doors on the -x side: (z0, z1) of the front and middle door openings. */
-const DOORS: [number, number][] = [[3.42, 4.6], [-2.38, -1.2]];
-const FRONT = 4.95, REAR = -5.3;
+export const DOORS: [number, number][] = [[3.42, 4.6], [-2.38, -1.2]];
+export const FRONT = 4.95, REAR = -5.3;
+/** Card readers (middle of the screen face, model frame) and the way the face looks (unit
+ * normal): the boarding ones by the front door (on the fare box, on the door's rear post) and the
+ * alighting ones on the middle door's two posts. */
+export const BUS_READERS: { x: number; y: number; z: number; nx: number; ny: number; nz: number; w: number; h: number; door: 0 | 1 }[] = [
+  { x: 0.2, y: 1.301, z: 4.1, nx: 0, ny: 1, nz: 0, w: 0.2, h: 0.16, door: 0 },
+  { x: -0.3, y: 1.25, z: 3.451, nx: 0, ny: 0, nz: 1, w: 0.14, h: 0.2, door: 0 },
+  { x: -0.9, y: 1.3, z: -1.231, nx: 0, ny: 0, nz: -1, w: 0.14, h: 0.2, door: 1 },
+  { x: -0.9, y: 1.3, z: -2.369, nx: 0, ny: 0, nz: 1, w: 0.14, h: 0.2, door: 1 },
+];
 
 /** A passenger seat: middle (x, z), the hip height of someone sitting on it. */
 export interface BusSeat { x: number; z: number; hip: number }
@@ -436,8 +445,9 @@ function interiorGeometry(near: boolean): THREE.BufferGeometry {
     // fare box and card readers: by the front door (boarding) and the middle door (alighting)
     G.box(0.2, 0.9, 4.1, 0.24, 0.6, 0.24, 'frame');
     G.box(0.2, 1.25, 4.1, 0.2, 0.1, 0.16, 'reader', 'Y');
-    G.box(-0.3, 1.25, 3.3, 0.14, 0.2, 0.06, 'reader', 'Z');
-    for (const z of [-1.0, -2.55]) G.box(-0.9, 1.3, z, 0.14, 0.2, 0.06, 'reader', z > -2 ? 'z' : 'Z');
+    // each on the door side of its post, the screen facing the door way
+    G.box(-0.3, 1.25, 3.42, 0.14, 0.2, 0.06, 'reader', 'Z');
+    for (const z of [-1.2, -2.4]) G.box(-0.9, 1.3, z, 0.14, 0.2, 0.06, 'reader', z > -2 ? 'z' : 'Z');
     // stanchions: yellow at the doors and the step, stainless by the aisle seats; rails and straps
     for (const [x, z] of [[-0.3, 3.38], [-0.3, 4.62], [-0.9, -1.15], [-0.9, -2.45], [0.32, -2.45], [-0.32, -2.45]] as [number, number][]) G.pole(x, z, floorAt(z), CEIL, 0.02, 'yellow');
     for (const s of BUS_SEATS) if (Math.abs(s.x) < 0.5 && s.x !== 0 && Math.round(s.z * 100) % 2 === 1) G.pole(s.x - Math.sign(s.x) * 0.2, s.z + 0.25, floorAt(s.z), CEIL, 0.017, 'steel');

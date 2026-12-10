@@ -123,6 +123,8 @@ export class Play {
   money = 52000;
   /** Slow motion during the death / arrest screens. */
   timeScale = 1;
+  /** The player is walking about inside a moving city bus (sim/busride.ts): cars don't hit him. */
+  onBus = false;
   /** One-shot happenings for sound and voice (the audio layer drains it each frame). */
   events: { k: string; v?: number }[] = [];
   /** Driver input this frame (engine and tyre sounds). */
@@ -1119,6 +1121,18 @@ export class Play {
     this.board(c, moving, px, pz);
   }
 
+  /**
+   * F by the cab of the bus the player rides inside (sim/busride.ts): taken from its driver as from
+   * the street (the driver is pulled out at the front door and runs off; a crime like any carjack).
+   */
+  jackFrom(c: CarInst, px: number, pz: number) {
+    if (this.state !== 'play' || this.anim || this.car || !this.d.traffic.cars.includes(c as never)) return;
+    this.d.traffic.take(c as never);
+    this.events.push({ k: 'jack' });
+    this.crime(1, '차량 강탈');
+    this.board(c, true, px, pz);
+  }
+
   private board(c: CarInst, moving: boolean, px: number, pz: number) {
     const k = c as Car;
     this.car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, player: true, v: moving ? k.v * 0.5 : 0, steer: 0, stuck: 0, back: 0, roll: c.roll ?? 0, y: c.y, pitch: c.pitch, under: c.under, dmg: c.dmg, eng: k.eng, fireT: k.fireT, blame: k.blame };
@@ -1796,9 +1810,9 @@ export class Play {
       people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5 + (c.y ?? 0), z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a, pitch: c.pitch ?? 0 };
       if (this.anim) this.animStep(dt, c);
     } else {
-      // ---- on foot: cars hitting the player
+      // ---- on foot: cars hitting the player (not while he stands inside a city bus: sim/busride.ts)
       for (const o of this.d.traffic.cars as unknown as Car[]) {
-        if (Math.abs(o.v) < 4) continue;
+        if (Math.abs(o.v) < 4 || this.onBus) continue;
         const [hw, hl] = CAR_HALF[o.t];
         const [lx, lz] = local(o, pv[0], pv[2]);
         if (Math.abs(lx) < hw + 0.35 && Math.abs(lz) < hl + 0.35 && this.clock - (o.hitT ?? -9) > 1.5 && Math.abs(pv[1] - this.d.game.ground_y(o.x, o.z)) < 2) {

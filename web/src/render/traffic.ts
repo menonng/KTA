@@ -57,6 +57,9 @@ export interface Lane {
   besideBusway?: boolean;
   /** Median stops along a busway: distances along the lane where buses dwell. */
   halts?: number[];
+  /** Kerb stops along a general lane: distance along it (the bus's middle when it stands with its
+   * front door at the pole) and the pole. Served only on request (Traffic.wantsKerb). */
+  kerbHalts?: { s: number; x: number; z: number }[];
   /** Signal-controlled stop line on this lane: distance along it, site, group. */
   stop?: { s: number; site: number; group: number };
 }
@@ -83,7 +86,14 @@ interface Mover {
   served?: number;
   /** Buses: index into BUS_ROUTES. */
   route?: number;
+  /** Buses: the kerb stop being served is one the bus stops at only on request (sim/busride.ts). */
+  kerb?: boolean;
+  /** Buses: held at the end of a lane with nowhere to go while the player rides (종점). */
+  terminus?: boolean;
 }
+
+/** A moving car of the traffic simulation (buses carry their stop state). */
+export type TrafficCar = Mover;
 
 export interface CarInst {
   t: number;
@@ -117,6 +127,11 @@ export interface CarInst {
   glassWeb?: number;
   /** No one inside any more (burnt out, abandoned): no occupants drawn. */
   empty?: boolean;
+  /** Drawn by someone else (the bus the player walks into: render/busshell.ts): CarLayer draws
+   * only its ground shadow and headlamp pool. */
+  shell?: boolean;
+  /** Buses: standing riders moved aside (x, z per BUS_STAND entry, model metres). */
+  standOff?: Float32Array;
 }
 
 /** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
@@ -158,6 +173,21 @@ export function sizeOf(c: CarInst): number {
   return c.t === T.bus && c.route !== undefined && BUS_ROUTES[c.route].kind === 'village' ? 0.84 : 1;
 }
 
+const hh = (a: number, k: number) => {
+  const x = Math.sin(a * 12.9898 + k * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/** Is seat k of the city bus with this seed taken by a seated rider? (window seats fill first) */
+export function busSeated(seed: number, k: number): boolean {
+  return hh(seed, k) < (Math.abs(BUS_SEATS[k].x) > 0.6 ? 0.5 : 0.22);
+}
+
+/** Does someone stand at BUS_STAND entry k in the city bus with this seed? */
+export function busStanding(seed: number, k: number): boolean {
+  return hh(seed, 80 + k) < 0.3;
+}
+
 export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Array): number {
   let n = 0;
   const cap = out.length / 6;
@@ -171,10 +201,6 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose], n * 6);
     n++;
   };
-  const hh = (a: number, k: number) => {
-    const x = Math.sin(a * 12.9898 + k * 78.233) * 43758.5453;
-    return x - Math.floor(x);
-  };
   for (const c of cars) {
     if (Math.abs(c.x - cx) > RIDER_RANGE || Math.abs(c.z - cz) > RIDER_RANGE) continue;
     if (Math.hypot(c.x - cx, c.z - cz) > RIDER_RANGE) continue;
@@ -186,10 +212,11 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
       // City bus: window seats (low floor up front, raised rear section) and a few standing.
       // On the seats of the bus interior (render/businterior.ts), window seats first.
       BUS_SEATS.forEach((q, k) => {
-        if (hh(seed, k) < (Math.abs(q.x) > 0.6 ? 0.5 : 0.22)) put(c, q.x, q.hip, q.z, hh(seed, 40 + k), RIDER_SIT);
+        if (busSeated(seed, k)) put(c, q.x, q.hip, q.z, hh(seed, 40 + k), RIDER_SIT);
       });
+      const off = c.standOff;
       BUS_STAND.forEach(([x, z], k) => {
-        if (hh(seed, 80 + k) < 0.3) put(c, x, BUS_FLOOR, z, hh(seed, 100 + k), RIDER_STAND);
+        if (busStanding(seed, k)) put(c, x + (off ? off[k * 2] : 0), BUS_FLOOR, z + (off ? off[k * 2 + 1] : 0), hh(seed, 100 + k), RIDER_STAND);
       });
       continue;
     }
@@ -437,6 +464,12 @@ export class Traffic {
   playerBox: [number, number] = [0.4, 0.4];
   /** Other vehicles outside the traffic (police, the player's parked cars): cars stop for them. */
   obstacles: { x: number; z: number; hw: number; hl: number }[] = [];
+  /** The bus the player rides inside (sim/busride.ts): it does not stop for the player, and is
+   * never taken away (held at a dead end instead of being moved elsewhere). */
+  rider: Mover | null = null;
+  /** Does this bus stop at this kerb stop? (someone rides it, or waits at the pole). Kerb buses
+   * pass kerb stops otherwise, as before. */
+  wantsKerb: (c: Mover, x: number, z: number) => boolean = () => false;
 
   /** Take a car out of the traffic (the player carjacks it). */
   take(c: Mover) {
@@ -511,6 +544,60 @@ export class Traffic {
       (bl.halts ??= []).push(bs);
       bl.halts.sort((a, b) => a - b);
     }
+  }
+
+  /**
+   * Kerb stops (pole, shelter, smart shelter: x, z): each on the outermost general lane running
+   * past it on its right-hand side, a stop where the bus's front door comes to the pole.
+   */
+  setKerbStops(stops: [number, number][]) {
+    for (const [x, z] of stops) {
+      let bd = 7.5;
+      let bl: Lane | null = null;
+      let bs = 0;
+      for (const L of this.lanes) {
+        if (L.busOnly) continue;
+        if (Math.abs(L.pts[0] - x) > L.len + 10 && Math.abs(L.pts[1] - z) > L.len + 10) continue;
+        for (let i = 0; i + 3 < L.pts.length; i += 2) {
+          const ax = L.pts[i], az = L.pts[i + 1];
+          const dx = L.pts[i + 2] - ax, dz = L.pts[i + 3] - az;
+          const l2 = dx * dx + dz * dz || 1;
+          const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+          const qx = ax + dx * u, qz = az + dz * u;
+          const d = Math.hypot(qx - x, qz - z);
+          // On the lane's right (kerb) side: (-dz, dx) is the right-hand normal here.
+          if (d < bd && d > 0.8 && ((x - qx) * -dz + (z - qz) * dx) > 0) {
+            bd = d;
+            bl = L;
+            bs = L.cum[i >> 1] + u * Math.sqrt(l2);
+          }
+        }
+      }
+      if (!bl) continue;
+      // The bus's middle 3.6 m short of the pole (its front door there); clear of the lane's ends.
+      const s = bs - 3.6;
+      if (s < 8 || s > bl.len - 6) continue;
+      (bl.kerbHalts ??= []).push({ s, x, z });
+      bl.kerbHalts.sort((a, b) => a.s - b.s);
+    }
+  }
+
+  /** The next stop ahead of bus c on lane L (distance along it), or null. */
+  private nextHalt(c: Mover, L: Lane): { s: number; kerb: boolean } | null {
+    let best: { s: number; kerb: boolean } | null = null;
+    const ok = (h: number) => h > (c.served ?? -1) + 1 && h >= c.s - 0.5;
+    for (const h of L.halts ?? []) {
+      if (!ok(h)) continue;
+      best = { s: h, kerb: false };
+      break;
+    }
+    for (const k of L.kerbHalts ?? []) {
+      if (best && k.s >= best.s) break;
+      if (!ok(k.s) || !this.wantsKerb(c, k.x, k.z)) continue;
+      best = { s: k.s, kerb: true };
+      break;
+    }
+    return best;
   }
 
   constructor(readonly lanes: Lane[]) {
@@ -643,7 +730,7 @@ export class Traffic {
           test(o.x, o.z, CAR_HALF[o.t][0], CAR_HALF[o.t][1], j);
         }
       }
-      test(px, pz, this.playerBox[0], this.playerBox[1], -2);
+      if (c !== this.rider) test(px, pz, this.playerBox[0], this.playerBox[1], -2);
       for (const o of this.obstacles) if (Math.abs(o.x - c.x) < 40 && Math.abs(o.z - c.z) < 40) test(o.x, o.z, o.hw, o.hl, -4);
       if (crowd) {
         for (let k = 0; k < crowd.length; k += 4) {
@@ -670,18 +757,21 @@ export class Traffic {
           if (st === RED || g > (c.v * c.v) / (2 * 4.5) + 1.0) gap = Math.min(gap, g);
         }
       }
-      // Median stop: pull up with the bus centred on the platform, stand there, move on.
-      if (L?.halts && c.t === T.bus) {
+      // Median stop: pull up with the bus centred on the platform, stand there, move on. Kerb
+      // stops: only when someone rides or waits (front door at the pole), a shorter stand.
+      if (L && c.t === T.bus && (L.halts || L.kerbHalts || (c.dwell ?? 0) > 0)) {
         if ((c.dwell ?? 0) > 0) {
           c.dwell! -= dt;
           gap = Math.min(gap, 0);
           if (c.dwell! <= 0) c.served = c.s;
         } else {
-          for (const h of L.halts) {
-            if (h <= (c.served ?? -1) + 1 || h < c.s - 0.5) continue;
-            gap = Math.min(gap, h - c.s + 2.2);
-            if (h - c.s < 0.6 && c.v < 0.4) c.dwell = 9 + this.rand() * 12;
-            break;
+          const h = this.nextHalt(c, L);
+          if (h) {
+            gap = Math.min(gap, h.s - c.s + 2.2);
+            if (h.s - c.s < 0.6 && c.v < 0.4) {
+              c.kerb = h.kerb;
+              c.dwell = h.kerb ? 7 + this.rand() * 5 : 9 + this.rand() * 12;
+            }
           }
         }
       }
@@ -693,7 +783,8 @@ export class Traffic {
       const target = Math.min(vmax, vGap);
       c.v += Math.max(-9 * dt, Math.min(2.2 * dt, target - c.v));
       if (c.v < 0) c.v = 0;
-      if (c.v < 0.2 && c.blockedBy >= 0) c.stuck += dt;
+      // (waiting behind a bus at its stop is not being stuck: no driving through it)
+      if (c.v < 0.2 && c.blockedBy >= 0 && !((cars[c.blockedBy]?.dwell ?? 0) > 0)) c.stuck += dt;
       else c.stuck = Math.max(0, c.stuck - dt);
       if (c.stuck > 6) {
         c.ghost = 2.5;
@@ -712,6 +803,7 @@ export class Traffic {
       if (c.s >= L.len) {
         const over = c.s - L.len;
         if (!L.next.length) {
+          if (this.terminus(c, L)) return;
           this.spawn(c, px, pz, 150, 260);
           return;
         }
@@ -720,6 +812,7 @@ export class Traffic {
         let opts = L.next.filter((i) => !this.lanes[i].busOnly || bus);
         if (bus && opts.some((i) => this.lanes[i].busOnly)) opts = opts.filter((i) => this.lanes[i].busOnly);
         if (!opts.length) {
+          if (this.terminus(c, L)) return;
           this.spawn(c, px, pz, 150, 260);
           return;
         }
@@ -775,6 +868,19 @@ export class Traffic {
       c.z = p.y;
       this.steer(c, Math.atan2(tg.x, tg.y));
     }
+  }
+
+  /** The bus the player rides has nowhere to go: it stands at the lane's end with its doors open. */
+  private terminus(c: Mover, L: Lane) {
+    if (c !== this.rider) return false;
+    c.s = L.len;
+    c.v = 0;
+    c.terminus = true;
+    if ((c.dwell ?? 0) < 20) c.dwell = 30;
+    laneAt(L, c.s, this.tmp);
+    c.x = this.tmp.x;
+    c.z = this.tmp.z;
+    return true;
   }
 
   private steer(c: Mover, yaw: number) {
@@ -992,26 +1098,29 @@ export class CarLayer {
       const ti = c.t * 2 + far;
       const tm = this.types[ti];
       const k = fill[ti];
-      if (k >= tm.cap) return;
+      if (k >= tm.cap && !c.shell) return;
       if (c.lean || c.pitch) this.q.setFromEuler(this.eul.set(-(c.pitch ?? 0), c.yaw, -(c.lean ?? 0), 'YXZ'));
       else this.q.setFromAxisAngle(this.up, c.yaw);
       this.v.set(c.x, c.y ?? 0, c.z);
-      this.s.setScalar(sc);
-      this.m.compose(this.v, this.q, this.s);
-      for (const mesh of tm.meshes) mesh.setMatrixAt(k, this.m);
-      this.col.setHex(c.color);
-      for (const mesh of tm.tinted) mesh.setColorAt(k, this.col);
-      if (tm.spin) tm.spin.setX(k, (c.roll ?? 0) / (WHEEL_R[c.t] * sc));
-      // Service trucks flash their roof lamps while the player drives them.
-      const liv = (c.route ?? 0) + (c.player && c.t === T.truck && (c.route ?? 0) >= 2 ? 0.25 : 0);
-      for (const a of tm.route) a.setX(k, liv);
-      const d = c.dmg;
-      for (const a of tm.dmg) {
-        if (d) {
-          a.dmg.setXYZW(k, d[0], d[1], d[2], d[3]);
-          a.pos.setXYZW(k, d[4], d[5], d[6], d[7]);
-        } else a.dmg.setXYZW(k, 0, 0, 0, 0);
-        a.box.setXYZW(k, CAR_HALF[c.t][0], CAR_HALF[c.t][1], c.glassBits ?? 0, c.glassWeb ?? 0);
+      if (!c.shell) {
+        this.s.setScalar(sc);
+        this.m.compose(this.v, this.q, this.s);
+        for (const mesh of tm.meshes) mesh.setMatrixAt(k, this.m);
+        this.col.setHex(c.color);
+        for (const mesh of tm.tinted) mesh.setColorAt(k, this.col);
+        if (tm.spin) tm.spin.setX(k, (c.roll ?? 0) / (WHEEL_R[c.t] * sc));
+        // Service trucks flash their roof lamps while the player drives them.
+        const liv = (c.route ?? 0) + (c.player && c.t === T.truck && (c.route ?? 0) >= 2 ? 0.25 : 0);
+        for (const a of tm.route) a.setX(k, liv);
+        const d = c.dmg;
+        for (const a of tm.dmg) {
+          if (d) {
+            a.dmg.setXYZW(k, d[0], d[1], d[2], d[3]);
+            a.pos.setXYZW(k, d[4], d[5], d[6], d[7]);
+          } else a.dmg.setXYZW(k, 0, 0, 0, 0);
+          a.box.setXYZW(k, CAR_HALF[c.t][0], CAR_HALF[c.t][1], c.glassBits ?? 0, c.glassWeb ?? 0);
+        }
+        fill[ti] = k + 1;
       }
       const two = c.t >= T.scooter;
       this.s.set(hw * 2 + (two ? 0.2 : 0.5), 1, hl * 2 + (two ? 0.3 : 0.6));
@@ -1023,7 +1132,6 @@ export class CarLayer {
         this.m.compose(this.v, this.q, this.s);
         this.beam.setMatrixAt(beams++, this.m);
       }
-      fill[ti] = k + 1;
     };
     for (let t = 0; t < CAR_TYPES.length; t++) for (const c of this.parkedVis[t]) put(c, false);
     for (const c of moving) put(c, true);
