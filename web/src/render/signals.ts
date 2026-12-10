@@ -292,6 +292,7 @@ export class Signals {
       this.cellAttr.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aCell', this.cellAttr);
       const mat = new THREE.MeshBasicMaterial({ map: glyphAtlas(), transparent: false, alphaTest: 0.35 });
+      mat.color.setScalar(1.8); // LED lamps: brighter than white, so they glow (bloom) after dark
       mat.onBeforeCompile = (s) => {
         s.vertexShader = s.vertexShader
           .replace('#include <common>', '#include <common>\nattribute float aCell;')

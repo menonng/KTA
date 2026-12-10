@@ -304,7 +304,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
         float r = length(vUv - 0.5) * 2.0;
         // Wide and strong enough to read on dark asphalt: lit pools between stretches of shade are
         // what gives a night street its depth.
-        float a = pow(max(1.0 - r, 0.0), 1.35) * (0.7 + 0.3 * smoothstep(0.6, 0.0, r)) * uNight * 6.0;
+        float a = pow(max(1.0 - r, 0.0), 1.35) * (0.7 + 0.3 * smoothstep(0.6, 0.0, r)) * uNight * 8.5;
         vec3 c = vec3(1.0, 0.95, 0.86) * a;
         #ifdef USE_FOG
           float fogF = smoothstep(fogNear, fogFar, vFogDepth);

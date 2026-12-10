@@ -43,6 +43,8 @@ import { WorldMap } from './hud/worldmap';
 import { SURFACE } from './render/surface';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
 import { installLampLighting, updateLampGrid } from './render/lampgrid';
+import { updateNightMix } from './render/nightlight';
+import { carLightsFor } from './render/carlights';
 import { fromLatLon, loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
 import { loadFacadeTable } from './render/facadetable';
 import { Precipitation } from './render/weather';
@@ -958,9 +960,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     location.replace(u);
   };
   opts.onMap = () => wmap.toggle(...mapAt());
-  opts.onApplyQuality = (q) => {
-    settings.quality = q;
-    settings.qualitySet = true;
+  opts.onApplyQuality = (q, pin = true) => {
+    // (pin false: a reload for the per-technique switches, the tier stays as it was chosen)
+    if (pin) {
+      settings.quality = q;
+      settings.qualitySet = true;
+    }
     saveSettings();
     try {
       sessionStorage.setItem(RESUME_KEY, JSON.stringify({ x: bm.inside ? bm.inside.x + bm.inside.nx * 1.2 : pv[0], z: bm.inside ? bm.inside.z + bm.inside.nz * 1.2 : pv[2], yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather }));
@@ -1108,6 +1113,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    // The window may have moved to a screen with another pixel ratio.
+    const dprNow = window.devicePixelRatio || 1;
+    renderer.setPixelRatio((dprNow > 1 ? Math.min(dprNow, Q.pixelRatio) : Q.supersample) * SCALE);
     renderer.setSize(window.innerWidth, window.innerHeight);
     const ds = renderer.getDrawingBufferSize(new THREE.Vector2());
     post.setSize(ds.x, ds.y);
@@ -1266,6 +1274,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     teleport: (x: number, z: number) => {
       game.spawn(x, z);
       renderer.shadowMap.needsUpdate = true;
+      post.resetHistory();
       props.update(x, z, 0, true);
       kit?.flush(new THREE.Vector3(x, camera.position.y, z));
       world.stream.update(x, z, Infinity);
@@ -1282,6 +1291,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
       const ok = game.place_under(p.x + c * dx + s * dz, p.z - s * dx + c * dz, (p as { y?: number }).y ?? (where === 'platform' ? -11.8 : -5.6));
       renderer.shadowMap.needsUpdate = true;
+      post.resetHistory();
       return ok;
     },
     /** Debug: the station alone seen from above (data URL). */
@@ -1987,6 +1997,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     mark('misc');
     env.setTime(hours);
+    updateNightMix(hours); // lit windows and open shops by the hour (render/nightlight.ts)
     env.follow(px, pz);
     mark('env');
     play.sheltered = riding;
@@ -2128,6 +2139,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     carried.update();
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);
+    // Headlamp beams and tail glow on the road by night (made after the first frames: no new first-frame program).
+    if (frameCount > 30) carLightsFor(scene, env.night).update(drawn, camera.position.x, camera.position.z);
     mark('cars');
     // In a car the camera sits higher and further back, and swings round behind it when moving.
     const pc = play.car;
@@ -2222,6 +2235,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // In a train car: the camera, placed in the car's room, carried to where the car really is.
     ride.viewCamera(camera);
+    // 최상 TAA: history carried with the train car, dropped on a cut between kinds of place.
+    post.carry = ride.carryMatrix;
+    post.cut((riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0));
 
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);

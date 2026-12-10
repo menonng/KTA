@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { GpuTimer } from './gputimer';
 import { Q } from '../settings';
-import { ULTRA, JITTER, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
+import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
 import { frameNoise } from './ultramat';
 import { lampStrength, nearestLamps } from './lampgrid';
 
@@ -26,6 +26,7 @@ varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 const downFs = /* glsl */ `
+${BAD}
 uniform sampler2D tSrc;
 uniform vec2 uTexel;
 uniform float uThreshold;
@@ -37,6 +38,10 @@ void main() {
          + texture2D(tSrc, vUv + uTexel * vec2( 1.0,  1.0)).rgb;
   c *= 0.25;
   if (uThreshold > 0.0) {
+    // One not-a-number or negative pixel in the scene would become a bright square here (min()
+    // of NaN returns the other operand on some GPUs) and then bloom over the whole screen.
+    if (bad3(c)) c = vec3(0.0);
+    c = max(c, vec3(0.0));
     // Soft-knee threshold (knee 0.5).
     float br = max(c.r, max(c.g, c.b));
     float soft = clamp(br - uThreshold + 0.5, 0.0, 1.0);
@@ -390,6 +395,7 @@ void main() {
 
 // Average log luminance of the HDR scene, 4x4 taps per texel of a small target.
 const lumFs = /* glsl */ `
+${BAD}
 varying vec2 vUv;
 uniform sampler2D tSrc;
 uniform vec2 uTexel;
@@ -398,13 +404,16 @@ void main() {
   for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
     vec2 o = (vec2(float(x), float(y)) - 1.5) * 0.25 * uTexel;
     vec3 c = texture2D(tSrc, vUv + o).rgb;
-    s += log(dot(c, vec3(0.2126, 0.7152, 0.0722)) + 1e-4);
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    // NaN / negative pixels would poison the adapted exposure for good (log of a negative).
+    s += log((bad(l) ? 0.0 : max(l, 0.0)) + 1e-4);
   }
   gl_FragColor = vec4(s / 16.0, 0.0, 0.0, 1.0);
 }`;
 
 // Adapted luminance: average of the small target, eased over time (faster towards bright, like an eye).
 const adaptFs = /* glsl */ `
+${BAD}
 varying vec2 vUv;
 uniform sampler2D tLum;
 uniform sampler2D tPrev;
@@ -417,7 +426,8 @@ void main() {
   }
   float target = exp(s / 576.0);
   float prev = texture2D(tPrev, vec2(0.5)).r;
-  if (prev <= 0.0 || prev > 1e4) prev = target;
+  if (bad(target)) target = 0.1;
+  if (bad(prev) || !(prev > 0.0 && prev < 1e4)) prev = target;
   float rate = target > prev ? 1.6 : 0.8;
   gl_FragColor = vec4(prev + (target - prev) * (1.0 - exp(-uDt * rate)), 0.0, 0.0, 1.0);
 }`;
@@ -465,9 +475,30 @@ export class Post {
   private frameNo = 0;
   private prevVP = new THREE.Matrix4();
   private prevCam = new THREE.Vector3();
+  /**
+   * 최상: the frame the camera is carried in (room to world of the train car while riding), or
+   * null. History is then reprojected in that frame, so the car's inside stays still on screen
+   * as it is (the world outside the windows moves, and the variance clip handles it).
+   */
+  carry: THREE.Matrix4 | null = null;
+  private prevCarry = new THREE.Matrix4();
+  private hadCarry = false;
+  private carryM = new THREE.Matrix4();
+  private historyCut = true;
+  /** Drop the TAA history (a camera cut: teleport, entering or leaving a room drawn elsewhere). */
+  resetHistory() {
+    this.historyCut = true;
+  }
+  private cutKey = -1;
+  /** Drop the history whenever `key` (what kind of place the camera is in) changes. */
+  cut(key: number) {
+    if (key !== this.cutKey) this.historyCut = true;
+    this.cutKey = key;
+  }
   private projSave = new THREE.Matrix4();
   private projInvSave = new THREE.Matrix4();
   private tmpV = new THREE.Vector3();
+  private tmpM = new THREE.Matrix4();
   private warmed = false;
   private volLamps = new Float32Array(VOL_LAMPS * 4);
   private volLampsAt = new THREE.Vector3(Infinity, 0, 0);
@@ -657,8 +688,10 @@ export class Post {
     const aoT = () => new THREE.WebGLRenderTarget(Math.ceil(w / aoDiv), Math.ceil(h / aoDiv), { type: THREE.UnsignedByteType, format: ULTRA.contact ? THREE.RGFormat : THREE.RedFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.ao = aoT();
     this.aoBlur = aoT();
-    this.down = [4, 8, 16].map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
-    this.up = [4, 8].map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
+    // 높음·최상: one more, wider level (1/32) for the broad halo round lit signs and lamps at night.
+    const lv = Q.bloom >= 1 ? [4, 8, 16, 32] : [4, 8, 16];
+    this.down = lv.map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
+    this.up = lv.slice(0, -1).map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
     this.ldr?.dispose();
     this.hist.forEach((t) => t.dispose());
     this.ldr = null;
@@ -737,7 +770,8 @@ export class Post {
     // every pass below reconstructs positions with the jittered matrices, matching the depth.
     const taa = this.taaMat !== null && cam.isPerspectiveCamera;
     this.frameNo = (this.frameNo + 1) % 1024;
-    frameNoise.x = this.frameNo % 64;
+    // Per-frame noise only where TAA averages it; otherwise a fixed pattern (no boiling).
+    frameNoise.x = taa ? this.frameNo % 64 : 0;
     if (taa) {
       this.projSave.copy(cam.projectionMatrix);
       this.projInvSave.copy(cam.projectionMatrixInverse);
@@ -784,16 +818,15 @@ export class Post {
       this.pass(this.downMat, t);
       src = t;
     });
-    // Upsample: up[1] = down[1] + down[2]; up[0] = down[0] + up[1].
+    // Upsample: up[last] = down[last] + down[last + 1]; up[i] = down[i] + up[i + 1].
     if (Q.bloom > 0) {
-      this.upMat.uniforms.tSrc.value = this.down[1].texture;
-      this.upMat.uniforms.tLow.value = this.down[2].texture;
-      this.upMat.uniforms.uTexel.value.set(1 / this.down[2].width, 1 / this.down[2].height);
-      this.pass(this.upMat, this.up[1]);
-      this.upMat.uniforms.tSrc.value = this.down[0].texture;
-      this.upMat.uniforms.tLow.value = this.up[1].texture;
-      this.upMat.uniforms.uTexel.value.set(1 / this.up[1].width, 1 / this.up[1].height);
-      this.pass(this.upMat, this.up[0]);
+      for (let i = this.up.length - 1; i >= 0; i--) {
+        const low = i === this.up.length - 1 ? this.down[i + 1] : this.up[i + 1];
+        this.upMat.uniforms.tSrc.value = this.down[i].texture;
+        this.upMat.uniforms.tLow.value = low.texture;
+        this.upMat.uniforms.uTexel.value.set(1 / low.width, 1 / low.height);
+        this.pass(this.upMat, this.up[i]);
+      }
     }
     // Eye adaptation.
     const now = performance.now();
@@ -874,7 +907,9 @@ export class Post {
       T.begin('taa');
       // Temporal resolve into the other history buffer, then sharpen and grain to the screen.
       const camPos = this.tmpV.setFromMatrixPosition(cam.matrixWorld);
-      const jump = camPos.distanceTo(this.prevCam) > 6;
+      const carried = this.carry !== null;
+      const jump = camPos.distanceTo(this.prevCam) > 6 || this.historyCut || carried !== this.hadCarry;
+      this.historyCut = false;
       const tu = this.taaMat!.uniforms;
       const src = this.hist[this.histIdx];
       const dst = this.hist[1 - this.histIdx];
@@ -883,7 +918,9 @@ export class Post {
       tu.tDepth.value = this.scene.depthTexture;
       tu.uProjInvJ.value.copy(cam.projectionMatrixInverse);
       tu.uViewInv.value.copy(cam.matrixWorld);
-      tu.uPrevVP.value.copy(this.prevVP);
+      // Carried: last frame's view-projection of a point that moved with the car since.
+      if (carried) tu.uPrevVP.value.copy(this.prevVP).multiply(this.carryM.copy(this.prevCarry).multiply(this.tmpM.copy(this.carry!).invert()));
+      else tu.uPrevVP.value.copy(this.prevVP);
       tu.uTexel.value.set(1 / this.ldr!.width, 1 / this.ldr!.height);
       tu.uHistSize.value.set(src.width, src.height);
       tu.uReset.value = this.histValid && !jump ? 0 : 1;
@@ -899,6 +936,8 @@ export class Post {
       cam.projectionMatrix.copy(this.projSave);
       cam.projectionMatrixInverse.copy(this.projInvSave);
       this.prevVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      if (carried) this.prevCarry.copy(this.carry!);
+      this.hadCarry = carried;
       this.prevCam.copy(camPos);
       T.end();
     }

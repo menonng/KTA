@@ -258,6 +258,8 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
       }
       geo.computeBoundingSphere();
       let mat: THREE.Material = glass;
+      // (bus windows: the lit saloon shows at night, see the glass material in cars.ts)
+      if (part === 'glass' && type === 'bus') geo.setAttribute('aLit', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count).fill(1), 1));
       if (part !== 'glass') {
         const map = (mesh.material as THREE.MeshStandardMaterial).map!;
         if (!seenTex.has(map)) {

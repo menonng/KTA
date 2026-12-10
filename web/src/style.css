@@ -389,6 +389,10 @@ body {
 .opt-row { display: flex; align-items: center; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
 .opt .opt-apply { padding: 9px 16px; font-weight: 700; background: #d8b25a; border-color: #d8b25a; color: #1a1408; }
 .opt .opt-apply:disabled { background: #262b33; border-color: #353b45; color: #9a9fa8; }
+.opt-techs { margin-top: 18px; }
+.opt-techs h4 { margin: 0 0 8px; font-size: 13.5px; color: #c9cbd0; }
+.opt-tech { display: flex; align-items: baseline; gap: 8px; padding: 4px 2px; font-size: 13px; color: #dfe1e5; cursor: pointer; }
+.opt-tech small { color: #8f949d; font-size: 12px; }
 .opt-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .opt-cols h4 { margin: 0 0 6px; font-size: 13px; color: #d8b25a; letter-spacing: 0.5px; }
 .opt-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }

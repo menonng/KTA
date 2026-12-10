@@ -167,17 +167,19 @@ export interface Settings {
   voice: number;
   /** Controls hint line at the bottom of the screen. */
   hint: boolean;
+  /** Rendering techniques of the upper tiers the player switched off (QualitySpec field names). */
+  techOff: string[];
 }
 
 const KEY = 'kta.settings.v1';
-const DEFAULTS: Settings = { quality: 'high', qualitySet: false, autoCap: null, keys: {}, sens: 1, invertY: false, master: 1, music: 1, voice: 1, hint: true };
+const DEFAULTS: Settings = { quality: 'high', qualitySet: false, autoCap: null, keys: {}, sens: 1, invertY: false, master: 1, music: 1, voice: 1, hint: true, techOff: [] };
 
 function read(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULTS, keys: {} };
     const s = JSON.parse(raw) as Partial<Settings>;
-    const out: Settings = { ...DEFAULTS, ...s, keys: { ...(s.keys ?? {}) } };
+    const out: Settings = { ...DEFAULTS, ...s, keys: { ...(s.keys ?? {}) }, techOff: Array.isArray(s.techOff) ? s.techOff.filter((k) => typeof k === 'string') : [] };
     if (!QUALITY[out.quality]) out.quality = 'high';
     // Saved before the tier became automatic: 'high' was the old default (stored as soon as any
     // other setting changed), so only another tier shows a choice the player made.
@@ -225,7 +227,8 @@ export interface GpuGuess {
 /**
  * Guess a starting tier from the GPU name (WEBGL_debug_renderer_info) and the machine's memory.
  * Integrated graphics (most laptops) start on 기본: 높음 draws about 3.5 M triangles with shadows,
- * AO, reflections and 4x MSAA, which only a separate graphics card keeps smooth. Never picks 최상.
+ * AO, reflections and 4x MSAA, which only a separate graphics card keeps smooth. 최상 only for
+ * clearly high-end desktop cards.
  */
 export function guessGpu(): GpuGuess {
   let name = '';
@@ -247,12 +250,17 @@ export function guessGpu(): GpuGuess {
   if (/swiftshader|llvmpipe|softpipe|software|basic render/.test(n)) [tier, why] = ['low', '소프트웨어 렌더러'];
   else if (/mali|adreno|powervr|videocore|tegra/.test(n) || (/apple gpu/.test(n) && touch)) [tier, why] = ['low', '휴대 기기 그래픽'];
   else if (/geforce mx|mx\s?\d{3}/.test(n)) [tier, why] = ['basic', '보급형 노트북 그래픽'];
+  // Clearly high-end desktop cards start on 최상 (the "too slow" watch still steps them down):
+  // GeForce RTX 3080/3090, 4070 and up, 5070 and up (laptop parts only from 4090/5080 up),
+  // Radeon RX 6800 XT/6900/6950, 7800/7900, 9070.
+  else if ((/rtx\s*(30[89]0|40[789]0|50[789]0)/.test(n) && !/laptop|mobile|max-q/.test(n)) || /rtx\s*(4090|5080|5090)/.test(n) || /rx\s*(6800\s*xt|69[05]0|7[89]00|9070)/.test(n))
+    [tier, why] = ['ultra', '고성능 외장 그래픽 카드'];
   else if (/nvidia|geforce|quadro|rtx|gtx|radeon\s*(rx|pro|r9|vii)|arc\(tm\) a\d|arc a\d/.test(n)) [tier, why] = ['high', '외장 그래픽 카드'];
   else if (/apple m\d.*(pro|max|ultra)/.test(n)) [tier, why] = ['high', 'Apple 고성능 칩'];
   else if (!n) why = '그래픽 카드를 알 수 없음';
   // Little memory or few cores: a light machine whatever the GPU says.
   if ((nav.deviceMemory ?? 8) <= 2 || (nav.hardwareConcurrency ?? 8) <= 2) [tier, why] = ['low', '메모리·코어가 적은 기기'];
-  else if (tier === 'high' && ((nav.deviceMemory ?? 8) <= 4 || (nav.hardwareConcurrency ?? 8) <= 4)) [tier, why] = ['basic', '메모리·코어가 적은 기기'];
+  else if ((tier === 'high' || tier === 'ultra') && ((nav.deviceMemory ?? 8) <= 4 || (nav.hardwareConcurrency ?? 8) <= 4)) [tier, why] = ['basic', '메모리·코어가 적은 기기'];
   return { name, tier, why };
 }
 
@@ -263,10 +271,30 @@ const forced = forcedParam && QUALITY[forcedParam] ? forcedParam : null;
 export const autoQuality: GpuGuess | null = forced || settings.qualitySet ? null : guessGpu();
 /** The tier this page was started with. */
 export const Q: QualitySpec = {
-  ...QUALITY[forced ?? (autoQuality ? minTier(autoQuality.tier, settings.autoCap ?? 'high') : settings.quality)],
+  ...QUALITY[forced ?? (autoQuality ? minTier(autoQuality.tier, settings.autoCap ?? 'ultra') : settings.quality)],
 };
 /** The tier came from ?quality (tests): nothing about it is learned or saved. */
 export const qualityForced = forced !== null;
+
+/**
+ * Techniques of the upper tiers the player can switch off one by one on the settings screen
+ * (to find which one misbehaves on their graphics card). Field of QualitySpec, label, note.
+ */
+export const TECHS: { key: keyof QualitySpec; label: string; note: string }[] = [
+  { key: 'taa', label: 'TAA (시간 누적 안티에일리어싱)', note: '끄면 FXAA와 MSAA로 돌아갑니다' },
+  { key: 'gtao', label: '지평선 주변광 차폐(GTAO)', note: '끄면 기존 AO' },
+  { key: 'contact', label: '접촉 그림자', note: '연석·발밑의 작은 그림자' },
+  { key: 'pcss', label: '부드러운 태양 그림자(PCSS)', note: '끄면 기존 PCF 그림자' },
+  { key: 'volSteps', label: '볼류메트릭 빛', note: '빛줄기와 가로등 산란' },
+  { key: 'film', label: '필름 효과', note: '선명화·입자·색수차' },
+  { key: 'shafts', label: '해 쪽 빛줄기', note: '화면 공간 빛줄기' },
+  { key: 'ssrSteps', label: '젖은 노면 반사', note: '비 올 때 화면 공간 반사' },
+];
+// (not under ?quality: comparisons and tests always see the tier as defined)
+if (!forced) for (const k of settings.techOff) {
+  const t = TECHS.find((x) => x.key === k);
+  if (t) (Q as unknown as Record<string, unknown>)[t.key] = typeof Q[t.key] === 'number' ? 0 : false;
+}
 {
   // ?qo=far:1600,lod:1 — override single fields of the tier (debugging and comparisons).
   const qo = new URLSearchParams(location.search).get('qo');
