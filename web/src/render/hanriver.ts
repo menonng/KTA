@@ -282,25 +282,36 @@ function waterMat(field: RiverField, tex: THREE.Texture, box: number[]) {
         `{
           float dist = length(vWW - cameraPosition);
           vec2 p = vWW.xz;
-          // each layer is turned off the texture's axes by its own angle, so the two tilings never line up
-          // into a grid; the tangent-space slopes are turned back by the same angle
+          // A slow, wide sample of the same map does two jobs: it bends the sampling positions so crest
+          // lines wander instead of running straight (straight crossing crests read as a lattice from
+          // far off), and it sets wind lanes where the surface is rougher or slicker.
+          vec2 lw = texture2D(tRip, vec2(p.x * 0.0023 + p.y * 0.0011, p.y * 0.0019 - p.x * 0.0009) + uTime * 0.0007, 3.0).rg * 2.0 - 1.0;
+          vec2 pw = p + lw * 2.5;
+          // each layer is turned off the texture's axes by its own angle, so the two tilings never line
+          // up; the tangent-space slopes are turned back by the same angle
           const mat2 R1 = mat2(0.9336, 0.3584, -0.3584, 0.9336);
           const mat2 R2 = mat2(0.6157, -0.7880, 0.7880, 0.6157);
-          vec3 n1 = texture2D(tRip, (R1 * p) * 0.019 + uTime * vec2(0.0095, 0.0031)).xyz * 2.0 - 1.0;
-          vec3 n2 = texture2D(tRip, (R2 * p) * 0.0637 + uTime * vec2(-0.0042, 0.0118)).xyz * 2.0 - 1.0;
-          vec2 g = (n1.xy * R1) * 0.6 + (n2.xy * R2) * 0.45;
-          // wind lanes: patches a few hundred metres across where the surface is rougher or slicker
-          float lane = texture2D(tRip, vec2(p.x * 0.0023 + p.y * 0.0011, p.y * 0.0019 - p.x * 0.0009) + uTime * 0.0007).r;
-          g *= 0.7 + 0.6 * clamp(0.5 + 2.0 * (lane * 2.0 - 1.0), 0.0, 1.0);
+          vec3 n1 = texture2D(tRip, (R1 * pw) * 0.019 + uTime * vec2(0.0095, 0.0031)).xyz * 2.0 - 1.0;
+          vec3 n2 = texture2D(tRip, (R2 * pw) * 0.0637 + uTime * vec2(-0.0042, 0.0118)).xyz * 2.0 - 1.0;
+          vec2 g = (n1.xy * R1) * 0.32 + (n2.xy * R2) * 0.55;
+          g *= 0.7 + 0.6 * clamp(0.5 + 4.0 * lw.x, 0.0, 1.0);
           ${ultra ? 'g += (texture2D(tRip, p * 0.23 + uTime * vec2(0.021, -0.017)).xy * 2.0 - 1.0) * 0.25 * (1.0 - smoothstep(20.0, 120.0, dist));' : ''}
-          // far off the ripples are below a pixel: the surface reads as a calmer mirror
-          g *= mix(0.5, 0.1, smoothstep(40.0, 900.0, dist));
+          // far off the ripples are below a pixel: their slopes go into roughness instead, so the
+          // surface reads as a broad sheen and not as sparkling crest lines
+          float far = smoothstep(30.0, 500.0, dist);
+          g *= mix(0.5, 0.06, far);
+          // Specular antialiasing: where the slope changes a lot from one pixel to the next (ripples near
+          // or under a pixel, and the creases between bilinear texels, which a mirror-sharp highlight
+          // turns into a visible lattice), widen the highlight by that much instead.
+          vec2 gdx = dFdx(g), gdy = dFdy(g);
+          float rip = sqrt(dot(gdx, gdx) + dot(gdy, gdy));
+          roughnessFactor = min(0.6, mix(roughnessFactor, 0.3, far) + rip * 1.5);
           vec3 nw = normalize(vec3(g.x, 1.0, g.y));
           normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
         }`,
       );
   };
-  m.customProgramCacheKey = () => 'han-water-2' + (ultra ? 'u' : '');
+  m.customProgramCacheKey = () => 'han-water-5' + (ultra ? 'u' : '');
   void field;
   return m;
 }

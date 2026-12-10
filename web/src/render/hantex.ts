@@ -88,25 +88,39 @@ export function rippleTexture() {
     const N = 256;
     const h = new Float32Array(N * N);
     const r = rng(7);
-    // A sum of travelling-wave crests, each periodic over the tile, directions spread round the wind.
-    const waves: [number, number, number, number][] = [];
-    for (let k = 0; k < 24; k++) {
-      const ang = -0.5 + (r() - 0.5) * 1.9;
-      const f = 2 + Math.floor(r() * (k < 8 ? 4 : 14));
+    // A random sea: many small sinusoids, each periodic over the tile, random phases, directions
+    // spread round the wind. With this many, no two stand out and cross into a lattice (a handful of
+    // sharp-crested wave trains did, at every mip level, and read as a grid from any distance).
+    const sinT = new Float32Array(N);
+    for (let i = 0; i < N; i++) sinT[i] = Math.sin((i / N) * 6.2832);
+    for (let k = 0; k < 150; k++) {
+      const ang = -0.5 + (r() + r() - 1) * 1.3;
+      const f = 2 + r() * r() * 40;
       const kx = Math.round(Math.cos(ang) * f), ky = Math.round(Math.sin(ang) * f);
+      const ph = Math.floor(r() * N);
       if (!kx && !ky) continue;
-      waves.push([kx, ky, 1 / Math.pow(Math.hypot(kx, ky), 1.25), r() * 6.283]);
+      const a = 1 / Math.pow(Math.hypot(kx, ky), 1.15);
+      for (let y = 0; y < N; y++) {
+        const row = y * N, b = ky * y + ph;
+        for (let x = 0; x < N; x++) h[row + x] += a * sinT[(kx * x + b) & (N - 1)];
+      }
     }
-    const nz = noise(N, [8, 16, 32], 3);
+    // peaked crests and flat troughs, then scale so the slopes are those of a wind-ruffled river
+    let ss = 0;
+    for (let i = 0; i < h.length; i++) ss += h[i] * h[i];
+    const sd = Math.sqrt(ss / h.length);
+    for (let i = 0; i < h.length; i++) {
+      const v = h[i] / sd;
+      h[i] = v + 0.28 * v * v;
+    }
+    let gs = 0;
     for (let y = 0; y < N; y++)
       for (let x = 0; x < N; x++) {
-        let v = 0;
-        for (const [kx, ky, a, ph] of waves) {
-          const s = Math.sin(((kx * x + ky * y) / N) * 6.2832 + ph);
-          v += a * (1 - Math.abs(s)) ** 1.6; // sharpened crests
-        }
-        h[y * N + x] = v + nz[y * N + x] * 0.6;
+        const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)];
+        gs += dx * dx;
       }
+    const k = 0.13 / Math.sqrt(gs / h.length);
+    for (let i = 0; i < h.length; i++) h[i] *= k;
     return paint(
       N,
       (x, y) => {
