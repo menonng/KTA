@@ -1673,6 +1673,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     signalSites: () => signals.sites.map((s) => [s.x, s.z, s.axis]),
     signalHeads: () => Array.from(game.signal_heads()),
     stats: () => collectStats(),
+    /** Debug: the full-screen map. `open()` toggles it; `stats()` counts its raster tiles and redraw times. */
+    map: { open: () => wmap.toggle(...mapAt()), stats: () => ({ open: wmap.open, ...wmap.stats() }) },
     /** Debug: kitbash ring counts, triangles per part LOD, texture bake time. */
     kit: () => (kit ? { ...kit.stats(), lodTris: kit.lodTris(), bakeMs: Math.round(kit.bakeMs), layerMs: bakeMs.join(' ') } : null),
     kitNear: (x: number, z: number, r = 5) => kit?.facade?.near(x, z, r) ?? [],
@@ -1984,6 +1986,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   /** From the page's start to the end of the first frame drawn after loading (ms). */
   let firstFrameMs = 0;
+  let mapFrames = 0;
   function frame(now: number) {
     requestAnimationFrame(frame);
     const elapsed = now - last;
@@ -2560,7 +2563,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     provoke.draw(camera, window.innerWidth, window.innerHeight);
     busRide.drawSay(dt, camera, window.innerWidth, window.innerHeight);
     shopping.draw(dt, camera, window.innerWidth, window.innerHeight);
-    post.render(scene, camera, env.grade);
+    // Behind the full-screen map the 3D view is all but hidden (a 92 % veil): one frame in eight
+    // keeps streaming, uploads and the temporal passes alive and leaves the GPU to the map.
+    if (!wmap.open || mapFrames++ % 8 === 0) post.render(scene, camera, env.grade);
+    if (!wmap.open) mapFrames = 0;
     if (!firstFrameMs) firstFrameMs = Math.round(performance.now() - t0);
     // The phone camera rolls on the punch: a still of this very frame for the clip.
     if (provoke.wantSnap) provoke.takeSnap(renderer.domElement);
