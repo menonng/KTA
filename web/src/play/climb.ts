@@ -22,6 +22,8 @@ import { CAR_HALF, type CarInst } from '../render/traffic';
 
 /** Highest ledge (above the feet) the player hauls himself up onto; reach of the hands. */
 export const CLIMB_MAX = 2.6;
+/** A bus's or truck's roof edge is caught with a jump (its flank gives a foothold on the wheel arch). */
+const CLIMB_MAX_CAR = 3.25;
 const CLIMB_MIN = 0.5;
 /** A top this much above the feet is stepped onto while walking (a kerb, a stair's next tread). */
 const STEP = 0.45;
@@ -367,7 +369,7 @@ export class Climb {
 
   /** Space on foot: a ledge ahead within reach is climbed ('leap' from a roof's edge at a sprint). */
   private space(px: number, _py: number, pz: number, yaw: number, speed: number): boolean | 'leap' {
-    if (!this.hooks.free() || this.game.underground()) return false;
+    if (!this.hooks.free() || this.game.underground()) return this.why('busy');
     const feet = this.floor;
     const dx = Math.sin(yaw), dz = Math.cos(yaw);
     // Up on a roof at a run, its edge ahead: a running leap over the parapet (to the next roof).
@@ -375,6 +377,7 @@ export class Climb {
       const e = this.support(px + dx * 1.6, pz + dz * 1.6, feet, 0.05);
       if (e.s !== this.on) {
         this.moves.pass = 1.0;
+        this.why('leap');
         return 'leap';
       }
     }
@@ -388,24 +391,24 @@ export class Climb {
         const t = topAt(s, x, z);
         // (a roof over 5 m has a parapet 0.9 m above it to get over)
         const wall = s.kind === 'roof' && t > 5 ? t + 0.9 : t;
-        if (t - feet >= CLIMB_MIN && wall - feet <= CLIMB_MAX && t > top) {
+        if (t - feet >= CLIMB_MIN && wall - feet <= (s.kind === 'car' ? CLIMB_MAX_CAR : CLIMB_MAX) && t > top) {
           best = s;
           top = t;
         }
       }
       if (!best) continue;
       // Something higher still right there (a wall over the ledge): not this way.
-      if (this.support(x, z, top + 1.6, 0).top > top + 0.05) return false;
+      if (this.support(x, z, top + 1.6, 0).top > top + 0.05) return this.why('higher');
       // A thin ledge (a wall's coping) at a run is vaulted, not climbed onto.
       const deep = contains(best, x + dx * 0.45, z + dz * 0.45);
-      if (!deep && top - feet <= 1.65) return false;
+      if (!deep && top - feet <= 1.65) return this.why('thin');
       // Land 0.45 m in from the edge, or as far as it goes.
       const lx = deep ? x + dx * 0.45 : x, lz = deep ? z + dz * 0.45 : z;
       const y = _py - feet;
       // (the core's walls: nothing taller between him and the ledge at chest and head height)
       const g = this.game;
-      if (g.camera_clear(px, y + top + 0.35, pz, lx, y + top + 0.35, lz) < 0.98) return false;
-      if (g.camera_clear(px, y + top + 1.5, pz, lx, y + top + 1.5, lz) < 0.98) return false;
+      if (g.camera_clear(px, y + top + 0.35, pz, lx, y + top + 0.35, lz) < 0.98) return this.why('wall');
+      if (g.camera_clear(px, y + top + 1.5, pz, lx, y + top + 1.5, lz) < 0.98) return this.why('head');
       const wall = best.kind === 'roof' && top > 5 ? top + 0.9 : top;
       const hang = wall - feet > 1.5;
       this.haul = { t: 0, dur: hang ? 1.15 : 0.6, from: feet, to: top, wall, sx: px, sz: pz, ex: lx, ez: lz, hang, target: best };
@@ -414,8 +417,16 @@ export class Climb {
       this.moves.t = 0;
       this.climbs++;
       this.hooks.event(hang ? 'clamber' : 'vault');
+      this.why(hang ? 'hang' : 'hop');
       return true;
     }
+    return this.why('none');
+  }
+
+  /** Debug: why the last Space did what it did. */
+  lastSpace = '';
+  private why(w: string) {
+    this.lastSpace = w;
     return false;
   }
 
@@ -491,6 +502,7 @@ export class Climb {
       haul: this.haul ? { u: +(this.haul.t / this.haul.dur).toFixed(2), to: this.haul.to, hang: this.haul.hang } : null,
       surfaces: this.all.length,
       climbs: this.climbs,
+      lastSpace: this.lastSpace,
       falls: this.falls,
       lastFall: this.lastFall,
     };
