@@ -11,6 +11,7 @@ pub mod marks;
 pub mod mesh;
 pub mod overroad;
 pub mod roadclear;
+pub mod roadside;
 pub mod setback;
 pub mod props;
 pub mod sim;
@@ -74,6 +75,8 @@ pub struct World {
     pub driving: bool,
     /// What each of `props.obstacles` is (`contact::PARKED` ..), for `contact_at`.
     pub obs_tag: Vec<u8>,
+    /// Guardrails, concrete barriers and noise walls along expressways and raised roads.
+    pub barriers: Vec<roadside::Barrier>,
 }
 
 /// What a vehicle ran into (`World::contact_at`).
@@ -89,15 +92,22 @@ pub mod contact {
     pub const KIT: u8 = 5;
     /// Boxes the renderer added after loading (`add_obstacles`: river rails, piers, plazas ..).
     pub const ADDED: u8 = 6;
+    /// A roadside guardrail, concrete barrier or noise wall (`roadside`).
+    pub const BARRIER: u8 = 7;
 }
 
-/// Tags for the prop generator's obstacles: parked cars (and covered ones) or furniture.
-fn tag_obstacles(p: &Props) -> Vec<u8> {
+/// Tags for the prop generator's obstacles: parked cars (and covered ones) or furniture; those
+/// from `barrier_from` on are roadside barriers.
+fn tag_obstacles(p: &Props, barrier_from: usize) -> Vec<u8> {
     let key = |x: f32, z: f32| ((x * 4.0).round() as i32, (z * 4.0).round() as i32);
     let parked: std::collections::HashSet<(i32, i32)> = p.parked.chunks(5).map(|c| key(c[0], c[1])).collect();
     p.obstacles
         .iter()
-        .map(|(q, h)| {
+        .enumerate()
+        .map(|(i, (q, h))| {
+            if i >= barrier_from {
+                return contact::BARRIER;
+            }
             let c = [(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5];
             let (w, l) = (geom::dist2(q[0], q[1]).sqrt(), geom::dist2(q[1], q[2]).sqrt());
             let covered = (*h - 1.4).abs() < 0.01 && (w - 1.72).abs() < 0.05 && (l - 4.2).abs() < 0.05;
@@ -128,6 +138,8 @@ pub struct WorldBoot {
     ground: stream::GroundCache,
     grid: Option<SegGrid>,
     under: Option<subway::Underground>,
+    barriers: Vec<roadside::Barrier>,
+    barrier_from: usize,
 }
 
 impl WorldBoot {
@@ -146,7 +158,7 @@ impl WorldBoot {
         subway::Underground::settle_against_halls(&mut map);
         let ground = stream::GroundCache::default();
         ground.boot_bytes.set(boot_bytes);
-        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None })
+        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None, barriers: Vec::new(), barrier_from: usize::MAX })
     }
 
     /// Stages done so far (0..=STAGES).
@@ -164,7 +176,12 @@ impl WorldBoot {
                 self.crowd = Some(Crowd::new(&self.map, self.crowd_n, self.seed));
             }
             1 => {
-                self.props = Some(Props::new(&self.map));
+                let mut props = Props::new(&self.map);
+                // Roadside barriers are solid like street furniture (tagged apart).
+                self.barriers = roadside::barriers(&self.map);
+                self.barrier_from = props.obstacles.len();
+                props.obstacles.extend(roadside::obstacle_quads(&self.barriers));
+                self.props = Some(props);
             }
             2 => {
                 // The walking surface is built a streaming cell at a time when first asked for.
@@ -195,9 +212,10 @@ impl WorldBoot {
         assert!(self.stage >= Self::STAGES, "WorldBoot::finish before the last stage");
         let crowd = self.crowd.unwrap();
         let ped_y = vec![0.0; crowd.len()];
-        let obs_tag = tag_obstacles(self.props.as_ref().unwrap());
+        let obs_tag = tag_obstacles(self.props.as_ref().unwrap(), self.barrier_from);
         World {
             obs_tag,
+            barriers: self.barriers,
             map: self.map,
             lifted: self.lifted,
             chunk_plan: self.chunk_plan,

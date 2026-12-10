@@ -204,6 +204,11 @@ export class Game {
      */
     road_cell(cx: number, cz: number): Uint32Array;
     /**
+     * Per road (the order of `minimap_roads`): flags (kta_core::data::ext), layer, tagged lanes,
+     * edge byte, four bytes each.
+     */
+    road_ext(): Uint8Array;
+    /**
      * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len] of the road
      * cell built last.
      */
@@ -212,6 +217,11 @@ export class Game {
      * Debug: roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each.
      */
     roads_near(x: number, z: number, r: number): Float32Array;
+    /**
+     * Roadside barriers (kta_core::roadside): per line kind (1 guardrail, 2 concrete barrier,
+     * 3 noise wall), side, n, then n (x, z) pairs.
+     */
+    roadside(): Float32Array;
     scare_pedestrians(x: number, z: number, r: number, secs: number): number;
     /**
      * Number of pedestrians out on the street (the first `n` of the crowd).
@@ -463,8 +473,10 @@ export interface InitOutput {
     readonly game_release_boot: (a: number) => void;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_road_cell: (a: number, b: number, c: number) => [number, number];
+    readonly game_road_ext: (a: number) => [number, number];
     readonly game_roads_desc: (a: number) => [number, number];
     readonly game_roads_near: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_roadside: (a: number) => [number, number];
     readonly game_scare_pedestrians: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_set_crowd_active: (a: number, b: number) => void;
     readonly game_set_crowd_hour: (a: number, b: number) => void;

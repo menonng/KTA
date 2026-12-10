@@ -74,6 +74,7 @@ import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { Landmarks } from './render/landmarks';
 import { HanRiver } from './render/hanriver';
+import { Roadside } from './render/roadside';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
 import { StreetLife } from './sim/streetlife';
@@ -870,6 +871,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   void framesDrawn.then(() => loadFacadeTable(game, here.id, (la, lo) => fromLatLon(here, la, lo), () => kit?.facade?.replan()));
   // 한강 in 3D (render/hanriver.ts): banks, water, islands and bridges, after the first frames;
   // the banks' guard rail and the bridges' parapets join the core's obstacles.
+  // Guardrails, concrete barriers and noise walls along expressways (render/roadside.ts).
+  void framesDrawn.then(() => {
+    const rs = new Roadside();
+    rs.build(game, scene);
+    Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs });
+  });
   let han: HanRiver | null = null;
   void framesDrawn
     .then(() => HanRiver.load(here.id))

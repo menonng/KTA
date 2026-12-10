@@ -7,7 +7,7 @@
 use kta_core::contact;
 use kta_core::data::{road, ONEWAY};
 
-const KINDS: [&str; 7] = ["none", "wall", "light box", "parked car", "furniture", "alley clutter", "added box"];
+const KINDS: [&str; 8] = ["none", "wall", "light box", "parked car", "furniture", "alley clutter", "added box", "roadside barrier"];
 
 struct Rng(u32);
 impl Rng {
@@ -94,8 +94,8 @@ fn main() {
         crash: usize,
         /// crashes the game still calls crashes under the glance rule (play.ts / crashlog.ts)
         knock: usize,
-        by: [usize; 7],
-        touch_by: [usize; 7],
+        by: [usize; 8],
+        touch_by: [usize; 8],
     }
     let mut by: std::collections::BTreeMap<u8, K> = Default::default();
     let mut crashes: Vec<(f32, f32, u8, u8, f32, f32)> = Vec::new();
@@ -309,7 +309,7 @@ fn main() {
     println!("all: {:.3} crash/km left once grazes only scrape (glance rule)", tot.knock as f64 / km);
     println!("all  {km:7.1} {:9.2} {:11.2} {:9.3} | {}", tot.touch as f64 / km, tot.dmg as f64 / km, tot.crash as f64 / km, tot.by[1..].iter().map(|&x| format!("{:.3}", x as f64 / km)).collect::<Vec<_>>().join(" / "));
     println!("alleys: {:.1} km of {:.1} km ({:.2}%) leave less than {PASS} m to drive through (walls, parked cars, furniture; seen 2.4 m back to 6 m ahead)", narrow as f64 * STEP as f64 / 1000.0, passed as f64 * STEP as f64 / 1000.0, narrow as f64 * 100.0 / passed.max(1) as f64);
-    println!("touches by cause: {}", (1..7).map(|i| format!("{} {}", KINDS[i], tot.touch_by[i])).collect::<Vec<_>>().join(", "));
+    println!("touches by cause: {}", (1..8).map(|i| format!("{} {}", KINDS[i], tot.touch_by[i])).collect::<Vec<_>>().join(", "));
     crashes.sort_by(|x, y| y.4.partial_cmp(&x.4).unwrap());
     for k in [1u8, 2, 3, 8, 4] {
         let list: Vec<_> = crashes.iter().filter(|c| c.2 == k).collect();

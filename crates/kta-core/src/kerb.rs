@@ -390,9 +390,10 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
     let mut pts: Vec<P2> = Vec::new();
     for &ri in ids {
         let (ri, r) = (ri as usize, &m.roads[ri as usize]);
-        let sw = pavement_width(r.kind);
+        // Per side: what the tile patch decided (crate::roadside), else the class rule.
+        let side_w = [crate::roadside::pavement(m, ri, 1.0), crate::roadside::pavement(m, ri, -1.0)];
         let n = r.pts.len();
-        if sw <= 0.0 || n < 2 {
+        if side_w[0].max(side_w[1]) <= 0.0 || n < 2 {
             continue;
         }
         // Short pieces inside junctions (turn slips, split carriageway stubs)
@@ -402,7 +403,6 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
             continue;
         }
         let h = r.width * 0.5;
-        let oneway = r.kind & ONEWAY != 0;
         let eps = (ri % 8) as f32 * 0.0007;
         // Mitred left normals per vertex.
         let seg_dir = |a: P2, b: P2| {
@@ -429,8 +429,10 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
             let k = 1.0 / (nv[0] * rt[1] - nv[1] * rt[0]).abs().max(0.5);
             nrm.push((nv, k));
         }
-        let sides: &[f32] = if oneway { &[-1.0] } else { &[1.0, -1.0] };
-        for &sd in sides {
+        for (&sd, &sw) in [1.0f32, -1.0].iter().zip(&side_w) {
+            if sw <= 0.0 {
+                continue;
+            }
             let (inner, outer) = (h * sd, (h + sw) * sd);
             let mut along0 = 0.0f32;
             for i in 0..n - 1 {

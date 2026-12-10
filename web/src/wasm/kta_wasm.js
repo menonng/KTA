@@ -550,6 +550,17 @@ export class Game {
         return v1;
     }
     /**
+     * Per road (the order of `minimap_roads`): flags (kta_core::data::ext), layer, tagged lanes,
+     * edge byte, four bytes each.
+     * @returns {Uint8Array}
+     */
+    road_ext() {
+        const ret = wasm.game_road_ext(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
      * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len] of the road
      * cell built last.
      * @returns {Uint32Array}
@@ -569,6 +580,17 @@ export class Game {
      */
     roads_near(x, z, r) {
         const ret = wasm.game_roads_near(this.__wbg_ptr, x, z, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Roadside barriers (kta_core::roadside): per line kind (1 guardrail, 2 concrete barrier,
+     * 3 noise wall), side, n, then n (x, z) pairs.
+     * @returns {Float32Array}
+     */
+    roadside() {
+        const ret = wasm.game_roadside(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;

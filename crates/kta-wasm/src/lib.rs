@@ -452,6 +452,21 @@ impl Game {
         self.w.map.buildings.iter().map(|b| b.height).collect()
     }
 
+    /// Roadside barriers (kta_core::roadside): per line kind (1 guardrail, 2 concrete barrier,
+    /// 3 noise wall), side, n, then n (x, z) pairs.
+    pub fn roadside(&self) -> Vec<f32> {
+        kta_core::roadside::flatten(&self.w.barriers)
+    }
+
+    /// Per road (the order of `minimap_roads`): flags (kta_core::data::ext), layer, tagged lanes,
+    /// edge byte, four bytes each.
+    pub fn road_ext(&self) -> Vec<u8> {
+        (0..self.w.map.roads.len()).flat_map(|i| {
+            let e = self.w.map.ext(i);
+            [e.flags, e.layer as u8, e.lanes, e.edge]
+        }).collect()
+    }
+
     /// Roads for the minimap: n, kind, width, x0, z0, ... per road.
     pub fn minimap_roads(&self) -> Vec<f32> {
         let mut o = Vec::new();

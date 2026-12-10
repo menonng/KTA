@@ -371,7 +371,8 @@ pub struct Crowd {
     widths: Vec<f32>,
     /// One-way halves of a dual carriageway: the pavement is on the right only (the left is
     /// the median or the bus lanes).
-    right_only: Vec<bool>,
+    /// The one pavement side a main-road path has (-1 right, 1 left), 0 for both or none.
+    right_only: Vec<i8>,
     seed: u32,
     /// Only the first `active` agents are out on the street; the rest have gone home. It is
     /// `target` plus those the station holds (`held`), so the street keeps its numbers while
@@ -503,39 +504,37 @@ impl Crowd {
     pub fn new(m: &MapData, count: usize, seed: u32) -> Crowd {
         let mut paths = Vec::new();
         let mut widths = Vec::new();
+        // Which pavement a main-road path has: 0 both, -1 the right only, 1 the left only.
         let mut right_only = Vec::new();
-        for r in &m.roads {
+        let mut kinds: Vec<u8> = Vec::new();
+        for (ri, r) in m.roads.iter().enumerate() {
             let base = r.kind & !crate::data::ONEWAY;
             let ok = matches!(
                 base,
                 road::PEDESTRIAN | road::FOOTWAY | road::RESIDENTIAL | road::SERVICE | road::TERTIARY | road::SECONDARY | road::PRIMARY
             );
-            if ok && r.pts.len() >= 2 {
-                paths.push(r.pts.clone());
-                widths.push(match base {
-                    road::PRIMARY | road::SECONDARY | road::TERTIARY => r.width * 0.5 + 1.5,
-                    _ => (r.width * 0.5 - 0.6).max(0.0),
-                });
-                right_only.push(r.kind & crate::data::ONEWAY != 0 && matches!(base, road::PRIMARY | road::SECONDARY | road::TERTIARY));
+            if !ok || r.pts.len() < 2 || crate::roadside::no_walking(m, ri) {
+                continue;
             }
+            let main = matches!(base, road::PRIMARY | road::SECONDARY | road::TERTIARY);
+            let (l, rt) = (crate::roadside::pavement(m, ri, 1.0) > 0.0, crate::roadside::pavement(m, ri, -1.0) > 0.0);
+            if main && !l && !rt {
+                // no pavement either side (a raised road, walls at the kerb): nobody walks it
+                continue;
+            }
+            paths.push(r.pts.clone());
+            widths.push(if main { r.width * 0.5 + 1.5 } else { (r.width * 0.5 - 0.6).max(0.0) });
+            right_only.push(if main && !(l && rt) { if rt { -1i8 } else { 1 } } else { 0 });
+            kinds.push(base);
         }
         let mut s = seed | 1;
         let mut agents: Vec<Agent> = Vec::new();
-        let kinds: Vec<u8> = m
-            .roads
-            .iter()
-            .filter(|r| {
-                let base = r.kind & !crate::data::ONEWAY;
-                matches!(base, road::PEDESTRIAN | road::FOOTWAY | road::RESIDENTIAL | road::SERVICE | road::TERTIARY | road::SECONDARY | road::PRIMARY) && r.pts.len() >= 2
-            })
-            .map(|r| r.kind & !crate::data::ONEWAY)
-            .collect();
         if !paths.is_empty() {
             for _ in 0..count {
                 let path = (rng(&mut s) * paths.len() as f32) as usize % paths.len();
                 let segs = paths[path].len() - 1;
                 let w = widths[path];
-                let side = if right_only[path] || rng(&mut s) < 0.5 { -1.0 } else { 1.0 };
+                let side = if right_only[path] != 0 { right_only[path] as f32 } else if rng(&mut s) < 0.5 { -1.0 } else { 1.0 };
                 let lateral = if w > 3.0 { side * w } else { (rng(&mut s) * 2.0 - 1.0) * w };
                 agents.push(Agent {
                     path,
@@ -814,7 +813,7 @@ impl Crowd {
         let base = [pts[s][0] + d[0] * t, pts[s][1] + d[1] * t];
         let lat_now = (p[0] - base[0]) * n[0] + (p[1] - base[1]) * n[1];
         let w = self.widths[pi];
-        let lat = if self.right_only[pi] { -w } else if w > 3.0 { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
+        let lat = if self.right_only[pi] != 0 { w * self.right_only[pi] as f32 } else if w > 3.0 { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
         let dir = if rng(&mut self.seed) < 0.5 { 1.0 } else { -1.0 };
         let a = &mut self.agents[i];
         a.path = pi;
@@ -932,7 +931,7 @@ impl Crowd {
 
     fn place(&mut self, i: usize, path: usize, seg: usize, t: f32) {
         let w = self.widths[path];
-        let side = if self.right_only[path] || rng(&mut self.seed) < 0.5 { -1.0 } else { 1.0 };
+        let side = if self.right_only[path] != 0 { self.right_only[path] as f32 } else if rng(&mut self.seed) < 0.5 { -1.0 } else { 1.0 };
         let lat = if w > 3.0 { side * w } else { (rng(&mut self.seed) * 2.0 - 1.0) * w };
         let dir = if rng(&mut self.seed) < 0.5 { 1.0 } else { -1.0 };
         let look = rng(&mut self.seed) * 4.0;
@@ -992,7 +991,7 @@ impl Crowd {
         let vtx = pts[qv];
         let lat_now = (pos[0] - vtx[0]) * n[0] + (pos[1] - vtx[1]) * n[1];
         let w = self.widths[q];
-        let lat = if self.right_only[q] { -w } else if w > 3.0 { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
+        let lat = if self.right_only[q] != 0 { w * self.right_only[q] as f32 } else if w > 3.0 { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
         a.path = q;
         a.seg = seg;
         a.t = t;
