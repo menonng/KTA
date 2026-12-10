@@ -44,38 +44,39 @@ function grime(g: CanvasRenderingContext2D, w: number, h: number, n: number, rgb
 
 /** The runabout's hull: u along the length (bow at 1), v from the keel (0) to the gunwale (1). */
 function hullTexture(name: string, no: string, stripe: string) {
+  // (canvas rows top to bottom = v 1 at the gunwale down to v 0 at the keel)
   const [c, g] = canvas(1024, 256);
-  // antifouling below the waterline, a dark boot-top, white gelcoat
-  g.fillStyle = '#7b3a2c';
+  // rub rail, sheer stripe and a thin pin line, white gelcoat, a dark boot-top, antifouling
+  g.fillStyle = '#f2f2ee';
   g.fillRect(0, 0, 1024, 256);
-  g.fillStyle = '#26292b';
-  g.fillRect(0, 70, 1024, 14);
-  const grd = g.createLinearGradient(0, 84, 0, 256);
-  grd.addColorStop(0, '#e9ebe8');
-  grd.addColorStop(1, '#f5f5f1');
-  g.fillStyle = grd;
-  g.fillRect(0, 84, 1024, 172);
-  // sheer stripe and a thin pin line under it
-  g.fillStyle = stripe;
-  g.fillRect(0, 214, 1024, 18);
-  g.fillRect(0, 204, 1024, 3);
-  // rub rail
   g.fillStyle = '#3a3d3f';
-  g.fillRect(0, 244, 1024, 12);
-  // name and number on both sides (the texture is mirrored on the far side: write it twice)
+  g.fillRect(0, 0, 1024, 12);
+  g.fillStyle = stripe;
+  g.fillRect(0, 24, 1024, 18);
+  g.fillRect(0, 49, 1024, 3);
+  const grd = g.createLinearGradient(0, 52, 0, 172);
+  grd.addColorStop(0, '#f5f5f1');
+  grd.addColorStop(1, '#e6e8e5');
+  g.fillStyle = grd;
+  g.fillRect(0, 52, 1024, 120);
+  g.fillStyle = '#26292b';
+  g.fillRect(0, 172, 1024, 14);
+  g.fillStyle = '#7b3a2c';
+  g.fillRect(0, 186, 1024, 70);
+  // name and number (u runs stern to bow on both sides: the far side reads mirrored, as painted
+  // boats often do not; the name is written once near the bow)
   g.font = 'bold 34px sans-serif';
   g.fillStyle = '#2b3236';
   g.textBaseline = 'middle';
-  g.fillText(name, 520, 168);
+  g.fillText(name, 560, 96);
   g.font = 'bold 30px sans-serif';
-  g.fillText(no, 820, 168);
-  g.save();
-  g.scale(-1, 1);
-  g.font = 'bold 34px sans-serif';
-  g.fillText(name, -500, 168);
-  g.restore();
+  g.fillText(no, 820, 96);
   grime(g, 1024, 256, 900, 'rgba(90,80,60,0.07)', 7);
-  grime(g, 1024, 84, 500, 'rgba(40,60,40,0.18)', 3);
+  grime(g, 1024, 70, 0, 'rgba(0,0,0,0)', 1);
+  g.save();
+  g.translate(0, 186);
+  grime(g, 1024, 70, 500, 'rgba(40,60,40,0.18)', 3);
+  g.restore();
   return tex(c);
 }
 
@@ -369,7 +370,7 @@ export class BoatMeshes {
     // neck and head at the bow, the head's map from the right half
     const neck = new THREE.CylinderGeometry(0.2, 0.28, 1.0, 12);
     const nuv = neck.attributes.uv as THREE.BufferAttribute;
-    for (let i = 0; i < nuv.count; i++) nuv.setXY(i, 0.5 + nuv.getX(i) * 0.5, 0.35 + nuv.getY(i) * 0.3);
+    for (let i = 0; i < nuv.count; i++) nuv.setXY(i, 0.5 + nuv.getX(i) * 0.5, 0.84 + nuv.getY(i) * 0.14);
     const nk = new THREE.Mesh(neck, m);
     nk.position.set(0, 0.95, 1.15);
     nk.rotation.x = 0.25;
