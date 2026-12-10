@@ -26,7 +26,8 @@ import { RideTunnel } from '../render/ridetunnel';
 import { RailNet, hopPath, straightPath, trackX, type HopPath, type Path } from '../sim/metroroute';
 import { LINES, seqOf } from '../sim/stations';
 import { BIT } from '../platform/input';
-import { BODY_H, BODY_L, BODY_W, cabTex, canvasTex, roofTex, sideTex, underTex } from '../render/subwaytrain';
+import { BODY_H, BODY_L, BODY_W, CLOSE0, OPEN1, cabTex, canvasTex, roofTex, sideTex, underTex } from '../render/subwaytrain';
+import type { Ride } from '../sim/metro';
 import { WaterAudio } from '../audio/water';
 import { STATION_GLASS } from './glass';
 import type { Play } from './play';
@@ -62,6 +63,7 @@ interface Deps {
   hud: Hud;
   scene: THREE.Scene;
   glass: Glass;
+  ride: Ride;
   /** The map's subway tracks (Game.rails). */
   rails: () => Float32Array | null;
   /** True while the ride or a bus has the player. */
@@ -546,10 +548,44 @@ export class Track {
 
   // ------------------------------------------------------------------ every frame
 
+  // ------------------------------------------------------------------ a blast aboard
+
+  /** After a blast in the car the player rides: the train stops at the next station and stays, doors open. */
+  private stopAt: { pending: boolean; box: number; track: number; t: number } | null = null;
+
+  blastAboard() {
+    if (this.stopAt) return;
+    this.stopAt = { pending: true, box: -1, track: -1, t: 0 };
+    this.d.hud.toast('비상 상황입니다 · 열차는 다음 역에서 운행을 멈춥니다', 3500);
+    this.note('blast aboard');
+  }
+
+  private holdTrain(dt: number) {
+    const h = this.stopAt, R = this.d.ride;
+    if (!h) return;
+    if (h.pending) {
+      if (R.inside && R.phase === 'station' && R.box >= 0) {
+        h.pending = false;
+        h.box = R.box;
+        h.track = R.track;
+        h.t = 90;
+        this.d.hud.toast(`${this.boxes()[R.box]?.name ?? ''}역 · 이 열차는 운행을 마칩니다 · 모두 내려 주십시오`, 4000);
+        this.note(`train held at ${this.boxes()[R.box]?.name}`);
+      } else if (!R.inside) this.stopAt = null;
+      return;
+    }
+    // the doors kept open: the box's clock held short of their closing
+    h.t -= dt;
+    const st = this.d.station.train(h.box, h.track);
+    if (st.z !== null && st.t > CLOSE0 - 1.5 && st.t < CLOSE0 + 0.5) this.d.station.trainPhase(h.box, h.track, OPEN1 + 0.5);
+    if (h.t <= 0) this.stopAt = null;
+  }
+
   /** Once a frame after the core's step: movement keys, the camera's forward. */
   update(dt: number, pv: Float32Array, bits: number, fx: number, fz: number) {
     const { game, play } = this.d;
     this.clock += dt;
+    this.holdTrain(dt);
     if (this.mode === 'off') {
       if (play.state !== 'play' || play.driving || this.d.busy() || !game.underground()) {
         if (this.doorBox >= 0) this.showDoors(-1);
@@ -1033,6 +1069,7 @@ export class Track {
       len: this.hop ? +this.hop.path.len.toFixed(0) : 0, sA: this.hop ? +this.hop.sA.toFixed(0) : 0, sB: this.hop ? +this.hop.sB.toFixed(0) : 0,
       fallback: this.hop?.path.fallback ?? false,
       zone: zb ? `box ${B[zb.b].name} lx=${zb.lx.toFixed(2)} lz=${zb.lz.toFixed(1)}` : 'tunnel',
+      held: this.stopAt ? { ...this.stopAt, t: +this.stopAt.t.toFixed(1) } : null,
       tunnelTrain: this.tt ? { s: +this.tt.s.toFixed(1), v: +this.tt.v.toFixed(1), dir: this.tt.dir, braking: this.tt.braking } : null,
       ttWait: +this.ttWait.toFixed(1),
       log: this.log.slice(-12),

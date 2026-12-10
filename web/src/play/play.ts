@@ -408,8 +408,8 @@ export class Play {
       this.onMarketOffense?.(how);
       return;
     }
-    // In the train car any hand weapon works (a C4 brick stays put away); in a market none.
-    if (this.sheltered && !(this.riding && w !== 'c4')) {
+    // In the train car every weapon works, a C4 brick too (play/track.ts: the train stops at the next station).
+    if (this.sheltered && !this.riding) {
       this.atkCd = 1;
       hud.toast('여기서는 무기를 꺼내지 않는 게 좋겠습니다', 1600);
       return;
@@ -421,7 +421,8 @@ export class Play {
       if (this.charges.length >= 5) return hud.toast('한 번에 5개까지 설치할 수 있습니다', 1400);
       ars.reserve.c4 = ars.c4 - 1;
       const x = px + Math.sin(face) * 0.45, z = pz + Math.cos(face) * 0.45;
-      this.charges.push({ x, y: game.ground_y(x, z), z, yaw: face });
+      // (down in a station the floor is the player's own; in a car's room its floor is the ground there)
+      this.charges.push({ x, y: game.underground() ? py : game.ground_y(x, z), z, yaw: face });
       this.events.push({ k: 'c4place' });
       hud.toast(`C4 설치 · ${this.charges.length}개 대기 · X 기폭`, 1600);
       return;
@@ -945,6 +946,14 @@ export class Play {
       const b = blast(dx, dz);
       this.hitClerk(c, b.dmg, b.from, b.o);
     }
+    // Passengers of the car the player rides (room coordinates, as the blast's while aboard).
+    if (this.riding) {
+      const rs = (this.train?.targets() ?? []).filter((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (R * 1.3) ** 2 && Math.abs(t.y - y) < 4).sort((a, b) => b.id - a.id);
+      for (const t of rs) {
+        const b = blast(t.x - x, t.z - z);
+        this.hitRider(t.id, b.dmg, b.from, b.o);
+      }
+    }
     if (y < -1) this.commuters?.panic(x, z, y);
     this.clerks?.alarm(x, z, y, 2);
     game.scare_pedestrians(x, z, 70, 12);
@@ -955,7 +964,8 @@ export class Play {
       this.stunT = Math.max(this.stunT, 0.8 + 1.6 * f);
       this.events.push({ k: 'hitByCar' });
     }
-    if (byPlayer && !this.sheltered) this.crime(Math.max(1, 3 - this.stars), why);
+    // in a train or a station: terror on the subway, as high as it goes at once
+    if (byPlayer) this.crime(this.riding || y < -1 ? 4 : Math.max(1, 3 - this.stars), this.riding ? '열차 내 폭발물 사용' : y < -1 ? '역사 내 폭발물 사용' : why);
   }
 
   /**

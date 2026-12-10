@@ -875,7 +875,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let track: import('./play/track').Track | null = null;
   let trackLoad: Promise<import('./play/track').Track> | null = null;
   const loadTrack = () =>
-    (trackLoad ??= import('./play/track').then(({ Track }) => (track = new Track({ game, station, play, moves, people, audio, hud, scene, glass, rails: () => game.rails(), busy: () => ride.inside || ride.busy || busRide.aboard }))));
+    (trackLoad ??= import('./play/track').then(({ Track }) => (track = new Track({ game, station, play, moves, people, audio, hud, scene, glass, ride, rails: () => game.rails(), busy: () => ride.inside || ride.busy || busRide.aboard }))));
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const precompile = async () => {
     // Everything visible only inside a synchronous block (no frame can be drawn in between).
@@ -2362,11 +2362,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     glassSnd.update(dt);
     if (now > 20000) glassSnd.load();
     blasts.update(dt);
-    for (const b of play.blasts) blasts.spawn(b.x, b.y, b.z, b.r);
+    // (a blast aboard a train is in the car's room: drawn where the car is; the train stops at the next station)
+    if (play.blasts.length && riding) track?.blastAboard();
+    for (const b of play.blasts) {
+      const w = ride.worldOf(b.x, b.y, b.z, 0);
+      blasts.spawn(w.x, w.y, w.z, b.r);
+    }
     play.blasts.length = 0;
     for (const f of play.smoke) blasts.puff(f.x, f.y, f.z, f.k);
     play.smoke.length = 0;
-    blasts.setCharges(play.charges, now);
+    blasts.setCharges(riding ? play.charges.map((c) => ({ ...ride.worldOf(c.x, c.y, c.z, c.yaw) })) : play.charges, now);
     cashFx.update(play.victims.cash, now);
     bulletFx.update(dt, camera);
     phone.setTime(hours);
