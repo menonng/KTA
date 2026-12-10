@@ -218,7 +218,7 @@ export class HumanKind {
   }
 }
 
-const SKIN_VS_PARS = /* glsl */ `
+export const SKIN_VS_PARS = /* glsl */ `
 uniform sampler2D uAnim;
 attribute vec4 aBones;
 attribute vec4 aWeights;
@@ -243,10 +243,31 @@ mat4 kBlend(float bone) { return (1.0 - aAnimI.z) * kBone(aAnimI.x, bone) + aAni
 // The protagonist using something in his hands over any gait: the upper body (spineMid up to the
 // hands) from a second clip pair, re-seated on the gait's lower spine.
 attribute vec4 aUpI;     // rows A, B, blend, weight
-uniform vec3 uShL;       // upper-arm joints (rest), for sleeves
-uniform vec3 uShR;
-uniform vec4 uTop;       // worn top: colour, style (0 none, 1 tee, 2 knit, 3 shirt, 4 hoodie, 5 vest)
-varying vec3 vTopW;      // upper-arm weight, forearm weight, distance from the shoulder joint
+// Clothes (render/garment/*): per vertex, how deep it lies under each of the body's eight
+// wardrobe slots (> 0 covered; x 10 m), and per person which slots are worn, the colourway of
+// each (4 bits a slot) and whether they are drawn far off (colour only, no cloth meshes).
+attribute vec4 aCov;
+attribute vec4 aCov2;
+attribute vec4 aWear;    // slot mask, picks of slots 0-3, picks of slots 4-7, far
+varying float vHide;
+float kBit(float m, float i) { return mod(floor(m / exp2(i) + 0.001), 2.0); }
+float kCov(int i) { return i < 4 ? aCov[i] : aCov2[i - 4]; }
+// Deepest cover by a worn slot above \`slot\` (the body is -1: under everything).
+float kHideAbove(float slot) {
+  float h = -1.0;
+  if (aWear.x < 0.5) return h;
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    if (fi > slot && kBit(aWear.x, fi) > 0.5) h = max(h, kCov(i));
+  }
+  return h;
+}
+float kPick(float slot) { return mod(floor((slot < 3.5 ? aWear.y : aWear.z) / exp2(4.0 * mod(slot, 4.0)) + 0.001), 16.0); }
+// Bare skin where the model's own trousers would show under shorts (> 0), and the far colours.
+attribute float aBare;
+varying float vBare;
+varying vec3 vWearCol;
+uniform sampler2D uWearPal;
 mat4 kBlendU(float bone) { return (1.0 - aUpI.z) * kBone(aUpI.x, bone) + aUpI.z * kBone(aUpI.y, bone); }
 mat4 kRe;
 mat4 kPose(float bone) {
@@ -318,17 +339,16 @@ float kYoung = kGq < 0.5 ? 1.0 : 0.0;
 vHair = kYoung * (kScalp ? 1.0 : 0.0);
 vFace = kYoung * (kHead > 0.5 && kRel.z > 0.015 && kRel.y > -0.03 && kRel.y < 0.16 ? 1.0 : 0.0);
 #ifdef KTA_UPPER
-// Arm weights and the distance from the shoulder joint, interpolated: the fragment shader picks
-// the region (a per-vertex choice would leave half triangles unpainted along every border).
-vTopW = vec3(0.0, 0.0, 1.0);
-if (uTop.w > 0.5) {
-  float kUa = 0.0, kLa = 0.0;
-  for (int i = 0; i < 4; i++) {
-    float b = aBones[i];
-    kUa += abs(b - 7.0) < 0.5 || abs(b - 11.0) < 0.5 ? aWeights[i] : 0.0;
-    kLa += abs(b - 8.0) < 0.5 || abs(b - 12.0) < 0.5 ? aWeights[i] : 0.0;
+// Under clothes: hidden (the cloth mesh is drawn over it), or far off painted in the colour of the
+// outermost piece over it. Interpolated, so the edge runs where the cloth mesh is cut.
+vHide = kHideAbove(-1.0);
+vBare = aBare;
+vWearCol = vec3(0.0);
+if (aWear.w > 0.5 && vHide > -0.99) {
+  for (int i = 7; i >= 0; i--) {
+    float fi = float(i);
+    if (kBit(aWear.x, fi) > 0.5 && kCov(i) > -0.05) { vWearCol = texelFetch(uWearPal, ivec2(int(kPick(fi)), i), 0).rgb; break; }
   }
-  vTopW = vec3(kUa, kLa, min(distance(position, uShL), distance(position, uShR)));
 }
 #endif`;
 const GREY_FS = /* glsl */ `
@@ -375,72 +395,39 @@ if (vGrey > 0.0) {
 }`;
 
 /**
- * The protagonist's worn top (render/outfit.ts sets these): colour and style, second colour.
- * Shared by his materials; the style 0 keeps the model's own white sleeveless top, which is what
- * he wears when nothing from his bag is on.
+ * Clothes (render/garment/*). Body shader side: the per-vertex cover of the wardrobe slots
+ * (aCov, aCov2) and bare skin (aBare) start as "nothing covered" in one shared buffer; a body whose
+ * clothes are built gets its own. aWear (per person) says what is worn. CLOTH_U is shared by every
+ * body material: the far-off colour table (16 colourways x 8 slots) and the protagonist's skin
+ * tone for bare legs.
  */
-/** Back to his everyday top (the model's own). */
-export function heroPlainTop() {
-  HERO_TOP.uTop.value.set(0, 0, 0, 0);
-  HERO_TOP.uTop2.value.set(0, 0, 0);
-}
-export const HERO_TOP = {
-  uTop: { value: new THREE.Vector4(0, 0, 0, 0) },
-  uTop2: { value: new THREE.Vector3() },
-  uShL: { value: new THREE.Vector3() },
-  uShR: { value: new THREE.Vector3() },
-};
-// Over the model's white tank top (its light, unsaturated texels on the torso) and the bare arms
-// (sleeves: short for a tee, long for the knit, shirt and hoodie), the worn top's cloth, keeping
-// the folds' shading. Patterns come from the rest-pose position: knit ribs, a shirt check with a
-// placket, a hoodie's pouch pocket and strings, a quilted vest's channels and zip.
-const TOP_FS = /* glsl */ `
-#ifdef KTA_UPPER
-// Region: 1 trunk (the tank top's place), 2 short-sleeve band, 3 rest of the upper arm, 4 forearm.
-float vTop = 0.0;
-if (uTop.w > 0.5) {
-  if (vTopW.x + vTopW.y > 0.35 && vRest.y > 0.9) vTop = vTopW.x >= vTopW.y ? (vTopW.z < 0.15 ? 2.0 : 3.0) : 4.0;
-  else if (vRest.y > 0.93 && vRest.y < 1.5 && abs(vRest.x) < 0.24) vTop = 1.0;
-}
-if (vTop > 0.5) {
-  float kst = uTop.w;
-  bool kArm = vTop > 1.5;
-  bool kOn = !kArm || (kst < 1.5 ? vTop < 2.5 : kst < 4.5);
-  vec3 kc0 = diffuseColor.rgb;
-  float kl0 = dot(kc0, vec3(0.3, 0.59, 0.11));
-  float ks0 = max(kc0.r, max(kc0.g, kc0.b)) - min(kc0.r, min(kc0.g, kc0.b));
-  // On the trunk: the tank's own cloth (light, unsaturated); with sleeves, also the bare
-  // shoulders round the arm holes, up to the neckline.
-  if (!kArm && (kl0 < 0.4 || ks0 > 0.18) && !(kst < 4.5 && (vRest.y < 1.43 || (abs(vRest.x) > 0.11 && vRest.y < 1.52)))) kOn = false;
-  if (kOn) {
-    float ksh = kArm ? clamp(0.75 + (kl0 - 0.3) * 0.8, 0.62, 1.05) : clamp(0.35 + kl0 * 0.72, 0.6, 1.05);
-    vec3 kc = uTop.rgb;
-    vec3 p = vRest;
-    if (kst > 1.5 && kst < 2.5) {
-      // Knit: fine ribs, a cable down the front.
-      kc *= 0.9 + 0.1 * step(0.5, fract(p.x * 120.0 + p.z * 120.0));
-      float kcab = abs(p.x - 0.05) < 0.025 && p.z > 0.0 && !kArm ? 1.0 : 0.0;
-      kc *= 1.0 - kcab * 0.12 * step(0.5, fract(p.y * 30.0 + (p.x - 0.05) * 40.0));
-    } else if (kst > 2.5 && kst < 3.5) {
-      // Shirt: check (two colours, darker where the bands cross), a placket with buttons.
-      float kx = step(0.55, fract((p.x + p.z) * 9.0)), ky = step(0.55, fract(p.y * 9.0));
-      kc = mix(kc, uTop2, 0.5 * kx + 0.5 * ky);
-      if (!kArm && p.z > 0.0 && abs(p.x) < 0.012) kc = mix(kc, vec3(0.92), 0.25) * (fract(p.y * 11.0) < 0.12 ? 0.6 : 1.0);
-    } else if (kst > 3.5 && kst < 4.5) {
-      // Hoodie: pouch pocket, ribbed hem and cuffs, strings at the neck.
-      if (!kArm && p.z > 0.0 && p.y > 1.0 && p.y < 1.14 && abs(p.x) < 0.11 + (1.14 - p.y) * 0.25) kc = mix(kc, uTop2, 0.6);
-      if (!kArm && p.y < 1.02) kc *= 0.85 + 0.15 * step(0.5, fract(p.x * 140.0));
-      if (!kArm && p.z > 0.0 && p.y > 1.28 && p.y < 1.4 && abs(abs(p.x) - 0.035) < 0.005) kc = vec3(0.9, 0.9, 0.88);
-    } else if (kst > 4.5) {
-      // Quilted vest: stitched channels, a zip.
-      kc *= fract(p.y * 16.0) < 0.1 ? 0.72 : 0.95 + 0.05 * sin(fract(p.y * 16.0) * 3.14159);
-      if (p.z > 0.0 && abs(p.x) < 0.006) kc = vec3(0.12);
-    } else if (uTop2.x + uTop2.y + uTop2.z > 0.01 && !kArm && p.z > 0.0 && p.y > 1.3 && p.y < 1.33 && p.x > 0.05 && p.x < 0.11) {
-      // Tee: small chest lettering.
-      kc = mix(kc, uTop2, step(0.45, fract(p.x * 160.0)));
-    }
-    diffuseColor.rgb = kc * ksh;
+let noCover: THREE.BufferAttribute | null = null;
+let noBare: THREE.BufferAttribute | null = null;
+function coverAttrs(n: number) {
+  if (!noCover || noCover.count < n) {
+    const c = Math.max(n, 16384);
+    noCover = new THREE.BufferAttribute(new Int8Array(c * 4).fill(-127), 4, true);
+    noBare = new THREE.BufferAttribute(new Int8Array(c).fill(-127), 1, true);
   }
+  return { cov: noCover, bare: noBare! };
+}
+const palData = new Uint8Array(16 * 8 * 4).fill(128);
+const wearPal = new THREE.DataTexture(palData, 16, 8);
+wearPal.colorSpace = THREE.SRGBColorSpace;
+wearPal.needsUpdate = true;
+export const CLOTH_U = {
+  uWearPal: { value: wearPal as THREE.Texture },
+  uSkin: { value: new THREE.Color(0.62, 0.43, 0.32) },
+};
+// Covered body: hidden, or far off painted as the cloth (keeping the folds' light); bare legs in
+// the skin tone, with a little of the texture's shading.
+const CLOTH_FS = /* glsl */ `
+#ifdef KTA_UPPER
+if (vHide > 0.0) {
+  if (vWearCol.r + vWearCol.g + vWearCol.b <= 0.0) discard;
+  diffuseColor.rgb = vWearCol * (0.6 + 0.8 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+} else if (vBare > 0.0) {
+  diffuseColor.rgb = uSkin * (0.82 + 0.36 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
 }
 #endif`;
 
@@ -473,21 +460,14 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
   mat.defines = upper ? { USE_PACKED_NORMALMAP: '', KTA_UPPER: '' } : { USE_PACKED_NORMALMAP: '' };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() }, uYouth: { value: hero ? 0 : 1 } });
-    if (upper && hero) {
-      Object.assign(s.uniforms, HERO_TOP);
-      HERO_TOP.uShL.value.copy(kind.pivot(7));
-      HERO_TOP.uShR.value.copy(kind.pivot(11));
-    } else if (upper) {
-      // Same program as the protagonist's; no worn top of his on the crowd.
-      Object.assign(s.uniforms, { uTop: { value: new THREE.Vector4(0, 0, 0, 0) }, uTop2: { value: new THREE.Vector3() }, uShL: { value: kind.pivot(7) }, uShR: { value: kind.pivot(11) } });
-    }
+    if (upper) Object.assign(s.uniforms, CLOTH_U);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
-      .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (aBare > 0.0) transformed -= objectNormal * 0.012;\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying vec3 vTopW;\nuniform vec4 uTop;\nuniform vec3 uTop2;\n#endif')
-      .replace('#include <map_fragment>', '#include <map_fragment>\n' + GREY_FS + TOP_FS + '\ndiffuseColor.rgb *= vShade;')
+      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + CLOTH_FS + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
       // Specular map (normal atlas blue) -> roughness.
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);');
   };
@@ -514,6 +494,9 @@ export class HumanLayer {
   private anim: THREE.InstancedBufferAttribute[] = [];
   private look: THREE.InstancedBufferAttribute[] = [];
   private upA: THREE.InstancedBufferAttribute[] = [];
+  private wearA: THREE.InstancedBufferAttribute[] = [];
+  /** Cloth meshes drawn with each LOD's people (children of its mesh, same instances). */
+  readonly cloth: THREE.InstancedMesh[][] = [];
   private n: number[];
   /** LOD and index of the last person added, and their instance matrix. */
   private lastL = 0;
@@ -548,6 +531,14 @@ export class HumanLayer {
         const up = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
         geo.setAttribute('aUpI', up);
         this.upA.push(up);
+        // Clothes: nothing covered until this body's wardrobe is built (render/garment/*).
+        const { cov, bare } = coverAttrs(geo.getAttribute('position').count);
+        geo.setAttribute('aCov', cov);
+        geo.setAttribute('aCov2', cov);
+        geo.setAttribute('aBare', bare);
+        const wear = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
+        geo.setAttribute('aWear', wear);
+        this.wearA.push(wear);
       }
       const mesh = new THREE.InstancedMesh(geo, mat, cap);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -595,7 +586,15 @@ export class HumanLayer {
     this.lastL = lod;
     this.lastI = i;
     this.lastM.copy(this.m);
-    if (this.upper) this.upA[lod].setXYZW(i, 0, 0, 0, 0);
+    if (this.upper) {
+      this.upA[lod].setXYZW(i, 0, 0, 0, 0);
+      this.wearA[lod].setXYZW(i, 0, 0, 0, 0);
+    }
+  }
+
+  /** What the person just added wears (slot mask, colourway picks of slots 0-3 and 4-7); far: colour only. */
+  setWear(mask: number, picks: number, picks2: number) {
+    if (this.upper && this.lastI >= 0 && mask) this.wearA[this.lastL].setXYZW(this.lastI, mask, picks, picks2, this.cloth[this.lastL]?.length ? 0 : 1);
   }
 
   /** The upper body of the person just added from rows a / b (blend bl) at weight w (upper layers only). */
@@ -610,7 +609,12 @@ export class HumanLayer {
       mesh.instanceMatrix.needsUpdate = true;
       this.anim[l].needsUpdate = true;
       this.look[l].needsUpdate = true;
-      if (this.upper) this.upA[l].needsUpdate = true;
+      if (this.upper) {
+        this.upA[l].needsUpdate = true;
+        this.wearA[l].needsUpdate = true;
+      }
+      const cl = this.cloth[l];
+      if (cl) for (const c of cl) c.count = this.n[l];
     });
   }
 
@@ -743,6 +747,13 @@ export interface Walker {
   /** The body to draw (a crowd kind; see People.lookOf) and its colour multiplier. */
   kind?: number;
   shade?: number;
+  /**
+   * Clothes (render/garment/crowd.ts): the crowd index they came from (same clothes as there), a
+   * role for the pick ('clerk', 'passenger'), or the picks themselves.
+   */
+  crowdI?: number;
+  role?: string;
+  wear?: readonly [number, number, number];
   /**
    * Reaction pose, each 0..1: `fall` toppled over towards `side` (+1 / -1), `flinch` jolted back
    * by a blow, `cower` crouched with the head down.
@@ -1077,6 +1088,8 @@ export class People {
       }
       this.shade(px, py, pz);
     }
+    const hw = this.heroWear;
+    if (hw) this.hero.setWear(hw[0], hw[1], hw[2]);
     this.hero.end();
 
     // Crowd.
@@ -1171,6 +1184,7 @@ export class People {
       const kLook = 1 - uw * 0.85;
       // A drunk walk home sways from side to side (sim/streetlife.ts sets `sway`).
       layer.add(lod, x, crowdY[i] ?? 0, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] * (1 - wRun) * kLook : 0, lod < 2 ? this.lookP[i] * kLook : 0, this.sway[i] ? this.sway[i] * Math.sin(this.gazeT * 1.7 + i) : 0, pitch, 0.9);
+      if (this.wearFn) this.wearCrowd(layer, i);
       if (uw > 0.001) {
         const [ua, ub, ubl] = layer.rows(uclip!, this.gazeT / (layer.kind.clipSecs[uclip!] || 3) + ((i * 0.618) % 1));
         layer.setUpper(ua, ub, ubl, uw);
@@ -1226,7 +1240,7 @@ export class People {
 
   /** The body pedestrian `i` wears, for a walker that takes their place (hit, running away). */
   lookOf(i: number) {
-    return { kind: this.kindOf[i], scale: this.scaleOf[i], shade: this.shadeOf[i] };
+    return { kind: this.kindOf[i], scale: this.scaleOf[i], shade: this.shadeOf[i], crowdI: i };
   }
 
   /**
@@ -1283,6 +1297,7 @@ export class People {
         w.u = (w.u + dt / k.clipSecs.flail) % 1;
         const [fa, fb, fbl] = layer.rows('flail', w.u + w.seed);
         layer.add(lod, w.x, w.y + w.air, w.z, w.yaw, fa, fb, fbl, w.scale, shade, 0, 0, w.roll ?? 0, w.spin || 1e-4, 0.95);
+        this.wearWalker(layer, w);
         this.shade(w.x, w.y, w.z, w.scale * 1.2);
         this.visible++;
         continue;
@@ -1299,6 +1314,7 @@ export class People {
         // Lying a little over on one side; the body's thickness lifts it off the floor.
         const roll = (((w.seed * 31.7) % 1) - 0.5) * 0.24 * fall;
         layer.add(lod, w.x, w.y + 0.12 * w.scale * Math.sin((Math.PI / 2) * fall), w.z, w.yaw, fall < 0.3 ? a : ra, lie, limp, w.scale, shade, 0, 0, roll, ang || 1e-4, 0);
+        this.wearWalker(layer, w);
         this.visible++;
         continue;
       }
@@ -1308,6 +1324,7 @@ export class People {
         // Crouched small with the head tucked down (or crouched over someone, pinning them).
         const [ra] = layer.rows('idle', (this.seatT / k.clipSecs.idle + w.seed) % 1);
         layer.add(lod, w.x, w.y - 0.1 * cower * w.scale, w.z, w.yaw, ra, sit, 0.72 * cower, w.scale, shade, 0, up ? 0 : 0.7 * cower, 0, up ? 0.15 * cower : 0.5 * cower, 0.45);
+        this.wearWalker(layer, w);
         if (up) {
           const [ua, ub, ubl] = layer.rows(up.clip, up.u);
           layer.setUpper(ua, ub, ubl, Math.min(1, up.w));
@@ -1315,6 +1332,7 @@ export class People {
       } else if (up && flinch < 0.3) {
         // Walking or standing with something going on in the hands (a phone, a guard, a grab).
         layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, w.look?.[0] ?? 0, w.look?.[1] ?? 0, 0, 0.14 * wRun, 0.9);
+        this.wearWalker(layer, w);
         const [ua, ub, ubl] = layer.rows(up.clip, up.u);
         layer.setUpper(ua, ub, ubl, Math.min(1, up.w));
         if (w.prop && lod === 0) this.hold(w.prop, layer, a, b, bl, ua, ub, ubl, Math.min(1, up.w), w.seed);
@@ -1322,6 +1340,7 @@ export class People {
         // Jolted back from the blow: chest and head thrown back, the stride broken.
         const [ra] = layer.rows('idle', 0);
         layer.add(lod, w.x, w.y, w.z, w.yaw, a, ra, Math.min(1, bl + flinch), w.scale, shade, 0, -0.4 * flinch, 0.08 * flinch * (w.side ?? 1), -0.24 * flinch, 0.9);
+        this.wearWalker(layer, w);
       } else if (w.act && w.act.w > 0.005 && k.clipFrames[w.act.clip]) {
         // An action over the gait, as the protagonist's (see heroAction). `once`: played through
         // a single time (u 0..1 from the first frame to the last, no wrap back to the start).
@@ -1331,8 +1350,12 @@ export class People {
         const ar = rf > 0.5 ? rb : ra;
         const g = bl > 0.5 ? b : a, wt = Math.min(1, w.act.w);
         layer.add(lod, w.x, w.y, w.z, w.yaw, g, ar, wt, w.scale, shade, 0, 0, 0, 0.14 * wRun, 0.9);
+        this.wearWalker(layer, w);
         this.drawn.set(w, { layer, a: g, b: ar, bl: wt, clip: w.act.clip, frame: this.frameNo });
-      } else layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, w.look?.[0] ?? 0, w.look?.[1] ?? 0, 0, 0.14 * wRun, 0.9);
+      } else {
+        layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, w.look?.[0] ?? 0, w.look?.[1] ?? 0, 0, 0.14 * wRun, 0.9);
+        this.wearWalker(layer, w);
+      }
       this.shade(w.x, w.y, w.z, w.scale);
       this.visible++;
     }
@@ -1383,6 +1406,43 @@ export class People {
     p.copy(hold.grip).applyMatrix4(G);
     f.copy(hold.fingers).transformDirection(G);
     palm.copy(hold.palm).transformDirection(G);
+  }
+
+  /** What the protagonist wears (render/outfit.ts): slot mask and colourway picks; null: the model's own. */
+  heroWear: [number, number, number] | null = null;
+  /**
+   * The crowd's clothes (render/garment/crowd.ts, once its wardrobe meshes are built): what a body
+   * of crowd kind `kind` wears for a person with this seed (and role), the same every time.
+   */
+  wearFn: ((kind: number, seed: number, role?: string) => readonly [number, number, number] | null) | null = null;
+  private wearOf: Float32Array | null = null;
+  /** Forget the crowd's picks (the wardrobe changed). */
+  resetWear() {
+    this.wearOf?.fill(-1);
+  }
+  private wearCrowd(layer: HumanLayer, i: number) {
+    const wo = (this.wearOf ??= new Float32Array(this.count * 3).fill(-1));
+    if (wo[i * 3] < 0) {
+      const r = this.wearFn!(this.kindOf[i], i * 0.6180339 + 0.137, undefined);
+      wo[i * 3] = r ? r[0] : 0;
+      wo[i * 3 + 1] = r ? r[1] : 0;
+      wo[i * 3 + 2] = r ? r[2] : 0;
+    }
+    if (wo[i * 3] > 0) layer.setWear(wo[i * 3], wo[i * 3 + 1], wo[i * 3 + 2]);
+  }
+  private wearWalker(layer: HumanLayer, w: Walker) {
+    if (!this.wearFn || !w.civ) return;
+    // The same clothes as in the crowd (a pedestrian who became a walker keeps their index's seed).
+    const ki = w.kind ?? this.layers.indexOf(layer);
+    const r = w.wear ?? this.wearFn(ki, w.crowdI !== undefined ? w.crowdI * 0.6180339 + 0.137 : w.seed, w.role);
+    if (r) layer.setWear(r[0], r[1], r[2]);
+  }
+  /** The protagonist's body (render/outfit.ts dresses it) and the crowd's bodies, by kind index. */
+  get heroLayer(): HumanLayer {
+    return this.hero;
+  }
+  get crowdLayers(): readonly HumanLayer[] {
+    return this.layers;
   }
 
   /** Length (s) of one of the protagonist's clips, undefined until it is loaded. */
@@ -1557,6 +1617,10 @@ export class People {
       const shade = 0.9 + 0.2 * ((seed * 3.7) % 1) + (kind.style === 'old' && pose !== 0 && pose !== 3 ? 2 * (GREY_LEVELS - 1) : 0);
       const lod = d < 14 * Q.lod ? 0 : 1;
       layer.add(lod, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, shade, look[0], look[1]);
+      if (this.wearFn) {
+        const wr = this.wearFn(ki, seed, pose === 0 || pose === 3 ? 'driver' : 'rider');
+        if (wr) layer.setWear(wr[0], wr[1], wr[2]);
+      }
       const uclip = ACT_CLIP[act];
       if (uclip && kind.clipFrames[uclip]) {
         const [ua, ub, ubl] = layer.rows(uclip, this.seatT / (kind.clipSecs[uclip] || 3) + ((seed * 7.7) % 1));

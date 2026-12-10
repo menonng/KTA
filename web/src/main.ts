@@ -15,7 +15,7 @@ import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
-import { Play } from './play/play';
+import { Play, DRIVE_BY } from './play/play';
 import { Provocations, type ProvokeKind } from './play/provoke';
 import { Buzz, postViral } from './phone/buzz';
 import { CAR_HL, CAR_HW, SEATS } from './render/traininterior';
@@ -68,6 +68,7 @@ import { ARRIVE, CLOSE0, LEAVE1, OPEN1 } from './render/subwaytrain';
 import { Delivery } from './phone/delivery';
 import { WeaponWheel, pickClass } from './hud/weaponWheel';
 import { CashFx } from './render/cashfx';
+import { BulletFx } from './render/bulletfx';
 import { clearSave, loadSave, writeSave } from './save';
 import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
@@ -598,6 +599,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   };
   let fenceSite = false, fenceCd = 0;
   const cashFx = new CashFx(scene);
+  // Rounds in flight and their marks where they land (nothing is built until the first shot).
+  const bulletFx = new BulletFx(scene);
+  play.onRound = (from, to, hit) => bulletFx.fire(from, to, hit);
   // People using the station: down the stairs, through the gates, on and off the trains.
   const commuters = new Commuters(game.under_spaces());
   play.commuters = commuters;
@@ -878,40 +882,54 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     });
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const precompile = async () => {
-    // Everything visible only inside this synchronous block (no frame can be drawn in between);
-    // compileAsync starts the programs here and only waits for the driver afterwards.
-    const hidden: THREE.Object3D[] = [];
-    scene.traverse((o) => {
-      if (!o.visible) {
-        hidden.push(o);
-        o.visible = true;
-      }
-    });
-    // Street furniture and trees not in range yet: stand-ins for this pass only (render/models.ts).
-    const standIns = models.standIns();
-    for (const m of standIns) scene.add(m);
+    // Everything visible only inside a synchronous block (no frame can be drawn in between).
+    const reveal = () => {
+      const hidden: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if (!o.visible) {
+          hidden.push(o);
+          o.visible = true;
+        }
+      });
+      // Street furniture and trees not in range yet: stand-ins for this pass only (render/models.ts).
+      const standIns = models.standIns();
+      for (const m of standIns) scene.add(m);
+      return () => {
+        for (const o of hidden) o.visible = false;
+        for (const m of standIns) {
+          scene.remove(m);
+          m.dispose();
+        }
+      };
+    };
+    // Two lights come and go, and each changes every lit program: the night fill light and the
+    // police helicopter's searchlight (a shadowed spot). All four combinations are compiled, so
+    // neither dusk, dawn nor the helicopter's arrival compiles anything. compileAsync starts the
+    // programs here and only waits for the driver afterwards.
     const fillWas = fill.visible;
+    const heliWas = play.gear.heli.visible;
+    let restore = reveal();
     const jobs: Promise<unknown>[] = [];
-    for (const on of [true, false]) {
-      fill.visible = on;
-      jobs.push(post.compileAsync(scene, camera));
+    for (const heli of [true, false]) {
+      play.gear.heli.visible = heli;
+      for (const on of [true, false]) {
+        fill.visible = on;
+        jobs.push(post.compileAsync(scene, camera));
+      }
     }
-    // One draw into a tiny off-screen target also builds the shadow-map depth programs,
-    // which compile() does not cover.
-    renderer.setRenderTarget(warmRT);
-    for (const on of [true, false]) {
-      fill.visible = on;
-      renderer.shadowMap.needsUpdate = true;
-      renderer.render(scene, camera);
-    }
-    renderer.setRenderTarget(null);
+    play.gear.heli.visible = heliWas;
     fill.visible = fillWas;
-    for (const o of hidden) o.visible = false;
-    for (const m of standIns) {
-      scene.remove(m);
-      m.dispose();
-    }
+    restore();
     await Promise.all(jobs);
+    // One draw into a tiny off-screen target also builds the shadow-map depth programs, which
+    // compile() does not cover (they do not depend on the lights). After the wait above, so this
+    // draw does not have to block on the colour programs.
+    restore = reveal();
+    renderer.setRenderTarget(warmRT);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    restore();
   };
 
   let hours = Number(params.get('time') ?? resume?.hours ?? 18.6);
@@ -1132,7 +1150,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (code === 'KeyG' && onFoot && market.key('KeyG')) audio.event('snatch');
     else if (code === 'KeyG' && free && !(play.driving && fenceSite)) play.detonate();
     // Number keys: weapon classes (1 unarmed, 2 melee, 3 shotgun, 5 explosives, 6 handguns, 7 SMG, 8 rifle).
-    if (onFoot && !menuOpen && /^Digit[1-8]$/.test(code)) {
+    if (free && !menuOpen && /^Digit[1-8]$/.test(code)) {
       const w = pickClass(play.arsenal, Number(code.slice(5)));
       if (w) {
         play.arsenal.cur = w;
@@ -1183,12 +1201,24 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // hero to the crosshair first, as aiming does.
   const aimDir = new THREE.Vector3();
   const fire = () => {
-    if (play.driving || play.state !== 'play' || phone.open || wmap.open || shop.open) return;
+    if (play.state !== 'play' || phone.open || wmap.open || shop.open) return;
     const spec = play.arsenal.spec;
-    const face = input.mouseR || spec.ranged ? input.yaw + Math.PI : pv[3];
-    if (face !== pv[3]) game.place_player(pv[0], pv[2], face, pv[4]);
     camera.getWorldDirection(aimDir);
-    play.attack({ o: camera.position.clone(), d: aimDir.clone() }, face);
+    if (play.driving) {
+      // From the driver's seat a handgun or submachine gun fires the way the camera looks.
+      if (DRIVE_BY.has(play.arsenal.cur)) play.attack({ o: camera.position.clone(), d: aimDir.clone(), hip: true }, input.yaw + Math.PI);
+      return;
+    }
+    // Right mouse held: the round goes to the crosshair. From the hip it goes to whoever stands
+    // nearest the way the camera looks (the hero turns to them), else level along that heading.
+    const hip = spec.ranged && !input.mouseR;
+    let face = input.mouseR || spec.ranged ? input.yaw + Math.PI : pv[3];
+    if (hip) {
+      const t = play.hipTarget(face, spec.range);
+      if (t) face = Math.atan2(t.x - pv[0], t.z - pv[2]);
+    }
+    if (face !== pv[3]) game.place_player(pv[0], pv[2], face, pv[4]);
+    play.attack({ o: camera.position.clone(), d: aimDir.clone(), hip }, face);
   };
   input.onMouse = (b) => {
     if (b === 0) fire();
@@ -1197,7 +1227,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const wheel = new WeaponWheel(document.getElementById('hud')!);
   let wheelT = 0, wheelYaw = 0, wheelPitch = 0;
   input.onWheel = (dir) => {
-    if (!play.driving && play.state === 'play') play.arsenal.cycle(dir);
+    if (play.state === 'play') play.arsenal.cycle(dir);
   };
   let aimK = 0;
 
@@ -1806,6 +1836,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     play,
     input,
     fire: () => fire(),
+    rounds: () => bulletFx.stats(),
+    bulletFx,
+    hipTarget: () => play.hipTarget(input.yaw + Math.PI, play.arsenal.spec.range),
     /** What the `n` pedestrians nearest the player are doing (sim/streetlife.ts tally). */
     npcTally: (n = 100) => life.tally(cv, pv[0], pv[2], n),
     /** The train car's passengers: how many, what they do, how close any two stand. */
@@ -1886,6 +1919,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
   });
   (window as unknown as { __kta: typeof api }).__kta = api;
+  // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
+  void api.signsReady.then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours }) }));
 
   // ---- Breakable glass (play/glass.ts, render/glassfx.ts, audio/glass.ts): rounds, blows and the
   // car meet building panes, station glass and the subway car's windows; bystanders hear it.
@@ -2355,6 +2390,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     play.smoke.length = 0;
     blasts.setCharges(play.charges, now);
     cashFx.update(play.victims.cash, now);
+    bulletFx.update(dt, camera);
     phone.setTime(hours);
     mark('light');
     props.update(sx, sz, dt);
@@ -2405,9 +2441,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // is in the way, ease back out (no camera inside buildings in alleys).
     // C (held): look behind.
     const camYaw = input.yaw + (input.held('KeyC') ? Math.PI : 0);
-    const cp = Math.cos(input.pitch);
+    // The orbit stops just under level (the camera would sink into the road); past that the view
+    // itself tilts up, so the sky, roofs and the helicopter can be looked at and aimed at.
+    const orbit = Math.max(input.pitch, -0.15), tilt = Math.max(0, -0.15 - input.pitch);
+    const cp = Math.cos(orbit);
     const ox = Math.sin(camYaw) * cp;
-    const oy = Math.sin(input.pitch);
+    const oy = Math.sin(orbit);
     const oz = Math.cos(camYaw) * cp;
     const want = input.dist + (2.3 - input.dist) * aimK;
     let clear = game.camera_clear(px, 1.45 + py, pz, px + ox * (want + 0.5), 1.6 + py + oy * (want + 0.5), pz + oz * (want + 0.5));
@@ -2465,6 +2504,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       people.heroHidden = d < 0.7;
     }
     camera.lookAt(camTarget);
+    if (tilt > 0) camera.rotateX(tilt);
     if (riding && ride.sway) camera.rotateZ(ride.sway);
     if (busRide.sway) camera.rotateZ(busRide.sway);
     if (!pc && moves.camRoll) camera.rotateZ(moves.camRoll);
@@ -2531,7 +2571,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       lastHud = now;
       hud.update(hours, dayIndex, play.money, riding ? wpx : sx, riding ? wpz : sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff);
       hud.setReticle(aimK > 0.5 && wspec.ranged);
-      hud.setWeapon(play.driving || play.state !== 'play' ? '' : play.arsenal.label(play.charges.length) + (play.lootable() ? ' · E 총 빼앗기' : ''));
+      // From the hip (and from the driver's seat): a mark on whoever the next round would go to.
+      const hipGun = wspec.ranged && play.state === 'play' && !phone.open && !wmap.open && (play.driving ? DRIVE_BY.has(play.arsenal.cur) : aimK < 0.5);
+      const lockAt = hipGun ? play.hipTarget(input.yaw + Math.PI, wspec.range) : null;
+      if (lockAt) {
+        lockAt.project(camera);
+        hud.setLock(lockAt.z < 1 ? { x: (lockAt.x * 0.5 + 0.5) * window.innerWidth, y: (0.5 - lockAt.y * 0.5) * window.innerHeight } : null);
+      } else hud.setLock(null);
+      const showGun = play.state === 'play' && (!play.driving || DRIVE_BY.has(play.arsenal.cur));
+      hud.setWeapon(!showGun ? '' : play.arsenal.label(play.charges.length) + (!play.driving && play.lootable() ? ' · E 총 빼앗기' : ''));
       if (menuOpen) hud.setMenu(menuHtml());
       if (debugOn) {
         const st = collectStats();

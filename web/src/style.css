@@ -348,6 +348,15 @@ body {
 .hud-reticle::before { left: 10px; top: 0; width: 2px; height: 22px; }
 .hud-reticle::after { top: 10px; left: 0; height: 2px; width: 22px; }
 .hud-reticle.on { display: block; }
+/* Hip fire: corner brackets on whoever the next round goes to */
+.hud-lock { position: fixed; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; pointer-events: none; display: none; will-change: transform;
+  background:
+    linear-gradient(#f4f1ea, #f4f1ea) left top / 9px 2px, linear-gradient(#f4f1ea, #f4f1ea) left top / 2px 9px,
+    linear-gradient(#f4f1ea, #f4f1ea) right top / 9px 2px, linear-gradient(#f4f1ea, #f4f1ea) right top / 2px 9px,
+    linear-gradient(#f4f1ea, #f4f1ea) left bottom / 9px 2px, linear-gradient(#f4f1ea, #f4f1ea) left bottom / 2px 9px,
+    linear-gradient(#f4f1ea, #f4f1ea) right bottom / 9px 2px, linear-gradient(#f4f1ea, #f4f1ea) right bottom / 2px 9px;
+  background-repeat: no-repeat; filter: drop-shadow(0 0 2px #000); }
+.hud-lock.on { display: block; }
 .hud-weapon { margin-top: 6px; font: 600 14px/1.2 Pretendard, sans-serif; color: #fff; text-shadow: 0 1px 3px #000; text-align: right; pointer-events: none; }
 .hud-menu { position: fixed; left: 24px; top: 64px; min-width: 240px; padding: 12px 14px; background: rgba(12,12,14,0.82); color: #eee; font: 14px/1.6 Pretendard, sans-serif; border-radius: 6px; display: none; pointer-events: none; }
 .hud-menu.on { display: block; }

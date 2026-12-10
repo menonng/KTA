@@ -1476,7 +1476,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
     const clerk = (u: number, v: number, towards: '-v' | '-u' | '+u') => {
       const [x, z] = P(u, v);
       const [dx, dz] = towards === '-v' ? [-s.nx, -s.nz] : towards === '-u' ? [-tx, -tz] : [tx, tz];
-      set.clerks.push({ x, y: s.y, z, yaw: Math.atan2(dx, dz), v: 0, u: R(), seed: R(), scale: 0.95 + R() * 0.1, civ: true, shop: si });
+      set.clerks.push({ x, y: s.y, z, yaw: Math.atan2(dx, dz), v: 0, u: R(), seed: R(), scale: 0.95 + R() * 0.1, civ: true, role: 'clerk', shop: si });
     };
     const sell = (u: number, v: number) => {
       const it = SELL[s.trade] ?? ['물건', 0, 0];

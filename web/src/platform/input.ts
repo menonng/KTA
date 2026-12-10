@@ -127,7 +127,7 @@ export class Input {
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== this.el) return;
       this.yaw -= e.movementX * 0.0035 * settings.sens;
-      this.pitch = Math.min(1.25, Math.max(-0.15, this.pitch + e.movementY * 0.0028 * settings.sens * (settings.invertY ? -1 : 1)));
+      this.pitch = Math.min(1.25, Math.max(-1.0, this.pitch + e.movementY * 0.0028 * settings.sens * (settings.invertY ? -1 : 1)));
     });
     el.addEventListener('pointerdown', (e) => this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e));
