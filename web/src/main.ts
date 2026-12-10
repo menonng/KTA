@@ -1877,6 +1877,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
   });
   (window as unknown as { __kta: typeof api }).__kta = api;
+  // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
+  void api.signsReady.then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours }) }));
 
   // ---- Breakable glass (play/glass.ts, render/glassfx.ts, audio/glass.ts): rounds, blows and the
   // car meet building panes, station glass and the subway car's windows; bystanders hear it.

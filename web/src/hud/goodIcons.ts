@@ -1,6 +1,7 @@
 // Little pictures of the goods for the shop list and the bag (drawn once per good on a canvas,
 // kept as data URLs). Each model type has its own drawing in the good's colours.
 import type { Good } from '../play/goods';
+import { CLOTHES } from '../play/clothes';
 
 const cache = new Map<string, string>();
 const S = 96;
@@ -409,7 +410,9 @@ export function goodIcon(g: Good): string {
       c.lineTo(62, 18);
       c.quadraticCurveTo(48, 28, 34, 18);
       c.fill();
-      if (g.top === 'shirt') {
+      const cl = g.cloth ? CLOTHES[g.cloth] : undefined;
+      const fab = cl?.fabric;
+      if (fab === 'check' || fab === 'oxford' || fab === 'flannel') {
         c.strokeStyle = b;
         c.lineWidth = 2;
         for (let i = 0; i < 6; i++) {
@@ -422,7 +425,7 @@ export function goodIcon(g: Good): string {
           c.lineTo(76, 34 + i * 9);
           c.stroke();
         }
-      } else if (g.top === 'knit') {
+      } else if (fab === 'knit') {
         c.strokeStyle = shade(a, -0.25);
         c.lineWidth = 2;
         for (let i = 0; i < 4; i++) {
@@ -430,13 +433,13 @@ export function goodIcon(g: Good): string {
           for (let y = 26; y < 84; y += 6) c.lineTo(34 + i * 10 + ((y / 6) % 2 ? 3 : -3), y);
           c.stroke();
         }
-      } else if (g.top === 'hoodie') {
+      } else if (cl?.shape.hood) {
         c.fillStyle = b;
         c.fillRect(36, 60, 24, 12);
         c.beginPath();
         c.ellipse(48, 22, 14, 7, 0, 0, Math.PI);
         c.fill();
-      } else if (g.top === 'vest') {
+      } else if (fab === 'quilt') {
         c.strokeStyle = b;
         c.lineWidth = 2;
         for (let y = 34; y < 84; y += 8) {
@@ -445,10 +448,132 @@ export function goodIcon(g: Good): string {
           c.lineTo(68, y);
           c.stroke();
         }
-      } else if (g.col2) label('SEOUL', 48, 46, 9, g.col2);
+      } else if (cl?.print && g.col2) label(cl.print === '뭐신사' ? 'MWOSINSA' : cl.print, 48, 46, cl.print.length > 5 ? 6 : 9, g.col2);
+      break;
+    }
+    case 'coat': {
+      // Outer: a long or short body with a zip, quilted channels for padding, sleeveless for a vest.
+      const cl = g.cloth ? CLOTHES[g.cloth] : undefined;
+      const long = cl?.shape.skirt !== undefined, vest = cl?.shape.sleeve === 0;
+      const bot = long ? 90 : 76;
+      c.fillStyle = lin(0, 14, 0, bot, [[0, shade(a, 0.18)], [1, shade(a, -0.25)]]);
+      c.beginPath();
+      c.moveTo(36, 14);
+      if (vest) {
+        c.lineTo(28, 22);
+        c.lineTo(30, bot);
+        c.lineTo(66, bot);
+        c.lineTo(68, 22);
+      } else {
+        c.lineTo(16, 24);
+        c.lineTo(12, long ? 72 : 64);
+        c.lineTo(22, long ? 72 : 64);
+        c.lineTo(26, 38);
+        c.lineTo(26, bot);
+        c.lineTo(70, bot);
+        c.lineTo(70, 38);
+        c.lineTo(74, long ? 72 : 64);
+        c.lineTo(84, long ? 72 : 64);
+        c.lineTo(80, 24);
+      }
+      c.lineTo(60, 14);
+      c.lineTo(48, 20);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = shade(a, -0.45);
+      c.lineWidth = 1.5;
+      if (cl?.fabric === 'down' || cl?.fabric === 'quilt')
+        for (let y = 26; y < bot; y += long ? 9 : 8) {
+          c.beginPath();
+          c.moveTo(vest ? 30 : 26, y);
+          c.lineTo(vest ? 66 : 70, y);
+          c.stroke();
+        }
+      c.beginPath();
+      c.moveTo(48, 20);
+      c.lineTo(48, bot);
+      c.stroke();
+      break;
+    }
+    case 'pants': {
+      const cl = g.cloth ? CLOTHES[g.cloth] : undefined;
+      const short = (cl?.shape.leg ?? 1) < 0.7;
+      const bot = short ? 58 : 88;
+      c.fillStyle = lin(0, 12, 0, bot, [[0, shade(a, 0.15)], [1, shade(a, -0.25)]]);
+      c.beginPath();
+      c.moveTo(28, 12);
+      c.lineTo(68, 12);
+      c.lineTo(72, bot);
+      c.lineTo(52, bot);
+      c.lineTo(48, short ? 36 : 40);
+      c.lineTo(44, bot);
+      c.lineTo(24, bot);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = cl?.fabric === 'denim' ? (g.col2 ?? '#c89a52') : shade(a, -0.4);
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(28, 18);
+      c.lineTo(68, 18);
+      c.stroke();
+      if (cl?.fabric === 'sweat' && g.col2) {
+        c.strokeStyle = g.col2;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(26, 20);
+        c.lineTo(25, bot);
+        c.moveTo(70, 20);
+        c.lineTo(71, bot);
+        c.stroke();
+      }
+      break;
+    }
+    case 'shoes': {
+      const cl = g.cloth ? CLOTHES[g.cloth] : undefined;
+      if (cl?.shape.shoe === 'slide') {
+        c.fillStyle = shade(a, -0.1);
+        rr(14, 62, 68, 12, 6);
+        c.fill();
+        c.fillStyle = a;
+        rr(22, 46, 44, 18, 9);
+        c.fill();
+        c.fillStyle = g.col2 ?? '#f2f1ec';
+        rr(58, 20, 20, 40, 8);
+        c.fill();
+      } else {
+        c.fillStyle = lin(0, 36, 0, 74, [[0, shade(a, 0.1)], [1, shade(a, -0.15)]]);
+        c.beginPath();
+        c.moveTo(14, 70);
+        c.lineTo(16, 48);
+        c.quadraticCurveTo(30, 34, 46, 44);
+        c.quadraticCurveTo(64, 50, 82, 58);
+        c.lineTo(84, 70);
+        c.closePath();
+        c.fill();
+        c.fillStyle = g.col2 ?? '#d8d2c4';
+        c.fillRect(13, 68, 72, 7);
+        c.strokeStyle = 'rgba(60,60,60,0.5)';
+        c.lineWidth = 1.5;
+        for (let i = 0; i < 4; i++) {
+          c.beginPath();
+          c.moveTo(34 + i * 6, 42 + i * 2);
+          c.lineTo(40 + i * 6, 48 + i * 2);
+          c.stroke();
+        }
+      }
       break;
     }
     case 'cap':
+      if (g.cloth && CLOTHES[g.cloth]?.shape.hat === 'beanie') {
+        c.fillStyle = lin(0, 20, 0, 70, [[0, shade(a, 0.2)], [1, shade(a, -0.25)]]);
+        c.beginPath();
+        c.ellipse(48, 58, 28, 34, 0, Math.PI, 0);
+        c.fill();
+        c.fillStyle = shade(a, -0.15);
+        rr(18, 52, 60, 16, 4);
+        c.fill();
+        break;
+      }
       c.fillStyle = lin(0, 26, 0, 66, [[0, shade(a, 0.2)], [1, shade(a, -0.25)]]);
       c.beginPath();
       c.arc(46, 56, 26, Math.PI, 0);
