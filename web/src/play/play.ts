@@ -23,7 +23,10 @@ import { STATIONS_PLACED } from '../render/bikes';
 import { PoliceGear } from '../render/policegear';
 import { CarDoor, hasDoor } from '../render/doorfx';
 import { addDamage, damageTotal, HARD, IMPACT } from '../render/damage';
-import { Victims, type Victim } from './victims';
+import { Victims, type Victim, type HitOpts } from './victims';
+
+/** What a blow does to whoever it lands on (Victims.hit without the striker's place). */
+type Blow = Omit<HitOpts, 'tx' | 'tz'>;
 import type { Commuters, Commuter } from '../sim/commuters';
 import type { TrainFolk } from './resist';
 import type { Clerks, Clerk } from './clerks';
@@ -40,7 +43,7 @@ type Car = CarInst & { v: number; steer: number; stuck: number; back: number; se
 /** A police officer on foot, from car `car` (its door at side `side`). */
 type Officer = Walker & { car: Car; side: number; home: boolean; cd?: number; blank?: boolean; aim?: number; hp?: number; stun?: number; downT?: number; looted?: boolean };
 /** Someone a round or a blow can land on. */
-type Body = { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Victim } | { k: 'com'; c: Commuter } | { k: 'clerk'; c: Clerk } | { k: 'rider'; id: number };
+type Body = { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Victim } | { k: 'com'; c: Commuter } | { k: 'clerk'; c: Clerk } | { k: 'rider'; id: number } | { k: 'corpse'; w: Walker };
 /** What a round ended on (render/bulletfx.ts picks the puff by it). */
 export type RoundHit = 'air' | 'wall' | 'ground' | 'car' | 'body';
 /** Guns one hand can fire from the driver's seat. */
@@ -274,7 +277,7 @@ export class Play {
    * the victim, or null when `i` is not out on the street.
    */
   /** A station commuter is struck: the station lets go of them and they react like anyone. */
-  private hitCommuter(c: Commuter, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitCommuter(c: Commuter, dmg: number, from: number, o: Blow) {
     this.commuters?.release(c);
     const v = this.victims.adopt(c, true);
     v.st = 'stagger';
@@ -282,7 +285,7 @@ export class Play {
   }
 
   /** A shop clerk is struck: the shop lets go of them and they react like anyone. */
-  private hitClerk(c: Clerk, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitClerk(c: Clerk, dmg: number, from: number, o: Blow) {
     this.clerks?.release(c);
     const v = this.victims.adopt(c as unknown as Victim, true);
     v.st = 'stagger';
@@ -290,7 +293,7 @@ export class Play {
   }
 
   /** A passenger of the train car is struck (id from TrainFolk.targets): out of their place, and they react. */
-  private hitRider(id: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitRider(id: number, dmg: number, from: number, o: Blow) {
     const t = this.train;
     const w = t?.takeOut(id);
     if (!t || !w) return null;
@@ -326,7 +329,7 @@ export class Play {
     this.d.hud.toast(msg, ms);
   }
 
-  private hitPed(i: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitPed(i: number, dmg: number, from: number, o: Blow) {
     const k = i * 4, cv = this.cv;
     let v = this.victims.of(i);
     if (!v) {
@@ -337,6 +340,11 @@ export class Play {
     }
     this.victims.hit(v, dmg, from, { ...o, tx: this.pv[0], tz: this.pv[2] });
     return v;
+  }
+
+  /** Debug (__kta.ragdoll.drop): crowd pedestrian `i` knocked flat where they stand. */
+  dropPed(i: number, dead = false) {
+    return this.hitPed(i, dead ? 999 : 1, 0, { drop: true, lethal: dead, shove: 0.01 });
   }
 
   /** Debug: armour spots. */
@@ -442,6 +450,8 @@ export class Play {
         if (o.down || !inReach(o.x, o.z, o.y)) continue;
         hit = true;
         this.hitOfficer(o, spec.dmg, spec.stun, face);
+        // The blow lands on the chest: the ragdoll takes it when the officer goes down.
+        (o.kicks ??= []).push({ x: o.x, y: o.y + 1.3, z: o.z, vx: fx * 2, vy: 0.3, vz: fz * 2, r: 0.45, all: 0.35 });
       }
       const blow = { shove: 2.2, stun: spec.stun || undefined };
       let struck = false;
@@ -548,7 +558,7 @@ export class Play {
       if (lying ? r > 0.8 || Math.abs(perp.y) > 0.3 : r > 0.45 || Math.abs(perp.y) > 0.75) return;
       if (Math.hypot(x - px, z - pz) > spec.range) return;
       [best, target, head] = [t, b, !lying && perp.y < -0.48 && r < 0.2];
-    });
+    }, true);
     let ground = false;
     // The ground stops a round aimed down; a car in the way takes it; the helicopter can be hit.
     if (d.y < -0.01) {
@@ -612,8 +622,14 @@ export class Play {
     // A round through the head counts two and a half times. Anyone a bullet leaves at half or
     // less goes down where they stand (`wound`).
     const dmg = spec.dmg * (head ? 2.5 : 1), along = Math.atan2(d.x, d.z);
-    const blow = { shove: gas ? 0.4 : 1.2 + spec.dmg * 0.03, lethal: !gas, wound: !gas, stun: spec.stun || undefined };
+    // Where the round lands and which way it travels: the body takes the push at that part.
+    const at: [number, number, number] = [end.x, end.y, end.z], dir: [number, number, number] = [d.x, d.y, d.z];
+    const blow: Blow = { shove: gas ? 0.4 : 1.2 + spec.dmg * 0.03, lethal: !gas, wound: !gas, stun: spec.stun || undefined, at, dir };
     const tg = target as Body | null;
+    if (tg && !gas && (tg.k === 'officer' || tg.k === 'corpse')) {
+      const w = tg.k === 'officer' ? tg.o : tg.w;
+      (w.kicks ??= []).push(this.victims.roundKick(at, dir, dmg));
+    }
     if (tg?.k === 'officer') this.hitOfficer(tg.o, dmg, spec.stun, face);
     else if (tg?.k === 'fled') this.victims.hit(tg.f, dmg, along, { ...blow, tx: px, tz: pz });
     else if (tg?.k === 'ped') this.hitPed(tg.i, dmg, along, blow);
@@ -630,10 +646,16 @@ export class Play {
   }
 
   /** Everyone a round or a blow could land on, with where they are (`lying`: on the ground). */
-  private eachBody(f: (x: number, y: number, z: number, lying: boolean, b: Body) => void) {
+  private eachBody(f: (x: number, y: number, z: number, lying: boolean, b: Body) => void, corpses = false) {
     const py = this.pv[1];
-    for (const o of this.officers) if (!o.down) f(o.x, o.y, o.z, false, { k: 'officer', o });
-    for (const v of this.victims.list) if (!v.dead) f(v.x, v.y, v.z, v.st === 'down', { k: 'fled', f: v });
+    for (const o of this.officers) {
+      if (!o.down) f(o.x, o.y, o.z, false, { k: 'officer', o });
+      else if (corpses && o.rag) f(o.x, o.y, o.z, true, { k: 'corpse', w: o });
+    }
+    for (const v of this.victims.list) {
+      if (!v.dead) f(v.x, v.y, v.z, v.st === 'down', { k: 'fled', f: v });
+      else if (corpses && v.rag) f(v.x, v.y, v.z, true, { k: 'corpse', w: v });
+    }
     for (let i = 0, k = 0; k < this.cv.length; i++, k += 4) {
       if (this.cv[k] < 1e5) f(this.cv[k], this.crowdY[i] ?? py, this.cv[k + 1], false, { k: 'ped', i });
     }
@@ -907,7 +929,8 @@ export class Play {
       }
     }
     if (this.heli && Math.hypot(this.heli.x - x, this.heli.y - y, this.heli.z - z) < R * 0.8) this.hitHeli(999, byPlayer);
-    // People: everyone near is thrown flat.
+    // People: everyone near is thrown flat (bodies already lying are thrown too: the ragdolls).
+    this.victims.onBlast?.(x, y, z, R);
     for (const o of this.officers) {
       if (Math.hypot(o.x - x, o.z - z) > R * 1.1 || Math.abs(o.y - y) > 4) continue;
       o.hp = 0;
@@ -919,7 +942,7 @@ export class Play {
     const blast = (dx: number, dz: number) => {
       const f = Math.max(0, 1 - Math.hypot(dx, dz) / (R * 1.3));
       const turn = (Math.sin(dx * 12.9898 + dz * 78.233) * 43758.5453) % 1;
-      return { dmg: 220 * f * f, from: Math.atan2(dx, dz), o: { shove: 3 + 9 * f, drop: true, lethal: true, lift: f > 0.15 ? 2.5 + 6 * f : 0, spin: (turn < 0 ? -1 : 1) * (2 + 5 * f), world: !byPlayer } };
+      return { dmg: 220 * f * f, from: Math.atan2(dx, dz), o: { shove: 3 + 9 * f, drop: true, lethal: true, lift: f > 0.15 ? 2.5 + 6 * f : 0, spin: (turn < 0 ? -1 : 1) * (2 + 5 * f), world: !byPlayer, blast: true } };
     };
     for (const f of this.victims.list) {
       const dx = f.x - x, dz = f.z - z;
@@ -1904,6 +1927,17 @@ export class Play {
           this.hurt((Math.abs(o.v) - 3) * 9);
           hud.toast('차에 치였습니다', 1200);
           this.events.push({ k: 'hitByCar', v: Math.abs(o.v) });
+          // Hard enough to take the legs: down as a ragdoll, the bumper's push on the shins and
+          // the bonnet's on the hips.
+          const sp = Math.abs(o.v);
+          if (sp > 7) {
+            this.stunT = Math.max(this.stunT, 1.2 + sp * 0.08);
+            const s = Math.sign(o.v), fx = Math.sin(o.yaw) * s * sp, fz = Math.cos(o.yaw) * s * sp, kb = people.heroBody;
+            (kb.kicks ??= []).push(
+              { x: pv[0], y: pv[1] + 0.5, z: pv[2], vx: fx * 0.9, vy: 1 + sp * 0.12, vz: fz * 0.9, r: 0.5, all: 0.3 },
+              { x: pv[0], y: pv[1] + 1.0, z: pv[2], vx: fx * 0.3, vy: 1.5 + sp * 0.2, vz: fz * 0.3, r: 0.6, all: 0.5 },
+            );
+          }
         }
       }
     }

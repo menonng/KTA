@@ -15,7 +15,7 @@
 // Everyone has 100 health. A punch takes a fifth of it, a pistol round under half; a head shot is
 // worth 2.5 rounds. People drop the cash they carry when they go down.
 import type { Walker } from '../render/humans';
-import { RAG } from './ragdoll';
+import { RAG, type Kick } from './ragdoll';
 
 export type Victim = Walker & {
   /** Crowd index this person was taken from (-1: a driver, a commuter, a trader). */
@@ -218,14 +218,18 @@ export class Victims {
    * legs, lifting the body over (`lift`); a fist or shove at the chest. Blasts push every part
    * from their centre instead (Victims.onBlast).
    */
+  /** The push of a round of `dmg` landing at `at` going along `dir` (on the parts near it). */
+  roundKick(at: readonly number[], dir: readonly number[], dmg: number): Kick {
+    const k = (2.2 + Math.min(80, dmg) * 0.055) * RAG.shot;
+    return { x: at[0], y: at[1], z: at[2], vx: dir[0] * k, vy: dir[1] * k, vz: dir[2] * k, r: 0.2, all: 0.15 };
+  }
+
   private kick(v: Victim, dmg: number, from: number, sh: number, o: HitOpts) {
     if (o.blast) return;
     const s = v.scale, fx = Math.sin(from), fz = Math.cos(from);
     const ks = (v.kicks ??= []);
-    if (o.at && o.dir) {
-      const k = (2.2 + Math.min(80, dmg) * 0.055) * RAG.shot;
-      ks.push({ x: o.at[0], y: o.at[1], z: o.at[2], vx: o.dir[0] * k, vy: o.dir[1] * k, vz: o.dir[2] * k, r: 0.2, all: 0.15 });
-    } else if ((o.lift ?? 0) > 0) {
+    if (o.at && o.dir) ks.push(this.roundKick(o.at, o.dir, dmg));
+    else if ((o.lift ?? 0) > 0) {
       const k = sh * RAG.car;
       ks.push({ x: v.x - fx * 0.2, y: v.y + 0.5 * s, z: v.z - fz * 0.2, vx: fx * k * 1.1, vy: (o.lift ?? 0) * 0.4, vz: fz * k * 1.1, r: 0.5, all: 0.3 });
       ks.push({ x: v.x, y: v.y + 1.0 * s, z: v.z, vx: fx * k * 0.25, vy: (o.lift ?? 0) * 0.75, vz: fz * k * 0.25, r: 0.6, all: 0.6 });
