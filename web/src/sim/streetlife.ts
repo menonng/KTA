@@ -126,9 +126,9 @@ export class StreetLife {
           let c = r;
           const pick = (p: number) => (c -= p) < 0;
           if (young && (campus || age === '10s') && pick(0.35)) act = ACT.packs;
-          else if (pick(grouped ? 0.08 : 0.24)) act = ACT.text1;
+          else if (pick(grouped ? 0.14 : 0.28)) act = ACT.text1;
           else if (pick(offices && office ? 0.09 : 0.05)) act = ACT.call;
-          else if (pick(grouped ? 0.04 : 0.13)) act = ACT.buds;
+          else if (pick(grouped ? 0.06 : 0.14)) act = ACT.buds;
           else if (pick(morning ? 0.16 : office ? (offices ? 0.12 : 0.07) : 0.02)) act = ACT.coffee;
           else if (pick(hour >= 11 && hour < 21 ? 0.07 : 0.01)) act = ACT.shopping;
           else if (pick(pr.sex === 'm' && office && !young ? 0.03 : 0.004)) act = ACT.box;
@@ -168,6 +168,7 @@ export class StreetLife {
     const states: Record<string, number> = {};
     const ages: Record<string, number> = {};
     const STATES = ['walking', 'standing', 'window', 'smoking', 'corner', 'chatting'];
+    const rows: [number, string, string, string][] = [];
     for (const { i } of idx.slice(0, n)) {
       const a = ACT_NAME[P.actOf[i]] ?? '?';
       acts[a] = (acts[a] ?? 0) + 1;
@@ -177,7 +178,8 @@ export class StreetLife {
       if (P.sway[i]) states['drunk sway'] = (states['drunk sway'] ?? 0) + 1;
       const age = P.profileOf(i).age;
       ages[age] = (ages[age] ?? 0) + 1;
+      rows.push([i, a, s + (P.sway[i] ? ' (sway)' : ''), age]);
     }
-    return { n: Math.min(n, idx.length), hour: this.d.hour(), acts, states, ages };
+    return { n: Math.min(n, idx.length), hour: this.d.hour(), acts, states, ages, rows };
   }
 }

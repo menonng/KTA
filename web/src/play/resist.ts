@@ -62,6 +62,8 @@ interface Part {
   /** Touching the attacker this long (s). */
   touch: number;
   rang?: boolean;
+  /** Health when they took the role (struck since: out of it, unless a fighter). */
+  hp0: number;
 }
 
 export class Resist {
@@ -183,7 +185,7 @@ export class Resist {
     v.tx = px;
     v.tz = pz;
     v.life = Math.max(v.life, 20);
-    const p: Part = { v, role, t: 0, wait: 0, punch: 0.4, car, seat, touch: 0 };
+    const p: Part = { v, role, t: 0, wait: 0, punch: 0.4, car, seat, touch: 0, hp0: v.hp };
     if (role === FREEZE) {
       v.held = false;
       v.st = 'cower';
@@ -223,7 +225,7 @@ export class Resist {
       const role = resist_role((k?.sex ?? 'm') === 'm', decade, BUILD[style] ?? 0, 0, false, 1 + others, others, this.weapon, false, false, !!v.stay, Math.random(), Math.random());
       if (role !== FIGHT) continue;
       this.counts[FIGHT]++;
-      const p: Part = { v, role: FIGHT, t: 0, wait: 0.7, punch: 0.3, car: !!v.keep, seat: (v as Victim & { seat?: number }).seat ?? -1, touch: 0 };
+      const p: Part = { v, role: FIGHT, t: 0, wait: 0.7, punch: 0.3, car: !!v.keep, seat: (v as Victim & { seat?: number }).seat ?? -1, touch: 0, hp0: v.hp };
       this.parts.push(p);
     }
   }
@@ -276,12 +278,18 @@ export class Resist {
       if (!v.held) {
         // Struck or frightened (victims.ts drives them meanwhile). Fighters still able come back at him.
         const fighter = p.role === FIGHT || p.role === TACKLE;
+        const scared = v.hp >= p.hp0 - 0.5 && (v.st === 'flee' || v.st === 'cower');
         if (fighter && v.hp > 35 && (v.st === 'flee' || v.st === 'cower') && v.t > 0.3) {
           v.held = true;
           v.cower = 0;
           v.flinch = 0;
           p.wait = 0.4;
           p.touch = 0;
+        } else if (scared && (p.role === CALL || p.role === FILM || (p.role === FLEE && p.car))) {
+          // Startled by another shot but not hurt: they carry on (the caller crouched lower).
+          v.held = true;
+          v.flinch = 0;
+          v.st = 'flee';
         } else if (p.role !== FREEZE && !(p.role === FLEE && !p.car)) {
           v.upper = undefined;
           v.prop = undefined;
@@ -369,6 +377,8 @@ export class Resist {
           v.v = 0;
           v.upper = { clip: 'call', u: (p.t / 4) % 1, w: Math.min(1, p.t * 2) };
           v.prop = 'ear';
+          // Against a gun, crouched behind what cover there is.
+          v.cower = this.weapon >= 3 ? 0.55 : 0;
           // Turned half away, a hand over the other ear.
           this.turnTo(v, toHim + 2.2, dt, 3);
           if (d < 4) this.move(v, p.car, (-dx / d) * dt * 0.8, (-dz / d) * dt * 0.8);

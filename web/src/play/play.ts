@@ -459,7 +459,6 @@ export class Play {
     }
     this.events.push({ k: gas ? 'gas' : 'pshot', v: spec.snd ?? 0 });
     this.shake = Math.max(this.shake, [0.05, 0.04, 0.16, 0.07][spec.snd ?? 0] ?? 0.05);
-    if (!gas || anyHit) this.onViolence?.(px, pz, w);
     // A gunshot in a Korean street: everyone hears it.
     if (!gas) this.crime(Math.max(1, 3 - this.stars), '총기 발포');
     else if (anyHit) this.crime(1, '가스총 사용');
@@ -470,6 +469,8 @@ export class Play {
       if (py < -1) this.commuters?.panic(px, pz, py);
       this.clerks?.alarm(px, pz, py, 2);
     }
+    // After the general fright above, so those who take a part keep it.
+    if (!gas || anyHit) this.onViolence?.(px, pz, w);
   }
 
   /** One round (or pellet) along `d` from `o`; returns true if it hit someone. */
