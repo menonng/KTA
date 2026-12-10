@@ -62,6 +62,8 @@ export interface FacadeRow {
   podium: number;
   podiumStoreys: number;
   crown: number;
+  /** Curtain wall: 1 proud caps, 2 no spandrel band (as the shader's parameter row). */
+  flags: number;
 }
 
 export const FACADE_TABLE = {
@@ -171,6 +173,7 @@ export async function loadFacadeTable(game: Game, region: string, toXZ: (lat: nu
       podium: PODIUM[e.podium ?? 'none'] ?? 0,
       podiumStoreys: e.podiumStoreys ?? 0,
       crown: CROWN[e.crown ?? 'none'] ?? 0,
+      flags: (e.caps ? 1 : 0) | (e.noSpandrel ? 2 : 0),
     });
   }
   if (!hits.length) return 0;

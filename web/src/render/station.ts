@@ -10,6 +10,7 @@
 import { buildShops, planShops, type ShopClerk, type ShopPoint, type ShopUnit } from './stationshops';
 import type { Walker } from './humans';
 import * as THREE from 'three';
+import { STATION_GLASS, glassMaterial, tapGlassBuilder } from '../play/glass';
 import { edgeOf, inOf, runDir, sidePlat } from '../sim/platform';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
@@ -619,6 +620,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     aoPad: contactPadMaterial(0.7, 0.45),
   };
   const B: Record<keyof typeof M, Builder> = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as never;
+  // Breakable glass (play/glass.ts): every pane of the shared glass registers, the material shows the damage.
+  STATION_GLASS.clear();
+  tapGlassBuilder(B.glass, STATION_GLASS);
+  glassMaterial(M.glass, STATION_GLASS);
   // Finishes that differ by station (sim/stationlooks.ts): claddings, floors, ceilings, colours.
   const dyn = new Map<string, { m: THREE.Material; b: Builder }>();
   const dynB = (key: string, make: () => THREE.Material, withRef = false) => {

@@ -8,6 +8,7 @@
 // the paint off in the dented area and crazes the glass. Nothing is re-meshed: the cost is a few
 // instructions per vertex and three small per-instance attributes.
 import * as THREE from 'three';
+import { GLASS_TEX } from './glassfx';
 
 export interface Damaged {
   t: number;
@@ -29,6 +30,9 @@ export const HARD = { wall: 1, pole: 1.1, car: 0.75, bike: 0.25, person: 0.04, s
  * A body-on-frame SUV or a bus barely dents and wrecks what it hits; a kei car folds.
  */
 export const SOFT = [1.0, 1.2, 0.8, 1.0, 1.1, 0.45, 0.9, 0.92, 1.05, 1.25, 1.0, 0.9, 1.3, 1.2];
+/** Crash hook for the windows (play/glass.ts `Glass.carCrash`): face 0 front, 1 rear, 2 +x, 3 -x. */
+export const carGlassHook: { crash: ((c: Damaged, face: number, along: number, dv: number, hard: number) => void) | null } = { crash: null };
+
 export const IMPACT = [0.75, 0.62, 0.95, 0.75, 1.0, 1.35, 0.85, 0.85, 0.85, 0.65, 0.3, 0.35, 0.15, 0.18];
 
 /**
@@ -57,6 +61,7 @@ export function addDamage(c: Damaged, half: [number, number], px: number, pz: nu
   const w = add / (d[face] + add);
   d[4 + face] = d[4 + face] * (1 - w) + pos * w;
   d[face] += add;
+  if (dv > 8 && !two) carGlassHook.crash?.(c, face, pos, dv, hard);
   return add;
 }
 
@@ -69,7 +74,8 @@ export function damageTotal(c: Damaged) {
 const VERT_DECL = /* glsl */ `
 attribute vec4 aDmg;
 attribute vec4 aDmgP;
-attribute vec2 aBox;
+attribute vec4 aBox;
+varying vec4 vGlassSt;
 varying float vDmgW;
 varying float vDmgAll;
 varying vec3 vDmgLP;
@@ -115,6 +121,10 @@ vec3 kDmgOff(vec3 p, out float w) {
 `;
 
 const FRAG_DECL = /* glsl */ `
+varying vec4 vGlassSt;
+#ifdef KTA_DMG_GLASS
+uniform sampler2D tGlCrack;
+#endif
 varying float vDmgW;
 varying float vDmgAll;
 varying vec3 vDmgLP;
@@ -132,6 +142,31 @@ const FRAG_BODY = /* glsl */ `
 {
   float sc = smoothstep(0.04, 0.3, vDmgW);
 #ifdef KTA_DMG_GLASS
+  // Windows broken by rounds and crashes (play/glass.ts): a tempered side or rear pane gone (its
+  // crumbs round the edge), the laminated windscreen crazed in a web round the hits.
+  if (vGlassSt.z > 0.5 || vGlassSt.w > 0.0) {
+    vec3 q = vDmgLP;
+    float hw = max(vGlassSt.x, 0.3), hl = max(vGlassSt.y, 0.5);
+    vec3 fn = normalize(cross(dFdx(q), dFdy(q)));
+    bool side = abs(fn.x) > 0.62;
+    float bits = vGlassSt.z;
+    bool gone = side ? (q.x > 0.0 ? mod(bits, 2.0) > 0.5 : mod(floor(bits / 2.0), 2.0) > 0.5) : q.z < 0.0 && mod(floor(bits / 4.0), 2.0) > 0.5;
+    if (gone) {
+      float crumb = step(0.86, fract(sin(dot(floor(q * 70.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453));
+      if (crumb < 0.5) discard;
+      diffuseColor = vec4(0.8, 0.84, 0.84, 0.95);
+    } else if (!side && q.z > 0.0 && vGlassSt.w > 0.0) {
+      float hits = floor(vGlassSt.w);
+      float ax = (fract(vGlassSt.w) * 2.01 - 1.0) * hw * 0.5;
+      float sz = 0.22 + 0.12 * min(hits, 6.0);
+      vec2 l = vec2(q.x - ax, q.y - (hl > 3.0 ? 1.9 : 1.12)) / sz;
+      vec2 gx = dFdx(l), gy = dFdy(l);
+      vec3 t = abs(l.x) < 0.98 && abs(l.y) < 0.98 ? textureGrad(tGlCrack, (l * 0.5 + 0.5) * 0.5, gx * 0.25, gy * 0.25).rgb : vec3(0.0);
+      float c = max(t.r, t.b * 0.8);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.87), c);
+      diffuseColor.a = max(diffuseColor.a, c * 0.95);
+    }
+  }
   if (vDmgAll > 0.2) {
     vec3 q = vDmgLP * 9.0;
     float a = abs(fract(q.x + 0.6 * q.y) - 0.5) + abs(fract(q.z * 1.3 - 0.4 * q.y) - 0.5) * 0.7;
@@ -170,6 +205,7 @@ export function damageMaterial(m: THREE.Material) {
     prev(s, r);
     // A material whose onBeforeCompile calls another patched material's (clones) is patched already.
     if (s.vertexShader.includes('kDmgOff')) return;
+    if (m.transparent) s.uniforms.tGlCrack = GLASS_TEX; // the windscreen's web (render/glassfx.ts)
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace(
@@ -200,6 +236,7 @@ export function damageMaterial(m: THREE.Material) {
   vDmgW = kw;
   vDmgAll = aDmg.x + aDmg.y + aDmg.z + aDmg.w;
   vDmgLP = position;
+  vGlassSt = aBox;
 }`,
       );
     s.fragmentShader = s.fragmentShader
@@ -217,7 +254,7 @@ export function damageAttributes(geo: THREE.BufferGeometry, cap: number) {
     a.setUsage(THREE.DynamicDrawUsage);
     return a;
   };
-  const dmg = mk(4), pos = mk(4), box = mk(2);
+  const dmg = mk(4), pos = mk(4), box = mk(4);
   geo.setAttribute('aDmg', dmg);
   geo.setAttribute('aDmgP', pos);
   geo.setAttribute('aBox', box);

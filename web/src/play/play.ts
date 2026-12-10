@@ -173,6 +173,11 @@ export class Play {
    */
   inMarket = false;
   onMarketOffense: ((how: 'swing' | 'fire' | 'place') => void) | null = null;
+  /** Breakable glass (play/glass.ts): a round from `o` to `end` (`wall`: stopped by a wall), a blow
+   * at arm's reach that hit no one, a car against a wall at closing speed `dv`. */
+  onGlassShot: ((o: THREE.Vector3, end: THREE.Vector3, w: WeaponId, wall: boolean, car?: CarInst) => void) | null = null;
+  onGlassBlow: ((x: number, y: number, z: number, face: number, w: WeaponId, reach: number) => void) | null = null;
+  onGlassRam: ((x: number, z: number, nx: number, nz: number, dv: number) => void) | null = null;
   /** Riding a subway car (sheltered too, but a fist fight can still break out). */
   riding = false;
   /** Where the police last saw the player (they search there while the player is out of sight below ground). */
@@ -454,6 +459,7 @@ export class Play {
         // Those close by see it and back off.
         game.scare_pedestrians(px, pz, 7, 5);
       }
+      if (!struck) this.onGlassBlow?.(px, py, pz, face, w, spec.range + 0.35);
       if (hit) this.events.push({ k: 'punchHit' });
       return;
     }
@@ -581,19 +587,25 @@ export class Play {
         if (!gas) addDamage(car.c, CAR_HALF[car.c.t], end.x, end.z, 5.5, 0.6);
         if (!gas) this.gear.shot(hand, end, false);
         this.carHit(car.c, spec.dmg);
+        if (!gas) this.onGlassShot?.(hand, end, this.arsenal.cur, false, car.c);
         return false;
       }
     }
+    let wallHit = false;
     if (target) {
       const clear = game.camera_clear(hand.x, hand.y, hand.z, end.x, end.y, end.z);
       if (clear < 0.97) {
         end = hand.clone().lerp(end, clear);
         target = null;
+        wallHit = true;
       }
     } else {
       const far = o.clone().add(d.clone().multiplyScalar(spec.range));
-      end = hand.clone().lerp(far, game.camera_clear(hand.x, hand.y, hand.z, far.x, far.y, far.z));
+      const clr = game.camera_clear(hand.x, hand.y, hand.z, far.x, far.y, far.z);
+      end = hand.clone().lerp(far, clr);
+      wallHit = clr < 0.999;
     }
+    if (!gas) this.onGlassShot?.(hand, end, this.arsenal.cur, wallHit);
     if (!gas && (tracer || target)) this.gear.shot(hand, end, !target);
     // A round through the head counts two and a half times.
     const dmg = spec.dmg * (head ? 2.5 : 1), along = Math.atan2(d.x, d.z);
@@ -1018,6 +1030,18 @@ export class Play {
       const r = game.resolve_circle(px + Math.sin(from) * push, pz + Math.cos(from) * push, 0.3);
       game.place_player(r[0], r[1], this.pv[3], this.pv[4]);
     }
+  }
+
+  /**
+   * Glass the player broke (play/glass.ts): those near hear it and shy away; a shop front is
+   * property damage when anyone saw (`loud` 1 for a break, less for a crack).
+   */
+  glassBroken(x: number, y: number, z: number, shop: boolean, loud: number) {
+    const { game } = this.d;
+    if (y > -1) game.scare_pedestrians(x, z, 6 + 10 * loud, 3 + 3 * loud);
+    else this.commuters?.panic(x, z, y);
+    if (shop && loud >= 1) this.clerks?.alarm(x, z, y, 1);
+    if (loud >= 1 && this.witnesses(x, z, this.cv) >= (shop ? 1 : 2)) this.crime(1, '재물손괴');
   }
 
   private witnesses(x: number, z: number, cv: Float32Array, r = 14) {
@@ -1486,6 +1510,7 @@ export class Play {
     if (vn >= 0) return 0;
     // Bodywork: crushed where it met the wall (a circle radius beyond the colliding circles' centre).
     addDamage(c, CAR_HALF[c.t], cx - nx * hw, cz - nz * hw, -vn, HARD.wall);
+    if (c === this.car) this.onGlassRam?.(cx - nx * hw, cz - nz * hw, nx, nz, -vn);
     c.vx! -= vn * nx * 1.2;
     c.vz! -= vn * nz * 1.2;
     c.vx! *= 0.92;

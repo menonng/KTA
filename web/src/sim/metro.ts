@@ -1319,6 +1319,11 @@ export class Ride {
     return lx !== ox || lz !== oz ? [RIDE_X + lx, RIDE_Z + lz] : null;
   }
 
+  /** A point to the car frame (breakable windows, play/glass.ts): from the room while inside, from the world outside. */
+  carPoint(v: THREE.Vector3, o: THREE.Vector3) {
+    return this.toCar(v, o);
+  }
+
   /** A point to the car frame: from the room while inside, from the world outside. */
   private toCar(v: THREE.Vector3, o: THREE.Vector3) {
     return this.inside ? o.set(v.x - RIDE_X, v.y - this.fy, v.z - RIDE_Z) : o.copy(v).applyMatrix4(this.fromW);
