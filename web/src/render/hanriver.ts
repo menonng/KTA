@@ -24,10 +24,11 @@
 //            wall piers with catenary portals. Each bridge is matched by place to what its photos
 //            show; anything not in the table is a generic concrete box-girder bridge.
 //   behaviour  the guard rail along the banks and the parapets of every deck are solid (core
-//            obstacles), so nobody walks or drives off into the water and bridges stay crossable;
+//            obstacles), so no car drives off into the water and bridges stay crossable;
 //            pedestrians and traffic keep to their walkways and lanes, which cross only on bridges.
-//            Should the player still end up over the water (a teleport, a glitch), the game puts
-//            them back on the nearest bank (main.ts).
+//            Both are low enough (1.15 m, 1.3 m) for the player to vault: past them the bank's
+//            slope, walk and steps and the water itself are play/swim.ts's (bankFloor, piers,
+//            islandFloor below), which swims, dives and climbs out.
 import * as THREE from 'three';
 import { Q } from '../settings';
 import { SURFACE } from './surface';
@@ -41,6 +42,37 @@ const BED = -12;
 const DECK_TOP = -0.1;
 const ONEWAY = 128;
 const idle = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/** The bank's section (buildBanks): coping, 1:2 slope, riverside walk, steps (a ramp on 낮음). */
+const BANK = { top: -0.15, copeD: 0.86, walkY: -6.2, stepN: 4, stepW: 0.6, stepH: 0.55 };
+const SLOPE_END = BANK.copeD + (BANK.top - BANK.walkY) * 2;
+const WALK_END = SLOPE_END + 3;
+/** Distance from the bank top (sdf) where the last step stands over the water. */
+export const BANK_EDGE = WALK_END + BANK.stepN * BANK.stepW;
+/** Floor height (m) of the bank's section at distance d past its top edge (into the river). */
+export function bankFloor(d: number, low = Q.id === 'low'): number {
+  if (d < BANK.copeD) return 0.03;
+  if (d < SLOPE_END) return BANK.top - (d - BANK.copeD) * 0.5;
+  if (d < WALK_END) return BANK.walkY;
+  if (d < BANK_EDGE) {
+    if (low) return BANK.walkY - ((d - WALK_END) / (BANK_EDGE - WALK_END)) * BANK.stepN * BANK.stepH;
+    return BANK.walkY - BANK.stepH * (Math.floor((d - WALK_END) / BANK.stepW) + 1);
+  }
+  // the toe below the water, then the bed
+  const toe = Y_WATER - 0.6;
+  return d < BANK_EDGE + 6 ? toe + (BED - toe) * ((d - BANK_EDGE) / 6) : BED;
+}
+
+/** A pier footing in the water, as an oriented box (centre, unit across-deck axis, half sizes). */
+export interface PierBox {
+  x: number;
+  z: number;
+  ax: number;
+  az: number;
+  /** half size across the deck, along the deck (m) */
+  ha: number;
+  hb: number;
+}
 
 interface BankDoc {
   box: number[];
@@ -459,6 +491,10 @@ export class HanRiver {
   readonly group = new THREE.Group();
   readonly obstacles: number[] = [];
   decks: Deck[] = [];
+  /** Pier footings in the water (swimmers and boats go round them). */
+  readonly piers: PierBox[] = [];
+  /** The low islands' outlines with their bounds (islandFloor). */
+  private isles: { ring: P[]; x0: number; z0: number; x1: number; z1: number }[] = [];
   stats: HanStats = { ms: 0, banks: 0, bankVerts: 0, decks: 0, piers: 0, obstacles: 0, streaks: 0, islands: 0, trees: 0, floating: 0, bridges: {} };
   private grid = new Map<number, number[]>();
   /** Every road's segments (ax, az, bx, bz, hw) on the same 32 m grid: does a road go on here? */
@@ -513,6 +549,31 @@ export class HanRiver {
       if (Math.hypot(x - ax - dx * t, z - az - dz * t) < d.hw + pad) return true;
     }
     return false;
+  }
+
+  /**
+   * Ground height on or by a low island (the mound buildIslands draws, without its roughness; the
+   * shallow shelf round it), or null away from every island.
+   */
+  islandFloor(x: number, z: number): number | null {
+    for (const s of this.isles) {
+      if (x < s.x0 - 18 || x > s.x1 + 18 || z < s.z0 - 18 || z > s.z1 + 18) continue;
+      const d = distRing(s.ring, x, z);
+      if (pip(s.ring, x, z)) return Y_WATER + Math.min(2.2, 0.15 + d * 0.12);
+      if (d < 17) return Y_WATER - 0.4 - Math.min(2.5, d * 0.15);
+    }
+    return null;
+  }
+
+  /** The pier footing (x, z) is inside, grown by r, or null. */
+  pierAt(x: number, z: number, r: number): PierBox | null {
+    for (const p of this.piers) {
+      const dx = x - p.x, dz = z - p.z;
+      if (Math.abs(dx) > p.ha + p.hb + r + 1 || Math.abs(dz) > p.ha + p.hb + r + 1) continue;
+      const a = dx * p.ax + dz * p.az, b = -dx * p.az + dz * p.ax;
+      if (Math.abs(a) < p.ha + r && Math.abs(b) < p.hb + r) return p;
+    }
+    return null;
   }
 
   /** Index a road's segments that come within 20 m of the river. */
@@ -820,7 +881,8 @@ export class HanRiver {
             const k = run[run.length - 1];
             const ax = L.c[k][0] + L.n[k][0] * RAIL_D, az = L.c[k][1] + L.n[k][1] * RAIL_D;
             // a segment that runs into a deck is split at the deck's edge
-            this.wall(ax, az, x, z, 0.15, 2.0);
+            // (as high as the rail drawn: low enough to vault over onto the slope)
+            this.wall(ax, az, x, z, 0.15, 1.15);
           }
           run.push(i);
         }
@@ -1028,7 +1090,7 @@ export class HanRiver {
             sweep(G(g), sub, () => [[o + 0.1 * side, 0.5], [o + 0.1 * side, 1.25]], false, true, 0.5, 1 / 0.75);
             for (let k = 0; k + 1 < run.length; k++) {
               const a = run[k], b = run[k + 1];
-              this.obstacles.push(...boxAlong(L.c[a][0] + L.n[a][0] * o, L.c[a][1] + L.n[a][1] * o, L.c[b][0] + L.n[b][0] * o, L.c[b][1] + L.n[b][1] * o, 0.22, 1.6));
+              this.obstacles.push(...boxAlong(L.c[a][0] + L.n[a][0] * o, L.c[a][1] + L.n[a][1] * o, L.c[b][0] + L.n[b][0] * o, L.c[b][1] + L.n[b][1] * o, 0.22, 1.3));
             }
           }
           run = [];
@@ -1082,6 +1144,13 @@ export class HanRiver {
         const D = depthAt(s);
         const soff = -D;
         const W = hw * 2;
+        {
+          // the footing at the water line, for swimmers and boats
+          const r = Math.max(0.8, Math.min(1.35, hw * 0.11)) * 1.7;
+          const [ha, hb] =
+            style.pier === 'twin' ? [hw < 5 ? r : hw * 0.5 + r, r] : style.pier === 'tee' ? [1.6, 1.1] : style.pier === 'vee' ? [2.1, 1.5] : style.pier === 'wall' ? [W * 0.575, 4.5] : [W * 0.2, 1.4];
+          this.piers.push({ x: p[0], z: p[1], ax: nn[0], az: nn[1], ha, hb });
+        }
         if (style.pier === 'twin') {
           const r = Math.max(0.8, Math.min(1.35, hw * 0.11));
           const cols = hw < 5 ? [0] : [-hw * 0.5, hw * 0.5];
@@ -1209,6 +1278,7 @@ export class HanRiver {
       for (let i = 0; i < flat.length; i += 2) ring.push([flat[i], flat[i + 1]]);
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
       for (const [x, z] of ring) (x0 = Math.min(x0, x)), (z0 = Math.min(z0, z)), (x1 = Math.max(x1, x)), (z1 = Math.max(z1, z));
+      this.isles.push({ ring, x0, z0, x1, z1 });
       x0 -= STEP * 2;
       z0 -= STEP * 2;
       const nx = Math.ceil((x1 + STEP * 2 - x0) / STEP) + 1, nz = Math.ceil((z1 + STEP * 2 - z0) / STEP) + 1;

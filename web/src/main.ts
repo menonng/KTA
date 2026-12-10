@@ -856,6 +856,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // 한강 in 3D (render/hanriver.ts): banks, water, islands and bridges, after the first frames;
   // the banks' guard rail and the bridges' parapets join the core's obstacles.
   let han: HanRiver | null = null;
+  let river: import('./play/swim').River | null = null;
   void framesDrawn
     .then(() => HanRiver.load(here.id))
     .then(async (h) => {
@@ -864,6 +865,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
       han = h;
       Object.assign((window as unknown as { __kta: object }).__kta, { han: h });
+      // Past the rail and in the water: swimming, diving, a car going in (play/swim.ts).
+      const { River } = await import('./play/swim');
+      river = new River({ game, han: h, play, moves, people, audio, hud, scene });
+      Object.assign((window as unknown as { __kta: object }).__kta, { swim: { state: () => river!.state(), dunk: (x: number, z: number) => river!.dunk(x, z, pv), river } });
     });
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const precompile = async () => {
@@ -1075,6 +1080,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       return;
     }
     if (code === 'F10' || (code === 'Escape' && (opts.open || (!phone.open && !wmap.open)))) return opts.toggle();
+    // In the river (swimming, a car in the water): its own keys first.
+    if (!wmap.open && river?.key(code, pv)) return;
     const free = play.state === 'play' && !phone.open && !wmap.open;
     const onFoot = !play.driving && free;
     if (menuOpen && /^Digit[1-9]$/.test(code)) {
@@ -1187,6 +1194,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const aimDir = new THREE.Vector3();
   const fire = () => {
     if (play.state !== 'play' || phone.open || wmap.open || shop.open) return;
+    if (river?.blocksWeapon(play.arsenal.cur)) return;
     const spec = play.arsenal.spec;
     camera.getWorldDirection(aimDir);
     if (play.driving) {
@@ -2066,11 +2074,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       busCardWarm = true;
       card.warm();
     }
-    // Over the Han off any bridge on foot (a teleport, a glitch): back onto the nearest bank.
-    if (han && !play.driving && !ride.busy && pv[1] > -1 && !game.underground() && han.sdf(pv[0], pv[2]) > 1 && !han.onDeck(pv[0], pv[2], 1)) {
-      const [lx, lz] = han.landNear(pv[0], pv[2]);
-      game.spawn(lx, lz);
-    }
+    // Past the Han's rail or off a bridge: the bank, the water, a car going in (play/swim.ts).
+    river?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz, input.held('ControlLeft') || input.held('KeyC'), input.held('Space'), ride.busy || busRide.aboard, camera);
     if (doorsDirty) {
       // Doors the crowd goes in at: open shops (just in front of the fascia sign) and stair tops.
       doorsDirty = false;
@@ -2178,6 +2183,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
             ? // Knocked off balance by a jab or a shove: arms thrown out for a moment.
               { clip: 'flail', u: 0.3 + (0.45 - play.staggerT), w: 0.45 * Math.sin((play.staggerT / 0.45) * Math.PI) }
             : null;
+    river?.pose();
     // What draws the eyes of passers-by: landmarks, flashing lamps, anything burning.
     people.interests.length = 0;
     for (const l of lms.list) if (Math.abs(l.x - px) < 220 && Math.abs(l.z - pz) < 220) people.interests.push({ x: l.x, z: l.z, r: 75, up: true, duty: 0.3 });
@@ -2493,6 +2499,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
     // City-lit haze after dark; wet or overcast air carries more of it.
     post.atmo.glow.setRGB(0.016, 0.0105, 0.007).multiplyScalar(env.night.value * (env.weather === 'clear' ? 1 : 1.5));
+    river?.atmo(post.atmo, camera);
     if (!under && !inside && !riding) precip.update(dt, camera.position, env.night.value);
     precip.group.visible = !inside;
     mark('camera');
