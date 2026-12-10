@@ -63,6 +63,7 @@ import { clearSave, loadSave, writeSave } from './save';
 import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { Landmarks } from './render/landmarks';
+import { HanRiver } from './render/hanriver';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
 
@@ -761,6 +762,18 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const framesDrawn = new Promise<void>((r) => (onFrames = r));
   // Surveyed building facades (small table, after the first frames).
   void framesDrawn.then(() => loadFacadeTable(game, here.id, (la, lo) => fromLatLon(here, la, lo), () => kit?.facade?.replan()));
+  // 한강 in 3D (render/hanriver.ts): banks, water, islands and bridges, after the first frames;
+  // the banks' guard rail and the bridges' parapets join the core's obstacles.
+  let han: HanRiver | null = null;
+  void framesDrawn
+    .then(() => HanRiver.load(here.id))
+    .then(async (h) => {
+      if (!h) return;
+      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night);
+      if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
+      han = h;
+      Object.assign((window as unknown as { __kta: object }).__kta, { han: h });
+    });
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const precompile = async () => {
     // Everything visible only inside this synchronous block (no frame can be drawn in between);
@@ -1729,6 +1742,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mark('pre');
     game.step(dt, bits, fx, fz);
     mark('core');
+    // Over the Han off any bridge on foot (a teleport, a glitch): back onto the nearest bank.
+    if (han && !play.driving && !ride.busy && pv[1] > -1 && !game.underground() && han.sdf(pv[0], pv[2]) > 1 && !han.onDeck(pv[0], pv[2], 1)) {
+      const [lx, lz] = han.landNear(pv[0], pv[2]);
+      game.spawn(lx, lz);
+    }
     if (doorsDirty) {
       // Doors the crowd goes in at: open shops (just in front of the fascia sign) and stair tops.
       doorsDirty = false;

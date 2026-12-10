@@ -2000,6 +2000,7 @@ function buildSkylineFiller(night: { value: number }, used: [number, number, num
   };
   mat.customProgramCacheKey = () => 'kta-skyline-2';
   const inst = new THREE.InstancedMesh(geo, mat, count);
+  inst.name = 'kta-skyline-filler'; // (render/hanriver.ts clears it off the river)
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   let s = 7;
