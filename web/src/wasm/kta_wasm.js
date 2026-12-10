@@ -132,6 +132,20 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * What a circle at (x, z) cuts deepest into: [kind, depth, normal x, normal z]; kind 0 none,
+     * 1 wall, 2 light box, 3 parked car, 4 street furniture, 5 alley clutter, 6 added box.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    contact_at(x, z, r) {
+        const ret = wasm.game_contact_at(this.__wbg_ptr, x, z, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Crosswalks: x, z, yaw, width, length.
      * @returns {Float32Array}
      */

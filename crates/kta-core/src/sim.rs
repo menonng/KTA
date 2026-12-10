@@ -16,6 +16,10 @@ pub struct SegGrid {
     pub segs: Vec<[P2; 2]>,
     /// Wall height per segment (for the camera ray test).
     pub heights: Vec<f32>,
+    /// Segments [0, walls) are building outlines, [walls, walls + signs) standing light boxes,
+    /// the rest obstacle quads (4 each, in the order given): `World::contact_at` tells them apart.
+    pub walls: u32,
+    pub signs: u32,
 }
 
 impl SegGrid {
@@ -49,7 +53,47 @@ impl SegGrid {
                 f([x0, x1, z0, z1], i as u32);
             }
         });
-        SegGrid { min: mn, cell, w, h, cells, segs, heights }
+        let walls = segs.len() as u32;
+        SegGrid { min: mn, cell, w, h, cells, segs, heights, walls, signs: 0 }
+    }
+
+    /// The segment a circle at `p` (radius `r`) cuts deepest into: (segment id, depth, unit
+    /// normal pointing from the wall to the circle). None when it touches nothing.
+    pub fn deepest(&self, p: P2, r: f32) -> Option<(u32, f32, P2)> {
+        let cx = ((p[0] - self.min[0]) / self.cell).floor() as i64;
+        let cz = ((p[1] - self.min[1]) / self.cell).floor() as i64;
+        let mut best: Option<(u32, f32, P2)> = None;
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                let (x, z) = (cx + dx, cz + dz);
+                if x < 0 || z < 0 || x >= self.w as i64 || z >= self.h as i64 {
+                    continue;
+                }
+                for &si in self.cells.get(x, z) {
+                    let s = self.segs[si as usize];
+                    let (c, _) = closest_on_segment(p, s[0], s[1]);
+                    let d = [p[0] - c[0], p[1] - c[1]];
+                    let l2 = d[0] * d[0] + d[1] * d[1];
+                    if l2 >= r * r {
+                        continue;
+                    }
+                    let l = l2.sqrt();
+                    let depth = r - l;
+                    if best.is_some_and(|b| b.1 >= depth) {
+                        continue;
+                    }
+                    let n = if l > 1e-5 {
+                        [d[0] / l, d[1] / l]
+                    } else {
+                        let e = [s[1][0] - s[0][0], s[1][1] - s[0][1]];
+                        let el = (e[0] * e[0] + e[1] * e[1]).sqrt().max(1e-5);
+                        [e[1] / el, -e[0] / el]
+                    };
+                    best = Some((si, depth, n));
+                }
+            }
+        }
+        best
     }
 
     /// Approximate bytes held.
@@ -68,7 +112,9 @@ impl SegGrid {
         let mut heights = Vec::new();
         let mut mn = [f32::MAX, f32::MAX];
         let mut mx = [f32::MIN, f32::MIN];
+        let mut walls = 0u32;
         for b in &m.buildings {
+            walls += b.pts.len() as u32;
             let n = b.pts.len();
             for i in 0..n {
                 let a = b.pts[i];
@@ -98,6 +144,7 @@ impl SegGrid {
                 heights.push(1.2);
             }
         }
+        let signs = segs.len() as u32 - walls;
         for (q, hgt) in obstacles {
             for i in 0..4 {
                 segs.push([q[i], q[(i + 1) % 4]]);
@@ -108,7 +155,10 @@ impl SegGrid {
             mn = [0.0, 0.0];
             mx = [1.0, 1.0];
         }
-        SegGrid::index(mn, mx, cell, segs, heights)
+        let mut g = SegGrid::index(mn, mx, cell, segs, heights);
+        g.walls = walls;
+        g.signs = signs;
+        g
     }
 
     /// First wall hit along the 3D segment a -> b (x, y, z), as a fraction of

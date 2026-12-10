@@ -44,8 +44,9 @@ fn main() {
     }
     for rd in &w.map.roads {
         for s in rd.pts.windows(2) {
-            let (c, dd) = kta_core::geom::closest_on_segment([x, z], s[0], s[1]);
-            if dd < r * r {
+            // (the second value is the place along the segment, not a distance)
+            let (c, _) = kta_core::geom::closest_on_segment([x, z], s[0], s[1]);
+            if d(c) < r {
                 println!("road kind {} width {:.1} nearest ({:.1}, {:.1}) seg ({:.1}, {:.1})-({:.1}, {:.1})", rd.kind, rd.width, c[0], c[1], s[0][0], s[0][1], s[1][0], s[1][1]);
             }
         }

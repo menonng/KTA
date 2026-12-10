@@ -71,6 +71,42 @@ pub struct World {
     /// The player is at the wheel: JS drives the position (place_player), the core only keeps
     /// the crowd, ground height and camera in step with it.
     pub driving: bool,
+    /// What each of `props.obstacles` is (`contact::PARKED` ..), for `contact_at`.
+    pub obs_tag: Vec<u8>,
+}
+
+/// What a vehicle ran into (`World::contact_at`).
+pub mod contact {
+    pub const NONE: u8 = 0;
+    pub const WALL: u8 = 1;
+    /// A standing light box on the pavement.
+    pub const SIGN: u8 = 2;
+    pub const PARKED: u8 = 3;
+    /// Street furniture from the prop generator (cabinets, bollards, stair parapets ..).
+    pub const PROP: u8 = 4;
+    /// Alley clutter of the quality tier (`set_kit_density`).
+    pub const KIT: u8 = 5;
+    /// Boxes the renderer added after loading (`add_obstacles`: river rails, piers, plazas ..).
+    pub const ADDED: u8 = 6;
+}
+
+/// Tags for the prop generator's obstacles: parked cars (and covered ones) or furniture.
+fn tag_obstacles(p: &Props) -> Vec<u8> {
+    let key = |x: f32, z: f32| ((x * 4.0).round() as i32, (z * 4.0).round() as i32);
+    let parked: std::collections::HashSet<(i32, i32)> = p.parked.chunks(5).map(|c| key(c[0], c[1])).collect();
+    p.obstacles
+        .iter()
+        .map(|(q, h)| {
+            let c = [(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5];
+            let (w, l) = (geom::dist2(q[0], q[1]).sqrt(), geom::dist2(q[1], q[2]).sqrt());
+            let covered = (*h - 1.4).abs() < 0.01 && (w - 1.72).abs() < 0.05 && (l - 4.2).abs() < 0.05;
+            if covered || parked.contains(&key(c[0], c[1])) {
+                contact::PARKED
+            } else {
+                contact::PROP
+            }
+        })
+        .collect()
 }
 
 /// A World built a stage at a time, so a page can draw (and answer input) between the stages:
@@ -158,7 +194,9 @@ impl WorldBoot {
         assert!(self.stage >= Self::STAGES, "WorldBoot::finish before the last stage");
         let crowd = self.crowd.unwrap();
         let ped_y = vec![0.0; crowd.len()];
+        let obs_tag = tag_obstacles(self.props.as_ref().unwrap());
         World {
+            obs_tag,
             map: self.map,
             lifted: self.lifted,
             chunk_plan: self.chunk_plan,
@@ -323,21 +361,51 @@ impl World {
     /// The alley clutter a quality tier draws (density rank below `density`, 0 for none) is
     /// solid: its footprints join the obstacles and the wall grid is rebuilt once.
     pub fn set_kit_density(&mut self, density: f32) {
-        let mut obs = self.props.obstacles.clone();
-        obs.extend(self.props.kit_density(density));
+        // (a second call replaces the clutter the first one added instead of doubling it)
+        self.obs_tag.resize(self.props.obstacles.len(), contact::PROP);
+        let mut obs = Vec::with_capacity(self.props.obstacles.len());
+        let mut tag = Vec::with_capacity(self.props.obstacles.len());
+        for (o, &t) in self.props.obstacles.iter().zip(&self.obs_tag) {
+            if t != contact::KIT {
+                obs.push(*o);
+                tag.push(t);
+            }
+        }
+        let kit = self.props.kit_density(density);
+        tag.resize(obs.len() + kit.len(), contact::KIT);
+        obs.extend(kit);
         self.grid = SegGrid::with_obstacles(&self.map, 12.0, &obs);
         self.props.obstacles = obs;
+        self.obs_tag = tag;
+    }
+
+    /// What a circle at (x, z), radius r, cuts deepest into: [kind (`contact::*`), depth (m),
+    /// normal x, normal z (from the thing towards the circle)]. Zeros when clear.
+    pub fn contact_at(&self, x: f32, z: f32, r: f32) -> [f32; 4] {
+        let Some((si, depth, n)) = self.grid.deepest([x, z], r) else { return [0.0; 4] };
+        let g = &self.grid;
+        let kind = if si < g.walls {
+            contact::WALL
+        } else if si < g.walls + g.signs {
+            contact::SIGN
+        } else {
+            let oi = ((si - g.walls - g.signs) / 4) as usize;
+            self.obs_tag.get(oi).copied().unwrap_or(contact::PROP)
+        };
+        [kind as f32, depth, n[0], n[1]]
     }
 
     /// Solid things the game adds after loading (facility fronts, gates, fences):
     /// x, z, yaw, half width, half depth, height per box. The wall grid is rebuilt once.
     pub fn add_obstacles(&mut self, b: &[f32]) {
+        self.obs_tag.resize(self.props.obstacles.len(), contact::PROP);
         for c in b.chunks_exact(6) {
             let (sn, cs) = c[2].sin_cos();
             let (ax, az) = ([cs, -sn], [sn, cs]);
             let corner = |i: f32, j: f32| [c[0] + ax[0] * c[3] * i + az[0] * c[4] * j, c[1] + ax[1] * c[3] * i + az[1] * c[4] * j];
             self.props.obstacles.push(([corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)], c[5]));
         }
+        self.obs_tag.resize(self.props.obstacles.len(), contact::ADDED);
         self.grid = SegGrid::with_obstacles(&self.map, 12.0, &self.props.obstacles);
     }
 
