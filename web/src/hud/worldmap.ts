@@ -102,6 +102,33 @@ const smooth = (c: CanvasRenderingContext2D, pts: [number, number][], closed = f
   c.lineTo(pts[n - 1][0], pts[n - 1][1]);
 };
 
+/** Buildings of one 128 m tile: offsets into the packed outline list, and their path once made. */
+interface BTile {
+  x0: number;
+  z0: number;
+  at: number[];
+  path: Path2D | null;
+}
+
+/** One painted square of the static layer at zoom level `lv` (2^lv px per metre). */
+interface RTile {
+  lv: number;
+  x0: number;
+  z0: number;
+  /** Side in metres. */
+  size: number;
+  canvas: HTMLCanvasElement;
+  done: boolean;
+  job: Generator<void> | null;
+  /** Frame it was last on screen (least recent goes first). */
+  used: number;
+}
+
+const TILE_PX = 512;
+const ROAD_CELL = 256;
+/** Tile painting stops this long after a frame began (ms): the map stays draggable while it fills in. */
+const PAINT_BUDGET_MS = 9;
+
 export class WorldMap {
   readonly el: HTMLElement;
   private canvas: HTMLCanvasElement;
@@ -114,7 +141,18 @@ export class WorldMap {
   private drag: { x: number; y: number } | null = null;
   // Building outlines in 128 m tiles, made when the map is first drawn: one Path2D of the whole
   // map's buildings took minutes to build (it grows worse than linearly), freezing the page.
-  private buildingTiles: { x0: number; z0: number; path: Path2D }[] | null = null;
+  // Each tile's Path2D is made the first time that tile is painted.
+  private buildingTiles: BTile[] | null = null;
+  // The static layer (roads and buildings) is painted once into raster tiles per zoom level and
+  // then only copied: a drag or a wheel step redraws nothing but those copies and the labels.
+  private rtiles = new Map<number, RTile>();
+  /** Raster tiles in view that still wait for their paint, nearest the centre first. */
+  private wanted: RTile[] = [];
+  private roadIdx: { off: Uint32Array; cells: Map<number, number[]>; stamp: Uint32Array; tick: number } | null = null;
+  private raf = 0;
+  private frameNo = 0;
+  private freeT = 0;
+  private perf = { renderMs: 0, tickMaxMs: 0, painted: 0, frames: 0 };
   /** The played region's origin in the world frame (m). */
   private off: [number, number] = [0, 0];
   private river: { water: Path2D; islands: Path2D } | null = null;
@@ -149,13 +187,13 @@ export class WorldMap {
   /** Facilities and landmarks (the same pins as the minimap). */
   setPins(list: { x: number; z: number; k: string; name: string }[]) {
     this.pins = list;
-    if (this.open) this.draw();
+    this.invalidate();
   }
 
   /** Black markets the player knows of. */
   setMarkets(list: { x: number; z: number }[]) {
     this.markets = list;
-    if (this.open) this.draw();
+    this.invalidate();
   }
 
   /** Places from the world manifest (world/world.ts) replace the built-in list. */
@@ -180,7 +218,7 @@ export class WorldMap {
     this.el.querySelectorAll('button').forEach((b) =>
       b.addEventListener('click', () => {
         this.fit((b as HTMLElement).dataset.z as 'here' | 'all');
-        this.draw();
+        this.invalidate();
       }),
     );
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -193,7 +231,7 @@ export class WorldMap {
       this.view.cx -= (e.clientX - this.drag.x) * k;
       this.view.cz -= (e.clientY - this.drag.y) * k;
       this.drag = { x: e.clientX, y: e.clientY };
-      this.draw();
+      this.invalidate();
     });
     this.canvas.addEventListener(
       'wheel',
@@ -207,11 +245,49 @@ export class WorldMap {
         this.view.scale = Math.min(8, Math.max(this.canvas.width / 140000, this.view.scale * (e.deltaY > 0 ? 0.85 : 1.18)));
         this.view.cx = wx - mx / this.view.scale;
         this.view.cz = wz - my / this.view.scale;
-        this.draw();
+        this.invalidate();
       },
       { passive: false },
     );
-    window.addEventListener('resize', () => this.open && (this.resize(), this.draw()));
+    window.addEventListener('resize', () => this.open && (this.resize(), this.invalidate()));
+    this.legend([
+      '<b>지도</b> · 확대하면 동네, 축소하면 서울과 수도권 (지형은 단순화, 동네 위치·방위는 실제 기준)',
+      '<span style="color:#ff9f1c">▲</span> 현재 위치 · <span style="color:#1fa8d6">●</span> 지하철 출구 · <span style="color:#2f6fe0">━</span> 중앙버스전용차로 · <span style="color:#f2b84b">━</span> 도시고속도로',
+      '★ 랜드마크 · 警 경찰 · 119 소방 · ✚ 병원 · 校 학교 · <span style="color:#d9b36a">암</span> 찾아낸 암시장',
+      '<span style="color:#3fbf6f">●</span> 플레이 가능(전부 이어진 한 맵) · <span style="color:#f2b84b">●</span> 다음 지역 · <span style="color:#8b949c">●</span> 계획 · ┄ 서울 경계',
+    ]);
+  }
+
+  private lastInput = 0;
+  /** Being dragged, zoomed or still painting tiles: the game leaves the whole frame to the map. */
+  busy() {
+    return this.open && (this.wanted.length > 0 || performance.now() - this.lastInput < 350);
+  }
+
+  /** One redraw per display frame however many pointer and wheel events arrive in it. */
+  private invalidate() {
+    this.lastInput = performance.now();
+    if (!this.raf && this.open) this.raf = requestAnimationFrame(() => this.tick());
+  }
+
+  private tick() {
+    this.raf = 0;
+    if (!this.open) return;
+    const t0 = performance.now();
+    this.render();
+    this.perf.renderMs = performance.now() - t0;
+    if (this.wanted.length) {
+      // Paint waiting tiles in what is left of about half a frame; the rest shows next frame.
+      this.pump(t0 + PAINT_BUDGET_MS);
+      if (!this.raf) this.raf = requestAnimationFrame(() => this.tick());
+    }
+    this.perf.frames++;
+    this.perf.tickMaxMs = Math.max(this.perf.tickMaxMs, performance.now() - t0);
+  }
+
+  /** Counters for tests: raster tiles held and waiting, last redraw and worst frame (ms). */
+  stats() {
+    return { tiles: this.rtiles.size, waiting: this.wanted.length, ...this.perf };
   }
 
   private dpr() {
@@ -233,40 +309,242 @@ export class WorldMap {
       }
     }
     this.buildingTiles = null;
+    this.roadIdx = null;
+    this.dropTiles();
     this.bounds = { x0, z0, x1, z1 };
   }
 
-  /** The building outlines by 128 m tile (by each building's first corner). */
+  /** The buildings by 128 m tile (by each building's first corner): offsets into the packed list. */
   private tiles() {
     if (this.buildingTiles || !this.data) return this.buildingTiles ?? [];
     const T = 128;
-    const byKey = new Map<number, { x0: number; z0: number; path: Path2D }>();
+    const byKey = new Map<number, BTile>();
     const b = this.data.buildings;
     for (let i = 0; i < b.length; ) {
+      const o = i;
       const n = b[i++];
       const tx = Math.floor(b[i] / T), tz = Math.floor(b[i + 1] / T);
       const key = (tx + 4096) * 8192 + (tz + 4096);
       let t = byKey.get(key);
-      if (!t) byKey.set(key, (t = { x0: tx * T, z0: tz * T, path: new Path2D() }));
-      for (let k = 0; k < n; k++) {
-        if (k === 0) t.path.moveTo(b[i], b[i + 1]);
-        else t.path.lineTo(b[i], b[i + 1]);
-        i += 2;
-      }
-      t.path.closePath();
+      if (!t) byKey.set(key, (t = { x0: tx * T, z0: tz * T, at: [], path: null }));
+      t.at.push(o);
+      i += 2 * n;
     }
     this.buildingTiles = [...byKey.values()];
     return this.buildingTiles;
+  }
+
+  private pathOf(t: BTile) {
+    if (t.path) return t.path;
+    const b = this.data!.buildings;
+    const p = (t.path = new Path2D());
+    for (let i of t.at) {
+      const n = b[i++];
+      p.moveTo(b[i], b[i + 1]);
+      for (let k = 1; k < n; k++) p.lineTo(b[i + 2 * k], b[i + 2 * k + 1]);
+      p.closePath();
+    }
+    return p;
+  }
+
+  /** The roads by 256 m cell (every cell a road's box touches), for painting one raster tile. */
+  private roads() {
+    if (this.roadIdx || !this.data) return this.roadIdx;
+    const r = this.data.roads;
+    const off: number[] = [];
+    const cells = new Map<number, number[]>();
+    for (let i = 0; i < r.length; ) {
+      const o = i;
+      const n = r[i];
+      const m = r[i + 2] / 2 + 1;
+      i += 3;
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let k = 0; k < n; k++, i += 2) {
+        x0 = Math.min(x0, r[i]);
+        x1 = Math.max(x1, r[i]);
+        z0 = Math.min(z0, r[i + 1]);
+        z1 = Math.max(z1, r[i + 1]);
+      }
+      const id = off.length;
+      off.push(o);
+      for (let cx = Math.floor((x0 - m) / ROAD_CELL); cx <= Math.floor((x1 + m) / ROAD_CELL); cx++)
+        for (let cz = Math.floor((z0 - m) / ROAD_CELL); cz <= Math.floor((z1 + m) / ROAD_CELL); cz++) {
+          const key = (cx + 4096) * 8192 + (cz + 4096);
+          const list = cells.get(key);
+          if (list) list.push(id);
+          else cells.set(key, [id]);
+        }
+    }
+    this.roadIdx = { off: Uint32Array.from(off), cells, stamp: new Uint32Array(off.length), tick: 0 };
+    return this.roadIdx;
+  }
+
+  /** Paints one raster tile in steps (a generator, so a frame can stop between them). */
+  private *paint(t: RTile): Generator<void> {
+    const d = this.data!;
+    const c = t.canvas.getContext('2d')!;
+    const ts = TILE_PX / t.size; // px per metre
+    c.setTransform(ts, 0, 0, ts, -t.x0 * ts, -t.z0 * ts);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    const minW = (2 * this.dpr()) / ts; // two CSS px at the tile's own scale
+    const idx = this.roads()!;
+    const m = Math.max(40, minW);
+    const ids: number[] = [];
+    const tick = ++idx.tick;
+    for (let cx = Math.floor((t.x0 - m) / ROAD_CELL); cx <= Math.floor((t.x0 + t.size + m) / ROAD_CELL); cx++)
+      for (let cz = Math.floor((t.z0 - m) / ROAD_CELL); cz <= Math.floor((t.z0 + t.size + m) / ROAD_CELL); cz++) {
+        const list = idx.cells.get((cx + 4096) * 8192 + (cz + 4096));
+        if (!list) continue;
+        for (const id of list)
+          if (idx.stamp[id] !== tick) {
+            idx.stamp[id] = tick;
+            ids.push(id);
+          }
+      }
+    ids.sort((a, b) => a - b);
+    yield;
+    const r = d.roads;
+    // Minor roads (and the bus lanes) first, the major roads over them. Roads of one colour and
+    // width go into one path: a stroke per road was the bulk of the old redraw.
+    const groups = new Map<string, Path2D>();
+    const flush = () => {
+      for (const [k, p] of groups) {
+        const bar = k.indexOf('|');
+        c.strokeStyle = k.slice(0, bar);
+        c.lineWidth = +k.slice(bar + 1);
+        c.stroke(p);
+      }
+      groups.clear();
+    };
+    for (const pass of [0, 1]) {
+      let cnt = 0;
+      for (const id of ids) {
+        let i = idx.off[id];
+        const n = r[i++];
+        const kind = r[i++] & 0x7f;
+        const width = r[i++];
+        const major = kind <= 3 || kind === 8;
+        let col: string, w: number;
+        if (kind === 10) {
+          if (pass !== 0) continue;
+          col = '#2f6fe0';
+          w = width;
+        } else {
+          if (pass !== (major ? 1 : 0)) continue;
+          col = kind === 6 ? '#7a5e54' : kind === 7 ? '#4d555c' : major ? '#a9b1b8' : '#6c757d';
+          w = Math.max(width, minW);
+        }
+        const key = col + '|' + Math.round(w * 2) / 2;
+        let p = groups.get(key);
+        if (!p) groups.set(key, (p = new Path2D()));
+        p.moveTo(r[i], r[i + 1]);
+        for (let k = 1; k < n; k++) p.lineTo(r[i + 2 * k], r[i + 2 * k + 1]);
+        if (++cnt % 300 === 0) {
+          flush();
+          yield;
+        }
+      }
+      flush();
+      yield;
+    }
+    if (ts > 0.12) {
+      c.fillStyle = '#3a434c';
+      let k = 0;
+      // a building reaches at most ~150 m past its tile's corner
+      for (const b of this.tiles()) {
+        if (b.x0 > t.x0 + t.size + 160 || b.x0 + 128 < t.x0 - 160 || b.z0 > t.z0 + t.size + 160 || b.z0 + 128 < t.z0 - 160) continue;
+        c.fill(this.pathOf(b));
+        if (++k % 6 === 0) yield;
+      }
+    }
+  }
+
+  /** Runs tile paints until the deadline (always at least one step, so a slow redraw cannot starve them). */
+  private pump(deadline: number) {
+    let stepped = false;
+    while (this.wanted.length && (!stepped || performance.now() < deadline)) {
+      const t = this.wanted[0];
+      t.job ??= this.paint(t);
+      while (!stepped || performance.now() < deadline) {
+        stepped = true;
+        if (t.job.next().done) {
+          t.done = true;
+          t.job = null;
+          this.wanted.shift();
+          this.perf.painted++;
+          break;
+        }
+      }
+    }
+  }
+
+  private dropTiles() {
+    for (const t of this.rtiles.values()) t.canvas.width = t.canvas.height = 0;
+    this.rtiles.clear();
+    this.wanted = [];
+  }
+
+  /** Copies the static layer's tiles for this view, and lists the ones still to paint. */
+  private layer(c: CanvasRenderingContext2D) {
+    const v = this.view, b = this.bounds;
+    const lv = Math.min(3, Math.max(-6, Math.round(Math.log2(v.scale))));
+    const size = TILE_PX / 2 ** lv;
+    const hw = this.canvas.width / 2 / v.scale, hh = this.canvas.height / 2 / v.scale;
+    const vx0 = Math.max(v.cx - hw, b.x0 - 60), vx1 = Math.min(v.cx + hw, b.x1 + 60);
+    const vz0 = Math.max(v.cz - hh, b.z0 - 60), vz1 = Math.min(v.cz + hh, b.z1 + 60);
+    const now: RTile[] = [];
+    this.wanted = [];
+    this.frameNo++;
+    if (vx0 < vx1 && vz0 < vz1)
+      for (let tx = Math.floor(vx0 / size); tx <= Math.floor(vx1 / size); tx++)
+        for (let tz = Math.floor(vz0 / size); tz <= Math.floor(vz1 / size); tz++) {
+          const key = ((lv + 8) * 4096 + (tx + 2048)) * 4096 + (tz + 2048);
+          let t = this.rtiles.get(key);
+          if (!t) {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = TILE_PX;
+            this.rtiles.set(key, (t = { lv, x0: tx * size, z0: tz * size, size, canvas, done: false, job: null, used: 0 }));
+          }
+          t.used = this.frameNo;
+          now.push(t);
+          if (!t.done) this.wanted.push(t);
+        }
+    const near = (t: RTile) => Math.abs(t.x0 + t.size / 2 - v.cx) + Math.abs(t.z0 + t.size / 2 - v.cz);
+    this.wanted.sort((p, q) => (p.job ? -1 : q.job ? 1 : 0) || near(p) - near(q));
+    if (this.wanted.length) {
+      // Until this level is painted, tiles of other levels stand in (coarser ones underneath).
+      const old = [...this.rtiles.values()].filter((t) => t.done && t.lv !== lv && t.x0 < vx1 && t.x0 + t.size > vx0 && t.z0 < vz1 && t.z0 + t.size > vz0);
+      old.sort((p, q) => p.lv - q.lv);
+      for (const t of old) c.drawImage(t.canvas, t.x0, t.z0, t.size, t.size);
+    }
+    for (const t of now) if (t.done) c.drawImage(t.canvas, t.x0, t.z0, t.size, t.size);
+    // Keep about two screens of tiles; the least recently shown go first.
+    const cap = Math.max(40, now.length * 2 + 8);
+    if (this.rtiles.size > cap) {
+      const all = [...this.rtiles.entries()].sort((p, q) => p[1].used - q[1].used);
+      for (const [key, t] of all) {
+        if (this.rtiles.size <= cap || t.used === this.frameNo) break;
+        t.canvas.width = t.canvas.height = 0;
+        this.rtiles.delete(key);
+      }
+    }
   }
 
   toggle(px: number, pz: number, pyaw: number) {
     this.open = !this.open;
     this.el.classList.toggle('on', this.open);
     this.player = { x: px, z: pz, yaw: pyaw };
+    clearTimeout(this.freeT);
     if (this.open) {
       this.resize();
       this.fit('here');
-      this.draw();
+      this.tick(); // the first picture at once, not a frame later
+    } else {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      // The tiles are tens of megabytes of canvas: let them go once the map has stayed shut a while.
+      this.freeT = window.setTimeout(() => this.dropTiles(), 30000);
     }
     this.onToggle?.(this.open);
   }
@@ -287,7 +565,7 @@ export class WorldMap {
     }
   }
 
-  private draw() {
+  private render() {
     const c = this.ctx;
     const W = this.canvas.width, H = this.canvas.height;
     const sc = this.view.scale;
@@ -364,42 +642,12 @@ export class WorldMap {
         c.fillStyle = '#34403a';
         c.fill(this.river.islands);
       }
-      const r = d.roads;
-      for (const pass of [0, 1]) {
-        for (let i = 0; i < r.length; ) {
-          const n = r[i++];
-          const kind = r[i++] & 0x7f;
-          const width = r[i++];
-          c.beginPath();
-          for (let k = 0; k < n; k++) {
-            const x = r[i++], z = r[i++];
-            if (k === 0) c.moveTo(x, z);
-            else c.lineTo(x, z);
-          }
-          const major = kind <= 3 || kind === 8;
-          if (pass === 0 && kind === 10) {
-            c.strokeStyle = '#2f6fe0';
-            c.lineWidth = width;
-            c.stroke();
-          } else if (pass === (major ? 1 : 0) && kind !== 10) {
-            c.strokeStyle = kind === 6 ? '#7a5e54' : kind === 7 ? '#4d555c' : major ? '#a9b1b8' : '#6c757d';
-            c.lineWidth = Math.max(width, 2 * s);
-            c.stroke();
-          }
-        }
-      }
-      if (sc > 0.12) {
-        c.fillStyle = '#3a434c';
-        // only the tiles on screen (a building reaches at most ~150 m past its tile's corner)
-        const v = this.view, W = this.canvas.width, H = this.canvas.height;
-        const hw = W / 2 / v.scale + 160, hh = H / 2 / v.scale + 160;
-        for (const t of this.tiles()) {
-          if (t.x0 > v.cx + hw || t.x0 + 128 < v.cx - hw || t.z0 > v.cz + hh || t.z0 + 128 < v.cz - hh) continue;
-          c.fill(t.path);
-        }
-      }
+      this.layer(c);
+      const hw = W / 2 / sc + 40 * s, hh = H / 2 / sc + 40 * s;
+      const seen = (x: number, z: number) => Math.abs(x - this.view.cx) < hw && Math.abs(z - this.view.cz) < hh;
       if (sc > 0.3) {
         for (const e of d.entrances) {
+          if (!seen(e.x, e.z)) continue;
           c.beginPath();
           c.arc(e.x, e.z, 7 * s, 0, Math.PI * 2);
           c.fillStyle = '#1fa8d6';
@@ -415,6 +663,8 @@ export class WorldMap {
       if (sc > 0.16) {
         const r0 = Math.min(9, 5 + sc * 5) * s;
         for (const f of this.pins) {
+          // names run to the right of the badge: a wider margin on that side
+          if (Math.abs(f.z - this.view.cz) > hh || f.x - this.view.cx > hw || this.view.cx - f.x > hw + 200 * s) continue;
           const [bg, fg, glyph] = badgeOf(f.k);
           c.beginPath();
           c.arc(f.x, f.z, r0, 0, Math.PI * 2);
@@ -439,6 +689,7 @@ export class WorldMap {
           }
         }
         for (const m of this.markets) {
+          if (!seen(m.x, m.z)) continue;
           c.beginPath();
           c.arc(m.x, m.z, r0, 0, Math.PI * 2);
           c.fillStyle = '#14171a';
@@ -524,12 +775,6 @@ export class WorldMap {
     c.font = `500 ${12 * dp}px Pretendard, sans-serif`;
     c.textAlign = 'right';
     c.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, W - 30 * dp, H - 42 * dp);
-    this.legend([
-      '<b>지도</b> · 확대하면 동네, 축소하면 서울과 수도권 (지형은 단순화, 동네 위치·방위는 실제 기준)',
-      '<span style="color:#ff9f1c">▲</span> 현재 위치 · <span style="color:#1fa8d6">●</span> 지하철 출구 · <span style="color:#2f6fe0">━</span> 중앙버스전용차로 · <span style="color:#f2b84b">━</span> 도시고속도로',
-      '★ 랜드마크 · 警 경찰 · 119 소방 · ✚ 병원 · 校 학교 · <span style="color:#d9b36a">암</span> 찾아낸 암시장',
-      '<span style="color:#3fbf6f">●</span> 플레이 가능(전부 이어진 한 맵) · <span style="color:#f2b84b">●</span> 다음 지역 · <span style="color:#8b949c">●</span> 계획 · ┄ 서울 경계',
-    ]);
   }
 
   private legend(lines: string[]) {

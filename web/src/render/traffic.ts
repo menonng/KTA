@@ -476,6 +476,8 @@ export class Traffic {
   target = MAX_MOVING;
   /** Half extents of the player's footprint (a person, or the car they drive). */
   playerBox: [number, number] = [0.4, 0.4];
+  /** Heading of the player's car (rad): a car across a lane is as wide there as it is long. */
+  playerYaw = 0;
   /** Other vehicles outside the traffic (police, the player's parked cars): cars stop for them. */
   obstacles: { x: number; z: number; hw: number; hl: number }[] = [];
   /** The bus the player rides inside (sim/busride.ts): it does not stop for the player, and is
@@ -788,7 +790,14 @@ export class Traffic {
           test(o.x, o.z, CAR_HALF[o.t][0], CAR_HALF[o.t][1], j);
         }
       }
-      if (c !== this.rider) test(px, pz, this.playerBox[0], this.playerBox[1], -2);
+      if (c !== this.rider) {
+        // The player's footprint as this car sees it (turned by the difference in heading): a car
+        // waiting across the junction, or stopped at an angle, is long across this lane, and was
+        // driven into when taken as only its width wide.
+        const [bw, bl] = this.playerBox;
+        const dy = this.playerYaw - c.yaw, cs = Math.abs(Math.cos(dy)), sn = Math.abs(Math.sin(dy));
+        test(px, pz, bw * cs + bl * sn, bl * cs + bw * sn, -2);
+      }
       for (const o of this.obstacles) if (Math.abs(o.x - c.x) < 40 && Math.abs(o.z - c.z) < 40) test(o.x, o.z, o.hw, o.hl, -4);
       if (crowd) {
         for (let k = 0; k < crowd.length; k += 4) {

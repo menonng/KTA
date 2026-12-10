@@ -16,7 +16,6 @@ use crate::data::{kind, road, MapData, ONEWAY};
 use crate::geom::{centroid, closest_on_segment, point_in_polygon, signed_area, FastMap, P2};
 use std::collections::{HashMap, HashSet};
 use crate::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
-
 pub const CELL: f32 = 128.0;
 
 pub type Key = (i32, i32);
@@ -431,6 +430,9 @@ pub const TACTILE_LINES: f32 = 1.0;
 
 /// Vehicle types (matches web/src/render/cars.ts CAR_TYPES) and their
 /// footprint half-extents (width, length) in meters.
+/// Width (m) a car parked in an alley leaves to drive past it, wall to wall or car to car.
+pub const PASS_LANE: f32 = 3.0;
+
 pub const CAR_HALF: [(f32, f32); 10] = [(0.93, 2.42), (0.81, 1.82), (0.95, 2.34), (0.93, 2.42), (0.88, 2.56), (1.26, 5.5), (0.94, 2.5), (0.9, 2.12), (0.99, 2.58), (0.8, 1.8)];
 
 fn pick_car(rng: &mut Rng, main: bool) -> u8 {
@@ -832,6 +834,41 @@ impl<'a> Ctx<'a> {
             }
         }
         best.map(|b| (b.1, b.2))
+    }
+    /// Does p lie within `margin` of a carriageway general traffic drives (not a footway, a
+    /// pedestrian street or a median busway)?
+    fn in_traffic_lane(&mut self, p: P2, margin: f32) -> bool {
+        self.in_lane(p, margin, false)
+    }
+    /// As `in_traffic_lane`; with `main` only the roads the moving traffic drives (primary to
+    /// tertiary and slip roads), not alleys and service ways.
+    fn in_lane(&mut self, p: P2, margin: f32, main: bool) -> bool {
+        self.ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
+        self.tmp.iter().any(|&i| {
+            let RoadSeg { a, b, half, kind: k, .. } = self.ix.road_segs[i as usize];
+            let k = k & !ONEWAY;
+            if matches!(k, road::FOOTWAY | road::PEDESTRIAN | road::BUS) || main && !matches!(k, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK) {
+                return false;
+            }
+            let (c, _) = closest_on_segment(p, a, b);
+            crate::geom::dist2(p, c) < (half + margin) * (half + margin)
+        })
+    }
+    /// Does p lie within `margin` of the band a car drives along some road: the carriageway of a
+    /// main road, the middle `setback::clear` metres either side of an alley's centre line (an
+    /// alley's drawn width often takes in the doorsteps)?
+    fn in_drive_band(&mut self, p: P2, margin: f32) -> bool {
+        self.ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
+        self.tmp.iter().any(|&i| {
+            let RoadSeg { a, b, half, kind: k, .. } = self.ix.road_segs[i as usize];
+            let band = match k & !ONEWAY {
+                road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK => half,
+                road::RESIDENTIAL | road::SERVICE => half.min(1.8),
+                _ => return false,
+            };
+            let (c, _) = closest_on_segment(p, a, b);
+            crate::geom::dist2(p, c) < (band + margin) * (band + margin)
+        })
     }
     /// Direction of the nearest road segment.
     fn road_dir(&mut self, p: P2) -> Option<P2> {
@@ -1661,7 +1698,14 @@ impl Props {
                         // Korean practice: the vehicle signal stands beyond the
                         // junction (far side), on a cantilever over the lanes, facing
                         // the traffic that crosses towards it.
-                        let pole = [cpos[0] + dir[0] * 3.4 + right[0] * (half + 0.9), cpos[1] + dir[1] * 3.4 + right[1] * (half + 0.9)];
+                        let mut pole = [cpos[0] + dir[0] * 3.4 + right[0] * (half + 0.9), cpos[1] + dir[1] * 3.4 + right[1] * (half + 0.9)];
+                        // At a skewed junction that spot can lie in the lanes of the road met:
+                        // the pole goes onto that road's pavement instead.
+                        for _ in 0..2 {
+                            if let Some((q, _)) = ctx.out_of_carriageway(pole, 0.5) {
+                                pole = q;
+                            }
+                        }
                         let reach = (if oneway { half } else { half * 0.5 + 1.5 }).clamp(3.0, 7.5);
                         self.signal_heads.extend_from_slice(&[0.0, pole[0], pole[1], yaw_of([-dir[0], -dir[1]]), g, site as f32, reach]);
                         self.obstacle(pole, 0.0, 0.16, 0.16, 6.0);
@@ -1769,7 +1813,7 @@ impl Props {
                     for &sd in sides {
                         let nrm = [dir[1] * sd, -dir[0] * sd];
                         let q = [p[0] + nrm[0] * (half + 1.3), p[1] + nrm[1] * (half + 1.3)];
-                        if near_junction(q, half + 6.0) || ctx.in_building(q, 1.2) {
+                        if near_junction(q, half + 6.0) || ctx.in_building(q, 1.2) || ctx.out_of_carriageway(q, 0.4).is_some() {
                             continue;
                         }
                         let mut tr = Rng::new((q[0] * 13.0) as i32 as u32 ^ (q[1] * 7.0) as i32 as u32);
@@ -1816,7 +1860,8 @@ impl Props {
                     for &sd in sides {
                         let nrm = [dir[1] * sd, -dir[0] * sd];
                         let q = [p[0] + nrm[0] * (half + 0.55), p[1] + nrm[1] * (half + 0.55)];
-                        if ctx.in_building(q, 0.6) {
+                        // (nor out in the lanes of a slip road or a street alongside)
+                        if ctx.in_building(q, 0.6) || ctx.out_of_carriageway(q, 0.3).is_some() {
                             continue;
                         }
                         let inward = [-nrm[0], -nrm[1]];
@@ -1836,7 +1881,7 @@ impl Props {
                     let sd = if oneway || rng.f() < 0.5 { -1.0 } else { 1.0 };
                     let nrm = [dir[1] * sd, -dir[0] * sd];
                     let q = [p[0] + nrm[0] * (half + 1.05), p[1] + nrm[1] * (half + 1.05)];
-                    if ctx.in_building(q, 0.7) || near_junction(q, half + 5.0) {
+                    if ctx.in_building(q, 0.7) || near_junction(q, half + 5.0) || ctx.out_of_carriageway(q, 0.7).is_some() {
                         continue;
                     }
                     let yaw = yaw_of([-nrm[0], -nrm[1]]);
@@ -1860,7 +1905,7 @@ impl Props {
                 for &(p, dir) in &lamps {
                     let nrm = [dir[1], -dir[0]];
                     let q = [p[0] + nrm[0] * (half - 0.6), p[1] + nrm[1] * (half - 0.6)];
-                    if ctx.in_building(q, 0.5) {
+                    if ctx.in_building(q, 0.5) || ctx.out_of_carriageway(q, 0.3).is_some() {
                         continue;
                     }
                     self.cyl([q[0], 0.0, q[1]], 0.07, 4.2, 6, tx(0x2f3438, tl::LAMPPOST));
@@ -1902,7 +1947,7 @@ impl Props {
                             let il = (inward[0] * inward[0] + inward[1] * inward[1]).sqrt().max(1e-3);
                             let inward = [inward[0] / il, inward[1] / il];
                             let cq = [q[0] + dir[0] * 0.9 - inward[0] * 0.1, q[1] + dir[1] * 0.9 - inward[1] * 0.1];
-                            if !ctx.in_building(cq, 0.5) {
+                            if !ctx.in_building(cq, 0.5) && ctx.out_of_carriageway(cq, 0.3).is_none() {
                                 let yaw = yaw_of(inward);
                                 self.inst(M_POWERBOX, [cq[0], 0.0, cq[1]], yaw, [0.8, 0.9, 0.8]);
                                 self.obstacle(cq, yaw, 0.38, 0.19, 1.0);
@@ -1976,8 +2021,12 @@ impl Props {
                 if alley && half > 2.2 {
                     let mut spots = Vec::new();
                     walk(6.2, 4.0, &mut |p, dir| spots.push((p, dir)));
-                    let both = half > 3.4;
+                    // Both kerbs only where two parked cars still leave a 3 m lane between them
+                    // (one kerb is the rule in Seoul's back streets).
+                    let both = half > 3.7;
                     let main_side = if rng.f() < 0.5 { 1.0 } else { -1.0 };
+                    // Cars placed on this street so far: centre, along, half width, half length.
+                    let mut here: Vec<(P2, P2, f32, f32)> = Vec::new();
                     for &(p, dir) in &spots {
                         for sd in [main_side, -main_side] {
                             if sd != main_side && !both {
@@ -1992,15 +2041,41 @@ impl Props {
                             let nrm = [dir[1] * sd, -dir[0] * sd];
                             let off = half - hw - 0.2;
                             let q = [p[0] + nrm[0] * off, p[1] + nrm[1] * off];
-                            if ctx.in_building(q, hw + 0.4) || near_junction(q, half + 6.5) {
+                            // (nor in the lanes of a main road alongside: the traffic there does
+                            // not see parked cars)
+                            if ctx.in_building(q, hw + 0.4) || near_junction(q, half + 6.5) || ctx.in_lane(q, hl + 0.2, true) {
                                 continue;
                             }
-                            // Room left to drive past it: a car's width beside it, clear of walls
-                            // (streets drawn 6 m wide are often narrower between the houses).
-                            let pass = off - hw - 1.2;
-                            if ctx.in_building([p[0] + nrm[0] * pass, p[1] + nrm[1] * pass], 1.05) {
+                            // Not at a bend of the street: there a car lined up with one leg
+                            // stands across the other (its nose and tail must keep to the kerb).
+                            let from_line = |t: P2| r.pts.windows(2).map(|s| crate::geom::dist2(t, closest_on_segment(t, s[0], s[1]).0)).fold(f32::MAX, f32::min).sqrt();
+                            if [-hl, hl].iter().any(|&a| (from_line([q[0] + dir[0] * a, q[1] + dir[1] * a]) - off).abs() > 0.5) {
                                 continue;
                             }
+                            // Room left to drive past it: a 3 m lane beside it (a car and a hand's
+                            // breadth each side), clear of walls and of the cars already parked
+                            // here, at its nose, middle and tail (streets drawn 6 m wide are often
+                            // narrower between the houses).
+                            let inner = off - hw;
+                            let mut open = true;
+                            'lane: for a in [-hl, 0.0, hl] {
+                                for k in 0..8 {
+                                    let u = inner - 0.2 - k as f32 * (PASS_LANE - 0.2) / 7.0;
+                                    let t = [p[0] + nrm[0] * u + dir[0] * a, p[1] + nrm[1] * u + dir[1] * a];
+                                    let car = here.iter().any(|&(c, d, w, l)| {
+                                        let (x, z) = (t[0] - c[0], t[1] - c[1]);
+                                        (x * d[0] + z * d[1]).abs() < l + 0.1 && (x * d[1] - z * d[0]).abs() < w + 0.1
+                                    });
+                                    if car || ctx.in_building(t, 0.0) {
+                                        open = false;
+                                        break 'lane;
+                                    }
+                                }
+                            }
+                            if !open {
+                                continue;
+                            }
+                            here.push((q, dir, hw, hl));
                             let yaw = yaw_of(dir) + if rng.f() < 0.5 { std::f32::consts::PI } else { 0.0 };
                             if rng.f() < 0.12 {
                                 self.inst(M_COVEREDCAR, [q[0], 0.0, q[1]], yaw, [1.0, 1.0, 1.0]);
@@ -2027,7 +2102,14 @@ impl Props {
                         let nrm = [dir[1] * -sd, -dir[0] * -sd];
                         let off = half - hw - 0.25;
                         let q = [p[0] + nrm[0] * off, p[1] + nrm[1] * off];
-                        if near_junction(q, half + 10.0) || ctx.in_building(q, hw + 0.4) {
+                        // Only clear of the kerb lane the traffic drives (traffic.ts buildLanes:
+                        // round(width / 6.6) lanes each way, filling the carriageway). The moving
+                        // traffic does not see parked cars, so one standing in its lane was driven
+                        // through by them and run into by the player following them; with lanes
+                        // drawn over the whole width that leaves none on today's map.
+                        let nl = (r.width / 6.6).round().max(1.0);
+                        let lane = (nl - 0.5) / nl * half;
+                        if off - hw < lane + 1.3 || near_junction(q, half + 10.0) || ctx.in_building(q, hw + 0.4) {
                             continue;
                         }
                         let fwd = if sd > 0.0 { dir } else { [-dir[0], -dir[1]] };
@@ -2078,7 +2160,8 @@ impl Props {
                     main |= matches!(k & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY);
                 }
             }
-            if ctx.in_building(p, 0.5) {
+            // (pushed off one carriageway into another: no room for it)
+            if ctx.in_building(p, 0.5) || ctx.out_of_carriageway(p, 0.3).is_some() {
                 continue;
             }
             if let Some((d, k)) = ctx.road_near(p, 4.5) {
@@ -2112,7 +2195,19 @@ impl Props {
             let s = &m.stops[i as usize];
             let face = [s.yaw.sin(), s.yaw.cos()];
             let along = [face[1], -face[0]];
-            let c = [s.x, s.z];
+            let mut c = [s.x, s.z];
+            // A kerb stop surveyed out in the lanes (or a road's width drawn over its pavement)
+            // stands on the pavement beside them.
+            if !matches!(s.kind, stop::MEDIAN | stop::MEDIAN_SMART | stop::ISLAND) {
+                let margin = if matches!(s.kind, stop::SHELTER | stop::SMART) { 1.1 } else { 0.35 };
+                for _ in 0..2 {
+                    if ctx.in_traffic_lane(c, margin) {
+                        if let Some((q, _)) = ctx.out_of_carriageway(c, margin) {
+                            c = q;
+                        }
+                    }
+                }
+            }
             match s.kind {
                 stop::MEDIAN | stop::MEDIAN_SMART => {
                     let smart = s.kind == stop::MEDIAN_SMART;
@@ -2125,9 +2220,31 @@ impl Props {
                     let edge = [c[0] + face[0] * (hw - 0.15), c[1] + face[1] * (hw - 0.15)];
                     self.bx([edge[0], ph, edge[1]], yaw_of(along), [0.3, 0.005, hl * 2.0 - 0.4], tx(0xd8d4c6, tl::GRANITE));
                     let back = [c[0] - face[0] * (hw - 0.06), c[1] - face[1] * (hw - 0.06)];
-                    self.bx([back[0], ph, back[1]], yaw_of(along), [0.05, 1.05, hl * 2.0 - 1.0], [180, 196, 200, 255]);
-                    self.bx([back[0], ph + 1.05, back[1]], yaw_of(along), [0.08, 0.05, hl * 2.0 - 1.0], tx(0x4a4f55, tl::LAMPPOST));
-                    self.obstacle(back, s.yaw, hl - 0.5, 0.08, 1.2);
+                    // The fence is straight; where the street bends or a junction opens, its
+                    // ends would stand in the general lanes: only the longest stretch clear of
+                    // them is built.
+                    let (mut run, mut best) = ((0.0f32, 0.0f32, false), (0.0f32, 0.0f32));
+                    let n = ((hl - 0.5) * 2.0).ceil() as i32;
+                    for k in 0..=n {
+                        let u = -(hl - 0.5) + k as f32 * (hl - 0.5) * 2.0 / n as f32;
+                        let q = [back[0] + along[0] * u, back[1] + along[1] * u];
+                        if ctx.in_traffic_lane(q, 0.3) {
+                            run.2 = false;
+                        } else {
+                            run = if run.2 { (run.0, u, true) } else { (u, u, true) };
+                            if run.1 - run.0 > best.1 - best.0 {
+                                best = (run.0, run.1);
+                            }
+                        }
+                    }
+                    let len = best.1 - best.0;
+                    if len > 2.0 {
+                        let mid = (best.0 + best.1) * 0.5;
+                        let fb = [back[0] + along[0] * mid, back[1] + along[1] * mid];
+                        self.bx([fb[0], ph, fb[1]], yaw_of(along), [0.05, 1.05, len], [180, 196, 200, 255]);
+                        self.bx([fb[0], ph + 1.05, fb[1]], yaw_of(along), [0.08, 0.05, len], tx(0x4a4f55, tl::LAMPPOST));
+                        self.obstacle(fb, s.yaw, len * 0.5, 0.08, 1.2);
+                    }
                     // Tactile line along the platform edge, dots at each berth door.
                     self.tactile.extend_from_slice(&[edge[0] - face[0] * 0.45, 0.0, edge[1] - face[1] * 0.45, yaw_of(along), 0.3, hl * 2.0 - 1.0, TACTILE_LINES]);
                     if smart {
@@ -2157,7 +2274,10 @@ impl Props {
                     self.bx([c[0], 0.0, c[1]], yaw_of(along), [hw * 2.0, ph, hl * 2.0], rgb(0x9a9890));
                 }
                 stop::SHELTER | stop::SMART => {
-                    if ctx.in_building(c, 0.3) {
+                    // (its 7.8 m back wall out in the lanes at a bend or a junction mouth: none)
+                    let back = [c[0] - face[0] * 0.75, c[1] - face[1] * 0.75];
+                    let ends = [-3.9f32, 3.9].map(|u| [back[0] + along[0] * u, back[1] + along[1] * u]);
+                    if ctx.in_building(c, 0.3) || ends.iter().any(|&e| ctx.in_traffic_lane(e, 0.2)) {
                         continue;
                     }
                     self.inst(M_SHELTER, [c[0], 0.0, c[1]], s.yaw, [1.0, 1.0, 1.0]);
@@ -2283,7 +2403,7 @@ impl Props {
                 let main = matches!(kind & !ONEWAY, road::PRIMARY | road::SECONDARY);
                 if main && rng.f() < 0.7 {
                     let pp = [c[0] + out[0] * (half_w + 1.7) + az[0] * (half_l + 1.3), c[1] + out[1] * (half_w + 1.7) + az[1] * (half_l + 1.3)];
-                    if !ctx.in_building(pp, 1.0) && g(pp) > crate::kerb::KERB_H - 0.01 {
+                    if !ctx.in_building(pp, 1.0) && g(pp) > crate::kerb::KERB_H - 0.01 && ctx.out_of_carriageway(pp, 0.4).is_none() {
                         self.fixed_inst(M_PARASOL, [pp[0], 0.0, pp[1]], rng.range(0.0, 6.28), [1.0, 1.0, 1.0]);
                         self.obstacle(pp, 0.0, 0.16, 0.16, 3.0);
                     }
@@ -2428,7 +2548,7 @@ impl Props {
                     let nrm = [dir[1] * sd, -dir[0] * sd];
                     let off = if base == road::RESIDENTIAL { half + 0.35 } else { half + 0.5 };
                     let q = [p[0] + nrm[0] * off, p[1] + nrm[1] * off];
-                    if !ctx.in_building(q, 0.4) && free(&taken, q, 0.5) {
+                    if !ctx.in_building(q, 0.4) && free(&taken, q, 0.5) && !ctx.in_drive_band(q, 0.3) {
                         let yaw = yaw_of([-nrm[0], -nrm[1]]);
                         self.fixed_inst(K_HYDRANT, [q[0], 0.0, q[1]], yaw, [0.0, rng.f(), 0.0]);
                         self.kit_obstacle(q, yaw, 0.17, 0.17, 0.9, 0.0);
@@ -2535,6 +2655,10 @@ impl Props {
                         if major(k) || dd < -0.9 {
                             continue;
                         }
+                    }
+                    // (nor in the band cars drive down any street near it)
+                    if ctx.in_drive_band(tip, 0.1) {
+                        continue;
                     }
                     let r = hx.max(hz) + 0.2;
                     if !free(&taken, q, r) {

@@ -497,6 +497,12 @@ impl Game {
         self.w.resolve_circle(x, z, r).to_vec()
     }
 
+    /// What a circle at (x, z) cuts deepest into: [kind, depth, normal x, normal z]; kind 0 none,
+    /// 1 wall, 2 light box, 3 parked car, 4 street furniture, 5 alley clutter, 6 added box.
+    pub fn contact_at(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
+        self.w.contact_at(x, z, r).to_vec()
+    }
+
     /// Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.
     pub fn clear_footprint(&mut self, x: f32, z: f32, r: f32) -> u32 {
         self.w.clear_footprint(x, z, r)

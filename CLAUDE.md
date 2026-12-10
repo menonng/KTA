@@ -43,6 +43,7 @@ cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles 
 cargo run --release -q -p kta-core --example station_dump -- web/public/data/tiles seoul > out.json   # 역 구조 덤프
 cargo run --release -q -p kta-core --example lanecheck -- web/public/data/tiles seoul   # 모든 차로를 차 크기 원으로 훑어 막힌 곳 세기 (건물·주차·전주)
 cargo run --release -q -p kta-core --example steptime -- web/public/data/tiles seoul   # 부팅 단계·프레임별 코어 시간·지면 셀 생성 시간·소품/지면 결과 체크섬
+cargo run --release -q -p kta-core --example drivecheck -- web/public/data/tiles seoul   # 모든 차로를 사람처럼 달려 km당 충돌 수 세기 (2026-12-10 기준 0.077)
 cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ```
 
@@ -135,6 +136,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 상가 점원은 말풍선뿐이고 음성이 없습니다
 
 ### 운전·길 (2026-12-09 반영분의 나머지, `crates/kta-core/src/setback.rs`, `examples/lanecheck.rs`)
+- 평범한 주행 중 충돌 오판정을 고쳤습니다(2026-12-10, `crates/kta-core/src/roadclear.rs`, `props.rs`, `web/src/play/play.ts`의 충돌 부분, `play/crashlog.ts`). 차도에 걸친 건물 윤곽은 `kta-datatool --patch-roadclear web/public/data/tiles seoul`이 잘라 냅니다(멱등. 건물 윤곽을 다시 받거나 병합으로 다른 가지의 타일이 들어오면 다시 돌립니다). 얕게 스치면 '스침'(소리만), 충돌 이벤트는 0.6초에 한 번입니다. 실제 GPU에서 또 오판정이 나면 주소에 `?crashlog`를 붙여 왼쪽 위에 뜨는 줄(무엇에·몇 km/h·좌표)을 받습니다
+- 남은 것: 5,000 m² 넘는 윤곽 5동은 자르지 않았습니다((-1571, 4610), (-617, -9397), (3953, -684), (3491, 3091), (5507, -1693)). 골목 주차 차량 충돌 0.138/km, 잘린 건물 면은 필로티·통로로 꾸미지 않았습니다
 - 길이 건물 한가운데를 지나는 곳 가운데 100 m² 미만 974동은 지웠고, 100 m² 이상 196동(완전히 막힌 단면 약 184곳)은 그대로입니다. 필로티·통로로 만들지, 길을 끊을지 정해야 합니다(`examples/spans.rs`로 목록)
 - `geom::closest_on_segment`의 두 번째 값은 거리가 아니라 선분 위 위치(0~1)입니다. 거리는 돌려받은 점으로 따로 잽니다
 - 건물 윤곽을 다시 받으면 `kta-datatool --patch-setback web/public/data/tiles seoul`을 다시 돌립니다(전체 빌드에는 들어 있습니다)
@@ -197,6 +200,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 노선 표에 3·7·9호선·신림선(지도 자료의 노선 번호 0)이 없어 그 역들이 2호선으로 나오던 것, 역 순서표가 옛 좁은 지도 것이라 새 구역 열차가 다음 역을 못 찾던 것을 고쳤습니다. 새 노선·역을 지도에 더하면 이 두 표에도 꼭 넣습니다
 - 역은 '지도 원점에서 가장 가까운 2호선 역'에서 짓기 시작합니다(`subway.rs` `Underground::halls`). 그래서 2호선 역이 없는 가벼운 지도(예: `tc=0,4` 여의도)는 역이 하나도 지어지지 않습니다. 전체 지도는 문제없습니다. 9호선 시험은 당산(2호선)이 든 `tc=-2,3`에서 국회의사당 → 여의도로 합니다(2026-12-10 통과: 도착, 화면 가림 0, 오류 0, 역명판 9호선 금색)
 - 지도 범위 안인데 승강장이 없는 역: 남영, 노량진, 종로5가, 동대문, 을지로4가, 충무로, 동대문역사문화공원, 경복궁, 안국, 독립문, 홍제, 무악재, 독바위, 수색, 한남, 마포구청(상자만 있고 출입구 없음), 종로3가 5호선, 당산 9호선 등. 커밋된 역 노드 자료(`data-src/osm/seoul_subway.json`)는 45개뿐입니다. 전체 역 노드와 출입구를 다시 받아 `--patch-stations`로 채웁니다(Overpass 공개 서버는 502가 잦아 공식 OSM API `/api/0.6/map` 조각 받기가 됐다고 조사 에이전트가 보고했습니다)
+- 전체 역 노드·출입구 자료는 2026-12-10에 다시 받았습니다(`data-src/osm/world_subway.json`, 커밋 금지. 역 노드 212개·출입구 1,039개. Overpass는 `maps.mail.ru/osm/tools/overpass`만 응답했습니다. 스크립트 `scratchpad/stations-ref/scripts/ovp.py`). `--patch-stations`를 사본에 돌려 보면 승강장 18개(안국·경복궁·독립문·종로3가 5호선·노량진 1·9호선·신대방·노들·흑석·동작·약수·금호·옥수·구로·오목교·염창·지축)가 더해지지만 **출입구는 생기지 않고** 절반은 건물이 없는 가장자리 타일이라 아직 적용하지 않았습니다. 출입구 노드를 넣는 patch 도구를 먼저 만들고, 더한 역을 `stations.ts`의 두 표에 넣어야 합니다. 종로5가·동대문·을지로4가·충무로·동대문역사문화공원·홍제·무악재는 타일 자체가 없습니다. 남영·수색·한남·독바위·마포구청은 이 patch로 바뀌지 않습니다(원인 미확인)
 - 6호선 응암 순환은 구산에서 되돌아 나옵니다. 신림선은 승강장이 하나뿐입니다
 
 ### 암시장·버스·역 편의점 (2026-12-09 반영분의 나머지, `render/blackmarket.ts`, `play/bmguard.ts`, `render/businterior.ts`, `render/cvsstore.ts`)
@@ -212,6 +216,11 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 화면으로 보지 못한 것: 구르기·쪼그려 앉기·열차 좌석 자세의 뚫림, 역 점원 앞치마, 경찰 조끼, 열차 승객 옷. 롱패딩 자락은 다리를 크게 벌리면 가운데가 벌어지고, 슬리퍼 위 흰 양말이 굵게 보입니다
 - 없는 옷: 교복·과잠·등산복·몸빼·중절모·편의점 조끼·배달 조끼·반사 조끼·정장 재킷·치마·바람막이. 롱패딩 길이와 누빔 칸 폭은 추정입니다
 - 행인 옷은 소프트웨어 렌더러에서 다 짓는 데 몇 분 걸립니다(아틀라스 24~33초, 몸 하나에 4~30초). 실제 GPU에서의 시간은 재지 못했습니다
+
+### 지도 화면·그리기 절약 (2026-12-10 반영분의 나머지, `web/src/hud/worldmap.ts`, `render/station.ts` `PEEK`, `main.ts` `mapFrames`)
+- 지도 화면(P)은 길·건물을 확대 단계별 512 px 래스터 타일에 한 번만 그려 두고 복사합니다. 타일 그리기는 프레임당 약 9 ms로 조각나고, 다시 그리기는 프레임당 한 번입니다. 지도가 열린 동안 3D는 가만히 있을 때 8프레임에 한 번, 조작 중에는 그리지 않습니다. 디버그: `__kta.map.open()`, `__kta.map.stats()`. 시험: `scratchpad/mapbench/bench.mjs`(전체 지도 자료를 지도 화면에만 넣은 페이지) 방식
+- 지상에 있을 때 역 내부는 그 역의 계단 구멍이 90 m 안에 있을 때만 켭니다. 지하를 찍는 디버그 촬영은 `station.showAll`을 씁니다. **옥상처럼 높은 곳에 오르는 기능이 들어오면 이 거리를 카메라 높이에 맞춰 늘려야 합니다**(멀리서 계단 구멍을 내려다보면 안이 비어 보입니다)
+- 하지 않은 것: 지하에 있을 때 지상 도시·한강·랜드마크 끄기(장면에 더하는 곳이 59군데라 지상 전용 묶음이 필요합니다). 가벼운 지도에서도 JS 힙이 850 MB쯤인 원인 줄이기
 
 ### 그 밖
 - 캠퍼스 경비실·고깔·차단기, 포장(회색 화강석 블록 + 적갈색 벽돌)
