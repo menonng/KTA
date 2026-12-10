@@ -181,6 +181,8 @@ export class Environment {
     this.lutScene.add(q);
     this.lut = new THREE.WebGLRenderTarget(256, 128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
     this.lut.texture.mapping = THREE.EquirectangularReflectionMapping;
+    // wrap round the seam (due west): clamped, the fog's coarse mips leave a hard line on the Han
+    this.lut.texture.wrapS = THREE.RepeatWrapping;
     this.pmrem = new THREE.PMREMGenerator(renderer);
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);

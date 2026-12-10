@@ -5,6 +5,7 @@
 import { Q } from '../settings';
 import { SURFACE } from './surface';
 import { STREET, STREET_LIB, setStreetStyles } from './streetstyle';
+import { RIVER, RIVER_LIB } from './riverground';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { TextureSet } from './textures';
@@ -1494,7 +1495,7 @@ if (abs(vGP.y) < 0.6 && kChannel(vGP.xz)) discard;`;
 
 function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
-    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET);
+    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER);
     s.uniforms.tGroundA = { value: tex.groundA };
     s.uniforms.tGroundN = { value: tex.groundN };
     s.uniforms.tBusText = { value: busText() };
@@ -1505,7 +1506,7 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
       .replace('#include <common>', `#include <common>\nvarying vec3 vGP;\nvarying vec3 vGN;\n${extraVert}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(position, 1.0)).xyz;\nvGN = vec3(0.0, 1.0, 0.0);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}`)
+      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}`);
@@ -1520,7 +1521,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-12-q' + Q.shader;
+  m.customProgramCacheKey = () => 'kta-road-tex-13-q' + Q.shader;
   return m;
 }
 
@@ -1528,11 +1529,18 @@ export function createGroundMaterial(tex: TextureSet) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
   m.onBeforeCompile = groundShader(
     tex,
-    `vec2 guv = vGP.xz / 2.0;
+    `vec2 gRv = kRiver(vGP.xz);
+     if (gRv.x > 0.0) discard; // over the Han (render/hanriver.ts draws the banks and the water)
+     vec2 guv = vGP.xz / 2.0;
      vec2 gpW = fwidth(vGP.xz);
      vec3 gNt = texture(tGroundN, vec3(guv, 1.0)).xyz * 2.0 - 1.0;
      vec3 gc = texture(tGroundA, vec3(guv, 1.0)).rgb * 0.85;
      gc *= (0.86 + 0.2 * kN(vGP.xz * 0.07 + 2.0)) * (0.93 + 0.12 * kN(vGP.xz * 0.6 + 8.0));
+     if (gRv.y > 0.02) {
+       // riverside park (한강공원): lawn
+       gc = mix(gc, kLawn(vGP.xz, gpW), smoothstep(0.02, 0.6, gRv.y));
+       gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gRv.y * 0.8));
+     }
      float gDt = kDowntown(vGP.xz);
      if (gDt > 0.0) {
        // Downtown open ground (forecourts, plazas): granite slabs, or the avenue's pavement.
@@ -1549,7 +1557,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-10-q' + Q.shader;
+  m.customProgramCacheKey = () => 'kta-ground-tex-11-q' + Q.shader;
   return m;
 }
 
@@ -2000,6 +2008,7 @@ function buildSkylineFiller(night: { value: number }, used: [number, number, num
   };
   mat.customProgramCacheKey = () => 'kta-skyline-2';
   const inst = new THREE.InstancedMesh(geo, mat, count);
+  inst.name = 'kta-skyline-filler'; // (render/hanriver.ts clears it off the river)
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   let s = 7;
