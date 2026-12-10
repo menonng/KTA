@@ -75,6 +75,7 @@ import { ACT_NAME } from './render/acts';
 import { Glass, TRAIN_GLASS, causeOf } from './play/glass';
 import { carGlassHook } from './render/damage';
 import { GlassAudio } from './audio/glass';
+import { BusRide } from './sim/busride';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -391,6 +392,10 @@ async function boot() {
     const med: [number, number][] = [];
     for (let i = 0; i < st.length; i += 4) if (st[i + 3] === 3 || st[i + 3] === 4) med.push([st[i], st[i + 1]]);
     traffic.setBusStops(med);
+    // Kerb stops (pole, shelter, smart shelter): kerb buses stop there on request (sim/busride.ts).
+    const kerb: [number, number][] = [];
+    for (let i = 0; i < st.length; i += 4) if (st[i + 3] <= 2) kerb.push([st[i], st[i + 1]]);
+    traffic.setKerbStops(kerb);
   }
   const noTraffic = params.has('notraffic');
   let trafficFrozen = false;
@@ -717,6 +722,25 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     input.yaw = y;
     renderer.shadowMap.needsUpdate = true;
   };
+  // City buses: walked into through an open door at a stop, ridden through the real traffic, walked
+  // out of at the next one (sim/busride.ts). busRide.onTap is the transit card's hook.
+  const busStops = (() => {
+    const a = game.stops();
+    return Array.from({ length: a.length / 4 }, (_, i) => ({ x: a[i * 4], z: a[i * 4 + 1], name: game.stop_name(i) }));
+  })();
+  const busRide = new BusRide(scene, env.night, traffic, {
+    toast: (t, ms) => hud.toast(t, ms),
+    stopName: (x, z) => {
+      let best = '', bd = 25;
+      for (const s of busStops) {
+        const d = Math.hypot(s.x - x, s.z - z);
+        if (d < bd) [bd, best] = [d, s.name];
+      }
+      return best;
+    },
+    hudEl: document.getElementById('hud')!,
+    driving: () => play.driving,
+  });
   // The dealer's house rules: warnings (n/3), his fists or his gun, raids (play/bmguard.ts).
   const guard = new BmGuard({
     bm,
@@ -1030,6 +1054,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         if (no) hud.toast(no, 1800);
         else shop.toggle(true);
       }
+    } else if (code === 'KeyE' && onFoot && busRide.aboard) {
+      // In a bus E is for the seats only, as on the train: on and off by walking through a door.
+      const hint = busRide.toggleSeat(game, pv);
+      if (busRide.seat < 0) people.heroSeat = null;
+      if (hint) hud.toast(hint, 1800);
     } else if (code === 'KeyE' && onFoot && ride.inside) {
       // On a train E is for the seats only: on and off is by walking through an open door.
       if (ride.heroSeat >= 0) {
@@ -1077,7 +1106,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camStep = (camStep + 1) % FOOT_DIST.length;
       hud.toast(['카메라: 보통', '카메라: 가까이', '카메라: 멀리'][camStep], 900);
     }
-    if (code === 'KeyF' && !wmap.open) play.use(pv[0], pv[2], cv);
+    if (code === 'KeyF' && !wmap.open && busRide.aboard && !play.driving) {
+      // In a bus: F by the cab takes it from the driver (he is pulled out); elsewhere a hint.
+      const b = busRide.bus;
+      if (b && busRide.seat < 0 && busRide.state(pv).local[1] > 2.9) {
+        busRide.hijacked();
+        play.jackFrom(b as never, pv[0], pv[2]);
+      } else hud.toast('운전석 옆(앞문 쪽)에서 F: 버스 빼앗기', 1600);
+    } else if (code === 'KeyF' && !wmap.open) play.use(pv[0], pv[2], cv);
     if (code === 'KeyR' && onFoot) play.reload();
     if (code === 'Tab' && onFoot && !wheel.open) {
       wheel.show(play.arsenal);
@@ -1454,6 +1490,63 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     /** Moving buses: on a median busway, standing at a stop, position. */
     buses: () => traffic.cars.filter((c) => c.t === 5).map((c) => ({ way: c.lane >= 0 && traffic.lanes[c.lane].busOnly, dwell: +(c.dwell ?? 0).toFixed(1), v: +c.v.toFixed(1), x: Math.round(c.x), z: Math.round(c.z) })),
+    /** Debug: walking into the city buses (sim/busride.ts). */
+    bus: (() => {
+      let tapSaved: typeof busRide.onTap | null = null;
+      const info = (c: (typeof traffic.cars)[number], i: number) => ({ i, d: +Math.hypot(c.x - pv[0], c.z - pv[2]).toFixed(1), x: +c.x.toFixed(2), z: +c.z.toFixed(2), yaw: +c.yaw.toFixed(4), v: +c.v.toFixed(2), dwell: +(c.dwell ?? 0).toFixed(1), way: c.lane >= 0 && traffic.lanes[c.lane].busOnly, kerb: !!c.kerb, route: c.route, lane: c.lane });
+      return {
+        /** Buses nearest the player. */
+        nearest: (n = 6) => traffic.cars.map((c, i) => [c, i] as const).filter(([c]) => c.t === 5).map(([c, i]) => info(c, i)).sort((a, b) => a.d - b.d).slice(0, n),
+        /** Stand `back` m out from bus i's door (0 front, 1 middle), facing it; the bus stays `hold` s. Walk in with the forward key. */
+        board: (i: number, door = 0, back = 1.4, hold = 25) => {
+          const c = traffic.cars[i];
+          if (!c || c.t !== 5) return null;
+          c.dwell = Math.max(c.dwell ?? 0, hold);
+          const z = door === 0 ? 4.01 : -1.79;
+          const [x0, z0] = busRide.worldOf(c, -1.245 - back, z);
+          const [x1, z1] = busRide.worldOf(c, 0, z);
+          game.spawn(x0, z0);
+          setYaw(Math.atan2(-(x1 - x0), -(z1 - z0)));
+          return { x: x0, z: z0, bus: info(c, i) };
+        },
+        /** Bus i stands where it is for s seconds (a test stop; on a lane only). */
+        stop: (i: number, s = 15) => {
+          const c = traffic.cars[i];
+          if (!c || c.lane < 0) return false;
+          c.dwell = s;
+          c.served = c.s;
+          return true;
+        },
+        /** The bus shown stays with its doors open for s more seconds / closes them and leaves. */
+        hold: (s: number) => busRide.bus && (busRide.bus.dwell = Math.max(busRide.bus.dwell ?? 0, s)),
+        go: () => busRide.bus && (busRide.bus.dwell = Math.min(busRide.bus.dwell ?? 0, 2.2)),
+        /** Face the world point (x, z) / the bus's model point. */
+        face: (x: number, z: number) => setYaw(Math.atan2(-(x - pv[0]), -(z - pv[2]))),
+        faceModel: (lx: number, lz: number) => {
+          const c = busRide.bus;
+          if (!c) return;
+          // the pose the player is carried with (aboard it trails the traffic's by a frame)
+          const { x, z } = busRide.worldPoint(lx, 0, lz);
+          setYaw(Math.atan2(-(x - pv[0]), -(z - pv[2])));
+        },
+        where: () => ({ world: [pv[0], pv[2], pv[1]], ...busRide.state(pv) }),
+        state: () => ({ ...busRide.state(pv), cam: camera.position.toArray(), camQ: camera.quaternion.toArray(), player: [pv[0], pv[1], pv[2], pv[3]], heroSeat: !!people.heroSeat }),
+        log: () => busRide.log.slice(),
+        readers: () => busRide.readerPoints(),
+        /** The card: true / false answers every tap so (tests), null back to the wired hook. */
+        card: (ok: boolean | null) => {
+          if (ok === null) {
+            if (tapSaved) busRide.onTap = tapSaved;
+            tapSaved = null;
+            return;
+          }
+          tapSaved ??= busRide.onTap;
+          busRide.onTap = () => ({ ok, note: ok ? '1,500원' : '잔액 2,000원' });
+        },
+        shellParts: () => busRide.shell.parts,
+        seats: () => busRide.freeSeats(),
+      };
+    })(),
     fac,
     lms,
     busways: () => traffic.lanes.filter((l) => l.busOnly).map((l) => ({ len: Math.round(l.len), next: l.next.length, halts: l.halts?.map(Math.round) ?? [], x: Math.round(l.pts[0]), z: Math.round(l.pts[1]) })),
@@ -1831,6 +1924,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       let n = 0;
       for (const c of play.driving ? play.solids() : [...traffic.cars, ...play.solids()]) {
         if (n >= moverBuf.length / 5 || Math.abs(c.x - pv[0]) > 25 || Math.abs(c.z - pv[2]) > 25) continue;
+        // (the bus that can be walked into keeps the player out, or in, itself: sim/busride.ts)
+        if (c === busRide.bus && !play.driving) continue;
         // Street vehicles do not block a player below ground (only a bike taken down the stair does).
         if (pv[1] < -1.5 && !(c as { under?: boolean }).under) continue;
         const h = CAR_HALF[c.t];
@@ -1843,14 +1938,18 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
     const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
+    const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
     if (glide) game.spawn(pv[0] + glide[0] * dt, pv[2] + glide[1] * dt);
+    // In a bus: carried with it since the last frame (the view turns with it) before walking.
+    if (!play.driving && play.state === 'play') busRide.pre(dt, pv, game, (a) => setYaw(input.yaw + a));
     mark('pre');
     game.step(dt, bits, fx, fz);
     mark('core');
+    if (!play.driving && play.state === 'play') busRide.post(dt, pv, game);
+    play.onBus = busRide.aboard;
     // Over the Han off any bridge on foot (a teleport, a glitch): back onto the nearest bank.
     if (han && !play.driving && !ride.busy && pv[1] > -1 && !game.underground() && han.sdf(pv[0], pv[2]) > 1 && !han.onDeck(pv[0], pv[2], 1)) {
       const [lx, lz] = han.landNear(pv[0], pv[2]);
@@ -1922,7 +2021,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       yv = pedYView();
     }
     const px = pv[0];
-    const py = pv[1];
+    // (in a bus the hero and the camera stand on its floor; the core keeps him on the road)
+    const py = pv[1] + busRide.lift;
     const pz = pv[2];
     // The stations' trains and the ride move before anything is drawn round them (the player in a
     // car is drawn where the car is now). In the station: no sun or sky, cool white even light
@@ -2013,6 +2113,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         const q = ride.worldOf(sp.x, sp.y, sp.z, sp.yaw);
         people.heroSeat = { x: q.x, y: q.y, z: q.z, yaw: q.yaw, sit: true };
       }
+      else if (busRide.seatPose()) people.heroSeat = { ...busRide.seatPose()!, sit: true };
       else if (people.heroSeat && (people.heroSeat as { sit?: boolean }).sit) people.heroSeat = null;
     }
     focusGroundHoles(px, pz);
@@ -2135,7 +2236,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     models.setNight(env.night.value);
     signals.update(dt);
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
-    const drawn = [...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()];
+    const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     // Drivers and passengers follow the cars' new positions.
     people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : [])], camera);
     people.addRiders(dt, riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf)), camera);
@@ -2155,7 +2256,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         input.yaw += e * Math.min(1, dt * 2.2);
       }
       input.dist = (7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0)) * CAR_K[camStep];
-    } else if (!BENCH) input.dist = FOOT_DIST[camStep] * (bm.inside ? 0.7 : riding ? 1 - 0.5 * ride.inK : 1);
+    } else if (!BENCH) input.dist = FOOT_DIST[camStep] * (bm.inside ? 0.7 : riding ? 1 - 0.5 * ride.inK : busRide.camK);
     // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
     const lift = pc ? 0 : Math.max(0, moves.lift) * 0.6 + moves.bob - moves.kick;
     camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift + aimK * 0.12, pz);
@@ -2224,11 +2325,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camTarget.z += rz * k;
     }
     {
-      const d = Math.min(bm.cameraFix(camera.position, camTarget), ride.cameraClamp(camera.position, camTarget));
+      const d = Math.min(bm.cameraFix(camera.position, camTarget), ride.cameraClamp(camera.position, camTarget), play.driving ? Infinity : busRide.cameraClamp(camera.position, camTarget));
       people.heroHidden = d < 0.7;
     }
     camera.lookAt(camTarget);
     if (riding && ride.sway) camera.rotateZ(ride.sway);
+    if (busRide.sway) camera.rotateZ(busRide.sway);
     if (!pc && moves.camRoll) camera.rotateZ(moves.camRoll);
     if (play.shake > 0.001) {
       // Blasts and heavy guns: a short shudder of the view.
@@ -2239,7 +2341,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // In a train car: the camera, placed in the car's room, carried to where the car really is.
     ride.viewCamera(camera);
     // 최상 TAA: history carried with the train car, dropped on a cut between kinds of place.
-    post.carry = ride.carryMatrix;
+    post.carry = ride.carryMatrix ?? busRide.carryMatrix;
     post.cut((riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0));
 
     post.atmo.lut = env.lut.texture;
@@ -2269,6 +2371,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.sunGlow * 0.5;
     }
     provoke.draw(camera, window.innerWidth, window.innerHeight);
+    busRide.drawSay(dt, camera, window.innerWidth, window.innerHeight);
     shopping.draw(dt, camera, window.innerWidth, window.innerHeight);
     post.render(scene, camera, env.grade);
     if (!firstFrameMs) firstFrameMs = Math.round(performance.now() - t0);
