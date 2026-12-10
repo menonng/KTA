@@ -30,13 +30,26 @@ const ROWS = CROWD_SHAPES.length; // 8
 const LOOKS: Record<CrowdShape, Cloth[]> = Object.fromEntries(CROWD_SHAPES.map((s) => [s, Object.values(CLOTHES).filter((c) => c.crowd === s).slice(0, COLS)])) as Record<CrowdShape, Cloth[]>;
 const SLOT: Record<CrowdShape, number> = Object.fromEntries(CROWD_SHAPES.map((s, i) => [s, i])) as Record<CrowdShape, number>;
 
+/** Rough lightness (0..1) of a '#rrggbb' colour. */
+const lum = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return (0.3 * ((n >> 16) & 255) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
+};
+
 const hash = (a: number, b: number) => {
   let h = Math.imul((a * 1e6) | 0, 2654435761) ^ Math.imul(b + 1, 2246822519);
   h = Math.imul(h ^ (h >>> 15), 2246822507);
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 };
 
-const idle = () => new Promise<void>((r) => ('requestIdleCallback' in window ? (window as unknown as { requestIdleCallback(f: () => void, o: object): void }).requestIdleCallback(() => r(), { timeout: 400 }) : setTimeout(r, 30)));
+// Work in slices of a few milliseconds between frames (a task boundary lets the frame in).
+let sliceT = 0;
+const idle = async () => {
+  const now = performance.now();
+  if (now - sliceT < 6) return;
+  await new Promise<void>((r) => setTimeout(r, 0));
+  sliceT = performance.now();
+};
 
 interface Dressed {
   shapes: Set<CrowdShape>;
@@ -52,20 +65,25 @@ export class CrowdWardrobe {
   private ready = new Map<number, Dressed>();
   private memo = new Map<number, readonly [number, number, number] | null>();
   private stopped = false;
+  private skirts = 0;
 
   constructor(private people: People, private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.Camera, private ctx: CrowdCtx) {}
 
   /** Build everything, a little at a time. */
   async start() {
+    const t0 = performance.now();
     this.palette();
     await this.paintAtlas();
+    this.ms.atlas = Math.round(performance.now() - t0);
     const layers = this.people.crowdLayers;
     for (let k = 0; k < layers.length && !this.stopped; k++) {
       const layer = layers[k];
       while (!layer.kind.ready) await new Promise((r) => setTimeout(r, 500));
       await idle();
       try {
+        const t1 = performance.now();
         const d = await this.dressKind(layer);
+        this.ms.bodies.push(Math.round(performance.now() - t1));
         if (d) this.ready.set(k, d);
       } catch (e) {
         console.warn('[clothes] crowd body', layer.kind.variant, e);
@@ -75,7 +93,11 @@ export class CrowdWardrobe {
       this.people.resetWear();
       if (k === 0) this.people.wearFn = (kind, seed, role) => this.pick(kind, seed, role);
     }
+    this.ms.total = Math.round(performance.now() - t0);
   }
+
+  /** Debug timings (ms, wall clock with the game running): atlas, each body, all. */
+  readonly ms = { atlas: 0, bodies: [] as number[], total: 0 };
 
   stop() {
     this.stopped = true;
@@ -139,13 +161,14 @@ export class CrowdWardrobe {
   private shapesFor(layer: HumanLayer, body: Body): CrowdShape[] {
     const v = layer.kind.variant, child = layer.kind.style === 'child';
     const bulky = /padding|coat/.test(v);
-    // A skirt: cloth between the legs below the crotch.
+    // A skirt: cloth between the legs well below the crotch (mid-thigh to above the knee).
     let between = 0;
     for (let i = 0; i < body.nw; i++) {
       const x = body.pos[i * 3], y = body.pos[i * 3 + 1];
-      if (Math.abs(x) < 0.03 && y < body.hipY - 0.12 && y > body.hipY - 0.32 && body.legW[i] > 0.3) between++;
+      if (Math.abs(x) < 0.018 && y < body.hipY - 0.22 && y > body.kneeY + 0.06) between++;
     }
-    const skirt = between > 3;
+    const skirt = between > 4;
+    this.skirts += skirt ? 1 : 0;
     const out: CrowdShape[] = [];
     for (const s of CROWD_SHAPES) {
       if (s === 'pants' && skirt) continue;
@@ -291,7 +314,15 @@ export class CrowdWardrobe {
       const fit = looks.map((c, j) => [c, j] as const).filter(([c]) => !c.tags || c.tags.includes(age === 'child' ? 'young' : age) || c.tags.includes(role ?? '') || (office && c.tags.includes('office')));
       const sexFit = fit.filter(([c]) => !c.tags || !(c.tags.includes('m') || c.tags.includes('f')) || c.tags.includes(sex));
       const pool = sexFit.length ? sexFit : fit.length ? fit : looks.map((c, j) => [c, j] as const);
-      const j = pool[Math.floor(R(20 + i) * pool.length) % pool.length][1];
+      // A winter street is mostly dark (black, charcoal, navy: about 60% in street photos of Hongdae
+      // and Myeongdong, clothes-ref.md part 2 F), light and coloured pieces dotted in.
+      const wt = pool.map(([c]) => (lum(c.col) < 0.2 ? 3 : 1));
+      let r = R(20 + i) * wt.reduce((a, b) => a + b, 0), j = pool[pool.length - 1][1];
+      for (let q = 0; q < pool.length; q++)
+        if ((r -= wt[q]) <= 0) {
+          j = pool[q][1];
+          break;
+        }
       if (i < 4) p1 += j * 16 ** i;
       else p2 += j * 16 ** (i - 4);
     }
@@ -314,7 +345,7 @@ export class CrowdWardrobe {
         if (r[0] & (1 << i)) shapes[s] = (shapes[s] ?? 0) + 1;
       });
     }
-    return { bodies: this.ready.size, of: this.people.crowdLayers.length, atlas: !!this.atlas, people, bare, shapes };
+    return { bodies: this.ready.size, of: this.people.crowdLayers.length, atlas: !!this.atlas, skirts: this.skirts, people, bare, shapes, ms: this.ms };
   }
 }
 
