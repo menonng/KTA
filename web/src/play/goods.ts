@@ -8,14 +8,16 @@
 // whether it is opened first, how many bites or sips, whether that can be done walking, the
 // object in the hand (render/handheld.ts) and what is left over.
 
+import { CLOTHES, type Slot } from './clothes';
+
 export type Motion = 'eat2' | 'eat1' | 'sip' | 'straw' | 'pick' | 'lick' | 'swig';
 export type Model =
   | 'bun' | 'toast' | 'waffle' | 'hotteok' | 'gimbap' | 'samgak' | 'skewer' | 'twist'
   | 'cupcoffee' | 'icecup' | 'milkjar' | 'tteok' | 'fruitcup' | 'cone' | 'can' | 'bottle' | 'drink' | 'pills'
-  | 'bar' | 'lunchbox' | 'bouquet' | 'rose' | 'umbrella' | 'ticket' | 'tube' | 'pack' | 'clothes' | 'cap' | 'box';
+  | 'bar' | 'lunchbox' | 'bouquet' | 'rose' | 'umbrella' | 'ticket' | 'tube' | 'pack' | 'clothes' | 'cap' | 'box'
+  | 'pants' | 'shoes' | 'coat';
 export type Trash = 'wrap' | 'cup' | 'can' | 'stick' | 'bottle' | 'box' | null;
 export type Pace = 'free' | 'slow' | 'stop';
-export type Top = 'tee' | 'knit' | 'shirt' | 'hoodie' | 'vest';
 
 export interface Good {
   id: string;
@@ -39,12 +41,12 @@ export interface Good {
   bites?: number;
   pace?: Pace;
   trash?: Trash;
-  /** Clothing: a top (colour col, pattern) or a cap. */
-  top?: Top;
-  cap?: boolean;
+  /** Clothing: the piece in play/clothes.ts (its slot, shape, cloth). */
+  cloth?: string;
 }
 
 const G = (g: Good) => g;
+const MODEL: Record<Slot, Model> = { top: 'clothes', outer: 'coat', bottom: 'pants', shoes: 'shoes', hat: 'cap' };
 
 export const GOODS: Record<string, Good> = Object.fromEntries(
   [
@@ -94,16 +96,7 @@ export const GOODS: Record<string, Good> = Object.fromEntries(
     G({ id: 'digest', name: '소화제 드링크', price: 1000, note: '갈색 병 · 단숨에', kind: 'med', model: 'drink', col: '#4a2a12', col2: '#7ac0e0', heal: 10, motion: 'swig', open: true, bites: 1, pace: 'free', trash: 'bottle' }),
     G({ id: 'painkiller', name: '진통제', price: 3500, note: '두 알 · 물 없이 삼키기', kind: 'med', model: 'pills', col: '#f2f2f0', col2: '#2f7fb5', label: '진통제', heal: 40, motion: 'eat1', bites: 1, pace: 'free', trash: 'wrap' }),
     G({ id: 'bandage', name: '밴드 한 통', price: 2000, note: '상처에 붙이기', kind: 'med', model: 'box', col: '#e9d2b8', col2: '#c0392b', label: '밴드', heal: 12, motion: 'eat1', bites: 0, open: true, pace: 'free', trash: 'box' }),
-    // ---- clothes
-    G({ id: 'tee_white', name: '무지 반팔 티셔츠', price: 5000, note: '흰색 · 입으면 겉옷이 바뀜', kind: 'wear', model: 'clothes', col: '#ecebe6', top: 'tee' }),
-    G({ id: 'tee_navy', name: '반팔 티셔츠', price: 9900, note: '남색 · 가슴에 작은 글씨', kind: 'wear', model: 'clothes', col: '#24324a', col2: '#e8e4da', top: 'tee' }),
-    G({ id: 'knit', name: '케이블 니트', price: 29000, note: '오트밀색 꽈배기 무늬', kind: 'wear', model: 'clothes', col: '#cdbb98', top: 'knit' }),
-    G({ id: 'shirt', name: '체크 셔츠', price: 25000, note: '빨강·검정 체크', kind: 'wear', model: 'clothes', col: '#8a2a2a', col2: '#1d1d22', top: 'shirt' }),
-    G({ id: 'oxford', name: '옥스퍼드 셔츠', price: 25000, note: '하늘색 · 출근룩', kind: 'wear', model: 'clothes', col: '#a9c4e0', col2: '#8aa8c8', top: 'shirt' }),
-    G({ id: 'hoodie', name: '후드티', price: 19900, note: '회색 기모', kind: 'wear', model: 'clothes', col: '#8a8d92', col2: '#6e7176', top: 'hoodie' }),
-    G({ id: 'vest', name: '누빔 조끼', price: 15000, note: '카키색 · 가볍게 걸치기', kind: 'wear', model: 'clothes', col: '#5a6448', col2: '#4a5238', top: 'vest' }),
-    G({ id: 'cap', name: '야구모자', price: 12000, note: '검정 · 머리에 씀', kind: 'wear', model: 'cap', col: '#202226', col2: '#e8e4da', cap: true }),
-    G({ id: 'cap_beige', name: '야구모자', price: 12000, note: '베이지 · 머리에 씀', kind: 'wear', model: 'cap', col: '#cdb995', col2: '#5a4a32', cap: true }),
+    // ---- clothes: from the clothes table (below)
     G({ id: 'socks', name: '양말 세 켤레', price: 5000, note: '신어도 겉으로는 안 보임', kind: 'misc', model: 'pack', col: '#3a3d44', col2: '#e8e4da', label: '양말' }),
     // ---- beauty, flowers, odds and ends
     G({ id: 'handcream', name: '핸드크림', price: 6000, note: '손에 바르기', kind: 'misc', model: 'tube', col: '#f3dfe2', col2: '#7a2a44', label: '핸드크림' }),
@@ -117,6 +110,10 @@ export const GOODS: Record<string, Good> = Object.fromEntries(
     G({ id: 'cable', name: '충전 케이블', price: 5000, note: 'C타입 1m', kind: 'misc', model: 'box', col: '#f2f2f0', col2: '#2a2d33', label: 'USB-C' }),
     G({ id: 'battery', name: '건전지 AA 4개', price: 3000, note: '그냥 가지고 다니기', kind: 'misc', model: 'box', col: '#2a2d33', col2: '#e0a12a', label: 'AA' }),
     G({ id: 'pen', name: '볼펜', price: 1000, note: '검정 0.5', kind: 'misc', model: 'tube', col: '#f2f2f0', col2: '#1d1d1f', label: '볼펜' }),
+    // Clothes: every piece the shops sell, from play/clothes.ts (the one table).
+    ...Object.values(CLOTHES)
+      .filter((c) => !c.base && !c.crowdOnly)
+      .map((c) => G({ id: c.id, name: c.name, price: c.price, note: c.note, kind: 'wear', model: MODEL[c.slot], col: c.col, col2: c.col2, cloth: c.id })),
   ].map((g) => [g.id, g]),
 );
 
@@ -138,14 +135,14 @@ export function goodsFor(trade: string, name: string): string[] {
     case 'flower':
       return ['bouquet', 'rose'];
     case 'fashion':
-      if (has(name, /양말/)) return ['socks', 'tee_white'];
-      if (has(name, /모자|스카프/)) return ['cap', 'cap_beige'];
-      if (has(name, /구두|가방|벨트/)) return ['socks', 'cap'];
-      if (has(name, /니트|루즈/)) return ['knit', 'shirt', 'tee_navy'];
-      if (has(name, /출근|오피스/)) return ['oxford', 'shirt', 'vest'];
-      if (has(name, /이모네/)) return ['vest', 'tee_white', 'socks'];
-      if (has(name, /수입|구제/)) return ['hoodie', 'knit', 'shirt', 'cap'];
-      return ['tee_white', 'tee_navy', 'hoodie', 'cap'];
+      if (has(name, /양말/)) return ['socks', 'slides', 'tee_white', 'pj_top', 'pj_pants'];
+      if (has(name, /모자|스카프/)) return ['cap', 'cap_beige', 'beanie'];
+      if (has(name, /구두|가방|벨트|신발|슈즈/)) return ['sneakers', 'slides', 'socks', 'cap'];
+      if (has(name, /니트|루즈/)) return ['knit', 'mtm', 'shirt', 'tee_navy', 'beanie'];
+      if (has(name, /출근|오피스/)) return ['oxford', 'shirt', 'slacks', 'chino', 'coat', 'vest'];
+      if (has(name, /이모네/)) return ['vest', 'pj_top', 'pj_pants', 'track', 'slides', 'tee_white', 'socks'];
+      if (has(name, /수입|구제/)) return ['hoodie', 'knit', 'shirt', 'jeans', 'shortpad', 'cap'];
+      return ['tee_white', 'tee_navy', 'hoodie', 'mtm', 'jeans', 'shorts', 'track', 'longpad', 'sneakers'];
     case 'misc':
       if (has(name, /복권/)) return ['lotto'];
       if (has(name, /우산/)) return ['umbrella', 'cvsumbrella', 'hotpack'];
