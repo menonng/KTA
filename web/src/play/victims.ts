@@ -56,6 +56,8 @@ export type Victim = Walker & {
   held?: boolean;
   /** In the train car: cower in place instead of running off (there is nowhere to run). */
   stay?: boolean;
+  /** Kept inside a space (the train car): every move is passed through this. */
+  keep?: (x: number, z: number) => [number, number];
 };
 
 /** Height of the hips (the tumbling pivot) and the body's half thickness, in body units. */
@@ -270,6 +272,12 @@ export class Victims {
     if (v.under) {
       v.x += dx * 0.3;
       v.z += dz * 0.3;
+      if (v.keep) {
+        const ox = v.x, oz = v.z;
+        [v.x, v.z] = v.keep(v.x, v.z);
+        // Against the car's side: stopped, as against a wall.
+        if (Math.abs(ox - v.x) + Math.abs(oz - v.z) > 1e-3) return 0.2;
+      }
       return 1;
     }
     const nx = v.x + dx, nz = v.z + dz;

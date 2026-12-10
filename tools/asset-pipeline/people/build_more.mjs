@@ -1,6 +1,8 @@
 // Extra designed clips loaded after the start (people_more.json + people_more.binz), so the
-// boot download stays as it is: the protagonist's eating and drinking moves (his variant only)
-// and the shop clerks' work (every crowd variant). The game adds them to each body's animation
+// boot download stays as it is: the protagonist's eating and drinking moves (his variant only),
+// the shop clerks' work and the crowd's everyday upper-body moves (every crowd variant: phone,
+// call, coffee, umbrella, talking, strap and pole, dozing, reading, bag, smoking, and the moves
+// of citizens who step in: grab, press, guard). The game adds them to each body's animation
 // texture when they arrive (render/humans.ts loadMoreClips).
 //
 //   node people/build_more.mjs <models dir>
@@ -30,6 +32,24 @@ const SPECS = {
   wipe: [3, 10, false, 'crowd'],
   shelf: [4, 10, false, 'crowd'],
   bow: [1.6, 10, true, 'crowd'],
+  // Everyday life over a walk, a stand or a seat (render/humans.ts plays them on the upper body).
+  text: [3, 4, false, 'crowd'],
+  text1: [3, 4, false, 'crowd'],
+  call: [4, 3, false, 'crowd'],
+  carry: [2, 4, false, 'crowd'],
+  umb: [2, 4, false, 'crowd'],
+  talk: [4, 6, false, 'crowd'],
+  strap: [4, 3, false, 'crowd'],
+  pole: [4, 3, false, 'crowd'],
+  doze: [6, 4, false, 'crowd'],
+  read: [5, 4, false, 'crowd'],
+  bag: [3, 5, false, 'crowd'],
+  smoke: [5, 4, false, 'crowd'],
+  grab: [1, 10, false, 'crowd'],
+  press: [1.4, 8, false, 'crowd'],
+  guard: [0.8, 10, false, 'crowd'],
+  box: [2, 4, false, 'crowd'],
+  packs: [3, 3, false, 'crowd'],
 };
 
 const variants = {};

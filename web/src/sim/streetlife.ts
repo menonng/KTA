@@ -1,0 +1,185 @@
+// What the street crowd does besides walking. The core walks people along the walkways, in pairs
+// and threes, stops them at shop windows, at corners, for a smoke in an alley, and sends runners
+// out mornings and evenings (crates/kta-core/src/sim.rs, `Crowd::info`); this picks what each one
+// does with their hands meanwhile (render/acts.ts), by who they are, where and when:
+//
+//   walking   a phone read in one hand (the most common), a call, earphones, a takeaway coffee
+//             (mornings and office hours), a shopping bag, a backpack (students, near campuses and
+//             in their teens and twenties), a parcel (couriers), an umbrella when it rains;
+//             walking with others, the talking passes between them
+//   standing  at a window: looking in or at the phone; in an alley: smoking; at a corner: the
+//             phone or a call; in a group: talking; near a landmark: a photo, turned to it
+//   at night  near the bar streets, groups in their twenties to fifties walk home swaying
+//
+// Choices hold for a while (a phone stays out for half a minute or so) and change in time slices
+// hashed per person, so nothing flickers and nothing needs per-person state. Children and the
+// elderly have their own, quieter mixes. Nobody's choice depends on anything but age, sex, build,
+// place, hour and weather.
+import { ACT, ACT_NAME } from '../render/acts';
+import type { People } from '../render/humans';
+
+const STAND_MASK = 7, STAND_WINDOW = 2, STAND_SMOKE = 3, STAND_WAIT = 4, STAND_CHAT = 5;
+const IN_GROUP = 8, JOGGING = 16, GROUP_LEAD = 32;
+
+export interface LifeDeps {
+  people: People;
+  /** The core's per-pedestrian activity bytes (re-read every frame: wasm memory can move). */
+  info(): Uint8Array;
+  /** Hour of the day, and whether it rains here. */
+  hour(): number;
+  raining(): boolean;
+  /** Near bars and clubs (drunks walk home at night). */
+  nightlife(x: number, z: number): boolean;
+  /** Near a university or a school (students with backpacks). */
+  campus(x: number, z: number): boolean;
+  /** Office district (more suits, coffee, calls). */
+  offices(x: number, z: number): boolean;
+}
+
+const hash = (a: number, b: number) => {
+  let h = Math.imul(a + 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+};
+
+export class StreetLife {
+  private t = 0;
+  private slowT = 0;
+  /** Per pedestrian, cached place facts (refreshed slowly). */
+  private near: Uint8Array;
+  constructor(private d: LifeDeps) {
+    this.near = new Uint8Array(d.people.count);
+    // The upper-body clips arrive with the extra clip file (after the crowd's textures).
+    void d.people.more();
+  }
+
+  /** Per frame, before people.update: acts for everyone out, photo takers turned to the sight. */
+  update(dt: number, cv: Float32Array) {
+    const P = this.d.people;
+    this.t += dt;
+    this.slowT -= dt;
+    const info = this.d.info();
+    const hour = this.d.hour(), rain = this.d.raining();
+    const night = hour >= 22 || hour < 3;
+    const morning = hour >= 7 && hour < 10;
+    const office = hour >= 8 && hour < 19;
+    const n = Math.min(P.count, info.length, cv.length / 4, P.active);
+    // Place facts are slow to change: a tenth of the crowd per frame.
+    const step = Math.max(1, Math.ceil(n / 10));
+    const from = Math.floor((this.t * 60) % 10) * step;
+    for (let i = from; i < Math.min(n, from + step); i++) {
+      const x = cv[i * 4], z = cv[i * 4 + 1];
+      if (!(x < 1e5)) continue;
+      this.near[i] = (this.d.nightlife(x, z) ? 1 : 0) | (this.d.campus(x, z) ? 2 : 0) | (this.d.offices(x, z) ? 4 : 0);
+    }
+    for (let i = 0; i < n; i++) {
+      const x = cv[i * 4];
+      if (!(x < 1e5)) {
+        P.actOf[i] = 0;
+        P.sway[i] = 0;
+        continue;
+      }
+      const inf = info[i];
+      const st = inf & STAND_MASK;
+      const pr = P.profileOf(i);
+      const age = pr.age;
+      const kid = pr.style === 'child' || age === 'child';
+      const old = pr.style === 'old' || age === '60s' || age === '70up';
+      const young = age === '10s' || age === '20s';
+      const place = this.near[i];
+      // A new choice every 25-60 s per person (staggered).
+      const period = 25 + 35 * hash(i, 7);
+      const slot = Math.floor((this.t + period * hash(i, 3)) / period);
+      const r = hash(i, slot), r2 = hash(i + 7919, slot);
+      let act: number = ACT.none;
+      let sway = 0;
+      if (inf & JOGGING) act = r < 0.4 ? ACT.buds : ACT.none;
+      else if (rain && !kid && r2 < 0.85) act = st === STAND_SMOKE ? ACT.smoke : ACT.umbrella;
+      else if (st) {
+        // Standing.
+        if (st === STAND_SMOKE) act = kid || old || pr.style === 'young' && age === '10s' ? ACT.text : ACT.smoke;
+        else if (st === STAND_CHAT) act = r < 0.55 ? ACT.talk : r < 0.75 ? ACT.text : ACT.none;
+        else if (st === STAND_WINDOW) act = r < 0.3 ? ACT.text : ACT.none;
+        else if (st === STAND_WAIT) act = r < 0.5 ? ACT.text : r < 0.65 ? ACT.call : ACT.none;
+        else {
+          const sight = this.sightNear(cv[i * 4], cv[i * 4 + 1]);
+          if (sight && r < 0.45 && !old) {
+            act = ACT.photo;
+            // Turned to it (display only: the core does not read the heading back).
+            cv[i * 4 + 2] = Math.atan2(sight.x - cv[i * 4], sight.z - cv[i * 4 + 1]);
+          } else act = r < 0.55 ? ACT.text : r < 0.72 ? ACT.call : ACT.none;
+        }
+      } else if (kid) {
+        act = r < 0.35 ? ACT.packs : ACT.none;
+      } else if (old) {
+        act = r < 0.08 ? ACT.text1 : r < 0.12 ? ACT.call : r < 0.24 ? ACT.shopping : ACT.none;
+      } else {
+        // Walking adults.
+        const grouped = (inf & IN_GROUP) !== 0;
+        const lead = (inf & GROUP_LEAD) !== 0;
+        const campus = (place & 2) !== 0, offices = (place & 4) !== 0, bars = (place & 1) !== 0;
+        // In company the talk goes back and forth; the others listen (or glance at a phone).
+        if (grouped && r < (lead ? 0.45 : 0.35) && hash(i >> 1, slot) < 0.7) act = ACT.talk;
+        else {
+          let c = r;
+          const pick = (p: number) => (c -= p) < 0;
+          if (young && (campus || age === '10s') && pick(0.35)) act = ACT.packs;
+          else if (pick(grouped ? 0.14 : 0.28)) act = ACT.text1;
+          else if (pick(offices && office ? 0.09 : 0.05)) act = ACT.call;
+          else if (pick(grouped ? 0.06 : 0.14)) act = ACT.buds;
+          else if (pick(morning ? 0.16 : office ? (offices ? 0.12 : 0.07) : 0.02)) act = ACT.coffee;
+          else if (pick(hour >= 11 && hour < 21 ? 0.07 : 0.01)) act = ACT.shopping;
+          else if (pick(pr.sex === 'm' && office && !young ? 0.03 : 0.004)) act = ACT.box;
+          else if (pick(young ? 0.04 : 0.02)) act = ACT.bag;
+          // Late at night near the bar streets, groups walk home a little the worse for wear.
+          if (night && bars && grouped && !old) {
+            sway = 0.035 + 0.05 * hash(i, 11);
+            if (act !== ACT.talk && r2 < 0.5) act = ACT.talk;
+          }
+        }
+      }
+      P.actOf[i] = act;
+      P.sway[i] = sway;
+    }
+  }
+
+  private sightNear(x: number, z: number) {
+    for (const s of this.d.people.interests) {
+      if (!s.up) continue;
+      const d = Math.hypot(s.x - x, s.z - z);
+      if (d < 70 && d > 12) return s;
+    }
+    return null;
+  }
+
+  /** Debug tally of the `n` pedestrians nearest (px, pz): what they are doing. */
+  tally(cv: Float32Array, px: number, pz: number, n = 100) {
+    const P = this.d.people;
+    const info = this.d.info();
+    const idx: { i: number; d: number }[] = [];
+    for (let i = 0; i < Math.min(P.count, P.active, cv.length / 4); i++) {
+      if (!(cv[i * 4] < 1e5)) continue;
+      idx.push({ i, d: Math.hypot(cv[i * 4] - px, cv[i * 4 + 1] - pz) });
+    }
+    idx.sort((a, b) => a.d - b.d);
+    const acts: Record<string, number> = {};
+    const states: Record<string, number> = {};
+    const ages: Record<string, number> = {};
+    const STATES = ['walking', 'standing', 'window', 'smoking', 'corner', 'chatting'];
+    const rows: [number, string, string, string][] = [];
+    for (const { i } of idx.slice(0, n)) {
+      const a = ACT_NAME[P.actOf[i]] ?? '?';
+      acts[a] = (acts[a] ?? 0) + 1;
+      const inf = info[i];
+      const s = (inf & JOGGING ? 'jogging' : STATES[inf & STAND_MASK] ?? '?') + (inf & IN_GROUP ? ' (group)' : '');
+      states[s] = (states[s] ?? 0) + 1;
+      if (P.sway[i]) states['drunk sway'] = (states['drunk sway'] ?? 0) + 1;
+      const age = P.profileOf(i).age;
+      ages[age] = (ages[age] ?? 0) + 1;
+      rows.push([i, a, s + (P.sway[i] ? ' (sway)' : ''), age]);
+    }
+    return { n: Math.min(n, idx.length), hour: this.d.hour(), acts, states, ages, rows };
+  }
+}

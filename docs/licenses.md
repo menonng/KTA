@@ -46,5 +46,6 @@
 | 렌즈 빗방울 셰이더 (`web/src/render/post.ts`의 `lensHash`·`lensLayer`·`lensHeight`)와 비 오는 밤 조명 기법 참고 | MengTo/skills (github.com/MengTo/skills, `game-development/build-lens-raindrops`, `procedural-film/light-photorealistic-threejs-sets`) — 셰이더를 옮겨 후처리에 맞게 고침 | MIT | 저작권·라이선스 고지 유지: `web/public/licenses/MengTo-skills-LICENSE.txt` (Copyright (c) 2026 Meng To), 코드 주석에 출처 표기 |
 | 간판 이미지 제작용 폰트 Kosugi Maru (일본어 둥근고딕) | Google Fonts (@fontsource 패키지) | Apache License 2.0 | 위와 같이 빌드 때만 쓰고 배포하지 않습니다. 결과 이미지에 제한 없음 |
 | 구급차·소방차 도장과 경광등 (`web/src/render/vehicleModels.ts`의 `serviceLivery`) | 직접 그림(캔버스). 차체는 위 자동차 모델의 1톤 트럭 | 자체 제작 | 없음. '119'와 기관 일반 명칭만 쓰고 특정 기관의 표장은 쓰지 않음 |
+| 행인·승객이 손에 든 소품(휴대폰·종이컵·우산·책·담배·택배 상자·쇼핑백·이어폰·가방)의 텍스처 아틀라스 (`web/src/render/carried.ts`)와 상반신 동작 클립 17종(`tools/asset-pipeline/humans/use.mjs`의 `MODES`, 2-본 IK로 직접 설계) | 직접 그림(캔버스 절차 생성)·직접 설계. 컵·쇼핑백에 상표 없음 | 자체 제작 | 없음 |
 
 에셋을 추가할 때마다 이 표에 출처와 라이선스를 기록합니다. 무료 도구만 사용하는 결정(계획서 6.5)에 따라 CC0·오픈소스를 우선하고, CC BY는 출처 표기 파일을 함께 둘 때만 추가합니다.

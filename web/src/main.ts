@@ -65,6 +65,10 @@ import { serviceClock } from './render/vehicleModels';
 import { Landmarks } from './render/landmarks';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
+import { StreetLife } from './sim/streetlife';
+import { Carried } from './render/carried';
+import { Resist } from './play/resist';
+import { ACT_NAME } from './render/acts';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -671,6 +675,38 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const ax = sd * IN;
     return { label: ride.label(b, i), fx: ax * c, fz: -ax * n };
   };
+  // What people do besides walking (sim/streetlife.ts), the things in their hands
+  // (render/carried.ts), and bystanders who step in, call or film (play/resist.ts).
+  const memo = (f: (x: number, z: number) => boolean) => {
+    const m = new Map<number, boolean>();
+    return (x: number, z: number) => {
+      const k = Math.floor(x / 40) * 100003 + Math.floor(z / 40);
+      let v = m.get(k);
+      if (v === undefined) m.set(k, (v = f(x, z)));
+      return v;
+    };
+  };
+  const OFFICES = ['시청역', '광화문역', '종각역', '을지로입구역', '을지로3가역', '종로3가역', '서울역', '여의도역', '여의나루역', '공덕역', '충정로역', '서대문역'];
+  const life = new StreetLife({
+    people,
+    info: () => new Uint8Array(memory.buffer, game.crowd_info_ptr(), game.crowd_count()),
+    hour: () => hours,
+    raining: () => env.weather === 'rain',
+    nightlife: memo((x, z) => {
+      const s = stationNear(x, z);
+      return s.d < 650 && NIGHTLIFE.includes(s.name);
+    }),
+    campus: memo((x, z) => pins.fac.some((f) => (f.k === 'university' || f.k === 'school') && Math.abs(f.x - x) < 350 && Math.abs(f.z - z) < 350 && Math.hypot(f.x - x, f.z - z) < 350)),
+    offices: memo((x, z) => {
+      const s = stationNear(x, z);
+      return s.d < 550 && OFFICES.includes(s.name);
+    }),
+  });
+  const carried = new Carried(people);
+  scene.add(carried.group);
+  play.train = ride;
+  const resist = new Resist({ play, people, game, train: ride, busy: () => provoke.state().cur !== null });
+  play.onViolence = (x, z, w) => resist.violence(x, z, w);
   const setYaw = (y: number) => {
     input.yaw = y;
     renderer.shadowMap.needsUpdate = true;
@@ -1568,6 +1604,40 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     play,
     input,
     fire: () => fire(),
+    /** What the `n` pedestrians nearest the player are doing (sim/streetlife.ts tally). */
+    npcTally: (n = 100) => life.tally(cv, pv[0], pv[2], n),
+    /** The train car's passengers: how many, what they do, how close any two stand. */
+    carFolk: () => ride.folkInfo(ACT_NAME),
+    /** Bystanders' roles in the current / last scene (play/resist.ts). */
+    resist: () => resist.state(),
+    /**
+     * Debug: the player attacks the nearest passenger in the car (fists, or a pistol when `gun`),
+     * repeated `n` times half a second apart. Returns the bystanders' roles after `wait` s.
+     */
+    carAttack: async (gun = false, n = 3, wait = 6) => {
+      if (!ride.inside) return null;
+      if (gun) play.arsenal.give('pistol', 60);
+      else play.arsenal.cur = 'fist';
+      for (let k = 0; k < n; k++) {
+        const t = ride.targets().sort((a, b) => Math.hypot(a.x - pv[0], a.z - pv[2]) - Math.hypot(b.x - pv[0], b.z - pv[2]))[0];
+        if (!t) break;
+        const face = Math.atan2(t.x - pv[0], t.z - pv[2]);
+        setYaw(face);
+        if (gun) {
+          const o = new THREE.Vector3(pv[0], pv[1] + 1.5, pv[2]);
+          const d = new THREE.Vector3(t.x - o.x, t.y + 1.0 - o.y, t.z - o.z).normalize();
+          play.attack({ o, d }, face);
+        } else {
+          // Step up to them first (fists reach 1.4 m).
+          const dd = Math.hypot(t.x - pv[0], t.z - pv[2]);
+          if (dd > 1.1) game.place_player(t.x - Math.sin(face) * 0.9, t.z - Math.cos(face) * 0.9, face, 0);
+          play.attack(null, face);
+        }
+        await new Promise((r) => setTimeout(r, 650));
+      }
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      return resist.state();
+    },
     trainTime: (t: number) => station.setTrainTime(t),
     entrances,
     /** World manifest: loaded region, the region at a local point, routes out by subway. */
@@ -1703,6 +1773,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Driving, police, wanted level, health (before the core step: it places the player).
     play.update(dt, input.bits, { brake: input.held('Space') }, pv, cv, yv);
     provoke.update(dt, pv, cv, yv);
+    resist.update(dt, pv);
     mark('play');
     // Moving cars near the player are solid (pedestrians are handled in the core).
     {
@@ -1812,6 +1883,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
     station.update(dt, under, sx, sz);
     ride.activity = streetActivity(regionAtPlayer(), hours, dayType(dayIndex));
+    ride.hour = hours;
     ride.update(dt, px, py, pz);
     for (const t of ride.toasts) hud.toast(t, 3400);
     ride.toasts.length = 0;
@@ -1841,6 +1913,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     for (const c of play.wrecks) if ((c.fireT ?? 0) > 0 && !c.burnt) people.interests.push({ x: c.x, z: c.z, r: 40, duty: 0.95 });
     shopping.clerks.scene = provoke.scene;
     shopping.update(dt, station.shops, wpx, wpy, wpz, { free: !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && play.heldT <= 0 && !aiming && play.punchT < 0 && ride.heroSeat < 0 && !moves.busy, yaw: pv[3], floor: py });
+    game.set_crowd_hour(hours);
+    life.update(dt, cv);
     people.update(dt, wpx, wpy, wpz, wyaw, pv[4], cv, yv, camera);
     {
       camera.getWorldDirection(aimDir);
@@ -2002,6 +2076,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Drivers and passengers follow the cars' new positions.
     people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : [])], camera);
     people.addRiders(dt, riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf)), camera);
+    carried.update();
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);
     mark('cars');

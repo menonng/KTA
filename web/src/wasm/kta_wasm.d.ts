@@ -64,6 +64,11 @@ export class Game {
      */
     crowd_events(): Float32Array;
     /**
+     * What each pedestrian is doing (one byte each, kta_core::sim::STAND_* | IN_GROUP | JOGGING
+     * | GROUP_LEAD), same order as the crowd.
+     */
+    crowd_info_ptr(): number;
+    /**
      * Pointer to 4 floats per pedestrian: x, z, yaw, phase.
      */
     crowd_ptr(): number;
@@ -207,6 +212,10 @@ export class Game {
      * Number of pedestrians out on the street (the first `n` of the crowd).
      */
     set_crowd_active(n: number): void;
+    /**
+     * Hour of the day for the crowd (runners come out mornings and evenings).
+     */
+    set_crowd_hour(h: number): void;
     /**
      * Pace factors per pedestrian (same order as the crowd).
      */
@@ -354,12 +363,38 @@ export class GameBoot {
     step(): boolean;
 }
 
+/**
+ * The free standing place nearest (x, z) (index into car_slots) at least `gap` m from every
+ * (x, z) in `taken`, or -1.
+ */
+export function car_nearest_slot(taken: Float32Array | number[], gap: number, x: number, z: number): number;
+
+/**
+ * A free standing place (index into car_slots) at least `gap` m from every (x, z) in `taken`, or -1.
+ */
+export function car_pick_slot(taken: Float32Array | number[], gap: number, u: number): number;
+
+/**
+ * Standing places in a subway car: x, z, facing per slot, in the order people take them.
+ */
+export function car_slots(): Float32Array;
+
+/**
+ * What a bystander does when someone attacks people: 0 flee, 1 freeze, 2 film, 3 call 112,
+ * 4 step in to fight, 5 tackle a gunman from behind. `decade` 0 child .. 7 seventies; `build` 0
+ * adult, 1 young, 2 heavy, 3 old, 4 child; `weapon` 0 fists, 1 stun gun, 2 gas gun, 3 gun, 4 blast.
+ */
+export function resist_role(male: boolean, decade: number, build: number, dist: number, behind: boolean, allies: number, fighters: number, weapon: number, reloading: boolean, down: boolean, confined: boolean, u: number, v: number): number;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_game_free: (a: number, b: number) => void;
     readonly __wbg_gameboot_free: (a: number, b: number) => void;
+    readonly car_nearest_slot: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly car_pick_slot: (a: number, b: number, c: number, d: number) => number;
+    readonly car_slots: () => [number, number];
     readonly game_add_obstacles: (a: number, b: number, c: number) => void;
     readonly game_add_under_bays: (a: number, b: number, c: number) => void;
     readonly game_add_under_boxes: (a: number, b: number, c: number) => void;
@@ -376,6 +411,7 @@ export interface InitOutput {
     readonly game_crowd_count: (a: number) => number;
     readonly game_crowd_emerge: (a: number, b: number, c: number, d: number) => void;
     readonly game_crowd_events: (a: number) => [number, number];
+    readonly game_crowd_info_ptr: (a: number) => number;
     readonly game_crowd_ptr: (a: number) => number;
     readonly game_crowd_release: (a: number, b: number) => void;
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
@@ -414,6 +450,7 @@ export interface InitOutput {
     readonly game_roads_near: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_scare_pedestrians: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_set_crowd_active: (a: number, b: number) => void;
+    readonly game_set_crowd_hour: (a: number, b: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;
     readonly game_set_kit_density: (a: number, b: number) => void;
@@ -451,6 +488,7 @@ export interface InitOutput {
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly gameboot_stages: (a: number) => number;
     readonly gameboot_step: (a: number) => number;
+    readonly resist_role: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

@@ -342,7 +342,32 @@ pub struct Crowd {
     view: Option<(P2, P2)>,
     /// For the game: [agent, kind, x, z] per event (kind 1: went down a subway stair at x, z).
     pub events: Vec<f32>,
+    /// What each agent is doing, for the renderer (one byte each): low 3 bits the reason for
+    /// standing (STAND_*; 0 walking), then IN_GROUP, JOGGING, GROUP_LEAD.
+    pub info: Vec<u8>,
+    /// Kind of each walkway (road::*), for where people stop to smoke.
+    kinds: Vec<u8>,
+    /// Hour of the day (0..24), set by the game: runners come out mornings and evenings.
+    hour: f32,
 }
+
+/// Why someone stands still (Crowd::info low bits).
+pub const STAND_PLAIN: u8 = 1;
+/// Looking in a shop window (facing the shop door).
+pub const STAND_WINDOW: u8 = 2;
+/// Having a smoke at the side of a lane or an alley.
+pub const STAND_SMOKE: u8 = 3;
+/// At a corner, waiting to go on.
+pub const STAND_WAIT: u8 = 4;
+/// Stopped with their companions, talking.
+pub const STAND_CHAT: u8 = 5;
+/// Walking with others (a pair or three abreast).
+pub const IN_GROUP: u8 = 8;
+/// Out for a run.
+pub const JOGGING: u8 = 16;
+/// The one the others in the group keep up with.
+pub const GROUP_LEAD: u8 = 32;
+const NO_LEAD: u32 = u32::MAX;
 
 /// Position written for pedestrians not out right now (far from everything).
 pub const PARKED: f32 = 1.0e6;
@@ -395,6 +420,14 @@ struct Agent {
     held: bool,
     /// Seconds before another try at bringing this one back near the player.
     retry: f32,
+    /// Walking with agent `lead` (an earlier index), `gap` metres to its side (NO_LEAD: alone).
+    lead: u32,
+    gap: f32,
+    /// Goes running at the hours runners are out.
+    runner: bool,
+    /// Why they stand (STAND_*), and which way they face meanwhile.
+    why: u8,
+    face: f32,
 }
 
 fn rng(state: &mut u32) -> f32 {
@@ -437,7 +470,16 @@ impl Crowd {
             }
         }
         let mut s = seed | 1;
-        let mut agents = Vec::new();
+        let mut agents: Vec<Agent> = Vec::new();
+        let kinds: Vec<u8> = m
+            .roads
+            .iter()
+            .filter(|r| {
+                let base = r.kind & !crate::data::ONEWAY;
+                matches!(base, road::PEDESTRIAN | road::FOOTWAY | road::RESIDENTIAL | road::SERVICE | road::TERTIARY | road::SECONDARY | road::PRIMARY) && r.pts.len() >= 2
+            })
+            .map(|r| r.kind & !crate::data::ONEWAY)
+            .collect();
         if !paths.is_empty() {
             for _ in 0..count {
                 let path = (rng(&mut s) * paths.len() as f32) as usize % paths.len();
@@ -466,7 +508,36 @@ impl Crowd {
                     away: false,
                     held: false,
                     retry: 0.0,
+                    lead: NO_LEAD,
+                    gap: 0.0,
+                    runner: false,
+                    why: 0,
+                    face: 0.0,
                 });
+            }
+            // Friends, couples and colleagues: about a quarter walk in pairs, some in threes
+            // (the next one or two indices keep up with the first, side by side); a few run.
+            let mut i = 0;
+            while i < agents.len() {
+                let r = rng(&mut s);
+                if r < 0.04 {
+                    agents[i].runner = true;
+                    i += 1;
+                    continue;
+                }
+                if r < 0.3 && i + 1 < agents.len() {
+                    let three = rng(&mut s) < 0.3 && i + 2 < agents.len();
+                    let side = if rng(&mut s) < 0.5 { 1.0 } else { -1.0 };
+                    let lead = agents[i];
+                    let gaps: &[f32] = if three { &[0.62, -0.62] } else { &[0.6] };
+                    for (k, g) in gaps.iter().enumerate() {
+                        let f = &mut agents[i + 1 + k];
+                        *f = Agent { lead: i as u32, gap: g * side, phase: lead.phase + 0.37 * (k + 1) as f32, ..lead };
+                    }
+                    i += 1 + gaps.len();
+                    continue;
+                }
+                i += 1;
             }
         }
         let out = vec![0.0; agents.len() * 4];
@@ -541,6 +612,9 @@ impl Crowd {
             sgrid,
             view: None,
             events: Vec::new(),
+            info: Vec::new(),
+            kinds,
+            hour: 13.0,
         };
         c.step(0.0, None);
         c
@@ -554,6 +628,11 @@ impl Crowd {
     pub fn set_active(&mut self, n: usize) {
         self.target = n;
         self.active = n.min(self.agents.len());
+    }
+
+    /// Hour of the day (0..24): runners are out in the morning and the evening.
+    pub fn set_hour(&mut self, h: f32) {
+        self.hour = h;
     }
 
     /// The camera's position and its forward direction on the ground.
@@ -751,6 +830,22 @@ impl Crowd {
         if self.sgrid.is_empty() {
             return false;
         }
+        // Back beside the companion, if they are out walking where nobody sees.
+        let lead = self.agents[i].lead;
+        if lead != NO_LEAD {
+            let l = lead as usize;
+            let la = self.agents[l];
+            let lp = [self.out[l * 4], self.out[l * 4 + 1]];
+            if la.mode == WALK && !la.away && la.park <= 0.0 && !la.held && lp[0] < PARKED && self.hidden(lp) && dist(lp, c) < RECYCLE {
+                let a = &mut self.agents[i];
+                let (gap, phase) = (a.gap, a.phase);
+                *a = Agent { lead, gap, phase, runner: false, retry: 0.0, why: 0, ..la };
+                // Where they are now, so keep_up finds them together this very frame.
+                self.out[i * 4] = lp[0];
+                self.out[i * 4 + 1] = lp[1];
+                return true;
+            }
+        }
         let mut fallback = None;
         for _ in 0..32 {
             // a point in the ring (even over its area), then a walkway segment in its square
@@ -861,6 +956,38 @@ impl Crowd {
             a.spot = pos;
             a.dkind = DOOR_NONE;
         }
+    }
+
+    /// The nearest shop door within `r` metres of `p`.
+    fn shop_near(&self, p: P2, r: f32) -> Option<P2> {
+        let (cx, cz) = dcell(p);
+        let mut best: Option<(P2, f32)> = None;
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                if let Some(l) = self.dgrid.get(&(cx + dx, cz + dz)) {
+                    for &k in l {
+                        let d = self.doors[k as usize];
+                        let e = dist(d.p, p);
+                        if d.kind == DOOR_SHOP && e < r && best.map(|b| e < b.1).unwrap_or(true) {
+                            best = Some((d.p, e));
+                        }
+                    }
+                }
+            }
+        }
+        best.map(|b| b.0)
+    }
+
+    /// Within a few metres of the end of the walkway segment ahead, where another walkway meets it.
+    fn near_corner(&self, a: &Agent) -> bool {
+        let path = &self.paths[a.path];
+        let len = dist(path[a.seg], path[a.seg + 1]).max(0.01);
+        let (v, left) = if a.dir > 0.0 { (a.seg + 1, (1.0 - a.t) * len) } else { (a.seg, a.t * len) };
+        if left > 3.5 {
+            return false;
+        }
+        let k = self.voff[a.path] as usize + v;
+        self.junc_off[k + 1] > self.junc_off[k]
     }
 
     /// A door within a few steps of `p` worth going in at (subway stairs more often than shops).
@@ -992,14 +1119,120 @@ impl Crowd {
                     }
                 }
             }
-            let (pos, yaw, moving) = self.advance(&mut a, i, dt, player);
-            a.phase += dt * a.speed * if a.panic > 0.0 { 3.4 } else { 1.0 } * 1.9 * if moving { 1.0 } else { 0.0 };
+            let mut faced = None;
+            if a.lead != NO_LEAD && self.keep_up(&mut a, i) {
+                // In step with the companion: their walk, our place beside them.
+                let l = a.lead as usize;
+                let (pos, yaw) = self.walk_pos(&a);
+                let yaw = if a.mode == STAND && a.why == STAND_WINDOW {
+                    a.face
+                } else if a.mode == STAND {
+                    // Stopped together: turned to each other, talking.
+                    let lp = [self.out[l * 4], self.out[l * 4 + 1]];
+                    let to = (lp[0] - pos[0]).atan2(lp[1] - pos[1]);
+                    self.out[l * 4 + 2] = to + std::f32::consts::PI;
+                    to
+                } else {
+                    yaw
+                };
+                faced = Some((pos, yaw));
+            }
+            let (pos, yaw, moving) = match faced {
+                Some((p, y)) => (p, y, a.mode == WALK),
+                None => self.advance(&mut a, i, dt, player),
+            };
+            let jog = self.jogging(&a);
+            a.phase += dt * a.speed * if a.panic > 0.0 { 3.4 } else if jog { 2.2 } else { 1.0 } * 1.9 * if moving { 1.0 } else { 0.0 };
+            let standing = a.mode == STAND && faced.is_none() && a.why != 0 && a.why != STAND_CHAT;
             self.out[o] = pos[0];
             self.out[o + 1] = pos[1];
-            self.out[o + 2] = yaw;
+            self.out[o + 2] = if standing { a.face } else { yaw };
             self.out[o + 3] = a.phase;
             self.agents[i] = a;
         }
+        // What each one is doing, for the renderer.
+        self.info.resize(self.agents.len(), 0);
+        for i in 0..self.agents.len() {
+            let a = &self.agents[i];
+            let mut b = if a.mode == STAND { a.why.max(STAND_PLAIN) } else { 0 };
+            if a.lead != NO_LEAD && a.lead as usize != i {
+                let la = &self.agents[a.lead as usize];
+                if la.mode == a.mode && la.path == a.path && la.seg == a.seg {
+                    b |= IN_GROUP;
+                }
+            }
+            if self.jogging(a) {
+                b |= JOGGING;
+            }
+            self.info[i] = b;
+        }
+        for i in 0..self.agents.len() {
+            let l = self.agents[i].lead;
+            if l != NO_LEAD && (self.info[i] & IN_GROUP) != 0 {
+                self.info[l as usize] |= IN_GROUP | GROUP_LEAD;
+            }
+        }
+    }
+
+    /// A runner out at running hours (mornings, evenings), not frightened, on the walkway.
+    fn jogging(&self, a: &Agent) -> bool {
+        a.runner && a.mode == WALK && a.panic <= 0.0 && ((6.0..9.0).contains(&self.hour) || (18.0..22.0).contains(&self.hour))
+    }
+
+    /// Keep agent `a` (index i) beside its companion when both are out near each other: the
+    /// companion's walk with our own side offset. False when they have drifted apart (one went
+    /// into a shop or down the subway, or was recycled): each goes their own way until they meet
+    /// again (respawn brings a follower back beside them).
+    fn keep_up(&mut self, a: &mut Agent, i: usize) -> bool {
+        let l = a.lead as usize;
+        let la = self.agents[l];
+        let o = i * 4;
+        let lp = [self.out[l * 4], self.out[l * 4 + 1]];
+        let me = [self.out[o], self.out[o + 1]];
+        if la.park > 0.0 || la.away || la.held || lp[0] >= PARKED || me[0] >= PARKED {
+            return false;
+        }
+        // Into a shop or down the stairs together.
+        if la.mode == TO_DOOR && a.mode == WALK && dist(me, lp) < 4.0 {
+            a.mode = TO_DOOR;
+            a.from = me;
+            a.spot = [la.spot[0] + a.gap * 0.4, la.spot[1] - a.gap * 0.4];
+            a.dkind = la.dkind;
+            a.mt = (la.mt - 0.05).max(0.0);
+            return false;
+        }
+        if la.mode == INSIDE && a.mode == INSIDE && a.dkind == DOOR_SHOP && la.dkind == DOOR_SHOP && dist(a.spot, la.spot) < 2.0 {
+            a.mt = la.mt + 0.6;
+            return false;
+        }
+        if !(la.mode == WALK || la.mode == STAND) || !(a.mode == WALK || a.mode == STAND) || dist(me, lp) > 4.0 {
+            return false;
+        }
+        let w = self.widths[la.path];
+        let mut lat = la.lateral + a.gap;
+        let mut t = la.t;
+        if lat.abs() > w + 0.05 {
+            // No room abreast on a narrow lane: one walks behind the other.
+            lat = la.lateral;
+            let len = dist(self.paths[la.path][la.seg], self.paths[la.path][la.seg + 1]).max(0.01);
+            t = (la.t - la.dir * 0.85 / len).clamp(0.0, 1.0);
+        }
+        a.path = la.path;
+        a.seg = la.seg;
+        a.t = t;
+        a.dir = la.dir;
+        a.speed = la.speed;
+        a.lateral = lat;
+        a.lat_to = lat;
+        a.dodge = la.dodge;
+        a.panic = la.panic;
+        a.mode = la.mode;
+        a.mt = la.mt;
+        // Looking in a window together, or turned to each other talking.
+        a.why = if la.mode != STAND { 0 } else if la.why == STAND_WINDOW { STAND_WINDOW } else { STAND_CHAT };
+        a.face = la.face;
+        a.look = 10.0;
+        true
     }
 
     /// One agent's step by mode. Returns position, heading and whether the legs move.
@@ -1054,10 +1287,38 @@ impl Crowd {
         a.look -= dt;
         if a.look <= 0.0 && a.panic <= 0.0 {
             a.look = 2.0 + rng(&mut self.seed) * 3.0;
-            let (p, _) = self.walk_pos(a);
-            if rng(&mut self.seed) < 0.015 {
+            let (p, yaw) = self.walk_pos(a);
+            let r = rng(&mut self.seed);
+            let kind = self.kinds.get(a.path).copied().unwrap_or(0);
+            let alley = matches!(kind, road::SERVICE | road::FOOTWAY) || self.widths[a.path] < 1.5;
+            let runner = self.jogging(a);
+            a.why = 0;
+            let shop = if runner || r >= 0.05 { None } else { self.shop_near(p, 6.0) };
+            if let Some(d) = shop {
+                // A shop window: stop and look in.
                 a.mode = STAND;
+                a.why = STAND_WINDOW;
+                a.face = (d[0] - p[0]).atan2(d[1] - p[1]);
+                a.mt = 6.0 + rng(&mut self.seed) * 20.0;
+            } else if !runner && alley && r < 0.065 {
+                // A smoke at the side of the lane, half turned away from it.
+                a.mode = STAND;
+                a.why = STAND_SMOKE;
+                a.face = yaw + if rng(&mut self.seed) < 0.5 { 1.4 } else { -1.4 };
+                a.mt = 40.0 + rng(&mut self.seed) * 90.0;
+            } else if !runner && r < 0.085 && self.near_corner(a) {
+                // At a corner: a pause before going on.
+                a.mode = STAND;
+                a.why = STAND_WAIT;
+                a.face = yaw;
+                a.mt = 5.0 + rng(&mut self.seed) * 12.0;
+            } else if !runner && r < 0.1 {
+                a.mode = STAND;
+                a.why = STAND_PLAIN;
+                a.face = yaw;
                 a.mt = 5.0 + rng(&mut self.seed) * 40.0;
+            } else if runner {
+                // runners keep running
             } else if let Some(d) = self.door_near(p) {
                 a.mode = TO_DOOR;
                 a.from = p;
@@ -1091,11 +1352,13 @@ impl Crowd {
                 go = 0.0;
             }
         }
-        // Frightened: a run (about 4 m/s), not stopping for anyone.
+        // Frightened: a run (about 4 m/s), not stopping for anyone. Runners: a jog (about 2.6 m/s).
         let pace = if a.panic > 0.0 {
             a.panic -= dt;
             go = 1.0;
             3.4
+        } else if self.jogging(a) {
+            2.2
         } else {
             1.0
         };
@@ -1247,6 +1510,103 @@ mod tests {
             c.step(0.1, Some(me));
         }
         assert_eq!(out(&c), 10, "back to ten once they came up");
+    }
+
+    #[test]
+    fn companions_walk_side_by_side_and_stop_together() {
+        let r = crate::data::Road { pts: vec![[0.0, 0.0], [300.0, 0.0]], kind: road::PEDESTRIAN, width: 6.0, name: 0 };
+        let m = MapData { roads: vec![r], ..Default::default() };
+        let mut c = Crowd::new(&m, 2, 11);
+        for k in 0..2 {
+            let ag = &mut c.agents[k];
+            ag.path = 0;
+            ag.seg = 0;
+            ag.t = 0.2 + k as f32 * 0.005;
+            ag.dir = 1.0;
+            ag.lateral = 0.0;
+            ag.lat_to = 0.0;
+            ag.look = 1e9;
+            ag.runner = false;
+            ag.mode = WALK;
+        }
+        c.agents[0].lead = NO_LEAD;
+        c.agents[1].lead = 0;
+        c.agents[1].gap = 0.6;
+        c.step(0.05, None);
+        let x0 = c.out[0];
+        for _ in 0..400 {
+            c.step(0.05, None);
+            let d = (c.out[0] - c.out[4]).hypot(c.out[1] - c.out[5]);
+            assert!((0.5..0.7).contains(&d), "companions {d:.2} m apart");
+        }
+        assert!(c.out[0] - x0 > 10.0, "they walked on");
+        assert_eq!(c.info[1] & IN_GROUP, IN_GROUP);
+        assert_eq!(c.info[0] & (IN_GROUP | GROUP_LEAD), IN_GROUP | GROUP_LEAD);
+        // The first one stops: the other stops too, and they turn to each other.
+        c.agents[0].mode = STAND;
+        c.agents[0].mt = 5.0;
+        c.agents[0].why = STAND_PLAIN;
+        c.agents[0].face = 0.0;
+        for _ in 0..10 {
+            c.step(0.05, None);
+        }
+        assert_eq!(c.info[1] & 7, STAND_CHAT);
+        let (a, b) = ([c.out[0], c.out[1]], [c.out[4], c.out[5]]);
+        let to = (a[0] - b[0]).atan2(a[1] - b[1]);
+        assert!((c.out[6] - to).abs() < 1e-3, "follower faces the other one");
+    }
+
+    #[test]
+    fn people_stop_at_shop_windows_facing_the_shop() {
+        let r = crate::data::Road { pts: vec![[0.0, 0.0], [400.0, 0.0]], kind: road::RESIDENTIAL, width: 6.0, name: 0 };
+        let m = MapData { roads: vec![r], ..Default::default() };
+        let mut c = Crowd::new(&m, 40, 5);
+        let doors: Vec<Door> = (0..80).map(|k| Door { p: [k as f32 * 5.0, 4.0], kind: DOOR_SHOP }).collect();
+        c.set_doors(doors);
+        let mut seen = false;
+        for _ in 0..4000 {
+            c.step(0.05, None);
+            for i in 0..40 {
+                if c.info[i] & 7 == STAND_WINDOW && c.out[i * 4] < PARKED {
+                    // facing +z (the shops), give or take the angle to the nearest door
+                    let yaw = c.out[i * 4 + 2];
+                    assert!(yaw.cos() > 0.3, "window shopper faces {yaw:.2}");
+                    seen = true;
+                }
+            }
+        }
+        assert!(seen, "nobody stopped at a window");
+    }
+
+    #[test]
+    fn runners_run_only_at_running_hours() {
+        let r = crate::data::Road { pts: vec![[0.0, 0.0], [600.0, 0.0]], kind: road::FOOTWAY, width: 3.0, name: 0 };
+        let m = MapData { roads: vec![r], ..Default::default() };
+        let mut c = Crowd::new(&m, 1, 3);
+        let ag = &mut c.agents[0];
+        ag.runner = true;
+        ag.lead = NO_LEAD;
+        ag.mode = WALK;
+        ag.path = 0;
+        ag.seg = 0;
+        ag.t = 0.1;
+        ag.dir = 1.0;
+        ag.look = 1e9;
+        let speed = ag.speed;
+        let run = |c: &mut Crowd, h: f32| {
+            c.set_hour(h);
+            c.step(0.05, None);
+            let x = c.out[0];
+            for _ in 0..100 {
+                c.step(0.05, None);
+            }
+            (c.out[0] - x) / 5.0
+        };
+        let noon = run(&mut c, 13.0);
+        let eve = run(&mut c, 19.0);
+        assert!((noon - speed).abs() < 0.05, "noon {noon}");
+        assert!(eve > 2.0 * speed, "evening {eve}");
+        assert_eq!(c.info[0] & JOGGING, JOGGING);
     }
 
     #[test]

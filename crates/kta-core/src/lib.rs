@@ -4,6 +4,7 @@
 pub mod cellgrid;
 pub mod data;
 pub mod facade;
+pub mod folk;
 pub mod geom;
 pub mod kerb;
 pub mod marks;
