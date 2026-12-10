@@ -71,12 +71,67 @@ pub const TRACK_OFFSET: f32 = 7.2;
 
 /// Feature records for the renderer (kind, x, y, z, yaw, a, b).
 pub const F_STATION: f32 = 0.0; // a = line, b = station name index
-pub const F_GATES: f32 = 1.0; // a = width of the gate line
+pub const F_GATES: f32 = 1.0; // a = width of the gate line, b = +1 / -1: the paid area lies towards -b along the line's local z
 pub const F_MACHINES: f32 = 2.0; // a = count
 pub const F_EXIT_SIGN: f32 = 3.0; // a = exit number
 pub const F_ESCALATOR: f32 = 4.0; // a = run length, b = rise (signed: + goes up along yaw)
 pub const F_SHUTTER: f32 = 5.0; // closed shutter across a passage: a = width, b = exit number
 pub const F_TRANSFER: f32 = 6.0; // transfer passage: from (x, y, z) to (a, b); the yaw slot holds the far end's floor
+
+/// Fare gates (flap type, the Seoul standard): cabinet width along the gate line, its length across
+/// it (the way through) and height; lane widths (an ordinary lane of 0.55-0.6 m and the wide one
+/// of at least 900 mm by the rules, beside the last cabinet); the glass fence either side of the
+/// bank; the flaps' top over the floor. (No official dimensions are published: read from photos.)
+pub const GATE_CAB_W: f32 = 0.28;
+pub const GATE_CAB_L: f32 = 1.4;
+pub const GATE_CAB_H: f32 = 1.05;
+pub const GATE_LANE_W: f32 = 0.6;
+pub const GATE_WIDE_W: f32 = 0.95;
+pub const GATE_FENCE_H: f32 = 1.1;
+pub const GATE_FLAP_TOP: f32 = 0.95;
+/// Gate line pieces (`gate_pieces`).
+pub const GP_FENCE: u8 = 0;
+pub const GP_CABINET: u8 = 1;
+pub const GP_LANE: u8 = 2;
+pub const GP_WIDE: u8 = 3;
+
+/// The pieces of a gate line `a` metres wide, along it from -a/2 to a/2: (u0, u1, kind). A bank
+/// of cabinets and lanes in the middle (about 0.42 lanes per metre of hall, 4 to 10, then the
+/// wide lane), glass fence to the walls either side.
+pub fn gate_pieces(a: f32) -> Vec<(f32, f32, u8)> {
+    let n = (a * 0.42).round().clamp(4.0, 10.0) as usize;
+    let bank = (n + 2) as f32 * GATE_CAB_W + n as f32 * GATE_LANE_W + GATE_WIDE_W;
+    let half = a * 0.5;
+    let mut u = (-bank * 0.5).max(-half + 0.3);
+    let mut v = vec![(-half, u, GP_FENCE)];
+    let mut put = |w: f32, k: u8, u: &mut f32| {
+        v.push((*u, *u + w, k));
+        *u += w;
+    };
+    for _ in 0..n {
+        put(GATE_CAB_W, GP_CABINET, &mut u);
+        put(GATE_LANE_W, GP_LANE, &mut u);
+    }
+    put(GATE_CAB_W, GP_CABINET, &mut u);
+    put(GATE_WIDE_W, GP_WIDE, &mut u);
+    put(GATE_CAB_W, GP_CABINET, &mut u);
+    if u < half {
+        v.push((u, half, GP_FENCE));
+    }
+    v
+}
+
+/// One lane of a gate line: its flap line across the lane (cabinet face to cabinet face, through
+/// the cabinets' middle), the floor it stands on and whether its flaps are open (the game opens
+/// them for a tapped card or a commuter walking through; closed, they stop the player below
+/// GATE_FLAP_TOP).
+#[derive(Clone, Debug)]
+pub struct GateLane {
+    pub a: P2,
+    pub b: P2,
+    pub y: f32,
+    pub open: bool,
+}
 
 /// AREX / Gyeongui-Jungang island platform: 8-car trains (160 m) with some spare length.
 pub const AR_PLATFORM_HALF_LEN: f32 = 84.0;
@@ -157,6 +212,9 @@ pub struct Underground {
     rooms_n: usize,
     room_segs: Vec<[P2; 2]>,
     room_bands: Vec<[f32; 2]>,
+    /// Every fare gate lane (the order of the GP_LANE / GP_WIDE pieces over the F_GATES
+    /// features), closed until the game opens one.
+    pub gates: Vec<GateLane>,
 }
 
 /// Wall grids per walker height: from BIN_TOP down past the deepest floor, BIN apart.
@@ -187,6 +245,7 @@ impl Default for Underground {
             rooms_n: 0,
             room_segs: Vec::new(),
             room_bands: Vec::new(),
+            gates: Vec::new(),
         }
     }
 }
@@ -1219,7 +1278,7 @@ impl Underground {
         let yaw = f.yaw;
         for sgn in [-1.0f32, 1.0] {
             let g = f.world([0.0, GATE_Z * sgn]);
-            self.features.extend_from_slice(&[F_GATES, g[0], y, g[1], yaw, cc_hx * 2.0, 0.0]);
+            self.features.extend_from_slice(&[F_GATES, g[0], y, g[1], yaw, cc_hx * 2.0, sgn]);
             let mc = f.world([-cc_hx + 0.45, MACH_Z * sgn]);
             self.features.extend_from_slice(&[F_MACHINES, mc[0], y, mc[1], yaw + std::f32::consts::FRAC_PI_2, 4.0, 0.0]);
         }
@@ -1553,6 +1612,9 @@ impl Underground {
         // (gate lines and machines stand on their hall's floor, so a street stair coming down
         // over them, or a walker on the hall below or above, clears them)
         let feats = self.features.clone();
+        // (segments lower than the walls: gate cabinets and fences, their index and top)
+        let mut low: Vec<(usize, f32)> = Vec::new();
+        self.gates.clear();
         for f in feats.chunks(7) {
             let (kind, x, z, yaw, a) = (f[0], f[1], f[3], f[4], f[5]);
             let conc = [f[2] - 0.3, f[2] + 2.2];
@@ -1561,21 +1623,28 @@ impl Underground {
             let az = [sn, csn];
             let pt = |u: f32, v: f32| [x + ax[0] * u + az[0] * v, z + ax[1] * u + az[1] * v];
             if kind == F_GATES {
-                // Gate cabinets every 1.0 m with 0.6 m passages; the outer 2 m are fence.
-                let half = a * 0.5;
-                let mut u0 = -half;
-                while u0 < half {
-                    let fence = u0 < -half + 2.0 || u0 > half - 3.0;
-                    let w = if fence { 1.0 } else { 0.4 };
-                    segs[0].push([pt(u0, 0.0), pt(u0 + w, 0.0)]);
-                    bands[0].push(conc);
-                    if !fence {
-                        // Cabinet depth (1.2 m) so nobody slips diagonally through.
-                        segs[0].push([pt(u0, -0.6), pt(u0, 0.6)]);
-                        segs[0].push([pt(u0 + w, -0.6), pt(u0 + w, 0.6)]);
-                        bands[0].extend([conc, conc]);
+                // The bank (gate_pieces): cabinets as boxes, the fence as one line, the lanes as
+                // flaps the game opens and shuts (`gates`). Cabinets and fence are low enough to
+                // vault (their tops below), the flaps are passed over in the air (resolve_gates).
+                let y = f[2];
+                let l = GATE_CAB_L * 0.5;
+                for (u0, u1, k) in gate_pieces(a) {
+                    match k {
+                        GP_FENCE => {
+                            low.push((segs[0].len(), y + GATE_FENCE_H));
+                            segs[0].push([pt(u0, 0.0), pt(u1, 0.0)]);
+                            bands[0].push(conc);
+                        }
+                        GP_CABINET => {
+                            let q = [pt(u0, -l), pt(u1, -l), pt(u1, l), pt(u0, l)];
+                            for k in 0..4 {
+                                low.push((segs[0].len(), y + GATE_CAB_H));
+                                segs[0].push([q[k], q[(k + 1) % 4]]);
+                                bands[0].push(conc);
+                            }
+                        }
+                        _ => self.gates.push(GateLane { a: pt(u0, 0.0), b: pt(u1, 0.0), y, open: false }),
                     }
-                    u0 += 1.0;
                 }
             } else if kind == F_MACHINES {
                 let half = a * 0.55;
@@ -1610,6 +1679,9 @@ impl Underground {
         }
         self.walls = walls;
         self.tops = [vec![50.0; segs[0].len()], vec![50.0; segs[1].len()]];
+        for (i, t) in low {
+            self.tops[0][i] = t;
+        }
         self.segs = segs;
         self.bands = bands;
         self.rebuild_grids();
@@ -1772,6 +1844,57 @@ impl Underground {
     /// The street stair whose open end p has stepped into, if any.
     pub fn stair_entry(&self, p: P2) -> Option<f32> {
         self.spaces.iter().filter(|s| s.kind == EXIT_STAIR && s.contains(p, 0.0)).map(|s| s.floor(p)).next()
+    }
+
+    /// Open or shut fare gate lane i (out of range: nothing).
+    pub fn set_gate_open(&mut self, i: usize, open: bool) {
+        if let Some(g) = self.gates.get_mut(i) {
+            g.open = open;
+        }
+    }
+
+    /// Push a walker of radius r with feet at y out of the closed flaps near p; flaps whose top
+    /// is at or below `clear` (a jump or vault over them) are passed over.
+    pub fn resolve_gates(&self, p: &mut P2, r: f32, y: f32, clear: f32) {
+        for g in &self.gates {
+            if g.open || (g.y - y).abs() > 1.2 || g.y + GATE_FLAP_TOP <= clear {
+                continue;
+            }
+            if (g.a[0] - p[0]).abs() > 2.0 || (g.a[1] - p[1]).abs() > 2.0 {
+                continue;
+            }
+            let (c, _) = closest_on_segment(*p, g.a, g.b);
+            let d = [p[0] - c[0], p[1] - c[1]];
+            let l2 = d[0] * d[0] + d[1] * d[1];
+            if l2 < r * r && l2 > 1e-10 {
+                let l = l2.sqrt();
+                p[0] += d[0] / l * (r - l);
+                p[1] += d[1] / l * (r - l);
+            }
+        }
+    }
+
+    /// First closed flap along the 3D segment a -> b as a fraction of its length (1 = clear).
+    pub fn raycast_gates(&self, a: [f32; 3], b: [f32; 3]) -> f32 {
+        let d = [b[0] - a[0], b[2] - a[2]];
+        let mut best = 1.0f32;
+        for g in self.gates.iter().filter(|g| !g.open) {
+            let e = [g.b[0] - g.a[0], g.b[1] - g.a[1]];
+            let den = d[0] * e[1] - d[1] * e[0];
+            if den.abs() < 1e-8 {
+                continue;
+            }
+            let w = [g.a[0] - a[0], g.a[1] - a[2]];
+            let t = (w[0] * e[1] - w[1] * e[0]) / den;
+            let u = (w[0] * d[1] - w[1] * d[0]) / den;
+            if t >= 0.0 && t < best && (0.0..=1.0).contains(&u) {
+                let yy = a[1] + (b[1] - a[1]) * t;
+                if yy < g.y + GATE_FLAP_TOP && yy > g.y - 0.3 {
+                    best = t;
+                }
+            }
+        }
+        best
     }
 }
 
@@ -2129,6 +2252,47 @@ mod tests {
 
     fn far<'a>(u: &'a Underground, kind: u8) -> Vec<&'a Space> {
         u.spaces.iter().filter(|s| s.kind == kind && s.c[0] > 500.0).collect()
+    }
+
+    #[test]
+    fn fare_gate_flaps_stop_a_walker_until_opened() {
+        let mut u = Underground::new(&map());
+        u.add_bays(&[]);
+        let f = u.features.chunks(7).find(|f| f[0] == F_GATES).unwrap().to_vec();
+        let (x, y, z, yaw, a, sgn) = (f[1], f[2], f[3], f[4], f[5], f[6]);
+        assert!(sgn == 1.0 || sgn == -1.0);
+        let pieces = gate_pieces(a);
+        assert!((pieces[0].0 + a * 0.5).abs() < 1e-4 && (pieces[pieces.len() - 1].1 - a * 0.5).abs() < 1e-4);
+        let lanes: Vec<_> = pieces.iter().filter(|p| p.2 == GP_LANE || p.2 == GP_WIDE).collect();
+        assert_eq!(lanes.iter().filter(|p| p.2 == GP_WIDE).count(), 1);
+        assert_eq!(u.gates.len(), 2 * lanes.len());
+        // the middle of the first lane; walk across the line from the unpaid side
+        let (sn, cs) = yaw.sin_cos();
+        let lu = (lanes[0].0 + lanes[0].1) * 0.5;
+        let at = |v: f32| [x + cs * lu + sn * v, z - sn * lu + cs * v];
+        let cross = |u: &Underground, lift: f32| {
+            let mut p = at(1.6 * sgn);
+            for _ in 0..80 {
+                p = [p[0] - sn * sgn * 0.04, p[1] - cs * sgn * 0.04];
+                u.grid(y).resolve_above(&mut p, crate::sim::BODY_R, if lift > 0.0 { y + lift } else { f32::NEG_INFINITY });
+                u.resolve_gates(&mut p, crate::sim::BODY_R, y, if lift > 0.0 { y + lift } else { f32::NEG_INFINITY });
+            }
+            // local z of where it ended
+            (p[0] - x) * sn + (p[1] - z) * cs
+        };
+        // shut: stopped on the near side of the flaps
+        assert!(cross(&u, 0.0) * sgn > 0.2);
+        // a jump of 0.7 m does not clear the flaps; a vault (over 1.0 m) does
+        assert!(cross(&u, 0.7) * sgn > 0.2);
+        assert!(cross(&u, 1.1) * sgn < -1.0);
+        // opened: through
+        let i = u.gates.iter().position(|g| dist2(g.a, at(0.0)) < 0.5).unwrap();
+        u.set_gate_open(i, true);
+        assert!(cross(&u, 0.0) * sgn < -1.0);
+        // the camera sees through an open lane, not through a shut one at waist height
+        assert!(u.raycast_gates([at(1.0)[0], y + 0.5, at(1.0)[1]], [at(-1.0)[0], y + 0.5, at(-1.0)[1]]) > 0.99);
+        u.set_gate_open(i, false);
+        assert!(u.raycast_gates([at(1.0)[0], y + 0.5, at(1.0)[1]], [at(-1.0)[0], y + 0.5, at(-1.0)[1]]) < 0.6);
     }
 
     #[test]

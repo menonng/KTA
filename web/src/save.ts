@@ -3,6 +3,7 @@
 // and delivery runs. Nothing leaves the device; "새로 시작" in the pause screen wipes it.
 import type { ItemId, WeaponId } from './play/arsenal';
 import type { BagSave } from './play/bag';
+import type { CardSave } from './play/tcard';
 
 const KEY = 'kta.save.v1';
 
@@ -39,6 +40,8 @@ export interface SaveData {
    * and the 동s whose dealer charges half again on the next visit (once) after shooting the player.
    */
   bm?: { moves: Record<string, number>; markup: string[] };
+  /** The transit card (play/tcard.ts): balance and the journey under way; absent in older saves. */
+  card?: CardSave;
 }
 
 export function loadSave(): SaveData | null {

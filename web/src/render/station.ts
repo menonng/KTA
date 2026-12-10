@@ -23,6 +23,7 @@ import { LINE_SEQ, LINES, stationDef, stationShops, type LineDef, type StationDe
 import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial } from './stationfinish';
 import { contactStripMaterial, contactPadMaterial, withPool } from './stationlook';
+import { buildFareGates, readPieces, type FareGatesView } from './faregates';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4, SHOP = 5, LANDING = 6;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
@@ -389,6 +390,8 @@ export interface Station {
   hideCar(b: number, i: number, c: number): void;
   /** The black ends beyond each platform's track (hidden while riding through them). */
   mouths(show: boolean): void;
+  /** The fare gates' leaves and indicators (play/gates.ts swings them); null until built. */
+  fareGates: FareGatesView | null;
 }
 
 /** A platform box as the ride sees it. */
@@ -439,7 +442,7 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
   const station: Station = {
     group: new THREE.Group(), stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
     boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
-    hideCar: () => {}, mouths: () => {},
+    hideCar: () => {}, mouths: () => {}, fareGates: null,
   };
   station.group.name = 'station';
   const gen = stationSteps(game, scene, station);
@@ -1408,36 +1411,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     const { ax, az } = axes(yaw);
     const at = (u: number, v: number): [number, number] => [x + ax[0] * u + az[0] * v, z + ax[1] * u + az[1] * v];
     if (kind === F_GATES) {
-      const half = a / 2;
-      for (let u0 = -half; u0 < half; u0 += 1) {
-        const fence = u0 < -half + 2 || u0 > half - 3;
-        const w = fence ? 1 : 0.4;
-        const [cx, cz] = at(u0 + w / 2, 0);
-        if (fence) {
-          B.glass.box(cx, y + 0.5, cz, yaw, w, 1.0, 0.03);
-          B.steel.box(cx, y + 1.0, cz, yaw, w, 0.04, 0.06);
-        } else {
-          B.steel.box(cx, y + 0.5, cz, yaw, w, 1.0, 1.2);
-          B.dark.box(cx, y + 1.01, cz, yaw, w - 0.02, 0.02, 1.18);
-          // card reader (glowing square) on top, entry side
-          const [rx, rz] = at(u0 + w / 2, -0.35);
-          B.screen.box(rx, y + 1.03, rz, yaw, 0.18, 0.02, 0.18);
-          // flap leaves into the passage
-          const [fx, fz] = at(u0 + w + 0.15, 0);
-          B.glass.box(fx, y + 0.75, fz, yaw, 0.3, 0.5, 0.02);
-        }
-      }
+      // (drawn from the core's gate pieces: faregates.ts, below)
     } else if (kind === F_MACHINES) {
-      const n = Math.round(a);
-      for (let k = 0; k < n; k++) {
-        const u = (k - (n - 1) / 2) * 1.1;
-        const [mx, mz] = at(u, 0);
-        B.steel.box(mx, y + 0.9, mz, yaw, 1.0, 1.8, 0.7);
-        const [sx, sz] = at(u, 0.36);
-        B.screen.box(sx, y + 1.15, sz, yaw, 0.6, 0.45, 0.02);
-        const [tx, tz] = at(u, 0.36);
-        bandOf(hallAt(x, z).color).box(tx, y + 1.68, tz, yaw, 0.96, 0.14, 0.02);
-      }
+      // (card machines: faregates.ts, with the gates)
     } else if (kind === F_EXIT_SIGN) {
       signMesh(exitBoard(Math.round(a)), 1.2, 0.6, x, y, z, yaw);
     } else if (kind === F_ESCALATOR) {
@@ -1603,6 +1579,14 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     const set = buildShops(shopPlan, { steel: M.steel, dark: M.dark, glass: M.glass, solid });
     for (const [hi, list] of set.meshes) for (const m of list) halls[hi].group.add(m);
     station.shops = { points: set.points, clerks: set.clerks, list: shopPlan.map((q) => ({ station: halls[q.hall].def.name, trade: q.trade, name: q.name, x: q.x, z: q.z, y: q.y, nx: q.nx, nz: q.nz, w: q.w, d: q.d })) };
+  }
+  // Fare gates (faregates.ts), from the core's pieces, into each box's hall group.
+  {
+    const fg: { view: FareGatesView | null } = { view: null };
+    const machines: { x: number; y: number; z: number; yaw: number; n: number }[] = [];
+    for (let i = 0; i < F.length; i += 7) if (F[i] === F_MACHINES) machines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], n: Math.round(F[i + 5]) });
+    yield* buildFareGates(readPieces(game.under_gate_pieces()), machines, halls.map((h) => ({ group: h.group, cx: h.plat.cx, cz: h.plat.cz, color: h.color })), late, fg);
+    station.fareGates = fg.view;
   }
   station.boxes = halls.map((hl, i) => {
     const p = hl.plat, tr = kits[i].tr;

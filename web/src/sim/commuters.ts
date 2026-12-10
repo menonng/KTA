@@ -77,6 +77,11 @@ export class Commuters {
   target = 40;
   /** The street crowd (set by main): commuters are street pedestrians gone down the stairs. */
   crowd: CrowdLink | null = null;
+  /**
+   * Fare gate lines (set by play/gates.ts): a route that crosses one goes through a lane, in at
+   * one end and out at the other, so nobody walks through a cabinet (the flaps open for them).
+   */
+  gateLines: { x: number; y: number; z: number; yaw: number; a: number; paid: number; lanes: { u: number; dirs: number }[] }[] = [];
 
   constructor(spaces: Float32Array) {
     for (let i = 0; i < spaces.length; i += 11) {
@@ -170,6 +175,7 @@ export class Commuters {
     let px = x, pz = z;
     const leg = (qx: number, qz: number, s: number) => {
       if (this.sp[s].kind === CONCOURSE) for (const p of this.detour(px, pz, qx, qz, s)) pts.push(p);
+      if (this.sp[s].kind === CONCOURSE && this.gateLines.length) for (const p of this.throughGates(px, pz, qx, qz, s)) pts.push(p);
       pts.push({ x: qx, z: qz, s });
       px = qx;
       pz = qz;
@@ -180,6 +186,34 @@ export class Commuters {
     }
     leg(tx, tz, b);
     return pts;
+  }
+
+  /** Lane ends to walk through where the straight line from p to q crosses a gate line. */
+  private throughGates(px: number, pz: number, qx: number, qz: number, s: number): Pt[] {
+    const y = this.sp[s].y0;
+    const hits: { t: number; p: Pt[] }[] = [];
+    for (const g of this.gateLines) {
+      if (Math.abs(g.y - y) > 0.6) continue;
+      const c = Math.cos(g.yaw), n = Math.sin(g.yaw);
+      // local (u along the line, v across it)
+      const loc = (x: number, z: number) => [(x - g.x) * c - (z - g.z) * n, (x - g.x) * n + (z - g.z) * c];
+      const [ua, va] = loc(px, pz), [ub, vb] = loc(qx, qz);
+      if (va * vb >= 0) continue;
+      const t = va / (va - vb);
+      const uc = ua + (ub - ua) * t;
+      if (Math.abs(uc) > g.a / 2) continue;
+      // a lane open their way (1 in, 2 out), the nearest to the crossing or one of its neighbours
+      // (people spread over the bank)
+      const sd = Math.sign(va) || 1;
+      const need = sd * g.paid < 0 ? 1 : 2;
+      const ways = g.lanes.filter((l) => (l.dirs & need) !== 0);
+      const sorted = (ways.length ? ways : g.lanes).map((l) => l.u).sort((p, q) => Math.abs(p - uc) - Math.abs(q - uc));
+      if (!sorted.length) continue;
+      const lu = sorted[Math.min(sorted.length - 1, Math.floor(this.rnd() * 2.2))];
+      const w = (lv: number) => ({ x: g.x + lu * c + lv * n, z: g.z - lu * n + lv * c, s });
+      hits.push({ t, p: [w(sd * 1.5), w(-sd * 1.5)] });
+    }
+    return hits.sort((a, b) => a.t - b.t).flatMap((h) => h.p);
   }
 
   /** Corners to walk round any platform-stair well the straight line from p to q would cross. */

@@ -404,7 +404,7 @@ impl World {
     /// position that is free of walls (1 = unobstructed).
     pub fn camera_clear(&self, target: [f32; 3], cam: [f32; 3]) -> f32 {
         if self.underground {
-            self.under.grid(self.player.state[1]).raycast(target, cam)
+            self.under.grid(self.player.state[1]).raycast(target, cam).min(self.under.raycast_gates(target, cam))
         } else {
             self.grid.raycast(target, cam)
         }
@@ -503,7 +503,12 @@ impl World {
                 let prev = [self.player.state[0], self.player.state[2]];
                 let y = self.player.state[1];
                 self.player.step(self.under.grid(y), y, h, bits, fwd);
-                let p = [self.player.state[0], self.player.state[2]];
+                // closed fare-gate flaps (passed over in a jump or vault)
+                let mut p = [self.player.state[0], self.player.state[2]];
+                let clear = if self.player.lift > 0.05 { y + self.player.lift } else { f32::NEG_INFINITY };
+                self.under.resolve_gates(&mut p, crate::sim::BODY_R, y, clear);
+                self.player.state[0] = p[0];
+                self.player.state[2] = p[1];
                 match self.under.floor(p, y) {
                     Some(f) => self.player.state[1] = f,
                     None if y > -0.45 => {
