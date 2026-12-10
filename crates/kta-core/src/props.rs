@@ -2046,6 +2046,12 @@ impl Props {
                             if ctx.in_building(q, hw + 0.4) || near_junction(q, half + 6.5) || ctx.in_lane(q, hl + 0.2, true) {
                                 continue;
                             }
+                            // Not at a bend of the street: there a car lined up with one leg
+                            // stands across the other (its nose and tail must keep to the kerb).
+                            let from_line = |t: P2| r.pts.windows(2).map(|s| crate::geom::dist2(t, closest_on_segment(t, s[0], s[1]).0)).fold(f32::MAX, f32::min).sqrt();
+                            if [-hl, hl].iter().any(|&a| (from_line([q[0] + dir[0] * a, q[1] + dir[1] * a]) - off).abs() > 0.5) {
+                                continue;
+                            }
                             // Room left to drive past it: a 3 m lane beside it (a car and a hand's
                             // breadth each side), clear of walls and of the cars already parked
                             // here, at its nose, middle and tail (streets drawn 6 m wide are often

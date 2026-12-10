@@ -272,6 +272,322 @@ fn setback_maps(maps: &mut [&mut MapData]) -> (kta_core::setback::Stats, Vec<boo
     (st, changed)
 }
 
+/// Footprints bigger than this (m²) that a street runs into are left as they are and listed: a
+/// mall or a station hall over a road tunnel, not a survey mismatch.
+const ROADCLEAR_HUGE: f32 = 5000.0;
+
+/// Pieces of a cut footprint smaller than this (m²), or thinner than about 0.7 m on average, go.
+const ROADCLEAR_MIN: f32 = 6.0;
+
+/// A footprint less the bands it reaches into: None when it reaches none, Some(Err) when the cut
+/// would leave it with a hole (left as it is), else the pieces left, largest first (none when
+/// nothing big enough is). New walls along a band are street faces; the others keep theirs.
+fn roadclear_carve(b: &Building, bands: &kta_core::roadclear::Bands) -> Option<Result<Vec<Building>, ()>> {
+    use geo::{BooleanOps, Coord, LineString, MultiPolygon, Polygon};
+    if b.pts.len() < 3 {
+        return None;
+    }
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for p in &b.pts {
+        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+        hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+    }
+    let hit: Vec<usize> = bands.near(lo, hi).into_iter().map(|i| i as usize).filter(|&i| bands.reaches(&b.pts, i)).collect();
+    if hit.is_empty() {
+        return None;
+    }
+    let ring = |p: &[P2]| LineString::from(p.iter().map(|q| Coord { x: q[0] as f64, y: q[1] as f64 }).collect::<Vec<_>>());
+    let mut cur = MultiPolygon::new(vec![Polygon::new(ring(&b.pts), vec![])]);
+    for i in hit {
+        let cap = Polygon::new(ring(&bands.capsule(i)), vec![]);
+        cur = cur.difference(&cap);
+    }
+    let sign = signed_area(&b.pts).signum();
+    let mut out = Vec::new();
+    for poly in cur.0 {
+        // (a sliver of a hole is the overlay's rounding; a real one means a band inside the block)
+        let hole = |l: &LineString<f64>| {
+            let p: Vec<P2> = l.0.iter().map(|c| [c.x as f32, c.y as f32]).collect();
+            signed_area(&p).abs()
+        };
+        if poly.interiors().iter().any(|l| hole(l) > 2.0) {
+            return Some(Err(()));
+        }
+        let mut pts: Vec<P2> = poly.exterior().0.iter().map(|c| [c.x as f32, c.y as f32]).collect();
+        if pts.len() > 1 && pts[0] == pts[pts.len() - 1] {
+            pts.pop();
+        }
+        // (points closer than 2 cm: the tiles round to centimetres)
+        pts.dedup_by(|a, b| (a[0] - b[0]).hypot(a[1] - b[1]) < 0.02);
+        while pts.len() > 3 && (pts[0][0] - pts[pts.len() - 1][0]).hypot(pts[0][1] - pts[pts.len() - 1][1]) < 0.02 {
+            pts.pop();
+        }
+        if pts.len() < 3 {
+            continue;
+        }
+        if signed_area(&pts).signum() != sign {
+            pts.reverse();
+        }
+        let area = signed_area(&pts).abs();
+        let per: f32 = (0..pts.len()).map(|k| { let (p, q) = (pts[k], pts[(k + 1) % pts.len()]); (p[0] - q[0]).hypot(p[1] - q[1]) }).sum();
+        if area < ROADCLEAR_MIN || area < per * 0.35 {
+            continue;
+        }
+        // Which wall each edge is: on an old one it keeps that wall's street face, along a band
+        // it faces the street now.
+        let n = pts.len();
+        let street: Vec<bool> = (0..n)
+            .map(|k| {
+                let (p, q) = (pts[k], pts[(k + 1) % n]);
+                let m = [(p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5];
+                let on_old = (0..b.pts.len()).find(|&j| {
+                    let c = closest_on_segment(m, b.pts[j], b.pts[(j + 1) % b.pts.len()]).0;
+                    (c[0] - m[0]).hypot(c[1] - m[1]) < 0.03
+                });
+                match on_old {
+                    Some(j) => b.street.get(j).copied().unwrap_or(false),
+                    None => bands.on_edge(m),
+                }
+            })
+            .collect();
+        out.push(Building { pts, street, ..b.clone() });
+    }
+    out.sort_by(|x, y| signed_area(&y.pts).abs().partial_cmp(&signed_area(&x.pts).abs()).unwrap());
+    Some(Ok(out))
+}
+
+/// Cut every footprint back off the band cars drive along each street (`roadclear`), and move
+/// light boxes and wall signs with it. `keep`: centres of footprints to leave alone (lifted onto
+/// piers over a through road at load, or by a landmark model). Changed maps are flagged.
+fn roadclear_maps(maps: &mut [&mut MapData], keep: &[P2]) -> (kta_core::roadclear::Stats, Vec<bool>) {
+    use kta_core::roadclear;
+    let bands = roadclear::Bands::new(maps.iter().flat_map(|m| m.roads.iter()));
+    let mut st = roadclear::Stats::default();
+    let mut changed = vec![false; maps.len()];
+    // outlines cut back (as they were), by 32 m cell, for the wall signs
+    let cell = |x: f32, z: f32| ((x / 32.0).floor() as i32, (z / 32.0).floor() as i32);
+    let mut cut_cells: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+    let mut cut_old: Vec<Vec<P2>> = Vec::new();
+    for (mi, m) in maps.iter_mut().enumerate() {
+        let mut extra = Vec::new();
+        let mut gone = Vec::new();
+        for (bi, b) in m.buildings.iter_mut().enumerate() {
+            let c = kta_core::geom::centroid(&b.pts);
+            let area = signed_area(&b.pts).abs();
+            if keep.iter().any(|k| (k[0] - c[0]).hypot(k[1] - c[1]) < 1.0) {
+                continue;
+            }
+            let Some(res) = roadclear_carve(b, &bands) else { continue };
+            let pieces = match res {
+                Ok(p) if area <= ROADCLEAR_HUGE => p,
+                _ => {
+                    st.kept += 1;
+                    eprintln!("  left as it is: {area:.0} m2 footprint at ({:.0}, {:.0}){}", c[0], c[1], if area > ROADCLEAR_HUGE { "" } else { " (the cut would leave a hole)" });
+                    continue;
+                }
+            };
+            for p in &b.pts {
+                cut_cells.entry(cell(p[0], p[1])).or_default().push(cut_old.len());
+            }
+            cut_old.push(b.pts.clone());
+            let left: f32 = pieces.iter().map(|p| signed_area(&p.pts).abs()).sum();
+            st.area += (area - left).max(0.0) as f64;
+            changed[mi] = true;
+            let mut it = pieces.into_iter();
+            match it.next() {
+                Some(first) => {
+                    st.cut += 1;
+                    *b = first;
+                    let rest: Vec<Building> = it.collect();
+                    st.split += (!rest.is_empty()) as usize;
+                    if !rest.is_empty() && std::env::var("ROADCLEAR_LIST").is_ok() {
+                        let sizes: Vec<String> = std::iter::once(&*b).chain(rest.iter()).map(|p| format!("{:.0}", signed_area(&p.pts).abs())).collect();
+                        eprintln!("  split {area:.0} m2 at ({:.1}, {:.1}) into {}", c[0], c[1], sizes.join(" + "));
+                    }
+                    extra.extend(rest);
+                }
+                None => {
+                    st.removed += 1;
+                    gone.push(bi);
+                }
+            }
+        }
+        for &bi in gone.iter().rev() {
+            m.buildings.remove(bi);
+        }
+        m.buildings.extend(extra);
+    }
+    // Buildings by 16 m cell, for "is there a wall here" (a light box needs room off the band).
+    let mut bgrid: HashMap<(i32, i32), Vec<(usize, usize)>> = HashMap::new();
+    for (mi, m) in maps.iter().enumerate() {
+        for (bi, b) in m.buildings.iter().enumerate() {
+            let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+            for p in &b.pts {
+                lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+                hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+            }
+            for cx in (lo[0] / 16.0).floor() as i32..=(hi[0] / 16.0).floor() as i32 {
+                for cz in (lo[1] / 16.0).floor() as i32..=(hi[1] / 16.0).floor() as i32 {
+                    bgrid.entry((cx, cz)).or_default().push((mi, bi));
+                }
+            }
+        }
+    }
+    let outlines: Vec<Vec<Vec<P2>>> = maps.iter().map(|m| m.buildings.iter().map(|b| b.pts.clone()).collect()).collect();
+    let walls = |p: P2, r: f32| {
+        let k = ((p[0] / 16.0).floor() as i32, (p[1] / 16.0).floor() as i32);
+        let mut hit = false;
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                for &(mi, bi) in bgrid.get(&(k.0 + dx, k.1 + dz)).map(|v| v.as_slice()).unwrap_or(&[]) {
+                    let f = &outlines[mi][bi];
+                    if point_in_polygon(p, f) || (0..f.len()).any(|i| {
+                        let c = closest_on_segment(p, f[i], f[(i + 1) % f.len()]).0;
+                        (c[0] - p[0]).hypot(c[1] - p[1]) < r
+                    }) {
+                        hit = true;
+                    }
+                }
+            }
+        }
+        hit
+    };
+    for (mi, m) in maps.iter_mut().enumerate() {
+        let before = m.signs.len();
+        let mut moved = 0;
+        let mut boxes = 0;
+        m.signs.retain_mut(|s| {
+            if s.mount == 3 {
+                return match bands.free_box(s, &walls) {
+                    Ok(true) => {
+                        boxes += 1;
+                        true
+                    }
+                    Ok(false) => true,
+                    Err(()) => false,
+                };
+            }
+            // A sign on a wall that was cut back moves with the wall: as far out in front of the
+            // new wall line as it stood in front of the old one.
+            let p = [s.x, s.z];
+            let (k0, k1) = (cell(p[0] - 1.2, p[1] - 1.2), cell(p[0] + 1.2, p[1] + 1.2));
+            let mut best: Option<f32> = None;
+            for cx in k0.0..=k1.0 {
+                for cz in k0.1..=k1.1 {
+                    for &oi in cut_cells.get(&(cx, cz)).map(|v| v.as_slice()).unwrap_or(&[]) {
+                        let f = &cut_old[oi];
+                        let d = (0..f.len()).map(|i| { let c = closest_on_segment(p, f[i], f[(i + 1) % f.len()]).0; (c[0] - p[0]).hypot(c[1] - p[1]) }).fold(f32::MAX, f32::min);
+                        let front = if point_in_polygon(p, f) { -0.02 } else { d.min(0.9) };
+                        if d < 1.2 || front < 0.0 {
+                            best = Some(best.map_or(front, |b: f32| b.min(front)));
+                        }
+                    }
+                }
+            }
+            if let Some(front) = best {
+                if bands.free_sign(s, front) {
+                    moved += 1;
+                }
+            }
+            true
+        });
+        let dropped = before - m.signs.len();
+        st.boxes += m.signs.iter().filter(|s| s.mount == 3).count() + dropped;
+        st.boxes_moved += boxes;
+        st.boxes_dropped += dropped;
+        st.signs_moved += moved;
+        changed[mi] |= boxes > 0 || dropped > 0 || moved > 0;
+    }
+    (st, changed)
+}
+
+/// `kta-datatool --patch-roadclear <tiles_dir> <region> [--dry]`: cuts the footprints of built
+/// tiles back off the carriageways (splitting those a street runs through), moves light boxes off
+/// them, and rewrites the tiles that changed. Footprints lifted onto piers at load
+/// (`overroad::find`) and those by a landmark (`<region>.landmarks.json`, 60 m) stay.
+fn patch_roadclear(args: &[String]) {
+    let (dir, region) = (std::path::Path::new(&args[2]), args[3].as_str());
+    let dry = args.iter().any(|a| a == "--dry");
+    let man_path = dir.parent().unwrap().join(format!("{region}.tiles.json"));
+    let man_txt = std::fs::read_to_string(&man_path).expect("tiles manifest");
+    let man: serde_json::Value = serde_json::from_str(&man_txt).unwrap();
+    let t = man["tile"].as_f64().unwrap() as f32;
+    let mut tiles: Vec<((i32, i32), String, MapData)> = Vec::new();
+    for e in man["tiles"].as_array().unwrap() {
+        let f = e["file"].as_str().unwrap().to_string();
+        let bytes = std::fs::read(dir.parent().unwrap().join(&f)).unwrap();
+        let m = data::parse(&bytes).unwrap();
+        let ij = (e["ix"].as_i64().unwrap() as i32, e["iz"].as_i64().unwrap() as i32);
+        let off = [(ij.0 as f32 + 0.5) * t, (ij.1 as f32 + 0.5) * t];
+        assert!(data::write_tile(&m, off) == bytes, "{f} does not read back byte for byte");
+        tiles.push((ij, f, m));
+    }
+    // What stays: footprints lifted over a through road, and those by a landmark model.
+    let mut merged = MapData::default();
+    for (_, _, m) in &tiles {
+        merged.merge(m.clone());
+    }
+    let mut keep: Vec<P2> = kta_core::overroad::find(&merged).iter().map(|&(bi, _, _)| kta_core::geom::centroid(&merged.buildings[bi].pts)).collect();
+    let lm_path = dir.parent().unwrap().join(format!("{region}.landmarks.json"));
+    let marks: Vec<P2> = std::fs::read_to_string(&lm_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v["landmarks"].as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|l| Some([l["x"].as_f64()? as f32, l["z"].as_f64()? as f32]))
+        .collect();
+    for b in &merged.buildings {
+        if b.pts.len() >= 3 {
+            let c = kta_core::geom::centroid(&b.pts);
+            if marks.iter().any(|m| (m[0] - c[0]).hypot(m[1] - c[1]) < 60.0) {
+                keep.push(c);
+            }
+        }
+    }
+    let total: usize = tiles.iter().map(|t| t.2.buildings.len()).sum();
+    let (st, changed) = {
+        let mut maps: Vec<&mut MapData> = tiles.iter_mut().map(|t| &mut t.2).collect();
+        let (mut st, mut changed) = roadclear_maps(&mut maps, &keep);
+        // A second pass for what the first left reaching into a band next to the one it was cut
+        // off (and boxes moved from one band into another's).
+        let (s2, c2) = roadclear_maps(&mut maps, &keep);
+        st.cut += s2.cut;
+        st.split += s2.split;
+        st.removed += s2.removed;
+        st.area += s2.area;
+        st.boxes_moved += s2.boxes_moved;
+        st.boxes_dropped += s2.boxes_dropped;
+        st.signs_moved += s2.signs_moved;
+        for (c, d) in changed.iter_mut().zip(c2) {
+            *c |= d;
+        }
+        (st, changed)
+    };
+    eprintln!(
+        "{} of {total} footprints cut back off the streets ({} split where a street runs through, {:.0} m2 given to the streets), {} taken out (nothing big enough left), {} left alone (lifted, by a landmark or huge); of {} light boxes {} moved off the lanes, {} dropped (no room); {} wall signs moved with their walls",
+        st.cut, st.split, st.area, st.removed, st.kept, st.boxes, st.boxes_moved, st.boxes_dropped, st.signs_moved
+    );
+    if dry {
+        return;
+    }
+    let mut man_out = man_txt.clone();
+    for (ti, ((ix, iz), f, m)) in tiles.iter().enumerate() {
+        if !changed[ti] {
+            continue;
+        }
+        let off = [(*ix as f32 + 0.5) * t, (*iz as f32 + 0.5) * t];
+        let b = data::write_tile(m, off);
+        let old = std::fs::metadata(dir.parent().unwrap().join(f)).unwrap().len();
+        let key = format!("\"file\":\"{f}\",\"bytes\":{old}}}");
+        assert!(man_out.contains(&key), "manifest entry for {f}");
+        man_out = man_out.replace(&key, &format!("\"file\":\"{f}\",\"bytes\":{}}}", b.len()));
+        std::fs::write(dir.parent().unwrap().join(f), &b).unwrap();
+    }
+    std::fs::write(&man_path, man_out).unwrap();
+    eprintln!("wrote {} tiles", changed.iter().filter(|c| **c).count());
+}
+
 /// `kta-datatool --patch-setback <tiles_dir> <region> [--dry]`: pulls the footprints of built
 /// tiles back off the carriageways and rewrites the tiles that changed (every other table is
 /// written back as read). `--dry` only reports.
@@ -890,6 +1206,9 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--patch-setback") && args.len() >= 4 {
         return patch_setback(&args);
+    }
+    if args.get(1).map(String::as_str) == Some("--patch-roadclear") && args.len() >= 4 {
+        return patch_roadclear(&args);
     }
     if args.len() < 4 {
         eprintln!("usage: kta-datatool <input.osm> <out_dir> <name>");
@@ -2978,6 +3297,11 @@ fn main() {
     // Footprints over a street's centre line (two surveys that do not quite agree) step back.
     let (sb, _) = setback_maps(&mut [&mut map]);
     eprintln!("setback: {} footprints pulled back ({} corners), {} signs moved, {} small footprints in a street removed", sb.moved, sb.corners, sb.signs, sb.removed);
+    // What still stands in a carriageway is cut back off it (the street wins); footprints the
+    // client lifts onto piers stay. (Landmarks are only known to --patch-roadclear.)
+    let keep: Vec<P2> = kta_core::overroad::find(&map).iter().map(|&(bi, _, _)| kta_core::geom::centroid(&map.buildings[bi].pts)).collect();
+    let (rc, _) = roadclear_maps(&mut [&mut map], &keep);
+    eprintln!("roadclear: {} footprints cut back ({} split), {} removed; light boxes {} moved, {} dropped", rc.cut, rc.split, rc.removed, rc.boxes_moved, rc.boxes_dropped);
     let out_dir = std::path::Path::new(&args[2]);
     std::fs::create_dir_all(out_dir).unwrap();
     // KTA_TILE=<metres>: split the region into tiles on the world grid (origin at the region's

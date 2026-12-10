@@ -24,6 +24,7 @@ import { PoliceGear } from '../render/policegear';
 import { CarDoor, hasDoor } from '../render/doorfx';
 import { addDamage, damageTotal, HARD, IMPACT } from '../render/damage';
 import { Victims, type Victim } from './victims';
+import { CRASHLOG, crashLog, contactName, SCRAPE_V, GLANCE_V, GLANCE_RATIO, CRASH_COOLDOWN } from './crashlog';
 import type { Commuters, Commuter } from '../sim/commuters';
 import type { TrainFolk } from './resist';
 import type { Clerks, Clerk } from './clerks';
@@ -144,6 +145,14 @@ export class Play {
   private fleet: CarInst[] = [];
   private unseen = 0;
   private hurtT = 99;
+  // The player's car this frame: the hardest scrape (m/s into the wall), what and where it last
+  // touched; when its last crash was raised and how hard (one knock, one crash: crashlog.ts).
+  private scrapeV = 0;
+  private scrapeSoundT = -9;
+  private knockWhat = '';
+  private knockAt: [number, number] = [0, 0];
+  private crashT = -9;
+  private crashV = 0;
   private arrestT = 0;
   private officers: Officer[] = [];
   /** The 또롱이 rental running: game minutes ridden, warnings given. */
@@ -1498,17 +1507,21 @@ export class Play {
   /** Walls and parked cars (core grid): three circles along the car. Returns impact speed. */
   private wallsAt(c: Car): number {
     const [hw, hl] = CAR_HALF[c.t];
-    let ox = 0, oz = 0, n = 0, cx = 0, cz = 0;
+    // (the end circles flush with the bumpers, not a few centimetres past them)
+    const r0 = hw * 0.95;
+    let ox = 0, oz = 0, n = 0, cx = 0, cz = 0, deep = 0, dx = 0, dz = 0;
     for (const k of [-1, 0, 1]) {
-      const lz = k * (hl - hw * 0.9);
+      const lz = k * (hl - r0);
       const [x, z] = world(c, 0, lz);
-      const r = this.d.game.resolve_circle(x, z, hw * 0.95);
-      if (Math.abs(r[0] - x) + Math.abs(r[1] - z) > 1e-4) {
+      const r = this.d.game.resolve_circle(x, z, r0);
+      const m = Math.abs(r[0] - x) + Math.abs(r[1] - z);
+      if (m > 1e-4) {
         ox += r[0] - x;
         oz += r[1] - z;
         cx += x;
         cz += z;
         n++;
+        if (m > deep) [deep, dx, dz] = [m, x, z];
       }
     }
     if (!n) return 0;
@@ -1522,6 +1535,27 @@ export class Play {
     const nx = ox / len, nz = oz / len;
     const vn = c.vx! * nx + c.vz! * nz;
     if (vn >= 0) return 0;
+    const into = -vn, speed = Math.hypot(c.vx!, c.vz!);
+    const what = c === this.car && CRASHLOG ? contactName(this.d.game.contact_at(dx, dz, r0)[0]) : '';
+    // A glance (slow into it, or a shallow angle at town speeds): the paint grinds along it, the
+    // car keeps going a little slower. No dent, no bounce, no knock (see crashlog.ts).
+    if (into < SCRAPE_V || (into < GLANCE_V && into < speed * GLANCE_RATIO)) {
+      c.vx! -= vn * nx;
+      c.vz! -= vn * nz;
+      c.vx! *= 0.985;
+      c.vz! *= 0.985;
+      this.sync(c);
+      if (c === this.car) {
+        this.scrapeV = Math.max(this.scrapeV, into);
+        this.knockWhat = what;
+        this.knockAt = [cx - nx * hw, cz - nz * hw];
+      }
+      return 0;
+    }
+    if (c === this.car) {
+      this.knockWhat = what;
+      this.knockAt = [cx - nx * hw, cz - nz * hw];
+    }
     // Bodywork: crushed where it met the wall (a circle radius beyond the colliding circles' centre).
     addDamage(c, CAR_HALF[c.t], cx - nx * hw, cz - nz * hw, -vn, HARD.wall);
     if (c === this.car) this.onGlassRam?.(cx - nx * hw, cz - nz * hw, nx, nz, -vn);
@@ -1734,6 +1768,7 @@ export class Play {
       this.brakeHeld = lock || keys.brake;
       const x0 = c.x, z0 = c.z, y0 = c.y ?? 0;
       this.drive(c, dt, throttle, steer, this.brakeHeld);
+      this.d.traffic.playerYaw = c.yaw;
       // Street stairs lead into the station with the vehicle too.
       const [hw0] = CAR_HALF[c.t];
       const u = game.vehicle_under(x0, z0, c.x, c.z, y0, c.t >= TWO ? 0.35 : hw0 * 0.95);
@@ -1755,22 +1790,42 @@ export class Play {
         }
       } else {
         if (c.under) Object.assign(c, { under: false, y: 0, pitch: 0 });
+        this.scrapeV = 0;
         imp = this.walls(c);
       }
-      if (!c.under) for (const o of [...this.d.traffic.cars]) imp = Math.max(imp, this.bump(c, o) * 0.6);
+      let what = imp > 0 ? this.knockWhat : c.under ? '역 안 벽' : '';
+      const veh = (h: number, name: string, o: CarInst) => {
+        if (h > imp) {
+          imp = h;
+          what = name;
+          this.knockAt = [(c.x + o.x) / 2, (c.z + o.z) / 2];
+        }
+      };
+      if (!c.under) for (const o of [...this.d.traffic.cars]) veh(this.bump(c, o) * 0.6, '차량(교통)', o);
       // Underground (a bike down a station stair) nothing on the street can touch it.
       if (!c.under) {
-        for (const o of this.wrecks) imp = Math.max(imp, this.bump(c, o) * 0.6);
+        for (const o of this.wrecks) veh(this.bump(c, o) * 0.6, '부서진 차', o);
         for (const o of this.police) {
           const h = this.bump(c, o);
           if (h > 6) this.crime(1, '경찰차 들이받음');
-          imp = Math.max(imp, h * 0.6);
+          veh(h * 0.6, '경찰차', o);
         }
-        for (const o of this.left) imp = Math.max(imp, this.bump(c, o) * 0.5);
-        for (const o of this.fleet) imp = Math.max(imp, this.bump(c, o) * 0.5);
+        for (const o of this.left) veh(this.bump(c, o) * 0.5, '세워 둔 차', o);
+        for (const o of this.fleet) veh(this.bump(c, o) * 0.5, '차량', o);
       }
-      if (imp > 4) this.events.push({ k: 'crash', v: imp });
-      if (imp > 11) this.hurt((imp - 11) * 2.2);
+      // One knock, one crash: a car pressed along a wall (or into another car) frame after frame
+      // raises it once, unless it then hits a good deal harder (crashlog.ts).
+      if (imp > 4 && (this.clock - this.crashT > CRASH_COOLDOWN || imp > this.crashV * 1.5)) {
+        this.events.push({ k: 'crash', v: imp });
+        if (imp > 11) this.hurt((imp - 11) * 2.2);
+        this.crashT = this.clock;
+        this.crashV = imp;
+        if (CRASHLOG) crashLog.add({ t: performance.now() / 1000, x: this.knockAt[0], z: this.knockAt[1], what: what || '?', v: imp, crash: true });
+      } else if (this.scrapeV > 0 && this.clock - this.scrapeSoundT > 0.35) {
+        this.events.push({ k: 'scrape', v: this.scrapeV });
+        this.scrapeSoundT = this.clock;
+        if (CRASHLOG) crashLog.add({ t: performance.now() / 1000, x: this.knockAt[0], z: this.knockAt[1], what: this.knockWhat || '?', v: this.scrapeV, crash: false });
+      }
       // Pedestrians in the way: knocked down if hit hard enough.
       if (Math.abs(c.v) > 3) {
         const [hw, hl] = CAR_HALF[c.t];
