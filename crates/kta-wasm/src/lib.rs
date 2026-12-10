@@ -367,6 +367,12 @@ impl Game {
         self.w.surfaces_near([x, z], r, max_top)
     }
 
+    /// Doorways in building walls the player walks through (x0, z0, x1, z1 each, on the wall
+    /// line): the street shops' doors (web/src/play/stores.ts). Replaces the last set.
+    pub fn set_wall_gaps(&mut self, g: &[f32]) {
+        self.w.grid.gaps = g.chunks_exact(4).map(|c| [[c[0], c[1]], [c[2], c[3]]]).collect();
+    }
+
     /// Sprint build-up 0..1.
     pub fn player_boost(&self) -> f32 {
         self.w.player.boost

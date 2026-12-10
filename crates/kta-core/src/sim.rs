@@ -20,6 +20,9 @@ pub struct SegGrid {
     /// the rest obstacle quads (4 each, in the order given): `World::contact_at` tells them apart.
     pub walls: u32,
     pub signs: u32,
+    /// Doorways cut in building walls (on the wall line, from the client: a street shop's door,
+    /// a broken shop front): walking passes there, the camera ray and vehicles do not.
+    pub gaps: Vec<[P2; 2]>,
 }
 
 impl SegGrid {
@@ -54,7 +57,7 @@ impl SegGrid {
             }
         });
         let walls = segs.len() as u32;
-        SegGrid { min: mn, cell, w, h, cells, segs, heights, walls, signs: 0 }
+        SegGrid { min: mn, cell, w, h, cells, segs, heights, walls, signs: 0, gaps: Vec::new() }
     }
 
     /// The segment a circle at `p` (radius `r`) cuts deepest into: (segment id, depth, unit
@@ -196,6 +199,14 @@ impl SegGrid {
         best
     }
 
+    /// On a doorway (`gaps`): within 8 cm of one.
+    fn in_gap(&self, c: P2) -> bool {
+        self.gaps.iter().any(|g| {
+            let (q, _) = closest_on_segment(c, g[0], g[1]);
+            (q[0] - c[0]).powi(2) + (q[1] - c[1]).powi(2) < 0.0064
+        })
+    }
+
     /// Push a circle out of nearby wall segments.
     pub fn resolve(&self, p: &mut P2, r: f32) {
         self.resolve_above(p, r, f32::NEG_INFINITY)
@@ -224,6 +235,9 @@ impl SegGrid {
                         let (c, _) = closest_on_segment(*p, s[0], s[1]);
                         let d = [p[0] - c[0], p[1] - c[1]];
                         let l2 = d[0] * d[0] + d[1] * d[1];
+                        if l2 < r * r && si < self.walls && self.in_gap(c) {
+                            continue;
+                        }
                         if l2 < r * r {
                             let l = l2.sqrt();
                             let (nx, nz) = if l > 1e-5 {

@@ -257,6 +257,11 @@ export class Game {
      */
     set_under_rooms(spaces: Float32Array | number[], walls: Float32Array | number[]): void;
     /**
+     * Doorways in building walls the player walks through (x0, z0, x1, z1 each, on the wall
+     * line): the street shops' doors (web/src/play/stores.ts). Replaces the last set.
+     */
+    set_wall_gaps(g: Float32Array | number[]): void;
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      */
     signal_head_ys(): Float32Array;
@@ -486,6 +491,7 @@ export interface InitOutput {
     readonly game_set_player_floor: (a: number, b: number) => void;
     readonly game_set_under_enabled: (a: number, b: number) => void;
     readonly game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_set_wall_gaps: (a: number, b: number, c: number) => void;
     readonly game_signal_head_ys: (a: number) => [number, number];
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];

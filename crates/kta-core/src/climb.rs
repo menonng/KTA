@@ -72,6 +72,25 @@ impl World {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_doorway_in_a_wall_lets_the_player_through_only_there() {
+        let m = MapData { buildings: vec![shed(0.0, 0.0, 8.0, 6.0)], ..Default::default() };
+        let mut g = SegGrid::new(&m, 12.0);
+        // Walking north into the south wall (z = 0) at x = 2 and at x = 5.
+        let walk = |g: &SegGrid, x: f32| {
+            let mut p = Player::default();
+            p.state = [x, 0.0, -2.0, 0.0, 0.0, 0.0];
+            for _ in 0..150 {
+                p.step(g, 0.0, 1.0 / 60.0, input::FWD, [0.0, 1.0]);
+            }
+            p.state[2]
+        };
+        assert!(walk(&g, 2.0) < 0.0, "through a wall without a door");
+        g.gaps.push([[1.4, 0.0], [2.6, 0.0]]);
+        assert!(walk(&g, 2.0) > 1.0, "the doorway did not let him in");
+        assert!(walk(&g, 5.0) < 0.0, "through the wall beside the doorway");
+    }
+
     use crate::data::{Building, MapData};
     use crate::sim::{input, Player, SegGrid};
 

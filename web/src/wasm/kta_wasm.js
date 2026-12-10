@@ -683,6 +683,16 @@ export class Game {
         wasm.game_set_under_rooms(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
+     * Doorways in building walls the player walks through (x0, z0, x1, z1 each, on the wall
+     * line): the street shops' doors (web/src/play/stores.ts). Replaces the last set.
+     * @param {Float32Array | number[]} g
+     */
+    set_wall_gaps(g) {
+        const ptr0 = passArrayF32ToWasm0(g, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_wall_gaps(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      * @returns {Float32Array}
      */
