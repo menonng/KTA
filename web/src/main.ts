@@ -2640,6 +2640,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     updateEntrances(camera.position.x, camera.position.z);
     const deep = (under || inside) && camera.position.y < -5;
     const viewFar = deep ? Math.min(Q.far, DEEP_FAR) : Q.far;
+    // (in a tunnel, on a train or on foot, the far end past the view is dark, not a patch of sky)
+    env.sky.visible = !(deep && (riding || !!track?.active));
     if (camera.far !== viewFar) {
       camera.far = viewFar;
       camera.updateProjectionMatrix();
