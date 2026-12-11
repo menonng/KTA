@@ -196,7 +196,8 @@ export function* siteSearch(game: Game, buildings: Float32Array, lanes: Lane[], 
       o += 7;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
-        if (d[o + i * 3 + 2] > 0.5) shopWalls.add(wallKey((d[o + i * 3] + d[o + j * 3]) / 2, (d[o + i * 3 + 1] + d[o + j * 3 + 1]) / 2));
+        // (1 a shop front; 2 an apartment block's gable end)
+        if (d[o + i * 3 + 2] > 0.5 && d[o + i * 3 + 2] < 1.5) shopWalls.add(wallKey((d[o + i * 3] + d[o + j * 3]) / 2, (d[o + i * 3 + 1] + d[o + j * 3 + 1]) / 2));
       }
       o += n * 3;
     }

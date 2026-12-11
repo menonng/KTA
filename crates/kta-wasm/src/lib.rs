@@ -343,6 +343,28 @@ impl Game {
         self.w.add_obstacles(b);
     }
 
+    /// Hand over the apartment complexes (the `flat` of <region>.complexes.json): returns the
+    /// building chunks to mesh again (World::set_complexes).
+    pub fn set_complexes(&mut self, flat: &[f32]) -> Vec<u32> {
+        self.w.set_complexes(flat)
+    }
+
+    /// Lay out complex i (World::complex_layout): items, 8 floats each; the ground classes
+    /// follow from complex_ground.
+    pub fn complex_layout(&mut self, i: u32) -> Vec<f32> {
+        self.w.complex_layout(i as usize)
+    }
+
+    /// The ground raster of the complex laid out last: [x0, z0, cell, w, h].
+    pub fn complex_ground_frame(&self) -> Vec<f32> {
+        self.w.cx_grid.as_ref().map_or(Vec::new(), |g| vec![g.x0, g.z0, g.cell, g.w as f32, g.h as f32])
+    }
+
+    /// Its classes, w x h bytes row by row (crate::complex::ground).
+    pub fn complex_ground(&self) -> Vec<u8> {
+        self.w.cx_grid.as_ref().map_or(Vec::new(), |g| g.v.clone())
+    }
+
     /// Moving vehicles for player collision: x, z, yaw, half width, half length per car.
     pub fn set_movers(&mut self, a: &[f32]) {
         self.w.movers.clear();

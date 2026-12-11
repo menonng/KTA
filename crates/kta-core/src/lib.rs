@@ -3,6 +3,7 @@
 
 pub mod cellgrid;
 pub mod climb;
+pub mod complex;
 pub mod data;
 pub mod facade;
 pub mod folk;
@@ -89,6 +90,17 @@ pub struct World {
     pub levels: Levelled,
     /// The player walks a road off the ground (a ramp, a deck, a cutting).
     pub on_level: bool,
+    /// Low byte of every building's facade seed (crate::complex: an apartment block's carries its
+    /// complex's era and paint).
+    pub lows: Vec<u8>,
+    /// Apartment complexes, once the client has handed them over (`set_complexes`).
+    pub complexes: Vec<complex::Complex>,
+    /// Buildings and roads round the complexes (for `complex_layout`).
+    cx_index: Option<complex::Index>,
+    /// Complexes whose layout's solid things are in the wall grid already.
+    cx_solid: Vec<bool>,
+    /// Ground classes of the site laid out last (`complex_layout`): x0, z0, cell, w, h, bytes.
+    pub cx_grid: Option<complex::Grid>,
 }
 
 /// What a vehicle ran into (`World::contact_at`).
@@ -144,6 +156,7 @@ pub struct WorldBoot {
     chunk_plan: Vec<mesh::ChunkPlan>,
     zones: Vec<u8>,
     styles: Vec<u8>,
+    lows: Vec<u8>,
     crowd: Option<Crowd>,
     props: Option<Props>,
     cells: Option<stream::CellIndex>,
@@ -190,9 +203,10 @@ impl WorldBoot {
         streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
         subway::Underground::settle_against_halls(&mut map);
+        complex::strip_shops(&mut map);
         let ground = stream::GroundCache::default();
         ground.boot_bytes.set(boot_bytes);
-        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None, barriers: Vec::new(), barrier_from: usize::MAX, levels: Levelled::default() })
+        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), lows: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None, barriers: Vec::new(), barrier_from: usize::MAX, levels: Levelled::default() })
     }
 
     /// Stages done so far (0..=STAGES).
@@ -207,6 +221,23 @@ impl WorldBoot {
                 self.chunk_plan = mesh::plan_chunks(&self.map, 96.0);
                 self.zones = mesh::zones(&self.map);
                 self.styles = facade::styles(&self.map, &self.zones);
+                // Apartment blocks: era and paint from their shape and the square they stand in,
+                // until the complexes come (`World::set_complexes`).
+                self.lows = self
+                    .map
+                    .buildings
+                    .iter()
+                    .enumerate()
+                    .map(|(bi, b)| {
+                        if b.kind == data::kind::APARTMENT && b.pts.len() >= 3 {
+                            let low = complex::boot_low(b);
+                            self.styles[bi] = complex::apt_style(low >> 6);
+                            low
+                        } else {
+                            (b.seed & 0xff) as u8
+                        }
+                    })
+                    .collect();
                 self.crowd = Some(Crowd::new(&self.map, self.crowd_n, self.seed));
             }
             1 => {
@@ -289,6 +320,11 @@ impl WorldBoot {
             driving: false,
             floor: 0.0,
             floor_was: 0.0,
+            lows: self.lows,
+            complexes: Vec::new(),
+            cx_index: None,
+            cx_solid: Vec::new(),
+            cx_grid: None,
         }
     }
 }
@@ -450,8 +486,10 @@ impl World {
                 continue;
             }
             let style = mesh::roof_style(b);
-            let seed = facade::pack(b, self.zones[bi as usize], self.styles[bi as usize]);
+            let seed = facade::pack_low(self.lows[bi as usize], self.zones[bi as usize], self.styles[bi as usize]);
             o.extend_from_slice(&[bi as f32, n as f32, b.height.max(3.0), seed as f32, b.kind as f32, style as f32, b.levels as f32]);
+            // an apartment block's gable ends: 2 (no windows, no balconies; the number goes there)
+            let gab = if b.kind == data::kind::APARTMENT && !b.shop { complex::gable_walls(b) } else { Vec::new() };
             let k = if style == mesh::roof::GABLE && n == 4 {
                 let d = |i: usize, j: usize| (b.pts[i][0] - b.pts[j][0]).hypot(b.pts[i][1] - b.pts[j][1]);
                 if d(0, 1) >= d(1, 2) { 0 } else { 1 }
@@ -462,7 +500,8 @@ impl World {
                 let j = (i + k) % n;
                 let p = b.pts[j];
                 let shop = b.shop && b.street.get(j).copied().unwrap_or(false);
-                o.extend_from_slice(&[p[0], p[1], shop as u8 as f32]);
+                let flag = if gab.get(j).copied().unwrap_or(false) { 2.0 } else { shop as u8 as f32 };
+                o.extend_from_slice(&[p[0], p[1], flag]);
             }
         }
         o
@@ -534,7 +573,65 @@ impl World {
 
     /// Mesh chunk `i` into `chunk_buf` (full detail, or the distant form).
     pub fn build_chunk(&mut self, i: usize, far: bool) {
-        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.chunk_plan[i], far);
+        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.lows, &self.chunk_plan[i], far);
+    }
+
+    /// Hand over the apartment complexes (flat, `complex::parse_flat`; the client loads them after
+    /// its first frames): their blocks take the complex's era and paint, its small buildings their
+    /// looks, and the fences become solid (open at every road and path through them, and at the
+    /// gates). Returns the building chunks to mesh again. A second call does nothing.
+    pub fn set_complexes(&mut self, flat: &[f32]) -> Vec<u32> {
+        if !self.complexes.is_empty() {
+            return Vec::new();
+        }
+        let list = complex::parse_flat(flat);
+        let ix = complex::index_for(&self.map, &list);
+        let a = complex::apply(&self.map, &ix, &list);
+        let mut changed = vec![false; self.map.buildings.len()];
+        for &bi in &a.to_apt {
+            let b = &mut self.map.buildings[bi as usize];
+            b.kind = data::kind::APARTMENT;
+            b.shop = false;
+        }
+        for &(bi, low, style, zone) in &a.looks {
+            let i = bi as usize;
+            self.lows[i] = low;
+            self.styles[i] = style;
+            self.zones[i] = zone;
+            changed[i] = true;
+        }
+        if !a.fences.is_empty() {
+            let first = self.props.obstacles.len();
+            self.obs_tag.resize(first, contact::PROP);
+            self.props.obstacles.extend_from_slice(&a.fences);
+            self.obs_tag.resize(self.props.obstacles.len(), contact::ADDED);
+            self.grid.append_obstacles(&self.props.obstacles[first..]);
+        }
+        self.cx_solid = vec![false; list.len()];
+        self.complexes = list;
+        self.cx_index = Some(ix);
+        self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|&bi| changed[bi as usize])).map(|(i, _)| i as u32).collect()
+    }
+
+    /// Lay out complex `i` (complex::layout): the items (8 floats each, complex::item), with the
+    /// ground classes in `cx_grid`. The first time, its solid things join the wall grid.
+    pub fn complex_layout(&mut self, i: usize) -> Vec<f32> {
+        let (Some(c), Some(ix)) = (self.complexes.get(i), self.cx_index.as_ref()) else { return Vec::new() };
+        let l = complex::layout(&self.map, ix, c);
+        if !self.cx_solid[i] {
+            self.cx_solid[i] = true;
+            let first = self.props.obstacles.len();
+            self.obs_tag.resize(first, contact::PROP);
+            self.props.obstacles.extend_from_slice(&l.solid);
+            self.obs_tag.resize(self.props.obstacles.len(), contact::ADDED);
+            self.props.obstacles.extend_from_slice(&l.cars);
+            self.obs_tag.resize(self.props.obstacles.len(), contact::PARKED);
+            if self.props.obstacles.len() > first {
+                self.grid.append_obstacles(&self.props.obstacles[first..]);
+            }
+        }
+        self.cx_grid = Some(l.grid);
+        l.items
     }
 
     /// Release generated mesh buffers once the renderer has uploaded them.

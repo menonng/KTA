@@ -1247,7 +1247,8 @@ impl Props {
             let flat = crate::mesh::roof_style(b) != crate::mesh::roof::GABLE;
             let lv = b.levels.max(1) as usize;
             let area = signed_area(&b.pts).abs();
-            let shopish = !kind::housing(b.kind) || rng.f() < 0.45;
+            // (an apartment block has no shop fronts: crate::complex::strip_shops; the draw stays)
+            let shopish = (!kind::housing(b.kind) || rng.f() < 0.45) && b.kind != kind::APARTMENT;
             let villa = (b.kind == kind::RESIDENTIAL || b.kind == kind::OTHER) && (3..=6).contains(&lv) && area < 500.0;
             let c = centroid(&b.pts);
             let mut ac_left = if kind::housing(b.kind) { 7 } else { 5 };
@@ -1331,7 +1332,26 @@ impl Props {
 
             // Rooftop clutter (옥상): stair tower (계단실/옥탑) by a corner and a
             // water tank on a stand on many mid-rise blocks.
-            if flat && h >= 8.0 && area > 45.0 {
+            if flat && b.kind == kind::APARTMENT && h >= 8.0 {
+                // An apartment block: a stair-and-lift head (계단실·승강기 기계실) over every core,
+                // the cores along the long axis about 14 m apart (two flats a landing), set back
+                // towards the north face. The water tank of the old blocks and the crown of the
+                // new are the complex's (crate::complex::layout ROOF).
+                let (l, w, ax) = crate::complex::obb(&b.pts);
+                let cores = ((l / 14.0).round() as usize).clamp(1, 8);
+                let nrm = [-ax[1], ax[0]];
+                let back = if nrm[1] < 0.0 { 1.0 } else { -1.0 };
+                let yaw = yaw_of(nrm);
+                let (sz, depth) = ((w * 0.36).clamp(3.2, 5.0), (w * 0.42).clamp(3.6, 6.0));
+                for k in 0..cores {
+                    let t = (k as f32 + 0.5) / cores as f32 - 0.5;
+                    let off = (w * 0.5 - depth * 0.5 - 0.6).max(0.0) * back;
+                    let q = [c[0] + ax[0] * t * l + nrm[0] * off, c[1] + ax[1] * t * l + nrm[1] * off];
+                    if crate::geom::point_in_polygon(q, &b.pts) {
+                        self.inst(K_TOWER, [q[0], h, q[1]], yaw, [sz, 3.1, depth]);
+                    }
+                }
+            } else if flat && h >= 8.0 && area > 45.0 {
                 let k0 = (rng.f() * n as f32) as usize % n;
                 let v0 = b.pts[k0];
                 let dc = [c[0] - v0[0], c[1] - v0[1]];
@@ -1387,7 +1407,7 @@ impl Props {
 
             // Rooftop: water tank, rooftop room (옥탑방), AC clusters.
             let inside = |p: P2| point_in_polygon(p, &b.pts);
-            if flat && lv <= 8 && rng.f() < 0.55 {
+            if flat && lv <= 8 && rng.f() < 0.55 && b.kind != kind::APARTMENT {
                 let p = [c[0] + rng.range(-2.0, 2.0), c[1] + rng.range(-2.0, 2.0)];
                 if inside(p) {
                     // Round plastic tanks straight on the slab: yellow (most), blue, grey, sky blue.
@@ -1396,7 +1416,7 @@ impl Props {
                     self.inst(K_TANK, [p[0], h, p[1]], col as f32, [r, 1.35, 0.0]);
                 }
             }
-            if flat && b.kind != kind::COMMERCIAL && (3..=7).contains(&lv) && area > 90.0 && rng.f() < 0.4 {
+            if flat && b.kind != kind::COMMERCIAL && b.kind != kind::APARTMENT && (3..=7).contains(&lv) && area > 90.0 && rng.f() < 0.4 {
                 if let Some((len, e, _)) = best_edge {
                     let a = b.pts[e];
                     let cc = b.pts[(e + 1) % n];

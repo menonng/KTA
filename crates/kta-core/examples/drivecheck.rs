@@ -77,6 +77,9 @@ fn main() {
     }
     let clutter: f32 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0.55);
     let mut w = kta_core::World::new(&out, 20261127, 0).unwrap();
+    if let Ok(p) = std::env::var("COMPLEXES") {
+        eprintln!("complexes laid out: {}", kta_core::complex::load_all(&mut w, &p));
+    }
     w.set_kit_density(clutter);
     // furniture touched: (road kind, footprint 0.1 m x 0.1 m, height 0.1 m) -> (steps, an example)
     let mut furn: std::collections::BTreeMap<(u8, u32, u32, u32), (usize, [f32; 2])> = Default::default();
