@@ -20,6 +20,10 @@ pub struct SegGrid {
     /// the rest obstacle quads (4 each, in the order given): `World::contact_at` tells them apart.
     pub walls: u32,
     pub signs: u32,
+    /// Doorways cut in building walls (on the wall line, from the client: a street shop's door,
+    /// a broken shop front) and the height of their head: walking passes there, and rays (the
+    /// camera's, rounds) under the head; vehicles do not.
+    pub gaps: Vec<([P2; 2], f32)>,
 }
 
 impl SegGrid {
@@ -54,7 +58,7 @@ impl SegGrid {
             }
         });
         let walls = segs.len() as u32;
-        SegGrid { min: mn, cell, w, h, cells, segs, heights, walls, signs: 0 }
+        SegGrid { min: mn, cell, w, h, cells, segs, heights, walls, signs: 0, gaps: Vec::new() }
     }
 
     /// The segment a circle at `p` (radius `r`) cuts deepest into: (segment id, depth, unit
@@ -209,7 +213,7 @@ impl SegGrid {
                     let u = (w[0] * d[1] - w[1] * d[0]) / den;
                     if t >= 0.0 && t < best && (0.0..=1.0).contains(&u) {
                         let y = a[1] + (b[1] - a[1]) * t;
-                        if y < self.heights[si as usize] {
+                        if y < self.heights[si as usize] && !(si < self.walls && !self.gaps.is_empty() && self.in_gap_under([a[0] + d[0] * t, a[2] + d[1] * t], y)) {
                             best = t;
                         }
                     }
@@ -217,6 +221,19 @@ impl SegGrid {
             }
         }
         best
+    }
+
+    /// On a doorway (`gaps`): within 8 cm of one.
+    fn in_gap(&self, c: P2) -> bool {
+        self.in_gap_under(c, f32::NEG_INFINITY)
+    }
+
+    /// On a doorway, under its head at height `y`.
+    fn in_gap_under(&self, c: P2, y: f32) -> bool {
+        self.gaps.iter().any(|(g, top)| {
+            let (q, _) = closest_on_segment(c, g[0], g[1]);
+            y < *top && (q[0] - c[0]).powi(2) + (q[1] - c[1]).powi(2) < 0.0064
+        })
     }
 
     /// Push a circle out of nearby wall segments.
@@ -247,6 +264,9 @@ impl SegGrid {
                         let (c, _) = closest_on_segment(*p, s[0], s[1]);
                         let d = [p[0] - c[0], p[1] - c[1]];
                         let l2 = d[0] * d[0] + d[1] * d[1];
+                        if l2 < r * r && si < self.walls && self.in_gap(c) {
+                            continue;
+                        }
                         if l2 < r * r {
                             let l = l2.sqrt();
                             let (nx, nz) = if l > 1e-5 {

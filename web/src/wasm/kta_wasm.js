@@ -650,6 +650,13 @@ export class Game {
         wasm.game_set_player_air(this.__wbg_ptr, lift, air, vx, vz);
     }
     /**
+     * The player's standing height above the pavement (a roof, a car's roof: web/src/play/climb.ts).
+     * @param {number} h
+     */
+    set_player_floor(h) {
+        wasm.game_set_player_floor(this.__wbg_ptr, h);
+    }
+    /**
      * @param {boolean} on
      */
     set_under_enabled(on) {
@@ -674,6 +681,16 @@ export class Game {
             throw e;
         }
         wasm.game_set_under_rooms(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * Doorways in building walls the player walks through (x0, z0, x1, z1, head height each, on
+     * the wall line): the street shops' doors (web/src/play/stores.ts). Replaces the last set.
+     * @param {Float32Array | number[]} g
+     */
+    set_wall_gaps(g) {
+        const ptr0 = passArrayF32ToWasm0(g, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_wall_gaps(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * Walking-surface height under each signal head (found while the core set up).
@@ -839,6 +856,21 @@ export class Game {
     strip_cell(cx, cz, spill) {
         const ret = wasm.game_strip_cell(this.__wbg_ptr, cx, cz, spill);
         var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Footprints near (x, z) that can be stood on (kta_core::climb): per surface [kind, tag,
+     * top, n, x0, z0, ..].
+     * @param {number} x
+     * @param {number} z
+     * @param {number} r
+     * @param {number} max_top
+     * @returns {Float32Array}
+     */
+    surfaces_near(x, z, r, max_top) {
+        const ret = wasm.game_surfaces_near(this.__wbg_ptr, x, z, r, max_top);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }

@@ -2,6 +2,7 @@
 //! simulation. Compiled to WASM for the web client and tested natively.
 
 pub mod cellgrid;
+pub mod climb;
 pub mod data;
 pub mod facade;
 pub mod folk;
@@ -74,6 +75,10 @@ pub struct World {
     pub driving: bool,
     /// What each of `props.obstacles` is (`contact::PARKED` ..), for `contact_at`.
     pub obs_tag: Vec<u8>,
+    /// The player stands this high above the pavement (a roof, a car's roof, a kiosk: set by the
+    /// client, see `climb`); his height follows it at once, the ground's kerbs eased as before.
+    pub floor: f32,
+    floor_was: f32,
 }
 
 /// What a vehicle ran into (`World::contact_at`).
@@ -220,6 +225,8 @@ impl WorldBoot {
             under_enabled: false,
             movers: Vec::new(),
             driving: false,
+            floor: 0.0,
+            floor_was: 0.0,
         }
     }
 }
@@ -466,7 +473,8 @@ impl World {
                 p = [c[i * 4] + d[0] / l * r, c[i * 4 + 1] + d[1] / l * r];
             }
         }
-        self.grid.resolve(&mut p, R);
+        // (walls under the feet of a player up on a roof or over a jump do not push him)
+        self.grid.resolve_above(&mut p, R, if self.player.lift > 0.05 { self.player.lift } else { f32::NEG_INFINITY });
         self.player.state[0] = p[0];
         self.player.state[2] = p[1];
     }
@@ -618,7 +626,7 @@ impl World {
                 }
             } else {
                 self.player.step(&self.grid, 0.0, h, bits, fwd);
-                if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]]).filter(|_| self.under_enabled) {
+                if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]]).filter(|_| self.under_enabled && self.floor < 0.5) {
                     if f > -0.5 {
                         self.underground = true;
                     }
@@ -636,9 +644,11 @@ impl World {
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
         if !self.underground {
-            let gy = self.ground_height([self.player.state[0], self.player.state[2]]);
+            self.player.state[1] += self.floor - self.floor_was;
+            let gy = self.ground_height([self.player.state[0], self.player.state[2]]) + self.floor;
             self.player.state[1] += (gy - self.player.state[1]) * k;
         }
+        self.floor_was = self.floor;
         self.ground.trim(pp, GROUND_KEEP);
         let mut ped_y = std::mem::take(&mut self.ped_y);
         let st = &self.crowd.out;

@@ -31,6 +31,8 @@ export interface Shop {
   w: number; d: number;
   /** Clear height of the hall at the wall. */
   clear: number;
+  /** A street store (render/storefront.ts): nothing set out in front, no returns round the sides. */
+  street?: boolean;
 }
 
 /** Where a shop serves (its counter, a vending machine's slot): the shop (index in the plan), its trade and name. */
@@ -1355,6 +1357,8 @@ export interface ShopSet {
   clerks: ShopClerk[];
 }
 
+const MATS = new WeakMap<THREE.Material, object>();
+
 export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
   const set: ShopSet = { meshes: new Map(), points: [], clerks: [] };
   if (!shops.length) return set;
@@ -1366,6 +1370,9 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
   const soft = ['#e7c9cf', '#f1e6d6', '#c7d9d2', '#d9cfe6', '#f3f0ea', '#e8b8a6', '#b9c9dd', '#2f2f33', '#c79aa6'];
   const cloth = ['#2b2f3a', '#6d7078', '#c8b79a', '#8a2f38', '#d9d4c8', '#3c5a74', '#4a5b40', '#b98a5a', '#e6e2da', '#1e1e20', '#9a6a7c'];
   const bloom = ['#d9435a', '#f0b83a', '#f2e9df', '#e78aa6', '#8a55b0', '#f08a4a', '#f6f3ea'];
+  // The materials (thirty-odd canvas textures) are made once per glass material and kept: the
+  // street stores (render/storefront.ts) build one shop at a time.
+  const makeM = () => {
   const M = {
     wood: m2('wood_planks_grey', 1.6, 0xffffff),
     tile: m2('granite_tile', 1.2, 0xe6e2da),
@@ -1435,6 +1442,10 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
   }
   M.tile.color.setRGB(1.7, 1.66, 1.58);
   M.plasterDark.color.setRGB(0.5, 0.56, 0.5);
+  return M;
+  };
+  const M = (MATS.get(ctx.glass) as ReturnType<typeof makeM> | undefined) ?? makeM();
+  MATS.set(ctx.glass, M);
   const cache = new Map<string, THREE.Material>();
   const once = (key: string, make: () => THREE.Material) => cache.get(key) ?? (cache.set(key, make()), cache.get(key)!);
 
@@ -1607,7 +1618,7 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
           n++;
         }
         // racks outside: wire shelving on castors, goods facing the hall
-        if (!outGoods.length) continue;
+        if (!outGoods.length || s.street) continue;
         const rw = 0.92, cnt = Math.floor((w - 0.15) / (rw + 0.05));
         for (let k = 0; k < cnt; k++, n++) {
           const ru = u0 + 0.1 + rw / 2 + k * (rw + 0.05) + (u1 > du ? w - 0.15 - cnt * (rw + 0.05) : 0);
@@ -1632,13 +1643,13 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
       // door head, and what stands by the door: a banner on a stand, cartons, a crate
       box(M.steel, du, 0.02, H - 0.2, door, 0.1, 0.06);
       const be = hh & 8 ? 1 : -1, bu = be * (hw + 0.55);
-      if (s.trade === 'cvs' || s.trade === 'beauty') {
+      if ((s.trade === 'cvs' || s.trade === 'beauty') && !s.street) {
         box(M.dark, bu, -0.3, 0.02, 0.5, 0.04, 0.3);
         box(M.dark, bu, -0.3, 0.85, 0.02, 1.7, 0.02);
         face(M.banner, '-v', bu, -0.32, 0.6, 0.12, 1.72, [(hh >>> 6) % 2 ? 0.5 : 0, 0, (hh >>> 6) % 2 ? 1 : 0.5, 1]);
         solid(bu, -0.3, 0.6, 0.3, 1.7);
       }
-      if (s.trade === 'cvs') {
+      if (s.trade === 'cvs' && !s.street) {
         const cu = -be * (hw + 0.5);
         box(M.carton, cu, 0.5, 0.2, 0.5, 0.4, 0.4);
         box(M.carton, cu + 0.04, 0.48, 0.58, 0.44, 0.36, 0.36);
