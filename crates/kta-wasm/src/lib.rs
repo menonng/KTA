@@ -503,6 +503,12 @@ impl Game {
         self.w.player.turn_frame(a);
     }
 
+    /// A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
+    /// and the floor there nearest y (NaN: no station space).
+    pub fn under_point(&self, x: f32, z: f32, y: f32, r: f32) -> Vec<f32> {
+        self.w.under_point(x, z, y, r).to_vec()
+    }
+
     /// Circle pushed out of building walls: [x, z].
     pub fn resolve_circle(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
         self.w.resolve_circle(x, z, r).to_vec()

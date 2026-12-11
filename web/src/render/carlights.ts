@@ -73,8 +73,12 @@ export class CarLights {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   }
 
-  /** Lay the pools for the cars near (cx, cz); `y` is the road height. */
-  update(cars: Iterable<CarLike>, cx: number, cz: number, y = 0.18) {
+  /**
+   * Lay the pools for the cars near (cx, cz); `y` is the road height. `share` (높음·최상): how much
+   * of a car's headlamp light is already cast by a real beam (render/headbeams.ts), 0..1; its
+   * painted pool keeps the rest, so cars passing in and out of the real-light set do not pop.
+   */
+  update(cars: Iterable<CarLike>, cx: number, cz: number, y = 0.18, share?: (c: CarLike) => number) {
     const on = this.night.value > 0.04;
     this.mesh.visible = on;
     if (!on) return;
@@ -89,12 +93,15 @@ export class CarLights {
       const half = 2.3 * big;
       this.q.setFromAxisAngle(this.up, c.yaw);
       // Beam: from the front bumper 13 m ahead, 5 m wide at its end.
-      this.p.set(c.x + fx * half, y, c.z + fz * half);
-      this.s.set(5.2, 1, 13);
-      this.m.compose(this.p, this.q, this.s);
-      this.mesh.setMatrixAt(n, this.m);
-      c4.set([2.2, 2.1, 1.95, 0], n * 4);
-      n++;
+      const left = share ? 1 - share(c) : 1;
+      if (left > 0.01) {
+        this.p.set(c.x + fx * half, y, c.z + fz * half);
+        this.s.set(5.2, 1, 13);
+        this.m.compose(this.p, this.q, this.s);
+        this.mesh.setMatrixAt(n, this.m);
+        c4.set([2.2 * left, 2.1 * left, 1.95 * left, 0], n * 4);
+        n++;
+      }
       // Tail glow: a small red pool behind.
       this.p.set(c.x - fx * (half + 1.4), y, c.z - fz * (half + 1.4));
       this.s.set(2.6, 1, 2.8);
