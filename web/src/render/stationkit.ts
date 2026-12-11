@@ -150,7 +150,12 @@ const ADS: Ad[] = [
   },
 ];
 let adTexs: THREE.Texture[] | null = null;
-const adTex = (i: number) => (adTexs ??= ADS.map((d) => tex(384, 640, (g, w, h) => (d(g, w, h), grain(g, w, h, 600, 0.04)))))[i % ADS.length];
+// (drawn once, kept: halls are built and let go as the player moves, render/station.ts)
+const adTex = (i: number) => (adTexs ??= ADS.map((d) => keep(tex(384, 640, (g, w, h) => (d(g, w, h), grain(g, w, h, 600, 0.04))))))[i % ADS.length];
+function keep<T extends THREE.Texture>(t: T) {
+  t.userData.keep = true;
+  return t;
+}
 
 // ------------------------------------------------------------------ maps
 /** Local wording of the adverts (set once by setStationRegion). */
@@ -295,7 +300,7 @@ const pidsTexs = new Map<string, THREE.CanvasTexture>();
 function pidsTex(line: string, dest: string, state: string) {
   const key = `${line}|${dest}|${state}`;
   let t = pidsTexs.get(key);
-  if (!t) pidsTexs.set(key, (t = pidsDraw(line, dest, state)));
+  if (!t) pidsTexs.set(key, (t = keep(pidsDraw(line, dest, state))));
   return t;
 }
 function pidsDraw(line: string, dest: string, state: string) {
@@ -451,12 +456,19 @@ export interface KitCtx {
   concColR?: number;
   /** Points where no column stands (gate lines). */
   skip?: (x: number, z: number) => boolean;
+  /**
+   * Lay out only: the solid boxes and the shared steel / dark builders, no faces (no canvas, no
+   * materials, no meshes of its own). The stations' data run, and a hall's neighbours.
+   */
+  bare?: boolean;
 }
 
-/** Textured planes merged per material. */
+/** Textured planes merged per material (`none`: kept nowhere, for a bare layout). */
 class Planes {
+  constructor(private none = false) {}
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   add(mat: THREE.Material, w: number, h: number, x: number, y: number, z: number, yaw: number, opts: { flat?: boolean; uv?: [number, number, number, number]; tilt?: number } = {}) {
+    if (this.none) return;
     const g = new THREE.PlaneGeometry(w, h).toNonIndexed();
     if (opts.uv) {
       const [u0, v0, u1, v1] = opts.uv;
@@ -469,6 +481,7 @@ class Planes {
     this.addGeo(mat, g);
   }
   addGeo(mat: THREE.Material, g: THREE.BufferGeometry) {
+    if (this.none) return;
     const list = this.parts.get(mat) ?? [];
     list.push(g);
     this.parts.set(mat, list);
@@ -513,8 +526,11 @@ const lit = (map: THREE.Texture, glow: number, extra: THREE.MeshStandardMaterial
  * (the arrival boards change as trains come and go).
  */
 export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: number, arriving?: boolean[]): void } {
-  initKitFaces();
-  const P = new Planes();
+  const bare = !!k.bare;
+  if (!bare) initKitFaces();
+  const P = new Planes(bare);
+  // (a bare layout makes no faces: one placeholder stands for every texture and material)
+  const face = <T,>(make: () => T, none: T): T => (bare ? none : make());
   const { plat, conc, toWorld, steel, dark } = k;
   const { def, ln, L } = k.info;
   const arex = k.info.pair;
@@ -522,7 +538,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
   BADGE = arex ? 'A' : L.badge;
   const coming = '열차 진입 중 · 한 걸음 물러서 주세요';
   // Arrival indicators: two messages per side, swapped as trains come and go.
-  const pids = arex ? [
+  const pids = bare ? [[NOTEX, NOTEX], [NOTEX, NOTEX]] : arex ? [
     [pidsTex('공항철도', '인천공항2터미널행', '전역 출발'), pidsTex('공항철도', '인천공항2터미널행', '열차 진입 중 · 한 걸음 물러서 주세요')],
     [pidsTex('경의중앙', '용산행', '3분 후 도착'), pidsTex('경의중앙', '용산행', '열차 진입 중 · 한 걸음 물러서 주세요')],
   ] : ln.n === 2 ? [
@@ -537,7 +553,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
   const run = k.info.run ?? [1, -1];
   if (!arex && toNext[0] === toNext[1]) toNext[1] = !toNext[0];
   if (!arex && !toNext[0]) pids.reverse();
-  const pidsMats = pids.map((p) => lit(p[0], 1.0, { roughness: 0.3 }));
+  const pidsMats = pids.map((p) => face(() => lit(p[0], 1.0, { roughness: 0.3 }), NOMAT));
   const yP = k.yPlatform, yC = k.yConcourse;
   const nearWell = (s: Rect, lz: number, pad: number) =>
     k.wells.some((w) => {
@@ -545,9 +561,9 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
       const wl = dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw);
       return Math.abs(lz - wl) < w.hz + pad;
     });
-  const ads = ADS.map((_, i) => lit(adTex(i), 0.9));
-  const route = lit(arex ? stripMapTex(def.name) : ln.n === 2 ? routeMapTex(def.name) : lineStripTex(L, def.name), 0.75);
-  const area = lit(areaMapTex(def, LC), 0.75);
+  const ads = face(() => ADS.map((_, i) => lit(adTex(i), 0.9)), [NOMAT]);
+  const route = face(() => lit(arex ? stripMapTex(def.name) : ln.n === 2 ? routeMapTex(def.name) : lineStripTex(L, def.name), 0.75), NOMAT);
+  const area = face(() => lit(areaMapTex(def, LC), 0.75), NOMAT);
   const frame = steel;
   let adN = 0;
   // A lightbox: steel frame box and the glowing print just in front of it, facing `yaw`.
@@ -605,15 +621,15 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     const s = plat;
     const len = 2 * s.hz;
     const ncar = Math.floor(len / 20);
-    const atlas = lit(doorNumberAtlas(), 0.6);
-    const mark = new THREE.MeshStandardMaterial({ map: boardMarkTex(), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
+    const atlas = face(() => lit(doorNumberAtlas(), 0.6), NOMAT);
+    const mark = face(() => new THREE.MeshStandardMaterial({ map: boardMarkTex(), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }), NOMAT);
     // Which way each track runs comes from the line's running side (toNext: track 0 runs towards
     // the next station); the pair hall has AREX on one side, Gyeongui-Jungang on the other.
     const D = directions(def, ln);
     const dirs = (arex
       ? [['디지털미디어시티 · 인천공항', "공항철도  AREX  ·  Incheon Int'l Airport"], ['서강대 · 용산', '경의중앙선  Gyeongui-Jungang  ·  Sogang Univ. · Yongsan']]
       : toNext[0] ? [D[1], D[0]] : [D[0], D[1]]
-    ).map(([a, b]) => lit(directionTex(a, b), 0.7));
+    ).map(([a, b]) => face(() => lit(directionTex(a, b), 0.7), NOMAT));
     for (const side of [-1, 1]) {
       const ex = side * edgeOf(s), IN = inOf(s);
       const face = s.yaw + (side * IN > 0 ? -Math.PI / 2 : Math.PI / 2); // towards the platform
@@ -709,9 +725,11 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
   }
 
   // ---- stairs: LED strip under each handrail (the flights are lit at night), and CCTV domes
-  const stripT = stripTex();
-  const strip = new THREE.MeshStandardMaterial({ map: stripT, emissiveMap: stripT, emissive: new THREE.Color(1.6, 1.5, 1.35), roughness: 0.4 });
-  for (const s of k.stairs) {
+  const strip = face(() => {
+    const stripT = stripTex();
+    return new THREE.MeshStandardMaterial({ map: stripT, emissiveMap: stripT, emissive: new THREE.Color(1.6, 1.5, 1.35), roughness: 0.4 });
+  }, NOMAT);
+  for (const s of bare ? [] : k.stairs) {
     for (const sx of [-1, 1]) {
       const a = toWorld(s, sx * (s.hx - 0.1), -s.hz), b = toWorld(s, sx * (s.hx - 0.1), s.hz);
       const ya = s.y0 + 0.82, yb = s.y1 + 0.82;
@@ -732,6 +750,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     }
   }
 
+  if (bare) return { meshes: [], update: () => {} };
   const meshes = P.meshes();
   // Arrival boards: cycle each side's message.
   let t = 0;
@@ -753,6 +772,11 @@ let binT: THREE.Texture | null = null;
 let hoseT: THREE.Texture | null = null;
 const bin = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.5 });
 const hose = new THREE.MeshStandardMaterial({ roughness: 0.5 });
+// (shared by every hall: a hall let go keeps them, render/station.ts disposeTree)
+bin.userData.keep = hose.userData.keep = true;
+/** Placeholders of a bare layout (never drawn). */
+const NOTEX = new THREE.Texture();
+const NOMAT = new THREE.MeshStandardMaterial();
 /** Faces drawn lazily (canvas work only when a station is built). */
 export function initKitFaces() {
   bin.map = binT ??= binTex();

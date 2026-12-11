@@ -1359,9 +1359,34 @@ export interface ShopSet {
 
 const MATS = new WeakMap<THREE.Material, object>();
 
-export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
+/** How much of a shop list to build (the stations build their halls one at a time, render/station.ts). */
+export interface ShopOpts {
+  /** Only the shops of this hall, for their meshes (their points, clerks and solid boxes come again but are not wanted). */
+  only?: number;
+  /** Lay out without drawing: the solid boxes, points and clerks, no materials, textures or meshes. */
+  bare?: boolean;
+  /**
+   * The random state at the start of each shop: written by a full (or bare) run, read by an `only`
+   * run, so a hall built on its own gets the numbers it would have in the whole list.
+   */
+  rngAt?: number[];
+}
+
+/** Placeholder material of a bare layout (never drawn). */
+const NOMAT = new THREE.MeshBasicMaterial();
+
+export function buildShops(shops: Shop[], ctx: ShopCtx, opts: ShopOpts = {}): ShopSet {
+  const g = buildShopsSteps(shops, ctx, opts, () => false);
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+}
+
+/** `buildShops` a shop at a time: it yields between shops once `late()` says the slice is over. */
+export function* buildShopsSteps(shops: Shop[], ctx: ShopCtx, opts: ShopOpts, late: () => boolean): Generator<void, ShopSet, void> {
   const set: ShopSet = { meshes: new Map(), points: [], clerks: [] };
   if (!shops.length) return set;
+  const bare = !!opts.bare;
   const m2 = (id: Parameters<typeof bmMaterial>[0], size: number, tint: number, o: THREE.MeshStandardMaterialParameters = {}) => bmMaterial(id, 1 / size, 1 / size, tint, { side: THREE.DoubleSide, ...o });
   // every fitting gets the texture of what it is made of (objtex.ts)
   const flatMat = (color: number, rough = 0.6, o: THREE.MeshStandardMaterialParameters = {}, layer: number = TEX.PLASTIC, scale = 1.5) =>
@@ -1442,23 +1467,36 @@ export function buildShops(shops: Shop[], ctx: ShopCtx): ShopSet {
   }
   M.tile.color.setRGB(1.7, 1.66, 1.58);
   M.plasterDark.color.setRGB(0.5, 0.56, 0.5);
+  // (kept for good: a station hall let go disposes only what it made itself)
+  for (const m of Object.values(M)) m.userData.keep = true;
   return M;
   };
-  const M = (MATS.get(ctx.glass) as ReturnType<typeof makeM> | undefined) ?? makeM();
-  MATS.set(ctx.glass, M);
+  type Mats = ReturnType<typeof makeM>;
+  const M: Mats = bare ? (new Proxy({}, { get: () => NOMAT }) as Mats) : ((MATS.get(ctx.glass) as Mats | undefined) ?? makeM());
+  if (!bare) MATS.set(ctx.glass, M);
   const cache = new Map<string, THREE.Material>();
-  const once = (key: string, make: () => THREE.Material) => cache.get(key) ?? (cache.set(key, make()), cache.get(key)!);
+  const once = (key: string, make: () => THREE.Material) => (bare ? NOMAT : cache.get(key) ?? (cache.set(key, make()), cache.get(key)!));
 
   // Builders per hall and material.
   const bags = new Map<number, Map<THREE.Material, Builder>>();
-  const R = rng(7331);
+  const NOB = new Builder(true);
+  // (the random state can be saved and set again: opts.rngAt)
+  let rs = 7331;
+  const R = () => ((rs = (rs * 1664525 + 1013904223) >>> 0) / 4294967296);
 
   let si = -1;
   for (const s of shops) {
     si++;
+    if (opts.only !== undefined && s.hall !== opts.only) continue;
+    if (late()) yield;
+    if (opts.rngAt) {
+      if (opts.only !== undefined) rs = opts.rngAt[si];
+      else opts.rngAt[si] = rs;
+    }
     let bag = bags.get(s.hall);
     if (!bag) bags.set(s.hall, (bag = new Map()));
     const B = (m: THREE.Material) => {
+      if (bare) return NOB;
       let b = bag!.get(m);
       if (!b) bag!.set(m, (b = new Builder()));
       return b;
