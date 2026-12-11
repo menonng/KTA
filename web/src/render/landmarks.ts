@@ -315,7 +315,7 @@ export class Landmarks {
       this.sites.push({ x: AQ.x, z: AQ.z, g, id: AQ.id, state: 0, retry: 0, proc: true, show: LOAD });
       this.list.push({ id: AQ.id, name: AQ.name, x: AQ.x, z: AQ.z, yaw: AQ.yaw });
       obstacles.push(...aqColliders(this.game.entrances()));
-      this.trees.push(...aqTrees());
+      this.trees.push(...aqTrees(this.game.entrances()));
     }
     // 청계천's channel and 덕수궁's wall (data/<region>.downtown.json)
     const extras = await downtown;

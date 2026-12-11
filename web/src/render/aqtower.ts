@@ -6,10 +6,17 @@
 // After the reference photographs (Panoramax 2019 from the south-east, Wikimedia Commons
 // 2019-2024 of the exits; looked at only) and OpenStreetMap's outline (ODbL):
 //  - a five-floor mall (5.3 m floors) over the whole 110 x 33 m plot, its north-west end open
-//    under two floors' height on round cream columns (the public walkway, floor in a rail motif),
-//    exit 4 going down under it;
-//  - the 94 x 21 m slab set back 8 m from the north-east side: a plant floor behind louvres, the
-//    hotel lobby floor, nine upper floors in blue-grey reflective curtain wall (1.5 m modules);
+//    under a low dark entrance on round cream columns at the ends (the public walkway, floor in a
+//    rail motif), exit 4 going down under it;
+//  - the north-west front after the user's street photo (2026-08, looked at only): grey-white
+//    stone, a deep picture frame holding a big yellow LED board over a strip of glazing, the AQ
+//    PLAZA letter box above it, a thick canopy slab across the front at the third floor and the
+//    tenants' names in two rows under it;
+//  - the 94 x 21 m slab set back 8 m from the north-east side, its front nearly flush with the
+//    mall's: a plant floor behind louvres, the hotel lobby floor, nine upper floors in light
+//    blue-grey banded curtain wall (1.5 m modules, a dark spandrel band each floor); on the front's
+//    north-east side a white stone mass with a column of sawtooth bay windows up its side; the
+//    rooftop name 애겸 and the round mark at the front's top edge;
 //  - at its south-east end the lower pale blue-grey panel mass with the black glass slit;
 //  - the 17th floor's glass volume set back for the roof terrace (deck, planting, glass rails),
 //    the plant screen and the obstruction lamps above;
@@ -20,7 +27,7 @@
 // door, the car park ramp, the lobby, the night lighting, the roof plant.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AQ, BOLLARDS, BOLLARD_R, COLUMNS, COLUMN_R, H, P, PLANTERS, POST_X, POST_Z, SCULPTURES, TACTILE, aqLocal, ownCanopy } from './aqsite';
+import { AQ, BOLLARDS, BOLLARD_R, COLUMNS, COLUMN_R, GROVE, H, LAWN_Y, P, PARK, PARK_BOLLARDS, PLANTERS, POST_X, POST_Z, SCULPTURES, TACTILE, aqLocal, ownCanopy, parkExitZones, parkRail } from './aqsite';
 import * as T from './aqtex';
 import { ENT } from './entrance';
 import { glass as glazing } from './weathering';
@@ -143,6 +150,8 @@ function outward(pts: V2[]): V2[] {
 
 const idle = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** The stone masses at the slab's front stand out to these v (north-east, south-west). */
+const FRONT_V0 = -10.4, FRONT_V1 = 16.2;
 /** The slab's glass mass: an L round the panel mass at the south-east end. */
 const GLASS_MASS: V2[] = [[P.s0, P.sv1], [P.panelU, P.sv1], [P.panelU, P.panelV], [P.s1, P.panelV], [P.s1, P.sv0], [P.s0, P.sv0]];
 const PANEL_MASS: V2[] = [[P.panelU, P.sv1], [P.s1, P.sv1], [P.s1, P.panelV], [P.panelU, P.panelV]];
@@ -190,7 +199,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
    * the reflection breaks pane by pane.
    */
   const curtainMat = (tint: number, y0: number, floor: number, w: [number, number, number, number], gain: number) => {
-    const m = keep(new THREE.MeshStandardMaterial({ map: curtainT, color: tint, roughness: hi ? 0.1 : 0.34, metalness: hi ? 0.72 : 0.18, envMapIntensity: hi ? 1.35 : 1.0 }));
+    const m = keep(new THREE.MeshStandardMaterial({ map: curtainT, color: tint, roughness: hi ? 0.16 : 0.34, metalness: hi ? 0.45 : 0.18, envMapIntensity: hi ? 1.1 : 1.0 }));
     const u = { uAqNight: night, uAqW: { value: new THREE.Vector4(...w) }, uAqFloor: { value: new THREE.Vector2(y0, floor) }, uAqGain: { value: gain } };
     if (hi) m.defines = { AQ_JITTER: '' };
     m.onBeforeCompile = (sh) => {
@@ -222,7 +231,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
           {
             // AQ_PANE: the vision panes of render/aqtex.ts' curtain (4 modules, 2 floors a repeat)
             float fu = fract(vMapUv.x * 4.0), fv = fract(vMapUv.y * 2.0);
-            float pane = step(0.04, fu) * step(fu, 0.96) * step(0.15, fv) * step(fv, 0.975);
+            float pane = step(0.04, fu) * step(fu, 0.96) * step(${(T.CURTAIN_SPANDREL + 0.02).toFixed(3)}, fv) * step(fv, 0.975);
             vec3 cell = floor(vec3(vAqP.x / 3.0, (vAqP.y - uAqFloor.x) / uAqFloor.y, vAqP.z / 3.0));
             float h = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
             float h2 = fract(h * 57.31);
@@ -244,6 +253,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     // the roof lounge: lighter glass, lit while the shops are open
     top: curtainMat(0xe8f0f2, H.f16, 7, [0, 0, 0.85, 0.08], 1.5),
     panel: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.panel), roughness: 0.5, metalness: 0.25, envMapIntensity: 0.8 })),
+    stone: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.stone), roughness: 0.62, metalness: 0.02 })),
     slit: keep(new THREE.MeshStandardMaterial({ map: tex.make(64, 256, T.slit), roughness: 0.06, metalness: 0.8, envMapIntensity: 1.3 })),
     podium: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.podium(false)), emissiveMap: tex.make(256, 256, T.podium(true)), emissive: 0xffd9a8, emissiveIntensity: 0, roughness: 0.3, metalness: 0.35, envMapIntensity: 0.9 })),
     shop: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.shop(false)), emissiveMap: tex.make(256, 256, T.shop(true)), emissive: 0xffe2b8, emissiveIntensity: 0.15, roughness: 0.12, metalness: 0.3, envMapIntensity: 1.0 })),
@@ -259,6 +269,9 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     tactileDot: keep(new THREE.MeshStandardMaterial({ map: tex.make(64, 64, T.tactile(true)), roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })),
     bollard: keep(new THREE.MeshStandardMaterial({ map: tex.make(64, 64, T.bollardBand), roughness: 0.35, metalness: 0.6 })),
     shrub: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.shrub), roughness: 0.95 })),
+    louver: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.louver), roughness: 0.2, metalness: 0.4, envMapIntensity: 1.0 })),
+    brick: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.brick), roughness: 0.85 })),
+    lawn: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.lawn), roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
     steel: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.steel), roughness: 0.4, metalness: 0.6 })),
     ramp: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.ramp), roughness: 0.85 })),
     tunnel: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.tunnel), emissiveMap: null, roughness: 0.9 })),
@@ -290,6 +303,19 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     info: sign(256, 64, T.wordStrip('INFORMATION', '안내', true, false), T.wordStrip('INFORMATION', '안내', true, true)),
     address: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 102, T.address, { repeat: false, full: true }), roughness: 0.4 })),
     parking: sign(128, 180, T.parking, T.parking),
+    plaza: sign(384, 192, T.aqPlaza(false), T.aqPlaza(true)),
+    tenants: sign(1024, 116, T.tenants(false), T.tenants(true)),
+    roofName: sign(256, 64, T.roofName(false), T.roofName(true)),
+    roofMark: sign(128, 128, T.roofMark(false), T.roofMark(true)),
+    billboard: sign(192, 648, T.billboard(false), T.billboard(true)),
+    drugstore: sign(512, 48, T.fascia('올리브올드', [36, 65, 74], false), T.fascia('올리브올드', [36, 65, 74], true)),
+    cinema: sign(384, 96, T.fascia('CZV', [42, 52, 66], false), T.fascia('CZV', [42, 52, 66], true)),
+    cafe: sign(512, 48, T.fascia('스타덕스', [59, 42, 34], false), T.fascia('스타덕스', [59, 42, 34], true)),
+    // the LED board: lit by day too (its own tick); one picture for its colour and its light
+    led: (() => {
+      const t = tex.make(384, 228, T.led, { repeat: false, full: true });
+      return keep(new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.45, metalness: 0.2 }));
+    })(),
   };
   await idle();
 
@@ -317,17 +343,54 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   await idle();
   // Mall floors 2-5 (and the band over the walkway from its ceiling up), the cornice, the roof.
   {
-    // the south-east end is panel-clad like the mass above it
-    G.podium.ring(outline, H.piloti, H.podium, 6, 5.3, 0, (i) => outwardIndex(outline, i) === 'se');
+    // the south-east end is panel-clad like the mass above it; the north-west end (the front,
+    // the cut corner) is stone, drawn below
+    const front = (i: number) => frontEdge(outline, i);
+    G.podium.ring(outline, H.piloti, H.podium, 6, 5.3, 0, (i) => outwardIndex(outline, i) === 'se' || front(i));
     G.panel.wall(u1, v1, u1, v0, H.piloti, H.podium, 6, 6);
     G.podium.ring(mall, 5.3, H.piloti, 6, 5.3, 0, (i) => outwardIndex(mall, i) === 'se');
     G.panel.wall(u1, v1, u1, v0, 5.3, H.piloti, 6, 6);
-    G.panel.ring(outline, H.podium, H.podiumTop, 6, 6);
+    G.panel.ring(outline, H.podium, H.podiumTop, 6, 6, H.podium, front);
+    G.stone.ring(outline, H.piloti, H.podiumTop, 6, 6, 0, (i) => !front(i) || outwardIndex(outline, i) === 'nw');
     G.roof.cap(outline, H.podiumTop, 4);
-    // the walkway's ceiling, two floors up
+    // the walkway's ceiling, low and dark behind the tenants' band
     G.soffit.cap([[u0, P.notchV], [-42, P.notchV], [P.notchU, v0], [P.front, v0], [P.front, v1], [u0, v1]], H.piloti, 3, true);
-    // the first floor's underside over the lobby front and between the ground floor and the
-    // second floor's face at the front (u = front, 5.3 m up, already walled above)
+  }
+  await idle();
+  // The north-west front (u = u0, facing north-west; v from the cut corner to the south-west side):
+  // the tenants' band under the canopy slab, the stone wall above it with the deep frame, the LED
+  // board and the glazing in the frame. Proportions read off the street photo (estimated: depths).
+  {
+    const nv = P.notchV, y0 = H.piloti, yc0 = H.canopy0, yc1 = H.canopy1, yt = H.podiumTop;
+    const F = { v0: -2.2, v1: 12.6, y0: 12.6, y1: 26.0, d: 1.8, rim: 0.9, out: 0.55 };
+    // tenants' band (its canvas carries the stone and the names)
+    G.s_tenants.quad([u0, y0, nv], [u0, y0, v1], [u0, yc0, v1], [u0, yc0, nv], [0, 0], [1, 0], [1, 1], [0, 1]);
+    // the canopy slab across the whole front, a little past both corners
+    G.stone.box(u0 - 3.0, u0 + 0.05, yc0, yc1, nv - 0.6, v1 + 0.8, 3, true);
+    G.steel.box(u0 - 3.04, u0 - 2.98, yc0 + 0.1, yc0 + 0.22, nv - 0.6, v1 + 0.8, 1);
+    // the stone wall round the frame's opening
+    G.stone.wall(u0, nv, u0, F.v0, yc1, yt, 6, 6, 0, 0);
+    G.stone.wall(u0, F.v1, u0, v1, yc1, yt, 6, 6, F.v1 - nv, 0);
+    G.stone.wall(u0, F.v0, u0, F.v1, yc1, F.y0, 6, 6, F.v0 - nv, 0);
+    G.stone.wall(u0, F.v0, u0, F.v1, F.y1, yt, 6, 6, F.v0 - nv, 0);
+    // the frame's raised rim (jambs, head, sill) standing out from the wall
+    const r = F.rim, o = F.out;
+    G.stone.box(u0 - o, u0, F.y0 - r, F.y1 + r, F.v0 - r, F.v0, 2);
+    G.stone.box(u0 - o, u0, F.y0 - r, F.y1 + r, F.v1, F.v1 + r, 2);
+    G.stone.box(u0 - o, u0, F.y1, F.y1 + r, F.v0, F.v1, 2, true);
+    G.stone.box(u0 - o, u0, F.y0 - r, F.y0, F.v0, F.v1, 2);
+    // the recess: sides, head soffit, sill, the back wall; glazing strip low on the back
+    const ub = u0 + F.d;
+    G.stone.wall(u0, F.v0, ub, F.v0, F.y0, F.y1, 2, 6);
+    G.stone.wall(ub, F.v1, u0, F.v1, F.y0, F.y1, 2, 6);
+    G.stone.cap([[u0, F.v0], [ub, F.v0], [ub, F.v1], [u0, F.v1]], F.y1, 2, true);
+    G.stone.cap([[u0, F.v0], [ub, F.v0], [ub, F.v1], [u0, F.v1]], F.y0, 2);
+    G.curtain7.wall(ub, F.v0, ub, F.v1, F.y0, F.y0 + 5.0, 6, 7, 0, F.y0 - 0.9);
+    G.grille.wall(ub, F.v0, ub, F.v1, F.y0 + 5.0, F.y1, 2, 2);
+    // the LED board on its dark steel case, hung in the recess over the glazing
+    const L = { u: u0 + 0.85, v0: -1.3, v1: 11.7, y0: 17.9, y1: 25.5 };
+    G.steel.box(L.u, L.u + 0.5, L.y0 - 0.22, L.y1 + 0.22, L.v0 - 0.22, L.v1 + 0.22, 1, true);
+    G.s_led.quad([L.u - 0.01, L.y0, L.v0], [L.u - 0.01, L.y0, L.v1], [L.u - 0.01, L.y1, L.v1], [L.u - 0.01, L.y1, L.v0], [0, 0], [1, 0], [1, 1], [0, 1]);
   }
   await idle();
   // The slab: plant floor louvres, the lobby floor, nine floors of curtain wall; the panel mass
@@ -391,17 +454,63 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     rail([P.panelU, P.sv1], [P.s1, P.sv1], H.panelTop);
     rail([P.s1, P.sv1], [P.s1, P.panelV], H.panelTop);
     const lowEdge = outward(outline);
-    for (let i = 0; i < lowEdge.length; i++) rail(lowEdge[i], lowEdge[(i + 1) % lowEdge.length], H.podiumTop);
+    // (none along the stone front: its parapet is the stone itself)
+    for (let i = 0; i < lowEdge.length; i++) if (!frontEdge(outline, i)) rail(lowEdge[i], lowEdge[(i + 1) % lowEdge.length], H.podiumTop);
     // the low roof's garden along the north-east side: planter strip with a deck path inside it
     G.granite.ring([[-32, -9.4], [44, -9.4], [44, -15.2], [-32, -15.2]], H.podiumTop, H.podiumTop + 0.55, 1, 1);
     G.shrub.cap([[-32, -15.2], [44, -15.2], [44, -9.4], [-32, -9.4]], H.podiumTop + 0.5, 2);
     G.deck.cap([[-32, -9.3], [44, -9.3], [44, P.sv0 + 0.1], [-32, P.sv0 + 0.1]], H.podiumTop + 0.05, 2);
-    // AQ& band signs high on both ends of the mall, on steel frames
+    // AQ& band sign high on the mall's south-east end, on a steel frame (the north-west front
+    // has its LED board and letter box instead)
     const by0 = 22.8, by1 = 25.4, bv0 = -7.5, bv1 = 12.5;
-    G.steel.box(u0 - 0.12, u0, by0 - 0.2, by1 + 0.2, bv0 - 0.2, bv1 + 0.2, 1);
-    G.s_band.quad([u0 - 0.13, by0, bv0], [u0 - 0.13, by0, bv1], [u0 - 0.13, by1, bv1], [u0 - 0.13, by1, bv0], [0, 0], [1, 0], [1, 1], [0, 1]);
     G.steel.box(u1, u1 + 0.12, by0 - 0.2, by1 + 0.2, bv0 - 0.2, bv1 + 0.2, 1);
     G.s_band.quad([u1 + 0.13, by0, bv1], [u1 + 0.13, by0, bv0], [u1 + 0.13, by1, bv0], [u1 + 0.13, by1, bv1], [0, 0], [1, 0], [1, 1], [0, 1]);
+    // The front of the slab: stone at the plant floor (the AQ PLAZA letter box standing on it),
+    // a stone strip down the south-west edge and a stone band at the top; the white stone mass
+    // on the north-east side, its side stepped out in sawtooth bays floor by floor; the rooftop
+    // name and the round mark.
+    {
+      // (the front reads nearly as wide as the mall's in the photo: the stone masses stand out
+      // past the slab's 21 m on both sides)
+      const s0 = P.s0, top = H.f16 + 1.2, wv = -1.0, sw = 12.4;
+      G.stone.box(s0 - 0.2, s0 + 0.7, H.podiumTop, H.f6, wv, FRONT_V1, 6);
+      const pier: V2[] = [[s0 - 0.2, FRONT_V1], [s0 + 6, FRONT_V1], [s0 + 6, sw], [s0 - 0.2, sw]];
+      G.stone.ring(pier, H.f6, top, 6, 6, H.f6);
+      G.stone.cap(pier, top, 6);
+      G.stone.box(s0 - 0.2, s0 + 0.6, H.f16 - 0.6, top, wv, sw, 6);
+      const mass: V2[] = [[s0 - 0.2, wv], [s0 + 14, wv], [s0 + 14, FRONT_V0], [s0 - 0.2, FRONT_V0]];
+      G.stone.ring(mass, H.podiumTop, top, 6, 6, H.podiumTop);
+      G.stone.cap(mass, top, 6);
+      // the letter box: stone, its face the sign
+      G.stone.box(s0 - 1.0, s0 - 0.2, H.podiumTop, 31.6, 1.4, 9.0, 2);
+      G.s_plaza.quad([s0 - 1.02, 27.9, 1.6], [s0 - 1.02, 27.9, 8.8], [s0 - 1.02, 31.4, 8.8], [s0 - 1.02, 31.4, 1.6], [0, 0], [1, 0], [1, 1], [0, 1]);
+      // sawtooth bays on the mass' north-east side: a dark window facing the front, the slanted
+      // stone face back to the wall, two per floor
+      // (white boxes stepping out, their glass on the slanted face away from the front)
+      const w = FRONT_V0, out = 1.3;
+      for (let y = H.f6 + 0.5; y + 3.0 < top; y += 3.5) {
+        for (const ua of [s0 + 1.6, s0 + 7.6]) {
+          const ub = ua + 3.4, ya = y, yb = y + 2.6;
+          G.stone.wall(ua, w - out, ua, w, ya, yb, 2, 6, 0, ya);
+          G.curtain7.wall(ub, w, ua, w - out, ya, yb, 6, 7, 0, ya - 0.9);
+          G.stone.cap([[ua, w], [ua, w - out], [ub, w]], yb, 2);
+          G.stone.cap([[ua, w], [ua, w - out], [ub, w]], ya, 2, true);
+        }
+      }
+      // rooftop name on a steel frame, and the round mark to its left (seen from the front)
+      const ur = s0 + 0.3, yr = top;
+      for (const v of [2.6, 5.6, 8.6]) G.steel.beam([ur + 0.2, yr, v], [ur + 0.2, yr + 2.2, v], 0.12, 0.12, 1);
+      G.steel.box(ur + 0.1, ur + 0.3, yr + 0.15, yr + 2.25, 2.3, 8.9, 1);
+      G.s_roofName.quad([ur, yr + 0.3, 2.4], [ur, yr + 0.3, 8.8], [ur, yr + 2.1, 8.8], [ur, yr + 2.1, 2.4], [0, 0], [1, 0], [1, 1], [0, 1]);
+      const mc: V3 = [ur - 0.05, yr + 1.5, 0.6], mr = 1.35, n = 24;
+      for (let k = 0; k < n; k++) {
+        const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
+        const P0: V3 = [mc[0], mc[1] + Math.sin(a0) * mr, mc[2] + Math.cos(a0) * mr], P1: V3 = [mc[0], mc[1] + Math.sin(a1) * mr, mc[2] + Math.cos(a1) * mr];
+        G.s_roofMark.tri(mc, P0, P1, [0.5, 0.5], [0.5 + Math.cos(a0) / 2, 0.5 + Math.sin(a0) / 2], [0.5 + Math.cos(a1) / 2, 0.5 + Math.sin(a1) / 2]);
+        G.steel.quad(P0, [mc[0] + 0.25, P0[1], P0[2]], [mc[0] + 0.25, P1[1], P1[2]], P1, [0, 0], [1, 0], [1, 1], [0, 1]);
+      }
+      G.steel.beam([ur + 0.2, yr, 0.6], [ur + 0.2, yr + 0.3, 0.6], 0.16, 0.16, 1);
+    }
     // the roof terrace's board on the 17th floor's north-west face
     G.s_terrace.quad([P.t0 - 0.08, 72.0, -1], [P.t0 - 0.08, 72.0, 8], [P.t0 - 0.08, 73.1, 8], [P.t0 - 0.08, 73.1, -1], [0, 0], [1, 0], [1, 1], [0, 1]);
   }
@@ -415,7 +524,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     }
     // the address number on the column by exit 4
     {
-      const [u, v] = COLUMNS[2];
+      const [u, v] = COLUMNS[1];
       const a = Math.atan2(-1, -0.3), cx = u + Math.cos(a) * (COLUMN_R + 0.02), cz = v + Math.sin(a) * (COLUMN_R + 0.02);
       const tx = -Math.sin(a) * 0.25, tz = Math.cos(a) * 0.25;
       G.s_address.quad([cx + tx, 2.0, cz + tz], [cx - tx, 2.0, cz - tz], [cx - tx, 2.4, cz - tz], [cx + tx, 2.4, cz + tz], [0, 0], [1, 0], [1, 1], [0, 1]);
@@ -564,13 +673,62 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       for (const p of line) stop(p);
     }
     // stone bollards with a steel band
-    for (const [u, v] of BOLLARDS) {
+    for (const [u, v] of [...BOLLARDS, ...PARK_BOLLARDS]) {
       G.granite.cylinder(u, v, BOLLARD_R, 0, 0.62, 1, 10);
       G.bollard.cylinder(u, v, BOLLARD_R + 0.005, 0.62, 0.78, 0.16, 10);
       G.granite.cylinder(u, v, BOLLARD_R, 0.78, 0.85, 1, 10);
       const oct: V2[] = Array.from({ length: 10 }, (_, k) => [u + Math.cos((k / 10) * Math.PI * 2) * BOLLARD_R, v - Math.sin((k / 10) * Math.PI * 2) * BOLLARD_R] as V2);
       G.granite.cap(oct, 0.85, 0.5);
     }
+  }
+  await idle();
+
+  // ---------------------------------------------------------------- 경의선숲길공원 across 양화로
+  // The paved walk over the park's first 60 m, the lawn raised in a granite kerb under the pines
+  // (render/aqsite.ts plants them), a low steel rail round it; exit 3's stair is left open.
+  {
+    const zones = parkExitZones(entrances);
+    const cut = (poly: V2[]) => zones.reduce<V2[][]>((acc, z) => acc.flatMap((p) => minusQuad(p, z)), [poly]).filter((p) => p.length >= 3 && Math.abs(area(p)) > 0.05);
+    for (const p of cut(PARK)) G.paving.cap(p, 0.05, 4.8);
+    for (const p of cut(GROVE)) {
+      G.granite.ring(p, 0.03, LAWN_Y, 1, 1);
+      G.lawn.cap(p, LAWN_Y, 4);
+    }
+    for (const [a, b] of parkRail(entrances)) {
+      G.steel.beam([a[0], 0.62, a[1]], [b[0], 0.62, b[1]], 0.05, 0.05, 1);
+      G.steel.beam([a[0], 0.32, a[1]], [b[0], 0.32, b[1]], 0.035, 0.035, 1);
+      for (const q of [a, b]) G.steel.box(q[0] - 0.04, q[0] + 0.04, LAWN_Y - 0.05, 0.66, q[1] - 0.04, q[1] + 0.04, 1);
+    }
+  }
+  await idle();
+
+  // ---------------------------------------------------------------- the neighbours' details
+  // What the facade table (data/seoul.facades.json) cannot say, after the street photos: the
+  // officetel across 양화로 by exit 3 (map building 247) with its green louvre strip, the tall
+  // billboard on its brick core round the corner toward the park, the drugstore's fascia; the
+  // cinema's name high on the tower south-west of the trail (map building 69018), the corner
+  // cafe's fascia north-east of the tower. Faces from the map's outlines, in this local frame.
+  {
+    /** A quad on the wall line p -> q (its outward side to the left: Geo.wall's facing). */
+    const onFace = (g: Geo, p: V2, q: V2, s0: number, s1: number, y0: number, y1: number, off: number, su = 0, sv = 0) => {
+      const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz), tx = dx / l, tz = dz / l, nx = -tz * off, nz = tx * off;
+      const A: V3 = [p[0] + tx * s0 + nx, y0, p[1] + tz * s0 + nz], B: V3 = [p[0] + tx * s1 + nx, y0, p[1] + tz * s1 + nz];
+      const uw = su ? (s1 - s0) / su : 1, vh = sv ? (y1 - y0) / sv : 1;
+      g.quad(A, B, [B[0], y1, B[2]], [A[0], y1, A[2]], [0, 0], [uw, 0], [uw, vh], [0, vh]);
+    };
+    const se: [V2, V2] = [[-113.9, 50.3], [-110.5, 11.6]];
+    const ne: [V2, V2] = [[-110.5, 11.6], [-117.5, 10.7]];
+    // (the louvres up the crossing face's north-east end, the brick core round the corner with
+    // the billboard hung on it, toward the park)
+    onFace(G.louver, ...se, 33.2, 38.6, 7.5, 53.5, 0.3, 2, 2);
+    onFace(G.s_drugstore, ...se, 18, 33, 3.5, 4.5, 0.2);
+    onFace(G.brick, ...ne, 0.2, 6.9, 7.5, 55.2, 0.15, 2, 2);
+    onFace(G.steel, ...ne, 0.8, 6.3, 11.6, 34.4, 0.3, 1, 1);
+    onFace(G.s_billboard, ...ne, 1.0, 6.1, 12, 34, 0.45);
+    onFace(G.s_cinema, [-62.4, 24.9], [-64.1, 51.4], 4, 14, 63.5, 66.0, 0.3);
+    // the cafe on the corner block north-east of the tower (map building 69030), on 양화로
+    onFace(G.s_cafe, [-60.9, -34.8], [-62.1, -22.9], 1.5, 11, 3.7, 4.6, 0.25);
+    onFace(G.steel, [-62.4, 24.9], [-64.1, 51.4], 3.8, 14.2, 63.3, 66.2, 0.2, 1, 1);
   }
   await idle();
 
@@ -646,7 +804,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     nearTris += geo.getAttribute('position').count / 3;
     return m;
   };
-  const shadowless = new Set(['paving', 'rails', 'tactile', 'tactileDot', 'glass', 'rail', 'lobbyFloor', 'ceiling', 'lobbyShops', 'shrub', 'tunnel', 'soffit', 'escalator', 'lamp']);
+  const shadowless = new Set(['paving', 'rails', 'tactile', 'tactileDot', 'lawn', 'glass', 'rail', 'lobbyFloor', 'ceiling', 'lobbyShops', 'shrub', 'tunnel', 'soffit', 'escalator', 'lamp']);
   for (const k of Object.keys(M) as (keyof typeof M)[]) {
     const m = add(G[k].geometry(), M[k], !shadowless.has(k));
     if (m && (k === 'glass' || k === 'rail')) m.renderOrder = 2;
@@ -664,9 +822,12 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   far.name = 'aq-far';
   let farTris = 0;
   {
-    const f = { podium: new Geo(), panel: new Geo(), curtain: new Geo(), top: new Geo(), roof: new Geo() };
-    f.podium.ring(outline, 0, H.podium, 6, 5.3, 0);
-    f.panel.ring(outline, H.podium, H.podiumTop, 6, 6);
+    const f = { podium: new Geo(), panel: new Geo(), stone: new Geo(), curtain: new Geo(), top: new Geo(), roof: new Geo() };
+    f.podium.ring(outline, 0, H.podium, 6, 5.3, 0, (i) => frontEdge(outline, i));
+    f.panel.ring(outline, H.podium, H.podiumTop, 6, 6, H.podium, (i) => frontEdge(outline, i));
+    f.stone.ring(outline, H.piloti, H.podiumTop, 6, 6, 0, (i) => !frontEdge(outline, i));
+    f.stone.box(P.s0 - 0.2, P.s0 + 14, H.podiumTop, H.f16 + 1.2, FRONT_V0, -1.0, 6);
+    f.stone.box(P.s0 - 0.2, P.s0 + 6, H.podiumTop, H.f16 + 1.2, 12.4, FRONT_V1, 6);
     f.roof.cap(outline, H.podiumTop, 4);
     f.curtain.ring(GLASS_MASS, H.podiumTop, H.f16, 6, 7, H.f7);
     f.roof.cap(GLASS_MASS, H.f16, 4);
@@ -698,7 +859,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   far.traverse((o) => o.updateMatrix());
   group.updateMatrixWorld(true);
 
-  const signs = Object.values(S).filter((m) => m !== S.address) as THREE.MeshStandardMaterial[];
+  const signs = Object.values(S).filter((m) => m !== S.address && m !== S.led) as THREE.MeshStandardMaterial[];
   return {
     group,
     stats: { tris: nearTris + farTris, texBytes: Math.round(tex.bytes), nearTris, farTris },
@@ -706,11 +867,13 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       const shopOpen = NIGHT_MIX.value.z;
       M.shop.emissiveIntensity = 0.12 + n * (0.25 + 1.35 * shopOpen);
       M.podium.emissiveIntensity = n * (0.15 + 1.1 * shopOpen);
-      M.soffit.emissiveIntensity = 0.25 + n * 2.2;
+      M.soffit.emissiveIntensity = 0.1 + n * 1.8;
       M.ceiling.emissiveIntensity = 0.8 + n * 0.8;
       M.lobbyShops.emissiveIntensity = 0.45 + n * 0.9;
       M.lamp.emissiveIntensity = 0.5 + n * 3.5;
       for (const s of signs) s.emissiveIntensity = 0.08 + n * 1.9;
+      // the LED board holds its own against daylight, a little softer after dark
+      S.led.emissiveIntensity = 0.55 + n * 0.35;
     },
     dispose() {
       group.traverse((o) => {
@@ -721,6 +884,49 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       tex.dispose();
     },
   };
+}
+
+/** Signed area of a ring (u, v). */
+function area(p: V2[]) {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) {
+    const q = p[i], r = p[(i + 1) % p.length];
+    a += q[0] * r[1] - r[0] * q[1];
+  }
+  return a / 2;
+}
+/** The part of a polygon left of the directed line a -> b (Sutherland-Hodgman). */
+function clipHalf(poly: V2[], a: V2, b: V2): V2[] {
+  const side = (p: V2) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  const out: V2[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length], sp = side(p), sq = side(q);
+    if (sp >= 0) out.push(p);
+    if (sp >= 0 !== sq >= 0) {
+      const t = sp / (sp - sq);
+      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  }
+  return out;
+}
+/** A polygon less a convex quad: up to four pieces, one beyond each of the quad's edges. */
+function minusQuad(poly: V2[], quad: V2[]): V2[][] {
+  const q = area(quad) > 0 ? quad : [...quad].reverse();
+  const out: V2[][] = [];
+  let rest = poly;
+  for (let i = 0; i < q.length && rest.length >= 3; i++) {
+    const a = q[i], b = q[(i + 1) % q.length];
+    const beyond = clipHalf(rest, b, a);
+    if (beyond.length >= 3) out.push(beyond);
+    rest = clipHalf(rest, a, b);
+  }
+  return out;
+}
+
+/** Edge i of the outward ring lies at the north-west end (the stone front and the cut corner). */
+function frontEdge(pts: V2[], i: number) {
+  const r = outward(pts), a = r[i], b = r[(i + 1) % r.length];
+  return a[0] <= P.notchU + 0.01 && b[0] <= P.notchU + 0.01;
 }
 
 /** Which side of the building an edge of a ring faces, after `outward` (u east-ish, v south-ish). */
