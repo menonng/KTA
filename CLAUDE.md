@@ -36,7 +36,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 61개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 67개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
@@ -119,7 +119,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 종각 남동쪽 빈 땅: OSM에 건물 윤곽이 없음. 실제 상태 확인 필요
 
 ### 지도·성능
-- 새 지도의 메모리 줄이기. 2026-12-11에 다시 쟀습니다(`docs/implementation-plan.md` (42)에 재는 방법과 표). 전체 지도 wasm은 235 MB(옛 메모의 512~531 MB는 맞지 않음)이고, 가장 큰 덩어리는 역 내부 메시 배열 688 MB(짓는 데 67~99초)입니다. 역을 가까이 갈 때 역별로 짓는 일이 남았습니다(지시서 초안: 대합실별 2단계 생성, `PEEK`/`SHOW`와 `stationNow` 유지). 간판 46만 개는 코어 배열을 읽는 뷰(`render/signs.ts` `SignView`, `{ ...s }`로 복사되지 않으니 `own(s)`를 씁니다), 점포 영업시간은 표본별 공유 객체(`sim/hours.ts`, 읽기 전용), 한강 거리장은 텍스처와 같은 바이트를 씁니다(2026-12-11). 코어 부팅(전체 지도 wasm 약 4.4초)은 거리 소품 배치(거리 650·잡동사니 560·횡단보도 마감 750 ms, 네이티브 측정)가 대부분이고 줄이지 못했습니다
+- 새 지도의 메모리 줄이기. 2026-12-11에 다시 쟀습니다(`docs/implementation-plan.md` (42)에 재는 방법과 표). 전체 지도 wasm은 235 MB(옛 메모의 512~531 MB는 맞지 않음)이고, 가장 큰 덩어리였던 역 내부 메시 배열 688 MB는 2026-12-11에 없앴습니다. 역 내부는 플레이어 근처 대합실만 짓고 지나온 것은 내려놓습니다(`render/station.ts`의 관리자: `PEEK` 90·`AHEAD` 130·`SHOW` 700·`MUST` 420·`DROP` 90 m, 프레임당 6 ms, 캔버스는 `render/paintlater.ts`가 한 장씩 칠함. 문서 (43)). 전체 지도 JS 힙 1,965 → 1,078 MB, `stationMs` 64.7 → 32.1초. 남은 것: 시작 때 모든 역 배치를 한 번 도는 데이터 단계 32초(배경), 순간 이동으로 대합실 앞에 나타나면 80~270 ms 멈춤, 9 ms 넘는 조각(점포 배치 8~22 ms, 개찰구 12~14 ms). 간판 46만 개는 코어 배열을 읽는 뷰(`render/signs.ts` `SignView`, `{ ...s }`로 복사되지 않으니 `own(s)`를 씁니다), 점포 영업시간은 표본별 공유 객체(`sim/hours.ts`, 읽기 전용), 한강 거리장은 텍스처와 같은 바이트를 씁니다(2026-12-11). 코어 부팅(전체 지도 wasm 약 4.4초)은 거리 소품 배치(거리 650·잡동사니 560·횡단보도 마감 750 ms, 네이티브 측정)가 대부분이고 줄이지 못했습니다
 - 지도 전체를 한 메시로 만들지 않습니다. 한 덩어리 메시나 InstancedMesh는 컬링되지 않아 어디서든 매 프레임·매 그림자 패스에 통째로 그려집니다. 정적인 것은 `render/lean.ts`의 `splitByCell`·`splitSegmentsByCell`(512 m 구역)로 자르고 `dropAfterUpload`로 업로드 뒤 사본을 놓습니다(전선·출입구·신호등 기둥에 적용). 구역을 192 m로 잘게 하면 그리기 호출이 늘어 손해였습니다. 인스턴스는 `instancedByCell`(한강 교각·버드나무, 가로등 빛 웅덩이)로 나눕니다. 가까이에서만 보이는 것(밤 가로등 빛기둥)은 격자에서 카메라 근처 것만 골라 작은 InstancedMesh에 다시 채웁니다(`props.ts` `updateLampCones`). 아직 통째인 것: 횡단보도·점자블록 인스턴스(합쳐 2만 6천 삼각형이라 그대로 둠), 지면 평면
 - 랜드마크 모델은 1.5 km 안에서 받고 2.6 km 밖에서 내려놓습니다(`render/landmarks.ts` `LOAD`·`DROP`, 받은 모델은 `main.ts` `lms.onModel`이 조명 네 조합으로 미리 컴파일). 디버그: `__kta.landmarks()`. 새 랜드마크도 이 길로 넣습니다
 - 지하 깊은 곳(지하이고 카메라가 -5 m 아래)에서는 시야 끝이 320 m이고 해 그림자를 다시 그리지 않습니다(`main.ts` `DEEP_FAR`). 320 m보다 긴 지하 공간(환승 통로 355 m 등)을 만들면 이 값을 늘립니다. 터널 안(열차·선로 걷기)에서는 하늘 돔을 꺼서 시야 끝 너머가 어둡게 보입니다
@@ -254,6 +254,20 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 지도 화면(P)은 길·건물을 확대 단계별 512 px 래스터 타일에 한 번만 그려 두고 복사합니다. 타일 그리기는 프레임당 약 9 ms로 조각나고, 다시 그리기는 프레임당 한 번입니다. 지도가 열린 동안 3D는 가만히 있을 때 8프레임에 한 번, 조작 중에는 그리지 않습니다. 디버그: `__kta.map.open()`, `__kta.map.stats()`. 시험: `scratchpad/mapbench/bench.mjs`(전체 지도 자료를 지도 화면에만 넣은 페이지) 방식
 - 지상에 있을 때 역 내부는 그 역의 계단 구멍이 90 m 안에 있을 때만 켭니다. 지하를 찍는 디버그 촬영은 `station.showAll`을 씁니다. 옥상에 오르면 이 거리가 발 높이 1 m마다 6 m씩 늘어납니다(`station.update`의 `up`, 자유도 B)
 - 하지 않은 것: 지하에 있을 때 지상 도시·한강·랜드마크 끄기(장면에 더하는 곳이 59군데라 지상 전용 묶음이 필요합니다). 가벼운 지도에서도 JS 힙이 850 MB쯤인 원인 줄이기
+
+### 하늘·낮 화면 (2026-12-11, `web/src/render/clouds.ts`, `environment.ts`의 `DAY`·`VIVID`, 문서 (47))
+- 구름은 네 겹(권운, 중간 판=층적운·고적운·흐린 날 덮개, 지평선 적운 탑, 머리 위 적운)이고 실제 초 단위 시계로 천천히 흐릅니다. 무엇이 떠 있는지는 `cloudState`가 날씨와 시간으로 정합니다. 디버그: `__kta.clouds([적운, 판, 권운, 탑], [두께, 밑 어둡기, 판 종류])`
+- 높음·최상의 낮만 더 밝고 선명하게 보정합니다(`DAY` 표). 사용자 화면에서 너무 밝거나 쨍하면 이 표를 고칩니다. 낮음·기본과 밤은 그대로입니다
+- `__kta.shot`은 후처리(노출·채도)를 거치지 않습니다. 화면 색·밝기를 볼 때는 `__kta.frame(...)` 뒤 캔버스를 읽습니다(`scratchpad/aq360/tone.mjs` 방식)
+- 구름은 땅에 그림자를 드리우지 않고 해를 가려도 햇빛이 줄지 않습니다. 해의 길은 11월 28일 고정이라 한낮에도 큰길이 그늘에 듭니다
+- 캔버스 텍스처는 JS 힙 밖 메모리를 붙듭니다(2048×256 한 장 2 MB). 많이 만드는 것은 `render/bmtex.ts` `lazyCanvasTexture`(처음 보일 때 칠하고 업로드 뒤 놓음)를 쓰고, 생김새가 같은 재질은 `render/grounds.ts` `sharedMat`으로 같이 씁니다
+
+### 아파트 단지·주유소 (2026-12-11 병합, 코어 `complex.rs`, `web/src/render/complexes.ts`, `render/fuel.ts`, `web/public/data/seoul.complexes.json`·`seoul.uses.json`, 문서 (46))
+- 단지 420곳(OSM 이름 있는 폴리곤 332, 군집 규칙 88)을 찾아 동 외벽을 시대별(70~80년대 판상·90~2000년대·2010년대 탑상·복도식)로 칠하고, 380 m 안에서 울타리·문주·경비실·주차·놀이터·나무를 짓습니다. 아파트 동의 1층 상점과 간판은 지웁니다. 이름은 가상 24개(`docs/brand-bible.md` 3.7)
+- 주유소는 가상 상표 SQ에너지로 47곳(OSM 점 193곳 가운데)
+- 다시 만들기: `tools/world/complex_osm.py` → `examples/complex_geo.rs`, `tools/world/uses_osm.py` → `examples/uses_geo.rs`. `lanecheck`·`drivecheck`에 `COMPLEXES=web/public/data/seoul.complexes.json`을 붙이면 단지를 지은 상태로 검사합니다. 디버그: `__kta.complexes.stats()`, `.list(x, z)`, `__kta.fuel.nearest(x, z)`
+- 남은 것: 시대별 칠 색·배치 규칙은 추정이고 단지마다 사진과 맞춰 보지 않았습니다. 탑상 동이 어둡게 보입니다. 정문은 단지마다 하나, 나무 800그루 넘는 단지, 주유소 146곳 미배치, 다세대·교회·병원·관공서·시장·호텔은 하지 않았습니다
+- `World::add_obstacles`의 상자 방향은 local x = (cos, −sin), local z = (sin, cos)입니다
 
 ### 그 밖
 - 캠퍼스 경비실·고깔·차단기, 포장(회색 화강석 블록 + 적갈색 벽돌)
