@@ -80,6 +80,12 @@ fn main() {
     if let Ok(p) = std::env::var("COMPLEXES") {
         eprintln!("complexes laid out: {}", kta_core::complex::load_all(&mut w, &p));
     }
+    // park furniture, fences and trunks as render/parks.ts adds them (park_geo OBS= dump)
+    if let Ok(p) = std::env::var("PARKOBS") {
+        let b: Vec<f32> = std::fs::read_to_string(&p).unwrap().split_ascii_whitespace().map(|s| s.parse().unwrap()).collect();
+        w.add_obstacles(&b);
+        eprintln!("park obstacles: +{}", b.len() / 6);
+    }
     w.set_kit_density(clutter);
     // furniture touched: (road kind, footprint 0.1 m x 0.1 m, height 0.1 m) -> (steps, an example)
     let mut furn: std::collections::BTreeMap<(u8, u32, u32, u32), (usize, [f32; 2])> = Default::default();

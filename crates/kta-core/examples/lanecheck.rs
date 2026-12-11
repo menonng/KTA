@@ -31,6 +31,13 @@ fn main() {
         }
         eprintln!("complexes laid out: {} (obstacles: fences +{}, all sites laid out +{})", w.complexes.len(), fences, w.props.obstacles.len() - n0);
     }
+    // park furniture, fences and trunks as render/parks.ts adds them (park_geo OBS= dump:
+    // one box per line, x z yaw hw hd h)
+    if let Ok(p) = std::env::var("PARKOBS") {
+        let b: Vec<f32> = std::fs::read_to_string(&p).unwrap().split_ascii_whitespace().map(|s| s.parse().unwrap()).collect();
+        w.add_obstacles(&b);
+        eprintln!("park obstacles: +{}", b.len() / 6);
+    }
     let w = w;
     // What stands there: parked cars, placed props (street furniture), kit props, else walls.
     let cell = |x: f32, z: f32| ((x / 8.0).floor() as i32, (z / 8.0).floor() as i32);
