@@ -370,6 +370,8 @@ export interface Station {
   platform: { x: number; z: number; yaw: number; y: number } | null;
   concourse: { x: number; z: number; yaw: number; y: number } | null;
   update(dt: number, playerUnder: boolean, px?: number, pz?: number): void;
+  /** Debug views from below the street set this: every hall in range shows wherever the player stands. */
+  showAll?: boolean;
   /** Solid furniture for the core: per box level, top, four corners (Underground::add_boxes). */
   solids: number[];
   /** Train sounds since the last frame (drained by main). */
@@ -1739,10 +1741,25 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
 
   // Ceiling lights are emissive; the hall light itself is a cool-white fill while underground
   // (main.ts dims the sun and sky there). A few point lights would cost every pixel: none.
+  // From the street a hall is seen only down its own stair wells. With none of them within PEEK
+  // metres its hundreds of meshes are not even handed to the renderer: before, every hall within
+  // SHOW metres was walked and culled each frame, and drawn under the road whenever the camera
+  // looked its way.
+  const PEEK = 90;
+  const holeOwner = station.holes.map((h) => ownerOf(h.cx, h.cz));
+  const peek = new Uint8Array(halls.length);
   station.update = (dt, under, px, pz) => {
     group.visible = true;
+    const street = !under && !station.showAll && px !== undefined && pz !== undefined;
+    if (street) {
+      peek.fill(0);
+      station.holes.forEach((h, i) => {
+        const o = holeOwner[i];
+        if (o >= 0 && !peek[o] && (h.cx - px!) ** 2 + (h.cz - pz!) ** 2 < PEEK * PEEK) peek[o] = 1;
+      });
+    }
     kits.forEach(({ k, tr }, n) => {
-      const near = px === undefined || pz === undefined || Math.hypot(plats[n].cx - px, plats[n].cz - pz) < SHOW;
+      const near = (px === undefined || pz === undefined || Math.hypot(plats[n].cx - px, plats[n].cz - pz) < SHOW) && (!street || peek[n] === 1);
       halls[n].group.visible = near;
       // Instance matrices only while the player is down in this box; the timetable always runs.
       tr.update(dt, under && near);

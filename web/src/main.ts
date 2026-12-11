@@ -16,6 +16,7 @@ import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './re
 import { loadHumans, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
+import { Ragdolls, RAG, useCarHalf } from './play/ragdoll';
 import { Provocations, type ProvokeKind } from './play/provoke';
 import { Buzz, postViral } from './phone/buzz';
 import { CAR_HL, CAR_HW, SEATS } from './render/traininterior';
@@ -28,6 +29,9 @@ import { HeldWeapon } from './render/handgun';
 import { BlackMarket, siteSearch } from './render/blackmarket';
 import { BmGuard } from './play/bmguard';
 import { Blasts } from './render/explosion';
+import { Debris, type DebrisWorld } from './render/debris';
+import { CarJolt } from './render/jolt';
+import { installHeadBeams, updateHeadBeams, beamShare, headBeams } from './render/headbeams';
 import { ShopPanel } from './hud/shopPanel';
 import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal';
 import { Post } from './render/post';
@@ -167,6 +171,7 @@ async function boot() {
   const resumeHere = resumeAt && (Math.abs(resumeAt.x) > 8000 || Math.abs(resumeAt.z) > 8000) ? null : resumeAt;
   // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
   installLampLighting(Q.shader >= 1);
+  installHeadBeams(Q.beams); // 높음·최상: low beams as real lights (render/headbeams.ts)
   // Renderer.
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   // No context: a few gentler tries, then a screen that says what to do (platform/glcontext.ts).
@@ -453,6 +458,11 @@ async function boot() {
   let lastStars = 0;
   people.heroPose = moves.pose;
   const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5), facility: (k, x, z) => fac.nearest(k, x, z), safe: (x, z) => fac.safeSpot(x, z) });
+  // Falls are ragdolls (play/ragdoll.ts): nothing is made until someone goes down.
+  useCarHalf(CAR_HALF);
+  const rag = new Ragdolls({ game, pose: (w, out) => people.pose(w, out), cars: () => [...traffic.cars, ...play.movers(), ...play.solids()], eye: () => camera.position });
+  play.victims.ragdoll = true;
+  play.victims.onBlast = (x, y, z, R) => rag.blast(x, y, z, R);
   // Smartphone (P): home screen and apps; 가지마켓 deals happen at spots in the world.
   const phone = new Phone(document.getElementById('hud')!, (t) => hud.toast(t, 1600));
   const market = new GajiMarket({
@@ -582,6 +592,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   void Promise.allSettled([facReady, lmsReady]).then(() => game.release_boot());
   await pause('마무리');
   const blasts = new Blasts(scene);
+  // Explosion debris (built on the first blast), body heave, headlamp beams' camera direction.
+  let debris: Debris | null = null;
+  const jolt = new CarJolt();
+  const beamFwd = new THREE.Vector3();
+  const debrisWorld: DebrisWorld = {
+    ground: (x, z) => game.ground_y(x, z),
+    clear: (ax, ay, az, bx, by, bz) => game.camera_clear(ax, ay, az, bx, by, bz),
+    smoke: (x, y, z, k) => blasts.puff(x, y, z, k),
+    player: null,
+    hitPlayer: (from, speed) => play.jolt(Math.min(22, speed * 1.4), from, Math.min(1.1, speed * 0.07)),
+  };
   let fenceSite = false, fenceCd = 0;
   const cashFx = new CashFx(scene);
   // Rounds in flight and their marks where they land (nothing is built until the first shot).
@@ -1439,9 +1460,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       world.stream.update(tx, tz, Infinity);
       signLayer.update(tx, tz, Infinity);
       kit?.flush(cam.position);
+      // An eye below the street sees the halls the street view leaves out.
+      station.showAll = ey < 0 || ty < 0;
+      station.update(0, false, tx, tz);
       renderer.setRenderTarget(null);
       renderer.clear();
       renderer.render(scene, cam);
+      station.showAll = false;
       return renderer.domElement.toDataURL();
     },
     /** Debug: one full frame (scene, sun shadows centred on the target, post chain at full scale)
@@ -1458,9 +1483,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       world.stream.update(ex, ez, Infinity);
       props.update(ex, ez, 0, true);
       kit?.flush(camera.position);
+      station.showAll = ey < 0 || ty < 0;
+      station.update(0, false, tx, tz);
       renderer.shadowMap.needsUpdate = true;
       renderer.info.reset();
       post.render(scene, camera, env.grade);
+      station.showAll = false;
       if (!read) return null;
       const gl = renderer.getContext();
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
@@ -1673,6 +1701,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     signalSites: () => signals.sites.map((s) => [s.x, s.z, s.axis]),
     signalHeads: () => Array.from(game.signal_heads()),
     stats: () => collectStats(),
+    /** Debug: the full-screen map. `open()` toggles it; `stats()` counts its raster tiles and redraw times. */
+    map: { open: () => wmap.toggle(...mapAt()), stats: () => ({ open: wmap.open, ...wmap.stats() }) },
     /** Debug: kitbash ring counts, triangles per part LOD, texture bake time. */
     kit: () => (kit ? { ...kit.stats(), lodTris: kit.lodTris(), bakeMs: Math.round(kit.bakeMs), layerMs: bakeMs.join(' ') } : null),
     kitNear: (x: number, z: number, r = 5) => kit?.facade?.near(x, z, r) ?? [],
@@ -1810,6 +1840,19 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         showCars.push({ t, x: x + Math.sin(yaw) * off, z: z + Math.cos(yaw) * off, yaw, color: colors[t % colors.length], seed: 0.37 + i * 0.11 });
       });
     },
+    /** Debug: blow up a shown car (carShow) or the nearest traffic car, or a charge; debris and heave state. */
+    boom: {
+      car: (i = 0) => {
+        let c: CarInst | undefined = showCars[i];
+        if (!c) c = [...traffic.cars].sort((a, b) => Math.hypot(a.x - pv[0], a.z - pv[2]) - Math.hypot(b.x - pv[0], b.z - pv[2]))[0];
+        if (!c) return null;
+        (play as unknown as { explodeCar: (c: CarInst) => void }).explodeCar(c);
+        return { x: c.x, z: c.z, t: c.t };
+      },
+      c4: (x: number, z: number) => play.explode(x, game.ground_y(x, z), z, 1, false),
+      stats: () => ({ debris: debris?.count ?? 0, moving: debris?.moving ?? 0, thrown: debris?.thrown ?? 0, age: +(debris?.age ?? 0).toFixed(2), jolt: jolt.active }),
+      pose: (i = 0) => (showCars[i] ? jolt.offset(showCars[i]) : null),
+    },
     precompile: () => precompile(),
     programs: () => (renderer.info.programs ?? []).map((p) => `${p.name}|${p.cacheKey}`),
     nearestPeds: (n = 5) => {
@@ -1822,6 +1865,39 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     crowdLog: () => ({ ...crowdLog, commuters: commuters.list.length, agents: cv.length / 4, tops: stairTops.length, doors: openNow.length }),
     play,
     input,
+    /**
+     * Ragdolls: stats(); drop(i, [vx, vy, vz], dead) knocks the i-th nearest street pedestrian
+     * flat with that push at the chest ('hero': the protagonist); blast(x, z, r) sets off a blast
+     * (r m, 10 = a brick of C4); list(); step(n) extra fixed steps; RAG, the tunable table.
+     */
+    ragdoll: {
+      stats: () => rag.stats(),
+      drop: (i: number | 'hero' = 0, imp: number[] = [0, 0, 3], dead = false) => {
+        const kick = (x: number, y: number, z: number) => ({ x, y, z, vx: imp[0] ?? 0, vy: imp[1] ?? 0, vz: imp[2] ?? 0, r: 0.45, all: 0.35 });
+        if (i === 'hero') {
+          play.pin(3);
+          (people.heroBody.kicks ??= []).push(kick(pv[0], pv[1] + 1.3, pv[2]));
+          return 'hero';
+        }
+        const near: number[] = [];
+        for (let k = 0; k < cv.length; k += 4) if (cv[k] < 1e5) near.push(k / 4);
+        near.sort((a, b) => Math.hypot(cv[a * 4] - pv[0], cv[a * 4 + 1] - pv[2]) - Math.hypot(cv[b * 4] - pv[0], cv[b * 4 + 1] - pv[2]));
+        const v = near[i] !== undefined ? play.dropPed(near[i], dead) : null;
+        if (!v) return null;
+        (v.kicks ??= []).push(kick(v.x, v.y + 1.3, v.z));
+        return { x: v.x, z: v.z };
+      },
+      blast: (x = pv[0], z = pv[2], r = 10) => play.explode(x, game.underground() ? pv[1] : game.ground_y(x, z), z, r / 10, false, '시험'),
+      list: () => rag.list.map((r) => ({ x: +r.px.toFixed(2), z: +r.pz.toFixed(2), mode: r.mode, awake: r.awake, still: r.still, rise: +r.rise.toFixed(2), t: +r.t.toFixed(2), hero: !!r.w.hero, clear: +r.clearance().toFixed(3), err: +r.linkError().toFixed(3) })),
+      step: (n = 1) => rag.step(n),
+      /** Street-stair tops (x, z), to drop someone down a flight. */
+      tops: () => stairTops,
+      set paused(b: boolean) {
+        rag.paused = b;
+      },
+      RAG,
+      rag,
+    },
     fire: () => fire(),
     rounds: () => bulletFx.stats(),
     bulletFx,
@@ -1972,6 +2048,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   /** From the page's start to the end of the first frame drawn after loading (ms). */
   let firstFrameMs = 0;
+  let mapFrames = 0;
   function frame(now: number) {
     requestAnimationFrame(frame);
     const elapsed = now - last;
@@ -2207,6 +2284,18 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     gates.update(dt, px, py, pz, game.underground(), riding);
     game.set_crowd_hour(hours);
     life.update(dt, cv);
+    {
+      // Ragdolls: everyone lying this frame, the protagonist's stand-in included (it follows him
+      // until he goes down, then he follows it: the camera stays on the body).
+      const hb = people.heroBody;
+      if (!hb.rag) Object.assign(hb, { x: wpx, y: wpy, z: wpz, yaw: wyaw, v: pv[4] });
+      hb.down = people.heroDown && !riding;
+      (hb as { under?: boolean }).under = game.underground();
+      rag.update(dt, [...play.walkers(), hb]);
+      for (const t of rag.thuds) play.victims.events.push({ k: 'thud', x: t.x, z: t.z, v: t.v });
+      if (hb.rag && hb.rag.rise < 0 && !riding) game.place_player(hb.x, hb.z, hb.yaw, 0);
+      mark('ragdoll');
+    }
     people.update(dt, wpx, wpy, wpz, wyaw, pv[4], cv, yv, camera);
     card.afterPeople();
     {
@@ -2367,6 +2456,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     for (const b of play.blasts) {
       const w = ride.worldOf(b.x, b.y, b.z, 0);
       blasts.spawn(w.x, w.y, w.z, b.r);
+      // Pieces torn off what blew up, and the heave of the bodies (render/debris.ts, jolt.ts).
+      const src = b.car ? { half: CAR_HALF[b.car.t], yaw: b.car.yaw, paint: b.paint ?? b.car.color, big: b.car.t === 5 || b.car.t === 4 } : undefined;
+      (debris ??= new Debris(scene)).burst(w.x, w.y, w.z, b.r, src);
+      jolt.blast(w.x, w.z, b.r, b.car);
+    }
+    if (debris) {
+      debrisWorld.player = !play.car && !game.underground() ? { x: pv[0], y: pv[1], z: pv[2] } : null;
+      debris.update(dt, debrisWorld);
     }
     play.blasts.length = 0;
     for (const f of play.smoke) blasts.puff(f.x, f.y, f.z, f.k);
@@ -2384,14 +2481,22 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     signals.update(dt);
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
+    jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
     // Drivers and passengers follow the cars' new positions.
     people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : [])], camera);
     people.addRiders(dt, riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf)), camera);
     carried.update();
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);
+    jolt.restore();
     // Headlamp beams and tail glow on the road by night (made after the first frames: no new first-frame program).
-    if (frameCount > 30) carLightsFor(scene, env.night).update(drawn, camera.position.x, camera.position.z);
+    // 높음·최상: the nearest cars' low beams are real lights; their painted pools give way.
+    if (headBeams()) {
+      updateHeadBeams(drawn, camera.position, camera.getWorldDirection(beamFwd), env.night.value, under, dt);
+      const tb = (carLayer as unknown as { beam?: THREE.Object3D }).beam;
+      if (tb) tb.visible = false; // the layer's own pool sprite (the painted pools stand in for the far cars)
+    }
+    if (frameCount > 30) carLightsFor(scene, env.night).update(drawn, camera.position.x, camera.position.z, undefined, headBeams() ? beamShare : undefined);
     mark('cars');
     // In a car the camera sits higher and further back, and swings round behind it when moving.
     const pc = play.car;
@@ -2536,7 +2641,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     provoke.draw(camera, window.innerWidth, window.innerHeight);
     busRide.drawSay(dt, camera, window.innerWidth, window.innerHeight);
     shopping.draw(dt, camera, window.innerWidth, window.innerHeight);
-    post.render(scene, camera, env.grade);
+    // Behind the full-screen map the 3D view is all but hidden (a 92 % veil): one frame in eight
+    // keeps streaming, uploads and the temporal passes alive and leaves the GPU to the map; none
+    // at all while the map is being dragged, zoomed or painted.
+    if (!wmap.open || (!wmap.busy() && mapFrames++ % 8 === 0)) post.render(scene, camera, env.grade);
+    if (!wmap.open) mapFrames = 0;
     if (!firstFrameMs) firstFrameMs = Math.round(performance.now() - t0);
     // The phone camera rolls on the punch: a still of this very frame for the clip.
     if (provoke.wantSnap) provoke.takeSnap(renderer.domElement);

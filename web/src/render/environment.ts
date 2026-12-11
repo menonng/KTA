@@ -10,6 +10,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Grade } from './post';
 import { SURFACE } from './surface';
 import { Q } from '../settings';
+import { NATURAL_NIGHT, NIGHT_CITY, NIGHT_FILL, NIGHT_REFL_HOR, NIGHT_REFL_TOP } from './nightlook';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow';
 export const WEATHERS: Weather[] = ['clear', 'cloudy', 'rain', 'snow'];
@@ -28,7 +29,7 @@ const NIGHT_SKY = /* glsl */ `
 {
   float up = max(direction.y, 0.0);
   // A big city's night sky is never black: scattered street light fills it, dull grey-brown overhead.
-  texColor += mix(vec3(0.016, 0.0145, 0.016), vec3(0.007, 0.0072, 0.0098), sqrt(up)) * uNight;
+  texColor += ${NATURAL_NIGHT ? 'mix(vec3(0.0105, 0.0115, 0.017), vec3(0.0038, 0.0046, 0.0095), sqrt(up))' : 'mix(vec3(0.016, 0.0145, 0.016), vec3(0.007, 0.0072, 0.0098), sqrt(up))'} * uNight;
   // Light pollution: warm glow hugging the horizon.
   texColor += uCity * (pow(1.0 - up, 5.0) + 0.55 * pow(1.0 - up, 1.8)) * uNight;
   if (direction.y > 0.02 && uStars > 0.0) {
@@ -242,14 +243,15 @@ export class Environment {
     u.uMoonDir.value.set(-this.sunDir.x * 0.6 + 0.2, Math.abs(this.sunDir.y) * 0.5 + 0.35, -this.sunDir.z * 0.6 + 0.3).normalize();
     // Overcast night: the cloud deck glows brighter orange over the city.
     (u.uCity.value as THREE.Color).setRGB(0.08, 0.053, 0.034).multiplyScalar(this.weather === 'clear' ? 1 : 1.6);
+    if (NATURAL_NIGHT) (u.uCity.value as THREE.Color).copy(NIGHT_CITY).multiplyScalar(this.weather === 'clear' ? 1 : 1.6);
     // Preetham radiance grows fast with sun height while our sun light does
     // not: scale the sky down at midday and under overcast to keep them in balance.
     const overcastK = 1 - look.sun;
     u.uSkyScale.value = THREE.MathUtils.lerp(0.5, 0.24, THREE.MathUtils.smoothstep(elDeg, 4, 28)) * THREE.MathUtils.lerp(1, 0.55, overcastK);
 
     // Facade reflection gradient (approximation of the sky above).
-    const top = PAL.dayTop.clone().lerp(PAL.goldTop, gold).lerp(PAL.nightTop, night);
-    const hor = PAL.dayHorizon.clone().lerp(PAL.goldHorizon, gold).lerp(PAL.nightHorizon, night);
+    const top = PAL.dayTop.clone().lerp(PAL.goldTop, gold).lerp(NATURAL_NIGHT ? NIGHT_REFL_TOP : PAL.nightTop, night);
+    const hor = PAL.dayHorizon.clone().lerp(PAL.goldHorizon, gold).lerp(NATURAL_NIGHT ? NIGHT_REFL_HOR : PAL.nightHorizon, night);
     const grey = new THREE.Color(0.55, 0.58, 0.62).lerp(new THREE.Color(0.08, 0.07, 0.08), night);
     const overcast = 1 - look.sun;
     top.lerp(grey, overcast * 0.8);
@@ -269,9 +271,10 @@ export class Environment {
     // Sky light comes from the IBL; the hemisphere light only adds a warm bounce.
     this.hemi.color.set(0xfff2e2);
     this.hemi.groundColor.set(0x6e6458).lerp(new THREE.Color(0x3d352d), night); // by night: light bounced off lit streets
-    this.hemi.intensity = THREE.MathUtils.lerp(0.36 * (0.7 + 0.3 * look.sun), 0.4, night);
-    // (the light tiers take a larger share of the sky glow by night, or their streets go black)
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.9 * Q.ibl, 1.5 * Math.max(Q.ibl, 0.75), night) * (1 + overcast * 0.25);
+    this.hemi.intensity = THREE.MathUtils.lerp(0.36 * (0.7 + 0.3 * look.sun), NATURAL_NIGHT ? NIGHT_FILL.hemi : 0.4, night);
+    // (the light tiers take a larger share of the sky glow by night, or their streets go black;
+    // the natural night keeps the fill low and lets the lamps, signs and shops do the lighting)
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.9 * Q.ibl, NATURAL_NIGHT ? NIGHT_FILL.ibl : 1.5 * Math.max(Q.ibl, 0.75), night) * (1 + overcast * 0.25);
 
     // Thicker air at dawn and dusk (the low sun lights it, which is where the depth comes from) and by night.
     const fogScale = look.fog * THREE.MathUtils.lerp(1 + 0.6 * gold, 1.4, night);

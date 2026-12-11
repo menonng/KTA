@@ -530,6 +530,9 @@ export class HanRiver {
   /** Every road's segments (ax, az, bx, bz, hw) on the same 32 m grid: does a road go on here? */
   private roadSegs: number[] = [];
   private roadGrid = new Map<number, number[]>();
+  /** Carriageways only (half the road's width): rails and parapets give way to them. */
+  private driveSegs: number[] = [];
+  private driveGrid = new Map<number, number[]>();
 
   private constructor(readonly field: RiverField, readonly doc: BankDoc, readonly tex: THREE.Texture, readonly region = '') {
     this.group.name = 'hanriver';
@@ -655,25 +658,37 @@ export class HanRiver {
   }
 
   /** Index a road's segments that come within 20 m of the river. */
-  private addRoad(pts: P[], hw: number) {
+  private addRoad(pts: P[], hw: number, segs = this.roadSegs, grid = this.roadGrid, pad = 0) {
     for (let i = 0; i + 1 < pts.length; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
       const l = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(l / 8));
       const keys = new Set<number>();
+      const e = hw + pad;
       for (let k = 0; k <= m; k++) {
         const x = ax + ((bx - ax) * k) / m, z = az + ((bz - az) * k) / m;
         if (this.sdf(x, z) < -20) continue;
-        for (const dx of [-hw, hw]) for (const dz of [-hw, hw]) keys.add(this.key(x + dx, z + dz));
+        for (const dx of [-e, e]) for (const dz of [-e, e]) keys.add(this.key(x + dx, z + dz));
       }
       if (!keys.size) continue;
-      const id = this.roadSegs.length;
-      this.roadSegs.push(ax, az, bx, bz, hw);
+      const id = segs.length;
+      segs.push(ax, az, bx, bz, hw);
       for (const key of keys) {
-        const list = this.roadGrid.get(key);
+        const list = grid.get(key);
         if (list) list.push(id);
-        else this.roadGrid.set(key, [id]);
+        else grid.set(key, [id]);
       }
     }
+  }
+
+  /** Within margin m of a carriageway (ends included: a joint between two ways is still road)? */
+  private driveAt(x: number, z: number, m: number) {
+    const R = this.driveSegs;
+    for (const id of this.driveGrid.get(this.key(x, z)) ?? []) {
+      const ax = R[id], az = R[id + 1], dx = R[id + 2] - ax, dz = R[id + 3] - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < R[id + 4] + m) return true;
+    }
+    return false;
   }
 
   /** On any road (by its width with pavements)? */
@@ -771,6 +786,8 @@ export class HanRiver {
       const runs = this.wetRuns(pts);
       for (const run of runs) cand.push({ pts: run, hw, rail: false, line: 0 });
       this.addRoad(pts, hw);
+      // (motor roads: primary .. service and links, 1-5 and 8)
+      if ((kind >= 1 && kind <= 5) || kind === 8) this.addRoad(pts, w / 2, this.driveSegs, this.driveGrid, 1);
     }
     for (let i = 0; i < rails.length; ) {
       const line = rails[i], n = rails[i + 1];
@@ -952,7 +969,9 @@ export class HanRiver {
         for (let i = i0; i <= i1; i++) {
           const [cx, cz] = L.c[i], [nx, nz] = L.n[i];
           const x = cx + nx * RAIL_D, z = cz + nz * RAIL_D;
-          if (this.onDeck(x, z, 0.4) || this.dockGap(x, z)) {
+          // (and where a road runs down over the bank: a ramp to the riverside; a rail across it
+          // was a wall in the lane; and a landing's open bank)
+          if (this.onDeck(x, z, 0.4) || this.dockGap(x, z) || this.driveAt(x, z, 0.6)) {
             flushRun();
             continue;
           }
@@ -996,7 +1015,8 @@ export class HanRiver {
     };
     for (let k = 0; k <= n; k++) {
       const t = k / n;
-      const free = !this.onDeck(ax + (bx - ax) * t, az + (bz - az) * t, 0.2);
+      const px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+      const free = !this.onDeck(px, pz, 0.2) && !this.driveAt(px, pz, 0.6);
       if (free && s0 < 0) s0 = t;
       if ((!free || k === n) && s0 >= 0) {
         emit(s0, free ? t : Math.max(s0, t - 1 / n));
@@ -1175,8 +1195,8 @@ export class HanRiver {
           run = [];
         };
         // just outside the edge, t of the way from sample k to the next
-        const outside = (k: number, t: number) => {
-          const j = Math.min(n - 1, k + 1), off = o + side * 0.6;
+        const outside = (k: number, t: number, past = 0.6) => {
+          const j = Math.min(n - 1, k + 1), off = o + side * past;
           const nx = L.n[k][0] + (L.n[j][0] - L.n[k][0]) * t, nz = L.n[k][1] + (L.n[j][1] - L.n[k][1]) * t;
           return [L.c[k][0] + (L.c[j][0] - L.c[k][0]) * t + nx * off, L.c[k][1] + (L.c[j][1] - L.c[k][1]) * t + nz * off];
         };
@@ -1188,6 +1208,13 @@ export class HanRiver {
             if ((t < 0 && i === 0) || (t > 0 && i === n - 1)) continue;
             const [x, z] = t < 0 ? outside(i - 1, 1 + t) : outside(i, t);
             if (this.onDeck(x, z, 0, deck)) {
+              other = true;
+              break;
+            }
+            // another road's carriageway crossing the parapet line (a ramp joining, a road
+            // under the approach span: the core's walls have no height, so it was a wall there)
+            const [ex, ez] = t < 0 ? outside(i - 1, 1 + t, 0) : outside(i, t, 0);
+            if (this.driveAt(ex, ez, 0.3)) {
               other = true;
               break;
             }

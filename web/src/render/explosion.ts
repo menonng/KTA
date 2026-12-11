@@ -1,6 +1,7 @@
 // Explosions: a fireball of additive billboards that swells and burns out in under a second,
-// black smoke rolling up for several seconds, debris thrown out and falling back, and a scorch
-// mark left on the ground (it weathers away over a couple of minutes; the debris goes too). No
+// black smoke rolling up for several seconds, and a scorch mark left on the ground (it weathers
+// away over a couple of minutes). The debris is render/debris.ts, the heave of the bodies
+// render/jolt.ts. No
 // dynamic light (adding one would recompile every material at the first blast); the fireball's
 // brightness reaches the bloom instead. Also draws the C4 charges
 // waiting for the detonator, their LEDs blinking.
@@ -29,17 +30,13 @@ function radial(inner: string, outer: string) {
 }
 
 interface Puff { s: THREE.Sprite; t: number; life: number; v: THREE.Vector3; grow: number; fire: boolean }
-interface Bit { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number; floor: number }
 
 export class Blasts {
   private group = new THREE.Group();
   private puffs: Puff[] = [];
-  private bits: Bit[] = [];
   private scorch: { m: THREE.Mesh; t: number }[] = [];
   private fireM: THREE.SpriteMaterial;
   private smokeM: THREE.SpriteMaterial;
-  private debrisGeo = new THREE.BoxGeometry(0.12, 0.05, 0.18);
-  private debrisM = new THREE.MeshStandardMaterial({ color: 0x2b2a27, roughness: 0.8, metalness: 0.4 });
   private scorchM: THREE.MeshBasicMaterial;
   private charges: THREE.Group[] = [];
   private c4: THREE.Group | null = null;
@@ -91,14 +88,7 @@ export class Blasts {
       this.group.add(s);
       this.puffs.push({ s, t: -Math.random() * 0.3, life: 4 + Math.random() * 4, v, grow: (4 + Math.random() * 4) * k, fire: false });
     }
-    for (let i = 0; i < 16; i++) {
-      const m = new THREE.Mesh(this.debrisGeo, this.debrisM);
-      m.position.set(x, y + 0.4, z);
-      m.castShadow = true;
-      const a = Math.random() * Math.PI * 2, sp = (6 + Math.random() * 10) * k;
-      this.group.add(m);
-      this.bits.push({ m, v: new THREE.Vector3(Math.cos(a) * sp, 5 + Math.random() * 9, Math.sin(a) * sp), w: new THREE.Vector3(Math.random() * 12, Math.random() * 12, Math.random() * 12), t: 0, floor: y + 0.03 });
-    }
+    // (the debris is render/debris.ts: pieces of what blew up, instanced)
     // Its own material: each mark fades on its own clock.
     const sc = new THREE.Mesh(this.scorchGeo, this.scorchM.clone());
     sc.rotation.set(-Math.PI / 2, 0, Math.random() * 6.28);
@@ -169,27 +159,6 @@ export class Blasts {
       const sz = p.fire ? 1 + p.grow * Math.sqrt(u) : 1.5 + p.grow * Math.pow(u, 0.6);
       p.s.scale.setScalar(sz);
       p.s.material.opacity = p.fire ? (1 - u) ** 1.5 : Math.min(1, p.t * 3) * (1 - u) * 0.75;
-    }
-    for (let i = this.bits.length - 1; i >= 0; i--) {
-      const b = this.bits[i];
-      b.t += dt;
-      if (b.m.position.y > b.floor || b.v.y > 0) {
-        b.v.y -= 9.8 * dt;
-        b.m.position.addScaledVector(b.v, dt);
-        b.m.rotation.x += b.w.x * dt;
-        b.m.rotation.y += b.w.y * dt;
-        b.m.rotation.z += b.w.z * dt;
-        if (b.m.position.y < b.floor) {
-          b.m.position.y = b.floor;
-          b.v.set(b.v.x * 0.3, Math.abs(b.v.y) > 3 ? -b.v.y * 0.25 : 0, b.v.z * 0.3);
-        }
-      }
-      // Debris lies about for a while, then sinks out of sight and is gone.
-      if (b.t > 40) b.m.position.y -= dt * 0.04;
-      if (b.t > 45) {
-        this.group.remove(b.m);
-        this.bits.splice(i, 1);
-      }
     }
     // Scorch marks: dark for a minute, then weathering away over the next.
     for (let i = this.scorch.length - 1; i >= 0; i--) {

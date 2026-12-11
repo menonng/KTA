@@ -15,6 +15,7 @@
 // Everyone has 100 health. A punch takes a fifth of it, a pistol round under half; a head shot is
 // worth 2.5 rounds. People drop the cash they carry when they go down.
 import type { Walker } from '../render/humans';
+import { RAG, type Kick } from './ragdoll';
 
 export type Victim = Walker & {
   /** Crowd index this person was taken from (-1: a driver, a commuter, a trader). */
@@ -67,6 +68,26 @@ const G = 9.8;
 
 export interface Cash { x: number; y: number; z: number; amt: number; t: number }
 
+/**
+ * A blow (see Victims.hit). For the ragdoll: `at` / `dir` where a round struck and its path,
+ * `blast` when a blast pushes the body part by part (Victims.onBlast) rather than at one point.
+ */
+export interface HitOpts {
+  shove?: number;
+  drop?: boolean;
+  lethal?: boolean;
+  wound?: boolean;
+  stun?: number;
+  lift?: number;
+  spin?: number;
+  tx: number;
+  tz: number;
+  world?: boolean;
+  at?: [number, number, number];
+  dir?: [number, number, number];
+  blast?: boolean;
+}
+
 interface Deps {
   game: { park_pedestrian(i: number, secs: number): void; resolve_circle(x: number, z: number, r: number): Float32Array | number[]; ground_y(x: number, z: number): number };
   lookOf(i: number): { kind: number; scale: number; shade: number };
@@ -86,6 +107,8 @@ export class Victims {
   released: Victim[] = [];
   /** Held people let go because they were struck ('hit') or frightened ('scare'); drained by provoke.ts. */
   unheld: { v: Victim; k: 'hit' | 'scare' }[] = [];
+  /** Falls are ragdolls (play/ragdoll.ts, set by main): no pendulum or tumble of our own. */
+  ragdoll = false;
 
   constructor(private d: Deps) {}
 
@@ -133,7 +156,7 @@ export class Victims {
    * whether someone at zero is dead or only out cold (fists and stun weapons knock out);
    * `wound` (a bullet) puts anyone left at half or less on the ground, alive.
    */
-  hit(v: Victim, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; tx: number; tz: number; world?: boolean }) {
+  hit(v: Victim, dmg: number, from: number, o: HitOpts) {
     if (v.dead) return;
     v.world = !!o.world;
     if (v.held) {
@@ -148,10 +171,18 @@ export class Victims {
     v.vx += Math.sin(from) * sh;
     v.vz += Math.cos(from) * sh;
     v.life = Math.max(v.life, 14);
+    this.kick(v, dmg, from, sh, o);
     if (v.hp <= 0 || o.drop || o.stun || (o.wound && v.hp <= 50)) {
       if (v.hp <= 0 && o.lethal) v.dead = true;
       const lift = v.under ? 0 : o.lift ?? 0;
-      if (lift > 1.5 && (v.st !== 'fly' || (v.vy ?? 0) < lift)) this.launch(v, from, lift, o.spin);
+      if (this.ragdoll) {
+        // The ragdoll takes it from here (play/ragdoll.ts): the pushes above throw the body.
+        if (v.st !== 'down' && v.st !== 'fall' && v.st !== 'fly') {
+          v.st = lift > 1.5 ? 'fly' : 'fall';
+          v.t = 0;
+          v.pose = undefined;
+        }
+      } else if (lift > 1.5 && (v.st !== 'fly' || (v.vy ?? 0) < lift)) this.launch(v, from, lift, o.spin);
       else if (v.st !== 'down' && v.st !== 'fall' && v.st !== 'fly') {
         v.st = 'fall';
         v.t = 0;
@@ -180,6 +211,36 @@ export class Victims {
     v.side = (v.seed * 31.3) % 1 < 0.5 ? 1 : -1;
     this.events.push({ k: 'scream', x: v.x, z: v.z });
   }
+
+  /**
+   * Where a blow lands, for the ragdoll (play/ragdoll.ts; dropped while the person stays on their
+   * feet): a round at the point it struck along its path (`at`, `dir`); a car's bumper low on the
+   * legs, lifting the body over (`lift`); a fist or shove at the chest. Blasts push every part
+   * from their centre instead (Victims.onBlast).
+   */
+  /** The push of a round of `dmg` landing at `at` going along `dir` (on the parts near it). */
+  roundKick(at: readonly number[], dir: readonly number[], dmg: number): Kick {
+    const k = (2.2 + Math.min(80, dmg) * 0.055) * RAG.shot;
+    return { x: at[0], y: at[1], z: at[2], vx: dir[0] * k, vy: dir[1] * k, vz: dir[2] * k, r: 0.2, all: 0.15 };
+  }
+
+  private kick(v: Victim, dmg: number, from: number, sh: number, o: HitOpts) {
+    if (o.blast) return;
+    const s = v.scale, fx = Math.sin(from), fz = Math.cos(from);
+    const ks = (v.kicks ??= []);
+    if (o.at && o.dir) ks.push(this.roundKick(o.at, o.dir, dmg));
+    else if ((o.lift ?? 0) > 0) {
+      const k = sh * RAG.car;
+      ks.push({ x: v.x - fx * 0.2, y: v.y + 0.5 * s, z: v.z - fz * 0.2, vx: fx * k * 1.1, vy: (o.lift ?? 0) * 0.4, vz: fz * k * 1.1, r: 0.5, all: 0.3 });
+      ks.push({ x: v.x, y: v.y + 1.0 * s, z: v.z, vx: fx * k * 0.25, vy: (o.lift ?? 0) * 0.75, vz: fz * k * 0.25, r: 0.6, all: 0.6 });
+    } else {
+      const k = sh * 0.85 * RAG.blow;
+      ks.push({ x: v.x - fx * 0.25, y: v.y + 1.3 * s, z: v.z - fz * 0.25, vx: fx * k, vy: 0.3, vz: fz * k, r: 0.45, all: 0.35 });
+    }
+  }
+
+  /** A blast at (x, y, z) of radius R (play.ts explode): set by main to the ragdolls. */
+  onBlast?: (x: number, y: number, z: number, R: number) => void;
 
   /** Frightened without being touched (a gun pointed their way, shots close by). */
   scare(v: Victim, tx: number, tz: number) {
@@ -303,7 +364,8 @@ export class Victims {
       }
       // The blow's velocity carries them a little and dies away.
       const sp = Math.hypot(v.vx, v.vz);
-      if (sp > 0.05) {
+      if (v.rag) v.vx = v.vz = 0;
+      else if (sp > 0.05) {
         const got = this.move(v, v.vx * dt, v.vz * dt);
         // In the air only drag slows them; against a wall they stop dead and drop.
         if (v.st === 'fly' && got < 0.5 && sp > 2) {
@@ -366,48 +428,20 @@ export class Victims {
           v.life -= dt;
           break;
         }
-        case 'fly': {
-          v.v = 0;
-          v.fall = 0;
-          v.vy = (v.vy ?? 0) - G * dt;
-          v.air = (v.air ?? 0) + v.vy * dt;
-          v.spin = (v.spin ?? 0) + (v.spinV ?? 0) * dt;
-          v.roll = (v.roll ?? 0) + (v.rollV ?? 0) * dt;
-          // Hips this far up need this much room below them: touching down?
-          const gap = v.air + HIP * v.scale - this.reach(v);
-          if (gap <= 0 && v.vy < 0) {
-            v.air -= gap;
-            this.events.push({ k: 'thud', x: v.x, z: v.z, v: -v.vy });
-            if (v.vy < -4 && (v.bounces ?? 0) < 2) {
-              // Bounce: most of the energy goes into the ground, the tumble slows and skews.
-              v.bounces = (v.bounces ?? 0) + 1;
-              v.vy *= -0.3;
-              v.spinV = (v.spinV ?? 0) * 0.45 + (((v.seed * 13.7 + v.bounces) % 1) - 0.5) * 3;
-              v.rollV = (v.rollV ?? 0) * 0.5;
-              v.vx *= 0.6;
-              v.vz *= 0.6;
-            } else {
-              v.vx *= 0.5;
-              v.vz *= 0.5;
-              this.land(v);
+        case 'fly':
+        case 'fall':
+          if (v.rag) {
+            // The ragdoll moves the body; lying once it has come to rest.
+            v.v = 0;
+            if ((v.rag as { still?: boolean }).still || v.t > 3) {
+              v.st = 'down';
+              v.t = 0;
             }
+            break;
           }
-          if (v.t > 6) this.land(v);
+          if (v.st === 'fall') this.pendulum(v, dt);
+          else this.tumble(v, dt);
           break;
-        }
-        case 'fall': {
-          // An inverted pendulum about the feet: gravity tips it over faster and faster.
-          let a = (v.fall ?? 0) * (Math.PI / 2);
-          v.fallV = (v.fallV ?? 0.5) + 8.4 * Math.sin(Math.max(0.03, a)) * dt;
-          a += v.fallV * dt;
-          v.fall = Math.min(1, a / (Math.PI / 2));
-          v.v = 0;
-          if (v.fall >= 1) {
-            v.st = 'down';
-            v.t = 0;
-          }
-          break;
-        }
         case 'down':
           v.fall = 1;
           v.v = 0;
@@ -441,6 +475,49 @@ export class Victims {
         this.list.splice(n, 1);
       }
     }
+  }
+
+  /** Going over without a ragdoll: an inverted pendulum about the feet, faster and faster. */
+  private pendulum(v: Victim, dt: number) {
+    let a = (v.fall ?? 0) * (Math.PI / 2);
+    v.fallV = (v.fallV ?? 0.5) + 8.4 * Math.sin(Math.max(0.03, a)) * dt;
+    a += v.fallV * dt;
+    v.fall = Math.min(1, a / (Math.PI / 2));
+    v.v = 0;
+    if (v.fall >= 1) {
+      v.st = 'down';
+      v.t = 0;
+    }
+  }
+
+  /** In the air without a ragdoll: a ballistic arc, tumbling about the hips, bouncing on landing. */
+  private tumble(v: Victim, dt: number) {
+    v.v = 0;
+    v.fall = 0;
+    v.vy = (v.vy ?? 0) - G * dt;
+    v.air = (v.air ?? 0) + v.vy * dt;
+    v.spin = (v.spin ?? 0) + (v.spinV ?? 0) * dt;
+    v.roll = (v.roll ?? 0) + (v.rollV ?? 0) * dt;
+    // Hips this far up need this much room below them: touching down?
+    const gap = v.air + HIP * v.scale - this.reach(v);
+    if (gap <= 0 && v.vy < 0) {
+      v.air -= gap;
+      this.events.push({ k: 'thud', x: v.x, z: v.z, v: -v.vy });
+      if (v.vy < -4 && (v.bounces ?? 0) < 2) {
+        // Bounce: most of the energy goes into the ground, the tumble slows and skews.
+        v.bounces = (v.bounces ?? 0) + 1;
+        v.vy *= -0.3;
+        v.spinV = (v.spinV ?? 0) * 0.45 + (((v.seed * 13.7 + v.bounces) % 1) - 0.5) * 3;
+        v.rollV = (v.rollV ?? 0) * 0.5;
+        v.vx *= 0.6;
+        v.vz *= 0.6;
+      } else {
+        v.vx *= 0.5;
+        v.vz *= 0.5;
+        this.land(v);
+      }
+    }
+    if (v.t > 6) this.land(v);
   }
 
   /** Let someone go at once (back to the crowd, or simply gone). */

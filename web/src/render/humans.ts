@@ -16,6 +16,7 @@ import { ktx2Loader } from './ktx2';
 import { fetchBinz } from '../net';
 import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
 import { ACT_CLIP, ACT_PROP, RIDER_LOOK, type Prop } from './acts';
+import type { Kick, RagRest, RagView } from '../play/ragdoll';
 
 /** Clip names: idle, run, walk0..walkN. */
 export type Clip = string;
@@ -52,6 +53,9 @@ interface Header {
   variants: Record<string, VariantInfo>;
   clips: Record<Clip, { frames: number; fps?: number; variants: Record<string, { data: number; speed: number }> }>;
 }
+
+/** Animation texture rows kept free for ragdolls per body (more are added 8 at a time when needed). */
+const RAG_ROWS = 8;
 
 /** Per-variant GPU data: geometry per LOD, textures, animation texture, clip offsets. */
 export class HumanKind {
@@ -109,6 +113,12 @@ export class HumanKind {
     }
     const nb = h.bones.length;
     this.nb = nb;
+    // Bone end points (rest): the ragdoll's head, hand and toe points (play/ragdoll.ts).
+    this.ends = new Float32Array(nb * 3);
+    for (let b = 0; b < nb; b++) {
+      const kid = h.parents.indexOf(b);
+      for (let c = 0; c < 3; c++) this.ends[b * 3 + c] = v.defs ? v.defs[b * 6 + 3 + c] : kid >= 0 ? v.pivots[kid * 3 + c] : v.pivots[b * 3 + c] + (c === 1 ? 0.1 : 0);
+    }
     const ni = h.bones.indexOf('neck');
     this.neckPivot = new THREE.Vector3(v.pivots[ni * 3], v.pivots[ni * 3 + 1], v.pivots[ni * 3 + 2]);
     const pv = (b: number) => new THREE.Vector3(v.pivots[b * 3], v.pivots[b * 3 + 1], v.pivots[b * 3 + 2]);
@@ -129,11 +139,60 @@ export class HumanKind {
     const clips = Object.keys(h.clips) as Clip[];
     this.walks = clips.filter((c) => c.startsWith('walk'));
     const rows = clips.reduce((s, c) => s + h.clips[c].frames, 0);
-    const tex = new Float32Array(rows * nb * 3 * 4);
+    // A few rows past the clips are kept for ragdolls (their own bone matrices; see ragAlloc).
+    const tex = new Float32Array((rows + RAG_ROWS) * nb * 3 * 4);
     this.bake(h.clips, h.animFormat, h.fps, anim, clips, 0, tex);
-    this.anim = new THREE.DataTexture(tex, nb * 3, rows, THREE.RGBAFormat, THREE.FloatType);
+    for (let r = rows + RAG_ROWS - 1; r >= rows; r--) this.ragFree.push(r);
+    this.anim = this.animTex(tex, rows + RAG_ROWS);
+  }
+
+  /** Rest bone end points (model space, x, y, z per bone). */
+  readonly ends: Float32Array;
+  /** Rest joints (model space, x, y, z per bone). */
+  get pivots(): ArrayLike<number> {
+    return this.piv;
+  }
+  /** Animation texture rows free for ragdolls. */
+  private ragFree: number[] = [];
+  /** The animation texture last uploaded (only then can a ragdoll row go up on its own). */
+  private animUp: THREE.Texture | null = null;
+
+  private animTex(data: Float32Array, rows: number) {
+    const t = new THREE.DataTexture(data, this.nb * 3, rows, THREE.RGBAFormat, THREE.FloatType);
+    t.needsUpdate = true;
+    t.onUpdate = () => {
+      this.animUp = t;
+    };
+    this.animU.value = t;
+    return t;
+  }
+
+  /** A row of the animation texture for one ragdoll's bone matrices (the texture grows when they run out). */
+  ragAlloc(): number {
+    if (!this.ragFree.length) {
+      const old = this.anim.image.data as Float32Array;
+      const rows0 = this.anim.image.height;
+      const tex = new Float32Array((rows0 + RAG_ROWS) * this.nb * 12);
+      tex.set(old);
+      for (let r = rows0 + RAG_ROWS - 1; r >= rows0; r--) this.ragFree.push(r);
+      const prev = this.anim;
+      this.anim = this.animTex(tex, rows0 + RAG_ROWS);
+      prev.dispose();
+    }
+    return this.ragFree.pop()!;
+  }
+
+  ragRelease(row: number) {
+    if (!this.ragFree.includes(row)) this.ragFree.push(row);
+  }
+
+  /** Write one ragdoll's bone matrices (12 floats a bone, as baked) into its row; only that row is uploaded. */
+  ragWrite(row: number, bones: Float32Array) {
+    const n = this.nb * 12, at = row * n;
+    const data = this.anim.image.data as Float32Array;
+    data.set(bones.length > n ? bones.subarray(0, n) : bones, at);
+    if (this.animUp === this.anim) this.anim.addUpdateRange(at, n);
     this.anim.needsUpdate = true;
-    this.animU.value = this.anim;
   }
 
   /** Bake clips (frames of root offset + bone quaternions) into bone matrices from texture row `row0`. */
@@ -195,9 +254,7 @@ export class HumanKind {
     tex.set(old);
     this.bake(more.clips, more.animFormat, 10, anim, names, rows0, tex);
     const prev = this.anim;
-    this.anim = new THREE.DataTexture(tex, this.nb * 3, rows, THREE.RGBAFormat, THREE.FloatType);
-    this.anim.needsUpdate = true;
-    this.animU.value = this.anim;
+    this.anim = this.animTex(tex, rows);
     prev.dispose();
   }
 
@@ -787,6 +844,31 @@ export interface Walker {
   prop?: Prop;
   /** Head turned (yaw, pitch; radians) relative to the body. */
   look?: [number, number];
+  /**
+   * Lying as a ragdoll (play/ragdoll.ts): drawn from its own bone matrices, relative to x, y, z
+   * and yaw (which the ragdoll keeps under the pelvis while it lasts).
+   */
+  rag?: RagView;
+  /** Pushes not yet passed to the ragdoll (a round, a fist, a bumper): consumed every frame. */
+  kicks?: Kick[];
+  /** The protagonist's stand-in for the ragdolls (People.heroBody). */
+  hero?: boolean;
+}
+
+/** Instance matrix as HumanLayer.add builds it (heading, lean, whole-body pitch about pivotY). */
+const imQ = new THREE.Quaternion(), imQ2 = new THREE.Quaternion(), imV = new THREE.Vector3(), imS = new THREE.Vector3();
+function instanceMatrix(out: THREE.Matrix4, x: number, y: number, z: number, yaw: number, scale: number, lean = 0, pitch = 0, pivotY = 0.9) {
+  imQ.setFromAxisAngle(imS.set(0, 1, 0), yaw);
+  if (lean) imQ.multiply(imQ2.setFromAxisAngle(imS.set(0, 0, 1), lean));
+  imV.set(x, y, z);
+  if (pitch) {
+    imQ.multiply(imQ2.setFromAxisAngle(imS.set(1, 0, 0), pitch));
+    imQ2.setFromAxisAngle(imS.set(0, 1, 0), yaw);
+    const p0 = new THREE.Vector3(0, pivotY * scale, 0);
+    const p1 = p0.clone().applyQuaternion(imQ2.clone().invert().multiply(imQ));
+    imV.add(p0.sub(p1).applyQuaternion(imQ2));
+  }
+  return out.compose(imV, imQ, imS.set(scale, scale, scale));
 }
 
 /** Someone drawn this frame holding something (render/carried.ts places it in their hands). */
@@ -896,6 +978,18 @@ export class People {
   private runU: Float32Array;
   /** Walkers lying down without a fall of their own (officers): how far over they are. */
   private fallOf = new WeakMap<Walker, number>();
+  /**
+   * The protagonist as a walker for the ragdolls (play/ragdoll.ts; main.ts keeps it at his place
+   * and says when he is down): while it has a ragdoll he is drawn from it.
+   */
+  readonly heroBody: Walker = { x: 0, y: 0, z: 0, yaw: 0, v: 0, u: 0, seed: 0.5, scale: 1, hero: true };
+  /** How each walker, and each crowd pedestrian (8 numbers), was drawn last: the pose a ragdoll starts from. */
+  private rec = new WeakMap<Walker, { layer: HumanLayer; a: number; b: number; bl: number; ua: number; ub: number; ubl: number; uw: number; m: THREE.Matrix4; frame: number }>();
+  private crowdRec: Float32Array;
+  private crowdFrame: Uint32Array;
+  /** Ragdoll rows in use: its body, row, the matrices' version uploaded, the frame it was last drawn. */
+  private ragRows = new Map<RagView, { kind: HumanKind; row: number; ver: number; seen: number }>();
+  private ragBuf = new Float32Array(20 * 12);
   /** Walkers drawn in an action pose this frame: their layer and the two rows blended (phoneOf). */
   private drawn = new WeakMap<Walker, { layer: HumanLayer; a: number; b: number; bl: number; clip: string; frame: number }>();
   private frameNo = 0;
@@ -942,6 +1036,8 @@ export class People {
     this.upAct = new Uint8Array(count);
     this.upW = new Float32Array(count);
     this.sway = new Float32Array(count);
+    this.crowdRec = new Float32Array(count * 8);
+    this.crowdFrame = new Uint32Array(count);
     // Age and sex mix from the region's living population (data/regions.json).
     kinds.crowd.forEach((k, i) => {
       if (/padding|coat/.test(k.variant)) return;
@@ -1062,6 +1158,12 @@ export class People {
       const clip = st.sit && this.hero.kind.clipFrames.sit !== undefined ? 'sit' : st.ride ? 'ride' : 'drive';
       const [ra, rb, f] = this.hero.rows(clip, this.idleU);
       this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1, 0, 0, st.lean ?? 0);
+    } else if (this.heroBody.rag && this.heroBody.rag.ver > 0) {
+      // Down as a ragdoll (or getting up from it).
+      const hb = this.heroBody;
+      const row = this.ragRow(hb.rag!, this.hero, a, b, bl);
+      this.hero.add(0, hb.x, hb.y, hb.z, hb.yaw, row, row, 0, 1, 1);
+      this.shade(hb.x, hb.y, hb.z, 1.25);
     } else if (this.heroDown) {
       const [ra] = this.hero.rows('idle', 0);
       this.hero.add(0, px, py + 0.14, pz, yaw, ra, ra, 0, 1, 1, 0, 0, Math.PI / 2);
@@ -1185,9 +1287,20 @@ export class People {
       // A drunk walk home sways from side to side (sim/streetlife.ts sets `sway`).
       layer.add(lod, x, crowdY[i] ?? 0, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] * (1 - wRun) * kLook : 0, lod < 2 ? this.lookP[i] * kLook : 0, this.sway[i] ? this.sway[i] * Math.sin(this.gazeT * 1.7 + i) : 0, pitch, 0.9);
       if (this.wearFn) this.wearCrowd(layer, i);
+      const cr = this.crowdRec, co = i * 8;
+      cr[co] = ra;
+      cr[co + 1] = rb;
+      cr[co + 2] = f;
+      cr[co + 6] = 0;
+      cr[co + 7] = pitch;
+      this.crowdFrame[i] = this.frameNo;
       if (uw > 0.001) {
         const [ua, ub, ubl] = layer.rows(uclip!, this.gazeT / (layer.kind.clipSecs[uclip!] || 3) + ((i * 0.618) % 1));
         layer.setUpper(ua, ub, ubl, uw);
+        cr[co + 3] = ua;
+        cr[co + 4] = ub;
+        cr[co + 5] = ubl;
+        cr[co + 6] = uw;
         if (lod === 0 && d < 16) this.hold(ACT_PROP[act], layer, ra, rb, f, ua, ub, ubl, uw, i * 0.618);
       } else if (lod === 0 && d < 16 && (act === 19 || act === 20)) this.hold(ACT_PROP[act], layer, ra, rb, f, 0, 0, 0, 0, i * 0.618);
       if (d < 60) this.shade(x, crowdY[i] ?? 0, z, this.scaleOf[i]);
@@ -1248,21 +1361,186 @@ export class People {
    * blended by speed like the protagonist. `u` (gait phase) is advanced here. Call after
    * update() and before addRiders(), which closes the layers.
    */
+  /** The body a walker is drawn in (null: not yet, its textures are still coming). */
+  private walkerLayer(w: Walker): HumanLayer | null {
+    if (w.kind !== undefined && this.layers[w.kind]) {
+      // The same body they wore in the crowd (not drawn until its textures are in, like the crowd).
+      const layer = this.layers[w.kind];
+      return layer.kind.ready ? layer : null;
+    }
+    if (w.civ) {
+      const civs = this.layers.filter((l, i) => !this.uniformed.includes(i) && l.kind.ready && l.kind.style !== 'child');
+      return civs.length ? civs[Math.floor(w.seed * 9973) % civs.length] : null;
+    }
+    return this.uniformed.length ? this.layers[this.uniformed[Math.floor(w.seed * 9973) % this.uniformed.length]] : null;
+  }
+
+  /** Note how a walker was just drawn on `layer` (the pose a ragdoll would start from). */
+  private note(w: Walker, layer: HumanLayer, a: number, b: number, bl: number, ua = 0, ub = 0, ubl = 0, uw = 0) {
+    let r = this.rec.get(w);
+    if (!r) this.rec.set(w, (r = { layer, a, b, bl, ua, ub, ubl, uw, m: new THREE.Matrix4(), frame: 0 }));
+    Object.assign(r, { layer, a, b, bl, ua, ub, ubl, uw, frame: this.frameNo });
+    r.m.copy(layer.lastM);
+  }
+
+  private poseHold = { m: new THREE.Matrix4() } as Hold;
+  private poseM = new THREE.Matrix4();
+  /**
+   * A walker's bones as drawn last frame (rest model space -> world, 3 x 4 row-major, 12 floats
+   * a bone, scale included) into `out`, for a ragdoll starting from them; null when its body is
+   * not drawn yet. Pedestrians just taken from the crowd start from their crowd pose.
+   */
+  pose(w: Walker, out: Float32Array): RagRest | null {
+    const H = this.poseHold, M = this.poseM;
+    let layer: HumanLayer | null = null;
+    let speed = w.v || 0;
+    H.ua = H.ub = H.ubl = H.w = 0;
+    const recent = (f: number) => f > 0 && f >= this.frameNo - 2;
+    const ci = (w as { i?: number }).i ?? w.crowdI ?? -1;
+    const r = w.hero ? null : this.rec.get(w);
+    if (w.hero) {
+      layer = this.hero;
+      const h = this.hu;
+      if (recent(h.frame)) {
+        Object.assign(H, { a: h.a, b: h.b, bl: h.bl, ua: h.ua, ub: h.ub, ubl: h.ubl, w: h.w });
+        M.copy(this.hero.lastM);
+      } else {
+        const [ra] = layer.rows('idle', 0);
+        Object.assign(H, { a: ra, b: ra, bl: 0 });
+        instanceMatrix(M, w.x, w.y, w.z, w.yaw, 1);
+      }
+    } else if (r && recent(r.frame)) {
+      layer = r.layer;
+      Object.assign(H, { a: r.a, b: r.b, bl: r.bl, ua: r.ua, ub: r.ub, ubl: r.ubl, w: r.uw });
+      M.copy(r.m);
+    } else if (ci >= 0 && ci < this.count && recent(this.crowdFrame[ci])) {
+      layer = this.layers[this.kindOf[ci]];
+      const cr = this.crowdRec, o = ci * 8;
+      Object.assign(H, { a: cr[o], b: cr[o + 1], bl: cr[o + 2], ua: cr[o + 3], ub: cr[o + 4], ubl: cr[o + 5], w: cr[o + 6] });
+      instanceMatrix(M, w.x, w.y, w.z, w.yaw, w.scale, 0, cr[o + 7], 0.9);
+      speed = Math.max(speed, this.paceOf[ci]);
+    } else {
+      layer = this.walkerLayer(w);
+      if (!layer) return null;
+      const [ra] = layer.rows('idle', 0);
+      Object.assign(H, { a: ra, b: ra, bl: 0 });
+      instanceMatrix(M, w.x, w.y, w.z, w.yaw, w.scale);
+    }
+    if (!layer || !layer.kind.ready) return null;
+    const k = layer.kind;
+    H.kind = k;
+    H.m.copy(M);
+    const B = this.gm[0];
+    for (let b = 0; b < k.nb && b < 20; b++) {
+      this.holdBone(H, b, B);
+      const e = B.elements, o = b * 12;
+      out[o] = e[0];
+      out[o + 1] = e[4];
+      out[o + 2] = e[8];
+      out[o + 3] = e[12];
+      out[o + 4] = e[1];
+      out[o + 5] = e[5];
+      out[o + 6] = e[9];
+      out[o + 7] = e[13];
+      out[o + 8] = e[2];
+      out[o + 9] = e[6];
+      out[o + 10] = e[10];
+      out[o + 11] = e[14];
+    }
+    return { nb: k.nb, piv: k.pivots, ends: k.ends, speed };
+  }
+
+  /**
+   * The animation texture row a ragdoll is drawn from on `layer` (its matrices uploaded when they
+   * changed). Getting up, the row is blended here from the ragdoll's pose through a crouch to the
+   * standing rows (a, b, bl) the walker would otherwise be drawn in.
+   */
+  private ragRow(rag: RagView, layer: HumanLayer, a: number, b: number, bl: number): number {
+    const k = layer.kind;
+    let e = this.ragRows.get(rag);
+    if (e && e.kind !== k) {
+      e.kind.ragRelease(e.row);
+      e = undefined;
+    }
+    if (!e) this.ragRows.set(rag, (e = { kind: k, row: k.ragAlloc(), ver: -1, seen: 0 }));
+    e.seen = this.frameNo;
+    if (rag.rise >= 0) {
+      this.riseBones(rag, layer, a, b, bl, this.ragBuf);
+      k.ragWrite(e.row, this.ragBuf);
+      e.ver = -1;
+    } else if (e.ver !== rag.ver) {
+      k.ragWrite(e.row, rag.bones);
+      e.ver = rag.ver;
+    }
+    return e.row;
+  }
+
+  private rbM = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
+  private rbQ = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+  private rbV = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  /**
+   * Getting up: per bone, from the ragdoll's pose (rotation slerped, joint moved in a line) to a
+   * crouch (on the back: sitting up into a squat; face down: deeper, onto the knees and hands)
+   * in the first half, then to standing.
+   */
+  private riseBones(rag: RagView, layer: HumanLayer, a: number, b: number, bl: number, out: Float32Array) {
+    const k = layer.kind, t = k.anim.image.data as Float32Array, n = k.nb * 3 * 4, piv = k.pivots;
+    const u = Math.min(1, Math.max(0, rag.rise));
+    const [Mc, Ma, Mb, Rel] = this.rbM;
+    const [qa, qb] = this.rbQ;
+    const [pa, pb, rest] = this.rbV;
+    // The crouch: idle and sit blended as drawn for someone cowering, pitched forward about the knees.
+    const [ia] = layer.rows('idle', 0);
+    const sa = k.clipFrames.sit ? layer.frame('sit', 0) : ia;
+    const pitch = rag.prone ? 0.95 : 0.5, low = rag.prone ? 0.2 : 0.1, pv = 0.45;
+    Rel.makeTranslation(0, pv - low, 0).multiply(Mc.makeRotationX(pitch)).multiply(Ma.makeTranslation(0, -pv, 0));
+    const first = u < 0.5;
+    const s0 = first ? u / 0.5 : (u - 0.5) / 0.5;
+    const s = s0 * s0 * (3 - 2 * s0);
+    const row = (r0: number, r1: number, f: number, bone: number, M: THREE.Matrix4) => {
+      const i0 = r0 * n + bone * 12, i1 = r1 * n + bone * 12;
+      const g = (j: number) => t[i0 + j] * (1 - f) + t[i1 + j] * f;
+      return M.set(g(0), g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), g(9), g(10), g(11), 0, 0, 0, 1);
+    };
+    for (let bone = 0; bone < k.nb && bone < 20; bone++) {
+      rest.set(piv[bone * 3], piv[bone * 3 + 1], piv[bone * 3 + 2]);
+      const crouch = (M: THREE.Matrix4) => row(ia, sa, 0.72, bone, M).premultiply(Rel);
+      if (first) {
+        const o = bone * 12, B = rag.bones;
+        Ma.set(B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], B[o + 6], B[o + 7], B[o + 8], B[o + 9], B[o + 10], B[o + 11], 0, 0, 0, 1);
+        crouch(Mb);
+      } else {
+        crouch(Ma);
+        row(a, b, bl, bone, Mb);
+      }
+      qa.setFromRotationMatrix(Ma);
+      qb.setFromRotationMatrix(Mb);
+      pa.copy(rest).applyMatrix4(Ma);
+      pb.copy(rest).applyMatrix4(Mb);
+      qa.slerp(qb, s);
+      pa.lerp(pb, s);
+      Mc.makeRotationFromQuaternion(qa);
+      const e = Mc.elements;
+      const o = bone * 12;
+      out[o] = e[0];
+      out[o + 1] = e[4];
+      out[o + 2] = e[8];
+      out[o + 3] = pa.x - (e[0] * rest.x + e[4] * rest.y + e[8] * rest.z);
+      out[o + 4] = e[1];
+      out[o + 5] = e[5];
+      out[o + 6] = e[9];
+      out[o + 7] = pa.y - (e[1] * rest.x + e[5] * rest.y + e[9] * rest.z);
+      out[o + 8] = e[2];
+      out[o + 9] = e[6];
+      out[o + 10] = e[10];
+      out[o + 11] = pa.z - (e[2] * rest.x + e[6] * rest.y + e[10] * rest.z);
+    }
+  }
+
   addWalkers(dt: number, list: readonly Walker[], camera: THREE.Camera) {
     for (const w of list) {
-      let layer: HumanLayer;
-      if (w.kind !== undefined && this.layers[w.kind]) {
-        // The same body they wore in the crowd (not drawn until its textures are in, like the crowd).
-        layer = this.layers[w.kind];
-        if (!layer.kind.ready) continue;
-      } else if (w.civ) {
-        const civs = this.layers.filter((l, i) => !this.uniformed.includes(i) && l.kind.ready && l.kind.style !== 'child');
-        if (!civs.length) continue;
-        layer = civs[Math.floor(w.seed * 9973) % civs.length];
-      } else {
-        if (!this.uniformed.length) continue;
-        layer = this.layers[this.uniformed[Math.floor(w.seed * 9973) % this.uniformed.length]];
-      }
+      const layer = this.walkerLayer(w);
+      if (!layer) continue;
       const k = layer.kind;
       const walk = k.walks[0];
       const wMove = smooth(0.08, 0.6, w.v);
@@ -1292,6 +1570,16 @@ export class People {
         fall = p * p;
       }
       const sit = k.clipFrames.sit ? layer.rows('sit', 0)[0] : a;
+      if (w.rag && w.rag.ver > 0) {
+        // A ragdoll (play/ragdoll.ts): its own bone matrices from a row of the animation texture.
+        this.fallOf.set(w, 0);
+        const row = this.ragRow(w.rag, layer, a, b, bl);
+        layer.add(lod, w.x, w.y, w.z, w.yaw, row, row, 0, w.scale, shade);
+        this.wearWalker(layer, w);
+        this.shade(w.x, w.y, w.z, w.scale * 1.25);
+        this.visible++;
+        continue;
+      }
       if (w.air !== undefined && k.clipFrames.flail) {
         // In the air: limbs flailing, the whole body tumbling about the hips.
         w.u = (w.u + dt / k.clipSecs.flail) % 1;
@@ -1328,19 +1616,22 @@ export class People {
         if (up) {
           const [ua, ub, ubl] = layer.rows(up.clip, up.u);
           layer.setUpper(ua, ub, ubl, Math.min(1, up.w));
-        }
+          this.note(w, layer, ra, sit, 0.72 * cower, ua, ub, ubl, Math.min(1, up.w));
+        } else this.note(w, layer, ra, sit, 0.72 * cower);
       } else if (up && flinch < 0.3) {
         // Walking or standing with something going on in the hands (a phone, a guard, a grab).
         layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, w.look?.[0] ?? 0, w.look?.[1] ?? 0, 0, 0.14 * wRun, 0.9);
         this.wearWalker(layer, w);
         const [ua, ub, ubl] = layer.rows(up.clip, up.u);
         layer.setUpper(ua, ub, ubl, Math.min(1, up.w));
+        this.note(w, layer, a, b, bl, ua, ub, ubl, Math.min(1, up.w));
         if (w.prop && lod === 0) this.hold(w.prop, layer, a, b, bl, ua, ub, ubl, Math.min(1, up.w), w.seed);
       } else if (flinch > 0.001) {
         // Jolted back from the blow: chest and head thrown back, the stride broken.
         const [ra] = layer.rows('idle', 0);
         layer.add(lod, w.x, w.y, w.z, w.yaw, a, ra, Math.min(1, bl + flinch), w.scale, shade, 0, -0.4 * flinch, 0.08 * flinch * (w.side ?? 1), -0.24 * flinch, 0.9);
         this.wearWalker(layer, w);
+        this.note(w, layer, a, ra, Math.min(1, bl + flinch));
       } else if (w.act && w.act.w > 0.005 && k.clipFrames[w.act.clip]) {
         // An action over the gait, as the protagonist's (see heroAction). `once`: played through
         // a single time (u 0..1 from the first frame to the last, no wrap back to the start).
@@ -1352,9 +1643,11 @@ export class People {
         layer.add(lod, w.x, w.y, w.z, w.yaw, g, ar, wt, w.scale, shade, 0, 0, 0, 0.14 * wRun, 0.9);
         this.wearWalker(layer, w);
         this.drawn.set(w, { layer, a: g, b: ar, bl: wt, clip: w.act.clip, frame: this.frameNo });
+        this.note(w, layer, g, ar, wt);
       } else {
         layer.add(lod, w.x, w.y, w.z, w.yaw, a, b, bl, w.scale, shade, w.look?.[0] ?? 0, w.look?.[1] ?? 0, 0, 0.14 * wRun, 0.9);
         this.wearWalker(layer, w);
+        this.note(w, layer, a, b, bl);
       }
       this.shade(w.x, w.y, w.z, w.scale);
       this.visible++;
@@ -1499,7 +1792,7 @@ export class People {
    */
   heroBone(bone: number, out: THREE.Matrix4): boolean {
     const h = this.hu;
-    if (h.frame !== this.frameNo || this.heroSeat || this.heroAct || this.heroDown) return false;
+    if (h.frame !== this.frameNo || this.heroSeat || this.heroAct || this.heroDown || this.heroBody.rag) return false;
     const k = this.hero.kind;
     const [G, G1, C1] = this.gm;
     const pose = (b: number, o: THREE.Matrix4) => {
@@ -1630,6 +1923,12 @@ export class People {
       this.visible++;
     }
     for (const l of this.layers) l.end();
+    // Ragdoll rows not drawn for a while go back to their body's free list.
+    for (const [rag, e] of this.ragRows) {
+      if (e.seen >= this.frameNo - 2) continue;
+      e.kind.ragRelease(e.row);
+      this.ragRows.delete(rag);
+    }
     if (this.blob) {
       this.blob.count = this.nBlob;
       this.blob.instanceMatrix.needsUpdate = true;

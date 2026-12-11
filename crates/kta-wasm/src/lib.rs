@@ -486,9 +486,21 @@ impl Game {
         self.w.player.turn_frame(a);
     }
 
+    /// A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
+    /// and the floor there nearest y (NaN: no station space).
+    pub fn under_point(&self, x: f32, z: f32, y: f32, r: f32) -> Vec<f32> {
+        self.w.under_point(x, z, y, r).to_vec()
+    }
+
     /// Circle pushed out of building walls: [x, z].
     pub fn resolve_circle(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
         self.w.resolve_circle(x, z, r).to_vec()
+    }
+
+    /// What a circle at (x, z) cuts deepest into: [kind, depth, normal x, normal z]; kind 0 none,
+    /// 1 wall, 2 light box, 3 parked car, 4 street furniture, 5 alley clutter, 6 added box.
+    pub fn contact_at(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
+        self.w.contact_at(x, z, r).to_vec()
     }
 
     /// Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.

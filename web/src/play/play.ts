@@ -23,7 +23,11 @@ import { STATIONS_PLACED } from '../render/bikes';
 import { PoliceGear } from '../render/policegear';
 import { CarDoor, hasDoor } from '../render/doorfx';
 import { addDamage, damageTotal, HARD, IMPACT } from '../render/damage';
-import { Victims, type Victim } from './victims';
+import { Victims, type Victim, type HitOpts } from './victims';
+import { CRASHLOG, crashLog, contactName, SCRAPE_V, GLANCE_V, GLANCE_RATIO, CRASH_COOLDOWN } from './crashlog';
+
+/** What a blow does to whoever it lands on (Victims.hit without the striker's place). */
+type Blow = Omit<HitOpts, 'tx' | 'tz'>;
 import type { Commuters, Commuter } from '../sim/commuters';
 import type { TrainFolk } from './resist';
 import type { Clerks, Clerk } from './clerks';
@@ -40,7 +44,7 @@ type Car = CarInst & { v: number; steer: number; stuck: number; back: number; se
 /** A police officer on foot, from car `car` (its door at side `side`). */
 type Officer = Walker & { car: Car; side: number; home: boolean; cd?: number; blank?: boolean; aim?: number; hp?: number; stun?: number; downT?: number; looted?: boolean };
 /** Someone a round or a blow can land on. */
-type Body = { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Victim } | { k: 'com'; c: Commuter } | { k: 'clerk'; c: Clerk } | { k: 'rider'; id: number };
+type Body = { k: 'officer'; o: Officer } | { k: 'ped'; i: number } | { k: 'fled'; f: Victim } | { k: 'com'; c: Commuter } | { k: 'clerk'; c: Clerk } | { k: 'rider'; id: number } | { k: 'corpse'; w: Walker };
 /** What a round ended on (render/bulletfx.ts picks the puff by it). */
 export type RoundHit = 'air' | 'wall' | 'ground' | 'car' | 'body';
 /** Guns one hand can fire from the driver's seat. */
@@ -150,6 +154,14 @@ export class Play {
   private fleet: CarInst[] = [];
   private unseen = 0;
   private hurtT = 99;
+  // The player's car this frame: the hardest scrape (m/s into the wall), what and where it last
+  // touched; when its last crash was raised and how hard (one knock, one crash: crashlog.ts).
+  private scrapeV = 0;
+  private scrapeSoundT = -9;
+  private knockWhat = '';
+  private knockAt: [number, number] = [0, 0];
+  private crashT = -9;
+  private crashV = 0;
   private arrestT = 0;
   private officers: Officer[] = [];
   /** The 또롱이 rental running: game minutes ridden, warnings given. */
@@ -166,8 +178,9 @@ export class Play {
   armor = 0;
   /** C4 charges set and waiting for the detonator. */
   charges: { x: number; y: number; z: number; yaw: number }[] = [];
-  /** Explosions this frame, for the renderer (drained by main). */
-  blasts: { x: number; y: number; z: number; r: number }[] = [];
+  /** Explosions this frame, for the renderer (drained by main); `car` and its `paint` before the
+   * fire when a vehicle blew up (its debris and the heave of its body: render/debris.ts, jolt.ts). */
+  blasts: { x: number; y: number; z: number; r: number; car?: CarInst; paint?: number }[] = [];
   /** Camera shake 0..1 (decays). */
   shake = 0;
   /** Smoke and flames to draw this frame: position and kind (0 grey smoke, 1 black smoke, 2 fire). */
@@ -274,7 +287,7 @@ export class Play {
    * the victim, or null when `i` is not out on the street.
    */
   /** A station commuter is struck: the station lets go of them and they react like anyone. */
-  private hitCommuter(c: Commuter, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitCommuter(c: Commuter, dmg: number, from: number, o: Blow) {
     this.commuters?.release(c);
     const v = this.victims.adopt(c, true);
     v.st = 'stagger';
@@ -282,7 +295,7 @@ export class Play {
   }
 
   /** A shop clerk is struck: the shop lets go of them and they react like anyone. */
-  private hitClerk(c: Clerk, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitClerk(c: Clerk, dmg: number, from: number, o: Blow) {
     this.clerks?.release(c);
     const v = this.victims.adopt(c as unknown as Victim, true);
     v.st = 'stagger';
@@ -290,7 +303,7 @@ export class Play {
   }
 
   /** A passenger of the train car is struck (id from TrainFolk.targets): out of their place, and they react. */
-  private hitRider(id: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitRider(id: number, dmg: number, from: number, o: Blow) {
     const t = this.train;
     const w = t?.takeOut(id);
     if (!t || !w) return null;
@@ -326,7 +339,7 @@ export class Play {
     this.d.hud.toast(msg, ms);
   }
 
-  private hitPed(i: number, dmg: number, from: number, o: { shove?: number; drop?: boolean; lethal?: boolean; wound?: boolean; stun?: number; lift?: number; spin?: number; world?: boolean }) {
+  private hitPed(i: number, dmg: number, from: number, o: Blow) {
     const k = i * 4, cv = this.cv;
     let v = this.victims.of(i);
     if (!v) {
@@ -337,6 +350,11 @@ export class Play {
     }
     this.victims.hit(v, dmg, from, { ...o, tx: this.pv[0], tz: this.pv[2] });
     return v;
+  }
+
+  /** Debug (__kta.ragdoll.drop): crowd pedestrian `i` knocked flat where they stand. */
+  dropPed(i: number, dead = false) {
+    return this.hitPed(i, dead ? 999 : 1, 0, { drop: true, lethal: dead, shove: 0.01 });
   }
 
   /** Debug: armour spots. */
@@ -443,6 +461,8 @@ export class Play {
         if (o.down || !inReach(o.x, o.z, o.y)) continue;
         hit = true;
         this.hitOfficer(o, spec.dmg, spec.stun, face);
+        // The blow lands on the chest: the ragdoll takes it when the officer goes down.
+        (o.kicks ??= []).push({ x: o.x, y: o.y + 1.3, z: o.z, vx: fx * 2, vy: 0.3, vz: fz * 2, r: 0.45, all: 0.35 });
       }
       const blow = { shove: 2.2, stun: spec.stun || undefined };
       let struck = false;
@@ -549,7 +569,7 @@ export class Play {
       if (lying ? r > 0.8 || Math.abs(perp.y) > 0.3 : r > 0.45 || Math.abs(perp.y) > 0.75) return;
       if (Math.hypot(x - px, z - pz) > spec.range) return;
       [best, target, head] = [t, b, !lying && perp.y < -0.48 && r < 0.2];
-    });
+    }, true);
     let ground = false;
     // The ground stops a round aimed down; a car in the way takes it; the helicopter can be hit.
     if (d.y < -0.01) {
@@ -613,8 +633,14 @@ export class Play {
     // A round through the head counts two and a half times. Anyone a bullet leaves at half or
     // less goes down where they stand (`wound`).
     const dmg = spec.dmg * (head ? 2.5 : 1), along = Math.atan2(d.x, d.z);
-    const blow = { shove: gas ? 0.4 : 1.2 + spec.dmg * 0.03, lethal: !gas, wound: !gas, stun: spec.stun || undefined };
+    // Where the round lands and which way it travels: the body takes the push at that part.
+    const at: [number, number, number] = [end.x, end.y, end.z], dir: [number, number, number] = [d.x, d.y, d.z];
+    const blow: Blow = { shove: gas ? 0.4 : 1.2 + spec.dmg * 0.03, lethal: !gas, wound: !gas, stun: spec.stun || undefined, at, dir };
     const tg = target as Body | null;
+    if (tg && !gas && (tg.k === 'officer' || tg.k === 'corpse')) {
+      const w = tg.k === 'officer' ? tg.o : tg.w;
+      (w.kicks ??= []).push(this.victims.roundKick(at, dir, dmg));
+    }
     if (tg?.k === 'officer') this.hitOfficer(tg.o, dmg, spec.stun, face);
     else if (tg?.k === 'fled') this.victims.hit(tg.f, dmg, along, { ...blow, tx: px, tz: pz });
     else if (tg?.k === 'ped') this.hitPed(tg.i, dmg, along, blow);
@@ -631,10 +657,16 @@ export class Play {
   }
 
   /** Everyone a round or a blow could land on, with where they are (`lying`: on the ground). */
-  private eachBody(f: (x: number, y: number, z: number, lying: boolean, b: Body) => void) {
+  private eachBody(f: (x: number, y: number, z: number, lying: boolean, b: Body) => void, corpses = false) {
     const py = this.pv[1];
-    for (const o of this.officers) if (!o.down) f(o.x, o.y, o.z, false, { k: 'officer', o });
-    for (const v of this.victims.list) if (!v.dead) f(v.x, v.y, v.z, v.st === 'down', { k: 'fled', f: v });
+    for (const o of this.officers) {
+      if (!o.down) f(o.x, o.y, o.z, false, { k: 'officer', o });
+      else if (corpses && o.rag) f(o.x, o.y, o.z, true, { k: 'corpse', w: o });
+    }
+    for (const v of this.victims.list) {
+      if (!v.dead) f(v.x, v.y, v.z, v.st === 'down', { k: 'fled', f: v });
+      else if (corpses && v.rag) f(v.x, v.y, v.z, true, { k: 'corpse', w: v });
+    }
     for (let i = 0, k = 0; k < this.cv.length; i++, k += 4) {
       if (this.cv[k] < 1e5) f(this.cv[k], this.crowdY[i] ?? py, this.cv[k + 1], false, { k: 'ped', i });
     }
@@ -795,6 +827,7 @@ export class Play {
 
   /** The fuel goes up: a blast at the car, which is left a charred shell. */
   private explodeCar(c: Car) {
+    const paint = c.color;
     c.burnt = true;
     c.fireT = 0;
     c.color = 0x1d1c1a;
@@ -815,6 +848,8 @@ export class Play {
     // The player's doing only if they shot it, rammed it or blew it up (see Car.blame): a car
     // that the police shot up, or that caught from someone else's blast, is not their crime.
     this.explode(c.x, y, c.z, 0.8, !!c.blame, '차량 폭파');
+    const b = this.blasts[this.blasts.length - 1];
+    if (b) Object.assign(b, { car: c, paint });
   }
 
   /** The helicopter is hit: at zero it loses its tail rotor and comes down. */
@@ -908,7 +943,8 @@ export class Play {
       }
     }
     if (this.heli && Math.hypot(this.heli.x - x, this.heli.y - y, this.heli.z - z) < R * 0.8) this.hitHeli(999, byPlayer);
-    // People: everyone near is thrown flat.
+    // People: everyone near is thrown flat (bodies already lying are thrown too: the ragdolls).
+    this.victims.onBlast?.(x, y, z, R);
     for (const o of this.officers) {
       if (Math.hypot(o.x - x, o.z - z) > R * 1.1 || Math.abs(o.y - y) > 4) continue;
       o.hp = 0;
@@ -920,7 +956,7 @@ export class Play {
     const blast = (dx: number, dz: number) => {
       const f = Math.max(0, 1 - Math.hypot(dx, dz) / (R * 1.3));
       const turn = (Math.sin(dx * 12.9898 + dz * 78.233) * 43758.5453) % 1;
-      return { dmg: 220 * f * f, from: Math.atan2(dx, dz), o: { shove: 3 + 9 * f, drop: true, lethal: true, lift: f > 0.15 ? 2.5 + 6 * f : 0, spin: (turn < 0 ? -1 : 1) * (2 + 5 * f), world: !byPlayer } };
+      return { dmg: 220 * f * f, from: Math.atan2(dx, dz), o: { shove: 3 + 9 * f, drop: true, lethal: true, lift: f > 0.15 ? 2.5 + 6 * f : 0, spin: (turn < 0 ? -1 : 1) * (2 + 5 * f), world: !byPlayer, blast: true } };
     };
     for (const f of this.victims.list) {
       const dx = f.x - x, dz = f.z - z;
@@ -1592,17 +1628,21 @@ export class Play {
   /** Walls and parked cars (core grid): three circles along the car. Returns impact speed. */
   private wallsAt(c: Car): number {
     const [hw, hl] = CAR_HALF[c.t];
-    let ox = 0, oz = 0, n = 0, cx = 0, cz = 0;
+    // (the end circles flush with the bumpers, not a few centimetres past them)
+    const r0 = hw * 0.95;
+    let ox = 0, oz = 0, n = 0, cx = 0, cz = 0, deep = 0, dx = 0, dz = 0;
     for (const k of [-1, 0, 1]) {
-      const lz = k * (hl - hw * 0.9);
+      const lz = k * (hl - r0);
       const [x, z] = world(c, 0, lz);
-      const r = this.d.game.resolve_circle(x, z, hw * 0.95);
-      if (Math.abs(r[0] - x) + Math.abs(r[1] - z) > 1e-4) {
+      const r = this.d.game.resolve_circle(x, z, r0);
+      const m = Math.abs(r[0] - x) + Math.abs(r[1] - z);
+      if (m > 1e-4) {
         ox += r[0] - x;
         oz += r[1] - z;
         cx += x;
         cz += z;
         n++;
+        if (m > deep) [deep, dx, dz] = [m, x, z];
       }
     }
     if (!n) return 0;
@@ -1616,6 +1656,28 @@ export class Play {
     const nx = ox / len, nz = oz / len;
     const vn = c.vx! * nx + c.vz! * nz;
     if (vn >= 0) return 0;
+    const into = -vn, speed = Math.hypot(c.vx!, c.vz!);
+    const what = c === this.car && CRASHLOG ? contactName(this.d.game.contact_at(dx, dz, r0)[0]) : '';
+    // A glance (slow into it, or a shallow angle at town speeds): the paint grinds along it, the
+    // car keeps going a little slower. No dent, no bounce, no knock (see crashlog.ts).
+    if (into < SCRAPE_V || (into < GLANCE_V && into < speed * GLANCE_RATIO)) {
+      c.vx! -= vn * nx;
+      c.vz! -= vn * nz;
+      c.vx! *= 0.985;
+      c.vz! *= 0.985;
+      this.sync(c);
+      // (leaning on a wall at a crawl, throttle held, is silent: only a real knock or slide grinds)
+      if (c === this.car && (into > 1.0 || Math.hypot(c.vx!, c.vz!) > 1.5)) {
+        this.scrapeV = Math.max(this.scrapeV, into);
+        this.knockWhat = what;
+        this.knockAt = [cx - nx * hw, cz - nz * hw];
+      }
+      return 0;
+    }
+    if (c === this.car) {
+      this.knockWhat = what;
+      this.knockAt = [cx - nx * hw, cz - nz * hw];
+    }
     // Bodywork: crushed where it met the wall (a circle radius beyond the colliding circles' centre).
     addDamage(c, CAR_HALF[c.t], cx - nx * hw, cz - nz * hw, -vn, HARD.wall);
     if (c === this.car) this.onGlassRam?.(cx - nx * hw, cz - nz * hw, nx, nz, -vn);
@@ -1828,6 +1890,7 @@ export class Play {
       this.brakeHeld = lock || keys.brake;
       const x0 = c.x, z0 = c.z, y0 = c.y ?? 0;
       this.drive(c, dt, throttle, steer, this.brakeHeld);
+      this.d.traffic.playerYaw = c.yaw;
       // Street stairs lead into the station with the vehicle too.
       const [hw0] = CAR_HALF[c.t];
       const u = game.vehicle_under(x0, z0, c.x, c.z, y0, c.t >= TWO ? 0.35 : hw0 * 0.95);
@@ -1849,22 +1912,42 @@ export class Play {
         }
       } else {
         if (c.under) Object.assign(c, { under: false, y: 0, pitch: 0 });
+        this.scrapeV = 0;
         imp = this.walls(c);
       }
-      if (!c.under) for (const o of [...this.d.traffic.cars]) imp = Math.max(imp, this.bump(c, o) * 0.6);
+      let what = imp > 0 ? this.knockWhat : c.under ? '역 안 벽' : '';
+      const veh = (h: number, name: string, o: CarInst) => {
+        if (h > imp) {
+          imp = h;
+          what = name;
+          this.knockAt = [(c.x + o.x) / 2, (c.z + o.z) / 2];
+        }
+      };
+      if (!c.under) for (const o of [...this.d.traffic.cars]) veh(this.bump(c, o) * 0.6, '차량(교통)', o);
       // Underground (a bike down a station stair) nothing on the street can touch it.
       if (!c.under) {
-        for (const o of this.wrecks) imp = Math.max(imp, this.bump(c, o) * 0.6);
+        for (const o of this.wrecks) veh(this.bump(c, o) * 0.6, '부서진 차', o);
         for (const o of this.police) {
           const h = this.bump(c, o);
           if (h > 6) this.crime(1, '경찰차 들이받음');
-          imp = Math.max(imp, h * 0.6);
+          veh(h * 0.6, '경찰차', o);
         }
-        for (const o of this.left) imp = Math.max(imp, this.bump(c, o) * 0.5);
-        for (const o of this.fleet) imp = Math.max(imp, this.bump(c, o) * 0.5);
+        for (const o of this.left) veh(this.bump(c, o) * 0.5, '세워 둔 차', o);
+        for (const o of this.fleet) veh(this.bump(c, o) * 0.5, '차량', o);
       }
-      if (imp > 4) this.events.push({ k: 'crash', v: imp });
-      if (imp > 11) this.hurt((imp - 11) * 2.2);
+      // One knock, one crash: a car pressed along a wall (or into another car) frame after frame
+      // raises it once, unless it then hits a good deal harder (crashlog.ts).
+      if (imp > 4 && (this.clock - this.crashT > CRASH_COOLDOWN || imp > this.crashV * 1.5)) {
+        this.events.push({ k: 'crash', v: imp });
+        if (imp > 11) this.hurt((imp - 11) * 2.2);
+        this.crashT = this.clock;
+        this.crashV = imp;
+        if (CRASHLOG) crashLog.add({ t: performance.now() / 1000, x: this.knockAt[0], z: this.knockAt[1], what: what || '?', v: imp, crash: true });
+      } else if (this.scrapeV > 0 && this.clock - this.scrapeSoundT > 0.35) {
+        this.events.push({ k: 'scrape', v: this.scrapeV });
+        this.scrapeSoundT = this.clock;
+        if (CRASHLOG) crashLog.add({ t: performance.now() / 1000, x: this.knockAt[0], z: this.knockAt[1], what: this.knockWhat || '?', v: this.scrapeV, crash: false });
+      }
       // Pedestrians in the way: knocked down if hit hard enough.
       if (Math.abs(c.v) > 3) {
         const [hw, hl] = CAR_HALF[c.t];
@@ -1914,6 +1997,17 @@ export class Play {
           this.hurt((Math.abs(o.v) - 3) * 9);
           hud.toast('차에 치였습니다', 1200);
           this.events.push({ k: 'hitByCar', v: Math.abs(o.v) });
+          // Hard enough to take the legs: down as a ragdoll, the bumper's push on the shins and
+          // the bonnet's on the hips.
+          const sp = Math.abs(o.v);
+          if (sp > 7) {
+            this.stunT = Math.max(this.stunT, 1.2 + sp * 0.08);
+            const s = Math.sign(o.v), fx = Math.sin(o.yaw) * s * sp, fz = Math.cos(o.yaw) * s * sp, kb = people.heroBody;
+            (kb.kicks ??= []).push(
+              { x: pv[0], y: pv[1] + 0.5, z: pv[2], vx: fx * 0.9, vy: 1 + sp * 0.12, vz: fz * 0.9, r: 0.5, all: 0.3 },
+              { x: pv[0], y: pv[1] + 1.0, z: pv[2], vx: fx * 0.3, vy: 1.5 + sp * 0.2, vz: fz * 0.3, r: 0.6, all: 0.5 },
+            );
+          }
         }
       }
     }

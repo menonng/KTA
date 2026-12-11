@@ -12,6 +12,7 @@ import type { TextureSet } from './textures';
 import { FACADE_TABLE } from './facadetable';
 import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
+import { NATURAL_NIGHT, SPILL_NATURAL } from './nightlook';
 
 const HASH = /* glsl */ `
 // Sine-free hashes (stable for large inputs on all GPUs).
@@ -1770,16 +1771,22 @@ function createSpillMaterial(night: { value: number }) {
       }`,
     fragmentShader: /* glsl */ `
       uniform float uNight;
+      uniform vec4 uNightMix;
       varying float vA;
       varying vec3 vP;
       float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       void main() {
         // Pools in front of individual shop bays rather than an even band.
         float bay = h(floor(vP.xz / 3.2));
+#ifdef NATURAL
+        ${SPILL_NATURAL}
+#else
         float k = vA * vA * uNight * (2.6 + 3.4 * bay); // (night: shop light on the pavement, stronger)
         gl_FragColor = vec4(k * vec3(1.0, 0.82, 0.62), 1.0);
+#endif
       }`,
-    uniforms: { uNight: night },
+    defines: NATURAL_NIGHT ? { NATURAL: 1 } : {},
+    uniforms: { uNight: night, uNightMix: NIGHT_MIX },
     transparent: true,
     depthWrite: false,
     blending: THREE.CustomBlending,

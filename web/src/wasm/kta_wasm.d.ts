@@ -46,6 +46,11 @@ export class Game {
      */
     clear_footprint(x: number, z: number, r: number): number;
     /**
+     * What a circle at (x, z) cuts deepest into: [kind, depth, normal x, normal z]; kind 0 none,
+     * 1 wall, 2 light box, 3 parked car, 4 street furniture, 5 alley clutter, 6 added box.
+     */
+    contact_at(x: number, z: number, r: number): Float32Array;
+    /**
      * Crosswalks: x, z, yaw, width, length.
      */
     crosswalks(): Float32Array;
@@ -335,6 +340,11 @@ export class Game {
      */
     under_gate_pieces(): Float32Array;
     /**
+     * A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
+     * and the floor there nearest y (NaN: no station space).
+     */
+    under_point(x: number, z: number, y: number, r: number): Float32Array;
+    /**
      * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
      */
     under_spaces(): Float32Array;
@@ -417,6 +427,7 @@ export interface InitOutput {
     readonly game_chunk_build: (a: number, b: number, c: number) => [number, number];
     readonly game_chunk_count: (a: number) => number;
     readonly game_clear_footprint: (a: number, b: number, c: number, d: number) => number;
+    readonly game_contact_at: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_crosswalks: (a: number) => [number, number];
     readonly game_crowd_borrow: (a: number) => number;
     readonly game_crowd_count: (a: number) => number;
@@ -492,6 +503,7 @@ export interface InitOutput {
     readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_features: (a: number) => [number, number];
     readonly game_under_gate_pieces: (a: number) => [number, number];
+    readonly game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
