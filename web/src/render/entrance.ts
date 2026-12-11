@@ -10,6 +10,7 @@ import { Builder, canvasTex, rng } from './station';
 import { glass as glazing } from './weathering';
 import { dropAfterUpload, splitByCell } from './lean';
 import type { Game } from '../wasm/kta_wasm.js';
+import { ownCanopy } from './aqsite';
 
 /** Must match crates/kta-core/src/subway.rs (ENT_*). */
 export const ENT = { OPEN: 6.4, HW: 1.5, WALL: 0.3, PARAPET: 1.05, SOFFIT: -0.55 };
@@ -377,7 +378,10 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
       box(B.stainless, 0, SOFFIT + 0.02, z - 0.03, 2 * HW, 0.04, 0.06);
     }
 
-    // ---- canopy frame
+    // ---- canopy frame (not at the exits that take a building's own canopy: render/aqsite.ts)
+    // (a labelled block, not re-indented, so the change stays two lines)
+    canopy: {
+    if (ownCanopy(en.x, en.z, en.no)) break canopy;
     const colZ = [-OPEN / 2 + 0.1, 0, OPEN / 2 + WALL / 2];
     const colH = EAVE - PARAPET - 0.06;
     for (const sx of [-1, 1]) for (const z of colZ) {
@@ -425,6 +429,7 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     box(B.steel, 0, 3.06, zF - 0.2, 2.0, 0.7, 0.12);
     // LED battens under the roof, either side of the crown
     for (const sx of [-1, 1]) box(B.led, sx * 0.55, roofY(0.55) - 0.1, 0, 0.09, 0.03, OPEN - 0.6, 1);
+    }
     // handrail brackets on the inner faces (the rails are the station's)
     for (const sx of [-1, 1]) for (let z = -OPEN / 2 + 0.5; z < OPEN / 2; z += 1.5) {
       box(B.stainless, sx * (HW - 0.045), floorAt(z) + 0.86, z, 0.09, 0.025, 0.025);
