@@ -12,7 +12,7 @@ import { startStation } from './render/station';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
-import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
+import { buildSigns, loadSignTexture, SignView, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
@@ -37,7 +37,7 @@ import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal'
 import { Post } from './render/post';
 import { installUltraMaterials } from './render/ultramat';
 import { loadTextures } from './render/textures';
-import { PropStreamer, buildStreetDetails } from './render/props';
+import { PropStreamer, buildStreetDetails, updateLampCones } from './render/props';
 import { Kit } from './render/kit';
 import { bakeMs } from './render/kit/tex';
 import { ModelLayer, MODEL, storefrontFurniture, type ModelInst } from './render/models';
@@ -294,12 +294,7 @@ async function boot() {
   await pause('간판');
   // Signs (shop signs, directories, banners, exit signs) from the map data.
   // The artwork streams in after the first frames (about 15 MB of KTX2).
-  const s = game.signs();
-  const signs: SignInst[] = [];
-  for (let i = 0; i < s.length; i += 8) {
-    const fl = Math.round(s[i + 7]);
-    signs.push({ x: s[i], y: s[i + 1], z: s[i + 2], yaw: s[i + 3], w: s[i + 4], h: s[i + 5], label: s[i + 6], vertical: (fl & 1) !== 0, mount: fl >> 1 });
-  }
+  const signs = SignView.all(game.signs());
   const signLayer = buildSigns(atlas, signs, env.night);
   scene.add(signLayer.group);
   let signTexBytes = 0;
@@ -2385,7 +2380,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;
     serviceClock.value = SURFACE.uTime.value;
     const lampCones = scene.userData.lampCones as THREE.Object3D | undefined;
-    if (lampCones) lampCones.visible = env.night.value > 0.05 && !under;
+    if (lampCones) {
+      lampCones.visible = env.night.value > 0.05 && !under;
+      if (lampCones.visible) updateLampCones(camera.position.x, camera.position.z);
+    }
     {
       const raining = env.weather === 'rain' && !under && !inside && !riding && py > -1;
       const kmh = play.car ? Math.abs(play.car.v) * 3.6 : 0;
