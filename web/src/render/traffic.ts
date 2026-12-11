@@ -309,9 +309,12 @@ function makeLane(p: number[], vmax: number, bus: boolean, busOnly = false): Lan
   return { pts: new Float32Array(p), cum, len: cum[n - 1], vmax, next: [], bus, busOnly };
 }
 
-export function buildLanes(roads: Float32Array): Lane[] {
+/** `plan`: the core's lane plan (kta_core::lanes, 5 floats a road: forward, backward, lane
+ *  width, centre gap, margin), the lanes painted on the road; without it the width decides. */
+export function buildLanes(roads: Float32Array, plan?: Float32Array): Lane[] {
   const lanes: Lane[] = [];
-  for (let i = 0; i < roads.length; ) {
+  for (let i = 0, ri = 0; i < roads.length; ri++) {
+    const pl = plan && plan[ri * 5] > 0 ? plan.subarray(ri * 5, ri * 5 + 5) : null;
     const n = roads[i];
     const kind = roads[i + 1];
     const width = roads[i + 2];
@@ -330,17 +333,17 @@ export function buildLanes(roads: Float32Array): Lane[] {
     const vmax = base === KIND_PRIMARY ? 11.5 : base === KIND_SECONDARY ? 9.5 : base === KIND_LINK ? 7.5 : 7.5;
     const end = Math.min(9, 3 + width * 0.45);
     if (oneway) {
-      const nl = Math.max(1, Math.round(width / 3.3));
+      const nl = pl ? pl[0] : Math.max(1, Math.round(width / 3.3));
       for (let k = 0; k < nl; k++) {
-        const off = -width / 2 + ((k + 0.5) * width) / nl;
+        const off = pl ? -width / 2 + pl[4] + (k + 0.5) * pl[2] : -width / 2 + ((k + 0.5) * width) / nl;
         const t = trim(offsetLine(pts, off, false), end, end);
         if (t) lanes.push(makeLane(t, vmax, k === nl - 1 && base === KIND_PRIMARY));
       }
     } else {
-      const nl = Math.max(1, Math.round(width / 2 / 3.3));
+      const nl = pl ? pl[0] : Math.max(1, Math.round(width / 2 / 3.3));
       for (const rev of [false, true]) {
         for (let k = 0; k < nl; k++) {
-          const off = ((k + 0.5) * width) / 2 / nl;
+          const off = pl ? pl[3] / 2 + (k + 0.5) * pl[2] : ((k + 0.5) * width) / 2 / nl;
           const t = trim(offsetLine(pts, off, rev), end, end);
           if (t) lanes.push(makeLane(t, vmax, k === nl - 1 && base !== KIND_TERTIARY));
         }

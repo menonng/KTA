@@ -12,6 +12,10 @@ pub mod marks;
 pub mod mesh;
 pub mod overroad;
 pub mod roadclear;
+pub mod roadlevel;
+pub mod lanes;
+pub mod railway;
+pub mod roadside;
 pub mod setback;
 pub mod props;
 pub mod sim;
@@ -79,6 +83,12 @@ pub struct World {
     /// client, see `climb`); his height follows it at once, the ground's kerbs eased as before.
     pub floor: f32,
     floor_was: f32,
+    /// Guardrails, concrete barriers and noise walls along expressways and raised roads.
+    pub barriers: Vec<roadside::Barrier>,
+    /// Walls, piers and deck collision of the roads off the ground (crate::roadlevel).
+    pub levels: Levelled,
+    /// The player walks a road off the ground (a ramp, a deck, a cutting).
+    pub on_level: bool,
 }
 
 /// What a vehicle ran into (`World::contact_at`).
@@ -94,15 +104,22 @@ pub mod contact {
     pub const KIT: u8 = 5;
     /// Boxes the renderer added after loading (`add_obstacles`: river rails, piers, plazas ..).
     pub const ADDED: u8 = 6;
+    /// A roadside guardrail, concrete barrier or noise wall (`roadside`).
+    pub const BARRIER: u8 = 7;
 }
 
-/// Tags for the prop generator's obstacles: parked cars (and covered ones) or furniture.
-fn tag_obstacles(p: &Props) -> Vec<u8> {
+/// Tags for the prop generator's obstacles: parked cars (and covered ones) or furniture; those
+/// from `barrier_from` on are roadside barriers.
+fn tag_obstacles(p: &Props, barrier_from: usize) -> Vec<u8> {
     let key = |x: f32, z: f32| ((x * 4.0).round() as i32, (z * 4.0).round() as i32);
     let parked: std::collections::HashSet<(i32, i32)> = p.parked.chunks(5).map(|c| key(c[0], c[1])).collect();
     p.obstacles
         .iter()
-        .map(|(q, h)| {
+        .enumerate()
+        .map(|(i, (q, h))| {
+            if i >= barrier_from {
+                return contact::BARRIER;
+            }
             let c = [(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5];
             let (w, l) = (geom::dist2(q[0], q[1]).sqrt(), geom::dist2(q[1], q[2]).sqrt());
             let covered = (*h - 1.4).abs() < 0.01 && (w - 1.72).abs() < 0.05 && (l - 4.2).abs() < 0.05;
@@ -133,6 +150,30 @@ pub struct WorldBoot {
     ground: stream::GroundCache,
     grid: Option<SegGrid>,
     under: Option<subway::Underground>,
+    barriers: Vec<roadside::Barrier>,
+    barrier_from: usize,
+    levels: Levelled,
+}
+
+/// The roads off the ground (crate::roadlevel) and what stands along and under them.
+#[derive(Default)]
+pub struct Levelled {
+    pub walls: Vec<roadlevel::Wall>,
+    pub piers: Vec<roadlevel::Pier>,
+    /// Collision walls for whoever is up on a deck or down in a cutting, by height band.
+    pub grids: geom::FastMap<i32, SegGrid>,
+    /// A grid with no walls (bands without any); set once booted.
+    pub empty: Option<SegGrid>,
+    /// Junction degrees for the lane markings (crate::lanes).
+    pub joints: lanes::Joints,
+    /// Surface and elevated railways: rail levels, fences, piers (crate::railway).
+    pub rail: Option<railway::Railway>,
+}
+
+impl Levelled {
+    fn grid(&self, y: f32) -> &SegGrid {
+        self.grids.get(&roadlevel::band(y + 0.5)).unwrap_or_else(|| self.empty.as_ref().expect("booted"))
+    }
 }
 
 impl WorldBoot {
@@ -151,7 +192,7 @@ impl WorldBoot {
         subway::Underground::settle_against_halls(&mut map);
         let ground = stream::GroundCache::default();
         ground.boot_bytes.set(boot_bytes);
-        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None })
+        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None, barriers: Vec::new(), barrier_from: usize::MAX, levels: Levelled::default() })
     }
 
     /// Stages done so far (0..=STAGES).
@@ -169,7 +210,25 @@ impl WorldBoot {
                 self.crowd = Some(Crowd::new(&self.map, self.crowd_n, self.seed));
             }
             1 => {
-                self.props = Some(Props::new(&self.map));
+                // Grade separation first: the carriageways, kerbs and barriers below follow it.
+                let lv = roadlevel::Levels::new(&self.map);
+                let walls = lv.walls(&self.map);
+                let piers = lv.piers(&self.map);
+                let wall_boxes = lv.wall_boxes(&self.map, &walls);
+                self.map.levels = Some(std::sync::Arc::new(lv));
+                let mut props = Props::new(&self.map);
+                // Roadside barriers are solid like street furniture (tagged apart), and so are the
+                // retaining walls of low ramps and cuttings and the piers under the decks.
+                self.barriers = roadside::barriers(&self.map);
+                self.barrier_from = props.obstacles.len();
+                props.obstacles.extend(roadside::obstacle_quads(&self.barriers));
+                props.obstacles.extend(wall_boxes);
+                props.obstacles.extend(roadlevel::Levels::pier_boxes(&piers));
+                // The railway's fences, walls and viaduct piers keep everyone off the track bed.
+                let rail = railway::Railway::new(&self.map);
+                props.obstacles.extend(rail.obstacles());
+                self.levels = Levelled { grids: roadlevel::Levels::band_grids(&walls), walls, piers, empty: Some(SegGrid::from_segments(&[], &[], 8.0)), joints: lanes::joints(&self.map), rail: Some(rail) };
+                self.props = Some(props);
             }
             2 => {
                 // The walking surface is built a streaming cell at a time when first asked for.
@@ -200,9 +259,12 @@ impl WorldBoot {
         assert!(self.stage >= Self::STAGES, "WorldBoot::finish before the last stage");
         let crowd = self.crowd.unwrap();
         let ped_y = vec![0.0; crowd.len()];
-        let obs_tag = tag_obstacles(self.props.as_ref().unwrap());
+        let obs_tag = tag_obstacles(self.props.as_ref().unwrap(), self.barrier_from);
         World {
             obs_tag,
+            barriers: self.barriers,
+            levels: self.levels,
+            on_level: false,
             map: self.map,
             lifted: self.lifted,
             chunk_plan: self.chunk_plan,
@@ -241,6 +303,46 @@ impl World {
         let mut b = WorldBoot::new_with(bytes, seed, crowd, boot_bytes)?;
         while !b.step() {}
         Ok(b.finish())
+    }
+
+    /// Lane marking decals of streaming cell (cx, cz) (crate::lanes::cell).
+    pub fn lane_marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
+        lanes::cell(&self.map, &self.cells, &self.levels.joints, (cx, cz))
+    }
+
+    /// Surface of the road off the ground under `p` nearest height `y` (within `tol`), if any:
+    /// a ramp, deck, cutting or tunnel (crate::roadlevel).
+    pub fn level_y(&self, p: geom::P2, y: f32, tol: f32) -> Option<f32> {
+        self.map.levels.as_ref()?.surface(p, y - 0.07, tol).map(|s| s.0 + 0.07)
+    }
+
+    /// A vehicle moving prev -> p at height `y` on a road off the ground (or driving onto one):
+    /// [x, z, surface y, 1], held by the deck's parapets and the cutting's walls; [.., 0] when it is
+    /// (or comes back) on the street, for the street collision to handle.
+    pub fn vehicle_deck(&self, prev: geom::P2, p: geom::P2, y: f32, r: f32) -> [f32; 4] {
+        let on = self.level_y(prev, y, 1.0).is_some_and(|s| s.abs() > 0.3 || y.abs() > 0.3);
+        let entering = !on && y.abs() < 0.4 && self.level_y(p, y, 0.45).is_some_and(|s| s.abs() > 0.25);
+        if !on && !entering {
+            return [p[0], p[1], 0.0, 0.0];
+        }
+        let g = self.levels.grid(y);
+        let d = [p[0] - prev[0], p[1] - prev[1]];
+        let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+        let n = if len < 12.0 { ((len / (r * 0.45)).ceil() as usize).clamp(1, 64) } else { 1 };
+        let mut q = prev;
+        for i in 1..=n {
+            let t = [prev[0] + d[0] * i as f32 / n as f32, prev[1] + d[1] * i as f32 / n as f32];
+            q = t;
+            g.resolve(&mut q, r);
+            if (q[0] - t[0]).abs() + (q[1] - t[1]).abs() > 1e-4 {
+                break;
+            }
+        }
+        match self.level_y(q, y, 1.0 + len * 0.1) {
+            Some(s) => [q[0], q[1], s, 1.0],
+            None if y.abs() < 0.8 => [q[0], q[1], 0.0, 0.0],
+            None => [prev[0], prev[1], y, 1.0],
+        }
     }
 
     /// Walking-surface height at p (0 on carriageways): the cell around p is built if needed.
@@ -566,6 +668,17 @@ impl World {
         p
     }
 
+    /// As `resolve_circle` for a body at height `y` over the street: off the ground (a deck, a
+    /// cutting) only that level's walls count (crate::roadlevel).
+    pub fn resolve_circle_at(&self, x: f32, z: f32, y: f32, r: f32) -> [f32; 2] {
+        if y.abs() <= roadlevel::EDGE || self.levels.empty.is_none() {
+            return self.resolve_circle(x, z, r);
+        }
+        let mut p = [x, z];
+        self.levels.grid(y).resolve(&mut p, r);
+        p
+    }
+
     /// A parked car driven away: drop the short collision edges that lie wholly within `r` of
     /// its centre (its footprint quad), so it neither blocks itself nor leaves a ghost behind.
     pub fn clear_footprint(&mut self, x: f32, z: f32, r: f32) -> u32 {
@@ -624,8 +737,31 @@ impl World {
                         self.player.state[2] = prev[1];
                     }
                 }
+            } else if self.on_level {
+                // Up on a ramp or deck, or down in a cutting: its walls, nothing at street level.
+                let prev = [self.player.state[0], self.player.state[2]];
+                let y = self.player.state[1];
+                self.player.step(self.levels.grid(y), y, h, bits, fwd);
+                let p = [self.player.state[0], self.player.state[2]];
+                if self.level_y(p, y, 1.0).is_none() {
+                    if y.abs() < 0.8 {
+                        // Off the foot of the ramp: back on the street.
+                        self.on_level = false;
+                        let mut q = p;
+                        self.grid.resolve(&mut q, crate::sim::BODY_R);
+                        self.player.state[0] = q[0];
+                        self.player.state[2] = q[1];
+                    } else {
+                        self.player.state[0] = prev[0];
+                        self.player.state[2] = prev[1];
+                    }
+                }
             } else {
                 self.player.step(&self.grid, 0.0, h, bits, fwd);
+                let p = [self.player.state[0], self.player.state[2]];
+                if self.floor < 0.5 && self.level_y(p, self.player.state[1], 0.45).is_some_and(|s| s.abs() > 0.3) {
+                    self.on_level = true;
+                }
                 if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]]).filter(|_| self.under_enabled && self.floor < 0.5) {
                     if f > -0.5 {
                         self.underground = true;
@@ -634,7 +770,7 @@ impl World {
             }
             left -= h;
         }
-        if !self.underground && !self.driving {
+        if !self.underground && !self.driving && !self.on_level {
             self.push_out_of_movers();
         }
         // The camera stands a few metres behind the player, looking the way they go.
@@ -645,7 +781,9 @@ impl World {
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
         if !self.underground {
             self.player.state[1] += self.floor - self.floor_was;
-            let gy = self.ground_height([self.player.state[0], self.player.state[2]]) + self.floor;
+            let p = [self.player.state[0], self.player.state[2]];
+            let lv = if self.on_level { self.level_y(p, self.player.state[1] - self.floor, 1.0) } else { None };
+            let gy = lv.unwrap_or_else(|| self.ground_height(p)) + self.floor;
             self.player.state[1] += (gy - self.player.state[1]) * k;
         }
         self.floor_was = self.floor;
