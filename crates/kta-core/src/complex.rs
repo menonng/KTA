@@ -233,6 +233,24 @@ pub fn gable_walls(b: &Building) -> Vec<bool> {
 /// Complexes as the flat list the client hands over: per complex [era, seed, name, phase, year,
 /// outline n, x z .., gates n, (x z nx nz w flags) .., dongs n, (x z number) .., annex n,
 /// (x z role) ..]; flags 1 car, 2 main.
+/// The `flat` list of a `<region>.complexes.json` (for the check tools; the browser parses it itself).
+pub fn flat_from_json(s: &str) -> Vec<f32> {
+    let Some(at) = s.find("\"flat\"") else { return Vec::new() };
+    let rest = &s[at..];
+    let (Some(a), Some(b)) = (rest.find('['), rest.find(']')) else { return Vec::new() };
+    rest[a + 1..b].split(',').filter_map(|v| v.trim().parse().ok()).collect()
+}
+
+/// Hand the complexes of `path` to the world and lay every one out (check tools: COMPLEXES=path).
+pub fn load_all(w: &mut crate::World, path: &str) -> usize {
+    let flat = flat_from_json(&std::fs::read_to_string(path).unwrap_or_default());
+    w.set_complexes(&flat);
+    for i in 0..w.complexes.len() {
+        w.complex_layout(i);
+    }
+    w.complexes.len()
+}
+
 pub fn parse_flat(f: &[f32]) -> Vec<Complex> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -1324,6 +1342,39 @@ pub fn fences(m: &MapData, ix: &Index, c: &Complex) -> Vec<Fence> {
                 }
             }
         }
+        // any carriageway band over the line, crossing it at a shallow angle or running along it:
+        // sample every half metre against the roads whose band reaches the edge
+        let (elo, ehi) = ([p[0].min(q[0]), p[1].min(q[1])], [p[0].max(q[0]), p[1].max(q[1])]);
+        let near: Vec<(P2, P2, f32)> = segs
+            .iter()
+            .filter_map(|&(ri, si)| {
+                let r = &m.roads[ri as usize];
+                let (a, b) = (r.pts[si as usize], r.pts[si as usize + 1]);
+                let hw = r.width * 0.5 + crate::kerb::pavement_width(r.kind) + 0.6;
+                let hit = a[0].min(b[0]) - hw <= ehi[0] && a[0].max(b[0]) + hw >= elo[0] && a[1].min(b[1]) - hw <= ehi[1] && a[1].max(b[1]) + hw >= elo[1];
+                hit.then_some((a, b, hw))
+            })
+            .collect();
+        if !near.is_empty() {
+            let steps = (l / 0.5).ceil().max(1.0) as usize;
+            let mut from: Option<f32> = None;
+            for k in 0..=steps {
+                let t = l * k as f32 / steps as f32;
+                let x = [p[0] + d[0] * t, p[1] + d[1] * t];
+                let on = near.iter().any(|&(a, b, hw)| geom::dist2(geom::closest_on_segment(x, a, b).0, x) < hw * hw);
+                match (on, from) {
+                    (true, None) => from = Some(t),
+                    (false, Some(t0)) => {
+                        open.push((t0 - 0.5, t + 0.5));
+                        from = None;
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(t0) = from {
+                open.push((t0 - 0.5, l + 1.0));
+            }
+        }
         // building walls on the line: sample every metre
         let steps = (l / 1.0).ceil().max(1.0) as usize;
         let mut wall_from: Option<f32> = None;
@@ -1599,15 +1650,27 @@ pub fn layout(m: &MapData, ix: &Index, c: &Complex) -> Layout {
         let yaw_t = t[0].atan2(t[1]);
         let yaw_n = q.n[0].atan2(q.n[1]);
         let at = |a: f32, b: f32| [q.p[0] + q.n[0] * a + t[0] * b, q.p[1] + q.n[1] * a + t[1] * b];
+        // nothing solid on a carriageway or its pavement (a road can meet the gate askew)
+        let clear = |p: P2, r: f32| {
+            segs.iter().all(|&(ri, si)| {
+                let rd = &m.roads[ri as usize];
+                let (a, b) = (rd.pts[si as usize], rd.pts[si as usize + 1]);
+                let hw = rd.width * 0.5 + crate::kerb::pavement_width(rd.kind) * 0.5 + r;
+                geom::dist2(geom::closest_on_segment(p, a, b).0, p) >= hw * hw
+            })
+        };
         for (side, s) in [(0.0, -1.0f32), (1.0, 1.0)] {
             let p = at(-0.2, s * (q.w * 0.5 + 0.9));
+            if !clear(p, 1.0) {
+                continue;
+            }
             put(&mut items, item::PILLAR, p[0], p[1], yaw_n, side, c.name as f32 + c.phase as f32 * 64.0, 0.0, 0.0);
             solid.push((box_quad(p, yaw_n, 0.7, 0.7), 3.6));
         }
         // booth inside, beside the drive, on whichever side is clear
         for s in [1.0f32, -1.0] {
             let p = at(4.5, s * (q.w * 0.5 + 1.9));
-            let ok = g.at(p).map_or(false, |k| g.v[k] != BUILDING && g.v[k] != ROAD && g.v[k] != OUT && db[k] > 1.8);
+            let ok = clear(p, 1.6) && g.at(p).map_or(false, |k| g.v[k] != BUILDING && g.v[k] != ROAD && g.v[k] != OUT && db[k] > 1.8);
             if ok {
                 put(&mut items, item::BOOTH, p[0], p[1], yaw_n, 0.0, 0.0, 0.0, 0.0);
                 solid.push((box_quad(p, yaw_n, 1.15, 1.15), 2.8));

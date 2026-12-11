@@ -19,7 +19,13 @@ fn main() {
         out.extend(p);
     }
     let r: f32 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0.9);
-    let w = kta_core::World::new(&out, 20261127, 0).unwrap();
+    let mut w = kta_core::World::new(&out, 20261127, 0).unwrap();
+    let n0 = w.props.obstacles.len();
+    let mut shown = 0;
+    if let Ok(p) = std::env::var("COMPLEXES") {
+        eprintln!("complexes laid out: {}", kta_core::complex::load_all(&mut w, &p));
+    }
+    let w = w;
     // What stands there: parked cars, placed props (street furniture), kit props, else walls.
     let cell = |x: f32, z: f32| ((x / 8.0).floor() as i32, (z / 8.0).floor() as i32);
     let mut near: std::collections::HashMap<(i32, i32), Vec<(f32, f32, f32, u8)>> = Default::default();
@@ -97,6 +103,19 @@ fn main() {
                         if (cq[0] - c[0]).abs() + (cq[1] - c[1]).abs() > 0.05 {
                             centre[new][1] += 1;
                             ccause[cause(c[0], c[1])] += 1;
+                            if shown < 40 && std::env::var("CXSHOW").is_ok() {
+                                // what complex obstacle stands there (COMPLEXES runs): its size
+                                for (q, _) in w.props.obstacles[n0..].iter() {
+                                    let (qx, qz) = (q.iter().map(|p| p[0]).sum::<f32>() / 4.0, q.iter().map(|p| p[1]).sum::<f32>() / 4.0);
+                                    let l = ((q[1][0] - q[0][0]).powi(2) + (q[1][1] - q[0][1]).powi(2)).sqrt();
+                                    let wd = ((q[2][0] - q[1][0]).powi(2) + (q[2][1] - q[1][1]).powi(2)).sqrt();
+                                    if ((qx - c[0]).powi(2) + (qz - c[1]).powi(2)).sqrt() < l.max(wd) / 2.0 + r + 0.3 {
+                                        println!("cx block ({:.1}, {:.1}) road w {:.1} kind {} by box at ({:.1}, {:.1}) {:.2} x {:.2}", c[0], c[1], rd.width, rd.kind & 0x7f, qx, qz, l, wd);
+                                        shown += 1;
+                                        break;
+                                    }
+                                }
+                            }
                             // would a narrow car (a 0.6 m circle) still get through?
                             let half = (rd.width * 0.5 - r).max(0.0);
                             let steps = (half / 0.3).floor() as i32;

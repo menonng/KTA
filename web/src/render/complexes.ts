@@ -261,11 +261,11 @@ function makeShared() {
     digits: new THREE.MeshStandardMaterial({ map: digits, vertexColors: true, alphaTest: 0.5, roughness: 0.7, ...off(2) }),
     lines: new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, ...off(6) }),
     ground: {
-      [G.GRASS]: bmMaterial('sparse_grass', 1, 1, 0xc4d8a8, off(3)),
+      [G.GRASS]: bmMaterial('sparse_grass', 1, 1, 0xf4fbe8, off(3)),
       [G.PAVE]: bmMaterial('patterned_concrete_pavers', 1, 1, 0xd6d0c4, off(3)),
       [G.ASPHALT]: bmMaterial('damaged_concrete_floor', 1, 1, 0x5c5e62, off(3)),
       [G.RUBBER]: bmMaterial('rubber_tiles', 1, 1, 0xc0705c, off(3)),
-      [G.BED]: bmMaterial('sparse_grass', 1, 1, 0x8c8a5c, off(3)),
+      [G.BED]: bmMaterial('sparse_grass', 1, 1, 0xa89a76, off(3)),
     } as Record<number, THREE.Material>,
     /** Metres per texture repeat on the ground, by class. */
     tile: { [G.GRASS]: 3, [G.PAVE]: 2, [G.ASPHALT]: 5, [G.RUBBER]: 2, [G.BED]: 2.5 } as Record<number, number>,
@@ -686,7 +686,7 @@ export class Complexes {
           // the covered ramp down to the car park: walls, a dark mouth, a glass canopy on posts
           const s_ = Math.sin(yaw), c_ = Math.cos(yaw);
           for (const u of [-3.4, 3.4]) obj.color(0xffffff).box(x + c_ * u, 0, z - s_ * u, yaw, 0.25, 1.2, 13, T.CONC_DARK);
-          const L = (u: number, v: number) => [x + c_ * u + s_ * v, 0.05, z - s_ * u + c_ * v];
+          const L = (u: number, v: number) => [x + c_ * u + s_ * v, 0.085, z - s_ * u + c_ * v];
           obj.color(0xffffff).quad(L(-3.3, -6.4), L(3.3, -6.4), L(3.3, 6.4), L(-3.3, 6.4), tileUV(T.DARK), [0, 1, 0]);
           obj.color(0xe3b51c).box(x - s_ * 6.4, 0, z - c_ * 6.4, yaw, 6.6, 0.06, 0.3, T.STRIPE_YK);
           for (const v of [-6, 0, 6]) for (const u of [-3.4, 3.4]) obj.color(0x55585c).box(x + c_ * u + s_ * v, 1.2, z - s_ * u + c_ * v, yaw, 0.12, 1.7, 0.12, T.STEEL);
@@ -733,7 +733,7 @@ export class Complexes {
       for (let k = 0; k < lines.length; k += 4) {
         const [x0, z0, x1, z1] = [lines[k], lines[k + 1], lines[k + 2], lines[k + 3]];
         const l = Math.hypot(x1 - x0, z1 - z0) || 1, ox = (-(z1 - z0) / l) * 0.06, oz = ((x1 - x0) / l) * 0.06;
-        L.quad([x0 + ox, 0.05, z0 + oz], [x1 + ox, 0.05, z1 + oz], [x1 - ox, 0.05, z1 - oz], [x0 - ox, 0.05, z0 - oz], [0, 0, 1, 1], [0, 1, 0]);
+        L.quad([x0 + ox, 0.075, z0 + oz], [x1 + ox, 0.075, z1 + oz], [x1 - ox, 0.075, z1 - oz], [x0 - ox, 0.075, z0 - oz], [0, 0, 1, 1], [0, 1, 0]);
       }
       group.add(L.mesh(M.lines));
     }
@@ -747,39 +747,57 @@ export class Complexes {
     s.tris = 0;
     group.traverse((o) => {
       const g = (o as THREE.Mesh).geometry;
-      if (g?.index) s.tris += g.index.count / 3;
+      if (g) s.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
     });
     this.built++;
     this.lastMs = performance.now() - t0;
   }
 
-  /** The site's ground: rectangles of one class merged row by row, one group per class. */
+  /**
+   * The site's ground from the core's 1 m class raster, on the grid of cell centres: where all four
+   * corners agree the cells merge into rectangles; along the borders each class is cut by marching
+   * squares, so edges run diagonally instead of in 1 m steps. Classes lie in layers a centimetre
+   * apart (lawn lowest, rubber highest) and each layer covers its own class and every higher one,
+   * so a border cell has no holes whatever classes meet in it.
+   */
   private ground(fr: Float32Array, cls: Uint8Array) {
     const M = mats();
     const [x0, z0, cell, w, h] = [fr[0], fr[1], fr[2], fr[3] | 0, fr[4] | 0];
-    const DRAW = [G.GRASS, G.PAVE, G.ASPHALT, G.RUBBER, G.BED];
-    const rects: number[][] = DRAW.map(() => []);
-    // open runs of the row above: key i0,i1,class -> [i0, i1, j0, class]
+    const DRAW = [G.GRASS, G.BED, G.PAVE, G.ASPHALT, G.RUBBER];
+    const rank = new Int8Array(8).fill(-1);
+    DRAW.forEach((c, k) => (rank[c] = k));
+    const R = (i: number, j: number) => rank[cls[j * w + i]];
+    const W = w - 1, H = h - 1;
+    // per dual cell: rank + 1 when all four corners are that drawn class, 0 when none is drawn, 255 on a border
+    const full = new Uint8Array(Math.max(0, W * H));
+    for (let j = 0; j < H; j++)
+      for (let i = 0; i < W; i++) {
+        const a = R(i, j), b = R(i + 1, j), c = R(i + 1, j + 1), d = R(i, j + 1);
+        full[j * W + i] = a === b && b === c && c === d ? a + 1 : a < 0 && b < 0 && c < 0 && d < 0 ? 0 : 255;
+      }
+    const tris: number[][] = DRAW.map(() => []);
+    const X = (i: number) => x0 + (i + 0.5) * cell, Z = (j: number) => z0 + (j + 0.5) * cell;
+    // rectangles of full cells, merged along rows and then down
     let open = new Map<number, [number, number, number, number]>();
     const close = (r: [number, number, number, number], j1: number) => {
-      const di = DRAW.indexOf(r[3]);
-      if (di >= 0) rects[di].push(r[0], r[2], r[1] + 1, j1);
+      const ax = X(r[0]), az = Z(r[2]), bx = X(r[1] + 1), bz = Z(j1);
+      tris[r[3]].push(ax, az, ax, bz, bx, bz, ax, az, bx, bz, bx, az);
     };
-    for (let j = 0; j <= h; j++) {
+    for (let j = 0; j <= H; j++) {
       const next = new Map<number, [number, number, number, number]>();
-      if (j < h) {
+      if (j < H) {
         let i = 0;
-        while (i < w) {
-          const c = cls[j * w + i];
+        while (i < W) {
+          const v = full[j * W + i];
           let e = i;
-          while (e + 1 < w && cls[j * w + e + 1] === c) e++;
-          if (DRAW.includes(c)) {
-            const key = (i * 4096 + e) * 8 + c;
+          while (e + 1 < W && full[j * W + e + 1] === v) e++;
+          if (v > 0 && v < 255) {
+            const key = (i * 4096 + e) * 8 + v;
             const prev = open.get(key);
             if (prev) {
               next.set(key, prev);
               open.delete(key);
-            } else next.set(key, [i, e, j, c]);
+            } else next.set(key, [i, e, j, v - 1]);
           }
           i = e + 1;
         }
@@ -787,28 +805,49 @@ export class Complexes {
       for (const r of open.values()) close(r, j);
       open = next;
     }
-    const pos: number[] = [], nrm: number[] = [], uv: number[] = [], idx: number[] = [];
-    const geo = new THREE.BufferGeometry();
-    let start = 0;
-    DRAW.forEach((c, di) => {
-      const tl = M.tile[c];
-      const r = rects[di];
-      for (let k = 0; k < r.length; k += 4) {
-        const ax = x0 + r[k] * cell, az = z0 + r[k + 1] * cell, bx = x0 + r[k + 2] * cell, bz = z0 + r[k + 3] * cell;
-        const o = pos.length / 3;
-        pos.push(ax, 0.03, az, ax, 0.03, bz, bx, 0.03, bz, bx, 0.03, az);
-        nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-        uv.push(ax / tl, -az / tl, ax / tl, -bz / tl, bx / tl, -bz / tl, bx / tl, -az / tl);
-        idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    // border cells: corners a (i, j), b (i+1, j), c (i+1, j+1), d (i, j+1); walk the square's rim
+    const poly: number[] = [];
+    for (let j = 0; j < H; j++)
+      for (let i = 0; i < W; i++) {
+        if (full[j * W + i] !== 255) continue;
+        const r = [R(i, j), R(i + 1, j), R(i + 1, j + 1), R(i, j + 1)];
+        const xa = X(i), xb = X(i + 1), za = Z(j), zb = Z(j + 1), xm = (xa + xb) / 2, zm = (za + zb) / 2;
+        const cx = [xa, xb, xb, xa], cz = [za, za, zb, zb];
+        const mx = [xm, xb, xm, xa], mz = [za, zm, zb, zm];
+        let seen = 0;
+        for (const k of r) {
+          if (k < 0 || seen & (1 << k)) continue;
+          seen |= 1 << k;
+          poly.length = 0;
+          for (let q = 0; q < 4; q++) {
+            const inA = r[q] >= k, inB = r[(q + 1) % 4] >= k;
+            if (inA) poly.push(cx[q], cz[q]);
+            if (inA !== inB) poly.push(mx[q], mz[q]);
+          }
+          const t = tris[k];
+          // fan, wound to face up (the rim runs a b c d: +x then +z, so reverse each triangle)
+          for (let q = 2; q < poly.length / 2; q++) t.push(poly[0], poly[1], poly[q * 2], poly[q * 2 + 1], poly[q * 2 - 2], poly[q * 2 - 1]);
+        }
       }
-      const n = (r.length / 4) * 6;
-      if (n) geo.addGroup(start, n, di);
-      start += n;
+    const nv = tris.reduce((t, a) => t + a.length / 2, 0);
+    const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), nrm = new Float32Array(nv * 3);
+    const geo = new THREE.BufferGeometry();
+    let v = 0;
+    DRAW.forEach((c, k) => {
+      const tl = M.tile[c], y = 0.025 + 0.01 * k, t = tris[k], start = v;
+      for (let q = 0; q < t.length; q += 2, v++) {
+        pos[v * 3] = t[q];
+        pos[v * 3 + 1] = y;
+        pos[v * 3 + 2] = t[q + 1];
+        nrm[v * 3 + 1] = 1;
+        uv[v * 2] = t[q] / tl;
+        uv[v * 2 + 1] = -t[q + 1] / tl;
+      }
+      if (v > start) geo.addGroup(start, v - start, k);
     });
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(pos.length / 3 > 65000 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, DRAW.map((c) => M.ground[c]));
     mesh.receiveShadow = true;
