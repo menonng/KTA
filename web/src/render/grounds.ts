@@ -110,13 +110,25 @@ export function shapeOf(p: number[]) {
   return s;
 }
 
+const shared = new Map<string, THREE.Material>();
+/**
+ * One material per look. The grounds of a few hundred sites use the same few dozen (a yard, a
+ * court, a white line), and each site used to make its own: 1,370 materials for 56 looks.
+ * A shared material must not be changed after it is made.
+ */
+export function sharedMat<T extends THREE.Material>(key: string, make: () => T): T {
+  let m = shared.get(key);
+  if (!m) shared.set(key, (m = make()));
+  return m as T;
+}
+
 /** Flat textured outline at height y, pulled towards the camera by `bias` so it wins over what lies under it. */
 export function flat(p: number[], tex: BmTexId, tile: number, y: number, tint = 0xffffff, bias = 2) {
   const geo = new THREE.ShapeGeometry(shapeOf(p), 8);
   const uv = geo.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile);
   geo.rotateX(Math.PI / 2);
-  const m = bmMaterial(tex, 1, 1, tint, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -bias, polygonOffsetUnits: -bias });
+  const m = sharedMat(`flat ${tex} ${tint} ${bias}`, () => bmMaterial(tex, 1, 1, tint, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -bias, polygonOffsetUnits: -bias }));
   const mesh = new THREE.Mesh(geo, m);
   mesh.position.y = y;
   mesh.receiveShadow = true;
@@ -140,7 +152,7 @@ export class Lines {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -bias, polygonOffsetUnits: -bias });
+    const m = sharedMat(`line ${color} ${bias}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -bias, polygonOffsetUnits: -bias }));
     const mesh = new THREE.Mesh(g, m);
     mesh.position.y = y;
     mesh.receiveShadow = true;

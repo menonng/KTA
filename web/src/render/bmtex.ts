@@ -119,6 +119,42 @@ export function bmMaterialGrey(id: BmTexId, _rx = 1, _ry = 1, tint = 0xffffff, o
   return m;
 }
 
+/**
+ * A canvas texture that is drawn when it is first put on screen, and whose canvas is let go once
+ * the GPU has it: a 2048 x 256 board is 2 MB of canvas that only the upload reads. If the texture
+ * is uploaded again (after a dispose) it is drawn again, so `draw` must not depend on state that
+ * changes after the call.
+ */
+export function lazyCanvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const t = new THREE.Texture();
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  let c: HTMLCanvasElement | null = null;
+  // three.js reads `image` (the source's data) only inside an upload.
+  Object.defineProperty(t.source, 'data', {
+    configurable: true,
+    get() {
+      if (!c) {
+        c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        draw(c.getContext('2d')!);
+      }
+      return c;
+    },
+    set() {},
+  });
+  // After the upload, and after whatever else looks at the image in the same turn (render/texdetail.ts).
+  t.onUpdate = () => {
+    queueMicrotask(() => {
+      if (c) c.width = c.height = 0;
+      c = null;
+    });
+  };
+  t.needsUpdate = true;
+  return t;
+}
+
 /** A canvas texture (signs, labels, screens). */
 export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');

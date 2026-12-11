@@ -20,10 +20,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm';
-import { bmMaterial, canvasTexture, type BmTexId } from './bmtex';
+import { bmMaterial, canvasTexture, lazyCanvasTexture, type BmTexId } from './bmtex';
 import { dongAt, fireNameAt } from '../sim/dongs';
 import { areaAt } from '../world/areas';
-import { edgeDist, flat, frame, hoopGeometry, Lines, metricUV, obb, pitchMarkings, pitchSurface, portalMeshes, standGeometry, area, type GroundFeat, type Portal } from './grounds';
+import { edgeDist, flat, frame, hoopGeometry, Lines, sharedMat, metricUV, obb, pitchMarkings, pitchSurface, portalMeshes, standGeometry, area, type GroundFeat, type Portal } from './grounds';
 import { MODEL, type ModelInst } from './models';
 
 export type PlaceKind = 'police' | 'fire' | 'hospital' | 'school' | 'university';
@@ -122,7 +122,8 @@ function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz:
 /** A sign board: draw on a canvas of the board's proportions. */
 function board(w: number, h: number, draw: (g: CanvasRenderingContext2D, W: number, H: number) => void, lit = 0.0) {
   const H = 256, W = Math.max(64, Math.min(2048, Math.round((H * w) / h)));
-  const tex = canvasTexture(W, H, (g) => draw(g, W, H));
+  // Drawn when the site first comes into view: there are a few hundred of these on the map.
+  const tex = lazyCanvasTexture(W, H, (g) => draw(g, W, H));
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.05, emissiveMap: lit ? tex : null, emissive: lit ? 0xffffff : 0x000000, emissiveIntensity: lit });
   return m;
 }
@@ -1346,8 +1347,8 @@ export class Facilities {
     if (!geo) geo = this.hoopGeo = hoopGeometry();
     const parts: [THREE.BufferGeometry, THREE.Material][] = [
       [geo.metal, this.material(blue ? 'paint_blue' : 'paint_dark')],
-      [geo.board, new THREE.MeshStandardMaterial({ color: 0xe8ebec, roughness: 0.35, metalness: 0.05 })],
-      [geo.ring, new THREE.MeshStandardMaterial({ color: 0xd2552a, roughness: 0.5, metalness: 0.4 })],
+      [geo.board, sharedMat('hoop board', () => new THREE.MeshStandardMaterial({ color: 0xe8ebec, roughness: 0.35, metalness: 0.05 }))],
+      [geo.ring, sharedMat('hoop ring', () => new THREE.MeshStandardMaterial({ color: 0xd2552a, roughness: 0.5, metalness: 0.4 }))],
     ];
     for (const [g, mat] of parts) {
       const mesh = new THREE.Mesh(g, mat);
@@ -1438,7 +1439,7 @@ export class Facilities {
     const uv = geo.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile);
     geo.rotateX(Math.PI / 2);
-    const m = bmMaterial(tex, 1, 1, tint, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const m = sharedMat(`flat ${tex} ${tint} 2`, () => bmMaterial(tex, 1, 1, tint, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.y = y;
     mesh.receiveShadow = true;
@@ -1584,8 +1585,8 @@ export class Facilities {
           site.add(mesh);
         };
         // The sand is pulled towards the camera so it wins over the ground; the track and its lines have to be pulled further.
-        const track = bmMaterial('rubberized_track', 1, 1, 0xffffff, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-        const line = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+        const track = sharedMat('flat rubberized_track 16777215 4', () => bmMaterial('rubberized_track', 1, 1, 0xffffff, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+        const line = sharedMat('track line', () => new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
         ring(-1.8, 1.8, 0.075, track, 2.5);
         for (const o of [-1.8, -0.6, 0.6, 1.8]) ring(o - 0.04, o + 0.04, 0.085, line, 1);
         if (half >= 8)
