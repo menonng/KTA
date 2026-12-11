@@ -109,6 +109,7 @@ pub fn barriers(m: &MapData) -> Vec<Barrier> {
             let line = offset_line(&r.pts, off * sd);
             // samples every 2 m; keep those clear of every other carriageway
             let mut run: Vec<P2> = Vec::new();
+            let profiled = m.road_profile(ri).is_some();
             let flush = |run: &mut Vec<P2>, out: &mut Vec<Barrier>| {
                 let len: f32 = run.windows(2).map(|w| dist2(w[0], w[1]).sqrt()).sum();
                 if run.len() >= 2 && len >= 6.0 {
@@ -136,7 +137,9 @@ pub fn barriers(m: &MapData) -> Vec<Barrier> {
                             dist2(c, p) > reach * reach
                         })
                     });
-                    if clear {
+                    // Off the ground the parapets and cutting walls of crate::roadlevel take over.
+                    let level = profiled && m.road_lift(ri, p).abs() > crate::roadlevel::EDGE;
+                    if clear && !level {
                         run.push(p);
                     } else {
                         flush(&mut run, &mut out);

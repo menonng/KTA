@@ -7,7 +7,7 @@
 use kta_core::contact;
 use kta_core::data::{road, ONEWAY};
 
-const KINDS: [&str; 8] = ["none", "wall", "light box", "parked car", "furniture", "alley clutter", "added box", "roadside barrier"];
+const KINDS: [&str; 8] = ["none", "wall", "light box", "parked car", "furniture", "alley clutter", "added box or level wall", "roadside barrier"];
 
 struct Rng(u32);
 impl Rng {
@@ -103,7 +103,7 @@ fn main() {
     // alley stations (0.4 m apart) and those with less than PASS metres of room to drive through
     const PASS: f32 = 3.0;
     let (mut narrow, mut passed) = (0usize, 0usize);
-    for rd in &w.map.roads {
+    for (ri, rd) in w.map.roads.iter().enumerate() {
         let k = rd.kind & 0x7f;
         if !matches!(k, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::RESIDENTIAL | road::LINK) || rd.pts.len() < 2 {
             continue;
@@ -165,7 +165,7 @@ fn main() {
                             .map(|j| {
                                 let o = -half + j as f32 * 0.2;
                                 let p = [pts[i][0] + nn[0] * o, pts[i][1] + nn[1] * o];
-                                let q = w.resolve_circle(p[0], p[1], 0.2);
+                                let q = w.resolve_circle_at(p[0], p[1], w.map.road_lift(ri, p), 0.2);
                                 (q[0] - p[0]).abs() + (q[1] - p[1]).abs() <= 1e-4
                             })
                             .collect()
@@ -240,12 +240,15 @@ fn main() {
                 let mut cause = (0.0f32, contact::NONE);
                 for kk in [-1.0f32, 0.0, 1.0] {
                     let c = [pos[i][0] + h[0] * lz * kk, pos[i][1] + h[1] * lz * kk];
-                    let m = w.resolve_circle(c[0], c[1], r);
+                    // off the ground (ramp, deck, cutting) only that level's walls count
+                    let lift = w.map.road_lift(ri, c);
+                    let m = w.resolve_circle_at(c[0], c[1], lift, r);
                     if (m[0] - c[0]).abs() + (m[1] - c[1]).abs() > 1e-4 {
                         ox += m[0] - c[0];
                         oz += m[1] - c[1];
                         hits += 1;
-                        let ct = w.contact_at(c[0], c[1], r);
+                        // off the ground the walls of that level (counted with the added boxes)
+                        let ct = if lift.abs() > kta_core::roadlevel::EDGE { [contact::ADDED as f32, 1.0, c[0], c[1]] } else { w.contact_at(c[0], c[1], r) };
                         if ct[1] > cause.0 {
                             cause = (ct[1], ct[0] as u8);
                             if ct[0] as u8 == contact::PROP {

@@ -124,6 +124,19 @@ export class Game {
      */
     lamps(): Float32Array;
     /**
+     * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+     */
+    level_piers(): Float32Array;
+    /**
+     * Edge walls of the roads off the ground: per run way, side, n, then n (x, y, z) with y the
+     * road surface there (parapet on a deck, retaining wall of a ramp or cutting).
+     */
+    level_walls(): Float32Array;
+    /**
+     * Surface of the road off the ground under (x, z) nearest height y (within tol), else NaN.
+     */
+    level_y(x: number, z: number, y: number, tol: number): number;
+    /**
      * Buildings lifted over a road (kta_core::overroad): per building [points, piers, height,
      * underside, x, z ..., pier x, z ...].
      */
@@ -150,6 +163,10 @@ export class Game {
      * Point features (signals, crossings): x, z, kind.
      */
     nodes(): Float32Array;
+    /**
+     * The player walks a ramp, deck or cutting.
+     */
+    on_level(): boolean;
     park_pedestrian(i: number, secs: number): void;
     /**
      * Parked vehicles: x, z, yaw, type, paint seed per car.
@@ -204,10 +221,19 @@ export class Game {
      */
     road_cell(cx: number, cz: number): Uint32Array;
     /**
+     * Number of roads (way indices from here on in `road_levels` are tunnels).
+     */
+    road_count(): number;
+    /**
      * Per road (the order of `minimap_roads`): flags (kta_core::data::ext), layer, tagged lanes,
      * edge byte, four bytes each.
      */
     road_ext(): Uint8Array;
+    /**
+     * Roads off the ground (kta_core::roadlevel): per way (road index, or road count + tunnel
+     * index) half width, n, then n (x, y, z): the solved height profile.
+     */
+    road_levels(): Float32Array;
     /**
      * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len] of the road
      * cell built last.
@@ -330,6 +356,10 @@ export class Game {
      */
     take_wire_spans(): Float32Array;
     /**
+     * Tunnels: per tunnel kind, width, layer, n, then n (x, z).
+     */
+    tunnels(): Float32Array;
+    /**
      * The player carried into a frame turned by `a` (rad): turn the velocity with it
      * (walking on and off a subway car, whose inside is simulated in its own room).
      */
@@ -358,6 +388,10 @@ export class Game {
      */
     under_walls(): Float32Array;
     underground(): boolean;
+    /**
+     * A vehicle moving on (or onto) a road off the ground: [x, z, y, on] (World::vehicle_deck).
+     */
+    vehicle_deck(x0: number, z0: number, x1: number, z1: number, y: number, r: number): Float32Array;
     /**
      * Street stairs lead down once the station is drawn.
      * Player vehicle against the station: [x, z, y, underground] (see World::vehicle_under).
@@ -452,6 +486,9 @@ export interface InitOutput {
     readonly game_ground_y: (a: number, b: number, c: number) => number;
     readonly game_ground_ys: (a: number, b: number, c: number) => [number, number];
     readonly game_lamps: (a: number) => [number, number];
+    readonly game_level_piers: (a: number) => [number, number];
+    readonly game_level_walls: (a: number) => [number, number];
+    readonly game_level_y: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_lifted: (a: number) => [number, number];
     readonly game_map_name: (a: number, b: number) => [number, number];
     readonly game_marks_cell: (a: number, b: number, c: number) => [number, number];
@@ -459,6 +496,7 @@ export interface InitOutput {
     readonly game_minimap_roads: (a: number) => [number, number];
     readonly game_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly game_nodes: (a: number) => [number, number];
+    readonly game_on_level: (a: number) => number;
     readonly game_park_pedestrian: (a: number, b: number, c: number) => void;
     readonly game_parked_cars: (a: number) => [number, number];
     readonly game_ped_y_ptr: (a: number) => number;
@@ -473,7 +511,9 @@ export interface InitOutput {
     readonly game_release_boot: (a: number) => void;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_road_cell: (a: number, b: number, c: number) => [number, number];
+    readonly game_road_count: (a: number) => number;
     readonly game_road_ext: (a: number) => [number, number];
+    readonly game_road_levels: (a: number) => [number, number];
     readonly game_roads_desc: (a: number) => [number, number];
     readonly game_roads_near: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_roadside: (a: number) => [number, number];
@@ -506,6 +546,7 @@ export interface InitOutput {
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
     readonly game_take_wire_spans: (a: number) => [number, number];
+    readonly game_tunnels: (a: number) => [number, number];
     readonly game_turn_player: (a: number, b: number) => void;
     readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_features: (a: number) => [number, number];
@@ -513,6 +554,7 @@ export interface InitOutput {
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
+    readonly game_vehicle_deck: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly gameboot_done: (a: number) => number;
     readonly gameboot_finish: (a: number) => number;

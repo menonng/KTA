@@ -324,9 +324,22 @@ pub struct MapData {
     /// Surface and elevated railway tracks.
     pub tracks: Vec<Way>,
     pub xings: Vec<Xing>,
+    /// Road heights over the ground (grade separation), solved once the map is whole
+    /// (`World::new`); never stored in tiles. None: everything at grade.
+    pub levels: Option<std::sync::Arc<crate::roadlevel::Levels>>,
 }
 
 impl MapData {
+    /// Height of road `i` over the ground near `p` (0 at grade or before the solve).
+    pub fn road_lift(&self, i: usize, p: [f32; 2]) -> f32 {
+        self.levels.as_ref().map_or(0.0, |l| l.height_on(i, p))
+    }
+
+    /// The profile (points, heights) of road `i` when it leaves the ground.
+    pub fn road_profile(&self, i: usize) -> Option<(&[[f32; 2]], &[f32])> {
+        self.levels.as_ref().and_then(|l| l.profile(i))
+    }
+
     pub fn name(&self, i: u16) -> &str {
         self.names.get(i as usize).map_or("", |s| s.as_str())
     }
@@ -665,7 +678,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
     if !road_ext.is_empty() {
         road_ext.resize(roads.len(), RoadExt::default());
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings })
+    Ok(MapData { origin_lat, origin_lon, buildings, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None })
 }
 
 fn q(v: f32) -> i16 {

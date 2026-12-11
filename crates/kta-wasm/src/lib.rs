@@ -458,6 +458,55 @@ impl Game {
         kta_core::roadside::flatten(&self.w.barriers)
     }
 
+    /// Roads off the ground (kta_core::roadlevel): per way (road index, or road count + tunnel
+    /// index) half width, n, then n (x, y, z): the solved height profile.
+    pub fn road_levels(&self) -> Vec<f32> {
+        self.w.map.levels.as_ref().map_or_else(Vec::new, |l| l.flatten())
+    }
+
+    /// Number of roads (way indices from here on in `road_levels` are tunnels).
+    pub fn road_count(&self) -> u32 {
+        self.w.map.roads.len() as u32
+    }
+
+    /// Tunnels: per tunnel kind, width, layer, n, then n (x, z).
+    pub fn tunnels(&self) -> Vec<f32> {
+        let mut o = Vec::new();
+        for t in &self.w.map.tunnels {
+            o.extend_from_slice(&[t.kind as f32, t.width, t.layer as f32, t.pts.len() as f32]);
+            for p in &t.pts {
+                o.extend_from_slice(p);
+            }
+        }
+        o
+    }
+
+    /// Edge walls of the roads off the ground: per run way, side, n, then n (x, y, z) with y the
+    /// road surface there (parapet on a deck, retaining wall of a ramp or cutting).
+    pub fn level_walls(&self) -> Vec<f32> {
+        kta_core::roadlevel::Levels::flatten_walls(&self.w.levels.walls)
+    }
+
+    /// Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+    pub fn level_piers(&self) -> Vec<f32> {
+        self.w.levels.piers.iter().flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
+    }
+
+    /// Surface of the road off the ground under (x, z) nearest height y (within tol), else NaN.
+    pub fn level_y(&self, x: f32, z: f32, y: f32, tol: f32) -> f32 {
+        self.w.level_y([x, z], y, tol).unwrap_or(f32::NAN)
+    }
+
+    /// A vehicle moving on (or onto) a road off the ground: [x, z, y, on] (World::vehicle_deck).
+    pub fn vehicle_deck(&self, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, r: f32) -> Vec<f32> {
+        self.w.vehicle_deck([x0, z0], [x1, z1], y, r).to_vec()
+    }
+
+    /// The player walks a ramp, deck or cutting.
+    pub fn on_level(&self) -> bool {
+        self.w.on_level
+    }
+
     /// Per road (the order of `minimap_roads`): flags (kta_core::data::ext), layer, tagged lanes,
     /// edge byte, four bytes each.
     pub fn road_ext(&self) -> Vec<u8> {

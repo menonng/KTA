@@ -486,7 +486,8 @@ pub(crate) fn road_y(kind: u8) -> f32 {
 }
 
 /// Ribbon between two signed offsets along the left normal (left > right).
-fn ribbon(rb: &mut RoadBuf, pts: &[P2], left: f32, right: f32, y: f32, kind_attr: f32, half: f32) {
+/// `lift`: per point height over `y` (a road off the ground, crate::roadlevel), or empty.
+fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], left: f32, right: f32, y0: f32, kind_attr: f32, half: f32) {
     let n = pts.len();
     if n < 2 {
         return;
@@ -519,6 +520,7 @@ fn ribbon(rb: &mut RoadBuf, pts: &[P2], left: f32, right: f32, y: f32, kind_attr
             along += crate::geom::dist2(pts[i - 1], pts[i]).sqrt();
         }
         let p = pts[i];
+        let y = y0 + lift.get(i).copied().unwrap_or(0.0);
         rb.pos.extend_from_slice(&[p[0] + nrm[0] * left * k, y, p[1] + nrm[1] * left * k]);
         rb.attr.extend_from_slice(&[along, left, kind_attr, half]);
         rb.pos.extend_from_slice(&[p[0] + nrm[0] * right * k, y, p[1] + nrm[1] * right * k]);
@@ -568,7 +570,9 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     let general = crate::streets::general_bus_lane(m, i);
     let plain = base == road::BUS && !general && bus_lane_plain(m, i, near);
     let kind_attr = base as f32 + if oneway { 16.0 } else { 0.0 } + if red { 32.0 } else { 0.0 } + if plain { 64.0 } else { 0.0 } + if general { 128.0 } else { 0.0 };
-    ribbon(rb, &r.pts, h, -h, road_y(base) + eps, kind_attr, h);
+    // Off the ground (ramps, flyovers, underpasses): the solved profile, crossing points included.
+    let (pts, lift) = m.road_profile(i).unwrap_or((&r.pts, &[]));
+    ribbon(rb, pts, lift, h, -h, road_y(base) + eps, kind_attr, h);
 }
 
 /// Streets whose median bus lanes are plain asphalt between the blue lane lines, without the
