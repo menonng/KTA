@@ -9,6 +9,8 @@ use kta_core::geom::{clean_polygon, closest_on_segment, point_in_polygon, signed
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
+mod roads;
+
 type Tags<'a> = HashMap<&'a str, &'a str>;
 
 fn tags_of<'a>(n: roxmltree::Node<'a, 'a>) -> Tags<'a> {
@@ -1214,6 +1216,9 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--patch-roadclear") && args.len() >= 4 {
         return patch_roadclear(&args);
+    }
+    if args.get(1).map(String::as_str) == Some("--patch-roads") && args.len() >= 5 {
+        return roads::patch_roads(&args);
     }
     if args.len() < 4 {
         eprintln!("usage: kta-datatool <input.osm> <out_dir> <name>");
@@ -3298,7 +3303,7 @@ fn main() {
                 .join(",")
         })
         .collect();
-    let mut map = MapData { origin_lat: lat0, origin_lon: lon0, buildings, roads, entrances, signs, names, trees, stops, nodes: nodes_out, rails, stations };
+    let mut map = MapData { origin_lat: lat0, origin_lon: lon0, buildings, roads, entrances, signs, names, trees, stops, nodes: nodes_out, rails, stations, ..Default::default() };
     // Footprints over a street's centre line (two surveys that do not quite agree) step back.
     let (sb, _) = setback_maps(&mut [&mut map]);
     eprintln!("setback: {} footprints pulled back ({} corners), {} signs moved, {} small footprints in a street removed", sb.moved, sb.corners, sb.signs, sb.removed);

@@ -10,7 +10,7 @@ import { weather } from './weathering';
 import { objTex } from './objtex';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ModelLayer } from './models';
-import { splitSegmentsByCell } from './lean';
+import { instancedByCell, splitSegmentsByCell } from './lean';
 
 const CELL = 128;
 
@@ -163,6 +163,43 @@ function wireSegments(spans: Float32Array): Float32Array {
     }
   }
   return out;
+}
+
+const CONE_CAP = 160;
+const CONE_CELL = 32;
+const CONE_REACH = 56;
+let lampCones: { mesh: THREE.InstancedMesh; lp: Float32Array; byCell: Map<number, number[]>; cellOf: (x: number, z: number) => number; x: number; z: number } | null = null;
+const coneM4 = new THREE.Matrix4();
+const coneQ = new THREE.Quaternion();
+const coneP = new THREE.Vector3();
+const coneS = new THREE.Vector3();
+
+/** The lit-air cones of the lamps near the camera (call while they are shown; refills every 6 m moved). */
+export function updateLampCones(cx: number, cz: number) {
+  const L = lampCones;
+  if (!L || Math.hypot(cx - L.x, cz - L.z) < 6) return;
+  L.x = cx;
+  L.z = cz;
+  const near: [number, number][] = [];
+  for (let gz = cz - CONE_REACH; gz <= cz + CONE_REACH + CONE_CELL; gz += CONE_CELL)
+    for (let gx = cx - CONE_REACH; gx <= cx + CONE_REACH + CONE_CELL; gx += CONE_CELL) {
+      const list = L.byCell.get(L.cellOf(gx, gz));
+      if (!list) continue;
+      for (const i of list) {
+        const d = Math.hypot(L.lp[i * 3] - cx, L.lp[i * 3 + 1] - cz);
+        if (d < CONE_REACH) near.push([d, i]);
+      }
+    }
+  if (near.length > CONE_CAP) near.sort((a, b) => a[0] - b[0]);
+  const n = Math.min(CONE_CAP, near.length);
+  for (let k = 0; k < n; k++) {
+    const i = near[k][1];
+    const h = L.lp[i * 3 + 2];
+    coneM4.compose(coneP.set(L.lp[i * 3], h - 0.08, L.lp[i * 3 + 1]), coneQ, coneS.setScalar(h / 7.9));
+    L.mesh.setMatrixAt(k, coneM4);
+  }
+  L.mesh.count = n;
+  L.mesh.instanceMatrix.needsUpdate = true;
 }
 
 export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { value: number }) {
@@ -326,17 +363,21 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
     blendDst: THREE.OneFactor,
   });
   lm.uniforms.uNight = night;
-  const pools = new THREE.InstancedMesh(lg, lm, Math.max(1, nL));
-  for (let i = 0; i < nL; i++) {
-    m.compose(new THREE.Vector3(lp[i * 3], 0.17, lp[i * 3 + 1]), new THREE.Quaternion(), new THREE.Vector3(17, 1, 17).multiplyScalar(lp[i * 3 + 2] > 7 ? 1 : 0.7));
-    pools.setMatrixAt(i, m);
+  // By map cell (render/lean.ts): one instanced mesh of every pool in the city was drawn whole
+  // from anywhere (two triangles each, but tens of thousands of them, blended).
+  {
+    const items: { m: THREE.Matrix4 }[] = [];
+    for (let i = 0; i < nL; i++)
+      items.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(lp[i * 3], 0.17, lp[i * 3 + 1]), new THREE.Quaternion(), new THREE.Vector3(17, 1, 17).multiplyScalar(lp[i * 3 + 2] > 7 ? 1 : 0.7)) });
+    // With real lamp lighting (lampgrid.ts) the painted pools are not drawn.
+    const show = !lampLighting();
+    for (const pools of instancedByCell(lg, lm, items)) {
+      pools.renderOrder = 2;
+      pools.visible = show;
+      scene.add(pools);
+    }
   }
-  pools.count = nL;
-  pools.renderOrder = 2;
-  // With real lamp lighting (lampgrid.ts) the painted pools are not drawn.
-  pools.visible = !lampLighting();
   setLamps(lp);
-  scene.add(pools);
 
   // Lit air under each lamp head by night: a faint cone of haze, and in rain the drizzle in it.
   // Drops are thin bright streaks scrolling down inside the cone; its edges fade with the view
@@ -385,18 +426,26 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
   });
-  const cones = new THREE.InstancedMesh(coneG, coneM, Math.max(1, nL));
-  for (let i = 0; i < nL; i++) {
-    m.compose(new THREE.Vector3(lp[i * 3], lp[i * 3 + 2] - 0.08, lp[i * 3 + 1]), new THREE.Quaternion(), new THREE.Vector3(lp[i * 3 + 2] / 7.9, lp[i * 3 + 2] / 7.9, lp[i * 3 + 2] / 7.9));
-    cones.setMatrixAt(i, m);
-  }
-  cones.count = nL;
+  // The cone fades out by 45 m, so only the lamps near the camera are ever in the mesh: every
+  // lamp of the city in one instanced mesh was 40 triangles each (1.9 M on the full map) drawn
+  // every night frame. A grid of lamp indices picks the near ones as the camera moves.
+  const cones = new THREE.InstancedMesh(coneG, coneM, CONE_CAP);
+  cones.count = 0;
   cones.renderOrder = 3;
   cones.frustumCulled = false;
   scene.add(cones);
   // main.ts hides them by day and underground (no draw at all).
   cones.visible = false;
   scene.userData.lampCones = cones;
+  const byCell = new Map<number, number[]>();
+  const cellOf = (x: number, z: number) => (Math.floor(x / CONE_CELL) + 32768) * 65536 + (Math.floor(z / CONE_CELL) + 32768);
+  for (let i = 0; i < nL; i++) {
+    const k = cellOf(lp[i * 3], lp[i * 3 + 1]);
+    const v = byCell.get(k);
+    if (v) v.push(i);
+    else byCell.set(k, [i]);
+  }
+  lampCones = { mesh: cones, lp, byCell, cellOf, x: Infinity, z: Infinity };
 
   return { wireSegments: w.length / 6, crosswalks: nCw, lamps: nL, tactile: nT };
 }

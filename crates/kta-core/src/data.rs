@@ -9,9 +9,15 @@
 //! street-tree register), bus stops and point features (signals, crossings).
 //! Version 2 files still parse (the new lists come back empty).
 //! Version 4 adds subway rail centrelines and stations (line, track axis).
+//! Version 6 adds what `kta-datatool --patch-roads` reads from OSM: per road its structure
+//! (bridge, layer, motorroad), tagged lanes and roadside (pavement or barrier per side), plus
+//! road tunnels, surface railway tracks and level crossings. A tile with none of these is still
+//! written as version 5, byte for byte as before.
 
 pub const MAGIC: &[u8; 4] = b"KTA1";
-pub const VERSION: u16 = 5;
+pub const VERSION: u16 = 6;
+/// The last version without the `--patch-roads` tables.
+pub const VERSION_PLAIN: u16 = 5;
 /// A region split into tiles: "KTAM", u32 count, u32 byte length per tile, then the tiles
 /// (each a complete KTA1 file with its own offset and string table).
 pub const MULTI: &[u8; 4] = b"KTAM";
@@ -49,6 +55,118 @@ pub struct Road {
     pub width: f32,
     /// Index into `MapData::names` (0 = unnamed).
     pub name: u16,
+}
+
+/// What `--patch-roads` knows about a road beyond its class and width (one per road, same order).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RoadExt {
+    /// `ext::*`
+    pub flags: u8,
+    /// OSM `layer` (bridges without one count as 1).
+    pub layer: i8,
+    /// OSM `lanes` (both directions), 0 when not tagged.
+    pub lanes: u8,
+    /// Roadside treatment where there is no pavement: left side in the low nibble, right side
+    /// in the high one (`edge::*`; left and right of the point order).
+    pub edge: u8,
+}
+
+impl RoadExt {
+    pub fn known(&self) -> bool {
+        self.flags & ext::KNOWN != 0
+    }
+    /// Edge treatment of one side (`side` > 0: left of the point order, else right).
+    pub fn edge_of(&self, side: f32) -> u8 {
+        if side > 0.0 {
+            self.edge & 0x0f
+        } else {
+            self.edge >> 4
+        }
+    }
+    /// Pavement on that side (`side` > 0: left).
+    pub fn walk(&self, side: f32) -> bool {
+        self.flags & if side > 0.0 { ext::WALK_L } else { ext::WALK_R } != 0
+    }
+}
+
+pub mod ext {
+    /// Matched to an OSM way: the other bits mean something (else the class defaults apply).
+    pub const KNOWN: u8 = 1;
+    /// A raised pavement on the left (of the point order).
+    pub const WALK_L: u8 = 2;
+    /// A raised pavement on the right.
+    pub const WALK_R: u8 = 4;
+    /// 자동차전용도로 (motorroad=yes, or the named urban expressways and their ramps).
+    pub const MOTORROAD: u8 = 8;
+    pub const BRIDGE: u8 = 16;
+    /// Crosses or touches the Han: the river renderer holds its deck at street level.
+    pub const RIVER: u8 = 32;
+    /// A ramp (`*_link`) of a motorroad.
+    pub const RAMP: u8 = 64;
+}
+
+/// Roadside treatments (`RoadExt::edge`).
+pub mod edge {
+    /// Nothing built (a pavement, or the plain edge of a lane).
+    pub const NONE: u8 = 0;
+    /// W-beam steel guardrail on posts (가드레일).
+    pub const GUARDRAIL: u8 = 1;
+    /// Concrete safety barrier (콘크리트 방호벽), the parapet of decks.
+    pub const BARRIER: u8 = 2;
+    /// Concrete barrier with a noise screen on it (방음벽), by housing.
+    pub const NOISE: u8 = 3;
+}
+
+/// A road tunnel or a surface railway (`MapData::tunnels`, `MapData::tracks`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Way {
+    pub pts: Vec<[f32; 2]>,
+    /// Tunnels: the road class (`road::*` with `ONEWAY`). Tracks: `track::*`.
+    pub kind: u8,
+    /// Tunnels: tagged lanes (0 unknown). Tracks: number of tracks side by side.
+    pub n: u8,
+    /// Width in metres (0.25 m steps).
+    pub width: f32,
+    pub layer: i8,
+    /// Tracks: `track::BRIDGE` etc.
+    pub flags: u8,
+    pub name: u16,
+}
+
+pub mod track {
+    /// Main line (경부선, 경의선, 경원선 ...).
+    pub const MAIN: u8 = 0;
+    /// Yard track (service=yard).
+    pub const YARD: u8 = 1;
+    /// Siding, spur, crossover.
+    pub const SIDING: u8 = 2;
+    /// Subway line above ground (railway=subway, not in a tunnel).
+    pub const SUBWAY: u8 = 3;
+    /// flags
+    pub const BRIDGE: u8 = 1;
+    pub const EMBANKMENT: u8 = 2;
+    pub const CUTTING: u8 = 4;
+    pub const ELECTRIFIED: u8 = 8;
+}
+
+/// A level crossing (railway=level_crossing / crossing).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Xing {
+    pub x: f32,
+    pub z: f32,
+    /// `xing::*`
+    pub kind: u8,
+}
+
+pub mod xing {
+    /// Barriers across the whole road (전차단기).
+    pub const FULL: u8 = 0;
+    /// Half barriers (반차단기) with lights.
+    pub const HALF: u8 = 1;
+    /// Lights and bells only.
+    pub const LIGHTS: u8 = 2;
+    /// A footpath crossing (railway=crossing).
+    pub const FOOT: u8 = 3;
 }
 
 /// One street tree at its surveyed position.
@@ -199,11 +317,36 @@ pub struct MapData {
     /// Subway centrelines (kind = line number, width unused, name = line name).
     pub rails: Vec<Road>,
     pub stations: Vec<Station>,
+    /// Per road (same order as `roads`), or empty when the tiles have none (v5).
+    pub road_ext: Vec<RoadExt>,
+    /// Road tunnels and underpasses (kept apart from `roads`: nothing on the street uses them).
+    pub tunnels: Vec<Way>,
+    /// Surface and elevated railway tracks.
+    pub tracks: Vec<Way>,
+    pub xings: Vec<Xing>,
+    /// Road heights over the ground (grade separation), solved once the map is whole
+    /// (`World::new`); never stored in tiles. None: everything at grade.
+    pub levels: Option<std::sync::Arc<crate::roadlevel::Levels>>,
 }
 
 impl MapData {
+    /// Height of road `i` over the ground near `p` (0 at grade or before the solve).
+    pub fn road_lift(&self, i: usize, p: [f32; 2]) -> f32 {
+        self.levels.as_ref().map_or(0.0, |l| l.height_on(i, p))
+    }
+
+    /// The profile (points, heights) of road `i` when it leaves the ground.
+    pub fn road_profile(&self, i: usize) -> Option<(&[[f32; 2]], &[f32])> {
+        self.levels.as_ref().and_then(|l| l.profile(i))
+    }
+
     pub fn name(&self, i: u16) -> &str {
         self.names.get(i as usize).map_or("", |s| s.as_str())
+    }
+
+    /// What `--patch-roads` stored for road `i` (all zero when nothing was).
+    pub fn ext(&self, i: usize) -> RoadExt {
+        self.road_ext.get(i).copied().unwrap_or_default()
     }
 
     /// Index of `s` in the string table, added if missing.
@@ -223,6 +366,22 @@ impl MapData {
     pub fn merge(&mut self, o: MapData) {
         let map: Vec<u16> = o.names.iter().map(|n| self.intern(n)).collect();
         let re = |i: u16| map.get(i as usize).copied().unwrap_or(0);
+        // Road attributes stay one per road when only some tiles carry them.
+        if !self.road_ext.is_empty() || !o.road_ext.is_empty() {
+            self.road_ext.resize(self.roads.len(), RoadExt::default());
+            let mut oe = o.road_ext;
+            oe.resize(o.roads.len(), RoadExt::default());
+            self.road_ext.extend(oe);
+        }
+        self.tunnels.extend(o.tunnels.into_iter().map(|mut w| {
+            w.name = re(w.name);
+            w
+        }));
+        self.tracks.extend(o.tracks.into_iter().map(|mut w| {
+            w.name = re(w.name);
+            w
+        }));
+        self.xings.extend(o.xings);
         self.buildings.extend(o.buildings);
         self.roads.extend(o.roads.into_iter().map(|mut r| {
             r.name = re(r.name);
@@ -386,6 +545,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
         (0, 0, 0, 0)
     };
     let (nrail, nstat) = if ver >= 4 { (r.u32()? as usize, r.u32()? as usize) } else { (0, 0) };
+    let (next, ntun, ntrack, nxing) = if ver >= 6 { (r.u32()? as usize, r.u32()? as usize, r.u32()? as usize, r.u32()? as usize) } else { (0, 0, 0, 0) };
 
     let mut buildings = Vec::with_capacity(nb);
     for _ in 0..nb {
@@ -486,7 +646,39 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
         let name = r.u16()?;
         stations.push(Station { x: p[0], z: p[1], yaw, line, name });
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, roads, entrances, signs, names, trees, stops, nodes, rails, stations })
+    let mut road_ext = Vec::with_capacity(next);
+    for _ in 0..next {
+        let s = r.take(4)?;
+        road_ext.push(RoadExt { flags: s[0], layer: s[1] as i8, lanes: s[2], edge: s[3] });
+    }
+    let ways = |n: usize, r: &mut Reader| -> Result<Vec<Way>, ParseError> {
+        let mut out = Vec::with_capacity(n);
+        for _ in 0..n {
+            let np = r.u16()? as usize;
+            let s = r.take(6)?;
+            let (kind, cnt, width, layer, flags) = (s[0], s[1], s[2] as f32 * 0.25, s[3] as i8, s[4]);
+            let name = r.u16()?;
+            let mut pts = Vec::with_capacity(np);
+            for _ in 0..np {
+                pts.push(r.pt()?);
+            }
+            out.push(Way { pts, kind, n: cnt, width, layer, flags, name });
+        }
+        Ok(out)
+    };
+    let tunnels = ways(ntun, &mut r)?;
+    let tracks = ways(ntrack, &mut r)?;
+    let mut xings = Vec::with_capacity(nxing);
+    for _ in 0..nxing {
+        let p = r.pt()?;
+        let kind = r.u8()?;
+        let _pad = r.u8()?;
+        xings.push(Xing { x: p[0], z: p[1], kind });
+    }
+    if !road_ext.is_empty() {
+        road_ext.resize(roads.len(), RoadExt::default());
+    }
+    Ok(MapData { origin_lat, origin_lon, buildings, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None })
 }
 
 fn q(v: f32) -> i16 {
@@ -514,8 +706,11 @@ pub fn write_multi(tiles: &[Vec<u8>]) -> Vec<u8> {
 /// One tile: points stored around `off` (world metres from the region origin).
 pub fn write_tile(m: &MapData, off: [f32; 2]) -> Vec<u8> {
     let mut o = Vec::new();
+    // Version 6 only when there is something of it to store (older tiles stay byte for byte).
+    let v6 = !m.road_ext.is_empty() || !m.tunnels.is_empty() || !m.tracks.is_empty() || !m.xings.is_empty();
+    let n_ext = if m.road_ext.is_empty() { 0 } else { m.roads.len() };
     o.extend_from_slice(MAGIC);
-    o.extend_from_slice(&VERSION.to_le_bytes());
+    o.extend_from_slice(&(if v6 { VERSION } else { VERSION_PLAIN }).to_le_bytes());
     o.extend_from_slice(&0u16.to_le_bytes());
     o.extend_from_slice(&m.origin_lat.to_le_bytes());
     o.extend_from_slice(&m.origin_lon.to_le_bytes());
@@ -524,6 +719,11 @@ pub fn write_tile(m: &MapData, off: [f32; 2]) -> Vec<u8> {
     let names: Vec<&str> = if m.names.is_empty() { vec![""] } else { m.names.iter().map(|s| s.as_str()).collect() };
     for n in [m.buildings.len(), m.roads.len(), m.entrances.len(), m.signs.len(), m.trees.len(), m.stops.len(), m.nodes.len(), names.len(), m.rails.len(), m.stations.len()] {
         o.extend_from_slice(&(n as u32).to_le_bytes());
+    }
+    if v6 {
+        for n in [n_ext, m.tunnels.len(), m.tracks.len(), m.xings.len()] {
+            o.extend_from_slice(&(n as u32).to_le_bytes());
+        }
     }
     let pt = |o: &mut Vec<u8>, p: &[f32; 2]| {
         o.extend_from_slice(&q(p[0] - off[0]).to_le_bytes());
@@ -612,6 +812,25 @@ pub fn write_tile(m: &MapData, off: [f32; 2]) -> Vec<u8> {
         o.push(0);
         o.extend_from_slice(&s.name.to_le_bytes());
     }
+    if v6 {
+        for i in 0..n_ext {
+            let e = m.ext(i);
+            o.extend_from_slice(&[e.flags, e.layer as u8, e.lanes, e.edge]);
+        }
+        for w in m.tunnels.iter().chain(&m.tracks) {
+            o.extend_from_slice(&(w.pts.len() as u16).to_le_bytes());
+            o.extend_from_slice(&[w.kind, w.n, (w.width / 0.25).round().clamp(0.0, 255.0) as u8, w.layer as u8, w.flags, 0]);
+            o.extend_from_slice(&w.name.to_le_bytes());
+            for p in &w.pts {
+                pt(&mut o, p);
+            }
+        }
+        for x in &m.xings {
+            pt(&mut o, &[x.x, x.z]);
+            o.push(x.kind);
+            o.push(0);
+        }
+    }
     o
 }
 
@@ -643,7 +862,30 @@ mod tests {
             nodes: vec![Node { x: -2.0, z: 9.0, kind: node::SIGNALS }],
             rails: vec![Road { pts: vec![[-50.0, 0.0], [50.0, 1.0]], kind: 2, width: 0.0, name: 1 }],
             stations: vec![Station { x: 3.0, z: 0.5, yaw: 1.55, line: 2, name: 2 }],
+            ..Default::default()
         };
+        // No patch-roads tables: still version 5.
+        assert_eq!(u16::from_le_bytes([write(&m)[4], write(&m)[5]]), VERSION_PLAIN);
+        let mut m6 = m.clone();
+        m6.road_ext = vec![RoadExt { flags: ext::KNOWN | ext::WALK_R | ext::BRIDGE, layer: -1, lanes: 6, edge: edge::BARRIER | edge::NOISE << 4 }];
+        m6.tunnels = vec![Way { pts: vec![[0.0, 0.0], [9.0, 1.0]], kind: road::PRIMARY, n: 4, width: 14.5, layer: -2, flags: 0, name: 1 }];
+        m6.tracks = vec![Way { pts: vec![[1.0, 1.0], [2.0, 30.0]], kind: track::MAIN, n: 2, width: 9.0, layer: 1, flags: track::BRIDGE, name: 0 }];
+        m6.xings = vec![Xing { x: 4.0, z: 5.0, kind: xing::HALF }];
+        let b6 = write(&m6);
+        let p6 = parse(&b6).unwrap();
+        assert_eq!(write(&p6), b6);
+        assert_eq!(p6.road_ext, m6.road_ext);
+        assert_eq!(p6.ext(0).edge_of(1.0), edge::BARRIER);
+        assert_eq!(p6.ext(0).edge_of(-1.0), edge::NOISE);
+        assert!(p6.ext(0).walk(-1.0) && !p6.ext(0).walk(1.0));
+        assert_eq!(p6.tunnels[0].layer, -2);
+        assert!((p6.tunnels[0].width - 14.5).abs() < 0.01);
+        assert_eq!(p6.tracks[0].n, 2);
+        assert_eq!(p6.xings[0].kind, xing::HALF);
+        // A merge with a tile without them keeps one attribute per road.
+        let mut mm6 = p6.clone();
+        mm6.merge(parse(&write(&m)).unwrap());
+        assert_eq!(mm6.road_ext.len(), mm6.roads.len());
         let b = write(&m);
         let p = parse(&b).unwrap();
         // The same map as two tiles far apart from the origin (offsets keep the 5 cm grid).

@@ -175,6 +175,38 @@ pub fn closest_on_segment(p: P2, a: P2, b: P2) -> (P2, f32) {
     ([a[0] + ab[0] * t, a[1] + ab[1] * t], t)
 }
 
+/// Split a polyline into straight stretches: index pairs (a, b) of points a..=b that all stay
+/// within `tol` of the chord a→b, each at most `max_len` long. For collision boxes along
+/// densely sampled walls and fences (one box per stretch instead of one per sample).
+pub fn straight_runs(pts: &[P2], tol: f32, max_len: f32) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut a = 0;
+    while a + 1 < pts.len() {
+        let mut e = a + 1;
+        while e + 1 < pts.len() {
+            let (p, q) = (pts[a], pts[e + 1]);
+            if dist2(p, q) > max_len * max_len || (a + 1..=e).any(|k| dist2(closest_on_segment(pts[k], p, q).0, pts[k]) > tol * tol) {
+                break;
+            }
+            e += 1;
+        }
+        out.push((a, e));
+        a = e;
+    }
+    out
+}
+
+/// Box of half width `hw` round segment p→q (None if degenerate).
+pub fn seg_box(p: P2, q: P2, hw: f32) -> Option<[P2; 4]> {
+    let d = [q[0] - p[0], q[1] - p[1]];
+    let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
+    if l < 1e-3 {
+        return None;
+    }
+    let n = [d[1] / l * hw, -d[0] / l * hw];
+    Some([[p[0] + n[0], p[1] + n[1]], [q[0] + n[0], q[1] + n[1]], [q[0] - n[0], q[1] - n[1]], [p[0] - n[0], p[1] - n[1]]])
+}
+
 pub fn point_in_polygon(p: P2, poly: &[P2]) -> bool {
     let mut inside = false;
     let n = poly.len();

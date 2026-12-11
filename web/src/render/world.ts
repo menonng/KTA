@@ -1038,7 +1038,11 @@ float rA = vRoad.x;
 float rX = vRoad.y;
 float rZ = vRoad.z;
 // kind + 16 one-way + 32 Hongdae Red Road edges (어울마당로) + 64 plain bus lane (종로) + 128 a
-// median bus lane the street does not have, drawn as a general lane (kta_core::streets).
+// median bus lane the street does not have, drawn as a general lane (kta_core::streets) + 256 the
+// core's lane plan paints this road (kta_core::lanes; render/lanemarks.ts lays it near the camera).
+float rMk = step(255.5, rZ);
+rZ -= 256.0 * rMk;
+bool rDecal = rMk > 0.5 && vGP.x > uLaneMk.x && vGP.z > uLaneMk.y && vGP.x < uLaneMk.z && vGP.z < uLaneMk.w;
 float rGen = step(127.5, rZ);
 rZ -= 128.0 * rGen;
 float rPlain = step(63.5, rZ);
@@ -1206,7 +1210,9 @@ if (rK > 8.5 && rK < 9.5) {
 float wear = 0.75 + 0.25 * kN(vec2(rA * 0.8, rX * 3.0));
 vec3 yel = vec3(0.8, 0.6, 0.12);
 vec3 wht = vec3(0.78, 0.78, 0.76);
-if (rK < 3.5 || (rK > 7.5 && rK < 8.5)) {
+if (rDecal) {
+  // lines are decals here (render/lanemarks.ts)
+} else if (rK < 3.5 || (rK > 7.5 && rK < 8.5)) {
   float ax = abs(rX);
   float edge = rHw - ax;
   if (rOne < 0.5) {
