@@ -143,6 +143,23 @@ function outward(pts: V2[]): V2[] {
 
 const idle = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** The slab's glass mass: an L round the panel mass at the south-east end. */
+const GLASS_MASS: V2[] = [[P.s0, P.sv1], [P.panelU, P.sv1], [P.panelU, P.panelV], [P.s1, P.panelV], [P.s1, P.sv0], [P.s0, P.sv0]];
+const PANEL_MASS: V2[] = [[P.panelU, P.sv1], [P.s1, P.sv1], [P.s1, P.panelV], [P.panelU, P.panelV]];
+const inPanel = (u: number, v: number) => u > P.panelU - 0.01 && u < P.s1 + 0.01 && v > P.panelV - 0.01 && v < P.sv1 + 0.01;
+const inGlassCorner = (u: number, v: number) =>
+  (Math.abs(u - P.panelU) < 0.01 && v > P.panelV - 0.01 && v < P.sv1 + 0.01) || (Math.abs(v - P.panelV) < 0.01 && u > P.panelU - 0.01 && u < P.s1 + 0.01);
+/** Edge i of the outward ring lies against the panel mass. */
+function besidePanel(pts: V2[], i: number) {
+  const r = outward(pts), a = r[i], b = r[(i + 1) % r.length];
+  return inGlassCorner(a[0], a[1]) && inGlassCorner(b[0], b[1]) && inPanel((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+}
+/** Edge i of the panel mass' outward ring lies against the glass mass. */
+function besideGlass(pts: V2[], i: number) {
+  const r = outward(pts), a = r[i], b = r[(i + 1) % r.length];
+  return inGlassCorner(a[0], a[1]) && inGlassCorner(b[0], b[1]);
+}
+
 export interface AqBuilt {
   /** At the map origin; the building inside it is placed and turned. */
   group: THREE.Group;
@@ -173,7 +190,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
    * the reflection breaks pane by pane.
    */
   const curtainMat = (tint: number, y0: number, floor: number, w: [number, number, number, number], gain: number) => {
-    const m = keep(new THREE.MeshStandardMaterial({ map: curtainT, color: tint, roughness: hi ? 0.1 : 0.22, metalness: hi ? 0.72 : 0.5, envMapIntensity: hi ? 1.35 : 1.0 }));
+    const m = keep(new THREE.MeshStandardMaterial({ map: curtainT, color: tint, roughness: hi ? 0.1 : 0.34, metalness: hi ? 0.72 : 0.18, envMapIntensity: hi ? 1.35 : 1.0 }));
     const u = { uAqNight: night, uAqW: { value: new THREE.Vector4(...w) }, uAqFloor: { value: new THREE.Vector2(y0, floor) }, uAqGain: { value: gain } };
     if (hi) m.defines = { AQ_JITTER: '' };
     m.onBeforeCompile = (sh) => {
@@ -313,21 +330,22 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   // The slab: plant floor louvres, the lobby floor, nine floors of curtain wall; the panel mass
   // at the south-east end; the 17th floor; the roof and its plant.
   {
-    const slabGlass: V2[] = [[P.s0, P.sv1], [P.panelU, P.sv1], [P.panelU, P.sv0], [P.s0, P.sv0]];
-    const panelMass: V2[] = [[P.panelU, P.sv1], [P.s1, P.sv1], [P.s1, P.sv0], [P.panelU, P.sv0]];
+    const slabGlass = GLASS_MASS;
+    const panelMass = PANEL_MASS;
     const slab: V2[] = [[P.s0, P.sv1], [P.s1, P.sv1], [P.s1, P.sv0], [P.s0, P.sv0]];
     // the plant floor is set back 0.6 m behind louvres
     G.grille.ring(slab.map(([u, v]) => [u + (u < 0 ? 0.6 : -0.6), v + (v < 0 ? 0.6 : -0.6)] as V2), H.podiumTop, H.f6, 2, 2);
-    // glass mass: its south-east face is hidden by the panel mass up to that mass' top
-    const seGlass = (pts: V2[]) => (i: number) => outwardIndex(pts, i) === 'se';
-    G.curtain7.ring(slabGlass, H.f6, H.f7, 6, 11, H.f6, seGlass(slabGlass));
-    G.curtain.ring(slabGlass, H.f7, H.panelTop, 6, 7, H.f7, seGlass(slabGlass));
+    // glass mass (an L round the panel mass): the faces it shares with the panel mass are
+    // hidden up to that mass' top
+    const hid = (i: number) => besidePanel(slabGlass, i);
+    G.curtain7.ring(slabGlass, H.f6, H.f7, 6, 11, H.f6, hid);
+    G.curtain.ring(slabGlass, H.f7, H.panelTop, 6, 7, H.f7, hid);
     G.curtain.ring(slabGlass, H.panelTop, H.f16, 6, 7, H.f7);
-    // the panel mass, down to the low roof, the black slit up its south-east face
-    G.panel.ring(panelMass, H.podiumTop, H.panelTop, 6, 6, H.podiumTop, (i) => outwardIndex(panelMass, i) === 'nw');
+    // the panel mass, down to the low roof, the black slit up its south-east face near the glass
+    G.panel.ring(panelMass, H.podiumTop, H.panelTop, 6, 6, H.podiumTop, (i) => besideGlass(panelMass, i));
     G.panel.cap(panelMass, H.panelTop + 0.0, 6);
-    G.roof.cap(panelMass.map(([u, v]) => [u + (u > 40 ? -0.4 : 0.4), v + (v < 0 ? 0.4 : -0.4)] as V2), H.panelTop + 0.02, 4);
-    G.slit.wall(P.s1 + 0.04, 3.6, P.s1 + 0.04, 1.1, 38, 64.5, 2.5, 7, 0, 38);
+    G.roof.cap([[P.panelU + 0.4, P.panelV + 0.4], [P.s1 - 0.4, P.panelV + 0.4], [P.s1 - 0.4, P.sv1 - 0.4], [P.panelU + 0.4, P.sv1 - 0.4]], H.panelTop + 0.02, 4);
+    G.slit.wall(P.s1 + 0.04, P.panelV + 4.2, P.s1 + 0.04, P.panelV + 1.7, 38, 64.5, 2.5, 7, 0, 38);
     // the low roof's own band where the slab steps back, and the slab roof (terrace and roof)
     G.roof.cap(slabGlass, H.f16, 4);
     // terrace decking round the 17th floor
@@ -361,13 +379,14 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       G.steel.beam([a[0], y + 1.17, a[1]], [b[0], y + 1.17, b[1]], 0.06, 0.05, 1);
     };
     rail([P.s0, P.sv0], [P.s0, P.sv1], H.f16);
-    rail([P.panelU, P.sv0], [P.s0, P.sv0], H.f16);
+    rail([P.s1, P.sv0], [P.s0, P.sv0], H.f16);
+    rail([P.s1, P.panelV], [P.s1, P.sv0], H.f16);
+    rail([P.panelU, P.panelV], [P.s1, P.panelV], H.f16);
     rail([P.s0, P.sv1], [P.t0, P.sv1], H.f16);
     rail([P.t1, P.sv1], [P.panelU, P.sv1], H.f16);
-    rail([P.panelU, P.sv1], [P.panelU, P.sv0], H.f16);
+    rail([P.panelU, P.sv1], [P.panelU, P.panelV], H.f16);
     rail([P.panelU, P.sv1], [P.s1, P.sv1], H.panelTop);
-    rail([P.s1, P.sv1], [P.s1, P.sv0], H.panelTop);
-    rail([P.s1, P.sv0], [P.panelU, P.sv0], H.panelTop);
+    rail([P.s1, P.sv1], [P.s1, P.panelV], H.panelTop);
     const lowEdge = outward(outline);
     for (let i = 0; i < lowEdge.length; i++) rail(lowEdge[i], lowEdge[(i + 1) % lowEdge.length], H.podiumTop);
     // the low roof's garden along the north-east side: planter strip with a deck path inside it
@@ -621,9 +640,9 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     f.podium.ring(outline, 0, H.podium, 6, 5.3, 0);
     f.panel.ring(outline, H.podium, H.podiumTop, 6, 6);
     f.roof.cap(outline, H.podiumTop, 4);
-    f.curtain.ring([[P.s0, P.sv1], [P.panelU, P.sv1], [P.panelU, P.sv0], [P.s0, P.sv0]], H.podiumTop, H.f16, 6, 7, H.f7);
-    f.roof.cap([[P.s0, P.sv1], [P.panelU, P.sv1], [P.panelU, P.sv0], [P.s0, P.sv0]], H.f16, 4);
-    f.panel.box(P.panelU, P.s1, H.podiumTop, H.panelTop, P.sv0, P.sv1, 6);
+    f.curtain.ring(GLASS_MASS, H.podiumTop, H.f16, 6, 7, H.f7);
+    f.roof.cap(GLASS_MASS, H.f16, 4);
+    f.panel.box(P.panelU, P.s1, H.podiumTop, H.panelTop, P.panelV, P.sv1, 6);
     f.top.ring([[P.t0, P.sv1], [P.t1, P.sv1], [P.t1, P.tv0], [P.t0, P.tv0]], H.f16, H.top, 6, 14, H.f16);
     f.roof.cap([[P.t0, P.sv1], [P.t1, P.sv1], [P.t1, P.tv0], [P.t0, P.tv0]], H.top, 4);
     for (const k of Object.keys(f) as (keyof typeof f)[]) {

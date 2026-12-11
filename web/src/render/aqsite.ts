@@ -67,8 +67,13 @@ export const P = {
   s1: 49.5,
   sv0: -7.5,
   sv1: 13.5,
-  /** The panel-clad mass at the slab's south-east end. */
+  /**
+   * The panel-clad mass at the slab's south-east end, on its south-west side (v > panelV): the
+   * glass mass beside it runs on to the end and stands taller, as the photo from the south-east
+   * shows (which side is which there is read from one photo; estimated).
+   */
   panelU: 38,
+  panelV: 1,
   /** The 17th floor's glass volume. */
   t0: -36,
   t1: 36,
