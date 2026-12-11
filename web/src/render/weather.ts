@@ -1,6 +1,9 @@
 // Precipitation around the camera: rain streaks (line segments) and snow
 // flakes (points), both animated entirely in the vertex shader inside a box
-// that wraps around the camera, so the CPU cost is one uniform update.
+// that wraps around the camera, so the CPU cost is a few uniform updates.
+// How much falls follows the air (sim/climate.ts): the number of drops and
+// flakes drawn and how bright they are by the rate, sleet as both at once,
+// the slant and drift by the wind.
 
 import { Q } from '../settings';
 import * as THREE from 'three';
@@ -12,7 +15,21 @@ export class Precipitation {
   readonly group = new THREE.Group();
   private rain: THREE.LineSegments;
   private snow: THREE.Points;
-  private u = { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uLight: { value: 1 }, uWind: { value: new THREE.Vector2(1.2, 0.4) } };
+  private u = {
+    uTime: { value: 0 },
+    uCam: { value: new THREE.Vector3() },
+    uLight: { value: 1 },
+    /** Wind at drop height (m/s, world x and z): the slant of the streaks. */
+    uWind: { value: new THREE.Vector2(1.2, 0.4) },
+    /** Where that wind has carried the air so far (m): the wind may change without the drops jumping. */
+    uDrift: { value: new THREE.Vector2() },
+    /** Brightness of the rain streaks and size of the snow flakes, by how hard it comes down. */
+    uRainA: { value: 1 },
+    uFlake: { value: 1 },
+  };
+  private rainN = 0;
+  private snowN = 0;
+  private wind = new THREE.Vector2(1.2, 0.4);
 
   constructor() {
     let seed = 9;
@@ -32,7 +49,7 @@ export class Precipitation {
     const rm = new THREE.ShaderMaterial({
       uniforms: this.u,
       vertexShader: /* glsl */ `
-        uniform float uTime; uniform vec3 uCam; uniform vec2 uWind;
+        uniform float uTime; uniform vec3 uCam; uniform vec2 uWind; uniform vec2 uDrift;
         attribute float aEnd;
         varying float vA;
         varying float vEnd;
@@ -40,7 +57,7 @@ export class Precipitation {
           vec3 p = position;
           float speed = 13.0 + fract(p.x * 7.13) * 4.0;
           p.y = mod(p.y - uTime * speed, ${TOP.toFixed(1)});
-          p.xz = mod(p.xz + uWind * uTime * 0.6 - uCam.xz, ${BOX.toFixed(1)}) - ${(BOX / 2).toFixed(1)} + uCam.xz;
+          p.xz = mod(p.xz + uDrift - uCam.xz, ${BOX.toFixed(1)}) - ${(BOX / 2).toFixed(1)} + uCam.xz;
           p.y += uCam.y - 6.0;
           p += aEnd * vec3(uWind.x, -speed, uWind.y) * 0.035;
           vA = 1.0 - smoothstep(14.0, 25.0, length(p.xz - uCam.xz));
@@ -50,10 +67,10 @@ export class Precipitation {
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uLight; varying float vA; varying float vEnd;
+        uniform float uLight; uniform float uRainA; varying float vA; varying float vEnd;
         // A falling drop seen over one frame: a faint motion-blurred streak, densest at the
         // head, its tail fading out; tinted by the ambient light rather than a flat white.
-        void main() { gl_FragColor = vec4(vec3(0.7, 0.74, 0.8) * uLight, 0.17 * vA * mix(0.15, 1.0, vEnd)); }`,
+        void main() { gl_FragColor = vec4(vec3(0.7, 0.74, 0.8) * uLight, 0.17 * uRainA * vA * mix(0.15, 1.0, vEnd)); }`,
       transparent: true,
       depthWrite: false,
     });
@@ -69,7 +86,7 @@ export class Precipitation {
     const sm = new THREE.ShaderMaterial({
       uniforms: this.u,
       vertexShader: /* glsl */ `
-        uniform float uTime; uniform vec3 uCam; uniform vec2 uWind;
+        uniform float uTime; uniform vec3 uCam; uniform vec2 uDrift; uniform float uFlake;
         varying float vA;
         void main() {
           vec3 p = position;
@@ -77,11 +94,11 @@ export class Precipitation {
           p.y = mod(p.y - uTime * (0.9 + fract(p.z * 5.1) * 0.6), ${TOP.toFixed(1)});
           p.x += sin(uTime * 0.9 + ph) * 0.6;
           p.z += cos(uTime * 0.7 + ph) * 0.5;
-          p.xz = mod(p.xz + uWind * uTime * 0.25 - uCam.xz, ${BOX.toFixed(1)}) - ${(BOX / 2).toFixed(1)} + uCam.xz;
+          p.xz = mod(p.xz + uDrift * (0.7 + 0.3 * fract(ph * 1.7)) - uCam.xz, ${BOX.toFixed(1)}) - ${(BOX / 2).toFixed(1)} + uCam.xz;
           p.y += uCam.y - 6.0;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = clamp(55.0 / -mv.z, 1.0, 9.0);
+          gl_PointSize = clamp(55.0 * uFlake / -mv.z, 1.0, 9.0 * uFlake);
           vA = 1.0 - smoothstep(14.0, 25.0, length(p.xz - uCam.xz));
         }`,
       fragmentShader: /* glsl */ `
@@ -97,15 +114,45 @@ export class Precipitation {
     this.snow = new THREE.Points(sg, sm);
     this.snow.frustumCulled = false;
     this.group.add(this.rain, this.snow);
+    this.rainN = N;
+    this.snowN = M;
     this.set('clear');
   }
 
+  /** One of the coarse states, at its usual strength (tools and tests; the game calls `setAir`). */
   set(kind: string) {
-    this.rain.visible = kind === 'rain';
-    this.snow.visible = kind === 'snow';
+    this.setAir(kind === 'rain' ? 5 : kind === 'snow' ? 1.6 : 0, kind === 'snow' ? 1 : 0, 2.2, 0.32);
+  }
+
+  /**
+   * What falls now: `rate` in mm/h of water, the share of it that is snow (sleet in between),
+   * the wind in m/s and the direction it blows towards (radians, atan2(z, x)).
+   */
+  setAir(rate: number, snowShare: number, wind: number, windTo: number) {
+    const ss = THREE.MathUtils.smoothstep;
+    const rain = rate * (1 - snowShare), snow = rate * snowShare;
+    // Drizzle is a few fine streaks, 5 mm/h the full set the box was tuned with; beyond that the
+    // streaks only get brighter (a cloudburst reads as a wall of them, with the fog doing the rest).
+    const rk = rain > 0 ? 0.1 + 0.9 * Math.pow(ss(rain, 0, 5), 0.7) : 0;
+    this.rain.visible = rk > 0;
+    this.rain.geometry.setDrawRange(0, Math.round(this.rainN * rk) * 2);
+    this.u.uRainA.value = 0.7 + 0.3 * rk + 0.9 * ss(rain, 5, 30);
+    // Snow: 1 mm/h of water is steady snow, 3 and over is the big wet flakes of 함박눈.
+    const sk = snow > 0 ? 0.08 + 0.92 * Math.pow(ss(snow, 0, 2.5), 0.7) : 0;
+    this.snow.visible = sk > 0;
+    this.snow.geometry.setDrawRange(0, Math.round(this.snowN * sk));
+    this.u.uFlake.value = 0.85 + 0.75 * ss(snow, 1, 4);
+    // The 10 m wind is slower among the buildings.
+    const v = Math.min(9, wind * 0.7);
+    this.wind.set(Math.cos(windTo) * v, Math.sin(windTo) * v);
   }
 
   update(dt: number, cam: THREE.Vector3, night: number) {
+    // (the slant follows a change of wind over a second or two)
+    this.u.uWind.value.lerp(this.wind, Math.min(1, dt * 0.8));
+    const d = this.u.uDrift.value;
+    d.x = (d.x + this.u.uWind.value.x * dt) % BOX;
+    d.y = (d.y + this.u.uWind.value.y * dt) % BOX;
     this.u.uTime.value += dt;
     this.u.uCam.value.copy(cam);
     this.u.uLight.value = THREE.MathUtils.lerp(1.0, 0.45, night);

@@ -420,7 +420,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
         float a = (haze * mix(0.55, 1.0, uRain) + 0.12 * dash * uRain) * edge * fade * mix(1.0, 0.35, vY) * uNight;
         gl_FragColor = vec4(mix(vec3(1.0, 0.86, 0.66), vec3(1.0, 0.95, 0.86), uRain) * a, 1.0);
       }`,
-    uniforms: { uNight: night, uRain: SURFACE.uWet, uTime: SURFACE.uTime },
+    uniforms: { uNight: night, uRain: SURFACE.uRain, uTime: SURFACE.uTime },
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,

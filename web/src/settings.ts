@@ -155,7 +155,7 @@ export const ACTIONS: Action[] = [
 ];
 
 /** Keys with a fixed job that cannot be assigned. */
-export const RESERVED = new Set(['Escape', 'F3', 'F6', 'F7', 'F9', 'F10', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'ArrowDown', 'Backspace']);
+export const RESERVED = new Set(['Escape', 'F3', 'F6', 'F7', 'F8', 'F9', 'F10', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'ArrowDown', 'Backspace']);
 
 export interface Settings {
   quality: QualityId;

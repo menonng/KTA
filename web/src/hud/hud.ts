@@ -297,12 +297,13 @@ export class Hud {
     this.entrances = d.entrances;
   }
 
-  update(hours: number, dayIndex: number, money: number, px: number, pz: number, pyaw: number, camYaw: number) {
+  /** `air`: the date and the weather in a few words ("12월 11일 · 맑음 3°"), shown beside the weekday. */
+  update(hours: number, dayIndex: number, money: number, px: number, pz: number, pyaw: number, camYaw: number, air = '') {
     const h = Math.floor(hours) % 24;
     const m = Math.floor((hours % 1) * 60);
     // Touch the DOM only when a string changes (avoids per-frame style/layout).
     this.setText('clock', this.clock, `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
-    this.setText('day', this.day, DAYS[dayIndex % 7]);
+    this.setText('day', this.day, air ? `${DAYS[dayIndex % 7]} · ${air}` : DAYS[dayIndex % 7]);
     this.setText('money', this.money, `₩ ${money.toLocaleString('ko-KR')}`);
     let best = { d: Infinity, no: 0, x: 0, z: 0 };
     for (const e of this.entrances) {

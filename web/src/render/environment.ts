@@ -1,6 +1,8 @@
 // Atmosphere: Preetham sky with clouds (three.js SkyShader, MIT) extended
 // with a Seoul night (stars, moon, orange city glow under the clouds), the
-// real winter sun path for Seoul, weather (clear / cloudy / rain / snow),
+// sun's path over Seoul for the day of the year, the weather as the climate
+// gives it (sim/climate.ts: cloud, rain or snow and how hard, fog, fine dust,
+// lightning: all continuous, blended between the four looks tuned by hand),
 // and one small equirect sky LUT that feeds three things so they agree:
 // the image-based lighting (PMREM), the aerial-perspective fog in the post
 // pass, and the facade reflection colours.
@@ -12,6 +14,7 @@ import { SURFACE } from './surface';
 import { Q } from '../settings';
 import { NATURAL_NIGHT, NIGHT_CITY, NIGHT_FILL, NIGHT_REFL_HOR, NIGHT_REFL_TOP } from './nightlook';
 import { CLOUD_BODY, CLOUD_HEAD, cloudState, type CloudState } from './clouds';
+import { kindOf, sunOf, type Air, type Ground } from '../sim/climate';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow';
 export const WEATHERS: Weather[] = ['clear', 'cloudy', 'rain', 'snow'];
@@ -22,6 +25,9 @@ uniform vec3 uMoonDir;
 uniform vec3 uCity;
 uniform float uSkyScale;
 uniform float uStars;
+uniform float uDust;
+uniform float uMurk;
+uniform float uFlash;
 float h21s(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 `;
 
@@ -44,11 +50,26 @@ const NIGHT_SKY = /* glsl */ `
 }
 `;
 
+// After the clouds: yellow dust (황사) turns the whole sky a flat tan, lightning lights the cloud
+// deck from within for an instant (brightest low down, where the deck is seen edge-on).
+const SKY_AIR = /* glsl */ `
+{
+  // Fog, a cloudburst or a blizzard: seen from inside, the sky is one even grey-white, as
+  // bright overhead as at the horizon, with no blue and no sun's place in it.
+  float up = max(direction.y, 0.0);
+  float lum = dot(texColor, vec3(0.3, 0.5, 0.2));
+  float sunward = pow(max(dot(direction, vSunDirection), 0.0), 6.0);
+  texColor = mix(texColor, vec3(lum) * (1.0 + 1.6 * up) * (1.0 - 0.72 * sunward) * vec3(0.98, 1.0, 1.03), uMurk);
+}
+texColor = mix(texColor, vec3(dot(texColor, vec3(0.3, 0.5, 0.2))) * vec3(1.2, 1.0, 0.68), uDust);
+texColor += vec3(0.055, 0.06, 0.08) * uFlash * (0.45 + 0.55 * pow(1.0 - max(direction.y, 0.0), 2.0));
+`;
+
 // three.js' own cloud block (one noise layer) goes; ours (render/clouds.ts) takes its place.
 const SKY_PATCH = (frag: string) => {
   const a = frag.indexOf('// Clouds'), b = frag.indexOf('gl_FragColor = vec4( texColor, 1.0 );');
   if (a < 0 || b < a) throw new Error('sky shader: cloud block not found');
-  return (frag.slice(0, a) + NIGHT_SKY + CLOUD_BODY + 'gl_FragColor = vec4( texColor * uSkyScale, 1.0 );' + frag.slice(b + 'gl_FragColor = vec4( texColor, 1.0 );'.length))
+  return (frag.slice(0, a) + NIGHT_SKY + CLOUD_BODY + SKY_AIR + 'gl_FragColor = vec4( texColor * uSkyScale, 1.0 );' + frag.slice(b + 'gl_FragColor = vec4( texColor, 1.0 );'.length))
     .replace('void main() {', `${CLOUD_HEAD(Q.shader >= 2)}\nvoid main() {`)
     .replace('uniform float time;', `uniform float time;\n${NIGHT_UNIFORMS}`);
 };
@@ -91,12 +112,24 @@ const DAY = VIVID
   ? { exposure: 0.8, exposureGold: 0.9, sat: 1.22, contrast: 1.1, sun: 2.45, hemi: 0.52, ibl: 1.12, shadeBlue: 1.02 }
   : { exposure: 0.66, exposureGold: 0.82, sat: 1.08, contrast: 1.06, sun: 2.0, hemi: 0.36, ibl: 0.9, shadeBlue: 1.07 };
 
-/** Sun direction for Seoul (37.56 N, 126.98 E) on 28 November, KST hours. */
-function seoulSun(hours: number, out: THREE.Vector3) {
+const TINT_OVERCAST = new THREE.Color(0.97, 1.0, 1.05);
+const TINT_DUST = new THREE.Color(1.1, 1.0, 0.8);
+
+/**
+ * Snow cover as the surface shaders take it, from the depth lying (cm): a dusting shows as
+ * patches, 2.5 cm covers pavements and roofs (1), deeper snow closes the last gaps (up to 1.5).
+ */
+export function snowCover(cm: number): number {
+  return cm <= 0 ? 0 : Math.min(1.5, 0.18 + 0.82 * THREE.MathUtils.smoothstep(cm, 0, 2.5) + 0.5 * THREE.MathUtils.smoothstep(cm, 2.5, 9));
+}
+
+/**
+ * Sun direction for Seoul (37.56 N, 126.98 E) at KST `hours`, for the day's declination
+ * (radians) and clock hour of solar noon (sim/climate.ts `sunOf`; 28 November: -21.3 degrees, 12.33).
+ */
+function seoulSun(hours: number, out: THREE.Vector3, decl: number, noon: number) {
   const lat = THREE.MathUtils.degToRad(37.56);
-  const decl = THREE.MathUtils.degToRad(-21.3);
-  // Solar noon ~12:20 KST in late November (longitude + equation of time).
-  const H = THREE.MathUtils.degToRad(15 * (hours - 12.33));
+  const H = THREE.MathUtils.degToRad(15 * (hours - noon));
   const sinEl = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(H);
   const el = Math.asin(sinEl);
   const az = Math.atan2(-Math.sin(H), Math.tan(decl) * Math.cos(lat) - Math.sin(lat) * Math.cos(H)); // from north, clockwise
@@ -129,7 +162,21 @@ export class Environment {
   readonly lut: THREE.WebGLRenderTarget;
   /** Height-fog parameters read by the post pass. */
   readonly fog = { density: 0.0028, falloff: 0.011, sunGlow: 0.5 };
+  /** The coarse state of the air now (older code asks for it; the full state is `air`). */
   weather: Weather = 'clear';
+  /** The air and the ground as the climate has them (main.ts hands them over each frame). */
+  air: Air | null = null;
+  ground: Ground | null = null;
+  /** Light of a lightning stroke just now, 0..1. */
+  flash = 0;
+  /** Day of the year (fractional) the sun's path is drawn for; 331 = 28 November. */
+  doy = 331;
+  /**
+   * The air as the picture uses it, eased over a few seconds so a forced change comes over
+   * rather than cuts: cloud (how overcast the light is), fall (rain or snow, by how hard), snow
+   * (its share), heavy (a cloudburst or a blizzard), fog, haze (humid or dusty air), dust (황사).
+   */
+  readonly now = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, dust: 0, cover: 0.3, set: false };
   private skyMat: THREE.ShaderMaterial;
   private lutMat: THREE.ShaderMaterial;
   private lutScene = new THREE.Scene();
@@ -161,6 +208,9 @@ export class Environment {
         uCity: { value: new THREE.Color(0.0075, 0.0042, 0.0022) },
         uSkyScale: { value: 0.5 },
         uStars: { value: 1 },
+        uDust: { value: 0 },
+        uMurk: { value: 0 },
+        uFlash: { value: 0 },
         uCloud: { value: new THREE.Vector4(0.3, 0, 0.3, 0.5) },
         uCloudK: { value: new THREE.Vector4(1, 0.6, 0.5, 0) },
         uWind: { value: new THREE.Vector2(0.0036, 0.0021) },
@@ -227,10 +277,53 @@ export class Environment {
     scene.fog = null; // aerial perspective is applied in the post pass
   }
 
+  /** Without a climate (tools, tests): one of the four coarse states, held. */
   setWeather(w: Weather) {
     this.weather = w;
+    this.air = null;
     this.envKey = '';
   }
+
+  /** The air, the ground, the lightning and the (fractional) day of the year, each frame before `setTime`. */
+  setAir(air: Air, ground: Ground, flash: number, doy: number) {
+    this.air = air;
+    this.ground = ground;
+    this.flash = flash;
+    this.doy = doy;
+    this.weather = kindOf(air);
+  }
+
+  /** Take the air as it is on the next frame instead of easing towards it (a jump in the date, the debug console). */
+  snap() {
+    this.now.set = false;
+    this.cloudSet = false;
+    this.envKey = '';
+  }
+
+  /** Where the picture's air is heading, from the climate's air (or the held coarse state). */
+  private aim(out: { cloud: number; fall: number; snow: number; heavy: number; fog: number; haze: number; dust: number; cover: number }) {
+    const a = this.air;
+    const ss = THREE.MathUtils.smoothstep;
+    if (!a) {
+      const w = this.weather;
+      out.cloud = w === 'clear' ? 0 : 1;
+      out.fall = w === 'rain' || w === 'snow' ? 1 : 0;
+      out.snow = w === 'snow' ? 1 : 0;
+      out.heavy = out.fog = out.haze = out.dust = 0;
+      out.cover = w === 'clear' ? 0.35 : 1;
+      return;
+    }
+    out.cover = a.cloud;
+    out.cloud = ss(a.cloud, 0.42, 0.92);
+    out.fall = a.rate > 0 ? Math.pow(ss(a.rate, 0, 3), 0.6) : 0;
+    out.snow = a.snowShare;
+    out.heavy = Math.max(ss(a.rate, 8, 30) * (1 - a.snowShare), ss(a.rate, 2, 6) * a.snowShare);
+    out.fog = a.fog;
+    out.dust = Math.min(1, a.yellow * 0.8 + ss(a.pm10, 110, 320) * 0.25);
+    out.haze = a.rate > 0 ? 0 : Math.min(1, ss(a.pm10, 45, 150) * 0.8 + ss(a.humidity, 0.66, 0.92) * 0.4);
+  }
+  private aimed = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, dust: 0, cover: 0.3 };
+  private look: WeatherLook = { ...LOOK.clear };
 
   /** hours in [0, 24). */
   setTime(hours: number) {
@@ -238,8 +331,34 @@ export class Environment {
     const dt = Math.min(0.1, Math.max(0, now - this.lastSet));
     this.time += dt;
     this.lastSet = now;
-    const look = LOOK[this.weather];
-    const el = seoulSun(hours, this.sunDir);
+    // The picture's air eases towards the climate's.
+    const n = this.now, to = this.aimed;
+    this.aim(to);
+    const ease = n.set ? Math.min(1, dt * 0.45) : 1;
+    n.set = true;
+    n.cloud += (to.cloud - n.cloud) * ease;
+    n.fall += (to.fall - n.fall) * ease;
+    n.snow += (to.snow - n.snow) * (to.fall > 0 && n.fall < 0.02 ? 1 : ease);
+    n.heavy += (to.heavy - n.heavy) * ease;
+    n.fog += (to.fog - n.fog) * ease;
+    n.haze += (to.haze - n.haze) * ease;
+    n.dust += (to.dust - n.dust) * ease;
+    n.cover += (to.cover - n.cover) * ease;
+    // The look: fair to overcast by the cloud, on to rain or snow by what falls, then the
+    // extremes the four presets do not reach (cloudburst, blizzard, fog, dust).
+    const look = this.look;
+    const L = THREE.MathUtils.lerp;
+    for (const key of ['turbidity', 'rayleigh', 'sun', 'fog', 'shadow', 'sat'] as const) {
+      look[key] = L(L(LOOK.clear[key], LOOK.cloudy[key], n.cloud), L(LOOK.rain[key], LOOK.snow[key], n.snow), n.fall);
+    }
+    look.sun *= (1 - 0.4 * n.heavy) * (1 - 0.72 * n.fog) * (1 - 0.3 * n.dust);
+    look.shadow *= (1 - 0.6 * n.heavy) * (1 - 0.85 * n.fog) * (1 - 0.35 * n.dust) * (1 - 0.2 * n.haze);
+    look.fog = look.fog * (1 + L(0.7, 1.3, n.snow) * n.heavy) + n.fog * n.fog * 26 + n.haze * 2.4 + n.dust * 5;
+    look.turbidity = Math.min(20, look.turbidity + n.fog * 8 + n.haze * 5 + n.dust * 8);
+    look.sat *= (1 - 0.22 * n.fog) * (1 - 0.06 * n.haze) * (1 - 0.1 * n.dust);
+    const fair = 1 - Math.max(n.cloud, n.fall); // 1 under an open sky
+    const sunDay = sunOf(this.doy);
+    const el = seoulSun(hours, this.sunDir, sunDay.decl, sunDay.noon);
     const elDeg = THREE.MathUtils.radToDeg(el);
     const day = THREE.MathUtils.smoothstep(elDeg, -7, 5);
     const gold = day * (1 - THREE.MathUtils.smoothstep(elDeg, 3, 22));
@@ -250,21 +369,28 @@ export class Environment {
     u.sunPosition.value.copy(this.sunDir);
     u.turbidity.value = look.turbidity;
     u.rayleigh.value = look.rayleigh;
-    u.mieCoefficient.value = this.weather === 'clear' ? 0.0018 : 0.002;
+    // (no aureole round a sun that thick cloud, fog or a blizzard hides)
+    u.mieCoefficient.value = L(0.002, 0.0018, fair) * (1 - 0.8 * Math.max(n.fog, n.heavy, 0.5 * n.fall));
     u.mieDirectionalG.value = 0.76;
     // The sky's own clock in real seconds: the low clouds cross at about wind speed (render/clouds.ts).
     u.time.value = this.time;
-    const cs = this.cloudOverride ?? cloudState(this.weather, this.time, this.skySeed);
+    // (warm: 0 in the cold of the year, 1 in high summer: towering cumulus then, cirrus and sheets in winter)
+    const warm = 0.5 - 0.5 * Math.cos(((this.doy - 20) / 365) * Math.PI * 2);
+    const cs = this.cloudOverride ?? cloudState({ cloud: n.cover, fall: n.fall, snow: n.snow, heavy: n.heavy, warm }, this.time, this.skySeed);
     const k = this.cloudSet && !this.cloudOverride ? Math.min(1, dt * 0.25) : 1; // a change of weather comes over in a few seconds
     this.cloudSet = true;
     (u.uCloud.value as THREE.Vector4).lerp(this.tmp4.set(cs.cover[0], cs.cover[1], cs.cover[2], cs.cover[3]), k);
     (u.uCloudK.value as THREE.Vector4).lerp(this.tmp4.set(cs.k[0], cs.k[1], cs.k[2], 0), k);
     u.uNight.value = night;
-    u.uStars.value = this.weather === 'clear' ? 1 : 0;
+    u.uStars.value = (1 - THREE.MathUtils.smoothstep(n.cover, 0.2, 0.7)) * (1 - n.fog) * (1 - n.dust);
+    u.uDust.value = n.dust * 0.8;
+    u.uMurk.value = Math.min(0.92, Math.max(n.fog, 0.75 * n.heavy));
+    u.uFlash.value = this.flash * (0.25 + 0.75 * night);
     u.uMoonDir.value.set(-this.sunDir.x * 0.6 + 0.2, Math.abs(this.sunDir.y) * 0.5 + 0.35, -this.sunDir.z * 0.6 + 0.3).normalize();
     // Overcast night: the cloud deck glows brighter orange over the city.
-    (u.uCity.value as THREE.Color).setRGB(0.08, 0.053, 0.034).multiplyScalar(this.weather === 'clear' ? 1 : 1.6);
-    if (NATURAL_NIGHT) (u.uCity.value as THREE.Color).copy(NIGHT_CITY).multiplyScalar(this.weather === 'clear' ? 1 : 1.6);
+    const lit = L(1.6, 1, fair) + 0.5 * n.fog; // cloud, fog and dust hand the city's light back
+    (u.uCity.value as THREE.Color).setRGB(0.08, 0.053, 0.034).multiplyScalar(lit);
+    if (NATURAL_NIGHT) (u.uCity.value as THREE.Color).copy(NIGHT_CITY).multiplyScalar(lit);
     // Preetham radiance grows fast with sun height while our sun light does
     // not: scale the sky down at midday and under overcast to keep them in balance.
     const overcastK = 1 - look.sun;
@@ -292,7 +418,8 @@ export class Environment {
     // Sky light comes from the IBL; the hemisphere light only adds a warm bounce.
     this.hemi.color.set(0xfff2e2);
     this.hemi.groundColor.set(0x6e6458).lerp(new THREE.Color(0x3d352d), night); // by night: light bounced off lit streets
-    this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemi * (0.7 + 0.3 * look.sun), NATURAL_NIGHT ? NIGHT_FILL.hemi : 0.4, night);
+    // (a lightning stroke lights the street from the whole sky for an instant)
+    this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemi * (0.7 + 0.3 * look.sun), NATURAL_NIGHT ? NIGHT_FILL.hemi : 0.4, night) + this.flash * L(0.5, 2.2, night);
     // (the light tiers take a larger share of the sky glow by night, or their streets go black;
     // the natural night keeps the fill low and lets the lamps, signs and shops do the lighting)
     this.scene.environmentIntensity = THREE.MathUtils.lerp(DAY.ibl * Q.ibl, NATURAL_NIGHT ? NIGHT_FILL.ibl : 1.5 * Math.max(Q.ibl, 0.75), night) * (1 + overcast * 0.25);
@@ -300,26 +427,46 @@ export class Environment {
     // Thicker air at dawn and dusk (the low sun lights it, which is where the depth comes from) and by night.
     const fogScale = look.fog * THREE.MathUtils.lerp(1 + 0.6 * gold, 1.4, night);
     this.fog.density = 0.0006 * fogScale * Q.fog;
-    this.fog.falloff = this.weather === 'rain' || this.weather === 'snow' ? 0.006 : 0.011;
+    this.fog.falloff = L(L(0.011, 0.006, n.fall), 0.0045, Math.max(n.fog, n.dust));
     this.fog.sunGlow = look.sun;
 
-    // Wet / snowy surfaces.
+    // Wet / snowy surfaces: what the ground holds (it stays wet after the rain, the snow lies
+    // until it melts), and what is falling on it now.
     const sw = this.surface;
-    sw.uWet.value = this.weather === 'rain' ? 1 : 0;
-    sw.uSnow.value = this.weather === 'snow' ? 1 : 0;
+    const gr = this.ground;
+    let cover: number; // snow cover 0..1 as the eye takes it
+    if (gr) {
+      sw.uWet.value = gr.wet;
+      sw.uPuddle.value = gr.puddle;
+      sw.uSnow.value = snowCover(gr.snow);
+      sw.uSnowRoad.value = gr.snow > 0.05 ? Math.min(1, 0.12 + 0.88 * (gr.roadSnow / gr.snow)) : 0.12;
+      sw.uRain.value = this.air ? THREE.MathUtils.smoothstep(this.air.rate * (1 - this.air.snowShare), 0, 6) : 0;
+      sw.uIce.value = gr.ice;
+      cover = Math.min(1, sw.uSnow.value);
+    } else {
+      sw.uWet.value = sw.uPuddle.value = sw.uRain.value = this.weather === 'rain' ? 1 : 0;
+      sw.uSnow.value = this.weather === 'snow' ? 1 : 0;
+      sw.uSnowRoad.value = 0.3;
+      sw.uIce.value = 0;
+      cover = sw.uSnow.value;
+    }
 
-    const L = THREE.MathUtils.lerp;
     const g = this.grade;
-    g.exposure = L(L(DAY.exposure, DAY.exposureGold, gold), 1.34, night) * (this.weather === 'snow' ? 0.82 : 1) * (1 - overcast * 0.06);
-    g.tint.setRGB(L(L(1.08, 1.12, gold), 1.0, night), L(L(1.0, 0.96, gold), 0.98, night), L(L(0.8, 0.76, gold), 1.04, night));
-    if (overcast > 0.3) g.tint.lerp(new THREE.Color(0.97, 1.0, 1.05), overcast * 0.6);
+    // (snow on the ground is the brightest thing in the picture; so is a high summer sun on
+    // pale roofs and paving: the exposure comes down for both, as an eye or a camera would)
+    const high = THREE.MathUtils.smoothstep(elDeg, 38, 74);
+    g.exposure = L(L(DAY.exposure, DAY.exposureGold, gold), 1.34, night) * (1 - 0.18 * Math.max(n.fall * n.snow, cover * 0.85)) * (1 - overcast * 0.06) * (1 - 0.16 * high * (1 - overcast)) * (1 + 0.3 * this.flash * night);
+    // (the warm cast of the low sun belongs to the cold half of the year; under a high summer sun the day is whiter)
+    g.tint.setRGB(L(L(L(1.08, 1.04, warm), 1.12, gold), 1.0, night), L(L(1.0, 0.96, gold), 0.98, night), L(L(L(0.8, 0.88, warm), 0.76, gold), 1.04, night));
+    if (overcast > 0.3) g.tint.lerp(TINT_OVERCAST, overcast * 0.6);
+    if (n.dust > 0.01) g.tint.lerp(TINT_DUST, n.dust * 0.55 * (1 - night));
     // Split tone: sunlit highlights warm, sky-lit shade cool by day; lamp-lit highlights warm, shade blue by night.
     g.shadow.setRGB(L(L(0.95, 0.98, gold), 0.88, night), L(0.99, 0.96, night), L(L(DAY.shadeBlue, 1.1, gold), 1.12, night));
     g.high.setRGB(L(L(1.06, 1.14, gold), 1.12, night), L(L(1.0, 0.98, gold), 1.0, night), L(L(0.9, 0.8, gold), 0.86, night));
     g.contrast = L(DAY.contrast, 1.06, night) * (1 - overcast * 0.04);
     g.saturation = L(L(DAY.sat, DAY.sat - 0.02, gold), 1.04, night) * look.sat;
     g.vignette = L(0.26, 0.4, night);
-    g.bloom = L(L(0.06, 0.18, gold), 0.72, night) * (this.weather === 'rain' ? 1.25 : 1);
+    g.bloom = L(L(0.06, 0.18, gold), 0.72, night) * (1 + 0.25 * Math.max(n.fall * (1 - n.snow), n.fog));
     if (Q.retro > 0) {
       // Retro tiers: a warm, hazy, slightly over-saturated picture with no vignette.
       g.tint.r *= 1 + 0.05 * Q.retro;
@@ -332,7 +479,9 @@ export class Environment {
     // Rebuild the LUT + IBL when the light has changed noticeably.
     // Every 5 game minutes around dawn and dusk, every 20 otherwise (the prefilter is a visible hitch on slow GPUs).
     const twilight = (hours > 4.5 && hours < 8.5) || (hours > 16.5 && hours < 20.5);
-    const key = `${this.weather}|${Math.round(hours * (twilight ? 12 : 3))}`;
+    // (and as the air changes: each of its strengths in a few steps, so a front coming over
+    // costs a handful of rebuilds, not one a frame)
+    const key = `${Math.round(u.uMurk.value * 4)}${Math.round(n.cloud * 5)}${Math.round(n.fall * 4)}${Math.round(n.snow * 2)}${Math.round(n.heavy * 2)}${Math.round(n.fog * 5)}${Math.round(n.haze * 3)}${Math.round(n.dust * 4)}${Math.round(n.cover * 6)}|${Math.round(hours * (twilight ? 12 : 3))}`;
     if (key !== this.envKey) {
       this.envKey = key;
       this.updateEnvironment();

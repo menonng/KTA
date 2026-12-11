@@ -172,7 +172,7 @@ export class SettingsPanel {
     this.body.innerHTML = `
       <div class="opt-cols">${group('도보', 'foot')}${group('차량', 'car')}${group('공통', 'any')}</div>
       <p class="opt-note">바꿀 칸을 누른 다음 원하는 키를 누릅니다. 이미 쓰는 키를 고르면 두 동작의 키가 서로 바뀝니다. Esc는 취소입니다.<br>
-      고정: 좌클릭 공격 · 우클릭 조준 · 휠 무기 · Esc/F10 설정 · F3 정보 · F6 낮/밤 · F7 날씨 · F9 소리 끄기 · Alt 커서</p>
+      고정: 좌클릭 공격 · 우클릭 조준 · 휠 무기 · Esc/F10 설정 · F3 정보 · F6 낮/밤 · F7 날씨 · F8 계절 · F9 소리 끄기 · Alt 커서</p>
       <div class="opt-row">
         <label>마우스 감도 <input type="range" class="opt-sens" min="0.3" max="2.5" step="0.05" value="${settings.sens}"><output>${settings.sens.toFixed(2)}</output></label>
         <label class="opt-check"><input type="checkbox" class="opt-inv"${settings.invertY ? ' checked' : ''}> 상하 반전</label>

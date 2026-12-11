@@ -13,7 +13,6 @@
 //
 // `noise`, `Fex`, `Lin`, `vSunE`, `vSunDirection`, `cosTheta`, `direction` and `texColor` are the
 // three.js sky shader's own.
-import type { Weather } from './environment';
 
 /** Outside main(). `rich`: the cumulus is shaded by a second sample towards the sun. */
 export const CLOUD_HEAD = (rich: boolean) => /* glsl */ `
@@ -143,19 +142,46 @@ export interface CloudState {
   k: [number, number, number];
 }
 
+/** The air as the sky needs it: cloud cover 0..1, what falls (0..1), its snow share, how heavy, and the season's warmth 0..1. */
+export interface CloudAir {
+  cloud: number;
+  fall: number;
+  snow: number;
+  heavy: number;
+  warm: number;
+}
+
 /**
  * What is in the sky: the weather sets it, and a fair day wanders between a few scattered
  * cumulus, a sky of altocumulus, cirrus alone and heavy banks with blue lanes. `t` in seconds,
- * `seed` 0..1 (the day's sky: a different one each calendar day).
+ * `seed` 0..1 (the day's sky: a different one each calendar day). The sky follows the air
+ * (render/environment.ts hands it over, eased): the fair states scale with the cloud cover and
+ * blend into the overcast, rain and snow decks.
  */
-export function cloudState(weather: Weather, t: number, seed: number): CloudState {
+export function cloudState(air: CloudAir, t: number, seed: number): CloudState {
   const w = (period: number, phase: number) => 0.5 + 0.5 * Math.sin((t / period + seed * phase) * Math.PI * 2);
-  if (weather === 'cloudy') return { cover: [0.42 + 0.1 * w(500, 3), 0.86, 0, 1], k: [1.3, 0.9, 0.15] };
-  if (weather === 'rain') return { cover: [0.5, 1.25, 0, 0], k: [1.8, 1.0, 0] };
-  if (weather === 'snow') return { cover: [0.2, 1.2, 0, 0], k: [1.5, 0.6, 0] };
-  const sheet = Math.max(0, w(2900, 7) - 0.42) * 0.95;
-  return {
-    cover: [0.2 + 0.3 * w(1700, 3), sheet, 0.12 + 0.5 * w(2300, 5), 0.35 + 0.65 * w(3100, 11)],
-    k: [1, 0.55 + 0.3 * w(1900, 13), w(4100, 17)],
+  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+  const step = (a: number, b: number, x: number) => {
+    const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return k * k * (3 - 2 * k);
   };
+  // The fair sky, by how much cloud there is: from a few puffs to broken banks. Summer builds
+  // cumulus and towers on the horizon, the cold half of the year keeps more cirrus.
+  const amount = step(0.02, 0.6, air.cloud);
+  const cover = [
+    (0.2 + 0.3 * w(1700, 3)) * (0.25 + 1.1 * amount) * lerp(0.8, 1.12, air.warm),
+    Math.max(0, w(2900, 7) - 0.42) * 0.95 * Math.min(1, amount * 1.3),
+    (0.12 + 0.5 * w(2300, 5)) * lerp(0.3, 1.1, amount) * lerp(1.15, 0.85, air.warm),
+    (0.35 + 0.65 * w(3100, 11)) * amount * lerp(0.6, 1.15, air.warm),
+  ];
+  const k = [1, 0.55 + 0.3 * w(1900, 13), w(4100, 17)];
+  const to = (c: number[], kk: number[], f: number) => {
+    for (let i = 0; i < 4; i++) cover[i] = lerp(cover[i], c[i], f);
+    for (let i = 0; i < 3; i++) k[i] = lerp(k[i], kk[i], f);
+  };
+  // Overcast, then the rain's or the snow's own deck; a cloudburst is thicker and darker still.
+  to([0.42 + 0.1 * w(500, 3), 0.86, 0, 1], [1.3, 0.9, 0.15], step(0.58, 0.92, air.cloud));
+  to([lerp(0.5, 0.2, air.snow), lerp(1.25, 1.2, air.snow), 0, 0], [lerp(1.8, 1.5, air.snow), lerp(1.0, 0.6, air.snow), 0], air.fall);
+  k[0] += 0.5 * air.heavy * (1 - air.snow);
+  return { cover: cover as CloudState['cover'], k: k as CloudState['k'] };
 }

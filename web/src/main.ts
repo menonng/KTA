@@ -57,7 +57,8 @@ import { carLightsFor } from './render/carlights';
 import { fromLatLon, loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
 import { loadFacadeTable } from './render/facadetable';
 import { Precipitation } from './render/weather';
-import { WEATHERS, type Weather } from './render/environment';
+import { type Weather } from './render/environment';
+import { Climate, FORCED, SEASON_DOY, dateOf, describe, doyOf, dustGrade, feelsLike, type ClimateSave, type Forced, type Season } from './sim/climate';
 import { shopCategory, hoursFor, isOpen } from './sim/hours';
 import { ACTIONS, Q, QUALITY, autoQuality, keyName, keyOf, lowerTier, onSettings, qualityForced, saveSettings, settings } from './settings';
 import { SettingsPanel } from './hud/settingsPanel';
@@ -108,7 +109,7 @@ const RESUME_KEY = 'kta.resume';
 /** The game saved in this browser (?fresh starts over without it; benchmarks never use it). */
 const saved = params.has('fresh') || BENCH ? null : loadSave();
 const resume = (() => {
-  type Resume = { x: number; z: number; yaw: number; hours: number; day: number; money: number; weather: Weather; car?: { t: number; color: number; v: number; yaw: number } };
+  type Resume = { x: number; z: number; yaw: number; hours: number; day: number; money: number; weather: Weather; climate?: ClimateSave; car?: { t: number; color: number; v: number; yaw: number } };
   try {
     const raw = sessionStorage.getItem(RESUME_KEY);
     sessionStorage.removeItem(RESUME_KEY);
@@ -116,7 +117,7 @@ const resume = (() => {
   } catch {
     /* fall through to the saved game */
   }
-  return saved ? ({ x: saved.x, z: saved.z, yaw: saved.yaw, hours: saved.hours, day: saved.day, money: saved.money, weather: saved.weather as Weather } as Resume) : null;
+  return saved ? ({ x: saved.x, z: saved.z, yaw: saved.yaw, hours: saved.hours, day: saved.day, money: saved.money, weather: saved.weather as Weather, climate: saved.climate } as Resume) : null;
 })();
 
 /**
@@ -422,11 +423,33 @@ async function boot() {
 
   const precip = new Precipitation();
   scene.add(precip.group);
-  const setWeather = (w: Weather) => {
-    env.setWeather(w);
-    precip.set(w);
+  // The calendar and the weather (sim/climate.ts). A new game begins on today's real date; each
+  // game day the calendar moves on `pace` days (?pace=, 7 by default: a year in about 52 game
+  // days). ?date=MM-DD or ?season= picks the day, ?weather= holds one state (auto = as it comes).
+  // A benchmark keeps the fixed late-November noon sky it always had, so its figures compare.
+  const climate = (() => {
+    const today = new Date();
+    const c = new Climate(resume?.climate ?? { doy0: doyOf(today.getMonth() + 1, today.getDate()), pace: 7, day: 0, seed: (Math.random() * 1e6) | 0 });
+    const pace = Number(params.get('pace'));
+    if (pace > 0) c.pace = Math.min(60, pace);
+    const date = /^(\d{1,2})-(\d{1,2})$/.exec(params.get('date') ?? '');
+    const season = params.get('season') as Season | null;
+    if (date) c.setDate(Number(date[1]), Number(date[2]));
+    else if (season && season in SEASON_DOY) c.setDoy(SEASON_DOY[season]);
+    else if (BENCH) c.setDate(11, 28);
+    const w = params.get('weather');
+    if (w === 'auto') c.force(null);
+    else if (w && (FORCED as string[]).includes(w)) c.force(w as Forced);
+    else if (BENCH) c.force('clear');
+    return c;
+  })();
+  /** Hold one weather (F7, the console), or give the real one back with `null`. */
+  const setWeather = (w: Forced | null) => climate.force(w);
+  /** The date and the weather in a few words, for the HUD and the F7 notice. */
+  const airLine = () => {
+    const d = climate.date;
+    return `${d.month}월 ${d.day}일 · ${climate.label} ${Math.round(climate.air.temp)}°`;
   };
-  setWeather((params.get('weather') as Weather) || resume?.weather || 'clear');
 
   // Cinematic fill light around the player at night (one dynamic light, plan 4.8).
   const fill = new THREE.PointLight(0xffd9a8, 0, 14, 1.6);
@@ -744,7 +767,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     people,
     info: () => new Uint8Array(memory.buffer, game.crowd_info_ptr(), game.crowd_count()),
     hour: () => hours,
-    raining: () => env.weather === 'rain',
+    raining: () => climate.air.rate > 0.25,
     nightlife: memo((x, z) => {
       const s = stationNear(x, z);
       return s.d < 650 && NIGHTLIFE.includes(s.name);
@@ -1085,6 +1108,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       hours,
       day: dayIndex,
       weather: env.weather,
+      climate: climate.save(),
       money: Math.round(play.money),
       hp: Math.round(play.hp),
       armor: Math.round(play.armor),
@@ -1124,7 +1148,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     saveSettings();
     try {
-      sessionStorage.setItem(RESUME_KEY, JSON.stringify({ x: bm.inside ? bm.inside.x + bm.inside.nx * 1.2 : pv[0], z: bm.inside ? bm.inside.z + bm.inside.nz * 1.2 : pv[2], yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather }));
+      sessionStorage.setItem(RESUME_KEY, JSON.stringify({ x: bm.inside ? bm.inside.x + bm.inside.nx * 1.2 : pv[0], z: bm.inside ? bm.inside.z + bm.inside.nz * 1.2 : pv[2], yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather, climate: climate.save() }));
     } catch {
       /* no session storage: start from the usual spot */
     }
@@ -1181,7 +1205,22 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (code === 'KeyP' || (code === 'Escape' && wmap.open)) return wmap.toggle(...mapAt());
     if (code === 'KeyM' && play.state === 'play') shopping.toggleBag();
     if (code === 'F6') hours = hours > 6 && hours < 18 ? 21.0 : 13.0;
-    if (code === 'F7') setWeather(WEATHERS[(WEATHERS.indexOf(env.weather) + 1) % WEATHERS.length]);
+    if (code === 'F7') {
+      // The weather as it comes, then each state held in turn.
+      const i = climate.forced ? FORCED.indexOf(climate.forced) + 1 : 0;
+      setWeather(i < FORCED.length ? FORCED[i] : null);
+      climate.tick(hours, 0);
+      hud.toast(climate.forced ? `날씨 고정: ${describe(climate.air)}` : `날씨: 자동 · ${airLine()}`, 2200);
+    }
+    if (code === 'F8') {
+      // On to the middle of the next season.
+      const order: Season[] = ['spring', 'summer', 'autumn', 'winter'];
+      const next = order[(order.indexOf(climate.season) + 1) % 4];
+      climate.setDoy(SEASON_DOY[next]);
+      climate.tick(hours, 0);
+      env.snap();
+      hud.toast(`계절: ${{ spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' }[next]} · ${airLine()}`, 2600);
+    }
     if (code === 'F9') {
       audio.muted = !audio.muted;
       hud.toast(audio.muted ? '소리 끔' : '소리 켬', 1200);
@@ -1475,7 +1514,29 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     shopPoints: (r = 60) => station.shops.points.filter((q) => Math.hypot(q.x - pv[0], q.z - pv[2]) < r).map((q) => ({ x: q.x, z: q.z, shop: q.shop, trade: q.trade, name: station.shops.list[q.shop]?.name })),
     viralNow: () => provoke.viralNow(),
     setTime: (h: number) => (hours = h),
-    setWeather: (w: Weather) => setWeather(w),
+    /** Hold one weather ('clear', 'cloudy', 'drizzle', 'rain', 'storm', 'sleet', 'snow', 'blizzard', 'fog', 'dust'); no argument or 'auto' gives the real one back. */
+    setWeather: (w?: Forced | 'auto' | null) => setWeather(!w || w === 'auto' ? null : w),
+    /** The calendar and weather: `climate.state()`, `.date(m, d)`, `.season('summer')`, `.pace(n)`, `.forecast(hours, step)`, `.strike()`; `.raw` is the object itself. */
+    climate: {
+      raw: climate,
+      state: () => ({ date: climate.date, season: climate.season, doy: climate.doy, day: climate.day, pace: climate.pace, forced: climate.forced, label: climate.label, feels: feelsLike(climate.air), dust: dustGrade(climate.air.pm10), air: { ...climate.air }, ground: { ...climate.ground }, look: { ...env.now } }),
+      date: (month: number, day: number) => (climate.setDate(month, day), climate.tick(hours, 0), env.snap(), climate.date),
+      season: (s: Season) => (climate.setDoy(SEASON_DOY[s]), climate.tick(hours, 0), env.snap(), climate.date),
+      /** The picture takes the air at once (no easing): for screenshots. */
+      snap: () => env.snap(),
+      pace: (n: number) => (climate.pace = Math.min(60, Math.max(0.1, n))),
+      /** What is coming: one line every `step` game hours for the next `h`. */
+      forecast: (h = 24, step = 3) => {
+        const out: string[] = [];
+        for (let k = 0; k <= h; k += step) {
+          const a = climate.ahead(k), d = dateOf(a.doy);
+          out.push(`${d.month}/${d.day} ${String(Math.floor(a.hour)).padStart(2, '0')}시 ${describe(a)} ${a.temp.toFixed(0)}° 강수 ${a.rate.toFixed(1)}mm/h 바람 ${a.wind.toFixed(1)}m/s`);
+        }
+        return out;
+      },
+      /** A lightning stroke now (for looking at the flash). */
+      strike: () => climate.strikeNow(),
+    },
     teleport: (x: number, z: number) => {
       game.spawn(x, z);
       renderer.shadowMap.needsUpdate = true;
@@ -2399,8 +2460,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mark('people');
 
     const nextHours = (hours + dt / 120) % 24; // 2 real seconds = 1 game minute (48-minute day, as in the GTA series)
-    if (nextHours < hours - 12) dayIndex = (dayIndex + 1) % 7;
+    if (nextHours < hours - 12) {
+      dayIndex = (dayIndex + 1) % 7;
+      climate.nextDay();
+    }
     hours = nextHours;
+    // The air and the ground for this moment, handed to the sky, the precipitation and the surfaces.
+    climate.tick(hours, dt);
+    env.setAir(climate.air, climate.ground, climate.flash, climate.doyAt(climate.t));
+    precip.setAir(climate.air.rate, climate.air.snowShare, climate.air.wind, climate.air.windTo);
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.
     if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0) {
@@ -2448,10 +2516,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       if (lampCones.visible) updateLampCones(camera.position.x, camera.position.z);
     }
     {
-      const raining = env.weather === 'rain' && !under && !inside && !riding && py > -1;
+      // (drops on the lens by how hard it rains; snow does not wet it)
+      const fall = climate.air.rate * (1 - climate.air.snowShare);
+      const raining = fall > 0.2 && !under && !inside && !riding && py > -1;
+      const hard = 0.35 + 0.65 * THREE.MathUtils.smoothstep(fall, 0.2, 6);
       const kmh = play.car ? Math.abs(play.car.v) * 3.6 : 0;
       const speedMix = Math.min(1, Math.max(0, (kmh - 20) / 100));
-      const target = raining ? (play.car ? 0.35 + 0.65 * speedMix : 0.22) : 0;
+      const target = raining ? (play.car ? 0.35 + 0.65 * speedMix : 0.22) * hard : 0;
       const rate = target > post.lens.wet ? 1.2 : 0.35;
       post.lens.wet += (target - post.lens.wet) * -Math.expm1(-rate * Math.min(dt, 0.25));
       if (target === 0 && post.lens.wet < 0.002) post.lens.wet = 0;
@@ -2734,7 +2805,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // At night the haze is lit only by the street, far dimmer than the glowing horizon in the sky LUT.
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
     // City-lit haze after dark; wet or overcast air carries more of it.
-    post.atmo.glow.setRGB(0.016, 0.0105, 0.007).multiplyScalar(env.night.value * (env.weather === 'clear' ? 1 : 1.5));
+    post.atmo.glow.setRGB(0.016, 0.0105, 0.007).multiplyScalar(env.night.value * (1 + 0.5 * Math.max(env.now.cloud, env.now.fall, env.now.fog)));
     river?.atmo(post.atmo, camera);
     if (!under && !inside && !riding) precip.update(dt, camera.position, env.night.value);
     precip.group.visible = !inside;
@@ -2770,7 +2841,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
     if (now - lastHud > 100) {
       lastHud = now;
-      hud.update(hours, dayIndex, play.money, riding ? wpx : sx, riding ? wpz : sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff);
+      hud.update(hours, dayIndex, play.money, riding ? wpx : sx, riding ? wpz : sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff, airLine());
       hud.setReticle(aimK > 0.5 && wspec.ranged);
       // From the hip (and from the driver's seat): a mark on whoever the next round would go to.
       const hipGun = wspec.ranged && play.state === 'play' && !phone.open && !wmap.open && (play.driving ? DRIVE_BY.has(play.arsenal.cur) : aimK < 0.5);

@@ -497,7 +497,8 @@ if (fRoof > 0.5) {
       fRough = cls < 3.5 ? 0.82 : 0.95;
     }
   }
-  fCol = mix(fCol, vec3(0.86, 0.88, 0.92), uSnow * smoothstep(0.25, 0.5, kN(rp * 0.4) + 0.2));
+  // (snow on the roof: a dusting lies in patches, a real fall closes over)
+  if (uSnow > 0.0) fCol = mix(fCol, vec3(0.86, 0.88, 0.92), min(uSnow * 2.0, 1.0) * smoothstep(0.75 - 0.5 * uSnow, 1.0 - 0.5 * uSnow, kN(rp * 0.4) + 0.2));
 } else {
   float layer = 2.0;
   float scale = 2.5;
@@ -1332,21 +1333,25 @@ if (rDecal) {
   }
 }
 diffuseColor.rgb = rc;
-snowMask = vertical ? 0.0 : (rK > 8.5 && rK < 12.5 ? 1.0 : mix(0.3, 1.0, smoothstep(rHw - 1.4, rHw - 0.2, abs(rX))));
+// (pavement and kerb keep their snow; the carriageway keeps a share of it, more along its
+// gutters; a median bus lane is a ribbon of its own in the middle of the road, and a junction's
+// fill has no width of its own: carriageway all over, both)
+snowMask = vertical ? 0.0 : (rK > 9.5 && rK < 10.5 ? uSnowRoad : rK > 8.5 && rK < 12.5 ? 1.0 : rHw < 0.5 ? uSnowRoad : mix(uSnowRoad, 1.0, smoothstep(rHw - 1.4, rHw - 0.2, abs(rX))));
 `;
 
-// Rain: darker, glossy ground with puddles. Snow: patchy cover, thinner on
-// the carriageway (snowMask from the road body).
+// Wet (uWet: it stays after the rain): darker, glossy ground; puddles stand where the water
+// has gathered (uPuddle); drop rings only while rain falls (uRain). Snow (uSnow): a dusting in
+// patches, closed cover from 1, thinner on the carriageway (snowMask from the road body).
 const SURFACE_WEATHER = /* glsl */ `
 float puddle = 0.0;
 float snowC = 0.0;
 vec2 ripN = vec2(0.0);
 if (uWet > 0.0) {
-  puddle = smoothstep(0.56, 0.7, kN(vGP.xz * 0.11) * 0.7 + kN(vGP.xz * 0.6) * 0.3) * uWet;
+  puddle = smoothstep(0.56, 0.7, kN(vGP.xz * 0.11) * 0.7 + kN(vGP.xz * 0.6) * 0.3 - 0.3 * (1.0 - uPuddle)) * min(uPuddle * 3.0, 1.0);
   // Raindrop rings: two staggered grids of impacts, each ring expanding and fading in ~1 s.
   // Their slope tilts the normal (strongest in puddles, where the water stands).
   float near = 1.0 - smoothstep(12.0, 30.0, length(vGP - cameraPosition));
-  if (near > 0.0) {
+  if (near > 0.0 && uRain > 0.0) {
     for (int k = 0; k < 2; k++) {
       vec2 q = vGP.xz * 2.2 + float(k) * vec2(0.37, 0.61);
       vec2 c = floor(q);
@@ -1357,14 +1362,14 @@ if (uWet > 0.0) {
       float w = exp(-d * d * 700.0) * (1.0 - ph) * (1.0 - ph);
       ripN += f / max(r, 1e-3) * w * sin(d * 70.0);
     }
-    ripN *= near * uWet * mix(0.25, 1.0, puddle);
+    ripN *= near * uRain * mix(0.25, 1.0, puddle);
   }
   diffuseColor.rgb *= mix(1.0, 0.6, uWet);
   diffuseColor.rgb *= 1.0 - 0.3 * puddle;
 }
 if (uSnow > 0.0) {
-  float snowN = kN(vGP.xz * 0.35) * 0.6 + kN(vGP.xz * 1.9) * 0.4;
-  snowC = uSnow * smoothstep(0.3, 0.5, snowN * snowMask + 0.2 * snowMask);
+  float snowN = kN(vGP.xz * 0.35) * 0.5 + kN(vGP.xz * 1.9) * 0.32 + kN(vGP.xz * 7.3) * 0.18;
+  snowC = min(uSnow * 2.0, 1.0) * smoothstep(0.8 - 0.5 * uSnow, 1.0 - 0.5 * uSnow, snowN * snowMask + 0.2 * snowMask);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.86, 0.9), snowC);
 }
 `;
@@ -1618,12 +1623,15 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
     s.uniforms.tBusText = { value: busText() };
     s.uniforms.uWet = SURFACE.uWet;
     s.uniforms.uSnow = SURFACE.uSnow;
+    s.uniforms.uSnowRoad = SURFACE.uSnowRoad;
+    s.uniforms.uPuddle = SURFACE.uPuddle;
+    s.uniforms.uRain = SURFACE.uRain;
     s.uniforms.uTime = SURFACE.uTime;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vGP;\nvarying vec3 vGN;\n${extraVert}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(position, 1.0)).xyz;\nvGN = vec3(0.0, 1.0, 0.0);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}`)
+      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}`);

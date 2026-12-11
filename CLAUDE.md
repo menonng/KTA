@@ -56,6 +56,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
   - `?tiles=1&tc=ix,iz`: 가벼운 지도. 타일 하나와 그 주변만 불러옵니다.
   - `?fresh&nosave`: 저장된 진행 상태를 쓰지 않습니다.
   - `?quality=low|basic|high|ultra`(주지 않으면 그래픽 카드로 자동 선택, 소프트웨어 렌더러는 낮음), `?time=13`, `?nokit`, `?prof`(구간별 프레임 시간 `__kta.prof`, `__kta.spikes`)
+  - `?date=MM-DD`, `?season=spring|summer|autumn|winter`, `?weather=clear|cloudy|drizzle|rain|storm|sleet|snow|blizzard|fog|dust|auto`, `?pace=7`(게임 하루에 넘어가는 달력 일수). 새 게임은 실제 오늘 날짜·그날의 날씨로 시작하므로, **화면·프로그램 수를 비교할 때는 `&date=11-28&weather=clear`를 붙입니다**
 - 디버그용 `window.__kta` 함수는 다음과 같습니다.
   - 이동: `teleport(x, z)`, `station(where, dz, dx, name, line)`, `placeUnder`
   - 촬영·정보: `shot(eye..., target..., fov)`, `stats()`(`loadMs`, `firstFrameMs`, `stationMs` 포함), `stationInfo()`
@@ -256,11 +257,18 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 지상에 있을 때 역 내부는 그 역의 계단 구멍이 90 m 안에 있을 때만 켭니다. 지하를 찍는 디버그 촬영은 `station.showAll`을 씁니다. 옥상에 오르면 이 거리가 발 높이 1 m마다 6 m씩 늘어납니다(`station.update`의 `up`, 자유도 B)
 - 하지 않은 것: 지하에 있을 때 지상 도시·한강·랜드마크 끄기(장면에 더하는 곳이 59군데라 지상 전용 묶음이 필요합니다). 가벼운 지도에서도 JS 힙이 850 MB쯤인 원인 줄이기
 
+### 계절·날씨 (2026-12-11, `web/src/sim/climate.ts`, `render/environment.ts` `setAir`, `render/weather.ts`, `render/surface.ts`, `tools/climate/`, 문서 (49))
+- 게임에 날짜가 있고(새 게임은 실제 오늘, 게임 하루마다 7일), 날씨는 서울 평년값(기상청 한국기후표 1991~2020)을 따르는 시간의 함수 하나에서 나옵니다. 구름양·강수 세기·눈 비율·기온·바람·안개·미세먼지·황사·뇌우가 연속 값이고, 땅은 젖음·물웅덩이·적설·빙판을 기억합니다. 해의 길도 날짜를 따릅니다
+- 날씨에 반응하는 것을 새로 만들면 `main.ts`의 `climate`(`climate.air`, `climate.ground`, `climate.season`, `climate.ahead(h)`)를 읽습니다. `env.weather`(맑음·흐림·비·눈 네 가지)는 옛 코드용 요약일 뿐입니다. 노면 셰이더는 `SURFACE`의 `uWet`·`uPuddle`·`uRain`·`uSnow`·`uSnowRoad`를 씁니다
+- 기후 표나 생성식을 고치면 `node --experimental-strip-types tools/climate/calib.mts 30 12`로 `FIX`를 다시 구해 넣고 `check.mts 30 5`로 평년값과 견줍니다(`FIX`를 1과 0으로 되돌린 뒤 돌립니다)
+- 키: F7 날씨 고정(한 바퀴 돌면 자동), F8 다음 계절. 디버그: `__kta.climate.state()`, `.date(m, d)`, `.season(s)`, `.forecast(h, step)`, `.strike()`, `.snap()`(화면이 공기를 바로 따라감: 촬영용), `__kta.setWeather(w)`. 촬영: `scratchpad/climate/run.sh <dist> <tag> [quality] [장면,…]`
+- 남은 것: 나무·잔디·공원의 계절 변화, 행인 옷·우산 밀도·소리(비·천둥·바람·매미)·젖은 길과 빙판 주행·휴대폰 날씨 앱·달력 속도 설정(에이전트 진행). 차·소품·공원 바닥에 쌓이는 눈, 구름 그림자, 미세먼지 월평균(추정값), 눈 녹는 속도(추정). 실제 GPU에서 하늘 LUT 다시 굽기의 끊김은 재지 못했습니다
+
 ### 하늘·낮 화면 (2026-12-11, `web/src/render/clouds.ts`, `environment.ts`의 `DAY`·`VIVID`, 문서 (47))
 - 구름은 네 겹(권운, 중간 판=층적운·고적운·흐린 날 덮개, 지평선 적운 탑, 머리 위 적운)이고 실제 초 단위 시계로 천천히 흐릅니다. 무엇이 떠 있는지는 `cloudState`가 날씨와 시간으로 정합니다. 디버그: `__kta.clouds([적운, 판, 권운, 탑], [두께, 밑 어둡기, 판 종류])`
 - 높음·최상의 낮만 더 밝고 선명하게 보정합니다(`DAY` 표). 사용자 화면에서 너무 밝거나 쨍하면 이 표를 고칩니다. 낮음·기본과 밤은 그대로입니다
 - `__kta.shot`은 후처리(노출·채도)를 거치지 않습니다. 화면 색·밝기를 볼 때는 `__kta.frame(...)` 뒤 캔버스를 읽습니다(`scratchpad/aq360/tone.mjs` 방식)
-- 구름은 땅에 그림자를 드리우지 않고 해를 가려도 햇빛이 줄지 않습니다. 해의 길은 11월 28일 고정이라 한낮에도 큰길이 그늘에 듭니다
+- 구름은 땅에 그림자를 드리우지 않습니다(햇빛 세기는 구름양을 따릅니다). 해의 길은 날짜를 따릅니다(위 '계절·날씨'). 겨울에는 한낮에도 큰길이 그늘에 듭니다
 - 캔버스 텍스처는 JS 힙 밖 메모리를 붙듭니다(2048×256 한 장 2 MB). 많이 만드는 것은 `render/bmtex.ts` `lazyCanvasTexture`(처음 보일 때 칠하고 업로드 뒤 놓음)를 쓰고, 생김새가 같은 재질은 `render/grounds.ts` `sharedMat`으로 같이 씁니다
 
 ### 홍대입구 복합 타워와 주변 (2026-12-11, `web/src/render/aqtower.ts`·`aqtex.ts`·`aqsite.ts`, 문서 (44)·(44 이어서))

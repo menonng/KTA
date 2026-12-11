@@ -4,6 +4,7 @@
 import type { ItemId, WeaponId } from './play/arsenal';
 import type { BagSave } from './play/bag';
 import type { CardSave } from './play/tcard';
+import type { ClimateSave } from './sim/climate';
 
 const KEY = 'kta.save.v1';
 
@@ -18,7 +19,10 @@ export interface SaveData {
   yaw: number;
   hours: number;
   day: number;
+  /** The coarse state at the save (older code; the calendar and weather proper are in `climate`). */
   weather: string;
+  /** The calendar, the weather's seed and what the ground held (sim/climate.ts); absent in older saves. */
+  climate?: ClimateSave;
   money: number;
   hp: number;
   armor: number;
