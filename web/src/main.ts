@@ -890,6 +890,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // 한강 in 3D (render/hanriver.ts): banks, water, islands and bridges, after the first frames;
   // the banks' guard rail and the bridges' parapets join the core's obstacles.
   let han: HanRiver | null = null;
+  let river: import('./play/swim').River | null = null;
   void framesDrawn
     .then(() => HanRiver.load(here.id))
     .then(async (h) => {
@@ -898,7 +899,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
       han = h;
       Object.assign((window as unknown as { __kta: object }).__kta, { han: h });
+      // Past the rail and in the water: swimming, diving, a car going in (play/swim.ts).
+      const { River } = await import('./play/swim');
+      river = new River({ game, han: h, play, moves, people, audio, hud, scene });
+      Object.assign((window as unknown as { __kta: object }).__kta, { swim: { state: () => river!.state(), dunk: (x: number, z: number) => river!.dunk(x, z, pv), river }, boat: { list: () => river!.boats.info(), board: (i: number) => river!.boardAt(i, pv), docks: () => h.docks } });
     });
+  // Down on the tracks through a broken screen door or a platform's staff door (play/track.ts),
+  // loaded the first time the player is down in a station.
+  let track: import('./play/track').Track | null = null;
+  let trackLoad: Promise<import('./play/track').Track> | null = null;
+  const loadTrack = () =>
+    (trackLoad ??= import('./play/track').then(({ Track }) => (track = new Track({ game, station, play, moves, people, audio, hud, scene, glass, ride, rails: () => game.rails(), busy: () => ride.inside || ride.busy || busRide.aboard }))));
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const precompile = async () => {
     // Everything visible only inside a synchronous block (no frame can be drawn in between).
@@ -1126,6 +1137,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       return;
     }
     if (code === 'F10' || (code === 'Escape' && (opts.open || (!phone.open && !wmap.open)))) return opts.toggle();
+    // In the river (swimming, a car in the water): its own keys first.
+    if (!wmap.open && river?.key(code, pv)) return;
+    if (!wmap.open && track?.key(code, pv)) return;
     const free = play.state === 'play' && !phone.open && !wmap.open;
     const onFoot = !play.driving && free;
     if (menuOpen && /^Digit[1-9]$/.test(code)) {
@@ -1238,6 +1252,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const aimDir = new THREE.Vector3();
   const fire = () => {
     if (play.state !== 'play' || phone.open || wmap.open || shop.open) return;
+    if (river?.blocksWeapon(play.arsenal.cur)) return;
     const spec = play.arsenal.spec;
     camera.getWorldDirection(aimDir);
     if (play.driving) {
@@ -2024,6 +2039,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const glassCam = new THREE.Vector3();
   const glassCar = (x: number, z: number) => carLayer.parkedCars.reduce<CarInst | null>((m, c) => (c.t < 10 && (!m || Math.hypot(c.x - x, c.z - z) < Math.hypot(m.x - x, m.z - z)) ? c : m), null);
   Object.assign(api, { glass, glassSnd, glassCar }); // glassCar: nearest parked car (debug)
+  Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
   function collectStats() {
     const info = renderer.info;
@@ -2180,11 +2196,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       busCardWarm = true;
       card.warm();
     }
-    // Over the Han off any bridge on foot (a teleport, a glitch): back onto the nearest bank.
-    if (han && !play.driving && !ride.busy && pv[1] > -1 && !game.underground() && han.sdf(pv[0], pv[2]) > 1 && !han.onDeck(pv[0], pv[2], 1)) {
-      const [lx, lz] = han.landNear(pv[0], pv[2]);
-      game.spawn(lx, lz);
-    }
+    // Past the Han's rail or off a bridge: the bank, the water, a car going in (play/swim.ts).
+    river?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz, input.held('ControlLeft') || input.held('KeyC'), input.held('Space'), ride.busy || busRide.aboard, camera);
+    if (!track && stationReady && game.underground()) void loadTrack();
+    track?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz);
     if (doorsDirty) {
       // Doors the crowd goes in at: open shops (just in front of the fascia sign) and stair tops.
       doorsDirty = false;
@@ -2292,6 +2307,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
             ? // Knocked off balance by a jab or a shove: arms thrown out for a moment.
               { clip: 'flail', u: 0.3 + (0.45 - play.staggerT), w: 0.45 * Math.sin((play.staggerT / 0.45) * Math.PI) }
             : null;
+    river?.pose();
     // What draws the eyes of passers-by: landmarks, flashing lamps, anything burning.
     people.interests.length = 0;
     for (const l of lms.list) if (Math.abs(l.x - px) < 220 && Math.abs(l.z - pz) < 220) people.interests.push({ x: l.x, z: l.z, r: 75, up: true, duty: 0.3 });
@@ -2472,12 +2488,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     glassSnd.update(dt);
     if (now > 20000) glassSnd.load();
     blasts.update(dt);
+    // (a blast aboard a train is in the car's room: drawn where the car is; the train stops at the next station)
+    if (play.blasts.length && riding) track?.blastAboard();
     for (const b of play.blasts) {
-      blasts.spawn(b.x, b.y, b.z, b.r);
+      const w = ride.worldOf(b.x, b.y, b.z, 0);
+      blasts.spawn(w.x, w.y, w.z, b.r);
       // Pieces torn off what blew up, and the heave of the bodies (render/debris.ts, jolt.ts).
       const src = b.car ? { half: CAR_HALF[b.car.t], yaw: b.car.yaw, paint: b.paint ?? b.car.color, big: b.car.t === 5 || b.car.t === 4 } : undefined;
-      (debris ??= new Debris(scene)).burst(b.x, b.y, b.z, b.r, src);
-      jolt.blast(b.x, b.z, b.r, b.car);
+      (debris ??= new Debris(scene)).burst(w.x, w.y, w.z, b.r, src);
+      jolt.blast(w.x, w.z, b.r, b.car);
     }
     if (debris) {
       debrisWorld.player = !play.car && !game.underground() ? { x: pv[0], y: pv[1], z: pv[2] } : null;
@@ -2486,7 +2505,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     play.blasts.length = 0;
     for (const f of play.smoke) blasts.puff(f.x, f.y, f.z, f.k);
     play.smoke.length = 0;
-    blasts.setCharges(play.charges, now);
+    blasts.setCharges(riding ? play.charges.map((c) => ({ ...ride.worldOf(c.x, c.y, c.z, c.yaw) })) : play.charges, now);
     cashFx.update(play.victims.cash, now);
     bulletFx.update(dt, camera);
     phone.setTime(hours);
@@ -2598,7 +2617,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camTarget.z += rz * k;
     }
     {
-      const d = Math.min(bm.cameraFix(camera.position, camTarget), ride.cameraClamp(camera.position, camTarget), play.driving ? Infinity : busRide.cameraClamp(camera.position, camTarget), play.driving ? Infinity : free.cameraClamp(camera.position, camTarget));
+      const d = Math.min(bm.cameraFix(camera.position, camTarget), track?.active ? track.cameraClamp(camera.position, camTarget) : ride.cameraClamp(camera.position, camTarget), play.driving ? Infinity : busRide.cameraClamp(camera.position, camTarget), play.driving ? Infinity : free.cameraClamp(camera.position, camTarget));
       people.heroHidden = d < 0.7;
     }
     camera.lookAt(camTarget);
@@ -2649,6 +2668,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
     // City-lit haze after dark; wet or overcast air carries more of it.
     post.atmo.glow.setRGB(0.016, 0.0105, 0.007).multiplyScalar(env.night.value * (env.weather === 'clear' ? 1 : 1.5));
+    river?.atmo(post.atmo, camera);
     if (!under && !inside && !riding) precip.update(dt, camera.position, env.night.value);
     precip.group.visible = !inside;
     mark('camera');
