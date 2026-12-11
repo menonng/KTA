@@ -2076,6 +2076,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // Apartment complexes (render/complexes.ts): repaint their blocks, then dress the sites near the player.
   let complexes: import('./render/complexes').Complexes | null = null;
   let fuel: import('./render/fuel').FuelStations | null = null;
+  let parks: import('./render/parks').Parks | null = null;
   void framesDrawn.then(async () => {
     const { Complexes } = await import('./render/complexes');
     complexes = await Complexes.load(here.id, {
@@ -2088,6 +2089,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { FuelStations } = await import('./render/fuel');
     fuel = await FuelStations.load(here.id, game, scene);
     Object.assign(api, { fuel });
+    // Parks and green areas all over the map (render/parks.ts).
+    const { Parks } = await import('./render/parks');
+    parks = await Parks.load(here.id, { game, scene, models, compile: lms.onModel });
+    Object.assign(api, { parks });
   });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
@@ -2537,6 +2542,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     fac.update(px, pz, env.night.value, now / 1000);
     complexes?.update(dt, px, pz);
     fuel?.update(dt, px, pz);
+    parks?.update(dt, px, pz);
     lms.update(px, pz, env.night.value);
     mark('sites');
     // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load
