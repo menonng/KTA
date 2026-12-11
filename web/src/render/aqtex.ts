@@ -144,30 +144,64 @@ export const curtain: Draw = (g, w, h) => {
 };
 
 /**
- * Light grey-white stone panels of the north-west front (6 m x 6 m: 1.5 m x 1.2 m panels),
+ * Cool light grey stone panels of the north-west front (6 m x 6 m: 1.5 m x 1.2 m panels),
  * honed, a little uneven from panel to panel, fine open joints, faint weathering under the sills.
+ * (Grey, not white: in the street photo the wall is clearly darker than the overcast sky, and a
+ * white albedo burnt out to a blank sheet in the day picture of 높음.)
  */
+export const STONE: [number, number, number] = [178, 182, 187];
 export const stone: Draw = (g, w, h) => {
   const r = rng(41);
   const cols = 4, rows = 5;
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
-      const k = 0.965 + r() * 0.05;
+      const k = 0.95 + r() * 0.08;
       const x = (i * w) / cols, y = (j * h) / rows;
       const grd = g.createLinearGradient(x, y, x + w / cols, y + h / rows);
-      grd.addColorStop(0, rgb(228 * k, 228 * k, 223 * k));
-      grd.addColorStop(1, rgb(216 * k, 217 * k, 213 * k));
+      grd.addColorStop(0, rgb(STONE[0] * k, STONE[1] * k, STONE[2] * k));
+      grd.addColorStop(1, rgb(STONE[0] * k * 0.95, STONE[1] * k * 0.95, STONE[2] * k * 0.955));
       g.fillStyle = grd;
       g.fillRect(x, y, w / cols, h / rows);
     }
   }
-  speckle(g, w, h, [214, 214, 208], 120, r, 0.07, 0.35);
-  streaks(g, w, h, r, 10, 0.035);
-  g.fillStyle = rgb(160, 162, 160);
+  speckle(g, w, h, [STONE[0] - 8, STONE[1] - 8, STONE[2] - 9], 120, r, 0.07, 0.35);
+  streaks(g, w, h, r, 10, 0.05);
+  g.fillStyle = rgb(112, 116, 122);
   for (let i = 0; i <= cols; i++) g.fillRect((i * w) / cols - 1, 0, 2, h);
   for (let j = 0; j <= rows; j++) g.fillRect(0, (j * h) / rows - 1, w, 2);
   g.fillStyle = 'rgba(120,124,124,0.18)';
   for (let j = 0; j < rows; j++) g.fillRect(0, (j * h) / rows + 1, w, 2.5);
+};
+
+/**
+ * The glazing low in the front's frame, under the LED board (4.2 m x 5 m a repeat: four narrow
+ * lites, two rows): pale, milky blue-white glass in white frames, as it reads in the street photo
+ * (much lighter than the tower's curtain wall above).
+ */
+export const frit: Draw = (g, w, h) => {
+  const r = rng(47);
+  const split = 0.42;
+  for (let j = 0; j < 2; j++) {
+    const y0 = j ? h * split : 0, ph = j ? h * (1 - split) : h * split;
+    for (let i = 0; i < 4; i++) {
+      const k = 0.96 + r() * 0.07;
+      const x = (i * w) / 4;
+      const grd = g.createLinearGradient(0, y0, 0, y0 + ph);
+      grd.addColorStop(0, rgb(206 * k, 220 * k, 228 * k));
+      grd.addColorStop(1, rgb(182 * k, 199 * k, 210 * k));
+      g.fillStyle = grd;
+      g.fillRect(x, y0, w / 4, ph);
+      if (r() < 0.3) {
+        g.fillStyle = 'rgba(240,246,248,0.22)';
+        g.fillRect(x, y0, w / 4, ph * (0.3 + r() * 0.5));
+      }
+    }
+  }
+  g.fillStyle = rgb(226, 230, 232);
+  for (let i = 0; i <= 4; i++) g.fillRect((i * w) / 4 - 3, 0, 6, h);
+  g.fillRect(0, h * split - 3, w, 6);
+  g.fillRect(0, 0, w, 4);
+  g.fillRect(0, h - 4, w, 4);
 };
 
 /**
@@ -208,14 +242,14 @@ export function aqPlaza(lit: boolean): Draw {
       g.fillStyle = '#000';
       g.fillRect(0, 0, w, h);
     } else {
-      g.fillStyle = rgb(230, 230, 226);
+      g.fillStyle = rgb(STONE[0] + 6, STONE[1] + 6, STONE[2] + 6);
       g.fillRect(0, 0, w, h);
       const r = rng(61);
-      speckle(g, w, h, [226, 226, 222], 60, r, 0.05, 0.3);
-      g.fillStyle = rgb(176, 178, 176);
+      speckle(g, w, h, [STONE[0], STONE[1], STONE[2]], 60, r, 0.05, 0.3);
+      g.fillStyle = rgb(120, 124, 128);
       g.fillRect(0, h - 3, w, 3);
     }
-    const ink = lit ? 'rgba(255,248,236,1)' : rgb(44, 46, 50);
+    const ink = lit ? 'rgba(255,248,236,1)' : rgb(30, 32, 36);
     g.fillStyle = ink;
     g.strokeStyle = ink;
     g.textAlign = 'center';
@@ -661,16 +695,16 @@ export const deck: Draw = (g, w, h) => {
 /** Cream-grey concrete column cladding: panel joints every 0.9 m and at the quarters (one turn x 5.4 m). */
 export const column: Draw = (g, w, h) => {
   const r = rng(71);
-  g.fillStyle = rgb(215, 210, 199);
+  g.fillStyle = rgb(STONE[0] - 6, STONE[1] - 6, STONE[2] - 8);
   g.fillRect(0, 0, w, h);
-  speckle(g, w, h, [212, 207, 196], 60, r, 0.06, 0.4);
+  speckle(g, w, h, [STONE[0] - 10, STONE[1] - 10, STONE[2] - 12], 60, r, 0.06, 0.4);
   // soft shading round the drum is left to the lighting; a slight grime at the foot
   const grd = g.createLinearGradient(0, h * 0.82, 0, h);
   grd.addColorStop(0, 'rgba(90,84,74,0)');
   grd.addColorStop(1, 'rgba(90,84,74,0.25)');
   g.fillStyle = grd;
   g.fillRect(0, 0, w, h);
-  g.fillStyle = rgb(150, 145, 136);
+  g.fillStyle = rgb(118, 120, 122);
   for (let j = 0; j <= 6; j++) g.fillRect(0, (j * h) / 6 - 1, w, 2);
   for (let i = 0; i <= 4; i++) g.fillRect((i * w) / 4 - 1, 0, 2, h);
 };

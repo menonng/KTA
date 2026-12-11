@@ -1219,8 +1219,9 @@ if (rK > 8.5 && rK < 9.5) {
   }
   rc *= vec3(1.04, 1.0, 0.93) * 0.95 * (0.84 + 0.22 * kN(rp * 0.05 + 13.0)) * (0.94 + 0.12 * kN(rp * 0.31 + 5.0));
   if (rK > 9.5 && rK < 10.5) {
-    // Median bus lane (중앙버스전용차로): red asphalt, worn in the wheel paths; 종로's is plain
-    // asphalt between the blue lines (kta_core::mesh::PLAIN_BUS_STREETS).
+    // Median bus lane (중앙버스전용차로): plain asphalt between its lines on every street seen in
+    // photographs; the red surfacing, worn in the wheel paths, only where the core says so
+    // (kta_core::mesh::RED_BUS_STREETS, none at present).
     float l = dot(rc, vec3(0.333));
     float tr = exp(-pow((fract((rX + rHw) / 3.5) - 0.3) / 0.08, 2.0)) + exp(-pow((fract((rX + rHw) / 3.5) - 0.75) / 0.08, 2.0));
     if (rPlain < 0.5 && rGen < 0.5) rc = mix(vec3(0.42, 0.16, 0.13) * (0.75 + 0.6 * l), rc, 0.18 + 0.25 * tr);
@@ -1300,9 +1301,19 @@ if (rDecal) {
   rc = mix(rc, yel, wear * kBand(rHw - rX, 0.05, 0.2, rpW.y));
   rc = mix(rc, wht, wear * kBand(rX + rHw, 0.0, 0.15, rpW.y) * kPulse(rA / 9.0, 0.0, 0.5, rpW.x / 9.0));
 } else if (rK > 9.5 && rK < 10.5) {
-  // Bus-only lane edges: blue solid lines (노면표시 504, 청색).
-  float edge = rHw - abs(rX);
-  rc = mix(rc, vec3(0.1, 0.26, 0.6), wear * kBand(edge, 0.2, 0.4, rpW.y));
+  // Bus-only lane: a blue solid line (노면표시 504, 청색) against the general lanes, and towards
+  // the opposite bus lane the yellow centre line, which with that lane's makes the double line
+  // (양화로 in the 2026 site photographs: grey asphalt, one blue line, double yellow).
+  vec3 blu = vec3(0.1, 0.26, 0.6);
+  if (rHw > 2.5) {
+    // both directions in one ribbon
+    rc = mix(rc, yel, wear * kBand(abs(rX), 0.08, 0.26, rpW.y));
+    rc = mix(rc, blu, wear * kBand(rHw - abs(rX), 0.2, 0.4, rpW.y));
+  } else {
+    // one lane: traffic runs with rA, the median is on its left (+rX)
+    rc = mix(rc, yel, wear * kBand(rHw - rX, 0.05, 0.2, rpW.y));
+    rc = mix(rc, blu, wear * kBand(rX + rHw, 0.2, 0.4, rpW.y));
+  }
   // '버스전용' painted in each lane every 50 m, letters stretched along the lane (노면표시 534),
   // reading for the lane's own traffic (right-hand: +rA traffic in the rX < 0 lane).
   float along = mod(rA, 50.0);

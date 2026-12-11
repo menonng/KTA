@@ -588,16 +588,20 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     ribbon(rb, pts, lift, h, -h, road_y(base) + eps, kind_attr, h);
 }
 
-/// Streets whose median bus lanes are plain asphalt between the blue lane lines, without the
-/// red surfacing of the older Seoul busways: 종로 (opened 2017-12-31; the photographs of 종로1가
-/// in 2018 and 2020 show grey asphalt, blue lines and the median stops). Only streets seen in
-/// photographs are listed; the others keep the red.
-const PLAIN_BUS_STREETS: &[&str] = &["종로"];
+/// Streets whose median bus lanes still carry the red surfacing of the 2004 busways. None is
+/// listed: every median lane seen in a photograph is grey asphalt between the blue lane line and
+/// the yellow centre line (종로1가 2018 and 2020, 양화로 at 홍대입구 2026-08, 통일로 서울역~서대문
+/// 2023~2026, 한강대로 서울역~삼각지 2023). The other streets were not seen and follow those
+/// four; a street found red in a photograph goes here.
+const RED_BUS_STREETS: &[&str] = &[];
 
-/// Is bus lane `i` (an unnamed overlay in the map) on one of `PLAIN_BUS_STREETS`? Its street is
-/// the named carriageway nearest the middle of the lane.
+/// Is bus lane `i` (an unnamed overlay in the map) plain asphalt, i.e. not on one of
+/// `RED_BUS_STREETS`? Its street is the named carriageway nearest the middle of the lane.
 fn bus_lane_plain(m: &MapData, i: usize, near: Option<&[u32]>) -> bool {
-    crate::streets::street_of(m, i, near).map_or(false, |n| PLAIN_BUS_STREETS.contains(&m.name(n)))
+    if RED_BUS_STREETS.is_empty() {
+        return true;
+    }
+    crate::streets::street_of(m, i, near).map_or(true, |n| !RED_BUS_STREETS.contains(&m.name(n)))
 }
 
 #[cfg(test)]

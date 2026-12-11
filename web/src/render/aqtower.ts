@@ -254,6 +254,8 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     top: curtainMat(0xe8f0f2, H.f16, 7, [0, 0, 0.85, 0.08], 1.5),
     panel: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.panel), roughness: 0.5, metalness: 0.25, envMapIntensity: 0.8 })),
     stone: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.stone), roughness: 0.62, metalness: 0.02 })),
+    // the pale glazing under the LED board
+    frit: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.frit), roughness: 0.3, metalness: 0.1, envMapIntensity: 0.7 })),
     slit: keep(new THREE.MeshStandardMaterial({ map: tex.make(64, 256, T.slit), roughness: 0.06, metalness: 0.8, envMapIntensity: 1.3 })),
     podium: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.podium(false)), emissiveMap: tex.make(256, 256, T.podium(true)), emissive: 0xffd9a8, emissiveIntensity: 0, roughness: 0.3, metalness: 0.35, envMapIntensity: 0.9 })),
     shop: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.shop(false)), emissiveMap: tex.make(256, 256, T.shop(true)), emissive: 0xffe2b8, emissiveIntensity: 0.15, roughness: 0.12, metalness: 0.3, envMapIntensity: 1.0 })),
@@ -261,9 +263,10 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     roof: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.roofPaver), roughness: 0.9 })),
     deck: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.deck), roughness: 0.75 })),
     column: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 512, T.column), roughness: 0.62 })),
-    soffit: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.soffit(false)), emissiveMap: tex.make(128, 128, T.soffit(true)), emissive: 0xfff0dc, emissiveIntensity: 0.3, roughness: 0.45, metalness: 0.5, side: THREE.DoubleSide })),
+    soffit: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.soffit(false)), emissiveMap: tex.make(128, 128, T.soffit(true)), emissive: 0xfff0dc, emissiveIntensity: 0.3, color: 0x55585c, roughness: 0.6, metalness: 0.15, envMapIntensity: 0.35, side: THREE.DoubleSide })),
     paving: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.paving), roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
-    rails: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.rails), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })),
+    // (under the building: darker than the open pavement, as the deep entrance reads in the photo)
+    rails: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.rails), color: 0x74777c, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })),
     granite: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.granite), roughness: 0.55 })),
     tactile: keep(new THREE.MeshStandardMaterial({ map: tex.make(64, 64, T.tactile(false)), roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })),
     tactileDot: keep(new THREE.MeshStandardMaterial({ map: tex.make(64, 64, T.tactile(true)), roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })),
@@ -385,7 +388,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     G.stone.wall(ub, F.v1, u0, F.v1, F.y0, F.y1, 2, 6);
     G.stone.cap([[u0, F.v0], [ub, F.v0], [ub, F.v1], [u0, F.v1]], F.y1, 2, true);
     G.stone.cap([[u0, F.v0], [ub, F.v0], [ub, F.v1], [u0, F.v1]], F.y0, 2);
-    G.curtain7.wall(ub, F.v0, ub, F.v1, F.y0, F.y0 + 5.0, 6, 7, 0, F.y0 - 0.9);
+    G.frit.wall(ub, F.v0, ub, F.v1, F.y0, F.y0 + 5.0, 4.2, 5.0, 0, F.y0);
     G.grille.wall(ub, F.v0, ub, F.v1, F.y0 + 5.0, F.y1, 2, 2);
     // the LED board on its dark steel case, hung in the recess over the glazing
     const L = { u: u0 + 0.85, v0: -1.3, v1: 11.7, y0: 17.9, y1: 25.5 };
@@ -403,10 +406,12 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     G.grille.ring(slab.map(([u, v]) => [u + (u < 0 ? 0.6 : -0.6), v + (v < 0 ? 0.6 : -0.6)] as V2), H.podiumTop, H.f6, 2, 2);
     // glass mass (an L round the panel mass): the faces it shares with the panel mass are
     // hidden up to that mass' top
-    const hid = (i: number) => besidePanel(slabGlass, i);
+    // (its north-west face, the last edge, is drawn with the front below)
+    const nw = slabGlass.length - 1;
+    const hid = (i: number) => i === nw || besidePanel(slabGlass, i);
     G.curtain7.ring(slabGlass, H.f6, H.f7, 6, 11, H.f6, hid);
     G.curtain.ring(slabGlass, H.f7, H.panelTop, 6, 7, H.f7, hid);
-    G.curtain.ring(slabGlass, H.panelTop, H.f16, 6, 7, H.f7);
+    G.curtain.ring(slabGlass, H.panelTop, H.f16, 6, 7, H.f7, (i) => i === nw);
     // the panel mass, down to the low roof, the black slit up its south-east face near the glass
     G.panel.ring(panelMass, H.podiumTop, H.panelTop, 6, 6, H.podiumTop, (i) => besideGlass(panelMass, i));
     G.panel.cap(panelMass, H.panelTop + 0.0, 6);
@@ -465,20 +470,35 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     const by0 = 22.8, by1 = 25.4, bv0 = -7.5, bv1 = 12.5;
     G.steel.box(u1, u1 + 0.12, by0 - 0.2, by1 + 0.2, bv0 - 0.2, bv1 + 0.2, 1);
     G.s_band.quad([u1 + 0.13, by0, bv1], [u1 + 0.13, by0, bv0], [u1 + 0.13, by1, bv0], [u1 + 0.13, by1, bv1], [0, 0], [1, 0], [1, 1], [0, 1]);
-    // The front of the slab: stone at the plant floor (the AQ PLAZA letter box standing on it),
-    // a stone strip down the south-west edge and a stone band at the top; the white stone mass
-    // on the north-east side, its side stepped out in sawtooth bays floor by floor; the rooftop
-    // name and the round mark.
+    // The front of the slab (the street photo of 2026-08, read left to right): a stone pier a
+    // sixth of the width, then ribbon glazing all the way to a thin stone edge on the right, ten
+    // bands of it over the AQ PLAZA letter box; stone at the plant floor below and a stone band
+    // at the top. The pier is the front of the stone mass on the north-east side, whose side
+    // steps out in sawtooth bays floor by floor. The rooftop name and the round mark.
     {
-      // (the front reads nearly as wide as the mall's in the photo: the stone masses stand out
-      // past the slab's 21 m on both sides)
-      const s0 = P.s0, top = H.f16 + 1.2, wv = -1.0, sw = 12.4;
-      G.stone.box(s0 - 0.2, s0 + 0.7, H.podiumTop, H.f6, wv, FRONT_V1, 6);
-      const pier: V2[] = [[s0 - 0.2, FRONT_V1], [s0 + 6, FRONT_V1], [s0 + 6, sw], [s0 - 0.2, sw]];
-      G.stone.ring(pier, H.f6, top, 6, 6, H.f6);
+      // (the front reads nearly as wide as the mall's in the photo: it stands out past the
+      // slab's 21 m on both sides)
+      const s0 = P.s0, uf = s0 - 0.2, top = H.f16 + 1.2, wv = -6.4, sw = FRONT_V1 - 0.8;
+      G.stone.box(uf, s0 + 0.7, H.podiumTop, H.f6, wv, FRONT_V1, 6);
+      // the glazing, one plane from the pier to the edge strip
+      G.curtain7.wall(uf, wv, uf, sw, H.f6, H.f7, 6, 11, 0, H.f6);
+      G.curtain.wall(uf, wv, uf, sw, H.f7, H.f16 - 0.6, 6, 7, 0, H.f7);
+      // the return on the south-west side where the front stands out past the slab: glass like
+      // the front, a stone strip at the corner and at the back
+      const pier: V2[] = [[uf, FRONT_V1], [s0 + 6, FRONT_V1], [s0 + 6, P.sv1], [uf, P.sv1]];
+      G.stone.ring(pier, H.podiumTop, H.f6, 6, 6, H.podiumTop, (i) => i >= 2);
+      G.curtain7.wall(s0 + 0.6, FRONT_V1, s0 + 5.4, FRONT_V1, H.f6, H.f7, 6, 11, 0, H.f6);
+      G.curtain.wall(s0 + 0.6, FRONT_V1, s0 + 5.4, FRONT_V1, H.f7, H.f16 - 0.6, 6, 7, 0, H.f7);
+      G.stone.wall(uf, FRONT_V1, s0 + 0.6, FRONT_V1, H.f6, top, 6, 6, 0, H.f6);
+      G.stone.wall(s0 + 5.4, FRONT_V1, s0 + 6, FRONT_V1, H.f6, top, 6, 6, 0, H.f6);
+      G.stone.wall(s0 + 0.6, FRONT_V1, s0 + 5.4, FRONT_V1, H.f16 - 0.6, top, 6, 6, 0, H.f6);
+      G.stone.wall(s0 + 6, FRONT_V1, s0 + 6, P.sv1, H.f6, top, 6, 6, 0, H.f6);
+      G.stone.wall(uf, sw, uf, FRONT_V1, H.f6, top, 6, 6, 0, H.f6);
       G.stone.cap(pier, top, 6);
-      G.stone.box(s0 - 0.2, s0 + 0.6, H.f16 - 0.6, top, wv, sw, 6);
-      const mass: V2[] = [[s0 - 0.2, wv], [s0 + 14, wv], [s0 + 14, FRONT_V0], [s0 - 0.2, FRONT_V0]];
+      // (the parapet's inner faces over the slab roof)
+      G.stone.wall(s0 + 6, P.sv1, s0 + 0.6, P.sv1, H.f16, top, 6, 6);
+      G.stone.box(uf, s0 + 0.6, H.f16 - 0.6, top, wv, sw, 6);
+      const mass: V2[] = [[uf, wv], [s0 + 14, wv], [s0 + 14, FRONT_V0], [uf, FRONT_V0]];
       G.stone.ring(mass, H.podiumTop, top, 6, 6, H.podiumTop);
       G.stone.cap(mass, top, 6);
       // the letter box: stone, its face the sign
@@ -826,8 +846,10 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     f.podium.ring(outline, 0, H.podium, 6, 5.3, 0, (i) => frontEdge(outline, i));
     f.panel.ring(outline, H.podium, H.podiumTop, 6, 6, H.podium, (i) => frontEdge(outline, i));
     f.stone.ring(outline, H.piloti, H.podiumTop, 6, 6, 0, (i) => !frontEdge(outline, i));
-    f.stone.box(P.s0 - 0.2, P.s0 + 14, H.podiumTop, H.f16 + 1.2, FRONT_V0, -1.0, 6);
-    f.stone.box(P.s0 - 0.2, P.s0 + 6, H.podiumTop, H.f16 + 1.2, 12.4, FRONT_V1, 6);
+    // (the front as near: the stone pier on the north-east side, glazing to the south-west edge)
+    f.stone.box(P.s0 - 0.2, P.s0 + 14, H.podiumTop, H.f16 + 1.2, FRONT_V0, -6.4, 6);
+    f.stone.box(P.s0 - 0.2, P.s0 + 0.6, H.podiumTop, H.f6, -6.4, FRONT_V1, 6);
+    f.curtain.box(P.s0 - 0.2, P.s0 + 6, H.f6, H.f16 + 1.2, -6.4, FRONT_V1, 6);
     f.roof.cap(outline, H.podiumTop, 4);
     f.curtain.ring(GLASS_MASS, H.podiumTop, H.f16, 6, 7, H.f7);
     f.roof.cap(GLASS_MASS, H.f16, 4);
