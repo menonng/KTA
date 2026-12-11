@@ -99,10 +99,24 @@ export function distToOutline(x: number, z: number, p: [number, number][], close
 
 /** The channel mask (render/cheonggye.ts): 255 where the ground is cut away. */
 export function setChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number) {
+  channelSource = { data, w, h, x0, z0, cell };
+  if (channelHook) channelHook();
+  else applyChannelMask(data, w, h, x0, z0, cell);
+}
+/** The channel raster as given (render/overpass.ts folds it into its moving window of cuttings). */
+export let channelSource: { data: Uint8Array; w: number; h: number; x0: number; z0: number; cell: number } | null = null;
+/** Set by render/overpass.ts: it uploads the combined mask itself. */
+export let channelHook: (() => void) | null = null;
+export function setChannelHook(f: (() => void) | null) {
+  channelHook = f;
+}
+/** Upload a cut mask raster (255 = ground cut away) without keeping it as the channel source. */
+export function applyChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number) {
   const tex = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.UnsignedByteType);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
+  STREET.tChan.value?.dispose();
   STREET.tChan.value = tex;
   STREET.uChBox.value.set(x0, z0, 1 / (w * cell), 1 / (h * cell));
 }

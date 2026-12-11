@@ -75,6 +75,7 @@ import { serviceClock } from './render/vehicleModels';
 import { Landmarks } from './render/landmarks';
 import { HanRiver } from './render/hanriver';
 import { Roadside } from './render/roadside';
+import { Overpass } from './render/overpass';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
 import { StreetLife } from './sim/streetlife';
@@ -875,8 +876,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   void framesDrawn.then(() => {
     const rs = new Roadside();
     rs.build(game, scene);
-    Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs });
+    // Decks, piers, cuttings and tunnels of the roads off the ground (render/overpass.ts).
+    overpass = new Overpass();
+    overpass.build(game, scene);
+    Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs, overpass });
   });
+  let overpass: Overpass | null = null;
   let han: HanRiver | null = null;
   void framesDrawn
     .then(() => HanRiver.load(here.id))
@@ -2283,6 +2288,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       else if (people.heroSeat && (people.heroSeat as { sit?: boolean }).sit) people.heroSeat = null;
     }
     focusGroundHoles(px, pz);
+    overpass?.focus(px, pz);
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;
@@ -2417,6 +2423,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     models.setNight(env.night.value);
     signals.update(dt);
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
+    overpass?.liftCars(game, traffic.cars);
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
     // Drivers and passengers follow the cars' new positions.

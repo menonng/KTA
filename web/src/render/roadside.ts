@@ -18,19 +18,19 @@ type Game = { roadside(): Float32Array };
 const CELL = 400;
 const FAR = 700;
 
-function canvas(w: number, h: number) {
+export function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   return { c, g: c.getContext('2d')! };
 }
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let s = seed >>> 0 || 1;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-function tex(c: HTMLCanvasElement) {
+export function tex(c: HTMLCanvasElement) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -39,7 +39,7 @@ function tex(c: HTMLCanvasElement) {
 }
 
 /** Speckle: n small dots of random grey around `base` (alpha a). */
-function speckle(g: CanvasRenderingContext2D, w: number, h: number, n: number, r: () => number, lo: number, hi: number, a: number) {
+export function speckle(g: CanvasRenderingContext2D, w: number, h: number, n: number, r: () => number, lo: number, hi: number, a: number) {
   for (let i = 0; i < n; i++) {
     const v = Math.round(lo + (hi - lo) * r());
     g.fillStyle = `rgba(${v},${v},${v},${a})`;
@@ -49,7 +49,7 @@ function speckle(g: CanvasRenderingContext2D, w: number, h: number, n: number, r
 
 /** Precast concrete barrier, 4 m along (u) by its full section (v up): segment joint, grime at
  *  the foot, tyre scuffs low on the road face, rain streaks from the top. */
-function barrierTexture() {
+export function barrierTexture() {
   const W = 256, H = 128;
   const { c, g } = canvas(W, H);
   const r = rng(71);
@@ -183,7 +183,7 @@ function noiseTexture() {
 
 // ---------------------------------------------------------------------------------------------
 
-class Geo {
+export class Geo {
   pos: number[] = [];
   nrm: number[] = [];
   uv: number[] = [];
@@ -205,10 +205,10 @@ class Geo {
   }
 }
 
-type Line = { x: number[]; y: number[]; z: number[]; s: number[]; nx: number[]; nz: number[] };
+export type Line = { x: number[]; y: number[]; z: number[]; s: number[]; nx: number[]; nz: number[] };
 
 /** A barrier line: points, metres along, outward normals (towards `side` of the road). */
-function lineOf(pts: number[], side: number): Line {
+export function lineOf(pts: number[], side: number): Line {
   const n = pts.length / 3;
   const L: Line = { x: [], y: [], z: [], s: [], nx: [], nz: [] };
   let s = 0;
@@ -232,7 +232,7 @@ function lineOf(pts: number[], side: number): Line {
 }
 
 /** Sweep a closed or open section (o out from the line, y up) along a line. u: metres / uLen. */
-function sweep(G: Geo, L: Line, sec: [number, number][], closed: boolean, uLen: number, vLen: number) {
+export function sweep(G: Geo, L: Line, sec: [number, number][], closed: boolean, uLen: number, vLen: number) {
   const n = L.x.length, m = sec.length;
   const edges = closed ? m : m - 1;
   for (let e = 0; e < edges; e++) {
@@ -253,7 +253,7 @@ function sweep(G: Geo, L: Line, sec: [number, number][], closed: boolean, uLen: 
 }
 
 /** Points every `step` m along a line (for posts). */
-function along(L: Line, step: number, f: (x: number, y: number, z: number, nx: number, nz: number) => void) {
+export function along(L: Line, step: number, f: (x: number, y: number, z: number, nx: number, nz: number) => void) {
   const n = L.x.length;
   const total = L.s[n - 1];
   let i = 0;
@@ -265,7 +265,7 @@ function along(L: Line, step: number, f: (x: number, y: number, z: number, nx: n
 }
 
 // New Jersey profile, road face toward -o (the road is on the other side of `side`).
-const JERSEY: [number, number][] = [[0.3, 0], [0.25, 0.08], [0.1, 0.33], [0.075, 0.81], [-0.075, 0.81], [-0.1, 0.33], [-0.25, 0.08], [-0.3, 0]];
+export const JERSEY: [number, number][] = [[0.3, 0], [0.25, 0.08], [0.1, 0.33], [0.075, 0.81], [-0.075, 0.81], [-0.1, 0.33], [-0.25, 0.08], [-0.3, 0]];
 
 export class Roadside {
   readonly group = new THREE.Group();
