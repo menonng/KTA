@@ -1,7 +1,8 @@
 // Procedural textures of 애겸타워 (render/aqtower.ts): each surface of the building gets its own
 // canvas, drawn once when the model is built and let go with it. Colours were picked by eye from
-// the reference photographs (looked at only, never used as images): blue-grey reflective curtain
-// wall, pale blue-grey panels with a black glass slit, cream concrete columns with panel joints,
+// the reference photographs (looked at only, never used as images): light blue-grey banded curtain
+// wall, the north-west front's grey-white stone and its warm yellow LED board, pale blue-grey
+// panels with a black glass slit at the south-east end, cream concrete columns with panel joints,
 // grey granite paving with a curving rail motif under the walkway.
 import * as THREE from 'three';
 
@@ -37,6 +38,12 @@ export class TexSet {
     t.colorSpace = opts.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace;
     if (opts.repeat !== false) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;
+    // Let the canvas go once it is on the GPU (and after anything else that looks at it in the
+    // same turn, as render/bmtex.ts' lazyCanvasTexture does). A lost context reloads the page.
+    t.onUpdate = () =>
+      queueMicrotask(() => {
+        c.width = c.height = 0;
+      });
     this.all.push(t);
     this.bytes += W * Hh * 4 * 1.33;
     return t;
@@ -73,53 +80,358 @@ function streaks(g: CanvasRenderingContext2D, w: number, h: number, r: () => num
 
 // ------------------------------------------------------------------ the tower
 /**
- * Curtain wall: 6 m (four 1.5 m modules) by two floors. Per floor from the bottom: a spandrel
- * of dark glass over the slab (first 13% of the floor), then the vision pane. The panes' shades
- * differ a little (each a slightly different reflection), the mullions are pale aluminium.
+ * Curtain wall: 6 m (four 1.5 m modules) by two floors, banded as in the street photo of the
+ * front: per floor from the bottom a dark spandrel band (first 24% of the floor), then the light
+ * blue-grey vision glass, each module split in two lites with a transom high up. The panes'
+ * shades differ a little (each a slightly different reflection), the mullions are pale aluminium.
  * aqtower.ts' night shader reads the same layout from the UVs (AQ_PANE).
  */
+export const CURTAIN_SPANDREL = 0.24;
 export const curtain: Draw = (g, w, h) => {
   const r = rng(11);
+  const sp = CURTAIN_SPANDREL;
   for (let f = 0; f < 2; f++) {
-    for (let i = 0; i < 4; i++) {
-      const x = (i * w) / 4, y0 = h - ((f + 1) * h) / 2, fh = h / 2;
-      const k = 0.9 + r() * 0.2;
-      // vision pane: sky-lit at the top, the street's darker reflection low down
-      const grd = g.createLinearGradient(0, y0, 0, y0 + fh * 0.87);
-      grd.addColorStop(0, rgb(128 * k, 152 * k, 164 * k));
-      grd.addColorStop(0.55, rgb(104 * k, 128 * k, 140 * k));
-      grd.addColorStop(1, rgb(86 * k, 106 * k, 118 * k));
+    const y0 = h - ((f + 1) * h) / 2, fh = h / 2, ph = fh * (1 - sp);
+    for (let i = 0; i < 8; i++) {
+      const x = (i * w) / 8;
+      const k = 0.94 + r() * 0.1;
+      // vision lite: sky-lit at the top, the street's reflection a little darker low down
+      const grd = g.createLinearGradient(0, y0, 0, y0 + ph);
+      grd.addColorStop(0, rgb(184 * k, 202 * k, 212 * k));
+      grd.addColorStop(0.6, rgb(160 * k, 180 * k, 192 * k));
+      grd.addColorStop(1, rgb(140 * k, 160 * k, 174 * k));
       g.fillStyle = grd;
-      g.fillRect(x, y0, w / 4, fh * 0.87);
-      // a soft diagonal sheen across some panes
-      if (r() < 0.45) {
-        g.fillStyle = 'rgba(220,232,238,0.10)';
+      g.fillRect(x, y0, w / 8, ph);
+      // a few lites with blinds drawn or a room seen through
+      if (r() < 0.25) {
+        g.fillStyle = `rgba(226,230,228,${0.25 + r() * 0.3})`;
+        g.fillRect(x, y0, w / 8, ph * (0.2 + r() * 0.5));
+      } else if (r() < 0.3) {
+        g.fillStyle = 'rgba(70,84,94,0.35)';
+        g.fillRect(x, y0 + ph * 0.3, w / 8, ph * 0.7);
+      }
+      if (r() < 0.4) {
+        g.fillStyle = 'rgba(236,244,248,0.12)';
         g.beginPath();
-        const s = r() * w * 0.2;
-        g.moveTo(x + s, y0 + fh * 0.87);
-        g.lineTo(x + s + w * 0.06, y0 + fh * 0.87);
-        g.lineTo(x + s + w * 0.16, y0);
-        g.lineTo(x + s + w * 0.1, y0);
+        const s = r() * w * 0.06;
+        g.moveTo(x + s, y0 + ph);
+        g.lineTo(x + s + w * 0.03, y0 + ph);
+        g.lineTo(x + s + w * 0.08, y0);
+        g.lineTo(x + s + w * 0.05, y0);
         g.fill();
       }
-      // spandrel over the floor slab
-      g.fillStyle = rgb(60 * k, 76 * k, 86 * k);
-      g.fillRect(x, y0 + fh * 0.87, w / 4, fh * 0.13);
-      g.fillStyle = 'rgba(30,38,44,0.5)';
-      g.fillRect(x, y0 + fh * 0.93, w / 4, 1.2);
     }
+    // the spandrel band over the floor slab: dark grey-blue glass with a fine sill line
+    g.fillStyle = rgb(48, 56, 64);
+    g.fillRect(0, y0 + ph, w, fh * sp);
+    g.fillStyle = 'rgba(96,108,116,0.6)';
+    g.fillRect(0, y0 + ph + fh * sp * 0.35, w, 1.2);
+    // transom high in the vision glass
+    g.fillStyle = rgb(206, 212, 214);
+    g.fillRect(0, y0 + ph * 0.24 - 1, w, 2);
   }
-  // mullions and transoms
-  g.fillStyle = rgb(201, 208, 212);
+  // mullions: heavy at the 1.5 m modules, light between the two lites
+  g.fillStyle = rgb(208, 214, 218);
   for (let i = 0; i <= 4; i++) g.fillRect((i * w) / 4 - 2, 0, 4, h);
+  g.fillStyle = rgb(186, 194, 198);
+  for (let i = 0; i < 4; i++) g.fillRect((i * w) / 4 + w / 8 - 1, 0, 2, h);
   for (let f = 0; f < 2; f++) {
     const y0 = h - ((f + 1) * h) / 2;
+    g.fillStyle = rgb(208, 214, 218);
     g.fillRect(0, y0 - 1.5, w, 3);
-    g.fillRect(0, y0 + (h / 2) * 0.87 - 1.5, w, 3);
+    g.fillRect(0, y0 + (h / 2) * (1 - sp) - 1.5, w, 3);
   }
-  g.fillStyle = 'rgba(120,130,136,0.6)';
-  for (let i = 0; i < 4; i++) g.fillRect((i * w) / 4 + w / 8 - 0.6, 0, 1.2, h);
 };
+
+/**
+ * Light grey-white stone panels of the north-west front (6 m x 6 m: 1.5 m x 1.2 m panels),
+ * honed, a little uneven from panel to panel, fine open joints, faint weathering under the sills.
+ */
+export const stone: Draw = (g, w, h) => {
+  const r = rng(41);
+  const cols = 4, rows = 5;
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const k = 0.965 + r() * 0.05;
+      const x = (i * w) / cols, y = (j * h) / rows;
+      const grd = g.createLinearGradient(x, y, x + w / cols, y + h / rows);
+      grd.addColorStop(0, rgb(228 * k, 228 * k, 223 * k));
+      grd.addColorStop(1, rgb(216 * k, 217 * k, 213 * k));
+      g.fillStyle = grd;
+      g.fillRect(x, y, w / cols, h / rows);
+    }
+  }
+  speckle(g, w, h, [214, 214, 208], 120, r, 0.07, 0.35);
+  streaks(g, w, h, r, 10, 0.035);
+  g.fillStyle = rgb(160, 162, 160);
+  for (let i = 0; i <= cols; i++) g.fillRect((i * w) / cols - 1, 0, 2, h);
+  for (let j = 0; j <= rows; j++) g.fillRect(0, (j * h) / rows - 1, w, 2);
+  g.fillStyle = 'rgba(120,124,124,0.18)';
+  for (let j = 0; j < rows; j++) g.fillRect(0, (j * h) / rows + 1, w, 2.5);
+};
+
+/**
+ * The big LED board in the front's frame: one bright warm yellow (picked by eye, not a palette
+ * colour) with a small AQ PLAZA mark in the middle and the LED pitch faintly showing. `lit`: the
+ * same picture (the board makes its own light).
+ */
+export const LED_YELLOW: [number, number, number] = [242, 186, 66];
+export function led(lit: boolean): Draw {
+  return (g, w, h) => {
+    const [R, G, B] = LED_YELLOW;
+    const grd = g.createLinearGradient(0, 0, w, h);
+    grd.addColorStop(0, rgb(R + 4, G + 6, B + 6));
+    grd.addColorStop(1, rgb(R - 6, G - 8, B - 4));
+    g.fillStyle = grd;
+    g.fillRect(0, 0, w, h);
+    if (!lit) {
+      g.fillStyle = 'rgba(120,80,20,0.07)';
+      for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 1, h);
+      for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);
+    }
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    const px = h * 0.075;
+    g.font = `300 ${px}px Pretendard, sans-serif`;
+    const wa = g.measureText('AQ').width;
+    g.font = `700 ${px * 0.42}px Pretendard, sans-serif`;
+    const wp = g.measureText('P L A Z A').width;
+    const x0 = (w - wa - px * 0.25 - wp) / 2;
+    g.fillStyle = rgb(78, 62, 40);
+    g.font = `300 ${px}px Pretendard, sans-serif`;
+    g.fillText('AQ', x0, h * 0.5);
+    g.font = `700 ${px * 0.42}px Pretendard, sans-serif`;
+    g.fillText('P L A Z A', x0 + wa + px * 0.25, h * 0.51);
+  };
+}
+
+/** The AQ PLAZA letter box at the tower's foot (7.2 m x 3.6 m): thin dark AQ over spaced PLAZA. */
+export function aqPlaza(lit: boolean): Draw {
+  return (g, w, h) => {
+    if (lit) {
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, w, h);
+    } else {
+      g.fillStyle = rgb(230, 230, 226);
+      g.fillRect(0, 0, w, h);
+      const r = rng(61);
+      speckle(g, w, h, [226, 226, 222], 60, r, 0.05, 0.3);
+      g.fillStyle = rgb(176, 178, 176);
+      g.fillRect(0, h - 3, w, 3);
+    }
+    const ink = lit ? 'rgba(255,248,236,1)' : rgb(44, 46, 50);
+    g.fillStyle = ink;
+    g.strokeStyle = ink;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    // AQ in thin strokes, as cut steel letters
+    fit(g, 'AQ', 200, h * 0.62, w * 0.6);
+    g.lineWidth = h * 0.02;
+    g.fillText('AQ', w / 2, h * 0.38);
+    g.strokeText('AQ', w / 2, h * 0.38);
+    fit(g, 'P   L   A   Z   A', 800, h * 0.17, w * 0.62);
+    g.fillText('P   L   A   Z   A', w / 2, h * 0.8);
+  };
+}
+
+/**
+ * The tenants' letter band under the canopy (28 m x 3.2 m): light stone, and on its right two rows
+ * of three shop names (fictional brands of docs/brand-bible.md), dark cut letters. `lit`: letters.
+ */
+export function tenants(lit: boolean): Draw {
+  return (g, w, h) => {
+    if (lit) {
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, w, h);
+    } else {
+      // the stone tile (6 m square) repeated along the band's 28 m, its 3.2 m height clipped
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, w, h);
+      g.clip();
+      const tw = (w * 6) / 28.1, th = (h * 6) / 3.2;
+      for (let x = 0; x < w; x += tw) {
+        g.save();
+        g.translate(x, 0);
+        stone(g, tw, th);
+        g.restore();
+      }
+      g.restore();
+    }
+    const rows = [
+      ['MWOSINSA', '올리브올드', '다사소'],
+      ['스타덕스', '인생여덟컷', '기가커피'],
+    ];
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const x0 = w * 0.42, x1 = w * 0.97, cw = (x1 - x0) / 3;
+    rows.forEach((row, j) => {
+      const y = h * (0.3 + j * 0.42);
+      row.forEach((name, i) => {
+        g.fillStyle = lit ? 'rgba(255,246,230,1)' : rgb(40, 42, 46);
+        fit(g, name, j ? 600 : 800, h * 0.24, cw * 0.82);
+        g.fillText(name, x0 + cw * (i + 0.5), y);
+      });
+    });
+  };
+}
+
+/**
+ * The park's lawn under the pines (4 m square): short grass in mixed greens, worn paler where
+ * people cut across, fallen needles in rusty flecks.
+ */
+export const lawn: Draw = (g, w, h) => {
+  const r = rng(71);
+  g.fillStyle = rgb(92, 112, 60);
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i++) {
+    const x = r() * w, y = r() * h, rr = w * (0.06 + r() * 0.16);
+    const grd = g.createRadialGradient(x, y, 0, x, y, rr);
+    const k = r();
+    grd.addColorStop(0, k < 0.35 ? 'rgba(150,146,92,0.45)' : k < 0.7 ? 'rgba(70,96,44,0.5)' : 'rgba(118,136,70,0.45)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd;
+    for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) g.fillRect(x + ox - rr, y + oy - rr, rr * 2, rr * 2);
+  }
+  // blades
+  for (let i = 0; i < (w * h) / 6; i++) {
+    const k = 0.75 + r() * 0.5;
+    g.fillStyle = rgb(96 * k, 124 * k, 62 * k, 0.6);
+    g.fillRect(r() * w, r() * h, 1, 2 + r() * 2);
+  }
+  // fallen needles
+  for (let i = 0; i < (w * h) / 90; i++) {
+    g.fillStyle = rgb(150 + r() * 30, 96 + r() * 20, 50, 0.7);
+    g.fillRect(r() * w, r() * h, 1 + r() * 3, 1);
+  }
+};
+
+// ------------------------------------------------------------------ the neighbours' details
+/** Green glass louvres in front of a glazed strip (2 m square): horizontal blades every 0.25 m. */
+export const louver: Draw = (g, w, h) => {
+  const r = rng(81);
+  g.fillStyle = rgb(44, 66, 62);
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 8; i++) {
+    const y = (i * h) / 8, k = 0.92 + r() * 0.12;
+    const grd = g.createLinearGradient(0, y, 0, y + h / 8);
+    grd.addColorStop(0, rgb(150 * k, 186 * k, 170 * k));
+    grd.addColorStop(0.55, rgb(96 * k, 136 * k, 122 * k));
+    grd.addColorStop(1, rgb(40, 58, 54));
+    g.fillStyle = grd;
+    g.fillRect(0, y, w, h / 8 - 2);
+  }
+  g.fillStyle = rgb(170, 176, 172);
+  g.fillRect(0, 0, 3, h);
+  g.fillRect(w - 3, 0, 3, h);
+};
+
+/** Red brick in stretcher bond (2 m square: 0.21 x 0.07 m bricks), pale mortar. */
+export const brick: Draw = (g, w, h) => {
+  const r = rng(91);
+  g.fillStyle = rgb(196, 186, 172);
+  g.fillRect(0, 0, w, h);
+  const bw = (w * 0.215) / 2, bh = (h * 0.075) / 2;
+  for (let j = 0, y = 0; y < h; j++, y += bh) {
+    for (let x = j % 2 ? -bw / 2 : 0; x < w; x += bw) {
+      const k = 0.85 + r() * 0.3;
+      g.fillStyle = rgb(150 * k, 70 * k, 52 * k);
+      g.fillRect(x + 1, y + 1, bw - 2, bh - 2);
+    }
+  }
+};
+
+/**
+ * The officetel's tall billboard (6.5 m x 22 m): an ad for the neighbourhood video app 웅성
+ * (docs/brand-bible.md), a phone with a play mark, the name, a line of copy. `lit`: its lamps.
+ */
+export function billboard(lit: boolean): Draw {
+  return (g, w, h) => {
+    const grd = g.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, rgb(28, 36, 64));
+    grd.addColorStop(1, rgb(58, 46, 92));
+    g.fillStyle = grd;
+    g.fillRect(0, 0, w, h);
+    if (lit) {
+      g.fillStyle = 'rgba(0,0,0,0.45)';
+      g.fillRect(0, 0, w, h);
+    }
+    // the phone
+    const px = w * 0.2, py = h * 0.12, pw = w * 0.6, ph = h * 0.42;
+    g.fillStyle = rgb(232, 230, 226);
+    g.fillRect(px, py, pw, ph);
+    g.fillStyle = rgb(232, 96, 76);
+    g.fillRect(px + pw * 0.06, py + ph * 0.05, pw * 0.88, ph * 0.86);
+    g.fillStyle = rgb(250, 246, 238);
+    g.beginPath();
+    g.moveTo(px + pw * 0.4, py + ph * 0.36);
+    g.lineTo(px + pw * 0.66, py + ph * 0.48);
+    g.lineTo(px + pw * 0.4, py + ph * 0.6);
+    g.fill();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = rgb(250, 246, 238);
+    fit(g, '웅성', 800, w * 0.36, w * 0.86);
+    g.fillText('웅성', w / 2, h * 0.66);
+    fit(g, '우리 동네 영상, 지금 웅성웅성', 500, w * 0.075, w * 0.86);
+    g.fillText('우리 동네 영상, 지금 웅성웅성', w / 2, h * 0.76);
+    g.fillStyle = rgb(232, 96, 76);
+    g.fillRect(w * 0.3, h * 0.83, w * 0.4, h * 0.035);
+    g.fillStyle = rgb(250, 246, 238);
+    fit(g, '앱 내려받기', 700, w * 0.06, w * 0.36);
+    g.fillText('앱 내려받기', w / 2, h * 0.848);
+  };
+}
+
+/** A shop's fascia: the name in white on a deep colour (the drugstore, the cinema sign). */
+export function fascia(text: string, bg: [number, number, number], lit: boolean): Draw {
+  return (g, w, h) => {
+    g.fillStyle = lit ? '#000' : rgb(...bg);
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = lit ? 'rgba(255,250,240,1)' : rgb(248, 246, 240);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    fit(g, text, 800, h * 0.66, w * 0.9);
+    g.fillText(text, w / 2, h * 0.54);
+  };
+}
+
+/** The rooftop name at the front's top edge (8 m x 2 m): 애겸 in deep slate on white. */
+export function roofName(lit: boolean): Draw {
+  return (g, w, h) => {
+    g.fillStyle = lit ? '#000' : rgb(236, 236, 232);
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = lit ? 'rgba(255,250,240,1)' : rgb(58, 68, 82);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    fit(g, '애겸', 800, h * 0.78, w * 0.9);
+    g.fillText('애겸', w / 2, h * 0.54);
+  };
+}
+
+/** The round group mark beside it (drawn into a square, the disc cut from it): a split ring. */
+export function roofMark(lit: boolean): Draw {
+  return (g, w, h) => {
+    g.fillStyle = lit ? '#000' : rgb(214, 216, 218);
+    g.fillRect(0, 0, w, h);
+    const c = w / 2;
+    if (!lit) {
+      const grd = g.createRadialGradient(c * 0.8, c * 0.7, 0, c, c, c);
+      grd.addColorStop(0, rgb(240, 242, 244));
+      grd.addColorStop(1, rgb(176, 180, 186));
+      g.fillStyle = grd;
+      g.fillRect(0, 0, w, h);
+    }
+    g.strokeStyle = lit ? 'rgba(255,250,240,1)' : rgb(58, 68, 82);
+    g.lineWidth = w * 0.09;
+    g.beginPath();
+    g.arc(c, c, w * 0.3, Math.PI * 0.15, Math.PI * 1.15);
+    g.stroke();
+    g.beginPath();
+    g.arc(c, c, w * 0.3, Math.PI * 1.3, Math.PI * 1.95);
+    g.stroke();
+  };
+}
 
 /** Large pale blue-grey panels, 1.5 m x 3 m (texture spans 6 x 6 m), dark open joints, fixings. */
 export const panel: Draw = (g, w, h) => {

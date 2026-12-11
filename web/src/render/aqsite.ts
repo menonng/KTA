@@ -41,8 +41,14 @@ export const H = {
   f17: 75.0,
   roof: 75.6,
   top: 79.5,
-  /** Underside of the open ground floor at the north-west end (two mall floors high). */
-  piloti: 10.6,
+  /**
+   * Underside of the open ground floor at the north-west end: a dark, low entrance under the
+   * tenants' letter band (the user's street photo of the front, 2026-08).
+   */
+  piloti: 6.8,
+  /** The thick canopy slab across the whole north-west front, projecting 3 m. */
+  canopy0: 10.0,
+  canopy1: 11.8,
 };
 
 /** Plan (local m). Outline: u -51.5..58.3, v -15.9..17.1, the north corner cut off. */
@@ -62,8 +68,8 @@ export const P = {
   lobbyV1: 8,
   door0: -4.6,
   door1: -0.6,
-  /** The slab above the mall. */
-  s0: -44.7,
+  /** The slab above the mall: its north-west face rises nearly flush with the mall's front. */
+  s0: -50.3,
   s1: 49.5,
   sv0: -7.5,
   sv1: 13.5,
@@ -87,13 +93,11 @@ export const P = {
   hotel1: 10,
 };
 
-/** Round columns of the open ground floor (u, v), 1.6 m across. */
+/** Round columns of the open ground floor (u, v), 1.6 m across: at the two ends only. */
 export const COLUMNS: [number, number][] = [
   [-48, -7.5],
-  [-48, 1.5],
   [-48, 14.2],
   [-40, -7.5],
-  [-40, 1.5],
   [-40, 14.2],
 ];
 export const COLUMN_R = 0.8;
@@ -105,10 +109,7 @@ export const PLANTERS: [number, number, number, number][] = [
   [-44, -8.6, 2.2, 0.9],
   [-38, 16.0, 1.4, 0.7],
 ];
-export const SCULPTURES: [number, number][] = [
-  [-60, -6],
-  [-43.5, 4.2],
-];
+export const SCULPTURES: [number, number][] = [[-43.5, 4.2]];
 
 /**
  * Tactile guide lines (polylines, local u v): from exit 4's open end out to the 양화로 pavement,
@@ -132,6 +133,61 @@ export const BOLLARDS: [number, number][] = (() => {
   return out;
 })();
 export const BOLLARD_R = 0.13;
+
+/**
+ * 경의선숲길공원 across 양화로 from the front, its first 60 m (local u v, from OpenStreetMap, ODbL:
+ * way 477482749 the park, way 605263243 the pine grove in it, way 605275470 the paved walk round
+ * the grove). The tiles hold no parks outside school grounds (kta-datatool keeps green areas only
+ * inside those), so the ground there was bare asphalt: render/aqtower.ts lays the walk, the
+ * raised lawn under the pines with its low rail, and the bollards across the entrance.
+ */
+export const PARK: [number, number][] = [
+  [-103.1, -2.8], [-103.6, 2.4], [-104.7, 3.1], [-105.5, 2.9], [-132.2, -4.2], [-141.9, -6.9], [-148.4, -8.3],
+  [-152.9, -9.2], [-159.3, -10.7], [-166, -12.3], [-166, -31.6], [-154.8, -28.3], [-151.3, -26.9], [-146.5, -25.4],
+  [-132.4, -19.7], [-131.5, -19.3], [-120.6, -14.3], [-104.3, -7.4], [-102.8, -6.4],
+];
+export const GROVE: [number, number][] = [
+  [-107.8, -7.6], [-121.2, -13.3], [-129.0, -16.4], [-134.8, -17.1], [-152.3, -12.4], [-140.7, -7.7], [-131.8, -5.3], [-109.5, 0.5],
+];
+/** The raised lawn's top (m). */
+export const LAWN_Y = 0.18;
+/** Bollards across the park's entrance from 양화로 (estimated). */
+export const PARK_BOLLARDS: [number, number][] = [-5.6, -3.9, -2.2, 0.0, 1.8].map((v) => [-103.0 - ((v + 6.4) * 0.8) / 8.8, v] as [number, number]);
+
+/** Exit 3 (in the park) and its clear zone, in its own frame (render/entrance.ts: x across, z down the stair). */
+export const EXIT_CLEAR = { x: 2.4, z0: -4.4, z1: 4.4 };
+/** The corners of the clear zone round each exit standing in the park (local u v). */
+export function parkExitZones(entrances: ArrayLike<number>): [number, number][][] {
+  const out: [number, number][][] = [];
+  for (let i = 0; i + 3 < entrances.length; i += 4) {
+    const [x, z, yaw] = [entrances[i], entrances[i + 1], entrances[i + 2]];
+    const [u, v] = aqLocal(x, z);
+    if (!inRing(u, v, PARK)) continue;
+    const sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const W = (lx: number, lz: number) => aqLocal(x + cs * lx + sn * lz, z - sn * lx + cs * lz);
+    const { x: X, z0, z1 } = EXIT_CLEAR;
+    out.push([W(-X, z0), W(X, z0), W(X, z1), W(-X, z1)]);
+  }
+  return out;
+}
+export function inRing(x: number, z: number, p: [number, number][]) {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const a = p[i], b = p[j];
+    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+/** Distance from a point to a ring's edges. */
+export function ringDist(x: number, z: number, p: [number, number][]) {
+  let d = Infinity;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [ax, az] = p[j], dx = p[i][0] - ax, dz = p[i][1] - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z));
+  }
+  return d;
+}
 
 /** Exits 4 and 5 take this building's curved steel canopies (render/aqtower.ts). */
 export function ownCanopy(x: number, z: number, no: number) {
@@ -178,7 +234,13 @@ export function aqColliders(entrances: ArrayLike<number>): number[] {
   for (const [u, v] of COLUMNS) box(u - COLUMN_R, u + COLUMN_R, v - COLUMN_R, v + COLUMN_R, H.piloti);
   for (const [u, v, hu, hv] of PLANTERS) box(u - hu, u + hu, v - hv, v + hv, 0.75);
   for (const [u, v] of SCULPTURES) box(u - 0.9, u + 0.9, v - 0.9, v + 0.9, 3.2);
-  for (const [u, v] of BOLLARDS) box(u - BOLLARD_R, u + BOLLARD_R, v - BOLLARD_R, v + BOLLARD_R, 0.85);
+  for (const [u, v] of [...BOLLARDS, ...PARK_BOLLARDS]) box(u - BOLLARD_R, u + BOLLARD_R, v - BOLLARD_R, v + BOLLARD_R, 0.85);
+  // the park lawn's low rail (left open round exit 3)
+  for (const [a, b] of parkRail(entrances)) {
+    const [x, z] = aqWorld((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    out.push(x, z, AQ.yaw - Math.atan2(b[1] - a[1], b[0] - a[0]), len / 2, 0.06, 0.6);
+  }
   // the stone name posts either side of the two exits' open ends
   for (let i = 0; i + 3 < entrances.length; i += 4) {
     const [x, z, yaw, no] = [entrances[i], entrances[i + 1], entrances[i + 2], entrances[i + 3]];
@@ -192,8 +254,29 @@ export function aqColliders(entrances: ArrayLike<number>): number[] {
   return out;
 }
 
-/** Street trees round the building and on its roof gardens (render/plazas.ts tree ids). */
-export function aqTrees(): ModelInst[] {
+/**
+ * The park lawn's rail: segments (local u v) along the grove's edge, about 2.4 m each, none
+ * within 1.2 m of an exit's clear zone.
+ */
+export function parkRail(entrances: ArrayLike<number>): [[number, number], [number, number]][] {
+  const zones = parkExitZones(entrances);
+  const out: [[number, number], [number, number]][] = [];
+  for (let i = 0; i < GROVE.length; i++) {
+    const a = GROVE[i], b = GROVE[(i + 1) % GROVE.length];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(len / 2.4));
+    for (let k = 0; k < n; k++) {
+      const p: [number, number] = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+      const q: [number, number] = [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n];
+      const m: [number, number] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      if (zones.some((zn) => inRing(m[0], m[1], zn) || ringDist(m[0], m[1], zn) < 1.2 + len / n / 2)) continue;
+      out.push([p, q]);
+    }
+  }
+  return out;
+}
+
+/** Street trees round the building, on its roof gardens and in the park (render/plazas.ts tree ids). */
+export function aqTrees(entrances: ArrayLike<number> = []): ModelInst[] {
   const out: ModelInst[] = [];
   const TREE = { ginkgo: 7, zelkova: 9, pine: 13, maple: 14 };
   const t = (m: number, u: number, v: number, y: number, k: number) => {
@@ -203,9 +286,12 @@ export function aqTrees(): ModelInst[] {
   // the planters in the walkway
   t(TREE.maple, -43.8, 10.6, 0.75, 0.62);
   t(TREE.maple, -43.0, -8.6, 0.75, 0.58);
-  // the plaza before the front, the forest trail side and the north-east pavement
-  t(TREE.zelkova, -64, 12, 0, 0.9);
-  t(TREE.zelkova, -64, -10, 0, 0.85);
+  // the plaza before the front (broad green crowns in the photo; the game's winter leaves the
+  // deciduous kinds bare, so evergreen pines stand in), the forest trail side, the north-east pavement
+  t(TREE.pine, -63.5, 12.6, 0, 1.15);
+  t(TREE.pine, -62.5, 3.2, 0, 0.95);
+  t(TREE.pine, -63.5, -10, 0, 1.1);
+  t(TREE.pine, -61.0, -4.5, 0, 0.9);
   for (let u = -20; u <= 50; u += 14) t(TREE.ginkgo, u, 18.6, 0, 0.78 + ((u * 7) % 5) * 0.03);
   // (clear of the hotel's door canopy and of exit 5)
   for (const u of [-18, -6, 20]) t(TREE.ginkgo, u, -18.4, 0, 0.74 + ((u * 3) % 4) * 0.03);
@@ -213,5 +299,16 @@ export function aqTrees(): ModelInst[] {
   for (let u = -30; u <= 40; u += 10) t(TREE.pine, u, -12.6, H.podiumTop + 0.55, 0.42);
   t(TREE.maple, -40.5, 6, H.f16 + 0.6, 0.38);
   t(TREE.maple, -40.5, 10.5, H.f16 + 0.6, 0.34);
+  // the park's pine grove: about 4.6 m apart, a little off the grid, clear of the lawn's edge and
+  // of exit 3
+  const zones = parkExitZones(entrances);
+  for (let u = -150; u <= -108; u += 4.6)
+    for (let v = -16; v <= 0; v += 4.2) {
+      const h = Math.abs(Math.sin(u * 12.9898 + v * 78.233) * 43758.5453) % 1;
+      const pu = u + (h - 0.5) * 2.2 + ((Math.round(v / 4.2) & 1) * 2.3), pv = v + (((h * 7.3) % 1) - 0.5) * 1.6;
+      if (!inRing(pu, pv, GROVE) || ringDist(pu, pv, GROVE) < 1.4) continue;
+      if (zones.some((zn) => inRing(pu, pv, zn) || ringDist(pu, pv, zn) < 2.2)) continue;
+      t(TREE.pine, pu, pv, LAWN_Y, 1.0 + h * 0.45);
+    }
   return out;
 }
