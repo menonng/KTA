@@ -361,7 +361,7 @@ export class Climb {
     const ox = x, oz = z;
     const feet = this.feet;
     for (const s of this.all) {
-      if (s.solid === undefined) continue;
+      if (s.solid === undefined || s === this.haul?.target) continue;
       if (s.top <= feet + STEP || s.top - s.solid > feet + 1.7) continue;
       if (x < s.x0 - BODY || x > s.x1 + BODY || z < s.z0 - BODY || z > s.z1 + BODY) continue;
       [x, z] = pushOut(s.pts, x, z, BODY);
@@ -403,11 +403,13 @@ export class Climb {
     }
     // The nearest top within reach ahead: the first point (0.35-1.1 m out) standing on something
     // 0.5-2.6 m above the feet, with room above it for the body.
-    for (let d = 0.35; d <= 1.1; d += 0.15) {
+    // (furniture one stands against, a counter or a window ledge, from right in front of it)
+    for (let d = 0.05; d <= 1.1; d += 0.15) {
       const x = px + dx * (BODY + d), z = pz + dz * (BODY + d);
       let best: Surface | null = null, top = -1;
       for (const s of this.all) {
         if ((s.solid !== undefined && !s.stand) || s.slope || !contains(s, x, z)) continue;
+        if (d < 0.3 && !s.stand) continue;
         const t = topAt(s, x, z);
         // (a roof over 5 m has a parapet 0.9 m above it to get over)
         const wall = s.kind === 'roof' && t > 5 ? t + 0.9 : t;
@@ -429,7 +431,8 @@ export class Climb {
       // (the core's walls: nothing taller between him and the ledge at chest and head height)
       const g = this.game;
       if (g.camera_clear(px, y + top + 0.35, pz, lx, y + top + 0.35, lz) < 0.98) return this.why('wall');
-      if (g.camera_clear(px, y + top + 1.5, pz, lx, y + top + 1.5, lz) < 0.98) return this.why('head');
+      // (over low furniture under a shop's ceiling he goes stooped: no headroom asked)
+      if (!best.stand && g.camera_clear(px, y + top + 1.5, pz, lx, y + top + 1.5, lz) < 0.98) return this.why('head');
       const wall = best.kind === 'roof' && top > 5 ? top + 0.9 : top;
       const hang = wall - feet > 1.5;
       this.haul = { t: 0, dur: hang ? 1.15 : 0.6, from: feet, to: top, wall, sx: px, sz: pz, ex: lx, ez: lz, hang, target: best };
