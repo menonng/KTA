@@ -492,6 +492,59 @@ export const granite: Draw = (g, w, h) => {
   g.fillRect(0, 0, 1.5, h);
 };
 
+/**
+ * Tactile paving, one 0.3 m block a repeat: worn yellow polymer, four raised bars along the walk
+ * (along x) for the guide line, or a grid of domes for the stop blocks at its ends and turns.
+ */
+export const tactile = (dots: boolean): Draw => (g, w, h) => {
+  const r = rng(dots ? 109 : 107);
+  g.fillStyle = rgb(206, 166, 40);
+  g.fillRect(0, 0, w, h);
+  speckle(g, w, h, [214, 172, 44], 160, r, 0.3, 0.5);
+  // grime in the joints
+  g.fillStyle = 'rgba(70,60,30,0.75)';
+  g.fillRect(0, 0, w, 2);
+  g.fillRect(0, 0, 2, h);
+  const bump = (x: number, y: number, rx: number, ry: number) => {
+    g.fillStyle = 'rgba(80,62,12,0.45)';
+    g.beginPath();
+    g.ellipse(x + 1.2, y + 1.6, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = rgb(232, 194, 64);
+    g.beginPath();
+    g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(255,240,190,0.35)';
+    g.beginPath();
+    g.ellipse(x - rx * 0.3, y - ry * 0.35, rx * 0.45, ry * 0.4, 0, 0, Math.PI * 2);
+    g.fill();
+  };
+  if (dots) {
+    const n = 6;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) bump(((i + 0.5) / n) * w, ((j + 0.5) / n) * h, w * 0.045, h * 0.045);
+  } else {
+    for (let j = 0; j < 4; j++) {
+      const y = ((j + 0.5) / 4) * h;
+      for (let x = w * 0.1; x < w * 0.9; x += 1.5) bump(x, y, w * 0.035, h * 0.04);
+      bump(w * 0.1, y, w * 0.04, h * 0.045);
+      bump(w * 0.9, y, w * 0.04, h * 0.045);
+    }
+  }
+};
+
+/** Stone bollards' cap band: brushed stainless with a reflective band (0.3 m round). */
+export const bollardBand: Draw = (g, w, h) => {
+  const r = rng(113);
+  g.fillStyle = rgb(150, 154, 158);
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 160; i++) {
+    g.fillStyle = `rgba(${r() < 0.5 ? '255,255,255' : '40,44,48'},${0.05 + r() * 0.08})`;
+    g.fillRect(0, r() * h, w, 1);
+  }
+  g.fillStyle = rgb(226, 228, 222);
+  g.fillRect(0, h * 0.38, w, h * 0.24);
+};
+
 /** Low shrubs and ground cover in the planters, seen from above and the side (2 m square). */
 export const shrub: Draw = (g, w, h) => {
   const r = rng(101);

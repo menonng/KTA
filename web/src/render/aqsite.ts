@@ -110,6 +110,29 @@ export const SCULPTURES: [number, number][] = [
   [-43.5, 4.2],
 ];
 
+/**
+ * Tactile guide lines (polylines, local u v): from exit 4's open end out to the 양화로 pavement,
+ * and from there under the building to the lobby doors. Stop blocks go at the ends and turns.
+ */
+export const TACTILE: [number, number][][] = [
+  [[-54.6, 8.25], [-67.2, 8.25]],
+  [[-56.2, 8.25], [-56.2, -2.6], [-36.5, -2.6]],
+];
+
+/**
+ * Stone bollards where the plaza meets 양화로 and along the north-east pavement, left open at the
+ * hotel's drop-off, at the car park ramp and where the tactile line crosses (estimated places).
+ */
+export const BOLLARDS: [number, number][] = (() => {
+  const out: [number, number][] = [];
+  // 1.7 m in from the 양화로 footway's centre line (it runs u -66.9 at v -13.5 to u -69.2 at v 8.9)
+  for (let v = -13; v <= 15; v += 1.6) if (Math.abs(v - 8.25) > 1.0) out.push([-66.9 - ((v + 13.5) * 2.3) / 22.4 + 1.7, v]);
+  for (let u = -24; u <= -3; u += 1.7) out.push([u, -19.1]);
+  for (let u = 13; u <= 36; u += 1.7) out.push([u, -19.1]);
+  return out;
+})();
+export const BOLLARD_R = 0.13;
+
 /** Exits 4 and 5 take this building's curved steel canopies (render/aqtower.ts). */
 export function ownCanopy(x: number, z: number, no: number) {
   if (no !== 4 && no !== 5) return false;
@@ -155,6 +178,7 @@ export function aqColliders(entrances: ArrayLike<number>): number[] {
   for (const [u, v] of COLUMNS) box(u - COLUMN_R, u + COLUMN_R, v - COLUMN_R, v + COLUMN_R, H.piloti);
   for (const [u, v, hu, hv] of PLANTERS) box(u - hu, u + hu, v - hv, v + hv, 0.75);
   for (const [u, v] of SCULPTURES) box(u - 0.9, u + 0.9, v - 0.9, v + 0.9, 3.2);
+  for (const [u, v] of BOLLARDS) box(u - BOLLARD_R, u + BOLLARD_R, v - BOLLARD_R, v + BOLLARD_R, 0.85);
   // the stone name posts either side of the two exits' open ends
   for (let i = 0; i + 3 < entrances.length; i += 4) {
     const [x, z, yaw, no] = [entrances[i], entrances[i + 1], entrances[i + 2], entrances[i + 3]];

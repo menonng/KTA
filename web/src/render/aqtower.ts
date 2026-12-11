@@ -20,7 +20,7 @@
 // door, the car park ramp, the lobby, the night lighting, the roof plant.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AQ, COLUMNS, COLUMN_R, H, P, PLANTERS, POST_X, POST_Z, SCULPTURES, aqLocal, ownCanopy } from './aqsite';
+import { AQ, BOLLARDS, BOLLARD_R, COLUMNS, COLUMN_R, H, P, PLANTERS, POST_X, POST_Z, SCULPTURES, TACTILE, aqLocal, ownCanopy } from './aqsite';
 import * as T from './aqtex';
 import { ENT } from './entrance';
 import { glass as glazing } from './weathering';
@@ -255,6 +255,9 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     paving: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.paving), roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
     rails: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.rails), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })),
     granite: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.granite), roughness: 0.55 })),
+    tactile: keep(new THREE.MeshStandardMaterial({ map: tex.make(64, 64, T.tactile(false)), roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })),
+    tactileDot: keep(new THREE.MeshStandardMaterial({ map: tex.make(64, 64, T.tactile(true)), roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })),
+    bollard: keep(new THREE.MeshStandardMaterial({ map: tex.make(64, 64, T.bollardBand), roughness: 0.35, metalness: 0.6 })),
     shrub: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.shrub), roughness: 0.95 })),
     steel: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.steel), roughness: 0.4, metalness: 0.6 })),
     ramp: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.ramp), roughness: 0.85 })),
@@ -543,6 +546,31 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       const clip = (h: V2[]) => h.map(([u, v]) => [Math.max(u, u0 + 0.05), v] as V2);
       G.rails.cap(walk, 0.045, 9.6, false, walkHoles.map(clip));
     } else G.rails.cap(walk, 0.045, 9.6);
+    // tactile guide lines (0.3 m blocks, bars along the walk) with stop blocks at ends and turns
+    const TW = 0.3, TY = 0.06;
+    const strip = (a: V2, b: V2) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+      const nx = (-dz / l) * (TW / 2), nz = (dx / l) * (TW / 2);
+      G.tactile.quad([a[0] + nx, TY, a[1] + nz], [b[0] + nx, TY, b[1] + nz], [b[0] - nx, TY, b[1] - nz], [a[0] - nx, TY, a[1] - nz], [0, 0], [l / TW, 0], [l / TW, 1], [0, 1]);
+    };
+    const stop = ([u, v]: V2) => G.tactileDot.cap([[u - TW, v - TW], [u + TW, v - TW], [u + TW, v + TW], [u - TW, v + TW]], TY + 0.002, TW);
+    for (const line of TACTILE) {
+      for (let i = 0; i + 1 < line.length; i++) {
+        const a = line[i], b = line[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        // stop short of the stop blocks at either end
+        const ta = TW / l, tb = 1 - TW / l;
+        strip([a[0] + (b[0] - a[0]) * ta, a[1] + (b[1] - a[1]) * ta], [a[0] + (b[0] - a[0]) * tb, a[1] + (b[1] - a[1]) * tb]);
+      }
+      for (const p of line) stop(p);
+    }
+    // stone bollards with a steel band
+    for (const [u, v] of BOLLARDS) {
+      G.granite.cylinder(u, v, BOLLARD_R, 0, 0.62, 1, 10);
+      G.bollard.cylinder(u, v, BOLLARD_R + 0.005, 0.62, 0.78, 0.16, 10);
+      G.granite.cylinder(u, v, BOLLARD_R, 0.78, 0.85, 1, 10);
+      const oct: V2[] = Array.from({ length: 10 }, (_, k) => [u + Math.cos((k / 10) * Math.PI * 2) * BOLLARD_R, v - Math.sin((k / 10) * Math.PI * 2) * BOLLARD_R] as V2);
+      G.granite.cap(oct, 0.85, 0.5);
+    }
   }
   await idle();
 
@@ -618,7 +646,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     nearTris += geo.getAttribute('position').count / 3;
     return m;
   };
-  const shadowless = new Set(['paving', 'rails', 'glass', 'rail', 'lobbyFloor', 'ceiling', 'lobbyShops', 'shrub', 'tunnel', 'soffit', 'escalator', 'lamp']);
+  const shadowless = new Set(['paving', 'rails', 'tactile', 'tactileDot', 'glass', 'rail', 'lobbyFloor', 'ceiling', 'lobbyShops', 'shrub', 'tunnel', 'soffit', 'escalator', 'lamp']);
   for (const k of Object.keys(M) as (keyof typeof M)[]) {
     const m = add(G[k].geometry(), M[k], !shadowless.has(k));
     if (m && (k === 'glass' || k === 'rail')) m.renderOrder = 2;
