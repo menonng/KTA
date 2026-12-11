@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { edgeOf, inOf, sidePlat } from '../sim/platform';
 import { LINES, directions, type LineDef, type StationDef, type StationLine } from '../sim/stations';
+import { paintOrQueue } from './paintlater';
 
 const FONT = '"Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const LINE2 = '#00a84d';
@@ -17,23 +18,13 @@ let BADGE = '2';
 export const AREX = '#0065b3';
 export const GJ = '#77c4a3';
 
-/** While set, faces are made blank and their drawing queued here (render/station.ts paints them a slice at a time). */
-let paintLater: (() => void)[] | null = null;
-export function kitPaintLater(q: (() => void)[] | null) {
-  paintLater = q;
-}
-
 function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const t = new THREE.CanvasTexture(c);
-  if (paintLater) {
-    paintLater.push(() => {
-      draw(c.getContext('2d')!, w, h);
-      t.needsUpdate = true;
-    });
-  } else draw(c.getContext('2d')!, w, h);
+  // (in a hall build: drawn later, a slice at a time)
+  paintOrQueue(t, (g) => draw(g, w, h));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   t.generateMipmaps = true;

@@ -20,7 +20,8 @@ import { ENT, brushedTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { objTex, TEX } from './objtex';
-import { furnish, kitPaintLater, AREX, GJ } from './stationkit';
+import { furnish, AREX, GJ } from './stationkit';
+import { paint, paintOrQueue } from './paintlater';
 import { LINES, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial } from './stationfinish';
@@ -114,8 +115,9 @@ export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  draw(c.getContext('2d')!);
   const t = new THREE.CanvasTexture(c);
+  // (in a hall build: drawn later, a slice at a time)
+  paintOrQueue(t, draw);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
@@ -181,17 +183,8 @@ function concreteTex(shade: number, seed: number) {
   });
 }
 
-/** While set, sign faces are made blank and their drawing queued here (a hall run paints them a slice at a time). */
-let paintLater: (() => void)[] | null = null;
 function signTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
-  const q = paintLater;
-  const t = canvasTex(w, h, q ? () => undefined : (g) => draw(g, w, h), true, false);
-  if (q) {
-    q.push(() => {
-      draw((t.image as HTMLCanvasElement).getContext('2d')!, w, h);
-      t.needsUpdate = true;
-    });
-  }
+  const t = canvasTex(w, h, (g) => draw(g, w, h), true, false);
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   return t;
@@ -446,6 +439,8 @@ export interface LazyStats {
   forcedMax: number;
   /** The start's slices: the most one ran past the time asked for, ms (its longest unbroken step). */
   dataOver?: number;
+  /** The longest unbroken build steps, ms, by where they began (and ended, if elsewhere). */
+  steps?: Record<string, number>;
 }
 
 /** A platform box as the ride sees it. */
@@ -478,6 +473,18 @@ export interface StopBox {
 /** The end of the current build slice (performance.now() ms): the builder yields once past it. */
 let sliceEnd = Infinity;
 const late = () => sliceEnd !== Infinity && performance.now() > sliceEnd;
+/** Where the build is (debug): the longest unbroken steps are kept by where they began and ended. */
+let phase = '';
+const stepMax: Record<string, number> = {};
+/** One step of a build generator, timed by phase (`station.lazy().steps`). */
+function timedNext<T>(gen: Generator<void, T, void>): IteratorResult<void, T> {
+  const from = phase, t = performance.now();
+  const r = gen.next();
+  const ms = performance.now() - t;
+  const k = from === phase ? phase : `${from}>${phase}`;
+  if (ms > (stepMax[k] ?? 0)) stepMax[k] = Math.round(ms * 10) / 10;
+  return r;
+}
 
 /** Every station built at once (tests and tools; the game uses startStation). */
 export function buildStation(game: Game, scene: THREE.Scene): Station {
@@ -526,7 +533,7 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
       sliceEnd = t + ms;
       try {
         if (!dataDone) {
-          dataDone = !!gen.next().done;
+          dataDone = !!(ms === Infinity ? gen.next() : timedNext(gen)).done;
           if (!dataDone || (ms !== Infinity && late())) return false;
         }
         const L = ctl.lazy;
@@ -620,9 +627,12 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       spaces.push({ kind: S[i], cx: S[i + 1], cz: S[i + 2], yaw: S[i + 3], hx: S[i + 4], hz: S[i + 5], y0: S[i + 6], y1: S[i + 7], clear: S[i + 8], level: S[i + 9], open: S[i + 10] > 0.5 });
     }
   };
+  phase = 'prelude';
   readSpaces();
+  if (late()) yield;
   let W = game.under_walls();
   const F = game.under_features();
+  if (late()) yield;
   const group = station.group;
   if (!spaces.length) return;
 
@@ -660,6 +670,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const c = topHall(h.plat);
     return { name: h.def.name, line: h.ln.n, platform: standOn(h.plat), concourse: { x: c.cx, z: c.cz, yaw: c.yaw, y: c.y0 } };
   });
+  if (late()) yield;
   // Shops: each box's units from the lease register (its own line's; lines with no box of their
   // own go to the station's first box), laid along the free hall walls: boxes built out from
   // the wall into the hall, as in the photographs of the real ones. Boxes of the railway operators, which the
@@ -692,6 +703,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) station.solids.push(...toWorld(s, lx + a * hx, lz + b * hz));
   };
 
+  if (late()) yield;
   // Street stair openings: the stair from its open end to the portal (entrance.ts walls it);
   // a deep exit's further flights are underground.
   const CANOPY = ENT.OPEN;
@@ -747,6 +759,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     });
 
   // ---------------------------------------------------------------- which hall owns what
+  if (late()) yield;
   // Every triangle and sign belongs to the box whose platform centre is nearest (ties to the lower
   // index): each hall's meshes are built on their own, when the player comes near it (`run`).
   const PC = 560;
@@ -844,6 +857,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     if (level === 0 && top > ENT.SOFFIT) top = holesAt(x, z).some((h) => inRect(h, x, z, 0.02)) ? 0 : ENT.SOFFIT;
     return Math.max(top, floor + 0.05);
   };
+  if (late()) yield;
   const gateRects: Rect[] = [];
   for (let i = 0; i < F.length; i += 7) if (F[i] === F_GATES) gateRects.push({ cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: F[i + 5] / 2, hz: 1.5 });
   const gatesAt = rectIndex(gateRects);
@@ -1080,25 +1094,22 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     try {
       return yield* runBody(only, paints);
     } finally {
-      paintLater = null;
-      kitPaintLater(null);
+      paint.queue = null;
       while (paints.length) paints.shift()!();
     }
   }
-  /** Run `f` with canvas drawing queued on `q` (never across a yield: runs interleave). */
+  /** Run `f` with canvas drawing queued on `q` (render/paintlater.ts; never across a yield: runs interleave). */
   const queued = <T,>(q: (() => void)[], f: () => T): T => {
-    paintLater = q;
-    kitPaintLater(q);
+    paint.queue = q;
     try {
       return f();
     } finally {
-      paintLater = null;
-      kitPaintLater(null);
+      paint.queue = null;
     }
   };
   function* runBody(only: number, paints: (() => void)[]): Generator<void, RunOut, void> {
     const vis = only >= 0;
-    const M = vis ? getMats() : null;
+    const M = vis ? queued(paints, getMats) : null;
     let B: Record<MatKey, Builder>;
     if (M) B = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as Record<MatKey, Builder>;
     else {
@@ -1115,7 +1126,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       let b = dyn.get(key);
       if (!b) {
         if (!dynMats.has(key)) {
-          const m = make();
+          const m = queued(paints, make);
           m.userData.keep = true;
           dynMats.set(key, m);
         }
@@ -1200,6 +1211,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     };
 
     // -------------------------------------------------------------- floors and ceilings
+    const P = vis ? 'hall ' : 'data ';
+    phase = P + 'floors';
     if (vis) for (const s of spaces) {
       if (late()) yield;
       if (s.kind === SHOP) continue; // floor, ceiling and walls of a bay are the shop's own (stationshops.ts)
@@ -1259,6 +1272,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const nx = Math.max(1, Math.ceil((sx1 - sx0) / 1));
         const dx = (sx1 - sx0) / nx;
         for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+          if (j === 0 && late()) yield;
           const lx0 = sx0 + i * dx, lz0 = -s.hz + j * dz;
           const [mx, mz] = toWorld(s, lx0 + dx / 2, lz0 + dz / 2);
           if (topHole(mx, mz, floorAt(s, lz0 + dz / 2))) continue;
@@ -1278,6 +1292,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const nzc = Math.max(1, Math.ceil(s.hz - zc0)), dzc = (s.hz - zc0) / nzc;
       const nxc = Math.max(1, Math.ceil(2 * s.hx)), dxc = (2 * s.hx) / nxc;
       for (let j = 0; j < nzc; j++) for (let i = 0; i < nxc; i++) {
+        if (i === 0 && (j & 7) === 7 && late()) yield;
         const lz0 = zc0 + j * dzc, lx0 = -s.hx + i * dxc;
         const [mx, mz] = toWorld(s, lx0 + dxc / 2, lz0 + dzc / 2);
         if (!stair && footOpen(mx, mz, s.y0, s.clear)) continue; // ceiling open to the wells rising out of the hall
@@ -1353,6 +1368,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     }
 
     // -------------------------------------------------------------- walls
+    phase = P + 'walls';
     // Platform long edges are screen doors (drawn below), not walls.
     // Every box and its passages wear the finish of their station.
     const wallFor = (x: number, z: number, onStair = false) => {
@@ -1519,6 +1535,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     };
 
     // -------------------------------------------------------------- platform: screen doors, tracks, tunnel
+    phase = P + 'platforms';
     for (const [pi, s] of plats.entries()) {
       if (late()) yield;
       if (!vis) nameColStart[pi] = nameCols.length;
@@ -1639,6 +1656,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     }
 
     // concourse columns (the narrower AREX hall has one row down the middle)
+    phase = P + 'columns';
     for (const s of concs) {
       if (late()) yield;
       if (!may(only, s.cx, s.cz, rad(s) + 2)) continue;
@@ -1657,6 +1675,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     }
 
     // -------------------------------------------------------------- features and signs (drawn only)
+    phase = P + 'signs';
     const signs: THREE.Mesh[] = [];
     if (vis) {
       const Md = M!;
@@ -1838,6 +1857,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     }
 
     // -------------------------------------------------------------- kits (stationkit.ts)
+    phase = P + 'kits';
     // The data run lays every kit out bare for its solid boxes; a hall run furnishes its own
     // platform in full, and lays out bare (shared steel and dark only) the neighbours whose
     // pieces could come nearest its platform.
@@ -1866,16 +1886,23 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       if (pi === only) kit = k;
     }
     // Shops along the hall walls (stationshops.ts).
+    phase = P + 'shops';
     if (late()) yield;
-    const shops = yield* buildShopsSteps(shopPlan, { steel: M?.steel ?? NOMAT, dark: M?.dark ?? NOMAT, glass: M?.glass ?? NOMAT, solid }, vis ? { only, rngAt: shopRng } : { bare: true, rngAt: shopRng }, late);
+    const shops = yield* buildShopsSteps(shopPlan, { steel: M?.steel ?? NOMAT, dark: M?.dark ?? NOMAT, glass: M?.glass ?? NOMAT, solid }, vis ? { only, rngAt: shopRng, paints } : { bare: true, rngAt: shopRng }, late);
     if (!M) return { g: null, kit: null, shops };
     // the faces queued above, one at a time
+    phase = P + 'paint';
     while (paints.length) {
       if (late()) yield;
-      paints.shift()!();
+      const f = paints.shift()! as (() => void) & { label?: string };
+      const t = performance.now();
+      f();
+      const k = `paint ${f.label ?? '?'}`, ms = Math.round((performance.now() - t) * 10) / 10;
+      if (ms > (stepMax[k] ?? 0)) stepMax[k] = ms;
     }
 
     // -------------------------------------------------------------- meshes
+    phase = P + 'meshes';
     // One mesh per material: the triangles whose centre is nearest this hall's platform.
     const g = new THREE.Group();
     g.name = 'hall meshes';
@@ -1954,6 +1981,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   registering = false;
   station.shops = { points: data.shops.points, clerks: data.shops.clerks, list: shopPlan.map((q) => ({ station: halls[q.hall].def.name, trade: q.trade, name: q.name, x: q.x, z: q.z, y: q.y, nx: q.nx, nz: q.nz, w: q.w, d: q.d })) };
   // One pair of trains per platform, always running (their meshes only while the hall is built).
+  phase = 'trains';
   const trains = plats.map((p, pi) => {
     const hl = halls[pi];
     const livery = hl.pair ? { band: AREX, led: 'A  공항철도' } : hl.ln.n === 2 ? undefined : { band: hl.color, led: `${hl.L.badge}  ${hl.L.dest[1].replace(/행$/, '')}` };
@@ -1963,6 +1991,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     hl.group.add(tr.group);
     return tr;
   });
+  phase = 'gates';
   // Fare gates (faregates.ts), from the core's pieces, into each box's hall group: few instanced
   // meshes per hall, built for every hall now (play/gates.ts swings their leaves).
   {
@@ -1974,6 +2003,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   }
   // The solid boxes into the core's walls a part at a time (one call took 0.6-0.9 s on the
   // whole map); the walls before stay in use until the new grids are done.
+  phase = 'boxes';
   if (station.solids.length) {
     const S = station.solids, PER = 10 * 1500;
     for (let i = 0; i < S.length; i += PER) {
@@ -1981,6 +2011,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       game.push_under_boxes(new Float32Array(S.slice(i, i + PER)));
     }
     game.begin_under_rebuild();
+    phase = 'grids';
     for (;;) {
       if (late()) yield;
       if (game.under_rebuild_step(6000)) break;
@@ -2158,7 +2189,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       for (const [k, j] of jobs) if (j.d < bd) { bd = j.d; h = k; }
       const j = jobs.get(h)!;
       const t = performance.now();
-      const r = j.gen.next();
+      const r = sliceEnd === Infinity ? j.gen.next() : timedNext(j.gen);
       const ms = performance.now() - t;
       j.ms += ms;
       j.worst = Math.max(j.worst, ms);
@@ -2196,6 +2227,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   station.lazy = () => ({
     ...stats,
     dataOver: Math.round(ctl.over * 10) / 10,
+    steps: { ...stepMax },
     built: built.flatMap((b, h) => (b ? [h] : [])),
     building: [...jobs.keys()],
     compiling: [...compiling.keys()],
@@ -2211,6 +2243,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const f0 = stats.forced;
       const t = performance.now();
       manage(street, px, pz, reach);
+      if (stats.forced === f0) stepMax.manage = Math.max(stepMax.manage ?? 0, Math.round((performance.now() - t) * 10) / 10);
       const was = sliceEnd;
       sliceEnd = performance.now() + BUDGET;
       try {

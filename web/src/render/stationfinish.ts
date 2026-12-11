@@ -8,14 +8,16 @@
 import * as THREE from 'three';
 import { bmMaterial, type BmTexId } from './bmtex';
 import { stationSurface } from './stationlook';
+import { paintOrQueue, paintPartsOrQueue } from './paintlater';
 import type { CeilKind, Finish, FloorKind } from '../sim/stationlooks';
 
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, srgb = true) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  draw(c.getContext('2d')!);
   const t = new THREE.CanvasTexture(c);
+  // (in a hall build: drawn later, a slice at a time)
+  paintOrQueue(t, draw);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
@@ -259,10 +261,13 @@ export function finishMaterial(kind: Finish, band: string): THREE.MeshStandardMa
 // ------------------------------------------------------------------ floors
 /** Polished stone slabs, n x n to the 2.4 m texture. */
 function slabTex(base: [number, number, number], seed: number, n: number, joint: string) {
-  return canvasTex(512, 512, (g) => {
-    const r = rng(seed);
-    const T = 512 / n;
-    for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
+  // (fourteen thousand specks: drawn a slab at a time in a hall build, render/paintlater.ts)
+  const t = canvasTex(512, 512, () => undefined);
+  const r = rng(seed);
+  const T = 512 / n;
+  const parts: ((g: CanvasRenderingContext2D) => void)[] = [];
+  for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
+    parts.push((g) => {
       const k = 0.94 + r() * 0.1;
       g.fillStyle = `rgb(${base[0] * k},${base[1] * k},${base[2] * k})`;
       g.fillRect(tx * T, ty * T, T, T);
@@ -272,7 +277,9 @@ function slabTex(base: [number, number, number], seed: number, n: number, joint:
         g.fillStyle = `rgba(${base[0] * c},${base[1] * c},${base[2] * c},0.7)`;
         g.fillRect(tx * T + r() * T, ty * T + r() * T, 1 + r() * 2, 1 + r() * 2);
       }
-    }
+    });
+  }
+  parts.push((g) => {
     g.strokeStyle = joint;
     g.lineWidth = 2;
     for (let i = 0; i <= n; i++) {
@@ -280,6 +287,8 @@ function slabTex(base: [number, number, number], seed: number, n: number, joint:
       g.beginPath(); g.moveTo(0, i * T); g.lineTo(512, i * T); g.stroke();
     }
   });
+  paintPartsOrQueue(t, parts);
+  return t;
 }
 
 /** `sheen`: how much of the ceiling's light the floor mirrors (1 under continuous light lines). */

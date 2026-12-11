@@ -14,6 +14,7 @@ import type { ShopTrade } from '../sim/stations';
 import type { Walker } from './humans';
 import { objTex, TEX } from './objtex';
 import { buildCvs, cvsDoor, cvsKiosk } from './cvsstore';
+import { paint } from './paintlater';
 
 export type Trade = ShopTrade | 'vending' | 'locker';
 export interface ShopUnit { trade: Trade; area: number }
@@ -1361,6 +1362,8 @@ const MATS = new WeakMap<THREE.Material, object>();
 
 /** How much of a shop list to build (the stations build their halls one at a time, render/station.ts). */
 export interface ShopOpts {
+  /** Canvas drawing queued here instead of done at once (render/paintlater.ts); the caller draws them before showing the meshes. */
+  paints?: (() => void)[];
   /** Only the shops of this hall, for their meshes (their points, clerks and solid boxes come again but are not wanted). */
   only?: number;
   /** Lay out without drawing: the solid boxes, points and clerks, no materials, textures or meshes. */
@@ -1472,10 +1475,20 @@ export function* buildShopsSteps(shops: Shop[], ctx: ShopCtx, opts: ShopOpts, la
   return M;
   };
   type Mats = ReturnType<typeof makeM>;
-  const M: Mats = bare ? (new Proxy({}, { get: () => NOMAT }) as Mats) : ((MATS.get(ctx.glass) as Mats | undefined) ?? makeM());
+  // (a station hall's build draws the canvases later, a slice at a time: render/paintlater.ts)
+  const queued = <T,>(f: () => T): T => {
+    if (!opts.paints) return f();
+    paint.queue = opts.paints;
+    try {
+      return f();
+    } finally {
+      paint.queue = null;
+    }
+  };
+  const M: Mats = bare ? (new Proxy({}, { get: () => NOMAT }) as Mats) : ((MATS.get(ctx.glass) as Mats | undefined) ?? queued(makeM));
   if (!bare) MATS.set(ctx.glass, M);
   const cache = new Map<string, THREE.Material>();
-  const once = (key: string, make: () => THREE.Material) => (bare ? NOMAT : cache.get(key) ?? (cache.set(key, make()), cache.get(key)!));
+  const once = (key: string, make: () => THREE.Material) => (bare ? NOMAT : cache.get(key) ?? (cache.set(key, queued(make)), cache.get(key)!));
 
   // Builders per hall and material.
   const bags = new Map<number, Map<THREE.Material, Builder>>();
