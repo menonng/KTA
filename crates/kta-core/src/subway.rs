@@ -242,16 +242,32 @@ struct Rebuild {
     bin_grid: Vec<usize>,
 }
 
+/// A big wall grid being made: its segments counted into their cells, then filled in.
 struct GridPart {
-    grid: SegGrid,
+    build: crate::cellgrid::CellGridBuild,
+    mn: P2,
+    cell: f32,
+    w: usize,
+    h: usize,
     sg: Vec<[P2; 2]>,
     tp: Vec<f32>,
+    /// Segments gone over: counted up to sg.len(), then filled up to 2 sg.len().
     at: usize,
 }
-/// Segments of a wall grid made at once (a bigger one is filled in parts this big).
+/// Segments of a wall grid gone over at once (a bigger grid is counted and filled in parts).
 const REBUILD_CHUNK: usize = 8000;
 /// Segment bands sorted into their bins at once.
 const SCAN_CHUNK: usize = 25000;
+
+/// The cells [x0, x1, z0, z1] of a grid from mn, `cell` apart, that segment s spans (as
+/// SegGrid's index lists them).
+fn seg_cells(s: &[P2; 2], mn: P2, cell: f32) -> [usize; 4] {
+    let x0 = ((s[0][0].min(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
+    let x1 = ((s[0][0].max(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
+    let z0 = ((s[0][1].min(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
+    let z1 = ((s[0][1].max(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
+    [x0, x1, z0, z1]
+}
 
 /// The height bins (of `n`, from BIN_TOP down) whose walker a wall of band b can stop, inclusive
 /// (first > last for none). Bin k holds b when b[0] < hi + BODY_HI and b[1] > lo + BODY_LO (hi,
@@ -1816,13 +1832,26 @@ impl Underground {
             let (k, last) = r.runs.as_ref().unwrap()[r.next];
             // a grid part made: REBUILD_CHUNK more of its segments
             if let Some(p) = r.part.as_mut() {
-                let end = (p.at + REBUILD_CHUNK).min(p.sg.len());
-                p.grid.append_segments(&p.sg[p.at..end], &p.tp[p.at..end]);
+                let n = p.sg.len();
+                let end = (p.at + REBUILD_CHUNK).min(if p.at < n { n } else { 2 * n });
+                for i in p.at..end {
+                    let s = p.sg[i % n];
+                    let c = seg_cells(&s, p.mn, p.cell);
+                    if i < n {
+                        p.build.count(c);
+                    } else {
+                        p.build.fill(c, (i - n) as u32);
+                    }
+                }
+                if end == n {
+                    p.build.start_fill();
+                }
                 done = done.saturating_add(end - p.at + 1);
                 p.at = end;
-                if end == p.sg.len() {
+                if end == 2 * n {
                     let p = r.part.take().unwrap();
-                    r.grids.push(p.grid);
+                    let walls = p.sg.len() as u32;
+                    r.grids.push(SegGrid { min: p.mn, cell: p.cell, w: p.w, h: p.h, cells: p.build.finish(), segs: p.sg, heights: p.tp, walls, signs: 0, gaps: Vec::new() });
                     for _ in k..=last {
                         r.bin_grid.push(r.grids.len() - 1);
                     }
@@ -1875,7 +1904,10 @@ impl Underground {
                 r.next += 1;
             } else {
                 // a big grid: over the box of all its segments, filled a part at a time
-                r.part = Some(GridPart { grid: SegGrid::empty_over(mn, mx, cell), sg, tp, at: 0 });
+                // (extent as SegGrid::from_segments gives it)
+                let w = (((mx[0] - mn[0]) / cell).ceil() as usize).max(1) + 1;
+                let h = (((mx[1] - mn[1]) / cell).ceil() as usize).max(1) + 1;
+                r.part = Some(GridPart { build: crate::cellgrid::CellGrid::build_parts(w, h), mn, cell, w, h, sg, tp, at: 0 });
             }
         }
         if r.next < nruns {
@@ -2036,8 +2068,12 @@ impl Underground {
             .collect()
     }
 
-    /// Start rebuilding the wall grids with the boxes pushed (see `rebuild_step`).
+    /// Start rebuilding the wall grids with the boxes pushed (see `rebuild_step`). The grids
+    /// before are let go at once (their room serves the new ones): no walls until the rebuild is
+    /// done, so call it before the underground opens.
     pub fn begin_rebuild_boxes(&mut self) {
+        self.grids = Vec::new();
+        self.bin_grid = Vec::new();
         self.begin_rebuild();
     }
 

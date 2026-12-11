@@ -439,6 +439,8 @@ export interface LazyStats {
   forcedMax: number;
   /** The start's slices: the most one ran past the time asked for, ms (its longest unbroken step). */
   dataOver?: number;
+  /** The start's slices: their time in all, ms (the work the stations cost before they open). */
+  dataBusy?: number;
   /** The longest unbroken build steps, ms, by where they began (and ended, if elsewhere). */
   steps?: Record<string, number>;
 }
@@ -519,7 +521,7 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
     hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {},
   };
   station.group.name = 'station';
-  const ctl: { lazy?: LazyCtl; over: number } = { over: 0 };
+  const ctl: { lazy?: LazyCtl; over: number; busy: number } = { over: 0, busy: 0 };
   const gen = stationSteps(game, scene, station, ctl);
   let dataDone = false;
   let done = false;
@@ -551,6 +553,7 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
           this.slowest = Math.max(this.slowest, now - t);
           // past the slice asked for: the longest stretch between two of the build's yields
           ctl.over = Math.max(ctl.over, now - t - ms);
+          ctl.busy += now - t;
         }
       }
     },
@@ -619,7 +622,7 @@ interface RunOut {
   shops: ShopSet;
 }
 
-function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { lazy?: LazyCtl; over: number }): Generator<void, void, void> {
+function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { lazy?: LazyCtl; over: number; busy: number }): Generator<void, void, void> {
   const spaces: Space[] = [];
   const readSpaces = () => {
     const S = game.under_spaces();
@@ -2227,6 +2230,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   station.lazy = () => ({
     ...stats,
     dataOver: Math.round(ctl.over * 10) / 10,
+    dataBusy: Math.round(ctl.busy),
     steps: { ...stepMax },
     built: built.flatMap((b, h) => (b ? [h] : [])),
     building: [...jobs.keys()],
