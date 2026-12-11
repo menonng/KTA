@@ -36,14 +36,14 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 56개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 61개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
 cargo run --release -q -p kta-core --example station_dump -- web/public/data/tiles seoul > out.json   # 역 구조 덤프
 cargo run --release -q -p kta-core --example lanecheck -- web/public/data/tiles seoul   # 모든 차로를 차 크기 원으로 훑어 막힌 곳 세기 (건물·주차·전주)
 cargo run --release -q -p kta-core --example steptime -- web/public/data/tiles seoul   # 부팅 단계·프레임별 코어 시간·지면 셀 생성 시간·소품/지면 결과 체크섬
-cargo run --release -q -p kta-core --example drivecheck -- web/public/data/tiles seoul   # 모든 차로를 사람처럼 달려 km당 충돌 수 세기 (2026-12-10 기준 0.077)
+cargo run --release -q -p kta-core --example drivecheck -- web/public/data/tiles seoul   # 모든 차로를 사람처럼 달려 km당 충돌 수 세기 (2026-12-11 기준 0.080)
 cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ```
 
@@ -119,8 +119,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 종각 남동쪽 빈 땅: OSM에 건물 윤곽이 없음. 실제 상태 확인 필요
 
 ### 지도·성능
-- 새 지도의 메모리 줄이기. 2026-12-11에 다시 쟀습니다(`docs/implementation-plan.md` (42)에 재는 방법과 표). 전체 지도 wasm은 235 MB(옛 메모의 512~531 MB는 맞지 않음)이고, 가장 큰 덩어리는 역 내부 메시 배열 688 MB(짓는 데 67~99초)입니다. 역을 가까이 갈 때 역별로 짓는 일이 남았습니다(지시서 초안: 대합실별 2단계 생성, `PEEK`/`SHOW`와 `stationNow` 유지). 그다음은 간판 46만 개의 JS 객체(약 65 MB), 점포 영업시간 객체(약 35 MB), 한강 거리장 사본(24 MB)입니다
-- 지도 전체를 한 메시로 만들지 않습니다. 한 덩어리 메시나 InstancedMesh는 컬링되지 않아 어디서든 매 프레임·매 그림자 패스에 통째로 그려집니다. 정적인 것은 `render/lean.ts`의 `splitByCell`·`splitSegmentsByCell`(512 m 구역)로 자르고 `dropAfterUpload`로 업로드 뒤 사본을 놓습니다(전선·출입구·신호등 기둥에 적용). 구역을 192 m로 잘게 하면 그리기 호출이 늘어 손해였습니다. 아직 통째인 것: 한강 둔치, 횡단보도·점자블록·가로등 빛 인스턴스
+- 새 지도의 메모리 줄이기. 2026-12-11에 다시 쟀습니다(`docs/implementation-plan.md` (42)에 재는 방법과 표). 전체 지도 wasm은 235 MB(옛 메모의 512~531 MB는 맞지 않음)이고, 가장 큰 덩어리는 역 내부 메시 배열 688 MB(짓는 데 67~99초)입니다. 역을 가까이 갈 때 역별로 짓는 일이 남았습니다(지시서 초안: 대합실별 2단계 생성, `PEEK`/`SHOW`와 `stationNow` 유지). 간판 46만 개는 코어 배열을 읽는 뷰(`render/signs.ts` `SignView`, `{ ...s }`로 복사되지 않으니 `own(s)`를 씁니다), 점포 영업시간은 표본별 공유 객체(`sim/hours.ts`, 읽기 전용), 한강 거리장은 텍스처와 같은 바이트를 씁니다(2026-12-11). 코어 부팅(전체 지도 wasm 약 4.4초)은 거리 소품 배치(거리 650·잡동사니 560·횡단보도 마감 750 ms, 네이티브 측정)가 대부분이고 줄이지 못했습니다
+- 지도 전체를 한 메시로 만들지 않습니다. 한 덩어리 메시나 InstancedMesh는 컬링되지 않아 어디서든 매 프레임·매 그림자 패스에 통째로 그려집니다. 정적인 것은 `render/lean.ts`의 `splitByCell`·`splitSegmentsByCell`(512 m 구역)로 자르고 `dropAfterUpload`로 업로드 뒤 사본을 놓습니다(전선·출입구·신호등 기둥에 적용). 구역을 192 m로 잘게 하면 그리기 호출이 늘어 손해였습니다. 인스턴스는 `instancedByCell`(한강 교각·버드나무, 가로등 빛 웅덩이)로 나눕니다. 가까이에서만 보이는 것(밤 가로등 빛기둥)은 격자에서 카메라 근처 것만 골라 작은 InstancedMesh에 다시 채웁니다(`props.ts` `updateLampCones`). 아직 통째인 것: 횡단보도·점자블록 인스턴스(합쳐 2만 6천 삼각형이라 그대로 둠), 지면 평면
 - 랜드마크 모델은 1.5 km 안에서 받고 2.6 km 밖에서 내려놓습니다(`render/landmarks.ts` `LOAD`·`DROP`, 받은 모델은 `main.ts` `lms.onModel`이 조명 네 조합으로 미리 컴파일). 디버그: `__kta.landmarks()`. 새 랜드마크도 이 길로 넣습니다
 - 지하 깊은 곳(지하이고 카메라가 -5 m 아래)에서는 시야 끝이 320 m이고 해 그림자를 다시 그리지 않습니다(`main.ts` `DEEP_FAR`). 320 m보다 긴 지하 공간(환승 통로 355 m 등)을 만들면 이 값을 늘립니다. 터널 안(열차·선로 걷기)에서는 하늘 돔을 꺼서 시야 끝 너머가 어둡게 보입니다
 - 재질의 `onBeforeCompile` 같은 클로저를 만드는 긴 빌드 함수는 끝에서 큰 색인·목록을 비웁니다(클로저가 함수의 변수를 전부 붙듭니다. 출입구 도로 색인 29 MB가 이렇게 남아 있었습니다)
@@ -138,6 +138,15 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 안내방송은 2026-12-10부터 한국어·일본어를 MeloTTS(MIT) 내장 음성, 중국어를 Kokoro-82M v1.1-zh(Apache-2.0)가 대본을 직접 읽습니다(`tools/voice/announce_direct.py`, 설정 `announce_voices.json`의 `direct`, 검수 기록 `announce_report_direct.tsv`). 영어만 Chatterbox 그대로입니다(`announce_gen.py`). '모든 언어에서 영어 억양' 보고의 원인은 네 언어 목소리가 모두 영어권 Supertonic 기본 음성에서 나온 것으로 봤습니다(추정). 이 컨테이너에서는 소리를 들어 볼 수 없어 음성 인식 점수·언어 판별 확률·길이로만 검수했으니, 어색한 역명은 사용자가 알려 주면 `--only id --takes 6`으로 다시 만듭니다. 조각 주소에는 내용 해시(`index.json`의 `v`)가 붙어 다시 만든 소리가 옛 캐시에 가리지 않습니다. 생성 환경(MeloTTS·sherpa-onnx)과 모델은 커밋하지 않습니다(`$KTA_TTS_MODELS`). 실제 방송 음악·실제 사람 목소리는 쓰지 않습니다
 - 대사 음성(`audio/voice` 103개)도 같은 원인(Chatterbox가 Supertonic 음성을 흉내)으로 영어 억양이 의심됩니다. 측정만 했고 다시 만들지 않았습니다
 - 상가 점원은 말풍선뿐이고 음성이 없습니다
+
+### 입체교차·차선·철도·길가 (2026-12-11 병합, 코어 `roadlevel.rs`·`lanes.rs`·`railway.rs`·`roadside.rs`, `web/src/render/overpass.ts`·`lanemarks.ts`·`railway.ts`·`roadside.ts`)
+- 땅을 떠나는 길(고가·램프·지하차도)은 코어가 부팅 때 높이 단면을 풀고, 상판·교각·깎기 구간·터널을 그립니다. 차와 걷는 사람이 램프를 타고 오르내립니다(`World::on_level`, `vehicle_deck`). 전체 지도에 올린 길 1,004개, 내린 길 1,622개이고, 엇갈림 1,249곳 가운데 110곳은 머리 위 여유가 모자랍니다
+- 차선은 코어의 차선 계획 하나에서 나오고 교통과 노면 표시가 같이 씁니다(확인 도구 `examples/lanes_svg.rs`). 노면 표시 데칼은 플레이어 주변 2×2 구역에만 그립니다
+- 지상·고가 철도(자갈 바닥·침목·레일·전주·전차선·고가 슬래브·건널목·펜스)가 생겼습니다(`examples/railcheck.rs`). 지상 열차는 없고, 차단기는 올린 채이며 경보등은 깜박이지 않습니다
+- 도시고속도로·자동차전용도로와 램프에는 보도·행인이 없고 방호벽(가드레일·콘크리트·방음벽)이 섭니다. 판정은 OSM 태그와 거리 규칙이고, 사람이 사진으로 한 곳씩 확인한 것은 아닙니다
+- 타일을 다시 받거나 다른 가지의 타일이 들어오면 순서대로 `kta-datatool --patch-roads web/public/data/tiles seoul <OSM 조각 폴더>`(조각은 커밋 금지), `--patch-roadclear`를 다시 돌립니다. 부팅 단계 1의 부분별 시간은 `examples/levelcheck.rs`(`PROPS=1`)로 봅니다
+- 남은 것: 램프를 차로 오르는 장면은 화면으로 보지 못했습니다(코어 시험만). 회전교차로의 원형 섬, 선로 바닥에 걸친 건물 59동, 상판을 뚫는 나무, 건널목 자갈 높이 차 0.27 m. 상판 높이 6.5 m/층·경사 6 %·교각 간격 30 m 등은 실측이 아닌 추정입니다
+- 이 기계는 에이전트 여럿이 돌면 부하가 높아 `steptime` 편차가 300 ms를 넘습니다. 부팅 시간 비교는 옛 바이너리와 번갈아 여러 번 잽니다
 
 ### 운전·길 (2026-12-09 반영분의 나머지, `crates/kta-core/src/setback.rs`, `examples/lanecheck.rs`)
 - 평범한 주행 중 충돌 오판정을 고쳤습니다(2026-12-10, `crates/kta-core/src/roadclear.rs`, `props.rs`, `web/src/play/play.ts`의 충돌 부분, `play/crashlog.ts`). 차도에 걸친 건물 윤곽은 `kta-datatool --patch-roadclear web/public/data/tiles seoul`이 잘라 냅니다(멱등. 건물 윤곽을 다시 받거나 병합으로 다른 가지의 타일이 들어오면 다시 돌립니다). 얕게 스치면 '스침'(소리만), 충돌 이벤트는 0.6초에 한 번입니다. 실제 GPU에서 또 오판정이 나면 주소에 `?crashlog`를 붙여 왼쪽 위에 뜨는 줄(무엇에·몇 km/h·좌표)을 받습니다
