@@ -102,6 +102,13 @@ export function look(b: Bld): Look {
   } else if ((z === 3 || k === 6) && fH > 24) {
     floorH = f(3.6 + f(0.6 * kH1(mul(s, 2.9))));
   }
+  // apartment blocks: 2.8 m storeys, bays by era (kta_core::complex; the shader's fEra)
+  const era = Math.floor((s % 256) / 64);
+  if (k === 5) {
+    floorH = 2.8;
+    const r = kH1(mul(s, 2.1));
+    colW = era === 0 ? f(3.3 + f(0.5 * r)) : era === 1 ? f(2.9 + f(0.5 * r)) : era === 2 ? f(2.6 + f(0.4 * r)) : 3.0;
+  }
   if (row?.bay) colW = deq(row.bay, 10, 25.5);
   if (row?.storey) floorH = deq(row.storey, 20, 12.75);
   const brick = fen !== 3 && (mat === 1 || mat === 2);
@@ -130,8 +137,8 @@ export function look(b: Bld): Look {
     winH = 0.44 + kH1(mul(s, 5.9)) * 0.1;
   }
   if (k === 5) {
-    winW = 0.86;
-    winH = 0.56;
+    winW = era === 0 ? 0.8 : era === 1 ? 0.88 : era === 2 ? 0.94 : 0.62;
+    winH = era === 0 ? 0.52 : era === 1 ? 0.58 : era === 2 ? 0.66 : 0.46;
   } else if (k === 7) {
     winW = 0.34;
     winH = 0.3;
@@ -178,6 +185,8 @@ export interface Wall {
   nz: number;
   len: number;
   shop: boolean;
+  /** An apartment block's gable end (no windows: kta_core::complex::gable_walls). */
+  gable: boolean;
 }
 export function walls(b: Bld): Wall[] {
   const out: Wall[] = [];
@@ -189,7 +198,7 @@ export function walls(b: Bld): Wall[] {
     const len = Math.hypot(dx, dz);
     if (len < 1e-3) continue;
     // u as the mesh stores it: whole centimetres
-    out.push({ i, ax, az, bx, bz, u0: Math.round(u * 100) / 100, u1: Math.round((u + len) * 100) / 100, nx: dz / len, nz: -dx / len, len, shop: b.shop[i] === 1 });
+    out.push({ i, ax, az, bx, bz, u0: Math.round(u * 100) / 100, u1: Math.round((u + len) * 100) / 100, nx: dz / len, nz: -dx / len, len, shop: b.shop[i] === 1, gable: b.shop[i] === 2 });
     u += len;
   }
   return out;
@@ -380,6 +389,12 @@ export class FacadeKit {
     this.entries.clear();
     this.dirty = true;
   }
+  /** Read every building from the core again (the apartment complexes changed their seeds). */
+  reload() {
+    this.cells.clear();
+    this.grid.clear();
+    this.replan();
+  }
   /** Bring everything near (x, z) in at once (start, teleport). */
   flush(x: number, z: number) {
     this.update(x, z, 1, 1e9);
@@ -520,6 +535,8 @@ export class FacadeKit {
     if (!lk.curtain && !lk.unsure) {
       for (const w of W) {
         if (!open(w, (w.u0 + w.u1) / 2) && !open(w, w.u0 + 0.5) && !open(w, w.u1 - 0.5)) continue;
+        // apartment gable ends are blank; the corridor face of a corridor block is an open gallery
+        if (w.gable || (b.kind === 5 && Math.floor((s % 256) / 64) === 3 && w.nz < -0.3)) continue;
         const yaw = yawOf(w);
         const ww = lk.winW * lk.colW;
         for (const k of bays(w, lk.winW * 0.5)) {
@@ -537,7 +554,7 @@ export class FacadeKit {
             }
             continue;
           }
-          for (let j = Math.max(1, lk.podStoreys); j <= jTop; j++) {
+          for (let j = b.kind === 5 ? 0 : Math.max(1, lk.podStoreys); j <= jTop; j++) {
             if (covered.has(`${w.i}:${k}:${j}`)) continue;
             const y = (j + 0.3) * lk.floorH, wh = lk.winH * lk.floorH;
             put(p, T.FRAME, x, y, z, yaw, 0, 0, ww, wh, 0, surround | (sill === 3 ? 4 : 8), fTint, fTint, fTint, 0);

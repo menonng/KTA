@@ -244,6 +244,13 @@ export class Glass {
     this.shops = list.filter((s) => SECURE_CATS.test(s.cat));
   }
 
+  /** Read the buildings from the core again (the apartment complexes changed their seeds). */
+  reloadFacades() {
+    this.cells.clear();
+    this.cellOrder.length = 0;
+    this.wallsOf.clear();
+  }
+
 
   // ------------------------------------------------------------------ façade panes
   private loadCell(cx: number, cz: number): Bld[] {
@@ -320,10 +327,13 @@ export class Glass {
     const u = w.u0 + (w.u1 - w.u0) * t, v = y;
     if (v > fH - 0.05 || v < 0.05) return null;
     const shop = w.shop;
+    // apartment blocks (world.ts fAptGab, aptCorr): blank gable ends, open corridors, flats on
+    // the ground floor
+    if (k === 5 && (w.gable || (Math.floor((s % 256) / 64) === 3 && w.nz < -0.3))) return null;
     const podAuto = (z === 3 || k === 6 || fen >= 2) && (fH > 20 || fen === 3) && k !== 5 && z < 5.5;
     const podK = row ? row.podium : podAuto ? (kH1(mul(s, 35.9)) < 0.3 ? 3 : 1) : 0;
     const podH = podK > 0 ? floorH * L.podStoreys : 0;
-    const fBase = Math.max(floorH, podH);
+    const fBase = k === 5 ? 0 : Math.max(floorH, podH);
     const lobby = !shop && v < podH;
     let kind: GK, u0: number, u1: number, v0: number, v1: number, cu: number, cv: number, branch: string;
     if ((v < floorH && shop) || lobby) {

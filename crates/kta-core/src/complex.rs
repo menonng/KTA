@@ -1878,6 +1878,8 @@ pub fn layout(m: &MapData, ix: &Index, c: &Complex) -> Layout {
     for (k, &p) in trees.iter().enumerate() {
         let (sp, sc) = tree_pick(c.era, rng(5000 + k as u32));
         put(&mut items, item::TREE, p[0], p[1], (rng(7000 + k as u32) & 0xffff) as f32 / 65535.0 * 6.283, sp, sc, 0.0, 0.0);
+        // the trunk is solid, as the street trees' (props.rs)
+        solid.push((box_quad(p, 0.0, 0.15 * sc, 0.15 * sc), 3.0));
     }
 
     // Bin stores by the blocks where the complex has none mapped.

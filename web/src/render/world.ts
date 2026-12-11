@@ -372,6 +372,15 @@ if (fZone > 6.5) { floorH = 4.0; colW = 2.8 + kH1(fSeed * 2.1) * 1.4; }
 else if (fZone > 5.5) { floorH = 3.6; colW = 3.0 + kH1(fSeed * 2.1) * 0.5; }
 // Office towers: 3.6-4.2 m storeys.
 else if ((fZone > 2.5 && fZone < 3.5 || fKind == 6.0) && fH > 24.0) floorH = 3.6 + 0.6 * kH1(fSeed * 2.9);
+// Apartment blocks (kta_core::complex): 2.8 m storeys whatever the district; the era rides in the
+// top two bits of the seed's low byte (0 1970s-80s slab, 1 1990s-2000s, 2 2010s tower, 3 corridor
+// access), the same for every block of a complex. Bit 3 of the kind marks a gable end (fAptGab).
+float fEra = floor(mod(fSeed, 256.0) / 64.0);
+float fAptGab = fKind == 5.0 ? fShopE : 0.0;
+if (fKind == 5.0) {
+  floorH = 2.8;
+  colW = fEra < 0.5 ? 3.3 + 0.5 * kH1(fSeed * 2.1) : fEra < 1.5 ? 2.9 + 0.5 * kH1(fSeed * 2.1) : fEra < 2.5 ? 2.6 + 0.4 * kH1(fSeed * 2.1) : 3.0;
+}
 if (fP2.r > 0.0) colW = fP2.r * 25.5;
 if (fP2.g > 0.0) floorH = fP2.g * 12.75;
 vec2 gp = vec2(fU / colW, fV / floorH);
@@ -447,6 +456,9 @@ if (fRoof > 0.5) {
     else if (fZone > 1.5) cls = fH > 20.0 ? (rs < 0.55 ? 6.0 : rs < 0.75 ? 1.0 : rs < 0.9 ? 0.0 : 2.0) : (rs < 0.34 ? 0.0 : rs < 0.7 ? 1.0 : rs < 0.84 ? 2.0 : rs < 0.93 ? 5.0 : 4.0);
     else if (fZone > 0.5) cls = rs < 0.42 ? 0.0 : rs < 0.72 ? 1.0 : rs < 0.83 ? 2.0 : rs < 0.9 ? 3.0 : rs < 0.95 ? 4.0 : 5.0;
     else cls = rs < 0.52 ? 0.0 : rs < 0.76 ? 1.0 : rs < 0.85 ? 2.0 : rs < 0.93 ? 3.0 : rs < 0.97 ? 4.0 : 5.0;
+    // Apartment roofs: the green coat on most old slabs, grey and off-white on the newer blocks,
+    // grey slab on the towers.
+    if (fKind == 5.0) cls = fEra < 0.5 || fEra > 2.5 ? (rs < 0.6 ? 0.0 : rs < 0.88 ? 1.0 : 2.0) : fEra < 1.5 ? (rs < 0.38 ? 0.0 : rs < 0.78 ? 1.0 : 2.0) : (rs < 0.45 ? 1.0 : rs < 0.75 ? 2.0 : 6.0);
     vec3 coat = cls < 0.5 ? mix(vec3(0.05, 0.27, 0.1), vec3(0.1, 0.34, 0.16), rs2)
               : cls < 1.5 ? mix(vec3(0.3, 0.3, 0.29), vec3(0.43, 0.42, 0.39), rs2)
               : cls < 2.5 ? mix(vec3(0.62, 0.62, 0.58), vec3(0.72, 0.7, 0.64), rs2)
@@ -572,13 +584,47 @@ if (fRoof > 0.5) {
   // Campus paint is a cool white or grey, not the warm render of the housing alleys.
   if (fZone > 6.5 && layer == 2.0) wcol = mix(wcol, vec3(dot(wcol, vec3(0.3, 0.59, 0.11))) * 1.1, 0.8);
   if (fKind == 5.0) {
-    // Apartment block paintwork: pale body, a colour band on the top floors and down one end
-    // of each face, the way the repaint schemes of the complexes are laid out.
-    float ar = kH1(fSeed * 23.1);
-    vec3 body = ar < 0.4 ? vec3(0.8, 0.78, 0.72) : ar < 0.7 ? vec3(0.74, 0.75, 0.76) : vec3(0.82, 0.76, 0.66);
-    vec3 acc = ar < 0.25 ? vec3(0.42, 0.33, 0.26) : ar < 0.5 ? vec3(0.3, 0.38, 0.46) : ar < 0.75 ? vec3(0.36, 0.42, 0.34) : vec3(0.55, 0.36, 0.28);
-    float band = max(step(fH - 5.6, fV), kPulse(fU, 0.3, 1.5, fwidth(fU)));
+    // Apartment block paintwork by era (the survey's street photographs, docs (46)): the paint
+    // draw (low six bits of the seed) is the complex's, so all its blocks match.
+    // 1970s-80s slabs: cream, beige or pale yellow with a brown, green or rust band along the top
+    //   floors and a strip down each end, weathered.
+    // 1990s-2000s: white or pale grey, a coloured band on the top floors and a tall graphic
+    //   (stripes) up the gable ends.
+    // 2010s towers: white over a two-storey stone base, a charcoal or bronze crown on the top
+    //   storeys and slim charcoal strips up the corners.
+    // Corridor access: grey painted concrete, a darker band at the top.
+    float ar = kH1(floor(mod(fSeed, 64.0)) * 23.1 + fEra * 5.0);
+    vec3 body, acc;
+    float band;
+    if (fEra < 0.5) {
+      body = ar < 0.4 ? vec3(0.8, 0.75, 0.62) : ar < 0.7 ? vec3(0.78, 0.72, 0.6) : vec3(0.84, 0.8, 0.6);
+      acc = ar < 0.3 ? vec3(0.42, 0.3, 0.22) : ar < 0.55 ? vec3(0.33, 0.42, 0.33) : ar < 0.8 ? vec3(0.55, 0.32, 0.24) : vec3(0.3, 0.38, 0.48);
+      band = max(step(fH - 3.0, fV), 0.55 * fAptGab);
+    } else if (fEra < 1.5) {
+      body = ar < 0.5 ? vec3(0.86, 0.86, 0.84) : ar < 0.8 ? vec3(0.78, 0.79, 0.8) : vec3(0.86, 0.83, 0.76);
+      acc = ar < 0.25 ? vec3(0.24, 0.38, 0.58) : ar < 0.45 ? vec3(0.3, 0.5, 0.42) : ar < 0.65 ? vec3(0.6, 0.38, 0.3) : ar < 0.85 ? vec3(0.44, 0.44, 0.5) : vec3(0.62, 0.52, 0.34);
+      band = step(fH - 5.6, fV);
+      // the gable graphic: tall stripes of stepped heights across the end wall
+      float gx = fU / 1.4;
+      float stripe = kPulse(gx, 0.15, 0.75, fwidth(gx)) * step(fV, fH * (0.45 + 0.5 * kH1(floor(gx) * 1.3 + fSeed)));
+      band = max(band, stripe * fAptGab);
+    } else if (fEra < 2.5) {
+      body = ar < 0.6 ? vec3(0.88, 0.88, 0.87) : vec3(0.84, 0.82, 0.78);
+      acc = ar < 0.5 ? vec3(0.16, 0.17, 0.18) : ar < 0.8 ? vec3(0.32, 0.27, 0.22) : vec3(0.4, 0.42, 0.44);
+      band = max(step(fH - 2.0 * floorH, fV), 0.7 * fAptGab);
+    } else {
+      body = ar < 0.5 ? vec3(0.62, 0.62, 0.6) : vec3(0.7, 0.68, 0.64);
+      acc = vec3(0.4, 0.4, 0.4);
+      band = step(fH - 1.4, fV);
+    }
     wcol = wcol / max(tint, vec3(0.01)) * mix(body, acc, band * 0.85);
+    if (fEra > 1.5 && fEra < 2.5 && fV < 2.0 * floorH) {
+      // the stone base: granite slabs in courses
+      vec2 sq = vec2(fU / 1.2, fV / 0.6);
+      float sj = max(kPulse(sq.x, 0.0, 0.02, fwidth(sq.x)), kPulse(sq.y, 0.0, 0.03, fwidth(sq.y)));
+      wcol = textureGrad(tWallA, vec3(wuv, 5.0), dwx, dwy).rgb * vec3(0.95, 0.9, 0.84) * (1.0 - 0.4 * sj) * (0.92 + 0.16 * kH2(floor(sq) + fSeed));
+    }
+    if (fEra < 0.5 || fEra > 2.5) wcol *= 0.9 + 0.1 * kN(vec2(fU * 0.3, fV * 0.8) + fSeed);
   }
   fNt = textureGrad(tWallN, vec3(wuv, layer), dwx, dwy).xyz * 2.0 - 1.0;
   fNt.xy += unitTilt;
@@ -665,14 +711,15 @@ if (fRoof > 0.5) {
     fCol = mix(fCol, texture(tWallA, vec3(wuv * 0.7, 6.0)).rgb * 0.95, slab * 0.9);
   }
   fNt = normalize(mix(fNt, vec3(0.0, 0.85, 0.53), band * (1.0 - farF) * step(1.0, gp.y)));
-  bool shop = fShopE > 0.5;
+  bool shop = fShopE > 0.5 && fKind != 5.0;
   // Podium of the office towers and the big blocks (where the wall has no shop front): a lobby
   // storey, two on the tallest, faced in dark or light granite round tall glazing (1), or all
   // glass between slim stone piers (3). Surveyed buildings say which, and how many storeys.
   float podK = fTab > 0.5 ? floor(fP0.g * 255.0 + 0.5)
              : ((fZone > 2.5 && fZone < 3.5) || fKind == 6.0 || fFen > 1.5) && (fH > 20.0 || fFen > 2.5) && fKind != 5.0 && fZone < 5.5 ? (kH1(fSeed * 35.9) < 0.3 ? 3.0 : 1.0) : 0.0;
   float podH = podK > 0.5 ? floorH * (fP3.a > 0.0 ? floor(fP3.a * 255.0 + 0.5) : fH > 60.0 && kH1(fSeed * 35.3) < 0.5 ? 2.0 : 1.0) : 0.0;
-  float fBase = max(floorH, podH);
+  // (apartment blocks have flats on the ground floor too)
+  float fBase = fKind == 5.0 ? 0.0 : max(floorH, podH);
   bool lobby = !shop && fV < podH;
   float frR = kH1(fSeed * 47.1);
   vec3 frameC = (fZone > 2.5 && fZone < 3.5) || fMat > 5.5 || fFen > 0.5 ? (frR < 0.6 ? vec3(0.05, 0.055, 0.06) : vec3(0.42, 0.44, 0.46))
@@ -830,7 +877,16 @@ if (fRoof > 0.5) {
     // keep punched openings.
     else if (fZone > 6.5) { winW = fBrick > 0.5 ? 0.6 + kH1(fSeed * 4.3) * 0.2 : 0.97; winH = 0.44 + kH1(fSeed * 5.9) * 0.1; }
     // Apartments: the glazed balcony runs nearly the width of every bay. Factories: few, small.
-    if (fKind == 5.0) { winW = 0.86; winH = 0.56; }
+    // By era: the 1970s-80s balconies glazed later in narrower frames, the 2000s full bays, the
+    // 2010s floor-to-ceiling glass behind glass balustrades; the corridor face of a corridor block
+    // is one open gallery a storey (aptCorr), the gable ends blank.
+    float aptCorr = 0.0;
+    if (fKind == 5.0) {
+      winW = fEra < 0.5 ? 0.8 : fEra < 1.5 ? 0.88 : fEra < 2.5 ? 0.94 : 0.62;
+      winH = fEra < 0.5 ? 0.52 : fEra < 1.5 ? 0.58 : fEra < 2.5 ? 0.66 : 0.46;
+      if (fEra > 2.5 && nW0.z < -0.3) { aptCorr = 1.0; winW = 1.0; winH = 0.6; }
+      if (fAptGab > 0.5) winW = 0.0;
+    }
     else if (fKind == 7.0) { winW = 0.34; winH = 0.3; }
     // Ribbon windows: the bays meet at a thin mullion, a band of glass along every storey over a
     // solid spandrel band. Fins: tall glazing strips deep between vertical piers, a dark
@@ -883,7 +939,7 @@ if (fRoof > 0.5) {
       float stone = sxw * (kPulse(fy, 0.3 + winH, 0.3 + winH + 0.055, gw.y) + kPulse(fy, 0.245, 0.3, gw.y)) * fBrick * (1.0 - farF) * (1.0 - kitK);
       fCol = mix(fCol, vec3(0.4, 0.39, 0.37) * (0.85 + 0.2 * kN(vec2(fU * 3.0, fV * 3.0))), stone * (1.0 - cov));
       float acS = kH2(floor(gp) + fSeed * 0.71);
-      if (fZone < 1.5 && acS < 0.14 && stairB < 0.5 && kitK < 0.999) {
+      if (fZone < 1.5 && acS < 0.14 && stairB < 0.5 && kitK < 0.999 && fAptGab < 0.5 && aptCorr < 0.5) {
         vec2 ap = vec2((fract(gp.x) - 0.5) * colW + (acS - 0.1) * 3.0, fy * floorH - 0.28);
         float box = kPulse(ap.x, -0.4, 0.4, 0.01) * kPulse(ap.y, 0.0, 0.56, 0.01) * (1.0 - farF) * step(0.9, fH - fV) * (1.0 - kitK);
         if (box > 0.001) {
@@ -962,6 +1018,16 @@ if (fRoof > 0.5) {
       fEmis *= 1.0 - mm;
     }
     fCol = mix(fCol, frameC, frameW);
+    if (aptCorr > 0.5) {
+      // The open corridor of a corridor-access block: a dark gallery over the solid parapet,
+      // the flats' steel doors in a row along its back wall, a lamp over each by night.
+      float dx = fU / colW;
+      float door = kPulse(dx, 0.32, 0.6, fwidth(dx));
+      vec3 gal = mix(vec3(0.06, 0.06, 0.065), vec3(0.3, 0.29, 0.27), door * 0.7);
+      fCol = mix(fCol, gal, cov);
+      fEmis = mix(fEmis, vec3(1.0, 0.86, 0.6) * uNight * 0.3 * door, cov);
+      fRough = mix(fRough, 0.9, cov);
+    }
     if (fFen > 1.5) {
       // Between the storeys of each glazing strip: a dark spandrel panel set back with the glass,
       // so a strip reads as one tall slot between two fins.
@@ -1711,10 +1777,11 @@ export class ChunkStream {
       let want = d < this.near ? 2 : d < this.far ? 1 : 0;
       if (cur === 2 && want === 1 && d < this.near * 1.2) want = 2;
       if (cur !== 0 && want === 0 && d < this.far * 1.12) want = cur === 2 ? 1 : cur;
-      if (want === cur) continue;
+      if (want === cur && !(cur !== 0 && this.dirty.has(i))) continue;
       if (want === 0) {
         this.drop(i);
         this.state[i] = 0;
+        this.dirty.delete(i);
       } else todo.push([d, i, want]);
     }
     if (!todo.length) return 0;
@@ -1723,8 +1790,15 @@ export class ChunkStream {
     for (let j = 0; j < k; j++) {
       this.build(todo[j][1], todo[j][2] === 1);
       this.state[todo[j][1]] = todo[j][2];
+      this.dirty.delete(todo[j][1]);
     }
     return todo.length - k;
+  }
+  private readonly dirty = new Set<number>();
+  /** The core changed these chunks' buildings (apartment complexes, render/complexes.ts): mesh
+   *  those built again, in place, nearest first, within the usual budget. */
+  refresh(ids: ArrayLike<number>) {
+    for (let j = 0; j < ids.length; j++) if (this.state[ids[j]] !== 0) this.dirty.add(ids[j]);
   }
 }
 
