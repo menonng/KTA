@@ -1904,6 +1904,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** Landmarks whose model is in the scene now (fetched within 1.5 km). */
     landmarks: () => lms.loaded(),
     landmarkStats: () => lms.procStats(),
+    /** A fixed sky: cover of [cumulus, sheet, cirrus, horizon towers] and [thickness, base darkness, sheet kind]; no argument gives the weather's back. */
+    clouds: (cover?: [number, number, number, number], k: [number, number, number] = [1, 0.6, 0.5]) => {
+      env.cloudOverride = cover ? { cover, k } : null;
+    },
     programs: () => (renderer.info.programs ?? []).map((p) => `${p.name}|${p.cacheKey}`),
     nearestPeds: (n = 5) => {
       const out: { x: number; z: number; yaw: number; d: number }[] = [];
