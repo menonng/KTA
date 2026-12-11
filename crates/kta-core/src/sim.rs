@@ -161,6 +161,29 @@ impl SegGrid {
         g
     }
 
+    /// More obstacle quads after the ones the grid has: the same grid as `with_obstacles` over
+    /// the longer list, without going over every wall of the map again.
+    pub fn append_obstacles(&mut self, obstacles: &[([P2; 4], f32)]) {
+        let first = self.segs.len();
+        for (q, hgt) in obstacles {
+            for i in 0..4 {
+                self.segs.push([q[i], q[(i + 1) % 4]]);
+                self.heights.push(*hgt);
+            }
+        }
+        let (mn, cell) = (self.min, self.cell);
+        let segs = &self.segs[first..];
+        self.cells.append(&|f| {
+            for (i, s) in segs.iter().enumerate() {
+                let x0 = ((s[0][0].min(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
+                let x1 = ((s[0][0].max(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
+                let z0 = ((s[0][1].min(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
+                let z1 = ((s[0][1].max(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
+                f([x0, x1, z0, z1], (first + i) as u32);
+            }
+        });
+    }
+
     /// First wall hit along the 3D segment a -> b (x, y, z), as a fraction of
     /// its length in [0, 1] (1 = clear). Used to keep the camera out of walls.
     pub fn raycast(&self, a: [f32; 3], b: [f32; 3]) -> f32 {

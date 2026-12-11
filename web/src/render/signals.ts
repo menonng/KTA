@@ -21,6 +21,7 @@ import { ST, styleAt } from './streetstyle';
 import { isDowntown } from './world';
 import { weather } from './weathering';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { dropAfterUpload, splitByCell } from './lean';
 
 export const GREEN = 0;
 export const YELLOW = 1;
@@ -275,12 +276,17 @@ export class Signals {
     }
     if (kit.parts.length) {
       const g = mergeGeometries(kit.parts)!;
-      g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, objTex(detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), 0.8, 'signal'))));
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
-      this.group.add(mesh);
+      const mat = objTex(detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), 0.8, 'signal')));
+      // In pieces by map cell (render/lean.ts): every pole on the map as one mesh was drawn whole
+      // in every frame and shadow pass.
+      for (const piece of splitByCell(g)) {
+        dropAfterUpload(piece);
+        const mesh = new THREE.Mesh(piece, mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.matrixAutoUpdate = false;
+        this.group.add(mesh);
+      }
     }
 
     // Lamp faces: instanced quads sampling the glyph atlas, unlit, HDR colour.

@@ -1205,10 +1205,20 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
   // ---------------------------------------------------------------- features
   const signs: THREE.Mesh[] = [];
   // Signs: one front-facing plane, or two back to back (hanging boards read the same from both sides).
+  // One material per board texture and one plane per board size, shared by every sign that uses
+  // them: a material of its own for each of the map's thousands of signs was a set of uniforms
+  // each (tens of MB on the full map), and a plane each as many GPU buffers.
+  const signMats = new Map<THREE.Texture, THREE.MeshStandardMaterial>();
+  const signPlanes = new Map<string, THREE.PlaneGeometry>();
+  const signBacks = new Map<string, THREE.BoxGeometry>();
   const signMesh = (t: THREE.Texture, w: number, h: number, x: number, y: number, z: number, yaw: number, twoSided = true) => {
-    const mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.55, 0.55, 0.55), roughness: 0.5 });
+    let mat = signMats.get(t);
+    if (!mat) signMats.set(t, (mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.55, 0.55, 0.55), roughness: 0.5 })));
+    const key = `${w}x${h}`;
+    let plane = signPlanes.get(key);
+    if (!plane) signPlanes.set(key, (plane = new THREE.PlaneGeometry(w, h)));
     for (const flip of twoSided ? [0, Math.PI] : [0]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      const m = new THREE.Mesh(plane, mat);
       const off = twoSided ? 0.02 : 0;
       m.position.set(x + Math.sin(yaw + flip) * off, y, z + Math.cos(yaw + flip) * off);
       m.rotation.y = yaw + flip;
@@ -1217,7 +1227,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
       signs.push(m);
     }
     if (twoSided) {
-      const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.03), M.dark);
+      let box = signBacks.get(key);
+      if (!box) signBacks.set(key, (box = new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.03)));
+      const back = new THREE.Mesh(box, M.dark);
       back.position.set(x, y, z);
       back.rotation.y = yaw;
       back.scale.z = 0.9;

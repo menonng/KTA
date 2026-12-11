@@ -471,6 +471,10 @@ export class Facilities {
       this.list.push({ k: p.k, name, x: p.x, z: p.z, door, bay });
     }
     if (this.obstacles.length) this.game.add_obstacles(new Float32Array(this.obstacles));
+    // The footprint index served the placing above (about 17 MB of objects on the full map); a
+    // later question builds it again.
+    this.foot = null;
+    this.footCells.clear();
     return this.list;
   }
 

@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { Builder, canvasTex, rng } from './station';
 import { glass as glazing } from './weathering';
+import { dropAfterUpload, splitByCell } from './lean';
 import type { Game } from '../wasm/kta_wasm.js';
 
 /** Must match crates/kta-core/src/subway.rs (ENT_*). */
@@ -220,6 +221,19 @@ function ledTex(emissive: boolean) {
     g.fillStyle = grd;
     g.fillRect(0, 2, 64, 12);
   });
+}
+
+/**
+ * The small parts of an entrance (cappings, rails, paving blocks, the inner cladding down the
+ * stair): a few pixels at most from SMALL_FAR metres, and each kind is a draw call per map cell.
+ */
+const SMALL = new Set(['cladIn', 'coping', 'plinth', 'stainless', 'tactile', 'tline']);
+const SMALL_FAR = 320;
+const small: { mesh: THREE.Mesh; x: number; z: number; r: number }[] = [];
+
+/** Every frame: the entrances' small parts are drawn only near the camera. */
+export function updateEntrances(cx: number, cz: number) {
+  for (const s of small) s.mesh.visible = Math.hypot(s.x - cx, s.z - cz) < SMALL_FAR + s.r;
 }
 
 // ------------------------------------------------------------------ build
@@ -437,14 +451,30 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
   group.name = 'entrances';
   for (const k of Object.keys(M) as (keyof typeof M)[]) {
     const g = B[k].geometry();
+    // (the builder's number lists are several times the size of the mesh made from them)
+    B[k].free();
     if (!g) continue;
-    const mesh = new THREE.Mesh(g, M[k]);
     const see = k === 'glass' || k === 'roof' || k === 'tactile' || k === 'tline' || k === 'led';
-    mesh.castShadow = !see;
-    mesh.receiveShadow = k !== 'glass' && k !== 'roof';
-    if (k === 'glass' || k === 'roof') mesh.renderOrder = 2;
-    group.add(mesh);
+    // In pieces by map cell: one mesh for every entrance on the map was drawn whole in every
+    // frame and shadow pass (570,000 triangles on the full map) and all of it sat on the GPU.
+    for (const piece of splitByCell(g)) {
+      dropAfterUpload(piece);
+      const mesh = new THREE.Mesh(piece, M[k]);
+      mesh.castShadow = !see;
+      mesh.receiveShadow = k !== 'glass' && k !== 'roof';
+      if (k === 'glass' || k === 'roof') mesh.renderOrder = 2;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+      if (SMALL.has(k)) {
+        const b = piece.boundingSphere!;
+        small.push({ mesh, x: b.center.x, z: b.center.z, r: b.radius });
+      }
+    }
   }
   scene.add(group);
+  // The road index served the heights asked above. Closures made here (material hooks) outlive
+  // this call and hold its variables with them: emptied, not just dropped (29 MB on the full map).
+  seg.clear();
+  roads.length = 0;
   return list;
 }

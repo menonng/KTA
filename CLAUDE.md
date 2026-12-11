@@ -36,7 +36,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 51개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 54개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
@@ -119,7 +119,11 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 종각 남동쪽 빈 땅: OSM에 건물 윤곽이 없음. 실제 상태 확인 필요
 
 ### 지도·성능
-- 새 지도의 메모리 줄이기. 지금 wasm이 512~531 MB로 목표 300 MB를 넘습니다. 방법은 셀 단위 소품 배치, 성긴 경로 격자, 역별 지하, 구별 간판 아틀라스입니다.
+- 새 지도의 메모리 줄이기. 2026-12-11에 다시 쟀습니다(`docs/implementation-plan.md` (42)에 재는 방법과 표). 전체 지도 wasm은 235 MB(옛 메모의 512~531 MB는 맞지 않음)이고, 가장 큰 덩어리는 역 내부 메시 배열 688 MB(짓는 데 67~99초)입니다. 역을 가까이 갈 때 역별로 짓는 일이 남았습니다(지시서 초안: 대합실별 2단계 생성, `PEEK`/`SHOW`와 `stationNow` 유지). 그다음은 간판 46만 개의 JS 객체(약 65 MB), 점포 영업시간 객체(약 35 MB), 한강 거리장 사본(24 MB)입니다
+- 지도 전체를 한 메시로 만들지 않습니다. 한 덩어리 메시나 InstancedMesh는 컬링되지 않아 어디서든 매 프레임·매 그림자 패스에 통째로 그려집니다. 정적인 것은 `render/lean.ts`의 `splitByCell`·`splitSegmentsByCell`(512 m 구역)로 자르고 `dropAfterUpload`로 업로드 뒤 사본을 놓습니다(전선·출입구·신호등 기둥에 적용). 구역을 192 m로 잘게 하면 그리기 호출이 늘어 손해였습니다. 아직 통째인 것: 한강 둔치, 횡단보도·점자블록·가로등 빛 인스턴스
+- 랜드마크 모델은 1.5 km 안에서 받고 2.6 km 밖에서 내려놓습니다(`render/landmarks.ts` `LOAD`·`DROP`, 받은 모델은 `main.ts` `lms.onModel`이 조명 네 조합으로 미리 컴파일). 디버그: `__kta.landmarks()`. 새 랜드마크도 이 길로 넣습니다
+- 지하 깊은 곳(지하이고 카메라가 -5 m 아래)에서는 시야 끝이 320 m이고 해 그림자를 다시 그리지 않습니다(`main.ts` `DEEP_FAR`). 320 m보다 긴 지하 공간(환승 통로 355 m 등)을 만들면 이 값을 늘립니다
+- 재질의 `onBeforeCompile` 같은 클로저를 만드는 긴 빌드 함수는 끝에서 큰 색인·목록을 비웁니다(클로저가 함수의 변수를 전부 붙듭니다. 출입구 도로 색인 29 MB가 이렇게 남아 있었습니다)
 - 옛 지도 로딩이 8초 느려진 문제
 - 새 구역 랜드마크 모델
 

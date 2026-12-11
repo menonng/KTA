@@ -7,7 +7,7 @@ import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.sub
 import { BIT, Input } from './platform/input';
 import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, setGroundHoles, setShopPlans } from './render/world';
-import { buildEntrances } from './render/entrance';
+import { buildEntrances, updateEntrances } from './render/entrance';
 import { startStation } from './render/station';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
@@ -283,6 +283,8 @@ async function boot() {
     return false;
   };
   let underK = 0; // 0 street light .. 1 station light (eased)
+  /** How far the view reaches while deep underground (a platform is 200 m long). */
+  const DEEP_FAR = 320;
   const UNDER_SKY = new THREE.Color(0xf4f7fa), UNDER_GROUND = new THREE.Color(0x8a8c8e);
   // In a subway car with its doors shut: two lines of white tubes over cream panels.
   const CAR_SKY = new THREE.Color(0.97, 0.98, 1.0), CAR_GROUND = new THREE.Color(0.5, 0.5, 0.48);
@@ -936,6 +938,23 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
     restore();
+  };
+
+  // A model that arrives later (a landmark fetched on approach, render/landmarks.ts): its programs
+  // for the same four light combinations, before it is shown.
+  lms.onModel = (m) => {
+    const fillWas = fill.visible, heliWas = play.gear.heli.visible;
+    const jobs: Promise<unknown>[] = [];
+    for (const heli of [true, false]) {
+      play.gear.heli.visible = heli;
+      for (const on of [true, false]) {
+        fill.visible = on;
+        jobs.push(post.compileAsync(m, camera, scene));
+      }
+    }
+    play.gear.heli.visible = heliWas;
+    fill.visible = fillWas;
+    return Promise.all(jobs).catch(() => undefined);
   };
 
   let hours = Number(params.get('time') ?? resume?.hours ?? 18.6);
@@ -1839,6 +1858,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       pose: (i = 0) => (showCars[i] ? jolt.offset(showCars[i]) : null),
     },
     precompile: () => precompile(),
+    /** Landmarks whose model is in the scene now (fetched within 1.5 km). */
+    landmarks: () => lms.loaded(),
     programs: () => (renderer.info.programs ?? []).map((p) => `${p.name}|${p.cacheKey}`),
     nearestPeds: (n = 5) => {
       const out: { x: number; z: number; yaw: number; d: number }[] = [];
@@ -2577,6 +2598,18 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // In a train car: the camera, placed in the car's room, carried to where the car really is.
     ride.viewCamera(camera);
+    // Deep in a station, a tunnel or a cellar nothing of the street shows but a sliver up a stair
+    // well: the view ends at 320 m there, so the city overhead (out to Q.far, 1.6 km on 높음) is
+    // not handed to the renderer, and the sun, dimmed to nothing down there, gets no shadow map
+    // drawn of that city either.
+    updateEntrances(camera.position.x, camera.position.z);
+    const deep = (under || inside) && camera.position.y < -5;
+    const viewFar = deep ? Math.min(Q.far, DEEP_FAR) : Q.far;
+    if (camera.far !== viewFar) {
+      camera.far = viewFar;
+      camera.updateProjectionMatrix();
+      renderer.shadowMap.needsUpdate = true;
+    }
     // 최상 TAA: history carried with the train car, dropped on a cut between kinds of place.
     post.carry = ride.carryMatrix ?? busRide.carryMatrix;
     {
@@ -2605,7 +2638,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mark('camera');
     // Sun shadows: redrawn every Nth frame (every frame on 최상), and at once when the view swings
     // round or the player has moved on, so nothing new comes into view unshadowed.
-    if (Q.shadow > 0) {
+    if (Q.shadow > 0 && !(deep && underK > 0.9)) {
       const swing = Math.abs(Math.atan2(Math.sin(input.yaw - lastShadowYaw), Math.cos(input.yaw - lastShadowYaw)));
       if (++shadowTick >= Q.shadowEvery || swing > 0.5) {
         shadowTick = 0;

@@ -10,6 +10,7 @@ import { weather } from './weathering';
 import { objTex } from './objtex';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ModelLayer } from './models';
+import { splitSegmentsByCell } from './lean';
 
 const CELL = 128;
 
@@ -165,14 +166,9 @@ function wireSegments(spans: Float32Array): Float32Array {
 }
 
 export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { value: number }) {
-  // Overhead wires: one draw call. The core hands the spans over once (it keeps none) and each
+  // Overhead wires: in culled pieces. The core hands the spans over once (it keeps none) and each
   // span becomes its catenary of straight pieces here, outside the WASM memory.
   const w = wireSegments(game.take_wire_spans());
-  const wg = new THREE.BufferGeometry();
-  wg.setAttribute('position', new THREE.BufferAttribute(w, 3));
-  wg.computeBoundingSphere();
-  (wg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
-  (wg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
   // GL lines are one pixel wide at any distance: a 2-3 cm cable far off would be a solid line that
   // breaks up and crawls as it slides between pixel rows. Its opacity follows the pixel coverage a
   // cable that thick really has (about 1000 px tall view assumed), never below a faint trace.
@@ -190,9 +186,17 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
       .replace('#include <common>', '#include <common>\nvarying float vCover;')
       .replace('#include <opaque_fragment>', 'diffuseColor.a *= vCover;\n#include <opaque_fragment>');
   };
-  const wires = new THREE.LineSegments(wg, wireMat);
-  wires.matrixAutoUpdate = false;
-  scene.add(wires);
+  // In pieces by map cell (render/lean.ts): as one object every wire on the map (1.4 million
+  // pieces on the full map) went through the vertex stage in every frame, wherever the camera was.
+  for (const part of splitSegmentsByCell(w)) {
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.BufferAttribute(part, 3));
+    wg.computeBoundingSphere();
+    (wg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
+    const wires = new THREE.LineSegments(wg, wireMat);
+    wires.matrixAutoUpdate = false;
+    scene.add(wires);
+  }
 
   // Crosswalks: instanced flat quads with stripe discard.
   const cw = game.crosswalks();

@@ -70,6 +70,71 @@ impl CellGrid {
         g
     }
 
+    /// More ids into the grid, each after the ids its cells already hold: the same grid as one
+    /// built from both lists in one go (ids must be greater than those already in). `each` as in
+    /// `build`: called twice. One pass over the id list instead of counting every id again (the
+    /// whole map's walls for a few added boxes).
+    pub fn append(&mut self, each: &dyn Fn(&mut dyn FnMut([usize; 4], u32))) {
+        let (w, h, bw) = (self.w, self.h, self.bw);
+        let old_blocks = self.offs.len() / (BB + 1);
+        // Additions per cell, in the shape of `offs` (cell j of a block at base + j + 1).
+        let mut add: Vec<u32> = vec![0; self.offs.len()];
+        let table = &mut self.table;
+        each(&mut |r, _| {
+            for z in r[2]..=r[3].min(h - 1) {
+                for x in r[0]..=r[1].min(w - 1) {
+                    let slot = (z / BLOCK) * bw + x / BLOCK;
+                    if table[slot] == NONE {
+                        table[slot] = (add.len() / (BB + 1)) as u32;
+                        add.resize(add.len() + BB + 1, 0);
+                    }
+                    let base = table[slot] as usize * (BB + 1);
+                    add[base + (z % BLOCK) * BLOCK + x % BLOCK + 1] += 1;
+                }
+            }
+        });
+        let added: usize = add.iter().map(|&c| c as usize).sum();
+        if added == 0 {
+            return;
+        }
+        let old_offs = std::mem::take(&mut self.offs);
+        let old_ids = std::mem::take(&mut self.ids);
+        let mut offs = vec![0u32; add.len()];
+        let mut ids = vec![0u32; old_ids.len() + added];
+        // Where each cell's additions go (after its old ids).
+        let mut cur = vec![0u32; add.len()];
+        let mut run = 0u32;
+        for b in 0..add.len() / (BB + 1) {
+            let base = b * (BB + 1);
+            offs[base] = run;
+            for j in 0..BB {
+                if b < old_blocks {
+                    let (o0, o1) = (old_offs[base + j] as usize, old_offs[base + j + 1] as usize);
+                    if o1 > o0 {
+                        ids[run as usize..run as usize + (o1 - o0)].copy_from_slice(&old_ids[o0..o1]);
+                        run += (o1 - o0) as u32;
+                    }
+                }
+                cur[base + j] = run;
+                run += add[base + j + 1];
+                offs[base + j + 1] = run;
+            }
+        }
+        let table = &self.table;
+        each(&mut |r, id| {
+            for z in r[2]..=r[3].min(h - 1) {
+                for x in r[0]..=r[1].min(w - 1) {
+                    let base = table[(z / BLOCK) * bw + x / BLOCK] as usize * (BB + 1);
+                    let c = &mut cur[base + (z % BLOCK) * BLOCK + x % BLOCK];
+                    ids[*c as usize] = id;
+                    *c += 1;
+                }
+            }
+        });
+        self.offs = offs;
+        self.ids = ids;
+    }
+
     /// Ids in cell (x, z), in the order they were added (empty outside the grid).
     #[inline]
     pub fn get(&self, x: i64, z: i64) -> &[u32] {
@@ -131,5 +196,43 @@ mod tests {
             }
         }
         assert!(g.blocks() < g.table.len());
+    }
+
+    #[test]
+    fn appended_ids_give_the_grid_built_in_one_go() {
+        let (w, h) = (90usize, 70usize);
+        let boxes: Vec<[usize; 4]> = (0..700u32)
+            .map(|i| {
+                // the first lot stays in one corner, so the rest opens new blocks
+                let (sx, sz) = if i < 300 { (29, 23) } else { (89, 69) };
+                let x = (i * 7919 % sx) as usize;
+                let z = (i * 104729 % sz) as usize;
+                [x, x + (i % 3) as usize, z, z + (i % 5) as usize]
+            })
+            .collect();
+        let whole = CellGrid::build(w, h, &|f| {
+            for (i, r) in boxes.iter().enumerate() {
+                f(*r, i as u32);
+            }
+        });
+        let mut g = CellGrid::build(w, h, &|f| {
+            for (i, r) in boxes[..300].iter().enumerate() {
+                f(*r, i as u32);
+            }
+        });
+        // in two lots, and one empty
+        for (a, b) in [(300usize, 520usize), (520, 520), (520, 700)] {
+            g.append(&|f| {
+                for (i, r) in boxes[a..b].iter().enumerate() {
+                    f(*r, (a + i) as u32);
+                }
+            });
+        }
+        for z in -1..h as i64 + 1 {
+            for x in -1..w as i64 + 1 {
+                assert_eq!(g.get(x, z), whole.get(x, z), "cell {x} {z}");
+            }
+        }
+        assert_eq!(g.blocks(), whole.blocks());
     }
 }

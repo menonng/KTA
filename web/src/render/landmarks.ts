@@ -9,6 +9,7 @@
 // are.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { dropTreeAfterUpload } from './lean';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Game } from '../wasm/kta_wasm';
 import { bmMaterial, bmMaterialGrey, canvasTexture, type BmTexId } from './bmtex';
@@ -28,6 +29,8 @@ export interface Landmark {
 
 /** Shown from this far (m); the far plane and the haze hide the pop. */
 const SHOW = 900;
+/** A landmark's model is fetched within this far (m), ahead of SHOW, and let go beyond DROP. */
+const LOAD = 1500, DROP = 2600;
 
 /** True when the browser has a font with these characters (hanja on a name tablet). */
 function canDraw(text: string) {
@@ -55,10 +58,13 @@ export class Landmarks {
   private nightU = { value: 0 };
   /** Floodlit surfaces: emissive follows the night. */
   private flood: { m: THREE.MeshStandardMaterial; k: number }[] = [];
-  private sites: { x: number; z: number; g: THREE.Object3D }[] = [];
+  /** state 0: no model, 1: being fetched, 2: in the scene. `retry`: not before this time (ms) after a failed fetch. */
+  private sites: { x: number; z: number; g: THREE.Group; id: string; state: 0 | 1 | 2; retry: number; model?: THREE.Object3D }[] = [];
   /** 서울광장 and 광화문광장 (render/plazas.ts), and the trees planted in them (for Models). */
   private plazas = new THREE.Group();
   trees: ModelInst[] = [];
+  /** Called with a model that has just been fetched, before it goes into the scene. */
+  onModel?: (m: THREE.Object3D) => Promise<unknown>;
 
   constructor(private game: Game) {
     this.group.name = 'landmarks';
@@ -267,43 +273,28 @@ export class Landmarks {
     const piers = buildElevated(this.game, this.group).obstacles;
     if (piers.length) this.game.add_obstacles(new Float32Array(piers));
     const obstacles: number[] = [];
-    await Promise.all(
-      raw.landmarks.map(async (l) => {
-        const [gltf, side] = await Promise.all([
-          // (quantised and meshopt-compressed: tools/asset-pipeline/compress_landmarks.mjs)
-          new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/lm_${l.id}.glb`),
-          fetch(`models/lm_${l.id}.json`).then((r) => r.json() as Promise<{ colliders: number[][] }>).catch(() => ({ colliders: [] as number[][] })),
-        ]);
-        const g = gltf.scene;
-        const anchors: THREE.Object3D[] = [];
-        g.traverse((o) => {
-          const mesh = o as THREE.Mesh;
-          if (mesh.isMesh) {
-            mesh.material = this.material((mesh.material as THREE.Material).name);
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-          } else if (/^sign/.test(o.name)) anchors.push(o);
-        });
-        // Boards go on after the walk, so they keep their own materials.
-        for (const o of anchors) {
-          const mat = this.sign(l.id, o.name.replace(/^sign:?/, ''), o.scale.x, o.scale.y);
-          if (mat) o.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat));
-        }
-        g.position.set(l.x, 0, l.z);
-        g.rotation.y = l.yaw;
-        g.updateMatrixWorld(true);
-        this.grounds(l, g);
-        this.group.add(g);
-        this.sites.push({ x: l.x, z: l.z, g });
-        this.list.push(l);
-        // Collision boxes: model metres (x right, y back, front at -y) to the world.
-        const cs = Math.cos(l.yaw), sn = Math.sin(l.yaw);
-        for (const [x, y, yaw, hx, hy, h] of side.colliders) {
-          const lx = x, lz = -y;
-          obstacles.push(l.x + lx * cs + lz * sn, l.z - lx * sn + lz * cs, l.yaw + yaw, hx, hy, h);
-        }
-      }),
+    // Each landmark's place, forecourt and collision boxes are set up now; its model (1.7 to
+    // 13 MB each, 40 MB together, all of them 4 km and more from the start) is fetched when the
+    // player comes within LOAD m and let go beyond DROP m (`update`).
+    const sides = await Promise.all(
+      raw.landmarks.map((l) => fetch(`models/lm_${l.id}.json`).then((r) => r.json() as Promise<{ colliders: number[][] }>).catch(() => ({ colliders: [] as number[][] }))),
     );
+    raw.landmarks.forEach((l, i) => {
+      const g = new THREE.Group();
+      g.position.set(l.x, 0, l.z);
+      g.rotation.y = l.yaw;
+      g.updateMatrixWorld(true);
+      this.grounds(l, g);
+      this.group.add(g);
+      this.sites.push({ x: l.x, z: l.z, g, id: l.id, state: 0, retry: 0 });
+      this.list.push(l);
+      // Collision boxes: model metres (x right, y back, front at -y) to the world.
+      const cs = Math.cos(l.yaw), sn = Math.sin(l.yaw);
+      for (const [x, y, yaw, hx, hy, h] of sides[i].colliders) {
+        const lx = x, lz = -y;
+        obstacles.push(l.x + lx * cs + lz * sn, l.z - lx * sn + lz * cs, l.yaw + yaw, hx, hy, h);
+      }
+    });
     const plazas = buildPlazas(region, this.plazas, (x, z, r) => this.free(x, z, r), this.game.crosswalks());
     this.group.add(this.plazas);
     this.trees = plazas.trees;
@@ -417,8 +408,75 @@ export class Landmarks {
     }
   }
 
+  /** The landmark's model into its place (quantised and meshopt-compressed: tools/asset-pipeline/compress_landmarks.mjs). */
+  private async fetchModel(s: Landmarks['sites'][number]) {
+    s.state = 1;
+    try {
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/lm_${s.id}.glb`);
+      const m = gltf.scene;
+      const anchors: THREE.Object3D[] = [];
+      m.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.material = this.material((mesh.material as THREE.Material).name);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+        } else if (/^sign/.test(o.name)) anchors.push(o);
+      });
+      // The decoded vertex data (60 MB for the seven) is only drawn: not kept once uploaded.
+      dropTreeAfterUpload(m);
+      // Boards go on after the walk, so they keep their own materials.
+      for (const o of anchors) {
+        const mat = this.sign(s.id, o.name.replace(/^sign:?/, ''), o.scale.x, o.scale.y);
+        if (mat) {
+          const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+          board.name = 'board';
+          o.add(board);
+        }
+      }
+      // Its shader programs first (main.ts: every light combination), so showing it compiles nothing.
+      if (this.onModel) await this.onModel(m);
+      s.g.add(m);
+      s.g.updateMatrixWorld(true);
+      s.model = m;
+      s.state = 2;
+    } catch {
+      s.state = 0;
+      s.retry = performance.now() + 15000;
+    }
+  }
+
+  /** The model out of the scene and off the GPU (shared materials stay; name boards go with it). */
+  private dropModel(s: Landmarks['sites'][number]) {
+    const m = s.model;
+    if (!m) return;
+    s.g.remove(m);
+    m.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.dispose();
+      if (mesh.name === 'board') {
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        mat.map?.dispose();
+        mat.dispose();
+      }
+    });
+    s.model = undefined;
+    s.state = 0;
+  }
+
+  /** Which landmarks have their model in the scene (debug). */
+  loaded() {
+    return this.sites.filter((s) => s.state === 2).map((s) => s.id);
+  }
+
   update(px: number, pz: number, night: number) {
-    for (const s of this.sites) s.g.visible = Math.hypot(s.x - px, s.z - pz) < SHOW;
+    for (const s of this.sites) {
+      const d = Math.hypot(s.x - px, s.z - pz);
+      s.g.visible = d < SHOW;
+      if (s.state === 0 && d < LOAD && performance.now() >= s.retry) void this.fetchModel(s);
+      else if (s.state === 2 && d > DROP) this.dropModel(s);
+    }
     for (const l of this.lamps) l.m.emissiveIntensity = l.day + (l.night - l.day) * night;
     // floodlights come on at dusk at full strength (a lit monument, not a dim one)
     for (const f of this.flood) f.m.emissiveIntensity = f.k * 1.75 * night;

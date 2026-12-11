@@ -373,9 +373,19 @@ impl World {
             }
         }
         let kit = self.props.kit_density(density);
+        if obs.len() == self.props.obstacles.len() {
+            // No clutter in yet (the usual single call): the new boxes go in after the rest.
+            // (Building the whole grid again took 0.15 s on the full map and, with the old grid
+            // still held, grew the wasm memory by 43 MB for good.)
+            self.grid.append_obstacles(&kit);
+        } else {
+            // (the old grid goes first, so the new one is built into the room it leaves)
+            self.grid = SegGrid::from_segments(&[], &[], 12.0);
+            let all: Vec<_> = obs.iter().chain(kit.iter()).copied().collect();
+            self.grid = SegGrid::with_obstacles(&self.map, 12.0, &all);
+        }
         tag.resize(obs.len() + kit.len(), contact::KIT);
         obs.extend(kit);
-        self.grid = SegGrid::with_obstacles(&self.map, 12.0, &obs);
         self.props.obstacles = obs;
         self.obs_tag = tag;
     }
@@ -400,6 +410,7 @@ impl World {
     /// x, z, yaw, half width, half depth, height per box. The wall grid is rebuilt once.
     pub fn add_obstacles(&mut self, b: &[f32]) {
         self.obs_tag.resize(self.props.obstacles.len(), contact::PROP);
+        let first = self.props.obstacles.len();
         for c in b.chunks_exact(6) {
             let (sn, cs) = c[2].sin_cos();
             let (ax, az) = ([cs, -sn], [sn, cs]);
@@ -407,7 +418,9 @@ impl World {
             self.props.obstacles.push(([corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)], c[5]));
         }
         self.obs_tag.resize(self.props.obstacles.len(), contact::ADDED);
-        self.grid = SegGrid::with_obstacles(&self.map, 12.0, &self.props.obstacles);
+        // (added to the grid, not the grid built again: four calls a session, each 0.15 s on the
+        // full map in the middle of play)
+        self.grid.append_obstacles(&self.props.obstacles[first..]);
     }
 
     /// Mesh chunk `i` into `chunk_buf` (full detail, or the distant form).

@@ -57,6 +57,20 @@ interface Header {
 /** Animation texture rows kept free for ragdolls per body (more are added 8 at a time when needed). */
 const RAG_ROWS = 8;
 
+/**
+ * A geometry on the same vertex data as `g`: the attribute objects themselves, so one copy in
+ * memory and one buffer on the GPU however many LODs and layers draw the body (a clone per LOD
+ * and per layer was about 30 MB of copies). Each takes its own index and per-instance attributes.
+ * None of these is ever disposed (that would drop the buffers the others draw from).
+ */
+function sharing(g: THREE.BufferGeometry) {
+  const o = new THREE.BufferGeometry();
+  for (const name of Object.keys(g.attributes)) o.setAttribute(name, g.getAttribute(name));
+  o.setIndex(g.getIndex());
+  if (g.boundingSphere) o.boundingSphere = g.boundingSphere.clone();
+  return o;
+}
+
 /** Per-variant GPU data: geometry per LOD, textures, animation texture, clip offsets. */
 export class HumanKind {
   readonly lods: THREE.BufferGeometry[] = [];
@@ -106,7 +120,7 @@ export class HumanKind {
     g0.setAttribute('aBones', new THREE.BufferAttribute(new Uint8Array(bin, v.skin, nv * 4), 4, false));
     g0.setAttribute('aWeights', new THREE.BufferAttribute(new Uint8Array(bin, v.weight, nv * 4), 4, true));
     for (const l of v.lods) {
-      const g = g0.clone();
+      const g = sharing(g0);
       g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, l.idx, l.count), 1));
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.2);
       this.lods.push(g);
@@ -578,7 +592,7 @@ export class HumanLayer {
       depth.map = kind.colour;
     });
     kind.lods.forEach((g, li) => {
-      const geo = g.clone();
+      const geo = sharing(g);
       const anim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aAnimI', anim);
       const look = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage);
