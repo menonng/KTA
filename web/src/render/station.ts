@@ -20,7 +20,7 @@ import { ENT, brushedTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { objTex, TEX } from './objtex';
-import { furnish, AREX, GJ } from './stationkit';
+import { furnish, kitPaintLater, AREX, GJ } from './stationkit';
 import { LINES, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial } from './stationfinish';
@@ -181,8 +181,17 @@ function concreteTex(shade: number, seed: number) {
   });
 }
 
+/** While set, sign faces are made blank and their drawing queued here (a hall run paints them a slice at a time). */
+let paintLater: (() => void)[] | null = null;
 function signTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
-  const t = canvasTex(w, h, (g) => draw(g, w, h), true, false);
+  const q = paintLater;
+  const t = canvasTex(w, h, q ? () => undefined : (g) => draw(g, w, h), true, false);
+  if (q) {
+    q.push(() => {
+      draw((t.image as HTMLCanvasElement).getContext('2d')!, w, h);
+      t.needsUpdate = true;
+    });
+  }
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   return t;
@@ -386,6 +395,8 @@ export interface Station {
   showAll?: boolean;
   /** Solid furniture for the core: per box level, top, four corners (Underground::add_boxes). */
   solids: number[];
+  /** The solids are in the core's walls already (handed over a slice at a time by the build). */
+  solidsInCore?: boolean;
   /** Train sounds since the last frame (drained by main). */
   events: TrainEvent[];
   /** Shops in the halls: counters that sell, the clerks behind them, and the list (debug, docs). */
@@ -433,6 +444,8 @@ export interface LazyStats {
   /** Forced (synchronous) builds: count and the longest, ms. */
   forced: number;
   forcedMax: number;
+  /** The start's slices: the most one ran past the time asked for, ms (its longest unbroken step). */
+  dataOver?: number;
 }
 
 /** A platform box as the ride sees it. */
@@ -499,7 +512,7 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
     hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {},
   };
   station.group.name = 'station';
-  const ctl: { lazy?: LazyCtl } = {};
+  const ctl: { lazy?: LazyCtl; over: number } = { over: 0 };
   const gen = stationSteps(game, scene, station, ctl);
   let dataDone = false;
   let done = false;
@@ -526,7 +539,12 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
         return (done = true);
       } finally {
         sliceEnd = Infinity;
-        if (ms !== Infinity) this.slowest = Math.max(this.slowest, performance.now() - t);
+        if (ms !== Infinity) {
+          const now = performance.now();
+          this.slowest = Math.max(this.slowest, now - t);
+          // past the slice asked for: the longest stretch between two of the build's yields
+          ctl.over = Math.max(ctl.over, now - t - ms);
+        }
       }
     },
   };
@@ -594,7 +612,7 @@ interface RunOut {
   shops: ShopSet;
 }
 
-function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { lazy?: LazyCtl }): Generator<void, void, void> {
+function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { lazy?: LazyCtl; over: number }): Generator<void, void, void> {
   const spaces: Space[] = [];
   const readSpaces = () => {
     const S = game.under_spaces();
@@ -1054,8 +1072,31 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
    * is drawn; the solid boxes, the breakable panes, the shops' points and clerks are registered.
    * `only` = h: hall h's meshes: every piece that could have a triangle nearest platform h is laid
    * out (the rest skipped), and only those triangles kept; nothing is registered.
+   * Canvas faces made by a hall run are drawn a slice at a time near its end; a run let go before
+   * then still draws them (some are kept and shared by later halls).
    */
   function* run(only: number): Generator<void, RunOut, void> {
+    const paints: (() => void)[] = [];
+    try {
+      return yield* runBody(only, paints);
+    } finally {
+      paintLater = null;
+      kitPaintLater(null);
+      while (paints.length) paints.shift()!();
+    }
+  }
+  /** Run `f` with canvas drawing queued on `q` (never across a yield: runs interleave). */
+  const queued = <T,>(q: (() => void)[], f: () => T): T => {
+    paintLater = q;
+    kitPaintLater(q);
+    try {
+      return f();
+    } finally {
+      paintLater = null;
+      kitPaintLater(null);
+    }
+  };
+  function* runBody(only: number, paints: (() => void)[]): Generator<void, RunOut, void> {
     const vis = only >= 0;
     const M = vis ? getMats() : null;
     let B: Record<MatKey, Builder>;
@@ -1633,7 +1674,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const back = twoSided && ownerOf(x, z) === only;
         const key = `${w}x${h}`;
         if (mine.some(Boolean)) {
-          const t = typeof tex === 'function' ? tex() : tex;
+          const t = typeof tex === 'function' ? queued(paints, tex) : tex;
           let mat = signMats.get(t);
           if (!mat) signMats.set(t, (mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.55, 0.55, 0.55), roughness: 0.5 })));
           let plane = signPlanes.get(key);
@@ -1811,7 +1852,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         for (const q of [c, ...stairs]) r = Math.max(r, Math.hypot(q.cx - p.cx, q.cz - p.cz) + rad(q));
         if (!may(only, p.cx, p.cz, r + 2)) continue;
       }
-      const k = furnish({
+      const k = queued(paints, () => furnish({
         plat: p, conc: c, wells, toWorld,
         stairs,
         yPlatform: p.y0, hPlatform: p.clear, yConcourse: c.y0,
@@ -1821,34 +1862,42 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         platColR: hl.look.col.d / 2, concColR: (hl.look.ccol ?? hl.look.col).d / 2,
         skip: gateAt,
         bare: pi !== only,
-      });
+      }));
       if (pi === only) kit = k;
     }
     // Shops along the hall walls (stationshops.ts).
     if (late()) yield;
     const shops = yield* buildShopsSteps(shopPlan, { steel: M?.steel ?? NOMAT, dark: M?.dark ?? NOMAT, glass: M?.glass ?? NOMAT, solid }, vis ? { only, rngAt: shopRng } : { bare: true, rngAt: shopRng }, late);
     if (!M) return { g: null, kit: null, shops };
+    // the faces queued above, one at a time
+    while (paints.length) {
+      if (late()) yield;
+      paints.shift()!();
+    }
 
     // -------------------------------------------------------------- meshes
     // One mesh per material: the triangles whose centre is nearest this hall's platform.
     const g = new THREE.Group();
     g.name = 'hall meshes';
-    const mine = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry | null => {
+    function* mine(parts: THREE.BufferGeometry[]): Generator<void, THREE.BufferGeometry | null, void> {
       if (!parts.length) return null;
       let n = 0;
-      const owns = parts.map((q) => {
+      const owns: Uint8Array[] = [];
+      for (const q of parts) {
         const a = (q.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
         const nt = a.length / 9;
         const own = new Uint8Array(nt);
         for (let t = 0, o = 0; t < nt; t++, o += 9) {
+          if ((t & 2047) === 2047 && late()) yield;
           if (ownerOf((a[o] + a[o + 3] + a[o + 6]) / 3, (a[o + 2] + a[o + 5] + a[o + 8]) / 3) === only) {
             own[t] = 1;
             n++;
           }
         }
-        return own;
-      });
+        owns.push(own);
+      }
       if (!n) return null;
+      if (late()) yield;
       if (parts.length === 1 && n === owns[0].length) return trim(parts[0]);
       const out = new THREE.BufferGeometry();
       for (const name of Object.keys(parts[0].attributes)) {
@@ -1871,9 +1920,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         out.setAttribute(name, new THREE.BufferAttribute(to, sz));
       }
       return out;
-    };
-    const addMeshes = (parts: THREE.BufferGeometry[], mat: THREE.Material, order = 0) => {
-      const geo = mine(parts);
+    }
+    function* addMeshes(parts: THREE.BufferGeometry[], mat: THREE.Material, order = 0) {
+      const geo = yield* mine(parts);
       if (!geo) return;
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, mat);
@@ -1882,16 +1931,16 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       mesh.castShadow = false;
       if (order) mesh.renderOrder = order;
       g.add(mesh);
-    };
+    }
     for (const k of Object.keys(B) as MatKey[]) {
       if (late()) yield;
-      addMeshes(B[k].parts(), M[k], k === 'glass' ? 3 : 0);
+      yield* addMeshes(B[k].parts(), M[k], k === 'glass' ? 3 : 0);
       // (the builders' number lists are many times the size of the meshes made from them)
       B[k].free();
     }
     for (const [key, b] of dyn) {
       if (late()) yield;
-      addMeshes(b.parts(), dynMats.get(key)!);
+      yield* addMeshes(b.parts(), dynMats.get(key)!);
       b.free();
     }
     for (const s of signs) g.add(s);
@@ -1922,6 +1971,21 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     for (let i = 0; i < F.length; i += 7) if (F[i] === F_MACHINES) machines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], n: Math.round(F[i + 5]) });
     yield* buildFareGates(readPieces(game.under_gate_pieces()), machines, halls.map((h) => ({ group: h.group, cx: h.plat.cx, cz: h.plat.cz, color: h.color })), late, fg);
     station.fareGates = fg.view;
+  }
+  // The solid boxes into the core's walls a part at a time (one call took 0.6-0.9 s on the
+  // whole map); the walls before stay in use until the new grids are done.
+  if (station.solids.length) {
+    const S = station.solids, PER = 10 * 1500;
+    for (let i = 0; i < S.length; i += PER) {
+      if (late()) yield;
+      game.push_under_boxes(new Float32Array(S.slice(i, i + PER)));
+    }
+    game.begin_under_rebuild();
+    for (;;) {
+      if (late()) yield;
+      if (game.under_rebuild_step(6000)) break;
+    }
+    station.solidsInCore = true;
   }
   station.boxes = halls.map((hl, i) => {
     const p = hl.plat, tr = trains[i];
@@ -2131,6 +2195,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   };
   station.lazy = () => ({
     ...stats,
+    dataOver: Math.round(ctl.over * 10) / 10,
     built: built.flatMap((b, h) => (b ? [h] : [])),
     building: [...jobs.keys()],
     compiling: [...compiling.keys()],

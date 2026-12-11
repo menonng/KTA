@@ -165,6 +165,30 @@ impl SegGrid {
         g
     }
 
+    /// A grid over [mn, mx] with no segments yet: with `append_segments` the same grid as
+    /// `from_segments` over all of them, when [mn, mx] is their box (built a part at a time).
+    pub fn empty_over(mn: P2, mx: P2, cell: f32) -> SegGrid {
+        SegGrid::index(mn, mx, cell, Vec::new(), Vec::new())
+    }
+
+    /// More plain segments (walls) after the ones the grid has (see `empty_over`).
+    pub fn append_segments(&mut self, segs: &[[P2; 2]], heights: &[f32]) {
+        let first = self.segs.len();
+        self.segs.extend_from_slice(segs);
+        self.heights.extend_from_slice(heights);
+        self.walls = self.segs.len() as u32;
+        let (mn, cell) = (self.min, self.cell);
+        self.cells.append(&|f| {
+            for (i, s) in segs.iter().enumerate() {
+                let x0 = ((s[0][0].min(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
+                let x1 = ((s[0][0].max(s[1][0]) - mn[0]) / cell).floor().max(0.0) as usize;
+                let z0 = ((s[0][1].min(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
+                let z1 = ((s[0][1].max(s[1][1]) - mn[1]) / cell).floor().max(0.0) as usize;
+                f([x0, x1, z0, z1], (first + i) as u32);
+            }
+        });
+    }
+
     /// More obstacle quads after the ones the grid has: the same grid as `with_obstacles` over
     /// the longer list, without going over every wall of the map again.
     pub fn append_obstacles(&mut self, obstacles: &[([P2; 4], f32)]) {

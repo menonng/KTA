@@ -259,7 +259,7 @@ async function boot() {
     if (stationReady) return;
     stationReady = true;
     if (!station.group.parent) scene.add(station.group);
-    if (station.solids.length) game.add_under_boxes(new Float32Array(station.solids));
+    if (station.solids.length && !station.solidsInCore) game.add_under_boxes(new Float32Array(station.solids));
     setGroundHoles(station.holes);
     game.set_under_enabled(true);
     stationMs = Math.round(performance.now() - t0);
@@ -1407,8 +1407,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // (up to 250 ms: where a frame already takes a second, as on a software renderer, 50 ms slices
   // left the stations unbuilt for minutes)
   let lastFrameMs = 16;
+  // (?stslice=8: slices as on a 60 Hz machine, to see how long the build's longest step is)
+  const sliceCap = Number(params.get('stslice')) || 250;
   const stationPump = () => {
-    const ms = Math.min(250, Math.max(6, lastFrameMs * 0.5));
+    const ms = Math.min(sliceCap, Math.max(Math.min(6, sliceCap), lastFrameMs * 0.5));
     if (kit && !kit.bake(ms)) setTimeout(stationPump, 0);
     else if (!stationTick(ms) && !stationOpening) setTimeout(stationPump, 0);
   };

@@ -324,6 +324,19 @@ impl Game {
         self.w.under.add_boxes(b);
     }
 
+    /// `add_under_boxes` a slice at a time: push the boxes in parts, then begin the rebuild of
+    /// the wall grids and step it (about `work` segments a call) until it returns true; the
+    /// walls before stay in use until then.
+    pub fn push_under_boxes(&mut self, b: &[f32]) {
+        self.w.under.push_boxes(b);
+    }
+    pub fn begin_under_rebuild(&mut self) {
+        self.w.under.begin_rebuild_boxes();
+    }
+    pub fn under_rebuild_step(&mut self, work: u32) -> bool {
+        self.w.under.rebuild_step(work as usize)
+    }
+
     /// Static boxes added by the game (facility fronts, gates, fences): x, z, yaw, half
     /// width, half depth, height each.
     pub fn add_obstacles(&mut self, b: &[f32]) {

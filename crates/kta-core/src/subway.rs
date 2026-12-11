@@ -13,7 +13,7 @@
 //! level (concourse, platform), picked by the walker's height.
 
 use crate::data::{Entrance, MapData};
-use crate::geom::{closest_on_segment, dist2, P2};
+use crate::geom::{closest_on_segment, dist2, FastMap, P2};
 use crate::sim::SegGrid;
 
 pub const CONCOURSE: u8 = 0;
@@ -215,7 +215,82 @@ pub struct Underground {
     /// Every fare gate lane (the order of the GP_LANE / GP_WIDE pieces over the F_GATES
     /// features), closed until the game opens one.
     pub gates: Vec<GateLane>,
+    /// A rebuild of the wall grids going on a few grids at a time (`rebuild_step`); the grids
+    /// before it stay in use until it is done.
+    rebuild: Option<Rebuild>,
 }
+
+/// The wall grids being rebuilt: the runs of height bins that share one set of segments, and
+/// the grids made so far (`Underground::rebuild_step`).
+struct Rebuild {
+    /// Height bins, and the segment entries sorted into them so far.
+    n: usize,
+    scanned: usize,
+    /// Per run: its first and last bin (once every entry is sorted).
+    runs: Option<Vec<(usize, usize)>>,
+    /// Per bin: the segment entries (levels 0, 1, then the rooms, numbered in that order) whose
+    /// run of bins starts there, and those whose run ended at the bin before.
+    starts: Vec<Vec<u32>>,
+    ends: Vec<Vec<u32>>,
+    /// The entries in the bins up to `applied` (exclusive), in order.
+    active: std::collections::BTreeSet<u32>,
+    applied: usize,
+    next: usize,
+    /// The grid of run `next` while it is filled a part at a time.
+    part: Option<GridPart>,
+    grids: Vec<SegGrid>,
+    bin_grid: Vec<usize>,
+}
+
+struct GridPart {
+    grid: SegGrid,
+    sg: Vec<[P2; 2]>,
+    tp: Vec<f32>,
+    at: usize,
+}
+/// Segments of a wall grid made at once (a bigger one is filled in parts this big).
+const REBUILD_CHUNK: usize = 8000;
+/// Segment bands sorted into their bins at once.
+const SCAN_CHUNK: usize = 25000;
+
+/// The height bins (of `n`, from BIN_TOP down) whose walker a wall of band b can stop, inclusive
+/// (first > last for none). Bin k holds b when b[0] < hi + BODY_HI and b[1] > lo + BODY_LO (hi,
+/// lo the bin's top and bottom): true for k up to some last bin by the first test, from some
+/// first bin by the second. So every band is in one run of bins, and the set of segments of a
+/// bin only changes where a band's run starts or ends.
+fn bin_span(b: &[f32; 2], n: usize) -> (usize, usize) {
+    if n == 0 {
+        return (1, 0);
+    }
+    let hi_of = |k: usize| BIN_TOP - k as f32 * BIN;
+    let in_hi = |k: usize| b[0] < hi_of(k) + BODY_HI;
+    let in_lo = |k: usize| b[1] > hi_of(k) - BIN + BODY_LO;
+    // last bin passing the first test (each test made exactly as a bin-by-bin scan makes it)
+    let guess = ((BIN_TOP + BODY_HI - b[0]) / BIN).floor();
+    let mut k1 = guess.clamp(-1.0, n as f32 - 1.0) as i64;
+    while k1 >= 0 && !in_hi(k1 as usize) {
+        k1 -= 1;
+    }
+    while k1 + 1 < n as i64 && in_hi((k1 + 1) as usize) {
+        k1 += 1;
+    }
+    // first bin passing the second test
+    let guess = ((BIN_TOP - BIN + BODY_LO - b[1]) / BIN).floor() + 1.0;
+    let mut k0 = guess.clamp(0.0, n as f32) as i64;
+    while k0 < n as i64 && !in_lo(k0 as usize) {
+        k0 += 1;
+    }
+    while k0 > 0 && in_lo((k0 - 1) as usize) {
+        k0 -= 1;
+    }
+    if k1 < k0 { (1, 0) } else { (k0 as usize, k1 as usize) }
+}
+
+/// Flat floors by 16 m cell, for `floor_below` over many points.
+struct FloorIndex {
+    cells: FastMap<(i32, i32), Vec<u32>>,
+}
+const FLOOR_CELL: f32 = 16.0;
 
 /// Wall grids per walker height: from BIN_TOP down past the deepest floor, BIN apart.
 const BIN_TOP: f32 = 0.5;
@@ -246,6 +321,7 @@ impl Default for Underground {
             room_segs: Vec::new(),
             room_bands: Vec::new(),
             gates: Vec::new(),
+            rebuild: None,
         }
     }
 }
@@ -1688,6 +1764,12 @@ impl Underground {
     }
 
     fn rebuild_grids(&mut self) {
+        self.begin_rebuild();
+        while !self.rebuild_step(usize::MAX) {}
+    }
+
+    /// Start rebuilding the wall grids (finished by `rebuild_step`).
+    fn begin_rebuild(&mut self) {
         // Per walker height, from BIN_TOP down past the deepest floor: the segments of every
         // level whose band meets the body of a walker standing anywhere in the bin. Stacked
         // floors (a landing over a platform, a concourse over a deep stair) so never meet each
@@ -1695,41 +1777,142 @@ impl Underground {
         // whose segments spread far (stations kilometres apart at one depth) gets coarser cells.
         let deepest = self.spaces.iter().map(|s| s.y0.min(s.y1)).fold(Y_PLATFORM, f32::min);
         let n = ((BIN_TOP - deepest + 1.0) / BIN).ceil() as usize;
-        self.grids.clear();
-        self.bin_grid.clear();
-        let mut last: Option<Vec<(usize, usize)>> = None;
-        for k in 0..n {
-            let hi = BIN_TOP - k as f32 * BIN;
-            let lo = hi - BIN;
-            let mut ids = Vec::new();
-            for lv in 0..2 {
-                for (j, b) in self.bands[lv].iter().enumerate() {
-                    if b[0] < hi + BODY_HI && b[1] > lo + BODY_LO {
-                        ids.push((lv, j));
+        self.rebuild = Some(Rebuild { n, scanned: 0, runs: None, starts: vec![Vec::new(); n], ends: vec![Vec::new(); n], active: Default::default(), applied: 0, next: 0, part: None, grids: Vec::new(), bin_grid: Vec::new() });
+    }
+
+    /// Build wall grids of the rebuild going on until about `work` segments have been gone over
+    /// (at least one grid); true once it is done and the new grids are in use (also when no
+    /// rebuild was going on).
+    pub fn rebuild_step(&mut self, work: usize) -> bool {
+        let Some(mut r) = self.rebuild.take() else { return true };
+        let mut done = 0usize;
+        // every entry into the bins it is in, a part at a time
+        let (n0, n1) = (self.bands[0].len(), self.bands[1].len());
+        let total = n0 + n1 + self.room_bands.len();
+        while r.runs.is_none() && (done == 0 || done < work) {
+            let end = (r.scanned + SCAN_CHUNK).min(total);
+            for e in r.scanned..end {
+                let band = if e < n0 { &self.bands[0][e] } else if e < n0 + n1 { &self.bands[1][e - n0] } else { &self.room_bands[e - n0 - n1] };
+                let (a, b) = bin_span(band, r.n);
+                if a > b {
+                    continue;
+                }
+                r.starts[a].push(e as u32);
+                if b + 1 < r.n {
+                    r.ends[b + 1].push(e as u32);
+                }
+            }
+            done = done.saturating_add((end - r.scanned) / 4 + 1);
+            r.scanned = end;
+            if end == total {
+                // a new run of bins wherever the set changes
+                let n = r.n;
+                let cuts: Vec<usize> = (0..n).filter(|&k| k == 0 || !r.starts[k].is_empty() || !r.ends[k].is_empty()).collect();
+                r.runs = Some((0..cuts.len()).map(|i| (cuts[i], cuts.get(i + 1).map_or(n, |&c| c) - 1)).collect());
+            }
+        }
+        let nruns = r.runs.as_ref().map_or(usize::MAX, |v| v.len());
+        while r.next < nruns && (done == 0 || done < work) {
+            let (k, last) = r.runs.as_ref().unwrap()[r.next];
+            // a grid part made: REBUILD_CHUNK more of its segments
+            if let Some(p) = r.part.as_mut() {
+                let end = (p.at + REBUILD_CHUNK).min(p.sg.len());
+                p.grid.append_segments(&p.sg[p.at..end], &p.tp[p.at..end]);
+                done = done.saturating_add(end - p.at + 1);
+                p.at = end;
+                if end == p.sg.len() {
+                    let p = r.part.take().unwrap();
+                    r.grids.push(p.grid);
+                    for _ in k..=last {
+                        r.bin_grid.push(r.grids.len() - 1);
+                    }
+                    r.next += 1;
+                }
+                continue;
+            }
+            // the entries of bin k: those of the bin before, less the ended, with the started
+            while r.applied <= k {
+                for &e in &r.ends[r.applied] {
+                    r.active.remove(&e);
+                }
+                for &e in &r.starts[r.applied] {
+                    r.active.insert(e);
+                }
+                r.applied += 1;
+            }
+            let mut sg: Vec<[P2; 2]> = Vec::with_capacity(r.active.len());
+            let mut tp: Vec<f32> = Vec::with_capacity(r.active.len());
+            for &e in &r.active {
+                let e = e as usize;
+                {
+                    if e < n0 {
+                        sg.push(self.segs[0][e]);
+                        tp.push(self.tops[0][e]);
+                    } else if e < n0 + n1 {
+                        sg.push(self.segs[1][e - n0]);
+                        tp.push(self.tops[1][e - n0]);
+                    } else {
+                        // (the game's rooms as a third list)
+                        sg.push(self.room_segs[e - n0 - n1]);
+                        tp.push(50.0);
                     }
                 }
             }
-            // (the game's rooms as a third list)
-            for (j, b) in self.room_bands.iter().enumerate() {
-                if b[0] < hi + BODY_HI && b[1] > lo + BODY_LO {
-                    ids.push((2, j));
-                }
+            let (mut mn, mut mx) = ([f32::MAX; 2], [f32::MIN; 2]);
+            for q in sg.iter().flatten() {
+                mn = [mn[0].min(q[0]), mn[1].min(q[1])];
+                mx = [mx[0].max(q[0]), mx[1].max(q[1])];
             }
-            if last.as_ref() != Some(&ids) {
-                let sg: Vec<[P2; 2]> = ids.iter().map(|&(lv, j)| if lv == 2 { self.room_segs[j] } else { self.segs[lv][j] }).collect();
-                let tp: Vec<f32> = ids.iter().map(|&(lv, j)| if lv == 2 { 50.0 } else { self.tops[lv][j] }).collect();
-                let (mut mn, mut mx) = ([f32::MAX; 2], [f32::MIN; 2]);
-                for q in sg.iter().flatten() {
-                    mn = [mn[0].min(q[0]), mn[1].min(q[1])];
-                    mx = [mx[0].max(q[0]), mx[1].max(q[1])];
+            let area = if sg.is_empty() { 0.0 } else { (mx[0] - mn[0]).max(1.0) * (mx[1] - mn[1]).max(1.0) };
+            let cell = (area / GRID_CELLS).sqrt().max(12.0);
+            done = done.saturating_add(sg.len() / 8 + 1);
+            if sg.len() <= REBUILD_CHUNK {
+                r.grids.push(SegGrid::from_segments(&sg, &tp, cell));
+                for _ in k..=last {
+                    r.bin_grid.push(r.grids.len() - 1);
                 }
-                let area = if sg.is_empty() { 0.0 } else { (mx[0] - mn[0]).max(1.0) * (mx[1] - mn[1]).max(1.0) };
-                let cell = (area / GRID_CELLS).sqrt().max(12.0);
-                self.grids.push(SegGrid::from_segments(&sg, &tp, cell));
-                last = Some(ids);
+                done = done.saturating_add(sg.len());
+                r.next += 1;
+            } else {
+                // a big grid: over the box of all its segments, filled a part at a time
+                r.part = Some(GridPart { grid: SegGrid::empty_over(mn, mx, cell), sg, tp, at: 0 });
             }
-            self.bin_grid.push(self.grids.len() - 1);
         }
+        if r.next < nruns {
+            self.rebuild = Some(r);
+            return false;
+        }
+        self.grids = r.grids;
+        self.bin_grid = r.bin_grid;
+        true
+    }
+
+    /// Flat floors indexed by cell (`floor_below_in`).
+    fn floor_index(&self) -> FloorIndex {
+        let mut cells: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
+        for (i, s) in self.spaces.iter().enumerate() {
+            if s.y0 != s.y1 {
+                continue;
+            }
+            let (mut mn, mut mx) = ([f32::MAX; 2], [f32::MIN; 2]);
+            for q in [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0f32]] {
+                let p = s.world([q[0] * (s.hx + 0.5), q[1] * (s.hz + 0.5)]);
+                mn = [mn[0].min(p[0]), mn[1].min(p[1])];
+                mx = [mx[0].max(p[0]), mx[1].max(p[1])];
+            }
+            for cz in (mn[1] / FLOOR_CELL).floor() as i32..=(mx[1] / FLOOR_CELL).floor() as i32 {
+                for cx in (mn[0] / FLOOR_CELL).floor() as i32..=(mx[0] / FLOOR_CELL).floor() as i32 {
+                    cells.entry((cx, cz)).or_default().push(i as u32);
+                }
+            }
+        }
+        FloorIndex { cells }
+    }
+
+    /// `floor_below` through an index of the flat floors.
+    fn floor_below_in(&self, ix: &FloorIndex, p: P2, y: f32, level: usize) -> Option<f32> {
+        let key = ((p[0] / FLOOR_CELL).floor() as i32, (p[1] / FLOOR_CELL).floor() as i32);
+        ix.cells.get(&key)?.iter().map(|&i| &self.spaces[i as usize]).filter(|s| (s.level as usize).min(1) == level && s.y0 <= y + 0.05 && s.contains(p, 0.3)).map(|s| s.y0).fold(None, |m: Option<f32>, v| Some(m.map_or(v, |m| m.max(v))))
     }
 
     /// Shop bays off the hall walls: per bay 6 floats — centre x, z, yaw (local +z points into the
@@ -1755,6 +1938,14 @@ impl Underground {
     /// Solid furniture (columns, benches, bins): per box 10 floats — level (0 concourse,
     /// 1 platform), top height, then four corners x, z in order.
     pub fn add_boxes(&mut self, b: &[f32]) {
+        self.push_boxes(b);
+        self.rebuild_grids();
+    }
+
+    /// `add_boxes` a part at a time: the boxes are in the lists at once, in the walls a walker
+    /// meets once `begin_rebuild_boxes` and `rebuild_step` have rebuilt the grids.
+    pub fn push_boxes(&mut self, b: &[f32]) {
+        let ix = self.floor_index();
         for q in b.chunks_exact(10) {
             let lv = (q[0] as usize).min(1);
             for k in 0..4 {
@@ -1765,11 +1956,89 @@ impl Underground {
                 // furniture stands on the floor under it: a stair passing above, or a walker on a
                 // hall stacked under it, clears it (on the platforms and landings: up to 5 m
                 // tall, a column, from its floor)
+                let base = if lv == 0 { self.floor_below_in(&ix, a, q[1], 0).map_or(q[1] - 3.2, |f| f - 0.3) } else { q[1] - 5.0 };
+                self.bands[lv].push([base, q[1]]);
+            }
+        }
+    }
+
+    /// `add_boxes` as it was before the staged rebuild: every floor scanned for every corner,
+    /// every band for every bin. Kept for examples/boxtime.rs to check the grids against.
+    #[doc(hidden)]
+    pub fn add_boxes_reference(&mut self, b: &[f32]) {
+        for q in b.chunks_exact(10) {
+            let lv = (q[0] as usize).min(1);
+            for k in 0..4 {
+                let a = [q[2 + k * 2], q[3 + k * 2]];
+                let c = [q[2 + ((k + 1) % 4) * 2], q[3 + ((k + 1) % 4) * 2]];
+                self.segs[lv].push([a, c]);
+                self.tops[lv].push(q[1]);
                 let base = if lv == 0 { self.floor_below(a, q[1], 0).map_or(q[1] - 3.2, |f| f - 0.3) } else { q[1] - 5.0 };
                 self.bands[lv].push([base, q[1]]);
             }
         }
-        self.rebuild_grids();
+        let deepest = self.spaces.iter().map(|s| s.y0.min(s.y1)).fold(Y_PLATFORM, f32::min);
+        let n = ((BIN_TOP - deepest + 1.0) / BIN).ceil() as usize;
+        self.grids.clear();
+        self.bin_grid.clear();
+        let mut last: Option<Vec<(usize, usize)>> = None;
+        for k in 0..n {
+            let hi = BIN_TOP - k as f32 * BIN;
+            let lo = hi - BIN;
+            let mut ids = Vec::new();
+            for lv in 0..2 {
+                for (j, b) in self.bands[lv].iter().enumerate() {
+                    if b[0] < hi + BODY_HI && b[1] > lo + BODY_LO {
+                        ids.push((lv, j));
+                    }
+                }
+            }
+            for (j, b) in self.room_bands.iter().enumerate() {
+                if b[0] < hi + BODY_HI && b[1] > lo + BODY_LO {
+                    ids.push((2, j));
+                }
+            }
+            if last.as_ref() != Some(&ids) {
+                let sg: Vec<[P2; 2]> = ids.iter().map(|&(lv, j)| if lv == 2 { self.room_segs[j] } else { self.segs[lv][j] }).collect();
+                let tp: Vec<f32> = ids.iter().map(|&(lv, j)| if lv == 2 { 50.0 } else { self.tops[lv][j] }).collect();
+                let (mut mn, mut mx) = ([f32::MAX; 2], [f32::MIN; 2]);
+                for q in sg.iter().flatten() {
+                    mn = [mn[0].min(q[0]), mn[1].min(q[1])];
+                    mx = [mx[0].max(q[0]), mx[1].max(q[1])];
+                }
+                let area = if sg.is_empty() { 0.0 } else { (mx[0] - mn[0]).max(1.0) * (mx[1] - mn[1]).max(1.0) };
+                let cell = (area / GRID_CELLS).sqrt().max(12.0);
+                self.grids.push(SegGrid::from_segments(&sg, &tp, cell));
+                last = Some(ids);
+            }
+            self.bin_grid.push(self.grids.len() - 1);
+        }
+    }
+    /// Per height bin: its grid's number, segments, heights, cell, a hash of its cells' lists,
+    /// box and wall count (examples/boxtime.rs compares two ways of building the grids).
+    #[doc(hidden)]
+    pub fn grid_dump(&self) -> Vec<(usize, Vec<[P2; 2]>, Vec<f32>, f32, u64, P2, usize, usize, u32)> {
+        self.bin_grid
+            .iter()
+            .map(|&g| {
+                let q = &self.grids[g];
+                let mut h: u64 = 1469598103934665603;
+                for z in 0..q.h as i64 {
+                    for x in 0..q.w as i64 {
+                        for &id in q.cells.get(x, z) {
+                            h = (h ^ (id as u64 + 1)).wrapping_mul(1099511628211);
+                        }
+                        h = (h ^ 0xffff).wrapping_mul(1099511628211);
+                    }
+                }
+                (g, q.segs.clone(), q.heights.clone(), q.cell, h, q.min, q.w, q.h, q.walls)
+            })
+            .collect()
+    }
+
+    /// Start rebuilding the wall grids with the boxes pushed (see `rebuild_step`).
+    pub fn begin_rebuild_boxes(&mut self) {
+        self.begin_rebuild();
     }
 
     /// Rooms below the street added by the game, replacing the ones it added before: per space
