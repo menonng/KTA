@@ -1624,6 +1624,7 @@ impl Props {
             let diff = (a - sites[site].2).rem_euclid(std::f32::consts::PI);
             if diff < std::f32::consts::FRAC_PI_4 || diff > 3.0 * std::f32::consts::FRAC_PI_4 { 0.0 } else { 1.0 }
         };
+        let mut cw_cells: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
         for (i, (jp, list, roads)) in jlist.iter().enumerate() {
             let jp = *jp;
             let max_half = roads.iter().map(|&r| m.roads[r].width * 0.5).fold(0.0, f32::max);
@@ -1681,7 +1682,28 @@ impl Props {
                     if site < 0 && !marked && !(base == road::TERTIARY && main_count(roads) >= 2) {
                         continue;
                     }
-                    self.crosswalks.extend_from_slice(&[cpos[0], cpos[1], yaw_of(dir), r.width, 3.6]);
+                    // One painted crossing per arm: where two junction points of one crossing
+                    // (a slip lane's node a few metres from the main one, the two ends of a short
+                    // link) each reach the same arm, the second band would lie across the first
+                    // at a slightly different angle. Side-by-side halves of a dual carriageway
+                    // stay (they are a width apart sideways).
+                    let yaw = yaw_of(dir);
+                    let cell = ((cpos[0] / 16.0).floor() as i32, (cpos[1] / 16.0).floor() as i32);
+                    let near = (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (cell.0 + dx, cell.1 + dz))).filter_map(|k| cw_cells.get(&k)).flatten();
+                    let doubled = near.into_iter().any(|&at| {
+                        let c = &self.crosswalks[at..at + 5];
+                        let (sn, cs) = c[2].sin_cos();
+                        let (dx, dz) = (cpos[0] - c[0], cpos[1] - c[1]);
+                        let along = dx * sn + dz * cs;
+                        let side = dx * cs - dz * sn;
+                        let turn = (yaw - c[2]).rem_euclid(std::f32::consts::PI);
+                        let turn = turn.min(std::f32::consts::PI - turn);
+                        turn < 0.6 && along.abs() < 5.0 && side.abs() < (c[3] + r.width) * 0.3
+                    });
+                    if !doubled {
+                        cw_cells.entry(cell).or_default().push(self.crosswalks.len());
+                        self.crosswalks.extend_from_slice(&[cpos[0], cpos[1], yaw, r.width, 3.6]);
+                    }
                     if site < 0 {
                         continue;
                     }
@@ -1717,8 +1739,9 @@ impl Props {
                         let sp = [cpos[0] + dir[0] * 3.3 + right[0] * lat, cpos[1] + dir[1] * 3.3 + right[1] * lat];
                         self.stop_lines.extend_from_slice(&[sp[0], sp[1], yaw_of(dir), w]);
                     }
-                    // Pedestrian signals at both ends of the crossing, each facing the far end.
-                    for sd in [-1.0f32, 1.0] {
+                    // Pedestrian signals at both ends of the crossing, each facing the far end
+                    // (none for a band left out above: the one it would lie on has its own).
+                    for sd in [-1.0f32, 1.0].into_iter().filter(|_| !doubled) {
                         let e = [cpos[0] + right[0] * sd * (half + 0.7) + dir[0] * 2.3, cpos[1] + right[1] * sd * (half + 0.7) + dir[1] * 2.3];
                         self.signal_heads.extend_from_slice(&[1.0, e[0], e[1], yaw_of([-right[0] * sd, -right[1] * sd]), g, site as f32, 0.0]);
                     }
