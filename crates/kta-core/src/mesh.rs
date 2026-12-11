@@ -569,7 +569,8 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     // one of the street's general lanes (+128).
     let general = crate::streets::general_bus_lane(m, i);
     let plain = base == road::BUS && !general && bus_lane_plain(m, i, near);
-    let kind_attr = base as f32 + if oneway { 16.0 } else { 0.0 } + if red { 32.0 } else { 0.0 } + if plain { 64.0 } else { 0.0 } + if general { 128.0 } else { 0.0 };
+    // +256: its lanes are painted as decals near the camera (crate::lanes, render/lanemarks.ts).
+    let kind_attr = base as f32 + if oneway { 16.0 } else { 0.0 } + if red { 32.0 } else { 0.0 } + if plain { 64.0 } else { 0.0 } + if general { 128.0 } else { 0.0 } + if crate::lanes::marked(base) { 256.0 } else { 0.0 };
     // Off the ground (ramps, flyovers, underpasses): the solved profile, crossing points included.
     let (pts, lift) = m.road_profile(i).unwrap_or((&r.pts, &[]));
     ribbon(rb, pts, lift, h, -h, road_y(base) + eps, kind_attr, h);

@@ -12,6 +12,7 @@ pub mod mesh;
 pub mod overroad;
 pub mod roadclear;
 pub mod roadlevel;
+pub mod lanes;
 pub mod roadside;
 pub mod setback;
 pub mod props;
@@ -157,6 +158,8 @@ pub struct Levelled {
     pub grids: geom::FastMap<i32, SegGrid>,
     /// A grid with no walls (bands without any); set once booted.
     pub empty: Option<SegGrid>,
+    /// Junction degrees for the lane markings (crate::lanes).
+    pub joints: lanes::Joints,
 }
 
 impl Levelled {
@@ -213,7 +216,7 @@ impl WorldBoot {
                 props.obstacles.extend(roadside::obstacle_quads(&self.barriers));
                 props.obstacles.extend(wall_boxes);
                 props.obstacles.extend(roadlevel::Levels::pier_boxes(&piers));
-                self.levels = Levelled { grids: roadlevel::Levels::band_grids(&walls), walls, piers, empty: Some(SegGrid::from_segments(&[], &[], 8.0)) };
+                self.levels = Levelled { grids: roadlevel::Levels::band_grids(&walls), walls, piers, empty: Some(SegGrid::from_segments(&[], &[], 8.0)), joints: lanes::joints(&self.map) };
                 self.props = Some(props);
             }
             2 => {
@@ -287,6 +290,11 @@ impl World {
         let mut b = WorldBoot::new_with(bytes, seed, crowd, boot_bytes)?;
         while !b.step() {}
         Ok(b.finish())
+    }
+
+    /// Lane marking decals of streaming cell (cx, cz) (crate::lanes::cell).
+    pub fn lane_marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
+        lanes::cell(&self.map, &self.cells, &self.levels.joints, (cx, cz))
     }
 
     /// Surface of the road off the ground under `p` nearest height `y` (within `tol`), if any:

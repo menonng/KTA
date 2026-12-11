@@ -464,6 +464,32 @@ impl Game {
         self.w.map.levels.as_ref().map_or_else(Vec::new, |l| l.flatten())
     }
 
+    /// Lane marking decals of streaming cell (cx, cz): x, y, z, yaw, width, length, tile, seed
+    /// (kta_core::lanes).
+    pub fn lane_marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
+        self.w.lane_marks_cell(cx, cz)
+    }
+
+    /// Streaming cell size of `lane_marks_cell` (m).
+    pub fn lane_cell_size(&self) -> f32 {
+        kta_core::stream::CELL
+    }
+
+    /// Lane plan per road (the order of `minimap_roads`): lanes forward, lanes backward, lane
+    /// width, centre gap, edge margin (5 each; zeros on roads without painted lanes).
+    pub fn lane_plan(&self) -> Vec<f32> {
+        (0..self.w.map.roads.len())
+            .flat_map(|i| {
+                if kta_core::lanes::marked(self.w.map.roads[i].kind) {
+                    let p = kta_core::lanes::plan(&self.w.map, i);
+                    [p.fwd as f32, p.back as f32, p.lane_w, p.gap, p.margin]
+                } else {
+                    [0.0; 5]
+                }
+            })
+            .collect()
+    }
+
     /// Number of roads (way indices from here on in `road_levels` are tunnels).
     pub fn road_count(&self) -> u32 {
         self.w.map.roads.len() as u32

@@ -326,6 +326,38 @@ export class Game {
         return v1;
     }
     /**
+     * Streaming cell size of `lane_marks_cell` (m).
+     * @returns {number}
+     */
+    lane_cell_size() {
+        const ret = wasm.game_lane_cell_size(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Lane marking decals of streaming cell (cx, cz): x, y, z, yaw, width, length, tile, seed
+     * (kta_core::lanes).
+     * @param {number} cx
+     * @param {number} cz
+     * @returns {Float32Array}
+     */
+    lane_marks_cell(cx, cz) {
+        const ret = wasm.game_lane_marks_cell(this.__wbg_ptr, cx, cz);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Lane plan per road (the order of `minimap_roads`): lanes forward, lanes backward, lane
+     * width, centre gap, edge margin (5 each; zeros on roads without painted lanes).
+     * @returns {Float32Array}
+     */
+    lane_plan() {
+        const ret = wasm.game_lane_plan(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
      * @returns {Float32Array}
      */

@@ -124,6 +124,20 @@ export class Game {
      */
     lamps(): Float32Array;
     /**
+     * Streaming cell size of `lane_marks_cell` (m).
+     */
+    lane_cell_size(): number;
+    /**
+     * Lane marking decals of streaming cell (cx, cz): x, y, z, yaw, width, length, tile, seed
+     * (kta_core::lanes).
+     */
+    lane_marks_cell(cx: number, cz: number): Float32Array;
+    /**
+     * Lane plan per road (the order of `minimap_roads`): lanes forward, lanes backward, lane
+     * width, centre gap, edge margin (5 each; zeros on roads without painted lanes).
+     */
+    lane_plan(): Float32Array;
+    /**
      * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
      */
     level_piers(): Float32Array;
@@ -486,6 +500,9 @@ export interface InitOutput {
     readonly game_ground_y: (a: number, b: number, c: number) => number;
     readonly game_ground_ys: (a: number, b: number, c: number) => [number, number];
     readonly game_lamps: (a: number) => [number, number];
+    readonly game_lane_cell_size: (a: number) => number;
+    readonly game_lane_marks_cell: (a: number, b: number, c: number) => [number, number];
+    readonly game_lane_plan: (a: number) => [number, number];
     readonly game_level_piers: (a: number) => [number, number];
     readonly game_level_walls: (a: number) => [number, number];
     readonly game_level_y: (a: number, b: number, c: number, d: number, e: number) => number;

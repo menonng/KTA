@@ -27,6 +27,9 @@ export const STREET = {
   tChan: { value: null as THREE.Texture | null },
   /** x0, z0, 1 / width (m), 1 / height (m); z = 0 when there is no channel */
   uChBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** x0, z0, x1, z1 of the box where render/lanemarks.ts has laid the lane plan's decals: the road
+   *  shader leaves its own lines off marked roads there (empty box: none laid) */
+  uLaneMk: { value: new THREE.Vector4(0, 0, -1, -1) },
 };
 
 let raster: { x0: number; z0: number; cell: number; w: number; h: number; s: Uint8Array; tex: THREE.DataTexture } | null = null;
@@ -127,6 +130,7 @@ uniform sampler2D tStreet;
 uniform vec4 uStBox;
 uniform sampler2D tChan;
 uniform vec4 uChBox;
+uniform vec4 uLaneMk;
 int kStreet(vec2 p) {
   if (uStBox.w < 0.5) return 0;
   ivec2 c = ivec2(floor((p - uStBox.xy) * uStBox.z));

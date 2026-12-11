@@ -76,6 +76,7 @@ import { Landmarks } from './render/landmarks';
 import { HanRiver } from './render/hanriver';
 import { Roadside } from './render/roadside';
 import { Overpass } from './render/overpass';
+import { LaneMarks } from './render/lanemarks';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
 import { StreetLife } from './sim/streetlife';
@@ -381,7 +382,7 @@ async function boot() {
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
   await pause('차량');
-  const lanes = buildLanes(new Float32Array(game.minimap_roads()));
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()));
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(carLayer.group);
   const traffic = new Traffic(lanes);
@@ -879,9 +880,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Decks, piers, cuttings and tunnels of the roads off the ground (render/overpass.ts).
     overpass = new Overpass();
     overpass.build(game, scene);
-    Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs, overpass });
+    // Painted lanes near the player from the core's lane plan (render/lanemarks.ts).
+    laneMarks = new LaneMarks();
+    laneMarks.build(game, scene);
+    Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs, overpass, laneMarks });
   });
   let overpass: Overpass | null = null;
+  let laneMarks: LaneMarks | null = null;
   let han: HanRiver | null = null;
   void framesDrawn
     .then(() => HanRiver.load(here.id))
@@ -2289,6 +2294,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     focusGroundHoles(px, pz);
     overpass?.focus(px, pz);
+    laneMarks?.update(px, pz, camera.fov, renderer.domElement.height);
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;
