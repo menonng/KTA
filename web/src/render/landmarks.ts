@@ -18,6 +18,8 @@ import { buildPlazas } from './plazas';
 import { buildCheonggye, loadDowntown } from './cheonggye';
 import { buildDeoksu } from './deoksu';
 import { buildElevated } from './elevated';
+import { AQ, aqColliders, aqTrees } from './aqsite';
+import type { AqBuilt } from './aqtower';
 
 export interface Landmark {
   id: string;
@@ -58,8 +60,14 @@ export class Landmarks {
   private nightU = { value: 0 };
   /** Floodlit surfaces: emissive follows the night. */
   private flood: { m: THREE.MeshStandardMaterial; k: number }[] = [];
-  /** state 0: no model, 1: being fetched, 2: in the scene. `retry`: not before this time (ms) after a failed fetch. */
-  private sites: { x: number; z: number; g: THREE.Group; id: string; state: 0 | 1 | 2; retry: number; model?: THREE.Object3D }[] = [];
+  /**
+   * state 0: no model, 1: being fetched, 2: in the scene. `retry`: not before this time (ms) after
+   * a failed fetch. `proc`: built in code (render/aqtower.ts) rather than fetched as a model,
+   * shown out to `show` m (its own far form stands in for it at a distance).
+   */
+  private sites: { x: number; z: number; g: THREE.Group; id: string; state: 0 | 1 | 2; retry: number; model?: THREE.Object3D; proc?: boolean; show?: number; built?: AqBuilt }[] = [];
+  /** Built-in-code landmarks wait this long after the first frame (ms), so the start stays light. */
+  private procAt = 0;
   /** 서울광장 and 광화문광장 (render/plazas.ts), and the trees planted in them (for Models). */
   private plazas = new THREE.Group();
   trees: ModelInst[] = [];
@@ -299,6 +307,16 @@ export class Landmarks {
     this.group.add(this.plazas);
     this.trees = plazas.trees;
     obstacles.push(...plazas.obstacles);
+    // 애겸타워 at 홍대입구 (render/aqsite.ts): its collision and trees now, its model built on approach.
+    if (region === 'seoul') {
+      const g = new THREE.Group();
+      g.name = AQ.id;
+      this.group.add(g);
+      this.sites.push({ x: AQ.x, z: AQ.z, g, id: AQ.id, state: 0, retry: 0, proc: true, show: LOAD });
+      this.list.push({ id: AQ.id, name: AQ.name, x: AQ.x, z: AQ.z, yaw: AQ.yaw });
+      obstacles.push(...aqColliders(this.game.entrances()));
+      this.trees.push(...aqTrees());
+    }
     // 청계천's channel and 덕수궁's wall (data/<region>.downtown.json)
     const extras = await downtown;
     if (extras) {
@@ -411,6 +429,7 @@ export class Landmarks {
   /** The landmark's model into its place (quantised and meshopt-compressed: tools/asset-pipeline/compress_landmarks.mjs). */
   private async fetchModel(s: Landmarks['sites'][number]) {
     s.state = 1;
+    if (s.proc) return this.buildProc(s);
     try {
       const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/lm_${s.id}.glb`);
       const m = gltf.scene;
@@ -446,10 +465,40 @@ export class Landmarks {
     }
   }
 
+  /** A landmark built in code: its module (its own chunk) fetched, then built a slice at a time. */
+  private async buildProc(s: Landmarks['sites'][number]) {
+    try {
+      const { buildAqTower } = await import('./aqtower');
+      const b = await buildAqTower(this.nightU, this.game.entrances());
+      if (this.onModel) await this.onModel(b.group);
+      s.g.add(b.group);
+      s.built = b;
+      s.model = b.group;
+      s.state = 2;
+    } catch (e) {
+      console.warn('landmark', s.id, e);
+      s.state = 0;
+      s.retry = performance.now() + 15000;
+    }
+  }
+
+  /** Triangles and texture bytes of the landmarks built in code (debug). */
+  procStats() {
+    return this.sites.filter((s) => s.built).map((s) => ({ id: s.id, ...s.built!.stats }));
+  }
+
   /** The model out of the scene and off the GPU (shared materials stay; name boards go with it). */
   private dropModel(s: Landmarks['sites'][number]) {
     const m = s.model;
     if (!m) return;
+    if (s.built) {
+      s.g.remove(m);
+      s.built.dispose();
+      s.built = undefined;
+      s.model = undefined;
+      s.state = 0;
+      return;
+    }
     s.g.remove(m);
     m.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -471,11 +520,14 @@ export class Landmarks {
   }
 
   update(px: number, pz: number, night: number) {
+    const now = performance.now();
+    if (!this.procAt) this.procAt = now + 2000;
     for (const s of this.sites) {
       const d = Math.hypot(s.x - px, s.z - pz);
-      s.g.visible = d < SHOW;
-      if (s.state === 0 && d < LOAD && performance.now() >= s.retry) void this.fetchModel(s);
+      s.g.visible = d < (s.show ?? SHOW);
+      if (s.state === 0 && d < LOAD && now >= s.retry && (!s.proc || now >= this.procAt)) void this.fetchModel(s);
       else if (s.state === 2 && d > DROP) this.dropModel(s);
+      s.built?.tick(night);
     }
     for (const l of this.lamps) l.m.emissiveIntensity = l.day + (l.night - l.day) * night;
     // floodlights come on at dusk at full strength (a lit monument, not a dim one)
