@@ -9,6 +9,7 @@ import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, updateEntrances } from './render/entrance';
 import { startStation } from './render/station';
+import { stationDump } from './render/stationdump';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
@@ -1625,6 +1626,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** Debug: finish building the station now. */
     stationNow: () => stationTick(Infinity),
     stationInfo: () => ({ platform: station.platform, concourse: station.concourse, holes: station.holes, stops: station.stops, shops: station.shops.list }),
+    /** Debug: the stations' data and every hall's meshes (render/stationdump.ts), to compare builds. */
+    stationDump: (halls = true) => (stationTick(Infinity), stationDump(station, halls)),
     /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart, 5 bare island). */
     stops: () => {
       const a = game.stops();
