@@ -62,7 +62,13 @@ pub const fn ty(m: u8, f: u8) -> u8 {
 
 /// The vertex seed of a building: random low byte, facade type, zone in the top three bits.
 pub fn pack(b: &Building, zone: u8, style: u8) -> u16 {
-    (b.seed & 0xff) | ((style as u16 & 31) << 8) | ((zone as u16) << 13)
+    pack_low((b.seed & 0xff) as u8, zone, style)
+}
+
+/// `pack` with the low byte given (apartment blocks: their complex's era and paint, see
+/// crate::complex::complex_low).
+pub fn pack_low(low: u8, zone: u8, style: u8) -> u16 {
+    low as u16 | ((style as u16 & 31) << 8) | ((zone as u16) << 13)
 }
 
 fn hash(mut x: u32) -> u32 {

@@ -46,6 +46,19 @@ export class Game {
      */
     clear_footprint(x: number, z: number, r: number): number;
     /**
+     * Its classes, w x h bytes row by row (crate::complex::ground).
+     */
+    complex_ground(): Uint8Array;
+    /**
+     * The ground raster of the complex laid out last: [x0, z0, cell, w, h].
+     */
+    complex_ground_frame(): Float32Array;
+    /**
+     * Lay out complex i (World::complex_layout): items, 8 floats each; the ground classes
+     * follow from complex_ground.
+     */
+    complex_layout(i: number): Float32Array;
+    /**
      * What a circle at (x, z) cuts deepest into: [kind, depth, normal x, normal z]; kind 0 none,
      * 1 wall, 2 light box, 3 parked car, 4 street furniture, 5 alley clutter, 6 added box.
      */
@@ -283,6 +296,11 @@ export class Game {
     roadside(): Float32Array;
     scare_pedestrians(x: number, z: number, r: number, secs: number): number;
     /**
+     * Hand over the apartment complexes (the `flat` of <region>.complexes.json): returns the
+     * building chunks to mesh again (World::set_complexes).
+     */
+    set_complexes(flat: Float32Array | number[]): Uint32Array;
+    /**
      * Number of pedestrians out on the street (the first `n` of the crowd).
      */
     set_crowd_active(n: number): void;
@@ -518,6 +536,9 @@ export interface InitOutput {
     readonly game_chunk_build: (a: number, b: number, c: number) => [number, number];
     readonly game_chunk_count: (a: number) => number;
     readonly game_clear_footprint: (a: number, b: number, c: number, d: number) => number;
+    readonly game_complex_ground: (a: number) => [number, number];
+    readonly game_complex_ground_frame: (a: number) => [number, number];
+    readonly game_complex_layout: (a: number, b: number) => [number, number];
     readonly game_contact_at: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_crosswalks: (a: number) => [number, number];
     readonly game_crowd_borrow: (a: number) => number;
@@ -577,6 +598,7 @@ export interface InitOutput {
     readonly game_roads_near: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_roadside: (a: number) => [number, number];
     readonly game_scare_pedestrians: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly game_set_complexes: (a: number, b: number, c: number) => [number, number];
     readonly game_set_crowd_active: (a: number, b: number) => void;
     readonly game_set_crowd_hour: (a: number, b: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;

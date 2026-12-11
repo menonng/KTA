@@ -195,6 +195,11 @@ pub fn zones(m: &MapData) -> Vec<u8> {
             if b.kind == kind::INDUSTRIAL {
                 return zone::WORKSHOP;
             }
+            // An apartment block is housing whatever stands round it: never the office rule's
+            // tall storeys and curtain walls (its 2.8 m storeys are the facade shader's).
+            if b.kind == kind::APARTMENT {
+                return zone::RESIDENTIAL;
+            }
             let mut t = [0.0f32; 7];
             for dx in -1..=1 {
                 for dz in -1..=1 {
@@ -339,12 +344,17 @@ pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
 pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
     let zs = zones(m);
     let st = crate::facade::styles(m, &zs);
-    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, &st, c, false)).collect()
+    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, &st, &[], c, false)).collect()
 }
 
 /// Mesh one chunk. `far`: the distant form (walls and a flat roof only: no parapets, tile skirts
-/// or gables), about a quarter of the vertices.
-pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], plan: &ChunkPlan, far: bool) -> MeshBuf {
+/// or gables), about a quarter of the vertices. `lows`: the low byte of each building's facade
+/// seed (empty: the building's own seed).
+///
+/// The gable ends of apartment blocks (crate::complex::gable_walls) carry bit 3 of the kind, the
+/// shop-front bit of other buildings: an apartment block has no shop fronts (complex::strip_shops),
+/// and the facade shader paints those walls blank but for the block's number.
+pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], plan: &ChunkPlan, far: bool) -> MeshBuf {
     let mut mb_own = MeshBuf::default();
     let mb = &mut mb_own;
     let mut tri = Vec::new();
@@ -360,8 +370,10 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], plan: &ChunkPlan, far: boo
         let kf_shop = kindflags((b.kind & 7) | 8, false, h);
         let kf_roof = kindflags(b.kind, true, h);
         // The seed carries the zone (top three bits) and the facade type to the facade shader.
-        let seed = crate::facade::pack(b, zs[bi], st[bi]);
+        let low = lows.get(bi).copied().unwrap_or((b.seed & 0xff) as u8);
+        let seed = crate::facade::pack_low(low, zs[bi], st[bi]);
         let style = if far { roof::FLAT } else { roof_style(b) };
+        let gab = if b.kind == crate::data::kind::APARTMENT && !b.shop { crate::complex::gable_walls(b) } else { Vec::new() };
         if style == roof::GABLE {
             gable(mb, p, h, seed, kf_wall, kf_roof, b);
             continue;
@@ -383,7 +395,7 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], plan: &ChunkPlan, far: boo
             let u0 = cm(u);
             let u1 = cm(u + len);
             let hv = cm(h);
-            let kf = if b.shop && b.street.get(i).copied().unwrap_or(false) { kf_shop } else { kf_wall };
+            let kf = if (b.shop && b.street.get(i).copied().unwrap_or(false)) || gab.get(i).copied().unwrap_or(false) { kf_shop } else { kf_wall };
             let b0 = mb.push([a[0], 0.0, a[1]], nn, [u0, 0, seed, kf]);
             let t0 = mb.push([a[0], h, a[1]], nn, [u0, hv, seed, kf]);
             let t1 = mb.push([bb[0], h, bb[1]], nn, [u1, hv, seed, kf]);

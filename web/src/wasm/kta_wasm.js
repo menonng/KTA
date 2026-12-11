@@ -132,6 +132,38 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * Its classes, w x h bytes row by row (crate::complex::ground).
+     * @returns {Uint8Array}
+     */
+    complex_ground() {
+        const ret = wasm.game_complex_ground(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * The ground raster of the complex laid out last: [x0, z0, cell, w, h].
+     * @returns {Float32Array}
+     */
+    complex_ground_frame() {
+        const ret = wasm.game_complex_ground_frame(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Lay out complex i (World::complex_layout): items, 8 floats each; the ground classes
+     * follow from complex_ground.
+     * @param {number} i
+     * @returns {Float32Array}
+     */
+    complex_layout(i) {
+        const ret = wasm.game_complex_layout(this.__wbg_ptr, i);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * What a circle at (x, z) cuts deepest into: [kind, depth, normal x, normal z]; kind 0 none,
      * 1 wall, 2 light box, 3 parked car, 4 street furniture, 5 alley clutter, 6 added box.
      * @param {number} x
@@ -740,6 +772,20 @@ export class Game {
     scare_pedestrians(x, z, r, secs) {
         const ret = wasm.game_scare_pedestrians(this.__wbg_ptr, x, z, r, secs);
         return ret >>> 0;
+    }
+    /**
+     * Hand over the apartment complexes (the `flat` of <region>.complexes.json): returns the
+     * building chunks to mesh again (World::set_complexes).
+     * @param {Float32Array | number[]} flat
+     * @returns {Uint32Array}
+     */
+    set_complexes(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_set_complexes(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
     }
     /**
      * Number of pedestrians out on the street (the first `n` of the crowd).
