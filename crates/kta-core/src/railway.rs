@@ -430,14 +430,11 @@ impl Railway {
                 fence::RETAIN => (0.3, 3.0),
                 _ => (0.08, 1.8),
             };
-            for w in f.pts.windows(2) {
-                let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
-                let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
-                if l < 1e-3 {
-                    continue;
+            // one box per straight stretch, not per sample (fewer obstacles to grid at boot)
+            for (a, e) in crate::geom::straight_runs(&f.pts, 0.1, 24.0) {
+                if let Some(q) = crate::geom::seg_box(f.pts[a], f.pts[e], hw) {
+                    out.push((q, ht));
                 }
-                let n = [d[1] / l * hw, -d[0] / l * hw];
-                out.push(([[w[0][0] + n[0], w[0][1] + n[1]], [w[1][0] + n[0], w[1][1] + n[1]], [w[1][0] - n[0], w[1][1] - n[1]], [w[0][0] - n[0], w[0][1] - n[1]]], ht));
             }
         }
         for p in &self.piers {

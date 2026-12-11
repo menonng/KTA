@@ -25,6 +25,37 @@ fn main() {
     let t0 = std::time::Instant::now();
     let lv = Levels::new(&m);
     println!("solve {:.0} ms, raised {} sunk {} crossings {} short {}", t0.elapsed().as_secs_f64() * 1e3, lv.stats[0], lv.stats[1], lv.stats[2], lv.stats[3]);
+    // the rest of boot stage 1 that the grade separation, roadside and railway add (World::new)
+    let lap = std::time::Instant::now();
+    let mut tick = |name: &str, t: &mut std::time::Instant| {
+        print!("{name} {:.0} ms  ", t.elapsed().as_secs_f64() * 1e3);
+        *t = std::time::Instant::now();
+    };
+    let mut t = lap;
+    let walls = lv.walls(&m);
+    tick("walls", &mut t);
+    let piers = lv.piers(&m);
+    tick("piers", &mut t);
+    let boxes = lv.wall_boxes(&m, &walls);
+    tick("wall boxes", &mut t);
+    let _grids = Levels::band_grids(&walls);
+    tick("band grids", &mut t);
+    let mut m2 = m.clone();
+    m2.levels = Some(std::sync::Arc::new(Levels::new(&m)));
+    t = std::time::Instant::now();
+    let bars = kta_core::roadside::barriers(&m2);
+    tick("barriers", &mut t);
+    let rail = kta_core::railway::Railway::new(&m2);
+    tick("railway", &mut t);
+    let _j = kta_core::lanes::joints(&m2);
+    tick("joints", &mut t);
+    if std::env::var("PROPS").is_ok() {
+        let _p = kta_core::props::Props::new(&m);
+        tick("props (flat)", &mut t);
+        let _p = kta_core::props::Props::new(&m2);
+        tick("props (levels)", &mut t);
+    }
+    println!("\n  obstacles added: barrier quads {}, wall boxes {}, piers {}, railway {}", kta_core::roadside::obstacle_quads(&bars).len(), boxes.len(), piers.len(), rail.obstacles().len());
     let sites: Vec<(&str, f32, f32, f32)> = if a.len() >= 6 {
         vec![("probe", a[3].parse().unwrap(), a[4].parse().unwrap(), a[5].parse().unwrap())]
     } else {

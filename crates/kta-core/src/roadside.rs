@@ -187,14 +187,12 @@ pub fn obstacle_quads(bs: &[Barrier]) -> Vec<([P2; 4], f32)> {
     let mut out = Vec::new();
     for b in bs.iter().filter(|b| !b.deck) {
         let (hw, ht) = barrier_size(b.kind);
-        for w in b.pts.windows(2) {
-            let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
-            let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
-            if l < 1e-3 {
-                continue;
+        // One quad per straight stretch (within 0.1 m of the chord, at most 24 m) rather than
+        // one per sample: fewer obstacles to grid at boot.
+        for (a, e) in crate::geom::straight_runs(&b.pts, 0.1, 24.0) {
+            if let Some(q) = crate::geom::seg_box(b.pts[a], b.pts[e], hw) {
+                out.push((q, ht));
             }
-            let n = [d[1] / l * hw, -d[0] / l * hw];
-            out.push(([[w[0][0] + n[0], w[0][1] + n[1]], [w[1][0] + n[0], w[1][1] + n[1]], [w[1][0] - n[0], w[1][1] - n[1]], [w[0][0] - n[0], w[0][1] - n[1]]], ht));
         }
     }
     out
