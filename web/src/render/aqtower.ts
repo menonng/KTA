@@ -303,16 +303,19 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     info: sign(256, 64, T.wordStrip('INFORMATION', '안내', true, false), T.wordStrip('INFORMATION', '안내', true, true)),
     address: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 102, T.address, { repeat: false, full: true }), roughness: 0.4 })),
     parking: sign(128, 180, T.parking, T.parking),
-    plaza: sign(512, 256, T.aqPlaza(false), T.aqPlaza(true)),
+    plaza: sign(384, 192, T.aqPlaza(false), T.aqPlaza(true)),
     tenants: sign(1024, 116, T.tenants(false), T.tenants(true)),
     roofName: sign(256, 64, T.roofName(false), T.roofName(true)),
     roofMark: sign(128, 128, T.roofMark(false), T.roofMark(true)),
-    billboard: sign(256, 864, T.billboard(false), T.billboard(true)),
+    billboard: sign(192, 648, T.billboard(false), T.billboard(true)),
     drugstore: sign(512, 48, T.fascia('올리브올드', [36, 65, 74], false), T.fascia('올리브올드', [36, 65, 74], true)),
-    cinema: sign(512, 128, T.fascia('CZV', [42, 52, 66], false), T.fascia('CZV', [42, 52, 66], true)),
+    cinema: sign(384, 96, T.fascia('CZV', [42, 52, 66], false), T.fascia('CZV', [42, 52, 66], true)),
     cafe: sign(512, 48, T.fascia('스타덕스', [59, 42, 34], false), T.fascia('스타덕스', [59, 42, 34], true)),
-    // the LED board: lit by day too (its own tick)
-    led: sign(512, 304, T.led(false), T.led(true)),
+    // the LED board: lit by day too (its own tick); one picture for its colour and its light
+    led: (() => {
+      const t = tex.make(384, 228, T.led, { repeat: false, full: true });
+      return keep(new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.45, metalness: 0.2 }));
+    })(),
   };
   await idle();
 

@@ -172,38 +172,34 @@ export const stone: Draw = (g, w, h) => {
 
 /**
  * The big LED board in the front's frame: one bright warm yellow (picked by eye, not a palette
- * colour) with a small AQ PLAZA mark in the middle and the LED pitch faintly showing. `lit`: the
- * same picture (the board makes its own light).
+ * colour) with a small AQ PLAZA mark in the middle and the LED pitch faintly showing. The same
+ * picture is the board's light.
  */
 export const LED_YELLOW: [number, number, number] = [242, 186, 66];
-export function led(lit: boolean): Draw {
-  return (g, w, h) => {
-    const [R, G, B] = LED_YELLOW;
-    const grd = g.createLinearGradient(0, 0, w, h);
-    grd.addColorStop(0, rgb(R + 4, G + 6, B + 6));
-    grd.addColorStop(1, rgb(R - 6, G - 8, B - 4));
-    g.fillStyle = grd;
-    g.fillRect(0, 0, w, h);
-    if (!lit) {
-      g.fillStyle = 'rgba(120,80,20,0.07)';
-      for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 1, h);
-      for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);
-    }
-    g.textBaseline = 'middle';
-    g.textAlign = 'left';
-    const px = h * 0.075;
-    g.font = `300 ${px}px Pretendard, sans-serif`;
-    const wa = g.measureText('AQ').width;
-    g.font = `700 ${px * 0.42}px Pretendard, sans-serif`;
-    const wp = g.measureText('P L A Z A').width;
-    const x0 = (w - wa - px * 0.25 - wp) / 2;
-    g.fillStyle = rgb(78, 62, 40);
-    g.font = `300 ${px}px Pretendard, sans-serif`;
-    g.fillText('AQ', x0, h * 0.5);
-    g.font = `700 ${px * 0.42}px Pretendard, sans-serif`;
-    g.fillText('P L A Z A', x0 + wa + px * 0.25, h * 0.51);
-  };
-}
+export const led: Draw = (g, w, h) => {
+  const [R, G, B] = LED_YELLOW;
+  const grd = g.createLinearGradient(0, 0, w, h);
+  grd.addColorStop(0, rgb(R + 4, G + 6, B + 6));
+  grd.addColorStop(1, rgb(R - 6, G - 8, B - 4));
+  g.fillStyle = grd;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(120,80,20,0.07)';
+  for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 1, h);
+  for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);
+  g.textBaseline = 'middle';
+  g.textAlign = 'left';
+  const px = h * 0.075;
+  g.font = `300 ${px}px Pretendard, sans-serif`;
+  const wa = g.measureText('AQ').width;
+  g.font = `700 ${px * 0.42}px Pretendard, sans-serif`;
+  const wp = g.measureText('P L A Z A').width;
+  const x0 = (w - wa - px * 0.25 - wp) / 2;
+  g.fillStyle = rgb(78, 62, 40);
+  g.font = `300 ${px}px Pretendard, sans-serif`;
+  g.fillText('AQ', x0, h * 0.5);
+  g.font = `700 ${px * 0.42}px Pretendard, sans-serif`;
+  g.fillText('P L A Z A', x0 + wa + px * 0.25, h * 0.51);
+};
 
 /** The AQ PLAZA letter box at the tower's foot (7.2 m x 3.6 m): thin dark AQ over spaced PLAZA. */
 export function aqPlaza(lit: boolean): Draw {
