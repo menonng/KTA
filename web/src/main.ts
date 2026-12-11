@@ -2059,6 +2059,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   Object.assign(api, { glass, glassSnd, glassCar }); // glassCar: nearest parked car (debug)
   // Apartment complexes (render/complexes.ts): repaint their blocks, then dress the sites near the player.
   let complexes: import('./render/complexes').Complexes | null = null;
+  let fuel: import('./render/fuel').FuelStations | null = null;
   void framesDrawn.then(async () => {
     const { Complexes } = await import('./render/complexes');
     complexes = await Complexes.load(here.id, {
@@ -2067,6 +2068,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       reload: () => (kit?.facade?.reload(), glass.reloadFacades()),
     });
     Object.assign(api, { complexes });
+    // Gas stations beside the streets (render/fuel.ts).
+    const { FuelStations } = await import('./render/fuel');
+    fuel = await FuelStations.load(here.id, game, scene);
+    Object.assign(api, { fuel });
   });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
@@ -2515,6 +2520,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     guard.update(dt, aiming, camera, window.innerWidth, window.innerHeight);
     fac.update(px, pz, env.night.value, now / 1000);
     complexes?.update(dt, px, pz);
+    fuel?.update(dt, px, pz);
     lms.update(px, pz, env.night.value);
     mark('sites');
     // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load

@@ -65,14 +65,14 @@ interface Site {
 // ------------------------------------------------------------------------------ textures
 
 /** Atlas tiles (8 x 8 of 128 px): what each box face shows. */
-const T = { CONC: 0, STONE: 1, BOOTHWIN: 2, STRIPE_RW: 3, STRIPE_YK: 4, WOOD: 5, GIWA: 6, PLASTIC: 7, STEEL: 8, TANK: 9, GLASS: 10, MESH: 11, CONC_DARK: 12, LOUVRE: 13, PANEL: 14, DARK: 15, SIGN: 16 };
+export const T = { CONC: 0, STONE: 1, BOOTHWIN: 2, STRIPE_RW: 3, STRIPE_YK: 4, WOOD: 5, GIWA: 6, PLASTIC: 7, STEEL: 8, TANK: 9, GLASS: 10, MESH: 11, CONC_DARK: 12, LOUVRE: 13, PANEL: 14, DARK: 15, SIGN: 16 };
 
 const rnd = (seed: number) => {
   let s = seed >>> 0 || 1;
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 };
 
-function noise(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, base: [number, number, number], amp: number, seed: number, n = 900) {
+export function noise(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, base: [number, number, number], amp: number, seed: number, n = 900) {
   g.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`;
   g.fillRect(x, y, w, h);
   const r = rnd(seed);
@@ -196,7 +196,7 @@ function drawAtlas(g: CanvasRenderingContext2D) {
 }
 
 /** Uv rect of an atlas tile (a hair inside, against bleeding). */
-function tileUV(t: number): [number, number, number, number] {
+export function tileUV(t: number): [number, number, number, number] {
   const u0 = (t % 8) / 8, v0 = Math.floor(t / 8) / 8, e = 1 / 1024;
   // canvas rows run down, uv v up (flipY)
   return [u0 + e, 1 - v0 - 1 / 8 + e, u0 + 1 / 8 - e, 1 - v0 - e];
@@ -236,7 +236,7 @@ function digitsCanvas(g: CanvasRenderingContext2D) {
 }
 
 let shared: ReturnType<typeof makeShared> | null = null;
-function lazyCanvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat = false) {
+export function lazyCanvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat = false) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -271,7 +271,8 @@ function makeShared() {
     tile: { [G.GRASS]: 3, [G.PAVE]: 2, [G.ASPHALT]: 5, [G.RUBBER]: 2, [G.BED]: 2.5 } as Record<number, number>,
   };
 }
-const mats = () => (shared ??= makeShared());
+/** The materials shared by every site (made when the first site is built). */
+export const mats = () => (shared ??= makeShared());
 
 /** Name textures, drawn when a pillar or gable first shows the name (vertical for the pillars). */
 const nameTex = new Map<string, THREE.MeshStandardMaterial>();
@@ -311,7 +312,7 @@ function nameMat(name: number, phase: number, vertical: boolean, era: number) {
 
 // ------------------------------------------------------------------------------ geometry
 
-class Acc {
+export class Acc {
   pos: number[] = [];
   nrm: number[] = [];
   uv: number[] = [];

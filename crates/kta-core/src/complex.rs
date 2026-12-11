@@ -233,6 +233,91 @@ pub fn gable_walls(b: &Building) -> Vec<bool> {
 /// Complexes as the flat list the client hands over: per complex [era, seed, name, phase, year,
 /// outline n, x z .., gates n, (x z nx nz w flags) .., dongs n, (x z number) .., annex n,
 /// (x z role) ..]; flags 1 car, 2 main.
+// ------------------------------------------------------------------------------- gas stations
+
+/// A gas station placed off an OSM fuel point: the canopy's centre and turn (local +z runs along
+/// the street, local +x away from it), its length along the street and depth back from it, and
+/// the brand (0 SQ에너지, 1 an unbranded self-service station).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fuel {
+    pub c: P2,
+    pub yaw: f32,
+    pub len: f32,
+    pub dep: f32,
+    pub brand: u8,
+}
+
+/// Put a forecourt canopy beside the street nearest an OSM fuel point: back from the pavement,
+/// clear of every building and of every road band (with half a metre to spare), within 30 m of
+/// the point. Tries smaller canopies and shifts along the street; None if nothing fits.
+pub fn place_fuel(m: &MapData, ix: &Index, p: P2, seed: u32) -> Option<Fuel> {
+    // the street it fronts: the nearest public carriageway within 45 m of the point
+    let mut best: Option<(f32, P2, P2, f32)> = None;
+    for (ri, si) in ix.segments([p[0] - 45.0, p[1] - 45.0], [p[0] + 45.0, p[1] + 45.0]) {
+        let r = &m.roads[ri as usize];
+        if !public(r.kind) {
+            continue;
+        }
+        let (a, b) = (r.pts[si as usize], r.pts[si as usize + 1]);
+        let l = geom::dist2(a, b).sqrt();
+        if l < 4.0 {
+            continue;
+        }
+        let f = geom::closest_on_segment(p, a, b).0;
+        let edge = r.width * 0.5 + crate::kerb::pavement_width(r.kind);
+        let d = geom::dist2(p, f).sqrt() - edge;
+        if d < 45.0 && best.map_or(true, |b| d < b.0) {
+            best = Some((d, f, [(b[0] - a[0]) / l, (b[1] - a[1]) / l], edge));
+        }
+    }
+    let (_, f, d, edge) = best?;
+    let side = [p[0] - f[0], p[1] - f[1]];
+    let mut n = [-d[1], d[0]];
+    if n[0] * side[0] + n[1] * side[1] < 0.0 {
+        n = [-n[0], -n[1]];
+    }
+    let blds = ix.buildings([p[0] - 60.0, p[1] - 60.0], [p[0] + 60.0, p[1] + 60.0]);
+    let segs = ix.segments([p[0] - 60.0, p[1] - 60.0], [p[0] + 60.0, p[1] + 60.0]);
+    let clear = |c: P2, len: f32, dep: f32| -> bool {
+        let (hl, hd) = (len * 0.5 + 0.3, dep * 0.5 + 0.3);
+        let (nu, nv) = ((hl / 1.0).ceil() as i32, (hd / 1.0).ceil() as i32);
+        for iu in -nu..=nu {
+            for iv in -nv..=nv {
+                let (u, v) = (iu as f32 * hl / nu as f32, iv as f32 * hd / nv as f32);
+                let q = [c[0] + d[0] * u + n[0] * v, c[1] + d[1] * u + n[1] * v];
+                if blds.iter().any(|&bi| geom::point_in_polygon(q, &m.buildings[bi as usize].pts)) {
+                    return false;
+                }
+                if segs.iter().any(|&(ri, si)| {
+                    let r = &m.roads[ri as usize];
+                    let (a, b) = (r.pts[si as usize], r.pts[si as usize + 1]);
+                    let hw = r.width * 0.5 + 0.4;
+                    geom::dist2(geom::closest_on_segment(q, a, b).0, q) < hw * hw
+                }) {
+                    return false;
+                }
+            }
+        }
+        true
+    };
+    let along = (p[0] - f[0]) * d[0] + (p[1] - f[1]) * d[1];
+    for &(len, dep) in &[(16.0f32, 9.0f32), (13.0, 8.0), (10.0, 7.0), (8.0, 6.0)] {
+        for &shift in &[0.0f32, -3.0, 3.0, -6.0, 6.0, -9.0, 9.0] {
+            for &back in &[1.0f32, 2.0, 3.5, 5.0, 8.0] {
+                let o = edge + back + dep * 0.5;
+                let c = [f[0] + d[0] * (along + shift) + n[0] * o, f[1] + d[1] * (along + shift) + n[1] * o];
+                if geom::dist2(c, p) < 35.0 * 35.0 && clear(c, len, dep) {
+                    // turned so that local +x points away from the street (local +x = (cos, -sin))
+                    let y = d[0].atan2(d[1]);
+                    let yaw = if n[0] * y.cos() - n[1] * y.sin() < 0.0 { y + std::f32::consts::PI } else { y };
+                    return Some(Fuel { c, yaw, len, dep, brand: (hash(seed) % 3 == 0) as u8 });
+                }
+            }
+        }
+    }
+    None
+}
+
 /// The `flat` list of a `<region>.complexes.json` (for the check tools; the browser parses it itself).
 pub fn flat_from_json(s: &str) -> Vec<f32> {
     let Some(at) = s.find("\"flat\"") else { return Vec::new() };
@@ -2188,6 +2273,28 @@ mod tests {
         // a slab's two short walls are its gable ends
         assert_eq!(gable_walls(&slab), vec![false, true, false, true]);
         assert_eq!(gable_walls(&tower), vec![false; 4]);
+    }
+
+    #[test]
+    fn gas_station_stands_off_the_street_and_clear_of_buildings() {
+        let m = estate();
+        let ix = Index::new(&m);
+        // a fuel point between the avenue and the slabs, west of the estate
+        let f = place_fuel(&m, &ix, [-60.0, 110.0], 9).expect("placed");
+        let (s, c) = f.yaw.sin_cos();
+        let (d, n) = ([s, c], [c, -s]);
+        for iu in -8..=8 {
+            for iv in -4..=4 {
+                let (u, v) = (iu as f32 * f.len / 16.0, iv as f32 * f.dep / 8.0);
+                let q = [f.c[0] + d[0] * u + n[0] * v, f.c[1] + d[1] * u + n[1] * v];
+                assert!(m.buildings.iter().all(|b| !geom::point_in_polygon(q, &b.pts)), "in a building at {q:?}");
+                // the avenue's carriageway (z 120..140) stays clear
+                assert!(!(q[1] > 119.5 && q[1] < 140.5), "on the avenue at {q:?}");
+            }
+        }
+        // it runs along the avenue (east-west), local +x pointing away from it (north, -z)
+        assert!(s.abs() > 0.99, "yaw {}", f.yaw);
+        assert!(n[1] < -0.99, "x axis {n:?}");
     }
 
     #[test]

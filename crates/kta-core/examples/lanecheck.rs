@@ -23,7 +23,13 @@ fn main() {
     let n0 = w.props.obstacles.len();
     let mut shown = 0;
     if let Ok(p) = std::env::var("COMPLEXES") {
-        eprintln!("complexes laid out: {}", kta_core::complex::load_all(&mut w, &p));
+        let flat = kta_core::complex::flat_from_json(&std::fs::read_to_string(&p).unwrap());
+        w.set_complexes(&flat);
+        let fences = w.props.obstacles.len() - n0;
+        for i in 0..w.complexes.len() {
+            w.complex_layout(i);
+        }
+        eprintln!("complexes laid out: {} (obstacles: fences +{}, all sites laid out +{})", w.complexes.len(), fences, w.props.obstacles.len() - n0);
     }
     let w = w;
     // What stands there: parked cars, placed props (street furniture), kit props, else walls.
