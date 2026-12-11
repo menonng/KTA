@@ -77,6 +77,7 @@ import { HanRiver } from './render/hanriver';
 import { Roadside } from './render/roadside';
 import { Overpass } from './render/overpass';
 import { LaneMarks } from './render/lanemarks';
+import { Railway } from './render/railway';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
 import { StreetLife } from './sim/streetlife';
@@ -883,10 +884,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Painted lanes near the player from the core's lane plan (render/lanemarks.ts).
     laneMarks = new LaneMarks();
     laneMarks.build(game, scene);
-    Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs, overpass, laneMarks });
+    // Surface and elevated railways, cells built near the player (render/railway.ts).
+    railway = new Railway();
+    railway.build(game, scene);
+    Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs, overpass, laneMarks, railway });
   });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
+  let railway: Railway | null = null;
   let han: HanRiver | null = null;
   void framesDrawn
     .then(() => HanRiver.load(here.id))
@@ -2295,6 +2300,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     focusGroundHoles(px, pz);
     overpass?.focus(px, pz);
     laneMarks?.update(px, pz, camera.fov, renderer.domElement.height);
+    railway?.update(px, pz);
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;

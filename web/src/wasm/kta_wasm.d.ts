@@ -216,6 +216,25 @@ export class Game {
      */
     prop_count(): number;
     /**
+     * Level crossings: x, z, kind, track direction x, z, road direction x, z, road half width,
+     * reach of its tracks from the centre (9 each; kta_core::data::xing).
+     */
+    rail_crossings(): Float32Array;
+    /**
+     * Railway fences and walls: per fence kind (0 mesh, 1 noise wall, 2 retaining wall), side,
+     * point count, then x, y, z per point.
+     */
+    rail_fences(): Float32Array;
+    /**
+     * Viaduct piers: x, z, direction x, z, deck half width, rail level (6 each).
+     */
+    rail_piers(): Float32Array;
+    /**
+     * Surface and elevated railway tracks (kta_core::railway): per track kind, n, width, flags,
+     * point count, then x, rail level, z, deck (1: a road passes under) per point.
+     */
+    rail_tracks(): Float32Array;
+    /**
      * Subway track centrelines of the loaded tiles (OSM railway=subway ways, cut at the tile
      * edges with the cut point in both pieces): line (kta_core::data::rail_line, 0 unknown),
      * n, then n (x, z) pairs per way. Called once, when the player first rides a train.
@@ -524,6 +543,10 @@ export interface InitOutput {
     readonly game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
+    readonly game_rail_crossings: (a: number) => [number, number];
+    readonly game_rail_fences: (a: number) => [number, number];
+    readonly game_rail_piers: (a: number) => [number, number];
+    readonly game_rail_tracks: (a: number) => [number, number];
     readonly game_rails: (a: number) => [number, number];
     readonly game_release_boot: (a: number) => void;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];

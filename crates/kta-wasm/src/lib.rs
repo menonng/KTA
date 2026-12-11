@@ -518,6 +518,29 @@ impl Game {
         self.w.levels.piers.iter().flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
     }
 
+    /// Surface and elevated railway tracks (kta_core::railway): per track kind, n, width, flags,
+    /// point count, then x, rail level, z, deck (1: a road passes under) per point.
+    pub fn rail_tracks(&self) -> Vec<f32> {
+        self.w.levels.rail.as_ref().map_or(Vec::new(), |r| r.flatten_tracks(&self.w.map))
+    }
+
+    /// Railway fences and walls: per fence kind (0 mesh, 1 noise wall, 2 retaining wall), side,
+    /// point count, then x, y, z per point.
+    pub fn rail_fences(&self) -> Vec<f32> {
+        self.w.levels.rail.as_ref().map_or(Vec::new(), |r| r.flatten_fences())
+    }
+
+    /// Viaduct piers: x, z, direction x, z, deck half width, rail level (6 each).
+    pub fn rail_piers(&self) -> Vec<f32> {
+        self.w.levels.rail.as_ref().map_or(Vec::new(), |r| r.flatten_piers())
+    }
+
+    /// Level crossings: x, z, kind, track direction x, z, road direction x, z, road half width,
+    /// reach of its tracks from the centre (9 each; kta_core::data::xing).
+    pub fn rail_crossings(&self) -> Vec<f32> {
+        kta_core::railway::crossings(&self.w.map)
+    }
+
     /// Surface of the road off the ground under (x, z) nearest height y (within tol), else NaN.
     pub fn level_y(&self, x: f32, z: f32, y: f32, tol: f32) -> f32 {
         self.w.level_y([x, z], y, tol).unwrap_or(f32::NAN)

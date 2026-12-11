@@ -13,6 +13,7 @@ pub mod overroad;
 pub mod roadclear;
 pub mod roadlevel;
 pub mod lanes;
+pub mod railway;
 pub mod roadside;
 pub mod setback;
 pub mod props;
@@ -160,6 +161,8 @@ pub struct Levelled {
     pub empty: Option<SegGrid>,
     /// Junction degrees for the lane markings (crate::lanes).
     pub joints: lanes::Joints,
+    /// Surface and elevated railways: rail levels, fences, piers (crate::railway).
+    pub rail: Option<railway::Railway>,
 }
 
 impl Levelled {
@@ -216,7 +219,10 @@ impl WorldBoot {
                 props.obstacles.extend(roadside::obstacle_quads(&self.barriers));
                 props.obstacles.extend(wall_boxes);
                 props.obstacles.extend(roadlevel::Levels::pier_boxes(&piers));
-                self.levels = Levelled { grids: roadlevel::Levels::band_grids(&walls), walls, piers, empty: Some(SegGrid::from_segments(&[], &[], 8.0)), joints: lanes::joints(&self.map) };
+                // The railway's fences, walls and viaduct piers keep everyone off the track bed.
+                let rail = railway::Railway::new(&self.map);
+                props.obstacles.extend(rail.obstacles());
+                self.levels = Levelled { grids: roadlevel::Levels::band_grids(&walls), walls, piers, empty: Some(SegGrid::from_segments(&[], &[], 8.0)), joints: lanes::joints(&self.map), rail: Some(rail) };
                 self.props = Some(props);
             }
             2 => {

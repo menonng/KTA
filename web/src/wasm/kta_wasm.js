@@ -579,6 +579,49 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * Level crossings: x, z, kind, track direction x, z, road direction x, z, road half width,
+     * reach of its tracks from the centre (9 each; kta_core::data::xing).
+     * @returns {Float32Array}
+     */
+    rail_crossings() {
+        const ret = wasm.game_rail_crossings(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Railway fences and walls: per fence kind (0 mesh, 1 noise wall, 2 retaining wall), side,
+     * point count, then x, y, z per point.
+     * @returns {Float32Array}
+     */
+    rail_fences() {
+        const ret = wasm.game_rail_fences(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Viaduct piers: x, z, direction x, z, deck half width, rail level (6 each).
+     * @returns {Float32Array}
+     */
+    rail_piers() {
+        const ret = wasm.game_rail_piers(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Surface and elevated railway tracks (kta_core::railway): per track kind, n, width, flags,
+     * point count, then x, rail level, z, deck (1: a road passes under) per point.
+     * @returns {Float32Array}
+     */
+    rail_tracks() {
+        const ret = wasm.game_rail_tracks(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Subway track centrelines of the loaded tiles (OSM railway=subway ways, cut at the tile
      * edges with the cut point in both pieces): line (kta_core::data::rail_line, 0 unknown),
      * n, then n (x, z) pairs per way. Called once, when the player first rides a train.
