@@ -159,6 +159,8 @@ export class Play {
   private knockAt: [number, number] = [0, 0];
   private crashT = -9;
   private crashV = 0;
+  /** A two-wheeler's crash hard enough to throw the rider (play/freedom.ts calls throwOff next frame). */
+  thrown = 0;
   private arrestT = 0;
   private officers: Officer[] = [];
   /** The 또롱이 rental running: game minutes ridden, warnings given. */
@@ -1377,11 +1379,28 @@ export class Play {
     return q;
   }
 
+  /**
+   * Thrown off a two-wheeler in a crash: the bike left lying on its side where it stopped, the
+   * rider over the bars onto the road ahead, hurt by the speed and down for a moment.
+   */
+  throwOff() {
+    const imp = this.thrown;
+    this.thrown = 0;
+    const c = this.car;
+    if (!c || c.t < TWO || this.anim || c.under || this.state !== 'play') return false;
+    const d = 0.7 + Math.min(2.4, imp * 0.13);
+    const r = this.d.game.resolve_circle(c.x + Math.sin(c.yaw) * d, c.z + Math.cos(c.yaw) * d, 0.3);
+    this.finishExit(r[0], r[1], c.steer >= 0 ? 1 : -1);
+    this.damage(Math.min(45, (imp - 5) * 3.2), 0.6);
+    this.stunT = Math.max(this.stunT, 1.3 + Math.min(2.2, imp * 0.09));
+    return true;
+  }
+
   /** Off the vehicle: leave it parked (or docked) and put the player at (x, z) or by the driver's door. */
-  private finishExit(fx?: number, fz?: number) {
+  private finishExit(fx?: number, fz?: number, lying = 0) {
     const c = this.car!;
     // The damage stays with it: dents, a failing engine, a fire that is still burning.
-    const parked: Car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, y: c.y, pitch: c.pitch, under: c.under, dmg: c.dmg, eng: c.eng, fireT: c.fireT, blame: c.blame, v: 0, steer: 0, stuck: 0, back: 0 };
+    const parked: Car = { t: c.t, x: c.x, z: c.z, yaw: c.yaw, color: c.color, route: c.route, seed: c.seed, y: c.y, pitch: c.pitch, under: c.under, dmg: c.dmg, eng: c.eng, fireT: c.fireT, blame: c.blame, v: 0, steer: 0, stuck: 0, back: 0, ...(lying ? { lean: lying * 1.38 } : {}) };
     const st = c.t === TTAREUNGI && this.rent ? this.stationAt(c.x, c.z) : null;
     // Returned at a station: into the first free dock.
     const slot = st?.slots.find((q) => !this.d.cars.parkedCars.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.4));
@@ -1902,7 +1921,8 @@ export class Play {
       // raises it once, unless it then hits a good deal harder (crashlog.ts).
       if (imp > 4 && (this.clock - this.crashT > CRASH_COOLDOWN || imp > this.crashV * 1.5)) {
         this.events.push({ k: 'crash', v: imp });
-        if (imp > 11) this.hurt((imp - 11) * 2.2);
+        if (c.t >= TWO && imp > 6.5) this.thrown = Math.max(this.thrown, imp);
+        else if (imp > 11) this.hurt((imp - 11) * 2.2);
         this.crashT = this.clock;
         this.crashV = imp;
         if (CRASHLOG) crashLog.add({ t: performance.now() / 1000, x: this.knockAt[0], z: this.knockAt[1], what: what || '?', v: imp, crash: true });

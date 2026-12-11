@@ -762,7 +762,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   // Climbing onto things, roofs, street shops, bikes (play/freedom.ts).
   const free = freedom({
-    game, moves, play, traffic, busRide, scene, camera, shopping, cvs,
+    game, moves, play, traffic, busRide, scene, camera, shopping, cvs, cars: carLayer,
     aiming: () => input.mouseR && !play.driving && play.arsenal.spec.ranged,
     panes: () => glass.list(),
     toast: (t, ms) => hud.toast(t, ms ?? 2000),

@@ -14,6 +14,7 @@ import type { Stores } from './stores';
 import type { Shopping } from './shopping';
 import type { StreetCvs } from '../render/storefront';
 import type { Walker } from '../render/humans';
+import { AlleyBikes } from '../sim/twowheel';
 
 export interface FreedomDeps {
   game: Game;
@@ -30,6 +31,8 @@ export interface FreedomDeps {
   aiming: () => boolean;
   /** Breakable glass panes known so far (play/glass.ts list()). */
   panes: () => { key: string; broken: boolean; x: number; y: number; z: number; hw: number }[];
+  /** The car layer's parked list (two-wheelers join it). */
+  cars: ConstructorParameters<typeof AlleyBikes>[1];
   toast: (text: string, ms?: number) => void;
   sound: (name: string, vol?: number) => void;
   /** Something else has the player (a train ride, a black market, a shop's panel). */
@@ -56,6 +59,8 @@ export function freedom(d: FreedomDeps) {
   let roofs: Rooftops | null = null;
   // The street stores (play/stores.ts, render/storefront.ts): likewise.
   let stores: Stores | null = null;
+  // Bikes and scooters left in the narrow streets (sim/twowheel.ts).
+  const bikes = new AlleyBikes(game, d.cars);
   let t = 0, loading = false, loadingStores = false;
   const at = [0, 0];
   return {
@@ -79,6 +84,12 @@ export function freedom(d: FreedomDeps) {
         );
       }
       roofs?.update(dt, pv[0], pv[2]);
+      if (t > 4) bikes.update(pv[0], pv[2]);
+      // thrown off a two-wheeler by last frame's crash
+      if (play.thrown) {
+        if (play.driving) play.throwOff();
+        else play.thrown = 0;
+      }
       climb.pre(dt, pv);
       stores?.update(dt, pv, d.camera);
       busRide.above = climb.feet > 2.4;
@@ -116,6 +127,19 @@ export function freedom(d: FreedomDeps) {
         get stores() {
           return stores;
         },
+      },
+      bike: {
+        near: () => bikes.near(at[0], at[1]),
+        /** Debug: onto two-wheeler i of near() (stood beside it, then F). */
+        mount: (i: number) => {
+          const c = d.cars.parkedCars[i];
+          if (!c || c.t < 10) return false;
+          game.place_player(c.x + Math.cos(c.yaw) * 0.6, c.z - Math.sin(c.yaw) * 0.6, c.yaw, 0);
+          play.use(c.x + Math.cos(c.yaw) * 0.6, c.z - Math.sin(c.yaw) * 0.6, new Float32Array(0));
+          return true;
+        },
+        stats: () => bikes.stats,
+        bikes,
       },
       roof: {
         near: () => roofs?.near(at[0], at[1]) ?? [],
