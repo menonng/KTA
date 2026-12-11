@@ -170,3 +170,31 @@ export function splitSegmentsByCell(seg: Float32Array, cell = CELL): Float32Arra
   }
   return out;
 }
+
+/**
+ * Instances of one geometry as one `InstancedMesh` per square map cell (each instance by its
+ * translation), each with its own bounds: an instanced mesh over the whole map is drawn whole
+ * wherever the camera is.
+ */
+export function instancedByCell(geo: THREE.BufferGeometry, mat: THREE.Material, items: { m: THREE.Matrix4; c?: THREE.Color }[], cell = CELL * 2): THREE.InstancedMesh[] {
+  const by = new Map<number, { m: THREE.Matrix4; c?: THREE.Color }[]>();
+  for (const it of items) {
+    const e = it.m.elements;
+    const key = (Math.floor(e[12] / cell) + 32768) * 65536 + (Math.floor(e[14] / cell) + 32768);
+    const v = by.get(key);
+    if (v) v.push(it);
+    else by.set(key, [it]);
+  }
+  const out: THREE.InstancedMesh[] = [];
+  for (const list of by.values()) {
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((it, i) => {
+      im.setMatrixAt(i, it.m);
+      if (it.c) im.setColorAt(i, it.c);
+    });
+    im.computeBoundingSphere();
+    im.computeBoundingBox();
+    out.push(im);
+  }
+  return out;
+}

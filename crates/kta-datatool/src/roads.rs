@@ -1,0 +1,729 @@
+//! `kta-datatool --patch-roads <tiles_dir> <region> <osm_dir> [--dry]`: reads OSM road and rail
+//! ways (the official API's `/map` chunks reduced to JSON: `{"ways": [{id, tags, geom: [[lat,
+//! lon] ..]}], "xnodes": [{id, lat, lon, tags}]}`) and stores in the built tiles what a full
+//! build threw away:
+//!
+//! - per road (matched to its OSM way by geometry) its structure (bridge, layer, motorroad,
+//!   ramp), tagged lanes, and the roadside decided by rules (pavement or not, and where not,
+//!   guardrail / concrete barrier / noise wall): docs/implementation-plan.md 2026-12-10 (33);
+//! - road tunnels and underpasses (`tunnel`, `layer` < 0);
+//! - surface and elevated railway tracks, and level crossings.
+//!
+//! Every other table is written back as read. Running it again gives the same tiles (all four
+//! things are worked out from scratch each time), so it can follow any other patch.
+
+use kta_core::data::{self, edge, ext, road, track, xing, MapData, RoadExt, Way, Xing, ONEWAY};
+use kta_core::geom::{closest_on_segment, dist2, point_in_polygon, P2};
+use std::collections::{BTreeMap, HashMap};
+
+/// The urban expressways (도시고속도로) when a way lacks `motorroad=yes`.
+const MOTOR_NAMES: &[&str] = &["강변북로", "올림픽대로", "내부순환로", "서부간선도로", "북부간선도로", "동부간선도로", "강남순환로", "경부고속도로"];
+
+struct OsmWay {
+    id: i64,
+    tags: HashMap<String, String>,
+    pts: Vec<P2>,
+}
+
+impl OsmWay {
+    fn tag(&self, k: &str) -> &str {
+        self.tags.get(k).map_or("", |s| s.as_str())
+    }
+    fn layer(&self) -> i32 {
+        self.tag("layer").trim().parse::<i32>().unwrap_or(0)
+    }
+    fn bridge(&self) -> bool {
+        let b = self.tag("bridge");
+        !b.is_empty() && b != "no"
+    }
+    fn tunnel(&self) -> bool {
+        let t = self.tag("tunnel");
+        (!t.is_empty() && t != "no") || self.layer() < 0
+    }
+}
+
+/// Road class of a `highway` value (as the full build maps it), 0 for none.
+fn road_kind(hw: &str) -> u8 {
+    match hw {
+        "primary" | "trunk" | "motorway" => road::PRIMARY,
+        "secondary" => road::SECONDARY,
+        "tertiary" => road::TERTIARY,
+        "primary_link" | "secondary_link" | "tertiary_link" | "trunk_link" | "motorway_link" => road::LINK,
+        "residential" | "unclassified" | "living_street" => road::RESIDENTIAL,
+        "service" => road::SERVICE,
+        "pedestrian" => road::PEDESTRIAN,
+        "footway" | "path" | "cycleway" => road::FOOTWAY,
+        "busway" => road::BUS,
+        _ => 0,
+    }
+}
+
+fn parse_num(s: &str) -> Option<f32> {
+    let t: String = s.trim().chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+    t.parse().ok()
+}
+
+/// Carriageway width as the full build works it out (width, lanes, class default).
+fn road_width(w: &OsmWay, rk: u8, oneway: bool) -> f32 {
+    let default_w = match rk {
+        road::PRIMARY => 24.0,
+        road::SECONDARY => 16.0,
+        road::TERTIARY => 11.0,
+        road::LINK => 8.0,
+        road::RESIDENTIAL => 6.0,
+        road::SERVICE => 4.0,
+        road::PEDESTRIAN => 8.0,
+        road::BUS => 5.0,
+        _ => 2.6,
+    };
+    let lanes_w = if rk == road::BUS { None } else { parse_num(w.tag("lanes")).map(|l| l * 3.25 + 1.0) };
+    parse_num(w.tag("width")).or(lanes_w).unwrap_or(if oneway { default_w * 0.5 + 1.0 } else { default_w }).clamp(1.5, 60.0)
+}
+
+/// Segments of some ways in a coarse grid (cell `c` m): (way, segment) per cell.
+struct SegIndex {
+    c: f32,
+    cells: HashMap<(i32, i32), Vec<(u32, u32)>>,
+}
+
+impl SegIndex {
+    fn new(c: f32) -> SegIndex {
+        SegIndex { c, cells: HashMap::new() }
+    }
+    fn add(&mut self, wi: usize, pts: &[P2]) {
+        for (si, s) in pts.windows(2).enumerate() {
+            let (x0, x1) = ((s[0][0].min(s[1][0]) / self.c).floor() as i32, (s[0][0].max(s[1][0]) / self.c).floor() as i32);
+            let (z0, z1) = ((s[0][1].min(s[1][1]) / self.c).floor() as i32, (s[0][1].max(s[1][1]) / self.c).floor() as i32);
+            if (x1 - x0 + 1) * (z1 - z0 + 1) > 4000 {
+                continue;
+            }
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    self.cells.entry((x, z)).or_default().push((wi as u32, si as u32));
+                }
+            }
+        }
+    }
+    fn near(&self, p: P2, r: f32, out: &mut Vec<(u32, u32)>) {
+        out.clear();
+        let (x0, x1) = (((p[0] - r) / self.c).floor() as i32, ((p[0] + r) / self.c).floor() as i32);
+        let (z0, z1) = (((p[1] - r) / self.c).floor() as i32, ((p[1] + r) / self.c).floor() as i32);
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                if let Some(l) = self.cells.get(&(x, z)) {
+                    out.extend_from_slice(l);
+                }
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+    }
+}
+
+fn unit(a: P2, b: P2) -> P2 {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let l = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-6);
+    [d[0] / l, d[1] / l]
+}
+
+/// Samples along a polyline every `step` m, `skip` m in from both ends: (point, direction).
+fn samples(pts: &[P2], step: f32, skip: f32) -> Vec<(P2, P2)> {
+    let total: f32 = pts.windows(2).map(|w| dist2(w[0], w[1]).sqrt()).sum();
+    let mut out = Vec::new();
+    let skip = skip.min(total * 0.3);
+    let mut s = skip;
+    while s <= total - skip + 1e-3 {
+        let mut acc = 0.0;
+        for w in pts.windows(2) {
+            let l = dist2(w[0], w[1]).sqrt();
+            if acc + l >= s && l > 1e-4 {
+                let t = (s - acc) / l;
+                out.push(([w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t], unit(w[0], w[1])));
+                break;
+            }
+            acc += l;
+        }
+        s += step;
+    }
+    out
+}
+
+/// The Han inside the map (`<region>.river.json`): the water outline less its islands.
+struct River {
+    water: Vec<P2>,
+    islands: Vec<Vec<P2>>,
+}
+
+impl River {
+    fn load(path: &std::path::Path) -> Option<River> {
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+        let ring = |a: &serde_json::Value| -> Vec<P2> { a.as_array().map(|a| a.iter().filter_map(|p| Some([p[0].as_f64()? as f32, p[1].as_f64()? as f32])).collect()).unwrap_or_default() };
+        let water = ring(&v["water"]);
+        let islands = v["islands"].as_array().map(|a| a.iter().map(|i| ring(if i.is_array() && i[0].is_array() && i[0][0].is_array() { &i[0] } else { i })).collect()).unwrap_or_default();
+        Some(River { water, islands })
+    }
+    fn wet(&self, p: P2) -> bool {
+        point_in_polygon(p, &self.water) && !self.islands.iter().any(|i| i.len() >= 3 && point_in_polygon(p, i))
+    }
+    /// Over the water or within `m` metres of it.
+    fn near(&self, p: P2, m: f32) -> bool {
+        if self.wet(p) {
+            return true;
+        }
+        let m2 = m * m;
+        self.water.windows(2).any(|s| {
+            if (p[0] - s[0][0]).abs() > 3000.0 && (p[0] - s[1][0]).abs() > 3000.0 {
+                return false;
+            }
+            let (c, _) = closest_on_segment(p, s[0], s[1]);
+            dist2(c, p) < m2
+        })
+    }
+}
+
+#[derive(Default)]
+struct Stats {
+    roads: usize,
+    matched: usize,
+    motor: usize,
+    bridges: usize,
+    river: usize,
+    walk_sides: usize,
+    walk_dropped: usize,
+    barrier_sides: [usize; 4],
+    tunnels: usize,
+    tracks: usize,
+    track_km: f32,
+    xings: usize,
+}
+
+pub fn patch_roads(args: &[String]) {
+    let (dir, region, osm_dir) = (std::path::Path::new(&args[2]), args[3].as_str(), std::path::Path::new(&args[4]));
+    let dry = args.iter().any(|a| a == "--dry");
+    let man_path = dir.parent().unwrap().join(format!("{region}.tiles.json"));
+    let man_txt = std::fs::read_to_string(&man_path).expect("tiles manifest");
+    let man: serde_json::Value = serde_json::from_str(&man_txt).unwrap();
+    let t = man["tile"].as_f64().unwrap() as f32;
+    let (lat0, lon0) = (man["origin"][0].as_f64().unwrap(), man["origin"][1].as_f64().unwrap());
+    let (kx, kz) = (111_320.0 * lat0.to_radians().cos(), 110_574.0);
+    let proj = |la: f64, lo: f64| -> P2 { [((lo - lon0) * kx) as f32, (-(la - lat0) * kz) as f32] };
+    let mut tiles: Vec<((i32, i32), String, MapData, Vec<u8>)> = Vec::new();
+    for e in man["tiles"].as_array().unwrap() {
+        let f = e["file"].as_str().unwrap().to_string();
+        let bytes = std::fs::read(dir.parent().unwrap().join(&f)).unwrap();
+        let m = data::parse(&bytes).unwrap();
+        let ij = (e["ix"].as_i64().unwrap() as i32, e["iz"].as_i64().unwrap() as i32);
+        let off = [(ij.0 as f32 + 0.5) * t, (ij.1 as f32 + 0.5) * t];
+        assert!(data::write_tile(&m, off) == bytes, "{f} does not read back byte for byte");
+        tiles.push((ij, f, m, bytes));
+    }
+    let tile_at: HashMap<(i32, i32), usize> = tiles.iter().enumerate().map(|(i, t)| (t.0, i)).collect();
+    let key = |p: P2| ((p[0] / t).floor() as i32, (p[1] / t).floor() as i32);
+
+    // OSM ways, each once (chunks overlap), in id order.
+    let mut by_id: BTreeMap<i64, OsmWay> = BTreeMap::new();
+    let mut xnodes: BTreeMap<i64, (P2, HashMap<String, String>)> = BTreeMap::new();
+    let mut files: Vec<_> = std::fs::read_dir(osm_dir).expect("osm dir").filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "json")).collect();
+    files.sort();
+    for f in &files {
+        let Ok(txt) = std::fs::read_to_string(f) else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) else { continue };
+        for w in v["ways"].as_array().into_iter().flatten() {
+            let id = w["id"].as_i64().unwrap_or(0);
+            let pts: Vec<P2> = w["geom"].as_array().into_iter().flatten().filter_map(|p| Some(proj(p[0].as_f64()?, p[1].as_f64()?))).collect();
+            if pts.len() < 2 || by_id.get(&id).map_or(false, |o| o.pts.len() >= pts.len()) {
+                continue;
+            }
+            let tags = w["tags"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
+            by_id.insert(id, OsmWay { id, tags, pts });
+        }
+        for n in v["xnodes"].as_array().into_iter().flatten() {
+            let (Some(id), Some(la), Some(lo)) = (n["id"].as_i64(), n["lat"].as_f64(), n["lon"].as_f64()) else { continue };
+            let tags = n["tags"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
+            xnodes.insert(id, (proj(la, lo), tags));
+        }
+    }
+    let ways: Vec<OsmWay> = by_id.into_values().collect();
+    eprintln!("{} OSM ways, {} crossing nodes from {} chunk files", ways.len(), xnodes.len(), files.len());
+    let river = River::load(&dir.parent().unwrap().join(format!("{region}.river.json")));
+
+    // Car ways by class, footways (pavement evidence).
+    let mut car = SegIndex::new(20.0);
+    let mut foot = SegIndex::new(20.0);
+    for (i, w) in ways.iter().enumerate() {
+        let rk = road_kind(w.tag("highway"));
+        if rk == 0 || w.tag("area") == "yes" {
+            continue;
+        }
+        if rk == road::FOOTWAY || rk == road::PEDESTRIAN {
+            if w.tag("footway") != "crossing" && !w.tunnel() {
+                foot.add(i, &w.pts);
+            }
+        } else if !w.tunnel() {
+            car.add(i, &w.pts);
+        }
+    }
+
+    // Buildings of all tiles (walls by a road; housing for noise walls).
+    let mut walls = SegIndex::new(20.0);
+    let mut wall_pts: Vec<(Vec<P2>, bool)> = Vec::new();
+    for (_, _, m, _) in &tiles {
+        for b in &m.buildings {
+            if b.pts.len() >= 3 {
+                let mut ring = b.pts.clone();
+                ring.push(b.pts[0]);
+                walls.add(wall_pts.len(), &ring);
+                wall_pts.push((ring, kta_core::data::kind::housing(b.kind)));
+            }
+        }
+    }
+
+    let mut st = Stats::default();
+    let mut new_ext: Vec<Vec<RoadExt>> = Vec::new();
+    let mut near = Vec::new();
+    for (_, _, m, _) in &tiles {
+        let mut out = Vec::with_capacity(m.roads.len());
+        for r in &m.roads {
+            st.roads += 1;
+            out.push(road_ext(r, &ways, &car, &foot, &walls, &wall_pts, river.as_ref(), &mut near, &mut st));
+        }
+        new_ext.push(out);
+    }
+
+    // Tunnels, tracks and crossings, each in the tile its piece's middle falls in.
+    let mut tunnels: Vec<Vec<Way>> = vec![Vec::new(); tiles.len()];
+    let mut tracks: Vec<Vec<Way>> = vec![Vec::new(); tiles.len()];
+    let mut xings: Vec<Vec<Xing>> = vec![Vec::new(); tiles.len()];
+    let mut names: Vec<Vec<String>> = vec![Vec::new(); tiles.len()];
+    for w in &ways {
+        let rk = road_kind(w.tag("highway"));
+        let rail = w.tag("railway");
+        let way = if rk != 0 && !matches!(rk, road::FOOTWAY | road::PEDESTRIAN) && w.tunnel() && w.tag("area") != "yes" {
+            let ow = w.tag("oneway");
+            let oneway = matches!(ow, "yes" | "1" | "true" | "-1") || w.tag("junction") == "roundabout";
+            let mut pts = w.pts.clone();
+            if ow == "-1" {
+                pts.reverse();
+            }
+            let layer = if w.layer() < 0 { w.layer() } else { -1 };
+            Some((Way { pts, kind: rk | if oneway { ONEWAY } else { 0 }, n: parse_num(w.tag("lanes")).unwrap_or(0.0) as u8, width: road_width(w, rk, oneway), layer: layer.max(-9) as i8, flags: 0, name: 0 }, true))
+        } else if matches!(rail, "rail" | "light_rail" | "subway" | "narrow_gauge") && !w.tunnel() {
+            let svc = w.tag("service");
+            let kind = if rail == "subway" {
+                track::SUBWAY
+            } else {
+                match svc {
+                    "yard" => track::YARD,
+                    "siding" | "spur" | "crossover" => track::SIDING,
+                    _ => track::MAIN,
+                }
+            };
+            let mut flags = 0;
+            if w.bridge() || w.layer() > 0 {
+                flags |= track::BRIDGE;
+            }
+            if w.tag("embankment") == "yes" {
+                flags |= track::EMBANKMENT;
+            }
+            if w.tag("cutting") == "yes" {
+                flags |= track::CUTTING;
+            }
+            if !w.tag("electrified").is_empty() && w.tag("electrified") != "no" {
+                flags |= track::ELECTRIFIED;
+            }
+            let n = parse_num(w.tag("tracks")).map_or(1, |v| v.clamp(1.0, 8.0) as u8);
+            Some((Way { pts: w.pts.clone(), kind, n, width: 3.0 + 4.0 * (n as f32 - 1.0), layer: w.layer().clamp(0, 9) as i8, flags, name: 0 }, false))
+        } else {
+            None
+        };
+        let Some((way, tunnel)) = way else { continue };
+        let name = w.tag("name").to_string();
+        // Runs inside the built tiles (tracks: off the river, which draws its own rail decks).
+        let mut runs: Vec<Vec<P2>> = Vec::new();
+        let mut cur: Vec<P2> = Vec::new();
+        for p in densify(&way.pts, 10.0) {
+            let ok = tile_at.contains_key(&key(p)) && (tunnel || river.as_ref().map_or(true, |r| !r.near(p, 12.0)));
+            if ok {
+                cur.push(p);
+            } else if cur.len() >= 2 {
+                runs.push(std::mem::take(&mut cur));
+            } else {
+                cur.clear();
+            }
+        }
+        if cur.len() >= 2 {
+            runs.push(cur);
+        }
+        for run in runs {
+            let run = simplify(&run, 0.05);
+            for piece in pieces(&run, t) {
+                let (lo, hi) = bbox(&piece);
+                let ti = tile_at[&key([(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5])];
+                let len: f32 = piece.windows(2).map(|s| dist2(s[0], s[1]).sqrt()).sum();
+                let mut wp = way.clone();
+                wp.pts = piece;
+                let ni = names[ti].iter().position(|n| *n == name).unwrap_or_else(|| {
+                    names[ti].push(name.clone());
+                    names[ti].len() - 1
+                });
+                wp.name = ni as u16;
+                if tunnel {
+                    st.tunnels += 1;
+                    tunnels[ti].push(wp);
+                } else {
+                    st.tracks += 1;
+                    st.track_km += len / 1000.0;
+                    tracks[ti].push(wp);
+                }
+            }
+        }
+        let _ = w.id;
+    }
+    // Level crossings the chunks have no node for: a surface track and a street at grade sharing
+    // a vertex (the crossing node itself).
+    {
+        let q = |p: P2| ((p[0] * 10.0).round() as i32, (p[1] * 10.0).round() as i32);
+        let mut road_v: HashMap<(i32, i32), u8> = HashMap::new();
+        for w in &ways {
+            let rk = road_kind(w.tag("highway"));
+            if rk == 0 || w.tunnel() || w.bridge() || w.layer() != 0 {
+                continue;
+            }
+            let foot = matches!(rk, road::FOOTWAY | road::PEDESTRIAN);
+            for &p in &w.pts {
+                let e = road_v.entry(q(p)).or_insert(2);
+                *e = (*e).min(if foot { 1 } else { 0 });
+            }
+        }
+        let mut seen: std::collections::BTreeSet<(i32, i32)> = xnodes.values().map(|(p, _)| q(*p)).collect();
+        for w in &ways {
+            if !matches!(w.tag("railway"), "rail" | "light_rail") || w.tunnel() || w.bridge() || w.layer() != 0 {
+                continue;
+            }
+            for &p in &w.pts {
+                let k = q(p);
+                if let Some(&kind) = road_v.get(&k) {
+                    if kind < 2 && seen.insert(k) {
+                        let mut tags = HashMap::new();
+                        tags.insert("railway".to_string(), if kind == 0 { "level_crossing" } else { "crossing" }.to_string());
+                        xnodes.insert(-(xnodes.len() as i64) - 1, (p, tags));
+                    }
+                }
+            }
+        }
+    }
+    for (p, tags) in xnodes.values() {
+        let Some(&ti) = tile_at.get(&key(*p)) else { continue };
+        let kind = match (tags.get("railway").map(|s| s.as_str()), tags.get("crossing:barrier").map(|s| s.as_str())) {
+            (Some("crossing"), _) => xing::FOOT,
+            (Some("level_crossing"), Some("full" | "yes" | "double_full")) => xing::FULL,
+            (Some("level_crossing"), Some("no")) => xing::LIGHTS,
+            (Some("level_crossing"), _) => xing::HALF,
+            _ => continue,
+        };
+        st.xings += 1;
+        xings[ti].push(Xing { x: p[0], z: p[1], kind });
+    }
+
+    eprintln!(
+        "{} roads, {} matched to OSM ways: {} motorroad, {} bridge or raised, {} by the river; {} sides with a pavement, {} pavements taken off by the rules; sides with guardrail {}, barrier {}, noise wall {}",
+        st.roads, st.matched, st.motor, st.bridges, st.river, st.walk_sides, st.walk_dropped, st.barrier_sides[1], st.barrier_sides[2], st.barrier_sides[3]
+    );
+    eprintln!("{} tunnel pieces, {} track pieces ({:.1} km), {} level crossings", st.tunnels, st.tracks, st.track_km, st.xings);
+    if dry {
+        return;
+    }
+    let mut written = 0;
+    let mut man_out = man_txt.clone();
+    for (ti, ((ix, iz), f, m, old)) in tiles.iter_mut().enumerate() {
+        m.road_ext = if m.roads.is_empty() { Vec::new() } else { std::mem::take(&mut new_ext[ti]) };
+        // Names: those of the road tables first (indices kept), the new ones after.
+        m.tunnels.clear();
+        m.tracks.clear();
+        let tn = std::mem::take(&mut tunnels[ti]);
+        let tr = std::mem::take(&mut tracks[ti]);
+        // Drop names only the old tunnel / track lists used? They stay (harmless, a few bytes).
+        let remap: Vec<u16> = names[ti].iter().map(|n| m.intern(n)).collect();
+        m.tunnels = tn.into_iter().map(|mut w| (w.name = remap[w.name as usize], w).1).collect();
+        m.tracks = tr.into_iter().map(|mut w| (w.name = remap[w.name as usize], w).1).collect();
+        m.xings = std::mem::take(&mut xings[ti]);
+        let off = [(*ix as f32 + 0.5) * t, (*iz as f32 + 0.5) * t];
+        let b = data::write_tile(m, off);
+        if b != *old {
+            std::fs::write(dir.parent().unwrap().join(&*f), &b).unwrap();
+            written += 1;
+        }
+        let key = format!("\"file\":\"{f}\",\"bytes\":");
+        let at = man_out.find(&key).unwrap_or_else(|| panic!("manifest entry for {f}")) + key.len();
+        let end = at + man_out[at..].find(|c: char| !c.is_ascii_digit()).unwrap();
+        man_out.replace_range(at..end, &b.len().to_string());
+    }
+    std::fs::write(&man_path, man_out).unwrap();
+    eprintln!("wrote {written} tiles");
+}
+
+fn bbox(p: &[P2]) -> (P2, P2) {
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for q in p {
+        lo = [lo[0].min(q[0]), lo[1].min(q[1])];
+        hi = [hi[0].max(q[0]), hi[1].max(q[1])];
+    }
+    (lo, hi)
+}
+
+/// Extra points so no step is longer than `step` (for clipping against tiles and the river).
+fn densify(pts: &[P2], step: f32) -> Vec<P2> {
+    let mut out = vec![pts[0]];
+    for w in pts.windows(2) {
+        let n = (dist2(w[0], w[1]).sqrt() / step).ceil().max(1.0) as usize;
+        for k in 1..=n {
+            let f = k as f32 / n as f32;
+            out.push([w[0][0] + (w[1][0] - w[0][0]) * f, w[0][1] + (w[1][1] - w[0][1]) * f]);
+        }
+    }
+    out
+}
+
+/// Drops points that lie on the line between their neighbours (within `tol` m).
+fn simplify(pts: &[P2], tol: f32) -> Vec<P2> {
+    let mut out: Vec<P2> = vec![pts[0]];
+    for i in 1..pts.len() {
+        if i + 1 < pts.len() {
+            let a = *out.last().unwrap();
+            let (c, _) = closest_on_segment(pts[i], a, pts[i + 1]);
+            if dist2(c, pts[i]) < tol * tol {
+                continue;
+            }
+        }
+        out.push(pts[i]);
+    }
+    out
+}
+
+/// Pieces of a polyline whose box is no wider than `t` (the cut point in both).
+fn pieces(pts: &[P2], t: f32) -> Vec<Vec<P2>> {
+    let mut out = Vec::new();
+    let mut cur: Vec<P2> = Vec::new();
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for &p in pts {
+        let nlo = [lo[0].min(p[0]), lo[1].min(p[1])];
+        let nhi = [hi[0].max(p[0]), hi[1].max(p[1])];
+        if cur.len() >= 2 && (nhi[0] - nlo[0] > t * 0.9 || nhi[1] - nlo[1] > t * 0.9) {
+            let last = *cur.last().unwrap();
+            out.push(std::mem::take(&mut cur));
+            cur.push(last);
+            lo = last;
+            hi = last;
+        }
+        cur.push(p);
+        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+        hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+    }
+    if cur.len() >= 2 {
+        out.push(cur);
+    }
+    out
+}
+
+/// Fraction of samples along one side of a road (`sd` > 0 left) that `hit` says yes to.
+fn side_share(pts: &[P2], sd: f32, mut hit: impl FnMut(P2, P2, P2) -> bool) -> f32 {
+    let s = samples(pts, 8.0, 6.0);
+    if s.is_empty() {
+        return 0.0;
+    }
+    let n = s.iter().filter(|(p, d)| hit(*p, *d, [d[1] * sd, -d[0] * sd])).count();
+    n as f32 / s.len() as f32
+}
+
+#[allow(clippy::too_many_arguments)]
+fn road_ext(r: &data::Road, ways: &[OsmWay], car: &SegIndex, foot: &SegIndex, walls: &SegIndex, wall_pts: &[(Vec<P2>, bool)], river: Option<&River>, near: &mut Vec<(u32, u32)>, st: &mut Stats) -> RoadExt {
+    let base = r.kind & !ONEWAY;
+    let oneway = r.kind & ONEWAY != 0;
+    let mut e = RoadExt::default();
+    if r.pts.len() < 2 || matches!(base, road::FOOTWAY | road::PEDESTRIAN) {
+        return e;
+    }
+    // The OSM way: vote by length over the road's segments (same class, parallel, within 1.5 m).
+    let mut votes: HashMap<u32, f32> = HashMap::new();
+    let mut total = 0.0;
+    for s in r.pts.windows(2) {
+        let l = dist2(s[0], s[1]).sqrt();
+        total += l;
+        if l < 0.05 {
+            continue;
+        }
+        let d = unit(s[0], s[1]);
+        let n = ((l / 6.0).ceil() as usize).clamp(1, 40);
+        for k in 0..n {
+            let f = (k as f32 + 0.5) / n as f32;
+            let p = [s[0][0] + (s[1][0] - s[0][0]) * f, s[0][1] + (s[1][1] - s[0][1]) * f];
+            car.near(p, 1.5, near);
+            let mut best = (2.25f32, u32::MAX);
+            for &(wi, si) in near.iter() {
+                let w = &ways[wi as usize];
+                let wk = road_kind(w.tag("highway"));
+                if wk != base && !(base == road::LINK && wk == road::PRIMARY) {
+                    continue;
+                }
+                let (a, b) = (w.pts[si as usize], w.pts[si as usize + 1]);
+                let dd = unit(a, b);
+                if (dd[0] * d[0] + dd[1] * d[1]).abs() < 0.9 {
+                    continue;
+                }
+                let (c, _) = closest_on_segment(p, a, b);
+                let q = dist2(c, p);
+                if q < best.0 {
+                    best = (q, wi);
+                }
+            }
+            if best.1 != u32::MAX {
+                *votes.entry(best.1).or_default() += l / n as f32;
+            }
+        }
+    }
+    let mut vs: Vec<(u32, f32)> = votes.into_iter().collect();
+    vs.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
+    let Some(&(wi, v)) = vs.first().filter(|v| v.1 >= total * 0.3) else { return e };
+    let _ = v;
+    let w = &ways[wi as usize];
+    st.matched += 1;
+    e.flags |= ext::KNOWN;
+    let hw = w.tag("highway");
+    let bridge = w.bridge();
+    let layer = if w.layer() == 0 && bridge { 1 } else { w.layer() };
+    e.layer = layer.clamp(-9, 9) as i8;
+    e.lanes = parse_num(w.tag("lanes")).unwrap_or(0.0).clamp(0.0, 16.0) as u8;
+    let named_motor = MOTOR_NAMES.iter().any(|n| w.tag("name").starts_with(n));
+    let motor = w.tag("motorroad") == "yes" || hw == "motorway" || (hw == "trunk" && named_motor && w.tag("motorroad") != "no");
+    let ramp = matches!(hw, "trunk_link" | "motorway_link") || (base == road::LINK && w.tag("motorroad") == "yes");
+    if motor || ramp {
+        e.flags |= ext::MOTORROAD;
+        st.motor += 1;
+    }
+    if ramp {
+        e.flags |= ext::RAMP;
+    }
+    if bridge || layer > 0 {
+        e.flags |= ext::BRIDGE;
+        st.bridges += 1;
+    }
+    if river.map_or(false, |rv| r.pts.iter().any(|&p| rv.near(p, 25.0)) || densify(&r.pts, 20.0).iter().any(|&p| rv.wet(p))) {
+        e.flags |= ext::RIVER;
+        st.river += 1;
+    }
+    let raised = e.flags & ext::BRIDGE != 0;
+    let river_deck = e.flags & ext::RIVER != 0;
+    let h = r.width * 0.5;
+    let mut walk = [false; 2];
+    let mut edges = [edge::NONE; 2];
+    for (k, sd) in [1.0f32, -1.0].into_iter().enumerate() {
+        // 4.3 rule 1-2: expressways, their ramps and raised ramps have no pavement.
+        if motor || ramp {
+            let housing = side_share(&r.pts, sd, |p, _d, n| {
+                let q = [p[0] + n[0] * (h + 25.0), p[1] + n[1] * (h + 25.0)];
+                walls.near(q, 25.0, near);
+                near.iter().any(|&(bi, _)| wall_pts[bi as usize].1)
+            });
+            edges[k] = if raised || river_deck {
+                edge::BARRIER
+            } else if oneway && sd > 0.0 {
+                // the median side of one carriageway
+                edge::BARRIER
+            } else if housing > 0.3 {
+                edge::NOISE
+            } else {
+                edge::GUARDRAIL
+            };
+            continue;
+        }
+        if !matches!(base, road::PRIMARY | road::SECONDARY | road::TERTIARY) {
+            // links, lanes and alleys: no pavement (as before); a raised link has a parapet
+            if raised && !river_deck && base == road::LINK {
+                edges[k] = edge::BARRIER;
+            }
+            continue;
+        }
+        // Separately drawn pavement or a parallel footway within 12 m of the kerb.
+        let sep = side_share(&r.pts, sd, |p, d, n| {
+            let q = [p[0] + n[0] * (h + 5.0), p[1] + n[1] * (h + 5.0)];
+            foot.near(q, 8.0, near);
+            near.iter().any(|&(fi, si)| {
+                let fw = &ways[fi as usize];
+                let (a, b) = (fw.pts[si as usize], fw.pts[si as usize + 1]);
+                let dd = unit(a, b);
+                if (dd[0] * d[0] + dd[1] * d[1]).abs() < 0.85 {
+                    return false;
+                }
+                let (c, _) = closest_on_segment(p, a, b);
+                let v = [c[0] - p[0], c[1] - p[1]];
+                let lat = v[0] * n[0] + v[1] * n[1];
+                let along = v[0] * d[0] + v[1] * d[1];
+                lat > h - 0.5 && lat < h + 12.0 && along.abs() < 6.0
+            })
+        });
+        // sidewalk tags (rule 4)
+        let tag_side = |key: &str| -> Option<bool> {
+            match w.tag(key) {
+                "yes" | "both" => Some(true),
+                "no" | "none" => Some(false),
+                "separate" => None,
+                _ => None,
+            }
+        };
+        let side_key = if sd > 0.0 { "sidewalk:left" } else { "sidewalk:right" };
+        let tagged = tag_side(side_key).or_else(|| tag_side("sidewalk:both")).or_else(|| match w.tag("sidewalk") {
+            "both" | "yes" => Some(true),
+            "no" | "none" => Some(false),
+            "left" => Some(sd > 0.0),
+            "right" => Some(sd < 0.0),
+            _ => None,
+        });
+        // 'left' / 'right' of the way's own direction: our point order is reversed for oneway=-1
+        let tagged = if w.tag("oneway") == "-1" && matches!(w.tag("sidewalk"), "left" | "right") { tagged.map(|_| matches!((w.tag("sidewalk"), sd > 0.0), ("left", false) | ("right", true))) } else { tagged };
+        let default = if oneway { sd < 0.0 } else { true };
+        let mut yes = match tagged {
+            Some(v) => v,
+            None if sep > 0.35 => true,
+            None if raised && !river_deck => false,
+            None => default,
+        };
+        // 4.3 rule 5: walls standing at the carriageway (no room for a pavement).
+        if yes && tagged.is_none() && sep <= 0.35 {
+            let hug = side_share(&r.pts, sd, |p, d, n| {
+                let q = [p[0] + n[0] * (h + 0.5), p[1] + n[1] * (h + 0.5)];
+                walls.near(q, 3.0, near);
+                near.iter().any(|&(bi, si)| {
+                    let ring = &wall_pts[bi as usize].0;
+                    let (c, _) = closest_on_segment(p, ring[si as usize], ring[si as usize + 1]);
+                    let v = [c[0] - p[0], c[1] - p[1]];
+                    let lat = v[0] * n[0] + v[1] * n[1];
+                    lat > -0.5 && lat < h + 1.0 && (v[0] * d[0] + v[1] * d[1]).abs() < 4.0
+                })
+            });
+            if hug > 0.5 {
+                yes = false;
+                st.walk_dropped += 1;
+            }
+        }
+        if !yes && default && tagged.is_none() && raised {
+            st.walk_dropped += 1;
+        }
+        walk[k] = yes;
+        if !yes && raised && !river_deck {
+            edges[k] = edge::BARRIER;
+        }
+    }
+    if walk[0] {
+        e.flags |= ext::WALK_L;
+        st.walk_sides += 1;
+    }
+    if walk[1] {
+        e.flags |= ext::WALK_R;
+        st.walk_sides += 1;
+    }
+    for k in 0..2 {
+        st.barrier_sides[edges[k] as usize] += 1;
+    }
+    e.edge = edges[0] | (edges[1] << 4);
+    e
+}

@@ -1,0 +1,920 @@
+//! Heights of the roads that leave the ground: overpasses, interchange ramps, viaducts over the
+//! railway and underpasses (docs/implementation-plan.md 2026-12-10 (33)). The map is flat and
+//! the core's ground has one height, so a road's height is a profile along it, worked out at load
+//! from what `kta-datatool --patch-roads` stored (bridge, layer, tunnels) and from where roads and
+//! tracks cross without meeting:
+//!
+//! - long bridges, raised expressway ramps and second-level decks want `DECK` m per layer;
+//!   tunnels want `TUNNEL` m;
+//! - junctions with a street at grade and everything by the Han (the river renderer holds those
+//!   decks at street level) stay at 0;
+//! - between them a road climbs or falls at most `GRADE`;
+//! - where two roads (or a road and a track) cross without a shared node, the upper one (higher
+//!   OSM layer) is raised until there is `CLEAR_ROAD` (`CLEAR_RAIL` over a track) between them, and
+//!   where it cannot be (a junction too close), the lower one is lowered instead.
+//!
+//! Every height is then `clamp(lift + sink, -GRADE·d0, min(GRADE·d0, dips))` with d0 the distance
+//! along the roads to the nearest pinned junction: each term changes by at most GRADE per metre,
+//! so the profile does too. The deck height, grade and clearances are estimates (road structure
+//! rule: 4.5 m headroom plus a 1.5-2.5 m deck; 6-8 % ramps), not survey values.
+
+use crate::data::{ext, road, track, MapData, ONEWAY};
+use crate::geom::{closest_on_segment, dist2, FastMap, P2};
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
+
+/// Deck top above the street per OSM layer (m).
+pub const DECK: f32 = 6.5;
+/// Steepest ramp (rise per metre).
+pub const GRADE: f32 = 0.06;
+/// Road under road: headroom 4.5 m plus the upper deck.
+pub const CLEAR_ROAD: f32 = 5.8;
+/// Road over a railway: overhead line clearance plus the deck.
+pub const CLEAR_RAIL: f32 = 7.2;
+/// Road tunnel floor below the street.
+pub const TUNNEL: f32 = -7.5;
+/// Bridges at least this long (or ramps, expressways, upper decks) are decks even where they
+/// cross nothing; shorter ones (over a stream) stay at grade unless something passes beneath.
+const LONG_BRIDGE: f32 = 100.0;
+
+/// Way index: `map.roads` first, then `map.tunnels`.
+#[derive(Default, Debug)]
+pub struct Levels {
+    /// Per way: None at grade, else its points (with the crossing points put in) and heights.
+    pub prof: Vec<Option<(Vec<P2>, Vec<f32>)>>,
+    pub nr: usize,
+    half: Vec<f32>,
+    grid: FastMap<(i32, i32), Vec<(u32, u32)>>,
+    /// raised ways, sunk ways, crossings looked at, crossings left short of headroom
+    pub stats: [usize; 4],
+    /// The carriageways by cell near the ways off the ground, built once for walls, piers and
+    /// wall boxes (it was built three times over the whole map: ~0.2 s of boot).
+    ground: std::sync::OnceLock<FastMap<(i32, i32), Vec<(u32, u32)>>>,
+}
+
+const GC: f32 = 16.0;
+
+fn cell(p: P2) -> (i32, i32) {
+    ((p[0] / GC).floor() as i32, (p[1] / GC).floor() as i32)
+}
+
+#[derive(Copy, Clone, PartialEq)]
+struct Item(f32, u32);
+impl Eq for Item {}
+impl PartialOrd for Item {
+    fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
+        Some(self.cmp(o))
+    }
+}
+impl Ord for Item {
+    fn cmp(&self, o: &Self) -> Ordering {
+        self.0.partial_cmp(&o.0).unwrap_or(Ordering::Equal).then(self.1.cmp(&o.1))
+    }
+}
+
+/// Upper envelope `max(seed - GRADE·d)` (only values above 0 kept).
+fn spread_max(adj: &[Vec<(u32, f32)>], seeds: &FastMap<u32, f32>) -> FastMap<u32, f32> {
+    spread_max_blocked(adj, seeds, &[])
+}
+
+/// As `spread_max`, never entering nodes marked in `block`.
+fn spread_max_blocked(adj: &[Vec<(u32, f32)>], seeds: &FastMap<u32, f32>, block: &[bool]) -> FastMap<u32, f32> {
+    let mut best: FastMap<u32, f32> = FastMap::default();
+    let mut q = BinaryHeap::new();
+    for (&n, &v) in seeds {
+        if v > 0.0 {
+            q.push(Item(v, n));
+        }
+    }
+    while let Some(Item(v, n)) = q.pop() {
+        if best.get(&n).is_some_and(|&b| b >= v) {
+            continue;
+        }
+        best.insert(n, v);
+        for &(m, l) in &adj[n as usize] {
+            let w = v - GRADE * l;
+            if w > 0.0 && !block.get(m as usize).copied().unwrap_or(false) && best.get(&m).map_or(true, |&b| b < w) {
+                q.push(Item(w, m));
+            }
+        }
+    }
+    best
+}
+
+/// Distance along the roads from the nearest seed, only over `region` (None: everywhere).
+fn distances(adj: &[Vec<(u32, f32)>], seeds: impl Iterator<Item = (u32, f32)>, region: Option<&FastMap<u32, f32>>, cap: f32) -> FastMap<u32, f32> {
+    let mut best: FastMap<u32, f32> = FastMap::default();
+    let mut q = BinaryHeap::new();
+    for (n, d0) in seeds {
+        q.push(Item(-d0, n));
+    }
+    while let Some(Item(nd, n)) = q.pop() {
+        let d = -nd;
+        if best.get(&n).is_some_and(|&b| b <= d) {
+            continue;
+        }
+        best.insert(n, d);
+        for &(m, l) in &adj[n as usize] {
+            let e = d + l;
+            if e < cap && region.map_or(true, |r| r.contains_key(&m)) && best.get(&m).map_or(true, |&b| b > e) {
+                q.push(Item(-e, m));
+            }
+        }
+    }
+    best
+}
+
+/// Under this a raised road stands on a solid embankment between retaining walls; over it the
+/// deck is open underneath on piers.
+pub const OPEN_UNDER: f32 = 4.5;
+/// Off the ground by more than this a road edge gets a wall (parapet, retaining wall).
+pub const EDGE: f32 = 1.0;
+/// Edge walls stand this far outside the carriageway's half width (m).
+pub const WALL_OUT: f32 = 0.45;
+/// A tunnel deeper than this is covered: the street over it is whole (m).
+pub const COVER: f32 = 5.0;
+/// Height band of the level collision grids (m).
+pub const BAND: f32 = 1.0;
+
+/// One run of a road edge off the ground: the parapet on a deck or ramp, which is also the
+/// retaining wall down to the street under a low ramp, or the wall of a cutting.
+#[derive(Clone, Debug)]
+pub struct Wall {
+    pub way: u32,
+    pub side: f32,
+    pub pts: Vec<P2>,
+    /// Road surface height at each point.
+    pub ys: Vec<f32>,
+}
+
+/// A pier under an open deck: foot centre, the deck's direction there, deck half width, deck height.
+#[derive(Clone, Copy, Debug)]
+pub struct Pier {
+    pub p: P2,
+    pub dir: P2,
+    pub half: f32,
+    pub h: f32,
+}
+
+impl Levels {
+    /// The walls along the edges of the roads off the ground, cut where the edge meets another
+    /// carriageway at about the same height (a ramp merging, a street at grade crossing a cutting).
+    pub fn walls(&self, m: &MapData) -> Vec<Wall> {
+        let ground = self.ground.get_or_init(|| road_grid(m, self));
+        let mut out = Vec::new();
+        for (wi, p) in self.prof.iter().enumerate() {
+            let Some((pts, hs)) = p else { continue };
+            let half = self.half[wi];
+            for side in [1.0f32, -1.0] {
+                let mut run: Vec<(P2, f32)> = Vec::new();
+                let flush = |run: &mut Vec<(P2, f32)>, out: &mut Vec<Wall>| {
+                    if run.len() >= 2 {
+                        out.push(Wall { way: wi as u32, side, pts: run.iter().map(|q| q.0).collect(), ys: run.iter().map(|q| q.1).collect() });
+                    }
+                    run.clear();
+                };
+                for (si, s) in pts.windows(2).enumerate() {
+                    let len = dist2(s[0], s[1]).sqrt();
+                    if len < 1e-3 {
+                        continue;
+                    }
+                    let t = [(s[1][0] - s[0][0]) / len, (s[1][1] - s[0][1]) / len];
+                    let n = [t[1] * side, -t[0] * side];
+                    let k = (len / 2.0).ceil().max(1.0) as usize;
+                    for j in 0..=k {
+                        if j == k && si + 2 < pts.len() {
+                            break; // the next segment starts here
+                        }
+                        let u = j as f32 / k as f32;
+                        let c = [s[0][0] + (s[1][0] - s[0][0]) * u, s[0][1] + (s[1][1] - s[0][1]) * u];
+                        let h = hs[si] + (hs[si + 1] - hs[si]) * u;
+                        // the wall face a hard shoulder's width out, like the roadside barriers
+                        let q = [c[0] + n[0] * (half + WALL_OUT), c[1] + n[1] * (half + WALL_OUT)];
+                        let open = h.abs() > EDGE && !self.covered(q, h, wi as u32, &ground, m);
+                        if open {
+                            run.push((q, h));
+                        } else {
+                            flush(&mut run, &mut out);
+                        }
+                    }
+                }
+                flush(&mut run, &mut out);
+            }
+        }
+        out
+    }
+
+    /// Is edge point `q` (surface height `h`) on another carriageway at about that height?
+    fn covered(&self, q: P2, h: f32, own: u32, ground: &FastMap<(i32, i32), Vec<(u32, u32)>>, m: &MapData) -> bool {
+        if let Some(l) = self.grid.get(&cell(q)) {
+            for &(wi, si) in l {
+                if wi == own {
+                    continue;
+                }
+                let (pts, hs) = self.profile(wi as usize).unwrap();
+                let (a, b) = (pts[si as usize], pts[si as usize + 1]);
+                let (c, t) = closest_on_segment(q, a, b);
+                let hh = self.half[wi as usize] + 0.3;
+                // Ramps side by side a little apart in height share one edge: no wall between them
+                // (a body cannot step across more than the surface tolerance anyway, World::level_y).
+                if dist2(c, q) < hh * hh && (hs[si as usize] + (hs[si as usize + 1] - hs[si as usize]) * t - h).abs() < 3.0 {
+                    return true;
+                }
+            }
+        }
+        h.abs() < 1.5 && self.at_grade(m, ground, q, 0.3, own)
+    }
+
+    /// Is a carriageway lower than `top` at `q` (its half width plus `pad`), other than way `own`?
+    fn road_below(&self, m: &MapData, ground: &FastMap<(i32, i32), Vec<(u32, u32)>>, q: P2, pad: f32, own: u32, top: f32) -> bool {
+        let Some(l) = ground.get(&cell(q)) else { return false };
+        l.iter().any(|&(ri, si)| {
+            let r = &m.roads[ri as usize];
+            let (c, _) = closest_on_segment(q, r.pts[si as usize], r.pts[si as usize + 1]);
+            let hh = r.width * 0.5 + pad;
+            ri != own && dist2(c, q) < hh * hh && self.height_on(ri as usize, c) < top
+        })
+    }
+
+    /// Is a carriageway at street level (within EDGE of the ground) at `q` (its half width plus
+    /// `pad`), other than way `own`?
+    fn at_grade(&self, m: &MapData, ground: &FastMap<(i32, i32), Vec<(u32, u32)>>, q: P2, pad: f32, own: u32) -> bool {
+        let Some(l) = ground.get(&cell(q)) else { return false };
+        l.iter().any(|&(ri, si)| {
+            if ri == own {
+                return false;
+            }
+            let r = &m.roads[ri as usize];
+            let (c, _) = closest_on_segment(q, r.pts[si as usize], r.pts[si as usize + 1]);
+            let hh = r.width * 0.5 + pad;
+            dist2(c, q) < hh * hh && (self.prof[ri as usize].is_none() || self.height_on(ri as usize, c).abs() < EDGE)
+        })
+    }
+
+    /// Piers every ~30 m under the open decks, left out where a carriageway at grade passes under.
+    pub fn piers(&self, m: &MapData) -> Vec<Pier> {
+        let ground = self.ground.get_or_init(|| road_grid(m, self));
+        let mut out = Vec::new();
+        for (wi, p) in self.prof.iter().enumerate() {
+            let Some((pts, hs)) = p else { continue };
+            if wi >= self.nr {
+                continue;
+            }
+            let half = self.half[wi];
+            let mut next = 15.0f32;
+            let mut along = 0.0f32;
+            for (si, s) in pts.windows(2).enumerate() {
+                let len = dist2(s[0], s[1]).sqrt();
+                if len < 1e-3 {
+                    continue;
+                }
+                while next <= along + len {
+                    let u = (next - along) / len;
+                    next += 30.0;
+                    let h = hs[si] + (hs[si + 1] - hs[si]) * u;
+                    if h < OPEN_UNDER {
+                        continue;
+                    }
+                    let c = [s[0][0] + (s[1][0] - s[0][0]) * u, s[0][1] + (s[1][1] - s[0][1]) * u];
+                    if !self.road_below(m, &ground, c, 2.0, wi as u32, h - 2.0) {
+                        out.push(Pier { p: c, dir: [(s[1][0] - s[0][0]) / len, (s[1][1] - s[0][1]) / len], half, h });
+                    }
+                }
+                along += len;
+            }
+        }
+        out
+    }
+
+    /// Foot boxes of the piers (centre ± axes), for the street-level collision grid.
+    pub fn pier_boxes(piers: &[Pier]) -> Vec<([P2; 4], f32)> {
+        let mut o = Vec::new();
+        for pr in piers {
+            let n = [pr.dir[1], -pr.dir[0]];
+            let cols: &[f32] = if pr.half > 7.0 { &[-0.5, 0.5] } else { &[0.0] };
+            for &f in cols {
+                let c = [pr.p[0] + n[0] * pr.half * f, pr.p[1] + n[1] * pr.half * f];
+                let (a, b) = (0.9, 0.9);
+                o.push((
+                    [
+                        [c[0] - pr.dir[0] * a - n[0] * b, c[1] - pr.dir[1] * a - n[1] * b],
+                        [c[0] + pr.dir[0] * a - n[0] * b, c[1] + pr.dir[1] * a - n[1] * b],
+                        [c[0] + pr.dir[0] * a + n[0] * b, c[1] + pr.dir[1] * a + n[1] * b],
+                        [c[0] - pr.dir[0] * a + n[0] * b, c[1] - pr.dir[1] * a + n[1] * b],
+                    ],
+                    pr.h,
+                ));
+            }
+        }
+        o
+    }
+
+    /// Thin boxes along the walls that block the street: retaining walls under low ramps and the
+    /// walls of cuttings (open decks are passed under).
+    /// Left out: where a carriageway at grade crosses over a cutting or under a ramp, and tunnels
+    /// deeper than `COVER` (the ground is whole over them).
+    pub fn wall_boxes(&self, m: &MapData, walls: &[Wall]) -> Vec<([P2; 4], f32)> {
+        let ground = self.ground.get_or_init(|| road_grid(m, self));
+        let mut o = Vec::new();
+        let mut keep: Vec<bool> = Vec::new();
+        for w in walls {
+            let tunnel = w.way as usize >= self.nr;
+            keep.clear();
+            for (i, s) in w.pts.windows(2).enumerate() {
+                let (h0, h1) = (w.ys[i], w.ys[i + 1]);
+                // (a tunnel is covered all along: OSM tags the open approaches as plain roads)
+                let blocks = |h: f32| !tunnel && ((h > EDGE && h < OPEN_UNDER) || h < -EDGE);
+                let c = [(s[0][0] + s[1][0]) * 0.5, (s[0][1] + s[1][1]) * 0.5];
+                // another carriageway near street level here: the ramps run side by side
+                keep.push((blocks(h0) || blocks(h1)) && !(self.at_grade(m, ground, c, 1.0, u32::MAX) || self.road_below(m, ground, c, 1.0, w.way, 3.0)));
+            }
+            // One box per straight stretch of kept samples (the walls are sampled every 2 m; one
+            // box each was ~60k obstacles).
+            let mut i = 0;
+            while i < keep.len() {
+                if !keep[i] {
+                    i += 1;
+                    continue;
+                }
+                let s = i;
+                while i < keep.len() && keep[i] {
+                    i += 1;
+                }
+                // segments s..i, points s..=i
+                for (a, b) in crate::geom::straight_runs(&w.pts[s..=i], 0.1, 24.0) {
+                    let (a, b) = (s + a, s + b);
+                    let h = w.ys[a..=b].iter().fold(1.0f32, |m, &y| m.max(y));
+                    if let Some(q) = crate::geom::seg_box(w.pts[a], w.pts[b], 0.2) {
+                        o.push((q, h));
+                    }
+                }
+            }
+        }
+        o
+    }
+
+    /// Collision grids for whoever is on a road off the ground, by height band: the walls whose
+    /// run passes within a band of that height.
+    pub fn band_grids(walls: &[Wall]) -> FastMap<i32, crate::sim::SegGrid> {
+        let mut by: FastMap<i32, (Vec<[P2; 2]>, Vec<f32>)> = FastMap::default();
+        for w in walls {
+            for (i, s) in w.pts.windows(2).enumerate() {
+                // (a wall 2 m above or below belongs to another deck, not this one)
+                let (lo, hi) = (w.ys[i].min(w.ys[i + 1]) - 0.9, w.ys[i].max(w.ys[i + 1]) + 0.9);
+                for b in band(lo)..=band(hi) {
+                    let e = by.entry(b).or_default();
+                    e.0.push([s[0], s[1]]);
+                    e.1.push(hi + 1.0);
+                }
+            }
+        }
+        by.into_iter().map(|(b, (s, h))| (b, crate::sim::SegGrid::from_segments(&s, &h, 8.0))).collect()
+    }
+
+    /// Flat list of walls for the renderer: way, side, n, then x, y, z per point.
+    pub fn flatten_walls(walls: &[Wall]) -> Vec<f32> {
+        let mut o = Vec::new();
+        for w in walls {
+            o.extend_from_slice(&[w.way as f32, w.side, w.pts.len() as f32]);
+            for (p, y) in w.pts.iter().zip(&w.ys) {
+                o.extend_from_slice(&[p[0], *y, p[1]]);
+            }
+        }
+        o
+    }
+}
+
+pub fn band(y: f32) -> i32 {
+    (y / BAND).floor() as i32
+}
+
+/// Grid of the carriageways at grade (not footways) by GC cell: (road, segment), only in the
+/// cells within one of a way off the ground (every query point is on or just beside one).
+fn road_grid(m: &MapData, lv: &Levels) -> FastMap<(i32, i32), Vec<(u32, u32)>> {
+    let mut g: FastMap<(i32, i32), Vec<(u32, u32)>> = FastMap::default();
+    for &(x, z) in lv.grid.keys() {
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                g.entry((x + dx, z + dz)).or_default();
+            }
+        }
+    }
+    for (ri, r) in m.roads.iter().enumerate() {
+        if matches!(r.kind & !ONEWAY, road::FOOTWAY | road::PEDESTRIAN) {
+            continue;
+        }
+        let pad = r.width * 0.5 + 2.0;
+        for (si, s) in r.pts.windows(2).enumerate() {
+            let (k0, k1) = (cell([s[0][0].min(s[1][0]) - pad, s[0][1].min(s[1][1]) - pad]), cell([s[0][0].max(s[1][0]) + pad, s[0][1].max(s[1][1]) + pad]));
+            if (k1.0 - k0.0 + 1) * (k1.1 - k0.1 + 1) > 4000 {
+                continue;
+            }
+            for z in k0.1..=k1.1 {
+                for x in k0.0..=k1.0 {
+                    if let Some(l) = g.get_mut(&(x, z)) {
+                        l.push((ri as u32, si as u32));
+                    }
+                }
+            }
+        }
+    }
+    g.retain(|_, l| !l.is_empty());
+    g
+}
+
+/// Height the solver gives a railway where a road crosses it: the elevated metro (Line 2 viaducts)
+/// runs high on piers; the main lines run at grade or on short bridges over street underpasses.
+pub fn track_height(t: &crate::data::Way) -> f32 {
+    if t.kind == track::SUBWAY && t.flags & track::BRIDGE != 0 {
+        VIADUCT
+    } else {
+        0.0
+    }
+}
+
+/// Rail level of the elevated metro viaducts (estimate).
+pub const VIADUCT: f32 = 8.0;
+
+struct Way<'a> {
+    pts: &'a [P2],
+    half: f32,
+    layer: i32,
+    flags: u8,
+    tunnel: bool,
+    kind: u8,
+}
+
+fn seg_cross(a0: P2, a1: P2, b0: P2, b1: P2) -> Option<(f32, f32)> {
+    let r = [a1[0] - a0[0], a1[1] - a0[1]];
+    let s = [b1[0] - b0[0], b1[1] - b0[1]];
+    let den = r[0] * s[1] - r[1] * s[0];
+    if den.abs() < 1e-9 {
+        return None;
+    }
+    let q = [b0[0] - a0[0], b0[1] - a0[1]];
+    let t = (q[0] * s[1] - q[1] * s[0]) / den;
+    let u = (q[0] * r[1] - q[1] * r[0]) / den;
+    (t > 1e-4 && t < 1.0 - 1e-4 && u > 1e-4 && u < 1.0 - 1e-4).then_some((t, u))
+}
+
+impl Levels {
+    pub fn new(m: &MapData) -> Levels {
+        let nr = m.roads.len();
+        let mut ways: Vec<Way> = Vec::with_capacity(nr + m.tunnels.len());
+        for (i, r) in m.roads.iter().enumerate() {
+            let e = m.ext(i);
+            ways.push(Way { pts: &r.pts, half: r.width * 0.5, layer: e.layer as i32, flags: e.flags, tunnel: false, kind: r.kind & !ONEWAY });
+        }
+        for t in &m.tunnels {
+            ways.push(Way { pts: &t.pts, half: t.width * 0.5, layer: (t.layer as i32).min(-1), flags: 0, tunnel: true, kind: t.kind & !ONEWAY });
+        }
+        let car = |w: &Way| !matches!(w.kind, road::FOOTWAY | road::PEDESTRIAN | road::BUS) && w.pts.len() >= 2;
+        let mut lv = Levels { prof: (0..ways.len()).map(|_| None).collect(), nr, half: ways.iter().map(|w| w.half).collect(), ..Default::default() };
+        if m.tracks.is_empty() && !ways.iter().any(|w| w.tunnel || w.flags & ext::BRIDGE != 0) {
+            return lv;
+        }
+
+        // Crossings without a shared node: (way a, seg, t), (way b or track !0, seg, t), clearance.
+        let mut sgrid: FastMap<(i32, i32), Vec<(u32, u32)>> = FastMap::default();
+        for (wi, w) in ways.iter().enumerate() {
+            if !car(w) {
+                continue;
+            }
+            for (si, s) in w.pts.windows(2).enumerate() {
+                let (k0, k1) = (cell([s[0][0].min(s[1][0]), s[0][1].min(s[1][1])]), cell([s[0][0].max(s[1][0]), s[0][1].max(s[1][1])]));
+                if (k1.0 - k0.0 + 1) * (k1.1 - k0.1 + 1) > 2000 {
+                    continue;
+                }
+                for z in k0.1..=k1.1 {
+                    for x in k0.0..=k1.0 {
+                        sgrid.entry((x, z)).or_default().push((wi as u32, si as u32));
+                    }
+                }
+            }
+        }
+        // (a, seg a, t a, b, seg b, t b, needed headroom); b >= ways.len() is track b - ways.len()
+        let mut xs: Vec<(u32, u32, f32, u32, u32, f32, f32)> = Vec::new();
+        let track_layer = |t: &crate::data::Way| if t.flags & track::BRIDGE != 0 { (t.layer as i32).max(1) } else { t.layer as i32 };
+        let mut seen = std::collections::HashSet::new();
+        let mut cand: Vec<(u32, u32)> = Vec::new();
+        for (wi, w) in ways.iter().enumerate() {
+            if !car(w) {
+                continue;
+            }
+            for (si, s) in w.pts.windows(2).enumerate() {
+                let (k0, k1) = (cell([s[0][0].min(s[1][0]), s[0][1].min(s[1][1])]), cell([s[0][0].max(s[1][0]), s[0][1].max(s[1][1])]));
+                if (k1.0 - k0.0 + 1) * (k1.1 - k0.1 + 1) > 2000 {
+                    continue;
+                }
+                cand.clear();
+                for z in k0.1..=k1.1 {
+                    for x in k0.0..=k1.0 {
+                        if let Some(l) = sgrid.get(&(x, z)) {
+                            cand.extend(l.iter().copied().filter(|&(wj, _)| wj as usize > wi));
+                        }
+                    }
+                }
+                cand.sort_unstable();
+                cand.dedup();
+                for &(wj, sj) in &cand {
+                    let o = &ways[wj as usize];
+                    if o.layer == w.layer {
+                        continue;
+                    }
+                    let (b0, b1) = (o.pts[sj as usize], o.pts[sj as usize + 1]);
+                    if let Some((t, u)) = seg_cross(s[0], s[1], b0, b1) {
+                        if seen.insert((wi as u32, si as u32, wj, sj)) {
+                            xs.push((wi as u32, si as u32, t, wj, sj, u, CLEAR_ROAD));
+                        }
+                    }
+                }
+            }
+        }
+        // roads over and under the railway (level crossings are at the same layer)
+        for (ti, t) in m.tracks.iter().enumerate() {
+            let tl = track_layer(t);
+            for (sj, s) in t.pts.windows(2).enumerate() {
+                let (k0, k1) = (cell([s[0][0].min(s[1][0]), s[0][1].min(s[1][1])]), cell([s[0][0].max(s[1][0]), s[0][1].max(s[1][1])]));
+                if (k1.0 - k0.0 + 1) * (k1.1 - k0.1 + 1) > 2000 {
+                    continue;
+                }
+                cand.clear();
+                for z in k0.1..=k1.1 {
+                    for x in k0.0..=k1.0 {
+                        if let Some(l) = sgrid.get(&(x, z)) {
+                            cand.extend_from_slice(l);
+                        }
+                    }
+                }
+                cand.sort_unstable();
+                cand.dedup();
+                for &(wi, si) in &cand {
+                    let w = &ways[wi as usize];
+                    if w.layer == tl || w.flags & ext::RIVER != 0 {
+                        continue;
+                    }
+                    let (a0, a1) = (w.pts[si as usize], w.pts[si as usize + 1]);
+                    if let Some((tt, u)) = seg_cross(a0, a1, s[0], s[1]) {
+                        xs.push((wi, si as u32, tt, (ways.len() + ti) as u32, sj as u32, u, if w.layer > tl { CLEAR_RAIL } else { CLEAR_ROAD }));
+                    }
+                }
+            }
+        }
+        lv.stats[2] = xs.len();
+
+        // The graph: every vertex (shared positions are one node), the crossing points (a node per
+        // way: they are at different heights) and points every 12 m along bridges and tunnels.
+        let key = |p: P2| ((p[0] * 10.0).round() as i32, (p[1] * 10.0).round() as i32);
+        let mut node_of_key: FastMap<(i32, i32), u32> = FastMap::default();
+        let mut adj: Vec<Vec<(u32, f32)>> = Vec::new();
+        let mut deg: Vec<u8> = Vec::new();
+        let mut capable: Vec<bool> = Vec::new();
+        // per way: (point, node) in order
+        let mut wpts: Vec<Vec<(P2, u32)>> = vec![Vec::new(); ways.len()];
+        // inserted crossing points per way: (seg, t, slot in xs, a or b)
+        let mut ins: Vec<Vec<(u32, f32, usize)>> = vec![Vec::new(); ways.len()];
+        for (xi, x) in xs.iter().enumerate() {
+            ins[x.0 as usize].push((x.1, x.2, xi * 2));
+            if (x.3 as usize) < ways.len() {
+                ins[x.3 as usize].push((x.4, x.5, xi * 2 + 1));
+            }
+        }
+        let mut xnode: Vec<u32> = vec![u32::MAX; xs.len() * 2];
+        let new_node = |adj: &mut Vec<Vec<(u32, f32)>>, deg: &mut Vec<u8>, capable: &mut Vec<bool>| {
+            adj.push(Vec::new());
+            deg.push(0);
+            capable.push(false);
+            (adj.len() - 1) as u32
+        };
+        for (wi, w) in ways.iter().enumerate() {
+            if !car(w) {
+                continue;
+            }
+            let structure = w.tunnel || w.flags & ext::BRIDGE != 0;
+            let cap = !w.tunnel && w.flags & ext::BRIDGE == 0 && w.kind != road::LINK;
+            ins[wi].sort_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).unwrap());
+            let mut k = 0;
+            let n = w.pts.len();
+            let mut list: Vec<(P2, u32)> = Vec::new();
+            for i in 0..n {
+                let p = w.pts[i];
+                let nd = *node_of_key.entry(key(p)).or_insert_with(|| new_node(&mut adj, &mut deg, &mut capable));
+                deg[nd as usize] = deg[nd as usize].saturating_add(if i == 0 || i == n - 1 { 1 } else { 2 });
+                capable[nd as usize] |= cap;
+                list.push((p, nd));
+                if i + 1 == n {
+                    break;
+                }
+                let q = w.pts[i + 1];
+                let len = dist2(p, q).sqrt();
+                // points along this segment: crossings and (structures) every 12 m
+                let mut along: Vec<(f32, Option<usize>)> = Vec::new();
+                while k < ins[wi].len() && ins[wi][k].0 as usize == i {
+                    along.push((ins[wi][k].1, Some(ins[wi][k].2)));
+                    k += 1;
+                }
+                if structure && len > 12.0 {
+                    let c = (len / 12.0).ceil() as usize;
+                    for j in 1..c {
+                        along.push((j as f32 / c as f32, None));
+                    }
+                }
+                along.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+                for (t, slot) in along {
+                    let nd = new_node(&mut adj, &mut deg, &mut capable);
+                    if let Some(s) = slot {
+                        xnode[s] = nd;
+                    }
+                    list.push(([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], nd));
+                }
+            }
+            for e in list.windows(2) {
+                let l = dist2(e[0].0, e[1].0).sqrt();
+                if e[0].1 != e[1].1 {
+                    adj[e[0].1 as usize].push((e[1].1, l));
+                    adj[e[1].1 as usize].push((e[0].1, l));
+                }
+            }
+            wpts[wi] = list;
+        }
+        // Pins: junctions with a street at grade; everything by the Han.
+        let mut pin0: Vec<bool> = (0..adj.len()).map(|n| deg[n] >= 3 && capable[n]).collect();
+        // Nodes a dip may not reach: the riverside roads (the river park is at street level) and
+        // bridge decks (a deck never sinks below the ground).
+        let mut hard: Vec<bool> = vec![false; adj.len()];
+        for (wi, w) in ways.iter().enumerate() {
+            if w.flags & ext::RIVER != 0 {
+                for &(_, nd) in &wpts[wi] {
+                    pin0[nd as usize] = true;
+                }
+            }
+            if !w.tunnel && w.flags & (ext::RIVER | ext::BRIDGE) != 0 {
+                for &(_, nd) in &wpts[wi] {
+                    hard[nd as usize] = true;
+                }
+            }
+        }
+        // Targets of their own.
+        let mut lift: FastMap<u32, f32> = FastMap::default();
+        let mut sink: FastMap<u32, f32> = FastMap::default();
+        for (wi, w) in ways.iter().enumerate() {
+            if !car(w) {
+                continue;
+            }
+            if w.tunnel {
+                for &(_, nd) in &wpts[wi] {
+                    sink.insert(nd, -TUNNEL * (w.layer.unsigned_abs().clamp(1, 2) as f32));
+                }
+                continue;
+            }
+            if w.flags & ext::BRIDGE == 0 || w.flags & ext::RIVER != 0 {
+                continue;
+            }
+            let len: f32 = w.pts.windows(2).map(|s| dist2(s[0], s[1]).sqrt()).sum();
+            if len >= LONG_BRIDGE || w.flags & (ext::MOTORROAD | ext::RAMP) != 0 || w.layer >= 2 {
+                let t = DECK * w.layer.clamp(1, 3) as f32;
+                for &(_, nd) in &wpts[wi] {
+                    let e = lift.entry(nd).or_insert(0.0);
+                    *e = e.max(t);
+                }
+            }
+        }
+        let mut dips: FastMap<u32, f32> = FastMap::default();
+        let mut h: Vec<f32> = vec![0.0; adj.len()];
+        let solve = |lift: &FastMap<u32, f32>, sink: &FastMap<u32, f32>, dips: &FastMap<u32, f32>, h: &mut Vec<f32>| {
+            h.iter_mut().for_each(|v| *v = 0.0);
+            let l = spread_max(&adj, lift);
+            let s = spread_max(&adj, sink); // depths, positive
+            let d = spread_max_blocked(&adj, &dips.iter().map(|(&n, &v)| (n, -v)).collect(), &hard);
+            let mut region: FastMap<u32, f32> = FastMap::default();
+            for m in [&l, &s, &d] {
+                for (&n, _) in m.iter() {
+                    region.insert(n, 0.0);
+                }
+            }
+            let d0 = distances(&adj, region.keys().filter(|&&n| pin0[n as usize]).map(|&n| (n, 0.0)), Some(&region), f32::MAX);
+            for (&n, _) in region.iter() {
+                let base = l.get(&n).copied().unwrap_or(0.0) - s.get(&n).copied().unwrap_or(0.0);
+                let g0 = d0.get(&n).map_or(f32::MAX, |&x| GRADE * x);
+                let up = g0.min(d.get(&n).map_or(f32::MAX, |&x| -x));
+                let lo = -g0;
+                h[n as usize] = base.max(lo).min(up);
+            }
+        };
+        let height_at = |slot: usize, x: &(u32, u32, f32, u32, u32, f32, f32), h: &Vec<f32>| -> f32 {
+            let b = slot % 2 == 1;
+            if b && x.3 as usize >= ways.len() {
+                return track_height(&m.tracks[x.3 as usize - ways.len()]);
+            }
+            let nd = xnode[slot];
+            if nd == u32::MAX {
+                0.0
+            } else {
+                h[nd as usize]
+            }
+        };
+        let layer_of = |wi: u32| -> i32 {
+            if (wi as usize) < ways.len() {
+                ways[wi as usize].layer
+            } else {
+                track_layer(&m.tracks[wi as usize - ways.len()])
+            }
+        };
+        for round in 0..5 {
+            solve(&lift, &sink, &dips, &mut h);
+            let mut short = 0;
+            for (xi, x) in xs.iter().enumerate() {
+                let (la, lb) = (layer_of(x.0), layer_of(x.3));
+                let (ua, ub) = if la > lb { (xi * 2, xi * 2 + 1) } else { (xi * 2 + 1, xi * 2) };
+                let (hu, hl) = (height_at(ua, x, &h), height_at(ub, x, &h));
+                if hu - hl >= x.6 - 0.05 {
+                    continue;
+                }
+                short += 1;
+                let upper_way = if ua % 2 == 0 { x.0 } else { x.3 };
+                let lower_way = if ub % 2 == 0 { x.0 } else { x.3 };
+                if round < 2 {
+                    // raise the upper road (not a track, not a river deck)
+                    if (upper_way as usize) < ways.len() && ways[upper_way as usize].flags & ext::RIVER == 0 && xnode[ua] != u32::MAX {
+                        let e = lift.entry(xnode[ua]).or_insert(0.0);
+                        *e = e.max(hl + x.6);
+                    }
+                } else if (lower_way as usize) < ways.len() && xnode[ub] != u32::MAX && !hard[xnode[ub] as usize] {
+                    let e = dips.entry(xnode[ub]).or_insert(0.0);
+                    *e = e.min(hu - x.6);
+                }
+            }
+            lv.stats[3] = short;
+            if short == 0 {
+                break;
+            }
+        }
+        // Decks and riverside roads never go below the ground; whatever sinks next to them (a
+        // tunnel mouth, an underpass) climbs back to them at GRADE.
+        {
+            let mut region: FastMap<u32, f32> = FastMap::default();
+            for (n, &v) in h.iter().enumerate() {
+                if v < 0.0 {
+                    region.insert(n as u32, 0.0);
+                }
+            }
+            let seeds: Vec<(u32, f32)> = (0..h.len()).filter(|&n| hard[n] && h[n] < 0.0).map(|n| (n as u32, 0.0)).collect();
+            if !seeds.is_empty() {
+                let d = distances(&adj, seeds.into_iter(), Some(&region), -2.0 * TUNNEL / GRADE);
+                for (&n, &dd) in &d {
+                    let v = &mut h[n as usize];
+                    *v = v.max(-GRADE * dd);
+                }
+            }
+        }
+        // Profiles of the ways off the ground, and the query grid.
+        for (wi, list) in wpts.into_iter().enumerate() {
+            if list.is_empty() {
+                continue;
+            }
+            let hs: Vec<f32> = list.iter().map(|&(_, nd)| h[nd as usize]).collect();
+            let (mx, mn) = hs.iter().fold((0.0f32, 0.0f32), |a, &v| (a.0.max(v), a.1.min(v)));
+            if mx < 0.02 && mn > -0.02 {
+                continue;
+            }
+            if mx >= 0.02 {
+                lv.stats[0] += 1;
+            }
+            if mn <= -0.02 {
+                lv.stats[1] += 1;
+            }
+            let pts: Vec<P2> = list.iter().map(|q| q.0).collect();
+            let half = lv.half[wi];
+            for (si, s) in pts.windows(2).enumerate() {
+                let (k0, k1) = (cell([s[0][0].min(s[1][0]) - half, s[0][1].min(s[1][1]) - half]), cell([s[0][0].max(s[1][0]) + half, s[0][1].max(s[1][1]) + half]));
+                for z in k0.1..=k1.1 {
+                    for x in k0.0..=k1.0 {
+                        lv.grid.entry((x, z)).or_default().push((wi as u32, si as u32));
+                    }
+                }
+            }
+            lv.prof[wi] = Some((pts, hs));
+        }
+        lv
+    }
+
+    /// The profile of way `wi` (road index, or `nr` + tunnel index), None at grade.
+    pub fn profile(&self, wi: usize) -> Option<(&[P2], &[f32])> {
+        self.prof.get(wi).and_then(|p| p.as_ref()).map(|(a, b)| (a.as_slice(), b.as_slice()))
+    }
+
+    /// Height of way `wi` where it passes closest to `p` (0 at grade).
+    pub fn height_on(&self, wi: usize, p: P2) -> f32 {
+        let Some((pts, hs)) = self.profile(wi) else { return 0.0 };
+        let mut best = (f32::MAX, 0.0);
+        for (i, s) in pts.windows(2).enumerate() {
+            let (c, t) = closest_on_segment(p, s[0], s[1]);
+            let d = dist2(c, p);
+            if d < best.0 {
+                best = (d, hs[i] + (hs[i + 1] - hs[i]) * t);
+            }
+        }
+        best.1
+    }
+
+    /// The raised or sunk carriageway under `p` whose surface is nearest `y` (within `tol`):
+    /// (surface height, way). Roads at grade are not listed.
+    pub fn surface(&self, p: P2, y: f32, tol: f32) -> Option<(f32, u32)> {
+        let l = self.grid.get(&cell(p))?;
+        let mut best: Option<(f32, u32)> = None;
+        for &(wi, si) in l {
+            let (pts, hs) = self.profile(wi as usize).unwrap();
+            let (a, b) = (pts[si as usize], pts[si as usize + 1]);
+            let (c, t) = closest_on_segment(p, a, b);
+            let half = self.half[wi as usize];
+            if dist2(c, p) > half * half {
+                continue;
+            }
+            let hh = hs[si as usize] + (hs[si as usize + 1] - hs[si as usize]) * t;
+            if (hh - y).abs() <= tol && best.map_or(true, |b| (hh - y).abs() < (b.0 - y).abs()) {
+                best = Some((hh, wi));
+            }
+        }
+        best
+    }
+
+    /// Ways off the ground within `r` of `p` (debug).
+    pub fn near(&self, p: P2) -> Vec<u32> {
+        let mut v: Vec<u32> = self.grid.get(&cell(p)).map(|l| l.iter().map(|q| q.0).collect()).unwrap_or_default();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
+    /// Flat list for the renderer: per way off the ground: way, half width, n, then x, y, z.
+    pub fn flatten(&self) -> Vec<f32> {
+        let mut o = Vec::new();
+        for (wi, p) in self.prof.iter().enumerate() {
+            if let Some((pts, hs)) = p {
+                o.extend_from_slice(&[wi as f32, self.half[wi], pts.len() as f32]);
+                for (q, h) in pts.iter().zip(hs) {
+                    o.extend_from_slice(&[q[0], *h, q[1]]);
+                }
+            }
+        }
+        o
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::{Road, RoadExt};
+
+    fn flat(kind: u8, w: f32, pts: Vec<P2>) -> Road {
+        Road { pts, kind, width: w, name: 0 }
+    }
+
+    #[test]
+    fn overpass_climbs_over_the_street_and_meets_the_ground_at_its_junctions() {
+        let mut m = MapData::default();
+        // an east-west street, a north-south flyover crossing it without a node, joined to the
+        // ground at both ends by streets at grade
+        m.roads.push(flat(road::PRIMARY, 20.0, vec![[-300.0, 0.0], [300.0, 0.0]]));
+        m.roads.push(flat(road::PRIMARY, 16.0, vec![[0.0, -400.0], [0.0, -150.0]]));
+        m.roads.push(flat(road::PRIMARY, 16.0, vec![[0.0, -150.0], [0.0, 150.0]]));
+        m.roads.push(flat(road::PRIMARY, 16.0, vec![[0.0, 150.0], [0.0, 400.0]]));
+        m.roads.push(flat(road::SECONDARY, 10.0, vec![[-200.0, -400.0], [0.0, -400.0], [200.0, -400.0]]));
+        m.roads.push(flat(road::SECONDARY, 10.0, vec![[-200.0, 400.0], [0.0, 400.0], [200.0, 400.0]]));
+        m.road_ext = vec![RoadExt::default(); 6];
+        for e in &mut m.road_ext {
+            e.flags = ext::KNOWN;
+        }
+        m.road_ext[2] = RoadExt { flags: ext::KNOWN | ext::BRIDGE, layer: 1, lanes: 4, edge: 0 };
+        let lv = Levels::new(&m);
+        assert!(lv.stats[3] == 0, "crossings short of headroom: {:?}", lv.stats);
+        let deck = lv.height_on(2, [0.0, 0.0]);
+        assert!(deck >= CLEAR_ROAD - 0.1, "deck {deck}");
+        assert!(lv.height_on(0, [0.0, 0.0]).abs() < 0.01, "the street stays at grade");
+        // the junctions at both ends stay at grade and the ramps are no steeper than GRADE
+        assert!(lv.height_on(1, [0.0, -400.0]).abs() < 0.01);
+        assert!(lv.height_on(3, [0.0, 400.0]).abs() < 0.01);
+        let (pts, hs) = lv.profile(2).unwrap();
+        for i in 1..pts.len() {
+            let d = dist2(pts[i - 1], pts[i]).sqrt();
+            assert!((hs[i] - hs[i - 1]).abs() <= GRADE * d + 1e-3);
+        }
+        // a car on the deck finds it; one on the street below does not
+        assert!(lv.surface([2.0, 0.0], deck, 1.0).is_some_and(|s| s.1 == 2));
+        assert!(lv.surface([2.0, 30.0], 0.0, 0.5).is_none() || lv.surface([2.0, 30.0], 0.0, 0.5).unwrap().0 < 0.5);
+    }
+
+    #[test]
+    fn a_street_under_a_rail_bridge_dips() {
+        let mut m = MapData::default();
+        m.roads.push(flat(road::SECONDARY, 10.0, vec![[-200.0, 0.0], [200.0, 0.0]]));
+        m.road_ext = vec![RoadExt { flags: ext::KNOWN, layer: 0, lanes: 0, edge: 0 }];
+        m.tracks.push(crate::data::Way { pts: vec![[0.0, -100.0], [0.0, 100.0]], kind: track::MAIN, n: 1, width: 3.0, layer: 1, flags: track::BRIDGE, name: 0 });
+        // a short bridge over a stream
+        m.roads.push(flat(road::RESIDENTIAL, 6.0, vec![[500.0, 0.0], [540.0, 0.0]]));
+        m.road_ext.push(RoadExt { flags: ext::KNOWN | ext::BRIDGE, layer: 1, lanes: 0, edge: 0 });
+        let lv = Levels::new(&m);
+        assert!(lv.height_on(0, [0.0, 0.0]) <= -CLEAR_ROAD + 0.1, "{}", lv.height_on(0, [0.0, 0.0]));
+        assert!(lv.height_on(1, [520.0, 0.0]).abs() < 0.01, "a short bridge over nothing stays at grade");
+    }
+}

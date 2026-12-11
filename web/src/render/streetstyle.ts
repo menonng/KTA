@@ -27,6 +27,9 @@ export const STREET = {
   tChan: { value: null as THREE.Texture | null },
   /** x0, z0, 1 / width (m), 1 / height (m); z = 0 when there is no channel */
   uChBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** x0, z0, x1, z1 of the box where render/lanemarks.ts has laid the lane plan's decals: the road
+   *  shader leaves its own lines off marked roads there (empty box: none laid) */
+  uLaneMk: { value: new THREE.Vector4(0, 0, -1, -1) },
 };
 
 let raster: { x0: number; z0: number; cell: number; w: number; h: number; s: Uint8Array; tex: THREE.DataTexture } | null = null;
@@ -99,10 +102,24 @@ export function distToOutline(x: number, z: number, p: [number, number][], close
 
 /** The channel mask (render/cheonggye.ts): 255 where the ground is cut away. */
 export function setChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number) {
+  channelSource = { data, w, h, x0, z0, cell };
+  if (channelHook) channelHook();
+  else applyChannelMask(data, w, h, x0, z0, cell);
+}
+/** The channel raster as given (render/overpass.ts folds it into its moving window of cuttings). */
+export let channelSource: { data: Uint8Array; w: number; h: number; x0: number; z0: number; cell: number } | null = null;
+/** Set by render/overpass.ts: it uploads the combined mask itself. */
+export let channelHook: (() => void) | null = null;
+export function setChannelHook(f: (() => void) | null) {
+  channelHook = f;
+}
+/** Upload a cut mask raster (255 = ground cut away) without keeping it as the channel source. */
+export function applyChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number) {
   const tex = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.UnsignedByteType);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
+  STREET.tChan.value?.dispose();
   STREET.tChan.value = tex;
   STREET.uChBox.value.set(x0, z0, 1 / (w * cell), 1 / (h * cell));
 }
@@ -113,6 +130,7 @@ uniform sampler2D tStreet;
 uniform vec4 uStBox;
 uniform sampler2D tChan;
 uniform vec4 uChBox;
+uniform vec4 uLaneMk;
 int kStreet(vec2 p) {
   if (uStBox.w < 0.5) return 0;
   ivec2 c = ivec2(floor((p - uStBox.xy) * uStBox.z));

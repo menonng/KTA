@@ -1,0 +1,475 @@
+// Grade separation (kta_core::roadlevel): what stands along and under the roads that leave the
+// ground. The core already lays each carriageway on its solved height profile and holds the
+// edges as walls for whoever drives or walks there; this draws
+//
+//   decks     parapet (New Jersey section) on each edge, the deck's fascia below it, the slab's
+//             underside and the piers with their cap beams where the deck is open underneath
+//             (over 4.5 m); under that the ramp stands on an embankment between retaining walls
+//   cuttings  the walls of an underpass's approach down to its road, a barrier along the top,
+//             and the ground cut away over it (the street shader's cut mask, a moving window
+//             around the camera folded with the 청계천 channel); a street at grade crossing
+//             over gets a slab under it
+//   tunnels   the tunnel road, its walls and ceiling, and the portal headwall at each mouth
+//
+// Heights, deck depth and pier spacing are estimates (docs/implementation-plan.md 2026-12-10
+// (33)). Built after the first frames; every part has a procedural texture drawn here, so
+// nothing is downloaded and the first screen compiles nothing new. 400 m cells as LODs.
+import * as THREE from 'three';
+import { Geo, lineOf, sweep, JERSEY, barrierTexture, canvas, rng, tex, speckle } from './roadside';
+import { applyChannelMask, channelSource, setChannelHook } from './streetstyle';
+
+type Game = {
+  road_levels(): Float32Array;
+  road_count(): number;
+  level_walls(): Float32Array;
+  level_piers(): Float32Array;
+  minimap_roads(): Float32Array;
+  level_y(x: number, z: number, y: number, tol: number): number;
+};
+
+const CELL = 400;
+const FAR = 900;
+/** Deck slab depth under the road surface (m). */
+const DECK_T = 1.4;
+/** Over this the deck is open underneath (kta_core::roadlevel::OPEN_UNDER). */
+const OPEN = 4.5;
+/** Off the ground by more than this an edge has a wall (kta_core::roadlevel::EDGE). */
+const EDGE = 1.0;
+/** Wall line outside the carriageway's half width (kta_core::roadlevel::WALL_OUT). */
+const WALL_OUT = 0.45;
+/** Tunnel clear height (m). */
+const TUNNEL_H = 5.2;
+/** Cut mask window: texels a side and metres a texel. */
+const MASK_N = 512;
+const MASK_CELL = 1.0;
+const FOOTWAY = 6, PEDESTRIAN = 7;
+
+/** Weathered concrete of slab undersides and fascias: formwork panel joints, efflorescence
+ *  and rust streaks from the drain outlets. */
+function deckTexture() {
+  const W = 256, H = 256;
+  const { c, g } = canvas(W, H);
+  const r = rng(311);
+  g.fillStyle = '#9d9a92';
+  g.fillRect(0, 0, W, H);
+  speckle(g, W, H, 3200, r, 120, 185, 0.32);
+  g.strokeStyle = 'rgba(60,58,52,0.35)';
+  g.lineWidth = 1.5;
+  for (let x = 0; x <= W; x += 64) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x, H);
+    g.stroke();
+  }
+  for (let y = 0; y <= H; y += 128) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(W, y);
+    g.stroke();
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = r() * W, l = 30 + r() * 120;
+    const gr = g.createLinearGradient(0, 0, 0, l);
+    const rust = r() < 0.3;
+    gr.addColorStop(0, rust ? 'rgba(120,72,40,0.35)' : 'rgba(225,222,210,0.35)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(x, 0, 2 + r() * 5, l);
+  }
+  return tex(c);
+}
+
+/** Pier concrete: vertical board marks, a darker splash zone and grime at the foot. */
+function pierTexture() {
+  const W = 128, H = 256;
+  const { c, g } = canvas(W, H);
+  const r = rng(907);
+  g.fillStyle = '#a6a299';
+  g.fillRect(0, 0, W, H);
+  speckle(g, W, H, 1800, r, 125, 190, 0.3);
+  for (let x = 0; x < W; x += 12) {
+    g.fillStyle = `rgba(80,78,70,${0.06 + r() * 0.08})`;
+    g.fillRect(x, 0, 1, H);
+  }
+  const foot = g.createLinearGradient(0, H, 0, H * 0.7);
+  foot.addColorStop(0, 'rgba(48,45,40,0.6)');
+  foot.addColorStop(1, 'rgba(48,45,40,0)');
+  g.fillStyle = foot;
+  g.fillRect(0, H * 0.7, W, H * 0.3);
+  return tex(c);
+}
+
+/** Retaining wall of precast panels (3 m x 1.5 m) with drain weep holes and damp at the base. */
+function retainTexture() {
+  const W = 256, H = 128;
+  const { c, g } = canvas(W, H);
+  const r = rng(523);
+  g.fillStyle = '#aaa59a';
+  g.fillRect(0, 0, W, H);
+  speckle(g, W, H, 2400, r, 130, 195, 0.3);
+  g.fillStyle = 'rgba(70,66,58,0.55)';
+  for (let x = 0; x < W; x += 128) g.fillRect(x, 0, 2, H);
+  g.fillRect(0, 63, W, 2);
+  for (let x = 64; x < W; x += 128) {
+    g.fillStyle = '#3a3833';
+    g.beginPath();
+    g.arc(x, 100, 3, 0, Math.PI * 2);
+    g.fill();
+    const s = g.createLinearGradient(0, 100, 0, H);
+    s.addColorStop(0, 'rgba(50,55,45,0.4)');
+    s.addColorStop(1, 'rgba(50,55,45,0)');
+    g.fillStyle = s;
+    g.fillRect(x - 4, 100, 8, 28);
+  }
+  return tex(c);
+}
+
+/** Tunnel lining: cream tiles over a dark dado, a lamp line along the top. */
+function tunnelTexture() {
+  const W = 256, H = 128;
+  const { c, g } = canvas(W, H);
+  const r = rng(77);
+  g.fillStyle = '#d7d1bf';
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(120,114,100,0.45)';
+  for (let x = 0; x <= W; x += 16) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x, H);
+    g.stroke();
+  }
+  for (let y = 0; y <= H; y += 16) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(W, y);
+    g.stroke();
+  }
+  speckle(g, W, H, 900, r, 90, 140, 0.18);
+  g.fillStyle = '#4a4a46';
+  g.fillRect(0, H - 34, W, 34);
+  g.fillStyle = '#f4ead0';
+  g.fillRect(0, 2, W, 5);
+  return tex(c);
+}
+
+/** Tunnel asphalt with its dashed lane line. */
+function tunnelRoadTexture() {
+  const W = 128, H = 256;
+  const { c, g } = canvas(W, H);
+  const r = rng(13);
+  g.fillStyle = '#3b3b3a';
+  g.fillRect(0, 0, W, H);
+  speckle(g, W, H, 2600, r, 30, 95, 0.5);
+  g.fillStyle = '#d8d6cc';
+  g.fillRect(W / 2 - 2, 0, 4, H / 2);
+  g.fillRect(2, 0, 3, H);
+  g.fillRect(W - 5, 0, 3, H);
+  return tex(c);
+}
+
+type Prof = { wi: number; half: number; x: number[]; y: number[]; z: number[] };
+
+/** Quad strip between two polylines (a and b, each x, y, z arrays), normal given per point. */
+function strip(G: Geo, ax: number[], ay: number[], az: number[], bx: number[], by: number[], bz: number[], n: (i: number) => [number, number, number], uLen: number, vLen: number) {
+  let s = 0, prev = -1;
+  for (let i = 0; i < ax.length; i++) {
+    if (i) s += Math.hypot(ax[i] - ax[i - 1], az[i] - az[i - 1]);
+    const [nx, ny, nz] = n(i);
+    const a = G.vert(ax[i], ay[i], az[i], nx, ny, nz, s / uLen, ay[i] / vLen);
+    G.vert(bx[i], by[i], bz[i], nx, ny, nz, s / uLen, by[i] / vLen);
+    if (prev >= 0) G.idx.push(prev, prev + 1, a, a, prev + 1, a + 1);
+    prev = a;
+  }
+}
+
+/** A box of size (sx, sy, sz) at centre c, turned `yaw` about y, into G (uv in metres / uv). */
+function box(G: Geo, cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, yaw: number, uv: number) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const P = (x: number, y: number, z: number): [number, number, number] => [cx + x * c + z * s, cy + y, cz - x * s + z * c];
+  const faces: [number[], [number, number, number], number, number][] = [
+    [[1, 0, 0], [1, 0, 0], sz, sy],
+    [[-1, 0, 0], [-1, 0, 0], sz, sy],
+    [[0, 0, 1], [0, 0, 1], sx, sy],
+    [[0, 0, -1], [0, 0, -1], sx, sy],
+    [[0, -1, 0], [0, -1, 0], sx, sz],
+  ];
+  for (const [d, nl, w, h] of faces) {
+    const [dx, dy, dz] = d;
+    // two axes spanning the face
+    const ux = dy ? [1, 0, 0] : [dz, 0, -dx];
+    const vy = dy ? [0, 0, 1] : [0, 1, 0];
+    const nx = nl[0] * c + nl[2] * s, nz = -nl[0] * s + nl[2] * c;
+    const base = G.pos.length / 3;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const x = (dx * sx + a * ux[0] * sx + b * vy[0] * sx) / 2;
+      const y = (dy * sy + a * ux[1] * sy + b * vy[1] * sy) / 2;
+      const z = (dz * sz + a * ux[2] * sz + b * vy[2] * sz) / 2;
+      const p = P(x, y, z);
+      G.vert(p[0], p[1], p[2], nx, nl[1], nz, ((a + 1) / 2) * (w / uv), ((b + 1) / 2) * (h / uv));
+    }
+    // wind so the face looks out along its normal
+    const cross = (ux[1] * vy[2] - ux[2] * vy[1]) * dx + (ux[2] * vy[0] - ux[0] * vy[2]) * dy + (ux[0] * vy[1] - ux[1] * vy[0]) * dz;
+    if (cross > 0) G.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    else G.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+}
+
+export class Overpass {
+  readonly group = new THREE.Group();
+  stats = { decks: 0, piers: 0, wallKm: 0, cutM2: 0, tunnels: 0, cells: 0, maskMs: 0 };
+  /** Cut rectangles (centre x, z, unit along x, z, half length, half width). */
+  private cuts: number[] = [];
+  private maskAt: [number, number] | null = null;
+  private maskData = new Uint8Array(MASK_N * MASK_N);
+
+  build(game: Game, scene: THREE.Scene) {
+    const lv = game.road_levels();
+    if (!lv.length) return;
+    const nr = game.road_count();
+    const profs: Prof[] = [];
+    for (let i = 0; i < lv.length; ) {
+      const wi = lv[i], half = lv[i + 1], n = lv[i + 2];
+      const p: Prof = { wi, half, x: [], y: [], z: [] };
+      for (let k = 0; k < n; k++) {
+        p.x.push(lv[i + 3 + k * 3]);
+        p.y.push(lv[i + 4 + k * 3]);
+        p.z.push(lv[i + 5 + k * 3]);
+      }
+      i += 3 + n * 3;
+      profs.push(p);
+    }
+    const profiled = new Set(profs.map((p) => p.wi));
+
+    // Carriageways at grade (for streets crossing over a cutting).
+    const GC = 16;
+    const grade = new Map<number, number[]>();
+    const gkey = (x: number, z: number) => Math.floor(x / GC) * 100003 + Math.floor(z / GC);
+    const roads = game.minimap_roads();
+    for (let i = 0, ri = 0; i < roads.length; ri++) {
+      const n = roads[i], kind = roads[i + 1] & 0x7f, width = roads[i + 2];
+      const at = i + 3;
+      i += 3 + n * 2;
+      if (profiled.has(ri) || kind === FOOTWAY || kind === PEDESTRIAN) continue;
+      for (let k = 0; k + 1 < n; k++) {
+        const ax = roads[at + k * 2], az = roads[at + k * 2 + 1], bx = roads[at + k * 2 + 2], bz = roads[at + k * 2 + 3];
+        const pad = width / 2 + 1;
+        for (let gx = Math.floor((Math.min(ax, bx) - pad) / GC); gx <= Math.floor((Math.max(ax, bx) + pad) / GC); gx++)
+          for (let gz = Math.floor((Math.min(az, bz) - pad) / GC); gz <= Math.floor((Math.max(az, bz) + pad) / GC); gz++) {
+            const key = gx * 100003 + gz;
+            let l = grade.get(key);
+            if (!l) grade.set(key, (l = []));
+            l.push(ax, az, bx, bz, width / 2);
+          }
+      }
+    }
+    const atGrade = (x: number, z: number) => {
+      const l = grade.get(gkey(x, z));
+      if (!l) return false;
+      for (let k = 0; k < l.length; k += 5) {
+        const dx = l[k + 2] - l[k], dz = l[k + 3] - l[k + 1];
+        const t = Math.max(0, Math.min(1, ((x - l[k]) * dx + (z - l[k + 1]) * dz) / (dx * dx + dz * dz || 1)));
+        if (Math.hypot(x - l[k] - dx * t, z - l[k + 1] - dz * t) < l[k + 4]) return true;
+      }
+      return false;
+    };
+
+    const mats = {
+      deck: new THREE.MeshStandardMaterial({ map: deckTexture(), roughness: 0.9 }),
+      pier: new THREE.MeshStandardMaterial({ map: pierTexture(), roughness: 0.88 }),
+      retain: new THREE.MeshStandardMaterial({ map: retainTexture(), roughness: 0.9 }),
+      parapet: new THREE.MeshStandardMaterial({ map: barrierTexture(), roughness: 0.92 }),
+      lining: new THREE.MeshStandardMaterial({ map: tunnelTexture(), roughness: 0.6, emissive: new THREE.Color(0x1a1812) }),
+      troad: new THREE.MeshStandardMaterial({ map: tunnelRoadTexture(), roughness: 0.85 }),
+    };
+    type Cell = Record<keyof typeof mats, Geo>;
+    const cells = new Map<string, Cell>();
+    const cellOf = (x: number, z: number) => {
+      const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+      let c = cells.get(k);
+      if (!c) cells.set(k, (c = { deck: new Geo(), pier: new Geo(), retain: new Geo(), parapet: new Geo(), lining: new Geo(), troad: new Geo() }));
+      return c;
+    };
+
+    // Walls: parapets and fascias on decks and ramps, retaining walls of cuttings.
+    const walls = game.level_walls();
+    for (let i = 0; i < walls.length; ) {
+      const side = walls[i + 1], n = walls[i + 2];
+      const pts = Array.from(walls.subarray(i + 3, i + 3 + n * 3));
+      i += 3 + n * 3;
+      if (n < 2) continue;
+      const L = lineOf(pts, side);
+      const mid = Math.floor(n / 2);
+      const c = cellOf(L.x[mid], L.z[mid]);
+      this.stats.wallKm += L.s[n - 1] / 1000;
+      const up = L.y[mid] > 0;
+      if (up) {
+        // the parapet on the deck edge, its fascia down to the slab soffit (or to the ground
+        // over a low ramp: an embankment between retaining walls)
+        sweep(c.parapet, L, JERSEY, false, 4, 0.81);
+        const ox = L.x.map((x, k) => x + L.nx[k] * 0.3), oz = L.z.map((z, k) => z + L.nz[k] * 0.3);
+        const bot = L.y.map((y) => (y >= OPEN ? y - DECK_T : 0));
+        strip(y0(L) >= OPEN ? c.deck : c.retain, ox, L.y, oz, ox, bot, oz, (k) => [L.nx[k], 0, L.nz[k]], 3, 1.5);
+      } else {
+        // the cutting's wall face (towards the road), a barrier along its top at street level
+        const ix = L.x.map((x, k) => x - L.nx[k] * 0.05), iz = L.z.map((z, k) => z - L.nz[k] * 0.05);
+        const top = L.y.map(() => 0.02);
+        strip(c.retain, ix, top, iz, ix, L.y, iz, (k) => [-L.nx[k], 0, -L.nz[k]], 3, 1.5);
+        const T = { ...L, y: L.y.map(() => 0), x: L.x.map((x, k) => x + L.nx[k] * 0.3), z: L.z.map((z, k) => z + L.nz[k] * 0.3) };
+        sweep(c.parapet, T, JERSEY, false, 4, 0.81);
+      }
+    }
+
+    // Slab undersides, cuttings and tunnels from the profiles.
+    for (const p of profs) {
+      const n = p.x.length;
+      if (n < 2) continue;
+      const tunnel = p.wi >= nr;
+      const tx: number[] = [], tz: number[] = [];
+      for (let k = 0; k < n; k++) {
+        const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
+        const dx = p.x[b] - p.x[a], dz = p.z[b] - p.z[a], l = Math.hypot(dx, dz) || 1;
+        tx.push(dx / l);
+        tz.push(dz / l);
+      }
+      const off = (k: number, o: number): [number, number] => [p.x[k] + tz[k] * o, p.z[k] - tx[k] * o];
+      const W = p.half + WALL_OUT + 0.3;
+      if (tunnel) {
+        this.stats.tunnels++;
+        const c = cellOf(p.x[n >> 1], p.z[n >> 1]);
+        const H = p.half + 0.6;
+        const L = (o: number) => [Array.from({ length: n }, (_, k) => off(k, o)[0]), Array.from({ length: n }, (_, k) => off(k, o)[1])];
+        const [lx, lz] = L(H), [rx, rz] = L(-H);
+        const floor = p.y.map((y) => y + 0.07), roof = p.y.map((y) => y + TUNNEL_H);
+        // road (seen from above), walls and ceiling (seen from inside)
+        strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1);
+        strip(c.lining, lx, floor, lz, lx, roof, lz, (k) => [-tz[k], 0, tx[k]], 4, TUNNEL_H);
+        strip(c.lining, rx, roof, rz, rx, floor, rz, (k) => [tz[k], 0, -tx[k]], 4, TUNNEL_H);
+        strip(c.lining, lx, roof, lz, rx, roof, rz, () => [0, -1, 0], 4, 4);
+        // portal headwalls above the mouths that are shallow enough to have an open approach
+        for (const k of [0, n - 1]) {
+          const y = p.y[k];
+          if (y + TUNNEL_H > -0.3) continue;
+          const yaw = Math.atan2(tx[k], tz[k]);
+          box(c.retain, p.x[k], (y + TUNNEL_H + 0.3) / 2, p.z[k], 2 * H + 1.2, -(y + TUNNEL_H) + 0.3, 0.8, yaw, 1.5);
+        }
+        continue;
+      }
+      // slab soffit where the deck is open underneath
+      for (let k = 0; k + 1 < n; k++) {
+        const h0 = p.y[k], h1 = p.y[k + 1];
+        if (h0 >= OPEN && h1 >= OPEN) {
+          const c = cellOf(p.x[k], p.z[k]);
+          const [ax, az] = off(k, W), [bx, bz] = off(k, -W), [cx, cz] = off(k + 1, W), [dx, dz] = off(k + 1, -W);
+          strip(c.deck, [ax, cx], [h0 - DECK_T, h1 - DECK_T], [az, cz], [bx, dx], [h0 - DECK_T, h1 - DECK_T], [bz, dz], () => [0, -1, 0], 4, 4);
+          this.stats.decks++;
+        }
+      }
+      // cuttings: the ground cut away over the open part, a slab under a street crossing over
+      for (let k = 0; k + 1 < n; k++) {
+        const L = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]);
+        const steps = Math.max(1, Math.ceil(L / 2));
+        for (let j = 0; j < steps; j++) {
+          const u = (j + 0.5) / steps;
+          const y = p.y[k] + (p.y[k + 1] - p.y[k]) * u;
+          if (y > -EDGE * 0.6) continue;
+          const x = p.x[k] + (p.x[k + 1] - p.x[k]) * u, z = p.z[k] + (p.z[k + 1] - p.z[k]) * u;
+          const ux = (p.x[k + 1] - p.x[k]) / (L || 1), uz = (p.z[k + 1] - p.z[k]) / (L || 1);
+          if (atGrade(x, z)) {
+            const c = cellOf(x, z);
+            box(c.deck, x, -0.65, z, 2 * W, 1.3, L / steps + 0.05, Math.atan2(ux, uz), 2);
+          } else {
+            this.cuts.push(x, z, ux, uz, L / steps / 2 + 0.05, W);
+            this.stats.cutM2 += (L / steps) * 2 * W;
+          }
+        }
+      }
+    }
+
+    // Piers with cap beams (one column under a narrow deck, two under a wide one).
+    const pr = game.level_piers();
+    for (let i = 0; i < pr.length; i += 6) {
+      const [x, z, dx, dz, half, h] = Array.from(pr.subarray(i, i + 6));
+      const c = cellOf(x, z);
+      const top = h - DECK_T;
+      if (top < 1) continue;
+      const yaw = Math.atan2(dx, dz);
+      const nx = dz, nz = -dx;
+      const cols = half > 7 ? [-0.5, 0.5] : [0];
+      for (const f of cols) box(c.pier, x + nx * half * f, top / 2, z + nz * half * f, 1.6, top, 1.6, yaw, 2);
+      box(c.pier, x, top - 0.6, z, 2 * half * 0.9, 1.2, 1.8, yaw, 2);
+      this.stats.piers++;
+    }
+
+    for (const [k, c] of cells) {
+      const [cx, cz] = k.split(',').map(Number);
+      const g = new THREE.Group();
+      for (const key of Object.keys(mats) as (keyof typeof mats)[]) {
+        if (c[key].idx.length) g.add(new THREE.Mesh(c[key].build(), mats[key]));
+      }
+      const lod = new THREE.LOD();
+      lod.position.set((cx + 0.5) * CELL, 0, (cz + 0.5) * CELL);
+      for (const m of g.children) (m as THREE.Mesh).geometry.translate(-(cx + 0.5) * CELL, 0, -(cz + 0.5) * CELL);
+      lod.addLevel(g, 0);
+      lod.addLevel(new THREE.Object3D(), FAR);
+      this.group.add(lod);
+      this.stats.cells++;
+    }
+    scene.add(this.group);
+    if (this.cuts.length) setChannelHook(() => this.redrawMask());
+  }
+
+  /** Keep the cut-mask window around the camera (call each frame; cheap unless it moved 128 m). */
+  focus(x: number, z: number) {
+    if (!this.cuts.length) return;
+    if (this.maskAt && Math.hypot(x - this.maskAt[0], z - this.maskAt[1]) < 128) return;
+    this.maskAt = [x, z];
+    this.redrawMask();
+  }
+
+  private redrawMask() {
+    if (!this.maskAt) return;
+    const t0 = performance.now();
+    const N = MASK_N, C = MASK_CELL;
+    const x0 = Math.round(this.maskAt[0] - (N * C) / 2), z0 = Math.round(this.maskAt[1] - (N * C) / 2);
+    const d = this.maskData;
+    d.fill(0);
+    // the 청계천 channel where it overlaps the window
+    const ch = channelSource;
+    if (ch) {
+      for (let j = 0; j < N; j++) {
+        const cz = Math.floor((z0 + (j + 0.5) * C - ch.z0) / ch.cell);
+        if (cz < 0 || cz >= ch.h) continue;
+        for (let i = 0; i < N; i++) {
+          const cx = Math.floor((x0 + (i + 0.5) * C - ch.x0) / ch.cell);
+          if (cx >= 0 && cx < ch.w) d[j * N + i] = ch.data[cz * ch.w + cx];
+        }
+      }
+    }
+    const k = this.cuts;
+    for (let q = 0; q < k.length; q += 6) {
+      const [cx, cz, ux, uz, hl, hw] = [k[q], k[q + 1], k[q + 2], k[q + 3], k[q + 4], k[q + 5]];
+      const r = Math.hypot(hl, hw);
+      const i0 = Math.max(0, Math.floor((cx - r - x0) / C)), i1 = Math.min(N - 1, Math.ceil((cx + r - x0) / C));
+      const j0 = Math.max(0, Math.floor((cz - r - z0) / C)), j1 = Math.min(N - 1, Math.ceil((cz + r - z0) / C));
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          const dx = x0 + (i + 0.5) * C - cx, dz = z0 + (j + 0.5) * C - cz;
+          if (Math.abs(dx * ux + dz * uz) <= hl + 0.3 && Math.abs(-dx * uz + dz * ux) <= hw) d[j * N + i] = 255;
+        }
+    }
+    applyChannelMask(d.slice(), N, N, x0, z0, C);
+    this.stats.maskMs = performance.now() - t0;
+  }
+
+  /** Traffic on ramps and decks rides the profile (cars at grade under a deck stay at grade). */
+  liftCars(game: Game, cars: { x: number; z: number; y?: number }[]) {
+    for (const c of cars) {
+      const y = game.level_y(c.x, c.z, c.y ?? 0, 1.0);
+      c.y = Number.isNaN(y) ? 0 : y;
+    }
+  }
+}
+
+function y0(L: { y: number[] }) {
+  return L.y[Math.floor(L.y.length / 2)];
+}

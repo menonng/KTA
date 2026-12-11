@@ -1536,6 +1536,8 @@ export class Play {
     const [hw, hl] = CAR_HALF[c.t];
     const [ow, ol] = CAR_HALF[o.t];
     if (Math.abs(o.x - c.x) > hl + ol + 1 || Math.abs(o.z - c.z) > hl + ol + 1) return 0;
+    // One on a deck, the other on the street under it (render/overpass.ts).
+    if (Math.abs((c.y ?? 0) - (o.y ?? 0)) > 2) return 0;
     // Deepest of three circles sampled along o against c's box.
     let best: { pen: number; nx: number; nz: number; px: number; pz: number } | null = null;
     for (const k of [-0.6, 0, 0.6]) {
@@ -1912,9 +1914,25 @@ export class Play {
       this.d.traffic.playerYaw = c.yaw;
       // Street stairs lead into the station with the vehicle too.
       const [hw0] = CAR_HALF[c.t];
-      const u = game.vehicle_under(x0, z0, c.x, c.z, y0, c.t >= TWO ? 0.35 : hw0 * 0.95);
+      // On (or onto) a ramp, deck or cutting: that level's walls hold it (kta_core::roadlevel).
+      const dk = c.under ? null : game.vehicle_deck(x0, z0, c.x, c.z, y0, c.t >= TWO ? 0.35 : hw0 * 0.95);
+      const u = dk && dk[3] > 0 ? dk : game.vehicle_under(x0, z0, c.x, c.z, y0, c.t >= TWO ? 0.35 : hw0 * 0.95);
       let imp = 0;
-      if (u[3] > 0) {
+      if (dk && dk[3] > 0) {
+        const want = Math.hypot(c.x - x0, c.z - z0), got = Math.hypot(dk[0] - x0, dk[1] - z0);
+        c.x = dk[0];
+        c.z = dk[1];
+        const tgt = got > 0.01 ? Math.atan2((dk[2] - y0) * Math.sign(c.v || 1), got) : (c.pitch ?? 0);
+        c.pitch = (c.pitch ?? 0) + (Math.max(-0.3, Math.min(0.3, tgt)) - (c.pitch ?? 0)) * Math.min(1, dt * 6);
+        c.y = dk[2];
+        if (want - got > 0.02) {
+          const f = Math.min(1, (want - got) / Math.max(want, 1e-3));
+          imp = Math.abs(c.v) * f;
+          c.v *= 1 - 0.85 * f;
+          this.knockWhat = '고가 난간';
+          this.knockAt = [c.x, c.z];
+        }
+      } else if (u[3] > 0) {
         const want = Math.hypot(c.x - x0, c.z - z0);
         const got = Math.hypot(u[0] - x0, u[1] - z0);
         c.x = u[0];
@@ -1930,7 +1948,7 @@ export class Play {
           c.v *= 1 - 0.85 * Math.min(1, (want - got) / Math.max(want, 1e-3));
         }
       } else {
-        if (c.under) Object.assign(c, { under: false, y: 0, pitch: 0 });
+        if (c.under || c.y) Object.assign(c, { under: false, y: 0, pitch: 0 });
         this.scrapeV = 0;
         imp = this.walls(c);
       }

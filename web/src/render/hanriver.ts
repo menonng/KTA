@@ -33,6 +33,7 @@ import * as THREE from 'three';
 import { Q } from '../settings';
 import { SURFACE } from './surface';
 import { setRiverField } from './riverground';
+import { dropAfterUpload, instancedByCell, splitByCell } from './lean';
 import { ballastTexture, concreteTexture, railingTexture, revetmentTexture, rippleTexture, steelTexture, streakTexture, willowTexture } from './hantex';
 
 /** Water surface (m, street level 0). */
@@ -553,12 +554,16 @@ export class HanRiver {
       const g = c.getContext('2d', { willReadFrequently: true })!;
       g.drawImage(bmp, 0, 0);
       const px = g.getImageData(0, 0, bmp.width, bmp.height).data;
-      const tex = new THREE.DataTexture(new Uint8Array(px.buffer.slice(0)), bmp.width, bmp.height, THREE.RGBAFormat, THREE.UnsignedByteType);
+      // (the texture and the field read the same bytes: a copy for the texture was 24 MB)
+      const W = bmp.width, H = bmp.height;
+      const tex = new THREE.DataTexture(new Uint8Array(px.buffer), W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
+      bmp.close();
+      c.width = c.height = 0;
       tex.magFilter = tex.minFilter = THREE.LinearFilter;
       tex.generateMipmaps = false;
       tex.colorSpace = THREE.NoColorSpace;
       tex.needsUpdate = true;
-      const field = new RiverField(px, bmp.width, bmp.height, doc.box[0], doc.box[1], doc.cell);
+      const field = new RiverField(px, W, H, doc.box[0], doc.box[1], doc.cell);
       return new HanRiver(field, doc, tex, region);
     } catch {
       return null;
@@ -1300,21 +1305,21 @@ export class HanRiver {
         this.stats.piers++;
       }
     }
+    // In pieces by map cell (render/lean.ts): every deck of the river as one mesh, and every pier
+    // as one instanced mesh, were drawn whole in every frame and shadow pass from anywhere.
     for (const [m, g] of geoOf) {
-      const mesh = new THREE.Mesh(g.build(), m);
-      mesh.castShadow = mesh.receiveShadow = true;
-      this.group.add(mesh);
+      for (const piece of splitByCell(g.build())) {
+        dropAfterUpload(piece);
+        const mesh = new THREE.Mesh(piece, m);
+        mesh.castShadow = mesh.receiveShadow = true;
+        this.group.add(mesh);
+      }
     }
     const inst = (geo: THREE.BufferGeometry, mat: THREE.Material, list: Inst[]) => {
-      if (!list.length) return;
-      const im = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach((it, i) => {
-        im.setMatrixAt(i, it.m);
-        if (it.c) im.setColorAt(i, it.c);
-      });
-      im.castShadow = im.receiveShadow = true;
-      im.computeBoundingSphere();
-      this.group.add(im);
+      for (const im of instancedByCell(geo, mat, list)) {
+        im.castShadow = im.receiveShadow = true;
+        this.group.add(im);
+      }
     };
     // The piers get their own copy of the deck concrete: one material drawn by both plain and
     // instanced meshes swaps three.js programs (and redoes the program lookup) twice a frame.
@@ -1445,14 +1450,11 @@ export class HanRiver {
         if (y < 0) p.setXYZ(i, p.getX(i) * (1 + y * 0.15), y * 1.25, p.getZ(i) * (1 + y * 0.15));
       }
       cg.computeVertexNormals();
-      const ci = new THREE.InstancedMesh(cg, crownM, crowns.length);
-      const ti = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1.3, 1, 7), trunkM, trunks.length);
-      crowns.forEach((mm, i) => ci.setMatrixAt(i, mm));
-      trunks.forEach((mm, i) => ti.setMatrixAt(i, mm));
-      ci.castShadow = ci.receiveShadow = true;
-      ci.computeBoundingSphere();
-      ti.computeBoundingSphere();
-      this.group.add(ci, ti);
+      for (const ci of instancedByCell(cg, crownM, crowns.map((m) => ({ m })))) {
+        ci.castShadow = ci.receiveShadow = true;
+        this.group.add(ci);
+      }
+      for (const ti of instancedByCell(new THREE.CylinderGeometry(1, 1.3, 1, 7), trunkM, trunks.map((m) => ({ m })))) this.group.add(ti);
       this.stats.trees = crowns.length;
     }
   }

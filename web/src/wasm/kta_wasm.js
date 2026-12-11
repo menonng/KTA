@@ -326,6 +326,71 @@ export class Game {
         return v1;
     }
     /**
+     * Streaming cell size of `lane_marks_cell` (m).
+     * @returns {number}
+     */
+    lane_cell_size() {
+        const ret = wasm.game_lane_cell_size(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Lane marking decals of streaming cell (cx, cz): x, y, z, yaw, width, length, tile, seed
+     * (kta_core::lanes).
+     * @param {number} cx
+     * @param {number} cz
+     * @returns {Float32Array}
+     */
+    lane_marks_cell(cx, cz) {
+        const ret = wasm.game_lane_marks_cell(this.__wbg_ptr, cx, cz);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Lane plan per road (the order of `minimap_roads`): lanes forward, lanes backward, lane
+     * width, centre gap, edge margin (5 each; zeros on roads without painted lanes).
+     * @returns {Float32Array}
+     */
+    lane_plan() {
+        const ret = wasm.game_lane_plan(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+     * @returns {Float32Array}
+     */
+    level_piers() {
+        const ret = wasm.game_level_piers(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Edge walls of the roads off the ground: per run way, side, n, then n (x, y, z) with y the
+     * road surface there (parapet on a deck, retaining wall of a ramp or cutting).
+     * @returns {Float32Array}
+     */
+    level_walls() {
+        const ret = wasm.game_level_walls(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Surface of the road off the ground under (x, z) nearest height y (within tol), else NaN.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} tol
+     * @returns {number}
+     */
+    level_y(x, z, y, tol) {
+        const ret = wasm.game_level_y(this.__wbg_ptr, x, z, y, tol);
+        return ret;
+    }
+    /**
      * Buildings lifted over a road (kta_core::overroad): per building [points, piers, height,
      * underside, x, z ..., pier x, z ...].
      * @returns {Float32Array}
@@ -413,6 +478,14 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * The player walks a ramp, deck or cutting.
+     * @returns {boolean}
+     */
+    on_level() {
+        const ret = wasm.game_on_level(this.__wbg_ptr);
+        return ret !== 0;
     }
     /**
      * @param {number} i
@@ -506,6 +579,49 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * Level crossings: x, z, kind, track direction x, z, road direction x, z, road half width,
+     * reach of its tracks from the centre (9 each; kta_core::data::xing).
+     * @returns {Float32Array}
+     */
+    rail_crossings() {
+        const ret = wasm.game_rail_crossings(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Railway fences and walls: per fence kind (0 mesh, 1 noise wall, 2 retaining wall), side,
+     * point count, then x, y, z per point.
+     * @returns {Float32Array}
+     */
+    rail_fences() {
+        const ret = wasm.game_rail_fences(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Viaduct piers: x, z, direction x, z, deck half width, rail level (6 each).
+     * @returns {Float32Array}
+     */
+    rail_piers() {
+        const ret = wasm.game_rail_piers(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Surface and elevated railway tracks (kta_core::railway): per track kind, n, width, flags,
+     * point count, then x, rail level, z, deck (1: a road passes under) per point.
+     * @returns {Float32Array}
+     */
+    rail_tracks() {
+        const ret = wasm.game_rail_tracks(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Subway track centrelines of the loaded tiles (OSM railway=subway ways, cut at the tile
      * edges with the cut point in both pieces): line (kta_core::data::rail_line, 0 unknown),
      * n, then n (x, z) pairs per way. Called once, when the player first rides a train.
@@ -550,6 +666,36 @@ export class Game {
         return v1;
     }
     /**
+     * Number of roads (way indices from here on in `road_levels` are tunnels).
+     * @returns {number}
+     */
+    road_count() {
+        const ret = wasm.game_road_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Per road (the order of `minimap_roads`): flags (kta_core::data::ext), layer, tagged lanes,
+     * edge byte, four bytes each.
+     * @returns {Uint8Array}
+     */
+    road_ext() {
+        const ret = wasm.game_road_ext(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * Roads off the ground (kta_core::roadlevel): per way (road index, or road count + tunnel
+     * index) half width, n, then n (x, y, z): the solved height profile.
+     * @returns {Float32Array}
+     */
+    road_levels() {
+        const ret = wasm.game_road_levels(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * [pos_ptr, pos_len, attr_ptr, attr_len, idx_ptr, idx_len, nrm_ptr, nrm_len] of the road
      * cell built last.
      * @returns {Uint32Array}
@@ -569,6 +715,17 @@ export class Game {
      */
     roads_near(x, z, r) {
         const ret = wasm.game_roads_near(this.__wbg_ptr, x, z, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Roadside barriers (kta_core::roadside): per line kind (1 guardrail, 2 concrete barrier,
+     * 3 noise wall), side, n, then n (x, z) pairs.
+     * @returns {Float32Array}
+     */
+    roadside() {
+        const ret = wasm.game_roadside(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
@@ -897,6 +1054,16 @@ export class Game {
         return v1;
     }
     /**
+     * Tunnels: per tunnel kind, width, layer, n, then n (x, z).
+     * @returns {Float32Array}
+     */
+    tunnels() {
+        const ret = wasm.game_tunnels(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * The player carried into a frame turned by `a` (rad): turn the velocity with it
      * (walking on and off a subway car, whose inside is simulated in its own room).
      * @param {number} a
@@ -979,6 +1146,22 @@ export class Game {
     underground() {
         const ret = wasm.game_underground(this.__wbg_ptr);
         return ret !== 0;
+    }
+    /**
+     * A vehicle moving on (or onto) a road off the ground: [x, z, y, on] (World::vehicle_deck).
+     * @param {number} x0
+     * @param {number} z0
+     * @param {number} x1
+     * @param {number} z1
+     * @param {number} y
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    vehicle_deck(x0, z0, x1, z1, y, r) {
+        const ret = wasm.game_vehicle_deck(this.__wbg_ptr, x0, z0, x1, z1, y, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * Street stairs lead down once the station is drawn.

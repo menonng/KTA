@@ -374,6 +374,10 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
         }
         for s in r.pts.windows(2) {
             let h = r.width * 0.5;
+            // A deck passes over the pavements below it (crate::roadlevel).
+            if m.levels.is_some() && m.road_lift(ri, [(s[0][0] + s[1][0]) * 0.5, (s[0][1] + s[1][1]) * 0.5]) > 2.0 {
+                continue;
+            }
             let id = segs.len() as u32;
             insert_box(
                 &mut seg_grid,
@@ -390,9 +394,16 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
     let mut pts: Vec<P2> = Vec::new();
     for &ri in ids {
         let (ri, r) = (ri as usize, &m.roads[ri as usize]);
-        let sw = pavement_width(r.kind);
+        // Per side: what the tile patch decided (crate::roadside), else the class rule.
+        let mut side_w = [crate::roadside::pavement(m, ri, 1.0), crate::roadside::pavement(m, ri, -1.0)];
+        // Off the ground (a flyover, an underpass): no pavement at street level along it.
+        // (Streets that only dip under a railway keep theirs at street level beside the cutting.)
+        let structure = m.ext(ri).flags & (crate::data::ext::BRIDGE | crate::data::ext::RAMP | crate::data::ext::MOTORROAD) != 0 || r.kind & !ONEWAY == road::LINK;
+        if structure && m.road_profile(ri).is_some_and(|(_, hs)| hs.iter().any(|h| h.abs() > 0.6)) {
+            side_w = [0.0, 0.0];
+        }
         let n = r.pts.len();
-        if sw <= 0.0 || n < 2 {
+        if side_w[0].max(side_w[1]) <= 0.0 || n < 2 {
             continue;
         }
         // Short pieces inside junctions (turn slips, split carriageway stubs)
@@ -402,7 +413,6 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
             continue;
         }
         let h = r.width * 0.5;
-        let oneway = r.kind & ONEWAY != 0;
         let eps = (ri % 8) as f32 * 0.0007;
         // Mitred left normals per vertex.
         let seg_dir = |a: P2, b: P2| {
@@ -429,8 +439,10 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
             let k = 1.0 / (nv[0] * rt[1] - nv[1] * rt[0]).abs().max(0.5);
             nrm.push((nv, k));
         }
-        let sides: &[f32] = if oneway { &[-1.0] } else { &[1.0, -1.0] };
-        for &sd in sides {
+        for (&sd, &sw) in [1.0f32, -1.0].iter().zip(&side_w) {
+            if sw <= 0.0 {
+                continue;
+            }
             let (inner, outer) = (h * sd, (h + sw) * sd);
             let mut along0 = 0.0f32;
             for i in 0..n - 1 {

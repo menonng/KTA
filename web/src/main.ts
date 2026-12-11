@@ -12,7 +12,7 @@ import { startStation } from './render/station';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
-import { buildSigns, loadSignTexture, type SignAtlas, type SignInst } from './render/signs';
+import { buildSigns, loadSignTexture, SignView, type SignAtlas, type SignInst } from './render/signs';
 import { loadHumans, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
@@ -37,7 +37,7 @@ import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal'
 import { Post } from './render/post';
 import { installUltraMaterials } from './render/ultramat';
 import { loadTextures } from './render/textures';
-import { PropStreamer, buildStreetDetails } from './render/props';
+import { PropStreamer, buildStreetDetails, updateLampCones } from './render/props';
 import { Kit } from './render/kit';
 import { bakeMs } from './render/kit/tex';
 import { ModelLayer, MODEL, storefrontFurniture, type ModelInst } from './render/models';
@@ -75,6 +75,10 @@ import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { Landmarks } from './render/landmarks';
 import { HanRiver } from './render/hanriver';
+import { Roadside } from './render/roadside';
+import { Overpass } from './render/overpass';
+import { LaneMarks } from './render/lanemarks';
+import { Railway } from './render/railway';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
 import { StreetLife } from './sim/streetlife';
@@ -294,12 +298,7 @@ async function boot() {
   await pause('간판');
   // Signs (shop signs, directories, banners, exit signs) from the map data.
   // The artwork streams in after the first frames (about 15 MB of KTX2).
-  const s = game.signs();
-  const signs: SignInst[] = [];
-  for (let i = 0; i < s.length; i += 8) {
-    const fl = Math.round(s[i + 7]);
-    signs.push({ x: s[i], y: s[i + 1], z: s[i + 2], yaw: s[i + 3], w: s[i + 4], h: s[i + 5], label: s[i + 6], vertical: (fl & 1) !== 0, mount: fl >> 1 });
-  }
+  const signs = SignView.all(game.signs());
   const signLayer = buildSigns(atlas, signs, env.night);
   scene.add(signLayer.group);
   let signTexBytes = 0;
@@ -383,7 +382,7 @@ async function boot() {
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
   await pause('차량');
-  const lanes = buildLanes(new Float32Array(game.minimap_roads()));
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()));
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(carLayer.group);
   const traffic = new Traffic(lanes);
@@ -889,6 +888,24 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   void framesDrawn.then(() => loadFacadeTable(game, here.id, (la, lo) => fromLatLon(here, la, lo), () => kit?.facade?.replan()));
   // 한강 in 3D (render/hanriver.ts): banks, water, islands and bridges, after the first frames;
   // the banks' guard rail and the bridges' parapets join the core's obstacles.
+  // Guardrails, concrete barriers and noise walls along expressways (render/roadside.ts).
+  void framesDrawn.then(() => {
+    const rs = new Roadside();
+    rs.build(game, scene);
+    // Decks, piers, cuttings and tunnels of the roads off the ground (render/overpass.ts).
+    overpass = new Overpass();
+    overpass.build(game, scene);
+    // Painted lanes near the player from the core's lane plan (render/lanemarks.ts).
+    laneMarks = new LaneMarks();
+    laneMarks.build(game, scene);
+    // Surface and elevated railways, cells built near the player (render/railway.ts).
+    railway = new Railway();
+    railway.build(game, scene);
+    Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs, overpass, laneMarks, railway });
+  });
+  let overpass: Overpass | null = null;
+  let laneMarks: LaneMarks | null = null;
+  let railway: Railway | null = null;
   let han: HanRiver | null = null;
   let river: import('./play/swim').River | null = null;
   void framesDrawn
@@ -2381,12 +2398,18 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       else if (people.heroSeat && (people.heroSeat as { sit?: boolean }).sit) people.heroSeat = null;
     }
     focusGroundHoles(px, pz);
+    overpass?.focus(px, pz);
+    laneMarks?.update(px, pz, camera.fov, renderer.domElement.height);
+    railway?.update(px, pz);
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;
     serviceClock.value = SURFACE.uTime.value;
     const lampCones = scene.userData.lampCones as THREE.Object3D | undefined;
-    if (lampCones) lampCones.visible = env.night.value > 0.05 && !under;
+    if (lampCones) {
+      lampCones.visible = env.night.value > 0.05 && !under;
+      if (lampCones.visible) updateLampCones(camera.position.x, camera.position.z);
+    }
     {
       const raining = env.weather === 'rain' && !under && !inside && !riding && py > -1;
       const kmh = play.car ? Math.abs(play.car.v) * 3.6 : 0;
@@ -2518,6 +2541,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     models.setNight(env.night.value);
     signals.update(dt);
     if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
+    overpass?.liftCars(game, traffic.cars);
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
     // Drivers and passengers follow the cars' new positions.
@@ -2641,6 +2665,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     updateEntrances(camera.position.x, camera.position.z);
     const deep = (under || inside) && camera.position.y < -5;
     const viewFar = deep ? Math.min(Q.far, DEEP_FAR) : Q.far;
+    // (in a tunnel, on a train or on foot, the far end past the view is dark, not a patch of sky)
+    env.sky.visible = !(deep && (riding || !!track?.active));
     if (camera.far !== viewFar) {
       camera.far = viewFar;
       camera.updateProjectionMatrix();

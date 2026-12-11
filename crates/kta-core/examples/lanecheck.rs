@@ -61,7 +61,7 @@ fn main() {
     // kind -> (samples, blocked samples, blocked runs of 4 m or more)
     let mut by: std::collections::BTreeMap<u8, (usize, usize, usize)> = Default::default();
     let mut runs: Vec<(f32, f32, f32, u8, f32)> = Vec::new();
-    for rd in &w.map.roads {
+    for (ri, rd) in w.map.roads.iter().enumerate() {
         let k = rd.kind & 0x7f;
         if !matches!(k, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::RESIDENTIAL | road::LINK) {
             continue;
@@ -84,7 +84,8 @@ fn main() {
                 for i in 0..n {
                     let t = (i as f32 + 0.5) / n as f32;
                     let p = [s[0][0] + dx * t + nx * off, s[0][1] + dz * t + nz * off];
-                    let q = w.resolve_circle(p[0], p[1], r);
+                    // a lane off the ground (ramp, deck, cutting) meets that level's walls only
+                    let q = w.resolve_circle_at(p[0], p[1], w.map.road_lift(ri, p), r);
                     let moved = (q[0] - p[0]).abs() + (q[1] - p[1]).abs() > 0.05;
                     e.0 += 1;
                     let new = (p[0].abs() > 3000.0 || p[1].abs() > 3000.0) as usize;

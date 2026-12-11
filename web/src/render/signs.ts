@@ -57,6 +57,32 @@ export interface SignInst {
   mount: number;
 }
 
+/**
+ * The signs as views on the core's own array (8 floats a sign): a plain object for each of a
+ * full map's 460,000 signs, with six boxed numbers apiece, was about 65 MB of heap.
+ */
+export class SignView implements SignInst {
+  static data: Float32Array = new Float32Array(0);
+  constructor(private readonly o: number) {}
+  get x() { return SignView.data[this.o]; }
+  get y() { return SignView.data[this.o + 1]; }
+  get z() { return SignView.data[this.o + 2]; }
+  get yaw() { return SignView.data[this.o + 3]; }
+  get w() { return SignView.data[this.o + 4]; }
+  get h() { return SignView.data[this.o + 5]; }
+  get label() { return SignView.data[this.o + 6]; }
+  get vertical() { return (Math.round(SignView.data[this.o + 7]) & 1) !== 0; }
+  get mount() { return Math.round(SignView.data[this.o + 7]) >> 1; }
+  static all(data: Float32Array): SignInst[] {
+    SignView.data = data;
+    const out: SignInst[] = new Array(data.length >> 3);
+    for (let i = 0; i < out.length; i++) out[i] = new SignView(i * 8);
+    return out;
+  }
+}
+/** A sign as a plain object (a view's fields live on its prototype, so `{ ...s }` copies nothing). */
+const own = (s: SignInst): SignInst => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, w: s.w, h: s.h, label: s.label, vertical: s.vertical, mount: s.mount });
+
 export const MOUNT = { wall: 0, decal: 1, awning: 2, stand: 3, disc: 4, cross: 5 } as const;
 
 /** Load the per-page KTX2 files and merge them into one array texture. */
@@ -231,19 +257,19 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         const L = s.h;
         const out = Math.cos(AWN_TILT) * L;
         const drop = Math.sin(AWN_TILT) * L;
-        faces.push({ ...s, x: s.x + nx * out * 0.5, z: s.z + nz * out * 0.5, y: s.y - drop * 0.5, h: L, meta, pitch: -(Math.PI / 2 - AWN_TILT), rect: [u0, vs, u1, vt] });
-        faces.push({ ...s, x: s.x + nx * (out + 0.004), z: s.z + nz * (out + 0.004), y: s.y - drop - AWN_VAL * 0.5, h: AWN_VAL, meta, rect: [u0, vb, u1, vs] });
+        faces.push({ ...own(s), x: s.x + nx * out * 0.5, z: s.z + nz * out * 0.5, y: s.y - drop * 0.5, h: L, meta, pitch: -(Math.PI / 2 - AWN_TILT), rect: [u0, vs, u1, vt] });
+        faces.push({ ...own(s), x: s.x + nx * (out + 0.004), z: s.z + nz * (out + 0.004), y: s.y - drop - AWN_VAL * 0.5, h: AWN_VAL, meta, rect: [u0, vb, u1, vs] });
         // Underside: the same fabric seen from the pavement (stripes show through).
         const lo = 0.026;
-        faces.push({ ...s, x: s.x + nx * (out * 0.5 - Math.sin(AWN_TILT) * lo), z: s.z + nz * (out * 0.5 - Math.sin(AWN_TILT) * lo), y: s.y - drop * 0.5 - Math.cos(AWN_TILT) * lo, h: L, meta, pitch: Math.PI / 2 + AWN_TILT, rect: [u0, vs, u1, vt] });
+        faces.push({ ...own(s), x: s.x + nx * (out * 0.5 - Math.sin(AWN_TILT) * lo), z: s.z + nz * (out * 0.5 - Math.sin(AWN_TILT) * lo), y: s.y - drop * 0.5 - Math.cos(AWN_TILT) * lo, h: L, meta, pitch: Math.PI / 2 + AWN_TILT, rect: [u0, vs, u1, vt] });
         continue;
       }
       if (s.vertical) {
         const half = (meta.box?.depth ?? 0.3) * 0.5 + 0.006;
-        faces.push({ ...s, x: s.x + nx * half, z: s.z + nz * half, meta });
-        faces.push({ ...s, x: s.x - nx * half, z: s.z - nz * half, yaw: s.yaw + Math.PI, meta });
+        faces.push({ ...own(s), x: s.x + nx * half, z: s.z + nz * half, meta });
+        faces.push({ ...own(s), x: s.x - nx * half, z: s.z - nz * half, yaw: s.yaw + Math.PI, meta });
       } else {
-        faces.push({ ...s, x: s.x - nx * meta.off, z: s.z - nz * meta.off, meta });
+        faces.push({ ...own(s), x: s.x - nx * meta.off, z: s.z - nz * meta.off, meta });
       }
     }
 

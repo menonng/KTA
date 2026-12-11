@@ -7,7 +7,7 @@
 use kta_core::contact;
 use kta_core::data::{road, ONEWAY};
 
-const KINDS: [&str; 7] = ["none", "wall", "light box", "parked car", "furniture", "alley clutter", "added box"];
+const KINDS: [&str; 8] = ["none", "wall", "light box", "parked car", "furniture", "alley clutter", "added box or level wall", "roadside barrier"];
 
 struct Rng(u32);
 impl Rng {
@@ -94,8 +94,8 @@ fn main() {
         crash: usize,
         /// crashes the game still calls crashes under the glance rule (play.ts / crashlog.ts)
         knock: usize,
-        by: [usize; 7],
-        touch_by: [usize; 7],
+        by: [usize; 8],
+        touch_by: [usize; 8],
     }
     let mut by: std::collections::BTreeMap<u8, K> = Default::default();
     let mut crashes: Vec<(f32, f32, u8, u8, f32, f32)> = Vec::new();
@@ -103,7 +103,7 @@ fn main() {
     // alley stations (0.4 m apart) and those with less than PASS metres of room to drive through
     const PASS: f32 = 3.0;
     let (mut narrow, mut passed) = (0usize, 0usize);
-    for rd in &w.map.roads {
+    for (ri, rd) in w.map.roads.iter().enumerate() {
         let k = rd.kind & 0x7f;
         if !matches!(k, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::RESIDENTIAL | road::LINK) || rd.pts.len() < 2 {
             continue;
@@ -165,7 +165,7 @@ fn main() {
                             .map(|j| {
                                 let o = -half + j as f32 * 0.2;
                                 let p = [pts[i][0] + nn[0] * o, pts[i][1] + nn[1] * o];
-                                let q = w.resolve_circle(p[0], p[1], 0.2);
+                                let q = w.resolve_circle_at(p[0], p[1], w.map.road_lift(ri, p), 0.2);
                                 (q[0] - p[0]).abs() + (q[1] - p[1]).abs() <= 1e-4
                             })
                             .collect()
@@ -240,12 +240,15 @@ fn main() {
                 let mut cause = (0.0f32, contact::NONE);
                 for kk in [-1.0f32, 0.0, 1.0] {
                     let c = [pos[i][0] + h[0] * lz * kk, pos[i][1] + h[1] * lz * kk];
-                    let m = w.resolve_circle(c[0], c[1], r);
+                    // off the ground (ramp, deck, cutting) only that level's walls count
+                    let lift = w.map.road_lift(ri, c);
+                    let m = w.resolve_circle_at(c[0], c[1], lift, r);
                     if (m[0] - c[0]).abs() + (m[1] - c[1]).abs() > 1e-4 {
                         ox += m[0] - c[0];
                         oz += m[1] - c[1];
                         hits += 1;
-                        let ct = w.contact_at(c[0], c[1], r);
+                        // off the ground the walls of that level (counted with the added boxes)
+                        let ct = if lift.abs() > kta_core::roadlevel::EDGE { [contact::ADDED as f32, 1.0, c[0], c[1]] } else { w.contact_at(c[0], c[1], r) };
                         if ct[1] > cause.0 {
                             cause = (ct[1], ct[0] as u8);
                             if ct[0] as u8 == contact::PROP {
@@ -309,7 +312,7 @@ fn main() {
     println!("all: {:.3} crash/km left once grazes only scrape (glance rule)", tot.knock as f64 / km);
     println!("all  {km:7.1} {:9.2} {:11.2} {:9.3} | {}", tot.touch as f64 / km, tot.dmg as f64 / km, tot.crash as f64 / km, tot.by[1..].iter().map(|&x| format!("{:.3}", x as f64 / km)).collect::<Vec<_>>().join(" / "));
     println!("alleys: {:.1} km of {:.1} km ({:.2}%) leave less than {PASS} m to drive through (walls, parked cars, furniture; seen 2.4 m back to 6 m ahead)", narrow as f64 * STEP as f64 / 1000.0, passed as f64 * STEP as f64 / 1000.0, narrow as f64 * 100.0 / passed.max(1) as f64);
-    println!("touches by cause: {}", (1..7).map(|i| format!("{} {}", KINDS[i], tot.touch_by[i])).collect::<Vec<_>>().join(", "));
+    println!("touches by cause: {}", (1..8).map(|i| format!("{} {}", KINDS[i], tot.touch_by[i])).collect::<Vec<_>>().join(", "));
     crashes.sort_by(|x, y| y.4.partial_cmp(&x.4).unwrap());
     for k in [1u8, 2, 3, 8, 4] {
         let list: Vec<_> = crashes.iter().filter(|c| c.2 == k).collect();
