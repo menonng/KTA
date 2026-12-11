@@ -98,7 +98,7 @@ export class River {
   private bubbleT = 0;
   private hurtT = 0;
   private topY = 0;
-  private climb = { t: 0, dur: 0.7, x0: 0, z0: 0, y0: 0, x1: 0, z1: 0, y1: 0, land: false };
+  private climb = { t: 0, dur: 0.7, x0: 0, z0: 0, y0: 0, x1: 0, z1: 0, y1: 0, land: false, over: false };
   private moveK = 0;
   private divePitch = 0;
   private gauge: HTMLDivElement;
@@ -258,7 +258,7 @@ export class River {
       this.leaveCar(pv);
       return true;
     }
-    if (this.mode === 'off') return false;
+    if (this.mode === 'off') return code === 'Space' && this.vault(pv);
     if (code === 'KeyF') {
       if (this.mode === 'boat') {
         this.leaveBoat(pv);
@@ -302,6 +302,43 @@ export class River {
     return true;
   }
 
+  /**
+   * Space on the land by the bank's rail, or on a bridge deck by its edge, facing the river: over
+   * the rail onto the slope, or over the parapet and down into the water (the core's walls stop
+   * anyone walking through either; its jump does not clear 1.1 m).
+   */
+  private vault(pv: Float32Array): boolean {
+    const { game, han, play } = this.d;
+    if (play.driving || play.state !== 'play' || game.underground() || pv[1] < -1) return false;
+    const x = pv[0], z = pv[2], fx = Math.sin(pv[3]), fz = Math.cos(pv[3]);
+    let tx = 0, tz = 0;
+    if (han.onDeck(x, z, 0)) {
+      // the edge within 1.6 m ahead, and the river field (not the park under an approach) beyond it
+      let d = 0;
+      while (d < 1.6 && han.onDeck(x + fx * d, z + fz * d, 0)) d += 0.1;
+      if (d >= 1.6) return false;
+      tx = x + fx * (d + 0.7);
+      tz = z + fz * (d + 0.7);
+      if (han.onDeck(tx, tz, 0) || han.sdf(tx, tz) < 0.8) return false;
+    } else {
+      const s = han.sdf(x, z);
+      if (s < -1.3 || s > 0.8 || han.onDeck(x, z, 0.4)) return false;
+      const [gx, gz] = this.grad(x, z);
+      if (fx * gx + fz * gz < 0.5) return false;
+      // to just past the coping, on the slope
+      const k = 1.6 - s;
+      tx = x + gx * k;
+      tz = z + gz * k;
+      if (han.onDeck(tx, tz, 0.4)) return false;
+    }
+    this.enter(pv, 0, 0);
+    this.yaw = Math.atan2(tx - x, tz - z);
+    this.startClimb(tx, tz, Math.max(this.floorAt(tx, tz), Math.min(this.y, 0)), false, 0.7, true);
+    this.d.moves.events.push('jump');
+    this.note(`vault ${han.onDeck(x, z, 0) ? 'parapet' : 'rail'}`);
+    return true;
+  }
+
   /** Space by the rail on the river side: over it onto the land. */
   private tryClimbOver() {
     const s = this.d.han.sdf(this.x, this.z);
@@ -334,8 +371,9 @@ export class River {
     return false;
   }
 
-  private startClimb(x1: number, z1: number, y1: number, land: boolean, dur: number) {
-    this.climb = { t: 0, dur, x0: this.x, z0: this.z, y0: this.y, x1, z1, y1, land };
+  /** `over`: a vault from the land over the rail or a bridge's parapet (higher arc, then the air). */
+  private startClimb(x1: number, z1: number, y1: number, land: boolean, dur: number, over = false) {
+    this.climb = { t: 0, dur, x0: this.x, z0: this.z, y0: this.y, x1, z1, y1, land, over };
     this.mode = 'climb';
     this.vx = this.vz = this.vy = 0;
     this.d.moves.events.push('clamber');
@@ -576,11 +614,20 @@ export class River {
     const e = u * u * (3 - 2 * u);
     this.x = c.x0 + (c.x1 - c.x0) * e;
     this.z = c.z0 + (c.z1 - c.z0) * e;
-    const peak = Math.max(c.y0, c.y1) + (c.land ? 1.25 : 0.25);
+    const peak = Math.max(c.y0, c.y1) + (c.land || c.over ? 1.25 : 0.25);
     this.y = u < 0.5 ? c.y0 + (peak - c.y0) * Math.sin(u * Math.PI) : c.y1 + (peak - c.y1) * Math.sin(u * Math.PI);
     if (u >= 1) {
       this.y = c.y1;
       if (c.land) return this.exit([c.x1, c.z1]);
+      if (c.over) {
+        // over the top: whatever is below (the slope, or the river from a deck) is fallen onto
+        this.mode = 'air';
+        this.topY = this.y;
+        this.vy = 0;
+        this.vx = Math.sin(this.yaw) * 1.2;
+        this.vz = Math.cos(this.yaw) * 1.2;
+        return;
+      }
       this.mode = 'bank';
       if (c.y0 < Y_WATER) this.fx.ring(c.x0, Y_WATER + 0.03, c.z0, 0.3, 1.8, 1.4, 0.5);
     }
