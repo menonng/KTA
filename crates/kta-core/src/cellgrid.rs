@@ -70,6 +70,14 @@ impl CellGrid {
         g
     }
 
+    /// `build` a part at a time: count every id's cells (`CellGridBuild::count`, in id order),
+    /// then fill them (`start_fill`, `fill` in the same order), then `finish`. The same grid.
+    pub fn build_parts(w: usize, h: usize) -> CellGridBuild {
+        let bw = w.div_ceil(BLOCK).max(1);
+        let bh = h.div_ceil(BLOCK).max(1);
+        CellGridBuild { g: CellGrid { table: vec![NONE; bw * bh], bw, offs: Vec::new(), ids: Vec::new(), w, h }, cur: Vec::new() }
+    }
+
     /// More ids into the grid, each after the ids its cells already hold: the same grid as one
     /// built from both lists in one go (ids must be greater than those already in). `each` as in
     /// `build`: called twice. One pass over the id list instead of counting every id again (the
@@ -158,6 +166,66 @@ impl CellGrid {
     /// Occupied blocks.
     pub fn blocks(&self) -> usize {
         self.offs.len() / (BB + 1)
+    }
+}
+
+/// A `CellGrid` being built a part at a time (`CellGrid::build_parts`).
+pub struct CellGridBuild {
+    g: CellGrid,
+    /// Fill position per cell (after `start_fill`).
+    cur: Vec<u32>,
+}
+
+impl CellGridBuild {
+    /// Count one id over cells r = [x0, x1, z0, z1] (as `build`'s first pass).
+    pub fn count(&mut self, r: [usize; 4]) {
+        let g = &mut self.g;
+        let (w, h, bw) = (g.w, g.h, g.bw);
+        for z in r[2]..=r[3].min(h - 1) {
+            for x in r[0]..=r[1].min(w - 1) {
+                let slot = (z / BLOCK) * bw + x / BLOCK;
+                if g.table[slot] == NONE {
+                    g.table[slot] = (g.offs.len() / (BB + 1)) as u32;
+                    g.offs.resize(g.offs.len() + BB + 1, 0);
+                }
+                let base = g.table[slot] as usize * (BB + 1);
+                g.offs[base + (z % BLOCK) * BLOCK + x % BLOCK + 1] += 1;
+            }
+        }
+    }
+
+    /// Every id counted: make room for them.
+    pub fn start_fill(&mut self) {
+        let g = &mut self.g;
+        let mut run = 0u32;
+        for b in g.offs.chunks_mut(BB + 1) {
+            b[0] = run;
+            for j in 1..=BB {
+                run += b[j];
+                b[j] = run;
+            }
+        }
+        g.ids = vec![0; run as usize];
+        self.cur = g.offs.clone();
+    }
+
+    /// Put id over cells r (as `build`'s second pass, in the order counted).
+    pub fn fill(&mut self, r: [usize; 4], id: u32) {
+        let g = &mut self.g;
+        let (w, h, bw) = (g.w, g.h, g.bw);
+        for z in r[2]..=r[3].min(h - 1) {
+            for x in r[0]..=r[1].min(w - 1) {
+                let slot = (z / BLOCK) * bw + x / BLOCK;
+                let base = g.table[slot] as usize * (BB + 1);
+                let c = &mut self.cur[base + (z % BLOCK) * BLOCK + x % BLOCK];
+                g.ids[*c as usize] = id;
+                *c += 1;
+            }
+        }
+    }
+
+    pub fn finish(self) -> CellGrid {
+        self.g
     }
 }
 

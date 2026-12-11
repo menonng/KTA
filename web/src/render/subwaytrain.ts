@@ -314,11 +314,11 @@ export class Trains {
   readonly events: TrainEvent[] = [];
   /** Per track: train running in (for the arrival boards). */
   readonly arriving = [false, false];
-  private bodies: THREE.InstancedMesh;
-  private cabs: THREE.InstancedMesh;
-  private bogies: THREE.InstancedMesh;
-  private leaves: THREE.InstancedMesh;
-  private psd: THREE.InstancedMesh;
+  private bodies: THREE.InstancedMesh | null = null;
+  private cabs: THREE.InstancedMesh | null = null;
+  private bogies: THREE.InstancedMesh | null = null;
+  private leaves: THREE.InstancedMesh | null = null;
+  private psd: THREE.InstancedMesh | null = null;
   /** Timeline clock (s); both tracks run off it half a cycle apart. */
   t = 5;
   /**
@@ -339,33 +339,48 @@ export class Trains {
     private toWorld: ToWorld,
     private yP: number,
     readonly track: number,
-    livery: { band: string; led: string } = { band: '#2f9a48', led: '2  순환' },
+    private livery: { band: string; led: string } = { band: '#2f9a48', led: '2  순환' },
     /** Way each track's trains run (+1: towards local +z). */
     readonly run: [number, number] = [1, -1],
+    /** Make the meshes now (else on `show`: the timetable runs without them). */
+    visual = true,
   ) {
     this.group.name = 'trains';
     this.ncar = Math.floor((2 * plat.hz) / CAR);
     this.stopZ = -plat.hz + this.ncar * CAR * 0.5;
-    const sideT = sideTex(false, livery.band), sideE = sideTex(true, livery.band);
-    const side = new THREE.MeshStandardMaterial({ map: sideT, emissiveMap: sideE, emissive: new THREE.Color(0.85, 0.83, 0.76), roughness: 0.32, metalness: 0.55 });
-    const roof = new THREE.MeshStandardMaterial({ map: roofTex(), roughness: 0.7 });
-    const under = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.8 });
-    const gang = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.9, color: 0x777777 });
-    const body = new THREE.BoxGeometry(BODY_W, BODY_H, BODY_L);
-    this.bodies = new THREE.InstancedMesh(body, [side, side, roof, under, gang, gang], 2 * this.ncar);
-    const cab = new THREE.MeshStandardMaterial({ map: cabTex(false, livery.band, livery.led), emissiveMap: cabTex(true, livery.band, livery.led), emissive: new THREE.Color(1, 1, 1), roughness: 0.35, metalness: 0.4 });
-    this.cabs = new THREE.InstancedMesh(new THREE.BoxGeometry(BODY_W - 0.06, BODY_H - 0.1, 0.4), [side, side, roof, under, cab, gang], 4);
-    this.bogies = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.75, 2.6), under, 4 * this.ncar);
-    const leaf = new THREE.MeshStandardMaterial({ map: leafTex(), roughness: 0.35, metalness: 0.5 });
-    this.leaves = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, DOOR_H, DOOR_W / 2), leaf, 2 * this.ncar * 8);
-    const pg = new THREE.MeshStandardMaterial({ map: psdTex(), transparent: true, roughness: 0.08, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide });
-    this.psd = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 2.1, 0.92), pg, 2 * this.ncar * 8);
+    if (visual) this.show();
+  }
+
+  /** Whether the meshes are there. */
+  get shown() {
+    return this.bodies !== null;
+  }
+
+  /** Make the meshes (materials and boxes shared by every platform with this livery). */
+  show() {
+    if (this.bodies) return;
+    const L = trainLook(this.livery);
+    this.bodies = new THREE.InstancedMesh(L.body, L.bodyMats, 2 * this.ncar);
+    this.cabs = new THREE.InstancedMesh(L.cabG, L.cabMats, 4);
+    this.bogies = new THREE.InstancedMesh(L.bogieG, L.under, 4 * this.ncar);
+    this.leaves = new THREE.InstancedMesh(L.leafG, L.leaf, 2 * this.ncar * 8);
+    this.psd = new THREE.InstancedMesh(L.psdG, L.pg, 2 * this.ncar * 8);
     for (const im of [this.bodies, this.cabs, this.bogies, this.leaves, this.psd]) {
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.frustumCulled = false;
       this.group.add(im);
     }
     this.update(0);
+  }
+
+  /** Let the meshes go (the shared materials and boxes stay). */
+  drop() {
+    for (const im of [this.bodies, this.cabs, this.bogies, this.leaves, this.psd]) {
+      if (!im) continue;
+      im.removeFromParent();
+      im.dispose();
+    }
+    this.bodies = this.cabs = this.bogies = this.leaves = this.psd = null;
   }
 
   /** Set the clock so that track `i` is `tt` seconds into its cycle (both tracks move together). */
@@ -397,7 +412,8 @@ export class Trains {
     return { z: null, door: 0 };
   }
 
-  private put(im: THREE.InstancedMesh, n: number, lx: number, y: number, lz: number, yawOff = 0) {
+  private put(im: THREE.InstancedMesh | null, n: number, lx: number, y: number, lz: number, yawOff = 0) {
+    if (!im) return;
     const p = this.plat;
     const [x, z] = this.toWorld(p, lx, lz);
     this.v.set(x, y, z);
@@ -407,6 +423,7 @@ export class Trains {
   }
 
   update(dt: number, draw = true) {
+    if (!this.bodies) draw = false;
     const prev = this.t;
     this.t = (this.t + dt) % (T * 2);
     const p = this.plat;
@@ -453,7 +470,7 @@ export class Trains {
         }
       }
     }
-    if (!draw) return;
+    if (!draw || !this.bodies || !this.cabs || !this.bogies || !this.leaves || !this.psd) return;
     this.bodies.count = nb;
     this.cabs.count = nc;
     this.bogies.count = ng;
@@ -461,4 +478,44 @@ export class Trains {
     this.psd.count = np;
     for (const im of [this.bodies, this.cabs, this.bogies, this.leaves, this.psd]) im.instanceMatrix.needsUpdate = true;
   }
+}
+
+/** Materials and unit boxes of the trains, one set per livery (shared by every platform that runs it). */
+interface TrainLook {
+  body: THREE.BoxGeometry;
+  cabG: THREE.BoxGeometry;
+  bogieG: THREE.BoxGeometry;
+  leafG: THREE.BoxGeometry;
+  psdG: THREE.BoxGeometry;
+  bodyMats: THREE.Material[];
+  cabMats: THREE.Material[];
+  under: THREE.Material;
+  leaf: THREE.Material;
+  pg: THREE.Material;
+}
+const LOOKS = new Map<string, TrainLook>();
+function trainLook(livery: { band: string; led: string }): TrainLook {
+  const key = `${livery.band}|${livery.led}`;
+  let L = LOOKS.get(key);
+  if (L) return L;
+  const sideT = sideTex(false, livery.band), sideE = sideTex(true, livery.band);
+  const side = new THREE.MeshStandardMaterial({ map: sideT, emissiveMap: sideE, emissive: new THREE.Color(0.85, 0.83, 0.76), roughness: 0.32, metalness: 0.55 });
+  const roof = new THREE.MeshStandardMaterial({ map: roofTex(), roughness: 0.7 });
+  const under = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.8 });
+  const gang = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.9, color: 0x777777 });
+  const cab = new THREE.MeshStandardMaterial({ map: cabTex(false, livery.band, livery.led), emissiveMap: cabTex(true, livery.band, livery.led), emissive: new THREE.Color(1, 1, 1), roughness: 0.35, metalness: 0.4 });
+  const leaf = new THREE.MeshStandardMaterial({ map: leafTex(), roughness: 0.35, metalness: 0.5 });
+  const pg = new THREE.MeshStandardMaterial({ map: psdTex(), transparent: true, roughness: 0.08, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide });
+  L = {
+    body: new THREE.BoxGeometry(BODY_W, BODY_H, BODY_L),
+    cabG: new THREE.BoxGeometry(BODY_W - 0.06, BODY_H - 0.1, 0.4),
+    bogieG: new THREE.BoxGeometry(2.4, 0.75, 2.6),
+    leafG: new THREE.BoxGeometry(0.04, DOOR_H, DOOR_W / 2),
+    psdG: new THREE.BoxGeometry(0.03, 2.1, 0.92),
+    bodyMats: [side, side, roof, under, gang, gang],
+    cabMats: [side, side, roof, under, cab, gang],
+    under, leaf, pg,
+  };
+  LOOKS.set(key, L);
+  return L;
 }

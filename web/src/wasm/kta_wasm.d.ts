@@ -17,6 +17,7 @@ export class Game {
      * Station furniture made solid (see Underground::add_boxes).
      */
     add_under_boxes(b: Float32Array | number[]): void;
+    begin_under_rebuild(): void;
     /**
      * Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
      * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
@@ -215,6 +216,12 @@ export class Game {
      * Primitives in the prop cells built so far.
      */
     prop_count(): number;
+    /**
+     * `add_under_boxes` a slice at a time: push the boxes in parts, then begin the rebuild of
+     * the wall grids and step it (about `work` segments a call) until it returns true; the
+     * walls before stay in use until then.
+     */
+    push_under_boxes(b: Float32Array | number[]): void;
     /**
      * Level crossings: x, z, kind, track direction x, z, road direction x, z, road half width,
      * reach of its tracks from the centre (9 each; kta_core::data::xing).
@@ -431,6 +438,7 @@ export class Game {
      * and the floor there nearest y (NaN: no station space).
      */
     under_point(x: number, z: number, y: number, r: number): Float32Array;
+    under_rebuild_step(work: number): boolean;
     /**
      * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
      */
@@ -510,6 +518,7 @@ export interface InitOutput {
     readonly game_add_obstacles: (a: number, b: number, c: number) => void;
     readonly game_add_under_bays: (a: number, b: number, c: number) => void;
     readonly game_add_under_boxes: (a: number, b: number, c: number) => void;
+    readonly game_begin_under_rebuild: (a: number) => void;
     readonly game_build_prop_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_building_count: (a: number) => number;
     readonly game_building_heights: (a: number) => [number, number];
@@ -562,6 +571,7 @@ export interface InitOutput {
     readonly game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
+    readonly game_push_under_boxes: (a: number, b: number, c: number) => void;
     readonly game_rail_crossings: (a: number) => [number, number];
     readonly game_rail_fences: (a: number) => [number, number];
     readonly game_rail_piers: (a: number) => [number, number];
@@ -614,6 +624,7 @@ export interface InitOutput {
     readonly game_under_features: (a: number) => [number, number];
     readonly game_under_gate_pieces: (a: number) => [number, number];
     readonly game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly game_under_rebuild_step: (a: number, b: number) => number;
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;

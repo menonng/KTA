@@ -45,6 +45,9 @@ export class Game {
         const len0 = WASM_VECTOR_LEN;
         wasm.game_add_under_boxes(this.__wbg_ptr, ptr0, len0);
     }
+    begin_under_rebuild() {
+        wasm.game_begin_under_rebuild(this.__wbg_ptr);
+    }
     /**
      * Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
      * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
@@ -577,6 +580,17 @@ export class Game {
     prop_count() {
         const ret = wasm.game_prop_count(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * `add_under_boxes` a slice at a time: push the boxes in parts, then begin the rebuild of
+     * the wall grids and step it (about `work` segments a call) until it returns true; the
+     * walls before stay in use until then.
+     * @param {Float32Array | number[]} b
+     */
+    push_under_boxes(b) {
+        const ptr0 = passArrayF32ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_push_under_boxes(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * Level crossings: x, z, kind, track direction x, z, road direction x, z, road half width,
@@ -1119,6 +1133,14 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * @param {number} work
+     * @returns {boolean}
+     */
+    under_rebuild_step(work) {
+        const ret = wasm.game_under_rebuild_step(this.__wbg_ptr, work);
+        return ret !== 0;
     }
     /**
      * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).

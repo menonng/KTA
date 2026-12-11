@@ -7,7 +7,9 @@
 // laid out on a 1 m grid in each space so holes (stair and escalator wells through the concourse
 // slab, street stair openings) can be cut cell by cell; wall pieces come from the core's wall list.
 
-import { buildShops, planShops, type ShopClerk, type ShopPoint, type ShopUnit } from './stationshops';
+import { buildShopsSteps, planShops, type ShopClerk, type ShopPoint, type ShopSet, type ShopUnit } from './stationshops';
+import { meshStats, type MeshStats } from './stationdump';
+import { dropTreeAfterUpload } from './lean';
 import type { Walker } from './humans';
 import * as THREE from 'three';
 import { STATION_GLASS, glassMaterial, tapGlassBuilder } from '../play/glass';
@@ -19,6 +21,7 @@ import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { objTex, TEX } from './objtex';
 import { furnish, AREX, GJ } from './stationkit';
+import { paint, paintOrQueue } from './paintlater';
 import { LINES, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial } from './stationfinish';
@@ -112,8 +115,9 @@ export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  draw(c.getContext('2d')!);
   const t = new THREE.CanvasTexture(c);
+  // (in a hall build: drawn later, a slice at a time)
+  paintOrQueue(t, draw);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
@@ -236,9 +240,17 @@ export class Builder {
   /** Per vertex: ceiling light-line reference (stationSurface), zeros where there is none. */
   private R = new FloatBuf();
   withRef = false;
-  extra: THREE.BufferGeometry[] = [];
+  extra: THREE.BufferGeometry[];
+  /**
+   * `discard`: keeps nothing (the stations' data run lays every hall out for its solid boxes and
+   * panes without drawing it): quads, boxes and extra geometries are dropped as they come.
+   */
+  constructor(readonly discard = false) {
+    this.extra = discard ? Object.assign([] as THREE.BufferGeometry[], { push: () => 0 }) : [];
+  }
   /** Quad a b c d (counter-clockwise seen from the front), uv per corner; r = aRef per corner. */
   quad(a: number[], b: number[], c: number[], d: number[], ua: number[], ub: number[], uc: number[], ud: number[], r?: number[][], nrm?: number[][]) {
+    if (this.discard) return;
     // (no lists made per call: the whole map's halls make millions of these)
     const e10 = b[0] - a[0], e11 = b[1] - a[1], e12 = b[2] - a[2], e20 = c[0] - a[0], e21 = c[1] - a[1], e22 = c[2] - a[2];
     let n0 = e11 * e22 - e12 * e21, n1 = e12 * e20 - e10 * e22, n2 = e10 * e21 - e11 * e20;
@@ -273,6 +285,7 @@ export class Builder {
   }
   /** Box (size sx, sy, sz) centred at x, y, z, turned by yaw; uv in metres / uvScale. */
   box(x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, uvScale = 1, uvScaleV = uvScale) {
+    if (this.discard) return;
     // (the unit box's 36 corners, scaled, turned and moved here: a BoxGeometry per box cost
     // seconds for the whole map. Boxes in a row share one geometry in `extra`, in its place.)
     const T = unitBox();
@@ -351,7 +364,7 @@ export class Builder {
     this.N = new FloatBuf();
     this.U = new FloatBuf();
     this.R = new FloatBuf();
-    this.extra = [];
+    if (!this.discard) this.extra = [];
   }
 }
 
@@ -375,6 +388,8 @@ export interface Station {
   showAll?: boolean;
   /** Solid furniture for the core: per box level, top, four corners (Underground::add_boxes). */
   solids: number[];
+  /** The solids are in the core's walls already (handed over a slice at a time by the build). */
+  solidsInCore?: boolean;
   /** Train sounds since the last frame (drained by main). */
   events: TrainEvent[];
   /** Shops in the halls: counters that sell, the clerks behind them, and the list (debug, docs). */
@@ -395,6 +410,39 @@ export interface Station {
   mouths(show: boolean): void;
   /** The fare gates' leaves and indicators (play/gates.ts swings them); null until built. */
   fareGates: FareGatesView | null;
+  /**
+   * Halls are drawn only near the player (`update` builds them a slice at a time and lets far ones
+   * go). Set by main: compile a newly built hall's programs before it is shown.
+   */
+  compile?: (o: THREE.Object3D) => Promise<unknown>;
+  /** Finish now the halls whose platform centre is within r of (x, z) (debug views, teleports). */
+  ensure(x: number, z: number, r?: number): void;
+  /** Debug: hall h built afresh and measured (render/stationdump.ts), then let go. */
+  hallStats?: (h: number) => MeshStats;
+  /** Debug: which halls are built, building, and how long builds took. */
+  lazy?: () => LazyStats;
+}
+
+/** What the hall builder has done (debug, docs). */
+export interface LazyStats {
+  built: number[];
+  building: number[];
+  compiling: number[];
+  builds: number;
+  drops: number;
+  /** Per finished build: hall, total ms of its slices, its longest slice (ms), slices. */
+  log: [number, number, number, number][];
+  /** Longest station work in one frame (manage + slices) outside forced builds, ms. */
+  frameMax: number;
+  /** Forced (synchronous) builds: count and the longest, ms. */
+  forced: number;
+  forcedMax: number;
+  /** The start's slices: the most one ran past the time asked for, ms (its longest unbroken step). */
+  dataOver?: number;
+  /** The start's slices: their time in all, ms (the work the stations cost before they open). */
+  dataBusy?: number;
+  /** The longest unbroken build steps, ms, by where they began (and ended, if elsewhere). */
+  steps?: Record<string, number>;
 }
 
 /** A platform box as the ride sees it. */
@@ -427,6 +475,18 @@ export interface StopBox {
 /** The end of the current build slice (performance.now() ms): the builder yields once past it. */
 let sliceEnd = Infinity;
 const late = () => sliceEnd !== Infinity && performance.now() > sliceEnd;
+/** Where the build is (debug): the longest unbroken steps are kept by where they began and ended. */
+let phase = '';
+const stepMax: Record<string, number> = {};
+/** One step of a build generator, timed by phase (`station.lazy().steps`). */
+function timedNext<T>(gen: Generator<void, T, void>): IteratorResult<void, T> {
+  const from = phase, t = performance.now();
+  const r = gen.next();
+  const ms = performance.now() - t;
+  const k = from === phase ? phase : `${from}>${phase}`;
+  if (ms > (stepMax[k] ?? 0)) stepMax[k] = Math.round(ms * 10) / 10;
+  return r;
+}
 
 /** Every station built at once (tests and tools; the game uses startStation). */
 export function buildStation(game: Game, scene: THREE.Scene): Station {
@@ -435,20 +495,35 @@ export function buildStation(game: Game, scene: THREE.Scene): Station {
   return b.station;
 }
 
+/** The lazy halls as the sliced start sees them (set at the end of the data run). */
+interface LazyCtl {
+  /** Build the halls asked for until the slice ends. */
+  pump(): void;
+  pending(): boolean;
+  /** `update` has run since the data run (the player's place is known). */
+  seen(): boolean;
+  /** The stations open: from now on a hall in view is finished at once. */
+  open(): void;
+}
+
 /**
  * The stations built a slice at a time: `step(ms)` works for about that long and says whether the
  * build is done. The station object is live from the start (stops, platform, concourse, holes are
- * set by the first slice); its halls, trains, shops and solid boxes are only there once done, so
- * the street stairs must stay shut (holes, under boxes, set_under_enabled) until then.
+ * set by the first slice); its trains, shops and solid boxes are only there once the data run is
+ * done, so the street stairs must stay shut (holes, under boxes, set_under_enabled) until then.
+ * The halls' meshes are not part of it: after the data run, the halls near the player (asked for
+ * by `update`) are built before `step` says done, and every other one when the player comes near.
  */
 export function startStation(game: Game, scene: THREE.Scene): { station: Station; step(ms: number): boolean; slowest: number } {
   const station: Station = {
     group: new THREE.Group(), stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
     boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
-    hideCar: () => {}, mouths: () => {}, fareGates: null,
+    hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {},
   };
   station.group.name = 'station';
-  const gen = stationSteps(game, scene, station);
+  const ctl: { lazy?: LazyCtl; over: number; busy: number } = { over: 0, busy: 0 };
+  const gen = stationSteps(game, scene, station, ctl);
+  let dataDone = false;
   let done = false;
   return {
     station,
@@ -459,17 +534,95 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
       const t = performance.now();
       sliceEnd = t + ms;
       try {
-        done = !!gen.next().done;
+        if (!dataDone) {
+          dataDone = !!(ms === Infinity ? gen.next() : timedNext(gen)).done;
+          if (!dataDone || (ms !== Infinity && late())) return false;
+        }
+        const L = ctl.lazy;
+        if (!L) return (done = true);
+        // (the halls round the player first: `update` asks for them once it knows where he is)
+        if (ms !== Infinity && !L.seen()) return false;
+        L.pump();
+        if (L.pending()) return false;
+        L.open();
+        return (done = true);
       } finally {
         sliceEnd = Infinity;
-        if (ms !== Infinity) this.slowest = Math.max(this.slowest, performance.now() - t);
+        if (ms !== Infinity) {
+          const now = performance.now();
+          this.slowest = Math.max(this.slowest, now - t);
+          // past the slice asked for: the longest stretch between two of the build's yields
+          ctl.over = Math.max(ctl.over, now - t - ms);
+          ctl.busy += now - t;
+        }
       }
-      return done;
     },
   };
 }
 
-function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Generator<void, void, void> {
+/** Placeholder material for the data run (nothing is drawn with it). */
+const NOMAT = new THREE.MeshBasicMaterial();
+
+/** Materials shared by every hall (made with the first hall built, kept for good). */
+function makeMats() {
+  const tex = {
+    bed: concreteTex(70, 11),
+    tunnel: concreteTex(96, 13),
+  };
+  const M = {
+    // hanging fluorescent lines under an open ceiling
+    lamp: lampMaterial(),
+    slab: detail(new THREE.MeshStandardMaterial({ color: 0x9c9fa1, roughness: 0.8 }), { kind: 'concrete', scale: 1.2 }),
+    // the track box is unlit in reality: keep it dark behind the screen-door glass
+    bed: new THREE.MeshStandardMaterial({ map: tex.bed, color: 0x4a4a4a, roughness: 0.95 }),
+    tunnel: new THREE.MeshStandardMaterial({ map: tex.tunnel, color: 0x3c3c3c, roughness: 0.9 }),
+    steel: new THREE.MeshStandardMaterial({ map: brushedTex(), roughness: 0.3, metalness: 0.85 }),
+    rail: objTex(new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.9 }), { layer: TEX.HAIRLINE, scale: 2 }),
+    dark: objTex(new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }), { layer: TEX.PAINT, scale: 2, amount: 0.8 }),
+    tactile: new THREE.MeshStandardMaterial({ map: tactileTex(), roughness: 0.75 }),
+    nosing: new THREE.MeshStandardMaterial({ map: nosingTex(), roughness: 0.8 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0xa8c4c0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
+    shutter: new THREE.MeshStandardMaterial({ map: shutterTex(), roughness: 0.55, metalness: 0.5 }),
+    screen: detail(new THREE.MeshStandardMaterial({ color: 0x0e1a26, emissive: new THREE.Color(0.18, 0.42, 0.75), emissiveIntensity: 1.2, roughness: 0.2 }), { kind: 'plastic', scale: 6, amount: 0.5 }),
+    void: new THREE.MeshBasicMaterial({ color: 0x050505 }),
+    // contact shade on the floor: along walls, around column bases
+    ao: contactStripMaterial(),
+    aoPad: contactPadMaterial(0.7, 0.45),
+  };
+  M.ao.side = THREE.DoubleSide;
+  M.aoPad.side = THREE.DoubleSide;
+  // (a hall let go disposes what it made for itself, never these)
+  for (const m of Object.values(M)) m.userData.keep = true;
+  // Breakable glass (play/glass.ts): the data run registers every pane, this material shows the damage.
+  glassMaterial(M.glass, STATION_GLASS);
+  return M;
+}
+type Mats = ReturnType<typeof makeMats>;
+type MatKey = keyof Mats;
+
+/** Let go of what a hall built for itself: geometries, and its own materials and textures (not the shared ones). */
+function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry.dispose();
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (mat.userData.keep) continue;
+      const s = mat as THREE.MeshStandardMaterial;
+      for (const t of [s.map, s.emissiveMap]) if (t && !t.userData.keep) t.dispose();
+      mat.dispose();
+    }
+  });
+}
+
+/** What one run of the hall builder made: the hall's meshes (none in the data run), its kit, the shops. */
+interface RunOut {
+  g: THREE.Group | null;
+  kit: ReturnType<typeof furnish> | null;
+  shops: ShopSet;
+}
+
+function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { lazy?: LazyCtl; over: number; busy: number }): Generator<void, void, void> {
   const spaces: Space[] = [];
   const readSpaces = () => {
     const S = game.under_spaces();
@@ -477,9 +630,12 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
       spaces.push({ kind: S[i], cx: S[i + 1], cz: S[i + 2], yaw: S[i + 3], hx: S[i + 4], hz: S[i + 5], y0: S[i + 6], y1: S[i + 7], clear: S[i + 8], level: S[i + 9], open: S[i + 10] > 0.5 });
     }
   };
+  phase = 'prelude';
   readSpaces();
+  if (late()) yield;
   let W = game.under_walls();
   const F = game.under_features();
+  if (late()) yield;
   const group = station.group;
   if (!spaces.length) return;
 
@@ -517,6 +673,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     const c = topHall(h.plat);
     return { name: h.def.name, line: h.ln.n, platform: standOn(h.plat), concourse: { x: c.cx, z: c.cz, yaw: c.yaw, y: c.y0 } };
   });
+  if (late()) yield;
   // Shops: each box's units from the lease register (its own line's; lines with no box of their
   // own go to the station's first box), laid along the free hall walls: boxes built out from
   // the wall into the hall, as in the photographs of the real ones. Boxes of the railway operators, which the
@@ -540,12 +697,16 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
   }));
   station.platform = standOn(plat);
   station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw, y: conc.y0 };
-  // A solid box in space s's frame: centre (lx, lz), half sizes, top height.
+  // A solid box in space s's frame: centre (lx, lz), half sizes, top height. Only the data run
+  // registers them (a hall built later for its meshes lays the same boxes out again).
+  let registering = true;
   const solid = (s: Rect, level: number, lx: number, lz: number, hx: number, hz: number, top: number) => {
+    if (!registering) return;
     station.solids.push(level, top);
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) station.solids.push(...toWorld(s, lx + a * hx, lz + b * hz));
   };
 
+  if (late()) yield;
   // Street stair openings: the stair from its open end to the portal (entrance.ts walls it);
   // a deep exit's further flights are underground.
   const CANOPY = ENT.OPEN;
@@ -600,64 +761,66 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
       return f > s.y0 + 0.4 && f < s.y0 + s.clear + 0.6;
     });
 
-  // ---------------------------------------------------------------- materials
-  const tex = {
-    bed: concreteTex(70, 11),
-    tunnel: concreteTex(96, 13),
-  };
-  const M = {
-    // hanging fluorescent lines under an open ceiling
-    lamp: lampMaterial(),
-    slab: detail(new THREE.MeshStandardMaterial({ color: 0x9c9fa1, roughness: 0.8 }), { kind: 'concrete', scale: 1.2 }),
-    // the track box is unlit in reality: keep it dark behind the screen-door glass
-    bed: new THREE.MeshStandardMaterial({ map: tex.bed, color: 0x4a4a4a, roughness: 0.95 }),
-    tunnel: new THREE.MeshStandardMaterial({ map: tex.tunnel, color: 0x3c3c3c, roughness: 0.9 }),
-    steel: new THREE.MeshStandardMaterial({ map: brushedTex(), roughness: 0.3, metalness: 0.85 }),
-    rail: objTex(new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.9 }), { layer: TEX.HAIRLINE, scale: 2 }),
-    dark: objTex(new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }), { layer: TEX.PAINT, scale: 2, amount: 0.8 }),
-    tactile: new THREE.MeshStandardMaterial({ map: tactileTex(), roughness: 0.75 }),
-    nosing: new THREE.MeshStandardMaterial({ map: nosingTex(), roughness: 0.8 }),
-    glass: new THREE.MeshStandardMaterial({ color: 0xa8c4c0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
-    shutter: new THREE.MeshStandardMaterial({ map: shutterTex(), roughness: 0.55, metalness: 0.5 }),
-    screen: detail(new THREE.MeshStandardMaterial({ color: 0x0e1a26, emissive: new THREE.Color(0.18, 0.42, 0.75), emissiveIntensity: 1.2, roughness: 0.2 }), { kind: 'plastic', scale: 6, amount: 0.5 }),
-    void: new THREE.MeshBasicMaterial({ color: 0x050505 }),
-    // contact shade on the floor: along walls, around column bases
-    ao: contactStripMaterial(),
-    aoPad: contactPadMaterial(0.7, 0.45),
-  };
-  const B: Record<keyof typeof M, Builder> = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as never;
-  // Breakable glass (play/glass.ts): every pane of the shared glass registers, the material shows the damage.
-  STATION_GLASS.clear();
-  tapGlassBuilder(B.glass, STATION_GLASS);
-  glassMaterial(M.glass, STATION_GLASS);
-  // Finishes that differ by station (sim/stationlooks.ts): claddings, floors, ceilings, colours.
-  const dyn = new Map<string, { m: THREE.Material; b: Builder }>();
-  const dynB = (key: string, make: () => THREE.Material, withRef = false) => {
-    let e = dyn.get(key);
-    if (!e) {
-      e = { m: make(), b: new Builder() };
-      e.b.withRef = withRef;
-      dyn.set(key, e);
+  // ---------------------------------------------------------------- which hall owns what
+  if (late()) yield;
+  // Every triangle and sign belongs to the box whose platform centre is nearest (ties to the lower
+  // index): each hall's meshes are built on their own, when the player comes near it (`run`).
+  const PC = 560;
+  const platCells = new Map<number, number[]>();
+  const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+  plats.forEach((p, h) => {
+    const k = cellKey(Math.floor(p.cx / PC), Math.floor(p.cz / PC));
+    const v = platCells.get(k);
+    if (v) v.push(h);
+    else platCells.set(k, [h]);
+  });
+  /** Squared distance to the box `ownerOf` last returned. */
+  let nearD2 = Infinity;
+  /** The box whose platform centre is nearest (x, z): rings of PC-sized cells outwards. */
+  const ownerOf = (x: number, z: number) => {
+    let best = -1, bd = Infinity;
+    const ci = Math.floor(x / PC), cj = Math.floor(z / PC);
+    for (let k = 0; k < 40; k++) {
+      // (a cell k rings out is at least (k - 1) PC away)
+      if (best >= 0 && (k - 1) * PC > Math.sqrt(bd)) break;
+      for (let i = ci - k; i <= ci + k; i++) {
+        const edge = i === ci - k || i === ci + k;
+        for (let j = cj - k; j <= cj + k; j += edge ? 1 : 2 * k) {
+          const v = platCells.get(cellKey(i, j));
+          if (!v) continue;
+          // (squared distances: Math.hypot per triangle was most of the time spent here)
+          for (const h of v) {
+            const dx = plats[h].cx - x, dz = plats[h].cz - z, d = dx * dx + dz * dz;
+            if (d < bd || (d === bd && h < best)) { bd = d; best = h; }
+          }
+        }
+      }
     }
-    return e.b;
+    if (best < 0) {
+      plats.forEach((p, h) => {
+        const d = (p.cx - x) ** 2 + (p.cz - z) ** 2;
+        if (d < bd) { bd = d; best = h; }
+      });
+    }
+    nearD2 = bd;
+    return best;
   };
-  // Panels and banded tiles carry the line's colour; the other claddings are shared by every box.
-  const finOf = (h: Hall, f: Finish) => {
-    const band = f === 'enamel' || f === 'tileIvory' ? h.color : '';
-    return dynB(`fin|${f}|${band}`, () => finishMaterial(f, band), true);
+  /**
+   * Could anything within r of (x, z) belong to box `only` (a point there nearer its platform
+   * centre than any other's)? Conservative: by the triangle inequality. `only` < 0: the data run.
+   */
+  const may = (only: number, x: number, z: number, r: number) => {
+    if (only < 0) return true;
+    const p = plats[only];
+    const dh = Math.hypot(p.cx - x, p.cz - z);
+    if (dh <= r) return true;
+    ownerOf(x, z);
+    return dh - r <= Math.sqrt(nearD2) + r + 0.01;
   };
-  // A floor mirrors continuous light lines whole; rows of troffers, a vault or hung tubes less.
-  const SHEEN: Record<CeilKind, number> = { slat: 1, orange: 0.8, jade: 0.8, panel: 0.5, cream: 0.5, vault: 0.35, open: 0.4 };
-  // how unevenly each kind of ceiling lights the floor under it (kinds of equal sheen share a value)
-  const POOL: Record<CeilKind, number> = { slat: 0.75, orange: 0.9, jade: 0.9, panel: 1, cream: 1, vault: 0.95, open: 1.3 };
-  const floorOf = (k: FloorKind, platform: boolean, ck: CeilKind) => dynB(`floor|${k}|${platform && k === 'granite'}|${SHEEN[ck]}`, () => withPool(POOL[ck], () => floorMaterial(k, platform, SHEEN[ck])), true);
-  const ceilOf = (k: CeilKind) => dynB(`ceil|${k}`, () => ceilMaterial(k));
-  const inlayB = () => dynB('inlay', inlayMaterial, true);
-  const paintB = (key: string, color: number, rough = 0.45, layer: number = TEX.SEAT) => dynB(`paint|${key}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: rough }), { layer, scale: 2 }));
-  const bandOf = (color: string) => dynB(`band|${color}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: 0.5 }), { layer: TEX.ENAMEL, scale: 0.8 }));
-  M.ao.side = THREE.DoubleSide;
-  M.aoPad.side = THREE.DoubleSide;
+  const rad = (s: { hx: number; hz: number }) => Math.hypot(s.hx, s.hz);
 
+  // ---------------------------------------------------------------- layout helpers (no drawing)
+  const tile = 2.4;
   // Ceiling light-line reference of a point in a flat space (stationlook aRef): distance across
   // the lines, the across axis in world x / z, clear height. Lines run along the long axis.
   const flat = spaces.filter((q) => q.kind !== EXIT_STAIR && q.kind !== PLAT_STAIR);
@@ -673,6 +836,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
   const NOREF = [0, 0, 0, 0];
   /** Tube round (x, z) from y0 to y1: smooth normals, the cladding's uv, the ceiling reference. */
   const tube = (BW: Builder, q: Space | null, x: number, z: number, r: number, y0: number, y1: number, seg = 24, v0 = 0) => {
+    if (BW.discard) return;
     for (let i = 0; i < seg; i++) {
       const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
       const n0 = [Math.sin(a0), 0, Math.cos(a0)], n1 = [Math.sin(a1), 0, Math.cos(a1)];
@@ -683,225 +847,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
       BW.quad([p0[0], y0, p0[1]], [p1[0], y0, p1[1]], [p1[0], y1, p1[1]], [p0[0], y1, p0[1]], [u0, va], [u1, va], [u1, vb], [u0, vb], [r0, r1, r1, r0], [n0, n1, n1, n0]);
     }
   };
-  /**
-   * Column of a box (sim/stationlooks.ts): square or round, in its cladding, with its contact
-   * shade; round ones stand in a steel shoe, and may carry a ring of seats or a band of dark tiles.
-   */
-  const column = (hl: Hall, c: ColumnLook, q: Space, x: number, z: number, y0: number, h: number, accent = false) => {
-    const BW = finOf(hl, accent && c.accent ? c.accent : c.finish);
-    const { ax, az } = axes(q.yaw);
-    const w = c.d;
-    if (c.round) {
-      const r = w / 2;
-      tube(BW, q, x, z, r, y0, y0 + h);
-      tube(B.steel, null, x, z, r + 0.02, y0, y0 + 0.14);
-      tube(B.steel, null, x, z, r + 0.015, y0 + h - 0.1, y0 + h);
-      if (c.cap) tube(paintB('capTile', 0x1d1b1a, 0.3, TEX.TILE), null, x, z, r + 0.006, y0 + h - 0.62, y0 + h - 0.34);
-      if (c.seat) {
-        // a steel ring on a dark drum, eight moulded seats facing outwards
-        const R = r + 0.34;
-        tube(B.dark, null, x, z, r + 0.1, y0, y0 + 0.36);
-        const ring = new THREE.CylinderGeometry(R + 0.08, R + 0.08, 0.045, 28).toNonIndexed();
-        ring.translate(x, y0 + 0.385, z);
-        B.steel.extra.push(ring);
-        const seat = paintB('seatBlue', 0x1b55ad, 0.35);
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2 + q.yaw + Math.PI / 8;
-          const [dx, dz] = [Math.sin(a), Math.cos(a)];
-          seat.box(x + dx * R, y0 + 0.44, z + dz * R, a, 0.44, 0.07, 0.4);
-          seat.box(x + dx * (r + 0.1), y0 + 0.62, z + dz * (r + 0.1), a, 0.44, 0.36, 0.06);
-        }
-      }
-    } else {
-      const banded = c.finish === 'enamel' || c.finish === 'tileIvory';
-      const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * (w / 2), z + (ax[1] * i + az[1] * j) * (w / 2)]);
-      for (let i = 0; i < 4; i++) {
-        const a = cs[(i + 1) % 4], b = cs[i];
-        const ra = refOf(q, a[0], a[1]), rb = refOf(q, b[0], b[1]);
-        // banded finishes are 3.2 m tall with the dado at their foot: above that, panels only
-        const u0 = i * (w / tile), u1 = u0 + w / tile, h1 = banded ? Math.min(h, 3.2) : h, v1 = h1 / 3.2;
-        BW.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h1, b[1]], [a[0], y0 + h1, a[1]], [u0, 0], [u1, 0], [u1, v1], [u0, v1], [ra, rb, rb, ra]);
-        if (h > h1) {
-          const v2 = 0.3 + (h - h1) / 3.2;
-          BW.quad([a[0], y0 + h1, a[1]], [b[0], y0 + h1, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]], [u0, 0.3], [u1, 0.3], [u1, v2], [u0, v2]);
-        }
-      }
-    }
-    const k = ((0.7 + 0.9) * (c.seat ? w + 0.9 : w)) / 0.7 / 2;
-    const ps = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * k, y0 + 0.009, z + (ax[1] * i + az[1] * j) * k]);
-    B.aoPad.quad(ps[0], ps[3], ps[2], ps[1], [0, 0], [0, 1], [1, 1], [1, 0]);
-  };
   /** Half extent of a column for collision (its seats included). */
   const colHalf = (c: ColumnLook) => c.d / 2 + (c.seat ? 0.45 : 0.02);
-  /** A flat strip on a floor, in the frame of space q (inlays: mirrors the lights like the slabs). */
-  const strip = (BF: Builder, q: Space, lx0: number, lz0: number, lx1: number, lz1: number, y: number) => {
-    const c = [toWorld(q, lx0, lz0), toWorld(q, lx1, lz0), toWorld(q, lx1, lz1), toWorld(q, lx0, lz1)];
-    const P = c.map(([x, z]) => [x, y, z]);
-    const U = [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]].map(([a, b]) => [a / tile, b / tile]);
-    const R = c.map(([x, z]) => refOf(q, x, z));
-    BF.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
-  };
-
-  // ---------------------------------------------------------------- floors and ceilings
-  const tile = 2.4;
-  for (const s of spaces) {
-    if (late()) yield;
-    if (s.kind === SHOP) continue; // floor, ceiling and walls of a bay are the shop's own (stationshops.ts)
-    // (a transfer passage steeper than 1:4 is a stair: subway.rs TRANSFER_STAIR)
-    const steep = s.kind === CORRIDOR && Math.abs(s.y1 - s.y0) > 0.5 * s.hz;
-    const stair = s.kind === EXIT_STAIR || s.kind === PLAT_STAIR || steep;
-    const lk = hallAt(s.cx, s.cz).look;
-    const onPlat = s.kind === PLATFORM;
-    // stair flights are granite whatever the hall is paved with
-    const fk = onPlat ? lk.pfloor ?? lk.floor : lk.floor;
-    const ck = onPlat ? lk.pceil ?? lk.ceil : lk.ceil;
-    const fm = floorOf(stair && fk === 'setts' ? 'granite' : fk, onPlat, ck);
-    const cm = ceilOf(ck);
-    const lift = s.kind === CORRIDOR ? 0.004 : 0; // overlaps at the concourse mouths
-    if (stair) {
-      // Steps of ~0.16 m rise; tread + dark nosing strip. Each tread sits on the collision ramp
-      // at its centre, so feet neither float nor sink on average.
-      const rise = s.y1 - s.y0;
-      const n = Math.max(2, Math.round(Math.abs(rise) / 0.16));
-      const run = (2 * s.hz) / n;
-      const h = Math.abs(rise) / n;
-      for (let k = 0; k < n; k++) {
-        const lz = -s.hz + (k + 0.5) * run;
-        const yt = s.y0 + (rise * (k + 0.5)) / n;
-        const [x, z] = toWorld(s, 0, lz);
-        fm.box(x, yt - h / 2, z, s.yaw, s.hx * 2 - 0.02, h + 0.01, run + 0.01, tile);
-        const [nx, nz] = toWorld(s, 0, lz + (rise > 0 ? -run / 2 + 0.04 : run / 2 - 0.04));
-        B.nosing.box(nx, yt + 0.003, nz, s.yaw, s.hx * 2 - 0.1, 0.008, 0.05, 0.3);
-      }
-      // sloped soffit under the flight (seen from the platform below the concourse well)
-      {
-        const len = Math.hypot(2 * s.hz, rise);
-        const g = new THREE.BoxGeometry(s.hx * 2, 0.25, len).toNonIndexed();
-        const [x, z] = toWorld(s, 0, 0);
-        g.rotateX(-Math.atan2(rise, 2 * s.hz)).rotateY(s.yaw).translate(x, (s.y0 + s.y1) / 2 - h - 0.14, z);
-        B.slab.extra.push(g);
-      }
-      // handrails along both sides
-      for (const sx of [-1, 1]) {
-        const a = toWorld(s, sx * (s.hx - 0.08), -s.hz), b = toWorld(s, sx * (s.hx - 0.08), s.hz);
-        const ya = s.y0 + 0.9, yb = s.y1 + 0.9;
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1], yb - ya);
-        const g = new THREE.CylinderGeometry(0.025, 0.025, len, 8).toNonIndexed();
-        const dir = new THREE.Vector3(b[0] - a[0], yb - ya, b[1] - a[1]).normalize();
-        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
-        g.translate((a[0] + b[0]) / 2, (ya + yb) / 2, (a[1] + b[1]) / 2);
-        B.steel.extra.push(g);
-      }
-    } else {
-      // Flat floor on a 1 m grid; concourse cells over a well are cut. (A transfer ramp's floor
-      // slopes along it.)
-      // (side platforms: a strip either side of the track trench)
-      const strips = onPlat && sidePlat(s) ? [[-s.hx, -edgeOf(s)], [edgeOf(s), s.hx]] : [[-s.hx, s.hx]];
-      const nz = Math.max(1, Math.ceil((2 * s.hz) / 1)), dz = (2 * s.hz) / nz;
-      for (const [sx0, sx1] of strips) {
-      const nx = Math.max(1, Math.ceil((sx1 - sx0) / 1));
-      const dx = (sx1 - sx0) / nx;
-      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-        const lx0 = sx0 + i * dx, lz0 = -s.hz + j * dz;
-        const [mx, mz] = toWorld(s, lx0 + dx / 2, lz0 + dz / 2);
-        if (topHole(mx, mz, floorAt(s, lz0 + dz / 2))) continue;
-        const ya = floorAt(s, lz0) + lift, yb = floorAt(s, lz0 + dz) + lift;
-        const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dx, lz0), toWorld(s, lx0 + dx, lz0 + dz), toWorld(s, lx0, lz0 + dz)];
-        const P = c.map(([x, z], k) => [x, k < 2 ? ya : yb, z]);
-        // joints run with the space, not with the map's north
-        const U = [[lx0, lz0], [lx0 + dx, lz0], [lx0 + dx, lz0 + dz], [lx0, lz0 + dz]].map(([a, b]) => [a / tile, b / tile]);
-        const R = c.map(([x, z]) => refOf(s, x, z));
-        fm.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
-      }
-      }
-    }
-    // Ceiling (not over platform stairs: they open into the concourse well).
-    if (s.kind === PLAT_STAIR) continue;
-    const zc0 = s.kind === EXIT_STAIR && s.open ? -s.hz + CANOPY : -s.hz;
-    const nzc = Math.max(1, Math.ceil(s.hz - zc0)), dzc = (s.hz - zc0) / nzc;
-    const nxc = Math.max(1, Math.ceil(2 * s.hx)), dxc = (2 * s.hx) / nxc;
-    for (let j = 0; j < nzc; j++) for (let i = 0; i < nxc; i++) {
-      const lz0 = zc0 + j * dzc, lx0 = -s.hx + i * dxc;
-      const [mx, mz] = toWorld(s, lx0 + dxc / 2, lz0 + dzc / 2);
-      if (!stair && footOpen(mx, mz, s.y0, s.clear)) continue; // ceiling open to the wells rising out of the hall
-      if (stairThrough(s, mx, mz)) continue;
-      if (onPlat && sidePlat(s) && Math.abs(lx0 + dxc / 2) < edgeOf(s) - 0.1) continue; // over the tracks: the tunnel soffit
-      let ya = floorAt(s, lz0) + s.clear, yb = floorAt(s, lz0 + dzc) + s.clear;
-      if (s.kind === EXIT_STAIR) {
-        ya = Math.min(ya, ENT.SOFFIT);
-        yb = Math.min(yb, ENT.SOFFIT);
-      }
-      if (ck === 'vault' && onPlat) {
-        // a barrel vault between the column rows, flat panels beside it
-        const lxm = lx0 + dxc / 2;
-        if (Math.abs(lxm) > VAULT_HW) {
-          const y = s.y0 + s.clear - VAULT_DROP;
-          const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)];
-          const U = [[lx0, lz0], [lx0 + dxc, lz0], [lx0 + dxc, lz0 + dzc], [lx0, lz0 + dzc]].map(([a, b]) => [a / tile + 0.5, b / tile]);
-          ceilOf('panel').quad([c[0][0], y, c[0][1]], [c[1][0], y, c[1][1]], [c[2][0], y, c[2][1]], [c[3][0], y, c[3][1]], U[0], U[1], U[2], U[3]);
-        } else {
-          const vy = (lx: number) => s.y0 + s.clear - VAULT_DROP + VAULT_DROP * Math.cos((Math.PI / 2) * Math.min(1, Math.abs(lx) / VAULT_HW));
-          for (let h2 = 0; h2 < 2; h2++) {
-            const a0 = lx0 + (h2 * dxc) / 2, a1 = a0 + dxc / 2;
-            const c = [toWorld(s, a0, lz0), toWorld(s, a1, lz0), toWorld(s, a1, lz0 + dzc), toWorld(s, a0, lz0 + dzc)];
-            const U = [[a0, lz0], [a1, lz0], [a1, lz0 + dzc], [a0, lz0 + dzc]].map(([a, b]) => [a / tile, b / tile]);
-            cm.quad([c[0][0], vy(a0), c[0][1]], [c[1][0], vy(a1), c[1][1]], [c[2][0], vy(a1), c[2][1]], [c[3][0], vy(a0), c[3][1]], U[0], U[1], U[2], U[3]);
-          }
-          // light lines along the springing
-          for (const e of [lx0, lx0 + dxc]) {
-            if (Math.abs(Math.abs(e) - VAULT_HW) > 0.01) continue;
-            const [x, z] = toWorld(s, e, lz0 + dzc / 2);
-            B.lamp.box(x, s.y0 + s.clear - VAULT_DROP - 0.03, z, s.yaw, 0.14, 0.05, dzc - 0.04);
-          }
-        }
-        continue;
-      }
-      const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)];
-      const P = [[c[0][0], ya, c[0][1]], [c[1][0], ya, c[1][1]], [c[2][0], yb, c[2][1]], [c[3][0], yb, c[3][1]]];
-      // ceiling uv: light lines run along the space's long axis
-      const U = c.map(([x, z]) => {
-        const [lx, lz] = toLocal(s, x, z);
-        return s.hz >= s.hx ? [lx / tile + 0.5, lz / tile] : [lz / tile + 0.5, lx / tile];
-      });
-      cm.quad(P[0], P[1], P[2], P[3], U[0], U[1], U[2], U[3]);
-    }
-    // Open ceiling: fluorescent lines hung under the slab every 2.4 m, a duct and pipes above them.
-    if (ck === 'open' && !stair) {
-      const along = s.hz >= s.hx;
-      const L = along ? s.hz : s.hx, Wd = along ? s.hx : s.hz;
-      const at = (across: number, run: number) => (along ? toWorld(s, across, run) : toWorld(s, run, across));
-      const yaw = along ? s.yaw : s.yaw + Math.PI / 2;
-      const top = s.y0 + s.clear;
-      const seg = 4, n = Math.max(1, Math.round((2 * L) / seg)), dl = (2 * L) / n;
-      for (let j = 0; j < n; j++) {
-        const run = -L + (j + 0.5) * dl;
-        const clear = (across: number) => {
-          const [x, z] = at(across, run);
-          return !footOpen(x, z, s.y0, s.clear);
-        };
-        for (let across = -Math.floor((Wd - 0.3) / 2.4) * 2.4; across <= Wd - 0.3; across += 2.4) {
-          if (!clear(across)) continue;
-          const [x, z] = at(across, run);
-          B.lamp.box(x, top - 0.52, z, yaw, 0.05, 0.05, dl - 0.25);
-          B.dark.box(x, top - 0.47, z, yaw, 0.1, 0.05, dl - 0.05);
-          B.steel.box(x, top - 0.22, z, yaw, 0.015, 0.45, 0.015);
-        }
-        for (const [across, w, hgt, drop] of [[-1.2, 0.7, 0.36, 0.2], [1.2, 0.16, 0.16, 0.12], [1.5, 0.1, 0.1, 0.1], [3.6, 0.5, 0.3, 0.18]] as const) {
-          if (Math.abs(across) > Wd - 0.5 || !clear(across)) continue;
-          const [x, z] = at(across, run);
-          B.steel.box(x, top - drop - hgt / 2, z, yaw, w, hgt, dl + 0.01, 1.2);
-        }
-      }
-    }
-  }
-
-  // ---------------------------------------------------------------- walls
-  // Platform long edges are screen doors (drawn below), not walls.
-  // Every box and its passages wear the finish of their station.
-  const wallFor = (x: number, z: number, onStair = false) => {
-    const h = hallAt(x, z);
-    return finOf(h, onStair ? h.look.stair ?? h.look.wall : h.look.wall);
-  };
   const onPlatEdge = (x: number, z: number) =>
     plats.some((p) => {
       const [lx, lz] = toLocal(p, x, z);
@@ -913,332 +860,46 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     if (level === 0 && top > ENT.SOFFIT) top = holesAt(x, z).some((h) => inRect(h, x, z, 0.02)) ? 0 : ENT.SOFFIT;
     return Math.max(top, floor + 0.05);
   };
-  for (let i = 0; i < W.length; i += 8) {
-    if (late()) yield;
-    const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
-    const len = Math.hypot(x1 - x0, z1 - z0);
-    // The hall on either side of the wall (front face looks along (-dz, dx)).
-    const nx = -(z1 - z0) / (len || 1), nz = (x1 - x0) / (len || 1);
-    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-    const fmid = Math.abs(f1 - f0) < 0.01 ? f0 : undefined;
-    const sides = [spaceAt(mx + nx * 0.3, mz + nz * 0.3, level, fmid), spaceAt(mx - nx * 0.3, mz - nz * 0.3, level, fmid)];
-    if (sides.some((q) => q?.kind === SHOP)) continue;
-    // contact shade on the floor along the wall's foot (flat floors)
-    if (Math.abs(f1 - f0) < 0.01) {
-      sides.forEach((q, i) => {
-        if (!q) return;
-        const sg = i === 0 ? 0.5 : -0.5, y = f0 + 0.009;
-        B.ao.quad([x0, y, z0], [x1, y, z1], [x1 + nx * sg, y, z1 + nz * sg], [x0 + nx * sg, y, z0 + nz * sg], [0, 0], [1, 0], [1, 1], [0, 1]);
-      });
-    }
-    if (level === 1 && onPlatEdge(mx, mz)) continue;
-    // Brick arches along the hall walls (시청 Line 2): piers every 3.6 m, a segmental arch between
-    // each pair, the wall itself the back of the niche.
-    const wh = hallAt(mx, mz);
-    if (wh.look.arches && level === 0 && Math.abs(f1 - f0) < 0.01 && len >= 3 && f0 + clear <= ENT.SOFFIT + 0.01) {
-      const BA = finOf(wh, wh.look.wall);
-      const ux = (x1 - x0) / len, uz = (z1 - z0) / len, wyaw = Math.atan2(ux, uz);
-      const D = 0.16, top = f0 + clear, nb = Math.max(1, Math.round(len / 3.6)), bl = len / nb;
-      sides.forEach((q, si) => {
-        if (!q) return;
-        const sg = si === 0 ? 1 : -1;
-        const at = (t: number): [number, number] => [x0 + ux * t + nx * sg * (D / 2), z0 + uz * t + nz * sg * (D / 2)];
-        for (let b = 0; b <= nb; b++) {
-          const [px, pz] = at(Math.min(len - 0.25, Math.max(0.25, b * bl)));
-          BA.box(px, f0 + clear / 2, pz, wyaw, D, clear, 0.5, tile, 3.2);
-        }
-        for (let b = 0; b < nb; b++) {
-          const t0 = b * bl + 0.25, span = bl - 0.5, n = 10;
-          for (let i = 0; i < n; i++) {
-            const xi = ((i + 0.5) / n - 0.5) * 2;
-            const ya = f0 + 1.95 + 0.6 * Math.sqrt(1 - xi * xi * 0.92);
-            const [px, pz] = at(t0 + ((i + 0.5) / n) * span);
-            BA.box(px, (ya + top) / 2, pz, wyaw, D, top - ya, span / n + 0.002, tile, 3.2);
-          }
-        }
-      });
-    }
-    const BW = wallFor((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(f1 - f0) > 0.01);
-    const n = Math.max(1, Math.ceil(len / 1));
-    let u = 0;
-    for (let k = 0; k < n; k++) {
-      const t0 = k / n, t1 = (k + 1) / n;
-      const a = [x0 + (x1 - x0) * t0, z0 + (z1 - z0) * t0], b = [x0 + (x1 - x0) * t1, z0 + (z1 - z0) * t1];
-      // In a street opening the granite parapet faces (entrance.ts) are the walls.
-      if (level === 0 && holesAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).some((h) => inRect(h, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.02))) { u += len / n / tile; continue; }
-      // ramps (stairs): start the wall below the step corners
-      const drop = Math.abs(f1 - f0) > 0.01 ? 0.3 : 0;
-      const fa = f0 + (f1 - f0) * t0 - drop, fb = f0 + (f1 - f0) * t1 - drop;
-      const ta = wallTop(a[0], a[1], fa + drop, clear, level), tb = wallTop(b[0], b[1], fb + drop, clear, level);
-      const du = len / n / tile;
-      // Panels hang from a fixed datum so the dado band stays level on ramps.
-      const v = (y: number, f: number) => (y - f) / 3.2;
-      // both faces (walls separate spaces; seen from either side)
-      const rf = sides.map((q) => (q ? [refOf(q, a[0], a[1]), refOf(q, b[0], b[1])] : [NOREF, NOREF]));
-      BW.quad([a[0], fa, a[1]], [b[0], fb, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]], [u, v(fa, fa)], [u + du, v(fb, fb)], [u + du, v(tb, fb)], [u, v(ta, fa)], [rf[0][0], rf[0][1], rf[0][1], rf[0][0]]);
-      BW.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [u + du, 0], [u, 0], [u, v(ta, fa)], [u + du, v(tb, fb)], [rf[1][1], rf[1][0], rf[1][0], rf[1][1]]);
-      u += du;
-    }
-  }
-
-  // Tunnel flights (deeper than a well): a sloped soffit between the hall at the foot and the
-  // opening at the top, the escalators' own side walls, and the slab edge at the opening's low end.
-  for (const w of wells) {
-    if (late()) yield;
-    if (w.head === Infinity) continue;
-    const rise = w.y1 - w.y0, cb = footCeil(w);
-    const lzAt = (y: number) => -w.hz + (2 * w.hz * (y - w.y0)) / rise;
-    const lzB = Math.max(-w.hz, Math.min(w.hz, lzAt(cb - STAIR_CLEAR)));
-    const lzT = Math.max(-w.hz, Math.min(w.hz, lzAt(w.y1 - w.head)));
-    const n = Math.max(1, Math.ceil(lzT - lzB));
-    const dz = (lzT - lzB) / n;
-    for (let j = 0; j < n; j++) {
-      const za = lzB + j * dz, zb = za + dz;
-      const ya = wellY(w, za) + STAIR_CLEAR, yb = wellY(w, zb) + STAIR_CLEAR;
-      const a0 = toWorld(w, -w.hx, za), a1 = toWorld(w, w.hx, za), b1 = toWorld(w, w.hx, zb), b0 = toWorld(w, -w.hx, zb);
-      const U = [[-w.hx, za], [w.hx, za], [w.hx, zb], [-w.hx, zb]].map(([u, v]) => [u / tile + 0.5, v / tile]);
-      ceilOf(hallAt(w.cx, w.cz).look.ceil).quad([a0[0], ya, a0[1]], [a1[0], ya, a1[1]], [b1[0], yb, b1[1]], [b0[0], yb, b0[1]], U[0], U[1], U[2], U[3]);
-    }
-    if (w.esc) {
-      // the stair beside it has walls from the core; the escalator's own sides, foot to soffit
-      const BW = wallFor(w.cx, w.cz, true);
-      const m = Math.max(1, Math.ceil(2 * w.hz));
-      for (const sx of [-1, 1]) {
-        for (let j = 0; j < m; j++) {
-          const za = -w.hz + (2 * w.hz * j) / m, zb = -w.hz + (2 * w.hz * (j + 1)) / m;
-          const a = toWorld(w, sx * w.hx, za), b = toWorld(w, sx * w.hx, zb);
-          const fa = wellY(w, za) - 0.3, fb = wellY(w, zb) - 0.3;
-          const ta = Math.min(wellY(w, za) + STAIR_CLEAR, w.y1), tb = Math.min(wellY(w, zb) + STAIR_CLEAR, w.y1);
-          const du = (zb - za) / tile;
-          BW.quad([a[0], fa, a[1]], [b[0], fb, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]], [0, 0], [du, 0], [du, (tb - fb) / 3.2], [0, (ta - fa) / 3.2]);
-          BW.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [du, 0], [0, 0], [0, (ta - fa) / 3.2], [du, (tb - fb) / 3.2]);
-        }
-      }
-    }
-    // the opening: slab edge and balustrade across its low end, balustrades along its sides
-    const o0 = toWorld(w, -w.hx, lzT), o1 = toWorld(w, w.hx, lzT);
-    const len = 2 * w.hx;
-    B.slab.quad([o0[0], w.y1 - 0.3, o0[1]], [o1[0], w.y1 - 0.3, o1[1]], [o1[0], w.y1, o1[1]], [o0[0], w.y1, o0[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
-    B.slab.quad([o1[0], w.y1 - 0.3, o1[1]], [o0[0], w.y1 - 0.3, o0[1]], [o0[0], w.y1, o0[1]], [o1[0], w.y1, o1[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
-    const rails: [number[], number[]][] = [[o0, o1], [toWorld(w, -w.hx, lzT), toWorld(w, -w.hx, w.hz)], [toWorld(w, w.hx, lzT), toWorld(w, w.hx, w.hz)]];
-    for (const [a, b] of rails) {
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (l < 0.05) continue;
-      const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
-      B.glass.box(mx, w.y1 + 0.55, mz, yaw, 0.02, 1.1, l);
-      B.steel.box(mx, w.y1 + 1.12, mz, yaw, 0.06, 0.05, l);
-    }
-  }
-
-  // Wells: shaft faces between the ceiling of the hall at the foot and the floor at the top,
-  // glass balustrades round the opening.
-  for (const w of wells) {
-    if (late()) yield;
-    if (w.head !== Infinity) continue;
-    const c = [toWorld(w, -w.hx, -w.hz), toWorld(w, w.hx, -w.hz), toWorld(w, w.hx, w.hz), toWorld(w, -w.hx, w.hz)];
-    const yb = footCeil(w), yt = w.y1;
-    for (let e = 0; e < 4; e++) {
-      const a = c[e], b = c[(e + 1) % 4];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      B.slab.quad([a[0], yb, a[1]], [b[0], yb, b[1]], [b[0], yt, b[1]], [a[0], yt, a[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
-      B.slab.quad([b[0], yb, b[1]], [a[0], yb, a[1]], [a[0], yt, a[1]], [b[0], yt, b[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
-      // balustrade on the concourse: sides and the low end (e = 0 is the -z end... both ends get one
-      // except where the stair arrives: the high end, +z for these rectangles)
-      if (e === 2) continue;
-      const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-      const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
-      B.glass.box(mx, yt + 0.55, mz, yaw, 0.02, 1.1, len);
-      B.steel.box(mx, yt + 1.12, mz, yaw, 0.06, 0.05, len);
-    }
-  }
-
-  /** Platform columns that carry a name board: hall, space, local position, half size. */
-  const nameCols: { hl: Hall; s: Space; sx: number; lz: number; r: number }[] = [];
-  /** Fret (번개무늬) of black granite bars round (lx, lz), half sizes a across and b along. */
-  const fret = (q: Space, lx: number, lz: number, a: number, b: number, y: number) => {
-    const w = 0.26, BF = inlayB();
-    // a squared spiral: each bar from the last corner to the next, as fractions of the half sizes
-    const pts: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -0.45], [0.45, -0.45], [0.45, 0.45], [-0.4, 0.45]];
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];
-      const ax0 = Math.min(x0, x1) * a - w / 2, ax1 = Math.max(x0, x1) * a + w / 2;
-      const bz0 = Math.min(z0, z1) * b - w / 2, bz1 = Math.max(z0, z1) * b + w / 2;
-      strip(BF, q, lx + ax0, lz + bz0, lx + ax1, lz + bz1, y + i * 0.0004);
-    }
-  };
-
-  // ---------------------------------------------------------------- platform: screen doors, tracks, tunnel
-  for (const s of plats) {
-    if (late()) yield;
-    const hall = halls[plats.indexOf(s)];
-    const len = 2 * s.hz;
-    const E = edgeOf(s), IN = inOf(s), sideP = sidePlat(s);
-    for (const side of [-1, 1]) {
-      const ex = side * E;
-      // door modules: 4 doors per 20 m car, glass with steel frames, header with the line band
-      const car = 20, ncar = Math.floor(len / car);
-      for (let c = 0; c < ncar; c++) {
-        for (let d = 0; d < 4; d++) {
-          const lz = -s.hz + c * car + (d + 0.5) * (car / 4);
-          const [x, z] = toWorld(s, ex, lz);
-          // fixed glass panels either side of the opening (the sliding leaves are subwaytrain.ts')
-          for (const e of [-1, 1]) {
-            const [gx, gz] = toWorld(s, ex, lz + e * 1.67);
-            B.glass.box(gx, s.y0 + 1.15, gz, s.yaw, 0.03, 2.3, 1.54);
-          }
-          void x;
-          void z;
-          const [px, pz] = toWorld(s, ex, lz - car / 8);
-          B.steel.box(px, s.y0 + 1.3, pz, s.yaw, 0.12, 2.6, 0.12);
-          const [dx0, dz0] = toWorld(s, ex, lz - 0.9), [dx1, dz1] = toWorld(s, ex, lz + 0.9);
-          B.steel.box(dx0, s.y0 + 1.15, dz0, s.yaw, 0.08, 2.3, 0.05);
-          B.steel.box(dx1, s.y0 + 1.15, dz1, s.yaw, 0.08, 2.3, 0.05);
-          // yellow tactile line in front of the doors
-          const [tx, tz] = toWorld(s, ex - side * IN * 0.55, lz);
-          B.tactile.box(tx, s.y0 + 0.006, tz, s.yaw, 0.3, 0.012, car / 4 - 0.1, 0.6);
-        }
-      }
-      // header band over the doors, full length
-      const [hx, hz] = toWorld(s, ex, 0);
-      // AREX hall: AREX on one track, Gyeongui-Jungang on the other
-      const lineCol = hall.pair ? (side > 0 ? AREX : GJ) : hall.color;
-      // fascia over the doors in the operator's colour for this box; the line's colour as a stripe
-      // along it, or (the boxes of the 2010s) as the whole band
-      if (hall.look.stripe) {
-        bandOf(hall.look.fascia).box(hx, s.y0 + 2.9, hz, s.yaw, 0.2, 0.6, len);
-        bandOf(lineCol).box(hx, s.y0 + 2.68, hz, s.yaw, 0.215, 0.05, len);
-      } else {
-        bandOf(hall.look.fascia).box(hx, s.y0 + 2.78, hz, s.yaw, 0.2, 0.36, len);
-        bandOf('#eef0ee').box(hx, s.y0 + 3.08, hz, s.yaw, 0.2, 0.24, len);
-      }
-      B.slab.box(hx, s.y0 + 3.75, hz, s.yaw, 0.2, 1.1, len);
-      // track bed, rails, tunnel wall and soffit
-      const tc = side * (E + IN * EDGE_TRACK);
-      // the way from the doors to the track: outwards from an island, inwards between side platforms
-      const bedW = sideP ? E : 5.5, bedC = side * (sideP ? E / 2 : E + 2.75);
-      const L2 = len + 60;
-      const [bx, bz] = toWorld(s, bedC, 0);
-      B.bed.box(bx, s.y0 - 1.15, bz, s.yaw, bedW, 0.1, L2, 3);
-      for (const r of [-0.7175, 0.7175]) {
-        const [rx, rz] = toWorld(s, tc + r, 0);
-        B.rail.box(rx, s.y0 - 0.98, rz, s.yaw, 0.07, 0.15, L2);
-      }
-      for (let k = -L2 / 2; k < L2 / 2; k += 0.6) {
-        const [sx, sz] = toWorld(s, tc, k);
-        B.bed.box(sx, s.y0 - 1.07, sz, s.yaw, 2.4, 0.08, 0.24, 3);
-      }
-      // platform edge face down to the track bed
-      const [fx, fz] = toWorld(s, ex + side * IN * 0.15, 0);
-      B.slab.box(fx, s.y0 - 0.55, fz, s.yaw, 0.3, 1.1, len);
-      if (!sideP) {
-        const [wx, wz] = toWorld(s, side * (s.hx + 5.6), 0);
-        B.tunnel.box(wx, s.y0 + 1.6, wz, s.yaw, 0.3, 5.6, L2, 3);
-      } else {
-        // beyond the platform ends the running tunnel's own walls
-        for (const end of [-1, 1]) {
-          const [wx, wz] = toWorld(s, side * (E + 0.15), end * (s.hz + 15));
-          B.tunnel.box(wx, s.y0 + 1.6, wz, s.yaw, 0.3, 5.6, 30, 3);
-        }
-      }
-      const [cx2, cz2] = toWorld(s, bedC, 0);
-      B.tunnel.box(cx2, s.y0 + s.clear + 0.05, cz2, s.yaw, bedW + 0.3, 0.1, L2, 3);
-    }
-    // tunnel mouths: black beyond the station box
-    for (const end of [-1, 1]) {
-      for (const side of [-1, 1]) {
-        const [x, z] = toWorld(s, side * (sideP ? E / 2 : E + 2.75), end * (s.hz + 30));
-        B.void.box(x, s.y0 + 1.6, z, s.yaw, (sideP ? E : 5.5) + 0.1, 5.6, 0.1);
-      }
-    }
-    // platform columns every 10 m (clear of the stair zones), station name boards on the doors
-    // and on the columns
-    for (let lz = -s.hz + 6; lz < s.hz - 4; lz += 10) {
-      if (wells.some((w) => {
-        if (Math.abs(w.y0 - s.y0) > 0.4) return false; // (only the flights that land on this platform)
-        const [wx, wz] = [w.cx, w.cz];
-        const [, wl] = toLocal(s, wx, wz);
-        return Math.abs(lz - wl) < w.hz + 1.2;
-      })) continue;
-      const hl = halls[plats.indexOf(s)], pc = hl.look.col;
-      if (sideP) {
-        // side platforms: one row of columns between the two tracks
-        const [x, z] = toWorld(s, 0, lz);
-        column(hl, { ...pc, round: false, d: 0.6, seat: false }, s, x, z, s.y0 - 1.1, s.clear + 1.1);
-        continue;
-      }
-      for (const sx of [-2.6, 2.6]) {
-        const [x, z] = toWorld(s, sx, lz);
-        column(hl, pc, s, x, z, s.y0, s.clear, (Math.round((lz + s.hz) / 10) + (sx > 0 ? 2 : 0)) % 4 === 1);
-        solid(s, 1, sx, lz, colHalf(pc), colHalf(pc), s.y0 + s.clear);
-        nameCols.push({ hl, s, sx, lz, r: pc.d / 2 });
-      }
-      // Black granite let into the floor between the columns: a fret, and a guide line along each edge.
-      if (hl.look.fret && lz + 10 < s.hz - 4) {
-        for (const sx of [-2.6, 2.6]) fret(s, sx, lz + 5, 1.1, 2.0, s.y0 + 0.004);
-      }
-    }
-    if (halls[plats.indexOf(s)].look.fret && !sideP) {
-      for (const sx of [-1, 1]) strip(inlayB(), s, sx * 3.95 - 0.08, -s.hz, sx * 3.95 + 0.08, s.hz, s.y0 + 0.004);
-    }
-  }
-
+  if (late()) yield;
   const gateRects: Rect[] = [];
   for (let i = 0; i < F.length; i += 7) if (F[i] === F_GATES) gateRects.push({ cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: F[i + 5] / 2, hz: 1.5 });
   const gatesAt = rectIndex(gateRects);
   const gateAt = (x: number, z: number) => gatesAt(x, z).some((r) => inRect(r, x, z, 0));
-  // concourse columns (the narrower AREX hall has one row down the middle)
-  for (const s of concs) {
-    if (late()) yield;
-    const rows = s.hx > 9 ? [-5.5, 5.5] : [0];
-    for (let lz = -s.hz + 8; lz < s.hz - 4; lz += 8) {
-      for (const sx of rows) {
-        const [x, z] = toWorld(s, sx, lz);
-        // (nor under a street stair that comes down into the hall)
-        // (nor in a flight standing in this hall at its foot, from a hall stacked over it)
-        if (topHole(x, z, s.y0) || wellsAt(x, z).some((w) => (Math.abs(w.y1 - s.y0) < 0.4 || Math.abs(w.y0 - s.y0) < 0.4) && inRect(w, x, z, 1.0)) || gateAt(x, z) || streetStairsAt(x, z).some((t) => inRect(t, x, z, 0.8))) continue;
-        const hl = hallAt(x, z), cc = hl.look.ccol ?? hl.look.col;
-        column(hl, cc, s, x, z, s.y0, s.clear);
-        solid(s, 0, sx, lz, colHalf(cc), colHalf(cc), s.y0 + s.clear);
-      }
-    }
+  // Adverts, maps, arrival boards, door numbers, benches, bins, stair LED strips (stationkit.ts).
+  // One kit and one pair of trains per platform; each stair furnishes with its nearest platform.
+  const allStairs = spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR);
+  // each stair under the platform nearest it (worked out once, not once per platform)
+  const stairsOf = new Map<Space, Space[]>();
+  for (const st of allStairs) {
+    const p = nearest(plats, st.cx, st.cz);
+    const v = stairsOf.get(p);
+    if (v) v.push(st);
+    else stairsOf.set(p, [st]);
   }
-
-  // ---------------------------------------------------------------- features
-  const signs: THREE.Mesh[] = [];
-  // Signs: one front-facing plane, or two back to back (hanging boards read the same from both sides).
-  // One material per board texture and one plane per board size, shared by every sign that uses
-  // them: a material of its own for each of the map's thousands of signs was a set of uniforms
-  // each (tens of MB on the full map), and a plane each as many GPU buffers.
-  const signMats = new Map<THREE.Texture, THREE.MeshStandardMaterial>();
-  const signPlanes = new Map<string, THREE.PlaneGeometry>();
-  const signBacks = new Map<string, THREE.BoxGeometry>();
-  const signMesh = (t: THREE.Texture, w: number, h: number, x: number, y: number, z: number, yaw: number, twoSided = true) => {
-    let mat = signMats.get(t);
-    if (!mat) signMats.set(t, (mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.55, 0.55, 0.55), roughness: 0.5 })));
-    const key = `${w}x${h}`;
-    let plane = signPlanes.get(key);
-    if (!plane) signPlanes.set(key, (plane = new THREE.PlaneGeometry(w, h)));
-    for (const flip of twoSided ? [0, Math.PI] : [0]) {
-      const m = new THREE.Mesh(plane, mat);
-      const off = twoSided ? 0.02 : 0;
-      m.position.set(x + Math.sin(yaw + flip) * off, y, z + Math.cos(yaw + flip) * off);
-      m.rotation.y = yaw + flip;
-      m.matrixAutoUpdate = false;
-      m.updateMatrix();
-      signs.push(m);
-    }
-    if (twoSided) {
-      let box = signBacks.get(key);
-      if (!box) signBacks.set(key, (box = new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.03)));
-      const back = new THREE.Mesh(box, M.dark);
-      back.position.set(x, y, z);
-      back.rotation.y = yaw;
-      back.scale.z = 0.9;
-      back.matrixAutoUpdate = false;
-      back.updateMatrix();
-      signs.push(back);
-    }
+  // Which way along each box lies its line's next station: from where that station's box (or its
+  // map point) really is, so the direction boards and the trains agree with the map.
+  const stationAt = (name: string, line: number): [number, number] | null => {
+    if (!name) return null;
+    const hs = halls.filter((h) => h.def.name === name);
+    const h = hs.find((q) => q.ln.n === line) ?? hs[0];
+    if (h) return [h.plat.cx, h.plat.cz];
+    const f = feats.find((q) => stationDef(game.map_name(q.name)).name === name);
+    return f ? [f.x, f.z] : null;
   };
+  const zNext = halls.map((h) => {
+    const ax = Math.sin(h.plat.yaw), az = Math.cos(h.plat.yaw);
+    const nx = stationAt(h.ln.next, h.ln.n), pv = stationAt(h.ln.prev, h.ln.n);
+    if (nx) return (nx[0] - h.plat.cx) * ax + (nx[1] - h.plat.cz) * az >= 0 ? 1 : -1;
+    if (pv) return (pv[0] - h.plat.cx) * ax + (pv[1] - h.plat.cz) * az >= 0 ? -1 : 1;
+    return 1;
+  });
+  const lineStops = (hl: Hall) => {
+    const q = seqOf(hl.pair ? 31 : hl.ln.n, hl.def.name);
+    return q.length ? q : [hl.def.name];
+  };
+  const runOf = (hl: Hall): [number, number] => (hl.pair ? [runDir(0, 31), runDir(1, 30)] : [runDir(0, hl.ln.n), runDir(1, hl.ln.n)]);
+
+  // ---------------------------------------------------------------- sign faces (canvas)
   const nameBoardFor = (hl: Hall) => signTex(1024, 256, (g, w, h) => {
     const single = !hl.pair;
     g.fillStyle = '#f4f4f2';
@@ -1315,17 +976,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     if (hl.ln.prev) fit(hl.ln.prev, w * 0.27);
     if (hl.ln.next) fit(hl.ln.next, w * 0.73);
   });
-  const colBoards = new Map<Hall, THREE.Texture>();
-  for (const [i, c] of nameCols.entries()) {
-    if (late()) yield;
-    // every other column pair, on the faces that look along the platform
-    if (Math.round((c.lz + c.s.hz) / 10) % 2) continue;
-    const t = colBoards.get(c.hl) ?? colBoards.set(c.hl, colBoardFor(c.hl)).get(c.hl)!;
-    const dir = i % 2 ? 1 : -1;
-    const [x, z] = toWorld(c.s, c.sx, c.lz + dir * (c.r + 0.03));
-    signMesh(t, 0.66, 0.93, x, c.s.y0 + 1.72, z, c.s.yaw + (dir > 0 ? 0 : Math.PI), false);
-  }
-  const closedTex = signTex(512, 192, (g, w, h) => {
+  const closedTexMake = () => signTex(512, 192, (g, w, h) => {
     g.fillStyle = '#f4f4f2';
     g.fillRect(0, 0, w, h);
     g.fillStyle = '#c8281e';
@@ -1339,31 +990,25 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     g.fillStyle = '#4a4c4e';
     g.fillText('연결 통로 공사 중 · No entry', w / 2, 130);
   });
-  const exitTex = new Map<number, THREE.Texture>();
-  const exitBoard = (no: number) => {
-    if (!exitTex.has(no)) {
-      exitTex.set(no, signTex(512, 256, (g, w, h) => {
-        g.fillStyle = '#2b2d2f';
-        g.fillRect(0, 0, w, h);
-        g.fillStyle = '#ffd23f';
-        g.fillRect(24, 28, 200, 200);
-        g.fillStyle = '#1b1c1d';
-        g.font = `bold 150px ${FONT}`;
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText(String(no), 124, 136);
-        g.fillStyle = '#fff';
-        g.textAlign = 'left';
-        g.font = `bold 84px ${FONT}`;
-        g.fillText('출구', 260, 110);
-        g.font = `44px ${FONT}`;
-        g.fillText('Exit', 264, 190);
-      }));
-    }
-    return exitTex.get(no)!;
-  };
-  const wayTexs = new Map<string, THREE.Texture>();
-  const wayTexFor = (hl: Hall) => wayTexs.get(hl.pair ? 'pair' : hl.color + hl.L.badge) ?? wayTexs.set(hl.pair ? 'pair' : hl.color + hl.L.badge, wayTexMake(hl)).get(hl.pair ? 'pair' : hl.color + hl.L.badge)!;
+  const exitTexMake = (no: number) => signTex(512, 256, (g, w, h) => {
+    void h;
+    g.fillStyle = '#2b2d2f';
+    g.fillRect(0, 0, w, 256);
+    g.fillStyle = '#ffd23f';
+    g.fillRect(24, 28, 200, 200);
+    g.fillStyle = '#1b1c1d';
+    g.font = `bold 150px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(no), 124, 136);
+    g.fillStyle = '#fff';
+    g.textAlign = 'left';
+    g.font = `bold 84px ${FONT}`;
+    g.fillText('출구', 260, 110);
+    g.font = `44px ${FONT}`;
+    g.fillText('Exit', 264, 190);
+  });
+  const wayKey = (hl: Hall) => (hl.pair ? 'pair' : hl.color + hl.L.badge);
   const wayTexMake = (hl: Hall) => signTex(1024, 192, (g, w, h) => {
     const single = !hl.pair;
     g.fillStyle = '#2b2d2f';
@@ -1420,185 +1065,938 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     g.fillText(toArex ? 'Transfer to AREX · Gyeongui-Jungang Line' : 'Transfer to Line 2', tx + 2, h / 2 + 42);
   });
 
-  for (let i = 0; i < F.length; i += 7) {
-    if (late()) yield;
-    const [kind, x, y, z, yaw, a, b] = [F[i], F[i + 1], F[i + 2], F[i + 3], F[i + 4], F[i + 5], F[i + 6]];
-    const { ax, az } = axes(yaw);
-    const at = (u: number, v: number): [number, number] => [x + ax[0] * u + az[0] * v, z + ax[1] * u + az[1] * v];
-    if (kind === F_GATES) {
-      // (drawn from the core's gate pieces: faregates.ts, below)
-    } else if (kind === F_MACHINES) {
-      // (card machines: faregates.ts, with the gates)
-    } else if (kind === F_EXIT_SIGN) {
-      signMesh(exitBoard(Math.round(a)), 1.2, 0.6, x, y, z, yaw);
-    } else if (kind === F_ESCALATOR) {
-      // Escalator pair: centre on (x, z), rises by b over the run a along yaw.
-      const run = a, rise = b;
-      const slope = Math.atan2(rise, run);
-      const lenS = Math.hypot(run, rise);
-      for (const u of [-0.6, 0.6]) {
-        const [cx, cz] = at(u, 0);
-        const g = new THREE.BoxGeometry(1.0, 0.1, lenS).toNonIndexed();
-        g.rotateX(-slope).rotateY(yaw).translate(cx, y + rise / 2, cz);
-        B.dark.extra.push(g);
-        // The truss under the steps, clad in stainless: from the platform below one sees its
-        // soffit and sides, not the dark tread band.
-        const gt = new THREE.BoxGeometry(1.16, 0.8, lenS).toNonIndexed();
-        gt.rotateX(-slope).rotateY(yaw).translate(cx, y + rise / 2 - 0.46 / Math.cos(slope), cz);
-        B.steel.extra.push(gt);
-        for (const side of [-0.55, 0.55]) {
-          const [bx, bz] = at(u + side, 0);
-          const gb = new THREE.BoxGeometry(0.04, 0.9, lenS).toNonIndexed();
-          gb.rotateX(-slope).rotateY(yaw).translate(bx, y + rise / 2 + 0.5, bz);
-          B.glass.extra.push(gb);
-          const gh = new THREE.BoxGeometry(0.08, 0.06, lenS).toNonIndexed();
-          gh.rotateX(-slope).rotateY(yaw).translate(bx, y + rise / 2 + 0.98, bz);
-          B.dark.extra.push(gh);
-        }
-      }
-      // landing plates
-      for (const [v, yy] of [[-run / 2 - 0.6, y], [run / 2 + 0.6, y + rise]]) {
-        const [px, pz] = at(0, v);
-        B.steel.box(px, yy + 0.005, pz, yaw, 2.3, 0.01, 1.2);
-      }
-    } else if (kind === F_STATION) {
-      // name boards on the screen-door headers, both sides, every 20 m, facing the platform
-      const p = nearest(plats, x, z);
-      const board = nameBoardFor(halls[plats.indexOf(p)]);
-      void a;
-      for (let lz = -p.hz + 10; lz < p.hz; lz += 20) {
-        for (const side of [-1, 1]) {
-          const [sx, sz] = toWorld(p, side * (p.hx - 0.12), lz);
-          signMesh(board, 2.4, 0.6, sx, p.y0 + 3.2, sz, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), false);
-        }
-      }
-      void b;
-    } else if (kind === F_SHUTTER) {
-      // Another station's exit: a rolling shutter closes the passage just past the landing.
-      B.shutter.box(x, y + 1.4, z, yaw, a, 2.8, 0.06);
-      B.dark.box(x, y + 2.9, z, yaw, a + 0.2, 0.3, 0.4);
-      signMesh(closedTex, 1.4, 0.5, x - Math.sin(yaw) * 0.05, y + 1.75, z - Math.cos(yaw) * 0.05, yaw + Math.PI, false);
+  // ---------------------------------------------------------------- the hall builder
+  /** Made once, shared by every hall run. */
+  let mats: Mats | null = null;
+  let mouthsShown = true;
+  const getMats = () => {
+    if (!mats) {
+      mats = makeMats();
+      mats.void.visible = mouthsShown;
+    }
+    return mats;
+  };
+  /** Finishes that differ by station (sim/stationlooks.ts): one material per key, kept. */
+  const dynMats = new Map<string, THREE.Material>();
+  /** Per platform: index of its first name-board column in the data run (boards alternate faces map-wide). */
+  const nameColStart: number[] = [];
+  /** Per shop: the random state its build starts from (stationshops.ts). */
+  const shopRng: number[] = [];
+  const DISCARD = new Builder(true);
+
+  /**
+   * One run over every station's layout. `only` < 0, the data run (once, at the start): nothing
+   * is drawn; the solid boxes, the breakable panes, the shops' points and clerks are registered.
+   * `only` = h: hall h's meshes: every piece that could have a triangle nearest platform h is laid
+   * out (the rest skipped), and only those triangles kept; nothing is registered.
+   * Canvas faces made by a hall run are drawn a slice at a time near its end; a run let go before
+   * then still draws them (some are kept and shared by later halls).
+   */
+  function* run(only: number): Generator<void, RunOut, void> {
+    const paints: (() => void)[] = [];
+    try {
+      return yield* runBody(only, paints);
+    } finally {
+      paint.queue = null;
+      while (paints.length) paints.shift()!();
     }
   }
-  // hanging way-finding boards over each concourse axis (every 20 m, clear of the gate lines)
-  const hang = (t: THREE.Texture, s: Rect & { clear: number; y0: number }, lx: number, lz: number, yaw: number) => {
-    const [x, z] = toWorld(s, lx, lz);
-    signMesh(t, 3.2, 0.6, x, s.y0 + 2.6, z, yaw);
-    // Hung from the ceiling on two rods.
-    for (const r of [-1.3, 1.3]) {
-      const [rx, rz] = [x + Math.cos(yaw) * r, z - Math.sin(yaw) * r];
-      B.steel.box(rx, s.y0 + (2.9 + s.clear) / 2, rz, yaw, 0.03, s.clear - 2.9, 0.03);
+  /** Run `f` with canvas drawing queued on `q` (render/paintlater.ts; never across a yield: runs interleave). */
+  const queued = <T,>(q: (() => void)[], f: () => T): T => {
+    paint.queue = q;
+    try {
+      return f();
+    } finally {
+      paint.queue = null;
     }
   };
-  for (const c of concs) {
-    if (late()) yield;
-    const hl = hallAt(c.cx, c.cz);
-    const t = wayTexFor(hl);
-    const zs = !hl.pair ? [-30, -10, 10, 30] : Array.from({ length: Math.floor((2 * c.hz - 20) / 20) + 1 }, (_, k) => -c.hz + 10 + k * 20);
-    for (const lz of zs) {
-      const [x, z] = toWorld(c, 0, lz);
-      // (not in a well's opening, nor over a flight coming up through the floor)
-      if (gateAt(x, z) || topHole(x, z, c.y0) || footOpen(x, z, c.y0, c.clear)) continue;
-      hang(t, c, 0, lz, c.yaw);
+  function* runBody(only: number, paints: (() => void)[]): Generator<void, RunOut, void> {
+    const vis = only >= 0;
+    const M = vis ? queued(paints, getMats) : null;
+    let B: Record<MatKey, Builder>;
+    if (M) B = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as Record<MatKey, Builder>;
+    else {
+      // every pane of the shared glass registers (its builder draws nothing)
+      STATION_GLASS.clear();
+      const glass = new Builder(true);
+      tapGlassBuilder(glass, STATION_GLASS);
+      B = new Proxy({} as Record<MatKey, Builder>, { get: (_, k) => (k === 'glass' ? glass : DISCARD) });
     }
-  }
-  // Transfer passage: boards every 25 m, each side reading towards the line it leads to.
-  {
-    const toA = transferTex(true), toL2 = transferTex(false);
-    const l2 = plat;
-    for (const c of spaces.filter((q) => q.kind === CORRIDOR && Math.abs(q.hx - TRANSFER_HW) < 0.01 && Math.abs(q.y1 - q.y0) <= 0.5 * q.hz)) {
-      for (let lz = -c.hz + 8; lz < c.hz - 4; lz += 25) {
-        const [x, z] = toWorld(c, 0, lz);
-        const yf = floorAt(c, lz);
-        // the face towards Line 2 reads "to AREX" and the other way round
-        const [, l2z] = toLocal(c, l2.cx, l2.cz);
-        const yaw = l2z < 0 ? c.yaw + Math.PI : c.yaw;
-        const [px, pz] = [x + Math.sin(yaw) * 0.03, z + Math.cos(yaw) * 0.03];
-        signMesh(toA, 3.2, 0.6, px, yf + 2.6, pz, yaw, false);
-        signMesh(toL2, 3.2, 0.6, x - Math.sin(yaw) * 0.03, yf + 2.6, z - Math.cos(yaw) * 0.03, yaw + Math.PI, false);
+    // Finishes that differ by station (sim/stationlooks.ts): claddings, floors, ceilings, colours.
+    const dyn = new Map<string, Builder>();
+    const dynB = (key: string, make: () => THREE.Material, withRef = false) => {
+      if (!vis) return DISCARD;
+      let b = dyn.get(key);
+      if (!b) {
+        if (!dynMats.has(key)) {
+          const m = queued(paints, make);
+          m.userData.keep = true;
+          dynMats.set(key, m);
+        }
+        b = new Builder();
+        b.withRef = withRef;
+        dyn.set(key, b);
+      }
+      return b;
+    };
+    // Panels and banded tiles carry the line's colour; the other claddings are shared by every box.
+    const finOf = (h: Hall, f: Finish) => {
+      const band = f === 'enamel' || f === 'tileIvory' ? h.color : '';
+      return dynB(`fin|${f}|${band}`, () => finishMaterial(f, band), true);
+    };
+    // A floor mirrors continuous light lines whole; rows of troffers, a vault or hung tubes less.
+    const SHEEN: Record<CeilKind, number> = { slat: 1, orange: 0.8, jade: 0.8, panel: 0.5, cream: 0.5, vault: 0.35, open: 0.4 };
+    // how unevenly each kind of ceiling lights the floor under it (kinds of equal sheen share a value)
+    const POOL: Record<CeilKind, number> = { slat: 0.75, orange: 0.9, jade: 0.9, panel: 1, cream: 1, vault: 0.95, open: 1.3 };
+    const floorOf = (k: FloorKind, platform: boolean, ck: CeilKind) => dynB(`floor|${k}|${platform && k === 'granite'}|${SHEEN[ck]}`, () => withPool(POOL[ck], () => floorMaterial(k, platform, SHEEN[ck])), true);
+    const ceilOf = (k: CeilKind) => dynB(`ceil|${k}`, () => ceilMaterial(k));
+    const inlayB = () => dynB('inlay', inlayMaterial, true);
+    const paintB = (key: string, color: number, rough = 0.45, layer: number = TEX.SEAT) => dynB(`paint|${key}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: rough }), { layer, scale: 2 }));
+    const bandOf = (color: string) => dynB(`band|${color}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: 0.5 }), { layer: TEX.ENAMEL, scale: 0.8 }));
+
+    /**
+     * Column of a box (sim/stationlooks.ts): square or round, in its cladding, with its contact
+     * shade; round ones stand in a steel shoe, and may carry a ring of seats or a band of dark tiles.
+     */
+    const column = (hl: Hall, c: ColumnLook, q: Space, x: number, z: number, y0: number, h: number, accent = false) => {
+      if (!vis) return;
+      const BW = finOf(hl, accent && c.accent ? c.accent : c.finish);
+      const { ax, az } = axes(q.yaw);
+      const w = c.d;
+      if (c.round) {
+        const r = w / 2;
+        tube(BW, q, x, z, r, y0, y0 + h);
+        tube(B.steel, null, x, z, r + 0.02, y0, y0 + 0.14);
+        tube(B.steel, null, x, z, r + 0.015, y0 + h - 0.1, y0 + h);
+        if (c.cap) tube(paintB('capTile', 0x1d1b1a, 0.3, TEX.TILE), null, x, z, r + 0.006, y0 + h - 0.62, y0 + h - 0.34);
+        if (c.seat) {
+          // a steel ring on a dark drum, eight moulded seats facing outwards
+          const R = r + 0.34;
+          tube(B.dark, null, x, z, r + 0.1, y0, y0 + 0.36);
+          const ring = new THREE.CylinderGeometry(R + 0.08, R + 0.08, 0.045, 28).toNonIndexed();
+          ring.translate(x, y0 + 0.385, z);
+          B.steel.extra.push(ring);
+          const seat = paintB('seatBlue', 0x1b55ad, 0.35);
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2 + q.yaw + Math.PI / 8;
+            const [dx, dz] = [Math.sin(a), Math.cos(a)];
+            seat.box(x + dx * R, y0 + 0.44, z + dz * R, a, 0.44, 0.07, 0.4);
+            seat.box(x + dx * (r + 0.1), y0 + 0.62, z + dz * (r + 0.1), a, 0.44, 0.36, 0.06);
+          }
+        }
+      } else {
+        const banded = c.finish === 'enamel' || c.finish === 'tileIvory';
+        const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * (w / 2), z + (ax[1] * i + az[1] * j) * (w / 2)]);
+        for (let i = 0; i < 4; i++) {
+          const a = cs[(i + 1) % 4], b = cs[i];
+          const ra = refOf(q, a[0], a[1]), rb = refOf(q, b[0], b[1]);
+          // banded finishes are 3.2 m tall with the dado at their foot: above that, panels only
+          const u0 = i * (w / tile), u1 = u0 + w / tile, h1 = banded ? Math.min(h, 3.2) : h, v1 = h1 / 3.2;
+          BW.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h1, b[1]], [a[0], y0 + h1, a[1]], [u0, 0], [u1, 0], [u1, v1], [u0, v1], [ra, rb, rb, ra]);
+          if (h > h1) {
+            const v2 = 0.3 + (h - h1) / 3.2;
+            BW.quad([a[0], y0 + h1, a[1]], [b[0], y0 + h1, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]], [u0, 0.3], [u1, 0.3], [u1, v2], [u0, v2]);
+          }
+        }
+      }
+      const k = ((0.7 + 0.9) * (c.seat ? w + 0.9 : w)) / 0.7 / 2;
+      const ps = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * k, y0 + 0.009, z + (ax[1] * i + az[1] * j) * k]);
+      B.aoPad.quad(ps[0], ps[3], ps[2], ps[1], [0, 0], [0, 1], [1, 1], [1, 0]);
+    };
+    /** A flat strip on a floor, in the frame of space q (inlays: mirrors the lights like the slabs). */
+    const strip = (BF: Builder, q: Space, lx0: number, lz0: number, lx1: number, lz1: number, y: number) => {
+      if (BF.discard) return;
+      const c = [toWorld(q, lx0, lz0), toWorld(q, lx1, lz0), toWorld(q, lx1, lz1), toWorld(q, lx0, lz1)];
+      const P = c.map(([x, z]) => [x, y, z]);
+      const U = [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]].map(([a, b]) => [a / tile, b / tile]);
+      const R = c.map(([x, z]) => refOf(q, x, z));
+      BF.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
+    };
+
+    // -------------------------------------------------------------- floors and ceilings
+    const P = vis ? 'hall ' : 'data ';
+    phase = P + 'floors';
+    if (vis) for (const s of spaces) {
+      if (late()) yield;
+      if (s.kind === SHOP) continue; // floor, ceiling and walls of a bay are the shop's own (stationshops.ts)
+      if (!may(only, s.cx, s.cz, rad(s) + 2)) continue;
+      // (a transfer passage steeper than 1:4 is a stair: subway.rs TRANSFER_STAIR)
+      const steep = s.kind === CORRIDOR && Math.abs(s.y1 - s.y0) > 0.5 * s.hz;
+      const stair = s.kind === EXIT_STAIR || s.kind === PLAT_STAIR || steep;
+      const lk = hallAt(s.cx, s.cz).look;
+      const onPlat = s.kind === PLATFORM;
+      // stair flights are granite whatever the hall is paved with
+      const fk = onPlat ? lk.pfloor ?? lk.floor : lk.floor;
+      const ck = onPlat ? lk.pceil ?? lk.ceil : lk.ceil;
+      const fm = floorOf(stair && fk === 'setts' ? 'granite' : fk, onPlat, ck);
+      const cm = ceilOf(ck);
+      const lift = s.kind === CORRIDOR ? 0.004 : 0; // overlaps at the concourse mouths
+      if (stair) {
+        // Steps of ~0.16 m rise; tread + dark nosing strip. Each tread sits on the collision ramp
+        // at its centre, so feet neither float nor sink on average.
+        const rise = s.y1 - s.y0;
+        const n = Math.max(2, Math.round(Math.abs(rise) / 0.16));
+        const run = (2 * s.hz) / n;
+        const h = Math.abs(rise) / n;
+        for (let k = 0; k < n; k++) {
+          const lz = -s.hz + (k + 0.5) * run;
+          const yt = s.y0 + (rise * (k + 0.5)) / n;
+          const [x, z] = toWorld(s, 0, lz);
+          fm.box(x, yt - h / 2, z, s.yaw, s.hx * 2 - 0.02, h + 0.01, run + 0.01, tile);
+          const [nx, nz] = toWorld(s, 0, lz + (rise > 0 ? -run / 2 + 0.04 : run / 2 - 0.04));
+          B.nosing.box(nx, yt + 0.003, nz, s.yaw, s.hx * 2 - 0.1, 0.008, 0.05, 0.3);
+        }
+        // sloped soffit under the flight (seen from the platform below the concourse well)
+        {
+          const len = Math.hypot(2 * s.hz, rise);
+          const g = new THREE.BoxGeometry(s.hx * 2, 0.25, len).toNonIndexed();
+          const [x, z] = toWorld(s, 0, 0);
+          g.rotateX(-Math.atan2(rise, 2 * s.hz)).rotateY(s.yaw).translate(x, (s.y0 + s.y1) / 2 - h - 0.14, z);
+          B.slab.extra.push(g);
+        }
+        // handrails along both sides
+        for (const sx of [-1, 1]) {
+          const a = toWorld(s, sx * (s.hx - 0.08), -s.hz), b = toWorld(s, sx * (s.hx - 0.08), s.hz);
+          const ya = s.y0 + 0.9, yb = s.y1 + 0.9;
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1], yb - ya);
+          const g = new THREE.CylinderGeometry(0.025, 0.025, len, 8).toNonIndexed();
+          const dir = new THREE.Vector3(b[0] - a[0], yb - ya, b[1] - a[1]).normalize();
+          g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+          g.translate((a[0] + b[0]) / 2, (ya + yb) / 2, (a[1] + b[1]) / 2);
+          B.steel.extra.push(g);
+        }
+      } else {
+        // Flat floor on a 1 m grid; concourse cells over a well are cut. (A transfer ramp's floor
+        // slopes along it.)
+        // (side platforms: a strip either side of the track trench)
+        const strips = onPlat && sidePlat(s) ? [[-s.hx, -edgeOf(s)], [edgeOf(s), s.hx]] : [[-s.hx, s.hx]];
+        const nz = Math.max(1, Math.ceil((2 * s.hz) / 1)), dz = (2 * s.hz) / nz;
+        for (const [sx0, sx1] of strips) {
+        const nx = Math.max(1, Math.ceil((sx1 - sx0) / 1));
+        const dx = (sx1 - sx0) / nx;
+        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+          if (j === 0 && late()) yield;
+          const lx0 = sx0 + i * dx, lz0 = -s.hz + j * dz;
+          const [mx, mz] = toWorld(s, lx0 + dx / 2, lz0 + dz / 2);
+          if (topHole(mx, mz, floorAt(s, lz0 + dz / 2))) continue;
+          const ya = floorAt(s, lz0) + lift, yb = floorAt(s, lz0 + dz) + lift;
+          const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dx, lz0), toWorld(s, lx0 + dx, lz0 + dz), toWorld(s, lx0, lz0 + dz)];
+          const P = c.map(([x, z], k) => [x, k < 2 ? ya : yb, z]);
+          // joints run with the space, not with the map's north
+          const U = [[lx0, lz0], [lx0 + dx, lz0], [lx0 + dx, lz0 + dz], [lx0, lz0 + dz]].map(([a, b]) => [a / tile, b / tile]);
+          const R = c.map(([x, z]) => refOf(s, x, z));
+          fm.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
+        }
+        }
+      }
+      // Ceiling (not over platform stairs: they open into the concourse well).
+      if (s.kind === PLAT_STAIR) continue;
+      const zc0 = s.kind === EXIT_STAIR && s.open ? -s.hz + CANOPY : -s.hz;
+      const nzc = Math.max(1, Math.ceil(s.hz - zc0)), dzc = (s.hz - zc0) / nzc;
+      const nxc = Math.max(1, Math.ceil(2 * s.hx)), dxc = (2 * s.hx) / nxc;
+      for (let j = 0; j < nzc; j++) for (let i = 0; i < nxc; i++) {
+        if (i === 0 && (j & 7) === 7 && late()) yield;
+        const lz0 = zc0 + j * dzc, lx0 = -s.hx + i * dxc;
+        const [mx, mz] = toWorld(s, lx0 + dxc / 2, lz0 + dzc / 2);
+        if (!stair && footOpen(mx, mz, s.y0, s.clear)) continue; // ceiling open to the wells rising out of the hall
+        if (stairThrough(s, mx, mz)) continue;
+        if (onPlat && sidePlat(s) && Math.abs(lx0 + dxc / 2) < edgeOf(s) - 0.1) continue; // over the tracks: the tunnel soffit
+        let ya = floorAt(s, lz0) + s.clear, yb = floorAt(s, lz0 + dzc) + s.clear;
+        if (s.kind === EXIT_STAIR) {
+          ya = Math.min(ya, ENT.SOFFIT);
+          yb = Math.min(yb, ENT.SOFFIT);
+        }
+        if (ck === 'vault' && onPlat) {
+          // a barrel vault between the column rows, flat panels beside it
+          const lxm = lx0 + dxc / 2;
+          if (Math.abs(lxm) > VAULT_HW) {
+            const y = s.y0 + s.clear - VAULT_DROP;
+            const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)];
+            const U = [[lx0, lz0], [lx0 + dxc, lz0], [lx0 + dxc, lz0 + dzc], [lx0, lz0 + dzc]].map(([a, b]) => [a / tile + 0.5, b / tile]);
+            ceilOf('panel').quad([c[0][0], y, c[0][1]], [c[1][0], y, c[1][1]], [c[2][0], y, c[2][1]], [c[3][0], y, c[3][1]], U[0], U[1], U[2], U[3]);
+          } else {
+            const vy = (lx: number) => s.y0 + s.clear - VAULT_DROP + VAULT_DROP * Math.cos((Math.PI / 2) * Math.min(1, Math.abs(lx) / VAULT_HW));
+            for (let h2 = 0; h2 < 2; h2++) {
+              const a0 = lx0 + (h2 * dxc) / 2, a1 = a0 + dxc / 2;
+              const c = [toWorld(s, a0, lz0), toWorld(s, a1, lz0), toWorld(s, a1, lz0 + dzc), toWorld(s, a0, lz0 + dzc)];
+              const U = [[a0, lz0], [a1, lz0], [a1, lz0 + dzc], [a0, lz0 + dzc]].map(([a, b]) => [a / tile, b / tile]);
+              cm.quad([c[0][0], vy(a0), c[0][1]], [c[1][0], vy(a1), c[1][1]], [c[2][0], vy(a1), c[2][1]], [c[3][0], vy(a0), c[3][1]], U[0], U[1], U[2], U[3]);
+            }
+            // light lines along the springing
+            for (const e of [lx0, lx0 + dxc]) {
+              if (Math.abs(Math.abs(e) - VAULT_HW) > 0.01) continue;
+              const [x, z] = toWorld(s, e, lz0 + dzc / 2);
+              B.lamp.box(x, s.y0 + s.clear - VAULT_DROP - 0.03, z, s.yaw, 0.14, 0.05, dzc - 0.04);
+            }
+          }
+          continue;
+        }
+        const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)];
+        const P = [[c[0][0], ya, c[0][1]], [c[1][0], ya, c[1][1]], [c[2][0], yb, c[2][1]], [c[3][0], yb, c[3][1]]];
+        // ceiling uv: light lines run along the space's long axis
+        const U = c.map(([x, z]) => {
+          const [lx, lz] = toLocal(s, x, z);
+          return s.hz >= s.hx ? [lx / tile + 0.5, lz / tile] : [lz / tile + 0.5, lx / tile];
+        });
+        cm.quad(P[0], P[1], P[2], P[3], U[0], U[1], U[2], U[3]);
+      }
+      // Open ceiling: fluorescent lines hung under the slab every 2.4 m, a duct and pipes above them.
+      if (ck === 'open' && !stair) {
+        const along = s.hz >= s.hx;
+        const L = along ? s.hz : s.hx, Wd = along ? s.hx : s.hz;
+        const at = (across: number, run: number) => (along ? toWorld(s, across, run) : toWorld(s, run, across));
+        const yaw = along ? s.yaw : s.yaw + Math.PI / 2;
+        const top = s.y0 + s.clear;
+        const seg = 4, n = Math.max(1, Math.round((2 * L) / seg)), dl = (2 * L) / n;
+        for (let j = 0; j < n; j++) {
+          const run = -L + (j + 0.5) * dl;
+          const clear = (across: number) => {
+            const [x, z] = at(across, run);
+            return !footOpen(x, z, s.y0, s.clear);
+          };
+          for (let across = -Math.floor((Wd - 0.3) / 2.4) * 2.4; across <= Wd - 0.3; across += 2.4) {
+            if (!clear(across)) continue;
+            const [x, z] = at(across, run);
+            B.lamp.box(x, top - 0.52, z, yaw, 0.05, 0.05, dl - 0.25);
+            B.dark.box(x, top - 0.47, z, yaw, 0.1, 0.05, dl - 0.05);
+            B.steel.box(x, top - 0.22, z, yaw, 0.015, 0.45, 0.015);
+          }
+          for (const [across, w, hgt, drop] of [[-1.2, 0.7, 0.36, 0.2], [1.2, 0.16, 0.16, 0.12], [1.5, 0.1, 0.1, 0.1], [3.6, 0.5, 0.3, 0.18]] as const) {
+            if (Math.abs(across) > Wd - 0.5 || !clear(across)) continue;
+            const [x, z] = at(across, run);
+            B.steel.box(x, top - drop - hgt / 2, z, yaw, w, hgt, dl + 0.01, 1.2);
+          }
+        }
+      }
+    }
+
+    // -------------------------------------------------------------- walls
+    phase = P + 'walls';
+    // Platform long edges are screen doors (drawn below), not walls.
+    // Every box and its passages wear the finish of their station.
+    const wallFor = (x: number, z: number, onStair = false) => {
+      const h = hallAt(x, z);
+      return finOf(h, onStair ? h.look.stair ?? h.look.wall : h.look.wall);
+    };
+    if (vis) for (let i = 0; i < W.length; i += 8) {
+      if (late()) yield;
+      const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      if (!may(only, mx, mz, len / 2 + 1.5)) continue;
+      // The hall on either side of the wall (front face looks along (-dz, dx)).
+      const nx = -(z1 - z0) / (len || 1), nz = (x1 - x0) / (len || 1);
+      const fmid = Math.abs(f1 - f0) < 0.01 ? f0 : undefined;
+      const sides = [spaceAt(mx + nx * 0.3, mz + nz * 0.3, level, fmid), spaceAt(mx - nx * 0.3, mz - nz * 0.3, level, fmid)];
+      if (sides.some((q) => q?.kind === SHOP)) continue;
+      // contact shade on the floor along the wall's foot (flat floors)
+      if (Math.abs(f1 - f0) < 0.01) {
+        sides.forEach((q, i) => {
+          if (!q) return;
+          const sg = i === 0 ? 0.5 : -0.5, y = f0 + 0.009;
+          B.ao.quad([x0, y, z0], [x1, y, z1], [x1 + nx * sg, y, z1 + nz * sg], [x0 + nx * sg, y, z0 + nz * sg], [0, 0], [1, 0], [1, 1], [0, 1]);
+        });
+      }
+      if (level === 1 && onPlatEdge(mx, mz)) continue;
+      // Brick arches along the hall walls (시청 Line 2): piers every 3.6 m, a segmental arch between
+      // each pair, the wall itself the back of the niche.
+      const wh = hallAt(mx, mz);
+      if (wh.look.arches && level === 0 && Math.abs(f1 - f0) < 0.01 && len >= 3 && f0 + clear <= ENT.SOFFIT + 0.01) {
+        const BA = finOf(wh, wh.look.wall);
+        const ux = (x1 - x0) / len, uz = (z1 - z0) / len, wyaw = Math.atan2(ux, uz);
+        const D = 0.16, top = f0 + clear, nb = Math.max(1, Math.round(len / 3.6)), bl = len / nb;
+        sides.forEach((q, si) => {
+          if (!q) return;
+          const sg = si === 0 ? 1 : -1;
+          const at = (t: number): [number, number] => [x0 + ux * t + nx * sg * (D / 2), z0 + uz * t + nz * sg * (D / 2)];
+          for (let b = 0; b <= nb; b++) {
+            const [px, pz] = at(Math.min(len - 0.25, Math.max(0.25, b * bl)));
+            BA.box(px, f0 + clear / 2, pz, wyaw, D, clear, 0.5, tile, 3.2);
+          }
+          for (let b = 0; b < nb; b++) {
+            const t0 = b * bl + 0.25, span = bl - 0.5, n = 10;
+            for (let i = 0; i < n; i++) {
+              const xi = ((i + 0.5) / n - 0.5) * 2;
+              const ya = f0 + 1.95 + 0.6 * Math.sqrt(1 - xi * xi * 0.92);
+              const [px, pz] = at(t0 + ((i + 0.5) / n) * span);
+              BA.box(px, (ya + top) / 2, pz, wyaw, D, top - ya, span / n + 0.002, tile, 3.2);
+            }
+          }
+        });
+      }
+      const BW = wallFor((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(f1 - f0) > 0.01);
+      const n = Math.max(1, Math.ceil(len / 1));
+      let u = 0;
+      for (let k = 0; k < n; k++) {
+        const t0 = k / n, t1 = (k + 1) / n;
+        const a = [x0 + (x1 - x0) * t0, z0 + (z1 - z0) * t0], b = [x0 + (x1 - x0) * t1, z0 + (z1 - z0) * t1];
+        // In a street opening the granite parapet faces (entrance.ts) are the walls.
+        if (level === 0 && holesAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).some((h) => inRect(h, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.02))) { u += len / n / tile; continue; }
+        // ramps (stairs): start the wall below the step corners
+        const drop = Math.abs(f1 - f0) > 0.01 ? 0.3 : 0;
+        const fa = f0 + (f1 - f0) * t0 - drop, fb = f0 + (f1 - f0) * t1 - drop;
+        const ta = wallTop(a[0], a[1], fa + drop, clear, level), tb = wallTop(b[0], b[1], fb + drop, clear, level);
+        const du = len / n / tile;
+        // Panels hang from a fixed datum so the dado band stays level on ramps.
+        const v = (y: number, f: number) => (y - f) / 3.2;
+        // both faces (walls separate spaces; seen from either side)
+        const rf = sides.map((q) => (q ? [refOf(q, a[0], a[1]), refOf(q, b[0], b[1])] : [NOREF, NOREF]));
+        BW.quad([a[0], fa, a[1]], [b[0], fb, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]], [u, v(fa, fa)], [u + du, v(fb, fb)], [u + du, v(tb, fb)], [u, v(ta, fa)], [rf[0][0], rf[0][1], rf[0][1], rf[0][0]]);
+        BW.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [u + du, 0], [u, 0], [u, v(ta, fa)], [u + du, v(tb, fb)], [rf[1][1], rf[1][0], rf[1][0], rf[1][1]]);
+        u += du;
+      }
+    }
+
+    // Tunnel flights (deeper than a well): a sloped soffit between the hall at the foot and the
+    // opening at the top, the escalators' own side walls, and the slab edge at the opening's low end.
+    // (the data run too: the balustrade glass registers its panes)
+    for (const w of wells) {
+      if (late()) yield;
+      if (w.head === Infinity || !may(only, w.cx, w.cz, rad(w) + 2)) continue;
+      const rise = w.y1 - w.y0;
+      const lzAt = (y: number) => -w.hz + (2 * w.hz * (y - w.y0)) / rise;
+      const lzT = Math.max(-w.hz, Math.min(w.hz, lzAt(w.y1 - w.head)));
+      if (vis) {
+        const cb = footCeil(w);
+        const lzB = Math.max(-w.hz, Math.min(w.hz, lzAt(cb - STAIR_CLEAR)));
+        const n = Math.max(1, Math.ceil(lzT - lzB));
+        const dz = (lzT - lzB) / n;
+        for (let j = 0; j < n; j++) {
+          const za = lzB + j * dz, zb = za + dz;
+          const ya = wellY(w, za) + STAIR_CLEAR, yb = wellY(w, zb) + STAIR_CLEAR;
+          const a0 = toWorld(w, -w.hx, za), a1 = toWorld(w, w.hx, za), b1 = toWorld(w, w.hx, zb), b0 = toWorld(w, -w.hx, zb);
+          const U = [[-w.hx, za], [w.hx, za], [w.hx, zb], [-w.hx, zb]].map(([u, v]) => [u / tile + 0.5, v / tile]);
+          ceilOf(hallAt(w.cx, w.cz).look.ceil).quad([a0[0], ya, a0[1]], [a1[0], ya, a1[1]], [b1[0], yb, b1[1]], [b0[0], yb, b0[1]], U[0], U[1], U[2], U[3]);
+        }
+        if (w.esc) {
+          // the stair beside it has walls from the core; the escalator's own sides, foot to soffit
+          const BW = wallFor(w.cx, w.cz, true);
+          const m = Math.max(1, Math.ceil(2 * w.hz));
+          for (const sx of [-1, 1]) {
+            for (let j = 0; j < m; j++) {
+              const za = -w.hz + (2 * w.hz * j) / m, zb = -w.hz + (2 * w.hz * (j + 1)) / m;
+              const a = toWorld(w, sx * w.hx, za), b = toWorld(w, sx * w.hx, zb);
+              const fa = wellY(w, za) - 0.3, fb = wellY(w, zb) - 0.3;
+              const ta = Math.min(wellY(w, za) + STAIR_CLEAR, w.y1), tb = Math.min(wellY(w, zb) + STAIR_CLEAR, w.y1);
+              const du = (zb - za) / tile;
+              BW.quad([a[0], fa, a[1]], [b[0], fb, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]], [0, 0], [du, 0], [du, (tb - fb) / 3.2], [0, (ta - fa) / 3.2]);
+              BW.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [du, 0], [0, 0], [0, (ta - fa) / 3.2], [du, (tb - fb) / 3.2]);
+            }
+          }
+        }
+      }
+      // the opening: slab edge and balustrade across its low end, balustrades along its sides
+      const o0 = toWorld(w, -w.hx, lzT), o1 = toWorld(w, w.hx, lzT);
+      const len = 2 * w.hx;
+      B.slab.quad([o0[0], w.y1 - 0.3, o0[1]], [o1[0], w.y1 - 0.3, o1[1]], [o1[0], w.y1, o1[1]], [o0[0], w.y1, o0[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+      B.slab.quad([o1[0], w.y1 - 0.3, o1[1]], [o0[0], w.y1 - 0.3, o0[1]], [o0[0], w.y1, o0[1]], [o1[0], w.y1, o1[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+      const rails: [number[], number[]][] = [[o0, o1], [toWorld(w, -w.hx, lzT), toWorld(w, -w.hx, w.hz)], [toWorld(w, w.hx, lzT), toWorld(w, w.hx, w.hz)]];
+      for (const [a, b] of rails) {
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l < 0.05) continue;
+        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+        B.glass.box(mx, w.y1 + 0.55, mz, yaw, 0.02, 1.1, l);
+        B.steel.box(mx, w.y1 + 1.12, mz, yaw, 0.06, 0.05, l);
+      }
+    }
+
+    // Wells: shaft faces between the ceiling of the hall at the foot and the floor at the top,
+    // glass balustrades round the opening.
+    for (const w of wells) {
+      if (late()) yield;
+      if (w.head !== Infinity || !may(only, w.cx, w.cz, rad(w) + 2)) continue;
+      const c = [toWorld(w, -w.hx, -w.hz), toWorld(w, w.hx, -w.hz), toWorld(w, w.hx, w.hz), toWorld(w, -w.hx, w.hz)];
+      const yb = vis ? footCeil(w) : 0, yt = w.y1;
+      for (let e = 0; e < 4; e++) {
+        const a = c[e], b = c[(e + 1) % 4];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        B.slab.quad([a[0], yb, a[1]], [b[0], yb, b[1]], [b[0], yt, b[1]], [a[0], yt, a[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+        B.slab.quad([b[0], yb, b[1]], [a[0], yb, a[1]], [a[0], yt, a[1]], [b[0], yt, b[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+        // balustrade on the concourse: sides and the low end (e = 0 is the -z end... both ends get one
+        // except where the stair arrives: the high end, +z for these rectangles)
+        if (e === 2) continue;
+        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+        const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+        B.glass.box(mx, yt + 0.55, mz, yaw, 0.02, 1.1, len);
+        B.steel.box(mx, yt + 1.12, mz, yaw, 0.06, 0.05, len);
+      }
+    }
+
+    /** Platform columns that carry a name board: hall, space, local position, half size, place in the map-wide list. */
+    const nameCols: { hl: Hall; s: Space; sx: number; lz: number; r: number; gi: number }[] = [];
+    /** Fret (번개무늬) of black granite bars round (lx, lz), half sizes a across and b along. */
+    const fret = (q: Space, lx: number, lz: number, a: number, b: number, y: number) => {
+      const w = 0.26, BF = inlayB();
+      // a squared spiral: each bar from the last corner to the next, as fractions of the half sizes
+      const pts: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -0.45], [0.45, -0.45], [0.45, 0.45], [-0.4, 0.45]];
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];
+        const ax0 = Math.min(x0, x1) * a - w / 2, ax1 = Math.max(x0, x1) * a + w / 2;
+        const bz0 = Math.min(z0, z1) * b - w / 2, bz1 = Math.max(z0, z1) * b + w / 2;
+        strip(BF, q, lx + ax0, lz + bz0, lx + ax1, lz + bz1, y + i * 0.0004);
+      }
+    };
+
+    // -------------------------------------------------------------- platform: screen doors, tracks, tunnel
+    phase = P + 'platforms';
+    for (const [pi, s] of plats.entries()) {
+      if (late()) yield;
+      if (!vis) nameColStart[pi] = nameCols.length;
+      // (the track bed and the tunnel run 30 m past the platform ends, the tunnel walls 5.6 m out)
+      if (!may(only, s.cx, s.cz, Math.hypot(s.hx + 7, s.hz + 32))) continue;
+      let gi = nameColStart[pi];
+      const hall = halls[pi];
+      const len = 2 * s.hz;
+      const E = edgeOf(s), IN = inOf(s), sideP = sidePlat(s);
+      for (const side of [-1, 1]) {
+        const ex = side * E;
+        // door modules: 4 doors per 20 m car, glass with steel frames, header with the line band
+        const car = 20, ncar = Math.floor(len / car);
+        for (let c = 0; c < ncar; c++) {
+          for (let d = 0; d < 4; d++) {
+            const lz = -s.hz + c * car + (d + 0.5) * (car / 4);
+            // fixed glass panels either side of the opening (the sliding leaves are subwaytrain.ts')
+            for (const e of [-1, 1]) {
+              const [gx, gz] = toWorld(s, ex, lz + e * 1.67);
+              B.glass.box(gx, s.y0 + 1.15, gz, s.yaw, 0.03, 2.3, 1.54);
+            }
+            if (!vis) continue;
+            const [px, pz] = toWorld(s, ex, lz - car / 8);
+            B.steel.box(px, s.y0 + 1.3, pz, s.yaw, 0.12, 2.6, 0.12);
+            const [dx0, dz0] = toWorld(s, ex, lz - 0.9), [dx1, dz1] = toWorld(s, ex, lz + 0.9);
+            B.steel.box(dx0, s.y0 + 1.15, dz0, s.yaw, 0.08, 2.3, 0.05);
+            B.steel.box(dx1, s.y0 + 1.15, dz1, s.yaw, 0.08, 2.3, 0.05);
+            // yellow tactile line in front of the doors
+            const [tx, tz] = toWorld(s, ex - side * IN * 0.55, lz);
+            B.tactile.box(tx, s.y0 + 0.006, tz, s.yaw, 0.3, 0.012, car / 4 - 0.1, 0.6);
+          }
+        }
+        if (!vis) continue;
+        // header band over the doors, full length
+        const [hx, hz] = toWorld(s, ex, 0);
+        // AREX hall: AREX on one track, Gyeongui-Jungang on the other
+        const lineCol = hall.pair ? (side > 0 ? AREX : GJ) : hall.color;
+        // fascia over the doors in the operator's colour for this box; the line's colour as a stripe
+        // along it, or (the boxes of the 2010s) as the whole band
+        if (hall.look.stripe) {
+          bandOf(hall.look.fascia).box(hx, s.y0 + 2.9, hz, s.yaw, 0.2, 0.6, len);
+          bandOf(lineCol).box(hx, s.y0 + 2.68, hz, s.yaw, 0.215, 0.05, len);
+        } else {
+          bandOf(hall.look.fascia).box(hx, s.y0 + 2.78, hz, s.yaw, 0.2, 0.36, len);
+          bandOf('#eef0ee').box(hx, s.y0 + 3.08, hz, s.yaw, 0.2, 0.24, len);
+        }
+        B.slab.box(hx, s.y0 + 3.75, hz, s.yaw, 0.2, 1.1, len);
+        // track bed, rails, tunnel wall and soffit
+        const tc = side * (E + IN * EDGE_TRACK);
+        // the way from the doors to the track: outwards from an island, inwards between side platforms
+        const bedW = sideP ? E : 5.5, bedC = side * (sideP ? E / 2 : E + 2.75);
+        const L2 = len + 60;
+        const [bx, bz] = toWorld(s, bedC, 0);
+        B.bed.box(bx, s.y0 - 1.15, bz, s.yaw, bedW, 0.1, L2, 3);
+        for (const r of [-0.7175, 0.7175]) {
+          const [rx, rz] = toWorld(s, tc + r, 0);
+          B.rail.box(rx, s.y0 - 0.98, rz, s.yaw, 0.07, 0.15, L2);
+        }
+        for (let k = -L2 / 2; k < L2 / 2; k += 0.6) {
+          const [sx, sz] = toWorld(s, tc, k);
+          B.bed.box(sx, s.y0 - 1.07, sz, s.yaw, 2.4, 0.08, 0.24, 3);
+        }
+        // platform edge face down to the track bed
+        const [fx, fz] = toWorld(s, ex + side * IN * 0.15, 0);
+        B.slab.box(fx, s.y0 - 0.55, fz, s.yaw, 0.3, 1.1, len);
+        if (!sideP) {
+          const [wx, wz] = toWorld(s, side * (s.hx + 5.6), 0);
+          B.tunnel.box(wx, s.y0 + 1.6, wz, s.yaw, 0.3, 5.6, L2, 3);
+        } else {
+          // beyond the platform ends the running tunnel's own walls
+          for (const end of [-1, 1]) {
+            const [wx, wz] = toWorld(s, side * (E + 0.15), end * (s.hz + 15));
+            B.tunnel.box(wx, s.y0 + 1.6, wz, s.yaw, 0.3, 5.6, 30, 3);
+          }
+        }
+        const [cx2, cz2] = toWorld(s, bedC, 0);
+        B.tunnel.box(cx2, s.y0 + s.clear + 0.05, cz2, s.yaw, bedW + 0.3, 0.1, L2, 3);
+      }
+      // tunnel mouths: black beyond the station box
+      if (vis) {
+        for (const end of [-1, 1]) {
+          for (const side of [-1, 1]) {
+            const [x, z] = toWorld(s, side * (sideP ? E / 2 : E + 2.75), end * (s.hz + 30));
+            B.void.box(x, s.y0 + 1.6, z, s.yaw, (sideP ? E : 5.5) + 0.1, 5.6, 0.1);
+          }
+        }
+      }
+      // platform columns every 10 m (clear of the stair zones), station name boards on the doors
+      // and on the columns
+      for (let lz = -s.hz + 6; lz < s.hz - 4; lz += 10) {
+        if (wells.some((w) => {
+          if (Math.abs(w.y0 - s.y0) > 0.4) return false; // (only the flights that land on this platform)
+          const [wx, wz] = [w.cx, w.cz];
+          const [, wl] = toLocal(s, wx, wz);
+          return Math.abs(lz - wl) < w.hz + 1.2;
+        })) continue;
+        const hl = hall, pc = hl.look.col;
+        if (sideP) {
+          // side platforms: one row of columns between the two tracks
+          const [x, z] = toWorld(s, 0, lz);
+          column(hl, { ...pc, round: false, d: 0.6, seat: false }, s, x, z, s.y0 - 1.1, s.clear + 1.1);
+          continue;
+        }
+        for (const sx of [-2.6, 2.6]) {
+          const [x, z] = toWorld(s, sx, lz);
+          column(hl, pc, s, x, z, s.y0, s.clear, (Math.round((lz + s.hz) / 10) + (sx > 0 ? 2 : 0)) % 4 === 1);
+          solid(s, 1, sx, lz, colHalf(pc), colHalf(pc), s.y0 + s.clear);
+          nameCols.push({ hl, s, sx, lz, r: pc.d / 2, gi: gi++ });
+        }
+        // Black granite let into the floor between the columns: a fret, and a guide line along each edge.
+        if (vis && hl.look.fret && lz + 10 < s.hz - 4) {
+          for (const sx of [-2.6, 2.6]) fret(s, sx, lz + 5, 1.1, 2.0, s.y0 + 0.004);
+        }
+      }
+      if (vis && hall.look.fret && !sideP) {
+        for (const sx of [-1, 1]) strip(inlayB(), s, sx * 3.95 - 0.08, -s.hz, sx * 3.95 + 0.08, s.hz, s.y0 + 0.004);
+      }
+    }
+
+    // concourse columns (the narrower AREX hall has one row down the middle)
+    phase = P + 'columns';
+    for (const s of concs) {
+      if (late()) yield;
+      if (!may(only, s.cx, s.cz, rad(s) + 2)) continue;
+      const rows = s.hx > 9 ? [-5.5, 5.5] : [0];
+      for (let lz = -s.hz + 8; lz < s.hz - 4; lz += 8) {
+        for (const sx of rows) {
+          const [x, z] = toWorld(s, sx, lz);
+          // (nor under a street stair that comes down into the hall)
+          // (nor in a flight standing in this hall at its foot, from a hall stacked over it)
+          if (topHole(x, z, s.y0) || wellsAt(x, z).some((w) => (Math.abs(w.y1 - s.y0) < 0.4 || Math.abs(w.y0 - s.y0) < 0.4) && inRect(w, x, z, 1.0)) || gateAt(x, z) || streetStairsAt(x, z).some((t) => inRect(t, x, z, 0.8))) continue;
+          const hl = hallAt(x, z), cc = hl.look.ccol ?? hl.look.col;
+          column(hl, cc, s, x, z, s.y0, s.clear);
+          solid(s, 0, sx, lz, colHalf(cc), colHalf(cc), s.y0 + s.clear);
+        }
+      }
+    }
+
+    // -------------------------------------------------------------- features and signs (drawn only)
+    phase = P + 'signs';
+    const signs: THREE.Mesh[] = [];
+    if (vis) {
+      const Md = M!;
+      // Signs: one front-facing plane, or two back to back (hanging boards read the same from both
+      // sides). One material per board texture and one plane per board size, shared by the hall's
+      // signs. Only the planes of this hall are made, and a board's face only if one of them is.
+      const signMats = new Map<THREE.Texture, THREE.MeshStandardMaterial>();
+      const signPlanes = new Map<string, THREE.PlaneGeometry>();
+      const signBacks = new Map<string, THREE.BoxGeometry>();
+      const signMesh = (tex: THREE.Texture | (() => THREE.Texture), w: number, h: number, x: number, y: number, z: number, yaw: number, twoSided = true) => {
+        const flips = twoSided ? [0, Math.PI] : [0];
+        const off = twoSided ? 0.02 : 0;
+        const at = flips.map((f) => [x + Math.sin(yaw + f) * off, z + Math.cos(yaw + f) * off]);
+        const mine = at.map(([px, pz]) => ownerOf(px, pz) === only);
+        const back = twoSided && ownerOf(x, z) === only;
+        const key = `${w}x${h}`;
+        if (mine.some(Boolean)) {
+          const t = typeof tex === 'function' ? queued(paints, tex) : tex;
+          let mat = signMats.get(t);
+          if (!mat) signMats.set(t, (mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.55, 0.55, 0.55), roughness: 0.5 })));
+          let plane = signPlanes.get(key);
+          if (!plane) signPlanes.set(key, (plane = new THREE.PlaneGeometry(w, h)));
+          flips.forEach((flip, i) => {
+            if (!mine[i]) return;
+            const m = new THREE.Mesh(plane, mat);
+            m.position.set(at[i][0], y, at[i][1]);
+            m.rotation.y = yaw + flip;
+            m.matrixAutoUpdate = false;
+            m.updateMatrix();
+            signs.push(m);
+          });
+        }
+        if (back) {
+          let box = signBacks.get(key);
+          if (!box) signBacks.set(key, (box = new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.03)));
+          const bm = new THREE.Mesh(box, Md.dark);
+          bm.position.set(x, y, z);
+          bm.rotation.y = yaw;
+          bm.scale.z = 0.9;
+          bm.matrixAutoUpdate = false;
+          bm.updateMatrix();
+          signs.push(bm);
+        }
+      };
+      const colBoards = new Map<Hall, THREE.Texture>();
+      for (const c of nameCols) {
+        if (late()) yield;
+        // every other column pair, on the faces that look along the platform
+        if (Math.round((c.lz + c.s.hz) / 10) % 2) continue;
+        const dir = c.gi % 2 ? 1 : -1;
+        const [x, z] = toWorld(c.s, c.sx, c.lz + dir * (c.r + 0.03));
+        signMesh(() => colBoards.get(c.hl) ?? colBoards.set(c.hl, colBoardFor(c.hl)).get(c.hl)!, 0.66, 0.93, x, c.s.y0 + 1.72, z, c.s.yaw + (dir > 0 ? 0 : Math.PI), false);
+      }
+      let closed: THREE.Texture | null = null;
+      const exitTex = new Map<number, THREE.Texture>();
+      const exitBoard = (no: number) => exitTex.get(no) ?? exitTex.set(no, exitTexMake(no)).get(no)!;
+      const wayTexs = new Map<string, THREE.Texture>();
+      const wayTexFor = (hl: Hall) => wayTexs.get(wayKey(hl)) ?? wayTexs.set(wayKey(hl), wayTexMake(hl)).get(wayKey(hl))!;
+
+      for (let i = 0; i < F.length; i += 7) {
+        if (late()) yield;
+        const [kind, x, y, z, yaw, a, b] = [F[i], F[i + 1], F[i + 2], F[i + 3], F[i + 4], F[i + 5], F[i + 6]];
+        const { ax, az } = axes(yaw);
+        const at = (u: number, v: number): [number, number] => [x + ax[0] * u + az[0] * v, z + ax[1] * u + az[1] * v];
+        if (kind === F_GATES) {
+          // (drawn from the core's gate pieces: faregates.ts, below)
+        } else if (kind === F_MACHINES) {
+          // (card machines: faregates.ts, with the gates)
+        } else if (kind === F_EXIT_SIGN) {
+          signMesh(() => exitBoard(Math.round(a)), 1.2, 0.6, x, y, z, yaw);
+        } else if (kind === F_ESCALATOR) {
+          if (!may(only, x, z, a / 2 + 2.5)) continue;
+          // Escalator pair: centre on (x, z), rises by b over the run a along yaw.
+          const run = a, rise = b;
+          const slope = Math.atan2(rise, run);
+          const lenS = Math.hypot(run, rise);
+          for (const u of [-0.6, 0.6]) {
+            const [cx, cz] = at(u, 0);
+            const g = new THREE.BoxGeometry(1.0, 0.1, lenS).toNonIndexed();
+            g.rotateX(-slope).rotateY(yaw).translate(cx, y + rise / 2, cz);
+            B.dark.extra.push(g);
+            // The truss under the steps, clad in stainless: from the platform below one sees its
+            // soffit and sides, not the dark tread band.
+            const gt = new THREE.BoxGeometry(1.16, 0.8, lenS).toNonIndexed();
+            gt.rotateX(-slope).rotateY(yaw).translate(cx, y + rise / 2 - 0.46 / Math.cos(slope), cz);
+            B.steel.extra.push(gt);
+            for (const side of [-0.55, 0.55]) {
+              const [bx, bz] = at(u + side, 0);
+              const gb = new THREE.BoxGeometry(0.04, 0.9, lenS).toNonIndexed();
+              gb.rotateX(-slope).rotateY(yaw).translate(bx, y + rise / 2 + 0.5, bz);
+              B.glass.extra.push(gb);
+              const gh = new THREE.BoxGeometry(0.08, 0.06, lenS).toNonIndexed();
+              gh.rotateX(-slope).rotateY(yaw).translate(bx, y + rise / 2 + 0.98, bz);
+              B.dark.extra.push(gh);
+            }
+          }
+          // landing plates
+          for (const [v, yy] of [[-run / 2 - 0.6, y], [run / 2 + 0.6, y + rise]]) {
+            const [px, pz] = at(0, v);
+            B.steel.box(px, yy + 0.005, pz, yaw, 2.3, 0.01, 1.2);
+          }
+        } else if (kind === F_STATION) {
+          // name boards on the screen-door headers, both sides, every 20 m, facing the platform
+          const p = nearest(plats, x, z);
+          if (!may(only, p.cx, p.cz, rad(p) + 1)) continue;
+          const hl = halls[plats.indexOf(p)];
+          let board: THREE.Texture | null = null;
+          const face = () => (board ??= nameBoardFor(hl));
+          for (let lz = -p.hz + 10; lz < p.hz; lz += 20) {
+            for (const side of [-1, 1]) {
+              const [sx, sz] = toWorld(p, side * (p.hx - 0.12), lz);
+              signMesh(face, 2.4, 0.6, sx, p.y0 + 3.2, sz, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), false);
+            }
+          }
+        } else if (kind === F_SHUTTER) {
+          if (!may(only, x, z, a / 2 + 1.5)) continue;
+          // Another station's exit: a rolling shutter closes the passage just past the landing.
+          B.shutter.box(x, y + 1.4, z, yaw, a, 2.8, 0.06);
+          B.dark.box(x, y + 2.9, z, yaw, a + 0.2, 0.3, 0.4);
+          signMesh(() => (closed ??= closedTexMake()), 1.4, 0.5, x - Math.sin(yaw) * 0.05, y + 1.75, z - Math.cos(yaw) * 0.05, yaw + Math.PI, false);
+        }
+      }
+      // hanging way-finding boards over each concourse axis (every 20 m, clear of the gate lines)
+      const hang = (t: () => THREE.Texture, s: Rect & { clear: number; y0: number }, lx: number, lz: number, yaw: number) => {
+        const [x, z] = toWorld(s, lx, lz);
+        signMesh(t, 3.2, 0.6, x, s.y0 + 2.6, z, yaw);
+        // Hung from the ceiling on two rods.
         for (const r of [-1.3, 1.3]) {
-          const [rx, rz] = [x + Math.cos(c.yaw) * r, z - Math.sin(c.yaw) * r];
-          B.steel.box(rx, yf + (2.9 + c.clear) / 2, rz, c.yaw, 0.03, c.clear - 2.9, 0.03);
+          const [rx, rz] = [x + Math.cos(yaw) * r, z - Math.sin(yaw) * r];
+          B.steel.box(rx, s.y0 + (2.9 + s.clear) / 2, rz, yaw, 0.03, s.clear - 2.9, 0.03);
         }
-        B.dark.box(x, yf + 2.6, z, yaw, 3.24, 0.64, 0.04);
+      };
+      for (const c of concs) {
+        if (late()) yield;
+        if (!may(only, c.cx, c.cz, rad(c) + 2)) continue;
+        const hl = hallAt(c.cx, c.cz);
+        const zs = !hl.pair ? [-30, -10, 10, 30] : Array.from({ length: Math.floor((2 * c.hz - 20) / 20) + 1 }, (_, k) => -c.hz + 10 + k * 20);
+        for (const lz of zs) {
+          const [x, z] = toWorld(c, 0, lz);
+          // (not in a well's opening, nor over a flight coming up through the floor)
+          if (gateAt(x, z) || topHole(x, z, c.y0) || footOpen(x, z, c.y0, c.clear)) continue;
+          hang(() => wayTexFor(hl), c, 0, lz, c.yaw);
+        }
+      }
+      // Transfer passage: boards every 25 m, each side reading towards the line it leads to.
+      {
+        let toA: THREE.Texture | null = null, toL2: THREE.Texture | null = null;
+        const l2 = plat;
+        for (const c of spaces.filter((q) => q.kind === CORRIDOR && Math.abs(q.hx - TRANSFER_HW) < 0.01 && Math.abs(q.y1 - q.y0) <= 0.5 * q.hz)) {
+          if (!may(only, c.cx, c.cz, rad(c) + 2)) continue;
+          for (let lz = -c.hz + 8; lz < c.hz - 4; lz += 25) {
+            const [x, z] = toWorld(c, 0, lz);
+            const yf = floorAt(c, lz);
+            // the face towards Line 2 reads "to AREX" and the other way round
+            const [, l2z] = toLocal(c, l2.cx, l2.cz);
+            const yaw = l2z < 0 ? c.yaw + Math.PI : c.yaw;
+            const [px, pz] = [x + Math.sin(yaw) * 0.03, z + Math.cos(yaw) * 0.03];
+            signMesh(() => (toA ??= transferTex(true)), 3.2, 0.6, px, yf + 2.6, pz, yaw, false);
+            signMesh(() => (toL2 ??= transferTex(false)), 3.2, 0.6, x - Math.sin(yaw) * 0.03, yf + 2.6, z - Math.cos(yaw) * 0.03, yaw + Math.PI, false);
+            for (const r of [-1.3, 1.3]) {
+              const [rx, rz] = [x + Math.cos(c.yaw) * r, z - Math.sin(c.yaw) * r];
+              B.steel.box(rx, yf + (2.9 + c.clear) / 2, rz, c.yaw, 0.03, c.clear - 2.9, 0.03);
+            }
+            B.dark.box(x, yf + 2.6, z, yaw, 3.24, 0.64, 0.04);
+          }
+        }
+      }
+
+      // Warning blocks (점형블록) across the landing at the foot and head of every flight below the
+      // street (the street end has its own at the entrance).
+      for (const st of allStairs) {
+        if (!may(only, st.cx, st.cz, Math.hypot(st.hx, st.hz + 1) + 1)) continue;
+        for (const [end, y] of [[-1, st.y0], [1, st.y1]] as const) {
+          if (y > -1) continue;
+          const [x, z] = toWorld(st, 0, end * (st.hz + 0.35));
+          B.tactile.box(x, y + 0.006, z, st.yaw, 2 * st.hx - 0.2, 0.012, 0.6, 0.6);
+        }
       }
     }
-  }
 
-  // Warning blocks (점형블록) across the landing at the foot and head of every flight below the
-  // street (the street end has its own at the entrance).
-  for (const st of spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR)) {
-    for (const [end, y] of [[-1, st.y0], [1, st.y1]] as const) {
-      if (y > -1) continue;
-      const [x, z] = toWorld(st, 0, end * (st.hz + 0.35));
-      B.tactile.box(x, y + 0.006, z, st.yaw, 2 * st.hx - 0.2, 0.012, 0.6, 0.6);
+    // -------------------------------------------------------------- kits (stationkit.ts)
+    phase = P + 'kits';
+    // The data run lays every kit out bare for its solid boxes; a hall run furnishes its own
+    // platform in full, and lays out bare (shared steel and dark only) the neighbours whose
+    // pieces could come nearest its platform.
+    let kit: ReturnType<typeof furnish> | null = null;
+    for (const [pi, p] of plats.entries()) {
+      if (late()) yield;
+      const hl = halls[pi];
+      const c = topHall(p);
+      const stairs = stairsOf.get(p) ?? [];
+      if (vis) {
+        let r = rad(p);
+        for (const q of [c, ...stairs]) r = Math.max(r, Math.hypot(q.cx - p.cx, q.cz - p.cz) + rad(q));
+        if (!may(only, p.cx, p.cz, r + 2)) continue;
+      }
+      const k = queued(paints, () => furnish({
+        plat: p, conc: c, wells, toWorld,
+        stairs,
+        yPlatform: p.y0, hPlatform: p.clear, yConcourse: c.y0,
+        steel: B.steel, dark: B.dark,
+        solid, info: { def: hl.def, ln: hl.ln, L: hl.L, pair: hl.pair, run: runOf(hl), toNext: [runOf(hl)[0] * zNext[pi] > 0, runOf(hl)[1] * zNext[pi] > 0] },
+        colRows: c.hx > 9 ? undefined : [0],
+        platColR: hl.look.col.d / 2, concColR: (hl.look.ccol ?? hl.look.col).d / 2,
+        skip: gateAt,
+        bare: pi !== only,
+      }));
+      if (pi === only) kit = k;
     }
+    // Shops along the hall walls (stationshops.ts).
+    phase = P + 'shops';
+    if (late()) yield;
+    const shops = yield* buildShopsSteps(shopPlan, { steel: M?.steel ?? NOMAT, dark: M?.dark ?? NOMAT, glass: M?.glass ?? NOMAT, solid }, vis ? { only, rngAt: shopRng, paints } : { bare: true, rngAt: shopRng }, late);
+    if (!M) return { g: null, kit: null, shops };
+    // the faces queued above, one at a time
+    phase = P + 'paint';
+    while (paints.length) {
+      if (late()) yield;
+      const f = paints.shift()! as (() => void) & { label?: string };
+      const t = performance.now();
+      f();
+      const k = `paint ${f.label ?? '?'}`, ms = Math.round((performance.now() - t) * 10) / 10;
+      if (ms > (stepMax[k] ?? 0)) stepMax[k] = ms;
+    }
+
+    // -------------------------------------------------------------- meshes
+    phase = P + 'meshes';
+    // One mesh per material: the triangles whose centre is nearest this hall's platform.
+    const g = new THREE.Group();
+    g.name = 'hall meshes';
+    function* mine(parts: THREE.BufferGeometry[]): Generator<void, THREE.BufferGeometry | null, void> {
+      if (!parts.length) return null;
+      let n = 0;
+      const owns: Uint8Array[] = [];
+      for (const q of parts) {
+        const a = (q.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+        const nt = a.length / 9;
+        const own = new Uint8Array(nt);
+        for (let t = 0, o = 0; t < nt; t++, o += 9) {
+          if ((t & 2047) === 2047 && late()) yield;
+          if (ownerOf((a[o] + a[o + 3] + a[o + 6]) / 3, (a[o + 2] + a[o + 5] + a[o + 8]) / 3) === only) {
+            own[t] = 1;
+            n++;
+          }
+        }
+        owns.push(own);
+      }
+      if (!n) return null;
+      if (late()) yield;
+      if (parts.length === 1 && n === owns[0].length) return trim(parts[0]);
+      const out = new THREE.BufferGeometry();
+      for (const name of Object.keys(parts[0].attributes)) {
+        const sz = parts[0].getAttribute(name).itemSize, n3 = 3 * sz;
+        const to = new Float32Array(n * n3);
+        let w = 0;
+        parts.forEach((q, pi) => {
+          const from = (q.getAttribute(name) as THREE.BufferAttribute).array as Float32Array;
+          const own = owns[pi];
+          // (runs of kept triangles copied at once)
+          for (let t = 0; t < own.length; ) {
+            if (!own[t]) { t++; continue; }
+            let e = t + 1;
+            while (e < own.length && own[e]) e++;
+            to.set(from.subarray(t * n3, e * n3), w);
+            w += (e - t) * n3;
+            t = e;
+          }
+        });
+        out.setAttribute(name, new THREE.BufferAttribute(to, sz));
+      }
+      return out;
+    }
+    function* addMeshes(parts: THREE.BufferGeometry[], mat: THREE.Material, order = 0) {
+      const geo = yield* mine(parts);
+      if (!geo) return;
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.matrixAutoUpdate = false;
+      mesh.receiveShadow = false;
+      mesh.castShadow = false;
+      if (order) mesh.renderOrder = order;
+      g.add(mesh);
+    }
+    for (const k of Object.keys(B) as MatKey[]) {
+      if (late()) yield;
+      yield* addMeshes(B[k].parts(), M[k], k === 'glass' ? 3 : 0);
+      // (the builders' number lists are many times the size of the meshes made from them)
+      B[k].free();
+    }
+    for (const [key, b] of dyn) {
+      if (late()) yield;
+      yield* addMeshes(b.parts(), dynMats.get(key)!);
+      b.free();
+    }
+    for (const s of signs) g.add(s);
+    for (const m of kit?.meshes ?? []) g.add(m);
+    for (const m of shops.meshes.get(only) ?? []) g.add(m);
+    return { g, kit, shops };
   }
 
-  // Adverts, maps, arrival boards, door numbers, benches, bins, stair LED strips (stationkit.ts).
-  // One kit and one pair of trains per platform; each stair furnishes with its nearest platform.
-  const allStairs = spaces.filter((q) => q.kind === EXIT_STAIR || q.kind === PLAT_STAIR);
-  // each stair under the platform nearest it (worked out once, not once per platform)
-  const stairsOf = new Map<Space, Space[]>();
-  for (const st of allStairs) {
-    const p = nearest(plats, st.cx, st.cz);
-    const v = stairsOf.get(p);
-    if (v) v.push(st);
-    else stairsOf.set(p, [st]);
-  }
-  // Which way along each box lies its line's next station: from where that station's box (or its
-  // map point) really is, so the direction boards and the trains agree with the map.
-  const stationAt = (name: string, line: number): [number, number] | null => {
-    if (!name) return null;
-    const hs = halls.filter((h) => h.def.name === name);
-    const h = hs.find((q) => q.ln.n === line) ?? hs[0];
-    if (h) return [h.plat.cx, h.plat.cz];
-    const f = feats.find((q) => stationDef(game.map_name(q.name)).name === name);
-    return f ? [f.x, f.z] : null;
-  };
-  const zNext = halls.map((h) => {
-    const ax = Math.sin(h.plat.yaw), az = Math.cos(h.plat.yaw);
-    const nx = stationAt(h.ln.next, h.ln.n), pv = stationAt(h.ln.prev, h.ln.n);
-    if (nx) return (nx[0] - h.plat.cx) * ax + (nx[1] - h.plat.cz) * az >= 0 ? 1 : -1;
-    if (pv) return (pv[0] - h.plat.cx) * ax + (pv[1] - h.plat.cz) * az >= 0 ? -1 : 1;
-    return 1;
-  });
-  const lineStops = (hl: Hall) => {
-    const q = seqOf(hl.pair ? 31 : hl.ln.n, hl.def.name);
-    return q.length ? q : [hl.def.name];
-  };
-  const runOf = (hl: Hall): [number, number] => (hl.pair ? [runDir(0, 31), runDir(1, 30)] : [runDir(0, hl.ln.n), runDir(1, hl.ln.n)]);
-  const kits: { k: ReturnType<typeof furnish>; tr: Trains }[] = [];
-  for (const [pi, p] of plats.entries()) {
-    if (late()) yield;
+  // ---------------------------------------------------------------- the data run
+  const data = yield* run(-1);
+  registering = false;
+  station.shops = { points: data.shops.points, clerks: data.shops.clerks, list: shopPlan.map((q) => ({ station: halls[q.hall].def.name, trade: q.trade, name: q.name, x: q.x, z: q.z, y: q.y, nx: q.nx, nz: q.nz, w: q.w, d: q.d })) };
+  // One pair of trains per platform, always running (their meshes only while the hall is built).
+  phase = 'trains';
+  const trains = plats.map((p, pi) => {
     const hl = halls[pi];
-    const c = topHall(p);
-    const k = furnish({
-      plat: p, conc: c, wells, toWorld,
-      stairs: stairsOf.get(p) ?? [],
-      yPlatform: p.y0, hPlatform: p.clear, yConcourse: c.y0,
-      steel: B.steel, dark: B.dark,
-      solid, info: { def: hl.def, ln: hl.ln, L: hl.L, pair: hl.pair, run: runOf(hl), toNext: [runOf(hl)[0] * zNext[pi] > 0, runOf(hl)[1] * zNext[pi] > 0] },
-      colRows: c.hx > 9 ? undefined : [0],
-      platColR: hl.look.col.d / 2, concColR: (hl.look.ccol ?? hl.look.col).d / 2,
-      skip: gateAt,
-    });
-    for (const m of k.meshes) hl.group.add(m);
     const livery = hl.pair ? { band: AREX, led: 'A  공항철도' } : hl.ln.n === 2 ? undefined : { band: hl.color, led: `${hl.L.badge}  ${hl.L.dest[1].replace(/행$/, '')}` };
-    const tr = new Trains(p, toWorld, p.y0, edgeOf(p) + inOf(p) * EDGE_TRACK, livery, runOf(hl));
+    const tr = new Trains(p, toWorld, p.y0, edgeOf(p) + inOf(p) * EDGE_TRACK, livery, runOf(hl), false);
     // every box runs on its own timetable
     tr.t += 37 * pi;
     hl.group.add(tr.group);
-    kits.push({ k, tr });
-  }
-  // Shops along the hall walls (stationshops.ts).
-  if (late()) yield;
-  {
-    const set = buildShops(shopPlan, { steel: M.steel, dark: M.dark, glass: M.glass, solid });
-    for (const [hi, list] of set.meshes) for (const m of list) halls[hi].group.add(m);
-    station.shops = { points: set.points, clerks: set.clerks, list: shopPlan.map((q) => ({ station: halls[q.hall].def.name, trade: q.trade, name: q.name, x: q.x, z: q.z, y: q.y, nx: q.nx, nz: q.nz, w: q.w, d: q.d })) };
-  }
-  // Fare gates (faregates.ts), from the core's pieces, into each box's hall group.
+    return tr;
+  });
+  phase = 'gates';
+  // Fare gates (faregates.ts), from the core's pieces, into each box's hall group: few instanced
+  // meshes per hall, built for every hall now (play/gates.ts swings their leaves).
   {
     const fg: { view: FareGatesView | null } = { view: null };
     const machines: { x: number; y: number; z: number; yaw: number; n: number }[] = [];
@@ -1606,8 +2004,25 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     yield* buildFareGates(readPieces(game.under_gate_pieces()), machines, halls.map((h) => ({ group: h.group, cx: h.plat.cx, cz: h.plat.cz, color: h.color })), late, fg);
     station.fareGates = fg.view;
   }
+  // The solid boxes into the core's walls a part at a time (one call took 0.6-0.9 s on the
+  // whole map); the walls before stay in use until the new grids are done.
+  phase = 'boxes';
+  if (station.solids.length) {
+    const S = station.solids, PER = 10 * 1500;
+    for (let i = 0; i < S.length; i += PER) {
+      if (late()) yield;
+      game.push_under_boxes(new Float32Array(S.slice(i, i + PER)));
+    }
+    game.begin_under_rebuild();
+    phase = 'grids';
+    for (;;) {
+      if (late()) yield;
+      if (game.under_rebuild_step(6000)) break;
+    }
+    station.solidsInCore = true;
+  }
   station.boxes = halls.map((hl, i) => {
-    const p = hl.plat, tr = kits[i].tr;
+    const p = hl.plat, tr = trains[i];
     return {
       name: hl.def.name, line: hl.pair ? 31 : hl.ln.n, color: hl.color,
       cx: p.cx, cz: p.cz, yaw: p.yaw, hx: p.hx, hz: p.hz, y0: p.y0, side: sidePlat(p),
@@ -1622,21 +2037,22 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     const was = hidden[0];
     hidden = [b, i, c];
     for (const k of [was, b]) {
-      if (k < 0 || !kits[k]) continue;
-      kits[k].tr.hide = k === b ? [i, c] : [-1, -1];
-      kits[k].tr.update(0);
+      if (k < 0 || !trains[k]) continue;
+      trains[k].hide = k === b ? [i, c] : [-1, -1];
+      trains[k].update(0);
     }
   };
   station.mouths = (show) => {
-    M.void.visible = show;
+    mouthsShown = show;
+    if (mats) mats.void.visible = show;
   };
   station.train = (b, i) => {
-    const tr = kits[b].tr, st = tr.state(i);
+    const tr = trains[b], st = tr.state(i);
     return { t: tr.cycle(i), z: st.z, door: st.door };
   };
   station.trainPhase = (b, i, tt) => {
-    kits[b].tr.phase(i, tt);
-    kits[b].tr.update(0, false);
+    trains[b].phase(i, tt);
+    trains[b].update(0, false);
   };
   const boards = new Map<number, THREE.Texture>();
   station.nameBoard = (b) => {
@@ -1645,140 +2061,215 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station): Genera
     return t;
   };
   station.setTrainTime = (t) => {
-    kits.forEach(({ tr }, i) => {
+    trains.forEach((tr, i) => {
       tr.t = t + i * 37;
       tr.update(0);
     });
   };
-
-  // ---------------------------------------------------------------- meshes
-  // One mesh per material and station box, so a box far from the player is not drawn at all.
-  // Pieces far from every box (another station's stair behind its shutter) stay in the common
-  // group. Triangles go to the box whose platform centre is nearest.
-  const NEAR = 560, SHOW = 700;
-  // (platform centres by NEAR-sized cell: the nearest within NEAR is in the 3 x 3 cells round a
-  // point; ties go to the lower index, as a walk through the whole list in order gave)
-  const ownerCells = new Map<number, number[]>();
-  const ownerKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
-  plats.forEach((p, h) => {
-    const k = ownerKey(Math.floor(p.cx / NEAR), Math.floor(p.cz / NEAR));
-    const v = ownerCells.get(k);
-    if (v) v.push(h);
-    else ownerCells.set(k, [h]);
-  });
-  const ownerOf = (x: number, z: number) => {
-    // (squared distances: Math.hypot per triangle was most of the time spent here)
-    let best = -1, bd = NEAR * NEAR;
-    const ci = Math.floor(x / NEAR), cj = Math.floor(z / NEAR);
-    for (let i = ci - 1; i <= ci + 1; i++) {
-      for (let j = cj - 1; j <= cj + 1; j++) {
-        const v = ownerCells.get(ownerKey(i, j));
-        if (!v) continue;
-        for (const h of v) {
-          const dx = plats[h].cx - x, dz = plats[h].cz - z, d = dx * dx + dz * dz;
-          if (d < bd || (d === bd && best >= 0 && h < best)) { bd = d; best = h; }
-        }
-      }
-    }
-    return best;
-  };
-  // A builder's parts split by owner box, as one merged geometry split would be (the parts' triangles
-  // in order), without making the merged copy first.
-  const split = (parts: THREE.BufferGeometry[]): [number, THREE.BufferGeometry][] => {
-    if (!parts.length) return [];
-    const owns = parts.map((g) => {
-      const pos = g.getAttribute('position') as THREE.BufferAttribute;
-      const a = pos.array as Float32Array;
-      const nt = pos.count / 3;
-      const own = new Int16Array(nt);
-      for (let t = 0, o = 0; t < nt; t++, o += 9) own[t] = ownerOf((a[o] + a[o + 3] + a[o + 6]) / 3, (a[o + 2] + a[o + 5] + a[o + 8]) / 3);
-      return own;
-    });
-    const count = new Map<number, number>();
-    for (const own of owns) for (let t = 0; t < own.length; t++) count.set(own[t], (count.get(own[t]) ?? 0) + 1);
-    const owners = [...count.keys()];
-    if (owners.length === 1 && parts.length === 1) return [[owners[0], trim(parts[0])]];
-    // one pass per attribute, each triangle copied to its owner's part (in the same order)
-    const slot = new Map(owners.map((o, i) => [o, i] as [number, number]));
-    const out = owners.map(() => new THREE.BufferGeometry());
-    for (const name of Object.keys(parts[0].attributes)) {
-      const sz = parts[0].getAttribute(name).itemSize, n3 = 3 * sz;
-      const to = owners.map((o) => new Float32Array(count.get(o)! * n3));
-      const w = new Int32Array(owners.length);
-      parts.forEach((g, pi) => {
-        const from = (g.getAttribute(name) as THREE.BufferAttribute).array as Float32Array;
-        const own = owns[pi];
-        // (runs of triangles going to the same box copied at once; a subarray per triangle was
-        // most of the time spent here)
-        for (let t = 0; t < own.length; ) {
-          let e = t + 1;
-          while (e < own.length && own[e] === own[t]) e++;
-          const k = slot.get(own[t])!;
-          to[k].set(from.subarray(t * n3, e * n3), w[k]);
-          w[k] += (e - t) * n3;
-          t = e;
-        }
-      });
-      owners.forEach((_, k) => out[k].setAttribute(name, new THREE.BufferAttribute(to[k], sz)));
-    }
-    return owners.map((o, k) => [o, out[k]] as [number, THREE.BufferGeometry]);
-  };
-  const addMeshes = (parts: THREE.BufferGeometry[], mat: THREE.Material, order = 0) => {
-    for (const [o, g] of split(parts)) {
-      g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.matrixAutoUpdate = false;
-      mesh.receiveShadow = false;
-      mesh.castShadow = false;
-      if (order) mesh.renderOrder = order;
-      (o < 0 ? group : halls[o].group).add(mesh);
-    }
-  };
-  for (const k of Object.keys(B) as (keyof typeof M)[]) {
-    if (late()) yield;
-    addMeshes(B[k].parts(), M[k], k === 'glass' ? 3 : 0);
-  }
-  for (const { m, b } of dyn.values()) {
-    if (late()) yield;
-    addMeshes(b.parts(), m);
-  }
-  // The builders' number lists are many times the size of the meshes made from them (hundreds of
-  // MB for a few dozen stations): let them go now.
-  for (const b of [...Object.values(B), ...[...dyn.values()].map((d) => d.b)] as Builder[]) b.free();
-  for (const s of signs) {
-    const o = ownerOf(s.position.x, s.position.z);
-    (o < 0 ? group : halls[o].group).add(s);
-  }
   for (const h of halls) group.add(h.group);
   scene.add(group);
 
+  // ---------------------------------------------------------------- halls built near the player
   // Ceiling lights are emissive; the hall light itself is a cool-white fill while underground
   // (main.ts dims the sun and sky there). A few point lights would cost every pixel: none.
   // From the street a hall is seen only down its own stair wells. With none of them within PEEK
-  // metres its hundreds of meshes are not even handed to the renderer: before, every hall within
-  // SHOW metres was walked and culled each frame, and drawn under the road whenever the camera
-  // looked its way.
-  const PEEK = 90;
+  // metres its meshes are not even handed to the renderer; below the street every hall within
+  // SHOW metres is shown. A hall's meshes exist only near the player: from the street, while one
+  // of its stair openings is within PEEK + AHEAD (built a slice at a time, ready before it can be
+  // seen), and below it within SHOW of its platform. Within PEEK (street) or MUST (below) a hall
+  // not yet built is finished at once: a long frame rather than an empty hall. Farther than the
+  // building distance plus DROP, and not wanted for LINGER ms, it is let go.
+  const PEEK = 90, SHOW = 700, AHEAD = 130, DROP = 90, MUST = 420, LINGER = 15000;
+  /** Station work per frame for the halls built a slice at a time, ms. */
+  const BUDGET = 6;
   const holeOwner = station.holes.map((h) => ownerOf(h.cx, h.cz));
+  const holesOf = halls.map(() => [] as Rect[]);
+  station.holes.forEach((h, i) => holesOf[holeOwner[i]].push(h));
+  interface Built { g: THREE.Group; kit: ReturnType<typeof furnish> | null }
+  const built: (Built | null)[] = halls.map(() => null);
+  const jobs = new Map<number, { gen: Generator<void, RunOut, void>; d: number; ms: number; worst: number; slices: number }>();
+  const compiling = new Map<number, RunOut>();
+  const wantedAt = new Float64Array(halls.length);
+  const stats: LazyStats = { built: [], building: [], compiling: [], builds: 0, drops: 0, log: [], frameMax: 0, forced: 0, forcedMax: 0 };
+  let seen = false, opened = false;
+
+  const attach = (h: number, o: RunOut) => {
+    if (built[h]) {
+      disposeTree(o.g!);
+      return;
+    }
+    // (once drawn, the vertex data lives on the GPU only)
+    dropTreeAfterUpload(o.g!);
+    halls[h].group.add(o.g!);
+    trains[h].show();
+    built[h] = { g: o.g!, kit: o.kit };
+    stats.builds++;
+  };
+  const drop = (h: number) => {
+    const j = jobs.get(h);
+    if (j) {
+      j.gen.return(undefined as never);
+      jobs.delete(h);
+    }
+    const c = compiling.get(h);
+    if (c) {
+      compiling.delete(h);
+      disposeTree(c.g!);
+    }
+    const b = built[h];
+    if (!b) return;
+    b.g.removeFromParent();
+    disposeTree(b.g);
+    trains[h].drop();
+    built[h] = null;
+    stats.drops++;
+  };
+  /** Run hall h's build (its sliced one if started, else a fresh one) to the end now. */
+  const finish = (h: number, fresh = false): RunOut => {
+    const j = fresh ? undefined : jobs.get(h);
+    const was = sliceEnd;
+    sliceEnd = Infinity;
+    const t = performance.now();
+    try {
+      const gen = j ? j.gen : run(h);
+      let r = gen.next();
+      while (!r.done) r = gen.next();
+      if (!fresh) jobs.delete(h);
+      return r.value;
+    } finally {
+      sliceEnd = was;
+      if (!fresh) {
+        const ms = performance.now() - t;
+        stats.forced++;
+        stats.forcedMax = Math.max(stats.forcedMax, ms);
+        stats.log.push([h, Math.round(((j?.ms ?? 0) + ms) * 10) / 10, Math.round(ms * 10) / 10, (j?.slices ?? 0) + 1]);
+      }
+    }
+  };
+  const ready = (h: number, o: RunOut) => {
+    if (station.compile && opened) {
+      // its programs (mostly shared with the halls before it) compiled before it is shown
+      compiling.set(h, o);
+      station.compile(o.g!).catch(() => undefined).then(() => {
+        if (compiling.get(h) !== o) return;
+        compiling.delete(h);
+        attach(h, o);
+      });
+    } else attach(h, o);
+  };
+  const manage = (street: boolean, px: number, pz: number, reach: number) => {
+    seen = true;
+    const now = performance.now();
+    for (let h = 0; h < halls.length; h++) {
+      let d = Infinity;
+      if (street) for (const o of holesOf[h]) d = Math.min(d, Math.hypot(o.cx - px, o.cz - pz));
+      else d = Math.hypot(plats[h].cx - px, plats[h].cz - pz);
+      const want = street ? d < reach + AHEAD : d < SHOW;
+      if (want) wantedAt[h] = now;
+      const keep = (street ? d < reach + AHEAD + DROP : d < SHOW + DROP) || now - wantedAt[h] < LINGER;
+      if (built[h]) {
+        if (!keep) drop(h);
+        continue;
+      }
+      if (opened && (street ? d < reach : d < MUST)) {
+        // in view, or about to be: now
+        const c = compiling.get(h);
+        if (c) compiling.delete(h);
+        attach(h, c ?? finish(h));
+        continue;
+      }
+      if (want) {
+        const j = jobs.get(h);
+        if (j) j.d = d;
+        else if (!compiling.has(h)) jobs.set(h, { gen: run(h), d, ms: 0, worst: 0, slices: 0 });
+      } else if (!keep) drop(h);
+    }
+  };
+  /** Build the nearest hall asked for, then the next, until the slice ends. */
+  const pump = () => {
+    while (jobs.size && !late()) {
+      let h = -1, bd = Infinity;
+      for (const [k, j] of jobs) if (j.d < bd) { bd = j.d; h = k; }
+      const j = jobs.get(h)!;
+      const t = performance.now();
+      const r = sliceEnd === Infinity ? j.gen.next() : timedNext(j.gen);
+      const ms = performance.now() - t;
+      j.ms += ms;
+      j.worst = Math.max(j.worst, ms);
+      j.slices++;
+      if (!r.done) continue;
+      jobs.delete(h);
+      stats.log.push([h, Math.round(j.ms * 10) / 10, Math.round(j.worst * 10) / 10, j.slices]);
+      if (stats.log.length > 400) stats.log.splice(0, 100);
+      ready(h, r.value);
+    }
+  };
+  ctl.lazy = {
+    pump,
+    pending: () => jobs.size > 0,
+    seen: () => seen,
+    open: () => {
+      opened = true;
+    },
+  };
+  station.ensure = (x, z, r = MUST) => {
+    for (let h = 0; h < halls.length; h++) {
+      if (built[h] || Math.hypot(plats[h].cx - x, plats[h].cz - z) >= r) continue;
+      wantedAt[h] = performance.now();
+      const c = compiling.get(h);
+      if (c) compiling.delete(h);
+      attach(h, c ?? finish(h));
+    }
+  };
+  station.hallStats = (h) => {
+    const o = finish(h, true);
+    const s = meshStats(o.g!);
+    disposeTree(o.g!);
+    return s;
+  };
+  station.lazy = () => ({
+    ...stats,
+    dataOver: Math.round(ctl.over * 10) / 10,
+    dataBusy: Math.round(ctl.busy),
+    steps: { ...stepMax },
+    built: built.flatMap((b, h) => (b ? [h] : [])),
+    building: [...jobs.keys()],
+    compiling: [...compiling.keys()],
+  });
+
   const peek = new Uint8Array(halls.length);
   station.update = (dt, under, px, pz, up = 0) => {
     group.visible = true;
     const street = !under && !station.showAll && px !== undefined && pz !== undefined;
+    // Up on a roof the wells are seen from farther off: 6 m more for every metre up.
+    const reach = PEEK + 6 * Math.max(0, up);
+    if (px !== undefined && pz !== undefined) {
+      const f0 = stats.forced;
+      const t = performance.now();
+      manage(street, px, pz, reach);
+      if (stats.forced === f0) stepMax.manage = Math.max(stepMax.manage ?? 0, Math.round((performance.now() - t) * 10) / 10);
+      const was = sliceEnd;
+      sliceEnd = performance.now() + BUDGET;
+      try {
+        pump();
+      } finally {
+        sliceEnd = was;
+      }
+      if (stats.forced === f0) stats.frameMax = Math.max(stats.frameMax, performance.now() - t);
+    }
     if (street) {
       peek.fill(0);
-      // Up on a roof the wells are seen from farther off: 6 m more for every metre up.
-      const reach = PEEK + 6 * Math.max(0, up);
       station.holes.forEach((h, i) => {
         const o = holeOwner[i];
         if (o >= 0 && !peek[o] && (h.cx - px!) ** 2 + (h.cz - pz!) ** 2 < reach * reach) peek[o] = 1;
       });
     }
-    kits.forEach(({ k, tr }, n) => {
+    trains.forEach((tr, n) => {
       const near = (px === undefined || pz === undefined || Math.hypot(plats[n].cx - px, plats[n].cz - pz) < SHOW) && (!street || peek[n] === 1);
       halls[n].group.visible = near;
       // Instance matrices only while the player is down in this box; the timetable always runs.
       tr.update(dt, under && near);
-      k.update(dt, tr.arriving);
+      built[n]?.kit?.update(dt, tr.arriving);
       for (const e of tr.events) station.events.push({ ...e, x: plats[n].cx, z: plats[n].cz });
       tr.events.length = 0;
     });

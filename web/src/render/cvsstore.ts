@@ -525,6 +525,8 @@ function mats() {
   // (the same parameters as stationshops.ts' lit(): no shader program of its own)
   const mk = (glow: number) => new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(glow, glow, glow), roughness: 0.6, side: THREE.DoubleSide });
   MATS = { goods: mk(0.32), lit: mk(0.85) };
+  // (kept for good: a station hall let go disposes only what it made itself)
+  MATS.goods.userData.keep = MATS.lit.userData.keep = true;
   return MATS;
 }
 

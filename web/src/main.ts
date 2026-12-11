@@ -9,6 +9,7 @@ import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, updateEntrances } from './render/entrance';
 import { startStation } from './render/station';
+import { stationDump } from './render/stationdump';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
@@ -262,7 +263,7 @@ async function boot() {
     if (stationReady) return;
     stationReady = true;
     if (!station.group.parent) scene.add(station.group);
-    if (station.solids.length) game.add_under_boxes(new Float32Array(station.solids));
+    if (station.solids.length && !station.solidsInCore) game.add_under_boxes(new Float32Array(station.solids));
     setGroundHoles(station.holes);
     game.set_under_enabled(true);
     stationMs = Math.round(performance.now() - t0);
@@ -718,6 +719,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const b = station.boxes.findIndex((q) => q.name === name && (line === undefined || q.line === line));
     if (b < 0) return null;
     const B = station.boxes[b];
+    station.ensure(B.cx, B.cz);
     station.trainPhase(b, i, OPEN1 + 2);
     const sd = i === 0 ? 1 : -1, edge = B.side ? 3.8 : B.hx, IN = B.side ? -1 : 1;
     const lx = sd * (edge - IN * back), lz = B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5;
@@ -995,6 +997,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     fill.visible = fillWas;
     return Promise.all(jobs).catch(() => undefined);
   };
+  // A station hall built as the player comes near (render/station.ts): the same, before it is shown.
+  station.compile = lms.onModel;
 
   let hours = Number(params.get('time') ?? resume?.hours ?? 18.6);
   // 0 = Sunday. Day of week matters: weekends follow their own population and traffic curves.
@@ -1420,8 +1424,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // (up to 250 ms: where a frame already takes a second, as on a software renderer, 50 ms slices
   // left the stations unbuilt for minutes)
   let lastFrameMs = 16;
+  // (?stslice=8: slices as on a 60 Hz machine, to see how long the build's longest step is)
+  const sliceCap = Number(params.get('stslice')) || 250;
   const stationPump = () => {
-    const ms = Math.min(250, Math.max(6, lastFrameMs * 0.5));
+    const ms = Math.min(sliceCap, Math.max(Math.min(6, sliceCap), lastFrameMs * 0.5));
     if (kit && !kit.bake(ms)) setTimeout(stationPump, 0);
     else if (!stationTick(ms) && !stationOpening) setTimeout(stationPump, 0);
   };
@@ -1488,6 +1494,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const p = stop ? stop[where] : where === 'platform' ? station.platform : station.concourse;
       if (!p) return false;
       const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+      station.ensure(p.x, p.z);
       const ok = game.place_under(p.x + c * dx + s * dz, p.z - s * dx + c * dz, (p as { y?: number }).y ?? (where === 'platform' ? -11.8 : -5.6));
       renderer.shadowMap.needsUpdate = true;
       post.resetHistory();
@@ -1547,6 +1554,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       stationTick(Infinity);
       const P = station.platform;
       if (!P) return '';
+      station.ensure(P.x, P.z);
       const cam = new THREE.OrthographicCamera(-size / 2, size / 2, size / 4, -size / 4, 0.1, 100);
       const c = Math.cos(P.yaw), s = Math.sin(P.yaw);
       cam.position.set(P.x + c * dx + s * dz, -2.6, P.z - s * dx + c * dz);
@@ -1636,12 +1644,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
     /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
-    placeUnder: (x: number, z: number, y: number) => game.place_under(x, z, y),
+    placeUnder: (x: number, z: number, y: number) => (station.ensure(x, z), game.place_under(x, z, y)),
     /** Debug: is the station built yet (it is built in slices after loading)? Time it took. */
     stationReady: () => (stationReady ? stationMs : 0),
     /** Debug: finish building the station now. */
     stationNow: () => stationTick(Infinity),
     stationInfo: () => ({ platform: station.platform, concourse: station.concourse, holes: station.holes, stops: station.stops, shops: station.shops.list }),
+    /** Debug: the stations' data and every hall's meshes (render/stationdump.ts), to compare builds. */
+    stationDump: (halls = true) => (stationTick(Infinity), stationDump(station, halls)),
+    /** Debug: which halls are built near the player, and how long their builds took. */
+    stationLazy: () => station.lazy?.(),
     /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart, 5 bare island). */
     stops: () => {
       const a = game.stops();
