@@ -79,6 +79,15 @@ export class Game {
         return v1;
     }
     /**
+     * Building `i`'s pad (0 while flat).
+     * @param {number} i
+     * @returns {number}
+     */
+    building_pad(i) {
+        const ret = wasm.game_building_pad(this.__wbg_ptr, i);
+        return ret;
+    }
+    /**
      * Camera collision: free fraction of target -> camera (1 = clear).
      * @param {number} tx
      * @param {number} ty
@@ -105,7 +114,8 @@ export class Game {
     }
     /**
      * Mesh chunk `i` (far = the distant form) and describe the result, valid until the next call:
-     * [pos_ptr, pos_len, nrm_ptr, nrm_len, attr_ptr, attr_len, idx_ptr, idx_len, buildings]
+     * [pos_ptr, pos_len, nrm_ptr, nrm_len, attr_ptr, attr_len, idx_ptr, idx_len, buildings,
+     * pad_ptr, pad_len] (pad: each vertex's building pad, kta_core::terrain; empty when flat)
      * @param {number} i
      * @param {boolean} far
      * @returns {Uint32Array}
@@ -872,6 +882,28 @@ export class Game {
      */
     set_player_floor(h) {
         wasm.game_set_player_floor(this.__wbg_ptr, h);
+    }
+    /**
+     * The height field the screen lifts the world by (web/src/render/terrain.ts): head is
+     * [x0, z0, step, nx, nz], `t` the heights per point, row z. Call before meshing chunks.
+     * @param {Float32Array | number[]} head
+     * @param {Float32Array | number[]} t
+     * @returns {boolean}
+     */
+    set_terrain(head, t) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF32ToWasm0(head, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(t, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.game_set_terrain(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        return ret !== 0;
     }
     /**
      * @param {boolean} on
