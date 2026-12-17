@@ -448,7 +448,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array): Lane[] {
   return lanes;
 }
 
-function laneAt(L: Lane, s: number, out: { x: number; z: number; dx: number; dz: number }) {
+export function laneAt(L: Lane, s: number, out: { x: number; z: number; dx: number; dz: number }) {
   const cum = L.cum;
   let lo = 0;
   let hi = cum.length - 1;

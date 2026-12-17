@@ -21,6 +21,7 @@ import { addDamage } from '../render/damage';
 import { extraModel } from '../render/heldextra';
 import { canvasTexture } from '../render/bmtex';
 import { WEAPONS, type ThrownId, type WeaponId } from './arsenal';
+import { DURABLE } from './durable';
 
 export interface ThrowDeps {
   game: Game;
@@ -68,6 +69,8 @@ export class Throws {
   private arc: THREE.Line;
   private ring: THREE.Mesh;
   private arcPts = new Float32Array(3 * 160);
+  /** The hero's x, z at the last update. */
+  private hero = [0, 0];
   readonly count = { thrown: 0, glass: 0, people: 0, cars: 0, fires: 0, booms: 0 };
 
   constructor(private d: ThrowDeps) {
@@ -151,6 +154,8 @@ export class Throws {
   update(dt: number, pv: ArrayLike<number>) {
     const { game, play } = this.d;
     const under = game.underground();
+    this.hero[0] = pv[0];
+    this.hero[1] = pv[2];
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i];
       s.t += dt;
@@ -205,12 +210,20 @@ export class Throws {
         return false;
       }
     }
+    // back at the thrower (off a wall): DURABLE.struck
+    if ((s.w === 'bottle' || s.w === 'brick') && s.t > 0.3 && sp > 5 && Math.hypot(s.p.x - this.hero[0], s.p.z - this.hero[1]) < 0.4 && s.p.y > py + 0.2 && s.p.y < py + 1.9) {
+      play.jolt(DURABLE.struck[s.w], along, 0);
+      if (s.w === 'bottle') return this.shatter(s, under, py);
+      s.v.multiplyScalar(-0.2);
+      return false;
+    }
     // a car: its window (from the side or the front) or its body
     for (const c of this.carsNear(s.p.x, s.p.z, 8)) {
       if (!this.inCar(c, s.p)) continue;
       this.count.cars++;
       glass.carShot(c, a, s.p, 'thrown', sp0.glass * Math.min(1.5, sp / 12));
-      addDamage(c, CAR_HALF[c.t], s.p.x, s.p.z, 0.6 + (s.w === 'brick' ? 1 : 0), 0.3);
+      // (a small dent: addDamage reads a closing speed; 2.5 m/s and under bends nothing)
+      addDamage(c, CAR_HALF[c.t], s.p.x, s.p.z, s.w === 'brick' ? 3.4 : s.w === 'grenade' ? 2.8 : 2.9, 0.3);
       if (s.w === 'bottle' || s.w === 'molotov') {
         if (s.w === 'molotov') play.ignite(c);
         return this.shatter(s, under, py);
@@ -279,8 +292,7 @@ export class Throws {
       else play.crime(1, '방화');
     } else {
       // the noise draws eyes: a hunting patrol goes to look where it broke
-      const dx = p.x - (play as unknown as { pv: Float32Array }).pv?.[0], dz = p.z - (play as unknown as { pv: Float32Array }).pv?.[2];
-      if (play.stars > 0 && Math.hypot(dx || 0, dz || 0) > 15) play.tipOff(p.x, p.z);
+      if (play.stars > 0 && Math.hypot(p.x - this.hero[0], p.z - this.hero[1]) > 15) play.tipOff(p.x, p.z);
     }
     return true;
   }
@@ -472,7 +484,7 @@ export class Fires {
           if (Math.abs(dx * cs - dz * sn) < hw + r * 0.7 && Math.abs(dx * sn + dz * cs) < hl + r * 0.7 && !(c as { burnt?: boolean }).burnt) play.ignite(c);
         }
         // the player standing in it
-        if (!play.driving && Math.hypot(pv[0] - p.x, pv[2] - p.z) < r && Math.abs(pv[1] - p.y) < 1.5) this.playerFireT = Math.max(this.playerFireT, 3);
+        if (!play.driving && Math.hypot(pv[0] - p.x, pv[2] - p.z) < r && Math.abs(pv[1] - p.y) < 1.5) this.playerFireT = Math.max(this.playerFireT, DURABLE.fire.burnS);
       }
       if (p.t >= p.life) {
         this.d.scene.remove(p.m);
@@ -500,7 +512,8 @@ export class Fires {
     if (this.playerFireT > 0 && play.state === 'play') {
       this.playerFireT -= dt;
       if ((this.playerFireT * 8) % 1 < dt * 8) play.smoke.push({ x: pv[0], y: pv[1] + 0.8 + Math.random() * 0.6, z: pv[2], k: 2 });
-      if ((this.playerFireT * 2) % 1 < dt * 2) play.jolt(6, Math.random() * Math.PI * 2, 0);
+      // (half-second bites of DURABLE.fire.perSec)
+      if ((this.playerFireT * 2) % 1 < dt * 2) play.jolt(DURABLE.fire.perSec * 0.5, Math.random() * Math.PI * 2, 0);
     }
     for (let i = this.scorch.length - 1; i >= 0; i--) {
       const s = this.scorch[i];
