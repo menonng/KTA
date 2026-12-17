@@ -1020,7 +1020,8 @@ function cornerKit(lod: number) {
     if (lod === 0) k.s({ layer: L.GLASS }).box([x - 0.04, 4.24, 0.72], [x + 0.04, 4.34, 0.73]).s({ layer: L.PAINT });
   }
   k.box([-0.12, 3.2, 0.06], [0.12, 3.5, 0.2]); // recorder box
-  k.s({ layer: L.CCTVSIGN }).box([-0.25, 2.2, 0.06], [0.25, 2.65, 0.08], { decal: 'Z', decalLayer: L.CCTVSIGN });
+  // only the front face carries the sign; the rest box-projected the sign texture and showed it mirrored from behind
+  k.s({ layer: L.PAINT }).box([-0.25, 2.2, 0.06], [0.25, 2.65, 0.08], { decal: 'Z', decalLayer: L.CCTVSIGN });
   k.s({ layer: L.CONE }).box([-0.11, 1.2, 0.06], [0.11, 1.5, 0.16], { aoBottom: 0.8 }); // 비상벨
   if (lod === 0) k.s({ layer: L.HYDRANT }).cyl([0, 1.33, 0.16], 0.035, 0.035, 0.02, 8);
   // 3: steel bollard at a downtown crossing (자동차 진입억제용 말뚝): 180 mm post, 0.85 m, a domed
