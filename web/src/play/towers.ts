@@ -919,8 +919,9 @@ export class Towers {
     if (!T) return null;
     if (!T.built) this.build(T);
     const [x, z] = this.world(T, T.cu, T.v0 - 1.0);
-    this.d.climb.put(x, z);
+    // (on the lobby's floor: climb.put would stand him on the roof over it)
     this.d.game.place_player(x, z, Math.atan2(T.room.nx, T.room.nz), 0);
+    this.d.climb.settle(x, z, 0.2);
     return { k, name: T.name, x: +x.toFixed(2), z: +z.toFixed(2), top: T.top, roofY: +T.roofY.toFixed(2), floors: T.floors, door: this.world(T, T.room.du, -1.2).map((v) => +v.toFixed(2)) };
   }
 
