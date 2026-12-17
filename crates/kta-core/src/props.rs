@@ -1035,18 +1035,27 @@ impl Props {
     }
 
     fn run(m: &MapData, keep: Keep) -> Props {
+        let s = crate::prof::span("props index");
         let ix = PropIndex::new(m);
+        drop(s);
         let mut p = Props::empty(keep);
         {
             let mut ctx = Ctx { m, ix: &ix, tmp: Vec::new(), seen: Seen::default() };
             if keep == Keep::All {
                 p.place_buildings(&mut ctx, None);
             }
+            let s = crate::prof::span("props streets");
             p.place_streets(&mut ctx, None);
+            drop(s);
+            let s = crate::prof::span("props trees+stops");
             p.place_trees(&mut ctx, None);
             p.place_stops(&mut ctx, None);
+            drop(s);
+            let s = crate::prof::span("props clutter");
             p.place_clutter(&mut ctx);
+            drop(s);
         }
+        let _s = crate::prof::span("props listed+ents");
         if keep == Keep::Global {
             // The building props come with the cells: list every cell a building reaches into.
             for b in &m.buildings {

@@ -345,14 +345,25 @@ fn seg_poly_near(s: &Seg, poly: &[P2], margin: f32) -> bool {
 /// `crosswalks` holds x, z, yaw, width, length per crosswalk (Props).
 pub fn build(m: &MapData, crosswalks: &[f32], rb: &mut RoadBuf) -> Ground {
     let ids: Vec<u32> = (0..m.roads.len() as u32).collect();
-    build_some(m, &ids, crosswalks, Some(rb))
+    build_some(m, &ids, crosswalks, Some(rb), None)
 }
 
 /// `build` for some of the map's roads (a streaming cell and its margin): the pavements of the
 /// roads `ids`, cut by each other. A road keeps its map index for the small height offsets, so
 /// neighbouring cells build identical surfaces where they overlap.
 /// `rb` None: only the walking surface (heights) is wanted, no mesh.
-pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&mut RoadBuf>) -> Ground {
+/// `only` Some((lo, hi)): the surface will be frozen to [lo, hi] (`Ground::freeze`) and the mesh
+/// cut to triangles centred there, so pavement quads whose 8 m bins miss that box are not built
+/// (a cell's roads run on for km past it). The frozen surface and the kept mesh are unchanged.
+pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&mut RoadBuf>, only: Option<(P2, P2)>) -> Ground {
+    // Bins a quad must reach to be kept (a hair wider than its corners, for rounding).
+    let keep = only.map(|(lo, hi)| (key(lo), key(hi)));
+    let reaches = |lo: P2, hi: P2| {
+        keep.map_or(true, |(k0, k1)| {
+            let (a, b) = (key([lo[0] - 0.05, lo[1] - 0.05]), key([hi[0] + 0.05, hi[1] + 0.05]));
+            a.0 <= k1.0 && b.0 >= k0.0 && a.1 <= k1.1 && b.1 >= k0.1
+        })
+    };
     let mut g = Ground::default();
     for c in crosswalks.chunks(5) {
         let (sn, cs) = c[2].sin_cos();
@@ -468,6 +479,10 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                 };
                 // Anything to cut here?
                 let (lo, hi) = bbox(&quad);
+                if !reaches(lo, hi) {
+                    along0 += seg_len;
+                    continue;
+                }
                 cand.clear();
                 cand_bb.clear();
                 {

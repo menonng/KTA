@@ -99,7 +99,7 @@ pub fn road_cell(m: &MapData, ix: &CellIndex, crosswalks: &[f32], platforms: &[(
         }
     }
     let cw: Vec<f32> = crosswalks.chunks(5).filter(|c| near([c[0], c[1]], lo, hi, MARGIN)).flatten().copied().collect();
-    let mut g = crate::kerb::build_some(m, ids, &cw, if mesh { Some(&mut rb) } else { None });
+    let mut g = crate::kerb::build_some(m, ids, &cw, if mesh { Some(&mut rb) } else { None }, Some((lo, hi)));
     let pl: Vec<([P2; 4], f32)> = platforms.iter().filter(|(q, _)| q.iter().any(|p| near(*p, lo, hi, MARGIN))).cloned().collect();
     g.add_platforms(&pl);
     // Only heights inside the cell are asked of it (GroundCache): keep what lies there.
