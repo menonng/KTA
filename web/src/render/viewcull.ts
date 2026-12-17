@@ -82,10 +82,11 @@ export class PlaceCull {
     const hs = this.holes();
     this.holeCount = hs.length;
     this.boxes = hs.map((h) => {
-      // the opening's rectangle, generous: 2 m round it, from well below the street to above a canopy
+      // The opening in the street, 1 m round: every line of sight between the street and the
+      // underground crosses the street's plane inside one (the land's lift is added when tested).
       const c = Math.abs(Math.cos(h.yaw)), s = Math.abs(Math.sin(h.yaw));
-      const ex = c * h.hx + s * h.hz + 2, ez = s * h.hx + c * h.hz + 2;
-      return new THREE.Box3(new THREE.Vector3(h.cx - ex, -8, h.cz - ez), new THREE.Vector3(h.cx + ex, 6, h.cz + ez));
+      const ex = c * h.hx + s * h.hz + 1, ez = s * h.hx + c * h.hz + 1;
+      return new THREE.Box3(new THREE.Vector3(h.cx - ex, -1, h.cz - ez), new THREE.Vector3(h.cx + ex, 1, h.cz + ez));
     });
   }
 
@@ -233,33 +234,33 @@ export class PlaceCull {
   audit(y = -1.5) {
     const out: [string, string, number][] = [];
     const box = new THREE.Box3();
+    // The bounds a mesh keeps, or computed now (NaN: its arrays were let go after upload and no
+    // bounds were kept, so it cannot be checked).
+    const bounds = (m: THREE.Mesh) => {
+      const im = m as unknown as THREE.InstancedMesh;
+      try {
+        if (im.isInstancedMesh) {
+          if (im.boundingBox) return box.copy(im.boundingBox);
+          if (im.boundingSphere) return im.boundingSphere.getBoundingBox(box);
+          im.computeBoundingBox();
+          return box.copy(im.boundingBox!);
+        }
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        return box.copy(m.geometry.boundingBox!);
+      } catch {
+        return null;
+      }
+    };
     for (const top of this.scene.children) {
       if (!this.surface(top)) continue;
       top.updateMatrixWorld(true);
       top.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh && !(o as THREE.LineSegments).isLineSegments) return;
-        if ((m as unknown as THREE.InstancedMesh).isInstancedMesh) {
-          const im = m as unknown as THREE.InstancedMesh;
-          if (im.count === 0) return;
-          // (instance matrices are often let go after upload: then the bounds kept from before)
-          if (im.boundingBox) box.copy(im.boundingBox);
-          else if (im.boundingSphere) im.boundingSphere.getBoundingBox(box);
-          else {
-            try {
-              im.computeBoundingBox();
-              box.copy(im.boundingBox!);
-            } catch {
-              out.push([top.name, m.name, NaN]);
-              return;
-            }
-          }
-        } else {
-          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-          box.copy(m.geometry.boundingBox!);
-        }
-        box.applyMatrix4(m.matrixWorld);
-        if (box.min.y < y) out.push([top.name, m.name, +box.min.y.toFixed(2)]);
+        if ((m as unknown as THREE.InstancedMesh).isInstancedMesh && (m as unknown as THREE.InstancedMesh).count === 0) return;
+        const b = bounds(m);
+        if (!b) out.push([top.name, m.name, NaN]);
+        else if (b.applyMatrix4(m.matrixWorld).min.y < y) out.push([top.name, m.name, +b.min.y.toFixed(2)]);
       });
     }
     return out;
