@@ -160,6 +160,20 @@ interface Clerk {
   bowT: number;
 }
 
+/** Two rooms' floor rectangles (front middle, inward normal, half width, depth) overlap, with a margin. */
+function roomsOverlap(a: { x: number; z: number; nx: number; nz: number; hw: number; d: number }, b: typeof a, m = 0.4) {
+  const box = (r: typeof a) => ({ cx: r.x + r.nx * (r.d / 2), cz: r.z + r.nz * (r.d / 2), ax: [[r.nz, -r.nx], [r.nx, r.nz]], h: [r.hw + m / 2, r.d / 2 + m / 2] });
+  const A = box(a), B = box(b);
+  const dx = B.cx - A.cx, dz = B.cz - A.cz;
+  for (const [P, Q] of [[A, B], [B, A]])
+    for (let i = 0; i < 2; i++) {
+      const [ux, uz] = P.ax[i];
+      const reach = (R: typeof A) => Math.abs(R.ax[0][0] * ux + R.ax[0][1] * uz) * R.h[0] + Math.abs(R.ax[1][0] * ux + R.ax[1][1] * uz) * R.h[1];
+      if (Math.abs(dx * ux + dz * uz) > reach(P) + reach(Q)) return false;
+    }
+  return true;
+}
+
 function maskMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader: '#include <kta_warp_vertex>\nvoid main() { gl_Position = projectionMatrix * ktaMV(position); }',
@@ -281,6 +295,9 @@ export class Walkin {
       if (Math.hypot(r[0] - qx, r[1] - qz) > 0.01) return null;
     }
     hw = Math.round(hw * 20) / 20;
+    // two signs on one front can clamp to the same stretch of wall
+    const me = { x: ox, z: oz, nx, nz, hw, d };
+    for (const s of this.sites) if (roomsOverlap(me, s.room)) return null;
     if (this.d.taken?.(ox + nx * (d / 2), oz + nz * (d / 2), Math.max(hw, d / 2) + 0.3)) return null;
     const door = Math.min(1.5, 2 * hw * 0.3);
     // the door at the sign's end nearest the middle of the front, not hard on a corner

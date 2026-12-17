@@ -243,6 +243,8 @@ export function freedom(d: FreedomDeps) {
         },
       },
       gaps: () => gaps.count,
+      /** Debug: load the late layers (shops, towers, parachute) on the next frame (slow renderers). */
+      hurry: () => void (t = Math.max(t, 7.5)),
       bike: {
         near: () => bikes.near(at[0], at[1]),
         /** Debug: onto two-wheeler i of near() (stood beside it, then F). */
