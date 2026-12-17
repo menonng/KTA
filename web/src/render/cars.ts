@@ -1011,12 +1011,18 @@ export const PAINT_SHARE: [number, number[]][] = [
   [3, [0xb9bdc1, 0xc4c7ca]],
   [5, [0xc8c3b8, 0x8a7560, 0x5b4636, 0xb86a2e]],
 ];
+/** 도토리택시 (fictional company): deep olive body. */
+export const DOTORI_OLIVE = 0x4b5e34;
 const SHARE_SUM = PAINT_SHARE.reduce((a, [w]) => a + w, 0);
-/** Seoul taxis: orange (서울 브랜드택시 꽃담황토색) and white/silver, a few black deluxe (모범). */
+/**
+ * Seoul taxis: orange (서울 브랜드택시 꽃담황토색) and white/silver, a few black deluxe (모범), and
+ * the fictional 도토리택시's own deep olive (docs/brand-bible.md; the cab one hails, sim/taxi.ts).
+ */
 export const TAXI_SHARE: [number, number[]][] = [
-  [45, [0xe8913a]],
-  [42, [0xf2f2f0, 0xd9dcdf]],
-  [13, [0x1b1c1e]],
+  [38, [0xe8913a]],
+  [36, [0xf2f2f0, 0xd9dcdf]],
+  [11, [0x1b1c1e]],
+  [15, [DOTORI_OLIVE]],
 ];
 
 const weighted = (tab: [number, number[]][], sum: number, u: number, v: number) => {

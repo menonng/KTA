@@ -3,7 +3,7 @@
 // dealer waits), Esc or the button closes it.
 import { WEAPONS, BM_PRICES, AMMO_BOX, type WeaponId } from '../play/arsenal';
 
-type Buy = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'c4' | 'vest' | `ammo:${WeaponId}`;
+type Buy = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'c4' | 'grenade' | 'molotov' | 'vest' | `ammo:${WeaponId}`;
 
 const GOODS: { id: Buy; name: string; note: string }[] = [
   { id: 'pistol', name: '9mm 권총', note: '15발 탄창 · 가볍고 빠름' },
@@ -11,6 +11,8 @@ const GOODS: { id: Buy; name: string; note: string }[] = [
   { id: 'smg', name: '기관단총', note: '30발 · 누르고 있으면 연사' },
   { id: 'rifle', name: '돌격소총', note: '30발 · 멀리까지 정확' },
   { id: 'c4', name: 'C4 폭약', note: '좌클릭 설치 · X 기폭 · 차도 날아감' },
+  { id: 'grenade', name: '수류탄 2개', note: '우클릭으로 궤적 보기 · 좌클릭 투척 · 3초 뒤 폭발' },
+  { id: 'molotov', name: '화염병 3개', note: '깨지면 바닥에 불이 번짐 · 사람과 차에 옮겨붙음' },
   { id: 'vest', name: '방탄복', note: '방어 100 · 총알 피해 대부분 흡수' },
 ];
 
@@ -91,7 +93,7 @@ export class ShopPanel {
     const rows = GOODS.map((g) => {
       const price = Math.round(BM_PRICES[g.id as 'c4'] * k);
       const have =
-        g.id === 'vest' ? (this.d.armor() >= 100 ? '착용 중' : '') : g.id === 'c4' ? (this.d.rounds('c4') ? `${this.d.rounds('c4')}개 있음` : '') : owned.includes(g.id as WeaponId) ? '가지고 있음' : '';
+        g.id === 'vest' ? (this.d.armor() >= 100 ? '착용 중' : '') : g.id === 'c4' || g.id === 'grenade' || g.id === 'molotov' ? (this.d.rounds(g.id) ? `${this.d.rounds(g.id)}개 있음` : '') : owned.includes(g.id as WeaponId) ? '가지고 있음' : '';
       return `<div class="bm-row"><div><b>${g.name}</b><small>${g.note}</small></div><i>${have}</i><button data-buy="${g.id}" ${money < price ? 'class="poor"' : ''}>${won(price)}</button></div>`;
     });
     const ammo = (Object.keys(AMMO_BOX) as WeaponId[])

@@ -164,6 +164,11 @@ export class WorldMap {
   private markets: { x: number; z: number }[] = [];
   open = false;
   onToggle: ((open: boolean) => void) | null = null;
+  /** A click (not a drag) on the map picks a place (game metres): the taxi's destination (sim/taxi.ts). */
+  onPick: ((x: number, z: number) => void) | null = null;
+  /** A destination flag drawn on the map (null: none). */
+  mark: { x: number; z: number; label: string } | null = null;
+  private down: { x: number; y: number } | null = null;
 
   private hintT = 0;
   /** A short message in the map's own bar (the HUD toast is hidden behind the map). */
@@ -223,6 +228,17 @@ export class WorldMap {
     );
     this.canvas.addEventListener('pointerdown', (e) => {
       this.drag = { x: e.clientX, y: e.clientY };
+      this.down = { x: e.clientX, y: e.clientY };
+    });
+    this.canvas.addEventListener('pointerup', (e) => {
+      const d = this.down;
+      this.down = null;
+      if (!d || !this.onPick || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return;
+      const r = this.canvas.getBoundingClientRect(), dp = this.dpr();
+      const x = this.view.cx + ((e.clientX - r.left) * dp - this.canvas.width / 2) / this.view.scale;
+      const z = this.view.cz + ((e.clientY - r.top) * dp - this.canvas.height / 2) / this.view.scale;
+      this.onPick(x, z);
+      this.invalidate();
     });
     window.addEventListener('pointerup', () => (this.drag = null));
     window.addEventListener('pointermove', (e) => {
@@ -743,6 +759,25 @@ export class WorldMap {
     }
     c.restore();
 
+    // A destination flag (a hired taxi's), fixed screen size.
+    if (this.mark) {
+      c.save();
+      c.translate(this.mark.x, this.mark.z);
+      c.scale(s, s);
+      c.fillStyle = '#e8e0c8';
+      c.fillRect(-1.5, -26, 3, 26);
+      c.fillStyle = '#5d7a3a';
+      c.beginPath();
+      c.moveTo(1.5, -26);
+      c.lineTo(18, -20);
+      c.lineTo(1.5, -14);
+      c.closePath();
+      c.fill();
+      c.font = '700 13px Pretendard, sans-serif';
+      c.fillStyle = '#fff';
+      c.fillText(this.mark.label, 8, 12);
+      c.restore();
+    }
     // Player (fixed screen size at any zoom).
     c.save();
     c.translate(this.player.x, this.player.z);

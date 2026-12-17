@@ -94,6 +94,10 @@ interface Mover {
   kerb?: boolean;
   /** Buses: held at the end of a lane with nowhere to go while the player rides (종점). */
   terminus?: boolean;
+  /** A route to follow (sim/taxi.ts): the lanes to take at the next junctions, in order. */
+  path?: number[];
+  /** Pull up with the car's middle at distance `s` of lane `lane` (a taxi at the kerb). */
+  pull?: { lane: number; s: number };
 }
 
 /** A moving car of the traffic simulation (buses carry their stop state). */
@@ -136,6 +140,8 @@ export interface CarInst {
   shell?: boolean;
   /** Buses: standing riders moved aside (x, z per BUS_STAND entry, model metres). */
   standOff?: Float32Array;
+  /** A taxi hired by the player (sim/taxi.ts): only its driver drawn. */
+  hire?: boolean;
 }
 
 /** Wheel radius per type (sedan, compact, SUV, taxi, truck, bus). */
@@ -224,7 +230,7 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
       });
       continue;
     }
-    if (c.t >= T.scooter) continue;
+    if (c.t >= T.scooter || c.hire) continue;
     const taxi = c.t === 3;
     if (hh(seed, 1) < (taxi ? 0.12 : 0.28)) put(c, st.p[0], st.p[1], st.p[2], hh(seed, 2), RIDER_SIT);
     if (st.r) {
@@ -233,6 +239,13 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     }
   }
   return n;
+}
+
+/** A taxi with nobody in the back (the riders drawn for it, see riders): free to hail. */
+export function taxiVacant(c: CarInst) {
+  if (c.t !== 3 || c.empty) return false;
+  const seed = (c.seed ??= Math.random());
+  return hh(seed, 1) >= 0.12 && hh(seed, 3) >= 0.55 && hh(seed, 5) >= 0.2;
 }
 
 // ------------------------------------------------------------------ lanes
@@ -845,6 +858,8 @@ export class Traffic {
           }
         }
       }
+      // A taxi pulling up at the kerb (sim/taxi.ts): the spot is a stop line.
+      if (c.pull && c.lane === c.pull.lane) gap = Math.min(gap, c.pull.s - c.s + 2.2);
       let vmax = L ? L.vmax : 5.5;
       if (c.t >= T.scooter) vmax = Math.min(vmax, TWO_VMAX[c.t]);
       // Slow down for the junction curve ahead.
@@ -886,7 +901,10 @@ export class Traffic {
           this.spawn(c, px, pz, 150, 260);
           return;
         }
-        const nl = opts[Math.floor(this.rand() * opts.length)];
+        // A car on a route takes its next lane when that is one of the ways on (else it is lost: sim/taxi.ts routes it again).
+        const want = c.path?.[0];
+        const nl = want !== undefined && opts.includes(want) ? (c.path!.shift(), want) : opts[Math.floor(this.rand() * opts.length)];
+        if (want !== undefined && nl !== want) c.path = [];
         const N = this.lanes[nl];
         const m = L.pts.length;
         const ex = L.pts[m - 2];
