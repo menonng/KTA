@@ -235,13 +235,14 @@ export class PlaceCull {
     const out: [string, string, number][] = [];
     const box = new THREE.Box3();
     // The bounds a mesh keeps, or computed now (NaN: its arrays were let go after upload and no
-    // bounds were kept, so it cannot be checked).
+    // bounds were kept, so it cannot be checked). A kept sphere alone is tested by its centre:
+    // its box would reach a cell's radius below the street (128 m sign cells read as -84 m).
     const bounds = (m: THREE.Mesh) => {
       const im = m as unknown as THREE.InstancedMesh;
       try {
         if (im.isInstancedMesh) {
           if (im.boundingBox) return box.copy(im.boundingBox);
-          if (im.boundingSphere) return im.boundingSphere.getBoundingBox(box);
+          if (im.boundingSphere) return box.set(im.boundingSphere.center, im.boundingSphere.center);
           im.computeBoundingBox();
           return box.copy(im.boundingBox!);
         }
