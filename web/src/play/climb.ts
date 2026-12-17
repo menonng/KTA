@@ -72,7 +72,15 @@ export interface Surface {
    * its building's pad, the player by T under him; the top he stands on is `top + pad - T`.
    */
   pad?: number;
+  /**
+   * A floor at this height in world y whatever the pavement under it (a shop or lobby floor over a
+   * kerb that reaches in under the building): its top is `level - ground(x, z)`.
+   */
+  level?: number;
 }
+
+/** The core's walking-surface height (set by Climb). */
+let groundAt: (x: number, z: number) => number = () => 0;
 
 export interface ClimbHooks {
   /** The player is walking about (not driving, riding, in a menu or knocked down). */
@@ -136,6 +144,7 @@ export function polySurface(kind: Surface['kind'], pts: Float32Array, top: numbe
 /** Height of surface `s` at (x, z) (its top, or along its slope). */
 export function topAt(s: Surface, x: number, z: number) {
   const sl = s.slope;
+  if (s.level !== undefined) return s.level - groundAt(x, z);
   if (s.pad !== undefined) return s.top + s.pad - terrainT(x, z);
   if (!sl) return s.top;
   const u = Math.max(0, Math.min(sl.len, (x - sl.ox) * sl.ux + (z - sl.oz) * sl.uz));
@@ -172,6 +181,7 @@ export class Climb {
   climbs = 0;
 
   constructor(private game: Game, private moves: Moves, private hooks: ClimbHooks, parked: Float32Array) {
+    groundAt = (x, z) => game.ground_y(x, z);
     for (let i = 0; i + 4 < parked.length; i += 5) this.parked.set(Math.round(parked[i] * 2) * 100003 + Math.round(parked[i + 1] * 2), parked[i + 3]);
     moves.onSpace = (px, py, pz, yaw, speed) => this.space(px, py, pz, yaw, speed);
   }

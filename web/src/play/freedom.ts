@@ -1,7 +1,9 @@
 // Freedom of movement wired into the game in one place (main.ts calls only these hooks):
 // climbing and standing on things (play/climb.ts), the roofs one can go up onto
-// (render/rooftops.ts), the street shops one walks into (play/stores.ts) and the bikes and
-// scooters one rides (sim/twowheel.ts). Each part loads when first needed.
+// (render/rooftops.ts), the street shops one walks into (play/stores.ts: the convenience stores,
+// play/walkin.ts: every other trade), the tall buildings' lifts to their roofs (play/towers.ts),
+// the BASE canopy off them (play/chute.ts) and the bikes and scooters one rides
+// (sim/twowheel.ts). Each part loads when first needed.
 import type * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Moves } from './moves';
@@ -15,6 +17,12 @@ import type { Shopping } from './shopping';
 import type { StreetCvs } from '../render/storefront';
 import type { Walker } from '../render/humans';
 import { AlleyBikes } from '../sim/twowheel';
+import { WallGaps } from './gaps';
+import type { ShopSign, Walkin } from './walkin';
+import type { Towers } from './towers';
+import type { Chute } from './chute';
+import type { DayType } from '../sim/regions';
+import { GOODS, won } from './goods';
 
 export interface FreedomDeps {
   game: Game;
@@ -39,7 +47,18 @@ export interface FreedomDeps {
   busy: () => boolean;
   /** A long fall came down (m): true when the ragdoll took it over (play/tumble.ts). */
   fall?: (drop: number) => boolean;
+  /** The ground-floor shops with their hours (main.ts `shops`): play/walkin.ts. */
+  shops?: readonly ShopSign[];
+  /** A sign's text (the atlas). */
+  signText?: (label: number) => string;
+  /** The game's hour and the kinds of day (sim/hours.ts). */
+  clock?: () => { hour: number; today: DayType; yesterday: DayType };
+  /** The movement keys held (platform/input.ts BIT): steering the canopy. */
+  bits?: () => number;
 }
+
+/** The canopy at the black market: dearer than the outdoor shop (cash, no questions). */
+const BM_CHUTE = 240000;
 
 export function freedom(d: FreedomDeps) {
   const { game, moves, play, traffic, busRide } = d;
@@ -64,7 +83,14 @@ export function freedom(d: FreedomDeps) {
   let stores: Stores | null = null;
   // Bikes and scooters left in the narrow streets (sim/twowheel.ts).
   const bikes = new AlleyBikes(game, d.cars);
-  let t = 0, loading = false, loadingStores = false;
+  // The doorways in the core's walls: the stores', the shops', the lobbies' (play/gaps.ts).
+  const gaps = new WallGaps(game);
+  // Every other shop, the tall buildings' lifts, the canopy: a little later still.
+  let walkin: Walkin | null = null;
+  let towers: Towers | null = null;
+  let chute: Chute | null = null;
+  const bag = d.shopping.bag;
+  let t = 0, loading = false, loadingStores = false, loadingMore = false;
   const at = [0, 0];
   return {
     climb,
@@ -83,8 +109,43 @@ export function freedom(d: FreedomDeps) {
       if (!loadingStores && t > 6 && d.cvs.length) {
         loadingStores = true;
         void import('./stores').then(
-          (m) => (stores = new m.Stores({ game, scene: d.scene, play, shopping: d.shopping, climb, list: d.cvs, aiming: d.aiming, panes: d.panes, toast: d.toast, sound: d.sound })),
+          (m) => (stores = new m.Stores({ game, scene: d.scene, play, shopping: d.shopping, climb, list: d.cvs, aiming: d.aiming, panes: d.panes, toast: d.toast, sound: d.sound, gaps: (g) => gaps.set('cvs', g) })),
         );
+      }
+      if (!loadingMore && t > 7) {
+        loadingMore = true;
+        void import('./chute').then(
+          (m) =>
+            (chute = new m.Chute({
+              game, scene: d.scene, moves, climb, free,
+              have: () => bag.count('parachute'),
+              take: () => bag.take('parachute'),
+              bits: () => d.bits?.() ?? 0,
+              toast: d.toast, sound: d.sound,
+            })),
+        );
+        void import('./towers').then(
+          (m) =>
+            (towers = new m.Towers({
+              game, scene: d.scene, climb, free,
+              signs: () => d.shops?.map((s) => s.g) ?? [],
+              taken: (x, z, r) => walkin?.blocks(x, z, r) ?? false,
+              gaps: (g) => gaps.set('tower', g),
+              toast: d.toast, sound: d.sound,
+            })),
+        );
+        if (d.shops?.length && d.clock)
+          void import('./walkin').then(
+            (m) =>
+              (walkin = new m.Walkin({
+                game, scene: d.scene, play, shopping: d.shopping, climb,
+                list: d.shops!, text: d.signText ?? (() => ''), cvs: d.cvs, clock: d.clock!,
+                aiming: d.aiming, panes: d.panes,
+                gaps: (g) => gaps.set('shop', g),
+                taken: (x, z, r) => towers?.blocks(x, z, r) ?? false,
+                toast: d.toast, sound: d.sound,
+              })),
+          );
       }
       roofs?.update(dt, pv[0], pv[2]);
       if (t > 4) bikes.update(pv[0], pv[2]);
@@ -93,20 +154,38 @@ export function freedom(d: FreedomDeps) {
         if (play.driving) play.throwOff();
         else play.thrown = 0;
       }
+      chute?.update(dt, pv);
+      towers?.update(dt, pv, d.camera);
       climb.pre(dt, pv);
       stores?.update(dt, pv, d.camera);
+      walkin?.update(dt, pv, d.camera);
+      gaps.tick(dt);
       busRide.above = climb.feet > 2.4;
     },
     /** After the core step. */
     post(_dt: number, pv: Float32Array) {
       climb.post(pv);
     },
-    /** E on foot: a street store's counter (false: not at one). */
-    interact: () => stores?.interact() ?? false,
-    /** The street stores' clerks, for the people layer. */
-    walkers: (): Walker[] => stores?.walkers(at[0], at[1]) ?? [],
-    /** The camera kept inside a street store's room (distance from the target to the camera). */
-    cameraClamp: (cam: THREE.Vector3, target: THREE.Vector3) => stores?.cameraClamp(cam, target) ?? Infinity,
+    /** E on foot: the canopy in the air, a lift, a seat or a shop's counter (false: none here). */
+    interact: () => chute?.deploy() || towers?.interact(at[0], at[1]) || walkin?.interact(at[0], at[1]) || stores?.interact() || false,
+    /** The shops' staff and customers, the lobbies' guards, for the people layer. */
+    walkers: (): Walker[] => [...(stores?.walkers(at[0], at[1]) ?? []), ...(walkin?.walkers(at[0], at[1]) ?? []), ...(towers?.walkers(at[0], at[1]) ?? [])],
+    /** The camera kept inside a shop, a lobby or a lift car (distance from the target to the camera). */
+    cameraClamp: (cam: THREE.Vector3, target: THREE.Vector3) => Math.min(stores?.cameraClamp(cam, target) ?? Infinity, walkin?.cameraClamp(cam, target) ?? Infinity, towers?.cameraClamp(cam, target) ?? Infinity),
+    /** The player sat on a shop's chair (hip and heading), or null. */
+    seatPose: () => walkin?.seatPose() ?? null,
+    /** The customers sat in the shops near (riders' buffer, 6 floats each): the count after. */
+    riders: (out: Float32Array, n: number) => walkin?.riders(out, n, at[0], at[1]) ?? n,
+    /** The black market's extra goods (the canopy), and buying one (null: the money is short). */
+    bmGoods: () => [{ id: 'parachute', name: GOODS.parachute?.name ?? 'BASE 낙하산', note: '공중에서 Space 또는 E로 펼침 · 한 번 쓰면 끝', price: BM_CHUTE, have: bag.count('parachute') ? `${bag.count('parachute')}개 있음` : '' }],
+    bmBuy: (id: string): string | null => {
+      if (id !== 'parachute') return null;
+      if (play.money < BM_CHUTE) return null;
+      if (!bag.fits(id)) return '가방이 가득 찼습니다';
+      play.money -= BM_CHUTE;
+      bag.add(id);
+      return `${GOODS.parachute?.name ?? '낙하산'} · ${won(BM_CHUTE)}`;
+    },
     /** A street vehicle the player is above (or climbing onto): not solid to him. */
     above: (c: CarInst) => climb.above(c),
     /** Height of the player's feet above the pavement (what the station's stair wells are seen from). */
@@ -131,6 +210,41 @@ export function freedom(d: FreedomDeps) {
           return stores;
         },
       },
+      walkin: {
+        list: (r?: number) => walkin?.list(at[0], at[1], r) ?? [],
+        planAll: () => walkin?.planAll() ?? null,
+        enter: (k: number) => walkin?.enter(k) ?? null,
+        find: (kind: Parameters<Walkin['find']>[0]) => walkin?.find(kind, at[0], at[1]) ?? -1,
+        rob: () => walkin?.rob() ?? false,
+        state: () => walkin?.state() ?? null,
+        get walkin() {
+          return walkin;
+        },
+      },
+      tower: {
+        list: (r?: number) => towers?.list(at[0], at[1], r) ?? [],
+        planAll: (r?: number) => towers?.planAll(at[0], at[1], r) ?? null,
+        goto: (k: number) => towers?.goto(k) ?? null,
+        board: (k: number) => towers?.board(k) ?? null,
+        state: () => towers?.state() ?? null,
+        get towers() {
+          return towers;
+        },
+      },
+      chute: {
+        state: () => chute?.state() ?? null,
+        deploy: () => chute?.deploy() ?? false,
+        give: (n = 1) => {
+          for (let i = 0; i < n; i++) bag.add('parachute');
+          return bag.count('parachute');
+        },
+        get chute() {
+          return chute;
+        },
+      },
+      gaps: () => gaps.count,
+      /** Debug: load the late layers (shops, towers, parachute) on the next frame (slow renderers). */
+      hurry: () => void (t = Math.max(t, 7.5)),
       bike: {
         near: () => bikes.near(at[0], at[1]),
         /** Debug: onto two-wheeler i of near() (stood beside it, then F). */

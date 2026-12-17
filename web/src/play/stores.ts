@@ -33,6 +33,8 @@ export interface StoreDeps {
   panes(): { key: string; broken: boolean; x: number; y: number; z: number; hw: number }[];
   toast(text: string, ms?: number): void;
   sound(name: string, vol?: number): void;
+  /** The doorways' list (play/gaps.ts). */
+  gaps?: (g: number[]) => void;
 }
 
 /** What one store's clerk is up to. */
@@ -63,7 +65,7 @@ export class Stores {
   stats = { entered: 0, bought: 0, robbed: 0, brokenIn: 0, lastCash: 0 };
 
   constructor(private d: StoreDeps) {
-    this.fronts = new Storefronts(d.scene, d.game, d.list);
+    this.fronts = new Storefronts(d.scene, d.game, d.list, d.gaps);
     d.climb.providers.push((x, z) => this.fronts.solidsNear(x, z));
   }
 

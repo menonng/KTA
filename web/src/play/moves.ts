@@ -69,6 +69,15 @@ export class Moves {
   onSpace: ((px: number, py: number, pz: number, yaw: number, speed: number) => boolean | 'leap') | null = null;
   /** The move while `act` is 'climb'. */
   ext: ExtMove | null = null;
+  /** Space while in the air (play/chute.ts: the canopy out); true when taken. */
+  onAirSpace: (() => boolean) | null = null;
+  /**
+   * Under a canopy (play/chute.ts): the fall held to `sink` m/s and the travel set to (vx, vz)
+   * every frame; play/tumble.ts lets the body be while it is set.
+   */
+  glide: { sink: number; vx: number; vz: number } | null = null;
+  /** A canopy in the bag: a long fall does not go limp before it could be opened (play/tumble.ts). */
+  chuteReady = false;
 
   constructor(private game: Game) {}
 
@@ -78,6 +87,7 @@ export class Moves {
 
   /** Space on foot: vault when a low obstacle is right ahead, otherwise jump. */
   jump(px: number, py: number, pz: number, yaw: number, speed: number) {
+    if (this.act === 'air' && this.onAirSpace?.()) return;
     if (this.act !== 'none' && this.act !== 'land') return;
     const took = this.onSpace?.(px, py, pz, yaw, speed) ?? false;
     if (took === true) return;
@@ -148,6 +158,8 @@ export class Moves {
       }
       case 'air': {
         this.vy -= G * dt;
+        // under a canopy: the sink eases to the glide's
+        if (this.glide) this.vy += (-this.glide.sink - this.vy) * Math.min(1, dt * 3);
         this.lift += this.vy * dt;
         this.peak = Math.max(this.peak, this.lift);
         if (this.lift <= 0) {
@@ -251,7 +263,8 @@ export class Moves {
     else {
       const forced = this.act === 'vault' || this.act === 'roll';
       const ps = forced ? this.pushSpeed * (this.act === 'roll' ? 1 - 0.4 * Math.min(1, this.t / 0.75) : 1) : 0;
-      this.game.set_player_air(clear, air, Math.sin(this.dir) * ps, Math.cos(this.dir) * ps);
+      if (this.glide && this.act === 'air') this.game.set_player_air(clear, true, this.glide.vx || 1e-4, this.glide.vz);
+      else this.game.set_player_air(clear, air, Math.sin(this.dir) * ps, Math.cos(this.dir) * ps);
     }
 
     // Sprint feel: the camera widens and drops into a shoulder-heavy bob in step with the stride.
