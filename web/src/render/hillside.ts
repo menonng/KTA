@@ -502,7 +502,7 @@ export class Hillside {
       dz /= l;
       if (i > 0) s += Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
       const x = pts[i * 2], z = pts[i * 2 + 1], hx = -dz * (w / 2), hz = dx * (w / 2);
-      const l0 = a.v(x + hx, 0.03, z + hz, 0, 1, 0, -w / 2 / tu, s / tu), r0 = a.v(x - hx, 0.03, z - hz, 0, 1, 0, w / 2 / tu, s / tu);
+      const l0 = a.v(x + hx, 0.05, z + hz, 0, 1, 0, -w / 2 / tu, s / tu), r0 = a.v(x - hx, 0.05, z - hz, 0, 1, 0, w / 2 / tu, s / tu);
       if (prev) a.quad(prev[0], l0, r0, prev[1], 0, 1, 0);
       prev = [l0, r0];
     }

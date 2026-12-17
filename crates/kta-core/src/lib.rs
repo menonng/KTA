@@ -636,6 +636,19 @@ impl World {
                 } else {
                     facade::ty(facade::mat::RENDER, facade::fen::PUNCH)
                 };
+                // Most of their flat roofs wear a skirt of tiles (기와 돌림): the seed's high byte
+                // is drawn again until the roof rule gives one (the low byte, the façade's, kept;
+                // the roof stays flat for the roof props laid at boot).
+                if mesh::roof_style(b) == mesh::roof::FLAT && b.height > 5.0 && b.height <= 17.0 && r % 10 < 8 {
+                    let mut c = b.clone();
+                    for k in 1..=255u16 {
+                        c.seed = (b.seed & 0xff) | (((b.seed >> 8) ^ k) << 8);
+                        if mesh::roof_style(&c) == mesh::roof::SKIRT {
+                            self.map.buildings[bi].seed = c.seed;
+                            break;
+                        }
+                    }
+                }
             }
         }
         if !h.pieces.is_empty() {

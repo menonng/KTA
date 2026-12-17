@@ -389,6 +389,7 @@ impl Hill {
                 }
             }
             // Runs steeper than walk_slope for 14 m and more (inside the zone).
+            let mut steep = false;
             let mut i = 0;
             while i < samp.len() {
                 if samp[i].2.abs() < self.spec.walk_slope || !inb(samp[i].0) {
@@ -401,15 +402,28 @@ impl Hill {
                 }
                 if j - i >= 14 {
                     self.lane(ri as u32, &samp[i..=j], t, segs, &in_house);
+                    steep = true;
                 }
                 i = j + 1;
+            }
+            // A lane with a steep run is paved in stone blocks all along (inside the zone), its
+            // gentler ends too: the paving stops short of the treads at TREAD_IN.
+            if steep {
+                let mut pts: Vec<P2> = Vec::new();
+                for (p, _, _) in samp.iter().chain(std::iter::once(&([f32::MAX, f32::MAX], [0.0, 0.0], 0.0))) {
+                    if inb(*p) {
+                        pts.push(*p);
+                    } else if pts.len() >= 2 {
+                        self.ramps.push(Ramp { pts: std::mem::take(&mut pts), w: 2.0 * TREAD_IN - 0.1 });
+                    } else {
+                        pts.clear();
+                    }
+                }
             }
         }
     }
 
     fn lane(&mut self, ri: u32, run: &[(P2, P2, f32)], t: &Terrain, segs: &[(P2, P2, f32, u8, f32)], in_house: &dyn Fn(P2) -> bool) {
-        // (the paving stops short of the treads at TREAD_IN)
-        self.ramps.push(Ramp { pts: run.iter().map(|s| s.0).collect(), w: 2.0 * TREAD_IN - 0.1 });
         // humps every ~22 m
         let mut k = 8;
         while k + 4 < run.len() {

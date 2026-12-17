@@ -304,6 +304,13 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 다시 만들기: `python3 -I tools/world/terrain_geo.py web/public/data seoul <DEM 접두어> --base 11.5`(DEM은 GEDTM30 10 m 보간 f32+json, 커밋 금지). 끄기 `?flat`, 디버그 `__kta.terrain.T/W/slope/split/near/hide`
 - 한계: 물리가 평평해서 축대·절벽 같은 끊긴 높이가 없고 계단길은 경사로로 걸립니다. 비탈에서 건물 오르막 쪽은 땅에 묻히고, 벽에 붙은 간판·편의점 실내는 T로 휘어 받침으로 든 건물과 조금 어긋납니다. 움푹한 길 밑의 역은 길을 따라 기웁니다. 언덕 위 대합실은 띠 안에서 최대 2배까지 높아질 수 있습니다. 실제 GPU 프레임 시간은 재지 못했습니다
 
+### 북아현동 시범 구역 (2026-12-17, 코어 `hill.rs`, `web/src/render/hillside.ts`·`hilltex.ts`, `web/public/data/seoul.hillside.json`, `tools/compare/`, 문서 (52))
+- 북아현동 113 일대 300×300 m(지역 x 2850~3150, z -600~-300)에만 작은 단차가 물리까지 있습니다. 작은 집(높이 16 m·면적 400 m² 이하)은 자기 마당 단 위에 앉고(받침을 `terrain.ts` `padOverride`로 덮어씀), 단 둘레의 축대는 코어 벽(`contact::WALL`)입니다. 가파른 생활도로(12 % 이상 14 m 넘게) 옆에는 수평 디딤판 계단길(중심선에서 2.4~3.5 m), 길에는 돌블록 포장·노랑검정 과속방지턱이 있습니다. 구역 밖은 그대로입니다
+- 걷기는 `climb.ts` 표면 제공자(단: 서기·밀어내기·난간, 디딤판: 0.45 m 단 오르기)이고, 코어는 `World::hill_top`으로 소품·행인 높이를 맞춥니다. 시범 구역을 넓히거나 옮기면 json의 `box`와 `flat` 앞 네 값을 함께 고칩니다. 끄기 `?nohill`, 디버그 `__kta.hill.stats/top/list/buildNow`
+- 차로와 겹치지 않게 생활도로는 max(폭/2, 2.2)+0.1 m를 마당에서 비우고, 디딤판이나 마당 위에 세워진 주차 차량은 불러올 때 치웁니다(`Hillside.unpark`). `lanecheck`·`drivecheck`에 `HILL=web/public/data/seoul.hillside.json`을 붙이면 시범 구역을 넣고 검사합니다(넣기 전과 drivecheck 0.080회/km 같음, lanecheck 막힌 표본 +5)
+- 같은 자리 비교: `node tools/compare/compare.mjs <config.json> --port <p> --out <dir>`(예시 `tools/compare/example.json`). 참고 사진·영상 프레임은 스크래치패드에만 둡니다
+- 남은 것: 영상의 정확한 촬영 지점은 찾지 못했고 비교는 '비슷한 자리'입니다. 녹청 기와 모임지붕(지붕 색은 셰이더 무작위라 녹색은 약 10 %), 옥상 증축, 변압기 전주는 하지 못했습니다. 집 받침이 들리면 벽에 붙은 간판·근경 키트가 조금 어긋날 수 있습니다. 실제 GPU 프레임 시간은 재지 못했습니다
+
 ### 그 밖
 - 캠퍼스 경비실·고깔·차단기, 포장(회색 화강석 블록 + 적갈색 벽돌)
 - #67 모든 모델에 실제 이미지 텍스처. 최소한 GTA SA 수준을 목표로 합니다.
