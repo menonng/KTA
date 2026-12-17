@@ -34,6 +34,7 @@ import { Q } from '../settings';
 import { SURFACE } from './surface';
 import { setRiverField } from './riverground';
 import { dropAfterUpload, instancedByCell, splitByCell } from './lean';
+import { vegTint, willowTint } from './seasonveg';
 import { ballastTexture, concreteTexture, railingTexture, revetmentTexture, rippleTexture, steelTexture, streakTexture, willowTexture } from './hantex';
 
 /** Water surface (m, street level 0). */
@@ -1380,6 +1381,14 @@ export class HanRiver {
   private buildIslands() {
     const m = triMat(willowTexture(), 0xffffff, 0.12, { roughness: 0.95 });
     const crownM = triMat(willowTexture(), 0xc8d6b0, 0.3, { roughness: 0.9 });
+    // on the season (render/seasonveg.ts): willows green first in spring and stand bare in winter;
+    // the island grass browns in winter
+    vegTint(crownM, willowTint());
+    vegTint(m, (s) => {
+      const g = s.grass, k = g < 0 ? -g * 0.8 : g;
+      const to = g < 0 ? [1.35, 1.05, 0.6] : [0.9, 1.08, 0.85];
+      return [1 + (to[0] - 1) * k, 1 + (to[1] - 1) * k, 1 + (to[2] - 1) * k];
+    });
     const trunkM = triMat(concreteTexture(), 0x5a4c3e, 0.6);
     const crowns: THREE.Matrix4[] = [], trunks: THREE.Matrix4[] = [];
     const maxTrees = Q.id === 'low' ? 600 : 2600;

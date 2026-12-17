@@ -4,11 +4,14 @@
 // nothing changes. Over the river (d > 0) the ground is not drawn (render/hanriver.ts builds what
 // is below: banks, water, islands, bridges); inside a riverside park it is lawn.
 import * as THREE from 'three';
+import { VEG } from './seasonveg';
 
 export const RIVER = {
   tRiver: { value: null as THREE.Texture | null },
   /** x0, z0, 1 / width (m), 1 / height (m); z = 0 while there is no river */
   uRvBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** The grass's season (render/seasonveg.ts). */
+  uVegGrass: VEG.uVegGrass,
 };
 
 export function setRiverField(tex: THREE.Texture, box: number[]) {
@@ -20,6 +23,7 @@ export function setRiverField(tex: THREE.Texture, box: number[]) {
 export const RIVER_LIB = /* glsl */ `
 uniform sampler2D tRiver;
 uniform vec4 uRvBox;
+uniform vec4 uVegGrass;
 // x: signed distance to the Han's bank top (m, > 0 over the river), y: riverside park 0..1
 vec2 kRiver(vec2 p) {
   if (uRvBox.z <= 0.0) return vec2(-32.0, 0.0);
@@ -40,6 +44,12 @@ vec3 kLawn(vec2 p, vec2 pw) {
   c *= 0.96 + 0.06 * stripe;
   float f = 1.0 - smoothstep(0.015, 0.05, max(pw.x, pw.y));
   float bl = kH2(floor(p * 45.0));
-  return c * mix(1.0, 0.72 + 0.56 * bl, f);
+  c *= mix(1.0, 0.72 + 0.56 * bl, f);
+  // the season (render/seasonveg.ts): dormant straw in winter, fresher in spring, deep in summer
+  float g = uVegGrass.x;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  if (g < 0.0) c = mix(c, l * vec3(3.3, 2.5, 1.15), -g * 0.85);
+  else c = mix(c, c * mix(vec3(0.95, 1.12, 0.8), vec3(1.2, 1.28, 0.85), uVegGrass.y), g);
+  return c;
 }
 `;
