@@ -133,6 +133,7 @@ export class PropStreamer {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
+    mesh.name = 'surface:props'; // render/viewcull.ts
     this.scene.add(mesh);
     const bytes = pos.byteLength + nrm.byteLength + col.byteLength + idx.byteLength;
     this.bytes += bytes;
@@ -232,6 +233,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
     (wg.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
     const wires = new THREE.LineSegments(wg, wireMat);
     wires.matrixAutoUpdate = false;
+    wires.name = 'surface:wires';
     scene.add(wires);
   }
 
@@ -265,6 +267,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   cg.setAttribute('aW', new THREE.InstancedBufferAttribute(widths, 1));
   cross.count = nCw;
   cross.receiveShadow = true;
+  cross.name = 'surface:crossings';
   scene.add(cross);
 
   // Tactile paving (점자블록): yellow 300 mm blocks, dots (warning) or bars
@@ -317,6 +320,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   tg.setAttribute('aT', new THREE.InstancedBufferAttribute(tSize, 3));
   tact.count = nT;
   tact.receiveShadow = true;
+  tact.name = 'surface:tactile';
   scene.add(tact);
 
   // Light pools under street lamps (night only, additive).
@@ -375,6 +379,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
     for (const pools of instancedByCell(lg, lm, items)) {
       pools.renderOrder = 2;
       pools.visible = show;
+      pools.name = 'surface:lamp-pools';
       scene.add(pools);
     }
   }
@@ -435,6 +440,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   cones.count = 0;
   cones.renderOrder = 3;
   cones.frustumCulled = false;
+  cones.name = 'surface:lamp-cones';
   scene.add(cones);
   // main.ts hides them by day and underground (no draw at all).
   cones.visible = false;

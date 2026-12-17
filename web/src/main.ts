@@ -9,6 +9,8 @@ import { BIT, Input } from './platform/input';
 import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, updateEntrances } from './render/entrance';
+import { drawSkip, skipEmptyDraws } from './render/drawskip';
+import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
 import { stationDump } from './render/stationdump';
 import { TCard } from './play/tcard';
@@ -198,6 +200,8 @@ async function boot() {
   // The shadow map is redrawn every other frame, or at once after a jump (see frame()).
   renderer.shadowMap.autoUpdate = false;
   installTextureDetail(renderer);
+  skipEmptyDraws(renderer);
+  if (params.has('noskip')) drawSkip.paused = true;
   installSpecularAA();
   installUltraMaterials(renderer); // 최상: soft sun shadows, hashed cut-outs under TAA
 
@@ -304,6 +308,9 @@ async function boot() {
     }
     return false;
   };
+  const placeCull = new PlaceCull(scene, renderer, () => station.holes, () => (stationReady ? station.group : null));
+  if (params.has('nocull')) placeCull.enabled = false;
+  markSurface(env.sky);
   let underK = 0; // 0 street light .. 1 station light (eased)
   /** How far the view reaches while deep underground (a platform is 200 m long). */
   const DEEP_FAR = 320;
@@ -317,7 +324,7 @@ async function boot() {
   // The artwork streams in after the first frames (about 15 MB of KTX2).
   const signs = SignView.all(game.signs());
   const signLayer = buildSigns(atlas, signs, env.night);
-  scene.add(signLayer.group);
+  scene.add(markSurface(signLayer.group, 'signs'));
   let signTexBytes = 0;
   // (about 50-70 MB: fetched once loading is over, so it does not share the line with the map,
   // the cars and the people the game cannot start without)
@@ -332,7 +339,7 @@ async function boot() {
   const props = new PropStreamer(game, memory, scene, env.night);
   // CC0 models (Poly Haven): streamed with the prop cells, plus static sets.
   const models = new ModelLayer(renderer);
-  scene.add(models.group);
+  scene.add(markSurface(models.group, 'models'));
   props.models = models;
   // Kitbash ring: façade and alley detail as real geometry near the camera (?nokit: off).
   const kit = params.has('nokit') ? null : new Kit(game, 230 * Math.min(1.25, Math.max(0.5, Q.lod)));
@@ -402,7 +409,7 @@ async function boot() {
   await pause('차량');
   const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()));
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
-  scene.add(carLayer.group);
+  scene.add(markSurface(carLayer.group, 'cars'));
   const traffic = new Traffic(lanes);
   // Junction signals (4-aspect vehicle heads, pedestrian heads with countdown, stop lines). The
   // ground under each head was found while the core set up (no walking-surface cells built here).
@@ -419,7 +426,7 @@ async function boot() {
     new Float32Array(game.stop_lines()),
     (x, z) => headY.get(`${x},${z}`) ?? game.ground_y(x, z),
   );
-  scene.add(signals.group);
+  scene.add(markSurface(signals.group, 'signals'));
   traffic.setSignals(signals);
   {
     // Buses on the median busways dwell at the median platforms.
@@ -1027,7 +1034,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     restore = reveal();
     renderer.setRenderTarget(warmRT);
     renderer.shadowMap.needsUpdate = true;
+    const skipWas = drawSkip.paused;
+    drawSkip.paused = true;
     renderer.render(scene, camera);
+    drawSkip.paused = skipWas;
     renderer.setRenderTarget(null);
     restore();
   };
@@ -1635,7 +1645,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       station.update(0, false, tx, tz);
       renderer.shadowMap.needsUpdate = true;
       renderer.info.reset();
+      placeCull.begin(camera, ey < -0.5, false, !!station.showAll);
       post.render(scene, camera, env.grade);
+      placeCull.end();
       station.showAll = false;
       if (!read) return null;
       const gl = renderer.getContext();
@@ -1830,6 +1842,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     prof,
     spikes,
     profLast,
+    drawSkip,
+    placeCull,
     /** Debug (drive tests): the camera, frames drawn, the traffic lanes. */
     cam: camera,
     frameNo: () => frameCount,
@@ -2876,7 +2890,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Behind the full-screen map the 3D view is all but hidden (a 92 % veil): one frame in eight
     // keeps streaming, uploads and the temporal passes alive and leaves the GPU to the map; none
     // at all while the map is being dragged, zoomed or painted.
-    if (!wmap.open || (!wmap.busy() && mapFrames++ % 8 === 0)) post.render(scene, camera, env.grade);
+    if (!wmap.open || (!wmap.busy() && mapFrames++ % 8 === 0)) {
+      // Street and stations hide each other when no stair opening is in view (render/viewcull.ts).
+      placeCull.begin(camera, under || !!track?.active, inside, !!station.showAll);
+      post.render(scene, camera, env.grade);
+      placeCull.end();
+    }
     if (!wmap.open) mapFrames = 0;
     if (!firstFrameMs) firstFrameMs = Math.round(performance.now() - t0);
     // The phone camera rolls on the punch: a still of this very frame for the clip.
