@@ -23,6 +23,7 @@ pub mod props;
 pub mod prof;
 pub mod sim;
 pub mod station_depth;
+pub mod station_plan;
 pub mod station_route;
 pub mod stream;
 pub mod streets;
