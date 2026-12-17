@@ -159,7 +159,7 @@ export function openWeather(el: HTMLElement, d: WeatherAppDeps): { close(): void
     let hh = '';
     for (let k = 0; k <= 24; k++) {
       const t = (hourNow + k) / 24;
-      const a = c.sample(t), doy = c.doyAt(t), hr = (((hourNow + k) % 24) + 24) % 24;
+      const a = k === 0 ? c.air : c.sample(t), doy = c.doyAt(t), hr = (((hourNow + k) % 24) + 24) % 24;
       const night = isNight(doy, hr + 0.5);
       const p = chance(c, t);
       const mm = a.rate >= 0.1 ? `${a.rate < 1 ? a.rate.toFixed(1) : Math.round(a.rate)}mm` : p >= 30 ? `${p}%` : '';

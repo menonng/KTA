@@ -4,12 +4,14 @@
 // steps crunching in snow or slapping through puddles. Indoors, underground and in a car the
 // weather is quieter and muffled (a low-pass by cover).
 //
-// The buffers are synthesised (audio/weathergen.ts) the first time each is wanted, one per frame,
-// and nothing is downloaded. The insects' season and hours are estimates: cicadas from late July
+// The buffers are synthesised (audio/weathergen.ts) the first time each is wanted, in a worker
+// (audio/weatherWorker.ts; on the main thread one per frame if a worker cannot start), and nothing
+// is downloaded. The insects' season and hours are estimates: cicadas from late July
 // to early September on warm days (08-19 h), crickets from August to early October after dark.
 import type { Audio } from './audio';
 import type { WeatherHere } from '../sim/weatherlife';
-import { cicadas, crickets, rain, snowStep, thunder, wetStep, wind, type Pcm } from './weathergen';
+import type { Pcm } from './weathergen';
+import { makeWeatherPcm } from './weatherWorker';
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const sstep = (a: number, b: number, x: number) => {
@@ -53,6 +55,8 @@ export class WeatherAudio {
   private stepN = 0;
   private here: WeatherHere | null = null;
   private out: GainNode | null = null;
+  private worker: Worker | null | undefined;
+  private asked = new Set<string>();
 
   constructor(private audio: Audio) {
     // Steps: the protagonist's footfalls (audio.ts calls this on each one).
@@ -70,20 +74,49 @@ export class WeatherAudio {
     return b;
   }
 
-  /** The buffer `key`, or null while it waits its turn to be made (one per frame). */
+  /** The buffer `key`, or null while it is being made. */
   private buf(key: string): AudioBuffer | null {
     const b = this.bufs.get(key);
     if (b) return b;
-    if (!this.want.includes(key)) this.want.push(key);
+    if (this.asked.has(key)) return null;
+    const w = this.startWorker();
+    if (w) {
+      this.asked.add(key);
+      w.postMessage({ key, rate: this.ctx!.sampleRate });
+    } else if (!this.want.includes(key)) this.want.push(key);
     return null;
   }
 
+  private startWorker(): Worker | null {
+    if (this.worker !== undefined) return this.worker;
+    try {
+      const w = new Worker(new URL('./weatherWorker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e: MessageEvent<{ key: string } & Pcm>) => {
+        if (this.ctx) this.bufs.set(e.data.key, this.toBuffer(e.data));
+        this.ms.made++;
+      };
+      w.onerror = () => {
+        // fall back to the main thread for whatever was asked
+        w.terminate();
+        this.worker = null;
+        for (const k of this.asked) if (!this.bufs.has(k) && !this.want.includes(k)) this.want.push(k);
+        this.asked.clear();
+      };
+      this.worker = w;
+    } catch {
+      this.worker = null;
+    }
+    return this.worker;
+  }
+
+  /** Debug: buffers made, and the longest made on the main thread (ms). */
+  readonly ms = { made: 0, mainMax: 0 };
+
   private make(key: string) {
-    const rate = this.ctx!.sampleRate;
-    const [name, arg] = key.split(':');
-    const n = Number(arg ?? 0);
-    const p = name === 'rainLight' ? rain(rate, 'light') : name === 'rainHeavy' ? rain(rate, 'heavy') : name === 'wind' ? wind(rate) : name === 'cicadas' ? cicadas(rate) : name === 'crickets' ? crickets(rate) : name === 'thunder' ? thunder(rate, n, 31 + n) : name === 'snow' ? snowStep(rate, n) : wetStep(rate, n);
-    this.bufs.set(key, this.toBuffer(p));
+    const t = performance.now();
+    this.bufs.set(key, this.toBuffer(makeWeatherPcm(key, this.ctx!.sampleRate)));
+    this.ms.made++;
+    this.ms.mainMax = Math.max(this.ms.mainMax, Math.round(performance.now() - t));
   }
 
   private loop(v: Voice): Loop | null {
@@ -122,7 +155,7 @@ export class WeatherAudio {
     const shut = h.cover;
     const keep = (1 - shut) * (h.car ? M.car : 1) + shut * M.inside;
     const lp = shut > 0.5 ? M.insideLp : h.car ? M.carLp : 18000;
-    const liquid = a.rate * (1 - a.snowShare * 0.85);
+    const liquid = a.rate * (1 - a.snowShare);
     const target: Record<Voice, number> = {
       rainLight: M.rainLight * sstep(0.02, 0.8, liquid) * (1 - 0.55 * sstep(5, 20, liquid)),
       rainHeavy: M.rainHeavy * sstep(1.5, 18, liquid),
@@ -190,6 +223,6 @@ export class WeatherAudio {
   stats() {
     const out: Record<string, number> = {};
     for (const [k, L] of Object.entries(this.loops)) out[k] = Math.round((L?.g.gain.value ?? 0) * 1000) / 1000;
-    return { loops: out, buffers: [...this.bufs.keys()], waiting: [...this.want] };
+    return { loops: out, buffers: [...this.bufs.keys()], waiting: [...this.want, ...[...this.asked].filter((k) => !this.bufs.has(k))], worker: !!this.worker, made: this.ms.made, mainMaxMs: this.ms.mainMax };
   }
 }

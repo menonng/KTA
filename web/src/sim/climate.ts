@@ -508,6 +508,12 @@ export class Climate {
     this.doy0 = (((doyOf(month, day) - this.day * this.pace) % YEAR) + YEAR) % YEAR;
     this.respin();
   }
+  /** Change how many calendar days go by each game day, keeping today's date (the settings screen). */
+  setPace(n: number) {
+    const today = this.doy;
+    this.pace = Math.min(60, Math.max(0.1, n));
+    this.doy0 = (((today - this.day * this.pace) % YEAR) + YEAR) % YEAR;
+  }
   setDoy(doy: number) {
     const d = dateOf(doy);
     this.setDate(d.month, d.day);
