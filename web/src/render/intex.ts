@@ -920,6 +920,29 @@ const T: Record<string, TexDef> = {
       speckle(g, r, w, h, 400, '#5a5850', 0.25);
     },
   },
+  tankPanel: {
+    w: 256, h: 256, rep: true,
+    draw: (g, r, w, h) => {
+      // a sectional FRP water tank: square panels a metre each, the bolted flanges between them
+      g.fillStyle = '#d9d2bd';
+      g.fillRect(0, 0, w, h);
+      speckle(g, r, w, h, 2500, '#a89f88', 0.3, 2);
+      for (let y = 0; y < h; y += 128)
+        for (let x = 0; x < w; x += 128) {
+          g.fillStyle = 'rgba(255,255,255,0.12)';
+          g.fillRect(x + 24, y + 24, 80, 80);
+          g.fillStyle = 'rgba(80,70,50,0.18)';
+          g.fillRect(x + 24, y + 102, 80, 3);
+        }
+      grid(g, w, h, 128, 128, '#8f8670', 5);
+      g.fillStyle = '#6a6250';
+      for (let y = 0; y < h; y += 128) for (let x = 6; x < w; x += 16) g.fillRect(x, y + 1, 3, 3);
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle = `rgba(90,80,60,${0.06 + r() * 0.08})`;
+        g.fillRect(r() * w, r() * h * 0.3, 2 + r() * 3, h * (0.3 + r() * 0.5));
+      }
+    },
+  },
   railing: {
     w: 64, h: 64, rep: true,
     draw: (g, r, w, h) => {
@@ -974,6 +997,33 @@ export function nameTex(name: string, bg: string, fg: string) {
   return key;
 }
 
+/** A building's directory board in its lobby: the name over the list of floors and tenants. */
+export function directoryTex(name: string, rows: [string, string][]) {
+  const key = `dir:${name}`;
+  if (!extra.has(key))
+    extra.set(key, {
+      w: 256,
+      h: 512,
+      draw: (g, r, w, h) => {
+        g.fillStyle = '#2b2d2f';
+        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#16181a';
+        g.fillRect(8, 8, w - 16, h - 16);
+        speckle(g, r, w, h, 300, '#fff', 0.04);
+        text(g, name, w / 2, 40, 26, '#e7dcc0', 900, 'center', w - 24);
+        g.fillStyle = '#8a7a5a';
+        g.fillRect(20, 64, w - 40, 2);
+        const lh = Math.min(34, (h - 90) / Math.max(1, rows.length));
+        rows.forEach(([f, t], i) => {
+          const y = 86 + i * lh;
+          text(g, f, 34, y, 18, '#e7dcc0', 800, 'center');
+          text(g, t, 62, y, 16, '#d8d8d2', 600, 'left', w - 76);
+        });
+      },
+    });
+  return key;
+}
+
 /** The floor indicator of a lift (number drawn into the canvas each time it changes). */
 export function indicatorCanvas() {
   const c = document.createElement('canvas');
@@ -1012,12 +1062,12 @@ function tex(key: string) {
 }
 
 /** How each surface shines (roughness, metalness) and whether it gives light. */
-const LOOK: Record<string, { rough?: number; metal?: number; glow?: number; alpha?: boolean; side?: THREE.Side }> = {
+const LOOK: Record<string, { rough?: number; metal?: number; glow?: number; alpha?: boolean; side?: THREE.Side; out?: boolean }> = {
   steel: { rough: 0.3, metal: 0.8 },
   grillTop: { rough: 0.35, metal: 0.7 },
   elevator: { rough: 0.3, metal: 0.8 },
   doorSteel: { rough: 0.3, metal: 0.8 },
-  railing: { rough: 0.4, metal: 0.6 },
+  railing: { rough: 0.4, metal: 0.6, out: true },
   drum: { rough: 0.6, metal: 0.4 },
   blackMetal: { rough: 0.5, metal: 0.5 },
   mirror: { rough: 0.05, metal: 0.6, glow: 0.25 },
@@ -1028,15 +1078,21 @@ const LOOK: Record<string, { rough?: number; metal?: number; glow?: number; alph
   neon: { glow: 1.0 },
   fridge: { glow: 0.45 },
   clothesRack: { alpha: true, side: THREE.DoubleSide },
-  heli: { alpha: true },
-  canopyCloth: { rough: 0.8, side: THREE.DoubleSide },
+  heli: { alpha: true, out: true },
+  canopyCloth: { rough: 0.8, side: THREE.DoubleSide, out: true },
+  roofDeck: { rough: 0.9, out: true },
+  acUnit: { rough: 0.6, metal: 0.2, out: true },
+  tankPanel: { rough: 0.7, out: true },
+  lobbyStone: { rough: 0.25, metal: 0.05 },
 };
 
-/** The material for texture `key` (shared by every interior). */
-export function mat(key: string): THREE.Material {
-  let m = matCache.get(key);
+/** The material for texture `key` (shared by every interior); `outdoor`: the same texture out of doors (no glow). */
+export function mat(key: string, outdoor = false): THREE.Material {
+  const ck = outdoor ? `${key}|out` : key;
+  let m = matCache.get(ck);
   if (!m) {
-    const k = key.startsWith('menu:') || key.startsWith('name:') ? { glow: 0.35 } : (LOOK[key] ?? {});
+    const k0 = key.startsWith('menu:') || key.startsWith('name:') || key.startsWith('dir:') ? { glow: 0.35 } : (LOOK[key] ?? {});
+    const k = outdoor ? { ...k0, glow: 0, out: true } : k0;
     const map = tex(key);
     // (every interior surface glows a little with its own texture: the room's lights, whatever
     // the street's light is; one program for all of them)
@@ -1047,14 +1103,15 @@ export function mat(key: string): THREE.Material {
       side: k.side ?? THREE.FrontSide,
       emissive: new THREE.Color(0xffffff),
       emissiveMap: map,
-      emissiveIntensity: k.glow ?? glowNow,
+      // (out of doors: lit by the sun and the street only)
+      emissiveIntensity: k.out ? 0 : (k.glow ?? glowNow),
     };
     if (k.alpha) {
       p.alphaTest = 0.5;
       p.transparent = false;
     }
     m = new THREE.MeshStandardMaterial(p);
-    matCache.set(key, m);
+    matCache.set(ck, m);
   }
   return m;
 }
@@ -1069,7 +1126,7 @@ let glowNow = 0.12;
 export function setInteriorGlow(night: number) {
   glowNow = 0.1 + 0.3 * night;
   for (const [k, m] of matCache) {
-    if (LOOK[k]?.glow || k.startsWith('menu:') || k.startsWith('name:')) continue;
+    if (LOOK[k]?.glow || LOOK[k]?.out || k.endsWith('|out') || k.startsWith('menu:') || k.startsWith('name:') || k.startsWith('dir:')) continue;
     (m as THREE.MeshStandardMaterial).emissiveIntensity = glowNow;
   }
 }

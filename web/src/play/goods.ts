@@ -110,6 +110,36 @@ export const GOODS: Record<string, Good> = Object.fromEntries(
     G({ id: 'cable', name: '충전 케이블', price: 5000, note: 'C타입 1m', kind: 'misc', model: 'box', col: '#f2f2f0', col2: '#2a2d33', label: 'USB-C' }),
     G({ id: 'battery', name: '건전지 AA 4개', price: 3000, note: '그냥 가지고 다니기', kind: 'misc', model: 'box', col: '#2a2d33', col2: '#e0a12a', label: 'AA' }),
     G({ id: 'pen', name: '볼펜', price: 1000, note: '검정 0.5', kind: 'misc', model: 'tube', col: '#f2f2f0', col2: '#1d1d1f', label: '볼펜' }),
+    // ---- street shops (play/walkin.ts): eaten or used there and then, never in the bag
+    // (prices from menu boards of 2025-26 in Mapo; the services are a price, a line and a rest)
+    G({ id: 's_tteok', name: '떡볶이 1인분', price: 4500, note: '자리에서 먹고 가기', kind: 'food', model: 'tteok', col: '#f2ede2', col2: '#c3341f', heal: 30 }),
+    G({ id: 's_sundae', name: '순대 1인분', price: 4500, note: '소금·막장 찍어서', kind: 'food', model: 'tteok', col: '#3a2a2a', col2: '#efe4d8', heal: 30 }),
+    G({ id: 's_twigim', name: '모둠튀김', price: 5000, note: '떡볶이 국물에 찍어서', kind: 'food', model: 'tteok', col: '#d9a35a', col2: '#c3341f', heal: 28 }),
+    G({ id: 's_ramen', name: '라면', price: 4500, note: '분식집 냄비 라면', kind: 'food', model: 'lunchbox', col: '#d9a040', col2: '#b8432a', heal: 32 }),
+    G({ id: 's_kimchijjigae', name: '김치찌개 백반', price: 9000, note: '공기밥·반찬 포함', kind: 'food', model: 'lunchbox', col: '#b8432a', col2: '#f2ede2', heal: 55 }),
+    G({ id: 's_jeyuk', name: '제육볶음', price: 10000, note: '공기밥 포함', kind: 'food', model: 'lunchbox', col: '#a8401f', col2: '#f2ede2', heal: 58 }),
+    G({ id: 's_gukbap', name: '돼지국밥', price: 9500, note: '부추·새우젓', kind: 'food', model: 'lunchbox', col: '#e9e2d0', col2: '#5a8a3a', heal: 60 }),
+    G({ id: 's_bibim', name: '비빔밥', price: 9500, note: '고추장 따로', kind: 'food', model: 'lunchbox', col: '#c98a3a', col2: '#4a7a3a', heal: 52 }),
+    G({ id: 's_samgyeop', name: '삼겹살 2인분', price: 32000, note: '숯불에 구워서 · 쌈 채소', kind: 'food', model: 'lunchbox', col: '#e8b8a6', col2: '#4a7a3a', heal: 80 }),
+    G({ id: 's_moksal', name: '목살 1인분', price: 16000, note: '숯불에 구워서', kind: 'food', model: 'lunchbox', col: '#d89a86', col2: '#4a7a3a', heal: 45 }),
+    G({ id: 's_naengmyeon', name: '후식 냉면', price: 6000, note: '고기 먹은 뒤에', kind: 'food', model: 'lunchbox', col: '#5a3a2a', col2: '#e9e2d0', heal: 20 }),
+    G({ id: 's_soju', name: '소주 한 병', price: 5000, note: '초록 병 · 취기는 없음', kind: 'drink', model: 'bottle', col: '#3f8a52', col2: '#e9f0e6', heal: 4 }),
+    G({ id: 's_beer', name: '생맥주 500cc', price: 4500, note: '시원하게 한 잔', kind: 'drink', model: 'bottle', col: '#e0a83a', col2: '#f6f2e6', heal: 6 }),
+    G({ id: 's_chicken', name: '후라이드치킨', price: 18000, note: '한 마리 · 무 포함', kind: 'food', model: 'lunchbox', col: '#c98a3a', col2: '#f2ede2', heal: 70 }),
+    G({ id: 's_nogari', name: '노가리', price: 8000, note: '고추장 마요', kind: 'food', model: 'lunchbox', col: '#d9c39a', col2: '#b8432a', heal: 18 }),
+    G({ id: 's_americano', name: '아메리카노 (매장)', price: 3500, note: '머그잔 · 앉아서', kind: 'drink', model: 'cupcoffee', col: '#f3f0e8', col2: '#7a4a2a', heal: 10 }),
+    G({ id: 's_latte', name: '카페라테 (매장)', price: 4500, note: '머그잔 · 앉아서', kind: 'drink', model: 'cupcoffee', col: '#f3f0e8', col2: '#b58a5a', heal: 12 }),
+    G({ id: 's_cake', name: '치즈케이크', price: 6500, note: '포크로', kind: 'food', model: 'bun', col: '#f2e2b0', col2: '#c9a36a', heal: 18 }),
+    G({ id: 's_cut', name: '커트', price: 15000, note: '샴푸·드라이 포함', kind: 'misc', model: 'box', col: '#2a2a2a', col2: '#e9e2d0' }),
+    G({ id: 's_perm', name: '펌', price: 60000, note: '두 시간쯤', kind: 'misc', model: 'box', col: '#2a2a2a', col2: '#e9e2d0' }),
+    G({ id: 's_scalp', name: '두피 스케일링', price: 25000, note: '머리가 시원해짐', kind: 'misc', model: 'box', col: '#2a2a2a', col2: '#e9e2d0', heal: 10 }),
+    G({ id: 's_pc1', name: 'PC 1시간', price: 1500, note: '아무 자리나 · 회원 아니어도 됨', kind: 'misc', model: 'ticket', col: '#14161c', col2: '#7fc4e8' }),
+    G({ id: 's_pcramen', name: 'PC방 라면', price: 4000, note: '자리로 가져다줌', kind: 'food', model: 'lunchbox', col: '#d9a040', col2: '#b8432a', heal: 30 }),
+    G({ id: 's_room1', name: '노래방 1시간', price: 20000, note: '빈 방 아무 데나', kind: 'misc', model: 'ticket', col: '#24182e', col2: '#e0c77a' }),
+    G({ id: 's_coin', name: '코인 노래 4곡', price: 2000, note: '한 곡 500원', kind: 'misc', model: 'ticket', col: '#24182e', col2: '#e0c77a' }),
+    G({ id: 's_consult', name: '매물 상담', price: 0, note: '원룸·투룸·상가 · 계약은 안 함', kind: 'misc', model: 'ticket', col: '#fbfaf5', col2: '#2a4a7a' }),
+    // ---- the outdoor shop: a canopy for jumping off roofs (play/chute.ts), carried in the bag
+    G({ id: 'parachute', name: '하늘결 BASE 낙하산', price: 180000, note: '공중에서 Space 또는 E로 펼침 · 한 번 쓰면 끝', kind: 'misc', model: 'pack', col: '#33493a', col2: '#c85a2c', label: '하늘결' }),
     // Clothes: every piece the shops sell, from play/clothes.ts (the one table).
     ...Object.values(CLOTHES)
       .filter((c) => !c.base && !c.crowdOnly)

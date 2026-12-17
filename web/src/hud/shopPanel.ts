@@ -28,6 +28,9 @@ export interface ShopDeps {
   /** The dealer will not sell (null: he will), and what he says. */
   refuse?: () => string | null;
   onResult: (ok: boolean, line: string) => void;
+  /** Goods besides the guns (the BASE canopy: play/freedom.ts), and buying one (null: money short). */
+  extra?: () => { id: string; name: string; note: string; price: number; have: string }[];
+  buyExtra?: (id: string) => string | null;
 }
 
 export class ShopPanel {
@@ -64,7 +67,8 @@ export class ShopPanel {
         this.msg.className = 'bm-msg no';
         return;
       }
-      const line = this.d.buy(b.dataset.buy as Buy);
+      const ex = b.dataset.buy!.startsWith('x:') ? b.dataset.buy!.slice(2) : null;
+      const line = ex ? (this.d.buyExtra?.(ex) ?? null) : this.d.buy(b.dataset.buy as Buy);
       this.msg.textContent = line ?? '돈이 모자랍니다';
       this.msg.className = `bm-msg ${line ? 'ok' : 'no'}`;
       this.d.onResult(!!line, line ?? '');
@@ -100,6 +104,9 @@ export class ShopPanel {
         const price = Math.round(BM_PRICES.ammo[w]! * k);
         return `<div class="bm-row ammo"><div><b>${WEAPONS[w].name} 탄약</b><small>${AMMO_BOX[w]}발 한 상자 · 지금 ${this.d.rounds(w)}발</small></div><i></i><button data-buy="ammo:${w}" ${money < price ? 'class="poor"' : ''}>${won(price)}</button></div>`;
       });
-    this.body.innerHTML = `<h4>무기</h4>${rows.join('')}${ammo.length ? `<h4>탄약</h4>${ammo.join('')}` : ''}`;
+    const gear = (this.d.extra?.() ?? []).map(
+      (g) => `<div class="bm-row"><div><b>${g.name}</b><small>${g.note}</small></div><i>${g.have}</i><button data-buy="x:${g.id}" ${money < g.price ? 'class="poor"' : ''}>${won(g.price)}</button></div>`,
+    );
+    this.body.innerHTML = `<h4>무기</h4>${rows.join('')}${ammo.length ? `<h4>탄약</h4>${ammo.join('')}` : ''}${gear.length ? `<h4>장비</h4>${gear.join('')}` : ''}`;
   }
 }

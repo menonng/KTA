@@ -343,6 +343,15 @@ export class Tumble {
     }
     const lift = Math.max(0, moves.lift);
     const feet = pv[1] + lift;
+    // under a canopy (play/chute.ts) the fall is no fall; with one in the bag there is time to open it
+    if (moves.glide) {
+      this.airPeak = NaN;
+      return;
+    }
+    if (moves.chuteReady && lift > DURABLE.fall.ragFrom) {
+      this.airPeak = Math.max(Number.isNaN(this.airPeak) ? feet : this.airPeak, feet);
+      return;
+    }
     if (Number.isNaN(this.airPeak)) this.airPeak = feet;
     this.airPeak = Math.max(this.airPeak, feet);
     if (moves.vy >= -1) return;

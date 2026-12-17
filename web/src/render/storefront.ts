@@ -92,7 +92,13 @@ export class Storefronts {
   private planAt = [Infinity, Infinity];
   stats = { planned: 0, unfit: 0, built: 0, dropped: 0, buildMs: 0 };
 
-  constructor(private scene: THREE.Scene, private game: Game, private list: readonly StreetCvs[]) {}
+  constructor(
+    private scene: THREE.Scene,
+    private game: Game,
+    private list: readonly StreetCvs[],
+    /** Where the doorways go (play/gaps.ts); without it straight to the core. */
+    private send?: (g: number[]) => void,
+  ) {}
 
   /** (x, z) in a site's frame: u along the front, v inwards from the wall line. */
   local(s: StoreSite, x: number, z: number): [number, number] {
@@ -344,7 +350,8 @@ export class Storefronts {
         if (!s.group) continue;
         for (const [u0, u1] of s.open) g.push(...this.world(s, u0, 0), ...this.world(s, u1, 0), s.y + H - 0.25);
       }
-      this.game.set_wall_gaps(new Float32Array(g));
+      if (this.send) this.send(g);
+      else this.game.set_wall_gaps(new Float32Array(g));
     }
     // the depth reset while the camera is outside in front of a store, near enough to see in
     let any = false;

@@ -832,6 +832,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     sound: (n, vol) => audio.play(n, { vol: vol ?? 0.5 }),
     busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || !!bm.inside || shop.open || shopping.open,
     fall: (drop) => tumble?.landed(drop) ?? false,
+    shops, signText: (l) => atlas.signs[l]?.t ?? '', bits: () => input.bits,
+    clock: () => ({ hour: hours, today: dayType(dayIndex), yesterday: dayType((dayIndex + 6) % 7) }),
   });
   // The protagonist thrown about as a ragdoll: long falls, cars, blasts, crashes (play/tumble.ts,
   // loaded a moment after the first frames; until then play.ts knocks him down the old way).
@@ -874,6 +876,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     markup: () => guard.priceK,
     refuse: () => guard.refusal(),
     onResult: (ok) => audio.voice.say(ok ? 'dealer_buy' : 'dealer_poor', { vol: 0.8, lp: 7000 }),
+    extra: () => free.bmGoods(),
+    buyExtra: (id) => free.bmBuy(id),
   });
   shop.onToggle = (open) => {
     input.enabled = !open;
@@ -2534,6 +2538,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         people.heroSeat = { x: q.x, y: q.y, z: q.z, yaw: q.yaw, sit: true };
       }
       else if (busRide.seatPose()) people.heroSeat = { ...busRide.seatPose()!, sit: true };
+      else if (free.seatPose()) people.heroSeat = { ...free.seatPose()!, sit: true };
       else if (people.heroSeat && (people.heroSeat as { sit?: boolean }).sit) people.heroSeat = null;
     }
     focusGroundHoles(px, pz);
@@ -2691,7 +2696,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
     // Drivers and passengers follow the cars' new positions.
     people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers())], camera);
-    people.addRiders(dt, riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf)), camera);
+    people.addRiders(dt, riderBuf, free.riders(riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf))), camera);
     carried.update();
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);

@@ -120,7 +120,8 @@ function metreUV(g: THREE.BufferGeometry, per = 1) {
   return g;
 }
 
-class Builder {
+/** Lays out a room's parts in its frame and merges them per material (play/towers.ts builds its lobbies with it too). */
+export class Builder {
   readonly parts = new Map<string, THREE.BufferGeometry[]>();
   readonly solids: Surface[] = [];
   readonly seats: Seat[] = [];
