@@ -698,12 +698,16 @@ export class Towers {
     this.d.gaps(g);
     // the lifts
     const feet = this.d.climb.feet;
+    const rode = this.inCar;
     this.inCar = null;
     for (const T of this.towers) {
       if (!T.built) continue;
+      // (on the car's floor as it was: at a few frames a second it moves metres in one)
+      const was = T.car.y - T.room.y;
       this.stepCar(T, dt);
       const [u, v] = this.local(T, px, pz);
-      const inCar = Math.abs(u - T.cu) < CAR_W / 2 && v > T.v0 && v < T.v0 + SHAFT_D && Math.abs(feet - (T.car.y - T.room.y)) < 0.6;
+      const inBox = Math.abs(u - T.cu) < CAR_W / 2 && v > T.v0 && v < T.v0 + SHAFT_D;
+      const inCar = inBox && (rode === T || Math.abs(feet - was) < 0.6) && Math.abs(feet - was) < 1.5;
       if (inCar) this.inCar = T;
       if (inCar && T.car.state !== 'open') this.d.climb.settle(px, pz, T.car.y - T.room.y + 0.05);
       this.doors(T);
