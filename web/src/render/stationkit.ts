@@ -629,7 +629,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     // the next station); the pair hall has AREX on one side, Gyeongui-Jungang on the other.
     const D = directions(def, ln);
     const dirs = (arex
-      ? [['디지털미디어시티 · 인천공항', "공항철도  AREX  ·  Incheon Int'l Airport"], ['서강대 · 용산', '경의중앙선  Gyeongui-Jungang  ·  Sogang Univ. · Yongsan']]
+      ? [['디지털미디어시티 · 인천공항', "공항철도  AREX  ·  Incheon Int'l Airport"], ['서강대 · 용산', '경의중앙선  Gyeongui-Jungang  ·  Seogangdae · Yongsan']]
       : toNext[0] ? [D[1], D[0]] : [D[0], D[1]]
     ).map(([a, b]) => face(() => lit(directionTex(a, b), 0.7), NOMAT));
     for (const side of [-1, 1]) {

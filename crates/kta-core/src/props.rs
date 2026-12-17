@@ -781,6 +781,9 @@ pub struct Props {
     pub wire_spans: Vec<f32>,
     /// Parked vehicles: x, z, yaw, type (see CAR_HALF), paint seed.
     pub parked: Vec<f32>,
+    /// Buildings whose own props (roof tanks, wall units ..) are not placed: a hand-built landmark
+    /// stands in their place (crate::campus).
+    pub bare: HashSet<u32>,
     /// x, z, yaw, width, length
     pub crosswalks: Vec<f32>,
     /// x, z, height of the street lamps' heads
@@ -1110,6 +1113,7 @@ impl Props {
             obstacles: Vec::new(),
             kit_obstacles: Vec::new(),
             parked: Vec::new(),
+            bare: HashSet::new(),
         }
     }
 
@@ -1222,7 +1226,10 @@ impl Props {
         let mut p = Props::empty(Keep::Cell(k));
         let mut ctx = Ctx { m, ix: &self.ix, tmp: Vec::new(), seen: Seen::default() };
         // Building props stand within 2 m of the footprint (the index boxes carry that pad).
-        let blds = self.ix.bld_grid.ids_in(lo, hi);
+        let mut blds = self.ix.bld_grid.ids_in(lo, hi);
+        if !self.bare.is_empty() {
+            blds.retain(|b| !self.bare.contains(b));
+        }
         p.place_buildings(&mut ctx, Some(&blds));
         // Road props stand within the road's half width + 4 m (the index boxes carry + 6 m).
         let mut roads: Vec<u32> = self.ix.road_grid.ids_in(lo, hi).into_iter().map(|s| self.ix.road_segs[s as usize].road).collect();

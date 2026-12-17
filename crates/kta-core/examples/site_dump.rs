@@ -28,7 +28,7 @@ fn main() {
         if !near(&b.pts) {
             continue;
         }
-        println!("{}{{\"i\":{i},\"h\":{:.1},\"lv\":{},\"kind\":{},\"shop\":{},\"pts\":[{}]}}", if first { "" } else { "," }, b.height, b.levels, b.kind, b.shop, pts(&b.pts));
+        println!("{}{{\"i\":{i},\"h\":{:.1},\"lv\":{},\"kind\":{},\"shop\":{},\"grounds\":{},\"seed\":{},\"pts\":[{}]}}", if first { "" } else { "," }, b.height, b.levels, b.kind, b.shop, b.grounds, b.seed, pts(&b.pts));
         first = false;
     }
     println!("],\"roads\":[");

@@ -77,6 +77,9 @@ const FS = 5;
  * The woods' trees of a block (park_geo.rs `forest_trees`): one per 5 m cell of the world grid,
  * jittered, where the ground 1.5 m round is all forest floor. x, z, pine 0/1, scale.
  */
+/** Clearings other layers keep in the woods (render/campus.ts: the spire's plaza, the name stones); set before the blocks are built. */
+export const forestClear: { x: number; z: number; r: number }[] = [];
+
 export function forestTrees(bi: number, bj: number, cls: (x: number, z: number) => number): Float32Array {
   const out: number[] = [];
   const n = BLOCK / FS;
@@ -87,6 +90,7 @@ export function forestTrees(bi: number, bj: number, cls: (x: number, z: number) 
       const jx = (h & 1023) / 1023 - 0.5, jz = ((h >>> 10) & 1023) / 1023 - 0.5;
       const x = Math.fround((wi + 0.5 + jx * 0.8) * FS), z = Math.fround((wj + 0.5 + jz * 0.8) * FS);
       if (cls(x, z) !== G.FOREST || cls(x + 1.5, z) !== G.FOREST || cls(x - 1.5, z) !== G.FOREST || cls(x, z + 1.5) !== G.FOREST || cls(x, z - 1.5) !== G.FOREST) continue;
+      if (forestClear.length && forestClear.some((c) => Math.hypot(x - c.x, z - c.z) < c.r)) continue;
       out.push(x, z, ((h >>> 20) & 255) < 110 ? 1 : 0, 0.8 + ((h >>> 28) & 15) / 15 * 0.5);
     }
   return new Float32Array(out);

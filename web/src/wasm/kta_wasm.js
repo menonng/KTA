@@ -829,6 +829,20 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * Hand over the university campuses (the `flat` of <region>.campus.json): returns the
+     * building chunks to mesh again (World::set_campus).
+     * @param {Float32Array | number[]} flat
+     * @returns {Uint32Array}
+     */
+    set_campus(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_set_campus(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
      * Hand over the apartment complexes (the `flat` of <region>.complexes.json): returns the
      * building chunks to mesh again (World::set_complexes).
      * @param {Float32Array | number[]} flat

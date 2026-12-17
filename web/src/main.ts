@@ -2211,6 +2211,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     Object.assign(api, { plinths: p });
     return p;
   });
+
+  let campus: import('./render/campus').Campuses | null = null;
   void framesDrawn.then(async () => {
     const { Complexes } = await import('./render/complexes');
     complexes = await Complexes.load(here.id, {
@@ -2223,6 +2225,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { FuelStations } = await import('./render/fuel');
     fuel = await FuelStations.load(here.id, game, scene);
     Object.assign(api, { fuel });
+    // University campuses: 무악대학교's halls, the valley, the spire, name stones (render/campus.ts; ?nocampus: off; before the parks: it keeps clearings in their woods).
+    const { Campuses } = await import('./render/campus');
+    if (!params.has('nocampus')) campus = await Campuses.load(here.id, { game, scene, models, climb: free.climb, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) });
+    Object.assign(api, { campus });
     // Parks and green areas all over the map (render/parks.ts).
     const { Parks } = await import('./render/parks');
     parks = await Parks.load(here.id, { game, scene, models, compile: lms.onModel });
@@ -2697,6 +2703,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     fuel?.update(dt, px, pz);
     parks?.update(dt, px, pz);
     hillside?.update(dt, px, pz);
+    campus?.update(dt, px, pz, env.night.value);
     lms.update(px, pz, env.night.value);
     mark('sites');
     // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load

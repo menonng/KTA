@@ -1,6 +1,7 @@
 //! KTA game core: platform-independent world state, procedural meshes and
 //! simulation. Compiled to WASM for the web client and tested natively.
 
+pub mod campus;
 pub mod cellgrid;
 pub mod climb;
 pub mod complex;
@@ -110,6 +111,11 @@ pub struct World {
     pub pads: Vec<f32>,
     /// The small steps of a hillside pilot zone (crate::hill, `set_hill`).
     pub hill: Option<hill::Hill>,
+    /// Buildings a hand-built landmark stands in for (crate::campus, `set_campus`): not meshed,
+    /// no facade kit or props; their walls still collide. Empty until then.
+    pub hidden: Vec<bool>,
+    /// The campuses are in (`set_campus` is called once).
+    campus_set: bool,
 }
 
 /// What a vehicle ran into (`World::contact_at`).
@@ -359,6 +365,8 @@ impl WorldBoot {
             terrain: None,
             pads: Vec::new(),
             hill: None,
+            hidden: Vec::new(),
+            campus_set: false,
         }
     }
 }
@@ -516,7 +524,7 @@ impl World {
         for &bi in ids {
             let b = &self.map.buildings[bi as usize];
             let n = b.pts.len();
-            if n < 3 {
+            if n < 3 || self.hidden.get(bi as usize).copied().unwrap_or(false) {
                 continue;
             }
             let style = mesh::roof_style(b);
@@ -607,13 +615,22 @@ impl World {
 
     /// Mesh chunk `i` into `chunk_buf` (full detail, or the distant form).
     pub fn build_chunk(&mut self, i: usize, far: bool) {
-        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.lows, &self.chunk_plan[i], far);
+        // (the buildings a landmark replaces left out)
+        let own;
+        let plan = match &self.chunk_plan[i] {
+            p if !self.hidden.is_empty() && p.ids.iter().any(|&b| self.hidden[b as usize]) => {
+                own = mesh::ChunkPlan { ids: p.ids.iter().copied().filter(|&b| !self.hidden[b as usize]).collect(), bounds: p.bounds };
+                &own
+            }
+            p => p,
+        };
+        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.lows, plan, far);
         // Each building's vertices carry its pad (crate::terrain) when the land is not flat.
         if !self.pads.is_empty() {
             let c = &mut self.chunk_buf;
             let n = c.pos.len() / 3;
             c.pad = vec![0.0; n];
-            let ids = &self.chunk_plan[i].ids;
+            let ids = &plan.ids;
             for (k, &bi) in ids.iter().enumerate() {
                 let a = c.starts.get(k).copied().unwrap_or(n as u32) as usize;
                 let b = c.starts.get(k + 1).copied().unwrap_or(n as u32) as usize;
@@ -725,6 +742,34 @@ impl World {
             (Some(h), Some(t)) if h.inside(p) => h.top(t, p),
             _ => 0.0,
         }
+    }
+
+    /// Hand over the university campuses (flat, `campus::parse_flat`; the client loads them after
+    /// its first frames): the buildings inside an outline take its facade look, and the ones a
+    /// hand-built landmark replaces are hidden. Returns the building chunks to mesh again. A second
+    /// call does nothing.
+    pub fn set_campus(&mut self, flat: &[f32]) -> Vec<u32> {
+        let Some(spec) = (!self.campus_set).then(|| campus::parse_flat(flat)).flatten() else { return Vec::new() };
+        self.campus_set = true;
+        let a = campus::apply(&self.map, &spec);
+        let n = self.map.buildings.len();
+        let mut changed = vec![false; n];
+        for &(bi, st) in &a.restyled {
+            let i = bi as usize;
+            let b = &self.map.buildings[i];
+            self.zones[i] = mesh::zone::CAMPUS;
+            self.styles[i] = st.unwrap_or_else(|| facade::style_of(b, mesh::zone::CAMPUS, false, geom::signed_area(&b.pts).abs()));
+            changed[i] = true;
+        }
+        if !a.hidden.is_empty() {
+            self.hidden = vec![false; n];
+            for &bi in &a.hidden {
+                self.hidden[bi as usize] = true;
+                changed[bi as usize] = true;
+                self.props.bare.insert(bi);
+            }
+        }
+        self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|&bi| changed[bi as usize])).map(|(i, _)| i as u32).collect()
     }
 
     /// Hand over the apartment complexes (flat, `complex::parse_flat`; the client loads them after

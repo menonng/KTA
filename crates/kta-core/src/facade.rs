@@ -81,12 +81,12 @@ fn hash(mut x: u32) -> u32 {
 }
 
 /// Uniform 0..1 from the building seed and a salt.
-fn rnd(b: &Building, salt: u32) -> f32 {
+pub(crate) fn rnd(b: &Building, salt: u32) -> f32 {
     (hash(b.seed as u32 ^ salt.wrapping_mul(0x9e37_79b9)) >> 8) as f32 / (1u32 << 24) as f32
 }
 
 /// Weighted pick: `r` in 0..1 over (type, weight) pairs.
-fn pick(r: f32, w: &[(u8, f32)]) -> u8 {
+pub(crate) fn pick(r: f32, w: &[(u8, f32)]) -> u8 {
     let total: f32 = w.iter().map(|p| p.1).sum();
     let mut acc = 0.0;
     for &(t, k) in w {
