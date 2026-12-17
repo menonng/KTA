@@ -26,6 +26,22 @@ impl Terrain {
         Some(Terrain { x0, z0, step, nx, nz, t })
     }
 
+    /// Decode a <region>.terrain.bin ('KTAT', version, x0, z0, step, nx, nz, unit, base, then
+    /// nx * nz uint16 heights in `unit` m; as web/src/render/terrain.ts loadTerrain).
+    pub fn from_bin(b: &[u8]) -> Option<Self> {
+        if b.len() < 36 || &b[0..4] != b"KTAT" {
+            return None;
+        }
+        let f = |o: usize| f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+        let u = |o: usize| u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as usize;
+        let (nx, nz, unit) = (u(20), u(24), f(28));
+        if b.len() < 36 + nx * nz * 2 {
+            return None;
+        }
+        let t = (0..nx * nz).map(|k| u16::from_le_bytes([b[36 + k * 2], b[37 + k * 2]]) as f32 * unit).collect();
+        Terrain::new(f(8), f(12), f(16), nx, nz, t)
+    }
+
     /// T at (x, z): bilinear, clamped at the edges, the same way as the shader (ktaTerrS).
     pub fn at(&self, x: f32, z: f32) -> f32 {
         let gx = ((x - self.x0) / self.step).clamp(0.0, self.nx as f32 - 1.001);

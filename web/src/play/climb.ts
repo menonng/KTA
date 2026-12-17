@@ -379,8 +379,10 @@ export class Climb {
     const feet = this.feet;
     for (const s of this.all) {
       if (s.solid === undefined || s === this.haul?.target) continue;
-      if (s.top <= feet + STEP || s.top - s.solid > feet + 1.7) continue;
       if (x < s.x0 - BODY || x > s.x1 + BODY || z < s.z0 - BODY || z > s.z1 + BODY) continue;
+      // (a platform on the land's heights is as high as its pad over the ground right here)
+      const top = s.pad !== undefined ? topAt(s, x, z) : s.top;
+      if (top <= feet + STEP || top - s.solid > feet + 1.7) continue;
       [x, z] = pushOut(s.pts, x, z, BODY);
     }
     const on = this.on;

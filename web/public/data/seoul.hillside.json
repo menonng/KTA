@@ -1,0 +1,6 @@
+{
+  "note": "Hillside pilot zones (crate::hill, render/hillside.ts): 북아현동 113 일대, round 북아현로4자길·4차길 (located from the address 113-3 = 북아현로4자길 20 and OSM). flat: x0, z0, x1, z1 (local m), seed, largest house area (m2), tallest house (m), steepest lane slope without a stair walk. Houses, lanes and heights come from the map tiles and data/seoul.terrain.bin; nothing here is copied from photographs.",
+  "v": 1,
+  "zones": [{ "name": "bukahyeon-113", "box": [2850, -600, 3150, -300] }],
+  "flat": [2850, -600, 3150, -300, 113, 400, 16, 0.12]
+}

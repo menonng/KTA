@@ -19,6 +19,7 @@ import { L } from './tex';
 import { T } from './parts';
 import { STRIDE, type KitLayer } from './layer';
 import { FACADE_ROWS } from '../facadetable';
+import { padKeyOf, padOverride, terrainT } from '../terrain';
 
 // ---- the shader's hashes in float32 ---------------------------------------------------------
 const f = Math.fround;
@@ -421,6 +422,18 @@ export class FacadeKit {
 
   /** The parts of one building: big ones (level 1), or all of them (level 2). */
   private plan(b: Bld, level: number): Plan {
+    const p = this.planRaw(b, level);
+    // A house up on a hillside platform (render/hillside.ts) is drawn lifted by its pad, not by
+    // the land under each part: the parts go up by the difference.
+    if (padOverride.size) {
+      const pad = padOverride.get(padKeyOf(b.pts));
+      if (pad !== undefined)
+        for (const a of p.values()) for (let k = 0; k + 2 < a.length; k += STRIDE) a[k + 1] += pad - terrainT(a[k], a[k + 2]);
+    }
+    return p;
+  }
+
+  private planRaw(b: Bld, level: number): Plan {
     const p: Plan = new Map();
     const lk = look(b);
     const W = walls(b);

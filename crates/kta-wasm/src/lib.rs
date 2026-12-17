@@ -111,6 +111,22 @@ impl Game {
         self.w.pads.get(i as usize).copied().unwrap_or(0.0)
     }
 
+    /// Lay out a hillside zone's small steps (kta_core::hill; the `flat` of <region>.hillside.json)
+    /// after `set_terrain`: returns the building chunks to mesh again.
+    pub fn set_hill(&mut self, flat: &[f32]) -> Vec<u32> {
+        self.w.set_hill(flat)
+    }
+
+    /// The hillside zone's platforms, treads, paved lanes and humps (kta_core::hill::Hill::layout).
+    pub fn hill_layout(&self) -> Vec<f32> {
+        self.w.hill.as_ref().map(|h| h.layout()).unwrap_or_default()
+    }
+
+    /// Height of the hillside's platform or tread over the street at (x, z) (0 elsewhere).
+    pub fn hill_top(&self, x: f32, z: f32) -> f32 {
+        self.w.hill_top([x, z])
+    }
+
     /// Bounding sphere of chunk `i` (cx, cy, cz, r): known without meshing it.
     pub fn chunk_bounds(&self, i: u32) -> Vec<f32> {
         self.w.chunk_plan[i as usize].bounds.to_vec()

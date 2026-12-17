@@ -2186,6 +2186,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let complexes: import('./render/complexes').Complexes | null = null;
   let fuel: import('./render/fuel').FuelStations | null = null;
   let parks: import('./render/parks').Parks | null = null;
+  let hillside: import('./render/hillside').Hillside | null = null;
   void framesDrawn.then(async () => {
     const { Complexes } = await import('./render/complexes');
     complexes = await Complexes.load(here.id, {
@@ -2202,6 +2203,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { Parks } = await import('./render/parks');
     parks = await Parks.load(here.id, { game, scene, models, compile: lms.onModel });
     Object.assign(api, { parks });
+    // The hillside pilot: houses on their platforms, retaining walls, stair walks (render/hillside.ts; ?nohill: off).
+    const { Hillside } = await import('./render/hillside');
+    if (!params.has('nohill')) hillside = await Hillside.load(here.id, { game, scene, climb: free.climb, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()), cars: carLayer });
+    Object.assign(api, { hill: hillside });
   });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
@@ -2668,6 +2673,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     complexes?.update(dt, px, pz);
     fuel?.update(dt, px, pz);
     parks?.update(dt, px, pz);
+    hillside?.update(dt, px, pz);
     lms.update(px, pz, env.night.value);
     mark('sites');
     // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load
