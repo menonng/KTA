@@ -149,16 +149,16 @@ vec4 kVegCard(vec4 o, vec2 uv) {
     // where the twigs are: the card's cover seen through a coarse mip
     float dens = textureLod(map, uv, uVegLod).a * 0.6 + textureLod(map, uv, uVegLod + 1.0).a * 0.4;
     vec2 lp = (cg - ci) * uVegGrid;
-    float field = smoothstep(0.02, 0.12, dens);
+    float field = smoothstep(0.01, 0.08, dens);
     // no leaves up to the cell's edges, where twigs run off the card (square crowns otherwise)
     vec2 fc = cg - ci;
     float edgeD = min(min(fc.x, 1.0 - fc.x), min(fc.y, 1.0 - fc.y));
     field *= smoothstep(0.0, 0.16, edgeD + (kVegN(lp * 0.45 + ci * 5.0) - 0.5) * 0.18);
     // leaves come in masses with gaps between, not evenly (a few leaf cells across)
     float clump = smoothstep(0.28, 0.62, kVegN(lp * 0.19 + ci * 17.0));
-    float massK = 0.4 + 1.1 * clump;
+    float massK = 0.55 + 1.1 * clump;
     // the inner crown is shaded by the outer leaves
-    float shade = mix(1.06, 0.72, smoothstep(0.15, 0.6, dens));
+    float shade = mix(0.96, 0.68, smoothstep(0.15, 0.6, dens));
     float fw = max(fwidth(lp.x), fwidth(lp.y));
     float far = smoothstep(0.35, 0.9, fw);
     float lA = 0.0;
