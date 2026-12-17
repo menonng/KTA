@@ -262,7 +262,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 날씨에 반응하는 것을 새로 만들면 `main.ts`의 `climate`(`climate.air`, `climate.ground`, `climate.season`, `climate.ahead(h)`)를 읽습니다. `env.weather`(맑음·흐림·비·눈 네 가지)는 옛 코드용 요약일 뿐입니다. 노면 셰이더는 `SURFACE`의 `uWet`·`uPuddle`·`uRain`·`uSnow`·`uSnowRoad`를 씁니다
 - 기후 표나 생성식을 고치면 `node --experimental-strip-types tools/climate/calib.mts 30 12`로 `FIX`를 다시 구해 넣고 `check.mts 30 5`로 평년값과 견줍니다(`FIX`를 1과 0으로 되돌린 뒤 돌립니다)
 - 키: F7 날씨 고정(한 바퀴 돌면 자동), F8 다음 계절. 디버그: `__kta.climate.state()`, `.date(m, d)`, `.season(s)`, `.forecast(h, step)`, `.strike()`, `.snap()`(화면이 공기를 바로 따라감: 촬영용), `__kta.setWeather(w)`. 촬영: `scratchpad/climate/run.sh <dist> <tag> [quality] [장면,…]`
-- 날씨가 사람·소리·주행에 닿는 곳은 `sim/weatherlife.ts` 하나입니다(2026-12-17, 문서 (52)). 접지 `TRACTION`, 행인 수 `crowdFactor`, 우산 `umbrellaShare`, 옷 세트·체감온도 `DressClimate`가 모두 추정값 표입니다. 행인 옷은 cold/warm 두 옷장(`clothes.ts` `CROWD_SETS`, 16열 아틀라스)이고, 소리는 합성(`audio/weathergen.ts`, 워커에서 만듦)이라 들어 보지 못했습니다. 휴대폰 날씨 앱 '하늘기별', 설정의 달력 속도·날씨 고정이 있습니다. 디버그: `__kta.seasonLife.state()`, `.brake(kmh, 접지)`, `crowdWear.stats()`, `npcNear(n)`
+- 날씨가 사람·소리·주행에 닿는 곳은 `sim/weatherlife.ts` 하나입니다(2026-12-17, 문서 (53)). 접지 `TRACTION`, 행인 수 `crowdFactor`, 우산 `umbrellaShare`, 옷 세트·체감온도 `DressClimate`가 모두 추정값 표입니다. 행인 옷은 cold/warm 두 옷장(`clothes.ts` `CROWD_SETS`, 16열 아틀라스)이고, 소리는 합성(`audio/weathergen.ts`, 워커에서 만듦)이라 들어 보지 못했습니다. 휴대폰 날씨 앱 '하늘기별', 설정의 달력 속도·날씨 고정이 있습니다. 디버그: `__kta.seasonLife.state()`, `.brake(kmh, 접지)`, `crowdWear.stats()`, `npcNear(n)`
 - 남은 것: 나무·잔디·공원의 계절 변화, 입김, 강풍 간판 흔들림, 샌들·치마·민소매. 차·소품·공원 바닥에 쌓이는 눈, 구름 그림자, 미세먼지 월평균(추정값), 눈 녹는 속도(추정). 실제 GPU에서 하늘 LUT 다시 굽기의 끊김은 재지 못했습니다
 
 ### 하늘·낮 화면 (2026-12-11, `web/src/render/clouds.ts`, `environment.ts`의 `DAY`·`VIVID`, 문서 (47))

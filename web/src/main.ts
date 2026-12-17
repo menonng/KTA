@@ -2075,7 +2075,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     hipTarget: () => play.hipTarget(input.yaw + Math.PI, play.arsenal.spec.range),
     /** What the `n` pedestrians nearest the player are doing (sim/streetlife.ts tally). */
     npcTally: (n = 100) => life.tally(cv, pv[0], pv[2], n),
-    /** Where the `n` pedestrians nearest the player stand ([x, z, drawn last frame 0/1], nearest first): for close-up shots. */
+    /** Where the `n` pedestrians nearest the player stand ([x, z, drawn by the crowd pass last frame 0/1: those close by walk as walkers and read 0], nearest first): for close-up shots. */
     npcNear: (n = 8) => Array.from({ length: Math.min(people.count, cv.length / 4) }, (_, i) => [cv[i * 4], cv[i * 4 + 1], people.crowdDrawn(i) ? 1 : 0]).filter((p) => p[0] < 1e5).sort((a, b) => Math.hypot(a[0] - pv[0], a[1] - pv[2]) - Math.hypot(b[0] - pv[0], b[1] - pv[2])).slice(0, n),
     /** The train car's passengers: how many, what they do, how close any two stand. */
     carFolk: () => ride.folkInfo(ACT_NAME),
