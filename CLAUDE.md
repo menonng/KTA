@@ -52,6 +52,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 - 코어(`crates/`)를 바꾸면 wasm을 다시 빌드해 `web/src/wasm`을 함께 커밋합니다. 병합할 때 wasm 바이너리가 충돌하면 다시 빌드해서 해결합니다.
 - 브라우저 확인은 Playwright로 합니다. 불러오기는 `createRequire('/usr/lib/node_modules/')('playwright')`이고, 실행 인자는 `['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']`입니다.
+- **사용자에게 보여 줄 화면은 그래픽 최대(`?quality=ultra`)로 찍습니다**(사용자 지시 2026-12-17). 후처리를 거친 그림(`__kta.frame(...)` 뒤 캔버스 읽기)을 쓰고, 창은 1600×900 이상으로 합니다. 낮음 품질 화면은 프로그램 수·속도 측정용으로만 씁니다. 에이전트 보고의 스크린샷도 같습니다
 - 쓸 만한 URL 인자는 다음과 같습니다.
   - `?tiles=1&tc=ix,iz`: 가벼운 지도. 타일 하나와 그 주변만 불러옵니다.
   - `?fresh&nosave`: 저장된 진행 상태를 쓰지 않습니다.

@@ -6,7 +6,7 @@
 //     walls (축대) where the ground falls away: brick up to about 1.5 m, field stone (막돌) to 3 m,
 //     cast grid blocks (격자블록) above, some whitewashed with a mural near the house's front, black
 //     iron railings on top of the taller ones
-//   - stair walks of level red-brown treads beside the steep lanes, the lanes paved in grey stone
+//   - stair walks of level wooden treads (brown, slightly red) beside the steep lanes, the lanes paved in grey stone
 //     blocks and crossed by yellow-and-black humps
 // The player stands on the platforms and treads through play/climb.ts (a provider of surfaces: a
 // step up to 0.45 m is walked, a wall is climbed with Space up to 2.6 m, a railing holds him in

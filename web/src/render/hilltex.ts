@@ -7,7 +7,7 @@
 //   plaster    whitewashed render with drips and stains, and an original mural painted on it
 //              (hearts, dots, leaves and small houses in soft colours, laid out by a seed)
 //   yard       a house's cement yard: grey, trowel marks, cracks, damp stains
-//   tread      the stair walks' anti-slip coating: deep red-brown with ribs and wear
+//   tread      the stair walks' wooden decking: brown boards with a slight red cast, gaps, wear
 //   setts      the steep lanes' stone blocks (회색 돌블록): grey-beige granite in running bond
 //   hump       speed humps: yellow and black bands, worn
 //   iron       the railings' black paint over rust
@@ -239,23 +239,60 @@ function yard(g: CanvasRenderingContext2D) {
   }
 }
 
-/** 1 m square of anti-slip coating (ribs across the walk, along u). */
+/** 1 m square of the stair walks' wooden decking: brown boards with a slight red cast (about 15 %
+ *  red over a plain wood brown, per the user's look at the real walks), laid across the walk (grain
+ *  along u), 14 cm boards with dark gaps, screw heads and foot wear down the middle. */
 function tread(g: CanvasRenderingContext2D) {
   const W = 256, r = rng(89);
-  g.fillStyle = '#4e3a37';
+  g.fillStyle = '#2a1a14';
   g.fillRect(0, 0, W, W);
-  for (let y = 0; y < W; y += 16) {
-    g.fillStyle = 'rgba(30,12,12,0.35)';
-    g.fillRect(0, y, W, 3);
-    g.fillStyle = 'rgba(255,220,210,0.06)';
-    g.fillRect(0, y + 3, W, 2);
+  const bh = W / 7;
+  for (let b = 0; b < 7; b++) {
+    const y0 = Math.round(b * bh), y1 = Math.round((b + 1) * bh) - 3;
+    const k = 0.86 + r() * 0.22;
+    g.fillStyle = rgb(122 * k, 82 * k, 62 * k);
+    g.fillRect(0, y0, W, y1 - y0);
+    // grain: long thin streaks along the board, a few knots
+    for (let s = 0; s < 26; s++) {
+      const y = y0 + r() * (y1 - y0), d = r() < 0.5;
+      g.strokeStyle = d ? `rgba(58,32,22,${0.1 + r() * 0.18})` : `rgba(176,128,98,${0.06 + r() * 0.1})`;
+      g.lineWidth = 0.6 + r() * 1.2;
+      g.beginPath();
+      let x = -10, yy = y;
+      g.moveTo(x, yy);
+      while (x < W + 10) {
+        x += 12 + r() * 20;
+        yy += (r() - 0.5) * 1.4;
+        g.lineTo(x, Math.min(y1, Math.max(y0, yy)));
+      }
+      g.stroke();
+    }
+    if (r() < 0.5) {
+      const kx = r() * W, ky = y0 + (y1 - y0) * (0.3 + r() * 0.4);
+      g.fillStyle = 'rgba(52,28,18,0.55)';
+      g.beginPath();
+      g.ellipse(kx, ky, 3 + r() * 4, 1.5 + r() * 1.5, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    // a lighter top edge and a shadowed lower edge on each board
+    g.fillStyle = 'rgba(255,225,200,0.07)';
+    g.fillRect(0, y0, W, 2);
+    g.fillStyle = 'rgba(20,8,4,0.25)';
+    g.fillRect(0, y1 - 2, W, 2);
+    // two screw heads near each end of the board
+    for (const sx of [14, W - 14]) {
+      g.fillStyle = 'rgba(40,36,34,0.8)';
+      g.beginPath();
+      g.arc(sx + (r() - 0.5) * 3, (y0 + y1) / 2, 1.6, 0, Math.PI * 2);
+      g.fill();
+    }
   }
-  // worn to the grey under it along the middle
-  for (let k = 0; k < 160; k++) {
-    g.fillStyle = `rgba(130,118,112,${0.04 + r() * 0.08})`;
-    g.fillRect(W * 0.35 + r() * W * 0.3, r() * W, 2 + r() * 5, 1 + r() * 2);
+  // feet wear the middle of the walk paler and greyer
+  for (let k = 0; k < 220; k++) {
+    g.fillStyle = `rgba(150,132,118,${0.03 + r() * 0.07})`;
+    g.fillRect(W * 0.3 + r() * W * 0.4, r() * W, 3 + r() * 8, 1 + r() * 2);
   }
-  grain(g, W, W, r, 4000, 0.07);
+  grain(g, W, W, r, 3000, 0.05);
 }
 
 /** 1.2 m square of granite setts (30 x 15 cm, running bond). */
