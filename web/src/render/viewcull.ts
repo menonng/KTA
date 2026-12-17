@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { terrainRange, warpedFrustum } from './terrain';
 
 /** Top-level names of layers that are wholly at or above the street. */
-const SURFACE_NAMES = ['hanriver', 'railway', 'roadside', 'lane-marks', 'boats', 'facilities', 'landmarks', 'kta-skyline-filler', 'park', 'complex', 'rooftop', 'street store', 'kit', 'surface:'];
+const SURFACE_NAMES = ['hanriver', 'hillside', 'railway', 'roadside', 'lane-marks', 'boats', 'facilities', 'landmarks', 'kta-skyline-filler', 'park', 'complex', 'rooftop', 'street store', 'kit', 'surface:'];
 
 /** Mark an object (and everything under it) as part of the street, hidden while below it out of sight. */
 export function markSurface<T extends THREE.Object3D>(o: T, name?: string): T {
