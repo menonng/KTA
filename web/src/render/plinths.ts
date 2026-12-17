@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { lazyCanvasTexture } from './bmtex';
-import { dropAfterUpload, splitByCell } from './lean';
+import { dropAfterUpload } from './lean';
 import { PAD_ON } from './terrain';
 
 function rng(seed: number) {
@@ -127,89 +127,137 @@ function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) 
 /** Plinths taller than this (m, the most of a wall) are faced in granite, a hash of the rest too. */
 const GRANITE_FROM = 2.2;
 
+/** Side of the map cells the plinths are cut into (m): one pair of meshes each, built a few per frame. */
+const CELL = 512;
+/** Main-thread time for building cells per frame (ms). */
+const SLICE = 6;
+
+type Cell = { sig: number; meshes: THREE.Mesh[] };
+
 export class Plinths {
   group = new THREE.Group();
   walls = 0;
   ms = 0;
+  private cells = new Map<number, Cell>();
+  private gen = 0;
+  private pending = 0;
+  private mats?: { concrete: THREE.Material; granite: THREE.Material };
 
   /**
-   * Build every plinth the core lists. Called once the first frames are drawn; `build` again
-   * once the hillside pilot is in (its houses then stand on their own platforms and are left out).
+   * Lay out every plinth the core lists, once the first frames are drawn. `build` again once the
+   * hillside pilot is in (its houses then stand on their own platforms and are left out): only
+   * the cells whose walls changed are built again.
    */
   static load(game: Game, scene: THREE.Scene) {
     const p = new Plinths();
     p.group.name = 'plinths';
-    p.build(game);
     scene.add(p.group);
+    void p.build(game);
     return p;
   }
 
-  build(game: Game) {
-    const t0 = performance.now();
-    for (const c of [...this.group.children]) {
-      const m = c as THREE.Mesh;
-      this.group.remove(m);
-      m.geometry.dispose();
-    }
+  async build(game: Game) {
+    const gen = ++this.gen;
+    let t = performance.now();
     const d = game.plinths();
     const n = Math.floor(d.length / 6);
     this.walls = n;
-    if (n) {
-      const parts = { concrete: [] as number[], granite: [] as number[] };
-      for (let i = 0; i < n; i++) {
-        const o = i * 6;
-        const tall = -d[o + 5] - 0.4;
-        const h = Math.imul(Math.round(d[o] * 3) ^ Math.imul(Math.round(d[o + 1] * 3), 73856093), 19349663) >>> 0;
-        (tall > GRANITE_FROM || (tall > 1.2 && h % 5 === 0) ? parts.granite : parts.concrete).push(o);
-      }
-      const mk = (offs: number[], m: [number, number], mat: THREE.Material, name: string) => {
-        if (!offs.length) return;
-        const k = offs.length;
-        const pos = new Float32Array(k * 12), nrm = new Float32Array(k * 12), uv = new Float32Array(k * 8), pad = new Float32Array(k * 8);
-        const idx = new Uint32Array(k * 6);
-        offs.forEach((o, q) => {
-          const ax = d[o], az = d[o + 1], bx = d[o + 2], bz = d[o + 3], pd = d[o + 4], foot = d[o + 5];
-          const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
-          const nx = dz / len, nz = -dx / len;
-          // the wall's frame, as kta_core::mesh's walls: b0 (a, foot), t0 (a, 0), t1 (b, 0), b1 (b, foot)
-          pos.set([ax, foot, az, ax, 0, az, bx, 0, bz, bx, foot, bz], q * 12);
-          for (let j = 0; j < 4; j++) nrm.set([nx, 0, nz], q * 12 + j * 3);
-          const u0 = ((ax * 0.37 + az * 0.61) % 7) / m[0], u1 = u0 + len / m[0];
-          uv.set([u0, foot / m[1], u0, 0, u1, 0, u1, foot / m[1]], q * 8);
-          for (let j = 0; j < 4; j++) pad.set([pd, PAD_ON], q * 8 + j * 2);
-          idx.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
-        });
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-        g.setAttribute('ktaPad', new THREE.BufferAttribute(pad, 2));
-        g.setIndex(new THREE.BufferAttribute(idx, 1));
-        for (const piece of splitByCell(g)) {
-          piece.computeBoundingSphere();
-          piece.userData.noSplit = true; // lifted by the pad: nothing to bend
-          dropAfterUpload(piece);
-          const mesh = new THREE.Mesh(piece, mat);
-          mesh.name = `plinth-${name}`;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          mesh.matrixAutoUpdate = false;
-          this.group.add(mesh);
-        }
-      };
-      this.mats ??= {
-        concrete: new THREE.MeshStandardMaterial({ map: tex(512, 256, concrete), roughness: 0.93, metalness: 0 }),
-        granite: new THREE.MeshStandardMaterial({ map: tex(512, 307, granite), roughness: 0.93, metalness: 0 }),
-      };
-      mk(parts.concrete, CONC_M, this.mats.concrete, 'concrete');
-      mk(parts.granite, GRAN_M, this.mats.granite, 'granite');
+    const by = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) {
+      const o = i * 6;
+      const k = Math.floor((d[o] + d[o + 2]) / 2 / CELL) * 65536 + Math.floor((d[o + 1] + d[o + 3]) / 2 / CELL);
+      let l = by.get(k);
+      if (!l) by.set(k, (l = []));
+      l.push(o);
     }
-    this.ms += performance.now() - t0;
+    for (const [k, c] of this.cells)
+      if (!by.has(k)) {
+        this.drop(c);
+        this.cells.delete(k);
+      }
+    const todo: [number, number[], number][] = [];
+    for (const [k, offs] of by) {
+      let sig = offs.length;
+      for (const o of offs) for (let j = 0; j < 6; j++) sig = (Math.imul(sig, 31) + Math.round(d[o + j] * 100)) | 0;
+      if (this.cells.get(k)?.sig !== sig) todo.push([k, offs, sig]);
+    }
+    this.pending = todo.length;
+    for (const [k, offs, sig] of todo) {
+      if (gen !== this.gen) return;
+      const old = this.cells.get(k);
+      if (old) this.drop(old);
+      const meshes = this.cell(d, offs);
+      for (const m of meshes) this.group.add(m);
+      this.cells.set(k, { sig, meshes });
+      this.pending--;
+      if (performance.now() - t > SLICE) {
+        this.ms += performance.now() - t;
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        t = performance.now();
+      }
+    }
+    this.ms += performance.now() - t;
   }
 
-  private mats?: { concrete: THREE.Material; granite: THREE.Material };
+  private drop(c: Cell) {
+    for (const m of c.meshes) {
+      this.group.remove(m);
+      m.geometry.dispose();
+    }
+  }
+
+  /** The meshes of one cell's walls (offsets into `d`). */
+  private cell(d: Float32Array, offs: number[]): THREE.Mesh[] {
+    this.mats ??= {
+      concrete: new THREE.MeshStandardMaterial({ map: tex(512, 256, concrete), roughness: 0.93, metalness: 0 }),
+      granite: new THREE.MeshStandardMaterial({ map: tex(512, 307, granite), roughness: 0.93, metalness: 0 }),
+    };
+    const parts = { concrete: [] as number[], granite: [] as number[] };
+    for (const o of offs) {
+      const tall = -d[o + 5] - 0.4;
+      const h = Math.imul(Math.round(d[o] * 3) ^ Math.imul(Math.round(d[o + 1] * 3), 73856093), 19349663) >>> 0;
+      (tall > GRANITE_FROM || (tall > 1.2 && h % 5 === 0) ? parts.granite : parts.concrete).push(o);
+    }
+    const out: THREE.Mesh[] = [];
+    const mk = (offs: number[], m: [number, number], mat: THREE.Material, name: string) => {
+      if (!offs.length) return;
+      const k = offs.length;
+      const pos = new Float32Array(k * 12), nrm = new Float32Array(k * 12), uv = new Float32Array(k * 8), pad = new Float32Array(k * 8);
+      const idx = k * 4 < 65536 ? new Uint16Array(k * 6) : new Uint32Array(k * 6);
+      offs.forEach((o, q) => {
+        const ax = d[o], az = d[o + 1], bx = d[o + 2], bz = d[o + 3], pd = d[o + 4], foot = d[o + 5];
+        const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+        const nx = dz / len, nz = -dx / len;
+        // the wall's frame, as kta_core::mesh's walls: b0 (a, foot), t0 (a, 0), t1 (b, 0), b1 (b, foot)
+        pos.set([ax, foot, az, ax, 0, az, bx, 0, bz, bx, foot, bz], q * 12);
+        for (let j = 0; j < 4; j++) nrm.set([nx, 0, nz], q * 12 + j * 3);
+        const u0 = ((ax * 0.37 + az * 0.61) % 7) / m[0], u1 = u0 + len / m[0];
+        uv.set([u0, foot / m[1], u0, 0, u1, 0, u1, foot / m[1]], q * 8);
+        for (let j = 0; j < 4; j++) pad.set([pd, PAD_ON], q * 8 + j * 2);
+        idx.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.setAttribute('ktaPad', new THREE.BufferAttribute(pad, 2));
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      g.computeBoundingSphere();
+      g.userData.noSplit = true; // lifted by the pad: nothing to bend
+      dropAfterUpload(g);
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.name = `plinth-${name}`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      out.push(mesh);
+    };
+    mk(parts.concrete, CONC_M, this.mats.concrete, 'concrete');
+    mk(parts.granite, GRAN_M, this.mats.granite, 'granite');
+    return out;
+  }
 
   stats() {
-    return { walls: this.walls, meshes: this.group.children.length, ms: Math.round(this.ms) };
+    return { walls: this.walls, cells: this.cells.size, meshes: this.group.children.length, pending: this.pending, ms: Math.round(this.ms) };
   }
 }

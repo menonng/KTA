@@ -2201,7 +2201,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (!params.has('nohill')) hillside = await Hillside.load(here.id, { game, scene, climb: free.climb, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()), cars: carLayer });
     Object.assign(api, { hill: hillside });
     // The pilot's houses now stand on their own platforms: lay the plinths again without them.
-    if (hillside) await plinthsIn.then((p) => p?.build(game));
+    if (hillside) void plinthsIn.then((p) => p?.build(game));
   });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
