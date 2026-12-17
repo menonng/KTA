@@ -278,22 +278,25 @@ export function vegShadow(mesh: THREE.Mesh) {
 }
 const crowns = new Set<THREE.InstancedMesh>();
 
-/** Debug: the `n` nearest tree crowns drawn now to (x, z) (positions; for shots). */
-export function vegTrees(x: number, z: number, n = 5) {
-  const out: { x: number; z: number; d: number }[] = [];
+/** Debug: the `n` nearest tree crowns drawn now to (x, z), of atlas cell `cell` if given (for shots). */
+export function vegTrees(x: number, z: number, n = 5, cell = -1) {
+  const out: { x: number; z: number; d: number; cell: number }[] = [];
   const m = new THREE.Matrix4();
   for (const im of crowns) {
     if (!im.parent) {
       crowns.delete(im);
       continue;
     }
+    // the atlas cell (street trees: the species) from the crown's first uv
+    const uv = im.geometry.getAttribute('uv');
+    const cell = uv ? Math.floor(uv.getX(0) * 4) + 4 * Math.floor(uv.getY(0) * 2) : -1;
     for (let i = 0; i < im.count; i++) {
       im.getMatrixAt(i, m);
       const px = m.elements[12], pz = m.elements[14];
-      out.push({ x: +px.toFixed(1), z: +pz.toFixed(1), d: +Math.hypot(px - x, pz - z).toFixed(1) });
+      out.push({ x: +px.toFixed(1), z: +pz.toFixed(1), d: +Math.hypot(px - x, pz - z).toFixed(1), cell });
     }
   }
-  return out.sort((a, b) => a.d - b.d).slice(0, n);
+  return out.filter((o) => cell < 0 || o.cell === cell).sort((a, b) => a.d - b.d).slice(0, n);
 }
 
 // ------------------------------------------------------------------------------------- grass
