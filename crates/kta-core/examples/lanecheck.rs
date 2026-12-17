@@ -31,6 +31,11 @@ fn main() {
         }
         eprintln!("complexes laid out: {} (obstacles: fences +{}, all sites laid out +{})", w.complexes.len(), fences, w.props.obstacles.len() - n0);
     }
+    // the hillside pilot as the client lays it (HILL=<region>.hillside.json, TERRAIN=<region>.terrain.bin)
+    if let Ok(p) = std::env::var("HILL") {
+        let t = std::env::var("TERRAIN").unwrap_or_else(|_| p.replace(".hillside.json", ".terrain.bin"));
+        eprintln!("hillside wall pieces: +{}", kta_core::hill::load_for_check(&mut w, &t, &p));
+    }
     // park furniture, fences and trunks as render/parks.ts adds them (park_geo OBS= dump:
     // one box per line, x z yaw hw hd h)
     if let Ok(p) = std::env::var("PARKOBS") {

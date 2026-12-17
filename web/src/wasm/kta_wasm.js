@@ -361,6 +361,26 @@ export class Game {
         return v2;
     }
     /**
+     * The hillside zone's platforms, treads, paved lanes and humps (kta_core::hill::Hill::layout).
+     * @returns {Float32Array}
+     */
+    hill_layout() {
+        const ret = wasm.game_hill_layout(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Height of the hillside's platform or tread over the street at (x, z) (0 elsewhere).
+     * @param {number} x
+     * @param {number} z
+     * @returns {number}
+     */
+    hill_top(x, z) {
+        const ret = wasm.game_hill_top(this.__wbg_ptr, x, z);
+        return ret;
+    }
+    /**
      * Street lamp light pools: x, z.
      * @returns {Float32Array}
      */
@@ -848,6 +868,20 @@ export class Game {
      */
     set_gate_open(i, open) {
         wasm.game_set_gate_open(this.__wbg_ptr, i, open);
+    }
+    /**
+     * Lay out a hillside zone's small steps (kta_core::hill; the `flat` of <region>.hillside.json)
+     * after `set_terrain`: returns the building chunks to mesh again.
+     * @param {Float32Array | number[]} flat
+     * @returns {Uint32Array}
+     */
+    set_hill(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_set_hill(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
     }
     /**
      * Make the alley clutter of a quality tier solid (call once, at start).
