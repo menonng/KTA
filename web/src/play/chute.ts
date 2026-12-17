@@ -169,8 +169,10 @@ export class Chute {
     c.t += dt;
     const k = Math.min(1, c.t / 1.6);
     const g = c.g;
-    g.position.y -= dt * 3.2 * (1 - k * 0.5);
+    g.position.y -= dt * 5.5 * (1 - k * 0.5);
+    // gathered in as it drops, so it does not hang over the camera
     g.scale.y = Math.max(0.05, g.scale.y * (1 - dt * 1.5));
+    g.scale.x = g.scale.z = Math.max(0.15, g.scale.x * (1 - dt * 1.2));
     g.rotateX(dt * 0.9);
     if (k >= 1) {
       this.d.scene.remove(g);
