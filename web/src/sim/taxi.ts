@@ -458,8 +458,9 @@ export class Taxi {
       const there = c.pull && c.lane === c.pull.lane && Math.abs(c.s - c.pull.s) < 4 && c.v < 0.4;
       // (standing where it was hailed before a destination is given is not arriving)
       if (there && this.state !== 'arrived' && (this.dest || this.state === 'stopping')) {
+        const halted = this.state === 'stopping' || !this.dest;
         this.state = 'arrived';
-        this.say(`${this.dest ? '목적지에 도착했습니다' : '세웠습니다'} · 요금 ${won(this.fare)} · 1 티마니 카드 · 2 현금 · F 그냥 내리기`, 5000);
+        this.say(`${halted ? '세웠습니다' : '목적지에 도착했습니다'} · 요금 ${won(this.fare)} · 1 티마니 카드 · 2 현금 · F 그냥 내리기`, 5000);
       }
       this.renderMeter();
     }
