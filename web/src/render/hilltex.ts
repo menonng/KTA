@@ -242,7 +242,7 @@ function yard(g: CanvasRenderingContext2D) {
 /** 1 m square of anti-slip coating (ribs across the walk, along u). */
 function tread(g: CanvasRenderingContext2D) {
   const W = 256, r = rng(89);
-  g.fillStyle = '#583233';
+  g.fillStyle = '#5b423d';
   g.fillRect(0, 0, W, W);
   for (let y = 0; y < W; y += 16) {
     g.fillStyle = 'rgba(30,12,12,0.35)';

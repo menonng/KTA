@@ -29,6 +29,9 @@ use crate::terrain::Terrain;
 
 /// A step that is walked (web/src/play/climb.ts STEP): walls lower than this are not solid.
 pub const STEP: f32 = 0.45;
+/// Stair walk treads start this far from the lane's centre line: clear of a car in the lane plan's
+/// lane of a 6 m two-way street (centre 1.39 m out, half width 0.93 m).
+pub const TREAD_IN: f32 = 2.4;
 /// Thickness of a retaining wall's collision box.
 const WALL_T: f32 = 0.24;
 /// Pieces a wall's collision is cut into along its edge (m).
@@ -103,7 +106,8 @@ fn rnd(seed: u32, k: u32) -> f32 {
 /// Half width of the band a street keeps clear of yards (m from its centre line).
 fn clear_of(kind: u8, width: f32) -> f32 {
     match kind & !ONEWAY {
-        road::RESIDENTIAL => 2.2,
+        // (two lanes of the core's lane plan and a car's half width: a 6 m street keeps 3.1 m)
+        road::RESIDENTIAL => (width * 0.5).max(2.2) + 0.1,
         road::SERVICE => (width * 0.5).max(1.6) + 0.3,
         road::PEDESTRIAN | road::FOOTWAY => (width * 0.5).max(0.8) + 0.2,
         _ => width * 0.5 + 0.5,
@@ -321,9 +325,12 @@ impl Hill {
                 let o = [out[0] * WALL_T, out[1] * WALL_T];
                 let mut run: Option<(f32, f32, f32, f32)> = None; // u0, u1, lo, hi
                 let flush = |r: Option<(f32, f32, f32, f32)>, pieces: &mut Vec<([P2; 4], f32)>| {
-                    if let Some((u0, u1, _, hi)) = r {
+                    if let Some((u0, u1, lo, _)) = r {
                         let (p0, p1) = (at(u0), at(u1));
-                        pieces.push(([p0, p1, [p1[0] + o[0], p1[1] + o[1]], [p0[0] + o[0], p0[1] + o[1]]], hi));
+                        // (the run's lowest, a little under: one climbing onto the terrace from
+                        // below lands where the ground may be a little higher than at the wall)
+                        let h = (lo - 0.15).max(STEP + 0.05);
+                        pieces.push(([p0, p1, [p1[0] + o[0], p1[1] + o[1]], [p0[0] + o[0], p0[1] + o[1]]], h));
                     }
                 };
                 for j in 0..k {
@@ -393,24 +400,25 @@ impl Hill {
                     j += 1;
                 }
                 if j - i >= 14 {
-                    self.lane(ri as u32, &samp[i..=j], r.width, t, segs, &in_house);
+                    self.lane(ri as u32, &samp[i..=j], t, segs, &in_house);
                 }
                 i = j + 1;
             }
         }
     }
 
-    fn lane(&mut self, ri: u32, run: &[(P2, P2, f32)], width: f32, t: &Terrain, segs: &[(P2, P2, f32, u8, f32)], in_house: &dyn Fn(P2) -> bool) {
-        self.ramps.push(Ramp { pts: run.iter().map(|s| s.0).collect(), w: width.max(3.6) });
+    fn lane(&mut self, ri: u32, run: &[(P2, P2, f32)], t: &Terrain, segs: &[(P2, P2, f32, u8, f32)], in_house: &dyn Fn(P2) -> bool) {
+        // (the paving stops short of the treads at TREAD_IN)
+        self.ramps.push(Ramp { pts: run.iter().map(|s| s.0).collect(), w: 2.0 * TREAD_IN - 0.1 });
         // humps every ~22 m
         let mut k = 8;
         while k + 4 < run.len() {
             let (p, d, _) = run[k];
-            self.bumps.push([p[0], p[1], -d[1], d[0], width.max(3.6) - 0.4]);
+            self.bumps.push([p[0], p[1], -d[1], d[0], 3.2]);
             k += 22;
         }
         // The walk: treads beside the band cars keep, on the side with more room.
-        let inner = 1.85f32;
+        let inner = TREAD_IN;
         let wide = 1.1f32;
         let seed = self.spec.seed ^ hash(ri.wrapping_add(77));
         let sb = Buckets::new(segs.iter().enumerate().map(|(i, s)| (i as u32, [s.0[0].min(s.1[0]), s.0[1].min(s.1[1]), s.0[0].max(s.1[0]), s.0[1].max(s.1[1])])), 2.0);
@@ -533,6 +541,16 @@ pub fn flat_from_json(s: &str) -> Vec<f32> {
     crate::complex::flat_from_json(s)
 }
 
+/// For the check tools (lanecheck, drivecheck): the land's heights from `terrain` (the client's
+/// <region>.terrain.bin) and the hillside from `json` as the client loads them. Returns the
+/// number of wall pieces added.
+pub fn load_for_check(w: &mut crate::World, terrain: &str, json: &str) -> usize {
+    let t = Terrain::from_bin(&std::fs::read(terrain).expect("terrain")).expect("terrain");
+    w.set_terrain(t);
+    w.set_hill(&flat_from_json(&std::fs::read_to_string(json).expect("hillside")));
+    w.hill.as_ref().map_or(0, |h| h.pieces.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -589,7 +607,7 @@ mod tests {
         for td in &h.treads {
             for c in &td.q {
                 assert!(td.h >= tr.at(c[0], c[1]));
-                assert!(c[0].abs() >= 1.8, "tread in the band cars keep");
+                assert!(c[0].abs() >= super::TREAD_IN - 0.01, "tread in the band cars keep");
             }
         }
         let mut hs: Vec<f32> = h.treads.iter().map(|t| t.h).collect();

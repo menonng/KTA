@@ -80,6 +80,11 @@ fn main() {
     if let Ok(p) = std::env::var("COMPLEXES") {
         eprintln!("complexes laid out: {}", kta_core::complex::load_all(&mut w, &p));
     }
+    // the hillside pilot as the client lays it (HILL=<region>.hillside.json, TERRAIN=<region>.terrain.bin)
+    if let Ok(p) = std::env::var("HILL") {
+        let t = std::env::var("TERRAIN").unwrap_or_else(|_| p.replace(".hillside.json", ".terrain.bin"));
+        eprintln!("hillside wall pieces: +{}", kta_core::hill::load_for_check(&mut w, &t, &p));
+    }
     // park furniture, fences and trunks as render/parks.ts adds them (park_geo OBS= dump)
     if let Ok(p) = std::env::var("PARKOBS") {
         let b: Vec<f32> = std::fs::read_to_string(&p).unwrap().split_ascii_whitespace().map(|s| s.parse().unwrap()).collect();

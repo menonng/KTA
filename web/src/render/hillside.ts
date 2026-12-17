@@ -18,6 +18,7 @@ import type { Game } from '../wasm/kta_wasm.js';
 import { PAD_ON, padKey, padOverride, terrainOn, terrainT } from './terrain';
 import { HILL_TEX_M, hillTextures } from './hilltex';
 import { polySurface, type Climb, type Surface } from '../play/climb';
+import { CAR_HALF, type CarInst } from './traffic';
 
 const BUILD = 450, DROP = 700;
 /** Walls drawn this far under the ground at their foot (no gap on a slope between samples). */
@@ -49,6 +50,17 @@ export interface HillDeps {
   refresh(ids: Uint32Array): void;
   /** The façade kit and the glass plan again. */
   reload(): void;
+  /** The parked cars and two-wheelers (the ones on a stair walk or a platform are taken away). */
+  cars?: { readonly parkedCars: readonly CarInst[]; takeParked(c: CarInst): void };
+}
+
+function inQuad(q: Float32Array, x: number, z: number) {
+  let inside = false;
+  for (let i = 0, j = 3; i < 4; j = i++) {
+    const xi = q[i * 2], zi = q[i * 2 + 1], xj = q[j * 2], zj = q[j * 2 + 1];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 function hash(n: number) {
@@ -137,6 +149,8 @@ export class Hillside {
   /** Zone box with its walls' reach (x0, z0, x1, z1). */
   box = [Infinity, Infinity, -Infinity, -Infinity];
   setMs = 0;
+  /** Parked cars taken off the stair walks and platforms. */
+  unparked = 0;
   buildMs = 0;
   tris = 0;
   private grid = new Map<number, number[]>();
@@ -160,7 +174,44 @@ export class Hillside {
     d.refresh(dirty);
     d.reload();
     d.climb.providers.push((x, z) => h.surfaces(x, z));
+    h.unpark();
     return h;
+  }
+
+  /** Cars parked by the street rules on a stair walk or up on a platform: taken away. */
+  private unpark() {
+    const cars = this.d.cars;
+    if (!cars) return;
+    const [x0, z0, x1, z1] = this.box;
+    const gone: CarInst[] = [];
+    for (const c of cars.parkedCars) {
+      if (c.x < x0 - 3 || c.x > x1 + 3 || c.z < z0 - 3 || c.z > z1 + 3) continue;
+      const [hw, hl] = CAR_HALF[c.t] ?? [1, 2.5];
+      // (the footprint's corners, centre and side midpoints; heading 0 is +z)
+      const s = Math.sin(c.yaw), co = Math.cos(c.yaw);
+      let hit = false;
+      for (const [a, b] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ax = a * hw, al = b * hl;
+        const px = c.x + ax * co + al * s, pz = c.z - ax * s + al * co;
+        if (this.d.game.hill_top(px, pz) > 0.08 || this.onTread(px, pz)) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) gone.push(c);
+    }
+    for (const c of gone) {
+      cars.takeParked(c);
+      if (c.t < 10) this.d.game.clear_footprint(c.x, c.z, CAR_HALF[c.t][1] + 0.35);
+    }
+    this.unparked = gone.length;
+  }
+
+  private onTread(x: number, z: number) {
+    const l = this.grid.get(Math.floor(x / 32) * 100003 + Math.floor(z / 32));
+    if (!l) return false;
+    for (const id of l) if (id & (1 << 30) && inQuad(this.treads[id & ~(1 << 30)].q, x, z)) return true;
+    return false;
   }
 
   private parse(f: Float32Array) {
@@ -305,7 +356,7 @@ export class Hillside {
       const m = new THREE.Mesh(
         a.geo(),
         k === 'setts' || k === 'hump'
-          ? mat(k, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+          ? mat(k, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })
           : k === 'iron'
             ? mat(k, { roughness: 0.6, metalness: 0.3 })
             : mat(k, k === 'yard' ? { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } : {}),
@@ -467,6 +518,7 @@ export class Hillside {
       built: !!this.group,
       tris: this.tris,
       setMs: Math.round(this.setMs),
+      unparked: this.unparked,
       buildMs: Math.round(this.buildMs),
       box: this.box.map((v) => Math.round(v)),
       rails: this.terraces.reduce((s, t) => s + t.rails.filter(Boolean).length, 0),
