@@ -115,11 +115,17 @@ export class Hud {
     cars.target = '_blank';
     cars.textContent = '차량 모델 CC BY 4.0';
     credit.appendChild(cars);
-    // The lie of the land (data/<region>.terrain.bin): derived from GEDTM30, CC BY 4.0 (docs/licenses.md).
+    // The lie of the land (data/<region>.terrain.bin): 국토지리정보원 1:5,000 contours and spot
+    // heights, GEDTM30 (CC BY 4.0) where they do not reach (docs/licenses.md).
+    const ngii = document.createElement('a');
+    ngii.href = 'https://map.ngii.go.kr';
+    ngii.target = '_blank';
+    ngii.textContent = ' · 지형 국토지리정보원 수치지형도(수정함)';
+    credit.appendChild(ngii);
     const land = document.createElement('a');
     land.href = 'https://doi.org/10.5281/zenodo.14900180';
     land.target = '_blank';
-    land.textContent = ' · 지형 GEDTM30 CC BY 4.0(수정함)';
+    land.textContent = ' · GEDTM30 CC BY 4.0(수정함)';
     credit.appendChild(land);
     // Spoken lines are machine-generated (Chatterbox on synthetic Supertonic-3 reference voices; OpenRAIL-M asks for this disclosure).
     const voice = document.createElement('a');

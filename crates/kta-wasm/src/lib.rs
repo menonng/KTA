@@ -111,6 +111,12 @@ impl Game {
         self.w.pads.get(i as usize).copied().unwrap_or(0.0)
     }
 
+    /// The plinths under buildings lifted on their downhill side (kta_core::World::plinths):
+    /// ax, az, bx, bz, pad, foot per wall. Call after `set_hill` (its houses are left out).
+    pub fn plinths(&self) -> Vec<f32> {
+        self.w.plinths()
+    }
+
     /// Lay out a hillside zone's small steps (kta_core::hill; the `flat` of <region>.hillside.json)
     /// after `set_terrain`: returns the building chunks to mesh again.
     pub fn set_hill(&mut self, flat: &[f32]) -> Vec<u32> {

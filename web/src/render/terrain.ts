@@ -812,7 +812,12 @@ export function padKeyOf(pts: ArrayLike<number>) {
   return padKey(sx / n, sz / n);
 }
 
-/** A footprint's pad (x, z pairs): the lowest T at its corners, as the core works it out. */
+/** How far a building's uphill side may sink below the land (m): kta_core::terrain::SINK. */
+export const PAD_SINK = 2.5;
+
+/** A footprint's pad (x, z pairs): the lowest T at its corners but no more than PAD_SINK below
+ * the highest (the downhill side then stands on a plinth, render/plinths.ts), as the core works
+ * it out (kta_core::terrain::Terrain::pad). */
 export function padOf(pts: ArrayLike<number>) {
   if (!on) return 0;
   // (a house up on its own platform: render/hillside.ts)
@@ -820,9 +825,13 @@ export function padOf(pts: ArrayLike<number>) {
     const o = padOverride.get(padKeyOf(pts));
     if (o !== undefined) return o;
   }
-  let m = Infinity;
-  for (let i = 0; i + 1 < pts.length; i += 2) m = Math.min(m, terrainT(pts[i], pts[i + 1]));
-  return Number.isFinite(m) ? m : 0;
+  let m = Infinity, M = -Infinity;
+  for (let i = 0; i + 1 < pts.length; i += 2) {
+    const t = terrainT(pts[i], pts[i + 1]);
+    m = Math.min(m, t);
+    M = Math.max(M, t);
+  }
+  return Number.isFinite(m) ? Math.max(m, M - PAD_SINK) : 0;
 }
 
 /** Debug (`__kta.terrain`): the field at a point, what the splitting cost. */
