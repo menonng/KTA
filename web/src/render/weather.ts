@@ -49,6 +49,7 @@ export class Precipitation {
     const rm = new THREE.ShaderMaterial({
       uniforms: this.u,
       vertexShader: /* glsl */ `
+        #include <kta_warp_vertex>
         uniform float uTime; uniform vec3 uCam; uniform vec2 uWind; uniform vec2 uDrift;
         attribute float aEnd;
         varying float vA;
@@ -64,7 +65,7 @@ export class Precipitation {
           // drops right at the lens are a blur, not a line
           vA *= smoothstep(0.6, 2.5, length(p - uCam));
           vEnd = aEnd;
-          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * viewMatrix * ktaBend(vec4(p, 1.0));
         }`,
       fragmentShader: /* glsl */ `
         uniform float uLight; uniform float uRainA; varying float vA; varying float vEnd;
@@ -86,6 +87,7 @@ export class Precipitation {
     const sm = new THREE.ShaderMaterial({
       uniforms: this.u,
       vertexShader: /* glsl */ `
+        #include <kta_warp_vertex>
         uniform float uTime; uniform vec3 uCam; uniform vec2 uDrift; uniform float uFlake;
         varying float vA;
         void main() {
@@ -96,7 +98,7 @@ export class Precipitation {
           p.z += cos(uTime * 0.7 + ph) * 0.5;
           p.xz = mod(p.xz + uDrift * (0.7 + 0.3 * fract(ph * 1.7)) - uCam.xz, ${BOX.toFixed(1)}) - ${(BOX / 2).toFixed(1)} + uCam.xz;
           p.y += uCam.y - 6.0;
-          vec4 mv = viewMatrix * vec4(p, 1.0);
+          vec4 mv = viewMatrix * ktaBend(vec4(p, 1.0));
           gl_Position = projectionMatrix * mv;
           gl_PointSize = clamp(55.0 * uFlake / -mv.z, 1.0, 9.0 * uFlake);
           vA = 1.0 - smoothstep(14.0, 25.0, length(p.xz - uCam.xz));

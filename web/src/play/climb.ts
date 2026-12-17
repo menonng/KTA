@@ -16,6 +16,7 @@
 //   - Space with a top 0.5-2.6 m above the feet within arm's reach ahead: hauled up onto it (a
 //     hand on it and a swing over below 1.5 m, a hang and a pull-up above). The player stays on a
 //     moving vehicle he stands on (carried with it each frame like the bus floor, sim/busride.ts).
+import { padOf, terrainOn, terrainT } from '../render/terrain';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Moves } from './moves';
 import { CAR_HALF, type CarInst } from '../render/traffic';
@@ -65,6 +66,11 @@ export interface Surface {
   tag?: number;
   /** Solid, but its top can be stood on (a counter, a ledge: got up onto with Space). */
   stand?: boolean;
+  /**
+   * On the land's heights (render/terrain.ts): a roof (and what stands on it) is drawn lifted by
+   * its building's pad, the player by T under him; the top he stands on is `top + pad - T`.
+   */
+  pad?: number;
 }
 
 export interface ClimbHooks {
@@ -127,6 +133,7 @@ export function polySurface(kind: Surface['kind'], pts: Float32Array, top: numbe
 /** Height of surface `s` at (x, z) (its top, or along its slope). */
 export function topAt(s: Surface, x: number, z: number) {
   const sl = s.slope;
+  if (s.pad !== undefined) return s.top + s.pad - terrainT(x, z);
   if (!sl) return s.top;
   const u = Math.max(0, Math.min(sl.len, (x - sl.ox) * sl.ux + (z - sl.oz) * sl.uz));
   return s.top + (sl.rise * u) / sl.len;
@@ -207,6 +214,13 @@ export class Climb {
           if (t !== undefined && CAR_TOP[t]) top = CAR_TOP[t];
         }
         out.push(polySurface('box', pts, top, { tag }));
+      } else if (terrainOn()) {
+        // Lifted by the building's pad: the walls of its uphill side are passed up to the most
+        // the land rises under the roof (the roof's own walls stand that much over his feet there).
+        const pad = padOf(pts);
+        let rise = 0;
+        for (let k = 0; k < pts.length; k += 2) rise = Math.max(rise, terrainT(pts[k], pts[k + 1]) - pad);
+        out.push(polySurface('roof', pts, top, { tag: -1, pad, gate: rise > 0.05 ? rise + 0.1 : undefined }));
       } else out.push(polySurface('roof', pts, top, { tag: -1 }));
     }
     this.stat = out;

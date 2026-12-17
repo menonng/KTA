@@ -29,6 +29,10 @@ export class Game {
      */
     building_heights(): Float32Array;
     /**
+     * Building `i`'s pad (0 while flat).
+     */
+    building_pad(i: number): number;
+    /**
      * Camera collision: free fraction of target -> camera (1 = clear).
      */
     camera_clear(tx: number, ty: number, tz: number, cx: number, cy: number, cz: number): number;
@@ -38,7 +42,8 @@ export class Game {
     chunk_bounds(i: number): Float32Array;
     /**
      * Mesh chunk `i` (far = the distant form) and describe the result, valid until the next call:
-     * [pos_ptr, pos_len, nrm_ptr, nrm_len, attr_ptr, attr_len, idx_ptr, idx_len, buildings]
+     * [pos_ptr, pos_len, nrm_ptr, nrm_len, attr_ptr, attr_len, idx_ptr, idx_len, buildings,
+     * pad_ptr, pad_len] (pad: each vertex's building pad, kta_core::terrain; empty when flat)
      */
     chunk_build(i: number, far: boolean): Uint32Array;
     chunk_count(): number;
@@ -344,6 +349,11 @@ export class Game {
      * The player's standing height above the pavement (a roof, a car's roof: web/src/play/climb.ts).
      */
     set_player_floor(h: number): void;
+    /**
+     * The height field the screen lifts the world by (web/src/render/terrain.ts): head is
+     * [x0, z0, step, nx, nz], `t` the heights per point, row z. Call before meshing chunks.
+     */
+    set_terrain(head: Float32Array | number[], t: Float32Array | number[]): boolean;
     set_under_enabled(on: boolean): void;
     /**
      * Rooms below the street added by the game (black markets), replacing the last set: see
@@ -540,6 +550,7 @@ export interface InitOutput {
     readonly game_build_prop_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_building_count: (a: number) => number;
     readonly game_building_heights: (a: number) => [number, number];
+    readonly game_building_pad: (a: number, b: number) => number;
     readonly game_camera_clear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly game_chunk_bounds: (a: number, b: number) => [number, number];
     readonly game_chunk_build: (a: number, b: number, c: number) => [number, number];
@@ -618,6 +629,7 @@ export interface InitOutput {
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_player_floor: (a: number, b: number) => void;
+    readonly game_set_terrain: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_set_under_enabled: (a: number, b: number) => void;
     readonly game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_wall_gaps: (a: number, b: number, c: number) => void;

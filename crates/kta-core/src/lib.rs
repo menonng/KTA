@@ -25,6 +25,7 @@ pub mod station_route;
 pub mod stream;
 pub mod streets;
 pub mod subway;
+pub mod terrain;
 
 use data::MapData;
 use mesh::{MeshBuf, RoadBuf};
@@ -101,6 +102,10 @@ pub struct World {
     cx_solid: Vec<bool>,
     /// Ground classes of the site laid out last (`complex_layout`): x0, z0, cell, w, h, bytes.
     pub cx_grid: Option<complex::Grid>,
+    /// The height field the screen lifts the world by (`set_terrain`; None: flat).
+    pub terrain: Option<terrain::Terrain>,
+    /// Every building's pad: how far the screen lifts it, one height for all of it (`terrain`).
+    pub pads: Vec<f32>,
 }
 
 /// What a vehicle ran into (`World::contact_at`).
@@ -325,6 +330,8 @@ impl WorldBoot {
             cx_index: None,
             cx_solid: Vec::new(),
             cx_grid: None,
+            terrain: None,
+            pads: Vec::new(),
         }
     }
 }
@@ -574,6 +581,26 @@ impl World {
     /// Mesh chunk `i` into `chunk_buf` (full detail, or the distant form).
     pub fn build_chunk(&mut self, i: usize, far: bool) {
         self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.lows, &self.chunk_plan[i], far);
+        // Each building's vertices carry its pad (crate::terrain) when the land is not flat.
+        if !self.pads.is_empty() {
+            let c = &mut self.chunk_buf;
+            let n = c.pos.len() / 3;
+            c.pad = vec![0.0; n];
+            let ids = &self.chunk_plan[i].ids;
+            for (k, &bi) in ids.iter().enumerate() {
+                let a = c.starts.get(k).copied().unwrap_or(n as u32) as usize;
+                let b = c.starts.get(k + 1).copied().unwrap_or(n as u32) as usize;
+                let pad = self.pads.get(bi as usize).copied().unwrap_or(0.0);
+                c.pad[a.min(n)..b.min(n)].fill(pad);
+            }
+        }
+    }
+
+    /// Take the height field (crate::terrain): every building's pad is worked out now, and the
+    /// chunks meshed from here on carry it. The client meshes the chunks after this.
+    pub fn set_terrain(&mut self, t: terrain::Terrain) {
+        self.pads = self.map.buildings.iter().map(|b| t.pad(&b.pts)).collect();
+        self.terrain = Some(t);
     }
 
     /// Hand over the apartment complexes (flat, `complex::parse_flat`; the client loads them after
