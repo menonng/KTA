@@ -1,5 +1,6 @@
 // Seoul street kit built in code: the street-tree species of the Seoul
-// street-tree register (late-November state) and bus-stop furniture.
+// street-tree register (cards baked in their late-November state; the other
+// seasons are drawn over them by render/seasonveg.ts) and bus-stop furniture.
 //
 // Trees: a tapered trunk, scaffold limbs and side branches (bark atlas
 // column per species), with alpha-tested twig/leaf cards hung on the branch
@@ -18,6 +19,7 @@ import { Q } from '../settings';
 import { detail } from './detail';
 import { objTex, layerAlpha, TEX } from './objtex';
 import { glass, weather } from './weathering';
+import { vegCards, vegPit } from './seasonveg';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export interface KitPart {
@@ -27,6 +29,8 @@ export interface KitPart {
   lod?: 'near' | 'far';
   /** Shape variant: drawn only for instances whose variant index matches (trees). */
   variant?: number;
+  /** false: never casts a shadow (flat on the ground). */
+  shadow?: boolean;
 }
 
 let seed = 1;
@@ -270,8 +274,10 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
   // Alpha to coverage on the multisampled tiers: the leaf cut-outs get soft, stable edges instead
   // of a hard test that makes thin twigs and distant crowns flicker.
   const cardMat = new THREE.MeshStandardMaterial({ map: cardsTex, alphaTest: 0.5, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide, roughness: 0.82 });
+  // The season over the cards (render/seasonveg.ts): one atlas cell per species, kinds in the same order.
+  vegCards(cardMat, { cells: [4, 2], grid: [14, 14], lod: 5, kinds: [0, 1, 2, 3, 4, 5, 6, 7] });
   const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
-  const grass = grassTuft(7);
+  vegPit(grassMat);
   return SPECIES.map((s, i) => {
     const parts: KitPart[] = [];
     for (let v = 0; v < TREE_VARIANTS; v++) {
@@ -280,19 +286,24 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
       // Far away one shape is enough (cheaper: fewer draw calls).
       if (v === 0) parts.push({ geo: g.woodFar, mat: woodMat, lod: 'far' }, { geo: g.cardsFar, mat: cardMat, lod: 'far' });
     }
-    parts.push({ geo: grass, mat: grassMat, lod: 'near' });
+    // (litter of this species' atlas cell; flat on the ground, so no shadow)
+    parts.push({ geo: grassTuft(7, s.cell), mat: grassMat, lod: 'near', shadow: false });
     return parts;
   });
 }
 
 /**
- * Late-autumn grass and weeds in the tree pit: thin blades in a ring around the trunk, green to
- * straw-yellow (Seoul in late November), some fallen over.
+ * Grass and weeds in the tree pit: thin blades in a ring around the trunk, green to straw-yellow
+ * (Seoul in late November; render/seasonveg.ts greens or browns them with the season), some
+ * fallen over. Round it, flat leaves (or petals) lying on the pit and the pavement, shown in
+ * their order (`aLit` fraction) as the season's litter share grows; `aLit` is -1 on the blades
+ * and kind + order on the litter.
  */
-function grassTuft(sd: number): THREE.BufferGeometry {
+function grassTuft(sd: number, kind: number): THREE.BufferGeometry {
   seed = sd;
   const pos: number[] = [];
   const col: number[] = [];
+  const lit: number[] = [];
   const C = [new THREE.Color(0x5f7034), new THREE.Color(0x7d8640), new THREE.Color(0xa69a58), new THREE.Color(0x8a7a4c), new THREE.Color(0x4d5e2c)];
   for (let i = 0; i < 90; i++) {
     const a = rr(0, Math.PI * 2);
@@ -312,10 +323,29 @@ function grassTuft(sd: number): THREE.BufferGeometry {
     pos.push(x - bx, 0.02, z - bz, x + bx, 0.02, z + bz, tx, 0.02 + h * (1 - tilt * 0.5), tz);
     const dk = 0.55;
     col.push(c.r * dk, c.g * dk, c.b * dk, c.r * dk, c.g * dk, c.b * dk, c.r, c.g, c.b);
+    lit.push(-1, -1, -1);
+  }
+  // Litter: small flat leaves, thickest round the pit and thinning out over the pavement (to
+  // about 2.4 m), each a quad of two triangles at a random turn.
+  for (let i = 0; i < 260; i++) {
+    const a = rr(0, Math.PI * 2);
+    const r = 0.15 + 2.3 * Math.pow(rnd(), 1.6);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const s = rr(0.035, 0.06);
+    const ta = rr(0, Math.PI);
+    const ux = Math.cos(ta) * s, uz = Math.sin(ta) * s, vx = -uz * 0.65, vz = ux * 0.65;
+    const y = 0.012 + rnd() * 0.006;
+    pos.push(x - ux - vx, y, z - uz - vz, x + ux - vx, y, z + uz - vz, x + ux + vx, y, z + uz + vz);
+    pos.push(x - ux - vx, y, z - uz - vz, x + ux + vx, y, z + uz + vz, x - ux + vx, y, z - uz + vz);
+    for (let k = 0; k < 6; k++) col.push(1, 1, 1);
+    // the nearer ones come first
+    const order = kind + 0.01 + 0.98 * Math.min(1, (r / 2.5) * 0.7 + rnd() * 0.3);
+    for (let k = 0; k < 6; k++) lit.push(order);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aLit', new THREE.Float32BufferAttribute(lit, 1));
   g.computeVertexNormals();
   const n = g.getAttribute('normal');
   for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * 0.3, 1, n.getZ(i) * 0.3);

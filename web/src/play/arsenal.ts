@@ -3,7 +3,15 @@
 // the heavier guns and C4 from the underground black markets) and items (body armour, a burner
 // phone, fake plates, a mystery box).
 
-export type WeaponId = 'fist' | 'stungun' | 'gasgun' | 'revolver' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'c4';
+export type WeaponId = 'fist' | 'stungun' | 'gasgun' | 'revolver' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'c4' | MeleeId | ThrownId;
+/** Things swung (play/acts.ts adds what they do to cars and street furniture). */
+export type MeleeId = 'bat' | 'pipe' | 'umbrella';
+/** Things thrown (play/throw.ts): carried by count, like C4 bricks. */
+export type ThrownId = 'grenade' | 'molotov' | 'bottle' | 'brick';
+export const MELEE: readonly MeleeId[] = ['bat', 'pipe', 'umbrella'];
+export const THROWN: readonly ThrownId[] = ['grenade', 'molotov', 'bottle', 'brick'];
+export const isThrown = (w: WeaponId): w is ThrownId => (THROWN as readonly string[]).includes(w);
+export const isMelee = (w: WeaponId): w is MeleeId => (MELEE as readonly string[]).includes(w);
 export type ItemId = 'burner' | 'plates';
 /** What a shady listing hands over. */
 export type Goods = WeaponId | ItemId | 'ammo' | 'vest' | 'box';
@@ -42,6 +50,15 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   rifle: { name: '돌격소총', range: 120, cd: 0.11, ranged: true, dmg: 60, stun: 0, mag: 30, reload: 2.4, auto: true, spread: 0.012, snd: 3 },
   // Placed, not fired: left click sets a charge at your feet, the detonate key sets them all off.
   c4: { name: 'C4 폭약', range: 0, cd: 0.8, ranged: false, dmg: 0, stun: 0, mag: 0, reload: 0 },
+  // Swung: longer reach than a fist, a harder blow (a bat about twice a punch; play/acts.ts).
+  bat: { name: '야구방망이', range: 1.9, cd: 0.75, ranged: false, dmg: 42, stun: 0, mag: 0, reload: 0 },
+  pipe: { name: '쇠파이프', range: 1.8, cd: 0.85, ranged: false, dmg: 48, stun: 0, mag: 0, reload: 0 },
+  umbrella: { name: '비닐우산', range: 1.7, cd: 0.55, ranged: false, dmg: 9, stun: 0, mag: 0, reload: 0 },
+  // Thrown (play/throw.ts): left click throws one along the camera's aim, a mark shows the arc while aiming.
+  grenade: { name: '수류탄', range: 30, cd: 0.9, ranged: false, dmg: 0, stun: 0, mag: 0, reload: 0 },
+  molotov: { name: '화염병', range: 25, cd: 0.9, ranged: false, dmg: 0, stun: 0, mag: 0, reload: 0 },
+  bottle: { name: '빈 병', range: 25, cd: 0.6, ranged: false, dmg: 14, stun: 0, mag: 0, reload: 0 },
+  brick: { name: '돌멩이', range: 25, cd: 0.6, ranged: false, dmg: 22, stun: 0, mag: 0, reload: 0 },
 };
 
 /** Black-market price list (won). Rounds come in boxes; C4 by the brick. */
@@ -51,6 +68,8 @@ export const BM_PRICES = {
   shotgun: 900000,
   rifle: 2500000,
   c4: 300000,
+  grenade: 400000,
+  molotov: 60000,
   vest: 250000,
   ammo: { revolver: 30000, pistol: 40000, smg: 60000, shotgun: 50000, rifle: 80000 } as Partial<Record<WeaponId, number>>,
 } as const;
@@ -132,6 +151,7 @@ export class Arsenal {
   label(placed = 0) {
     const s = this.spec;
     if (this.cur === 'c4') return `${s.name} ${this.c4}개${placed ? ` · 설치 ${placed}` : ''}`;
+    if (isThrown(this.cur)) return `${s.name} ${this.reserve[this.cur] ?? 0}개`;
     if (!s.mag) return s.name;
     return `${s.name} ${this.loaded[this.cur] ?? 0} / ${this.reserve[this.cur] ?? 0}${this.reloadT > 0 ? ' · 장전 중' : ''}`;
   }

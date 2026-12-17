@@ -33,6 +33,7 @@ import { ENT } from './entrance';
 import { glass as glazing } from './weathering';
 import { NIGHT_MIX } from './nightlight';
 import { dropAfterUpload } from './lean';
+import { vegGround } from './seasonveg';
 import { Q } from '../settings';
 
 type V2 = [number, number];
@@ -274,7 +275,8 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     shrub: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.shrub), roughness: 0.95 })),
     louver: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.louver), roughness: 0.2, metalness: 0.4, envMapIntensity: 1.0 })),
     brick: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.brick), roughness: 0.85 })),
-    lawn: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.lawn), roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
+    // (on the season: straw in winter, snow lying; render/seasonveg.ts)
+    lawn: keep(seasonLawn(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.lawn), roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))),
     steel: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.steel), roughness: 0.4, metalness: 0.6 })),
     ramp: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.ramp), roughness: 0.85 })),
     tunnel: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.tunnel), emissiveMap: null, roughness: 0.9 })),
@@ -962,4 +964,9 @@ function outwardIndex(pts: V2[], i: number): 'se' | 'nw' | 'ne' | 'sw' | 'other'
   if (Math.abs(nx) > Math.abs(nz) * 2) return nx > 0 ? 'se' : 'nw';
   if (Math.abs(nz) > Math.abs(nx) * 2) return nz > 0 ? 'sw' : 'ne';
   return 'other';
+}
+
+function seasonLawn(m: THREE.MeshStandardMaterial) {
+  vegGround(m, 0.3, 0.8);
+  return m;
 }

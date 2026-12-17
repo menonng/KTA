@@ -10,6 +10,7 @@ import { ktx2Loader } from './ktx2';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { kitMaterials, parasol, shelter, smartShelter, speciesTrees, stopPole, TREE_VARIANTS, type StreetKitMats } from './streetkit';
+import { vegShadow } from './seasonveg';
 
 /** Same order as the M_* model ids in crates/kta-core/src/props.rs (trees: M_TREE + species). */
 export const MODEL_NAMES = [
@@ -46,6 +47,7 @@ interface Part {
   mesh: THREE.InstancedMesh | null;
   lod?: 'near' | 'far';
   variant?: number;
+  shadow?: boolean;
 }
 
 /** Shape variant of an instance (stable per position). */
@@ -78,7 +80,7 @@ export class ModelLayer {
     const loader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
     const seen = new Set<THREE.Texture>();
     const I = new THREE.Matrix4();
-    const asParts = (kp: { geo: THREE.BufferGeometry; mat: THREE.Material; lod?: 'near' | 'far'; variant?: number }[]): Part[] => kp.map((k) => ({ geo: k.geo, mat: k.mat, local: I, mesh: null, lod: k.lod, variant: k.variant }));
+    const asParts = (kp: { geo: THREE.BufferGeometry; mat: THREE.Material; lod?: 'near' | 'far'; variant?: number; shadow?: boolean }[]): Part[] => kp.map((k) => ({ geo: k.geo, mat: k.mat, local: I, mesh: null, lod: k.lod, variant: k.variant, shadow: k.shadow }));
     const kitBuilders: Record<string, (m: StreetKitMats) => { geo: THREE.BufferGeometry; mat: THREE.Material }[]> = {
       shelter,
       smartshelter: smartShelter,
@@ -143,9 +145,10 @@ export class ModelLayer {
         if (part.mesh) continue;
         const m = new THREE.InstancedMesh(part.geo, part.mat, 1);
         m.setColorAt(0, c);
-        m.castShadow = CASTS.has(mi) && part.lod !== 'far';
+        m.castShadow = CASTS.has(mi) && part.lod !== 'far' && part.shadow !== false;
         m.receiveShadow = true;
         m.frustumCulled = false;
+        vegShadow(m);
         out.push(m);
       }
     });
@@ -267,8 +270,10 @@ export class ModelLayer {
           if (!list.length) continue;
           const cap = Math.max(16, 1 << Math.ceil(Math.log2(list.length * 1.5)));
           part.mesh = new THREE.InstancedMesh(part.geo, part.mat, cap);
-          part.mesh.castShadow = CASTS.has(mi) && part.lod !== 'far';
+          part.mesh.castShadow = CASTS.has(mi) && part.lod !== 'far' && part.shadow !== false;
           part.mesh.receiveShadow = true;
+          // (tree crowns: their season's shadow shape, render/seasonveg.ts)
+          vegShadow(part.mesh);
           part.mesh.matrixAutoUpdate = false;
           part.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           this.group.add(part.mesh);

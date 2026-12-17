@@ -52,6 +52,14 @@ export const DURABLE = {
     /** Health lost by crash speed (km/h) (the landing on top). */
     curve: [[70, 30], [100, 55], [140, 85]] as Curve,
   },
+  fire: {
+    /** Standing in a burning pool (play/throw.ts Fires): health lost per second while alight, ... */
+    perSec: 9,
+    /** ... and how long (s) he stays alight after stepping out of it. */
+    burnS: 2.5,
+  },
+  /** Thrown things that strike the protagonist himself (a bottle back off a wall): health per hit. */
+  struck: { bottle: 6, brick: 10 },
   rise: {
     /** The body lies still this long (s) before getting up. */
     after: 1.3,
