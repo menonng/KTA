@@ -568,7 +568,7 @@ export class Walkin {
     // sitting: moving gets him up
     if (this.seat) {
       const q = this.seat.seat;
-      if (Math.hypot(px - q.sx, pz - q.sz) > 0.3) this.stand();
+      if (Math.hypot(px - q.x, pz - q.z) > 0.3) this.stand();
     } else if (inside) {
       this.seatHintT -= dt;
       if (this.seatHintT <= 0 && this.freeSeat(inside, px, pz) >= 0 && !at) {
@@ -667,7 +667,8 @@ export class Walkin {
 
   private sit(s: Site, k: number) {
     const q = s.built!.seats[k];
-    this.d.game.place_player(q.sx, q.sz, q.yaw, 0);
+    // (on the chair itself: its front is under the table)
+    this.d.game.place_player(q.x, q.z, q.yaw, 0);
     this.seat = { s, k, seat: q };
     this.stats.sat++;
     const say: Partial<Record<NonNullable<Seat['use']>, string>> = {
