@@ -1,4 +1,5 @@
 import './render/singlepass'; // first: patches Material before any module makes one
+import { liftDuring, liftWith, loadTerrain, setFocus, setTerrain, terrainDebug, terrainForCore, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
 import './style.css';
 import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
@@ -97,6 +98,7 @@ import { BusRide } from './sim/busride';
 import { createRenderer, watchContext, showNoWebGL, NoWebGL } from './platform/glcontext';
 import { BUS_ROUTES } from './render/busRoutes';
 import { freedom } from './play/freedom';
+import type { Tumble } from './play/tumble';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -213,6 +215,7 @@ async function boot() {
   const carModelsP = loadCarModels(renderer, env.night);
   const texP = loadTextures(renderer);
 
+  const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
     loadRegion(here.id),
@@ -231,6 +234,18 @@ async function boot() {
     if (gb.step()) break;
   }
   const game: Game = gb.finish();
+  {
+    // The land's heights: the screen lifts the world by them; the core gives each building its pad.
+    const td = await terrainP;
+    if (td) {
+      setTerrain(td);
+      const [head, t] = terrainForCore(td);
+      game.set_terrain(head, t);
+    }
+    warpCamera(camera);
+    liftDuring(renderer);
+    liftWith(env.sky);
+  }
   // Between the big setup steps below: let the page answer (a resolved await alone does not).
   // (how long each step took is kept in window.__bootTimes: [step, ms] — the step named is the next)
   const bootTimes: [string, number][] = [['코어', Math.round(tFetched - t0)], ['렌더러', Math.round(performance.now() - tFetched)]];
@@ -383,6 +398,7 @@ async function boot() {
     models.flush();
   });
   const post = new Post(renderer);
+  liftDuring(post); // drawn with the camera and the lights lifted by the land (render/terrain.ts)
   post.light = env.sun;
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
@@ -823,7 +839,19 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     toast: (t, ms) => hud.toast(t, ms ?? 2000),
     sound: (n, vol) => audio.play(n, { vol: vol ?? 0.5 }),
     busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || !!bm.inside || shop.open || shopping.open,
+    fall: (drop) => tumble?.landed(drop) ?? false,
   });
+  // The protagonist thrown about as a ragdoll: long falls, cars, blasts, crashes (play/tumble.ts,
+  // loaded a moment after the first frames; until then play.ts knocks him down the old way).
+  let tumble: Tumble | null = null, tumbleLoad = false;
+  const loadTumble = () => {
+    tumbleLoad = true;
+    void import('./play/tumble').then((m) => {
+      tumble = new m.Tumble({ game, play, people, moves, climb: () => free.climb, hurt: (n, soak) => (play as unknown as { damage(n: number, soak: number): void }).damage(n, soak) });
+      play.tumble = tumble;
+      Object.assign(api, { tumble: tumble.api(() => pv) });
+    });
+  };
   const storeCounter = () => free.interact();
   // The bus readers charge the transit card: the route's kind sets the fare (express 광역, village
   // 마을; play/tcard.ts baseOf), the reader's screen shows the fare or why the card was refused.
@@ -1205,7 +1233,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // walking was never blocked by it, so a dead jump key read as a bug).
     const afoot = !play.driving && play.state === 'play' && !wmap.open;
     if ((code === 'Space' || code === 'ControlLeft') && onFoot) shopping.use.cancel('');
-    if (code === 'Space' && afoot && play.stunT <= 0) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
+    if (code === 'Space' && afoot && play.stunT <= 0 && !tumble?.locked) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
     if (code === 'ControlLeft' && afoot) moves.roll(pv[4], pv[3]);
     // ↑ takes the phone out; Esc / Backspace / ↓ go back and put it away.
     if (code === 'ArrowUp' && !phone.open && !wmap.open) return phone.toggle();
@@ -1577,10 +1605,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     dmgShow: (f: number, r: number, l: number, rt: number, fx = 0.3, lz = 0.4) => {
       for (const c of showCars) c.dmg = Float32Array.of(f, r, l, rt, fx, -fx, lz, -lz);
     },
+    terrain: terrainDebug,
     shot: (ex: number, ey: number, ez: number, tx: number, ty: number, tz: number, fov = 60) => {
       const cam = new THREE.PerspectiveCamera(fov, renderer.domElement.width / renderer.domElement.height, 0.5, 9000);
       cam.position.set(ex, ey, ez);
-      cam.lookAt(tx, ty, tz);
+      // (aimed at the target as drawn: the eye and the target are each lifted by the land)
+      cam.lookAt(tx, ty + terrainW(tx, ty, tz) - terrainW(ex, ey, ez), tz);
+      warpCamera(cam);
+      setFocus(ex, ey, ez);
       // Debug view from anywhere: bring in the buildings around what it looks at.
       world.stream.update(tx, tz, Infinity);
       signLayer.update(tx, tz, Infinity);
@@ -1602,8 +1634,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camera.fov = fov;
       camera.updateProjectionMatrix();
       camera.position.set(ex, ey, ez);
-      camera.lookAt(tx, ty, tz);
+      camera.lookAt(tx, ty + terrainW(tx, ty, tz) - terrainW(ex, ey, ez), tz);
       camera.updateMatrixWorld();
+      setFocus(ex, ey, ez);
       env.follow(tx, tz);
       world.stream.update(ex, ez, Infinity);
       props.update(ex, ez, 0, true);
@@ -2301,9 +2334,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // Aiming (right mouse held): the hero stands, faces the crosshair and raises the gun; a punch
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
-    const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && input.mouseR && !phone.open && !wmap.open;
+    const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && !tumble?.locked && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = play.stunT > 0 || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
+    const bits = play.stunT > 0 || tumble?.locked || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     free.pre(dt, pv);
@@ -2452,6 +2485,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       // until he goes down, then he follows it: the camera stays on the body).
       const hb = people.heroBody;
       if (!hb.rag) Object.assign(hb, { x: wpx, y: wpy, z: wpz, yaw: wyaw, v: pv[4] });
+      if (!riding) tumble?.frame(dt, hb, pv);
       hb.down = people.heroDown && !riding;
       (hb as { under?: boolean }).under = game.underground();
       rag.update(dt, [...play.walkers(), hb]);
@@ -2680,6 +2714,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const tb = (carLayer as unknown as { beam?: THREE.Object3D }).beam;
       if (tb) tb.visible = false; // the layer's own pool sprite (the painted pools stand in for the far cars)
     }
+    if (frameCount > 60 && !tumbleLoad) loadTumble();
     if (frameCount > 30) carLightsFor(scene, env.night).update(drawn, camera.position.x, camera.position.z, undefined, headBeams() ? beamShare : undefined);
     mark('cars');
     // In a car the camera sits higher and further back, and swings round behind it when moving.
@@ -2696,6 +2731,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
     const lift = pc ? 0 : Math.max(0, moves.lift) * 0.6 + moves.bob - moves.kick;
     camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift + aimK * 0.12, pz);
+    if (!pc) tumble?.camera(camTarget.x, camTarget.y, camTarget.z, dt, camTarget);
+    // (thrown about: the camera goes round the body, wherever the core has the player)
+    const [cpx, cpy, cpz] = tumble?.onBody ? [camTarget.x, camTarget.y - 1.45, camTarget.z] : [px, py, pz];
     const fov = 55 + (pc ? 0 : moves.fov) - aimK * 13;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
@@ -2713,7 +2751,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const oy = Math.sin(orbit);
     const oz = Math.cos(camYaw) * cp;
     const want = input.dist + (2.3 - input.dist) * aimK;
-    let clear = game.camera_clear(px, 1.45 + py, pz, px + ox * (want + 0.5), 1.6 + py + oy * (want + 0.5), pz + oz * (want + 0.5));
+    let clear = game.camera_clear(cpx, 1.45 + cpy, cpz, cpx + ox * (want + 0.5), 1.6 + cpy + oy * (want + 0.5), cpz + oz * (want + 0.5));
     {
       // On a platform, looking in at a train's open door: the station's walls up to the screen
       // doors' line count, the car beyond is the ride's (ride.cameraClamp).
@@ -2725,7 +2763,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
-    camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
+    camera.position.set(cpx + ox * camDist, Math.max(cpy + 0.35, 1.6 + cpy + oy * camDist), cpz + oz * camDist);
     mark('cam');
     world.stream.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 3);
     mark('ground');
@@ -2768,6 +2806,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       people.heroHidden = d < 0.7;
     }
     camera.lookAt(camTarget);
+    setFocus(camTarget.x, camTarget.y, camTarget.z);
     if (tilt > 0) camera.rotateX(tilt);
     if (riding && ride.sway) camera.rotateZ(ride.sway);
     if (busRide.sway) camera.rotateZ(busRide.sway);

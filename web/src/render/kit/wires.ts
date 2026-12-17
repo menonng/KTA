@@ -49,7 +49,7 @@ vec3 kSide = normalize(cross(kT, vec3(0.0, 1.0, 0.0)) + vec3(1e-4, 0.0, 1e-4));
 vec3 kUp = cross(kSide, kT);
 vec3 kN = kSide * position.y + kUp * position.z;
 vec3 objectNormal = kN;
-vWFade = 1.0 - smoothstep(uWireFade.x, uWireFade.y, distance(kP, cameraPosition));
+vWFade = 1.0 - smoothstep(uWireFade.x, uWireFade.y, distance(kP, ktaCam));
 `;
 const VERT_BEGIN = /* glsl */ `
 vec3 transformed = kP + kN * aA.w;

@@ -7,6 +7,7 @@
 // on top. Name boards are drawn on canvases at the models' `sign:` anchors, collision boxes come
 // from each model's sidecar JSON, and at night the old buildings are floodlit, as the real ones
 // are.
+import { padTree } from './terrain';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { dropTreeAfterUpload } from './lean';
@@ -453,6 +454,7 @@ export class Landmarks {
           o.add(board);
         }
       }
+      padTree(m, s.g); // one lift for all of it on the land's heights (render/terrain.ts)
       // Its shader programs first (main.ts: every light combination), so showing it compiles nothing.
       if (this.onModel) await this.onModel(m);
       s.g.add(m);
@@ -470,6 +472,7 @@ export class Landmarks {
     try {
       const { buildAqTower } = await import('./aqtower');
       const b = await buildAqTower(this.nightU, this.game.entrances());
+      padTree(b.group, s.g);
       if (this.onModel) await this.onModel(b.group);
       s.g.add(b.group);
       s.built = b;

@@ -126,6 +126,12 @@ export class Hud {
     cars.target = '_blank';
     cars.textContent = '차량 모델 CC BY 4.0';
     credit.appendChild(cars);
+    // The lie of the land (data/<region>.terrain.bin): derived from GEDTM30, CC BY 4.0 (docs/licenses.md).
+    const land = document.createElement('a');
+    land.href = 'https://doi.org/10.5281/zenodo.14900180';
+    land.target = '_blank';
+    land.textContent = ' · 지형 GEDTM30 CC BY 4.0(수정함)';
+    credit.appendChild(land);
     // Spoken lines are machine-generated (Chatterbox on synthetic Supertonic-3 reference voices; OpenRAIL-M asks for this disclosure).
     const voice = document.createElement('a');
     voice.href = 'audio/CREDITS.md';

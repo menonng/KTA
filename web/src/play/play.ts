@@ -13,6 +13,7 @@
 //    Stars fade once no police car or officer has seen the player for a while.
 //  - Health 0..100: cars hitting the player on foot and hard crashes hurt; it regenerates
 //    slowly up to half. At 0: slow motion, grey, "wasted", then the hospital (with a bill).
+import { terrainOn, terrainT, terrainW, toLocalY, viewLift } from '../render/terrain';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { CAR_HALF, SEATS, type CarInst, type CarLayer, type Traffic } from '../render/traffic';
@@ -25,6 +26,8 @@ import { CarDoor, hasDoor } from '../render/doorfx';
 import { addDamage, damageTotal, HARD, IMPACT } from '../render/damage';
 import { Victims, type Victim, type HitOpts } from './victims';
 import { CRASHLOG, crashLog, contactName, SCRAPE_V, GLANCE_V, GLANCE_RATIO, CRASH_COOLDOWN } from './crashlog';
+import { DURABLE, curveAt, carDamage, blastDamage } from './durable';
+import type { Tumble } from './tumble';
 
 /** What a blow does to whoever it lands on (Victims.hit without the striker's place). */
 type Blow = Omit<HitOpts, 'tx' | 'tz'>;
@@ -162,8 +165,10 @@ export class Play {
   private knockAt: [number, number] = [0, 0];
   private crashT = -9;
   private crashV = 0;
-  /** A two-wheeler's crash hard enough to throw the rider (play/freedom.ts calls throwOff next frame). */
+  /** A crash hard enough to throw the rider off a two-wheeler or out through the windscreen (play/freedom.ts calls throwOff next frame). */
   thrown = 0;
+  /** The protagonist thrown about as a ragdoll (play/tumble.ts; set by main). */
+  tumble: Tumble | null = null;
   private arrestT = 0;
   private officers: Officer[] = [];
   /** The 또롱이 rental running: game minutes ridden, warnings given. */
@@ -723,6 +728,9 @@ export class Play {
       return level.normalize();
     }
     // Along the camera's ray, from just past the hero: the nearest body, car, wall or the ground.
+    // The ray is the one drawn (render/terrain.ts): from the lifted eye through the bent world;
+    // what it meets is put back in the local frame, where the round flies.
+    if (terrainOn()) return this.aimBent(ray, o, range);
     const start = Math.max(0.5, o.clone().sub(ray.o).dot(ray.d) + 0.4);
     const from = ray.o.clone().addScaledVector(ray.d, start);
     let best = range;
@@ -743,6 +751,55 @@ export class Play {
     const dir = at.sub(o);
     // Something right at the muzzle: the crosshair's own direction will do.
     return dir.length() < 1.2 ? ray.d.clone() : dir.normalize();
+  }
+
+  /** aimDir on the land's heights: the crosshair's ray marched through the drawn (bent) world. */
+  private aimBent(ray: { o: THREE.Vector3; d: THREE.Vector3 }, o: THREE.Vector3, range: number): THREE.Vector3 {
+    const { game } = this.d;
+    const h = viewLift();
+    const ow = ray.o.clone();
+    ow.y += h;
+    const ol = o.clone();
+    ol.y += terrainW(o.x, o.y, o.z);
+    const start = Math.max(0.5, ol.sub(ow).dot(ray.d) + 0.4);
+    const from = ow.clone().addScaledVector(ray.d, start);
+    let best = range;
+    this.eachBody((x, y, z, lying) => {
+      const by = y + (lying ? 0.25 : 1.0);
+      const c = new THREE.Vector3(x, by + terrainW(x, by, z), z).sub(from);
+      const t = c.dot(ray.d);
+      if (t < 0 || t >= best) return;
+      const perp = c.sub(ray.d.clone().multiplyScalar(t));
+      const r = Math.hypot(perp.x, perp.z);
+      if (lying ? r > 0.8 || Math.abs(perp.y) > 0.3 : r > 0.45 || Math.abs(perp.y) > 0.75) return;
+      best = t;
+    });
+    // the drawn ground (the street lifted by T)
+    const gy = game.ground_y(this.pv[0], this.pv[2]);
+    for (let t = 0; t < best; t += t < 40 ? 0.5 : 2) {
+      const x = from.x + ray.d.x * t, z = from.z + ray.d.z * t;
+      if (from.y + ray.d.y * t < gy + terrainT(x, z)) {
+        best = t;
+        break;
+      }
+    }
+    const fromL = from.clone();
+    fromL.y = toLocalY(fromL.x, fromL.y, fromL.z);
+    const toL = (t: number) => {
+      const p = from.clone().addScaledVector(ray.d, t);
+      p.y = toLocalY(p.x, p.y, p.z);
+      return p;
+    };
+    let far = toL(best);
+    const dl = far.clone().sub(fromL);
+    const len = dl.length();
+    if (len > 1e-3) {
+      const car = this.carOnRay(fromL, dl.clone().divideScalar(len), len, this.car);
+      if (car) far = fromL.clone().addScaledVector(dl, car.t / len);
+    }
+    const at = fromL.clone().lerp(far, game.camera_clear(fromL.x, fromL.y, fromL.z, far.x, far.y, far.z));
+    const dir = at.sub(o);
+    return dir.length() < 1.2 ? far.sub(o).normalize() : dir.normalize();
   }
 
   /**
@@ -1001,10 +1058,10 @@ export class Play {
     this.clerks?.alarm(x, z, y, 2);
     game.scare_pedestrians(x, z, 70, 12);
     for (const v of this.victims.list) this.victims.scare(v, x, z);
-    if (!this.car && dp < R * 0.8) {
-      const f = 1 - dp / (R * 0.8);
-      this.damage(130 * f * f, 0.33);
-      this.stunT = Math.max(this.stunT, 0.8 + 1.6 * f);
+    if (!this.car && dp < R * DURABLE.blast.reach) {
+      const f = 1 - dp / (R * DURABLE.blast.reach);
+      this.damage(blastDamage(f), 0.33);
+      if (!this.tumble?.blast(f, (px - x) / (dp || 1), (pz - z) / (dp || 1), px, py, pz)) this.stunT = Math.max(this.stunT, 0.8 + 1.6 * f);
       this.events.push({ k: 'hitByCar' });
     }
     // in a train or a station: terror on the subway, as high as it goes at once
@@ -1422,14 +1479,27 @@ export class Play {
   }
 
   /**
-   * Thrown off a two-wheeler in a crash: the bike left lying on its side where it stopped, the
-   * rider over the bars onto the road ahead, hurt by the speed and down for a moment.
+   * Thrown in a crash: off a two-wheeler (left lying on its side where it stopped) over the bars,
+   * or out of a car through the windscreen (the car left where it stopped). With play/tumble.ts
+   * the body flies on as a ragdoll from the seat; without it, put down on the road ahead.
    */
   throwOff() {
     const imp = this.thrown;
     this.thrown = 0;
     const c = this.car;
-    if (!c || c.t < TWO || this.anim || c.under || this.state !== 'play') return false;
+    if (!c || this.anim || c.under || this.state !== 'play') return false;
+    const bike = c.t >= TWO;
+    if (!bike && !this.tumble) return false;
+    if (this.tumble) {
+      const d = bike ? 0.45 : CAR_HALF[c.t][1] + 0.3;
+      const r = this.d.game.resolve_circle(c.x + Math.sin(c.yaw) * d, c.z + Math.cos(c.yaw) * d, 0.3);
+      const yaw = c.yaw;
+      this.finishExit(r[0], r[1], bike ? (c.steer >= 0 ? 1 : -1) : 0);
+      this.damage(bike ? curveAt(DURABLE.bike.curve, imp) : curveAt(DURABLE.eject.curve, imp * 3.6), 0.3);
+      this.tumble.thrown(imp, yaw, r[0], r[1], bike ? 0.45 : 0.85 + (c.y ?? 0), !bike);
+      if (!bike) this.d.hud.toast('앞유리 밖으로 튕겨 나갔습니다', 1800);
+      return true;
+    }
     const d = 0.7 + Math.min(2.4, imp * 0.13);
     const r = this.d.game.resolve_circle(c.x + Math.sin(c.yaw) * d, c.z + Math.cos(c.yaw) * d, 0.3);
     this.finishExit(r[0], r[1], c.steer >= 0 ? 1 : -1);
@@ -2008,6 +2078,8 @@ export class Play {
       if (imp > 4 && (this.clock - this.crashT > CRASH_COOLDOWN || imp > this.crashV * 1.5)) {
         this.events.push({ k: 'crash', v: imp });
         if (c.t >= TWO && imp > 6.5) this.thrown = Math.max(this.thrown, imp);
+        // no seat belt: out through the windscreen now and then, only in a really fast crash
+        else if (this.tumble && imp * 3.6 > DURABLE.eject.kmh && Math.random() < curveAt(DURABLE.eject.chance, imp * 3.6)) this.thrown = Math.max(this.thrown, imp);
         else if (imp > 11) this.hurt((imp - 11) * 2.2);
         this.crashT = this.clock;
         this.crashV = imp;
@@ -2063,15 +2135,18 @@ export class Play {
         const [lx, lz] = local(o, pv[0], pv[2]);
         if (Math.abs(lx) < hw + 0.35 && Math.abs(lz) < hl + 0.35 && this.clock - (o.hitT ?? -9) > 1.5 && Math.abs(pv[1] - this.d.game.ground_y(o.x, o.z)) < 2) {
           o.hitT = this.clock;
-          this.hurt((Math.abs(o.v) - 3) * 9);
+          this.hurt(carDamage(Math.abs(o.v) * 3.6));
           hud.toast('차에 치였습니다', 1200);
           this.events.push({ k: 'hitByCar', v: Math.abs(o.v) });
           // Hard enough to take the legs: down as a ragdoll, the bumper's push on the shins and
           // the bonnet's on the hips.
           const sp = Math.abs(o.v);
-          if (sp > 7) {
+          const s = Math.sign(o.v);
+          if (this.tumble?.carHit(sp, Math.sin(o.yaw) * s, Math.cos(o.yaw) * s, pv[0], pv[1], pv[2])) {
+            // thrown as a ragdoll (play/tumble.ts)
+          } else if (sp > 7) {
             this.stunT = Math.max(this.stunT, 1.2 + sp * 0.08);
-            const s = Math.sign(o.v), fx = Math.sin(o.yaw) * s * sp, fz = Math.cos(o.yaw) * s * sp, kb = people.heroBody;
+            const fx = Math.sin(o.yaw) * s * sp, fz = Math.cos(o.yaw) * s * sp, kb = people.heroBody;
             (kb.kicks ??= []).push(
               { x: pv[0], y: pv[1] + 0.5, z: pv[2], vx: fx * 0.9, vy: 1 + sp * 0.12, vz: fz * 0.9, r: 0.5, all: 0.3 },
               { x: pv[0], y: pv[1] + 1.0, z: pv[2], vx: fx * 0.3, vy: 1.5 + sp * 0.2, vz: fz * 0.3, r: 0.6, all: 0.5 },
