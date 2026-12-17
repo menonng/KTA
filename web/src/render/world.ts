@@ -1796,6 +1796,7 @@ export class ChunkStream {
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     mesh.userData = { buildings: d[8], tris: d[7] / 3 };
+    mesh.name = 'surface:buildings'; // render/viewcull.ts
     this.scene.add(mesh);
     this.meshes[i] = mesh;
     this.bytes[i] = pos.byteLength + nrm.byteLength + att.byteLength + idx.byteLength;
@@ -1951,6 +1952,7 @@ export class GroundStream {
     this.meshes = [new Array(n).fill(null), new Array(n).fill(null), new Array(n).fill(null)];
     this.bytes = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
     this.spillGroup.matrixAutoUpdate = false;
+    this.spillGroup.name = 'surface:spill';
     scene.add(this.spillGroup);
   }
   /** Centre and radius of every cell (the filler city and the ground plane keep to them). */
@@ -2021,6 +2023,7 @@ export class GroundStream {
     if (layer === 0) mesh.receiveShadow = true;
     else mesh.renderOrder = layer;
     mesh.userData = { tris };
+    mesh.name = 'surface:ground';
     (layer === 2 ? this.spillGroup : this.scene).add(mesh);
     this.meshes[layer][i] = mesh;
     this.bytes[layer][i] = bytes;
@@ -2098,12 +2101,14 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
     // On the land's heights (render/terrain.ts): tiles of finer grids, 8 cm under the street
     // (a grid's straight edges between its vertices stay below the roads' own).
     const tiles = new GroundTiles(gmat, (gx0 + gx1) / 2 - gw / 2, (gz0 + gz1) / 2 - gd / 2, (gx0 + gx1) / 2 + gw / 2, (gz0 + gz1) / 2 + gd / 2, -0.08);
+    tiles.group.name = 'surface:ground-tiles';
     scene.add(tiles.group);
     stream.tiles = tiles;
   } else {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd, gw / 50, gd / 50).rotateX(-Math.PI / 2).translate((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2), gmat);
     ground.receiveShadow = true;
     ground.matrixAutoUpdate = false;
+    ground.name = 'surface:ground-plane';
     scene.add(ground);
   }
 

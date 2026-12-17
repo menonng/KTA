@@ -113,6 +113,8 @@ const DAY = VIVID
   : { exposure: 0.66, exposureGold: 0.82, sat: 1.08, contrast: 1.06, sun: 2.0, hemi: 0.36, ibl: 0.9, shadeBlue: 1.07 };
 
 const TINT_OVERCAST = new THREE.Color(0.97, 1.0, 1.05);
+const GREY_DAY = new THREE.Color(0.55, 0.58, 0.62), GREY_NIGHT = new THREE.Color(0.08, 0.07, 0.08);
+const BOUNCE_NIGHT = new THREE.Color(0x3d352d);
 const TINT_DUST = new THREE.Color(1.1, 1.0, 0.8);
 
 /**
@@ -196,6 +198,11 @@ export class Environment {
   /** Debug: a fixed sky in place of the weather's (window.__kta.clouds). */
   cloudOverride: CloudState | null = null;
   private tmp4 = new THREE.Vector4();
+  // per-frame scratch colours (setTime runs every frame: no garbage)
+  private cTop = new THREE.Color();
+  private cHor = new THREE.Color();
+  private cGrey = new THREE.Color();
+  private cSun = new THREE.Color();
 
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer) {
     this.uniforms = { uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uNight: this.night };
@@ -397,9 +404,9 @@ export class Environment {
     u.uSkyScale.value = THREE.MathUtils.lerp(0.5, 0.24, THREE.MathUtils.smoothstep(elDeg, 4, 28)) * THREE.MathUtils.lerp(1, 0.55, overcastK);
 
     // Facade reflection gradient (approximation of the sky above).
-    const top = PAL.dayTop.clone().lerp(PAL.goldTop, gold).lerp(NATURAL_NIGHT ? NIGHT_REFL_TOP : PAL.nightTop, night);
-    const hor = PAL.dayHorizon.clone().lerp(PAL.goldHorizon, gold).lerp(NATURAL_NIGHT ? NIGHT_REFL_HOR : PAL.nightHorizon, night);
-    const grey = new THREE.Color(0.55, 0.58, 0.62).lerp(new THREE.Color(0.08, 0.07, 0.08), night);
+    const top = this.cTop.copy(PAL.dayTop).lerp(PAL.goldTop, gold).lerp(NATURAL_NIGHT ? NIGHT_REFL_TOP : PAL.nightTop, night);
+    const hor = this.cHor.copy(PAL.dayHorizon).lerp(PAL.goldHorizon, gold).lerp(NATURAL_NIGHT ? NIGHT_REFL_HOR : PAL.nightHorizon, night);
+    const grey = this.cGrey.copy(GREY_DAY).lerp(GREY_NIGHT, night);
     const overcast = 1 - look.sun;
     top.lerp(grey, overcast * 0.8);
     hor.lerp(grey, overcast * 0.7);
@@ -407,7 +414,7 @@ export class Environment {
     (this.uniforms.uHorizon.value as THREE.Color).copy(hor);
 
     // Sun / moon light. A low winter sun: warm most of the day.
-    const sunC = PAL.sunDay.clone().lerp(PAL.sunGold, gold).lerp(PAL.moon, night);
+    const sunC = this.cSun.copy(PAL.sunDay).lerp(PAL.sunGold, gold).lerp(PAL.moon, night);
     this.sun.color.copy(sunC);
     // Daylight balance: a moderate sun with a strong blue sky fill (shadows stay readable, nothing glares).
     this.sun.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(DAY.sun, 1.7, gold) * look.sun, 0.1, night);
@@ -417,7 +424,7 @@ export class Environment {
     this.sunDir.normalize();
     // Sky light comes from the IBL; the hemisphere light only adds a warm bounce.
     this.hemi.color.set(0xfff2e2);
-    this.hemi.groundColor.set(0x6e6458).lerp(new THREE.Color(0x3d352d), night); // by night: light bounced off lit streets
+    this.hemi.groundColor.set(0x6e6458).lerp(BOUNCE_NIGHT, night); // by night: light bounced off lit streets
     // (a lightning stroke lights the street from the whole sky for an instant)
     this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemi * (0.7 + 0.3 * look.sun), NATURAL_NIGHT ? NIGHT_FILL.hemi : 0.4, night) + this.flash * L(0.5, 2.2, night);
     // (the light tiers take a larger share of the sky glow by night, or their streets go black;
