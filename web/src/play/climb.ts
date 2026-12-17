@@ -12,13 +12,15 @@
 //     to the feet are passed over, so one walks off an edge, and a taller wall still stops him).
 //   - Every frame the highest top under the feet within a step is what he stands on. Walked off
 //     an edge he falls (the jump layer's flight, from rest); a flight ending on something higher
-//     (a car roof, the next roof) lands on it. Falls hurt from 3 m and kill from 12 m.
+//     (a car roof, the next roof) lands on it. Falls hurt by play/durable.ts (from 4 m, fatal past
+//     30 m); a long one is taken over in the air by play/tumble.ts (the body goes limp).
 //   - Space with a top 0.5-2.6 m above the feet within arm's reach ahead: hauled up onto it (a
 //     hand on it and a swing over below 1.5 m, a hang and a pull-up above). The player stays on a
 //     moving vehicle he stands on (carried with it each frame like the bus floor, sim/busride.ts).
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Moves } from './moves';
 import { CAR_HALF, type CarInst } from '../render/traffic';
+import { DURABLE, fallDamage } from './durable';
 
 /** Highest ledge (above the feet) the player hauls himself up onto; reach of the hands. */
 export const CLIMB_MAX = 2.6;
@@ -32,9 +34,8 @@ const FETCH_R = 40;
 const REFRESH = 12;
 /** Roofs higher than this are not fetched (nobody climbs onto them and nothing lands there). */
 const MAX_TOP = 32;
-/** Falls: hurt from this drop (m), fatal from this one. */
-const HURT_FROM = 3;
-const FATAL_FROM = 12;
+/** Falls: counted from this drop (m); the damage is play/durable.ts's. */
+const HURT_FROM = DURABLE.fall.curve[0][0];
 /** Body radius against walls the client adds (the roof room, a water tank, the stair's rails). */
 const BODY = 0.27;
 
@@ -79,6 +80,8 @@ export interface ClimbHooks {
   shift(dy: number): void;
   /** One-shot sound / voice events. */
   event(k: string): void;
+  /** A long fall that came down here (m): true when taken over (play/tumble.ts throws the body). */
+  fall?(drop: number): boolean;
 }
 
 const inPoly = (pts: Float32Array, x: number, z: number) => {
@@ -376,15 +379,35 @@ export class Climb {
     this.peak = this.floor;
     if (drop < HURT_FROM) return;
     this.falls++;
-    if (drop >= FATAL_FROM) {
-      this.lastFall = { drop, dmg: 999 };
+    if (drop >= DURABLE.fall.ragFrom && this.hooks.fall?.(drop)) {
+      this.lastFall = { drop, dmg: -1 };
+      return;
+    }
+    const dmg = fallDamage(drop);
+    this.lastFall = { drop, dmg };
+    if (dmg >= 999) {
       this.hooks.event('landHard');
       this.hooks.kill();
       return;
     }
-    const dmg = Math.round((drop - HURT_FROM) * 9 + 4);
-    this.lastFall = { drop, dmg };
     this.hooks.hurt(dmg);
+  }
+
+  /** The flight so far is forgotten (play/tumble.ts took the fall over and hurts where the body lands). */
+  clearFall() {
+    this.peak = this.floor;
+    this.wasAir = false;
+  }
+
+  /** Stood up again at (x, z) on the top there at most `y` above the pavement (play/tumble.ts: getting up on a roof). */
+  settle(x: number, z: number, y: number) {
+    const sup = this.support(x, z, y, 0);
+    this.floor = sup.top;
+    this.on = sup.s;
+    this.clearFall();
+    this.last = [x, z];
+    this.moves.base = this.floor;
+    this.game.set_player_floor(this.floor);
   }
 
   /** Space on foot: a ledge ahead within reach is climbed ('leap' from a roof's edge at a sprint). */
