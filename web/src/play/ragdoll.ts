@@ -41,7 +41,7 @@ export const RAG = {
   friction: 0.32,
   /** Faster than this (m/s along the ground) a part slides: Coulomb friction `mu` (of the push into the ground) instead. */
   slideFrom: 1.4,
-  mu: 0.5,
+  mu: 0.7,
   /** Hitting the ground faster than `bounceFrom` (m/s), a part comes back up with this share of the speed. */
   bounce: 0.2,
   bounceFrom: 4,
@@ -313,7 +313,8 @@ export class Ragdoll implements RagView {
       this.p[i * 3 + 2] = X[i * 3 + 2] - vz;
     }
     const st = (w as { st?: string; dead?: boolean }).st;
-    this.tone = (w as { dead?: boolean }).dead ? 0.55 : st === 'fly' ? 0.4 : 1;
+    const limp = (w as { limp?: number }).limp;
+    this.tone = limp !== undefined ? limp : (w as { dead?: boolean }).dead ? 0.55 : st === 'fly' ? 0.4 : 1;
     this.output(w);
   }
 

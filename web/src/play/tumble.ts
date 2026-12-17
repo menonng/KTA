@@ -88,6 +88,8 @@ export class Tumble {
   /** Seconds in this phase. */
   t = 0;
   private restT = 0;
+  /** Where the pelvis was when it last moved (still: it stays within REST_R of it). */
+  private anchor = [NaN, NaN, NaN];
   /** A fall's highest feet height (absolute), until it has landed (NaN: no landing to hurt). */
   private peak = NaN;
   /** Watching a flight: its highest feet height so far. */
@@ -145,8 +147,10 @@ export class Tumble {
       this.made = 0;
     }
     this.restT = 0;
+    this.anchor[0] = NaN;
     this.placed = false;
     play.stunT = Math.max(play.stunT, 0.5);
+    (people.heroBody as { limp?: number }).limp = 0.35;
     people.heroDown = true;
     this.d.climb()?.clearFall();
     if (this.pend) {
@@ -174,10 +178,18 @@ export class Tumble {
     ]);
   }
 
-  /** Caught by a blast (`f` 0 at the edge of its reach .. 1 at its centre): the ragdolls' blast throws the body. */
-  blast(f: number) {
+  /**
+   * Caught by a blast (`f` 0 at the edge of its reach .. 1 at its centre; (ox, oz) the way out from
+   * it): the ragdolls' blast throws the body; the legs, nearer the ground, are kicked out harder
+   * than the head, so it turns over as it goes.
+   */
+  blast(f: number, ox: number, oz: number, x: number, y: number, z: number) {
     if (f < DURABLE.blast.ragFrom) return false;
-    return this.start('blast', 0, []);
+    const k = 1.5 + 4 * f;
+    return this.start('blast', 0, [
+      { x, y: y + 0.3, z, vx: ox * k, vy: k * 0.5, vz: oz * k, r: 0.45, all: 0 },
+      { x, y: y + 1.6, z, vx: -ox * k * 0.5, vy: 0, vz: -oz * k * 0.5, r: 0.45, all: 0 },
+    ]);
   }
 
   /**
@@ -250,8 +262,7 @@ export class Tumble {
         }
         return;
       }
-      const h = 1 / 90;
-      const X = r.x, P = r.p;
+      const X = r.x;
       const floor = r.floorAt();
       const pelY = X[1] - floor;
       if (rec) {
@@ -274,9 +285,11 @@ export class Tumble {
           rec.dead = play.hp <= 0;
         }
       } else if (rec && rec.landT === null && pelY < 0.45) rec.landT = +this.t.toFixed(2);
-      // Still long enough: up again (with health left).
-      const sp = Math.max(Math.hypot(X[0] - P[0], X[1] - P[1], X[2] - P[2]), Math.hypot(X[9] - P[9], X[10] - P[10], X[11] - P[11])) / h;
-      if ((!r.awake || sp < DURABLE.rise.still) && r.t > 0.6 && Number.isNaN(this.peak)) this.restT += dt;
+      // Still long enough: the pelvis staying within DURABLE.rise.still m of where it last was
+      // (a part pressed against a wall or a pole may twitch in place): up again (with health left).
+      const a = this.anchor, moved = Number.isNaN(a[0]) || Math.hypot(X[0] - a[0], X[1] - a[1], X[2] - a[2]) > DURABLE.rise.still;
+      if (moved) a.splice(0, 3, X[0], X[1], X[2]);
+      if (!moved && r.t > 0.6 && Number.isNaN(this.peak)) this.restT += dt;
       else this.restT = 0;
       if (rec && rec.stillT === null && this.restT > 0) rec.stillT = +this.t.toFixed(2);
       if ((this.restT >= DURABLE.rise.after || this.t > DURABLE.rise.latest) && play.hp > 0) this.getUp(r);

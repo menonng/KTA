@@ -1003,7 +1003,7 @@ export class Play {
     if (!this.car && dp < R * DURABLE.blast.reach) {
       const f = 1 - dp / (R * DURABLE.blast.reach);
       this.damage(blastDamage(f), 0.33);
-      if (!this.tumble?.blast(f)) this.stunT = Math.max(this.stunT, 0.8 + 1.6 * f);
+      if (!this.tumble?.blast(f, (px - x) / (dp || 1), (pz - z) / (dp || 1), px, py, pz)) this.stunT = Math.max(this.stunT, 0.8 + 1.6 * f);
       this.events.push({ k: 'hitByCar' });
     }
     // in a train or a station: terror on the subway, as high as it goes at once

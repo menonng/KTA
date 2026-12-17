@@ -57,8 +57,8 @@ export const DURABLE = {
     after: 1.3,
     /** Up at the latest this long (s) after going down, still or not. */
     latest: 10,
-    /** Below this speed (m/s, pelvis and head) the body counts as still. */
-    still: 0.4,
+    /** The pelvis staying within this distance (m) of where it was counts as still. */
+    still: 0.3,
   },
 };
 
