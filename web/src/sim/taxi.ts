@@ -155,6 +155,8 @@ export class Taxi {
   state: State = 'none';
   car: Car | null = null;
   private t = 0;
+  /** The last step (s): the seat is drawn this far ahead (see seatPose). */
+  private lastDt = 0;
   private dest: { x: number; z: number; lane: number; s: number } | null = null;
   /** Meter: metres counted, seconds counted (slow), the fare shown. */
   private meterM = 0;
@@ -404,12 +406,15 @@ export class Taxi {
     const c = this.car;
     if (!c || !this.riding) return null;
     const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
-    const lx = -0.38, lz = -0.74;
+    // The hero's body takes this pose in the next frame's people.update, and the cab moves after
+    // both (traffic.update comes late in the frame): lead the seat by two steps of its speed.
+    const lx = -0.38, lz = -0.74 + c.v * this.lastDt * 2;
     return { x: c.x + lx * cs + lz * sn, y: (c.y ?? this.d.game.ground_y(c.x, c.z)) + 0.55, z: c.z - lx * sn + lz * cs, yaw: c.yaw };
   }
 
   update(dt: number, pv: ArrayLike<number>) {
     this.t += dt;
+    this.lastDt = dt;
     const { traffic, game, play } = this.d;
     const c = this.car;
     // the cab knocked out of the traffic (a crash, a fire): the deal is off
