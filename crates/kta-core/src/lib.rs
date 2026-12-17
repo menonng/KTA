@@ -19,6 +19,7 @@ pub mod railway;
 pub mod roadside;
 pub mod setback;
 pub mod props;
+pub mod prof;
 pub mod sim;
 pub mod station_depth;
 pub mod station_route;
@@ -206,12 +207,16 @@ impl WorldBoot {
     }
 
     pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<WorldBoot, data::ParseError> {
+        let s = prof::span("0 parse");
         let mut map = data::parse(bytes)?;
+        drop(s);
+        let s = prof::span("0 lift+settle");
         let lifted = overroad::lift(&mut map);
         streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
         subway::Underground::settle_against_halls(&mut map);
         complex::strip_shops(&mut map);
+        drop(s);
         let ground = stream::GroundCache::default();
         ground.boot_bytes.set(boot_bytes);
         Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), lows: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None, barriers: Vec::new(), barrier_from: usize::MAX, levels: Levelled::default() })
@@ -226,9 +231,12 @@ impl WorldBoot {
     pub fn step(&mut self) -> bool {
         match self.stage {
             0 => {
+                let s = prof::span("0 chunks+zones+styles");
                 self.chunk_plan = mesh::plan_chunks(&self.map, 96.0);
                 self.zones = mesh::zones(&self.map);
                 self.styles = facade::styles(&self.map, &self.zones);
+                drop(s);
+                let _s = prof::span("0 lows+crowd");
                 // Apartment blocks: era and paint from their shape and the square they stand in,
                 // until the complexes come (`World::set_complexes`).
                 self.lows = self
@@ -250,30 +258,45 @@ impl WorldBoot {
             }
             1 => {
                 // Grade separation first: the carriageways, kerbs and barriers below follow it.
+                let s = prof::span("1 levels");
                 let lv = roadlevel::Levels::new(&self.map);
+                drop(s);
+                let s = prof::span("1 walls+piers+boxes");
                 let walls = lv.walls(&self.map);
                 let piers = lv.piers(&self.map);
                 let wall_boxes = lv.wall_boxes(&self.map, &walls);
+                drop(s);
                 self.map.levels = Some(std::sync::Arc::new(lv));
+                let s = prof::span("1 props");
                 let mut props = Props::new(&self.map);
+                drop(s);
                 // Roadside barriers are solid like street furniture (tagged apart), and so are the
                 // retaining walls of low ramps and cuttings and the piers under the decks.
+                let s = prof::span("1 barriers");
                 self.barriers = roadside::barriers(&self.map);
                 self.barrier_from = props.obstacles.len();
                 props.obstacles.extend(roadside::obstacle_quads(&self.barriers));
                 props.obstacles.extend(wall_boxes);
                 props.obstacles.extend(roadlevel::Levels::pier_boxes(&piers));
+                drop(s);
                 // The railway's fences, walls and viaduct piers keep everyone off the track bed.
+                let s = prof::span("1 railway");
                 let rail = railway::Railway::new(&self.map);
                 props.obstacles.extend(rail.obstacles());
+                drop(s);
+                let s = prof::span("1 band grids+joints");
                 self.levels = Levelled { grids: roadlevel::Levels::band_grids(&walls), walls, piers, empty: Some(SegGrid::from_segments(&[], &[], 8.0)), joints: lanes::joints(&self.map), rail: Some(rail) };
+                drop(s);
                 self.props = Some(props);
             }
             2 => {
                 // The walking surface is built a streaming cell at a time when first asked for.
                 // While the game sets up (props here, then the renderer's stations, signals,
                 // facilities) the cells stay; release_boot() lets the cache follow the player.
+                let s = prof::span("2 cell index");
                 let cells = stream::CellIndex::new(&self.map);
+                drop(s);
+                let _s = prof::span("2 props finish");
                 let props = self.props.as_mut().unwrap();
                 let (map, ground) = (&self.map, &self.ground);
                 let (cw, pl) = (props.crosswalks.clone(), props.platforms.clone());

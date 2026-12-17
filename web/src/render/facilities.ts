@@ -318,10 +318,10 @@ export class Facilities {
 
   /** Distance to the nearest road edge (carriageways and alleys; footways when asked). */
   private roadDist(x: number, z: number, foot = false) {
-    // Rings of 16 m cells outwards from the point (the road pieces filed in every cell their
-    // bounds, widened by half the road, touch): once the nearest edge found is no further than
-    // the ring just searched reaches, no piece further out can be nearer. The same minimum as a
-    // walk over every piece, which the campus and school layouts asked for thousands of times.
+    // Rings of 16 m cells outwards from the point (each road piece filed in the cells its band,
+    // half the road wide, can reach): once the nearest edge found is no further than the ring
+    // just searched reaches, no piece further out can be nearer. The same minimum as a walk over
+    // every piece, which the campus and school layouts asked for thousands of times.
     // Far from every road piece held (a site outside the tiles of the light map, ?tiles=1, has
     // none for kilometres) the rings would grow by the hundred: past RING_MAX the walk over every
     // piece is cheaper, and gives the same minimum.
@@ -329,15 +329,25 @@ export class Facilities {
     let best = 1e9;
     const ci = Math.floor(x / RG), cj = Math.floor(z / RG);
     if (!Number.isFinite(ci) || !Number.isFinite(cj)) return this.roadDistAll(x, z, foot);
-    const seen = new Set<number>();
+    const { S, offs, ids, stamp, i0, j0, w, h } = g;
+    const now = ++g.now;
     const look = (i: number, j: number) => {
-      for (const q of g.cells.get((i + 4096) * 8192 + (j + 4096)) ?? []) {
-        if (seen.has(q)) continue;
-        seen.add(q);
-        const [ri, si] = g.segs[q];
-        const r = this.roads[ri];
-        if (r.k === 10 || (r.k === 7 && !foot)) continue;
-        const d = segDist(x, z, r.p[si], r.p[si + 1], r.p[si + 2], r.p[si + 3]) - r.w / 2;
+      const a = i - i0, b = j - j0;
+      if (a < 0 || b < 0 || a >= w || b >= h) return;
+      const c = b * w + a;
+      for (let k = offs[c], e = offs[c + 1]; k < e; k++) {
+        const q = ids[k];
+        if (stamp[q] === now) continue;
+        stamp[q] = now;
+        const o = q * 6;
+        const kind = S[o + 5];
+        if (kind === 10 || (kind === 7 && !foot)) continue;
+        const ax = S[o], az = S[o + 1], dx = S[o + 2] - ax, dz = S[o + 3] - az, hw = S[o + 4];
+        // (a cheap bound first: Math.hypot, which the answer must use, is slow)
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        const ex = x - ax - dx * t, ez = z - az - dz * t;
+        if (Math.sqrt(ex * ex + ez * ez) - hw > best + 1e-6) continue;
+        const d = segDist(x, z, ax, az, S[o + 2], S[o + 3]) - hw;
         if (d < best) best = d;
       }
     };
@@ -365,30 +375,54 @@ export class Facilities {
     }
     return best;
   }
-  private roadGrid: { cells: Map<number, number[]>; segs: [number, number][]; i0: number; i1: number; j0: number; j1: number } | null = null;
+  private roadGrid: { S: Float64Array; offs: Int32Array; ids: Int32Array; stamp: Int32Array; now: number; i0: number; i1: number; j0: number; j1: number; w: number; h: number } | null = null;
+  /**
+   * The road pieces held (ax, az, bx, bz, half width, kind per piece) filed by RG cell, packed:
+   * a piece goes in each cell whose middle lies within its half width plus half a cell's diagonal
+   * of the piece (every cell its band can reach), not every cell of its bounds: a long diagonal
+   * piece over a whole bounding box filled the cells with pieces far from them.
+   */
   private gridRoads() {
-    const cells = new Map<number, number[]>();
-    const segs: [number, number][] = [];
+    let n = 0;
+    for (const r of this.roads) n += Math.max(0, r.p.length / 2 - 1);
+    const S = new Float64Array(n * 6);
     let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
-    this.roads.forEach((r, ri) => {
-      for (let si = 0; si + 3 < r.p.length; si += 2) {
-        const h = Math.max(0, r.w / 2);
+    const box = new Int32Array(n * 4);
+    let q = 0;
+    for (const r of this.roads) {
+      const hw = r.w / 2, h = Math.max(0, hw);
+      for (let si = 0; si + 3 < r.p.length; si += 2, q++) {
+        S.set([r.p[si], r.p[si + 1], r.p[si + 2], r.p[si + 3], hw, r.k], q * 6);
         const a0 = Math.floor((Math.min(r.p[si], r.p[si + 2]) - h) / RG), a1 = Math.floor((Math.max(r.p[si], r.p[si + 2]) + h) / RG);
         const b0 = Math.floor((Math.min(r.p[si + 1], r.p[si + 3]) - h) / RG), b1 = Math.floor((Math.max(r.p[si + 1], r.p[si + 3]) + h) / RG);
-        const q = segs.length;
-        segs.push([ri, si]);
+        box.set([a0, a1, b0, b1], q * 4);
         (i0 = Math.min(i0, a0)), (i1 = Math.max(i1, a1)), (j0 = Math.min(j0, b0)), (j1 = Math.max(j1, b1));
+      }
+    }
+    if (!n) (i0 = i1 = j0 = j1 = 0);
+    const w = i1 - i0 + 1, h = j1 - j0 + 1;
+    const reach = (q: number, i: number, j: number) => {
+      const o = q * 6, r = Math.max(0, S[o + 4]) + RG * 0.7072 + 0.01;
+      return segDist((i + 0.5) * RG, (j + 0.5) * RG, S[o], S[o + 1], S[o + 2], S[o + 3]) <= r;
+    };
+    const count = new Int32Array(w * h + 1);
+    for (let pass = 0; pass < 2; pass++) {
+      const ids = pass ? new Int32Array(count[w * h]) : null;
+      const fill = pass ? count.slice() : null;
+      for (let q = 0; q < n; q++) {
+        const [a0, a1, b0, b1] = box.subarray(q * 4, q * 4 + 4);
         for (let i = a0; i <= a1; i++)
           for (let j = b0; j <= b1; j++) {
-            const key = (i + 4096) * 8192 + (j + 4096);
-            const v = cells.get(key);
-            if (v) v.push(q);
-            else cells.set(key, [q]);
+            if (!reach(q, i, j)) continue;
+            const c = (j - j0) * w + (i - i0);
+            if (ids) ids[fill![c]++] = q;
+            else count[c + 1]++;
           }
       }
-    });
-    if (!segs.length) (i0 = i1 = j0 = j1 = 0);
-    return { cells, segs, i0, i1, j0, j1 };
+      if (!pass) for (let c = 0; c < w * h; c++) count[c + 1] += count[c];
+      else return { S, offs: count, ids: ids!, stamp: new Int32Array(n), now: 0, i0, i1, j0, j1, w, h };
+    }
+    throw new Error('unreachable');
   }
 
   private addBox(x: number, z: number, yaw: number, hx: number, hz: number, h: number) {

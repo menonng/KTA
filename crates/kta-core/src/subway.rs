@@ -655,6 +655,12 @@ pub fn entrance_rect(e: &Entrance) -> Space {
 
 /// Two oriented rectangles overlap (separating axes).
 pub fn rects_overlap(a: &Space, b: &Space) -> bool {
+    // Far apart (beyond the circles round both, a hair wider): no overlap, without the corners.
+    let reach = a.hx.hypot(a.hz) + b.hx.hypot(b.hz) + 0.01;
+    let (dx, dz) = (a.c[0] - b.c[0], a.c[1] - b.c[1]);
+    if dx * dx + dz * dz > reach * reach {
+        return false;
+    }
     let (ca, cb) = (a.corners(), b.corners());
     for s in [a, b] {
         let (ax, az) = s.axes();

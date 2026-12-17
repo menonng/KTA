@@ -89,6 +89,9 @@ impl Ramp {
 /// vector cost about 70 bytes per 8 m cell, most of a cell's memory (plan 3.4.4 ③).
 enum Bins {
     Hash(FastMap<(i32, i32), Vec<u32>>),
+    /// While building a surface that will be frozen to the cells k0.. (w x h): only those cells
+    /// are kept (the rest would be dropped by the freeze), in a plain array instead of a hash.
+    Dense { k0: (i32, i32), w: i32, h: i32, cells: Vec<Vec<u32>> },
     Packed { k0: (i32, i32), w: i32, h: i32, offs: Vec<u32>, ids: Vec<u32> },
 }
 
@@ -102,6 +105,13 @@ impl Bins {
     fn get(&self, k: (i32, i32)) -> &[u32] {
         match self {
             Bins::Hash(m) => m.get(&k).map_or(&[], |v| v.as_slice()),
+            Bins::Dense { k0, w, h, cells } => {
+                let (x, z) = (k.0 - k0.0, k.1 - k0.1);
+                if x < 0 || z < 0 || x >= *w || z >= *h {
+                    return &[];
+                }
+                &cells[(z * w + x) as usize]
+            }
             Bins::Packed { k0, w, h, offs, ids } => {
                 let (x, z) = (k.0 - k0.0, k.1 - k0.1);
                 if x < 0 || z < 0 || x >= *w || z >= *h {
@@ -114,9 +124,17 @@ impl Bins {
     }
 
     fn insert_box(&mut self, lo: P2, hi: P2, id: u32) {
-        let Bins::Hash(grid) = self else { panic!("a frozen ground takes no more shapes") };
         let (x0, z0) = key(lo);
         let (x1, z1) = key(hi);
+        if let Bins::Dense { k0, w, h, cells } = self {
+            for z in z0.max(k0.1)..=z1.min(k0.1 + *h - 1) {
+                for x in x0.max(k0.0)..=x1.min(k0.0 + *w - 1) {
+                    cells[((z - k0.1) * *w + (x - k0.0)) as usize].push(id);
+                }
+            }
+            return;
+        }
+        let Bins::Hash(grid) = self else { panic!("a frozen ground takes no more shapes") };
         for z in z0..=z1 {
             for x in x0..=x1 {
                 grid.entry((x, z)).or_default().push(id);
@@ -143,6 +161,7 @@ impl Bins {
     fn bytes(&self) -> usize {
         match self {
             Bins::Hash(m) => m.values().map(|l| l.capacity() * 4 + 40).sum(),
+            Bins::Dense { cells, .. } => cells.iter().map(|l| l.capacity() * 4 + 24).sum(),
             Bins::Packed { offs, ids, .. } => (offs.capacity() + ids.capacity()) * 4,
         }
     }
@@ -345,15 +364,31 @@ fn seg_poly_near(s: &Seg, poly: &[P2], margin: f32) -> bool {
 /// `crosswalks` holds x, z, yaw, width, length per crosswalk (Props).
 pub fn build(m: &MapData, crosswalks: &[f32], rb: &mut RoadBuf) -> Ground {
     let ids: Vec<u32> = (0..m.roads.len() as u32).collect();
-    build_some(m, &ids, crosswalks, Some(rb))
+    build_some(m, &ids, crosswalks, Some(rb), None)
 }
 
 /// `build` for some of the map's roads (a streaming cell and its margin): the pavements of the
 /// roads `ids`, cut by each other. A road keeps its map index for the small height offsets, so
 /// neighbouring cells build identical surfaces where they overlap.
 /// `rb` None: only the walking surface (heights) is wanted, no mesh.
-pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&mut RoadBuf>) -> Ground {
+/// `only` Some((lo, hi)): the surface will be frozen to [lo, hi] (`Ground::freeze`) and the mesh
+/// cut to triangles centred there, so pavement quads whose 8 m bins miss that box are not built
+/// (a cell's roads run on for km past it). The frozen surface and the kept mesh are unchanged.
+pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&mut RoadBuf>, only: Option<(P2, P2)>) -> Ground {
+    // Bins a quad must reach to be kept (a hair wider than its corners, for rounding).
+    let keep = only.map(|(lo, hi)| (key(lo), key(hi)));
+    let reaches = |lo: P2, hi: P2| {
+        keep.map_or(true, |(k0, k1)| {
+            let (a, b) = (key([lo[0] - 0.05, lo[1] - 0.05]), key([hi[0] + 0.05, hi[1] + 0.05]));
+            a.0 <= k1.0 && b.0 >= k0.0 && a.1 <= k1.1 && b.1 >= k0.1
+        })
+    };
     let mut g = Ground::default();
+    if let Some((k0, k1)) = keep {
+        // (the surface is frozen to these cells: shapes are filed in them only)
+        let (w, h) = (k1.0 - k0.0 + 1, k1.1 - k0.1 + 1);
+        g.grid = Bins::Dense { k0, w, h, cells: vec![Vec::new(); (w * h) as usize] };
+    }
     for c in crosswalks.chunks(5) {
         let (sn, cs) = c[2].sin_cos();
         let ramp = Ramp { c: [c[0], c[1]], az: [sn, cs], ax: [cs, -sn], half_w: c[3] * 0.5, half_l: c[4] * 0.5 };
@@ -468,6 +503,10 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                 };
                 // Anything to cut here?
                 let (lo, hi) = bbox(&quad);
+                if !reaches(lo, hi) {
+                    along0 += seg_len;
+                    continue;
+                }
                 cand.clear();
                 cand_bb.clear();
                 {
