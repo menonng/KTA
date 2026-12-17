@@ -1,4 +1,5 @@
 import './render/singlepass'; // first: patches Material before any module makes one
+import { liftDuring, liftWith, loadTerrain, setFocus, setTerrain, terrainDebug, terrainForCore, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
 import './style.css';
 import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
@@ -211,6 +212,7 @@ async function boot() {
   const carModelsP = loadCarModels(renderer, env.night);
   const texP = loadTextures(renderer);
 
+  const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
     loadRegion(here.id),
@@ -229,6 +231,18 @@ async function boot() {
     if (gb.step()) break;
   }
   const game: Game = gb.finish();
+  {
+    // The land's heights: the screen lifts the world by them; the core gives each building its pad.
+    const td = await terrainP;
+    if (td) {
+      setTerrain(td);
+      const [head, t] = terrainForCore(td);
+      game.set_terrain(head, t);
+    }
+    warpCamera(camera);
+    liftDuring(renderer);
+    liftWith(env.sky);
+  }
   // Between the big setup steps below: let the page answer (a resolved await alone does not).
   // (how long each step took is kept in window.__bootTimes: [step, ms] — the step named is the next)
   const bootTimes: [string, number][] = [['코어', Math.round(tFetched - t0)], ['렌더러', Math.round(performance.now() - tFetched)]];
@@ -381,6 +395,7 @@ async function boot() {
     models.flush();
   });
   const post = new Post(renderer);
+  liftDuring(post); // drawn with the camera and the lights lifted by the land (render/terrain.ts)
   post.light = env.sun;
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
@@ -1580,10 +1595,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     dmgShow: (f: number, r: number, l: number, rt: number, fx = 0.3, lz = 0.4) => {
       for (const c of showCars) c.dmg = Float32Array.of(f, r, l, rt, fx, -fx, lz, -lz);
     },
+    terrain: terrainDebug,
     shot: (ex: number, ey: number, ez: number, tx: number, ty: number, tz: number, fov = 60) => {
       const cam = new THREE.PerspectiveCamera(fov, renderer.domElement.width / renderer.domElement.height, 0.5, 9000);
       cam.position.set(ex, ey, ez);
-      cam.lookAt(tx, ty, tz);
+      // (aimed at the target as drawn: the eye and the target are each lifted by the land)
+      cam.lookAt(tx, ty + terrainW(tx, ty, tz) - terrainW(ex, ey, ez), tz);
+      warpCamera(cam);
+      setFocus(ex, ey, ez);
       // Debug view from anywhere: bring in the buildings around what it looks at.
       world.stream.update(tx, tz, Infinity);
       signLayer.update(tx, tz, Infinity);
@@ -1605,8 +1624,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camera.fov = fov;
       camera.updateProjectionMatrix();
       camera.position.set(ex, ey, ez);
-      camera.lookAt(tx, ty, tz);
+      camera.lookAt(tx, ty + terrainW(tx, ty, tz) - terrainW(ex, ey, ez), tz);
       camera.updateMatrixWorld();
+      setFocus(ex, ey, ez);
       env.follow(tx, tz);
       world.stream.update(ex, ez, Infinity);
       props.update(ex, ez, 0, true);
@@ -2775,6 +2795,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       people.heroHidden = d < 0.7;
     }
     camera.lookAt(camTarget);
+    setFocus(camTarget.x, camTarget.y, camTarget.z);
     if (tilt > 0) camera.rotateX(tilt);
     if (riding && ride.sway) camera.rotateZ(ride.sway);
     if (busRide.sway) camera.rotateZ(busRide.sway);

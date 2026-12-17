@@ -297,6 +297,13 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 디버그: `__kta.tumble.state/log/drop(h)/car(kmh)/blast(d)/bike(kmh)/eject(kmh)`. 시험: `scratchpad/tumble/run.sh <tag> <장면,…> open`
 - 남은 것: 실제 GPU·60프레임 느낌 미확인, 실제 교통 차량에 치이는 장면은 디버그 호출로만 재현, 던져지는 거리가 실제보다 깁니다(40 km/h 16 m), 강 둔치 낙하는 래그돌 없음
 
+### 고도차 (2026-12-17, `web/src/render/terrain.ts`·`terrainground.ts`, 코어 `terrain.rs`, `tools/world/terrain_geo.py`, 문서 (51))
+- 물리·코어는 평평한 지역 좌표 그대로이고 **화면만 세로로 휩니다.** three.js 셰이더 청크(`project_vertex`·`worldpos_vertex`)를 고쳐 모든 정점을 W만큼 올립니다(프로그램 수 늘지 않음). 거리(y ≥ -2)는 T, 깊은 지하는 Tu(150 m 흐림, 단 40 m 흐린 T와 T+0.5보다 높지 않음), 그 사이는 선형 띠입니다. 건물·랜드마크·옥상 소품은 윤곽의 가장 낮은 T 하나로 통째로 들고(`ktaPad` 속성, 코어 `set_terrain`), 지붕 물리는 `h + 받침 - T`입니다
+- 카메라·조명은 그리는 동안만 W만큼 올렸다 내립니다(`liftDuring(renderer)`). 절두체 컬링·`Vector3.project`·조준(`play.ts` `aimBent`)은 휜 화면에 맞췄습니다. 손으로 쓴 ShaderMaterial은 `#include <kta_warp_vertex>`와 `ktaMV(position)`/`ktaBend(w)`를 쓰고, 카메라와의 거리는 `cameraPosition` 대신 `ktaCam`(지역 카메라)으로 잽니다. **새 셰이더를 쓸 때 이 둘을 지킵니다**
+- 긴 변(xz 8 m 넘고 T가 직선에서 2 cm 넘게 벗어나는 변)은 장면에 더해질 때 자동으로 나눕니다(`Object3D.add` 훅, 첫 40프레임 뒤에는 프레임당 6 ms). 움직이는 것·인스턴스·스킨·받침 메시는 나누지 않으니, 크고 평평한 것을 행렬로 옮겨 그리면 직접 `splitLong`을 부릅니다
+- 다시 만들기: `python3 -I tools/world/terrain_geo.py web/public/data seoul <DEM 접두어> --base 11.5`(DEM은 GEDTM30 10 m 보간 f32+json, 커밋 금지). 끄기 `?flat`, 디버그 `__kta.terrain.T/W/slope/split/near/hide`
+- 한계: 물리가 평평해서 축대·절벽 같은 끊긴 높이가 없고 계단길은 경사로로 걸립니다. 비탈에서 건물 오르막 쪽은 땅에 묻히고, 벽에 붙은 간판·편의점 실내는 T로 휘어 받침으로 든 건물과 조금 어긋납니다. 움푹한 길 밑의 역은 길을 따라 기웁니다. 언덕 위 대합실은 띠 안에서 최대 2배까지 높아질 수 있습니다. 실제 GPU 프레임 시간은 재지 못했습니다
+
 ### 그 밖
 - 캠퍼스 경비실·고깔·차단기, 포장(회색 화강석 블록 + 적갈색 벽돌)
 - #67 모든 모델에 실제 이미지 텍스처. 최소한 GTA SA 수준을 목표로 합니다.

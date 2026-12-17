@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
 import { boxSurface, polySurface, type Climb, type Surface } from '../play/climb';
+import { padGeometry } from './terrain';
 
 /** Buildings with roofs in this band (m) may get a stair; this share of them does. */
 const MIN_TOP = 5.5, MAX_TOP = 17.5, SHARE = 0.45;
@@ -469,9 +470,15 @@ export class Rooftops {
     const f = fr;
     const paint = PAINTS[Math.floor(r() * PAINTS.length)];
     const parts: Partial<Record<Mat | `${Mat}:${number}`, THREE.BufferGeometry[]>> = {};
+    // On the land's heights (render/terrain.ts) the roof is lifted by the building's pad: what
+    // stands on it is too (`onRoof`); the stairs up from the street follow the street.
+    let onRoof = false;
+    const pad = roof.pad ?? 0;
     const add = (k: Mat, g: THREE.BufferGeometry, hex = 0xffffff, per = 1) => {
       const id = (hex === 0xffffff ? k : `${k}:${hex}`) as Mat;
-      (parts[id] ??= []).push(metreUV(g.index ? g.toNonIndexed() : g, per));
+      const q = metreUV(g.index ? g.toNonIndexed() : g, per);
+      padGeometry(q, pad, onRoof);
+      (parts[id] ??= []).push(q);
     };
     const surfs: Surface[] = [];
     const c0 = GAP, c1 = GAP + W, cm = (c0 + c1) / 2;
@@ -539,6 +546,8 @@ export class Rooftops {
     path.push(head, f.at(headUp ? uB + LAND / 2 : LAND / 2, -2.2));
 
     // ---- the roof: water tank, rooftop room, washing line, platform, planters
+    onRoof = true;
+    const roofSurfs = surfs.length;
     const taken: { x: number; z: number; r: number }[] = [{ x: head[0], z: head[1], r: 1.6 }];
     // the roof's own axis: its longest edge
     let yaw = 0, best = 0;
@@ -662,6 +671,8 @@ export class Rooftops {
       g.add(m);
       for (const q of list) q.dispose();
     }
+    // the roof's things stand on the lifted roof (play/climb.ts topAt)
+    if (roof.pad !== undefined) for (let i = roofSurfs; i < surfs.length; i++) surfs[i].pad = roof.pad;
     g.name = 'rooftop';
     return { key, top, cx, cz, group: g, surfs, foot: { x: foot[0], z: foot[1], yaw: Math.atan2(ux, uz) }, head: { x: head[0], z: head[1] }, floors, path };
   }

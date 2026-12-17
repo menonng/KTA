@@ -13,6 +13,8 @@ import { FACADE_TABLE } from './facadetable';
 import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
 import { NATURAL_NIGHT, SPILL_NATURAL } from './nightlook';
+import { PAD_ON, terrainOn } from './terrain';
+import { GroundTiles } from './terrainground';
 
 const HASH = /* glsl */ `
 // Sine-free hashes (stable for large inputs on all GPUs).
@@ -401,7 +403,7 @@ vec3 fEmis = vec3(0.0);
 vec3 fCol;
 vec3 fNt = vec3(0.0, 0.0, 1.0);
 vec3 nW0 = normalize(vWN);
-vec3 rd = normalize(vWP - cameraPosition);
+vec3 rd = normalize(vWP - kCamB);
 vec3 Tw = normalize(vec3(-nW0.z, 0.0, nW0.x) + vec3(1e-5));
 vec3 rT = vec3(dot(rd, Tw), rd.y, -dot(rd, nW0));
 // Which way fU runs along Tw (+1 / -1), from screen derivatives (outside any branch).
@@ -864,7 +866,7 @@ if (fRoof > 0.5) {
   } else if (fV >= fBase) {
     // Inside the kitbash ring real surrounds, sills, bars and outdoor units stand on the wall
     // (render/kit/facade.ts): fade the painted ones out under them.
-    float kitK = uKitRing.y > 0.0 && fFen < 0.5 ? 1.0 - smoothstep(uKitRing.x, uKitRing.y, distance(vWP, cameraPosition)) : 0.0;
+    float kitK = uKitRing.y > 0.0 && fFen < 0.5 ? 1.0 - smoothstep(uKitRing.x, uKitRing.y, distance(vWP, kCamB)) : 0.0;
     float winW = 0.40 + kH1(fSeed * 4.3) * 0.32;
     float winH = 0.42 + kH1(fSeed * 5.9) * 0.2;
     // Housing alleys: smaller windows, 15-30 % of the wall in glass.
@@ -1098,7 +1100,7 @@ const FACADE_NORMAL = /* glsl */ `
 const ROAD = /* glsl */ `
 // Distance LOD: fine grain, litter and cracks are sub-pixel beyond a few tens of metres; skipping
 // them there (coherent branches) is most of the road's cost on integrated GPUs.
-float rDist = distance(vGP, cameraPosition);
+float rDist = distance(vGP, ktaCam);
 bool rNear = rDist < 40.0 * float(KTA_Q) * 0.5;
 bool rMid = rDist < 90.0 * (0.4 + 0.3 * float(KTA_Q));
 float rA = vRoad.x;
@@ -1350,7 +1352,7 @@ if (uWet > 0.0) {
   puddle = smoothstep(0.56, 0.7, kN(vGP.xz * 0.11) * 0.7 + kN(vGP.xz * 0.6) * 0.3 - 0.3 * (1.0 - uPuddle)) * min(uPuddle * 3.0, 1.0);
   // Raindrop rings: two staggered grids of impacts, each ring expanding and fading in ~1 s.
   // Their slope tilts the normal (strongest in puddles, where the water stands).
-  float near = 1.0 - smoothstep(12.0, 30.0, length(vGP - cameraPosition));
+  float near = 1.0 - smoothstep(12.0, 30.0, length(vGP - ktaCam));
   if (near > 0.0 && uRain > 0.0) {
     for (int k = 0; k < 2; k++) {
       vec2 q = vGP.xz * 2.2 + float(k) * vec2(0.37, 0.61);
@@ -1476,6 +1478,14 @@ export function setShopPlans(shops: { x: number; z: number; yaw: number; w: numb
 /** Fade band (start, end in metres from the camera) of the façade kit ring; (0, 0) when off. */
 export const KIT_RING = { value: new THREE.Vector2(0, 0) };
 
+// The building's lift on the screen (its pad, render/terrain.ts): vWP stays in the local frame,
+// and the camera is brought into that frame (kCamB) for the view rays into the rooms.
+const PAD_VARYING = `#ifdef KTA_PAD_ATTR
+vKPad = abs(ktaPad.y - ${PAD_ON.toFixed(1)}) < 0.5 ? ktaPad.x : ktaWarp(vWP);
+#else
+vKPad = ktaWarp(vWP);
+#endif`;
+
 export function createBuildingMaterial(night: { value: number }, tex: TextureSet, sky: SkyUniforms) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.0 });
   m.onBeforeCompile = (s) => {
@@ -1495,12 +1505,12 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.uniforms.uFacRect = FACADE_TABLE.uFacRect;
     Object.assign(s.uniforms, FACADE_GLASS); // breakable glass (render/glassfx.ts)
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aFacade;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade.xy;\nvFacadeId = aFacade.zw;\nvWP = (modelMatrix * vec4(position, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * normal);');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aFacade;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade.xy;\nvFacadeId = aFacade.zw;\nvWP = (modelMatrix * vec4(position, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * normal);\n' + PAD_VARYING);
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\n${HASH}\n${INTERIOR}\n${FACADE_GLASS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${INTERIOR}\n${FACADE_GLASS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
@@ -1629,7 +1639,9 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
     s.uniforms.uTime = SURFACE.uTime;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vGP;\nvarying vec3 vGN;\n${extraVert}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(position, 1.0)).xyz;\nvGN = vec3(0.0, 1.0, 0.0);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(position, 1.0)).xyz;\nvGN = vec3(0.0, 1.0, 0.0);')
+      // the land's slope (render/terrain.ts): the shading normal leans with the drawn ground
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGN = ktaShear(vGN, vGP);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${body}\n${SURFACE_WEATHER}`)
@@ -1673,7 +1685,7 @@ export function createGroundMaterial(tex: TextureSet) {
        gc = mix(gc, gSt > 0 ? kPave(vGP.xz, gpW, gSt, -1.0, 0.0) : kSlab(vGP.xz, gpW), gDt);
        gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gDt));
      }
-     if (distance(vGP, cameraPosition) < 40.0) {
+     if (distance(vGP, ktaCam) < 40.0) {
        vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
        lit.a *= 1.0 - smoothstep(0.006, 0.02, max(gpW.x, gpW.y));
        gc = mix(gc, lit.rgb, lit.a);
@@ -1731,6 +1743,8 @@ export class ChunkStream {
   far = 1700;
   /** The ground-level layers stream along with the buildings (same centre, own radii). */
   ground: GroundStream | null = null;
+  /** The open ground's tiles on the land's heights (render/terrainground.ts), if any. */
+  tiles: GroundTiles | null = null;
   constructor(private game: Game, private memory: WebAssembly.Memory, private scene: THREE.Scene, private mat: THREE.Material, private stats: WorldStats) {
     this.n = game.chunk_count();
     this.bounds = new Float32Array(this.n * 4);
@@ -1763,6 +1777,16 @@ export class ChunkStream {
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true).onUpload(disposeArray));
     g.setAttribute('aFacade', new THREE.BufferAttribute(att, 4).onUpload(disposeArray));
     g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
+    // Each building lifted by one height (its pad, render/terrain.ts) where the land is not flat.
+    if (d[10]) {
+      const pad = new Float32Array(buf, d[9], d[10]);
+      const pa = new Float32Array(d[10] * 2);
+      for (let k = 0; k < d[10]; k++) {
+        pa[k * 2] = pad[k];
+        pa[k * 2 + 1] = PAD_ON;
+      }
+      g.setAttribute('ktaPad', new THREE.BufferAttribute(pa, 2).onUpload(disposeArray));
+    }
     const b = this.bounds, o = i * 4;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(b[o], b[o + 1], b[o + 2]), b[o + 3]);
     g.boundingBox = new THREE.Box3(new THREE.Vector3(b[o] - b[o + 3], 0, b[o + 2] - b[o + 3]), new THREE.Vector3(b[o] + b[o + 3], b[o + 1] + b[o + 3], b[o + 2] + b[o + 3]));
@@ -1782,6 +1806,7 @@ export class ChunkStream {
   }
   /** Bring the ring around (x, z) up to date: at most `budget` chunks are meshed per call. */
   update(x: number, z: number, budget = 3) {
+    this.tiles?.update(x, z);
     if (this.ground) {
       this.ground.far = this.far;
       this.ground.near = Math.min(this.near + 130, this.far);
@@ -1827,11 +1852,12 @@ function createSkirtMaterial() {
     vertexShader: /* glsl */ `
       #include <common>
       #include <fog_pars_vertex>
+      #include <kta_warp_vertex>
       attribute float aA;
       varying float vA;
       void main() {
         vA = aA;
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vec4 mvPosition = ktaMV(position);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
@@ -1860,13 +1886,14 @@ function createSkirtMaterial() {
 function createSpillMaterial(night: { value: number }) {
   return new THREE.ShaderMaterial({
     vertexShader: /* glsl */ `
+      #include <kta_warp_vertex>
       attribute float aA;
       varying float vA;
       varying vec3 vP;
       void main() {
         vA = aA;
         vP = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * ktaMV(position);
       }`,
     fragmentShader: /* glsl */ `
       uniform float uNight;
@@ -2067,10 +2094,18 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
     gx0 = Math.min(gx0, x - r); gx1 = Math.max(gx1, x + r); gz0 = Math.min(gz0, z - r); gz1 = Math.max(gz1, z + r);
   }
   const gw = Math.ceil((gx1 - gx0 + 2000) / 50) * 50, gd = Math.ceil((gz1 - gz0 + 2000) / 50) * 50;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd, gw / 50, gd / 50).rotateX(-Math.PI / 2).translate((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2), gmat);
-  ground.receiveShadow = true;
-  ground.matrixAutoUpdate = false;
-  scene.add(ground);
+  if (terrainOn()) {
+    // On the land's heights (render/terrain.ts): tiles of finer grids, 8 cm under the street
+    // (a grid's straight edges between its vertices stay below the roads' own).
+    const tiles = new GroundTiles(gmat, (gx0 + gx1) / 2 - gw / 2, (gz0 + gz1) / 2 - gd / 2, (gx0 + gx1) / 2 + gw / 2, (gz0 + gz1) / 2 + gd / 2, -0.08);
+    scene.add(tiles.group);
+    stream.tiles = tiles;
+  } else {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd, gw / 50, gd / 50).rotateX(-Math.PI / 2).translate((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2), gmat);
+    ground.receiveShadow = true;
+    ground.matrixAutoUpdate = false;
+    scene.add(ground);
+  }
 
   scene.add(buildSkylineFiller(night, used));
   return stats;

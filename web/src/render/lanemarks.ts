@@ -144,7 +144,7 @@ export class LaneMarks {
         .replace(
           '#include <begin_vertex>',
           `// decal: centre iA.xyz, yaw iA.w (local +z along), width iB.x, length iB.y, slot iB.z
-float lmMin = distance(iA.xyz, cameraPosition) * uPx * 1.5;
+float lmMin = distance(iA.xyz, ktaCam) * uPx * 1.5;
 float lmW = max(iB.x, lmMin);
 vFade = iB.x / lmW;
 vec3 transformed = vec3(position.x * lmW, 0.0, position.z * max(iB.y, lmMin));
