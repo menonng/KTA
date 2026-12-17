@@ -2505,7 +2505,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // The air and the ground for this moment, handed to the sky, the precipitation and the surfaces.
     climate.tick(hours, dt);
     env.setAir(climate.air, climate.ground, climate.flash, climate.doyAt(climate.t));
-    updateVeg(climate.doyAt(climate.t));
+    updateVeg(climate.doy);
     precip.setAir(climate.air.rate, climate.air.snowShare, climate.air.wind, climate.air.windTo);
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.

@@ -71,7 +71,7 @@ export function updateVeg(doy: number) {
 
 /** The state now (debug). */
 export function vegState() {
-  return { doy: lastDoy, leafy, ...state };
+  return { doy: lastDoy, leafy, ...state, near: vegTrees };
 }
 
 /** Keep a material's colour on the season (its texture is multiplied by it). */
@@ -130,7 +130,8 @@ uniform vec2 uVegGrid;
 uniform float uVegLod;
 uniform vec4 uVegMap[2];
 uniform float uVegSnowK;
-// The season over a tree card: o the baked texel, uv its atlas coordinate.
+// The season over a tree card: o the baked texel, uv its atlas coordinate. (Put just before
+// main(): it reads the map and vNormal, declared after <common>.)
 vec4 kVegCard(vec4 o, vec2 uv) {
   vec2 cg = uv * uVegCells;
   vec2 ci = clamp(floor(cg), vec2(0.0), uVegCells - 1.0);
@@ -234,13 +235,15 @@ function cardUniforms(l: CardLayout) {
 function cardCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(s.uniforms, this.veg);
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', `#include <common>\n${HEAD}\n${CARD_HEAD}`)
+    .replace('#include <common>', `#include <common>\n${HEAD}`)
+    .replace('void main() {', `${CARD_HEAD}\nvoid main() {`)
     .replace('#include <map_fragment>', MAP_FRAGMENT);
 }
 function cardDepthCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(s.uniforms, this.veg);
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', `#include <common>\n#define VEG_DEPTH\n${HEAD}\n${CARD_HEAD}`)
+    .replace('#include <common>', `#include <common>\n#define VEG_DEPTH\n${HEAD}`)
+    .replace('void main() {', `${CARD_HEAD}\nvoid main() {`)
     .replace('#include <map_fragment>', MAP_FRAGMENT);
 }
 
@@ -269,7 +272,28 @@ export function vegCards(mat: THREE.MeshStandardMaterial, layout: CardLayout) {
 /** Shadow material getter for a mesh of a patched card material (no-op for others). */
 export function vegShadow(mesh: THREE.Mesh) {
   const df = (mesh.material as THREE.Material).userData?.depthFor as (() => THREE.Material | undefined) | undefined;
-  if (df) Object.defineProperty(mesh, 'customDepthMaterial', { get: df, configurable: true });
+  if (!df) return;
+  Object.defineProperty(mesh, 'customDepthMaterial', { get: df, configurable: true });
+  if ((mesh as THREE.InstancedMesh).isInstancedMesh) crowns.add(mesh as THREE.InstancedMesh);
+}
+const crowns = new Set<THREE.InstancedMesh>();
+
+/** Debug: the `n` nearest tree crowns drawn now to (x, z) (positions; for shots). */
+export function vegTrees(x: number, z: number, n = 5) {
+  const out: { x: number; z: number; d: number }[] = [];
+  const m = new THREE.Matrix4();
+  for (const im of crowns) {
+    if (!im.parent) {
+      crowns.delete(im);
+      continue;
+    }
+    for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, m);
+      const px = m.elements[12], pz = m.elements[14];
+      out.push({ x: +px.toFixed(1), z: +pz.toFixed(1), d: +Math.hypot(px - x, pz - z).toFixed(1) });
+    }
+  }
+  return out.sort((a, b) => a.d - b.d).slice(0, n);
 }
 
 // ------------------------------------------------------------------------------------- grass

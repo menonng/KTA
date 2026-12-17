@@ -1,5 +1,6 @@
 // Seoul street kit built in code: the street-tree species of the Seoul
-// street-tree register (late-November state) and bus-stop furniture.
+// street-tree register (cards baked in their late-November state; the other
+// seasons are drawn over them by render/seasonveg.ts) and bus-stop furniture.
 //
 // Trees: a tapered trunk, scaffold limbs and side branches (bark atlas
 // column per species), with alpha-tested twig/leaf cards hung on the branch
