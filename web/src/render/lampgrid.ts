@@ -69,7 +69,7 @@ export function installLampLighting(on: boolean) {
   THREE.ShaderChunk.lights_fragment_end += /* glsl */ `
     {
       mat3 ktaV = transpose(mat3(viewMatrix));
-      vec3 ktaWp = cameraPosition + ktaV * geometryPosition;
+      vec3 ktaWp = ktaLocal(cameraPosition + ktaV * geometryPosition); // (lamps are in the local frame: render/terrain.ts)
       vec3 ktaN = ktaV * geometryNormal;
       vec4 ktaKey;
       vec3 ktaE = ktaLamps(ktaWp, ktaN, ktaKey);
@@ -126,7 +126,7 @@ function installNatural() {
   THREE.ShaderChunk.lights_fragment_end += /* glsl */ `
     {
       mat3 ktaV = transpose(mat3(viewMatrix));
-      vec3 ktaWp = cameraPosition + ktaV * geometryPosition;
+      vec3 ktaWp = ktaLocal(cameraPosition + ktaV * geometryPosition); // (lamps are in the local frame: render/terrain.ts)
       vec3 ktaN = ktaV * geometryNormal;
       vec4 ktaKey;
       vec3 ktaKC;

@@ -144,7 +144,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
     `;
     const reflFloor = /* glsl */ `
       {
-        vec3 stV3 = normalize(cameraPosition - vStP);
+        vec3 stV3 = normalize(ktaCam - vStP);
         if (vRef.w > 0.5 && stV3.y > 0.002) {
           float t = vRef.w / stV3.y;
           // No floor is one flat mirror: every slab lies a shade out of level, so the image of a
@@ -165,7 +165,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
     `;
     const reflWall = /* glsl */ `
       {
-        vec3 stV3 = normalize(cameraPosition - vStP);
+        vec3 stV3 = normalize(ktaCam - vStP);
         vec3 stNn = normalize(vStN) * (gl_FrontFacing ? 1.0 : -1.0);
         vec3 stR = reflect(-stV3, stNn);
         float stUp = max(0.0, vRef.w - vMapUv.y * ${VM});

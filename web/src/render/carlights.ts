@@ -33,13 +33,14 @@ export class CarLights {
     const mat = new THREE.ShaderMaterial({
       name: 'KtaCarLights',
       vertexShader: /* glsl */ `
+        #include <kta_warp_vertex>
         attribute vec4 aCol;
         varying vec2 vL;
         varying vec4 vCol;
         void main() {
           vL = position.xz;
           vCol = aCol;
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * viewMatrix * ktaBend(modelMatrix * instanceMatrix * vec4(position, 1.0));
         }`,
       fragmentShader: /* glsl */ `
         uniform float uNight;

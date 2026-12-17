@@ -74,7 +74,7 @@ export function installHeadBeams(on: boolean) {
   THREE.ShaderChunk.lights_fragment_end += /* glsl */ `
     {
       mat3 kbV = transpose(mat3(viewMatrix));
-      vec3 kbWp = cameraPosition + kbV * geometryPosition;
+      vec3 kbWp = ktaLocal(cameraPosition + kbV * geometryPosition); // (cars are in the local frame)
       reflectedLight.directDiffuse += ktaBeams(kbWp, kbV * geometryNormal) * BRDF_Lambert(material.diffuseColor);
     }
   `;

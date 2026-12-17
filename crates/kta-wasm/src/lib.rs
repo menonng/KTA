@@ -76,7 +76,8 @@ impl Game {
     }
 
     /// Mesh chunk `i` (far = the distant form) and describe the result, valid until the next call:
-    /// [pos_ptr, pos_len, nrm_ptr, nrm_len, attr_ptr, attr_len, idx_ptr, idx_len, buildings]
+    /// [pos_ptr, pos_len, nrm_ptr, nrm_len, attr_ptr, attr_len, idx_ptr, idx_len, buildings,
+    /// pad_ptr, pad_len] (pad: each vertex's building pad, kta_core::terrain; empty when flat)
     pub fn chunk_build(&mut self, i: u32, far: bool) -> Vec<u32> {
         self.w.build_chunk(i as usize, far);
         let c = &self.w.chunk_buf;
@@ -86,7 +87,28 @@ impl Game {
             ptr(&c.attr), c.attr.len() as u32,
             ptr(&c.idx), c.idx.len() as u32,
             c.buildings,
+            ptr(&c.pad), c.pad.len() as u32,
         ]
+    }
+
+    /// The height field the screen lifts the world by (web/src/render/terrain.ts): head is
+    /// [x0, z0, step, nx, nz], `t` the heights per point, row z. Call before meshing chunks.
+    pub fn set_terrain(&mut self, head: &[f32], t: &[f32]) -> bool {
+        if head.len() < 5 {
+            return false;
+        }
+        match kta_core::terrain::Terrain::new(head[0], head[1], head[2], head[3] as usize, head[4] as usize, t.to_vec()) {
+            Some(tr) => {
+                self.w.set_terrain(tr);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Building `i`'s pad (0 while flat).
+    pub fn building_pad(&self, i: u32) -> f32 {
+        self.w.pads.get(i as usize).copied().unwrap_or(0.0)
     }
 
     /// Bounding sphere of chunk `i` (cx, cy, cz, r): known without meshing it.

@@ -37,6 +37,8 @@ export interface FreedomDeps {
   sound: (name: string, vol?: number) => void;
   /** Something else has the player (a train ride, a black market, a shop's panel). */
   busy: () => boolean;
+  /** A long fall came down (m): true when the ragdoll took it over (play/tumble.ts). */
+  fall?: (drop: number) => boolean;
 }
 
 export function freedom(d: FreedomDeps) {
@@ -52,6 +54,7 @@ export function freedom(d: FreedomDeps) {
       kill: () => play.execute(),
       shift: (dy) => busRide.shift(dy),
       event: (k) => moves.events.push(k),
+      fall: (drop) => d.fall?.(drop) ?? false,
     },
     new Float32Array(game.parked_cars()),
   );

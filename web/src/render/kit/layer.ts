@@ -52,7 +52,7 @@ const KIT_UV = /* glsl */ `
   vKTint = aKT.rgb;
   vKAO = aM.w;
   vec4 kO = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-  float kd = distance(kO.xyz, cameraPosition);
+  float kd = distance(kO.xyz, ktaCam);
   vKFade = vec2(uKitFade.y > uKitFade.x ? smoothstep(uKitFade.x, uKitFade.y, kd) : 1.0, 1.0 - smoothstep(uKitFade.z, uKitFade.w, kd));
 }
 `;
