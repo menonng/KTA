@@ -299,7 +299,7 @@ export function glass(opts: { tint?: number; base?: number; dirt?: number; key?:
           // The environment map is sky only: on a flat pane it reads as an even milky veil. Mask
           // it with a cheap street probe: ground below the horizon, a jagged skyline of dark
           // facades with window rows above it, sky only above the roofs.
-          vec3 gRd = normalize(vGwP - cameraPosition);
+          vec3 gRd = normalize(vGwP - ktaCam);
           vec3 gRr = reflect(gRd, normalize(vGwN));
           float gAz = atan(gRr.x, gRr.z);
           float gSky = 0.08 + 0.26 * kwN(vec3(gAz * 7.0, 1.0, 0.0)) + 0.12 * step(0.68, kwN(vec3(gAz * 23.0, 4.0, 0.0)));

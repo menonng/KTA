@@ -327,10 +327,11 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
     vertexShader: /* glsl */ `
       #include <common>
       #include <fog_pars_vertex>
+      #include <kta_warp_vertex>
       varying vec2 vUv;
       void main() {
         vUv = uv;
-        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vec4 mvPosition = viewMatrix * ktaBend(modelMatrix * instanceMatrix * vec4(position, 1.0));
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
@@ -385,12 +386,13 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   const coneG = new THREE.CylinderGeometry(0.25, 3.2, 7.7, 20, 1, true).translate(0, -3.85, 0);
   const coneM = new THREE.ShaderMaterial({
     vertexShader: /* glsl */ `
+      #include <kta_warp_vertex>
       varying vec3 vW;
       varying vec3 vN;
       varying float vY;
       varying vec2 vL;
       void main() {
-        vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vec4 w = ktaBend(modelMatrix * instanceMatrix * vec4(position, 1.0));
         vW = w.xyz;
         vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
         vY = -position.y / 7.7;

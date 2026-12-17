@@ -21,6 +21,11 @@ pub struct MeshBuf {
     /// Bounding sphere: cx, cy, cz, r.
     pub bounds: [f32; 4],
     pub buildings: u32,
+    /// The first vertex of each building of the chunk plan, in its order (World::build_chunk
+    /// gives them their pads from it).
+    pub starts: Vec<u32>,
+    /// Per vertex: the building's pad (crate::terrain); empty while the land is flat.
+    pub pad: Vec<f32>,
 }
 
 impl MeshBuf {
@@ -360,6 +365,7 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], plan: &ChunkP
     let mut tri = Vec::new();
     for &bi in &plan.ids {
         let bi = bi as usize;
+        mb.starts.push(mb.vcount() as u32);
         let b = &m.buildings[bi];
         let p = &b.pts;
         let n = p.len();
