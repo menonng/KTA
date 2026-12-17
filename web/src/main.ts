@@ -50,6 +50,7 @@ import { FrameStats } from './hud/framestats';
 import { FramePacer } from './platform/pacing';
 import { WorldMap } from './hud/worldmap';
 import { SURFACE } from './render/surface';
+import { updateVeg, vegState } from './render/seasonveg';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
 import { installLampLighting, updateLampGrid } from './render/lampgrid';
 import { updateNightMix } from './render/nightlight';
@@ -1517,6 +1518,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** Hold one weather ('clear', 'cloudy', 'drizzle', 'rain', 'storm', 'sleet', 'snow', 'blizzard', 'fog', 'dust'); no argument or 'auto' gives the real one back. */
     setWeather: (w?: Forced | 'auto' | null) => setWeather(!w || w === 'auto' ? null : w),
     /** The calendar and weather: `climate.state()`, `.date(m, d)`, `.season('summer')`, `.pace(n)`, `.forecast(hours, step)`, `.strike()`; `.raw` is the object itself. */
+    /** Trees and grass on the season (render/seasonveg.ts). */
+    veg: vegState,
     climate: {
       raw: climate,
       state: () => ({ date: climate.date, season: climate.season, doy: climate.doy, day: climate.day, pace: climate.pace, forced: climate.forced, label: climate.label, feels: feelsLike(climate.air), dust: dustGrade(climate.air.pm10), air: { ...climate.air }, ground: { ...climate.ground }, look: { ...env.now } }),
@@ -2468,6 +2471,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // The air and the ground for this moment, handed to the sky, the precipitation and the surfaces.
     climate.tick(hours, dt);
     env.setAir(climate.air, climate.ground, climate.flash, climate.doyAt(climate.t));
+    updateVeg(climate.doyAt(climate.t));
     precip.setAir(climate.air.rate, climate.air.snowShare, climate.air.wind, climate.air.windTo);
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.

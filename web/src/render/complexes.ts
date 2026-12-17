@@ -24,6 +24,7 @@
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { bmMaterial } from './bmtex';
+import { vegGround } from './seasonveg';
 import { MODEL, ModelLayer } from './models';
 import type { CarInst } from './traffic';
 import { CAR_TYPES, paintFor } from './cars';
@@ -247,6 +248,8 @@ export function lazyCanvas(w: number, h: number, draw: (g: CanvasRenderingContex
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
+const veg = (m: THREE.MeshStandardMaterial, toGreen: number, toStraw: number) => (vegGround(m, toGreen, toStraw), m);
+
 function makeShared() {
   const atlas = lazyCanvas(1024, 1024, drawAtlas);
   const grille = lazyCanvas(128, 128, grilleCanvas, true);
@@ -261,11 +264,12 @@ function makeShared() {
     digits: new THREE.MeshStandardMaterial({ map: digits, vertexColors: true, alphaTest: 0.5, roughness: 0.7, ...off(2) }),
     lines: new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, ...off(6) }),
     ground: {
-      [G.GRASS]: bmMaterial('sparse_grass', 1, 1, 0xf4fbe8, off(3)),
+      // (straw in winter, deeper green in summer, snow lying: render/seasonveg.ts)
+      [G.GRASS]: veg(bmMaterial('sparse_grass', 1, 1, 0xf4fbe8, off(3)), 0.35, 0.85),
       [G.PAVE]: bmMaterial('patterned_concrete_pavers', 1, 1, 0xd6d0c4, off(3)),
       [G.ASPHALT]: bmMaterial('damaged_concrete_floor', 1, 1, 0x5c5e62, off(3)),
       [G.RUBBER]: bmMaterial('rubber_tiles', 1, 1, 0xc0705c, off(3)),
-      [G.BED]: bmMaterial('sparse_grass', 1, 1, 0xa89a76, off(3)),
+      [G.BED]: veg(bmMaterial('sparse_grass', 1, 1, 0xa89a76, off(3)), 0.5, 0.3),
     } as Record<number, THREE.Material>,
     /** Metres per texture repeat on the ground, by class. */
     tile: { [G.GRASS]: 3, [G.PAVE]: 2, [G.ASPHALT]: 5, [G.RUBBER]: 2, [G.BED]: 2.5 } as Record<number, number>,

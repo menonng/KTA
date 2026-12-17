@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { bmMaterial, lazyCanvasTexture, type BmTexId } from './bmtex';
 import { sharedMat } from './grounds';
+import { vegCards, vegGround } from './seasonveg';
 import { Acc, noise, tileUV } from './complexes';
 import { MODEL, ModelLayer, type ModelInst } from './models';
 
@@ -394,15 +395,25 @@ function netCanvas(g: CanvasRenderingContext2D) {
 const off = (k: number) => ({ polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -k });
 const repeat = (t: THREE.Texture) => ((t.wrapS = t.wrapT = THREE.RepeatWrapping), t);
 
+const grass = (m: THREE.MeshStandardMaterial, toGreen: number, toStraw: number) => (vegGround(m, toGreen, toStraw), m);
+
+/** The woods' cards on the season (render/seasonveg.ts): left half an oak, right half a pine. */
+function forestMat() {
+  const m = new THREE.MeshStandardMaterial({ map: lazyCanvasTexture(512, 512, forestCanvas), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
+  vegCards(m, { cells: [2, 1], grid: [50, 75], lod: 3, kinds: [8, 5], snow: 0.45 });
+  return m;
+}
+
 const DRAW = [G.FOREST, G.LAWN, G.BED, G.DIRT, G.PAVE, G.COURT, G.PAD, G.RUBBER];
 function groundMats(): Record<number, THREE.Material> {
   const bm = (k: string, id: BmTexId, tint: number) => sharedMat(`park.${k}`, () => bmMaterial(id, 1, 1, tint, off(3)));
   return {
     // zoysia lawns are straw-coloured from November (the site photos of the forest trail in winter)
-    [G.LAWN]: sharedMat('park.lawn', () => new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(256, 256, lawnCanvas)), roughness: 1, ...off(3) })),
+    // (greened in the growing season, render/seasonveg.ts; snow lies on all three)
+    [G.LAWN]: sharedMat('park.lawn', () => grass(new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(256, 256, lawnCanvas)), roughness: 1, ...off(3) }), 1, 0.2)),
     [G.DIRT]: bm('dirt', 'baseball_playground', 0xe8dcc8),
-    [G.FOREST]: sharedMat('park.litter', () => new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(256, 256, litterCanvas)), roughness: 1, ...off(3) })),
-    [G.BED]: sharedMat('park.bed', () => new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(256, 256, bedCanvas)), roughness: 1, ...off(3) })),
+    [G.FOREST]: sharedMat('park.litter', () => grass(new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(256, 256, litterCanvas)), roughness: 1, ...off(3) }), 0.25, 0)),
+    [G.BED]: sharedMat('park.bed', () => grass(new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(256, 256, bedCanvas)), roughness: 1, ...off(3) }), 0, 0)),
     [G.RUBBER]: bm('rubber', 'rubber_tiles', 0x7aa08c),
     // red brick paving of the park plazas (적벽돌)
     [G.PAVE]: bm('pave', 'patterned_concrete_pavers', 0xc89480),
@@ -422,7 +433,7 @@ function makeMats() {
     cards: [cardGeo(false), cardGeo(true)],
     net: new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(128, 128, netCanvas)), color: 0x4a7a54, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.3 }),
     shrub: new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(128, 128, shrubCanvas)), roughness: 0.95 }),
-    forest: new THREE.MeshStandardMaterial({ map: lazyCanvasTexture(512, 512, forestCanvas), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }),
+    forest: forestMat(),
     ground: groundMats(),
   };
 }
