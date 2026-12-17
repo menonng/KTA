@@ -316,6 +316,11 @@ export class Game {
     roadside(): Float32Array;
     scare_pedestrians(x: number, z: number, r: number, secs: number): number;
     /**
+     * Hand over the university campuses (the `flat` of <region>.campus.json): returns the
+     * building chunks to mesh again (World::set_campus).
+     */
+    set_campus(flat: Float32Array | number[]): Uint32Array;
+    /**
      * Hand over the apartment complexes (the `flat` of <region>.complexes.json): returns the
      * building chunks to mesh again (World::set_complexes).
      */
@@ -634,6 +639,7 @@ export interface InitOutput {
     readonly game_roads_near: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_roadside: (a: number) => [number, number];
     readonly game_scare_pedestrians: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly game_set_campus: (a: number, b: number, c: number) => [number, number];
     readonly game_set_complexes: (a: number, b: number, c: number) => [number, number];
     readonly game_set_crowd_active: (a: number, b: number) => void;
     readonly game_set_crowd_hour: (a: number, b: number) => void;

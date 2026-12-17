@@ -2172,6 +2172,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let fuel: import('./render/fuel').FuelStations | null = null;
   let parks: import('./render/parks').Parks | null = null;
   let hillside: import('./render/hillside').Hillside | null = null;
+  let campus: import('./render/campus').Campuses | null = null;
   void framesDrawn.then(async () => {
     const { Complexes } = await import('./render/complexes');
     complexes = await Complexes.load(here.id, {
@@ -2192,6 +2193,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { Hillside } = await import('./render/hillside');
     if (!params.has('nohill')) hillside = await Hillside.load(here.id, { game, scene, climb: free.climb, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()), cars: carLayer });
     Object.assign(api, { hill: hillside });
+    // University campuses: 무악대학교's halls, the valley, the spire, name stones (render/campus.ts; ?nocampus: off).
+    const { Campuses } = await import('./render/campus');
+    if (!params.has('nocampus')) campus = await Campuses.load(here.id, { game, scene, models, climb: free.climb, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) });
+    Object.assign(api, { campus });
   });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
@@ -2654,6 +2659,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     fuel?.update(dt, px, pz);
     parks?.update(dt, px, pz);
     hillside?.update(dt, px, pz);
+    campus?.update(dt, px, pz, env.night.value);
     lms.update(px, pz, env.night.value);
     mark('sites');
     // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load

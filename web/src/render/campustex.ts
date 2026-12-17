@@ -318,37 +318,54 @@ export function slateTexture(base: RGB, seed: number) {
   });
 }
 
-/** Boston ivy over walls, 2 x 2 m; alpha cut (green leaves, gaps between the runs). */
+/**
+ * One run of Boston ivy up a wall (stretched over the run): alpha cut, a ragged top and sides
+ * thinning out, leaves in late-autumn reds and browns among the green, stems climbing.
+ */
 export function ivyTexture(seed: number) {
-  return tex(256, 256, (g) => {
+  return tex(256, 512, (g) => {
     const r = rng(seed);
-    g.clearRect(0, 0, 256, 256);
-    for (let k = 0; k < 2600; k++) {
-      const x = r() * 256, y = r() * 256;
-      // denser low down and towards the middle of a run
-      if (r() > 0.35 + 0.65 * (y / 256)) continue;
-      const s = 3 + r() * 6;
+    g.clearRect(0, 0, 256, 512);
+    // the top edge of the run: a wavy line, higher in the middle
+    const tops: number[] = [];
+    let w = 0;
+    for (let x = 0; x <= 256; x += 8) {
+      w += (r() - 0.5) * 50;
+      w *= 0.8;
+      const mid = 1 - Math.abs(x - 128) / 128;
+      tops.push(30 + (1 - mid) * 220 + w);
+    }
+    const topAt = (x: number) => tops[Math.max(0, Math.min(tops.length - 1, Math.round(x / 8)))];
+    for (let k = 0; k < 9000; k++) {
+      const x = r() * 256, y = r() * 512;
+      const t = topAt(x);
+      if (y < t) continue;
+      // thinner near the top edge and the sides
+      const edge = Math.min(1, (y - t) / 60) * Math.min(1, Math.min(x, 256 - x) / 30);
+      if (r() > 0.15 + 0.85 * edge) continue;
+      const sz = 3 + r() * 6;
       const d = r();
-      g.fillStyle = d < 0.15 ? css([120, 74, 40]) : d < 0.3 ? css([72, 96, 40]) : css(jit([46, 76, 34], r, 30));
+      g.fillStyle = d < 0.22 ? css(jit([150, 52, 34], r, 30)) : d < 0.38 ? css(jit([122, 80, 42], r, 24)) : d < 0.5 ? css([92, 98, 40]) : css(jit([50, 78, 36], r, 26));
       g.beginPath();
-      g.ellipse(x, y, s, s * 0.7, r() * Math.PI, 0, Math.PI * 2);
+      g.ellipse(x, y, sz, sz * 0.7, r() * Math.PI, 0, Math.PI * 2);
       g.fill();
     }
     // stems
     g.strokeStyle = 'rgba(70,52,34,0.8)';
-    g.lineWidth = 1.2;
-    for (let k = 0; k < 14; k++) {
-      let x = r() * 256, y = 256;
+    g.lineWidth = 1.4;
+    for (let k = 0; k < 16; k++) {
+      let x = 20 + r() * 216, y = 512;
+      const stop = topAt(x) + 20;
       g.beginPath();
       g.moveTo(x, y);
-      while (y > 0) {
+      while (y > stop) {
         x += (r() - 0.5) * 18;
         y -= 10 + r() * 14;
         g.lineTo(x, y);
       }
       g.stroke();
     }
-  });
+  }, false);
 }
 
 /** Board-marked concrete, 4 x 4 m: horizontal boards 0.15 m, tie holes, weathering. */

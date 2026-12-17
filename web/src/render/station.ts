@@ -924,6 +924,15 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     g.textAlign = 'left';
     g.font = `bold ${single ? (hl.def.name.length > 4 ? 96 : 108) : 96}px ${FONT}`;
     g.fillText(hl.def.name, tx, h / 2 - 22);
+    if (hl.def.sub) {
+      // the sub-name in brackets after the name, smaller (충정로 (무악대 조양캠입구))
+      const nw = g.measureText(hl.def.name).width;
+      const t = `(${hl.def.sub})`, room = w - 24 - (tx + nw + 16);
+      let px = single ? 46 : 40;
+      do g.font = `bold ${px}px ${FONT}`;
+      while (g.measureText(t).width > room && (px -= 2) > 22);
+      g.fillText(t, tx + nw + 16, h / 2 - 22);
+    }
     g.font = `${single ? 48 : 40}px ${FONT}`;
     g.fillStyle = '#4a4c4e';
     g.fillText(`${hl.def.en}  ${hl.def.hanja}`, tx + 4, h / 2 + 70);
@@ -947,7 +956,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     g.fillStyle = '#1b1c1d';
     const nm = hl.def.name;
     g.font = `bold ${nm.length > 4 ? 84 : nm.length > 3 ? 104 : 124}px ${FONT}`;
-    g.fillText(nm, w / 2, 282);
+    g.fillText(nm, w / 2, hl.def.sub ? 262 : 282);
+    if (hl.def.sub) {
+      g.font = `bold 30px ${FONT}`;
+      g.fillText(`(${hl.def.sub})`, w / 2, 334);
+    }
     g.font = `40px ${FONT}`;
     g.fillText(hl.def.en, w / 2, 378);
     g.font = `32px ${FONT}`;

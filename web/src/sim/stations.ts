@@ -99,12 +99,22 @@ export interface StationDef {
   around: [string, string, string, string];
   /** What the station is known for (documentation and the debug overlay). */
   note: string;
+  /** A second name in brackets on the name boards (SUBNAME). */
+  sub?: string;
 }
+
+/**
+ * Station names stay the real place names, but a university in an English name or a sub-name
+ * is not named (docs/brand-bible.md 3, 3.9): the English names read the Korean name (이대 Idae,
+ * 서강대 Seogangdae), and the sub-names name the fictional college instead (충정로's real
+ * '경기대입구' is 무악대학교's 조양캠퍼스 here).
+ */
+export const SUBNAME: Record<string, string> = { 충정로: '무악대 조양캠입구' };
 
 const S = (name: string, en: string, hanja: string, wall: WallKind, lines: StationLine[], around: StationDef['around'], note: string): StationDef => ({ name, en, hanja, wall, lines, around, note });
 
 export const STATIONS: Record<string, StationDef> = {
-  홍대입구: S('홍대입구', 'Hongik Univ.', '弘大入口', 'enamel', [
+  홍대입구: S('홍대입구', 'Hongdae-ipgu', '弘大入口', 'enamel', [
     { n: 2, no: '239', prev: '합정', next: '신촌', to: ['합정 · 당산', '신촌 · 시청'] },
     { n: 31, no: 'A03', prev: '공덕', next: '디지털미디어시티' },
     { n: 30, no: 'K314', prev: '가좌', next: '서강대' },
@@ -117,7 +127,7 @@ export const STATIONS: Record<string, StationDef> = {
   망원: S('망원', 'Mangwon', '望遠', 'tile', [{ n: 6, no: '621', prev: '마포구청', next: '합정' }], ['망원시장', '망원한강공원', '망리단길', '성산동'], '6호선(2000년 개통)'),
   광흥창: S('광흥창', 'Gwangheungchang', '廣興倉', 'stone', [{ n: 6, no: '624', prev: '상수', next: '대흥' }], ['서강대교', '창전동', '신수동', '광흥창 터'], '6호선(2000년 개통)'),
   가좌: S('가좌', 'Gajwa', '加佐', 'enamel', [{ n: 30, no: 'K315', prev: '디지털미디어시티', next: '홍대입구' }], ['모래내시장', '홍제천', '연남동', '성산동'], '경의중앙선'),
-  서강대: S('서강대', 'Sogang Univ.', '西江大', 'enamel', [{ n: 30, no: 'K313', prev: '홍대입구', next: '공덕' }], ['경의선숲길', '신수동', '노고산동', '대흥동'], '경의중앙선'),
+  서강대: S('서강대', 'Seogangdae', '西江大', 'enamel', [{ n: 30, no: 'K313', prev: '홍대입구', next: '공덕' }], ['경의선숲길', '신수동', '노고산동', '대흥동'], '경의중앙선'),
   신촌: S('신촌', 'Sinchon', '新村', 'enamel', [{ n: 2, no: '240', prev: '홍대입구', next: '이대', to: ['홍대입구 · 합정', '이대 · 시청'] }], ['연세로', '신촌로터리', '창천동', '노고산동'], '2호선'),
   시청: S('시청', 'City Hall', '市廳', 'enamel', [
     { n: 2, no: '201', prev: '충정로', next: '을지로입구', to: ['충정로 · 신촌', '을지로입구 · 왕십리'] },
@@ -179,13 +189,13 @@ export function seqOf(line: number, name: string): string[] {
 /** Romanised names of the stations that have no description above (the operators' own spellings). */
 const EN: Record<string, string> = {
   당산: 'Dangsan', 영등포구청: 'Yeongdeungpo-gu Office', 문래: 'Mullae', 신도림: 'Sindorim', 구로디지털단지: 'Guro Digital Complex', 대림: 'Daerim', 도림천: 'Dorimcheon',
-  이대: 'Ewha Womans Univ.', 아현: 'Ahyeon', 충정로: 'Chungjeongno', 연신내: 'Yeonsinnae', 구파발: 'Gupabal', 녹번: 'Nokbeon', 불광: 'Bulgwang',
-  신용산: 'Sinyongsan', 숙대입구: "Sookmyung Women's Univ.", 삼각지: 'Samgakji', 이촌: 'Ichon', 여의도: 'Yeouido', 신길: 'Singil', 영등포시장: 'Yeongdeungpo Market',
+  이대: 'Idae', 아현: 'Ahyeon', 충정로: 'Chungjeongno', 연신내: 'Yeonsinnae', 구파발: 'Gupabal', 녹번: 'Nokbeon', 불광: 'Bulgwang',
+  신용산: 'Sinyongsan', 숙대입구: 'Sukdae-ipgu', 삼각지: 'Samgakji', 이촌: 'Ichon', 여의도: 'Yeouido', 신길: 'Singil', 영등포시장: 'Yeongdeungpo Market',
   양평: 'Yangpyeong', 여의나루: 'Yeouinaru', 마포: 'Mapo', 애오개: 'Aeogae', 공덕: 'Gongdeok', 응암: 'Eungam', 역촌: 'Yeokchon', 구산: 'Gusan', 증산: 'Jeungsan',
   새절: 'Saejeol', 월드컵경기장: 'World Cup Stadium', 디지털미디어시티: 'Digital Media City', 마포구청: 'Mapo-gu Office', 대흥: 'Daeheung', 효창공원앞: 'Hyochang Park',
   녹사평: 'Noksapyeong', 한강진: 'Hangangjin', 이태원: 'Itaewon', 버티고개: 'Beotigogae', 보라매: 'Boramae', 신풍: 'Sinpung', 국회의사당: 'National Assembly',
   선유도: 'Seonyudo', 신목동: 'Sinmokdong', 샛강: 'Saetgang', 대방: 'Daebang', 영등포: 'Yeongdeungpo', 용산: 'Yongsan', 서빙고: 'Seobinggo',
-  서울지방병무청: 'Seoul Regional Military Manpower Office', 신촌: 'Sinchon', 서울역: 'Seoul Station', 홍대입구: 'Hongik Univ.', 합정: 'Hapjeong', 시청: 'City Hall',
+  서울지방병무청: 'Seoul Regional Military Manpower Office', 신촌: 'Sinchon', 서울역: 'Seoul Station', 홍대입구: 'Hongdae-ipgu', 합정: 'Hapjeong', 시청: 'City Hall',
 };
 
 /** The finish typical of the years a line was built (see the head of this file). */
@@ -200,11 +210,13 @@ export function stationDef(name: string, line?: number): StationDef {
   const known = STATIONS[name] ?? STATIONS[key] ?? STATIONS[key + '역'];
   // A box of a line the description does not cover (신촌 on the Gyeongui-Jungang line, a
   // station of its own) gets the plain box of that line.
-  if (known && (line === undefined || !LINES[line] || line === known.box || known.lines.some((l) => l.n === line))) return known;
+  if (known && (line === undefined || !LINES[line] || line === known.box || known.lines.some((l) => l.n === line))) return SUBNAME[known.name] && !known.sub ? { ...known, sub: SUBNAME[known.name] } : known;
   const n = line !== undefined && LINES[line] ? line : 2;
   const seq = seqOf(n, key);
   const i = seq.indexOf(key);
-  return S(key || '역', EN[key] ?? '', '', WALL_OF[n] ?? 'enamel', [{ n, no: '', prev: i > 0 ? seq[i - 1] : '', next: i >= 0 && i + 1 < seq.length ? seq[i + 1] : '' }], ['', '', '', ''], '');
+  const def = S(key || '역', EN[key] ?? '', '', WALL_OF[n] ?? 'enamel', [{ n, no: '', prev: i > 0 ? seq[i - 1] : '', next: i >= 0 && i + 1 < seq.length ? seq[i + 1] : '' }], ['', '', '', ''], '');
+  if (SUBNAME[key]) def.sub = SUBNAME[key];
+  return def;
 }
 
 /** Shop units of a station from the lease register: [line, trade, area m²]. */

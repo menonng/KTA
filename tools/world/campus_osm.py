@@ -299,8 +299,8 @@ def yeonhui(osm, tiles):
     # the tower's projection beyond the footprint is solid
     tx, tz = F(0, -h['D'] / 2 - 1.4)
     s.box(tx, tz, yaw_of(*u), 1.4, 4.8, 20)
-    # 솔뫼관 and 느릅관: the two older halls either side of the quad, facing across it
-    hall_from_tile(s, tiles, (1124.1, -970.0), 'gothic', '솔뫼관', stone='rubble', floors=2, fh=3.6, front=1, roof='hip', porch={'w': 6.4, 'out': 1.2}, ivy=0.35)
+    # 솔숲관 and 느릅관: the two older halls either side of the quad, facing across it
+    hall_from_tile(s, tiles, (1124.1, -970.0), 'gothic', '솔숲관', stone='rubble', floors=2, fh=3.6, front=1, roof='hip', porch={'w': 6.4, 'out': 1.2}, ivy=0.35)
     hall_from_tile(s, tiles, (1194.5, -951.5), 'gothic', '느릅관', stone='rubble', floors=2, fh=4.0, front=1, roof='hip', porch={'w': 6.4, 'out': 1.2}, ivy=0.25)
     # The quad: lawn panels either side of the central walk from 무악관's door, clipped hedges
     # round them (left open where the paths run), pines clipped round at the corners.
@@ -344,7 +344,7 @@ def yeonhui(osm, tiles):
     for q in lawns:
         for p in q:
             if tiles.clear(p[0], p[1], 1.0):
-                s.d['trees'].append([13, r1(p[0]), r1(p[1]), 0.42])
+                s.d['trees'].append([13, r1(p[0]), r1(p[1]), 0.7])
     # 은행나무길: the avenue from the main gate up to the quad (the tiles' 8 m pedestrian road):
     # a strip of lawn down the middle, granite paving, ginkgoes in rows either side.
     av = osm.way('123432894')
@@ -390,13 +390,14 @@ def ihwa(osm, tiles):
     v = {'in': 10.5, 'west': 33.0, 'east': 34.0}
     H, ramp, stair = 9.0, 45.0, 22.0
     s.d['valley'] = {'a': [r1(A[0]), r1(A[1])], 'u': [round(u[0], 4), round(u[1], 4)], 'len': r1(L), 'vin': v['in'], 'vw': v['west'], 've': v['east'], 'h': H, 'ramp': ramp, 'stair': stair, 'land': 5.0}
-    # the wings are solid, as boxes along them (lower where the gardens slope down to the gate)
+    # the wings are solid, as boxes along them past the ramps (where the gardens slope down to
+    # the gate the client keeps the player out of them: sloped solid surfaces, render/campus.ts)
     yaw = yaw_of(*u)
     for side, (b0, b1) in (('w', (-v['west'], -v['in'])), ('e', (v['in'], v['east']))):
-        a = 0.0
+        a = ramp
         while a < L + 5.0 - 0.1:
             a1 = min(L + 5.0, a + 12.0)
-            hh = H if a1 > ramp else max(0.6, H * a1 / ramp)
+            hh = H
             x, z = F((a + a1) / 2, (b0 + b1) / 2)
             s.box(x, z, yaw, (b1 - b0) / 2, (a1 - a) / 2, hh)
             a = a1
