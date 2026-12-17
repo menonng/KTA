@@ -312,6 +312,12 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 같은 자리 비교: `node tools/compare/compare.mjs <config.json> --port <p> --out <dir>`(예시 `tools/compare/example.json`). 참고 사진·영상 프레임은 스크래치패드에만 둡니다
 - 남은 것: 영상의 정확한 촬영 지점은 찾지 못했고 비교는 '비슷한 자리'입니다. 녹청 기와 모임지붕(지붕 색은 셰이더 무작위라 녹색은 약 10 %), 옥상 증축, 변압기 전주는 하지 못했습니다. 집 받침이 들리면 벽에 붙은 간판·근경 키트가 조금 어긋날 수 있습니다. 실제 GPU 프레임 시간은 재지 못했습니다
 
+### 무악대학교와 캠퍼스 (2026-12-17, 코어 `campus.rs` `World::set_campus`, `web/src/render/campus.ts`·`campustex.ts`, `web/public/data/seoul.campus.json`, `tools/world/campus_osm.py`, 문서 (53))
+- 연세대·이화여대·서강대·경기대 서울캠 자리는 가상 대학 무악대학교의 연희·이화·서강·조양캠입니다. 홍예대학교는 그대로입니다. 대학·건물 이름과 근거는 `docs/brand-bible.md` 3.9에 있고, 새 이름은 거기에 먼저 올립니다. 게임 화면에 실존 대학 이름을 쓰지 않습니다(역 영문은 Idae·Seogangdae·Sukdae-ipgu·Hongdae-ipgu, 충정로 부기명은 '무악대 조양캠입구', `sim/stations.ts` `SUBNAME`)
+- 코어는 캠퍼스 윤곽 안 건물 외벽을 캠퍼스별로 칠하고 랜드마크 자리의 타일 건물 7동을 메시·키트·소품에서 뺍니다(벽 충돌은 남김). 랜드마크(무악관·솔숲관·느릅관·잔디 마당·은행나무길 / 하늘골 복합관·정림관 / 돛탑·노고관·강마루관 / 이름 돌)는 클라이언트가 조각마다 420 m 안에서 짓고 620 m 밖에서 내려놓습니다. 돛탑·이름 돌 둘레는 공원 숲 나무를 비우므로(`parks.ts` `forestClear`) 캠퍼스는 공원보다 먼저 불러옵니다. 끄기 `?nocampus`, 디버그 `__kta.campus.stats/list/buildNear`
+- 하늘골은 물리가 평평해 날개가 땅 위 9 m로 섭니다. 옥상 정원·경사로·대계단·참은 `climb.ts` 표면입니다. 자료를 다시 만들면(`python3 -I tools/world/campus_osm.py <OSM 폴더들> <site_dump 폴더> web/public/data --obs <상자 파일>`) `lanecheck`·`drivecheck`를 `PARKOBS=<상자 파일>`로 다시 돌립니다(2026-12-17 넣기 전과 같음, 0.080회/km)
+- 남은 것: 조양캠(사진 없음)과 다른 대학 7곳은 외벽·이름 돌뿐입니다. 건물 안에 못 들어갑니다. 하늘골이 땅에 묻히지 않습니다. 지도 밖 대학 12곳은 이름만 있습니다. 실제 GPU 프레임 시간은 재지 못했습니다
+
 ### 그 밖
 - 캠퍼스 경비실·고깔·차단기, 포장(회색 화강석 블록 + 적갈색 벽돌)
 - #67 모든 모델에 실제 이미지 텍스처. 최소한 GTA SA 수준을 목표로 합니다.

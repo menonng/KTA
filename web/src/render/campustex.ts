@@ -54,7 +54,7 @@ function tex(w: number, h: number, draw: (g: Ctx) => void, repeat = true) {
 // ---------------------------------------------------------------- stone, brick
 export type Masonry = 'rubble' | 'granite' | 'brick';
 
-const MORTAR: Record<Masonry, RGB> = { rubble: [176, 170, 156], granite: [150, 146, 138], brick: [168, 162, 152] };
+const MORTAR: Record<Masonry, RGB> = { rubble: [176, 170, 156], granite: [126, 122, 116], brick: [168, 162, 152] };
 
 /** Masonry over a rectangle (px per metre `k`). */
 function masonry(g: Ctx, kind: Masonry, x0: number, y0: number, w: number, h: number, k: number, r: () => number) {
@@ -80,7 +80,7 @@ function masonry(g: Ctx, kind: Masonry, x0: number, y0: number, w: number, h: nu
       const ch = (0.3 + r() * 0.15) * k;
       for (let x = x0 - r() * 0.6 * k; x < x0 + w; ) {
         const cw = (0.6 + r() * 0.5) * k;
-        g.fillStyle = css(jit([186, 181, 170], r, 18));
+        g.fillStyle = css(jit([160, 155, 145], r, 16));
         g.fillRect(x + 1, y + 1, cw - 2, ch - 2);
         x += cw;
       }
@@ -118,7 +118,7 @@ function masonry(g: Ctx, kind: Masonry, x0: number, y0: number, w: number, h: nu
 
 /** Dressed stone (window surrounds, quoins, string courses). */
 function dressed(g: Ctx, x: number, y: number, w: number, h: number, kind: Masonry, r: () => number) {
-  const c: RGB = kind === 'brick' ? [226, 222, 212] : kind === 'granite' ? [204, 199, 188] : [178, 170, 152];
+  const c: RGB = kind === 'brick' ? [226, 222, 212] : kind === 'granite' ? [182, 177, 166] : [178, 170, 152];
   g.fillStyle = css(c);
   g.fillRect(x, y, w, h);
   grain(g, x, y, w, h, 0.1, (w * h) / 30, r, 1.5);

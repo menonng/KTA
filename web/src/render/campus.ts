@@ -22,6 +22,7 @@ import { padGeometry, padOf } from './terrain';
 import type { ModelInst, ModelLayer } from './models';
 import { polySurface, type Climb, type Surface } from '../play/climb';
 import * as CT from './campustex';
+import { forestClear } from './parks';
 
 const BUILD = 420, DROP = 620;
 type V3 = [number, number, number];
@@ -652,7 +653,7 @@ function valley(B: Builder, v: Valley, M: SiteMats) {
   // the valley floor (to the foot of the stair)
   for (let a = 0; a < aS; a += 6) {
     const a1 = Math.min(aS, a + 6);
-    B.flat(pave, [...F(a, -v.vin), ...F(a1, -v.vin), ...F(a1, v.vin), ...F(a, v.vin)], 0.05);
+    B.flat(pave, [...F(a, -v.vin), ...F(a1, -v.vin), ...F(a1, v.vin), ...F(a, v.vin)], 0.16);
   }
   // glass walls either side, the steel fins in front of them (up past the garden's edge as its railing)
   for (const side of [-1, 1]) {
@@ -844,6 +845,11 @@ export class Campuses {
     const obs = doc.sites.flatMap((s) => s.obs);
     if (obs.length) this.d.game.add_obstacles(new Float32Array(obs));
     doc.sites.forEach((s, si) => this.plan(s, si));
+    // no wood trees on the spire's plaza or round the name stones (parks.ts is loaded after this)
+    for (const s of doc.sites) {
+      if (s.sail) forestClear.push({ x: s.sail.x, z: s.sail.z, r: 16 });
+      for (const st of s.stones) forestClear.push({ x: st.x, z: st.z, r: 5 });
+    }
     // the valley's ramps, gardens, stair and landing
     for (const s of doc.sites) if (s.valley) this.surf.push(...valleySurfaces(s.valley));
     if (this.surf.length) {
