@@ -278,6 +278,13 @@ export class Taxi {
 
   /** F while riding: pull over at the next safe spot. */
   stop() {
+    if (this.state === 'riding' && !this.dest && this.meterM < 5) {
+      // out again before going anywhere: no fare
+      this.fare = 0;
+      this.say('기사: "네, 안녕히 가세요."', 1600);
+      this.out(true);
+      return;
+    }
     if (this.state === 'riding') {
       this.state = 'stopping';
       this.say('기사: "네, 여기서 세워 드릴게요."', 1800);
@@ -410,7 +417,8 @@ export class Taxi {
       }
       if (this.state === 'riding' && this.dest) this.keepOnRoute(c, dt);
       const there = c.pull && c.lane === c.pull.lane && Math.abs(c.s - c.pull.s) < 4 && c.v < 0.4;
-      if (there && this.state !== 'arrived') {
+      // (standing where it was hailed before a destination is given is not arriving)
+      if (there && this.state !== 'arrived' && (this.dest || this.state === 'stopping')) {
         this.state = 'arrived';
         this.say(`${this.dest ? '목적지에 도착했습니다' : '세웠습니다'} · 요금 ${won(this.fare)} · 1 티마니 카드 · 2 현금 · F 그냥 내리기`, 5000);
       }
