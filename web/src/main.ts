@@ -2734,6 +2734,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const lift = pc ? 0 : Math.max(0, moves.lift) * 0.6 + moves.bob - moves.kick;
     camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift + aimK * 0.12, pz);
     if (!pc) tumble.camera(camTarget.x, camTarget.y, camTarget.z, dt, camTarget);
+    // (thrown about: the camera goes round the body, wherever the core has the player)
+    const [cpx, cpy, cpz] = tumble.onBody ? [camTarget.x, camTarget.y - 1.45, camTarget.z] : [px, py, pz];
     const fov = 55 + (pc ? 0 : moves.fov) - aimK * 13;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
@@ -2751,7 +2753,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const oy = Math.sin(orbit);
     const oz = Math.cos(camYaw) * cp;
     const want = input.dist + (2.3 - input.dist) * aimK;
-    let clear = game.camera_clear(px, 1.45 + py, pz, px + ox * (want + 0.5), 1.6 + py + oy * (want + 0.5), pz + oz * (want + 0.5));
+    let clear = game.camera_clear(cpx, 1.45 + cpy, cpz, cpx + ox * (want + 0.5), 1.6 + cpy + oy * (want + 0.5), cpz + oz * (want + 0.5));
     {
       // On a platform, looking in at a train's open door: the station's walls up to the screen
       // doors' line count, the car beyond is the ride's (ride.cameraClamp).
@@ -2763,7 +2765,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
-    camera.position.set(px + ox * camDist, Math.max(py + 0.35, 1.6 + py + oy * camDist), pz + oz * camDist);
+    camera.position.set(cpx + ox * camDist, Math.max(cpy + 0.35, 1.6 + cpy + oy * camDist), cpz + oz * camDist);
     mark('cam');
     world.stream.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 3);
     mark('ground');

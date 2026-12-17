@@ -110,6 +110,11 @@ export class Tumble {
 
   constructor(private d: TumbleDeps) {}
 
+  /** The camera is going round the body (down, getting up, and easing back). */
+  get onBody() {
+    return this.camBack > 0;
+  }
+
   /** Control is taken (down, or getting up). */
   get locked() {
     return this.phase !== 'off';
@@ -239,7 +244,7 @@ export class Tumble {
     (hb as { over?: Tumble['over'] }).over = this.over;
     this.t += dt;
     if (this.phase === 'off') {
-      this.watchFall(hb, pv);
+      this.watchFall(pv);
       if (this.phase === 'off') return;
     }
     if (this.pend) {
@@ -326,7 +331,7 @@ export class Tumble {
   }
 
   /** A flight long enough to end limp: the body goes over part-way down. */
-  private watchFall(hb: Walker, pv: Float32Array) {
+  private watchFall(pv: Float32Array) {
     const { moves } = this.d;
     if (moves.act !== 'air' || this.d.play.stunT > 0 || !this.d.climb()) {
       this.airPeak = NaN;
@@ -346,16 +351,16 @@ export class Tumble {
     const x = pv[0], z = pv[2], y = feet;
     const fx = Math.sin(pv[3]), fz = Math.cos(pv[3]);
     const peak = this.airPeak;
-    if (
-      this.start('fall', -moves.vy, [
-        { x, y: y + 1, z, vx: 0, vy: moves.vy, vz: 0, r: 1, all: 1 },
-        { x, y: y + 1.6, z, vx: fx * 1.4 + fz * turn * 0.6, vy: 0, vz: fz * 1.4 - fx * turn * 0.6, r: 0.4, all: 0 },
-        { x, y: y + 0.3, z, vx: -fx * 0.8, vy: 0.6, vz: -fz * 0.8, r: 0.4, all: 0 },
-      ])
-    )
+    const went = this.start('fall', -moves.vy, [
+      { x, y: y + 1, z, vx: 0, vy: moves.vy, vz: 0, r: 1, all: 1 },
+      { x, y: y + 1.6, z, vx: fx * 1.4 + fz * turn * 0.6, vy: 0, vz: fz * 1.4 - fx * turn * 0.6, r: 0.4, all: 0 },
+      { x, y: y + 0.3, z, vx: -fx * 0.8, vy: 0.6, vz: -fz * 0.8, r: 0.4, all: 0 },
+    ]);
+    if (went) {
       this.peak = peak;
+      if (this.rec) this.rec.y0 = y;
+    }
     this.airPeak = NaN;
-    void hb;
   }
 
   /** Called by the climbing layer when a long fall landed before it went limp (a big step): down where he stands. */
