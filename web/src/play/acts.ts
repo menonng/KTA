@@ -40,7 +40,8 @@ export interface ActsDeps {
   card: TaxiDeps['card'];
   hours: () => number;
   addTime: (realSeconds: number) => void;
-  input: { held(code: string): boolean; readonly mouseR: boolean };
+  /** The camera sits out along `yaw` from the hero (main.ts). */
+  input: { held(code: string): boolean; readonly mouseR: boolean; yaw: number };
   toast: (t: string, ms?: number) => void;
   /** Something else has the player (a train ride, a shop's panel, the black market, the river). */
   busy: () => boolean;
@@ -180,7 +181,12 @@ export function acts(d: ActsDeps) {
         d.toast(`주웠습니다: ${a.label()}`, 1400);
         return true;
       }
-      if (sit?.sitDown(pv)) return true;
+      if (sit?.sitDown(pv)) {
+        // A seat has a wall or a shelter's back behind it, where the follow camera would be pressed
+        // in and the hero hidden (main.ts heroHidden): look at him from the front, a little aside.
+        d.input.yaw = sit.seat!.yaw + 0.55;
+        return true;
+      }
       if (grab?.near(pv)) return true;
       if (!game.underground() && taxi?.hail(pv[0], pv[2])) return true;
       return false;
