@@ -60,6 +60,20 @@ body {
   opacity: 0.9;
   margin-top: 2px;
 }
+/* Weather under the date: icon, words, temperature (hud/skyicon.ts draws the icon). */
+.hud-wx {
+  display: none;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+.hud-wx.on { display: flex; }
+.hud-wx-i { display: inline-flex; width: 20px; height: 20px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55)); }
+.hud-wx-c { font-size: 17px; font-weight: 800; letter-spacing: 0.5px; }
 .hud-money {
   font-size: 28px;
   color: var(--c-star);

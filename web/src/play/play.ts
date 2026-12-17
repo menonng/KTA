@@ -190,6 +190,11 @@ export class Play {
   /** On a train (or anywhere else weapons stay put away): no weapons, no police. */
   sheltered = false;
   /**
+   * Tyre grip of the road under the cars this frame, 1 dry .. about 0.3 on black ice (wet, puddles,
+   * snow and ice: sim/weatherlife.ts `traction`). Scales grip, brakes and how much drive the tyres take.
+   */
+  traction = 1;
+  /**
    * Down a black market's stair or in its basement: a click with a weapon is not a fight but an
    * offence the dealer answers (play/bmguard.ts): 'swing' a fist or a stun gun, 'fire' a gun (the
    * round goes off), 'place' a C4 charge.
@@ -1726,17 +1731,22 @@ export class Play {
     const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
     let vf = c.vx! * fx + c.vz! * fz;
     let vl = c.vx! * rx + c.vz! * rz;
-    // Engine, brakes, rolling and air drag along the heading.
+    // Engine, brakes, rolling and air drag along the heading. On a wet, snowy or icy road (`traction`)
+    // the brakes and the drive the tyres can put down shrink with the grip (wheelspin: no more push
+    // than the tyres hold).
+    const tk = this.traction;
+    const brake = H.brake * tk;
+    const push = tk < 1 ? Math.min(acc, Math.max(acc * 0.35, H.grip * 9.81 * tk * 0.85)) : acc;
     let a = 0;
-    if (throttle > 0) a = vf < 0 ? H.brake : acc * (1 - Math.max(0, vf) / top);
-    else if (throttle < 0) a = vf > 0.5 ? -H.brake : -acc * 0.7 * (1 + vf / 7);
+    if (throttle > 0) a = vf < 0 ? brake : push * (1 - Math.max(0, vf) / top);
+    else if (throttle < 0) a = vf > 0.5 ? -brake : -push * 0.7 * (1 + vf / 7);
     else a = -Math.sign(vf) * Math.min(Math.abs(vf) / dt, 1.2 + 0.012 * vf * vf);
-    if (handbrake) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, H.brake * 0.6);
+    if (handbrake) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, brake * 0.6);
     vf += a * dt;
     vf = Math.max(-7, Math.min(top, vf));
     // Tyres: sideways velocity is pulled back by at most the grip (g); the handbrake frees the rear.
     const two = c.t >= TWO;
-    const grip = H.grip * 9.81 * (handbrake && !two ? 0.3 : 1);
+    const grip = H.grip * 9.81 * tk * (handbrake && !two ? 0.3 : 1);
     const corr = Math.max(-grip * dt, Math.min(grip * dt, -vl * Math.min(1, dt * 14)));
     vl += corr;
     // Steering: lock tightens with speed (and heavy vehicles understeer); yaw rate follows the
@@ -1764,6 +1774,27 @@ export class Play {
       const want = Math.atan((c.v * c.v * Math.tan(c.steer)) / wb / 9.81);
       c.lean = (c.lean ?? 0) + (Math.max(-0.5, Math.min(0.5, want)) - (c.lean ?? 0)) * Math.min(1, dt * 5);
     }
+  }
+
+  /**
+   * Debug: stopping distance (m) and time (s) of vehicle type `t` braking hard from `kmh` on a
+   * road of grip `traction` (default: this frame's), stepping the same `drive` as the player's car
+   * at 60 Hz on a private copy (no world, no collisions).
+   */
+  brakeTest(kmh: number, traction = this.traction, t = 0, handbrake = false): { m: number; s: number } {
+    const keep = this.traction;
+    this.traction = traction;
+    const c = { t, x: 0, z: 0, yaw: 0, v: kmh / 3.6, steer: 0, stuck: 0, back: 0 } as unknown as Car;
+    let s = 0;
+    try {
+      while (c.v > 0.05 && s < 60) {
+        this.drive(c, 1 / 60, handbrake ? 0 : -1, 0, handbrake);
+        s += 1 / 60;
+      }
+    } finally {
+      this.traction = keep;
+    }
+    return { m: Math.round(Math.hypot(c.x, c.z) * 10) / 10, s: Math.round(s * 100) / 100 };
   }
 
   /**

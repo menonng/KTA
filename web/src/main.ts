@@ -69,6 +69,9 @@ import { Commuters } from './sim/commuters';
 import { Ride, RIDE_X, RIDE_Z } from './sim/metro';
 import { ARRIVE, CLOSE0, LEAVE1, OPEN1 } from './render/subwaytrain';
 import { Delivery } from './phone/delivery';
+import { WeatherLife } from './sim/weatherlife';
+import { weatherApp } from './phone/weather';
+import { dongAt, guOf } from './sim/dongs';
 import { WeaponWheel, pickClass } from './hud/weaponWheel';
 import { CashFx } from './render/cashfx';
 import { BulletFx } from './render/bulletfx';
@@ -693,6 +696,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // retaliation goes round on 웅성, the phone's trending-clip app.
   const buzz = new Buzz();
   phone.add(buzz);
+  // 하늘기별: the weather app (phone/weather.ts; its screen loads when first opened).
+  phone.add(weatherApp({ climate, night: () => env.night.value > 0.5, weekday: () => dayIndex, place: () => `${guOf(dongAt(camera.position.x, camera.position.z))} ${dongAt(camera.position.x, camera.position.z)}` }));
   /** Night-life streets (bars, clubs, 포차) round these stations: where drunks are about at night. */
   const NIGHTLIFE = ['홍대입구역', '합정역', '상수역', '신촌역', '신촌역(경의중앙선)', '이대역', '을지로3가역', '종각역'];
   const provoke = new Provocations({
@@ -763,11 +768,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     };
   };
   const OFFICES = ['시청역', '광화문역', '종각역', '을지로입구역', '을지로3가역', '종로3가역', '서울역', '여의도역', '여의나루역', '공덕역', '충정로역', '서대문역'];
+  // What the weather does to the street (sim/weatherlife.ts): road grip, traffic, crowd, umbrellas, dress, sounds, HUD icon.
+  const weatherLife = new WeatherLife({ climate, play, traffic, people, audio, sky: (s) => hud.setSky(s) });
   const life = new StreetLife({
     people,
     info: () => new Uint8Array(memory.buffer, game.crowd_info_ptr(), game.crowd_count()),
     hour: () => hours,
     raining: () => climate.air.rate > 0.25,
+    umbrella: () => weatherLife.umbrella,
     nightlife: memo((x, z) => {
       const s = stationNear(x, z);
       return s.d < 650 && NIGHTLIFE.includes(s.name);
@@ -1537,6 +1545,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       /** A lightning stroke now (for looking at the flash). */
       strike: () => climate.strikeNow(),
     },
+    /** What the weather does to the street (sim/weatherlife.ts): `state()`; `brake(kmh, grip?, type?)` stopping distance on this road (or a given grip). */
+    seasonLife: { raw: weatherLife, state: () => weatherLife.state(), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
     teleport: (x: number, z: number) => {
       game.spawn(x, z);
       renderer.shadowMap.needsUpdate = true;
@@ -2111,7 +2121,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   Object.assign(api, free.api);
   (window as unknown as { __kta: typeof api }).__kta = api;
   // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
-  void api.signsReady.then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours }) }));
+  void api.signsReady.then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours, dress: () => weatherLife.dress }) }));
 
   // ---- Breakable glass (play/glass.ts, render/glassfx.ts, audio/glass.ts): rounds, blows and the
   // car meet building panes, station glass and the subway car's windows; bystanders hear it.
@@ -2469,12 +2479,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     climate.tick(hours, dt);
     env.setAir(climate.air, climate.ground, climate.flash, climate.doyAt(climate.t));
     precip.setAir(climate.air.rate, climate.air.snowShare, climate.air.wind, climate.air.windTo);
+    weatherLife.update(dt, hours, { cover: game.underground() || ride.inside || bm.inside ? 1 : 0, car: !!play.car || !!busRide.bus, walk: play.car ? 0 : pv[4], night: env.night.value > 0.5 });
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.
     if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0) {
       densityAt = hours;
       const dtp = dayType(dayIndex);
-      const active = BENCH ? CROWD : Math.round(CROWD * streetActivity(regionAtPlayer(), hours, dtp));
+      const active = BENCH ? CROWD : Math.round(CROWD * streetActivity(regionAtPlayer(), hours, dtp) * weatherLife.crowdK);
       game.set_crowd_active(active);
       people.active = active;
       traffic.target = BENCH ? Infinity : 72 * Q.traffic * trafficLevel(regionAtPlayer(), hours, dtp);
