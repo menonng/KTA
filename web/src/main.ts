@@ -52,6 +52,7 @@ import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
 import { FramePacer } from './platform/pacing';
 import { WorldMap } from './hud/worldmap';
+import { acts as createActs, type Acts } from './play/acts';
 import { SURFACE } from './render/surface';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
 import { installLampLighting, updateLampGrid } from './render/lampgrid';
@@ -839,13 +840,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     driving: () => play.driving,
   });
   // Climbing onto things, roofs, street shops, bikes (play/freedom.ts).
+  // Throwing, bats on car windows, holding someone, sitting, taxis (play/acts.ts; made once the glass is).
+  let acts: Acts | null = null;
   const free = freedom({
     game, moves, play, traffic, busRide, scene, camera, shopping, cvs, cars: carLayer,
     aiming: () => input.mouseR && !play.driving && play.arsenal.spec.ranged,
     panes: () => glass.list(),
     toast: (t, ms) => hud.toast(t, ms ?? 2000),
     sound: (n, vol) => audio.play(n, { vol: vol ?? 0.5 }),
-    busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || !!bm.inside || shop.open || shopping.open,
+    busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || !!bm.inside || shop.open || shopping.open || !!acts?.busy,
     fall: (drop) => tumble?.landed(drop) ?? false,
     shops, signText: (l) => atlas.signs[l]?.t ?? '', bits: () => input.bits,
     clock: () => ({ hour: hours, today: dayType(dayIndex), yesterday: dayType((dayIndex + 6) % 7) }),
@@ -1211,7 +1214,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const hintText = () => {
     const k = (id: string) => keyName(keyOf(ACTIONS.find((a) => a.id === id)!));
     return (
-      `도보: ${k('fwd')}${k('left')}${k('back')}${k('right')} 이동 · ${k('sprint')} 전력질주 · ${k('jump')} 점프 · ${k('roll')} 구르기 · 좌클릭 공격/사격 · 우클릭 조준 · 휠/${k('weapon')} 무기 · ${k('reload')} 재장전 · ${k('use')} 상호작용 · ${k('snatch')} 들고 튀기 · ${k('enter')} 차 타기 · ${k('snatch')} C4 기폭 · 1~8 무기 종류` +
+      `도보: ${k('fwd')}${k('left')}${k('back')}${k('right')} 이동 · ${k('sprint')} 전력질주 · ${k('jump')} 점프 · ${k('roll')} 구르기 · 좌클릭 공격/사격 · 우클릭 조준 · 휠/${k('weapon')} 무기 · ${k('reload')} 재장전 · ${k('use')} 상호작용·줍기·앉기·택시 (길게: 붙잡기) · ${k('snatch')} 들고 튀기 · ${k('enter')} 차 타기 · ${k('snatch')} C4 기폭 · 1~8 무기 종류` +
       ` &nbsp;|&nbsp; 차량: ${k('gas')}/${k('brake')} 가속·브레이크 · ${k('handbrake')} 핸드브레이크 · ${k('horn')} 경적 · ${k('radio')} 라디오 · ${k('exit')} 내리기` +
       ` &nbsp;|&nbsp; ${k('lookBack')} 뒤돌아보기 · ${k('camera')} 카메라 · ${k('phone')} 휴대폰 · ${k('bag')} 소지품 · ${k('map')} 지도 · Esc 설정`
     );
@@ -1236,6 +1239,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // In the river (swimming, a car in the water): its own keys first.
     if (!wmap.open && river?.key(code, pv)) return;
     if (!wmap.open && track?.key(code, pv)) return;
+    if (!wmap.open && !phone.open && acts?.key(code, pv)) return;
     const free = play.state === 'play' && !phone.open && !wmap.open;
     const onFoot = !play.driving && free;
     if (menuOpen && /^Digit[1-9]$/.test(code)) {
@@ -1305,7 +1309,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       else if (play.lootable()) play.loot();
       else if (market.key('KeyE')) audio.event('cash');
       // A street store's counter (play/stores.ts), else a station shop's (or a vending machine).
-      else if (!storeCounter()) shopping.counter();
+      else if (!storeCounter() && !shopping.counter()) acts?.interact(pv);
     }
     // G (as in GTA): run off with the goods at a deal, else set off the charges.
     if (code === 'KeyG' && onFoot && market.key('KeyG')) audio.event('snatch');
@@ -1364,6 +1368,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const fire = () => {
     if (play.state !== 'play' || phone.open || wmap.open || shop.open) return;
     if (river?.blocksWeapon(play.arsenal.cur)) return;
+    if (acts?.fire(input.yaw + Math.PI, camera.getWorldDirection(aimDir).clone(), pv)) return;
     const spec = play.arsenal.spec;
     camera.getWorldDirection(aimDir);
     if (play.driving) {
@@ -2198,6 +2203,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const glassCam = new THREE.Vector3();
   const glassCar = (x: number, z: number) => carLayer.parkedCars.reduce<CarInst | null>((m, c) => (c.t < 10 && (!m || Math.hypot(c.x - x, c.z - z) < Math.hypot(m.x - x, m.z - z)) ? c : m), null);
   Object.assign(api, { glass, glassSnd, glassCar }); // glassCar: nearest parked car (debug)
+  acts = createActs({
+    game, play, scene, camera, traffic, cars: carLayer, people, glass,
+    glassSound: (n, x, y, z, v) => glassSnd.play(n, x, y, z, v),
+    climb: free.climb, parks: () => parks, models, map: wmap, card,
+    hours: () => hours,
+    addTime: (s) => void (hours = (hours + s / 120) % 24),
+    input, toast: (t, ms) => hud.toast(t, ms),
+    busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || busRide.aboard || busRide.seat >= 0 || !!bm.inside || shop.open || shopping.open || (river !== null && river.mode !== 'off'),
+  });
+  Object.assign(api, acts.api);
   // Apartment complexes (render/complexes.ts): repaint their blocks, then dress the sites near the player.
   let complexes: import('./render/complexes').Complexes | null = null;
   let fuel: import('./render/fuel').FuelStations | null = null;
@@ -2366,6 +2381,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         if (c === busRide.bus && !play.driving) continue;
         // (nor one the player stands on or is climbing onto: play/climb.ts)
         if (!play.driving && free.above(c)) continue;
+        if (acts?.ignoreCar(c)) continue;
         // Street vehicles do not block a player below ground (only a bike taken down the stair does).
         if (pv[1] < -1.5 && !(c as { under?: boolean }).under) continue;
         const h = CAR_HALF[c.t];
@@ -2382,6 +2398,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     free.pre(dt, pv);
+    acts?.pre(dt, pv, input.bits);
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
     if (glide) game.spawn(pv[0] + glide[0] * dt, pv[2] + glide[1] * dt);
     // In a bus: carried with it since the last frame (the view turns with it) before walking.
@@ -2392,6 +2409,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (!play.driving && play.state === 'play') busRide.post(dt, pv, game);
     free.post(dt, pv);
     play.onBus = busRide.aboard;
+    acts?.post(dt, pv, aiming);
     // the card's clips before the first tap on a bus (stations warm them at the gates)
     if (!busCardWarm && busRide.door[0] > 0.5) {
       busCardWarm = true;
@@ -2509,6 +2527,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
               { clip: 'flail', u: 0.3 + (0.45 - play.staggerT), w: 0.45 * Math.sin((play.staggerT / 0.45) * Math.PI) }
             : null;
     river?.pose();
+    acts?.pose();
     // What draws the eyes of passers-by: landmarks, flashing lamps, anything burning.
     people.interests.length = 0;
     for (const l of lms.list) if (Math.abs(l.x - px) < 220 && Math.abs(l.z - pz) < 220) people.interests.push({ x: l.x, z: l.z, r: 75, up: true, duty: 0.3 });
@@ -2541,11 +2560,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camera.getWorldDirection(aimDir);
       const show = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0;
       const w = play.arsenal.cur;
-      held.update(w === 'fist' ? null : w, wpx, wpy, wpz, wyaw, aimK > 0.6 && wspec.ranged, Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)), 1, !show);
+      held.update(w === 'fist' ? null : w, wpx, wpy, wpz, wyaw, aimK > 0.6 && wspec.ranged, Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)), 1, !show || !!acts?.hideHeld, acts?.swing(w) ?? -1);
     }
     mark('people');
 
-    const nextHours = (hours + dt / 120) % 24; // 2 real seconds = 1 game minute (48-minute day, as in the GTA series)
+    const nextHours = (hours + (dt / 120) * (acts?.clockK ?? 1)) % 24; // 2 real seconds = 1 game minute (48-minute day, as in the GTA series)
     if (nextHours < hours - 12) {
       dayIndex = (dayIndex + 1) % 7;
       climate.nextDay();
@@ -2588,6 +2607,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       }
       else if (busRide.seatPose()) people.heroSeat = { ...busRide.seatPose()!, sit: true };
       else if (free.seatPose()) people.heroSeat = { ...free.seatPose()!, sit: true };
+      else if (acts?.seatPose()) people.heroSeat = { ...acts.seatPose()!, sit: true };
       else if (people.heroSeat && (people.heroSeat as { sit?: boolean }).sit) people.heroSeat = null;
     }
     focusGroundHoles(px, pz);
@@ -2746,7 +2766,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers())], camera);
+    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...(acts?.walkers() ?? [])], camera);
     people.addRiders(dt, riderBuf, free.riders(riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf))), camera);
     carried.update();
     mark('traffic');

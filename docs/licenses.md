@@ -39,6 +39,7 @@
 | 유리 소리 (`web/public/audio/glass/*.mp3`: 판유리 깨짐 2종, 강화유리 부서짐, 금 가는 소리, 총알 관통, 두드림 2종, 바닥 파편, 상점 경보 벨) | 직접 numpy로 합성(`tools/sfx/glass.py`; 감쇠 사인파 묶음·잡음 다발·입자 충돌을 더해 만듦, 녹음·샘플 없음) | 프로젝트 자체 | — |
 | 교통카드·개찰구 소리 (`web/public/audio/tcard/*.mp3`: 카드 태그 "삑", 환승 두 번 "삑삑", 잔액 부족·오류음, 부정승차 경보, 개찰구 날개 모터, 충전 완료음) | 직접 numpy로 합성(`tools/sfx/tcard.py`; 사인파·감쇠 포락선·작은 잡음, 녹음·샘플 없음). 실제 단말기 소리는 듣거나 옮기지 않았고, "한 번은 일반, 두 번은 환승·우대" 같은 구분만 따랐습니다 | 프로젝트 자체 | — |
 | 개찰구·충전기 텍스처 (`web/src/render/faregates.ts`의 캔버스 텍스처) | 직접 절차적으로 그림(스테인리스·노선 색 띠·단말기·화살표/X·날개·번호판·충전기 화면). 사진을 쓰지 않음 | 프로젝트 자체 | — |
+| 던지는 물건·근접 무기·화염·택시 미터기 (`web/src/render/heldextra.ts`, `web/src/play/throw.ts`, `web/src/sim/taxi.ts`) | 직접 절차적으로 그림(물푸레나무 방망이·테이프 손잡이, 아연 도금 파이프, 비닐우산, 수류탄, 소주병과 '참아슬' 라벨, 헝겊, 돌, 착지 고리, 불꽃 원판·그을음). 사진·외부 모델을 쓰지 않음. 서울 택시 요금 체계는 서울시 교통 누리집·미디어허브 공고(2023-02-01 시행)의 수치만 옮김 | 프로젝트 자체 | — |
 | 나무껍질 텍스처 (`web/public/textures/tree_bark_n.ktx2`, `tree_bark_sp.ktx2`의 일반 수피 칸) | Poly Haven (bark_brown_02) | CC0 1.0 | 의무 없음 |
 | 수종별 잔가지·잎 카드, 양버즘·벚·소나무 수피 (`web/public/textures/tree_cards.ktx2`, `tree_bark_sp.ktx2`) | 직접 제작(`tools/asset-pipeline/build_species.mjs`가 그림) | 프로젝트 자체 | — |
 | 사람 모델 (`web/public/models/people.*`, `web/public/textures/person_*`) | Microsoft Rocketbox Avatar Library (github.com/microsoft/Microsoft-Rocketbox) — 아바타 15종을 머리 교체·피부톤·옷 색 보정해 사용(`tools/asset-pipeline/people/build_people.mjs`) | MIT | 저작권·라이선스 고지 유지: `web/public/licenses/Microsoft-Rocketbox-LICENSE.txt` (Copyright (c) 2020 Microsoft) |

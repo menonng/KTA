@@ -213,6 +213,10 @@ export class Play {
   onRound: ((from: THREE.Vector3, to: THREE.Vector3, hit: RoundHit) => void) | null = null;
   onGlassBlow: ((x: number, y: number, z: number, face: number, w: WeaponId, reach: number) => void) | null = null;
   onGlassRam: ((x: number, z: number, nx: number, nz: number, dv: number) => void) | null = null;
+  /** A swing of a melee weapon or a fist landed or not (play/acts.ts: car glass, street furniture). */
+  onSwing: ((x: number, y: number, z: number, face: number, w: WeaponId, hit: boolean) => void) | null = null;
+  /** The player holds someone in front of him (play/grab.ts): officers hold their fire. */
+  shielded: (() => boolean) | null = null;
   /** Riding a subway car (sheltered too, but a fist fight can still break out). */
   riding = false;
   /** Where the police last saw the player (they search there while the player is out of sight below ground). */
@@ -508,6 +512,7 @@ export class Play {
       }
       if (!struck) this.onGlassBlow?.(px, py, pz, face, w, spec.range + 0.35);
       if (hit) this.events.push({ k: 'punchHit' });
+      this.onSwing?.(px, py, pz, face, w, hit);
       return;
     }
     if (ars.reloadT > 0) return;
@@ -668,6 +673,67 @@ export class Play {
     this.onRound?.(from, to, hit);
   }
 
+  // ------------------------------------------------------------------ for play/acts.ts
+  /**
+   * A blow that is not a swing or a round (a thrown bottle or stone, a fire, a shove): everyone
+   * standing within `r` m of (x, y, z) takes `dmg` from direction `from`. `w` is what it counts as
+   * for the bystanders. Returns how many it struck (corpses not counted).
+   */
+  strike(x: number, y: number, z: number, r: number, dmg: number, from: number, o: Blow, w: WeaponId, crime: string | null = null): number {
+    const hits: Body[] = [];
+    this.eachBody((bx, by, bz, _lying, b) => {
+      if (Math.abs(by + 0.9 - y) > 1.6 && Math.abs(by - y) > 1.2) return;
+      if (Math.hypot(bx - x, bz - z) <= r) hits.push(b);
+    });
+    // passengers' places shift as they leave them: highest id first
+    hits.sort((a, b) => (a.k === 'rider' && b.k === 'rider' ? b.id - a.id : 0));
+    for (const b of hits) {
+      if (b.k === 'officer') this.hitOfficer(b.o, dmg, o.stun ?? 0, from);
+      else if (b.k === 'fled') this.victims.hit(b.f, dmg, from, { ...o, tx: x, tz: z });
+      else if (b.k === 'ped') this.hitPed(b.i, dmg, from, o);
+      else if (b.k === 'com') this.hitCommuter(b.c, dmg, from, o);
+      else if (b.k === 'clerk') this.hitClerk(b.c, dmg, from, o);
+      else if (b.k === 'rider') this.hitRider(b.id, dmg, from, o);
+    }
+    if (hits.length) {
+      this.onViolence?.(this.pv[0], this.pv[2], w);
+      if (crime && this.witnesses(x, z, this.cv) >= 1) this.crime(1, crime);
+      this.d.game.scare_pedestrians(x, z, 8, 5);
+    }
+    return hits.length;
+  }
+
+  /** Crowd people within `r` m of (x, z) (who saw it). */
+  watchers(x: number, z: number, r = 14) {
+    return this.witnesses(x, z, this.cv, r);
+  }
+
+  /**
+   * A vehicle catches fire (a petrol bomb, a burning patch under it): a traffic car is abandoned
+   * and burns, a parked one is knocked loose first; the fuel goes up some seconds later (stepFire).
+   */
+  ignite(c: CarInst, byPlayer = true) {
+    if (c.t >= 12) return;
+    const parked = this.d.cars.parkedCars.includes(c);
+    if (parked) {
+      this.d.cars.takeParked(c);
+      const mine = this.left.indexOf(c), fl = this.fleet.indexOf(c);
+      if (mine >= 0) this.left.splice(mine, 1);
+      else if (fl >= 0) this.fleet.splice(fl, 1);
+      else this.d.game.clear_footprint(c.x, c.z, CAR_HALF[c.t][1] + 0.35);
+      const m = c as Car;
+      m.v = 0;
+      m.steer = m.stuck = m.back = 0;
+      m.wreckT = 0;
+      this.body(m);
+      m.vx = m.vz = 0;
+      this.wrecks.push(m);
+    }
+    const m = c as Car;
+    m.eng = Math.max(m.eng ?? 0, 101);
+    if (byPlayer) m.blame = true;
+  }
+
   /** Everyone a round or a blow could land on, with where they are (`lying`: on the ground). */
   private eachBody(f: (x: number, y: number, z: number, lying: boolean, b: Body) => void, corpses = false) {
     const py = this.pv[1];
@@ -808,7 +874,10 @@ export class Play {
    */
   private carOnRay(o: THREE.Vector3, d: THREE.Vector3, len: number, skip: CarInst | null): { c: CarInst; t: number } | null {
     let best: { c: CarInst; t: number } | null = null;
-    const cars = [...this.d.traffic.cars, ...this.solids()];
+    const cars: CarInst[] = [...this.d.traffic.cars, ...this.solids()];
+    // Parked cars near the ray's start take rounds too (their windows break: play/glass.ts carShot).
+    const reach = Math.min(len, 140) + 6;
+    for (const c of this.d.cars.parkedCars) if (Math.abs(c.x - o.x) < reach && Math.abs(c.z - o.z) < reach && !cars.includes(c)) cars.push(c);
     for (const c of cars) {
       if (c === skip) continue;
       const h = CAR_HALF[c.t];
@@ -1072,7 +1141,7 @@ export class Play {
    * A black-market purchase at `k` times the list price (1.5 for one visit after the dealer had
    * to shoot). Returns the dealer's toast line, or null when the money is short.
    */
-  buy(what: 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'c4' | 'vest' | `ammo:${WeaponId}`, k = 1): string | null {
+  buy(what: 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'c4' | 'grenade' | 'molotov' | 'vest' | `ammo:${WeaponId}`, k = 1): string | null {
     const a = this.arsenal;
     const price = Math.round((what.startsWith('ammo:') ? BM_PRICES.ammo[what.slice(5) as WeaponId] ?? 0 : BM_PRICES[what as 'c4']) * k);
     if (this.money < price) return null;
@@ -1082,6 +1151,10 @@ export class Play {
       this.armor = 100;
       this.events.push({ k: 'armor' });
       return '방탄복 착용 · 방어 100';
+    }
+    if (what === 'grenade' || what === 'molotov') {
+      a.give(what, what === 'grenade' ? 2 : 3);
+      return `${WEAPONS[what].name} · 지금 ${a.reserve[what]}개 (우클릭 궤적, 좌클릭 투척)`;
     }
     if (what === 'c4') {
       a.give('c4', 1);
@@ -2357,6 +2430,15 @@ export class Play {
     const hand = new THREE.Vector3(o.x + Math.sin(o.yaw) * 0.45, o.y + 1.35, o.z + Math.cos(o.yaw) * 0.45);
     const body = new THREE.Vector3(tx, (c ? c.y ?? 0 : game.ground_y(tx, tz)) + 1.1, tz);
     const speed = c ? Math.abs(c.v) : this.lastSpeed;
+    if (!c && dist > 1.5 && this.shielded?.()) {
+      // A hostage in front of him: they hold their fire and shout (play/grab.ts).
+      o.aim = 0;
+      if (o.cd <= 0 && los && dist < 24) {
+        o.cd = 5 + Math.random() * 3;
+        hud.toast(['경찰: "그 사람 놔줘! 당장!"', '경찰: "인질 풀어! 쏘지 마, 쏘지 마!"', '경찰: "진정해! 천천히 내려놔!"'][Math.floor(Math.random() * 3)], 2000);
+      }
+      return los && dist < 24;
+    }
     if (this.stars >= 3 && dist < 24 && dist > 2.5 && los) {
       // Revolver: stop, aim for a moment, fire.
       o.aim = (o.aim ?? 0) + dt;

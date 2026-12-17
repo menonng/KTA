@@ -25,7 +25,8 @@ const FLEE = 0, FREEZE = 1, FILM = 2, CALL = 3, FIGHT = 4, TACKLE = 5;
 type Role = 0 | 1 | 2 | 3 | 4 | 5;
 
 /** Weapon classes of the core's decision (folk::W_*). */
-const WEAPON: Record<WeaponId, number> = { fist: 0, stungun: 1, gasgun: 2, revolver: 3, pistol: 3, smg: 3, shotgun: 3, rifle: 3, c4: 4 };
+// (a bat or a pipe is taken like a stun gun: fewer step in; a bottle or a stone like fists)
+const WEAPON: Record<WeaponId, number> = { fist: 0, stungun: 1, gasgun: 2, revolver: 3, pistol: 3, smg: 3, shotgun: 3, rifle: 3, c4: 4, bat: 1, pipe: 1, umbrella: 0, grenade: 4, molotov: 4, bottle: 0, brick: 0 };
 const DECADE: Record<string, number> = { child: 1, '10s': 1, '20s': 2, '30s': 3, '40s': 4, '50s': 5, '60s': 6, '70up': 7 };
 const BUILD: Record<string, number> = { adult: 0, young: 1, heavy: 2, old: 3, child: 4 };
 

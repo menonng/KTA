@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { detail } from './detail';
 import { bmMaterial, canvasTexture } from './bmtex';
-import type { WeaponId } from '../play/arsenal';
+import { isMelee, isThrown, type WeaponId } from '../play/arsenal';
+import { extraModel } from './heldextra';
 
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
@@ -196,10 +197,19 @@ export class HeldWeapon {
    * Draw weapon `w` (null or fists: nothing) for a hero at (x, y, z) facing `yaw` (scale `s`):
    * held out ahead of the right shoulder while aiming (pitched with the aim), else at the hip.
    */
-  update(w: WeaponId | null, x: number, y: number, z: number, yaw: number, aiming: boolean, pitch: number, s = 1, hidden = false) {
+  update(w: WeaponId | null, x: number, y: number, z: number, yaw: number, aiming: boolean, pitch: number, s = 1, hidden = false, swing = -1) {
+    // Bats, pipes and things to throw: made the first time they are held (render/heldextra.ts).
+    if (w && !hidden && !this.models[w] && (isMelee(w) || isThrown(w))) {
+      const g = extraModel(w);
+      if (g) {
+        this.models[w] = g;
+        this.group.add(g);
+      }
+    }
     for (const [k, m] of Object.entries(this.models)) m!.visible = !hidden && k === w;
     if (!w || hidden || !this.models[w]) return;
     const m = this.models[w]!;
+    if (isMelee(w) || isThrown(w)) return this.carry(m, w, x, y, z, yaw, aiming, s, swing);
     // Hero frame: +z forward, +x to his left.
     const [lx, ly, lz] = aiming ? [-0.04, 1.37, 0.55] : [-0.22, 0.9, 0.04];
     const c = Math.cos(yaw), sn = Math.sin(yaw);
@@ -209,5 +219,45 @@ export class HeldWeapon {
     m.rotation.y = yaw;
     if (aiming) m.rotateX(-pitch);
     else m.rotateX(1.35);
+  }
+
+  /**
+   * A bat or pipe on the right shoulder, swung across in front on a blow (`swing` 0..1 through
+   * it, -1 none); a thing to throw low in the right hand, raised behind the shoulder ready while
+   * aiming and brought over in the throw (`swing`).
+   */
+  private carry(m: THREE.Group, w: WeaponId, x: number, y: number, z: number, yaw: number, aiming: boolean, s: number, swing: number) {
+    const c = Math.cos(yaw), sn = Math.sin(yaw);
+    let lx: number, ly: number, lz: number, ry = 0, rx: number;
+    if (isMelee(w)) {
+      if (swing >= 0) {
+        // wind up behind the right shoulder, then a flat sweep right to left at chest height
+        const u = swing;
+        const a = u < 0.25 ? u / 0.25 : u < 0.6 ? 1 - (u - 0.25) / 0.35 : 0;
+        const b = u < 0.25 ? 0 : u < 0.6 ? (u - 0.25) / 0.35 : 1 - (u - 0.6) / 0.4;
+        [lx, ly, lz] = [-0.22 + 0.3 * b, 1.25 + 0.15 * a, 0.1 + 0.25 * b];
+        ry = 1.1 * (1 - b) - 0.9 * b + 0.6 * a;
+        rx = -0.3 - 1.6 * a + 0.1 * b;
+      } else {
+        // resting on the right shoulder, pointing up and back
+        [lx, ly, lz] = [-0.2, 1.12, 0.06];
+        rx = -2.25;
+      }
+    } else if (swing >= 0) {
+      const u = Math.min(1, swing);
+      [lx, ly, lz] = [-0.24 + 0.1 * u, 1.62 - 0.25 * u, -0.12 + 0.6 * u];
+      rx = -1.9 + 2.2 * u;
+    } else if (aiming) {
+      [lx, ly, lz] = [-0.26, 1.62, -0.14];
+      rx = -1.9;
+    } else {
+      [lx, ly, lz] = [-0.22, 0.88, 0.04];
+      rx = 0.4;
+    }
+    m.position.set(x + (lx * c + lz * sn) * s, y + ly * s, z + (-lx * sn + lz * c) * s);
+    m.scale.setScalar(s);
+    m.rotation.set(0, 0, 0);
+    m.rotation.y = yaw + ry;
+    m.rotateX(rx);
   }
 }

@@ -582,20 +582,21 @@ export class Glass {
    * A round (or pellet) from `o` to `end`: the first registered panel it passes, and the façade
    * pane at `end` when it stopped at a wall. `w` names the weapon.
    */
-  shot(o: THREE.Vector3, end: THREE.Vector3, w: Cause, wall: boolean) {
+  shot(o: THREE.Vector3, end: THREE.Vector3, w: Cause, wall: boolean, k = 1): 'none' | 'knock' | 'crack' | 'break' {
     // the core walls glass lines (screen doors, balustrades) on its grid, so a round stopped by a
     // wall may have stopped a little short of the pane itself: look 0.6 m on
     const far = wall ? end.clone().sub(o).setLength(end.distanceTo(o) + 0.6).add(o) : end;
     const p = this.panelOnSegment(o, far);
+    let r: 'none' | 'knock' | 'crack' | 'break' = 'none';
     if (p) {
-      const r = this.apply(p.f, w);
+      r = this.apply(p.f, w, k);
       // a round passes through glass that gives way or is holed; stopped by what holds
-      if (r === 'knock') return;
+      if (r === 'knock') return r;
     }
-    if (!wall) return;
+    if (!wall) return r;
     const dx = end.x - o.x, dz = end.z - o.z, l = Math.hypot(dx, dz) || 1;
     const f = this.paneAt(end.x, end.y, end.z, 0.5, dx / l, dz / l);
-    if (f) this.apply(f, w);
+    return f ? this.apply(f, w, k) : r;
   }
 
   /**
@@ -749,7 +750,7 @@ export class Glass {
   }
 
   /** A round that struck car `c` at `end` (from `o`). */
-  carShot(c: CarInst, o: THREE.Vector3, end: THREE.Vector3, cause: Cause) {
+  carShot(c: CarInst, o: THREE.Vector3, end: THREE.Vector3, cause: Cause, k = 1): void {
     const [hw, hl] = CAR_HALF[c.t] ?? [1, 2];
     const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     const dx = end.x - c.x, dz = end.z - c.z;
@@ -766,8 +767,8 @@ export class Glass {
     const endFace = tz >= tx;
     // the windscreen sits behind the bonnet: a car's nose below it is metal
     if (endFace && ldz < 0 && !bus && y < 1.0) return;
-    if (endFace) this.carGlass(c, ldz < 0 ? 0 : 1, lx, y, cause, 1);
-    else this.carGlass(c, ldx < 0 ? 2 : 3, lz, y, cause, 1);
+    if (endFace) this.carGlass(c, ldz < 0 ? 0 : 1, lx, y, cause, k);
+    else this.carGlass(c, ldx < 0 ? 2 : 3, lz, y, cause, k);
   }
 
   /** A crash (render/damage.ts addDamage): closing speed `dv`, face 0 front .. 3 -x side. */
@@ -955,5 +956,7 @@ export function tapGlassBuilder(builder: { box: (x: number, y: number, z: number
 
 /** Weapon id to glass cause. */
 export function causeOf(w: string): Cause {
-  return w === 'revolver' || w === 'pistol' || w === 'smg' || w === 'shotgun' || w === 'rifle' ? w : w === 'stungun' ? 'stun' : w === 'gasgun' ? 'thrown' : 'fist';
+  return w === 'revolver' || w === 'pistol' || w === 'smg' || w === 'shotgun' || w === 'rifle'
+    ? w
+    : w === 'stungun' ? 'stun' : w === 'gasgun' || w === 'bottle' || w === 'brick' ? 'thrown' : w === 'bat' || w === 'pipe' ? 'bat' : w === 'umbrella' ? 'kick' : 'fist';
 }
