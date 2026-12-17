@@ -4,9 +4,15 @@
 // the map (data/<region>.terrain.bin, tools/world/terrain_geo.py):
 //
 //   W = T(x, z)            at and above the street (local y >= -2)
-//   W = Tu(x, z)           underground (local y <= -8): T smoothed over ~150 m, so a platform
-//                          200 m long stays level instead of following the street's slope
-//   blended in between     (the stairs down)
+//   W = Tu(x, z)           deep underground: T smoothed over ~150 m, but not above T smoothed
+//                          over ~40 m (nor 0.5 m above T): a platform under a ridge stays level
+//                          instead of following the street; under a hollow (where streets and
+//                          lines run) it follows the street, smoothed; the river's bed stays put
+//   W = T - (T - Tu) u     in between, u = (-2 - y) / L clamped to 0..1, L = max(8, T - Tu):
+//                          the band of the stairs down. As Tu <= T (+0.5), y + W stretches there
+//                          (d/dy = 1 + (T - Tu) / L, 2 at most) and never folds or squeezes a
+//                          hall shut. (A smoothstep band that also let Tu > T squeezed a shallow
+//                          concourse in a hollow to nothing: Ahyeon, 2026-12-17.)
 //
 // A building is lifted by one height for all of it (its pad: the lowest T round its footprint,
 // set per vertex by the core, attribute `ktaPad`), so its roof and its rows of windows stay
@@ -43,12 +49,13 @@ vec4 ktaTerrS(vec2 xz) {
   vec4 c = texelFetch(ktaTerr, i + ivec2(0, 1), 0), d = texelFetch(ktaTerr, i + ivec2(1, 1), 0);
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
-// W at a local point and its slope (dW/dx, dW/dz).
+// W at a local point and its slope (dW/dx, dW/dz; Tu's own slope is left out).
 float ktaWarp(vec3 p, out vec2 grad) {
   vec4 s = ktaTerrS(p.xz);
-  float k = smoothstep(-8.0, -2.0, p.y);
-  grad = s.yz * k;
-  return mix(s.w, s.x, k);
+  float d = s.x - s.w;
+  float u = clamp((-2.0 - p.y) / max(8.0, d), 0.0, 1.0);
+  grad = s.yz * (1.0 - u);
+  return s.x - d * u;
 }
 float ktaWarp(vec3 p) { vec2 g; return ktaWarp(p, g); }
 // A local normal at a local point, leaned with the drawn ground.
@@ -218,25 +225,32 @@ export function terrainSlope(x: number, z: number): [number, number] {
   return [s4[1], s4[2]];
 }
 
-function smoothstep(a: number, b: number, x: number) {
-  const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
-  return t * t * (3 - 2 * t);
+/** W from a sample (T, Tx, Tz, Tu) at local height y (as ktaWarp in the shaders). */
+function warpOf(s: number[], y: number) {
+  const d = s[0] - s[3];
+  const u = Math.min(Math.max((-2 - y) / Math.max(8, d), 0), 1);
+  return s[0] - d * u;
 }
 
 /** W at a local point: how far it is drawn above where it is. */
 export function terrainW(x: number, y: number, z: number) {
   if (!on) return 0;
   sample4(x, z, s4);
-  const k = smoothstep(-8, -2, y);
-  return s4[3] + (s4[0] - s4[3]) * k;
+  return warpOf(s4, y);
 }
 
-/** A point on the screen's (bent) world back in the local frame: y less W. */
+/** A point on the screen's (bent) world back in the local frame: the y with y + W(y) = wy
+ *  (y + W rises with y, so a bisection finds it). */
 export function toLocalY(x: number, wy: number, z: number) {
   if (!on) return wy;
-  let y = wy - terrainW(x, wy, z);
-  y = wy - terrainW(x, y, z);
-  return y;
+  sample4(x, z, s4);
+  let lo = wy - Math.max(s4[0], s4[3]) - 0.01, hi = wy - Math.min(s4[0], s4[3]) + 0.01;
+  for (let i = 0; i < 30 && hi - lo > 1e-4; i++) {
+    const m = 0.5 * (lo + hi);
+    if (m + warpOf(s4, m) < wy) lo = m;
+    else hi = m;
+  }
+  return 0.5 * (lo + hi);
 }
 
 /** The lowest and highest W anywhere within r of (x, z). */
@@ -324,6 +338,8 @@ function boxBlur(a: Float32Array, nx: number, nz: number, r: number) {
 
 /** Smoothing of the underground field: three box passes of this radius (points): sigma ~150 m. */
 const TU_R = 7;
+/** ...and of the street's own field it may not rise above: two passes of this radius (~40 m). */
+const TU_NEAR = 2;
 
 /** Put a height field in use (the texture, the CPU copy, the culling blocks). */
 export function setTerrain(d: TerrainData) {
@@ -336,6 +352,11 @@ export function setTerrain(d: TerrainData) {
   const n = NX * NZ;
   const tu = new Float32Array(d.t);
   for (let p = 0; p < 3; p++) boxBlur(tu, NX, NZ, TU_R);
+  // Never above the street (lightly smoothed, so the underground keeps clear of its bumps): a
+  // field above T would squeeze the halls under a hollow (Ahyeon) and lift the river's bed.
+  const near = new Float32Array(d.t);
+  for (let p = 0; p < 2; p++) boxBlur(near, NX, NZ, TU_NEAR);
+  for (let k = 0; k < n; k++) tu[k] = Math.min(tu[k], near[k], d.t[k] + 0.5);
   F = new Float32Array(n * 4);
   const t = d.t;
   for (let j = 0; j < NZ; j++)
@@ -436,9 +457,17 @@ let lights: THREE.Light[] = [];
 let lightsAt = -1e9;
 let lifts = 0;
 
-/** Draw this camera's frames in the bent world (the game camera, photo cameras). */
+let mainCam: THREE.Camera | null = null;
+/** Draw this camera's frames in the bent world (the game camera first, then photo cameras). */
 export function warpCamera(c: THREE.Camera) {
   warpCams.add(c);
+  mainCam ??= c;
+}
+/** How far the game camera is lifted when drawn (its rays start that much higher). */
+export function viewLift() {
+  if (!on || !mainCam) return 0;
+  mainCam.updateMatrixWorld();
+  return camLift(mainCam);
 }
 /** Lift this object with the camera while drawing (the sky dome, centred on the camera). */
 export function liftWith(o: THREE.Object3D) {
@@ -465,7 +494,9 @@ function camLift(c: THREE.Camera) {
 type Saved = { o: THREE.Object3D; y: number; t?: THREE.Object3D; ty?: number }[];
 const saved: Saved = [];
 
+let lastScene: THREE.Object3D | null = null;
 function liftAll(scene: THREE.Object3D, camera: THREE.Camera) {
+  lastScene = scene;
   splitPending();
   camera.updateMatrixWorld();
   const e = camera.matrixWorld.elements;
@@ -786,12 +817,47 @@ export const terrainDebug = {
   W: (x: number, y: number, z: number) => terrainW(x, y, z),
   slope: (x: number, z: number) => terrainSlope(x, z),
   split: () => ({ ...splitStats, ms: Math.round(splitStats.ms) }),
+  /** Hide the visible meshes the box filter of `near` picks (debugging); returns how many. */
+  hide: (x: number, z: number, r: number, y0: number, y1: number, kind = '') => {
+    let n = 0;
+    const b = new THREE.Box3();
+    const hit: THREE.Object3D[] = [];
+    lastScene?.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.geometry) return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      b.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+      if (b.min.x > x + r || b.max.x < x - r || b.min.z > z + r || b.max.z < z - r || b.min.y < y0 || b.max.y > y1) return;
+      const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+      if (kind && mat?.type !== kind) return;
+      hit.push(m);
+    });
+    for (const m of hit) (m.visible = false), n++;
+    return n;
+  },
+  /** Visible meshes whose world box reaches within r of (x, z) between local heights y0 and y1. */
+  near: (x: number, z: number, r: number, y0: number, y1: number) => {
+    const out: { name: string; mat: string; box: number[]; pad: boolean; why: string; tris: number }[] = [];
+    const b = new THREE.Box3();
+    lastScene?.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.geometry) return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      b.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+      if (b.min.x > x + r || b.max.x < x - r || b.min.z > z + r || b.max.z < z - r || b.min.y > y1 || b.max.y < y0) return;
+      const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+      const col = (mat as THREE.MeshStandardMaterial)?.color?.getHexString?.() ?? '';
+      out.push({ name: `${m.parent?.name ?? ''}/${m.name}`, mat: `${mat?.type}:${col}:${(mat as THREE.Material)?.side}`, box: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map((v) => Math.round(v)), pad: !!m.geometry.getAttribute('ktaPad'), why: `${seenGeo.has(m.geometry) ? 'seen' : 'unseen'}:${noSplitWhy(m)}`, tris: (m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3 });
+    });
+    return out;
+  },
 };
 
 // ---------------------------------------------------------------------------------------------
 // Everything flat and large added to the scene is split on its way in (before its first draw):
-// park lawns, plazas, decks, rails, kerbs, complex grounds. Moving things (a matrix that updates
-// itself and is not the identity), instanced, skinned, underground and padded meshes are left.
+// park lawns, plazas, decks, rails, kerbs, complex grounds, station halls. Moving things (a matrix
+// that updates itself and is not the identity), instanced, skinned and padded meshes are left.
+// After the first frames, at most SPLIT_MS a frame (a hall built later waits a frame or two).
 
 const seenGeo = new WeakSet<THREE.BufferGeometry>();
 let pending: THREE.Object3D[] = [];
@@ -806,36 +872,59 @@ function identityLike(e: number[]) {
 }
 
 const bbW = new THREE.Box3();
-function maybeSplit(o: THREE.Object3D) {
-  const m = o as THREE.Mesh;
-  if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.userData.noSplit) return;
+/** Why a mesh is not split ('' when it is to be). */
+function noSplitWhy(m: THREE.Mesh): string {
+  if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.userData.noSplit) return 'kind';
   const g = m.geometry;
-  if (!g || seenGeo.has(g)) return;
-  seenGeo.add(g);
-  if (g.userData.noSplit || g.attributes.ktaPad || g.morphAttributes.position) return;
+  if (!g) return 'nogeo';
+  if (g.userData.noSplit || g.attributes.ktaPad || g.morphAttributes.position) return 'flag';
   const pos = g.attributes.position as THREE.BufferAttribute | undefined;
-  if (!pos || !pos.array || (pos as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute || pos.usage !== THREE.StaticDrawUsage) return;
-  if (g.drawRange.start !== 0 || g.drawRange.count !== Infinity || pos.count < 3) return;
+  if (!pos || !pos.array || (pos as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) return 'attr';
+  if (pos.usage !== THREE.StaticDrawUsage) return 'usage';
+  if (g.drawRange.start !== 0 || g.drawRange.count !== Infinity || pos.count < 3) return 'range';
   m.updateWorldMatrix(true, false);
-  if (m.matrixAutoUpdate && !identityLike(m.matrixWorld.elements)) return;
+  if (m.matrixAutoUpdate && !identityLike(m.matrixWorld.elements)) return 'moving';
   if (!g.boundingBox) g.computeBoundingBox();
   bbW.copy(g.boundingBox!).applyMatrix4(m.matrixWorld);
-  if (bbW.max.y < -3 || Math.max(bbW.max.x - bbW.min.x, bbW.max.z - bbW.min.z) < 8) return;
-  splitLong(g, 8, 0.02, m.matrixWorld);
+  if (Math.max(bbW.max.x - bbW.min.x, bbW.max.z - bbW.min.z) < 8) return 'small';
+  return '';
 }
 
-/** Split what was added since the last frame (called before each lifted draw). */
-function splitPending() {
-  if (!pending.length) return;
-  const list = pending;
-  pending = [];
-  for (const o of list) o.traverse(maybeSplit);
+function maybeSplit(o: THREE.Object3D) {
+  const m = o as THREE.Mesh;
+  if (!m.isMesh || !m.geometry || seenGeo.has(m.geometry)) return;
+  seenGeo.add(m.geometry);
+  if (noSplitWhy(m)) return;
+  splitLong(m.geometry, 8, 0.02, m.matrixWorld);
+}
+
+const SPLIT_MS = 6;
+let queue: THREE.Mesh[] = [];
+let splitCalls = 0;
+/** Split what was added since the last frames (called before each lifted draw). */
+function splitPending(all = false) {
+  if (pending.length) {
+    const list = pending;
+    pending = [];
+    for (const o of list)
+      o.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh) queue.push(c as THREE.Mesh);
+      });
+  }
+  if (!queue.length) return;
+  const t0 = performance.now(), unlimited = all || splitCalls++ < 40;
+  let i = 0;
+  for (; i < queue.length; i++) {
+    if (!unlimited && performance.now() - t0 > SPLIT_MS) break;
+    maybeSplit(queue[i]);
+  }
+  queue = i >= queue.length ? [] : queue.slice(i);
 }
 
 /** Split everything already in `root` (once the field is set, for what was added before). */
 export function splitScene(root: THREE.Object3D) {
   pending.push(root);
-  splitPending();
+  splitPending(true);
 }
 
 /**

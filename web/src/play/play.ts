@@ -13,6 +13,7 @@
 //    Stars fade once no police car or officer has seen the player for a while.
 //  - Health 0..100: cars hitting the player on foot and hard crashes hurt; it regenerates
 //    slowly up to half. At 0: slow motion, grey, "wasted", then the hospital (with a bill).
+import { terrainOn, terrainT, terrainW, toLocalY, viewLift } from '../render/terrain';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { CAR_HALF, SEATS, type CarInst, type CarLayer, type Traffic } from '../render/traffic';
@@ -718,6 +719,9 @@ export class Play {
       return level.normalize();
     }
     // Along the camera's ray, from just past the hero: the nearest body, car, wall or the ground.
+    // The ray is the one drawn (render/terrain.ts): from the lifted eye through the bent world;
+    // what it meets is put back in the local frame, where the round flies.
+    if (terrainOn()) return this.aimBent(ray, o, range);
     const start = Math.max(0.5, o.clone().sub(ray.o).dot(ray.d) + 0.4);
     const from = ray.o.clone().addScaledVector(ray.d, start);
     let best = range;
@@ -738,6 +742,55 @@ export class Play {
     const dir = at.sub(o);
     // Something right at the muzzle: the crosshair's own direction will do.
     return dir.length() < 1.2 ? ray.d.clone() : dir.normalize();
+  }
+
+  /** aimDir on the land's heights: the crosshair's ray marched through the drawn (bent) world. */
+  private aimBent(ray: { o: THREE.Vector3; d: THREE.Vector3 }, o: THREE.Vector3, range: number): THREE.Vector3 {
+    const { game } = this.d;
+    const h = viewLift();
+    const ow = ray.o.clone();
+    ow.y += h;
+    const ol = o.clone();
+    ol.y += terrainW(o.x, o.y, o.z);
+    const start = Math.max(0.5, ol.sub(ow).dot(ray.d) + 0.4);
+    const from = ow.clone().addScaledVector(ray.d, start);
+    let best = range;
+    this.eachBody((x, y, z, lying) => {
+      const by = y + (lying ? 0.25 : 1.0);
+      const c = new THREE.Vector3(x, by + terrainW(x, by, z), z).sub(from);
+      const t = c.dot(ray.d);
+      if (t < 0 || t >= best) return;
+      const perp = c.sub(ray.d.clone().multiplyScalar(t));
+      const r = Math.hypot(perp.x, perp.z);
+      if (lying ? r > 0.8 || Math.abs(perp.y) > 0.3 : r > 0.45 || Math.abs(perp.y) > 0.75) return;
+      best = t;
+    });
+    // the drawn ground (the street lifted by T)
+    const gy = game.ground_y(this.pv[0], this.pv[2]);
+    for (let t = 0; t < best; t += t < 40 ? 0.5 : 2) {
+      const x = from.x + ray.d.x * t, z = from.z + ray.d.z * t;
+      if (from.y + ray.d.y * t < gy + terrainT(x, z)) {
+        best = t;
+        break;
+      }
+    }
+    const fromL = from.clone();
+    fromL.y = toLocalY(fromL.x, fromL.y, fromL.z);
+    const toL = (t: number) => {
+      const p = from.clone().addScaledVector(ray.d, t);
+      p.y = toLocalY(p.x, p.y, p.z);
+      return p;
+    };
+    let far = toL(best);
+    const dl = far.clone().sub(fromL);
+    const len = dl.length();
+    if (len > 1e-3) {
+      const car = this.carOnRay(fromL, dl.clone().divideScalar(len), len, this.car);
+      if (car) far = fromL.clone().addScaledVector(dl, car.t / len);
+    }
+    const at = fromL.clone().lerp(far, game.camera_clear(fromL.x, fromL.y, fromL.z, far.x, far.y, far.z));
+    const dir = at.sub(o);
+    return dir.length() < 1.2 ? far.sub(o).normalize() : dir.normalize();
   }
 
   /**
