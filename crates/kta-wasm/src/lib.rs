@@ -381,6 +381,12 @@ impl Game {
         self.w.add_obstacles(b);
     }
 
+    /// Hand over the university campuses (the `flat` of <region>.campus.json): returns the
+    /// building chunks to mesh again (World::set_campus).
+    pub fn set_campus(&mut self, flat: &[f32]) -> Vec<u32> {
+        self.w.set_campus(flat)
+    }
+
     /// Hand over the apartment complexes (the `flat` of <region>.complexes.json): returns the
     /// building chunks to mesh again (World::set_complexes).
     pub fn set_complexes(&mut self, flat: &[f32]) -> Vec<u32> {
