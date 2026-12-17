@@ -28,6 +28,11 @@ export interface LifeDeps {
   /** Hour of the day, and whether it rains here. */
   hour(): number;
   raining(): boolean;
+  /**
+   * Share 0..1 of the adults out who carry an umbrella open now (by how hard it rains or snows:
+   * sim/weatherlife.ts `umbrellaShare`). Without it, most do whenever `raining`.
+   */
+  umbrella?(): number;
   /** Near bars and clubs (drunks walk home at night). */
   nightlife(x: number, z: number): boolean;
   /** Near a university or a school (students with backpacks). */
@@ -61,7 +66,10 @@ export class StreetLife {
     this.t += dt;
     this.slowT -= dt;
     const info = this.d.info();
-    const hour = this.d.hour(), rain = this.d.raining();
+    const hour = this.d.hour();
+    // Who has an umbrella up: a share of the street by the rain's strength, the same people each
+    // time (a person-fixed draw, so umbrellas do not flick open and shut as the slots turn).
+    const umb = this.d.umbrella ? this.d.umbrella() : this.d.raining() ? 0.85 : 0;
     const night = hour >= 22 || hour < 3;
     const morning = hour >= 7 && hour < 10;
     const office = hour >= 8 && hour < 19;
@@ -96,7 +104,7 @@ export class StreetLife {
       let act: number = ACT.none;
       let sway = 0;
       if (inf & JOGGING) act = r < 0.4 ? ACT.buds : ACT.none;
-      else if (rain && !kid && r2 < 0.85) act = st === STAND_SMOKE ? ACT.smoke : ACT.umbrella;
+      else if (umb > 0 && !kid && hash(i, 991) < umb) act = st === STAND_SMOKE ? ACT.smoke : ACT.umbrella;
       else if (st) {
         // Standing.
         if (st === STAND_SMOKE) act = kid || old || pr.style === 'young' && age === '10s' ? ACT.text : ACT.smoke;

@@ -117,6 +117,33 @@ export function fields(b: Body, c: Cloth): Fields {
   return { shell, hide, bare };
 }
 
+/**
+ * Bare skin of the crowd (2026-12-11), > 0 bare: the model's own trousers under shorts, down to
+ * just above its shoes (leg scale `end`), and its own sleeves below a short sleeve, down to the
+ * wrist. Painted in a skin tone by the body shader when the person wears that piece (humans.ts
+ * aBare, gated per person by the wear mask's bits 8 and 9). Null when the piece leaves nothing bare.
+ */
+export function crowdBare(b: Body, c: Cloth, end = 0.92): Float32Array | null {
+  const s = c.shape, n = b.nw;
+  if (s.leg !== undefined && s.leg < 0.7) {
+    const out = new Float32Array(n);
+    for (let v = 0; v < n; v++) {
+      const fb = Math.min((b.l[v] - s.leg) * b.legLen, (end - b.l[v]) * b.legLen);
+      out[v] = q(fb + (-0.1 - fb) * (1 - sstep(0.4, 0.7, b.legW[v])));
+    }
+    return out;
+  }
+  if (s.hem !== undefined && s.sleeve !== undefined && s.sleeve > 0 && s.sleeve < 0.6) {
+    const out = new Float32Array(n);
+    for (let v = 0; v < n; v++) {
+      const fb = Math.min((b.a[v] - s.sleeve) * b.armLen, (0.985 - b.a[v]) * b.armLen);
+      out[v] = q(fb + (-0.1 - fb) * (1 - sstep(0.4, 0.7, b.armW[v])));
+    }
+    return out;
+  }
+  return null;
+}
+
 /** How far under the top of the head a hat comes, front and back. */
 function hatLine(_b: Body, c: Cloth) {
   return c.shape.hat === 'beanie' ? { fr: 0.115, bk: 0.15 } : { fr: 0.1, bk: 0.12 };

@@ -4,6 +4,8 @@
 import { dongAt, guOf } from '../sim/dongs';
 import { areas } from '../world/areas';
 import west from '../data/west_areas.json';
+import { skySvg } from './skyicon';
+import type { Sky } from '../sim/weatherlife';
 /** Subway stations in and around the region (game metres; OSM): an exit takes the nearest one's name. */
 const STATIONS: [string, number, number][] = [
   ['홍대입구역', 0, 0], ['합정역', -1044, 881], ['상수역', -229, 1058], ['망원역', -1356, 141], ['신촌역', 1008, 238],
@@ -87,13 +89,18 @@ export class Hud {
   // view circle are filled each redraw (about a tenth of the map).
   private bTiles = new Map<string, Path2D>();
   private last = { px: NaN, pz: NaN, pyaw: NaN, camYaw: NaN };
-  private text = { clock: '', day: '', money: '', place: '' };
+  private text = { clock: '', day: '', money: '', place: '', wx: '', wxT: '' };
+  private wx: HTMLElement;
+  private wxIcon: HTMLElement;
+  private wxText: HTMLElement;
+  private wxTemp: HTMLElement;
+  private sky: Sky | null = null;
   private roadPaths: { path: Path2D; width: number; color: string }[] = [];
   private entrances: { x: number; z: number; no: number }[] = [];
 
   constructor(root: HTMLElement, attribution: string) {
     root.innerHTML = `
-      <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-money"></div><div class="hud-stars"></div><div class="hud-hp"><i></i></div><div class="hud-hp hud-armor"><i></i></div><div class="hud-rent"></div><div class="hud-weapon"></div></div>
+      <div class="hud-tr"><div class="hud-clock"></div><div class="hud-day"></div><div class="hud-wx"><span class="hud-wx-i"></span><span class="hud-wx-t"></span><b class="hud-wx-c"></b></div><div class="hud-money"></div><div class="hud-stars"></div><div class="hud-hp"><i></i></div><div class="hud-hp hud-armor"><i></i></div><div class="hud-rent"></div><div class="hud-weapon"></div></div>
       <div class="hud-toast"></div>
       <div class="hud-over"><div class="hud-over-t"></div><div class="hud-over-s"></div></div>
       <div class="hud-bl"><div class="hud-place"></div><canvas id="minimap" width="190" height="190"></canvas></div>
@@ -103,6 +110,10 @@ export class Hud {
       <div class="hud-debug"></div>`;
     this.clock = root.querySelector('.hud-clock')!;
     this.day = root.querySelector('.hud-day')!;
+    this.wx = root.querySelector('.hud-wx')!;
+    this.wxIcon = root.querySelector('.hud-wx-i')!;
+    this.wxText = root.querySelector('.hud-wx-t')!;
+    this.wxTemp = root.querySelector('.hud-wx-c')!;
     this.money = root.querySelector('.hud-money')!;
     this.place = root.querySelector('.hud-place')!;
     this.rent = root.querySelector('.hud-rent')!;
@@ -309,7 +320,16 @@ export class Hud {
     const m = Math.floor((hours % 1) * 60);
     // Touch the DOM only when a string changes (avoids per-frame style/layout).
     this.setText('clock', this.clock, `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
-    this.setText('day', this.day, air ? `${DAYS[dayIndex % 7]} · ${air}` : DAYS[dayIndex % 7]);
+    // "12월 11일 · 맑음 3°": the date goes beside the weekday, the weather under it with its icon.
+    const cut = air.indexOf(' · ');
+    const date = cut >= 0 ? air.slice(0, cut) : '';
+    const wx = cut >= 0 ? air.slice(cut + 3) : air;
+    this.setText('day', this.day, date ? `${date} ${DAYS[dayIndex % 7]}` : DAYS[dayIndex % 7]);
+    const sp = wx.lastIndexOf(' ');
+    const deg = sp >= 0 && /°$/.test(wx) ? wx.slice(sp + 1) : '';
+    this.setText('wx', this.wxText, deg ? wx.slice(0, sp) : wx);
+    this.setText('wxT', this.wxTemp, deg);
+    this.wx.classList.toggle('on', !!wx);
     this.setText('money', this.money, `₩ ${money.toLocaleString('ko-KR')}`);
     let best = { d: Infinity, no: 0, x: 0, z: 0 };
     for (const e of this.entrances) {
@@ -323,6 +343,13 @@ export class Hud {
       Object.assign(l, { px, pz, pyaw, camYaw });
       this.drawMinimap(px, pz, pyaw, camYaw);
     }
+  }
+
+  /** The weather icon beside the HUD's weather words (sim/weatherlife.ts picks it). */
+  setSky(s: Sky) {
+    if (s === this.sky) return;
+    this.sky = s;
+    this.wxIcon.innerHTML = skySvg(s, 20);
   }
 
   private setText(k: keyof Hud['text'], el: HTMLElement, v: string) {

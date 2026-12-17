@@ -337,6 +337,8 @@ float kPick(float slot) { return mod(floor((slot < 3.5 ? aWear.y : aWear.z) / ex
 // Bare skin where the model's own trousers would show under shorts (> 0), and the far colours.
 attribute float aBare;
 varying float vBare;
+// 1 for the crowd (the protagonist 0): crowd bare skin is gated per person by wear bits 8 (legs) and 9 (arms).
+uniform float uYouth;
 varying vec3 vWearCol;
 uniform sampler2D uWearPal;
 mat4 kBlendU(float bone) { return (1.0 - aUpI.z) * kBone(aUpI.x, bone) + aUpI.z * kBone(aUpI.y, bone); }
@@ -414,6 +416,13 @@ vFace = kYoung * (kHead > 0.5 && kRel.z > 0.015 && kRel.y > -0.03 && kRel.y < 0.
 // outermost piece over it. Interpolated, so the edge runs where the cloth mesh is cut.
 vHide = kHideAbove(-1.0);
 vBare = aBare;
+if (uYouth > 0.5 && aBare > 0.0) {
+  // The crowd's bare skin (render/garment/crowd.ts, warm wardrobe): legs under shorts with bit 8,
+  // arms below a short sleeve with bit 9; anyone else keeps the model's own trousers and sleeves.
+  float kLegs = 0.0;
+  for (int i = 0; i < 4; i++) kLegs += aBones[i] > 13.5 ? aWeights[i] : 0.0;
+  if (kBit(aWear.x, kLegs > 0.5 ? 8.0 : 9.0) < 0.5) vBare = -1.0;
+}
 vWearCol = vec3(0.0);
 if (aWear.w > 0.5 && vHide > -0.99) {
   for (int i = 7; i >= 0; i--) {
@@ -498,7 +507,9 @@ if (vHide > 0.0) {
   if (vWearCol.r + vWearCol.g + vWearCol.b <= 0.0) discard;
   diffuseColor.rgb = vWearCol * (0.6 + 0.8 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
 } else if (vBare > 0.0) {
-  diffuseColor.rgb = uSkin * (0.82 + 0.36 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+  // (the crowd: an East Asian mid skin tone, little of the cloth texture's shade left in it)
+  float kL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  diffuseColor.rgb = uYouth > 0.5 ? vec3(0.6, 0.43, 0.33) * (0.9 + 0.2 * kL) : uSkin * (0.82 + 0.36 * kL);
 }
 #endif`;
 
@@ -535,7 +546,7 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
-      .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (aBare > 0.0) transformed -= objectNormal * 0.012;\n#endif');
+      .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (vBare > 0.0) transformed -= objectNormal * 0.012;\n#endif');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + CLOTH_FS + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
@@ -1726,6 +1737,61 @@ export class People {
   /** Forget the crowd's picks (the wardrobe changed). */
   resetWear() {
     this.wearOf?.fill(-1);
+  }
+  /**
+   * Forget the picks of everyone not drawn last frame (what people wear changed with the weather):
+   * the ones in view keep their clothes until they are out of sight, so nobody changes on screen.
+   */
+  /** Whether crowd person `i` was drawn last frame (debug shots). */
+  crowdDrawn(i: number): boolean {
+    return this.crowdFrame[i] === this.frameNo;
+  }
+  resetWearHidden() {
+    const wo = this.wearOf;
+    if (!wo) return;
+    for (let i = 0; i < this.count; i++) if (this.crowdFrame[i] !== this.frameNo) wo[i * 3] = -1;
+  }
+
+  // Bulky winter bodies (the models made in padded and wool coats) and the substitute each person
+  // in one takes as it warms: same sex and age group, seeded per person (render/garment/crowd.ts
+  // dresses the rest by the weather).
+  private baseKind: Uint8Array | null = null;
+  private subKind: Int16Array | null = null;
+  /** Debug: how many people now wear a substitute body. */
+  swapped = 0;
+  /**
+   * The weather (sim/weatherlife.ts): at a felt `temp` (°C) above each person's own threshold
+   * (9..19 °C) someone in a padded or wool-coat body walks in another body of the same sex and age
+   * group, and back as it cools. Only people out of view change.
+   */
+  seasonSwap(temp: number) {
+    const n = Math.min(this.count, this.kindOf.length);
+    if (!this.baseKind) {
+      this.baseKind = this.kindOf.slice();
+      this.subKind = new Int16Array(n).fill(-1);
+      const bulky = this.layers.map((l) => /padding|coat/.test(l.kind.variant));
+      for (let i = 0; i < n; i++) {
+        const k = this.baseKind[i];
+        if (!bulky[k]) continue;
+        const me = this.layers[k].kind;
+        const alt = this.layers.map((l, j) => j).filter((j) => !bulky[j] && this.layers[j].kind.sex === me.sex && this.layers[j].kind.style === me.style);
+        if (alt.length) this.subKind[i] = alt[Math.floor(((Math.imul(i + 17, 2654435761) >>> 0) / 4294967296) * alt.length) % alt.length];
+      }
+    }
+    const sub = this.subKind!, base = this.baseKind;
+    let on = 0;
+    for (let i = 0; i < n; i++) {
+      if (sub[i] < 0) continue;
+      const thr = 9 + 10 * ((Math.imul(i + 911, 2246822519) >>> 0) / 4294967296);
+      const want = temp > thr ? sub[i] : base[i];
+      if (want !== base[i]) on++;
+      if (this.kindOf[i] === want || this.crowdFrame[i] === this.frameNo) continue;
+      this.kindOf[i] = want;
+      const ws = this.layers[want].kind.walks;
+      if (ws.length) this.walkOf[i] = ws[(Math.imul(i + 3, 2654435761) >>> 0) % ws.length];
+      if (this.wearOf) this.wearOf[i * 3] = -1;
+    }
+    this.swapped = on;
   }
   private wearCrowd(layer: HumanLayer, i: number) {
     const wo = (this.wearOf ??= new Float32Array(this.count * 3).fill(-1));

@@ -477,6 +477,12 @@ export class Traffic {
   private signals: Signals | null = null;
   /** Cars wanted on the roads around the player (time of day sets it, up to MAX_MOVING). */
   target = MAX_MOVING;
+  /**
+   * Weather (sim/weatherlife.ts): free-flow speed factor (snow, heavy rain, fog) and how hard the
+   * drivers dare brake on the road as it is (grip: wet, snow, ice), so they keep longer gaps.
+   */
+  speedK = 1;
+  brakeK = 1;
   /** Half extents of the player's footprint (a person, or the car they drive). */
   playerBox: [number, number] = [0.4, 0.4];
   /** Heading of the player's car (rad): a car across a lane is as wide there as it is long. */
@@ -845,13 +851,13 @@ export class Traffic {
           }
         }
       }
-      let vmax = L ? L.vmax : 5.5;
+      let vmax = (L ? L.vmax : 5.5) * this.speedK;
       if (c.t >= T.scooter) vmax = Math.min(vmax, TWO_VMAX[c.t]);
       // Slow down for the junction curve ahead.
       if (L && L.len - c.s < 18) vmax = Math.min(vmax, 5.5 + (L.len - c.s) * 0.4);
-      const vGap = Math.sqrt(Math.max(0, 2 * 4.5 * (gap - 2.2)));
+      const vGap = Math.sqrt(Math.max(0, 2 * 4.5 * this.brakeK * (gap - 2.2)));
       const target = Math.min(vmax, vGap);
-      c.v += Math.max(-9 * dt, Math.min(2.2 * dt, target - c.v));
+      c.v += Math.max(-9 * this.brakeK * dt, Math.min(2.2 * dt, target - c.v));
       if (c.v < 0) c.v = 0;
       // (waiting behind a bus at its stop is not being stuck: no driving through it)
       if (c.v < 0.2 && c.blockedBy >= 0 && !((cars[c.blockedBy]?.dwell ?? 0) > 0)) c.stuck += dt;

@@ -18,6 +18,11 @@ export class SettingsPanel {
   onMap: (() => void) | null = null;
   /** "새로 시작": wipe the saved game and reload. */
   onNewGame: (() => void) | null = null;
+  /**
+   * The calendar and the weather (main.ts hands sim/climate.ts in): calendar days per game day and
+   * a held weather (null: as it comes). Both live in the saved game with the date, not in settings.
+   */
+  climate: { pace(): number; setPace(n: number): void; forced(): string | null; force(f: string | null): void; states: readonly string[] } | null = null;
 
   private el: HTMLElement;
   private body: HTMLElement;
@@ -223,7 +228,8 @@ export class SettingsPanel {
         ${slider('voice', '목소리 · 대사')}
         <label class="opt-check"><input type="checkbox" class="opt-hint"${settings.hint ? ' checked' : ''}> 화면 아래 조작 안내 보이기</label>
       </div>
-      <p class="opt-note">대사와 지하철 안내방송 음성은 기계로 합성한 목소리입니다. 음악은 차 안과 지하철 안내방송에서 나옵니다.</p>`;
+      <p class="opt-note">대사와 지하철 안내방송 음성은 기계로 합성한 목소리입니다. 음악은 차 안과 지하철 안내방송에서 나옵니다.</p>
+      ${this.climateHtml()}`;
     this.body.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) =>
       r.addEventListener('input', () => {
         settings[r.dataset.k as 'master' | 'music' | 'voice'] = Number(r.value);
@@ -236,5 +242,34 @@ export class SettingsPanel {
       settings.hint = hint.checked;
       saveSettings();
     });
+    const c = this.climate;
+    if (!c) return;
+    this.body.querySelectorAll<HTMLButtonElement>('.opt-pace button').forEach((b) =>
+      b.addEventListener('click', () => {
+        c.setPace(Number(b.dataset.pace));
+        this.renderSound();
+      }),
+    );
+    const sel = this.body.querySelector<HTMLSelectElement>('.opt-wx');
+    sel?.addEventListener('change', () => {
+      c.force(sel.value === 'auto' ? null : sel.value);
+      this.renderSound();
+    });
+  }
+
+  private climateHtml() {
+    const c = this.climate;
+    if (!c) return '';
+    const pace = c.pace(), f = c.forced();
+    const paces: [number, string][] = [[1, '하루에 하루'], [7, '하루에 일주일'], [30, '하루에 한 달']];
+    const btns = paces.map(([n, t]) => `<button data-pace="${n}"${Math.abs(pace - n) < 0.01 ? ' class="cur"' : ''}>${t}</button>`).join('');
+    const opts = [`<option value="auto"${f ? '' : ' selected'}>자동 (평년 기후를 따름)</option>`, ...c.states.map((s) => `<option value="${s}"${f === s ? ' selected' : ''}>${WX_NAME[s] ?? s} 고정</option>`)].join('');
+    return `<section class="opt-climate"><h4>계절 · 날씨</h4>
+      <div class="opt-row opt-pace">달력 속도 ${btns}</div>
+      <label class="opt-row">날씨 <select class="opt-wx">${opts}</select></label>
+      <p class="opt-note">게임 하루가 지날 때 달력이 넘어가는 날수입니다(지금 ${Number.isInteger(pace) ? pace : pace.toFixed(1)}일). 오늘 날짜는 그대로 두고 앞으로의 속도만 바뀝니다. 날씨 고정은 F7로도 바꿉니다.</p></section>`;
   }
 }
+
+/** Names of the weathers that can be held (sim/climate.ts FORCED). */
+const WX_NAME: Record<string, string> = { clear: '맑음', cloudy: '흐림', drizzle: '이슬비', rain: '비', storm: '뇌우', sleet: '진눈깨비', snow: '눈', blizzard: '눈보라', fog: '안개', dust: '황사' };

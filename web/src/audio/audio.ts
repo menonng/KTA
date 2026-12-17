@@ -72,6 +72,8 @@ export class Audio {
   private stepN = 0;
   private gear = 1;
   muted = false;
+  /** Called on each of the protagonist's footfalls (audio/weather.ts: snow crunch, puddle splash). */
+  onStep: ((speed: number, under: boolean) => void) | null = null;
 
   constructor() {
     const start = () => {
@@ -195,6 +197,7 @@ export class Audio {
     this.stepN = (this.stepN + 1 + Math.floor(Math.random() * 6)) % 8;
     const k = Math.min(1, speed / 6);
     this.play(`${run ? 'run' : 'step'}${this.stepN}`, { vol: 0.28 + 0.4 * k, rate: 0.93 + Math.random() * 0.12, lp: under ? 5000 : undefined });
+    this.onStep?.(speed, under);
   }
 
   /** One-shot game events (play.events, moves.events, market, station). `v`: strength or loudness. */

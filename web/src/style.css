@@ -60,6 +60,20 @@ body {
   opacity: 0.9;
   margin-top: 2px;
 }
+/* Weather under the date: icon, words, temperature (hud/skyicon.ts draws the icon). */
+.hud-wx {
+  display: none;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+.hud-wx.on { display: flex; }
+.hud-wx-i { display: inline-flex; width: 20px; height: 20px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55)); }
+.hud-wx-c { font-size: 17px; font-weight: 800; letter-spacing: 0.5px; }
 .hud-money {
   font-size: 28px;
   color: var(--c-star);
@@ -415,6 +429,11 @@ body {
 .opt input[type='checkbox'] { width: 16px; height: 16px; accent-color: #d8b25a; }
 .opt-list { display: grid; gap: 12px; max-width: 460px; }
 .opt-vol { justify-content: space-between; }
+.opt-climate { margin-top: 22px; max-width: 560px; }
+.opt-climate h4 { margin: 0 0 4px; font-size: 13.5px; color: #c9cbd0; }
+.opt-pace { gap: 8px; color: #d5d7db; }
+.opt .opt-pace button.cur { border-color: #d8b25a; background: #2c2716; color: #f1d591; }
+.opt select { font: inherit; color: #e4e6ea; background: #262b33; border: 1px solid #353b45; border-radius: 6px; padding: 5px 8px; }
 @media (max-width: 760px) {
   .opt-grid { grid-template-columns: repeat(2, 1fr); }
   .opt-cols { grid-template-columns: 1fr; }
