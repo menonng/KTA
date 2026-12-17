@@ -598,9 +598,11 @@ export class Pickups {
     for (let k = 0; k < 2 && lanes.length; k++) {
       if (rnd() < 0.35) continue;
       const L = this.lanes[lanes[Math.floor(rnd() * lanes.length)]];
-      const n = L.pts.length / 2;
-      if (n < 2) continue;
-      const j = Math.floor(rnd() * (n - 1));
+      // a segment of it that starts in this cell (a lane can run through many cells)
+      const segs: number[] = [];
+      for (let q = 0; q + 1 < L.pts.length / 2; q++) if (Math.floor(L.pts[q * 2] / CELL) === ci && Math.floor(L.pts[q * 2 + 1] / CELL) === cj) segs.push(q);
+      if (!segs.length) continue;
+      const j = segs[Math.floor(rnd() * segs.length)];
       const ax = L.pts[j * 2], az = L.pts[j * 2 + 1], bx = L.pts[j * 2 + 2], bz = L.pts[j * 2 + 3];
       const u = rnd(), dl = Math.hypot(bx - ax, bz - az) || 1;
       // on the kerb side, beyond the lane: by a wall or a bin

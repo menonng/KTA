@@ -71,6 +71,28 @@ export function nearestLane(lanes: readonly Lane[], x: number, z: number, maxD: 
   return best;
 }
 
+/** The lanes within `maxD` with (x, z) on their right (the kerb side), nearest point of each. */
+export function kerbLanes(lanes: readonly Lane[], x: number, z: number, maxD: number): { lane: number; s: number; d: number }[] {
+  const out: { lane: number; s: number; d: number }[] = [];
+  for (let li = 0; li < lanes.length; li++) {
+    const L = lanes[li];
+    if (L.busOnly) continue;
+    if (Math.abs(L.pts[0] - x) > L.len + maxD || Math.abs(L.pts[1] - z) > L.len + maxD) continue;
+    let b: { lane: number; s: number; d: number } | null = null;
+    for (let i = 0; i + 3 < L.pts.length; i += 2) {
+      const ax = L.pts[i], az = L.pts[i + 1], dx = L.pts[i + 2] - ax, dz = L.pts[i + 3] - az;
+      const l2 = dx * dx + dz * dz || 1;
+      const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+      const qx = ax + dx * u, qz = az + dz * u;
+      const d = Math.hypot(qx - x, qz - z);
+      if (d >= (b?.d ?? maxD) || (x - qx) * -dz + (z - qz) * dx <= 0) continue;
+      b = { lane: li, s: L.cum[i >> 1] + u * Math.sqrt(l2), d };
+    }
+    if (b) out.push(b);
+  }
+  return out.sort((a, b) => a.d - b.d).slice(0, 4);
+}
+
 /** Lanes from `from`'s successors to `to` (A* on lane lengths); null when there is no way. */
 export function route(lanes: readonly Lane[], from: number, to: number, limit = 400000): number[] | null {
   const T = lanes[to];
@@ -161,39 +183,54 @@ export class Taxi {
   hail(px: number, pz: number): boolean {
     if (this.state !== 'none' || this.chaser) return false;
     const { traffic } = this.d;
-    const spot = nearestLane(traffic.lanes, px, pz, 11, true);
-    if (!spot) return false;
-    let best: Car | null = null, bd = 95;
+    // every lane with the kerb beside the player (a wide road has several): the cab with the
+    // shortest drive to any of them comes
+    const spots = kerbLanes(traffic.lanes, px, pz, 11);
+    if (!spots.length) return false;
+    let best: { c: Car; path: number[]; spot: { lane: number; s: number }; m: number } | null = null;
     for (const c of traffic.cars as Car[]) {
-      if (c.hire || !taxiVacant(c)) continue;
-      const d = Math.hypot(c.x - px, c.z - pz);
-      if (d < bd && this.reach(c, spot)) [bd, best] = [d, c];
+      if (c.hire || !taxiVacant(c) || Math.hypot(c.x - px, c.z - pz) > 150) continue;
+      for (const sp of spots) {
+        // (a short search: a cab more than a few blocks away is not the one to come)
+        const r = this.reach(c, sp, 4000);
+        if (r && r.m < (best?.m ?? 700)) best = { c, path: r.path, spot: sp, m: r.m };
+      }
     }
     if (!best) {
       this.say('손을 들었지만 근처에 빈 택시가 없습니다 · 큰길가에서 다시 해 보세요', 2200);
       return true;
     }
-    this.car = best;
-    best.hire = true;
+    const c = best.c;
+    this.car = c;
+    c.hire = true;
+    c.path = best.path;
     // the pull-up spot: its middle beside the player, at least room enough to stop in
-    best.pull = { lane: spot.lane, s: Math.max(4, Math.min(traffic.lanes[spot.lane].len - 3, spot.s)) };
+    c.pull = { lane: best.spot.lane, s: Math.max(4, Math.min(traffic.lanes[best.spot.lane].len - 3, best.spot.s)) };
     this.state = 'hailing';
     this.t = 0;
     this.say('손을 들어 택시를 세웁니다 · 빈차가 다가옵니다', 2200);
     return true;
   }
 
-  /** Can cab `c` get to the lane spot (a route there, or already ahead of it on that lane)? Sets its path. */
-  private reach(c: Car, spot: { lane: number; s: number }): boolean {
+  /** The way for cab `c` to a lane spot: the lanes to take and the metres to drive, or null. */
+  private reach(c: Car, spot: { lane: number; s: number }, limit = 60000): { path: number[]; m: number } | null {
+    const ls = this.d.traffic.lanes;
     const cur = c.lane >= 0 ? c.lane : c.nextLane;
-    if (cur < 0) return false;
-    if (cur === spot.lane && (c.lane < 0 || spot.s > c.s + 6)) {
-      c.path = [];
-      return true;
-    }
-    const r = route(this.d.traffic.lanes, cur, spot.lane, 60000);
+    if (cur < 0) return null;
+    const here = c.lane >= 0 ? c.s : 0;
+    if (cur === spot.lane && spot.s > here + 6) return { path: [], m: spot.s - here };
+    const r = route(ls, cur, spot.lane, limit);
+    if (!r) return null;
+    let m = ls[cur].len - here + spot.s;
+    for (let k = 0; k < r.length - 1; k++) m += ls[r[k]].len;
+    return { path: r, m };
+  }
+
+  /** Set cab `c` on its way to a spot; false when there is no way. */
+  private send(c: Car, spot: { lane: number; s: number }): boolean {
+    const r = this.reach(c, spot);
     if (!r) return false;
-    c.path = r;
+    c.path = r.path;
     return true;
   }
 
@@ -227,7 +264,7 @@ export class Taxi {
     const s = Math.max(5, Math.min(L.len - 3, spot.s));
     const target = { lane: spot.lane, s };
     c.pull = undefined;
-    if (!this.reach(c, target)) {
+    if (!this.send(c, target)) {
       this.d.map.hint('기사: "거기는 차로 못 가요."', 2400);
       return false;
     }
@@ -437,7 +474,7 @@ export class Taxi {
     this.rerouteT -= dt;
     if (this.rerouteT > 0) return;
     this.rerouteT = 1;
-    if (!this.reach(c, c.pull)) {
+    if (!this.send(c, c.pull)) {
       if (++this.lost > 4) {
         this.say('기사: "길을 잘못 들었네요, 여기서 다시 잡아 드릴게요."', 2200);
         this.state = this.riding ? 'stopping' : this.state;
