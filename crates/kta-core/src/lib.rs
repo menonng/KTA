@@ -26,6 +26,7 @@ pub mod stream;
 pub mod streets;
 pub mod subway;
 pub mod terrain;
+pub mod hill;
 
 use data::MapData;
 use mesh::{MeshBuf, RoadBuf};
@@ -106,6 +107,8 @@ pub struct World {
     pub terrain: Option<terrain::Terrain>,
     /// Every building's pad: how far the screen lifts it, one height for all of it (`terrain`).
     pub pads: Vec<f32>,
+    /// The small steps of a hillside pilot zone (crate::hill, `set_hill`).
+    pub hill: Option<hill::Hill>,
 }
 
 /// What a vehicle ran into (`World::contact_at`).
@@ -332,6 +335,7 @@ impl WorldBoot {
             cx_grid: None,
             terrain: None,
             pads: Vec::new(),
+            hill: None,
         }
     }
 }
@@ -397,7 +401,7 @@ impl World {
     fn prop_cell(&mut self, cx: i32, cz: i32) -> &props::PropCell {
         let k = (cx, cz);
         if self.prop_cell.as_ref().map_or(true, |c| c.key != k) {
-            let c = self.props.cell(&self.map, k, &|p| self.ground_height(p));
+            let c = self.props.cell(&self.map, k, &|p| self.ground_height(p) + self.hill_top(p));
             self.props.prim_count += c.prims.len();
             self.prop_cell = Some(c);
         }
@@ -600,7 +604,43 @@ impl World {
     /// chunks meshed from here on carry it. The client meshes the chunks after this.
     pub fn set_terrain(&mut self, t: terrain::Terrain) {
         self.pads = self.map.buildings.iter().map(|b| t.pad(&b.pts)).collect();
+        if let Some(h) = &self.hill {
+            for tr in &h.terraces {
+                self.pads[tr.bld as usize] = tr.h;
+            }
+        }
         self.terrain = Some(t);
+    }
+
+    /// Lay out the small steps of a hillside zone (crate::hill; `flat`: its spec), once the land
+    /// is in (`set_terrain`): the houses there go up onto their platforms (their pads), the
+    /// retaining walls join the wall grid. Returns the building chunks to mesh again (none when
+    /// the land is flat or a zone is in already).
+    pub fn set_hill(&mut self, flat: &[f32]) -> Vec<u32> {
+        let (Some(t), Some(spec), None) = (self.terrain.as_ref(), hill::Hill::parse_spec(flat), self.hill.as_ref()) else { return Vec::new() };
+        let h = hill::Hill::build(&self.map, t, spec);
+        let mut changed = vec![false; self.map.buildings.len()];
+        for tr in &h.terraces {
+            self.pads[tr.bld as usize] = tr.h;
+            changed[tr.bld as usize] = true;
+        }
+        if !h.pieces.is_empty() {
+            let first = self.props.obstacles.len();
+            self.obs_tag.resize(first, contact::PROP);
+            self.props.obstacles.extend_from_slice(&h.pieces);
+            self.obs_tag.resize(self.props.obstacles.len(), contact::WALL);
+            self.grid.append_obstacles(&self.props.obstacles[first..]);
+        }
+        self.hill = Some(h);
+        self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|&bi| changed[bi as usize])).map(|(i, _)| i as u32).collect()
+    }
+
+    /// Height of the hillside's platforms and treads over the street at p (0 elsewhere).
+    pub fn hill_top(&self, p: geom::P2) -> f32 {
+        match (&self.hill, &self.terrain) {
+            (Some(h), Some(t)) if h.inside(p) => h.top(t, p),
+            _ => 0.0,
+        }
     }
 
     /// Hand over the apartment complexes (flat, `complex::parse_flat`; the client loads them after
@@ -935,6 +975,7 @@ impl World {
                     self.ground_height(p)
                 }
             };
+            let gy = gy + self.hill_top(p);
             *y += (gy - *y) * k;
         }
         self.ped_y = ped_y;

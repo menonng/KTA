@@ -139,6 +139,14 @@ export class Game {
      */
     ground_ys(xz: Float32Array | number[]): Float32Array;
     /**
+     * The hillside zone's platforms, treads, paved lanes and humps (kta_core::hill::Hill::layout).
+     */
+    hill_layout(): Float32Array;
+    /**
+     * Height of the hillside's platform or tread over the street at (x, z) (0 elsewhere).
+     */
+    hill_top(x: number, z: number): number;
+    /**
      * Street lamp light pools: x, z.
      */
     lamps(): Float32Array;
@@ -332,6 +340,11 @@ export class Game {
      * Open or shut fare gate lane i (see under_gate_pieces).
      */
     set_gate_open(i: number, open: boolean): void;
+    /**
+     * Lay out a hillside zone's small steps (kta_core::hill; the `flat` of <region>.hillside.json)
+     * after `set_terrain`: returns the building chunks to mesh again.
+     */
+    set_hill(flat: Float32Array | number[]): Uint32Array;
     /**
      * Make the alley clutter of a quality tier solid (call once, at start).
      */
@@ -578,6 +591,8 @@ export interface InitOutput {
     readonly game_ground_order: (a: number, b: number, c: number) => [number, number];
     readonly game_ground_y: (a: number, b: number, c: number) => number;
     readonly game_ground_ys: (a: number, b: number, c: number) => [number, number];
+    readonly game_hill_layout: (a: number) => [number, number];
+    readonly game_hill_top: (a: number, b: number, c: number) => number;
     readonly game_lamps: (a: number) => [number, number];
     readonly game_lane_cell_size: (a: number) => number;
     readonly game_lane_marks_cell: (a: number, b: number, c: number) => [number, number];
@@ -625,6 +640,7 @@ export interface InitOutput {
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;
     readonly game_set_gate_open: (a: number, b: number, c: number) => void;
+    readonly game_set_hill: (a: number, b: number, c: number) => [number, number];
     readonly game_set_kit_density: (a: number, b: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
