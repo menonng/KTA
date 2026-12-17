@@ -17,7 +17,7 @@ import type { Game } from '../wasm/kta_wasm.js';
 import type { Walker } from '../render/humans';
 import type { Play } from './play';
 import type { Shopping } from './shopping';
-import type { Climb, Surface } from './climb';
+import { polySurface, type Climb, type Surface } from './climb';
 import type { Victim } from './victims';
 import type { DayType } from '../sim/regions';
 import { isOpen } from '../sim/hours';
@@ -134,6 +134,8 @@ const HELLO: Record<Kind, string[]> = {
 
 interface Site {
   i: number;
+  /** The floor (level over the core's pavement under it), while built. */
+  floor?: Surface;
   kind: Kind;
   name: string;
   room: Room;
@@ -302,7 +304,9 @@ export class Walkin {
     const door = Math.min(1.5, 2 * hw * 0.3);
     // the door at the sign's end nearest the middle of the front, not hard on a corner
     const du = (seed % 2 ? 1 : -1) * Math.max(0, Math.min(hw * 0.45, hw - door / 2 - 0.4));
-    const y = this.d.game.ground_y(ox + nx, oz + nz);
+    // over the highest walking surface under the room (a kerb reaching in would show through)
+    let y = -1e9;
+    for (const u of [-hw + 0.3, 0, hw - 0.3]) for (const v of [0.6, d / 2, d - 0.4]) y = Math.max(y, this.d.game.ground_y(ox + tx * u + nx * v, oz + tz * u + nz * v));
     const name = (text || KIND_NAME[kind]).replace(/\s+/g, ' ').trim().slice(0, 16) || KIND_NAME[kind];
     const room: Room = { kind, name: kind === 'outdoor' && !/아웃도어|OUTDOOR/i.test(name) ? `${name} 아웃도어` : name, hw, d, H: 2.75, du, door, seed, x: ox, z: oz, y: y + 0.03, nx, nz, tx, tz };
     return { i, kind, name: room.name, room, week: sg.week, open: true, broken: [], built: null, mask: null, staff: [], browse: [], taken: new Map(), trespass: false, closedT: 0, greetT: 0 };
@@ -316,6 +320,10 @@ export class Walkin {
     for (const m of I.group.children) m.renderOrder = 5;
     this.d.scene.add(I.group);
     s.built = I;
+    {
+      const R = s.room, c = (u: number, v: number) => [R.x + R.tx * u + R.nx * v, R.z + R.tz * u + R.nz * v];
+      s.floor = polySurface('prop', new Float32Array([...c(-R.hw, -0.05), ...c(R.hw, -0.05), ...c(R.hw, R.d), ...c(-R.hw, R.d)]), 0.03, { tag: -7, level: R.y });
+    }
     if (s.broken.length) for (const m of I.glass) m.visible = false;
     // the depth reset over the glazed front (render/storefront.ts does the same)
     this.maskM ??= maskMaterial();
@@ -399,6 +407,7 @@ export class Walkin {
     for (const s of this.sites) {
       if (!s.built || Math.abs(s.room.x - x) > 16 || Math.abs(s.room.z - z) > 16) continue;
       for (const f of s.built.solids) out.push(f);
+      if (s.floor) out.push(s.floor);
     }
     return out;
   }

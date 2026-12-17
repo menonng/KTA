@@ -32,7 +32,7 @@ export interface TowerDeps {
   /** The player can act (walking about, no menu). */
   free: () => boolean;
   /** The shop signs' positions (the lobby keeps off the shop fronts). */
-  signs: () => readonly { x: number; z: number }[];
+  signs: () => readonly { x: number; z: number; w?: number }[];
   /** Somewhere else's room already there (play/walkin.ts). */
   taken: (x: number, z: number, r: number) => boolean;
   gaps: (g: number[]) => void;
@@ -99,6 +99,8 @@ interface Built {
   solids: Surface[];
   /** The car's floor (its top moves), its front while the doors are shut, the landings' shut doors. */
   carFloor: Surface;
+  /** The lobby floor, level over whatever pavement the core has under it. */
+  lobbyFloor: Surface;
   carFront: Surface;
   lobbyShut: Surface;
   roofShut: Surface;
@@ -224,7 +226,7 @@ export class Towers {
         for (const a of [len / 2 + s, len / 2 - s]) {
           if (along >= 0) break;
           const cx = ax + ex * a, cz = az + ez * a;
-          if (signs.some((q) => Math.abs((q.x - cx) * ex + (q.z - cz) * ez) < hw + 0.8 && Math.abs((q.x - cx) * nx + (q.z - cz) * nz) < 2.5)) continue;
+          if (signs.some((q) => Math.abs((q.x - cx) * ex + (q.z - cz) * ez) < hw + 0.8 + (q.w ?? 0) / 2 && Math.abs((q.x - cx) * nx + (q.z - cz) * nz) < 2.5)) continue;
           along = a;
         }
       if (along < 0) continue;
@@ -264,7 +266,11 @@ export class Towers {
     for (const o of this.towers) if (Math.hypot(o.room.x - x, o.room.z - z) < 12) return null;
     const seed = key;
     const pad = terrainOn() ? padOf(pts) : 0;
-    const y = this.d.game.ground_y(x + nx, z + nz) + 0.03;
+    // the floor over the highest walking surface under it (a pavement reaching in under the
+    // building would otherwise show through it)
+    let gy = -1e9;
+    for (const u of [-hw + 0.3, 0, hw - 0.3]) for (const v of [0.6, d / 2, d - 0.4]) gy = Math.max(gy, this.d.game.ground_y(x + tx * u + nx * v, z + tz * u + nz * v));
+    const y = gy + 0.03;
     // the lift at one side of the back wall, the door at the other side of the front
     const side = seed % 2 ? 1 : -1;
     const cu = side * Math.max(0, hw - 1.15);
@@ -361,6 +367,7 @@ export class Towers {
       return new Float32Array(q.flat());
     };
     const carFloor = polySurface('prop', rect(cu - CAR_W / 2, cu + CAR_W / 2, v0 + 0.06, v0 + 0.06 + CAR_D), R.y, { tag: -5 });
+    const lobbyFloor = polySurface('prop', rect(-hw, hw, -0.05, v0 + 0.06), 0.03, { tag: -5, level: R.y });
     const carFront = polySurface('prop', rect(cu - CAR_W / 2, cu + CAR_W / 2, v0 - 0.02, v0 + 0.1), R.y + CAR_H, { solid: CAR_H + 0.5, tag: -5 });
     const lobbyShut = polySurface('prop', rect(l0, l1, d - 0.05, d + 0.1), H, { solid: H + 1, tag: -5 });
     const roofShut = polySurface('prop', rect(l0, l1, d - 0.05, d + 0.1), T.roofY + 2.4, { solid: 3.4, tag: -5 });
@@ -440,7 +447,7 @@ export class Towers {
     mask.frustumCulled = false;
 
     for (const o of [lobby, car, roof, mask]) this.d.scene.add(o);
-    T.built = { lobby, roof, car, mask, carDoors, lobbyDoors, roofDoors, ind, indMat, solids, carFloor, carFront, lobbyShut, roofShut, guard };
+    T.built = { lobby, roof, car, mask, carDoors, lobbyDoors, roofDoors, ind, indMat, solids, carFloor, lobbyFloor, carFront, lobbyShut, roofShut, guard };
     this.doors(T);
     this.stats.built++;
     this.stats.buildMs = Math.round(performance.now() - t0);
@@ -641,7 +648,7 @@ export class Towers {
       const b = T.built;
       if (!b || Math.abs(T.room.x - x) > 60 || Math.abs(T.room.z - z) > 60) continue;
       for (const s of b.solids) out.push(s);
-      out.push(b.carFloor);
+      out.push(b.carFloor, b.lobbyFloor);
       if (T.car.doorK < 0.9) out.push(b.carFront);
       if (!(T.car.at === 0 && T.car.doorK > 0.9 && T.car.state === 'open')) out.push(b.lobbyShut);
       if (!(T.car.at === 1 && T.car.doorK > 0.9 && T.car.state === 'open')) out.push(b.roofShut);
@@ -762,6 +769,7 @@ export class Towers {
     }
     b.car.position.y = c.y;
     b.carFloor.top = c.y - T.room.y;
+    b.carFloor.level = c.y + 0.01;
     b.carFront.top = c.y - T.room.y + CAR_H;
     const up = c.state === 'run' ? Math.sign(c.to - c.from) : 0;
     const f = c.y - ground;
