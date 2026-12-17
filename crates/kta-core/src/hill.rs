@@ -55,6 +55,8 @@ pub struct Terrace {
     pub bld: u32,
     /// Where it is entered from the street (on its edge).
     pub front: P2,
+    /// The mean of the house's corners (the client finds the house by it).
+    pub c: P2,
 }
 
 /// One level tread of a stair walk: corners (along the lane, outer side), absolute top height.
@@ -288,7 +290,7 @@ impl Hill {
             // two or three doorsteps (15 cm) over the street at the front
             let rise = if rnd(seed, 2) < 0.5 { 0.3 } else { 0.42 };
             let h = if best.0 < 40.0 { (t.at(front[0], front[1]) + rise).max(lo + 0.15) } else { lo + 0.15 };
-            hill.terraces.push(Terrace { pts, h, bld: bi, front });
+            hill.terraces.push(Terrace { pts, h, bld: bi, front, c });
         }
         // Retaining walls higher than a step are solid: thin boxes along the outline, outside it.
         for tr in &hill.terraces {
@@ -500,14 +502,14 @@ impl Hill {
     }
 
     /// For the client: records, flattened.
-    /// - terrace: 0, n, h, building, front x, z, then n corners
+    /// - terrace: 0, n, h, building, front x, z, house centre x, z, then n corners
     /// - tread:   1, h, 4 corners
     /// - ramp:    2, n, w, then n points
     /// - hump:    3, x, z, across x, z, length
     pub fn layout(&self) -> Vec<f32> {
         let mut o = Vec::new();
         for tr in &self.terraces {
-            o.extend([0.0, tr.pts.len() as f32, tr.h, tr.bld as f32, tr.front[0], tr.front[1]]);
+            o.extend([0.0, tr.pts.len() as f32, tr.h, tr.bld as f32, tr.front[0], tr.front[1], tr.c[0], tr.c[1]]);
             o.extend(tr.pts.iter().flatten());
         }
         for td in &self.treads {

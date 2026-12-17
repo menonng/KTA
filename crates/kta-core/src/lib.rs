@@ -621,8 +621,22 @@ impl World {
         let h = hill::Hill::build(&self.map, t, spec);
         let mut changed = vec![false; self.map.buildings.len()];
         for tr in &h.terraces {
-            self.pads[tr.bld as usize] = tr.h;
-            changed[tr.bld as usize] = true;
+            let bi = tr.bld as usize;
+            self.pads[bi] = tr.h;
+            changed[bi] = true;
+            // The hill's houses, as the lanes of 북아현동 show them: red brick villas (다세대) with
+            // white floor bands mostly, some in dark brick, the rest in grey cement render.
+            let b = &self.map.buildings[bi];
+            if b.kind != data::kind::APARTMENT && b.grounds == data::grounds::NONE {
+                let r = (b.seed as u32).wrapping_mul(2246822519) >> 20 & 0xff;
+                self.styles[bi] = if r < 170 {
+                    facade::ty(facade::mat::RED_BRICK, facade::fen::PUNCH)
+                } else if r < 200 {
+                    facade::ty(facade::mat::DARK_BRICK, facade::fen::PUNCH)
+                } else {
+                    facade::ty(facade::mat::RENDER, facade::fen::PUNCH)
+                };
+            }
         }
         if !h.pieces.is_empty() {
             let first = self.props.obstacles.len();

@@ -802,9 +802,24 @@ export function padGeometry(g: THREE.BufferGeometry, pad: number, use = true) {
   g.setAttribute('ktaPad', new THREE.BufferAttribute(a, 2));
 }
 
+/** Pads set apart from the lowest-corner rule (the core's `set_hill`), by the mean of a footprint's corners. */
+export const padOverride = new Map<number, number>();
+export const padKey = (cx: number, cz: number) => Math.round(cx * 10) * 1e6 + Math.round(cz * 10);
+export function padKeyOf(pts: ArrayLike<number>) {
+  let sx = 0, sz = 0;
+  const n = pts.length >> 1;
+  for (let i = 0; i < n; i++) (sx += pts[i * 2]), (sz += pts[i * 2 + 1]);
+  return padKey(sx / n, sz / n);
+}
+
 /** A footprint's pad (x, z pairs): the lowest T at its corners, as the core works it out. */
 export function padOf(pts: ArrayLike<number>) {
   if (!on) return 0;
+  // (a house up on its own platform: render/hillside.ts)
+  if (padOverride.size && pts.length >= 2) {
+    const o = padOverride.get(padKeyOf(pts));
+    if (o !== undefined) return o;
+  }
   let m = Infinity;
   for (let i = 0; i + 1 < pts.length; i += 2) m = Math.min(m, terrainT(pts[i], pts[i + 1]));
   return Number.isFinite(m) ? m : 0;
