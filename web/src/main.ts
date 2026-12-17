@@ -94,8 +94,7 @@ import { BusRide } from './sim/busride';
 import { createRenderer, watchContext, showNoWebGL, NoWebGL } from './platform/glcontext';
 import { BUS_ROUTES } from './render/busRoutes';
 import { freedom } from './play/freedom';
-import { Tumble } from './play/tumble';
-import { DURABLE, carDamage } from './play/durable';
+import type { Tumble } from './play/tumble';
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
@@ -817,11 +816,19 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     toast: (t, ms) => hud.toast(t, ms ?? 2000),
     sound: (n, vol) => audio.play(n, { vol: vol ?? 0.5 }),
     busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || !!bm.inside || shop.open || shopping.open,
-    fall: (drop) => tumble.landed(drop),
+    fall: (drop) => tumble?.landed(drop) ?? false,
   });
-  // The protagonist thrown about as a ragdoll: long falls, cars, blasts, crashes (play/tumble.ts).
-  const tumble = new Tumble({ game, play, people, moves, climb: () => free.climb, hurt: (n, soak) => (play as unknown as { damage(n: number, soak: number): void }).damage(n, soak) });
-  play.tumble = tumble;
+  // The protagonist thrown about as a ragdoll: long falls, cars, blasts, crashes (play/tumble.ts,
+  // loaded a moment after the first frames; until then play.ts knocks him down the old way).
+  let tumble: Tumble | null = null, tumbleLoad = false;
+  const loadTumble = () => {
+    tumbleLoad = true;
+    void import('./play/tumble').then((m) => {
+      tumble = new m.Tumble({ game, play, people, moves, climb: () => free.climb, hurt: (n, soak) => (play as unknown as { damage(n: number, soak: number): void }).damage(n, soak) });
+      play.tumble = tumble;
+      Object.assign(api, { tumble: tumble.api(() => pv) });
+    });
+  };
   const storeCounter = () => free.interact();
   // The bus readers charge the transit card: the route's kind sets the fare (express 광역, village
   // 마을; play/tcard.ts baseOf), the reader's screen shows the fare or why the card was refused.
@@ -1203,7 +1210,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // walking was never blocked by it, so a dead jump key read as a bug).
     const afoot = !play.driving && play.state === 'play' && !wmap.open;
     if ((code === 'Space' || code === 'ControlLeft') && onFoot) shopping.use.cancel('');
-    if (code === 'Space' && afoot && play.stunT <= 0 && !tumble.locked) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
+    if (code === 'Space' && afoot && play.stunT <= 0 && !tumble?.locked) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
     if (code === 'ControlLeft' && afoot) moves.roll(pv[4], pv[3]);
     // ↑ takes the phone out; Esc / Backspace / ↓ go back and put it away.
     if (code === 'ArrowUp' && !phone.open && !wmap.open) return phone.toggle();
@@ -2031,47 +2038,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       RAG,
       rag,
     },
-    /**
-     * The protagonist thrown about (play/tumble.ts): state(), log; drop(h) from h m up (in the air
-     * where he stands); car(kmh, deg) struck by a car from that heading (0: from behind); blast(d, r)
-     * a blast d m away (r m, 10 = C4); bike(kmh) / eject(kmh) thrown in a crash (on a two-wheeler /
-     * in a car); DURABLE, the table of what he takes.
-     */
-    tumble: {
-      state: () => tumble.state(),
-      get log() {
-        return tumble.log;
-      },
-      drop: (h: number, run = 0) => {
-        if (play.driving || play.state !== 'play') return false;
-        Object.assign(moves, { act: 'air', vy: 0, lift: h, t: 0 });
-        if (run) game.place_player(pv[0], pv[2], pv[3], run);
-        return true;
-      },
-      car: (kmh = 40, deg = 0) => {
-        const sp = kmh / 3.6, a = pv[3] + (deg * Math.PI) / 180;
-        (play as unknown as { hurt(n: number): void }).hurt(carDamage(kmh));
-        return tumble.carHit(sp, Math.sin(a), Math.cos(a), pv[0], pv[1], pv[2]);
-      },
-      blast: (d = 4, r = 10) => {
-        const a = pv[3];
-        const x = pv[0] + Math.sin(a) * d, z = pv[2] + Math.cos(a) * d;
-        play.explode(x, game.ground_y(x, z), z, r / 10, false, '시험');
-        return { x, z };
-      },
-      bike: (kmh = 45) => {
-        if (!play.car || play.car.t < 10) return 'not on a two-wheeler';
-        play.thrown = kmh / 3.6;
-        return true;
-      },
-      eject: (kmh = 90) => {
-        if (!play.car || play.car.t >= 10) return 'not in a car';
-        play.thrown = kmh / 3.6;
-        return true;
-      },
-      DURABLE,
-      tumble,
-    },
     fire: () => fire(),
     rounds: () => bulletFx.stats(),
     bulletFx,
@@ -2338,9 +2304,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // Aiming (right mouse held): the hero stands, faces the crosshair and raises the gun; a punch
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
-    const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && !tumble.locked && input.mouseR && !phone.open && !wmap.open;
+    const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && !tumble?.locked && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = play.stunT > 0 || tumble.locked || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
+    const bits = play.stunT > 0 || tumble?.locked || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     free.pre(dt, pv);
@@ -2489,7 +2455,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       // until he goes down, then he follows it: the camera stays on the body).
       const hb = people.heroBody;
       if (!hb.rag) Object.assign(hb, { x: wpx, y: wpy, z: wpz, yaw: wyaw, v: pv[4] });
-      if (!riding) tumble.frame(dt, hb, pv);
+      if (!riding) tumble?.frame(dt, hb, pv);
       hb.down = people.heroDown && !riding;
       (hb as { under?: boolean }).under = game.underground();
       rag.update(dt, [...play.walkers(), hb]);
@@ -2717,6 +2683,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const tb = (carLayer as unknown as { beam?: THREE.Object3D }).beam;
       if (tb) tb.visible = false; // the layer's own pool sprite (the painted pools stand in for the far cars)
     }
+    if (frameCount > 60 && !tumbleLoad) loadTumble();
     if (frameCount > 30) carLightsFor(scene, env.night).update(drawn, camera.position.x, camera.position.z, undefined, headBeams() ? beamShare : undefined);
     mark('cars');
     // In a car the camera sits higher and further back, and swings round behind it when moving.
@@ -2733,9 +2700,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
     const lift = pc ? 0 : Math.max(0, moves.lift) * 0.6 + moves.bob - moves.kick;
     camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift + aimK * 0.12, pz);
-    if (!pc) tumble.camera(camTarget.x, camTarget.y, camTarget.z, dt, camTarget);
+    if (!pc) tumble?.camera(camTarget.x, camTarget.y, camTarget.z, dt, camTarget);
     // (thrown about: the camera goes round the body, wherever the core has the player)
-    const [cpx, cpy, cpz] = tumble.onBody ? [camTarget.x, camTarget.y - 1.45, camTarget.z] : [px, py, pz];
+    const [cpx, cpy, cpz] = tumble?.onBody ? [camTarget.x, camTarget.y - 1.45, camTarget.z] : [px, py, pz];
     const fov = 55 + (pc ? 0 : moves.fov) - aimK * 13;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;

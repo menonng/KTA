@@ -24,7 +24,7 @@ import type { Ragdoll, Kick } from './ragdoll';
 import type { Moves } from './moves';
 import type { Climb, Surface } from './climb';
 import { topAt } from './climb';
-import { DURABLE, fallDamage } from './durable';
+import { DURABLE, fallDamage, carDamage } from './durable';
 
 export type TumbleCause = 'fall' | 'car' | 'blast' | 'bike' | 'eject';
 
@@ -34,6 +34,10 @@ interface PlayQ {
   stunT: number;
   shake: number;
   events: { k: string; v?: number }[];
+  driving: boolean;
+  car: { t: number } | null;
+  thrown: number;
+  explode(x: number, y: number, z: number, k?: number, byPlayer?: boolean, why?: string): void;
 }
 
 export interface TumbleDeps {
@@ -333,7 +337,7 @@ export class Tumble {
   /** A flight long enough to end limp: the body goes over part-way down. */
   private watchFall(pv: Float32Array) {
     const { moves } = this.d;
-    if (moves.act !== 'air' || this.d.play.stunT > 0 || !this.d.climb()) {
+    if (moves.act !== 'air' || this.d.play.stunT > 0 || !this.d.climb() || this.d.game.underground()) {
       this.airPeak = NaN;
       return;
     }
@@ -415,6 +419,47 @@ export class Tumble {
     this.peak = NaN;
     this.airPeak = NaN;
     this.cy = NaN;
+  }
+
+  /**
+   * Debug (__kta.tumble): state(), log; drop(h) from h m up (in the air where he stands); car(kmh,
+   * deg) struck by a car from that heading (0: from behind); blast(d, r) a blast d m ahead (r m,
+   * 10 = C4); bike(kmh) / eject(kmh) thrown in a crash (riding a two-wheeler / driving a car);
+   * DURABLE, the table of what he takes.
+   */
+  api(pvOf: () => Float32Array) {
+    const { play, moves, game } = this.d;
+    return {
+      state: () => this.state(),
+      log: this.log,
+      drop: (h: number) => {
+        if (play.driving || play.state !== 'play') return false;
+        Object.assign(moves, { act: 'air', vy: 0, lift: h, t: 0 });
+        return true;
+      },
+      car: (kmh = 40, deg = 0) => {
+        const pv = pvOf(), a = pv[3] + (deg * Math.PI) / 180;
+        this.d.hurt(carDamage(kmh), 0);
+        return this.carHit(kmh / 3.6, Math.sin(a), Math.cos(a), pv[0], pv[1], pv[2]);
+      },
+      blast: (d = 4, r = 10) => {
+        const pv = pvOf(), x = pv[0] + Math.sin(pv[3]) * d, z = pv[2] + Math.cos(pv[3]) * d;
+        play.explode(x, game.ground_y(x, z), z, r / 10, false, '시험');
+        return { x, z };
+      },
+      bike: (kmh = 45) => {
+        if (!play.car || play.car.t < 10) return 'not on a two-wheeler';
+        play.thrown = kmh / 3.6;
+        return true;
+      },
+      eject: (kmh = 90) => {
+        if (!play.car || play.car.t >= 10) return 'not in a car';
+        play.thrown = kmh / 3.6;
+        return true;
+      },
+      DURABLE,
+      tumble: this,
+    };
   }
 
   /** Debug state. */
