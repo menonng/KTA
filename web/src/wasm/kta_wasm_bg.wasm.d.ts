@@ -65,6 +65,7 @@ export const game_place_player: (a: number, b: number, c: number, d: number, e: 
 export const game_place_under: (a: number, b: number, c: number, d: number) => number;
 export const game_player_boost: (a: number) => number;
 export const game_player_ptr: (a: number) => number;
+export const game_plinths: (a: number) => [number, number];
 export const game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
 export const game_prop_cells: (a: number) => [number, number];
 export const game_prop_count: (a: number) => number;

@@ -16,14 +16,18 @@ and writes web/public/data/<region>.terrain.bin:
   28  f32 unit (metres per count), base (the sea-level height taken as street level, m)
   36  u16[nz][nx] T / unit, row z, column x
 
-T = max(DEM - base, 0). base is the height of the riverside streets above sea level (--base, 11.5 m
-by default: 홍대입구역 11.8 m, 여의도역 10.9 m in GEDTM30; the game's water at -8.5 m is then about
-3 m above sea level, as the Han is); they stay at local y = 0 as they always were. T fades to 0 towards the river (the water, the riverside parks and a band
-`FADE` m wide round them), so the bridges, the water and the 둔치 stay where they are.
+T = max(DEM - base, 0). base is the height of the riverside streets above sea level (--base); they
+stay at local y = 0 as they always were. T fades to 0 towards the river (the water, the riverside
+parks and a band `FADE` m wide round them), so the bridges, the water and the 둔치 stay where they are.
+The shipped field is made from the 1:5,000 contour model (tools/world/contour_dem.py) with base
+9.6 m: its median 40-260 m inland of the river zone is 15.0 m, 5.4 m over the base, as GEDTM30's
+was (16.9 m over the earlier 11.5 m, chosen from 홍대입구역 11.8 m and 여의도역 10.9 m there;
+GEDTM30 stands ~1.8 m higher on the flats: buildings left in it, another vertical datum).
 
 --synthetic draws a few round hills instead (for tests without a terrain model).
 
-Usage: python3 -I tools/world/terrain_geo.py <data dir> <region> (<dem prefix> | --synthetic) [--base 11.5]
+Usage: python3 -I tools/world/terrain_geo.py <data dir> <region> (<dem prefix> | --synthetic) [--base 9.6] [--out <file>]
+(--out writes elsewhere than <data dir>/<region>.terrain.bin, e.g. to compare before switching.)
 """
 import json
 import math
@@ -104,7 +108,7 @@ def main():
         print(__doc__)
         sys.exit(1)
     data, region, src = sys.argv[1], sys.argv[2], sys.argv[3]
-    base_arg = float(sys.argv[sys.argv.index('--base') + 1]) if '--base' in sys.argv else (0.0 if src == '--synthetic' else 11.5)
+    base_arg = float(sys.argv[sys.argv.index('--base') + 1]) if '--base' in sys.argv else (0.0 if src == '--synthetic' else 9.6)
     tiles = json.load(open(f'{data}/{region}.tiles.json'))
     T = tiles['tile']
     ix = [t['ix'] for t in tiles['tiles']]
@@ -121,14 +125,21 @@ def main():
         meta = json.load(open(src + '.json'))
         a = np.fromfile(src + '.f32', dtype='<f4').reshape(meta['nz'], meta['nx']).astype(np.float64)
         a = np.where(np.isfinite(a), a, np.nanmedian(a))
-        # Box-average down to the shipped grid first (no aliasing of 10 m detail), then sample.
+        # Average over a STEP-wide square centred on each point first (no aliasing of 10 m detail),
+        # then sample. With an even ratio the square's edge rows fall on points: half weight there.
+        # (Until 2026-12-17 a plain 2 x 2 box was used, centred half a source step off: the shipped
+        # field sat 5 m east and 5 m south of the model.)
         k = max(1, int(round(STEP / meta['step'])))
         if k > 1:
-            pad = np.pad(a, k // 2, mode='edge')
-            c = pad.cumsum(0).cumsum(1)
-            c = np.pad(c, ((1, 0), (1, 0)))
-            s = c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]
-            a = (s / (k * k))[: a.shape[0], : a.shape[1]]
+            w = np.ones(k + 1 if k % 2 == 0 else k)
+            if k % 2 == 0:
+                w[0] = w[-1] = 0.5
+            w /= w.sum()
+            r = len(w) // 2
+            for axis in (0, 1):
+                n = a.shape[axis]
+                p = np.pad(a, [(r, r) if ax == axis else (0, 0) for ax in (0, 1)], mode='edge')
+                a = sum(w[q] * np.take(p, np.arange(q, q + n), axis=axis) for q in range(len(w)))
         dem = bilinear(a, meta['x0'], meta['z0'], meta['step'], X, Z)
 
     # The river zone: the water side of the banks and the riverside parks (riversdf.png, R > 128
@@ -157,7 +168,7 @@ def main():
     # the fade above only acts inside the box.
     q = np.clip(np.round(t / UNIT), 0, 65535).astype('<u2')
 
-    out = f'{data}/{region}.terrain.bin'
+    out = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else f'{data}/{region}.terrain.bin'
     with open(out, 'wb') as f:
         f.write(b'KTAT')
         f.write(struct.pack('<I3f2I2f', 1, X0, Z0, STEP, nx, nz, UNIT, base))

@@ -635,6 +635,40 @@ impl World {
         self.terrain = Some(t);
     }
 
+    /// The plinths under buildings lifted clear of the land on their downhill side
+    /// (`terrain::Terrain::pad`): per wall a -> b whose ground falls more than 0.15 m below the
+    /// pad, [ax, az, bx, bz, pad, y] with y the plinth's foot in the building's own frame (local
+    /// y, lifted by the pad: the lowest ground along the wall minus 0.4 m). The hillside pilot's
+    /// houses (crate::hill) stand on their own platforms and are left out.
+    pub fn plinths(&self) -> Vec<f32> {
+        let Some(t) = self.terrain.as_ref() else { return Vec::new() };
+        let mut skip = vec![false; self.map.buildings.len()];
+        if let Some(h) = &self.hill {
+            for tr in &h.terraces {
+                skip[tr.bld as usize] = true;
+            }
+        }
+        let mut out = Vec::new();
+        for (bi, b) in self.map.buildings.iter().enumerate() {
+            let pad = self.pads.get(bi).copied().unwrap_or(0.0);
+            if skip[bi] || pad <= 0.15 {
+                continue;
+            }
+            let n = b.pts.len();
+            for i in 0..n {
+                let (a, c) = (b.pts[i], b.pts[(i + 1) % n]);
+                if (c[0] - a[0]).hypot(c[1] - a[1]) < 1e-3 {
+                    continue;
+                }
+                let low = t.edge_low(a, c);
+                if pad - low > 0.15 {
+                    out.extend_from_slice(&[a[0], a[1], c[0], c[1], pad, low - pad - 0.4]);
+                }
+            }
+        }
+        out
+    }
+
     /// Lay out the small steps of a hillside zone (crate::hill; `flat`: its spec), once the land
     /// is in (`set_terrain`): the houses there go up onto their platforms (their pads), the
     /// retaining walls join the wall grid. Returns the building chunks to mesh again (none when

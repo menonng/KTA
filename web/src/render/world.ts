@@ -13,7 +13,7 @@ import { FACADE_TABLE } from './facadetable';
 import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
 import { NATURAL_NIGHT, SPILL_NATURAL } from './nightlook';
-import { PAD_ON, terrainOn } from './terrain';
+import { PAD_ON, terrainOn, terrainT } from './terrain';
 import { GroundTiles } from './terrainground';
 
 const HASH = /* glsl */ `
@@ -2154,6 +2154,16 @@ function buildSkylineFiller(night: { value: number }, used: [number, number, num
     const i = Math.floor((x - OX) / CELL), j = Math.floor((z - OZ) / CELL);
     return i < 0 || j < 0 || i >= GX || j >= GZ || !inside[j * GX + i];
   };
+  const hilly = (x: number, z: number, r: number) => {
+    if (!terrainOn()) return false;
+    let lo = Infinity, hi = -Infinity;
+    for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]]) {
+      const t = terrainT(x + dx, z + dz);
+      lo = Math.min(lo, t);
+      hi = Math.max(hi, t);
+    }
+    return hi > 90 || hi - lo > 0.15 * 2 * r;
+  };
   // As dense as around a single 2.8 km square, whatever the map's extent.
   const count = Math.min(5000, Math.max(1500, Math.round((1500 * (x1 - x0 + BAND * 2) * (z1 - z0 + BAND * 2)) / (3920 * 3920))));
   const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -2201,6 +2211,10 @@ function buildSkylineFiller(night: { value: number }, used: [number, number, num
     const w = 18 + rnd() * 30, h = 12 + Math.pow(rnd(), 2) * 70, dz = w * (0.6 + rnd()), yaw = rnd() * Math.PI;
     const r = Math.hypot(w, dz) / 2;
     if (!free(x, z) || !free(x + r, z) || !free(x - r, z) || !free(x, z + r) || !free(x, z - r)) continue;
+    // On the land's heights, none on the mountains: these blocks are the size of apartment slabs,
+    // and on slopes steeper than ~15 % or above ~100 m above sea level (T 90) Seoul has woods and at
+    // most small houses (the ridges of 인왕산 and 안산 were crowned with boxes, 2026-12-17).
+    if (hilly(x, z, r)) continue;
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(w, h, dz));
     inst.setMatrixAt(placed++, m);

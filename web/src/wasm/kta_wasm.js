@@ -614,6 +614,17 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * The plinths under buildings lifted on their downhill side (kta_core::World::plinths):
+     * ax, az, bx, bz, pad, foot per wall. Call after `set_hill` (its houses are left out).
+     * @returns {Float32Array}
+     */
+    plinths() {
+        const ret = wasm.game_plinths(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Model instances of one prop cell: model, x, y, z, yaw, sx, sy, sz per instance.
      * @param {number} cx
      * @param {number} cz

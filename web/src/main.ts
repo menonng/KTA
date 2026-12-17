@@ -1,5 +1,5 @@
 import './render/singlepass'; // first: patches Material before any module makes one
-import { liftDuring, liftWith, loadTerrain, setFocus, setTerrain, terrainDebug, terrainForCore, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
+import { liftDuring, liftWith, loadTerrain, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
 import './style.css';
 import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
@@ -2203,6 +2203,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let fuel: import('./render/fuel').FuelStations | null = null;
   let parks: import('./render/parks').Parks | null = null;
   let hillside: import('./render/hillside').Hillside | null = null;
+  // Foundation walls under buildings lifted on sloping ground (render/plinths.ts).
+  const plinthsIn = framesDrawn.then(async () => {
+    if (!terrainOn()) return null;
+    const { Plinths } = await import('./render/plinths');
+    const p = Plinths.load(game, scene);
+    Object.assign(api, { plinths: p });
+    return p;
+  });
   void framesDrawn.then(async () => {
     const { Complexes } = await import('./render/complexes');
     complexes = await Complexes.load(here.id, {
@@ -2223,6 +2231,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { Hillside } = await import('./render/hillside');
     if (!params.has('nohill')) hillside = await Hillside.load(here.id, { game, scene, climb: free.climb, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()), cars: carLayer });
     Object.assign(api, { hill: hillside });
+    // The pilot's houses now stand on their own platforms: lay the plinths again without them.
+    if (hillside) void plinthsIn.then((p) => p?.build(game));
   });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 

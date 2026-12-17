@@ -231,6 +231,11 @@ export class Game {
      */
     player_ptr(): number;
     /**
+     * The plinths under buildings lifted on their downhill side (kta_core::World::plinths):
+     * ax, az, bx, bz, pad, foot per wall. Call after `set_hill` (its houses are left out).
+     */
+    plinths(): Float32Array;
+    /**
      * Model instances of one prop cell: model, x, y, z, yaw, sx, sy, sz per instance.
      */
     prop_cell_instances(cx: number, cz: number): Float32Array;
@@ -615,6 +620,7 @@ export interface InitOutput {
     readonly game_place_under: (a: number, b: number, c: number, d: number) => number;
     readonly game_player_boost: (a: number) => number;
     readonly game_player_ptr: (a: number) => number;
+    readonly game_plinths: (a: number) => [number, number];
     readonly game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
