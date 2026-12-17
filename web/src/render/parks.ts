@@ -410,7 +410,7 @@ function groundMats(): Record<number, THREE.Material> {
   return {
     // zoysia lawns are straw-coloured from November (the site photos of the forest trail in winter)
     // (greened in the growing season, render/seasonveg.ts; snow lies on all three)
-    [G.LAWN]: sharedMat('park.lawn', () => grass(new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(256, 256, lawnCanvas)), roughness: 1, ...off(3) }), 1, 0.2)),
+    [G.LAWN]: sharedMat('park.lawn', () => grass(new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(256, 256, lawnCanvas)), roughness: 1, ...off(3) }), 0.8, 0.2)),
     [G.DIRT]: bm('dirt', 'baseball_playground', 0xe8dcc8),
     [G.FOREST]: sharedMat('park.litter', () => grass(new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(256, 256, litterCanvas)), roughness: 1, ...off(3) }), 0.25, 0)),
     [G.BED]: sharedMat('park.bed', () => grass(new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(256, 256, bedCanvas)), roughness: 1, ...off(3) }), 0, 0)),

@@ -118,7 +118,8 @@ vec3 kVegGrass(vec3 c, vec2 k) {
   float g = uVegGrass.x;
   if (g == 0.0) return c;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec3 green = l * mix(vec3(0.26, 0.73, 0.12), vec3(0.42, 0.86, 0.16), uVegGrass.y);
+  // (not too pure: under the bright day grade a pure green reads as plastic turf)
+  vec3 green = l * mix(vec3(0.36, 0.7, 0.2), vec3(0.48, 0.82, 0.22), uVegGrass.y);
   vec3 straw = l * vec3(1.32, 0.98, 0.52);
   return g > 0.0 ? mix(c, green, g * k.x) : mix(c, straw, -g * k.y);
 }
