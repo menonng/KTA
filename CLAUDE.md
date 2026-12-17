@@ -262,7 +262,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 날씨에 반응하는 것을 새로 만들면 `main.ts`의 `climate`(`climate.air`, `climate.ground`, `climate.season`, `climate.ahead(h)`)를 읽습니다. `env.weather`(맑음·흐림·비·눈 네 가지)는 옛 코드용 요약일 뿐입니다. 노면 셰이더는 `SURFACE`의 `uWet`·`uPuddle`·`uRain`·`uSnow`·`uSnowRoad`를 씁니다
 - 기후 표나 생성식을 고치면 `node --experimental-strip-types tools/climate/calib.mts 30 12`로 `FIX`를 다시 구해 넣고 `check.mts 30 5`로 평년값과 견줍니다(`FIX`를 1과 0으로 되돌린 뒤 돌립니다)
 - 키: F7 날씨 고정(한 바퀴 돌면 자동), F8 다음 계절. 디버그: `__kta.climate.state()`, `.date(m, d)`, `.season(s)`, `.forecast(h, step)`, `.strike()`, `.snap()`(화면이 공기를 바로 따라감: 촬영용), `__kta.setWeather(w)`. 촬영: `scratchpad/climate/run.sh <dist> <tag> [quality] [장면,…]`
-- 남은 것: 나무·잔디·공원의 계절 변화, 행인 옷·우산 밀도·소리(비·천둥·바람·매미)·젖은 길과 빙판 주행·휴대폰 날씨 앱·달력 속도 설정(에이전트 진행). 차·소품·공원 바닥에 쌓이는 눈, 구름 그림자, 미세먼지 월평균(추정값), 눈 녹는 속도(추정). 실제 GPU에서 하늘 LUT 다시 굽기의 끊김은 재지 못했습니다
+- 나무·잔디·공원·단지·한강 둔치는 날짜를 따릅니다(2026-12-17, `sim/phenology.ts` 날짜표, `render/seasonveg.ts` 셰이더 패치, 문서 (53)). 새 나무·잔디 재질은 `vegCards`·`vegGround`·`vegTint`로 계절에 넣습니다. 11월 28일은 예전 그림과 같게 맞춰 두었습니다. 디버그 `__kta.veg()`
+- 남은 것: 날리는 꽃잎, 공원·단지 나무 밑 낙엽, 버드나무 위 눈, 행인 옷·우산 밀도·소리(비·천둥·바람·매미)·젖은 길과 빙판 주행·휴대폰 날씨 앱·달력 속도 설정(에이전트 진행). 차·소품·공원 바닥에 쌓이는 눈, 구름 그림자, 미세먼지 월평균(추정값), 눈 녹는 속도(추정). 실제 GPU에서 하늘 LUT 다시 굽기의 끊김은 재지 못했습니다
 
 ### 하늘·낮 화면 (2026-12-11, `web/src/render/clouds.ts`, `environment.ts`의 `DAY`·`VIVID`, 문서 (47))
 - 구름은 네 겹(권운, 중간 판=층적운·고적운·흐린 날 덮개, 지평선 적운 탑, 머리 위 적운)이고 실제 초 단위 시계로 천천히 흐릅니다. 무엇이 떠 있는지는 `cloudState`가 날씨와 시간으로 정합니다. 디버그: `__kta.clouds([적운, 판, 권운, 탑], [두께, 밑 어둡기, 판 종류])`

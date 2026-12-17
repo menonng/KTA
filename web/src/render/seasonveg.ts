@@ -148,8 +148,17 @@ vec4 kVegCard(vec4 o, vec2 uv) {
   if (A.w > 0.003 || C.w > 0.003) {
     // where the twigs are: the card's cover seen through a coarse mip
     float dens = textureLod(map, uv, uVegLod).a * 0.6 + textureLod(map, uv, uVegLod + 1.0).a * 0.4;
-    float field = smoothstep(0.03, 0.2, dens);
     vec2 lp = (cg - ci) * uVegGrid;
+    float field = smoothstep(0.02, 0.12, dens);
+    // no leaves up to the cell's edges, where twigs run off the card (square crowns otherwise)
+    vec2 fc = cg - ci;
+    float edgeD = min(min(fc.x, 1.0 - fc.x), min(fc.y, 1.0 - fc.y));
+    field *= smoothstep(0.0, 0.16, edgeD + (kVegN(lp * 0.45 + ci * 5.0) - 0.5) * 0.18);
+    // leaves come in masses with gaps between, not evenly (a few leaf cells across)
+    float clump = smoothstep(0.28, 0.62, kVegN(lp * 0.19 + ci * 17.0));
+    float massK = 0.4 + 1.1 * clump;
+    // the inner crown is shaded by the outer leaves
+    float shade = mix(1.06, 0.72, smoothstep(0.15, 0.6, dens));
     float fw = max(fwidth(lp.x), fwidth(lp.y));
     float far = smoothstep(0.35, 0.9, fw);
     float lA = 0.0;
@@ -158,26 +167,31 @@ vec4 kVegCard(vec4 o, vec2 uv) {
       vec2 q = lp + (g == 1 ? vec2(0.5, 0.37) : vec2(0.0));
       vec4 h = kVegH(floor(q) + float(g) * 913.0 + ci * 4111.0);
       vec4 h2 = fract(h.yzwx * 7.31 + h.zwxy * 3.17);
-      bool fl = h.x < C.w * field;
-      float on = fl || h.x < A.w * field ? 1.0 : 0.0;
+      bool fl = h.x < C.w * field * massK;
+      float on = fl || h.x < A.w * field * massK ? 1.0 : 0.0;
       vec2 f = fract(q) - 0.5 - (h.yz - 0.5) * 0.3;
       float an = h.w * 6.2832;
       vec2 r = mat2(cos(an), sin(an), -sin(an), cos(an)) * f;
-      vec2 rad = fl ? vec2(0.36, 0.32) * (0.8 + 0.4 * h2.x) : vec2(0.44, 0.26) * D.x * (0.75 + 0.5 * h2.x);
+      vec2 rad = fl ? vec2(0.36, 0.32) * (0.8 + 0.4 * h2.x) : vec2(0.5, 0.32) * D.x * (0.75 + 0.5 * h2.x);
       float d = length(r / rad);
-      float e = fw / min(rad.x, rad.y);
+      // a crisp edge: soft ones turn see-through under alpha-to-coverage (pale, speckled crowns)
+      float e = min(0.3, fw / min(rad.x, rad.y));
       float cov = on * (1.0 - smoothstep(1.0 - e, 1.0 + e, d));
       // this leaf's colour: turned in its own order, a few dried, each a little apart
       vec3 lc = mix(A.rgb, B.rgb, step(h2.y, B.w));
       lc = mix(lc, B.rgb * 0.55, step(h2.y, B.w) * step(0.86, h2.z) * 0.6);
-      lc *= (0.78 + 0.44 * h2.w) * (0.86 + 0.14 * (1.0 - d));
+      lc *= (0.78 + 0.44 * h2.w) * (0.86 + 0.14 * (1.0 - d)) * shade;
       if (fl) lc = mix(C.rgb, C.rgb * vec3(1.0, 0.8, 0.86), (1.0 - d) * 0.45) * (0.92 + 0.12 * h2.w);
-      // far off, the mean cover of a cell instead of a leaf shape smaller than a pixel
-      float pOn = min(1.0, max(A.w, C.w) * field);
-      vec2 mr = C.w > A.w ? vec2(0.36, 0.32) : vec2(0.44, 0.26) * D.x;
+      // far off, a leaf shape is smaller than a pixel: cut the cell's mean cover out of a
+      // smooth noise instead (a solid mean would turn see-through or into flat slabs under the
+      // alpha test and alpha-to-coverage)
+      float pOn = min(1.0, max(A.w, C.w) * field * massK);
+      vec2 mr = C.w > A.w ? vec2(0.36, 0.32) : vec2(0.5, 0.32) * D.x;
       float mean = pOn * min(1.0, 3.1416 * mr.x * mr.y * 1.15);
-      vec3 mc = mix(mix(A.rgb, B.rgb, B.w), C.rgb, C.w / max(1e-3, C.w + A.w));
-      cov = mix(cov, mean, far);
+      vec3 mc = mix(mix(A.rgb, B.rgb, B.w), C.rgb, C.w / max(1e-3, C.w + A.w)) * shade;
+      float nf = kVegN(lp * 0.7 + float(g) * 37.0);
+      float cut = smoothstep(1.0 - mean - 0.08, 1.0 - mean + 0.08, nf * 0.8 + 0.1);
+      cov = mix(cov, cut, far);
       lc = mix(lc, mc, far);
       lC = mix(lC, lc, cov);
       lA = 1.0 - (1.0 - lA) * (1.0 - cov);
@@ -289,11 +303,11 @@ export function vegTrees(x: number, z: number, n = 5, cell = -1) {
     }
     // the atlas cell (street trees: the species) from the crown's first uv
     const uv = im.geometry.getAttribute('uv');
-    const cell = uv ? Math.floor(uv.getX(0) * 4) + 4 * Math.floor(uv.getY(0) * 2) : -1;
+    const c = uv ? Math.floor(uv.getX(0) * 4) + 4 * Math.floor(uv.getY(0) * 2) : -1;
     for (let i = 0; i < im.count; i++) {
       im.getMatrixAt(i, m);
       const px = m.elements[12], pz = m.elements[14];
-      out.push({ x: +px.toFixed(1), z: +pz.toFixed(1), d: +Math.hypot(px - x, pz - z).toFixed(1), cell });
+      out.push({ x: +px.toFixed(1), z: +pz.toFixed(1), d: +Math.hypot(px - x, pz - z).toFixed(1), cell: c });
     }
   }
   return out.filter((o) => cell < 0 || o.cell === cell).sort((a, b) => a.d - b.d).slice(0, n);

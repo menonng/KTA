@@ -275,7 +275,7 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
   // of a hard test that makes thin twigs and distant crowns flicker.
   const cardMat = new THREE.MeshStandardMaterial({ map: cardsTex, alphaTest: 0.5, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide, roughness: 0.82 });
   // The season over the cards (render/seasonveg.ts): one atlas cell per species, kinds in the same order.
-  vegCards(cardMat, { cells: [4, 2], grid: [22, 22], lod: 5, kinds: [0, 1, 2, 3, 4, 5, 6, 7] });
+  vegCards(cardMat, { cells: [4, 2], grid: [14, 14], lod: 5, kinds: [0, 1, 2, 3, 4, 5, 6, 7] });
   const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
   vegPit(grassMat);
   return SPECIES.map((s, i) => {
