@@ -270,7 +270,7 @@ export class Towers {
     // building would otherwise show through it)
     let gy = -1e9;
     for (const u of [-hw + 0.3, 0, hw - 0.3]) for (const v of [0.6, d / 2, d - 0.4]) gy = Math.max(gy, this.d.game.ground_y(x + tx * u + nx * v, z + tz * u + nz * v));
-    const y = gy + 0.03;
+    const y = gy + 0.06;
     // the lift at one side of the back wall, the door at the other side of the front
     const side = seed % 2 ? 1 : -1;
     const cu = side * Math.max(0, hw - 1.15);

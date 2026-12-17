@@ -308,7 +308,7 @@ export class Walkin {
     let y = -1e9;
     for (const u of [-hw + 0.3, 0, hw - 0.3]) for (const v of [0.6, d / 2, d - 0.4]) y = Math.max(y, this.d.game.ground_y(ox + tx * u + nx * v, oz + tz * u + nz * v));
     const name = (text || KIND_NAME[kind]).replace(/\s+/g, ' ').trim().slice(0, 16) || KIND_NAME[kind];
-    const room: Room = { kind, name: kind === 'outdoor' && !/아웃도어|OUTDOOR/i.test(name) ? `${name} 아웃도어` : name, hw, d, H: 2.75, du, door, seed, x: ox, z: oz, y: y + 0.03, nx, nz, tx, tz };
+    const room: Room = { kind, name: kind === 'outdoor' && !/아웃도어|OUTDOOR/i.test(name) ? `${name} 아웃도어` : name, hw, d, H: 2.75, du, door, seed, x: ox, z: oz, y: y + 0.06, nx, nz, tx, tz };
     return { i, kind, name: room.name, room, week: sg.week, open: true, broken: [], built: null, mask: null, staff: [], browse: [], taken: new Map(), trespass: false, closedT: 0, greetT: 0 };
   }
 

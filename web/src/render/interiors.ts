@@ -187,7 +187,9 @@ export class Builder {
 
   /** Floor or ceiling (up: facing up). */
   flat(key: string, u0: number, u1: number, v0: number, v1: number, y: number, up: boolean, per = 1) {
-    const g = new THREE.PlaneGeometry(u1 - u0, v1 - v0);
+    // in ~1 m cells: the floor bends with the land (render/terrain.ts) as closely as the
+    // pavement does, so the ground under the building does not show through it on a slope
+    const g = new THREE.PlaneGeometry(u1 - u0, v1 - v0, Math.max(1, Math.ceil((u1 - u0) / 1.2)), Math.max(1, Math.ceil((v1 - v0) / 1.2)));
     const uv = g.getAttribute('uv');
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * (u1 - u0)) / per, (uv.getY(i) * (v1 - v0)) / per);
     g.applyMatrix4(new THREE.Matrix4().makeRotationX(up ? -Math.PI / 2 : Math.PI / 2).setPosition((u0 + u1) / 2, y, (v0 + v1) / 2));
