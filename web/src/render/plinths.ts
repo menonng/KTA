@@ -132,13 +132,28 @@ export class Plinths {
   walls = 0;
   ms = 0;
 
-  /** Build every plinth the core lists (after the hillside pilot is in: its houses are left out). */
+  /**
+   * Build every plinth the core lists. Called once the first frames are drawn; `build` again
+   * once the hillside pilot is in (its houses then stand on their own platforms and are left out).
+   */
   static load(game: Game, scene: THREE.Scene) {
     const p = new Plinths();
+    p.group.name = 'plinths';
+    p.build(game);
+    scene.add(p.group);
+    return p;
+  }
+
+  build(game: Game) {
     const t0 = performance.now();
+    for (const c of [...this.group.children]) {
+      const m = c as THREE.Mesh;
+      this.group.remove(m);
+      m.geometry.dispose();
+    }
     const d = game.plinths();
     const n = Math.floor(d.length / 6);
-    p.walls = n;
+    this.walls = n;
     if (n) {
       const parts = { concrete: [] as number[], granite: [] as number[] };
       for (let i = 0; i < n; i++) {
@@ -147,7 +162,7 @@ export class Plinths {
         const h = Math.imul(Math.round(d[o] * 3) ^ Math.imul(Math.round(d[o + 1] * 3), 73856093), 19349663) >>> 0;
         (tall > GRANITE_FROM || (tall > 1.2 && h % 5 === 0) ? parts.granite : parts.concrete).push(o);
       }
-      const mk = (offs: number[], m: [number, number], map: THREE.Texture, name: string) => {
+      const mk = (offs: number[], m: [number, number], mat: THREE.Material, name: string) => {
         if (!offs.length) return;
         const k = offs.length;
         const pos = new Float32Array(k * 12), nrm = new Float32Array(k * 12), uv = new Float32Array(k * 8), pad = new Float32Array(k * 8);
@@ -157,8 +172,7 @@ export class Plinths {
           const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
           const nx = dz / len, nz = -dx / len;
           // the wall's frame, as kta_core::mesh's walls: b0 (a, foot), t0 (a, 0), t1 (b, 0), b1 (b, foot)
-          const v = [ax, foot, az, ax, 0, az, bx, 0, bz, bx, foot, bz];
-          pos.set(v, q * 12);
+          pos.set([ax, foot, az, ax, 0, az, bx, 0, bz, bx, foot, bz], q * 12);
           for (let j = 0; j < 4; j++) nrm.set([nx, 0, nz], q * 12 + j * 3);
           const u0 = ((ax * 0.37 + az * 0.61) % 7) / m[0], u1 = u0 + len / m[0];
           uv.set([u0, foot / m[1], u0, 0, u1, 0, u1, foot / m[1]], q * 8);
@@ -171,7 +185,6 @@ export class Plinths {
         g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
         g.setAttribute('ktaPad', new THREE.BufferAttribute(pad, 2));
         g.setIndex(new THREE.BufferAttribute(idx, 1));
-        const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.93, metalness: 0 });
         for (const piece of splitByCell(g)) {
           piece.computeBoundingSphere();
           piece.userData.noSplit = true; // lifted by the pad: nothing to bend
@@ -181,17 +194,20 @@ export class Plinths {
           mesh.castShadow = true;
           mesh.receiveShadow = true;
           mesh.matrixAutoUpdate = false;
-          p.group.add(mesh);
+          this.group.add(mesh);
         }
       };
-      mk(parts.concrete, CONC_M, tex(512, 256, concrete), 'concrete');
-      mk(parts.granite, GRAN_M, tex(512, 307, granite), 'granite');
+      this.mats ??= {
+        concrete: new THREE.MeshStandardMaterial({ map: tex(512, 256, concrete), roughness: 0.93, metalness: 0 }),
+        granite: new THREE.MeshStandardMaterial({ map: tex(512, 307, granite), roughness: 0.93, metalness: 0 }),
+      };
+      mk(parts.concrete, CONC_M, this.mats.concrete, 'concrete');
+      mk(parts.granite, GRAN_M, this.mats.granite, 'granite');
     }
-    p.group.name = 'plinths';
-    scene.add(p.group);
-    p.ms = performance.now() - t0;
-    return p;
+    this.ms += performance.now() - t0;
   }
+
+  private mats?: { concrete: THREE.Material; granite: THREE.Material };
 
   stats() {
     return { walls: this.walls, meshes: this.group.children.length, ms: Math.round(this.ms) };
