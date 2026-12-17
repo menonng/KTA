@@ -328,6 +328,7 @@ export class Taxi {
     const r = game.resolve_circle(c.x + lx * cs + lz * sn, c.z - lx * sn + lz * cs, 0.35);
     game.place_player(r[0], r[1], c.yaw, 0);
     this.showMeter(false);
+    if (this.d.traffic.rider === c) this.d.traffic.rider = null;
     this.d.map.onPick = null;
     this.d.map.mark = null;
     play.onBus = false;
@@ -350,6 +351,7 @@ export class Taxi {
   private release() {
     const c = this.car;
     if (c) {
+      if (this.d.traffic.rider === c) this.d.traffic.rider = null;
       c.hire = false;
       (c as Car & { crew?: number }).crew = undefined;
       c.pull = undefined;

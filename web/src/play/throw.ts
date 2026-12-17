@@ -576,6 +576,8 @@ export class Pickups {
   private taken = new Set<number>();
   private models = new Map<WeaponId, THREE.Group>();
   private at = { x: 1e9, z: 1e9 };
+  /** Spots tried and given up (debug): off the cell, inside a wall. */
+  readonly rejected = { cell: 0, wall: 0 };
 
   constructor(private game: Game, private scene: THREE.Scene, private lanes: Traffic['lanes'], private laneIdx: Map<number, number[]>) {}
 
@@ -602,11 +604,19 @@ export class Pickups {
       const ax = L.pts[j * 2], az = L.pts[j * 2 + 1], bx = L.pts[j * 2 + 2], bz = L.pts[j * 2 + 3];
       const u = rnd(), dl = Math.hypot(bx - ax, bz - az) || 1;
       // on the kerb side, beyond the lane: by a wall or a bin
-      const off = 5 + rnd() * 2.5;
-      const x = ax + (bx - ax) * u - ((bz - az) / dl) * off, z = az + (bz - az) * u + ((bx - ax) / dl) * off;
-      if (Math.floor(x / CELL) !== ci || Math.floor(z / CELL) !== cj) continue;
-      const r = this.game.resolve_circle(x, z, 0.45);
-      if (Math.abs(r[0] - x) + Math.abs(r[1] - z) > 1e-3) continue;
+      const off = 3.2 + rnd() * 3;
+      const x0 = ax + (bx - ax) * u - ((bz - az) / dl) * off, z0 = az + (bz - az) * u + ((bx - ax) / dl) * off;
+      if (Math.floor(x0 / CELL) !== ci || Math.floor(z0 / CELL) !== cj) {
+        this.rejected.cell++;
+        continue;
+      }
+      // nudged off a pole or a bin is fine; pushed far (inside a building) is not
+      const r = this.game.resolve_circle(x0, z0, 0.35);
+      const x = r[0], z = r[1];
+      if (Math.hypot(x - x0, z - z0) > 0.8) {
+        this.rejected.wall++;
+        continue;
+      }
       let q = rnd() * 100, w: WeaponId = 'bottle';
       for (const [id, wt] of LOOSE) {
         if (q < wt) {
