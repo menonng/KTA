@@ -14,9 +14,11 @@
 //                          hall shut. (A smoothstep band that also let Tu > T squeezed a shallow
 //                          concourse in a hollow to nothing: Ahyeon, 2026-12-17.)
 //
-// A building is lifted by one height for all of it (its pad: the lowest T round its footprint,
-// set per vertex by the core, attribute `ktaPad`), so its roof and its rows of windows stay
-// level; on a slope its uphill side sinks into the ground.
+// A building is lifted by one height for all of it (its pad: the lowest T round its footprint but
+// no more than PAD_SINK under the highest, set per vertex by the core, attribute `ktaPad`), so its
+// roof and its rows of windows stay level; on a slope its uphill side sinks into the ground as
+// deep as a half-sunk ground floor at most, and under its downhill side a foundation wall goes
+// down to the land (render/plinths.ts).
 //
 // How: three.js's own shader chunks are patched once, before any program is built (this module
 // is imported first by main.ts): `project_vertex` and `worldpos_vertex` bend the world position,

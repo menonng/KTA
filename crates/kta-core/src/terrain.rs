@@ -62,7 +62,8 @@ impl Terrain {
 
     /// The pad of an outline: the lowest T at its corners, but no more than `SINK` below the
     /// highest: on a steep footprint the uphill side sinks that far (a half-sunk ground floor, as
-    /// Seoul's hillside houses have) and the downhill side stands on a plinth (`plinth_low`).
+    /// Seoul's hillside houses have) and the downhill side stands on a plinth (`edge_low`,
+    /// `World::plinths`).
     /// As web/src/render/terrain.ts padOf.
     pub fn pad(&self, pts: &[P2]) -> f32 {
         let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
