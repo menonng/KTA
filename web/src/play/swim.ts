@@ -34,6 +34,7 @@ import type { Audio } from '../audio/audio';
 import type { Hud } from '../hud/hud';
 import type { WeaponId } from './arsenal';
 import { Boats } from '../sim/boats';
+import { fallDamage, waterDamage } from './durable';
 
 type Mode = 'off' | 'bank' | 'air' | 'swim' | 'dive' | 'climb' | 'boat';
 
@@ -524,7 +525,7 @@ export class River {
       const h = this.topY - Y_WATER, v = -this.vy;
       this.fx.splash(this.x, Y_WATER + 0.05, this.z, Math.min(2, 0.4 + h * 0.12), this.vx, this.vz);
       this.snd.splash(Math.min(1, 0.25 + h * 0.08));
-      if (h > 7) this.hurt((h - 7) * 5);
+      this.hurt(waterDamage(h));
       this.note(`water h=${h.toFixed(1)} v=${v.toFixed(1)}`);
       this.toSwim(v);
       return;
@@ -535,7 +536,7 @@ export class River {
       this.vy = 0;
       this.mode = 'bank';
       if (h > 3.2) {
-        this.hurt((h - 3.2) * 12);
+        this.hurt(fallDamage(h));
         this.d.moves.events.push('landHard');
         this.d.play.shake = Math.max(this.d.play.shake, Math.min(0.6, h * 0.05));
       } else if (h > 0.4) this.d.moves.events.push('land');

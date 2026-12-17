@@ -37,8 +37,17 @@ export function useCarHalf(t: [number, number][]) {
 export const RAG = {
   /** Gravity (m/s²). */
   gravity: 9.8,
-  /** Share of a sliding part's speed lost per step in contact with the ground (0..1). */
+  /** Share of a sliding part's speed lost per step in contact with the ground (0..1), below `slideFrom`. */
   friction: 0.32,
+  /** Faster than this (m/s along the ground) a part slides: Coulomb friction `mu` (of the push into the ground) instead. */
+  slideFrom: 1.4,
+  mu: 0.7,
+  /** Hitting the ground faster than `bounceFrom` (m/s), a part comes back up with this share of the speed. */
+  bounce: 0.2,
+  bounceFrom: 4,
+  /** Hitting a wall faster than `bounceFrom`: the share of the speed it bounces back with; the slide lost along it per step. */
+  wallBounce: 0.25,
+  wallFriction: 0.18,
   /** Air drag: share of speed lost per second. */
   drag: 0.08,
   /** Solver passes per step (more: stiffer links, more time). */
@@ -231,6 +240,8 @@ export class Ragdoll implements RagView {
   mode: Mode;
   floor0: number;
   keep?: (x: number, z: number) => [number, number];
+  /** Tops above the street a part can land on (roofs, parked cars: play/tumble.ts for the protagonist): absolute height at most `y`, or -Infinity. */
+  over?: (x: number, z: number, y: number) => number;
   tone: number;
   thudT = 0;
   /** Frame it was last listed (bodies whose walker is gone are let go). */
@@ -246,6 +257,7 @@ export class Ragdoll implements RagView {
     this.mode = mode;
     this.floor0 = w.y;
     this.keep = (w as { keep?: (x: number, z: number) => [number, number] }).keep;
+    this.over = (w as { over?: (x: number, z: number, y: number) => number }).over;
     this.bones = new Float32Array(nb * 12);
     this.piv = Float32Array.from(rest.piv as ArrayLike<number>);
     const s = w.scale;
@@ -301,7 +313,8 @@ export class Ragdoll implements RagView {
       this.p[i * 3 + 2] = X[i * 3 + 2] - vz;
     }
     const st = (w as { st?: string; dead?: boolean }).st;
-    this.tone = (w as { dead?: boolean }).dead ? 0.55 : st === 'fly' ? 0.4 : 1;
+    const limp = (w as { limp?: number }).limp;
+    this.tone = limp !== undefined ? limp : (w as { dead?: boolean }).dead ? 0.55 : st === 'fly' ? 0.4 : 1;
     this.output(w);
   }
 
@@ -428,31 +441,38 @@ export class Ragdoll implements RagView {
       const o = i * 3, nx = this.wn[i * 2], nz = this.wn[i * 2 + 1];
       if (nx * X[o] + nz * X[o + 2] - this.wd[i] > 0.02) continue;
       const vn = (X[o] - P[o]) * nx + (X[o + 2] - P[o + 2]) * nz;
-      // No speed into the wall, and being pushed out of it does not throw the part off it.
+      // No speed into the wall (a hard hit bounces off a little), and being pushed out of it does
+      // not throw the part off it.
       const cap = 0.5 * h;
       if (vn < 0 || vn > cap) {
-        const dv = vn < 0 ? vn : vn - cap;
+        const dv = vn < 0 ? vn * (-vn > RAG.bounceFrom * h ? 1 + RAG.wallBounce : 1) : vn - cap;
         P[o] += nx * dv;
         P[o + 2] += nz * dv;
       }
-      P[o] += (X[o] - P[o]) * 0.3;
-      P[o + 2] += (X[o + 2] - P[o + 2]) * 0.3;
+      P[o] += (X[o] - P[o]) * RAG.wallFriction;
+      P[o + 2] += (X[o + 2] - P[o + 2]) * RAG.wallFriction;
     }
     if (this.mode === 'street' && cars.length) this.collideCars(cars, carV);
-    // Landing and friction: a part touching the floor loses its fall and part of its slide.
+    // Landing and friction: a part touching the floor loses its fall (a hard landing bounces a
+    // little) and part of its slide: slow, a share per step (it comes to rest); fast, Coulomb
+    // friction from how hard it is pressed down (a thrown body slides and rolls on).
     let thud = 0;
-    const fr = RAG.friction;
+    const fr = RAG.friction, slide = RAG.slideFrom * h, gh0 = gh;
     for (let i = 0; i < n; i++) {
       if (!this.gHas[i]) continue;
       const o = i * 3;
       if (X[o + 1] > this.g[i] + this.r[i] + 0.012) continue;
       const vy = X[o + 1] - P[o + 1];
+      let press = gh0;
       if (vy < 0) {
         if ((i === PEL || i === BEL || i === HED) && -vy / h > thud) thud = -vy / h;
-        P[o + 1] = X[o + 1];
+        press -= vy;
+        P[o + 1] = -vy > RAG.bounceFrom * h ? X[o + 1] + vy * RAG.bounce : X[o + 1];
       } else if (vy > 0.6 * h) P[o + 1] = X[o + 1] - 0.6 * h; // lifted onto a kerb or step edge: no throw upwards
-      P[o] += (X[o] - P[o]) * fr;
-      P[o + 2] += (X[o + 2] - P[o + 2]) * fr;
+      const tx = X[o] - P[o], tz = X[o + 2] - P[o + 2], tl = Math.hypot(tx, tz);
+      const k = tl < slide ? fr : Math.min(1, (RAG.mu * press) / tl);
+      P[o] += tx * k;
+      P[o + 2] += tz * k;
     }
     this.t += h;
     // Still?
@@ -657,13 +677,21 @@ export class Ragdoll implements RagView {
       }
       // A part that has hardly moved since it was last looked at keeps what was found then.
       const ex = X[o] - this.sx[i], ez = X[o + 2] - this.sz[i];
-      if (this.gHas[i] && ex * ex + ez * ez < 0.0009) continue;
-      const q = game.resolve_circle(X[o], X[o + 2], Math.max(r, 0.1));
-      if (q[0] !== X[o] || q[1] !== X[o + 2]) this.wall(i, q[0], q[1]);
+      if (this.gHas[i] && ex * ex + ez * ez < 0.0009 && !this.over) continue;
+      const x = X[o], z = X[o + 2], e = r * 0.7;
+      // Over a roof or a parked car (asked from where the part was before this step too, so a
+      // fast fall cannot pass through a top between two steps): its top is the floor and the
+      // walls of the street below do not apply.
+      const top = this.over ? this.over(x, z, Math.max(X[o + 1], P[o + 1]) - r + 0.05) : -Infinity;
+      const gy = game.ground_y(x, z);
+      this.wHas[i] = 0;
+      if (top <= gy + 0.3) {
+        const q = game.resolve_circle(x, z, Math.max(r, 0.1));
+        if (q[0] !== x || q[1] !== z) this.wall(i, q[0], q[1]);
+      }
       // The highest floor under the part's footprint: it rests on a kerb or stair edge rather
       // than dropping to the lower side and being lifted back.
-      const x = X[o], z = X[o + 2], e = r * 0.7;
-      this.g[i] = Math.max(game.ground_y(x, z), game.ground_y(x + e, z), game.ground_y(x - e, z), game.ground_y(x, z + e), game.ground_y(x, z - e));
+      this.g[i] = Math.max(top, gy, game.ground_y(x + e, z), game.ground_y(x - e, z), game.ground_y(x, z + e), game.ground_y(x, z - e));
       this.gHas[i] = 1;
       this.sx[i] = x;
       this.sz[i] = z;

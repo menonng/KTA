@@ -342,7 +342,7 @@ function waterMat(field: RiverField, tex: THREE.Texture, box: number[]) {
       .replace(
         '#include <normal_fragment_maps>',
         `{
-          float dist = length(vWW - cameraPosition);
+          float dist = length(vWW - ktaCam);
           vec2 p = vWW.xz;
           // A slow, wide sample of the same map does two jobs: it bends the sampling positions so crest
           // lines wander instead of running straight (straight crossing crests read as a lattice from

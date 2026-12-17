@@ -72,7 +72,7 @@ const inPoly = (pts: Float32Array, x: number, z: number) => {
 /** The depth reset over the glass (see the header): writes the far plane, no colour. */
 function maskMaterial() {
   return new THREE.ShaderMaterial({
-    vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    vertexShader: '#include <kta_warp_vertex>\nvoid main() { gl_Position = projectionMatrix * ktaMV(position); }',
     fragmentShader: 'void main() { gl_FragColor = vec4(0.0); gl_FragDepth = 1.0; }',
     depthFunc: THREE.AlwaysDepth,
     depthWrite: true,
