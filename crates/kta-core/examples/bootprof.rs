@@ -67,6 +67,20 @@ fn main() {
                 q.iter().for_each(|p| (eat(p[0]), eat(p[1])).1);
                 eat(*t);
             }
+            // The walking surface, sampled every 1.3 m over 7 x 7 ground cells round the middle.
+            let mut gh = 0xcbf29ce484222325u64;
+            for cz in -3..=3 {
+                for cx in -3..=3 {
+                    let (_, gr) = kta_core::stream::road_cell(&w.map, &w.cells, &w.props.crosswalks, &w.props.platforms, (cx, cz), false);
+                    for i in 0..394 {
+                        for j in 0..394 {
+                            let y = gr.height([cx as f32 * 512.0 + i as f32 * 1.3 + 0.21, cz as f32 * 512.0 + j as f32 * 1.3 + 0.47]);
+                            gh = (gh ^ y.to_bits() as u64).wrapping_mul(0x100000001b3);
+                        }
+                    }
+                }
+            }
+            println!("ground hash {gh:016x}");
             println!("lists hash {g:016x} (crosswalks {}, lamps {}, tactile {}, heads {})", p.crosswalks.len() / 5, p.lamps.len() / 3, p.tactile.len() / 7, p.signal_heads.len() / 7);
         }
     }

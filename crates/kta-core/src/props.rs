@@ -334,6 +334,15 @@ impl Grid {
             }
         }
     }
+    /// Ids filed in the one cell holding p (none outside the grid).
+    fn at(&self, p: P2) -> &[u32] {
+        let cx = ((p[0] - self.min[0]) / self.cell).floor() as i32;
+        let cz = ((p[1] - self.min[1]) / self.cell).floor() as i32;
+        if cx < 0 || cz < 0 || cx >= self.w || cz >= self.h {
+            return &[];
+        }
+        self.cells.get(cx as i64, cz as i64)
+    }
     /// Ids in the cells over [lo, hi] (sorted, once each).
     fn ids_in(&self, lo: P2, hi: P2) -> Vec<u32> {
         let mut v = Vec::new();
@@ -639,6 +648,11 @@ fn junctions(m: &MapData) -> Junctions {
     (verts, jlist)
 }
 
+/// Road segments are filed in the index cells their bounds plus their half width plus this reach.
+const ROAD_PAD: f32 = 6.0;
+/// Building footprints are filed in the index cells their bounds plus this reach (m).
+const BLD_PAD: f32 = 2.0;
+
 /// One road segment for the proximity queries: ends, half width, kind, road index.
 #[derive(Clone, Copy)]
 struct RoadSeg {
@@ -656,6 +670,8 @@ pub struct PropIndex {
     road_grid: Grid,
     road_segs: Vec<RoadSeg>,
     bld_grid: Grid,
+    /// Bounds of each building's footprint (x0, z0, x1, z1).
+    bld_box: Vec<[f32; 4]>,
     junctions: PtGrid,
     /// Surveyed street trees (their map positions).
     trees: PtGrid,
@@ -695,26 +711,27 @@ impl PropIndex {
         road_segs.shrink_to_fit();
         let road_grid = Grid::new(mn, mx, 24.0, &|f| {
             for (id, s) in road_segs.iter().enumerate() {
-                let pad = s.half + 6.0;
+                let pad = s.half + ROAD_PAD;
                 f([s.a[0].min(s.b[0]) - pad, s.a[1].min(s.b[1]) - pad], [s.a[0].max(s.b[0]) + pad, s.a[1].max(s.b[1]) + pad], id as u32);
             }
         });
         let bld_grid = Grid::new(mn, mx, 24.0, &|f| {
             for (i, b) in m.buildings.iter().enumerate() {
                 let (lo, hi) = bbox(&b.pts);
-                f([lo[0] - 2.0, lo[1] - 2.0], [hi[0] + 2.0, hi[1] + 2.0], i as u32);
+                f([lo[0] - BLD_PAD, lo[1] - BLD_PAD], [hi[0] + BLD_PAD, hi[1] + BLD_PAD], i as u32);
             }
         });
+        let bld_box = m.buildings.iter().map(|b| { let (lo, hi) = bbox(&b.pts); [lo[0], lo[1], hi[0], hi[1]] }).collect();
         let (_, jlist) = junctions(m);
         let pts: Vec<P2> = jlist.iter().map(|j| j.0).collect();
         let tree_pts: Vec<P2> = m.trees.iter().map(|t| [t.x, t.z]).collect();
         let stop_pts: Vec<P2> = m.stops.iter().map(|t| [t.x, t.z]).collect();
-        PropIndex { road_grid, road_segs, bld_grid, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), streets: crate::streets::StreetStyles::new(m) }
+        PropIndex { road_grid, road_segs, bld_grid, bld_box, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), streets: crate::streets::StreetStyles::new(m) }
     }
 
     /// Approximate bytes held.
     pub fn bytes(&self) -> usize {
-        self.road_grid.bytes() + self.bld_grid.bytes() + self.road_segs.capacity() * std::mem::size_of::<RoadSeg>() + self.junctions.bytes() + self.trees.bytes() + self.stops.bytes() + self.downtown.bytes() + self.streets.bytes()
+        self.road_grid.bytes() + self.bld_grid.bytes() + self.bld_box.capacity() * 16 + self.road_segs.capacity() * std::mem::size_of::<RoadSeg>() + self.junctions.bytes() + self.trees.bytes() + self.stops.bytes() + self.downtown.bytes() + self.streets.bytes()
     }
 }
 
@@ -751,6 +768,8 @@ pub struct Props {
     listed: HashSet<Key>,
     /// The index the placement asks, kept for the cell builds.
     ix: PropIndex,
+    /// The subway entrances by cell, kept for the cell builds.
+    ents: EntCells,
     /// Solid footprints (corner quads) for the collision grid: parked cars,
     /// street cabinets.
     pub obstacles: Vec<([P2; 4], f32)>,
@@ -796,10 +815,33 @@ struct Ctx<'a> {
 impl<'a> Ctx<'a> {
     /// Nearest road (distance beyond its edge, kind) within `r` of p.
     fn road_near(&mut self, p: P2, r: f32) -> Option<(f32, u8)> {
-        self.ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
+        // Every segment within r of p (r <= ROAD_PAD) is filed in p's own cell. The nearest wins
+        // and the first of equals in the 3 x 3 order; equals of another kind (the own cell lists
+        // them in another order) send the query round the 3 x 3 cells as before.
+        let ix = self.ix;
+        if r < ROAD_PAD - 0.05 {
+            let mut best: Option<(f32, u8)> = None;
+            let mut tie = false;
+            for &i in ix.road_grid.at(p) {
+                let RoadSeg { a, b, half, kind: k, .. } = ix.road_segs[i as usize];
+                let (c, _) = closest_on_segment(p, a, b);
+                let d = crate::geom::dist2(p, c).sqrt() - half;
+                if d < r {
+                    match best {
+                        Some(bb) if d == bb.0 => tie |= k != bb.1,
+                        Some(bb) if d > bb.0 => {}
+                        _ => (best, tie) = (Some((d, k)), false),
+                    }
+                }
+            }
+            if !tie {
+                return best;
+            }
+        }
+        ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
         let mut best: Option<(f32, u8)> = None;
         for &i in &self.tmp {
-            let RoadSeg { a, b, half, kind: k, .. } = self.ix.road_segs[i as usize];
+            let RoadSeg { a, b, half, kind: k, .. } = ix.road_segs[i as usize];
             let (c, _) = closest_on_segment(p, a, b);
             let d = crate::geom::dist2(p, c).sqrt() - half;
             if d < r && best.map_or(true, |bb| d < bb.0) {
@@ -808,32 +850,67 @@ impl<'a> Ctx<'a> {
         }
         best
     }
+    /// The road segments to look at for a query reaching `reach` beyond a carriageway's edge:
+    /// p's own cell if every segment that near is filed there (ROAD_PAD), else the 3 x 3 cells.
+    /// Only for queries whose answer does not hang on the order (any).
+    fn road_cands(&mut self, p: P2, reach: f32) -> &[u32] {
+        if reach < ROAD_PAD - 0.05 {
+            return self.ix.road_grid.at(p);
+        }
+        self.ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
+        &self.tmp
+    }
     /// If p lies on a carriageway (or within `margin` of its edge), the point
     /// pushed out to `margin` beyond the edge, with that road's kind.
     fn out_of_carriageway(&mut self, p: P2, margin: f32) -> Option<(P2, u8)> {
+        // As road_near: p's own cell when every carriageway within margin is filed there, unless
+        // two of them press in exactly as far (then the 3 x 3 order decides, as before).
+        if margin < ROAD_PAD - 0.05 {
+            let mut best: Option<(f32, P2, u8)> = None;
+            let mut tie = false;
+            for &i in self.ix.road_grid.at(p) {
+                if let Some((pen, q, k)) = Self::push_out(self.ix.road_segs[i as usize], p, margin) {
+                    match best {
+                        Some(bb) if pen == bb.0 => tie = true,
+                        Some(bb) if pen < bb.0 => {}
+                        _ => (best, tie) = (Some((pen, q, k)), false),
+                    }
+                }
+            }
+            if !tie {
+                return best.map(|b| (b.1, b.2));
+            }
+        }
         self.ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
         let mut best: Option<(f32, P2, u8)> = None;
         for &i in &self.tmp {
-            let RoadSeg { a, b, half, kind: k, .. } = self.ix.road_segs[i as usize];
-            if matches!(k & !ONEWAY, road::FOOTWAY | road::PEDESTRIAN) {
-                continue;
-            }
-            let (c, _) = closest_on_segment(p, a, b);
-            let d = crate::geom::dist2(p, c).sqrt();
-            if d < half + margin {
-                let pen = half + margin - d;
+            if let Some((pen, q, k)) = Self::push_out(self.ix.road_segs[i as usize], p, margin) {
                 if best.map_or(true, |bb| pen > bb.0) {
-                    let n = if d > 1e-3 {
-                        [(p[0] - c[0]) / d, (p[1] - c[1]) / d]
-                    } else {
-                        let l = crate::geom::dist2(a, b).sqrt().max(1e-3);
-                        [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]
-                    };
-                    best = Some((pen, [c[0] + n[0] * (half + margin), c[1] + n[1] * (half + margin)], k));
+                    best = Some((pen, q, k));
                 }
             }
         }
         best.map(|b| (b.1, b.2))
+    }
+    /// How far p lies within `margin` of a carriageway segment's edge, and p pushed out to
+    /// `margin` beyond it (none for footways and pedestrian streets, or p further out).
+    fn push_out(s: RoadSeg, p: P2, margin: f32) -> Option<(f32, P2, u8)> {
+        let RoadSeg { a, b, half, kind: k, .. } = s;
+        if matches!(k & !ONEWAY, road::FOOTWAY | road::PEDESTRIAN) {
+            return None;
+        }
+        let (c, _) = closest_on_segment(p, a, b);
+        let d = crate::geom::dist2(p, c).sqrt();
+        if d >= half + margin {
+            return None;
+        }
+        let n = if d > 1e-3 {
+            [(p[0] - c[0]) / d, (p[1] - c[1]) / d]
+        } else {
+            let l = crate::geom::dist2(a, b).sqrt().max(1e-3);
+            [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]
+        };
+        Some((half + margin - d, [c[0] + n[0] * (half + margin), c[1] + n[1] * (half + margin)], k))
     }
     /// Does p lie within `margin` of a carriageway general traffic drives (not a footway, a
     /// pedestrian street or a median busway)?
@@ -843,9 +920,9 @@ impl<'a> Ctx<'a> {
     /// As `in_traffic_lane`; with `main` only the roads the moving traffic drives (primary to
     /// tertiary and slip roads), not alleys and service ways.
     fn in_lane(&mut self, p: P2, margin: f32, main: bool) -> bool {
-        self.ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
-        self.tmp.iter().any(|&i| {
-            let RoadSeg { a, b, half, kind: k, .. } = self.ix.road_segs[i as usize];
+        let segs = &self.ix.road_segs;
+        self.road_cands(p, margin).iter().any(|&i| {
+            let RoadSeg { a, b, half, kind: k, .. } = segs[i as usize];
             let k = k & !ONEWAY;
             if matches!(k, road::FOOTWAY | road::PEDESTRIAN | road::BUS) || main && !matches!(k, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK) {
                 return false;
@@ -858,9 +935,9 @@ impl<'a> Ctx<'a> {
     /// main road, the middle `setback::clear` metres either side of an alley's centre line (an
     /// alley's drawn width often takes in the doorsteps)?
     fn in_drive_band(&mut self, p: P2, margin: f32) -> bool {
-        self.ix.road_grid.near(p, &mut self.tmp, &mut self.seen);
-        self.tmp.iter().any(|&i| {
-            let RoadSeg { a, b, half, kind: k, .. } = self.ix.road_segs[i as usize];
+        let segs = &self.ix.road_segs;
+        self.road_cands(p, margin).iter().any(|&i| {
+            let RoadSeg { a, b, half, kind: k, .. } = segs[i as usize];
             let band = match k & !ONEWAY {
                 road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK => half,
                 road::RESIDENTIAL | road::SERVICE => half.min(1.8),
@@ -886,8 +963,21 @@ impl<'a> Ctx<'a> {
         best.map(|b| b.1)
     }
     fn in_building(&mut self, p: P2, margin: f32) -> bool {
-        self.ix.bld_grid.near(p, &mut self.tmp, &mut self.seen);
-        for &i in &self.tmp {
+        // Every footprint p is in or within `margin` of has p inside its bounds + margin, and the
+        // grid files each one in every cell its bounds + BLD_PAD reach: with margin <= BLD_PAD p's
+        // own cell lists them all (the answer is only yes or no, so the order does not matter).
+        let ix = self.ix;
+        let own = margin < BLD_PAD - 0.05;
+        if !own {
+            ix.bld_grid.near(p, &mut self.tmp, &mut self.seen);
+        }
+        let ids: &[u32] = if own { ix.bld_grid.at(p) } else { &self.tmp };
+        for &i in ids {
+            // (bounds first, a hair wider than the margin for rounding)
+            let (bb, r) = (ix.bld_box[i as usize], margin + 0.01);
+            if p[0] < bb[0] - r || p[0] > bb[2] + r || p[1] < bb[1] - r || p[1] > bb[3] + r {
+                continue;
+            }
             let b = &self.m.buildings[i as usize];
             if point_in_polygon(p, &b.pts) {
                 return true;
@@ -937,6 +1027,7 @@ fn yaw_of(n: P2) -> f32 {
 
 /// Subway entrances by 32 m cell (an opening and its pad span less than a cell): "does q stand in
 /// a stair opening or on its parapets (plus pad)" without a pass over every entrance.
+#[derive(Default)]
 struct EntCells(FastMap<(i32, i32), Vec<(P2, f32)>>);
 
 impl EntCells {
@@ -1003,6 +1094,7 @@ impl Props {
             fixed: HashMap::new(),
             listed: HashSet::new(),
             ix: PropIndex::default(),
+            ents: EntCells::default(),
             wire_spans: Vec::new(),
             crosswalks: Vec::new(),
             lamps: Vec::new(),
@@ -1099,6 +1191,7 @@ impl Props {
             p.obstacle([e.x + az[0] * o, e.z + az[1] * o], e.yaw, ENT_HALF_W + ENT_WALL, ENT_WALL * 0.5, ENT_PARAPET);
         }
         p.ix = ix;
+        p.ents = ents;
         p.shrink();
         p
     }
@@ -1143,9 +1236,8 @@ impl Props {
         p.place_stops(&mut ctx, Some(&stops));
         let mut prims = p.cells.remove(&k).unwrap_or_default();
         let mut insts = p.insts.remove(&k).unwrap_or_default();
-        let ents = EntCells::new(m);
-        ents.prims(&mut prims);
-        ents.insts(&mut insts);
+        self.ents.prims(&mut prims);
+        self.ents.insts(&mut insts);
         if let Some(f) = self.fixed.get(&k) {
             insts.extend_from_slice(f);
         }
