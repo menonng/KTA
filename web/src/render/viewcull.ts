@@ -18,7 +18,7 @@
 // Underground the sun's shadow map is not redrawn while the street is hidden (it would lose the
 // city's shadows); it is redrawn on the first frame the street shows again.
 import * as THREE from 'three';
-import { warpedFrustum } from './terrain';
+import { terrainRange, warpedFrustum } from './terrain';
 
 /** Top-level names of layers that are wholly at or above the street. */
 const SURFACE_NAMES = ['hanriver', 'railway', 'roadside', 'lane-marks', 'boats', 'facilities', 'landmarks', 'kta-skyline-filler', 'park', 'complex', 'rooftop', 'street store', 'kit', 'surface:'];
@@ -42,16 +42,24 @@ const BELOW = -2.5, ABOVE = 0.5;
 export class PlaceCull {
   /** Debug and tests: off draws everything (?nocull starts it off). */
   enabled = true;
-  /** What the last frame hid: 0 nothing, 1 the street, 2 the stations. */
+  /** What the last frame hid: 0 nothing, 1 the street, 2 the stations, 3 the street but what an
+   * opening shows, 4 the stations but what an opening shows. */
   state = 0;
   /** Frames that hid the street / the stations since the start. */
-  readonly counts = { street: 0, station: 0, frames: 0 };
+  readonly counts = { street: 0, station: 0, portal: 0, frames: 0 };
   private hidden: THREE.Object3D[] = [];
   private boxes: THREE.Box3[] = [];
   private holeCount = -1;
   private readonly frustum = new THREE.Frustum();
   private readonly pm = new THREE.Matrix4();
   private readonly isSurface = new WeakMap<THREE.Object3D, boolean>();
+  private readonly seen: THREE.Box3[] = [];
+  private readonly portal = new THREE.Frustum();
+  private readonly sub = new THREE.Matrix4();
+  private readonly tmpSphere = new THREE.Sphere();
+  private readonly rng: [number, number] = [0, 0];
+  /** Last frame: things hidden, and the time begin() took (ms). */
+  readonly last = { hidden: 0, ms: 0 };
   private shadowOwed = false;
 
   constructor(
@@ -81,17 +89,83 @@ export class PlaceCull {
     });
   }
 
-  /** Whether a street opening within `reach` of the camera is in its view. */
-  private openingInView(camera: THREE.Camera, reach: number) {
+  /** The street openings within `reach` of the camera that are in its view (in `this.seen`). */
+  private openingsInView(camera: THREE.Camera, reach: number) {
     if (this.holes().length !== this.holeCount) this.rebuild();
     const p = camera.position;
     warpedFrustum(this.frustum, camera, this.pm);
+    this.seen.length = 0;
     for (const b of this.boxes) {
       const dx = Math.max(b.min.x - p.x, 0, p.x - b.max.x), dz = Math.max(b.min.z - p.z, 0, p.z - b.max.z);
       if (dx * dx + dz * dz > reach * reach) continue;
-      if (this.frustum.intersectsBox(b)) return true;
+      if (this.frustum.intersectsBox(b)) this.seen.push(b);
     }
-    return false;
+    return this.seen.length;
+  }
+
+  /**
+   * The part of the view seen through the openings in `this.seen` (their boxes' screen rectangle,
+   * a little larger), as a frustum in `this.portal`: false when an opening is too near the eye to
+   * project (on the stairs), when nothing is to be culled.
+   */
+  private portalFrustum() {
+    const e = this.pm.elements;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const b of this.seen) {
+      terrainRange((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, Math.hypot(b.max.x - b.min.x, b.max.z - b.min.z) / 2, this.rng);
+      for (let i = 0; i < 16; i++) {
+        const x = i & 1 ? b.max.x : b.min.x, z = i & 2 ? b.max.z : b.min.z;
+        const y = (i & 4 ? b.max.y : b.min.y) + this.rng[i & 8 ? 1 : 0];
+        const w = e[3] * x + e[7] * y + e[11] * z + e[15];
+        if (w < 0.5) return false;
+        const cx = (e[0] * x + e[4] * y + e[8] * z + e[12]) / w, cy = (e[1] * x + e[5] * y + e[9] * z + e[13]) / w;
+        x0 = Math.min(x0, cx);
+        x1 = Math.max(x1, cx);
+        y0 = Math.min(y0, cy);
+        y1 = Math.max(y1, cy);
+      }
+    }
+    // (a margin for what moved since the matrices were last updated, and for the land's lift)
+    x0 = Math.max(-1, x0 - 0.06);
+    x1 = Math.min(1, x1 + 0.06);
+    y0 = Math.max(-1, y0 - 0.06);
+    y1 = Math.min(1, y1 + 0.06);
+    if (x0 >= x1 || y0 >= y1) return false;
+    const sx = (x1 - x0) / 2, sy = (y1 - y0) / 2, cx = (x1 + x0) / 2, cy = (y1 + y0) / 2;
+    this.sub.set(1 / sx, 0, 0, -cx / sx, 0, 1 / sy, 0, -cy / sy, 0, 0, 1, 0, 0, 0, 0, 1).multiply(this.pm);
+    this.portal.setFromProjectionMatrix(this.sub);
+    return true;
+  }
+
+  /** Whether a drawable is outside the portal frustum (its bounds lifted as the land lifts it). */
+  private outside(o: THREE.Object3D) {
+    const m = o as THREE.Mesh;
+    let s: THREE.Sphere | null;
+    if ((m as unknown as THREE.InstancedMesh).isInstancedMesh) s = (m as unknown as THREE.InstancedMesh).boundingSphere;
+    else {
+      const g = m.geometry;
+      if (!g) return false;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      s = g.boundingSphere;
+    }
+    if (!s || s.radius < 0 || !Number.isFinite(s.radius)) return false;
+    const t = this.tmpSphere.copy(s).applyMatrix4(o.matrixWorld);
+    terrainRange(t.center.x, t.center.z, t.radius, this.rng);
+    t.center.y += (this.rng[0] + this.rng[1]) / 2;
+    t.radius += (this.rng[1] - this.rng[0]) / 2 + 1;
+    return !this.portal.intersectsSphere(t);
+  }
+
+  /** Hide what under `o` (down to `depth` levels) is out of the portal. */
+  private cullTree(o: THREE.Object3D, depth: number) {
+    if (!o.visible) return;
+    const d = o as THREE.Mesh;
+    if (d.isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite) {
+      if (o.frustumCulled && this.outside(o)) this.hide(o);
+      return;
+    }
+    if ((o as THREE.LOD).isLOD || depth <= 0) return;
+    for (const c of o.children) this.cullTree(c, depth - 1);
   }
 
   /**
@@ -100,16 +174,30 @@ export class PlaceCull {
    * `showAll`: the stations are being looked at from anywhere (debug shots).
    */
   begin(camera: THREE.PerspectiveCamera, below: boolean, cellar: boolean, showAll: boolean) {
+    const t0 = performance.now();
     this.state = 0;
     this.counts.frames++;
-    if (!this.enabled) return this.owe();
+    if (!this.enabled) this.owe();
+    else this.decide(camera, below, cellar, showAll);
+    this.last.hidden = this.hidden.length;
+    this.last.ms = performance.now() - t0;
+  }
+
+  private decide(camera: THREE.PerspectiveCamera, below: boolean, cellar: boolean, showAll: boolean) {
     const y = camera.position.y;
     if (below && !cellar && y < BELOW) {
-      if (this.openingInView(camera, UNDER_REACH)) return this.owe();
-      for (const o of this.scene.children) if (o.visible && this.surface(o)) this.hide(o);
-      this.state = 1;
-      this.counts.street++;
-      // the shadow map keeps the city's shadows until the street is seen again
+      if (!this.openingsInView(camera, UNDER_REACH)) {
+        for (const o of this.scene.children) if (o.visible && this.surface(o)) this.hide(o);
+        this.state = 1;
+        this.counts.street++;
+      } else {
+        // Up a stair well: only what is seen through the opening.
+        if (!this.portalFrustum()) return this.owe();
+        for (const o of this.scene.children) if (this.surface(o)) this.cullTree(o, 1);
+        this.state = 3;
+        this.counts.portal++;
+      }
+      // the shadow map keeps the city's shadows until the street is seen whole again
       if (this.renderer.shadowMap.needsUpdate) {
         this.renderer.shadowMap.needsUpdate = false;
         this.shadowOwed = true;
@@ -119,10 +207,17 @@ export class PlaceCull {
     this.owe();
     if (!below && !showAll && y > ABOVE) {
       const g = this.stationGroup();
-      if (!g || !g.visible || !g.parent || this.openingInView(camera, STREET_REACH)) return;
-      this.hide(g);
-      this.state = 2;
-      this.counts.station++;
+      if (!g || !g.visible || !g.parent) return;
+      if (!this.openingsInView(camera, STREET_REACH)) {
+        this.hide(g);
+        this.state = 2;
+        this.counts.station++;
+      } else if (this.portalFrustum()) {
+        // Down a stair well: only the parts of the halls seen through the opening.
+        this.cullTree(g, 4);
+        this.state = 4;
+        this.counts.portal++;
+      }
     }
   }
 
