@@ -17,9 +17,15 @@ fn main() {
             Some(b) => b.merge(m),
         }
     }
-    let m = map.unwrap();
+    let mut m = map.unwrap();
+    kta_core::subway::densify_above_tracks(&mut m);
     let (cx, cz, r): (f32, f32, f32) = (a[3].parse().unwrap(), a[4].parse().unwrap(), a[5].parse().unwrap());
     let rw = railway::Railway::new(&m);
+    for p in &rw.piers {
+        if (p.p[0] - cx).abs() < r && (p.p[1] - cz).abs() < r {
+            println!("pier [{:.1}, {:.1}] half {:.1} h {:.2}", p.p[0], p.p[1], p.half, p.h);
+        }
+    }
     for (ti, t) in m.tracks.iter().enumerate() {
         if !t.pts.iter().any(|p| (p[0] - cx).abs() < r && (p[1] - cz).abs() < r) {
             continue;

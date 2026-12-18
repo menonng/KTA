@@ -906,11 +906,13 @@ pub const ABOVE_GZ: f32 = 15.0;
 /// Stations whose exits past a number serve another line underground (당산: 1-6 Line 2, 7-13
 /// Line 9, itwiki): those keep their stairs down.
 pub const ABOVE_EXITS: &[(&str, u8)] = &[("당산", 6)];
-/// Platform floor over the rail head (station.ts lays the track bed and rails so).
-pub const RAIL_BELOW: f32 = 0.9;
+/// The railway's track level (its deck under the ballast: crate::railway, render/railway.ts,
+/// whose rail heads stand 0.46 m over it) under an elevated platform's floor: the rail heads
+/// then meet station.ts's, 0.905 m under the floor.
+pub const RAIL_BELOW: f32 = 1.365;
 /// Flat viaduct either side of an elevated station's middle before it eases to the line's level
-/// (the trains brake in and pull out level: subwaytrain.ts RUN).
-pub const ABOVE_FLAT: f32 = 200.0;
+/// (the trains brake in and pull out level: subwaytrain.ts RUN, 167 m, and half a train more).
+pub const ABOVE_FLAT: f32 = 280.0;
 
 /// An elevated station's form: platform floor, concourse floor (m over the street), side platforms.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1056,6 +1058,18 @@ pub fn densify_above_tracks(m: &mut MapData) -> usize {
         }
     }
     added
+}
+
+/// A viaduct pier under an elevated station's concourse (crate::railway's, on the axis): it
+/// carries the concourse slab on a cap as wide as the concourse instead of the deck on its own.
+/// Returns the level the pier's top is drawn to (its cap meets the slab's underside) and the
+/// cap's half width.
+pub fn above_pier(st: &[(P2, f32, Above, u8, u16)], p: P2) -> Option<(f32, f32)> {
+    st.iter().find_map(|(c, yaw, a, line, _)| {
+        let l = frame(*c, *yaw).local(p);
+        let hz = line_cars(*line) * 10.0 + 2.0 - ABOVE_CC_SHORT;
+        (l[0].abs() < 12.0 && l[1].abs() <= hz + 2.0).then_some((a.yc + 1.0, ABOVE_CC_HX))
+    })
 }
 
 /// A street exit's climb to an elevated concourse at y: its flights' count, rise and run.

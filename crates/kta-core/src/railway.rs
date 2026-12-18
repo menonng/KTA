@@ -365,6 +365,14 @@ impl Railway {
             }
             merged.push(p);
         }
+        // (under an elevated station the piers carry its concourse: crate::subway)
+        let above = crate::subway::above_stations(m);
+        for p in merged.iter_mut() {
+            if let Some((h, half)) = crate::subway::above_pier(&above, p.p) {
+                p.h = h;
+                p.half = half;
+            }
+        }
         Railway { ys, beside, spans, fences, piers: merged, stats }
     }
 

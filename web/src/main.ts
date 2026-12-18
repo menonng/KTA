@@ -2263,6 +2263,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // The pilot's houses now stand on their own platforms: lay the plinths again without them.
     if (hillside) void plinthsIn.then((p) => p?.build(game));
   });
+  // Elevated stations' shells (render/aboveground.ts): roofs, walls, the storey under the
+  // platforms, the climbing exits' canopies and bridges; loaded only where the map has one.
+  let aboveG: import('./render/aboveground').AboveGround | null = null;
+  void framesDrawn.then(async () => {
+    if (!game.up_exits().length && !Array.from(game.under_features()).some((v, i) => i % 7 === 0 && v === 7)) return;
+    const { AboveGround } = await import('./render/aboveground');
+    aboveG = AboveGround.load(game, scene, lms.onModel);
+    Object.assign(api, { above: aboveG });
+  });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
   function collectStats() {
@@ -2500,7 +2509,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // car is drawn where the car is now). In the station: no sun or sky, cool white even light
     // from the ceiling lines.
     const riding = ride.inside;
-    const under = game.underground() || riding;
+    // (in an elevated station the core walks its spaces as it does a station's under the street,
+    // but it stands in the open: the sky, the sun and the weather stay)
+    const aloft = game.underground() && !riding && py > 0.5;
+    const under = (game.underground() && !aloft) || riding;
     const inside = !!bm.inside;
     // Streaming and traffic follow the door while the player is down in a black market, and the
     // train's place on the line while riding.
@@ -2649,7 +2661,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     for (const e of station.events) {
       // the other hall's trains are 300 m away down the transfer passage: not heard
       const far = e.x === undefined ? 0 : Math.hypot(e.x - px, (e.z ?? 0) - pz);
-      const k = (py < -9 ? 1 : under ? 0.3 : 0) * Math.max(0, Math.min(1, 1.6 - far / 120));
+      const k = (py < -9 || aloft ? 1 : under ? 0.3 : 0) * Math.max(0, Math.min(1, 1.6 - far / 120));
       if (k > 0) audio.event(e.k, k);
       if (e.k === 'doorOpen' && e.x !== undefined) commuters.doors(e.x, e.z ?? 0, e.i);
     }
@@ -2659,7 +2671,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     commuters.update(dt, wpx, wpy, wpz);
     mark('commuters');
     // (down a black market's stair the light follows the depth: the street stays lit at the door)
-    underK = riding ? 1 : underK + ((bm.here ? bm.underK : under ? 1 : stairK) - underK) * Math.min(1, dt * 3);
+    // (a train out over the street, from an elevated station: daylight)
+    const openRide = riding && (rp?.y ?? -10) > -1.5;
+    underK = riding && !openRide ? 1 : underK + ((bm.here ? bm.underK : under && !openRide ? 1 : stairK) - underK) * Math.min(1, dt * 3);
     if (underK > 0.002) {
       const k = underK;
       env.sun.intensity *= 1 - k;
@@ -2729,6 +2743,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     guard.update(dt, aiming, camera, window.innerWidth, window.innerHeight);
     fac.update(px, pz, env.night.value, now / 1000);
     complexes?.update(dt, px, pz);
+    aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);
     fuel?.update(dt, px, pz);
     uses?.update(dt, px, pz, env.night.value);
     parks?.update(dt, px, pz);

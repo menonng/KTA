@@ -36,7 +36,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 67개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 75개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
@@ -91,8 +91,9 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 빠진 노선 역 보충은 `cargo run --release -p kta-datatool -- --patch-stations <tiles_dir> seoul <stations.json> [x,z ...]`로 기존 타일만 고칩니다(OSM 역 노드 JSON 필요, 원자료는 커밋하지 않습니다).
 
 ### 역
-- 고가·지상역의 실제 구조. 대상은 당산·대림 2호선, 코레일 1호선 대방·신길·영등포·신도림·용산, 경의중앙선 서울역·신촌입니다. 지금은 지하에 임시 상자로 있습니다.
-  - 도로 위에 선 역사 5동(당산 등)은 기둥 위로 올렸습니다(`crates/kta-core/src/overroad.rs`, `web/src/render/elevated.ts`). 승강장·선로를 그 위로 옮기고 출입구 계단을 잇는 일이 남았습니다.
+- 고가역 당산·대림(2호선)은 실제 자리·높이에 섭니다(2026-12-18, 코어 `subway.rs` `above_form`·`above_hall`·`up_exits`, `railway.rs`, 화면 `render/aboveground.ts`, 문서 (64)). 깊이가 음수인 역은 고가 선로 두 가닥 사이에 승강장(기록 높이), 한 층(5.6 m, 추정) 아래 도로 위에 맞이방을 짓고, 가까운 출구는 보도에서 오르는 계단과 덮인 육교로 맞이방에 잇습니다(당산 7~13번은 9호선 출구라 `ABOVE_EXITS`로 뺌). 코어는 이 공간을 지하 역과 같은 규칙으로 걷고(`underground()`가 참), `main.ts` `aloft`가 거리 위에 있으면 하늘·해·날씨를 지상 그대로 둡니다. 역 근처 고가 선로는 승강장 높이에 맞춰 ±280 m 평평합니다. 디버그 `__kta.above.sites/stats/ensure`
+  - 남은 것: 2호선↔9호선(당산 48 m 에스컬레이터)·2호선↔7호선(대림) 환승 통로, 엘리베이터·에스컬레이터, 열차가 승강장 끝 280 m 밖에서 나타나고 사라짐, 열차를 타고 떠나면 경로가 직선으로 기울어 당산철교 상판과 맞지 않음. 코레일 1호선 대방·신길·영등포·신도림·용산과 경의중앙선 서울역·신촌(지상역, 선상 역사)은 아직 지하 임시 상자입니다. OSM 승강장 자료가 타일에 없어 여러 선로 가운데 1호선 승강장 자리를 고르는 일부터 해야 합니다
+  - 도로 위에 선 일반 건물(버스 차로 위 등 3동)은 기둥 위로 올립니다(`crates/kta-core/src/overroad.rs`, `web/src/render/elevated.ts`). 당산 역사 윤곽은 이제 지우고 역 공간으로 짓습니다(`strip_above_buildings`).
 - 9호선 실측 깊이 찾기
 - 대합실이 나뉜 역(광화문·신촌·명동) 나누기
 - 엘리베이터 칸과 이대 경사형 엘리베이터

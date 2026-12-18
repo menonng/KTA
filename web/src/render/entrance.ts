@@ -325,7 +325,12 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
   // In the core's ground-cell order: the walking-surface heights asked here come from a cache of
   // a few cells while the game sets up (each cell is built once).
   const order = game.ground_order(Float32Array.from(list.flatMap((en) => [en.x, en.z])));
+  // (an elevated station's exits climb to its concourse: aboveground.ts draws their stairs)
+  const up = new Set<number>();
+  const U = game.up_exits();
+  for (let k = 0; k < U.length; k += 4) up.add(U[k]);
   for (const i of order) {
+    if (up.has(i)) continue;
     const en = list[i];
     const sn = Math.sin(en.yaw), cs = Math.cos(en.yaw);
     const W = (lx: number, lz: number): [number, number] => [en.x + cs * lx + sn * lz, en.z - sn * lx + cs * lz];
