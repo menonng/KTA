@@ -65,16 +65,34 @@ function drawAtlas(g: CanvasRenderingContext2D) {
   meander(0, TS, 8, 'rgba(26,24,22,0.5)', 0);
   // 1 crack network: thin dark cracks, a few cells (alligator cracking starting)
   for (let i = 0; i < 4; i++) meander(TS, TS, 1.6, 'rgba(20,19,18,0.8)', 4);
-  // 2 oil stain: soft dark blotch with a darker core
+  // 2 oil stain: drips along a lane centre, a faint irregular smear with a few darker drops. The
+  // old one stacked 26 soft discs whose alpha added up to ~0.99 in the middle, which read as a
+  // black hole in the asphalt; real stains darken the surface by a fifth to a third at most.
   {
     const cx = TS * 2 + TS / 2, cy = TS / 2;
-    for (let i = 0; i < 26; i++) {
-      const rad = 20 + r() * 70;
-      const gr = g.createRadialGradient(cx + (r() - 0.5) * 70, cy + (r() - 0.5) * 70, 0, cx, cy, rad);
-      gr.addColorStop(0, `rgba(12,11,14,${0.1 + 0.12 * r()})`);
-      gr.addColorStop(1, 'rgba(12,11,14,0)');
+    for (let i = 0; i < 9; i++) {
+      const px = cx + (r() - 0.5) * 120, py = cy + (r() - 0.5) * 40;
+      const rad = 14 + r() * 40;
+      g.save();
+      g.translate(px, py);
+      g.scale(1, 0.45 + 0.5 * r());
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, rad);
+      gr.addColorStop(0, `rgba(14,13,16,${0.05 + 0.05 * r()})`);
+      gr.addColorStop(0.7, `rgba(14,13,16,${0.02 + 0.03 * r()})`);
+      gr.addColorStop(1, 'rgba(14,13,16,0)');
       g.fillStyle = gr;
-      g.fillRect(TS * 2, 0, TS, TS);
+      g.beginPath();
+      g.arc(0, 0, rad, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+    for (let i = 0; i < 7; i++) {
+      const px = cx + (r() - 0.5) * 100, py = cy + (r() - 0.5) * 22;
+      const rad = 2 + r() * 6;
+      g.fillStyle = `rgba(10,9,12,${0.1 + 0.08 * r()})`;
+      g.beginPath();
+      g.ellipse(px, py, rad, rad * (0.6 + 0.4 * r()), r() * 3, 0, Math.PI * 2);
+      g.fill();
     }
   }
   // 3 round repair (pothole filled with newer, darker asphalt): a ragged disc and its sealed rim
