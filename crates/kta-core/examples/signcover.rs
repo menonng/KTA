@@ -21,6 +21,35 @@ fn main() {
         }
     }
     let m = map.unwrap();
+    if std::env::var("COUNT").is_ok() {
+        let (mut shop, mut street_only, mut none) = (0, 0, 0);
+        for b in &m.buildings {
+            let st = b.street.iter().any(|&x| x);
+            if b.shop { shop += 1 } else if st { street_only += 1 } else { none += 1 }
+        }
+        println!("buildings: shop {shop}, street walls but no shop {street_only}, neither {none}");
+        return;
+    }
+    // SHOW=x,z,r: the shop buildings there (height, storeys, kind, per-wall shop flags)
+    if let Ok(v) = std::env::var("SHOW") {
+        let v: Vec<f32> = v.split(',').map(|x| x.parse().unwrap()).collect();
+        for b in &m.buildings {
+            if b.pts.iter().any(|p| (p[0] - v[0]).hypot(p[1] - v[1]) < v[2]) {
+                let fl: String = (0..b.pts.len()).map(|j| if b.street.get(j).copied().unwrap_or(false) { if b.shop { '1' } else { '3' } } else { '0' }).collect();
+                let n = b.pts.len();
+                let nrm: Vec<String> = (0..n)
+                    .filter(|&j| b.street.get(j).copied().unwrap_or(false))
+                    .map(|j| {
+                        let (p, q) = (b.pts[j], b.pts[(j + 1) % n]);
+                        let l = (q[0] - p[0]).hypot(q[1] - p[1]);
+                        format!("{:.0}m n({:.1},{:.1})", l, (q[1] - p[1]) / l, -(q[0] - p[0]) / l)
+                    })
+                    .collect();
+                println!("h {:.1} lv {} kind {} shop {} walls {} first ({:.0}, {:.0}) street {:?}", b.height, b.levels, b.kind, b.shop, fl, b.pts[0][0], b.pts[0][1], nrm);
+            }
+        }
+        return;
+    }
     let mut areas: Vec<(String, [f32; 3])> = a[3..]
         .iter()
         .map(|s| {
