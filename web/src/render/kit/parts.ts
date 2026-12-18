@@ -290,7 +290,8 @@ function awning(lod: number) {
 /** A box stretched to the instance size (columns of a car park under a villa, lintels,
  * slabs): x -0.5..0.5, y 0..1, z 0..1 of the size. */
 function slab() {
-  const k = new KB().s({ layer: L.RENDER, mode: 0, part: 0, ao: 1 });
+  // (mode 10: the instance's layer offset picks the cladding, L.RENDER + offset)
+  const k = new KB().s({ layer: L.RENDER, mode: 10, part: 0, ao: 1 });
   k.box([0, 0, 0], [0, 0, 0], { a0: [-0.5, 0, 0], a1: [0.5, 1, 1], skip: 'z', aoBottom: 0.8 });
   return k.build();
 }
@@ -1039,6 +1040,88 @@ function cornerKit(lod: number) {
   return k.build();
 }
 
+// ---- villa alleys (다세대·빌라): the shared front door, name plates, banners, garage shutters
+
+/** The shared front door of a villa (공동현관), after the alley photographs: an aluminium frame
+ * with two glass leaves and pull bars, a granite step, the door-phone keypad to the right, the
+ * round motion-sensor lamp over the head (part 1); part 2 a granite canopy, part 3 the mailbox
+ * bank on the wall to the left, part 4 the blue address plate. Origin: the wall at the foot of the
+ * door's middle; +z out of the wall. Fixed size. */
+function entry(lod: number) {
+  const k = new KB().s({ layer: L.SASH, mode: 0, part: 1, ao: 1 });
+  k.box([-0.67, 0, 0], [-0.6, 2.22, 0.1], { aoBottom: 0.8 });
+  k.box([0.6, 0, 0], [0.67, 2.22, 0.1], { aoBottom: 0.8 });
+  k.box([-0.67, 2.14, 0], [0.67, 2.22, 0.1]);
+  k.box([-0.025, 0.02, 0.02], [0.025, 2.14, 0.08]);
+  k.s({ layer: L.GLASS }).box([-0.6, 0.12, 0.045], [0.6, 2.14, 0.055], { skip: 'xXyY' });
+  k.s({ layer: L.SASH }).box([-0.6, 0.02, 0.03], [0.6, 0.12, 0.07]); // kick plates
+  if (lod === 0) {
+    k.s({ layer: L.HAIRLINE });
+    for (const x of [-0.1, 0.1]) {
+      k.box([x - 0.015, 0.85, 0.06], [x + 0.015, 1.35, 0.075]);
+      k.box([x - 0.012, 0.88, 0.055], [x + 0.012, 0.9, 0.07]);
+      k.box([x - 0.012, 1.3, 0.055], [x + 0.012, 1.32, 0.07]);
+    }
+  }
+  k.s({ layer: L.GRANITE }).box([-0.85, 0, 0], [0.85, 0.13, 0.38], { skip: 'z' });
+  // keypad, lamp
+  k.s({ layer: L.PAINT }).box([0.76, 1.22, 0], [0.94, 1.56, 0.045], { skip: 'z', decal: 'Z', decalLayer: L.ENTRY, uv: [0.03, 0.48, 0.47, 0.02] });
+  k.s({ layer: L.PAINT }).box([-0.15, 2.27, 0], [0.15, 2.55, 0.07], { skip: 'z', decal: 'Z', decalLayer: L.ENTRY, uv: [0.52, 0.98, 0.98, 0.52] });
+  // 2: canopy
+  k.s({ part: 2, layer: L.GRANITE }).box([-0.9, 2.62, 0], [0.9, 2.74, 0.95], { skip: 'z', aoBottom: 0.7 });
+  // 3: mailbox bank
+  k.s({ part: 3, layer: L.PAINT }).box([-1.8, 0.95, 0], [-0.95, 1.6, 0.24], { skip: 'z', decal: 'Z', decalLayer: L.ENTRY, uv: [0.5, 0.5, 1, 0], aoBottom: 0.7 });
+  k.s({ part: 3, layer: L.STEEL }).box([-1.82, 1.6, 0], [-0.93, 1.63, 0.27]);
+  // 4: address plate
+  k.s({ part: 4, layer: L.PAINT }).box([0.82, 2.28, 0], [1.22, 2.53, 0.02], { skip: 'z', decal: 'Z', decalLayer: L.ENTRY, uv: [0.02, 0.96, 0.48, 0.52] });
+  return k.build();
+}
+
+/** A villa's name plate: a slab of granite or steel stretched to the instance size (width,
+ * height), the name on its face; parts 1-8 pick the name row of L.VNAME (VILLA_NAMES). Origin:
+ * the wall, bottom middle of the plate. */
+function villaName() {
+  const k = new KB().s({ layer: L.GRANITE, mode: 0, part: 0, ao: 1 });
+  k.box([0, 0, 0], [0, 0, 0.035], { a0: [-0.5, 0, 0], a1: [0.5, 1, 0], skip: 'zZ' });
+  const A: V3[] = [[-0.5, 0, 0], [0.5, 0, 0], [0.5, 1, 0], [-0.5, 1, 0]];
+  const P: V3[] = [[0, 0, 0.035], [0, 0, 0.035], [0, 0, 0.035], [0, 0, 0.035]];
+  // (texture rows run down from the canvas top: v grows downwards)
+  for (let r = 0; r < 8; r++) {
+    const v0 = (r + 1) / 8 - 0.004, v1 = r / 8 + 0.004;
+    k.s({ part: r + 1, layer: L.VNAME, mode: 1 }).plane(P, [0, 0, 1], [[0, v0], [1, v0], [1, v1], [0, v1]], false, A);
+  }
+  return k.build();
+}
+
+/** A vinyl banner tied flat to a balcony front or a wall, stretched to (width, height); parts
+ * 1-4 pick the row of L.BANNER. Origin: bottom middle, on the surface it hangs on. */
+function banner() {
+  const k = new KB().s({ layer: L.BANNER, mode: 1, part: 0, ao: 1 });
+  const A: V3[] = [[-0.5, 0, 0], [0.5, 0, 0], [0.5, 1, 0], [-0.5, 1, 0]];
+  const P: V3[] = [[0, 0, 0.012], [0, 0, 0.012], [0, 0, 0.012], [0, 0, 0.012]];
+  // back (plain sheet seen through from behind)
+  k.s({ layer: L.BANNER, mode: 1 }).plane([[0, 0, 0.008], [0, 0, 0.008], [0, 0, 0.008], [0, 0, 0.008]], [0, 0, -1], [[0.99, 0.995], [0.99, 0.995], [0.99, 0.99], [0.99, 0.99]], false, [A[1], A[0], A[3], A[2]]);
+  for (let r = 0; r < 4; r++) {
+    const v0 = (r + 1) / 4 - 0.004, v1 = r / 4 + 0.004;
+    k.s({ part: r + 1 }).plane(P, [0, 0, 1], [[0, v0], [1, v0], [1, v1], [0, v1]], false, A);
+  }
+  return k.build();
+}
+
+/** Garage roller shutter on a villa's ground floor (차고 셔터): the ribbed curtain stretched to
+ * (width, height), the housing box over it, guide channels at the sides; tinted per instance.
+ * Origin: the wall at the middle of the sill. */
+function shutter(lod: number) {
+  const k = new KB().s({ layer: L.SHUTBOX, mode: 0, part: 0, ao: 1 });
+  k.box([0, 0, 0], [0, 0, 0.05], { a0: [-0.5, 0, 0], a1: [0.5, 1, 0], skip: 'z', aoBottom: 0.75 });
+  k.box([-0.08, 0, 0], [0.08, 0.32, 0.3], { a0: [-0.5, 1, 0], a1: [0.5, 1, 0], skip: 'z', aoBottom: 0.7 });
+  k.s({ layer: L.STEEL });
+  k.box([-0.07, 0, 0], [0, 0, 0.09], { a0: [-0.5, 0, 0], a1: [-0.5, 1, 0], skip: 'z' });
+  k.box([0, 0, 0], [0.07, 0, 0.09], { a0: [0.5, 0, 0], a1: [0.5, 1, 0], skip: 'z' });
+  if (lod === 0) k.box([-0.2, 0.02, 0.05], [0.2, 0.06, 0.08], { a0: [0, 0, 0], a1: [0, 0, 0] }); // bottom bar handle
+  return k.build();
+}
+
 /** All part types in the order the planners index them. */
 export const T = {
   FRAME: 0,
@@ -1061,6 +1144,10 @@ export const T = {
   BAGS: 17,
   SEATS: 18,
   SCOOTER: 19,
+  ENTRY: 20,
+  VNAME: 21,
+  BANNER: 22,
+  SHUTTER: 23,
 } as const;
 
 /** Ring radius (m) the façade parts are drawn to; the far LODs of the big parts reach `far`. */
@@ -1088,6 +1175,10 @@ export function partTypes(ring: number, far: number, low: boolean): PartType[] {
     { name: 'bags', lods: [{ geom: bags(0), far: near * 0.9 }, { geom: bags(1), far: r }], shadow: 0 },
     { name: 'seats', lods: [{ geom: seats(0), far: near }, { geom: seats(1), far: r }], shadow: 0 },
     { name: 'scooter', lods: [{ geom: scooter(0), far: near }, { geom: scooter(1), far: r * 1.1 }], shadow: 0 },
+    { name: 'entry', lods: [{ geom: entry(0), far: near }, { geom: entry(1), far: r }], shadow: 0, fadeOut: 6 },
+    { name: 'vname', lods: [{ geom: villaName(), far: r }], shadow: -1, fadeOut: 6 },
+    { name: 'banner', lods: [{ geom: banner(), far: r * 1.4 }], shadow: -1 },
+    { name: 'shutter', lods: [{ geom: shutter(0), far: near }, { geom: shutter(1), far: r * 1.5 }], shadow: 0 },
   ];
   if (low) {
     // retro tiers: the poles and the rooftop tanks and towers, at their simplest

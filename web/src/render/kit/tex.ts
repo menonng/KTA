@@ -68,7 +68,11 @@ export const L = {
   SEAT: 56, // moulded FRP seat: gloss, scuffs, scratches
   TREAD: 57, // tyre: tread blocks, sidewall lettering band, road dust
   CLOTH: 58, // woven clothing fabric: twill, pilling, creases
-  COUNT: 59,
+  // villa alleys (다세대·빌라), placed by facade.ts
+  ENTRY: 59, // entrance parts atlas: door intercom keypad, mailbox bank, address plate, sensor lamp
+  VNAME: 60, // villa name plates, eight rows (VILLA_NAMES)
+  BANNER: 61, // vinyl rental banners, four rows (BANNERS)
+  COUNT: 62,
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -1339,6 +1343,174 @@ const cloth: Painter = (px) => {
   });
 };
 
+// ---- villa alleys (다세대·빌라) --------------------------------------------------------------
+
+/** Villa names on the front plates (docs/brand-bible.md 3.12; append only: rows are numbers). */
+export const VILLA_NAMES = ['해솔빌라', '다솜하우스', '꿈터빌', '초록지붕빌라', '아름채빌라', '소나무하우스', '동그라미빌라', '은빛마루빌'];
+/** Rental banners on balcony fronts and blank walls (brand-bible 3.12: invented agents, 010-0000-). */
+export const BANNERS: [string, string, string, string][] = [
+  ['원룸 · 투룸 전월세', '즉시 입주 · 풀옵션', '사잇길공인중개사', '010-0000-2741'],
+  ['신축 원룸 임대', '주차 가능 · 엘리베이터', '골목길부동산', '010-0000-5108'],
+  ['투룸 전세', '역세권 · 반려동물 가능', '사잇길공인중개사', '010-0000-2741'],
+  ['상가 · 사무실 임대', '1층 · 실평수 10평', '골목길부동산', '010-0000-5108'],
+];
+
+/** The entrance parts, one quadrant each (canvas y down): top left the intercom keypad of the
+ * shared door (공동현관), top right the mailbox bank, bottom left the blue address plate, bottom
+ * right the round motion-sensor lamp. */
+const entryParts: Painter = (px) => {
+  px.fill(hex(0x9a9c9e), 0.4);
+  px.each((u, v, i) => {
+    // brushed grain over the metal quadrants
+    px.mul(i, 0.96 + 0.06 * vn(u * 0.05, v, 128, 611));
+  });
+  const img = canvasLayer(px.n, (g, n) => {
+    const h = n / 2;
+    // -- intercom keypad: dark faceplate, camera, screen, 4 x 3 keys, call key
+    g.fillStyle = '#2b2e31';
+    g.fillRect(0, 0, h, h);
+    g.fillStyle = '#3a3e42';
+    g.fillRect(h * 0.08, h * 0.05, h * 0.84, h * 0.9);
+    g.fillStyle = '#0b0c0d';
+    g.beginPath();
+    g.arc(h * 0.5, h * 0.13, h * 0.045, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#1d4f5c';
+    g.fillRect(h * 0.2, h * 0.21, h * 0.6, h * 0.14);
+    g.fillStyle = '#8fe3ef';
+    g.font = `700 ${h * 0.08}px ${FONT}`;
+    g.fillText('호수 입력', h * 0.27, h * 0.31);
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+    for (let k = 0; k < 12; k++) {
+      const cx = h * (0.24 + (k % 3) * 0.26), cy = h * (0.45 + Math.floor(k / 3) * 0.11);
+      g.fillStyle = '#c9ccd0';
+      g.fillRect(cx - h * 0.09, cy - h * 0.042, h * 0.18, h * 0.084);
+      g.fillStyle = '#25282b';
+      g.font = `700 ${h * 0.06}px ${FONT}`;
+      g.fillText(keys[k], cx - h * 0.018, cy + h * 0.022);
+    }
+    g.fillStyle = '#2f7a3d';
+    g.fillRect(h * 0.2, h * 0.88, h * 0.6, h * 0.06);
+    // -- mailbox bank: 3 x 3 doors with a slot, a number label and a lock each
+    g.fillStyle = '#7d8185';
+    g.fillRect(h, 0, h, h);
+    for (let r = 0; r < 3; r++)
+      for (let c = 0; c < 3; c++) {
+        const x = h + h * (0.04 + c * 0.32), y = h * (0.04 + r * 0.32);
+        g.fillStyle = '#b9bdc0';
+        g.fillRect(x, y, h * 0.28, h * 0.28);
+        g.fillStyle = '#2a2c2e';
+        g.fillRect(x + h * 0.04, y + h * 0.05, h * 0.2, h * 0.025);
+        g.fillStyle = '#f2f0e8';
+        g.fillRect(x + h * 0.05, y + h * 0.12, h * 0.12, h * 0.06);
+        g.fillStyle = '#222';
+        g.font = `700 ${h * 0.05}px ${FONT}`;
+        g.fillText(`${r + 1}0${c + 1}`, x + h * 0.06, y + h * 0.168);
+        g.fillStyle = '#5b5e61';
+        g.beginPath();
+        g.arc(x + h * 0.22, y + h * 0.15, h * 0.018, 0, Math.PI * 2);
+        g.fill();
+      }
+    // -- address plate: blue with a white rim, the number and a made-up lane name (새터길)
+    g.fillStyle = '#1f3f86';
+    g.fillRect(h * 0.04, h * 1.08, h * 0.92, h * 0.84);
+    g.strokeStyle = '#f1f1f1';
+    g.lineWidth = h * 0.03;
+    g.strokeRect(h * 0.08, h * 1.12, h * 0.84, h * 0.76);
+    g.fillStyle = '#f5f5f2';
+    g.font = `800 ${h * 0.4}px ${FONT}`;
+    g.fillText('17', h * 0.28, h * 1.62);
+    g.font = `700 ${h * 0.11}px ${FONT}`;
+    g.fillText('새터길', h * 0.33, h * 1.8);
+    // -- motion-sensor lamp: a round milky diffuser in a white bezel
+    g.fillStyle = '#e7e6e1';
+    g.fillRect(h, h, h, h);
+    const gr = g.createRadialGradient(h * 1.5, h * 1.5, h * 0.05, h * 1.5, h * 1.5, h * 0.4);
+    gr.addColorStop(0, '#fffdf4');
+    gr.addColorStop(0.8, '#eceae0');
+    gr.addColorStop(1, '#b8b6ae');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(h * 1.5, h * 1.5, h * 0.4, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#d9d7cf';
+    g.beginPath();
+    g.arc(h * 1.5, h * 1.92 - h * 0.08, h * 0.05, 0, Math.PI * 2);
+    g.fill();
+  });
+  stamp(px, img, 0.5);
+  px.age(0.5, 613);
+};
+
+/** Villa name plates: eight rows (VILLA_NAMES), polished dark granite with gilt letters or
+ * brushed steel with black ones, alternately. */
+const villaNames: Painter = (px) => {
+  px.fill(hex(0x2a2826), 0.25);
+  px.each((u, v, i) => {
+    const row = Math.min(7, Math.floor((1 - v) * 8));
+    if (row % 2) {
+      px.c.set(hex(0xa9abad), i * 3);
+      px.mul(i, 0.94 + 0.1 * vn(u * 0.04, v, 128, 621));
+      px.r[i] = 0.35;
+    } else {
+      px.mul(i, 0.85 + 0.3 * fbm(u, v, 16, 3, 623)); // granite speckle
+    }
+  });
+  const img = canvasLayer(px.n, (g, n) => {
+    const rh = n / 8;
+    for (let r = 0; r < 8; r++) {
+      const y = r * rh;
+      g.strokeStyle = r % 2 ? '#6d6f71' : '#8d7a4c';
+      g.lineWidth = rh * 0.06;
+      g.strokeRect(n * 0.02, y + rh * 0.08, n * 0.96, rh * 0.84);
+      g.fillStyle = r % 2 ? '#1c1d1e' : '#d6b45a';
+      g.font = `800 ${rh * 0.62}px ${FONT}`;
+      const t = VILLA_NAMES[r];
+      const w = Math.min(n * 0.88, g.measureText(t).width);
+      g.fillText(t, (n - w) / 2, y + rh * 0.74, n * 0.88);
+    }
+  });
+  stamp(px, img, 0.3);
+  px.age(0.35, 627);
+};
+
+/** Vinyl rental banners: four rows (BANNERS), white sheet, the offer in red or blue, the agent
+ * and the number in black, a coloured stripe along the bottom. */
+const banners: Painter = (px) => {
+  px.fill(hex(0xf1efe8), 0.55);
+  px.each((u, v, i) => {
+    px.mul(i, 0.97 + 0.04 * vn(u, v, 32, 631));
+    // creases where it was folded
+    const f = Math.abs(((u * 4) % 1) - 0.5);
+    if (f < 0.01) px.mul(i, 0.9);
+  });
+  const img = canvasLayer(px.n, (g, n) => {
+    const rh = n / 4;
+    for (let r = 0; r < 4; r++) {
+      const y = r * rh, [a, b, c, d] = BANNERS[r];
+      const col = r % 2 ? '#1d4fa3' : '#c3221e';
+      g.fillStyle = col;
+      g.fillRect(0, y + rh * 0.86, n, rh * 0.1);
+      g.font = `900 ${rh * 0.3}px ${FONT}`;
+      g.fillText(a, n * 0.04, y + rh * 0.34, n * 0.92);
+      g.fillStyle = '#26282a';
+      g.font = `700 ${rh * 0.16}px ${FONT}`;
+      g.fillText(b, n * 0.05, y + rh * 0.55, n * 0.9);
+      g.font = `800 ${rh * 0.17}px ${FONT}`;
+      g.fillText(`${c}  ${d}`, n * 0.05, y + rh * 0.78, n * 0.9);
+      // grommets
+      g.fillStyle = '#8a8c8e';
+      for (const x of [0.015, 0.985]) {
+        g.beginPath();
+        g.arc(n * x, y + rh * 0.1, rh * 0.025, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  });
+  stamp(px, img, 0.5);
+  px.age(0.4, 637);
+};
+
 const PAINTERS: Painter[] = [
   concrete, flyers, band, steel, paint, transformer, acFront, sash, glass, gas, meter, emeter, pvc, stainless, frp, render, door,
   // shop awnings in the alleys: maroon, green, grey canvas
@@ -1352,6 +1524,7 @@ const PAINTERS: Painter[] = [
   cctvSign, hydrant, tbox, cable, granite, tile,
   bagFilm, cardboard, wood, fabric, topbox, quilt, insul,
   lamppost, castIron, shutBox, louvre, tarp, solar, pave, enamel, hairline, seat, tread, cloth,
+  entryParts, villaNames, banners,
 ];
 
 /** Milliseconds each layer took to paint (the last bake). */

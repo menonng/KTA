@@ -24,7 +24,7 @@
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { CAR_HALF, type CarInst } from '../render/traffic';
-import { kH1, look, walls, type Bld, type Wall } from '../render/kit/facade';
+import { kHs, look, walls, type Bld, type Wall } from '../render/kit/facade';
 import { FACADE_ROWS } from '../render/facadetable';
 import { FACADE_GLASS, FACADE_GLASS_N, GlassDebris, GK, GS, PANEL_GLASS_N, breakableGlass, ensureCrackAtlas, panelUniforms, type PanelUniforms } from '../render/glassfx';
 
@@ -323,7 +323,6 @@ export class Glass {
     const type = Math.floor(s / 256) % 32;
     const fen = row ? row.fen : type >> 3;
     const fH = L.fH, floorH = L.floorH, colW = L.colW;
-    const mul = (a: number, m: number) => f32(f32(a) * f32(m));
     const u = w.u0 + (w.u1 - w.u0) * t, v = y;
     if (v > fH - 0.05 || v < 0.05) return null;
     const shop = w.shop;
@@ -331,13 +330,13 @@ export class Glass {
     // the ground floor
     if (k === 5 && (w.gable || (Math.floor((s % 256) / 64) === 3 && w.nz < -0.3))) return null;
     const podAuto = (z === 3 || k === 6 || fen >= 2) && (fH > 20 || fen === 3) && k !== 5 && z < 5.5;
-    const podK = row ? row.podium : podAuto ? (kH1(mul(s, 35.9)) < 0.3 ? 3 : 1) : 0;
+    const podK = row ? row.podium : podAuto ? (kHs(s, 359) < f32(0.3) ? 3 : 1) : 0;
     const podH = podK > 0 ? floorH * L.podStoreys : 0;
     const fBase = k === 5 ? 0 : Math.max(floorH, podH);
     const lobby = !shop && v < podH;
     let kind: GK, u0: number, u1: number, v0: number, v1: number, cu: number, cv: number, branch: string;
     if ((v < floorH && shop) || lobby) {
-      const mw = lobby ? 2.4 + kH1(mul(s, 7.7)) * 1.2 : L.mw;
+      const mw = lobby ? 2.4 + kHs(s, 77) * 1.2 : L.mw;
       const gTop = lobby ? podH - 0.55 : 2.7, gBot = lobby ? 0.08 : 0.35;
       const pier = lobby && podK < 2.5 ? 0.16 : 0.07;
       const mx = u / mw;
@@ -349,7 +348,7 @@ export class Glass {
       v0 = gBot;
       v1 = gTop;
       branch = 's';
-      kind = lobby ? (fH > 60 ? GK.LAMINATED : GK.TEMPERED) : z < 1.5 && fH <= 12 && kH1(mul(s, 61.7)) < 0.5 ? GK.ANNEALED : GK.TEMPERED;
+      kind = lobby ? (fH > 60 ? GK.LAMINATED : GK.TEMPERED) : z < 1.5 && fH <= 12 && kHs(s, 617) < 0.5 ? GK.ANNEALED : GK.TEMPERED;
       if (shop && !lobby) {
         // banks and jewellers: security glass behind their sign
         const px = w.ax + (w.bx - w.ax) * t, pz = w.az + (w.bz - w.az) * t;
@@ -358,11 +357,11 @@ export class Glass {
     } else if (v < 2.7 && L.piloti) {
       return null;
     } else if (v >= fBase && fen === 3) {
-      const pv = kH1(mul(s, 12.7));
+      const pv = kHs(s, 127);
       const pw = row?.bay ? colW : pv < 0.2 ? 0.9 + pv : pv < 0.75 ? 1.2 + (pv - 0.2) * 0.8 : 1.5 + (pv - 0.75) * 1.2;
       const flags = row?.flags ?? 0;
-      const capW = (row ? flags & 1 : kH1(mul(s, 13.7)) < 0.3) ? 0.09 : 0.035;
-      const spanOn = (row ? flags & 2 : kH1(mul(s, 13.3)) < 0.35) ? 0 : 1;
+      const capW = (row ? flags & 1 : kHs(s, 137) < f32(0.3)) ? 0.09 : 0.035;
+      const spanOn = (row ? flags & 2 : kHs(s, 133) < f32(0.35)) ? 0 : 1;
       const g0 = spanOn ? 0.265 : 0.03;
       const cx = u / pw, cy = (v - floorH) / floorH;
       if (cx - Math.floor(cx) < capW || cy - Math.floor(cy) < g0) return null;
