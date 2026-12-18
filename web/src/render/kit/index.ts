@@ -38,6 +38,8 @@ export interface KitStats {
   assembleMaxMs: number;
   /** Longest planning pass of a frame (ms; budget 1.5). */
   frameMaxMs: number;
+  /** The whole kit update per frame (planning, alley kit, instance commits), last 600 frames. */
+  updateMs: { n: number; p50: number; p99: number; max: number };
   types: Record<string, number>;
 }
 
@@ -86,9 +88,23 @@ export class Kit {
   }
 
   update(cam: THREE.Vector3, dt: number) {
+    const t0 = performance.now();
     this.facade?.update(cam.x, cam.z, dt);
     this.alley.update(cam.x, cam.z, dt);
     this.layer.update(cam, 3);
+    this.times[this.ti] = performance.now() - t0;
+    this.ti = (this.ti + 1) % this.times.length;
+    this.tn = Math.min(this.times.length, this.tn + 1);
+  }
+  /** Milliseconds the kit's update took, the last 600 frames. */
+  private times = new Float32Array(600);
+  private ti = 0;
+  private tn = 0;
+  /** The kit's update per frame: median, 99th percentile and longest of the last 600 frames. */
+  frameMs() {
+    const a = Array.from(this.times.subarray(0, this.tn)).sort((x, y) => x - y);
+    const q = (f: number) => +(a[Math.min(a.length - 1, Math.floor(f * a.length))] ?? 0).toFixed(2);
+    return { n: a.length, p50: q(0.5), p99: q(0.99), max: q(1) };
   }
   /** Bring everything around the camera in at once (start, teleport). */
   flush(cam: THREE.Vector3) {
@@ -111,6 +127,7 @@ export class Kit {
       planMaxMs: f?.planMaxMs ?? 0,
       assembleMaxMs: f?.assembleMaxMs ?? 0,
       frameMaxMs: f?.frameMaxMs ?? 0,
+      updateMs: this.frameMs(),
       types: s.types,
     };
   }

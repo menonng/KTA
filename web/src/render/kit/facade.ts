@@ -273,8 +273,8 @@ export class FacadeKit {
   /** Awning signs drawn as artwork already (x, z, half width): no kit awning in front of them. */
   awningSigns: [number, number, number][] = [];
   planned = 0;
-  /** (filled while a building is planned) */
-  private solidsNow: Solid[] = [];
+  /** The building being planned, a step at a time over frames. */
+  private job: { b: Bld; lv: number; p: Plan; solids: Solid[]; it: Generator<void, void, void> } | null = null;
 
   constructor(private game: Game, private layer: KitLayer, private ring: number, private far: number) {
     this.cellSize = game.ground_cell_size();
@@ -397,26 +397,36 @@ export class FacadeKit {
       }
     }
     want.sort((a, b) => a[0] - b[0]);
-    let n = 0;
+    // Plans are made a wall or a section at a time: a building that runs past the budget is
+    // finished next frame (the one in hand first).
+    const run = () => {
+      const j = this.job!;
+      for (;;) {
+        const ts = performance.now();
+        const r = j.it.next();
+        this.planMax = Math.max(this.planMax, performance.now() - ts);
+        if (r.done) break;
+        if (performance.now() - t0 > ms) return false;
+      }
+      this.entries.set(j.b.id, { b: j.b, level: j.lv, plan: this.finish(j.b, j.p), solids: j.solids, pad: terrainOn() ? padOf(j.b.pts) : 0 });
+      this.planned++;
+      this.dirty = true;
+      this.job = null;
+      return true;
+    };
+    let more = !this.job || run();
     for (const [, b, lv] of want) {
+      if (!more) break;
       if (lv === 0) {
         this.entries.delete(b.id);
         this.dirty = true;
         continue;
       }
-      // (stop before a plan that would likely run past the budget: one a frame at least; a plan
-      // costs about its outline's length, the walls being sampled every metre or so)
-      const est = this.planRate * (b.r * 6 + 10);
-      if (n > 0 && performance.now() - t0 + est > ms) break;
-      const tp = performance.now();
-      const plan = this.plan(b, lv);
-      const dtp = performance.now() - tp;
-      this.planMax = Math.max(this.planMax, dtp);
-      this.planRate = this.planRate * 0.9 + (dtp / (b.r * 6 + 10)) * 0.1;
-      this.entries.set(b.id, { b, level: lv, plan, solids: this.solidsNow, pad: terrainOn() ? padOf(b.pts) : 0 });
-      this.planned++;
-      this.dirty = true;
-      n++;
+      if (this.entries.get(b.id)?.level === lv) continue; // (the one just finished)
+      if (performance.now() - t0 > ms) break;
+      const p: Plan = new Map(), solids: Solid[] = [];
+      this.job = { b, lv, p, solids, it: this.planRaw(b, lv, p, solids) };
+      more = run();
     }
     if (ms < 1e8) this.frameMax = Math.max(this.frameMax, performance.now() - t0);
     // the instance lists handed to the layer a few types a frame (0.6 ms), five times a second
@@ -435,6 +445,7 @@ export class FacadeKit {
   }
   /** Plan every building again (the surveyed facades came in). */
   replan() {
+    this.job = null;
     this.entries.clear();
     this.dirty = true;
   }
@@ -452,12 +463,12 @@ export class FacadeKit {
     this.dirty = false;
   }
 
-  /** Longest single building plan and instance-list assembly so far (ms; stats). */
+  /** Longest step of a building's plan (a section or a wall) and of the instance-list assembly
+   * in a frame so far (ms; stats). */
   private planMax = 0;
   private assembleMax = 0;
-  /** Longest planning pass of a frame (ms), and the running cost of a plan per metre of radius. */
+  /** Longest planning pass of a frame (ms). */
   private frameMax = 0;
-  private planRate = 0.004;
 
   /** Types still to hand to the layer this round. */
   private queue: number[] = [];
@@ -476,9 +487,14 @@ export class FacadeKit {
   }
 
   /** The parts of one building: big ones (level 1), or all of them (level 2). */
-  private plan(b: Bld, level: number): Plan {
-    this.solidsNow = [];
-    const p = this.planRaw(b, level);
+  private plan(b: Bld, level: number, solids: Solid[] = []): Plan {
+    const p: Plan = new Map();
+    for (const _ of this.planRaw(b, level, p, solids));
+    return this.finish(b, p);
+  }
+
+  /** Lift the parts by the building's pad and make the lists typed (see plan). */
+  private finish(b: Bld, p: Plan): Plan {
     // The building is drawn lifted by its pad (render/terrain.ts padOf: the hillside's platforms,
     // a steep footprint's raised pad), not by the land under each part: the parts go up by the
     // difference.
@@ -498,8 +514,12 @@ export class FacadeKit {
     return p;
   }
 
-  private planRaw(b: Bld, level: number): Plan {
-    const p: Plan = new Map();
+  /**
+   * The parts of one building into `p` (and what the player walks on into `solids`), yielding
+   * after each section and after each wall of the long loops so a frame can stop there and go on
+   * with the next (update: a budget of 1.5 ms a frame whatever the size of the building).
+   */
+  private *planRaw(b: Bld, level: number, p: Plan, solids: Solid[]): Generator<void, void, void> {
     const lk = look(b);
     const W = walls(b);
     const s = b.seed;
@@ -613,6 +633,7 @@ export class FacadeKit {
       }
     }
 
+    yield;
     // ---- shop awnings
     for (const w of W) {
       if (!w.shop) continue;
@@ -629,6 +650,7 @@ export class FacadeKit {
       }
     }
 
+    yield;
     // ---- pilotis: column jackets and the beam over the open bays, clad as the street photographs
     // show them (granite slabs or small white tile)
     const pilBw = 3.6 + 1.4 * kHs(s, 209);
@@ -650,6 +672,7 @@ export class FacadeKit {
       }
     }
 
+    yield;
     // ---- villa fronts (다세대·빌라, after the alley photographs of 서교·연남·망원·북아현): the
     // shared front door (공동현관) with its keypad, sensor lamp, canopy and mailbox bank on the
     // blank ground storey, or on a piloti villa the address plate on the column by the entrance
@@ -719,9 +742,9 @@ export class FacadeKit {
           // what the player walks on and against: the steps, the portal's cheeks
           const sx = w.nx, sz = w.nz, tx = -sz, tz = sx;
           if (stepped) {
-            this.solidsNow.push([x + sx * 0.39, z + sz * 0.39, yaw, 1.0, 0.39, 0.15, 0], [x + sx * 0.22, z + sz * 0.22, yaw, 0.9, 0.22, 0.3, 0]);
+            solids.push([x + sx * 0.39, z + sz * 0.39, yaw, 1.0, 0.39, 0.15, 0], [x + sx * 0.22, z + sz * 0.22, yaw, 0.9, 0.22, 0.3, 0]);
           }
-          if (portal) for (const d of [-1.08, 1.08]) this.solidsNow.push([x + tx * d + sx * 0.31, z + tz * d + sz * 0.31, yaw, 0.1, 0.31, lift + 2.5, lift + 2.5]);
+          if (portal) for (const d of [-1.08, 1.08]) solids.push([x + tx * d + sx * 0.31, z + tz * d + sz * 0.31, yaw, 0.1, 0.31, lift + 2.5, lift + 2.5]);
         }
         keepOut.push([w, doorU - (portal ? 1.3 : plate ? 1.35 : 1.0), doorU + (portal ? 1.3 : mail ? 2.0 : 1.0)]);
         // garage shutter in another bay of the ground storey
@@ -753,13 +776,16 @@ export class FacadeKit {
       put(p, T.BANNER, x + balc.w.nx * (balc.depth + 0.01), balc.y + 0.1, z + balc.w.nz * (balc.depth + 0.01), yawOf(balc.w), 0, 0, bwid, bwid / 4.2, 0, 1 << row, 1, 1, 1, 0);
     }
 
+    yield;
     // ---- granite base band (화강석 띠) along the foot of the walls that are not shop fronts: the
     // villas' half-basement storey, the shop blocks' side walls, the office blocks; cut round the
     // door, the shutter and the stretches a neighbour hides.
     {
       const office = b.zone === 3 || b.kind === 6;
       const pBase = lowrise || (housing && b.zone <= 1) ? 0.55 : office || b.zone === 2 ? 0.45 : b.zone <= 5 ? 0.3 : 0;
-      if (RELIEF && !lk.piloti && b.kind !== 5 && b.style !== 2 && kHs(s, 741) < f(pBase)) {
+      // (inside the inner ring only: thousands of short runs further out would cost the layer
+      // more than they show)
+      if (RELIEF && level >= 2 && !lk.piloti && b.kind !== 5 && b.style !== 2 && kHs(s, 741) < f(pBase)) {
         const bandH = office ? 1.1 + 0.5 * kHs(s, 743) : 0.8 + 0.6 * kHs(s, 743);
         const tr = kHs(s, 745);
         // light grey, warm grey, a darker grey, near-black polished
@@ -786,10 +812,12 @@ export class FacadeKit {
               r0 = -1;
             }
           }
+          yield;
         }
       }
     }
 
+    yield;
     // ---- sign band (간판대) over the shop fronts of the shop blocks: aluminium composite panels
     // from the top of the awnings to under the first floor's sills, where the signs hang; on the
     // tall shop blocks a second band in the spandrel over the first floor's windows.
@@ -809,6 +837,7 @@ export class FacadeKit {
       }
     }
 
+    yield;
     // ---- the roof edge: a coping on the parapet head (flat roofs with a parapet), and on the
     // buildings whose shader paints a cornice band (crown 1) a real stepped cornice over it.
     if (RELIEF && b.h > 5 && b.style === 0) {
@@ -818,8 +847,9 @@ export class FacadeKit {
       const ct = lo === 0 ? 1.04 : 1.0;
       W.forEach((w, q) => {
         const [x, z] = at(w, (w.u0 + w.u1) / 2);
-        // (alternate walls 4 mm apart: the overlapping corners do not fight)
-        put(p, T.EDGE, x, b.h + 0.9 + (q % 2) * 0.004, z, yawOf(w), 0, 0, w.len + 0.12, 1, 1, 1, ct, ct, ct, lo);
+        // (alternate walls 4 mm apart: the overlapping corners do not fight; the copings inside
+        // the inner ring, the cornices out to the far one)
+        if (level >= 2) put(p, T.EDGE, x, b.h + 0.9 + (q % 2) * 0.004, z, yawOf(w), 0, 0, w.len + 0.12, 1, 1, 1, ct, ct, ct, lo);
         if (lk.crown === 1) put(p, T.EDGE, x, lk.fH - 0.34 + (q % 2) * 0.004, z, yawOf(w), 0, 0, w.len + 0.42, 1, 1, 2, ct, ct, ct, lo);
       });
     }
@@ -835,7 +865,8 @@ export class FacadeKit {
         }
       }
     }
-    if (level < 2) return p;
+    if (level < 2) return;
+    yield;
 
     // ---- windows: surrounds and sills, security bars, railings, air conditioners
     const surround = lk.brick || kH1(mul(s, 51.7)) < 0.3 ? 2 : 1;
@@ -851,6 +882,7 @@ export class FacadeKit {
     const bt: [number, number, number] = barTint < 0.45 ? [1, 1, 0.98] : barTint < 0.75 ? [0.8, 0.82, 0.84] : [0.42, 0.33, 0.26];
     if (!lk.curtain) {
       for (const w of W) {
+        yield;
         if (!open(w, (w.u0 + w.u1) / 2) && !open(w, w.u0 + 0.5) && !open(w, w.u1 - 0.5)) continue;
         // apartment gable ends are blank; the corridor face of a corridor block is an open gallery
         if (w.gable || (b.kind === 5 && Math.floor((s % 256) / 64) === 3 && w.nz < -0.3)) continue;
@@ -898,6 +930,7 @@ export class FacadeKit {
       }
     }
 
+    yield;
     // ---- gas riser with a meter on every floor, the electric meter box by its foot
     if (b.zone <= 2 && (housing || (b.kind === 5 && kH1(mul(s, 61.1)) < 0.3)) && lk.fH >= 5.5 && kH1(mul(s, 61.7)) < 0.75) {
       let best: Wall | null = null, bestL = 0;
@@ -943,6 +976,7 @@ export class FacadeKit {
       }
     }
 
+    yield;
     // ---- drain pipes at one or two corners
     if (b.style !== 2 && b.h > 4) {
       const nd = 1 + (kH1(mul(s, 81.3)) < 0.45 ? 1 : 0);
@@ -966,7 +1000,6 @@ export class FacadeKit {
         for (let y = 1.6; y < top - 0.6; y += 2.2) put(p, T.FIT, x, y, z, yaw, 0, 0, 0, 0, 0, 16, 1, 1, 1, 0);
       }
     }
-    return p;
   }
 
   /** Debug: loaded buildings matching a zone and kind, nearest to (x, z) first. */
