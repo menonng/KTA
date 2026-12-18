@@ -991,6 +991,20 @@ export class Game {
         wasm.game_set_under_rooms(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
+     * Hand over the use sites' facade types (the `restyle` of <region>.uses.json): returns the
+     * building chunks to mesh again (World::set_uses).
+     * @param {Float32Array | number[]} flat
+     * @returns {Uint32Array}
+     */
+    set_uses(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_set_uses(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
      * Doorways in building walls the player walks through (x0, z0, x1, z1, head height each, on
      * the wall line): the street shops' doors (web/src/play/stores.ts). Replaces the last set.
      * @param {Float32Array | number[]} g

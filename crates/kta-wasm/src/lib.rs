@@ -399,6 +399,12 @@ impl Game {
         self.w.set_complexes(flat)
     }
 
+    /// Hand over the use sites' facade types (the `restyle` of <region>.uses.json): returns the
+    /// building chunks to mesh again (World::set_uses).
+    pub fn set_uses(&mut self, flat: &[f32]) -> Vec<u32> {
+        self.w.set_uses(flat)
+    }
+
     /// Lay out complex i (World::complex_layout): items, 8 floats each; the ground classes
     /// follow from complex_ground.
     pub fn complex_layout(&mut self, i: u32) -> Vec<f32> {

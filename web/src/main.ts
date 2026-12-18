@@ -2219,6 +2219,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // Apartment complexes (render/complexes.ts): repaint their blocks, then dress the sites near the player.
   let complexes: import('./render/complexes').Complexes | null = null;
   let fuel: import('./render/fuel').FuelStations | null = null;
+  let uses: import('./render/uses').Uses | null = null;
   let parks: import('./render/parks').Parks | null = null;
   let hillside: import('./render/hillside').Hillside | null = null;
   // Foundation walls under buildings lifted on sloping ground (render/plinths.ts).
@@ -2243,6 +2244,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { FuelStations } = await import('./render/fuel');
     fuel = await FuelStations.load(here.id, game, scene);
     Object.assign(api, { fuel });
+    // Churches, hospitals, offices, markets, hotels by their real places (render/uses.ts; ?nouses: off).
+    const { Uses } = await import('./render/uses');
+    if (!params.has('nouses')) uses = await Uses.load(here.id, { game, scene, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) });
+    Object.assign(api, { uses });
     // University campuses: 무악대학교's halls, the valley, the spire, name stones (render/campus.ts; ?nocampus: off; before the parks: it keeps clearings in their woods).
     const { Campuses } = await import('./render/campus');
     if (!params.has('nocampus')) campus = await Campuses.load(here.id, { game, scene, models, climb: free.climb, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) });
@@ -2725,6 +2730,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     fac.update(px, pz, env.night.value, now / 1000);
     complexes?.update(dt, px, pz);
     fuel?.update(dt, px, pz);
+    uses?.update(dt, px, pz, env.night.value);
     parks?.update(dt, px, pz);
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);

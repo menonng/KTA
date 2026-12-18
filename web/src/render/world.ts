@@ -510,7 +510,12 @@ if (fRoof > 0.5) {
   // avenue, in the proportions the street photographs show). fTarget: the colour the wall is
   // meant to have (linear albedo), carried by the photo texture's grain; 0 = the photo's own.
   vec3 fTarget = vec3(0.0);
-  float pr = kH1(fSeed * 7.9);
+  // Paint pick: an integer hash of the seed, the same on every GPU and in kta-core
+  // (examples/uses_geo.rs paint_pick), so a use can ask for a paint. (The float hash it replaces
+  // came out differently on a quarter of the seeds under SwiftShader alone.)
+  highp uint fsu = uint(fSeed) * 0x9E3779B1u;
+  fsu ^= fsu >> 15u; fsu *= 0x85EBCA77u; fsu ^= fsu >> 13u;
+  float pr = float(fsu >> 8u) * (1.0 / 16777216.0);
   if (fFen > 2.5) { layer = 7.0; scale = 1.8; } // curtain wall: frames and spandrel backs
   else if (fMat < 0.5) {
     // Painted render and EIFS (드라이비트): white, cool grey, warm beige, grey, pale pink, pale green.

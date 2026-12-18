@@ -116,6 +116,8 @@ pub struct World {
     pub hidden: Vec<bool>,
     /// The campuses are in (`set_campus` is called once).
     campus_set: bool,
+    /// The use sites have restyled their buildings (`set_uses` is called once).
+    uses_set: bool,
 }
 
 /// What a vehicle ran into (`World::contact_at`).
@@ -367,6 +369,7 @@ impl WorldBoot {
             hill: None,
             hidden: Vec::new(),
             campus_set: false,
+            uses_set: false,
         }
     }
 }
@@ -806,6 +809,44 @@ impl World {
         self.cx_solid = vec![false; list.len()];
         self.complexes = list;
         self.cx_index = Some(ix);
+        self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|&bi| changed[bi as usize])).map(|(i, _)| i as u32).collect()
+    }
+
+    /// Hand over the use sites' looks (<region>.uses.json `restyle`, 4 floats a row: x, z, facade
+    /// type (crate::facade::ty), flags; the client loads them after its first frames): the building
+    /// holding each point (not an apartment block: the complexes own those) takes the type; with
+    /// flag bit 0 it loses its shop fronts (a church or hall standing on its own), and bits 1-8,
+    /// when not 0, give its low seed byte + 1 (the facade shader's paint pick). Returns the
+    /// building chunks to mesh again. A second call does nothing.
+    pub fn set_uses(&mut self, flat: &[f32]) -> Vec<u32> {
+        if self.uses_set {
+            return Vec::new();
+        }
+        self.uses_set = true;
+        let rows: Vec<&[f32]> = flat.chunks_exact(4).collect();
+        let boxes: Vec<(geom::P2, geom::P2)> = rows.iter().map(|r| ([r[0] - 1.0, r[1] - 1.0], [r[0] + 1.0, r[1] + 1.0])).collect();
+        let ix = complex::Index::within(&self.map, Some(&boxes));
+        let mut changed = vec![false; self.map.buildings.len()];
+        for r in rows {
+            let p = [r[0], r[1]];
+            for bi in ix.buildings([p[0] - 0.5, p[1] - 0.5], [p[0] + 0.5, p[1] + 0.5]) {
+                let i = bi as usize;
+                let b = &mut self.map.buildings[i];
+                if changed[i] || b.kind == data::kind::APARTMENT || !geom::point_in_polygon(p, &b.pts) {
+                    continue;
+                }
+                self.styles[i] = r[2] as u8 & 31;
+                let fl = r[3] as u32;
+                if fl & 1 != 0 {
+                    b.shop = false;
+                }
+                if (fl >> 1) & 511 != 0 {
+                    self.lows[i] = (((fl >> 1) & 511) - 1) as u8;
+                }
+                changed[i] = true;
+                break;
+            }
+        }
         self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|&bi| changed[bi as usize])).map(|(i, _)| i as u32).collect()
     }
 

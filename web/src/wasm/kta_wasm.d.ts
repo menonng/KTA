@@ -384,6 +384,11 @@ export class Game {
      */
     set_under_rooms(spaces: Float32Array | number[], walls: Float32Array | number[]): void;
     /**
+     * Hand over the use sites' facade types (the `restyle` of <region>.uses.json): returns the
+     * building chunks to mesh again (World::set_uses).
+     */
+    set_uses(flat: Float32Array | number[]): Uint32Array;
+    /**
      * Doorways in building walls the player walks through (x0, z0, x1, z1, head height each, on
      * the wall line): the street shops' doors (web/src/play/stores.ts). Replaces the last set.
      */
@@ -660,6 +665,7 @@ export interface InitOutput {
     readonly game_set_terrain: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_set_under_enabled: (a: number, b: number) => void;
     readonly game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_set_uses: (a: number, b: number, c: number) => [number, number];
     readonly game_set_wall_gaps: (a: number, b: number, c: number) => void;
     readonly game_signal_head_ys: (a: number) => [number, number];
     readonly game_signal_heads: (a: number) => [number, number];
