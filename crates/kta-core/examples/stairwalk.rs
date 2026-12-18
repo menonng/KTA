@@ -37,6 +37,9 @@ fn main() {
     subway::settle_entrances(&mut m.entrances);
     println!("turned off the gates: {}", subway::Underground::settle_against_halls(&mut m));
     let mut u = subway::Underground::new(&m);
+    // (elevated stations: their exits climb to the concourse over the road)
+    let above: Vec<(f32, f32, f32, f32)> = u.features.chunks(7).filter(|f| f[0] == subway::F_ABOVE).map(|f| (f[1], f[3], f[2], f[5])).collect();
+    println!("elevated stations {}: {:?}, exits climbing to them {}", above.len(), above, m.up_exits.len());
     u.add_bays(&[]);
     let (mut bad, mut all) = (0, 0);
     for st in u.spaces.clone().iter().filter(|s| s.kind == subway::PLAT_STAIR) {

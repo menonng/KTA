@@ -200,6 +200,8 @@ pub struct Underground {
     /// floor of a deep station's stack, only meets the walls at its height.
     grids: Vec<SegGrid>,
     bin_grid: Vec<usize>,
+    /// Top of the first height bin (BIN_TOP, or higher over an elevated station's floors).
+    bin_top: f32,
     empty: SegGrid,
     /// Collision segments per level, their top heights and the height band each one blocks
     /// (bottom, top; kept to add furniture later).
@@ -215,6 +217,9 @@ pub struct Underground {
     /// Every fare gate lane (the order of the GP_LANE / GP_WIDE pieces over the F_GATES
     /// features), closed until the game opens one.
     pub gates: Vec<GateLane>,
+    /// What the climbing street exits of elevated stations put on the street: their flights and
+    /// low landings as solid boxes (corners, top) for the street's collision (`World` adds them).
+    pub street: Vec<([P2; 4], f32)>,
     /// A rebuild of the wall grids going on a few grids at a time (`rebuild_step`); the grids
     /// before it stay in use until it is done.
     rebuild: Option<Rebuild>,
@@ -223,8 +228,9 @@ pub struct Underground {
 /// The wall grids being rebuilt: the runs of height bins that share one set of segments, and
 /// the grids made so far (`Underground::rebuild_step`).
 struct Rebuild {
-    /// Height bins, and the segment entries sorted into them so far.
+    /// Height bins (from `top` down), and the segment entries sorted into them so far.
     n: usize,
+    top: f32,
     scanned: usize,
     /// Per run: its first and last bin (once every entry is sorted).
     runs: Option<Vec<(usize, usize)>>,
@@ -274,15 +280,15 @@ fn seg_cells(s: &[P2; 2], mn: P2, cell: f32) -> [usize; 4] {
 /// lo the bin's top and bottom): true for k up to some last bin by the first test, from some
 /// first bin by the second. So every band is in one run of bins, and the set of segments of a
 /// bin only changes where a band's run starts or ends.
-fn bin_span(b: &[f32; 2], n: usize) -> (usize, usize) {
+fn bin_span(b: &[f32; 2], n: usize, top: f32) -> (usize, usize) {
     if n == 0 {
         return (1, 0);
     }
-    let hi_of = |k: usize| BIN_TOP - k as f32 * BIN;
+    let hi_of = |k: usize| top - k as f32 * BIN;
     let in_hi = |k: usize| b[0] < hi_of(k) + BODY_HI;
     let in_lo = |k: usize| b[1] > hi_of(k) - BIN + BODY_LO;
     // last bin passing the first test (each test made exactly as a bin-by-bin scan makes it)
-    let guess = ((BIN_TOP + BODY_HI - b[0]) / BIN).floor();
+    let guess = ((top + BODY_HI - b[0]) / BIN).floor();
     let mut k1 = guess.clamp(-1.0, n as f32 - 1.0) as i64;
     while k1 >= 0 && !in_hi(k1 as usize) {
         k1 -= 1;
@@ -291,7 +297,7 @@ fn bin_span(b: &[f32; 2], n: usize) -> (usize, usize) {
         k1 += 1;
     }
     // first bin passing the second test
-    let guess = ((BIN_TOP - BIN + BODY_LO - b[1]) / BIN).floor() + 1.0;
+    let guess = ((top - BIN + BODY_LO - b[1]) / BIN).floor() + 1.0;
     let mut k0 = guess.clamp(0.0, n as f32) as i64;
     while k0 < n as i64 && !in_lo(k0 as usize) {
         k0 += 1;
@@ -308,7 +314,8 @@ struct FloorIndex {
 }
 const FLOOR_CELL: f32 = 16.0;
 
-/// Wall grids per walker height: from BIN_TOP down past the deepest floor, BIN apart.
+/// Wall grids per walker height: from BIN_TOP (or over the highest floor of an elevated station,
+/// `Underground::top_bin`) down past the deepest floor, BIN apart.
 const BIN_TOP: f32 = 0.5;
 const BIN: f32 = 0.5;
 /// About how many cells a wall grid may have (its cells grow where its walls spread far).
@@ -328,6 +335,7 @@ impl Default for Underground {
             exit_paths: Vec::new(),
             grids: Vec::new(),
             bin_grid: Vec::new(),
+            bin_top: BIN_TOP,
             empty: SegGrid::from_segments(&[], &[], 12.0),
             segs: [Vec::new(), Vec::new()],
             tops: [Vec::new(), Vec::new()],
@@ -337,6 +345,7 @@ impl Default for Underground {
             room_segs: Vec::new(),
             room_bands: Vec::new(),
             gates: Vec::new(),
+            street: Vec::new(),
             rebuild: None,
         }
     }
@@ -559,6 +568,15 @@ const FALLBACK_TOP: f32 = -4.0;
 /// (station_route.rs: the 구내도 research, the lift heights, or the fitted fallback rule) with its
 /// platform at `yp`, else the fallback rule (the gate level FALLBACK_RISE above the platform).
 pub fn route_for(name: &str, line: u8, yp: f32) -> Route {
+    // (an elevated station: the concourse one storey under the platform, over the road)
+    if let Some(a) = above_form(name, line) {
+        return Route {
+            levels: vec![Level { y: a.yc, floor: 0, role: Role::Gate, inferred: true }, Level { y: a.yp, floor: 0, role: Role::Platform, inferred: false }],
+            transfer: 0,
+            source: "elevated (concourse a storey under the platform, estimated)",
+            confidence: "low",
+        };
+    }
     let k = depth_key(name);
     if let Some(r) = crate::station_route::STATION_ROUTE.iter().find(|r| r.0 == line && depth_key(r.1) == k) {
         let role = |c: u8| match c {
@@ -860,6 +878,309 @@ fn plan_for(name: &str, line: u8, r: &Route, side: bool) -> Option<(P2, f32, boo
     Some(([row.2, row.3], row.4, !island, bp))
 }
 
+
+// ------------------------------------------------------------------ elevated stations
+//
+// Stations whose platform stands over the street (역사심도정보 gives a negative depth: 2호선
+// 당산 -11.27 m, 대림 -18.55 m) are built where they really are, on the elevated line
+// (docs/implementation-plan.md 2026-12-18 (64)): the platform at its recorded height over the
+// viaduct's centreline, the concourse (맞이방) one storey under it over the road, flights up from
+// the paid middle of the concourse to each platform, and every street exit a stair that climbs
+// from the pavement to a landing at the concourse floor, with a covered bridge (a passage at
+// that height) on to the concourse. They are spaces like the underground's: the walker goes up a
+// street stair as down one (`stair_entry`), and the same walls, gates, trains and screen doors
+// work there. The renderer draws them in the open (render/aboveground.ts).
+
+/// Feature of an elevated station's box: x, platform floor, z, yaw, a = concourse floor,
+/// b = 1 + 4 for side platforms.
+pub const F_ABOVE: f32 = 7.0;
+/// Concourse floor under an elevated platform (one storey, the platform flight's rise). ESTIMATED:
+/// the stations' floor heights are not published; 3-storey stations (street, 맞이방, 승강장).
+pub const ABOVE_STOREY: f32 = 5.6;
+/// Concourse half width (across the viaduct) and the gate lines (from its middle). The concourse
+/// runs under the platform's length less ABOVE_CC_SHORT at each end (OSM's footprint of 당산's
+/// structure is the platform's length: the storey under it is the station's).
+pub const ABOVE_CC_HX: f32 = 10.0;
+pub const ABOVE_CC_SHORT: f32 = 4.0;
+pub const ABOVE_GZ: f32 = 15.0;
+/// Stations whose exits past a number serve another line underground (당산: 1-6 Line 2, 7-13
+/// Line 9, itwiki): those keep their stairs down.
+pub const ABOVE_EXITS: &[(&str, u8)] = &[("당산", 6)];
+/// Platform floor over the rail head (station.ts lays the track bed and rails so).
+pub const RAIL_BELOW: f32 = 0.9;
+/// Flat viaduct either side of an elevated station's middle before it eases to the line's level
+/// (the trains brake in and pull out level: subwaytrain.ts RUN).
+pub const ABOVE_FLAT: f32 = 200.0;
+
+/// An elevated station's form: platform floor, concourse floor (m over the street), side platforms.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Above {
+    pub yp: f32,
+    pub yc: f32,
+    pub side: bool,
+}
+
+/// The station's elevated form, where its record puts the platform over the street.
+pub fn above_form(name: &str, line: u8) -> Option<Above> {
+    match station_record(name, line) {
+        Some((d, side, _)) if d < 0.0 => Some(Above { yp: -d, yc: -d - ABOVE_STOREY, side }),
+        _ => None,
+    }
+}
+
+/// Middle and axis of an elevated station's platform: between the two elevated tracks nearest
+/// its node (OSM maps each track of the double line as its own way), along them; the axis
+/// folded as the boxes' are (sin >= 0). None where no elevated track passes within 25 m.
+pub fn above_axis(m: &MapData, p: P2) -> Option<(P2, f32)> {
+    let mut best: Vec<(f32, P2, P2)> = Vec::new();
+    for t in &m.tracks {
+        if t.kind != crate::data::track::SUBWAY {
+            continue;
+        }
+        let mut tb: Option<(f32, P2, P2)> = None;
+        for w in t.pts.windows(2) {
+            let (c, _) = closest_on_segment(p, w[0], w[1]);
+            let d = dist2(c, p).sqrt();
+            let l = dist2(w[0], w[1]).sqrt();
+            if d < 25.0 && l > 1.0 && tb.map_or(true, |b| d < b.0) {
+                tb = Some((d, c, [(w[1][0] - w[0][0]) / l, (w[1][1] - w[0][1]) / l]));
+            }
+        }
+        best.extend(tb);
+    }
+    best.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    let first = *best.first()?;
+    let mut c = first.1;
+    if let Some(o) = best.iter().skip(1).find(|o| (o.2[0] * first.2[0] + o.2[1] * first.2[1]).abs() > 0.95 && dist2(o.1, first.1) < 14.0 * 14.0 && dist2(o.1, first.1) > 1.0) {
+        c = [(c[0] + o.1[0]) * 0.5, (c[1] + o.1[1]) * 0.5];
+    }
+    let mut yaw = first.2[0].atan2(first.2[1]);
+    if yaw.sin() < 0.0 {
+        yaw += std::f32::consts::PI;
+    }
+    Some((c, yaw.rem_euclid(std::f32::consts::TAU)))
+}
+
+/// Every elevated station of the map: (middle, axis, form, line, name index).
+pub fn above_stations(m: &MapData) -> Vec<(P2, f32, Above, u8, u16)> {
+    let mut v: Vec<(P2, f32, Above, u8, u16)> = Vec::new();
+    for s in &m.stations {
+        let name = m.names.get(s.name as usize).map_or("", |n| n.as_str());
+        let Some(a) = above_form(name, box_line(m, s)) else { continue };
+        if v.iter().any(|o| o.4 == s.name && o.3 == s.line) {
+            continue;
+        }
+        if let Some((c, yaw)) = above_axis(m, [s.x, s.z]) {
+            v.push((c, yaw, a, s.line, s.name));
+        }
+    }
+    v
+}
+
+/// Rail level over the street at p near an elevated station (its platform's less RAIL_BELOW, flat
+/// ABOVE_FLAT either side of its middle along the axis, within 15 m of it), if any.
+pub fn above_rail(st: &[(P2, f32, Above, u8, u16)], p: P2) -> Option<f32> {
+    st.iter().find_map(|(c, yaw, a, _, _)| {
+        let l = frame(*c, *yaw).local(p);
+        (l[0].abs() < 15.0 && l[1].abs() <= ABOVE_FLAT).then_some(a.yp - RAIL_BELOW)
+    })
+}
+
+/// The map's footprints of elevated stations' structures (OSM draws 당산's as one long building
+/// in the road's median): taken off the map, as the station is built from its own spaces and
+/// drawn on its viaduct (render/aboveground.ts). A footprint goes when it holds the platform's
+/// middle, or its middle lies over the platform (12 m either side of the axis, the platform's
+/// length and 10 m more) with most of its corners. Returns how many went.
+pub fn strip_above_buildings(m: &mut MapData) -> usize {
+    let st = above_stations(m);
+    if st.is_empty() {
+        return 0;
+    }
+    let before = m.buildings.len();
+    m.buildings.retain(|b| {
+        if b.pts.len() < 3 {
+            return true;
+        }
+        let n = b.pts.len() as f32;
+        let mid = [b.pts.iter().map(|p| p[0]).sum::<f32>() / n, b.pts.iter().map(|p| p[1]).sum::<f32>() / n];
+        !st.iter().any(|(c, yaw, _, line, _)| {
+            let f = frame(*c, *yaw);
+            let hz = line_cars(*line) * 10.0 + 12.0;
+            let over = |p: P2| {
+                let l = f.local(p);
+                l[0].abs() < 12.0 && l[1].abs() < hz
+            };
+            crate::geom::point_in_polygon(*c, &b.pts) || (over(mid) && b.pts.iter().filter(|p| over(**p)).count() as f32 >= n * 0.6)
+        })
+    });
+    before - m.buildings.len()
+}
+
+/// Points every 8 m along the elevated tracks near elevated stations (OSM gives a straight
+/// viaduct as one segment hundreds of metres long), so the rail level can hold flat over the
+/// platform and ease off past it (crate::railway). Returns how many points were added.
+pub fn densify_above_tracks(m: &mut MapData) -> usize {
+    let st = above_stations(m);
+    if st.is_empty() {
+        return 0;
+    }
+    let reach = ABOVE_FLAT + 400.0;
+    let mut added = 0;
+    for t in m.tracks.iter_mut() {
+        if t.kind != crate::data::track::SUBWAY {
+            continue;
+        }
+        let mut out: Vec<P2> = Vec::with_capacity(t.pts.len());
+        for (k, w) in t.pts.windows(2).enumerate() {
+            if k == 0 {
+                out.push(w[0]);
+            }
+            let l = dist2(w[0], w[1]).sqrt();
+            // (a segment passing near a station, its ends however far)
+            let pass = st.iter().any(|(sc, ..)| {
+                let (q, _) = closest_on_segment(*sc, w[0], w[1]);
+                dist2(q, *sc) < reach * reach
+            });
+            if pass && l > 8.0 {
+                let n = (l / 8.0).ceil() as usize;
+                for i in 1..n {
+                    let u = i as f32 / n as f32;
+                    out.push([w[0][0] + (w[1][0] - w[0][0]) * u, w[0][1] + (w[1][1] - w[0][1]) * u]);
+                    added += 1;
+                }
+            }
+            out.push(w[1]);
+        }
+        if out.len() >= 2 {
+            t.pts = out;
+        }
+    }
+    added
+}
+
+/// A street exit's climb to an elevated concourse at y: its flights' count, rise and run.
+fn up_flights(y: f32) -> (usize, f32, f32) {
+    let n = if y <= EXIT_FLIGHT_RISE + 0.6 { 1 } else { (y / EXIT_FLIGHT_RISE).ceil() as usize };
+    let rise = y / n as f32;
+    (n, rise, rise * 2.0)
+}
+
+/// Ground plan of an up exit laid along `yaw` from its entrance: the stair and its landings as
+/// (middle, along, half sizes) rectangles at street level (a switchback past one flight).
+pub fn up_footprint(e: &Entrance, yaw: f32, y: f32, turn: f32) -> Vec<Space> {
+    let (n, _, run) = up_flights(y);
+    let (sn, cs) = yaw.sin_cos();
+    let (az, ax) = ([sn, cs], [cs, -sn]);
+    let foot = [e.x - az[0] * ENT_OPEN_LEN * 0.5, e.z - az[1] * ENT_OPEN_LEN * 0.5];
+    let lane = 2.0 * (ENT_HALF_W + ENT_WALL);
+    let len = if n == 1 { run + EXIT_LANDING } else { run + EXIT_LANDING };
+    let wide = if n == 1 { ENT_HALF_W + ENT_WALL } else { ENT_HALF_W + ENT_WALL + lane * 0.5 };
+    let side = if n == 1 { 0.0 } else { turn * lane * 0.5 };
+    let c = [foot[0] + az[0] * len * 0.5 + ax[0] * side, foot[1] + az[1] * len * 0.5 + ax[1] * side];
+    vec![Space { c, yaw, hx: wide, hz: len * 0.5, y0: 0.0, y1: 0.0, clear: 0.0, kind: 255, level: 0, open_start: false }]
+}
+
+/// The way an up exit's stair runs: along the street it stands by, towards its station's
+/// concourse where that is clear, keeping off every carriageway, building and other exit's stair
+/// (sampled every metre over its ground plan). Returns the yaw and the switchback's side.
+fn up_yaw(m: &MapData, i: usize, hall: &Hall, taken: &[Space]) -> (f32, f32) {
+    let e = &m.entrances[i];
+    let p = [e.x, e.z];
+    let pi = std::f32::consts::PI;
+    // the nearest street (a carriageway or a footway) gives the way along the pavement
+    let mut road_dir: Option<f32> = None;
+    let mut rbest = 30.0f32;
+    let carriage = |k: u8| matches!(k & 0x7f, crate::data::road::PRIMARY | crate::data::road::SECONDARY | crate::data::road::TERTIARY | crate::data::road::RESIDENTIAL | crate::data::road::SERVICE | crate::data::road::LINK | crate::data::road::BUS);
+    for r in &m.roads {
+        if !carriage(r.kind) {
+            continue;
+        }
+        for w in r.pts.windows(2) {
+            let (c, _) = closest_on_segment(p, w[0], w[1]);
+            let d = dist2(c, p).sqrt() - r.width * 0.5;
+            if d < rbest {
+                rbest = d;
+                road_dir = Some((w[1][0] - w[0][0]).atan2(w[1][1] - w[0][1]));
+            }
+        }
+    }
+    let mut cands: Vec<f32> = Vec::new();
+    if let Some(a) = road_dir {
+        cands.extend([a, a + pi]);
+    }
+    cands.extend([e.yaw, e.yaw + pi, e.yaw + pi * 0.5, e.yaw - pi * 0.5]);
+    // carriageways and buildings near the exit
+    let near = |q: P2, r: f32| (q[0] - p[0]).abs() < r && (q[1] - p[1]).abs() < r;
+    let roads: Vec<(P2, P2, f32)> = m
+        .roads
+        .iter()
+        .filter(|r| carriage(r.kind))
+        .flat_map(|r| r.pts.windows(2).filter(|w| near(w[0], 120.0) || near(w[1], 120.0)).map(move |w| (w[0], w[1], r.width * 0.5 + 0.4)))
+        .collect();
+    let blds: Vec<&crate::data::Building> = m.buildings.iter().filter(|b| b.pts.iter().any(|q| near(*q, 80.0))).collect();
+    let y = hall.y;
+    let mut best = (f32::MAX, e.yaw, 1.0f32);
+    for (ci, &yaw) in cands.iter().enumerate() {
+        for turn in [1.0f32, -1.0] {
+            let fp = up_footprint(e, yaw, y, turn);
+            let mut cost = ci as f32 * 0.5;
+            for s in &fp {
+                let (nx, nz) = ((s.hx * 2.0).ceil() as i32, (s.hz * 2.0).ceil() as i32);
+                for a in 0..=nx {
+                    for b in 0..=nz {
+                        let q = s.world([-s.hx + 2.0 * s.hx * a as f32 / nx.max(1) as f32, -s.hz + 2.0 * s.hz * b as f32 / nz.max(1) as f32]);
+                        if roads.iter().any(|(a0, a1, h)| {
+                            let (c, _) = closest_on_segment(q, *a0, *a1);
+                            dist2(c, q) < h * h
+                        }) {
+                            cost += 100.0;
+                        }
+                        if blds.iter().any(|b| crate::geom::point_in_polygon(q, &b.pts)) {
+                            cost += 30.0;
+                        }
+                        if taken.iter().any(|t| t.contains(q, 0.3)) {
+                            cost += 60.0;
+                        }
+                    }
+                }
+            }
+            // the landing's end towards the concourse: the passage from it goes on, not back over
+            // the flights (no one could walk under its slab where they climb)
+            let (sn, cs) = yaw.sin_cos();
+            let end = s_end(e, sn, cs, y, turn);
+            cost += hall.dist(end) * 0.2;
+            let (knee, j) = hall.ways(end)[0];
+            let first = if dist2(knee, end) > 0.25 { knee } else { j };
+            if (first[0] - end[0]) * sn + (first[1] - end[1]) * cs < -0.5 {
+                cost += 40.0;
+            }
+            if std::env::var_os("KTA_DEBUG_UP").is_some() {
+                eprintln!("up exit {} ({:.0}, {:.0}) yaw {yaw:.2} turn {turn}: cost {cost:.1} end {end:?} first {first:?}", e.exit_no, e.x, e.z);
+            }
+            if cost < best.0 {
+                best = (cost, yaw.rem_euclid(std::f32::consts::TAU), turn);
+            }
+            if up_flights(y).0 == 1 {
+                break;
+            }
+        }
+    }
+    (best.1, best.2)
+}
+
+/// Where an up exit's landing ends (the passage to the hall starts there): past the last flight,
+/// which runs up the way the first does when their count is odd, back beside it when even.
+fn s_end(e: &Entrance, sn: f32, cs: f32, y: f32, turn: f32) -> P2 {
+    let (n, _, run) = up_flights(y);
+    let foot = [e.x - sn * ENT_OPEN_LEN * 0.5, e.z - cs * ENT_OPEN_LEN * 0.5];
+    let lane = turn * 2.0 * (ENT_HALF_W + ENT_WALL);
+    if n % 2 == 1 {
+        [foot[0] + sn * (run + EXIT_LANDING), foot[1] + cs * (run + EXIT_LANDING)]
+    } else {
+        [foot[0] - sn * EXIT_LANDING + cs * lane, foot[1] - cs * EXIT_LANDING - sn * lane]
+    }
+}
+
 impl Hall {
     /// Distance from p to the concourse rectangle.
     fn dist(&self, p: P2) -> f32 {
@@ -919,6 +1240,57 @@ impl Hall {
 }
 
 impl Underground {
+    /// Top of the first wall-grid height bin: BIN_TOP, or over the highest floor (an elevated
+    /// station's platform) so a walker there meets its walls.
+    fn top_bin(&self) -> f32 {
+        let hi = self.spaces.iter().map(|s| s.y0.max(s.y1)).fold(f32::MIN, f32::max);
+        if hi <= BIN_TOP - 0.5 {
+            BIN_TOP
+        } else {
+            BIN_TOP + ((hi + 1.0 - BIN_TOP) / BIN).ceil() * BIN
+        }
+    }
+
+    /// An elevated station's box (see F_ABOVE): the concourse over the road, the platform over it,
+    /// the flights between in the paid middle (side platforms: one up to each, the two running
+    /// up opposite ways; an island: one at each side of the middle, with an escalator), the gate
+    /// lines and ticket machines.
+    fn above_hall(&mut self, c: P2, yaw: f32, a: &Above, line: u8, name: u16) -> Hall {
+        let f = frame(c, yaw);
+        let pi = std::f32::consts::PI;
+        let half_len = line_cars(line) * 10.0 + 2.0;
+        self.features.extend_from_slice(&[F_STATION, c[0], a.yp, c[1], yaw, line as f32, name as f32]);
+        self.features.extend_from_slice(&[F_ABOVE, c[0], a.yp, c[1], yaw, a.yc, 1.0 + if a.side { 4.0 } else { 0.0 }]);
+        let cc_hz = half_len - ABOVE_CC_SHORT;
+        self.spaces.push(Space { c, yaw, hx: ABOVE_CC_HX, hz: cc_hz, y0: a.yc, y1: a.yc, clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false });
+        let hx = if a.side { SIDE_HALF_W } else { PLATFORM_HALF_W };
+        self.spaces.push(Space { c, yaw, hx, hz: half_len, y0: a.yp, y1: a.yp, clear: H_PLATFORM, kind: PLATFORM, level: 1, open_start: false });
+        let run = flight_run(a.yp - a.yc);
+        if a.side {
+            for (sx, up) in [(-1.0f32, 1.0f32), (1.0, -1.0)] {
+                let syaw = if up > 0.0 { yaw } else { yaw + pi };
+                self.bank(&f, sx * (SIDE_HALF_W - 1.2), 0.0, syaw, run, a.yc, a.yp, true);
+            }
+        } else {
+            for sgn in [-1.0f32, 1.0] {
+                let syaw = if sgn > 0.0 { yaw } else { yaw + pi };
+                self.bank(&f, 0.0, sgn * (run * 0.5 + 1.0), syaw, run, a.yc, a.yp, false);
+            }
+        }
+        self.gates(&f, [ABOVE_GZ; 2], ABOVE_CC_HX, a.yc);
+        // passages meet the ends and the long sides (past the gates, and every 30 m on)
+        let sx = ABOVE_CC_HX;
+        let mut mouths = vec![f.world([0.0, -cc_hz]), f.world([0.0, cc_hz])];
+        let mut g = ABOVE_GZ + 5.0;
+        while g < cc_hz - 4.0 {
+            for (x, z) in [(-sx, -g), (sx, -g), (-sx, g), (sx, g)] {
+                mouths.push(f.world([x, z]));
+            }
+            g += 30.0;
+        }
+        Hall { f, hx: ABOVE_CC_HX, z0: -cc_hz, z1: cc_hz, mouths, y: a.yc, ty: a.yc, gz: [ABOVE_GZ; 2] }
+    }
+
     /// Builds the map's stations: the Line 2 box nearest the map origin and, when the map has
     /// one close by, the AREX / Gyeongui-Jungang hall with the transfer passage between; then
     /// one box for every other station that street entrances can reach.
@@ -939,7 +1311,7 @@ impl Underground {
         let (_, halls) = Underground::halls(m);
         let paid = |e: &Entrance| {
             let r = entrance_rect(e);
-            halls.iter().any(|h| {
+            halls.iter().filter(|h| h.y <= 0.0).any(|h| {
                 let c = h.f.world([0.0, (h.gz[1] - h.gz[0]) * 0.5]);
                 rects_overlap(&r, &Space { c, yaw: h.f.yaw, hx: h.hx, hz: (h.gz[0] + h.gz[1]) * 0.5 + 0.3, ..frame(c, h.f.yaw) })
             })
@@ -956,6 +1328,26 @@ impl Underground {
                 m.entrances[i] = f;
                 turned += 1;
             }
+        }
+        // Exits of elevated stations climb: which they are (nearest to an elevated hall) and
+        // which way each one's stair runs.
+        m.up_exits.clear();
+        let mut taken: Vec<Space> = Vec::new();
+        for i in 0..m.entrances.len() {
+            let p = [m.entrances[i].x, m.entrances[i].z];
+            let Some(h) = (0..halls.len()).min_by(|a, b| halls[*a].dist(p).partial_cmp(&halls[*b].dist(p)).unwrap()) else { continue };
+            if halls[h].y <= 0.0 || halls[h].dist(p) > REACH {
+                continue;
+            }
+            // (an exit of the station's underground line)
+            let hc = halls[h].f.c;
+            let sname = m.stations.iter().min_by(|a, b| dist2([a.x, a.z], hc).partial_cmp(&dist2([b.x, b.z], hc)).unwrap()).map_or("", |s| m.names.get(s.name as usize).map_or("", |n| n.as_str()));
+            if ABOVE_EXITS.iter().any(|(n, last)| depth_key(sname) == *n && m.entrances[i].exit_no > *last) {
+                continue;
+            }
+            let (yaw, turn) = up_yaw(m, i, &halls[h], &taken);
+            taken.extend(up_footprint(&m.entrances[i], yaw, halls[h].y, turn));
+            m.up_exits.push(crate::data::UpExit { i, yaw, y: halls[h].y, turn });
         }
         turned
     }
@@ -978,18 +1370,27 @@ impl Underground {
         if let Some((pc, py, ps, b)) = plan_for(m.names.get(st.name as usize).map_or("", |n| n.as_str()), box_line(m, st), &route, side) {
             (c, yaw, side, bp) = (pc, py, ps, b);
         }
+        // (an elevated station: its own box on the viaduct)
+        let first_above = above_form(m.names.get(st.name as usize).map_or("", |n| n.as_str()), box_line(m, st)).and_then(|a| above_axis(m, [st.x, st.z]).map(|x| (a, x)));
+        if let Some((_, (ac, ayaw))) = first_above {
+            (c, yaw) = (ac, ayaw);
+        }
         let station = frame(c, yaw);
         let at = |x: f32, z: f32| station.world([x, z]);
-        u.features.extend_from_slice(&[F_STATION, c[0], yp, c[1], yaw, st.line as f32, st.name as f32]);
 
         // The top hall (where the street passages arrive), the halls under it, and the platform.
         let cc_half = [11.0, 62.0];
-        let (hm, hh) = bp.hall_mid();
-        let top = Space { c: at(0.0, hm), yaw, hx: cc_half[0], hz: hh, y0: route.top(), y1: route.top(), clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false };
-        u.spaces.push(top.clone());
-        u.platform_for(&station, &bp, cc_half[0], &top, &route, side);
-        let mouths = box_mouths(&station, cc_half[0], &bp);
-        let mut halls = vec![Hall { f: station.clone(), hx: cc_half[0], z0: -bp.hz[0], z1: bp.hz[1], mouths, y: route.top(), ty: route.levels[route.transfer].y, gz: bp.gz }];
+        let mut halls = if let Some((a, _)) = first_above {
+            vec![u.above_hall(c, yaw, &a, box_line(m, st), st.name)]
+        } else {
+            u.features.extend_from_slice(&[F_STATION, c[0], yp, c[1], yaw, st.line as f32, st.name as f32]);
+            let (hm, hh) = bp.hall_mid();
+            let top = Space { c: at(0.0, hm), yaw, hx: cc_half[0], hz: hh, y0: route.top(), y1: route.top(), clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false };
+            u.spaces.push(top.clone());
+            u.platform_for(&station, &bp, cc_half[0], &top, &route, side);
+            let mouths = box_mouths(&station, cc_half[0], &bp);
+            vec![Hall { f: station.clone(), hx: cc_half[0], z0: -bp.hz[0], z1: bp.hz[1], mouths, y: route.top(), ty: route.levels[route.transfer].y, gz: bp.gz }]
+        };
 
         // AREX (31) / Gyeongui-Jungang (30): one hall under 경의선숲길 at their station node.
         let ar = m
@@ -1043,7 +1444,9 @@ impl Underground {
             let out = station.local(m0)[1].signum();
             let stub = at(0.0, out * (bp.hz[if out < 0.0 { 0 } else { 1 }] + 14.0));
             let (knee, j) = hall.joint(stub);
-            u.passage(&[m0, stub, knee, j], halls[0].ty, hall.ty);
+            if first_above.is_none() {
+                u.passage(&[m0, stub, knee, j], halls[0].ty, hall.ty);
+            }
             halls.push(hall);
         }
 
@@ -1086,24 +1489,35 @@ impl Underground {
             if pyaw.sin() < 0.0 {
                 pyaw += std::f32::consts::PI;
             }
-            let (pyp, mut pside, _) = box_form(m, p);
             let pline = box_line(m, p);
-            let proute = box_route(m, p);
-            // (the station's drawing, where there is one, places and lays out the box)
             let pname = m.names.get(p.name as usize).map_or("", |n| n.as_str());
-            let mut pbp = BoxPlan::generic(PLATFORM_HALF_LEN);
-            let mut pc = pc;
-            if let Some((c2, y2, s2, b2)) = plan_for(pname, pline, &proute, pside) {
-                (pc, pyaw, pside, pbp) = (c2, y2, s2, b2);
-            }
-            let f = frame(pc, pyaw);
-            u.features.extend_from_slice(&[F_STATION, pc[0], pyp, pc[1], pyaw, pline as f32, p.name as f32]);
-            let (hm, hh) = pbp.hall_mid();
-            let ptop = Space { c: f.world([0.0, hm]), yaw: pyaw, hx: cc_half[0], hz: hh, y0: proute.top(), y1: proute.top(), clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false };
-            u.spaces.push(ptop.clone());
-            u.platform_for(&f, &pbp, cc_half[0], &ptop, &proute, pside);
-            let mouths = box_mouths(&f, cc_half[0], &pbp);
-            halls.push(Hall { f: f.clone(), hx: cc_half[0], z0: -pbp.hz[0], z1: pbp.hz[1], mouths, y: proute.top(), ty: proute.levels[proute.transfer].y, gz: pbp.gz });
+            let above = above_form(pname, pline).and_then(|a| above_axis(m, pc).map(|x| (a, x)));
+            let f = if let Some((a, (ac, ayaw))) = above {
+                // an elevated station: its own box on the viaduct
+                pyaw = ayaw;
+                let h = u.above_hall(ac, ayaw, &a, pline, p.name);
+                let f = h.f.clone();
+                halls.push(h);
+                f
+            } else {
+                let (pyp, mut pside, _) = box_form(m, p);
+                let proute = box_route(m, p);
+                // (the station's drawing, where there is one, places and lays out the box)
+                let mut pbp = BoxPlan::generic(PLATFORM_HALF_LEN);
+                let mut pc = pc;
+                if let Some((c2, y2, s2, b2)) = plan_for(pname, pline, &proute, pside) {
+                    (pc, pyaw, pside, pbp) = (c2, y2, s2, b2);
+                }
+                let f = frame(pc, pyaw);
+                u.features.extend_from_slice(&[F_STATION, pc[0], pyp, pc[1], pyaw, pline as f32, p.name as f32]);
+                let (hm, hh) = pbp.hall_mid();
+                let ptop = Space { c: f.world([0.0, hm]), yaw: pyaw, hx: cc_half[0], hz: hh, y0: proute.top(), y1: proute.top(), clear: H_CONCOURSE, kind: CONCOURSE, level: 0, open_start: false };
+                u.spaces.push(ptop.clone());
+                u.platform_for(&f, &pbp, cc_half[0], &ptop, &proute, pside);
+                let mouths = box_mouths(&f, cc_half[0], &pbp);
+                halls.push(Hall { f: f.clone(), hx: cc_half[0], z0: -pbp.hz[0], z1: pbp.hz[1], mouths, y: proute.top(), ty: proute.levels[proute.transfer].y, gz: pbp.gz });
+                f
+            };
             let first = halls.len() - 1;
 
             // The station's other lines (환승역): each its own platform under its own node, at
@@ -1201,7 +1615,8 @@ impl Underground {
                 let qh = Hall { f: qf, hx: cc_half[0], z0: -bp.hz[0], z1: bp.hz[1], mouths: Vec::new(), y: r.top(), ty: r.levels[r.transfer].y, gz: bp.gz };
                 // the station's hall nearest the new one (not under another line's hall to reach it)
                 let src = (first..halls.len()).min_by(|a, b| halls[*a].dist(qc).partial_cmp(&halls[*b].dist(qc)).unwrap()).unwrap();
-                if apart <= SAME_STATION && halls[src].dist(qc) > 0.0 && qh.dist(halls[src].f.c) > 0.0 {
+                // (no passage yet from an elevated hall down to an underground one: TODO, 당산 2-9)
+                if apart <= SAME_STATION && halls[src].y <= 0.0 && halls[src].dist(qc) > 0.0 && qh.dist(halls[src].f.c) > 0.0 {
                     // 환승통로: out of that hall towards the other, then into it squarely; from
                     // the one's transfer level to the other's, sloping where they differ
                     // (beside the middle where it would cut into a flight or landing there)
@@ -1270,8 +1685,9 @@ impl Underground {
             let top = [e.x - az[0] * ENT_OPEN_LEN * 0.5, e.z - az[1] * ENT_OPEN_LEN * 0.5];
             // the hall it serves: nearest to where a one-flight stair would land
             let probe = go(top, az, -Y_FIRST_FLIGHT * 2.0 + EXIT_LANDING);
-            let h = (0..halls.len()).min_by(|a, b| halls[*a].dist(probe).partial_cmp(&halls[*b].dist(probe)).unwrap()).unwrap();
-            let reach = halls[h].dist(probe) <= REACH;
+            // (down to an underground hall: the elevated ones' exits climb, below)
+            let h = (0..halls.len()).filter(|&i| halls[i].y <= 0.0).min_by(|a, b| halls[*a].dist(probe).partial_cmp(&halls[*b].dist(probe)).unwrap()).unwrap_or(0);
+            let reach = halls[h].y <= 0.0 && halls[h].dist(probe) <= REACH;
             let yb = if reach { halls[h].y } else { Y_FIRST_FLIGHT };
             let n = if yb >= -(EXIT_FLIGHT_RISE + 0.6) { 1 } else { (-yb / EXIT_FLIGHT_RISE).ceil() as usize };
             (az, ax, top, h, reach, yb, n)
@@ -1288,6 +1704,71 @@ impl Underground {
             })
             .collect();
         for (ei, e) in m.entrances.iter().enumerate() {
+            if let Some(ux) = m.up_exits.iter().find(|x| x.i == ei) {
+                // An elevated station's exit: flights up from the pavement (a switchback past the
+                // first), a landing at the concourse floor, then the passage (a covered bridge).
+                let p0 = [e.x, e.z];
+                let h = (0..halls.len()).filter(|&i| halls[i].y > 0.0).min_by(|a, b| halls[*a].dist(p0).partial_cmp(&halls[*b].dist(p0)).unwrap()).unwrap();
+                let yb = halls[h].y;
+                let (n, rise, run) = up_flights(yb);
+                let (sn, cs) = ux.yaw.sin_cos();
+                let (az, ax) = ([sn, cs], [cs, -sn]);
+                let foot = [e.x - az[0] * ENT_OPEN_LEN * 0.5, e.z - az[1] * ENT_OPEN_LEN * 0.5];
+                let off = [ax[0] * ux.turn * (2.0 * (ENT_HALF_W + ENT_WALL)), ax[1] * ux.turn * (2.0 * (ENT_HALF_W + ENT_WALL))];
+                let (mut p, mut d) = (foot, az);
+                let mut path = vec![foot];
+                let mut sp: Vec<Space> = Vec::new();
+                for k in 0..n {
+                    let ya = rise * k as f32;
+                    if k > 0 {
+                        let s = if k % 2 == 1 { 1.0 } else { -1.0 };
+                        let c = go([p[0] + off[0] * s * 0.5, p[1] + off[1] * s * 0.5], d, EXIT_LANDING * 0.5 - 0.15);
+                        sp.push(Space { c, yaw: d[0].atan2(d[1]), hx: ENT_HALF_W + ENT_WALL + 1.8, hz: EXIT_LANDING * 0.5 + 0.15, y0: ya, y1: ya, clear: H_CONCOURSE, kind: CORRIDOR, level: 0, open_start: false });
+                        let mid = go(p, d, EXIT_LANDING * 0.5);
+                        path.extend([p, mid, [mid[0] + off[0] * s, mid[1] + off[1] * s]]);
+                        p = [p[0] + off[0] * s, p[1] + off[1] * s];
+                        d = [-d[0], -d[1]];
+                    }
+                    sp.push(Space { c: go(p, d, run * 0.5), yaw: d[0].atan2(d[1]), hx: ENT_HALF_W, hz: run * 0.5, y0: ya, y1: ya + rise, clear: 3.0, kind: EXIT_STAIR, level: 0, open_start: k == 0 });
+                    p = go(p, d, run);
+                }
+                let mut land_end = go(p, d, EXIT_LANDING);
+                sp.push(rect_between(p, land_end, 1.8, yb, CORRIDOR, 0, 0.3));
+                path.extend([p, land_end]);
+                // (where the way to the hall turns back, a step aside first: the passage then
+                // runs beside the flights, not over them)
+                let (knee, j) = halls[h].ways(land_end)[0];
+                let first = if dist2(knee, land_end) > 0.25 { knee } else { j };
+                if (first[0] - land_end[0]) * d[0] + (first[1] - land_end[1]) * d[1] < -0.5 {
+                    let dx = [d[1], -d[0]];
+                    let sg = if (halls[h].f.c[0] - land_end[0]) * dx[0] + (halls[h].f.c[1] - land_end[1]) * dx[1] >= 0.0 { 1.0 } else { -1.0 };
+                    let a = go(land_end, d, -1.8);
+                    let b = [a[0] + dx[0] * sg * (2.0 * (ENT_HALF_W + ENT_WALL) + 1.6), a[1] + dx[1] * sg * (2.0 * (ENT_HALF_W + ENT_WALL) + 1.6)];
+                    sp.push(rect_between(a, b, 1.8, yb, CORRIDOR, 0, 0.3));
+                    path.extend([a, b]);
+                    land_end = b;
+                }
+                // On the street: the flights and the landings lower than a head are solid (the
+                // first metre of the first flight is where one steps on).
+                for q in &sp {
+                    if q.y0.min(q.y1) > 2.6 {
+                        continue;
+                    }
+                    let (l0, l1) = if q.open_start { (-q.hz + 1.0, q.hz) } else { (-q.hz, q.hz) };
+                    let w = q.hx + if q.kind == EXIT_STAIR { ENT_WALL } else { 0.0 };
+                    let cs = [q.world([-w, l0]), q.world([w, l0]), q.world([w, l1]), q.world([-w, l1])];
+                    u.street.push((cs, q.y0.max(q.y1) + 1.1));
+                }
+                u.exit_paths.push(path);
+                let own = u.spaces.len()..u.spaces.len() + sp.len();
+                u.spaces.extend(sp);
+                u.exit_runs.push([foot[0], foot[1], land_end[0], land_end[1], yb, 0.0]);
+                ends.push(Some((land_end, h, own)));
+                if e.exit_no > 0 {
+                    u.features.extend_from_slice(&[F_EXIT_SIGN, land_end[0], yb + 2.55, land_end[1], d[0].atan2(d[1]) + std::f32::consts::PI, e.exit_no as f32, 0.0]);
+                }
+                continue;
+            }
             let (az, ax, top, h, reach, yb, n) = plan(e);
             let turn_first = n > 1 && straight.iter().enumerate().any(|(k, s)| k != ei && rects_overlap(s, &straight[ei]));
             let rise = -yb / n as f32;
@@ -1951,8 +2432,9 @@ impl Underground {
         // other's walls. Neighbouring bins that hold the same segments share one grid; a grid
         // whose segments spread far (stations kilometres apart at one depth) gets coarser cells.
         let deepest = self.spaces.iter().map(|s| s.y0.min(s.y1)).fold(Y_PLATFORM, f32::min);
-        let n = ((BIN_TOP - deepest + 1.0) / BIN).ceil() as usize;
-        self.rebuild = Some(Rebuild { n, scanned: 0, runs: None, starts: vec![Vec::new(); n], ends: vec![Vec::new(); n], active: Default::default(), applied: 0, next: 0, part: None, grids: Vec::new(), bin_grid: Vec::new() });
+        let top = self.top_bin();
+        let n = ((top - deepest + 1.0) / BIN).ceil() as usize;
+        self.rebuild = Some(Rebuild { n, top, scanned: 0, runs: None, starts: vec![Vec::new(); n], ends: vec![Vec::new(); n], active: Default::default(), applied: 0, next: 0, part: None, grids: Vec::new(), bin_grid: Vec::new() });
     }
 
     /// Build wall grids of the rebuild going on until about `work` segments have been gone over
@@ -1968,7 +2450,7 @@ impl Underground {
             let end = (r.scanned + SCAN_CHUNK).min(total);
             for e in r.scanned..end {
                 let band = if e < n0 { &self.bands[0][e] } else if e < n0 + n1 { &self.bands[1][e - n0] } else { &self.room_bands[e - n0 - n1] };
-                let (a, b) = bin_span(band, r.n);
+                let (a, b) = bin_span(band, r.n, r.top);
                 if a > b {
                     continue;
                 }
@@ -2075,6 +2557,7 @@ impl Underground {
         }
         self.grids = r.grids;
         self.bin_grid = r.bin_grid;
+        self.bin_top = r.top;
         true
     }
 
@@ -2169,12 +2652,14 @@ impl Underground {
             }
         }
         let deepest = self.spaces.iter().map(|s| s.y0.min(s.y1)).fold(Y_PLATFORM, f32::min);
-        let n = ((BIN_TOP - deepest + 1.0) / BIN).ceil() as usize;
+        let top = self.top_bin();
+        let n = ((top - deepest + 1.0) / BIN).ceil() as usize;
         self.grids.clear();
         self.bin_grid.clear();
+        self.bin_top = top;
         let mut last: Option<Vec<(usize, usize)>> = None;
         for k in 0..n {
-            let hi = BIN_TOP - k as f32 * BIN;
+            let hi = top - k as f32 * BIN;
             let lo = hi - BIN;
             let mut ids = Vec::new();
             for lv in 0..2 {
@@ -2271,7 +2756,7 @@ impl Underground {
         if self.bin_grid.is_empty() {
             return &self.empty;
         }
-        let k = ((BIN_TOP - y) / BIN).floor().clamp(0.0, (self.bin_grid.len() - 1) as f32) as usize;
+        let k = ((self.bin_top - y) / BIN).floor().clamp(0.0, (self.bin_grid.len() - 1) as f32) as usize;
         &self.grids[self.bin_grid[k]]
     }
 
@@ -2405,6 +2890,10 @@ fn crosses(a: &Space, b: &Space) -> bool {
 }
 
 fn dug_clash(a: &Space, b: &Space, halls: bool) -> bool {
+    // (an elevated station's spaces stand over the street: nothing dug meets them)
+    if (a.y0.min(a.y1) > 0.3) != (b.y0.min(b.y1) > 0.3) {
+        return false;
+    }
     let dug = |k: u8| k == PLATFORM || k == PLAT_STAIR || k == LANDING;
     let hall = |k: u8| halls && k == CONCOURSE;
     if !(dug(a.kind) || hall(a.kind)) || !(dug(b.kind) || hall(b.kind)) || !rects_overlap(a, b) {
@@ -2673,17 +3162,67 @@ mod tests {
     }
 
     #[test]
-    fn elevated_stations_get_an_underground_placeholder() {
-        // 당산 and 대림 (Line 2) stand above the street: their box goes at the line's usual depth,
-        // its route marked a placeholder
-        for name in ["당산", "대림", "신답"] {
-            let (y, _, _) = line_form(name, 2);
-            assert_eq!(y, platform_y(2));
-            let r = route_for(name, 2, y);
-            assert_eq!(r.confidence, "placeholder");
-            assert!(r.top() < -4.0 + 0.01 && r.top() > y);
+    fn elevated_stations_stand_over_the_street() {
+        // 당산 and 대림 (Line 2) stand above the street: the platform at the recorded height, the
+        // concourse a storey under it; 신답 (0.3 m, at grade) keeps its placeholder box
+        for (name, yp) in [("당산", 11.27f32), ("대림", 18.55)] {
+            let a = above_form(name, 2).unwrap();
+            assert!((a.yp - yp).abs() < 1e-3 && (a.yc - (yp - ABOVE_STOREY)).abs() < 1e-3 && a.side);
+            let r = route_for(name, 2, a.yp);
+            assert!((r.top() - a.yc).abs() < 1e-3 && (r.platform() - a.yp).abs() < 1e-3);
         }
-        assert_eq!(route_for("당산", 2, platform_y(2)).source, "placeholder (elevated)");
+        assert!(above_form("신답", 2).is_none());
+        let (y, _, _) = line_form("신답", 2);
+        assert_eq!(route_for("신답", 2, y).source, "placeholder (at grade)");
+    }
+
+    #[test]
+    fn an_elevated_station_is_walked_from_the_pavement_to_its_platform() {
+        // a viaduct (two tracks 4 m apart) along z over a road along z, the station node between
+        // the tracks, two exits on the pavements beside it
+        let mut m = map();
+        m.stations.clear();
+        m.entrances.clear();
+        m.names = vec![String::new(), "당산".into()];
+        m.stations.push(Station { x: 0.0, z: 0.0, line: 2, name: 1, yaw: 0.0 });
+        for x in [-2.0f32, 2.0] {
+            m.tracks.push(crate::data::Way { pts: vec![[x, -600.0], [x, 600.0]], kind: crate::data::track::SUBWAY, n: 1, width: 3.0, layer: 3, flags: crate::data::track::BRIDGE, name: 0 });
+        }
+        m.roads.push(crate::data::Road { pts: vec![[0.0, -600.0], [0.0, 600.0]], kind: crate::data::road::SECONDARY, width: 14.0, ..Default::default() });
+        m.entrances.push(Entrance { x: -16.0, z: 40.0, yaw: 0.0, exit_no: 1 });
+        m.entrances.push(Entrance { x: 16.0, z: -45.0, yaw: 0.0, exit_no: 2 });
+        let n = Underground::settle_against_halls(&mut m);
+        assert_eq!(n, 0);
+        assert_eq!(m.up_exits.len(), 2);
+        let u = Underground::new(&m);
+        let plat = u.spaces.iter().find(|s| s.kind == PLATFORM).unwrap();
+        assert!((plat.y0 - 11.27).abs() < 1e-3 && plat.c[0].abs() < 0.01);
+        // each exit's stair keeps off the carriageway (7 m either side of the road's axis)
+        for s in u.spaces.iter().filter(|s| s.kind == EXIT_STAIR) {
+            assert!(s.corners().iter().all(|c| c[0].abs() > 7.0), "{s:?}");
+        }
+        // up every street stair to its landing at the concourse floor
+        for (r, path) in u.exit_runs.iter().zip(&u.exit_paths) {
+            let (mut p, mut y) = (path[0], 0.0f32);
+            for w in path.windows(2) {
+                let len = dist2(w[0], w[1]).sqrt();
+                let d = [(w[1][0] - w[0][0]) / len, (w[1][1] - w[0][1]) / len];
+                for _ in 0..((len - 0.4) / 0.05) as usize {
+                    let prev = p;
+                    p = [p[0] + d[0] * 0.05, p[1] + d[1] * 0.05];
+                    u.grid(y).resolve(&mut p, 0.27);
+                    match u.floor(p, y) {
+                        Some(f) => y = f,
+                        None => p = prev,
+                    }
+                }
+            }
+            assert!((y - r[4]).abs() < 0.05 && (r[4] - (11.27 - ABOVE_STOREY)).abs() < 1e-3, "{y} {r:?}");
+        }
+        // and up the platform flights from the concourse
+        walk_down_every_flight(&u);
+        // the street keeps out of the flights but for the first metre
+        assert!(!u.street.is_empty());
     }
 
     /// Every flight of a box walks top to foot, and each landing turns into the next flight.

@@ -1031,17 +1031,25 @@ fn yaw_of(n: P2) -> f32 {
 /// Subway entrances by 32 m cell (an opening and its pad span less than a cell): "does q stand in
 /// a stair opening or on its parapets (plus pad)" without a pass over every entrance.
 #[derive(Default)]
-struct EntCells(FastMap<(i32, i32), Vec<(P2, f32)>>);
+/// (Each entry: middle, yaw, half sizes across and along; an elevated station's exit, whose stair
+/// climbs, takes its stair's whole ground plan.)
+struct EntCells(FastMap<(i32, i32), Vec<(P2, f32, f32, f32)>>);
 
 impl EntCells {
     fn new(m: &MapData) -> EntCells {
-        let mut ent_cells: FastMap<(i32, i32), Vec<(P2, f32)>> = FastMap::default();
-        for e in &m.entrances {
-            let c = [e.x, e.z];
-            let k = ((c[0] / 32.0).floor() as i32, (c[1] / 32.0).floor() as i32);
-            for dx in -1..=1 {
-                for dz in -1..=1 {
-                    ent_cells.entry((k.0 + dx, k.1 + dz)).or_default().push((c, e.yaw));
+        let mut ent_cells: FastMap<(i32, i32), Vec<(P2, f32, f32, f32)>> = FastMap::default();
+        for (i, e) in m.entrances.iter().enumerate() {
+            let rects: Vec<(P2, f32, f32, f32)> = match m.up_exits.iter().find(|u| u.i == i) {
+                Some(u) => crate::subway::up_footprint(e, u.yaw, u.y, u.turn).iter().map(|s| (s.c, s.yaw, s.hx - ENT_WALL, s.hz - ENT_WALL)).collect(),
+                None => vec![([e.x, e.z], e.yaw, ENT_HALF_W, ENT_OPEN_LEN * 0.5)],
+            };
+            for r in rects {
+                let c = r.0;
+                let k = ((c[0] / 32.0).floor() as i32, (c[1] / 32.0).floor() as i32);
+                for dx in -1..=1 {
+                    for dz in -1..=1 {
+                        ent_cells.entry((k.0 + dx, k.1 + dz)).or_default().push(r);
+                    }
                 }
             }
         }
@@ -1049,12 +1057,12 @@ impl EntCells {
     }
     fn hit(&self, q: P2, pad: f32) -> bool {
         self.0.get(&((q[0] / 32.0).floor() as i32, (q[1] / 32.0).floor() as i32)).map_or(false, |v| {
-            v.iter().any(|(c, yaw)| {
+            v.iter().any(|(c, yaw, hx, hz)| {
                 let (sn, cs) = yaw.sin_cos();
                 let d = [q[0] - c[0], q[1] - c[1]];
                 let lx = d[0] * cs - d[1] * sn;
                 let lz = d[0] * sn + d[1] * cs;
-                lx.abs() < ENT_HALF_W + ENT_WALL + pad && lz.abs() < ENT_OPEN_LEN * 0.5 + ENT_WALL + pad
+                lx.abs() < hx + ENT_WALL + pad && lz.abs() < hz + ENT_WALL + pad
             })
         })
     }
@@ -1181,8 +1189,12 @@ impl Props {
             let parked: Vec<f32> = p.parked.chunks(5).filter(|c| !ents.hit([c[0], c[1]], 1.6)).flatten().copied().collect();
             p.parked = parked;
         }
-        // Parapet walls on both sides and across the portal end; the open end leads down.
-        for e in &m.entrances {
+        // Parapet walls on both sides and across the portal end; the open end leads down. (An
+        // elevated station's exit climbs instead: the station's own boxes, crate::subway.)
+        for (i, e) in m.entrances.iter().enumerate() {
+            if m.up_exits.iter().any(|u| u.i == i) {
+                continue;
+            }
             let (sn, cs) = e.yaw.sin_cos();
             let ax = [cs, -sn];
             let az = [sn, cs];

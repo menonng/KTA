@@ -220,6 +220,8 @@ impl WorldBoot {
         let mut map = data::parse(bytes)?;
         drop(s);
         let s = prof::span("0 lift+settle");
+        subway::strip_above_buildings(&mut map);
+        subway::densify_above_tracks(&mut map);
         let lifted = overroad::lift(&mut map);
         streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
@@ -314,11 +316,14 @@ impl WorldBoot {
                 self.cells = Some(cells);
             }
             3 => {
-                self.grid = Some(SegGrid::with_obstacles(&self.map, 12.0, &self.props.as_ref().unwrap().obstacles));
+                // (the stations first: an elevated station's exit stairs stand on the street)
+                let under = subway::Underground::new(&self.map);
+                let props = self.props.as_mut().unwrap();
+                props.obstacles.extend(under.street.iter().cloned());
+                self.grid = Some(SegGrid::with_obstacles(&self.map, 12.0, &props.obstacles));
+                self.under = Some(under);
             }
-            4 => {
-                self.under = Some(subway::Underground::new(&self.map));
-            }
+            4 => {}
             _ => {}
         }
         self.stage = (self.stage + 1).min(Self::STAGES);
