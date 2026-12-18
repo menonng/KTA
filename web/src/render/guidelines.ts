@@ -17,8 +17,8 @@ import { rng } from './roadside';
 export const GUIDE_FIRST_SLOT = 8;
 export const GUIDE_SLOTS = 10;
 
-const PINK = [222, 122, 150];
-const GREEN = [158, 204, 146];
+const PINK = [204, 120, 136];
+const GREEN = [152, 198, 140];
 const WHITE = [236, 236, 230];
 
 /** Piece lengths (m) the slots are drawn to, as kta_core::guide lays them. */

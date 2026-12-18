@@ -52,6 +52,7 @@ fn main() {
     let (c0, c1) = (((x - h) / CELL).floor() as i32, ((x + h) / CELL).floor() as i32);
     let (r0, r1) = (((z - h) / CELL).floor() as i32, ((z + h) / CELL).floor() as i32);
     let mut n = 0;
+    let mut guide = 0;
     let mut arrows: Vec<(f32, f32, f32, f32, f32)> = Vec::new();
     for cz in r0..=r1 {
         for cx in c0..=c1 {
@@ -61,6 +62,7 @@ fn main() {
                     continue;
                 }
                 n += 1;
+                guide += (d[6] >= tile::GUIDE_PINK) as usize;
                 if d[6] >= tile::AHEAD && d[6] < tile::GUIDE_PINK {
                     arrows.push(((d[0] - x).hypot(d[2] - z), d[0], d[2], d[3], d[6]));
                 }
@@ -82,6 +84,25 @@ fn main() {
         }
     }
     svg += "</svg>\n";
+    // time of the lane-mark cells drawn, with and without the guide lines
+    let t0 = std::time::Instant::now();
+    for cz in r0..=r1 {
+        for cx in c0..=c1 {
+            std::hint::black_box(w.lane_marks_cell(cx, cz));
+        }
+    }
+    let t1 = std::time::Instant::now();
+    for cz in r0..=r1 {
+        for cx in c0..=c1 {
+            std::hint::black_box(kta_core::lanes::cell(&w.map, &w.cells, &w.levels.joints, (cx, cz)));
+        }
+    }
+    println!("lane-mark cells: {:.1} ms with guide lines (cached), {:.1} ms without", (t1 - t0).as_secs_f64() * 1e3, t1.elapsed().as_secs_f64() * 1e3);
+    for (si, site) in kta_core::guide::SITES.iter().enumerate() {
+        let t = std::time::Instant::now();
+        let v = kta_core::guide::site_decals(&w.map, &w.cells, &w.levels.joints, &w.props.crosswalks, site, si as u32);
+        println!("guide site {}: {} pieces, laid in {:.2} ms", site.name, v.len() / STRIDE, t.elapsed().as_secs_f64() * 1e3);
+    }
     std::fs::write(&path, svg).unwrap();
     print!("{plans}");
     // nearest arrows (where to look in the game: x, z, heading of travel, tile)
@@ -89,5 +110,5 @@ fn main() {
     for a in arrows.iter().take(6) {
         println!("arrow at ({:.1}, {:.1}) yaw {:.2} tile {}", a.1, a.2, a.3, a.4);
     }
-    println!("{n} decals -> {path}");
+    println!("{n} decals ({guide} guide-line pieces) -> {path}");
 }

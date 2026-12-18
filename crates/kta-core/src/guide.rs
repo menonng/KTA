@@ -343,8 +343,10 @@ fn arrow_gaps(run: &Run, j: &Joints, c: &Crossings) -> Vec<(f32, f32)> {
 
 struct Paint<'a> {
     m: &'a MapData,
+    /// Median bus lanes near the site.
     near: Vec<u32>,
-    crosswalks: &'a [f32],
+    /// Crosswalks near the site (5 floats each, as props::crosswalks).
+    crosswalks: Vec<f32>,
     v: Vec<f32>,
     seed: u32,
     base: f32,
@@ -367,8 +369,7 @@ impl Paint<'_> {
     fn on_busway(&self, p: P2) -> bool {
         self.near.iter().any(|&ri| {
             let r = &self.m.roads[ri as usize];
-            r.kind & !ONEWAY == road::BUS
-                && r.pts.windows(2).any(|s| {
+            r.pts.windows(2).any(|s| {
                     let (q, _) = closest_on_segment(p, s[0], s[1]);
                     dist2(p, q) < (r.width * 0.5 + 0.2).powi(2)
                 })
@@ -491,9 +492,12 @@ impl Paint<'_> {
 /// All decals of one site (any cell).
 pub fn site_decals(m: &MapData, ix: &CellIndex, j: &Joints, crosswalks: &[f32], site: &Site, seed: u32) -> Vec<f32> {
     let Some(anchor) = site.bands.first().and_then(|b| b.legs.first()).map(|l| xz(l.lat, l.lon)) else { return Vec::new() };
-    let ids = near_ids(ix, anchor, CELL * 0.5);
+    // (marked roads reaching within 350 m: the legs lie within about 250 m of the first)
+    let ids: Vec<u32> = near_ids(ix, anchor, 350.0).into_iter().filter(|&ri| { let r = &m.roads[ri as usize]; lanes::marked(r.kind) && r.pts.iter().any(|p| (p[0] - anchor[0]).abs() < 350.0 && (p[1] - anchor[1]).abs() < 350.0) }).collect();
     let cross = Crossings::new(m, &ids, [anchor[0] - CELL * 0.5, anchor[1] - CELL * 0.5]);
-    let near = near_ids(ix, anchor, 300.0);
+    // what the pieces are checked against, cut down to the site once
+    let near = near_ids(ix, anchor, 400.0).into_iter().filter(|&ri| m.roads[ri as usize].kind & !ONEWAY == road::BUS).collect();
+    let crosswalks = crosswalks.chunks_exact(5).filter(|c| (c[0] - anchor[0]).abs() < 450.0 && (c[1] - anchor[1]).abs() < 450.0).flatten().copied().collect();
     let mut out = Paint { m, near, crosswalks, v: Vec::new(), seed: 0x9e37_79b9 ^ seed, base: 0.0 };
     let period = spacing(site.limit);
     for band in site.bands {
@@ -543,8 +547,9 @@ pub fn site_decals(m: &MapData, ix: &CellIndex, j: &Joints, crosswalks: &[f32], 
     out.v
 }
 
-/// Guide-line decals whose centre is in streaming cell `k`.
-pub fn cell(m: &MapData, ix: &CellIndex, j: &Joints, crosswalks: &[f32], k: Key) -> Vec<f32> {
+/// Guide-line decals whose centre is in streaming cell `k`; `cache`: one slot per site in
+/// SITES, filled on the first cell that needs the site.
+pub fn cell(m: &MapData, ix: &CellIndex, j: &Joints, crosswalks: &[f32], k: Key, cache: &[std::cell::OnceCell<Vec<f32>>]) -> Vec<f32> {
     let lo = [k.0 as f32 * CELL, k.1 as f32 * CELL];
     let hi = [lo[0] + CELL, lo[1] + CELL];
     let mut v = Vec::new();
@@ -554,7 +559,8 @@ pub fn cell(m: &MapData, ix: &CellIndex, j: &Joints, crosswalks: &[f32], k: Key)
         if a[0] < lo[0] - 600.0 || a[0] > hi[0] + 600.0 || a[1] < lo[1] - 600.0 || a[1] > hi[1] + 600.0 {
             continue;
         }
-        for d in site_decals(m, ix, j, crosswalks, site, si as u32).chunks_exact(lanes::STRIDE) {
+        let Some(slot) = cache.get(si) else { continue };
+        for d in slot.get_or_init(|| site_decals(m, ix, j, crosswalks, site, si as u32)).chunks_exact(lanes::STRIDE) {
             if d[0] >= lo[0] && d[0] < hi[0] && d[2] >= lo[1] && d[2] < hi[1] {
                 v.extend_from_slice(d);
             }

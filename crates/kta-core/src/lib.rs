@@ -120,6 +120,8 @@ pub struct World {
     campus_set: bool,
     /// The use sites have restyled their buildings (`set_uses` is called once).
     uses_set: bool,
+    /// Colour guide-line decals by site (crate::guide::SITES), laid on the first request.
+    guide: Vec<std::cell::OnceCell<Vec<f32>>>,
 }
 
 /// What a vehicle ran into (`World::contact_at`).
@@ -377,6 +379,7 @@ impl WorldBoot {
             hidden: Vec::new(),
             campus_set: false,
             uses_set: false,
+            guide: guide::SITES.iter().map(|_| std::cell::OnceCell::new()).collect(),
         }
     }
 }
@@ -397,7 +400,7 @@ impl World {
     /// (crate::guide) after them.
     pub fn lane_marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
         let mut v = lanes::cell(&self.map, &self.cells, &self.levels.joints, (cx, cz));
-        v.extend(guide::cell(&self.map, &self.cells, &self.levels.joints, &self.props.crosswalks, (cx, cz)));
+        v.extend(guide::cell(&self.map, &self.cells, &self.levels.joints, &self.props.crosswalks, (cx, cz), &self.guide));
         v
     }
 
