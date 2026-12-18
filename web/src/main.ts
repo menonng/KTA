@@ -7,7 +7,7 @@ import wasmUrl from './wasm/kta_wasm_bg.wasm?url';
 import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.subset.woff2?url';
 import { BIT, Input } from './platform/input';
 import { Environment } from './render/environment';
-import { buildWorld, focusGroundHoles, setGroundHoles, setShopPlans } from './render/world';
+import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, updateEntrances } from './render/entrance';
 import { drawSkip, skipEmptyDraws } from './render/drawskip';
 import { PlaceCull, markSurface } from './render/viewcull';
@@ -90,6 +90,7 @@ import { HanRiver } from './render/hanriver';
 import { Roadside } from './render/roadside';
 import { Overpass } from './render/overpass';
 import { LaneMarks } from './render/lanemarks';
+import { RELIEF, loadReliefHeights } from './render/relief';
 import { Railway } from './render/railway';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
@@ -216,6 +217,7 @@ async function boot() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
   const env = new Environment(scene, renderer);
+  RELIEF.uSunL.value = env.sunDirection; // surface relief: the sun in the pavement joints (render/relief.ts)
 
   // Start the big downloads together, before the map is fetched and set up: the network and the
   // texture decoders (workers) run while the core builds the world. Each is awaited where it is
@@ -968,6 +970,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let frameCount = 0;
   let onFrames: () => void = () => {};
   const framesDrawn = new Promise<void>((r) => (onFrames = r));
+  // Surface relief's height maps (render/relief.ts), after the first frames (flat until then).
+  void framesDrawn.then(() => loadReliefHeights(renderer)).catch((e) => console.warn('relief heights', e));
   // Surveyed building facades (small table, after the first frames).
   void framesDrawn.then(() => loadFacadeTable(game, here.id, (la, lo) => fromLatLon(here, la, lo), () => kit?.facade?.replan()));
   // 한강 in 3D (render/hanriver.ts): banks, water, islands and bridges, after the first frames;
@@ -987,6 +991,21 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     railway.build(game, scene);
     Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs, overpass, laneMarks, railway });
   });
+  // Asphalt wear decals near the player (render/surfacedecals.ts, surface relief on 높음·최상): 7 s
+  // after the first frames (their program is not on the first screen), compiled for the four light
+  // combinations (lms.onModel) before they are shown.
+  let surfDecals: import('./render/surfacedecals').SurfaceDecals | null = null;
+  if (Q.relief >= 2)
+    void framesDrawn
+      .then(() => new Promise((r) => setTimeout(r, 7000)))
+      .then(() => import('./render/surfacedecals'))
+      .then(async (m) => {
+        const d = new m.SurfaceDecals();
+        // (empty until its first update, so nothing is drawn before the programs are in)
+        await lms.onModel?.(d.build(game, scene));
+        surfDecals = d;
+        Object.assign((window as unknown as { __kta: object }).__kta, { surfDecals });
+      });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
   let railway: Railway | null = null;
@@ -1485,16 +1504,21 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // cost comes down in steps, each the cheapest loss of picture for what it saves: the scene drawn
   // smaller (the temporal resolve upsamples it back, TAAU), then the sun's shadow map at half size
   // (a quarter of its memory traffic, the largest pass on this tier), then redrawn every other
-  // frame. [render scale, shadow map size, redraw every n frames]
-  const LADDER: [number, number, number][] | null = Q.id === 'ultra' && Q.shadow ? [[1, Q.shadow, 1], [0.85, Q.shadow, 1], [0.75, Q.shadow / 2, 1], [0.67, Q.shadow / 2, 2], [0.5, Q.shadow / 2, 2]] : null;
+  // frame. Before any of these the surface relief's parallax steps go (render/relief.ts): halved,
+  // then off (the analytic relief shading stays), since a smaller picture also hides the parallax.
+  // [render scale, shadow map size, redraw every n frames, relief step factor]
+  const LADDER: [number, number, number, number][] | null = Q.id === 'ultra' && Q.shadow
+    ? [[1, Q.shadow, 1, 1], [1, Q.shadow, 1, 0.5], [1, Q.shadow, 1, 0], [0.85, Q.shadow, 1, 0], [0.75, Q.shadow / 2, 1, 0], [0.67, Q.shadow / 2, 2, 0], [0.5, Q.shadow / 2, 2, 0]]
+    : null;
   let rung = 0;
   let shadowEvery = Q.shadowEvery;
   let shadowSize = Q.shadow;
   const setRung = (i: number) => {
     if (!LADDER) return;
     rung = Math.max(0, Math.min(LADDER.length - 1, i));
-    const [sc, size, every] = LADDER[rung];
+    const [sc, size, every, relief] = LADDER[rung];
     post.setScale(sc);
+    RELIEF.uRelief.value = relief;
     shadowEvery = every;
     if (size !== shadowSize) {
       shadowSize = size;
@@ -2008,6 +2032,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     renderScale: (s?: number) => (s !== undefined && post.setScale(s), post.scale),
     /** 최상's cost ladder (render scale, shadow map size, shadow redraw interval): read or set the step. */
     rung: (i?: number) => (i !== undefined && setRung(i), { rung, step: LADDER?.[rung] ?? null, steps: LADDER?.length ?? 0 }),
+    /** Surface relief (render/relief.ts): tier level, ladder factor (set k 0..1), height maps loaded. */
+    relief: (k?: number) => (k !== undefined && (RELIEF.uRelief.value = k), { level: Q.relief, k: RELIEF.uRelief.value, heights: (RELIEF.tWallH.value.image as { width: number }).width > 1 }),
+    /** Debug (relief comparisons): roads within r of (x, z) as the core lists them, and whether the point is downtown. */
+    roadsNear: (x: number, z: number, r: number) => ({ downtown: isDowntown(x, z), roads: Array.from(game.roads_near(x, z, r)) }),
     opaqueSort: async (mode: 'banded' | 'three') => {
       const { bandedOpaqueSort } = await import('./render/budget');
       opaqueSortFn = mode === 'banded' ? bandedOpaqueSort(camera) : null;
@@ -2747,6 +2775,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     focusGroundHoles(px, pz);
     overpass?.focus(px, pz);
     laneMarks?.update(px, pz, camera.fov, renderer.domElement.height);
+    surfDecals?.update(px, pz);
     railway?.update(px, pz);
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
