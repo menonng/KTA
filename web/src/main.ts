@@ -844,6 +844,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // Throwing, bats on car windows, holding someone, sitting, taxis (play/acts.ts; made once the glass is).
   let acts: Acts | null = null;
   const free = freedom({
+    prof: (n: string) => sub(n),
     game, moves, play, traffic, busRide, scene, camera, shopping, cvs, cars: carLayer,
     aiming: () => input.mouseR && !play.driving && play.arsenal.spec.ranged,
     panes: () => glass.list(),

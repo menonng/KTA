@@ -45,6 +45,8 @@ export const ENDINGS = ['어린이공원', '소공원', '근린공원', '숲길'
 const BLOCK = 250;
 /** Blocks are built within BUILD m of the player (nearest first) and dropped beyond DROP. */
 const BUILD = 380, DROP = 520;
+/** A block is built over several frames, this many ms of work a frame (at least one step). */
+const STEP_MS = 1.5;
 
 interface Block {
   bi: number;
@@ -950,6 +952,18 @@ export class Parks {
 
   update(dt: number, px: number, pz: number) {
     this.t += dt;
+    if (this.job) {
+      // a block is built a step at a time, within STEP_MS a frame (at least one step)
+      const t0 = performance.now();
+      do {
+        if (this.job.next().done) {
+          this.job = null;
+          break;
+        }
+      } while (performance.now() - t0 < STEP_MS);
+      this.lastMs += performance.now() - t0;
+      return;
+    }
     if (this.t >= this.wait) {
       this.wait = this.t + 0.4;
       for (const b of this.blocks) if (b.group && this.dist(b, px, pz) > DROP) this.drop(b);
@@ -959,7 +973,11 @@ export class Parks {
         const dd = this.dist(b, px, pz);
         if (dd < bd) (bd = dd), (best = b);
       }
-      if (best) this.build(best);
+      if (best) {
+        this.lastMs = 0;
+        this.job = this.steps(best);
+        return;
+      }
     }
     if (this.forestDirty) this.rebuildForest();
   }
@@ -976,11 +994,22 @@ export class Parks {
     this.forestDirty = true;
   }
 
-  /** Build one block: ground, shrubs, furniture, park trees, the woods' cards, its solids. */
+  /** The block being built, a step at a time (update). */
+  private job: Generator<void, void> | null = null;
+
+  /** Build one block at once (tests). */
   build(b: Block) {
+    this.lastMs = 0;
     const t0 = performance.now();
+    for (const _ of this.steps(b));
+    this.lastMs = performance.now() - t0;
+  }
+
+  /** Build one block: ground, shrubs, furniture, park trees, the woods' cards, its solids; yields between the parts. */
+  private *steps(b: Block): Generator<void, void> {
     const M = mats();
     const cls = decodeGround(b.g);
+    yield;
     const at = (x: number, z: number) => {
       const i = Math.floor(x - b.x0), j = Math.floor(z - b.z0);
       return i < 0 || j < 0 || i >= BLOCK || j >= BLOCK ? G.OUT : cls[j * BLOCK + i];
@@ -989,16 +1018,20 @@ export class Parks {
     group.name = `park${b.bi},${b.bj}`;
     group.matrixAutoUpdate = false;
     group.add(groundMesh(cls, b.x0, b.z0));
+    yield;
 
     // shrubs on the planting beds: a jittered 1.3 m grid
     const sh: number[] = [];
-    for (let j = 0; j < BLOCK / 1.3; j++)
+    for (let j = 0; j < BLOCK / 1.3; j++) {
+      if (j % 48 === 47) yield;
       for (let i = 0; i < BLOCK / 1.3; i++) {
         const h = hash2(b.bi * 1000 + i, b.bj * 1000 + j);
         const x = b.x0 + (i + 0.5 + ((h & 255) / 255 - 0.5) * 0.6) * 1.3, z = b.z0 + (j + 0.5 + (((h >>> 8) & 255) / 255 - 0.5) * 0.6) * 1.3;
         if (at(x, z) !== G.BED || at(x + 0.6, z) !== G.BED || at(x - 0.6, z) !== G.BED || at(x, z + 0.6) !== G.BED || at(x, z - 0.6) !== G.BED) continue;
         sh.push(x, z, 0.9 + ((h >>> 16) & 255) / 255 * 0.6, 0.5 + ((h >>> 24) & 255) / 255 * 0.4, (h % 628) / 100);
       }
+    }
+    yield;
     if (sh.length) {
       const n = sh.length / 5;
       const im = new THREE.InstancedMesh(shrubGeo(), M.shrub, n);
@@ -1014,6 +1047,7 @@ export class Parks {
       this.shrubs.set(b, im);
     }
 
+    yield;
     // furniture
     const acc = { obj: new Acc(), glow: new Acc(), net: new Acc(), boards: new Map<THREE.Material, Acc>() };
     furnish(b.o, acc);
@@ -1022,6 +1056,7 @@ export class Parks {
     if (!acc.net.empty) group.add(acc.net.mesh(M.net));
     for (const [m, a] of acc.boards) group.add(a.mesh(m));
 
+    yield;
     // park trees: x, z (dm from the block's corner), species | scale step << 4
     const tb = b64bytes(b.t);
     const trees: ModelInst[] = [];
@@ -1032,8 +1067,10 @@ export class Parks {
     }
     if (trees.length) this.d.models.set(`park${b.bi},${b.bj}`, trees);
 
+    yield;
     // the woods
     b.forest = forestTrees(b.bi, b.bj, at);
+    yield;
     this.forestDirty = true;
 
     // solids, once: furniture, fences, trunks
@@ -1062,7 +1099,6 @@ export class Parks {
       b.tris += (o as THREE.InstancedMesh).isInstancedMesh ? n * (o as THREE.InstancedMesh).count : n;
     });
     this.built++;
-    this.lastMs = performance.now() - t0;
     this.maxMs = Math.max(this.maxMs, this.lastMs);
   }
 

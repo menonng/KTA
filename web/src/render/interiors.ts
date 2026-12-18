@@ -658,6 +658,15 @@ const LAYOUTS: Record<Kind, Layout> = {
 
 /** Build a shop's inside. */
 export function buildInterior(R: Room): Interior {
+  const g = buildInteriorSteps(R);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** buildInterior a part at a time: yields between the shell, the front, the furniture, the name and the merge. */
+export function* buildInteriorSteps(R: Room): Generator<void, Interior> {
   const B = new Builder(R);
   const { hw, d, H } = R;
   // the shell: floor, ceiling, the three walls, a skirting
@@ -673,6 +682,7 @@ export function buildInterior(R: Room): Interior {
   B.solid(0, d + 0.06, hw + 0.1, 0.1, H);
   B.solid(-hw - 0.06, d / 2, 0.1, d / 2 + 0.1, H);
   B.solid(hw + 0.06, d / 2, 0.1, d / 2 + 0.1, H);
+  yield;
   // the glazed front: aluminium mullions, the glass, the door's frame
   const d0 = R.du - R.door / 2, d1 = R.du + R.door / 2;
   const panes: [number, number][] = [];
@@ -694,11 +704,16 @@ export function buildInterior(R: Room): Interior {
   B.lights(-hw + 0.3, hw - 0.3, 0.4, d - 0.3, H);
   // the door's way in stays clear of furniture
   const door: Rect = [d0 - 0.25, d1 + 0.25, -1, 1.5];
+  yield;
   LAYOUTS[R.kind](B, R, door);
+  yield;
   // the name over the counter inside (the trade's colours)
   const nb: Partial<Record<Kind, [string, string]>> = { snack: ['#f0d36a', '#5a1f12'], diner: ['#3e2a1e', '#f2e6cc'], bbq: ['#2a1f18', '#f0c060'], cafe: ['#2a2e2c', '#e9e2cc'], salon: ['#f4f1ea', '#3a3530'], clothes: ['#efece4', '#2a2a2a'], outdoor: ['#33493a', '#efe9d6'], office: ['#22406a', '#f4f2ea'] };
   const nc = nb[R.kind];
-  if (nc && B.counter) B.quad(nameTex(R.name, nc[0], nc[1]), 0, H - 0.3, d - 0.03, Math.min(2.4, 2 * hw - 0.6), 0.42, Math.PI);
+  if (nc && B.counter) {
+    B.quad(nameTex(R.name, nc[0], nc[1]), 0, H - 0.3, d - 0.03, Math.min(2.4, 2 * hw - 0.6), 0.42, Math.PI);
+    yield;
+  }
   const group = B.finish();
   group.name = `shop:${R.kind}`;
   const glass = group.children.filter((m) => m.userData.key === 'glass') as THREE.Mesh[];

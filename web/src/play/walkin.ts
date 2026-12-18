@@ -22,7 +22,7 @@ import type { Victim } from './victims';
 import type { DayType } from '../sim/regions';
 import { isOpen } from '../sim/hours';
 import { won } from './goods';
-import { buildInterior, KIND_NAME, MIN_D, MIN_W, type Interior, type Kind, type Room, type Seat } from '../render/interiors';
+import { buildInteriorSteps, KIND_NAME, MIN_D, MIN_W, type Interior, type Kind, type Room, type Seat } from '../render/interiors';
 import { setInteriorGlow } from '../render/intex';
 import { riderPose, ACT } from '../render/acts';
 
@@ -56,6 +56,8 @@ export interface WalkinDeps {
 }
 
 const PLAN_R = 60, BUILD_R = 34, DROP_R = 70, MAX_BUILT = 4;
+/** A shop is built over several frames, this many ms of work a frame (at least one part). */
+const STEP_MS = 1.5;
 
 const inPoly = (pts: Float32Array, x: number, z: number) => {
   let inside = false;
@@ -313,9 +315,39 @@ export class Walkin {
   }
 
   // ------------------------------------------------------------------ build / drop
-  private build(s: Site) {
+  /** The shop being built a part at a time (update), and its work so far (ms). */
+  private job: { s: Site; g: Generator<void, Interior>; ms: number } | null = null;
+
+  /** Build the next part of the shop under way, within STEP_MS (at least one part). True while one is under way. */
+  private stepJob(px: number, pz: number) {
+    const j = this.job;
+    if (!j) return false;
+    // walked away before it was done: let it go
+    if (Math.hypot(j.s.room.x - px, j.s.room.z - pz) > DROP_R) {
+      this.job = null;
+      return false;
+    }
     const t0 = performance.now();
-    const I = buildInterior(s.room);
+    for (;;) {
+      const r = j.g.next();
+      if (r.done) {
+        this.job = null;
+        j.ms += performance.now() - t0;
+        this.place(j.s, r.value, j.ms);
+        return false;
+      }
+      if (performance.now() - t0 > STEP_MS) break;
+    }
+    j.ms += performance.now() - t0;
+    return true;
+  }
+
+  private build(s: Site) {
+    this.job = { s, g: buildInteriorSteps(s.room), ms: 0 };
+  }
+
+  private place(s: Site, I: Interior, workMs: number) {
+    const t0 = performance.now();
     I.group.renderOrder = 5;
     for (const m of I.group.children) m.renderOrder = 5;
     this.d.scene.add(I.group);
@@ -340,7 +372,7 @@ export class Walkin {
     this.people(s);
     this.stats.built++;
     this.stats.kinds[s.kind] = (this.stats.kinds[s.kind] ?? 0) + 1;
-    this.stats.buildMs = Math.round(performance.now() - t0);
+    this.stats.buildMs = Math.round(workMs + performance.now() - t0);
   }
 
   private drop(s: Site) {
@@ -458,7 +490,7 @@ export class Walkin {
       if (s.built) built++;
       else if (dist < wd) (want = s), (wd = dist);
     }
-    if (want && this.buildT <= 0) {
+    if (!this.stepJob(px, pz) && !this.job && want && this.buildT <= 0) {
       if (built >= MAX_BUILT) {
         // make room: the farthest built one goes
         let far: Site | null = null, fd = wd;

@@ -55,6 +55,8 @@ export interface FreedomDeps {
   clock?: () => { hour: number; today: DayType; yesterday: DayType };
   /** The movement keys held (platform/input.ts BIT): steering the canopy. */
   bits?: () => number;
+  /** ?prof: time the part just done under this name. */
+  prof?: (name: string) => void;
 }
 
 /** The canopy at the black market: dearer than the outdoor shop (cash, no questions). */
@@ -147,8 +149,12 @@ export function freedom(d: FreedomDeps) {
               })),
           );
       }
+      const P = d.prof ?? (() => undefined);
+      P('pre.free.load');
       roofs?.update(dt, pv[0], pv[2]);
+      P('pre.free.roofs');
       if (t > 4) bikes.update(pv[0], pv[2]);
+      P('pre.free.bikes');
       // thrown off a two-wheeler by last frame's crash
       if (play.thrown) {
         if (play.driving) play.throwOff();
@@ -156,9 +162,13 @@ export function freedom(d: FreedomDeps) {
       }
       chute?.update(dt, pv);
       towers?.update(dt, pv, d.camera);
+      P('pre.free.towers');
       climb.pre(dt, pv);
+      P('pre.free.climb');
       stores?.update(dt, pv, d.camera);
+      P('pre.free.stores');
       walkin?.update(dt, pv, d.camera);
+      P('pre.free.walkin');
       gaps.tick(dt);
       busRide.above = climb.feet > 2.4;
     },
