@@ -279,12 +279,12 @@ pub fn cell(m: &MapData, ix: &CellIndex, j: &Joints, k: Key) -> Vec<f32> {
             continue;
         }
         let mut o = Out { lo, hi, v: &mut v, seed: ri.wrapping_mul(2654435761), road: ri, cross: Some(&cross) };
-        road_marks(m, j, i, r.kind, &mut o);
+        road_marks(m, j, i, r.kind, &mut o, Some(ids));
     }
     v
 }
 
-fn road_marks(m: &MapData, j: &Joints, i: usize, kind: u8, o: &mut Out) {
+fn road_marks(m: &MapData, j: &Joints, i: usize, kind: u8, o: &mut Out, near: Option<&[u32]>) {
     let r = &m.roads[i];
     let w = Walk::new(m, i);
     let len = w.len();
@@ -308,8 +308,38 @@ fn road_marks(m: &MapData, j: &Joints, i: usize, kind: u8, o: &mut Out) {
     let edge = half - 0.25;
     let oneway = r.kind & ONEWAY != 0;
     if oneway {
-        // left edge yellow on a divided road's carriageway (white on a ramp), right edge white
-        line(o, &w, edge, s0, s1, 0.15, 0.0, 0.0, if kind & !ONEWAY == road::LINK { tile::WHITE } else { tile::YELLOW }, 0.0);
+        // left edge yellow on a divided road's carriageway (white on a ramp), right edge white;
+        // beside a median bus lane its blue line parts the traffic: no yellow there, and where
+        // asphalt fills the gap up to it (mesh::median_fill) the edge is a lane line
+        let left = if kind & !ONEWAY == road::LINK { tile::WHITE } else { tile::YELLOW };
+        let mg = crate::streets::median_gap(m, i, near);
+        if !mg.any() {
+            line(o, &w, edge, s0, s1, 0.15, 0.0, 0.0, left, 0.0);
+        } else {
+            let state = |k: usize| match (mg.gap[k], mg.gap[k + 1]) {
+                (Some(a), Some(b)) if a.max(b) >= 0.8 => 2u8,
+                (Some(_), Some(_)) => 1,
+                _ => 0,
+            };
+            let ns = mg.pts.len();
+            let mut k0 = 0;
+            while k0 + 1 < ns {
+                let st = state(k0);
+                let mut k1 = k0 + 1;
+                while k1 + 1 < ns && state(k1) == st {
+                    k1 += 1;
+                }
+                let (a, b) = (mg.cum[k0].max(s0), mg.cum[k1].min(s1));
+                if b > a {
+                    match st {
+                        0 => line(o, &w, edge, a, b, 0.15, 0.0, 0.0, left, 0.0),
+                        2 => line(o, &w, edge + 0.25, a, b, 0.12, l1, l2, tile::WHITE, if j1 { s1 - 30.0 } else { f32::MAX }),
+                        _ => {}
+                    }
+                }
+                k0 = k1;
+            }
+        }
         line(o, &w, -edge, s0, s1, 0.15, 0.0, 0.0, tile::WHITE, 0.0);
         for k in 1..pl.fwd {
             let off = half - pl.margin - k as f32 * pl.lane_w;

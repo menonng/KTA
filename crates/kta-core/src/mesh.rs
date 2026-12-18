@@ -592,6 +592,84 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     // Off the ground (ramps, flyovers, underpasses): the solved profile, crossing points included.
     let (pts, lift) = m.road_profile(i).unwrap_or((&r.pts, &[]));
     ribbon(rb, pts, lift, h, -h, road_y(base) + eps, kind_attr, h);
+    if oneway && lift.is_empty() {
+        median_fill(rb, m, i, near, road_y(base) + eps, kind_attr);
+    }
+}
+
+/// Asphalt between a one-way carriageway's median edge and the median bus lane beside it
+/// (crate::streets::median_gap): the street's leftmost general lane runs up to the bus lane's
+/// blue line, where OSM's nominal widths leave a strip of bare ground. Drawn as the inside of the
+/// carriageway (no gutter, no markings of its own: crate::lanes paints the lane line).
+fn median_fill(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>, y: f32, kind_attr: f32) {
+    let r = &m.roads[i];
+    let mg = crate::streets::median_gap(m, i, near);
+    if !mg.gap.iter().any(|g| g.map_or(false, |g| g >= 0.15)) {
+        return;
+    }
+    let n = mg.pts.len();
+    let h = r.width * 0.5;
+    let seg = |a: P2, b: P2| {
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let l = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-6);
+        [d[0] / l, d[1] / l]
+    };
+    // mitred left normal and its stretch per sample (as `ribbon`; samples between the
+    // carriageway's own points are on a straight line)
+    let pts = &mg.pts;
+    let nrm: Vec<(P2, f32)> = (0..n)
+        .map(|k| {
+            let t_in = if k > 0 { Some(seg(pts[k - 1], pts[k])) } else { None };
+            let t_out = if k + 1 < n { Some(seg(pts[k], pts[k + 1])) } else { None };
+            let t = match (t_in, t_out) {
+                (Some(a), Some(b)) => {
+                    let s = [a[0] + b[0], a[1] + b[1]];
+                    let l = (s[0] * s[0] + s[1] * s[1]).sqrt();
+                    if l < 1e-4 { b } else { [s[0] / l, s[1] / l] }
+                }
+                (Some(a), None) => a,
+                (None, Some(b)) => b,
+                _ => [1.0, 0.0],
+            };
+            let nv = [t[1], -t[0]];
+            let rt = t_out.or(t_in).unwrap();
+            let k = 1.0 / (nv[0] * rt[1] - nv[1] * rt[0]).abs().max(0.5);
+            (nv, k)
+        })
+        .collect();
+    // The shader reads the fill as the inside of the carriageway, mirrored in from its left lane
+    // (x from 1.4 m inside the edge, inwards): no gutter, no edge snow, the lane surface.
+    let x_of = |o: f32| (h - 1.4) - (o - h);
+    for k in 0..n - 1 {
+        if crate::geom::dist2(pts[k], pts[k + 1]) < 1e-6 {
+            continue;
+        }
+        if let (Some(g0), Some(g1)) = (mg.gap[k], mg.gap[k + 1]) {
+            if g0.max(g1) >= 0.15 {
+                let base = (rb.pos.len() / 3) as u32;
+                for kk in [k, k + 1] {
+                    let (nv, s) = nrm[kk];
+                    let p = pts[kk];
+                    let g = mg.gap[kk].unwrap();
+                    for o in [h, h + g] {
+                        rb.pos.extend_from_slice(&[p[0] + nv[0] * o * s, y, p[1] + nv[1] * o * s]);
+                        rb.attr.extend_from_slice(&[mg.cum[kk], x_of(o), kind_attr, h]);
+                        rb.nrm.extend_from_slice(&[0, 127, 0]);
+                    }
+                }
+                let (l0, r0, l1, r1) = (base, base + 1, base + 2, base + 3);
+                let pa = [rb.pos[(l0 * 3) as usize], rb.pos[(l0 * 3 + 2) as usize]];
+                let pb = [rb.pos[(r0 * 3) as usize], rb.pos[(r0 * 3 + 2) as usize]];
+                let pc = [rb.pos[(l1 * 3) as usize], rb.pos[(l1 * 3 + 2) as usize]];
+                let cr = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]);
+                if cr < 0.0 {
+                    rb.idx.extend_from_slice(&[l0, r0, l1, r0, r1, l1]);
+                } else {
+                    rb.idx.extend_from_slice(&[l0, l1, r0, r0, l1, r1]);
+                }
+            }
+        }
+    }
 }
 
 /// Streets whose median bus lanes still carry the red surfacing of the 2004 busways. None is

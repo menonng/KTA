@@ -474,6 +474,24 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
             let k = 1.0 / (nv[0] * rt[1] - nv[1] * rt[0]).abs().max(0.5);
             nrm.push((nv, k));
         }
+        // A divided street's median side beside a median bus lane is the bus lane (and its
+        // platforms), not a pavement, whatever the tags say: none there.
+        let bus_beside: Vec<bool> = if side_w[0] > 0.0 {
+            let mg = crate::streets::median_gap(m, ri, Some(ids));
+            let mut v = vec![false; n.saturating_sub(1)];
+            for (k, g) in mg.gap.iter().enumerate() {
+                if g.is_some() {
+                    v[mg.seg[k]] = true;
+                    // (a sample on a point belongs to the segment before it as well)
+                    if k > 0 && mg.seg[k - 1] + 1 == mg.seg[k] {
+                        v[mg.seg[k - 1]] = true;
+                    }
+                }
+            }
+            v
+        } else {
+            Vec::new()
+        };
         for (&sd, &sw) in [1.0f32, -1.0].iter().zip(&side_w) {
             if sw <= 0.0 {
                 continue;
@@ -484,6 +502,10 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                 let (p0, p1) = (r.pts[i], r.pts[i + 1]);
                 let seg_len = dist2(p0, p1).sqrt();
                 if seg_len < 1e-3 {
+                    continue;
+                }
+                if sd > 0.0 && !bus_beside.is_empty() && bus_beside[i] {
+                    along0 += seg_len;
                     continue;
                 }
                 let dir = seg_dir(p0, p1);

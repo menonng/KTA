@@ -84,6 +84,99 @@ pub fn street_of(m: &MapData, i: usize, near: Option<&[u32]>) -> Option<u16> {
     best.map(|b| b.1)
 }
 
+/// Widest gap between a carriageway's median edge and a bus lane beside it that is filled with
+/// asphalt (`median_gap`). OSM draws a divided street's carriageways at their centre lines with
+/// a nominal width, and the median bus lanes between them often leave 3 to 6 m of nothing (up to
+/// 10 m where one direction's bus lane ends first).
+pub const MEDIAN_FILL_MAX: f32 = 10.5;
+
+/// One-way carriageway `i` resampled every few metres along its centre line (its own points
+/// kept), with the gap at each sample from its median (left, +normal) edge to the outer edge of
+/// a median bus lane running beside it: None where none runs there (within `MEDIAN_FILL_MAX`,
+/// parallel within 20 degrees); 0 where the lanes touch (or overlap). A bus lane often starts
+/// or ends between two of the carriageway's points, tens of metres apart.
+pub struct MedianGap {
+    pub pts: Vec<P2>,
+    /// Distance along the carriageway of each sample.
+    pub cum: Vec<f32>,
+    /// Index of the carriageway segment each sample starts (the last sample: the last segment).
+    pub seg: Vec<usize>,
+    pub gap: Vec<Option<f32>>,
+}
+
+impl MedianGap {
+    pub fn any(&self) -> bool {
+        self.gap.iter().any(|g| g.is_some())
+    }
+}
+
+/// See `MedianGap`. `near`: the roads to look among (a streaming cell's list), or None for the
+/// whole map.
+pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
+    let r = &m.roads[i];
+    let n = r.pts.len();
+    let mut out = MedianGap { pts: Vec::new(), cum: Vec::new(), seg: Vec::new(), gap: Vec::new() };
+    if r.kind & ONEWAY == 0 || !matches!(r.kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY) || n < 2 {
+        return out;
+    }
+    let bus_of = |j: usize| {
+        let o = &m.roads[j];
+        j != i && o.kind & !ONEWAY == road::BUS && !general_bus_lane(m, j) && o.pts.len() >= 2
+    };
+    let buses: Vec<usize> = match near {
+        Some(ids) => ids.iter().map(|&j| j as usize).filter(|&j| bus_of(j)).collect(),
+        None => (0..m.roads.len()).filter(|&j| bus_of(j)).collect(),
+    };
+    if buses.is_empty() {
+        return out;
+    }
+    let h = r.width * 0.5;
+    let dir = |a: P2, b: P2| {
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let l = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-6);
+        [d[0] / l, d[1] / l]
+    };
+    let mut along0 = 0.0f32;
+    for k in 0..n - 1 {
+        let (a, b) = (r.pts[k], r.pts[k + 1]);
+        let len = dist2(a, b).sqrt();
+        let t = dir(a, b);
+        let steps = (len / 4.0).ceil().max(1.0) as usize;
+        let last = k + 2 == n;
+        for q in 0..steps + usize::from(last) {
+            let f = q as f32 / steps as f32;
+            let p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+            // left normal (as mesh::ribbon and kerb.rs): the median side of a one-way carriageway
+            let nv = [t[1], -t[0]];
+            let mut best: Option<f32> = None;
+            for &j in &buses {
+                let bus = &m.roads[j];
+                for s in bus.pts.windows(2) {
+                    let (c, _) = closest_on_segment(p, s[0], s[1]);
+                    let d = [c[0] - p[0], c[1] - p[1]];
+                    let across = d[0] * nv[0] + d[1] * nv[1];
+                    let along = d[0] * t[0] + d[1] * t[1];
+                    let bt = dir(s[0], s[1]);
+                    let par = (bt[0] * t[0] + bt[1] * t[1]).abs();
+                    if along.abs() > 2.5 || par < 0.94 || across <= 0.0 {
+                        continue;
+                    }
+                    let gap = across - bus.width * 0.5 - h;
+                    if (-0.5 * bus.width..=MEDIAN_FILL_MAX).contains(&gap) && best.map_or(true, |g| gap < g) {
+                        best = Some(gap);
+                    }
+                }
+            }
+            out.pts.push(p);
+            out.cum.push(along0 + len * f);
+            out.seg.push(k);
+            out.gap.push(best.map(|g| g.max(0.0)));
+        }
+        along0 += len;
+    }
+    out
+}
+
 /// Corrections to the map on load (see the module comment): the median bus lanes of
 /// `NO_MEDIAN_BUS` streets take the street's name (so they are drawn as its general lanes), and
 /// the median stops the tile builder put on them lose their shelters: the platform stays as a

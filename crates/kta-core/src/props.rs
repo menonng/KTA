@@ -920,6 +920,31 @@ impl<'a> Ctx<'a> {
     fn in_traffic_lane(&mut self, p: P2, margin: f32) -> bool {
         self.in_lane(p, margin, false)
     }
+    /// How far p lies inside a median bus lane (a drawn `road::BUS` ribbon not given back to the
+    /// general traffic), and the unit direction out of it across the lane: None outside them.
+    fn in_bus_lane(&mut self, p: P2) -> Option<(f32, P2)> {
+        let m = self.m;
+        let segs = &self.ix.road_segs;
+        let mut best: Option<(f32, P2)> = None;
+        for &i in self.road_cands(p, 0.0) {
+            let RoadSeg { a, b, half, kind: k, road: r } = segs[i as usize];
+            if k & !ONEWAY != road::BUS || crate::streets::general_bus_lane(m, r as usize) {
+                continue;
+            }
+            let (c, _) = closest_on_segment(p, a, b);
+            let d = crate::geom::dist2(p, c).sqrt();
+            if d < half && best.map_or(true, |bb| half - d > bb.0) {
+                let t = [b[0] - a[0], b[1] - a[1]];
+                let l = (t[0] * t[0] + t[1] * t[1]).sqrt().max(1e-6);
+                let mut n = [t[1] / l, -t[0] / l];
+                if (p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1] < 0.0 {
+                    n = [-n[0], -n[1]];
+                }
+                best = Some((half - d, n));
+            }
+        }
+        best
+    }
     /// As `in_traffic_lane`; with `main` only the roads the moving traffic drives (primary to
     /// tertiary and slip roads), not alleys and service ways.
     fn in_lane(&mut self, p: P2, margin: f32, main: bool) -> bool {
@@ -2374,7 +2399,12 @@ impl Props {
             match s.kind {
                 stop::MEDIAN | stop::MEDIAN_SMART => {
                     let smart = s.kind == stop::MEDIAN_SMART;
-                    let (hl, hw, ph) = (if smart { 24.0 } else { 15.0 }, 1.45, 0.22);
+                    let (hl, mut hw, ph) = (if smart { 24.0 } else { 15.0 }, 1.45, 0.22);
+                    // The platform stands beside its bus lane, not on it: the stop's surveyed
+                    // point often puts its edge a metre or so into the lane. Push it out across
+                    // the lane (and narrow it where that would put its back in the general
+                    // lanes, keeping its bus-side edge on the lane's line).
+                    off_bus_lanes(ctx, &mut c, &mut hw, face, along, hl);
                     let corner = |i: f32, j: f32| [c[0] + along[0] * hl * i + face[0] * hw * j, c[1] + along[1] * hl * i + face[1] * hw * j];
                     let quad = [corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
                     self.platforms.push((quad, ph));
@@ -2431,7 +2461,8 @@ impl Props {
                 stop::ISLAND => {
                     // A median platform without its stop (crate::streets::settle): a bare
                     // granite-edged refuge island, as long as the platform was.
-                    let (hl, hw, ph) = (15.0, 1.45, 0.22);
+                    let (hl, mut hw, ph) = (15.0, 1.45, 0.22);
+                    off_bus_lanes(ctx, &mut c, &mut hw, face, along, hl);
                     let corner = |i: f32, j: f32| [c[0] + along[0] * hl * i + face[0] * hw * j, c[1] + along[1] * hl * i + face[1] * hw * j];
                     self.platforms.push(([corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)], ph));
                     self.bx([c[0], 0.0, c[1]], yaw_of(along), [hw * 2.0, ph, hl * 2.0], rgb(0x9a9890));
@@ -2950,6 +2981,65 @@ pub fn ao_skirts(m: &MapData) -> (Vec<f32>, Vec<u8>, Vec<u32>) {
         }
     }
     (pos, alpha, idx)
+}
+
+/// Moves a median platform (centre `c`, half width `hw` across `face`, half length `hl` along
+/// `along`) off the median bus lanes it overlaps, then narrows it (down to 0.9 m half width) where
+/// its far side would reach into the general lanes, keeping the edge nearest the bus lane.
+fn off_bus_lanes(ctx: &mut Ctx, c: &mut P2, hw: &mut f32, face: P2, along: P2, hl: f32) {
+    let (c0, hw0) = (*c, *hw);
+    let samples = |c: P2, hw: f32| -> Vec<P2> {
+        let mut v = Vec::new();
+        let n = (hl / 2.0).ceil() as i32;
+        for k in -n..=n {
+            let u = k as f32 * hl / n as f32;
+            for j in [-1.0f32, -0.5, 0.0, 0.5, 1.0] {
+                v.push([c[0] + along[0] * u + face[0] * hw * j, c[1] + along[1] * u + face[1] * hw * j]);
+            }
+        }
+        v
+    };
+    // the shortest shift across (either way, up to 6 m) that clears every bus lane
+    let clear = |ctx: &mut Ctx, c: P2| samples(c, *hw).into_iter().all(|q| ctx.in_bus_lane(q).map_or(true, |(d, _)| d < 0.03));
+    'find: for step in 0..=60 {
+        let s = step as f32 * 0.1;
+        for dir in [1.0f32, -1.0] {
+            let q = [c[0] + face[0] * s * dir, c[1] + face[1] * s * dir];
+            if clear(ctx, q) {
+                *c = q;
+                break 'find;
+            }
+            if step == 0 {
+                break;
+            }
+        }
+    }
+    // the side away from the bus lane: inside a general lane? narrow it from that side
+    let bus_side = {
+        let probe = |s: f32| [c[0] + face[0] * (*hw + 0.6) * s, c[1] + face[1] * (*hw + 0.6) * s];
+        if ctx.in_bus_lane(probe(1.0)).is_some() { 1.0 } else if ctx.in_bus_lane(probe(-1.0)).is_some() { -1.0 } else { 0.0 }
+    };
+    if bus_side != 0.0 {
+        for _ in 0..6 {
+            let back = |u: f32| [c[0] - face[0] * *hw * bus_side + along[0] * u, c[1] - face[1] * *hw * bus_side + along[1] * u];
+            let hit = [-0.5f32, 0.0, 0.5].iter().any(|&f| ctx.in_traffic_lane(back(f * hl), 0.0));
+            if !hit || *hw <= 0.9 {
+                break;
+            }
+            let d = (*hw - 0.9).min(0.15);
+            *hw -= d;
+            *c = [c[0] + face[0] * d * bus_side, c[1] + face[1] * d * bus_side];
+        }
+    }
+    // No room between the bus lane and the general lanes (a junction mouth, a carriageway drawn
+    // up to the bus lane): it stays where it was surveyed, over the bus lane's edge rather than
+    // in the way of the general traffic.
+    let corners = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (0.0, -1.0), (0.0, 1.0)];
+    let in_general = |ctx: &mut Ctx, c: P2, hw: f32| corners.iter().any(|&(u, j)| ctx.in_traffic_lane([c[0] + along[0] * hl * 0.9 * u + face[0] * hw * j, c[1] + along[1] * hl * 0.9 * u + face[1] * hw * j], 0.0));
+    if in_general(ctx, *c, *hw) && !in_general(ctx, c0, hw0) {
+        *c = c0;
+        *hw = hw0;
+    }
 }
 
 #[cfg(test)]
