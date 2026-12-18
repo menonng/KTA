@@ -34,6 +34,8 @@ const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3;
 /** Must match kta-core subway.rs (ABOVE_CC_HX, ABOVE_CC_SHORT). */
 const CC_HX = 10, CC_SHORT = 4;
 const BUILD = 800, DROP = 1100;
+/** Time a frame may spend building a station's shell (ms). */
+const SLICE_MS = 4;
 /** Platform wall: the dado, the windows' top, the louvres' top (m over the platform floor). */
 const DADO = 1.1, WIN = 2.75, WALL_H = 4.3;
 /** Roof over a side platform: at the eave (outside the wall) and over the screen doors. */
@@ -364,6 +366,7 @@ export class AboveGround {
   private spaces: Space[] = [];
   private walls: Float32Array = new Float32Array(0);
   private mats = new Map<string, THREE.Material>();
+  private jobs = new Map<Site, Generator<void, THREE.Group, void>>();
   stats = { built: 0, dropped: 0, ms: 0 };
 
   static load(game: Game, scene: THREE.Scene, compile?: (o: THREE.Object3D) => Promise<unknown>) {
@@ -391,19 +394,35 @@ export class AboveGround {
       const p = this.spaces.find((q) => q.kind === PLATFORM && Math.hypot(q.cx - s.cx, q.cz - s.cz) < 1);
       if (p) s.L = p.hz;
     }
-    this.walls = game.under_walls();
+    // (only the walls over the street near the stations are kept: the whole map's are megabytes)
+    const all = game.under_walls();
+    const keep: number[] = [];
+    for (let i = 0; i < all.length; i += 8) {
+      if (Math.min(all[i + 4], all[i + 5]) < -0.05 || Math.max(all[i + 4], all[i + 5]) <= 0.3) continue;
+      if (!this.sites.some((q) => Math.abs(all[i] - q.cx) < 450 && Math.abs(all[i + 1] - q.cz) < 450)) continue;
+      for (let k = 0; k < 8; k++) keep.push(all[i + k]);
+    }
+    this.walls = Float32Array.from(keep);
   }
 
   /** Build or let go the stations near (x, z). */
-  update(x: number, z: number) {
+  update(x: number, z: number, budget = SLICE_MS) {
     for (const s of this.sites) {
       const d = Math.hypot(s.cx - x, s.cz - z);
       if (!s.group && d < BUILD) {
+        // (built a few milliseconds a frame: it is wanted long before it is near)
         const t = performance.now();
-        s.group = this.build(s);
+        const job = (this.jobs.get(s) ?? this.jobs.set(s, this.build(s)).get(s))!;
+        let r = job.next();
+        while (!r.done && performance.now() - t < budget) r = job.next();
+        this.stats.ms = Math.max(this.stats.ms, performance.now() - t);
+        if (!r.done) continue;
+        this.jobs.delete(s);
+        s.group = r.value;
         this.group.add(s.group);
         this.stats.built++;
-        this.stats.ms = Math.max(this.stats.ms, performance.now() - t);
+      } else if (!s.group && d > DROP && this.jobs.has(s)) {
+        this.jobs.delete(s);
       } else if (s.group && d > DROP) {
         s.group.removeFromParent();
         s.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
@@ -415,7 +434,7 @@ export class AboveGround {
 
   /** Build every station within r now (debug shots). */
   ensure(x: number, z: number, r = BUILD) {
-    for (const s of this.sites) if (!s.group && Math.hypot(s.cx - x, s.cz - z) < r) this.update(s.cx, s.cz);
+    for (const s of this.sites) if (!s.group && Math.hypot(s.cx - x, s.cz - z) < r) this.update(s.cx, s.cz, Infinity);
   }
 
   private mat(key: string, make: () => THREE.Material) {
@@ -424,7 +443,7 @@ export class AboveGround {
     return m;
   }
 
-  private build(s: Site): THREE.Group {
+  private *build(s: Site): Generator<void, THREE.Group, void> {
     const look = LOOKS[s.name] ?? LOOKS['당산'];
     const def = stationDef(s.name, s.line);
     const color = (LINES[s.line] ?? LINES[2]).color;
@@ -474,6 +493,7 @@ export class AboveGround {
       }
     }
 
+    yield;
     // --- roof: over each side platform falling outwards, a skylight over the tracks between
     const roofX = hx + 0.55;
     const halves = s.side ? [-1, 1] : [-1, 1];
@@ -529,6 +549,7 @@ export class AboveGround {
       for (let z = -L - 26; z <= L + 26; z += 10) box(B.wire, tx, yp + WIRE + 0.45, z, 0.015, 0.9, 0.015, 1);
     }
 
+    yield;
     // --- the storey under the platform: the concourse's body, its slab, the platform ends
     box(B.concrete, 0, yc - 0.45, 0, 2 * CC_HX + 0.6, 0.9, 2 * CC + 0.6, 4);
     // ledge where the concourse's top meets the platform wall
@@ -575,6 +596,7 @@ export class AboveGround {
       }
     }
 
+    yield;
     // --- the shell round the core's walls over the street (station.ts left them out, or drew
     // only their inside): the concourse's and bridges' outsides, balustrades on flights and landings
     const near = this.spaces.filter((q) => Math.hypot(q.cx - s.cx, q.cz - s.cz) < 420);
@@ -589,6 +611,7 @@ export class AboveGround {
     const Wl = this.walls;
     const R = 420;
     for (let i = 0; i < Wl.length; i += 8) {
+      if ((i & 0x7ff) === 0) yield;
       const [x0, z0, x1, z1, f0, f1, clear, level] = [Wl[i], Wl[i + 1], Wl[i + 2], Wl[i + 3], Wl[i + 4], Wl[i + 5], Wl[i + 6], Wl[i + 7]];
       if (Math.min(f0, f1) < -0.05 || Math.max(f0, f1) <= 0.3) continue;
       if (Math.abs(x0 - s.cx) > R || Math.abs(z0 - s.cz) > R) continue;
@@ -631,6 +654,7 @@ export class AboveGround {
       else wq(B.bridge, out * 0.14, yc - 0.5, yc + clear + 0.2, yc - 0.5, yc + clear + 0.2, 0, (clear + 0.7) / 3.8, 3);
     }
     // bridges and landings: slabs under, roofs over; climbing flights: a canopy over each
+    yield;
     for (const q of near) {
       if (q.kind === CONCOURSE || q.kind === PLATFORM) continue;
       const [x, z] = [q.cx, q.cz];
@@ -665,6 +689,7 @@ export class AboveGround {
       }
     }
 
+    yield;
     // --- meshes
     const make: Record<MatKey, () => THREE.Material> = {
       // (the platform's walls and roof catch the light the floor and the skylight throw back:
@@ -703,6 +728,7 @@ export class AboveGround {
       m.castShadow = k !== 'sky' && k !== 'canopy' && k !== 'glass' && k !== 'wire' && k !== 'lamp';
       m.receiveShadow = true;
       g.add(m);
+      yield;
     }
     dropTreeAfterUpload(g);
     void this.compile?.(g);
