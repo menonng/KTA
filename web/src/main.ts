@@ -40,6 +40,8 @@ import { ShopPanel } from './hud/shopPanel';
 import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal';
 import { Post } from './render/post';
 import { installUltraMaterials } from './render/ultramat';
+import { installTopSnow, topSnowState, updateTopSnow } from './render/topsnow';
+import { Breath } from './render/breath';
 import { loadTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails, updateLampCones } from './render/props';
 import { Kit } from './render/kit';
@@ -209,6 +211,7 @@ async function boot() {
   if (params.has('noskip')) drawSkip.paused = true;
   installSpecularAA();
   installUltraMaterials(renderer); // 최상: soft sun shadows, hashed cut-outs under TAA
+  installTopSnow(); // snow on cars, benches, awnings (render/topsnow.ts): chunk text only
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
@@ -451,6 +454,10 @@ async function boot() {
 
   const precip = new Precipitation();
   scene.add(precip.group);
+  // Breath in the cold (render/breath.ts): built the first time it is cold enough.
+  const breath = new Breath();
+  scene.add(breath.group);
+  let heroMouthY = 0;
   // The calendar and the weather (sim/climate.ts). A new game begins on today's real date; each
   // game day the calendar moves on `pace` days (?pace=, 7 by default: a year in about 52 game
   // days). ?date=MM-DD or ?season= picks the day, ?weather= holds one state (auto = as it comes).
@@ -2274,6 +2281,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
   });
   Object.assign(api, free.api);
+  // Winter details (render/topsnow.ts, render/breath.ts).
+  Object.assign(api, { winter: () => ({ topSnow: topSnowState(), breath: { k: +breath.k.toFixed(3), puffs: breath.puffs } }) });
   (window as unknown as { __kta: typeof api }).__kta = api;
   // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
   void api.signsReady.then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours, dress: () => weatherLife.dress }) }));
@@ -2671,6 +2680,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       mark('ragdoll');
     }
     people.update(dt, wpx, wpy, wpz, wyaw, pv[4], cv, yv, camera);
+    {
+      // (the mouth a little under the eye of the rest pose)
+      if (!heroMouthY) heroMouthY = people.heroRest().eye.y - 0.08;
+      breath.setView(renderer.domElement.height * post.scale, camera.fov);
+      const hero = play.car || busRide.bus || play.state !== 'play' ? null : { x: wpx, y: wpy + heroMouthY, z: wpz, yaw: wyaw, speed: pv[4] };
+      breath.update(dt, climate.air, under || inside || riding, camera.position, env.night.value, cv, yv, Math.min(people.active, cv.length >> 2), hero);
+    }
     card.afterPeople();
     {
       camera.getWorldDirection(aimDir);
@@ -2691,6 +2707,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     env.setAir(climate.air, climate.ground, climate.flash, climate.doyAt(climate.t));
     updateVeg(climate.doy);
     precip.setAir(climate.air.rate, climate.air.snowShare, climate.air.wind, climate.air.windTo);
+    updateTopSnow(under);
     weatherLife.update(dt, hours, { cover: game.underground() || ride.inside || bm.inside ? 1 : 0, car: !!play.car || !!busRide.bus, walk: play.car ? 0 : pv[4], night: env.night.value > 0.5 });
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.

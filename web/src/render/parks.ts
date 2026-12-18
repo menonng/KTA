@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { bmMaterial, lazyCanvasTexture, type BmTexId } from './bmtex';
 import { sharedMat } from './grounds';
+import { snowTop } from './topsnow';
 import { vegCards, vegGround } from './seasonveg';
 import { Acc, noise, tileUV } from './complexes';
 import { MODEL, ModelLayer, type ModelInst } from './models';
@@ -434,7 +435,7 @@ let pm: ReturnType<typeof makeMats> | null = null;
 function makeMats() {
   const atlas = lazyCanvasTexture(1024, 1024, drawAtlas);
   return {
-    obj: new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.8 }),
+    obj: snowTop(new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.8 })),
     glow: new THREE.MeshStandardMaterial({ map: atlas, color: 0xffffff, emissive: 0xfff2d0, emissiveIntensity: 0.45, roughness: 0.4 }),
     cards: [cardGeo(false), cardGeo(true)],
     net: new THREE.MeshStandardMaterial({ map: repeat(lazyCanvasTexture(128, 128, netCanvas)), color: 0x4a7a54, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.3 }),

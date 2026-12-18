@@ -1460,14 +1460,28 @@ if (rDecal) {
       // One lane (a one-way way in the map: traffic runs with rA, its right is -rX).
       tuv = vec2((rHw - 0.45 - rX) / (2.0 * rHw - 0.9), t);
     }
-    if (tuv.x > 0.0 && tuv.x < 1.0) rc = mix(rc, wht, texture(tBusText, tuv).r * wear);
+    if (tuv.x > 0.0 && tuv.x < 1.0) rc = mix(rc, wht, texture(tBusText, vec2(tuv.x, 0.5 + 0.5 * tuv.y)).r * wear);
+  }
+} else if (rK > 3.5 && rK < 4.5 && rHw > 1.6 && rHw < 4.6) {
+  // Housing alleys (이면도로, the photographs of Mapo and Seodaemun back streets): a white edge
+  // line inside each side where the alley is wide enough (길가장자리 구역선), and '천천히' every
+  // 70 m across the alley, letters stretched along it, for each direction in turn.
+  if (rHw > 2.4) rc = mix(rc, wht, wear * kBand(rHw - abs(rX), 0.45, 0.6, rpW.y));
+  float aa = rA + 17.0;
+  float along = mod(aa, 70.0);
+  if (along < 3.2) {
+    float w2 = min(rHw - 0.75, 1.5);
+    vec2 tuv = vec2((w2 - rX) / (2.0 * w2), along / 3.2);
+    if (mod(floor(aa / 70.0), 2.0) > 0.5) tuv = 1.0 - tuv;
+    if (tuv.x > 0.0 && tuv.x < 1.0) rc = mix(rc, wht, texture(tBusText, vec2(tuv.x, 0.5 * tuv.y)).r * wear);
   }
 }
 diffuseColor.rgb = rc;
 // (pavement and kerb keep their snow; the carriageway keeps a share of it, more along its
 // gutters; a median bus lane is a ribbon of its own in the middle of the road, and a junction's
 // fill has no width of its own: carriageway all over, both)
-snowMask = vertical ? 0.0 : (rK > 9.5 && rK < 10.5 ? uSnowRoad : rK > 8.5 && rK < 12.5 ? 1.0 : rHw < 0.5 ? uSnowRoad : mix(uSnowRoad, 1.0, smoothstep(rHw - 1.4, rHw - 0.2, abs(rX))));
+snowMask = vertical ? 0.0 : (rK > 9.5 && rK < 10.5 ? uSnowRoad : rK > 8.5 && rK < 12.5 ? 1.0 : rHw < 0.5 ? uSnowRoad : mix(uSnowRoad, 1.0, smoothstep(rHw - 1.4, rHw - 0.2, abs(rX))) + 0.75 * smoothstep(rHw - 1.1, rHw - 0.55, abs(rX)) * smoothstep(0.5, 1.0, uSnow) * (1.0 - uSnowRoad));
+// (the last term: what the ploughs and shovels pushed off the carriageway, heaped along the kerb)
 `;
 
 // Wet (uWet: it stays after the rain): darker, glossy ground; puddles stand where the water
@@ -1502,6 +1516,9 @@ if (uSnow > 0.0) {
   float snowN = kN(vGP.xz * 0.35) * 0.5 + kN(vGP.xz * 1.9) * 0.32 + kN(vGP.xz * 7.3) * 0.18;
   snowC = min(uSnow * 2.0, 1.0) * smoothstep(0.8 - 0.5 * uSnow, 1.0 - 0.5 * uSnow, snowN * snowMask + 0.2 * snowMask);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.86, 0.9), snowC);
+  // Heaps pushed to the kerb: greyed with grit and exhaust, lumpy.
+  float pile = smoothstep(1.15, 1.55, snowMask) * snowC;
+  if (pile > 0.0) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.92, 0.9) * mix(0.7, 1.0, kN(vGP.xz * 2.6) * 0.7 + kN(vGP.xz * 9.0) * 0.3), pile);
 }
 `;
 
@@ -1830,8 +1847,9 @@ export function createGroundMaterial(tex: TextureSet) {
 /** '버스전용' road text as a white-on-black mask (system Korean font, bold). */
 function busText(): THREE.Texture {
   const c = document.createElement('canvas');
+  // Top half '버스전용' (v 0.5-1), bottom half '천천히' for the housing alleys (v 0-0.5).
   c.width = 512;
-  c.height = 256;
+  c.height = 512;
   const g = c.getContext('2d')!;
   g.fillStyle = '#000';
   g.fillRect(0, 0, c.width, c.height);
@@ -1840,14 +1858,16 @@ function busText(): THREE.Texture {
   g.textBaseline = 'middle';
   // Narrow, tall letters: drawn wide here, the lane stretches them along the road.
   g.font = 'bold 200px "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-  const chars = ['버', '스', '전', '용'];
-  chars.forEach((ch, i) => {
-    g.save();
-    g.translate((i + 0.5) * (c.width / 4), c.height / 2);
-    g.scale(0.62, 1.15);
-    g.fillText(ch, 0, 0);
-    g.restore();
-  });
+  const row = (chars: string[], y: number, sx: number) =>
+    chars.forEach((ch, i) => {
+      g.save();
+      g.translate((i + 0.5) * (c.width / chars.length), y);
+      g.scale(sx, 1.1);
+      g.fillText(ch, 0, 0);
+      g.restore();
+    });
+  row(['버', '스', '전', '용'], 128, 0.62);
+  row(['천', '천', '히'], 384, 0.8);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.NoColorSpace;
   t.generateMipmaps = true;

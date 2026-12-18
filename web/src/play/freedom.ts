@@ -61,6 +61,8 @@ export interface FreedomDeps {
 
 /** The canopy at the black market: dearer than the outdoor shop (cash, no questions). */
 const BM_CHUTE = 240000;
+/** `?eager`: the street stores' layer at once, not 6 s in (tests under the software renderer). */
+const EAGER = typeof location !== 'undefined' && new URLSearchParams(location.search).has('eager');
 
 export function freedom(d: FreedomDeps) {
   const { game, moves, play, traffic, busRide } = d;
@@ -108,7 +110,7 @@ export function freedom(d: FreedomDeps) {
         loading = true;
         void import('../render/rooftops').then((m) => (roofs = new m.Rooftops(d.scene, game, climb)));
       }
-      if (!loadingStores && t > 6 && d.cvs.length) {
+      if (!loadingStores && (t > 6 || EAGER) && d.cvs.length) {
         loadingStores = true;
         void import('./stores').then(
           (m) => (stores = new m.Stores({ game, scene: d.scene, play, shopping: d.shopping, climb, list: d.cvs, aiming: d.aiming, panes: d.panes, toast: d.toast, sound: d.sound, gaps: (g) => gaps.set('cvs', g) })),

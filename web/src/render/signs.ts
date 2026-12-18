@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { detail } from './detail';
+import { snowTop } from './topsnow';
 import { ktx2Loader } from './ktx2';
 import { Q } from '../settings';
 
@@ -213,7 +214,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   const keyOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
   const group = new THREE.Group();
   const { m: mat, tSigns } = signMaterial(night, atlas.size);
-  const boxMat = detail(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.15 }), { kind: 'paint', amount: 0.7 });
+  const boxMat = snowTop(detail(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.15 }), { kind: 'paint', amount: 0.7 }));
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2);
   const m4 = new THREE.Matrix4();
@@ -235,8 +236,56 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   let faceCount = 0;
   let boxCount = 0;
 
+  // Projecting blade signs (돌출간판) over the upper floors of shop streets. The map data has a
+  // column at one end of some facades; photographs of Hongdae, Sinchon and Euljiro show one or
+  // two on nearly every shop building, several floors of tenants each lit at night. Each upper-
+  // floor panel (a tenant above the ground floor) gets one beside it with this chance, unless a
+  // projecting sign already hangs within 2.2 m or another added one within 3 m: the artwork is
+  // the atlas's own vertical light boxes (fictional names) of upper-floor trades.
+  const BLADE_P = 0.62;
+  const BLADE_TRADES = new Set(['karaoke', 'hof', 'bar', 'pc', 'billiards', 'clinic', 'dentist', 'academy', 'restaurant', 'cafe', 'hair', 'snack', 'massage', 'pocha', 'chinese', 'baekban', 'pilates', 'studio', 'nail', 'pharmacy', 'travel', 'realestate', 'sushi', 'guesthouse', 'mart']);
+  const blades: { l: number; aspect: number }[] = [];
+  atlas.signs.forEach((m, l) => {
+    if (m.st === 'vflex' && m.c && BLADE_TRADES.has(m.c) && m.px[0] > 0) blades.push({ l, aspect: m.px[1] / m.px[0] });
+  });
+  const hash = (x: number, z: number, k: number) => {
+    let h = (Math.imul(Math.round(x * 10) | 0, 73856093) ^ Math.imul(Math.round(z * 10) | 0, 19349663) ^ Math.imul(k, 83492791)) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  /** The cell's signs and the blade signs added beside its upper-floor panels. */
+  function withBlades(input: SignInst[]): SignInst[] {
+    if (!blades.length) return input;
+    const hang = input.filter((s) => s.vertical && s.mount === 0);
+    const added: SignInst[] = [];
+    for (const s of input) {
+      if (s.mount !== 0 || s.vertical || s.y < 6.5) continue;
+      const meta = atlas.signs[s.label];
+      if (!meta || meta.st === 'banner' || meta.c === 'rent' || meta.c === 'church') continue;
+      if (hash(s.x, s.z, 1) > BLADE_P) continue;
+      const nx = Math.sin(s.yaw), nz = Math.cos(s.yaw);
+      const tx = Math.cos(s.yaw), tz = -Math.sin(s.yaw);
+      const side = hash(s.x, s.z, 2) < 0.5 ? -1 : 1;
+      // beside the panel's end, its middle 0.62 m out from the wall (the panel is 0.25 m out)
+      const along = side * (s.w * 0.5 + 0.05);
+      const x = s.x + tx * along + nx * 0.37, z = s.z + tz * along + nz * 0.37;
+      if (hang.some((v) => Math.hypot(v.x - x, v.z - z) < 2.2) || added.some((v) => Math.hypot(v.x - x, v.z - z) < 3)) continue;
+      // from over the ground-floor fascia up to the panel's top (the building is at least that tall)
+      const y0 = 3.8, top = s.y + 0.45, avail = top - y0;
+      if (avail < 2.2) continue;
+      const b = blades[Math.floor(hash(s.x, s.z, 3) * blades.length)];
+      const w = 0.72, h = Math.min(avail, w * b.aspect);
+      added.push({ x, y: y0 + h * 0.5, z, yaw: s.yaw - Math.PI / 2, w, h, label: b.l, vertical: true, mount: 0 });
+    }
+    bladeCount += added.length;
+    return added.length ? input.concat(added) : input;
+  }
+  let bladeCount = 0;
+
   /** The meshes of one cell's signs. */
-  function buildCell(input: SignInst[]) {
+  function buildCell(cellSigns: SignInst[]) {
+    const input = withBlades(cellSigns);
     const out: THREE.Object3D[] = [];
     let faceCount = 0;
     let boxCount = 0;
@@ -453,6 +502,10 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     dropped: 0,
     /** Signs come in within this distance of the camera (m, to the cell centre). */
     radius: 700,
+    /** Blade signs added over upper floors so far (debug). */
+    get blades() {
+      return bladeCount;
+    },
     setTexture(tex: THREE.Texture) {
       tSigns.value = tex;
     },

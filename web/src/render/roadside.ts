@@ -12,6 +12,7 @@
 // already holds the same lines as solid boxes (contact BARRIER). Grouped in 400 m cells, each a
 // LOD that drops out past 700 m.
 import * as THREE from 'three';
+import { snowTop } from './topsnow';
 
 type Game = { roadside(): Float32Array };
 
@@ -275,8 +276,8 @@ export class Roadside {
     const data = game.roadside();
     if (!data.length) return;
     const mats = {
-      barrier: new THREE.MeshStandardMaterial({ map: barrierTexture(), roughness: 0.92 }),
-      rail: new THREE.MeshStandardMaterial({ map: guardrailTexture(), roughness: 0.45, metalness: 0.55 }),
+      barrier: snowTop(new THREE.MeshStandardMaterial({ map: barrierTexture(), roughness: 0.92 })),
+      rail: snowTop(new THREE.MeshStandardMaterial({ map: guardrailTexture(), roughness: 0.45, metalness: 0.55 })),
       post: new THREE.MeshStandardMaterial({ map: postTexture(), roughness: 0.6, metalness: 0.4 }),
       noise: new THREE.MeshStandardMaterial({ map: noiseTexture(), roughness: 0.4, side: THREE.DoubleSide }),
     };

@@ -116,6 +116,8 @@ const TINT_OVERCAST = new THREE.Color(0.97, 1.0, 1.05);
 const GREY_DAY = new THREE.Color(0.55, 0.58, 0.62), GREY_NIGHT = new THREE.Color(0.08, 0.07, 0.08);
 const BOUNCE_NIGHT = new THREE.Color(0x3d352d);
 const TINT_DUST = new THREE.Color(1.1, 1.0, 0.8);
+/** Falling snow by day: the blue-grey of photographs of snowy Seoul streets. */
+const TINT_SNOW = new THREE.Color(0.93, 0.98, 1.08);
 
 /**
  * Snow cover as the surface shaders take it, from the depth lying (cm): a dusting shows as
@@ -474,6 +476,15 @@ export class Environment {
     g.saturation = L(L(DAY.sat, DAY.sat - 0.02, gold), 1.04, night) * look.sat;
     g.vignette = L(0.26, 0.4, night);
     g.bloom = L(L(0.06, 0.18, gold), 0.72, night) * (1 + 0.25 * Math.max(n.fall * (1 - n.snow), n.fog));
+    // While snow falls by day: bluer and softer (lower contrast and colour), the lit signs and
+    // windows glowing a little more against the grey (the bloom).
+    const snowing = n.fall * n.snow * (1 - night);
+    if (snowing > 0.01) {
+      g.tint.lerp(TINT_SNOW, snowing * 0.55);
+      g.contrast *= 1 - 0.08 * snowing;
+      g.saturation *= 1 - 0.1 * snowing;
+      g.bloom *= 1 + 0.8 * snowing;
+    }
     if (Q.retro > 0) {
       // Retro tiers: a warm, hazy, slightly over-saturated picture with no vignette.
       g.tint.r *= 1 + 0.05 * Q.retro;
