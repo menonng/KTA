@@ -3,6 +3,8 @@
 // computed in the fragment shader, so the city uses no textures at all.
 
 import { Q } from '../settings';
+/** Second claddings on part of a wall (FACADE fMatW); `?nofacmix` leaves them out (to compare). */
+const FACMIX = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nofacmix') ? 0 : 1;
 import { SURFACE } from './surface';
 import { STREET, STREET_LIB, setStreetStyles } from './streetstyle';
 import { RIVER, RIVER_LIB } from './riverground';
@@ -530,40 +532,64 @@ if (fRoof > 0.5) {
   highp uint fsu = uint(fSeed) * 0x9E3779B1u;
   fsu ^= fsu >> 15u; fsu *= 0x85EBCA77u; fsu ^= fsu >> 13u;
   float pr = float(fsu >> 8u) * (1.0 / 16777216.0);
+  // A second cladding on part of the wall (docs (74)): the street photographs show many of the
+  // 3-9 storey shop and office blocks in two or three materials, a stone base under the tile or
+  // render of the floors above, a corner bay (the stair) clad in metal panel or another tile. Only
+  // the wall's surface changes (fMatW, prW, read by the cladding below): the windows, bays and
+  // storeys keep following fMat, as the façade kit (render/kit/facade.ts) places its parts by them.
+  float fMatW = fMat, prW = pr;
+#if KTA_FACMIX
+  if (fTab < 0.5 && fKind != 5.0 && fFen < 2.5 && fZone > 0.5 && fZone < 4.5 && fH >= 9.0) {
+    float mk = kHs(fSeed, 401u);
+    float baseTop = floorH * (fH >= 16.0 && kHs(fSeed, 407u) < 0.55 ? 3.0 : 2.0);
+    float stripW = colW * (1.0 + floor(kHs(fSeed, 409u) * 2.0));
+    bool baseOn = (mk < 0.22 || (mk > 0.42 && mk < 0.52 && fH >= 15.0)) && fV < baseTop && fH > baseTop + floorH;
+    bool stripOn = mk > 0.22 && mk < 0.52 && fU < stripW && fV >= floorH;
+    if (stripOn) {
+      float sm = kHs(fSeed, 403u);
+      fMatW = sm < 0.6 ? 6.0 : sm < 0.85 ? 3.0 : 0.0;
+      if (fMatW == fMat) fMatW = fMat == 6.0 ? 7.0 : 6.0;
+      prW = kHs(fSeed, 411u);
+    } else if (baseOn) {
+      fMatW = fMat > 6.5 ? 6.0 : 7.0;
+      prW = kHs(fSeed, 405u);
+    }
+  }
+#endif
   if (fFen > 2.5) { layer = 7.0; scale = 1.8; } // curtain wall: frames and spandrel backs
-  else if (fMat < 0.5) {
+  else if (fMatW < 0.5) {
     // Painted render and EIFS (드라이비트): white, cool grey, warm beige, grey, pale pink, pale green.
     layer = 2.0; scale = 2.5;
-    tint = pr < 0.36 ? vec3(1.04, 1.03, 1.0) : pr < 0.54 ? vec3(0.78, 0.9, 1.02) : pr < 0.68 ? vec3(1.0, 0.9, 0.78) : pr < 0.8 ? vec3(0.86, 0.86, 0.86) : pr < 0.91 ? vec3(1.06, 0.9, 0.88) : vec3(0.9, 1.0, 0.86);
+    tint = prW < 0.36 ? vec3(1.04, 1.03, 1.0) : prW < 0.54 ? vec3(0.78, 0.9, 1.02) : prW < 0.68 ? vec3(1.0, 0.9, 0.78) : prW < 0.8 ? vec3(0.86, 0.86, 0.86) : prW < 0.91 ? vec3(1.06, 0.9, 0.88) : vec3(0.9, 1.0, 0.86);
     // School paint: ivory, white, warm beige or a pale grey-green.
-    if (fZone > 5.5 && fZone < 6.5) tint = pr < 0.38 ? vec3(1.08, 1.04, 0.93) : pr < 0.62 ? vec3(1.1, 1.1, 1.07) : pr < 0.85 ? vec3(1.05, 0.97, 0.86) : vec3(0.96, 1.02, 0.95);
+    if (fZone > 5.5 && fZone < 6.5) tint = prW < 0.38 ? vec3(1.08, 1.04, 0.93) : prW < 0.62 ? vec3(1.1, 1.1, 1.07) : prW < 0.85 ? vec3(1.05, 0.97, 0.86) : vec3(0.96, 1.02, 0.95);
     // Campus paint: white, light grey, warm off-white, a darker grey.
-    else if (fZone > 6.5) tint = pr < 0.45 ? vec3(1.12, 1.12, 1.1) : pr < 0.7 ? vec3(0.93, 0.94, 0.95) : pr < 0.9 ? vec3(1.07, 1.04, 0.97) : vec3(0.8, 0.81, 0.82);
-  } else if (fMat < 1.5) {
+    else if (fZone > 6.5) tint = prW < 0.45 ? vec3(1.12, 1.12, 1.1) : prW < 0.7 ? vec3(0.93, 0.94, 0.95) : prW < 0.9 ? vec3(1.07, 1.04, 0.97) : vec3(0.8, 0.81, 0.82);
+  } else if (fMatW < 1.5) {
     // Red brick: the common red, a darker purple-red, an orange-red.
     layer = 0.0; scale = 1.8; fBrick = 1.0;
-    tint = pr < 0.55 ? vec3(1.0) : pr < 0.8 ? vec3(0.8, 0.74, 0.72) : vec3(1.08, 0.96, 0.86);
-  } else if (fMat < 2.5) {
+    tint = prW < 0.55 ? vec3(1.0) : prW < 0.8 ? vec3(0.8, 0.74, 0.72) : vec3(1.08, 0.96, 0.86);
+  } else if (fMatW < 2.5) {
     // Dark brown, grey and buff (yellow-beige) brick of the 1990s-2000s villas and shops.
     layer = 1.0; scale = 1.8; fBrick = 1.0;
-    fTarget = pr < 0.4 ? vec3(0.2, 0.12, 0.08) : pr < 0.62 ? vec3(0.24, 0.23, 0.22) : pr < 0.86 ? vec3(0.5, 0.4, 0.27) : vec3(0.32, 0.17, 0.11);
-  } else if (fMat < 3.5) {
+    fTarget = prW < 0.4 ? vec3(0.2, 0.12, 0.08) : prW < 0.62 ? vec3(0.24, 0.23, 0.22) : prW < 0.86 ? vec3(0.5, 0.4, 0.27) : vec3(0.32, 0.17, 0.11);
+  } else if (fMatW < 3.5) {
     // Glazed facade tile: off-white, beige, grey, brown, white.
     layer = 3.0; scale = 1.2;
-    fTarget = pr < 0.3 ? vec3(0.62, 0.6, 0.56) : pr < 0.5 ? vec3(0.56, 0.49, 0.4) : pr < 0.68 ? vec3(0.42, 0.42, 0.41) : pr < 0.84 ? vec3(0.42, 0.29, 0.2) : vec3(0.7, 0.69, 0.66);
-  } else if (fMat < 4.5) {
+    fTarget = prW < 0.3 ? vec3(0.62, 0.6, 0.56) : prW < 0.5 ? vec3(0.56, 0.49, 0.4) : prW < 0.68 ? vec3(0.42, 0.42, 0.41) : prW < 0.84 ? vec3(0.42, 0.29, 0.2) : vec3(0.7, 0.69, 0.66);
+  } else if (fMatW < 4.5) {
     layer = 4.0; scale = 1.2; // mosaic: tiles drawn below
-  } else if (fMat < 5.5) {
+  } else if (fMatW < 5.5) {
     layer = 6.0; scale = 3.0;
-  } else if (fMat < 6.5) {
+  } else if (fMatW < 6.5) {
     // Metal panel: silver, black, champagne, white, brown (corten-like), warm grey, copper, blue-grey.
     layer = 7.0; scale = 1.8;
-    fTarget = pr < 0.24 ? vec3(0.5, 0.51, 0.52) : pr < 0.42 ? vec3(0.07, 0.072, 0.075) : pr < 0.54 ? vec3(0.46, 0.41, 0.32) : pr < 0.68 ? vec3(0.72, 0.72, 0.7) : pr < 0.78 ? vec3(0.24, 0.12, 0.06) : pr < 0.88 ? vec3(0.34, 0.33, 0.31) : pr < 0.94 ? vec3(0.42, 0.2, 0.1) : vec3(0.24, 0.29, 0.34);
+    fTarget = prW < 0.24 ? vec3(0.5, 0.51, 0.52) : prW < 0.42 ? vec3(0.07, 0.072, 0.075) : prW < 0.54 ? vec3(0.46, 0.41, 0.32) : prW < 0.68 ? vec3(0.72, 0.72, 0.7) : prW < 0.78 ? vec3(0.24, 0.12, 0.06) : prW < 0.88 ? vec3(0.34, 0.33, 0.31) : prW < 0.94 ? vec3(0.42, 0.2, 0.1) : vec3(0.24, 0.29, 0.34);
     if (fZone > 6.5) fTarget = vec3(0.2, 0.21, 0.23); // campus: dark grey extensions
   } else {
     // Granite: light grey, warm beige, pinkish, mid grey, cream, near-black, rust brown.
     layer = 5.0; scale = 2.2;
-    fTarget = pr < 0.3 ? vec3(0.55, 0.54, 0.52) : pr < 0.5 ? vec3(0.56, 0.5, 0.42) : pr < 0.62 ? vec3(0.54, 0.45, 0.4) : pr < 0.74 ? vec3(0.36, 0.36, 0.35) : pr < 0.84 ? vec3(0.62, 0.58, 0.5) : pr < 0.93 ? vec3(0.15, 0.15, 0.15) : vec3(0.36, 0.26, 0.21);
+    fTarget = prW < 0.3 ? vec3(0.55, 0.54, 0.52) : prW < 0.5 ? vec3(0.56, 0.5, 0.42) : prW < 0.62 ? vec3(0.54, 0.45, 0.4) : prW < 0.74 ? vec3(0.36, 0.36, 0.35) : prW < 0.84 ? vec3(0.62, 0.58, 0.5) : prW < 0.93 ? vec3(0.15, 0.15, 0.15) : vec3(0.36, 0.26, 0.21);
   }
   if (fTab > 0.5 && fP1.a > 0.5 && fFen < 2.5) fTarget = pow(fP1.rgb, vec3(2.2));
   if (fTarget.r + fTarget.g + fTarget.b > 0.0) tint = fTarget / max(textureLod(tWallA, vec3(0.5, 0.5, layer), 12.0).rgb, vec3(0.02));
@@ -577,17 +603,17 @@ if (fRoof > 0.5) {
   vec2 dwx = dFdx(wuv), dwy = dFdy(wuv);
   float joint = 0.0, unitTone = 1.0;
   vec2 unitTilt = vec2(0.0);
-  float units = fFen < 2.5 && (fMat > 5.5 || (fMat > 4.5 && pr > 0.5)) ? 1.0 : 0.0;
+  float units = fFen < 2.5 && (fMatW > 5.5 || (fMatW > 4.5 && prW > 0.5)) ? 1.0 : 0.0;
   if (units > 0.5) {
     float us = kH1(fSeed * 41.1);
     // granite 0.6 x 0.6 to 1.2 x 0.6 (some in running bond), panels 1.2-1.6 m by half a storey,
     // formwork 1.8 x 0.9
     // (low metal-clad houses and 원룸 blocks: horizontal siding strips 0.2 m high)
-    float siding = fMat > 5.5 && fMat < 6.5 && fH < 16.0 && fZone < 2.5 ? 1.0 : 0.0;
-    vec2 usz = fMat > 6.5 ? vec2(us < 0.3 ? 0.6 : us < 0.6 ? 0.9 : 1.2, us < 0.8 ? 0.6 : 0.45)
-             : siding > 0.5 ? vec2(400.0, 0.2) : fMat > 5.5 ? vec2(1.2 + 0.4 * us, floorH * 0.5) : vec2(1.8, 0.9);
-    float bond = fMat > 6.5 ? step(0.6, kH1(fSeed * 41.9)) : 0.0;
-    float jw = fMat > 6.5 ? 0.008 : fMat > 5.5 ? 0.02 : 0.005;
+    float siding = fMatW > 5.5 && fMatW < 6.5 && fH < 16.0 && fZone < 2.5 ? 1.0 : 0.0;
+    vec2 usz = fMatW > 6.5 ? vec2(us < 0.3 ? 0.6 : us < 0.6 ? 0.9 : 1.2, us < 0.8 ? 0.6 : 0.45)
+             : siding > 0.5 ? vec2(400.0, 0.2) : fMatW > 5.5 ? vec2(1.2 + 0.4 * us, floorH * 0.5) : vec2(1.8, 0.9);
+    float bond = fMatW > 6.5 ? step(0.6, kH1(fSeed * 41.9)) : 0.0;
+    float jw = fMatW > 6.5 ? 0.008 : fMatW > 5.5 ? 0.02 : 0.005;
     vec2 q = vec2(fU, fV) / usz;
     q.x += bond * 0.5 * mod(floor(q.y), 2.0);
     vec2 uid = floor(q);
@@ -596,10 +622,10 @@ if (fRoof > 0.5) {
     joint = max(kPulse(q.x + jn.x * 0.5, 0.0, jn.x, qw.x), kPulse(q.y + jn.y * 0.5, 0.0, jn.y, qw.y));
     float uF = 1.0 - smoothstep(0.12, 0.45, max(qw.x, qw.y));
     float h0 = kH2(uid + fSeed * 0.31), h1 = kH2(uid * 1.7 + 9.1);
-    unitTone = mix(1.0, (fMat > 5.5 && fMat < 6.5 ? 0.95 + 0.1 * h0 : 0.88 + 0.24 * h0) * (fMat > 5.5 && fMat < 6.5 ? (siding > 0.5 ? 0.84 + 0.2 * fract(q.y) : 0.97 + 0.06 * fract(q.y)) : 1.0), uF);
+    unitTone = mix(1.0, (fMatW > 5.5 && fMatW < 6.5 ? 0.95 + 0.1 * h0 : 0.88 + 0.24 * h0) * (fMatW > 5.5 && fMatW < 6.5 ? (siding > 0.5 ? 0.84 + 0.2 * fract(q.y) : 0.97 + 0.06 * fract(q.y)) : 1.0), uF);
     if (siding > 0.5) unitTilt = vec2(0.0, (0.5 - fract(q.y)) * 0.5 * uF);
     // Dry-hung slabs and panels never sit quite flat: each catches the light a little differently.
-    unitTilt = (vec2(h0, h1) - 0.5) * (fMat > 5.5 ? 0.12 : 0.04) * uF;
+    unitTilt = (vec2(h0, h1) - 0.5) * (fMatW > 5.5 ? 0.12 : 0.04) * uF;
     wuv += vec2(h0, h1) * 3.0 * uF;
   }
 #if KTA_RELIEF >= 2
@@ -676,8 +702,8 @@ if (fRoof > 0.5) {
   }
   fNt = textureGrad(tWallN, vec3(wuv, layer), dwx, dwy).xyz * 2.0 - 1.0;
   fNt.xy += unitTilt;
-  wcol *= 1.0 - (fMat > 5.5 && fMat < 6.5 ? 0.75 : 0.5) * joint;
-  if (fMat > 4.5 && fMat < 5.5 && pr > 0.5 && fFen < 2.5) {
+  wcol *= 1.0 - (fMatW > 5.5 && fMatW < 6.5 ? 0.75 : 0.5) * joint;
+  if (fMatW > 4.5 && fMatW < 5.5 && prW > 0.5 && fFen < 2.5) {
     // Fair-faced concrete of the newer studios and galleries: paler and cooler than the old
     // concrete, the form-tie holes in rows on every panel.
     wcol = mix(wcol, vec3(dot(wcol, vec3(0.33))) * 1.12, 0.6);
@@ -685,7 +711,7 @@ if (fRoof > 0.5) {
     float hole = (1.0 - smoothstep(0.011, 0.017, length(hq))) * (1.0 - smoothstep(0.004, 0.012, max(fwm.x, fwm.y)));
     wcol *= 1.0 - 0.6 * hole;
   }
-  if (fMat > 3.5 && fMat < 4.5 && fFen < 2.5) {
+  if (fMatW > 3.5 && fMatW < 4.5 && fFen < 2.5) {
     // Mosaic tile of the 1970s-90s blocks (45 mm squares on 50 mm): brown, beige, ivory,
     // salmon, blue-grey, grey-green, oxblood, white; a share of each sheet in a second shade.
     float mr = kH1(fSeed * 43.7);
@@ -702,7 +728,7 @@ if (fRoof > 0.5) {
     wcol = mix(tc, mc * 0.55 + 0.06, grout) * mix(1.0, grain, 0.35);
     fNt = normalize(vec3((fract(mq) - 0.5) * 0.3 * mF * (1.0 - grout), 1.0));
   }
-  if (fMat > 2.5 && fMat < 3.5 && fFen < 2.5 && kH1(fSeed * 44.3) < 0.55) {
+  if (fMatW > 2.5 && fMatW < 3.5 && fFen < 2.5 && kH1(fSeed * 44.3) < 0.55) {
     // Small square tiles (100-200 mm on grey joints) of the 원룸 blocks over the shops:
     // white, light grey, cream, beige.
     float tr = kH1(fSeed * 44.9);
@@ -719,7 +745,7 @@ if (fRoof > 0.5) {
     wcol = mix(tcol, vec3(0.3, 0.3, 0.29), grout * 0.85);
     fNt = normalize(vec3((fract(sq) - 0.5) * 0.12 * sF * (1.0 - grout), 1.0));
   }
-  if (fFen < 2.5) fRough = fMat > 6.5 ? (kH1(fSeed * 45.3) < 0.4 ? 0.3 : 0.5) : fMat > 5.5 ? 0.36 : fMat > 2.5 && fMat < 4.5 ? 0.5 : 0.86;
+  if (fFen < 2.5) fRough = fMatW > 6.5 ? (kH1(fSeed * 45.3) < 0.4 ? 0.3 : 0.5) : fMatW > 5.5 ? 0.36 : fMatW > 2.5 && fMatW < 4.5 ? 0.5 : 0.86;
   float streak = kN(vec2(fU * 1.4, fV * 0.05) + fSeed * 2.0);
   wcol *= 1.0 - 0.14 * smoothstep(0.62, 0.95, streak) * smoothstep(fH, fH - 6.0, fV);
   // Weathering: blotchy discolouration, grime rising from the pavement, darker under the roof edge.
@@ -1777,7 +1803,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${INTERIOR}\n${FACADE_GLASS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${INTERIOR}\n${FACADE_GLASS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')

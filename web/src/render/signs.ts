@@ -11,6 +11,7 @@ import { detail } from './detail';
 import { snowTop } from './topsnow';
 import { ktx2Loader } from './ktx2';
 import { Q } from '../settings';
+import { coverOf, makeSignFill, signBuildings, SIGN_FILL, type FillBld, type FillSign } from './signfill';
 
 export interface SignBox {
   color: string;
@@ -82,7 +83,7 @@ export class SignView implements SignInst {
   }
 }
 /** A sign as a plain object (a view's fields live on its prototype, so `{ ...s }` copies nothing). */
-const own = (s: SignInst): SignInst => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, w: s.w, h: s.h, label: s.label, vertical: s.vertical, mount: s.mount });
+const own = (s: SignInst): FillSign => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, w: s.w, h: s.h, label: s.label, vertical: s.vertical, mount: s.mount, iw: (s as FillSign).iw, fill: (s as FillSign).fill });
 
 export const MOUNT = { wall: 0, decal: 1, awning: 2, stand: 3, disc: 4, cross: 5 } as const;
 
@@ -263,7 +264,8 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       if (s.mount !== 0 || s.vertical || s.y < 6.5) continue;
       const meta = atlas.signs[s.label];
       if (!meta || meta.st === 'banner' || meta.c === 'rent' || meta.c === 'church') continue;
-      if (hash(s.x, s.z, 1) > BLADE_P) continue;
+      if (hash(s.x, s.z, 1) > ((s as FillSign).fill ? BLADE_P * 0.45 : BLADE_P)) continue;
+      if ((s as FillSign).fill === 2) continue;
       const nx = Math.sin(s.yaw), nz = Math.cos(s.yaw);
       const tx = Math.cos(s.yaw), tz = -Math.sin(s.yaw);
       const side = hash(s.x, s.z, 2) < 0.5 ? -1 : 1;
@@ -283,14 +285,32 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   }
   let bladeCount = 0;
 
+  // Upper-floor tenant signs and rooftop signs made from the buildings (render/signfill.ts).
+  const filler = makeSignFill(atlas);
+  let bldsOf: ((ix: number, iz: number) => FillBld[]) | null = null;
+  const stale = new Set<string>();
+  /** The signs added to a cell's: around it, the map's signs of the cells about (walls cross cells). */
+  function filled(key: string, cellSigns: SignInst[]): SignInst[] {
+    if (!bldsOf || !SIGN_FILL) return cellSigns;
+    const [ix, iz] = key.split(',').map(Number);
+    const near: SignInst[] = [];
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const c = cells.get(`${ix + dx},${iz + dz}`);
+        if (c) for (const s of c.list) near.push(s);
+      }
+    const add = filler.fill(near, bldsOf(ix, iz));
+    return add.length ? cellSigns.concat(add) : cellSigns;
+  }
+
   /** The meshes of one cell's signs. */
-  function buildCell(cellSigns: SignInst[]) {
-    const input = withBlades(cellSigns);
+  function buildCell(cellSigns: SignInst[], key: string) {
+    const input = withBlades(filled(key, cellSigns));
     const out: THREE.Object3D[] = [];
     let faceCount = 0;
     let boxCount = 0;
     // Vertical signs are boxes seen from both sides: a face on each side.
-    type Face = SignInst & { meta: SignMeta; pitch?: number; rect?: [number, number, number, number] };
+    type Face = FillSign & { meta: SignMeta; pitch?: number; rect?: [number, number, number, number] };
     const faces: Face[] = [];
     const AWN_TILT = 0.36; // awning slope below horizontal (rad)
     const AWN_VAL = 0.26; // valance drop (m)
@@ -339,7 +359,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       const info = new Float32Array(list.length * 4);
       list.forEach((f, i) => {
         rect.set(f.rect ?? f.meta.r, i * 4);
-        info.set([f.meta.l, f.w, f.h, f.meta.iw], i * 4);
+        info.set([f.meta.l, f.w, f.h, f.iw ?? f.meta.iw], i * 4);
       });
       geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4).onUpload(dropArray));
       geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4).onUpload(dropArray));
@@ -368,6 +388,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     const discs: BoxI[] = [];
     const dark = new THREE.Color(0x2a2c30);
     const steel = new THREE.Color(0x4a4d52);
+    const panelC = new THREE.Color(0xd6d4cc);
     for (const s of input) {
       const meta = atlas.signs[s.label];
       if (!meta) continue;
@@ -426,10 +447,26 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         for (const k of [-0.42, 0.42]) add(cx, s.y + s.h * k, cz, s.yaw + Math.PI / 2, gap + 0.04, 0.05, 0.05, steel);
         continue;
       }
+      const fill = (s as FillSign).fill;
+      if (fill === 2) {
+        // A framed rooftop sign: a sheet-steel back, two posts down to the roof, a raking strut
+        // behind each, a rail along the top.
+        const foot = s.y - s.h * 0.5 - 1.1;
+        add(s.x - nx * 0.06, s.y, s.z - nz * 0.06, s.yaw, s.w + 0.12, s.h + 0.12, 0.08, b ? new THREE.Color(b.color) : panelC);
+        for (const side of [-0.38, 0.38]) {
+          const px = s.x + tx * s.w * side - nx * 0.16, pz = s.z + tz * s.w * side - nz * 0.16;
+          const top = s.y + s.h * 0.5;
+          add(px, (foot + top) * 0.5, pz, s.yaw, 0.1, top - foot, 0.1, steel);
+          const run = 1.3, rise = s.h * 0.5 + 1.1;
+          add(px - nx * run * 0.5, foot + rise * 0.5, pz - nz * run * 0.5, s.yaw, 0.06, Math.hypot(run, rise), 0.06, steel, -Math.atan2(run, rise));
+        }
+        add(s.x - nx * 0.16, s.y + s.h * 0.5 + 0.05, s.z - nz * 0.16, s.yaw, s.w + 0.2, 0.06, 0.06, steel);
+        continue;
+      }
       if (!b) continue;
       const off = meta.off + b.depth * 0.5 + 0.008;
       add(s.x - nx * off, s.y, s.z - nz * off, s.yaw, s.w + 0.07, s.h + 0.07, b.depth, new THREE.Color(b.color));
-      if (b.frame && s.mount === MOUNT.wall && s.y < 6) {
+      if (b.frame && s.mount === MOUNT.wall && s.y < 6 && !fill) {
         // Storefront cladding: pilasters from the pavement to the fascia and a
         // kick plate under the glass (the face sits 0.25 m off the wall).
         const fc = new THREE.Color(b.frame);
@@ -509,32 +546,86 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     setTexture(tex: THREE.Texture) {
       tSigns.value = tex;
     },
+    /** The core's buildings, for the upper-floor and rooftop signs (render/signfill.ts). Cells
+     * built before this get them when next rebuilt. */
+    setBuildings(game: Parameters<typeof signBuildings>[0]) {
+      bldsOf = signBuildings(game, CELL);
+      for (const [key, c] of cells) if (c.meshes) stale.add(key);
+    },
+    /** The artwork has come (debug: screenshots wait for it). */
+    get textured() {
+      return tSigns.value !== null;
+    },
+    /** Signs added so far by the fill (debug). */
+    get fill() {
+      return filler.stats;
+    },
+    /** Shop-wall sign cover around (x, z) (examples/signcover.rs measured in the page): the
+     * map's signs alone and with the fill and the blades (debug). */
+    cover(x: number, z: number, r = 100) {
+      if (!bldsOf) return null;
+      const keys = new Set<string>();
+      for (let gz = Math.floor((z - r) / CELL); gz <= Math.floor((z + r) / CELL); gz++)
+        for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++) keys.add(`${gx},${gz}`);
+      const blds: FillBld[] = [];
+      let base: SignInst[] = [], all: SignInst[] = [];
+      for (const k of keys) {
+        const [ix, iz] = k.split(',').map(Number);
+        for (const b of bldsOf(ix, iz)) if (Math.abs(b.pts[0] - x) < r && Math.abs(b.pts[1] - z) < r) blds.push(b);
+        const c = cells.get(k);
+        const list = c ? c.list : [];
+        base = base.concat(list);
+        all = all.concat(withBlades(filled(k, list)));
+      }
+      return { before: coverOf(base, blds), after: coverOf(all, blds) };
+    },
     /** Build the cells now in range (at most `budget`, nearest first) and drop the far ones. */
     update(x: number, z: number, budget = 2) {
-      const todo: [number, typeof cells extends Map<string, infer C> ? C : never][] = [];
+      const todo: [number, typeof cells extends Map<string, infer C> ? C : never, string][] = [];
       const r = layer.radius, drop = r * 1.2 + 100;
-      for (const c of cells.values()) {
-        const d = Math.hypot(c.x - x, c.z - z);
-        if (!c.meshes && d < r) todo.push([d, c]);
-        else if (c.meshes && d > drop) {
-          for (const m of c.meshes) {
-            m.removeFromParent();
-            (m as THREE.InstancedMesh).dispose();
-            // The face meshes own their geometry; the boxes and discs share cube and cyl.
-            const g = (m as THREE.Mesh).geometry;
-            if (g !== cube && g !== cyl) g.dispose();
+      type C = typeof cells extends Map<string, infer C> ? C : never;
+      const unload = (c: C) => {
+        for (const m of c.meshes!) {
+          m.removeFromParent();
+          (m as THREE.InstancedMesh).dispose();
+          // The face meshes own their geometry; the boxes and discs share cube and cyl.
+          const g = (m as THREE.Mesh).geometry;
+          if (g !== cube && g !== cyl) g.dispose();
+        }
+        c.meshes = null;
+        faceCount -= c.faces;
+        boxCount -= c.boxes;
+        layer.cellsLoaded--;
+      };
+      // Cells built before the buildings came (setBuildings): one again a call, nearest first.
+      if (stale.size) {
+        let best: [number, string] | null = null;
+        for (const key of stale) {
+          const c = cells.get(key)!;
+          if (!c.meshes) {
+            stale.delete(key);
+            continue;
           }
-          c.meshes = null;
-          faceCount -= c.faces;
-          boxCount -= c.boxes;
-          layer.cellsLoaded--;
+          const d = Math.hypot(c.x - x, c.z - z);
+          if (!best || d < best[0]) best = [d, key];
+        }
+        if (best) {
+          stale.delete(best[1]);
+          unload(cells.get(best[1])!);
+        }
+      }
+      for (const [key, c] of cells) {
+        const d = Math.hypot(c.x - x, c.z - z);
+        if (!c.meshes && d < r) todo.push([d, c, key]);
+        else if (c.meshes && d > drop) {
+          unload(c);
           layer.dropped++;
         }
       }
       todo.sort((a, b) => a[0] - b[0]);
       for (let i = 0; i < Math.min(budget, todo.length); i++) {
-        const c = todo[i][1];
-        const b = buildCell(c.list);
+        const [, c, key] = todo[i];
+        const b = buildCell(c.list, key);
         c.meshes = b.out;
         c.faces = b.faceCount;
         c.boxes = b.boxCount;

@@ -343,6 +343,7 @@ async function boot() {
   const afterLoad = new Promise<void>((r) => (loaded = r));
   const signsReady = afterLoad.then(() => loadSignTexture(renderer, atlas.pages, atlas.prefix)).then(({ tex, bytes }) => {
     signLayer.setTexture(tex);
+    signLayer.setBuildings(game); // upper-floor and rooftop signs (render/signfill.ts), after loading
     signTexBytes = bytes;
   });
   await pause('거리 소품');
@@ -2289,6 +2290,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     parkedSpots: () => carLayer.parkedCars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t })),
     movingCars: () => traffic.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t, v: c.v })),
     signList: () => signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw, v: g.vertical, st: atlas.signs[g.label]?.st })),
+    signLayer, // .fill, .cover(x, z, r): upper-floor and rooftop signs (render/signfill.ts)
   };
   Object.assign(api, { scene, game, bm, guard, play, shop, fac });
   // Transit card and fare gates (the bus hook calls card.tap('bus-in' | 'bus-out', readerPos, info)).

@@ -1,0 +1,297 @@
+// Upper-floor shop signs and rooftop signs added when a sign cell is built (docs (74)).
+//
+// The map's sign data (tools: kta-datatool density pass) gives every shop wall its ground-floor
+// fascias, but above them only one to four panels per building, on its longest street wall:
+// measured with examples/signcover.rs, flat signs cover 3.3 % of the 2nd-4th floors of the map's
+// shop walls (1.9-6.2 % round Euljiro, Jongno, Yeongdeungpo, Hongdae, Seoul Station). The street
+// photographs of the survey show the tenants of those floors (academies, clinics, karaoke, pubs,
+// billiards, estate agents) announcing themselves on nearly every street wall: a light-box panel
+// on the band over each floor's windows, lettering on the glass, and in the markets and tool
+// arcades boards that cover the windows outright. A few roofs carry a framed sign (to let, or an
+// advert) facing the street.
+//
+// Nothing here is in the map data: the signs are made when a cell of the sign layer is built,
+// from the buildings the core streams (World::facade_cell: outline, height, storeys, seed with the
+// zone and facade type, shop walls), with the atlas's own artwork (fictional names, as all of it).
+// The same hash of the wall's position decides everything, so a cell rebuilt later looks the same.
+// `?nosignfill` leaves them out (to compare).
+
+import type { SignAtlas, SignInst } from './signs';
+import { padOf, terrainT } from './terrain';
+
+/** A building as World::facade_cell lists it. */
+export interface FillBld {
+  n: number;
+  h: number;
+  levels: number;
+  seed: number;
+  kind: number;
+  pts: Float32Array;
+  /** Per wall: 1 a street-facing shop wall, 2 an apartment gable, 0 otherwise. */
+  shop: Uint8Array;
+}
+
+/** A sign this module adds: its artwork's width at this height, and how it is mounted. */
+export interface FillSign extends SignInst {
+  /** Artwork width (m) at the sign's height, keeping the letters' proportions. */
+  iw?: number;
+  /** 1 an upper-floor panel (no storefront cladding under it), 2 a framed rooftop sign. */
+  fill?: number;
+}
+
+export const SIGN_FILL = typeof location === 'undefined' || !new URLSearchParams(location.search).has('nosignfill');
+
+/** Storey height the map's signs assume (kta-datatool, the façade shader's default). */
+const STOREY = 3.3;
+/** Chance a storey (2nd, 3rd, 4th) of a shop wall has a tenant sign, by zone (kta_core::mesh::zone). */
+const STOREY_P: Record<number, [number, number, number]> = {
+  0: [0.38, 0.22, 0.12], // housing
+  1: [0.7, 0.55, 0.38], // housing with shops
+  2: [0.9, 0.78, 0.6], // shopping street
+  3: [0.55, 0.4, 0.28], // offices
+  4: [0.85, 0.65, 0.45], // workshops and markets
+};
+/** Of the storeys with a sign: a board over the windows (rest: panel over them, lettering on the glass). */
+const BOARD_P: Record<number, number> = { 0: 0.15, 1: 0.3, 2: 0.38, 3: 0.22, 4: 0.55 };
+const SHEET_P = 0.26;
+/** Shop buildings of 3-8 storeys with a framed sign on the roof. */
+const ROOF_P = 0.07;
+/** Trades of the upper floors (the atlas's categories). */
+const UPPER = ['academy', 'art_academy', 'music_academy', 'clinic', 'dentist', 'karaoke', 'coinkaraoke', 'pc', 'billiards', 'hof', 'bar', 'izakaya', 'realestate', 'pilates', 'dance', 'massage', 'travel', 'studio', 'photo', 'restaurant', 'korean', 'baekban', 'bbq', 'gukbap', 'chinese', 'sushi', 'pocha', 'cafe', 'hair', 'nail', 'optician', 'guesthouse', 'boardgame', 'escape', 'tarot'];
+/** And of the markets and workshop streets (zone 4). */
+const MARKET = ['tools', 'print', 'lighting', 'fabric', 'stationery', 'phone', 'kitchen', 'restaurant', 'realestate', 'baekban'];
+
+const hash = (x: number, z: number, k: number) => {
+  let h = (Math.imul(Math.round(x * 10) | 0, 73856093) ^ Math.imul(Math.round(z * 10) | 0, 19349663) ^ Math.imul(k, 83492791)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+interface Art {
+  l: number;
+  /** Artwork aspect (width / height in pixels). */
+  aspect: number;
+}
+
+export function makeSignFill(atlas: SignAtlas) {
+  const pick = (ok: (m: SignAtlas['signs'][number]) => boolean): Art[] => {
+    const out: Art[] = [];
+    atlas.signs.forEach((m, l) => {
+      if (m.px[1] > 0 && ok(m)) out.push({ l, aspect: m.px[0] / m.px[1] });
+    });
+    return out;
+  };
+  const up = new Set(UPPER), mk = new Set(MARKET);
+  const panels = pick((m) => (m.st === 'flex' || m.st === 'galva' || m.st === 'channel') && !!m.c && up.has(m.c));
+  const market = pick((m) => (m.st === 'flex' || m.st === 'galva') && !!m.c && mk.has(m.c));
+  const sheets = pick((m) => m.st === 'sheet');
+  const boards = pick((m) => m.st === 'flex' && !!m.c && (up.has(m.c) || mk.has(m.c)) && m.box !== null);
+  const rents = pick((m) => m.st === 'banner' && m.c === 'rent');
+  const ads = pick((m) => m.st === 'board');
+  const stats = { walls: 0, panels: 0, sheets: 0, boards: 0, roofs: 0 };
+
+  /** Existing flat signs on a wall (along-wall extent and height band), to keep clear of. */
+  type Occ = [number, number, number, number];
+
+  /** The signs to add for these buildings (`input`: the cell's signs from the map). */
+  function fill(input: SignInst[], blds: FillBld[]): FillSign[] {
+    if (!panels.length) return [];
+    const out: FillSign[] = [];
+    for (const b of blds) {
+      const zone = Math.floor(b.seed / 8192);
+      if (zone > 4 || b.kind === 5) continue;
+      let anyShop = false;
+      for (let i = 0; i < b.n; i++) if (b.shop[i] === 1) anyShop = true;
+      if (!anyShop) continue;
+      const fen = Math.floor((Math.floor(b.seed / 256) % 32) / 8);
+      const lv = Math.max(1, Math.min(b.levels || Math.round(b.h / STOREY), Math.floor((b.h - 0.3) / STOREY)));
+      const sp = STOREY_P[zone];
+      let roofWall = -1, roofLen = 0;
+      for (let i = 0; i < b.n; i++) {
+        if (b.shop[i] !== 1) continue;
+        const j = (i + 1) % b.n;
+        const ax = b.pts[i * 2], az = b.pts[i * 2 + 1], bx = b.pts[j * 2], bz = b.pts[j * 2 + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len < 4) continue;
+        if (len > roofLen) (roofLen = len), (roofWall = i);
+        const tx = (bx - ax) / len, tz = (bz - az) / len;
+        const nx = tz, nz = -tx; // outward (as the core's signs and the façade kit)
+        const yaw = Math.atan2(nx, nz);
+        // the map's flat signs on this wall, and its projecting ones near the ends
+        const occ: Occ[] = [];
+        let endA = false, endB = false;
+        for (const s of input) {
+          const rx = s.x - ax, rz = s.z - az;
+          const along = rx * tx + rz * tz, off = rx * nx + rz * nz;
+          if (along < -1 || along > len + 1 || off < -0.6 || off > 1.6) continue;
+          if (s.vertical) {
+            if (along < 2) endA = true;
+            if (along > len - 2) endB = true;
+            continue;
+          }
+          occ.push([along - s.w * 0.5, along + s.w * 0.5, s.y - s.h * 0.5, s.y + s.h * 0.5]);
+        }
+        const free = (a0: number, a1: number, y0: number, y1: number) => !occ.some((o) => a0 < o[1] + 0.3 && a1 > o[0] - 0.3 && y0 < o[3] + 0.15 && y1 > o[2] - 0.15);
+        // keep off the ends (projecting signs, the neighbour's corner)
+        const m0 = endA ? 1.2 : 0.5, m1 = endB ? 1.2 : 0.5;
+        const span = len - m0 - m1;
+        if (span < 2.4) continue;
+        stats.walls++;
+        const cx = ax + tx * len * 0.5, cz = az + tz * len * 0.5;
+        // tenants per storey: one a 4-11 m of wall
+        const units = Math.max(1, Math.round(span / (7 + 3 * hash(cx, cz, 5))));
+        const uw = span / units;
+        for (let s = 1; s <= 3 && s < lv; s++) {
+          if (fen === 3 && s > 1) break; // glass towers: a sign at most on the 2nd floor
+          for (let u = 0; u < units; u++) {
+            const um = m0 + uw * (u + 0.5);
+            const hx = ax + tx * um, hz = az + tz * um;
+            if (hash(hx, hz, 11 + s) > sp[s - 1] * (fen === 3 ? 0.4 : 1)) continue;
+            const r = hash(hx, hz, 21 + s);
+            let kind = r < BOARD_P[zone] ? 'board' : r < BOARD_P[zone] + SHEET_P ? 'sheet' : 'panel';
+            // the top storey has no band over its windows but the parapet: a board on it instead
+            if (kind === 'panel' && (s + 1) * STOREY + 0.2 + 0.6 > b.h - 0.25) kind = 'board';
+            const wr = hash(hx, hz, 31 + s);
+            let w: number, h: number, y: number, set: Art[], off: number;
+            if (kind === 'board') {
+              // a board over the storey's windows (most of it), 1.5-2.3 m
+              h = Math.min(1.5 + 0.8 * hash(hx, hz, 41 + s), b.h - 0.3 - s * STOREY - 0.55);
+              w = Math.min(uw - 0.3, Math.max(2.6, uw * (0.8 + 0.18 * wr)), 12);
+              y = s * STOREY + 0.55 + h * 0.5;
+              set = zone === 4 && market.length && hash(hx, hz, 51) < 0.6 ? market : boards.length ? boards : panels;
+              off = 0.25;
+            } else if (kind === 'sheet') {
+              // cut lettering on the glass
+              h = 0.75 + 0.3 * hash(hx, hz, 41 + s);
+              w = Math.min(uw - 0.4, Math.max(2.0, uw * (0.45 + 0.35 * wr)), 7);
+              y = s * STOREY + 1.75;
+              set = sheets.length ? sheets : panels;
+              off = 0.06;
+            } else {
+              // a light-box panel on the band over the storey's windows
+              h = 0.85 + 0.35 * hash(hx, hz, 41 + s);
+              w = Math.min(uw - 0.3, Math.max(2.4, uw * (0.65 + 0.33 * wr)), 11);
+              y = (s + 1) * STOREY + 0.2;
+              set = zone === 4 && market.length && hash(hx, hz, 52) < 0.5 ? market : panels;
+              off = 0.25;
+            }
+            if (w < 1.8 || h < 0.7 || y + h * 0.5 > b.h - 0.25) continue;
+            if (!free(um - w * 0.5, um + w * 0.5, y - h * 0.5, y + h * 0.5)) continue;
+            occ.push([um - w * 0.5, um + w * 0.5, y - h * 0.5, y + h * 0.5]);
+            const art = set[Math.floor(hash(hx, hz, 61 + s * 7 + u) * set.length)];
+            out.push({ x: hx + nx * off, y, z: hz + nz * off, yaw, w, h, label: art.l, vertical: false, mount: 0, iw: h * art.aspect, fill: 1 });
+            if (kind === 'board') stats.boards++;
+            else if (kind === 'sheet') stats.sheets++;
+            else stats.panels++;
+          }
+        }
+      }
+      // A framed sign on the roof over the main street wall: to let (임대), or an advert.
+      if (roofWall >= 0 && roofLen >= 6 && lv >= 3 && lv <= 8 && fen !== 3 && (rents.length || ads.length)) {
+        const i = roofWall, j = (i + 1) % b.n;
+        const ax = b.pts[i * 2], az = b.pts[i * 2 + 1], bx = b.pts[j * 2], bz = b.pts[j * 2 + 1];
+        const tx = (bx - ax) / roofLen, tz = (bz - az) / roofLen;
+        const nx = tz, nz = -tx;
+        const cx = ax + tx * roofLen * 0.5, cz = az + tz * roofLen * 0.5;
+        if (hash(cx, cz, 71) < ROOF_P * (zone === 2 || zone === 4 ? 1.4 : zone === 0 ? 0.5 : 1)) {
+          const rent = !ads.length || hash(cx, cz, 72) < 0.6;
+          const set = rent && rents.length ? rents : ads;
+          const art = set[Math.floor(hash(cx, cz, 73) * set.length)];
+          const h = rent ? 1.4 + 0.5 * hash(cx, cz, 74) : 2.2 + 0.8 * hash(cx, cz, 74);
+          const w = Math.min(roofLen * 0.7, h * art.aspect * (rent ? 0.75 : 1), rent ? 7 : 10);
+          const along = roofLen * (0.3 + 0.4 * hash(cx, cz, 75));
+          // set back 0.8 m from the parapet, its foot 1.1 m over the roof. (On a slope the
+          // building is drawn lifted by its pad, the signs by the ground under them:
+          // render/terrain.ts. The roof sign stands on the roof.)
+          const x = ax + tx * along - nx * 0.8, z = az + tz * along - nz * 0.8;
+          const lift = padOf(b.pts) - terrainT(x, z);
+          out.push({ x, y: b.h + lift + 1.1 + h * 0.5, z, yaw: Math.atan2(nx, nz), w, h, label: art.l, vertical: false, mount: 0, iw: h * art.aspect, fill: 2 });
+          stats.roofs++;
+        }
+      }
+    }
+    return out;
+  }
+  return { fill, stats };
+}
+
+/** The buildings of the sign cells (CELL m), from the core's streaming cells, kept a few at a time. */
+export function signBuildings(game: { ground_cell_size(): number; facade_cell(cx: number, cz: number): Float32Array | number[] }, CELL: number) {
+  const cs = game.ground_cell_size();
+  const big = new Map<string, Map<string, FillBld[]>>();
+  const order: string[] = [];
+  const parse = (bx: number, bz: number) => {
+    const key = `${bx},${bz}`;
+    let m = big.get(key);
+    if (m) return m;
+    m = new Map();
+    const d = game.facade_cell(bx, bz);
+    let o = 0;
+    while (o < d.length) {
+      const n = d[o + 1];
+      const b: FillBld = { n, h: d[o + 2], seed: d[o + 3], kind: d[o + 4], levels: d[o + 6], pts: new Float32Array(n * 2), shop: new Uint8Array(n) };
+      o += 7;
+      for (let i = 0; i < n; i++) {
+        b.pts[i * 2] = d[o];
+        b.pts[i * 2 + 1] = d[o + 1];
+        b.shop[i] = d[o + 2];
+        o += 3;
+      }
+      // by the first corner, as the core files them (kta_core::stream::CellIndex)
+      const k = `${Math.floor(b.pts[0] / CELL)},${Math.floor(b.pts[1] / CELL)}`;
+      let v = m.get(k);
+      if (!v) m.set(k, (v = []));
+      v.push(b);
+    }
+    big.set(key, m);
+    order.push(key);
+    while (order.length > 6) big.delete(order.shift()!);
+    return m;
+  };
+  /** The buildings whose first corner lies in sign cell (ix, iz). */
+  return (ix: number, iz: number): FillBld[] => {
+    const x = (ix + 0.5) * CELL, z = (iz + 0.5) * CELL;
+    return parse(Math.floor(x / cs), Math.floor(z / cs)).get(`${ix},${iz}`) ?? [];
+  };
+}
+
+/**
+ * Sign cover of the shop walls, as examples/signcover.rs measures the map: of each street-facing
+ * shop wall (3.2 m or longer), the share of 0-4.2 m (shop glass and fascia) and of 4.2-13.2 m
+ * (the 2nd-4th floors, as far as the building goes) that flat signs cover, and the projecting
+ * signs per wall.
+ */
+export function coverOf(signs: SignInst[], blds: FillBld[]) {
+  let walls = 0, gA = 0, gC = 0, uA = 0, uC = 0, blades = 0;
+  for (const b of blds) {
+    for (let i = 0; i < b.n; i++) {
+      if (b.shop[i] !== 1) continue;
+      const j = (i + 1) % b.n;
+      const ax = b.pts[i * 2], az = b.pts[i * 2 + 1];
+      const dx = b.pts[j * 2] - ax, dz = b.pts[j * 2 + 1] - az;
+      const len = Math.hypot(dx, dz);
+      if (len < 3.2) continue;
+      const tx = dx / len, tz = dz / len;
+      walls++;
+      const top = Math.min(b.h, 13.2);
+      gA += len * 4.2;
+      if (top > 4.2) uA += len * (top - 4.2);
+      for (const s of signs) {
+        const rx = s.x - ax, rz = s.z - az;
+        const along = rx * tx + rz * tz, off = Math.abs(rx * tz - rz * tx);
+        if (along < -0.5 || along > len + 0.5 || off > 1.3) continue;
+        if (s.vertical) {
+          if (s.mount === 0 || s.mount === 4) blades++;
+          continue;
+        }
+        if (s.mount > 1) continue;
+        const y0 = s.y - s.h * 0.5, y1 = s.y + s.h * 0.5, w = Math.min(s.w, len);
+        gC += w * Math.max(0, Math.min(y1, 4.2) - Math.max(y0, 0));
+        uC += w * Math.max(0, Math.min(y1, top) - Math.max(y0, 4.2));
+      }
+    }
+  }
+  const pc = (a: number, b: number) => +((100 * a) / Math.max(b, 1)).toFixed(1);
+  return { walls, ground: pc(gC, gA), upper: pc(uC, uA), bladesPerWall: +(blades / Math.max(walls, 1)).toFixed(2) };
+}
