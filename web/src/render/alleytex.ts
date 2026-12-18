@@ -454,8 +454,9 @@ export function glowTexture(): THREE.CanvasTexture {
     for (let y = 0; y < 128; y++)
       for (let x = 0; x < 128; x++) {
         const u = (x + 0.5) / 128 - 0.5, v = (y + 0.5) / 128;
-        const d = Math.hypot(u * 1.6, v * 1.05 + 0.08);
-        const a = Math.max(0, 1 - d) ** 2.4 * Math.min(1, v * 9);
+        const d = Math.hypot(u * 1.9, v * 1.25 + 0.06);
+        // (a sensor lamp's pool is dim next to its own halo: about half at the wall's foot)
+        const a = 0.45 * Math.max(0, 1 - d) ** 1.7 * Math.min(1, v * 9);
         const i = (y * 128 + x) * 4;
         img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(255 * a);
         img.data[i + 3] = 255;
