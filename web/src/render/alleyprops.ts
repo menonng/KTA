@@ -801,7 +801,10 @@ export class AlleyProps {
       const h = hash(x, z, 71);
       if (h < 0.22) continue; // some lamps out, or waiting for someone to pass
       q.setFromAxisAngle(up, yaw);
-      m.compose(v.set(x, y, z), q, s);
+      // (on the ground in front of the door: a raised strip there would hide the pool; the halo
+      // moves with it by those few centimetres)
+      const gy = this.d.game.ground_y(x + Math.sin(yaw) * 1.2, z + Math.cos(yaw) * 1.2);
+      m.compose(v.set(x, Math.max(y, Number.isFinite(gy) ? gy : y), z), q, s);
       m.toArray(this.glow.instanceMatrix.array as Float32Array, k * 16);
       // warm (3000 K incandescent-look LED) or cool white, as the alley photographs at night
       const warm = hash(x, z, 73) < 0.62;
@@ -819,7 +822,7 @@ export class AlleyProps {
     const on = night > 0.02 && this.glowCount > 0;
     this.glow.count = on ? this.glowCount : 0;
     this.glow.visible = on;
-    if (on) this.glowMat.color.setScalar(1.6 * night);
+    if (on) this.glowMat.color.setScalar(2.4 * night);
   }
 
   private commit() {
