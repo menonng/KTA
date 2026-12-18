@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { WIRE_NEAR } from '../props';
 import { objTex, TEX } from '../objtex';
+import { snowTop } from '../topsnow';
 
 const SEG = 14;
 const RAD = 5;
@@ -84,6 +85,7 @@ export class WireTubes {
     };
     m.customProgramCacheKey = () => 'kta-wire-tube-1';
     objTex(m, { layer: TEX.CABLE, scale: 3 });
+    snowTop(m, true);
     this.alloc(256);
     this.mesh = new THREE.Mesh(this.geom, m);
     this.mesh.name = 'kit:wires';

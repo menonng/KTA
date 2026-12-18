@@ -24,6 +24,7 @@
 // Bay frame (stationshops.ts): origin at the middle of the front, +v into the bay, +u to the left
 // of someone facing in; heights from the hall floor.
 import * as THREE from 'three';
+import { dairyCase } from './cvsdairy';
 
 type N = '-v' | '+v' | '-u' | '+u';
 export interface CvsCtx {
@@ -149,7 +150,7 @@ function drawAtlas(): HTMLCanvasElement {
   // --- boxes: biscuits, chocolate, sweets
   {
     const y = strip(S.BOXES, '#dcd9d2');
-    const kinds: [string, string, string][] = [['#b3121a', '#fff', '초코파이'], ['#f2e3c4', '#7a3a12', '버터쿠키'], ['#3a2412', '#e8c37a', '다크초콜릿'], ['#f05a8c', '#fff', '딸기웨하스'], ['#e8b923', '#1d1d1f', '꿀스틱칩'], ['#2a5ea8', '#fff', '민트캔디'], ['#5a8a2a', '#fff', '녹차롤'], ['#f7f4ec', '#2f6fb0', '우유비스킷']];
+    const kinds: [string, string, string][] = [['#b3121a', '#fff', '초코파이'], ['#f2e3c4', '#7a3a12', '버터쿠키'], ['#3a2412', '#e8c37a', '다크초콜릿'], ['#f05a8c', '#fff', '딸기웨하스'], ['#e8b923', '#1d1d1f', '꿀스틱칩'], ['#2a5ea8', '#fff', '민트캔디'], ['#5a8a2a', '#fff', '녹차롤'], ['#f7f4ec', '#2f6fb0', '우유비스킷'], ['#f4f2ec', '#c4161c', '즉석밥'], ['#f1efe6', '#2d4f9a', '흰쌀밥']];
     let x = 4;
     while (x < AW - 80) {
       const [c, t, name] = pick(kinds), w = 44 + Math.floor(R() * 40), h = 48 + Math.floor(R() * 56);
@@ -739,7 +740,14 @@ export function buildCvs(c: CvsCtx) {
     coolers(-hw + 0.04, coolEnd, backV - 0.02, 2);
     // open chilled case on the far side wall
     const caseV0 = 0.75, caseV1 = backV - 0.86;
-    if (caseV1 - caseV0 > 0.9) openCase(-1, caseV0, caseV1);
+    // (a long run: lunch boxes and gimbap by the door, the dairy multideck beyond them)
+    const caseLen = caseV1 - caseV0;
+    if (caseLen > 2.3) {
+      const cut = caseV0 + Math.max(0.9, caseLen * 0.36);
+      openCase(-1, caseV0, cut);
+      dairyCase(c, -1, cut, caseV1);
+    } else if (caseLen > 1.2) dairyCase(c, -1, caseV0, caseV1);
+    else if (caseLen > 0.9) openCase(-1, caseV0, caseV1);
     // gondola between the aisles
     const gv = backV - 0.78 - 0.85 - 0.36;
     let g0 = -hw + 0.72 + 0.82, g1 = cu - 0.29 - 0.85;

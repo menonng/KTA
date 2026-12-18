@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { SURFACE } from '../surface';
 import { weather } from '../weathering';
+import { snowTop } from '../topsnow';
 
 /** Floats per instance record: x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, layer offset. */
 export const STRIDE = 14;
@@ -98,6 +99,7 @@ function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4): THREE.MeshStandar
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${KIT_ROUGH}`);
   };
   m.customProgramCacheKey = () => 'kta-kit-2';
+  snowTop(m);
   // Splash grime near the ground, rain streaks, chips (world space, on top of the drawn wear).
   weather(m, 0.55, 'kit');
   return m;

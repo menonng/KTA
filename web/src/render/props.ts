@@ -8,6 +8,7 @@ import { SURFACE } from './surface';
 import { detail } from './detail';
 import { weather } from './weathering';
 import { objTex } from './objtex';
+import { snowTop } from './topsnow';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ModelLayer } from './models';
 import { instancedByCell, splitSegmentsByCell } from './lean';
@@ -57,6 +58,7 @@ export class PropStreamer {
     detail(m);
     // the core marks what each primitive is made of in its vertex alpha (props.rs `tl`)
     objTex(m);
+    snowTop(m);
     this.material = m;
   }
 

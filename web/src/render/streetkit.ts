@@ -19,6 +19,7 @@ import { Q } from '../settings';
 import { detail } from './detail';
 import { objTex, layerAlpha, TEX } from './objtex';
 import { glass, weather } from './weathering';
+import { snowTop } from './topsnow';
 import { vegCards, vegPit } from './seasonveg';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -406,10 +407,10 @@ export interface StreetKitMats {
 
 export function kitMaterials(): StreetKitMats {
   return {
-    frame: objTex(detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }), 0.8, 'kit'))),
+    frame: snowTop(objTex(detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }), 0.8, 'kit')))),
     glass: glass({ key: 'kit' }),
     light: detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.25 }), { kind: 'plastic', amount: 0.5 }),
-    fabric: objTex(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 0.6, 'fabric'), { layer: TEX.TARP, scale: 1.5 }),
+    fabric: snowTop(objTex(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 0.6, 'fabric'), { layer: TEX.TARP, scale: 1.5 })),
   };
 }
 

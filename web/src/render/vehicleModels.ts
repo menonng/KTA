@@ -5,6 +5,7 @@
 // Types without a model keep the procedural builder in cars.ts.
 import * as THREE from 'three';
 import { ktx2Loader } from './ktx2';
+import { snowTop } from './topsnow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { CarLods, CarPart, CarType } from './cars';
@@ -273,7 +274,10 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
         const police = type === 'sedan' && part === 'body';
         const service = type === 'truck' && part === 'body';
         const key = `${map.uuid}|${rim}|${bus}|${police}|${service}`;
-        if (!mats.has(key)) mats.set(key, bodyMaterial(map, night, part === 'wheels', rim || 1, bus, police, service));
+        if (!mats.has(key)) {
+          const bm = bodyMaterial(map, night, part === 'wheels', rim || 1, bus, police, service);
+          mats.set(key, part === 'body' ? snowTop(bm) : bm);
+        }
         mat = mats.get(key)!;
       }
       if (!lods.has(type)) lods.set(type, { near: [], far: [] });

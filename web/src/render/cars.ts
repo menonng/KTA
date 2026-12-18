@@ -14,6 +14,7 @@
 
 import * as THREE from 'three';
 import { detail } from './detail';
+import { snowTop } from './topsnow';
 import { TILE, TILE_OF, bikePaintTex, useAtlas } from './bikeTex';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loadVehicleModels, type VehicleModels } from './vehicleModels';
@@ -893,6 +894,8 @@ function materials(night: { value: number }) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.95, 0.97, 1.0) * vLit * uNight * 1.4;');
   };
   glass.customProgramCacheKey = () => 'kta-carglass-1';
+  snowTop(paint);
+  snowTop(glass);
 
   const trim = detail(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.55, metalness: 0.3, side: THREE.DoubleSide }), { kind: 'plastic', scale: 3, amount: 0.7 });
   const lights = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.2, metalness: 0.1 });
