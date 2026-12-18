@@ -1,15 +1,65 @@
 // CC0 photo textures (Poly Haven) packed as KTX2 2D arrays: one sampler for
 // all wall materials, one for all ground materials (plan 5.2/5.3).
+//
+// Two sets (plan (69)):
+//  - small: textures/{walls,ground}_{albedo,normal}.ktx2 (1K ETC1S albedo, 512 px UASTC normals),
+//    the only set on 낮음·기본 and the first-frame set on 높음·최상;
+//  - HD: textures/hd/<id>_{a,n}.ktx2, one file per layer (2K UASTC albedo with the material's
+//    ambient occlusion multiplied in, 1K UASTC normals), fetched on 높음·최상 after the first
+//    frames and assembled into arrays with the same layer order, then swapped into the shared
+//    uniforms below. The shaders do not change and no program is added.
 
 import * as THREE from 'three';
+import { Q } from '../settings';
 import { ktx2Loader } from './ktx2';
+
+type U = { value: THREE.Texture };
 
 export interface TextureSet {
   wallA: THREE.Texture;
   wallN: THREE.Texture;
   groundA: THREE.Texture;
   groundN: THREE.Texture;
+  /** Uniforms every wall/ground material shares, so a swap reaches all compiled programs. */
+  u: { tWallA: U; tWallN: U; tGroundA: U; tGroundN: U };
+  /** Transcoded GPU bytes of the set in use (mip chains included). */
   bytes: number;
+  /** 'small' until the HD set is fetched, 'loading', 'hd' once swapped in; an error message if it failed. */
+  state: string;
+  /** Per array: size, layers, GL format of the textures in use; and the HD load time. */
+  info: Record<string, string>;
+  hdMs: number;
+}
+
+type Mip = { data: Uint8Array; width: number; height: number };
+
+function mipsOf(t: THREE.Texture) {
+  return t.mipmaps as unknown as Mip[];
+}
+
+function gpuBytes(t: THREE.Texture) {
+  let b = 0;
+  for (const m of mipsOf(t)) b += m.data.byteLength;
+  return b;
+}
+
+function prepare(t: THREE.Texture, renderer: THREE.WebGLRenderer, srgb: boolean) {
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.needsUpdate = true;
+  const mips = mipsOf(t);
+  const bytes = gpuBytes(t); // actual transcoded GPU size
+  // Free the transcoded CPU copy after upload (it would otherwise stay in the JS heap).
+  t.onUpdate = () => {
+    for (const m of mips) m.data = new Uint8Array(0);
+  };
+  return bytes;
+}
+
+function describe(t: THREE.Texture) {
+  const img = t.image as { width: number; height: number; depth?: number };
+  return `${img.width}x${img.height}x${img.depth ?? 1} f${t.format} ${(gpuBytes(t) / 1048576).toFixed(1)}MB`;
 }
 
 export async function loadTextures(renderer: THREE.WebGLRenderer): Promise<TextureSet> {
@@ -17,19 +67,87 @@ export async function loadTextures(renderer: THREE.WebGLRenderer): Promise<Textu
   const [wallA, wallN, groundA, groundN] = await Promise.all(
     ['walls_albedo', 'walls_normal', 'ground_albedo', 'ground_normal'].map((n) => loader.loadAsync(`textures/${n}.ktx2`)),
   );
+  const info = { walls: `${describe(wallA)} / ${describe(wallN)}`, ground: `${describe(groundA)} / ${describe(groundN)}` };
   let bytes = 0;
-  for (const t of [wallA, wallN, groundA, groundN]) {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    t.needsUpdate = true;
-    const mips = t.mipmaps as unknown as { data: Uint8Array }[];
-    for (const m of mips) bytes += m.data.byteLength; // actual transcoded GPU size
-    // Free the transcoded CPU copy after upload (it would otherwise stay in the JS heap).
-    t.onUpdate = () => {
-      for (const m of mips) m.data = new Uint8Array(0);
-    };
+  bytes += prepare(wallA, renderer, true) + prepare(groundA, renderer, true);
+  bytes += prepare(wallN, renderer, false) + prepare(groundN, renderer, false);
+  return {
+    wallA, wallN, groundA, groundN,
+    u: { tWallA: { value: wallA }, tWallN: { value: wallN }, tGroundA: { value: groundA }, tGroundN: { value: groundN } },
+    bytes, state: 'small', info, hdMs: 0,
+  };
+}
+
+/** One array texture from per-layer KTX2 files (same size, mip count and transcoded format). */
+async function assemble(renderer: THREE.WebGLRenderer, urls: string[]) {
+  const loader = ktx2Loader(renderer);
+  const parts = await Promise.all(urls.map((u) => loader.loadAsync(u)));
+  const first = parts[0];
+  const m0 = mipsOf(first);
+  for (const p of parts) {
+    const m = mipsOf(p);
+    if (p.format !== first.format || p.type !== first.type || m.length !== m0.length || m[0].width !== m0[0].width || m[0].height !== m0[0].height)
+      throw new Error(`HD layers differ: ${urls[0]} vs ${urls[parts.indexOf(p)]}`);
   }
-  wallA.colorSpace = groundA.colorSpace = THREE.SRGBColorSpace;
-  wallN.colorSpace = groundN.colorSpace = THREE.NoColorSpace;
-  return { wallA, wallN, groundA, groundN, bytes };
+  // Array mip levels hold every layer's level in layer order (as the transcoder lays out arrays).
+  const mipmaps = m0.map((lv, i) => {
+    const n = lv.data.byteLength;
+    const data = new Uint8Array(n * parts.length);
+    parts.forEach((p, j) => {
+      const d = mipsOf(p)[i].data;
+      if (d.byteLength !== n) throw new Error(`HD level ${i} size differs`);
+      data.set(d, j * n);
+      mipsOf(p)[i].data = new Uint8Array(0); // the per-layer copy is not needed any more
+    });
+    return { data, width: lv.width, height: lv.height };
+  });
+  const t = new THREE.CompressedArrayTexture(mipmaps as unknown as ImageData[], m0[0].width, m0[0].height, parts.length, first.format as THREE.CompressedPixelFormat, first.type);
+  t.minFilter = mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  return t;
+}
+
+/** ?hdnow (tests under a software renderer): start the HD set during start-up, not after the first frames. */
+export const HD_NOW = new URLSearchParams(location.search).has('hdnow');
+
+/**
+ * 높음·최상: fetch the HD layers, build the arrays and swap them in (after the first frames, so
+ * the first-screen download and start-up stay as they were). The small set is disposed after.
+ */
+export async function upgradeTextures(renderer: THREE.WebGLRenderer, set: TextureSet) {
+  if (!Q.hdTex || set.state !== 'small') return; // 낮음·기본 keep the small set only; once
+  set.state = 'loading';
+  const t0 = performance.now();
+  try {
+    const res = await fetch('textures/hd/index.json');
+    if (!res.ok) throw new Error(`index ${res.status}`);
+    const index = (await res.json()) as { walls: string[]; ground: string[] };
+    // One array at a time: keeps the transcoded copies in the JS heap to one array's worth.
+    const wallA = await assemble(renderer, index.walls.map((id) => `textures/hd/${id}_a.ktx2`));
+    const wallN = await assemble(renderer, index.walls.map((id) => `textures/hd/${id}_n.ktx2`));
+    const groundA = await assemble(renderer, index.ground.map((id) => `textures/hd/${id}_a.ktx2`));
+    const groundN = await assemble(renderer, index.ground.map((id) => `textures/hd/${id}_n.ktx2`));
+    const depth = (t: THREE.Texture) => (t.image as { depth: number }).depth;
+    if (depth(wallA) !== depth(set.wallA) || depth(groundA) !== depth(set.groundA)) throw new Error('HD layer count differs from the small set');
+    set.info = { walls: `${describe(wallA)} / ${describe(wallN)}`, ground: `${describe(groundA)} / ${describe(groundN)}` };
+    let bytes = 0;
+    bytes += prepare(wallA, renderer, true) + prepare(groundA, renderer, true);
+    bytes += prepare(wallN, renderer, false) + prepare(groundN, renderer, false);
+    // Upload one array per frame before the swap (a 2K array is tens of MB of GPU data).
+    for (const t of [wallA, wallN, groundA, groundN]) {
+      renderer.initTexture(t);
+      await new Promise((r) => requestAnimationFrame(() => r(0)));
+    }
+    const old = [set.wallA, set.wallN, set.groundA, set.groundN];
+    Object.assign(set, { wallA, wallN, groundA, groundN, bytes, state: 'hd', hdMs: Math.round(performance.now() - t0) });
+    set.u.tWallA.value = wallA;
+    set.u.tWallN.value = wallN;
+    set.u.tGroundA.value = groundA;
+    set.u.tGroundN.value = groundN;
+    for (const t of old) t.dispose();
+  } catch (e) {
+    set.state = `small (HD failed: ${(e as Error).message})`;
+    console.warn('HD textures', e);
+  }
 }
