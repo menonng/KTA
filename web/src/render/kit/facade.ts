@@ -531,17 +531,19 @@ export class FacadeKit {
     const pilBw = 3.6 + 1.4 * kHs(s, 209);
     if (lk.piloti) {
       const jr = kH1(mul(s, 75.1));
-      const jlo = jr < 0.55 ? L.GRANITE - L.RENDER : L.TILE - L.RENDER;
-      // (light grey granite: the layer's mean is a darker stone)
-      const jt = jr < 0.55 ? 1.35 + 0.2 * kH1(mul(s, 75.7)) : 1.05;
+      const gran = jr < 0.45;
+      const jlo = gran ? L.GRANITE - L.RENDER : L.TILE - L.RENDER;
+      // (light grey granite: the layer is a darker, warmer stone)
+      const jt = gran ? 1.3 + 0.2 * kH1(mul(s, 75.7)) : 1.05;
+      const jc: [number, number, number] = gran ? [jt * 0.86, jt * 0.93, jt * 1.06] : [jt, jt, jt * 0.97];
       for (const w of W) {
         if (w.shop || !open(w, (w.u0 + w.u1) / 2)) continue;
         for (let k = Math.ceil(w.u0 / pilBw); k * pilBw + 0.5 <= w.u1; k++) {
           const [x, z] = at(w, k * pilBw + 0.25);
-          put(p, T.SLAB, x, 0, z, yawOf(w), 0, 0, 0.58, 2.45, 0.07, 0, jt, jt, jt * 0.97, jlo);
+          put(p, T.SLAB, x, 0, z, yawOf(w), 0, 0, 0.58, 2.45, 0.07, 0, jc[0], jc[1], jc[2], jlo);
         }
         const [x, z] = at(w, (w.u0 + w.u1) / 2);
-        put(p, T.SLAB, x, 2.43, z, yawOf(w), 0, 0, w.len, 0.27, 0.05, 0, jt, jt, jt * 0.97, jlo);
+        put(p, T.SLAB, x, 2.43, z, yawOf(w), 0, 0, w.len, 0.27, 0.05, 0, jc[0], jc[1], jc[2], jlo);
       }
     }
 
