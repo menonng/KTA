@@ -463,6 +463,43 @@ export class Post {
   private sunW = new THREE.Vector3();
   atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number; glow: THREE.Color } = { lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1, glow: new THREE.Color(0, 0, 0) };
   bytes = 0;
+  private bpp = 4;
+  private samples = 0;
+
+  /**
+   * Debug (__kta.budget): the memory a frame must at least move, per pass, in MB: full-screen
+   * inputs read once and outputs written once; the scene's colour and depth once per shaded
+   * fragment (`over`: fragments per pixel, measured by render/budget.ts), the sun's shadow map
+   * likewise (`shadow`: its size, the share of frames it is redrawn on, its overdraw).
+   */
+  traffic(over: number, shadow: { size: number; share: number; over: number }) {
+    const MB = (b: number) => +(b / 1048576).toFixed(2);
+    const w = this.scene.width, h = this.scene.height, n = w * h, fn = this.full.w * this.full.h;
+    const c = this.bpp, ms = Math.max(1, this.samples);
+    const out: { pass: string; MB: number }[] = [];
+    // depth: 32-bit, read and written per fragment; MSAA multiplies the stored samples (+ resolve)
+    out.push({ pass: 'scene', MB: MB(n * over * (c + 8) * ms + (this.samples ? n * (c + 4) * (ms + 1) : 0)) });
+    if (shadow.size) out.push({ pass: 'shadow', MB: MB(shadow.size * shadow.size * 8 * shadow.over * shadow.share) });
+    if (Q.ao) {
+      const a = this.ao.width * this.ao.height, ab = ULTRA.contact ? 2 : 1;
+      out.push({ pass: 'ao', MB: MB(n * 4 + a * ab + (a * ab + n * 4 + a * ab)) });
+    }
+    if (Q.bloom > 0) {
+      let b = 0, src = n * c;
+      for (const t of this.down) { b += src + t.width * t.height * c; src = t.width * t.height * c; }
+      for (const t of this.up) b += t.width * t.height * c * 3;
+      out.push({ pass: 'bloom', MB: MB(b + n * c) });
+    }
+    const aoIn = Q.ao ? this.aoBlur.width * this.aoBlur.height * (ULTRA.contact ? 2 : 1) : 0;
+    const bloomIn = Q.bloom > 0 ? this.up[0].width * this.up[0].height * c : 0;
+    out.push({ pass: 'comp', MB: MB(n * c + n * 4 + aoIn + bloomIn + (this.ldr ? n * 8 : fn * 4)) });
+    if (this.ldr && this.hist.length) {
+      const hn = this.hist[0].width * this.hist[0].height;
+      out.push({ pass: 'taa', MB: MB(n * 8 + n * 4 + hn * 8 * 2) });
+      out.push({ pass: 'film', MB: MB(hn * 8 + fn * 4) });
+    }
+    return out;
+  }
   /** The sun light (shadow map, matrix, colour) for the volumetric light and contact shadows (최상). */
   light: THREE.DirectionalLight | null = null;
   // 최상: TAA targets and state.
@@ -471,6 +508,13 @@ export class Post {
   private ldr: THREE.WebGLRenderTarget | null = null;
   private hist: THREE.WebGLRenderTarget[] = [];
   private histIdx = 0;
+  /** This frame's projection jitter (scene pixels) and its sign in the resolve (debug: -1 to test). */
+  private jit = new THREE.Vector2();
+  taauSign = 1;
+  /** Debug: upscale the history bilinearly instead (the plain TAA a smaller scene had before). */
+  taauOff = false;
+  /** Debug: take the jitter out of the reprojection (false: the old, jitter-wobbled history). */
+  jitVel = true;
   private histValid = false;
   private frameNo = 0;
   private prevVP = new THREE.Matrix4();
@@ -592,6 +636,7 @@ export class Post {
         uniforms: {
           tCur: { value: null }, tHist: { value: null }, tDepth: { value: null }, uProjInvJ: { value: new THREE.Matrix4() }, uViewInv: { value: new THREE.Matrix4() },
           uPrevVP: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uHistSize: { value: new THREE.Vector2() }, uReset: { value: 1 },
+          uCurSize: { value: new THREE.Vector2() }, uJit: { value: new THREE.Vector2() }, uUp: { value: 0 }, uJitVel: { value: 1 },
           uMovInv: { value: new THREE.Matrix4() }, uMovPrev: { value: new THREE.Matrix4() }, uMovHalf: { value: new THREE.Vector3() }, uMovOn: { value: 0 },
         },
         depthTest: false,
@@ -679,6 +724,8 @@ export class Post {
       return t;
     };
     const bpp = packed ? 4 : 8;
+    this.bpp = bpp;
+    this.samples = 0;
     this.scene?.dispose();
     this.down.forEach((t) => t.dispose());
     this.up.forEach((t) => t.dispose());
@@ -688,6 +735,7 @@ export class Post {
     // moves, without the blur of a post filter.
     // TAA (최상) resolves edges over frames instead: no multisampled scene buffer then.
     const samples = ULTRA.taa ? 0 : Math.min(Q.msaa, this.renderer.capabilities.maxSamples);
+    this.samples = samples;
     this.scene = mk(w, h, true, samples);
     this.scene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.ao?.dispose();
@@ -708,10 +756,13 @@ export class Post {
       // Graded image and two history buffers, half float (8-bit would band once averaged).
       const hdr = () => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
       this.ldr = hdr();
-      this.hist = [hdr(), hdr()];
+      // History at the output resolution: when the scene is drawn smaller (dynamic resolution),
+      // the resolve upsamples temporally into it (TAAU) instead of the film pass stretching it.
+      const full = () => new THREE.WebGLRenderTarget(fw, fh, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.hist = [full(), full()];
       this.histValid = false;
     }
-    this.bytes = w * h * (bpp + 4) * (1 + samples) + [...this.down, ...this.up].reduce((s, t) => s + t.width * t.height * bpp, 0) + this.ao.width * this.ao.height * (ULTRA.contact ? 4 : 2) + (ULTRA.taa ? w * h * 8 * 3 : 0);
+    this.bytes = w * h * (bpp + 4) * (1 + samples) + [...this.down, ...this.up].reduce((s, t) => s + t.width * t.height * bpp, 0) + this.ao.width * this.ao.height * (ULTRA.contact ? 4 : 2) + (ULTRA.taa ? w * h * 8 + fw * fh * 8 * 2 : 0);
     this.compMat.uniforms.uTexel.value.set(1 / w, 1 / h);
   }
 
@@ -784,6 +835,7 @@ export class Post {
       this.projSave.copy(cam.projectionMatrix);
       this.projInvSave.copy(cam.projectionMatrixInverse);
       const j = JITTER[this.frameNo % JITTER.length];
+      this.jit.set(j[0], j[1]);
       cam.projectionMatrix.elements[8] += (j[0] * 2) / this.scene.width;
       cam.projectionMatrix.elements[9] += (j[1] * 2) / this.scene.height;
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
@@ -931,6 +983,10 @@ export class Post {
       else tu.uPrevVP.value.copy(this.prevVP);
       tu.uTexel.value.set(1 / this.ldr!.width, 1 / this.ldr!.height);
       tu.uHistSize.value.set(src.width, src.height);
+      tu.uCurSize.value.set(this.ldr!.width, this.ldr!.height);
+      tu.uJit.value.copy(this.jit).multiplyScalar(this.taauSign);
+      tu.uUp.value = src.width > this.ldr!.width + 0.5 && !this.taauOff ? 1 : 0;
+      tu.uJitVel.value = this.jitVel ? 1 : 0;
       tu.uReset.value = this.histValid && !jump ? 0 : 1;
       const mv = this.mover;
       tu.uMovOn.value = mv.on && this.hadMover ? 1 : 0;

@@ -109,7 +109,7 @@ export const QUALITY: Record<QualityId, QualitySpec> = {
   },
   ultra: {
     id: 'ultra', label: '최상', note: '고사양 그래픽카드용 · 고해상도 렌더, TAA, 부드러운 4K 그림자, 지평선 AO, 볼류메트릭 빛, 먼 거리까지 세밀',
-    pixelRatio: 2, supersample: 1.25, scale: 1, minScale: 1, shadow: 4096, shadowEvery: 1, ao: true, aoFull: true, ssrSteps: 32, bloom: 1, msaa: 4, fxaa: true,
+    pixelRatio: 2, supersample: 1.25, scale: 1, minScale: 0.5, shadow: 4096, shadowEvery: 1, ao: true, aoFull: true, ssrSteps: 32, bloom: 1, msaa: 4, fxaa: true,
     lensDrops: true, shafts: true, texSkip: 0, aniso: 16, shader: 2, ibl: 1, crowd: 240, traffic: 1.3, particles: 1.6, far: 2200, fog: 1, lod: 1.8, kit: 90, clutter: 1,
     minLod: 0, animFps: 0, gaze: true, lean: true, retro: 0,
     taa: true, gtao: true, contact: true, pcss: true, volSteps: 16, film: true, shadowBox: 52, nightLight: true, beams: true,

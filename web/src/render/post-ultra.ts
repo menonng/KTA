@@ -46,6 +46,14 @@ uniform mat4 uPrevVP;
 uniform vec2 uTexel;
 uniform vec2 uHistSize;
 uniform float uReset;
+// Temporal upscaling (TAAU): the scene was drawn at uCurSize (smaller than the history, uUp 1);
+// uJit is this frame's projection jitter in scene pixels. Each output pixel takes the nearest
+// scene sample, weighted by how close that sample landed, so the history gathers the jittered
+// samples of many frames into the full resolution instead of a bilinear blur of one.
+uniform vec2 uCurSize;
+uniform vec2 uJit;
+uniform float uUp;
+uniform float uJitVel;
 // One rigid body moving with the camera (the player's vehicle): world -> its frame now, its
 // frame -> world last frame, half extents in its frame (y from the ground up), on/off.
 uniform mat4 uMovInv;
@@ -91,16 +99,30 @@ vec3 clipBox(vec3 mn, vec3 mx, vec3 q) {
 ${BAD}
 vec3 sane(vec3 c, vec3 alt) { return bad3(c) ? alt : min(max(c, 0.0), 4.0); }
 void main() {
-  vec3 cur = sane(texture2D(tCur, vUv).rgb, vec3(0.0));
+  // The scene sample this output pixel reads: the pixel itself at full resolution; when upscaling,
+  // the nearest jittered sample (the projection jitter moved what pixel k shows to k + 0.5 + uJit).
+  vec2 cuv = vUv;
+  float conf = 1.0;
+  vec3 curB = vec3(0.0);
+  if (uUp > 0.5) {
+    vec2 q = vUv * uCurSize;
+    vec2 k = floor(q - uJit);
+    cuv = (k + 0.5) / uCurSize;
+    vec2 dOut = (q - (k + 0.5 + uJit)) * (uHistSize / uCurSize);
+    conf = exp(-2.0 * dot(dOut, dOut));
+    curB = texture2D(tCur, vUv).rgb;
+  }
+  vec3 cur = sane(texture2D(tCur, cuv).rgb, vec3(0.0));
+  if (uUp > 0.5) curB = sane(curB, cur);
   // Nearest depth of the 3x3 neighbourhood: edges of foreground objects carry their own motion.
   float d = 1.0, dFar = 0.0;
-  vec2 duv = vUv;
+  vec2 duv = cuv;
   vec3 m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e4), mx = vec3(-1e4);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec2 o = vec2(float(x), float(y)) * uTexel;
-    vec3 s = toY(sane(texture2D(tCur, vUv + o).rgb, cur));
+    vec3 s = toY(sane(texture2D(tCur, cuv + o).rgb, cur));
     m1 += s; m2 += s * s; mn = min(mn, s); mx = max(mx, s);
-    float sd = texture2D(tDepth, vUv + o).x;
+    float sd = texture2D(tDepth, cuv + o).x;
     if (sd < d) { d = sd; duv = vUv + o; }
     dFar = max(dFar, sd);
   }
@@ -118,9 +140,12 @@ void main() {
     if (abs(lp.x) < uMovHalf.x && abs(lp.z) < uMovHalf.z && lp.y > -0.4 && lp.y < uMovHalf.y) wp = uMovPrev * vec4(lp, 1.0);
   }
   vec4 pc = sky ? uPrevVP * vec4(mat3(uViewInv) * v.xyz, 0.0) : uPrevVP * wp;
-  vec2 prevUv = vUv + (pc.xy / pc.w * 0.5 + 0.5 - duv);
+  // Motion from the surface's unjittered place now (the jitter moved it by -uJit scene pixels on
+  // screen) to its place last frame: without that correction a still view read the history a
+  // jitter step off every frame and the resampling softened it (twice as much when upscaling).
+  vec2 prevUv = vUv + (pc.xy / pc.w * 0.5 + 0.5 - duv - uJitVel * uJit / uCurSize);
   if (uReset > 0.5 || pc.w <= 0.0 || prevUv.x < 0.0 || prevUv.y < 0.0 || prevUv.x > 1.0 || prevUv.y > 1.0) {
-    gl_FragColor = vec4(cur, zNow);
+    gl_FragColor = vec4(uUp > 0.5 ? curB : cur, zNow);
     return;
   }
   // Disocclusion and moving objects (there are no per-object motion vectors): the depth the
@@ -133,15 +158,18 @@ void main() {
   float zPrev = sky ? 1e4 : pc.w;
   float rel = bad(hz) ? 1.0 : abs(hz - zPrev) / max(min(hz, zPrev), 0.1);
   float dis = sky && hz > 5e3 ? 0.0 : smoothstep(0.04 + spread, 0.16 + 2.0 * spread, rel);
-  float px = length((vUv - prevUv) / uTexel);
+  float px = length((vUv - prevUv) * uHistSize);
   vec3 mu = m1 / 9.0;
   vec3 sig = sqrt(abs(m2 / 9.0 - mu * mu));
   // Tighter box while moving (ghost trails), looser when still (less flicker on thin detail).
   float g = mix(mix(1.25, 0.8, clamp(px / 4.0, 0.0, 1.0)), 0.5, dis);
   vec3 h = toY(sane(histCR(prevUv), cur));
   h = clipBox(max(mu - g * sig, mn), min(mu + g * sig, mx), h);
+  // Upscaling: a far sample counts little (the history fills in); where the history is wrong
+  // (disocclusion) the smooth bilinear upscale stands in for it instead.
+  if (uUp > 0.5) cur = mix(cur, curB, dis);
   vec3 cy = toY(cur);
-  float a = mix(mix(0.085, 0.22, clamp(px / 8.0, 0.0, 1.0)), 0.85, dis);
+  float a = mix(mix(0.085, 0.22, clamp(px / 8.0, 0.0, 1.0)) * mix(1.0, max(conf, 0.04), uUp), 0.85, dis);
   // Luma weighting (anti-flicker): bright sub-pixel sparkles weigh less.
   float wc = a / (1.0 + cy.x), wh = (1.0 - a) / (1.0 + h.x);
   vec3 r = sane(fromY((cy * wc + h * wh) / (wc + wh)), cur);

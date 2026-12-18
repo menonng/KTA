@@ -1445,14 +1445,58 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     profT = t;
   };
+  // ?prof: a part of a section, timed from the previous mark or part (the section still sums them).
+  let subT = 0;
+  const sub = (name: string) => {
+    if (!PROF) return;
+    const t = performance.now();
+    const ms = t - Math.max(subT, profT);
+    subT = t;
+    profLast[name] = ms;
+    prof[name] = (prof[name] ?? 0) * 0.97 + ms * 0.03;
+    prof[name + '.max'] = Math.max(prof[name + '.max'] ?? 0, ms);
+  };
   /** Debug: carry the player along at this velocity (m/s), through anything (streaming tests). */
   let glide: [number, number] | null = null;
   let shadowTick = 0;
+  let glCount: import('./render/budget').GlCounter | null = null;
+  /** The opaque draw order in use (null: three.js's, material first); __kta.opaqueSort('banded'|'three'). */
+  let opaqueSortFn: ((a: THREE.RenderItem, b: THREE.RenderItem) => number) | null = null;
   let lastShadowYaw = 0;
   // Dynamic resolution: hold 60 fps by trading internal resolution (0.6..1.0).
   // Frame times are capped by vsync, so headroom is probed by stepping up after
   // a stretch of on-time frames and stepping back when frames run long.
-  const dr = { slow: 0, ok: 0, lastChange: 0, fixed: params.has('scale') || Q.minScale >= Q.scale };
+  // (fixed on a software renderer: every frame is slow there, and the screenshots and comparisons
+  // made with one want the tier's full resolution; ?dynres forces it on for tests)
+  const softGl = (() => {
+    const gl = renderer.getContext();
+    const e = gl.getExtension('WEBGL_debug_renderer_info');
+    return /swiftshader|llvmpipe|softpipe|software/i.test(String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''));
+  })();
+  // 최상 on a slower graphics chip (a laptop's integrated one): every feature stays on and the
+  // cost comes down in steps, each the cheapest loss of picture for what it saves: the scene drawn
+  // smaller (the temporal resolve upsamples it back, TAAU), then the sun's shadow map at half size
+  // (a quarter of its memory traffic, the largest pass on this tier), then redrawn every other
+  // frame. [render scale, shadow map size, redraw every n frames]
+  const LADDER: [number, number, number][] | null = Q.id === 'ultra' && Q.shadow ? [[1, Q.shadow, 1], [0.85, Q.shadow, 1], [0.75, Q.shadow / 2, 1], [0.67, Q.shadow / 2, 2], [0.5, Q.shadow / 2, 2]] : null;
+  let rung = 0;
+  let shadowEvery = Q.shadowEvery;
+  let shadowSize = Q.shadow;
+  const setRung = (i: number) => {
+    if (!LADDER) return;
+    rung = Math.max(0, Math.min(LADDER.length - 1, i));
+    const [sc, size, every] = LADDER[rung];
+    post.setScale(sc);
+    shadowEvery = every;
+    if (size !== shadowSize) {
+      shadowSize = size;
+      env.sun.shadow.mapSize.set(size, size);
+      env.sun.shadow.map?.dispose();
+      (env.sun.shadow as { map: THREE.WebGLRenderTarget | null }).map = null;
+      renderer.shadowMap.needsUpdate = true;
+    }
+  };
+  const dr = { slow: 0, ok: 0, lastChange: 0, fixed: params.has('scale') || Q.minScale >= Q.scale || (softGl && !params.has('dynres')) };
   const dynRes = (ms: number, now: number) => {
     // (the frame pacer may step to fewer frames a second while the resolution is at its floor)
     pacer.hold = !dr.fixed && post.scale > Q.minScale + 0.01;
@@ -1462,11 +1506,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (ms > Math.max(18.5, tgt + slack)) dr.slow++;
     else if (ms < Math.max(17.6, tgt + slack * 0.5)) dr.ok++;
     if (dr.slow > 20) {
-      post.setScale(Math.max(Q.minScale, post.scale - 0.08));
+      if (LADDER) setRung(rung + 1);
+      else post.setScale(Math.max(Q.minScale, post.scale - 0.08));
       dr.slow = dr.ok = 0;
       dr.lastChange = now;
-    } else if (dr.ok > 360 && post.scale < Q.scale) {
-      post.setScale(Math.min(Q.scale, post.scale + 0.05));
+    } else if (dr.ok > 360 && (LADDER ? rung > 0 : post.scale < Q.scale)) {
+      if (LADDER) setRung(rung - 1);
+      else post.setScale(Math.min(Q.scale, post.scale + 0.05));
       dr.slow = dr.ok = 0;
       dr.lastChange = now;
     }
@@ -1652,8 +1698,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** Debug: one full frame (scene, sun shadows centred on the target, post chain at full scale)
      * from an arbitrary eye, drawn synchronously so nothing else moves between two calls. Returns
      * the canvas pixels (RGBA, bottom-up) when `read` is set. Used to measure frame-to-frame shimmer. */
-    frame: (ex: number, ey: number, ez: number, tx: number, ty: number, tz: number, fov = 55, read = true) => {
-      post.setScale(Q.scale);
+    frame: (ex: number, ey: number, ez: number, tx: number, ty: number, tz: number, fov = 55, read = true, scale = Q.scale) => {
+      post.setScale(scale);
       camera.fov = fov;
       camera.updateProjectionMatrix();
       camera.position.set(ex, ey, ez);
@@ -1950,6 +1996,51 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       return out;
     },
     gpuMs: () => ({ ...post.gpu.ms }),
+    /** Internal render scale (0.5..tier max): the scene is drawn smaller and upscaled (TAAU on 최상). */
+    renderScale: (s?: number) => (s !== undefined && post.setScale(s), post.scale),
+    /** 최상's cost ladder (render scale, shadow map size, shadow redraw interval): read or set the step. */
+    rung: (i?: number) => (i !== undefined && setRung(i), { rung, step: LADDER?.[rung] ?? null, steps: LADDER?.length ?? 0 }),
+    opaqueSort: async (mode: 'banded' | 'three') => {
+      const { bandedOpaqueSort } = await import('./render/budget');
+      opaqueSortFn = mode === 'banded' ? bandedOpaqueSort(camera) : null;
+      renderer.setOpaqueSort(opaqueSortFn);
+      return mode;
+    },
+    post,
+    /**
+     * Frame budget (render/budget.ts) for the current view: shaded fragments per pixel, the memory
+     * the frame must at least move per pass and its time at laptop and desktop memory speeds, GL
+     * draws and program switches of one frame, CPU sections (?prof) and the JS heap.
+     */
+    budget: async (ow = 480, oh = 270) => {
+      const { measureOverdraw, trafficSummary, GlCounter, triangleBreakdown } = await import('./render/budget');
+      const under = camera.position.y < -0.5;
+      placeCull.begin(camera, under, false, false);
+      const od = measureOverdraw(renderer, scene, camera, ow, oh, opaqueSortFn);
+      placeCull.end();
+      glCount ??= new GlCounter(renderer.getContext() as WebGL2RenderingContext);
+      glCount.reset();
+      const t0 = performance.now();
+      placeCull.begin(camera, under, false, false);
+      post.render(scene, camera, env.grade);
+      placeCull.end();
+      const submitMs = performance.now() - t0;
+      const sh = env.sun.castShadow && Q.shadow ? { size: shadowSize, share: 1 / Math.max(1, shadowEvery), over: 1.5 } : { size: 0, share: 0, over: 0 };
+      const tr = trafficSummary(post.traffic(od.game, sh));
+      const mem = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+      const gl = renderer.getContext();
+      return {
+        view: { out: [gl.drawingBufferWidth, gl.drawingBufferHeight], scale: post.scale, quality: Q.id },
+        overdraw: od,
+        traffic: tr,
+        gl: { draws: glCount.draws, programSwitches: glCount.useProgram, submitMs: +submitMs.toFixed(2), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles },
+        prof: PROF ? Object.fromEntries(Object.entries(prof).map(([k, v]) => [k, +v.toFixed(3)])) : null,
+        heapMB: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null,
+        tris: triangleBreakdown(scene, camera, env.sun.castShadow ? env.sun.shadow.camera : undefined),
+        textures: renderer.info.memory.textures,
+        geometries: renderer.info.memory.geometries,
+      };
+    },
     /** Draw calls and triangles of the next frame by object name / material type (all passes). */
     callBreakdown: () =>
       new Promise<Record<string, [number, number]>>((resolve) => {
@@ -2405,8 +2496,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const bits = play.stunT > 0 || tumble?.locked || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
+    sub('pre.start');
     free.pre(dt, pv);
+    sub('pre.free');
     acts?.pre(dt, pv, input.bits);
+    sub('pre.acts');
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
     if (glide) game.spawn(pv[0] + glide[0] * dt, pv[2] + glide[1] * dt);
     // In a bus: carried with it since the last frame (the view turns with it) before walking.
@@ -2728,12 +2822,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     guard.pp = { x: px, y: py, z: pz };
     guard.update(dt, aiming, camera, window.innerWidth, window.innerHeight);
     fac.update(px, pz, env.night.value, now / 1000);
+    sub('sites.fac');
     complexes?.update(dt, px, pz);
+    sub('sites.complexes');
     fuel?.update(dt, px, pz);
     uses?.update(dt, px, pz, env.night.value);
+    sub('sites.uses');
     parks?.update(dt, px, pz);
+    sub('sites.parks');
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);
+    sub('sites.campus');
     lms.update(px, pz, env.night.value);
     mark('sites');
     // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load
@@ -2939,7 +3038,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // round or the player has moved on, so nothing new comes into view unshadowed.
     if (Q.shadow > 0 && !(deep && underK > 0.9)) {
       const swing = Math.abs(Math.atan2(Math.sin(input.yaw - lastShadowYaw), Math.cos(input.yaw - lastShadowYaw)));
-      if (++shadowTick >= Q.shadowEvery || swing > 0.5) {
+      if (++shadowTick >= shadowEvery || swing > 0.5) {
         shadowTick = 0;
         lastShadowYaw = input.yaw;
         renderer.shadowMap.needsUpdate = true;
