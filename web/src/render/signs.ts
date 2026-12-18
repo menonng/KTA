@@ -556,6 +556,53 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     get textured() {
       return tSigns.value !== null;
     },
+    /** The signs the fill adds within r of (x, z) (debug). */
+    added(x: number, z: number, r = 40) {
+      if (!bldsOf) return null;
+      const out: object[] = [];
+      for (let gz = Math.floor((z - r) / CELL); gz <= Math.floor((z + r) / CELL); gz++)
+        for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++) {
+          const k = `${gx},${gz}`;
+          const c = cells.get(k);
+          for (const s of filled(k, c ? c.list : [])) {
+            const f = s as FillSign;
+            if (f.fill && Math.hypot(f.x - x, f.z - z) < r) out.push({ x: +f.x.toFixed(1), y: +f.y.toFixed(1), z: +f.z.toFixed(1), yaw: +f.yaw.toFixed(2), w: +f.w.toFixed(1), h: +f.h.toFixed(1), fill: f.fill, st: atlas.signs[f.label]?.st, t: atlas.signs[f.label]?.t, built: !!c?.meshes, stale: stale.has(k) });
+          }
+        }
+      return out;
+    },
+    /** Cells still waiting to be rebuilt with the fill (debug). */
+    get stale() {
+      return stale.size;
+    },
+    /** Rebuild now the waiting cells within r of (x, z) (debug: screenshots). */
+    flush(x: number, z: number, r = 400) {
+      let n = 0;
+      for (const key of [...stale]) {
+        const c = cells.get(key)!;
+        if (Math.hypot(c.x - x, c.z - z) > r) continue;
+        stale.delete(key);
+        if (!c.meshes) continue;
+        const old = c.meshes;
+        const b = buildCell(c.list, key);
+        for (const m of old) {
+          m.removeFromParent();
+          (m as THREE.InstancedMesh).dispose();
+          const g = (m as THREE.Mesh).geometry;
+          if (g !== cube && g !== cyl) g.dispose();
+        }
+        faceCount += b.faceCount - c.faces;
+        boxCount += b.boxCount - c.boxes;
+        c.meshes = b.out;
+        c.faces = b.faceCount;
+        c.boxes = b.boxCount;
+        for (const m of b.out) group.add(m);
+        n++;
+      }
+      layer.faces = faceCount;
+      layer.boxes = boxCount;
+      return n;
+    },
     /** Signs added so far by the fill (debug). */
     get fill() {
       return filler.stats;
