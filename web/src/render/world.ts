@@ -1572,16 +1572,19 @@ if (rDecal) {
     if (tuv.x > 0.0 && tuv.x < 1.0) rc = mix(rc, wht, texture(tBusText, vec2(tuv.x, 0.5 + 0.5 * tuv.y)).r * wear);
   }
 } else if (rK > 3.5 && rK < 4.5 && rHw > 1.6 && rHw < 4.6) {
-  // Housing alleys (이면도로, the photographs of Mapo and Seodaemun back streets): a white edge
-  // line inside each side where the alley is wide enough (길가장자리 구역선), and '천천히' every
-  // 70 m across the alley, letters stretched along it, for each direction in turn.
-  if (rHw > 2.4) rc = mix(rc, wht, wear * kBand(rHw - abs(rX), 0.45, 0.6, rpW.y));
+  // Housing alleys (이면도로). 2026-12-18 street audit (Mapillary, 갈월·후암·청파 and downtown back
+  // streets, about 80 photographs): alleys up to 5 m wide carry no lines at all (14 of 14); the
+  // 6-8 m local streets mostly a yellow solid no-parking line along the kerb (about 20 of 45),
+  // white edge lines only on wide roads. OSM gives most untagged alleys a nominal 6.0 m, so the
+  // yellow solid line inside each edge starts above 6.8 m (a width someone tagged), and
+  // '천천히' every 140 m from 4 m.
+  if (rHw > 3.4) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.3, 0.45, rpW.y));
   float aa = rA + 17.0;
-  float along = mod(aa, 70.0);
-  if (along < 3.2) {
+  float along = mod(aa, 140.0);
+  if (rHw > 1.95 && along < 3.2) {
     float w2 = min(rHw - 0.75, 1.5);
     vec2 tuv = vec2((w2 - rX) / (2.0 * w2), along / 3.2);
-    if (mod(floor(aa / 70.0), 2.0) > 0.5) tuv = 1.0 - tuv;
+    if (mod(floor(aa / 140.0), 2.0) > 0.5) tuv = 1.0 - tuv;
     if (tuv.x > 0.0 && tuv.x < 1.0) rc = mix(rc, wht, texture(tBusText, vec2(tuv.x, 0.5 * tuv.y)).r * wear);
   }
 }
