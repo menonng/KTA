@@ -2020,6 +2020,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       placeCull.end();
       glCount ??= new GlCounter(renderer.getContext() as WebGL2RenderingContext);
       glCount.reset();
+      renderer.info.reset();
       const t0 = performance.now();
       placeCull.begin(camera, under, false, false);
       post.render(scene, camera, env.grade);
