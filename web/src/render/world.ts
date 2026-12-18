@@ -606,7 +606,7 @@ if (fRoof > 0.5) {
   // Parallax occlusion on the photo cladding (render/relief.ts kPomArr against the material's
   // height map): brick 14 mm mortar, facade tile 5, granite 4, panels 6. Only the photo lookups
   // move; windows, floor bands and the unit joints stay on fU, fV.
-  float wDep = 0.0;
+  float wDep = 0.0, wSun = 1.0;
   {
     float pomD = layer < 1.5 ? 0.014 : layer > 2.5 && layer < 3.5 ? 0.005 : layer > 4.5 && layer < 5.5 ? 0.004 : layer > 6.5 && layer < 7.5 ? 0.006 : 0.0;
     if (pomD > 0.0 && fFen < 2.5 && farF < 0.99) {
@@ -616,13 +616,18 @@ if (fRoof > 0.5) {
         vec3 ph = kPomArr(tWallH, layer, wuv, duW, dwx, dwy, nW);
         wuv = ph.xy;
         wDep = ph.z;
+#if KTA_RELIEF >= 3
+        // the sun under the brick edges and in the tile joints
+        float ln = dot(uSunL, nW0);
+        if (wDep > 0.04 && ln > 0.05) wSun = kPomShadow(tWallH, layer, wuv, wDep, vec2(fUs * dot(uSunL, Tw), uSunL.y) / ln * (pomD / scale), dwx, dwy);
+#endif
       }
     }
   }
 #endif
   vec3 wcol = textureGrad(tWallA, vec3(wuv, layer), dwx, dwy).rgb * tint * unitTone;
 #if KTA_RELIEF >= 2
-  wcol *= 1.0 - 0.5 * wDep; // deep mortar and tile joints are occluded
+  wcol *= (1.0 - 0.5 * wDep) * mix(1.0, 0.55, (1.0 - wSun) * (1.0 - uNight)); // deep mortar and tile joints are occluded
 #endif
   // Campus paint is a cool white or grey, not the warm render of the housing alleys.
   if (fZone > 6.5 && layer == 2.0) wcol = mix(wcol, vec3(dot(wcol, vec3(0.3, 0.59, 0.11))) * 1.1, 0.8);
@@ -1472,12 +1477,16 @@ if (rK > 8.5 && rK < 9.5) {
     vec2 gx = rRdx * 0.5, gy = rRdy * 0.5;
     int gN = vertical ? 0 : kReliefSteps(length(rView) * 0.012 / max(rpF, 1e-5));
     float gDep = 0.0;
+    float gSun = 1.0;
     if (gN > 0) {
       vec3 ph = kPomArr(tGroundH, gl, guv, rView * 0.012 * 0.5, gx, gy, gN);
       guv = ph.xy;
       gDep = ph.z;
+#if KTA_RELIEF >= 3
+      if (gDep > 0.04) gSun = kPomShadow(tGroundH, gl, guv, gDep, rSunV * 0.006, gx, gy);
+#endif
     }
-    rc = textureGrad(tGroundA, vec3(guv, gl), gx, gy).rgb * 0.85 * (1.0 - 0.4 * gDep);
+    rc = textureGrad(tGroundA, vec3(guv, gl), gx, gy).rgb * 0.85 * (1.0 - 0.4 * gDep) * mix(1.0, 0.6, (1.0 - gSun) * smoothstep(0.05, 0.25, uSunL.y));
     gNt = textureGrad(tGroundN, vec3(guv, gl), gx, gy).xyz * 2.0 - 1.0;
     rJoint = smoothstep(0.62, 0.95, gDep);
     rH = -0.012 * gDep;
@@ -1916,13 +1925,17 @@ export function createGroundMaterial(tex: TextureSet) {
      vec2 gView = gRd.xz / max(-gRd.y, 0.3);
      int gN = kReliefSteps(length(gView) * 0.012 / max(max(gpW.x, gpW.y), 1e-5));
      float gDep = 0.0;
+     float gSun = 1.0;
      if (gN > 0) {
        vec3 ph = kPomArr(tGroundH, 1.0, guv, gView * 0.006, ggx, ggy, gN);
        guv = ph.xy;
        gDep = ph.z;
+#if KTA_RELIEF >= 3
+       if (gDep > 0.04) gSun = kPomShadow(tGroundH, 1.0, guv, gDep, uSunL.xz / max(uSunL.y, 0.15) * 0.006, ggx, ggy);
+#endif
      }
      vec3 gNt = textureGrad(tGroundN, vec3(guv, 1.0), ggx, ggy).xyz * 2.0 - 1.0;
-     vec3 gc = textureGrad(tGroundA, vec3(guv, 1.0), ggx, ggy).rgb * 0.85 * (1.0 - 0.4 * gDep);
+     vec3 gc = textureGrad(tGroundA, vec3(guv, 1.0), ggx, ggy).rgb * 0.85 * (1.0 - 0.4 * gDep) * mix(1.0, 0.6, (1.0 - gSun) * smoothstep(0.05, 0.25, uSunL.y));
      rJoint = smoothstep(0.62, 0.95, gDep);
      rH = -0.012 * gDep;
 #else

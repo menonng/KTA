@@ -984,6 +984,21 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     railway.build(game, scene);
     Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs, overpass, laneMarks, railway });
   });
+  // Asphalt wear decals near the player (render/surfacedecals.ts, surface relief on 높음·최상): 7 s
+  // after the first frames (their program is not on the first screen), compiled for the four light
+  // combinations (lms.onModel) before they are shown.
+  let surfDecals: import('./render/surfacedecals').SurfaceDecals | null = null;
+  if (Q.relief >= 2)
+    void framesDrawn
+      .then(() => new Promise((r) => setTimeout(r, 7000)))
+      .then(() => import('./render/surfacedecals'))
+      .then(async (m) => {
+        const d = new m.SurfaceDecals();
+        // (empty until its first update, so nothing is drawn before the programs are in)
+        await lms.onModel?.(d.build(game, scene));
+        surfDecals = d;
+        Object.assign((window as unknown as { __kta: object }).__kta, { surfDecals });
+      });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
   let railway: Railway | null = null;
@@ -2731,6 +2746,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     focusGroundHoles(px, pz);
     overpass?.focus(px, pz);
     laneMarks?.update(px, pz, camera.fov, renderer.domElement.height);
+    surfDecals?.update(px, pz);
     railway?.update(px, pz);
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).

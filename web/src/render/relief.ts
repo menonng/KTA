@@ -78,6 +78,18 @@ vec3 kPomArr(sampler2DArray hm, float layer, vec2 uv0, vec2 du, vec2 gx, vec2 gy
   }
   return vec3(uv0 + du, 1.0);
 }
+// Self-shadow of a parallax hit (최상): from the point found at depth d (0..1) march towards the
+// light, rising; dl is the uv shift per unit of rise (the light's tangent part over its normal
+// part, times the depth). 1 lit, 0 under a brick's or block's edge. Four lookups.
+float kPomShadow(sampler2DArray hm, float layer, vec2 uv, float d, vec2 dl, vec2 gx, vec2 gy) {
+  float sh = 0.0;
+  for (int i = 1; i <= 4; i++) {
+    float t = d * float(i) * 0.25;
+    float s = 1.0 - textureGrad(hm, vec3(uv + dl * t, layer), gx, gy).r;
+    sh = max(sh, clamp((d - t - s) * 10.0, 0.0, 1.0));
+  }
+  return 1.0 - sh;
+}
 // Height (m, 0 = the laid top) of the 300 mm concrete block pavement at p (pavement metres, the
 // blocks in stack bond on the p grid): each block sits up to 2 mm proud or sunk and leans up to
 // half a degree, 6 mm 45-degree chamfers on its arrises, a 5 mm gap filled with sand 9 mm down.
