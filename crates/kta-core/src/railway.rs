@@ -365,6 +365,14 @@ impl Railway {
             }
             merged.push(p);
         }
+        // (under an elevated station the piers carry its concourse: crate::subway)
+        let above = crate::subway::above_stations(m);
+        for p in merged.iter_mut() {
+            if let Some((h, half)) = crate::subway::above_pier(&above, p.p) {
+                p.h = h;
+                p.half = half;
+            }
+        }
         Railway { ys, beside, spans, fences, piers: merged, stats }
     }
 
@@ -384,11 +392,13 @@ impl Railway {
         base.push(id);
         let mut h = vec![0.0f32; id];
         let mut owner = vec![(0u32, 0u32); id];
+        // (over an elevated station the rails run at its platform's level: crate::subway)
+        let above = crate::subway::above_stations(m);
         for (ti, t) in m.tracks.iter().enumerate() {
             for k in 0..t.pts.len() {
                 owner[base[ti] + k] = (ti as u32, k as u32);
                 if elevated(t.kind, t.flags) {
-                    h[base[ti] + k] = VIADUCT;
+                    h[base[ti] + k] = crate::subway::above_rail(&above, t.pts[k]).map_or(VIADUCT, |r| r.max(VIADUCT));
                 }
             }
         }

@@ -131,6 +131,7 @@ export const game_under_rebuild_step: (a: number, b: number) => number;
 export const game_under_spaces: (a: number) => [number, number];
 export const game_under_walls: (a: number) => [number, number];
 export const game_underground: (a: number) => number;
+export const game_up_exits: (a: number) => [number, number];
 export const game_vehicle_deck: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
 export const game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
 export const gameboot_done: (a: number) => number;

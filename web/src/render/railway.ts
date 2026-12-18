@@ -340,6 +340,18 @@ export class Railway {
     const f = game.rail_fences();
     const p = game.rail_piers();
     const x = game.rail_crossings();
+    // Elevated stations (kta-core subway.rs F_ABOVE = 7): their platform's length and the 30 m of
+    // track bed station.ts lays past each end.
+    const st: number[] = [];
+    const F = game.under_features();
+    for (let i = 0; i < F.length; i += 7) if (F[i] === 7) st.push(F[i + 1], F[i + 3], F[i + 4]);
+    const inStation = (px: number, pz: number) => {
+      for (let k = 0; k < st.length; k += 3) {
+        const dx = px - st[k], dz = pz - st[k + 1], c = Math.cos(st[k + 2]), sn = Math.sin(st[k + 2]);
+        if (Math.abs(dx * c - dz * sn) < 10 && Math.abs(dx * sn + dz * c) < 102 + 26) return true;
+      }
+      return false;
+    };
     const cellOf = (px: number, pz: number) => {
       const k = `${Math.floor(px / CELL)},${Math.floor(pz / CELL)}`;
       let c = this.cells.get(k);
@@ -359,7 +371,8 @@ export class Railway {
       const spans = Array.from(t.subarray(i + 6 + np * 4, i + 6 + np * 4 + ns * 3));
       i += 6 + np * 4 + ns * 3;
       this.stats.tracks++;
-      // cut into pieces by cell (each piece keeps its distance along the whole track)
+      // cut into pieces by cell (each piece keeps its distance along the whole track); left out
+      // over an elevated station, whose track bed and rails are the station's (station.ts)
       let s = 0;
       let cur: number[] = [pts[0], pts[1], pts[2]];
       let nb: number[] = [beside[0]];
@@ -373,7 +386,8 @@ export class Railway {
       for (let k = 1; k < np; k++) {
         const [ax, az, bx, by, bz] = [pts[k * 3 - 3], pts[k * 3 - 1], pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]];
         const ck = `${Math.floor((ax + bx) / 2 / CELL)},${Math.floor((az + bz) / 2 / CELL)}`;
-        if (key && ck !== key && cur.length >= 6) {
+        const gone = inStation(ax, az) || inStation(bx, bz);
+        if (gone || (key && ck !== key && cur.length >= 6)) {
           emit();
           cur = [ax, pts[k * 3 - 2], az];
           nb = [beside[k - 1]];
@@ -381,6 +395,12 @@ export class Railway {
         }
         key = ck;
         s += Math.hypot(bx - ax, bz - az);
+        if (gone) {
+          cur = [bx, by, bz];
+          nb = [beside[k]];
+          curS = s;
+          continue;
+        }
         cur.push(bx, by, bz);
         nb.push(beside[k]);
       }

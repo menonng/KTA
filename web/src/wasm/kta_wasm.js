@@ -1321,6 +1321,18 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * Exits of elevated stations, whose stairs climb (kta_core::subway, the station's own spaces
+     * and render/aboveground.ts draw them; entrance.ts leaves them out): entrance index, the
+     * way the flights run up, the concourse floor they reach, the switchback's side.
+     * @returns {Float32Array}
+     */
+    up_exits() {
+        const ret = wasm.game_up_exits(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * A vehicle moving on (or onto) a road off the ground: [x, z, y, on] (World::vehicle_deck).
      * @param {number} x0
      * @param {number} z0

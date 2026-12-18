@@ -505,6 +505,12 @@ export class Game {
     under_walls(): Float32Array;
     underground(): boolean;
     /**
+     * Exits of elevated stations, whose stairs climb (kta_core::subway, the station's own spaces
+     * and render/aboveground.ts draw them; entrance.ts leaves them out): entrance index, the
+     * way the flights run up, the concourse floor they reach, the switchback's side.
+     */
+    up_exits(): Float32Array;
+    /**
      * A vehicle moving on (or onto) a road off the ground: [x, z, y, on] (World::vehicle_deck).
      */
     vehicle_deck(x0: number, z0: number, x1: number, z1: number, y: number, r: number): Float32Array;
@@ -696,6 +702,7 @@ export interface InitOutput {
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
+    readonly game_up_exits: (a: number) => [number, number];
     readonly game_vehicle_deck: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly gameboot_done: (a: number) => number;

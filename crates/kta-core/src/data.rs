@@ -327,6 +327,20 @@ pub struct MapData {
     /// Road heights over the ground (grade separation), solved once the map is whole
     /// (`World::new`); never stored in tiles. None: everything at grade.
     pub levels: Option<std::sync::Arc<crate::roadlevel::Levels>>,
+    /// Street exits of elevated stations, whose stairs climb from the pavement to the concourse
+    /// over the road (crate::subway, `Underground::settle_against_halls`); never stored in tiles.
+    pub up_exits: Vec<UpExit>,
+}
+
+/// An exit whose stair climbs: entrance `i` of `MapData::entrances`, the way its flights run up
+/// (`yaw`, local z as for an entrance), and the floor it climbs to.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct UpExit {
+    pub i: usize,
+    pub yaw: f32,
+    pub y: f32,
+    /// The side (+1 / -1 along local x) a switchback's later flights step over to.
+    pub turn: f32,
 }
 
 impl MapData {
@@ -678,7 +692,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
     if !road_ext.is_empty() {
         road_ext.resize(roads.len(), RoadExt::default());
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None })
+    Ok(MapData { origin_lat, origin_lon, buildings, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, up_exits: Vec::new() })
 }
 
 fn q(v: f32) -> i16 {

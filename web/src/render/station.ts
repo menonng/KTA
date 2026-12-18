@@ -27,6 +27,7 @@ import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, ty
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial } from './stationfinish';
 import { contactStripMaterial, contactPadMaterial, withPool } from './stationlook';
 import { buildFareGates, readPieces, type FareGatesView } from './faregates';
+import { markSurface } from './viewcull';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4, SHOP = 5, LANDING = 6;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
@@ -640,6 +641,13 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   if (!spaces.length) return;
 
   const plats = spaces.filter((s) => s.kind === PLATFORM);
+  /**
+   * Over the street (an elevated station, kta-core subway.rs F_ABOVE): its platform, concourse,
+   * bridges and the street exits that climb to them. Their shell (roof, windows, cladding,
+   * structure) is render/aboveground.ts'; here the floors, stairs, screen doors, tracks, gates,
+   * signs and the concourse's inside, as underground.
+   */
+  const aloft = (q: { y0: number; y1: number }) => Math.max(q.y0, q.y1) > 0.3 && Math.min(q.y0, q.y1) > -0.05;
   /** Somewhere to stand on a platform: its middle, or the middle of one of two side platforms. */
   const standOn = (p: Rect & { y0: number }) => {
     const off = sidePlat(p) ? (edgeOf(p) + p.hx) / 2 - 0.6 : 0;
@@ -710,7 +718,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   // Street stair openings: the stair from its open end to the portal (entrance.ts walls it);
   // a deep exit's further flights are underground.
   const CANOPY = ENT.OPEN;
-  for (const s of spaces.filter((q) => q.kind === EXIT_STAIR && q.open)) {
+  for (const s of spaces.filter((q) => q.kind === EXIT_STAIR && q.open && !aloft(q))) {
     const [x, z] = toWorld(s, 0, -s.hz + CANOPY / 2);
     station.holes.push({ cx: x, cz: z, yaw: s.yaw, hx: s.hx + 0.02, hz: CANOPY / 2 });
   }
@@ -857,7 +865,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const wallTop = (x: number, z: number, floor: number, clear: number, level: number) => {
     let top = floor + clear;
     if (level === 1) top = Math.min(top, stairTop(x, z)); // platform stairs: the well's balustrade takes over above
-    if (level === 0 && top > ENT.SOFFIT) top = holesAt(x, z).some((h) => inRect(h, x, z, 0.02)) ? 0 : ENT.SOFFIT;
+    if (level === 0 && top > ENT.SOFFIT && floor < 0) top = holesAt(x, z).some((h) => inRect(h, x, z, 0.02)) ? 0 : ENT.SOFFIT;
     return Math.max(top, floor + 0.05);
   };
   if (late()) yield;
@@ -1259,8 +1267,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           const [nx, nz] = toWorld(s, 0, lz + (rise > 0 ? -run / 2 + 0.04 : run / 2 - 0.04));
           B.nosing.box(nx, yt + 0.003, nz, s.yaw, s.hx * 2 - 0.1, 0.008, 0.05, 0.3);
         }
-        // sloped soffit under the flight (seen from the platform below the concourse well)
-        {
+        // sloped soffit under the flight (seen from the platform below the concourse well; a
+        // climbing street stair's is aboveground.ts', seen from the street)
+        if (!(s.kind === EXIT_STAIR && aloft(s))) {
           const len = Math.hypot(2 * s.hz, rise);
           const g = new THREE.BoxGeometry(s.hx * 2, 0.25, len).toNonIndexed();
           const [x, z] = toWorld(s, 0, 0);
@@ -1302,8 +1311,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         }
         }
       }
-      // Ceiling (not over platform stairs: they open into the concourse well).
+      // Ceiling (not over platform stairs: they open into the concourse well; nor over an
+      // elevated platform or a climbing street stair: aboveground.ts roofs them).
       if (s.kind === PLAT_STAIR) continue;
+      if (aloft(s) && (s.kind === PLATFORM || s.kind === EXIT_STAIR)) continue;
       const zc0 = s.kind === EXIT_STAIR && s.open ? -s.hz + CANOPY : -s.hz;
       const nzc = Math.max(1, Math.ceil(s.hz - zc0)), dzc = (s.hz - zc0) / nzc;
       const nxc = Math.max(1, Math.ceil(2 * s.hx)), dxc = (2 * s.hx) / nxc;
@@ -1411,6 +1422,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         });
       }
       if (level === 1 && onPlatEdge(mx, mz)) continue;
+      // Over the street the platform's outer walls and the climbing exits' sides are the shell's
+      // (aboveground.ts: cladding, windows, glazed balustrades).
+      if (f0 > -0.05 && f1 > -0.05 && Math.max(f0, f1) > 0.3 && (level === 1 || sides.some((q) => q && (q.kind === EXIT_STAIR || q.kind === PLATFORM)) || Math.abs(f1 - f0) > 0.01 || sides.every((q) => !q || q.y0 < topHall(hallAt(mx, mz).plat).y0 - 0.1))) continue;
       // Brick arches along the hall walls (시청 Line 2): piers every 3.6 m, a segmental arch between
       // each pair, the wall itself the back of the niche.
       const wh = hallAt(mx, mz);
@@ -1617,7 +1631,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         // platform edge face down to the track bed
         const [fx, fz] = toWorld(s, ex + side * IN * 0.15, 0);
         B.slab.box(fx, s.y0 - 0.55, fz, s.yaw, 0.3, 1.1, len);
-        if (!sideP) {
+        if (aloft(s)) {
+          // in the open: no tunnel (the viaduct's deck and parapets are aboveground.ts')
+        } else if (!sideP) {
           const [wx, wz] = toWorld(s, side * (s.hx + 5.6), 0);
           B.tunnel.box(wx, s.y0 + 1.6, wz, s.yaw, 0.3, 5.6, L2, 3);
         } else {
@@ -1628,10 +1644,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           }
         }
         const [cx2, cz2] = toWorld(s, bedC, 0);
-        B.tunnel.box(cx2, s.y0 + s.clear + 0.05, cz2, s.yaw, bedW + 0.3, 0.1, L2, 3);
+        if (!aloft(s)) B.tunnel.box(cx2, s.y0 + s.clear + 0.05, cz2, s.yaw, bedW + 0.3, 0.1, L2, 3);
       }
       // tunnel mouths: black beyond the station box
-      if (vis) {
+      if (vis && !aloft(s)) {
         for (const end of [-1, 1]) {
           for (const side of [-1, 1]) {
             const [x, z] = toWorld(s, side * (sideP ? E / 2 : E + 2.75), end * (s.hz + 30));
@@ -1649,6 +1665,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           return Math.abs(lz - wl) < w.hz + 1.2;
         })) continue;
         const hl = hall, pc = hl.look.col;
+        // (an elevated platform's columns carry its roof along the outer walls: aboveground.ts)
+        if (aloft(s)) continue;
         if (sideP) {
           // side platforms: one row of columns between the two tracks
           const [x, z] = toWorld(s, 0, lz);
@@ -2079,8 +2097,13 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       tr.update(0);
     });
   };
-  for (const h of halls) group.add(h.group);
+  // (an elevated station's halls stand over the street: a layer of the street's, seen from it and
+  // hidden from underground with it, render/viewcull.ts)
+  const high = plats.map((p) => p.y0 > 0.5);
+  const above = markSurface(new THREE.Group(), 'stations-above');
+  halls.forEach((h, i) => (high[i] ? above : group).add(h.group));
   scene.add(group);
+  if (high.some(Boolean)) scene.add(above);
 
   // ---------------------------------------------------------------- halls built near the player
   // Ceiling lights are emissive; the hall light itself is a cool-white fill while underground
@@ -2093,6 +2116,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   // not yet built is finished at once: a long frame rather than an empty hall. Farther than the
   // building distance plus DROP, and not wanted for LINGER ms, it is let go.
   const PEEK = 90, SHOW = 700, AHEAD = 130, DROP = 90, MUST = 420, LINGER = 15000;
+  /** From the street an elevated hall not built by this distance is finished at once. */
+  const ABOVE_MUST = 260;
   /** Station work per frame for the halls built a slice at a time, ms. */
   const BUDGET = 6;
   const holeOwner = station.holes.map((h) => ownerOf(h.cx, h.cz));
@@ -2175,16 +2200,18 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const now = performance.now();
     for (let h = 0; h < halls.length; h++) {
       let d = Infinity;
-      if (street) for (const o of holesOf[h]) d = Math.min(d, Math.hypot(o.cx - px, o.cz - pz));
+      // (an elevated hall is seen from the street like a building: by its distance)
+      const look = street && !high[h];
+      if (look) for (const o of holesOf[h]) d = Math.min(d, Math.hypot(o.cx - px, o.cz - pz));
       else d = Math.hypot(plats[h].cx - px, plats[h].cz - pz);
-      const want = street ? d < reach + AHEAD : d < SHOW;
+      const want = look ? d < reach + AHEAD : d < SHOW;
       if (want) wantedAt[h] = now;
-      const keep = (street ? d < reach + AHEAD + DROP : d < SHOW + DROP) || now - wantedAt[h] < LINGER;
+      const keep = (look ? d < reach + AHEAD + DROP : d < SHOW + DROP) || now - wantedAt[h] < LINGER;
       if (built[h]) {
         if (!keep) drop(h);
         continue;
       }
-      if (opened && (street ? d < reach : d < MUST)) {
+      if (opened && (look ? d < reach : d < (high[h] && street ? ABOVE_MUST : MUST))) {
         // in view, or about to be: now
         const c = compiling.get(h);
         if (c) compiling.delete(h);
@@ -2278,10 +2305,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       });
     }
     trains.forEach((tr, n) => {
-      const near = (px === undefined || pz === undefined || Math.hypot(plats[n].cx - px, plats[n].cz - pz) < SHOW) && (!street || peek[n] === 1);
+      const near = (px === undefined || pz === undefined || Math.hypot(plats[n].cx - px, plats[n].cz - pz) < SHOW) && (!street || peek[n] === 1 || high[n]);
       halls[n].group.visible = near;
       // Instance matrices only while the player is down in this box; the timetable always runs.
-      tr.update(dt, under && near);
+      tr.update(dt, (under || high[n]) && near);
       built[n]?.kit?.update(dt, tr.arriving);
       for (const e of tr.events) station.events.push({ ...e, x: plats[n].cx, z: plats[n].cz });
       tr.events.length = 0;

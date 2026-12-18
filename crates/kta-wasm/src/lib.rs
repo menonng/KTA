@@ -527,6 +527,13 @@ impl Game {
         o
     }
 
+    /// Exits of elevated stations, whose stairs climb (kta_core::subway, the station's own spaces
+    /// and render/aboveground.ts draw them; entrance.ts leaves them out): entrance index, the
+    /// way the flights run up, the concourse floor they reach, the switchback's side.
+    pub fn up_exits(&self) -> Vec<f32> {
+        self.w.map.up_exits.iter().flat_map(|u| [u.i as f32, u.yaw, u.y, u.turn]).collect()
+    }
+
     /// Flattened entrances: x, z, yaw, exit_no.
     pub fn entrances(&self) -> Vec<f32> {
         self.w.map.entrances.iter().flat_map(|e| [e.x, e.z, e.yaw, e.exit_no as f32]).collect()

@@ -319,6 +319,9 @@ export class RideTunnel {
       // Beside a platform the real station is drawn (its track bed, walls and the tunnel 30 m on
       // past each end): nothing of the tube there.
       if (this.skipPlatforms && (p.cut[i] || p.cut[i + 1])) continue;
+      // Out over the street (leaving an elevated station, kta-core subway.rs F_ABOVE) the train is
+      // in the open: no tube.
+      if (p.y[i] > -2.5 && p.y[i + 1] > -2.5) continue;
       const j = i + 1, s0 = i * p.step, s1 = j * p.step;
       const ui = p.ut[i], uj = p.ut[j];
       // open on a platform's side only where both ends are beside it
