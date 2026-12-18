@@ -30,6 +30,15 @@ pub mod tile {
     pub const LEFT: f32 = 3.0;
     pub const AHEAD_LEFT: f32 = 4.0;
     pub const AHEAD_RIGHT: f32 = 5.0;
+    /// Colour guide lines (crate::guide): pink pieces from 8, light green from 13, each colour
+    /// plain band, band with a white chevron, start, end and an in-junction dash (+0..+4).
+    pub const GUIDE_PINK: f32 = 8.0;
+    pub const GUIDE_GREEN: f32 = 13.0;
+    pub const G_PLAIN: f32 = 0.0;
+    pub const G_CHEVRON: f32 = 1.0;
+    pub const G_START: f32 = 2.0;
+    pub const G_END: f32 = 3.0;
+    pub const G_DASH: f32 = 4.0;
 }
 
 /// Lanes of one road: per direction (forward = point order), lane width, the gap the centre
@@ -48,7 +57,7 @@ pub fn marked(kind: u8) -> bool {
     matches!(kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK)
 }
 
-fn arterial(kind: u8) -> bool {
+pub(crate) fn arterial(kind: u8) -> bool {
     matches!(kind & !ONEWAY, road::PRIMARY | road::SECONDARY)
 }
 
@@ -107,8 +116,12 @@ pub fn joints(m: &MapData) -> Joints {
 }
 
 impl Joints {
-    fn degree(&self, p: P2) -> u8 {
+    pub(crate) fn degree(&self, p: P2) -> u8 {
         self.deg.get(&key(p)).copied().unwrap_or(0)
+    }
+    /// Roads starting (true) or ending (false) at vertex `p`.
+    pub(crate) fn ends_at(&self, p: P2) -> &[(u32, bool)] {
+        self.ends.get(&key(p)).map_or(&[], |v| v.as_slice())
     }
 }
 
@@ -118,7 +131,7 @@ pub fn stop_back(w: f32) -> f32 {
 }
 
 /// A road's centreline walked by distance: point, unit tangent, height over the street.
-struct Walk<'a> {
+pub(crate) struct Walk<'a> {
     m: &'a MapData,
     i: usize,
     pts: &'a [P2],
@@ -126,7 +139,7 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
-    fn new(m: &'a MapData, i: usize) -> Walk<'a> {
+    pub(crate) fn new(m: &'a MapData, i: usize) -> Walk<'a> {
         let pts = &m.roads[i].pts;
         let mut cum = vec![0.0];
         for s in pts.windows(2) {
@@ -134,7 +147,7 @@ impl<'a> Walk<'a> {
         }
         Walk { m, i, pts, cum }
     }
-    fn len(&self) -> f32 {
+    pub(crate) fn len(&self) -> f32 {
         *self.cum.last().unwrap()
     }
     fn at(&self, s: f32) -> (P2, P2) {
@@ -149,7 +162,7 @@ impl<'a> Walk<'a> {
         ([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], [(b[0] - a[0]) / l, (b[1] - a[1]) / l])
     }
     /// Point `o` to the left of the centreline at distance `s`, its tangent and surface height.
-    fn off(&self, s: f32, o: f32) -> (P2, P2, f32) {
+    pub(crate) fn off(&self, s: f32, o: f32) -> (P2, P2, f32) {
         let (c, t) = self.at(s);
         let p = [c[0] + t[1] * o, c[1] - t[0] * o];
         (p, t, crate::mesh::road_y(self.m.roads[self.i].kind & !ONEWAY) + 0.012 + self.m.road_lift(self.i, c))
@@ -158,7 +171,7 @@ impl<'a> Walk<'a> {
 
 /// Marked carriageway segments of one streaming cell on an 8 m grid: where another marked road
 /// crosses this one (inside a junction) no line or arrow is painted.
-struct Crossings<'a> {
+pub(crate) struct Crossings<'a> {
     m: &'a MapData,
     lo: P2,
     n: i32,
@@ -168,7 +181,7 @@ struct Crossings<'a> {
 const XC: f32 = 8.0;
 
 impl<'a> Crossings<'a> {
-    fn new(m: &'a MapData, ids: &[u32], lo: P2) -> Crossings<'a> {
+    pub(crate) fn new(m: &'a MapData, ids: &[u32], lo: P2) -> Crossings<'a> {
         let n = (CELL / XC) as i32 + 2;
         let mut cells = vec![Vec::new(); (n * n) as usize];
         for &ri in ids {
@@ -194,7 +207,7 @@ impl<'a> Crossings<'a> {
     }
 
     /// Whether another carriageway at about height `y` crosses road `own` (running along `t`) at `p`.
-    fn crossed(&self, own: u32, p: P2, y: f32, t: P2) -> bool {
+    pub(crate) fn crossed(&self, own: u32, p: P2, y: f32, t: P2) -> bool {
         let cx = ((p[0] - self.lo[0]) / XC).floor() as i32 + 1;
         let cz = ((p[1] - self.lo[1]) / XC).floor() as i32 + 1;
         if cx < 0 || cz < 0 || cx >= self.n || cz >= self.n {
@@ -299,7 +312,7 @@ fn road_marks(m: &MapData, j: &Joints, i: usize, kind: u8, o: &mut Out, near: Op
     // stop lines where the road leaves the junction's crossing carriageways (OSM draws many
     // junctions as a knot of short ways: a way can end well inside one), at least stop_back
     let sb = stop_back(r.width);
-    let (sb0, sb1) = (mouth(o, &w, i, half, false).max(sb), mouth(o, &w, i, half, true).max(sb));
+    let (sb0, sb1) = (mouth(o.cross, &w, i, half, false).max(sb), mouth(o.cross, &w, i, half, true).max(sb));
     // painted between the stop lines (or the whole length at a plain joint)
     let (s0, s1) = (if j0 { sb0 } else { 0.0 }, if j1 { len - sb1 } else { len });
     if s1 - s0 < 2.0 {
@@ -382,8 +395,8 @@ fn road_marks(m: &MapData, j: &Joints, i: usize, kind: u8, o: &mut Out, near: Op
 
 /// Distance from the start (or the end) of road `i` back to where its whole width is clear of
 /// the marked roads crossing it, plus 1.5 m (0 when nothing crosses there; at most 60 m).
-fn mouth(o: &Out, w: &Walk, i: usize, half: f32, at_end: bool) -> f32 {
-    let Some(c) = o.cross else { return 0.0 };
+pub(crate) fn mouth(cross: Option<&Crossings>, w: &Walk, i: usize, half: f32, at_end: bool) -> f32 {
+    let Some(c) = cross else { return 0.0 };
     let len = w.len();
     let mut d = 0.0f32;
     let mut last = None;

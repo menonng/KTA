@@ -9,6 +9,7 @@ pub mod data;
 pub mod facade;
 pub mod folk;
 pub mod geom;
+pub mod guide;
 pub mod kerb;
 pub mod marks;
 pub mod mesh;
@@ -392,9 +393,12 @@ impl World {
         Ok(b.finish())
     }
 
-    /// Lane marking decals of streaming cell (cx, cz) (crate::lanes::cell).
+    /// Lane marking decals of streaming cell (cx, cz) (crate::lanes::cell), colour guide lines
+    /// (crate::guide) after them.
     pub fn lane_marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
-        lanes::cell(&self.map, &self.cells, &self.levels.joints, (cx, cz))
+        let mut v = lanes::cell(&self.map, &self.cells, &self.levels.joints, (cx, cz));
+        v.extend(guide::cell(&self.map, &self.cells, &self.levels.joints, &self.props.crosswalks, (cx, cz)));
+        v
     }
 
     /// Surface of the road off the ground under `p` nearest height `y` (within `tol`), if any:

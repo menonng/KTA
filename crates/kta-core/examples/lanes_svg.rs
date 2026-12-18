@@ -38,6 +38,12 @@ fn main() {
             format!("{a:.1},{b:.1}")
         }).collect();
         svg += &format!("<polyline points='{}' fill='none' stroke='#3a3a3a' stroke-width='{:.1}' stroke-linejoin='round'/>\n", d.join(" "), r.width * s);
+        if lanes::marked(r.kind) || r.kind & 0x7f == 10 {
+            // road id at its middle point, with an arrow mark of the point order
+            let k = r.pts.len() / 2;
+            let (a, b) = px(r.pts[k.min(r.pts.len() - 1)]);
+            svg += &format!("<text x='{a:.0}' y='{b:.0}' font-size='13' fill='#7fd7ff'>{i}{}</text>\n", if r.kind & 0x80 != 0 { ">" } else { "" });
+        }
         if lanes::marked(r.kind) {
             let p = lanes::plan(&w.map, i);
             plans += &format!("road {i} kind {} width {:.1} lanes {}+{} lane width {:.2}\n", r.kind & 0x7f, r.width, p.fwd, p.back, p.lane_w);
@@ -55,13 +61,15 @@ fn main() {
                     continue;
                 }
                 n += 1;
-                if d[6] >= tile::AHEAD {
+                if d[6] >= tile::AHEAD && d[6] < tile::GUIDE_PINK {
                     arrows.push(((d[0] - x).hypot(d[2] - z), d[0], d[2], d[3], d[6]));
                 }
-                let col = if d[6] == tile::YELLOW { "#e0b030" } else { "#f2f2ee" };
+                // guide bands: pink / light green, chevron pieces white
+                let g = d[6] - tile::GUIDE_PINK;
+                let col = if d[6] == tile::YELLOW { "#e0b030" } else if g >= 0.0 && (g - tile::G_CHEVRON).abs() < 0.1 || (g - 5.0 - tile::G_CHEVRON).abs() < 0.1 { "#ffffff" } else if g >= 5.0 { "#a8d898" } else if g >= 0.0 { "#e07898" } else { "#f2f2ee" };
                 let deg = -d[3].to_degrees();
                 let (ww, ll) = (d[4] * s, d[5] * s);
-                if d[6] >= tile::AHEAD {
+                if d[6] >= tile::AHEAD && d[6] < tile::GUIDE_PINK {
                     // arrow: shaft and head along +z (local), bent for turns
                     let bend = if d[6] == tile::LEFT || d[6] == tile::AHEAD_LEFT { -1.0 } else if d[6] == tile::AHEAD_RIGHT { 1.0 } else { 0.0 };
                     svg += &format!("<g transform='translate({a:.1},{b:.1}) rotate({deg:.1})'><rect x='{:.1}' y='{:.1}' width='{:.1}' height='{:.1}' fill='{col}'/><polygon points='{:.1},{:.1} {:.1},{:.1} {:.1},{:.1}' fill='{col}'/>{}</g>\n",
