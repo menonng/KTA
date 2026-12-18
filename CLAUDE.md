@@ -299,7 +299,10 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 단지 420곳(OSM 이름 있는 폴리곤 332, 군집 규칙 88)을 찾아 동 외벽을 시대별(70~80년대 판상·90~2000년대·2010년대 탑상·복도식)로 칠하고, 380 m 안에서 울타리·문주·경비실·주차·놀이터·나무를 짓습니다. 아파트 동의 1층 상점과 간판은 지웁니다. 이름은 가상 24개(`docs/brand-bible.md` 3.7)
 - 주유소는 가상 상표 SQ에너지로 47곳(OSM 점 193곳 가운데)
 - 다시 만들기: `tools/world/complex_osm.py` → `examples/complex_geo.rs`, `tools/world/uses_osm.py` → `examples/uses_geo.rs`. `lanecheck`·`drivecheck`에 `COMPLEXES=web/public/data/seoul.complexes.json`을 붙이면 단지를 지은 상태로 검사합니다. 디버그: `__kta.complexes.stats()`, `.list(x, z)`, `__kta.fuel.nearest(x, z)`
-- 남은 것: 시대별 칠 색·배치 규칙은 추정이고 단지마다 사진과 맞춰 보지 않았습니다. 탑상 동이 어둡게 보입니다. 정문은 단지마다 하나, 나무 800그루 넘는 단지, 주유소 146곳 미배치, 다세대·교회·병원·관공서·시장·호텔은 하지 않았습니다
+- 남은 것: 시대별 칠 색·배치 규칙은 추정이고 단지마다 사진과 맞춰 보지 않았습니다. 탑상 동이 어둡게 보입니다. 정문은 단지마다 하나, 나무 800그루 넘는 단지, 주유소 146곳 미배치, 다세대(필로티·방범창·실외기)는 하지 않았습니다
+- 교회·성당·병원·의원·구청·주민센터·우체국·도서관·호텔·모텔·전통시장 아케이드는 2026-12-17에 넣었습니다(코어 `World::set_uses`, `web/src/render/uses.ts`, 같은 `seoul.uses.json`의 `restyle`·`sites`·`arcades`, 문서 (61), 이름 `docs/brand-bible.md` 3.11). 쓰임새가 외벽 칠을 고르고(957동), 1,031곳에 종탑·옥상 십자가·간판·차양·깃대(가운데 태극기)·조각상을, 시장 8곳 56구간에 아케이드 지붕과 좌판을 300 m 안에서 짓습니다. 끄기 `?nouses`, 디버그 `__kta.uses.stats/near/buildNear/views/arcs`. 경찰서·소방서는 `render/facilities.ts` 그대로입니다
+- **외벽 색 고르기(`world.ts` FACADE `pr`)는 정수 해시입니다**(2026-12-17). 옛 부동소수 해시는 GPU마다 값이 달라(SwiftShader에서 24 %가 CPU와 다름) 색을 지정할 수 없었습니다. CPU 쪽 같은 식은 `examples/uses_geo.rs` `paint_pick`이고, 셰이더를 고치면 함께 고칩니다
+- 남은 것(쓰임새): 병원·호텔·모텔 꾸밈이 멀리서 약하게 보임, 시장 골목 갈림목에서 아케이드 겹침, 타일에 건물이 없는 시장 63곳(망원 포함) 제외, 꾸밈 크기·칠은 추정
 - `World::add_obstacles`의 상자 방향은 local x = (cos, −sin), local z = (sin, cos)입니다
 
 ### 튼튼한 주인공·래그돌 (2026-12-17, `web/src/play/durable.ts`, `play/tumble.ts`, 문서 (50))
