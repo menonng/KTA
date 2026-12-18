@@ -1011,6 +1011,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         surfDecals = d;
         Object.assign((window as unknown as { __kta: object }).__kta, { surfDecals });
       });
+  // Housing-alley props and the villa door lamps (render/alleyprops.ts; 높음·최상, ?noalley: off): 8 s in.
+  let alley: import('./render/alleyprops').AlleyProps | null = null;
+  if (kit && Q.kit > 0 && !params.has('noalley'))
+    void framesDrawn
+      .then(() => new Promise((r) => setTimeout(r, 8000)))
+      .then(() => import('./render/alleyprops'))
+      .then(async (m) => {
+        alley = await m.AlleyProps.load({ game, scene, kitLayer: kit.layer, season: () => climate.season, compile: lms.onModel });
+        Object.assign((window as unknown as { __kta: object }).__kta, { alley: { stats: () => alley!.info(), flush: () => alley!.flush(camera.position), boxes: () => alley!.boxes(), buildAround: (x: number, z: number, r: number) => alley!.buildAround(x, z, r) } });
+      });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
   let railway: Railway | null = null;
@@ -3014,6 +3024,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     signLayer.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 2);
     mark('signs');
     kit?.update(camera.position, dt);
+    alley?.update(camera.position);
     mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
     if (under && !riding) {

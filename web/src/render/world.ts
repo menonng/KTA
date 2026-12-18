@@ -1578,6 +1578,85 @@ if (rDecal) {
   // white edge lines only on wide roads. OSM gives most untagged alleys a nominal 6.0 m, so the
   // yellow solid line inside each edge starts above 6.8 m (a width someone tagged), and
   // '천천히' every 140 m from 4 m.
+  // What the alleys have instead of lines (same audit, 2026-12-18 (73)): a pale concrete gutter
+  // (L형 측구) along both edges in 14 of 14 photographs, cast in 1 m lengths with a dark flow line;
+  // a steel grate in it now and then (about 3 of 14); round cast-iron manhole covers in a ring of
+  // newer asphalt, and small square valve boxes, out on the carriageway (about 8 of 14).
+  {
+    float aEd = rHw - abs(rX);
+    float aSd = step(0.0, rX);
+    float gW = rHw > 3.4 ? 0.3 : 0.4;
+    float gut = kBand(aEd, -1.0, gW, rpW.y);
+    if (gut > 0.0) {
+      vec3 gc = vec3(0.2, 0.196, 0.185) * (0.78 + 0.3 * kN(vec2(rA * 0.7, aEd * 3.0) + 11.0 + aSd * 40.0)) * (0.93 + 0.1 * kN(vec2(rA, aEd) * 9.0));
+      gc *= 1.0 - 0.3 * wear * exp(-pow((aEd - gW * 0.62) / (0.05 + rpW.y), 2.0));
+      gc *= 1.0 - 0.4 * kBand(aEd, gW - 0.025, gW + 0.005, rpW.y);
+      gc *= 1.0 - 0.45 * kPulse(rA + 0.01, 0.0, 0.016, rpW.x);
+      rc = mix(rc, gc, gut);
+      gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gut * 0.7));
+    }
+    if (rMid) {
+      // grates: one cell of 17 m per edge, a grate in a little over half of them
+      float gC = floor(rA / 17.0);
+      if (kH2(vec2(gC, aSd * 7.0 + 3.0)) < 0.55) {
+        float ga = rA - (gC * 17.0 + 2.0 + 13.0 * kH2(vec2(gC, aSd * 7.0 + 5.0)));
+        float gin = kBand(ga, -0.5, 0.5, rpW.x) * kBand(aEd, 0.03, 0.5, rpW.y);
+        if (gin > 0.0) {
+          float frm = 1.0 - kBand(ga, -0.455, 0.455, rpW.x) * kBand(aEd, 0.075, 0.455, rpW.y);
+          float bar = kPulse(ga / 0.036 + 0.5, 0.0, 0.4, rpW.x / 0.036);
+          float stl = max(frm, bar);
+          vec3 st = vec3(0.27, 0.26, 0.245) * (0.75 + 0.45 * kN(vec2(ga, aEd) * 11.0)) + vec3(0.09, 0.035, 0.0) * smoothstep(0.4, 0.9, kN(vec2(ga, aEd) * 4.0 + gC));
+          rc = mix(rc, mix(vec3(0.025, 0.024, 0.022), st, stl), gin);
+          gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gin));
+#if KTA_RELIEF >= 1
+          rJoint = max(rJoint, gin * (1.0 - stl));
+#endif
+        }
+      }
+      // covers: one cell of 31 m along the alley
+      float mC = floor((rA + 9.0) / 31.0);
+      float mH = kH2(vec2(mC, 17.0));
+      if (mH < 0.66) {
+        vec2 md = vec2(rA, rX) - vec2(mC * 31.0 - 4.0 + 21.0 * kH2(vec2(mC, 19.0)), (kH2(vec2(mC, 23.0)) - 0.5) * max(rHw - 1.4, 0.0));
+        float pw = max(rpF, 0.004);
+        if (mH < 0.5) {
+          // 648 mm cast-iron cover in its frame, in a ragged ring of newer, darker asphalt
+          float mr = length(md);
+          float pr = 0.62 + 0.08 * kN(md * 4.0 + mC);
+          float pat = 1.0 - smoothstep(pr - pw, pr + pw, mr);
+          rc *= 1.0 - 0.22 * pat;
+          rc *= 1.0 - 0.4 * kBand(mr, pr - 0.02, pr + 0.01, pw);
+          float lid = 1.0 - smoothstep(0.4 - pw, 0.4 + pw, mr);
+          if (lid > 0.0) {
+            float frm = kBand(mr, 0.33, 0.4, pw);
+            float gap = kBand(mr, 0.322, 0.334, pw);
+            // raised pattern: concentric rings and a grid of studs, the high points polished
+            float rings = kPulse(mr / 0.055, 0.0, 0.35, pw / 0.055);
+            float studs = kPulse(md.x / 0.045, 0.0, 0.45, pw / 0.045) * kPulse(md.y / 0.045, 0.0, 0.45, pw / 0.045);
+            float hi = mr < 0.12 ? rings : max(rings * step(0.27, mr), studs);
+            vec3 iron = vec3(0.065, 0.062, 0.058) * (0.8 + 0.35 * kN(md * 13.0)) + vec3(0.05, 0.02, 0.0) * smoothstep(0.5, 0.9, kN(md * 5.0 + mC * 3.0));
+            iron = mix(iron, vec3(0.13, 0.127, 0.12), hi * 0.6 + frm * 0.3);
+            iron *= 1.0 - 0.8 * gap;
+            rc = mix(rc, iron, lid);
+            gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lid * 0.8));
+#if KTA_RELIEF >= 1
+            rJoint = max(rJoint, lid * gap);
+#endif
+          }
+        } else {
+          // small square valve box (제수변), 0.32 m, on a darker patch
+          vec2 qd = abs(md);
+          float box = kBand(qd.x, -1.0, 0.16, pw) * kBand(qd.y, -1.0, 0.16, pw);
+          float pat = kBand(qd.x, -1.0, 0.3, pw) * kBand(qd.y, -1.0, 0.3, pw);
+          rc *= 1.0 - 0.18 * pat;
+          vec3 iron = vec3(0.08, 0.077, 0.074) * (0.85 + 0.3 * kN(md * 17.0));
+          iron *= 1.0 - 0.5 * kPulse(md.x / 0.06 + 0.5, 0.0, 0.25, pw / 0.06) * step(qd.x, 0.12) * step(qd.y, 0.12);
+          iron *= 1.0 - 0.7 * (1.0 - kBand(qd.x, -1.0, 0.145, pw) * kBand(qd.y, -1.0, 0.145, pw));
+          rc = mix(rc, iron, box);
+        }
+      }
+    }
+  }
   if (rHw > 3.4) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.3, 0.45, rpW.y));
   float aa = rA + 17.0;
   float along = mod(aa, 140.0);
