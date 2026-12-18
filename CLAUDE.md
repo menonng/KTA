@@ -110,11 +110,11 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 표면 요철 (변위 매핑 대체, 2026-12-18, `web/src/render/relief.ts`, `render/surfacedecals.ts`, 문서 (67))
 - WebGL2에는 테셀레이션이 없어 픽셀 셰이더의 시차 추적(POM)과 해석식 요철로 대신합니다. 품질 필드 `relief`(낮음·기본 0, 높음 2, 최상 3)가 기존 도로·지면·외벽 프로그램 안의 `#define KTA_RELIEF`로 들어가 **프로그램 수가 늘지 않고, 0이면 전처리기가 모두 지워 예전과 같습니다.** 새 셰이더 코드도 `#if KTA_RELIEF >= n`으로 감쌉니다. 끄기 `?qo=relief:0`, 설정 화면 '표면 요철'
-- 300 mm 보도블록은 텍스처 없이 블록 단면(블록별 ±2 mm 높이·기울기, 6 mm 모따기, 9 mm 아래 모래 줄눈, `kPaveH`)을 시선으로 추적합니다. 벽돌·타일·화강석·금속 판 외벽과 사진 포장(벽돌·인터로킹 블록)은 Poly Haven 높이 지도(`web/public/textures/relief/*.png`, 첫 프레임 뒤 받음, `tools/asset-pipeline/fetch_heights.py`)로 POM을 합니다. 사진 조회 좌표만 옮기고 창·층선·판 줄눈(`fU`, `fV`)은 그대로입니다
+- 300 mm 보도블록은 텍스처 없이 블록 단면(블록별 ±2 mm 높이·기울기, 6 mm 모따기, 9 mm 아래 모래 줄눈, `kPaveH`)을 시선으로 추적합니다. 벽돌·타일·화강석·금속 판 외벽과 사진 포장(벽돌·인터로킹 블록)은 Poly Haven 높이 지도(`web/public/textures/relief/*.png`, 첫 프레임 뒤 받음, `tools/asset-pipeline/fetch_heights.py`)로 POM을 합니다. 사진 조회 좌표만 옮기고 창·층선·판 줄눈(`fU`, `fV`)은 그대로입니다. 최상은 해 쪽으로 다시 재서 줄눈·벽돌 윗모서리 밑 그림자를 넣습니다(`kPomShadow`, `kPaveSun`)
 - 젖으면 물이 줄눈부터 차고(`rJoint`), 눈은 줄눈에 남고 솟은 블록에서 먼저 녹습니다(`SURFACE_WEATHER`의 `rH`·`rJoint`)
 - 높음·최상에서는 아스팔트 마모 데칼(실링 선·균열·기름·둥근 보수·배수 쪽 모래·타이어 자국·포장 이음, `surface:decals`)을 플레이어 55 m 안에 깝니다. 코어의 `roads_near`로 놓고 고가 밑·위는 건너뜁니다
 - 최상 단계 조절(`main.ts` `LADDER` 네 번째 값)은 해상도보다 먼저 시차 단계를 줄입니다(1 → 0.5 → 0). 디버그 `__kta.relief(k)`, `__kta.surfDecals.stats`, `__kta.roadsNear(x, z, r)`
-- 한계: 깊이 버퍼·그림자 지도·GTAO는 평평한 면 그대로라 실루엣과 면 가장자리에서 평평함이 보입니다. 진짜 정점 변위 패치(가로수 뿌리 들림)는 하지 않았습니다. 실제 GPU 비용은 재지 못했습니다
+- 한계: 깊이 버퍼·그림자 지도·GTAO는 평평한 면 그대로라 실루엣과 면 가장자리에서 평평함이 보입니다. 진짜 정점 변위 패치(가로수 뿌리 들림)는 하지 않았습니다. 실제 GPU 비용은 재지 못했습니다(SwiftShader에서는 최상 벽돌 포장 근접 장면이 한 프레임 약 30 % 느렸고, 시차를 꺼도 그대로라 분기를 양쪽 다 실행하는 소프트웨어 렌더러의 특성으로 봅니다)
 
 ### 시비·방관 시스템
 - 새 대사 음성 생성(`tools/voice/lines.json`). Chatterbox TTS가 있는 환경에서 합니다.
