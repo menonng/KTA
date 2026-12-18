@@ -42,7 +42,7 @@ import { Post } from './render/post';
 import { installUltraMaterials } from './render/ultramat';
 import { installTopSnow, topSnowState, updateTopSnow } from './render/topsnow';
 import { Breath } from './render/breath';
-import { loadTextures } from './render/textures';
+import { HD_NOW, loadTextures, upgradeTextures } from './render/textures';
 import { PropStreamer, buildStreetDetails, updateLampCones } from './render/props';
 import { Kit } from './render/kit';
 import { bakeMs } from './render/kit/tex';
@@ -271,6 +271,7 @@ async function boot() {
   };
 
   const tex = await texP;
+  if (HD_NOW) void upgradeTextures(renderer, tex); // tests: HD wall/ground set during start-up
   await pause('거리');
   const world = buildWorld(game, memory, scene, env.night, tex, { uTop: env.uniforms.uTop, uHorizon: env.uniforms.uHorizon });
   await pause('역 출입구');
@@ -972,6 +973,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const framesDrawn = new Promise<void>((r) => (onFrames = r));
   // Surface relief's height maps (render/relief.ts), after the first frames (flat until then).
   void framesDrawn.then(() => loadReliefHeights(renderer)).catch((e) => console.warn('relief heights', e));
+  // 높음·최상: the HD wall and ground photo arrays replace the small ones (render/textures.ts).
+  void framesDrawn.then(() => upgradeTextures(renderer, tex));
   // Surveyed building facades (small table, after the first frames).
   void framesDrawn.then(() => loadFacadeTable(game, here.id, (la, lo) => fromLatLon(here, la, lo), () => kit?.facade?.replan()));
   // 한강 in 3D (render/hanriver.ts): banks, water, islands and bridges, after the first frames;
@@ -2033,7 +2036,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** 최상's cost ladder (render scale, shadow map size, shadow redraw interval): read or set the step. */
     rung: (i?: number) => (i !== undefined && setRung(i), { rung, step: LADDER?.[rung] ?? null, steps: LADDER?.length ?? 0 }),
     /** Surface relief (render/relief.ts): tier level, ladder factor (set k 0..1), height maps loaded. */
-    relief: (k?: number) => (k !== undefined && (RELIEF.uRelief.value = k), { level: Q.relief, k: RELIEF.uRelief.value, heights: (RELIEF.tWallH.value.image as { width: number }).width > 1 }),
+    surfTex: () => ({ state: tex.state, mb: +(tex.bytes / 1048576).toFixed(1), ms: tex.hdMs, ...tex.info }),
+    relief: (k?: number) => (k !== undefined && (RELIEF.uRelief.value = k),{ level: Q.relief, k: RELIEF.uRelief.value, heights: (RELIEF.tWallH.value.image as { width: number }).width > 1 }),
     /** Debug (relief comparisons): roads within r of (x, z) as the core lists them, and whether the point is downtown. */
     roadsNear: (x: number, z: number, r: number) => ({ downtown: isDowntown(x, z), roads: Array.from(game.roads_near(x, z, r)) }),
     opaqueSort: async (mode: 'banded' | 'three') => {

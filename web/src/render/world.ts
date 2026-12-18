@@ -1759,8 +1759,8 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.uniforms.uNight = night;
     s.uniforms.uShopMap = SHOP_PLANS.map;
     s.uniforms.uShopRect = SHOP_PLANS.rect;
-    s.uniforms.tWallA = { value: tex.wallA };
-    s.uniforms.tWallN = { value: tex.wallN };
+    s.uniforms.tWallA = tex.u.tWallA; // shared: the HD set swaps in later (render/textures.ts)
+    s.uniforms.tWallN = tex.u.tWallN;
     s.uniforms.uTop = sky.uTop;
     s.uniforms.uHorizon = sky.uHorizon;
     s.uniforms.uWet = SURFACE.uWet;
@@ -1896,8 +1896,8 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER);
     if (Q.relief) Object.assign(s.uniforms, RELIEF); // surface relief (render/relief.ts)
-    s.uniforms.tGroundA = { value: tex.groundA };
-    s.uniforms.tGroundN = { value: tex.groundN };
+    s.uniforms.tGroundA = tex.u.tGroundA; // shared: the HD set swaps in later (render/textures.ts)
+    s.uniforms.tGroundN = tex.u.tGroundN;
     s.uniforms.tBusText = { value: busText() };
     s.uniforms.uWet = SURFACE.uWet;
     s.uniforms.uSnow = SURFACE.uSnow;
