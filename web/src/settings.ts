@@ -83,6 +83,14 @@ export interface QualitySpec {
   nightLight: boolean;
   /** 높음·최상 (render/headbeams.ts): low-beam headlamps as real lights (cut-off, falloff, lit walls). */
   beams: boolean;
+  /**
+   * Surface relief (render/relief.ts), the stand-in for tessellated displacement: 0 off (normals
+   * only, as before), 1 analytic relief shading (block heights, chamfers, joint occlusion), 2 adds
+   * parallax occlusion near the camera (pavement joints traced against the block profile, photo
+   * height maps on brick and tile walls, water and snow settling in the joints), 3 adds more steps
+   * and the sun's shadow inside the joints. Fixed per page load (a #define in the shaders).
+   */
+  relief: 0 | 1 | 2 | 3;
 }
 
 export const QUALITY: Record<QualityId, QualitySpec> = {
@@ -91,28 +99,28 @@ export const QUALITY: Record<QualityId, QualitySpec> = {
     pixelRatio: 1, supersample: 1, scale: 0.6, minScale: 0.5, shadow: 0, shadowEvery: 2, ao: false, aoFull: false, ssrSteps: 0, bloom: 0, msaa: 0, fxaa: false,
     lensDrops: false, shafts: false, texSkip: 3, aniso: 1, shader: 0, ibl: 0.35, crowd: 60, traffic: 0.5, particles: 0.3, far: 420, fog: 2.6, lod: 0.45, kit: 0, clutter: 0,
     minLod: 2, animFps: 10, gaze: false, lean: false, retro: 1,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, nightLight: false, beams: false,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, nightLight: false, beams: false, relief: 0,
   },
   basic: {
     id: 'basic', label: '기본', note: '2000년대 중반 오픈월드 느낌 · 평면 창문, 흐린 텍스처, 그림자 대신 발밑 음영',
     pixelRatio: 1, supersample: 1, scale: 0.8, minScale: 0.6, shadow: 0, shadowEvery: 2, ao: false, aoFull: false, ssrSteps: 0, bloom: 0.5, msaa: 0, fxaa: true,
     lensDrops: false, shafts: false, texSkip: 2, aniso: 2, shader: 1, ibl: 0.5, crowd: 100, traffic: 0.75, particles: 0.5, far: 700, fog: 1.8, lod: 0.7, kit: 0, clutter: 0,
     minLod: 1, animFps: 15, gaze: false, lean: false, retro: 0.6,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, nightLight: false, beams: false,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, nightLight: false, beams: false, relief: 0,
   },
   high: {
     id: 'high', label: '높음', note: '권장 · 실내가 보이는 창, 그림자, 주변광 차폐, 젖은 노면 반사',
     pixelRatio: 1, supersample: 1, scale: 1, minScale: 0.6, shadow: 2048, shadowEvery: 2, ao: true, aoFull: false, ssrSteps: 18, bloom: 1, msaa: 4, fxaa: true,
     lensDrops: true, shafts: false, texSkip: 0, aniso: 4, shader: 2, ibl: 1, crowd: 160, traffic: 1, particles: 1, far: 1600, fog: 1, lod: 1, kit: 60, clutter: 0.55,
     minLod: 0, animFps: 0, gaze: true, lean: true, retro: 0,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, nightLight: true, beams: true,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, nightLight: true, beams: true, relief: 2,
   },
   ultra: {
     id: 'ultra', label: '최상', note: '고사양 그래픽카드용 · 고해상도 렌더, TAA, 부드러운 4K 그림자, 지평선 AO, 볼류메트릭 빛, 먼 거리까지 세밀',
     pixelRatio: 2, supersample: 1.25, scale: 1, minScale: 0.5, shadow: 4096, shadowEvery: 1, ao: true, aoFull: true, ssrSteps: 32, bloom: 1, msaa: 4, fxaa: true,
     lensDrops: true, shafts: true, texSkip: 0, aniso: 16, shader: 2, ibl: 1, crowd: 240, traffic: 1.3, particles: 1.6, far: 2200, fog: 1, lod: 1.8, kit: 90, clutter: 1,
     minLod: 0, animFps: 0, gaze: true, lean: true, retro: 0,
-    taa: true, gtao: true, contact: true, pcss: true, volSteps: 16, film: true, shadowBox: 52, nightLight: true, beams: true,
+    taa: true, gtao: true, contact: true, pcss: true, volSteps: 16, film: true, shadowBox: 52, nightLight: true, beams: true, relief: 3,
   },
 };
 export const QUALITY_ORDER: QualityId[] = ['low', 'basic', 'high', 'ultra'];
@@ -311,6 +319,7 @@ export const TECHS: { key: keyof QualitySpec; label: string; note: string }[] = 
   { key: 'ssrSteps', label: '젖은 노면 반사', note: '비 올 때 화면 공간 반사' },
   { key: 'nightLight', label: '자연스러운 밤 조명', note: '끄면 예전처럼 고르게 밝힌 밤' },
   { key: 'beams', label: '전조등 실광원', note: '끄면 바닥에 그린 전조등 빛' },
+  { key: 'relief', label: '표면 요철(시차·변위)', note: '보도블록 줄눈·벽돌 줄눈의 깊이. 끄면 법선만' },
 ];
 // (not under ?quality: comparisons and tests always see the tier as defined)
 if (!forced) for (const k of settings.techOff) {

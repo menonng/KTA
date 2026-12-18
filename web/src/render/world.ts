@@ -15,6 +15,7 @@ import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
 import { NATURAL_NIGHT, SPILL_NATURAL } from './nightlook';
 import { PAD_ON, terrainOn, terrainT } from './terrain';
 import { GroundTiles } from './terrainground';
+import { RELIEF, reliefHead, reliefKey } from './relief';
 
 const HASH = /* glsl */ `
 // Sine-free hashes (stable for large inputs on all GPUs).
@@ -601,7 +602,28 @@ if (fRoof > 0.5) {
     unitTilt = (vec2(h0, h1) - 0.5) * (fMat > 5.5 ? 0.12 : 0.04) * uF;
     wuv += vec2(h0, h1) * 3.0 * uF;
   }
+#if KTA_RELIEF >= 2
+  // Parallax occlusion on the photo cladding (render/relief.ts kPomArr against the material's
+  // height map): brick 14 mm mortar, facade tile 5, granite 4, panels 6. Only the photo lookups
+  // move; windows, floor bands and the unit joints stay on fU, fV.
+  float wDep = 0.0;
+  {
+    float pomD = layer < 1.5 ? 0.014 : layer > 2.5 && layer < 3.5 ? 0.005 : layer > 4.5 && layer < 5.5 ? 0.004 : layer > 6.5 && layer < 7.5 ? 0.006 : 0.0;
+    if (pomD > 0.0 && fFen < 2.5 && farF < 0.99) {
+      vec2 duW = vec2(fUs * rT.x, rT.y) / max(rT.z, 0.3) * (pomD / scale);
+      int nW = kReliefSteps(length(duW) / max(max(length(dwx), length(dwy)), 1e-6));
+      if (nW > 0) {
+        vec3 ph = kPomArr(tWallH, layer, wuv, duW, dwx, dwy, nW);
+        wuv = ph.xy;
+        wDep = ph.z;
+      }
+    }
+  }
+#endif
   vec3 wcol = textureGrad(tWallA, vec3(wuv, layer), dwx, dwy).rgb * tint * unitTone;
+#if KTA_RELIEF >= 2
+  wcol *= 1.0 - 0.5 * wDep; // deep mortar and tile joints are occluded
+#endif
   // Campus paint is a cool white or grey, not the warm render of the housing alleys.
   if (fZone > 6.5 && layer == 2.0) wcol = mix(wcol, vec3(dot(wcol, vec3(0.3, 0.59, 0.11))) * 1.1, 0.8);
   if (fKind == 5.0) {
@@ -1259,6 +1281,17 @@ float rDt = kDowntown(vGP.xz);
 vec2 rpW = vec2(length(vec2(dFdx(rA), dFdy(rA))), length(vec2(dFdx(rX), dFdy(rX))));
 float rpF = max(rpW.x, rpW.y);
 vec2 rgW = fwidth(vGP.xz); // world footprint (patterns laid in world metres, 광화문광장)
+#if KTA_RELIEF >= 2
+// Surface relief (render/relief.ts): the view ray under the surface and the sun, both in road
+// metres per metre of depth / rise, from screen derivatives taken here outside every branch.
+vec2 rRdx = dFdx(vec2(rA, rX)), rRdy = dFdy(vec2(rA, rX));
+mat2 rJac = kSurfJac(dFdx(vGP.xz), dFdy(vGP.xz), rRdx, rRdy);
+vec3 rRd = normalize(vGP - ktaCam);
+vec2 rView = rJac * (rRd.xz / max(-rRd.y, 0.3));
+if (dot(rView, rView) > 16.0) rView *= 4.0 / length(rView); // seams of the ribbon (rA jumps)
+vec2 rSunV = rJac * (uSunL.xz / max(uSunL.y, 0.15));
+if (dot(rSunV, rSunV) > 16.0) rSunV *= 4.0 / length(rSunV);
+#endif
 float gl = 0.0;
 vec2 guv = vec2(rA, rX) / 4.0;
 if (rK > 5.5 && rK < 6.5) { gl = 2.0; guv = vec2(rA, rX) / 2.0; }
@@ -1271,7 +1304,20 @@ if (rK > 8.5 && rK < 9.5) {
   // Pavement (보도): 300 x 300 mm grey concrete blocks in stack bond along the
   // kerb, sand joints, a few newer replacement blocks; 200 mm granite kerb top.
   guv = rp;
-  vec2 bp = rp / 0.3;
+  // rq: the point the eye sees on the blocks (moved by the relief trace below, else rp)
+  vec2 rq = rp;
+#if KTA_RELIEF >= 2
+  // Parallax (render/relief.ts kPaveTrace): the view ray traced into the blocks' own profile, so
+  // the far chamfer and the sand show in the joints and the near arris hides them as the eye
+  // lowers. Only while the 13 mm deep trace moves a pixel or more (a few metres at grazing view);
+  // not on the kerb top and not where the downtown slabs replace the blocks.
+  int rN = vertical || rX < 0.25 || rDt > 0.99 ? 0 : kReliefSteps(length(rView) * 0.013 / max(rpF, 1e-5));
+  if (rN > 0) {
+    vec3 hit = kPaveTrace(rp, rView, rN);
+    rq = hit.xy;
+  }
+#endif
+  vec2 bp = rq / 0.3;
   vec2 bw = rpW / 0.3;
   vec2 bi = floor(bp);
   vec2 bf = fract(bp) - 0.5;
@@ -1284,9 +1330,9 @@ if (rK > 8.5 && rK < 9.5) {
   vec3 blk = vec3(0.44, 0.43, 0.41) * (0.9 + 0.15 * h1);
   if (h2 < 0.05) blk *= mix(vec3(1.0), vec3(0.8, 0.82, 0.86), bF);
   else if (h2 > 0.975) blk *= mix(vec3(1.0), vec3(1.07, 1.05, 1.0), bF);
-  float gr = rNear ? mix(0.5, kN(rp * 23.0), 1.0 - smoothstep(0.012, 0.03, rpF)) * 0.6 + mix(0.5, kN(rp * 61.0), 1.0 - smoothstep(0.004, 0.012, rpF)) * 0.4 : 0.5;
+  float gr = rNear ? mix(0.5, kN(rq * 23.0), 1.0 - smoothstep(0.012, 0.03, rpF)) * 0.6 + mix(0.5, kN(rq * 61.0), 1.0 - smoothstep(0.004, 0.012, rpF)) * 0.4 : 0.5;
   blk *= 0.9 + 0.16 * gr;
-  blk *= (0.86 + 0.18 * kN(rp * 0.09 + 2.0)) * (0.95 + 0.08 * kN(rp * 0.7 + 8.0));
+  blk *= (0.86 + 0.18 * kN(rq * 0.09 + 2.0)) * (0.95 + 0.08 * kN(rq * 0.7 + 8.0));
   // Sand joints on the block edges: box-filtered, with the authored 18 mm softness up close.
   vec2 jw = max(bw, vec2(0.018));
   float joint = max(kPulse(bp.x + 0.019, 0.0, 0.038, jw.x), kPulse(bp.y + 0.019, 0.0, 0.038, jw.y));
@@ -1295,6 +1341,33 @@ if (rK > 8.5 && rK < 9.5) {
   // before the bevel shrinks below a pixel.
   vec2 edir = ed.x < ed.y ? vec2(sign(bf.x), 0.0) : vec2(0.0, sign(bf.y));
   gNt = normalize(vec3(edir * (1.0 - smoothstep(0.0, 0.045, e)) * 0.7 * (1.0 - smoothstep(0.02, 0.07, max(bw.x, bw.y))), 1.0));
+#if KTA_RELIEF >= 1
+  {
+    // Relief shading (render/relief.ts kPaveH): the blocks' laid profile in place of the flat band
+    // while its 8 mm chamfers still cover about a pixel; the painted joint beyond that.
+    float pe;
+    float ph = kPaveH(rq, pe);
+    float fine = (1.0 - smoothstep(0.003, 0.009, rpF)) * (vertical ? 0.0 : 1.0);
+    // sand in the gap (box-filtered over the pixel), dark and occluded down there
+    float sand = 1.0 - smoothstep(0.0025 - 0.5 * rpF, 0.0025 + 0.5 * rpF, pe);
+    float cham = (1.0 - smoothstep(0.0085 - 0.5 * rpF, 0.0085 + 0.5 * rpF, pe)) * (1.0 - sand);
+    vec3 sandC = vec3(0.3, 0.27, 0.22) * (0.8 + 0.3 * kN(rq * 140.0));
+    // the chamfer: the block's own face turned 45 degrees to the joint, a little occluded
+    vec3 prof = mix(blk * mix(1.0, 0.82, cham), sandC * 0.55, sand);
+#if KTA_RELIEF >= 3
+    // the sun (or moon) down in the joint: shadowed by the arris on the far side
+    if (rN > 0 && ph < 0.0) prof *= mix(0.55, 1.0, kPaveSun(rq, ph, rSunV));
+#endif
+    rc = mix(rc, prof, fine);
+    // per-block lean (half a degree at most) as a normal, a block covering a few pixels
+    vec2 tilt = (vec2(kH2(bi * 1.91 + 3.0), kH2(bi * 2.37 + 8.0)) - 0.5) * 0.017;
+    vec3 nProf = normalize(vec3(edir * cham * 0.9 - tilt * bF * 2.5, 1.0));
+    gNt = normalize(mix(gNt, nProf, fine));
+    gNt.xy -= tilt * bF * 2.5 * (1.0 - fine);
+    rH = ph * fine;
+    rJoint = sand * fine;
+  }
+#endif
   if (rDt > 0.0) {
     // Downtown: granite slabs, the long side along the kerb, or the avenue's own pavement
     // (render/streetstyle.ts), and the yellow guide line along the kerb.
@@ -1303,8 +1376,16 @@ if (rK > 8.5 && rK < 9.5) {
     if (rHw > 2.5) pv = kTactile(pv, rp, rpW, rX);
     rc = mix(rc, pv, rDt);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), rDt));
+#if KTA_RELIEF >= 1
+    rH *= 1.0 - rDt;
+    rJoint *= 1.0 - rDt;
+#endif
   }
   if (rX < 0.2) {
+#if KTA_RELIEF >= 1
+    rH = 0.0;
+    rJoint = 0.0;
+#endif
     // Granite kerb top (화강석 경계석), 1 m stones.
     // Granite speckle (4 mm grains): their mean once a grain is under a pixel.
     float sp = kH2(floor(rp * 260.0) + 3.0);
@@ -1384,8 +1465,27 @@ if (rK > 8.5 && rK < 9.5) {
     rc = mix(rc, vec3(0.5, 0.12, 0.1) * grit * (0.9 + 0.15 * kN(rp * 0.4)), band * 0.92);
   }
 } else {
+#if KTA_RELIEF >= 2
+  {
+    // Photo pavers (brick pavement, interlocking blocks): parallax against their height map
+    // (render/relief.ts kPomArr), 12 mm deep joints, the lookups at the plain uv's mip level.
+    vec2 gx = rRdx * 0.5, gy = rRdy * 0.5;
+    int gN = vertical ? 0 : kReliefSteps(length(rView) * 0.012 / max(rpF, 1e-5));
+    float gDep = 0.0;
+    if (gN > 0) {
+      vec3 ph = kPomArr(tGroundH, gl, guv, rView * 0.012 * 0.5, gx, gy, gN);
+      guv = ph.xy;
+      gDep = ph.z;
+    }
+    rc = textureGrad(tGroundA, vec3(guv, gl), gx, gy).rgb * 0.85 * (1.0 - 0.4 * gDep);
+    gNt = textureGrad(tGroundN, vec3(guv, gl), gx, gy).xyz * 2.0 - 1.0;
+    rJoint = smoothstep(0.62, 0.95, gDep);
+    rH = -0.012 * gDep;
+  }
+#else
   rc = texture(tGroundA, vec3(guv, gl)).rgb * 0.85;
   gNt = texture(tGroundN, vec3(guv, gl)).xyz * 2.0 - 1.0;
+#endif
   rc *= (0.86 + 0.2 * kN(rp * 0.07 + 2.0)) * (0.93 + 0.12 * kN(rp * 0.6 + 8.0));
   if (rDt > 0.0) {
     // Downtown footways and pedestrian streets: granite slabs (or the avenue's pavement), not
@@ -1479,6 +1579,10 @@ float snowC = 0.0;
 vec2 ripN = vec2(0.0);
 if (uWet > 0.0) {
   puddle = smoothstep(0.56, 0.7, kN(vGP.xz * 0.11) * 0.7 + kN(vGP.xz * 0.6) * 0.3 - 0.3 * (1.0 - uPuddle)) * min(uPuddle * 3.0, 1.0);
+#if KTA_RELIEF >= 1
+  // (relief, render/relief.ts) water runs into the joints first, then films the sunk blocks
+  puddle = max(puddle, min(uWet * 1.6, 1.0) * max(rJoint * 0.9, smoothstep(-0.0006, -0.0022, rH) * min(uPuddle * 2.0, 1.0) * 0.7));
+#endif
   // Raindrop rings: two staggered grids of impacts, each ring expanding and fading in ~1 s.
   // Their slope tilts the normal (strongest in puddles, where the water stands).
   float near = 1.0 - smoothstep(12.0, 30.0, length(vGP - ktaCam));
@@ -1501,6 +1605,10 @@ if (uWet > 0.0) {
 if (uSnow > 0.0) {
   float snowN = kN(vGP.xz * 0.35) * 0.5 + kN(vGP.xz * 1.9) * 0.32 + kN(vGP.xz * 7.3) * 0.18;
   snowC = min(uSnow * 2.0, 1.0) * smoothstep(0.8 - 0.5 * uSnow, 1.0 - 0.5 * uSnow, snowN * snowMask + 0.2 * snowMask);
+#if KTA_RELIEF >= 1
+  // (relief) a dusting lies on in the joints after the tops have lost it; proud blocks clear first
+  snowC = max(snowC * (1.0 - 0.6 * smoothstep(0.0004, 0.0018, rH) * (1.0 - smoothstep(0.6, 1.0, uSnow))), rJoint * snowMask * min(uSnow * 4.0, 1.0) * (0.5 + 0.4 * kN(vGP.xz * 3.0)));
+#endif
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.86, 0.9), snowC);
 }
 `;
@@ -1633,13 +1741,14 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.uniforms.uFacPar = FACADE_TABLE.uFacPar;
     s.uniforms.uFacRect = FACADE_TABLE.uFacRect;
     Object.assign(s.uniforms, FACADE_GLASS); // breakable glass (render/glassfx.ts)
+    if (Q.relief) Object.assign(s.uniforms, RELIEF); // surface relief (render/relief.ts)
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aFacade;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade.xy;\nvFacadeId = aFacade.zw;\nvWP = (modelMatrix * vec4(position, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * normal);\n' + PAD_VARYING);
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${INTERIOR}\n${FACADE_GLASS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${INTERIOR}\n${FACADE_GLASS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
@@ -1647,7 +1756,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-15-q' + Q.shader;
+  m.customProgramCacheKey = () => 'kta-facade-tex-15-q' + Q.shader + reliefKey();
   return m;
 }
 
@@ -1757,6 +1866,7 @@ if (abs(vGP.y) < 0.6 && kChannel(vGP.xz)) discard;`;
 function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER);
+    if (Q.relief) Object.assign(s.uniforms, RELIEF); // surface relief (render/relief.ts)
     s.uniforms.tGroundA = { value: tex.groundA };
     s.uniforms.tGroundN = { value: tex.groundN };
     s.uniforms.tBusText = { value: busText() };
@@ -1772,8 +1882,8 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
       // the land's slope (render/terrain.ts): the shading normal leans with the drawn ground
       .replace('#include <project_vertex>', '#include <project_vertex>\nvGN = ktaShear(vGN, vGP);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${body}\n${SURFACE_WEATHER}`)
+      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${reliefHead(true)}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${Q.relief ? 'float rH = 0.0, rJoint = 0.0;' : ''}\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}`);
   };
@@ -1787,7 +1897,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-13-q' + Q.shader;
+  m.customProgramCacheKey = () => 'kta-road-tex-13-q' + Q.shader + reliefKey();
   return m;
 }
 
@@ -1799,13 +1909,35 @@ export function createGroundMaterial(tex: TextureSet) {
      if (gRv.x > 0.0) discard; // over the Han (render/hanriver.ts draws the banks and the water)
      vec2 guv = vGP.xz / 2.0;
      vec2 gpW = fwidth(vGP.xz);
+#if KTA_RELIEF >= 2
+     // brick pavers' parallax (render/relief.ts kPomArr), as on the paver roads
+     vec2 ggx = dFdx(guv), ggy = dFdy(guv);
+     vec3 gRd = normalize(vGP - ktaCam);
+     vec2 gView = gRd.xz / max(-gRd.y, 0.3);
+     int gN = kReliefSteps(length(gView) * 0.012 / max(max(gpW.x, gpW.y), 1e-5));
+     float gDep = 0.0;
+     if (gN > 0) {
+       vec3 ph = kPomArr(tGroundH, 1.0, guv, gView * 0.006, ggx, ggy, gN);
+       guv = ph.xy;
+       gDep = ph.z;
+     }
+     vec3 gNt = textureGrad(tGroundN, vec3(guv, 1.0), ggx, ggy).xyz * 2.0 - 1.0;
+     vec3 gc = textureGrad(tGroundA, vec3(guv, 1.0), ggx, ggy).rgb * 0.85 * (1.0 - 0.4 * gDep);
+     rJoint = smoothstep(0.62, 0.95, gDep);
+     rH = -0.012 * gDep;
+#else
      vec3 gNt = texture(tGroundN, vec3(guv, 1.0)).xyz * 2.0 - 1.0;
      vec3 gc = texture(tGroundA, vec3(guv, 1.0)).rgb * 0.85;
+#endif
      gc *= (0.86 + 0.2 * kN(vGP.xz * 0.07 + 2.0)) * (0.93 + 0.12 * kN(vGP.xz * 0.6 + 8.0));
      if (gRv.y > 0.02) {
        // riverside park (한강공원): lawn
        gc = mix(gc, kLawn(vGP.xz, gpW), smoothstep(0.02, 0.6, gRv.y));
        gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gRv.y * 0.8));
+#if KTA_RELIEF >= 1
+       rJoint *= 1.0 - smoothstep(0.02, 0.6, gRv.y);
+       rH *= 1.0 - smoothstep(0.02, 0.6, gRv.y);
+#endif
      }
      float gDt = kDowntown(vGP.xz);
      if (gDt > 0.0) {
@@ -1813,6 +1945,10 @@ export function createGroundMaterial(tex: TextureSet) {
        int gSt = kStreet(vGP.xz);
        gc = mix(gc, gSt > 0 ? kPave(vGP.xz, gpW, gSt, -1.0, 0.0) : kSlab(vGP.xz, gpW), gDt);
        gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gDt));
+#if KTA_RELIEF >= 1
+       rJoint *= 1.0 - gDt;
+       rH *= 1.0 - gDt;
+#endif
      }
      if (distance(vGP, ktaCam) < 40.0) {
        vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
@@ -1823,7 +1959,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-11-q' + Q.shader;
+  m.customProgramCacheKey = () => 'kta-ground-tex-11-q' + Q.shader + reliefKey();
   return m;
 }
 
