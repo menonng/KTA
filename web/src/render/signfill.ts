@@ -89,7 +89,7 @@ export function makeSignFill(atlas: SignAtlas) {
   const boards = pick((m) => m.st === 'flex' && !!m.c && (up.has(m.c) || mk.has(m.c)) && m.box !== null);
   const rents = pick((m) => m.st === 'banner' && m.c === 'rent');
   const ads = pick((m) => m.st === 'board');
-  const stats = { walls: 0, panels: 0, sheets: 0, boards: 0, roofs: 0 };
+  const stats = { walls: 0, panels: 0, sheets: 0, boards: 0, roofs: 0, noRoom: 0, clash: 0 };
 
   /** Existing flat signs on a wall (along-wall extent and height band), to keep clear of. */
   type Occ = [number, number, number, number];
@@ -155,10 +155,11 @@ export function makeSignFill(atlas: SignAtlas) {
             const wr = hash(hx, hz, 31 + s);
             let w: number, h: number, y: number, set: Art[], off: number;
             if (kind === 'board') {
-              // a board over the storey's windows (most of it), 1.5-2.3 m
-              h = Math.min(1.5 + 0.8 * hash(hx, hz, 41 + s), b.h - 0.3 - s * STOREY - 0.55);
+              // a board over the storey's windows (most of it), up to 1.5-2.3 m
+              // (its foot clear of the fascia band of the storey below: 1.0 m over the floor)
+              h = Math.min(1.5 + 0.8 * hash(hx, hz, 41 + s), b.h - 0.3 - s * STOREY - 1.0);
               w = Math.min(uw - 0.3, Math.max(2.6, uw * (0.8 + 0.18 * wr)), 12);
-              y = s * STOREY + 0.55 + h * 0.5;
+              y = s * STOREY + 1.0 + h * 0.5;
               set = zone === 4 && market.length && hash(hx, hz, 51) < 0.6 ? market : boards.length ? boards : panels;
               off = 0.25;
             } else if (kind === 'sheet') {
@@ -176,8 +177,14 @@ export function makeSignFill(atlas: SignAtlas) {
               set = zone === 4 && market.length && hash(hx, hz, 52) < 0.5 ? market : panels;
               off = 0.25;
             }
-            if (w < 1.8 || h < 0.7 || y + h * 0.5 > b.h - 0.25) continue;
-            if (!free(um - w * 0.5, um + w * 0.5, y - h * 0.5, y + h * 0.5)) continue;
+            if (w < 1.8 || h < 0.7 || y + h * 0.5 > b.h - 0.25) {
+              stats.noRoom++;
+              continue;
+            }
+            if (!free(um - w * 0.5, um + w * 0.5, y - h * 0.5, y + h * 0.5)) {
+              stats.clash++;
+              continue;
+            }
             occ.push([um - w * 0.5, um + w * 0.5, y - h * 0.5, y + h * 0.5]);
             const art = set[Math.floor(hash(hx, hz, 61 + s * 7 + u) * set.length)];
             out.push({ x: hx + nx * off, y, z: hz + nz * off, yaw, w, h, label: art.l, vertical: false, mount: 0, iw: h * art.aspect, fill: 1 });
