@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { STREET } from './streetstyle';
 import { canvas, rng } from './roadside';
+import { GUIDE_FIRST_SLOT, GUIDE_SLOTS, paintGuideSlots } from './guidelines';
 
 /**
  * Painted lane markings near the camera (docs/implementation-plan.md 2026-12-10 (33)): the core's
@@ -17,8 +18,9 @@ import { canvas, rng } from './roadside';
  */
 
 /** Atlas slots (kta_core::lanes::tile): white paint, yellow paint, ahead, left, ahead + left,
- *  ahead + right; 8 slots of 128 x 640 px (1 m x 5 m for the arrows). */
-const SLOTS = 8;
+ *  ahead + right, two spare, then the colour guide lines (render/guidelines.ts, 8-17); slots of
+ *  128 x 640 px (1 m x 5 m for the arrows). */
+const SLOTS = GUIDE_FIRST_SLOT + GUIDE_SLOTS;
 const TW = 128;
 const TH = 640;
 
@@ -103,6 +105,7 @@ function atlas() {
   paintSlot(g, 0, WHITE, 11);
   paintSlot(g, TW, YELLOW, 12);
   for (let k = 2; k <= 5; k++) arrowSlot(g, TW * k, k, 20 + k);
+  paintGuideSlots(g, TW, TH);
   // paint wear on the line slots: small chips out of the film
   const r = rng(7);
   g.save();

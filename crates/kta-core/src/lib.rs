@@ -9,6 +9,7 @@ pub mod data;
 pub mod facade;
 pub mod folk;
 pub mod geom;
+pub mod guide;
 pub mod kerb;
 pub mod marks;
 pub mod mesh;
@@ -119,6 +120,8 @@ pub struct World {
     campus_set: bool,
     /// The use sites have restyled their buildings (`set_uses` is called once).
     uses_set: bool,
+    /// Colour guide-line decals by site (crate::guide::SITES), laid on the first request.
+    guide: Vec<std::cell::OnceCell<Vec<f32>>>,
 }
 
 /// What a vehicle ran into (`World::contact_at`).
@@ -376,6 +379,7 @@ impl WorldBoot {
             hidden: Vec::new(),
             campus_set: false,
             uses_set: false,
+            guide: guide::SITES.iter().map(|_| std::cell::OnceCell::new()).collect(),
         }
     }
 }
@@ -392,9 +396,12 @@ impl World {
         Ok(b.finish())
     }
 
-    /// Lane marking decals of streaming cell (cx, cz) (crate::lanes::cell).
+    /// Lane marking decals of streaming cell (cx, cz) (crate::lanes::cell), colour guide lines
+    /// (crate::guide) after them.
     pub fn lane_marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
-        lanes::cell(&self.map, &self.cells, &self.levels.joints, (cx, cz))
+        let mut v = lanes::cell(&self.map, &self.cells, &self.levels.joints, (cx, cz));
+        v.extend(guide::cell(&self.map, &self.cells, &self.levels.joints, &self.props.crosswalks, (cx, cz), &self.guide));
+        v
     }
 
     /// Surface of the road off the ground under `p` nearest height `y` (within `tol`), if any:
