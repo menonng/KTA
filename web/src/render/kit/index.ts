@@ -4,7 +4,8 @@
 //   mesh.ts    the part builder (stretch anchors, part masks, uv modes)
 //   parts.ts   the parts and their LOD chains
 //   layer.ts   instanced drawing: one InstancedMesh per part type and LOD, dithered fades
-//   facade.ts  window surrounds, bars, outdoor units, balconies, pipes ... per building
+//   facade.ts  window surrounds, bars, outdoor units, balconies, bay windows, entrances, base
+//              bands, fascias, copings and cornices, pipes ... per building
 //   alley.ts   poles, corner mirrors, CCTV, hydrants, clutter, rooftop tanks from the core
 //   wires.ts   the overhead cables near the camera as sagging tubes
 //
@@ -32,6 +33,13 @@ export interface KitStats {
   wireTris: number;
   buildings: number;
   near: number;
+  /** Longest single building plan and instance assembly so far (ms). */
+  planMaxMs: number;
+  assembleMaxMs: number;
+  /** Longest planning pass of a frame (ms; budget 1.5). */
+  frameMaxMs: number;
+  /** The whole kit update per frame (planning, alley kit, instance commits), last 600 frames. */
+  updateMs: { n: number; p50: number; p99: number; max: number };
   types: Record<string, number>;
 }
 
@@ -56,7 +64,7 @@ export class Kit {
   }
 
   /** `far`: reach of the big parts' last LODs (the prop streaming radius). */
-  constructor(game: Game, far: number) {
+  constructor(game: Game, far: number, night?: { value: number }) {
     this.group.name = 'kit';
     const ring = Q.kit;
     const low = ring <= 0;
@@ -66,7 +74,7 @@ export class Kit {
     this.tex = this.texBake.tex;
     this.tex.anisotropy = Math.min(4, Q.aniso);
     const types = partTypes(Math.max(ring, 40), far, low);
-    this.layer = new KitLayer(types, this.tex, Q.shadow > 0 && !low);
+    this.layer = new KitLayer(types, this.tex, Q.shadow > 0 && !low, night);
     this.group.add(this.layer.group);
     this.facade = low ? null : new FacadeKit(game, this.layer, ring, Math.min(far, ring * 2.2));
     this.wires = low ? null : new WireTubes(ring);
@@ -80,9 +88,23 @@ export class Kit {
   }
 
   update(cam: THREE.Vector3, dt: number) {
+    const t0 = performance.now();
     this.facade?.update(cam.x, cam.z, dt);
     this.alley.update(cam.x, cam.z, dt);
     this.layer.update(cam, 3);
+    this.times[this.ti] = performance.now() - t0;
+    this.ti = (this.ti + 1) % this.times.length;
+    this.tn = Math.min(this.times.length, this.tn + 1);
+  }
+  /** Milliseconds the kit's update took, the last 600 frames. */
+  private times = new Float32Array(600);
+  private ti = 0;
+  private tn = 0;
+  /** The kit's update per frame: median, 99th percentile and longest of the last 600 frames. */
+  frameMs() {
+    const a = Array.from(this.times.subarray(0, this.tn)).sort((x, y) => x - y);
+    const q = (f: number) => +(a[Math.min(a.length - 1, Math.floor(f * a.length))] ?? 0).toFixed(2);
+    return { n: a.length, p50: q(0.5), p99: q(0.99), max: q(1) };
   }
   /** Bring everything around the camera in at once (start, teleport). */
   flush(cam: THREE.Vector3) {
@@ -102,6 +124,10 @@ export class Kit {
       wireTris: this.wires?.tris ?? 0,
       buildings: f?.buildings ?? 0,
       near: f?.near ?? 0,
+      planMaxMs: f?.planMaxMs ?? 0,
+      assembleMaxMs: f?.assembleMaxMs ?? 0,
+      frameMaxMs: f?.frameMaxMs ?? 0,
+      updateMs: this.frameMs(),
       types: s.types,
     };
   }

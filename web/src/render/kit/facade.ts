@@ -20,6 +20,7 @@ import { T } from './parts';
 import { STRIDE, type KitLayer } from './layer';
 import { FACADE_ROWS } from '../facadetable';
 import { padOf, terrainOn, terrainT } from '../terrain';
+import { boxSurface, type Climb, type Surface } from '../../play/climb';
 
 // ---- the shader's hashes in float32 ---------------------------------------------------------
 const f = Math.fround;
@@ -232,22 +233,35 @@ function inPoly(x: number, z: number, p: Float32Array, n: number) {
   return c;
 }
 
-/** Instance records of one building, per part type. */
-type Plan = Map<number, number[]>;
+/** Instance records of one building, per part type (typed once planned: copied fast). */
+type Plan = Map<number, number[] | Float32Array>;
+/** The part types the façade planner fills (handed to the layer in this order). */
+const ASSEMBLED = [T.FRAME, T.BARS, T.AC, T.BALCONY, T.RAIL, T.PIPE, T.FIT, T.EMETER, T.PRAIL, T.AWNING, T.SLAB, T.ENTRY, T.VNAME, T.BANNER, T.SHUTTER, T.BAY, T.EDGE];
 
 function put(p: Plan, t: number, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, sx: number, sy: number, sz: number, parts: number, r: number, g: number, b: number, lo: number) {
-  let a = p.get(t);
+  let a = p.get(t) as number[] | undefined;
   if (!a) p.set(t, (a = []));
   a.push(x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, lo);
 }
 
 const GRID = 32;
+/** The relief parts (bay windows, portals and steps, base bands, sign bands, copings, cornices,
+ * hoods, architraves, balcony infill panels); `?norelief` leaves them out (to compare). */
+const RELIEF = typeof location === 'undefined' || !new URLSearchParams(location.search).has('norelief');
 interface Entry {
   b: Bld;
   /** 0 none, 1 big parts (balconies, awnings, columns, parapet rails), 2 everything. */
   level: number;
   plan: Plan | null;
+  /** What the player walks on or against (entrance steps, portal cheeks), see `solids`. */
+  solids: Solid[];
+  /** The building's pad (render/terrain.ts) the parts are drawn lifted by. */
+  pad: number;
 }
+
+/** A box the player stands on or is kept out of: centre x, z, yaw (as the parts'), half width
+ * along the wall, half length out of it, top over the pavement, solid height (0: stood on). */
+export type Solid = [number, number, number, number, number, number, number];
 
 export class FacadeKit {
   private cells = new Map<string, Bld[]>();
@@ -259,6 +273,8 @@ export class FacadeKit {
   /** Awning signs drawn as artwork already (x, z, half width): no kit awning in front of them. */
   awningSigns: [number, number, number][] = [];
   planned = 0;
+  /** The building being planned, a step at a time over frames. */
+  private job: { b: Bld; lv: number; p: Plan; solids: Solid[]; it: Generator<void, void, void> } | null = null;
 
   constructor(private game: Game, private layer: KitLayer, private ring: number, private far: number) {
     this.cellSize = game.ground_cell_size();
@@ -381,25 +397,55 @@ export class FacadeKit {
       }
     }
     want.sort((a, b) => a[0] - b[0]);
+    // Plans are made a wall or a section at a time: a building that runs past the budget is
+    // finished next frame (the one in hand first).
+    const run = () => {
+      const j = this.job!;
+      for (;;) {
+        const ts = performance.now();
+        const r = j.it.next();
+        this.planMax = Math.max(this.planMax, performance.now() - ts);
+        if (r.done) break;
+        if (performance.now() - t0 > ms) return false;
+      }
+      this.entries.set(j.b.id, { b: j.b, level: j.lv, plan: this.finish(j.b, j.p), solids: j.solids, pad: terrainOn() ? padOf(j.b.pts) : 0 });
+      this.planned++;
+      this.dirty = true;
+      this.job = null;
+      return true;
+    };
+    let more = !this.job || run();
     for (const [, b, lv] of want) {
+      if (!more) break;
       if (lv === 0) {
         this.entries.delete(b.id);
         this.dirty = true;
         continue;
       }
+      if (this.entries.get(b.id)?.level === lv) continue; // (the one just finished)
       if (performance.now() - t0 > ms) break;
-      this.entries.set(b.id, { b, level: lv, plan: this.plan(b, lv) });
-      this.planned++;
-      this.dirty = true;
+      const p: Plan = new Map(), solids: Solid[] = [];
+      this.job = { b, lv, p, solids, it: this.planRaw(b, lv, p, solids) };
+      more = run();
     }
+    if (ms < 1e8) this.frameMax = Math.max(this.frameMax, performance.now() - t0);
+    // the instance lists handed to the layer a few types a frame (0.6 ms), five times a second
     this.assembleT -= dt;
-    if (this.dirty && this.assembleT <= 0) {
-      this.assemble();
+    if (this.dirty && this.assembleT <= 0 && !this.queue.length) {
+      this.queue = [...ASSEMBLED];
+      this.dirty = false;
       this.assembleT = 0.2;
     }
+    const ta = performance.now();
+    while (this.queue.length) {
+      this.assembleType(this.queue.shift()!);
+      if (performance.now() - ta > 0.6) break;
+    }
+    this.assembleMax = Math.max(this.assembleMax, performance.now() - ta);
   }
   /** Plan every building again (the surveyed facades came in). */
   replan() {
+    this.job = null;
     this.entries.clear();
     this.dirty = true;
   }
@@ -412,47 +458,82 @@ export class FacadeKit {
   /** Bring everything near (x, z) in at once (start, teleport). */
   flush(x: number, z: number) {
     this.update(x, z, 1, 1e9);
-    this.assemble();
-  }
-
-  private assemble() {
-    const per = new Map<number, number>();
-    for (const e of this.entries.values()) for (const [t, a] of e.plan!) per.set(t, (per.get(t) ?? 0) + a.length);
-    for (const t of [T.FRAME, T.BARS, T.AC, T.BALCONY, T.RAIL, T.PIPE, T.FIT, T.EMETER, T.PRAIL, T.AWNING, T.SLAB, T.ENTRY, T.VNAME, T.BANNER, T.SHUTTER]) {
-      const n = per.get(t) ?? 0;
-      const out = new Float32Array(n);
-      let o = 0;
-      for (const e of this.entries.values()) {
-        const a = e.plan!.get(t);
-        if (!a) continue;
-        out.set(a, o);
-        o += a.length;
-      }
-      this.layer.set(t, out, n / STRIDE);
-    }
+    this.queue = [];
+    for (const t of ASSEMBLED) this.assembleType(t);
     this.dirty = false;
   }
 
+  /** Longest step of a building's plan (a section or a wall) and of the instance-list assembly
+   * in a frame so far (ms; stats). */
+  private planMax = 0;
+  private assembleMax = 0;
+  /** Longest planning pass of a frame (ms). */
+  private frameMax = 0;
+
+  /** Types still to hand to the layer this round. */
+  private queue: number[] = [];
+  private assembleType(t: number) {
+    let n = 0;
+    for (const e of this.entries.values()) n += e.plan!.get(t)?.length ?? 0;
+    const out = new Float32Array(n);
+    let o = 0;
+    for (const e of this.entries.values()) {
+      const a = e.plan!.get(t);
+      if (!a) continue;
+      out.set(a, o);
+      o += a.length;
+    }
+    this.layer.set(t, out, n / STRIDE);
+  }
+
   /** The parts of one building: big ones (level 1), or all of them (level 2). */
-  private plan(b: Bld, level: number): Plan {
-    const p = this.planRaw(b, level);
+  private plan(b: Bld, level: number, solids: Solid[] = []): Plan {
+    const p: Plan = new Map();
+    for (const _ of this.planRaw(b, level, p, solids));
+    return this.finish(b, p);
+  }
+
+  /** Lift the parts by the building's pad and make the lists typed (see plan). */
+  private finish(b: Bld, p: Plan): Plan {
     // The building is drawn lifted by its pad (render/terrain.ts padOf: the hillside's platforms,
     // a steep footprint's raised pad), not by the land under each part: the parts go up by the
     // difference.
+    // (A door, its name plate and a garage shutter stay on the land where the pad sinks the wall
+    // into the slope: the uphill side of a building stands up to 2.5 m in the ground.)
     if (terrainOn()) {
       const pad = padOf(b.pts);
-      for (const a of p.values()) for (let k = 0; k + 2 < a.length; k += STRIDE) a[k + 1] += pad - terrainT(a[k], a[k + 2]);
+      for (const [t, a] of p) {
+        const ground = t === T.ENTRY || t === T.VNAME || t === T.SHUTTER;
+        for (let k = 0; k + 2 < a.length; k += STRIDE) {
+          const d = pad - terrainT(a[k], a[k + 2]);
+          a[k + 1] += ground ? Math.max(0, d) : d;
+        }
+      }
     }
+    for (const [t, a] of p) if (Array.isArray(a)) p.set(t, new Float32Array(a));
     return p;
   }
 
-  private planRaw(b: Bld, level: number): Plan {
-    const p: Plan = new Map();
+  /**
+   * The parts of one building into `p` (and what the player walks on into `solids`), yielding
+   * after each section and after each wall of the long loops so a frame can stop there and go on
+   * with the next (update: a budget of 1.5 ms a frame whatever the size of the building).
+   */
+  private *planRaw(b: Bld, level: number, p: Plan, solids: Solid[]): Generator<void, void, void> {
     const lk = look(b);
     const W = walls(b);
     const s = b.seed;
     const housing = b.kind === 0 || b.kind === 1;
-    const villa = b.zone <= 1 && housing && lk.fH >= 6.5 && lk.fH <= 19 && !lk.curtain && kH1(mul(s, 41.3)) < 0.55;
+    // (balconies on the villas of the housing alleys and on the flats over the shops of the
+    // shopping streets, 상가주택)
+    const villa = housing && lk.fH >= 6.5 && !lk.curtain && ((b.zone <= 1 && lk.fH <= 19 && kH1(mul(s, 41.3)) < 0.55) || (RELIEF && b.zone === 2 && lk.fH <= 24 && kH1(mul(s, 41.3)) < 0.4));
+    // low-rise housing and flats over shops: bay windows, window hoods, base bands
+    const lowrise = housing && b.zone <= 2 && lk.fH >= 6.5 && lk.fH <= 24 && !lk.curtain;
+    /** Does the wall look onto open ground at u (an alley, a yard: not a neighbour 3 m off)? */
+    const faces = (w: Wall, u: number) => {
+      const [x, z] = at(w, u);
+      return !this.blocked(x + w.nx * 0.6, z + w.nz * 0.6, b) && !this.blocked(x + w.nx * 3, z + w.nz * 3, b);
+    };
     const yawOf = (w: Wall) => Math.atan2(w.nx, w.nz);
     const along = (w: Wall) => Math.atan2(-(w.bz - w.az) / w.len, (w.bx - w.ax) / w.len);
     // floors with whole windows: window top under fH - 0.9
@@ -501,15 +582,58 @@ export class FacadeKit {
         const [x, z] = at(best, uc);
         const j0 = lk.piloti ? 1 : 1;
         const tint = 0.88 + 0.14 * kH1(mul(s, 45.3));
+        // the open railing's infill: plain bars on the older villas, stamped steel panels, or
+        // frosted glass on the newer ones (parts 6, 4, 5)
+        const inf = kHs(s, 711);
+        const open2 = 2 | (inf < 0.4 || !RELIEF ? 32 : inf < 0.75 ? 8 : 16);
         for (let j = j0; j <= jStorey; j++) {
           const top = j === jStorey;
-          put(p, T.BALCONY, x, j * lk.floorH, z, yawOf(best), 0, 0, nb * lk.colW - 0.12, lk.floorH, depth, (closed ? 1 : 2) | (top ? 4 : 0), tint, tint * 0.98, tint * 0.95, 0);
+          put(p, T.BALCONY, x, j * lk.floorH, z, yawOf(best), 0, 0, nb * lk.colW - 0.12, lk.floorH, depth, (closed ? 1 : open2) | (top ? 4 : 0), tint, tint * 0.98, tint * 0.95, 0);
           for (let k = k0; k < k0 + nb; k++) covered.add(`${best.i}:${k}:${j}`);
         }
         if (jStorey >= j0) balc = { w: best, uc, width: nb * lk.colW - 0.12, depth, y: jStorey * lk.floorH };
       }
     }
 
+    // ---- bay windows (돌출창): one or two bays of a wall that looks onto the alley, from the first
+    // floor up (two or three storeys, or all of them), square, canted or with rounded corners,
+    // in render, metal panels or granite. The box hides the painted window of its bay; the kit's
+    // frames, bars and outdoor units leave those cells alone.
+    if (RELIEF && lowrise && kHs(s, 721) < f(0.38) && lk.colW >= 1.9 && jTop >= 1) {
+      const ok = (w: Wall) => !w.gable && w !== balc?.w && w.len >= lk.colW * 1.2 && faces(w, (w.u0 + w.u1) / 2);
+      const cand = W.filter(ok);
+      const w = cand.length ? cand.reduce((a, c) => (c.len > a.len ? c : a)) : null;
+      if (w) {
+        const bs = bays(w, 0.5).filter((k) => !(k === 0 && lk.stairOK) && !covered.has(`${w.i}:${k}:1`) && faces(w, (k + 0.5) * lk.colW));
+        if (bs.length) {
+          const kk = [bs[Math.floor(kHs(s, 729) * bs.length)]];
+          if (bs.length >= 5 && kHs(s, 727) < f(0.4)) {
+            const k2 = bs.find((k) => Math.abs(k - kk[0]) === 2);
+            if (k2 !== undefined) kk.push(k2);
+          }
+          const kr = kHs(s, 723);
+          const width = Math.min(lk.colW - 0.3, Math.max(1.5, lk.winW * lk.colW + 0.8));
+          const kind = kr < f(0.45) ? 1 : kr < f(0.75) && width >= 1.4 ? 2 : 3;
+          const j0 = 1;
+          let j1 = jTop;
+          if (j1 - j0 + 1 > 3 && kHs(s, 731) < f(0.5)) j1 = j0 + 2;
+          // cladding: render, small facade tile, silver or charcoal metal panels, granite
+          const cr = kHs(s, 733);
+          const lo = cr < f(0.22) ? 0 : cr < f(0.47) ? L.TILE - L.RENDER : cr < f(0.67) ? L.ACM - L.RENDER : cr < f(0.85) ? L.ACM2 - L.RENDER : L.BASE - L.RENDER;
+          const tt = cr < f(0.22) ? 1.04 + 0.06 * kHs(s, 735) : 0.95 + 0.1 * kHs(s, 735);
+          for (const k of kk) {
+            const [x, z] = at(w, (k + 0.5) * lk.colW);
+            for (let j = j0; j <= j1; j++) {
+              const parts = (1 << (kind - 1)) | (j === j0 ? 1 << (2 * kind + 1) : 0) | (j === j1 ? 1 << (2 * kind + 2) : 0);
+              put(p, T.BAY, x, j * lk.floorH, z, yawOf(w), 0, 0, width, lk.floorH, 1, parts, tt, tt, tt * 0.98, lo);
+              covered.add(`${w.i}:${k}:${j}`);
+            }
+          }
+        }
+      }
+    }
+
+    yield;
     // ---- shop awnings
     for (const w of W) {
       if (!w.shop) continue;
@@ -526,6 +650,7 @@ export class FacadeKit {
       }
     }
 
+    yield;
     // ---- pilotis: column jackets and the beam over the open bays, clad as the street photographs
     // show them (granite slabs or small white tile)
     const pilBw = 3.6 + 1.4 * kHs(s, 209);
@@ -547,6 +672,7 @@ export class FacadeKit {
       }
     }
 
+    yield;
     // ---- villa fronts (다세대·빌라, after the alley photographs of 서교·연남·망원·북아현): the
     // shared front door (공동현관) with its keypad, sensor lamp, canopy and mailbox bank on the
     // blank ground storey, or on a piloti villa the address plate on the column by the entrance
@@ -593,15 +719,34 @@ export class FacadeKit {
         keepOut.push([w, doorU - 1.4, doorU + 1.4]);
       } else {
         const [x, z] = at(w, doorU);
+        // A portal standing out round the door (charcoal metal panels or granite: the door reads
+        // set back into the building) on some, two steps up to a door over a half-basement on
+        // others, when the wall looks onto the alley.
+        const front = RELIEF && faces(w, doorU);
+        const pr = kHs(s, 737);
+        const portal = front && doorU - 1.25 > w.u0 && doorU + 1.25 < w.u1 ? (pr < f(0.24) ? 5 : pr < f(0.4) ? 6 : 0) : 0;
+        const stepped = front && kHs(s, 739) < f(0.45);
+        const lift = stepped ? 0.3 : 0;
         // (local +x runs towards lower u: the mailboxes are on the higher-u side)
-        const mail = doorU + 1.9 < w.u1 && open(w, doorU + 1.4);
-        const plate = doorU - 1.3 > w.u0;
-        const canopy = kH1(mul(s, 73.9)) < 0.8;
+        const mail = !portal && doorU + 1.9 < w.u1 && open(w, doorU + 1.4);
+        const plate = !portal && doorU - 1.3 > w.u0;
+        const canopy = !portal && kH1(mul(s, 73.9)) < 0.8;
         if (level >= 2) {
-          put(p, T.ENTRY, x, 0, z, yaw, 0, 0, 0, 0, 0, 1 | (canopy ? 2 : 0) | (mail ? 4 : 0) | (plate ? 8 : 0), 1, 1, 1, 0);
-          put(p, T.VNAME, x, canopy ? 2.86 : 2.62, z, yaw, 0, 0, 2.4, 0.3, 0, 1 << name, 1, 1, 1, 0);
+          const parts = 1 | (canopy ? 2 : 0) | (mail ? 4 : 0) | (plate ? 8 : 0) | (portal ? 1 << (portal - 1) : 0) | (stepped ? 64 : 128);
+          put(p, T.ENTRY, x, lift, z, yaw, 0, 0, 0, 0, 0, parts, 1, 1, 1, 0);
+          // (on the face of a portal's head, else on the wall over the door)
+          if (portal) {
+            const out = portal === 5 ? 0.625 : 0.725, ph = portal === 5 ? 0.2 : 0.27;
+            put(p, T.VNAME, x + w.nx * out, lift + 2.5 + (portal === 5 ? 0.02 : 0.035), z + w.nz * out, yaw, 0, 0, ph * 8, ph, 0, 1 << name, 1, 1, 1, 0);
+          } else put(p, T.VNAME, x, lift + (canopy ? 2.86 : 2.62), z, yaw, 0, 0, 2.4, 0.3, 0, 1 << name, 1, 1, 1, 0);
+          // what the player walks on and against: the steps, the portal's cheeks
+          const sx = w.nx, sz = w.nz, tx = -sz, tz = sx;
+          if (stepped) {
+            solids.push([x + sx * 0.39, z + sz * 0.39, yaw, 1.0, 0.39, 0.15, 0], [x + sx * 0.22, z + sz * 0.22, yaw, 0.9, 0.22, 0.3, 0]);
+          }
+          if (portal) for (const d of [-1.08, 1.08]) solids.push([x + tx * d + sx * 0.31, z + tz * d + sz * 0.31, yaw, 0.1, 0.31, lift + 2.5, lift + 2.5]);
         }
-        keepOut.push([w, doorU - (plate ? 1.35 : 1.0), doorU + (mail ? 2.0 : 1.0)]);
+        keepOut.push([w, doorU - (portal ? 1.3 : plate ? 1.35 : 1.0), doorU + (portal ? 1.3 : mail ? 2.0 : 1.0)]);
         // garage shutter in another bay of the ground storey
         if (kH1(mul(s, 74.3)) < 0.4) {
           const sw = 2.4 + 0.4 * kH1(mul(s, 74.9)), sh = 2.15 + 0.2 * kH1(mul(s, 75.3));
@@ -631,6 +776,84 @@ export class FacadeKit {
       put(p, T.BANNER, x + balc.w.nx * (balc.depth + 0.01), balc.y + 0.1, z + balc.w.nz * (balc.depth + 0.01), yawOf(balc.w), 0, 0, bwid, bwid / 4.2, 0, 1 << row, 1, 1, 1, 0);
     }
 
+    yield;
+    // ---- granite base band (화강석 띠) along the foot of the walls that are not shop fronts: the
+    // villas' half-basement storey, the shop blocks' side walls, the office blocks; cut round the
+    // door, the shutter and the stretches a neighbour hides.
+    {
+      const office = b.zone === 3 || b.kind === 6;
+      const pBase = lowrise || (housing && b.zone <= 1) ? 0.55 : office || b.zone === 2 ? 0.45 : b.zone <= 5 ? 0.3 : 0;
+      // (inside the inner ring only: thousands of short runs further out would cost the layer
+      // more than they show)
+      if (RELIEF && level >= 2 && !lk.piloti && b.kind !== 5 && b.style !== 2 && kHs(s, 741) < f(pBase)) {
+        const bandH = office ? 1.1 + 0.5 * kHs(s, 743) : 0.8 + 0.6 * kHs(s, 743);
+        const tr = kHs(s, 745);
+        // light grey, warm grey, a darker grey, near-black polished
+        const bt: [number, number, number] = tr < 0.45 ? [1.04, 1.04, 1.03] : tr < 0.7 ? [1.06, 1.0, 0.92] : tr < 0.9 ? [0.78, 0.78, 0.78] : [0.42, 0.42, 0.43];
+        for (const w of W) {
+          if (w.shop || w.gable || w.len < 1.2) continue;
+          // open runs of the wall in steps of about a metre, less the kept-out stretches
+          const n = Math.max(1, Math.ceil(w.len / 1.0));
+          let r0 = -1;
+          const flush = (a: number, c: number) => {
+            const ua = w.u0 + ((w.u1 - w.u0) * a) / n, ub = w.u0 + ((w.u1 - w.u0) * c) / n;
+            // (to the corner and past it by the band's depth, so two runs close the corner)
+            const ea = a === 0 ? 0.035 : 0, eb = c === n ? 0.035 : 0;
+            if (ub - ua < 0.4) return;
+            const [x, z] = at(w, (ua - ea + ub + eb) / 2);
+            put(p, T.SLAB, x, 0, z, yawOf(w), 0, 0, ub - ua + ea + eb, bandH, 0.035, 0, bt[0], bt[1], bt[2], L.BASE - L.RENDER);
+          };
+          for (let q = 0; q <= n; q++) {
+            const u = w.u0 + ((w.u1 - w.u0) * (q + 0.5)) / n;
+            const good = q < n && open(w, u) && !keepOut.some(([kw, a, c]) => kw === w && u > a - 0.1 && u < c + 0.1);
+            if (good && r0 < 0) r0 = q;
+            if (!good && r0 >= 0) {
+              flush(r0, q);
+              r0 = -1;
+            }
+          }
+          yield;
+        }
+      }
+    }
+
+    yield;
+    // ---- sign band (간판대) over the shop fronts of the shop blocks: aluminium composite panels
+    // from the top of the awnings to under the first floor's sills, where the signs hang; on the
+    // tall shop blocks a second band in the spandrel over the first floor's windows.
+    if (RELIEF && b.zone >= 1 && b.zone <= 2 && lk.fH >= 5.5 && kHs(s, 751) < f(b.zone === 2 ? 0.62 : 0.4)) {
+      const fr = kHs(s, 753);
+      const lo = fr < f(0.55) ? L.ACM - L.RENDER : L.ACM2 - L.RENDER;
+      const ft = fr < f(0.3) ? 1.12 : fr < f(0.55) ? 0.94 : 1.0;
+      const y0 = 3.02, y1 = Math.min(lk.floorH * 1.26, 4.15);
+      // the second band: from the head of the first floor's windows to under the second's sills
+      const s0 = (1.3 + lk.winH) * lk.floorH + 0.12, s1 = 2.3 * lk.floorH - 0.12;
+      const second = b.kind === 2 && lk.fH > 2.6 * lk.floorH && !lk.curtain && s1 - s0 > 0.5 && kHs(s, 755) < f(0.45);
+      for (const w of W) {
+        if (!w.shop || w.len < 2) continue;
+        const [x, z] = at(w, (w.u0 + w.u1) / 2);
+        if (y1 - y0 > 0.5) put(p, T.SLAB, x, y0, z, yawOf(w), 0, 0, w.len, y1 - y0, 0.11, 0, ft, ft, ft, lo);
+        if (second) put(p, T.SLAB, x, s0, z, yawOf(w), 0, 0, w.len, s1 - s0, 0.09, 0, ft, ft, ft, lo);
+      }
+    }
+
+    yield;
+    // ---- the roof edge: a coping on the parapet head (flat roofs with a parapet), and on the
+    // buildings whose shader paints a cornice band (crown 1) a real stepped cornice over it.
+    if (RELIEF && b.h > 5 && b.style === 0) {
+      const cr = kHs(s, 757);
+      const metal = lk.crown === 2 || lk.curtain;
+      const lo = metal ? L.ACM - L.RENDER : cr < f(0.5) ? 0 : cr < f(0.8) ? L.BASE - L.RENDER : L.ACM - L.RENDER;
+      const ct = lo === 0 ? 1.04 : 1.0;
+      W.forEach((w, q) => {
+        const [x, z] = at(w, (w.u0 + w.u1) / 2);
+        // (alternate walls 4 mm apart: the overlapping corners do not fight; the copings inside
+        // the inner ring, the cornices out to the far one)
+        if (level >= 2) put(p, T.EDGE, x, b.h + 0.9 + (q % 2) * 0.004, z, yawOf(w), 0, 0, w.len + 0.12, 1, 1, 1, ct, ct, ct, lo);
+        if (lk.crown === 1) put(p, T.EDGE, x, lk.fH - 0.34 + (q % 2) * 0.004, z, yawOf(w), 0, 0, w.len + 0.42, 1, 1, 2, ct, ct, ct, lo);
+      });
+    }
+
     // ---- railing on the parapet
     if (b.h > 5 && b.style !== 2 && lk.fH < 30 && !lk.curtain && kH1(mul(s, 71.3)) < (b.zone <= 1 ? 0.3 : 0.14)) {
       for (const w of W) {
@@ -642,16 +865,24 @@ export class FacadeKit {
         }
       }
     }
-    if (level < 2) return p;
+    if (level < 2) return;
+    yield;
 
     // ---- windows: surrounds and sills, security bars, railings, air conditioners
     const surround = lk.brick || kH1(mul(s, 51.7)) < 0.3 ? 2 : 1;
     const sill = surround === 2 || kH1(mul(s, 52.3)) < 0.45 ? 3 : 4;
+    // a little rendered hood over every window (창 차양) on some low-rise housing; a deep moulded
+    // architrave round the openings on some rendered and tiled fronts (brick has its painted
+    // stone lintel and sill instead)
+    const hood = lowrise && kHs(s, 761) < f(0.3) ? 32 : 0;
+    const arch = !lk.brick && b.kind !== 5 && kHs(s, 763) < f(0.22) ? 16 : 0;
+    const fParts = surround | (sill === 3 ? 4 : 8) | (RELIEF ? hood | arch : 0);
     const fTint = surround === 2 ? 0.95 : 0.85 + 0.25 * kH1(mul(s, 53.9));
     const barTint = kH1(mul(s, 54.1));
     const bt: [number, number, number] = barTint < 0.45 ? [1, 1, 0.98] : barTint < 0.75 ? [0.8, 0.82, 0.84] : [0.42, 0.33, 0.26];
     if (!lk.curtain) {
       for (const w of W) {
+        yield;
         if (!open(w, (w.u0 + w.u1) / 2) && !open(w, w.u0 + 0.5) && !open(w, w.u1 - 0.5)) continue;
         // apartment gable ends are blank; the corridor face of a corridor block is an open gallery
         if (w.gable || (b.kind === 5 && Math.floor((s % 256) / 64) === 3 && w.nz < -0.3)) continue;
@@ -667,7 +898,7 @@ export class FacadeKit {
             const sw = 0.26 * lk.colW, sh = 0.62 * lk.floorH;
             for (let j = 2; (j - 0.2 + 0.62) * lk.floorH <= lk.fH - 0.9; j++) {
               const y = (j - 0.2) * lk.floorH;
-              put(p, T.FRAME, x, y, z, yaw, 0, 0, sw, sh, 0, surround | (sill === 3 ? 4 : 8), fTint, fTint, fTint, 0);
+              put(p, T.FRAME, x, y, z, yaw, 0, 0, sw, sh, 0, fParts, fTint, fTint, fTint, 0);
               if (lk.bars && j <= 2) put(p, T.BARS, x, y, z, yaw, 0, 0, sw, sh, 0, 0, bt[0], bt[1], bt[2], 0);
             }
             continue;
@@ -675,7 +906,7 @@ export class FacadeKit {
           for (let j = b.kind === 5 ? 0 : Math.max(1, lk.podStoreys); j <= jTop; j++) {
             if (covered.has(`${w.i}:${k}:${j}`)) continue;
             const y = (j + 0.3) * lk.floorH, wh = lk.winH * lk.floorH;
-            put(p, T.FRAME, x, y, z, yaw, 0, 0, ww, wh, 0, surround | (sill === 3 ? 4 : 8), fTint, fTint, fTint, 0);
+            put(p, T.FRAME, x, y, z, yaw, 0, 0, ww, wh, 0, fParts, fTint, fTint, fTint, 0);
             if (lk.bars && j <= 2) put(p, T.BARS, x, y, z, yaw, 0, 0, ww, wh, 0, 0, bt[0], bt[1], bt[2], 0);
             if (b.kind === 5) put(p, T.RAIL, x, y, z, yaw, 0, 0, ww, 0.42, 0, 0, 1, 1, 1, 0);
           }
@@ -699,6 +930,7 @@ export class FacadeKit {
       }
     }
 
+    yield;
     // ---- gas riser with a meter on every floor, the electric meter box by its foot
     if (b.zone <= 2 && (housing || (b.kind === 5 && kH1(mul(s, 61.1)) < 0.3)) && lk.fH >= 5.5 && kH1(mul(s, 61.7)) < 0.75) {
       let best: Wall | null = null, bestL = 0;
@@ -744,6 +976,7 @@ export class FacadeKit {
       }
     }
 
+    yield;
     // ---- drain pipes at one or two corners
     if (b.style !== 2 && b.h > 4) {
       const nd = 1 + (kH1(mul(s, 81.3)) < 0.45 ? 1 : 0);
@@ -767,7 +1000,6 @@ export class FacadeKit {
         for (let y = 1.6; y < top - 0.6; y += 2.2) put(p, T.FIT, x, y, z, yaw, 0, 0, 0, 0, 0, 16, 1, 1, 1, 0);
       }
     }
-    return p;
   }
 
   /** Debug: loaded buildings matching a zone and kind, nearest to (x, z) first. */
@@ -792,15 +1024,59 @@ export class FacadeKit {
         const pl = this.plan(b, 2);
         const counts: Record<number, number> = {};
         for (const [t, a] of pl) counts[t] = a.length / STRIDE;
-        out.push({ counts, bars: lk.bars, curtain: lk.curtain, piloti: lk.piloti, villa: lk.fH >= 6.5 && lk.fH <= 19 && b.zone <= 1 && b.kind <= 1 && !lk.curtain, id: b.id, c: [+b.cx.toFixed(1), +b.cz.toFixed(1)], r: +b.r.toFixed(1), h: b.h, zone: b.zone, kind: b.kind, seed: b.seed, colW: +lk.colW.toFixed(3), winW: +lk.winW.toFixed(3), winH: +lk.winH.toFixed(3), pts: Array.from(b.pts).map((v) => +v.toFixed(2)) });
+        // first instance of the relief parts: x, y, z, yaw, parts (to aim a camera at)
+        const first = (t: number) => {
+          const a = pl.get(t);
+          return a ? [a[0], a[1], a[2], a[3], a[9]].map((v) => +v.toFixed(2)) : null;
+        };
+        // the first sign band (a slab in aluminium composite)
+        let fascia: number[] | null = null;
+        const sl = pl.get(T.SLAB) ?? [];
+        for (let k = 0; k < sl.length && !fascia; k += STRIDE) if (sl[k + 13] === L.ACM - L.RENDER || sl[k + 13] === L.ACM2 - L.RENDER) fascia = [sl[k], sl[k + 1], sl[k + 2], sl[k + 3], sl[k + 6]].map((v) => +v.toFixed(2));
+        out.push({ bay: first(T.BAY), entry: first(T.ENTRY), balcony: first(T.BALCONY), fascia, counts, bars: lk.bars, curtain: lk.curtain, piloti: lk.piloti, villa: lk.fH >= 6.5 && lk.fH <= 19 && b.zone <= 1 && b.kind <= 1 && !lk.curtain, id: b.id, c: [+b.cx.toFixed(1), +b.cz.toFixed(1)], r: +b.r.toFixed(1), h: b.h, zone: b.zone, kind: b.kind, seed: b.seed, colW: +lk.colW.toFixed(3), winW: +lk.winW.toFixed(3), winH: +lk.winH.toFixed(3), pts: Array.from(b.pts).map((v) => +v.toFixed(2)) });
       }
     return out;
+  }
+
+  /**
+   * The entrance steps and portal cheeks within `r` of (x, z) of the buildings planned in full,
+   * with each one's pad (play/climb.ts surfaces: a step is stood on, a cheek keeps the player out).
+   */
+  solids(x: number, z: number, r: number): { s: Solid; pad: number }[] {
+    const out: { s: Solid; pad: number }[] = [];
+    for (const e of this.entries.values()) {
+      if (e.level < 2 || !e.solids.length || Math.hypot(e.b.cx - x, e.b.cz - z) > r + e.b.r + 3) continue;
+      for (const s of e.solids) out.push({ s, pad: e.pad });
+    }
+    return out;
+  }
+
+  /**
+   * Let the player walk on the entrance steps and keep him out of the portals (play/climb.ts
+   * providers are asked every frame: the surfaces are made again only when the plans changed or
+   * he moved 4 m).
+   */
+  attach(climb: Climb) {
+    let at = [Infinity, Infinity], seen = -1;
+    let surfs: Surface[] = [];
+    climb.providers.push((x, z) => {
+      if (seen !== this.planned || Math.hypot(x - at[0], z - at[1]) > 4) {
+        seen = this.planned;
+        at = [x, z];
+        surfs = this.solids(x, z, 24).map(({ s, pad }) => {
+          // (on the land as the door is: see plan)
+          const pd = terrainOn() ? Math.max(pad, terrainT(s[0], s[1])) : 0;
+          return boxSurface('prop', s[0], s[1], s[2], s[3], s[4], s[5], s[6] > 0 ? { solid: s[6], pad: pd, tag: -7 } : { pad: pd, tag: -7 });
+        });
+      }
+      return surfs;
+    });
   }
 
   /** Buildings with a plan, and how many have all their parts. */
   stats() {
     let near = 0;
     for (const e of this.entries.values()) if (e.level === 2) near++;
-    return { buildings: this.entries.size, near, cells: this.cells.size, planned: this.planned };
+    return { buildings: this.entries.size, near, cells: this.cells.size, planned: this.planned, planMaxMs: +this.planMax.toFixed(2), assembleMaxMs: +this.assembleMax.toFixed(2), frameMaxMs: +this.frameMax.toFixed(2) };
   }
 }
