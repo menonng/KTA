@@ -227,6 +227,11 @@ export class KitLayer {
   count(t: number) {
     return this.counts[t];
   }
+  /** The records of type `t` as last handed over (read only; render/alleyprops.ts reads the
+   * poles, front doors and garage shutters from them). */
+  records(t: number): [Float32Array, number] {
+    return [this.data[t], this.counts[t]];
+  }
 
   /**
    * Sort the instances into their LOD meshes around the camera: the types whose data changed
