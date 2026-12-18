@@ -244,7 +244,8 @@ function drawAtlas(): HTMLCanvasElement {
   });
   // ---- row D: a white light cell (x 0-63) and the shelves' strip of price tags (x 64-1023)
   const yD = 448;
-  g.fillStyle = '#ffffff';
+  // (a cool white a little under full: the strips seen from below are lit, not blinding)
+  g.fillStyle = '#d9e1e6';
   g.fillRect(0, yD, 64, 64);
   g.fillStyle = '#f3f3f0';
   g.fillRect(64, yD, W - 64, 64);
@@ -283,7 +284,8 @@ const px = (x0: number, y0: number, x1: number, y1: number): [number, number, nu
 const labelUV = (k: number, part: 'body' | 'roof' = 'body') => (k < 8 ? (part === 'roof' ? px(k * 128 + 2, 2, k * 128 + 126, 56) : px(k * 128 + 1, 60, k * 128 + 127, 255)) : px((k - 8) * 64 + 1, 257, (k - 8) * 64 + 63, 383));
 const capUV = (k: number) => px(k * 64 + 2, 386, k * 64 + 62, 446);
 const LIGHT = px(8, 456, 56, 504);
-const TAGS = (o: number, len: number) => px(64 + o, 450, Math.min(W - 2, 64 + o + len * 900), 510);
+/** A metre of the price-tag strip (tags 5-6 cm wide, as on real shelf rails), from offset o. */
+const TAGS = (o: number) => px(64 + o, 450, 64 + o + 600, 510);
 
 /**
  * The open chilled case against the side wall at u = e·hw (its front facing -e), from v0 to v1:
@@ -312,8 +314,12 @@ export function dairyCase(c: CvsCtx, e: number, v0: number, v1: number) {
     const uf = uw - e * dep; // shelf front edge
     c.box(M.steel, uw - (e * dep) / 2, v, sh.y - 0.012, dep, 0.024, len - 0.06);
     // the price-tag rail on the lip, a light strip under it
-    const tags = TAGS(Math.floor(R() * 40) * 4, Math.min(1, len / 4));
-    q([uf - e * 0.004, sh.y - 0.05, v - (rs * len) / 2], [uf - e * 0.004, sh.y - 0.05, v + (rs * len) / 2], [uf - e * 0.004, sh.y - 0.002, v + (rs * len) / 2], [uf - e * 0.004, sh.y - 0.002, v - (rs * len) / 2], tags);
+    for (let a0 = -len / 2; a0 < len / 2 - 0.01; a0 += 0.6) {
+      const a1 = Math.min(len / 2, a0 + 0.6), f = (a1 - a0) / 0.6;
+      const tg = TAGS(Math.floor(R() * 60) * 4);
+      const uv: [number, number, number, number] = [tg[0], tg[1], tg[0] + (tg[2] - tg[0]) * f, tg[3]];
+      q([uf - e * 0.004, sh.y - 0.05, v + rs * a0], [uf - e * 0.004, sh.y - 0.05, v + rs * a1], [uf - e * 0.004, sh.y - 0.002, v + rs * a1], [uf - e * 0.004, sh.y - 0.002, v + rs * a0], uv);
+    }
     if (i > 0) q([uf + e * 0.02, sh.y - 0.026, v - len / 2 + 0.04], [uf + e * 0.02, sh.y - 0.026, v + len / 2 - 0.04], [uf + e * 0.06, sh.y - 0.026, v + len / 2 - 0.04], [uf + e * 0.06, sh.y - 0.026, v - len / 2 + 0.04], LIGHT);
     // goods, in facings of 2-5, from one end to the other
     let a = -len / 2 + 0.05;
@@ -351,8 +357,9 @@ export function dairyCase(c: CvsCtx, e: number, v0: number, v1: number) {
       // the row behind: its tops as one strip
       const rows = Math.max(1, Math.floor(back / (k.d + 0.004)));
       if (k.shape === 'brick') {
-        const C = capUV(0);
-        q(p(0, y + h, -hw2), p(0, y + h, hw2), p(rows * k.d, y + h, hw2), p(rows * k.d, y + h, -hw2), C);
+        // the tops of the row: the pack's own colour, one per pack (not one long lid)
+        const T = labelUV(k.label, 'roof');
+        for (let r = 0; r < Math.min(rows, 4); r++) q(p(r * (k.d + 0.003), y + h, -hw2), p(r * (k.d + 0.003), y + h, hw2), p(r * (k.d + 0.003) + k.d, y + h, hw2), p(r * (k.d + 0.003) + k.d, y + h, -hw2), T);
         return;
       }
       const roof = k.w * 0.42, fin = 0.014;

@@ -24,7 +24,6 @@ const HALF = { x: 0, y: 0, z: 0, w: 0 };
 const LIT = ['standard', 'physical', 'lambert', 'phong', 'toon'] as const;
 
 let installed = false;
-let defaultKey = '';
 
 const PARS = /* glsl */ `
 uniform vec4 uKtaSnowTop;
@@ -78,7 +77,6 @@ material.clearcoat *= 1.0 - ktsM;
 export function installTopSnow() {
   if (installed) return;
   installed = true;
-  defaultKey = new THREE.Material().customProgramCacheKey();
   for (const k of LIT) (THREE.ShaderLib[k].uniforms as Record<string, THREE.IUniform>).uKtaSnowTop = { value: OFF };
   THREE.ShaderChunk.emissivemap_pars_fragment += PARS;
   THREE.ShaderChunk.emissivemap_fragment += BODY;
@@ -94,8 +92,6 @@ export function snowTop<M extends THREE.Material>(m: M, half = false): M {
   m.userData.ktaSnowTop = true;
   const val = half ? HALF : LIVE;
   const prev = m.onBeforeCompile;
-  const own = m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey;
-  const key = own ? null : m.customProgramCacheKey();
   const wrap = function (this: THREE.Material, s: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) {
     prev.call(this, s, r);
     s.uniforms.uKtaSnowTop = { value: val };
@@ -104,8 +100,6 @@ export function snowTop<M extends THREE.Material>(m: M, half = false): M {
   // patchers that chain to it lazily) read the text they read before.
   wrap.toString = () => prev.toString();
   m.onBeforeCompile = wrap;
-  // (the key it had: the default key is the text of onBeforeCompile, which just changed)
-  if (!own) m.customProgramCacheKey = () => key ?? defaultKey;
   return m;
 }
 

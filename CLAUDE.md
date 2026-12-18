@@ -56,6 +56,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 쓸 만한 URL 인자는 다음과 같습니다.
   - `?tiles=1&tc=ix,iz`: 가벼운 지도. 타일 하나와 그 주변만 불러옵니다.
   - `?fresh&nosave`: 저장된 진행 상태를 쓰지 않습니다.
+  - `?eager`: 거리 편의점 층을 시작 6초 뒤가 아니라 바로 불러옵니다(소프트웨어 렌더러에서 편의점 시험용)
   - `?quality=low|basic|high|ultra`(주지 않으면 그래픽 카드로 자동 선택, 소프트웨어 렌더러는 낮음), `?time=13`, `?nokit`, `?prof`(구간별 프레임 시간 `__kta.prof`, `__kta.spikes`)
   - `?date=MM-DD`, `?season=spring|summer|autumn|winter`, `?weather=clear|cloudy|drizzle|rain|storm|sleet|snow|blizzard|fog|dust|auto`, `?pace=7`(게임 하루에 넘어가는 달력 일수). 새 게임은 실제 오늘 날짜·그날의 날씨로 시작하므로, **화면·프로그램 수를 비교할 때는 `&date=11-28&weather=clear`를 붙입니다**
 - 디버그용 `window.__kta` 함수는 다음과 같습니다.
