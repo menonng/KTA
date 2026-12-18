@@ -4,7 +4,8 @@
 //   mesh.ts    the part builder (stretch anchors, part masks, uv modes)
 //   parts.ts   the parts and their LOD chains
 //   layer.ts   instanced drawing: one InstancedMesh per part type and LOD, dithered fades
-//   facade.ts  window surrounds, bars, outdoor units, balconies, pipes ... per building
+//   facade.ts  window surrounds, bars, outdoor units, balconies, bay windows, entrances, base
+//              bands, fascias, copings and cornices, pipes ... per building
 //   alley.ts   poles, corner mirrors, CCTV, hydrants, clutter, rooftop tanks from the core
 //   wires.ts   the overhead cables near the camera as sagging tubes
 //
@@ -32,6 +33,11 @@ export interface KitStats {
   wireTris: number;
   buildings: number;
   near: number;
+  /** Longest single building plan and instance assembly so far (ms). */
+  planMaxMs: number;
+  assembleMaxMs: number;
+  /** Longest planning pass of a frame (ms; budget 1.5). */
+  frameMaxMs: number;
   types: Record<string, number>;
 }
 
@@ -56,7 +62,7 @@ export class Kit {
   }
 
   /** `far`: reach of the big parts' last LODs (the prop streaming radius). */
-  constructor(game: Game, far: number) {
+  constructor(game: Game, far: number, night?: { value: number }) {
     this.group.name = 'kit';
     const ring = Q.kit;
     const low = ring <= 0;
@@ -66,7 +72,7 @@ export class Kit {
     this.tex = this.texBake.tex;
     this.tex.anisotropy = Math.min(4, Q.aniso);
     const types = partTypes(Math.max(ring, 40), far, low);
-    this.layer = new KitLayer(types, this.tex, Q.shadow > 0 && !low);
+    this.layer = new KitLayer(types, this.tex, Q.shadow > 0 && !low, night);
     this.group.add(this.layer.group);
     this.facade = low ? null : new FacadeKit(game, this.layer, ring, Math.min(far, ring * 2.2));
     this.wires = low ? null : new WireTubes(ring);
@@ -102,6 +108,9 @@ export class Kit {
       wireTris: this.wires?.tris ?? 0,
       buildings: f?.buildings ?? 0,
       near: f?.near ?? 0,
+      planMaxMs: f?.planMaxMs ?? 0,
+      assembleMaxMs: f?.assembleMaxMs ?? 0,
+      frameMaxMs: f?.frameMaxMs ?? 0,
       types: s.types,
     };
   }

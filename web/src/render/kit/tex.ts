@@ -72,7 +72,14 @@ export const L = {
   ENTRY: 59, // entrance parts atlas: door intercom keypad, mailbox bank, address plate, sensor lamp
   VNAME: 60, // villa name plates, eight rows (VILLA_NAMES)
   BANNER: 61, // vinyl rental banners, four rows (BANNERS)
-  COUNT: 62,
+  // façade relief parts (bay windows, balcony infill, base bands, fascias), placed by facade.ts
+  WINGLASS: 62, // window glass with curtains and blinds behind (lit at night: layer.ts); u 0..1 = 2.5 m
+  BPANEL: 63, // stamped steel balcony infill: rings in a square grid, cut out between
+  FROST: 64, // frosted glass balcony infill with a dot frit and clamps
+  BASE: 65, // granite base slabs in running bond (box-projected, 1 m)
+  ACM: 66, // silver-grey aluminium composite panels with open joints (fascias, bay cladding)
+  ACM2: 67, // the same in charcoal (entrance portals, dark bays)
+  COUNT: 68,
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -1511,6 +1518,150 @@ const banners: Painter = (px) => {
   px.age(0.4, 637);
 };
 
+// ---- façade relief parts (bay windows, balconies, base bands, fascias) ----------------------
+
+/** Window glass with what hangs behind it, as seen from the alley (u 0..1 is 2.5 m of glazing,
+ * v 0..1 sill to head): drapes in cream, white, grey or pale colours drawn to the sides or half
+ * across, a roller blind down from the head here and there, the dark room between, a film of
+ * dust and the reflection of the sky towards the top. The kit lights it from behind at night
+ * (layer.ts: the curtains glow, the gaps less). */
+const winGlass: Painter = (px) => {
+  const cloth: [number, number, number][] = [hex(0xe6dfcf), hex(0xf0eee8), hex(0xb4aea4), hex(0xd6c6a3), hex(0xb3bfc8), hex(0xc9b2a2), hex(0x8b8781), hex(0xe0d8c6), hex(0xa7b39d)];
+  px.each((u, v, i) => {
+    // panes of about 0.8 m (u period 1 / 3); each pane its own state
+    const pane = Math.floor(u * 3);
+    const pu = u * 3 - pane;
+    const h0 = lat(pane, 0, 3, 701), h1 = lat(pane, 1, 3, 703), h2 = lat(pane, 2, 3, 705);
+    const col = cloth[Math.floor(h1 * cloth.length) % cloth.length];
+    // the room: dark, the ceiling a little lighter, a shelf or a wardrobe low down
+    const back = 0.055 + 0.03 * fbm(u, v, 4, 3, 707) + 0.05 * ss(0.7, 1, v);
+    let c: [number, number, number] = [back * 1.12, back, back * 0.88];
+    if (v < 0.3 && vn(u, 0.5, 10, 709) > 0.55) c = [0.12, 0.095, 0.075];
+    // drapes drawn to the sides (h0 < 0.3), a net curtain across and drapes at the sides (< 0.55),
+    // a blind half down (< 0.75), drawn shut
+    const side = Math.min(pu, 1 - pu);
+    const fold = 0.9 + 0.1 * Math.sin(pu * Math.PI * 2 * 3.5 + vn(u, v, 6, 711) * 1.5);
+    const drapeW = h0 < 0.3 ? 0.14 + 0.08 * h2 : h0 < 0.55 ? 0.12 : h0 < 0.75 ? 0.1 : 0.5;
+    if (side < drapeW) c = [col[0] * fold, col[1] * fold, col[2] * fold];
+    else if (h0 >= 0.3 && h0 < 0.55) {
+      const sh = 0.6 * (0.94 + 0.06 * Math.sin(pu * 40));
+      c = [c[0] + (0.86 - c[0]) * sh, c[1] + (0.85 - c[1]) * sh, c[2] + (0.81 - c[2]) * sh];
+    }
+    if (h0 >= 0.55 && h0 < 0.75 && v > 0.45 + 0.25 * h2) {
+      const s = 0.9 + 0.1 * (((1 - v) * 40) % 1 < 0.5 ? 1 : 0);
+      c = [0.8 * s, 0.78 * s, 0.72 * s];
+    }
+    // the meeting stile of the sliding sashes
+    if (Math.abs(pu - 0.5) < 0.008) c = [0.5, 0.5, 0.5];
+    // behind glass: darker, the sky's sheen towards the top, dust
+    const dust = ss(0.45, 0.9, fbm(u, v, 6, 3, 713));
+    const k = 0.8;
+    c = [c[0] * k, c[1] * k, c[2] * k];
+    const sky = ss(0.35, 1, v) * 0.16;
+    c = [c[0] + sky * 0.8, c[1] + sky * 0.88, c[2] + sky];
+    c = [c[0] + (0.3 - c[0]) * dust * 0.15, c[1] + (0.3 - c[1]) * dust * 0.15, c[2] + (0.29 - c[2]) * dust * 0.15];
+    px.c.set(c, i * 3);
+    px.r[i] = 0.07 + 0.2 * dust;
+  });
+};
+
+/** Stamped steel balcony infill (painted dark): a square grid of rings with a small cross in each,
+ * held by flat bars; cut out between (A below 0.04). Box-projected, 1 m: rings every 0.25 m. */
+const balcPanel: Painter = (px) => {
+  px.fill(hex(0x3a3430), 0.5);
+  px.age(0.6, 721);
+  px.each((u, v, i) => {
+    const gu = (u * 4) % 1, gv = (v * 4) % 1;
+    const du = gu - 0.5, dv = gv - 0.5;
+    const r = Math.hypot(du, dv);
+    const ring = Math.abs(r - 0.36) < 0.045;
+    const cross = (Math.abs(du) < 0.03 || Math.abs(dv) < 0.03) && r < 0.2;
+    const bar = gu < 0.035 || gu > 0.965 || gv < 0.035 || gv > 0.965;
+    const solid = ring || cross || bar;
+    if (!solid) {
+      px.c.set([0, 0, 0], i * 3);
+      px.r[i] = 0;
+    } else {
+      px.mul(i, 0.9 + 0.2 * vn(u, v, 64, 723));
+      px.r[i] = 0.45;
+    }
+  });
+  px.spots(hex(0x6a3a1c), 0.82, 8, 725, 0.9);
+};
+
+/** Frosted glass balcony infill: milky panes with a dot frit band along the top and bottom and
+ * the steel clamps that hold them; box-projected, 1 m (a pane 1 m wide). */
+const frost: Painter = (px) => {
+  px.each((u, v, i) => {
+    // milky, a little blue-green at the edges where the glass is thick
+    const e = Math.min(u, 1 - u);
+    const c: [number, number, number] = [0.62, 0.66, 0.66];
+    const edge = ss(0.04, 0, e);
+    px.c.set([c[0] - 0.12 * edge, c[1] - 0.04 * edge, c[2] - 0.05 * edge], i * 3);
+    px.mul(i, 0.94 + 0.08 * fbm(u, v, 3, 3, 731));
+    px.r[i] = 0.32;
+    // dot frit: dense near the top and bottom, fading
+    const fr = Math.max(ss(0.78, 0.95, v), ss(0.22, 0.05, v));
+    const du = ((u * 40) % 1) - 0.5, dv = ((v * 40) % 1) - 0.5;
+    if (Math.hypot(du, dv) < 0.32 * fr) px.mix(i, [0.86, 0.87, 0.86], 0.9);
+    // joint between panes and the clamps
+    if (e < 0.008) px.mix(i, [0.12, 0.12, 0.12], 1);
+    if (e < 0.05 && (Math.abs(v - 0.25) < 0.04 || Math.abs(v - 0.75) < 0.04)) {
+      px.mix(i, hex(0xa8acae), 1);
+      px.r[i] = 0.35;
+    }
+  });
+  px.runs([0.4, 0.4, 0.38], 0.3, 0.25, 733);
+};
+
+/** Granite base slabs (화강석 판석): 0.5 x 0.333 m in running bond, each its own tone and grain,
+ * thin dark joints, a darker splash band at the foot. Box-projected, 1 m. */
+const baseSlab: Painter = (px) => {
+  px.fill(hex(0x9a9792), 0.55);
+  px.each((u, v, i) => {
+    const row = Math.floor(v * 3);
+    const off = row % 2 ? 0.25 : 0;
+    const cu = (u + off) % 1;
+    const col = Math.floor(cu * 2);
+    const su = cu * 2 - col, sv = v * 3 - row;
+    const tone = 0.86 + 0.24 * lat(col + row * 2, row, 6, 741);
+    px.mul(i, tone);
+    // speckle: black mica and white feldspar grains
+    const s = vn(u, v, 192, 743);
+    if (s > 0.8) px.mul(i, 0.5);
+    else if (s < 0.16) px.mul(i, 1.22);
+    px.mul(i, 0.95 + 0.1 * vn(u, v, 48, 745 + col));
+    // joints
+    if (su < 0.012 || su > 0.988 || sv < 0.018 || sv > 0.982) {
+      px.mix(i, [0.24, 0.23, 0.22], 0.85);
+      px.r[i] = 0.9;
+    } else px.r[i] = 0.42 + 0.1 * vn(u, v, 24, 747);
+  });
+  px.age(0.6, 749);
+  px.each((u, v, i) => px.mix(i, [0.28, 0.25, 0.21], ss(0.35, 0, v) * 0.35 * (0.6 + 0.4 * fbm(u, v, 8, 3, 751))));
+};
+
+/** Aluminium composite panels (the sign fascias of the shop blocks, bay cladding, portals):
+ * 1 m x 0.5 m panels with 10 mm open joints, a faint orange peel, dirt streaks under the joints.
+ * Box-projected, 1 m. */
+function acm(base: number, s: number): Painter {
+  return (px) => {
+    px.fill(hex(base), 0.38);
+    px.each((u, v, i) => {
+      px.mul(i, 0.97 + 0.05 * vn(u, v, 128, s));
+      const pu = u % 1, pv = (v * 2) % 1;
+      const tone = 0.95 + 0.08 * lat(Math.floor(u), Math.floor(v * 2), 2, s + 1);
+      px.mul(i, tone);
+      if (pu < 0.01 || pu > 0.99 || pv < 0.02 || pv > 0.98) {
+        px.mix(i, [0.06, 0.06, 0.065], 0.9);
+        px.r[i] = 0.9;
+      }
+    });
+    px.runs([0.3, 0.3, 0.29], 0.25, 0.12, s + 3);
+    px.age(0.22, s + 5);
+  };
+}
+
 const PAINTERS: Painter[] = [
   concrete, flyers, band, steel, paint, transformer, acFront, sash, glass, gas, meter, emeter, pvc, stainless, frp, render, door,
   // shop awnings in the alleys: maroon, green, grey canvas
@@ -1525,6 +1676,7 @@ const PAINTERS: Painter[] = [
   bagFilm, cardboard, wood, fabric, topbox, quilt, insul,
   lamppost, castIron, shutBox, louvre, tarp, solar, pave, enamel, hairline, seat, tread, cloth,
   entryParts, villaNames, banners,
+  winGlass, balcPanel, frost, baseSlab, acm(0xa7aaad, 761), acm(0x2e3033, 771),
 ];
 
 /** Milliseconds each layer took to paint (the last bake). */

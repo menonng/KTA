@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { SURFACE } from '../surface';
 import { weather } from '../weathering';
 import { snowTop } from '../topsnow';
+import { NIGHT_MIX } from '../nightlight';
+import { L } from './tex';
 
 /** Floats per instance record: x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, layer offset. */
 export const STRIDE = 14;
@@ -36,6 +38,7 @@ varying vec3 vKUV;
 varying vec3 vKTint;
 varying float vKAO;
 varying vec2 vKFade;
+varying float vKLit;
 `;
 // Stretch by the instance size; parts not in the instance's mask collapse to a point.
 const KIT_BEGIN = /* glsl */ `
@@ -44,15 +47,22 @@ if (aM.z > 0.5 && mod(floor(aKS.w / exp2(aM.z - 1.0) + 0.001), 2.0) < 0.5) trans
 `;
 const KIT_UV = /* glsl */ `
 {
+  vec4 kO = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  // a hash of the instance's place (half-metre cells): which rooms behind the window glass are lit
+  uvec3 kq = uvec3(ivec3(floor(kO.xyz * 2.0)) + 65536);
+  uint kh = kq.x * 0x8da6b343u ^ kq.y * 0xd8163841u ^ kq.z * 0xcb1ab31fu;
+  kh ^= kh >> 16u; kh *= 0x7feb352du; kh ^= kh >> 15u;
+  vKLit = float(kh >> 8u) * (1.0 / 16777216.0);
   float mode = mod(aM.y, 10.0);
   vec3 an = abs(objectNormal);
   vec2 kuv = an.x > an.y && an.x > an.z ? vec2(transformed.z, transformed.y) : an.y > an.z ? transformed.xz : transformed.xy;
   if (mode > 0.5 && mode < 1.5) kuv = uv;
   else if (mode > 1.5) kuv = vec2(uv.x, transformed.y);
+  // (each window its own drapes: the glass layer shifted along by the hash)
+  if (abs(aM.x - ${L.WINGLASS}.0) < 0.5) kuv.x += floor(vKLit * 7.0) * 0.371;
   vKUV = vec3(kuv, aM.x + (aM.y > 9.5 ? aKT.w : 0.0));
   vKTint = aKT.rgb;
   vKAO = aM.w;
-  vec4 kO = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
   float kd = distance(kO.xyz, ktaCam);
   vKFade = vec2(uKitFade.y > uKitFade.x ? smoothstep(uKitFade.x, uKitFade.y, kd) : 1.0, 1.0 - smoothstep(uKitFade.z, uKitFade.w, kd));
 }
@@ -65,6 +75,9 @@ varying vec3 vKUV;
 varying vec3 vKTint;
 varying float vKAO;
 varying vec2 vKFade;
+varying float vKLit;
+uniform float uKitNight;
+uniform vec4 uNightMix;
 float kitDither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
 `;
 const KIT_COLOR = /* glsl */ `
@@ -80,14 +93,29 @@ diffuseColor.rgb *= 1.0 - 0.25 * uKitWet;
 const KIT_ROUGH = /* glsl */ `
 roughnessFactor *= mix(kTex.a, kTex.a * 0.45, uKitWet);
 `;
+// Window glass of bay windows and enclosed balconies: the room behind lit after dark, in the
+// share of homes lit at the hour (render/nightlight.ts uNightMix.y), warm or daylight white as the
+// facade shader's windows; the drapes glow, the gaps between them less.
+const KIT_EMIT = /* glsl */ `
+if (abs(vKUV.z - ${L.WINGLASS}.0) < 0.5 && uKitNight > 0.0) {
+  float kOn = step(vKLit, uNightMix.y);
+  vec3 kLc = mix(vec3(1.0, 0.76, 0.5), vec3(0.8, 0.88, 1.0), step(0.5, fract(vKLit * 13.7)));
+  totalEmissiveRadiance += (kTex.rgb * 1.9 + 0.02) * kLc * kOn * uKitNight;
+}
+`;
 
-let program = 0;
-function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4): THREE.MeshStandardMaterial {
+/** The scene's night factor (0 day .. 1 night) for the lit window glass; Kit hands in the one the
+ * rest of the city uses (main.ts env.night). */
+export const KIT_NIGHT = { value: 0 };
+
+function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4, night: { value: number }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   m.onBeforeCompile = (s) => {
     s.uniforms.tKit = { value: tex };
     s.uniforms.uKitFade = { value: fade };
     s.uniforms.uKitWet = SURFACE.uWet;
+    s.uniforms.uKitNight = night;
+    s.uniforms.uNightMix = NIGHT_MIX;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${KIT_VERT_PARS}`)
       .replace('#include <begin_vertex>', KIT_BEGIN)
@@ -96,9 +124,10 @@ function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4): THREE.MeshStandar
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${KIT_FRAG_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${KIT_COLOR}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${KIT_ROUGH}`);
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${KIT_ROUGH}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${KIT_EMIT}`);
   };
-  m.customProgramCacheKey = () => 'kta-kit-2';
+  m.customProgramCacheKey = () => 'kta-kit-3';
   snowTop(m);
   // Splash grime near the ground, rain streaks, chips (world space, on top of the drawn wear).
   weather(m, 0.55, 'kit');
@@ -144,7 +173,7 @@ export class KitLayer {
   /** Triangles in the instances last committed (all LODs, before culling). */
   tris = 0;
 
-  constructor(readonly types: PartType[], private tex: THREE.Texture, private shadows: boolean) {
+  constructor(readonly types: PartType[], private tex: THREE.Texture, private shadows: boolean, night: { value: number } = KIT_NIGHT) {
     this.group.name = 'kitbash';
     for (const t of types) {
       const row: Slot[] = [];
@@ -155,7 +184,7 @@ export class KitLayer {
         const band = last ? t.fadeOut ?? Math.max(3, l.far * 0.08) : Math.max(1.5, l.far * 0.04);
         const nb = li === 0 ? 0 : Math.max(1.5, near * 0.04);
         fade.set(li === 0 ? 0 : near - nb, li === 0 ? 0 : near + nb, l.far - band, l.far + (last ? 0 : band));
-        const mat = kitMaterial(tex, fade);
+        const mat = kitMaterial(tex, fade, night);
         const slot = this.alloc(l.geom, mat, 16);
         slot.fade = fade;
         slot.near = li === 0 ? 0 : near - nb;

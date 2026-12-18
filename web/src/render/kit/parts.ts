@@ -19,9 +19,33 @@ const TAU = Math.PI * 2;
 // Façade parts.
 
 /** Window surround and sill. Origin: middle of the opening's bottom edge; size (w, h). Parts:
- * 1 aluminium surround, 2 rendered surround, 3 granite sill, 4 pressed-metal sill. */
+ * 1 aluminium surround, 2 rendered surround, 3 granite sill, 4 pressed-metal sill, 5 a deep
+ * moulded architrave standing 9 cm proud round the opening (the 1990s villas' 창틀 몰딩: the
+ * window reads set back in it), 6 a little rendered hood over the head (창 차양, 0.38 m out). */
 function frame(lod: number) {
   const k = new KB();
+  // 5: architrave: 0.14 m bands outside the surround, 9 cm proud, a 3 cm step on the inner edge
+  {
+    const o = 0.055, b = 0.14, d = 0.09;
+    k.s({ layer: L.RENDER, mode: 0, part: 5, ao: 1 });
+    k.box([-o - b, -o - b, 0], [-o, o + b, d], { a0: [-0.5, 0, 0], a1: [-0.5, 1, 0], skip: 'z' });
+    k.box([o, -o - b, 0], [o + b, o + b, d], { a0: [0.5, 0, 0], a1: [0.5, 1, 0], skip: 'z' });
+    k.box([-o, o, 0], [o, o + b, d], { a0: [-0.5, 1, 0], a1: [0.5, 1, 0], skip: 'zxX' });
+    k.box([-o, -o - b, 0], [o, -o, d], { a0: [-0.5, 0, 0], a1: [0.5, 0, 0], skip: 'zxX', aoBottom: 0.8 });
+    if (lod === 0) {
+      // the step on the inner edge (a second, shallower band) catches a line of light
+      k.box([-o - 0.03, -o - 0.03, d], [-o, o + 0.03, d + 0.025], { a0: [-0.5, 0, 0], a1: [-0.5, 1, 0], skip: 'z' });
+      k.box([o, -o - 0.03, d], [o + 0.03, o + 0.03, d + 0.025], { a0: [0.5, 0, 0], a1: [0.5, 1, 0], skip: 'z' });
+      k.box([-o, o, d], [o, o + 0.03, d + 0.025], { a0: [-0.5, 1, 0], a1: [0.5, 1, 0], skip: 'zxX' });
+    }
+  }
+  // 6: hood over the head: a thin slab with a drip lip, 0.18 m wider than the opening each side
+  {
+    k.s({ layer: L.RENDER, mode: 0, part: 6, ao: 1 });
+    const y0 = 0.2, t = 0.07, d = 0.38;
+    k.box([-0.18, y0, 0], [0.18, y0 + t, d], { a0: [-0.5, 1, 0], a1: [0.5, 1, 0], skip: 'z', aoBottom: 0.65 });
+    if (lod === 0) k.box([-0.18, y0 - 0.025, d - 0.025], [0.18, y0, d], { a0: [-0.5, 1, 0], a1: [0.5, 1, 0], skip: 'zY', aoBottom: 0.7 });
+  }
   for (const [part, layer, fw, fd] of [[1, L.SASH, 0.055, 0.05], [2, L.RENDER, 0.1, 0.04]] as const) {
     k.s({ layer, mode: 0, part, ao: 1 });
     // jambs (their inner faces are the reveal)
@@ -102,7 +126,8 @@ function aircon(lod: number) {
 
 /** A villa balcony (빌라 베란다) for one bay and one floor. Origin: the bay's middle on the wall
  * at floor level; size (bay width, storey height, depth). Parts: 1 closed in with aluminium
- * sashes over a tiled parapet, 2 open with a painted railing, 3 the roof slab (top floor). */
+ * sashes over a tiled parapet, 2 open with a painted railing (its rails and posts), 3 the roof
+ * slab (top floor); the open railing's infill: 4 stamped steel panels, 5 frosted glass, 6 bars. */
 function balcony(lod: number) {
   const k = new KB().s({ layer: L.RENDER, mode: 0, part: 0, ao: 1 });
   const ST = 0.16;
@@ -111,7 +136,7 @@ function balcony(lod: number) {
   if (lod === 2) {
     // far: the parapet front and the glazing / railing as two flat panels
     k.s({ part: 1, layer: L.TILE }).box([0, 0, -0.08], [0, 0.95, 0], { a0: [-0.5, 0, 1], a1: [0.5, 0, 1], skip: 'zy' });
-    k.s({ part: 1, layer: L.GLASS }).box([0, 0.95, -0.06], [0, -ST, -0.04], { a0: [-0.5, 0, 1], a1: [0.5, 1, 1], skip: 'zy' });
+    k.s({ part: 1, layer: L.WINGLASS }).box([0, 0.95, -0.06], [0, -ST, -0.04], { a0: [-0.5, 0, 1], a1: [0.5, 1, 1], skip: 'zy', decal: 'Z', decalLayer: L.WINGLASS });
     k.s({ part: 2, layer: L.PAINT }).box([0, 0, -0.03], [0, 1.0, 0], { a0: [-0.5, 0, 1], a1: [0.5, 0, 1], skip: 'z' });
     k.s({ part: 3, layer: L.RENDER }).box([0, -ST, 0], [0, 0, 0], { a0: [-0.5, 1, 0], a1: [0.5, 1, 1], skip: 'z', aoBottom: 0.7 });
     return k.build();
@@ -124,8 +149,9 @@ function balcony(lod: number) {
   k.s({ layer: L.SASH });
   k.box([0, 0.95, -0.11], [0, 1.0, 0.01], { a0: [-0.5, 0, 1], a1: [0.5, 0, 1] }); // sill rail
   k.box([0, -ST - 0.06, -0.09], [0, -ST, -0.03], { a0: [-0.5, 1, 1], a1: [0.5, 1, 1] }); // head rail
-  k.s({ layer: L.GLASS });
-  k.box([0, 1.0, -0.065], [0, -ST - 0.06, -0.055], { a0: [-0.5, 0, 1], a1: [0.5, 1, 1], skip: 'z' });
+  // (the glazing of the enclosed balcony is a room's window: curtains behind, lit at night)
+  k.s({ layer: L.WINGLASS });
+  k.box([0, 1.0, -0.065], [0, -ST - 0.06, -0.055], { a0: [-0.5, 0, 1], a1: [0.5, 1, 1], skip: 'z', decal: 'Z', decalLayer: L.WINGLASS });
   k.box([0.04, 1.0, 0], [0.05, -ST - 0.06, 0], { a0: [-0.5, 0, 0], a1: [-0.5, 1, 1], skip: 'X' });
   k.box([-0.05, 1.0, 0], [-0.04, -ST - 0.06, 0], { a0: [0.5, 0, 0], a1: [0.5, 1, 1], skip: 'x' });
   k.s({ layer: L.SASH });
@@ -147,6 +173,8 @@ function balcony(lod: number) {
     k.box([o, 0.97, 0], [o + RT, 0.97 + RT, 0], { a0: [sx, 0, 0], a1: [sx, 0, 1] });
     k.box([o, 0.06, 0], [o + 0.03, 0.1, 0], { a0: [sx, 0, 0], a1: [sx, 0, 1] });
   }
+  // 6: plain vertical bars (the older villas)
+  k.s({ part: 6, layer: L.PAINT });
   const nb = lod === 0 ? 18 : 7;
   for (let i = 0; i <= nb; i++) {
     const f = i / nb - 0.5;
@@ -158,6 +186,17 @@ function balcony(lod: number) {
       const o = sx < 0 ? 0.012 : -0.03;
       k.box([o, 0.06, -0.009], [o + 0.018, 0.97, 0.009], { a0: [sx, 0, f], a1: [sx, 0, f], skip: 'yY' });
     }
+  }
+  // 4: stamped steel panels (rings in a grid, cut out between) between the rails, front and ends;
+  // 5: frosted glass panes in clamps instead. Thin boxes so the back shows from inside too.
+  for (const [part, layer] of [[4, L.BPANEL], [5, L.FROST]] as const) {
+    k.s({ part, layer, mode: 0 });
+    k.box([0, 0.1, -0.026], [0, 0.94, -0.018], { a0: [-0.5, 0, 1], a1: [0.5, 0, 1], skip: 'yY' });
+    k.box([0.006, 0.1, 0], [0.014, 0.94, -0.03], { a0: [-0.5, 0, 0], a1: [-0.5, 0, 1], skip: 'yY' });
+    k.box([-0.014, 0.1, 0], [-0.006, 0.94, -0.03], { a0: [0.5, 0, 0], a1: [0.5, 0, 1], skip: 'yY' });
+  }
+  k.s({ part: 2, layer: L.PAINT });
+  if (lod === 0) {
     // flower pots on the slab behind the railing
     k.s({ layer: L.POT });
     for (const f of [-0.3, 0.1, 0.32]) k.box([-0.12, 0, -0.42], [0.12, 0.22, -0.2], { a0: [f, 0, 1], a1: [f, 0, 1], skip: 'y' });
@@ -1045,8 +1084,10 @@ function cornerKit(lod: number) {
 /** The shared front door of a villa (공동현관), after the alley photographs: an aluminium frame
  * with two glass leaves and pull bars, a granite step, the door-phone keypad to the right, the
  * round motion-sensor lamp over the head (part 1); part 2 a granite canopy, part 3 the mailbox
- * bank on the wall to the left, part 4 the blue address plate. Origin: the wall at the foot of the
- * door's middle; +z out of the wall. Fixed size. */
+ * bank on the wall to the left, part 4 the blue address plate, 5 a charcoal metal portal and 6 a
+ * granite one round the door (no canopy, mailboxes or plate with them: they would cut into its
+ * cheeks), 7 two steps down from a door 0.3 m up, 8 the threshold step of a door at pavement
+ * level. Origin: the wall at the foot of the door's middle; +z out of the wall. Fixed size. */
 function entry(lod: number) {
   const k = new KB().s({ layer: L.SASH, mode: 0, part: 1, ao: 1 });
   k.box([-0.67, 0, 0], [-0.6, 2.22, 0.1], { aoBottom: 0.8 });
@@ -1063,9 +1104,34 @@ function entry(lod: number) {
       k.box([x - 0.012, 1.3, 0.055], [x + 0.012, 1.32, 0.07]);
     }
   }
-  k.s({ layer: L.GRANITE }).box([-0.85, 0, 0], [0.85, 0.13, 0.38], { skip: 'z' });
+  // 8: the granite threshold step (the door at pavement level)
+  k.s({ part: 8, layer: L.GRANITE }).box([-0.85, 0, 0], [0.85, 0.13, 0.38], { skip: 'z' });
+  // 7: two granite steps down to the pavement (the door 0.3 m up, over a half-basement: the
+  // instance stands 0.3 m higher), the nosings a little proud
+  k.s({ part: 7, layer: L.BASE });
+  k.box([-1.0, -0.3, 0], [1.0, -0.15, 0.78], { skip: 'z', aoBottom: 0.7 });
+  k.box([-0.9, -0.15, 0], [0.9, 0, 0.44], { skip: 'z', aoBottom: 0.8 });
+  if (lod === 0) {
+    k.s({ layer: L.GRANITE });
+    k.box([-1.0, -0.165, 0.76], [1.0, -0.15, 0.8], { skip: 'z' });
+    k.box([-0.9, -0.015, 0.42], [0.9, 0, 0.46], { skip: 'z' });
+  }
+  // 5: a portal standing out of the wall round the door (the newer villas: a deep frame in
+  // charcoal metal panels, a downlight in its soffit) and 6 the same in granite with a thicker
+  // head (the stone canopy). The door then reads as set back into the building.
+  for (const [part, layer, head] of [[5, L.ACM2, 0.24], [6, L.BASE, 0.34]] as const) {
+    k.s({ part, layer, mode: 0 });
+    const X0 = 0.98, X1 = 1.18, D = 0.62, H = 2.5;
+    // (the cheeks reach 0.3 m down: to the pavement past the steps of a raised door)
+    k.box([-X1, -0.3, 0], [-X0, H, D], { skip: 'z', aoBottom: 0.75 });
+    k.box([X0, -0.3, 0], [X1, H, D], { skip: 'z', aoBottom: 0.75 });
+    k.box([-X1, H, 0], [X1, H + head, D + (part === 6 ? 0.1 : 0)], { skip: 'z', aoBottom: 0.6 });
+    // soffit lining set in from the frame, its downlight
+    k.s({ layer: L.SASH }).box([-X0, H - 0.02, 0], [X0, H, D - 0.04], { skip: 'zY', aoBottom: 0.85 });
+    if (lod === 0) k.s({ layer: L.ENTRY, mode: 1 }).box([-0.09, H - 0.035, D * 0.5 - 0.09], [0.09, H - 0.02, D * 0.5 + 0.09], { skip: 'zZxXY', decal: 'y', decalLayer: L.ENTRY, uv: [0.52, 0.98, 0.98, 0.52] });
+  }
   // keypad, lamp
-  k.s({ layer: L.PAINT }).box([0.76, 1.22, 0], [0.94, 1.56, 0.045], { skip: 'z', decal: 'Z', decalLayer: L.ENTRY, uv: [0.03, 0.48, 0.47, 0.02] });
+  k.s({ part: 1, layer: L.PAINT, mode: 0 }).box([0.76, 1.22, 0], [0.94, 1.56, 0.045], { skip: 'z', decal: 'Z', decalLayer: L.ENTRY, uv: [0.03, 0.48, 0.47, 0.02] });
   k.s({ layer: L.PAINT }).box([-0.15, 2.27, 0], [0.15, 2.55, 0.07], { skip: 'z', decal: 'Z', decalLayer: L.ENTRY, uv: [0.52, 0.98, 0.98, 0.52] });
   // 2: canopy
   k.s({ part: 2, layer: L.GRANITE }).box([-0.9, 2.62, 0], [0.9, 2.74, 0.95], { skip: 'z', aoBottom: 0.7 });
@@ -1122,6 +1188,171 @@ function shutter(lod: number) {
   return k.build();
 }
 
+// ---- façade relief: bay windows, roof-edge profiles ------------------------------------------
+
+/** A point of a bay window's plan: x = ax * width + ox, z = oz (out of the wall). */
+type BP = [number, number, number];
+/** Nominal width the bay's normals and glass u are worked out for (m). */
+const BAY_W = 1.9;
+/** Depth of a bay window out of the wall (m). */
+export const BAY_D = 0.5;
+
+/** The plan of a bay window from the wall at its left end round to the wall at its right end:
+ * 1 square, 2 canted (45 degree cheeks), 3 rounded corners (radius 0.42, `seg` facets each). */
+function bayPlan(kind: number, seg: number): BP[] {
+  const D = BAY_D;
+  if (kind === 1) return [[-0.5, 0, 0], [-0.5, 0, D], [0.5, 0, D], [0.5, 0, 0]];
+  if (kind === 2) return [[-0.5, 0, 0], [-0.5, D, D], [0.5, -D, D], [0.5, 0, 0]];
+  const R = 0.42;
+  const out: BP[] = [[-0.5, 0, 0], [-0.5, 0, D - R]];
+  for (let i = 1; i <= seg; i++) {
+    const a = Math.PI - (i / seg) * (Math.PI / 2);
+    out.push([-0.5, R + Math.cos(a) * R, D - R + Math.sin(a) * R]);
+  }
+  for (let i = 0; i <= seg; i++) {
+    const a = Math.PI / 2 - (i / seg) * (Math.PI / 2);
+    out.push([0.5, -R + Math.cos(a) * R, D - R + Math.sin(a) * R]);
+  }
+  out.push([0.5, 0, 0]);
+  return out;
+}
+
+/** Bay window (돌출창) for one storey, after the villas and 도시형 생활주택 of the alleys: a box
+ * 0.5 m out of the wall with a band of glazing round it, the slab edge at the floor, a solid
+ * spandrel under the sill and a head over the glass; parts 1 square, 2 canted, 3 rounded (the
+ * glass runs round the corners); 4 the soffit under the lowest storey, 5 the cap over the top
+ * one. Origin: the wall at floor level in the middle of the bay; size (width, storey height, -).
+ * The cladding is the instance's layer offset over L.RENDER (render, metal panel, granite); the
+ * glass is L.WINGLASS (curtains behind, lit at night). */
+function bay(lod: number) {
+  const k = new KB();
+  const seg = lod === 0 ? 5 : lod === 1 ? 3 : 2;
+  const G0 = 0.27, G1 = 0.84; // glass band, storey fractions
+  type N2 = [number, number];
+  for (const kind of [1, 2, 3]) {
+    const pl = bayPlan(kind, seg);
+    const n = pl.length;
+    // segment normals (for the nominal width), mitred offset directions and shading normals
+    const nx = (p: BP) => p[0] * BAY_W + p[1];
+    const segN: N2[] = [];
+    for (let i = 0; i + 1 < n; i++) {
+      const dx = nx(pl[i + 1]) - nx(pl[i]), dz = pl[i + 1][2] - pl[i][2];
+      const l = Math.hypot(dx, dz) || 1;
+      segN.push([-dz / l, dx / l]);
+    }
+    const miter: N2[] = pl.map((_, i) => {
+      if (i === 0) return segN[0];
+      if (i === n - 1) return segN[n - 2];
+      const a = segN[i - 1], b = segN[i];
+      const d = 1 + a[0] * b[0] + a[1] * b[1];
+      return [(a[0] + b[0]) / d, (a[1] + b[1]) / d];
+    });
+    // the curve is shaded smooth, the corners where the box leaves the wall sharp
+    const smooth = (i: number) => kind === 3 && i > 1 && i < n - 2;
+    const shadeN = (i: number, s: number): N2 => {
+      if (!smooth(i)) return segN[s];
+      const m = miter[i], l = Math.hypot(m[0], m[1]) || 1;
+      return [m[0] / l, m[1] / l];
+    };
+    // length along the plan (the glass u)
+    const acc: number[] = [0];
+    for (let i = 0; i + 1 < n; i++) acc.push(acc[i] + Math.hypot(nx(pl[i + 1]) - nx(pl[i]), pl[i + 1][2] - pl[i][2]));
+    const at = (i: number, off: number, yo: number): V3 => [pl[i][1] + miter[i][0] * off, yo, pl[i][2] + miter[i][1] * off];
+    /** Vertical strip round the plan from y = ya0 * H + yo0 up to ya1 * H + yo1, `off` out along
+     * the normal; explicit uv over the glass when `glass`. */
+    const strip = (ya0: number, yo0: number, ya1: number, yo1: number, off: number, glass = false) => {
+      for (let i = 0; i + 1 < n; i++) {
+        const na = shadeN(i, i), nb = shadeN(i + 1, i);
+        const q0 = k.v(at(i, off, yo0), [na[0], 0, na[1]], glass ? [acc[i] / 2.5, 0] : [0, 0], [pl[i][0], ya0, 0]);
+        const q1 = k.v(at(i + 1, off, yo0), [nb[0], 0, nb[1]], glass ? [acc[i + 1] / 2.5, 0] : [0, 0], [pl[i + 1][0], ya0, 0]);
+        const q2 = k.v(at(i + 1, off, yo1), [nb[0], 0, nb[1]], glass ? [acc[i + 1] / 2.5, 1] : [0, 0], [pl[i + 1][0], ya1, 0]);
+        const q3 = k.v(at(i, off, yo1), [na[0], 0, na[1]], glass ? [acc[i] / 2.5, 1] : [0, 0], [pl[i][0], ya1, 0]);
+        k.quad(q0, q1, q2, q3);
+      }
+    };
+    /** Level band round the plan at y = ya * H + yo between offsets off0 (inner) and off1, facing
+     * up (dir 1) or down (-1). */
+    const ledge = (ya: number, yo: number, off0: number, off1: number, dir: number) => {
+      for (let i = 0; i + 1 < n; i++) {
+        const nn: V3 = [0, dir, 0];
+        const q0 = k.v(at(i, off1, yo), nn, [0, 0], [pl[i][0], ya, 0]);
+        const q1 = k.v(at(i + 1, off1, yo), nn, [0, 0], [pl[i + 1][0], ya, 0]);
+        const q2 = k.v(at(i + 1, off0, yo), nn, [0, 0], [pl[i + 1][0], ya, 0]);
+        const q3 = k.v(at(i, off0, yo), nn, [0, 0], [pl[i][0], ya, 0]);
+        if (dir > 0) k.quad(q0, q1, q2, q3);
+        else k.quad(q0, q3, q2, q1);
+      }
+    };
+    /** Flat face over the whole plan (to the wall) at y = ya * H + yo, `grow` out round it. */
+    const capFace = (ya: number, yo: number, grow: number, dir: number) => {
+      const c = k.v([0, yo, 0], [0, dir, 0], [0, 0], [0, ya, 0]);
+      const ids = pl.map((p, i) => k.v(at(i, grow, yo), [0, dir, 0], [0, 0], [p[0], ya, 0]));
+      // (the plan runs from -x round the front to +x: clockwise seen from above)
+      for (let i = 0; i + 1 < n; i++) {
+        if (dir > 0) k.tri(c, ids[i], ids[i + 1]);
+        else k.tri(c, ids[i + 1], ids[i]);
+      }
+    };
+    // cladding (mode 10: L.RENDER + the instance's layer offset; box-projected)
+    k.s({ layer: L.RENDER, mode: 10, part: kind, ao: 1 });
+    strip(0, -0.02, 0, 0.16, 0.02); // the slab edge, a little proud
+    strip(0, 0.16, G0, -0.03, 0); // spandrel
+    strip(G1, 0, 1, -0.02, 0); // head over the glass
+    k.s({ ao: 0.6 });
+    ledge(G1, 0, -0.045, 0, -1); // head soffit (the glass set back under it)
+    k.s({ ao: 1 });
+    ledge(0, 0.16, 0, 0.02, 1); // the top of the slab edge
+    // granite sill along the foot of the glass, a nosing out over the spandrel
+    k.s({ layer: L.GRANITE, mode: 0, ao: 1 });
+    strip(G0, -0.03, G0, 0.01, 0.03);
+    ledge(G0, 0.01, -0.045, 0.03, 1);
+    k.s({ ao: 0.65 });
+    ledge(G0, -0.03, 0, 0.03, -1);
+    // glass, set back 4 cm
+    k.s({ layer: L.WINGLASS, mode: 1, ao: 1 });
+    strip(G0, 0.01, G1, 0, -0.04, true);
+    // mullions at the corners of the plan (every other facet round a curve) and across the front
+    k.s({ layer: L.SASH, mode: 0 });
+    const posts: V3[] = [];
+    for (let i = 1; i < n - 1; i++) if (kind !== 3 || i === 1 || i === n - 2 || i % 2 === 0) posts.push([pl[i][0], pl[i][1], pl[i][2]]);
+    for (const f of lod === 0 ? [-0.25, 0, 0.25] : [0]) posts.push([f, 0, BAY_D]);
+    for (const [ax, ox, oz] of posts) {
+      const t = 0.026;
+      k.box([ox - t, 0.01, oz - 0.06], [ox + t, 0, oz - 0.02], { a0: [ax, G0, 0], a1: [ax, G1, 0], skip: 'yYz' });
+    }
+    // transom bar across the glass
+    if (lod === 0) strip(0.68, -0.015, 0.68, 0.015, -0.025);
+    // soffit under the lowest storey (parts 4, 6, 8), the cap with its drip over the top one (5, 7, 9)
+    k.s({ layer: L.RENDER, mode: 10, part: 2 + kind * 2, ao: 0.7 });
+    capFace(0, -0.02, 0.02, -1);
+    k.s({ part: 3 + kind * 2, ao: 1 });
+    capFace(1, 0.08, 0.05, 1);
+    strip(1, -0.02, 1, 0.08, 0.05);
+    k.s({ ao: 0.65 });
+    ledge(1, -0.02, 0, 0.05, -1);
+  }
+  return k.build();
+}
+
+/** Roof-edge profiles stretched along x for the instance length (origin: the wall line at the
+ * profile's foot, +z out of the wall). Part 1 the coping on the parapet head (0.3 m wide, 6 cm
+ * over the outside with a drip lip); part 2 a cornice of three stepped courses 0.2 m out (the
+ * shader paints the band behind it: world.ts FACADE crown 1). The cladding is the instance's
+ * layer offset over L.RENDER. */
+function edgeProfile(lod: number) {
+  const k = new KB().s({ layer: L.RENDER, mode: 10, part: 1, ao: 1 });
+  const A0: V3 = [-0.5, 0, 0], A1: V3 = [0.5, 0, 0];
+  k.box([0, 0, -0.24], [0, 0.07, 0.06], { a0: A0, a1: A1, aoBottom: 0.7 });
+  if (lod === 0) k.box([0, -0.035, 0.035], [0, 0, 0.06], { a0: A0, a1: A1, skip: 'Y', aoBottom: 0.6 });
+  k.s({ part: 2 });
+  if (lod === 0) {
+    k.box([0, 0, 0], [0, 0.1, 0.07], { a0: A0, a1: A1, skip: 'z', aoBottom: 0.6 });
+    k.box([0, 0.1, 0], [0, 0.2, 0.14], { a0: A0, a1: A1, skip: 'z', aoBottom: 0.7 });
+    k.box([0, 0.2, 0], [0, 0.32, 0.21], { a0: A0, a1: A1, skip: 'z', aoBottom: 0.75 });
+  } else k.box([0, 0, 0], [0, 0.32, 0.17], { a0: A0, a1: A1, skip: 'z', aoBottom: 0.7 });
+  return k.build();
+}
+
 /** All part types in the order the planners index them. */
 export const T = {
   FRAME: 0,
@@ -1148,6 +1379,8 @@ export const T = {
   VNAME: 21,
   BANNER: 22,
   SHUTTER: 23,
+  BAY: 24,
+  EDGE: 25,
 } as const;
 
 /** Ring radius (m) the façade parts are drawn to; the far LODs of the big parts reach `far`. */
@@ -1179,6 +1412,8 @@ export function partTypes(ring: number, far: number, low: boolean): PartType[] {
     { name: 'vname', lods: [{ geom: villaName(), far: r }], shadow: -1, fadeOut: 6 },
     { name: 'banner', lods: [{ geom: banner(), far: r * 1.4 }], shadow: -1 },
     { name: 'shutter', lods: [{ geom: shutter(0), far: near }, { geom: shutter(1), far: r * 1.5 }], shadow: 0 },
+    { name: 'bay', lods: [{ geom: bay(0), far: near }, { geom: bay(1), far: r }, { geom: bay(2), far: far * 0.7 }], shadow: 1 },
+    { name: 'edge', lods: [{ geom: edgeProfile(0), far: near }, { geom: edgeProfile(1), far: far * 0.8 }], shadow: 0 },
   ];
   if (low) {
     // retro tiers: the poles and the rooftop tanks and towers, at their simplest

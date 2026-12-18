@@ -352,7 +352,7 @@ async function boot() {
   scene.add(markSurface(models.group, 'models'));
   props.models = models;
   // Kitbash ring: façade and alley detail as real geometry near the camera (?nokit: off).
-  const kit = params.has('nokit') ? null : new Kit(game, 230 * Math.min(1.25, Math.max(0.5, Q.lod)));
+  const kit = params.has('nokit') ? null : new Kit(game, 230 * Math.min(1.25, Math.max(0.5, Q.lod)), env.night);
   if (kit) {
     scene.add(kit.group);
     props.kit = kit.sink;
@@ -864,6 +864,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     shops, signText: (l) => atlas.signs[l]?.t ?? '', bits: () => input.bits,
     clock: () => ({ hour: hours, today: dayType(dayIndex), yesterday: dayType((dayIndex + 6) % 7) }),
   });
+  // Entrance steps and portals of the façade kit: stood on, walked round (render/kit/facade.ts).
+  kit?.facade?.attach(free.climb);
   // The protagonist thrown about as a ragdoll: long falls, cars, blasts, crashes (play/tumble.ts,
   // loaded a moment after the first frames; until then play.ts knocks him down the old way).
   let tumble: Tumble | null = null, tumbleLoad = false;
