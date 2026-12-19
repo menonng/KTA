@@ -74,8 +74,8 @@ function floorEpoxy(g: G, w: number, h: number) {
   // worn to the concrete
   for (let i = 0; i < 8; i++) blot(g, r, r() * w, r() * h, 20 + r() * 50, '#8b8780', 0.25 + r() * 0.15);
   // scuffs and tyre marks
-  g.strokeStyle = 'rgba(25,25,22,0.18)';
-  for (let i = 0; i < 18; i++) {
+  g.strokeStyle = 'rgba(25,25,22,0.08)';
+  for (let i = 0; i < 8; i++) {
     g.lineWidth = 3 + r() * 10;
     g.beginPath();
     const x = r() * w, y = r() * h;
@@ -84,7 +84,7 @@ function floorEpoxy(g: G, w: number, h: number) {
     g.stroke();
   }
   // hairline cracks
-  g.strokeStyle = 'rgba(30,34,31,0.5)';
+  g.strokeStyle = 'rgba(30,34,31,0.3)';
   g.lineWidth = 1;
   for (let i = 0; i < 6; i++) {
     let x = r() * w, y = r() * h;
