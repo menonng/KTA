@@ -28,6 +28,7 @@ pub mod station_plan;
 pub mod station_route;
 pub mod stream;
 pub mod streets;
+pub mod streetwall;
 pub mod subway;
 pub mod terrain;
 pub mod hill;
@@ -120,6 +121,11 @@ pub struct World {
     campus_set: bool,
     /// The use sites have restyled their buildings (`set_uses` is called once).
     uses_set: bool,
+    /// Buildings a use site restyled (a church, a hall, a clinic: `set_uses`). Empty until then.
+    pub used: Vec<bool>,
+    /// Counts the calls that changed buildings' looks after loading (`set_uses`, `set_complexes`,
+    /// `set_campus`): a layer that read `facade_cell` before reads it again when this moves.
+    pub looks_rev: u32,
     /// Colour guide-line decals by site (crate::guide::SITES), laid on the first request.
     guide: Vec<std::cell::OnceCell<Vec<f32>>>,
 }
@@ -379,6 +385,8 @@ impl WorldBoot {
             hidden: Vec::new(),
             campus_set: false,
             uses_set: false,
+            used: Vec::new(),
+            looks_rev: 0,
             guide: guide::SITES.iter().map(|_| std::cell::OnceCell::new()).collect(),
         }
     }
@@ -532,11 +540,31 @@ impl World {
     /// The facade kit's view of the buildings of streaming cell (cx, cz) (render/kit/facade.ts):
     /// per building [index, corners, height, seed (zone in the top three bits, as the facade
     /// shader gets it), kind, roof style, levels], then per corner x, z and 1 where the wall from
-    /// it is a shop front. Gabled houses list their corners from the first eave, the order their
-    /// walls are meshed in (`mesh::build_chunk`), so the walls run along the facade's u the same.
+    /// it is a shop front, 2 an apartment block's gable end, 3 a street wall with no shop front on
+    /// a main road and 4 one on a back street (crate::streetwall; not for apartment blocks and
+    /// buildings a use site restyled), 0 otherwise. Gabled houses list their corners from the
+    /// first eave, the order their walls are meshed in (`mesh::build_chunk`), so the walls run
+    /// along the facade's u the same.
     pub fn facade_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
+        self.facade_walls(cx, cz, None)
+    }
+
+    /// The street each wall `facade_cell` lists faces, in the same order, one byte a wall:
+    /// crate::streetwall::MAIN, MINOR, or 0 (not a street wall). Unlike facade_cell's flags this
+    /// covers the shop fronts too (the sign fill sets a main road's shops thicker, docs (75)).
+    pub fn wall_roads(&self, cx: i32, cz: i32) -> Vec<u8> {
+        let mut r = Vec::new();
+        self.facade_walls(cx, cz, Some(&mut r));
+        r
+    }
+
+    fn facade_walls(&self, cx: i32, cz: i32, mut faces: Option<&mut Vec<u8>>) -> Vec<f32> {
         let mut o = Vec::new();
         let Some(ids) = self.cells.buildings.get(&(cx, cz)) else { return o };
+        let no_roads = Vec::new();
+        // (binned the first time a wall needs it: most cells' plain walls are few)
+        let roads = std::cell::OnceCell::new();
+        let roads = || roads.get_or_init(|| streetwall::Roads::new(&self.map, self.cells.roads.get(&(cx, cz)).unwrap_or(&no_roads)));
         for &bi in ids {
             let b = &self.map.buildings[bi as usize];
             let n = b.pts.len();
@@ -554,12 +582,27 @@ impl World {
             } else {
                 0
             };
+            let plain = !b.shop && b.kind != data::kind::APARTMENT && !self.used.get(bi as usize).copied().unwrap_or(false);
             for i in 0..n {
                 let j = (i + k) % n;
                 let p = b.pts[j];
-                let shop = b.shop && b.street.get(j).copied().unwrap_or(false);
-                let flag = if gab.get(j).copied().unwrap_or(false) { 2.0 } else { shop as u8 as f32 };
-                o.extend_from_slice(&[p[0], p[1], flag]);
+                let street = b.street.get(j).copied().unwrap_or(false);
+                let gable = gab.get(j).copied().unwrap_or(false);
+                let road = if street && (faces.is_some() || (plain && !gable)) { roads().faces(p, b.pts[(j + 1) % n]) } else { 0 };
+                if let Some(f) = faces.as_deref_mut() {
+                    f.push(road);
+                    continue;
+                }
+                let flag = if gable {
+                    2
+                } else if b.shop && street {
+                    1
+                } else if plain && street {
+                    road
+                } else {
+                    0
+                };
+                o.extend_from_slice(&[p[0], p[1], flag as f32]);
             }
         }
         o
@@ -767,6 +810,7 @@ impl World {
     pub fn set_campus(&mut self, flat: &[f32]) -> Vec<u32> {
         let Some(spec) = (!self.campus_set).then(|| campus::parse_flat(flat)).flatten() else { return Vec::new() };
         self.campus_set = true;
+        self.looks_rev += 1;
         let a = campus::apply(&self.map, &spec);
         let n = self.map.buildings.len();
         let mut changed = vec![false; n];
@@ -797,6 +841,7 @@ impl World {
             return Vec::new();
         }
         let list = complex::parse_flat(flat);
+        self.looks_rev += 1;
         let ix = complex::index_for(&self.map, &list);
         let a = complex::apply(&self.map, &ix, &list);
         let mut changed = vec![false; self.map.buildings.len()];
@@ -836,6 +881,8 @@ impl World {
             return Vec::new();
         }
         self.uses_set = true;
+        self.looks_rev += 1;
+        self.used = vec![false; self.map.buildings.len()];
         let rows: Vec<&[f32]> = flat.chunks_exact(4).collect();
         let boxes: Vec<(geom::P2, geom::P2)> = rows.iter().map(|r| ([r[0] - 1.0, r[1] - 1.0], [r[0] + 1.0, r[1] + 1.0])).collect();
         let ix = complex::Index::within(&self.map, Some(&boxes));
@@ -857,6 +904,7 @@ impl World {
                     self.lows[i] = (((fl >> 1) & 511) - 1) as u8;
                 }
                 changed[i] = true;
+                self.used[i] = true;
                 break;
             }
         }

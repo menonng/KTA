@@ -11,7 +11,7 @@ import { detail } from './detail';
 import { snowTop } from './topsnow';
 import { ktx2Loader } from './ktx2';
 import { Q } from '../settings';
-import { coverOf, makeSignFill, signBuildings, SIGN_FILL, type FillBld, type FillSign } from './signfill';
+import { coverOf, makeSignFill, signBuildings, SIGN_FILL, type CoverWalls, type FillBld, type FillSign } from './signfill';
 
 export interface SignBox {
   color: string;
@@ -288,6 +288,10 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   // Upper-floor tenant signs and rooftop signs made from the buildings (render/signfill.ts).
   const filler = makeSignFill(atlas);
   let bldsOf: ((ix: number, iz: number) => FillBld[]) | null = null;
+  // the game the buildings come from, and its looks revision when they were read (uses,
+  // complexes and campuses restyle buildings after loading: their cells are made again)
+  let bGame: (Parameters<typeof signBuildings>[0] & { looks_rev?(): number }) | null = null;
+  let bRev = 0;
   const stale = new Set<string>();
   /** The signs added to a cell's: around it, the map's signs of the cells about (walls cross cells). */
   function filled(key: string, cellSigns: SignInst[]): SignInst[] {
@@ -548,7 +552,9 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     },
     /** The core's buildings, for the upper-floor and rooftop signs (render/signfill.ts). Cells
      * built before this get them when next rebuilt. */
-    setBuildings(game: Parameters<typeof signBuildings>[0]) {
+    setBuildings(game: Parameters<typeof signBuildings>[0] & { looks_rev?(): number }) {
+      bGame = game;
+      bRev = game.looks_rev ? game.looks_rev() : 0;
       bldsOf = signBuildings(game, CELL);
       for (const [key, c] of cells) if (c.meshes) stale.add(key);
     },
@@ -608,8 +614,14 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       return filler.stats;
     },
     /** Shop-wall sign cover around (x, z) (examples/signcover.rs measured in the page): the
-     * map's signs alone and with the fill and the blades (debug). */
-    cover(x: number, z: number, r = 100) {
+     * map's signs alone and with the fill and the blades (debug). `which` picks other walls
+     * (signfill.ts CoverWalls; 'all' lists every kind). */
+    cover(x: number, z: number, r = 100, which: CoverWalls | 'all' = 'shop'): object | null {
+      if (which === 'all') {
+        const o: Record<string, object | null> = {};
+        for (const k of ['shop', 'shopMain', 'plainMain', 'plainBack', 'street'] as CoverWalls[]) o[k] = this.cover(x, z, r, k);
+        return o;
+      }
       if (!bldsOf) return null;
       const keys = new Set<string>();
       for (let gz = Math.floor((z - r) / CELL); gz <= Math.floor((z + r) / CELL); gz++)
@@ -624,10 +636,11 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         base = base.concat(list);
         all = all.concat(withBlades(filled(k, list)));
       }
-      return { before: coverOf(base, blds), after: coverOf(all, blds) };
+      return { before: coverOf(base, blds, which), after: coverOf(all, blds, which) };
     },
     /** Build the cells now in range (at most `budget`, nearest first) and drop the far ones. */
     update(x: number, z: number, budget = 2) {
+      if (bGame?.looks_rev && bGame.looks_rev() !== bRev) this.setBuildings(bGame);
       const todo: [number, typeof cells extends Map<string, infer C> ? C : never, string][] = [];
       const r = layer.radius, drop = r * 1.2 + 100;
       type C = typeof cells extends Map<string, infer C> ? C : never;
