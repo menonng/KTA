@@ -4,7 +4,9 @@
 //            position, so one part fits any window, wall run or pipe length while its profiles
 //            keep their real thickness (a 9-slice in 3D)
 //   aM       x = texture layer, y = UV mode (0 box-projected from the stretched position,
-//            1 explicit uv, 2 explicit u with v = stretched height; +10: the instance's layer
+//            1 explicit uv, 2 explicit u with v = stretched height, 3 explicit uv and a lamp
+//            glowing after dark: the instance's size z says off 0, warm 1, cool white 2 (only
+//            for fixed-size parts, whose anchors are zero); +10: the instance's layer
 //            offset applies), z = part bit (0 always drawn, k: drawn when bit k-1 of the
 //            instance's part mask is set), w = baked occlusion (darkens crevices and undersides)
 

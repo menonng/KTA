@@ -30,18 +30,80 @@ const hash = (x: number, z: number) => {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 };
 
+/**
+ * Two-wheelers another layer draws (render/kit/alley.ts: the delivery scooters in front of the
+ * restaurants). Near the player each becomes a real parked scooter here, rideable like the rest;
+ * the source hides its own copy meanwhile, and for good once the scooter has been ridden away.
+ */
+export interface BikeSource {
+  /** Scooters within r of (x, z): place, heading (+z of the scooter is its front), body colour, a key. */
+  scootersNear(x: number, z: number, r: number): { x: number; z: number; yaw: number; key: string; color: number }[];
+  /** The keys of the ones taken away (ridden off, blown up): no longer drawn by the source. */
+  setTaken(keys: ReadonlySet<string>): void;
+}
+
 export class AlleyBikes {
+  private src: BikeSource | null = null;
+  private fromSrc = new Map<string, CarInst>();
+  private gone = new Set<string>();
   /** Placed by this module and still standing where they were put. */
   private mine: { c: CarInst; key: string }[] = [];
   private keys = new Set<string>();
   private at = [Infinity, Infinity];
-  stats = { placed: 0, removed: 0, tried: 0 };
+  stats = { placed: 0, removed: 0, tried: 0, sourced: 0 };
 
   constructor(private game: Game, private cars: ParkedLayer) {}
 
+  /** Take over the scooters another layer draws (see BikeSource). */
+  addSource(s: BikeSource) {
+    this.src = s;
+    this.at = [Infinity, Infinity];
+  }
+
+  /** The source's scooters near the player in, far ones back to the source. */
+  private sourced(px: number, pz: number) {
+    const s = this.src;
+    if (!s) return;
+    const parked = this.cars.parkedCars;
+    // (the source's cell may have gone: then its scooter goes too, as it is drawn there)
+    const there = new Set(s.scootersNear(px, pz, FAR).map((q) => q.key));
+    for (const [key, c] of this.fromSrc) {
+      if (Math.hypot(c.x - px, c.z - pz) > FAR || !there.has(key)) {
+        this.cars.takeParked(c);
+        this.fromSrc.delete(key);
+      }
+    }
+    for (const q of s.scootersNear(px, pz, NEAR)) {
+      if (this.fromSrc.has(q.key) || this.gone.has(q.key) || this.fromSrc.size >= 16) continue;
+      if (parked.some((o) => Math.abs(o.x - q.x) < 1.0 && Math.abs(o.z - q.z) < 1.0)) continue;
+      const c: CarInst = { t: T_SCOOTER, x: q.x, z: q.z, yaw: q.yaw, color: q.color, seed: hash(q.x * 3.1, q.z * 2.7), elsewhere: true };
+      this.cars.addParked(c);
+      this.fromSrc.set(q.key, c);
+      this.stats.sourced++;
+    }
+  }
+
+  /** Every frame: a sourced scooter taken off the parked list (ridden off, blown up) is drawn by
+   * the car layer from now on and its spot stays empty in the source. */
+  private watch() {
+    if (!this.fromSrc.size) return;
+    const parked = this.cars.parkedCars;
+    let changed = false;
+    for (const [key, c] of this.fromSrc) {
+      if (parked.includes(c)) continue;
+      c.elsewhere = false;
+      this.gone.add(key);
+      this.fromSrc.delete(key);
+      changed = true;
+    }
+    if (changed) this.src?.setTaken(new Set(this.gone));
+  }
+
   update(px: number, pz: number) {
+    this.watch();
     if (Math.hypot(px - this.at[0], pz - this.at[1]) < 25) return;
     this.at = [px, pz];
+    this.sourced(px, pz);
     // far ones (or ones taken away) out of the list
     const parked = this.cars.parkedCars;
     this.mine = this.mine.filter((m) => {

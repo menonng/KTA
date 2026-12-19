@@ -98,6 +98,7 @@ export function freedom(d: FreedomDeps) {
   const at = [0, 0];
   return {
     climb,
+    bikes,
     get roofs() {
       return roofs;
     },

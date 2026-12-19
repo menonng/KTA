@@ -378,6 +378,8 @@ async function boot() {
     })
     .filter((s) => !['rent', 'church', 'stack', 'exit'].includes(s.cat));
   setShopPlans(shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, cat })));
+  // the shop fronts' seats and delivery scooters (render/kit/alley.ts; never handed over before)
+  kit?.alley.setShops(shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, cat })));
   let closedKey = '';
   // Shops open now: the street crowd goes in at their doors (sent to the core when it changes).
   let openNow = shops;
@@ -868,6 +870,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   // Entrance steps and portals of the façade kit: stood on, walked round (render/kit/facade.ts).
   kit?.facade?.attach(free.climb);
+  // The delivery scooters at the restaurants (render/kit/alley.ts) ridden like the alley bikes.
+  if (kit) free.bikes.addSource(kit.alley);
   // The protagonist thrown about as a ragdoll: long falls, cars, blasts, crashes (play/tumble.ts,
   // loaded a moment after the first frames; until then play.ts knocks him down the old way).
   let tumble: Tumble | null = null, tumbleLoad = false;
@@ -1993,6 +1997,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     kit: () => (kit ? { ...kit.stats(), lodTris: kit.lodTris(), bakeMs: Math.round(kit.bakeMs), layerMs: bakeMs.join(' ') } : null),
     kitNear: (x: number, z: number, r = 5) => kit?.facade?.near(x, z, r) ?? [],
     kitFind: (zone: number, kind: number, n = 10) => kit?.facade?.find(camera.position.x, camera.position.z, zone, kind, n) ?? [],
+    /** Debug: the kit's instances of part type t (render/kit/parts.ts T) within r of (x, z): x y z yaw parts sz. */
+    kitRecs: (t: number, x: number, z: number, r = 40) => {
+      const [d, n] = kit?.layer.records(t) ?? [new Float32Array(0), 0];
+      const out: number[][] = [];
+      for (let i = 0; i < n; i++) if (Math.hypot(d[i * 14] - x, d[i * 14 + 2] - z) < r) out.push([d[i * 14], d[i * 14 + 1], d[i * 14 + 2], d[i * 14 + 3], d[i * 14 + 9], d[i * 14 + 8]].map((v) => +v.toFixed(2)));
+      return out;
+    },
     /** Streaming: ground cells (meshes held / built / dropped), building chunks, core height cells. */
     streamStats: () => {
       const g = world.stream.ground;
@@ -3027,6 +3038,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mark('ground');
     signLayer.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 2);
     mark('signs');
+    kit?.alley.setHour(hours);
     kit?.update(camera.position, dt);
     alley?.update(camera.position);
     mark('kit');

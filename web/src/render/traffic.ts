@@ -119,6 +119,9 @@ export interface CarInst {
   crew?: number;
   /** Driven by the player (the protagonist sits at the wheel; no generated driver). */
   player?: boolean;
+  /** Parked and drawn by another layer for now (render/kit/alley.ts delivery scooters, through
+   * sim/twowheel.ts): not drawn here until taken. */
+  elsewhere?: boolean;
   /** Two-wheelers: lean into the turn (radians, + = to the left). */
   lean?: number;
   /** Height of the wheels' contact (subway stairs and halls; 0 / unset on the street). */
@@ -1177,6 +1180,7 @@ export class CarLayer {
       this.cullAt = { x: px, z: pz };
       for (const l of this.parkedVis) l.length = 0;
       for (const p of this.parked) {
+        if (p.elsewhere) continue;
         if (Math.abs(p.x - px) < PARK_RANGE && Math.abs(p.z - pz) < PARK_RANGE && Math.hypot(p.x - px, p.z - pz) < PARK_RANGE) this.parkedVis[p.t].push(p);
       }
     }

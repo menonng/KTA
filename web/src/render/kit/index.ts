@@ -79,7 +79,8 @@ export class Kit {
     this.facade = low ? null : new FacadeKit(game, this.layer, ring, Math.min(far, ring * 2.2));
     this.wires = low ? null : new WireTubes(ring);
     if (this.wires) this.group.add(this.wires.mesh);
-    this.alley = new AlleyKit(this.layer, this.wires, low ? 0 : Q.clutter, low);
+    // (the core answers where the refuse piles, the shop-front seats and scooters can stand)
+    this.alley = new AlleyKit(this.layer, this.wires, low ? 0 : Q.clutter, low, low ? null : game);
     this.sink = this.alley;
     // the painted sills, bars and outdoor units give way across the ring's outer fade band
     if (!low) KIT_RING.value.set(ring - 6, ring);

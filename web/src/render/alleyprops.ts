@@ -9,8 +9,10 @@
 // (The concrete gutter, the grates and the covers are the road shader's: render/world.ts.)
 //
 // Drawn with the kitbash shader (render/kit/layer.ts) from its own array texture
-// (render/alleytex.ts): no new program. The lamps' glow is one additive instanced layer (one
-// basic-material program, compiled when the layer is made, after the first frames).
+// (render/alleytex.ts): no new program. The lamps' light is five additive instanced cards (wall
+// and door face, canopy soffit, steps, threshold, ground pool) sharing one basic material (one
+// program, compiled when the layer is made, after the first frames); the fixtures themselves are
+// the façade kit's (kit/parts.ts entry), their diffusers lit by the kit shader (uv mode 3).
 //
 // Placed here, near the player, from the core's building outlines (facade_cell) and road lines
 // (roads_near), deterministically from hashes of the places: against walls that face a housing
@@ -27,7 +29,7 @@ import { Q } from '../settings';
 import { KB } from './kit/mesh';
 import { KitLayer, STRIDE, type PartType } from './kit/layer';
 import { T as KT } from './kit/parts';
-import { AL, startAlleyTexture, glowTexture } from './alleytex';
+import { AL, startAlleyTexture, glowTexture, GLOW } from './alleytex';
 import { lampStrength } from './lampgrid';
 
 type V3 = [number, number, number];
@@ -232,6 +234,61 @@ function partTypes(ring: number): PartType[] {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The door lamps' light (docs (76)): cards in the door's frame (x along the wall, y up, z out of
+// it), mapped into the regions of alleytex.ts glowTexture. Subdivided so the terrain's bend
+// (render/terrain.ts, per vertex) lays them on the wall and the ground as it does those.
+
+type GlowPart = 'wall' | 'canopy' | 'steps' | 'sill' | 'pool';
+
+function glowGeoms(): [GlowPart, THREE.BufferGeometry][] {
+  const wallUV = (x: number, y: number): [number, number] => [(0.5 * (x + GLOW.wallX)) / (2 * GLOW.wallX), (y - GLOW.wallY0) / (GLOW.wallY1 - GLOW.wallY0)];
+  const poolUV = (x: number, z: number): [number, number] => [0.5 + (0.5 * (x + GLOW.poolX)) / (2 * GLOW.poolX), 0.5 + (0.5 * z) / GLOW.poolZ];
+  const canUV = (x: number, z: number): [number, number] => [0.5 + (0.5 * (x + GLOW.canX)) / (2 * GLOW.canX), (0.5 * z) / GLOW.canZ];
+  const make = () => ({ pos: [] as number[], uv: [] as number[], idx: [] as number[] });
+  type G = ReturnType<typeof make>;
+  // a grid over (a0..a1) x (b0..b1); at(a, b) gives the point, map(a, b) its uv
+  const grid = (g: G, a0: number, a1: number, b0: number, b1: number, na: number, nb: number, at: (a: number, b: number) => V3, map: (a: number, b: number) => [number, number]) => {
+    const base = g.pos.length / 3;
+    for (let j = 0; j <= nb; j++)
+      for (let i = 0; i <= na; i++) {
+        const a = a0 + ((a1 - a0) * i) / na, b = b0 + ((b1 - b0) * j) / nb;
+        g.pos.push(...at(a, b));
+        g.uv.push(...map(a, b));
+      }
+    for (let j = 0; j < nb; j++)
+      for (let i = 0; i < na; i++) {
+        const k = base + j * (na + 1) + i;
+        g.idx.push(k, k + 1, k + na + 2, k, k + na + 2, k + na + 1);
+      }
+  };
+  const done = (g: G) => {
+    const b = new THREE.BufferGeometry();
+    b.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
+    b.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
+    b.setIndex(g.idx);
+    return b;
+  };
+  // the wall right on it (1.2 cm out: behind the lamp, the keypad and the mailboxes, which stay
+  // unlit), and the door's face in front of its frame (11 cm)
+  const wall = make();
+  grid(wall, -GLOW.wallX, GLOW.wallX, GLOW.wallY0, GLOW.wallY1, 8, 8, (x, y) => [x, y, 0.012], wallUV);
+  grid(wall, -0.67, 0.67, 0, 2.22, 2, 4, (x, y) => [x, y, 0.11], wallUV);
+  // a granite canopy's underside (kit entry part 2: 2.62 m, 0.95 m deep)
+  const canopy = make();
+  grid(canopy, -GLOW.canX, GLOW.canX, 0, GLOW.canZ, 2, 2, (x, z) => [x, 2.612, z], canUV);
+  // the two granite steps of a raised door (part 7), the threshold of a door at the pavement (8)
+  const steps = make();
+  grid(steps, -0.9, 0.9, 0, 0.44, 2, 1, (x, z) => [x, 0.006, z], poolUV);
+  grid(steps, -1.0, 1.0, 0.44, 0.78, 2, 1, (x, z) => [x, -0.144, z], poolUV);
+  const sill = make();
+  grid(sill, -0.85, 0.85, 0, 0.38, 2, 1, (x, z) => [x, 0.136, z], poolUV);
+  // the pool on the ground (its instance stands on the ground in front of the door)
+  const pool = make();
+  grid(pool, -GLOW.poolX, GLOW.poolX, 0, GLOW.poolZ, 12, 7, (x, z) => [x, 0.025, z], poolUV);
+  return [['wall', done(wall)], ['canopy', done(canopy)], ['steps', done(steps)], ['sill', done(sill)], ['pool', done(pool)]];
+}
+
+// ---------------------------------------------------------------------------------------------
 // Placement.
 
 interface Bld {
@@ -300,8 +357,7 @@ export class AlleyProps {
   private derivedSig = '';
   private derived: number[][] = [];
   private derivedSolid = new Set<string>();
-  private glow: THREE.InstancedMesh;
-  private glowCount = 0;
+  private glows = new Map<GlowPart, { mesh: THREE.InstancedMesh; n: number }>();
   private glowMat: THREE.MeshBasicMaterial;
   private frame = 0;
   private winter = false;
@@ -316,34 +372,31 @@ export class AlleyProps {
     this.layer = new KitLayer(partTypes(this.ring), this.texBake.tex, Q.shadow > 0);
     this.group.name = 'surface:alley';
     this.group.add(this.layer.group);
-    // the front-door lamps' glow on the wall and the ground (additive, no lights)
-    const g = new THREE.BufferGeometry();
-    // halo quad on the wall round the lamp (lamp at 2.41 m, 0.08 m out), pool quad on the ground
-    const pos = [-0.85, 1.55, 0.1, 0.85, 1.55, 0.1, 0.85, 3.05, 0.1, -0.85, 3.05, 0.1, -1.8, 0.085, 0.05, 1.8, 0.085, 0.05, 1.8, 0.085, 3.4, -1.8, 0.085, 3.4];
-    const uv = [0, 0, 0.5, 0, 0.5, 1, 0, 1, 0.5, 1, 1, 1, 1, 0, 0.5, 0];
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]);
+    // the front-door lamps' light on the wall, the door, a canopy, the steps and the ground
+    // (additive cards, no three.js lights: nothing recompiles when they come on)
     this.glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
-    this.glowMat.polygonOffset = true;
-    this.glowMat.polygonOffsetFactor = -2;
-    this.glowMat.polygonOffsetUnits = -4;
-    this.glow = new THREE.InstancedMesh(g, this.glowMat, 256);
-    this.glow.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(256 * 3), 3);
-    this.glow.count = 0;
-    this.glow.frustumCulled = false;
-    this.glow.renderOrder = 2;
-    this.glow.name = 'surface:alley-glow';
-    this.group.add(this.glow);
+    // (no polygon offset: a slope-scaled one pulled the wall card over the edges of the mailboxes,
+    // the jambs and the plates seen at a glancing angle; the cards stand clear of what they light)
+    for (const [name, g] of glowGeoms()) {
+      const m = new THREE.InstancedMesh(g, this.glowMat, 64);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3), 3);
+      m.count = 0;
+      m.frustumCulled = false;
+      m.renderOrder = 2;
+      m.name = `surface:alley-glow-${name}`;
+      this.glows.set(name, { mesh: m, n: 0 });
+      this.group.add(m);
+    }
   }
 
   static async load(d: AlleyDeps): Promise<AlleyProps> {
     const a = new AlleyProps(d);
     d.scene.add(a.group);
     // the glow's program (and the kit program, already there) for the light combinations
-    a.glow.count = 1;
-    await d.compile?.(a.glow);
-    a.glow.count = 0;
+    const g = a.glows.get('pool')!.mesh;
+    g.count = 1;
+    await d.compile?.(g);
+    g.count = 0;
     return a;
   }
 
@@ -773,12 +826,14 @@ export class AlleyProps {
     }
     this.stats.cones = nc;
     this.derived = [tang, cones, bans];
-    // front-door lamps: the round sensor lamp over each villa door (kit/parts.ts entry, part 1)
+    // front-door lamps: the sensor lamp over each villa door, or a portal's downlight (kit/parts.ts
+    // entry parts 9, 10, 5, 6), lit after dark when the record's size z says so (kit/facade.ts)
     const lamps: number[] = [];
     for (let i = 0; i < en; i++) {
       const o = i * STRIDE;
-      if (!(ed[o + 9] & 1)) continue;
-      lamps.push(ed[o], ed[o + 1], ed[o + 2], ed[o + 3]);
+      const parts = ed[o + 9], state = Math.round(ed[o + 8]);
+      if (!(parts & (256 | 512 | 16 | 32)) || state < 1) continue;
+      lamps.push(ed[o], ed[o + 1], ed[o + 2], ed[o + 3], parts, state);
     }
     this.setLamps(lamps);
     this.dirty = true;
@@ -787,42 +842,81 @@ export class AlleyProps {
   private lampList: number[] = [];
   private setLamps(l: number[]) {
     this.lampList = l;
-    const n = Math.min(l.length / 4, 4096);
-    if (n > this.glow.instanceMatrix.count) {
-      const cap = Math.max(n, this.glow.instanceMatrix.count * 2);
-      this.glow.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
-      this.glow.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    }
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    const col = this.glow.instanceColor!.array as Float32Array;
-    let k = 0;
+    const n = Math.min(l.length / 6, 4096);
+    const lists = new Map<GlowPart, number[]>();
+    for (const k of this.glows.keys()) lists.set(k, []);
+    // instance: x y z yaw sx sz r g b
+    const add = (k: GlowPart, x: number, y: number, z: number, yaw: number, sx: number, sz: number, c: readonly number[]) => lists.get(k)!.push(x, y, z, yaw, sx, sz, c[0], c[1], c[2]);
+    const game = this.d.game;
     for (let i = 0; i < n; i++) {
-      const x = l[i * 4], y = l[i * 4 + 1], z = l[i * 4 + 2], yaw = l[i * 4 + 3];
-      const h = hash(x, z, 71);
-      if (h < 0.22) continue; // some lamps out, or waiting for someone to pass
-      q.setFromAxisAngle(up, yaw);
-      // (on the ground in front of the door: a raised strip there would hide the pool; the halo
-      // moves with it by those few centimetres)
-      const gy = this.d.game.ground_y(x + Math.sin(yaw) * 1.2, z + Math.cos(yaw) * 1.2);
-      m.compose(v.set(x, Math.max(y, Number.isFinite(gy) ? gy : y), z), q, s);
-      m.toArray(this.glow.instanceMatrix.array as Float32Array, k * 16);
-      // warm (3000 K incandescent-look LED) or cool white, as the alley photographs at night
-      const warm = hash(x, z, 73) < 0.62;
-      col.set(warm ? [1.0, 0.74, 0.46] : [0.78, 0.86, 1.0], k * 3);
-      k++;
+      const [x, y, z, yaw, parts, state] = l.slice(i * 6, i * 6 + 6);
+      // warm (3000 K-look LED) or cool white, as the lens (kit/layer.ts uv mode 3)
+      const col = state === 1 ? [1.0, 0.74, 0.46] : [0.78, 0.86, 1.0];
+      const portal = (parts & (16 | 32)) !== 0;
+      const nx = Math.sin(yaw), nz = Math.cos(yaw), tx = Math.cos(yaw), tz = -Math.sin(yaw);
+      // the wall and the door face move with the door (its record's height: a door 0.3 m up
+      // over a half-basement, a door lifted with its building's pad); a portal's cheeks close
+      // the light in to its width
+      add('wall', x, y, z, yaw, portal ? 0.62 : 1, 1, col);
+      if (parts & 2) add('canopy', x, y, z, yaw, 1, 1, col);
+      if (parts & 64) add('steps', x, y, z, yaw, 1, 1, col);
+      else if (parts & 128) add('sill', x, y, z, yaw, 1, 1, col);
+      // the pool lies on the ground in front, not at the door's height: the ground half a metre
+      // out, and the pool made smaller where the ground steps (a kerb, a raised strip) within it
+      const px = x + nx * 0.9, pz = z + nz * 0.9;
+      const gy = game.ground_y(px, pz);
+      if (!Number.isFinite(gy)) continue;
+      let sc = 1;
+      for (const s of [1, 0.75, 0.55, 0.4]) {
+        sc = s;
+        let ok = true;
+        for (const [a, b] of [[0, 0.3], [0, 2.6], [-2.1, 0.6], [2.1, 0.6], [-1.5, 2.0], [1.5, 2.0], [0, 1.4]]) {
+          const q = game.ground_y(x + tx * a * s + nx * b * s, z + tz * a * s + nz * b * s);
+          if (!Number.isFinite(q) || Math.abs(q - gy) > 0.05) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) break;
+        sc = 0;
+      }
+      if (sc > 0) add('pool', x, gy, z, yaw, sc, sc, col);
     }
-    this.glowCount = k;
-    this.glow.instanceMatrix.needsUpdate = true;
-    this.glow.instanceColor!.needsUpdate = true;
-    this.stats.lamps = k;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    let total = 0;
+    for (const [k, g] of this.glows) {
+      const a = lists.get(k)!;
+      const cnt = a.length / 9;
+      if (cnt > g.mesh.instanceMatrix.count) {
+        const cap = Math.max(cnt, g.mesh.instanceMatrix.count * 2);
+        g.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
+        g.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      }
+      const col = g.mesh.instanceColor!.array as Float32Array;
+      for (let i = 0; i < cnt; i++) {
+        const o = i * 9;
+        q.setFromAxisAngle(up, a[o + 3]);
+        m.compose(v.set(a[o], a[o + 1], a[o + 2]), q, s.set(a[o + 4], 1, a[o + 5]));
+        m.toArray(g.mesh.instanceMatrix.array as Float32Array, i * 16);
+        col.set([a[o + 6], a[o + 7], a[o + 8]], i * 3);
+      }
+      g.n = cnt;
+      g.mesh.instanceMatrix.needsUpdate = true;
+      g.mesh.instanceColor!.needsUpdate = true;
+      if (k === 'wall') total = cnt;
+    }
+    this.stats.lamps = total;
   }
 
   private lamps() {
     const night = lampStrength();
-    const on = night > 0.02 && this.glowCount > 0;
-    this.glow.count = on ? this.glowCount : 0;
-    this.glow.visible = on;
-    if (on) this.glowMat.color.setScalar(2.4 * night);
+    for (const g of this.glows.values()) {
+      const on = night > 0.02 && g.n > 0;
+      g.mesh.count = on ? g.n : 0;
+      g.mesh.visible = on;
+    }
+    // (the night exposure is high: these amounts are what the surfaces give back)
+    if (night > 0.02) this.glowMat.color.setScalar(1.1 * night);
   }
 
   private commit() {
@@ -851,7 +945,7 @@ export class AlleyProps {
 
   /** Debug: counts, the layer's instances and draw calls. */
   info() {
-    return { ...this.stats, rej: this.rej, layer: this.layer.stats(), glow: this.glow.count, done: this.done.size, queue: this.queue.length };
+    return { ...this.stats, rej: this.rej, layer: this.layer.stats(), glow: Object.fromEntries([...this.glows].map(([k, g]) => [k, g.mesh.count])), done: this.done.size, queue: this.queue.length };
   }
 
   /** Work out every cell within `r` m of (x, z) now (debug, lane checks). */
