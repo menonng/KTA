@@ -181,6 +181,10 @@ fn main() {
                     })
                     .collect();
                 println!("h {:.1} lv {} kind {} shop {} walls {} first ({:.0}, {:.0}) street {:?}", b.height, b.levels, b.kind, b.shop, fl, b.pts[0][0], b.pts[0][1], nrm);
+                if std::env::var("PTS").is_ok() {
+                    let pts: Vec<String> = b.pts.iter().map(|p| format!("({:.1},{:.1})", p[0], p[1])).collect();
+                    println!("    area {:.0} (signed) pts {}", kta_core::geom::signed_area(&b.pts), pts.join(" "));
+                }
             }
         }
         return;
