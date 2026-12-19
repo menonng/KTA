@@ -958,6 +958,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     scene,
     root: document.getElementById('hud')!,
     groundY: (x, z) => game.ground_y(x, z),
+    bus: () => ({ c: busRide.bus, aboard: busRide.aboard }),
   });
   // The Han on both maps: its surveyed outline, fetched once the game is up.
   void fetch(`data/${here.id}.river.json`)
@@ -2060,6 +2061,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       },
       state: () => __navState(),
       graph: () => navHook!.nav.stats(),
+      raw: () => navHook!.nav,
       clear: () => wmap.onNavClear?.(),
     },
     /** Debug: kitbash ring counts, triangles per part LOD, texture bake time. */

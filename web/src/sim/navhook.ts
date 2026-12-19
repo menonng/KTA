@@ -8,6 +8,8 @@ import { LINES } from './stations';
 import type { WorldMap } from '../hud/worldmap';
 
 const ROUTE = '#8fd0f5';
+/** A bus leg on the maps (the green of Seoul's feeder buses, softened). */
+const BUS = '#62b06a';
 
 export interface NavHookDeps extends NavDeps {
   map: WorldMap;
@@ -15,6 +17,8 @@ export interface NavHookDeps extends NavDeps {
   scene: THREE.Scene;
   root: HTMLElement;
   groundY: (x: number, z: number) => number;
+  /** The bus the player is near or on (sim/busride.ts). */
+  bus: () => { c: { lane: number; s: number; path?: number[] } | null; aboard: boolean };
 }
 
 export function setupNav(d: NavHookDeps) {
@@ -32,6 +36,8 @@ export function setupNav(d: NavHookDeps) {
   let pos = { x: 0, z: 0, driving: false, hx: 0, hz: 0 };
   let t = 0;
   let shownSay = '', shownSum = '';
+  /** The bus already sent along the route's bus leg. */
+  let steered: object | null = null;
 
   const pick = (x: number, z: number, label = '목적지') => {
     fromApp = false;
@@ -60,7 +66,7 @@ export function setupNav(d: NavHookDeps) {
     rev = nav.rev;
     const r = nav.route;
     const lines = r
-      ? r.legs.map((l) => ({ pts: r.pts, i0: l.i0, i1: l.i1, color: l.kind === 'metro' ? (LINES[l.line!]?.color ?? '#9aa3ab') : ROUTE, dash: l.kind === 'metro' }))
+      ? r.legs.map((l) => ({ pts: r.pts, i0: l.i0, i1: l.i1, color: l.kind === 'metro' ? (LINES[l.line!]?.color ?? '#9aa3ab') : l.kind === 'bus' ? BUS : ROUTE, dash: l.kind === 'metro' || l.kind === 'bus' }))
       : [];
     d.map.navLines = lines;
     d.map.navDest = nav.dest && !nav.arrived ? nav.dest : null;
@@ -92,6 +98,21 @@ export function setupNav(d: NavHookDeps) {
     tick(dt: number, x: number, z: number, driving: boolean, hx: number, hz: number, inside: boolean, camY: number, mapOpen: boolean) {
       pos = { x, z, driving, hx, hz };
       t += dt;
+      // On a bus while the route has a bus leg: send this bus that way (as a taxi is sent), once.
+      const b = d.bus();
+      if (b.aboard && b.c && b.c !== steered && nav.route) {
+        const leg = nav.route.legs.find((l) => l.kind === 'bus');
+        if (leg?.alight && b.c.lane >= 0) {
+          const lp = nav.lanePath({ lane: b.c.lane, s: b.c.s }, leg.alight);
+          steered = b.c;
+          if (lp) {
+            b.c.path = lp.lanes.slice();
+            d.hud.toast('이 버스가 내릴 정류장 쪽으로 갑니다', 2400);
+          } else d.hud.toast('이 버스는 그쪽으로 가지 않습니다', 2400);
+        }
+      }
+      if (!b.aboard) steered = null;
+      inside ||= b.aboard;
       if (t > 0.25 && nav.dest) {
         t = 0;
         const was = nav.arrived;

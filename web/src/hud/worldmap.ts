@@ -220,7 +220,7 @@ export class WorldMap {
       <div class="wmap-bar">
         <b>지도</b>
         <button data-z="here">현재 위치</button><button data-z="all">전체 보기</button>
-        <span class="wmap-nav"><button data-nav="auto" class="on">자동</button><button data-nav="walk">도보</button><button data-nav="car">차</button><button data-nav="subway">지하철</button><button data-nav="clear">길 지우기</button></span>
+        <span class="wmap-nav"><button data-nav="auto" class="on">자동</button><button data-nav="walk">도보</button><button data-nav="car">차</button><button data-nav="transit">대중교통</button><button data-nav="clear">길 지우기</button></span>
         <span class="wmap-navsum"></span>
         <span class="wmap-hint">누르면 길찾기 · 드래그 이동 · 휠 확대/축소 · M 또는 Esc 닫기</span>
       </div>

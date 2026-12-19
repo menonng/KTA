@@ -1,5 +1,7 @@
 // Route finding (길찾기): a destination picked on the full map (or set by a phone app) and the
-// way there on foot, by car or by subway.
+// fastest way there in the chosen mode:
+//   도보 walking only; 차 a car with walks to and from the roads; 대중교통 walking with the
+//   subway or a bus; 자동 the quickest of all of these.
 //
 // - On foot: A* over the road centre lines the minimap draws (every class but the expressways
 //   and the median busways), their shared OSM vertices joined, loose ends snapped to the
@@ -9,6 +11,9 @@
 // - By subway: walk to the nearest exit of a station near the start, ride the lines in
 //   LINE_SEQ (a stop about two minutes, a change about four), walk from the arrival
 //   station's exit nearest the destination.
+// - By bus: the game's buses have no fixed lines, so a bus leg is planned on the traffic lanes
+//   between kerb stops (Lane.kerbHalts) near the start and the destination; the bus the player
+//   boards is then sent that way (navhook: TrafficCar.path, as a taxi is).
 //
 // The route is a polyline in game metres with legs; `update` follows the player along it
 // (forward only, so a subway ride that jumps across the map lands on the next leg), works
@@ -18,10 +23,10 @@ import { laneAt, type Lane } from '../render/traffic';
 import { route as laneRoute } from './taxi';
 import { LINES, LINE_SEQ, LINE_BRANCH } from './stations';
 
-export type NavMode = 'auto' | 'walk' | 'car' | 'subway';
+export type NavMode = 'auto' | 'walk' | 'car' | 'transit';
 
 export interface NavLeg {
-  kind: 'walk' | 'car' | 'metro';
+  kind: 'walk' | 'car' | 'metro' | 'bus';
   /** Index range into the route's points (pairs). */
   i0: number;
   i1: number;
@@ -33,10 +38,19 @@ export interface NavLeg {
   toward?: string;
   /** Walk leg into or out of a station: the exit number. */
   exit?: number;
+  /** Walk leg to a bus stop. */
+  toStop?: boolean;
+  /** Bus leg: the lanes to take after the boarding one, and where to get off (lane, distance). */
+  lanes?: number[];
+  alight?: { lane: number; s: number };
+  /** Expected time of the leg (s). */
+  secs?: number;
 }
 
 export interface NavRoute {
+  /** The ways the route goes: '도보', '차', '지하철', '버스' joined in order. */
   mode: Exclude<NavMode, 'auto'>;
+  how: string;
   pts: Float32Array;
   /** Distance along the route at each point (m). */
   cum: Float32Array;
@@ -63,6 +77,11 @@ export interface NavDeps {
 
 const WALK_V = 1.3;
 const CAR_V = 6.9;
+/** A bus between stops on average (lights, stops on the way) and the wait for one. */
+const BUS_V = 5;
+const BUS_WAIT = 300;
+/** Finding a car when on foot (auto mode weighs this against the other ways). */
+const CAR_GET = 60;
 const STOP_S = 120;
 const CHANGE_S = 240;
 const MOTORROAD = 8;
@@ -337,35 +356,36 @@ export class Nav {
     return out;
   }
 
-  /** By car from (x0, z0) heading (hx, hz) (0, 0: any) to near (x1, z1): x, z pairs, or null. */
-  carPath(x0: number, z0: number, hx: number, hz: number, x1: number, z1: number): number[] | null {
+  /** The nearest spot on each of the `n` nearest lanes within maxD (pickLane's measure). */
+  private pickLanes(x: number, z: number, hx: number, hz: number, maxD: number, n: number) {
     const ls = this.d.lanes();
-    if (!ls.length) return null;
-    const pick = (x: number, z: number, hx: number, hz: number, maxD: number) => {
-      let best: { lane: number; s: number; f: number } | null = null;
-      for (let li = 0; li < ls.length; li++) {
-        const L = ls[li];
-        if (L.busOnly) continue;
-        if (Math.abs(L.pts[0] - x) > L.len + maxD || Math.abs(L.pts[1] - z) > L.len + maxD) continue;
-        for (let i = 0; i + 3 < L.pts.length; i += 2) {
-          const ax = L.pts[i], az = L.pts[i + 1], dx = L.pts[i + 2] - ax, dz = L.pts[i + 3] - az;
-          const l2 = dx * dx + dz * dz || 1;
-          const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-          const d = Math.hypot(ax + dx * u - x, az + dz * u - z);
-          if (d > maxD) continue;
-          // facing the other way costs as much as 12 m off
-          const l = Math.sqrt(l2);
-          const turn = hx || hz ? (1 - (dx * hx + dz * hz) / l) * 6 : 0;
-          const f = d + turn;
-          if (!best || f < best.f) best = { lane: li, s: L.cum[i >> 1] + u * l, f };
-        }
+    const per = new Map<number, { lane: number; s: number; f: number; x: number; z: number }>();
+    for (let li = 0; li < ls.length; li++) {
+      const L = ls[li];
+      if (L.busOnly) continue;
+      if (Math.abs(L.pts[0] - x) > L.len + maxD || Math.abs(L.pts[1] - z) > L.len + maxD) continue;
+      for (let i = 0; i + 3 < L.pts.length; i += 2) {
+        const ax = L.pts[i], az = L.pts[i + 1], dx = L.pts[i + 2] - ax, dz = L.pts[i + 3] - az;
+        const l2 = dx * dx + dz * dz || 1;
+        const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+        const qx = ax + dx * u, qz = az + dz * u;
+        const d = Math.hypot(qx - x, qz - z);
+        if (d > maxD) continue;
+        const l = Math.sqrt(l2);
+        const f = d + (hx || hz ? (1 - (dx * hx + dz * hz) / l) * 6 : 0);
+        const b = per.get(li);
+        if (!b || f < b.f) per.set(li, { lane: li, s: L.cum[i >> 1] + u * l, f, x: qx, z: qz });
       }
-      return best;
-    };
-    const a = pick(x0, z0, hx, hz, 40), b = pick(x1, z1, 0, 0, 120);
-    if (!a || !b) return null;
+    }
+    return [...per.values()].sort((a, b) => a.f - b.f).slice(0, n);
+  }
+
+  /** Along the lanes from spot a to spot b: points, the lanes after a's, metres; or null. */
+  lanePath(a: { lane: number; s: number }, b: { lane: number; s: number }): { pts: number[]; lanes: number[]; m: number } | null {
+    const ls = this.d.lanes();
     const tmp = { x: 0, z: 0, dx: 0, dz: 0 };
-    const out: number[] = [x0, z0];
+    const out: number[] = [];
+    let m = 0;
     const along = (li: number, s0: number, s1: number) => {
       const L = ls[li];
       laneAt(L, s0, tmp);
@@ -373,18 +393,30 @@ export class Nav {
       for (let k = 0; k < L.cum.length; k++) if (L.cum[k] > s0 && L.cum[k] < s1) out.push(L.pts[k * 2], L.pts[k * 2 + 1]);
       laneAt(L, s1, tmp);
       out.push(tmp.x, tmp.z);
+      m += s1 - s0;
     };
     if (a.lane === b.lane && b.s > a.s + 5) {
       along(a.lane, a.s, b.s);
-    } else {
-      const r = laneRoute(ls, a.lane, b.lane);
-      if (!r) return null;
-      along(a.lane, a.s, ls[a.lane].len);
-      for (let k = 0; k < r.length - 1; k++) along(r[k], 0, ls[r[k]].len);
-      along(b.lane, 0, b.s);
+      return { pts: out, lanes: [], m };
     }
-    out.push(x1, z1);
-    return out;
+    const r = laneRoute(ls, a.lane, b.lane);
+    if (!r) return null;
+    along(a.lane, a.s, ls[a.lane].len);
+    for (let k = 0; k < r.length - 1; k++) along(r[k], 0, ls[r[k]].len);
+    along(b.lane, 0, b.s);
+    return { pts: out, lanes: r, m };
+  }
+
+  /** Kerb stops within r of (x, z), nearest first: lane, distance along it, the pole. */
+  private stopsNear(x: number, z: number, r: number, n: number) {
+    const ls = this.d.lanes();
+    const out: { lane: number; s: number; x: number; z: number; d: number }[] = [];
+    for (let li = 0; li < ls.length; li++)
+      for (const k of ls[li].kerbHalts ?? []) {
+        const d = Math.hypot(k.x - x, k.z - z);
+        if (d < r) out.push({ lane: li, s: k.s, x: k.x, z: k.z, d });
+      }
+    return out.sort((a, b) => a.d - b.d).slice(0, n);
   }
 
   /** Stations near (x, z) with an exit: name, line, the exit nearest the point, metres to it. */
@@ -496,7 +528,7 @@ export class Nav {
       pts.push(...p);
       legs.push({ kind, i0, i1: pts.length / 2 - 1, ...extra });
     };
-    leg('walk', w0, { exit: best.a.no, to: best.a.name });
+    leg('walk', w0, { exit: best.a.no, to: best.a.name, secs: (best.a.d * 1.3) / WALK_V + 150 });
     const stopsOf = this.d.stops();
     const posOf = (name: string, line: number) => {
       const s = stopsOf.find((q) => q.name.replace(/역$/, '') === name && q.line === line) ?? stopsOf.find((q) => q.name.replace(/역$/, '') === name);
@@ -513,10 +545,10 @@ export class Nav {
         const b = posOf(r.names[r.names.length - 1], r.line) ?? [best.b.ex, best.b.ez];
         p.splice(0, p.length, a[0], a[1], b[0], b[1]);
       }
-      leg('metro', p, { line: r.line, from: r.names[0], to: r.names[r.names.length - 1], stops: r.names.length - 1, toward: r.toward });
+      leg('metro', p, { line: r.line, from: r.names[0], to: r.names[r.names.length - 1], stops: r.names.length - 1, toward: r.toward, secs: (r.names.length - 1) * STOP_S + CHANGE_S * 0.5 });
     }
-    leg('walk', w1, { exit: best.b.no, from: best.b.name });
-    return this.make('subway', pts, legs, best.secs);
+    leg('walk', w1, { exit: best.b.no, from: best.b.name, secs: (best.b.d * 1.3) / WALK_V + 90 });
+    return this.make('transit', pts, legs, best.secs);
   }
 
   private make(mode: NavRoute['mode'], p: number[], legs: NavLeg[], secs: number): NavRoute {
@@ -524,7 +556,94 @@ export class Nav {
     const n = pts.length / 2;
     const cum = new Float32Array(n);
     for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
-    return { mode, pts, cum, legs, secs };
+    const names: string[] = [];
+    for (const l of legs) {
+      const w = l.kind === 'walk' ? '도보' : l.kind === 'car' ? '차' : l.kind === 'metro' ? '지하철' : '버스';
+      if (names[names.length - 1] !== w) names.push(w);
+    }
+    // a short walk at either end of a ride is not worth naming
+    const how = names.length > 1 ? names.filter((w) => w !== '도보').join('·') + (names.includes('도보') ? '·도보' : '') : names[0] ?? '도보';
+    return { mode, how, pts, cum, legs, secs };
+  }
+
+  /** Legs joined end to end into one route; the time is the legs' own. */
+  private chain(mode: NavRoute['mode'], parts: { kind: NavLeg['kind']; p: number[]; secs: number; extra?: Partial<NavLeg> }[]): NavRoute {
+    const pts: number[] = [];
+    const legs: NavLeg[] = [];
+    let secs = 0;
+    for (const q of parts) {
+      if (q.p.length < 4) continue;
+      const i0 = pts.length / 2;
+      pts.push(...q.p);
+      legs.push({ kind: q.kind, i0, i1: pts.length / 2 - 1, secs: q.secs, ...q.extra });
+      secs += q.secs;
+    }
+    return this.make(mode, pts, legs, secs);
+  }
+
+  private walkLen(p: number[]) {
+    let m = 0;
+    for (let i = 2; i < p.length; i += 2) m += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+    return m;
+  }
+
+  private walkRoute(x0: number, z0: number, x1: number, z1: number): NavRoute | null {
+    const p = this.walkPath(x0, z0, x1, z1);
+    return p ? this.chain('walk', [{ kind: 'walk', p, secs: this.walkLen(p) / WALK_V }]) : null;
+  }
+
+  /** A car from here (driving: from the car, facing hx, hz) to the road nearest the destination, walks at the ends. */
+  private carRoute(x0: number, z0: number, x1: number, z1: number, driving: boolean, hx: number, hz: number): NavRoute | null {
+    // several lanes at each end (a one-way piece or a lane that leads nowhere would leave no way)
+    const As = this.pickLanes(x0, z0, driving ? hx : 0, driving ? hz : 0, driving ? 40 : 200, driving ? 3 : 4);
+    const Bs = this.pickLanes(x1, z1, 0, 0, 250, 5);
+    let a: (typeof As)[0] | null = null, b: (typeof Bs)[0] | null = null, lp: ReturnType<Nav['lanePath']> = null;
+    search: for (const p of As)
+      for (const q of Bs) {
+        const r = this.lanePath(p, q);
+        if (r) {
+          [a, b, lp] = [p, q, r];
+          break search;
+        }
+      }
+    if (!a || !b || !lp) return null;
+    const parts: Parameters<Nav['chain']>[1] = [];
+    if (!driving && Math.hypot(a.x - x0, a.z - z0) > 15) {
+      const w = this.walkPath(x0, z0, a.x, a.z) ?? [x0, z0, a.x, a.z];
+      parts.push({ kind: 'walk', p: w, secs: this.walkLen(w) / WALK_V + CAR_GET });
+    }
+    parts.push({ kind: 'car', p: driving ? [x0, z0, ...lp.pts] : lp.pts, secs: lp.m / CAR_V });
+    if (Math.hypot(b.x - x1, b.z - z1) > 15) {
+      const w = this.walkPath(b.x, b.z, x1, z1) ?? [b.x, b.z, x1, z1];
+      parts.push({ kind: 'walk', p: w, secs: this.walkLen(w) / WALK_V });
+    } else parts[parts.length - 1].p.push(x1, z1);
+    return this.chain('car', parts);
+  }
+
+  /** Walk to a kerb stop, a bus along the lanes, walk from the stop it pulls up at. */
+  private busRoute(x0: number, z0: number, x1: number, z1: number): NavRoute | null {
+    const A = this.stopsNear(x0, z0, 500, 4), B = this.stopsNear(x1, z1, 500, 4);
+    if (!A.length || !B.length) return null;
+    // the pairs by a straight-line guess first; the lane search only for the likeliest few
+    const pairs = A.flatMap((a) => B.map((b) => ({ a, b, g: (a.d + b.d) / WALK_V + Math.hypot(b.x - a.x, b.z - a.z) / BUS_V })))
+      .filter((q) => Math.hypot(q.b.x - q.a.x, q.b.z - q.a.z) > 300)
+      .sort((p, q) => p.g - q.g)
+      .slice(0, 4);
+    let best: { secs: number; a: (typeof A)[0]; b: (typeof B)[0]; lp: NonNullable<ReturnType<Nav['lanePath']>> } | null = null;
+    for (const { a, b } of pairs) {
+      const lp = this.lanePath(a, b);
+      if (!lp) continue;
+      const secs = (a.d * 1.3) / WALK_V + BUS_WAIT + lp.m / BUS_V + (b.d * 1.3) / WALK_V;
+      if (!best || secs < best.secs) best = { secs, a, b, lp };
+    }
+    if (!best) return null;
+    const w0 = this.walkPath(x0, z0, best.a.x, best.a.z) ?? [x0, z0, best.a.x, best.a.z];
+    const w1 = this.walkPath(best.b.x, best.b.z, x1, z1) ?? [best.b.x, best.b.z, x1, z1];
+    return this.chain('transit', [
+      { kind: 'walk', p: w0, secs: this.walkLen(w0) / WALK_V + BUS_WAIT, extra: { toStop: true } },
+      { kind: 'bus', p: best.lp.pts, secs: best.lp.m / BUS_V, extra: { lanes: best.lp.lanes, alight: { lane: best.b.lane, s: best.b.s } } },
+      { kind: 'walk', p: w1, secs: this.walkLen(w1) / WALK_V },
+    ]);
   }
 
   /** Work out the route from (x, z) (heading hx, hz when driving). */
@@ -532,34 +651,25 @@ export class Nav {
     const t = this.dest;
     if (!t) return false;
     this.lastFind = performance.now();
-    const mode = this.mode === 'auto' ? (driving ? 'car' : 'walk') : this.mode;
-    let r: NavRoute | null = null;
-    if (mode === 'car') {
-      const p = this.carPath(x, z, hx, hz, t.x, t.z);
-      if (p) {
-        const m = this.make('car', p, [], 0);
-        m.legs = [{ kind: 'car', i0: 0, i1: p.length / 2 - 1 }];
-        m.secs = m.cum[m.cum.length - 1] / CAR_V;
-        r = m;
-      }
-    } else if (mode === 'subway') {
-      r = this.subwayRoute(x, z, t.x, t.z);
+    const m = this.mode;
+    const cands: (NavRoute | null)[] = [];
+    if (m === 'walk' || m === 'transit' || m === 'auto') cands.push(this.walkRoute(x, z, t.x, t.z));
+    if (m === 'car' || m === 'auto') {
+      const c = this.carRoute(x, z, t.x, t.z, driving, hx, hz);
+      // already at the wheel in auto mode: the car unless another way is a good deal quicker
+      if (c && driving && m === 'auto') c.secs *= 0.7;
+      cands.push(c);
     }
+    if ((m === 'transit' || m === 'auto') && !driving) {
+      cands.push(this.subwayRoute(x, z, t.x, t.z));
+      cands.push(this.busRoute(x, z, t.x, t.z));
+    }
+    let r: NavRoute | null = null;
+    for (const c of cands) if (c && (!r || c.secs < r.secs)) r = c;
     let note = '';
-    if (!r && mode === 'car') note = '차로 가는 길을 찾지 못해 걷는 길로 안내합니다';
-    if (!r) {
-      const p = this.walkPath(x, z, t.x, t.z);
-      if (p) {
-        const m = this.make('walk', p, [], 0);
-        m.legs = [{ kind: 'walk', i0: 0, i1: p.length / 2 - 1 }];
-        m.secs = m.cum[m.cum.length - 1] / WALK_V;
-        r = m;
-        // on foot a long way: offer the subway when it is quicker (auto mode)
-        if (this.mode === 'auto' && m.cum[m.cum.length - 1] > 1800) {
-          const s = this.subwayRoute(x, z, t.x, t.z);
-          if (s && s.secs < m.secs * 0.8) r = s;
-        }
-      }
+    if (!r && m === 'car') {
+      r = this.walkRoute(x, z, t.x, t.z);
+      if (r) note = '차로 가는 길을 찾지 못해 걷는 길로 안내합니다';
     }
     if (!r && this.route && this.routeFor === t) {
       // a re-route that found nothing: keep following the old one
@@ -569,10 +679,7 @@ export class Nav {
     let straight = false;
     if (!r) {
       // no way through the network: a straight line, so there is always something on the map
-      const m = this.make('walk', [x, z, t.x, t.z], [], 0);
-      m.legs = [{ kind: 'walk', i0: 0, i1: 1 }];
-      m.secs = m.cum[1] / WALK_V;
-      r = m;
+      r = this.chain('walk', [{ kind: 'walk', p: [x, z, t.x, t.z], secs: Math.hypot(t.x - x, t.z - z) / WALK_V }]);
       straight = true;
     }
     this.route = r;
@@ -603,10 +710,17 @@ export class Nav {
     const r = this.route!;
     const total = r.cum[r.cum.length - 1] - r.cum[this.at];
     const km = total >= 1000 ? `${(total / 1000).toFixed(1)} km` : `${Math.round(total / 10) * 10} m`;
-    const frac = r.cum[r.cum.length - 1] > 0 ? total / r.cum[r.cum.length - 1] : 0;
-    const min = Math.max(1, Math.round((r.secs * frac) / 60));
-    const how = r.mode === 'car' ? '차' : r.mode === 'subway' ? '지하철' : '도보';
-    this.sum = `${how} · ${km} · 약 ${min}분`;
+    // time left: the legs ahead whole, the current one by its share left
+    let left = 0;
+    for (const l of r.legs) {
+      const len = r.cum[l.i1] - r.cum[l.i0];
+      const ls = l.secs ?? 0;
+      if (this.at >= l.i1) continue;
+      if (this.at <= l.i0) left += ls;
+      else left += len > 0 ? (ls * (r.cum[l.i1] - r.cum[this.at])) / len : 0;
+    }
+    const min = Math.max(1, Math.round(left / 60));
+    this.sum = `${r.how} · ${km} · 약 ${min}분`;
   }
 
   /** The leg holding point `i`. */
@@ -677,11 +791,23 @@ export class Nav {
     const leg = this.legAt(i);
     const P = r.pts, n = P.length / 2, cum = r.cum;
     const here = cum[i] + u * (cum[Math.min(n - 1, i + 1)] - cum[i]);
-    if (leg?.kind === 'metro' || (inside && r.mode === 'subway')) {
+    if (leg?.kind === 'bus') {
+      const left = cum[leg.i1] - here;
+      return left < 90 ? '이번 정류장에서 내리세요' : `버스 타고 가기 · 내릴 정류장까지 ${left >= 1000 ? (left / 1000).toFixed(1) + ' km' : Math.round(left / 10) * 10 + ' m'}`;
+    }
+    if (leg?.kind === 'walk' && leg.toStop) {
+      const left = cum[leg.i1] - here;
+      return left < 20 ? '여기서 버스를 기다리세요 (오는 버스 아무거나, 타면 그 길로 갑니다)' : `${this.turnAhead(i, here, leg.i1)} · 버스 정류장까지 ${Math.round(left / 10) * 10} m`;
+    }
+    if (leg?.kind === 'walk' && r.legs[r.legs.indexOf(leg) + 1]?.kind === 'car') {
+      const left = cum[leg.i1] - here;
+      return left < 15 ? '차를 구해 타세요 (F)' : `${this.turnAhead(i, here, leg.i1)} · 차가 다니는 길까지 ${Math.round(left / 10) * 10} m`;
+    }
+    if (leg?.kind === 'metro' || (inside && r.legs.some((l) => l.kind === 'metro'))) {
       const m = leg?.kind === 'metro' ? leg : r.legs.find((l) => l.kind === 'metro' && l.i1 >= i);
       if (m) return `${LINES[m.line!]?.ko ?? m.line + '호선'} ${m.toward} 방면 · ${m.to}에서 내리기 (${m.stops}개 역)`;
     }
-    if (leg?.kind === 'walk' && r.mode === 'subway' && leg.to) {
+    if (leg?.kind === 'walk' && leg.to && leg.exit !== undefined) {
       const m = r.legs.find((l) => l.kind === 'metro');
       const left = cum[leg.i1] - here;
       const ride = m ? ` → ${LINES[m.line!]?.ko ?? ''} ${m.toward} 방면` : '';
