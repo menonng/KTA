@@ -183,6 +183,11 @@ export class Game {
      */
     lifted(): Float32Array;
     /**
+     * Moves when buildings' looks change after loading (uses, complexes, campuses): layers that
+     * read `facade_cell` before read it again.
+     */
+    looks_rev(): number;
+    /**
      * Name of a station feature (F_STATION's name index).
      */
     map_name(i: number): string;
@@ -519,6 +524,11 @@ export class Game {
      * Player vehicle against the station: [x, z, y, underground] (see World::vehicle_under).
      */
     vehicle_under(px: number, pz: number, x: number, z: number, y: number, r: number): Float32Array;
+    /**
+     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
+     * World::wall_roads).
+     */
+    wall_roads(cx: number, cz: number): Uint8Array;
 }
 
 /**
@@ -622,6 +632,7 @@ export interface InitOutput {
     readonly game_level_walls: (a: number) => [number, number];
     readonly game_level_y: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_lifted: (a: number) => [number, number];
+    readonly game_looks_rev: (a: number) => number;
     readonly game_map_name: (a: number, b: number) => [number, number];
     readonly game_marks_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_minimap_buildings: (a: number) => [number, number];
@@ -705,6 +716,7 @@ export interface InitOutput {
     readonly game_up_exits: (a: number) => [number, number];
     readonly game_vehicle_deck: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly game_wall_roads: (a: number, b: number, c: number) => [number, number];
     readonly gameboot_done: (a: number) => number;
     readonly gameboot_finish: (a: number) => number;
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];

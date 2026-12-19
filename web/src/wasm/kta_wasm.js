@@ -467,6 +467,15 @@ export class Game {
         return v1;
     }
     /**
+     * Moves when buildings' looks change after loading (uses, complexes, campuses): layers that
+     * read `facade_cell` before read it again.
+     * @returns {number}
+     */
+    looks_rev() {
+        const ret = wasm.game_looks_rev(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * Name of a station feature (F_STATION's name index).
      * @param {number} i
      * @returns {string}
@@ -1363,6 +1372,19 @@ export class Game {
         const ret = wasm.game_vehicle_under(this.__wbg_ptr, px, pz, x, z, y, r);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
+     * World::wall_roads).
+     * @param {number} cx
+     * @param {number} cz
+     * @returns {Uint8Array}
+     */
+    wall_roads(cx, cz) {
+        const ret = wasm.game_wall_roads(this.__wbg_ptr, cx, cz);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v1;
     }
 }

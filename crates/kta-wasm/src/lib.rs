@@ -501,6 +501,18 @@ impl Game {
         self.w.free_meshes();
     }
 
+    /// Moves when buildings' looks change after loading (uses, complexes, campuses): layers that
+    /// read `facade_cell` before read it again.
+    pub fn looks_rev(&self) -> u32 {
+        self.w.looks_rev
+    }
+
+    /// The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
+    /// World::wall_roads).
+    pub fn wall_roads(&self, cx: i32, cz: i32) -> Vec<u8> {
+        self.w.wall_roads(cx, cz)
+    }
+
     /// Buildings of one streaming cell for the facade kit (see World::facade_cell).
     pub fn facade_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
         self.w.facade_cell(cx, cz)

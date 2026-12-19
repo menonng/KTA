@@ -3,8 +3,11 @@
 //! (0-4.2 m: the shop glass and its fascia over it) and of the next three floors (4.2-13.2 m, as far as the building goes) that flat
 //! wall signs and window lettering cover, and how many projecting (vertical) signs hang on it.
 //! Street photographs (docs (74)) put signs on 40-80 % of the lower four floors of a shop street.
+//! WALLS=main (or minor) measures instead the street walls with no shop front on a main road (or
+//! a back street) of buildings that are not apartment blocks (kta_core::streetwall, docs (75);
+//! the client's use sites are not known here); WALLS=shopmain the shop walls on a main road.
 //! Usage: signcover <tiles_dir> <region> [x,z,r ...]   (no points: the whole map)
-use kta_core::data;
+use kta_core::{data, streetwall};
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -21,13 +24,145 @@ fn main() {
         }
     }
     let m = map.unwrap();
+    let all: Vec<u32> = (0..m.roads.len() as u32).collect();
+    let roads = streetwall::Roads::new(&m, &all);
+    // the wall class facade_cell gives (1 shop front, 3 / 4 street wall without one, 0 other)
+    let class = |b: &data::Building, ei: usize| -> u8 {
+        if !b.street.get(ei).copied().unwrap_or(false) {
+            0
+        } else if b.shop {
+            1
+        } else if b.kind == data::kind::APARTMENT {
+            0
+        } else {
+            roads.faces(b.pts[ei], b.pts[(ei + 1) % b.pts.len()])
+        }
+    };
+    // TIME=1: what the wall classes cost World::facade_cell, per streaming cell (its roads binned,
+    // then the street walls of its buildings probed), the slowest cells
+    if std::env::var("TIME").is_ok() {
+        let ix = kta_core::stream::CellIndex::new(&m);
+        let mut t: Vec<(f64, (i32, i32), usize)> = Vec::new();
+        for (k, ids) in &ix.buildings {
+            let t0 = std::time::Instant::now();
+            let no = Vec::new();
+            let r = streetwall::Roads::new(&m, ix.roads.get(k).unwrap_or(&no));
+            let mut n = 0;
+            for &bi in ids {
+                let b = &m.buildings[bi as usize];
+                for ei in 0..b.pts.len() {
+                    if b.street.get(ei).copied().unwrap_or(false) {
+                        n += (r.faces(b.pts[ei], b.pts[(ei + 1) % b.pts.len()]) > 0) as usize;
+                    }
+                }
+            }
+            t.push((t0.elapsed().as_secs_f64() * 1e3, *k, n));
+        }
+        t.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+        let sum: f64 = t.iter().map(|x| x.0).sum();
+        println!("{} cells, {:.1} ms in all; slowest {:?}", t.len(), sum, &t[..5.min(t.len())]);
+        return;
+    }
     if std::env::var("COUNT").is_ok() {
         let (mut shop, mut street_only, mut none) = (0, 0, 0);
+        let mut walls = [0usize; 5];
+        let mut wlen = [0.0f64; 5];
         for b in &m.buildings {
             let st = b.street.iter().any(|&x| x);
             if b.shop { shop += 1 } else if st { street_only += 1 } else { none += 1 }
+            for ei in 0..b.pts.len() {
+                let c = class(b, ei) as usize;
+                let (p, q) = (b.pts[ei], b.pts[(ei + 1) % b.pts.len()]);
+                walls[c] += 1;
+                wlen[c] += (q[0] - p[0]).hypot(q[1] - p[1]) as f64;
+            }
         }
         println!("buildings: shop {shop}, street walls but no shop {street_only}, neither {none}");
+        println!("walls: shop {} ({:.0} km), main road no shop {} ({:.0} km), back street no shop {} ({:.0} km)", walls[1], wlen[1] / 1e3, walls[3], wlen[3] / 1e3, walls[4], wlen[4] / 1e3);
+        // by zone (kta_core::mesh::zone) and storeys: km of wall, classes 1 / 3 / 4 / 0
+        let zones = kta_core::mesh::zones(&m);
+        let mut by = std::collections::BTreeMap::<(u8, bool), [f64; 5]>::new();
+        for (bi, b) in m.buildings.iter().enumerate() {
+            if b.pts.len() < 3 {
+                continue;
+            }
+            let tall = b.height >= 9.5;
+            for ei in 0..b.pts.len() {
+                let (p, q) = (b.pts[ei], b.pts[(ei + 1) % b.pts.len()]);
+                by.entry((zones[bi], tall)).or_default()[class(b, ei) as usize] += (q[0] - p[0]).hypot(q[1] - p[1]) as f64 / 1e3;
+            }
+        }
+        // FAR=1: of the other walls, those with a road 2-16 m in front and no building between
+        let far = std::env::var("FAR").is_ok();
+        let mut bgrid = std::collections::HashMap::<(i32, i32), Vec<usize>>::new();
+        if far {
+            for (bi, b) in m.buildings.iter().enumerate() {
+                if b.pts.len() < 3 {
+                    continue;
+                }
+                let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+                for p in &b.pts {
+                    lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+                    hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+                }
+                for gx in (lo[0] / 32.0).floor() as i32..=(hi[0] / 32.0).floor() as i32 {
+                    for gz in (lo[1] / 32.0).floor() as i32..=(hi[1] / 32.0).floor() as i32 {
+                        bgrid.entry((gx, gz)).or_default().push(bi);
+                    }
+                }
+            }
+        }
+        let mut farkm = std::collections::BTreeMap::<(u8, bool), [f64; 5]>::new();
+        for (bi, b) in m.buildings.iter().enumerate() {
+            if !far || b.pts.len() < 3 || b.kind == data::kind::APARTMENT {
+                continue;
+            }
+            for ei in 0..b.pts.len() {
+                if class(b, ei) != 0 || b.street.get(ei).copied().unwrap_or(false) {
+                    continue;
+                }
+                let (p, q) = (b.pts[ei], b.pts[(ei + 1) % b.pts.len()]);
+                let len = (q[0] - p[0]).hypot(q[1] - p[1]);
+                if len < 3.0 {
+                    continue;
+                }
+                let blocked = |x: [f32; 2]| {
+                    bgrid.get(&((x[0] / 32.0).floor() as i32, (x[1] / 32.0).floor() as i32)).map_or(false, |v| v.iter().any(|&o| o != bi && kta_core::geom::point_in_polygon(x, &m.buildings[o].pts)))
+                };
+                let c = roads.probe(p, q, &[1.5, 4.0, 7.0, 10.0, 13.0, 16.0], blocked);
+                farkm.entry((zones[bi], b.height >= 9.5)).or_default()[c as usize] += len as f64 / 1e3;
+            }
+        }
+        for ((z, t), v) in by {
+            let f = farkm.get(&(z, t)).copied().unwrap_or_default();
+            println!("zone {z} {}: shop {:.0} km, main no shop {:.0} km, back no shop {:.0} km, other {:.0} km (of it in view of a main road {:.0}, a back street {:.0})", if t { ">=3 storeys" } else { "lower" }, v[1], v[3], v[4], v[0], f[3], f[4]);
+        }
+        return;
+    }
+    let want: u8 = match std::env::var("WALLS").as_deref() {
+        Ok("main") => streetwall::MAIN,
+        Ok("minor") => streetwall::MINOR,
+        Ok("shopmain") => 5,
+        _ => 1,
+    };
+    // the walls measured: class `want`, or (5) the shop walls on a main road
+    let sel = |b: &data::Building, ei: usize| -> bool {
+        if want == 5 {
+            class(b, ei) == 1 && roads.faces(b.pts[ei], b.pts[(ei + 1) % b.pts.len()]) == streetwall::MAIN
+        } else {
+            class(b, ei) == want
+        }
+    };
+    // ROADS=x,z,r: the main roads there (kind, width, the points within r)
+    if let Ok(v) = std::env::var("ROADS") {
+        let v: Vec<f32> = v.split(',').map(|x| x.parse().unwrap()).collect();
+        for r in &m.roads {
+            let k = r.kind & !data::ONEWAY;
+            let near: Vec<String> = r.pts.iter().filter(|p| (p[0] - v[0]).hypot(p[1] - v[1]) < v[2]).map(|p| format!("({:.0},{:.0})", p[0], p[1])).collect();
+            if !near.is_empty() && (k <= data::road::TERTIARY || k == data::road::BUS) {
+                println!("kind {k} width {:.1} name {} {}", r.width, r.name, near.join(" "));
+            }
+        }
         return;
     }
     // SHOW=x,z,r: the shop buildings there (height, storeys, kind, per-wall shop flags)
@@ -35,7 +170,7 @@ fn main() {
         let v: Vec<f32> = v.split(',').map(|x| x.parse().unwrap()).collect();
         for b in &m.buildings {
             if b.pts.iter().any(|p| (p[0] - v[0]).hypot(p[1] - v[1]) < v[2]) {
-                let fl: String = (0..b.pts.len()).map(|j| if b.street.get(j).copied().unwrap_or(false) { if b.shop { '1' } else { '3' } } else { '0' }).collect();
+                let fl: String = (0..b.pts.len()).map(|j| char::from(b'0' + class(b, j))).collect();
                 let n = b.pts.len();
                 let nrm: Vec<String> = (0..n)
                     .filter(|&j| b.street.get(j).copied().unwrap_or(false))
@@ -70,7 +205,7 @@ fn main() {
         let (mut walls, mut wall_len) = (0usize, 0.0f64);
         let (mut g_area, mut g_cov, mut u_area, mut u_cov, mut blades, mut tall_walls) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0usize, 0usize);
         for b in &m.buildings {
-            if !b.shop || b.pts.len() < 3 {
+            if b.pts.len() < 3 || ((want == 1 || want == 5) && !b.shop) {
                 continue;
             }
             let c = b.pts[0];
@@ -79,7 +214,7 @@ fn main() {
             }
             let n = b.pts.len();
             for ei in 0..n {
-                if !b.street.get(ei).copied().unwrap_or(false) {
+                if !sel(b, ei) {
                     continue;
                 }
                 let (p, q) = (b.pts[ei], b.pts[(ei + 1) % n]);
@@ -130,7 +265,8 @@ fn main() {
             }
         }
         println!(
-            "{name:>18}: shop walls {walls} ({:.0} m), ground-floor cover {:.1} %, floors 2-4 cover {:.1} % (of {tall_walls} walls), projecting {:.2} per wall",
+            "{name:>18}: walls ({}) {walls} ({:.0} m), ground-floor cover {:.1} %, floors 2-4 cover {:.1} % (of {tall_walls} walls), projecting {:.2} per wall",
+            ["", "shop", "", "main road, no shop", "back street, no shop", "shop, main road"][want as usize],
             wall_len,
             100.0 * g_cov / g_area.max(1.0),
             100.0 * u_cov / u_area.max(1.0),
