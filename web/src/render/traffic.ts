@@ -1095,7 +1095,8 @@ export class CarLayer {
     const parts = carParts(night);
     // Two meshes sets per type: index t * 2 (near detail) and t * 2 + 1 (far).
     CAR_TYPES.forEach((name, t) => [parts.get(name)!.near, parts.get(name)!.far].forEach((lodParts, lod) => {
-      const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4;
+      // (cars: room for the piloti car parks' cars near the player too, render/piloti.ts)
+      const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4 + (t < T.scooter && t !== T.bus && t !== T.taxi && t !== T.truck ? 40 : 0);
       const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [], dmg: [] };
       for (const p of lodParts) {
         // Per-instance attributes live on the geometry: types sharing one (sedan / taxi wheels)

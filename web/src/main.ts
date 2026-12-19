@@ -3155,6 +3155,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const d = Math.min(bm.cameraFix(camera.position, camTarget), track?.active ? track.cameraClamp(camera.position, camTarget) : ride.cameraClamp(camera.position, camTarget), play.driving ? Infinity : busRide.cameraClamp(camera.position, camTarget), play.driving ? Infinity : free.cameraClamp(camera.position, camTarget));
       people.heroHidden = d < 0.7;
     }
+    free.ceiling(camera.position); // under a piloti car park's soffit (render/piloti.ts)
     camera.lookAt(camTarget);
     setFocus(camTarget.x, camTarget.y, camTarget.z);
     if (tilt > 0) camera.rotateX(tilt);
