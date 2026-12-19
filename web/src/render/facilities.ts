@@ -295,7 +295,7 @@ export class Facilities {
 
   private free(x: number, z: number, r: number) {
     const p = this.game.resolve_circle(x, z, r);
-    return Math.abs(p[0] - x) + Math.abs(p[1] - z) < 1e-3;
+    return Math.abs(p[0] - Math.fround(x)) + Math.abs(p[1] - Math.fround(z)) < 1e-3;
   }
 
   /** Inside some building's footprint (collision only pushes out near the walls). */

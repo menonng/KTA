@@ -342,7 +342,7 @@ export class Landmarks {
       i += 3 + n * 2;
     }
     const q = this.game.resolve_circle(x, z, r);
-    return Math.abs(q[0] - x) + Math.abs(q[1] - z) < 1e-3;
+    return Math.abs(q[0] - Math.fround(x)) + Math.abs(q[1] - Math.fround(z)) < 1e-3;
   }
 
   /**
@@ -381,7 +381,7 @@ export class Landmarks {
         }
       if (best < 2.2) return false;
       const q = this.game.resolve_circle(x, z, 0.6);
-      return Math.abs(q[0] - x) + Math.abs(q[1] - z) < 1e-3;
+      return Math.abs(q[0] - Math.fround(x)) + Math.abs(q[1] - Math.fround(z)) < 1e-3;
     };
     // Reach along each ray from the centre, then eased so the outline has no spikes.
     const N = 64;

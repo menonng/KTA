@@ -687,7 +687,7 @@ export class Ragdoll implements RagView {
       this.wHas[i] = 0;
       if (top <= gy + 0.3) {
         const q = game.resolve_circle(x, z, Math.max(r, 0.1));
-        if (q[0] !== x || q[1] !== z) this.wall(i, q[0], q[1]);
+        if (q[0] !== Math.fround(x) || q[1] !== Math.fround(z)) this.wall(i, q[0], q[1]);
       }
       // The highest floor under the part's footprint: it rests on a kerb or stair edge rather
       // than dropping to the lower side and being lifted back.

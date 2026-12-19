@@ -169,7 +169,7 @@ export function* siteSearch(game: Game, buildings: Float32Array, lanes: Lane[], 
   };
   const free = (x: number, z: number, r: number) => {
     const p = game.resolve_circle(x, z, r);
-    return Math.abs(p[0] - x) + Math.abs(p[1] - z) < 1e-3;
+    return Math.abs(p[0] - Math.fround(x)) + Math.abs(p[1] - Math.fround(z)) < 1e-3;
   };
   // The stations' spaces from the street down past a basement's floor (rectangles).
   const under: Rect[] = [];

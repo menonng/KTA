@@ -452,14 +452,14 @@ export class Rooftops {
         for (const c of [GAP + 0.3, GAP + W - 0.25]) {
           const [x, z] = f.at(u, c);
           const q = this.game.resolve_circle(x, z, 0.28);
-          if (Math.abs(q[0] - x) + Math.abs(q[1] - z) > 1e-3 || onRoad(x, z) || this.climb.support(x, z, 0.3).top > 0.3) ok = false;
+          if (Math.abs(q[0] - Math.fround(x)) + Math.abs(q[1] - Math.fround(z)) > 1e-3 || onRoad(x, z) || this.climb.support(x, z, 0.3).top > 0.3) ok = false;
         }
       }
       // the foot of the stair must be reachable: open ground in front of the first flight
       if (ok) {
         const [x, z] = f.at(u0 - 0.6, GAP + W / 2);
         const q = this.game.resolve_circle(x, z, 0.3);
-        if (Math.abs(q[0] - x) + Math.abs(q[1] - z) > 1e-3) ok = false;
+        if (Math.abs(q[0] - Math.fround(x)) + Math.abs(q[1] - Math.fround(z)) > 1e-3) ok = false;
       }
       if (!ok) continue;
       fr = new Frame(...f.at(u0, 0), ux, uz, nx, nz, 0);

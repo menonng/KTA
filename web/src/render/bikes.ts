@@ -58,7 +58,7 @@ export function twoWheelSpots(game: Game, entrances: Entrance[], lanes: Lane[], 
   const docks: THREE.BufferGeometry[] = [];
   const free = (x: number, z: number, r: number) => {
     const p = game.resolve_circle(x, z, r);
-    return Math.abs(p[0] - x) + Math.abs(p[1] - z) < 1e-3 && !nearLane(lanes, x, z, 3.2);
+    return Math.abs(p[0] - Math.fround(x)) + Math.abs(p[1] - Math.fround(z)) < 1e-3 && !nearLane(lanes, x, z, 3.2);
   };
   // Out from the exit (fx, fz) and along the pavement (sx, sz).
   const frame = (e: Entrance) => ({ fx: Math.cos(e.yaw), fz: -Math.sin(e.yaw), sx: Math.sin(e.yaw), sz: Math.cos(e.yaw) });

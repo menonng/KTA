@@ -289,7 +289,7 @@ export class Play {
       const hx = L.pts[k + 2] - x0, hz = L.pts[k + 3] - z0, hl = Math.hypot(hx, hz) || 1;
       const x = x0 - (hz / hl) * 6.2, z = z0 + (hx / hl) * 6.2;
       const r = d.game.resolve_circle(x, z, 0.7);
-      if (Math.abs(r[0] - x) + Math.abs(r[1] - z) > 1e-3) continue;
+      if (Math.abs(r[0] - Math.fround(x)) + Math.abs(r[1] - Math.fround(z)) > 1e-3) continue;
       if (this.vests.some((v) => Math.hypot(v.x - x, v.z - z) < 120)) continue;
       this.vests.push({ x, z, y: d.game.ground_y(x, z), back: 0 });
     }
@@ -1803,11 +1803,14 @@ export class Play {
     for (const k of [-1, 0, 1]) {
       const lz = k * (hl - r0);
       const [x, z] = world(c, 0, lz);
-      const r = this.d.game.resolve_circle(x, z, r0);
-      const m = Math.abs(r[0] - x) + Math.abs(r[1] - z);
+      // (the core works in f32: compare with the rounded input, or far from the origin the
+      // round trip alone reads as a push of a millimetre — a phantom wall every frame)
+      const xf = Math.fround(x), zf = Math.fround(z);
+      const r = this.d.game.resolve_circle(xf, zf, r0);
+      const m = Math.abs(r[0] - xf) + Math.abs(r[1] - zf);
       if (m > 1e-4) {
-        ox += r[0] - x;
-        oz += r[1] - z;
+        ox += r[0] - xf;
+        oz += r[1] - zf;
         cx += x;
         cz += z;
         n++;

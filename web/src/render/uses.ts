@@ -1375,7 +1375,7 @@ export class Uses {
             const off = a.strip ? half - 0.75 : half + 0.9;
             const x = ax + ux * d - uz * side * off, z = az + uz * d + ux * side * off;
             const q = this.d.game.resolve_circle(x, z, 0.75);
-            if (Math.abs(q[0] - x) + Math.abs(q[1] - z) > 1e-3) continue;
+            if (Math.abs(q[0] - Math.fround(x)) + Math.abs(q[1] - Math.fround(z)) > 1e-3) continue;
             const f = new Frame(x, z, ux, uz, -uz * side, ux * side);
             box(stall, f, 0, 0, 0, 1.7, 0.78, 0.85, tileUV(A.TABLE), false);
             box(stall, f, 0, 0, 0.78, 1.7, 0.18, 0.85, tileUV(A.CRATES));
