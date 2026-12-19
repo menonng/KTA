@@ -130,6 +130,66 @@ export const QUALITY: Record<QualityId, QualitySpec> = {
 };
 export const QUALITY_ORDER: QualityId[] = ['low', 'basic', 'high', 'ultra'];
 
+/**
+ * The fields the settings screen lets the player set one by one over a preset (항목별 설정):
+ * group, label, a short note, and the choices (value, how it reads). Choices not given come from
+ * the four presets' own values. A field can only take a listed value.
+ */
+export interface CustomField {
+  key: keyof QualitySpec;
+  group: string;
+  label: string;
+  note?: string;
+  choices?: [number | boolean, string][];
+}
+const onOff: [boolean, string][] = [[true, '켬'], [false, '끔']];
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+export const CUSTOM: CustomField[] = [
+  { key: 'scale', group: '화면', label: '내부 렌더 해상도', note: '낮추면 빨라지고 흐려집니다', choices: [0.5, 0.6, 0.67, 0.75, 0.8, 0.9, 1].map((v) => [v, pct(v)]) },
+  { key: 'minScale', group: '화면', label: '동적 해상도 하한', note: '느릴 때 여기까지 낮춥니다', choices: [0.5, 0.6, 0.75, 1].map((v) => [v, pct(v)]) },
+  { key: 'pixelRatio', group: '화면', label: '고해상도 화면 배율 상한', note: '레티나·4K 화면에서 실제 화소로 그림', choices: [[1, '1배'], [1.5, '1.5배'], [2, '2배']] },
+  { key: 'supersample', group: '화면', label: '슈퍼샘플링', note: '1배 화면에서 더 크게 그려 줄임', choices: [[1, '끔'], [1.25, '1.25배'], [1.5, '1.5배']] },
+  { key: 'taa', group: '화면', label: 'TAA (시간 누적 안티에일리어싱)', note: '켜면 MSAA·FXAA 대신', choices: onOff },
+  { key: 'msaa', group: '화면', label: 'MSAA', choices: [[0, '끔'], [2, '2배'], [4, '4배']] },
+  { key: 'fxaa', group: '화면', label: 'FXAA', choices: onOff },
+  { key: 'shadow', group: '그림자 · 빛', label: '해 그림자', choices: [[0, '없음 (발밑 음영)'], [1024, '1024'], [2048, '2048'], [4096, '4096']] },
+  { key: 'shadowEvery', group: '그림자 · 빛', label: '그림자 다시 그리기', choices: [[1, '매 프레임'], [2, '2프레임마다'], [3, '3프레임마다']] },
+  { key: 'shadowBox', group: '그림자 · 빛', label: '세밀한 그림자 범위', choices: [[38, '38 m'], [52, '52 m'], [70, '70 m']] },
+  { key: 'pcss', group: '그림자 · 빛', label: '부드러운 그림자 (PCSS)', choices: onOff },
+  { key: 'ao', group: '그림자 · 빛', label: '주변광 차폐 (AO)', choices: onOff },
+  { key: 'aoFull', group: '그림자 · 빛', label: 'AO 전체 해상도', choices: onOff },
+  { key: 'gtao', group: '그림자 · 빛', label: '지평선 AO (GTAO)', note: 'AO가 켜져 있을 때', choices: onOff },
+  { key: 'contact', group: '그림자 · 빛', label: '접촉 그림자', note: 'GTAO가 켜져 있을 때', choices: onOff },
+  { key: 'ibl', group: '그림자 · 빛', label: '환경광', choices: [0.35, 0.5, 0.75, 1].map((v) => [v, pct(v)]) },
+  { key: 'volSteps', group: '그림자 · 빛', label: '볼류메트릭 빛', note: '해 그림자가 있을 때', choices: [[0, '끔'], [8, '낮게'], [16, '높게'], [24, '아주 높게']] },
+  { key: 'shafts', group: '그림자 · 빛', label: '해 쪽 빛줄기', choices: onOff },
+  { key: 'bloom', group: '그림자 · 빛', label: '빛 번짐 (블룸)', choices: [0, 0.5, 1].map((v) => [v, v ? pct(v) : '끔']) },
+  { key: 'nightLight', group: '그림자 · 빛', label: '자연스러운 밤 조명', choices: onOff },
+  { key: 'beams', group: '그림자 · 빛', label: '전조등 실광원', choices: onOff },
+  { key: 'texSkip', group: '표면 · 텍스처', label: '텍스처 해상도', choices: [[0, '원본'], [1, '1/2'], [2, '1/4'], [3, '1/8']] },
+  { key: 'hdTex', group: '표면 · 텍스처', label: '고해상도 벽·바닥 사진', note: '시작 뒤 약 66 MB를 받습니다', choices: onOff },
+  { key: 'aniso', group: '표면 · 텍스처', label: '이방성 필터', choices: [1, 2, 4, 8, 16].map((v) => [v, v === 1 ? '끔' : `${v}배`]) },
+  { key: 'shader', group: '표면 · 텍스처', label: '건물 창과 실내', choices: [[0, '평면'], [1, '그린 창'], [2, '실내가 보이는 창']] },
+  { key: 'relief', group: '표면 · 텍스처', label: '표면 요철', choices: [[0, '끔'], [1, '음영만'], [2, '시차'], [3, '시차와 그림자']] },
+  { key: 'ssrSteps', group: '표면 · 텍스처', label: '젖은 노면 반사', choices: [[0, '끔'], [18, '보통'], [32, '높게']] },
+  { key: 'far', group: '거리 · 밀도', label: '시야 거리', choices: [420, 700, 1000, 1600, 2200, 3000].map((v) => [v, `${v} m`]) },
+  { key: 'fog', group: '거리 · 밀도', label: '안개 짙기', choices: [[1, '보통'], [1.8, '짙게'], [2.6, '아주 짙게']] },
+  { key: 'lod', group: '거리 · 밀도', label: '세밀한 모델 거리', choices: [0.45, 0.7, 1, 1.4, 1.8, 2.4].map((v) => [v, pct(v)]) },
+  { key: 'kit', group: '거리 · 밀도', label: '근경 디테일 반경', note: '창틀·발코니·배관·간판대', choices: [[0, '끔'], [60, '60 m'], [90, '90 m'], [120, '120 m']] },
+  { key: 'clutter', group: '거리 · 밀도', label: '골목 잡동사니', choices: [0, 0.3, 0.55, 1].map((v) => [v, v ? pct(v) : '없음']) },
+  { key: 'crowd', group: '거리 · 밀도', label: '행인 수', choices: [60, 100, 160, 240, 320].map((v) => [v, `${v}명`]) },
+  { key: 'traffic', group: '거리 · 밀도', label: '차량 수', choices: [0.5, 0.75, 1, 1.3, 1.6].map((v) => [v, pct(v)]) },
+  { key: 'particles', group: '거리 · 밀도', label: '비·눈 입자', choices: [0.3, 0.5, 1, 1.6].map((v) => [v, pct(v)]) },
+  { key: 'minLod', group: '사람 · 동작', label: '사람·차 모델', choices: [[0, '가장 세밀'], [1, '보통'], [2, '로우폴리']] },
+  { key: 'animFps', group: '사람 · 동작', label: '동작', choices: [[0, '부드럽게'], [15, '초당 15장'], [10, '초당 10장']] },
+  { key: 'gaze', group: '사람 · 동작', label: '시선 따라보기', choices: onOff },
+  { key: 'lean', group: '사람 · 동작', label: '몸 기울임', choices: onOff },
+  { key: 'film', group: '후처리', label: '필름 효과', note: '선명화·입자·색수차 (TAA가 켜져 있을 때)', choices: onOff },
+  { key: 'lensDrops', group: '후처리', label: '렌즈 물방울', choices: onOff },
+  { key: 'retro', group: '후처리', label: '복고풍 색감', choices: [0, 0.6, 1].map((v) => [v, v ? pct(v) : '끔']) },
+];
+const CUSTOM_KEYS = new Set<string>(CUSTOM.map((c) => c.key));
+
 /** Actions that can be rebound. `mode`: on foot, in a vehicle, or both. */
 export interface Action {
   id: string;
@@ -187,19 +247,30 @@ export interface Settings {
   voice: number;
   /** Controls hint line at the bottom of the screen. */
   hint: boolean;
-  /** Rendering techniques of the upper tiers the player switched off (QualitySpec field names). */
+  /** Rendering techniques of the upper tiers the player switched off (QualitySpec field names; old saves, folded into `custom` on read). */
   techOff: string[];
+  /**
+   * Custom graphics: QualitySpec fields the player set on top of the chosen tier, which is then
+   * only a preset (the settings screen's 항목별 설정). Empty: the tier exactly as defined.
+   */
+  custom: Record<string, number | boolean>;
 }
 
 const KEY = 'kta.settings.v1';
-const DEFAULTS: Settings = { quality: 'high', qualitySet: false, autoCap: null, keys: {}, sens: 1, invertY: false, master: 1, music: 1, voice: 1, hint: true, techOff: [] };
+const DEFAULTS: Settings = { quality: 'high', qualitySet: false, autoCap: null, keys: {}, sens: 1, invertY: false, master: 1, music: 1, voice: 1, hint: true, techOff: [], custom: {} };
 
 function read(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULTS, keys: {} };
     const s = JSON.parse(raw) as Partial<Settings>;
-    const out: Settings = { ...DEFAULTS, ...s, keys: { ...(s.keys ?? {}) }, techOff: Array.isArray(s.techOff) ? s.techOff.filter((k) => typeof k === 'string') : [] };
+    const out: Settings = { ...DEFAULTS, ...s, keys: { ...(s.keys ?? {}) }, techOff: [], custom: {} };
+    // custom fields: only known ones, of the type the tiers give them
+    const ref = QUALITY.ultra as unknown as Record<string, unknown>;
+    const c = s.custom && typeof s.custom === 'object' ? (s.custom as Record<string, unknown>) : {};
+    for (const [k, v] of Object.entries(c)) if (CUSTOM_KEYS.has(k) && typeof v === typeof ref[k] && (typeof v !== 'number' || Number.isFinite(v))) out.custom[k] = v as number | boolean;
+    // the old per-technique switches (off) become custom fields
+    if (Array.isArray(s.techOff)) for (const k of s.techOff) if (typeof k === 'string' && CUSTOM_KEYS.has(k) && !(k in out.custom)) out.custom[k] = typeof ref[k] === 'number' ? 0 : false;
     if (!QUALITY[out.quality]) out.quality = 'high';
     // Saved before the tier became automatic: 'high' was the old default (stored as soon as any
     // other setting changed), so only another tier shows a choice the player made.
@@ -309,29 +380,11 @@ export const Q: QualitySpec = {
 /** The tier came from ?quality (tests): nothing about it is learned or saved. */
 export const qualityForced = forced !== null;
 
-/**
- * Techniques of the upper tiers the player can switch off one by one on the settings screen
- * (to find which one misbehaves on their graphics card). Field of QualitySpec, label, note.
- */
-export const TECHS: { key: keyof QualitySpec; label: string; note: string }[] = [
-  { key: 'taa', label: 'TAA (시간 누적 안티에일리어싱)', note: '끄면 FXAA와 MSAA로 돌아갑니다' },
-  { key: 'gtao', label: '지평선 주변광 차폐(GTAO)', note: '끄면 기존 AO' },
-  { key: 'contact', label: '접촉 그림자', note: '연석·발밑의 작은 그림자' },
-  { key: 'pcss', label: '부드러운 태양 그림자(PCSS)', note: '끄면 기존 PCF 그림자' },
-  { key: 'volSteps', label: '볼류메트릭 빛', note: '빛줄기와 가로등 산란' },
-  { key: 'film', label: '필름 효과', note: '선명화·입자·색수차' },
-  { key: 'shafts', label: '해 쪽 빛줄기', note: '화면 공간 빛줄기' },
-  { key: 'ssrSteps', label: '젖은 노면 반사', note: '비 올 때 화면 공간 반사' },
-  { key: 'nightLight', label: '자연스러운 밤 조명', note: '끄면 예전처럼 고르게 밝힌 밤' },
-  { key: 'beams', label: '전조등 실광원', note: '끄면 바닥에 그린 전조등 빛' },
-  { key: 'relief', label: '표면 요철(시차·변위)', note: '보도블록 줄눈·벽돌 줄눈의 깊이. 끄면 법선만' },
-  { key: 'hdTex', label: '고해상도 벽·바닥 텍스처', note: '시작 뒤 2K 사진 텍스처를 받습니다(약 66 MB). 끄면 1K' },
-];
-// (not under ?quality: comparisons and tests always see the tier as defined)
-if (!forced) for (const k of settings.techOff) {
-  const t = TECHS.find((x) => x.key === k);
-  if (t) (Q as unknown as Record<string, unknown>)[t.key] = typeof Q[t.key] === 'number' ? 0 : false;
-}
+// The player's own settings over the preset (not under ?quality: comparisons and tests always see
+// the tier as defined; not after a lost context, which already fell back a tier to get going).
+/** The player's custom fields were applied over the tier (the preset is then 사용자 지정). */
+export const customized = !forced && !lostAt && Object.keys(settings.custom).length > 0;
+if (customized) for (const [k, v] of Object.entries(settings.custom)) (Q as unknown as Record<string, unknown>)[k] = v;
 {
   // ?qo=far:1600,lod:1 — override single fields of the tier (debugging and comparisons).
   const qo = new URLSearchParams(location.search).get('qo');

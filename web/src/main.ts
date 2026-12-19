@@ -1637,6 +1637,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   const api = {
     scene,
+    /** The quality fields this page runs with (preset plus the player's custom fields). */
+    Q,
     /** Debug: the facilities (name, kind, door) and where a wake-up at (x, z) would put the player. */
     facs: () => fac.list.map((f) => ({ k: f.k, name: f.name, x: f.x, z: f.z, door: f.door })),
     safeSpot: (x: number, z: number) => fac.safeSpot(x, z),

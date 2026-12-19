@@ -1,7 +1,7 @@
 // Settings screen (Esc / F10): graphics quality, key bindings and mouse, sound.
 // The game is paused while it is open.
 
-import { ACTIONS, QUALITY, QUALITY_ORDER, Q, RESERVED, TECHS, autoQuality, qualityForced, bindKey, keyName, keyOf, resetKeys, saveSettings, settings, type Action, type QualityId } from '../settings';
+import { ACTIONS, CUSTOM, QUALITY, QUALITY_ORDER, Q, RESERVED, autoQuality, customized, qualityForced, bindKey, keyName, keyOf, resetKeys, saveSettings, settings, type Action, type QualityId } from '../settings';
 
 type Tab = 'gfx' | 'keys' | 'sound';
 
@@ -28,6 +28,9 @@ export class SettingsPanel {
   private body: HTMLElement;
   private tab: Tab = 'gfx';
   private pick: QualityId = Q.id;
+  /** Custom fields being edited (applied with a reload): field -> value over the picked preset. */
+  private draft: Record<string, number | boolean> = { ...settings.custom };
+  private openCustom = customized;
   private waiting: Action | null = null;
 
   constructor() {
@@ -91,6 +94,7 @@ export class SettingsPanel {
     this.el.classList.toggle('on', on);
     if (on) {
       this.pick = Q.id;
+      this.draft = { ...settings.custom };
       this.render();
     }
     this.onToggle?.(on);
@@ -119,50 +123,82 @@ export class SettingsPanel {
         `행인 ${q.crowd}명`,
         q.animFps ? `동작 초당 ${q.animFps}장` : '동작 부드럽게',
       ].filter(Boolean);
+      const mine = id === this.pick && Object.keys(this.draft).length > 0;
       return `<button class="opt-q${id === this.pick ? ' cur' : ''}" data-q="${id}">
-        <b>${q.label}${id === Q.id ? ' <i>사용 중</i>' : ''}</b>
+        <b>${q.label}${mine ? ' + 사용자 지정' : ''}${id === Q.id ? ' <i>사용 중</i>' : ''}</b>
         <span>${q.note}</span>
         <small>${tags.join(' · ')}</small>
       </button>`;
     }).join('');
-    const changed = this.pick !== Q.id;
+    const changed = this.pending();
+    const n = Object.keys(this.draft).length;
     this.body.innerHTML = `
       <div class="opt-grid">${cards}</div>
-      <p class="opt-note">${autoQuality ? `지금 품질은 자동으로 골랐습니다 (${esc(autoQuality.why)}${autoQuality.name ? ` · ${esc(autoQuality.name)}` : ''}). 직접 고르면 그 품질을 계속 씁니다.<br>` : ''}품질을 바꾸면 화면을 다시 불러옵니다. 위치, 시각, 돈은 그대로 이어집니다.</p>
-      <div class="opt-row"><button class="opt-apply"${changed ? '' : ' disabled'}>${changed ? `「${QUALITY[this.pick].label}」로 바꾸고 다시 불러오기` : '지금 품질 그대로'}</button></div>${this.techHtml()}`;
+      <p class="opt-note">${autoQuality ? `지금 품질은 자동으로 골랐습니다 (${esc(autoQuality.why)}${autoQuality.name ? ` · ${esc(autoQuality.name)}` : ''}). 직접 고르면 그 품질을 계속 씁니다.<br>` : ''}네 단계는 프리셋입니다. 프리셋을 고른 뒤 아래 '항목별 설정'에서 하나씩 바꿀 수 있습니다. 적용하면 화면을 다시 불러오고, 위치·시각·돈은 그대로 이어집니다.</p>
+      <div class="opt-row"><button class="opt-apply"${changed && !qualityForced ? '' : ' disabled'}>${qualityForced ? '주소의 quality 인자로 고정됨' : changed ? `「${QUALITY[this.pick].label}${n ? ' + 사용자 지정 ' + n + '개' : ''}」 적용하고 다시 불러오기` : '지금 설정 그대로'}</button></div>${this.customHtml()}`;
     this.body.querySelectorAll<HTMLButtonElement>('.opt-q').forEach((b) =>
       b.addEventListener('click', () => {
+        // a preset picked: its own values (the custom fields start over)
         this.pick = b.dataset.q as QualityId;
+        this.draft = {};
         this.renderGfx();
       }),
     );
     this.body.querySelector('.opt-apply')!.addEventListener('click', () => {
-      if (this.pick !== Q.id) this.onApplyQuality?.(this.pick);
+      if (!this.pending() || qualityForced) return;
+      settings.custom = { ...this.draft };
+      settings.techOff = [];
+      this.onApplyQuality?.(this.pick);
     });
-    this.body.querySelectorAll<HTMLInputElement>('.opt-tech input').forEach((c) =>
-      c.addEventListener('change', () => {
-        const k = c.dataset.k!;
-        settings.techOff = settings.techOff.filter((x) => x !== k);
-        if (!c.checked) settings.techOff.push(k);
-        saveSettings();
+    this.body.querySelector('.opt-custom')?.addEventListener('toggle', (e) => (this.openCustom = (e.target as HTMLDetailsElement).open));
+    this.body.querySelectorAll<HTMLSelectElement>('.opt-cf select').forEach((sel) =>
+      sel.addEventListener('change', () => {
+        const k = sel.dataset.k!;
+        const base = (QUALITY[this.pick] as unknown as Record<string, number | boolean>)[k];
+        const v: number | boolean = sel.value === 'true' ? true : sel.value === 'false' ? false : Number(sel.value);
+        if (v === base) delete this.draft[k];
+        else this.draft[k] = v;
         this.renderGfx();
       }),
     );
-    this.body.querySelector('.opt-tech-apply')?.addEventListener('click', () => this.onApplyQuality?.(Q.id, false));
+    this.body.querySelector('.opt-custom-reset')?.addEventListener('click', () => {
+      this.draft = {};
+      this.renderGfx();
+    });
   }
 
-  /** Per-technique switches of the running tier (최상·높음): find the one that misbehaves. */
-  private techHtml() {
-    const base = QUALITY[Q.id] as unknown as Record<string, unknown>;
-    const list = TECHS.filter((t) => base[t.key]);
-    if (!list.length) return '';
-    const now = Q as unknown as Record<string, unknown>;
-    const pending = list.some((t) => !!now[t.key] === settings.techOff.includes(t.key));
-    const rows = list
-      .map((t) => `<label class="opt-tech"><input type="checkbox" data-k="${t.key}"${settings.techOff.includes(t.key) ? '' : ' checked'}> <b>${t.label}</b> <small>${t.note}</small></label>`)
-      .join('');
-    return `<section class="opt-techs"><h4>세부 기법 — 화면이 이상하면 하나씩 꺼 보고 알려 주세요</h4>${rows}
-      <div class="opt-row"><button class="opt-apply opt-tech-apply"${pending && !qualityForced ? '' : ' disabled'}>${qualityForced ? '주소의 quality 인자로 고정됨' : pending ? '적용하고 다시 불러오기' : '지금 설정 그대로'}</button></div></section>`;
+  /** The picked preset or the custom fields differ from what this page runs with. */
+  private pending() {
+    if (this.pick !== Q.id) return true;
+    const a = settings.custom, b = this.draft;
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length !== kb.length || kb.some((k) => a[k] !== b[k]);
+  }
+
+  /** 항목별 설정: every custom field over the picked preset, grouped. */
+  private customHtml() {
+    const base = QUALITY[this.pick] as unknown as Record<string, number | boolean>;
+    const groups = new Map<string, string[]>();
+    for (const f of CUSTOM) {
+      const b = base[f.key];
+      const cur = f.key in this.draft ? this.draft[f.key] : b;
+      const choices = [...(f.choices ?? [])];
+      if (!choices.some(([v]) => v === cur)) choices.push([cur, String(cur)]);
+      if (!choices.some(([v]) => v === b)) choices.push([b, String(b)]);
+      const opts = choices
+        .map(([v, t]) => `<option value="${String(v)}"${v === cur ? ' selected' : ''}>${esc(t)}${v === b ? ' · 프리셋' : ''}</option>`)
+        .join('');
+      const row = `<label class="opt-cf${f.key in this.draft ? ' moved' : ''}"><span><b>${esc(f.label)}</b>${f.note ? `<small>${esc(f.note)}</small>` : ''}</span><select data-k="${f.key}">${opts}</select></label>`;
+      const list = groups.get(f.group) ?? [];
+      list.push(row);
+      groups.set(f.group, list);
+    }
+    const n = Object.keys(this.draft).length;
+    const body = [...groups].map(([g, rows]) => `<section><h4>${esc(g)}</h4>${rows.join('')}</section>`).join('');
+    return `<details class="opt-custom"${this.openCustom ? ' open' : ''}><summary>항목별 설정 (사용자 지정) — 「${QUALITY[this.pick].label}」 프리셋 기준${n ? `, ${n}개 바꿈` : ''}</summary>
+      <p class="opt-note">화면이 이상하거나 느리면 여기서 하나씩 바꿔 보세요. '· 프리셋' 표시가 프리셋 값입니다. 프리셋보다 높은 값은 그래픽카드에 따라 느릴 수 있습니다.</p>
+      <div class="opt-cols opt-cfs">${body}</div>
+      <div class="opt-row"><button class="opt-custom-reset"${n ? '' : ' disabled'}>프리셋 값으로 되돌리기</button></div></details>`;
   }
 
   private renderKeys() {
