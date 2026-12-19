@@ -558,6 +558,7 @@ export class Nav {
       return false;
     }
     this.summarise();
+    this.say = this.instruction(0, 0, x, z, false);
     return true;
   }
 
@@ -683,7 +684,8 @@ export class Nav {
       const bx = back ? P[k * 2] : P[j * 2], bz = back ? P[k * 2 + 1] : P[j * 2 + 1];
       return Math.atan2(bz - az, bx - ax);
     };
-    for (let k = i + 1; k < end; k++) {
+    // (the first and last points join the player and the destination to the graph: their kinks are no turns)
+    for (let k = Math.max(i + 1, 2); k < end - 1; k++) {
       const ahead = cum[k] - here;
       if (ahead > 300) break;
       if (cum[k] - cum[Math.max(0, k - 1)] < 0.5) continue;
