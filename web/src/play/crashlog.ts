@@ -7,11 +7,8 @@
 // `?crashlog` in the address shows the last knocks in a corner of the screen and writes each to
 // the console ("[crashlog] ..."); `__kta.crashlog` holds them all (x, z in game metres).
 
-/** Into-the-wall speed (m/s) under which a contact is a scrape whatever the angle (11 km/h). */
-export const SCRAPE_V = 3.0;
-/** A shallow contact (into-the-wall speed under 0.42 of the car's speed) up to this speed is a scrape (25 km/h). */
-export const GLANCE_V = 7.0;
-export const GLANCE_RATIO = 0.42;
+// (the thresholds live with the rest of the driving model: play/handling.ts)
+export { SCRAPE_V, GLANCE_V, GLANCE_RATIO } from './handling';
 /** Seconds before the same car can raise another crash (unless it hits half as hard again). */
 export const CRASH_COOLDOWN = 0.6;
 
