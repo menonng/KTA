@@ -728,6 +728,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // from the map); the player in the car is simulated in the car's own frame, drawn where the
   // train really is (sim/metro.ts).
   const ride = new Ride(scene, station, game.ground_y(RIDE_X, RIDE_Z), (seed) => people.riderLook(seed), () => game.rails());
+  // Those getting off walk on as the station's people, up to the street.
+  ride.onAlight = (x, y, z, yaw, w) => commuters.alight(x, y, z, yaw, w);
   /** Where the player is on the map, and heading: the train's place while riding. */
   const mapAt = (): [number, number, number] => {
     const r = ride.pos();
@@ -779,6 +781,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       look: (seed) => people.riderLook(seed),
     },
   });
+  // Through the gangways to the next car: not in the middle of a quarrel, nor with a charge set in this one.
+  ride.canPass = () => provoke.state().cur === null && play.charges.length === 0;
   /** Debug: walk as the forward key would, in a set direction, for t seconds (tests). */
   // (fx, fz: a direction on the map, turned into the car's frame while the player is in one)
   let debugWalk: { fx: number; fz: number; t: number } | null = null;
@@ -1148,7 +1152,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let dayIndex = Number(params.get('day') ?? resume?.day ?? 2);
   // Region the player is in (the loaded one; world.json lists the rest and the links to them).
   // Population and traffic figures follow the area the player is in.
-  const regionAtPlayer = () => (here.areas?.length ? areaAt(pv[0], pv[2]).id : here.id);
+  // (while riding, the core has the player in the car's room off the map: the train's place counts)
+  const regionAtPlayer = () => (here.areas?.length ? areaAt(...(mapAt().slice(0, 2) as [number, number])).id : here.id);
   let densityAt = -1;
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
@@ -1889,6 +1894,40 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       pass: (ahead?: number) => ride.passNow(ahead),
       /** The player's place on the map while riding. */
       where: () => (ride.inside ? ride.world(pv[0], pv[2]) : [pv[0], pv[2]]),
+      /** Per-frame trace of the hero and camera in the car's frame: trace(true) starts, trace() returns and stops. */
+      trace: (on?: boolean) => {
+        if (on) return void (ride.traceBuf = []);
+        const t = ride.traceBuf;
+        ride.traceBuf = null;
+        return t;
+      },
+      /** The core player's room coordinates (x, y, z, heading, speed). */
+      player: () => Array.from(pv.slice(0, 5)),
+      /** Passengers off and on at each stop of the car shown (planned when the doors opened, and done). */
+      stops: () => ride.stops.map((s) => ({ ...s })),
+      /** On the platform `back` m out from the doors of box `name`'s track i, its train just stopped (doors about to open): watch who gets off. */
+      watchArrive: (name: string, line?: number, i = 0, back = 3) => {
+        const b = station.boxes.findIndex((q) => q.name === name && (line === undefined || q.line === line));
+        if (b < 0) return 'no box';
+        // (the nearest of these spots that is platform floor)
+        let r: ReturnType<typeof standAt> = null;
+        for (const d of [back, 2.4, 1.8, 1.2]) {
+          r = standAt(name, line, i, d);
+          if (r && Math.abs(pv[1] - station.boxes[b].y0) < 0.6) break;
+        }
+        if (!r) return 'no box';
+        station.trainPhase(b, i, ARRIVE + 0.2);
+        setYaw(Math.atan2(-r.fx, -r.fz));
+        return r.label;
+      },
+      /** The cars through the gangways: the player's car, passes, the next car shown, the through-doors. */
+      gang: () => ride.gangInfo(),
+      /** Stand the player at end e (+1 front, -1 back) of the car, facing its through-door, `back` m from it. */
+      toEnd: (e: number, back = 1.2) => {
+        game.place_player(RIDE_X, RIDE_Z + e * (CAR_HL - back), e > 0 ? 0 : Math.PI, 0);
+        setYaw(e > 0 ? Math.PI : 0);
+        return [RIDE_X, RIDE_Z + e * (CAR_HL - back)];
+      },
     },
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
     /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
@@ -2826,7 +2865,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const sp = ride.seatPose();
       if (sp) {
         const q = ride.worldOf(sp.x, sp.y, sp.z, sp.yaw);
-        people.heroSeat = { x: q.x, y: q.y, z: q.z, yaw: q.yaw, sit: true };
+        people.heroSeat = { x: q.x, y: q.y, z: q.z, yaw: q.yaw, sit: true, lean: sp.lean };
       }
       else if (busRide.seatPose()) people.heroSeat = { ...busRide.seatPose()!, sit: true };
       else if (free.seatPose()) people.heroSeat = { ...free.seatPose()!, sit: true };
@@ -3120,6 +3159,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // In a train car: the camera, placed in the car's room, carried to where the car really is.
     ride.viewCamera(camera);
+    if (ride.traceBuf) ride.traceFrame(people.heroSeat?.x ?? wpx, people.heroSeat?.y ?? wpy, people.heroSeat?.z ?? wpz, camera);
     // Deep in a station, a tunnel or a cellar nothing of the street shows but a sliver up a stair
     // well: the view ends at 320 m there, so the city overhead (out to Q.far, 1.6 km on 높음) is
     // not handed to the renderer, and the sun, dimmed to nothing down there, gets no shadow map

@@ -406,7 +406,7 @@ export interface Station {
   /** The name board of box b (the texture on its screen-door headers). */
   nameBoard(b: number): THREE.Texture;
   /** Leave car c of box b's train on track i out (the ride draws it); b = -1: none. */
-  hideCar(b: number, i: number, c: number): void;
+  hideCar(b: number, i: number, c: number, c2?: number): void;
   /** The black ends beyond each platform's track (hidden while riding through them). */
   mouths(show: boolean): void;
   /** The fare gates' leaves and indicators (play/gates.ts swings them); null until built. */
@@ -2062,14 +2062,14 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       band: hl.pair ? AREX : hl.ln.n === 2 ? '#2f9a48' : hl.color,
     };
   });
-  let hidden = [-1, -1, -1];
-  station.hideCar = (b, i, c) => {
-    if (hidden[0] === b && hidden[1] === i && hidden[2] === c) return;
+  let hidden = [-1, -1, -1, -1];
+  station.hideCar = (b, i, c, c2 = -1) => {
+    if (hidden[0] === b && hidden[1] === i && hidden[2] === c && hidden[3] === c2) return;
     const was = hidden[0];
-    hidden = [b, i, c];
+    hidden = [b, i, c, c2];
     for (const k of [was, b]) {
       if (k < 0 || !trains[k]) continue;
-      trains[k].hide = k === b ? [i, c] : [-1, -1];
+      trains[k].hide = k === b ? [i, c, c2] : [-1, -1, -1];
       trains[k].update(0);
     }
   };

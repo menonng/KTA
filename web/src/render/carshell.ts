@@ -62,6 +62,9 @@ export function carShell(band: string): THREE.Mesh {
   const keep = h / BODY_H;
   for (let i = 0; i < 8; i++) uv.setY(i, 1 - (1 - uv.getY(i)) * keep);
   g.translate(0, BOTTOM + h / 2, 0);
+  // No end faces: the cars' bellows close the gap between them (render/traininterior.ts), and
+  // the passage to the next car is seen through its through-door.
+  g.groups = g.groups.slice(0, 4);
   const m = new THREE.Mesh(g, [side, side, shared.roof, shared.under, shared.gang, shared.gang]);
   m.name = 'car shell';
   m.frustumCulled = false;
