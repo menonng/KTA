@@ -394,6 +394,28 @@ export class Commuters {
     }
   }
 
+  /**
+   * Someone who just got off the train car the player rides or watches (sim/metro.ts), a step out
+   * on the platform at (x, y, z): from here they are one of the station's walkers, off up a street
+   * stair, in the same body. False when no platform of a watched hall is there (the car keeps them).
+   */
+  alight(x: number, y: number, z: number, yaw: number, w: Walker) {
+    let p = -1;
+    for (const q of this.active) if (inside(this.sp[q], x, z, 1.5) && Math.abs(this.sp[q].y0 - y) < 1.6) p = q;
+    const own = p < 0 ? [] : (this.byPlat.get(p) ?? []);
+    if (!own.length || this.list.length > this.target + 40) return false;
+    const st = own[Math.floor(this.rnd() * own.length)];
+    const [sx, sz] = this.streetTop(st);
+    const r = this.route(p, x, z, st, sx, sz);
+    if (!r) return false;
+    const c: Commuter = {
+      x, z, y: this.sp[p].y0, yaw, v: w.v, u: w.u, seed: w.seed, scale: w.scale, kind: w.kind, civ: true,
+      path: r, si: p, goal: 'street', pace: 1.15 + this.rnd() * 0.35,
+    };
+    this.list.push(c);
+    return true;
+  }
+
   /** A gunshot or blast down here: everyone runs for the nearest street stair. */
   panic(x: number, z: number, y: number) {
     for (const c of this.list) {

@@ -21,6 +21,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { canvasTex, interior, psdTex, rng } from './subwaytrain';
 import { objTex, TEX } from './objtex';
 import { ADS, adAtlas } from './trainads';
+import { GANG_H, GANG_HALF, GANG_HW, backTex, bellowsTex, drawPlate, endPanelTex, leafTex, plateTex, treadTex } from './gangway';
 
 export const CAR_HW = 1.45;
 export const CAR_HL = 9.6;
@@ -302,37 +303,6 @@ function leafInTex() {
 }
 
 /** Gangway end: the through door with its window onto the next car. */
-function endTex() {
-  return canvasTex(512, 512, (g) => {
-    g.fillStyle = '#e6e2d6';
-    g.fillRect(0, 0, 512, 512);
-    // door
-    g.fillStyle = '#b9bdc0';
-    g.fillRect(170, 40, 172, 472);
-    g.fillStyle = '#202326';
-    g.fillRect(196, 70, 120, 240);
-    interior(g, 200, 74, 112, 232, true, rng(5));
-    g.fillStyle = 'rgba(200,220,230,0.12)';
-    g.fillRect(200, 74, 112, 232);
-    // fire extinguisher cabinet and the intercom
-    g.fillStyle = '#c23b2c';
-    g.fillRect(40, 300, 70, 150);
-    g.fillStyle = '#fff';
-    g.font = 'bold 18px sans-serif';
-    g.fillText('소화기', 46, 330);
-    g.fillStyle = '#2d3a4a';
-    g.fillRect(400, 220, 70, 90);
-    g.fillStyle = '#ffd34a';
-    g.fillRect(410, 230, 50, 16);
-    g.fillStyle = '#fff';
-    g.font = 'bold 12px sans-serif';
-    g.fillText('비상인터폰', 404, 290);
-    g.fillStyle = '#33373b';
-    g.font = 'bold 22px sans-serif';
-    g.fillText('4-3', 230, 30);
-  });
-}
-
 // ------------------------------------------------------------------ the car
 
 export interface StationLookOutside {
@@ -350,7 +320,7 @@ export class TrainCar {
   readonly group = new THREE.Group();
   private leaves: THREE.Mesh[][] = [[], []];
   private ledCanvas: HTMLCanvasElement;
-  private ledTex: THREE.CanvasTexture;
+  readonly ledTex: THREE.CanvasTexture;
   private ledText = '';
   private ledScroll = 0;
   private segs: THREE.Mesh[][] = [[], []];
@@ -376,9 +346,28 @@ export class TrainCar {
   private worldTunnel = false;
   private bedRoof: THREE.Mesh[] = [];
   private platAdM: THREE.MeshStandardMaterial | null = null;
+  /** Per end (index 0: -z, 1: +z): the through-door leaf, how far open (0..1), the backing beyond the passage. */
+  private gangLeaf: THREE.Object3D[] = [];
+  readonly gangOpen = [0, 0];
+  private gangBack: THREE.Mesh[] = [];
+  private backMats: Record<'far' | 'cab', THREE.MeshStandardMaterial> | null = null;
+  /** The advert quads on the atlas (kind, slot), in the order of the merged mesh's vertices. */
+  private adSlots: { kind: 'cove' | 'poster' | 'hang'; k: number }[] = [];
+  private adMesh: THREE.Mesh | null = null;
+  private adSet = 0;
+  private plate: THREE.CanvasTexture;
+  private plateText = '';
 
-  constructor() {
-    this.group.name = 'train car';
+  /**
+   * lite: a car drawn beside the player's (the next one through the gangway): no tunnel walls of
+   * its own, no platform outside, its windows not the breakable ones, the LED strips showing the
+   * player's car's canvas (led).
+   */
+  readonly lite: boolean;
+
+  constructor(opts: { lite?: boolean; led?: THREE.CanvasTexture } = {}) {
+    const lite = (this.lite = !!opts.lite);
+    this.group.name = lite ? 'train car (next)' : 'train car';
     const P: Parts = new Map();
     const tex = (t: THREE.Texture, rx: number, ry: number) => {
       t.repeat.set(rx, ry);
@@ -392,8 +381,11 @@ export class TrainCar {
     const darkM = objTex(new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.6 }), { layer: TEX.PAINT, scale: 2, amount: 0.8 });
     const glassM = new THREE.MeshStandardMaterial({ color: 0x9fb4b8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.12, depthWrite: false });
     // breakable side windows (play/glass.ts): tempered safety glass, registered in the car's frame
-    glassMaterial(glassM, TRAIN_GLASS);
-    TRAIN_GLASS.clear();
+    // (the player's car only: the next car's are plain glass)
+    if (!lite) {
+      glassMaterial(glassM, TRAIN_GLASS);
+      TRAIN_GLASS.clear();
+    }
     const screenM = new THREE.MeshStandardMaterial({ color: 0xa9c0c4, roughness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
     // Ordinary seats in deep blue moquette; priority seats in ochre; one seat in dusty rose at
     // the end of each bench for expectant mothers.
@@ -447,7 +439,7 @@ export class TrainCar {
         addBox(P, panelM, wx, 1.3, wb - 0.05, 0.06, 0.88, 0.1);
         if (wl > 2) addBox(P, panelM, wx, 1.3, wm, 0.06, 0.88, 0.24);
         addBox(P, glassM, sx * (CAR_HW + 0.05), 1.3, wm, 0.01, 0.9, wl);
-        TRAIN_GLASS.add({ c: new THREE.Vector3(sx * (CAR_HW + 0.05), 1.3, wm), U: new THREE.Vector3(0, 0, 1), V: new THREE.Vector3(0, 1, 0), hw: wl / 2, hh: 0.45, kind: GK.TEMPERED, tag: 'train' });
+        if (!lite) TRAIN_GLASS.add({ c: new THREE.Vector3(sx * (CAR_HW + 0.05), 1.3, wm), U: new THREE.Vector3(0, 0, 1), V: new THREE.Vector3(0, 1, 0), hw: wl / 2, hh: 0.45, kind: GK.TEMPERED, tag: 'train' });
         // the window rubber
         addBox(P, darkM, sx * (CAR_HW + 0.0), 0.87, wm, 0.04, 0.03, wl);
         addBox(P, darkM, sx * (CAR_HW + 0.0), 1.74, wm, 0.04, 0.03, wl);
@@ -461,14 +453,46 @@ export class TrainCar {
         addBox(P, steelM, sx * (CAR_HW - 0.05), 0.005, dz, 0.18, 0.012, 2 * DOOR_HW);
       }
     }
-    // end walls with the gangway door
-    const endM = new THREE.MeshStandardMaterial({ map: endTex(), roughness: 0.5 });
+    // end walls round the through-door (render/gangway.ts), and half the passage to the next car
+    const endM = new THREE.MeshStandardMaterial({ map: endPanelTex(), roughness: 0.5 });
+    const bellowsM = new THREE.MeshStandardMaterial({ map: bellowsTex(), roughness: 0.92 });
+    const treadM = objTex(new THREE.MeshStandardMaterial({ map: treadTex(), roughness: 0.45, metalness: 0.7 }), { layer: TEX.HAIRLINE, scale: 3, amount: 0.3 });
     for (const e of [-1, 1]) {
-      const g = new THREE.PlaneGeometry(2 * CAR_HW, 1.92);
-      g.rotateY(e > 0 ? Math.PI : 0);
-      g.translate(0, 0.96, e * CAR_HL);
-      (P.get(endM) ?? P.set(endM, []).get(endM)!).push(g);
-      addBox(P, panelM, 0, 2.06, e * CAR_HL, 2 * CAR_HW, 0.28, 0.04);
+      const z = e * CAR_HL, H = 1.92;
+      // a piece of the wall from x a..b, y c..d, facing in (u across as seen from inside)
+      const piece = (m: THREE.Material, a: number, b: number, c: number, d: number, zz = z, tex = true) => {
+        const u = (x: number) => (tex ? (e > 0 ? (CAR_HW - x) / (2 * CAR_HW) : (x + CAR_HW) / (2 * CAR_HW)) : (x - a) / (b - a));
+        const v = (y: number) => (tex ? y / H : (y - c) / (d - c));
+        const [l, r] = e > 0 ? [b, a] : [a, b];
+        addPlane(P, m, [[l, c, zz], [r, c, zz], [r, d, zz], [l, d, zz]], [[u(l), v(c)], [u(r), v(c)], [u(r), v(d)], [u(l), v(d)]]);
+      };
+      piece(endM, -CAR_HW, -GANG_HW, 0, H);
+      piece(endM, GANG_HW, CAR_HW, 0, H);
+      piece(endM, -GANG_HW, GANG_HW, GANG_H, H);
+      addBox(P, panelM, 0, 2.06, z, 2 * CAR_HW, 0.28, 0.04);
+      // the passage: chequer plate, bellows either side and over it (inside faces), and the
+      // bellows' outside, seen between the cars from the platform
+      const z1 = e * (CAR_HL + GANG_HALF), zm = (z + z1) / 2, L = GANG_HALF;
+      addBox(P, treadM, 0, -0.01, zm, 2 * GANG_HW + 0.1, 0.02, L + 0.02, [1, L / 0.9]);
+      for (const sx of [-1, 1]) {
+        const x = sx * (GANG_HW + 0.08);
+        // inside face of the side bellows, facing the passage
+        const [za, zb] = sx * e > 0 ? [z, z1] : [z1, z];
+        addPlane(P, bellowsM, [[x, 0, za], [x, 0, zb], [x, GANG_H + 0.08, zb], [x, GANG_H + 0.08, za]], [[0, 0], [L * 2, 0], [L * 2, 2], [0, 2]]);
+        // outside of the bellows: the car's profile, folded rubber
+        const xo = sx * (BODY_HW - 0.22);
+        const [zc, zd] = sx * e > 0 ? [z1, z] : [z, z1];
+        addPlane(P, bellowsM, [[xo, -0.3, zc], [xo, -0.3, zd], [xo, 2.75, zd], [xo, 2.75, zc]], [[0, 0], [L * 2, 0], [L * 2, 3], [0, 3]]);
+      }
+      {
+        const y = GANG_H + 0.08;
+        const [xa, xb] = e > 0 ? [GANG_HW + 0.08, -(GANG_HW + 0.08)] : [-(GANG_HW + 0.08), GANG_HW + 0.08];
+        addPlane(P, bellowsM, [[xa, y, z], [xb, y, z], [xb, y, z1], [xa, y, z1]], [[0, 0], [2, 0], [2, L * 2], [0, L * 2]]);
+        // the roof of the bellows outside
+        const yo = 2.75, xw = BODY_HW - 0.22;
+        const [xc, xd] = e > 0 ? [-xw, xw] : [xw, -xw];
+        addPlane(P, bellowsM, [[xc, yo, z], [xd, yo, z], [xd, yo, z1], [xc, yo, z1]], [[0, 0], [3, 0], [3, L * 2], [0, L * 2]]);
+      }
     }
 
     // benches: cushion, front skirt, back; draught screens and stanchions at the ends;
@@ -503,6 +527,40 @@ export class TrainCar {
       addCyl(P, steelM, sx * 0.98, 1.93, -CAR_HL + 0.1, sx * 0.98, 1.93, CAR_HL - 0.1, 0.015);
     }
     flush(P, this.group);
+
+    // the through-door leaves (sliding into the wall beside the opening), the backing at the end
+    // of each passage (shown where no car is drawn beyond it), the car number over the door
+    {
+      const leafM = new THREE.MeshStandardMaterial({ map: leafTex(), alphaTest: 0.5, roughness: 0.3, metalness: 0.6 });
+      const paneM = new THREE.MeshStandardMaterial({ color: 0x9fb4b8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.14, depthWrite: false });
+      const leafG = new THREE.BoxGeometry(2 * GANG_HW + 0.04, GANG_H, 0.03);
+      const paneG = new THREE.PlaneGeometry(2 * GANG_HW - 0.2, GANG_H * 0.66);
+      this.backMats = { far: new THREE.MeshStandardMaterial({ map: backTex('far'), roughness: 0.8 }), cab: new THREE.MeshStandardMaterial({ map: backTex('cab'), roughness: 0.7 }) };
+      this.plate = plateTex();
+      const plateM = new THREE.MeshStandardMaterial({ map: this.plate, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+      for (const e of [-1, 1]) {
+        const leaf = new THREE.Group();
+        leaf.add(new THREE.Mesh(leafG, leafM));
+        const pane = new THREE.Mesh(paneG, paneM);
+        pane.position.set(0, GANG_H * 0.63 - GANG_H / 2 + 0.02, 0);
+        leaf.add(pane);
+        leaf.position.set(0, GANG_H / 2, e * (CAR_HL + 0.03));
+        this.gangLeaf.push(leaf);
+        this.group.add(leaf);
+        const bg = new THREE.PlaneGeometry(2 * GANG_HW + 0.16, GANG_H + 0.08);
+        bg.rotateY(e > 0 ? Math.PI : 0);
+        const back = new THREE.Mesh(bg, this.backMats.far);
+        back.position.set(0, (GANG_H + 0.08) / 2, e * (CAR_HL + GANG_HALF + 0.005));
+        this.gangBack.push(back);
+        this.group.add(back);
+        const pg = new THREE.PlaneGeometry(0.34, 0.085);
+        pg.rotateY(e > 0 ? Math.PI : 0);
+        const pm = new THREE.Mesh(pg, plateM);
+        pm.position.set(0, 2.02, e * (CAR_HL - 0.025));
+        this.group.add(pm);
+      }
+      this.setPlate('2001');
+    }
 
     // hanging straps over the benches and doorways
     {
@@ -540,11 +598,17 @@ export class TrainCar {
     }
 
     // LED strips over the doors (one canvas, every strip shows it)
-    this.ledCanvas = document.createElement('canvas');
-    this.ledCanvas.width = 512;
-    this.ledCanvas.height = 48;
-    this.ledTex = new THREE.CanvasTexture(this.ledCanvas);
-    this.ledTex.colorSpace = THREE.SRGBColorSpace;
+    // (the next car shows the player's car's canvas: the same text on every strip of the train)
+    if (opts.led) {
+      this.ledTex = opts.led;
+      this.ledCanvas = opts.led.image as HTMLCanvasElement;
+    } else {
+      this.ledCanvas = document.createElement('canvas');
+      this.ledCanvas.width = 512;
+      this.ledCanvas.height = 48;
+      this.ledTex = new THREE.CanvasTexture(this.ledCanvas);
+      this.ledTex.colorSpace = THREE.SRGBColorSpace;
+    }
     const ledM = new THREE.MeshStandardMaterial({ map: this.ledTex, emissiveMap: this.ledTex, emissive: new THREE.Color(1.3, 1.3, 1.3), roughness: 0.4 });
     for (const sx of [-1, 1]) {
       for (const dz of DOOR_Z) {
@@ -565,7 +629,15 @@ export class TrainCar {
       this.mapMats.push(mapM);
       const AP: Parts = new Map();
       type UV = [number, number, number, number];
-      const quad = (m: THREE.Material, p: number[][], uv: UV) => addPlane(AP, m, p, [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]]);
+      let slot: { kind: 'cove' | 'poster' | 'hang'; k: number } | null = null;
+      const quad = (m: THREE.Material, p: number[][], uv: UV) => {
+        if (m === adM && slot) this.adSlots.push(slot);
+        slot = null;
+        addPlane(AP, m, p, [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]]);
+      };
+      const coveUV = (i: number) => ((slot = { kind: 'cove', k: i }), ADS.coveUV(i));
+      const posterUV = (i: number) => ((slot = { kind: 'poster', k: i }), ADS.posterUV(i));
+      const hangUV = (i: number) => ((slot = { kind: 'hang', k: i }), ADS.hangUV(i));
       // a card on the cove's lower facet from z0 to z1, 6 mm off it toward the aisle
       const dx = COVE_X - CAR_HW, dy = COVE_Y - 1.92, dl = Math.hypot(dx, dy);
       const nx = -dy / dl, ny = dx / dl;
@@ -585,22 +657,22 @@ export class TrainCar {
           const mid = (b.z0 + b.z1) / 2;
           if (b.n === 7) {
             facet(mapM, sx, mid - 0.75, mid + 0.75, [0, 0, 1, 1]);
-            for (const e of [-1, 1]) facet(adM, sx, mid + e * 1.17 - 0.36, mid + e * 1.17 + 0.36, ADS.coveUV(k++));
-          } else facet(adM, sx, mid - 0.36, mid + 0.36, ADS.coveUV(k++));
+            for (const e of [-1, 1]) facet(adM, sx, mid + e * 1.17 - 0.36, mid + e * 1.17 + 0.36, coveUV(k++));
+          } else facet(adM, sx, mid - 0.36, mid + 0.36, coveUV(k++));
         }
         // posters on most door pockets
         DOOR_Z.forEach((dz, i) => {
           for (const e of [-1, 1]) {
             const q = i * 2 + (e > 0 ? 1 : 0) + (sx > 0 ? 8 : 0);
             if (q % 3 === 2) continue;
-            flat(sx, dz + e * (DOOR_HW + 0.02 + POCKET / 2), 0.4, 1.04, 1.57, ADS.posterUV(q));
+            flat(sx, dz + e * (DOOR_HW + 0.02 + POCKET / 2), 0.4, 1.04, 1.57, posterUV(q));
           }
         });
       }
       // end walls: a poster each side of the gangway door
       for (const e of [-1, 1]) {
         for (const x of [-1.02, 1.02]) {
-          const z = e * (CAR_HL - 0.006), uv = ADS.posterUV((x > 0 ? 3 : 4) + (e > 0 ? 1 : 0));
+          const z = e * (CAR_HL - 0.006), uv = posterUV((x > 0 ? 3 : 4) + (e > 0 ? 1 : 0));
           const [xa, xb] = e > 0 ? [x + 0.2, x - 0.2] : [x - 0.2, x + 0.2];
           quad(adM, [[xa, 1.2, z], [xb, 1.2, z], [xb, 1.73, z], [xa, 1.73, z]], uv);
         }
@@ -608,7 +680,7 @@ export class TrainCar {
       // hanging cards across the car over the middle of each long bench, printed both sides
       [-5, 0, 5].forEach((z, i) => {
         for (const e of [-1, 1]) {
-          const uv = ADS.hangUV(i + (e > 0 ? 1 : 0));
+          const uv = hangUV(i + (e > 0 ? 1 : 0));
           const [xa, xb] = e > 0 ? [-0.3, 0.3] : [0.3, -0.3];
           const zz = z + e * 0.003;
           quad(adM, [[xa, 1.9, zz], [xb, 1.9, zz], [xb, 2.16, zz], [xa, 2.16, zz]], uv);
@@ -616,13 +688,14 @@ export class TrainCar {
         for (const x of [-0.26, 0.26]) addBox(AP, steelM, x, 2.18, z, 0.006, 0.05, 0.006);
       });
       flush(AP, this.group);
+      this.adMesh = (this.group.children.find((o) => (o as THREE.Mesh).material === adM) as THREE.Mesh) ?? null;
     }
 
     // tunnel wall segments, both sides, and the trackbed and roof between them
     const tunM = new THREE.MeshStandardMaterial({ map: tunnelTex(false), emissiveMap: tunnelTex(true), emissive: new THREE.Color(1.4, 1.3, 1.1), roughness: 0.9 });
     const bedM = objTex(new THREE.MeshStandardMaterial({ color: 0x1d1c1a, roughness: 1 }), { layer: TEX.CONC });
     for (const [si, sx] of [[0, -1], [1, 1]] as const) {
-      for (let k = 0; k < NSEG; k++) {
+      for (let k = 0; k < (lite ? 0 : NSEG); k++) {
         const g = new THREE.PlaneGeometry(SEG, 5.2);
         g.rotateY(sx > 0 ? -Math.PI / 2 : Math.PI / 2);
         const mesh = new THREE.Mesh(g, tunM);
@@ -631,13 +704,15 @@ export class TrainCar {
         this.group.add(mesh);
       }
     }
-    const bed = new THREE.Mesh(new THREE.PlaneGeometry(4.8, NSEG * SEG).rotateX(-Math.PI / 2), bedM);
-    bed.position.y = -1.15;
-    this.group.add(bed);
-    const roof = new THREE.Mesh(new THREE.PlaneGeometry(4.8, NSEG * SEG).rotateX(Math.PI / 2), bedM);
-    roof.position.y = 3.8;
-    this.group.add(roof);
-    this.bedRoof = [bed, roof];
+    if (!lite) {
+      const bed = new THREE.Mesh(new THREE.PlaneGeometry(4.8, NSEG * SEG).rotateX(-Math.PI / 2), bedM);
+      bed.position.y = -1.15;
+      this.group.add(bed);
+      const roof = new THREE.Mesh(new THREE.PlaneGeometry(4.8, NSEG * SEG).rotateX(Math.PI / 2), bedM);
+      roof.position.y = 3.8;
+      this.group.add(roof);
+      this.bedRoof = [bed, roof];
+    }
     // outer skin of the car under the windows, so the dark beyond is the car's own side
     const skin = objTex(new THREE.MeshStandardMaterial({ color: 0x8e9398, roughness: 0.35, metalness: 0.6 }), { layer: TEX.HAIRLINE });
     for (const sx of [-1, 1]) {
@@ -675,7 +750,7 @@ export class TrainCar {
       }
     }
     const form = `${look.side}:${look.ncar}:${look.hz.toFixed(1)}`;
-    if (this.platForm === form) return;
+    if (this.platForm === form || this.lite) return;
     this.platForm = form;
     const PLAT_HL = (this.platHL = look.hz + 1);
     this.psdZ = [];
@@ -832,6 +907,43 @@ export class TrainCar {
         this.drawLED();
       }
     }
+  }
+
+  /** The through-door at end e (-1: the -z end, +1: the +z end) open by k (0..1): its leaf slides behind the wall. */
+  setGang(e: number, k: number) {
+    const i = e > 0 ? 1 : 0;
+    k = Math.max(0, Math.min(1, k));
+    if (this.gangOpen[i] === k) return;
+    this.gangOpen[i] = k;
+    this.gangLeaf[i].position.x = k * (2 * GANG_HW + 0.06);
+  }
+
+  /** What is beyond end e's passage: another car drawn there ('open'), a car not drawn ('far'), the driver's cab ('cab'). */
+  setEnd(e: number, kind: 'open' | 'far' | 'cab') {
+    const b = this.gangBack[e > 0 ? 1 : 0];
+    b.visible = kind !== 'open';
+    if (kind !== 'open' && this.backMats) b.material = this.backMats[kind];
+  }
+
+  /** The car number over the through-doors. */
+  setPlate(text: string) {
+    if (text === this.plateText) return;
+    this.plateText = text;
+    drawPlate(this.plate, text);
+  }
+
+  /** Which adverts this car carries (each car of a train its own): the atlas slots shifted by set n. */
+  setAds(n: number) {
+    const m = this.adMesh;
+    if (!m || n === this.adSet) return;
+    this.adSet = n;
+    const uv = m.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    this.adSlots.forEach((s, j) => {
+      const r = s.kind === 'cove' ? ADS.coveUV((s.k + n * 5) % ADS.cove) : s.kind === 'poster' ? ADS.posterUV((s.k + n * 2) % ADS.poster) : ADS.hangUV((s.k + n * 3) % ADS.hang);
+      const q = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[1]], [r[2], r[3]], [r[0], r[3]]];
+      for (let v = 0; v < 6; v++) uv.setXY(j * 6 + v, q[v][0], q[v][1]);
+    });
+    uv.needsUpdate = true;
   }
 
   /** Platform frame (x across, z along, door side x > 0) to car frame. */

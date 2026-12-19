@@ -325,7 +325,8 @@ export class Trains {
    * A car whose body is left out (track, car index from the -z end; -1: none): the ride draws
    * that one itself, open at its windows and doors with its inside behind (sim/metro.ts).
    */
-  hide: [number, number] = [-1, -1];
+  /** The cars drawn by the ride instead (sim/metro.ts): track, car, and the next car through the gangway (-1: none). */
+  hide: [number, number, number] = [-1, -1, -1];
   readonly ncar: number;
   readonly stopZ: number;
   private m = new THREE.Matrix4();
@@ -445,7 +446,7 @@ export class Trains {
       if (st.z !== null) {
         for (let c = 0; c < this.ncar; c++) {
           const cz = st.z - this.ncar * CAR * 0.5 + (c + 0.5) * CAR;
-          if (i !== this.hide[0] || c !== this.hide[1]) this.put(this.bodies, nb++, tx, yBody, cz);
+          if (i !== this.hide[0] || (c !== this.hide[1] && c !== this.hide[2])) this.put(this.bodies, nb++, tx, yBody, cz);
           for (const e of [-6.8, 6.8]) this.put(this.bogies, ng++, tx, this.yP - 0.72, cz + e);
           // Platform-side door leaves of this car, sliding apart.
           const fx = tx - side * inOf(p) * (BODY_W / 2 + 0.025);
