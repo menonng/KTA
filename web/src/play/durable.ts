@@ -31,7 +31,7 @@ export const DURABLE = {
     /** Struck on foot: vehicle speed (km/h) -> health lost. */
     curve: [[12, 3], [25, 10], [40, 24], [60, 45], [80, 68], [110, 95]] as Curve,
     /** Faster than this the legs are taken and the body is thrown (a ragdoll). */
-    ragKmh: 25,
+    ragKmh: 32,
   },
   blast: {
     /** Reach (share of the blast radius) and the health lost at its centre (falling off with distance squared). */

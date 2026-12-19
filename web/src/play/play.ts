@@ -2153,7 +2153,7 @@ export class Play {
       // raises it once, unless it then hits a good deal harder (crashlog.ts).
       if (imp > 4 && (this.clock - this.crashT > CRASH_COOLDOWN || imp > this.crashV * 1.5)) {
         this.events.push({ k: 'crash', v: imp });
-        if (c.t >= TWO && imp > 6.5) this.thrown = Math.max(this.thrown, imp);
+        if (c.t >= TWO && imp > 9) this.thrown = Math.max(this.thrown, imp);
         // no seat belt: out through the windscreen now and then, only in a really fast crash
         else if (this.tumble && imp * 3.6 > DURABLE.eject.kmh && Math.random() < curveAt(DURABLE.eject.chance, imp * 3.6)) this.thrown = Math.max(this.thrown, imp);
         else if (imp > 11) this.hurt((imp - 11) * 2.2);
@@ -2174,10 +2174,11 @@ export class Play {
           const [lx, lz] = local(c, cv[k], cv[k + 1]);
           if (Math.abs(lx) < hw + 0.25 && Math.abs(lz) < hl + 0.25) {
             // Thrown ahead and aside, hurt by the speed: about 30 km/h puts most people down for
-            // good. Faster than a jog the bumper takes the legs and the body goes up over the
-            // bonnet: about 0.8 m into the air at 30 km/h, 2 m at 60.
+            // good. Above about 22 km/h the bumper takes the legs and the body goes up over the
+            // bonnet: about 0.5 m into the air at 30 km/h, 1.2 m at 60 (2026-12-19: a light knock
+            // no longer sends anyone flying).
             const sp = Math.abs(c.v), dir = c.yaw + (c.v < 0 ? Math.PI : 0) + Math.sign(lx || 1) * 0.5;
-            this.hitPed(i, (sp - 2) * 14, dir, { shove: 2 + sp * 0.75, drop: sp > 4.5, lethal: true, lift: sp > 4.5 ? 1.2 + sp * 0.32 : 0 });
+            this.hitPed(i, (sp - 2) * 14, dir, { shove: 1.4 + sp * 0.5, drop: sp > 6, lethal: true, lift: sp > 6 ? 0.6 + sp * 0.24 : 0 });
             c.v *= 0.85;
             this.events.push({ k: 'pedHit' });
             this.crime(1, '보행자 사고');
@@ -2189,7 +2190,7 @@ export class Play {
           const [lx, lz] = local(c, f.x, f.z);
           if (Math.abs(lx) >= hw + 0.25 || Math.abs(lz) >= hl + 0.25) continue;
           const sp = Math.abs(c.v), dir = c.yaw + (c.v < 0 ? Math.PI : 0) + Math.sign(lx || 1) * 0.5;
-          this.victims.hit(f, (sp - 2) * 14, dir, { shove: 2 + sp * 0.75, drop: sp > 4.5, lethal: true, lift: sp > 4.5 ? 1.2 + sp * 0.32 : 0, tx: c.x, tz: c.z });
+          this.victims.hit(f, (sp - 2) * 14, dir, { shove: 1.4 + sp * 0.5, drop: sp > 6, lethal: true, lift: sp > 6 ? 0.6 + sp * 0.24 : 0, tx: c.x, tz: c.z });
           c.v *= 0.85;
           this.events.push({ k: 'pedHit' });
           this.crime(1, '보행자 사고');

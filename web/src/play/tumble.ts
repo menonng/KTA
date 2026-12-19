@@ -182,8 +182,9 @@ export class Tumble {
     const side = (Math.random() - 0.5) * 0.3;
     const sx = fx + fz * side, sz = fz - fx * side;
     return this.start('car', sp, [
-      { x, y: y + 0.45, z, vx: sx * sp * 0.95, vy: 1 + sp * 0.1, vz: sz * sp * 0.95, r: 0.45, all: 0.25 },
-      { x, y: y + 1.0, z, vx: sx * sp * 0.45, vy: 1.6 + sp * 0.2, vz: sz * sp * 0.45, r: 0.55, all: 0.45 },
+      // (2026-12-19: about two thirds of the old push; a 40 km/h hit threw him 16 m, real ones 6-10 m)
+      { x, y: y + 0.45, z, vx: sx * sp * 0.62, vy: 0.8 + sp * 0.06, vz: sz * sp * 0.62, r: 0.45, all: 0.25 },
+      { x, y: y + 1.0, z, vx: sx * sp * 0.28, vy: 1.1 + sp * 0.12, vz: sz * sp * 0.28, r: 0.55, all: 0.45 },
     ]);
   }
 
@@ -209,7 +210,7 @@ export class Tumble {
   thrown(imp: number, yaw: number, x: number, z: number, lift: number, car: boolean) {
     const sx = Math.sin(yaw), sz = Math.cos(yaw);
     const y = this.d.game.ground_y(x, z) + lift;
-    const v = imp * (car ? 0.8 : 0.85), up = car ? 1.6 + imp * 0.06 : 2.2 + imp * 0.12;
+    const v = imp * (car ? 0.6 : 0.55), up = car ? 1.2 + imp * 0.04 : 1.5 + imp * 0.06;
     return this.start(
       car ? 'eject' : 'bike',
       v,
@@ -217,7 +218,7 @@ export class Tumble {
         // the whole body goes on
         { x, y: y + 1, z, vx: sx * v, vy: up, vz: sz * v, r: 1, all: 1 },
         // the legs are held back and kicked up, the head goes on and down: it turns over
-        { x, y: y + 0.4, z, vx: -sx * imp * 0.22, vy: car ? 1.2 : 3.2, vz: -sz * imp * 0.22, r: 0.45, all: 0 },
+        { x, y: y + 0.4, z, vx: -sx * imp * 0.22, vy: car ? 1.0 : 2.2, vz: -sz * imp * 0.22, r: 0.45, all: 0 },
         { x, y: y + 1.65, z, vx: sx * imp * 0.2, vy: car ? -0.4 : -1.6, vz: sz * imp * 0.2, r: 0.45, all: 0 },
       ],
       { x, y, z, yaw },
