@@ -457,7 +457,7 @@ export class Post {
   private aoBlur!: THREE.WebGLRenderTarget;
   aoStrength = 0.9;
   /** How dark the screen-space sun contact shadows go (share of the light taken). */
-  contactK = 0.6;
+  contactK = 0.45;
   /** Debug (A/B): 0 scales the whole pixel by the AO and contact terms, as before 2026-12-19. */
   litAO = 1;
   private lumMat!: THREE.ShaderMaterial;
@@ -924,7 +924,9 @@ export class Post {
     u.tScene.value = this.scene.texture;
     u.tBloom.value = this.up[0].texture;
     u.tAO.value = this.aoBlur.texture;
-    u.uAO.value = Q.ao ? this.aoStrength : 0;
+    // (GTAO at full size finds about a third more occlusion than the half-size kernel AO of the
+    // tiers below: the same strength left the shaded street about 10 % darker on the top tier)
+    u.uAO.value = Q.ao ? this.aoStrength * (ULTRA.gtao ? 0.7 : 1) : 0;
     u.tDepth.value = this.scene.depthTexture;
     u.tSkyLUT.value = this.atmo.lut;
     u.uProjInvC.value.copy(cam.projectionMatrixInverse);
