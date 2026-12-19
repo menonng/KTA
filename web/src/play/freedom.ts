@@ -21,6 +21,7 @@ import { WallGaps } from './gaps';
 import type { ShopSign, Walkin } from './walkin';
 import type { Towers } from './towers';
 import type { Chute } from './chute';
+import type { Piloti } from '../render/piloti';
 import type { DayType } from '../sim/regions';
 import { GOODS, won } from './goods';
 
@@ -62,6 +63,8 @@ export interface FreedomDeps {
 /** The canopy at the black market: dearer than the outdoor shop (cash, no questions). */
 const BM_CHUTE = 240000;
 /** `?eager`: the street stores' layer at once, not 6 s in (tests under the software renderer). */
+/** `?nopiloti`: the piloti car parks stay painted (compare). */
+const NO_PILOTI = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nopiloti');
 const EAGER = typeof location !== 'undefined' && new URLSearchParams(location.search).has('eager');
 
 export function freedom(d: FreedomDeps) {
@@ -93,6 +96,8 @@ export function freedom(d: FreedomDeps) {
   let walkin: Walkin | null = null;
   let towers: Towers | null = null;
   let chute: Chute | null = null;
+  // The villas' piloti car parks near the player, built in 3D (render/piloti.ts).
+  let piloti: Piloti | null = null;
   const bag = d.shopping.bag;
   let t = 0, loading = false, loadingStores = false, loadingMore = false;
   const at = [0, 0];
@@ -119,6 +124,10 @@ export function freedom(d: FreedomDeps) {
       }
       if (!loadingMore && t > 7) {
         loadingMore = true;
+        if (!NO_PILOTI)
+          void import('../render/piloti').then(
+            (m) => (piloti = new m.Piloti({ game, scene: d.scene, cars: d.cars, gaps: (g) => gaps.set('piloti', g), taken: (x, z, r) => (walkin?.blocks(x, z, r) ?? false) || (towers?.blocks(x, z, r) ?? false) })),
+          );
         void import('./chute').then(
           (m) =>
             (chute = new m.Chute({
@@ -134,7 +143,7 @@ export function freedom(d: FreedomDeps) {
             (towers = new m.Towers({
               game, scene: d.scene, climb, free,
               signs: () => d.shops?.map((s) => s.g) ?? [],
-              taken: (x, z, r) => walkin?.blocks(x, z, r) ?? false,
+              taken: (x, z, r) => (walkin?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
               gaps: (g) => gaps.set('tower', g),
               toast: d.toast, sound: d.sound,
             })),
@@ -147,7 +156,7 @@ export function freedom(d: FreedomDeps) {
                 list: d.shops!, text: d.signText ?? (() => ''), cvs: d.cvs, clock: d.clock!,
                 aiming: d.aiming, panes: d.panes,
                 gaps: (g) => gaps.set('shop', g),
-                taken: (x, z, r) => towers?.blocks(x, z, r) ?? false,
+                taken: (x, z, r) => (towers?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
                 toast: d.toast, sound: d.sound,
               })),
           );
@@ -172,6 +181,11 @@ export function freedom(d: FreedomDeps) {
       P('pre.free.stores');
       walkin?.update(dt, pv, d.camera);
       P('pre.free.walkin');
+      if (piloti) {
+        const h = d.clock?.().hour ?? 13;
+        piloti.update(dt, pv[0], pv[2], h < 6 || h > 19.5 ? 1 : h < 7 || h > 18 ? 0.5 : 0);
+      }
+      P('pre.free.piloti');
       gaps.tick(dt);
       busRide.above = climb.feet > 2.4;
     },
@@ -185,6 +199,8 @@ export function freedom(d: FreedomDeps) {
     walkers: (): Walker[] => [...(stores?.walkers(at[0], at[1]) ?? []), ...(walkin?.walkers(at[0], at[1]) ?? []), ...(towers?.walkers(at[0], at[1]) ?? [])],
     /** The camera kept inside a shop, a lobby or a lift car (distance from the target to the camera). */
     cameraClamp: (cam: THREE.Vector3, target: THREE.Vector3) => Math.min(stores?.cameraClamp(cam, target) ?? Infinity, walkin?.cameraClamp(cam, target) ?? Infinity, towers?.cameraClamp(cam, target) ?? Infinity),
+    /** The camera held under the soffit of a piloti car park (on foot or driving). */
+    ceiling: (cam: THREE.Vector3) => piloti?.cameraCeil(cam),
     /** The player sat on a shop's chair (hip and heading), or null. */
     seatPose: () => walkin?.seatPose() ?? null,
     /** The customers sat in the shops near (riders' buffer, 6 floats each): the count after. */
@@ -256,6 +272,23 @@ export function freedom(d: FreedomDeps) {
         },
       },
       gaps: () => gaps.count,
+      /** The piloti car parks (render/piloti.ts): stats, list(r), buildNow() after a teleport. */
+      piloti: {
+        stats: () => piloti?.stats() ?? null,
+        list: (r?: number) => piloti?.list(r) ?? [],
+        inside: (x: number, z: number) => piloti?.inside(x, z) ?? false,
+        buildNow: () => (piloti?.buildNow(at[0], at[1]), gaps.tick(1), piloti?.stats() ?? null),
+        probe: (i?: number) => {
+          const r = piloti?.probe(i) ?? null;
+          gaps.set('piloti', []);
+          piloti?.buildNow(at[0], at[1]);
+          gaps.tick(1);
+          return r;
+        },
+        get piloti() {
+          return piloti;
+        },
+      },
       /** Debug: load the late layers (shops, towers, parachute) on the next frame (slow renderers). */
       hurry: () => void (t = Math.max(t, 7.5)),
       bike: {
