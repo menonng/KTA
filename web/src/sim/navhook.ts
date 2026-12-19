@@ -36,8 +36,8 @@ export function setupNav(d: NavHookDeps) {
   const pick = (x: number, z: number, label = '목적지') => {
     fromApp = false;
     nav.setDest(x, z, label);
-    if (!nav.find(pos.x, pos.z, pos.driving, pos.hx, pos.hz)) d.map.hint(nav.say, 2600);
-    else d.map.hint(`길찾기: ${nav.sum}`, 2600);
+    nav.find(pos.x, pos.z, pos.driving, pos.hx, pos.hz);
+    d.map.hint(nav.route ? `길찾기: ${nav.sum} · ${nav.say}` : nav.say, 3000);
     sync();
   };
   d.map.onNavPick = (x, z) => pick(x, z);

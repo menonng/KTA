@@ -253,6 +253,8 @@ export class Nav {
   private off = 0;
   private lastFind = -1e9;
   private compSize: Int32Array | null = null;
+  /** The destination the current route was found for. */
+  private routeFor: { x: number; z: number } | null = null;
 
   constructor(private d: NavDeps) {}
 
@@ -273,30 +275,38 @@ export class Nav {
     return { nodes: g.x.length, edges: g.to.length / 2, largestShare: +(big / g.x.length).toFixed(3) };
   }
 
-  /** The node nearest (x, z) within `r` m in a big enough component. */
-  private nearNode(x: number, z: number, r = 160): number {
+  /**
+   * The node nearest (x, z) within `r` m: in component `comp` when given (the start's, so the
+   * end can always be reached), else in a big enough one. The search widens up to `r`.
+   */
+  private nearNode(x: number, z: number, r = 160, comp = -1): number {
     const g = this.graph();
-    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), k = Math.ceil(r / CELL);
-    let best = -1, bd = r;
-    for (let dz = -k; dz <= k; dz++)
-      for (let dx = -k; dx <= k; dx++) {
-        const c = g.cells.get(ckey(cx + dx, cz + dz));
-        if (!c) continue;
-        for (const u of c) {
-          if (this.compSize![g.comp[u]] < 200) continue;
-          const d = Math.hypot(g.x[u] - x, g.z[u] - z);
-          if (d < bd) (bd = d), (best = u);
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+    for (let rr = Math.min(r, 160); ; rr = Math.min(r, rr * 2)) {
+      const k = Math.ceil(rr / CELL);
+      let best = -1, bd = rr;
+      for (let dz = -k; dz <= k; dz++)
+        for (let dx = -k; dx <= k; dx++) {
+          const c = g.cells.get(ckey(cx + dx, cz + dz));
+          if (!c) continue;
+          for (const u of c) {
+            if (comp >= 0 ? g.comp[u] !== comp : this.compSize![g.comp[u]] < 200) continue;
+            const d = Math.hypot(g.x[u] - x, g.z[u] - z);
+            if (d < bd) (bd = d), (best = u);
+          }
         }
-      }
-    return best;
+      if (best >= 0 || rr >= r) return best;
+    }
   }
 
   /** On-foot path from (x0, z0) to (x1, z1): x, z pairs (ends included), or null. */
   walkPath(x0: number, z0: number, x1: number, z1: number): number[] | null {
     const g = this.graph();
-    const a = this.nearNode(x0, z0), b = this.nearNode(x1, z1);
+    const a = this.nearNode(x0, z0, 400);
+    // the end in the start's own piece of the network (a footpath island near the destination
+    // would otherwise leave no way at all)
+    const b = a < 0 ? -1 : this.nearNode(x1, z1, 1200, g.comp[a]);
     if (a < 0 || b < 0) return Math.hypot(x1 - x0, z1 - z0) < 250 ? [x0, z0, x1, z1] : null;
-    if (g.comp[a] !== g.comp[b]) return null;
     const N = g.x.length;
     const gs = new Float64Array(N).fill(Infinity);
     const prev = new Int32Array(N).fill(-1);
@@ -535,7 +545,9 @@ export class Nav {
     } else if (mode === 'subway') {
       r = this.subwayRoute(x, z, t.x, t.z);
     }
-    if (!r && mode !== 'car') {
+    let note = '';
+    if (!r && mode === 'car') note = '차로 가는 길을 찾지 못해 걷는 길로 안내합니다';
+    if (!r) {
       const p = this.walkPath(x, z, t.x, t.z);
       if (p) {
         const m = this.make('walk', p, [], 0);
@@ -549,17 +561,27 @@ export class Nav {
         }
       }
     }
+    if (!r && this.route && this.routeFor === t) {
+      // a re-route that found nothing: keep following the old one
+      this.lastFind = performance.now() + 5000;
+      return true;
+    }
+    let straight = false;
+    if (!r) {
+      // no way through the network: a straight line, so there is always something on the map
+      const m = this.make('walk', [x, z, t.x, t.z], [], 0);
+      m.legs = [{ kind: 'walk', i0: 0, i1: 1 }];
+      m.secs = m.cum[1] / WALK_V;
+      r = m;
+      straight = true;
+    }
     this.route = r;
+    this.routeFor = t;
     this.at = 0;
     this.rev++;
-    if (!r) {
-      this.say = mode === 'car' ? '차로 갈 수 있는 길을 찾지 못했습니다' : '갈 수 있는 길을 찾지 못했습니다';
-      this.sum = '';
-      return false;
-    }
     this.summarise();
-    this.say = this.instruction(0, 0, x, z, false);
-    return true;
+    this.say = straight ? '길을 찾지 못해 직선 방향으로 안내합니다' : note || this.instruction(0, 0, x, z, false);
+    return !straight;
   }
 
   setDest(x: number, z: number, label = '목적지') {
