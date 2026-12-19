@@ -1154,7 +1154,7 @@ impl World {
             } else {
                 self.player.step(&self.grid, 0.0, h, bits, fwd);
                 let p = [self.player.state[0], self.player.state[2]];
-                if self.floor < 0.5 && self.level_y(p, self.player.state[1], 0.45).is_some_and(|s| s.abs() > 0.3) {
+                if self.floor < 0.5 && self.level_y(p, self.player.state[1], 0.45).is_some_and(|s| s.abs() > 0.14) {
                     self.on_level = true;
                 }
                 if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]]).filter(|_| self.under_enabled && self.floor < 0.5) {

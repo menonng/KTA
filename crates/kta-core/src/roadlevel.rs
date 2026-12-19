@@ -952,7 +952,7 @@ impl Levels {
     /// (surface height, way). Roads at grade are not listed.
     pub fn surface(&self, p: P2, y: f32, tol: f32) -> Option<(f32, u32)> {
         let l = self.grid.get(&cell(p))?;
-        let mut best: Option<(f32, u32)> = None;
+        let mut best: Option<(f32, u32, f32)> = None;
         for &(wi, si) in l {
             let (pts, hs) = self.profile(wi as usize).unwrap();
             let (a, b) = (pts[si as usize], pts[si as usize + 1]);
@@ -962,11 +962,18 @@ impl Levels {
                 continue;
             }
             let hh = hs[si as usize] + (hs[si as usize + 1] - hs[si as usize]) * t;
-            if (hh - y).abs() <= tol && best.map_or(true, |b| (hh - y).abs() < (b.0 - y).abs()) {
-                best = Some((hh, wi));
+            if (hh - y).abs() > tol {
+                continue;
+            }
+            // Where two ways' widths overlap (a ramp leaving the road beside it, the two halves of
+            // a dual carriageway) the one whose middle is nearer is the one under the wheels or
+            // feet; the height still counts, so a deck stacked over another is not taken for it.
+            let score = dist2(c, p).sqrt() / half.max(1.0) + (hh - y).abs() * 0.5;
+            if best.map_or(true, |b| score < b.2) {
+                best = Some((hh, wi, score));
             }
         }
-        best
+        best.map(|b| (b.0, b.1))
     }
 
     /// Ways off the ground within `r` of `p` (debug).
