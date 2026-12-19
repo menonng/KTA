@@ -1,0 +1,225 @@
+{
+ "size": [
+  1024,
+  512
+ ],
+ "k": 1,
+ "layers": [
+  {
+   "id": "home_living_villa",
+   "kind": "home",
+   "size": [
+    4.6,
+    2.4,
+    5
+   ]
+  },
+  {
+   "id": "home_living_apt",
+   "kind": "home",
+   "size": [
+    5.4,
+    2.35,
+    5.6
+   ]
+  },
+  {
+   "id": "home_oneroom",
+   "kind": "home",
+   "size": [
+    3.4,
+    2.35,
+    5.4
+   ]
+  },
+  {
+   "id": "home_bedroom",
+   "kind": "home",
+   "size": [
+    3.8,
+    2.35,
+    4.4
+   ]
+  },
+  {
+   "id": "home_kitchen",
+   "kind": "home",
+   "size": [
+    4.4,
+    2.35,
+    4.8
+   ]
+  },
+  {
+   "id": "home_study",
+   "kind": "home",
+   "size": [
+    3.4,
+    2.35,
+    4.2
+   ]
+  },
+  {
+   "id": "home_living_old",
+   "kind": "home",
+   "size": [
+    4.4,
+    2.3,
+    4.8
+   ]
+  },
+  {
+   "id": "home_oneroom2",
+   "kind": "home",
+   "size": [
+    3.4,
+    2.4,
+    5
+   ]
+  },
+  {
+   "id": "office_open",
+   "kind": "office",
+   "size": [
+    8,
+    2.7,
+    9
+   ]
+  },
+  {
+   "id": "office_small",
+   "kind": "office",
+   "size": [
+    6,
+    2.6,
+    7
+   ]
+  },
+  {
+   "id": "office_meeting",
+   "kind": "office",
+   "size": [
+    6,
+    2.6,
+    6.2
+   ]
+  },
+  {
+   "id": "academy",
+   "kind": "office",
+   "size": [
+    7,
+    2.6,
+    7
+   ]
+  },
+  {
+   "id": "church",
+   "kind": "office",
+   "size": [
+    8,
+    2.9,
+    9
+   ]
+  },
+  {
+   "id": "clinic",
+   "kind": "office",
+   "size": [
+    7,
+    2.6,
+    7
+   ]
+  },
+  {
+   "id": "gym",
+   "kind": "office",
+   "size": [
+    8,
+    2.9,
+    9
+   ]
+  },
+  {
+   "id": "shop_cvs",
+   "kind": "shop",
+   "size": [
+    7,
+    3,
+    8
+   ]
+  },
+  {
+   "id": "shop_cafe",
+   "kind": "shop",
+   "size": [
+    7,
+    3.1,
+    8
+   ]
+  },
+  {
+   "id": "shop_bbq",
+   "kind": "shop",
+   "size": [
+    8,
+    2.8,
+    8
+   ]
+  },
+  {
+   "id": "shop_clothes",
+   "kind": "shop",
+   "size": [
+    7,
+    3,
+    8
+   ]
+  },
+  {
+   "id": "shop_salon",
+   "kind": "shop",
+   "size": [
+    6,
+    2.9,
+    8
+   ]
+  },
+  {
+   "id": "shop_pcbang",
+   "kind": "shop",
+   "size": [
+    8,
+    2.6,
+    9
+   ]
+  },
+  {
+   "id": "shop_restaurant",
+   "kind": "shop",
+   "size": [
+    7,
+    2.8,
+    8
+   ]
+  },
+  {
+   "id": "shop_pharmacy",
+   "kind": "shop",
+   "size": [
+    6,
+    2.9,
+    7
+   ]
+  },
+  {
+   "id": "lobby",
+   "kind": "lobby",
+   "size": [
+    9,
+    4.5,
+    9
+   ]
+  }
+ ]
+}

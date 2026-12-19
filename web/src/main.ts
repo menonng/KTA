@@ -43,6 +43,7 @@ import { installUltraMaterials } from './render/ultramat';
 import { installTopSnow, topSnowState, updateTopSnow } from './render/topsnow';
 import { Breath } from './render/breath';
 import { HD_NOW, loadTextures, upgradeTextures } from './render/textures';
+import { loadRoomHQ, roomHQ } from './render/interiors-ultra';
 import { PropStreamer, buildStreetDetails, updateLampCones } from './render/props';
 import { Kit } from './render/kit';
 import { bakeMs } from './render/kit/tex';
@@ -982,6 +983,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   void framesDrawn.then(() => loadReliefHeights(renderer)).catch((e) => console.warn('relief heights', e));
   // 높음·최상: the HD wall and ground photo arrays replace the small ones (render/textures.ts).
   void framesDrawn.then(() => upgradeTextures(renderer, tex));
+  // 최상: rooms behind the windows from baked pictures (render/interiors-ultra.ts).
+  void framesDrawn.then(() => loadRoomHQ(renderer));
   // Surveyed building facades (small table, after the first frames).
   void framesDrawn.then(() => loadFacadeTable(game, here.id, (la, lo) => fromLatLon(here, la, lo), () => kit?.facade?.replan()));
   // 한강 in 3D (render/hanriver.ts): banks, water, islands and bridges, after the first frames;
@@ -2063,6 +2066,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     rung: (i?: number) => (i !== undefined && setRung(i), { rung, step: LADDER?.[rung] ?? null, steps: LADDER?.length ?? 0 }),
     /** Surface relief (render/relief.ts): tier level, ladder factor (set k 0..1), height maps loaded. */
     surfTex: () => ({ state: tex.state, mb: +(tex.bytes / 1048576).toFixed(1), ms: tex.hdMs, ...tex.info }),
+    roomHQ: () => ({ ...roomHQ, mb: +(roomHQ.bytes / 1048576).toFixed(1) }),
     relief: (k?: number) => (k !== undefined && (RELIEF.uRelief.value = k),{ level: Q.relief, k: RELIEF.uRelief.value, heights: (RELIEF.tWallH.value.image as { width: number }).width > 1 }),
     /** Debug (relief comparisons): roads within r of (x, z) as the core lists them, and whether the point is downtown. */
     roadsNear: (x: number, z: number, r: number) => ({ downtown: isDowntown(x, z), roads: Array.from(game.roads_near(x, z, r)) }),

@@ -1,0 +1,205 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>KTA interior bake</title>
+<script type="importmap">
+{ "imports": { "three": "/web/node_modules/three/build/three.module.js" } }
+</script>
+</head>
+<body style="margin:0;background:#222">
+<script type="module">
+// Bakes one room of rooms.js into a 1024x512 RGBA image for the 최상 window interiors:
+// RGB = the room seen from a virtual camera K room-depths outside the window (one-point
+// perspective, the opening fills the frame; sRGB), A = depth of the first surface along each
+// pixel's ray as z / D (0 at the glass, 1 at the back wall). Lighting is accumulated over many
+// passes, each with one shadowed point light sampled on a lamp's area and one shadowed "bounce"
+// light at a random point of the room (soft shadows and a fair stand-in for occlusion).
+// Pixels of lamps keep their (near-white) emitted colour; self-lit faces (screens, fridges)
+// keep their texture colour. Rows run bottom to top (GL order); x runs along the room's +x.
+import * as THREE from 'three';
+import { ROOMS } from './rooms.js';
+import { reseed, rnd } from './tex.js';
+
+const IW = 1024, IH = 512, K = 1.0;
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+renderer.setSize(IW, IH);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.NoToneMapping;
+document.body.appendChild(renderer.domElement);
+const rt = new THREE.WebGLRenderTarget(IW, IH, { type: THREE.FloatType, depthBuffer: true });
+const buf = new Float32Array(IW * IH * 4);
+
+function mkLight() {
+  const l = new THREE.PointLight(0xffffff, 1, 0, 2);
+  l.castShadow = true;
+  l.shadow.mapSize.set(512, 512);
+  l.shadow.camera.near = 0.03;
+  l.shadow.camera.far = 40;
+  l.shadow.bias = -0.0015;
+  l.shadow.normalBias = 0.02;
+  return l;
+}
+
+function swapMaterials(root, make) {
+  const back = [];
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    back.push([o, o.material]);
+    o.material = Array.isArray(o.material) ? o.material.map((m) => make(m, o)) : make(o.material, o);
+  });
+  return () => back.forEach(([o, m]) => (o.material = m));
+}
+
+window.bake = async (index, samples = 64) => {
+  const def = ROOMS[index];
+  reseed(0x9e3779b1 ^ (index * 7919 + 17));
+  const { Room } = await import('./rooms.js');
+  const R = new Room(def.W, def.H, def.D);
+  def.build(R);
+  const scene = new THREE.Scene();
+  scene.add(R.root);
+  R.root.updateMatrixWorld(true);
+  const amb = new THREE.AmbientLight(0xffffff, 1);
+  scene.add(amb);
+  const lamp = mkLight(), bounce = mkLight();
+  scene.add(lamp, bounce);
+
+  const c = K * def.D;
+  const cam = new THREE.PerspectiveCamera((2 * Math.atan(def.H / 2 / c) * 180) / Math.PI, def.W / def.H, c - 0.002, c + def.D + 1);
+  cam.position.set(def.W / 2, def.H / 2, -c);
+  cam.lookAt(def.W / 2, def.H / 2, 0);
+
+  const lights = R.lights.length ? R.lights : [{ kind: 'ball', c: new THREE.Vector3(def.W / 2, def.H - 0.2, def.D / 2), s: new THREE.Vector3(0.1, 0, 0.1), power: 1 }];
+  const total = lights.reduce((a, l) => a + l.power, 0);
+  const LAMP_I = 6;
+  const acc = new Float32Array(IW * IH * 4);
+  const t0 = performance.now();
+  for (let s = 0; s < samples; s++) {
+    let u = rnd() * total, L = lights[0];
+    for (const l of lights) {
+      if ((u -= l.power) <= 0) {
+        L = l;
+        break;
+      }
+    }
+    const p = L.c.clone();
+    if (L.kind === 'rect') {
+      p.x += (rnd() * 2 - 1) * L.s.x;
+      p.z += (rnd() * 2 - 1) * L.s.z;
+    } else {
+      p.x += (rnd() * 2 - 1) * L.s.x;
+      p.y += (rnd() * 2 - 1) * L.s.y;
+      p.z += (rnd() * 2 - 1) * L.s.z;
+    }
+    lamp.position.copy(p);
+    lamp.intensity = total * LAMP_I;
+    bounce.position.set(0.6 + rnd() * (def.W - 1.2), 0.4 + rnd() * (def.H - 0.8), 0.6 + rnd() * (def.D - 1.2));
+    bounce.intensity = total * LAMP_I * R.bounce;
+    amb.intensity = R.ambient * total;
+    cam.setViewOffset(IW, IH, rnd() - 0.5, rnd() - 0.5, IW, IH);
+    renderer.setRenderTarget(rt);
+    renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(rt, 0, 0, IW, IH, buf);
+    for (let i = 0; i < acc.length; i++) acc[i] += buf[i];
+  }
+  const tLight = performance.now() - t0;
+
+  // Lamp / self-lit coverage (R = lamp, G = self-lit), jittered like the colour passes.
+  const flat = (r, g) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, 0) });
+  const mLamp = flat(1, 0), mSelf = flat(0, 1), mNone = flat(0, 0);
+  const cutCache = new Map();
+  const cut = (base, m) => {
+    if (!m.alphaTest) return base;
+    const key = base.uuid + m.uuid;
+    if (!cutCache.has(key)) cutCache.set(key, new THREE.MeshBasicMaterial({ color: base.color, map: m.map, alphaTest: m.alphaTest, side: m.side }));
+    return cutCache.get(key);
+  };
+  let restore = swapMaterials(R.root, (m, o) => (o.userData.emit ? mLamp : m.userData.self ? mSelf : cut(mNone, m)));
+  scene.remove(lamp, bounce, amb);
+  const mask = new Float32Array(IW * IH * 2);
+  const MJ = 8;
+  for (let s = 0; s < MJ; s++) {
+    cam.setViewOffset(IW, IH, rnd() - 0.5, rnd() - 0.5, IW, IH);
+    renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(rt, 0, 0, IW, IH, buf);
+    for (let i = 0, j = 0; j < mask.length; i += 4, j += 2) {
+      mask[j] += buf[i] / MJ;
+      mask[j + 1] += buf[i + 1] / MJ;
+    }
+  }
+  restore();
+
+  // Depth: z / D of the first surface, centre of each pixel.
+  const depthMat = (m) => {
+    const sm = new THREE.ShaderMaterial({
+      uniforms: { uD: { value: def.D }, map: { value: m.alphaTest ? m.map : null }, uCut: { value: m.alphaTest || 0 } },
+      side: m.side,
+      vertexShader: 'varying float vZ; varying vec2 vUv; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vZ = w.z; vUv = uv; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: 'uniform float uD; uniform float uCut; uniform sampler2D map; varying float vZ; varying vec2 vUv; void main(){ if (uCut > 0.0 && texture2D(map, vUv).a < uCut) discard; gl_FragColor = vec4(vZ / uD, 0.0, 0.0, 1.0); }',
+    });
+    return sm;
+  };
+  const dcache = new Map();
+  restore = swapMaterials(R.root, (m) => {
+    const key = m.alphaTest ? m.uuid : 'plain' + m.side;
+    if (!dcache.has(key)) dcache.set(key, depthMat(m));
+    return dcache.get(key);
+  });
+  cam.clearViewOffset();
+  renderer.render(scene, cam);
+  renderer.readRenderTargetPixels(rt, 0, 0, IW, IH, buf);
+  const depth = new Float32Array(IW * IH);
+  for (let i = 0; i < depth.length; i++) depth[i] = buf[i * 4];
+  restore();
+  renderer.setRenderTarget(null);
+
+  // Exposure from the lit surfaces (not lamps, not self-lit faces).
+  const N = samples;
+  const lums = [];
+  for (let i = 0; i < IW * IH; i += 3) {
+    if (mask[i * 2] + mask[i * 2 + 1] > 0.02) continue;
+    lums.push((0.2126 * acc[i * 4] + 0.7152 * acc[i * 4 + 1] + 0.0722 * acc[i * 4 + 2]) / N);
+  }
+  lums.sort((a, b) => a - b);
+  const p92 = lums[Math.floor(lums.length * 0.92)] || 1;
+  const exposure = (0.7 * R.exposure) / p92;
+  const clip = (x) => (x <= 0.72 ? x : 0.72 + 0.17 * (1 - Math.exp(-(x - 0.72) / 0.17)));
+  const enc = (x) => {
+    x = Math.max(0, Math.min(1, x));
+    return Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055));
+  };
+  const out = new Uint8Array(IW * IH * 4);
+  const prev = new Uint8ClampedArray(IW * IH * 4);
+  for (let y = 0; y < IH; y++)
+    for (let x = 0; x < IW; x++) {
+      const i = y * IW + x;
+      const o = y * IW + (IW - 1 - x); // mirror: column 0 = room x 0
+      const raw = Math.min(1, mask[i * 2] + mask[i * 2 + 1]);
+      for (let ch = 0; ch < 3; ch++) {
+        const a = acc[i * 4 + ch] / N;
+        const v = clip(a * exposure) * (1 - raw) + Math.min(1, a) * raw;
+        out[o * 4 + ch] = enc(v);
+        prev[((IH - 1 - y) * IW + (IW - 1 - x)) * 4 + ch] = out[o * 4 + ch];
+      }
+      out[o * 4 + 3] = Math.round(Math.max(0, Math.min(1, depth[i])) * 255);
+      prev[((IH - 1 - y) * IW + (IW - 1 - x)) * 4 + 3] = 255;
+    }
+  // preview (colour only, top row first) for checking by eye
+  const cv = document.createElement('canvas');
+  cv.width = IW;
+  cv.height = IH;
+  cv.getContext('2d').putImageData(new ImageData(prev, IW, IH), 0, 0);
+  const preview = cv.toDataURL('image/jpeg', 0.9);
+  let bin = '';
+  for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
+  scene.traverse((o) => o.geometry?.dispose());
+  return { id: def.id, kind: def.kind, size: [def.W, def.H, def.D], exposure, ms: Math.round(tLight), rgba: btoa(bin), preview };
+};
+window.roomCount = ROOMS.length;
+window.roomIds = ROOMS.map((r) => r.id);
+window.ready = true;
+</script>
+</body>
+</html>

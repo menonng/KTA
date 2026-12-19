@@ -18,6 +18,7 @@ import { NATURAL_NIGHT, SPILL_NATURAL } from './nightlook';
 import { PAD_ON, terrainOn, terrainT } from './terrain';
 import { GroundTiles } from './terrainground';
 import { RELIEF, reliefHead, reliefKey } from './relief';
+import { ROOM_HQ, roomHQHead, roomHQKey } from './interiors-ultra';
 
 const HASH = /* glsl */ `
 // Sine-free hashes (stable for large inputs on all GPUs).
@@ -156,6 +157,9 @@ vec3 kCloth(float u) { return u < 0.22 ? vec3(0.12, 0.13, 0.15) : u < 0.4 ? vec3
 // Shop interior chosen from the shop's sign (setShopPlans): -1 = none (seeded pick).
 float kPlan = -1.0;
 vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back) {
+#if KTA_INTERIOR >= 1
+  if (uRoomHQ > 0.5) return kRoomHQ(cell, r, size, seed, kind, kPlan, back); // 최상: baked rooms (render/interiors-ultra.ts)
+#endif
   vec3 p = vec3(cell.x * size.x, cell.y * size.y, 0.0);
   r.z = max(r.z, 0.08);
   float shop = step(1.5, kind);
@@ -348,6 +352,9 @@ float fSeed = floor(vFacadeId.x + 0.5);
 // 0 housing, 1 housing with shops, 2 shopping street, 3 offices, 4 workshops and markets, 5 public,
 // 6 school buildings, 7 university campus.
 float fZone = floor(fSeed / 8192.0);
+#if KTA_INTERIOR >= 1
+kIZone = fZone; kIMpp = min(fwidth(fU), fwidth(fV)); // 최상 baked rooms (render/interiors-ultra.ts)
+#endif
 float fKf = floor(vFacadeId.y + 0.5);
 float fKind = mod(fKf, 16.0);
 float fShopE = step(7.5, fKind); // street-facing shop-front wall
@@ -831,9 +838,9 @@ if (fRoof > 0.5) {
       // The shop's trade from its sign, looked up at the middle of the room just inside the glass.
       vec3 rc = vWP + Tw * fUs * ((shopI + 0.5) * nB * mw - fU) - nW0 * 1.0;
       vec2 sg = (rc.xz - uShopRect.xy) / uShopRect.z;
-      if (shop && sg.x >= 0.0 && sg.y >= 0.0 && sg.x < uShopRect.w && sg.y < uShopRect.w) kPlan = floor(texelFetch(uShopMap, ivec2(sg), 0).r * 255.0 + 0.5) - 1.0;
+      if (shop && sg.x >= 0.0 && sg.y >= 0.0 && sg.x < uShopRect.w && sg.y < uShopRect.w) { float sRaw = floor(texelFetch(uShopMap, ivec2(sg), 0).r * 255.0 + 0.5); kPlan = mod(sRaw, 8.0) - 1.0; KTA_ISUB(sRaw) }
       float roomF = K_ROOM_FADE(max(mwid, fVw / gH));
-      if (roomF < 0.999) room = mix(kRoom(cell, rT, vec3(mw * nB, gH, lobby ? 9.0 : 7.0), shopI + fSeed, lobby ? 1.0 : 2.0, back), vec3(0.6, 0.55, 0.5), roomF);
+      if (roomF < 0.999) room = mix(kRoom(cell, rT, vec3(mw * nB, gH, lobby ? 9.0 : 7.0), shopI + fSeed, lobby ? 1.25 : 2.0, back), vec3(0.6, 0.55, 0.5), roomF);
       kPlan = -1.0; // skip the ray-cast where it is faded out
       vec3 lightC = bs < 0.35 ? vec3(1.0, 1.0, 1.02) : bs < 0.7 ? vec3(1.0, 0.86, 0.66) : vec3(1.0, 0.74, 0.55);
       float on = mix(step(0.15, kH1(floor(bay / (3.0 + floor(kHs(fSeed, 179u) * 3.0))) + fSeed * 0.3)), 0.85, farF);
@@ -1798,14 +1805,21 @@ const SHOP_PLANS = {
 };
 
 /** Trade category (sim/hours) -> interior plan + 1. */
+// Plan code (1..5, read as kPlan + 1 = raw mod 8) plus a trade detail in the bits above (raw / 8)
+// that only the 최상 baked rooms read (render/interiors-ultra.ts kILayer).
 function planOf(cat: string): number {
   if (/^(clothes|vintage|shoes)$/.test(cat)) return 3;
   // A desk and chairs: salons, clinics, and the other counters (estate agents, photo studios...).
-  if (/^(hair|nail|massage|clinic|dentist|karaoke|coinkaraoke|realestate|bank|photo|laundry|pilates|studio|tattoo|hotel|guesthouse|photobooth|tarot|dance)$/.test(cat)) return 4;
-  // Rows of desks with monitors: PC방, arcades, academies (학원).
-  if (/^(pc|arcade|academy|music_academy|art_academy)$/.test(cat)) return 5;
-  if (/^(cafe|dessert|bakery|icecream|roomcafe|restaurant|baekban|korean|western|sushi|chinese|pizza|bbq|ramen|mala|vietnamese|thai|mexican|japanese|gukbap|tteokbokki|snack|food|burger|chicken|pocha|izakaya|bar|hof|club|livehall|billiards)$/.test(cat)) return 2;
-  return 1;
+  // Detail: 1 salon, 2 clinic, 3 office counter.
+  if (/^(hair|nail|massage|clinic|dentist|karaoke|coinkaraoke|realestate|bank|photo|laundry|pilates|studio|tattoo|hotel|guesthouse|photobooth|tarot|dance)$/.test(cat))
+    return 4 + 8 * (/^(hair|nail|massage|tattoo)$/.test(cat) ? 1 : /^(clinic|dentist)$/.test(cat) ? 2 : /^(realestate|bank|photo|hotel|guesthouse|tarot)$/.test(cat) ? 3 : 0);
+  // Rows of desks with monitors: PC방, arcades, academies (학원). Detail: 1 academy.
+  if (/^(pc|arcade|academy|music_academy|art_academy)$/.test(cat)) return 5 + 8 * (/academy$/.test(cat) ? 1 : 0);
+  // Food and drink. Detail: 1 cafe, 2 고깃집, 3 pub.
+  if (/^(cafe|dessert|bakery|icecream|roomcafe|restaurant|baekban|korean|western|sushi|chinese|pizza|bbq|ramen|mala|vietnamese|thai|mexican|japanese|gukbap|tteokbokki|snack|food|burger|chicken|pocha|izakaya|bar|hof|club|livehall|billiards)$/.test(cat))
+    return 2 + 8 * (/^(cafe|dessert|bakery|icecream|roomcafe)$/.test(cat) ? 1 : cat === 'bbq' ? 2 : /^(chicken|pocha|izakaya|bar|hof|club|livehall|billiards)$/.test(cat) ? 3 : 0);
+  // Detail: 1 pharmacy.
+  return 1 + 8 * (cat === 'pharmacy' ? 1 : 0);
 }
 
 /** Shops with their sign (centre, facing yaw, width) and trade category. */
@@ -1876,13 +1890,14 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.uniforms.uFacRect = FACADE_TABLE.uFacRect;
     Object.assign(s.uniforms, FACADE_GLASS); // breakable glass (render/glassfx.ts)
     if (Q.relief) Object.assign(s.uniforms, RELIEF); // surface relief (render/relief.ts)
+    if (Q.interiors) Object.assign(s.uniforms, ROOM_HQ); // 최상 baked rooms (render/interiors-ultra.ts)
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aFacade;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade.xy;\nvFacadeId = aFacade.zw;\nvWP = (modelMatrix * vec4(position, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * normal);\n' + PAD_VARYING);
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${INTERIOR}\n${FACADE_GLASS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
@@ -1890,7 +1905,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-15-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-15-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 
