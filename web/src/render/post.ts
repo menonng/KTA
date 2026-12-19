@@ -270,15 +270,23 @@ void main() {
     uv = clamp(vUv + slope * vec2(1.0 / uAspect, 1.0) * 0.012 * wet, 0.0, 1.0);
     glint = max(0.0, dot(slope, vec2(-0.6, 0.8))) * h * wet * 0.12;
   }
-  float ao = mix(1.0, texture2D(tAO, uv).r, uAO);
-#ifdef CONTACT
-  ao *= mix(1.0, texture2D(tAO, uv).g, uContactK);
-#endif
 #if USE_FXAA
-  vec3 c = fxaa(uv) * ao;
+  vec3 c = fxaa(uv);
 #else
-  vec3 c = fetchS(uv) * ao;
+  vec3 c = fetchS(uv);
 #endif
+  // Screen-space AO stands for the sky and bounce light a nook does not get, and the contact
+  // shadows for the sun a small occluder takes; the image here has every light summed, so how
+  // brightly a pixel is lit against the scene's average tells the two apart. A sunlit or lamp-lit
+  // surface keeps most of its light under the AO (before, the whole pixel was scaled: lit walls,
+  // the hero and the street all went darker on the top tier), and contact shadows only darken
+  // what is lit (in a building's shade the sun is already gone: they darkened it twice).
+  float litK = smoothstep(0.45, 1.5, dot(c, vec3(0.2126, 0.7152, 0.0722)) / max(texture2D(tAdapt, vec2(0.5)).r, 1e-4));
+  float ao = mix(1.0, texture2D(tAO, uv).r, uAO * (1.0 - 0.6 * litK));
+#ifdef CONTACT
+  ao *= mix(1.0, texture2D(tAO, uv).g, uContactK * litK);
+#endif
+  c *= ao;
   float dz = texture2D(tDepth, uv).x;
 #ifdef VOL_STEPS
   vec3 volC;
@@ -447,6 +455,8 @@ export class Post {
   private ao!: THREE.WebGLRenderTarget;
   private aoBlur!: THREE.WebGLRenderTarget;
   aoStrength = 0.9;
+  /** How dark the screen-space sun contact shadows go (share of the light taken). */
+  contactK = 0.6;
   private lumMat!: THREE.ShaderMaterial;
   private adaptMat!: THREE.ShaderMaterial;
   private lum!: THREE.WebGLRenderTarget;
@@ -944,7 +954,7 @@ export class Post {
       u.uShaft.value = front > 0.1 ? this.sun.strength * Math.min(1, Math.max(0, 1.8 - off)) : 0;
       u.uSunCol.value.copy(this.sun.color);
     }
-    u.uContactK.value = ULTRA.contact ? 0.6 * sunK : 0;
+    u.uContactK.value = ULTRA.contact ? this.contactK * sunK : 0;
     if (ULTRA.vol) {
       const map = sun?.shadow.map?.depthTexture ?? null;
       u.tSunDepth.value = map;
