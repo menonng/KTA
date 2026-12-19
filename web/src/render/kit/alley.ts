@@ -139,6 +139,7 @@ export function bagAmount(h: number): number {
 }
 
 type Out = Map<number, number[]>;
+const scooterKey = (x: number, z: number) => `${x.toFixed(2)},${z.toFixed(2)}`;
 function put(o: Out, t: number, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, parts: number, r: number, g: number, b: number, lo: number, pitch = 0, roll = 0) {
   let a = o.get(t);
   if (!a) o.set(t, (a = []));
@@ -199,6 +200,28 @@ export class AlleyKit {
     for (const [key, r] of this.raw) this.derive(key, r.recs, r.models);
     this.dirty = true;
   }
+
+  /** The delivery scooters shown near (x, z) (sim/twowheel.ts BikeSource: near the player they
+   * become rideable parked scooters, and are hidden here meanwhile). */
+  scootersNear(x: number, z: number, r: number) {
+    const out: { x: number; z: number; yaw: number; key: string; color: number }[] = [];
+    for (const o of this.extra.values()) {
+      const a = o.get(T.SCOOTER);
+      if (!a) continue;
+      for (let i = 0; i + STRIDE <= a.length; i += STRIDE) {
+        const sx = a[i], sz = a[i + 2];
+        if (Math.hypot(sx - x, sz - z) > r) continue;
+        const c = (v: number) => Math.round(Math.min(1, v) * 255);
+        out.push({ x: sx, z: sz, yaw: a[i + 3], key: scooterKey(sx, sz), color: (c(a[i + 10]) << 16) | (c(a[i + 11]) << 8) | c(a[i + 12]) });
+      }
+    }
+    return out;
+  }
+  setTaken(keys: ReadonlySet<string>) {
+    this.taken = keys;
+    this.dirty = true;
+  }
+  private taken: ReadonlySet<string> = new Set();
 
   /** Game hour: the refuse piles follow it. */
   setHour(h: number) {
@@ -332,12 +355,18 @@ export class AlleyKit {
         break;
       }
       case K.CLOTHBIN: {
-        // the district's bin: Mapo's blue ones, Yongsan's navy and gilt; elsewhere mostly the
-        // older grey bins with a green roof (the core's footprint is deeper: set it back)
+        // the district's bin: Mapo's blue ones; in Yongsan mostly the newer purple cabinets with
+        // a hipped lid and a solar panel (후암동 photographs, docs (76)), some navy and gilt;
+        // elsewhere mostly the older grey bins with a green roof (the core's footprint is deeper:
+        // set it back)
         const gu = districtAt(x, z) || areaAt(x, z).gu;
         const h = hash(x, z, 5);
-        const v = gu === '마포구' ? (h < 0.85 ? 0 : 2) : gu === '용산구' ? (h < 0.9 ? 1 : 2) : h < 0.25 ? 0 : 2;
         const px = x - Math.sin(yaw) * 0.08, pz = z - Math.cos(yaw) * 0.08;
+        if (gu === '용산구' && h < 0.65) {
+          put(o, T.CLUTTER, px, y, pz, yaw, 0, 0, 0, 1 << 24, 1, 1, 1, 0);
+          break;
+        }
+        const v = gu === '마포구' ? (h < 0.85 ? 0 : 2) : gu === '용산구' ? (h < 0.9 ? 1 : 2) : h < 0.25 ? 0 : 2;
         put(o, T.CLUTTER, px, y, pz, yaw, 0, 0, 0, 1 << 23, 1, 1, 1, v);
         break;
       }
@@ -374,7 +403,8 @@ export class AlleyKit {
         max,
         reuse: h(2) < 0.45 ? (h(3) < 0.5 ? 1 << 2 : (1 << 1) | (1 << 4)) : 0,
         food: h(4) < 0.3 ? 1 << 4 : 0,
-        boxes: (h(5) < 0.35 ? 1 << 8 : 0) | (h(6) < 0.15 ? 1 << 9 : 0),
+        // cartons, and the woven recycling sacks (재활용 마대) the photographs show among the bags
+        boxes: (h(5) < 0.35 ? 1 << 8 : 0) | (h(6) < 0.15 ? 1 << 9 : 0) | (h(8) < (big ? 0.4 : 0.2) ? 1 << 10 : 0) | (big && h(9) < 0.15 ? 1 << 11 : 0),
         rank: h(7),
         tint: reuseTint(x, z),
       });
@@ -453,7 +483,8 @@ export class AlleyKit {
     const half = Math.max(0.6, s.w / 2 - 0.45);
     const cat = s.cat;
     // delivery scooters: 1-3, kept to one end of the front (the door is usually mid-front)
-    const pScoot = DELIVERY_HIGH.has(cat) ? 0.65 : DELIVERY.has(cat) ? 0.3 : 0;
+    // (tuned down in docs (76), the first time these were shown: 328 within 400 m at 0.65 / 0.3)
+    const pScoot = DELIVERY_HIGH.has(cat) ? 0.5 : DELIVERY.has(cat) ? 0.18 : 0;
     if (h(1) < pScoot) {
       const n = 1 + Math.floor(h(2) * 3);
       const end = h(3) < 0.5 ? 1 : -1;
@@ -476,8 +507,12 @@ export class AlleyKit {
           yaw = out + (end > 0 ? Math.PI / 2 : -Math.PI / 2) + (k(0) - 0.5) * 0.15;
           if (!this.free(cx + tx * 0.6, cz + tz * 0.6, 0.3) || !this.free(cx - tx * 0.6, cz - tz * 0.6, 0.3)) continue;
         }
-        const t = SCOOTER_TINT[Math.floor(k(1) * SCOOTER_TINT.length) % SCOOTER_TINT.length];
-        let parts = k(2) < 0.8 ? 1 : 32;
+        // what it carries: a top box (some with an app's sticker), a soft insulated bag, or at a
+        // Chinese restaurant often the yellow crate (then a white scooter, as photographed)
+        const crate = cat === 'chinese' && k(7) < 0.6;
+        const t = crate ? SCOOTER_TINT[0] : SCOOTER_TINT[Math.floor(k(1) * SCOOTER_TINT.length) % SCOOTER_TINT.length];
+        let parts = crate ? 64 : k(2) < 0.8 ? 1 : 32;
+        if (parts === 1 && k(8) < 0.55) parts |= k(9) < 0.6 ? 128 : 256;
         if (k(3) < 0.55) parts |= 2;
         if (this.winter && k(4) < 0.75) parts |= 4;
         if (this.winter && k(5) < 0.4) parts |= 8;
@@ -560,11 +595,20 @@ export class AlleyKit {
         for (const o of m.values()) {
           const a = o.get(t);
           if (!a) continue;
+          if (t === T.SCOOTER && this.taken.size) {
+            // (the ones the two-wheeler layer shows as rideable for now)
+            for (let i = 0; i + STRIDE <= a.length; i += STRIDE) {
+              if (this.taken.has(scooterKey(a[i], a[i + 2]))) continue;
+              out.set(a.slice(i, i + STRIDE), k);
+              k += STRIDE;
+            }
+            continue;
+          }
           out.set(a, k);
           k += a.length;
         }
       }
-      this.layer.set(t, out, n / STRIDE);
+      this.layer.set(t, out.subarray(0, k), k / STRIDE);
     }
     if (!this.low) {
       const b = this.bagList();

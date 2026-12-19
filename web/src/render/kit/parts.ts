@@ -614,9 +614,11 @@ function clothbinPart(k: KB, part: number, lod: number) {
   const W = 0.65, D = 0.7, Y0 = 0.1, Y1 = 1.4, R = W / 2;
   const x0 = -W / 2, x1 = W / 2, zb = -D / 2, zf = D / 2;
   const fu = (x: number) => (0.6 * (x - x0)) / W;
-  const fv = (y: number) => (y - Y0) / (Y1 + R - Y0);
+  // (texture v = 1 - the painter's v: the kit's layers are stored from the painter's top row;
+  // the lettering stood upside down before)
+  const fv = (y: number) => 1 - (y - Y0) / (Y1 + R - Y0);
   const su = (z: number) => 0.6 + (0.2 * (z - zb)) / D;
-  const sv = (y: number) => (y - Y0) / (Y1 - Y0);
+  const sv = (y: number) => 1 - (y - Y0) / (Y1 - Y0);
   k.s({ layer: L.CLOTHBIN, mode: 11, part, ao: 1 });
   // front, sides, back, bottom
   k.plane([[x0, Y0, zf], [x1, Y0, zf], [x1, Y1, zf], [x0, Y1, zf]], [0, 0, 1], [[fu(x0), fv(Y0)], [fu(x1), fv(Y0)], [fu(x1), fv(Y1)], [fu(x0), fv(Y1)]]);
@@ -663,6 +665,47 @@ function clothbinPart(k: KB, part: number, lod: number) {
   }
 }
 
+/** Yongsan's newer used-clothing bin (후암동 alley photographs, 2024): a wider sheet-steel
+ * cabinet, 0.86 wide, 0.66 deep, 1.38 m to the eaves, with a hipped lid rising to 1.6 m that
+ * carries a small solar panel on its front slope (the fill sensor), on four short feet. Its layer
+ * (L.BIN2, explicit uv) has the purple, the hazard tape down the front edges, the hopper and the
+ * amber side door. */
+function clothbinYongsan(k: KB, part: number, lod: number) {
+  const W = 0.86, D = 0.66, Y0 = 0.06, Y1 = 1.38, YR = 1.6, RX = 0.2, O = 0.035;
+  const x0 = -W / 2, x1 = W / 2, zb = -D / 2, zf = D / 2;
+  const fu = (x: number) => (0.6 * (x - x0)) / W;
+  const fv = (y: number) => (y - Y0) / (Y1 - Y0);
+  const su = (z: number) => 0.6 + (0.2 * (z - zb)) / D;
+  // (the kit's layers are stored from the painter's top row: texture v = 1 - the painter's v)
+  const F = (u: number, v: number): [number, number] => [u, 1 - v];
+  k.s({ layer: L.BIN2, mode: 1, part, ao: 1 });
+  k.plane([[x0, Y0, zf], [x1, Y0, zf], [x1, Y1, zf], [x0, Y1, zf]], [0, 0, 1], [F(fu(x0), 0), F(fu(x1), 0), F(fu(x1), 1), F(fu(x0), 1)]);
+  k.plane([[x1, Y0, zf], [x1, Y0, zb], [x1, Y1, zb], [x1, Y1, zf]], [1, 0, 0], [F(su(zf), 0), F(su(zb), 0), F(su(zb), 1), F(su(zf), 1)]);
+  k.plane([[x0, Y0, zb], [x0, Y0, zf], [x0, Y1, zf], [x0, Y1, zb]], [-1, 0, 0], [F(su(zb), 0), F(su(zf), 0), F(su(zf), 1), F(su(zb), 1)]);
+  k.plane([[x1, Y0, zb], [x0, Y0, zb], [x0, Y1, zb], [x1, Y1, zb]], [0, 0, -1], [F(0.62, 0.5), F(0.78, 0.5), F(0.78, 0.95), F(0.62, 0.95)]);
+  k.plane([[x0, Y0, zb], [x1, Y0, zb], [x1, Y0, zf], [x0, Y0, zf]], [0, -1, 0], [F(0.62, 0.45), F(0.78, 0.45), F(0.78, 0.5), F(0.62, 0.5)]);
+  // hipped lid overhanging the body by 3.5 cm: front and back slopes to a short ridge along x,
+  // triangular hips at the ends, the eaves' underside
+  const ex0 = x0 - O, ex1 = x1 + O, ez0 = zb - O, ez1 = zf + O;
+  const R = (u: number, v: number): [number, number] => [0.8 + 0.2 * u, 1 - v];
+  const sl = Math.atan2(YR - Y1, ez1);
+  const nf: V3 = [0, Math.cos(sl), Math.sin(sl)], nb: V3 = [0, Math.cos(sl), -Math.sin(sl)];
+  k.plane([[ex0, Y1, ez1], [ex1, Y1, ez1], [RX, YR, 0], [-RX, YR, 0]], nf, [R(0, 0), R(1, 0), R(0.7, 1), R(0.3, 1)]);
+  k.plane([[ex1, Y1, ez0], [ex0, Y1, ez0], [-RX, YR, 0], [RX, YR, 0]], nb, [R(0, 0), R(1, 0), R(0.7, 1), R(0.3, 1)]);
+  const hs = Math.atan2(YR - Y1, ex1 - RX);
+  const hx1 = k.v([ex1, Y1, ez1], [Math.sin(hs), Math.cos(hs), 0], R(0, 0)), hx2 = k.v([ex1, Y1, ez0], [Math.sin(hs), Math.cos(hs), 0], R(1, 0)), hx3 = k.v([RX, YR, 0], [Math.sin(hs), Math.cos(hs), 0], R(0.5, 1));
+  k.tri(hx1, hx2, hx3);
+  const hy1 = k.v([ex0, Y1, ez0], [-Math.sin(hs), Math.cos(hs), 0], R(0, 0)), hy2 = k.v([ex0, Y1, ez1], [-Math.sin(hs), Math.cos(hs), 0], R(1, 0)), hy3 = k.v([-RX, YR, 0], [-Math.sin(hs), Math.cos(hs), 0], R(0.5, 1));
+  k.tri(hy1, hy2, hy3);
+  k.plane([[ex0, Y1, ez0], [ex1, Y1, ez0], [ex1, Y1, ez1], [ex0, Y1, ez1]], [0, -1, 0], [R(0, 0.05), R(1, 0.05), R(1, 0.1), R(0, 0.1)]);
+  // the solar panel on the front slope, the hopper's hood
+  const mz = ez1 * 0.45, my = Y1 + (YR - Y1) * (1 - mz / ez1);
+  k.s({ layer: L.SOLAR, mode: 0 }).at([0, my + 0.012, mz], 0, sl).box([-0.24, 0, -0.13], [0.24, 0.018, 0.13]).pop();
+  k.s({ layer: L.STEEL, mode: 0 });
+  if (lod === 0) k.at([0, Y0 + 0.86 * (Y1 - Y0), zf], 0, 0.5).box([-0.27, -0.012, 0], [0.27, 0.012, 0.09], { aoBottom: 0.7 }).pop();
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) k.box([sx * (W / 2 - 0.05) - 0.025, 0, sz * (D / 2 - 0.05) - 0.025], [sx * (W / 2 - 0.05) + 0.025, Y0, sz * (D / 2 - 0.05) + 0.025], { skip: 'yY' });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Street litter and seating, delivery scooters.
 
@@ -688,7 +731,7 @@ function bag(k: KB, at: V3, yaw: number, s: number, lod: number, tilt = 0) {
 
 /** Refuse put out by a pole, a tree guard or a corner (종량제 봉투 더미). Parts 1-8 bag slots in
  * the order a pile grows (big bags at the back, small ones in front, two on top); 9 flattened
- * cardboard leaning at the back; 10 a box with its flaps open. The bags' colour is the
+ * cardboard leaning at the back; 10 a box with its flaps open; 11, 12 woven recycling sacks. The bags' colour is the
  * instance's tint (white general-waste bags, sky-blue reuse bags, yellow food-waste bags: one
  * instance per colour, each with its own slots). Origin on the ground, back to +z = away from
  * the wall or pole at -z. */
@@ -709,6 +752,11 @@ function bags(lod: number) {
     k.s({ layer: L.BAG, mode: 0, part: i + 1, ao: 1 });
     bag(k, p, yaw, s, lod, tilt);
   });
+  // 11, 12: woven recycling sacks (재활용 마대) at the back, bulging, their necks tied
+  k.s({ layer: L.SACK, mode: 0, part: 11, ao: 1 });
+  bag(k, [-0.68, 0, -0.3], 0.5, 1.65, lod, 0.04);
+  k.s({ part: 12 });
+  bag(k, [0.2, 0, -0.45], -0.7, 1.45, lod, -0.05);
   // 9: flattened cartons leaning back
   k.s({ layer: L.CARDBOARD, mode: 0, part: 9 });
   k.at([0.7, 0, -0.32], 0.15, -0.22).box([-0.3, 0, -0.012], [0.3, 0.72, 0.012], { aoBottom: 0.8 }).pop();
@@ -789,7 +837,8 @@ function seats(lod: number) {
  * wheelbase 1.33 m, 14-inch wheels, seat 0.77 m). Length along z (+z the front). Parts: 1 black
  * top box (0.48 x 0.40 x 0.33) on the rear rack; 2 a windscreen; 3 winter handlebar muffs (토시);
  * 4 a knee blanket hanging from the bars; 5 a phone holder; 6 a soft insulated bag instead of
- * the box. The body plastics are tinted per instance (white, grey, black). */
+ * the box; 7 a yellow plastic crate instead (Chinese restaurants); 8, 9 a delivery app's
+ * stickers on the top box. The body plastics are tinted per instance (white, grey, black). */
 function scooter(lod: number) {
   const k = new KB().s({ layer: L.RUBBER, mode: 0, part: 0, ao: 1 });
   const WR = 0.275, ZF = 0.665, ZR = -0.665;
@@ -854,6 +903,31 @@ function scooter(lod: number) {
   k.box([-0.24, 0.82, -1.05], [0.24, 1.17, -0.68], { aoBottom: 0.8 });
   k.box([-0.245, 1.17, -1.055], [0.245, 1.22, -0.675]);
   if (lod === 0) k.s({ layer: L.STEEL }).box([-0.05, 1.12, -0.675], [0.05, 1.16, -0.665]);
+  // 8, 9: the delivery app's stickers on the top box (brand-bible parodies 배달의겨레, 저기요):
+  // both sides and the back
+  for (const [part, v0] of [[8, 0.5], [9, 0]] as const) {
+    k.s({ part, layer: L.DLOGO, mode: 1 });
+    // (texture v = 1 - the painter's v: the kit's layers are stored from the painter's top row)
+    const uv: [number, number][] = [[0.02, 1 - v0 - 0.04], [0.48, 1 - v0 - 0.04], [0.48, 1 - v0 - 0.46], [0.02, 1 - v0 - 0.46]];
+    k.plane([[0.2415, 0.88, -0.72], [0.2415, 0.88, -1.01], [0.2415, 1.12, -1.01], [0.2415, 1.12, -0.72]], [1, 0, 0], uv);
+    k.plane([[-0.2415, 0.88, -1.01], [-0.2415, 0.88, -0.72], [-0.2415, 1.12, -0.72], [-0.2415, 1.12, -1.01]], [-1, 0, 0], uv);
+    if (lod === 0) k.plane([[0.15, 0.9, -1.0515], [-0.15, 0.9, -1.0515], [-0.15, 1.12, -1.0515], [0.15, 1.12, -1.0515]], [0, 0, -1], uv);
+  }
+  // 7: a yellow plastic crate strapped on the rack instead (the Chinese restaurants' riders carry
+  // the steel food box in one): open top, slotted sides seen from both faces
+  {
+    k.s({ part: 7, layer: L.DLOGO, mode: 1 });
+    const x0 = -0.28, x1 = 0.28, y0 = 0.825, y1 = 1.17, z0 = -1.04, z1 = -0.62;
+    const C: [number, number][] = [[0.5, 0], [1, 0], [1, 1], [0.5, 1]];
+    k.plane([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], C, true);
+    k.plane([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], C, true);
+    k.plane([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], C, true);
+    k.plane([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], C, true);
+    k.plane([[x0, y0 + 0.01, z1], [x1, y0 + 0.01, z1], [x1, y0 + 0.01, z0], [x0, y0 + 0.01, z0]], [0, 1, 0], [[0.52, 0.02], [0.98, 0.02], [0.98, 0.1], [0.52, 0.1]]);
+    // the strap over it, the dark steel box inside
+    k.s({ layer: L.RUBBER, mode: 0 }).box([-0.03, 1.17, z0 - 0.01], [0.03, 1.18, z1 + 0.01]);
+    if (lod === 0) k.s({ layer: L.STAINLESS }).box([-0.2, y0 + 0.01, -0.98], [0.2, 1.1, -0.68]);
+  }
   // 6: soft insulated bag strapped on instead
   k.s({ part: 6, layer: L.INSUL });
   k.box([-0.23, 0.82, -1.02], [0.23, 1.15, -0.66], { aoBottom: 0.8 });
@@ -876,7 +950,7 @@ function scooter(lod: number) {
 /** Ground clutter, one family (parts select what an instance shows; ground parts face +z with
  * their back to a wall). Bits: 1 hydrant; 2 food-waste bin; 3-8 crates 1-6 (stacked two high
  * in pairs along x); 9-14 pots 1-6 along x; 15-17 styrofoam boxes 1-3; 18-21 tyres 1-4
- * (stacked); 22-23 cones 1-2; 24 used-clothing bin. */
+ * (stacked); 22-23 cones 1-2; 24 used-clothing bin; 25 Yongsan's purple bin (hipped lid). */
 function clutter(lod: number) {
   const k = new KB();
   const sg = lod === 0 ? 1 : 0.5;
@@ -956,6 +1030,8 @@ function clutter(lod: number) {
   }
   // 24: used-clothing bin
   clothbinPart(k, 24, lod);
+  // 25: Yongsan's purple bin with the hipped lid
+  clothbinYongsan(k, 25, lod);
   return k.build();
 }
 
@@ -1082,12 +1158,14 @@ function cornerKit(lod: number) {
 // ---- villa alleys (다세대·빌라): the shared front door, name plates, banners, garage shutters
 
 /** The shared front door of a villa (공동현관), after the alley photographs: an aluminium frame
- * with two glass leaves and pull bars, a granite step, the door-phone keypad to the right, the
- * round motion-sensor lamp over the head (part 1); part 2 a granite canopy, part 3 the mailbox
- * bank on the wall to the left, part 4 the blue address plate, 5 a charcoal metal portal and 6 a
- * granite one round the door (no canopy, mailboxes or plate with them: they would cut into its
- * cheeks), 7 two steps down from a door 0.3 m up, 8 the threshold step of a door at pavement
- * level. Origin: the wall at the foot of the door's middle; +z out of the wall. Fixed size. */
+ * with two glass leaves and pull bars, a granite step, the door-phone keypad to the right (part
+ * 1); part 2 a granite canopy, part 3 the mailbox bank on the wall to the left, part 4 the blue
+ * address plate, 5 a charcoal metal portal and 6 a granite one round the door (no canopy,
+ * mailboxes or plate with them: they would cut into its cheeks; a downlight in the soffit), 7 two
+ * steps down from a door 0.3 m up, 8 the threshold step of a door at pavement level, 9 a round
+ * sensor lamp over the head, 10 a square one. Origin: the wall at the foot of the door's middle;
+ * +z out of the wall. Fixed size: the instance's size z carries the lamps' state after dark
+ * (0 off, 1 warm, 2 cool white; layer.ts uv mode 3, render/alleyprops.ts the light they throw). */
 function entry(lod: number) {
   const k = new KB().s({ layer: L.SASH, mode: 0, part: 1, ao: 1 });
   k.box([-0.67, 0, 0], [-0.6, 2.22, 0.1], { aoBottom: 0.8 });
@@ -1128,11 +1206,28 @@ function entry(lod: number) {
     k.box([-X1, H, 0], [X1, H + head, D + (part === 6 ? 0.1 : 0)], { skip: 'z', aoBottom: 0.6 });
     // soffit lining set in from the frame, its downlight
     k.s({ layer: L.SASH }).box([-X0, H - 0.02, 0], [X0, H, D - 0.04], { skip: 'zY', aoBottom: 0.85 });
-    if (lod === 0) k.s({ layer: L.ENTRY, mode: 1 }).box([-0.09, H - 0.035, D * 0.5 - 0.09], [0.09, H - 0.02, D * 0.5 + 0.09], { skip: 'zZxXY', decal: 'y', decalLayer: L.ENTRY, uv: [0.52, 0.98, 0.98, 0.52] });
+    // (the downlight's diffuser glows after dark: uv mode 3, the instance's size z)
+    k.s({ layer: L.LAMPHOUSE, mode: 0 }).box([-0.1, H - 0.03, D * 0.5 - 0.1], [0.1, H - 0.02, D * 0.5 + 0.1], { skip: 'Y' });
+    k.s({ layer: L.LENS, mode: 3 }).plane([[-0.08, H - 0.031, D * 0.5 - 0.08], [0.08, H - 0.031, D * 0.5 - 0.08], [0.08, H - 0.031, D * 0.5 + 0.08], [-0.08, H - 0.031, D * 0.5 + 0.08]], [0, -1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
-  // keypad, lamp
+  // keypad
   k.s({ part: 1, layer: L.PAINT, mode: 0 }).box([0.76, 1.22, 0], [0.94, 1.56, 0.045], { skip: 'z', decal: 'Z', decalLayer: L.ENTRY, uv: [0.03, 0.48, 0.47, 0.02] });
-  k.s({ layer: L.PAINT }).box([-0.15, 2.27, 0], [0.15, 2.55, 0.07], { skip: 'z', decal: 'Z', decalLayer: L.ENTRY, uv: [0.52, 0.98, 0.98, 0.52] });
+  // 9: round sensor lamp over the door (the common 원형 직부 센서등: a white base ring 0.25 m
+  // across and a milky dome 4 cm proud of it, the PIR eye at its foot); 10: a square one (0.24 m
+  // plate, flat opal lens). The lens glows after dark (uv mode 3; lamp state in size z).
+  {
+    const yl = 2.41;
+    const seg = lod === 0 ? 18 : 10;
+    k.s({ part: 9, layer: L.LAMPHOUSE, mode: 0 });
+    // (cylinders along +z: the part's y axis turned onto z)
+    k.at([0, yl, 0], 0, Math.PI / 2, 0).cyl([0, 0, 0], 0.125, 0.12, 0.035, seg, { caps: 2, uRep: 1 }).pop();
+    k.s({ layer: L.LENS, mode: 3 });
+    k.at([0, yl, 0.035], 0, Math.PI / 2, 0).lathe([0, 0, 0], [[0.108, 0], [0.106, 0.012], [0.094, 0.026], [0.07, 0.037], [0.038, 0.044], [0, 0.046]], seg, { uRep: 1 }).pop();
+    if (lod === 0) k.s({ layer: L.RUBBER, mode: 0 }).at([0, yl - 0.1, 0.032], 0, Math.PI / 2, 0).cyl([0, 0, 0], 0.016, 0.014, 0.016, 8, { caps: 1 }).pop();
+    k.s({ part: 10, layer: L.LAMPHOUSE, mode: 0 }).box([-0.12, yl - 0.12, 0], [0.12, yl + 0.12, 0.04], { skip: 'z', aoBottom: 0.9 });
+    k.s({ layer: L.LENS, mode: 3 }).box([-0.1, yl - 0.1, 0.04], [0.1, yl + 0.1, 0.055], { skip: 'zZ' });
+    k.plane([[-0.1, yl - 0.1, 0.055], [0.1, yl - 0.1, 0.055], [0.1, yl + 0.1, 0.055], [-0.1, yl + 0.1, 0.055]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  }
   // 2: canopy
   k.s({ part: 2, layer: L.GRANITE }).box([-0.9, 2.62, 0], [0.9, 2.74, 0.95], { skip: 'z', aoBottom: 0.7 });
   // 3: mailbox bank

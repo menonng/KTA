@@ -419,53 +419,87 @@ export function startAlleyTexture(): { tex: THREE.DataArrayTexture; step(ms: num
   };
 }
 
-/** Additive glow sprites for the entrance lamps (CanvasTexture): left half the halo on the
- * wall round the lamp, right half the pool on the ground in front of the door. */
-export function glowTexture(): THREE.CanvasTexture {
-  const W = 256, H = 128;
-  const cv = Object.assign(document.createElement('canvas'), { width: W, height: H });
-  const g = cv.getContext('2d')!;
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, W, H);
-  // halo: a hot core and a wide soft falloff, squashed downwards (the light falls, the wall above
-  // the lamp stays darker)
-  {
-    const cx = 64, cy = 56;
-    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 62);
-    gr.addColorStop(0, 'rgba(255,255,255,1)');
-    gr.addColorStop(0.06, 'rgba(255,255,255,0.85)');
-    gr.addColorStop(0.18, 'rgba(255,255,255,0.32)');
-    gr.addColorStop(0.5, 'rgba(255,255,255,0.08)');
-    gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, 128, 128);
-    g.globalCompositeOperation = 'destination-out';
-    const sh = g.createLinearGradient(0, 0, 0, cy);
-    sh.addColorStop(0, 'rgba(0,0,0,0.75)');
-    sh.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = sh;
-    g.fillRect(0, 0, 128, cy);
-    g.globalCompositeOperation = 'source-over';
-  }
-  // pool: brightest at the wall's foot below the lamp (v = 0 at the wall), fading out to the
-  // street; an ellipse a little wider than deep
-  {
-    const img = g.getImageData(128, 0, 128, 128);
-    for (let y = 0; y < 128; y++)
-      for (let x = 0; x < 128; x++) {
-        const u = (x + 0.5) / 128 - 0.5, v = (y + 0.5) / 128;
-        const d = Math.hypot(u * 2.5, v * 1.9 + 0.05);
-        // (a sensor lamp's pool is dim next to its own halo and fades out within 2 m)
-        const a = 0.3 * Math.max(0, 1 - d) ** 2.4 * Math.min(1, v * 9);
-        const i = (y * 128 + x) * 4;
-        img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(255 * a);
-        img.data[i + 3] = 255;
-      }
-    g.putImageData(img, 128, 0);
-  }
-  // (light amounts, not colours: read linear, or the falloff would be squashed by the sRGB curve)
-  const t = new THREE.CanvasTexture(cv);
+
+/**
+ * The light a villa door lamp throws (docs (76)), as amounts for an additive layer: three regions
+ * of one linear-light texture, each mapped from the door's local frame (x along the wall, y up, z
+ * out; the lamp's diffuser at (0, GLOW.lampY, ~0.06)).
+ *  - u 0..0.5, v 0..1: the wall (and the door face in front of it), x in +-wallX, y wallY0..wallY1.
+ *    A bright patch round the fixture that falls off fast above it (the housing shields the
+ *    wall over the lamp) and runs down the wall as a fan that narrows and fades towards the
+ *    ground, as the photographs of 센서등 on villa walls show (not a round disc).
+ *  - u 0.5..1, v 0.5..1: the ground, x in +-poolX, z 0..poolZ: E = (H / d)^3 for a point at height
+ *    H (cosine on the ground over d squared), cut by the fixture's cone, faded to nothing at the
+ *    region's edge: a soft half-disc brightest at the wall's foot.
+ *  - u 0.5..1, v 0..0.5: a canopy's underside just over the lamp, x in +-canX, z 0..canZ.
+ * Every region falls to zero at its border (no bleed: no mipmaps, clamped). The cards add light
+ * whatever the surface's colour, so the ground's and the canopy's amounts are already scaled by
+ * about their albedo (asphalt, granite: 0.15-0.3), the wall's near the fixture left high.
+ */
+export const GLOW = { wallX: 1.5, wallY0: -0.32, wallY1: 3.0, lampY: 2.41, poolX: 3.0, poolZ: 3.6, canX: 0.9, canZ: 0.95, poolPeak: 0.16, canPeak: 0.12 } as const;
+
+export function glowTexture(): THREE.DataTexture {
+  const W = 256, H = 256;
+  const d = new Uint8Array(W * H * 4);
+  const ss = (a: number, b: number, x: number) => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const put = (c: number, r: number, a: number) => {
+    const i = (r * W + c) * 4;
+    const v = Math.round(255 * Math.max(0, Math.min(1, a)));
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = 255;
+  };
+  // wall
+  for (let r = 0; r < H; r++)
+    for (let c = 0; c < W / 2; c++) {
+      const fu = (c + 0.5) / (W / 2), fv = (r + 0.5) / H;
+      const x = (fu * 2 - 1) * GLOW.wallX, y = GLOW.wallY0 + fv * (GLOW.wallY1 - GLOW.wallY0);
+      const dy = y - GLOW.lampY;
+      // narrower below (the fan), wider at the fixture's sides
+      const rr = Math.hypot(x * (dy < 0 ? 0.85 : 1.25), dy);
+      const core = 1 / (1 + (rr / 0.2) ** 2) ** 1.3;
+      // (the housing shields the wall above the fixture: by the angle over the horizontal)
+      const up = dy > 0 ? ss(0.55, 0.05, Math.atan2(dy, Math.abs(x) + 0.04)) * Math.exp(-dy / 0.35) : 1;
+      // the fan: within about 40 degrees of straight down, a long soft tail
+      const phi = Math.atan2(Math.abs(x), Math.max(-dy, 1e-3));
+      const cone = ss(0.85, 0.3, phi);
+      const tail = Math.exp(Math.min(0, dy) / 0.9) * cone * 0.2 * ss(0, 0.25, -dy);
+      let a = core * up * (0.3 + 0.7 * (dy < 0 ? cone : 0)) + tail;
+      a *= ss(GLOW.wallX, GLOW.wallX * 0.7, Math.abs(x)) * ss(GLOW.wallY1, GLOW.wallY1 - 0.15, y) * ss(GLOW.wallY0, GLOW.wallY0 + 0.05, y);
+      put(c, r, a);
+    }
+  // ground pool
+  for (let r = H / 2; r < H; r++)
+    for (let c = W / 2; c < W; c++) {
+      const fu = (c - W / 2 + 0.5) / (W / 2), fv = (r - H / 2 + 0.5) / (H / 2);
+      const x = (fu * 2 - 1) * GLOW.poolX, z = fv * GLOW.poolZ;
+      const rho = Math.hypot(x, z - 0.06);
+      const Hh = GLOW.lampY;
+      const e = (Hh / Math.hypot(rho, Hh)) ** 3;
+      const cone = ss(1.0, 0.3, Math.atan2(rho, Hh));
+      let a = GLOW.poolPeak * e * cone * cone;
+      a *= ss(Math.min(GLOW.poolX, GLOW.poolZ), 1.2, rho) * ss(GLOW.poolX, GLOW.poolX * 0.85, Math.abs(x)) * ss(GLOW.poolZ, GLOW.poolZ * 0.85, z);
+      put(c, r, a);
+    }
+  // canopy underside
+  for (let r = 0; r < H / 2; r++)
+    for (let c = W / 2; c < W; c++) {
+      const fu = (c - W / 2 + 0.5) / (W / 2), fv = (r + 0.5) / (H / 2);
+      const x = (fu * 2 - 1) * GLOW.canX, z = fv * GLOW.canZ;
+      const rho = Math.hypot(x, z - 0.08);
+      let a = GLOW.canPeak / (1 + (rho / 0.22) ** 2) ** 1.4;
+      a *= ss(GLOW.canX, GLOW.canX * 0.8, Math.abs(x)) * ss(GLOW.canZ, GLOW.canZ * 0.85, z);
+      put(c, r, a);
+    }
+  // (light amounts, not colours: read linear)
+  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
   return t;
 }

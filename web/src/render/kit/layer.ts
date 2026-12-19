@@ -39,6 +39,7 @@ varying vec3 vKTint;
 varying float vKAO;
 varying vec2 vKFade;
 varying float vKLit;
+varying float vKGlow;
 `;
 // Stretch by the instance size; parts not in the instance's mask collapse to a point.
 const KIT_BEGIN = /* glsl */ `
@@ -56,7 +57,9 @@ const KIT_UV = /* glsl */ `
   float mode = mod(aM.y, 10.0);
   vec3 an = abs(objectNormal);
   vec2 kuv = an.x > an.y && an.x > an.z ? vec2(transformed.z, transformed.y) : an.y > an.z ? transformed.xz : transformed.xy;
-  if (mode > 0.5 && mode < 1.5) kuv = uv;
+  // (mode 3: a lamp's diffuser, its state in the instance's size z: 0 off, 1 warm, 2 cool)
+  vKGlow = mode > 2.5 ? aKS.z : 0.0;
+  if ((mode > 0.5 && mode < 1.5) || mode > 2.5) kuv = uv;
   else if (mode > 1.5) kuv = vec2(uv.x, transformed.y);
   // (each window its own drapes: the glass layer shifted along by the hash)
   if (abs(aM.x - ${L.WINGLASS}.0) < 0.5) kuv.x += floor(vKLit * 7.0) * 0.371;
@@ -76,6 +79,7 @@ varying vec3 vKTint;
 varying float vKAO;
 varying vec2 vKFade;
 varying float vKLit;
+varying float vKGlow;
 uniform float uKitNight;
 uniform vec4 uNightMix;
 float kitDither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
@@ -101,6 +105,11 @@ if (abs(vKUV.z - ${L.WINGLASS}.0) < 0.5 && uKitNight > 0.0) {
   float kOn = step(vKLit, uNightMix.y);
   vec3 kLc = mix(vec3(1.0, 0.76, 0.5), vec3(0.8, 0.88, 1.0), step(0.5, fract(vKLit * 13.7)));
   totalEmissiveRadiance += (kTex.rgb * 1.9 + 0.02) * kLc * kOn * uKitNight;
+}
+// Door lamps' diffusers (uv mode 3): lit after dark, warm 3000 K-look or cool white
+if (vKGlow > 0.5 && uKitNight > 0.0) {
+  vec3 kGc = vKGlow < 1.5 ? vec3(1.0, 0.8, 0.56) : vec3(0.86, 0.92, 1.0);
+  totalEmissiveRadiance += kTex.rgb * kGc * 4.5 * uKitNight;
 }
 `;
 

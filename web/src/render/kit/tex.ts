@@ -79,7 +79,13 @@ export const L = {
   BASE: 65, // granite base slabs in running bond (box-projected, 1 m)
   ACM: 66, // silver-grey aluminium composite panels with open joints (fascias, bay cladding)
   ACM2: 67, // the same in charcoal (entrance portals, dark bays)
-  COUNT: 68,
+  // villa door lamps (docs (76)): the opal diffuser (uv mode 3: lit at night, layer.ts) and the housing
+  LENS: 68, // milky polycarbonate diffuser, LED dots behind it, dust and insects at the low edge
+  LAMPHOUSE: 69, // white polycarbonate lamp housing: mould grain, yellowing, rain runs (box-projected)
+  BIN2: 70, // Yongsan's purple used-clothing bin with a hipped lid (explicit uv: front, sides, roof)
+  DLOGO: 71, // delivery atlas: top-box stickers '배달의겨레' / '저기요' (u 0..0.5), yellow crate side (0.5..1)
+  SACK: 72, // woven PP recycling sack (재활용 마대): white weave, a faded print band, fraying
+  COUNT: 73,
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -1662,6 +1668,159 @@ function acm(base: number, s: number): Painter {
   };
 }
 
+/** Opal diffuser of the villa door lamps (round and square 센서등 in the alley photographs): milky
+ * white polycarbonate, the faint grid of LED dots behind it, dust and a few dead insects settled
+ * at the low edge. Nearly uniform: the lathed dome and the flat square lens map it differently. */
+const lampLens: Painter = (px) => {
+  px.fill([0.95, 0.95, 0.92], 0.2);
+  px.each((u, v, i) => {
+    px.mul(i, 0.96 + 0.05 * vn(u, v, 32, 801));
+    const du = Math.abs(((u * 10) % 1) - 0.5), dv = Math.abs(((v * 10) % 1) - 0.5);
+    px.mul(i, 1 + 0.05 * ss(0.3, 0, Math.hypot(du, dv)));
+    px.mix(i, [0.6, 0.55, 0.45], ss(0.7, 0.9, fbm(u, v, 6, 3, 803)) * ss(0.35, 0, v) * 0.45);
+    if (vn(u, v, 40, 805) > 0.87 && v < 0.3) px.mix(i, [0.14, 0.12, 0.1], 0.65);
+  });
+};
+
+/** Lamp housing: white polycarbonate gone a little yellow, mould grain, grime runs (box-projected,
+ * the fixture is 0.3 m so one patch of it shows). */
+const lampHouse: Painter = (px) => {
+  px.fill([0.86, 0.86, 0.83], 0.42);
+  px.each((u, v, i) => {
+    px.mul(i, 0.97 + 0.05 * vn(u, v, 96, 811));
+    px.mix(i, [0.8, 0.75, 0.58], fbm(u, v, 3, 3, 813) * 0.28);
+  });
+  px.runs([0.42, 0.4, 0.35], 0.3, 0.22, 815);
+  px.age(0.35, 817);
+};
+
+/**
+ * Yongsan's newer used-clothing bins (후암동 alley photographs: a lavender-purple sheet-steel
+ * cabinet with a hipped lid carrying a small solar panel, yellow-black hazard tape down the front
+ * edges, an amber lower door on the side). Explicit uv: u 0..0.6 front (v 0 at the foot, 1 at the
+ * eaves), 0.6..0.8 sides, 0.8..1 the roof. Generic text only.
+ */
+const binYongsan: Painter = (px) => {
+  const body = hex(0x8c72c9), door = hex(0xd99a2b), roof = hex(0x7a62b4);
+  px.each((u, v, i) => {
+    let c = body;
+    if (u >= 0.8) c = roof;
+    else if (u >= 0.6 && v < 0.42 && u > 0.62 && u < 0.78) c = door;
+    px.c.set(c, i * 3);
+    px.r[i] = 0.42;
+    if (u < 0.6) {
+      // hazard tape down both front edges, 4.5 cm wide on a 0.86 m front
+      const e = Math.min(u, 0.6 - u) / 0.6;
+      if (e < 0.055) {
+        const s = Math.floor((v * 1.3 + e * 0.9) * 14) % 2;
+        px.c.set(s ? [0.95, 0.78, 0.12] : [0.08, 0.08, 0.08], i * 3);
+        px.r[i] = 0.55;
+      }
+      // the drop door seam and the lower service door
+      if (Math.abs(v - 0.58) < 0.004 || Math.abs(v - 0.9) < 0.004) px.mul(i, 0.6);
+    }
+    if (u >= 0.6 && u < 0.8 && (Math.abs(v - 0.42) < 0.006 || Math.abs(u - 0.62) < 0.003 || Math.abs(u - 0.78) < 0.003)) px.mul(i, 0.6);
+  });
+  px.age(0.6, 821);
+  const img = canvasLayer(px.n, (g, n) => {
+    const W = n * 0.6;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const text = (t: string, y: number, size: number, col: string, weight = 800) => {
+      g.save();
+      g.translate(W / 2, n * (1 - y));
+      g.scale(1, 0.62);
+      g.fillStyle = col;
+      g.font = `${weight} ${size}px ${FONT}`;
+      g.fillText(t, 0, 0, W * 0.8);
+      g.restore();
+    };
+    // the hopper: a dark slot under a hood
+    g.fillStyle = 'rgba(25,18,40,0.92)';
+    g.fillRect(W * 0.2, n * (1 - 0.86), W * 0.6, n * 0.05);
+    text('의류수거함', 0.76, n * 0.085, '#f6f3ff');
+    text('헌옷 · 신발 · 가방', 0.69, n * 0.04, '#f6f3ff', 600);
+    // round smart-bin badge and the fill-level window
+    g.fillStyle = 'rgba(250,250,255,0.9)';
+    g.beginPath();
+    g.arc(W * 0.5, n * (1 - 0.48), n * 0.06, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#5b46a0';
+    g.font = `700 ${n * 0.03}px ${FONT}`;
+    g.fillText('IoT', W * 0.5, n * (1 - 0.48));
+    // a lock on the lower door, the management plate
+    g.fillStyle = 'rgba(30,30,30,0.85)';
+    g.fillRect(W * 0.47, n * (1 - 0.35), W * 0.06, n * 0.035);
+    g.fillStyle = 'rgba(240,240,236,0.9)';
+    g.fillRect(W * 0.25, n * (1 - 0.2), W * 0.5, n * 0.06);
+    g.fillStyle = 'rgba(40,40,40,0.75)';
+    g.fillRect(W * 0.29, n * (1 - 0.18), W * 0.3, n * 0.008);
+    g.fillRect(W * 0.29, n * (1 - 0.165), W * 0.38, n * 0.008);
+    // the side: a sticker on the amber door
+    g.fillStyle = 'rgba(250,248,240,0.9)';
+    g.fillRect(n * 0.65, n * (1 - 0.3), n * 0.1, n * 0.08);
+  });
+  stamp(px, img, 0.5);
+};
+
+/** Delivery atlas (explicit uv): the top-box stickers of the brand-bible parodies, u 0..0.5 v
+ * 0.5..1 '배달의겨레', u 0..0.5 v 0..0.5 '저기요' (rounded panels with the name and a line); u
+ * 0.5..1 the side of the yellow plastic crate the Chinese restaurants' riders strap on the rack
+ * (후암동 photograph): a lattice of rounded slots (cut out) in a solid frame. */
+const deliveryLogo: Painter = (px) => {
+  px.fill([0.16, 0.165, 0.17], 0.45);
+  px.age(0.5, 831);
+  px.each((u, v, i) => {
+    if (u < 0.5) return;
+    const cu = (u - 0.5) * 2;
+    px.c.set([0.96, 0.74, 0.12], i * 3);
+    px.r[i] = 0.5;
+    px.mul(i, 0.95 + 0.08 * vn(u, v, 64, 833));
+    if (cu < 0.06 || cu > 0.94 || v < 0.14 || v > 0.88) return;
+    const fu = (((cu - 0.06) / 0.88) * 5) % 1, fv = (((v - 0.14) / 0.74) * 3) % 1;
+    if (Math.abs(fu - 0.5) < 0.34 && Math.abs(fv - 0.5) < 0.3) px.r[i] = 0;
+  });
+  const img = canvasLayer(px.n, (g, n) => {
+    const card = (y0: number, bg: string, ink: string, name: string, line: string, accent: string) => {
+      const w = n * 0.5, h = n * 0.5;
+      g.fillStyle = bg;
+      g.beginPath();
+      g.roundRect(w * 0.04, y0 + h * 0.08, w * 0.92, h * 0.84, n * 0.04);
+      g.fill();
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = ink;
+      g.font = `900 ${n * 0.075}px ${FONT}`;
+      g.fillText(name, w / 2, y0 + h * 0.4, w * 0.84);
+      g.fillStyle = accent;
+      g.fillRect(w * 0.2, y0 + h * 0.6, w * 0.6, h * 0.035);
+      g.fillStyle = ink;
+      g.font = `700 ${n * 0.04}px ${FONT}`;
+      g.fillText(line, w / 2, y0 + h * 0.75, w * 0.8);
+    };
+    // (canvas y down: the top half is v 0.5..1)
+    card(0, '#c8202a', '#ffffff', '배달의겨레', '우리 동네 배달', '#ffe45a');
+    card(n * 0.5, '#1d5f73', '#f4f6f2', '저기요', '빠른 배달', '#f2c84b');
+  });
+  stamp(px, img, 0.4);
+};
+
+/** Woven polypropylene sack (재활용 마대): white tape weave, a faded green print band, fraying
+ * creases, grime. Box-projected (1 m). */
+const sack: Painter = (px) => {
+  px.fill([0.88, 0.88, 0.85], 0.75);
+  px.each((u, v, i) => {
+    const over = (Math.floor(u * 160) + Math.floor(v * 160)) % 2 === 0;
+    const fu = (u * 160) % 1, fv = (v * 160) % 1;
+    px.mul(i, over ? 1.03 - 0.14 * Math.abs(fv - 0.5) : 0.93 - 0.14 * Math.abs(fu - 0.5));
+    const ridge = 1 - Math.min(1, Math.abs(fbm(u, v, 3, 3, 841) - 0.5) * 16);
+    px.mul(i, 0.94 + 0.16 * ridge);
+    // the print band, washed out
+    if (Math.abs(((v * 2) % 1) - 0.5) < 0.09) px.mix(i, [0.25, 0.52, 0.32], 0.55 * (0.6 + 0.4 * vn(u, v, 20, 843)));
+  });
+  px.age(0.9, 845);
+};
+
 const PAINTERS: Painter[] = [
   concrete, flyers, band, steel, paint, transformer, acFront, sash, glass, gas, meter, emeter, pvc, stainless, frp, render, door,
   // shop awnings in the alleys: maroon, green, grey canvas
@@ -1677,6 +1836,7 @@ const PAINTERS: Painter[] = [
   lamppost, castIron, shutBox, louvre, tarp, solar, pave, enamel, hairline, seat, tread, cloth,
   entryParts, villaNames, banners,
   winGlass, balcPanel, frost, baseSlab, acm(0xa7aaad, 761), acm(0x2e3033, 771),
+  lampLens, lampHouse, binYongsan, deliveryLogo, sack,
 ];
 
 /** Milliseconds each layer took to paint (the last bake). */

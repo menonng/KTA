@@ -732,8 +732,13 @@ export class FacadeKit {
         const plate = !portal && doorU - 1.3 > w.u0;
         const canopy = !portal && kH1(mul(s, 73.9)) < 0.8;
         if (level >= 2) {
-          const parts = 1 | (canopy ? 2 : 0) | (mail ? 4 : 0) | (plate ? 8 : 0) | (portal ? 1 << (portal - 1) : 0) | (stepped ? 64 : 128);
-          put(p, T.ENTRY, x, lift, z, yaw, 0, 0, 0, 0, 0, parts, 1, 1, 1, 0);
+          // the lamp over the door (a portal has its downlight instead): round or square, and
+          // after dark off (a sensor lamp waiting, or dead), warm or cool white (size z)
+          const lamp = portal ? 0 : kH1(mul(s, 78.3)) < 0.62 ? 256 : 512;
+          const ls = kH1(mul(s, 78.7));
+          const state = ls < 0.2 ? 0 : kH1(mul(s, 79.1)) < 0.6 ? 1 : 2;
+          const parts = 1 | (canopy ? 2 : 0) | (mail ? 4 : 0) | (plate ? 8 : 0) | (portal ? 1 << (portal - 1) : 0) | (stepped ? 64 : 128) | lamp;
+          put(p, T.ENTRY, x, lift, z, yaw, 0, 0, 0, 0, state, parts, 1, 1, 1, 0);
           // (on the face of a portal's head, else on the wall over the door)
           if (portal) {
             const out = portal === 5 ? 0.625 : 0.725, ph = portal === 5 ? 0.2 : 0.27;
