@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 const N = 28;
-const STEP = 4.5;
+const STEP = 5;
 const FIRST = 3;
 
 function chevronTexture(): THREE.CanvasTexture {
@@ -30,8 +30,8 @@ function chevronTexture(): THREE.CanvasTexture {
   g.fill();
   g.shadowBlur = 0;
   const grad = g.createLinearGradient(0, 40, 0, 92);
-  grad.addColorStop(0, '#e9f6ff');
-  grad.addColorStop(1, '#8fd0f5');
+  grad.addColorStop(0, '#dff2ff');
+  grad.addColorStop(1, '#4fa8e6');
   g.fillStyle = grad;
   path();
   g.fill();
@@ -81,7 +81,7 @@ export class NavMarks {
   }
 
   private build() {
-    const geo = new THREE.PlaneGeometry(1.5, 1.5);
+    const geo = new THREE.PlaneGeometry(2.3, 2.3);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ map: chevronTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: true });
     this.chev = new THREE.InstancedMesh(geo, mat, N);
