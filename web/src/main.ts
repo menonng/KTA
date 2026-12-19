@@ -1882,9 +1882,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       stops: () => ride.stops.map((s) => ({ ...s })),
       /** On the platform `back` m out from the doors of box `name`'s track i, its train just stopped (doors about to open): watch who gets off. */
       watchArrive: (name: string, line?: number, i = 0, back = 3) => {
-        const r = standAt(name, line, i, back);
-        if (!r) return 'no box';
         const b = station.boxes.findIndex((q) => q.name === name && (line === undefined || q.line === line));
+        if (b < 0) return 'no box';
+        // (the nearest of these spots that is platform floor)
+        let r: ReturnType<typeof standAt> = null;
+        for (const d of [back, 2.4, 1.8, 1.2]) {
+          r = standAt(name, line, i, d);
+          if (r && Math.abs(pv[1] - station.boxes[b].y0) < 0.6) break;
+        }
+        if (!r) return 'no box';
         station.trainPhase(b, i, ARRIVE + 0.2);
         setYaw(Math.atan2(-r.fx, -r.fz));
         return r.label;
