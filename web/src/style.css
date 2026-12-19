@@ -206,6 +206,13 @@ body {
 .wmap-bar button { font: 700 14px Pretendard, sans-serif; color: #fff; background: #2a3138; border: 1px solid #4a535c; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 .wmap-bar button:hover { background: #39424b; }
 .wmap-hint { margin-left: auto; font-size: 12px; opacity: 0.75; }
+.wmap-nav { display: flex; gap: 4px; margin-left: 12px; }
+.wmap-nav button { padding: 6px 9px; }
+.wmap-nav button.on { background: #3d5566; border-color: #8fc6e6; }
+.wmap-navsum { font: 600 13px Pretendard, sans-serif; color: #cfe8f7; }
+.nav-bar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 2px; padding: 6px 14px; border-radius: 8px; background: rgba(14, 20, 26, 0.72); color: #fff; font: 700 15px Pretendard, sans-serif; pointer-events: none; text-shadow: 0 1px 2px #000; }
+.nav-bar.on { display: flex; }
+.nav-bar small { font: 500 12px Pretendard, sans-serif; color: #bfe0f2; }
 .wmap-legend { position: absolute; left: 16px; bottom: 16px; font-size: 13px; line-height: 1.6; background: rgba(0, 0, 0, 0.5); padding: 8px 12px; border-radius: 6px; }
 
 /* ---------------------------------------------------------------- smartphone */

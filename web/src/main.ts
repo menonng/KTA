@@ -54,6 +54,7 @@ import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
 import { FramePacer } from './platform/pacing';
 import { WorldMap } from './hud/worldmap';
+import { setupNav } from './sim/navhook';
 import { acts as createActs, type Acts } from './play/acts';
 import { SURFACE } from './render/surface';
 import { updateVeg, vegState } from './render/seasonveg';
@@ -285,6 +286,8 @@ async function boot() {
   // it is done. Until then the canopies stand over closed ground.
   const stationBuild = startStation(game, scene);
   const station = stationBuild.station;
+  // Route finding (sim/navhook.ts), made with the full map; phone apps' waypoints are routed too.
+  let navHook: ReturnType<typeof setupNav> | null = null;
   let stationReady = false;
   /** Built, its shader programs compiling before it is drawn. */
   let stationOpening = false;
@@ -539,7 +542,7 @@ async function boot() {
     money: () => play.money,
     pay: (n) => (play.money -= n),
     toast: (t, ms) => hud.toast(t, ms),
-    setWaypoint: (p) => hud.setWaypoint(p),
+    setWaypoint: (p) => (hud.setWaypoint(p), navHook?.follow(p)),
     report: (n, why) => play.crime(n, why),
     grant: (g) => play.grant(g),
     reveal: (x, z, n) => bm.reveal(x, z, n),
@@ -595,7 +598,7 @@ async function boot() {
     shops: shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, name: (atlas.signs[g.label]?.t ?? '가게').split('\n')[0], cat })),
     pay: (n) => (play.money -= n),
     toast: (t, ms) => hud.toast(t, ms),
-    setWaypoint: (p) => hud.setWaypoint(p),
+    setWaypoint: (p) => (hud.setWaypoint(p), navHook?.follow(p)),
     event: (k) => audio.event(k),
   });
   const held = new HeldWeapon(scene);
@@ -936,6 +939,22 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (!wmap.open) wmap.toggle(...mapAt());
   });
   wmap.setData(mmData);
+  const __navState = () => {
+    const n = navHook!.nav, r = n.route;
+    return { mode: n.mode, dest: n.dest, say: n.say, sum: n.sum, arrived: n.arrived, at: n.at, routeMode: r?.mode, points: r ? r.pts.length / 2 : 0, meters: r ? Math.round(r.cum[r.cum.length - 1]) : 0, legs: r?.legs };
+  };
+  navHook = setupNav({
+    roads: mmData.roads,
+    ext: game.road_ext(),
+    lanes: () => traffic.lanes,
+    stops: () => station.stops,
+    entrances: mmData.entrances,
+    map: wmap,
+    hud,
+    scene,
+    root: document.getElementById('hud')!,
+    groundY: (x, z) => game.ground_y(x, z),
+  });
   // The Han on both maps: its surveyed outline, fetched once the game is up.
   void fetch(`data/${here.id}.river.json`)
     .then((r) => (r.ok ? (r.json() as Promise<{ water: [number, number][]; islands: [number, number][][] }>) : null))
@@ -1993,6 +2012,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     stats: () => collectStats(),
     /** Debug: the full-screen map. `open()` toggles it; `stats()` counts its raster tiles and redraw times. */
     map: { open: () => wmap.toggle(...mapAt()), stats: () => ({ open: wmap.open, ...wmap.stats() }) },
+    // Route finding: __kta.nav.go(x, z, mode?), .state(), .graph(), .clear()
+    nav: {
+      go: (x: number, z: number, mode?: string) => {
+        if (mode) navHook!.nav.mode = mode as never;
+        navHook!.pick(x, z);
+        return __navState();
+      },
+      state: () => __navState(),
+      graph: () => navHook!.nav.stats(),
+      clear: () => wmap.onNavClear?.(),
+    },
     /** Debug: kitbash ring counts, triangles per part LOD, texture bake time. */
     kit: () => (kit ? { ...kit.stats(), lodTris: kit.lodTris(), bakeMs: Math.round(kit.bakeMs), layerMs: bakeMs.join(' ') } : null),
     kitNear: (x: number, z: number, r = 5) => kit?.facade?.near(x, z, r) ?? [],
@@ -3165,6 +3195,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mark('render');
     if (++frameCount === 3) onFrames();
 
+    if (navHook) {
+      const c = play.car;
+      navHook.tick(dt, sx, sz, !!c, c ? Math.sin(c.yaw) : 0, c ? Math.cos(c.yaw) : 0, under || inside, camera.position.y, wmap.open);
+    }
     if (now - lastHud > 100) {
       lastHud = now;
       hud.update(hours, dayIndex, play.money, riding ? wpx : sx, riding ? wpz : sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff, airLine());

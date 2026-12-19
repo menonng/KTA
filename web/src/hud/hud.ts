@@ -206,6 +206,12 @@ export class Hud {
 
   /** Destination pin (a 가지마켓 meeting, ...): drawn on the minimap, at its rim when far. */
   private wp: { x: number; z: number } | null = null;
+  /** The route (sim/nav.ts) on the minimap: runs of x, z pairs with their colour. */
+  private navLines: { pts: Float32Array; i0: number; i1: number; color: string; dash: boolean }[] = [];
+  setRoute(lines: { pts: Float32Array; i0: number; i1: number; color: string; dash: boolean }[]) {
+    this.navLines = lines;
+    this.last.px = NaN;
+  }
   setWaypoint(p: { x: number; z: number } | null) {
     this.wp = p;
     this.last.px = NaN;
@@ -406,6 +412,23 @@ export class Hud {
       c.arc(e.x, e.z, 5, 0, Math.PI * 2);
       c.fillStyle = '#1fa8d6';
       c.fill();
+    }
+    if (this.navLines.length) {
+      for (const pass of [0, 1])
+        for (const l of this.navLines) {
+          c.beginPath();
+          let on = false;
+          for (let i = l.i0; i <= l.i1; i++) {
+            const x = l.pts[i * 2], z = l.pts[i * 2 + 1];
+            if (on) c.lineTo(x, z);
+            else c.moveTo(x, z), (on = true);
+          }
+          c.setLineDash(l.dash && pass ? [14, 10] : []);
+          c.strokeStyle = pass ? l.color : 'rgba(8,14,20,0.85)';
+          c.lineWidth = pass ? 5 : 9;
+          c.stroke();
+        }
+      c.setLineDash([]);
     }
     c.restore();
     // Public facilities within the minimap: a small badge each (cross, shield, flame, book, cap).

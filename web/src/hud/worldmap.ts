@@ -168,6 +168,13 @@ export class WorldMap {
   onPick: ((x: number, z: number) => void) | null = null;
   /** A destination flag drawn on the map (null: none). */
   mark: { x: number; z: number; label: string } | null = null;
+  /** Route finding (sim/nav.ts): a click picks the destination when no taxi is asking. */
+  onNavPick: ((x: number, z: number) => void) | null = null;
+  onNavMode: ((m: string) => void) | null = null;
+  onNavClear: (() => void) | null = null;
+  /** The route to draw: runs of points (x, z pairs) with their colour, dashed for a train ride. */
+  navLines: { pts: Float32Array; i0: number; i1: number; color: string; dash: boolean }[] = [];
+  navDest: { x: number; z: number; label: string } | null = null;
   private down: { x: number; y: number } | null = null;
 
   private hintT = 0;
@@ -213,14 +220,27 @@ export class WorldMap {
       <div class="wmap-bar">
         <b>지도</b>
         <button data-z="here">현재 위치</button><button data-z="all">전체 보기</button>
-        <span class="wmap-hint">드래그 이동 · 휠 확대/축소 · M 또는 Esc 닫기</span>
+        <span class="wmap-nav"><button data-nav="auto" class="on">자동</button><button data-nav="walk">도보</button><button data-nav="car">차</button><button data-nav="subway">지하철</button><button data-nav="clear">길 지우기</button></span>
+        <span class="wmap-navsum"></span>
+        <span class="wmap-hint">누르면 길찾기 · 드래그 이동 · 휠 확대/축소 · M 또는 Esc 닫기</span>
       </div>
       <canvas></canvas>
       <div class="wmap-legend"></div>`;
     root.appendChild(this.el);
     this.canvas = this.el.querySelector('canvas')!;
     this.ctx = this.canvas.getContext('2d')!;
-    this.el.querySelectorAll('button').forEach((b) =>
+    this.el.querySelectorAll('.wmap-nav button').forEach((b) =>
+      b.addEventListener('click', () => {
+        const m = (b as HTMLElement).dataset.nav!;
+        if (m === 'clear') this.onNavClear?.();
+        else {
+          this.navModeShown(m);
+          this.onNavMode?.(m);
+        }
+        this.invalidate();
+      }),
+    );
+    this.el.querySelectorAll('button[data-z]').forEach((b) =>
       b.addEventListener('click', () => {
         this.fit((b as HTMLElement).dataset.z as 'here' | 'all');
         this.invalidate();
@@ -233,11 +253,12 @@ export class WorldMap {
     this.canvas.addEventListener('pointerup', (e) => {
       const d = this.down;
       this.down = null;
-      if (!d || !this.onPick || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return;
+      const pick = this.onPick ?? this.onNavPick;
+      if (!d || !pick || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return;
       const r = this.canvas.getBoundingClientRect(), dp = this.dpr();
       const x = this.view.cx + ((e.clientX - r.left) * dp - this.canvas.width / 2) / this.view.scale;
       const z = this.view.cz + ((e.clientY - r.top) * dp - this.canvas.height / 2) / this.view.scale;
-      this.onPick(x, z);
+      pick(x, z);
       this.invalidate();
     });
     window.addEventListener('pointerup', () => (this.drag = null));
@@ -272,6 +293,18 @@ export class WorldMap {
       '★ 랜드마크 · 警 경찰 · 119 소방 · ✚ 병원 · 校 학교 · <span style="color:#d9b36a">암</span> 찾아낸 암시장',
       '<span style="color:#3fbf6f">●</span> 플레이 가능(전부 이어진 한 맵) · <span style="color:#f2b84b">●</span> 다음 지역 · <span style="color:#8b949c">●</span> 계획 · ┄ 서울 경계',
     ]);
+  }
+
+  /** Light the chosen mode's button. */
+  navModeShown(m: string) {
+    this.el.querySelectorAll('.wmap-nav button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.nav === m));
+  }
+
+  /** The route summary beside the buttons ("도보 · 1.2 km · 약 15분"). */
+  navSummary(t: string) {
+    const el = this.el.querySelector('.wmap-navsum') as HTMLElement;
+    if (el.textContent !== t) el.textContent = t;
+    if (this.open) this.invalidate();
   }
 
   private lastInput = 0;
@@ -759,10 +792,30 @@ export class WorldMap {
     }
     c.restore();
 
-    // A destination flag (a hired taxi's), fixed screen size.
-    if (this.mark) {
+    // The route (sim/nav.ts): a dark casing under a light line, a train ride dashed in its line's colour.
+    if (this.navLines.length) {
       c.save();
-      c.translate(this.mark.x, this.mark.z);
+      for (const pass of [0, 1]) {
+        for (const l of this.navLines) {
+          c.beginPath();
+          for (let i = l.i0; i <= l.i1; i++) {
+            const x = l.pts[i * 2], z = l.pts[i * 2 + 1];
+            if (i === l.i0) c.moveTo(x, z);
+            else c.lineTo(x, z);
+          }
+          c.setLineDash(l.dash && pass ? [10 * s, 7 * s] : []);
+          c.strokeStyle = pass ? l.color : 'rgba(8,14,20,0.8)';
+          c.lineWidth = (pass ? 4.5 : 8) * s;
+          c.stroke();
+        }
+      }
+      c.setLineDash([]);
+      c.restore();
+    }
+    const flag = this.mark ?? this.navDest;
+    if (flag) {
+      c.save();
+      c.translate(flag.x, flag.z);
       c.scale(s, s);
       c.fillStyle = '#e8e0c8';
       c.fillRect(-1.5, -26, 3, 26);
@@ -775,7 +828,7 @@ export class WorldMap {
       c.fill();
       c.font = '700 13px Pretendard, sans-serif';
       c.fillStyle = '#fff';
-      c.fillText(this.mark.label, 8, 12);
+      c.fillText(flag.label, 8, 12);
       c.restore();
     }
     // Player (fixed screen size at any zoom).
