@@ -72,6 +72,133 @@ impl Ord for Item {
     }
 }
 
+/// Spacing of a smoothed profile's points (m).
+const SMOOTH_STEP: f32 = 2.5;
+/// Width of the smoothing along a road (m, Gaussian sigma): the grade changes become vertical
+/// curves some 40-60 m long instead of corners.
+const SMOOTH_SIGMA: f32 = 9.0;
+/// Most a smoothed height may differ from the solved one (m): the clearances stay.
+const SMOOTH_MAX: f32 = 0.5;
+/// Length of the easing where a road leaves the street (m): the ramp starts level.
+const FOOT_EASE: f32 = 24.0;
+
+/// A way's profile as the road builder would lay it: points every `SMOOTH_STEP`, the grade
+/// changes rounded into curves (the solved profile is straight lines meeting at corners: the
+/// deck, its parapets, a car and a walker all jolted at each one). The ends keep their heights
+/// (other ways meet them there); wherever the road sits on the street it stays on it, and next to
+/// such a place the rise starts level (a smoothstep over `FOOT_EASE`), as a ramp leaves the road.
+fn smooth_profile(pts: &[P2], hs: &[f32], must: &[bool]) -> (Vec<P2>, Vec<f32>) {
+    if pts.len() < 2 {
+        return (pts.to_vec(), hs.to_vec());
+    }
+    // densify
+    let (mut p, mut h, mut s) = (vec![pts[0]], vec![hs[0]], vec![0.0f32]);
+    let mut keep: Vec<usize> = if must[0] { vec![0] } else { vec![] };
+    for i in 1..pts.len() {
+        let (a, b) = (pts[i - 1], pts[i]);
+        let len = dist2(a, b).sqrt();
+        let n = ((len / SMOOTH_STEP).ceil() as usize).max(1);
+        for k in 1..=n {
+            let t = k as f32 / n as f32;
+            p.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+            h.push(hs[i - 1] + (hs[i] - hs[i - 1]) * t);
+            s.push(s[s.len() - 1] + len / n as f32);
+        }
+        if must[i] {
+            keep.push(p.len() - 1);
+        }
+    }
+    let n = p.len();
+    let ground = |v: f32| v.abs() < 0.02;
+    // Gaussian along the road, the ends held by extending their heights beyond them
+    let reach = 3.0 * SMOOTH_SIGMA;
+    let mut g = vec![0.0f32; n];
+    let mut lo = 0usize;
+    for i in 0..n {
+        while s[i] - s[lo] > reach {
+            lo += 1;
+        }
+        let (mut sw, mut sv) = (0.0f32, 0.0f32);
+        let mut add = |d: f32, v: f32| {
+            let w = (-(d * d) / (2.0 * SMOOTH_SIGMA * SMOOTH_SIGMA)).exp();
+            sw += w;
+            sv += w * v;
+        };
+        let mut j = lo;
+        while j < n && s[j] - s[i] <= reach {
+            add(s[j] - s[i], h[j]);
+            j += 1;
+        }
+        // beyond the ends: the end heights carried on (in step-sized samples)
+        let mut d = s[i] - s[0] + SMOOTH_STEP;
+        while d <= reach {
+            add(d, h[0]);
+            d += SMOOTH_STEP;
+        }
+        let mut d = s[n - 1] - s[i] + SMOOTH_STEP;
+        while d <= reach {
+            add(d, h[n - 1]);
+            d += SMOOTH_STEP;
+        }
+        g[i] = sv / sw;
+    }
+    // the ends exact again, the difference faded out over the smoothing's reach
+    let fade = |d: f32| {
+        let t = (d / reach).clamp(0.0, 1.0);
+        1.0 - t * t * (3.0 - 2.0 * t)
+    };
+    let (d0, d1) = (g[0] - h[0], g[n - 1] - h[n - 1]);
+    for i in 0..n {
+        g[i] -= d0 * fade(s[i] - s[0]) + d1 * fade(s[n - 1] - s[i]);
+        g[i] = g[i].clamp(h[i] - SMOOTH_MAX, h[i] + SMOOTH_MAX);
+        if ground(h[i]) {
+            g[i] = h[i];
+        }
+    }
+    // The crossings get their solved heights back as smooth bumps (a crest or the bottom of a dip
+    // rounded off would lose clearance there).
+    let mut up = vec![0.0f32; n];
+    let mut down = vec![0.0f32; n];
+    for &k in &keep {
+        let dk = h[k] - g[k];
+        if dk.abs() < 0.005 {
+            continue;
+        }
+        for i in 0..n {
+            let d = s[i] - s[k];
+            if d.abs() > reach {
+                continue;
+            }
+            let b = dk * (-(d * d) / (2.0 * SMOOTH_SIGMA * SMOOTH_SIGMA)).exp();
+            if b > 0.0 {
+                up[i] = up[i].max(b);
+            } else {
+                down[i] = down[i].min(b);
+            }
+        }
+    }
+    for i in 0..n {
+        if !ground(h[i]) {
+            g[i] += up[i] + down[i];
+        }
+    }
+    // where the road leaves the street, the rise (or fall) starts level
+    let feet: Vec<f32> = (0..n).filter(|&i| ground(h[i]) && ((i > 0 && !ground(h[i - 1])) || (i + 1 < n && !ground(h[i + 1])))).map(|i| s[i]).collect();
+    if !feet.is_empty() {
+        for i in 0..n {
+            if ground(h[i]) {
+                continue;
+            }
+            let d = feet.iter().map(|&f| (s[i] - f).abs()).fold(f32::MAX, f32::min);
+            if d < FOOT_EASE {
+                let t = d / FOOT_EASE;
+                g[i] *= t * t * (3.0 - 2.0 * t);
+            }
+        }
+    }
+    (p, g)
+}
+
 /// Upper envelope `max(seed - GRADE·d)` (only values above 0 kept).
 fn spread_max(adj: &[Vec<(u32, f32)>], seeds: &FastMap<u32, f32>) -> FastMap<u32, f32> {
     spread_max_blocked(adj, seeds, &[])
@@ -768,6 +895,8 @@ impl Levels {
             }
         }
         // Profiles of the ways off the ground, and the query grid.
+        // crossing points: their heights hold the clearances, the smoothing keeps them exact
+        let crossing: std::collections::HashSet<u32> = xnode.iter().copied().filter(|&n| n != u32::MAX).collect();
         for (wi, list) in wpts.into_iter().enumerate() {
             if list.is_empty() {
                 continue;
@@ -784,6 +913,8 @@ impl Levels {
                 lv.stats[1] += 1;
             }
             let pts: Vec<P2> = list.iter().map(|q| q.0).collect();
+            let must: Vec<bool> = list.iter().map(|&(_, nd)| crossing.contains(&nd)).collect();
+            let (pts, hs) = smooth_profile(&pts, &hs, &must);
             let half = lv.half[wi];
             for (si, s) in pts.windows(2).enumerate() {
                 let (k0, k1) = (cell([s[0][0].min(s[1][0]) - half, s[0][1].min(s[1][1]) - half]), cell([s[0][0].max(s[1][0]) + half, s[0][1].max(s[1][1]) + half]));
@@ -894,10 +1025,17 @@ mod tests {
         // the junctions at both ends stay at grade and the ramps are no steeper than GRADE
         assert!(lv.height_on(1, [0.0, -400.0]).abs() < 0.01);
         assert!(lv.height_on(3, [0.0, 400.0]).abs() < 0.01);
+        // (the eased foot of a ramp is a little steeper for a short way: GRADE x 1.3 at most)
         let (pts, hs) = lv.profile(2).unwrap();
+        let mut grades = vec![];
         for i in 1..pts.len() {
             let d = dist2(pts[i - 1], pts[i]).sqrt();
-            assert!((hs[i] - hs[i - 1]).abs() <= GRADE * d + 1e-3);
+            assert!((hs[i] - hs[i - 1]).abs() <= GRADE * 1.3 * d + 1e-3);
+            grades.push((hs[i] - hs[i - 1]) / d.max(1e-3));
+        }
+        // no corners: the grade changes by little from one point to the next (2.5 m apart)
+        for w in grades.windows(2) {
+            assert!((w[1] - w[0]).abs() < 0.012, "grade jumps {} -> {}", w[0], w[1]);
         }
         // a car on the deck finds it; one on the street below does not
         assert!(lv.surface([2.0, 0.0], deck, 1.0).is_some_and(|s| s.1 == 2));
