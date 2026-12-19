@@ -153,6 +153,7 @@ uniform vec2 uSunUv;
 uniform vec3 uSunCol;
 uniform float uShaft;
 uniform float uContactK;
+uniform float uLitAO;
 uniform float uExposure;
 uniform vec3 uTint;
 uniform vec3 uShadow;
@@ -281,7 +282,7 @@ void main() {
   // surface keeps most of its light under the AO (before, the whole pixel was scaled: lit walls,
   // the hero and the street all went darker on the top tier), and contact shadows only darken
   // what is lit (in a building's shade the sun is already gone: they darkened it twice).
-  float litK = smoothstep(0.45, 1.5, dot(c, vec3(0.2126, 0.7152, 0.0722)) / max(texture2D(tAdapt, vec2(0.5)).r, 1e-4));
+  float litK = uLitAO * smoothstep(0.45, 1.5, dot(c, vec3(0.2126, 0.7152, 0.0722)) / max(texture2D(tAdapt, vec2(0.5)).r, 1e-4));
   float ao = mix(1.0, texture2D(tAO, uv).r, uAO * (1.0 - 0.6 * litK));
 #ifdef CONTACT
   ao *= mix(1.0, texture2D(tAO, uv).g, uContactK * litK);
@@ -457,6 +458,8 @@ export class Post {
   aoStrength = 0.9;
   /** How dark the screen-space sun contact shadows go (share of the light taken). */
   contactK = 0.6;
+  /** Debug (A/B): 0 scales the whole pixel by the AO and contact terms, as before 2026-12-19. */
+  litAO = 1;
   private lumMat!: THREE.ShaderMaterial;
   private adaptMat!: THREE.ShaderMaterial;
   private lum!: THREE.WebGLRenderTarget;
@@ -681,6 +684,7 @@ export class Post {
     cu.uSunCol = { value: new THREE.Color(1, 1, 1) };
     cu.uShaft = { value: 0 };
     cu.uContactK = { value: 0 };
+    cu.uLitAO = { value: 1 };
     cu.uSunM = { value: new THREE.Matrix4() };
     cu.uVolSun = { value: new THREE.Color(0, 0, 0) };
     cu.uVolDir = { value: new THREE.Vector3(0, 1, 0) };
@@ -955,6 +959,7 @@ export class Post {
       u.uSunCol.value.copy(this.sun.color);
     }
     u.uContactK.value = ULTRA.contact ? this.contactK * sunK : 0;
+    u.uLitAO.value = this.litAO;
     if (ULTRA.vol) {
       const map = sun?.shadow.map?.depthTexture ?? null;
       u.tSunDepth.value = map;

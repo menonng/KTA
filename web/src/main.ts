@@ -1554,7 +1554,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // then off (the analytic relief shading stays), since a smaller picture also hides the parallax.
   // [render scale, shadow map size, redraw every n frames, relief step factor]
   const LADDER: [number, number, number, number][] | null = Q.id === 'ultra' && Q.shadow
-    ? [[1, Q.shadow, 1, 1], [1, Q.shadow, 1, 0.5], [1, Q.shadow, 1, 0], [0.85, Q.shadow, 1, 0], [0.75, Q.shadow / 2, 1, 0], [0.67, Q.shadow / 2, 2, 0], [0.5, Q.shadow / 2, 2, 0]]
+    ? (
+        [[1, Q.shadow, 1, 1], [1, Q.shadow, 1, 0.5], [1, Q.shadow, 1, 0], [0.85, Q.shadow, 1, 0], [0.75, Q.shadow / 2, 1, 0], [0.67, Q.shadow / 2, 2, 0], [0.5, Q.shadow / 2, 2, 0]] as [number, number, number, number][]
+      )
+        // from the chosen render scale, never below the floor ('내부 렌더 해상도', '동적 해상도 하한': the
+        // ladder used to start at full size and go to half whatever they said)
+        .map(([sc, sz, ev, rl]): [number, number, number, number] => [Math.min(Q.scale, Math.max(sc * Q.scale, Q.minScale)), sz, ev, rl])
+        .filter((r, i, a) => i === 0 || r.some((v, k) => v !== a[i - 1][k]))
     : null;
   let rung = 0;
   let shadowEvery = Q.shadowEvery;
@@ -1574,7 +1580,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       renderer.shadowMap.needsUpdate = true;
     }
   };
-  const dr = { slow: 0, ok: 0, lastChange: 0, fixed: params.has('scale') || Q.minScale >= Q.scale || (softGl && !params.has('dynres')) };
+  const dr = { slow: 0, ok: 0, lastChange: 0, fixed: params.has('scale') || (Q.minScale >= Q.scale && !LADDER) || (softGl && !params.has('dynres')) };
   const dynRes = (ms: number, now: number) => {
     // (the frame pacer may step to fewer frames a second while the resolution is at its floor)
     pacer.hold = !dr.fixed && post.scale > Q.minScale + 0.01;
