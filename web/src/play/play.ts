@@ -25,7 +25,8 @@ import { PoliceGear } from '../render/policegear';
 import { CarDoor, hasDoor } from '../render/doorfx';
 import { addDamage, damageTotal, HARD, IMPACT } from '../render/damage';
 import { Victims, type Victim, type HitOpts } from './victims';
-import { CRASHLOG, crashLog, contactName, SCRAPE_V, GLANCE_V, GLANCE_RATIO, CRASH_COOLDOWN } from './crashlog';
+import { CRASHLOG, crashLog, contactName, CRASH_COOLDOWN } from './crashlog';
+import { MASS, TWO, KNOCK, drive as driveStep, slide, knock, wallKnock, restitution, body as bodyOf, sync as syncOf } from './handling';
 import { DURABLE, curveAt, carDamage, blastDamage } from './durable';
 import type { Tumble } from './tumble';
 
@@ -61,39 +62,9 @@ const RENT_FEE = 1000, RENT_MIN = 60, OVER_FEE = 200;
 /** Within this distance of a station's middle a 또롱이 is at the station (rent / return). */
 const STATION_R = 9;
 
-/**
- * Per type (sedan, compact, SUV, taxi, truck, bus, large, small SUV, van, boxy, scooter,
- * motorbike, bicycle, 또롱이): top speed m/s, acceleration m/s².
- */
-const TOP = [36, 30, 34, 36, 26, 20, 38, 32, 30, 26, 22, 34, 9, 7];
-const ACC = [5.5, 4.5, 5, 5.5, 3.5, 2.2, 6, 4.8, 4.2, 4, 4.5, 7.5, 2.4, 1.9];
-const TWO = 10;
+// Top speeds, power, brakes, tyres, masses: one table per vehicle type in play/handling.ts.
 /** What a fence pays per type in good condition (won): about a tenth of the used price. */
 const FENCE = [520000, 380000, 700000, 300000, 450000, 0, 950000, 560000, 480000, 340000, 90000, 260000, 30000, 0];
-/** Mass (kg) per type: who shoves whom in a crash. */
-const MASS = [1500, 1100, 2000, 1550, 2500, 11000, 1800, 1400, 1900, 1200, 130, 200, 90, 100];
-/**
- * Handling per type: tyre grip (g), brake (m/s²), steering lock (rad) and the speed it halves at,
- * how fast the wheel turns and how fast the body follows (yaw rate response).
- */
-interface Handling { grip: number; brake: number; lock: number; lockV: number; steerRate: number; yawRate: number }
-const H_CAR: Handling = { grip: 0.95, brake: 11, lock: 0.6, lockV: 11, steerRate: 6, yawRate: 8 };
-const HANDLING: Handling[] = [
-  H_CAR, // sedan
-  { grip: 0.9, brake: 10, lock: 0.7, lockV: 10, steerRate: 8, yawRate: 10 }, // compact: darty, light
-  { grip: 0.8, brake: 10, lock: 0.55, lockV: 10, steerRate: 5, yawRate: 6 }, // SUV: tall, rolls wide
-  H_CAR, // taxi
-  { grip: 0.7, brake: 8, lock: 0.55, lockV: 8, steerRate: 4, yawRate: 5 }, // 1-ton truck: light rear steps out
-  { grip: 0.6, brake: 6, lock: 0.6, lockV: 6, steerRate: 2.5, yawRate: 3 }, // bus: ponderous
-  { grip: 1.05, brake: 12, lock: 0.58, lockV: 13, steerRate: 6, yawRate: 9 }, // large sedan: planted and fast
-  { grip: 0.85, brake: 10, lock: 0.62, lockV: 10, steerRate: 6, yawRate: 7 },
-  { grip: 0.75, brake: 9, lock: 0.55, lockV: 9, steerRate: 4.5, yawRate: 5.5 }, // van
-  { grip: 0.82, brake: 10, lock: 0.66, lockV: 10, steerRate: 7, yawRate: 8 },
-  { grip: 1.0, brake: 9, lock: 0.75, lockV: 7, steerRate: 7, yawRate: 9 }, // scooter
-  { grip: 1.15, brake: 12, lock: 0.7, lockV: 9, steerRate: 8, yawRate: 11 }, // motorbike
-  { grip: 0.9, brake: 6, lock: 0.8, lockV: 5, steerRate: 7, yawRate: 9 }, // bicycle
-  { grip: 0.85, brake: 5, lock: 0.75, lockV: 5, steerRate: 6, yawRate: 8 }, // 또롱이 (heavy rental bike)
-];
 const POLICE_COLOR = 0xf2f2f0;
 
 const wrap = (a: number) => {
@@ -1040,18 +1011,7 @@ export class Play {
     // Parked cars near the blast are knocked loose (out of the collision grid) and join the wrecks.
     for (const c of [...this.d.cars.parkedCars]) {
       if (Math.hypot(c.x - x, c.z - z) > R * 0.9 || c.t >= TWO) continue;
-      this.d.cars.takeParked(c);
-      const mine = this.left.indexOf(c), fl = this.fleet.indexOf(c);
-      if (mine >= 0) this.left.splice(mine, 1);
-      else if (fl >= 0) this.fleet.splice(fl, 1);
-      else this.d.game.clear_footprint(c.x, c.z, CAR_HALF[c.t][1] + 0.35);
-      const m = c as Car;
-      m.v = 0;
-      m.steer = m.stuck = m.back = 0;
-      m.wreckT = 0;
-      if (byPlayer) m.blame = true;
-      this.body(m);
-      this.wrecks.push(m);
+      this.knockLoose(c, byPlayer);
     }
     // Vehicles: crush and fling (traffic leaves its lane as a wreck).
     for (const c of [...traffic.cars, ...this.solids(), ...(this.car ? [this.car] : [])]) {
@@ -1633,30 +1593,19 @@ export class Play {
   }
 
   // ------------------------------------------------------------------ vehicle dynamics
-  // Arcade rigid bodies in the GTA manner: a world velocity (vx, vz) and a yaw rate (w). Engine
-  // and brakes push along the heading; tyres pull the sideways velocity back only up to their grip
-  // (so cars slide when pushed past it, and the handbrake lets the rear go); collisions exchange
-  // momentum between masses and set the cars spinning. `c.v` stays the forward speed for the rest
-  // of the game (AI, sounds, camera): code that scales it scales the velocity.
+  // Rigid bodies with a world velocity (vx, vz) and a yaw rate (w), stepped by play/handling.ts:
+  // a single-track tyre model with weight transfer and a stability assist, locked-wheel slides
+  // for wrecks, and knocks as impulses at the contact (masses, yaw inertia, restitution by speed,
+  // friction along the contact). `c.v` stays the forward speed for the rest of the game (AI,
+  // sounds, camera): code that scales it scales the velocity.
 
   /** Make sure a car has a velocity vector (traffic and parked cars only have a forward speed). */
   private body(c: Car) {
-    if (c.vx === undefined || c.vz === undefined) {
-      c.vx = Math.sin(c.yaw) * (c.v ?? 0);
-      c.vz = Math.cos(c.yaw) * (c.v ?? 0);
-      c.w = 0;
-      c.vf = c.v ?? 0;
-    } else if (c.vf !== undefined && Math.abs(c.v - c.vf) > 1e-6) {
-      // Someone changed c.v since the last step: apply it along the heading.
-      const d = c.v - c.vf;
-      c.vx += Math.sin(c.yaw) * d;
-      c.vz += Math.cos(c.yaw) * d;
-    }
+    bodyOf(c);
   }
 
   private sync(c: Car) {
-    c.v = c.vx! * Math.sin(c.yaw) + c.vz! * Math.cos(c.yaw);
-    c.vf = c.v;
+    syncOf(c);
   }
 
   /** A traffic car hit hard leaves its lane: it becomes a free body (a wreck) until it stops. */
@@ -1717,19 +1666,25 @@ export class Play {
       }
     }
     if (!best) return 0;
-    const mc = MASS[c.t];
+    const mc = MASS[c.t], mo = MASS[o.t];
     const isTraffic = this.d.traffic.cars.includes(o as never);
     const parked = !isTraffic && !this.police.includes(o as Car) && !this.wrecks.includes(o as Car) && o !== this.car;
     this.body(c);
     const ob = o as Car;
     // Closing speed along the normal (a traffic car moves along its heading).
-    const ovx = ob.vx ?? Math.sin(o.yaw) * (ob.v ?? 0), ovz = ob.vz ?? Math.cos(o.yaw) * (ob.v ?? 0);
-    const vn = (c.vx! - ovx) * best.nx + (c.vz! - ovz) * best.nz;
-    let other: Car | null = null;
-    if (isTraffic && vn > 4) other = this.wreck(o);
-    else if (!isTraffic && !parked) other = ob;
+    const ovx = isTraffic || parked ? Math.sin(o.yaw) * (ob.v ?? 0) : ob.vx ?? Math.sin(o.yaw) * (ob.v ?? 0);
+    const ovz = isTraffic || parked ? Math.cos(o.yaw) * (ob.v ?? 0) : ob.vz ?? Math.cos(o.yaw) * (ob.v ?? 0);
+    const vn0 = (c.vx! - ovx) * best.nx + (c.vz! - ovz) * best.nz;
+    // A car in traffic, or one standing parked, is held by its driver or its handbrake: a touch
+    // leaves it where it is. Only a knock that would change its speed by more than a few km/h
+    // sends it off as a free body (a wreck sliding to a stop).
+    let other: Car | null = isTraffic || parked ? null : ob;
+    if (!other && vn0 > 0) {
+      const dv = ((1 + restitution(vn0)) * vn0 * mc) / (mc + mo);
+      if (isTraffic && dv > KNOCK.trafficLoose) other = this.wreck(o);
+      else if (parked && dv > KNOCK.parkedLoose) other = this.knockLoose(o, c === this.car || !!c.blame);
+    }
     if (other) this.body(other);
-    const mo = other ? MASS[o.t] : parked ? MASS[o.t] * 4 : 1e9;
     // Separate by mass share.
     const share = other ? mo / (mc + mo) : 1;
     c.x -= best.nx * best.pen * share;
@@ -1738,32 +1693,39 @@ export class Play {
       other.x += best.nx * best.pen * (1 - share);
       other.z += best.nz * best.pen * (1 - share);
     }
-    if (vn > 0) {
+    const held = isTraffic ? KNOCK.trafficHeld : KNOCK.parkedHeld;
+    const r = knock(c, mc, other ? { body: other, m: mo } : { body: ob, m: mo * held, vx: ovx, vz: ovz }, best.nx, best.nz, best.px, best.pz, { applyB: !!other });
+    if (r.vn > 0) {
       // A ram by the player's car, or by a wreck they set going, is theirs (see Car.blame).
       if (c === this.car || c.blame) (o as Car).blame = true;
       // Both bodies bend; the lighter one more (hardness scaled by the mass share).
-      const mo0 = MASS[o.t];
-      addDamage(c, CAR_HALF[c.t], best.px, best.pz, vn, IMPACT[o.t] * Math.min(1.4, (2 * mo0) / (mc + mo0)));
-      addDamage(o, CAR_HALF[o.t], best.px, best.pz, vn, IMPACT[c.t] * Math.min(1.4, (2 * mc) / (mc + mo0)));
-      const e = 0.25;
-      const j = ((1 + e) * vn) / (1 / mc + 1 / mo);
-      c.vx! -= (j / mc) * best.nx;
-      c.vz! -= (j / mc) * best.nz;
-      // Spin: torque from the contact's lever arm (box inertia).
-      const ic = (mc * (hw * hw + hl * hl)) / 3;
-      const rx = best.px - c.x, rz = best.pz - c.z;
-      c.w = (c.w ?? 0) - ((rx * -best.nz - rz * -best.nx) * j) / ic * 0.6;
-      if (other) {
-        other.vx! += (j / mo) * best.nx;
-        other.vz! += (j / mo) * best.nz;
-        const io = (mo * (ow * ow + ol * ol)) / 3;
-        const qx = best.px - other.x, qz = best.pz - other.z;
-        other.w = (other.w ?? 0) + ((qx * -best.nz - qz * -best.nx) * j) / io * 0.6;
-        this.sync(other);
-      }
-      this.sync(c);
+      addDamage(c, CAR_HALF[c.t], best.px, best.pz, r.vn, IMPACT[o.t] * Math.min(1.4, (2 * mo) / (mc + mo)));
+      addDamage(o, CAR_HALF[o.t], best.px, best.pz, r.vn, IMPACT[c.t] * Math.min(1.4, (2 * mc) / (mc + mo)));
     }
-    return Math.max(0, vn);
+    return r.vn;
+  }
+
+  /**
+   * A parked car shoved hard enough to move (a ram, a blast): out of its place (the core's
+   * collision grid, or the player's own parked list) and a free body from now on, sliding to a
+   * stop like any wreck. A two-wheeler goes over on its side.
+   */
+  private knockLoose(c: CarInst, byPlayer: boolean): Car {
+    this.d.cars.takeParked(c);
+    const mine = this.left.indexOf(c), fl = this.fleet.indexOf(c);
+    if (mine >= 0) this.left.splice(mine, 1);
+    else if (fl >= 0) this.fleet.splice(fl, 1);
+    else this.d.game.clear_footprint(c.x, c.z, CAR_HALF[c.t][1] + 0.35);
+    const m = c as Car;
+    m.v = 0;
+    m.vx = m.vz = m.vf = undefined;
+    m.steer = m.stuck = m.back = 0;
+    m.wreckT = 0;
+    if (c.t >= TWO) m.lean = m.lean || 1.38;
+    if (byPlayer) m.blame = true;
+    this.body(m);
+    this.wrecks.push(m);
+    return m;
   }
 
   /**
@@ -1828,98 +1790,63 @@ export class Play {
     const nx = ox / len, nz = oz / len;
     const vn = c.vx! * nx + c.vz! * nz;
     if (vn >= 0) return 0;
-    const into = -vn, speed = Math.hypot(c.vx!, c.vz!);
-    const what = c === this.car && CRASHLOG ? contactName(this.d.game.contact_at(dx, dz, r0)[0]) : '';
+    const into = -vn;
+    const px = cx - nx * hw, pz = cz - nz * hw;
+    let kind = -1;
+    const what = () => (c === this.car && CRASHLOG ? contactName(kind >= 0 ? kind : this.d.game.contact_at(dx, dz, r0)[0]) : '');
+    // A car parked in the street gives way to a hard enough ram: out of its place and shoved
+    // (bump() exchanges the momentum once the two touch again, next frame).
+    if (into > KNOCK.parkedLoose && !c.under) {
+      kind = this.d.game.contact_at(dx, dz, r0)[0];
+      if (kind === 3) {
+        const p = this.parkedAt(dx, dz, r0);
+        if (p && ((1 + restitution(into)) * into * MASS[c.t]) / (MASS[c.t] + MASS[p.t]) > KNOCK.parkedLoose) {
+          this.knockLoose(p, c === this.car || !!c.blame);
+          return 0;
+        }
+      }
+    }
+    const k = wallKnock(c, nx, nz, px, pz);
     // A glance (slow into it, or a shallow angle at town speeds): the paint grinds along it, the
     // car keeps going a little slower. No dent, no bounce, no knock (see crashlog.ts).
-    if (into < SCRAPE_V || (into < GLANCE_V && into < speed * GLANCE_RATIO)) {
-      c.vx! -= vn * nx;
-      c.vz! -= vn * nz;
-      c.vx! *= 0.985;
-      c.vz! *= 0.985;
-      this.sync(c);
+    if (!k.hard) {
       // (leaning on a wall at a crawl, throttle held, is silent: only a real knock or slide grinds)
       if (c === this.car && (into > 1.0 || Math.hypot(c.vx!, c.vz!) > 1.5)) {
         this.scrapeV = Math.max(this.scrapeV, into);
-        this.knockWhat = what;
-        this.knockAt = [cx - nx * hw, cz - nz * hw];
+        this.knockWhat = what();
+        this.knockAt = [px, pz];
       }
       return 0;
     }
     if (c === this.car) {
-      this.knockWhat = what;
-      this.knockAt = [cx - nx * hw, cz - nz * hw];
+      this.knockWhat = what();
+      this.knockAt = [px, pz];
     }
     // Bodywork: crushed where it met the wall (a circle radius beyond the colliding circles' centre).
-    addDamage(c, CAR_HALF[c.t], cx - nx * hw, cz - nz * hw, -vn, HARD.wall);
-    if (c === this.car) this.onGlassRam?.(cx - nx * hw, cz - nz * hw, nx, nz, -vn);
-    c.vx! -= vn * nx * 1.2;
-    c.vz! -= vn * nz * 1.2;
-    c.vx! *= 0.92;
-    c.vz! *= 0.92;
-    // A glancing blow at the nose or tail swings the car round.
-    const side = (Math.sin(c.yaw) * nz - Math.cos(c.yaw) * nx);
-    c.w = (c.w ?? 0) + side * -vn * 0.08;
-    this.sync(c);
-    return -vn;
+    addDamage(c, CAR_HALF[c.t], px, pz, into, HARD.wall);
+    if (c === this.car) this.onGlassRam?.(px, pz, nx, nz, into);
+    return into;
+  }
+
+  /** The parked car of the core's list whose footprint holds (x, z) (give or take r). */
+  private parkedAt(x: number, z: number, r: number): CarInst | null {
+    for (const p of this.d.cars.parkedCars) {
+      const [hw, hl] = CAR_HALF[p.t];
+      if (Math.abs(p.x - x) > hl + r + 1 || Math.abs(p.z - z) > hl + r + 1) continue;
+      const [lx, lz] = local(p, x, z);
+      if (Math.abs(lx) < hw + r + 0.2 && Math.abs(lz) < hl + r + 0.2) return p;
+    }
+    return null;
   }
 
   private drive(c: Car, dt: number, throttle: number, steerIn: number, handbrake: boolean) {
-    const H = HANDLING[c.t];
     // A crushed front loses power (radiator, engine mounts); a bent side pulls the steering.
     const dm = c.dmg;
     // (Kept mild: a few scrapes in a back street must not leave a car that crawls and veers.)
     const hurt = dm ? Math.min(0.4, dm[0] * 0.45 + (dm[0] + dm[1] + dm[2] + dm[3]) * 0.07) : 0;
-    const top = TOP[c.t] * (1 - hurt), acc = ACC[c.t] * (1 - hurt * 0.8);
-    if (dm) steerIn += Math.max(-0.08, Math.min(0.08, (dm[3] - dm[2]) * 0.12));
-    this.body(c);
-    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-    const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
-    let vf = c.vx! * fx + c.vz! * fz;
-    let vl = c.vx! * rx + c.vz! * rz;
-    // Engine, brakes, rolling and air drag along the heading. On a wet, snowy or icy road (`traction`)
-    // the brakes and the drive the tyres can put down shrink with the grip (wheelspin: no more push
-    // than the tyres hold).
-    const tk = this.traction;
-    const brake = H.brake * tk;
-    const push = tk < 1 ? Math.min(acc, Math.max(acc * 0.35, H.grip * 9.81 * tk * 0.85)) : acc;
-    let a = 0;
-    if (throttle > 0) a = vf < 0 ? brake : push * (1 - Math.max(0, vf) / top);
-    else if (throttle < 0) a = vf > 0.5 ? -brake : -push * 0.7 * (1 + vf / 7);
-    else a = -Math.sign(vf) * Math.min(Math.abs(vf) / dt, 1.2 + 0.012 * vf * vf);
-    if (handbrake) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, brake * 0.6);
-    vf += a * dt;
-    vf = Math.max(-7, Math.min(top, vf));
-    // Tyres: sideways velocity is pulled back by at most the grip (g); the handbrake frees the rear.
-    const two = c.t >= TWO;
-    const grip = H.grip * 9.81 * tk * (handbrake && !two ? 0.3 : 1);
-    const corr = Math.max(-grip * dt, Math.min(grip * dt, -vl * Math.min(1, dt * 14)));
-    vl += corr;
-    // Steering: lock tightens with speed (and heavy vehicles understeer); yaw rate follows the
-    // geometry at the tyres' pace, faster with grip, loose with the handbrake.
-    const lock = H.lock / (1 + Math.abs(vf) / H.lockV);
-    c.steer += (steerIn * lock - c.steer) * Math.min(1, dt * H.steerRate);
-    const wb = CAR_HALF[c.t][1] * 1.2;
-    let wt = (vf * Math.tan(c.steer)) / wb;
-    // Past the tyres' limit the nose washes wide (understeer).
-    const maxW = (grip * 1.1) / Math.max(2, Math.abs(vf));
-    if (!handbrake) wt = Math.max(-maxW, Math.min(maxW, wt));
-    else wt *= 1.5;
-    const rate = handbrake && !two ? 2.5 : H.yawRate;
-    c.w = (c.w ?? 0) + (wt - (c.w ?? 0)) * Math.min(1, dt * rate * (Math.abs(vl) > 3 ? 0.5 : 1));
-    c.yaw += c.w * dt;
-    c.vx = fx * vf + rx * vl;
-    c.vz = fz * vf + rz * vl;
-    c.x += c.vx * dt;
-    c.z += c.vz * dt;
-    c.slip = Math.abs(vl);
-    this.sync(c);
-    c.roll = (c.roll ?? 0) + c.v * dt;
-    // Two-wheelers lean into the turn (lateral acceleration v²·κ against gravity).
-    if (two) {
-      const want = Math.atan((c.v * c.v * Math.tan(c.steer)) / wb / 9.81);
-      c.lean = (c.lean ?? 0) + (Math.max(-0.5, Math.min(0.5, want)) - (c.lean ?? 0)) * Math.min(1, dt * 5);
-    }
+    const pull = dm ? Math.max(-0.08, Math.min(0.08, (dm[3] - dm[2]) * 0.12)) : 0;
+    // On a wet, snowy or icy road (`traction`) every tyre force shrinks with the grip.
+    driveStep(c, dt, throttle, steerIn, handbrake, this.traction, hurt, pull);
   }
 
   /**
@@ -1956,8 +1883,7 @@ export class Play {
       w.wreckT = (w.wreckT ?? 0) + dt;
       const moving = Math.hypot(w.vx ?? 0, w.vz ?? 0) > 0.05 || Math.abs(w.w ?? 0) > 0.02;
       if (moving) {
-        this.drive(w, dt, 0, 0, true);
-        w.w = (w.w ?? 0) * Math.max(0, 1 - dt * 1.5);
+        slide(w, dt, this.traction);
         this.walls(w);
         // Chain reactions: a sliding wreck knocks into the traffic it reaches.
         for (const o of [...this.d.traffic.cars]) this.bump(w, o);

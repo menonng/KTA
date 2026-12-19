@@ -35,6 +35,7 @@ import { BmGuard } from './play/bmguard';
 import { Blasts } from './render/explosion';
 import { Debris, type DebrisWorld } from './render/debris';
 import { CarJolt } from './render/jolt';
+import { chaseYaw, handlingReport, SPEC, KNOCK } from './play/handling';
 import { installHeadBeams, updateHeadBeams, beamShare, headBeams } from './render/headbeams';
 import { ShopPanel } from './hud/shopPanel';
 import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal';
@@ -1722,6 +1723,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       strike: () => climate.strikeNow(),
     },
     /** What the weather does to the street (sim/weatherlife.ts): `state()`; `brake(kmh, grip?, type?)` stopping distance on this road (or a given grip). */
+    handling: { spec: SPEC, knock: KNOCK, report: (types?: number[]) => handlingReport(CAR_HALF, types), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
     seasonLife: { raw: weatherLife, state: () => weatherLife.state(), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
     teleport: (x: number, z: number) => {
       game.spawn(x, z);
@@ -3060,12 +3062,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // In a car the camera sits higher and further back, and swings round behind it when moving.
     const pc = play.car;
     if (pc) {
-      if (Math.abs(pc.v) > 2) {
-        const behind = pc.yaw + Math.PI + (pc.v < 0 ? Math.PI : 0);
-        let e = behind - input.yaw;
-        e = Math.atan2(Math.sin(e), Math.cos(e));
-        input.yaw += e * Math.min(1, dt * 2.2);
-      }
+      // (behind the way the car is going: a slide or a spin does not whip the view round)
+      input.yaw = chaseYaw(pc, input.yaw, dt);
       input.dist = (7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0)) * CAR_K[camStep];
     } else if (!BENCH) input.dist = FOOT_DIST[camStep] * (bm.inside ? 0.7 : riding ? 1 - 0.5 * ride.inK : busRide.camK);
     // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
