@@ -468,9 +468,11 @@ export function pilotiMaterials() {
 /** Lamps and the room's own glow by the hour (0 day .. 1 night). */
 export function setPilotiNight(night: number) {
   if (!mats) return;
-  const base = 0.08 + 0.3 * night;
+  // (night: the panels light the room, but nothing lights the cars in it: kept low so the floor
+  // does not outshine them, and the exposure of the dark street does not blow it out)
+  const base = 0.07 + 0.11 * night;
   for (const k of ['floorB', 'floorE', 'soffit', 'wall', 'col', 'atlas'] as const) mats[k].emissiveIntensity = base;
-  mats.lit.emissiveIntensity = 0.5 + 1.8 * night;
+  mats.lit.emissiveIntensity = 0.5 + 1.2 * night;
 }
 
 /** Atlas region to uv (u0, v0, u1, v1 with v up, three.js flipY). */
