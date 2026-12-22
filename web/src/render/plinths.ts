@@ -11,7 +11,8 @@
 //             at the foot (low plinths, most of them)
 //   granite   rough-faced grey granite blocks in courses (견치석 쌓기 look; taller plinths)
 //   storeys   over 2.8 m the drop is a storey or more, and on Seoul's slopes that is where the
-//             building's lower floors look out: a glazed shop front at the foot, windows over it,
+//             building's lower floors look out: a glazed shop front at the pavement, stepping
+//             down the slope with it bay by bay, windows over it on level floors,
 //             in render or tile of the wall's own shade
 // Nothing is drawn across a front one walks in by (openings.ts) or an open side of a piloti car park
 // built in 3D (piloti.ts, pilotimask.ts): the building may stand up to 0.5 m over the ground there.
@@ -22,7 +23,7 @@ import { lazyCanvasTexture } from './bmtex';
 import { dropAfterUpload } from './lean';
 import { OPENINGS, OPENINGS_HEAD } from './openings';
 import { PILOTI_MASK, PILOTI_OPEN_HEAD } from './pilotimask';
-import { PAD_ON } from './terrain';
+import { PAD_ON, terrainT } from './terrain';
 
 function rng(seed: number) {
   let s = seed >>> 0 || 1;
@@ -416,7 +417,10 @@ export class Plinths {
     return out;
   }
 
-  /** Walls a storey or more tall: rows of bays, a quad a storey, the lowest floor's front at the foot. */
+  /** Walls a storey or more tall: rows of bays on the building's level floor lines. The shop front
+   * stands on the pavement of its own bay (the signs hang from there too: terrain.ts wallBase),
+   * up to the floor line over it when that fits, else with plain wall between; where the ground has
+   * come up to within a storey of the pad, plain wall. */
   private lower(d: Float32Array, offs: number[], out: THREE.Mesh[]) {
     if (!offs.length) return;
     const pos: number[] = [], nrm: number[] = [], uv: number[] = [], pad: number[] = [], col: number[] = [], idx: number[] = [];
@@ -427,16 +431,40 @@ export class Plinths {
       const bays = Math.max(1, Math.round(len / LOW_M));
       // one shade a building: they share its pad
       const tint = LOW_TINT[(Math.imul(Math.round(pd * 1000), 2654435761 | 0) >>> 0) % LOW_TINT.length];
-      for (let q = -1; q < rows; q++) {
-        // (row -1: the 0.4 m under the lowest ground, the front's own foot stretched down)
-        const y0 = q < 0 ? foot : base + q * rh, y1 = q < 0 ? base : base + (q + 1) * rh;
-        const v0 = q < 0 ? 0.002 : q === 0 ? 0.002 : 0.502, v1 = q < 0 ? 0.01 : q === 0 ? 0.498 : 0.998;
-        const k = pos.length / 3;
-        pos.push(ax, y0, az, ax, y1, az, bx, y1, bz, bx, y0, bz);
+      const quad = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number) => {
+        const k = pos.length / 3, x0 = ax + (dx * u0) / bays, z0 = az + (dz * u0) / bays, x1 = ax + (dx * u1) / bays, z1 = az + (dz * u1) / bays;
+        pos.push(x0, y0, z0, x0, y1, z0, x1, y1, z1, x1, y0, z1);
         for (let j = 0; j < 4; j++) nrm.push(nx, 0, nz), pad.push(pd, PAD_ON), col.push(...tint.map((c) => Math.round(c * 255)), 255);
-        uv.push(0, v0, 0, v1, bays, v1, bays, v0);
+        uv.push(u0, v0, u0, v1, u1, v1, u1, v0);
         idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      };
+      // (runs of bays alike are one quad a storey)
+      let from = 0, last: [number, number, number, boolean] | null = null;
+      const flush = (to: number) => {
+        if (!last || to === from) return;
+        const [g, top, line, front] = last;
+        quad(from, to, foot, g, 0.002, 0.01); // the front's own foot stretched down into the ground
+        if (front) quad(from, to, g, top, 0.002, 0.498);
+        if (line - (front ? top : g) > 0.01) quad(from, to, front ? top : g, line, 0.9, 0.998); // plain wall
+        for (let q = Math.round((line - base) / rh); q < rows; q++) quad(from, to, base + q * rh, base + (q + 1) * rh, 0.502, 0.998);
+      };
+      for (let i = 0; i < bays; i++) {
+        // the ground at the bay (to 5 cm), in the building's frame
+        const t = terrainT(ax + (dx * (i + 0.5)) / bays, az + (dz * (i + 0.5)) / bays) - pd;
+        const g = Math.min(0, Math.max(base, Math.round(t * 20) / 20)), front = -g > LOW_FROM - 0.2;
+        let q = Math.min(rows, Math.max(1, Math.round((g + 3.3 - base) / rh)));
+        let top = base + q * rh;
+        if (top - g < 2.6 || top - g > 4.2) {
+          top = Math.min(0, g + 3.3);
+          q = Math.min(rows, Math.ceil((top - base) / rh - 1e-3));
+        }
+        const now: [number, number, number, boolean] = front ? [g, top, base + q * rh, true] : [g, g, 0, false];
+        if (last && now.every((v, j) => v === last![j])) continue;
+        flush(i);
+        from = i;
+        last = now;
       }
+      flush(bays);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
