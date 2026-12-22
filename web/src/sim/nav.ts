@@ -598,7 +598,16 @@ export class Nav {
     const As = this.pickLanes(x0, z0, driving ? hx : 0, driving ? hz : 0, driving ? 40 : 200, driving ? 3 : 4);
     const Bs = this.pickLanes(x1, z1, 0, 0, 250, 5);
     let a: (typeof As)[0] | null = null, b: (typeof Bs)[0] | null = null, lp: ReturnType<Nav['lanePath']> = null;
-    search: for (const p of As)
+    // The lanes beside the nearest ones count too, a little dearer per metre aside: the kerb lane
+    // alone can be a kilometre round where one changes over from the next.
+    const beside = <T extends { f: number }>(l: T[]) => l.filter((o) => o.f < l[0].f + 7);
+    let cost = Infinity;
+    for (const p of beside(As))
+      for (const q of beside(Bs)) {
+        const r = this.lanePath(p, q), c = r ? r.m + 12 * (p.f - As[0].f + q.f - Bs[0].f) : Infinity;
+        if (r && c < cost) [a, b, lp, cost] = [p, q, r, c];
+      }
+    if (!lp) search: for (const p of As)
       for (const q of Bs) {
         const r = this.lanePath(p, q);
         if (r) {

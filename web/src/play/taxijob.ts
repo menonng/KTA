@@ -829,7 +829,7 @@ export class TaxiJob {
     p.visible = true;
     p.position.set(at.x, this.d.game.ground_y(at.x, at.z), at.z);
     const cam = this.d.camera.position;
-    p.children[0].position.y = (at.person ? 4.0 : 2.4) + Math.sin(this.pinT * 3) * 0.12;
+    p.children[0].position.y = (at.person ? 4.3 : 2.4) + Math.sin(this.pinT * 3) * 0.12;
     p.children[0].rotation.y = Math.atan2(cam.x - at.x, cam.z - at.z);
     p.children[1].rotation.y = this.pinT * 0.3;
     p.children[1].scale.setScalar(at.person ? 1 : 1.6);
@@ -840,28 +840,37 @@ export class TaxiJob {
     g.name = 'surface:taxipin';
     const chev = paint(64, 256, (c) => {
       // a column of soft chevrons pointing down, fading out upwards
-      c.lineWidth = 7;
-      c.lineJoin = 'round';
-      for (let k = 0; k < 7; k++) {
-        const y = 236 - k * 34;
-        c.strokeStyle = `rgba(255,222,150,${0.75 * (1 - k / 7)})`;
+      // (edged in dark: seen against a bright sky as well as at night)
+      c.lineJoin = c.lineCap = 'round';
+      for (const [w, rgb] of [[15, '58,38,8'], [9, '255,214,120']] as const)
+        for (let k = 0; k < 6; k++) {
+          const y = 236 - k * 40;
+          c.lineWidth = w;
+          c.strokeStyle = `rgba(${rgb},${1 - k / 6.5})`;
+          c.beginPath();
+          c.moveTo(12, y - 16);
+          c.lineTo(32, y);
+          c.lineTo(52, y - 16);
+          c.stroke();
+        }
+    });
+    const ring = paint(128, 128, (c) => {
+      c.setLineDash([26, 11]);
+      for (const [w, col] of [[12, 'rgba(58,38,8,0.75)'], [7, 'rgba(255,214,120,1)']] as const) {
+        c.strokeStyle = col;
+        c.lineWidth = w;
         c.beginPath();
-        c.moveTo(12, y - 16);
-        c.lineTo(32, y);
-        c.lineTo(52, y - 16);
+        c.arc(64, 64, 52, 0, Math.PI * 2);
         c.stroke();
       }
     });
-    const ring = paint(128, 128, (c) => {
-      c.strokeStyle = 'rgba(255,224,160,0.95)';
-      c.lineWidth = 7;
-      c.setLineDash([26, 11]);
-      c.beginPath();
-      c.arc(64, 64, 52, 0, Math.PI * 2);
-      c.stroke();
-    });
-    const col = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.6), glow(chev, 0.9));
-    const disc = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), glow(ring, 0.85));
+    const lit = (map: THREE.Texture) => {
+      const m = glow(map, 0.95);
+      m.blending = THREE.NormalBlending;
+      return m;
+    };
+    const col = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 4.0), lit(chev));
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), lit(ring));
     disc.position.y = 0.06;
     g.add(col, disc);
     this.d.scene.add(g);

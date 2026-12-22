@@ -151,6 +151,12 @@ try {
               const dx = o.x - c.x, dz = o.z - c.z, al = dx * fx + dz * fz, si = Math.abs(dx * fz - dz * fx);
               if (al > 0 && al < 40 && si < 1.9) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, 2 * 2.2 * (al - 7.5)))));
             }
+            // (someone crossing: a run-down pedestrian ends the trip, and rightly)
+            const { cv } = k.play.crowdNow;
+            for (let i = 0; i < cv.length; i += 4) {
+              const dx = cv[i] - c.x, dz = cv[i + 1] - c.z, al = dx * fx + dz * fz, si = Math.abs(dx * fz - dz * fx);
+              if (al > 0 && al < 30 && si < 2.2) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, 2 * 2.2 * (al - 5)))));
+            }
           }
           if (rev > 0) {
             rev--;
