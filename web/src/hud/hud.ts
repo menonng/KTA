@@ -73,7 +73,7 @@ export interface MinimapData {
 
 /** Map badge of a facility kind: [disc, glyph colour, glyph]. */
 export function badgeOf(k: string): [string, string, string] {
-  return k === 'landmark' ? ['#6b4a1f', '#f6e7c1', '★'] : k === 'hospital' ? ['#f4f2ea', '#1f8a55', '✚'] : k === 'police' ? ['#17366e', '#f4f1e8', '警'] : k === 'fire' ? ['#b02a20', '#fff5e6', '119'] : k === 'university' ? ['#5b2a22', '#f1e2c4', '大'] : ['#3c5a3a', '#eef0e0', '校'];
+  return k === 'landmark' ? ['#6b4a1f', '#f6e7c1', '★'] : k === 'hospital' ? ['#f4f2ea', '#1f8a55', '✚'] : k === 'police' ? ['#17366e', '#f4f1e8', '警'] : k === 'fire' ? ['#b02a20', '#fff5e6', '119'] : k === 'race' ? ['#1c2a44', '#cfe3ff', '夜'] : k === 'bodyshop' ? ['#23394b', '#e4b866', '工'] : k === 'university' ? ['#5b2a22', '#f1e2c4', '大'] : ['#3c5a3a', '#eef0e0', '校'];
 }
 
 export class Hud {

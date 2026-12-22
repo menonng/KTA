@@ -1,0 +1,437 @@
+// The side activities end to end (play/sidejobs.ts), driven by script with synthetic 30 Hz frames.
+//   node sidejobs.mjs <port> <tag> <quality> <scenes: taxi,dodge,race,shop> [extra query] [time] [tc]
+// Prints what happened (money before and after, states) and writes screenshots to the output folder.
+import fs from 'node:fs';
+import { chromium, launch, outDir } from './pw.mjs';
+const [PORT, TAG = 'side', QUAL = 'high', SCENES = 'taxi', EXTRA = '', TIME = '14', TC = '0,0'] = process.argv.slice(2);
+const OUT = outDir('sidejobs');
+const t0 = Date.now();
+const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(6), ...a);
+const b = await chromium.launch(launch);
+const errs = [];
+try {
+  const p = await b.newPage({ viewport: { width: Number(process.env.VW ?? 1600), height: Number(process.env.VH ?? 900) }, deviceScaleFactor: 1 });
+  p.on('pageerror', (e) => errs.push(String(e.stack ?? e).slice(0, 500)));
+  p.on('response', (r) => r.status() >= 400 && errs.push(`${r.status()} ${r.url()}`));
+  p.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 300)));
+  await p.addInitScript(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    let manual = false, q = [];
+    window.requestAnimationFrame = (cb) => (manual ? (q.push(cb), q.length) : real(cb));
+    window.__man = { start() { manual = true; }, stop() { manual = false; const cbs = q; q = []; for (const cb of cbs) real(cb); }, tick(ts) { const cbs = q; q = []; for (const cb of cbs) cb(ts); } };
+    window.__nodraw = false;
+    const G = WebGL2RenderingContext.prototype;
+    for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) {
+      const f = G[n];
+      G[n] = function () { if (!window.__nodraw) return f.apply(this, arguments); };
+    }
+  });
+  const map = TC === 'full' ? '' : `&tiles=1&tc=${TC}`;
+  await p.goto(`http://127.0.0.1:${PORT}/?fresh&nosave${map}&quality=${QUAL}&time=${TIME}&date=11-28&weather=clear&crashlog&dynres=0${EXTRA}`, { timeout: 120000 });
+  await p.waitForFunction(() => window.__kta && document.getElementById('loading')?.classList.contains('hidden'), null, { timeout: 300000, polling: 300 });
+  log('loaded');
+  await p.evaluate(() => window.__kta.acts.load());
+  await p.waitForFunction(() => window.__kta.acts.side && window.__kta.nav, null, { timeout: 120000, polling: 300 });
+  log('side jobs in');
+  await p.evaluate(() => {
+    const k = window.__kta, man = window.__man, keys = k.input.keys;
+    const L = k.lanes();
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const near = (x, z, yaw, maxD = 14, only = -1) => {
+      let b = null;
+      for (let li = 0; li < L.length; li++) {
+        const l = L[li], q = l.pts;
+        if ((only >= 0 && li !== only) || l.busOnly || Math.abs(q[0] - x) > l.len + maxD || Math.abs(q[1] - z) > l.len + maxD) continue;
+        let at = 0;
+        for (let i = 0; i + 3 < q.length; i += 2) {
+          const dx = q[i + 2] - q[i], dz = q[i + 3] - q[i + 1], ll = Math.hypot(dx, dz) || 1;
+          if (yaw === undefined || (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / ll > 0.4) {
+            const u = Math.max(0, Math.min(1, ((x - q[i]) * dx + (z - q[i + 1]) * dz) / (ll * ll)));
+            const d = Math.hypot(q[i] + dx * u - x, q[i + 1] + dz * u - z);
+            if (!b || d < b.d) b = { li, s: at + u * ll, d };
+          }
+          at += ll;
+        }
+      }
+      return b;
+    };
+    const astar = (from, to) => {
+      const g = new Map([[from, 0]]), prev = new Map(), open = [[0, from]], T = L[to].pts;
+      while (open.length) {
+        let m = 0;
+        for (let i = 1; i < open.length; i++) if (open[i][0] < open[m][0]) m = i;
+        const [, c] = open.splice(m, 1)[0];
+        if (c === to && c !== from) break;
+        for (const n of L[c].next) {
+          if (L[n].busOnly) continue;
+          const ng = g.get(c) + L[c].len;
+          if (ng >= (g.get(n) ?? 1e12)) continue;
+          g.set(n, ng);
+          prev.set(n, c);
+          open.push([ng + Math.hypot(L[n].pts[0] - T[0], L[n].pts[1] - T[1]), n]);
+        }
+      }
+      if (!prev.has(to)) return null;
+      const out = [to];
+      for (let c = to; prev.get(c) !== from; ) out.push((c = prev.get(c)));
+      return [from, ...out.reverse()];
+    };
+    /** Lane points from the car to a place, the last one at the lane's nearest point to it. */
+    const path = (x0, z0, yaw, x1, z1) => {
+      const a = near(x0, z0, yaw), e = near(x1, z1, undefined, 20);
+      if (!a || !e) return null;
+      // the same road, a lane or two over: change lanes, do not go round the block
+      const b = near(x0, z0, yaw, 14, e.li);
+      if (b && e.s > b.s + 6) Object.assign(a, b, { s: Math.min(b.s + 7, e.s - 4) });
+      const r = a.li === e.li && e.s > a.s ? [a.li] : astar(a.li, e.li);
+      if (!r) return null;
+      const pts = [];
+      r.forEach((li, n) => {
+        const q = L[li].pts;
+        let at = 0;
+        for (let i = 0; i < q.length; i += 2) {
+          if (i) at += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]);
+          if (n === 0 && at < a.s + 3) continue;
+          if (n === r.length - 1 && at > e.s - 1) break;
+          pts.push([q[i], q[i + 1]]);
+        }
+      });
+      const q = L[e.li].pts;
+      let at = 0;
+      for (let i = 2; i < q.length; i += 2) {
+        const d = Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]);
+        if (at + d >= e.s) { const u = (e.s - at) / (d || 1); pts.push([q[i - 2] + (q[i] - q[i - 2]) * u, q[i - 1] + (q[i + 1] - q[i - 1]) * u]); break; }
+        at += d;
+      }
+      return pts;
+    };
+    let ts = 0;
+    const T = (window.__T = {
+      L, near, path, sleep, hz: 30, log: [], frames: 0,
+      begin() { man.start(); ts = performance.now(); },
+      end() { man.stop(); for (const c of ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space']) keys.delete(c); },
+      async tick(n = 1, draw = false) {
+        // (an undrawn frame hides the whole scene: the game goes on, the renderer has nothing to do)
+        window.__nodraw = !draw;
+        k.scene.visible = draw;
+        for (let i = 0; i < n; i++) { ts += 1000 / this.hz; man.tick(ts); this.frames++; if (i % 6 === 5) await sleep(0); }
+        window.__nodraw = false;
+        k.scene.visible = true;
+        await sleep(0);
+      },
+      /** Drive the player's car to (x, z) along the lanes; stops there. `until` ends it early. */
+      async drive(x, z, { vmax = 14, secs = 240, stop = 1, until = () => false, careful = true } = {}) {
+        let c = k.play.car, pts = path(c.x, c.z, c.yaw, x, z), seg = 0, stuck = 0, rev = 0;
+        if (!pts) return { ok: false, why: 'no path' };
+        const n0 = (k.crashlog || []).length, t1 = this.frames;
+        const set = (code, on) => (on ? keys.add(code) : keys.delete(code));
+        for (let f = 0; f < secs * this.hz; f++) {
+          c = k.play.car;
+          if (!c) return { ok: false, why: 'no car' };
+          if (until()) break;
+          while (seg < pts.length - 1 && Math.hypot(pts[seg][0] - c.x, pts[seg][1] - c.z) < 6 + Math.abs(c.v) * 0.25) seg++;
+          const tg = pts[seg];
+          let left = Math.hypot(tg[0] - c.x, tg[1] - c.z);
+          for (let i = seg; i + 1 < pts.length; i++) left += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+          const dEnd = Math.hypot(x - c.x, z - c.z);
+          let e = Math.atan2(tg[0] - c.x, tg[1] - c.z) - c.yaw;
+          e = Math.atan2(Math.sin(e), Math.cos(e));
+          // the bend coming up
+          let bend = 0, acc = 0;
+          for (let i = seg; i + 2 < pts.length && acc < 8 + Math.abs(c.v) * 2.2; i++) {
+            const a1 = Math.atan2(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), a2 = Math.atan2(pts[i + 2][0] - pts[i + 1][0], pts[i + 2][1] - pts[i + 1][1]);
+            bend += Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1)));
+            acc += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+          }
+          let want = Math.min(vmax, bend > 0.9 ? 4.5 : bend > 0.45 ? 7 : bend > 0.2 ? 10 : 99, Math.sqrt(Math.max(0, stop ? 2 * 1.6 * Math.max(0, left - 1) : 1e4)));
+          if (Math.abs(e) > 0.5) want = Math.min(want, 4);
+          if (careful) {
+            const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+            for (const o of [...k.play.d.traffic.cars, ...k.play.solids()]) {
+              const dx = o.x - c.x, dz = o.z - c.z, al = dx * fx + dz * fz, si = Math.abs(dx * fz - dz * fx);
+              if (al > 0 && al < 40 && si < 1.9) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, 2 * 2.2 * (al - 7.5)))));
+            }
+          }
+          if (rev > 0) {
+            rev--;
+            set('KeyW', false); set('KeyS', true); set('KeyA', e < 0); set('KeyD', e > 0);
+          } else {
+            set('KeyA', e > 0.03); set('KeyD', e < -0.03);
+            set('KeyW', c.v < want - 0.3); set('KeyS', c.v > want + 0.6 && c.v > 0.2);
+            if (want < 0.6 && Math.abs(c.v) < 0.8) { set('KeyS', false); set('Space', true); } else set('Space', false);
+            stuck = Math.abs(c.v) < 0.3 && want > 2 ? stuck + 1 : 0;
+            if (stuck > 60) { rev = 40; stuck = 0; }
+          }
+          await this.tick(1);
+          c = k.play.car;
+          if (stop && c && (dEnd < stop + 8 || left < 2.5) && Math.abs(c.v) < 0.6) break;
+          if (!stop && c && dEnd < 12) break;
+        }
+        for (const q of ['KeyA', 'KeyD', 'KeyW', 'KeyS']) keys.delete(q);
+        c = k.play.car;
+        return { ok: true, secs: +((this.frames - t1) / this.hz).toFixed(1), knocks: (k.crashlog || []).slice(n0).map((q) => `${q.what} ${q.v.toFixed(1)}${q.crash ? '!' : ''}`), at: c ? [+c.x.toFixed(1), +c.z.toFixed(1)] : null, off: c ? +Math.hypot(x - c.x, z - c.z).toFixed(1) : null };
+      },
+      /** Drive a course (x, z arrays, 4 m apart) as fast as its bends allow, round what is in the way. */
+      async follow(l, { top = 24, side = 5, brake = 5, secs = 300, until = () => false } = {}) {
+        let i = 0, rev = 0, stuck = 0, lane = 0, max = 0;
+        const n0 = (k.crashlog || []).length, t1 = this.frames, set = (code, on) => (on ? keys.add(code) : keys.delete(code)), trace = [];
+        for (let f = 0; f < secs * this.hz && !until(); f++) {
+          const c = k.play.car;
+          if (!c) break;
+          let bd = 1e9, bi = i;
+          for (let j = Math.max(0, i - 4); j < Math.min(l.n, i + 16); j++) { const d = Math.hypot(l.x[j] - c.x, l.z[j] - c.z); if (d < bd) { bd = d; bi = j; } }
+          i = bi;
+          const v = Math.max(0, c.v), hx = Math.sin(l.yaw[i]), hz = Math.cos(l.yaw[i]);
+          max = Math.max(max, v);
+          const ahead = (off) => { let m = 80; for (const o of [...k.play.d.traffic.cars, ...k.play.solids()]) { const dx = o.x - l.x[i] - hz * off, dz = o.z - l.z[i] + hx * off, al = dx * hx + dz * hz, si = Math.abs(dx * hz - dz * hx); if (al > 1 && al < m && si < 2.1) m = al; } return m; };
+          let gap = ahead(lane);
+          if (gap < 12 + v * 1.4) for (const off of [0, 3.1, -3.1]) { const x = l.x[i] + hz * off, z = l.z[i] - hx * off; if (k.game.ground_y(x, z) < 0.09 && ahead(off) > gap + 5) { gap = ahead(off); lane = off; } }
+          else if (lane && ahead(0) > 45) lane = 0;
+          let vt = top;
+          for (let j = i; j < Math.min(l.n, i + 34); j++) { const vb = Math.sqrt(side / Math.max(l.k[j], 0.001)); vt = Math.min(vt, Math.sqrt(vb * vb + 2 * brake * Math.max(0, (j - i - 1) * 4))); }
+          if (gap < 60) vt = Math.min(vt, Math.sqrt(2 * 5 * Math.max(0, gap - 8)) + 4);
+          const a = Math.min(l.n - 1, i + Math.max(2, Math.round((5 + v * 0.55) / 4)));
+          let e = Math.atan2(l.x[a] + Math.cos(l.yaw[a]) * lane - c.x, l.z[a] - Math.sin(l.yaw[a]) * lane - c.z) - c.yaw;
+          e = Math.atan2(Math.sin(e), Math.cos(e));
+          if (rev > 0) { rev--; set('KeyW', false); set('KeyS', true); set('KeyA', e < 0); set('KeyD', e > 0); }
+          else {
+            set('KeyA', e > 0.025); set('KeyD', e < -0.025); set('KeyW', c.v < vt - 0.3); set('KeyS', c.v > vt + 1);
+            stuck = Math.abs(c.v) < 0.4 && vt > 2 ? stuck + 1 : 0;
+            if (stuck > this.hz * 1.5) { rev = this.hz; stuck = 0; }
+          }
+          await this.tick(1);
+          if (f % (this.hz * 10) === 0) trace.push([i * 4, +c.v.toFixed(1), k.acts.side.races.place]);
+        }
+        for (const q of ['KeyA', 'KeyD', 'KeyW', 'KeyS']) keys.delete(q);
+        return { secs: +((this.frames - t1) / this.hz).toFixed(1), at: i * 4, max: +max.toFixed(1), trace, knocks: (k.crashlog || []).slice(n0).map((q) => `${q.what} ${q.v.toFixed(1)}${q.crash ? '!' : ''}`) };
+      },
+      key(code) { k.input.onKey(code); },
+      toasts: [],
+    });
+    const el = document.querySelector('.hud-toast');
+    if (el) new MutationObserver(() => el.textContent && T.toasts[T.toasts.length - 1] !== el.textContent && T.toasts.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  const shot = async (name) => {
+    await p.evaluate(() => window.__T.tick(3, true));
+    await p.screenshot({ path: `${OUT}/${TAG}_${name}.jpg`, quality: 88, type: 'jpeg' });
+    log('shot', `${OUT}/${TAG}_${name}.jpg`);
+  };
+  const ev = (f, a) => p.evaluate(f, a);
+  /** A car of type t on an open lane, facing along it. */
+  const seatIn = (t, minV = 9) =>
+    ev(async ([t, minV]) => {
+      const k = window.__kta, T = window.__T;
+      const [px, pz] = k.player();
+      let best = null;
+      T.L.forEach((l) => {
+        if (l.busOnly || l.vmax < minV || l.len < 90) return;
+        const i = Math.min(l.pts.length - 4, 4), d = Math.hypot(l.pts[i] - px, l.pts[i + 1] - pz);
+        if (!best || d < best.d) best = { d, x: l.pts[i], z: l.pts[i + 1], yaw: Math.atan2(l.pts[i + 2] - l.pts[i], l.pts[i + 3] - l.pts[i + 1]) };
+      });
+      k.teleport(best.x, best.z);
+      k.play.give(t, best.x, best.z, best.yaw);
+      await T.sleep(1500);
+      T.begin();
+      await T.tick(20);
+      return best;
+    }, [t, minV]);
+
+  for (const scene of SCENES.split(',')) {
+    if (scene === 'taxi' || scene === 'dodge') {
+      log('---', scene, JSON.stringify(await seatIn(3)));
+      const r = await ev(async (scene) => {
+        const k = window.__kta, T = window.__T, J = k.acts.side.taxi;
+        J.force.dodge = scene === 'dodge';
+        // a short trip: some 500 m on along the lanes
+        const c0 = k.play.car, a0 = T.near(c0.x, c0.z, c0.yaw);
+        let li = a0.li, m = -a0.s;
+        for (let i = 0; i < 40; i++) { if (m + T.L[li].len > 560 && T.L[li].len > 60) break; m += T.L[li].len; const nx = T.L[li].next.filter((q) => !T.L[q].busOnly); if (!nx.length) break; li = nx[0]; }
+        const q = T.L[li].pts, h = 2 * Math.floor(q.length / 4);
+        J.force.dest = { x: q[h], z: q[h + 1], name: '시험 목적지' };
+        for (let i = 0; i < 60 && J.fares.some((f) => f.st === 'out'); i++) await T.tick(5);
+        if (!J.on) T.key('KeyR');
+        await T.tick(10);
+        const out = { money0: k.play.money, on: J.on };
+        // someone puts a hand up ahead
+        for (let i = 0; i < 40 && !J.fares.length; i++) await T.tick(15);
+        if (!J.fares.length) J.callHere(40, 160);
+        out.hailer = J.state().fares[0];
+        return out;
+      }, scene);
+      log('shift', JSON.stringify(r));
+      if (!r.hailer) continue;
+      log('to them', JSON.stringify(await ev(async (h) => window.__T.drive(h.spot.x, h.spot.z, { until: () => { const J = window.__kta.acts.side.taxi, f = J.fares.find((q) => q.st === 'wait'); const c = window.__kta.play.car; return f && Math.hypot(f.w.x - c.x, f.w.z - c.z) < 24 && f.arm > 0.9; } }), r.hailer)));
+      log('state', JSON.stringify(await ev(() => window.__kta.acts.side.taxi.state())));
+      await shot(`${scene}_hail`);
+      await ev(async () => {
+        const J = window.__kta.acts.side.taxi, k = window.__kta, f = J.nearest();
+        if (!f) return;
+        const c = k.play.car, dx = f.w.x - c.x, dz = f.w.z - c.z, d = Math.hypot(dx, dz);
+        const [ex, ez] = [f.w.x + dx / d * 9, f.w.z + dz / d * 9], s = k.game.ground_y(ex, ez);
+        window.__side = [f.w.x + Math.sin(f.w.yaw) * 4 + Math.cos(f.w.yaw) * 1.5, s + 1.7, f.w.z + Math.cos(f.w.yaw) * 4 - Math.sin(f.w.yaw) * 1.5, f.w.x, s + 1.2, f.w.z];
+      });
+      const view = async (name, v, fov = 45) => {
+        const url = await ev(([v, fov]) => { const k = window.__kta; for (let i = 0; i < 6; i++) k.frame(...v, fov, false); return document.getElementById('view').toDataURL('image/jpeg', 0.9); }, [v, fov]);
+        fs.writeFileSync(`${OUT}/${TAG}_${name}.jpg`, Buffer.from(url.split(',')[1], 'base64'));
+        log('view', name);
+      };
+      const side = await ev(() => window.__side);
+      if (side) await view(`${scene}_person`, side);
+      const again = await ev(async () => {
+        const T = window.__T, J = window.__kta.acts.side.taxi, f = J.nearest();
+        return f ? T.drive(f.spot.x, f.spot.z) : null;
+      });
+      log('stopped', JSON.stringify(again), JSON.stringify(await ev(() => window.__kta.acts.side.taxi.state().line)));
+      await ev(async () => { const T = window.__T, J = window.__kta.acts.side.taxi; for (let i = 0; i < 60 && !J.fares.some((f) => f.st === 'come' && f.t > 0.8); i++) await T.tick(3); });
+      await shot(`${scene}_board`);
+      await ev(async () => { const T = window.__T, J = window.__kta.acts.side.taxi; for (let i = 0; i < 80 && !J.aboard; i++) await T.tick(5); await T.tick(35); });
+      const trip = await ev(() => window.__kta.acts.side.taxi.state());
+      log('aboard', JSON.stringify(trip));
+      await shot(`${scene}_go`);
+      const cv = await ev(() => { const c = window.__kta.play.car, cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), y = window.__kta.game.ground_y(c.x, c.z); const at = (lx, lz) => [c.x + lx * cs + lz * sn, c.z - lx * sn + lz * cs]; const a = at(-3.4, 2.6), b = at(0, -0.4); return [a[0], y + 1.7, a[1], b[0], y + 1.0, b[1]]; });
+      await view(`${scene}_inside`, cv, 50);
+      if (!trip.dest) continue;
+      const run = await ev(async (d) => window.__T.drive(d.x, d.z, { vmax: 15, secs: 700 }), trip.dest);
+      log('driven', JSON.stringify(run));
+      const end = await ev(async () => { const T = window.__T, k = window.__kta, J = k.acts.side.taxi; const before = J.state(); for (let i = 0; i < 40 && J.aboard; i++) await T.tick(3); await T.tick(24); return { before, after: J.state(), money: k.play.money, toasts: T.toasts.slice(-6), said: k.acts.side.bubbles.log.slice(-8), rec: k.acts.side.records.taxi, stars: k.play.stars }; });
+      log('paid', JSON.stringify(end));
+      await shot(`${scene}_paid`);
+      if (scene === 'dodge') {
+        const ch = await ev(async () => {
+          const T = window.__T, k = window.__kta, J = k.acts.side.taxi, m0 = k.play.money;
+          k.input.onKey('KeyF');
+          k.play.use(k.play.pv[0], k.play.pv[2], k.play.cv);
+          await T.tick(70);
+          const f = J.fares.find((q) => q.st === 'run');
+          const seen = f ? { x: f.w.x, z: f.w.z, t: f.t, far: Math.hypot(f.w.x - k.play.pv[0], f.w.z - k.play.pv[2]) } : null;
+          for (let i = 0; i < 6 && f && f.st === 'run'; i++) { k.teleport(f.w.x + 0.6, f.w.z); await T.tick(4); }
+          return { seen, st: f?.st, driving: k.play.driving, got: k.play.money - m0, rec: k.acts.side.records.taxi, said: k.acts.side.bubbles.log.slice(-2) };
+        });
+        log('caught', JSON.stringify(ch));
+      }
+      await ev(() => window.__T.end());
+    }
+    if (scene === 'race' || scene === 'day') {
+      // KTA_COURSE: which start; `day` only looks at a closed one
+      const id = process.env.KTA_COURSE ?? 'yanghwa';
+      const at = await ev(async (id) => {
+        const k = window.__kta, T = window.__T, R = k.acts.side.races;
+        for (let i = 0; i < 40 && !R.courses.length; i++) await T.sleep(250);
+        const l = R.courses.find((q) => q.c.id === id);
+        if (!l) return { none: R.courses.map((q) => q.c.id) };
+        const y = l.yaw[0], x = l.x[0] - Math.sin(y) * 16, z = l.z[0] - Math.cos(y) * 16;
+        k.teleport(x, z);
+        k.play.give(6, x, z, y);
+        k.play.money = 100000;
+        await T.sleep(2500);
+        T.begin();
+        await T.tick(25);
+        return { id, m: l.c.m, gates: l.gates.length, open: R.open() };
+      }, id);
+      log('---', scene, JSON.stringify(at));
+      if (at.none) continue;
+      await shot(`${scene}_start`);
+      log('at the start', JSON.stringify(await ev(async () => {
+        const k = window.__kta, T = window.__T, R = k.acts.side.races, l = R.near;
+        k.input.keys.add('KeyW');
+        for (let i = 0; i < 90 && !R.at; i++) await T.tick(1);
+        k.input.keys.delete('KeyW');
+        k.input.keys.add('Space');
+        await T.tick(20);
+        k.input.keys.delete('Space');
+        return { line: R.report().line, toasts: T.toasts.slice(-2), at: R.at?.c.id };
+      })));
+      await shot(`${scene}_line`);
+      const g = await ev(async () => { const k = window.__kta, T = window.__T, R = k.acts.side.races, m0 = k.play.money; T.key('KeyG'); await T.tick(40); return { m0, m1: k.play.money, r: R.report() }; });
+      log('grid', JSON.stringify(g));
+      if (scene === 'day') { await ev(() => window.__T.end()); continue; }
+      await shot('race_grid');
+      const part = await ev(async () => { const T = window.__T, R = window.__kta.acts.side.races; T.hz = 20; for (let i = 0; i < 80 && R.state !== 'race'; i++) await T.tick(1); return T.follow(R.cur, { secs: 14 }); });
+      log('off', JSON.stringify(part), JSON.stringify(await ev(() => window.__kta.acts.side.races.report().runners)));
+      await shot('race_go');
+      const mid = await ev(async () => { const T = window.__T, R = window.__kta.acts.side.races; const g = Math.floor(R.cur.gates.length / 2); return T.follow(R.cur, { secs: 120, until: () => R.gate >= g || R.state !== 'race' }); });
+      log('half', JSON.stringify(mid), JSON.stringify(await ev(() => window.__kta.acts.side.races.report())));
+      await shot('race_half');
+      const end = await ev(async () => { const T = window.__T, k = window.__kta, R = k.acts.side.races; const run = await T.follow(R.cur, { secs: 200, until: () => R.state !== 'race' }); await T.tick(8); return { run, money: k.play.money, stars: k.play.stars, r: R.report(), rec: k.acts.side.records.race, toasts: T.toasts.slice(-5) }; });
+      log('finish', JSON.stringify(end));
+      await shot('race_end');
+      await ev(async () => { window.__T.hz = 30; window.__T.end(); });
+    }
+    if (scene === 'shop') {
+      const at = await ev(async () => {
+        const k = window.__kta, T = window.__T, S = k.acts.side.shop;
+        for (let i = 0; i < 40 && !S.sites.length; i++) await T.sleep(250);
+        const [px, pz] = k.player();
+        const s = [...S.sites].sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz))[Number(new URLSearchParams(location.search).get('shop') ?? 0)];
+        const x = s.x + Math.sin(s.yaw) * 10.5, z = s.z + Math.cos(s.yaw) * 10.5;
+        k.teleport(x, z);
+        k.play.give(0, x, z, s.yaw + Math.PI);
+        k.play.money = 600000;
+        const c = k.play.car;
+        c.color = 0x8c2a2a;
+        await T.sleep(3000);
+        T.begin();
+        await T.tick(50);
+        window.__site = s;
+        return { x: s.x, z: s.z, yaw: s.yaw, r: S.report().built, bad: s.bad, car: [c.x, c.z] };
+      });
+      log('--- shop', JSON.stringify(at));
+      // dents, a cracked screen, two stars and no police yet
+      await ev(async () => { const k = window.__kta, c = k.play.car; c.dmg = new Float32Array(8); c.dmg.set([0.7, 0.3, 0.4, 0.2]); c.glassWeb = 3.4; c.eng = 40; k.play.stars = 2; await window.__T.tick(2); });
+      const view = async (name, v, fov = 50) => {
+        const url = await ev(([v, fov]) => { const k = window.__kta; for (let i = 0; i < 6; i++) k.frame(...v, fov, false); return document.getElementById('view').toDataURL('image/jpeg', 0.9); }, [v, fov]);
+        fs.writeFileSync(`${OUT}/${TAG}_${name}.jpg`, Buffer.from(url.split(',')[1], 'base64'));
+        log('view', name);
+      };
+      const w = (lx, lz) => [at.x + Math.cos(at.yaw) * lx + Math.sin(at.yaw) * lz, at.z - Math.sin(at.yaw) * lx + Math.cos(at.yaw) * lz];
+      const V = (a, y, b, y2) => [w(...a)[0], y, w(...a)[1], w(...b)[0], y2, w(...b)[1]];
+      await shot('shop_outside');
+      await view('shop_front', V([6.5, 13], 2.4, [0, 0], 1.9));
+      await view('shop_side', V([-10, 7], 3.2, [0, 0], 1.8));
+      const inn = await ev(async () => {
+        const k = window.__kta, T = window.__T, S = k.acts.side.shop, s = window.__site, keys = k.input.keys;
+        for (let i = 0; i < 300; i++) {
+          const c = k.play.car, dx = s.x - c.x, dz = s.z - c.z, d = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw);
+          let e = Math.atan2(dx, dz) - c.yaw;
+          e = Math.atan2(Math.sin(e), Math.cos(e));
+          const want = Math.min(3, Math.max(0, d * 0.6));
+          for (const [q, on] of [['KeyA', d > 2 && e > 0.03], ['KeyD', d > 2 && e < -0.03], ['KeyW', c.v < want - 0.2], ['KeyS', c.v > want + 0.4 && c.v > 0.2]]) on ? keys.add(q) : keys.delete(q);
+          if (d < 0.4) break;
+          await T.tick(1);
+        }
+        for (const q of ['KeyA', 'KeyD', 'KeyW', 'KeyS']) keys.delete(q);
+        keys.add('Space');
+        await T.tick(20);
+        keys.delete('Space');
+        const c = k.play.car;
+        return { at: [c.x, c.z], v: c.v, stars: k.play.stars, r: S.report() };
+      });
+      log('inside', JSON.stringify(inn));
+      await shot('shop_inside');
+      await view('shop_in', V([0.9, 8.6], 1.9, [0, -2], 1.3), 55);
+      const mid = await ev(async () => { const k = window.__kta, T = window.__T, c = k.play.car, was = { color: c.color, money: k.play.money, stars: k.play.stars }; T.key('KeyG'); await T.tick(45); return was; });
+      await shot('shop_dark');
+      const done = await ev(async () => { const k = window.__kta, T = window.__T, S = k.acts.side.shop; for (let i = 0; i < 40 && S.busy; i++) await T.tick(5); await T.tick(6); const c = k.play.car; return { color: c.color, dmg: !!c.dmg, eng: c.eng, web: c.glassWeb, money: k.play.money, stars: k.play.stars, yaw: c.yaw, last: S.last, rec: k.acts.side.records.shop, toasts: T.toasts.slice(-3) }; });
+      log('done', JSON.stringify(mid), JSON.stringify(done));
+      await shot('shop_out');
+      // the same again with a policeman looking on: the stars stay
+      const watched = await ev(async () => {
+        const k = window.__kta, T = window.__T, S = k.acts.side.shop, s = window.__site;
+        k.play.stars = 1;
+        k.play.police.push({ t: 0, x: s.x + Math.sin(s.yaw) * 13, z: s.z + Math.cos(s.yaw) * 13, yaw: s.yaw + Math.PI, color: 0xf2f2f0, route: 1, v: 0, steer: 0, stuck: 0, back: 0, seen: 0, seed: 0.4 });
+        await T.tick(3);
+        const line = S.report().line, sighted = k.play.sighted;
+        T.key('KeyG');
+        for (let i = 0; i < 40 && S.busy; i++) await T.tick(5);
+        return { line, sighted, stars: k.play.stars, state: k.play.state, last: S.last };
+      });
+      log('watched', JSON.stringify(watched));
+      // and out again onto the road
+      log('leaves', JSON.stringify(await ev(async () => { const k = window.__kta, T = window.__T; k.play.stars = 0; k.play.police.length = 0; k.play.officers.length = 0; const c = k.play.car, x = c.x, z = c.z; k.input.keys.add('KeyW'); await T.tick(50); k.input.keys.delete('KeyW'); return { moved: Math.hypot(k.play.car.x - x, k.play.car.z - z) }; })));
+      await ev(() => window.__T.end());
+    }
+  }
+  log('errors', errs.length, errs.slice(0, 5).join('\n'));
+} finally {
+  await b.close();
+}

@@ -7,6 +7,7 @@
 //   holding     E held behind someone takes hold of them (play/grab.ts)
 //   sitting     E by a bench, a shelter seat, a low wall or on a stair (play/sit.ts)
 //   taxis       E at the kerb hails one, F gets in, the map picks where to (sim/taxi.ts)
+//   side jobs   driving a taxi for a living, night races, the paint shop (play/sidejobs.ts)
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Play } from './play';
@@ -16,6 +17,7 @@ import type { Throws, Pickups } from './throw';
 import type { Grab } from './grab';
 import type { Sit } from './sit';
 import type { Taxi, TaxiDeps } from '../sim/taxi';
+import type { SideDeps, SideJobs } from './sidejobs';
 import type { People, Walker } from '../render/humans';
 import type { Parks } from '../render/parks';
 import { MODEL, type ModelLayer } from '../render/models';
@@ -45,6 +47,8 @@ export interface ActsDeps {
   toast: (t: string, ms?: number) => void;
   /** Something else has the player (a train ride, a shop's panel, the black market, the river). */
   busy: () => boolean;
+  /** What the side jobs need on top (play/sidejobs.ts). */
+  side: Pick<SideDeps, 'waypoint' | 'places' | 'mark' | 'pins' | 'app'>;
 }
 
 /** How long E is held to take hold of someone (s). */
@@ -59,6 +63,7 @@ export function acts(d: ActsDeps) {
   let grab: Grab | null = null;
   let sit: Sit | null = null;
   let taxi: Taxi | null = null;
+  let side: SideJobs | null = null;
   let t = 0, loading = false;
   let eHeld = 0, eDone = false, cd = 0, tossT = -1;
   const camDir = new THREE.Vector3();
@@ -99,6 +104,7 @@ export function acts(d: ActsDeps) {
     void import('../sim/taxi').then(
       (m) => (taxi = new m.Taxi({ game, play, traffic, map: d.map, card: d.card, lookOf: (i) => d.people.lookOf(i), hours: d.hours, addTime: d.addTime, toast: d.toast })),
     );
+    void import('./sidejobs').then((m) => (side = new m.SideJobs({ game, play, scene: d.scene, camera: d.camera, traffic, people: d.people, hours: d.hours, toast: d.toast, ...d.side })));
   };
 
   /** A bat, a pipe or an umbrella swung at a car: its window (play/glass.ts 'bat'), a small dent. */
@@ -152,6 +158,7 @@ export function acts(d: ActsDeps) {
         return false;
       }
       if (taxi?.state === 'waiting' && code === 'KeyF' && free() && taxi.board(pv[0], pv[2])) return true;
+      if (side?.key(code)) return true;
       if (sit?.seat && (code === 'KeyE' || code === 'Space' || code === 'KeyF')) {
         sit.stand();
         return true;
@@ -258,6 +265,7 @@ export function acts(d: ActsDeps) {
       grab?.update(dt, pv);
       taxi?.update(dt, pv);
       if (taxi?.riding && taxi.car) traffic.rider = taxi.car;
+      side?.update(dt, pv);
       if (throws) {
         throws.update(dt, pv);
         const w = play.arsenal.cur;
@@ -296,7 +304,7 @@ export function acts(d: ActsDeps) {
     },
     /** A vehicle not solid to the player (the taxi he rides). */
     ignoreCar: (c: CarInst) => !!taxi?.riding && c === taxi.car,
-    walkers: (): Walker[] => taxi?.walkers() ?? [],
+    walkers: (): Walker[] => [...(taxi?.walkers() ?? []), ...(side?.walkers() ?? [])],
     api: {
       acts: {
         load,
@@ -315,6 +323,9 @@ export function acts(d: ActsDeps) {
         },
         get taxi() {
           return taxi;
+        },
+        get side() {
+          return side;
         },
         state: () => ({ loaded: !!(throws && grab && sit && taxi), ...count, throw: throws?.stats() ?? null, grab: grab?.state() ?? null, sit: sit?.state() ?? null, taxi: taxi?.state_() ?? null, pickups: pickups?.near.map((l) => ({ w: l.w, x: +l.x.toFixed(1), z: +l.z.toFixed(1) })) ?? [] }),
         /** Debug: throw `w` from the hero along (dx, dy, dz) (one is given first). */
