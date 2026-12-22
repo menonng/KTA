@@ -18,6 +18,7 @@
 // to the 20-bone game skeleton; LODs come from meshoptimizer.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { join, dirname, basename } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
@@ -34,7 +35,7 @@ import { eastAsianFace, eyeTransplant } from './face_ea.mjs';
 
 const [EXTRACT, RB, OUT, TEX] = process.argv.slice(2);
 if (!TEX) throw new Error('usage: node people/build_people.mjs <extract.json> <Rocketbox root> <models out> <textures out>');
-const HERE = dirname(new URL(import.meta.url).pathname);
+const HERE = dirname(fileURLToPath(import.meta.url));
 const WORK = join(dirname(EXTRACT), 'people-work');
 const CMU = process.env.CMU || join(dirname(EXTRACT), 'cmu/repo/data');
 mkdirSync(WORK, { recursive: true });

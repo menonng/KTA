@@ -12,6 +12,7 @@ import { buildEntrances, updateEntrances } from './render/entrance';
 import { drawSkip, skipEmptyDraws } from './render/drawskip';
 import { checkSceneWalk, installSceneWalk, sceneWalk } from './render/scenewalk';
 import { CellCull } from './render/cellcull';
+import { installFarShadow } from './render/farshadow';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
 import { stationDump } from './render/stationdump';
@@ -42,7 +43,7 @@ import { installHeadBeams, updateHeadBeams, beamShare, headBeams } from './rende
 import { ShopPanel } from './hud/shopPanel';
 import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal';
 import { Post } from './render/post';
-import { installUltraMaterials } from './render/ultramat';
+import { installShadowLookups, installUltraMaterials } from './render/ultramat';
 import { installTopSnow, topSnowState, updateTopSnow } from './render/topsnow';
 import { Breath } from './render/breath';
 import { HD_NOW, loadTextures, upgradeTextures } from './render/textures';
@@ -216,6 +217,7 @@ async function boot() {
   skipEmptyDraws(renderer);
   if (params.has('noskip')) drawSkip.paused = true;
   installSpecularAA();
+  installShadowLookups();
   installUltraMaterials(renderer); // 최상: soft sun shadows, hashed cut-outs under TAA
   installTopSnow(); // snow on cars, benches, awnings (render/topsnow.ts): chunk text only
 
@@ -511,6 +513,10 @@ async function boot() {
   const riderBuf = new Float32Array(6 * 160);
   game.set_crowd_speeds(people.speedOf);
   scene.add(people.group);
+
+  // 최상: the sun's shadows go on past the near square (cars and people cast none out there).
+  const farShadow = installFarShadow(scene, env.sun, () => [people.group, carLayer.group, carried.group]);
+  if (farShadow) cellCull.wide = farShadow.due;
 
   const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
   await pause('건물 링');
@@ -2061,7 +2067,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     profLast,
     drawSkip,
     /** The per-frame walks: objects visited, spheres kept; check() compares both with three.js's own. */
-    walk: { stats: () => ({ ...sceneWalk, ...cullStats, cells: cellCull.stats }), check: () => ({ matrices: checkSceneWalk(scene), culls: checkCulls(scene, camera), cells: cellCull.check(viewTest(camera)) }) },
+    walk: { stats: () => ({ ...sceneWalk, ...cullStats, cells: cellCull.stats, farShadow: farShadow?.stats }), check: () => ({ matrices: checkSceneWalk(scene), culls: checkCulls(scene, camera), cells: cellCull.check(viewTest(camera)) }) },
     placeCull,
     /** Debug (drive tests): the camera, frames drawn, the traffic lanes. */
     cam: camera,
