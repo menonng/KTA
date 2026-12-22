@@ -474,7 +474,12 @@ impl World {
     fn prop_cell(&mut self, cx: i32, cz: i32) -> &props::PropCell {
         let k = (cx, cz);
         if self.prop_cell.as_ref().map_or(true, |c| c.key != k) {
-            let c = self.props.cell(&self.map, k, &|p| self.ground_height(p) + self.hill_top(p));
+            let pad = |b: u32, p: geom::P2| {
+                let t = self.terrain.as_ref()?;
+                let h = *self.pads.get(b as usize)?;
+                Some((h, h - t.at(p[0], p[1])))
+            };
+            let c = self.props.cell(&self.map, k, &|p| self.ground_height(p) + self.hill_top(p), &pad);
             self.props.prim_count += c.prims.len();
             self.prop_cell = Some(c);
         }
@@ -752,6 +757,7 @@ impl World {
             }
         }
         self.terrain = Some(t);
+        self.prop_cell = None;
     }
 
     /// The pad of the building whose corners' mean is (x, z), NaN when there is none there (the
@@ -860,6 +866,7 @@ impl World {
             self.grid.append_obstacles(&self.props.obstacles[first..]);
         }
         self.hill = Some(h);
+        self.prop_cell = None;
         self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|&bi| changed[bi as usize])).map(|(i, _)| i as u32).collect()
     }
 

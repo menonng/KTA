@@ -6,7 +6,7 @@
 // emission (a - 0.5) * 2. Horizontal artwork is trimmed to its content width
 // and the shader stretches the edge columns to the full sign width.
 
-import { wallLift } from './terrain';
+import { levelInstance, terrainOn, terrainT, wallBase } from './terrain';
 import * as THREE from 'three';
 import { detail } from './detail';
 import { snowTop } from './topsnow';
@@ -84,7 +84,7 @@ export class SignView implements SignInst {
   }
 }
 /** A sign as a plain object (a view's fields live on its prototype, so `{ ...s }` copies nothing). */
-const own = (s: SignInst): FillSign => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, w: s.w, h: s.h, label: s.label, vertical: s.vertical, mount: s.mount, iw: (s as FillSign).iw, fill: (s as FillSign).fill });
+const own = (s: SignInst): FillSign => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, w: s.w, h: s.h, label: s.label, vertical: s.vertical, mount: s.mount, iw: (s as FillSign).iw, fill: (s as FillSign).fill, base: (s as FillSign).base });
 
 export const MOUNT = { wall: 0, decal: 1, awning: 2, stand: 3, disc: 4, cross: 5 } as const;
 
@@ -310,15 +310,21 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
 
   /** The meshes of one cell's signs. */
   function buildCell(cellSigns: SignInst[], key: string) {
-    // a building stands level on its pad where the land slopes: its signs hang by it
+    // a building stands level on its pad where the land slopes: its signs hang by it, level too
     const input = withBlades(filled(key, cellSigns)).map((s) => {
-      if (s.mount === MOUNT.stand || (s as FillSign).fill === 2) return s;
+      if (s.mount === MOUNT.stand || !terrainOn()) return s;
+      if ((s as FillSign).fill === 2) return { ...own(s), base: terrainT(s.x, s.z) }; // (lifted already)
       const across = s.vertical || s.mount === MOUNT.disc;
       const bx = across ? Math.cos(s.yaw) : Math.sin(s.yaw), bz = across ? -Math.sin(s.yaw) : Math.cos(s.yaw);
       const back = s.mount === MOUNT.cross ? 0 : across ? s.w * 0.5 + 1.3 : 0.9;
-      const d = wallLift(s.x - bx * back, s.z - bz * back, s.y);
-      return Math.abs(d) < 0.02 ? s : { ...own(s), y: s.y + d };
+      return { ...own(s), base: wallBase(s.x - bx * back, s.z - bz * back, s.y, s.x, s.z) };
     });
+    // each face and box of them: the matrix at the sign's own level, whatever slopes under it
+    const place = (o: { x: number; y: number; z: number; yaw: number; base?: number }, w: number) => {
+      m4.compose(pos.set(o.x, o.base === undefined ? o.y : o.y + o.base - terrainT(o.x, o.z), o.z), q, scl);
+      if (o.base !== undefined) levelInstance(m4.elements, 0, Math.cos(o.yaw), -Math.sin(o.yaw), Math.max(0.2, w / 2));
+      return m4;
+    };
     const out: THREE.Object3D[] = [];
     let faceCount = 0;
     let boxCount = 0;
@@ -380,7 +386,8 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       list.forEach((f, i) => {
         q.setFromAxisAngle(up, f.yaw);
         if (f.pitch) q.multiply(qp.setFromAxisAngle(xAxis, f.pitch));
-        mesh.setMatrixAt(i, m4.compose(pos.set(f.x, f.y, f.z), q, scl.set(f.w, f.h, 1)));
+        scl.set(f.w, f.h, 1);
+        mesh.setMatrixAt(i, place(f, f.w));
       });
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
@@ -392,11 +399,12 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     }
 
     // Light boxes, panels, brackets and billboard legs.
-    type BoxI = { x: number; y: number; z: number; yaw: number; sx: number; sy: number; sz: number; col: THREE.Color; pitch?: number };
+    type BoxI = { x: number; y: number; z: number; yaw: number; sx: number; sy: number; sz: number; col: THREE.Color; pitch?: number; base?: number };
     const boxCells = new Map<string, BoxI[]>();
+    let base: number | undefined; // of the sign whose boxes are being added
     const add = (x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, col: THREE.Color, pitch?: number) => {
       const k = keyOf(x, z);
-      (boxCells.get(k) ?? boxCells.set(k, []).get(k)!).push({ x, y, z, yaw, sx, sy, sz, col, pitch });
+      (boxCells.get(k) ?? boxCells.set(k, []).get(k)!).push({ x, y, z, yaw, sx, sy, sz, col, pitch, base });
     };
     const discs: BoxI[] = [];
     const dark = new THREE.Color(0x2a2c30);
@@ -408,6 +416,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       const nx = Math.sin(s.yaw);
       const nz = Math.cos(s.yaw);
       const b = meta.box;
+      base = (s as FillSign).base;
       // Tangent along the wall for wall-mounted signs.
       const tx = Math.cos(s.yaw);
       const tz = -Math.sin(s.yaw);
@@ -427,7 +436,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         continue;
       }
       if (s.mount === MOUNT.disc) {
-        discs.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, sx: s.w + 0.05, sy: s.h + 0.05, sz: b?.depth ?? 0.1, col: new THREE.Color(b?.color ?? '#2a2f33') });
+        discs.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, sx: s.w + 0.05, sy: s.h + 0.05, sz: b?.depth ?? 0.1, col: new THREE.Color(b?.color ?? '#2a2f33'), base });
         const gap = Math.max(0.06, 0.62 - s.w * 0.5);
         const wx = Math.cos(s.yaw);
         const wz = -Math.sin(s.yaw);
@@ -508,7 +517,8 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       list.forEach((o, i) => {
         q.setFromAxisAngle(up, o.yaw);
         if (o.pitch) q.multiply(qp.setFromAxisAngle(xAxis, o.pitch));
-        boxes.setMatrixAt(i, m4.compose(pos.set(o.x, o.y, o.z), q, scl.set(o.sx, o.sy, o.sz)));
+        scl.set(o.sx, o.sy, o.sz);
+        boxes.setMatrixAt(i, place(o, o.sx));
         boxes.setColorAt(i, o.col);
       });
       boxes.castShadow = true;
@@ -526,7 +536,8 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       const dm = new THREE.InstancedMesh(cyl, boxMat, discs.length);
       discs.forEach((o, i) => {
         q.setFromAxisAngle(up, o.yaw);
-        dm.setMatrixAt(i, m4.compose(pos.set(o.x, o.y, o.z), q, scl.set(o.sx, o.sy, o.sz)));
+        scl.set(o.sx, o.sy, o.sz);
+        dm.setMatrixAt(i, place(o, o.sx));
         dm.setColorAt(i, o.col);
       });
       dm.castShadow = true;

@@ -19,7 +19,7 @@ import { L } from './tex';
 import { T } from './parts';
 import { STRIDE, type KitLayer } from './layer';
 import { FACADE_ROWS } from '../facadetable';
-import { padOf, terrainOn, terrainT } from '../terrain';
+import { padKeyOf, padOf, padOverride, terrainOn, terrainT } from '../terrain';
 import { boxSurface, type Climb, type Surface } from '../../play/climb';
 
 // ---- the shader's hashes in float32 ---------------------------------------------------------
@@ -278,6 +278,8 @@ export class FacadeKit {
 
   constructor(private game: Game, private layer: KitLayer, private ring: number, private far: number) {
     this.cellSize = game.ground_cell_size();
+    // (all of these hang on walls or stand on roofs, which are level)
+    for (const t of ASSEMBLED) layer.level.add(t);
   }
 
   private loadCell(cx: number, cz: number) {
@@ -498,16 +500,14 @@ export class FacadeKit {
     // The building is drawn lifted by its pad (render/terrain.ts padOf: the hillside's platforms,
     // a steep footprint's raised pad), not by the land under each part: the parts go up by the
     // difference.
-    // (A door, its name plate and a garage shutter stay on the land where the pad sinks the wall
-    // into the slope: the uphill side of a building stands up to 2.5 m in the ground.)
+    // (A door, its name plate and a garage shutter are on the land at their own place, not in the
+    // ground on the uphill side nor up on the plinth on the downhill side.)
     if (terrainOn()) {
       const pad = padOf(b.pts);
+      const yard = padOverride.has(padKeyOf(b.pts)); // (render/hillside.ts: its doors open on its own platform)
       for (const [t, a] of p) {
-        const ground = t === T.ENTRY || t === T.VNAME || t === T.SHUTTER;
-        for (let k = 0; k + 2 < a.length; k += STRIDE) {
-          const d = pad - terrainT(a[k], a[k + 2]);
-          a[k + 1] += ground ? Math.max(0, d) : d;
-        }
+        if (!yard && (t === T.ENTRY || t === T.VNAME || t === T.SHUTTER)) continue;
+        for (let k = 0; k + 2 < a.length; k += STRIDE) a[k + 1] += pad - terrainT(a[k], a[k + 2]);
       }
     }
     for (const [t, a] of p) if (Array.isArray(a)) p.set(t, new Float32Array(a));
@@ -1047,11 +1047,12 @@ export class FacadeKit {
    * The entrance steps and portal cheeks within `r` of (x, z) of the buildings planned in full,
    * with each one's pad (play/climb.ts surfaces: a step is stood on, a cheek keeps the player out).
    */
-  solids(x: number, z: number, r: number): { s: Solid; pad: number }[] {
-    const out: { s: Solid; pad: number }[] = [];
+  solids(x: number, z: number, r: number): { s: Solid; pad: number; yard: boolean }[] {
+    const out: { s: Solid; pad: number; yard: boolean }[] = [];
     for (const e of this.entries.values()) {
       if (e.level < 2 || !e.solids.length || Math.hypot(e.b.cx - x, e.b.cz - z) > r + e.b.r + 3) continue;
-      for (const s of e.solids) out.push({ s, pad: e.pad });
+      const yard = padOverride.has(padKeyOf(e.b.pts));
+      for (const s of e.solids) out.push({ s, pad: e.pad, yard });
     }
     return out;
   }
@@ -1068,9 +1069,9 @@ export class FacadeKit {
       if (seen !== this.planned || Math.hypot(x - at[0], z - at[1]) > 4) {
         seen = this.planned;
         at = [x, z];
-        surfs = this.solids(x, z, 24).map(({ s, pad }) => {
+        surfs = this.solids(x, z, 24).map(({ s, pad, yard }) => {
           // (on the land as the door is: see plan)
-          const pd = terrainOn() ? Math.max(pad, terrainT(s[0], s[1])) : 0;
+          const pd = terrainOn() ? (yard ? pad : terrainT(s[0], s[1])) : 0;
           return boxSurface('prop', s[0], s[1], s[2], s[3], s[4], s[5], s[6] > 0 ? { solid: s[6], pad: pd, tag: -7 } : { pad: pd, tag: -7 });
         });
       }

@@ -281,6 +281,7 @@ export class ModelLayer {
         list.forEach((it, i) => {
           q.setFromAxisAngle(up, it.yaw);
           inst.compose(p.set(it.x, it.y, it.z), q, s.set(it.sx, it.sy, it.sz));
+          if (it.level) levelInstance(inst.elements, 0, Math.cos(it.yaw), -Math.sin(it.yaw), it.level);
           part.mesh!.setMatrixAt(i, m4.multiplyMatrices(inst, part.local));
           part.mesh!.setColorAt(i, c.set(it.color ?? 0xffffff));
         });

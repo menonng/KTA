@@ -377,9 +377,11 @@ async function boot() {
     scene.add(kit.group);
     props.kit = kit.sink;
   }
+  /** How much higher than the land a shop front hangs (render/terrain.ts): the building is level. */
+  const hung = (g: SignInst) => wallBase(g.x - Math.sin(g.yaw) * 0.9, g.z - Math.cos(g.yaw) * 0.9, g.mount === 6 ? 1 : g.y, g.x, g.z) - terrainT(g.x, g.z);
   const shutters: ModelInst[] = signs
     .filter((g) => g.mount === 6)
-    .map((g) => ({ m: MODEL.shutter, x: g.x, y: 0.1, z: g.z, yaw: g.yaw, sx: g.w / 1.08, sy: g.h / 2.4, sz: 1 }));
+    .map((g) => ({ m: MODEL.shutter, x: g.x, y: 0.1 + hung(g), z: g.z, yaw: g.yaw, sx: g.w / 1.08, sy: g.h / 2.4, sz: 1, level: g.w / 2 }));
   const cvs = signs
     .map((g, i) => ({ g, i }))
     .filter(({ g }) => g.mount === 0 && !g.vertical && g.y < 5 && /^(GG24|CUZ|SIX-TEN)/.test(atlas.signs[g.label]?.t ?? ''))
@@ -392,7 +394,7 @@ async function boot() {
     .map(({ g, i }) => {
       const meta = atlas.signs[g.label];
       const cat = shopCategory(meta?.c ?? 'retail', meta?.t ?? '');
-      return { g, cat, week: hoursFor(cat, i * 2654435761 + g.label) };
+      return { g, cat, week: hoursFor(cat, i * 2654435761 + g.label), up: NaN };
     })
     .filter((s) => !['rent', 'church', 'stack', 'exit'].includes(s.cat));
   setShopPlans(shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, cat })));
@@ -418,9 +420,10 @@ async function boot() {
     closedKey = key;
     models.set(
       'closed',
-      closed.map(({ g }) => {
-        const hgt = Math.min(3.2, g.y - g.h / 2 - 0.05);
-        return { m: MODEL.shutter, x: g.x, y: 0.05, z: g.z, yaw: g.yaw, sx: Math.min(g.w, 9) / 1.08, sy: hgt / 2.4, sz: 1 };
+      closed.map((s) => {
+        const g = s.g, hgt = Math.min(3.2, g.y - g.h / 2 - 0.05), w = Math.min(g.w, 9);
+        if (s.up !== s.up) s.up = hung(g); // (asked once: the core looks the building up)
+        return { m: MODEL.shutter, x: g.x, y: 0.05 + s.up, z: g.z, yaw: g.yaw, sx: w / 1.08, sy: hgt / 2.4, sz: 1, level: w / 2 };
       }),
     );
     models.flush();

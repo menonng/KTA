@@ -127,6 +127,8 @@ export class PropStreamer {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true).onUpload(disposeArray));
     g.setAttribute('color', new THREE.BufferAttribute(col, 4, true).onUpload(disposeArray));
+    // (on sloping land: what is on a building goes up with it, render/terrain.ts)
+    if (d[9]) g.setAttribute('ktaPad', new THREE.BufferAttribute(new Float32Array(buf, d[8], d[9]).slice(), 2).onUpload(disposeArray));
     g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
     g.computeBoundingSphere();
     (g.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);
