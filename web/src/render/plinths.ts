@@ -13,11 +13,15 @@
 //   storeys   over 2.8 m the drop is a storey or more, and on Seoul's slopes that is where the
 //             building's lower floors look out: a glazed shop front at the foot, windows over it,
 //             in render or tile of the wall's own shade
+// Nothing is drawn across a front one walks in by (openings.ts) or an open side of a piloti car park
+// built in 3D (piloti.ts, pilotimask.ts): the building may stand up to 0.5 m over the ground there.
 // All are painted on canvases the first time they are drawn (bmtex.ts lazyCanvasTexture).
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { lazyCanvasTexture } from './bmtex';
 import { dropAfterUpload } from './lean';
+import { OPENINGS, OPENINGS_HEAD } from './openings';
+import { PILOTI_MASK, PILOTI_OPEN_HEAD } from './pilotimask';
 import { PAD_ON } from './terrain';
 
 function rng(seed: number) {
@@ -202,6 +206,26 @@ function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) 
   return t;
 }
 
+/** One program for the three faces: the wall left undrawn in the openings. (The shadow keeps the
+ * whole wall, as the façade's does over it: a shop or a car park is in the building's shade.) */
+function cutOpenings(s: THREE.WebGLProgramParametersWithUniforms) {
+  Object.assign(s.uniforms, OPENINGS, PILOTI_MASK);
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec4 vKP;\nflat varying vec3 vKN;')
+    // (every plinth's mesh stands at the origin: its positions are the map's)
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKP = vec4(position, ktaPad.x);\nvKN = normal;');
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', `#include <common>\nvarying vec4 vKP;\nflat varying vec3 vKN;\n${OPENINGS_HEAD}\n${PILOTI_OPEN_HEAD}`)
+    .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (kOpening(vKP.xyz, vKP.w, vKN) || kPilotiOpen(vKP.xz - vKN.xz * 0.6)) discard;');
+}
+function material(map: THREE.Texture, roughness: number) {
+  // (vertex colours on all three, white but for the storeys: the same program)
+  const m = new THREE.MeshStandardMaterial({ map, roughness, metalness: 0, vertexColors: true });
+  m.onBeforeCompile = cutOpenings;
+  m.customProgramCacheKey = () => 'kta-plinth';
+  return m;
+}
+
 /** Plinths taller than this (m, the most of a wall) are faced in granite, a hash of the rest too. */
 const GRANITE_FROM = 2.2;
 
@@ -225,19 +249,34 @@ export class Plinths {
   private d = new Float32Array(0);
   private at: [number, number] = [0, 0];
   private busy = false;
-  private mats?: { concrete: THREE.Material; granite: THREE.Material; storeys: THREE.Material };
+  private mats = {
+    concrete: material(tex(512, 256, concrete), 0.93),
+    granite: material(tex(512, 307, granite), 0.93),
+    storeys: material(tex(512, 1024, storeys), 0.62),
+  };
+  /** The programs are in (`load`'s compile): nothing goes into the scene before. */
+  private ready: Promise<unknown> = Promise.resolve();
+  private laid = false;
 
   /**
    * Lay out every plinth the core lists, once the first frames are drawn. `build` again once the
    * hillside pilot is in (its houses then stand on their own platforms and are left out): only
    * the cells whose walls changed are built again.
    */
-  static load(game: Game, scene: THREE.Scene) {
+  static load(game: Game, scene: THREE.Scene, compile?: (o: THREE.Object3D) => Promise<unknown>) {
     const p = new Plinths();
+    p.ready = compile?.(p.samples()) ?? p.ready;
     p.group.name = 'plinths';
     scene.add(p.group);
     void p.build(game);
     return p;
+  }
+
+  /** One wall in each material, as the cells' meshes are made (only to compile the program). */
+  private samples() {
+    const g = new THREE.Group(), d = new Float32Array([0, 0, 2, 0, 0, -0.6, 0, 0, 2, 0, 0, -3.2, 0, 0, 2, 0, 0, -4]);
+    for (const m of this.cell(d, [0, 6, 12])) g.add(m);
+    return g;
   }
 
   async build(game: Game) {
@@ -269,6 +308,8 @@ export class Plinths {
       const j = ((k % 65536) + 65536 + 32768) % 65536 - 32768;
       this.cells.set(k, { sig, meshes: [], offs, x: ((k - j) / 65536 + 0.5) * CELL, z: (j + 0.5) * CELL, full: false, done: false });
     }
+    await this.ready;
+    this.laid = true;
     await this.lay();
   }
 
@@ -276,7 +317,7 @@ export class Plinths {
   update(x: number, z: number) {
     if (Math.hypot(x - this.at[0], z - this.at[1]) < 60) return;
     this.at = [x, z];
-    void this.lay();
+    if (this.laid) void this.lay();
   }
 
   /** Build what the distance asks for, nearest first, SLICE ms a frame. */
@@ -324,11 +365,6 @@ export class Plinths {
 
   /** The meshes of one cell's walls (offsets into `d`). */
   private cell(d: Float32Array, offs: number[]): THREE.Mesh[] {
-    this.mats ??= {
-      concrete: new THREE.MeshStandardMaterial({ map: tex(512, 256, concrete), roughness: 0.93, metalness: 0 }),
-      granite: new THREE.MeshStandardMaterial({ map: tex(512, 307, granite), roughness: 0.93, metalness: 0 }),
-      storeys: new THREE.MeshStandardMaterial({ map: tex(512, 1024, storeys), roughness: 0.62, metalness: 0, vertexColors: true }),
-    };
     const parts = { concrete: [] as number[], granite: [] as number[] }, low: number[] = [];
     for (const o of offs) {
       const tall = -d[o + 5] - 0.4;
@@ -362,6 +398,7 @@ export class Plinths {
       g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       g.setAttribute('ktaPad', new THREE.BufferAttribute(pad, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(k * 16).fill(255), 4, true));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere();
       g.userData.noSplit = true; // lifted by the pad: nothing to bend
@@ -396,7 +433,7 @@ export class Plinths {
         const v0 = q < 0 ? 0.002 : q === 0 ? 0.002 : 0.502, v1 = q < 0 ? 0.01 : q === 0 ? 0.498 : 0.998;
         const k = pos.length / 3;
         pos.push(ax, y0, az, ax, y1, az, bx, y1, bz, bx, y0, bz);
-        for (let j = 0; j < 4; j++) nrm.push(nx, 0, nz), pad.push(pd, PAD_ON), col.push(...tint);
+        for (let j = 0; j < 4; j++) nrm.push(nx, 0, nz), pad.push(pd, PAD_ON), col.push(...tint.map((c) => Math.round(c * 255)), 255);
         uv.push(0, v0, 0, v1, bays, v1, bays, v0);
         idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
       }
@@ -406,12 +443,12 @@ export class Plinths {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('ktaPad', new THREE.Float32BufferAttribute(pad, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('color', new THREE.Uint8BufferAttribute(col, 4, true));
     g.setIndex(idx);
     g.computeBoundingSphere();
     g.userData.noSplit = true;
     dropAfterUpload(g);
-    const mesh = new THREE.Mesh(g, this.mats!.storeys);
+    const mesh = new THREE.Mesh(g, this.mats.storeys);
     mesh.name = 'plinth-storeys';
     mesh.castShadow = true;
     mesh.receiveShadow = true;

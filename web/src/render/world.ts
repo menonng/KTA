@@ -1931,13 +1931,13 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
         '#include <common>',
         `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad)) discard;\n${FACADE}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad, vWN)) discard;\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FACADE_NORMAL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-18-q' + Q.shader + reliefKey() + roomHQKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-19-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 
