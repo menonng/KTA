@@ -1981,6 +1981,16 @@ impl Props {
                                 pole = q;
                             }
                         }
+                        // (between a street and a slip road both push it back and forth: past the slip)
+                        if ctx.out_of_carriageway(pole, 0.5).is_some() {
+                            let at = |k: i32| {
+                                let o = half + 0.9 + k as f32;
+                                [cpos[0] + dir[0] * 3.4 + right[0] * o, cpos[1] + dir[1] * 3.4 + right[1] * o]
+                            };
+                            if let Some(q) = (1..=10).map(at).find(|q| ctx.out_of_carriageway(*q, 0.5).is_none()) {
+                                pole = q;
+                            }
+                        }
                         let reach = (if oneway { half } else { half * 0.5 + 1.5 }).clamp(3.0, 7.5);
                         self.signal_heads.extend_from_slice(&[0.0, pole[0], pole[1], yaw_of([-dir[0], -dir[1]]), g, site as f32, reach]);
                         self.obstacle(pole, 0.0, 0.16, 0.16, 6.0);
