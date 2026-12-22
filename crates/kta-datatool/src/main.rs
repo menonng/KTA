@@ -1223,6 +1223,9 @@ fn main() {
     if args.get(1).map(String::as_str) == Some("--patch-roadjoins") && args.len() >= 4 {
         return roads::patch_roadjoins(&args);
     }
+    if args.get(1).map(String::as_str) == Some("--patch-exits") && args.len() >= 5 {
+        return roads::patch_exits(&args);
+    }
     if args.get(1).map(String::as_str) == Some("--patch-roadgaps") && args.len() >= 5 {
         return roads::patch_roadgaps(&args);
     }

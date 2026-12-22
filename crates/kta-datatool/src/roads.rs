@@ -1207,3 +1207,70 @@ pub fn patch_roadjoins(args: &[String]) {
         write_tiles(dir, &man_path, &man_txt, &tiles, t);
     }
 }
+
+/// `kta-datatool --patch-exits <tiles_dir> <region> x,z [x,z ...] [--dry]`: street entrances of
+/// the subway that a road added later runs through (`examples/entroad.rs` lists them) go to the
+/// nearest place, up to 20 m off and turned as they are, where their opening is clear of every
+/// carriageway, building and other opening. One that stands clear is left alone.
+pub fn patch_exits(args: &[String]) {
+    use kta_core::subway::{entrance_rect, rects_overlap, settle_entrances};
+    const REACH: f32 = 20.0;
+    let dir = std::path::Path::new(&args[2]);
+    let (man_path, man_txt, t, mut tiles) = read_tiles(dir, &args[3]);
+    for a in args[4..].iter().filter(|a| !a.starts_with("--")) {
+        let v: Vec<f32> = a.split(',').map(|x| x.parse().expect("x,z")).collect();
+        let to = [v[0], v[1]];
+        let Some((ti, ei)) = tiles.iter().enumerate().flat_map(|(ti, t)| t.2.entrances.iter().enumerate().map(move |(ei, e)| (ti, ei, dist2([e.x, e.z], to)))).filter(|e| e.2 < 4.0).min_by(|a, b| a.2.total_cmp(&b.2)).map(|e| (e.0, e.1)) else {
+            eprintln!("no entrance at {a}");
+            continue;
+        };
+        let e = data::Entrance { ..tiles[ti].2.entrances[ei] };
+        let at = [e.x, e.z];
+        let near = |p: P2, r: f32| (p[0] - at[0]).abs() < r && (p[1] - at[1]).abs() < r;
+        let (mut segs, mut walls, mut others) = (Vec::new(), Vec::new(), Vec::new());
+        for (_, _, m) in &tiles {
+            for (ri, r) in m.roads.iter().enumerate().filter(|(_, r)| !matches!(r.kind & !ONEWAY, road::PEDESTRIAN | road::FOOTWAY)) {
+                if m.ext(ri).layer == 0 {
+                    segs.extend(r.pts.windows(2).filter(|s| dist2(closest_on_segment(at, s[0], s[1]).0, at) < 60.0 * 60.0).map(|s| (s[0], s[1], r.width * 0.5 + 0.35)));
+                }
+            }
+            walls.extend(m.buildings.iter().filter(|b| b.pts.iter().any(|&p| near(p, 80.0))).map(|b| b.pts.clone()));
+            others.extend(m.entrances.iter().filter(|o| near([o.x, o.z], 60.0) && [o.x, o.z] != at).map(|o| data::Entrance { ..*o }));
+        }
+        // (as the game has them: turned out of each other's way)
+        settle_entrances(&mut others);
+        let clear = |x: f32, z: f32| {
+            let c = data::Entrance { x, z, ..e };
+            let rect = entrance_rect(&c);
+            let q = rect.corners();
+            !others.iter().any(|o| rects_overlap(&rect, &entrance_rect(o)))
+                && (0..=8).all(|i| {
+                    (0..=4).all(|j| {
+                        // (corners in order round the opening)
+                        let (u, w) = (i as f32 / 8.0, j as f32 / 4.0);
+                        let mix = |k: usize| (q[0][k] * (1.0 - u) + q[1][k] * u) * (1.0 - w) + (q[3][k] * (1.0 - u) + q[2][k] * u) * w;
+                        let p = [mix(0), mix(1)];
+                        segs.iter().all(|s| dist2(closest_on_segment(p, s.0, s.1).0, p) >= s.2 * s.2) && !walls.iter().any(|b| point_in_polygon(p, b))
+                    })
+                })
+        };
+        let n = (REACH * 4.0) as i32;
+        let mut best = (-n..=n)
+            .flat_map(|i| (-n..=n).map(move |j| (i as f32 * 0.25, j as f32 * 0.25)))
+            .map(|(x, z)| (x.hypot(z), x, z))
+            .filter(|c| c.0 <= REACH)
+            .collect::<Vec<_>>();
+        best.sort_by(|a, b| a.0.total_cmp(&b.0));
+        match best.into_iter().find(|&(_, x, z)| clear(e.x + x, e.z + z)) {
+            Some((d, x, z)) => {
+                eprintln!("exit {} at ({:.1}, {:.1}) moved {d:.1} m to ({:.1}, {:.1})", e.exit_no, e.x, e.z, e.x + x, e.z + z);
+                let o = &mut tiles[ti].2.entrances[ei];
+                (o.x, o.z) = (e.x + x, e.z + z);
+            }
+            None => eprintln!("exit {} at ({:.1}, {:.1}): no clear place within {REACH} m", e.exit_no, e.x, e.z),
+        }
+    }
+    if !args.iter().any(|a| a == "--dry") {
+        write_tiles(dir, &man_path, &man_txt, &tiles, t);
+    }
+}
