@@ -582,17 +582,20 @@ fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], left: f32, right: f32, y0:
     for (p, y) in hairpins {
         let r = left.abs().max(right.abs());
         let rim: Vec<P2> = (0..=12).map(|k| (k as f32 / 12.0 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| [p[0] + r * c, p[1] + r * s]).collect();
-        fan(rb, p, &rim, y - 0.0005);
+        // (a footbridge's stair folding back keeps its own paving)
+        let base = kind_attr as u32 & 15;
+        let foot = matches!(base as u8, road::FOOTWAY | road::PEDESTRIAN);
+        fan(rb, p, &rim, y - 0.0005, if foot { base as f32 } else { road::SERVICE as f32 });
     }
 }
 
 /// A fan of plain asphalt about `o` (the shader's carriageway with no width of its own: no lines,
 /// no gutter), facing up.
-fn fan(rb: &mut RoadBuf, o: P2, rim: &[P2], y: f32) {
+fn fan(rb: &mut RoadBuf, o: P2, rim: &[P2], y: f32, kind: f32) {
     let base = (rb.pos.len() / 3) as u32;
     for p in std::iter::once(&o).chain(rim) {
         rb.pos.extend_from_slice(&[p[0], y, p[1]]);
-        rb.attr.extend_from_slice(&[p[0] - o[0], p[1] - o[1], road::SERVICE as f32, 0.0]);
+        rb.attr.extend_from_slice(&[p[0] - o[0], p[1] - o[1], kind, 0.0]);
         rb.nrm.extend_from_slice(&[0, 127, 0]);
     }
     for k in 0..rim.len() as u32 - 1 {
@@ -761,7 +764,7 @@ pub fn joint_fill(rb: &mut RoadBuf, m: &MapData, ids: &[u32], within: Option<(P2
                 }
             }
             rim.push([v[0] + cb[0], v[1] + cb[1]]);
-            fan(rb, v, &rim, y);
+            fan(rb, v, &rim, y, road::SERVICE as f32);
         }
     });
     for c in corners(m, ids, within) {
@@ -779,7 +782,7 @@ pub fn joint_fill(rb: &mut RoadBuf, m: &MapData, ids: &[u32], within: Option<(P2
                 [c.c[0] + k * c.r, c.c[1] + s * c.r]
             })
             .collect();
-        fan(rb, c.p, &rim, y);
+        fan(rb, c.p, &rim, y, road::SERVICE as f32);
     }
 }
 
@@ -814,7 +817,7 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     // Off the ground (ramps, flyovers, underpasses): the solved profile, crossing points included.
     let (pts, lift) = m.road_profile(i).unwrap_or((&r.pts, &[]));
     ribbon(rb, pts, lift, h, -h, road_y(base) + eps, kind_attr, h);
-    if oneway && lift.is_empty() {
+    if oneway {
         median_fill(rb, m, i, near, road_y(base) + eps, kind_attr);
     }
 }
@@ -867,14 +870,15 @@ fn median_fill(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>, y:
             continue;
         }
         if let (Some(g0), Some(g1)) = (mg.gap[k], mg.gap[k + 1]) {
-            if g0.max(g1) >= 0.15 {
+            // (on a deck or in a cutting the lanes are the structure's: crate::roadlevel)
+            if g0.max(g1) >= 0.15 && [k, k + 1].iter().all(|&q| m.road_lift(i, pts[q]).abs() < 0.3) {
                 let base = (rb.pos.len() / 3) as u32;
                 for kk in [k, k + 1] {
                     let (nv, s) = nrm[kk];
                     let p = pts[kk];
                     let g = mg.gap[kk].unwrap();
                     for o in [h, h + g] {
-                        rb.pos.extend_from_slice(&[p[0] + nv[0] * o * s, y, p[1] + nv[1] * o * s]);
+                        rb.pos.extend_from_slice(&[p[0] + nv[0] * o * s, y + m.road_lift(i, p), p[1] + nv[1] * o * s]);
                         rb.attr.extend_from_slice(&[mg.cum[kk], x_of(o), kind_attr, h]);
                         rb.nrm.extend_from_slice(&[0, 127, 0]);
                     }

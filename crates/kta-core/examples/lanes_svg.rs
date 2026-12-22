@@ -94,7 +94,7 @@ fn main() {
     let t1 = std::time::Instant::now();
     for cz in r0..=r1 {
         for cx in c0..=c1 {
-            std::hint::black_box(kta_core::lanes::cell(&w.map, &w.cells, &w.levels.joints, (cx, cz)));
+            std::hint::black_box(kta_core::lanes::cell(&w.map, &w.cells, &w.levels.joints, (&w.props.crosswalks, &w.props.stop_lines, &w.props.signal_points), (cx, cz)));
         }
     }
     println!("lane-mark cells: {:.1} ms with guide lines (cached), {:.1} ms without", (t1 - t0).as_secs_f64() * 1e3, t1.elapsed().as_secs_f64() * 1e3);

@@ -17,6 +17,8 @@ pub const KERB_H: f32 = 0.15;
 pub const SIDEWALK: u8 = crate::mesh::SIDEWALK;
 pub const KERB: u8 = 11;
 pub const SKIRT: u8 = 12;
+/// The planted middle of a roundabout's island.
+pub const PLANTED: u8 = 13;
 
 /// Pavement width per road class (one side).
 pub fn pavement_width(kind: u8) -> f32 {
@@ -663,7 +665,48 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
             }
         }
     }
+    for isle in &m.islands {
+        let (lo, hi) = bbox(isle);
+        if reaches(lo, hi) {
+            island(rb.as_deref_mut(), &mut g, isle);
+        }
+    }
     g
+}
+
+/// A roundabout's middle: a paved ring 1.2 m wide behind the kerb (all of it when small) round
+/// low planting.
+fn island(mut rb: Option<&mut RoadBuf>, g: &mut Ground, isle: &[P2]) {
+    let n = isle.len();
+    let c = [isle.iter().map(|p| p[0]).sum::<f32>() / n as f32, isle.iter().map(|p| p[1]).sum::<f32>() / n as f32];
+    let least = isle.iter().map(|p| dist2(*p, c).sqrt()).fold(f32::MAX, f32::min);
+    let ring = if least < 2.4 { least } else { 1.2 };
+    let mut along = 0.0f32;
+    let inner = |p: P2| {
+        let l = dist2(p, c).sqrt().max(1e-3);
+        let k = 1.0 - ring / l;
+        [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]
+    };
+    for k in 0..n {
+        let (a, b) = (isle[k], isle[(k + 1) % n]);
+        let l = dist2(a, b).sqrt().max(1e-3);
+        let t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        let frame = |p: P2| {
+            let d = [p[0] - a[0], p[1] - a[1]];
+            [along + d[0] * t[0] + d[1] * t[1], (d[0] * t[1] - d[1] * t[0]).abs()]
+        };
+        let (ia, ib) = (inner(a), inner(b));
+        emit(rb.as_deref_mut(), g, &[(a, Edge::Kerb), (b, Edge::None), (ib, Edge::None), (ia, Edge::None)], 0.0, ring, &frame);
+        if ring < least {
+            g.push_poly(&[ia, ib, c], KERB_H);
+            if let Some(rb) = rb.as_deref_mut() {
+                let v = [ia, ib, c].map(|p| push_v(rb, [p[0], KERB_H, p[1]], [p[0] - c[0], p[1] - c[1], PLANTED as f32, least], [0, 127, 0]));
+                let up = (ib[0] - ia[0]) * (c[1] - ia[1]) - (ib[1] - ia[1]) * (c[0] - ia[0]) < 0.0;
+                rb.idx.extend_from_slice(&if up { [v[0], v[1], v[2]] } else { [v[0], v[2], v[1]] });
+            }
+        }
+        along += l;
+    }
 }
 
 fn push_v(rb: &mut RoadBuf, p: [f32; 3], attr: [f32; 4], n: [i8; 3]) -> u32 {

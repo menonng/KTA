@@ -544,9 +544,17 @@ export class Traffic {
       });
       if (best < 0) continue;
       const p = sig.points[best];
-      // Stop line: crossing centre at half + 4.5 m from the junction point, 1.8 m half
-      // length, line 1.5 m before it.
-      const s = L.len - Math.max(0, p.half + 7.8 - bd);
+      // At the line painted across this lane (kta_core props, behind the crossing), the last one
+      // before the junction; without one, where the crossing's would be.
+      let s = L.len - Math.max(0, p.half + 7.8 - bd);
+      let ds = 1e9;
+      for (const q of sig.stopLines) {
+        const dx = q.x - ex, dz = q.z - ez;
+        if (dx * dx + dz * dz > 3600 || q.hx * hx + q.hz * hz < 0.8) continue;
+        const back = -(dx * hx + dz * hz);
+        const side = Math.abs(dx * hz - dz * hx);
+        if (back > -8 && back < ds && side < q.w * 0.5) [ds, s] = [back, L.len - Math.max(0, back)];
+      }
       if (s < 4) continue;
       L.stop = { s, site: p.site, group: sig.groupOf(p.site, hx, hz) };
     }

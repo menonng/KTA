@@ -296,6 +296,7 @@ impl WorldBoot {
                 let wall_boxes = lv.wall_boxes(&self.map, &walls);
                 drop(s);
                 self.map.levels = Some(std::sync::Arc::new(lv));
+                self.map.islands = lanes::islands(&self.map);
                 let s = prof::span("1 props");
                 let mut props = Props::new(&self.map);
                 drop(s);
@@ -425,7 +426,7 @@ impl World {
     /// Lane marking decals of streaming cell (cx, cz) (crate::lanes::cell), colour guide lines
     /// (crate::guide) after them.
     pub fn lane_marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
-        let mut v = lanes::cell(&self.map, &self.cells, &self.levels.joints, (cx, cz));
+        let mut v = lanes::cell(&self.map, &self.cells, &self.levels.joints, (&self.props.crosswalks, &self.props.stop_lines, &self.props.signal_points), (cx, cz));
         v.extend(guide::cell(&self.map, &self.cells, &self.levels.joints, &self.props.crosswalks, (cx, cz), &self.guide));
         v
     }

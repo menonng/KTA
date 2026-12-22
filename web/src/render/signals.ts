@@ -178,6 +178,8 @@ export class Signals {
   readonly group = new THREE.Group();
   readonly sites: Site[] = [];
   readonly points: SignalPoint[] = [];
+  /** Painted stop lines: centre, the direction of the traffic that stops there, width. */
+  readonly stopLines: { x: number; z: number; hx: number; hz: number; w: number }[] = [];
   private t = 0;
   private lamps: Lamp[] = [];
   private lampMesh: THREE.InstancedMesh | null = null;
@@ -195,6 +197,7 @@ export class Signals {
   ) {
     for (let i = 0; i < sites.length; i += 4) this.sites.push({ x: sites[i], z: sites[i + 1], axis: sites[i + 2], offset: (sites[i + 3] * 13.7) % CYCLE });
     for (let i = 0; i < points.length; i += 4) this.points.push({ x: points[i], z: points[i + 1], half: points[i + 2], site: points[i + 3] });
+    for (let i = 0; i < stops.length; i += 4) this.stopLines.push({ x: stops[i], z: stops[i + 1], hx: -Math.sin(stops[i + 2]), hz: -Math.cos(stops[i + 2]), w: stops[i + 3] });
     this.build(heads, stops, groundY);
   }
 

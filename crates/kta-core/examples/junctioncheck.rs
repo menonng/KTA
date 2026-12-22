@@ -447,7 +447,8 @@ fn main() {
                 g(&mut over_cw);
             }
             let ra = ra.get_or_insert_with(|| surface(&w, k, &degree));
-            if ra.at(p) & CAR == 0 {
+            // (a deck's or a cutting's own lines lie on asphalt drawn elsewhere)
+            if ra.at(p) & CAR == 0 && d[1].abs() < 0.12 {
                 g(&mut off_road);
             }
         }
