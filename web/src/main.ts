@@ -1766,7 +1766,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   if (loadEl) loadEl.textContent = `${regionName} 준비 중… 셰이더`;
   bootTimes.push(['셰이더', Math.round(performance.now() - stepT)]);
   stepT = performance.now();
+  // The light must be the first frame's: whether the sky lights the scene (its environment map) and
+  // whether the night fill light is on are part of every lit program. Without this the whole set was
+  // compiled for a scene with no sky and the fill light on, then again, waited for, on the first frame.
+  climate.tick(hours, 0);
+  env.setAir(climate.air, climate.ground, climate.flash, climate.doyAt(climate.t));
+  env.setTime(hours);
+  env.snap(false); // (the first frame takes the air as it is then)
+  fill.visible = env.night.value > 0.01;
+  if (world.spill) world.spill.visible = fill.visible;
   await post.compileAsync(scene, camera).catch(() => undefined);
+  const loadPrograms = renderer.info.programs?.length ?? 0;
   bootTimes.push(['끝', Math.round(performance.now() - stepT)]);
   const loadMs = performance.now() - t0;
   document.getElementById('loading')?.classList.add('hidden');
@@ -2657,6 +2667,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     return {
       loadMs: Math.round(loadMs),
       firstFrameMs,
+      loadPrograms,
       stationMs,
       stationSlowestMs: Math.round(stationBuild.slowest),
       fps: Math.round(fps),

@@ -302,11 +302,12 @@ export class Environment {
     this.weather = kindOf(air);
   }
 
-  /** Take the air as it is on the next frame instead of easing towards it (a jump in the date, the debug console). */
-  snap() {
+  /** Take the air as it is on the next frame instead of easing towards it (a jump in the date, the
+   * debug console). `sky` false: the sky's light is kept if it still fits (the start). */
+  snap(sky = true) {
     this.now.set = false;
     this.cloudSet = false;
-    this.envKey = '';
+    if (sky) this.envKey = '';
   }
 
   /** Where the picture's air is heading, from the climate's air (or the held coarse state). */

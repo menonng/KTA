@@ -52,13 +52,13 @@ try {
     const r = await page.evaluate(() => {
       const s = window.__kta.stats();
       const res = performance.getEntriesByType('resource').map((e) => [e.name.replace(location.origin, ''), Math.round(e.startTime), Math.round(e.responseEnd), e.transferSize, e.decodedBodySize]);
-      return { loadMs: s.loadMs, firstFrameMs: s.firstFrameMs, shownMs: Math.round(window.__shown), programs: window.__kta.programs().length, calls: s.calls, triangles: s.triangles, boot: window.__bootTimes, long: window.__long, res };
+      return { loadMs: s.loadMs, firstFrameMs: s.firstFrameMs, shownMs: Math.round(window.__shown), programs: window.__kta.programs().length, loadPrograms: s.loadPrograms, calls: s.calls, triangles: s.triangles, boot: window.__bootTimes, long: window.__long, res };
     });
     fs.writeFileSync(path.join(out, `${TAG}-${visit}.json`), JSON.stringify(r));
     const before = r.res.filter((e) => e[2] <= r.shownMs);
     const sum = (l, i) => +(l.reduce((a, e) => a + e[i], 0) / 1048576).toFixed(2);
     const asked = r.res.filter((e) => e[1] <= r.shownMs);
-    console.log(JSON.stringify({ tag: TAG, visit, shownMs: r.shownMs, loadMs: r.loadMs, firstFrameMs: r.firstFrameMs, files: before.length, sentMB: sum(before, 3), asked: asked.length, askedMB: sum(asked, 3), programs: r.programs, longMs: r.long.filter((l) => l[0] < r.shownMs).reduce((a, l) => a + l[1], 0), boot: r.boot?.map((b) => b.join(' ')).join(', '), errors: errs }));
+    console.log(JSON.stringify({ tag: TAG, visit, shownMs: r.shownMs, loadMs: r.loadMs, firstFrameMs: r.firstFrameMs, files: before.length, sentMB: sum(before, 3), asked: asked.length, askedMB: sum(asked, 3), programs: r.programs, loadPrograms: r.loadPrograms, longMs: r.long.filter((l) => l[0] < r.shownMs).reduce((a, l) => a + l[1], 0), boot: r.boot?.map((b) => b.join(' ')).join(', '), errors: errs }));
     await page.close();
   }
 } finally {
