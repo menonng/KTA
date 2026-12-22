@@ -124,7 +124,7 @@ export class Resist {
         const dx = cv[k] - ax, dz = cv[k + 1] - az;
         if (Math.abs(dx) > 16 || Math.abs(dz) > 16) continue;
         const d = Math.hypot(dx, dz);
-        if (d > 16 || Math.abs((cy[i] ?? this.pv[1]) - this.pv[1]) > 2.5 || play.victims.of(i)) continue;
+        if (d > 16 || Math.abs((cy[i] ?? this.pv[1]) - this.pv[1]) > 2.5 || play.victims.of(i) || people.sitW[i] > 0) continue;
         const p = people.profileOf(i);
         cands.push({ x: cv[k], z: cv[k + 1], d, male: p.sex === 'm', decade: DECADE[p.age] ?? 3, build: BUILD[p.style] ?? 0, ped: i, seed: (i * 0.618) % 1 });
       }

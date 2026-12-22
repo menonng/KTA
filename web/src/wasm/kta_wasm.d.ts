@@ -71,6 +71,26 @@ export class Game {
      */
     contact_at(x: number, z: number, r: number): Float32Array;
     /**
+     * Debug: crossings begun on green, in the flashing seconds, on red, of those on purpose, at
+     * zebras without signals; still on the road at red; trips, turned back; waits, their seconds.
+     */
+    crossing_tally(): Float32Array;
+    crossing_users(): number;
+    /**
+     * People on the crossings after the last step, 5 numbers each: crossing, x, z, velocity x, z.
+     */
+    crossing_users_ptr(): number;
+    /**
+     * Debug: who waits at which crossing end: crossing * 2 + side, x, z each.
+     */
+    crossing_waiting(): Float32Array;
+    /**
+     * The painted crossings from kerb to kerb, 9 numbers each: both ends (x, z), half the painted
+     * length, signal site (-1: a zebra without signals), group of the road crossed, road kind,
+     * width of roadway.
+     */
+    crossings(): Float32Array;
+    /**
      * Crosswalks: x, z, yaw, width, length.
      */
     crosswalks(): Float32Array;
@@ -78,6 +98,11 @@ export class Game {
      * Take a pedestrian out of sight off the street for the station's walkers (-1: none).
      */
     crowd_borrow(): number;
+    /**
+     * Where the moving vehicles go for the crowd to look at before crossing (7 numbers each:
+     * x, z, sin and cos of the heading, speed, half width, half length), then how many there are.
+     */
+    crowd_cars_ptr(): number;
     crowd_count(): number;
     /**
      * A pedestrian off the street (borrowed, or gone down a stair) comes up at (x, z).
@@ -101,6 +126,11 @@ export class Game {
      * A pedestrian off the street will come back out of sight later instead.
      */
     crowd_release(i: number): void;
+    crowd_sat(): number;
+    /**
+     * Debug: who sits: agent, x, z, heading, seconds left each; how many sat down since the start.
+     */
+    crowd_seated(): Float32Array;
     /**
      * Doors pedestrians go in at: [x, z, kind] triples (0 shop, 1 subway stair top).
      */
@@ -222,6 +252,10 @@ export class Game {
      * The pad of the building whose corners' mean is (x, z); NaN when there is none.
      */
     pad_of(x: number, z: number): number;
+    /**
+     * The child `i` is out with the grown-up `l` from now on (false: one of them has company).
+     */
+    pair_child(i: number, l: number): boolean;
     park_pedestrian(i: number, secs: number): void;
     /**
      * Parked vehicles: x, z, yaw, type, paint seed per car.
@@ -348,10 +382,13 @@ export class Game {
      * Number of pedestrians out on the street (the first `n` of the crowd).
      */
     set_crowd_active(n: number): void;
+    set_crowd_cars(n: number): void;
     /**
      * Hour of the day for the crowd (runners come out mornings and evenings).
      */
     set_crowd_hour(h: number): void;
+    set_crowd_rest(k: number): void;
+    set_crowd_sitters(s: Uint8Array | number[]): void;
     /**
      * Pace factors per pedestrian (same order as the crowd).
      */
@@ -386,6 +423,16 @@ export class Game {
      * The player's standing height above the pavement (a roof, a car's roof: web/src/play/climb.ts).
      */
     set_player_floor(h: number): void;
+    /**
+     * Places to sit on the street (sim/seats.ts): x, z, yaw each; how likely people are to sit
+     * down (0..1, the weather); who can be drawn seated (0/1 each).
+     */
+    set_seats(s: Float32Array | number[]): void;
+    /**
+     * The junction signals' clock in seconds (render/signals.ts), every frame before `step`:
+     * people cross by the lamps as they are drawn.
+     */
+    set_signal_clock(t: number): void;
     /**
      * The height field the screen lifts the world by (web/src/render/terrain.ts): head is
      * [x0, z0, step, nx, nz], `t` the heights per point, row z. Call before meshing chunks.
@@ -534,6 +581,10 @@ export class Game {
      */
     vehicle_under(px: number, pz: number, x: number, z: number, y: number, r: number): Float32Array;
     /**
+     * Debug: seconds of walk time left by the core's own clock (as `Signals.walkLeft`).
+     */
+    walk_left(site: number, group: number): number;
+    /**
      * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
      * World::wall_roads).
      */
@@ -618,14 +669,22 @@ export interface InitOutput {
     readonly game_complex_ground_frame: (a: number) => [number, number];
     readonly game_complex_layout: (a: number, b: number) => [number, number];
     readonly game_contact_at: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_crossing_tally: (a: number) => [number, number];
+    readonly game_crossing_users: (a: number) => number;
+    readonly game_crossing_users_ptr: (a: number) => number;
+    readonly game_crossing_waiting: (a: number) => [number, number];
+    readonly game_crossings: (a: number) => [number, number];
     readonly game_crosswalks: (a: number) => [number, number];
     readonly game_crowd_borrow: (a: number) => number;
+    readonly game_crowd_cars_ptr: (a: number) => number;
     readonly game_crowd_count: (a: number) => number;
     readonly game_crowd_emerge: (a: number, b: number, c: number, d: number) => void;
     readonly game_crowd_events: (a: number) => [number, number];
     readonly game_crowd_info_ptr: (a: number) => number;
     readonly game_crowd_ptr: (a: number) => number;
     readonly game_crowd_release: (a: number, b: number) => void;
+    readonly game_crowd_sat: (a: number) => number;
+    readonly game_crowd_seated: (a: number) => [number, number];
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
     readonly game_downtown_grid: (a: number) => [number, number];
     readonly game_entrances: (a: number) => [number, number];
@@ -656,6 +715,7 @@ export interface InitOutput {
     readonly game_on_level: (a: number) => number;
     readonly game_pad_at: (a: number, b: number, c: number) => number;
     readonly game_pad_of: (a: number, b: number, c: number) => number;
+    readonly game_pair_child: (a: number, b: number, c: number) => number;
     readonly game_park_pedestrian: (a: number, b: number, c: number) => void;
     readonly game_parked_cars: (a: number) => [number, number];
     readonly game_ped_y_ptr: (a: number) => number;
@@ -686,7 +746,10 @@ export interface InitOutput {
     readonly game_set_campus: (a: number, b: number, c: number) => [number, number];
     readonly game_set_complexes: (a: number, b: number, c: number) => [number, number];
     readonly game_set_crowd_active: (a: number, b: number) => void;
+    readonly game_set_crowd_cars: (a: number, b: number) => void;
     readonly game_set_crowd_hour: (a: number, b: number) => void;
+    readonly game_set_crowd_rest: (a: number, b: number) => void;
+    readonly game_set_crowd_sitters: (a: number, b: number, c: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;
     readonly game_set_gate_open: (a: number, b: number, c: number) => void;
@@ -695,6 +758,8 @@ export interface InitOutput {
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_player_floor: (a: number, b: number) => void;
+    readonly game_set_seats: (a: number, b: number, c: number) => void;
+    readonly game_set_signal_clock: (a: number, b: number) => void;
     readonly game_set_terrain: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_set_under_enabled: (a: number, b: number) => void;
     readonly game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -732,6 +797,7 @@ export interface InitOutput {
     readonly game_up_exits: (a: number) => [number, number];
     readonly game_vehicle_deck: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly game_walk_left: (a: number, b: number, c: number) => number;
     readonly game_wall_roads: (a: number, b: number, c: number) => [number, number];
     readonly gameboot_done: (a: number) => number;
     readonly gameboot_finish: (a: number) => number;

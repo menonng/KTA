@@ -7,7 +7,7 @@
 사용자 PC의 저장공간이 모자라(작업 사본과 빌드 캐시가 13 GB까지 늘어남) 작업을 다시 클라우드로 옮기고 로컬 KTA 폴더는 지우기로 했습니다. 아래 '로컬 세션 시작'은 다음에 진짜 GPU로 잴 때만 봅니다.
 
 - **멈춘 작업이 `wip/…` 브랜치 7개에 있습니다. 끝나지 않았고 검토·시험하지 않았습니다.** 내용을 읽고 이어서 끝낸 뒤 하나씩 작업 브랜치에 병합하고, 병합한 wip 브랜치는 사용자에게 물어보고 지웁니다. wasm은 병합 뒤 다시 빌드합니다
-  - `wip/street-people`: 신호 보고 건너는 행인, 가족, 벤치, 눈길. 거의 끝남. `crosscheck`·`drivecheck`를 새 바탕에서 다시 돌려야 합니다
+  - `wip/street-people`: **병합했습니다**(문서 (93)). 행인·횡단보도 코드를 고치면 `examples/crosscheck`를 돌립니다
   - `wip/side-activities`: 택시 영업, 밤 경주, 정비·도색소. 거의 끝남. 화면 확인이 남았습니다
   - `wip/rail-heights`: **병합했습니다**(문서 (89)). `seoul.terrain.bin`을 다시 만들면 `kta-datatool --patch-railland web/public/data/tiles seoul web/public/data/seoul.terrain.bin`을 돌립니다
   - `wip/slope-attachments`: **병합했습니다**(문서 (92)). 벽에 붙는 새 물체는 `terrain.ts`의 `wallBase`·`levelInstance`를 쓰고 `tools/checks/slopecheck.mjs`로 봅니다
