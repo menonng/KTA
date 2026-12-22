@@ -53,7 +53,10 @@ export class SideJobs {
   }
 
   key(code: string): boolean {
-    return (!this.races.racing && this.shop.key(code)) || (!this.taxi.on && this.races.key(code)) || this.taxi.key(code);
+    if (this.d.play.state !== 'play') return false;
+    // (in a race its keys only: R must not open a taxi shift, G gives up)
+    if (this.races.racing) return this.races.key(code);
+    return this.shop.key(code) || (!this.taxi.on && this.races.key(code)) || this.taxi.key(code);
   }
 
   update(dt: number, pv: ArrayLike<number>) {

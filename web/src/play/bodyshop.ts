@@ -1,6 +1,6 @@
 // 새얼굴공업사: a repair and paint shop, one booth beside a petrol station here and there (loaded
-// with the other side activities, sidejobs.ts). Drive in, G: the screen goes dark for a moment and
-// the car comes out straightened, in another colour, on other plates, facing the road. The police
+// with the other side activities, sidejobs.ts). Drive in, pick a colour (number keys), G: the screen
+// goes dark for a moment and the car comes out straightened, repainted, on other plates, facing the road. The police
 // give up on the old description only if none of them has the player in sight at that moment
 // (Play.sighted). The places are baked by tools/world/bodyshop_sites.mjs
 // (public/data/seoul.bodyshops.json: x, z, yaw out of the booth's mouth).
@@ -46,13 +46,18 @@ export class BodyShop {
   private wait = 0;
   private near: Site | null = null;
   private line = new JobLine();
-  private work: { site: Site; t: number; done: boolean; cost: number; stars: number; color: number; plate: string; cleared: boolean; seen: boolean } | null = null;
+  private work: { site: Site; t: number; done: boolean; cost: number; color: number; plate: string; cleared: boolean; seen: boolean } | null = null;
+  /** The shades on offer for the car that stands in the booth, and the one picked. */
+  private shades: number[] = [];
+  private pick = 0;
+  private card: HTMLDivElement | null = null;
   private dark: HTMLDivElement | null = null;
+  private bad = 0;
   private mats: ReturnType<typeof makeMats> | null = null;
   /** The last job (debug). */
   last: { cost: number; from: number; to: number; plate: string; cleared: boolean; seen: boolean; stars: number } | null = null;
 
-  constructor(private d: ShopDeps, placed: (list: { x: number; z: number }[]) => void) {
+  constructor(private d: ShopDeps, private placed: (list: { x: number; z: number }[]) => void) {
     void fetch('data/seoul.bodyshops.json')
       .then((r) => (r.ok ? (r.json() as Promise<{ shops: number[] }>) : { shops: [] }))
       .then((j) => {
@@ -68,9 +73,15 @@ export class BodyShop {
 
   /** What it costs for this car now (the stars count only while they can be shaken off). */
   cost() {
-    const { play } = this.d, c = play.car!;
+    const { play } = this.d;
+    return this.repair() + (play.sighted ? 0 : play.stars * SHOP.star);
+  }
+
+  /** Paint, plates and dents alone. */
+  private repair() {
+    const c = this.d.play.car!;
     const hurt = Math.min(1, damageTotal(c) / 3 + (c.eng ?? 0) / 250 + (c.glassBits || c.glassWeb ? 0.15 : 0));
-    return Math.round((SHOP.base + SHOP.dents * hurt + (play.sighted ? 0 : play.stars * SHOP.star)) / 1000) * 1000;
+    return Math.round((SHOP.base + SHOP.dents * hurt) / 1000) * 1000;
   }
 
   private refuses(): string | null {
@@ -84,7 +95,12 @@ export class BodyShop {
 
   key(code: string): boolean {
     if (this.work) return code !== 'Escape' && code !== 'KeyP';
-    if (code !== 'KeyG' || !this.near || !this.d.play.car) return false;
+    if (!this.near || !this.d.play.car) return false;
+    if (/^Digit[1-9]$/.test(code) && this.shades.length) {
+      this.choose(Number(code.slice(5)) - 1);
+      return true;
+    }
+    if (code !== 'KeyG') return false;
     const no = this.refuses();
     if (no) {
       this.d.toast(no, 2000);
@@ -99,19 +115,39 @@ export class BodyShop {
       this.d.toast(`돈이 모자랍니다 · ${won(cost)}`, 2200);
       return true;
     }
-    const c = this.d.play.car;
-    // Another colour of the same trade: a taxi stays a taxi.
-    const shares = c.t === 3 ? TAXI_SHARE : PAINT_SHARE;
-    let color = c.color;
-    for (let k = 0; k < 40 && apart(color, c.color) < 90; k++) {
-      const [, list] = shares[Math.floor(Math.random() * shares.length)];
-      color = list[Math.floor(Math.random() * list.length)];
-    }
+    const color = this.shades[this.pick] ?? this.d.play.car.color;
     // (no plate in the country starts with 00)
     const plate = `00${'가나다라마거너더러머고노도로모'[Math.floor(Math.random() * 15)]} ${1000 + Math.floor(Math.random() * 9000)}`;
-    this.work = { site: this.near, t: 0, done: false, cost, stars: this.d.play.sighted ? 0 : this.d.play.stars, color, plate, cleared: false, seen: false };
+    this.work = { site: this.near, t: 0, done: false, cost: this.repair(), color, plate, cleared: false, seen: false };
     this.line.set(null);
+    this.offer(null);
     return true;
+  }
+
+  /** The colours painted for this car (a taxi stays a taxi), one other than its own picked to start with. */
+  private offer(c: CarInst | null) {
+    if (!c) {
+      this.shades = [];
+      if (this.card) this.card.style.display = 'none';
+      return;
+    }
+    this.shades = c.t === 3 ? TAXI_SHARE.flatMap(([, l]) => l) : PAINT_SHARE.map(([, l]) => l[l.length >> 1]);
+    const others = this.shades.map((_, i) => i).filter((i) => apart(this.shades[i], c.color) >= 90);
+    if (!this.card) {
+      this.card = document.createElement('div');
+      this.card.style.cssText = 'position:absolute;left:50%;top:110px;transform:translateX(-50%);gap:8px;padding:9px 13px;border-radius:12px;background:rgba(18,22,26,0.82);pointer-events:none;z-index:6;font:700 12px/1 Pretendard,sans-serif;color:#dfe5ea';
+      (document.getElementById('hud') ?? document.body).appendChild(this.card);
+    }
+    this.card.style.display = 'flex';
+    this.choose(others[Math.floor(Math.random() * others.length)] ?? 0);
+  }
+
+  private choose(i: number) {
+    if (i >= this.shades.length) return;
+    this.pick = i;
+    this.card!.innerHTML = this.shades
+      .map((h, k) => `<div style="text-align:center"><div style="width:34px;height:34px;border-radius:8px;margin-bottom:6px;background:linear-gradient(160deg,rgba(255,255,255,0.35),rgba(255,255,255,0) 45%),#${h.toString(16).padStart(6, '0')};box-shadow:0 0 0 ${k === i ? '3px #e4b866' : '1px rgba(255,255,255,0.3)'}"></div>${k + 1}</div>`)
+      .join('');
   }
 
   update(dt: number, pv: ArrayLike<number>, quiet: boolean) {
@@ -131,8 +167,13 @@ export class BodyShop {
       }
     if (at) {
       const { play } = this.d, no = this.refuses();
-      this.line.set(no ? `새얼굴공업사 · ${no}` : `새얼굴공업사 · G: 판금·도색·번호판 (${won(this.cost())})${play.stars ? (play.sighted ? ' · 경찰이 보고 있어 수배는 풀리지 않습니다' : ' · 수배도 풀립니다') : ''}`, !!play.stars && play.sighted);
-    } else if (this.near) this.line.set(null);
+      if (no) this.offer(null);
+      else if (!this.shades.length) this.offer(play.car);
+      this.line.set(no ? `새얼굴공업사 · ${no}` : `새얼굴공업사 · 숫자 키: 색 · G: 판금·도색·번호판 (${won(this.cost())})${play.stars ? (play.sighted ? ' · 경찰이 보고 있어 수배는 풀리지 않습니다' : ' · 수배도 풀립니다') : ''}`, !!play.stars && play.sighted);
+    } else if (this.near) {
+      this.line.set(null);
+      this.offer(null);
+    }
     this.near = at;
   }
 
@@ -153,8 +194,10 @@ export class BodyShop {
       w.done = true;
       const from = c.color, stars = play.stars;
       // Did anyone watch it happen? (Never cleared under a policeman's eyes, nor paid for then.)
+      // (the stars are those of this moment: more may have come, or a patrol lost the car, since G)
       w.seen = play.sighted;
-      if (w.seen) w.cost -= w.stars * SHOP.star;
+      const shake = stars > 0 && !w.seen && play.money >= w.cost + stars * SHOP.star;
+      if (shake) w.cost += stars * SHOP.star;
       c.dmg = undefined;
       c.eng = 0;
       c.fireT = undefined;
@@ -165,7 +208,7 @@ export class BodyShop {
       Object.assign(c, { x, z, yaw: w.site.yaw });
       play.money -= w.cost;
       play.events.push({ k: 'cash' });
-      if (stars > 0 && !w.seen) {
+      if (shake) {
         play.loseHeat();
         w.cleared = true;
         records.shop.cleared++;
@@ -173,7 +216,7 @@ export class BodyShop {
       records.shop.visits++;
       records.shop.spent += w.cost;
       this.last = { cost: w.cost, from, to: w.color, plate: w.plate, cleared: w.cleared, seen: w.seen, stars };
-      this.d.toast(`새 번호판 ${w.plate} · ${won(w.cost)}${stars ? (w.cleared ? ' · 수배 해제' : ' · 경찰이 보고 있었습니다, 수배는 그대로입니다') : ''}`, 4200);
+      this.d.toast(`새 번호판 ${w.plate} · ${won(w.cost)}${stars ? (w.cleared ? ' · 수배 해제' : w.seen ? ' · 경찰이 보고 있었습니다, 수배는 그대로입니다' : ' · 돈이 모자라 수배는 그대로입니다') : ''}`, 4200);
     }
     const k = w.t < a ? w.t / a : w.t < a + b ? 1 : Math.max(0, 1 - (w.t - a - b) / e);
     this.shade(k, w.plate);
@@ -197,7 +240,7 @@ export class BodyShop {
       this.dark.dataset.plate = plate;
       this.dark.innerHTML =
         `<div style="letter-spacing:0.08em">새얼굴공업사</div>` +
-        `<div style="background:#f3f3ee;color:#15171a;border:3px solid #15171a;outline:3px solid #f3f3ee;border-radius:7px;padding:6px 26px;font:800 44px/1.15 Pretendard,sans-serif;letter-spacing:0.04em">${plate}</div>` +
+        `<div style="background:#f3f3ee;color:#15171a;border:3px solid #15171a;outline:3px solid #f3f3ee;border-radius:7px;text-shadow:none;padding:6px 26px;font:800 44px/1.15 Pretendard,sans-serif;letter-spacing:0.04em">${plate}</div>` +
         `<div>판금 · 도색 · 번호판 교체</div>`;
     }
   }
@@ -241,6 +284,10 @@ export class BodyShop {
         const [x, z] = toWorld(s, lx, lz), r = game.resolve_circle(x, z, 0.8);
         if (Math.abs(r[0] - Math.fround(x)) + Math.abs(r[1] - Math.fround(z)) > 1e-3) {
           s.bad = true;
+          // no such shop, then: off the maps and out of the phone
+          this.sites = this.sites.filter((q) => q !== s);
+          this.placed(this.sites);
+          this.bad++;
           return;
         }
       }
@@ -271,20 +318,22 @@ export class BodyShop {
     };
     const L = hl * 2, W = hw * 2;
     for (const sx of [-1, 1]) {
-      add(slab(wall, h, L, 2.4, h), M.panel, sx * (hw - wall / 2), h / 2, 0, true);
+      // (their feet a little into the ground: long pieces follow the land less closely than it does)
+      add(slab(wall, h + 0.2, L, 2.4, h + 0.2), M.panel, sx * (hw - wall / 2), h / 2 - 0.1, 0, true);
       // the white lining with its light tubes
       const lin = add(new THREE.PlaneGeometry(L - 0.2, h - 0.2), M.lining, sx * (hw - wall - 0.012), h / 2, 0);
       lin.rotation.y = -sx * (Math.PI / 2);
       const tube = add(new THREE.PlaneGeometry(L - 1.4, 0.62), M.tubes, sx * (hw - wall - 0.03), 2.55, 0);
       tube.rotation.y = -sx * (Math.PI / 2);
     }
-    add(slab(W, h, wall, 2.4, h), M.panel, 0, h / 2, -hl + wall / 2, true);
+    add(slab(W, h + 0.2, wall, 2.4, h + 0.2), M.panel, 0, h / 2 - 0.1, -hl + wall / 2, true);
     add(new THREE.PlaneGeometry(W - 2 * wall, h - 0.2), M.shelf, 0, h / 2, -hl + wall + 0.012);
     add(slab(W + 0.3, 0.18, L + 0.5, 1.2, 1.2), M.roof, 0, h + 0.09, 0.1, true);
-    const ceil = add(new THREE.PlaneGeometry(W - 2 * wall, L - 0.2), M.lining, 0, h - 0.012, 0);
+    // (clear of the roof's underside: on a slope the two bend with the land in different pieces)
+    const ceil = add(new THREE.PlaneGeometry(W - 2 * wall, L - 0.2), M.lining, 0, h - 0.07, 0);
     ceil.rotation.x = Math.PI / 2;
     for (const sx of [-1, 1]) {
-      const tube = add(new THREE.PlaneGeometry(0.62, L - 1.4), M.tubesUp, sx * 1.3, h - 0.03, 0);
+      const tube = add(new THREE.PlaneGeometry(0.62, L - 1.4), M.tubesUp, sx * 1.3, h - 0.11, 0);
       tube.rotation.x = Math.PI / 2;
     }
     const floor = add(new THREE.PlaneGeometry(W - 2 * wall, L + 0.6), M.floor, 0, 0.035, 0.3);
@@ -295,7 +344,7 @@ export class BodyShop {
     add(new THREE.PlaneGeometry(W + 0.3, 1.02), M.sign, 0, h + 0.58, hl + 0.36);
     const back = add(slab(W + 0.3, 1.02, 0.1, 1.2, 1.2), M.roof, 0, h + 0.58, hl + 0.3, true);
     back.receiveShadow = false;
-    for (const sx of [-1, 1]) add(slab(0.14, h, 0.14, 1, 1), M.post, sx * (hw - 0.07), h / 2, hl + 0.02);
+    for (const sx of [-1, 1]) add(slab(0.14, h, 0.14, 0.14, 1), M.post, sx * (hw - 0.07), h / 2, hl + 0.02);
     // worn tyres in the back corners and a stack by the mouth
     const tyre = (x: number, z: number, n: number, y0 = 0.03) => {
       for (let k = 0; k < n; k++) {
@@ -325,7 +374,7 @@ export class BodyShop {
   report() {
     const c = this.d.play.car;
     return {
-      sites: this.sites.length, built: this.sites.filter((s) => s.group).length, bad: this.sites.filter((s) => s.bad).length, inside: !!this.near, line: this.line.text, work: this.work ? +this.work.t.toFixed(2) : null, last: this.last,
+      sites: this.sites.length, built: this.sites.filter((s) => s.group).length, bad: this.bad, inside: !!this.near, line: this.line.text, work: this.work ? +this.work.t.toFixed(2) : null, last: this.last,
       cost: c ? this.cost() : null, sighted: this.d.play.sighted, list: this.sites.map((s) => [s.x, s.z, s.yaw]),
     };
   }
@@ -436,10 +485,10 @@ function makeMats() {
       g.fillRect(x, 60, 8, 324);
     }
     g.strokeStyle = '#8c2a2a';
-    g.lineWidth = 7;
+    g.lineWidth = 5;
     for (let k = 0; k < 4; k++) {
       g.beginPath();
-      g.arc(486, 200, 12 + k * 6, 0, Math.PI * 2);
+      g.arc(487, 200, 8 + k * 4, 0, Math.PI * 2);
       g.stroke();
     }
     g.fillStyle = '#5d4a33';

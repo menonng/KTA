@@ -50,6 +50,10 @@ export const JOB = {
   /** Expected driving speed for the tip (m/s) and the slack on top (s). */
   pace: 8.2,
   slack: 25,
+  /** Way round about: this many times the way or the time expected, and the content lost per second then. */
+  detour: 2.2,
+  late: 3,
+  bored: 2,
   /** The largest tip, as a share of the fare. */
   tip: 0.3,
   /** What lowers a passenger's content (100 to start with). */
@@ -106,6 +110,7 @@ const SCRAPE = ['방금 긁혔는데요?', '조심 좀 해 주세요.'];
 const ROUGH = ['살살 좀 가 주세요, 멀미 나요.', '급출발 급정거 좀 하지 마세요.', '으악, 너무 확 꺾으시는 거 아니에요?'];
 const FAST = ['너무 빨라요, 무서워요!', '여기 제한 속도가 있잖아요…', '천천히 가셔도 돼요!'];
 const PERSON = ['사람을 쳤어요! 세워 주세요!', '방금 사람… 저 내릴래요!'];
+const DETOUR = ['기사님, 이 길이 맞아요? 너무 돌아가는데요.', '아까 지나온 길 아니에요?', '왜 이렇게 오래 걸려요?'];
 const COPS = ['뒤에 경찰차, 우리 따라오는 거예요?', '저기요, 경찰이 부르는데요?'];
 const QUIT = ['더는 못 타겠어요, 세워 주세요!', '됐어요, 여기서 내릴게요. 당장요!'];
 const THANKS = ['감사합니다, 덕분에 편하게 왔어요.', '잔돈은 됐어요. 수고하세요!', '운전 정말 편하게 하시네요.'];
@@ -136,6 +141,8 @@ export class TaxiJob {
   private offer: { spot: KerbSpot; m: number; t: number } | null = null;
   private holdT = 0;
   private awayT = 0;
+  /** Where the cab stood last with the player at its wheel. */
+  private cabAt = { x: 0, z: 0 };
   private sayT = 0;
   private roughT = 0;
   private v0 = { x: 0, z: 0 };
@@ -177,6 +184,8 @@ export class TaxiJob {
 
   start() {
     this.on = true;
+    this.awayT = 0;
+    this.holdT = 0;
     this.nextT = 0.5;
     this.idleT = 0;
     this.session = { rides: 0, sum: 0 };
@@ -204,7 +213,7 @@ export class TaxiJob {
     let bi = -1, bd = 24;
     for (let i = 0, k = 0; k < cv.length; i++, k += 4) {
       const dd = Math.hypot(cv[k] - spot.x, cv[k + 1] - spot.z);
-      if (dd >= bd || Math.abs(y[i] ?? 9) > 0.5 || play.victims.of(i) || people.profileOf(i).style === 'child') continue;
+      if (dd >= bd || Math.abs(y[i] ?? 9) > 0.5 || play.victims.of(i) || this.fares.some((f) => f.i === i) || people.profileOf(i).style === 'child') continue;
       // a clear way to the kerb
       if (game.camera_clear(cv[k], 1, cv[k + 1], spot.x, 1, spot.z) < 0.97) continue;
       bi = i;
@@ -329,7 +338,10 @@ export class TaxiJob {
     this.offer = null;
     this.meterM = this.meterS = this.tripT = 0;
     this.comfort = 100;
-    this.roughT = 0;
+    this.roughT = this.holdT = 0;
+    this.acc.l = this.acc.s = 0;
+    this.v0.x = Math.sin(c.yaw) * ((c as Cab).v ?? 0);
+    this.v0.z = Math.cos(c.yaw) * ((c as Cab).v ?? 0);
     this.sayT = 4;
     f.dest = this.destination(c);
     if (!f.dest) {
@@ -457,7 +469,10 @@ export class TaxiJob {
       // Off the wheel (or the taxi gone): a passenger leaves soon, the shift ends after a while.
       this.awayT = c ? 0 : this.awayT + dt;
       const f = this.aboard;
-      if (this.awayT > (f ? 12 : 40) || play.state !== 'play') {
+      // (another taxi than the one the passenger sits in, or that one burnt out: they are gone)
+      const lost = !!f && !!c && (!!(c as { burnt?: boolean }).burnt || (f.t > 1 && Math.hypot(c.x - this.cabAt.x, c.z - this.cabAt.z) > 25));
+      if (c) this.cabAt = { x: c.x, z: c.z };
+      if (this.awayT > (f ? 12 : 40) || lost || play.state !== 'play') {
         this.aboard = null;
         if (f) f.st = 'gone';
         this.stop(f ? '손님이 다른 택시로 갔습니다 · 영업을 마쳤습니다' : '영업을 마쳤습니다');
@@ -552,6 +567,10 @@ export class TaxiJob {
       if (kmh > JOB.limit + 18) this.complain(f, FAST, 0, 9);
     }
     if (play.stars > 0) this.complain(f, COPS, JOB.police * dt, 9);
+    // Round and round with the meter running, or standing about: they notice.
+    const d = f.dest;
+    if (d && (this.meterM > d.m * JOB.detour + 500 || this.tripT > (d.m / JOB.pace + JOB.slack) * JOB.late + 60)) this.complain(f, DETOUR, JOB.bored * dt, 9);
+    if ((c as { fireT?: number }).fireT !== undefined) this.comfort = 0;
     if (this.comfort <= 0 && !f.angry) {
       f.angry = true;
       this.sayT = 4;
@@ -574,7 +593,8 @@ export class TaxiJob {
     f.t += dt;
     const far = Math.hypot(w.x - pv[0], w.z - pv[2]);
     // Run down or frightened off by the player's driving: they are no fare any more.
-    if (f.st !== 'in' && f.st !== 'gone' && c && Math.abs(c.v) > 3) {
+    // (not in the moment they step out beside a cab already moving off)
+    if (f.st !== 'in' && f.st !== 'gone' && !(f.st === 'out' && f.t < 1.6) && c && Math.abs(c.v) > 3) {
       const [lx, lz] = toLocal(c, w.x, w.z), [hw, hl] = CAR_HALF[c.t];
       if (Math.abs(lx) < hw + 0.2 && Math.abs(lz) < hl + 0.2) {
         this.runDown(f, c, Math.sign(lx || 1));

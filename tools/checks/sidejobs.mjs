@@ -1,5 +1,5 @@
 // The side activities end to end (play/sidejobs.ts), driven by script with synthetic 30 Hz frames.
-//   node sidejobs.mjs <port> <tag> <quality> <scenes: taxi,dodge,race,day,shop,phone,front> [extra query] [time] [tc]
+//   node sidejobs.mjs <port> <tag> <quality> <scenes: taxi,dodge,race,day,shop,phone,front,edge> [extra query] [time] [tc]
 // Prints what happened (money before and after, states) and writes screenshots to the output folder.
 import fs from 'node:fs';
 import { chromium, launch, outDir } from './pw.mjs';
@@ -31,7 +31,7 @@ try {
   await p.waitForFunction(() => window.__kta && document.getElementById('loading')?.classList.contains('hidden'), null, { timeout: 300000, polling: 300 });
   log('loaded');
   await p.evaluate(() => window.__kta.acts.load());
-  await p.waitForFunction(() => window.__kta.acts.side && window.__kta.nav, null, { timeout: 120000, polling: 300 });
+  await p.waitForFunction(() => window.__kta.acts.side && window.__kta.nav, null, { timeout: 300000, polling: 300 });
   log('side jobs in');
   await p.evaluate(() => {
     const k = window.__kta, man = window.__man, keys = k.input.keys;
@@ -432,6 +432,108 @@ try {
         log('front', i, url[0], url[1]);
       }
     }
+    if (scene === 'edge') {
+      // What must not happen: undrawn, by state alone.
+      const id = course ?? 'yanghwa';
+      const out = await ev(async (id) => {
+        const k = window.__kta, T = window.__T, A = k.acts.side, R = A.races, J = A.taxi, P = k.play, bad = [], ok = (name, v) => v || bad.push(name);
+        for (let i = 0; i < 40 && !R.courses.length; i++) await T.sleep(250);
+        const l = R.courses.find((q) => q.c.id === id), x = l.x[0], z = l.z[0];
+        const seat = async (t) => { P.stars = 0; k.teleport(x, z); P.give(t, x, z, l.yaw[0]); await T.tick(8); };
+        T.begin();
+        P.money = 500000;
+        await seat(3);
+        // a taxi at a start: G enters, R in the race opens no shift, F is held on the grid, G gives up
+        for (let i = 0; i < 40 && !R.at; i++) await T.tick(2);
+        ok('at the start', !!R.at);
+        T.key('KeyG');
+        ok('entered', R.state === 'grid' && P.money === 480000);
+        T.key('KeyR');
+        ok('no shift in a race', !J.on);
+        for (let i = 0; i < 200 && R.state !== 'race'; i++) await T.tick(1);
+        T.key('KeyG');
+        ok('gave up', R.state === 'after');
+        // G again far from any start: neither back to the grid nor another fee
+        const c = P.car;
+        Object.assign(c, { x: l.x[120], z: l.z[120] });
+        await T.tick(3);
+        const m = P.money;
+        T.key('KeyG');
+        ok('no way back in from afar', !R.racing && P.money === m && Math.hypot(P.car.x - x, P.car.z - z) > 100);
+        // back at the start while the others still roll home: open again
+        await seat(3);
+        for (let i = 0; i < 40 && !R.at; i++) await T.tick(2);
+        ok('open again', !!R.at);
+        T.key('KeyR');
+        ok('time trial is free', R.racing && R.trial && P.money === m && !R.runners.length && P.guests.length === 0);
+        P.bust('시험');
+        T.key('KeyG');
+        ok('no keys on the arrest screen', R.state === 'grid');
+        await T.tick(3);
+        ok('arrest ends the race', !R.racing);
+        for (let i = 0; i < 300 && P.state !== 'play'; i++) await T.tick(2);
+        ok('released', P.state === 'play');
+        // a shift: a passenger aboard, then death; nobody and no sign left
+        await seat(3);
+        R.at && T.key('KeyR');
+        if (R.racing) T.key('KeyG');
+        Object.assign(P.car, { x: l.x[30], z: l.z[30], yaw: l.yaw[30] });
+        await T.tick(4);
+        T.key('KeyR');
+        ok('shift', J.on);
+        J.force.dodge = false;
+        const board = async () => { let h = null; for (let i = 0; i < 20 && !h; i++) h = J.callHere(30, 160); if (!h) return false; J.fares = J.fares.slice(-1); const f = J.fares[0]; f.dodger = false; f.w.x = f.spot.x; f.w.z = f.spot.z; J.boardIn(f, P.car); await T.tick(40); return J.aboard === f; };
+        ok('boarded', await board());
+        T.key('KeyR');
+        ok('no end with a passenger', J.on);
+        const m2 = P.money;
+        P.execute();
+        await T.tick(4);
+        ok('death ends the shift', !J.on && !J.aboard && !J.fares.length && P.money >= m2 - 30000 && P.money < m2 + 1);
+        for (let i = 0; i < 300 && P.state !== 'play'; i++) await T.tick(2);
+        // another taxi: the passenger is not in it
+        await seat(3);
+        Object.assign(P.car, { x: l.x[30], z: l.z[30], yaw: l.yaw[30] });
+        await T.tick(4);
+        J.on || T.key('KeyR');
+        ok('boarded again', await board());
+        P.exit(true);
+        await T.tick(4);
+        k.teleport(l.x[60], l.z[60]);
+        P.give(3, l.x[60], l.z[60], l.yaw[60]);
+        await T.tick(4);
+        ok('not in another taxi', !J.aboard && !J.on);
+        // round and round: the meter does not pay for ever
+        T.key('KeyR');
+        ok('boarded a third time', await board());
+        const J0 = J.comfort;
+        J.tripT = 5000;
+        await T.tick(60);
+        ok('bored', J.comfort < J0);
+        J.comfort = 0;
+        for (let i = 0; i < 40 && J.aboard; i++) await T.tick(5);
+        ok('left in anger', !J.aboard && A.records.taxi.angry > 0);
+        T.key('KeyR');
+        // the booth: two stars that come while it is dark are paid for, or stay
+        for (const [name, money, want] of [['paid', 600000, 0], ['not paid', 90000, 2]]) {
+          const S = A.shop, s = [...S.sites].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+          k.teleport(s.x, s.z);
+          P.give(0, s.x, s.z, s.yaw);
+          for (let i = 0; i < 60 && !S.near; i++) { P.car.v = 0; Object.assign(P.car, { x: s.x, z: s.z }); await T.tick(2); }
+          ok('in the booth', !!S.near);
+          P.money = money;
+          T.key('KeyG');
+          ok('at work', S.busy);
+          P.stars = 2;
+          for (let i = 0; i < 60 && S.busy; i++) await T.tick(3);
+          ok('stars ' + name, P.stars === want && P.money >= 0 && (want ? money - P.money === 80000 : money - P.money === 200000));
+          P.stars = 0;
+        }
+        T.end();
+        return { bad, money: P.money, toasts: T.toasts.slice(-8) };
+      }, id);
+      log('--- edge', out.bad.length ? 'FAILED' : 'ok', JSON.stringify(out));
+    }
     if (scene === 'shop') {
       const at = await ev(async () => {
         const k = window.__kta, T = window.__T, S = k.acts.side.shop;
@@ -482,13 +584,16 @@ try {
         return { at: [c.x, c.z], v: c.v, stars: k.play.stars, r: S.report() };
       });
       log('inside', JSON.stringify(inn));
+      await ev(async () => { window.__T.key('Digit4'); await window.__T.tick(2); });
       await shot('shop_inside');
+      log('picked', JSON.stringify(await ev(() => { const S = window.__kta.acts.side.shop; return S.shades.map((h, i) => (i === S.pick ? '*' : '') + h.toString(16)); })));
       await view('shop_in', V([0.9, 8.6], 1.9, [0, -2], 1.3), 55);
       const mid = await ev(async () => { const k = window.__kta, T = window.__T, c = k.play.car, was = { color: c.color, money: k.play.money, stars: k.play.stars }; T.key('KeyG'); await T.tick(45); return was; });
       await shot('shop_dark');
       const done = await ev(async () => { const k = window.__kta, T = window.__T, S = k.acts.side.shop; for (let i = 0; i < 40 && S.busy; i++) await T.tick(5); await T.tick(6); const c = k.play.car; return { color: c.color, dmg: !!c.dmg, eng: c.eng, web: c.glassWeb, money: k.play.money, stars: k.play.stars, yaw: c.yaw, last: S.last, rec: k.acts.side.records.shop, toasts: T.toasts.slice(-3) }; });
       log('done', JSON.stringify(mid), JSON.stringify(done));
       await shot('shop_out');
+      await view('shop_painted', V([4.5, 10], 2, [0, 0.5], 1));
       // the same again with a policeman looking on: the stars stay
       const watched = await ev(async () => {
         const k = window.__kta, T = window.__T, S = k.acts.side.shop, s = window.__site;

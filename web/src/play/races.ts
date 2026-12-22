@@ -170,7 +170,7 @@ export class Races {
     this.outT = 0;
     this.policeT = 6;
     this.missed = false;
-    this.line.set(null);
+    this.leaveStart();
     // The grid: the player on the line, the others ahead of him two by two.
     const put = (i: number, off: number): { x: number; z: number; yaw: number } => ({ x: l.x[i] + Math.cos(l.yaw[i]) * off, z: l.z[i] - Math.sin(l.yaw[i]) * off, yaw: l.yaw[i] });
     this.hold = put(0, 0);
@@ -203,6 +203,7 @@ export class Races {
     this.state = this.runners.length ? 'after' : 'idle';
     this.afterT = 0;
     this.d.mark(null);
+    this.line.set(null);
     this.showHud(false);
     this.bigText('');
     for (const a of this.arches) a.group.visible = false;
@@ -241,7 +242,7 @@ export class Races {
     this.clock += dt;
     if (this.bigT > 0 && (this.bigT -= dt) <= 0) this.bigText('');
     if (this.state === 'idle') return this.idle(dt, pv);
-    if (this.startArch) this.startArch.group.visible = false;
+    if (this.startArch && this.racing) this.startArch.group.visible = false;
     const { play } = this.d;
     const c = play.car;
     if (this.state === 'grid') {
@@ -285,6 +286,8 @@ export class Races {
         this.cur = null;
         return;
       }
+      // The starts are open again meanwhile (a loop ends at its own).
+      this.idle(dt, pv);
     }
     if (this.cur) for (const r of this.runners) this.drive(dt, r, this.cur);
   }
@@ -488,6 +491,8 @@ export class Races {
       this.told = false;
     }
     if (this.d.play.car && Math.abs(this.d.play.car.v) > 12) return;
+    // (the result of the race just run is not talked over)
+    if (this.state === 'after' && this.afterT < 6) this.told = true;
     const r = records.race[l.c.id];
     const head = `야행 · ${l.c.name} ${(l.c.m / 1000).toFixed(1)} km`;
     if (!open) {
