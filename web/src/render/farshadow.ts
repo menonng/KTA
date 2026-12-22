@@ -40,6 +40,8 @@ class FarFrustum extends THREE.Frustum {
 export interface FarShadow {
   /** The next shadow draw redraws the far half too. */
   due(): boolean;
+  /** Redraw it at the next shadow draw whatever the rest says. */
+  stale(): void;
   readonly stats: { near: number; far: number };
 }
 
@@ -128,5 +130,5 @@ export function installFarShadow(scene: THREE.Scene, sun: THREE.DirectionalLight
     for (const g of hid) g.visible = true;
     hid.length = 0;
   };
-  return { due, stats };
+  return { due, stats, stale: () => void (drawnAt = -1e9) };
 }

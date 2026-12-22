@@ -1089,58 +1089,140 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const loadTrack = () =>
     (trackLoad ??= import('./play/track').then(({ Track }) => (track = new Track({ game, station, play, moves, people, audio, hud, scene, glass, ride, rails: () => game.rails(), busy: () => ride.inside || ride.busy || busRide.aboard }))));
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
-  const precompile = async () => {
-    // Everything visible only inside a synchronous block (no frame can be drawn in between).
-    const reveal = () => {
-      const hidden: THREE.Object3D[] = [];
-      scene.traverse((o) => {
-        if (!o.visible) {
-          hidden.push(o);
-          o.visible = true;
-        }
+  /** The warm-up after the first frames (debug: __kta.warm): programs, waiting and longest block (ms). */
+  const warm = { programs: 0, waitMs: 0, compileMax: 0, drawMax: 0, draws: 0, done: false };
+  // (a drawn frame, so the driver keeps up; the timer for a page in the background)
+  const nextFrame = () =>
+    new Promise<void>((r) => {
+      const t = setTimeout(r, 250);
+      requestAnimationFrame(() => {
+        clearTimeout(t);
+        setTimeout(r, 0);
       });
-      // Street furniture and trees not in range yet: stand-ins for this pass only (render/models.ts).
-      const standIns = models.standIns();
-      for (const m of standIns) scene.add(m);
+    });
+  /** Every program made so far linked by the driver. (three's compileAsync looks only at the program
+   * each material got last: of several light combinations, one.) */
+  const programsReady = async () => {
+    const ps = (renderer.info.programs ?? []) as unknown as { isReady(): boolean; program?: WebGLProgram }[];
+    const left = new Set(ps);
+    while (left.size) {
+      const t0 = performance.now();
+      for (const q of left) {
+        if (!q.program || q.isReady()) left.delete(q); // (or thrown away meanwhile)
+        if (performance.now() - t0 > 2) break;
+      }
+      if (left.size) await nextFrame();
+    }
+    return ps.length;
+  };
+  const precompile = async () => {
+    // Everything under `roots` visible, only inside a synchronous block (no frame can be drawn in between).
+    const reveal = (roots: THREE.Object3D[]) => {
+      const hidden: THREE.Object3D[] = [];
+      for (const r of roots)
+        r.traverse((o) => {
+          if (!o.visible) {
+            hidden.push(o);
+            o.visible = true;
+          }
+        });
       return () => {
         for (const o of hidden) o.visible = false;
-        for (const m of standIns) {
-          scene.remove(m);
-          m.dispose();
-        }
       };
     };
+    // Street furniture and trees not in range yet: stand-ins for this pass only (render/models.ts).
+    const standIns = models.standIns();
+    // One drawable for every kind of program: its material with what the object adds to the choice.
+    const kinds = new Map<string, THREE.Object3D>();
+    const note = (o: THREE.Object3D) => {
+      const m = o as THREE.InstancedMesh & THREE.SkinnedMesh;
+      if (!m.material) return;
+      const g = m.geometry as THREE.BufferGeometry | undefined;
+      const form = `${o.type}|${m.isInstancedMesh ? (m.instanceColor ? 2 : 1) : 0}|${m.isSkinnedMesh ? 1 : 0}|${o.receiveShadow}|${g ? Object.keys(g.attributes).join() + Object.keys(g.morphAttributes).join() : ''}`;
+      for (const q of Array.isArray(m.material) ? m.material : [m.material]) if (!kinds.has(`${q.id}|${form}`)) kinds.set(`${q.id}|${form}`, o);
+    };
+    scene.traverse(note);
+    for (const m of standIns) m.traverse(note);
+    const list = [...new Set(kinds.values())];
     // Two lights come and go, and each changes every lit program: the night fill light and the
     // police helicopter's searchlight (a shadowed spot). All four combinations are compiled, so
-    // neither dusk, dawn nor the helicopter's arrival compiles anything. compileAsync starts the
-    // programs here and only waits for the driver afterwards.
-    const fillWas = fill.visible;
-    const heliWas = play.gear.heli.visible;
-    let restore = reveal();
-    const jobs: Promise<unknown>[] = [];
-    for (const heli of [true, false]) {
-      play.gear.heli.visible = heli;
-      for (const on of [true, false]) {
-        fill.visible = on;
-        jobs.push(post.compileAsync(scene, camera));
+    // neither dusk, dawn nor the helicopter's arrival compiles anything. The driver works on its
+    // own threads, but asking takes the main thread a millisecond or more a program: a few at a time.
+    const bundle = new THREE.Object3D();
+    let part: THREE.Object3D[] = [];
+    bundle.traverse = (f) => part.forEach(f);
+    bundle.traverseVisible = () => {}; // (its lights: the scene's are counted already)
+    for (const heli of [true, false])
+      for (const on of [true, false])
+        for (let i = 0; i < list.length; i += 12) {
+          part = list.slice(i, i + 12);
+          const t0 = performance.now();
+          const fillWas = fill.visible, heliWas = play.gear.heli.visible;
+          const restore = heli ? reveal([play.gear.heli]) : null;
+          play.gear.heli.visible = heli;
+          fill.visible = on;
+          void post.compileAsync(bundle, camera, scene).catch(() => undefined);
+          restore?.();
+          play.gear.heli.visible = heliWas;
+          fill.visible = fillWas;
+          warm.compileMax = Math.max(warm.compileMax, performance.now() - t0);
+          await nextFrame();
+        }
+    const tw = performance.now();
+    warm.programs = await programsReady();
+    warm.waitMs = performance.now() - tw;
+    // Drawn once into a tiny off-screen target, what is hidden now is set up on the card and the
+    // shadow-map depth programs are built, which compile() does not cover (they do not depend on
+    // the lights). Only after the wait above: a draw with a program still linking blocks until the
+    // driver is done, many seconds on a first visit. One layer at a time, a frame in between.
+    const draw = (roots: THREE.Object3D[]) => {
+      const t0 = performance.now();
+      const own = new Set<THREE.Object3D>(roots);
+      const off: THREE.Object3D[] = [];
+      const restore = reveal(roots);
+      for (const o of scene.children) if (o.visible && !own.has(o) && !holdsLight(o)) {
+        o.visible = false;
+        off.push(o);
       }
+      renderer.setRenderTarget(warmRT);
+      renderer.shadowMap.needsUpdate = true;
+      const skipWas = drawSkip.paused;
+      drawSkip.paused = true;
+      renderer.render(scene, camera);
+      drawSkip.paused = skipWas;
+      renderer.setRenderTarget(null);
+      for (const o of off) o.visible = true;
+      restore();
+      renderer.shadowMap.needsUpdate = true; // (this one held a single layer)
+      farShadow?.stale();
+      warm.draws++;
+      warm.drawMax = Math.max(warm.drawMax, performance.now() - t0);
+    };
+    const holdsLight = (o: THREE.Object3D) => {
+      let l = false;
+      o.traverse((q) => void (l ||= (q as THREE.Light).isLight === true));
+      return l;
+    };
+    let batch: THREE.Object3D[] = [], n = 0;
+    for (const o of [...scene.children]) {
+      if (o.parent !== scene) continue;
+      let k = 0;
+      o.traverse(() => void k++);
+      batch.push(o);
+      if ((n += k) < 400) continue;
+      draw(batch);
+      batch = [];
+      n = 0;
+      await nextFrame();
     }
-    play.gear.heli.visible = heliWas;
-    fill.visible = fillWas;
-    restore();
-    await Promise.all(jobs);
-    // One draw into a tiny off-screen target also builds the shadow-map depth programs, which
-    // compile() does not cover (they do not depend on the lights). After the wait above, so this
-    // draw does not have to block on the colour programs.
-    restore = reveal();
-    renderer.setRenderTarget(warmRT);
-    renderer.shadowMap.needsUpdate = true;
-    const skipWas = drawSkip.paused;
-    drawSkip.paused = true;
-    renderer.render(scene, camera);
-    drawSkip.paused = skipWas;
-    renderer.setRenderTarget(null);
-    restore();
+    if (batch.length) draw(batch.filter((o) => o.parent === scene));
+    for (const m of standIns) scene.add(m);
+    draw(standIns);
+    for (const m of standIns) {
+      scene.remove(m);
+      m.dispose();
+    }
+    warm.done = true;
   };
 
   // A model that arrives later (a landmark fetched on approach, render/landmarks.ts): its programs
@@ -2317,6 +2399,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       pose: (i = 0) => (showCars[i] ? jolt.offset(showCars[i]) : null),
     },
     precompile: () => precompile(),
+    warm,
     /** Landmarks whose model is in the scene now (fetched within 1.5 km). */
     landmarks: () => lms.loaded(),
     landmarkStats: () => lms.procStats(),
@@ -2509,6 +2592,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   let campus: import('./render/campus').Campuses | null = null;
   void framesDrawn.then(async () => {
+    // These go in one after another (each looks at what the one before changed), but their code and
+    // data are asked for at once: waiting for them in turn kept the campuses off the map longest.
+    void Promise.all([import('./render/fuel'), import('./render/uses'), import('./render/campus'), import('./render/parks'), import('./render/hillside')]).catch(() => undefined);
+    for (const f of ['uses', 'campus', 'parks', 'hillside']) void fetch(`data/${here.id}.${f}.json`).then((r) => r.arrayBuffer()).catch(() => undefined);
     const { Complexes } = await import('./render/complexes');
     complexes = await Complexes.load(here.id, {
       game, scene, models, cars: carLayer,
