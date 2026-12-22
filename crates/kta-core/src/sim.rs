@@ -470,6 +470,8 @@ pub struct Crowd {
     pub rest: f32,
     pub sitters: Vec<bool>,
     pub sat: u32,
+    /// How many sit, or are on their way to it: past a sixth of the crowd few more do.
+    resting: u32,
     /// Out of the running player's way (sim/aside.rs): each one's step to the side, his velocity.
     asides: Vec<aside::Aside>,
     player_was: Option<P2>,
@@ -771,6 +773,7 @@ impl Crowd {
             rest: 0.0,
             sitters: Vec::new(),
             sat: 0,
+            resting: 0,
             asides: vec![aside::Aside::default(); agents.len()],
             player_was: None,
             tick: 0,
@@ -1426,6 +1429,7 @@ impl Crowd {
         self.list_users(dt);
         // What each one is doing, for the renderer.
         self.info.resize(self.agents.len(), 0);
+        self.resting = 0;
         for i in 0..self.agents.len() {
             let a = &self.agents[i];
             let mut b = if a.mode == STAND { a.why.max(STAND_PLAIN) } else if a.mode == cross::TRIP { self.trip_info(i) } else if a.mode == bench::REST { self.rest_info(i) } else { 0 };
@@ -1442,6 +1446,7 @@ impl Crowd {
                 b |= SKIPPING;
             }
             self.info[i] = b;
+            self.resting += (a.mode == bench::REST) as u32;
         }
         for i in 0..self.agents.len() {
             let l = self.agents[i].lead;
@@ -1665,7 +1670,7 @@ impl Crowd {
                 a.mt = 5.0 + rng(&mut self.seed) * 40.0;
             } else if runner {
                 // runners keep running
-            } else if self.rest > 0.0 && !self.seats.is_empty() && self.sitters.get(i).copied().unwrap_or(true) && rng(&mut self.seed) < 0.3 * self.rest {
+            } else if self.rest > 0.0 && !self.seats.is_empty() && self.sitters.get(i).copied().unwrap_or(true) && rng(&mut self.seed) < if self.resting * 6 < self.active as u32 { 0.3 } else { 0.02 } * self.rest {
                 self.look_for_seat(i, p, player);
             } else if let Some(d) = self.door_near(p) {
                 a.mode = TO_DOOR;
