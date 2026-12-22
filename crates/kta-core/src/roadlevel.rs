@@ -1601,6 +1601,27 @@ mod tests {
     }
 
     #[test]
+    fn a_deck_the_map_cuts_off_comes_down_and_a_path_meets_a_dip() {
+        let mut m = MapData::default();
+        // a street, a flyover over it whose far end is where the map ends
+        m.roads.push(flat(road::PRIMARY, 20.0, vec![[-300.0, 0.0], [300.0, 0.0]]));
+        m.roads.push(flat(road::SECONDARY, 10.0, vec![[-200.0, -250.0], [0.0, -250.0], [200.0, -250.0]]));
+        m.roads.push(flat(road::PRIMARY, 16.0, vec![[0.0, -250.0], [0.0, 300.0]]));
+        // a street dipping under a railway, and a path that joins it down there
+        m.roads.push(flat(road::SECONDARY, 10.0, vec![[2000.0, 0.0], [2200.0, 0.0], [2400.0, 0.0]]));
+        m.roads.push(flat(road::FOOTWAY, 2.0, vec![[2200.0, 0.0], [2200.0, 60.0]]));
+        m.road_ext = vec![RoadExt { flags: ext::KNOWN, layer: 0, lanes: 0, edge: 0 }; 5];
+        m.road_ext[2] = RoadExt { flags: ext::KNOWN | ext::BRIDGE, layer: 1, lanes: 4, edge: 0 };
+        m.tracks.push(crate::data::Way { pts: vec![[2210.0, -100.0], [2210.0, -20.0], [2210.0, 100.0]], kind: track::MAIN, n: 1, width: 3.0, layer: 1, flags: track::BRIDGE, name: 0 });
+        let lv = Levels::new(&m);
+        assert!(lv.height_on(2, [0.0, 0.0]) >= CLEAR_ROAD - 0.1);
+        assert!(lv.height_on(2, [0.0, 300.0]).abs() < 0.3, "loose end {}", lv.height_on(2, [0.0, 300.0]));
+        let (dip, path) = (lv.height_on(3, [2200.0, 0.0]), lv.height_on(4, [2200.0, 0.0]));
+        assert!(dip < -2.0 && (dip - path).abs() < 0.1, "street {dip} path {path}");
+        assert!(lv.height_on(4, [2200.0, 60.0]).abs() < 0.01);
+    }
+
+    #[test]
     fn a_street_under_a_rail_bridge_dips() {
         let mut m = MapData::default();
         m.roads.push(flat(road::SECONDARY, 10.0, vec![[-200.0, 0.0], [200.0, 0.0]]));
