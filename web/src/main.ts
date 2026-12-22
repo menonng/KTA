@@ -299,6 +299,52 @@ async function boot() {
   // Exits of every station in the region; nearest to 홍대입구역 first, so lookups by exit number
   // (spawn, bike docks, missions) find this station's exits.
   const entrances = buildEntrances(game, scene, env.night).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  await pause('건물 링');
+  const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
+  // Buildings stream in around the camera: the full ring at the start, a few chunks a frame after.
+  world.stream.far = Q.far + 150;
+  world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
+  world.stream.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
+  await pause('셰이더');
+  const post = new Post(renderer);
+  liftDuring(post); // drawn with the camera and the lights lifted by the land (render/terrain.ts)
+  post.light = env.sun;
+  let hours = Number(params.get('time') ?? resume?.hours ?? 18.6);
+  // The calendar and the weather (sim/climate.ts). A new game begins on today's real date; each
+  // game day the calendar moves on `pace` days (?pace=, 7 by default: a year in about 52 game
+  // days). ?date=MM-DD or ?season= picks the day, ?weather= holds one state (auto = as it comes).
+  // A benchmark keeps the fixed late-November noon sky it always had, so its figures compare.
+  const climate = (() => {
+    const today = new Date();
+    const c = new Climate(resume?.climate ?? { doy0: doyOf(today.getMonth() + 1, today.getDate()), pace: 7, day: 0, seed: (Math.random() * 1e6) | 0 });
+    const pace = Number(params.get('pace'));
+    if (pace > 0) c.pace = Math.min(60, pace);
+    const date = /^(\d{1,2})-(\d{1,2})$/.exec(params.get('date') ?? '');
+    const season = params.get('season') as Season | null;
+    if (date) c.setDate(Number(date[1]), Number(date[2]));
+    else if (season && season in SEASON_DOY) c.setDoy(SEASON_DOY[season]);
+    else if (BENCH) c.setDate(11, 28);
+    const w = params.get('weather');
+    if (w === 'auto') c.force(null);
+    else if (w && (FORCED as string[]).includes(w)) c.force(w as Forced);
+    else if (BENCH) c.force('clear');
+    return c;
+  })();
+  // Cinematic fill light around the player at night (one dynamic light, plan 4.8).
+  const fill = new THREE.PointLight(0xffd9a8, 0, 14, 1.6);
+  scene.add(fill);
+  // The street's programs start compiling here, on the browser's own threads, while the rest of the
+  // start goes on; what comes later is added to them before the first frame (below). The light must
+  // be the first frame's: whether the sky lights the scene (its environment map) and whether the
+  // night fill light is on are part of every lit program. (They used to be compiled for a scene with
+  // no sky and the fill light on, then once more, waited for, on the first frame.)
+  climate.tick(hours, 0);
+  env.setAir(climate.air, climate.ground, climate.flash, climate.doyAt(climate.t));
+  env.setTime(hours);
+  env.snap(false); // (the first frame takes the air as it is then)
+  fill.visible = env.night.value > 0.01;
+  if (world.spill) world.spill.visible = fill.visible;
+  void post.compileAsync(scene, camera).catch(() => undefined);
   await pause('지하철역');
   // The stations under the street, drawn from the core's layout and entered by the canopies.
   // Building every hall takes seconds, so it runs a slice at a time once the game is up
@@ -438,9 +484,6 @@ async function boot() {
     models.set('storefront', storefrontFurniture(cvs));
     models.flush();
   });
-  const post = new Post(renderer);
-  liftDuring(post); // drawn with the camera and the lights lifted by the land (render/terrain.ts)
-  post.light = env.sun;
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
   await pause('차량');
@@ -487,26 +530,6 @@ async function boot() {
   const breath = new Breath();
   scene.add(breath.group);
   let heroMouthY = 0;
-  // The calendar and the weather (sim/climate.ts). A new game begins on today's real date; each
-  // game day the calendar moves on `pace` days (?pace=, 7 by default: a year in about 52 game
-  // days). ?date=MM-DD or ?season= picks the day, ?weather= holds one state (auto = as it comes).
-  // A benchmark keeps the fixed late-November noon sky it always had, so its figures compare.
-  const climate = (() => {
-    const today = new Date();
-    const c = new Climate(resume?.climate ?? { doy0: doyOf(today.getMonth() + 1, today.getDate()), pace: 7, day: 0, seed: (Math.random() * 1e6) | 0 });
-    const pace = Number(params.get('pace'));
-    if (pace > 0) c.pace = Math.min(60, pace);
-    const date = /^(\d{1,2})-(\d{1,2})$/.exec(params.get('date') ?? '');
-    const season = params.get('season') as Season | null;
-    if (date) c.setDate(Number(date[1]), Number(date[2]));
-    else if (season && season in SEASON_DOY) c.setDoy(SEASON_DOY[season]);
-    else if (BENCH) c.setDate(11, 28);
-    const w = params.get('weather');
-    if (w === 'auto') c.force(null);
-    else if (w && (FORCED as string[]).includes(w)) c.force(w as Forced);
-    else if (BENCH) c.force('clear');
-    return c;
-  })();
   /** Hold one weather (F7, the console), or give the real one back with `null`. */
   const setWeather = (w: Forced | null) => climate.force(w);
   /** The date and the weather in a few words, for the HUD and the F7 notice. */
@@ -515,9 +538,6 @@ async function boot() {
     return `${d.month}월 ${d.day}일 · ${climate.label} ${Math.round(climate.air.temp)}°`;
   };
 
-  // Cinematic fill light around the player at night (one dynamic light, plan 4.8).
-  const fill = new THREE.PointLight(0xffd9a8, 0, 14, 1.6);
-  scene.add(fill);
   // People: the protagonist and the crowd (MakeHuman bodies + CMU motion capture).
   const kinds = await humansP;
   await pause('사람');
@@ -530,12 +550,7 @@ async function boot() {
   const farShadow = installFarShadow(scene, env.sun, () => [people.group, carLayer.group, carried.group]);
   if (farShadow) cellCull.wide = farShadow.due;
 
-  const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
-  await pause('건물 링');
-  // Buildings stream in around the camera: the full ring at the start, a few chunks a frame after.
-  world.stream.far = Q.far + 150;
-  world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
-  world.stream.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
+  await pause('간판 링');
   signLayer.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
   if (resumeHere) game.spawn(resumeHere.x, resumeHere.z);
   else game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
@@ -1256,7 +1271,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // A station hall built as the player comes near (render/station.ts): the same, before it is shown.
   station.compile = lms.onModel;
 
-  let hours = Number(params.get('time') ?? resume?.hours ?? 18.6);
   // 0 = Sunday. Day of week matters: weekends follow their own population and traffic curves.
   let dayIndex = Number(params.get('day') ?? resume?.day ?? 2);
   // Region the player is in (the loaded one; world.json lists the rest and the links to them).
@@ -1766,15 +1780,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   if (loadEl) loadEl.textContent = `${regionName} 준비 중… 셰이더`;
   bootTimes.push(['셰이더', Math.round(performance.now() - stepT)]);
   stepT = performance.now();
-  // The light must be the first frame's: whether the sky lights the scene (its environment map) and
-  // whether the night fill light is on are part of every lit program. Without this the whole set was
-  // compiled for a scene with no sky and the fill light on, then again, waited for, on the first frame.
-  climate.tick(hours, 0);
-  env.setAir(climate.air, climate.ground, climate.flash, climate.doyAt(climate.t));
-  env.setTime(hours);
-  env.snap(false); // (the first frame takes the air as it is then)
-  fill.visible = env.night.value > 0.01;
-  if (world.spill) world.spill.visible = fill.visible;
   await post.compileAsync(scene, camera).catch(() => undefined);
   const loadPrograms = renderer.info.programs?.length ?? 0;
   bootTimes.push(['끝', Math.round(performance.now() - stepT)]);
