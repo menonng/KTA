@@ -9,7 +9,7 @@
 - **멈춘 작업이 `wip/…` 브랜치 7개에 있습니다. 끝나지 않았고 검토·시험하지 않았습니다.** 내용을 읽고 이어서 끝낸 뒤 하나씩 작업 브랜치에 병합하고, 병합한 wip 브랜치는 사용자에게 물어보고 지웁니다. wasm은 병합 뒤 다시 빌드합니다
   - `wip/street-people`: 신호 보고 건너는 행인, 가족, 벤치, 눈길. 거의 끝남. `crosscheck`·`drivecheck`를 새 바탕에서 다시 돌려야 합니다
   - `wip/side-activities`: 택시 영업, 밤 경주, 정비·도색소. 거의 끝남. 화면 확인이 남았습니다
-  - `wip/rail-heights`: 철도 고가·한강 다리를 땅 굴곡과 상관없이 고르게(`raillevel.rs`, 검사 `railwave`)
+  - `wip/rail-heights`: **병합했습니다**(문서 (89)). `seoul.terrain.bin`을 다시 만들면 `kta-datatool --patch-railland web/public/data/tiles seoul web/public/data/seoul.terrain.bin`을 돌립니다
   - `wip/slope-attachments`: 근경 키트·소품이 건물 받침을 따르게(검사 `tools/checks/slopecheck.mjs`)
   - `wip/station-overlaps`: 서로 뚫는 역 통로(삼각지 (4218, 2400), 공덕 (2397, 1699), 신도림 (-3012, 5281), 불광 (331, -5888)), 검사 `stationcuts`
   - `wip/road-ends`: 공중에서 끝나는 도로 23~32곳, 보행로 높이 어긋남 259곳, `drivecheck` 0.080 → 0.086회/km 원인 찾기. 지금은 찾는 도구만 있습니다

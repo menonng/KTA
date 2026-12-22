@@ -1,7 +1,8 @@
 // Where a train really runs between two stations: the line's own track (the OSM railway=subway
 // ways the core hands over with `rails()`), joined to the platform tracks of the two station
 // boxes. A path is resampled every STEP m along the train's centre line at the car floor's height
-// (the platform floor of each box, eased between them over the tunnel), with the side the other
+// (the platform floor of each box, the rails' level where the line runs in the open on its
+// viaducts and bridges, eased between them over the tunnel), with the side the other
 // track lies on and how far off it is (the double-track tunnel's shape), and where a platform
 // stands beside the track (the tunnel is left open there for the platform outside the car).
 //
@@ -9,6 +10,7 @@
 // Car frame: +z the way the train runs, +x its left-hand side; heading yaw as everywhere in the
 // game (forward = (sin yaw, cos yaw)), so the left-hand side is (cos yaw, -sin yaw).
 import type { StopBox } from '../render/station';
+import { RailLevels } from '../render/raillevel';
 
 export const STEP = 2;
 /** Platform track straight beyond each box end before the path leaves for the real track. */
@@ -86,7 +88,12 @@ export class RailNet {
   private ways: { line: number; pts: number[] }[] = [];
   private graphs = new Map<number, Graph>();
 
-  constructor(flat: Float32Array) {
+  /** Rail levels where the line is in the open. */
+  readonly levels: RailLevels | null;
+
+  /** `flat`: Game.rails(); `tracks`: Game.rail_tracks(). */
+  constructor(flat: Float32Array, tracks?: Float32Array | null) {
+    this.levels = tracks?.length ? new RailLevels(tracks) : null;
     let o = 0;
     while (o + 2 <= flat.length) {
       const line = flat[o], n = flat[o + 1];
@@ -347,8 +354,27 @@ function stretch(b: StopBox, i: number, dir: number, s0: number, z0: number, sIn
   };
 }
 
+/** Rail heads over the core's rail level (render/railway.ts), and the car floor over them, are the
+ *  platforms' of the elevated stations (kta-core subway.rs RAIL_BELOW). */
+const FLOOR_OVER = 1.365;
+/** A path has to follow a track in the open this far for it to be the line's own (m). */
+const OPEN_MIN = 80;
+
+/** The car floor's height where the path runs along the line's track in the open, else NaN. */
+function openFloor(p: Path, levels: RailLevels): Float64Array {
+  const y = new Float64Array(p.n);
+  for (let k = 0; k < p.n; k++) y[k] = levels.at(p.x[k], p.z[k], Math.sin(p.yaw[k]), Math.cos(p.yaw[k])) + FLOOR_OVER;
+  for (let k = 0; k < p.n; ) {
+    let e = k;
+    while (e < p.n && !Number.isNaN(y[e])) e++;
+    if (e > k && (e - k) * p.step < OPEN_MIN) y.fill(NaN, k, e);
+    k = Math.max(e, k + 1);
+  }
+  return y;
+}
+
 /** The path from its plan view and its box stretches: heights and tunnel shape eased between them. */
-function finish(pts: P2[], step: number, st: Stretch[], fallback: boolean): Path {
+function finish(pts: P2[], step: number, st: Stretch[], fallback: boolean, levels: RailLevels | null = null): Path {
   const n = pts.length;
   const p: Path = {
     n, step, x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n), yaw: new Float64Array(n),
@@ -361,7 +387,16 @@ function finish(pts: P2[], step: number, st: Stretch[], fallback: boolean): Path
     p.yaw[k] = Math.atan2(b[0] - a[0], b[1] - a[1]);
   }
   const ms = [...st].sort((a, b) => a.sIn - b.sIn);
+  const open = levels ? openFloor(p, levels) : null;
+  // the next sample with a level at or past each, for the easing between
+  const next = new Int32Array(n).fill(-1);
+  for (let k = n - 1, j = -1; open && k >= 0; k--) {
+    if (!Number.isNaN(open[k])) j = k;
+    next[k] = j;
+  }
+  let last = -1;
   for (let k = 0; k < n; k++) {
+    if (open && !Number.isNaN(open[k])) last = k;
     const s = k * step;
     let y = ms[0].y, ut = ms[0].ut;
     for (let j = 0; j < ms.length; j++) {
@@ -376,6 +411,18 @@ function finish(pts: P2[], step: number, st: Stretch[], fallback: boolean): Path
         // narrows to the double-track section 120 m out of each box.
         const L = nx.sIn - m.sOut, u = (s - m.sOut) / L;
         y = m.y + (nx.y - m.y) * smooth(u);
+        // in the open between them: the rails' level; before, after and between such stretches
+        // eased from one to the other
+        if (open) {
+          const a = last >= 0 && last * step > m.sOut ? last : -1;
+          const b = next[k] >= 0 && next[k] * step < nx.sIn ? next[k] : -1;
+          if (a === k) y = open[k];
+          else if (a >= 0 || b >= 0) {
+            const s0 = a >= 0 ? a * step : m.sOut, s1 = b >= 0 ? b * step : nx.sIn;
+            const y0 = a >= 0 ? open[a] : m.y, y1 = b >= 0 ? open[b] : nx.y;
+            y = y0 + (y1 - y0) * smooth((s - s0) / (s1 - s0));
+          }
+        }
         const sa = Math.sign(m.ut) || 1, sb = Math.sign(nx.ut) || 1;
         if (sa === sb && L > 240) {
           const mid = sa * TUNNEL_GAP;
@@ -445,7 +492,7 @@ export function hopPath(net: RailNet | null, A: StopBox, i: number, B: StopBox, 
   // The straight parts stay exact; only the curve between them is smoothed.
   const iA = Math.round(sXA / step), iB = rs.length - 1 - Math.round(tailB / step);
   if (iB - iA > 6) relax(rs, iA + 1, iB - 1, 24);
-  const path = finish(rs, step, [stretch(A, i, dA, 0, z0A, 0, sXA, true), stretch(B, j, dB, len - tailB, zXB, len - tailB, len, true)], fallback);
+  const path = finish(rs, step, [stretch(A, i, dA, 0, z0A, 0, sXA, true), stretch(B, j, dB, len - tailB, zXB, len - tailB, len, true)], fallback, net?.levels);
   return { path, sA: A.hz + TAIL, sB: len - (B.hz + TAIL) };
 }
 
