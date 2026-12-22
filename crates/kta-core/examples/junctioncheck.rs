@@ -35,12 +35,14 @@ struct Raster {
     lo: P2,
     n: usize,
     px: Vec<u8>,
+    /// Triangles facing down (not drawn: the material shows front faces): place, m2, kind.
+    down: Vec<(P2, f32, u8)>,
 }
 
 impl Raster {
     fn new(lo: P2, size: f32) -> Raster {
         let n = (size / RES).round() as usize;
-        Raster { lo, n, px: vec![0; n * n] }
+        Raster { lo, n, px: vec![0; n * n], down: Vec::new() }
     }
     fn at(&self, p: P2) -> u8 {
         let (i, j) = (((p[0] - self.lo[0]) / RES).floor(), ((p[1] - self.lo[1]) / RES).floor());
@@ -157,7 +159,7 @@ fn load(dir: &str, region: &str) -> kta_core::World {
 }
 
 /// The street surfaces of one streaming cell as drawn.
-fn surface(w: &kta_core::World, k: (i32, i32), degree: &HashMap<(i32, i32), u8>) -> Raster {
+fn surface(w: &kta_core::World, k: (i32, i32), degree: &HashMap<(i32, i32), (u8, f32, f32)>) -> Raster {
     let m = &w.map;
     let lo = [k.0 as f32 * CELL, k.1 as f32 * CELL];
     let hi = [lo[0] + CELL, lo[1] + CELL];
@@ -168,6 +170,7 @@ fn surface(w: &kta_core::World, k: (i32, i32), degree: &HashMap<(i32, i32), u8>)
     for &i in ids {
         kta_core::mesh::road_ribbon(&mut rb, m, i as usize, Some(ids));
     }
+    kta_core::mesh::joint_fill(&mut rb, m, ids, Some(([lo[0] - 32.0, lo[1] - 32.0], [hi[0] + 32.0, hi[1] + 32.0])));
     kta_core::kerb::build_some(m, ids, &[], Some(&mut rb), Some((lo, hi)));
     for t in rb.idx.chunks_exact(3) {
         let v = |i: u32| {
@@ -185,6 +188,15 @@ fn surface(w: &kta_core::World, k: (i32, i32), degree: &HashMap<(i32, i32), u8>)
             road::FOOTWAY | road::PEDESTRIAN => FOOT,
             _ => CAR,
         };
+        let (e, g) = ([b[0] as f64 - a[0] as f64, b[2] as f64 - a[2] as f64], [c[0] as f64 - a[0] as f64, c[2] as f64 - a[2] as f64]);
+        let up = g[0] * e[1] - g[1] * e[0]; // twice the area, positive facing up
+        if up < -2e-3 {
+            let p = [(a[0] + b[0] + c[0]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
+            if p[0] >= lo[0] && p[0] < hi[0] && p[1] >= lo[1] && p[1] < hi[1] {
+                ra.down.push((p, (-up * 0.5) as f32, bit));
+            }
+            continue;
+        }
         ra.poly(&[[a[0], a[2]], [b[0], b[2]], [c[0], c[2]]], bit);
     }
     for &i in ids {
@@ -200,9 +212,10 @@ fn surface(w: &kta_core::World, k: (i32, i32), degree: &HashMap<(i32, i32), u8>)
             ra.poly(&[[s[0][0] + q[0], s[0][1] + q[1]], [s[1][0] + q[0], s[1][1] + q[1]], [s[1][0] - q[0], s[1][1] - q[1]], [s[0][0] - q[0], s[0][1] - q[1]]], WANT);
         }
         for (k, p) in r.pts.iter().enumerate() {
-            // (a dead end stays square)
-            if (k > 0 && k + 1 < n) || degree.get(&key(*p)).copied().unwrap_or(0) >= 2 {
-                ra.disc(*p, h, WANT);
+            // (a dead end stays square, and so does a wide road's end on a narrower one)
+            let e = degree.get(&key(*p)).copied().unwrap_or_default();
+            if (k > 0 && k + 1 < n) || e.0 >= 2 {
+                ra.disc(*p, h.min(e.2 - 0.15), WANT);
             }
         }
     }
@@ -286,10 +299,19 @@ fn main() {
     let w = load(&a[1], &a[2]);
     let m = &w.map;
     eprintln!("map ready {:.1} s", t0.elapsed().as_secs_f32());
-    let mut degree: HashMap<(i32, i32), u8> = HashMap::new();
-    for r in m.roads.iter().filter(|r| car(r.kind) && r.pts.len() > 1) {
+    // arms at each vertex and the two widest half widths
+    let mut degree: HashMap<(i32, i32), (u8, f32, f32)> = HashMap::new();
+    for (i, r) in m.roads.iter().enumerate().filter(|(_, r)| car(r.kind) && r.pts.len() > 1) {
         for (k, p) in r.pts.iter().enumerate() {
-            *degree.entry(key(*p)).or_insert(0) += if k == 0 || k + 1 == r.pts.len() { 1 } else { 2 };
+            if m.road_lift(i, *p).abs() > 0.05 {
+                continue; // (a deck's or a cutting's end is crate::roadlevel's)
+            }
+            let e = degree.entry(key(*p)).or_default();
+            for _ in 0..if k == 0 || k + 1 == r.pts.len() { 1 } else { 2 } {
+                e.0 += 1;
+                let h = r.width * 0.5;
+                (e.1, e.2) = if h > e.1 { (h, e.1) } else { (e.1, e.2.max(h)) };
+            }
         }
     }
     if a.get(3).is_some_and(|s| s == "at") {
@@ -307,6 +329,9 @@ fn main() {
     let px = RES * RES;
     for k in w.cells.list() {
         let mut ra = surface(&w, k, &degree);
+        for (p, a2, _) in std::mem::take(&mut ra.down) {
+            f.add("street triangle facing down, so not drawn (m2)", p, a2);
+        }
         for (n, p, _) in ra.pieces(|v| v & WANT != 0 && v & (CAR | PAVE | FOOT) == 0, usize::MAX) {
             if n as f32 * px >= 0.25 {
                 f.add("hole in the carriageway where ways meet (m2)", p, n as f32 * px);
@@ -519,7 +544,7 @@ fn main() {
             continue;
         }
         let e = r.pts[r.pts.len() - 1];
-        if degree.get(&key(e)) != Some(&2) {
+        if degree.get(&key(e)).map(|d| d.0) != Some(2) {
             continue;
         }
         let Some(o) = net.at(e).iter().map(|q| q.0 as usize).find(|&o| o != i) else { continue };
@@ -691,7 +716,7 @@ fn trim(p: &[P2], e: f32) -> Option<Vec<P2>> {
 
 /// The streets round `c` from above, as drawn: asphalt dark, pavement light, crossings, lines,
 /// arrows, stop lines (the signals' ones in orange), holes in red.
-fn picture(w: &kta_core::World, degree: &HashMap<(i32, i32), u8>, c: P2, half: f32, path: &str) {
+fn picture(w: &kta_core::World, degree: &HashMap<(i32, i32), (u8, f32, f32)>, c: P2, half: f32, path: &str) {
     const N: usize = 1000;
     let mut img = vec![0u8; N * N * 3];
     let s = 2.0 * half / N as f32;

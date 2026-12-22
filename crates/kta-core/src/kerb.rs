@@ -424,6 +424,13 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
         }
     }
 
+    // The rounded street corners the kerb follows (crate::mesh::corners), by 8 m bin.
+    let corners = crate::mesh::corners(m, ids, only.map(|(lo, hi)| ([lo[0] - 32.0, lo[1] - 32.0], [hi[0] + 32.0, hi[1] + 32.0])));
+    let mut corner_grid: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
+    for (i, c) in corners.iter().enumerate() {
+        insert_box(&mut corner_grid, [c.p[0] - 3.5, c.p[1] - 3.5], [c.p[0] + 3.5, c.p[1] + 3.5], i as u32);
+    }
+
     let mut cand: Vec<u32> = Vec::new();
     let mut cand_bb: Vec<[f32; 4]> = Vec::new();
     let mut pts: Vec<P2> = Vec::new();
@@ -625,6 +632,27 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                                     break;
                                 }
                             }
+                            if !dropped && !corners.is_empty() {
+                                let c = [pts.iter().map(|p| p[0]).sum::<f32>() / pts.len() as f32, pts.iter().map(|p| p[1]).sum::<f32>() / pts.len() as f32];
+                                for &id in corner_grid.get(&key(c)).map_or(&[][..], |v| v.as_slice()) {
+                                    let k = &corners[id as usize];
+                                    let d = [c[0] - k.c[0], c[1] - k.c[1]];
+                                    // in the corner between the arc's ends, not across the street
+                                    let x = |a: P2, b: P2| a[0] * b[1] - a[1] * b[0];
+                                    let s = x(k.n0, k.n1).signum();
+                                    let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
+                                    let far = dist2(k.p, k.c).sqrt();
+                                    if x(k.n0, d) * s < 0.0 || x(d, k.n1) * s < 0.0 || l < k.r * 0.5 || l > far + 1.0 {
+                                        continue;
+                                    }
+                                    let n = [d[0] / l, d[1] / l];
+                                    poly = clip(&poly, [k.c[0] + n[0] * k.r, k.c[1] + n[1] * k.r], [-n[0], -n[1]]);
+                                    if poly.len() < 3 {
+                                        dropped = true;
+                                        break;
+                                    }
+                                }
+                            }
                             if !dropped {
                                 emit(rb.as_deref_mut(), &mut g, &poly, eps, sw, &frame);
                             }
@@ -651,10 +679,12 @@ fn emit(rb: Option<&mut RoadBuf>, g: &mut Ground, poly: &[(P2, Edge)], eps: f32,
         return;
     }
     let pts: Vec<P2> = poly.iter().map(|q| q.0).collect();
-    // Orientation: make the fan face up (+y) whatever the winding.
+    // Orientation: make the fan face up (+y) whatever the winding. (Measured from the first corner:
+    // kilometres from the origin the products of the map coordinates round by square metres, which
+    // dropped pieces and turned others face down.)
     let mut area = 0.0;
-    for i in 0..pts.len() {
-        let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+    for i in 1..pts.len() - 1 {
+        let (a, b) = ([pts[i][0] - pts[0][0], pts[i][1] - pts[0][1]], [pts[i + 1][0] - pts[0][0], pts[i + 1][1] - pts[0][1]]);
         area += a[0] * b[1] - b[0] * a[1];
     }
     if area.abs() < 1e-4 {
