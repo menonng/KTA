@@ -1,5 +1,5 @@
 import './render/singlepass'; // first: patches Material before any module makes one
-import { checkCulls, cullStats, viewTest, liftDuring, liftWith, loadTerrain, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
+import { checkCulls, cullStats, viewTest, liftDuring, liftWith, loadTerrain, setCorePad, setCoreWallPad, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
 import './style.css';
 import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
@@ -248,6 +248,11 @@ async function boot() {
   // keeps answering (one long call made browsers report it as unresponsive).
   const gb = new GameBoot(new Uint8Array(bin), 20261127, CROWD_POOL);
   const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+  {
+    // (the road decks are laid over the land: kta_core::roadlevel lay_over_land)
+    const land = await terrainP;
+    if (land) gb.set_land(...terrainForCore(land));
+  }
   for (;;) {
     if (loadEl) loadEl.textContent = `${regionName} 짓는 중… ${gb.done()}/${gb.stages()}`;
     await yieldNow();
@@ -261,6 +266,8 @@ async function boot() {
       setTerrain(td);
       const [head, t] = terrainForCore(td);
       game.set_terrain(head, t);
+      setCorePad((x, z) => game.pad_of(x, z));
+      setCoreWallPad((x, z) => game.pad_at(x, z));
     }
     warpCamera(camera);
     liftDuring(renderer);
@@ -2582,10 +2589,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let parks: import('./render/parks').Parks | null = null;
   let hillside: import('./render/hillside').Hillside | null = null;
   // Foundation walls under buildings lifted on sloping ground (render/plinths.ts).
+  let plinths: import('./render/plinths').Plinths | null = null;
   const plinthsIn = framesDrawn.then(async () => {
     if (!terrainOn()) return null;
     const { Plinths } = await import('./render/plinths');
     const p = Plinths.load(game, scene);
+    plinths = p;
     Object.assign(api, { plinths: p });
     return p;
   });
@@ -3118,6 +3127,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     guard.update(dt, aiming, camera, window.innerWidth, window.innerHeight);
     fac.update(px, pz, env.night.value, now / 1000);
     sub('sites.fac');
+    plinths?.update(px, pz);
     complexes?.update(dt, px, pz);
     sub('sites.complexes');
     aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);

@@ -727,3 +727,352 @@ fn road_ext(r: &data::Road, ways: &[OsmWay], car: &SegIndex, foot: &SegIndex, wa
     e.edge = edges[0] | (edges[1] << 4);
     e
 }
+
+/// `kta-datatool --patch-roadgaps <tiles_dir> <region> <roads.osm> [--dry]`: the full build kept
+/// only the vertices inside the 구 outline, so a road that leaves it for a moment (or whose OSM way
+/// has one vertex outside) stops in mid air and starts again further on. This puts the missing
+/// stretches back: OSM ways of car roads that no built road covers, joined into a graph, kept
+/// where they lead from one end the build left loose to another built road within `REACH` m.
+/// Run again it finds nothing left to add.
+pub fn patch_roadgaps(args: &[String]) {
+    const REACH: f32 = 700.0;
+    let (dir, region) = (std::path::Path::new(&args[2]), args[3].as_str());
+    let dry = args.iter().any(|a| a == "--dry");
+    let man_path = dir.parent().unwrap().join(format!("{region}.tiles.json"));
+    let man_txt = std::fs::read_to_string(&man_path).expect("tiles manifest");
+    let man: serde_json::Value = serde_json::from_str(&man_txt).unwrap();
+    let t = man["tile"].as_f64().unwrap() as f32;
+    let (lat0, lon0) = (man["origin"][0].as_f64().unwrap(), man["origin"][1].as_f64().unwrap());
+    let (kx, kz) = (111_320.0 * lat0.to_radians().cos(), 110_574.0);
+    let mut tiles: Vec<((i32, i32), String, MapData)> = Vec::new();
+    for e in man["tiles"].as_array().unwrap() {
+        let f = e["file"].as_str().unwrap().to_string();
+        let bytes = std::fs::read(dir.parent().unwrap().join(&f)).unwrap();
+        let m = data::parse(&bytes).unwrap();
+        let ij = (e["ix"].as_i64().unwrap() as i32, e["iz"].as_i64().unwrap() as i32);
+        assert!(data::write_tile(&m, [(ij.0 as f32 + 0.5) * t, (ij.1 as f32 + 0.5) * t]) == bytes, "{f} does not read back byte for byte");
+        tiles.push((ij, f, m));
+    }
+    let tile_at: HashMap<(i32, i32), usize> = tiles.iter().enumerate().map(|(i, t)| (t.0, i)).collect();
+    let key = |p: P2| ((p[0] / t).floor() as i32, (p[1] / t).floor() as i32);
+
+    let txt = std::fs::read_to_string(&args[4]).expect("roads.osm");
+    let doc = roxmltree::Document::parse(&txt).expect("parse osm");
+    let mut nodes: HashMap<i64, P2> = HashMap::new();
+    let mut ways: Vec<OsmWay> = Vec::new();
+    let mut refs: Vec<Vec<i64>> = Vec::new();
+    for n in doc.root_element().children() {
+        let num = |k: &str| n.attribute(k).and_then(|v| v.parse::<f64>().ok());
+        if n.has_tag_name("node") {
+            if let (Some(id), Some(la), Some(lo)) = (n.attribute("id").and_then(|v| v.parse().ok()), num("lat"), num("lon")) {
+                nodes.insert(id, [((lo - lon0) * kx) as f32, (-(la - lat0) * kz) as f32]);
+            }
+        } else if n.has_tag_name("way") {
+            let tags: HashMap<String, String> = n.children().filter(|c| c.has_tag_name("tag")).filter_map(|c| Some((c.attribute("k")?.to_string(), c.attribute("v")?.to_string()))).collect();
+            let mut ids: Vec<i64> = n.children().filter(|c| c.has_tag_name("nd")).filter_map(|c| c.attribute("ref")?.parse().ok()).filter(|r| nodes.contains_key(r)).collect();
+            if tags.get("oneway").map_or(false, |v| v == "-1") {
+                ids.reverse();
+            }
+            let pts: Vec<P2> = ids.iter().map(|r| nodes[r]).collect();
+            let w = OsmWay { id: n.attribute("id").and_then(|v| v.parse().ok()).unwrap_or(0), tags, pts };
+            if ids.len() >= 2 && !w.tunnel() && w.tag("area") != "yes" && road_kind(w.tag("highway")) != 0 {
+                ways.push(w);
+                refs.push(ids);
+            }
+        }
+    }
+    eprintln!("{} car ways in {}", ways.len(), args[4]);
+
+    // The built car roads, and the ends only one of them has.
+    let vk = |p: P2| ((p[0] * 10.0).round() as i32, (p[1] * 10.0).round() as i32);
+    let mut built = SegIndex::new(20.0);
+    let mut lines: Vec<(Vec<P2>, u8, f32)> = Vec::new();
+    let mut deg: HashMap<(i32, i32), (u32, bool)> = HashMap::new();
+    for (_, _, m) in &tiles {
+        for r in &m.roads {
+            let base = r.kind & !ONEWAY;
+            let car = !matches!(base, road::FOOTWAY | road::PEDESTRIAN | road::BUS);
+            for (i, p) in r.pts.iter().enumerate() {
+                let d = deg.entry(vk(*p)).or_default();
+                d.0 += 1;
+                d.1 |= car && (i == 0 || i + 1 == r.pts.len());
+            }
+            if car {
+                built.add(lines.len(), &r.pts);
+                lines.push((r.pts.clone(), r.kind, r.width));
+            }
+        }
+    }
+    let loose = |p: P2| deg.get(&vk(p)).map_or(false, |d| d.0 == 1 && d.1);
+    let mut near = Vec::new();
+    // Is this spot of a way already road? (a built one along it)
+    let mut covered = |p: P2, d: P2, oneway: bool, w: f32| -> bool {
+        built.near(p, 9.0, &mut near);
+        near.iter().any(|&(li, si)| {
+            let (l, k, lw) = &lines[li as usize];
+            let (a, b) = (l[si as usize], l[si as usize + 1]);
+            let dd = unit(a, b);
+            let c = dd[0] * d[0] + dd[1] * d[1];
+            if (if oneway && k & ONEWAY != 0 { c } else { c.abs() }) < 0.8 {
+                return false;
+            }
+            let (q, _) = closest_on_segment(p, a, b);
+            dist2(q, p).sqrt() < (w.min(*lw) * 0.55).clamp(2.5, 7.0)
+        })
+    };
+
+    // Uncovered stretches: way, points, and at each end what it meets (a built road's point).
+    struct Gap {
+        way: usize,
+        pts: Vec<P2>,
+        ends: [i64; 2],
+        len: f32,
+    }
+    let mut gaps: Vec<Gap> = Vec::new();
+    let mut use_n: HashMap<i64, u32> = HashMap::new();
+    for r in &refs {
+        for i in r {
+            *use_n.entry(*i).or_default() += 1;
+        }
+    }
+    for (wi, w) in ways.iter().enumerate() {
+        let rk = road_kind(w.tag("highway"));
+        let oneway = matches!(w.tag("oneway"), "yes" | "1" | "true" | "-1") || w.tag("junction") == "roundabout";
+        let width = road_width(w, rk, oneway);
+        // Samples every 4 m at most, with the way's own nodes among them.
+        let mut s: Vec<(P2, i64, bool)> = Vec::new();
+        for (i, seg) in w.pts.windows(2).enumerate() {
+            let l = dist2(seg[0], seg[1]).sqrt();
+            if l < 0.05 {
+                continue;
+            }
+            let (d, n) = (unit(seg[0], seg[1]), (l / 4.0).ceil().max(1.0) as usize);
+            for k in 0..n {
+                let f = k as f32 / n as f32;
+                let g = (k as f32 + 0.5) / n as f32;
+                let at = |f: f32| [seg[0][0] + (seg[1][0] - seg[0][0]) * f, seg[0][1] + (seg[1][1] - seg[0][1]) * f];
+                let mid = at(g);
+                let there = tile_at.contains_key(&key(mid));
+                s.push((at(f), if k == 0 { refs[wi][i] } else { 0 }, covered(mid, d, oneway, width) || !there));
+            }
+        }
+        if s.is_empty() {
+            continue;
+        }
+        s.push((*w.pts.last().unwrap(), *refs[wi].last().unwrap(), true));
+        // Runs of uncovered steps, cut where another way shares the node.
+        let mut i = 0;
+        while i + 1 < s.len() {
+            if s[i].2 {
+                i += 1;
+                continue;
+            }
+            let a = i;
+            let mut b = i;
+            while b + 1 < s.len() && !s[b].2 {
+                b += 1;
+                if s[b].1 != 0 && use_n[&s[b].1] > 1 {
+                    break;
+                }
+            }
+            let pts: Vec<P2> = s[a..=b].iter().map(|q| q.0).collect();
+            let len = pts.windows(2).map(|q| dist2(q[0], q[1]).sqrt()).sum();
+            // An end inside a way has a node of its own (negative: way and sample).
+            let id = |k: usize| if s[k].1 != 0 { s[k].1 } else { -((wi as i64) << 20 | k as i64) - 1 };
+            gaps.push(Gap { way: wi, pts, ends: [id(a), id(b)], len });
+            i = b;
+        }
+    }
+    // What a graph node touches of the built network: a loose end near it, else the nearest road.
+    let mut anchor: HashMap<i64, (P2, bool)> = HashMap::new();
+    let ends_list: Vec<P2> = lines.iter().flat_map(|l| [l.0[0], *l.0.last().unwrap()]).filter(|p| loose(*p)).collect();
+    let mut hits = Vec::new();
+    for g in &gaps {
+        for (e, p) in [(g.ends[0], g.pts[0]), (g.ends[1], *g.pts.last().unwrap())] {
+            if anchor.contains_key(&e) {
+                continue;
+            }
+            if let Some(q) = ends_list.iter().filter(|q| dist2(**q, p) < 81.0).min_by(|a, b| dist2(**a, p).total_cmp(&dist2(**b, p))) {
+                anchor.insert(e, (*q, true));
+                continue;
+            }
+            built.near(p, 3.0, &mut hits);
+            let mut best = (9.0f32, p);
+            for &(li, si) in &hits {
+                let l = &lines[li as usize].0;
+                // a built vertex if there is one close by, else the point on the line
+                for q in [l[si as usize], l[si as usize + 1]] {
+                    let d = dist2(q, p) * 0.5;
+                    if d < best.0 {
+                        best = (d, q);
+                    }
+                }
+                let (q, _) = closest_on_segment(p, l[si as usize], l[si as usize + 1]);
+                if dist2(q, p) < best.0 {
+                    best = (dist2(q, p), q);
+                }
+            }
+            if best.0 < 9.0 {
+                anchor.insert(e, (best.1, false));
+            }
+        }
+    }
+    // From every loose end: the shortest way along the gaps to any other built point.
+    let mut adj: HashMap<i64, Vec<usize>> = HashMap::new();
+    for (i, g) in gaps.iter().enumerate() {
+        adj.entry(g.ends[0]).or_default().push(i);
+        adj.entry(g.ends[1]).or_default().push(i);
+    }
+    let mut keep: std::collections::BTreeSet<usize> = Default::default();
+    let mut starts: Vec<(i64, P2)> = anchor.iter().filter(|(_, a)| a.1).map(|(k, a)| (*k, a.0)).collect();
+    starts.sort_by_key(|s| s.0);
+    let mut joined = 0;
+    for &(s, sp) in &starts {
+        let mut d: BTreeMap<i64, (f32, usize)> = BTreeMap::new();
+        d.insert(s, (0.0, usize::MAX));
+        let mut open = vec![s];
+        let mut goal: Option<(f32, i64)> = None;
+        while let Some(k) = open.iter().enumerate().min_by(|a, b| d[a.1].0.total_cmp(&d[b.1].0)).map(|v| v.0) {
+            let n = open.swap_remove(k);
+            let dn = d[&n].0;
+            if n != s && anchor.get(&n).map_or(false, |a| dist2(a.0, sp) > 4.0) {
+                goal = Some((dn, n));
+                break;
+            }
+            for &gi in adj.get(&n).into_iter().flatten() {
+                let g = &gaps[gi];
+                let o = if g.ends[0] == n { g.ends[1] } else { g.ends[0] };
+                let v = dn + g.len;
+                if v < REACH && d.get(&o).map_or(true, |q| v < q.0) {
+                    d.insert(o, (v, gi));
+                    if !open.contains(&o) {
+                        open.push(o);
+                    }
+                }
+            }
+        }
+        if let Some((_, mut n)) = goal {
+            joined += 1;
+            while n != s {
+                let gi = d[&n].1;
+                keep.insert(gi);
+                let g = &gaps[gi];
+                n = if g.ends[0] == n { g.ends[1] } else { g.ends[0] };
+            }
+        }
+    }
+
+    // Streets at grade must not run through buildings that stand there.
+    let mut walls = SegIndex::new(20.0);
+    let mut wall_pts: Vec<(Vec<P2>, bool)> = Vec::new();
+    for (_, _, m) in &tiles {
+        for b in m.buildings.iter().filter(|b| b.pts.len() >= 3) {
+            let mut ring = b.pts.clone();
+            ring.push(b.pts[0]);
+            walls.add(wall_pts.len(), &ring);
+            wall_pts.push((ring, kta_core::data::kind::housing(b.kind)));
+        }
+    }
+    let river = River::load(&dir.parent().unwrap().join(format!("{region}.river.json")));
+    let mut car = SegIndex::new(20.0);
+    for (i, w) in ways.iter().enumerate() {
+        car.add(i, &w.pts);
+    }
+    let foot = SegIndex::new(20.0);
+    let mut st = Stats::default();
+    let mut near2 = Vec::new();
+    let (mut n_add, mut km, mut blocked, mut by_kind) = (0, 0.0f32, 0, [0u32; 16]);
+    // Pieces of one way that follow each other become one road again.
+    let mut left: Vec<usize> = keep.into_iter().collect();
+    left.sort_by_key(|&i| (gaps[i].way, i));
+    let mut k = 0;
+    while k < left.len() {
+        let g0 = &gaps[left[k]];
+        let (wi, first) = (g0.way, g0.ends[0]);
+        let mut pts = g0.pts.clone();
+        let mut last = g0.ends[1];
+        while k + 1 < left.len() && gaps[left[k + 1]].way == wi && gaps[left[k + 1]].ends[0] == last {
+            k += 1;
+            pts.extend_from_slice(&gaps[left[k]].pts[1..]);
+            last = gaps[left[k]].ends[1];
+        }
+        k += 1;
+        let w = &ways[wi];
+        let n = pts.len();
+        // Vertices other pieces join at stay; the rest of the 4 m samples go.
+        let shared: Vec<P2> = refs[wi].iter().filter(|r| use_n[*r] > 1).map(|r| nodes[r]).collect();
+        let mut out = vec![pts[0]];
+        let mut from = 0;
+        for i in 1..n {
+            if i + 1 == n || shared.iter().any(|q| dist2(*q, pts[i]) < 0.01) {
+                out.extend_from_slice(&simplify(&pts[from..=i], 0.03)[1..]);
+                from = i;
+            }
+        }
+        if let Some(a) = anchor.get(&first) {
+            out[0] = a.0;
+        }
+        if let Some(a) = anchor.get(&last) {
+            *out.last_mut().unwrap() = a.0;
+        }
+        out.dedup_by(|a, b| dist2(*a, *b) < 0.04);
+        if out.len() < 2 {
+            continue;
+        }
+        let rk = road_kind(w.tag("highway"));
+        let raised = w.bridge() || w.layer() > 0;
+        if !raised {
+            let hit = densify(&out, 3.0).iter().any(|p| {
+                walls.near(*p, 60.0, &mut near2);
+                let mut b: Vec<u32> = near2.iter().map(|q| q.0).collect();
+                b.dedup();
+                b.iter().any(|&b| point_in_polygon(*p, &wall_pts[b as usize].0))
+            });
+            if hit {
+                blocked += 1;
+                continue;
+            }
+        }
+        let oneway = matches!(w.tag("oneway"), "yes" | "1" | "true" | "-1") || w.tag("junction") == "roundabout";
+        for piece in pieces(&densify(&out, t * 0.45), t) {
+            let piece = simplify(&piece, 0.03);
+            let (lo, hi) = bbox(&piece);
+            let Some(&ti) = tile_at.get(&key([(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5])) else { continue };
+            let len: f32 = piece.windows(2).map(|s| dist2(s[0], s[1]).sqrt()).sum();
+            let r = data::Road { pts: piece, kind: rk | if oneway { ONEWAY } else { 0 }, width: road_width(w, rk, oneway), name: 0 };
+            let mut e = road_ext(&r, &ways, &car, &foot, &walls, &wall_pts, river.as_ref(), &mut near2, &mut st);
+            e.flags |= ext::KNOWN;
+            if dry || std::env::var("LIST").is_ok() {
+                println!("{:.0} m {} '{}' layer {} ({:.0}, {:.0}) -> ({:.0}, {:.0}) way {}", len, w.tag("highway"), w.tag("name"), e.layer, r.pts[0][0], r.pts[0][1], r.pts.last().unwrap()[0], r.pts.last().unwrap()[1], w.id);
+            }
+            let m = &mut tiles[ti].2;
+            let name = m.intern(w.tag("name"));
+            m.road_ext.resize(m.roads.len(), RoadExt::default());
+            m.roads.push(data::Road { name, ..r });
+            m.road_ext.push(e);
+            n_add += 1;
+            km += len / 1000.0;
+            by_kind[rk as usize & 15] += 1;
+        }
+    }
+    eprintln!("{} loose ends, {} on a missing stretch, {} joined; {} roads added ({:.1} km, by kind {:?}), {} left out for a building in the way", ends_list.len(), starts.len(), joined, n_add, km, by_kind, blocked);
+    if dry {
+        return;
+    }
+    let mut man_out = man_txt.clone();
+    let mut written = 0;
+    for ((ix, iz), f, m) in &tiles {
+        let b = data::write_tile(m, [(*ix as f32 + 0.5) * t, (*iz as f32 + 0.5) * t]);
+        let path = dir.parent().unwrap().join(f);
+        if std::fs::read(&path).unwrap() != b {
+            std::fs::write(&path, &b).unwrap();
+            written += 1;
+        }
+        let key = format!("\"file\":\"{f}\",\"bytes\":");
+        let at = man_out.find(&key).unwrap_or_else(|| panic!("manifest entry for {f}")) + key.len();
+        let end = at + man_out[at..].find(|c: char| !c.is_ascii_digit()).unwrap();
+        man_out.replace_range(at..end, &b.len().to_string());
+    }
+    std::fs::write(&man_path, man_out).unwrap();
+    eprintln!("wrote {written} tiles");
+}

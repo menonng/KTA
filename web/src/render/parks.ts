@@ -332,6 +332,8 @@ function shrubCanvas(g: CanvasRenderingContext2D) {
 
 /** Woods as cards: left half a bare oak (dead leaves hanging on), right half a pine (소나무). */
 function forestCanvas(g: CanvasRenderingContext2D) {
+  // (drawn in units of 512, on 1024 texels)
+  g.setTransform(2, 0, 0, 2, 0, 0);
   g.clearRect(0, 0, 512, 512);
   const r = rnd(71);
   // bare oak: trunk, forking limbs, twigs, a few brown leaves
@@ -344,6 +346,27 @@ function forestCanvas(g: CanvasRenderingContext2D) {
     g.moveTo(x, y);
     g.lineTo(x1, y1);
     g.stroke();
+    if (w > 2) {
+      // round: a shaded and a lit flank, and the bark's furrows along it
+      const ox = Math.sin(a) * w, oy = Math.cos(a) * w;
+      for (const [k, c] of [[0.32, 'rgba(30,26,22,0.45)'], [-0.26, 'rgba(176,164,146,0.35)']] as [number, string][]) {
+        g.strokeStyle = c;
+        g.lineWidth = w * 0.34;
+        g.beginPath();
+        g.moveTo(x + ox * k, y + oy * k);
+        g.lineTo(x1 + ox * k * 0.8, y1 + oy * k * 0.8);
+        g.stroke();
+      }
+      for (let k = 0; k < len * w * 0.05; k++) {
+        const t = r(), o = (r() - 0.5) * 0.8, l = 3 + r() * 7;
+        g.strokeStyle = r() < 0.7 ? 'rgba(34,28,24,0.55)' : 'rgba(150,140,124,0.4)';
+        g.lineWidth = 0.6 + r() * 0.8;
+        g.beginPath();
+        g.moveTo(x + (x1 - x) * t + ox * o, y + (y1 - y) * t + oy * o);
+        g.lineTo(x + (x1 - x) * t + ox * o + Math.cos(a) * l, y + (y1 - y) * t + oy * o - Math.sin(a) * l);
+        g.stroke();
+      }
+    }
     if (d >= 6 || w < 0.6) {
       if (r() < 0.5) {
         g.fillStyle = `rgba(${140 + r() * 40},${92 + r() * 30},${48},0.9)`;
@@ -365,6 +388,21 @@ function forestCanvas(g: CanvasRenderingContext2D) {
   g.moveTo(tx, 512);
   g.quadraticCurveTo(tx - 20, 330, tx + 10, 120);
   g.stroke();
+  for (const [o, c] of [[3.4, 'rgba(38,20,12,0.5)'], [-2.8, 'rgba(206,142,98,0.4)']] as [number, string][]) {
+    g.strokeStyle = c;
+    g.lineWidth = 3.6;
+    g.beginPath();
+    g.moveTo(tx + o, 512);
+    g.quadraticCurveTo(tx - 20 + o, 330, tx + 10 + o, 120);
+    g.stroke();
+  }
+  // the plates of old pine bark, greyer and coarser towards the foot
+  for (let k = 0; k < 240; k++) {
+    const t = r(), cx = tx * (1 - t) * (1 - t) + 2 * t * (1 - t) * (tx - 20) + t * t * (tx + 10);
+    const yy = 512 * (1 - t) * (1 - t) + 2 * t * (1 - t) * 330 + t * t * 120;
+    g.fillStyle = r() < 0.6 ? 'rgba(44,26,18,0.55)' : `rgba(${150 - 30 * (1 - t)},${100},${76},0.45)`;
+    g.fillRect(cx + (r() - 0.5) * 9, yy, 1 + r() * 2, 2 + r() * 5);
+  }
   for (let k = 0; k < 14; k++) {
     const cy = 90 + r() * 230, cx = tx + (r() - 0.5) * (60 + (cy - 90) * 0.55);
     g.strokeStyle = '#5e3a26';
@@ -406,8 +444,8 @@ const grass = (m: THREE.MeshStandardMaterial, toGreen: number, toStraw: number) 
 
 /** The woods' cards on the season (render/seasonveg.ts): left half an oak, right half a pine. */
 function forestMat() {
-  const m = new THREE.MeshStandardMaterial({ map: lazyCanvasTexture(512, 512, forestCanvas), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
-  vegCards(m, { cells: [2, 1], grid: [50, 75], lod: 3, kinds: [8, 5], snow: 0.45 });
+  const m = new THREE.MeshStandardMaterial({ map: lazyCanvasTexture(1024, 1024, forestCanvas), alphaTest: 0.5, roughness: 0.9 });
+  vegCards(m, { cells: [2, 1], grid: [50, 75], lod: 4, kinds: [8, 5], snow: 0.45 });
   return m;
 }
 
@@ -489,7 +527,9 @@ const shrubGeo = (() => {
   };
 })();
 
-/** Two crossed upright quads, 1 m wide, 1 m tall, the uvs on one half of the forest atlas. */
+/** Two crossed upright quads, 1 m wide, 1 m tall, the uvs on one half of the forest atlas; each
+ *  twice, facing either way, all lit from above (a two-sided material turns the normal of the far
+ *  side down: half of the woods stood black, the other half burnt out). */
 function cardGeo(pine: boolean) {
   const u0 = pine ? 0.5 : 0, u1 = pine ? 1 : 0.5;
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
@@ -497,7 +537,7 @@ function cardGeo(pine: boolean) {
     const a = k * Math.PI / 2 + 0.3, c = Math.cos(a) * 0.5, s = Math.sin(a) * 0.5, o = pos.length / 3;
     pos.push(-c, 0, -s, c, 0, s, c, 1, s, -c, 1, -s);
     uv.push(u0, 0, u1, 0, u1, 1, u0, 1);
-    idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    idx.push(o, o + 1, o + 2, o, o + 2, o + 3, o, o + 2, o + 1, o, o + 3, o + 2);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
