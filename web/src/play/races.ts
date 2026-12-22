@@ -47,7 +47,7 @@ export const RACE = {
 
 interface Course { id: string; name: string; loop: boolean; m: number; pts: number[] }
 /** The course resampled every STEP metres: place, heading, bend (1/m), the speed the bends allow. */
-interface Line { c: Course; n: number; x: Float32Array; z: Float32Array; yaw: Float32Array; k: Float32Array; gates: number[] }
+interface Line { c: Course; n: number; x: Float32Array; /** the road's height: a bridge deck, a flyover */ y: Float32Array; z: Float32Array; yaw: Float32Array; k: Float32Array; gates: number[] }
 type Rival = Play['guests'][number];
 interface Runner { car: Rival; s: number; side: number; want: number; top: number; name: string; done: number; seenS: number; stillT: number }
 
@@ -92,7 +92,7 @@ export class Races {
     void fetch('data/seoul.races.json')
       .then((r) => (r.ok ? (r.json() as Promise<{ courses: Course[] }>) : { courses: [] }))
       .then((j) => {
-        this.courses = j.courses.map((c) => resample(c)).filter((l) => this.onMap(l));
+        this.courses = j.courses.map((c) => resample(c, d.game)).filter((l) => this.onMap(l));
         placed(this.courses.map((l) => ({ x: l.x[0], z: l.z[0], name: l.c.name })));
       })
       .catch(() => undefined);
@@ -426,7 +426,7 @@ export class Races {
     const p = play.car;
     if (r.car.stuck > 9 && this.state === 'race' && p && Math.hypot(p.x - c.x, p.z - c.z) > 90) {
       const j = Math.min(l.n - 3, bi + 8);
-      Object.assign(c, { x: l.x[j], z: l.z[j], yaw: l.yaw[j], v: 6, vx: undefined, vz: undefined, w: 0, stuck: 0 });
+      Object.assign(c, { x: l.x[j], y: l.y[j], z: l.z[j], yaw: l.yaw[j], v: 6, vx: undefined, vz: undefined, w: 0, stuck: 0 });
       r.want = r.side = 0;
     }
   }
@@ -521,7 +521,7 @@ export class Races {
       a.group.visible = on;
       if (!on) continue;
       const i = l.gates[gi];
-      a.group.position.set(l.x[i], Math.max(0, levelOf(this.d.game, l.x[i], l.z[i])), l.z[i]);
+      a.group.position.set(l.x[i], l.y[i], l.z[i]);
       a.group.rotation.y = l.yaw[i];
       const last = gi === l.gates.length - 1;
       for (const m of a.mats) {
@@ -662,13 +662,8 @@ export class Races {
 }
 
 const pair = (p: { x: number; z: number }): [number, number] => [p.x, p.z];
-/** The road's height there: a deck or a bridge where there is one, else the street. */
-const levelOf = (game: Game, x: number, z: number) => {
-  const y = game.level_y(x, z, 0, 1);
-  return Number.isNaN(y) ? 0 : y;
-};
 
-function resample(c: Course): Line {
+function resample(c: Course, game: Game): Line {
   const p = c.pts;
   const cum = [0];
   for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
@@ -704,6 +699,12 @@ function resample(c: Course): Line {
     const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
     k[i] = Math.abs(wrap(yaw[b] - yaw[a])) / ((b - a) * STEP);
   }
+  // Up onto the bridges with the road, step by step (one place can have a street and a deck over it).
+  const y = new Float32Array(n);
+  for (let i = 1; i < n; i++) {
+    const h = game.level_y(x[i], z[i], y[i - 1], 1);
+    y[i] = Number.isNaN(h) ? 0 : h;
+  }
   // Gates evenly along it, the last at the end; each on the straightest bit near its place.
   const gates: number[] = [], ng = Math.max(4, Math.round(total / RACE.gate));
   for (let q = 1; q < ng; q++) {
@@ -713,5 +714,5 @@ function resample(c: Course): Line {
     gates.push(best);
   }
   gates.push(n - 2);
-  return { c, n, x, z, yaw, k, gates };
+  return { c, n, x, y, z, yaw, k, gates };
 }

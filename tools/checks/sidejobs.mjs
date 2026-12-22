@@ -1,5 +1,5 @@
 // The side activities end to end (play/sidejobs.ts), driven by script with synthetic 30 Hz frames.
-//   node sidejobs.mjs <port> <tag> <quality> <scenes: taxi,dodge,race,shop> [extra query] [time] [tc]
+//   node sidejobs.mjs <port> <tag> <quality> <scenes: taxi,dodge,race,day,shop,phone,front> [extra query] [time] [tc]
 // Prints what happened (money before and after, states) and writes screenshots to the output folder.
 import fs from 'node:fs';
 import { chromium, launch, outDir } from './pw.mjs';
@@ -172,7 +172,7 @@ try {
         return { ok: true, secs: +((this.frames - t1) / this.hz).toFixed(1), knocks: (k.crashlog || []).slice(n0).map((q) => `${q.what} ${q.v.toFixed(1)}${q.crash ? '!' : ''}`), at: c ? [+c.x.toFixed(1), +c.z.toFixed(1)] : null, off: c ? +Math.hypot(x - c.x, z - c.z).toFixed(1) : null };
       },
       /** Drive a course (x, z arrays, 4 m apart) as fast as its bends allow, round what is in the way. */
-      async follow(l, { top = 24, side = 5, brake = 5, secs = 300, until = () => false } = {}) {
+      async follow(l, { top = 19, side = 5, brake = 5, secs = 300, until = () => false } = {}) {
         let i = 0, rev = 0, stuck = 0, lane = 0, max = 0;
         const n0 = (k.crashlog || []).length, t1 = this.frames, set = (code, on) => (on ? keys.add(code) : keys.delete(code)), trace = [];
         for (let f = 0; f < secs * this.hz && !until(); f++) {
@@ -183,13 +183,18 @@ try {
           i = bi;
           const v = Math.max(0, c.v), hx = Math.sin(l.yaw[i]), hz = Math.cos(l.yaw[i]);
           max = Math.max(max, v);
-          const ahead = (off) => { let m = 80; for (const o of [...k.play.d.traffic.cars, ...k.play.solids()]) { const dx = o.x - l.x[i] - hz * off, dz = o.z - l.z[i] + hx * off, al = dx * hx + dz * hz, si = Math.abs(dx * hz - dz * hx); if (al > 1 && al < m && si < 2.1) m = al; } return m; };
+          // (along the course, not as the crow flies: queues stand round the bends too)
+          const near = [...k.play.d.traffic.cars, ...k.play.solids()].filter((o) => Math.abs(o.x - c.x) < 100 && Math.abs(o.z - c.z) < 100);
+          const ahead = (off) => { for (let j = i + 1; j < Math.min(l.n, i + 22); j++) { const x = l.x[j] + Math.cos(l.yaw[j]) * off, z = l.z[j] - Math.sin(l.yaw[j]) * off; for (const o of near) if (Math.hypot(o.x - x, o.z - z) < 2.7) return (j - i) * 4 - 3; } return 85; };
+          // (the whole width of the car on the carriageway from here to 60 m on)
+          const road = (off) => { for (let j = i; j < Math.min(l.n, i + 16); j++) for (const e of [-1.5, 0, 1.5]) { const s = Math.sin(l.yaw[j]), q = Math.cos(l.yaw[j]), x = l.x[j] + q * (off + e), z = l.z[j] - s * (off + e), r = k.game.resolve_circle(x, z, 0.4); if (k.game.ground_y(x, z) > 0.05 + l.y[j] || Math.hypot(r[0] - x, r[1] - z) > 0.02) return false; } return true; };
+          if (lane && !road(lane)) lane = 0;
           let gap = ahead(lane);
-          if (gap < 12 + v * 1.4) for (const off of [0, 3.1, -3.1]) { const x = l.x[i] + hz * off, z = l.z[i] - hx * off; if (k.game.ground_y(x, z) < 0.09 && ahead(off) > gap + 5) { gap = ahead(off); lane = off; } }
+          if (gap < 12 + v * 1.4) for (const off of [0, 3.1, 6.2, -3.1]) { if (road(off) && ahead(off) > gap + 5) { gap = ahead(off); lane = off; } }
           else if (lane && ahead(0) > 45) lane = 0;
           let vt = top;
           for (let j = i; j < Math.min(l.n, i + 34); j++) { const vb = Math.sqrt(side / Math.max(l.k[j], 0.001)); vt = Math.min(vt, Math.sqrt(vb * vb + 2 * brake * Math.max(0, (j - i - 1) * 4))); }
-          if (gap < 60) vt = Math.min(vt, Math.sqrt(2 * 5 * Math.max(0, gap - 8)) + 4);
+          if (gap < 70) vt = Math.min(vt, Math.sqrt(2 * 4 * Math.max(0, gap - 6)) + (gap > 8 ? 1.5 : 0));
           const a = Math.min(l.n - 1, i + Math.max(2, Math.round((5 + v * 0.55) / 4)));
           let e = Math.atan2(l.x[a] + Math.cos(l.yaw[a]) * lane - c.x, l.z[a] - Math.sin(l.yaw[a]) * lane - c.z) - c.yaw;
           e = Math.atan2(Math.sin(e), Math.cos(e));
@@ -236,7 +241,7 @@ try {
       return best;
     }, [t, minV]);
 
-  for (const scene of SCENES.split(',')) {
+  for (const [scene, course] of SCENES.split(',').map((q) => q.split(':'))) {
     if (scene === 'taxi' || scene === 'dodge') {
       log('---', scene, JSON.stringify(await seatIn(3)));
       const r = await ev(async (scene) => {
@@ -244,10 +249,15 @@ try {
         J.force.dodge = scene === 'dodge';
         // a short trip: some 500 m on along the lanes
         const c0 = k.play.car, a0 = T.near(c0.x, c0.z, c0.yaw);
-        let li = a0.li, m = -a0.s;
-        for (let i = 0; i < 40; i++) { if (m + T.L[li].len > 560 && T.L[li].len > 60) break; m += T.L[li].len; const nx = T.L[li].next.filter((q) => !T.L[q].busOnly); if (!nx.length) break; li = nx[0]; }
-        const q = T.L[li].pts, h = 2 * Math.floor(q.length / 4);
-        J.force.dest = { x: q[h], z: q[h + 1], name: '시험 목적지' };
+        // (whichever kerb ahead the game itself accepts as a destination, 350 to 900 m by road)
+        const from = a0.li, all = [];
+        for (const l of T.L) { const h = 2 * Math.floor(l.pts.length / 4), d = Math.hypot(l.pts[h] - c0.x, l.pts[h + 1] - c0.z); if (!l.busOnly && l.len > 40 && d > 250 && d < 700) all.push([l.pts[h], l.pts[h + 1]]); }
+        for (let i = 0; i < 60 && from >= 0; i++) {
+          const q = all[Math.floor(Math.random() * all.length)];
+          J.force.dest = { x: q[0], z: q[1], name: '시험 목적지' };
+          const r = J.destination(c0);
+          if (r?.name.includes('시험') && r.m > 350 && r.m < 900) break;
+        }
         for (let i = 0; i < 60 && J.fares.some((f) => f.st === 'out'); i++) await T.tick(5);
         if (!J.on) T.key('KeyR');
         await T.tick(10);
@@ -281,7 +291,7 @@ try {
         const T = window.__T, J = window.__kta.acts.side.taxi, f = J.nearest();
         return f ? T.drive(f.spot.x, f.spot.z) : null;
       });
-      log('stopped', JSON.stringify(again), JSON.stringify(await ev(() => window.__kta.acts.side.taxi.state().line)));
+      log('stopped', JSON.stringify(again), JSON.stringify(await ev(() => [window.__kta.acts.side.taxi.state().line, window.__kta.acts.side.taxi.signAt])));
       await ev(async () => { const T = window.__T, J = window.__kta.acts.side.taxi; for (let i = 0; i < 60 && !J.fares.some((f) => f.st === 'come' && f.t > 0.8); i++) await T.tick(3); });
       await shot(`${scene}_board`);
       await ev(async () => { const T = window.__T, J = window.__kta.acts.side.taxi; for (let i = 0; i < 80 && !J.aboard; i++) await T.tick(5); await T.tick(35); });
@@ -312,8 +322,8 @@ try {
       await ev(() => window.__T.end());
     }
     if (scene === 'race' || scene === 'day') {
-      // KTA_COURSE: which start; `day` only looks at a closed one
-      const id = process.env.KTA_COURSE ?? 'yanghwa';
+      // race:<course id>; `day` only looks at a closed start
+      const id = course ?? 'yanghwa';
       const at = await ev(async (id) => {
         const k = window.__kta, T = window.__T, R = k.acts.side.races;
         for (let i = 0; i < 40 && !R.courses.length; i++) await T.sleep(250);
@@ -322,15 +332,16 @@ try {
         const y = l.yaw[0], x = l.x[0] - Math.sin(y) * 16, z = l.z[0] - Math.cos(y) * 16;
         k.teleport(x, z);
         k.play.give(6, x, z, y);
+        k.play.stars = 0;
         k.play.money = 100000;
         await T.sleep(2500);
         T.begin();
         await T.tick(25);
         return { id, m: l.c.m, gates: l.gates.length, open: R.open() };
       }, id);
-      log('---', scene, JSON.stringify(at));
+      log('---', scene, id, JSON.stringify(at));
       if (at.none) continue;
-      await shot(`${scene}_start`);
+      await shot(`${scene}_${id}_start`);
       log('at the start', JSON.stringify(await ev(async () => {
         const k = window.__kta, T = window.__T, R = k.acts.side.races, l = R.near;
         k.input.keys.add('KeyW');
@@ -341,21 +352,85 @@ try {
         k.input.keys.delete('Space');
         return { line: R.report().line, toasts: T.toasts.slice(-2), at: R.at?.c.id };
       })));
-      await shot(`${scene}_line`);
+      await shot(`${scene}_${id}_line`);
       const g = await ev(async () => { const k = window.__kta, T = window.__T, R = k.acts.side.races, m0 = k.play.money; T.key('KeyG'); await T.tick(40); return { m0, m1: k.play.money, r: R.report() }; });
       log('grid', JSON.stringify(g));
+      if (scene === 'race' && g.r.state !== 'grid') { await ev(() => window.__T.end()); continue; }
       if (scene === 'day') { await ev(() => window.__T.end()); continue; }
-      await shot('race_grid');
+      await shot(`race_${id}_grid`);
       const part = await ev(async () => { const T = window.__T, R = window.__kta.acts.side.races; T.hz = 20; for (let i = 0; i < 80 && R.state !== 'race'; i++) await T.tick(1); return T.follow(R.cur, { secs: 14 }); });
       log('off', JSON.stringify(part), JSON.stringify(await ev(() => window.__kta.acts.side.races.report().runners)));
-      await shot('race_go');
+      await shot(`race_${id}_go`);
       const mid = await ev(async () => { const T = window.__T, R = window.__kta.acts.side.races; const g = Math.floor(R.cur.gates.length / 2); return T.follow(R.cur, { secs: 120, until: () => R.gate >= g || R.state !== 'race' }); });
       log('half', JSON.stringify(mid), JSON.stringify(await ev(() => window.__kta.acts.side.races.report())));
-      await shot('race_half');
+      await shot(`race_${id}_half`);
       const end = await ev(async () => { const T = window.__T, k = window.__kta, R = k.acts.side.races; const run = await T.follow(R.cur, { secs: 200, until: () => R.state !== 'race' }); await T.tick(8); return { run, money: k.play.money, stars: k.play.stars, r: R.report(), rec: k.acts.side.records.race, toasts: T.toasts.slice(-5) }; });
       log('finish', JSON.stringify(end));
-      await shot('race_end');
+      await shot(`race_${id}_end`);
       await ev(async () => { window.__T.hz = 30; window.__T.end(); });
+    }
+    if (scene === 'phone') {
+      // the records page: open it by hand, then ask the way to the first race
+      const r = await ev(async () => {
+        const T = window.__T, wait = () => T.sleep(400);
+        T.key('ArrowUp');
+        await wait();
+        const app = [...document.querySelectorAll('.ph-app')].find((q) => q.textContent.includes('내 기록'));
+        app?.click();
+        await wait();
+        return { app: !!app, text: document.querySelector('.rec')?.innerText.replace(/\n+/g, ' | ') };
+      });
+      log('phone', JSON.stringify(r));
+      await p.screenshot({ path: `${OUT}/${TAG}_phone.jpg`, quality: 88, type: 'jpeg' });
+      log('way', JSON.stringify(await ev(async () => { document.querySelector('.rec button').click(); await window.__T.sleep(1500); return { toast: window.__T.toasts.slice(-1), open: !!document.querySelector('.phone.on'), nav: window.__kta.nav.state?.() }; })).slice(0, 400));
+    }
+    if (scene === 'front') {
+      // A car standing before a walk-in shop's glass: does the shop's inside paint over it?
+      const f = await ev(async () => {
+        const k = window.__kta, T = window.__T, S = k.acts.side.shop;
+        const scene = S.d.scene, masks = [];
+        const look = () => { masks.length = 0;
+        scene.traverse((o) => { if (o.isMesh && o.material.colorWrite === false && o.material.depthWrite && o.geometry.parameters?.width > 3) masks.push(o); }); return masks.length; };
+        for (let i = 0; i < 60 && look() < 6; i++) await T.sleep(500);
+        const [px, pz] = k.player();
+        const all = masks.map((m) => { const n = { x: -Math.sin(m.rotation.y), z: -Math.cos(m.rotation.y) }; return { m, n, d: Math.hypot(m.position.x - px, m.position.z - pz) }; }).sort((a, b) => a.d - b.d);
+        const out = [];
+        for (const q of all) {
+          const c = [q.m.position.x + -q.n.x * 0, q.m.position.z];
+          for (const sg of [1, -1]) {
+            const at = (d) => [c[0] + q.n.x * sg * d, c[1] + q.n.z * sg * d];
+            const free = [2.6, 5, 9].every((d) => { const [x, z] = at(d), r = k.game.resolve_circle(x, z, 0.9); return Math.hypot(r[0] - x, r[1] - z) < 0.01; });
+            if (free) out.push({ i: masks.indexOf(q.m), p: at(2.6), e: at(9), c, y: q.m.position.y, yaw: q.m.rotation.y, d: q.d });
+          }
+        }
+        window.__masks = masks;
+        return out.slice(0, 3);
+      }).catch((e) => String(e));
+      log('--- front', JSON.stringify(f));
+      if (Array.isArray(f)) for (const [i, q] of f.entries()) {
+        const url = await ev(async (q) => {
+          const k = window.__kta, T = window.__T;
+          k.teleport(q.e[0], q.e[1]);
+          k.play.give(0, q.p[0], q.p[1], q.yaw + Math.PI / 2);
+          k.play.car.color = 0x8c2a2a;
+          await T.sleep(1500);
+          const vis = window.__masks[q.i].visible;
+          for (let n = 0; n < 6; n++) k.frame(q.e[0], q.y + 0.4, q.e[1], q.c[0], q.y - 0.4, q.c[1], 50, false);
+          const jpg = () => document.getElementById('view').toDataURL('image/jpeg', 0.9), was = jpg();
+          // the same with the shops drawn right after the buildings
+          const undo = [];
+          for (const o of k.acts.side.shop.d.scene.children) {
+            if (o.isGroup && o.renderOrder === 5) { undo.push([o, 5]); o.renderOrder = 0; o.traverse((m) => { if (m.isMesh) { undo.push([m, m.renderOrder]); m.renderOrder = -8; } }); }
+            else if (window.__masks.includes(o)) { undo.push([o, o.renderOrder]); o.renderOrder = -9; }
+          }
+          for (let n = 0; n < 6; n++) k.frame(q.e[0], q.y + 0.4, q.e[1], q.c[0], q.y - 0.4, q.c[1], 50, false);
+          const now = jpg();
+          for (const [o, v] of undo) o.renderOrder = v;
+          return [vis, undo.length, was, now];
+        }, q);
+        for (const [n, u] of [['a', url[2]], ['b', url[3]]]) fs.writeFileSync(`${OUT}/${TAG}_front${i}${n}.jpg`, Buffer.from(u.split(',')[1], 'base64'));
+        log('front', i, url[0], url[1]);
+      }
     }
     if (scene === 'shop') {
       const at = await ev(async () => {
@@ -377,7 +452,7 @@ try {
       });
       log('--- shop', JSON.stringify(at));
       // dents, a cracked screen, two stars and no police yet
-      await ev(async () => { const k = window.__kta, c = k.play.car; c.dmg = new Float32Array(8); c.dmg.set([0.7, 0.3, 0.4, 0.2]); c.glassWeb = 3.4; c.eng = 40; k.play.stars = 2; await window.__T.tick(2); });
+      await ev(async () => { const k = window.__kta, c = k.play.car; c.dmg = new Float32Array(8); c.dmg.set([0.3, 0.12, 0.2, 0.1]); c.glassWeb = 3.4; c.eng = 8; k.play.stars = 2; await window.__T.tick(2); });
       const view = async (name, v, fov = 50) => {
         const url = await ev(([v, fov]) => { const k = window.__kta; for (let i = 0; i < 6; i++) k.frame(...v, fov, false); return document.getElementById('view').toDataURL('image/jpeg', 0.9); }, [v, fov]);
         fs.writeFileSync(`${OUT}/${TAG}_${name}.jpg`, Buffer.from(url.split(',')[1], 'base64'));
