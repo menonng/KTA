@@ -186,7 +186,11 @@ export class AlleyKit {
    * `density`: share of the wall clutter shown (the core's rank below it; the same cut makes the
    * shown ones solid). `low`: poles and rooftop items only.
    */
-  constructor(private layer: KitLayer, private wires: WireTubes | null, private density: number, private low: boolean, private world: AlleyWorld | null = null) {}
+  constructor(private layer: KitLayer, private wires: WireTubes | null, private density: number, private low: boolean, private world: AlleyWorld | null = null) {
+    // (on the roofs: level as they are)
+    layer.level.set(T.TOWER, true);
+    layer.level.set(T.TANK, true);
+  }
 
   /** The shop fronts (once, after the signs are in): chairs and scooters follow them. */
   setShops(list: ShopFront[]) {

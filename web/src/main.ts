@@ -1,5 +1,5 @@
 import './render/singlepass'; // first: patches Material before any module makes one
-import { checkCulls, cullStats, viewTest, liftDuring, liftWith, loadTerrain, setCorePad, setCoreWallPad, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
+import { checkCulls, cullStats, viewTest, liftDuring, liftWith, loadTerrain, setCorePad, setCoreWallPad, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainT, terrainW, wallBase, warpCamera } from './render/terrain'; // also first: patches the shader chunks
 import './style.css';
 import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
@@ -377,9 +377,11 @@ async function boot() {
     scene.add(kit.group);
     props.kit = kit.sink;
   }
-  const shutters: ModelInst[] = signs
+  /** How much higher than the land a shop front hangs (render/terrain.ts): the building is level. */
+  const hung = (g: SignInst) => wallBase(g.x - Math.sin(g.yaw) * 0.9, g.z - Math.cos(g.yaw) * 0.9, g.mount === 6 ? 1 : g.y, g.x, g.z) - terrainT(g.x, g.z);
+  const shuttersOf = (): ModelInst[] => signs
     .filter((g) => g.mount === 6)
-    .map((g) => ({ m: MODEL.shutter, x: g.x, y: 0.1, z: g.z, yaw: g.yaw, sx: g.w / 1.08, sy: g.h / 2.4, sz: 1 }));
+    .map((g) => ({ m: MODEL.shutter, x: g.x, y: 0.1 + hung(g), z: g.z, yaw: g.yaw, sx: g.w / 1.08, sy: g.h / 2.4, sz: 1, level: g.w / 2 }));
   const cvs = signs
     .map((g, i) => ({ g, i }))
     .filter(({ g }) => g.mount === 0 && !g.vertical && g.y < 5 && /^(GG24|CUZ|SIX-TEN)/.test(atlas.signs[g.label]?.t ?? ''))
@@ -392,7 +394,7 @@ async function boot() {
     .map(({ g, i }) => {
       const meta = atlas.signs[g.label];
       const cat = shopCategory(meta?.c ?? 'retail', meta?.t ?? '');
-      return { g, cat, week: hoursFor(cat, i * 2654435761 + g.label) };
+      return { g, cat, week: hoursFor(cat, i * 2654435761 + g.label), up: NaN };
     })
     .filter((s) => !['rent', 'church', 'stack', 'exit'].includes(s.cat));
   setShopPlans(shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, cat })));
@@ -418,18 +420,30 @@ async function boot() {
     closedKey = key;
     models.set(
       'closed',
-      closed.map(({ g }) => {
-        const hgt = Math.min(3.2, g.y - g.h / 2 - 0.05);
-        return { m: MODEL.shutter, x: g.x, y: 0.05, z: g.z, yaw: g.yaw, sx: Math.min(g.w, 9) / 1.08, sy: hgt / 2.4, sz: 1 };
+      closed.map((s) => {
+        const g = s.g, hgt = Math.min(3.2, g.y - g.h / 2 - 0.05), w = Math.min(g.w, 9);
+        if (s.up !== s.up) s.up = hung(g); // (asked once: the core looks the building up)
+        return { m: MODEL.shutter, x: g.x, y: 0.05 + s.up, z: g.z, yaw: g.yaw, sx: w / 1.08, sy: hgt / 2.4, sz: 1, level: w / 2 };
       }),
     );
     models.flush();
   };
   let shuttersAt = -1;
+  /** Some buildings in [x0, z0, x1, z1] got other pads (render/hillside.ts): what the street's
+   *  layers hung on them goes up again. */
+  const rehang = (box: readonly number[]) => {
+    props.reload(box);
+    signLayer.rehang(box);
+    for (const s of shops) if (s.g.x > box[0] - 20 && s.g.x < box[2] + 20 && s.g.z > box[1] - 20 && s.g.z < box[3] + 20) s.up = NaN;
+    if (!modelsLoaded) return;
+    models.set('shutters', shuttersOf());
+    closedKey = '';
+    shuttersAt = -1;
+  };
   let modelsLoaded = false;
   const modelsReady = models.load().then(() => {
     modelsLoaded = true;
-    models.set('shutters', shutters);
+    models.set('shutters', shuttersOf());
     models.set('storefront', storefrontFurniture(cvs));
     models.flush();
   });
@@ -2630,7 +2644,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     Object.assign(api, { parks });
     // The hillside pilot: houses on their platforms, retaining walls, stair walks (render/hillside.ts; ?nohill: off).
     const { Hillside } = await import('./render/hillside');
-    if (!params.has('nohill')) hillside = await Hillside.load(here.id, { game, scene, climb: free.climb, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()), cars: carLayer });
+    if (!params.has('nohill')) hillside = await Hillside.load(here.id, { game, scene, climb: free.climb, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()), rehang, cars: carLayer });
     Object.assign(api, { hill: hillside });
     // The pilot's houses now stand on their own platforms: lay the plinths again without them.
     if (hillside) void plinthsIn.then((p) => p?.build(game));
