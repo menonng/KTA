@@ -62,6 +62,9 @@ export class Sit {
       if (d >= bd) return;
       const gy = base ?? game.ground_y(x, z);
       if (Math.abs(gy - pv[1]) > 0.9) return;
+      // (not on somebody's lap: sim/seats.ts)
+      const taken = game.underground() ? [] : game.crowd_seated();
+      for (let k = 0; k + 4 < taken.length; k += 5) if (Math.hypot(taken[k + 1] - x, taken[k + 2] - z) < 0.5) return;
       bd = d;
       const [fx, fz] = [x + Math.sin(yaw) * 0.42, z + Math.cos(yaw) * 0.42];
       best = { x, y: gy + top + HIP, z, yaw, fx, fz, what };

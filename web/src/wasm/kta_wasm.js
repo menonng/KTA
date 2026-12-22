@@ -192,6 +192,54 @@ export class Game {
         return v1;
     }
     /**
+     * Debug: crossings begun on green, in the flashing seconds, on red, of those on purpose, at
+     * zebras without signals; still on the road at red; trips, turned back; waits, their seconds.
+     * @returns {Float32Array}
+     */
+    crossing_tally() {
+        const ret = wasm.game_crossing_tally(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {number}
+     */
+    crossing_users() {
+        const ret = wasm.game_crossing_users(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * People on the crossings after the last step, 5 numbers each: crossing, x, z, velocity x, z.
+     * @returns {number}
+     */
+    crossing_users_ptr() {
+        const ret = wasm.game_crossing_users_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Debug: who waits at which crossing end: crossing * 2 + side, x, z each.
+     * @returns {Float32Array}
+     */
+    crossing_waiting() {
+        const ret = wasm.game_crossing_waiting(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The painted crossings from kerb to kerb, 9 numbers each: both ends (x, z), half the painted
+     * length, signal site (-1: a zebra without signals), group of the road crossed, road kind,
+     * width of roadway.
+     * @returns {Float32Array}
+     */
+    crossings() {
+        const ret = wasm.game_crossings(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Crosswalks: x, z, yaw, width, length.
      * @returns {Float32Array}
      */
@@ -208,6 +256,15 @@ export class Game {
     crowd_borrow() {
         const ret = wasm.game_crowd_borrow(this.__wbg_ptr);
         return ret;
+    }
+    /**
+     * Where the moving vehicles go for the crowd to look at before crossing (7 numbers each:
+     * x, z, sin and cos of the heading, speed, half width, half length), then how many there are.
+     * @returns {number}
+     */
+    crowd_cars_ptr() {
+        const ret = wasm.game_crowd_cars_ptr(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * @returns {number}
@@ -259,6 +316,23 @@ export class Game {
      */
     crowd_release(i) {
         wasm.game_crowd_release(this.__wbg_ptr, i);
+    }
+    /**
+     * @returns {number}
+     */
+    crowd_sat() {
+        const ret = wasm.game_crowd_sat(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Debug: who sits: agent, x, z, heading, seconds left each; how many sat down since the start.
+     * @returns {Float32Array}
+     */
+    crowd_seated() {
+        const ret = wasm.game_crowd_seated(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * Doors pedestrians go in at: [x, z, kind] triples (0 shop, 1 subway stair top).
@@ -583,6 +657,16 @@ export class Game {
         return ret;
     }
     /**
+     * The child `i` is out with the grown-up `l` from now on (false: one of them has company).
+     * @param {number} i
+     * @param {number} l
+     * @returns {boolean}
+     */
+    pair_child(i, l) {
+        const ret = wasm.game_pair_child(this.__wbg_ptr, i, l);
+        return ret !== 0;
+    }
+    /**
      * @param {number} i
      * @param {number} secs
      */
@@ -894,11 +978,31 @@ export class Game {
         wasm.game_set_crowd_active(this.__wbg_ptr, n);
     }
     /**
+     * @param {number} n
+     */
+    set_crowd_cars(n) {
+        wasm.game_set_crowd_cars(this.__wbg_ptr, n);
+    }
+    /**
      * Hour of the day for the crowd (runners come out mornings and evenings).
      * @param {number} h
      */
     set_crowd_hour(h) {
         wasm.game_set_crowd_hour(this.__wbg_ptr, h);
+    }
+    /**
+     * @param {number} k
+     */
+    set_crowd_rest(k) {
+        wasm.game_set_crowd_rest(this.__wbg_ptr, k);
+    }
+    /**
+     * @param {Uint8Array | number[]} s
+     */
+    set_crowd_sitters(s) {
+        const ptr0 = passArray8ToWasm0(s, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_crowd_sitters(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * Pace factors per pedestrian (same order as the crowd).
@@ -971,6 +1075,24 @@ export class Game {
      */
     set_player_floor(h) {
         wasm.game_set_player_floor(this.__wbg_ptr, h);
+    }
+    /**
+     * Places to sit on the street (sim/seats.ts): x, z, yaw each; how likely people are to sit
+     * down (0..1, the weather); who can be drawn seated (0/1 each).
+     * @param {Float32Array | number[]} s
+     */
+    set_seats(s) {
+        const ptr0 = passArrayF32ToWasm0(s, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_seats(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * The junction signals' clock in seconds (render/signals.ts), every frame before `step`:
+     * people cross by the lamps as they are drawn.
+     * @param {number} t
+     */
+    set_signal_clock(t) {
+        wasm.game_set_signal_clock(this.__wbg_ptr, t);
     }
     /**
      * The height field the screen lifts the world by (web/src/render/terrain.ts): head is
@@ -1394,6 +1516,16 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * Debug: seconds of walk time left by the core's own clock (as `Signals.walkLeft`).
+     * @param {number} site
+     * @param {number} group
+     * @returns {number}
+     */
+    walk_left(site, group) {
+        const ret = wasm.game_walk_left(this.__wbg_ptr, site, group);
+        return ret;
     }
     /**
      * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
