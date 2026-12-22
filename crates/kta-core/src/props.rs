@@ -2505,6 +2505,31 @@ impl Props {
         self.shrink();
     }
 
+    /// Where `finish` asks for heights: under the tactile paving and signal heads laid, and at
+    /// both ends of every crosswalk (all `place_crossing_kit` stands there: 0.3 to 2.4 m past the
+    /// kerb line, the parasol 1.3 m beyond the crossing's side). A height asked outside these
+    /// still comes out right, from a whole cell.
+    pub fn crossing_spots(&self) -> crate::stream::SpotHeights {
+        let mut s = crate::stream::SpotHeights::default();
+        for t in self.tactile.chunks(7) {
+            s.add([t[0], t[2]], [t[0], t[2]]);
+        }
+        for h in self.signal_heads.chunks(7) {
+            s.add([h[1], h[2]], [h[1], h[2]]);
+        }
+        for c in self.crosswalks.chunks(5) {
+            let (sn, cs) = c[2].sin_cos();
+            let (out, along) = (c[3] * 0.5 + 1.35, c[4] * 0.5 + 1.35);
+            // (half extents of the oriented box round one end, 2.1 m deep)
+            let e = [cs.abs() * 1.1 + sn.abs() * along, sn.abs() * 1.1 + cs.abs() * along];
+            for side in [-1.0f32, 1.0] {
+                let q = [c[0] + cs * side * out, c[1] - sn * side * out];
+                s.add([q[0] - e[0], q[1] - e[1]], [q[0] + e[0], q[1] + e[1]]);
+            }
+        }
+        s
+    }
+
     /// At every crosswalk end on a raised pavement: a band of dot blocks across
     /// the ramp 30 cm back from the kerb with a guide line into the pavement
     /// (교통약자 편의시설 기준), and on the main roads a folded shade parasol

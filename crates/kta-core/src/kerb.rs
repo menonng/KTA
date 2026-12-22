@@ -30,51 +30,51 @@ pub fn pavement_width(kind: u8) -> f32 {
 
 const GC: f32 = 8.0;
 
-fn key(p: P2) -> (i32, i32) {
-    ((p[0] / GC).floor() as i32, (p[1] / GC).floor() as i32)
+/// Some of a square's 8 m bins (`build_some`): the only ones whose heights will be asked.
+#[derive(Clone)]
+pub struct Bin8 {
+    k0: (i32, i32),
+    w: i32,
+    h: i32,
+    on: Vec<bool>,
 }
 
-/// Ids per 8 m cell for one build: each cell's ids chained through one array, in the order they
-/// were put in (a small vector per cell cost more to allocate than the cells to walk).
-#[derive(Default)]
-struct Chains {
-    /// First and last link of each cell.
-    ends: FastMap<(i32, i32), (u32, u32)>,
-    /// (id, next link or NIL).
-    links: Vec<(u32, u32)>,
-}
+impl Bin8 {
+    /// None of the bins of [lo, hi].
+    pub fn none(lo: P2, hi: P2) -> Bin8 {
+        let (k0, k1) = (key(lo), key(hi));
+        let (w, h) = (k1.0 - k0.0 + 1, k1.1 - k0.1 + 1);
+        Bin8 { k0, w, h, on: vec![false; (w * h) as usize] }
+    }
 
-const NIL: u32 = u32::MAX;
+    /// The bins from a to b (clipped to the square), as ranges (x0, x1, z0, z1).
+    fn span(&self, a: (i32, i32), b: (i32, i32)) -> (i32, i32, i32, i32) {
+        ((a.0 - self.k0.0).max(0), (b.0 - self.k0.0).min(self.w - 1), (a.1 - self.k0.1).max(0), (b.1 - self.k0.1).min(self.h - 1))
+    }
 
-impl Chains {
-    fn insert_box(&mut self, lo: P2, hi: P2, id: u32) {
-        let (x0, z0) = key(lo);
-        let (x1, z1) = key(hi);
+    /// Add the bins the box [lo, hi] touches.
+    pub fn add(&mut self, lo: P2, hi: P2) {
+        let (x0, x1, z0, z1) = self.span(key(lo), key(hi));
         for z in z0..=z1 {
             for x in x0..=x1 {
-                let at = self.links.len() as u32;
-                self.links.push((id, NIL));
-                match self.ends.entry((x, z)) {
-                    std::collections::hash_map::Entry::Occupied(mut e) => {
-                        let last = std::mem::replace(&mut e.get_mut().1, at);
-                        self.links[last as usize].1 = at;
-                    }
-                    std::collections::hash_map::Entry::Vacant(e) => {
-                        e.insert((at, at));
-                    }
-                }
+                self.on[(z * self.w + x) as usize] = true;
             }
         }
     }
 
-    fn get(&self, k: (i32, i32)) -> impl Iterator<Item = u32> + '_ {
-        let mut at = self.ends.get(&k).map_or(NIL, |e| e.0);
-        std::iter::from_fn(move || {
-            let &(id, next) = self.links.get(at as usize)?;
-            at = next;
-            Some(id)
-        })
+    fn any(&self, a: (i32, i32), b: (i32, i32)) -> bool {
+        let (x0, x1, z0, z1) = self.span(a, b);
+        (z0..=z1).any(|z| (x0..=x1).any(|x| self.on[(z * self.w + x) as usize]))
     }
+
+    /// Is p's bin one of them?
+    pub fn has(&self, p: P2) -> bool {
+        self.any(key(p), key(p))
+    }
+}
+
+fn key(p: P2) -> (i32, i32) {
+    ((p[0] / GC).floor() as i32, (p[1] / GC).floor() as i32)
 }
 
 fn bbox(poly: &[P2]) -> (P2, P2) {
@@ -193,19 +193,43 @@ impl Bins {
         *self = Bins::Packed { k0: *k0, w: *w, h: *h, offs, ids };
     }
 
+    /// The cells of k0..=k1 that hold something, with their place in that box (rows of x).
+    fn each_in(&self, k0: (i32, i32), k1: (i32, i32), f: &mut dyn FnMut(usize, &[u32])) {
+        let w = k1.0 - k0.0 + 1;
+        let place = |x: i32, z: i32| ((z - k0.1) * w + (x - k0.0)) as usize;
+        if let Bins::Hash(m) = self {
+            // (a few ramps in a big box: over the entries, not the box)
+            for (&(x, z), l) in m {
+                if x >= k0.0 && x <= k1.0 && z >= k0.1 && z <= k1.1 {
+                    f(place(x, z), l);
+                }
+            }
+            return;
+        }
+        for z in k0.1..=k1.1 {
+            for x in k0.0..=k1.0 {
+                let l = self.get((x, z));
+                if !l.is_empty() {
+                    f(place(x, z), l);
+                }
+            }
+        }
+    }
+
     /// The cells k0..=k1 only, ids renumbered through `remap`, packed.
     fn pack(&self, k0: (i32, i32), k1: (i32, i32), remap: &[u32]) -> Bins {
         let (w, h) = (k1.0 - k0.0 + 1, k1.1 - k0.1 + 1);
-        let mut offs = Vec::with_capacity((w * h) as usize + 1);
-        let mut ids = Vec::new();
-        offs.push(0);
-        for z in k0.1..=k1.1 {
-            for x in k0.0..=k1.0 {
-                ids.extend(self.get((x, z)).iter().map(|&i| remap[i as usize]));
-                offs.push(ids.len() as u32);
-            }
+        let mut offs = vec![0u32; (w * h) as usize + 1];
+        self.each_in(k0, k1, &mut |c, l| offs[c + 1] = l.len() as u32);
+        for c in 1..offs.len() {
+            offs[c] += offs[c - 1];
         }
-        ids.shrink_to_fit();
+        let mut ids = vec![0u32; offs[offs.len() - 1] as usize];
+        self.each_in(k0, k1, &mut |c, l| {
+            for (to, &i) in ids[offs[c] as usize..].iter_mut().zip(l) {
+                *to = remap[i as usize];
+            }
+        });
         Bins::Packed { k0, w, h, offs, ids }
     }
 
@@ -289,13 +313,7 @@ impl Ground {
         let swept = matches!(&self.grid, Bins::Sweep { k0: a, w, h, .. } if *a == k0 && (a.0 + w - 1, a.1 + h - 1) == k1);
         let mark = |bins: &Bins, n: usize| {
             let mut keep = vec![false; n];
-            for z in k0.1..=k1.1 {
-                for x in k0.0..=k1.0 {
-                    for &i in bins.get((x, z)) {
-                        keep[i as usize] = true;
-                    }
-                }
-            }
+            bins.each_in(k0, k1, &mut |_, ids| ids.iter().for_each(|&i| keep[i as usize] = true));
             let mut remap = vec![u32::MAX; n];
             let mut next = 0;
             for (i, k) in keep.iter().enumerate() {
@@ -425,7 +443,7 @@ fn seg_poly_near(s: &Seg, poly: &[P2], margin: f32) -> bool {
 /// `crosswalks` holds x, z, yaw, width, length per crosswalk (Props).
 pub fn build(m: &MapData, crosswalks: &[f32], rb: &mut RoadBuf) -> Ground {
     let ids: Vec<u32> = (0..m.roads.len() as u32).collect();
-    build_some(m, &ids, crosswalks, Some(rb), None)
+    build_some(m, &ids, crosswalks, Some(rb), None, None)
 }
 
 /// `build` for some of the map's roads (a streaming cell and its margin): the pavements of the
@@ -435,13 +453,14 @@ pub fn build(m: &MapData, crosswalks: &[f32], rb: &mut RoadBuf) -> Ground {
 /// `only` Some((lo, hi)): the surface will be frozen to [lo, hi] (`Ground::freeze`) and the mesh
 /// cut to triangles centred there, so pavement quads whose 8 m bins miss that box are not built
 /// (a cell's roads run on for km past it). The frozen surface and the kept mesh are unchanged.
-pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&mut RoadBuf>, only: Option<(P2, P2)>) -> Ground {
+/// `want`: of that box, heights are asked in these bins alone (right there, wrong elsewhere).
+pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&mut RoadBuf>, only: Option<(P2, P2)>, want: Option<&Bin8>) -> Ground {
     // Bins a quad must reach to be kept (a hair wider than its corners, for rounding).
     let keep = only.map(|(lo, hi)| (key(lo), key(hi)));
     let reaches = |lo: P2, hi: P2| {
         keep.map_or(true, |(k0, k1)| {
             let (a, b) = (key([lo[0] - 0.05, lo[1] - 0.05]), key([hi[0] + 0.05, hi[1] + 0.05]));
-            a.0 <= k1.0 && b.0 >= k0.0 && a.1 <= k1.1 && b.1 >= k0.1
+            a.0 <= k1.0 && b.0 >= k0.0 && a.1 <= k1.1 && b.1 >= k0.1 && want.map_or(true, |w| w.any(a, b))
         })
     };
     let mut g = Ground::default();
@@ -461,7 +480,8 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
 
     // Carriageways that cut pavements (footways do not: they often run on them).
     let mut segs: Vec<Seg> = Vec::new();
-    let mut seg_grid = Chains::default();
+    // (and the 8 m cells each one's box covers: x0, x1, z0, z1)
+    let mut seg_cells: Vec<[i32; 4]> = Vec::new();
     for &ri in ids {
         let (ri, r) = (ri as usize, &m.roads[ri as usize]);
         let base = r.kind & !ONEWAY;
@@ -474,16 +494,15 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
             if m.levels.is_some() && m.road_lift(ri, [(s[0][0] + s[1][0]) * 0.5, (s[0][1] + s[1][1]) * 0.5]) > 2.0 {
                 continue;
             }
-            let id = segs.len() as u32;
-            seg_grid.insert_box(
-                [s[0][0].min(s[1][0]) - h, s[0][1].min(s[1][1]) - h],
-                [s[0][0].max(s[1][0]) + h, s[0][1].max(s[1][1]) + h],
-                id,
-            );
+            let (x0, z0) = key([s[0][0].min(s[1][0]) - h, s[0][1].min(s[1][1]) - h]);
+            let (x1, z1) = key([s[0][0].max(s[1][0]) + h, s[0][1].max(s[1][1]) + h]);
+            seg_cells.push([x0, x1, z0, z1]);
             segs.push(Seg { a: s[0], b: s[1], half: h, road: ri });
         }
     }
 
+    // Segments sharing a cell with a quad: the first such cell (row, column), then the segment.
+    let mut met: Vec<(i32, i32, u32)> = Vec::new();
     let mut cand: Vec<u32> = Vec::new();
     let mut cand_bb: Vec<[f32; 4]> = Vec::new();
     let mut pts: Vec<P2> = Vec::new();
@@ -539,7 +558,8 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
         }
         // A divided street's median side beside a median bus lane is the bus lane (and its
         // platforms), not a pavement, whatever the tags say: none there.
-        let bus_beside: Vec<bool> = if side_w[0] > 0.0 {
+        // (Looked for when the first quad is about to be built.)
+        let find_bus_beside = || {
             let mg = crate::streets::median_gap(m, ri, Some(ids));
             let mut v = vec![false; n.saturating_sub(1)];
             for (k, g) in mg.gap.iter().enumerate() {
@@ -552,9 +572,8 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                 }
             }
             v
-        } else {
-            Vec::new()
         };
+        let mut bus_beside: Option<Vec<bool>> = None;
         for (&sd, &sw) in [1.0f32, -1.0].iter().zip(&side_w) {
             if sw <= 0.0 {
                 continue;
@@ -565,10 +584,6 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                 let (p0, p1) = (r.pts[i], r.pts[i + 1]);
                 let seg_len = dist2(p0, p1).sqrt();
                 if seg_len < 1e-3 {
-                    continue;
-                }
-                if sd > 0.0 && !bus_beside.is_empty() && bus_beside[i] {
-                    along0 += seg_len;
                     continue;
                 }
                 let dir = seg_dir(p0, p1);
@@ -588,7 +603,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                 };
                 // Anything to cut here?
                 let (lo, hi) = bbox(&quad);
-                if !reaches(lo, hi) {
+                if !reaches(lo, hi) || (sd > 0.0 && bus_beside.get_or_insert_with(find_bus_beside)[i]) {
                     along0 += seg_len;
                     continue;
                 }
@@ -597,14 +612,18 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                 {
                     let (x0, z0) = key(lo);
                     let (x1, z1) = key(hi);
-                    for z in z0..=z1 {
-                        for x in x0..=x1 {
-                            for id in seg_grid.get((x, z)) {
-                                if segs[id as usize].road != ri && !cand.contains(&id) && seg_poly_near(&segs[id as usize], &quad, 0.0) {
-                                    cand.push(id);
-                                    cand_bb.push(reach_box(&segs[id as usize]));
-                                }
-                            }
+                    met.clear();
+                    for (id, c) in seg_cells.iter().enumerate() {
+                        if c[0] <= x1 && c[1] >= x0 && c[2] <= z1 && c[3] >= z0 && segs[id].road != ri {
+                            met.push((c[2].max(z0), c[0].max(x0), id as u32));
+                        }
+                    }
+                    // (the cuts are made cell by cell: their order is part of the result)
+                    met.sort_unstable();
+                    for &(_, _, id) in &met {
+                        if seg_poly_near(&segs[id as usize], &quad, 0.0) {
+                            cand.push(id);
+                            cand_bb.push(reach_box(&segs[id as usize]));
                         }
                     }
                 }

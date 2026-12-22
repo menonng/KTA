@@ -329,7 +329,8 @@ impl WorldBoot {
                 let props = self.props.as_mut().unwrap();
                 let (map, ground) = (&self.map, &self.ground);
                 let (cw, pl) = (props.crosswalks.clone(), props.platforms.clone());
-                let h = |p: geom::P2| ground.height(p, |k| stream::road_cell(map, &cells, &cw, &pl, k, false).1);
+                let spots = props.crossing_spots();
+                let h = |p: geom::P2| spots.height(p, map, &cells, &cw, &pl).unwrap_or_else(|| ground.height(p, |k| stream::road_cell(map, &cells, &cw, &pl, k, false).1));
                 props.finish(map, &h);
                 self.cells = Some(cells);
             }

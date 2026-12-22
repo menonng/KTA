@@ -10,8 +10,8 @@
 //! height offset, so the surfaces of neighbouring cells meet exactly.
 
 use crate::data::MapData;
-use crate::geom::P2;
-use crate::kerb::Ground;
+use crate::geom::{FastMap, P2};
+use crate::kerb::{Bin8, Ground};
 use crate::mesh::RoadBuf;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -99,17 +99,68 @@ pub fn road_cell(m: &MapData, ix: &CellIndex, crosswalks: &[f32], platforms: &[(
         }
     }
     let cw: Vec<f32> = crosswalks.chunks(5).filter(|c| near([c[0], c[1]], lo, hi, MARGIN)).flatten().copied().collect();
-    let mut g = crate::kerb::build_some(m, ids, &cw, if mesh { Some(&mut rb) } else { None }, Some((lo, hi)));
-    let pl: Vec<([P2; 4], f32)> = platforms.iter().filter(|(q, _)| q.iter().any(|p| near(*p, lo, hi, MARGIN))).cloned().collect();
-    g.add_platforms(&pl);
-    // Only heights inside the cell are asked of it (GroundCache): keep what lies there.
-    g.freeze(lo, hi);
+    let mut g = crate::kerb::build_some(m, ids, &cw, if mesh { Some(&mut rb) } else { None }, Some((lo, hi)), None);
+    surface(&mut g, platforms, lo, hi);
     if mesh {
         keep_in(&mut rb, lo, hi);
     } else {
         rb = RoadBuf::default();
     }
     (rb, g)
+}
+
+/// The platforms of cell [lo, hi] onto its pavements, and the surface done.
+fn surface(g: &mut Ground, platforms: &[([P2; 4], f32)], lo: P2, hi: P2) {
+    let pl: Vec<([P2; 4], f32)> = platforms.iter().filter(|(q, _)| q.iter().any(|p| near(*p, lo, hi, MARGIN))).cloned().collect();
+    g.add_platforms(&pl);
+    // Only heights inside the cell are asked of it (GroundCache): keep what lies there.
+    g.freeze(lo, hi);
+}
+
+/// Walking-surface heights at spots known beforehand, in a sweep over the map in cell order: the
+/// props ask a few thousand heights at the crossings of the whole map, a few bins of each cell,
+/// and building every cell's whole surface for them was a quarter of the boot. Each cell is built
+/// here in the bins of its spots alone (the same heights there as `road_cell` gives), and kept
+/// until the sweep is two columns on (what stands at a crossing by a cell's edge asks next door).
+#[derive(Default)]
+pub struct SpotHeights {
+    want: FastMap<Key, Bin8>,
+    held: RefCell<FastMap<Key, Ground>>,
+}
+
+impl SpotHeights {
+    /// Heights may be asked in the box [lo, hi].
+    pub fn add(&mut self, lo: P2, hi: P2) {
+        for k in cells_in(lo, hi) {
+            self.want
+                .entry(k)
+                .or_insert_with(|| {
+                    let (a, b) = bounds(k);
+                    Bin8::none(a, b)
+                })
+                .add(lo, hi);
+        }
+    }
+
+    /// Height at p; None where p is no spot asked for beforehand.
+    pub fn height(&self, p: P2, m: &MapData, ix: &CellIndex, crosswalks: &[f32], platforms: &[([P2; 4], f32)]) -> Option<f32> {
+        let k = cell_of(p);
+        let want = self.want.get(&k)?;
+        if !want.has(p) {
+            return None;
+        }
+        let mut held = self.held.borrow_mut();
+        if !held.contains_key(&k) {
+            let (lo, hi) = bounds(k);
+            let ids = ix.roads.get(&k).map_or(&[][..], |v| v);
+            let cw: Vec<f32> = crosswalks.chunks(5).filter(|c| near([c[0], c[1]], lo, hi, MARGIN)).flatten().copied().collect();
+            let mut g = crate::kerb::build_some(m, ids, &cw, None, Some((lo, hi)), Some(want));
+            surface(&mut g, platforms, lo, hi);
+            held.retain(|h, _| h.0 + 1 >= k.0);
+            held.insert(k, g);
+        }
+        held.get(&k).map(|g| g.height(p))
+    }
 }
 
 /// Drop the triangles whose centroid is outside [lo, hi) and the vertices left unused.

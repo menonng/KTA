@@ -131,14 +131,35 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
         return out;
     }
     let h = r.width * 0.5;
+    // Each bus lane segment: its ends, half its width, its direction, and how far past its box a
+    // point can be for a gap to count (2.5 m along, the widest gap and both half widths across).
+    struct BusSeg {
+        a: P2,
+        b: P2,
+        half: f32,
+        width: f32,
+        t: P2,
+        far: f32,
+    }
     let dir = |a: P2, b: P2| {
         let d = [b[0] - a[0], b[1] - a[1]];
         let l = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-6);
         [d[0] / l, d[1] / l]
     };
+    let segs: Vec<BusSeg> = buses
+        .iter()
+        .flat_map(|&j| {
+            let bus = &m.roads[j];
+            bus.pts.windows(2).map(move |s| BusSeg { a: s[0], b: s[1], half: bus.width * 0.5, width: bus.width, t: dir(s[0], s[1]), far: 2.5 + MEDIAN_FILL_MAX + bus.width * 0.5 + h + 0.1 })
+        })
+        .collect();
+    let in_reach = |s: &BusSeg, lo: P2, hi: P2| (0..2).all(|q| s.a[q].min(s.b[q]) - s.far <= hi[q] && s.a[q].max(s.b[q]) + s.far >= lo[q]);
+    let mut close: Vec<&BusSeg> = Vec::new();
     let mut along0 = 0.0f32;
     for k in 0..n - 1 {
         let (a, b) = (r.pts[k], r.pts[k + 1]);
+        close.clear();
+        close.extend(segs.iter().filter(|s| in_reach(s, [a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])])));
         let len = dist2(a, b).sqrt();
         let t = dir(a, b);
         let steps = (len / 4.0).ceil().max(1.0) as usize;
@@ -149,22 +170,22 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
             // left normal (as mesh::ribbon and kerb.rs): the median side of a one-way carriageway
             let nv = [t[1], -t[0]];
             let mut best: Option<f32> = None;
-            for &j in &buses {
-                let bus = &m.roads[j];
-                for s in bus.pts.windows(2) {
-                    let (c, _) = closest_on_segment(p, s[0], s[1]);
-                    let d = [c[0] - p[0], c[1] - p[1]];
-                    let across = d[0] * nv[0] + d[1] * nv[1];
-                    let along = d[0] * t[0] + d[1] * t[1];
-                    let bt = dir(s[0], s[1]);
-                    let par = (bt[0] * t[0] + bt[1] * t[1]).abs();
-                    if along.abs() > 2.5 || par < 0.94 || across <= 0.0 {
-                        continue;
-                    }
-                    let gap = across - bus.width * 0.5 - h;
-                    if (-0.5 * bus.width..=MEDIAN_FILL_MAX).contains(&gap) && best.map_or(true, |g| gap < g) {
-                        best = Some(gap);
-                    }
+            for s in &close {
+                if !in_reach(s, p, p) {
+                    continue;
+                }
+                let (c, _) = closest_on_segment(p, s.a, s.b);
+                let d = [c[0] - p[0], c[1] - p[1]];
+                let across = d[0] * nv[0] + d[1] * nv[1];
+                let along = d[0] * t[0] + d[1] * t[1];
+                let bt = s.t;
+                let par = (bt[0] * t[0] + bt[1] * t[1]).abs();
+                if along.abs() > 2.5 || par < 0.94 || across <= 0.0 {
+                    continue;
+                }
+                let gap = across - s.half - h;
+                if (-0.5 * s.width..=MEDIAN_FILL_MAX).contains(&gap) && best.map_or(true, |g| gap < g) {
+                    best = Some(gap);
                 }
             }
             out.pts.push(p);
