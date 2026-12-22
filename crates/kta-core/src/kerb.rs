@@ -34,13 +34,46 @@ fn key(p: P2) -> (i32, i32) {
     ((p[0] / GC).floor() as i32, (p[1] / GC).floor() as i32)
 }
 
-fn insert_box(grid: &mut FastMap<(i32, i32), Vec<u32>>, lo: P2, hi: P2, id: u32) {
-    let (x0, z0) = key(lo);
-    let (x1, z1) = key(hi);
-    for z in z0..=z1 {
-        for x in x0..=x1 {
-            grid.entry((x, z)).or_default().push(id);
+/// Ids per 8 m cell for one build: each cell's ids chained through one array, in the order they
+/// were put in (a small vector per cell cost more to allocate than the cells to walk).
+#[derive(Default)]
+struct Chains {
+    /// First and last link of each cell.
+    ends: FastMap<(i32, i32), (u32, u32)>,
+    /// (id, next link or NIL).
+    links: Vec<(u32, u32)>,
+}
+
+const NIL: u32 = u32::MAX;
+
+impl Chains {
+    fn insert_box(&mut self, lo: P2, hi: P2, id: u32) {
+        let (x0, z0) = key(lo);
+        let (x1, z1) = key(hi);
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let at = self.links.len() as u32;
+                self.links.push((id, NIL));
+                match self.ends.entry((x, z)) {
+                    std::collections::hash_map::Entry::Occupied(mut e) => {
+                        let last = std::mem::replace(&mut e.get_mut().1, at);
+                        self.links[last as usize].1 = at;
+                    }
+                    std::collections::hash_map::Entry::Vacant(e) => {
+                        e.insert((at, at));
+                    }
+                }
+            }
         }
+    }
+
+    fn get(&self, k: (i32, i32)) -> impl Iterator<Item = u32> + '_ {
+        let mut at = self.ends.get(&k).map_or(NIL, |e| e.0);
+        std::iter::from_fn(move || {
+            let &(id, next) = self.links.get(at as usize)?;
+            at = next;
+            Some(id)
+        })
     }
 }
 
@@ -90,8 +123,9 @@ impl Ramp {
 enum Bins {
     Hash(FastMap<(i32, i32), Vec<u32>>),
     /// While building a surface that will be frozen to the cells k0.. (w x h): only those cells
-    /// are kept (the rest would be dropped by the freeze), in a plain array instead of a hash.
-    Dense { k0: (i32, i32), w: i32, h: i32, cells: Vec<Vec<u32>> },
+    /// are kept (the rest would be dropped by the freeze), as (cell, id) entries in the order they
+    /// came; the freeze sorts them by cell. Not to be asked before that.
+    Sweep { k0: (i32, i32), w: i32, h: i32, put: Vec<(u32, u32)> },
     Packed { k0: (i32, i32), w: i32, h: i32, offs: Vec<u32>, ids: Vec<u32> },
 }
 
@@ -105,13 +139,7 @@ impl Bins {
     fn get(&self, k: (i32, i32)) -> &[u32] {
         match self {
             Bins::Hash(m) => m.get(&k).map_or(&[], |v| v.as_slice()),
-            Bins::Dense { k0, w, h, cells } => {
-                let (x, z) = (k.0 - k0.0, k.1 - k0.1);
-                if x < 0 || z < 0 || x >= *w || z >= *h {
-                    return &[];
-                }
-                &cells[(z * w + x) as usize]
-            }
+            Bins::Sweep { .. } => panic!("a surface to be frozen is asked only after the freeze"),
             Bins::Packed { k0, w, h, offs, ids } => {
                 let (x, z) = (k.0 - k0.0, k.1 - k0.1);
                 if x < 0 || z < 0 || x >= *w || z >= *h {
@@ -123,16 +151,18 @@ impl Bins {
         }
     }
 
-    fn insert_box(&mut self, lo: P2, hi: P2, id: u32) {
+    /// File id under the cells its box touches; false where none of them is kept.
+    fn insert_box(&mut self, lo: P2, hi: P2, id: u32) -> bool {
         let (x0, z0) = key(lo);
         let (x1, z1) = key(hi);
-        if let Bins::Dense { k0, w, h, cells } = self {
+        if let Bins::Sweep { k0, w, h, put } = self {
+            let n = put.len();
             for z in z0.max(k0.1)..=z1.min(k0.1 + *h - 1) {
                 for x in x0.max(k0.0)..=x1.min(k0.0 + *w - 1) {
-                    cells[((z - k0.1) * *w + (x - k0.0)) as usize].push(id);
+                    put.push((((z - k0.1) * *w + (x - k0.0)) as u32, id));
                 }
             }
-            return;
+            return put.len() > n;
         }
         let Bins::Hash(grid) = self else { panic!("a frozen ground takes no more shapes") };
         for z in z0..=z1 {
@@ -140,6 +170,27 @@ impl Bins {
                 grid.entry((x, z)).or_default().push(id);
             }
         }
+        true
+    }
+
+    /// The entries of a `Sweep` packed by cell, each cell's in the order they came (rising ids).
+    fn packed(&mut self) {
+        let Bins::Sweep { k0, w, h, put } = self else { return };
+        let mut offs = vec![0u32; (*w * *h) as usize + 1];
+        for &(c, _) in put.iter() {
+            offs[c as usize + 1] += 1;
+        }
+        for c in 1..offs.len() {
+            offs[c] += offs[c - 1];
+        }
+        let mut at = offs.clone();
+        let mut ids = vec![0u32; put.len()];
+        for &(c, id) in put.iter() {
+            let a = &mut at[c as usize];
+            ids[*a as usize] = id;
+            *a += 1;
+        }
+        *self = Bins::Packed { k0: *k0, w: *w, h: *h, offs, ids };
     }
 
     /// The cells k0..=k1 only, ids renumbered through `remap`, packed.
@@ -161,7 +212,7 @@ impl Bins {
     fn bytes(&self) -> usize {
         match self {
             Bins::Hash(m) => m.values().map(|l| l.capacity() * 4 + 40).sum(),
-            Bins::Dense { cells, .. } => cells.iter().map(|l| l.capacity() * 4 + 24).sum(),
+            Bins::Sweep { put, .. } => put.capacity() * 8,
             Bins::Packed { offs, ids, .. } => (offs.capacity() + ids.capacity()) * 4,
         }
     }
@@ -192,7 +243,9 @@ impl Ground {
     fn push_poly(&mut self, pts: &[P2], h: f32) {
         let id = self.heights.len() as u32;
         let (lo, hi) = bbox(pts);
-        self.grid.insert_box(lo, hi, id);
+        if !self.grid.insert_box(lo, hi, id) {
+            return;
+        }
         self.pts.extend_from_slice(pts);
         self.offs.push(self.pts.len() as u32);
         self.heights.push(h);
@@ -233,6 +286,7 @@ impl Ground {
     /// and the cell lists are packed. Heights in [lo, hi] are unchanged.
     pub fn freeze(&mut self, lo: P2, hi: P2) {
         let (k0, k1) = (key(lo), key(hi));
+        let swept = matches!(&self.grid, Bins::Sweep { k0: a, w, h, .. } if *a == k0 && (a.0 + w - 1, a.1 + h - 1) == k1);
         let mark = |bins: &Bins, n: usize| {
             let mut keep = vec![false; n];
             for z in k0.1..=k1.1 {
@@ -252,17 +306,25 @@ impl Ground {
             }
             remap
         };
-        let remap = mark(&self.grid, self.heights.len());
-        let (mut pts, mut offs, mut heights) = (Vec::new(), vec![0u32], Vec::new());
-        for (i, &r) in remap.iter().enumerate() {
-            if r != u32::MAX {
-                pts.extend_from_slice(self.poly(i));
-                offs.push(pts.len() as u32);
-                heights.push(self.heights[i]);
+        self.grid.packed();
+        if swept {
+            // (built for this very box: only shapes that touch it were taken)
+            self.pts.shrink_to_fit();
+            self.offs.shrink_to_fit();
+            self.heights.shrink_to_fit();
+        } else {
+            let remap = mark(&self.grid, self.heights.len());
+            let (mut pts, mut offs, mut heights) = (Vec::new(), vec![0u32], Vec::new());
+            for (i, &r) in remap.iter().enumerate() {
+                if r != u32::MAX {
+                    pts.extend_from_slice(self.poly(i));
+                    offs.push(pts.len() as u32);
+                    heights.push(self.heights[i]);
+                }
             }
+            self.grid = self.grid.pack(k0, k1, &remap);
+            (self.pts, self.offs, self.heights) = (pts, offs, heights);
         }
-        self.grid = self.grid.pack(k0, k1, &remap);
-        (self.pts, self.offs, self.heights) = (pts, offs, heights);
         let remap = mark(&self.ramp_grid, self.ramps.len());
         let ramps: Vec<Ramp> = remap.iter().zip(self.ramps.iter()).filter(|(r, _)| **r != u32::MAX).map(|(_, rp)| *rp).collect();
         self.ramp_grid = self.ramp_grid.pack(k0, k1, &remap);
@@ -287,10 +349,10 @@ enum Edge {
 }
 
 /// Keep the part of a convex polygon where dot(p - o, n) >= 0; new edges on
-/// the cut line are kerbs.
-fn clip(poly: &[(P2, Edge)], o: P2, n: P2) -> Vec<(P2, Edge)> {
+/// the cut line are kerbs. The part goes into `out` (emptied first).
+fn clip(poly: &[(P2, Edge)], o: P2, n: P2, out: &mut Vec<(P2, Edge)>) {
     let side = |p: P2| (p[0] - o[0]) * n[0] + (p[1] - o[1]) * n[1];
-    let mut out = Vec::with_capacity(poly.len() + 2);
+    out.clear();
     let len = poly.len();
     for i in 0..len {
         let (a, ea) = poly[i];
@@ -308,7 +370,6 @@ fn clip(poly: &[(P2, Edge)], o: P2, n: P2) -> Vec<(P2, Edge)> {
             out.push(([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ea));
         }
     }
-    out
 }
 
 struct Seg {
@@ -387,7 +448,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
     if let Some((k0, k1)) = keep {
         // (the surface is frozen to these cells: shapes are filed in them only)
         let (w, h) = (k1.0 - k0.0 + 1, k1.1 - k0.1 + 1);
-        g.grid = Bins::Dense { k0, w, h, cells: vec![Vec::new(); (w * h) as usize] };
+        g.grid = Bins::Sweep { k0, w, h, put: Vec::new() };
     }
     for c in crosswalks.chunks(5) {
         let (sn, cs) = c[2].sin_cos();
@@ -400,7 +461,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
 
     // Carriageways that cut pavements (footways do not: they often run on them).
     let mut segs: Vec<Seg> = Vec::new();
-    let mut seg_grid: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
+    let mut seg_grid = Chains::default();
     for &ri in ids {
         let (ri, r) = (ri as usize, &m.roads[ri as usize]);
         let base = r.kind & !ONEWAY;
@@ -414,8 +475,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                 continue;
             }
             let id = segs.len() as u32;
-            insert_box(
-                &mut seg_grid,
+            seg_grid.insert_box(
                 [s[0][0].min(s[1][0]) - h, s[0][1].min(s[1][1]) - h],
                 [s[0][0].max(s[1][0]) + h, s[0][1].max(s[1][1]) + h],
                 id,
@@ -427,6 +487,9 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
     let mut cand: Vec<u32> = Vec::new();
     let mut cand_bb: Vec<[f32; 4]> = Vec::new();
     let mut pts: Vec<P2> = Vec::new();
+    // (the piece being cut and the room for its next cut)
+    let mut poly: Vec<(P2, Edge)> = Vec::new();
+    let mut cut: Vec<(P2, Edge)> = Vec::new();
     for &ri in ids {
         let (ri, r) = (ri as usize, &m.roads[ri as usize]);
         // Per side: what the tile patch decided (crate::roadside), else the class rule.
@@ -536,12 +599,10 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                     let (x1, z1) = key(hi);
                     for z in z0..=z1 {
                         for x in x0..=x1 {
-                            if let Some(l) = seg_grid.get(&(x, z)) {
-                                for &id in l {
-                                    if segs[id as usize].road != ri && !cand.contains(&id) && seg_poly_near(&segs[id as usize], &quad, 0.0) {
-                                        cand.push(id);
-                                        cand_bb.push(reach_box(&segs[id as usize]));
-                                    }
+                            for id in seg_grid.get((x, z)) {
+                                if segs[id as usize].road != ri && !cand.contains(&id) && seg_poly_near(&segs[id as usize], &quad, 0.0) {
+                                    cand.push(id);
+                                    cand_bb.push(reach_box(&segs[id as usize]));
                                 }
                             }
                         }
@@ -559,7 +620,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                 let last = i == n - 2;
                 if cand.is_empty() && !ramp_near {
                     let poly = [(in0, Edge::Kerb), (in1, if last { Edge::Skirt } else { Edge::None }), (out1, Edge::Skirt), (out0, if first { Edge::Skirt } else { Edge::None })];
-                    emit(rb.as_deref_mut(), &mut g, &poly, eps, sw, &frame);
+                    emit(rb.as_deref_mut(), &mut g, &poly, &quad, eps, sw, &frame);
                 } else {
                     let na = ((seg_len / 1.0).ceil() as usize).clamp(1, 400);
                     let nc = ((sw / 0.8).ceil() as usize).max(1);
@@ -576,10 +637,16 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                             let e_out = if ic == nc - 1 { Edge::Skirt } else { Edge::None };
                             let e_end = if last && ia == na - 1 { Edge::Skirt } else { Edge::None };
                             let e_start = if first && ia == 0 { Edge::Skirt } else { Edge::None };
-                            let mut poly = vec![(at(u0, v0), e_in), (at(u1, v0), e_end), (at(u1, v1), e_out), (at(u0, v1), e_start)];
+                            poly.clear();
+                            poly.extend_from_slice(&[(at(u0, v0), e_in), (at(u1, v0), e_end), (at(u1, v1), e_out), (at(u0, v1), e_start)]);
                             // Clipping only shrinks the cell, so a carriageway out of reach of
                             // its box can be passed over (seg_poly_near would say no).
                             let cell_bb = poly_box(&poly);
+                            // (nor is a piece outside the box asked for built: a long quad runs
+                            // on far past it)
+                            if !reaches([cell_bb[0], cell_bb[1]], [cell_bb[2], cell_bb[3]]) {
+                                continue;
+                            }
                             pts.clear();
                             pts.extend(poly.iter().map(|q| q.0));
                             let mut dropped = false;
@@ -613,7 +680,8 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                                     let side = if (c[0] - s.a[0]) * snrm[0] + (c[1] - s.a[1]) * snrm[1] >= 0.0 { 1.0 } else { -1.0 };
                                     let nn = [snrm[0] * side, snrm[1] * side];
                                     let o = [s.a[0] + nn[0] * s.half, s.a[1] + nn[1] * s.half];
-                                    poly = clip(&poly, o, nn);
+                                    clip(&poly, o, nn, &mut cut);
+                                    std::mem::swap(&mut poly, &mut cut);
                                     if poly.len() < 3 {
                                         dropped = true;
                                         break;
@@ -626,7 +694,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                                 }
                             }
                             if !dropped {
-                                emit(rb.as_deref_mut(), &mut g, &poly, eps, sw, &frame);
+                                emit(rb.as_deref_mut(), &mut g, &poly, &pts, eps, sw, &frame);
                             }
                         }
                     }
@@ -646,11 +714,11 @@ fn push_v(rb: &mut RoadBuf, p: [f32; 3], attr: [f32; 4], n: [i8; 3]) -> u32 {
     i
 }
 
-fn emit(rb: Option<&mut RoadBuf>, g: &mut Ground, poly: &[(P2, Edge)], eps: f32, sw: f32, frame: &dyn Fn(P2) -> [f32; 2]) {
+/// Add a piece of pavement (`pts`: the corners of `poly`).
+fn emit(rb: Option<&mut RoadBuf>, g: &mut Ground, poly: &[(P2, Edge)], pts: &[P2], eps: f32, sw: f32, frame: &dyn Fn(P2) -> [f32; 2]) {
     if poly.len() < 3 {
         return;
     }
-    let pts: Vec<P2> = poly.iter().map(|q| q.0).collect();
     // Orientation: make the fan face up (+y) whatever the winding.
     let mut area = 0.0;
     for i in 0..pts.len() {
@@ -660,11 +728,11 @@ fn emit(rb: Option<&mut RoadBuf>, g: &mut Ground, poly: &[(P2, Edge)], eps: f32,
     if area.abs() < 1e-4 {
         return;
     }
-    g.push_poly(&pts, KERB_H);
+    g.push_poly(pts, KERB_H);
     let Some(rb) = rb else { return };
     let top = |g: &Ground, p: P2| KERB_H + eps - g.ramp_drop(p);
     let base = (rb.pos.len() / 3) as u32;
-    for &p in &pts {
+    for &p in pts {
         let f = frame(p);
         push_v(rb, [p[0], top(g, p), p[1]], [f[0], f[1], SIDEWALK as f32, sw], [0, 127, 0]);
     }
