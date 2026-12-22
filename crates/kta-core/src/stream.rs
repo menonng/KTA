@@ -14,7 +14,6 @@ use crate::geom::{FastMap, P2};
 use crate::kerb::{Bin8, Ground};
 use crate::mesh::RoadBuf;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 
 /// Cell size (m): four 128 m prop cells a side.
 pub const CELL: f32 = 512.0;
@@ -37,9 +36,9 @@ fn cells_in(lo: P2, hi: P2) -> impl Iterator<Item = Key> {
 #[derive(Default)]
 pub struct CellIndex {
     /// Roads with a segment within MARGIN (plus the road's half width) of the cell.
-    pub roads: HashMap<Key, Vec<u32>>,
+    pub roads: FastMap<Key, Vec<u32>>,
     /// Buildings by the cell of their first corner (each in exactly one cell).
-    pub buildings: HashMap<Key, Vec<u32>>,
+    pub buildings: FastMap<Key, Vec<u32>>,
 }
 
 impl CellIndex {
@@ -211,7 +210,7 @@ pub fn strip_cell(m: &MapData, ix: &CellIndex, k: Key, spill: bool) -> (Vec<f32>
 /// then, so the least recently used cells go once the cells held pass `boot_bytes`.
 pub struct GroundCache {
     /// Per cell: the surface, when it was last used, its bytes.
-    cells: RefCell<HashMap<Key, (Ground, u32, usize)>>,
+    cells: RefCell<FastMap<Key, (Ground, u32, usize)>>,
     tick: Cell<u32>,
     held: Cell<usize>,
     pub boot: Cell<bool>,
@@ -224,7 +223,7 @@ pub struct GroundCache {
 impl Default for GroundCache {
     fn default() -> Self {
         GroundCache {
-            cells: RefCell::new(HashMap::new()),
+            cells: RefCell::new(FastMap::default()),
             tick: Cell::new(0),
             held: Cell::new(0),
             boot: Cell::new(true),

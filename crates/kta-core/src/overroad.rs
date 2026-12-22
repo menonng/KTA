@@ -21,7 +21,7 @@ pub fn find(m: &MapData) -> Vec<(usize, f32, u8)> {
     // Buildings by 64 m cell of their bounding box.
     const C: f32 = 64.0;
     let key = |x: f32, z: f32| ((x / C).floor() as i32, (z / C).floor() as i32);
-    let mut grid: std::collections::HashMap<(i32, i32), Vec<u32>> = std::collections::HashMap::new();
+    let mut grid: crate::geom::FastMap<(i32, i32), Vec<u32>> = crate::geom::FastMap::default();
     let mut bbox = Vec::with_capacity(m.buildings.len());
     for (i, b) in m.buildings.iter().enumerate() {
         let (mut x0, mut z0, mut x1, mut z1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
@@ -43,7 +43,7 @@ pub fn find(m: &MapData) -> Vec<(usize, f32, u8)> {
             }
         }
     }
-    let mut under: std::collections::HashMap<u32, (f32, u8)> = std::collections::HashMap::new();
+    let mut under: crate::geom::FastMap<u32, (f32, u8)> = crate::geom::FastMap::default();
     const STEP: f32 = 3.0;
     for r in &m.roads {
         let k = r.kind & 0x7f;

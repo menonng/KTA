@@ -50,6 +50,9 @@ impl std::hash::Hasher for FxHasher {
 /// HashMap with FxHasher (grid cells keyed by integer coordinates).
 pub type FastMap<K, V> = std::collections::HashMap<K, V, std::hash::BuildHasherDefault<FxHasher>>;
 
+/// HashSet with FxHasher.
+pub type FastSet<K> = std::collections::HashSet<K, std::hash::BuildHasherDefault<FxHasher>>;
+
 pub fn signed_area(p: &[P2]) -> f32 {
     let n = p.len();
     let mut a = 0.0;

@@ -7,7 +7,6 @@
 
 use crate::data::{road, MapData, ONEWAY};
 use crate::geom::{triangulate, P2};
-use std::collections::HashMap;
 
 pub const ROOF_FLAG: u16 = 1 << 4;
 
@@ -158,7 +157,7 @@ pub fn zones(m: &MapData) -> Vec<u8> {
     use crate::data::kind;
     const CELL: f32 = 70.0;
     // per cell: count, residential, shops, non-residential without shop, footprint, tall footprint, levels
-    let mut cells: HashMap<(i32, i32), [f32; 7]> = HashMap::new();
+    let mut cells: crate::geom::FastMap<(i32, i32), [f32; 7]> = crate::geom::FastMap::default();
     let mut info = Vec::with_capacity(m.buildings.len());
     for b in &m.buildings {
         if b.pts.len() < 3 {
@@ -300,7 +299,7 @@ pub struct ChunkPlan {
 
 /// Split the map's buildings into square cells (and into parts that fit 16-bit indices).
 pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
-    let mut map: HashMap<(i32, i32), Vec<(Vec<u32>, usize)>> = HashMap::new();
+    let mut map: crate::geom::FastMap<(i32, i32), Vec<(Vec<u32>, usize)>> = crate::geom::FastMap::default();
     for (bi, b) in m.buildings.iter().enumerate() {
         let n = b.pts.len();
         if n < 3 {

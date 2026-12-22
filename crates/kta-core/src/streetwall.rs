@@ -9,7 +9,6 @@
 
 use crate::data::{road, MapData, ONEWAY};
 use crate::geom::P2;
-use std::collections::HashMap;
 
 /// A street wall facing a main road (primary to tertiary, links, bus lanes, or 14 m wide).
 pub const MAIN: u8 = 3;
@@ -32,12 +31,12 @@ fn is_main(kind: u8, width: f32) -> bool {
 /// Road segments of a streaming cell in 32 m bins, built once per `facade_cell` call.
 pub struct Roads<'a> {
     map: &'a MapData,
-    bins: HashMap<(i32, i32), Vec<(u32, u32)>>,
+    bins: crate::geom::FastMap<(i32, i32), Vec<(u32, u32)>>,
 }
 
 impl<'a> Roads<'a> {
     pub fn new(map: &'a MapData, ids: &[u32]) -> Roads<'a> {
-        let mut bins: HashMap<(i32, i32), Vec<(u32, u32)>> = HashMap::new();
+        let mut bins: crate::geom::FastMap<(i32, i32), Vec<(u32, u32)>> = crate::geom::FastMap::default();
         for &ri in ids {
             let r = &map.roads[ri as usize];
             let pad = r.width * 0.5 + REACH;

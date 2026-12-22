@@ -155,7 +155,7 @@ pub mod contact {
 /// from `barrier_from` on are roadside barriers.
 fn tag_obstacles(p: &Props, barrier_from: usize) -> Vec<u8> {
     let key = |x: f32, z: f32| ((x * 4.0).round() as i32, (z * 4.0).round() as i32);
-    let parked: std::collections::HashSet<(i32, i32)> = p.parked.chunks(5).map(|c| key(c[0], c[1])).collect();
+    let parked: geom::FastSet<(i32, i32)> = p.parked.chunks(5).map(|c| key(c[0], c[1])).collect();
     p.obstacles
         .iter()
         .enumerate()
@@ -297,7 +297,7 @@ impl WorldBoot {
                 drop(s);
                 self.map.levels = Some(std::sync::Arc::new(lv));
                 let s = prof::span("1 props");
-                let mut props = Props::new(&self.map);
+                let mut props = Props::with_zones(&self.map, &self.zones);
                 drop(s);
                 // Roadside barriers are solid like street furniture (tagged apart), and so are the
                 // retaining walls of low ramps and cuttings and the piers under the decks.

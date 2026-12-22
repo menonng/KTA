@@ -13,8 +13,7 @@
 
 use crate::cellgrid::CellGrid;
 use crate::data::{kind, road, MapData, ONEWAY};
-use crate::geom::{centroid, closest_on_segment, point_in_polygon, signed_area, FastMap, P2};
-use std::collections::{HashMap, HashSet};
+use crate::geom::{centroid, closest_on_segment, point_in_polygon, signed_area, FastMap, FastSet, P2};
 use crate::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
 pub const CELL: f32 = 128.0;
 
@@ -480,7 +479,7 @@ impl PtGrid {
     fn new(cell: f32, pts: &[P2]) -> PtGrid {
         let key = |p: &P2| ((p[0] / cell).floor() as i32, (p[1] / cell).floor() as i32);
         let mut order: Vec<u32> = (0..pts.len() as u32).collect();
-        order.sort_by_key(|&i| key(&pts[i as usize]));
+        order.sort_by_cached_key(|&i| key(&pts[i as usize]));
         let mut g = PtGrid { cell, map: FastMap::default(), pts: Vec::with_capacity(pts.len()), ids: Vec::with_capacity(pts.len()) };
         for i in order {
             let p = pts[i as usize];
@@ -561,8 +560,8 @@ pub struct Downtown {
 }
 
 impl Downtown {
-    pub fn new(m: &MapData) -> Downtown {
-        let zones = crate::mesh::zones(m);
+    /// `zones`: every building's (`mesh::zones`).
+    pub fn new(m: &MapData, zones: &[u8]) -> Downtown {
         let key = |p: P2| ((p[0] / DT_CELL).floor() as i32, (p[1] / DT_CELL).floor() as i32);
         // per cell: footprint, office footprint
         let mut own: FastMap<(i32, i32), [f32; 2]> = FastMap::default();
@@ -648,6 +647,21 @@ fn junctions(m: &MapData) -> Junctions {
     (verts, jlist)
 }
 
+/// Where the junctions of `junctions` are, in its order, without their lists.
+fn junction_points(m: &MapData) -> Vec<P2> {
+    // Per half-metre spot the first road through it, and whether another comes too.
+    let mut first: FastMap<(i32, i32), (u32, bool)> = FastMap::default();
+    for (ri, r) in m.roads.iter().enumerate() {
+        for p in &r.pts {
+            let e = first.entry(((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32)).or_insert((ri as u32, false));
+            e.1 |= e.0 != ri as u32;
+        }
+    }
+    let mut keys: Vec<(i32, i32)> = first.into_iter().filter(|(_, e)| e.1).map(|(k, _)| k).collect();
+    keys.sort_unstable();
+    keys.into_iter().map(|k| [k.0 as f32 * 0.5, k.1 as f32 * 0.5]).collect()
+}
+
 /// Road segments are filed in the index cells their bounds plus their half width plus this reach.
 const ROAD_PAD: f32 = 6.0;
 /// Building footprints are filed in the index cells their bounds plus this reach (m).
@@ -683,7 +697,7 @@ pub struct PropIndex {
 }
 
 impl PropIndex {
-    pub fn new(m: &MapData) -> PropIndex {
+    pub fn new(m: &MapData, zones: &[u8]) -> PropIndex {
         let mut mn = [f32::MAX, f32::MAX];
         let mut mx = [f32::MIN, f32::MIN];
         for b in &m.buildings {
@@ -722,11 +736,10 @@ impl PropIndex {
             }
         });
         let bld_box = m.buildings.iter().map(|b| { let (lo, hi) = bbox(&b.pts); [lo[0], lo[1], hi[0], hi[1]] }).collect();
-        let (_, jlist) = junctions(m);
-        let pts: Vec<P2> = jlist.iter().map(|j| j.0).collect();
+        let pts = junction_points(m);
         let tree_pts: Vec<P2> = m.trees.iter().map(|t| [t.x, t.z]).collect();
         let stop_pts: Vec<P2> = m.stops.iter().map(|t| [t.x, t.z]).collect();
-        PropIndex { road_grid, road_segs, bld_grid, bld_box, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), streets: crate::streets::StreetStyles::new(m) }
+        PropIndex { road_grid, road_segs, bld_grid, bld_box, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m, zones), streets: crate::streets::StreetStyles::new(m) }
     }
 
     /// Approximate bytes held.
@@ -756,16 +769,16 @@ pub struct PropCell {
 
 pub struct Props {
     keep: Keep,
-    cells: HashMap<Key, Vec<Prim>>,
+    cells: FastMap<Key, Vec<Prim>>,
     /// Model instances per cell: model, x, y, z, yaw, sx, sy, sz.
-    insts: HashMap<Key, Vec<[f32; 8]>>,
+    insts: FastMap<Key, Vec<[f32; 8]>>,
     /// Instances decided once for the whole map, per cell, not yet raised onto the walking
     /// surface: the alley clutter (it keeps clear of everything placed before it in map order, so
     /// a cell cannot redo it alone) and the crossing parasols (they need the walking surface).
-    fixed: HashMap<Key, Vec<[f32; 8]>>,
+    fixed: FastMap<Key, Vec<[f32; 8]>>,
     /// Cells something may stand in (a map-wide run does not place the building props, so every
     /// cell a building reaches into is listed).
-    listed: HashSet<Key>,
+    listed: FastSet<Key>,
     /// The index the placement asks, kept for the cell builds.
     ix: PropIndex,
     /// The subway entrances by cell, kept for the cell builds.
@@ -783,7 +796,7 @@ pub struct Props {
     pub parked: Vec<f32>,
     /// Buildings whose own props (roof tanks, wall units ..) are not placed: a hand-built landmark
     /// stands in their place (crate::campus).
-    pub bare: HashSet<u32>,
+    pub bare: FastSet<u32>,
     /// x, z, yaw, width, length
     pub crosswalks: Vec<f32>,
     /// x, z, height of the street lamps' heads
@@ -1125,10 +1138,10 @@ impl Props {
     fn empty(keep: Keep) -> Props {
         Props {
             keep,
-            cells: HashMap::new(),
-            insts: HashMap::new(),
-            fixed: HashMap::new(),
-            listed: HashSet::new(),
+            cells: FastMap::default(),
+            insts: FastMap::default(),
+            fixed: FastMap::default(),
+            listed: FastSet::default(),
             ix: PropIndex::default(),
             ents: EntCells::default(),
             wire_spans: Vec::new(),
@@ -1146,7 +1159,7 @@ impl Props {
             obstacles: Vec::new(),
             kit_obstacles: Vec::new(),
             parked: Vec::new(),
-            bare: HashSet::new(),
+            bare: FastSet::default(),
         }
     }
 
@@ -1154,18 +1167,23 @@ impl Props {
     /// signals, lamps, wires, clutter. The building props are left to the cell builds. Call
     /// `finish` once the walking surface can be asked.
     pub fn new(m: &MapData) -> Props {
-        Props::run(m, Keep::Global)
+        Props::run(m, Keep::Global, &crate::mesh::zones(m))
+    }
+
+    /// `new` with the buildings' zones (`mesh::zones`) worked out before.
+    pub fn with_zones(m: &MapData, zones: &[u8]) -> Props {
+        Props::run(m, Keep::Global, zones)
     }
 
     /// Everything for the whole map, kept per cell as the game held it before the cell builds
     /// (the reference for the tests and the native checks). Call `finish` after it too.
     pub fn whole(m: &MapData) -> Props {
-        Props::run(m, Keep::All)
+        Props::run(m, Keep::All, &crate::mesh::zones(m))
     }
 
-    fn run(m: &MapData, keep: Keep) -> Props {
+    fn run(m: &MapData, keep: Keep, zones: &[u8]) -> Props {
         let s = crate::prof::span("props index");
-        let ix = PropIndex::new(m);
+        let ix = PropIndex::new(m, zones);
         drop(s);
         let mut p = Props::empty(keep);
         {
@@ -1739,9 +1757,11 @@ impl Props {
         let crossing_nodes: Vec<P2> = m.nodes.iter().filter(|n| n.kind != 0).map(|n| [n.x, n.z]).collect();
         let crossing_grid = PtGrid::new(32.0, &crossing_nodes);
         let mut site_of: Vec<i32> = vec![-1; jlist.len()];
+        // (the signalised ones: a few in a hundred)
+        let lit: Vec<usize> = (0..jlist.len()).filter(|&j| signalised[j]).collect();
         let mut sites: Vec<(P2, usize, f32, f32)> = Vec::new(); // centre sum, count, axis, axis width
-        for i in 0..jlist.len() {
-            if !signalised[i] || site_of[i] >= 0 {
+        for &i in &lit {
+            if site_of[i] >= 0 {
                 continue;
             }
             let id = sites.len() as i32;
@@ -1752,8 +1772,8 @@ impl Props {
             while let Some(k) = stack.pop() {
                 sum = [sum[0] + jlist[k].0[0], sum[1] + jlist[k].0[1]];
                 cnt += 1;
-                for j in 0..jlist.len() {
-                    if signalised[j] && site_of[j] < 0 && crate::geom::dist2(jlist[j].0, jlist[k].0) < 38.0 * 38.0 {
+                for &j in &lit {
+                    if site_of[j] < 0 && crate::geom::dist2(jlist[j].0, jlist[k].0) < 38.0 * 38.0 {
                         site_of[j] = id;
                         stack.push(j);
                     }
@@ -1789,7 +1809,7 @@ impl Props {
             let diff = (a - sites[site].2).rem_euclid(std::f32::consts::PI);
             if diff < std::f32::consts::FRAC_PI_4 || diff > 3.0 * std::f32::consts::FRAC_PI_4 { 0.0 } else { 1.0 }
         };
-        let mut cw_cells: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+        let mut cw_cells: FastMap<(i32, i32), Vec<usize>> = FastMap::default();
         for (i, (jp, list, roads)) in jlist.iter().enumerate() {
             let jp = *jp;
             let max_half = roads.iter().map(|&r| m.roads[r].width * 0.5).fold(0.0, f32::max);
@@ -3208,7 +3228,7 @@ mod tests {
         let mut keys: Vec<Key> = whole.cells.keys().chain(whole.insts.keys()).chain(whole.fixed.keys()).copied().collect();
         keys.sort();
         keys.dedup();
-        let listed: HashSet<Key> = glob.cell_list().chunks(3).map(|c| (c[0], c[1])).collect();
+        let listed: FastSet<Key> = glob.cell_list().chunks(3).map(|c| (c[0], c[1])).collect();
         let (mut prims, mut insts) = (0, 0);
         for k in keys {
             let a = glob.cell(&m, k, &ground);
