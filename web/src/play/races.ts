@@ -166,7 +166,7 @@ export class Races {
     this.t = 0;
     this.gate = 0;
     this.s = 0;
-    this.place = 1;
+    this.place = trial ? 1 : RACE.rivals + 1;
     this.outT = 0;
     this.policeT = 6;
     this.missed = false;
