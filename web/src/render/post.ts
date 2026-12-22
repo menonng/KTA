@@ -76,7 +76,7 @@ uniform vec3 uKernel[12];
 uniform float uRadius;
 varying vec2 vUv;
 vec3 viewPos(vec2 uv) {
-  float d = texture2D(tDepth, uv).x;
+  float d = textureLod(tDepth, uv, 0.0).x;
   vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   return v.xyz / v.w;
 }
@@ -205,7 +205,7 @@ vec3 hableC(vec3 x) { return ((x * (0.15 * x + 0.05) + 0.004) / (x * (0.15 * x +
 vec3 filmic(vec3 x) {
   vec3 c = clamp(hableC(x * 6.27) * 1.163, 0.0, 1.0);
   // Small black level so shadows keep depth (the curve's toe is lifted).
-  return max(c - 0.018, 0.0) / 0.982;
+  return max(c - 0.006, 0.0) / 0.994;
 }
 // Raindrop rings on wet ground (same pattern as the ground shader's normals): offset for the
 // reflection lookup so reflected lights shiver where the drops land.
@@ -304,6 +304,8 @@ void main() {
     float dist = length(rd);
     vec3 dir = rd / max(dist, 1e-3);
     // Wet streets: screen-space reflection of the city in the ground plane.
+    // (Every lookup in a loop here names its level: with implicit derivatives ANGLE flattens the ifs
+    // round the loop, and dry streets paid for the whole march: 9 of 13 ms on an integrated GPU.)
 #if SSR_STEPS > 0
     if (uWet > 0.0 && wp.y < 0.3 && dist < 90.0) {
       vec3 R = reflect(dir, vec3(0.0, 1.0, 0.0));
@@ -317,7 +319,7 @@ void main() {
         vec4 cp = uProjC * (uView * vec4(p, 1.0));
         vec2 suv = cp.xy / cp.w * 0.5 + 0.5;
         if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) break;
-        vec3 sp = worldAt(suv, texture2D(tDepth, suv).x);
+        vec3 sp = worldAt(suv, textureLod(tDepth, suv, 0.0).x);
         float sceneDist = length(sp - uCamPos);
         float rayDist = length(p - uCamPos);
         if (sceneDist < rayDist - 0.05 && rayDist - sceneDist < t * 0.35 + 0.6) {
@@ -330,14 +332,14 @@ void main() {
             vec3 pm = wp + R * tm;
             vec4 cm = uProjC * (uView * vec4(pm, 1.0));
             vec2 muv = cm.xy / cm.w * 0.5 + 0.5;
-            float sd = length(worldAt(muv, texture2D(tDepth, muv).x) - uCamPos);
+            float sd = length(worldAt(muv, textureLod(tDepth, muv, 0.0).x) - uCamPos);
             if (sd < length(pm - uCamPos) - 0.05) { tb = tm; suv = muv; } else ta = tm;
           }
 #endif
           // Rough wet asphalt: blur the hit and fade it with distance travelled.
           vec2 bl = vec2(0.004, 0.012) * (0.5 + t * 0.06);
           suv += ripP(wp.xz) * uWet * 0.012;
-          refl = (texture2D(tScene, suv).rgb * 2.0 + texture2D(tScene, suv + bl).rgb + texture2D(tScene, suv - bl).rgb + texture2D(tScene, suv + vec2(-bl.x, bl.y)).rgb) / 5.0;
+          refl = (textureLod(tScene, suv, 0.0).rgb * 2.0 + textureLod(tScene, suv + bl, 0.0).rgb + textureLod(tScene, suv - bl, 0.0).rgb + textureLod(tScene, suv + vec2(-bl.x, bl.y), 0.0).rgb) / 5.0;
           refl = mix(refl, skyAt(R, 3.0), smoothstep(8.0, 40.0, t) * 0.5);
           break;
         }
@@ -376,7 +378,7 @@ void main() {
       float w = 1.0;
       for (int i = 0; i < 24; i++) {
         q += stp;
-        acc += step(0.99999, texture2D(tDepth, q).x) * w;
+        acc += step(0.99999, textureLod(tDepth, q, 0.0).x) * w;
         w *= 0.955;
       }
       c += uSunCol * (acc / 14.5) * near * uShaft;
@@ -391,7 +393,11 @@ void main() {
   float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c *= mix(uShadow, uHigh, smoothstep(0.02, 0.8, L));
   c = filmic(c);
-  c = clamp((c - 0.5) * uContrast + 0.5, 0.0, 1.0);
+  // Contrast about mid grey on a curve through 0 and 1. (A straight line about 0.5 in linear light
+  // took everything under sRGB 60 of 255 to plain black at the day's 1.1, channel by channel: a
+  // quarter of a sunny street's pixels, every shaded pillar, bus and face among them.)
+  c = clamp(c, 0.0, 1.0);
+  c = mix(0.18 * pow(c / 0.18, vec3(uContrast)), 1.0 - 0.82 * pow((1.0 - c) / 0.82, vec3(uContrast)), step(0.18, c));
   float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = clamp(mix(vec3(g), c, uSat), 0.0, 1.0);
   vec2 d = vUv - 0.5;

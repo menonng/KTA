@@ -82,6 +82,8 @@ function softShadows(renderer: THREE.WebGLRenderer) {
 			vec2 dzuv = abs( det ) > 1e-14 ? vec2( sdy.y * sdx.z - sdx.y * sdy.z, sdx.x * sdy.z - sdy.x * sdx.z ) / det : vec2( 0.0 );
 			dzuv *= min( 1.0, 2.0 / max( length( dzuv ), 1e-6 ) );
 			bool inFrustum = shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0;
+			// (explicit level 0 in the loops: an implicit-derivative lookup there makes ANGLE flatten the
+			// ifs round them, and every pixel then pays for both loops: tools/checks/flatcheck.mjs)
 			if ( inFrustum && shadowCoord.z <= 1.0 ) {
 				float phi = ktaNoise( gl_FragCoord.xy ) * 6.2831853;
 				float texel = 1.0 / shadowMapSize.x;
@@ -89,7 +91,7 @@ function softShadows(renderer: THREE.WebGLRenderer) {
 				float bSum = 0.0, bN = 0.0;
 				for ( int i = 0; i < 12; i ++ ) {
 					vec2 o = ktaVogel( i, 12, phi ) * searchR;
-					float d = texture2D( shadowMap, shadowCoord.xy + o ).r;
+					float d = textureLod( shadowMap, shadowCoord.xy + o, 0.0 ).r;
 					float zr = shadowCoord.z + dot( dzuv, o ) - 0.0004;
 					if ( d < zr ) { bSum += zr - d; bN += 1.0; }
 				}
@@ -99,7 +101,7 @@ function softShadows(renderer: THREE.WebGLRenderer) {
 					float s = 0.0;
 					for ( int i = 0; i < 16; i ++ ) {
 						vec2 o = ktaVogel( i, 16, phi + 1.7 ) * r;
-						s += step( shadowCoord.z + dot( dzuv, o ) - 0.00008, texture2D( shadowMap, shadowCoord.xy + o ).r );
+						s += step( shadowCoord.z + dot( dzuv, o ) - 0.00008, textureLod( shadowMap, shadowCoord.xy + o, 0.0 ).r );
 					}
 					shadow = s / 16.0;
 				}

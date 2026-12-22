@@ -1,5 +1,5 @@
 import './render/singlepass'; // first: patches Material before any module makes one
-import { checkCulls, cullStats, liftDuring, liftWith, loadTerrain, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
+import { checkCulls, cullStats, viewTest, liftDuring, liftWith, loadTerrain, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
 import './style.css';
 import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
@@ -11,6 +11,7 @@ import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans 
 import { buildEntrances, updateEntrances } from './render/entrance';
 import { drawSkip, skipEmptyDraws } from './render/drawskip';
 import { checkSceneWalk, installSceneWalk, sceneWalk } from './render/scenewalk';
+import { CellCull } from './render/cellcull';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
 import { stationDump } from './render/stationdump';
@@ -220,6 +221,7 @@ async function boot() {
 
   const scene = new THREE.Scene();
   installSceneWalk(scene); // matrices of hidden things are left until they show
+  const cellCull = new CellCull(scene); // blocks out of sight are passed over at once
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
   const env = new Environment(scene, renderer);
   RELIEF.uSunL.value = env.sunDirection; // surface relief: the sun in the pavement joints (render/relief.ts)
@@ -1586,24 +1588,44 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
   };
   const dr = { slow: 0, ok: 0, lastChange: 0, fixed: params.has('scale') || (Q.minScale >= Q.scale && !LADDER) || (softGl && !params.has('dynres')) };
+  // A smaller picture only helps when the graphics chip is what is late. Where the browser can time
+  // it (GPU timer queries), a late frame the GPU spent less than three quarters of is the CPU's:
+  // the picture then stays as it is (and the pacer may even the frames out instead), and a step
+  // taken before is given back as soon as the GPU has room for it, on time or not.
+  const gpuLoad = { frame: 0, fresh: false, n: 0 };
   const dynRes = (ms: number, now: number) => {
+    gpuLoad.frame = gpuLoad.frame ? gpuLoad.frame * 0.95 + Math.min(ms, 400) * 0.05 : ms;
+    if (gpuLoad.fresh && now - dr.lastChange >= 1000) {
+      // (the times of the step before say nothing about this one)
+      post.gpu.reset();
+      gpuLoad.fresh = false;
+      gpuLoad.n = 0;
+    }
+    const g = post.gpu.available && !gpuLoad.fresh && ++gpuLoad.n > 12 ? post.gpu.total : 0;
+    const cpuBound = g > 0 && g < gpuLoad.frame * 0.75;
     // (the frame pacer may step to fewer frames a second while the resolution is at its floor)
-    pacer.hold = !dr.fixed && post.scale > Q.minScale + 0.01;
+    pacer.hold = !dr.fixed && !cpuBound && post.scale > Q.minScale + 0.01;
     if (dr.fixed || now - dr.lastChange < 1500) return;
     // On time: within half a refresh of the paced interval (60 Hz: 16.7 ms; 144 Hz at 72 fps: 13.9).
     const tgt = pacer.targetMs, slack = pacer.refreshMs * 0.5;
-    if (ms > Math.max(18.5, tgt + slack)) dr.slow++;
-    else if (ms < Math.max(17.6, tgt + slack * 0.5)) dr.ok++;
+    // What the next step up would take: by the pixels it adds, or a third more for the other steps.
+    const up = LADDER ? (LADDER[Math.max(0, rung - 1)][0] / post.scale) ** 2 : ((post.scale + 0.05) / post.scale) ** 2;
+    if (ms > Math.max(18.5, tgt + slack)) {
+      if (!cpuBound) dr.slow++;
+      else if (g * Math.max(up, 1.33) < Math.max(tgt, 16.7) * 0.8) dr.ok++;
+    } else if (ms < Math.max(17.6, tgt + slack * 0.5)) dr.ok++;
     if (dr.slow > 20) {
       if (LADDER) setRung(rung + 1);
       else post.setScale(Math.max(Q.minScale, post.scale - 0.08));
       dr.slow = dr.ok = 0;
       dr.lastChange = now;
+      gpuLoad.fresh = true;
     } else if (dr.ok > 360 && (LADDER ? rung > 0 : post.scale < Q.scale)) {
       if (LADDER) setRung(rung - 1);
       else post.setScale(Math.min(Q.scale, post.scale + 0.05));
       dr.slow = dr.ok = 0;
       dr.lastChange = now;
+      gpuLoad.fresh = true;
     }
     if (dr.ok > 400) dr.ok = 0;
     if (dr.slow && dr.ok > 60) dr.slow = Math.max(0, dr.slow - 1);
@@ -2039,7 +2061,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     profLast,
     drawSkip,
     /** The per-frame walks: objects visited, spheres kept; check() compares both with three.js's own. */
-    walk: { stats: () => ({ ...sceneWalk, ...cullStats }), check: () => ({ matrices: checkSceneWalk(scene), culls: checkCulls(scene, camera) }) },
+    walk: { stats: () => ({ ...sceneWalk, ...cullStats, cells: cellCull.stats }), check: () => ({ matrices: checkSceneWalk(scene), culls: checkCulls(scene, camera), cells: cellCull.check(viewTest(camera)) }) },
     placeCull,
     /** Debug (drive tests): the camera, frames drawn, the traffic lanes. */
     cam: camera,

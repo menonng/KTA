@@ -252,7 +252,12 @@ vec4 kGlMark(vec2 fuv, vec2 gx, vec2 gy, vec4 gr, vec2 mu, float st, float kd, f
       float keep = step(edge, tooth + 0.01);
       o = vec4(keep * 0.35 * step(edge, 0.006 + tooth * 0.08), 1.0 - keep, 0.0, 0.0);
       // a running crack or two across the teeth
-      o.x = max(o.x, keep * kPulse(along * 3.1 + edge * 9.0 + sd * 5.0, 0.0, 0.05, fwidth(along * 3.1 + edge * 9.0)));
+      // (its width from gx, gy, not fwidth: a derivative inside the marks' loop makes ANGLE flatten
+      // every if round the call, up to the whole wall and roof branches: tools/checks/flatcheck.mjs)
+      vec2 ga = e2.x < e2.y ? vec2(gx.y, gy.y) : vec2(gx.x, gy.x);
+      vec2 ge = e2.x < e2.y ? vec2(gx.x, gy.x) * -sign(fuv.x - gc.x) : vec2(gx.y, gy.y) * -sign(fuv.y - gc.y);
+      vec2 gw = abs(ga * 3.1 + ge * 9.0);
+      o.x = max(o.x, keep * kPulse(along * 3.1 + edge * 9.0 + sd * 5.0, 0.0, 0.05, gw.x + gw.y));
     } else if (kd < 1.5) {
       // tempered: the whole pane has gone to cubes; a few crumbs cling round the frame
       vec2 cc = floor(fuv / 0.012);
@@ -396,6 +401,7 @@ ${MARK_GLSL}`,
         `#include <color_fragment>
 if (uPgN > 0) {
   vec4 acc = vec4(0.0);
+  vec3 pgx = dFdx(vPgP), pgy = dFdy(vPgP);
   for (int i = 0; i < PG_N; i++) {
     if (i >= uPgN) break;
     vec3 d = vPgP - uPgA[i].xyz;
@@ -404,7 +410,7 @@ if (uPgN > 0) {
     vec2 fuv = vec2(dot(d, U), dot(d, V));
     if (abs(dot(d, cross(U, V))) > 0.06 || abs(fuv.x) > h.x + 0.01 || abs(fuv.y) > h.y + 0.01) continue;
     float st = floor(uPgA[i].w / 8.0), kd = uPgA[i].w - st * 8.0;
-    acc = max(acc, kGlMark(fuv, dFdx(fuv), dFdy(fuv), vec4(-h, h), uPgD[i].xy, st, kd, uPgD[i].z, uPgD[i].w));
+    acc = max(acc, kGlMark(fuv, vec2(dot(pgx, U), dot(pgx, V)), vec2(dot(pgy, U), dot(pgy, V)), vec4(-h, h), uPgD[i].xy, st, kd, uPgD[i].z, uPgD[i].w));
   }
   if (acc.y > 0.5) discard;
   float wl = acc.w * 0.35 * (1.0 - acc.y); // wired glass: the wire mesh greys the crazed area
@@ -416,7 +422,7 @@ if (uPgN > 0) {
   };
   const prevKey = mat.customProgramCacheKey?.bind(mat);
   // one program for every set (the uniforms are each material's own)
-  mat.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|pglass-1`;
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|pglass-2`;
 }
 
 // ---------------------------------------------------------------------------- debris

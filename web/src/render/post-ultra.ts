@@ -226,7 +226,7 @@ uniform float uContact;
 varying vec2 vUv;
 ${IGN}
 vec3 viewPos(vec2 uv) {
-  float d = texture2D(tDepth, uv).x;
+  float d = textureLod(tDepth, uv, 0.0).x;
   vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   return v.xyz / v.w;
 }
@@ -362,10 +362,10 @@ uniform float uVolFrame;
 uniform vec4 uVolLamps[${VOL_LAMPS}];
 #ifdef VOL_SHADOW_CMP
 uniform highp sampler2DShadow tSunDepth;
-float sunLit(vec3 sc) { return texture(tSunDepth, vec3(sc.xy, sc.z - 0.0012)); }
+float sunLit(vec3 sc) { return textureLod(tSunDepth, vec3(sc.xy, sc.z - 0.0012), 0.0); }
 #else
 uniform highp sampler2D tSunDepth;
-float sunLit(vec3 sc) { return step(sc.z - 0.0012, texture(tSunDepth, sc.xy).r); }
+float sunLit(vec3 sc) { return step(sc.z - 0.0012, textureLod(tSunDepth, sc.xy, 0.0).r); }
 #endif
 float ignV(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 // Light of a point lamp scattered towards the eye along a ray of length tMax: the integral of

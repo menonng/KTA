@@ -53,6 +53,18 @@ export class GpuTimer {
     if (this.pending.length > 64) this.pending.splice(0, this.pending.length - 64).forEach((p) => this.free.push(p.q));
   }
 
+  /** All timed passes of a frame together (ms); 0 before the first results. */
+  get total() {
+    let t = 0;
+    for (const k in this.ms) t += this.ms[k];
+    return t;
+  }
+
+  /** Forget the running means (after a change of resolution). */
+  reset() {
+    for (const k in this.ms) delete this.ms[k];
+  }
+
   summary() {
     const e = Object.entries(this.ms);
     const total = e.reduce((s, [, v]) => s + v, 0);

@@ -237,7 +237,7 @@ export class Environment {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.skyMat);
     this.sky.scale.setScalar(1500);
     this.sky.frustumCulled = false;
-    this.sky.renderOrder = -1;
+    this.sky.renderOrder = 1000; // after everything solid: only the sky one sees is shaded
     scene.add(this.sky);
 
     // The same sky rendered into an equirect target (direction from uv).

@@ -1,6 +1,6 @@
 // Frame times on the real graphics card, full screen, in the running game (no synthetic frames).
 //   KTA_GPU=1 node gpuperf.mjs <port> <tag> <quality|auto> <map: full | ix,iz> <scenes> [extra url args]
-//   scenes (comma separated): still, walkline, stream (glide along the lanes at 14 m/s), night, rain, station
+//   scenes (comma separated): still, stream (glide along the lanes at 14 m/s), night, rain, station
 //   UNCAP=1   no vsync and no frame cap: what the machine can do; without it: what the player gets
 //   SECS=12   seconds measured per scene;  VW=1920 VH=1080  a fixed page size (default: the whole screen);  AT=x,z  where to stand (default: the game's start)
 // Per scene: fps, frame interval mean/p50/p95/p99/max, the cost ladder's step, GPU ms per pass

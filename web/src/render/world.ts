@@ -807,6 +807,14 @@ if (fRoof > 0.5) {
   vec3 frameC = (fZone > 2.5 && fZone < 3.5) || fMat > 5.5 || fFen > 0.5 ? (frR < 0.6 ? vec3(0.05, 0.055, 0.06) : vec3(0.42, 0.44, 0.46))
               : frR < 0.55 ? vec3(0.8, 0.8, 0.79) : frR < 0.85 ? vec3(0.55, 0.57, 0.6) : vec3(0.07, 0.07, 0.075); // white PVC, silver, black
   if (fTab > 0.5 && fP3.r + fP3.g + fP3.b > 0.0) frameC = pow(fP3.rgb, vec3(2.2));
+  // [glass damage] What each branch below knows of its pane (glass share, place on the glass plane,
+  // cell size, first cell's height, stair shift, pane, kind, what an empty frame shows). The damage
+  // is drawn by ONE call after the branches: kGlass inlined in each of the three cost 47 ms a frame
+  // on an integrated GPU (1080p, high) with nothing broken at all; once, it costs nothing.
+  float glG = 0.0, glO = 0.0, glS = 0.0, glK = 0.0;
+  vec2 glF = vec2(0.0), glC = vec2(1.0);
+  vec4 glR = vec4(0.0);
+  vec3 glI = vec3(0.0);
   if ((fV < floorH && shop) || lobby) {
     // Ground floor: granite cladding, aluminum frames, deep shop interiors. Lobbies: taller
     // glazing in wider bays, the office floor's lights behind.
@@ -860,7 +868,10 @@ if (fRoof > 0.5) {
       fres = max(fres, 0.06);
       fEmis = (inside * level * vec3(0.86, 0.92, 0.9) * (1.0 - fres) + skyRefl * fres) * glass;
       // [glass damage] broken / cracked shop fronts and lobbies (render/glassfx.ts)
-      kGlass(glass, vec2(fU, fV), vec2(mw, gH), gBot, 0.0, vec4((bay + pier) * mw, gBot, (bay + 1.0) * mw, gTop), lobby ? (fH > 60.0 ? 2.0 : 1.0) : (fZone < 1.5 && fH <= 12.0 && kHs(fSeed, 617u) < 0.5 ? 0.0 : 1.0), inside * level * 1.2, fSeed, Tw * fUs, skyRefl, fCol, fEmis, fRough);
+      glG = glass; glF = vec2(fU, fV); glC = vec2(mw, gH); glO = gBot;
+      glR = vec4((bay + pier) * mw, gBot, (bay + 1.0) * mw, gTop);
+      glK = lobby ? (fH > 60.0 ? 2.0 : 1.0) : (fZone < 1.5 && fH <= 12.0 && kHs(fSeed, 617u) < 0.5 ? 0.0 : 1.0);
+      glI = inside * level * 1.2;
     }
     if (fV > gTop + 0.06) fCol = gcol * 0.85;
     if (lobby) fCol = mix(fCol, frameC, frame);
@@ -1054,7 +1065,13 @@ if (fRoof > 0.5) {
     fNt = capSide > 0.0 ? normalize(vec3(0.6 * capSide, 0.0, 1.0)) : vec3(0.0, 0.0, 1.0);
     fEmis = (inside * level * mix(tintG, vec3(0.5) + tintG * 0.9, uNight) * (1.0 - fr3) + skyRefl * tintG * fr3 * 1.6) * glassC + skyRefl * tintG * fr3 * 1.2 * span;
     // [glass damage] curtain-wall panes (render/glassfx.ts)
-    { float g0 = spanOn > 0.5 ? 0.265 : 0.03; vec2 ci = floor(cg); kGlass(glassC, vec2(fU, fV), vec2(pw, floorH), floorH, 0.0, vec4((ci.x + capW) * pw, floorH * (1.0 + ci.y + g0), (ci.x + 1.0) * pw, floorH * (2.0 + ci.y)), 2.0, inside * max(level, 0.04), fSeed, Tw * fUs, skyRefl, fCol, fEmis, fRough); }
+    {
+      float g0 = spanOn > 0.5 ? 0.265 : 0.03;
+      vec2 ci = floor(cg);
+      glG = glassC; glF = vec2(fU, fV); glC = vec2(pw, floorH); glO = floorH; glK = 2.0;
+      glR = vec4((ci.x + capW) * pw, floorH * (1.0 + ci.y + g0), (ci.x + 1.0) * pw, floorH * (2.0 + ci.y));
+      glI = inside * max(level, 0.04);
+    }
   } else if (fV >= fBase) {
     // Inside the kitbash ring real surrounds, sills, bars and outdoor units stand on the wall
     // (render/kit/facade.ts): fade the painted ones out under them.
@@ -1196,13 +1213,20 @@ if (fRoof > 0.5) {
       float fr2 = max(fres, 0.16);
       fEmis = (inside * level * (1.0 - fr2) + skyRefl * fr2) * glassA;
       // [glass damage] punched, ribbon and fin windows (render/glassfx.ts)
-      { vec2 ci = floor(gpG); kGlass(glassA, gpG * vec2(colW, floorH), vec2(colW, floorH), 0.0, stairB * 0.5 * floorH, vec4((ci.x + 0.5 - winW * 0.5) * colW, (ci.y + 0.3) * floorH, (ci.x + 0.5 + winW * 0.5) * colW, (ci.y + 0.3 + winH) * floorH), (fKind == 7.0 || stairB > 0.5) ? 3.0 : (fZone < 1.5 || (fZone > 3.5 && fZone < 4.5) || (fZone > 1.5 && fZone < 2.5 && fH <= 15.0)) ? 0.0 : fH > 40.0 ? 2.0 : 1.0, inside * level, fSeed, Tw * fUs, skyRefl, fCol, fEmis, fRough); }
+      {
+        vec2 ci = floor(gpG);
+        glG = aptCorr > 0.5 ? 0.0 : glassA; glF = gpG * vec2(colW, floorH); glC = vec2(colW, floorH); glS = stairB * 0.5 * floorH;
+        glR = vec4((ci.x + 0.5 - winW * 0.5) * colW, (ci.y + 0.3) * floorH, (ci.x + 0.5 + winW * 0.5) * colW, (ci.y + 0.3 + winH) * floorH);
+        glK = (fKind == 7.0 || stairB > 0.5) ? 3.0 : (fZone < 1.5 || (fZone > 3.5 && fZone < 4.5) || (fZone > 1.5 && fZone < 2.5 && fH <= 15.0)) ? 0.0 : fH > 40.0 ? 2.0 : 1.0;
+        glI = inside * level;
+      }
       // Security bars (방범창) on low floors of houses and villas.
       if ((fKind == 1.0 || fKind == 0.0) && fZone < 1.5 && floor(gp.y) <= 2.0 && kHs(fSeed, 33u) < 0.6) {
         float bx = fU / 0.13;
         float bars = kPulse(bx, 0.0, 0.2, fwidth(bx)) * (1.0 - farF) * glassA * (1.0 - kitK);
         fCol = mix(fCol, vec3(0.72, 0.72, 0.7), bars);
         fEmis *= 1.0 - bars;
+        glG *= 1.0 - bars; // (the bars and the sash stile stand in front of the damage)
       }
     }
     {
@@ -1211,6 +1235,7 @@ if (fRoof > 0.5) {
       float mm = clamp(mull, 0.0, 1.0) * glassA * (1.0 - farF);
       fCol = mix(fCol, vec3(0.78, 0.79, 0.8), mm);
       fEmis *= 1.0 - mm;
+      glG *= 1.0 - mm;
     }
     fCol = mix(fCol, frameC, frameW);
     if (aptCorr > 0.5) {
@@ -1246,6 +1271,7 @@ if (fRoof > 0.5) {
       fNt = normalize(mix(fNt, vec3(0.0, 0.85, 0.53), lip * (1.0 - farF)));
     }
   }
+  if (uGlN > 0) kGlass(glG, glF, glC, glO, glS, glR, glK, glI, fSeed, Tw * fUs, skyRefl, fCol, fEmis, fRough);
   // Crown: 1 a cornice band with a lit lip and its shadow, 2 a metal coping on the parapet, 3 a
   // solid band in place of the top storey's windows (louvres on a curtain wall).
   float crK = fTab > 0.5 ? floor(fP0.b * 255.0 + 0.5) : fH > 14.0 && fKind != 5.0 && fZone > 0.5 && fZone < 5.5 ? floor(kHs(fSeed, 331u) * (fFen > 2.5 ? 4.0 : 3.4)) : 0.0;
@@ -1909,7 +1935,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-15-q' + Q.shader + reliefKey() + roomHQKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-17-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 

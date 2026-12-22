@@ -447,8 +447,8 @@ const origObject = THREE.Frustum.prototype.intersectsObject;
 const keepCulls = !new URLSearchParams(location.search).has('nocullkey');
 /** Spheres worked out and spheres reused since the start (debug: __kta.terrain.culls). */
 export const cullStats = { made: 0, kept: 0 };
-THREE.Frustum.prototype.intersectsObject = function (this: THREE.Frustum, o: THREE.Object3D) {
-  if (!keepCulls || !on || !(drawing > 0 || warpFrustums.has(this))) return origObject.call(this, o as THREE.Mesh);
+/** The kept numbers of an object: [17..20] its bounding sphere in the world, lifted by the land. */
+export function liftedSphere(o: THREE.Object3D): Float64Array {
   const m = o as THREE.Mesh & { boundingSphere?: THREE.Sphere | null; computeBoundingSphere?: () => void };
   let s: THREE.Sphere;
   if (m.boundingSphere !== undefined) {
@@ -478,6 +478,11 @@ THREE.Frustum.prototype.intersectsObject = function (this: THREE.Frustum, o: THR
     k[20] = tmpSphere.radius + (rng[1] - rng[0]) / 2;
     cullStats.made++;
   } else cullStats.kept++;
+  return k;
+}
+THREE.Frustum.prototype.intersectsObject = function (this: THREE.Frustum, o: THREE.Object3D) {
+  if (!keepCulls || !on || !(drawing > 0 || warpFrustums.has(this))) return origObject.call(this, o as THREE.Mesh);
+  const k = liftedSphere(o);
   const x = k[17], y = k[18], z = k[19], r = -k[20], P = this.planes;
   for (let i = 0; i < 6; i++) {
     const n = P[i].normal;
@@ -485,6 +490,12 @@ THREE.Frustum.prototype.intersectsObject = function (this: THREE.Frustum, o: THR
   }
   return true;
 };
+
+/** Debug: three.js's own test of an object against the camera's view as drawn. */
+export function viewTest(camera: THREE.Camera) {
+  const f = warpedFrustum(new THREE.Frustum(), camera, new THREE.Matrix4());
+  return (o: THREE.Object3D) => origObject.call(f, o as THREE.Mesh);
+}
 
 /** Debug: visible meshes the kept spheres judge otherwise than three's own test (should be none). */
 export function checkCulls(scene: THREE.Scene, camera: THREE.Camera) {
