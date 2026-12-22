@@ -299,7 +299,8 @@ export class Overpass {
     const grade = new Map<number, number[]>();
     const gkey = (x: number, z: number) => Math.floor(x / GC) * 100003 + Math.floor(z / GC);
     const roads = game.minimap_roads();
-    const vkey = (x: number, z: number) => Math.round(x * 10) * 2097152 + Math.round(z * 10);
+    // (the tiles keep 5 cm: kta_core::data::vkey)
+    const vkey = (x: number, z: number) => Math.round(x * 20) * 2097152 + Math.round(z * 20);
     const uses = new Map<number, number>();
     for (let i = 0, ri = 0; i < roads.length; ri++) {
       const n = roads[i], kind = roads[i + 1] & 0x7f, width = roads[i + 2];

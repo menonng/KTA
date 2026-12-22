@@ -382,7 +382,7 @@ pub fn patch_roads(args: &[String]) {
     // Level crossings the chunks have no node for: a surface track and a street at grade sharing
     // a vertex (the crossing node itself).
     {
-        let q = |p: P2| ((p[0] * 10.0).round() as i32, (p[1] * 10.0).round() as i32);
+        let q = data::vkey;
         let mut road_v: HashMap<(i32, i32), u8> = HashMap::new();
         for w in &ways {
             let rk = road_kind(w.tag("highway"));
@@ -738,21 +738,10 @@ pub fn patch_roadgaps(args: &[String]) {
     const REACH: f32 = 700.0;
     let (dir, region) = (std::path::Path::new(&args[2]), args[3].as_str());
     let dry = args.iter().any(|a| a == "--dry");
-    let man_path = dir.parent().unwrap().join(format!("{region}.tiles.json"));
-    let man_txt = std::fs::read_to_string(&man_path).expect("tiles manifest");
+    let (man_path, man_txt, t, mut tiles) = read_tiles(dir, region);
     let man: serde_json::Value = serde_json::from_str(&man_txt).unwrap();
-    let t = man["tile"].as_f64().unwrap() as f32;
     let (lat0, lon0) = (man["origin"][0].as_f64().unwrap(), man["origin"][1].as_f64().unwrap());
     let (kx, kz) = (111_320.0 * lat0.to_radians().cos(), 110_574.0);
-    let mut tiles: Vec<((i32, i32), String, MapData)> = Vec::new();
-    for e in man["tiles"].as_array().unwrap() {
-        let f = e["file"].as_str().unwrap().to_string();
-        let bytes = std::fs::read(dir.parent().unwrap().join(&f)).unwrap();
-        let m = data::parse(&bytes).unwrap();
-        let ij = (e["ix"].as_i64().unwrap() as i32, e["iz"].as_i64().unwrap() as i32);
-        assert!(data::write_tile(&m, [(ij.0 as f32 + 0.5) * t, (ij.1 as f32 + 0.5) * t]) == bytes, "{f} does not read back byte for byte");
-        tiles.push((ij, f, m));
-    }
     let tile_at: HashMap<(i32, i32), usize> = tiles.iter().enumerate().map(|(i, t)| (t.0, i)).collect();
     let key = |p: P2| ((p[0] / t).floor() as i32, (p[1] / t).floor() as i32);
 
@@ -784,12 +773,12 @@ pub fn patch_roadgaps(args: &[String]) {
     eprintln!("{} car ways in {}", ways.len(), args[4]);
 
     // The built car roads, and the ends only one of them has.
-    let vk = |p: P2| ((p[0] * 10.0).round() as i32, (p[1] * 10.0).round() as i32);
+    let vk = data::vkey;
     let mut built = SegIndex::new(20.0);
-    let mut lines: Vec<(Vec<P2>, u8, f32)> = Vec::new();
+    let mut lines: Vec<(Vec<P2>, u8, f32, i8)> = Vec::new();
     let mut deg: HashMap<(i32, i32), (u32, bool)> = HashMap::new();
     for (_, _, m) in &tiles {
-        for r in &m.roads {
+        for (ri, r) in m.roads.iter().enumerate() {
             let base = r.kind & !ONEWAY;
             let car = !matches!(base, road::FOOTWAY | road::PEDESTRIAN | road::BUS);
             for (i, p) in r.pts.iter().enumerate() {
@@ -799,7 +788,7 @@ pub fn patch_roadgaps(args: &[String]) {
             }
             if car {
                 built.add(lines.len(), &r.pts);
-                lines.push((r.pts.clone(), r.kind, r.width));
+                lines.push((r.pts.clone(), r.kind, r.width, m.ext(ri).layer as i8));
             }
         }
     }
@@ -809,7 +798,7 @@ pub fn patch_roadgaps(args: &[String]) {
     let mut covered = |p: P2, d: P2, oneway: bool, w: f32| -> bool {
         built.near(p, 9.0, &mut near);
         near.iter().any(|&(li, si)| {
-            let (l, k, lw) = &lines[li as usize];
+            let (l, k, lw, _) = &lines[li as usize];
             let (a, b) = (l[si as usize], l[si as usize + 1]);
             let dd = unit(a, b);
             let c = dd[0] * d[0] + dd[1] * d[1];
@@ -899,6 +888,10 @@ pub fn patch_roadgaps(args: &[String]) {
             built.near(p, 3.0, &mut hits);
             let mut best = (9.0f32, p);
             for &(li, si) in &hits {
+                // (a road of another layer only passes over or under here)
+                if lines[li as usize].3 as i32 != ways[g.way].layer() {
+                    continue;
+                }
                 let l = &lines[li as usize].0;
                 // a built vertex if there is one close by, else the point on the line
                 for q in [l[si as usize], l[si as usize + 1]] {
@@ -1035,7 +1028,16 @@ pub fn patch_roadgaps(args: &[String]) {
         }
         let oneway = matches!(w.tag("oneway"), "yes" | "1" | "true" | "-1") || w.tag("junction") == "roundabout";
         for piece in pieces(&densify(&out, t * 0.45), t) {
-            let piece = simplify(&piece, 0.03);
+            // (the vertices other pieces join at stay here too)
+            let mut thin = vec![piece[0]];
+            let mut from = 0;
+            for i in 1..piece.len() {
+                if i + 1 == piece.len() || shared.iter().any(|q| dist2(*q, piece[i]) < 0.01) {
+                    thin.extend_from_slice(&simplify(&piece[from..=i], 0.03)[1..]);
+                    from = i;
+                }
+            }
+            let piece = thin;
             let (lo, hi) = bbox(&piece);
             let Some(&ti) = tile_at.get(&key([(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5])) else { continue };
             let len: f32 = piece.windows(2).map(|s| dist2(s[0], s[1]).sqrt()).sum();
@@ -1059,20 +1061,149 @@ pub fn patch_roadgaps(args: &[String]) {
     if dry {
         return;
     }
-    let mut man_out = man_txt.clone();
-    let mut written = 0;
-    for ((ix, iz), f, m) in &tiles {
+    let n = join_ends(&mut tiles, false);
+    eprintln!("{n} road ends on another road's line joined to it");
+    write_tiles(dir, &man_path, &man_txt, &tiles, t);
+}
+
+type Tiles = Vec<((i32, i32), String, MapData)>;
+
+/// The tiles as they are on disk (each must read back byte for byte), the manifest and its text.
+fn read_tiles(dir: &std::path::Path, region: &str) -> (std::path::PathBuf, String, f32, Tiles) {
+    let man_path = dir.parent().unwrap().join(format!("{region}.tiles.json"));
+    let man_txt = std::fs::read_to_string(&man_path).expect("tiles manifest");
+    let man: serde_json::Value = serde_json::from_str(&man_txt).unwrap();
+    let t = man["tile"].as_f64().unwrap() as f32;
+    let mut tiles: Tiles = Vec::new();
+    for e in man["tiles"].as_array().unwrap() {
+        let f = e["file"].as_str().unwrap().to_string();
+        let bytes = std::fs::read(dir.parent().unwrap().join(&f)).unwrap();
+        let m = data::parse(&bytes).unwrap();
+        let ij = (e["ix"].as_i64().unwrap() as i32, e["iz"].as_i64().unwrap() as i32);
+        assert!(data::write_tile(&m, [(ij.0 as f32 + 0.5) * t, (ij.1 as f32 + 0.5) * t]) == bytes, "{f} does not read back byte for byte");
+        tiles.push((ij, f, m));
+    }
+    (man_path, man_txt, t, tiles)
+}
+
+/// Writes the tiles that changed and their sizes in the manifest.
+fn write_tiles(dir: &std::path::Path, man_path: &std::path::Path, man_txt: &str, tiles: &Tiles, t: f32) {
+    let mut man_out = man_txt.to_string();
+    let mut written = Vec::new();
+    for ((ix, iz), f, m) in tiles {
         let b = data::write_tile(m, [(*ix as f32 + 0.5) * t, (*iz as f32 + 0.5) * t]);
         let path = dir.parent().unwrap().join(f);
         if std::fs::read(&path).unwrap() != b {
             std::fs::write(&path, &b).unwrap();
-            written += 1;
+            written.push(f.as_str());
         }
         let key = format!("\"file\":\"{f}\",\"bytes\":");
         let at = man_out.find(&key).unwrap_or_else(|| panic!("manifest entry for {f}")) + key.len();
         let end = at + man_out[at..].find(|c: char| !c.is_ascii_digit()).unwrap();
         man_out.replace_range(at..end, &b.len().to_string());
     }
-    std::fs::write(&man_path, man_out).unwrap();
-    eprintln!("wrote {written} tiles");
+    std::fs::write(man_path, man_out).unwrap();
+    eprintln!("wrote {} tiles: {}", written.len(), written.join(" "));
+}
+
+/// How near a road's end lies to the middle of another's segment to be on it (m; the tiles keep
+/// 0.1 m).
+const ON_LINE: f32 = 0.15;
+
+/// Puts a vertex into every car road where the end of another one lies on it between two of its
+/// own: ways are joined where they share a vertex, and only there. An end some road already shares
+/// is left alone, and so is one on a road of another layer (it passes over or under), unless the
+/// two are bridge and approach (one `ext::BRIDGE`, the end's own line running on along the other).
+/// Where the other road has a vertex within `ON_LINE` (a road cut at a tile border, the cut rounded
+/// one way in one tile and the other way in the next) the end moves onto it instead.
+fn join_ends(tiles: &mut Tiles, say: bool) -> usize {
+    let vk = data::vkey;
+    let car = |r: &data::Road| !matches!(r.kind & !ONEWAY, road::FOOTWAY | road::PEDESTRIAN | road::BUS) && r.pts.len() >= 2;
+    let mut uses: HashMap<(i32, i32), u32> = HashMap::new();
+    let mut at: Vec<(usize, usize)> = Vec::new();
+    let mut segs = SegIndex::new(20.0);
+    for (ti, (_, _, m)) in tiles.iter().enumerate() {
+        for (ri, r) in m.roads.iter().enumerate().filter(|q| car(q.1)) {
+            for p in &r.pts {
+                *uses.entry(vk(*p)).or_default() += 1;
+            }
+            segs.add(at.len(), &r.pts);
+            at.push((ti, ri));
+        }
+    }
+    // (road, its segment, how far along it, the vertex)
+    let mut put: Vec<(usize, u32, f32, P2)> = Vec::new();
+    // (road, which vertex, where to)
+    let mut moved: Vec<(usize, usize, P2)> = Vec::new();
+    let mut near = Vec::new();
+    for (li, &(ti, ri)) in at.iter().enumerate() {
+        let m = &tiles[ti].2;
+        let r = &m.roads[ri];
+        for (ei, e, b) in [(0, r.pts[0], r.pts[1]), (r.pts.len() - 1, r.pts[r.pts.len() - 1], r.pts[r.pts.len() - 2])] {
+            if uses[&vk(e)] != 1 {
+                continue;
+            }
+            segs.near(e, 1.0, &mut near);
+            let mut best: Option<(f32, usize, u32, f32)> = None;
+            for &(o, si) in &near {
+                if o as usize == li {
+                    continue;
+                }
+                let (tj, rj) = at[o as usize];
+                let (n, q) = (&tiles[tj].2, &tiles[tj].2.roads[rj]);
+                let (a, c) = (q.pts[si as usize], q.pts[si as usize + 1]);
+                let (p, u) = closest_on_segment(e, a, c);
+                let d = dist2(p, e).sqrt();
+                let (ea, eo) = (m.ext(ri), n.ext(rj));
+                let (da, dc) = (unit(b, e), unit(a, c));
+                let along = (da[0] * dc[0] + da[1] * dc[1]).abs() > 0.8;
+                let level = ea.layer == eo.layer || (along && (ea.flags ^ eo.flags) & ext::BRIDGE != 0);
+                if d < ON_LINE && best.map_or(true, |b| d < b.0) {
+                    if level {
+                        best = Some((d, o as usize, si, u));
+                    } else if say {
+                        println!("left ({:.1}, {:.1}): layers {} and {}", e[0], e[1], ea.layer, eo.layer);
+                    }
+                }
+            }
+            if let Some((d, o, si, u)) = best {
+                if say {
+                    let q = &tiles[at[o].0].2.roads[at[o].1];
+                    println!("({:.1}, {:.1}) kind {} on kind {} '{}', {d:.2} m off its line, in {}", e[0], e[1], r.kind & !ONEWAY, q.kind & !ONEWAY, tiles[at[o].0].2.name(q.name), tiles[at[o].0].1);
+                }
+                let q = &tiles[at[o].0].2.roads[at[o].1].pts;
+                match [q[si as usize], q[si as usize + 1]].into_iter().find(|v| dist2(*v, e).sqrt() < ON_LINE) {
+                    Some(v) => {
+                        *uses.entry(vk(v)).or_default() += 1;
+                        moved.push((li, ei, v));
+                    }
+                    None => put.push((o, si, u, e)),
+                }
+            }
+        }
+    }
+    // from the far end of each road, so that the segment numbers hold
+    put.sort_by(|a, b| (a.0, b.1).cmp(&(b.0, a.1)).then(b.2.total_cmp(&a.2)));
+    let n = put.len() + moved.len();
+    for (l, i, v) in moved {
+        let (ti, ri) = at[l];
+        tiles[ti].2.roads[ri].pts[i] = v;
+    }
+    for (o, si, _, p) in put {
+        let (ti, ri) = at[o];
+        tiles[ti].2.roads[ri].pts.insert(si as usize + 1, p);
+    }
+    n
+}
+
+/// `kta-datatool --patch-roadjoins <tiles_dir> <region> [--dry]`: `join_ends` on built tiles. Run
+/// again it changes nothing. `--patch-roadgaps` does the same after what it adds.
+pub fn patch_roadjoins(args: &[String]) {
+    let dir = std::path::Path::new(&args[2]);
+    let (man_path, man_txt, t, mut tiles) = read_tiles(dir, &args[3]);
+    let n = join_ends(&mut tiles, true);
+    eprintln!("{n} road ends on another road's line joined to it");
+    if !args.iter().any(|a| a == "--dry") {
+        write_tiles(dir, &man_path, &man_txt, &tiles, t);
+    }
 }
