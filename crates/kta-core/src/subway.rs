@@ -2462,6 +2462,7 @@ impl Underground {
         let mut segs: [Vec<[P2; 2]>; 2] = [Vec::new(), Vec::new()];
         let mut bands: [Vec<[f32; 2]>; 2] = [Vec::new(), Vec::new()];
         let mut walls = Vec::new();
+        let mut slots = 0;
         let step = 0.5f32;
         let near = self.neighbours();
         for (i, s) in self.spaces.iter().enumerate() {
@@ -2530,6 +2531,21 @@ impl Underground {
                     }
                     u
                 };
+                // A slot narrower than the step between two floors that both meet this edge (a
+                // passage beside a hall, their walls 0.4 m apart) lies between two open samples:
+                // where no one floor holds both, look every few cm for it, and close it.
+                let slot = |ta: f32, tb: f32| {
+                    let q = |t: f32| {
+                        let p = at(t);
+                        ([p[0] + nrm[0] * 0.05, p[1] + nrm[1] * 0.05], s.floor(p))
+                    };
+                    let ((qa, _), (qb, yb)) = (q(ta), q(tb));
+                    let one = near[i].iter().any(|&j| {
+                        let o = &self.spaces[j];
+                        j != i && o.contains(qa, 0.0) && o.contains(qb, 0.0) && (o.floor(qb) - yb).abs() < 0.6
+                    });
+                    if one { None } else { (1..10).map(|m| ta + (tb - ta) * m as f32 / 10.0).find(|&t| !open_at(t)) }
+                };
                 let mut run: Option<f32> = None;
                 let mut last_t = 0.0f32;
                 for k in 0..=n {
@@ -2542,6 +2558,13 @@ impl Underground {
                             push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), at(t1));
                             run = None;
                         }
+                        (true, None) if k > 0 => {
+                            if let Some(m) = slot(last_t, t) {
+                                let (t0, t1) = ((cross(m, last_t) - ov).max(0.0), (cross(m, t) + ov).min(1.0));
+                                push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), at(t1));
+                                slots += 1;
+                            }
+                        }
                         _ => {}
                     }
                     last_t = t;
@@ -2550,6 +2573,9 @@ impl Underground {
                     push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), b);
                 }
             }
+        }
+        if std::env::var_os("KTA_DEBUG_SLOTS").is_some() {
+            eprintln!("slots closed {slots}, walls {}", walls.len() / 8);
         }
         // Hole railings: glass balustrades along the sides and low end of each platform stair's
         // opening in the floor at its top; the stair sides are solid walls down to its foot.
