@@ -173,6 +173,20 @@ impl Terrain {
         lo.max(hi - SINK_BACK).max(st - SINK_STREET)
     }
 
+    /// The highest T round an outline.
+    pub fn highest(&self, pts: &[P2]) -> f32 {
+        let mut hi = f32::NEG_INFINITY;
+        for (i, &a) in pts.iter().enumerate() {
+            let b = pts[(i + 1) % pts.len()];
+            let n = ((b[0] - a[0]).hypot(b[1] - a[1]) / 3.0).ceil().max(1.0) as usize;
+            for k in 0..n {
+                let u = k as f32 / n as f32;
+                hi = hi.max(self.at(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u));
+            }
+        }
+        if hi.is_finite() { hi } else { 0.0 }
+    }
+
     /// The lowest T along the edge a -> b (ends and every 3 m between): a plinth under a lifted
     /// wall reaches down this far.
     pub fn edge_low(&self, a: P2, b: P2) -> f32 {

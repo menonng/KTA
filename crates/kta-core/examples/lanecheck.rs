@@ -192,4 +192,48 @@ fn main() {
     for (x, z, len, k, wd) in runs.iter().take(12) {
         println!("  ({x:.0}, {z:.0}) {len:.0} m kind {k} width {wd:.1}");
     }
+    // Service ways (alleys behind blocks, car parks, driveways), driven down their middle: what
+    // stops a car there, and the cross-sections with no way through beside it either.
+    let (mut n, mut by_wall, mut by_other, mut shut, mut at) = (0usize, 0usize, 0usize, 0usize, Vec::new());
+    for rd in w.map.roads.iter().filter(|r| r.kind & 0x7f == road::SERVICE) {
+        for s in rd.pts.windows(2) {
+            let (dx, dz) = (s[1][0] - s[0][0], s[1][1] - s[0][1]);
+            let len = (dx * dx + dz * dz).sqrt();
+            let k = (len / 2.0).ceil() as usize;
+            for i in 0..k {
+                let t = (i as f32 + 0.5) / k as f32;
+                let p = [s[0][0] + dx * t, s[0][1] + dz * t];
+                n += 1;
+                if wall_blocks(&w, p, r) {
+                    by_wall += 1;
+                    if (-4..=4).all(|j| wall_blocks(&w, [p[0] + dz / len * j as f32 * 0.3, p[1] - dx / len * j as f32 * 0.3], r)) {
+                        shut += 1;
+                        at.push(p);
+                    }
+                } else {
+                    let q = w.resolve_circle(p[0], p[1], r);
+                    by_other += ((q[0] - p[0]).abs() + (q[1] - p[1]).abs() > 0.05) as usize;
+                }
+            }
+        }
+    }
+    println!("service ways: {n} samples on the centre line, {by_wall} against a building, {by_other} by something else; shut by a building right across: {shut}");
+    for p in at.iter().step_by((at.len() / 10).max(1)) {
+        println!("  shut at ({:.0}, {:.0})", p[0], p[1]);
+    }
+    println!("passages under buildings: {}", w.map.passages.len());
+}
+
+/// Is a car's circle at p in a building or against its wall?
+fn wall_blocks(w: &kta_core::World, p: [f32; 2], r: f32) -> bool {
+    use kta_core::geom::{closest_on_segment, dist2, point_in_polygon};
+    let (cx, cz) = kta_core::stream::cell_of(p);
+    (cx - 1..=cx + 1).any(|x| {
+        (cz - 1..=cz + 1).any(|z| {
+            w.cells.buildings.get(&(x, z)).into_iter().flatten().any(|&b| {
+                let f = &w.map.buildings[b as usize].pts;
+                f.len() >= 3 && (point_in_polygon(p, f) || (0..f.len()).any(|k| dist2(p, closest_on_segment(p, f[k], f[(k + 1) % f.len()]).0) < (r - 0.03) * (r - 0.03)))
+            })
+        })
+    })
 }

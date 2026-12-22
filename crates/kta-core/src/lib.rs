@@ -14,6 +14,7 @@ pub mod kerb;
 pub mod marks;
 pub mod mesh;
 pub mod overroad;
+pub mod passage;
 pub mod roadclear;
 pub mod roadlevel;
 pub mod lanes;
@@ -49,6 +50,10 @@ pub struct World {
     pub map: MapData,
     /// Buildings standing over a through road, taken off the ground (`overroad::lift`).
     pub lifted: Vec<overroad::Lifted>,
+    /// The parts of its building beside each of `map.passages` (crate::passage), and the pad they
+    /// all stand on once the land has its heights.
+    pub passage_parts: Vec<Vec<u32>>,
+    pub passage_pads: Vec<f32>,
     /// Building chunks (meshed on demand by `build_chunk`) and the zone of every building.
     pub chunk_plan: Vec<mesh::ChunkPlan>,
     pub zones: Vec<u8>,
@@ -353,6 +358,7 @@ impl WorldBoot {
         assert!(self.stage >= Self::STAGES, "WorldBoot::finish before the last stage");
         let crowd = self.crowd.unwrap();
         let ped_y = vec![0.0; crowd.len()];
+        let passage_parts = passage::parts(&self.map);
         let obs_tag = tag_obstacles(self.props.as_ref().unwrap(), self.barrier_from);
         World {
             obs_tag,
@@ -361,6 +367,8 @@ impl WorldBoot {
             on_level: false,
             map: self.map,
             lifted: self.lifted,
+            passage_parts,
+            passage_pads: Vec::new(),
             chunk_plan: self.chunk_plan,
             zones: self.zones,
             styles: self.styles,
@@ -696,12 +704,24 @@ impl World {
         let own;
         let plan = match &self.chunk_plan[i] {
             p if !self.hidden.is_empty() && p.ids.iter().any(|&b| self.hidden[b as usize]) => {
-                own = mesh::ChunkPlan { ids: p.ids.iter().copied().filter(|&b| !self.hidden[b as usize]).collect(), bounds: p.bounds };
+                own = mesh::ChunkPlan { over: p.over.clone(), ids: p.ids.iter().copied().filter(|&b| !self.hidden[b as usize]).collect(), bounds: p.bounds };
                 &own
             }
             p => p,
         };
         self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.lows, plan, far);
+        // The storeys over a street, in the look of the building they belong to.
+        let own = self.chunk_buf.pos.len() / 3;
+        let mut over = Vec::with_capacity(plan.over.len());
+        for &pi in &plan.over {
+            let part = self.passage_parts[pi as usize].first().map(|&b| b as usize);
+            if part.is_some_and(|b| self.hidden.get(b).copied().unwrap_or(false)) {
+                continue;
+            }
+            let seed = part.map_or(0, |b| facade::pack_low(self.lows[b], self.zones[b], self.styles[b]));
+            over.push((self.chunk_buf.pos.len() / 3, pi));
+            passage::mesh(&mut self.chunk_buf, &self.map.passages[pi as usize], seed, far);
+        }
         // Each building's vertices carry its pad (crate::terrain) when the land is not flat.
         if !self.pads.is_empty() {
             let c = &mut self.chunk_buf;
@@ -710,9 +730,13 @@ impl World {
             let ids = &plan.ids;
             for (k, &bi) in ids.iter().enumerate() {
                 let a = c.starts.get(k).copied().unwrap_or(n as u32) as usize;
-                let b = c.starts.get(k + 1).copied().unwrap_or(n as u32) as usize;
+                let b = c.starts.get(k + 1).copied().unwrap_or(own as u32) as usize;
                 let pad = self.pads.get(bi as usize).copied().unwrap_or(0.0);
                 c.pad[a.min(n)..b.min(n)].fill(pad);
+            }
+            for (k, &(a, pi)) in over.iter().enumerate() {
+                let b = over.get(k + 1).map_or(n, |o| o.0);
+                c.pad[a..b].fill(self.passage_pads.get(pi as usize).copied().unwrap_or(0.0));
             }
         }
     }
@@ -722,6 +746,19 @@ impl World {
     pub fn set_terrain(&mut self, t: terrain::Terrain) {
         let streets = terrain::Streets::new(&self.map);
         self.pads = self.map.buildings.iter().map(|b| t.pad_on(&b.pts, &streets)).collect();
+        // A building a street runs through is one building: its parts and the storeys over the
+        // street stand on one pad, high enough that the soffit keeps its height over the street.
+        // (Parts shared by two passages are settled by going round until nothing moves.)
+        self.passage_pads = self.map.passages.iter().map(|p| t.highest(&p.b.pts) - passage::SINK).collect();
+        for _ in 0..4 {
+            for (i, parts) in self.passage_parts.iter().enumerate() {
+                let top = parts.iter().map(|&b| self.pads[b as usize]).fold(self.passage_pads[i], f32::max);
+                self.passage_pads[i] = top;
+                for &b in parts {
+                    self.pads[b as usize] = top;
+                }
+            }
+        }
         if let Some(h) = &self.hill {
             for tr in &h.terraces {
                 self.pads[tr.bld as usize] = tr.h;
