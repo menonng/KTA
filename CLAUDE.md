@@ -11,7 +11,7 @@
   - `wip/side-activities`: 택시 영업, 밤 경주, 정비·도색소. 거의 끝남. 화면 확인이 남았습니다
   - `wip/rail-heights`: **병합했습니다**(문서 (89)). `seoul.terrain.bin`을 다시 만들면 `kta-datatool --patch-railland web/public/data/tiles seoul web/public/data/seoul.terrain.bin`을 돌립니다
   - `wip/slope-attachments`: 근경 키트·소품이 건물 받침을 따르게(검사 `tools/checks/slopecheck.mjs`)
-  - `wip/station-overlaps`: 서로 뚫는 역 통로(삼각지 (4218, 2400), 공덕 (2397, 1699), 신도림 (-3012, 5281), 불광 (331, -5888)), 검사 `stationcuts`
+  - `wip/station-overlaps`: **병합했습니다**(문서 (90)). 역 배치를 고치면 `examples/stationcuts`(0이어야 함)와 `stairwalk`를 돌립니다
   - `wip/road-ends`: 공중에서 끝나는 도로 23~32곳, 보행로 높이 어긋남 259곳, `drivecheck` 0.080 → 0.086회/km 원인 찾기. 지금은 찾는 도구만 있습니다
   - `wip/surface-stations`: 지상역 새 형식. 선로 자료를 뽑는 도구만 있습니다
 - 시작하지 못했거나 다시 할 것: 지상역 실제 구조 조사(신길·영등포·신도림·대방·용산·남영 / 이촌·서빙고·한남·DMC·수색·서울역·신촌·가좌, 도림천이 지하인지), 환승 통로 실제 길이와 나뉜 대합실(광화문·신촌·명동), 광화문 모델, 커밋 `404914e` 다시 검토
