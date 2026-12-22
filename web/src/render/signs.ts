@@ -320,9 +320,9 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       return { ...own(s), base: wallBase(s.x - bx * back, s.z - bz * back, s.y, s.x, s.z) };
     });
     // each face and box of them: the matrix at the sign's own level, whatever slopes under it
-    const place = (o: { x: number; y: number; z: number; yaw: number; base?: number }, w: number) => {
+    const place = (o: { x: number; y: number; z: number; yaw: number; pitch?: number; base?: number }, w: number) => {
       m4.compose(pos.set(o.x, o.base === undefined ? o.y : o.y + o.base - terrainT(o.x, o.z), o.z), q, scl);
-      if (o.base !== undefined) levelInstance(m4.elements, 0, Math.cos(o.yaw), -Math.sin(o.yaw), Math.max(0.2, w / 2));
+      if (o.base !== undefined) levelInstance(m4.elements, 0, Math.cos(o.yaw), -Math.sin(o.yaw), Math.max(0.2, w / 2), !!o.pitch);
       return m4;
     };
     const out: THREE.Object3D[] = [];
@@ -577,6 +577,10 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       bRev = game.looks_rev ? game.looks_rev() : 0;
       bldsOf = signBuildings(game, CELL);
       for (const [key, c] of cells) if (c.meshes) stale.add(key);
+    },
+    /** Buildings in [x0, z0, x1, z1] have other pads (render/hillside.ts): their cells again. */
+    rehang([x0, z0, x1, z1]: readonly number[]) {
+      for (const [key, c] of cells) if (c.meshes && c.x + CELL > x0 && c.x - CELL < x1 && c.z + CELL > z0 && c.z - CELL < z1) stale.add(key);
     },
     /** The artwork has come (debug: screenshots wait for it). */
     get textured() {

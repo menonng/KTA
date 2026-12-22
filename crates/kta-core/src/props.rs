@@ -1113,10 +1113,10 @@ impl EntCells {
     }
 }
 
-/// Raise what stands on the ground onto the walking surface (raised pavements, ramps, platforms).
 /// From this drop on a building has lower storeys of its own (web/src/render/terrain.ts).
 const LOWER_STOREY: f32 = 2.8;
 
+/// Raise what stands on the ground onto the walking surface (raised pavements, ramps, platforms).
 fn lift_prims(v: &mut [Prim], g: &dyn Fn(P2) -> f32) {
     for pr in v {
         if pr.pos[1] < 0.35 && pr.shape != SHAPE_OCT && pr.shape != SHAPE_ICO {

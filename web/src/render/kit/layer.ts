@@ -181,8 +181,9 @@ export class KitLayer {
   private rr = 0;
   private depth = kitDepthMaterial();
   /** Types that hang on buildings: kept level at the height of their middle where the land slopes
-   *  (render/terrain.ts levelInstance); the others lean with the ground they stand on. */
-  readonly level = new Set<number>();
+   *  (render/terrain.ts levelInstance; true: across their depth too); the others lean with the
+   *  ground they stand on. */
+  readonly level = new Map<number, boolean>();
   /** Triangles in the instances last committed (all LODs, before culling). */
   tris = 0;
 
@@ -302,7 +303,7 @@ export class KitLayer {
     const row = this.slots[t];
     const d = this.data[t], cnt = this.counts[t];
     const M = 6; // metres the camera may move before the next pass
-    const level = this.level.has(t) && terrainOn();
+    const level = terrainOn() ? this.level.get(t) : undefined;
     // Count per LOD first.
     const per = new Array<number>(row.length).fill(0);
     const dist = new Float32Array(cnt);
@@ -330,7 +331,7 @@ export class KitLayer {
         _m.compose(_p, _q, _s);
         _m.toArray(im, j * 16);
         // (records hold the turn about y in their fourth number, their width in the seventh)
-        if (level) levelInstance(im, j * 16, Math.cos(d[o + 3]), -Math.sin(d[o + 3]), Math.max(0.3, d[o + 6] / 2));
+        if (level !== undefined) levelInstance(im, j * 16, Math.cos(d[o + 3]), -Math.sin(d[o + 3]), Math.max(0.3, d[o + 6] / 2), level);
         ks[j * 4] = d[o + 6];
         ks[j * 4 + 1] = d[o + 7];
         ks[j * 4 + 2] = d[o + 8];

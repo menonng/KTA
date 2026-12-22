@@ -939,13 +939,15 @@ function heightT(x: number, z: number) {
  * building's wall (a sign, a cornice, a shutter) leant with the street while the wall behind it
  * stands level: up to metres apart at its ends. Its matrix (`e`, 16 floats from `o`, already
  * composed) is sheared the other way: what is drawn stands level at the height the land gives its
- * middle, its two ends (`hw` either side along the unit vector tx, tz) exactly there.
+ * middle, its two ends (`hw` either side along the unit vector tx, tz) exactly there. `deep`:
+ * across its depth too; not for a flat thing, whose face would be lit as if it leant (three.js
+ * turns an instance's normals by the matrix itself, right for a turn but not for a shear).
  */
-export function levelInstance(e: Float32Array | number[], o: number, tx: number, tz: number, hw: number) {
+export function levelInstance(e: Float32Array | number[], o: number, tx: number, tz: number, hw: number, deep: boolean) {
   if (!on) return;
   const x = e[o + 12], z = e[o + 14];
   const t = heightT(x, z), a = heightT(x - tx * hw, z - tz * hw), b = heightT(x + tx * hw, z + tz * hw);
-  const g = (b - a) / (2 * hw), n = heightT(x - tz, z + tx) - t;
+  const g = (b - a) / (2 * hw), n = deep ? heightT(x - tz, z + tx) - t : 0;
   for (let c = o; c < o + 12; c += 4) e[c + 1] -= g * (e[c] * tx + e[c + 2] * tz) + n * (e[c + 2] * tx - e[c] * tz);
   e[o + 13] += t - (a + b) / 2;
 }

@@ -237,6 +237,8 @@ function inPoly(x: number, z: number, p: Float32Array, n: number) {
 type Plan = Map<number, number[] | Float32Array>;
 /** The part types the façade planner fills (handed to the layer in this order). */
 const ASSEMBLED = [T.FRAME, T.BARS, T.AC, T.BALCONY, T.RAIL, T.PIPE, T.FIT, T.EMETER, T.PRAIL, T.AWNING, T.SLAB, T.ENTRY, T.VNAME, T.BANNER, T.SHUTTER, T.BAY, T.EDGE];
+/** Those that stand well out from the wall (0.3 m and more): level across their depth too. */
+const DEEP = new Set<number>([T.AC, T.BALCONY, T.RAIL, T.AWNING, T.ENTRY, T.BAY, T.PRAIL]);
 
 function put(p: Plan, t: number, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, sx: number, sy: number, sz: number, parts: number, r: number, g: number, b: number, lo: number) {
   let a = p.get(t) as number[] | undefined;
@@ -279,7 +281,7 @@ export class FacadeKit {
   constructor(private game: Game, private layer: KitLayer, private ring: number, private far: number) {
     this.cellSize = game.ground_cell_size();
     // (all of these hang on walls or stand on roofs, which are level)
-    for (const t of ASSEMBLED) layer.level.add(t);
+    for (const t of ASSEMBLED) layer.level.set(t, DEEP.has(t));
   }
 
   private loadCell(cx: number, cz: number) {
@@ -505,9 +507,22 @@ export class FacadeKit {
     if (terrainOn()) {
       const pad = padOf(b.pts);
       const yard = padOverride.has(padKeyOf(b.pts)); // (render/hillside.ts: its doors open on its own platform)
-      for (const [t, a] of p) {
-        if (!yard && (t === T.ENTRY || t === T.VNAME || t === T.SHUTTER)) continue;
-        for (let k = 0; k + 2 < a.length; k += STRIDE) a[k + 1] += pad - terrainT(a[k], a[k + 2]);
+      // (a piloti villa's address and name plates are on its columns: only a door's stay down)
+      const door = ((p.get(T.ENTRY)?.[9] ?? 0) & 1) === 1;
+      for (const [t, src] of p) {
+        const a = src as number[];
+        if (!yard && (t === T.SHUTTER || (door && (t === T.ENTRY || t === T.VNAME)))) continue;
+        for (let k = 0; k + 2 < a.length; k += STRIDE) {
+          const d = pad - terrainT(a[k], a[k + 2]);
+          // the foot of a riser or a drain pipe is on the ground, and the pipe reaches down to it
+          if (!yard && t === T.FIT && (a[k + 9] === 2 || a[k + 9] === 8)) {
+            if (d > 0) continue;
+          } else if (!yard && t === T.PIPE && a[k + 1] <= 0.5 && a[k + 5] === 0 && d > 0) {
+            a[k + 7] += d;
+            continue;
+          }
+          a[k + 1] += d;
+        }
       }
     }
     for (const [t, a] of p) if (Array.isArray(a)) p.set(t, new Float32Array(a));
