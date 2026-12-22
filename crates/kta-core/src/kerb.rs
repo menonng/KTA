@@ -578,6 +578,26 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                         [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v]
                     };
                     for ia in 0..na {
+                        // A slice of the strip nothing reaches into (no carriageway, corner or
+                        // ramp) is one piece, not one per 0.8 m of its width.
+                        if !ramp_near && nc > 1 {
+                            let (u0, u1) = (ia as f32 / na as f32, (ia + 1) as f32 / na as f32);
+                            let poly = [
+                                (at(u0, 0.0), Edge::Kerb),
+                                (at(u1, 0.0), if last && ia == na - 1 { Edge::Skirt } else { Edge::None }),
+                                (at(u1, 1.0), Edge::Skirt),
+                                (at(u0, 1.0), if first && ia == 0 { Edge::Skirt } else { Edge::None }),
+                            ];
+                            let bb = poly_box(&poly);
+                            let free = cand_bb.iter().all(|b| !boxes_touch(b, &bb)) && {
+                                let (a, b) = (key([bb[0], bb[1]]), key([bb[2], bb[3]]));
+                                corners.is_empty() || (a.1..=b.1).all(|z| (a.0..=b.0).all(|x| corner_grid.get(&(x, z)).is_none()))
+                            };
+                            if free {
+                                emit(rb.as_deref_mut(), &mut g, &poly, eps, sw, &frame);
+                                continue;
+                            }
+                        }
                         for ic in 0..nc {
                             let (u0, u1) = (ia as f32 / na as f32, (ia + 1) as f32 / na as f32);
                             let (v0, v1) = (ic as f32 / nc as f32, (ic + 1) as f32 / nc as f32);
