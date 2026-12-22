@@ -23,6 +23,7 @@ import type { Walker } from '../render/humans';
 import { polySurface, type Climb, type Surface } from './climb';
 import { Builder, type Room } from '../render/interiors';
 import { mat, glassMat, indicatorCanvas, directoryTex, nameTex, rng } from '../render/intex';
+import { MASK_ORDER, ROOM_ORDER } from '../render/storefront';
 import { padGeometry, padOf, terrainOn, terrainT } from '../render/terrain';
 
 export interface TowerDeps {
@@ -346,8 +347,7 @@ export class Towers {
     for (const [a, b] of [[-hw, l0], [l1, hw]] as [number, number][]) if (b - a > 0.05) B.solid((a + b) / 2, d + 0.06, (b - a) / 2, 0.08, H);
     const lobby = B.finish();
     lobby.name = `tower:${T.name}`;
-    lobby.renderOrder = 5;
-    for (const m of lobby.children) m.renderOrder = 5;
+    for (const m of lobby.children) m.renderOrder = ROOM_ORDER;
     const solids = B.solids;
     // the guard
     const sp = B.staff[0];
@@ -392,8 +392,7 @@ export class Towers {
     CB.box('blackMetal', cu, -0.2, (cv0 + cv1) / 2, CAR_W + 0.1, 0.2, CAR_D + 0.1);
     const car = CB.finish();
     car.position.y = T.car.y;
-    car.renderOrder = 5;
-    for (const m of car.children) m.renderOrder = 5;
+    for (const m of car.children) m.renderOrder = ROOM_ORDER;
     // the indicators: over the landing door in the lobby, in the car over its door
     const ind = indicatorCanvas();
     const indMat = new THREE.MeshStandardMaterial({ map: ind.tex, emissive: 0xffffff, emissiveMap: ind.tex, emissiveIntensity: 0.9, roughness: 0.5 });
@@ -402,7 +401,7 @@ export class Towers {
       const [x, z] = this.world(T, u, v);
       q.position.set(x, y, z);
       q.rotation.y = Math.atan2(R.nx, R.nz) + a;
-      q.renderOrder = 5;
+      q.renderOrder = ROOM_ORDER;
       grp.add(q);
     };
     indQ(lobby, cu, R.y + 2.45, d - 0.07, Math.PI);
@@ -417,7 +416,7 @@ export class Towers {
         const m = new THREE.Mesh(g, mat('doorSteel', padTo !== null));
         m.rotation.y = Math.atan2(R.nx, R.nz);
         m.userData = { s, y, v };
-        m.renderOrder = padTo === null ? 5 : 0;
+        m.renderOrder = padTo === null ? ROOM_ORDER : 0;
         grp.add(m);
         out.push(m);
       }
@@ -442,7 +441,7 @@ export class Towers {
     const [mx, mz] = this.world(T, 0, -0.012);
     mask.position.set(mx, R.y + H / 2 - 0.03, mz);
     mask.rotation.y = Math.atan2(R.nx, R.nz) + Math.PI;
-    mask.renderOrder = 4;
+    mask.renderOrder = MASK_ORDER;
     mask.visible = false;
     mask.frustumCulled = false;
 

@@ -7,8 +7,8 @@
 // Seeing in: the building's wall is drawn over the shop front, so while the camera is outside a
 // quad over the glazed front resets the depth there (no colour; the black market's doorway does
 // the same, render/blackmarket.ts) and the store is drawn after it. The building chunks are drawn
-// first (renderOrder -10), the mask next (4), the store (5), and everything else after, so the
-// people, cars and furniture in front of the glass still hide it.
+// first (renderOrder -10), the mask next (MASK_ORDER), the store (ROOM_ORDER), and everything else
+// after (0), so the people, cars and furniture in front of the glass still hide it.
 //
 // Built only near the player (one store at a time, a few seconds apart) and dropped when far.
 import * as THREE from 'three';
@@ -18,6 +18,11 @@ import { cvsDoor, cvsKiosk } from './cvsstore';
 import { brushedTex } from './entrance';
 import { objTex, TEX } from './objtex';
 import { polySurface, type Surface } from '../play/climb';
+
+/** Draw order of a shop front's depth reset and of the room behind it: after the buildings (-10),
+ * before the rest of the street. Set on the meshes, never on a THREE.Group: a group's own order
+ * sorts it against every other group first, and the room would be drawn over the car in front. */
+export const MASK_ORDER = -9, ROOM_ORDER = -8;
 
 export interface StreetCvs { x: number; z: number; yaw: number; w: number; seed: number; name?: string }
 
@@ -235,12 +240,12 @@ export class Storefronts {
       if (m.material === M.glass) s.glass.push(m);
     }
     // the building is drawn first, the reset next, the store after (see the header)
-    g.renderOrder = 5;
+    for (const m of g.children) m.renderOrder = ROOM_ORDER;
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2 * s.hw, H), M.mask);
     const [mx, mz] = this.world(s, 0, -0.012);
     q.position.set(mx, s.y + H / 2 - 0.03, mz);
     q.rotation.y = s.shop.yaw + Math.PI;
-    q.renderOrder = 4;
+    q.renderOrder = MASK_ORDER;
     q.visible = false;
     q.frustumCulled = false;
     this.scene.add(q);

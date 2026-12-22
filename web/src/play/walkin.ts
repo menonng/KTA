@@ -24,6 +24,7 @@ import { isOpen } from '../sim/hours';
 import { won } from './goods';
 import { buildInteriorSteps, KIND_NAME, MIN_D, MIN_W, type Interior, type Kind, type Room, type Seat } from '../render/interiors';
 import { setInteriorGlow } from '../render/intex';
+import { MASK_ORDER, ROOM_ORDER } from '../render/storefront';
 import { riderPose, ACT } from '../render/acts';
 
 type Iv = [number, number];
@@ -348,8 +349,7 @@ export class Walkin {
 
   private place(s: Site, I: Interior, workMs: number) {
     const t0 = performance.now();
-    I.group.renderOrder = 5;
-    for (const m of I.group.children) m.renderOrder = 5;
+    for (const m of I.group.children) m.renderOrder = ROOM_ORDER;
     this.d.scene.add(I.group);
     s.built = I;
     {
@@ -364,7 +364,7 @@ export class Walkin {
     const [mx, mz] = this.world(s, 0, -0.012);
     q.position.set(mx, R.y + R.H / 2 - 0.03, mz);
     q.rotation.y = Math.atan2(R.nx, R.nz) + Math.PI;
-    q.renderOrder = 4;
+    q.renderOrder = MASK_ORDER;
     q.visible = false;
     q.frustumCulled = false;
     this.d.scene.add(q);
