@@ -721,13 +721,18 @@ impl World {
     /// Take the height field (crate::terrain): every building's pad is worked out now, and the
     /// chunks meshed from here on carry it. The client meshes the chunks after this.
     pub fn set_terrain(&mut self, t: terrain::Terrain) {
+        let s = prof::span("terrain streets");
         let streets = terrain::Streets::new(&self.map);
+        drop(s);
+        let s = prof::span("terrain pads");
         self.pads = self.map.buildings.iter().map(|b| t.pad_on(&b.pts, &streets)).collect();
         if let Some(h) = &self.hill {
             for tr in &h.terraces {
                 self.pads[tr.bld as usize] = tr.h;
             }
         }
+        drop(s);
+        let _s = prof::span("terrain index");
         self.pad_ix.clear();
         for (i, b) in self.map.buildings.iter().enumerate() {
             let c = mean(&b.pts);

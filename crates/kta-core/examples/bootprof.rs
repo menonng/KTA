@@ -1,5 +1,6 @@
 //! Boot of a region's tiles, part by part (crate::prof), with the checksum of what the boot placed
 //! (the same as `steptime`'s "props hash"). Usage: bootprof <tiles_dir> <region> [runs]
+//! (LAND=<region>.terrain.bin: with the land, as the game boots)
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut parts: Vec<Vec<u8>> = Vec::new();
@@ -18,12 +19,19 @@ fn main() {
     }
     let runs: usize = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(1);
     kta_core::prof::enable();
+    let land = std::env::var("LAND").ok().map(|p| kta_core::terrain::Terrain::from_bin(&std::fs::read(p).unwrap()).unwrap());
     let mut sums: Vec<(&'static str, f64, f64)> = Vec::new();
     for run in 0..runs {
         let t = std::time::Instant::now();
         let mut b = kta_core::WorldBoot::new(&out, 20261127, 228).unwrap();
+        if let Some(t) = &land {
+            b.set_land(t.clone());
+        }
         while !b.step() {}
         let mut w = b.finish();
+        if let Some(t) = &land {
+            w.set_terrain(t.clone());
+        }
         let total = t.elapsed().as_secs_f64() * 1e3;
         let mut log = kta_core::prof::take();
         log.push(("TOTAL", total));

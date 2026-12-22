@@ -620,46 +620,101 @@ impl Downtown {
     }
 }
 
-/// Junctions: road vertices shared by 2+ roads (0.5 m grid), in a fixed order (HashMap order is
-/// random per run): point, its (road, vertex) list, the roads through it. Also the vertex map.
-type Junctions = (FastMap<(i32, i32), Vec<(usize, usize)>>, Vec<(P2, Vec<(usize, usize)>, Vec<usize>)>);
-
-fn junctions(m: &MapData) -> Junctions {
-    let mut verts: FastMap<(i32, i32), Vec<(usize, usize)>> = FastMap::default();
-    for (ri, r) in m.roads.iter().enumerate() {
-        for (vi, p) in r.pts.iter().enumerate() {
-            verts.entry(((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32)).or_default().push((ri, vi));
-        }
-    }
-    let mut jlist: Vec<(P2, Vec<(usize, usize)>, Vec<usize>)> = Vec::new();
-    let mut keys: Vec<&(i32, i32)> = verts.keys().collect();
-    keys.sort();
-    for key in keys {
-        let list = &verts[key];
-        let mut roads: Vec<usize> = list.iter().map(|x| x.0).collect();
-        roads.sort();
-        roads.dedup();
-        if roads.len() < 2 {
-            continue;
-        }
-        jlist.push(([key.0 as f32 * 0.5, key.1 as f32 * 0.5], list.clone(), roads));
-    }
-    (verts, jlist)
+/// Junctions: road vertices shared by 2+ roads (0.5 m grid), in a fixed order (by spot): where,
+/// the (road, vertex) pairs that meet there in road order, the roads.
+struct Junctions {
+    /// The spots in half metres, sorted.
+    keys: Vec<(i32, i32)>,
+    list: Vec<(P2, Vec<(usize, usize)>, Vec<usize>)>,
 }
 
-/// Where the junctions of `junctions` are, in its order, without their lists.
-fn junction_points(m: &MapData) -> Vec<P2> {
-    // Per half-metre spot the first road through it, and whether another comes too.
-    let mut first: FastMap<(i32, i32), (u32, bool)> = FastMap::default();
-    for (ri, r) in m.roads.iter().enumerate() {
-        for p in &r.pts {
-            let e = first.entry(((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32)).or_insert((ri as u32, false));
-            e.1 |= e.0 != ri as u32;
-        }
+impl Junctions {
+    fn key(p: P2) -> (i32, i32) {
+        ((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32)
     }
-    let mut keys: Vec<(i32, i32)> = first.into_iter().filter(|(_, e)| e.1).map(|(k, _)| k).collect();
-    keys.sort_unstable();
-    keys.into_iter().map(|k| [k.0 as f32 * 0.5, k.1 as f32 * 0.5]).collect()
+
+    fn new(m: &MapData) -> Junctions {
+        // Per spot its first and last vertex and whether two roads meet there; the vertices of a
+        // spot are chained through `next`, in road order.
+        let n = m.roads.iter().map(|r| r.pts.len()).sum();
+        let mut spots: FastMap<(i32, i32), (u32, u32, bool)> = FastMap::with_capacity_and_hasher(n, Default::default());
+        let mut links: Vec<(u32, u32, u32)> = Vec::with_capacity(n);
+        for (ri, r) in m.roads.iter().enumerate() {
+            for (vi, p) in r.pts.iter().enumerate() {
+                let at = links.len() as u32;
+                links.push((ri as u32, vi as u32, u32::MAX));
+                let e = spots.entry(Junctions::key(*p)).or_insert((at, at, false));
+                if e.1 != at {
+                    let last = &mut links[e.1 as usize];
+                    last.2 = at;
+                    e.2 |= last.0 != ri as u32;
+                    e.1 = at;
+                }
+            }
+        }
+        let mut met: Vec<((i32, i32), u32)> = spots.into_iter().filter(|(_, e)| e.2).map(|(k, e)| (k, e.0)).collect();
+        met.sort_unstable();
+        let list = met
+            .iter()
+            .map(|&(k, first)| {
+                let mut l = Vec::new();
+                let mut roads: Vec<usize> = Vec::new();
+                let mut at = first;
+                while let Some(&(ri, vi, next)) = links.get(at as usize) {
+                    l.push((ri as usize, vi as usize));
+                    if roads.last() != Some(&(ri as usize)) {
+                        roads.push(ri as usize);
+                    }
+                    at = next;
+                }
+                ([k.0 as f32 * 0.5, k.1 as f32 * 0.5], l, roads)
+            })
+            .collect();
+        Junctions { keys: met.into_iter().map(|e| e.0).collect(), list }
+    }
+
+    /// Does another road come through a road's vertex at p?
+    fn shared(&self, p: P2) -> bool {
+        self.keys.binary_search(&Junctions::key(p)).is_ok()
+    }
+}
+
+/// What stands on the ground already (`place_clutter`): circles on a 4 m grid, each cell's
+/// chained through one list.
+#[derive(Default)]
+struct Taken {
+    first: FastMap<(i32, i32), u32>,
+    /// Centre, radius, the next one of the cell.
+    all: Vec<(P2, f32, u32)>,
+}
+
+impl Taken {
+    fn key(p: P2) -> (i32, i32) {
+        ((p[0] / 4.0).floor() as i32, (p[1] / 4.0).floor() as i32)
+    }
+
+    fn mark(&mut self, p: P2, r: f32) {
+        let at = self.all.len() as u32;
+        let next = self.first.insert(Taken::key(p), at).unwrap_or(u32::MAX);
+        self.all.push((p, r, next));
+    }
+
+    /// Is a circle of radius r at p clear of all of them (none has a radius over 4 m)?
+    fn free(&self, p: P2, r: f32) -> bool {
+        let k = Taken::key(p);
+        for dx in -2..=2 {
+            for dz in -2..=2 {
+                let mut at = self.first.get(&(k.0 + dx, k.1 + dz)).copied().unwrap_or(u32::MAX);
+                while let Some(&(q, rq, next)) = self.all.get(at as usize) {
+                    if crate::geom::dist2(q, p) < (r + rq) * (r + rq) {
+                        return false;
+                    }
+                    at = next;
+                }
+            }
+        }
+        true
+    }
 }
 
 /// Road segments are filed in the index cells their bounds plus their half width plus this reach.
@@ -697,7 +752,7 @@ pub struct PropIndex {
 }
 
 impl PropIndex {
-    pub fn new(m: &MapData, zones: &[u8]) -> PropIndex {
+    fn new(m: &MapData, zones: &[u8], junctions: &Junctions) -> PropIndex {
         let mut mn = [f32::MAX, f32::MAX];
         let mut mx = [f32::MIN, f32::MIN];
         for b in &m.buildings {
@@ -736,7 +791,7 @@ impl PropIndex {
             }
         });
         let bld_box = m.buildings.iter().map(|b| { let (lo, hi) = bbox(&b.pts); [lo[0], lo[1], hi[0], hi[1]] }).collect();
-        let pts = junction_points(m);
+        let pts: Vec<P2> = junctions.list.iter().map(|j| j.0).collect();
         let tree_pts: Vec<P2> = m.trees.iter().map(|t| [t.x, t.z]).collect();
         let stop_pts: Vec<P2> = m.stops.iter().map(|t| [t.x, t.z]).collect();
         PropIndex { road_grid, road_segs, bld_grid, bld_box, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m, zones), streets: crate::streets::StreetStyles::new(m) }
@@ -1183,7 +1238,8 @@ impl Props {
 
     fn run(m: &MapData, keep: Keep, zones: &[u8]) -> Props {
         let s = crate::prof::span("props index");
-        let ix = PropIndex::new(m, zones);
+        let junctions = Junctions::new(m);
+        let ix = PropIndex::new(m, zones, &junctions);
         drop(s);
         let mut p = Props::empty(keep);
         {
@@ -1192,6 +1248,7 @@ impl Props {
                 p.place_buildings(&mut ctx, None);
             }
             let s = crate::prof::span("props streets");
+            p.place_junctions(&mut ctx, &junctions);
             p.place_streets(&mut ctx, None);
             drop(s);
             let s = crate::prof::span("props trees+stops");
@@ -1199,7 +1256,7 @@ impl Props {
             p.place_stops(&mut ctx, None);
             drop(s);
             let s = crate::prof::span("props clutter");
-            p.place_clutter(&mut ctx);
+            p.place_clutter(&mut ctx, &junctions);
             drop(s);
         }
         let _s = crate::prof::span("props listed+ents");
@@ -1718,9 +1775,6 @@ impl Props {
     /// Street props: junction signals and crossings (map-wide runs only; they put nothing in the
     /// cells), then each road's furniture (all roads, or the listed ones in index order).
     fn place_streets(&mut self, ctx: &mut Ctx, only: Option<&[u32]>) {
-        if self.global() {
-            self.place_junctions(ctx);
-        }
         let m = ctx.m;
         for ri in pick(only, m.roads.len()) {
             self.place_road(ctx, ri as usize);
@@ -1729,9 +1783,9 @@ impl Props {
 
     /// Signalised junctions (sites, points, heads, stop lines, the poles' footprints) and the
     /// crossings.
-    fn place_junctions(&mut self, ctx: &mut Ctx) {
+    fn place_junctions(&mut self, ctx: &mut Ctx, junctions: &Junctions) {
         let m = ctx.m;
-        let (verts, jlist) = junctions(m);
+        let jlist = &junctions.list;
         // Signalised junctions: an OSM signal node within 30 m and a main road
         // through it. Points of one crossing (dual carriageways give several)
         // are grouped into a site that runs one signal cycle.
@@ -1846,8 +1900,7 @@ impl Props {
                             q = Some([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
                             break;
                         }
-                        let shared = verts.get(&((b[0] * 2.0).round() as i32, (b[1] * 2.0).round() as i32)).map_or(false, |l| l.iter().any(|x| x.0 != ri));
-                        if shared {
+                        if junctions.shared(b) {
                             break;
                         }
                         arc += l;
@@ -2674,56 +2727,28 @@ impl Props {
     /// a used-clothing bin. Off the carriageways and stair openings, clear of parked cars, poles
     /// and cabinets; housing alleys get the most. Runs after the streets (its own random streams,
     /// so nothing placed before it moves).
-    fn place_clutter(&mut self, ctx: &mut Ctx) {
+    fn place_clutter(&mut self, ctx: &mut Ctx, junctions: &Junctions) {
         let m = ctx.m;
         // What already stands on the ground: centre and radius, on a 4 m grid.
-        let mut taken: FastMap<(i32, i32), Vec<(P2, f32)>> = FastMap::default();
-        let key = |p: P2| ((p[0] / 4.0).floor() as i32, (p[1] / 4.0).floor() as i32);
-        let mark = |t: &mut FastMap<(i32, i32), Vec<(P2, f32)>>, p: P2, r: f32| t.entry(key(p)).or_default().push((p, r));
-        let free = |t: &FastMap<(i32, i32), Vec<(P2, f32)>>, p: P2, r: f32| {
-            let k = key(p);
-            for dx in -2..=2 {
-                for dz in -2..=2 {
-                    if let Some(v) = t.get(&(k.0 + dx, k.1 + dz)) {
-                        if v.iter().any(|(q, rq)| crate::geom::dist2(*q, p) < (r + rq) * (r + rq)) {
-                            return false;
-                        }
-                    }
-                }
-            }
-            true
-        };
+        let mut taken = Taken::default();
         for (q, _) in &self.obstacles {
             let c = [(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5];
             let r = crate::geom::dist2(q[0], q[2]).sqrt() * 0.5;
             if r < 4.0 {
-                mark(&mut taken, c, r);
+                taken.mark(c, r);
             }
         }
         let alleyish = |k: u8| matches!(k & !ONEWAY, road::RESIDENTIAL | road::SERVICE | road::FOOTWAY | road::PEDESTRIAN);
         let major = |k: u8| matches!(k & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK | road::BUS);
 
         // Junction corners: a convex traffic mirror on most alley junctions, a CCTV pole on some.
-        let mut verts: FastMap<(i32, i32), Vec<(usize, usize)>> = FastMap::default();
-        for (ri, r) in m.roads.iter().enumerate() {
-            for (vi, p) in r.pts.iter().enumerate() {
-                verts.entry(((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32)).or_default().push((ri, vi));
-            }
-        }
-        let mut keys: Vec<(i32, i32)> = verts.keys().copied().collect();
-        keys.sort();
-        for k in keys {
-            let list = &verts[&k];
-            let mut roads: Vec<usize> = list.iter().map(|x| x.0).collect();
-            roads.sort();
-            roads.dedup();
+        for (&k, (jp, list, roads)) in junctions.keys.iter().zip(&junctions.list) {
             // Only where a lane cars use comes in (a mirror is for the drivers): not where the
             // footways of a plaza or a park meet (광화문광장 had one in the middle of its paving).
             let drivable = |k: u8| matches!(k & !ONEWAY, road::RESIDENTIAL | road::SERVICE);
-            if roads.len() < 2 || roads.iter().any(|&r| major(m.roads[r].kind)) || !roads.iter().any(|&r| drivable(m.roads[r].kind)) {
+            if roads.iter().any(|&r| major(m.roads[r].kind)) || !roads.iter().any(|&r| drivable(m.roads[r].kind)) {
                 continue;
             }
-            let jp = [k.0 as f32 * 0.5, k.1 as f32 * 0.5];
             let mut rng = Rng::new((k.0 as u32).wrapping_mul(73856093) ^ (k.1 as u32).wrapping_mul(19349663));
             let half = roads.iter().map(|&r| m.roads[r].width * 0.5).fold(1.5f32, f32::max);
             // Along the first arm and across it.
@@ -2751,14 +2776,14 @@ impl Props {
                     ci += 1;
                     let o = half + 0.5;
                     let q = [jp[0] + (a[0] * sa + b[0] * sb) * o, jp[1] + (a[1] * sa + b[1] * sb) * o];
-                    if ctx.in_building(q, 0.25) || ctx.road_near(q, 0.05).is_some() || !free(&taken, q, 0.5) {
+                    if ctx.in_building(q, 0.25) || ctx.road_near(q, 0.05).is_some() || !taken.free(q, 0.5) {
                         continue;
                     }
                     let to = [jp[0] - q[0], jp[1] - q[1]];
                     let yaw = yaw_of(to);
                     self.fixed_inst(kind, [q[0], 0.0, q[1]], yaw, [0.0, rng.f(), 0.0]);
                     self.kit_obstacle(q, yaw, 0.07, 0.07, 3.0, 0.0);
-                    mark(&mut taken, q, 0.4);
+                    taken.mark(q, 0.4);
                     break;
                 }
             }
@@ -2787,11 +2812,11 @@ impl Props {
                     let nrm = [dir[1] * sd, -dir[0] * sd];
                     let off = if base == road::RESIDENTIAL { half + 0.35 } else { half + 0.5 };
                     let q = [p[0] + nrm[0] * off, p[1] + nrm[1] * off];
-                    if !ctx.in_building(q, 0.4) && free(&taken, q, 0.5) && !ctx.in_drive_band(q, 0.3) {
+                    if !ctx.in_building(q, 0.4) && taken.free(q, 0.5) && !ctx.in_drive_band(q, 0.3) {
                         let yaw = yaw_of([-nrm[0], -nrm[1]]);
                         self.fixed_inst(K_HYDRANT, [q[0], 0.0, q[1]], yaw, [0.0, rng.f(), 0.0]);
                         self.kit_obstacle(q, yaw, 0.17, 0.17, 0.9, 0.0);
-                        mark(&mut taken, q, 0.4);
+                        taken.mark(q, 0.4);
                     }
                     t += 130.0 + rng.f() * 60.0;
                 }
@@ -2900,12 +2925,12 @@ impl Props {
                         continue;
                     }
                     let r = hx.max(hz) + 0.2;
-                    if !free(&taken, q, r) {
+                    if !taken.free(q, r) {
                         continue;
                     }
                     self.fixed_inst(kind, [q[0], 0.0, q[1]], yaw, [var, seed, rank]);
                     self.kit_obstacle(q, yaw, hx, hz, height, rank);
-                    mark(&mut taken, q, r);
+                    taken.mark(q, r);
                 }
             }
         }
