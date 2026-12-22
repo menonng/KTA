@@ -101,6 +101,21 @@ impl Terrain {
         Some(Terrain { x0, z0, step, nx, nz, t })
     }
 
+    /// The land for the check programs in examples/, as the game loads it: <region>.terrain.bin
+    /// beside the tiles directory. `LAND=<file>` reads another, `LAND=off` leaves the land flat.
+    pub fn for_check(tiles_dir: &str, region: &str) -> Option<Self> {
+        let path = match std::env::var("LAND") {
+            Ok(v) if v == "off" || v == "0" => {
+                eprintln!("land: flat");
+                return None;
+            }
+            Ok(v) => std::path::PathBuf::from(v),
+            Err(_) => std::path::Path::new(tiles_dir.trim_end_matches('/')).parent().unwrap_or(std::path::Path::new("")).join(format!("{region}.terrain.bin")),
+        };
+        eprintln!("land: {}", path.display());
+        Some(Terrain::from_bin(&std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e} (LAND=off for none)", path.display()))).expect("terrain"))
+    }
+
     /// Decode a <region>.terrain.bin ('KTAT', version, x0, z0, step, nx, nz, unit, base, then
     /// nx * nz uint16 heights in `unit` m; as web/src/render/terrain.ts loadTerrain).
     pub fn from_bin(b: &[u8]) -> Option<Self> {

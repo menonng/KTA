@@ -22,7 +22,7 @@ fn main() {
         out.extend(p);
     }
     let limit: usize = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(60);
-    let mut w = kta_core::World::new(&out, 20261127, 0).unwrap();
+    let mut w = kta_core::World::new_on(&out, 20261127, 0, kta_core::terrain::Terrain::for_check(&a[1], &a[2])).unwrap();
     let lv = w.map.levels.clone().unwrap();
     // raised ways with a pavement that leave the street at their first point
     let mut cases = vec![];

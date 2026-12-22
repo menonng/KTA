@@ -53,6 +53,8 @@ export interface FillSign extends SignInst {
   iw?: number;
   /** 1 an upper-floor panel (no storefront cladding under it), 2 a framed rooftop sign. */
   fill?: number;
+  /** The height it hangs from where the land slopes (render/terrain.ts wallBase); none: the street's. */
+  base?: number;
 }
 
 export const SIGN_FILL = typeof location === 'undefined' || !new URLSearchParams(location.search).has('nosignfill');

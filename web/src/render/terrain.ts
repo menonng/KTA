@@ -912,16 +912,47 @@ export function setCoreWallPad(f: (x: number, z: number) => number) {
  *  LOW_FROM), with the shop fronts at the foot. */
 const LOWER_STOREY = 2.8;
 /**
- * How much higher than the land's bend a sign on a wall hangs (m): the building stands level on
- * its pad, so its signs do too — but a ground-floor sign stays by the pavement where the lower
- * storeys look out. (x, z) just inside the wall, y the sign's height over the street.
+ * The height (T's scale) a sign on a wall hangs from, so that it is drawn at `y` over it whatever
+ * the land under its own middle does: the building's pad, as the building stands level on it; but
+ * a ground-floor sign stays by the pavement at (sx, sz), its own place, where the lower storeys
+ * look out, and so does one on no building of the core's (a subway canopy's). (x, z) just inside
+ * the wall, y the sign's height over the street.
  */
-export function wallLift(x: number, z: number, y: number) {
-  if (!on || !coreWall) return 0;
-  const p = coreWall(x, z);
-  if (p !== p) return 0;
-  const d = p - terrainT(x, z);
-  return d > LOWER_STOREY && y < 4.6 ? 0 : d;
+export function wallBase(x: number, z: number, y: number, sx: number, sz: number) {
+  const t = terrainT(sx, sz);
+  if (!on || !coreWall) return t;
+  let p = coreWall(x, z);
+  // Nothing behind it but a building right before it: a map sign facing into that building, back to
+  // back with the building's own. On the flat that one hides it; with its pad it goes on doing so.
+  if (p !== p && Math.hypot(x - sx, z - sz) < 1) p = coreWall((x = 2 * sx - x), (z = 2 * sz - z));
+  return p !== p || (p - terrainT(x, z) > LOWER_STOREY && y < 4.6) ? t : p;
+}
+
+/** T alone (terrainT for the instance loops). */
+function heightT(x: number, z: number) {
+  const gx = Math.min(Math.max((x - X0) * INV, 0), NX - 1.001), gz = Math.min(Math.max((z - Z0) * INV, 0), NZ - 1.001);
+  const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
+  const a = (j * NX + i) * 4, c = a + NX * 4;
+  const top = F[a] + (F[a + 4] - F[a]) * fx, bot = F[c] + (F[c + 4] - F[c]) * fx;
+  return top + (bot - top) * fz;
+}
+
+/**
+ * Keep an instance level. Instances bend with the land vertex by vertex, so a wide thing on a
+ * building's wall (a sign, a cornice, a shutter) leant with the street while the wall behind it
+ * stands level: up to metres apart at its ends. Its matrix (`e`, 16 floats from `o`, already
+ * composed) is sheared the other way: what is drawn stands level at the height the land gives its
+ * middle, its two ends (`hw` either side along the unit vector tx, tz) exactly there. `deep`:
+ * across its depth too; not for a flat thing, whose face would be lit as if it leant (three.js
+ * turns an instance's normals by the matrix itself, right for a turn but not for a shear).
+ */
+export function levelInstance(e: Float32Array | number[], o: number, tx: number, tz: number, hw: number, deep: boolean) {
+  if (!on) return;
+  const x = e[o + 12], z = e[o + 14];
+  const t = heightT(x, z), a = heightT(x - tx * hw, z - tz * hw), b = heightT(x + tx * hw, z + tz * hw);
+  const g = (b - a) / (2 * hw), n = deep ? heightT(x - tz, z + tx) - t : 0;
+  for (let c = o; c < o + 12; c += 4) e[c + 1] -= g * (e[c] * tx + e[c + 2] * tz) + n * (e[c + 2] * tx - e[c] * tz);
+  e[o + 13] += t - (a + b) / 2;
 }
 
 export function padOf(pts: ArrayLike<number>) {

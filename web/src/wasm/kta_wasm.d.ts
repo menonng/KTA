@@ -20,7 +20,8 @@ export class Game {
     begin_under_rebuild(): void;
     /**
      * Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
-     * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
+     * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len, pad_ptr,
+     * pad_len] (pad: two floats a vertex, none where nothing stands on a building's pad).
      */
     build_prop_cell(cx: number, cz: number): Uint32Array;
     building_count(): number;
