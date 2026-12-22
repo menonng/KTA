@@ -2,6 +2,19 @@
 
 서울 마포·서대문·중구·종로·용산·영등포·은평 일대를 실제 지도 자료로 짓는 브라우저 오픈월드 게임입니다. 엔진 코어는 Rust(`crates/kta-core`, WASM은 `crates/kta-wasm`), 화면은 TypeScript + three.js(`web/`)입니다. 설계와 날짜별 작업 기록은 `docs/implementation-plan.md`, 가상 브랜드 목록은 `docs/brand-bible.md`, 맵 표준 체크리스트는 `docs/map-standard.md`, 자산 라이선스는 `docs/licenses.md`에 있습니다.
 
+## 로컬 세션 시작 (2026-12-22 인수인계)
+
+클라우드 컨테이너에서 하던 작업을 사용자 PC(Windows, RX 9070 XT)의 세션으로 옮깁니다. 사용자는 이 PC의 자원을 언제든 써도 된다고 했습니다.
+
+- 준비: `claude/korea-gta-implementation-plan-cu0rom` 브랜치를 받고, Rust stable + `wasm32-unknown-unknown`, `wasm-bindgen-cli 0.2.130`, Node 22를 설치한 뒤 `cd web && npm ci && npm run build`로 확인합니다.
+- 아래 문서의 `/usr/lib/node_modules`, `flock`, `free -g`, swiftshader, 메모리 15 GB, `gh api`만 된다는 이야기는 클라우드 컨테이너 사정입니다. 로컬에서는 맞춰서 바꿔 씁니다. `scratchpad/…` 경로의 스크립트는 로컬에 없습니다. 다시 쓸 만한 것은 `tools/checks/`(브라우저 검사)와 `tools/recon/`(사진 재구성)에 옮겨 두었습니다.
+- 커밋하지 않는 원자료(아래 규칙의 목록)는 저장소에 없습니다. 타일은 커밋돼 있어 게임 실행과 빌드에는 필요 없습니다.
+- 먼저 할 일
+  1. **진짜 GPU로 확인하기.** 지금까지 화면과 속도는 소프트웨어 렌더러로만 봤습니다. 최상 밝기·선명도(문서 (85)), 프레임 시간, 새 차 다루기(문서 (82)), 램프 오르내리기(문서 (84)), 필로티(문서 (83)), 창 너머 실내(문서 (80))를 실제로 봅니다. `KTA_GPU=1 node tools/checks/…`
+  2. **Blender 연결.** 사용자가 MCP for Blender(github.com/ahujasid/mcp-for-blender)를 설치했다고 했습니다. Blender에서 애드온이 켜졌는지, MCP 서버가 이 세션에 붙었는지부터 확인합니다. 사용 기록 전송은 끄고(README의 환경변수), 에셋은 Poly Haven(CC0)만 받습니다.
+  3. **높이 보정표 결정 받기.** 거리 사진 재구성(문서 (86))에서 잰 값을 게임 자료에 넣으려면 출처와 CC BY-SA 4.0 표시가 필요합니다. 사용자 답을 아직 받지 못했으니 묻기 전에는 넣지 않습니다.
+- 사용자가 정한 것(2026-12-20): 설정 화면 아래에 작고 건전하며 플레이를 방해하지 않는 광고를 나중에 넣을 생각입니다. 그래서 비상업(NC) 자산·가중치·라이브러리는 쓰지 않습니다. 3D 재구성에는 거리 사진을 써도 됩니다(Mapillary 공식 API만). 사진을 텍스처로 쓰거나 커밋하지 않는 규칙은 그대로입니다.
+
 ## 소통
 
 - 대화와 문서는 한국어 존댓말 합니다체로 씁니다. 코드 주석은 영어로 씁니다.
@@ -36,7 +49,7 @@
 
 ```sh
 cd web && npx tsc --noEmit                                     # 타입 검사
-cargo test -q -p kta-core                                      # 코어 테스트 (현재 75개)
+cargo test -q -p kta-core                                      # 코어 테스트 (현재 78개)
 cargo build --release -q -p kta-wasm --target wasm32-unknown-unknown \
   && wasm-bindgen target/wasm32-unknown-unknown/release/kta_wasm.wasm --target web --out-dir web/src/wasm
 cargo run --release -q -p kta-core --example stairwalk -- web/public/data/tiles seoul    # 모든 역 계단·참 도달 검사 (stuck 0이어야 함)
@@ -44,6 +57,7 @@ cargo run --release -q -p kta-core --example station_dump -- web/public/data/til
 cargo run --release -q -p kta-core --example lanecheck -- web/public/data/tiles seoul   # 모든 차로를 차 크기 원으로 훑어 막힌 곳 세기 (건물·주차·전주)
 cargo run --release -q -p kta-core --example steptime -- web/public/data/tiles seoul   # 부팅 단계·프레임별 코어 시간·지면 셀 생성 시간·소품/지면 결과 체크섬
 cargo run --release -q -p kta-core --example drivecheck -- web/public/data/tiles seoul   # 모든 차로를 사람처럼 달려 km당 충돌 수 세기 (2026-12-11 기준 0.080)
+cargo run --release -q -p kta-core --example rampwalk -- web/public/data/tiles seoul 60   # 보도 있는 고가 길을 걸어 오르기 (28/30)
 cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ```
 
@@ -143,7 +157,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 인스턴스 0개·그리기 범위 0인 그리기는 셰이더·유니폼 설정 전에 건너뜁니다(`render/drawskip.ts`, 거리에서 프레임당 80~130번). 미리 컴파일의 워밍업 그리기만 건너뛰지 않습니다(빈 메시의 그림자 프로그램을 미리 만들기 위해). 끄기 `?noskip`, 디버그 `__kta.drawSkip`
 - 재질의 `onBeforeCompile` 같은 클로저를 만드는 긴 빌드 함수는 끝에서 큰 색인·목록을 비웁니다(클로저가 함수의 변수를 전부 붙듭니다. 출입구 도로 색인 29 MB가 이렇게 남아 있었습니다)
 - 예산 측정(2026-12-18, 문서 (66)): `__kta.budget()`이 화소당 셰이딩 횟수, 패스별 최소 메모리 이동량과 노트북(76.8 GB/s)·RX 9070 XT(640 GB/s)에서의 메모리 하한 시간, GL 그리기·셰이더 전환, 층별 삼각형을 냅니다(`render/budget.ts`, `Post.traffic`). 스트리밍 끊김은 `?prof`의 `profLast`를 프레임마다 모아 p99로 봅니다(`scratchpad/opt68/stream.mjs` 방식). 최상 기준값(`tc=0,0`, 2000×1125): 셰이딩 2.32회/화소, 427 MB/프레임(해 그림자 192), 삼각형 메인 190만·그림자 26만
-- 최상은 느린 기기에서 기능을 끄지 않고 단계로 내립니다(`main.ts` `LADDER`: 내부 해상도 1→0.85→0.75→0.67→0.5, 그림자 지도 4096→2048, 그림자 격 프레임). 낮춘 해상도는 TAA가 출력 해상도 이력으로 되살립니다(TAAU, `post-ultra.ts` `uUp`). TAA 재투영은 이번 프레임의 흔들림을 뺍니다(`uJitVel`, 빼지 않으면 이력이 흐려짐). 소프트웨어 렌더러에서는 단계가 고정입니다(`?dynres`로 켬). 디버그 `__kta.rung(i)`, `renderScale(s)`
+- 최상은 느린 기기에서 기능을 끄지 않고 단계로 내립니다(`main.ts` `LADDER`: 내부 해상도는 고른 값에서 '동적 해상도 하한'까지(최상 75 %), 그림자 지도 4096→2048, 그림자 격 프레임). 낮춘 해상도는 TAA가 출력 해상도 이력으로 되살립니다(TAAU, `post-ultra.ts` `uUp`). TAA 재투영은 이번 프레임의 흔들림을 뺍니다(`uJitVel`, 빼지 않으면 이력이 흐려짐). 소프트웨어 렌더러에서는 단계가 고정입니다(`?dynres`로 켬). 디버그 `__kta.rung(i)`, `renderScale(s)`
 - 무거운 짓기는 조각내어 프레임당 1.5 ms씩 합니다(공원 `parks.ts` `steps`, 가게 실내 `interiors.ts` `buildInteriorSteps`). 새로 짓는 층도 생성기로 나눕니다. 가게 실내는 나눴지만 p99 12 ms로 거의 그대로입니다(한 단계가 큼). 아직 한 번에 짓는 것: 고층 로비(p99 4~4.8 ms), 옥상(3.2~3.4), 쓰임새(2.3~2.8), 래그돌(7.5)
 - 옛 지도 로딩이 8초 느려진 문제
 - 새 구역 랜드마크 모델
@@ -160,8 +174,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 참고 사진은 Mapillary 공식 API와 웹에서 찾은 사진만 봅니다. 구글 스트리트뷰·카카오 로드뷰·네이버 거리뷰는 약관 때문에 쓰지 않습니다
 
 ### 길찾기 (2026-12-19, `web/src/sim/nav.ts`·`navhook.ts`, `render/navmarks.ts`, 문서 (81))
-- 지도 화면에서 누르면 목적지, 단추로 자동·도보·차·지하철. 도보는 길 중심선 그래프(고속·전용도로·중앙버스차로 제외), 차는 교통 차로 그래프, 지하철은 `LINE_SEQ`·`LINE_BRANCH`(한 역 2분, 환승 4분)와 `station.stops`·출구 위치입니다. **새 노선·역을 더하면 길찾기도 이 표를 씁니다.** 휴대폰 앱의 `setWaypoint`도 따라갑니다. 디버그 `__kta.nav.go(x, z, mode)/state/graph/clear`
-- 남은 것: 보도·횡단보도를 모르는 도보 경로, 환승 통로 길이·배차 시간, 음성 안내
+- 지도 화면에서 누르면 목적지, 단추로 자동(모두 견줘 가장 빠른 길)·도보·차(앞뒤 걷기 포함)·대중교통(걷기 + 지하철 또는 버스). 버스 구간은 길가 정류장 사이를 차로로 짜고, 탄 버스를 그 길로 보냅니다(문서 (85)). 도보는 길 중심선 그래프(고속·전용도로·중앙버스차로 제외), 차는 교통 차로 그래프, 지하철은 `LINE_SEQ`·`LINE_BRANCH`(한 역 2분, 환승 4분)와 `station.stops`·출구 위치입니다. **새 노선·역을 더하면 길찾기도 이 표를 씁니다.** 휴대폰 앱의 `setWaypoint`도 따라갑니다. 디버그 `__kta.nav.go(x, z, mode)/state/graph/clear`
+- 남은 것: 보도·횡단보도를 모르는 도보 경로, 환승 통로 길이·배차 시간, 버스와 지하철을 섞은 길, 음성 안내
 
 ### 지하철 주행·안내방송·상가 (2026-12-09 반영분의 나머지)
 - 열차를 타는 동안 코어의 플레이어 좌표는 지도 밖 객차 방에 그대로 있습니다(실제 위치는 `__kta.ride.where()`). 위치로 무엇을 고르는 코드는 `mapAt()`(열차의 실제 자리)을 씁니다
@@ -217,7 +231,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ### 밤 풍경·최상 화질 (2026-12-10 반영분의 나머지, `web/src/render/nightlight.ts`, `carlights.ts`, `post-ultra.ts`, `settings.ts`의 `CUSTOM`·`guessGpu`)
 - 밤에는 창(시각별 켜짐 비율 `uNightMix`)·간판·점포 앞·가로등·차 전조등이 빛을 냅니다. 하늘과 주변광은 더 올리지 않았습니다. 창 켜짐 비율은 실측이 아닌 추정입니다
 - 고사양 카드(RX 9070 XT 등)는 자동으로 최상을 고릅니다. 화면이 이상하면 설정 화면의 '항목별 설정'이나 `?qo=taa:false,gtao:false`로 하나씩 꺼서 범인을 찾습니다(`?quality`가 주소에 있으면 사용자 지정은 적용되지 않습니다)
-- 그래픽 설정(2026-12-19, 문서 (79)): 네 단계는 프리셋이고, 설정 화면 '항목별 설정'에서 `QualitySpec` 필드 42개를 하나씩 정합니다(`settings.ts` `CUSTOM` 표: 묶음·이름·고를 값, 저장은 `settings.custom`, 옛 `techOff`는 읽을 때 옮김). 적용하면 다시 불러오고 `Q`에 덮어씁니다(`customized`). 컨텍스트를 잃어 한 단계 내린 시작에서는 쓰지 않습니다. **새 품질 필드를 만들면 `CUSTOM`에 한 줄 더합니다.** 디버그 `__kta.Q`
+- 그래픽 설정(2026-12-19, 문서 (79)): 네 단계는 프리셋이고, 설정 화면 '항목별 설정'에서 `QualitySpec` 필드 43개를 하나씩 정합니다(`settings.ts` `CUSTOM` 표: 묶음·이름·고를 값, 저장은 `settings.custom`, 옛 `techOff`는 읽을 때 옮김). 적용하면 다시 불러오고 `Q`에 덮어씁니다(`customized`). 컨텍스트를 잃어 한 단계 내린 시작에서는 쓰지 않습니다. **새 품질 필드를 만들면 `CUSTOM`에 한 줄 더합니다.** 디버그 `__kta.Q`
 - 최상 창 너머 실내(2026-12-19, 문서 (80)): `render/interiors-ultra.ts`가 외벽 `kRoom`을 구운 방 24종(`tools/interiors`, `web/public/textures/interiors`, 8.6 MiB, GPU 16 MB, 첫 프레임 뒤 받음)의 깊이 따라가기로 바꿉니다. 품질 필드 `interiors`(최상만 1, `#define KTA_INTERIOR`, 0이면 예전 그대로), 끄기 `?qo=interiors:0`, 디버그 `__kta.roomHQ()`. 방을 더하면 `rooms.js` 순서와 `ROOM_IDS`를 함께 고치고 `node tools/interiors/bake.mjs <작업 폴더> --samples 64`로 다시 굽습니다(포트 5196 정적 서버). 간판 지도 바이트는 아래 세 비트가 계획 번호, 위 비트가 세부 업종입니다(`planOf`). 남은 것: 가게 유리를 가까이 비스듬히 보면 가구가 끌림, 사람 없음
 - 실제 GPU에서 무엇이 잘못 보였는지는 듣지 못했습니다. 의심되는 것(NaN 번짐, TAA 잔상, 화면 가장자리 GTAO)을 미리 막았을 뿐이고, 소프트웨어 렌더러로만 확인했습니다
 - 못 한 것: 52 m 너머 단계 그림자, 유리·젖은 노면 반사 개선, AgX 톤매핑과 자동 노출, 하늘, 피사계 심도·모션 블러, 물체별 움직임 벡터
@@ -339,7 +353,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 튼튼한 주인공·래그돌 (2026-12-17, `web/src/play/durable.ts`, `play/tumble.ts`, 문서 (50))
 - 주인공이 받는 피해는 표 하나(`DURABLE`)에 있습니다. 떨어짐 4 m부터, 10 m 30·20 m 70, 30 m 넘으면 즉사. 물은 훨씬 관대하고, 차·폭발은 체력이 남으면 살아서 일어납니다. 지붕·물·차·폭발·충돌 피해를 새로 만들면 이 표에 넣습니다
-- 6 m 넘는 낙하(공중에서), 25 km/h 넘는 차, 가까운 폭발, 두 바퀴 충돌, 70 km/h 넘는 충돌의 앞유리 이탈(확률)에서 주인공이 행인과 같은 래그돌로 날아가고, 멈추면 1.3초 뒤 일어섭니다. 그동안 조작 잠금(`tumble.locked`), 카메라는 몸을 돕니다. `tumble.ts`는 60프레임 뒤에 불러오고, 그 전에는 `play.ts`가 옛 방식(기절)으로 넘어뜨립니다
+- 6 m 넘는 낙하(공중에서), 32 km/h 넘는 차, 가까운 폭발, 두 바퀴 충돌, 70 km/h 넘는 충돌의 앞유리 이탈(확률)에서 주인공이 행인과 같은 래그돌로 날아가고, 멈추면 1.3초 뒤 일어섭니다. 그동안 조작 잠금(`tumble.locked`), 카메라는 몸을 돕니다. `tumble.ts`는 60프레임 뒤에 불러오고, 그 전에는 `play.ts`가 옛 방식(기절)으로 넘어뜨립니다
 - 래그돌 `RAG`에 튕김(`bounce`, `wallBounce`)과 빠른 미끄럼의 쿨롱 마찰(`mu`)이 생겼습니다. 행인도 같이 바뀝니다. 주인공 래그돌은 지붕·상자 위에 내려앉습니다(`Ragdoll.over`)
 - 디버그: `__kta.tumble.state/log/drop(h)/car(kmh)/blast(d)/bike(kmh)/eject(kmh)`. 시험: `scratchpad/tumble/run.sh <tag> <장면,…> open`
 - 남은 것: 실제 GPU·60프레임 느낌 미확인, 실제 교통 차량에 치이는 장면은 디버그 호출로만 재현, 던져지는 거리가 실제보다 깁니다(40 km/h 16 m), 강 둔치 낙하는 래그돌 없음
