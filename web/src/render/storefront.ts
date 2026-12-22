@@ -4,11 +4,8 @@
 // laid inside its building's outline behind the sign, with a real doorway in the building's wall
 // (the core's wall gaps) and the inside seen through the glass front.
 //
-// Seeing in: the building's wall is drawn over the shop front, so while the camera is outside a
-// quad over the glazed front resets the depth there (no colour; the black market's doorway does
-// the same, render/blackmarket.ts) and the store is drawn after it. The building chunks are drawn
-// first (renderOrder -10), the mask next (MASK_ORDER), the store (ROOM_ORDER), and everything else
-// after (0), so the people, cars and furniture in front of the glass still hide it.
+// Seeing in: the building's wall is left undrawn over the shop front (render/openings.ts), so
+// people, cars and other buildings in front of the glass hide the store like anything else.
 //
 // Built only near the player (one store at a time, a few seconds apart) and dropped when far.
 import * as THREE from 'three';
@@ -18,11 +15,8 @@ import { cvsDoor, cvsKiosk } from './cvsstore';
 import { brushedTex } from './entrance';
 import { objTex, TEX } from './objtex';
 import { polySurface, type Surface } from '../play/climb';
-
-/** Draw order of a shop front's depth reset and of the room behind it: after the buildings (-10),
- * before the rest of the street. Set on the meshes, never on a THREE.Group: a group's own order
- * sorts it against every other group first, and the room would be drawn over the car in front. */
-export const MASK_ORDER = -9, ROOM_ORDER = -8;
+import { levelFront, setOpening } from './openings';
+import { padOf } from './terrain';
 
 export interface StreetCvs { x: number; z: number; yaw: number; w: number; seed: number; name?: string }
 
@@ -51,7 +45,6 @@ export interface StoreSite {
   du: number;
   door: number;
   group: THREE.Group | null;
-  mask: THREE.Mesh | null;
   glass: THREE.Mesh[];
   solids: Surface[];
   /** The glazed front's solids (taken away where the glass is broken). */
@@ -74,26 +67,13 @@ const inPoly = (pts: Float32Array, x: number, z: number) => {
   return inside;
 };
 
-/** The depth reset over the glass (see the header): writes the far plane, no colour. */
-function maskMaterial() {
-  return new THREE.ShaderMaterial({
-    vertexShader: '#include <kta_warp_vertex>\nvoid main() { gl_Position = projectionMatrix * ktaMV(position); }',
-    fragmentShader: 'void main() { gl_FragColor = vec4(0.0); gl_FragDepth = 1.0; }',
-    depthFunc: THREE.AlwaysDepth,
-    depthWrite: true,
-    colorWrite: false,
-  });
-}
-
 export class Storefronts {
   readonly sites: StoreSite[] = [];
   /** Signs looked at already (planned or found unfit). */
   private seen = new Set<number>();
-  private M: { steel: THREE.Material; dark: THREE.Material; glass: THREE.MeshStandardMaterial; mask: THREE.ShaderMaterial } | null = null;
+  private M: { steel: THREE.Material; dark: THREE.Material; glass: THREE.MeshStandardMaterial } | null = null;
   private buildT = 0;
   private gapT = 0;
-  private orderT = 0;
-  private masked = false;
   private planAt = [Infinity, Infinity];
   stats = { planned: 0, unfit: 0, built: 0, dropped: 0, buildMs: 0 };
 
@@ -187,11 +167,13 @@ export class Storefronts {
       if (Math.hypot(r[0] - qx, r[1] - qz) > 0.01) return null;
     }
     hw = Math.round(hw * 20) / 20;
+    // the building stands level, the room follows the land: a door only where the two meet
+    if (!levelFront(padOf(pts), ox, oz, tx, tz, hw)) return null;
     const door = Math.min(1.7, 2 * hw * 0.36);
     const du = cvsDoor(hw, door);
     const name = (c.name ?? 'GG24').trim() || 'GG24';
     const shop: Shop = { hall: i, trade: 'cvs', name, sub: '', x: ox, z: oz, y: y + 0.03, nx, nz, yaw: Math.atan2(nx, nz), w: 2 * hw, d, clear: H + 0.12, street: true };
-    return { i, name, shop, x: ox, z: oz, y: y + 0.03, nx, nz, tx, tz, hw, d, du, door, group: null, mask: null, glass: [], solids: [], front: [], point: null, clerk: null, open: [[du - door / 2, du + door / 2]], broken: false };
+    return { i, name, shop, x: ox, z: oz, y: y + 0.03, nx, nz, tx, tz, hw, d, du, door, group: null, glass: [], solids: [], front: [], point: null, clerk: null, open: [[du - door / 2, du + door / 2]], broken: false };
   }
 
   // ------------------------------------------------------------------ building
@@ -202,7 +184,6 @@ export class Storefronts {
       steel: new THREE.MeshStandardMaterial({ map: brushedTex(), roughness: 0.3, metalness: 0.85 }),
       dark: objTex(new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }), { layer: TEX.PAINT, scale: 2, amount: 0.8 }),
       glass,
-      mask: maskMaterial(),
     };
     return this.M;
   }
@@ -239,19 +220,9 @@ export class Storefronts {
       g.add(m);
       if (m.material === M.glass) s.glass.push(m);
     }
-    // the building is drawn first, the reset next, the store after (see the header)
-    for (const m of g.children) m.renderOrder = ROOM_ORDER;
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(2 * s.hw, H), M.mask);
-    const [mx, mz] = this.world(s, 0, -0.012);
-    q.position.set(mx, s.y + H / 2 - 0.03, mz);
-    q.rotation.y = s.shop.yaw + Math.PI;
-    q.renderOrder = MASK_ORDER;
-    q.visible = false;
-    q.frustumCulled = false;
-    this.scene.add(q);
+    setOpening(s, { x: s.x, z: s.z, y: s.y, tx: s.tx, tz: s.tz, hw: s.hw, h: H });
     this.scene.add(g);
     s.group = g;
-    s.mask = q;
     s.solids = solids;
     s.front = front;
     s.point = set.points[0] ?? null;
@@ -272,12 +243,8 @@ export class Storefronts {
       this.scene.remove(s.group);
       s.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     }
-    if (s.mask) {
-      this.scene.remove(s.mask);
-      s.mask.geometry.dispose();
-    }
+    setOpening(s, null);
     s.group = null;
-    s.mask = null;
     s.glass = [];
     s.solids = [];
     s.front = [];
@@ -358,23 +325,6 @@ export class Storefronts {
       if (this.send) this.send(g);
       else this.game.set_wall_gaps(new Float32Array(g));
     }
-    // the depth reset while the camera is outside in front of a store, near enough to see in
-    let any = false;
-    const cx = camera.position.x, cz = camera.position.z;
-    for (const s of this.sites) {
-      if (!s.mask) continue;
-      const [cu, cv] = this.local(s, cx, cz);
-      const on = cv < -0.02 && cv > -45 && Math.abs(cu) < 45 && camera.position.y < s.y + 30;
-      s.mask.visible = on;
-      any ||= on;
-    }
-    // the building chunks drawn first (only the chunks streamed in since are set each time)
-    this.orderT -= dt;
-    if (any && (!this.masked || this.orderT <= 0)) {
-      this.orderT = 0.5;
-      for (const o of this.scene.children) if ((o.userData as { buildings?: number }).buildings !== undefined) o.renderOrder = -10;
-    }
-    this.masked = any;
   }
 
   /**

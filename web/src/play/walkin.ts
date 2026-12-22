@@ -24,7 +24,8 @@ import { isOpen } from '../sim/hours';
 import { won } from './goods';
 import { buildInteriorSteps, KIND_NAME, MIN_D, MIN_W, type Interior, type Kind, type Room, type Seat } from '../render/interiors';
 import { setInteriorGlow } from '../render/intex';
-import { MASK_ORDER, ROOM_ORDER } from '../render/storefront';
+import { levelFront, setOpening, type Opening } from '../render/openings';
+import { padOf } from '../render/terrain';
 import { riderPose, ACT } from '../render/acts';
 
 type Iv = [number, number];
@@ -147,7 +148,8 @@ interface Site {
   /** Spans of the front open (the door when open; broken glass any time). */
   broken: [number, number][];
   built: Interior | null;
-  mask: THREE.Mesh | null;
+  /** The hole its front leaves in the building's wall (render/openings.ts). */
+  hole: Opening | null;
   staff: Clerk[];
   browse: Walker[];
   /** Seats taken by customers this visit (indices), with their packed pose. */
@@ -179,16 +181,6 @@ function roomsOverlap(a: { x: number; z: number; nx: number; nz: number; hw: num
   return true;
 }
 
-function maskMaterial() {
-  return new THREE.ShaderMaterial({
-    vertexShader: '#include <kta_warp_vertex>\nvoid main() { gl_Position = projectionMatrix * ktaMV(position); }',
-    fragmentShader: 'void main() { gl_FragColor = vec4(0.0); gl_FragDepth = 1.0; }',
-    depthFunc: THREE.AlwaysDepth,
-    depthWrite: true,
-    colorWrite: false,
-  });
-}
-
 export class Walkin {
   readonly sites: Site[] = [];
   private seen = new Set<number>();
@@ -196,8 +188,6 @@ export class Walkin {
   private buildT = 0;
   private hourT = 0;
   private paneT = 0;
-  private maskM: THREE.ShaderMaterial | null = null;
-  private orderT = 0;
   private inside: Site | null = null;
   private atCounter: Site | null = null;
   private stars = 0;
@@ -304,6 +294,8 @@ export class Walkin {
     const me = { x: ox, z: oz, nx, nz, hw, d };
     for (const s of this.sites) if (roomsOverlap(me, s.room)) return null;
     if (this.d.taken?.(ox + nx * (d / 2), oz + nz * (d / 2), Math.max(hw, d / 2) + 0.3)) return null;
+    // the building stands level, the room follows the land: a door only where the two meet
+    if (!levelFront(padOf(pts), ox, oz, tx, tz, hw)) return null;
     const door = Math.min(1.5, 2 * hw * 0.3);
     // the door at the sign's end nearest the middle of the front, not hard on a corner
     const du = (seed % 2 ? 1 : -1) * Math.max(0, Math.min(hw * 0.45, hw - door / 2 - 0.4));
@@ -312,7 +304,7 @@ export class Walkin {
     for (const u of [-hw + 0.3, 0, hw - 0.3]) for (const v of [0.6, d / 2, d - 0.4]) y = Math.max(y, this.d.game.ground_y(ox + tx * u + nx * v, oz + tz * u + nz * v));
     const name = (text || KIND_NAME[kind]).replace(/\s+/g, ' ').trim().slice(0, 16) || KIND_NAME[kind];
     const room: Room = { kind, name: kind === 'outdoor' && !/아웃도어|OUTDOOR/i.test(name) ? `${name} 아웃도어` : name, hw, d, H: 2.75, du, door, seed, x: ox, z: oz, y: y + 0.06, nx, nz, tx, tz };
-    return { i, kind, name: room.name, room, week: sg.week, open: true, broken: [], built: null, mask: null, staff: [], browse: [], taken: new Map(), trespass: false, closedT: 0, greetT: 0 };
+    return { i, kind, name: room.name, room, week: sg.week, open: true, broken: [], built: null, hole: null, staff: [], browse: [], taken: new Map(), trespass: false, closedT: 0, greetT: 0 };
   }
 
   // ------------------------------------------------------------------ build / drop
@@ -349,7 +341,6 @@ export class Walkin {
 
   private place(s: Site, I: Interior, workMs: number) {
     const t0 = performance.now();
-    for (const m of I.group.children) m.renderOrder = ROOM_ORDER;
     this.d.scene.add(I.group);
     s.built = I;
     {
@@ -357,18 +348,8 @@ export class Walkin {
       s.floor = polySurface('prop', new Float32Array([...c(-R.hw, -0.05), ...c(R.hw, -0.05), ...c(R.hw, R.d), ...c(-R.hw, R.d)]), 0.03, { tag: -7, level: R.y });
     }
     if (s.broken.length) for (const m of I.glass) m.visible = false;
-    // the depth reset over the glazed front (render/storefront.ts does the same)
-    this.maskM ??= maskMaterial();
     const R = s.room;
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(2 * R.hw, R.H), this.maskM);
-    const [mx, mz] = this.world(s, 0, -0.012);
-    q.position.set(mx, R.y + R.H / 2 - 0.03, mz);
-    q.rotation.y = Math.atan2(R.nx, R.nz) + Math.PI;
-    q.renderOrder = MASK_ORDER;
-    q.visible = false;
-    q.frustumCulled = false;
-    this.d.scene.add(q);
-    s.mask = q;
+    s.hole = { x: R.x, z: R.z, y: R.y, tx: R.tx, tz: R.tz, hw: R.hw, h: R.H };
     this.people(s);
     this.stats.built++;
     this.stats.kinds[s.kind] = (this.stats.kinds[s.kind] ?? 0) + 1;
@@ -380,13 +361,10 @@ export class Walkin {
       this.d.scene.remove(s.built.group);
       s.built.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     }
-    if (s.mask) {
-      this.d.scene.remove(s.mask);
-      s.mask.geometry.dispose();
-    }
+    setOpening(s, null);
     if (this.seat?.s === s) this.stand();
     s.built = null;
-    s.mask = null;
+    s.hole = null;
     s.staff = [];
     s.browse = [];
     s.taken.clear();
@@ -511,27 +489,19 @@ export class Walkin {
       for (const [u0, u1] of spans) g.push(...this.world(s, u0, 0), ...this.world(s, u1, 0), R.y + 2.2);
     }
     this.d.gaps(g);
-    this.frontMask(camera, dt);
+    this.fronts(camera);
     this.inShop(dt, pv);
     this.brokenPanes(dt, px, pz);
   }
 
-  /** The depth reset while the camera is outside in front of a shop. */
-  private frontMask(camera: THREE.Camera, dt: number) {
-    let any = false;
-    const cx = camera.position.x, cz = camera.position.z;
+  /** The wall open over the glazed front while the shop is open or its glass broken (a shut one
+   *  keeps the façade's shutter; its room is only drawn from inside). */
+  private fronts(camera: THREE.Camera) {
     for (const s of this.sites) {
-      if (!s.mask) continue;
-      const [cu, cv] = this.local(s, cx, cz);
-      const on = s.open || s.broken.length ? cv < -0.02 && cv > -45 && Math.abs(cu) < 45 && camera.position.y < s.room.y + 30 : false;
-      s.mask.visible = on;
-      s.built!.group.visible = on || cv > -0.02;
-      any ||= on;
-    }
-    this.orderT -= dt;
-    if (any && this.orderT <= 0) {
-      this.orderT = 0.5;
-      for (const o of this.d.scene.children) if ((o.userData as { buildings?: number }).buildings !== undefined) o.renderOrder = -10;
+      if (!s.built) continue;
+      const on = s.open || s.broken.length > 0;
+      setOpening(s, on ? s.hole : null);
+      s.built.group.visible = on || this.local(s, camera.position.x, camera.position.z)[1] > -0.02;
     }
   }
 

@@ -398,6 +398,7 @@ pub fn depth_key(name: &str) -> String {
     match n {
         "을지로3가" => "을지3가",
         "을지로4가" => "을지4가",
+        "구로디지털단지" => "구로디지털",
         other => other,
     }
     .to_string()

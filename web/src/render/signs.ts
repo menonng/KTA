@@ -6,6 +6,7 @@
 // emission (a - 0.5) * 2. Horizontal artwork is trimmed to its content width
 // and the shader stretches the edge columns to the full sign width.
 
+import { wallLift } from './terrain';
 import * as THREE from 'three';
 import { detail } from './detail';
 import { snowTop } from './topsnow';
@@ -309,7 +310,15 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
 
   /** The meshes of one cell's signs. */
   function buildCell(cellSigns: SignInst[], key: string) {
-    const input = withBlades(filled(key, cellSigns));
+    // a building stands level on its pad where the land slopes: its signs hang by it
+    const input = withBlades(filled(key, cellSigns)).map((s) => {
+      if (s.mount === MOUNT.stand || (s as FillSign).fill === 2) return s;
+      const across = s.vertical || s.mount === MOUNT.disc;
+      const bx = across ? Math.cos(s.yaw) : Math.sin(s.yaw), bz = across ? -Math.sin(s.yaw) : Math.cos(s.yaw);
+      const back = s.mount === MOUNT.cross ? 0 : across ? s.w * 0.5 + 1.3 : 0.9;
+      const d = wallLift(s.x - bx * back, s.z - bz * back, s.y);
+      return Math.abs(d) < 0.02 ? s : { ...own(s), y: s.y + d };
+    });
     const out: THREE.Object3D[] = [];
     let faceCount = 0;
     let boxCount = 0;

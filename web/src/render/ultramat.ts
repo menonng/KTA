@@ -16,11 +16,34 @@
 
 import * as THREE from 'three';
 import { Q } from '../settings';
+import { FAR_ON, FAR_SPAN, farMatrix } from './farshadow';
 
 /** Per-frame noise phase; x is advanced by the post chain each frame. */
 export const frameNoise = { x: 0, y: 0 };
 
 const LIT = ['standard', 'physical', 'lambert', 'phong', 'toon', 'basic', 'matcap'] as const;
+
+/**
+ * Every tier: the sun's shadow map is looked up only where it can matter, for the same picture.
+ * A surface turned away from the sun takes none of its light, shadowed or not; and past the map's
+ * edge the lookup sat in an `if` the card could not skip, because a lookup that picks its own mip
+ * level needs its neighbours' coordinates (the map has one level: named here).
+ */
+export function installShadowLookups() {
+  const pars = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const at = pars.indexOf('float getShadow( sampler2DShadow'), end = pars.indexOf('return mix(', at);
+  if (at >= 0 && end >= 0) {
+    const f = pars.slice(at, end).replace(/texture\( shadowMap, (vec3\( .*?, shadowCoord\.z \)) \)/g, 'textureLod( shadowMap, $1, 0.0 )');
+    THREE.ShaderChunk.shadowmap_pars_fragment = pars.slice(0, at) + f + pars.slice(end);
+  }
+  // (the soft lookup takes screen derivatives, which must not sit in a branch: it tests the side itself)
+  if (Q.pcss && Q.shadow > 0) return;
+  const lit = '( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]';
+  THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+    lit,
+    '( directLight.visible && receiveShadow && max( dot( geometryNormal, directLight.direction ), dot( geometryClearcoatNormal, directLight.direction ) ) > 0.0 ) ? getShadow( directionalShadowMap[ i ]',
+  );
+}
 
 export function installUltraMaterials(renderer: THREE.WebGLRenderer) {
   if (!Q.taa && !(Q.pcss && Q.shadow > 0)) return;
@@ -65,7 +88,7 @@ function softShadows(renderer: THREE.WebGLRenderer) {
   const fnEnd = ret < 0 ? -1 : chunk.indexOf('}', ret) + 1;
   if (fnStart < 0 || fnEnd <= 0 || !chunk.slice(vsmFn, fnStart).includes('#else')) return; // three changed: keep the stock shadows
   renderer.shadowMap.type = THREE.BasicShadowMap;
-  const pcss = /* glsl */ `
+  const pcss = /* glsl */ `${FAR_ON ? '\n\t\tuniform mat4 uKtaFar;' : ''}
 		vec2 ktaVogel( int i, int n, float phi ) {
 			float r = sqrt( ( float( i ) + 0.5 ) / float( n ) );
 			float th = float( i ) * 2.399963229728653 + phi;
@@ -109,5 +132,50 @@ function softShadows(renderer: THREE.WebGLRenderer) {
 			return mix( 1.0, shadow, shadowIntensity );
 		}
 	`;
-  THREE.ShaderChunk.shadowmap_pars_fragment = chunk.slice(0, fnStart) + pcss + chunk.slice(fnEnd);
+  THREE.ShaderChunk.shadowmap_pars_fragment = chunk.slice(0, fnStart) + pcss + (FAR_ON ? withFar(pcss) : '') + chunk.slice(fnEnd);
+  if (!FAR_ON) return;
+  for (const k of LIT) (THREE.ShaderLib[k].uniforms as Record<string, THREE.IUniform>).uKtaFar = { value: farMatrix };
+  (THREE.ShaderLib.shadow.uniforms as Record<string, THREE.IUniform>).uKtaFar = { value: farMatrix };
+  // The sun's lookup (not the lamps' or the searchlight's) goes through the two halves.
+  const call = 'getShadow( directionalShadowMap[ i ]', end = 'vDirectionalShadowCoord[ i ] )';
+  for (const [name, nl] of [['lights_fragment_begin', 'max( dot( geometryNormal, directLight.direction ), dot( geometryClearcoatNormal, directLight.direction ) )'], ['shadowmask_pars_fragment', '1.0']] as const) {
+    const c = THREE.ShaderChunk[name];
+    if (!c.includes(call) || !c.includes(end)) throw new Error(`three changed: ${name}`);
+    THREE.ShaderChunk[name] = c.replace(call, 'ktaSunShadow( directionalShadowMap[ i ]').replace(end, `vDirectionalShadowCoord[ i ], ${nl} )`);
+  }
+}
+
+/**
+ * The sun's shadow over both halves of its map (render/farshadow.ts): the soft near lookup in the
+ * left half, eight taps over 1.6 texels in the right one past it. In the band between them each
+ * pixel takes one or the other by its noise, which TAA averages into a blend.
+ */
+function withFar(near: string) {
+  const texel = (Q.farShadow * 2).toFixed(1);
+  return (
+    near
+      .slice(near.indexOf('float getShadow('))
+      .replace('float getShadow(', 'float ktaSunShadow(')
+      .replace('vec4 shadowCoord )', 'vec4 shadowCoord, float ktaNL )')
+      .replace('shadowCoord.z += shadowBias;', `vec3 ktaF = ( uKtaFar * vec4( shadowCoord.xyz, 1.0 ) ).xyz;
+			vec2 ktaE = abs( shadowCoord.xy - 0.5 ) * 2.0;
+			bool ktaFar = ktaNoise( gl_FragCoord.xy + 17.0 ) < smoothstep( 0.84, 0.98, max( ktaE.x, ktaE.y ) ) || shadowCoord.z > 1.0;
+			shadowCoord.z += shadowBias;`)
+      .replace('bool inFrustum =', 'bool inFrustum = ! ktaFar && ktaNL > 0.0 &&')
+      .replaceAll('textureLod( shadowMap, shadowCoord.xy + o, 0.0 )', 'textureLod( shadowMap, vec2( clamp( shadowCoord.x + o.x, 0.0, 1.0 - 0.5 * texel ) * 0.5, shadowCoord.y + o.y ), 0.0 )')
+      .replace('return mix( 1.0, shadow, shadowIntensity );', `if ( ktaFar && ktaNL > 0.0 && ktaF.x > 0.0 && ktaF.x < 1.0 && ktaF.y > 0.0 && ktaF.y < 1.0 && ktaF.z < 1.0 ) {
+				float tx = 1.0 / shadowMapSize.x, phi = ktaNoise( gl_FragCoord.xy ) * 6.2831853;
+				// The taps reach 1.6 texels: as much depth as the surface can slope over them.
+				float slope = min( sqrt( max( 1.0 - ktaNL * ktaNL, 0.0 ) ) / max( ktaNL, 0.05 ), 8.0 );
+				float zr = ktaF.z - ${texel} * tx * ( 0.5 + 1.6 * slope ) / ${FAR_SPAN.toFixed(1)};
+				float s = 0.0;
+				for ( int i = 0; i < 8; i ++ ) {
+					vec2 q = ktaF.xy + ktaVogel( i, 8, phi ) * tx * 1.6;
+					s += step( zr, textureLod( shadowMap, vec2( 0.5 + 0.5 * clamp( q.x, 0.5 * tx, 1.0 ), q.y ), 0.0 ).r );
+				}
+				vec2 e = abs( ktaF.xy - 0.5 ) * 2.0;
+				shadow = mix( s / 8.0, 1.0, smoothstep( 0.88, 1.0, max( e.x, e.y ) ) );
+			}
+			return mix( 1.0, shadow, shadowIntensity );`)
+  );
 }

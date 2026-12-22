@@ -43,6 +43,8 @@ pub struct Levels {
     /// Per way: None at grade, else its points (with the crossing points put in) and heights.
     pub prof: Vec<Option<(Vec<P2>, Vec<f32>)>>,
     pub nr: usize,
+    /// Raised road ends no other way carries on from: (way, 0 first point / 1 last point).
+    loose: std::collections::HashSet<(u32, u8)>,
     half: Vec<f32>,
     grid: FastMap<(i32, i32), Vec<(u32, u32)>>,
     /// raised ways, sunk ways, crossings looked at, crossings left short of headroom
@@ -81,16 +83,20 @@ const SMOOTH_SIGMA: f32 = 9.0;
 const SMOOTH_MAX: f32 = 0.5;
 /// Length of the easing where a road leaves the street (m): the ramp starts level.
 const FOOT_EASE: f32 = 24.0;
+/// Steepest path up to a road off the ground (1 in 8, as a footbridge's ramp).
+const PATH_GRADE: f32 = 0.125;
 
 /// A way's profile as the road builder would lay it: points every `SMOOTH_STEP`, the grade
 /// changes rounded into curves (the solved profile is straight lines meeting at corners: the
 /// deck, its parapets, a car and a walker all jolted at each one). The ends keep their heights
 /// (other ways meet them there); wherever the road sits on the street it stays on it, and next to
 /// such a place the rise starts level (a smoothstep over `FOOT_EASE`), as a ramp leaves the road.
-fn smooth_profile(pts: &[P2], hs: &[f32], must: &[bool]) -> (Vec<P2>, Vec<f32>) {
+/// The third list: where each of `pts` is in the result.
+fn smooth_profile(pts: &[P2], hs: &[f32], must: &[bool]) -> (Vec<P2>, Vec<f32>, Vec<usize>) {
     if pts.len() < 2 {
-        return (pts.to_vec(), hs.to_vec());
+        return (pts.to_vec(), hs.to_vec(), (0..pts.len()).collect());
     }
+    let mut at = vec![0usize];
     // densify
     let (mut p, mut h, mut s) = (vec![pts[0]], vec![hs[0]], vec![0.0f32]);
     let mut keep: Vec<usize> = if must[0] { vec![0] } else { vec![] };
@@ -107,6 +113,7 @@ fn smooth_profile(pts: &[P2], hs: &[f32], must: &[bool]) -> (Vec<P2>, Vec<f32>) 
         if must[i] {
             keep.push(p.len() - 1);
         }
+        at.push(p.len() - 1);
     }
     let n = p.len();
     let ground = |v: f32| v.abs() < 0.02;
@@ -196,7 +203,172 @@ fn smooth_profile(pts: &[P2], hs: &[f32], must: &[bool]) -> (Vec<P2>, Vec<f32>) 
             }
         }
     }
-    (p, g)
+    (p, g, at)
+}
+
+/// Bends a smoothed profile through exact heights at some of its points ((index, height), in
+/// order): each correction fades out over the smoothing's reach, or by the next fixed point.
+fn hold(p: &[P2], g: &mut [f32], fix: &[(usize, f32)]) {
+    let mut s = vec![0.0f32; p.len()];
+    for i in 1..p.len() {
+        s[i] = s[i - 1] + dist2(p[i - 1], p[i]).sqrt();
+    }
+    let d: Vec<(usize, f32)> = fix.iter().map(|&(i, h)| (i, h - g[i])).collect();
+    let ease = |t: f32| {
+        let t = t.clamp(0.0, 1.0);
+        1.0 - t * t * (3.0 - 2.0 * t)
+    };
+    let reach = 3.0 * SMOOTH_SIGMA;
+    let mut k = 0; // d[k] is the first fixed point at or after i
+    for i in 0..p.len() {
+        while k < d.len() && d[k].0 < i {
+            k += 1;
+        }
+        let (a, b) = (k.checked_sub(1).map(|j| d[j]), d.get(k).copied());
+        let span = match (a, b) {
+            (Some(a), Some(b)) => (s[b.0] - s[a.0]).clamp(1e-3, reach),
+            _ => reach,
+        };
+        g[i] += a.map_or(0.0, |a| a.1 * ease((s[i] - s[a.0]) / span)) + b.map_or(0.0, |b| b.1 * ease((s[b.0] - s[i]) / span));
+    }
+}
+
+/// One way's smoothed profile on its way into `Levels::prof`.
+struct Smooth {
+    wi: usize,
+    p: Vec<P2>,
+    g: Vec<f32>,
+    /// (point, graph node) of the way's own points and crossings.
+    nodes: Vec<(usize, u32)>,
+}
+
+/// The screen lifts everything by the land under it (crate::terrain), a deck too: laid at a
+/// height over the street it went up and down with every dip of the land. A bridge is built
+/// straight from support to support, so what is laid out here is the deck's height over the sea,
+/// the land and the profile together: over the land's bumps it is evened out (`EVEN` m), and
+/// between the places it has to be as high as it is (the crossings, where the clearance counts,
+/// and the crests) it is drawn taut like a string. It is never lower over the street than
+/// `KEEP` of its solved height, nor over `MAX_FILL` higher; where the way stands on the street,
+/// or goes under it, it stays.
+fn lay_over_land(ways: &mut [Smooth], land: &crate::terrain::Terrain, crossing: &std::collections::HashSet<u32>) {
+    const EVEN: f32 = 45.0;
+    const KEEP: f32 = 0.7;
+    const MAX_FILL: f32 = 18.0;
+    // one unknown per profile point, shared where ways meet
+    let mut at: FastMap<u32, u32> = FastMap::default();
+    let (mut land_y, mut h0, mut held, mut firm): (Vec<f32>, Vec<f32>, Vec<bool>, Vec<bool>) = Default::default();
+    let mut ids: Vec<Vec<u32>> = Vec::with_capacity(ways.len());
+    let mut links: Vec<(u32, u32, f32)> = Vec::new();
+    for w in ways.iter() {
+        if w.g.iter().all(|&g| g < 0.3) {
+            ids.push(Vec::new());
+            continue;
+        }
+        let mut id = vec![u32::MAX; w.p.len()];
+        for &(i, nd) in &w.nodes {
+            id[i] = *at.entry(nd).or_insert_with(|| {
+                land_y.push(land.at(w.p[i][0], w.p[i][1]));
+                h0.push(w.g[i]);
+                held.push(false);
+                firm.push(false);
+                (h0.len() - 1) as u32
+            });
+            let k = id[i] as usize;
+            // (two ways may still differ a little at a node: the higher)
+            h0[k] = h0[k].max(w.g[i]);
+            held[k] |= w.g[i] < 0.05;
+            firm[k] |= crossing.contains(&nd);
+        }
+        for i in 0..id.len() {
+            if id[i] == u32::MAX {
+                land_y.push(land.at(w.p[i][0], w.p[i][1]));
+                h0.push(w.g[i]);
+                held.push(w.g[i] < 0.05);
+                firm.push(false);
+                id[i] = (h0.len() - 1) as u32;
+            }
+            if i > 0 && id[i] != id[i - 1] {
+                links.push((id[i - 1], id[i], dist2(w.p[i - 1], w.p[i]).sqrt().max(0.2)));
+            }
+        }
+        ids.push(id);
+    }
+    let n = h0.len();
+    if n == 0 {
+        return;
+    }
+    // neighbours, flat
+    let mut start = vec![0u32; n + 1];
+    for &(a, b, _) in &links {
+        start[a as usize + 1] += 1;
+        start[b as usize + 1] += 1;
+    }
+    for i in 0..n {
+        start[i + 1] += start[i];
+    }
+    let mut fill = start.clone();
+    let mut nb = vec![(0u32, 0.0f32); links.len() * 2];
+    for &(a, b, l) in &links {
+        for (x, y) in [(a, b), (b, a)] {
+            nb[fill[x as usize] as usize] = (y, 1.0 / l);
+            fill[x as usize] += 1;
+        }
+    }
+    let of = |i: usize| &nb[start[i] as usize..start[i + 1] as usize];
+    let solved: Vec<f32> = (0..n).map(|i| land_y[i] + h0[i]).collect();
+    // evened out: so many rounds of the neighbours' mean spread a point over EVEN metres
+    let mut s = solved.clone();
+    let rounds = (EVEN / SMOOTH_STEP).powi(2).ceil() as usize;
+    let mut next = s.clone();
+    for _ in 0..rounds {
+        for i in 0..n {
+            if held[i] {
+                continue;
+            }
+            let (mut a, mut b) = (0.0, 0.0);
+            for &(j, w) in of(i) {
+                a += s[j as usize] * w;
+                b += w;
+            }
+            if b > 0.0 {
+                next[i] = 0.5 * s[i] + 0.5 * a / b;
+            }
+        }
+        std::mem::swap(&mut s, &mut next);
+    }
+    let floor: Vec<f32> = (0..n).map(|i| if held[i] || firm[i] { solved[i] } else { s[i].max(land_y[i] + KEEP * h0[i]) }).collect();
+    // the string: over-relaxed, kept on or over its supports
+    let mut y = floor.clone();
+    for _ in 0..240 {
+        let mut most = 0.0f32;
+        for i in 0..n {
+            if held[i] {
+                continue;
+            }
+            let (mut a, mut b) = (0.0, 0.0);
+            for &(j, w) in of(i) {
+                a += y[j as usize] * w;
+                b += w;
+            }
+            if b <= 0.0 || start[i + 1] - start[i] < 2 {
+                continue;
+            }
+            let v = (y[i] + 1.85 * (a / b - y[i])).max(floor[i]).min(solved[i] + MAX_FILL);
+            most = most.max((v - y[i]).abs());
+            y[i] = v;
+        }
+        if most < 0.004 {
+            break;
+        }
+    }
+    for (w, id) in ways.iter_mut().zip(&ids) {
+        for (i, &k) in id.iter().enumerate() {
+            let k = k as usize;
+            if !held[k] {
+                w.g[i] = y[k] - land_y[k];
+            }
+        }
+    }
 }
 
 /// Upper envelope `max(seed - GRADE·d)` (only values above 0 kept).
@@ -326,6 +498,20 @@ impl Levels {
                     }
                 }
                 flush(&mut run, &mut out);
+            }
+            // a deck the map does not carry on: closed off across its end
+            for (end, i0, i1) in [(0usize, 0usize, 1usize), (1, pts.len() - 1, pts.len().saturating_sub(2))] {
+                if pts.len() < 2 || !self.loose.contains(&(wi as u32, end as u8)) || hs[i0] < EDGE {
+                    continue;
+                }
+                let (a, b) = (pts[i1], pts[i0]);
+                let len = dist2(a, b).sqrt().max(1e-3);
+                let t = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+                let w = half + WALL_OUT;
+                let c = [b[0] - t[0] * 0.4, b[1] - t[1] * 0.4];
+                // drawn from right to left as seen looking out: its outside is ahead
+                let ends = [[c[0] - t[1] * w, c[1] + t[0] * w], [c[0] + t[1] * w, c[1] - t[0] * w]];
+                out.push(Wall { way: wi as u32, side: -1.0, pts: ends.to_vec(), ys: vec![hs[i0]; 2] });
             }
         }
         out
@@ -897,6 +1083,9 @@ impl Levels {
         // Profiles of the ways off the ground, and the query grid.
         // crossing points: their heights hold the clearances, the smoothing keeps them exact
         let crossing: std::collections::HashSet<u32> = xnode.iter().copied().filter(|&n| n != u32::MAX).collect();
+        // Ways that share a node are smoothed one by one; `node_y` is the one height they all take
+        // there (the mean of what the ways running through it came to, else of those ending).
+        let mut smooth: Vec<Smooth> = Vec::new();
         for (wi, list) in wpts.into_iter().enumerate() {
             if list.is_empty() {
                 continue;
@@ -914,7 +1103,155 @@ impl Levels {
             }
             let pts: Vec<P2> = list.iter().map(|q| q.0).collect();
             let must: Vec<bool> = list.iter().map(|&(_, nd)| crossing.contains(&nd)).collect();
-            let (pts, hs) = smooth_profile(&pts, &hs, &must);
+            let (p, g, at) = smooth_profile(&pts, &hs, &must);
+            let nodes = list.iter().zip(at).map(|(q, i)| (i, q.1)).collect();
+            smooth.push(Smooth { wi, p, g, nodes });
+        }
+        let mut node_y: FastMap<u32, (f32, f32, bool)> = FastMap::default();
+        for w in &smooth {
+            for &(i, nd) in &w.nodes {
+                if deg[nd as usize] < 2 {
+                    continue;
+                }
+                let through = i != 0 && i + 1 != w.p.len();
+                let e = node_y.entry(nd).or_insert((0.0, 0.0, through));
+                if through && !e.2 {
+                    *e = (0.0, 0.0, true);
+                }
+                if through == e.2 {
+                    e.0 += w.g[i];
+                    e.1 += 1.0;
+                }
+            }
+        }
+        // a node some way at grade also uses is at the ground
+        let mut laid: FastMap<u32, f32> = FastMap::default();
+        let node_h = |nd: u32| -> Option<f32> {
+            if h[nd as usize].abs() < 0.02 {
+                return Some(0.0);
+            }
+            node_y.get(&nd).map(|e| e.0 / e.1)
+        };
+        for w in &mut smooth {
+            let fix: Vec<(usize, f32)> = w
+                .nodes
+                .iter()
+                .filter_map(|&(i, nd)| if crossing.contains(&nd) { Some((i, w.g[i])) } else if deg[nd as usize] >= 3 || (i == 0 || i + 1 == w.p.len()) && deg[nd as usize] >= 2 { Some((i, node_h(nd)?)) } else { None })
+                .collect();
+            let mut f2 = fix;
+            f2.dedup_by_key(|q| q.0);
+            hold(&w.p, &mut w.g, &f2);
+        }
+        if let Some(land) = &m.land {
+            lay_over_land(&mut smooth, land, &crossing);
+            for w in &smooth {
+                for &(i, nd) in &w.nodes {
+                    laid.insert(nd, w.g[i]);
+                }
+            }
+        }
+        // Paths that meet a road off the ground climb to it (the solver leaves them out: they never
+        // pin a road). From each node they share with one, down at most `PATH_GRADE`; where that does
+        // not fit before the next road they meet, the path stays on the ground. Beside a cutting
+        // the pavements stay at street level, so nothing follows a road down.
+        let path = |w: &Way| matches!(w.kind, road::FOOTWAY | road::PEDESTRIAN) && !w.tunnel && w.pts.len() >= 2;
+        let known = |k: (i32, i32)| -> Option<f32> { node_of_key.get(&k).map(|&n| laid.get(&n).copied().or_else(|| node_h(n)).unwrap_or(h[n as usize])) };
+        let mut pid: FastMap<(i32, i32), u32> = FastMap::default();
+        let mut padj: Vec<Vec<(u32, f32)>> = Vec::new();
+        let mut pknown: Vec<Option<f32>> = Vec::new();
+        let paths: Vec<usize> = (0..ways.len()).filter(|&i| path(&ways[i])).collect();
+        for &wi in &paths {
+            let w = &ways[wi];
+            let mut last: Option<(u32, P2)> = None;
+            for &p in w.pts {
+                let n = *pid.entry(key(p)).or_insert_with(|| {
+                    padj.push(Vec::new());
+                    pknown.push(known(key(p)));
+                    (padj.len() - 1) as u32
+                });
+                if let Some((l, q)) = last {
+                    if l != n {
+                        let d = dist2(p, q).sqrt();
+                        padj[l as usize].push((n, d));
+                        padj[n as usize].push((l, d));
+                    }
+                }
+                last = Some((n, p));
+            }
+        }
+        let mut py: Vec<f32> = vec![0.0; padj.len()];
+        {
+            let mut q = BinaryHeap::new();
+            for (n, k) in pknown.iter().enumerate() {
+                if let Some(v) = k.filter(|&v| v > 0.05) {
+                    q.push((Item(v, n as u32), n as u32));
+                }
+            }
+            // `from`: the road node the height comes from, refused when it does not fit
+            let mut got: FastMap<u32, (f32, u32)> = FastMap::default();
+            let mut bad: std::collections::HashSet<u32> = Default::default();
+            while let Some((Item(v, n), src)) = q.pop() {
+                if got.contains_key(&n) {
+                    continue;
+                }
+                if let Some(k) = pknown[n as usize].filter(|_| n != src) {
+                    if v > k + 0.3 {
+                        bad.insert(src);
+                    }
+                    continue;
+                }
+                got.insert(n, (v, src));
+                for &(m, l) in &padj[n as usize] {
+                    let w = v - PATH_GRADE * l;
+                    if w > 0.0 && !got.contains_key(&m) {
+                        q.push((Item(w, m), src));
+                    }
+                }
+            }
+            for (n, (v, src)) in got {
+                if !bad.contains(&src) {
+                    py[n as usize] = v;
+                }
+            }
+        }
+        for &wi in &paths {
+            let w = &ways[wi];
+            let hs: Vec<f32> = w.pts.iter().map(|&p| py[pid[&key(p)] as usize]).collect();
+            if hs.iter().all(|v| v.abs() < 0.05) {
+                continue;
+            }
+            // straight falls that reach the ground between two vertices get a point there
+            let (mut p2, mut h2) = (vec![w.pts[0]], vec![hs[0]]);
+            for i in 1..hs.len() {
+                let (a, b, l) = (w.pts[i - 1], w.pts[i], dist2(w.pts[i - 1], w.pts[i]).sqrt());
+                let (ha, hb) = (hs[i - 1], hs[i]);
+                let foot = ha.abs().max(hb.abs()) / PATH_GRADE;
+                if (ha.abs() < 0.02) != (hb.abs() < 0.02) && foot < l - 0.5 {
+                    let t = if hb.abs() < 0.02 { foot / l } else { 1.0 - foot / l };
+                    p2.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+                    h2.push(0.0);
+                }
+                p2.push(b);
+                h2.push(hb);
+            }
+            lv.stats[0] += 1;
+            smooth.push(Smooth { wi, p: p2, g: h2, nodes: Vec::new() });
+        }
+        // ends only one way has (of any kind)
+        let mut uses: FastMap<(i32, i32), u32> = FastMap::default();
+        for w in &ways {
+            for p in w.pts {
+                *uses.entry(key(*p)).or_default() += 1;
+            }
+        }
+        for Smooth { wi, p: pts, g: hs, .. } in smooth {
+            if wi < nr && car(&ways[wi]) {
+                for (e, i) in [(0u8, 0usize), (1, pts.len() - 1)] {
+                    if hs[i] > 0.02 && uses.get(&key(pts[i])) == Some(&1) {
+                        lv.loose.insert((wi as u32, e));
+                    }
+                }
+            }
             let half = lv.half[wi];
             for (si, s) in pts.windows(2).enumerate() {
                 let (k0, k1) = (cell([s[0][0].min(s[1][0]) - half, s[0][1].min(s[1][1]) - half]), cell([s[0][0].max(s[1][0]) + half, s[0][1].max(s[1][1]) + half]));

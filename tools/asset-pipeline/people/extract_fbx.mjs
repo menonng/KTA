@@ -7,11 +7,12 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve, extname } from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const [out, ...files] = process.argv.slice(2);
-const THREE_DIR = resolve(new URL('.', import.meta.url).pathname, '../../../web/node_modules/three');
+const THREE_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../web/node_modules/three');
 const fileMap = new Map(files.map((f, i) => [`/fbx/${i}.fbx`, resolve(f)]));
 const page = `<!doctype html><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 <script type="module">

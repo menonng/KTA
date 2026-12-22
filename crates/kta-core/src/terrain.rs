@@ -1,15 +1,85 @@
 //! The lie of the land (web/src/render/terrain.ts). The physics stay on the flat local plane;
 //! the screen lifts every vertex by the height field T. A building is lifted by one height for
-//! all of it, its pad: the lowest T round its outline, so its roof and its rows of windows stay
-//! level (on a slope its uphill side sinks into the ground). The core meshes the buildings, so it
-//! keeps the field to give every building vertex its pad (`MeshBuf::pad`).
+//! all of it, its pad, so its roof and its rows of windows stay level. The pad is the ground where
+//! the building meets its street (`pad_on`): doors, shop fronts and signs stand clear of the land;
+//! downhill walls stand on a plinth. The core meshes the buildings, so it keeps the field to give
+//! every building vertex its pad (`MeshBuf::pad`).
 
+use crate::data::{road, MapData, ONEWAY};
 use crate::geom::P2;
 
 /// How far the uphill side of a building may sink below the land (m). Until 2026-12-17 a pad was
 /// the lowest corner whatever the slope, and the uphill walls of big buildings on steep ground
 /// went up to 25 m into the hill.
 pub const SINK: f32 = 2.5;
+/// How far the land may cover a wall that faces a street (m), and a wall that faces none. With
+/// SINK alone (until 2026-12-22) 43,000 buildings stood more than 0.6 m deep in their own street,
+/// doors and shop fronts and all.
+pub const SINK_STREET: f32 = 0.1;
+pub const SINK_BACK: f32 = 1.0;
+
+/// Where the streets are, as a bitmap of 4 m squares: within `REACH` of a carriageway's or a
+/// walking street's edge.
+pub struct Streets {
+    x0: f32,
+    z0: f32,
+    nx: usize,
+    bits: Vec<u64>,
+}
+
+const SQ: f32 = 4.0;
+/// A wall this near a street's edge faces it (a pavement and a front yard).
+const REACH: f32 = 7.0;
+
+impl Streets {
+    pub fn new(m: &MapData) -> Self {
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for p in m.buildings.iter().flat_map(|b| b.pts.iter()) {
+            for k in 0..2 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        if lo[0] > hi[0] {
+            return Streets { x0: 0.0, z0: 0.0, nx: 0, bits: Vec::new() };
+        }
+        let (nx, nz) = (((hi[0] - lo[0]) / SQ) as usize + 1, ((hi[1] - lo[1]) / SQ) as usize + 1);
+        let mut s = Streets { x0: lo[0], z0: lo[1], nx, bits: vec![0; (nx * nz + 63) / 64] };
+        for (ri, r) in m.roads.iter().enumerate() {
+            // (nothing opens onto a motorway, a deck or a footpath)
+            if r.kind & !ONEWAY == road::FOOTWAY || m.ext(ri).flags & (crate::data::ext::MOTORROAD | crate::data::ext::BRIDGE) != 0 {
+                continue;
+            }
+            let w = r.width * 0.5 + REACH;
+            for q in r.pts.windows(2) {
+                let (a, b) = (q[0], q[1]);
+                let d = [b[0] - a[0], b[1] - a[1]];
+                let l2 = d[0] * d[0] + d[1] * d[1];
+                let at = |v: f32, o: f32, n: usize| (((v - o) / SQ).floor().max(0.0) as usize).min(n - 1);
+                for j in at(a[1].min(b[1]) - w, s.z0, nz)..=at(a[1].max(b[1]) + w, s.z0, nz) {
+                    for i in at(a[0].min(b[0]) - w, s.x0, nx)..=at(a[0].max(b[0]) + w, s.x0, nx) {
+                        let c = [s.x0 + (i as f32 + 0.5) * SQ - a[0], s.z0 + (j as f32 + 0.5) * SQ - a[1]];
+                        let t = if l2 > 0.0 { ((c[0] * d[0] + c[1] * d[1]) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                        let (ex, ez) = (c[0] - d[0] * t, c[1] - d[1] * t);
+                        if ex * ex + ez * ez <= w * w {
+                            s.bits[(j * nx + i) >> 6] |= 1 << ((j * nx + i) & 63);
+                        }
+                    }
+                }
+            }
+        }
+        s
+    }
+
+    pub fn at(&self, p: P2) -> bool {
+        let (i, j) = ((p[0] - self.x0) / SQ, (p[1] - self.z0) / SQ);
+        if i < 0.0 || j < 0.0 || i as usize >= self.nx {
+            return false;
+        }
+        let k = j as usize * self.nx + i as usize;
+        self.bits.get(k >> 6).is_some_and(|w| w >> (k & 63) & 1 == 1)
+    }
+}
 
 /// A height field on a regular grid: point (i, j) at (x0 + i * step, z0 + j * step), row z.
 #[derive(Clone, Debug, Default)]
@@ -77,6 +147,30 @@ impl Terrain {
         } else {
             0.0
         }
+    }
+
+    /// The pad of a building on its streets: as high as the ground at the walls that face one
+    /// (less SINK_STREET), and nowhere more than SINK_BACK under the ground behind.
+    pub fn pad_on(&self, pts: &[P2], streets: &Streets) -> f32 {
+        let (mut hi, mut st, mut lo) = (f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY);
+        for (i, &a) in pts.iter().enumerate() {
+            let b = pts[(i + 1) % pts.len()];
+            let n = ((b[0] - a[0]).hypot(b[1] - a[1]) / 3.0).ceil().max(1.0) as usize;
+            for k in 0..n {
+                let u = k as f32 / n as f32;
+                let p = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+                let t = self.at(p[0], p[1]);
+                hi = hi.max(t);
+                lo = lo.min(t);
+                if t > st && streets.at(p) {
+                    st = t;
+                }
+            }
+        }
+        if !lo.is_finite() {
+            return 0.0;
+        }
+        lo.max(hi - SINK_BACK).max(st - SINK_STREET)
     }
 
     /// The lowest T along the edge a -> b (ends and every 3 m between): a plinth under a lifted

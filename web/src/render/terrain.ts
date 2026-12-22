@@ -15,7 +15,7 @@
 //                          concourse in a hollow to nothing: Ahyeon, 2026-12-17.)
 //
 // A building is lifted by one height for all of it (its pad: the lowest T round its footprint but
-// no more than PAD_SINK under the highest, set per vertex by the core, attribute `ktaPad`), so its
+// where the building meets its street, set per vertex by the core, attribute `ktaPad`), so its
 // roof and its rows of windows stay level; on a slope its uphill side sinks into the ground as
 // deep as a half-sunk ground floor at most, and under its downhill side a foundation wall goes
 // down to the land (render/plinths.ts).
@@ -892,18 +892,51 @@ export function padKeyOf(pts: ArrayLike<number>) {
   return padKey(sx / n, sz / n);
 }
 
-/** How far a building's uphill side may sink below the land (m): kta_core::terrain::SINK. */
-export const PAD_SINK = 2.5;
+/** How far the ground may cover a footprint that is no building of the core's (m). */
+export const PAD_SINK = 0.4;
+/** The core's pad of the building whose corners' mean is (x, z), NaN when there is none (Game.pad_of). */
+let corePad: ((x: number, z: number) => number) | null = null;
+export function setCorePad(f: (x: number, z: number) => number) {
+  corePad = f;
+}
 
-/** A footprint's pad (x, z pairs): the lowest T at its corners but no more than PAD_SINK below
- * the highest (the downhill side then stands on a plinth, render/plinths.ts), as the core works
- * it out (kta_core::terrain::Terrain::pad). */
+/** A footprint's pad (x, z pairs): the core's for a building (kta_core::terrain::Terrain::pad_on:
+ * the ground at its street walls; the downhill side stands on a plinth, render/plinths.ts), else
+ * the lowest T at its corners but no more than PAD_SINK below the highest. */
+/** The core's pad of the building a wall point belongs to (kta_core World::pad_at). */
+let coreWall: ((x: number, z: number) => number) | null = null;
+export function setCoreWallPad(f: (x: number, z: number) => number) {
+  coreWall = f;
+}
+/** From this drop on a building's downhill side has lower storeys of its own (render/plinths.ts
+ *  LOW_FROM), with the shop fronts at the foot. */
+const LOWER_STOREY = 2.8;
+/**
+ * How much higher than the land's bend a sign on a wall hangs (m): the building stands level on
+ * its pad, so its signs do too — but a ground-floor sign stays by the pavement where the lower
+ * storeys look out. (x, z) just inside the wall, y the sign's height over the street.
+ */
+export function wallLift(x: number, z: number, y: number) {
+  if (!on || !coreWall) return 0;
+  const p = coreWall(x, z);
+  if (p !== p) return 0;
+  const d = p - terrainT(x, z);
+  return d > LOWER_STOREY && y < 4.6 ? 0 : d;
+}
+
 export function padOf(pts: ArrayLike<number>) {
   if (!on) return 0;
   // (a house up on its own platform: render/hillside.ts)
   if (padOverride.size && pts.length >= 2) {
     const o = padOverride.get(padKeyOf(pts));
     if (o !== undefined) return o;
+  }
+  if (corePad && pts.length >= 6) {
+    let sx = 0, sz = 0;
+    const n = pts.length >> 1;
+    for (let i = 0; i < n; i++) (sx += pts[i * 2]), (sz += pts[i * 2 + 1]);
+    const p = corePad(sx / n, sz / n);
+    if (p === p) return p;
   }
   let m = Infinity, M = -Infinity;
   for (let i = 0; i + 1 < pts.length; i += 2) {

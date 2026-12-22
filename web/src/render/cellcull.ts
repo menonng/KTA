@@ -40,6 +40,9 @@ export class CellCull {
   /** Every light that may cast shadows, hidden ones too (looked for every LIGHTS draws). */
   private lights: THREE.Light[] = [];
 
+  /** Set: whether this draw also fills the sun's wide far shadow (render/farshadow.ts): nothing is passed over then. */
+  wide: (() => boolean) | null = null;
+
   constructor(private scene: THREE.Scene) {
     if (new URLSearchParams(location.search).has('nocells')) return;
     const prev = scene.onBeforeRender;
@@ -99,7 +102,7 @@ export class CellCull {
     let n = 0;
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.fr[n++].setFromProjectionMatrix(this.pm, camera.coordinateSystem);
-    let all = false;
+    let all = this.wide?.() ?? false;
     for (const l of this.lights) {
       if (!l.castShadow) continue;
       let shown = true;

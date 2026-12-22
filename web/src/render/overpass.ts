@@ -37,6 +37,12 @@ const OPEN = 4.5;
 const EDGE = 1.0;
 /** Wall line outside the carriageway's half width (kta_core::roadlevel::WALL_OUT). */
 const WALL_OUT = 0.45;
+/** The ground opens over a sinking road from here (m under the street): its asphalt (up to 8 cm
+ *  over its profile) is then just under the ground tiles (8 cm down; world.ts HOLE_DISCARD cuts
+ *  what stands higher than 10 cm down). */
+const SINK = -0.19;
+/** Embankments and closing walls go this far into the ground (m): the drawn ground is a mesh. */
+const ROOT = 0.4;
 /** Tunnel clear height (m). */
 const TUNNEL_H = 5.2;
 /** Cut mask window: texels a side and metres a texel. */
@@ -216,7 +222,7 @@ function box(G: Geo, cx: number, cy: number, cz: number, sx: number, sy: number,
 
 export class Overpass {
   readonly group = new THREE.Group();
-  stats = { decks: 0, piers: 0, wallKm: 0, cutM2: 0, tunnels: 0, cells: 0, maskMs: 0 };
+  stats = { decks: 0, piers: 0, wallKm: 0, cutM2: 0, tunnels: 0, ends: 0, cells: 0, maskMs: 0 };
   /** Cut rectangles (centre x, z, unit along x, z, half length, half width). */
   private cuts: number[] = [];
   private maskAt: [number, number] | null = null;
@@ -239,16 +245,70 @@ export class Overpass {
       profs.push(p);
     }
     const profiled = new Set(profs.map((p) => p.wi));
+    // Every carriageway off the ground by cell, with its heights: what an edge runs beside.
+    const RC = 24;
+    const raised = new Map<number, number[]>();
+    for (const p of profs) {
+      if (p.wi >= nr) continue;
+      for (let k = 0; k + 1 < p.x.length; k++) {
+        const pad = p.half + 1;
+        for (let gx = Math.floor((Math.min(p.x[k], p.x[k + 1]) - pad) / RC); gx <= Math.floor((Math.max(p.x[k], p.x[k + 1]) + pad) / RC); gx++)
+          for (let gz = Math.floor((Math.min(p.z[k], p.z[k + 1]) - pad) / RC); gz <= Math.floor((Math.max(p.z[k], p.z[k + 1]) + pad) / RC); gz++) {
+            const key = gx * 100003 + gz;
+            let l = raised.get(key);
+            if (!l) raised.set(key, (l = []));
+            l.push(p.wi, p.x[k], p.z[k], p.x[k + 1], p.z[k + 1], p.half, p.y[k], p.y[k + 1]);
+          }
+      }
+    }
+    /** Another carriageway within `tol` m of height `y` at a point. */
+    const beside = (wi: number, x: number, z: number, y: number, tol: number) => {
+      const l = raised.get(Math.floor(x / RC) * 100003 + Math.floor(z / RC));
+      if (!l) return false;
+      for (let k = 0; k < l.length; k += 8) {
+        if (l[k] === wi) continue;
+        const dx = l[k + 3] - l[k + 1], dz = l[k + 4] - l[k + 2];
+        const t = Math.max(0, Math.min(1, ((x - l[k + 1]) * dx + (z - l[k + 2]) * dz) / (dx * dx + dz * dz || 1)));
+        if (Math.hypot(x - l[k + 1] - dx * t, z - l[k + 2] - dz * t) < l[k + 5] && Math.abs(l[k + 6] + (l[k + 7] - l[k + 6]) * t - y) < tol) return true;
+      }
+      return false;
+    };
+    /** A road passing under a deck of height `y` across its direction (ux, uz) at a point. */
+    const under = (wi: number, x: number, z: number, y: number, ux: number, uz: number) => {
+      const across = (dx: number, dz: number) => Math.abs(dx * ux + dz * uz) < 0.8 * Math.hypot(dx, dz);
+      const g = grade.get(gkey(x, z));
+      if (g)
+        for (let k = 0; k < g.length; k += 5) {
+          const dx = g[k + 2] - g[k], dz = g[k + 3] - g[k + 1];
+          const t = Math.max(0, Math.min(1, ((x - g[k]) * dx + (z - g[k + 1]) * dz) / (dx * dx + dz * dz || 1)));
+          if (Math.hypot(x - g[k] - dx * t, z - g[k + 1] - dz * t) < g[k + 4] + 0.5 && across(dx, dz)) return true;
+        }
+      const l = raised.get(Math.floor(x / RC) * 100003 + Math.floor(z / RC));
+      if (l)
+        for (let k = 0; k < l.length; k += 8) {
+          if (l[k] === wi) continue;
+          const dx = l[k + 3] - l[k + 1], dz = l[k + 4] - l[k + 2];
+          const t = Math.max(0, Math.min(1, ((x - l[k + 1]) * dx + (z - l[k + 2]) * dz) / (dx * dx + dz * dz || 1)));
+          if (Math.hypot(x - l[k + 1] - dx * t, z - l[k + 2] - dz * t) < l[k + 5] + 0.5 && l[k + 6] + (l[k + 7] - l[k + 6]) * t < y - 2 && across(dx, dz)) return true;
+        }
+      return false;
+    };
 
     // Carriageways at grade (for streets crossing over a cutting).
     const GC = 16;
     const grade = new Map<number, number[]>();
     const gkey = (x: number, z: number) => Math.floor(x / GC) * 100003 + Math.floor(z / GC);
     const roads = game.minimap_roads();
+    const vkey = (x: number, z: number) => Math.round(x * 10) * 2097152 + Math.round(z * 10);
+    const uses = new Map<number, number>();
     for (let i = 0, ri = 0; i < roads.length; ri++) {
       const n = roads[i], kind = roads[i + 1] & 0x7f, width = roads[i + 2];
       const at = i + 3;
       i += 3 + n * 2;
+      for (let k = 0; k < n; k++) {
+        const key = vkey(roads[at + k * 2], roads[at + k * 2 + 1]);
+        uses.set(key, (uses.get(key) ?? 0) + 1);
+      }
       if (profiled.has(ri) || kind === FOOTWAY || kind === PEDESTRIAN) continue;
       for (let k = 0; k + 1 < n; k++) {
         const ax = roads[at + k * 2], az = roads[at + k * 2 + 1], bx = roads[at + k * 2 + 2], bz = roads[at + k * 2 + 3];
@@ -303,12 +363,8 @@ export class Overpass {
       this.stats.wallKm += L.s[n - 1] / 1000;
       const up = L.y[mid] > 0;
       if (up) {
-        // the parapet on the deck edge, its fascia down to the slab soffit (or to the ground
-        // over a low ramp: an embankment between retaining walls)
+        // the parapet on the deck edge (what is under the edge: `flanks` below)
         sweep(c.parapet, L, JERSEY, false, 4, 0.81);
-        const ox = L.x.map((x, k) => x + L.nx[k] * 0.3), oz = L.z.map((z, k) => z + L.nz[k] * 0.3);
-        const bot = L.y.map((y) => (y >= OPEN ? y - DECK_T : 0));
-        strip(y0(L) >= OPEN ? c.deck : c.retain, ox, L.y, oz, ox, bot, oz, (k) => [L.nx[k], 0, L.nz[k]], 3, 1.5);
       } else {
         // the cutting's wall face (towards the road), a barrier along its top at street level
         const ix = L.x.map((x, k) => x - L.nx[k] * 0.05), iz = L.z.map((z, k) => z - L.nz[k] * 0.05);
@@ -354,16 +410,7 @@ export class Overpass {
         }
         continue;
       }
-      // slab soffit where the deck is open underneath
-      for (let k = 0; k + 1 < n; k++) {
-        const h0 = p.y[k], h1 = p.y[k + 1];
-        if (h0 >= OPEN && h1 >= OPEN) {
-          const c = cellOf(p.x[k], p.z[k]);
-          const [ax, az] = off(k, W), [bx, bz] = off(k, -W), [cx, cz] = off(k + 1, W), [dx, dz] = off(k + 1, -W);
-          strip(c.deck, [ax, cx], [h0 - DECK_T, h1 - DECK_T], [az, cz], [bx, dx], [h0 - DECK_T, h1 - DECK_T], [bz, dz], () => [0, -1, 0], 4, 4);
-          this.stats.decks++;
-        }
-      }
+      this.flanks(p, off, W, cellOf, (wi, x, z, y, tol) => beside(wi, x, z, y, tol) || (Math.abs(y) < tol && atGrade(x, z)), under, (x, z) => (uses.get(vkey(x, z)) ?? 0) < 2);
       // cuttings: the ground cut away over the open part, a slab under a street crossing over
       for (let k = 0; k + 1 < n; k++) {
         const L = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]);
@@ -371,7 +418,7 @@ export class Overpass {
         for (let j = 0; j < steps; j++) {
           const u = (j + 0.5) / steps;
           const y = p.y[k] + (p.y[k + 1] - p.y[k]) * u;
-          if (y > -EDGE * 0.6) continue;
+          if (y > SINK) continue;
           const x = p.x[k] + (p.x[k + 1] - p.x[k]) * u, z = p.z[k] + (p.z[k + 1] - p.z[k]) * u;
           const ux = (p.x[k + 1] - p.x[k]) / (L || 1), uz = (p.z[k + 1] - p.z[k]) / (L || 1);
           if (atGrade(x, z)) {
@@ -416,6 +463,111 @@ export class Overpass {
     }
     scene.add(this.group);
     if (this.cuts.length) setChannelHook(() => this.redrawMask());
+  }
+
+  /** What closes a road off the ground at its sides, underneath and at its ends, all along it:
+   *  - open deck: the slab's fascia and soffit; an abutment where it lands on its embankment;
+   *  - embankment (under `OPEN`, unless a road passes beneath): retaining faces down into the
+   *    ground from the first centimetres up, and the shoulder strip on top out to them;
+   *  - sinking road, the first metre down (deeper edges have the core's walls): its side faces;
+   *  - an end the map does not carry on: a closing wall. */
+  private flanks(
+    p: Prof,
+    off: (k: number, o: number) => [number, number],
+    W: number,
+    cellOf: (x: number, z: number) => Record<'deck' | 'retain' | 'parapet', Geo>,
+    beside: (wi: number, x: number, z: number, y: number, tol: number) => boolean,
+    under: (wi: number, x: number, z: number, y: number, ux: number, uz: number) => boolean,
+    loose: (x: number, z: number) => boolean,
+  ) {
+    const n = p.x.length;
+    const SOFF = (y: number) => Math.min(DECK_T, y - 0.5);
+    // 0 at grade, 1 embankment, 2 open deck, -1 sunk
+    const state: number[] = [];
+    for (let k = 0; k + 1 < n; k++) {
+      const y = (p.y[k] + p.y[k + 1]) / 2;
+      let s = y >= OPEN ? 2 : y > 0.05 ? 1 : y < -0.03 ? -1 : 0;
+      if (s === 1 && y > 2.2) {
+        const l = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]) || 1;
+        const ux = (p.x[k + 1] - p.x[k]) / l, uz = (p.z[k + 1] - p.z[k]) / l;
+        const mx = (p.x[k] + p.x[k + 1]) / 2, mz = (p.z[k] + p.z[k + 1]) / 2;
+        if (under(p.wi, mx, mz, y, ux, uz)) s = 2;
+      }
+      state.push(s);
+    }
+    const across = (k: number, y0: number, y1: number, dir: number) => {
+      // a wall right across the road at point k, seen from `dir` along it
+      const [ax, az] = off(k, W), [bx, bz] = off(k, -W);
+      const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
+      const dx = p.x[b] - p.x[a], dz = p.z[b] - p.z[a], l = Math.hypot(dx, dz) || 1;
+      const c = cellOf(p.x[k], p.z[k]);
+      const nx = (dx / l) * dir, nz = (dz / l) * dir;
+      const v = (x: number, y: number, z: number, u: number) => c.retain.vert(x, y, z, nx, 0, nz, u / 3, y / 1.5);
+      const i0 = v(ax, y0, az, 0), i1 = v(bx, y0, bz, 2 * W), i2 = v(bx, y1, bz, 2 * W), i3 = v(ax, y1, az, 0);
+      if (dir > 0) c.retain.idx.push(i0, i1, i2, i0, i2, i3);
+      else c.retain.idx.push(i0, i2, i1, i0, i3, i2);
+    };
+    for (let k = 0; k + 1 < n; k++) {
+      const s = state[k];
+      if (!s) continue;
+      const c = cellOf(p.x[k], p.z[k]);
+      const h0 = p.y[k], h1 = p.y[k + 1];
+      for (const side of [1, -1]) {
+        // (left normal is (tz, -tx): `off` with a positive offset)
+        const pair = (o: number) => [off(k, o * side), off(k + 1, o * side)];
+        const nrm = (): [number, number, number] => {
+          const [a, b] = [off(k, 0), off(k, side)];
+          return [b[0] - a[0], 0, b[1] - a[1]];
+        };
+        const nl = nrm();
+        const face = (G: Geo, o: number, t0: number, t1: number, b0: number, b1: number, out: number) => {
+          const [a, b] = pair(o);
+          // wind so that it is seen from the outside (out = 1) or from the road (-1)
+          const fwd = side * out < 0;
+          const A = fwd ? [a, b] : [b, a];
+          const T = fwd ? [t0, t1] : [t1, t0], B = fwd ? [b0, b1] : [b1, b0];
+          const s0 = p.x[k] + p.z[k]; // texture phase along the wall (any continuous measure does)
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          const v = (q: number[], y: number, u: number) => G.vert(q[0], y, q[1], nl[0] * out, 0, nl[2] * out, u, y / 1.5);
+          const u0 = (s0 * 0.7) / 3, u1 = u0 + len / 3;
+          const i0 = v(A[0], T[0], u0), i1 = v(A[0], B[0], u0), i2 = v(A[1], B[1], u1), i3 = v(A[1], T[1], u1);
+          G.idx.push(i0, i1, i2, i0, i2, i3);
+        };
+        if (s > 0) {
+          face(s === 2 ? c.deck : c.retain, W, h0 + 0.03, h1 + 0.03, s === 2 ? h0 - SOFF(h0) : -ROOT, s === 2 ? h1 - SOFF(h1) : -ROOT, 1);
+          // the shoulder out to the face, unless another carriageway carries on there
+          const [m0, m1] = pair(p.half + 0.4);
+          if (!beside(p.wi, (m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2, (h0 + h1) / 2, 0.6)) {
+            const [a, b] = pair(p.half - 0.05), [e, f] = pair(W);
+            const v = (q: number[], y: number, u: number, w: number) => c.deck.vert(q[0], y, q[1], 0, 1, 0, u, w);
+            const i0 = v(a, h0 + 0.03, 0, 0), i1 = v(b, h1 + 0.03, 0.8, 0), i2 = v(f, h1 + 0.03, 0.8, 0.2), i3 = v(e, h0 + 0.03, 0, 0.2);
+            if (side > 0) c.deck.idx.push(i0, i1, i2, i0, i2, i3);
+            else c.deck.idx.push(i0, i2, i1, i0, i3, i2);
+          }
+        } else if (Math.min(h0, h1) > -EDGE - 0.1) {
+          const [m0, m1] = pair(p.half + 0.4);
+          if (!beside(p.wi, (m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2, (h0 + h1) / 2, 0.6)) face(c.retain, p.half + WALL_OUT - 0.05, 0.02, 0.02, h0 - 0.1, h1 - 0.1, -1);
+        }
+      }
+      if (s === 2) {
+        const [ax, az] = off(k, W), [bx, bz] = off(k, -W), [cx, cz] = off(k + 1, W), [dx, dz] = off(k + 1, -W);
+        const y0 = h0 - SOFF(h0), y1 = h1 - SOFF(h1);
+        strip(c.deck, [ax, cx], [y0, y1], [az, cz], [bx, dx], [y0, y1], [bz, dz], () => [0, -1, 0], 4, 4);
+        this.stats.decks++;
+      }
+      // the abutment where the open deck meets its embankment
+      const nx = state[k + 1];
+      if (s === 2 && nx === 1) across(k + 1, h1 - SOFF(h1), -ROOT, -1);
+      else if (s === 1 && nx === 2) across(k + 1, h1 - SOFF(h1), -ROOT, 1);
+    }
+    // ends the map leaves loose
+    for (const [k, dir] of [[0, -1], [n - 1, 1]] as const) {
+      const y = p.y[k];
+      if (y < 0.3 || !loose(p.x[k], p.z[k])) continue;
+      const open = state[k ? n - 2 : 0] === 2;
+      across(k, y + 0.03, open ? y - SOFF(y) : -ROOT, dir);
+      this.stats.ends++;
+    }
   }
 
   /** Keep the cut-mask window around the camera (call each frame; cheap unless it moved 128 m). */
@@ -470,6 +622,3 @@ export class Overpass {
   }
 }
 
-function y0(L: { y: number[] }) {
-  return L.y[Math.floor(L.y.length / 2)];
-}
