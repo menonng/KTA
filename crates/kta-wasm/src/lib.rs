@@ -835,6 +835,35 @@ impl Game {
         }
     }
 
+    /// Places to sit on the street (sim/seats.ts): x, z, yaw each; how likely people are to sit
+    /// down (0..1, the weather); who can be drawn seated (0/1 each).
+    pub fn set_seats(&mut self, s: &[f32]) {
+        self.w.crowd.set_seats(s);
+    }
+
+    pub fn set_crowd_rest(&mut self, k: f32) {
+        self.w.crowd.rest = k;
+    }
+
+    pub fn set_crowd_sitters(&mut self, s: &[u8]) {
+        self.w.crowd.sitters.clear();
+        self.w.crowd.sitters.extend(s.iter().map(|&b| b != 0));
+    }
+
+    /// Debug: who sits: agent, x, z, heading, seconds left each; how many sat down since the start.
+    pub fn crowd_seated(&self) -> Vec<f32> {
+        self.w.crowd.seated()
+    }
+
+    pub fn crowd_sat(&self) -> u32 {
+        self.w.crowd.sat
+    }
+
+    /// The child `i` is out with the grown-up `l` from now on (false: one of them has company).
+    pub fn pair_child(&mut self, i: u32, l: u32) -> bool {
+        self.w.crowd.pair_child(i as usize, l as usize)
+    }
+
     pub fn crowd_count(&self) -> u32 {
         self.w.crowd.len() as u32
     }
@@ -843,6 +872,56 @@ impl Game {
     /// | GROUP_LEAD), same order as the crowd.
     pub fn crowd_info_ptr(&self) -> u32 {
         ptr(&self.w.crowd.info)
+    }
+
+    /// The junction signals' clock in seconds (render/signals.ts), every frame before `step`:
+    /// people cross by the lamps as they are drawn.
+    pub fn set_signal_clock(&mut self, t: f32) {
+        self.w.crowd.clock = t;
+    }
+
+    /// Where the moving vehicles go for the crowd to look at before crossing (7 numbers each:
+    /// x, z, sin and cos of the heading, speed, half width, half length), then how many there are.
+    pub fn crowd_cars_ptr(&self) -> u32 {
+        ptr(&self.w.crowd.cars)
+    }
+
+    pub fn set_crowd_cars(&mut self, n: u32) {
+        self.w.crowd.ncars = (n as usize).min(kta_core::sim::cross::MAX_CARS);
+    }
+
+    /// The painted crossings from kerb to kerb, 9 numbers each: both ends (x, z), half the painted
+    /// length, signal site (-1: a zebra without signals), group of the road crossed, road kind,
+    /// width of roadway.
+    pub fn crossings(&self) -> Vec<f32> {
+        let Some(s) = self.w.crowd.streets() else { return Vec::new() };
+        s.list.iter().flat_map(|c| [c.e[0][0], c.e[0][1], c.e[1][0], c.e[1][1], c.hl, c.site as f32, c.group as f32, c.kind as f32, c.width]).collect()
+    }
+
+    /// People on the crossings after the last step, 5 numbers each: crossing, x, z, velocity x, z.
+    pub fn crossing_users_ptr(&self) -> u32 {
+        ptr(&self.w.crowd.users)
+    }
+
+    pub fn crossing_users(&self) -> u32 {
+        self.w.crowd.nusers as u32
+    }
+
+    /// Debug: crossings begun on green, in the flashing seconds, on red, of those on purpose, at
+    /// zebras without signals; still on the road at red; trips, turned back; waits, their seconds.
+    pub fn crossing_tally(&self) -> Vec<f32> {
+        let t = &self.w.crowd.tally;
+        vec![t.green as f32, t.flash as f32, t.red as f32, t.jay as f32, t.zebra as f32, t.late as f32, t.trips as f32, t.back as f32, t.waits as f32, t.wait_s]
+    }
+
+    /// Debug: who waits at which crossing end: crossing * 2 + side, x, z each.
+    pub fn crossing_waiting(&self) -> Vec<f32> {
+        self.w.crowd.waiting()
+    }
+
+    /// Debug: seconds of walk time left by the core's own clock (as `Signals.walkLeft`).
+    pub fn walk_left(&self, site: i32, group: i32) -> f32 {
+        kta_core::crossing::signal::walk_left(self.w.crowd.clock, site, group)
     }
 
     /// Hour of the day for the crowd (runners come out mornings and evenings).
@@ -861,11 +940,12 @@ impl Game {
     }
 
     /// Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
-    /// Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
+    /// Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len, pad_ptr,
+    /// pad_len] (pad: two floats a vertex, none where nothing stands on a building's pad).
     pub fn build_prop_cell(&mut self, cx: i32, cz: i32) -> Vec<u32> {
         self.w.build_prop_cell(cx, cz);
         let m = &self.w.props.scratch;
-        vec![ptr(&m.pos), m.pos.len() as u32, ptr(&m.nrm), m.nrm.len() as u32, ptr(&m.col), m.col.len() as u32, ptr(&m.idx), m.idx.len() as u32]
+        vec![ptr(&m.pos), m.pos.len() as u32, ptr(&m.nrm), m.nrm.len() as u32, ptr(&m.col), m.col.len() as u32, ptr(&m.idx), m.idx.len() as u32, ptr(&m.pad), m.pad.len() as u32]
     }
 
     /// Model instances of one prop cell: model, x, y, z, yaw, sx, sy, sz per instance.

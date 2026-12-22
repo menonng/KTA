@@ -4,7 +4,7 @@
 //! tunnels are `MapData::rails` (crate::subway), and the river bridges are the river renderer's.
 //!
 //! Rules (the numbers are estimates; no survey of these structures was at hand):
-//! - Rail level: the elevated metro (Line 2's viaducts, `track::SUBWAY` with `BRIDGE`) at
+//! - Rail level (on a flat map; crate::raillevel lays it over the land): the elevated metro (Line 2's viaducts, `track::SUBWAY` with `BRIDGE`) at
 //!   `roadlevel::VIADUCT` (8 m, the height the road solver keeps clear under it); every other
 //!   track at the ground. Where a viaduct runs on into track at grade, the grade down is at most
 //!   `GRADE` (3.5 %), carried onto the track at grade as an embankment ramp.
@@ -108,7 +108,7 @@ impl Clock {
 
 const GC: f32 = 16.0;
 
-fn cell(p: P2) -> (i32, i32) {
+pub(crate) fn cell(p: P2) -> (i32, i32) {
     ((p[0] / GC).floor() as i32, (p[1] / GC).floor() as i32)
 }
 
@@ -151,15 +151,13 @@ fn seg_grid(ways: &[Vec<P2>], pads: &[f32]) -> FastMap<(i32, i32), Vec<(u32, u32
     g
 }
 
-fn elevated(kind: u8, flags: u8) -> bool {
+pub(crate) fn elevated(kind: u8, flags: u8) -> bool {
     kind == track::SUBWAY && flags & track::BRIDGE != 0
 }
 
 impl Railway {
     pub fn new(m: &MapData) -> Railway {
         let clock = Clock::new();
-        let ys = Self::profile(m);
-        let t_profile = clock.ms();
         let tracks: Vec<Vec<P2>> = m.tracks.iter().map(|t| t.pts.clone()).collect();
         let tgrid = seg_grid(&tracks, &m.tracks.iter().map(|t| t.width * 0.5 + 3.0).collect::<Vec<_>>());
         // the cells along the tracks (the bed and HOUSING beyond): only there are roads and
@@ -177,6 +175,9 @@ impl Railway {
         }
         let roads = road_grid(m, &near);
         let t_grids = clock.ms();
+        // the levels on a flat map, laid over the land where there is one
+        let ys = crate::raillevel::lay(m, Self::profile(m), &roads);
+        let t_profile = clock.ms();
         // 16 m cells within about HOUSING of a housing footprint's corner
         let mut homes: FastMap<(i32, i32), ()> = FastMap::default();
         for b in &m.buildings {
@@ -353,7 +354,7 @@ impl Railway {
                 along += l;
             }
         }
-        stats.ms = [t_profile, t_grids - t_profile, t_homes - t_grids, clock.ms() - t_homes];
+        stats.ms = [t_profile - t_grids, t_grids, t_homes - t_profile, clock.ms() - t_homes];
         // one pier for the two tracks of a double line on its deck (a cap beam across both)
         let mut merged: Vec<RailPier> = Vec::new();
         for p in piers {
@@ -361,6 +362,8 @@ impl Railway {
                 let d = dist2(q.p, p.p).sqrt();
                 q.p = [(q.p[0] + p.p[0]) * 0.5, (q.p[1] + p.p[1]) * 0.5];
                 q.half = q.half.max(p.half) + d * 0.5;
+                // (the two decks are level with each other: over the land between them, halfway)
+                q.h = (q.h + p.h) * 0.5;
                 continue;
             }
             merged.push(p);

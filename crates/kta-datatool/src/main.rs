@@ -595,6 +595,27 @@ fn patch_roadclear(args: &[String]) {
     eprintln!("wrote {} tiles", changed.iter().filter(|c| **c).count());
 }
 
+/// --patch-railland <tiles dir> <region> <terrain.bin>: takes the metro's viaducts out of the
+/// shipped height field and levels the ground of the elevated stations (kta_core::raillevel
+/// settle_land). Run after tools/world/terrain_geo.py has made the field anew.
+fn patch_railland(args: &[String]) {
+    let mut names: Vec<_> = std::fs::read_dir(&args[2]).unwrap().map(|e| e.unwrap().path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(&format!("{}_", args[3]))).collect();
+    names.sort();
+    let mut m = MapData::default();
+    for p in &names {
+        m.merge(data::parse(&std::fs::read(p).unwrap()).unwrap());
+    }
+    let mut bytes = std::fs::read(&args[4]).unwrap();
+    let mut land = kta_core::terrain::Terrain::from_bin(&bytes).expect("a terrain.bin");
+    let unit = f32::from_le_bytes(bytes[28..32].try_into().unwrap());
+    let (n, down, up) = kta_core::raillevel::settle_land(&m, &mut land);
+    for (k, t) in land.t.iter().enumerate() {
+        bytes[36 + k * 2..38 + k * 2].copy_from_slice(&((t / unit).round() as u16).to_le_bytes());
+    }
+    std::fs::write(&args[4], &bytes).unwrap();
+    eprintln!("{n} of {} points changed, {down:.2} to {up:+.2} m", land.t.len());
+}
+
 /// `kta-datatool --patch-setback <tiles_dir> <region> [--dry]`: pulls the footprints of built
 /// tiles back off the carriageways and rewrites the tiles that changed (every other table is
 /// written back as read). `--dry` only reports.
@@ -1211,6 +1232,9 @@ fn main() {
     if args.get(1).map(String::as_str) == Some("--patch-stations") && args.len() >= 5 {
         return patch_stations(&args);
     }
+    if args.get(1).map(String::as_str) == Some("--patch-railland") && args.len() >= 5 {
+        return patch_railland(&args);
+    }
     if args.get(1).map(String::as_str) == Some("--patch-setback") && args.len() >= 4 {
         return patch_setback(&args);
     }
@@ -1219,6 +1243,12 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--patch-roads") && args.len() >= 5 {
         return roads::patch_roads(&args);
+    }
+    if args.get(1).map(String::as_str) == Some("--patch-roadjoins") && args.len() >= 4 {
+        return roads::patch_roadjoins(&args);
+    }
+    if args.get(1).map(String::as_str) == Some("--patch-exits") && args.len() >= 5 {
+        return roads::patch_exits(&args);
     }
     if args.get(1).map(String::as_str) == Some("--patch-roadgaps") && args.len() >= 5 {
         return roads::patch_roadgaps(&args);

@@ -264,6 +264,8 @@ export class Ride {
     private readonly look: Look,
     /** The loaded map's subway tracks (Game.rails), asked for at the first ride. */
     private readonly rails: () => Float32Array | null = () => null,
+    /** Its track in the open with the rail levels (Game.rail_tracks). */
+    private readonly tracks: () => Float32Array | null = () => null,
   ) {
     this.fy = groundY;
     this.car.group.matrixAutoUpdate = false;
@@ -388,7 +390,7 @@ export class Ride {
     if (!h) return;
     if (this.net === undefined) {
       const r = this.rails();
-      this.net = r && r.length ? new RailNet(r) : null;
+      this.net = r && r.length ? new RailNet(r, this.tracks()) : null;
     }
     const B = this.boxes(), A = B[this.box], i = this.track, N = B[h.nb], j = h.ni;
     const off = this.carOff(A, i);

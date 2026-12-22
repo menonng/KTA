@@ -7,12 +7,12 @@
 사용자 PC의 저장공간이 모자라(작업 사본과 빌드 캐시가 13 GB까지 늘어남) 작업을 다시 클라우드로 옮기고 로컬 KTA 폴더는 지우기로 했습니다. 아래 '로컬 세션 시작'은 다음에 진짜 GPU로 잴 때만 봅니다.
 
 - **멈춘 작업이 `wip/…` 브랜치 7개에 있습니다. 끝나지 않았고 검토·시험하지 않았습니다.** 내용을 읽고 이어서 끝낸 뒤 하나씩 작업 브랜치에 병합하고, 병합한 wip 브랜치는 사용자에게 물어보고 지웁니다. wasm은 병합 뒤 다시 빌드합니다
-  - `wip/street-people`: 신호 보고 건너는 행인, 가족, 벤치, 눈길. 거의 끝남. `crosscheck`·`drivecheck`를 새 바탕에서 다시 돌려야 합니다
+  - `wip/street-people`: **병합했습니다**(문서 (93)). 행인·횡단보도 코드를 고치면 `examples/crosscheck`를 돌립니다
   - `wip/side-activities`: 택시 영업, 밤 경주, 정비·도색소. 거의 끝남. 화면 확인이 남았습니다
-  - `wip/rail-heights`: 철도 고가·한강 다리를 땅 굴곡과 상관없이 고르게(`raillevel.rs`, 검사 `railwave`)
-  - `wip/slope-attachments`: 근경 키트·소품이 건물 받침을 따르게(검사 `tools/checks/slopecheck.mjs`)
-  - `wip/station-overlaps`: 서로 뚫는 역 통로(삼각지 (4218, 2400), 공덕 (2397, 1699), 신도림 (-3012, 5281), 불광 (331, -5888)), 검사 `stationcuts`
-  - `wip/road-ends`: 공중에서 끝나는 도로 23~32곳, 보행로 높이 어긋남 259곳, `drivecheck` 0.080 → 0.086회/km 원인 찾기. 지금은 찾는 도구만 있습니다
+  - `wip/rail-heights`: **병합했습니다**(문서 (89)). `seoul.terrain.bin`을 다시 만들면 `kta-datatool --patch-railland web/public/data/tiles seoul web/public/data/seoul.terrain.bin`을 돌립니다
+  - `wip/slope-attachments`: **병합했습니다**(문서 (92)). 벽에 붙는 새 물체는 `terrain.ts`의 `wallBase`·`levelInstance`를 쓰고 `tools/checks/slopecheck.mjs`로 봅니다
+  - `wip/station-overlaps`: **병합했습니다**(문서 (90)). 역 배치를 고치면 `examples/stationcuts`(0이어야 함)와 `stairwalk`를 돌립니다
+  - `wip/road-ends`: **병합했습니다**(문서 (91)). 검사 도구는 이제 땅 높이를 기본으로 씁니다(`LAND=off`로 끔). 타일을 다시 받으면 `--patch-roadgaps` 뒤에 `--patch-roadjoins`와 `--patch-exits`도 돌리고, `levelspots`가 0으로 끝나는지 봅니다
   - `wip/surface-stations`: 지상역 새 형식. 선로 자료를 뽑는 도구만 있습니다
 - 시작하지 못했거나 다시 할 것: 지상역 실제 구조 조사(신길·영등포·신도림·대방·용산·남영 / 이촌·서빙고·한남·DMC·수색·서울역·신촌·가좌, 도림천이 지하인지), 환승 통로 실제 길이와 나뉜 대합실(광화문·신촌·명동), 광화문 모델, 커밋 `404914e` 다시 검토
 - 확인하지 못한 것: (88)에서 고친 건물·도로·간판·공원 나무의 화면, 외벽 셰이더를 고친 뒤의 `flatcheck`(Windows의 진짜 GPU에서만 됨), `rampwalk`·`levelcheck`·`steptime`
