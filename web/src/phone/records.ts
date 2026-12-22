@@ -16,7 +16,7 @@ export interface RecordsDeps {
 const CSS = `
 .ph-app-records { background: #171c22; color: #e8ecef; font: 500 13px/1.45 Pretendard, sans-serif; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 .ph-app-records::-webkit-scrollbar { display: none; }
-.rec { padding: 46px 14px 20px; }
+.rec { padding: 14px 14px 20px; }
 .rec h4 { margin: 0 0 10px; font-size: 19px; font-weight: 800; }
 .rec section { background: #212830; border-radius: 13px; padding: 11px 12px; margin-bottom: 10px; }
 .rec h5 { margin: 0 0 7px; font-size: 12px; font-weight: 700; color: #d9b778; }

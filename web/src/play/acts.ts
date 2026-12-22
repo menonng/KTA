@@ -104,7 +104,7 @@ export function acts(d: ActsDeps) {
     void import('../sim/taxi').then(
       (m) => (taxi = new m.Taxi({ game, play, traffic, map: d.map, card: d.card, lookOf: (i) => d.people.lookOf(i), hours: d.hours, addTime: d.addTime, toast: d.toast })),
     );
-    void import('./sidejobs').then((m) => (side = new m.SideJobs({ game, play, scene: d.scene, camera: d.camera, traffic, people: d.people, hours: d.hours, toast: d.toast, ...d.side })));
+    void import('./sidejobs').then((m) => (side = new m.SideJobs({ game, play, scene: d.scene, camera: d.camera, traffic, people: d.people, cars: d.cars, hours: d.hours, toast: d.toast, ...d.side })));
   };
 
   /** A bat, a pipe or an umbrella swung at a car: its window (play/glass.ts 'bat'), a small dent. */

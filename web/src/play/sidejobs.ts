@@ -4,13 +4,13 @@
 import type { Walker } from '../render/humans';
 import type { PhoneApp } from '../phone/phone';
 import { recordsApp } from '../phone/records';
-import { BodyShop } from './bodyshop';
+import { BodyShop, type ShopDeps } from './bodyshop';
 import { Bubbles } from './jobkit';
 import { records } from './jobrecords';
 import { Races, type RaceDeps } from './races';
 import { TaxiJob, type TaxiJobDeps } from './taxijob';
 
-export type SideDeps = Omit<TaxiJobDeps, 'bubbles'> & RaceDeps & {
+export type SideDeps = Omit<TaxiJobDeps, 'bubbles'> & RaceDeps & ShopDeps & {
   /** Badges for the maps: the race starts and the shops (hud.ts badgeOf). */
   pins: (list: { x: number; z: number; k: string; name: string }[]) => void;
   /** The records page goes on the phone. */
@@ -46,7 +46,7 @@ export class SideJobs {
         go: (p, name) => {
           if (this.taxi.aboard || this.races.racing) return d.toast('지금 일을 마친 뒤에 찾아가세요', 1800);
           d.waypoint(p);
-          d.toast(`${name}(으)로 길을 안내합니다`, 2200);
+          d.toast(`${name} · 길 안내를 시작합니다`, 2200);
         },
       }),
     );

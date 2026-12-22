@@ -8,6 +8,7 @@
 // (catch them on foot). With nobody on the kerb, 도토리콜 offers a pick-up further off: the sign
 // then shows 예약.
 import * as THREE from 'three';
+import { carParts } from '../render/cars';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Play } from './play';
 import type { People, Walker } from '../render/humans';
@@ -142,6 +143,8 @@ export class TaxiJob {
   private line = new JobLine();
   private meterEl: HTMLDivElement | null = null;
   private meterTxt = '';
+  /** Where the sign ended up on the roof: width, depth, height, place (debug). */
+  signAt: number[] = [];
   private sign: { group: THREE.Group; mats: Record<'free' | 'call' | 'busy', THREE.Material[]>; box: THREE.Mesh; halo: THREE.Mesh } | null = null;
   private pin: THREE.Group | null = null;
   private pinT = 0;
@@ -760,9 +763,19 @@ export class TaxiJob {
     const group = new THREE.Group();
     group.name = 'surface:taxisign';
     const mats = { free: mk('빈차', '#a81616', '#ffe9b0'), call: mk('예약', '#0f5a34', '#e6f6d8'), busy: mk('주행', '#3a3832', '#8f887a', 0.45) };
-    // (the roof's middle on the sedan body the taxi uses, where render/cars.ts puts its lamp)
-    const box = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(new THREE.BoxGeometry(0.62, 0.25, 0.26), mats.free);
-    box.position.set(0, 1.61, -0.34);
+    // Just over the lamp the car model has on its roof, wherever that is: the topmost 12 cm of it.
+    const at = new THREE.Box3(), v = new THREE.Vector3();
+    const parts = carParts({ value: 0 }).get('taxi')!.near;
+    let top = 0;
+    for (const q of parts) top = Math.max(top, (q.geo.boundingBox ?? (q.geo.computeBoundingBox(), q.geo.boundingBox!)).max.y);
+    for (const q of parts) {
+      if (q.geo.boundingBox!.max.y < top - 0.12) continue;
+      const a = q.geo.attributes.position;
+      for (let k = 0; k < a.count; k++) if (a.getY(k) > top - 0.12) at.expandByPoint(v.set(a.getX(k), a.getY(k), a.getZ(k)));
+    }
+    const sx = Math.min(0.9, at.max.x - at.min.x + 0.06), sz = Math.min(0.5, at.max.z - at.min.z + 0.05), z = (at.max.z + at.min.z) / 2, y = top - 0.1;
+    const box = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(new THREE.BoxGeometry(sx, 0.25, sz), mats.free);
+    box.position.set(0, y, z);
     const flare = paint(128, 64, (g) => {
       const r = g.createRadialGradient(64, 32, 2, 64, 32, 32);
       r.addColorStop(0, 'rgba(255,214,140,0.5)');
@@ -771,10 +784,11 @@ export class TaxiJob {
       g.fillStyle = r;
       g.fillRect(0, 0, 128, 64);
     });
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), glow(flare, 0.55));
-    halo.position.set(0, 1.62, -0.49);
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.7), glow(flare, 0.4));
+    halo.position.set(0, y, z - sz / 2 - 0.02);
     group.add(box, halo);
     this.d.scene.add(group);
+    this.signAt = [sx, sz, y, z].map((n) => +n.toFixed(2));
     return { group, mats, box: box as THREE.Mesh, halo };
   }
 

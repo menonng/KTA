@@ -10,6 +10,7 @@ import type { Play } from './play';
 import { bmMaterial } from '../render/bmtex';
 import { PAINT_SHARE, TAXI_SHARE } from '../render/cars';
 import { damageTotal } from '../render/damage';
+import { CAR_HALF, type CarInst } from '../render/traffic';
 import { snowTop } from '../render/topsnow';
 import { JobLine, paint, toLocal, toWorld, won } from './jobkit';
 import { records } from './jobrecords';
@@ -18,6 +19,8 @@ export interface ShopDeps {
   game: Game;
   play: Play;
   scene: THREE.Scene;
+  /** The parked cars (CarLayer): none may stand where a booth goes up. */
+  cars: { readonly parkedCars: readonly CarInst[]; takeParked(c: CarInst): void };
   toast: (t: string, ms?: number) => void;
 }
 
@@ -43,7 +46,7 @@ export class BodyShop {
   private wait = 0;
   private near: Site | null = null;
   private line = new JobLine();
-  private work: { site: Site; t: number; done: boolean; cost: number; color: number; plate: string; cleared: boolean; seen: boolean } | null = null;
+  private work: { site: Site; t: number; done: boolean; cost: number; stars: number; color: number; plate: string; cleared: boolean; seen: boolean } | null = null;
   private dark: HTMLDivElement | null = null;
   private mats: ReturnType<typeof makeMats> | null = null;
   /** The last job (debug). */
@@ -106,7 +109,7 @@ export class BodyShop {
     }
     // (no plate in the country starts with 00)
     const plate = `00${'가나다라마거너더러머고노도로모'[Math.floor(Math.random() * 15)]} ${1000 + Math.floor(Math.random() * 9000)}`;
-    this.work = { site: this.near, t: 0, done: false, cost, color, plate, cleared: false, seen: false };
+    this.work = { site: this.near, t: 0, done: false, cost, stars: this.d.play.sighted ? 0 : this.d.play.stars, color, plate, cleared: false, seen: false };
     this.line.set(null);
     return true;
   }
@@ -149,6 +152,9 @@ export class BodyShop {
     if (!w.done && w.t > a + b * 0.8) {
       w.done = true;
       const from = c.color, stars = play.stars;
+      // Did anyone watch it happen? (Never cleared under a policeman's eyes, nor paid for then.)
+      w.seen = play.sighted;
+      if (w.seen) w.cost -= w.stars * SHOP.star;
       c.dmg = undefined;
       c.eng = 0;
       c.fireT = undefined;
@@ -159,8 +165,6 @@ export class BodyShop {
       Object.assign(c, { x, z, yaw: w.site.yaw });
       play.money -= w.cost;
       play.events.push({ k: 'cash' });
-      // Did anyone watch it happen? (Never cleared under a policeman's eyes.)
-      w.seen = play.sighted;
       if (stars > 0 && !w.seen) {
         play.loseHeat();
         w.cleared = true;
@@ -206,10 +210,26 @@ export class BodyShop {
         this.d.scene.remove(s.group);
         s.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
         s.group = null;
-      } else if (!s.group && !s.bad && q < SHOP.build) {
+      } else if (s.group) {
+        if (q < 90) this.clear(s);
+      } else if (!s.bad && q < SHOP.build) {
         this.build(s);
         return;
       }
+    }
+  }
+
+  /** Street parking out of the booth and its drive (the alley bikes of sim/twowheel.ts are set
+   * down as one walks, also after the booth is up); what the player or a service left stays. */
+  private clear(s: Site) {
+    const gone = this.d.cars.parkedCars.filter((c) => {
+      if (Math.abs(c.x - s.x) > 14 || Math.abs(c.z - s.z) > 14 || this.d.play.solids().includes(c)) return false;
+      const [lx, lz] = toLocal(s, c.x, c.z);
+      return Math.abs(lx) < BOOTH.hw + 1 && lz > -BOOTH.hl - 1 && lz < BOOTH.hl + 6;
+    });
+    for (const c of gone) {
+      this.d.cars.takeParked(c);
+      if (c.t < 10) this.d.game.clear_footprint(c.x, c.z, CAR_HALF[c.t][1] + 0.35);
     }
   }
 
@@ -225,6 +245,7 @@ export class BodyShop {
         }
       }
     }
+    this.clear(s);
     const M = (this.mats ??= makeMats());
     const g = new THREE.Group();
     g.name = 'surface:bodyshop';
