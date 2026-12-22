@@ -181,6 +181,20 @@ fn main() {
         s.fs(&w.pads);
         s.fs(&w.plinths());
         s.show("pads plinths");
+        // The pad each building is found to have by the mean of its corners (on it and up to the
+        // reach off it), and the pads over points round its corners and in its middle.
+        let mut s = Sum::new();
+        for (i, b) in w.map.buildings.iter().enumerate() {
+            let n = b.pts.len() as f32;
+            let c = b.pts.iter().fold([0.0f32; 2], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n]);
+            let o = (i % 5) as f32 * 0.08;
+            let (p, q) = (b.pts[0], b.pts[b.pts.len() / 2]);
+            s.fs(&[w.pad_of(c[0], c[1]), w.pad_of(c[0] + o, c[1] - o * 0.5), w.pad_at(c[0], c[1])]);
+            for t in [-0.02, 0.0, 0.05, 0.6] {
+                s.f(w.pad_at(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t));
+            }
+        }
+        s.show("pads found");
     }
 
     // The wall grid: every seventh building corner nudged off its wall, and rays between them.

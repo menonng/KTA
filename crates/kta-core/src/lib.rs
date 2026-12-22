@@ -112,10 +112,6 @@ pub struct World {
     pub terrain: Option<terrain::Terrain>,
     /// Every building's pad: how far the screen lifts it, one height for all of it (`terrain`).
     pub pads: Vec<f32>,
-    /// The buildings by the mean of their corners (`pad_of`), 1 m cells.
-    pad_ix: geom::FastMap<(i32, i32), Vec<u32>>,
-    /// Buildings by the 32 m squares their outlines' boxes touch (`pad_at`).
-    foot_ix: geom::FastMap<(i32, i32), Vec<u32>>,
     /// The small steps of a hillside pilot zone (crate::hill, `set_hill`).
     pub hill: Option<hill::Hill>,
     /// Buildings a hand-built landmark stands in for (crate::campus, `set_campus`): not meshed,
@@ -391,8 +387,6 @@ impl WorldBoot {
             cx_grid: None,
             terrain: None,
             pads: Vec::new(),
-            pad_ix: Default::default(),
-            foot_ix: Default::default(),
             hill: None,
             hidden: Vec::new(),
             campus_set: false,
@@ -732,57 +726,41 @@ impl World {
             }
         }
         drop(s);
-        let _s = prof::span("terrain index");
-        self.pad_ix.clear();
-        for (i, b) in self.map.buildings.iter().enumerate() {
-            let c = mean(&b.pts);
-            self.pad_ix.entry((c[0].floor() as i32, c[1].floor() as i32)).or_default().push(i as u32);
-        }
-        self.foot_ix.clear();
-        for (i, b) in self.map.buildings.iter().enumerate() {
-            let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
-            for p in &b.pts {
-                for k in 0..2 {
-                    lo[k] = lo[k].min(p[k]);
-                    hi[k] = hi[k].max(p[k]);
-                }
-            }
-            if b.pts.len() < 3 {
-                continue;
-            }
-            let c = |v: f32| (v / 32.0).floor() as i32;
-            for z in c(lo[1])..=c(hi[1]) {
-                for x in c(lo[0])..=c(hi[0]) {
-                    self.foot_ix.entry((x, z)).or_default().push(i as u32);
-                }
-            }
-        }
         self.terrain = Some(t);
     }
 
     /// The pad of the building whose corners' mean is (x, z), NaN when there is none there (the
     /// client's layers know their buildings by their outlines: render/terrain.ts padOf).
     pub fn pad_of(&self, x: f32, z: f32) -> f32 {
-        let (cx, cz) = (x.floor() as i32, z.floor() as i32);
-        let mut best = (0.3f32, f32::NAN);
-        for j in -1..=1 {
-            for i in -1..=1 {
-                for &b in self.pad_ix.get(&(cx + i, cz + j)).map(|v| v.as_slice()).unwrap_or(&[]) {
-                    let c = mean(&self.map.buildings[b as usize].pts);
-                    let d = (c[0] - x).hypot(c[1] - z);
-                    if d < best.0 {
-                        best = (d, self.pads[b as usize]);
-                    }
+        if self.pads.is_empty() {
+            return f32::NAN;
+        }
+        // (the mean lies in the footprint's box; of two as near, the one in the first metre
+        // square by row)
+        let mut best = (0.3f32, (i32::MAX, i32::MAX), f32::NAN);
+        for b in self.props.buildings_by([x, z], 0.3) {
+            let c = mean(&self.map.buildings[b as usize].pts);
+            let d = (c[0] - x).hypot(c[1] - z);
+            if d < best.0 || d == best.0 {
+                let k = (c[1].floor() as i32, c[0].floor() as i32);
+                if d < best.0 || (best.1 != (i32::MAX, i32::MAX) && k < best.1) {
+                    best = (d, k, self.pads[b as usize]);
                 }
             }
         }
-        best.1
+        best.2
     }
 
     /// The pad of the building over (x, z), NaN where none stands.
     pub fn pad_at(&self, x: f32, z: f32) -> f32 {
-        let l = self.foot_ix.get(&((x / 32.0).floor() as i32, (z / 32.0).floor() as i32));
-        l.and_then(|l| l.iter().find(|&&b| geom::point_in_polygon([x, z], &self.map.buildings[b as usize].pts))).map_or(f32::NAN, |&b| self.pads[b as usize])
+        if self.pads.is_empty() {
+            return f32::NAN;
+        }
+        let over = |&b: &u32| {
+            let pts = &self.map.buildings[b as usize].pts;
+            pts.len() >= 3 && geom::point_in_polygon([x, z], pts)
+        };
+        self.props.buildings_by([x, z], 0.0).find(over).map_or(f32::NAN, |b| self.pads[b as usize])
     }
 
     /// The plinths under buildings lifted clear of the land on their downhill side

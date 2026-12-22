@@ -1381,6 +1381,16 @@ impl Props {
         !matches!(self.keep, Keep::Cell(_))
     }
 
+    /// The buildings whose footprint's box comes within r (up to 0.5 m) of p, by index.
+    pub fn buildings_by(&self, p: P2, r: f32) -> impl Iterator<Item = u32> + '_ {
+        // (a hair wider for rounding)
+        let r = r + 0.01;
+        self.ix.bld_grid.at(p).iter().copied().filter(move |&i| {
+            let b = self.ix.bld_box[i as usize];
+            p[0] >= b[0] - r && p[0] <= b[2] + r && p[1] >= b[1] - r && p[1] <= b[3] + r
+        })
+    }
+
     /// The downtown cells the placement dresses as the city centre (the renderer paves them).
     pub fn downtown(&self) -> &Downtown {
         &self.ix.downtown

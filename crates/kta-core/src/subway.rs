@@ -1019,9 +1019,16 @@ pub fn strip_above_buildings(m: &mut MapData) -> usize {
         }
         let n = b.pts.len() as f32;
         let mid = [b.pts.iter().map(|p| p[0]).sum::<f32>() / n, b.pts.iter().map(|p| p[1]).sum::<f32>() / n];
+        let (lo, hi) = b.pts.iter().fold(([f32::MAX; 2], [f32::MIN; 2]), |(l, h), p| ([l[0].min(p[0]), l[1].min(p[1])], [h[0].max(p[0]), h[1].max(p[1])]));
         !st.iter().any(|(c, yaw, _, line, _)| {
-            let f = frame(*c, *yaw);
             let hz = line_cars(*line) * 10.0 + 12.0;
+            // (most buildings are nowhere near: the middle out of the hall's reach, the station
+            // out of the outline's box)
+            let far = hz + 20.0;
+            if dist2(mid, *c) > far * far && (c[0] < lo[0] - 1.0 || c[0] > hi[0] + 1.0 || c[1] < lo[1] - 1.0 || c[1] > hi[1] + 1.0) {
+                return false;
+            }
+            let f = frame(*c, *yaw);
             let over = |p: P2| {
                 let l = f.local(p);
                 l[0].abs() < 12.0 && l[1].abs() < hz
