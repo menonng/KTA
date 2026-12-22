@@ -44,7 +44,7 @@ fn main() {
     for c in whole_list.chunks(3) {
         let k = (c[0], c[1]);
         let t1 = Instant::now();
-        let mine = w.props.cell(&w.map, k, &g);
+        let mine = w.props.cell(&w.map, k, &g, &|_, _| None);
         worst = worst.max(t1.elapsed().as_secs_f64());
         let want = whole.whole_cell(k, &g);
         if mine.prims != want.prims || mine.insts != want.insts {

@@ -27,6 +27,7 @@ export const GREEN = 0;
 export const YELLOW = 1;
 export const RED = 2;
 
+// (the same numbers as crates/kta-core/src/crossing.rs `signal`, by which people cross)
 const G = 26;
 const Y = 3;
 const AR = 1;
@@ -196,6 +197,11 @@ export class Signals {
     for (let i = 0; i < sites.length; i += 4) this.sites.push({ x: sites[i], z: sites[i + 1], axis: sites[i + 2], offset: (sites[i + 3] * 13.7) % CYCLE });
     for (let i = 0; i < points.length; i += 4) this.points.push({ x: points[i], z: points[i + 1], half: points[i + 2], site: points[i + 3] });
     this.build(heads, stops, groundY);
+  }
+
+  /** The clock the lamps run by (s, within one cycle): the core's pedestrians go by it too. */
+  get clock() {
+    return this.t % CYCLE;
   }
 
   /** Time within the site cycle. */

@@ -5,6 +5,7 @@
 // shop-front furniture) and the meshes are rebuilt only when a set changes.
 
 import { Q } from '../settings';
+import { levelInstance } from './terrain';
 import * as THREE from 'three';
 import { ktx2Loader } from './ktx2';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -39,6 +40,8 @@ export interface ModelInst {
   sy: number;
   sz: number;
   color?: number;
+  /** Hangs on a wall: kept level where the land slopes, this far to either side (render/terrain.ts levelInstance). */
+  level?: number;
 }
 
 interface Part {
@@ -282,6 +285,7 @@ export class ModelLayer {
         list.forEach((it, i) => {
           q.setFromAxisAngle(up, it.yaw);
           inst.compose(p.set(it.x, it.y, it.z), q, s.set(it.sx, it.sy, it.sz));
+          if (it.level) levelInstance(inst.elements, 0, Math.cos(it.yaw), -Math.sin(it.yaw), it.level, false);
           part.mesh!.setMatrixAt(i, m4.multiplyMatrices(inst, part.local));
           part.mesh!.setColorAt(i, c.set(it.color ?? 0xffffff));
         });

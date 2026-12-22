@@ -90,7 +90,7 @@ pub struct Joints {
 }
 
 fn key(p: P2) -> (i32, i32) {
-    ((p[0] * 10.0).round() as i32, (p[1] * 10.0).round() as i32)
+    crate::data::vkey(p)
 }
 
 fn car(kind: u8) -> bool {

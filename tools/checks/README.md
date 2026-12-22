@@ -6,6 +6,7 @@
 cd web && npm run build && npx vite preview --host 127.0.0.1 --port 5184
 node tools/checks/progs.mjs 5184 ultra 2,-1                 # 첫 화면 셰이더 프로그램 수 (낮음 110·높음 130·최상 133)
 node tools/checks/shot.mjs 5184 after ultra                 # 같은 장면 밝기 재기와 사진 (T=21 밤, VARS로 비교)
+node tools/checks/streetsim.mjs 5                          # 브라우저 없이 행인·신호·차를 같이 돌려 건넌 때와 차와 닿은 횟수 세기
 node tools/checks/nav.mjs 5184 0,0 t1                       # 길찾기 경로
 node tools/checks/crashdrive.mjs 5184 t1 high 4,0 straight,turns,alley 45   # 자동 주행 충돌 기록
 node tools/checks/handling.mjs 5184 t1 low 2,-1 straight,turns,alley 40     # 차 다루기 장면
@@ -15,6 +16,7 @@ H2=1 node tools/checks/pages.mjs web/dist 5184 &                          # Clou
 H2=1 REPEAT=1 NET=50,20 node tools/checks/loadline.mjs 5184 high 0,0 t1   # 시작 시간표: 받은 파일·50 ms 넘는 멈춤·단계별 시간 (NET=Mbit/s,지연 ms)
 KTA_GPU=1 node tools/checks/views.mjs 5184 t1 ultra views.json              # 목록에 적은 자리들의 사진 (고치기 전후 비교)
 KTA_GPU=1 node tools/checks/flatcheck.mjs 5184 ultra                       # 조건문 양쪽을 다 도는 셰이더 찾기 (Windows, 0이어야 함)
+node tools/checks/slopecheck.mjs 2,-1,1                      # 비탈에서 벽에 붙은 간판·셔터·외벽 부품이 벽을 따르는지 (브라우저 없이 5초, 고친 뒤 모두 >0.3 m가 1.2 % 이하)
 ```
 
 - `KTA_GPU=1`이면 진짜 그래픽 카드로 창을 띄워 그립니다(내 PC). 없으면 소프트웨어 렌더러입니다.

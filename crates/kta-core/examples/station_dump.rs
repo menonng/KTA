@@ -45,7 +45,10 @@ fn main() {
             Some(b) => b.merge(m),
         }
     }
-    let m = map.unwrap();
+    // (settled as the game does on loading a map)
+    let mut m = map.unwrap();
+    subway::settle_entrances(&mut m.entrances);
+    Underground::settle_against_halls(&mut m);
     let u = Underground::new(&m);
     // Station boxes: name, line, centre, platform floor, axis.
     struct Boxed {

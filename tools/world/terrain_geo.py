@@ -28,6 +28,10 @@ GEDTM30 stands ~1.8 m higher on the flats: buildings left in it, another vertica
 
 Usage: python3 -I tools/world/terrain_geo.py <data dir> <region> (<dem prefix> | --synthetic) [--base 9.6] [--out <file>]
 (--out writes elsewhere than <data dir>/<region>.terrain.bin, e.g. to compare before switching.)
+
+Then run `kta-datatool --patch-railland <data dir>/tiles <region> <data dir>/<region>.terrain.bin`:
+the source's spot heights stand on the metro's viaducts too, and leave a ridge along them
+(kta_core::raillevel::settle_land).
 """
 import json
 import math

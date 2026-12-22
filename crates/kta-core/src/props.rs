@@ -79,7 +79,14 @@ pub struct Prim {
     pub yaw: f32,
     pub pitch: f32,
     pub size: [f32; 3],
+    /// Drawn lifted by this (the pad of the building it is on, crate::terrain), not by the land
+    /// under it; NO_PAD off the buildings.
+    pub pad: f32,
 }
+/// No pad of its own: bends with the land.
+pub const NO_PAD: f32 = f32::MIN;
+/// The y of the vertex attribute `ktaPad` that switches its x on (web/src/render/terrain.ts PAD_ON).
+const PAD_ON: f32 = 4096.0;
 
 const fn rgb(c: u32) -> [u8; 4] {
     [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]
@@ -121,10 +128,13 @@ pub struct PropMesh {
     pub nrm: Vec<i8>,
     pub col: Vec<u8>,
     pub idx: Vec<u32>,
+    /// (pad, PAD_ON) or (0, 0) per vertex; empty when nothing in the cell has a pad.
+    pub pad: Vec<f32>,
 }
 
 impl PropMesh {
     fn clear(&mut self) {
+        self.pad.clear();
         self.pos.clear();
         self.nrm.clear();
         self.col.clear();
@@ -786,6 +796,9 @@ pub struct Props {
     pub bare: HashSet<u32>,
     /// x, z, yaw, width, length
     pub crosswalks: Vec<f32>,
+    /// Per crosswalk: signal site (-1: a zebra without signals), signal group of the road it
+    /// crosses, road kind (`road::*`).
+    pub crosswalk_info: Vec<[i32; 3]>,
     /// x, z, height of the street lamps' heads
     pub lamps: Vec<f32>,
     /// Tactile paving: x, y, z, yaw, size x, size z, kind (TACTILE_*). Lines run along local z.
@@ -1103,6 +1116,9 @@ impl EntCells {
     }
 }
 
+/// From this drop on a building has lower storeys of its own (web/src/render/terrain.ts).
+const LOWER_STOREY: f32 = 2.8;
+
 /// Raise what stands on the ground onto the walking surface (raised pavements, ramps, platforms).
 fn lift_prims(v: &mut [Prim], g: &dyn Fn(P2) -> f32) {
     for pr in v {
@@ -1133,6 +1149,7 @@ impl Props {
             ents: EntCells::default(),
             wire_spans: Vec::new(),
             crosswalks: Vec::new(),
+            crosswalk_info: Vec::new(),
             lamps: Vec::new(),
             tactile: Vec::new(),
             platforms: Vec::new(),
@@ -1257,7 +1274,8 @@ impl Props {
     /// again (each from its own random stream, against the kept index) and only what stands in
     /// the cell is kept; the map-wide clutter of the cell joins it, and the lot is raised onto the
     /// walking surface `g`.
-    pub fn cell(&self, m: &MapData, k: Key, g: &dyn Fn(P2) -> f32) -> PropCell {
+    /// `pad`: a building's pad and how far it stands over the land at a point, on sloping land.
+    pub fn cell(&self, m: &MapData, k: Key, g: &dyn Fn(P2) -> f32, pad: &dyn Fn(u32, P2) -> Option<(f32, f32)>) -> PropCell {
         let lo = [k.0 as f32 * CELL, k.1 as f32 * CELL];
         let hi = [lo[0] + CELL, lo[1] + CELL];
         let mut p = Props::empty(Keep::Cell(k));
@@ -1267,7 +1285,29 @@ impl Props {
         if !self.bare.is_empty() {
             blds.retain(|b| !self.bare.contains(b));
         }
-        p.place_buildings(&mut ctx, Some(&blds));
+        for &bi in &blds {
+            let (np, ni) = (p.cells.get(&k).map_or(0, Vec::len), p.insts.get(&k).map_or(0, Vec::len));
+            p.place_buildings(&mut ctx, Some(&[bi]));
+            // What is on the roof or up on the wall goes up with the building; what stands at its
+            // foot stays on the street, and so does a shop front's shutter box where the building
+            // has lower storeys there (web/src/render/terrain.ts wallBase: the same rule).
+            let roof = m.buildings[bi as usize].height.max(3.0);
+            let on_it = |y: f32, d: f32| y >= roof - 0.01 || (y > 2.5 && (d <= LOWER_STOREY || y >= 4.6));
+            for pr in p.cells.get_mut(&k).map_or(&mut [][..], |v| &mut v[np..]) {
+                if let Some((h, d)) = pad(bi, [pr.pos[0], pr.pos[2]]) {
+                    if on_it(pr.pos[1], d) {
+                        pr.pad = h;
+                    }
+                }
+            }
+            for it in p.insts.get_mut(&k).map_or(&mut [][..], |v| &mut v[ni..]) {
+                if let Some((_, d)) = pad(bi, [it[1], it[3]]) {
+                    if on_it(it[2], d) {
+                        it[2] += d;
+                    }
+                }
+            }
+        }
         // Road props stand within the road's half width + 4 m (the index boxes carry + 6 m).
         let mut roads: Vec<u32> = self.ix.road_grid.ids_in(lo, hi).into_iter().map(|s| self.ix.road_segs[s as usize].road).collect();
         roads.sort_unstable();
@@ -1368,13 +1408,13 @@ impl Props {
             + (self.wire_spans.capacity() + self.parked.capacity() + self.crosswalks.capacity() + self.lamps.capacity() + self.tactile.capacity()) * 4
     }
     fn bx(&mut self, pos: [f32; 3], yaw: f32, size: [f32; 3], color: [u8; 4]) {
-        self.add(Prim { shape: SHAPE_BOX, segs: 0, color, pos, yaw, pitch: 0.0, size });
+        self.add(Prim { shape: SHAPE_BOX, segs: 0, color, pos, yaw, pitch: 0.0, size, pad: NO_PAD });
     }
     fn cyl(&mut self, pos: [f32; 3], r: f32, h: f32, segs: u8, color: [u8; 4]) {
-        self.add(Prim { shape: SHAPE_CYL, segs, color, pos, yaw: 0.0, pitch: 0.0, size: [r * 2.0, h, r * 2.0] });
+        self.add(Prim { shape: SHAPE_CYL, segs, color, pos, yaw: 0.0, pitch: 0.0, size: [r * 2.0, h, r * 2.0], pad: NO_PAD });
     }
     fn ico(&mut self, pos: [f32; 3], yaw: f32, size: [f32; 3], color: [u8; 4]) {
-        self.add(Prim { shape: SHAPE_ICO, segs: 0, color, pos, yaw, pitch: 0.0, size });
+        self.add(Prim { shape: SHAPE_ICO, segs: 0, color, pos, yaw, pitch: 0.0, size, pad: NO_PAD });
     }
 
     /// Wall and roof props of the buildings (all, or the listed ones in index order).
@@ -1666,7 +1706,7 @@ impl Props {
                     for r in 0..rows {
                         let p = [o[0], o[1] + r as f32 * 1.5];
                         if fits(p, w * 0.5) {
-                            self.add(Prim { shape: SHAPE_BOX, segs: 0, color: tx(0x1c2a44, tl::SOLAR), pos: [p[0], h + 0.75, p[1]], yaw: 0.0, pitch: 0.45, size: [w, 0.05, 1.05] });
+                            self.add(Prim { shape: SHAPE_BOX, segs: 0, color: tx(0x1c2a44, tl::SOLAR), pos: [p[0], h + 0.75, p[1]], yaw: 0.0, pitch: 0.45, size: [w, 0.05, 1.05], pad: NO_PAD });
                             self.bx([p[0], h + 0.35, p[1] + 0.3], 0.0, [w, 0.7, 0.04], tx(0x9a9da0, tl::STEEL));
                         }
                     }
@@ -1868,6 +1908,7 @@ impl Props {
                     if !doubled {
                         cw_cells.entry(cell).or_default().push(self.crosswalks.len());
                         self.crosswalks.extend_from_slice(&[cpos[0], cpos[1], yaw, r.width, 3.6]);
+                        self.crosswalk_info.push([site, if site >= 0 { group_of(site as usize, dir) as i32 } else { 0 }, base as i32]);
                     }
                     if site < 0 {
                         continue;
@@ -2909,8 +2950,16 @@ impl Props {
     /// Mesh a cell's primitives into the scratch buffer.
     pub fn build_mesh(&mut self, prims: &[Prim]) -> usize {
         self.scratch.clear();
+        let padded = prims.iter().any(|p| p.pad != NO_PAD);
         for pr in prims {
             emit(&mut self.scratch, pr);
+            if padded {
+                let on = pr.pad != NO_PAD;
+                let n = self.scratch.pos.len() / 3;
+                while self.scratch.pad.len() < n * 2 {
+                    self.scratch.pad.extend_from_slice(&if on { [pr.pad, PAD_ON] } else { [0.0; 2] });
+                }
+            }
         }
         self.scratch.idx.len()
     }
@@ -3186,7 +3235,7 @@ mod tests {
         let listed: HashSet<Key> = glob.cell_list().chunks(3).map(|c| (c[0], c[1])).collect();
         let (mut prims, mut insts) = (0, 0);
         for k in keys {
-            let a = glob.cell(&m, k, &ground);
+            let a = glob.cell(&m, k, &ground, &|_, _| None);
             let b = whole.whole_cell(k, &ground);
             assert_eq!(a.prims, b.prims, "primitives of cell {k:?}");
             assert_eq!(a.insts, b.insts, "instances of cell {k:?}");
@@ -3195,6 +3244,26 @@ mod tests {
             insts += a.insts.len();
         }
         assert!(prims > 5000 && insts > 3000, "prims {prims} insts {insts}");
+        // On sloping land what is on the roofs goes up with the building, the street's things not.
+        let (mut up, mut all) = (0, 0);
+        for k in glob.cell_list().chunks(3).map(|c| (c[0], c[1])) {
+            let flat = glob.cell(&m, k, &ground, &|_, _| None);
+            let c = glob.cell(&m, k, &ground, &|_, _| Some((7.0, 1.5)));
+            assert_eq!(flat.prims.len(), c.prims.len());
+            for (a, b) in flat.prims.iter().zip(&c.prims) {
+                assert!(a.pos == b.pos && (b.pad == NO_PAD || (b.pad == 7.0 && b.pos[1] > 2.5)));
+                up += (b.pad != NO_PAD) as usize;
+            }
+            for (a, b) in flat.insts.iter().zip(&c.insts) {
+                let roofed = matches!(a[0] as u8, K_TOWER | K_TANK | K_ROOFROOM);
+                assert_eq!(b[2], if roofed || b[2] != a[2] { a[2] + 1.5 } else { a[2] });
+                all += roofed as usize;
+            }
+            glob.scratch.clear();
+            let n = glob.build_mesh(&c.prims);
+            assert!(n == 0 || glob.scratch.pad.is_empty() || glob.scratch.pad.len() / 2 == glob.scratch.pos.len() / 3);
+        }
+        assert!(up > 100 && all > 10, "lifted {up}, roof kit {all}");
         // Each wire span is drawn as its straight pieces.
         let segs = Props::wire_segments(&glob.wire_spans);
         let pieces: f32 = glob.wire_spans.chunks(8).map(|s| s[7]).sum();
