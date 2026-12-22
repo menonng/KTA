@@ -17,10 +17,11 @@
 // elderly have their own, quieter mixes. Nobody's choice depends on anything but age, sex, build,
 // place, hour and weather.
 import { ACT, ACT_NAME } from '../render/acts';
-import type { People } from '../render/humans';
+import { SEATED, SKIPS, type People } from '../render/humans';
+import type { Families } from './families';
 
-const STAND_MASK = 7, STAND_WINDOW = 2, STAND_SMOKE = 3, STAND_WAIT = 4, STAND_CHAT = 5, STAND_SIGNAL = 6;
-const IN_GROUP = 8, JOGGING = 16, GROUP_LEAD = 32;
+const STAND_MASK = 7, STAND_WINDOW = 2, STAND_SMOKE = 3, STAND_WAIT = 4, STAND_CHAT = 5, STAND_SIGNAL = 6, STAND_SIT = 7;
+const IN_GROUP = 8, JOGGING = 16, GROUP_LEAD = 32, SKIPPING = 128;
 
 export interface LifeDeps {
   people: People;
@@ -40,6 +41,8 @@ export interface LifeDeps {
   campus(x: number, z: number): boolean;
   /** Office district (more suits, coffee, calls). */
   offices(x: number, z: number): boolean;
+  /** Who is out with a child (sim/families.ts). */
+  families?: Families;
 }
 
 const hash = (a: number, b: number) => {
@@ -88,6 +91,8 @@ export class StreetLife {
       if (!(x < 1e5)) {
         P.actOf[i] = 0;
         P.sway[i] = 0;
+        P.poseOf[i] = 0;
+        P.sitW[i] = 0;
         continue;
       }
       const inf = info[i];
@@ -103,6 +108,7 @@ export class StreetLife {
       const slot = Math.floor((this.t + period * hash(i, 3)) / period);
       const r = hash(i, slot), r2 = hash(i + 7919, slot);
       let act: number = ACT.none;
+      P.poseOf[i] = st === STAND_SIT ? SEATED : inf & SKIPPING ? SKIPS : 0;
       let sway = 0;
       if (inf & JOGGING) act = r < 0.4 ? ACT.buds : ACT.none;
       else if (umb > 0 && !kid && hash(i, 991) < umb) act = st === STAND_SMOKE ? ACT.smoke : ACT.umbrella;
@@ -114,6 +120,8 @@ export class StreetLife {
         // Waiting to cross: the phone comes out, companions talk, the rest look across (the old
         // and children mostly do).
         else if (st === STAND_SIGNAL) act = kid ? ACT.none : inf & IN_GROUP ? (r < 0.5 ? ACT.talk : r < 0.7 ? ACT.text : ACT.none) : r < (old ? 0.12 : 0.5) ? ACT.text : r < (old ? 0.16 : 0.62) ? ACT.call : ACT.none;
+        // On a bench: the phone, a talk, a call, or just sitting.
+        else if (st === STAND_SIT) act = kid ? ACT.none : inf & IN_GROUP ? (r < 0.6 ? ACT.talk : r < 0.75 ? ACT.text : ACT.none) : r < (old ? 0.1 : 0.55) ? ACT.text : r < (old ? 0.15 : 0.65) ? ACT.call : ACT.none;
         else if (st === STAND_WAIT) act = r < 0.5 ? ACT.text : r < 0.65 ? ACT.call : ACT.none;
         else {
           const sight = this.sightNear(cv[i * 4], cv[i * 4 + 1]);
@@ -123,8 +131,11 @@ export class StreetLife {
             cv[i * 4 + 2] = Math.atan2(sight.x - cv[i * 4], sight.z - cv[i * 4 + 1]);
           } else act = r < 0.55 ? ACT.text : r < 0.72 ? ACT.call : ACT.none;
         }
+      } else if (this.d.families && this.d.families.childOf[i] >= 0 && inf & IN_GROUP) {
+        // Out with a child: talking to them, eyes on the way, seldom on the phone.
+        act = r < 0.35 ? ACT.talk : r < 0.45 ? ACT.shopping : r < 0.52 ? ACT.bag : ACT.none;
       } else if (kid) {
-        act = r < 0.35 ? ACT.packs : ACT.none;
+        act = inf & SKIPPING ? ACT.none : r < 0.35 ? ACT.packs : ACT.none;
       } else if (old) {
         act = r < 0.08 ? ACT.text1 : r < 0.12 ? ACT.call : r < 0.24 ? ACT.shopping : ACT.none;
       } else {
@@ -157,6 +168,10 @@ export class StreetLife {
     }
   }
 
+  info() {
+    return this.d.info();
+  }
+
   private sightNear(x: number, z: number) {
     for (const s of this.d.people.interests) {
       if (!s.up) continue;
@@ -179,13 +194,13 @@ export class StreetLife {
     const acts: Record<string, number> = {};
     const states: Record<string, number> = {};
     const ages: Record<string, number> = {};
-    const STATES = ['walking', 'standing', 'window', 'smoking', 'corner', 'chatting', 'at a crossing'];
+    const STATES = ['walking', 'standing', 'window', 'smoking', 'corner', 'chatting', 'at a crossing', 'on a bench'];
     const rows: [number, string, string, string][] = [];
     for (const { i } of idx.slice(0, n)) {
       const a = ACT_NAME[P.actOf[i]] ?? '?';
       acts[a] = (acts[a] ?? 0) + 1;
       const inf = info[i];
-      const s = (inf & JOGGING ? 'jogging' : STATES[inf & STAND_MASK] ?? '?') + (inf & IN_GROUP ? ' (group)' : '');
+      const s = (inf & JOGGING ? 'jogging' : inf & SKIPPING ? 'skipping' : STATES[inf & STAND_MASK] ?? '?') + (inf & IN_GROUP ? ' (group)' : '');
       states[s] = (states[s] ?? 0) + 1;
       if (P.sway[i]) states['drunk sway'] = (states['drunk sway'] ?? 0) + 1;
       const age = P.profileOf(i).age;

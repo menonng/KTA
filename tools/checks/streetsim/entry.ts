@@ -7,7 +7,7 @@ import { Crossings } from '../../../web/src/sim/crossings';
 
 const PARKED = 1e5, CROSSING = 64;
 
-export function open(wasm: BufferSource, tiles: Uint8Array, crowd: number) {
+export function open(wasm: BufferSource, tiles: Uint8Array, crowd: number, parks: { o: number[] }[]) {
   const ex = initSync({ module: wasm });
   const game = new Game(tiles, 20261127, crowd);
   game.release_boot?.();
@@ -20,7 +20,17 @@ export function open(wasm: BufferSource, tiles: Uint8Array, crowd: number) {
   for (let i = 0; i < st.length; i += 4) if (st[i + 3] === 3 || st[i + 3] === 4) med.push([st[i], st[i + 1]]);
   traffic.setBusStops(med);
   const crossings = new Crossings(game, ex.memory, signals, traffic, { car: null, police: [], wrecks: [] });
-  return { game, memory: ex.memory as WebAssembly.Memory, traffic, signals, crossings };
+  // benches of the parks (as sim/seats.ts), and every sixteenth person a child out with somebody
+  const seats: number[] = [];
+  for (const b of parks) for (let k = 0; k + 5 < b.o.length; k += 6) if (b.o[k] === 1) for (const u of [-0.4, 0.4]) seats.push(b.o[k + 1] + Math.cos(b.o[k + 3]) * u + Math.sin(b.o[k + 3]) * 0.03, b.o[k + 2] - Math.sin(b.o[k + 3]) * u + Math.cos(b.o[k + 3]) * 0.03, b.o[k + 3]);
+  game.set_seats(new Float32Array(seats));
+  game.set_crowd_rest(1);
+  let kids = 0;
+  for (let i = 40; i < crowd; i += 12) for (let l = i - 1; l > i - 12; l--) if (game.pair_child(i, l)) {
+    kids++;
+    break;
+  }
+  return { kids, seats: seats.length / 3, game, memory: ex.memory as WebAssembly.Memory, traffic, signals, crossings };
 }
 
 export interface Report {
@@ -35,7 +45,8 @@ export function run(S: ReturnType<typeof open>, x: number, z: number, minutes: n
   traffic.cars.length = 0;
   traffic.target = cars;
   let t0 = crossings.tally();
-  const r = { waiting: 0, mostWaiting: 0, onCrossing: 0, people: 0, hitMoving: 0, hitCrossing: 0, hitStanding: 0, worst: [] as unknown[], carV: 0, carN: 0, stuck: 0, coreMs: 0, trafficMs: 0, frames: 0, starts: {} as object, bandHold: 0 };
+  const sat0 = game.crowd_sat();
+  const r = { sitting: 0, satDown: 0, waiting: 0, mostWaiting: 0, onCrossing: 0, people: 0, hitMoving: 0, hitCrossing: 0, hitStanding: 0, worst: [] as unknown[], carV: 0, carN: 0, stuck: 0, coreMs: 0, trafficMs: 0, frames: 0, starts: {} as object, bandHold: 0 };
   const touching = new Set<number>();
   const all = Math.round(((minutes + 1) * 60) / dt);
   for (let f = 0; f < all; f++) {
@@ -63,6 +74,7 @@ export function run(S: ReturnType<typeof open>, x: number, z: number, minutes: n
       if (!(px < PARKED)) continue;
       r.people++;
       if ((info[i] & 7) === 6) w++;
+      if ((info[i] & 7) === 7) r.sitting++;
       const on = (info[i] & CROSSING) !== 0;
       if (on) r.onCrossing++;
       for (let k = 0; k < traffic.cars.length; k++) {
@@ -92,6 +104,7 @@ export function run(S: ReturnType<typeof open>, x: number, z: number, minutes: n
   const t1 = crossings.tally() as Record<string, number>, s0 = t0 as Record<string, number>;
   r.starts = Object.fromEntries(Object.keys(t1).map((k) => [k, k === 'meanWait' ? t1[k] : t1[k] - s0[k]]));
   const n = r.frames;
+  r.satDown = game.crowd_sat() - sat0;
   const avg = (v: number) => +(v / n).toFixed(3);
-  return { at: [x, z], minutes, ...r, waiting: avg(r.waiting), onCrossing: avg(r.onCrossing), people: avg(r.people), carV: +(r.carV / Math.max(1, r.carN)).toFixed(2), cars: avg(r.carN), carN: undefined, stuck: +(r.stuck / Math.max(1, r.carN)).toFixed(3), bandHold: avg(r.bandHold), coreMs: avg(r.coreMs), trafficMs: avg(r.trafficMs), clockDiff: crossings.clock() };
+  return { at: [x, z], minutes, ...r, sitting: avg(r.sitting), waiting: avg(r.waiting), onCrossing: avg(r.onCrossing), people: avg(r.people), carV: +(r.carV / Math.max(1, r.carN)).toFixed(2), cars: avg(r.carN), carN: undefined, stuck: +(r.stuck / Math.max(1, r.carN)).toFixed(3), bandHold: avg(r.bandHold), coreMs: avg(r.coreMs), trafficMs: avg(r.trafficMs), clockDiff: crossings.clock() };
 }

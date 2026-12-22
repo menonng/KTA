@@ -29,7 +29,7 @@ const head = Buffer.alloc(8 + 4 * parts.length);
 head.write('KTAM');
 head.writeUInt32LE(parts.length, 4);
 parts.forEach((p, i) => head.writeUInt32LE(p.length, 8 + 4 * i));
-const S = open(fs.readFileSync(path.join(web, 'src/wasm/kta_wasm_bg.wasm')), new Uint8Array(Buffer.concat([head, ...parts])), +crowd);
+const S = open(fs.readFileSync(path.join(web, 'src/wasm/kta_wasm_bg.wasm')), new Uint8Array(Buffer.concat([head, ...parts])), +crowd, JSON.parse(fs.readFileSync(path.join(web, 'public/data/seoul.parks.json'), 'utf8')).blocks);
 for (const p of at.length ? at : ['5500,-900', '4500,-300', '3700,-900', '100,-6300']) {
   const [x, z] = p.split(',').map(Number);
   console.log(JSON.stringify(run(S, x, z, +min, +cars)));

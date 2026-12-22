@@ -321,7 +321,7 @@ export class Provocations {
     for (let i = 0, k = 0; k < cv.length; i++, k += 4) {
       const dx = cv[k] - px, dz = cv[k + 1] - pz;
       if (Math.abs(dx) > 2.6 || Math.abs(dz) > 2.6 || !(cv[k] < 1e5)) continue;
-      if (Math.abs((crowdY[i] ?? py) - py) > 1.2 || this.tried.has(i) || play.victims.of(i)) continue;
+      if (Math.abs((crowdY[i] ?? py) - py) > 1.2 || this.tried.has(i) || play.victims.of(i) || people.sitW[i] > 0) continue;
       const dd = Math.hypot(dx, dz);
       const p = people.profileOf(i);
       const elderly = p.style === 'old' || p.age === '70up';
@@ -710,7 +710,7 @@ export class Provocations {
     const R = c.forced ? 80 : 16;
     for (let i = 0, k = 0; k < cv.length; i++, k += 4) {
       const dx = cv[k] - mx, dz = cv[k + 1] - mz;
-      if (Math.abs(dx) > R || Math.abs(dz) > R || !(cv[k] < 1e5) || play.victims.of(i)) continue;
+      if (Math.abs(dx) > R || Math.abs(dz) > R || !(cv[k] < 1e5) || play.victims.of(i) || people.sitW[i] > 0) continue;
       const dd = Math.hypot(dx, dz);
       if (dd < 4 || dd > R || Math.abs((crowdY[i] ?? 0) - this.pv[1]) > 1.5) continue;
       const p = people.profileOf(i);
@@ -874,7 +874,7 @@ export class Provocations {
       for (let i = 0, k = 0; k < cv.length; i++, k += 4) {
         const dx = cv[k] - px, dz = cv[k + 1] - pz;
         const R = c.forced ? 80 : 14;
-        if (Math.abs(dx) > R || Math.abs(dz) > R || !(cv[k] < 1e5) || play.victims.of(i)) continue;
+        if (Math.abs(dx) > R || Math.abs(dz) > R || !(cv[k] < 1e5) || play.victims.of(i) || people.sitW[i] > 0) continue;
         const p = people.profileOf(i);
         if (p.style === 'child' || p.style === 'old') continue;
         if (Math.abs((crowdY[i] ?? 0) - this.pv[1]) > 1.5) continue;
@@ -1071,6 +1071,11 @@ export class Provocations {
    * spoken in the speaker's voice: elders in the old man's or woman's, the drunk in his own,
    * bystanders by sex (VOICES), the protagonist in his.
    */
+  /** A passer-by's word, shown over them (sim/regard.ts). */
+  remark(who: Spot, text: string) {
+    this.say(who, text, 'film');
+  }
+
   private say(who: Spot | null, line: string | Line, tone: string, delay = 0, life = 2.8) {
     const text = typeof line === 'string' ? line : line.say;
     if (typeof line !== 'string') {
@@ -1179,7 +1184,7 @@ export class Provocations {
     const px = this.pv[0], pz = this.pv[2];
     let best = -1, bd = Infinity, any = -1, ad = Infinity;
     for (let i = 0, k = 0; k < cv.length; i++, k += 4) {
-      if (!(cv[k] < 1e5) || play.victims.of(i)) continue;
+      if (!(cv[k] < 1e5) || play.victims.of(i) || people.sitW[i] > 0) continue;
       const d = Math.hypot(cv[k] - px, cv[k + 1] - pz);
       if (d > 60) continue;
       const p = people.profileOf(i);

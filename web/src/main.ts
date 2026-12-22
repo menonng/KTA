@@ -103,6 +103,9 @@ import { StreetLife } from './sim/streetlife';
 import { Carried } from './render/carried';
 import { Resist } from './play/resist';
 import { Crossings } from './sim/crossings';
+import { Families } from './sim/families';
+import { Seats } from './sim/seats';
+import { Regard } from './sim/regard';
 import { ACT_NAME } from './render/acts';
 import { Glass, TRAIN_GLASS, causeOf } from './play/glass';
 import { carGlassHook } from './render/damage';
@@ -822,8 +825,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const OFFICES = ['시청역', '광화문역', '종각역', '을지로입구역', '을지로3가역', '종로3가역', '서울역', '여의도역', '여의나루역', '공덕역', '충정로역', '서대문역'];
   // What the weather does to the street (sim/weatherlife.ts): road grip, traffic, crowd, umbrellas, dress, sounds, HUD icon.
   const weatherLife = new WeatherLife({ climate, play, traffic, people, audio, sky: (s) => hud.setSky(s) });
+  const families = new Families(game, people);
   const life = new StreetLife({
     people,
+    families,
     info: () => new Uint8Array(memory.buffer, game.crowd_info_ptr(), game.crowd_count()),
     hour: () => hours,
     raining: () => climate.air.rate > 0.25,
@@ -843,6 +848,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   play.train = ride;
   // People cross by the lamps, cars stop for people on the crossings (sim/crossings.ts).
   const crossings = new Crossings(game, memory, signals, traffic, play);
+  // Whoever the protagonist stands before, stares at or nearly runs down (sim/regard.ts).
+  const regard = new Regard({ people, say: (who, t) => provoke.remark(who, t), busy: () => game.underground() || ride.inside || play.onBus || play.driving || play.state !== 'play' || play.stars > 0 || provoke.active });
   const resist = new Resist({ play, people, game, train: ride, busy: () => provoke.state().cur !== null });
   play.onViolence = (x, z, w) => resist.violence(x, z, w);
   const setYaw = (y: number) => {
@@ -1812,6 +1819,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       station.showAll = false;
       return renderer.domElement.toDataURL();
     },
+    /** Debug: the crowd posed for another eye (they are culled to the game's own camera), before `frame` from there. */
+    crowdFor: (ex: number, ey: number, ez: number, tx: number, ty: number, tz: number, fov = 55) => {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      camera.position.set(ex, ey, ez);
+      camera.lookAt(tx, ty, tz);
+      camera.updateMatrixWorld();
+      people.update(0, pv[0], pv[1], pv[2], pv[3], pv[4], cv, yv, camera);
+    },
     /** Debug: one full frame (scene, sun shadows centred on the target, post chain at full scale)
      * from an arbitrary eye, drawn synchronously so nothing else moves between two calls. Returns
      * the canvas pixels (RGBA, bottom-up) when `read` is set. Used to measure frame-to-frame shimmer. */
@@ -2323,8 +2339,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     programs: () => (renderer.info.programs ?? []).map((p) => `${p.name}|${p.cacheKey}`),
     nearestPeds: (n = 5) => {
-      const out: { x: number; z: number; yaw: number; d: number }[] = [];
-      for (let i = 0; i < cv.length; i += 4) out.push({ x: cv[i], z: cv[i + 1], yaw: cv[i + 2], d: Math.hypot(cv[i] - pv[0], cv[i + 1] - pv[2]) });
+      const out: { i: number; still: boolean; x: number; z: number; yaw: number; d: number }[] = [];
+      const inf = life.info();
+      for (let i = 0; i < cv.length; i += 4) out.push({ i: i / 4, still: (inf[i / 4] & 7) !== 0, x: cv[i], z: cv[i + 1], yaw: cv[i + 2], d: Math.hypot(cv[i] - pv[0], cv[i + 1] - pv[2]) });
       return out.sort((a, b) => a.d - b.d).slice(0, n);
     },
     freezeTraffic: (on: boolean) => (trafficFrozen = on),
@@ -2379,6 +2396,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     resist: () => resist.state(),
     /** People and signals (sim/crossings.ts): tally(), clock(), waiting(), near(x, z). */
     crossings,
+    /** Children and who they are out with (sim/families.ts); benches (sim/seats.ts, set below). */
+    playerAt: () => Array.from(pv),
+    kids: families.pairs.length,
+    families: () => families.state(new Float32Array(memory.buffer, game.crowd_ptr(), game.crowd_count() * 4), life.info()),
+    seats: () => seats.state(),
+    regard,
     /**
      * Debug: the player attacks the nearest passenger in the car (fists, or a pistol when `gun`),
      * repeated `n` times half a second apart. Returns the bystanders' roles after `wait` s.
@@ -2496,6 +2519,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let fuel: import('./render/fuel').FuelStations | null = null;
   let uses: import('./render/uses').Uses | null = null;
   let parks: import('./render/parks').Parks | null = null;
+  const seats = new Seats({ game, people, models, parks: () => parks, air: () => climate.air });
   let hillside: import('./render/hillside').Hillside | null = null;
   // Foundation walls under buildings lifted on sloping ground (render/plinths.ts).
   const plinthsIn = framesDrawn.then(async () => {
@@ -2702,6 +2726,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     crossings.pre();
     game.step(dt, bits, fx, fz);
     crossings.post();
+    seats.update(dt);
     mark('core');
     if (!play.driving && play.state === 'play') busRide.post(dt, pv, game);
     free.post(dt, pv);
@@ -2729,6 +2754,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const ev = game.crowd_events();
       for (let k = 0; k + 3 < ev.length; k += 4)
         if (ev[k + 1] === 1) commuters.enter(ev[k], ev[k + 2], ev[k + 3]), crowdLog.down++;
+        else if (ev[k + 1] === 2) regard.aside(ev[k], cv, yv);
         else crowdLog.other++;
     }
     {
@@ -2841,6 +2867,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     gates.update(dt, px, py, pz, game.underground(), riding);
     game.set_crowd_hour(hours);
     life.update(dt, cv);
+    regard.update(dt, pv, input.yaw + Math.PI, cv, yv);
     {
       // Ragdolls: everyone lying this frame, the protagonist's stand-in included (it follows him
       // until he goes down, then he follows it: the camera stays on the body).
