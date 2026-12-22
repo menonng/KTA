@@ -234,7 +234,8 @@ async function boot() {
   // Start the big downloads together, before the map is fetched and set up: the network and the
   // texture decoders (workers) run while the core builds the world. Each is awaited where it is
   // first needed.
-  const humansP = loadHumans(renderer);
+  let startFilesIn = () => {};
+  const humansP = loadHumans(renderer, new Promise<void>((r) => (startFilesIn = r)));
   const carModelsP = loadCarModels(renderer, env.night);
   const texP = loadTextures(renderer);
 
@@ -246,6 +247,7 @@ async function boot() {
     font.load().then((f) => document.fonts.add(f)),
   ]);
   const tFetched = performance.now();
+  void Promise.allSettled([texP, carModelsP, terrainP]).then(startFilesIn);
   const memory = wasm.memory as WebAssembly.Memory;
   // The whole map takes seconds to set up: a stage at a time, yielding between them, so the page
   // keeps answering (one long call made browsers report it as unresponsive).

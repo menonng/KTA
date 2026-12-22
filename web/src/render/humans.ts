@@ -729,7 +729,8 @@ export interface PeopleKinds {
   texturesReady: Promise<void>;
 }
 
-export async function loadHumans(renderer: THREE.WebGLRenderer): Promise<PeopleKinds> {
+/** `line`: resolves once the files the start cannot do without are in; the crowd's textures wait for it. */
+export async function loadHumans(renderer: THREE.WebGLRenderer, line: Promise<unknown> = Promise.resolve()): Promise<PeopleKinds> {
   const ktx2 = ktx2Loader(renderer);
   const h = await fetch(packed('models/people.json')).then((r) => r.json() as Promise<Header>);
   const [bin, anim] = await Promise.all([fetchBinz(packed('models/people.binz')), fetchBinz(packed('models/' + h.anim))]);
@@ -756,6 +757,7 @@ export async function loadHumans(renderer: THREE.WebGLRenderer): Promise<PeopleK
   const crowd = kinds.filter((k) => k !== hero);
   for (const k of crowd) k.ready = false;
   const texturesReady = (async () => {
+    await line; // (25 MB sharing the line with the map held the start up)
     // A few at a time so the first variants show up early.
     let next = 0;
     const worker = async () => {
