@@ -30,6 +30,9 @@ pub mod tile {
     pub const LEFT: f32 = 3.0;
     pub const AHEAD_LEFT: f32 = 4.0;
     pub const AHEAD_RIGHT: f32 = 5.0;
+    /// Right turn only, and left or right (no way ahead).
+    pub const RIGHT: f32 = 6.0;
+    pub const LEFT_RIGHT: f32 = 7.0;
     /// Colour guide lines (crate::guide): pink pieces from 8, light green from 13, each colour
     /// plain band, band with a white chevron, start, end and an in-junction dash (+0..+4).
     pub const GUIDE_PINK: f32 = 8.0;
@@ -551,6 +554,245 @@ fn gore(m: &MapData, j: &Joints, i: usize, w: &Walk, o: &mut Out) {
         }
         s += 2.5;
     }
+}
+
+/// Turns open at a junction (`Net::exits`).
+pub const STRAIGHT: u8 = 1;
+pub const LEFT_TURN: u8 = 2;
+pub const RIGHT_TURN: u8 = 4;
+
+/// Where the carriageways share a vertex: which roads pass or end there, and what can be driven
+/// from there. Built for a streaming cell's roads (`ids`) or for the whole map.
+#[derive(Default)]
+pub struct Net {
+    at: FastMap<(i32, i32), Vec<(u32, u32)>>,
+}
+
+impl Net {
+    pub fn new(m: &MapData, ids: Option<&[u32]>) -> Net {
+        let mut at: FastMap<(i32, i32), Vec<(u32, u32)>> = FastMap::default();
+        let mut file = |i: u32| {
+            let r = &m.roads[i as usize];
+            // (median bus lanes overlay the street: no junction of their own)
+            if !car(r.kind) || r.kind & !ONEWAY == road::BUS || r.pts.len() < 2 {
+                return;
+            }
+            for (k, p) in r.pts.iter().enumerate() {
+                at.entry(key(*p)).or_default().push((i, k as u32));
+            }
+        };
+        match ids {
+            Some(l) => l.iter().for_each(|&i| file(i)),
+            None => (0..m.roads.len() as u32).for_each(&mut file),
+        }
+        Net { at }
+    }
+
+    /// (road, vertex) of every carriageway through `p`.
+    pub fn at(&self, p: P2) -> &[(u32, u32)] {
+        self.at.get(&key(p)).map_or(&[], |v| v.as_slice())
+    }
+
+    /// Arms of marked roads leaving vertex `p`.
+    pub fn marked_arms(&self, m: &MapData, p: P2) -> usize {
+        self.at(p)
+            .iter()
+            .filter(|q| marked(m.roads[q.0 as usize].kind))
+            .map(|&(i, k)| if k == 0 || k as usize + 1 == m.roads[i as usize].pts.len() { 1 } else { 2 })
+            .sum()
+    }
+
+    /// The turns open to traffic arriving at vertex `v` along road `from` heading `t`: each way
+    /// out is followed through the knot of short ways a wide junction is drawn as (branching
+    /// within 34 m), one-way streets only their own way, and judged by its heading 50 m on.
+    /// Driveways do not count.
+    pub fn exits(&self, m: &MapData, v: P2, from: u32, t: P2) -> u8 {
+        let mut out = 0u8;
+        let mut seen: Vec<(u32, u32, bool)> = Vec::new();
+        // (road, vertex, forward, distance so far, turned so far)
+        let mut stack: Vec<(u32, u32, bool, f32, f32, P2)> = Vec::new();
+        let push = |stack: &mut Vec<(u32, u32, bool, f32, f32, P2)>, p: P2, back: Option<(u32, bool)>, d: f32, a: f32, h: P2, only_ahead: bool| {
+            for &(i, k) in self.at(p) {
+                let r = &m.roads[i as usize];
+                if r.kind & !ONEWAY == road::SERVICE {
+                    continue;
+                }
+                for fwd in [true, false] {
+                    if (!fwd && r.kind & ONEWAY != 0) || back == Some((i, !fwd)) {
+                        continue;
+                    }
+                    let n = if fwd { k as usize + 1 } else { (k as usize).wrapping_sub(1) };
+                    if n >= r.pts.len() {
+                        continue;
+                    }
+                    let q = r.pts[n];
+                    let l = dist2(p, q).sqrt().max(1e-4);
+                    let u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+                    // + to the driver's right (x east, z south)
+                    let da = (h[0] * u[1] - h[1] * u[0]).atan2(h[0] * u[0] + h[1] * u[1]);
+                    // (no doubling back, nor a spiral)
+                    if da.abs() > 2.5 || (a + da).abs() > 2.7 || (only_ahead && da.abs() > 0.6) {
+                        continue;
+                    }
+                    stack.push((i, k, fwd, d, a + da, u));
+                }
+            }
+        };
+        let arrive = self.at(v).iter().find(|q| q.0 == from).map(|q| {
+            // the approach drove point order when the segment behind the vertex runs along `t`
+            let r = &m.roads[from as usize].pts;
+            let k = q.1 as usize;
+            let along = |a: P2, b: P2| (b[0] - a[0]) * t[0] + (b[1] - a[1]) * t[1];
+            (from, if k > 0 && k + 1 < r.len() { along(r[k - 1], r[k + 1]) > 0.0 } else if k > 0 { true } else { false })
+        });
+        push(&mut stack, v, arrive, 0.0, 0.0, t, false);
+        while let Some((i, k, fwd, d, a, u)) = stack.pop() {
+            if seen.contains(&(i, k, fwd)) || seen.len() > 200 {
+                continue;
+            }
+            seen.push((i, k, fwd));
+            let r = &m.roads[i as usize];
+            let n = if fwd { k as usize + 1 } else { k as usize - 1 };
+            let (p, q) = (r.pts[k as usize], r.pts[n]);
+            let d1 = d + dist2(p, q).sqrt();
+            let end = d1 >= 50.0 || (self.at(q).len() < 2 && (n == 0 || n + 1 == r.pts.len()));
+            if end {
+                let deg = a.to_degrees();
+                out |= if deg.abs() < 38.0 { STRAIGHT } else if deg.abs() > 150.0 { 0 } else if deg < 0.0 { LEFT_TURN } else { RIGHT_TURN };
+                continue;
+            }
+            push(&mut stack, q, Some((i, fwd)), d1, a, u, d1 > 34.0);
+        }
+        out
+    }
+
+    /// The marked junction (three marked arms or more) ahead of `p`, driving road `i` along `t`,
+    /// within `reach` metres: the turns open there and the vertex. Plain joints are driven through.
+    pub fn exits_ahead(&self, m: &MapData, i: u32, p: P2, t: P2, reach: f32) -> Option<(u8, P2)> {
+        let pts = &m.roads[i as usize].pts;
+        let near = (0..pts.len() - 1).min_by(|&a, &b| {
+            let d = |k: usize| dist2(closest_on_segment(p, pts[k], pts[k + 1]).0, p);
+            d(a).total_cmp(&d(b))
+        })?;
+        let (a, b) = (pts[near], pts[near + 1]);
+        let mut fwd = (b[0] - a[0]) * t[0] + (b[1] - a[1]) * t[1] > 0.0;
+        let (mut i, mut k, mut from, mut d) = (i, if fwd { near + 1 } else { near }, p, 0.0f32);
+        for _ in 0..200 {
+            let pts = &m.roads[i as usize].pts;
+            let v = pts[k];
+            let l = dist2(from, v).sqrt();
+            d += l;
+            if d > reach {
+                return None;
+            }
+            if self.marked_arms(m, v) >= 3 {
+                let b = pts[if fwd { k - 1 } else { k + 1 }];
+                let bl = dist2(b, v).sqrt().max(1e-4);
+                return Some((self.exits(m, v, i, [(v[0] - b[0]) / bl, (v[1] - b[1]) / bl]), v));
+            }
+            from = v;
+            if if fwd { k + 1 < pts.len() } else { k > 0 } {
+                k = if fwd { k + 1 } else { k - 1 };
+                continue;
+            }
+            let &(o, ok) = self.at(v).iter().find(|q| q.0 != i && marked(m.roads[q.0 as usize].kind))?;
+            fwd = ok == 0;
+            if !fwd && m.roads[o as usize].kind & ONEWAY != 0 {
+                return None;
+            }
+            i = o;
+            k = if fwd { 1 } else { ok as usize - 1 };
+        }
+        None
+    }
+}
+
+/// A roundabout: one-way pieces closing a round loop.
+#[derive(Clone, Debug)]
+pub struct Roundabout {
+    pub c: P2,
+    /// Radius of the carriageway's centre line (mean), the least one, its half width.
+    pub r: f32,
+    pub r_min: f32,
+    pub half: f32,
+    pub roads: Vec<u32>,
+}
+
+/// The roundabouts of the map: one-way ways (one closed way, or up to twelve end to end) that
+/// turn once round, always to the left, in small steps, at about one distance from the middle.
+pub fn roundabouts(m: &MapData) -> Vec<Roundabout> {
+    let mut starts: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
+    let one = |i: usize| {
+        let r = &m.roads[i];
+        car(r.kind) && r.kind & ONEWAY != 0 && !matches!(r.kind & !ONEWAY, road::BUS) && r.pts.len() >= 2
+    };
+    for i in 0..m.roads.len() {
+        if one(i) {
+            starts.entry(key(m.roads[i].pts[0])).or_default().push(i as u32);
+        }
+    }
+    let turn = |a: P2, b: P2, c: P2| {
+        let (u, w) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+        (u[0] * w[1] - u[1] * w[0]).atan2(u[0] * w[0] + u[1] * w[1])
+    };
+    let mut out: Vec<Roundabout> = Vec::new();
+    let mut used = vec![false; m.roads.len()];
+    for s in 0..m.roads.len() {
+        if used[s] || !one(s) {
+            continue;
+        }
+        let mut ring: Vec<P2> = m.roads[s].pts.clone();
+        let mut roads = vec![s as u32];
+        let mut len = 0.0f32;
+        let ok = loop {
+            len = ring.windows(2).map(|w| dist2(w[0], w[1]).sqrt()).sum::<f32>().max(len);
+            if len > 300.0 || roads.len() > 12 {
+                break false;
+            }
+            let n = ring.len();
+            if key(ring[0]) == key(ring[n - 1]) {
+                break true;
+            }
+            // the way on that bears left the most gently
+            let (a, b) = (ring[n - 2], ring[n - 1]);
+            let next = starts.get(&key(b)).into_iter().flatten().copied().filter(|q| !roads.contains(q)).map(|q| (turn(a, b, m.roads[q as usize].pts[1]), q)).filter(|q| q.0 < 0.2 && q.0 > -1.2).min_by(|x, y| x.0.total_cmp(&y.0));
+            let Some((_, q)) = next else { break false };
+            ring.extend_from_slice(&m.roads[q as usize].pts[1..]);
+            roads.push(q);
+        };
+        if !ok || ring.len() < 6 {
+            continue;
+        }
+        let n = ring.len() - 1;
+        let mut c = [0.0f32; 2];
+        let mut all = 0.0f32;
+        for w in ring.windows(2) {
+            let l = dist2(w[0], w[1]).sqrt();
+            c = [c[0] + (w[0][0] + w[1][0]) * 0.5 * l, c[1] + (w[0][1] + w[1][1]) * 0.5 * l];
+            all += l;
+        }
+        c = [c[0] / all, c[1] / all];
+        let mut sum = 0.0f32;
+        let mut worst = 0.0f32;
+        for k in 0..n {
+            let t = turn(ring[(k + n - 1) % n], ring[k], ring[k + 1]);
+            sum += t;
+            worst = worst.max(t.abs());
+        }
+        let d: Vec<f32> = ring.iter().map(|p| dist2(*p, c).sqrt()).collect();
+        let (lo, hi) = d.iter().fold((f32::MAX, 0.0f32), |a, &b| (a.0.min(b), a.1.max(b)));
+        if (sum + std::f32::consts::TAU).abs() > 0.6 || worst > 1.15 || lo < hi * 0.55 || hi > 45.0 {
+            continue;
+        }
+        let half = roads.iter().map(|&q| m.roads[q as usize].width * 0.5).fold(0.0, f32::max);
+        // the least distance of the ring itself (its chords come nearer than its corners)
+        let r_min = ring.windows(2).map(|w| dist2(closest_on_segment(c, w[0], w[1]).0, c).sqrt()).fold(f32::MAX, f32::min);
+        for &q in &roads {
+            used[q as usize] = true;
+        }
+        out.push(Roundabout { c, r: all / std::f32::consts::TAU, r_min, half, roads });
+    }
+    out
 }
 
 #[cfg(test)]
