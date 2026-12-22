@@ -1066,16 +1066,16 @@ export class Provocations {
   }
 
   // ------------------------------------------------------------------ talk
-  /**
-   * A line over someone's head (null: the protagonist), `delay` s before it shows. A Line is also
-   * spoken in the speaker's voice: elders in the old man's or woman's, the drunk in his own,
-   * bystanders by sex (VOICES), the protagonist in his.
-   */
   /** A passer-by's word, shown over them (sim/regard.ts). */
   remark(who: Spot, text: string) {
     this.say(who, text, 'film');
   }
 
+  /**
+   * A line over someone's head (null: the protagonist), `delay` s before it shows. A Line is also
+   * spoken in the speaker's voice: elders in the old man's or woman's, the drunk in his own,
+   * bystanders by sex (VOICES), the protagonist in his.
+   */
   private say(who: Spot | null, line: string | Line, tone: string, delay = 0, life = 2.8) {
     const text = typeof line === 'string' ? line : line.say;
     if (typeof line !== 'string') {

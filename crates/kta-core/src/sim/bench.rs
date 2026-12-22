@@ -105,11 +105,11 @@ impl Crowd {
     pub fn seat_people(&mut self, grid: &SegGrid) {
         for n in 0..self.asks.len() {
             let (i, s) = (self.asks[n].0 as usize, self.asks[n].1 as usize);
-            // who is with them (the next one or two)
+            // who is with them (the next one or two; a child anywhere further down the list)
             let mut who = [(i, s); 3];
             let mut m = 1;
             let mut ok = true;
-            for j in i + 1..self.agents.len().min(i + 4) {
+            for j in i + 1..self.agents.len() {
                 if self.agents[j].lead != i as u32 || self.info.get(j).map_or(true, |b| b & IN_GROUP == 0) {
                     continue;
                 }
@@ -366,5 +366,31 @@ mod tests {
         assert!(c.seated().is_empty());
         let d = dist(at(&c, 0), [29.6, 3.0]);
         assert!(d > 1.0, "still at the bench ({d} m)");
+    }
+
+    #[test]
+    fn a_child_far_down_the_list_is_not_left_standing() {
+        let mut c = lane(9);
+        for a in &mut c.agents {
+            (a.runner, a.lead) = (false, NO_LEAD);
+        }
+        assert!(c.pair_child(8, 0));
+        // one seat only, then two side by side
+        let g = SegGrid::from_segments(&OPEN, &[1.0], 12.0);
+        for (seats, want) in [(&[29.6f32, 3.0, 3.14159][..], false), (&[29.6, 3.0, 3.14159, 30.4, 3.0, 3.14159][..], true)] {
+            c.set_seats(seats);
+            c.sitters = (0..9).map(|i| i == 0 || i == 8).collect();
+            let mut sat = false;
+            for _ in 0..40000 {
+                c.step(0.05, None);
+                c.seat_people(&g);
+                let beside = c.info[8] & IN_GROUP != 0;
+                if c.agents[0].mode == REST && beside {
+                    assert_eq!(c.agents[8].mode, REST);
+                    sat = true;
+                }
+            }
+            assert!(sat == want || !want && !c.seated().is_empty(), "{want}");
+        }
     }
 }

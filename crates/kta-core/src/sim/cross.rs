@@ -430,19 +430,26 @@ impl Crowd {
     /// (people keep to the right crossing too), at any depth.
     fn spot(&mut self, st: &Streets, i: usize, x: i32, e: P2, h: P2, hl: f32) -> P2 {
         let mut best = (e, -1.0f32);
+        // (company stands beside them: room for them too)
+        let mut gaps = [0.0f32; 3];
+        let mut n = 1;
+        for b in self.agents.iter().filter(|b| b.lead == i as u32 && b.lead != NO_LEAD).take(2) {
+            gaps[n] = -b.gap * self.trips[i].goal.dir;
+            n += 1;
+        }
         for k in 0..12 {
             let right = if rng(&mut self.seed) < 0.75 { 0.15 + rng(&mut self.seed) * (hl - 0.2) } else { -rng(&mut self.seed) * (hl - 0.2) };
             let back = rng(&mut self.seed) * rng(&mut self.seed).max(0.35) * (1.7 + k as f32 * 0.12);
             let p = off(e, h, right, -back);
-            if st.inside(p) {
+            if gaps[..n].iter().any(|&g| st.inside(off(p, h, abreast(right, g, hl), 0.0))) {
                 continue;
             }
             let mut d = 9.0f32;
             for (j, b) in self.agents.iter().enumerate() {
-                if j != i && b.mode == TRIP {
+                if j != i && b.lead != i as u32 && b.mode == TRIP {
                     let t = &self.trips[j];
                     if t.k < t.way.n && t.way.cross[t.k] == x && matches!(t.st, APPROACH | WAIT) {
-                        d = d.min(dist(t.to, p));
+                        d = gaps[..n].iter().fold(d, |d, &g| d.min(dist(t.to, off(p, h, abreast(right, g, hl), 0.0))));
                     }
                 }
             }
@@ -454,6 +461,13 @@ impl Crowd {
             }
         }
         best.0
+    }
+
+    /// Near enough to their spot behind the kerb, and to the paint, to go straight over.
+    fn straight_on(&self, st: &Streets, x: i32, tr: &Trip) -> bool {
+        let c = &st.list[(x / 2) as usize];
+        let h = c.heading((x % 2) as usize);
+        dist(tr.pos, tr.to) < 2.6 && dot(sub(tr.pos, c.e[(x % 2) as usize]), [-h[1], h[0]]).abs() < c.hl - 0.3
     }
 
     /// May someone who walks at `v` m/s step off at crossing `x` (crossing * 2 + side) now?
@@ -531,10 +545,10 @@ impl Crowd {
                 // Those who come up while the figure walks go straight over; at a zebra everybody
                 // looks first.
                 let c = &st.list[(x / 2) as usize];
-                if (tr.st == WAIT || (near < 2.6 && c.site >= 0)) && self.may_start(&st, x, v, tr.jay, tr.waited) {
+                if (tr.st == WAIT || (c.site >= 0 && self.straight_on(&st, x, &tr))) && self.may_start(&st, x, v, tr.jay, tr.waited) {
                     tr.react -= dt;
                     if tr.react <= 0.0 || tr.st == APPROACH {
-                        self.start(&st, x, &mut tr);
+                        self.start(&st, x, &mut tr, i);
                     }
                 }
                 if tr.st == WAIT {
@@ -613,13 +627,14 @@ impl Crowd {
     }
 
     /// Step off the kerb: straight over, a little to the right of where they stood.
-    fn start(&mut self, st: &Streets, x: i32, tr: &mut Trip) {
+    fn start(&mut self, st: &Streets, x: i32, tr: &mut Trip, i: usize) {
         let c = &st.list[(x / 2) as usize];
         let side = (x % 2) as usize;
         let h = c.heading(side);
         let r = [-h[1], h[0]];
         let lat = dot(sub(tr.pos, c.e[side]), r).clamp(-c.hl + 0.2, c.hl - 0.2);
-        let lat = if lat < 0.1 { lat * 0.4 + 0.25 } else { lat };
+        // (with company they go straight: there is room abreast where they stood)
+        let lat = if lat < 0.1 && !self.agents.iter().any(|b| b.lead == i as u32) { lat * 0.4 + 0.25 } else { lat };
         tr.to = off(c.e[1 - side], h, lat, 0.15);
         tr.st = CROSS;
         if tr.waited > 0.0 {
@@ -696,19 +711,42 @@ impl Crowd {
         let la = self.agents[l];
         let lt = self.trips[l];
         let me = self.place_of(i);
-        let h = [lt.yaw.sin(), lt.yaw.cos()];
+        let mut h = [lt.yaw.sin(), lt.yaw.cos()];
         // (the side they will be on where the trip ends; at a crossing the one that is on the paint)
         let mut g = -a.gap * lt.goal.dir;
         let x = lt.way.cross.get(lt.k).copied().unwrap_or(-1);
-        if let (true, Some(st)) = (x >= 0, self.streets()) {
-            let c = &st.list[(x / 2) as usize];
-            let u = c.heading((x % 2) as usize);
-            let lat = dot(sub(lt.to, c.e[0]), [-u[1], u[0]]);
-            if (lat + g).abs() > c.hl - 0.1 && (lat - g).abs() < (lat + g).abs() {
-                g = -g;
+        // their own spot behind the kerb, or on the far side
+        let mut own = lt.to;
+        // (three abreast with room on one side only: that one walks a step behind)
+        let three = !a.child && self.agents.get(l + 2).is_some_and(|b| b.lead == l as u32 && !b.child);
+        let mut back = if lt.st == WAIT { -0.1 } else { 0.0 };
+        if let Some(st) = self.streets() {
+            if x >= 0 {
+                let c = &st.list[(x / 2) as usize];
+                let u = c.heading((x % 2) as usize);
+                let side = abreast(dot(sub(lt.to, c.e[0]), [-u[1], u[0]]), g, c.hl);
+                if side != g && three {
+                    back = -0.75;
+                }
+                g = side;
+                let q = off(lt.to, u, g, 0.0);
+                if !st.inside(q) {
+                    own = q;
+                }
+                if lt.st != APPROACH {
+                    h = u;
+                }
+            }
+            // along the kerb: on the side away from the traffic, or behind them
+            if lt.st != CROSS && st.inside(off(lt.pos, h, g, back)) {
+                let both = st.inside(off(lt.pos, h, -g, back));
+                g = if both { 0.0 } else { -g };
+                if three || both {
+                    back = -0.75;
+                }
             }
         }
-        let to = off(lt.pos, h, g, if lt.st == WAIT { -0.1 } else { 0.0 });
+        let to = off(lt.pos, h, g, back);
         let d = sub(to, me);
         let gone = dot(d, d).sqrt();
         let s = gone.min((la.pace.max(la.speed * 0.6) + 0.7) * dt);
@@ -717,23 +755,32 @@ impl Crowd {
         (a.path, a.seg, a.t, a.dir) = (la.path, la.seg, la.t, la.dir);
         (a.speed, a.panic, a.pace, a.ease, a.look) = (la.speed, la.panic, la.pace, 3.0, 10.0);
         a.checked = false;
-        self.trips[i] = Trip { pos, ..lt };
+        self.trips[i] = Trip { pos, to: own, ..lt };
         let still = gone < 0.1 && lt.st == WAIT;
         let yaw = if still || lt.st != WAIT { lt.yaw } else { d[0].atan2(d[1]) };
         (pos, yaw, !still && (la.pace > 0.0 || gone > 0.1))
     }
 
-    /// Frightened on the way over a street: whoever is not on the roadway yet turns back.
+    /// Frightened on the way over a street: whoever is not on the roadway turns back, or, with a
+    /// street already behind them, runs on to where the trip was to end.
     pub(super) fn flee_trip(&mut self, i: usize) {
         let tr = self.trips[i];
-        let a = &mut self.agents[i];
-        if tr.st != CROSS {
-            a.mode = OUT_DOOR;
-            a.mt = 0.0;
-            a.spot = tr.pos;
-            a.dkind = DOOR_NONE;
-            a.checked = false;
+        if tr.st == CROSS {
+            return;
         }
+        let a = self.agents[i];
+        let on = self.streets().is_some_and(|st| st.meets(tr.pos, self.walk_pos(&a).0).is_some() && st.meets(tr.pos, tr.goal.p).is_none());
+        let a = &mut self.agents[i];
+        if on {
+            let g = tr.goal;
+            (a.path, a.seg, a.t, a.dir) = (g.path, g.seg, g.t, g.dir);
+            (a.lateral, a.lat_to, a.dodge) = (g.lat, g.lat, 0.0);
+        }
+        a.mode = OUT_DOOR;
+        a.mt = 0.0;
+        a.spot = tr.pos;
+        a.dkind = DOOR_NONE;
+        a.checked = false;
     }
 
     pub(super) fn trip_info(&self, i: usize) -> u8 {
@@ -772,6 +819,16 @@ impl Crowd {
     }
 }
 
+/// The side (`g` metres right, or as far left) for someone abreast of a companion who crosses `lat`
+/// metres right of the middle: the one that is on the paint, `hl` either way.
+fn abreast(lat: f32, g: f32, hl: f32) -> f32 {
+    if (lat + g).abs() > hl - 0.1 && (lat - g).abs() < (lat + g).abs() {
+        -g
+    } else {
+        g
+    }
+}
+
 /// Counted late only with this much of the way still to go (m): off the roadway but for a step.
 const KERB_LEFT: f32 = 1.2;
 
@@ -796,6 +853,7 @@ mod tests {
     fn they_wait_behind_the_kerb_and_cross_on_the_walking_figure() {
         let mut c = crowd(0, 60);
         let (mut waited, mut deep) = (0, [f32::MAX, f32::MIN]);
+        let mut last: Vec<P2> = (0..60).map(|i| at(&c, i)).collect();
         for k in 0..12000 {
             c.clock = k as f32 * 0.05;
             c.step(0.05, None);
@@ -810,11 +868,12 @@ mod tests {
                 deep = [deep[0].min(back), deep[1].max(back)];
                 assert_eq!(c.info[i] & 7, STAND_SIGNAL);
                 waited += 1;
-                // not standing in one another
-                for b in &w[..n] {
-                    assert!(dist([a[1], a[2]], [b[1], b[2]]) > 0.25, "two in one place");
+                // not standing in one another (company still coming up may pass by the others)
+                for b in w[..n].iter().filter(|b| last.contains(&[a[1], a[2]]) && last.contains(&[b[1], b[2]])) {
+                    assert!(dist([a[1], a[2]], [b[1], b[2]]) > 0.25, "two in one place: {i} lead {} pos {:?} {a:?} {b:?}", c.agents[i].lead as i32, c.trips[i].pos);
                 }
             }
+            last = (0..60).map(|i| at(&c, i)).collect();
         }
         let t = c.tally;
         assert!(t.green > 40, "{t:?}");

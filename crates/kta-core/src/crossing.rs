@@ -366,6 +366,10 @@ impl Streets {
         if l > LINK || self.meets(a, b).is_some() {
             return false;
         }
+        // (`meets` says nothing about a road they stand on: out of it by the nearest way only)
+        if self.inside(a) && (1..).map(|k| k as f32 * 0.5).take_while(|s| *s < l).take(4).all(|s| self.inside(lerp(a, b, s / l))) {
+            return false;
+        }
         let n = (l / 3.0).ceil() as usize;
         l < 6.0 || (1..n).all(|k| self.verge(lerp(a, b, k as f32 / n as f32)))
     }
@@ -521,6 +525,8 @@ pub(crate) mod tests {
         assert_eq!(w.crossings(), 1);
         assert_eq!(w.n, 3);
         assert_eq!(w.pts[2], b);
+        // Standing a step out on the roadway already changes nothing about that.
+        assert!(!s.walkable([6.0, 20.0], b) && s.walkable([6.0, 20.0], a));
         // Round the corner: no road in the way.
         s.way([8.5, 9.0], [20.0, 5.0], &mut w).expect("a way");
         assert_eq!((w.n, w.crossings()), (1, 0));

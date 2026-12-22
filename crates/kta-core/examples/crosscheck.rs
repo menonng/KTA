@@ -43,6 +43,9 @@ fn main() {
         let mut last: Vec<[f32; 2]> = Vec::new();
         let dt = 1.0 / 30.0;
         let mut worst = Vec::new();
+        // How long each one has been on a crossing, or off one on the roadway (s), and the longest.
+        let mut since = vec![[0.0f32; 2]; crowd];
+        let mut longest = [0.0f32; 2];
         for f in 0..((minutes + 1.0) * 60.0 / dt) as u32 {
             w.crowd.clock = f as f32 * dt;
             let t = std::time::Instant::now();
@@ -64,6 +67,10 @@ fn main() {
                 out_n += 1;
                 nw += (c.info[i] & 7 == STAND_SIGNAL) as usize;
                 let crossing = c.info[i] & CROSSING != 0;
+                for (k, on) in [crossing, !crossing && s.inside(q)].into_iter().enumerate() {
+                    since[i][k] = if on { since[i][k] + dt } else { 0.0 };
+                    longest[k] = longest[k].max(since[i][k]);
+                }
                 on += crossing as usize;
                 if !crossing && s.inside(q) {
                     off += 1;
@@ -74,8 +81,9 @@ fn main() {
                 }
                 if let Some(l) = last.get(i) {
                     let d = (l[0] - q[0]).hypot(l[1] - q[1]);
-                    // (a longer one is somebody else's arrival out of sight)
-                    let j = d > 0.45 && d < 9.0;
+                    // (a longer one is somebody else's arrival out of sight; past 200 m nobody is drawn
+                    // and people are put back beside their company)
+                    let j = d > 0.45 && d < 9.0 && (q[0] - p[0]).hypot(q[1] - p[1]) < 200.0;
                     jump += j as u32;
                     if j && std::env::var("JUMPS").is_ok() {
                         println!("jump {i} {d:.2} m {:?} -> {q:?} info {}", l, c.info[i]);
@@ -89,6 +97,7 @@ fn main() {
         let per = |n: usize| n as f64 / frames as f64;
         let t = &w.crowd.tally;
         println!("({:.0}, {:.0}): {:.0} out, waiting {:.1} (most {most}), crossing {:.1}, on the roadway off a crossing {:.2} (alone {:.2}), jumps {jump}, {:.3} ms/step", p[0], p[1], per(out_n), per(wait), per(on), per(off), per(solo), ms / frames as f64);
+        println!("    longest on a crossing {:.0} s, on the roadway off one {:.0} s", longest[0], longest[1]);
         println!("    {t:?} mean wait {:.1} s", t.wait_s / t.waits.max(1) as f32);
         if !worst.is_empty() {
             println!("    off crossings at {worst:?}");

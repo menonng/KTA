@@ -1077,12 +1077,12 @@ impl Crowd {
             if !(25.0..UNSEEN).contains(&d) {
                 continue;
             }
-            // (nobody starts out in the middle of a junction)
+            // (nobody starts out on a roadway: a junction, a footway drawn along a street)
             let main = self.widths[path] > 3.0;
-            if main && [1.0, -1.0].into_iter().any(|sd| {
+            if [1.0, -1.0, 0.0].into_iter().take(if main { 2 } else { 3 }).any(|sd| {
                 let a = Agent { path, seg, t, lateral: self.widths[path] * sd, dodge: 0.0, ..self.agents[i] };
                 self.streets().is_some_and(|s| s.inside(self.walk_pos(&a).0))
-            }) || !main && self.streets().is_some_and(|s| s.inside(p))
+            })
             {
                 continue;
             }
@@ -1379,20 +1379,9 @@ impl Crowd {
                 if a.child {
                     self.skip_along(&mut a, l, dt);
                 }
-                let (mut pos, yaw) = self.walk_pos(&a);
+                let (pos, yaw) = self.walk_pos(&a);
                 if (0.3..5.0).contains(&dist(pos, self.place_of(i))) {
                     a.ease = a.ease.max(2.0);
-                }
-                if a.ease > 0.0 {
-                    // After a crossing they fall back into step rather than jump to their place.
-                    a.ease -= dt;
-                    let was = self.place_of(i);
-                    let d = [pos[0] - was[0], pos[1] - was[1]];
-                    let gone = (d[0] * d[0] + d[1] * d[1]).sqrt();
-                    let s = (a.speed + 0.8) * dt;
-                    if gone > s && gone < 5.0 {
-                        pos = [was[0] + d[0] / gone * s, was[1] + d[1] / gone * s];
-                    }
                 }
                 let yaw = if a.mode == STAND && a.why == STAND_WINDOW {
                     a.face
@@ -1408,11 +1397,24 @@ impl Crowd {
                 faced = Some((pos, yaw));
             }
             let was_trip = a.mode == cross::TRIP || a.mode == bench::REST;
-            let (pos, yaw, moving) = match (on_trip, faced) {
+            let together = on_trip.is_some();
+            let (mut pos, yaw, moving) = match (on_trip, faced) {
                 (Some(t), _) => t,
                 (_, Some((p, y))) => (p, y, a.mode == WALK),
                 _ => self.advance(&mut a, i, dt, player),
             };
+            if a.ease > 0.0 && !together {
+                // After a crossing, or with their companion gone another way: they walk over to
+                // their place rather than jump to it.
+                a.ease -= dt;
+                let was = self.place_of(i);
+                let d = [pos[0] - was[0], pos[1] - was[1]];
+                let gone = (d[0] * d[0] + d[1] * d[1]).sqrt();
+                let s = (a.pace.max(a.speed * if a.panic > 0.0 { 3.4 } else { 1.0 }) + 0.8) * dt;
+                if gone > s && gone < 5.0 {
+                    pos = [was[0] + d[0] / gone * s, was[1] + d[1] / gone * s];
+                }
+            }
             if !was_trip || !moving {
                 let jog = self.jogging(&a);
                 a.pace = if !moving { 0.0 } else if a.skip > 0.0 { a.speed + SKIP_PACE } else { a.speed * if a.panic > 0.0 { 3.4 } else if jog { 2.2 } else { 1.0 } };
@@ -1547,17 +1549,20 @@ impl Crowd {
             if w > 3.0 {
                 a.gap = CHILD_GAP.copysign(la.lateral);
                 w += CHILD_GAP;
-            } else if (la.lateral + a.gap).abs() > w {
+            } else if (la.lateral + a.gap).abs() > w && (la.lateral - a.gap).abs() <= w {
                 a.gap = -a.gap;
             }
         }
         let mut lat = la.lateral + a.gap;
         let mut t = la.t;
-        if lat.abs() > w + 0.05 {
+        // (nor where the place beside them is on the roadway: a narrow pavement, a street's mouth)
+        let kerb = !a.child && self.streets().is_some_and(|s| s.inside(self.walk_pos(&Agent { lateral: lat, dodge: la.dodge, ..la }).0));
+        if lat.abs() > w + 0.05 || kerb {
             // No room abreast on a narrow lane: one walks behind the other.
             lat = la.lateral;
             let len = dist(self.paths[la.path][la.seg], self.paths[la.path][la.seg + 1]).max(0.01);
-            t = (la.t - la.dir * 0.85 / len).clamp(0.0, 1.0);
+            let back = if !a.child && i == l + 2 { 1.7 } else { 0.85 };
+            t = (la.t - la.dir * back / len).clamp(0.0, 1.0);
         }
         a.path = la.path;
         a.seg = la.seg;
@@ -1749,8 +1754,12 @@ impl Crowd {
                 }
             }
             a.checked = false;
+            let was = *a;
             if let Some((q, qv)) = next {
                 self.turn(a, pos, q, qv);
+                if self.starts_on_road(a, pos) {
+                    return self.stop_short(a, was, i, pos);
+                }
                 if a.mode == OUT_DOOR {
                     let (to, _) = self.walk_pos(a);
                     return (pos, (to[0] - pos[0]).atan2(to[1] - pos[1]), true);
@@ -1770,9 +1779,27 @@ impl Crowd {
                 a.t = 0.0;
                 a.dir = 1.0;
             }
+            if !at_end && self.starts_on_road(a, pos) {
+                return self.stop_short(a, was, i, pos);
+            }
         }
         let (p, yaw) = self.walk_pos(a);
         (p, yaw, go > 0.0)
+    }
+
+    /// Does the piece of walkway `a` has just come to, from `pos` off the road, begin on a
+    /// carriageway with traffic (`look_ahead` only sees those met further along it)?
+    fn starts_on_road(&self, a: &Agent, pos: P2) -> bool {
+        self.streets().is_some_and(|s| s.inside(self.walk_pos(&Agent { lateral: a.lat_to, dodge: 0.0, ..*a }).0) && !s.inside(pos))
+    }
+
+    /// Not onto that piece: over the street by the crossings, or back the way they came.
+    fn stop_short(&mut self, a: &mut Agent, was: Agent, i: usize, pos: P2) -> (P2, f32, bool) {
+        *a = Agent { t: was.t.clamp(0.0, 1.0), ..was };
+        a.stop_t = if a.dir > 0.0 { f32::MAX } else { f32::MIN };
+        let (_, yaw) = self.walk_pos(a);
+        self.meet_road(a, i, pos);
+        (pos, yaw, true)
     }
 }
 

@@ -55,7 +55,7 @@ impl Crowd {
                 let away = if side.abs() < 0.08 { if i % 2 == 0 { 1.0 } else { -1.0 } } else { side.signum() };
                 for sg in [away, -away] {
                     let to = [s.off[0] - h[1] * STEP * sg, s.off[1] + h[0] * STEP * sg];
-                    if self.room(a, [pos[0] + to[0], pos[1] + to[1]]) {
+                    if self.room(a, i, [pos[0] + to[0], pos[1] + to[1]]) {
                         s.to = to;
                         s.hold = 1.1;
                         self.events.extend_from_slice(&[i as f32, STEPPED_ASIDE, pos[0], pos[1]]);
@@ -82,9 +82,9 @@ impl Crowd {
     }
 
     /// Is `p` a place to step to: off the roads with traffic, and still within the lane walked in
-    /// (its walls are close)?
-    fn room(&self, a: &Agent, p: P2) -> bool {
-        if a.mode != cross::TRIP && self.streets().is_some_and(|s| s.inside(p)) {
+    /// (its walls are close)? Those on a crossing may step about on the road.
+    fn room(&self, a: &Agent, i: usize, p: P2) -> bool {
+        if !(a.mode == cross::TRIP && self.trip_info(i) == CROSSING) && self.streets().is_some_and(|s| s.inside(p)) {
             return false;
         }
         let w = self.widths[a.path];

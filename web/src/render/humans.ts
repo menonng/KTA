@@ -806,12 +806,12 @@ const DECADE: Record<Decade, { speed: number; height: [number, number]; grey: nu
   '60s': { speed: 0.86, height: [0.965, 0.963], grey: 0.65 },
   '70up': { speed: 0.74, height: [0.948, 0.938], grey: 0.9 },
 };
-/** Pace of the build on top of the age (heavy people walk a little slower). */
 /** `People.poseOf`: on a bench; a child skipping along. */
 export const SEATED = 1, SKIPS = 2;
 /** The hips of someone on a street bench over the ground (its top at 0.455-0.485 m). */
 const BENCH_HIP = 0.54;
 
+/** Pace of the build on top of the age (heavy people walk a little slower). */
 const STYLE_SPEED: Record<string, number> = { adult: 1, young: 1, heavy: 0.93, old: 1, child: 1 };
 
 
@@ -1398,13 +1398,13 @@ export class People {
     return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1) + (k.style === 'old' ? 2 * (GREY_LEVELS - 1) : 0) };
   }
 
-  /** Sex, build and age group of crowd pedestrian `i` (who is elderly, who is a middle-aged man). */
   /** Who can be drawn on a bench: 1 each (the bulky winter coats have no seated shape). */
   sitters(): Uint8Array {
     for (let i = 0; i < this.count; i++) this.canSit[i] = this.seatable.includes(this.kindOf[i]) && this.layers[this.kindOf[i]].kind.clipFrames.sit !== undefined ? 1 : 0;
     return this.canSit;
   }
 
+  /** Sex, build and age group of crowd pedestrian `i` (who is elderly, who is a middle-aged man). */
   profileOf(i: number): { sex: 'm' | 'f'; style: string; age: Decade } {
     const k = this.layers[this.kindOf[i]]?.kind;
     return { sex: k?.sex ?? 'm', style: k?.style ?? 'adult', age: DECADES[this.ageOf[i]] ?? '30s' };
