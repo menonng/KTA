@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { GpuTimer } from './gputimer';
+import { FAR_ON, farMatrix } from './farshadow';
 import { Q } from '../settings';
 import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
 import { frameNoise } from './ultramat';
@@ -616,7 +617,7 @@ export class Post {
         ...(Q.shafts ? { SHAFTS: 1 } : {}),
         ...(Q.ssrSteps > 24 ? { SSR_REFINE: 1 } : {}),
         ...(ULTRA.contact ? { CONTACT: 1 } : {}),
-        ...(ULTRA.vol ? { VOL_STEPS: ULTRA.vol, ...(renderer.shadowMap.type === THREE.BasicShadowMap ? {} : { VOL_SHADOW_CMP: 1 }) } : {}),
+        ...(ULTRA.vol ? { VOL_STEPS: ULTRA.vol, ...(renderer.shadowMap.type === THREE.BasicShadowMap ? {} : { VOL_SHADOW_CMP: 1 }), ...(FAR_ON ? { VOL_FAR: 1 } : {}) } : {}),
       },
       depthTest: false,
       depthWrite: false,
@@ -692,6 +693,7 @@ export class Post {
     cu.uContactK = { value: 0 };
     cu.uLitAO = { value: 1 };
     cu.uSunM = { value: new THREE.Matrix4() };
+    if (FAR_ON) cu.uKtaFar = { value: farMatrix };
     cu.uVolSun = { value: new THREE.Color(0, 0, 0) };
     cu.uVolDir = { value: new THREE.Vector3(0, 1, 0) };
     cu.uVolDensity = { value: 0 };

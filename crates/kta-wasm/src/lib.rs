@@ -34,6 +34,17 @@ impl GameBoot {
         kta_core::WorldBoot::new(data, seed, crowd as usize).map(|b| GameBoot { b }).map_err(|e| JsError::new(e.0))
     }
 
+    /// The land's heights (as `Game::set_terrain`), before the first stage: the road decks are
+    /// laid straight over its dips.
+    pub fn set_land(&mut self, head: &[f32], t: &[f32]) {
+        if head.len() < 5 {
+            return;
+        }
+        if let Some(t) = kta_core::terrain::Terrain::new(head[0], head[1], head[2], head[3] as usize, head[4] as usize, t.to_vec()) {
+            self.b.set_land(t);
+        }
+    }
+
     /// Runs the next stage; true once all are done.
     pub fn step(&mut self) -> bool {
         self.b.step()
@@ -109,6 +120,16 @@ impl Game {
     /// Building `i`'s pad (0 while flat).
     pub fn building_pad(&self, i: u32) -> f32 {
         self.w.pads.get(i as usize).copied().unwrap_or(0.0)
+    }
+
+    /// The pad of the building whose corners' mean is (x, z); NaN when there is none.
+    pub fn pad_of(&self, x: f32, z: f32) -> f32 {
+        self.w.pad_of(x, z)
+    }
+
+    /// The pad of the building over (x, z); NaN where none stands.
+    pub fn pad_at(&self, x: f32, z: f32) -> f32 {
+        self.w.pad_at(x, z)
     }
 
     /// The plinths under buildings lifted on their downhill side (kta_core::World::plinths):

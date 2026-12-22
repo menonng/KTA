@@ -244,6 +244,14 @@ export class Game {
      */
     on_level(): boolean;
     /**
+     * The pad of the building over (x, z); NaN where none stands.
+     */
+    pad_at(x: number, z: number): number;
+    /**
+     * The pad of the building whose corners' mean is (x, z); NaN when there is none.
+     */
+    pad_of(x: number, z: number): number;
+    /**
      * The child `i` is out with the grown-up `l` from now on (false: one of them has company).
      */
     pair_child(i: number, l: number): boolean;
@@ -599,6 +607,11 @@ export class GameBoot {
      */
     finish(): Game;
     constructor(data: Uint8Array | number[], seed: number, crowd: number);
+    /**
+     * The land's heights (as `Game::set_terrain`), before the first stage: the road decks are
+     * laid straight over its dips.
+     */
+    set_land(head: Float32Array | number[], t: Float32Array | number[]): void;
     stages(): number;
     /**
      * Runs the next stage; true once all are done.
@@ -699,6 +712,8 @@ export interface InitOutput {
     readonly game_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly game_nodes: (a: number) => [number, number];
     readonly game_on_level: (a: number) => number;
+    readonly game_pad_at: (a: number, b: number, c: number) => number;
+    readonly game_pad_of: (a: number, b: number, c: number) => number;
     readonly game_pair_child: (a: number, b: number, c: number) => number;
     readonly game_park_pedestrian: (a: number, b: number, c: number) => void;
     readonly game_parked_cars: (a: number) => [number, number];
@@ -786,6 +801,7 @@ export interface InitOutput {
     readonly gameboot_done: (a: number) => number;
     readonly gameboot_finish: (a: number) => number;
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly gameboot_stages: (a: number) => number;
     readonly gameboot_step: (a: number) => number;
     readonly resist_role: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;

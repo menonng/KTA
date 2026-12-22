@@ -1220,6 +1220,9 @@ fn main() {
     if args.get(1).map(String::as_str) == Some("--patch-roads") && args.len() >= 5 {
         return roads::patch_roads(&args);
     }
+    if args.get(1).map(String::as_str) == Some("--patch-roadgaps") && args.len() >= 5 {
+        return roads::patch_roadgaps(&args);
+    }
     if args.len() < 4 {
         eprintln!("usage: kta-datatool <input.osm> <out_dir> <name>");
         std::process::exit(2);

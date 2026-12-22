@@ -11,6 +11,8 @@ node tools/checks/nav.mjs 5184 0,0 t1                       # 길찾기 경로
 node tools/checks/crashdrive.mjs 5184 t1 high 4,0 straight,turns,alley 45   # 자동 주행 충돌 기록
 node tools/checks/handling.mjs 5184 t1 low 2,-1 straight,turns,alley 40     # 차 다루기 장면
 KTA_GPU=1 node tools/checks/gpuperf.mjs 5184 t1 ultra full still,stream    # 진짜 GPU 프레임 시간 (패스별 GPU ms, 구간별 CPU ms)
+KTA_GPU=1 node tools/checks/firstvisit.mjs 5184 high 0,0 90               # 처음 접속(빈 셰이더 캐시) 뒤 화면이 멈춘 시간
+KTA_GPU=1 node tools/checks/views.mjs 5184 t1 ultra views.json              # 목록에 적은 자리들의 사진 (고치기 전후 비교)
 KTA_GPU=1 node tools/checks/flatcheck.mjs 5184 ultra                       # 조건문 양쪽을 다 도는 셰이더 찾기 (Windows, 0이어야 함)
 ```
 

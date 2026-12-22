@@ -22,6 +22,10 @@ fn main() {
             m.merge(t);
         }
     }
+    // LAND=<region>.terrain.bin: the decks laid over the land, as the game does
+    if let Ok(p) = std::env::var("LAND") {
+        m.land = kta_core::terrain::Terrain::from_bin(&std::fs::read(p).unwrap()).map(std::sync::Arc::new);
+    }
     let t0 = std::time::Instant::now();
     let lv = Levels::new(&m);
     println!("solve {:.0} ms, raised {} sunk {} crossings {} short {}", t0.elapsed().as_secs_f64() * 1e3, lv.stats[0], lv.stats[1], lv.stats[2], lv.stats[3]);

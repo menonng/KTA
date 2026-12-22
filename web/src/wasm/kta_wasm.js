@@ -636,6 +636,26 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * The pad of the building over (x, z); NaN where none stands.
+     * @param {number} x
+     * @param {number} z
+     * @returns {number}
+     */
+    pad_at(x, z) {
+        const ret = wasm.game_pad_at(this.__wbg_ptr, x, z);
+        return ret;
+    }
+    /**
+     * The pad of the building whose corners' mean is (x, z); NaN when there is none.
+     * @param {number} x
+     * @param {number} z
+     * @returns {number}
+     */
+    pad_of(x, z) {
+        const ret = wasm.game_pad_of(this.__wbg_ptr, x, z);
+        return ret;
+    }
+    /**
      * The child `i` is out with the grown-up `l` from now on (false: one of them has company).
      * @param {number} i
      * @param {number} l
@@ -1572,6 +1592,26 @@ export class GameBoot {
         this.__wbg_ptr = ret[0];
         GameBootFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * The land's heights (as `Game::set_terrain`), before the first stage: the road decks are
+     * laid straight over its dips.
+     * @param {Float32Array | number[]} head
+     * @param {Float32Array | number[]} t
+     */
+    set_land(head, t) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF32ToWasm0(head, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(t, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.gameboot_set_land(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
      * @returns {number}

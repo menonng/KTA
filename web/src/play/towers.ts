@@ -24,6 +24,7 @@ import { polySurface, type Climb, type Surface } from './climb';
 import { Builder, type Room } from '../render/interiors';
 import { mat, glassMat, indicatorCanvas, directoryTex, nameTex, rng } from '../render/intex';
 import { padGeometry, padOf, terrainOn, terrainT } from '../render/terrain';
+import { levelFront, setOpening } from '../render/openings';
 
 export interface TowerDeps {
   game: Game;
@@ -89,7 +90,6 @@ interface Built {
   lobby: THREE.Group;
   roof: THREE.Group;
   car: THREE.Group;
-  mask: THREE.Mesh;
   /** Sliding door panels: the car's (move with it), the lobby's landing, the roof's landing. */
   carDoors: THREE.Mesh[];
   lobbyDoors: THREE.Mesh[];
@@ -130,7 +130,6 @@ export class Towers {
   readonly towers: Tower[] = [];
   private seen = new Set<number>();
   private planAt = [Infinity, Infinity];
-  private maskM: THREE.ShaderMaterial | null = null;
   private orderT = 0;
   private hintT = 0;
   private inCar: Tower | null = null;
@@ -266,6 +265,7 @@ export class Towers {
     for (const o of this.towers) if (Math.hypot(o.room.x - x, o.room.z - z) < 12) return null;
     const seed = key;
     const pad = terrainOn() ? padOf(pts) : 0;
+    if (!levelFront(pad, x, z, tx, tz, hw)) return null; // (the lobby follows the land, the building stands level)
     // the floor over the highest walking surface under it (a pavement reaching in under the
     // building would otherwise show through it)
     let gy = -1e9;
@@ -346,8 +346,6 @@ export class Towers {
     for (const [a, b] of [[-hw, l0], [l1, hw]] as [number, number][]) if (b - a > 0.05) B.solid((a + b) / 2, d + 0.06, (b - a) / 2, 0.08, H);
     const lobby = B.finish();
     lobby.name = `tower:${T.name}`;
-    lobby.renderOrder = 5;
-    for (const m of lobby.children) m.renderOrder = 5;
     const solids = B.solids;
     // the guard
     const sp = B.staff[0];
@@ -392,8 +390,6 @@ export class Towers {
     CB.box('blackMetal', cu, -0.2, (cv0 + cv1) / 2, CAR_W + 0.1, 0.2, CAR_D + 0.1);
     const car = CB.finish();
     car.position.y = T.car.y;
-    car.renderOrder = 5;
-    for (const m of car.children) m.renderOrder = 5;
     // the indicators: over the landing door in the lobby, in the car over its door
     const ind = indicatorCanvas();
     const indMat = new THREE.MeshStandardMaterial({ map: ind.tex, emissive: 0xffffff, emissiveMap: ind.tex, emissiveIntensity: 0.9, roughness: 0.5 });
@@ -402,7 +398,6 @@ export class Towers {
       const [x, z] = this.world(T, u, v);
       q.position.set(x, y, z);
       q.rotation.y = Math.atan2(R.nx, R.nz) + a;
-      q.renderOrder = 5;
       grp.add(q);
     };
     indQ(lobby, cu, R.y + 2.45, d - 0.07, Math.PI);
@@ -417,7 +412,6 @@ export class Towers {
         const m = new THREE.Mesh(g, mat('doorSteel', padTo !== null));
         m.rotation.y = Math.atan2(R.nx, R.nz);
         m.userData = { s, y, v };
-        m.renderOrder = padTo === null ? 5 : 0;
         grp.add(m);
         out.push(m);
       }
@@ -430,24 +424,9 @@ export class Towers {
     const roof = this.buildRoof(T, solids, r);
     const roofDoors = panel(roof, T.top + 1.06, d - 0.02, T.pad);
 
-    // the depth reset over the glazed front (as play/walkin.ts)
-    this.maskM ??= new THREE.ShaderMaterial({
-      vertexShader: '#include <kta_warp_vertex>\nvoid main() { gl_Position = projectionMatrix * ktaMV(position); }',
-      fragmentShader: 'void main() { gl_FragColor = vec4(0.0); gl_FragDepth = 1.0; }',
-      depthFunc: THREE.AlwaysDepth,
-      depthWrite: true,
-      colorWrite: false,
-    });
-    const mask = new THREE.Mesh(new THREE.PlaneGeometry(2 * hw, H), this.maskM);
-    const [mx, mz] = this.world(T, 0, -0.012);
-    mask.position.set(mx, R.y + H / 2 - 0.03, mz);
-    mask.rotation.y = Math.atan2(R.nx, R.nz) + Math.PI;
-    mask.renderOrder = 4;
-    mask.visible = false;
-    mask.frustumCulled = false;
-
-    for (const o of [lobby, car, roof, mask]) this.d.scene.add(o);
-    T.built = { lobby, roof, car, mask, carDoors, lobbyDoors, roofDoors, ind, indMat, solids, carFloor, lobbyFloor, carFront, lobbyShut, roofShut, guard };
+    for (const o of [lobby, car, roof]) this.d.scene.add(o);
+    setOpening(T, { x: R.x, z: R.z, y: R.y, tx: R.tx, tz: R.tz, hw, h: H });
+    T.built = { lobby, roof, car, carDoors, lobbyDoors, roofDoors, ind, indMat, solids, carFloor, lobbyFloor, carFront, lobbyShut, roofShut, guard };
     this.doors(T);
     this.stats.built++;
     this.stats.buildMs = Math.round(performance.now() - t0);
@@ -628,7 +607,8 @@ export class Towers {
   private drop(T: Tower) {
     const b = T.built;
     if (!b) return;
-    for (const o of [b.lobby, b.car, b.roof, b.mask]) {
+    setOpening(T, null);
+    for (const o of [b.lobby, b.car, b.roof]) {
       this.d.scene.remove(o);
       o.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
     }
@@ -719,7 +699,6 @@ export class Towers {
       if (inCar && T.car.state !== 'open') this.d.climb.settle(px, pz, T.car.y - T.room.y + 0.05);
       this.doors(T);
     }
-    this.frontMask(camera, dt);
     this.hints(dt, px, pz, feet);
   }
 
@@ -795,24 +774,6 @@ export class Towers {
     slide(b.carDoors, c.doorK, 1.06);
     slide(b.lobbyDoors, c.at === 0 && c.state !== 'run' ? c.doorK : 0, R.y + 1.06);
     slide(b.roofDoors, c.at === 1 && c.state !== 'run' ? c.doorK : 0, T.top + 1.06);
-  }
-
-  private frontMask(camera: THREE.Camera, dt: number) {
-    let any = false;
-    for (const T of this.towers) {
-      const b = T.built;
-      if (!b) continue;
-      const [cu, cv] = this.local(T, camera.position.x, camera.position.z);
-      const on = cv < -0.02 && cv > -45 && Math.abs(cu) < 45 && camera.position.y < T.room.y + 30;
-      b.mask.visible = on;
-      b.lobby.visible = on || cv > -0.02;
-      any ||= on;
-    }
-    this.orderT -= dt;
-    if (any && this.orderT <= 0) {
-      this.orderT = 0.5;
-      for (const o of this.d.scene.children) if ((o.userData as { buildings?: number }).buildings !== undefined) o.renderOrder = -10;
-    }
   }
 
   private hints(dt: number, px: number, pz: number, feet: number) {

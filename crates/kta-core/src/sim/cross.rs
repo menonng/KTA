@@ -697,8 +697,18 @@ impl Crowd {
         let lt = self.trips[l];
         let me = self.place_of(i);
         let h = [lt.yaw.sin(), lt.yaw.cos()];
-        // (the side they will be on where the trip ends)
-        let to = off(lt.pos, h, -a.gap * lt.goal.dir, if lt.st == WAIT { -0.1 } else { 0.0 });
+        // (the side they will be on where the trip ends; at a crossing the one that is on the paint)
+        let mut g = -a.gap * lt.goal.dir;
+        let x = lt.way.cross.get(lt.k).copied().unwrap_or(-1);
+        if let (true, Some(st)) = (x >= 0, self.streets()) {
+            let c = &st.list[(x / 2) as usize];
+            let u = c.heading((x % 2) as usize);
+            let lat = dot(sub(lt.to, c.e[0]), [-u[1], u[0]]);
+            if (lat + g).abs() > c.hl - 0.1 && (lat - g).abs() < (lat + g).abs() {
+                g = -g;
+            }
+        }
+        let to = off(lt.pos, h, g, if lt.st == WAIT { -0.1 } else { 0.0 });
         let d = sub(to, me);
         let gone = dot(d, d).sqrt();
         let s = gone.min((la.pace.max(la.speed * 0.6) + 0.7) * dt);
@@ -903,7 +913,7 @@ mod tests {
         c.agents[0].lead = NO_LEAD;
         c.agents[1] = Agent { lead: 0, gap: 0.6, ..c.agents[0] };
         c.step(0.0, None);
-        let mut both = 0;
+        let (mut both, mut off_paint) = (0, 0.0f32);
         for k in 0..24000 {
             c.clock = k as f32 * 0.05;
             c.step(0.05, None);
@@ -911,10 +921,15 @@ mod tests {
                 assert!(c.info[1] & CROSSING != 0, "left their companion behind");
                 let d = dist(at(&c, 0), at(&c, 1));
                 assert!(d < 2.0, "{d} m apart on the crossing");
+                let x = c.trips[0].way.cross[c.trips[0].k] / 2;
+                let b = &c.streets().unwrap().list[x as usize];
+                let q = sub(at(&c, 1), b.e[0]);
+                off_paint = off_paint.max((q[0] * b.u[1] - q[1] * b.u[0]).abs() - b.hl);
                 both += 1;
             }
         }
         assert!(both > 100, "{both}");
+        assert!(off_paint < 0.2, "{off_paint} m beside the paint");
     }
 
     #[test]

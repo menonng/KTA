@@ -1,7 +1,7 @@
 // Plinths (기초 받침) under buildings on sloping ground. A building is lifted by one height, its pad
-// (render/terrain.ts padOf, kta_core::terrain::Terrain::pad): the lowest T under its corners, but
-// no more than PAD_SINK below the highest, so that on steep ground its uphill side sinks no deeper
-// than a half-sunk ground floor (반지하) and its downhill side stands clear of the land. The core
+// (render/terrain.ts padOf, kta_core::terrain::Terrain::pad_on): the ground at the walls on its
+// street, so that doors and shop fronts are not under the land; its downhill side stands clear
+// of it. The core
 // lists every wall whose ground falls below the pad (`Game.plinths`); each gets a wall from the
 // building's foot down into the ground, lifted by the same pad (no seam with the facade above).
 //
@@ -10,7 +10,10 @@
 //   concrete  cast-in-place foundation concrete: grey, form-panel joints, tie holes, damp streaks
 //             at the foot (low plinths, most of them)
 //   granite   rough-faced grey granite blocks in courses (견치석 쌓기 look; taller plinths)
-// Both are painted on canvases the first time they are drawn (bmtex.ts lazyCanvasTexture).
+//   storeys   over 2.8 m the drop is a storey or more, and on Seoul's slopes that is where the
+//             building's lower floors look out: a glazed shop front at the foot, windows over it,
+//             in render or tile of the wall's own shade
+// All are painted on canvases the first time they are drawn (bmtex.ts lazyCanvasTexture).
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { lazyCanvasTexture } from './bmtex';
@@ -118,6 +121,81 @@ function granite(g: CanvasRenderingContext2D) {
   }
 }
 
+/** Lower storeys: one bay (LOW_M wide) of a ground floor's glazed front (v 0..0.5) and of a
+ *  window floor (v 0.5..1). */
+const LOW_FROM = 2.8, LOW_M = 3.3;
+function storeys(g: CanvasRenderingContext2D) {
+  const W = 512, H = 1024, r = rng(103), S = W / LOW_M;
+  // the wall: light render, tinted per wall (vertex colours)
+  g.fillStyle = '#c9c5bc';
+  g.fillRect(0, 0, W, H);
+  grain(g, W, H, r, 16000, 0.05);
+  // small mosaic tile joints, hardly there
+  g.fillStyle = 'rgba(70,66,60,0.10)';
+  for (let y = 0; y < H; y += 16) g.fillRect(0, y, W, 1);
+  for (let x = 0; x < W; x += 32) g.fillRect(x, 0, 1, H);
+  const pane = (x: number, y: number, w: number, h: number, deep: number) => {
+    const lg = g.createLinearGradient(x, y, x + w * 0.4, y + h);
+    lg.addColorStop(0, rgb(112 - deep, 124 - deep, 130 - deep));
+    lg.addColorStop(0.45, rgb(64 - deep * 0.4, 72 - deep * 0.4, 76 - deep * 0.4));
+    lg.addColorStop(1, rgb(38, 42, 44));
+    g.fillStyle = lg;
+    g.fillRect(x, y, w, h);
+    // a slanting reflection
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.fillStyle = 'rgba(210,222,228,0.13)';
+    g.beginPath();
+    g.moveTo(x + w * 0.15, y);
+    g.lineTo(x + w * 0.5, y);
+    g.lineTo(x + w * 0.2, y + h);
+    g.lineTo(x - w * 0.15, y + h);
+    g.fill();
+    g.restore();
+  };
+  // -- the window floor (upper half of the canvas): a two-leaf sliding window, sill and stain
+  {
+    const x = 0.62 * S, w = 2.05 * S, y = 0.75 * S, h = 1.35 * S;
+    g.fillStyle = 'rgba(30,28,26,0.5)';
+    g.fillRect(x - 7, y - 9, w + 14, h + 16);
+    g.fillStyle = '#dcdcd6';
+    g.fillRect(x - 4, y - 4, w + 8, h + 8);
+    pane(x + 6, y + 6, w / 2 - 10, h - 12, 0);
+    pane(x + w / 2 + 4, y + 6, w / 2 - 10, h - 12, 8);
+    g.fillStyle = '#aaa79e';
+    g.fillRect(x - 12, y + h + 5, w + 24, 9);
+    for (let k = 0; k < 9; k++) {
+      g.fillStyle = `rgba(60,56,48,${0.05 + r() * 0.08})`;
+      g.fillRect(x - 10 + r() * (w + 20), y + h + 14, 2 + r() * 4, 30 + r() * 90);
+    }
+  }
+  // the floor line between the two
+  g.fillStyle = 'rgba(60,56,50,0.35)';
+  g.fillRect(0, H / 2 - 5, W, 3);
+  // -- the ground floor (lower half): aluminium shop front from the floor to a fascia
+  {
+    const top = H / 2 + 0.72 * S, foot = H - 0.12 * S, x0 = 0.16 * S, x1 = W - 0.16 * S;
+    g.fillStyle = '#3a3c3d';
+    g.fillRect(x0, top, x1 - x0, foot - top);
+    const n = 3, bw = (x1 - x0) / n;
+    for (let i = 0; i < n; i++) {
+      pane(x0 + i * bw + 6, top + 8, bw - 12, 0.42 * S, 6);
+      pane(x0 + i * bw + 6, top + 0.42 * S + 16, bw - 12, foot - top - 0.42 * S - 0.34 * S, 0);
+      g.fillStyle = '#6d6f6e';
+      g.fillRect(x0 + i * bw + 6, foot - 0.28 * S, bw - 12, 0.24 * S);
+    }
+    // the door's pull on the middle leaf
+    g.fillStyle = '#c9cbc9';
+    g.fillRect(x0 + bw * 1.14, top + 1.15 * S, 5, 0.55 * S);
+    g.fillStyle = '#8b887f';
+    g.fillRect(0, foot, W, H - foot);
+  }
+}
+/** The walls' shades (linear multipliers of the light render): cream, grey, pinkish tile, brown, white. */
+const LOW_TINT: [number, number, number][] = [[0.92, 0.84, 0.7], [0.66, 0.67, 0.67], [0.78, 0.62, 0.53], [0.5, 0.38, 0.3], [1, 0.99, 0.95], [0.72, 0.68, 0.6]];
+
 function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
   const t = lazyCanvasTexture(w, h, draw);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -132,16 +210,22 @@ const CELL = 512;
 /** Main-thread time for building cells per frame (ms). */
 const SLICE = 6;
 
-type Cell = { sig: number; meshes: THREE.Mesh[] };
+/** Every wall of a cell this near the player (m), only those over TALL further out, none past FAR:
+ * a slit of a hand's height is not to be seen from there, and there are 420,000 walls. */
+const NEAR = 500, FAR = 2600, TALL = 1.6;
+
+type Cell = { sig: number; meshes: THREE.Mesh[]; offs: number[]; x: number; z: number; full: boolean; done: boolean };
 
 export class Plinths {
   group = new THREE.Group();
   walls = 0;
   ms = 0;
   private cells = new Map<number, Cell>();
-  private gen = 0;
   private pending = 0;
-  private mats?: { concrete: THREE.Material; granite: THREE.Material };
+  private d = new Float32Array(0);
+  private at: [number, number] = [0, 0];
+  private busy = false;
+  private mats?: { concrete: THREE.Material; granite: THREE.Material; storeys: THREE.Material };
 
   /**
    * Lay out every plinth the core lists, once the first frames are drawn. `build` again once the
@@ -157,9 +241,7 @@ export class Plinths {
   }
 
   async build(game: Game) {
-    const gen = ++this.gen;
-    let t = performance.now();
-    const d = game.plinths();
+    const d = (this.d = new Float32Array(game.plinths()));
     const n = Math.floor(d.length / 6);
     this.walls = n;
     const by = new Map<number, number[]>();
@@ -175,28 +257,60 @@ export class Plinths {
         this.drop(c);
         this.cells.delete(k);
       }
-    const todo: [number, number[], number][] = [];
     for (const [k, offs] of by) {
       let sig = offs.length;
       for (const o of offs) for (let j = 0; j < 6; j++) sig = (Math.imul(sig, 31) + Math.round(d[o + j] * 100)) | 0;
-      if (this.cells.get(k)?.sig !== sig) todo.push([k, offs, sig]);
-    }
-    this.pending = todo.length;
-    for (const [k, offs, sig] of todo) {
-      if (gen !== this.gen) return;
       const old = this.cells.get(k);
-      if (old) this.drop(old);
-      const meshes = this.cell(d, offs);
-      for (const m of meshes) this.group.add(m);
-      this.cells.set(k, { sig, meshes });
-      this.pending--;
-      if (performance.now() - t > SLICE) {
-        this.ms += performance.now() - t;
-        await new Promise<void>((r) => requestAnimationFrame(() => r()));
-        t = performance.now();
+      if (old && old.sig === sig) {
+        old.offs = offs;
+        continue;
       }
+      if (old) this.drop(old);
+      const j = ((k % 65536) + 65536 + 32768) % 65536 - 32768;
+      this.cells.set(k, { sig, meshes: [], offs, x: ((k - j) / 65536 + 0.5) * CELL, z: (j + 0.5) * CELL, full: false, done: false });
     }
-    this.ms += performance.now() - t;
+    await this.lay();
+  }
+
+  /** Where the player is: cells come and go with the distance. */
+  update(x: number, z: number) {
+    if (Math.hypot(x - this.at[0], z - this.at[1]) < 60) return;
+    this.at = [x, z];
+    void this.lay();
+  }
+
+  /** Build what the distance asks for, nearest first, SLICE ms a frame. */
+  private async lay() {
+    if (this.busy) return;
+    this.busy = true;
+    for (;;) {
+      const t = performance.now();
+      let left = false;
+      const list = [...this.cells.values()].map((c) => ({ c, r: Math.max(Math.abs(c.x - this.at[0]), Math.abs(c.z - this.at[1])) - CELL / 2 })).sort((p, q) => p.r - q.r);
+      this.pending = 0;
+      for (const { c, r } of list) {
+        if (r > FAR + 200) {
+          if (c.done) this.drop(c);
+          continue;
+        }
+        const full = r < NEAR || (c.full && r < NEAR + 150);
+        if (r > FAR || (c.done && c.full === full)) continue;
+        if (left) {
+          this.pending++;
+          continue;
+        }
+        this.drop(c);
+        c.meshes = this.cell(this.d, full ? c.offs : c.offs.filter((o) => -this.d[o + 5] - 0.4 > TALL));
+        c.full = full;
+        c.done = true;
+        for (const m of c.meshes) this.group.add(m);
+        left = performance.now() - t > SLICE;
+      }
+      this.ms += performance.now() - t;
+      if (!left) break;
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    }
+    this.busy = false;
   }
 
   private drop(c: Cell) {
@@ -204,6 +318,8 @@ export class Plinths {
       this.group.remove(m);
       m.geometry.dispose();
     }
+    c.meshes = [];
+    c.done = false;
   }
 
   /** The meshes of one cell's walls (offsets into `d`). */
@@ -211,10 +327,15 @@ export class Plinths {
     this.mats ??= {
       concrete: new THREE.MeshStandardMaterial({ map: tex(512, 256, concrete), roughness: 0.93, metalness: 0 }),
       granite: new THREE.MeshStandardMaterial({ map: tex(512, 307, granite), roughness: 0.93, metalness: 0 }),
+      storeys: new THREE.MeshStandardMaterial({ map: tex(512, 1024, storeys), roughness: 0.62, metalness: 0, vertexColors: true }),
     };
-    const parts = { concrete: [] as number[], granite: [] as number[] };
+    const parts = { concrete: [] as number[], granite: [] as number[] }, low: number[] = [];
     for (const o of offs) {
       const tall = -d[o + 5] - 0.4;
+      if (tall > LOW_FROM && Math.hypot(d[o + 2] - d[o], d[o + 3] - d[o + 1]) > 1.8) {
+        low.push(o);
+        continue;
+      }
       const h = Math.imul(Math.round(d[o] * 3) ^ Math.imul(Math.round(d[o + 1] * 3), 73856093), 19349663) >>> 0;
       (tall > GRANITE_FROM || (tall > 1.2 && h % 5 === 0) ? parts.granite : parts.concrete).push(o);
     }
@@ -254,7 +375,48 @@ export class Plinths {
     };
     mk(parts.concrete, CONC_M, this.mats.concrete, 'concrete');
     mk(parts.granite, GRAN_M, this.mats.granite, 'granite');
+    this.lower(d, low, out);
     return out;
+  }
+
+  /** Walls a storey or more tall: rows of bays, a quad a storey, the lowest floor's front at the foot. */
+  private lower(d: Float32Array, offs: number[], out: THREE.Mesh[]) {
+    if (!offs.length) return;
+    const pos: number[] = [], nrm: number[] = [], uv: number[] = [], pad: number[] = [], col: number[] = [], idx: number[] = [];
+    for (const o of offs) {
+      const ax = d[o], az = d[o + 1], bx = d[o + 2], bz = d[o + 3], pd = d[o + 4], foot = d[o + 5];
+      const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz), nx = dz / len, nz = -dx / len;
+      const base = foot + 0.4, rows = Math.max(1, Math.round(-base / 3.4)), rh = -base / rows;
+      const bays = Math.max(1, Math.round(len / LOW_M));
+      // one shade a building: they share its pad
+      const tint = LOW_TINT[(Math.imul(Math.round(pd * 1000), 2654435761 | 0) >>> 0) % LOW_TINT.length];
+      for (let q = -1; q < rows; q++) {
+        // (row -1: the 0.4 m under the lowest ground, the front's own foot stretched down)
+        const y0 = q < 0 ? foot : base + q * rh, y1 = q < 0 ? base : base + (q + 1) * rh;
+        const v0 = q < 0 ? 0.002 : q === 0 ? 0.002 : 0.502, v1 = q < 0 ? 0.01 : q === 0 ? 0.498 : 0.998;
+        const k = pos.length / 3;
+        pos.push(ax, y0, az, ax, y1, az, bx, y1, bz, bx, y0, bz);
+        for (let j = 0; j < 4; j++) nrm.push(nx, 0, nz), pad.push(pd, PAD_ON), col.push(...tint);
+        uv.push(0, v0, 0, v1, bays, v1, bays, v0);
+        idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('ktaPad', new THREE.Float32BufferAttribute(pad, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    g.userData.noSplit = true;
+    dropAfterUpload(g);
+    const mesh = new THREE.Mesh(g, this.mats!.storeys);
+    mesh.name = 'plinth-storeys';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    out.push(mesh);
   }
 
   stats() {

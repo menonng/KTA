@@ -113,6 +113,10 @@ pub struct World {
     pub terrain: Option<terrain::Terrain>,
     /// Every building's pad: how far the screen lifts it, one height for all of it (`terrain`).
     pub pads: Vec<f32>,
+    /// The buildings by the mean of their corners (`pad_of`), 1 m cells.
+    pad_ix: geom::FastMap<(i32, i32), Vec<u32>>,
+    /// Buildings by the 32 m squares their outlines' boxes touch (`pad_at`).
+    foot_ix: geom::FastMap<(i32, i32), Vec<u32>>,
     /// The small steps of a hillside pilot zone (crate::hill, `set_hill`).
     pub hill: Option<hill::Hill>,
     /// Buildings a hand-built landmark stands in for (crate::campus, `set_campus`): not meshed,
@@ -241,6 +245,11 @@ impl WorldBoot {
         let ground = stream::GroundCache::default();
         ground.boot_bytes.set(boot_bytes);
         Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), lows: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None, barriers: Vec::new(), barrier_from: usize::MAX, levels: Levelled::default() })
+    }
+
+    /// The land's heights, before the stages run: the road decks are laid over them.
+    pub fn set_land(&mut self, t: terrain::Terrain) {
+        self.map.land = Some(std::sync::Arc::new(t));
     }
 
     /// Stages done so far (0..=STAGES).
@@ -387,6 +396,8 @@ impl WorldBoot {
             cx_grid: None,
             terrain: None,
             pads: Vec::new(),
+            pad_ix: Default::default(),
+            foot_ix: Default::default(),
             hill: None,
             hidden: Vec::new(),
             campus_set: false,
@@ -396,6 +407,13 @@ impl WorldBoot {
             guide: guide::SITES.iter().map(|_| std::cell::OnceCell::new()).collect(),
         }
     }
+}
+
+/// The mean of an outline's corners.
+fn mean(pts: &[geom::P2]) -> geom::P2 {
+    let n = pts.len().max(1) as f64;
+    let s = pts.iter().fold([0.0f64; 2], |a, p| [a[0] + p[0] as f64, a[1] + p[1] as f64]);
+    [(s[0] / n) as f32, (s[1] / n) as f32]
 }
 
 impl World {
@@ -708,13 +726,63 @@ impl World {
     /// Take the height field (crate::terrain): every building's pad is worked out now, and the
     /// chunks meshed from here on carry it. The client meshes the chunks after this.
     pub fn set_terrain(&mut self, t: terrain::Terrain) {
-        self.pads = self.map.buildings.iter().map(|b| t.pad(&b.pts)).collect();
+        let streets = terrain::Streets::new(&self.map);
+        self.pads = self.map.buildings.iter().map(|b| t.pad_on(&b.pts, &streets)).collect();
         if let Some(h) = &self.hill {
             for tr in &h.terraces {
                 self.pads[tr.bld as usize] = tr.h;
             }
         }
+        self.pad_ix.clear();
+        for (i, b) in self.map.buildings.iter().enumerate() {
+            let c = mean(&b.pts);
+            self.pad_ix.entry((c[0].floor() as i32, c[1].floor() as i32)).or_default().push(i as u32);
+        }
+        self.foot_ix.clear();
+        for (i, b) in self.map.buildings.iter().enumerate() {
+            let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+            for p in &b.pts {
+                for k in 0..2 {
+                    lo[k] = lo[k].min(p[k]);
+                    hi[k] = hi[k].max(p[k]);
+                }
+            }
+            if b.pts.len() < 3 {
+                continue;
+            }
+            let c = |v: f32| (v / 32.0).floor() as i32;
+            for z in c(lo[1])..=c(hi[1]) {
+                for x in c(lo[0])..=c(hi[0]) {
+                    self.foot_ix.entry((x, z)).or_default().push(i as u32);
+                }
+            }
+        }
         self.terrain = Some(t);
+    }
+
+    /// The pad of the building whose corners' mean is (x, z), NaN when there is none there (the
+    /// client's layers know their buildings by their outlines: render/terrain.ts padOf).
+    pub fn pad_of(&self, x: f32, z: f32) -> f32 {
+        let (cx, cz) = (x.floor() as i32, z.floor() as i32);
+        let mut best = (0.3f32, f32::NAN);
+        for j in -1..=1 {
+            for i in -1..=1 {
+                for &b in self.pad_ix.get(&(cx + i, cz + j)).map(|v| v.as_slice()).unwrap_or(&[]) {
+                    let c = mean(&self.map.buildings[b as usize].pts);
+                    let d = (c[0] - x).hypot(c[1] - z);
+                    if d < best.0 {
+                        best = (d, self.pads[b as usize]);
+                    }
+                }
+            }
+        }
+        best.1
+    }
+
+    /// The pad of the building over (x, z), NaN where none stands.
+    pub fn pad_at(&self, x: f32, z: f32) -> f32 {
+        let l = self.foot_ix.get(&((x / 32.0).floor() as i32, (z / 32.0).floor() as i32));
+        l.and_then(|l| l.iter().find(|&&b| geom::point_in_polygon([x, z], &self.map.buildings[b as usize].pts))).map_or(f32::NAN, |&b| self.pads[b as usize])
     }
 
     /// The plinths under buildings lifted clear of the land on their downhill side
