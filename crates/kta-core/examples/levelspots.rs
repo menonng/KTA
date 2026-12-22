@@ -1,5 +1,7 @@
 //! Places to look at the roads off the ground from: ramp feet, ramps turning into open decks,
-//! loose ends, cutting mouths. cargo run --release -p kta-core --example levelspots -- <tiles> seoul [x z r]
+//! loose ends, cutting mouths, and the nodes where the ways meeting there are at different heights.
+//! cargo run --release -p kta-core --example levelspots -- <tiles> seoul [x z r]
+//! LAND=<region>.terrain.bin: the decks laid over the land, as the game does.
 use kta_core::data;
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -12,6 +14,9 @@ fn main() {
     }
     let f = |i: usize| a.get(i).and_then(|v| v.parse::<f32>().ok());
     let (cx, cz, r) = (f(3).unwrap_or(0.0), f(4).unwrap_or(0.0), f(5).unwrap_or(1e9));
+    if let Ok(p) = std::env::var("LAND") {
+        m.land = kta_core::terrain::Terrain::from_bin(&std::fs::read(p).unwrap()).map(std::sync::Arc::new);
+    }
     let lv = kta_core::roadlevel::Levels::new(&m);
     for wi in 0..lv.prof.len() {
         let Some((p, h)) = lv.profile(wi) else { continue };
@@ -26,4 +31,42 @@ fn main() {
             if (h[i - 1] > -0.1) != (h[i] > -0.1) { say("sink") }
         }
     }
+    // Ends no other way carries on from, off the ground; nodes whose ways disagree by over 0.25 m.
+    // way -> its height at vertex `v` (its profile keeps the vertices of the way)
+    let at = |wi: usize, p: [f32; 2]| lv.profile(wi).map_or(0.0, |(q, h)| {
+        let i = (0..q.len()).min_by(|&a, &b| (q[a][0] - p[0]).hypot(q[a][1] - p[1]).total_cmp(&(q[b][0] - p[0]).hypot(q[b][1] - p[1]))).unwrap();
+        h[i]
+    });
+    let mut nodes: std::collections::BTreeMap<(i32, i32), Vec<(usize, bool)>> = Default::default();
+    for wi in 0..lv.prof.len() {
+        let pts = if wi < lv.nr { &m.roads[wi].pts } else { &m.tunnels[wi - lv.nr].pts };
+        for (i, p) in pts.iter().enumerate() {
+            nodes.entry(((p[0] * 10.0).round() as i32, (p[1] * 10.0).round() as i32)).or_default().push((wi, i == 0 || i + 1 == pts.len()));
+        }
+    }
+    let label = |wi: usize| if wi < lv.nr {
+        let e = m.ext(wi);
+        format!("[{wi} kind {} layer {} flags {:#x} '{}']", m.roads[wi].kind & 0x7f, e.layer, e.flags, m.name(m.roads[wi].name))
+    } else { format!("[tunnel {}]", wi - lv.nr) };
+    let (mut n_loose, mut n_step) = ([0; 2], [0; 2]);
+    for (k, l) in &nodes {
+        let p = [k.0 as f32 / 10.0, k.1 as f32 / 10.0];
+        if (p[0] - cx).hypot(p[1] - cz) > r { continue; }
+        let foot = |wi: usize| wi < lv.nr && matches!(m.roads[wi].kind & 0x7f, 6 | 7);
+        if l.len() == 1 && l[0].1 {
+            let h = at(l[0].0, p);
+            if h.abs() > 0.3 {
+                n_loose[foot(l[0].0) as usize] += 1;
+                println!("LOOSE ({:.1}, {:.1}) h {h:.2} {}", p[0], p[1], label(l[0].0));
+            }
+        } else if l.len() > 1 {
+            let hs: Vec<f32> = l.iter().map(|w| at(w.0, p)).collect();
+            let (lo, hi) = hs.iter().fold((f32::MAX, f32::MIN), |a, &h| (a.0.min(h), a.1.max(h)));
+            if hi - lo > 0.25 {
+                n_step[l.iter().any(|w| foot(w.0)) as usize] += 1;
+                println!("STEP ({:.1}, {:.1}) {}", p[0], p[1], l.iter().zip(&hs).map(|(w, h)| format!("{h:.2} {}", label(w.0))).collect::<Vec<_>>().join(" "));
+            }
+        }
+    }
+    println!("loose ends off the ground: roads {}, paths {}; nodes over 0.25 m apart: roads {}, with a path {}", n_loose[0], n_loose[1], n_step[0], n_step[1]);
 }

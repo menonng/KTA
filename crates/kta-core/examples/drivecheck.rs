@@ -113,7 +113,7 @@ fn main() {
     }
     let mut by: std::collections::BTreeMap<u8, K> = Default::default();
     let mut crashes: Vec<(f32, f32, u8, u8, f32, f32)> = Vec::new();
-    let mut rng = Rng(0x2545_f491);
+    let mut rng;
     // alley stations (0.4 m apart) and those with less than PASS metres of room to drive through
     const PASS: f32 = 3.0;
     let (mut narrow, mut passed) = (0usize, 0usize);
@@ -153,6 +153,13 @@ fn main() {
             let pts = walk(&line, STEP, trim);
             if pts.len() < 12 {
                 continue;
+            }
+            // Each lane its own driver, from where the lane is: a road added to the map does not
+            // change how all the others are driven.
+            let key = |p: [f32; 2]| ((p[0] * 10.0).round() as i32 as u32).wrapping_mul(0x9E37_79B1) ^ ((p[1] * 10.0).round() as i32 as u32).wrapping_mul(0x85EB_CA77);
+            rng = Rng((key(pts[0]).rotate_left(13) ^ key(pts[pts.len() - 1])).max(1));
+            for _ in 0..4 {
+                rng.f();
             }
             // the person's weave: two sines, 0.3-0.6 m all told, and a slow drift off centre
             let amp = 0.3 + rng.f() * 0.3;
