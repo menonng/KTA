@@ -1,6 +1,6 @@
 // Walks every platform flight (hall-to-hall flights and each flight of a stack, from its top floor
 // to its foot) down and back up, every landing turn, every street stair (all its flights) down to
-// its landing and every sloped transfer passage, with the game's floor and wall rules; then floods
+// its landing and back, and every sloped transfer passage, with the game's floor and wall rules; then floods
 // the flat floors and reports landings and flight ends cut off from their hall:
 // cargo run --release -p kta-core --example stairwalk -- web/public/data/tiles seoul
 use kta_core::{data, subway};
@@ -127,6 +127,26 @@ fn main() {
         }
     }
     println!("street stairs {sall}, stuck {sbad}");
+    // The same stairs from the far end of the landing back to the other end (an underground exit's
+    // street end): on a flight that stands on a floor the walker has to be taken up it, not on
+    // along the floor through it.
+    let mut ubad = 0;
+    for (r, path) in u.exit_runs.iter().zip(&u.exit_paths) {
+        let n = path.len();
+        let (e, f) = (path[n - 1], path[n - 2]);
+        let l = (e[0] - f[0]).hypot(e[1] - f[1]);
+        let (mut p, mut y) = ([e[0] + (f[0] - e[0]) / l * 0.4, e[1] + (f[1] - e[1]) / l * 0.4], r[4]);
+        for w in path.windows(2).rev() {
+            let d = [w[0][0] - p[0], w[0][1] - p[1]];
+            let len = d[0].hypot(d[1]);
+            (p, y) = walk(&u, p, y, [d[0] / len * 0.05, d[1] / len * 0.05], ((len - 0.05) / 0.05).max(0.0) as usize);
+        }
+        if y.abs() > 0.3 {
+            ubad += 1;
+            println!("street stair stuck going back ({:.0}, {:.0}): y {y:.2} at ({:.1}, {:.1})", r[0], r[1], p[0], p[1]);
+        }
+    }
+    println!("street stairs back {sall}, stuck {ubad}");
 
     // Transfer ramps: walked end to end both ways.
     let (mut rbad, mut rall) = (0, 0);

@@ -50,7 +50,8 @@ export class Game {
     }
     /**
      * Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
-     * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
+     * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len, pad_ptr,
+     * pad_len] (pad: two floats a vertex, none where nothing stands on a building's pad).
      * @param {number} cx
      * @param {number} cz
      * @returns {Uint32Array}

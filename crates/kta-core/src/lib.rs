@@ -17,6 +17,7 @@ pub mod overroad;
 pub mod roadclear;
 pub mod roadlevel;
 pub mod lanes;
+pub mod raillevel;
 pub mod railway;
 pub mod roadside;
 pub mod setback;
@@ -422,6 +423,16 @@ impl World {
         Ok(b.finish())
     }
 
+    /// `new` with the road decks laid over the land, as the game boots.
+    pub fn new_on(bytes: &[u8], seed: u32, crowd: usize, land: Option<terrain::Terrain>) -> Result<World, data::ParseError> {
+        let mut b = WorldBoot::new(bytes, seed, crowd)?;
+        if let Some(t) = land {
+            b.set_land(t);
+        }
+        while !b.step() {}
+        Ok(b.finish())
+    }
+
     /// Lane marking decals of streaming cell (cx, cz) (crate::lanes::cell), colour guide lines
     /// (crate::guide) after them.
     pub fn lane_marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
@@ -474,7 +485,12 @@ impl World {
     fn prop_cell(&mut self, cx: i32, cz: i32) -> &props::PropCell {
         let k = (cx, cz);
         if self.prop_cell.as_ref().map_or(true, |c| c.key != k) {
-            let c = self.props.cell(&self.map, k, &|p| self.ground_height(p) + self.hill_top(p));
+            let pad = |b: u32, p: geom::P2| {
+                let t = self.terrain.as_ref()?;
+                let h = *self.pads.get(b as usize)?;
+                Some((h, h - t.at(p[0], p[1])))
+            };
+            let c = self.props.cell(&self.map, k, &|p| self.ground_height(p) + self.hill_top(p), &pad);
             self.props.prim_count += c.prims.len();
             self.prop_cell = Some(c);
         }
@@ -752,6 +768,7 @@ impl World {
             }
         }
         self.terrain = Some(t);
+        self.prop_cell = None;
     }
 
     /// The pad of the building whose corners' mean is (x, z), NaN when there is none there (the
@@ -860,6 +877,7 @@ impl World {
             self.grid.append_obstacles(&self.props.obstacles[first..]);
         }
         self.hill = Some(h);
+        self.prop_cell = None;
         self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|&bi| changed[bi as usize])).map(|(i, _)| i as u32).collect()
     }
 
@@ -1274,7 +1292,8 @@ impl World {
                     self.ground_height(p)
                 }
             };
-            let gy = gy + self.hill_top(p);
+            // (up or down a path that leaves the street, from where it does)
+            let gy = self.level_y(p, *y, 0.5).unwrap_or(gy + self.hill_top(p));
             *y += (gy - *y) * k;
         }
         self.ped_y = ped_y;
