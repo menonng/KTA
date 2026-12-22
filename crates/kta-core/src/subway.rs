@@ -179,7 +179,7 @@ impl Space {
         let t = ((l[1] + self.hz) / (2.0 * self.hz)).clamp(0.0, 1.0);
         self.y0 + (self.y1 - self.y0) * t
     }
-    fn corners(&self) -> [P2; 4] {
+    pub fn corners(&self) -> [P2; 4] {
         [self.world([-self.hx, -self.hz]), self.world([self.hx, -self.hz]), self.world([self.hx, self.hz]), self.world([-self.hx, self.hz])]
     }
 }

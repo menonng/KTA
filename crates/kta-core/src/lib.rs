@@ -423,6 +423,16 @@ impl World {
         Ok(b.finish())
     }
 
+    /// `new` with the road decks laid over the land, as the game boots.
+    pub fn new_on(bytes: &[u8], seed: u32, crowd: usize, land: Option<terrain::Terrain>) -> Result<World, data::ParseError> {
+        let mut b = WorldBoot::new(bytes, seed, crowd)?;
+        if let Some(t) = land {
+            b.set_land(t);
+        }
+        while !b.step() {}
+        Ok(b.finish())
+    }
+
     /// Lane marking decals of streaming cell (cx, cz) (crate::lanes::cell), colour guide lines
     /// (crate::guide) after them.
     pub fn lane_marks_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
@@ -1275,7 +1285,8 @@ impl World {
                     self.ground_height(p)
                 }
             };
-            let gy = gy + self.hill_top(p);
+            // (up or down a path that leaves the street, from where it does)
+            let gy = self.level_y(p, *y, 0.5).unwrap_or(gy + self.hill_top(p));
             *y += (gy - *y) * k;
         }
         self.ped_y = ped_y;
