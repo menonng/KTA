@@ -298,7 +298,7 @@ struct Grid {
 }
 
 impl Grid {
-    /// `each` lists the box (lo, hi) of every id in id order (called twice).
+    /// `each` lists the box (lo, hi) of every id in id order.
     fn new(min: P2, max: P2, cell: f32, each: &dyn Fn(&mut dyn FnMut(P2, P2, u32))) -> Grid {
         let w = (((max[0] - min[0]) / cell).ceil() as i32).max(1) + 1;
         let h = (((max[1] - min[1]) / cell).ceil() as i32).max(1) + 1;

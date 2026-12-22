@@ -26,15 +26,46 @@ pub struct CellGrid {
 
 impl CellGrid {
     /// A w x h grid. `each` lists the inclusive cell ranges [x0, x1, z0, z1] of every id (in id
-    /// order); it is called twice (count, then fill), so it must list the same both times.
+    /// order). It is called once and the ranges noted for the second pass (count, then fill):
+    /// working them out from the shapes costs more than the filing.
     pub fn build(w: usize, h: usize, each: &dyn Fn(&mut dyn FnMut([usize; 4], u32))) -> CellGrid {
+        if w > 1 << 12 || h > 1 << 12 {
+            let mut b = CellGrid::build_parts(w, h);
+            each(&mut |r, _| b.count(r));
+            b.start_fill();
+            each(&mut |r, id| b.fill(r, id));
+            return b.finish();
+        }
         let bw = w.div_ceil(BLOCK).max(1);
         let bh = h.div_ceil(BLOCK).max(1);
         let mut g = CellGrid { table: vec![NONE; bw * bh], bw, offs: Vec::new(), ids: Vec::new(), w, h };
+        // The ranges as filed (clipped to the grid), four bytes each: x0 and z0 in 12 bits, how far
+        // they go on in 4 each, for the id after the one before. The few that do not fit that are
+        // LONG, their range and id in `long`. In chunks, so a long list is never doubled.
+        const CHUNK: usize = 1 << 15;
+        const LONG: u32 = u32::MAX;
+        let mut runs: Vec<Vec<u32>> = Vec::new();
+        let mut long: Vec<([usize; 4], u32)> = Vec::new();
+        let mut next = 0u32;
         // Count ids per cell (offs[base + l + 1]).
-        each(&mut |r, _| {
-            for z in r[2]..=r[3].min(h - 1) {
-                for x in r[0]..=r[1].min(w - 1) {
+        each(&mut |r, id| {
+            let r = [r[0], r[1].min(w - 1), r[2], r[3].min(h - 1)];
+            if r[0] > r[1] || r[2] > r[3] {
+                return;
+            }
+            if runs.last().map_or(true, |v| v.len() == CHUNK) {
+                // (small grids are built by the hundred: their list grows from nothing)
+                runs.push(Vec::with_capacity(if runs.is_empty() { 0 } else { CHUNK }));
+            }
+            let (dx, dz) = (r[1] - r[0], r[3] - r[2]);
+            let fits = id == next && dx < 15 && dz < 16;
+            if !fits {
+                long.push((r, id));
+            }
+            runs.last_mut().unwrap().push(if fits { (r[0] | r[2] << 12 | dx << 24 | dz << 28) as u32 } else { LONG });
+            next = id.wrapping_add(1);
+            for z in r[2]..=r[3] {
+                for x in r[0]..=r[1] {
                     let slot = (z / BLOCK) * bw + x / BLOCK;
                     if g.table[slot] == NONE {
                         g.table[slot] = (g.offs.len() / (BB + 1)) as u32;
@@ -45,28 +76,41 @@ impl CellGrid {
                 }
             }
         });
-        // Prefix sums across the blocks in their order.
+        g.offs.shrink_to_fit();
+        // Where each cell starts, one place up: filling moves offs[j + 1] from the start of cell j
+        // to its end, which is what it is to hold.
         let mut run = 0u32;
         for b in g.offs.chunks_mut(BB + 1) {
             b[0] = run;
-            for j in 1..=BB {
-                run += b[j];
-                b[j] = run;
+            for o in &mut b[1..] {
+                let n = std::mem::replace(o, run);
+                run += n;
             }
         }
         g.ids = vec![0; run as usize];
-        let mut cur: Vec<u32> = g.offs.clone();
-        each(&mut |r, id| {
-            for z in r[2]..=r[3].min(h - 1) {
-                for x in r[0]..=r[1].min(w - 1) {
-                    let slot = (z / BLOCK) * bw + x / BLOCK;
-                    let base = g.table[slot] as usize * (BB + 1);
-                    let c = &mut cur[base + (z % BLOCK) * BLOCK + x % BLOCK];
-                    g.ids[*c as usize] = id;
-                    *c += 1;
+        let mut long = long.into_iter();
+        let mut next = 0u32;
+        for v in runs {
+            for q in v {
+                let (r, id) = if q == LONG {
+                    long.next().unwrap()
+                } else {
+                    let q = q as usize;
+                    let (x0, z0) = (q & 0xfff, q >> 12 & 0xfff);
+                    ([x0, x0 + (q >> 24 & 15), z0, z0 + (q >> 28 & 15)], next)
+                };
+                next = id.wrapping_add(1);
+                for z in r[2]..=r[3] {
+                    for x in r[0]..=r[1] {
+                        let slot = (z / BLOCK) * bw + x / BLOCK;
+                        let base = g.table[slot] as usize * (BB + 1);
+                        let c = &mut g.offs[base + (z % BLOCK) * BLOCK + x % BLOCK + 1];
+                        g.ids[*c as usize] = id;
+                        *c += 1;
+                    }
                 }
             }
-        });
+        }
         g
     }
 
