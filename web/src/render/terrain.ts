@@ -185,6 +185,8 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
 // The field on the CPU: the same numbers, sampled the same way as the shader.
 
 let on = false;
+/** Counts the fields set (what was worked out from an older one is stale). */
+let fieldNo = 0;
 let X0 = 0, Z0 = 0, STEP = 20, INV = 1 / 20, NX = 1, NZ = 1;
 let F = new Float32Array(4); // T, Tx, Tz, Tu per point
 // Height range per block of 8 x 8 points (min / max of T and Tu): for culling.
@@ -400,6 +402,7 @@ export function setTerrain(d: TerrainData) {
   TERRAIN_U.ktaTerr.value = tex;
   TERRAIN_U.ktaTerrR.value.set(X0, Z0, INV, 1);
   on = true;
+  fieldNo++;
   // The core gets the same field (building pads, roofs): see main.ts.
 }
 
@@ -434,6 +437,70 @@ THREE.Frustum.prototype.intersectsBox = function (this: THREE.Frustum, b: THREE.
   tmpBox.max.set(b.max.x, b.max.y + rng[1], b.max.z);
   return origBox.call(this, tmpBox);
 };
+
+// The view and the shadow pass each test some 5,000 meshes a frame, nearly all of which never
+// move: the sphere in the world, lifted by the land under it, is kept per object and worked out
+// again only when the matrix or the bounds it came from have changed (compared by value: both
+// are edited in place all over). Same answer as the sphere test above, without the terrain lookup.
+interface CullKey { cullKey?: Float64Array }
+const origObject = THREE.Frustum.prototype.intersectsObject;
+const keepCulls = !new URLSearchParams(location.search).has('nocullkey');
+/** Spheres worked out and spheres reused since the start (debug: __kta.terrain.culls). */
+export const cullStats = { made: 0, kept: 0 };
+THREE.Frustum.prototype.intersectsObject = function (this: THREE.Frustum, o: THREE.Object3D) {
+  if (!keepCulls || !on || !(drawing > 0 || warpFrustums.has(this))) return origObject.call(this, o as THREE.Mesh);
+  const m = o as THREE.Mesh & { boundingSphere?: THREE.Sphere | null; computeBoundingSphere?: () => void };
+  let s: THREE.Sphere;
+  if (m.boundingSphere !== undefined) {
+    if (m.boundingSphere === null) m.computeBoundingSphere!();
+    s = m.boundingSphere!;
+  } else {
+    if (m.geometry.boundingSphere === null) m.geometry.computeBoundingSphere();
+    s = m.geometry.boundingSphere!;
+  }
+  const e = o.matrixWorld.elements, c = s.center;
+  // [0..11] the matrix's 12 affine numbers, [12..15] the local sphere, [16] the field, [17..20] the lifted sphere
+  let k = (o as CullKey).cullKey;
+  if (
+    k === undefined ||
+    k[9] !== e[12] || k[11] !== e[14] || k[10] !== e[13] || k[0] !== e[0] || k[2] !== e[2] || k[8] !== e[10] || k[6] !== e[8] || k[4] !== e[5] ||
+    k[1] !== e[1] || k[3] !== e[4] || k[5] !== e[6] || k[7] !== e[9] ||
+    k[12] !== c.x || k[13] !== c.y || k[14] !== c.z || k[15] !== s.radius || k[16] !== fieldNo
+  ) {
+    k ??= (o as CullKey).cullKey = new Float64Array(21);
+    k[0] = e[0]; k[1] = e[1]; k[2] = e[2]; k[3] = e[4]; k[4] = e[5]; k[5] = e[6]; k[6] = e[8]; k[7] = e[9]; k[8] = e[10]; k[9] = e[12]; k[10] = e[13]; k[11] = e[14];
+    k[12] = c.x; k[13] = c.y; k[14] = c.z; k[15] = s.radius; k[16] = fieldNo;
+    tmpSphere.copy(s).applyMatrix4(o.matrixWorld);
+    terrainRange(tmpSphere.center.x, tmpSphere.center.z, tmpSphere.radius, rng);
+    k[17] = tmpSphere.center.x;
+    k[18] = tmpSphere.center.y + (rng[0] + rng[1]) / 2;
+    k[19] = tmpSphere.center.z;
+    k[20] = tmpSphere.radius + (rng[1] - rng[0]) / 2;
+    cullStats.made++;
+  } else cullStats.kept++;
+  const x = k[17], y = k[18], z = k[19], r = -k[20], P = this.planes;
+  for (let i = 0; i < 6; i++) {
+    const n = P[i].normal;
+    if (n.x * x + n.y * y + n.z * z + P[i].constant < r) return false;
+  }
+  return true;
+};
+
+/** Debug: visible meshes the kept spheres judge otherwise than three's own test (should be none). */
+export function checkCulls(scene: THREE.Scene, camera: THREE.Camera) {
+  const f = warpedFrustum(new THREE.Frustum(), camera, new THREE.Matrix4());
+  const bad: string[] = [];
+  let n = 0, seen = 0;
+  scene.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (!(m.isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints) || !m.geometry || !m.frustumCulled) return;
+    n++;
+    const a = f.intersectsObject(m), b = origObject.call(f, m);
+    if (b) seen++;
+    if (a !== b) bad.push(o.name || o.parent?.name || o.type);
+  });
+  return { tested: n, seen, bad };
+}
 
 /**
  * Set `f` to the camera's frustum as drawn (lifted) for the game's own culling (crowd, cars):

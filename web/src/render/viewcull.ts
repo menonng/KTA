@@ -160,6 +160,8 @@ export class PlaceCull {
   /** Hide what under `o` (down to `depth` levels) is out of the portal. */
   private cullTree(o: THREE.Object3D, depth: number) {
     if (!o.visible) return;
+    // (hidden until now: the per-frame walk passed it over, render/scenewalk.ts)
+    if (o.matrixWorldNeedsUpdate) o.updateWorldMatrix(true, true);
     const d = o as THREE.Mesh;
     if (d.isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite) {
       if (o.frustumCulled && this.outside(o)) this.hide(o);

@@ -2,6 +2,7 @@
 // and says so only in its dashboard log. Fail the build here first, naming the file.
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const LIMIT = 25 * 1024 * 1024, MAX_FILES = 20000;
 const big = [];
@@ -17,7 +18,7 @@ const walk = (d) => {
     }
   }
 };
-walk(new URL('../public', import.meta.url).pathname);
+walk(fileURLToPath(new URL('../public', import.meta.url)));
 if (big.length || files > MAX_FILES) {
   for (const b of big) console.error(`over 25 MiB, Cloudflare Pages will refuse it: ${b}`);
   if (files > MAX_FILES) console.error(`${files} files in public/, Cloudflare Pages allows ${MAX_FILES}`);

@@ -1,5 +1,5 @@
 import './render/singlepass'; // first: patches Material before any module makes one
-import { liftDuring, liftWith, loadTerrain, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
+import { checkCulls, cullStats, liftDuring, liftWith, loadTerrain, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainW, warpCamera } from './render/terrain'; // also first: patches the shader chunks
 import './style.css';
 import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
@@ -10,6 +10,7 @@ import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, updateEntrances } from './render/entrance';
 import { drawSkip, skipEmptyDraws } from './render/drawskip';
+import { checkSceneWalk, installSceneWalk, sceneWalk } from './render/scenewalk';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
 import { stationDump } from './render/stationdump';
@@ -218,6 +219,7 @@ async function boot() {
   installTopSnow(); // snow on cars, benches, awnings (render/topsnow.ts): chunk text only
 
   const scene = new THREE.Scene();
+  installSceneWalk(scene); // matrices of hidden things are left until they show
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
   const env = new Environment(scene, renderer);
   RELIEF.uSunL.value = env.sunDirection; // surface relief: the sun in the pavement joints (render/relief.ts)
@@ -2036,6 +2038,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     spikes,
     profLast,
     drawSkip,
+    /** The per-frame walks: objects visited, spheres kept; check() compares both with three.js's own. */
+    walk: { stats: () => ({ ...sceneWalk, ...cullStats }), check: () => ({ matrices: checkSceneWalk(scene), culls: checkCulls(scene, camera) }) },
     placeCull,
     /** Debug (drive tests): the camera, frames drawn, the traffic lanes. */
     cam: camera,
