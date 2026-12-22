@@ -16,7 +16,8 @@
 //            At night the lamps on the bridges lay long flickering streaks on it.
 //   islands  밤섬 and the other low islands as wooded mounds just above the water (willows).
 //   bridges  every road and railway of the map that crosses the water becomes a bridge where it
-//            crosses, its deck kept at the road's level: the deck slab and edge beams, girders
+//            crosses, its deck kept at the road's level (a raised metro line's at the level of
+//            its viaducts on the banks: render/raillevel.ts): the deck slab and edge beams, girders
 //            (concrete box, steel plate girders, haunched girders), piers standing in the water at
 //            the span the bridge has (twin round columns with a cap beam, T piers, V piers, wall
 //            piers, oval caissons), parapets with a guard rail; rail bridges carry ballast and rails,
@@ -33,6 +34,7 @@ import * as THREE from 'three';
 import { Q } from '../settings';
 import { SURFACE } from './surface';
 import { setRiverField } from './riverground';
+import { RailLevels } from './raillevel';
 import { dropAfterUpload, instancedByCell, splitByCell } from './lean';
 import { vegTint, willowTint } from './seasonveg';
 import { ballastTexture, concreteTexture, railingTexture, revetmentTexture, rippleTexture, steelTexture, streakTexture, willowTexture } from './hantex';
@@ -497,6 +499,9 @@ interface Deck {
   rail: boolean;
   /** tracks' offsets from the centreline (rail decks) */
   tracks: number[];
+  /** Rail level over the street where the line comes over the river on viaducts (당산철교), per
+   *  metre along the deck: the deck stands so much higher and nobody walks on it. */
+  up?: (s: number) => number;
   piers: number[];
   name: string;
 }
@@ -749,12 +754,13 @@ export class HanRiver {
 
   /**
    * Build everything (a stage at a time, yielding between them). `roads` and `buildings` are the
-   * minimap arrays (n, kind, width, points... / n, points...), `rails` Game.rails(), `lamps`
+   * minimap arrays (n, kind, width, points... / n, points...), `rails` Game.rails(), `tracks`
+   * Game.rail_tracks() (the levels of the viaducts the rail decks carry on), `lamps`
    * Game.lamps() (x, z, r).
    */
-  async build(scene: THREE.Scene, roads: Float32Array, rails: Float32Array, buildings: Float32Array, lamps: Float32Array, night: { value: number }) {
+  async build(scene: THREE.Scene, roads: Float32Array, rails: Float32Array, buildings: Float32Array, lamps: Float32Array, night: { value: number }, tracks: Float32Array) {
     const t0 = performance.now();
-    this.findDecks(roads, rails);
+    this.findDecks(roads, rails, new RailLevels(tracks));
     this.placeDocks();
     await idle();
     this.buildBanks();
@@ -779,7 +785,7 @@ export class HanRiver {
   // -------------------------------------------------------------------------------------------
   // Decks: the parts of roads and railways over the river.
 
-  private findDecks(roads: Float32Array, rails: Float32Array) {
+  private findDecks(roads: Float32Array, rails: Float32Array, levels: RailLevels) {
     const cand: { pts: P[]; hw: number; rail: boolean; line: number; tracks?: number[] }[] = [];
     for (let i = 0; i < roads.length; ) {
       const n = roads[i], k = roads[i + 1], w = roads[i + 2];
@@ -802,7 +808,8 @@ export class HanRiver {
       i += 2 + n * 2;
       // Lines 5 and 9 (and the airport line) pass under the river in tunnels.
       if (line !== 1 && line !== 2 && line !== 4) continue;
-      for (const run of this.wetRuns(pts)) cand.push({ pts: run, hw: 3.0, rail: true, line });
+      // (carried on to where the track on the land starts: 12-22 m from the water)
+      for (const run of this.wetRuns(pts, 45, -24)) cand.push({ pts: run, hw: 3.0, rail: true, line });
     }
     // Rail tracks side by side make one double-track deck, centred between them.
     const railC = cand.filter((c) => c.rail);
@@ -832,17 +839,19 @@ export class HanRiver {
     merged.sort((a, b) => b.hw - a.hw);
     for (const c of merged) {
       const L = lineOf(densify(c.pts, 6), false, 2);
+      const lv = c.rail ? L.c.map(([x, z]) => levels.over(x, z)) : [];
+      const up = c.rail && lv.some((y) => y > 1.5) ? liftOf(L, lv) : undefined;
       let inside = 0, total = 0;
-      for (let i = 0; i < L.c.length; i++) {
+      for (let i = 0; !up && i < L.c.length; i++) {
         total++;
         if (this.onDeck(L.c[i][0], L.c[i][1], -0.3)) inside++;
       }
       if (total && inside / total > 0.6) continue;
       const mid = L.c[L.c.length >> 1];
       const style = c.rail ? (STYLES.find((s) => s.rail === c.line) ?? GENERIC_RAIL) : this.styleAt(mid, L);
-      const d: Deck = { L, hw: c.hw, style, rail: c.rail, tracks: c.tracks ?? [], piers: [], name: style.name };
+      const d: Deck = { L, hw: c.hw, style, rail: c.rail, tracks: c.tracks ?? [], up, piers: [], name: style.name };
       this.decks.push(d);
-      this.index(this.decks.length - 1);
+      if (!up) this.index(this.decks.length - 1);
       this.stats.bridges[style.name] = (this.stats.bridges[style.name] ?? 0) + 1;
     }
   }
@@ -857,7 +866,7 @@ export class HanRiver {
   }
 
   /** Runs of a polyline over the river, joined across short gaps and carried onto the land. */
-  private wetRuns(pts: P[]): P[][] {
+  private wetRuns(pts: P[], reach = 16, inland = -4): P[][] {
     const smp: { p: P; s: number; d: number }[] = [];
     let s = 0;
     for (let i = 0; i + 1 < pts.length; i++) {
@@ -894,10 +903,10 @@ export class HanRiver {
     const out: P[][] = [];
     for (const [a0, b0] of join) {
       if (b0 - a0 < 2) continue;
-      // onto the land until well past the bank top (or 16 m)
+      // onto the land until well past the bank top (or `reach` m)
       let a = a0, b = b0;
-      for (const q of smp) if (q.s < a0 && q.s >= a0 - 16 && q.d > -4) a = Math.min(a, q.s);
-      for (const q of smp) if (q.s > b0 && q.s <= b0 + 16 && q.d > -4) b = Math.max(b, q.s);
+      for (const q of smp) if (q.s < a0 && q.s >= a0 - reach && q.d > inland) a = Math.min(a, q.s);
+      for (const q of smp) if (q.s > b0 && q.s <= b0 + reach && q.d > inland) b = Math.max(b, q.s);
       a = Math.max(0, a - 2);
       b = Math.min(s, b + 2);
       out.push(subLine(pts, a, b));
@@ -1149,7 +1158,10 @@ export class HanRiver {
       // deck section (counter-clockwise in (o, y)): slab with edge beams, girders below
       const edgeH = deck.rail ? 0.9 : 0.75;
       const slab: [number, number][] = [[-hw, -edgeH], [hw, -edgeH], [hw, DECK_TOP], [-hw, DECK_TOP]];
-      sweep(G(concM), L, () => slab, true, false, 0.25, 0.25);
+      // (a raised rail deck: the whole section so much higher)
+      const lift = deck.up ?? (() => 0);
+      const at0 = (s: number, sec: [number, number][]) => (deck.up ? sec.map(([o, y]): [number, number] => [o, y + lift(s)]) : sec);
+      sweep(G(concM), L, (i) => at0(S[i], slab), true, false, 0.25, 0.25);
       const steel = style.paint !== undefined ? steelOf(style.paint) : null;
       const gm = steel ?? concM;
       if (style.girder === 'plate') {
@@ -1158,7 +1170,7 @@ export class HanRiver {
           const o = -hw + 1.0 + ((hw * 2 - 2) * k) / (ng - 1);
           sweep(G(gm), L, (i) => {
             const D = depthAt(S[i]);
-            return [[o - 0.25, -D], [o + 0.25, -D], [o + 0.25, -edgeH], [o - 0.25, -edgeH]];
+            return at0(S[i], [[o - 0.25, -D], [o + 0.25, -D], [o + 0.25, -edgeH], [o - 0.25, -edgeH]]);
           }, true, false, 0.2, 0.2);
         }
       } else {
@@ -1168,11 +1180,13 @@ export class HanRiver {
         for (const o of boxes)
           sweep(G(gm), L, (i) => {
             const D = depthAt(S[i]);
-            return [[o - bw * 0.78, -D], [o + bw * 0.78, -D], [o + bw, -edgeH], [o - bw, -edgeH]];
+            return at0(S[i], [[o - bw * 0.78, -D], [o + bw * 0.78, -D], [o + bw, -edgeH], [o - bw, -edgeH]]);
           }, true, false, 0.2, 0.2);
       }
       // open ends over the water: close them
       for (const [i, dir] of [[0, -1], [n - 1, 1]] as [number, number][]) {
+        // (a raised rail deck runs on into the line's viaduct, or its next piece)
+        if (deck.up) continue;
         const [cx, cz] = L.c[i], [nx, nz] = L.n[i];
         // the next way of the same road goes on from here (a joint mid-river): no end, no barrier
         const ox = cx - nz * dir * 2, oz = cz + nx * dir * 2;
@@ -1191,9 +1205,9 @@ export class HanRiver {
         const flushRun = () => {
           if (run.length >= 2) {
             const sub: Line = { c: run.map((k) => L.c[k]), n: run.map((k) => L.n[k]), s: run.map((k) => S[k]) };
-            sweep(G(concM), sub, () => [[o - 0.2, DECK_TOP], [o + 0.2, DECK_TOP], [o + 0.2, 0.5], [o - 0.2, 0.5]], true, false, 0.5, 0.5);
-            sweep(G(g), sub, () => [[o + 0.1 * side, 0.5], [o + 0.1 * side, 1.25]], false, true, 0.5, 1 / 0.75);
-            for (let k = 0; k + 1 < run.length; k++) {
+            sweep(G(concM), sub, (i) => at0(sub.s[i], [[o - 0.2, DECK_TOP], [o + 0.2, DECK_TOP], [o + 0.2, 0.5], [o - 0.2, 0.5]]), true, false, 0.5, 0.5);
+            sweep(G(g), sub, (i) => at0(sub.s[i], [[o + 0.1 * side, 0.5], [o + 0.1 * side, 1.25]]), false, true, 0.5, 1 / 0.75);
+            for (let k = 0; !deck.up && k + 1 < run.length; k++) {
               const a = run[k], b = run[k + 1];
               this.obstacles.push(...boxAlong(L.c[a][0] + L.n[a][0] * o, L.c[a][1] + L.n[a][1] * o, L.c[b][0] + L.n[b][0] * o, L.c[b][1] + L.n[b][1] * o, 0.22, 1.3));
             }
@@ -1207,6 +1221,10 @@ export class HanRiver {
           return [L.c[k][0] + (L.c[j][0] - L.c[k][0]) * t + nx * off, L.c[k][1] + (L.c[j][1] - L.c[k][1]) * t + nz * off];
         };
         for (let i = 0; i < n; i++) {
+          if (deck.up) {
+            run.push(i);
+            continue;
+          }
           // stop where another deck joins (a ramp merging; looked for half a sample either side,
           // a footway is narrower than the 6 m between samples), or well inland
           let other = false;
@@ -1236,16 +1254,16 @@ export class HanRiver {
       // rail decks: ballast, rails
       if (deck.rail) {
         for (const t of deck.tracks.length ? deck.tracks : [0]) {
-          sweep(G(ballastM), L, () => [[t - 1.6, 0.25], [t + 1.6, 0.25]], false, true, 0.25, 1 / 2.5 * (2.5 / 3.2));
-          for (const r of [-0.72, 0.72]) sweep(G(railSteel), L, () => [[t + r - 0.04, 0.25], [t + r + 0.04, 0.25], [t + r + 0.04, 0.42], [t + r - 0.04, 0.42]], true, false, 1, 1);
+          sweep(G(ballastM), L, (i) => at0(S[i], [[t - 1.6, 0.25], [t + 1.6, 0.25]]), false, true, 0.25, 1 / 2.5 * (2.5 / 3.2));
+          for (const r of [-0.72, 0.72]) sweep(G(railSteel), L, (i) => at0(S[i], [[t + r - 0.04, 0.25], [t + r + 0.04, 0.25], [t + r + 0.04, 0.42], [t + r - 0.04, 0.42]]), true, false, 1, 1);
         }
         if (style.catenary) {
           for (let s = 20; s < len - 10; s += 50) {
             const { p, nn, yaw } = at(L, s);
             if (this.sdf(p[0], p[1]) < -2) continue;
-            for (const sd of [-1, 1]) put(box, p[0] + nn[0] * sd * (hw - 0.5), 0.5, 7.2, p[1] + nn[1] * sd * (hw - 0.5), 0.35, 0.35, yaw);
+            for (const sd of [-1, 1]) put(box, p[0] + nn[0] * sd * (hw - 0.5), 0.5 + lift(s), 7.2 + lift(s), p[1] + nn[1] * sd * (hw - 0.5), 0.35, 0.35, yaw);
             q.setFromAxisAngle(up, yaw);
-            box.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(p[0], 6.9, p[1]), q, new THREE.Vector3(hw * 2 - 0.6, 0.35, 0.3)) });
+            box.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(p[0], 6.9 + lift(s), p[1]), q, new THREE.Vector3(hw * 2 - 0.6, 0.35, 0.3)) });
           }
         }
         if (style.truss) this.truss(deck, member, style.paint ?? 0x5c9e86);
@@ -1254,7 +1272,7 @@ export class HanRiver {
       for (const s of piers) {
         const { p, nn, yaw } = at(L, s);
         const D = depthAt(s);
-        const soff = -D;
+        const soff = lift(s) - D;
         const W = hw * 2;
         {
           // the footing at the water line, for swimmers and boats
@@ -1343,7 +1361,7 @@ export class HanRiver {
     const o = hw - 0.4;
     const P3 = (s: number, side: number, y: number) => {
       const { p, nn } = at(L, s);
-      return new THREE.Vector3(p[0] + nn[0] * side * o, y, p[1] + nn[1] * side * o);
+      return new THREE.Vector3(p[0] + nn[0] * side * o, y + (deck.up?.(s) ?? 0), p[1] + nn[1] * side * o);
     };
     for (let k = 0; k + 1 < ends.length; k++) {
       const a = ends[k], b = ends[k + 1];
@@ -1600,6 +1618,20 @@ function at(L: Line, s: number) {
   const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
   const nn: P = [dz / l, -dx / l];
   return { p, nn, yaw: Math.atan2(dx, dz) };
+}
+
+/** How much higher a raised rail deck stands along L (levels at its points, NaN past the ends of
+ *  the crossing: the nearest one's), its rails meeting render/railway.ts's (ballast 0.3 m up). */
+function liftOf(L: Line, lv: number[]) {
+  const y = lv.slice();
+  for (let i = 1; i < y.length; i++) if (Number.isNaN(y[i])) y[i] = y[i - 1];
+  for (let i = y.length - 2; i >= 0; i--) if (Number.isNaN(y[i])) y[i] = y[i + 1];
+  return (s: number) => {
+    let i = 0;
+    while (i + 2 < L.s.length && L.s[i + 1] < s) i++;
+    const t = Math.max(0, Math.min(1, (s - L.s[i]) / (L.s[i + 1] - L.s[i] || 1)));
+    return y[i] + (y[i + 1] - y[i]) * t + 0.05;
+  };
 }
 
 function distToLine(L: Line, m: P) {

@@ -1,5 +1,6 @@
 //! Frame-by-frame World::step timing while the player stands, then glides north at 15 m/s
 //! (as `__kta.glide(0, 15)` in the browser). Usage: steptime <tiles_dir> <region> [crowd]
+//! (LAND=<terrain.bin>: with the land's heights, as the game boots)
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut parts: Vec<Vec<u8>> = Vec::new();
@@ -21,6 +22,9 @@ fn main() {
     let t = std::time::Instant::now();
     let mut b = kta_core::WorldBoot::new(&out, 20261127, crowd).unwrap();
     let mut st = vec![("parse", t.elapsed().as_secs_f64() * 1e3)];
+    if let Ok(p) = std::env::var("LAND") {
+        b.set_land(kta_core::terrain::Terrain::from_bin(&std::fs::read(p).unwrap()).unwrap());
+    }
     loop {
         let t = std::time::Instant::now();
         let done = b.step();

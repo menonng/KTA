@@ -1,6 +1,6 @@
 //! Surface and elevated railways on the whole map: tracks by kind and structure, level crossings,
 //! the rail profile (kta_core::railway), fences, piers, and buildings standing on a track bed.
-//! Usage: railcheck <tiles_dir> <region> [x z r]
+//! Usage: railcheck <tiles_dir> <region> [x z r] (LAND=<terrain.bin>: laid over the land)
 use kta_core::{data, data::track, geom::closest_on_segment, railway};
 
 fn main() {
@@ -21,6 +21,10 @@ fn main() {
         } else {
             m.merge(t);
         }
+    }
+    kta_core::subway::densify_above_tracks(&mut m);
+    if let Ok(p) = std::env::var("LAND") {
+        m.land = kta_core::terrain::Terrain::from_bin(&std::fs::read(p).unwrap()).map(std::sync::Arc::new);
     }
     let len = |pts: &[[f32; 2]]| pts.windows(2).map(|s| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1])).sum::<f32>();
     let mut by = std::collections::BTreeMap::new();

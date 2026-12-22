@@ -746,7 +746,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // Riding the trains: walked into through an open door, the train runs the real line (its tracks
   // from the map); the player in the car is simulated in the car's own frame, drawn where the
   // train really is (sim/metro.ts).
-  const ride = new Ride(scene, station, game.ground_y(RIDE_X, RIDE_Z), (seed) => people.riderLook(seed), () => game.rails());
+  const ride = new Ride(scene, station, game.ground_y(RIDE_X, RIDE_Z), (seed) => people.riderLook(seed), () => game.rails(), () => game.rail_tracks());
   // Those getting off walk on as the station's people, up to the street.
   ride.onAlight = (x, y, z, yaw, w) => commuters.alight(x, y, z, yaw, w);
   /** Where the player is on the map, and heading: the train's place while riding. */
@@ -1080,7 +1080,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     .then(() => HanRiver.load(here.id))
     .then(async (h) => {
       if (!h) return;
-      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night);
+      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks());
       if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
       han = h;
       Object.assign((window as unknown as { __kta: object }).__kta, { han: h });
@@ -1094,7 +1094,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let track: import('./play/track').Track | null = null;
   let trackLoad: Promise<import('./play/track').Track> | null = null;
   const loadTrack = () =>
-    (trackLoad ??= import('./play/track').then(({ Track }) => (track = new Track({ game, station, play, moves, people, audio, hud, scene, glass, ride, rails: () => game.rails(), busy: () => ride.inside || ride.busy || busRide.aboard }))));
+    (trackLoad ??= import('./play/track').then(({ Track }) => (track = new Track({ game, station, play, moves, people, audio, hud, scene, glass, ride, rails: () => game.rails(), tracks: () => game.rail_tracks(), busy: () => ride.inside || ride.busy || busRide.aboard }))));
   const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   /** The warm-up after the first frames (debug: __kta.warm): programs, waiting and longest block (ms). */
   const warm = { programs: 0, waitMs: 0, compileMax: 0, drawMax: 0, draws: 0, done: false };
