@@ -739,7 +739,13 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const wellY = (w: Well, lz: number) => w.y0 + (w.y1 - w.y0) * Math.min(1, Math.max(0, (lz + w.hz) / (2 * w.hz)));
   /** The floor at y has an opening here: a flight comes down through it. */
   const topHole = (x: number, z: number, y: number) =>
-    wellsAt(x, z).some((w) => Math.abs(w.y1 - y) < 0.4 && inRect(w, x, z, -0.05) && wellY(w, toLocal(w, x, z)[1]) > y - w.head);
+    wellsAt(x, z).some((w) => Math.abs(w.y1 - y) < 0.4 && inRect(w, x, z, -0.05) && wellY(w, toLocal(w, x, z)[1]) > y - w.head) ||
+    // an elevated station's street stair coming up into its concourse (Underground::under_flight)
+    (y > 0.3 && spacesAt(x, z).some((q) => {
+      if (q.kind !== EXIT_STAIR || Math.abs(q.y1 - y) > 0.1 || !inRect(q, x, z, -0.05)) return false;
+      const f = floorAt(q, toLocal(q, x, z)[1]);
+      return f < y - 0.2 && f > y - q.clear;
+    }));
   /** The ceiling of a hall (floor y, clear height c) is open here: a flight rises out of it. */
   const footOpen = (x: number, z: number, y: number, c: number) =>
     wellsAt(x, z).some((w) => Math.abs(w.y0 - y) < 0.4 && inRect(w, x, z, -0.05) && (w.head === Infinity || wellY(w, toLocal(w, x, z)[1]) + STAIR_CLEAR > y + c - 0.05));
