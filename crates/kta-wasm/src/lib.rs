@@ -824,6 +824,56 @@ impl Game {
         ptr(&self.w.crowd.info)
     }
 
+    /// The junction signals' clock in seconds (render/signals.ts), every frame before `step`:
+    /// people cross by the lamps as they are drawn.
+    pub fn set_signal_clock(&mut self, t: f32) {
+        self.w.crowd.clock = t;
+    }
+
+    /// Where the moving vehicles go for the crowd to look at before crossing (7 numbers each:
+    /// x, z, sin and cos of the heading, speed, half width, half length), then how many there are.
+    pub fn crowd_cars_ptr(&self) -> u32 {
+        ptr(&self.w.crowd.cars)
+    }
+
+    pub fn set_crowd_cars(&mut self, n: u32) {
+        self.w.crowd.ncars = (n as usize).min(kta_core::sim::cross::MAX_CARS);
+    }
+
+    /// The painted crossings from kerb to kerb, 9 numbers each: both ends (x, z), half the painted
+    /// length, signal site (-1: a zebra without signals), group of the road crossed, road kind,
+    /// width of roadway.
+    pub fn crossings(&self) -> Vec<f32> {
+        let Some(s) = self.w.crowd.streets() else { return Vec::new() };
+        s.list.iter().flat_map(|c| [c.e[0][0], c.e[0][1], c.e[1][0], c.e[1][1], c.hl, c.site as f32, c.group as f32, c.kind as f32, c.width]).collect()
+    }
+
+    /// People on the crossings after the last step, 5 numbers each: crossing, x, z, velocity x, z.
+    pub fn crossing_users_ptr(&self) -> u32 {
+        ptr(&self.w.crowd.users)
+    }
+
+    pub fn crossing_users(&self) -> u32 {
+        self.w.crowd.nusers as u32
+    }
+
+    /// Debug: crossings begun on green, in the flashing seconds, on red, of those on purpose, at
+    /// zebras without signals; still on the road at red; trips, turned back; waits, their seconds.
+    pub fn crossing_tally(&self) -> Vec<f32> {
+        let t = &self.w.crowd.tally;
+        vec![t.green as f32, t.flash as f32, t.red as f32, t.jay as f32, t.zebra as f32, t.late as f32, t.trips as f32, t.back as f32, t.waits as f32, t.wait_s]
+    }
+
+    /// Debug: who waits at which crossing end: crossing * 2 + side, x, z each.
+    pub fn crossing_waiting(&self) -> Vec<f32> {
+        self.w.crowd.waiting()
+    }
+
+    /// Debug: seconds of walk time left by the core's own clock (as `Signals.walkLeft`).
+    pub fn walk_left(&self, site: i32, group: i32) -> f32 {
+        kta_core::crossing::signal::walk_left(self.w.crowd.clock, site, group)
+    }
+
     /// Hour of the day for the crowd (runners come out mornings and evenings).
     pub fn set_crowd_hour(&mut self, h: f32) {
         self.w.crowd.set_hour(h);

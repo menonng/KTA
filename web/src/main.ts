@@ -102,6 +102,7 @@ import { Shopping } from './play/shopping';
 import { StreetLife } from './sim/streetlife';
 import { Carried } from './render/carried';
 import { Resist } from './play/resist';
+import { Crossings } from './sim/crossings';
 import { ACT_NAME } from './render/acts';
 import { Glass, TRAIN_GLASS, causeOf } from './play/glass';
 import { carGlassHook } from './render/damage';
@@ -840,6 +841,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const carried = new Carried(people);
   scene.add(carried.group);
   play.train = ride;
+  // People cross by the lamps, cars stop for people on the crossings (sim/crossings.ts).
+  const crossings = new Crossings(game, memory, signals, traffic, play);
   const resist = new Resist({ play, people, game, train: ride, busy: () => provoke.state().cur !== null });
   play.onViolence = (x, z, w) => resist.violence(x, z, w);
   const setYaw = (y: number) => {
@@ -2374,6 +2377,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     carFolk: () => ride.folkInfo(ACT_NAME),
     /** Bystanders' roles in the current / last scene (play/resist.ts). */
     resist: () => resist.state(),
+    /** People and signals (sim/crossings.ts): tally(), clock(), waiting(), near(x, z). */
+    crossings,
     /**
      * Debug: the player attacks the nearest passenger in the car (fists, or a pistol when `gun`),
      * repeated `n` times half a second apart. Returns the bystanders' roles after `wait` s.
@@ -2694,7 +2699,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // In a bus: carried with it since the last frame (the view turns with it) before walking.
     if (!play.driving && play.state === 'play') busRide.pre(dt, pv, game, (a) => setYaw(input.yaw + a));
     mark('pre');
+    crossings.pre();
     game.step(dt, bits, fx, fz);
+    crossings.post();
     mark('core');
     if (!play.driving && play.state === 'play') busRide.post(dt, pv, game);
     free.post(dt, pv);

@@ -8,7 +8,8 @@
 //             in their teens and twenties), a parcel (couriers), an umbrella when it rains;
 //             walking with others, the talking passes between them
 //   standing  at a window: looking in or at the phone; in an alley: smoking; at a corner: the
-//             phone or a call; in a group: talking; near a landmark: a photo, turned to it
+//             phone or a call; behind the kerb, waiting to cross: many look at the phone, some just
+//             look across; in a group: talking; near a landmark: a photo, turned to it
 //   at night  near the bar streets, groups in their twenties to fifties walk home swaying
 //
 // Choices hold for a while (a phone stays out for half a minute or so) and change in time slices
@@ -18,7 +19,7 @@
 import { ACT, ACT_NAME } from '../render/acts';
 import type { People } from '../render/humans';
 
-const STAND_MASK = 7, STAND_WINDOW = 2, STAND_SMOKE = 3, STAND_WAIT = 4, STAND_CHAT = 5;
+const STAND_MASK = 7, STAND_WINDOW = 2, STAND_SMOKE = 3, STAND_WAIT = 4, STAND_CHAT = 5, STAND_SIGNAL = 6;
 const IN_GROUP = 8, JOGGING = 16, GROUP_LEAD = 32;
 
 export interface LifeDeps {
@@ -110,6 +111,9 @@ export class StreetLife {
         if (st === STAND_SMOKE) act = kid || old || pr.style === 'young' && age === '10s' ? ACT.text : ACT.smoke;
         else if (st === STAND_CHAT) act = r < 0.55 ? ACT.talk : r < 0.75 ? ACT.text : ACT.none;
         else if (st === STAND_WINDOW) act = r < 0.3 ? ACT.text : ACT.none;
+        // Waiting to cross: the phone comes out, companions talk, the rest look across (the old
+        // and children mostly do).
+        else if (st === STAND_SIGNAL) act = kid ? ACT.none : inf & IN_GROUP ? (r < 0.5 ? ACT.talk : r < 0.7 ? ACT.text : ACT.none) : r < (old ? 0.12 : 0.5) ? ACT.text : r < (old ? 0.16 : 0.62) ? ACT.call : ACT.none;
         else if (st === STAND_WAIT) act = r < 0.5 ? ACT.text : r < 0.65 ? ACT.call : ACT.none;
         else {
           const sight = this.sightNear(cv[i * 4], cv[i * 4 + 1]);
@@ -175,7 +179,7 @@ export class StreetLife {
     const acts: Record<string, number> = {};
     const states: Record<string, number> = {};
     const ages: Record<string, number> = {};
-    const STATES = ['walking', 'standing', 'window', 'smoking', 'corner', 'chatting'];
+    const STATES = ['walking', 'standing', 'window', 'smoking', 'corner', 'chatting', 'at a crossing'];
     const rows: [number, string, string, string][] = [];
     for (const { i } of idx.slice(0, n)) {
       const a = ACT_NAME[P.actOf[i]] ?? '?';

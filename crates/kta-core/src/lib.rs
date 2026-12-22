@@ -5,6 +5,7 @@ pub mod campus;
 pub mod cellgrid;
 pub mod climb;
 pub mod complex;
+pub mod crossing;
 pub mod data;
 pub mod facade;
 pub mod folk;
@@ -342,7 +343,12 @@ impl WorldBoot {
     /// The World, once every stage has run.
     pub fn finish(self) -> World {
         assert!(self.stage >= Self::STAGES, "WorldBoot::finish before the last stage");
-        let crowd = self.crowd.unwrap();
+        let mut crowd = self.crowd.unwrap();
+        {
+            let _s = prof::span("5 crossings");
+            let p = self.props.as_ref().unwrap();
+            crowd.set_streets(crossing::Streets::new(&self.map, &p.crosswalks, &p.crosswalk_info));
+        }
         let ped_y = vec![0.0; crowd.len()];
         let obs_tag = tag_obstacles(self.props.as_ref().unwrap(), self.barrier_from);
         World {

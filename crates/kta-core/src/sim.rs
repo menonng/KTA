@@ -5,6 +5,8 @@ use crate::cellgrid::CellGrid;
 use crate::data::{road, MapData};
 use crate::geom::{closest_on_segment, FastMap, P2};
 
+pub mod cross;
+
 pub struct SegGrid {
     pub min: P2,
     pub cell: f32,
@@ -437,12 +439,25 @@ pub struct Crowd {
     /// For the game: [agent, kind, x, z] per event (kind 1: went down a subway stair at x, z).
     pub events: Vec<f32>,
     /// What each agent is doing, for the renderer (one byte each): low 3 bits the reason for
-    /// standing (STAND_*; 0 walking), then IN_GROUP, JOGGING, GROUP_LEAD.
+    /// standing (STAND_*; 0 walking), then IN_GROUP, JOGGING, GROUP_LEAD, CROSSING.
     pub info: Vec<u8>,
     /// Kind of each walkway (road::*), for where people stop to smoke.
     kinds: Vec<u8>,
     /// Hour of the day (0..24), set by the game: runners come out mornings and evenings.
     hour: f32,
+    /// The streets with traffic and their crossings, and where each agent is on the way over one
+    /// (sim/cross.rs).
+    streets: Option<std::rc::Rc<crate::crossing::Streets>>,
+    trips: Vec<cross::Trip>,
+    /// The signal clock in seconds, as the lamps show it (set by the game every frame).
+    pub clock: f32,
+    /// Moving vehicles near the player, `cross::CAR` numbers each (written by the game), how many.
+    pub cars: Vec<f32>,
+    pub ncars: usize,
+    /// People on the crossings after the last step, `cross::USER` numbers each, how many.
+    pub users: Vec<f32>,
+    pub nusers: usize,
+    pub tally: cross::Tally,
 }
 
 /// Why someone stands still (Crowd::info low bits).
@@ -455,12 +470,16 @@ pub const STAND_SMOKE: u8 = 3;
 pub const STAND_WAIT: u8 = 4;
 /// Stopped with their companions, talking.
 pub const STAND_CHAT: u8 = 5;
+/// Behind the kerb, waiting to cross.
+pub const STAND_SIGNAL: u8 = 6;
 /// Walking with others (a pair or three abreast).
 pub const IN_GROUP: u8 = 8;
 /// Out for a run.
 pub const JOGGING: u8 = 16;
 /// The one the others in the group keep up with.
 pub const GROUP_LEAD: u8 = 32;
+/// On the roadway of a crossing.
+pub const CROSSING: u8 = 64;
 const NO_LEAD: u32 = u32::MAX;
 
 /// Position written for pedestrians not out right now (far from everything).
@@ -522,6 +541,16 @@ struct Agent {
     /// Why they stand (STAND_*), and which way they face meanwhile.
     why: u8,
     face: f32,
+    /// Where along the segment the pavement line meets a carriageway with traffic, and whether
+    /// that has been looked up since they last changed segment, side or direction.
+    stop_t: f32,
+    checked: bool,
+    /// How fast they went this step (m/s), for the gait and the traffic.
+    pace: f32,
+    /// Seconds left falling back into step with their companion (after a street was crossed).
+    ease: f32,
+    /// Seconds since they last turned back from a street with no way over (counted down).
+    turned: f32,
 }
 
 fn rng(state: &mut u32) -> f32 {
@@ -605,6 +634,11 @@ impl Crowd {
                     runner: false,
                     why: 0,
                     face: 0.0,
+                    stop_t: 0.0,
+                    checked: false,
+                    pace: 0.0,
+                    ease: 0.0,
+                    turned: 0.0,
                 });
             }
             // Friends, couples and colleagues: about a quarter walk in pairs, some in threes
@@ -688,6 +722,14 @@ impl Crowd {
         }
         let active = agents.len();
         let mut c = Crowd {
+            trips: vec![cross::Trip::NONE; agents.len()],
+            streets: None,
+            clock: 0.0,
+            cars: vec![0.0; cross::MAX_CARS * cross::CAR],
+            ncars: 0,
+            users: vec![0.0; cross::MAX_USERS * cross::USER],
+            nusers: 0,
+            tally: cross::Tally::default(),
             out,
             agents,
             paths,
@@ -781,6 +823,11 @@ impl Crowd {
             // Along the walkway, whichever way leads away.
             a.dir = if v[0] * d[0] + v[1] * d[1] >= 0.0 { 1.0 } else { -1.0 };
             a.panic = a.panic.max(secs * k);
+            a.checked = false;
+            let on_trip = a.mode == cross::TRIP;
+            if on_trip {
+                self.flee_trip(i);
+            }
             n += 1;
         }
         n
@@ -866,6 +913,7 @@ impl Crowd {
         a.lateral = lat;
         a.lat_to = lat;
         a.dodge = 0.0;
+        a.checked = false;
         a.mode = OUT_DOOR;
         a.mt = 0.0;
         a.spot = p;
@@ -931,7 +979,7 @@ impl Crowd {
             if la.mode == WALK && !la.away && la.park <= 0.0 && !la.held && lp[0] < PARKED && self.hidden(lp) && dist(lp, c) < RECYCLE {
                 let a = &mut self.agents[i];
                 let (gap, phase) = (a.gap, a.phase);
-                *a = Agent { lead, gap, phase, runner: false, retry: 0.0, why: 0, ..la };
+                *a = Agent { lead, gap, phase, runner: false, retry: 0.0, why: 0, checked: false, ..la };
                 // Where they are now, so keep_up finds them together this very frame.
                 self.out[i * 4] = lp[0];
                 self.out[i * 4 + 1] = lp[1];
@@ -954,6 +1002,15 @@ impl Crowd {
             let p = [pts[seg][0] + (pts[seg + 1][0] - pts[seg][0]) * t, pts[seg][1] + (pts[seg + 1][1] - pts[seg][1]) * t];
             let d = dist(p, c);
             if !(25.0..UNSEEN).contains(&d) {
+                continue;
+            }
+            // (nobody starts out in the middle of a junction)
+            let main = self.widths[path] > 3.0;
+            if main && [1.0, -1.0].into_iter().any(|sd| {
+                let a = Agent { path, seg, t, lateral: self.widths[path] * sd, dodge: 0.0, ..self.agents[i] };
+                self.streets().is_some_and(|s| s.inside(self.walk_pos(&a).0))
+            }) || !main && self.streets().is_some_and(|s| s.inside(p))
+            {
                 continue;
             }
             if !self.hidden(p) {
@@ -991,6 +1048,8 @@ impl Crowd {
         a.dkind = DOOR_NONE;
         a.look = look;
         a.away = false;
+        a.checked = false;
+        a.ease = 0.0;
     }
 
     /// At vertex `v` of path `a.path`: another path meeting there to turn into, if any (always
@@ -1004,6 +1063,17 @@ impl Crowd {
         let j = lo + ((rng(&mut self.seed) * (hi - lo) as f32) as usize).min(hi - lo - 1);
         let (q, qv) = self.junc[j];
         Some((q as usize, qv as usize))
+    }
+
+    /// On to the next segment of the walkway, from where they are: on a wide road the pavement's
+    /// line breaks at a bend by metres, so they ease over to it as they walk.
+    fn round_bend(&self, a: &mut Agent, pos: P2) {
+        let (p0, p1) = (self.paths[a.path][a.seg], self.paths[a.path][a.seg + 1]);
+        let d = [p1[0] - p0[0], p1[1] - p0[1]];
+        let len = (d[0] * d[0] + d[1] * d[1]).sqrt().max(0.01);
+        let v = [pos[0] - p0[0], pos[1] - p0[1]];
+        a.t = (v[0] * d[0] + v[1] * d[1]) / (len * len);
+        a.lateral = (v[0] * d[1] - v[1] * d[0]) / len - a.dodge;
     }
 
     /// Turn agent `a` (now at `pos`) into path q at its vertex qv. A corner more than a step
@@ -1041,8 +1111,9 @@ impl Crowd {
         a.dir = dir;
         a.lateral = lat;
         a.lat_to = lat;
+        a.checked = false;
         let target = [vtx[0] + n[0] * lat, vtx[1] + n[1] * lat];
-        if dist(target, pos) > 0.6 {
+        if dist(target, pos) > 0.25 {
             a.mode = OUT_DOOR;
             a.mt = 0.0;
             a.spot = pos;
@@ -1105,6 +1176,10 @@ impl Crowd {
             }
         }
         let (d, _) = found?;
+        // (not over a road with traffic)
+        if self.streets().is_some_and(|s| s.meets(p, d.p).is_some()) {
+            return None;
+        }
         // About every 7 minutes along a shopping street someone steps into a shop; somewhat
         // under half of those walking past a subway entrance go down.
         let chance = if d.kind == DOOR_SUBWAY { 0.12 } else { 0.008 };
@@ -1212,10 +1287,27 @@ impl Crowd {
                 }
             }
             let mut faced = None;
-            if a.lead != NO_LEAD && self.keep_up(&mut a, i) {
+            let mut on_trip = None;
+            if a.lead != NO_LEAD && self.on_trip_together(&a, i) {
+                let l = a.lead as usize;
+                on_trip = Some(self.beside(&mut a, i, l, dt));
+            } else if a.lead != NO_LEAD && self.keep_up(&mut a, i) {
                 // In step with the companion: their walk, our place beside them.
                 let l = a.lead as usize;
-                let (pos, yaw) = self.walk_pos(&a);
+                let (mut pos, yaw) = self.walk_pos(&a);
+                if (0.3..5.0).contains(&dist(pos, [self.out[o], self.out[o + 1]])) {
+                    a.ease = a.ease.max(2.0);
+                }
+                if a.ease > 0.0 {
+                    // After a crossing they fall back into step rather than jump to their place.
+                    a.ease -= dt;
+                    let d = [pos[0] - self.out[o], pos[1] - self.out[o + 1]];
+                    let gone = (d[0] * d[0] + d[1] * d[1]).sqrt();
+                    let s = (a.speed + 0.8) * dt;
+                    if gone > s && gone < 5.0 {
+                        pos = [self.out[o] + d[0] / gone * s, self.out[o + 1] + d[1] / gone * s];
+                    }
+                }
                 let yaw = if a.mode == STAND && a.why == STAND_WINDOW {
                     a.face
                 } else if a.mode == STAND {
@@ -1229,12 +1321,17 @@ impl Crowd {
                 };
                 faced = Some((pos, yaw));
             }
-            let (pos, yaw, moving) = match faced {
-                Some((p, y)) => (p, y, a.mode == WALK),
-                None => self.advance(&mut a, i, dt, player),
+            let was_trip = a.mode == cross::TRIP;
+            let (pos, yaw, moving) = match (on_trip, faced) {
+                (Some(t), _) => t,
+                (_, Some((p, y))) => (p, y, a.mode == WALK),
+                _ => self.advance(&mut a, i, dt, player),
             };
-            let jog = self.jogging(&a);
-            a.phase += dt * a.speed * if a.panic > 0.0 { 3.4 } else if jog { 2.2 } else { 1.0 } * 1.9 * if moving { 1.0 } else { 0.0 };
+            if !was_trip || !moving {
+                let jog = self.jogging(&a);
+                a.pace = if !moving { 0.0 } else { a.speed * if a.panic > 0.0 { 3.4 } else if jog { 2.2 } else { 1.0 } };
+            }
+            a.phase += dt * a.pace * 1.9;
             let standing = a.mode == STAND && faced.is_none() && a.why != 0 && a.why != STAND_CHAT;
             self.out[o] = pos[0];
             self.out[o + 1] = pos[1];
@@ -1242,11 +1339,12 @@ impl Crowd {
             self.out[o + 3] = a.phase;
             self.agents[i] = a;
         }
+        self.list_users(dt);
         // What each one is doing, for the renderer.
         self.info.resize(self.agents.len(), 0);
         for i in 0..self.agents.len() {
             let a = &self.agents[i];
-            let mut b = if a.mode == STAND { a.why.max(STAND_PLAIN) } else { 0 };
+            let mut b = if a.mode == STAND { a.why.max(STAND_PLAIN) } else if a.mode == cross::TRIP { self.trip_info(i) } else { 0 };
             if a.lead != NO_LEAD && a.lead as usize != i {
                 let la = &self.agents[a.lead as usize];
                 if la.mode == a.mode && la.path == a.path && la.seg == a.seg {
@@ -1268,7 +1366,18 @@ impl Crowd {
 
     /// A runner out at running hours (mornings, evenings), not frightened, on the walkway.
     fn jogging(&self, a: &Agent) -> bool {
-        a.runner && a.mode == WALK && a.panic <= 0.0 && ((6.0..9.0).contains(&self.hour) || (18.0..22.0).contains(&self.hour))
+        a.runner && (a.mode == WALK || a.mode == cross::TRIP) && a.panic <= 0.0 && ((6.0..9.0).contains(&self.hour) || (18.0..22.0).contains(&self.hour))
+    }
+
+    /// Is the companion of `a` getting over a street, with them close by?
+    fn on_trip_together(&self, a: &Agent, i: usize) -> bool {
+        let l = a.lead as usize;
+        let la = &self.agents[l];
+        if la.mode != cross::TRIP || la.park > 0.0 || la.away || !(a.mode == WALK || a.mode == STAND || a.mode == cross::TRIP) {
+            return false;
+        }
+        let (me, lp) = ([self.out[i * 4], self.out[i * 4 + 1]], [self.out[l * 4], self.out[l * 4 + 1]]);
+        me[0] < PARKED && lp[0] < PARKED && dist(me, lp) < 5.0
     }
 
     /// Keep agent `a` (index i) beside its companion when both are out near each other: the
@@ -1297,6 +1406,10 @@ impl Crowd {
             a.mt = la.mt + 0.6;
             return false;
         }
+        // (over the street together: side by side again on the other pavement)
+        if a.mode == cross::TRIP && matches!(la.mode, WALK | STAND) && a.ease > 0.0 && dist(me, lp) < 4.0 {
+            a.mode = WALK;
+        }
         if !(la.mode == WALK || la.mode == STAND) || !(a.mode == WALK || a.mode == STAND) || dist(me, lp) > 4.0 {
             return false;
         }
@@ -1316,6 +1429,7 @@ impl Crowd {
         a.speed = la.speed;
         a.lateral = lat;
         a.lat_to = lat;
+        a.checked = false;
         a.dodge = la.dodge;
         a.panic = la.panic;
         a.mode = la.mode;
@@ -1352,7 +1466,9 @@ impl Crowd {
             OUT_DOOR => {
                 let (to, wyaw) = self.walk_pos(a);
                 let l = dist(a.spot, to).max(0.05);
-                a.mt += a.speed * dt / l;
+                let run = if a.panic > 0.0 { 3.0 } else { 1.0 };
+                a.panic = (a.panic - dt).max(0.0);
+                a.mt += a.speed * run * dt / l;
                 let k = a.mt.min(1.0);
                 let p = [a.spot[0] + (to[0] - a.spot[0]) * k, a.spot[1] + (to[1] - a.spot[1]) * k];
                 let yaw = if l > 0.3 { (to[0] - a.spot[0]).atan2(to[1] - a.spot[1]) } else { wyaw };
@@ -1370,17 +1486,22 @@ impl Crowd {
                 let (p, yaw) = self.walk_pos(a);
                 (p, yaw, false)
             }
-            _ => self.walk(a, dt, player),
+            cross::TRIP => self.trip(a, i, dt, player),
+            _ => self.walk(a, i, dt, player),
         }
     }
 
-    fn walk(&mut self, a: &mut Agent, dt: f32, player: Option<P2>) -> (P2, f32, bool) {
+    fn walk(&mut self, a: &mut Agent, i: usize, dt: f32, player: Option<P2>) -> (P2, f32, bool) {
         // Now and then: into a shop or down the subway, or stop for a while.
         a.look -= dt;
         if a.look <= 0.0 && a.panic <= 0.0 {
             a.look = 2.0 + rng(&mut self.seed) * 3.0;
             let (p, yaw) = self.walk_pos(a);
-            let r = rng(&mut self.seed);
+            let mut r = rng(&mut self.seed);
+            // (nobody stands about in the mouth of a side street, where cars turn in)
+            if r < 0.1 && self.widths[a.path] <= 3.0 && self.streets().is_some_and(|s| s.near(p, 3.5)) {
+                r = 1.0;
+            }
             let kind = self.kinds.get(a.path).copied().unwrap_or(0);
             let alley = matches!(kind, road::SERVICE | road::FOOTWAY) || self.widths[a.path] < 1.5;
             let runner = self.jogging(a);
@@ -1454,14 +1575,38 @@ impl Crowd {
         } else {
             1.0
         };
-        a.lateral += (a.lat_to - a.lateral) * (dt * 0.8).min(1.0);
+        a.lateral += ((a.lat_to - a.lateral) * 0.8).clamp(-0.5, 0.5) * dt;
+        // A street with traffic ahead of them: over it by the crossings (sim/cross.rs).
+        if self.streets.is_some() {
+            a.turned -= dt;
+            if !a.checked {
+                self.look_ahead(a);
+            }
+            if (a.stop_t - a.t) * a.dir * len < 4.5 {
+                let (pos, yaw) = self.walk_pos(a);
+                self.meet_road(a, i, pos);
+                return (pos, yaw, go > 0.0);
+            }
+        }
         a.t += a.dir * a.speed * pace * go * dt / len;
-        if a.t > 1.0 || a.t < 0.0 {
-            let fwd = a.t > 1.0;
+        if a.dir > 0.0 && a.t > 1.0 || a.dir < 0.0 && a.t < 0.0 {
+            let fwd = a.dir > 0.0;
             let v = if fwd { a.seg + 1 } else { a.seg };
             let at_end = if fwd { v + 1 >= npts } else { v == 0 };
-            let (pos, _) = self.walk_pos(&Agent { t: a.t.clamp(0.0, 1.0), ..*a });
-            if let Some((q, qv)) = self.junction(a.path, v, at_end) {
+            let (pos, _) = self.walk_pos(a);
+            let mut next = self.junction(a.path, v, at_end);
+            if let (Some((q, _)), true) = (next, self.streets.is_some()) {
+                // Into or out of a street with pavements: round the corner or over the crossings.
+                if self.widths[a.path] > 3.0 || self.widths[q] > 3.0 {
+                    if self.plan(a, i, pos, &[v], false) {
+                        let (_, yaw) = self.walk_pos(&Agent { t: a.t.clamp(0.0, 1.0), ..*a });
+                        return (pos, yaw, true);
+                    }
+                    next = None;
+                }
+            }
+            a.checked = false;
+            if let Some((q, qv)) = next {
                 self.turn(a, pos, q, qv);
                 if a.mode == OUT_DOOR {
                     let (to, _) = self.walk_pos(a);
@@ -1470,14 +1615,14 @@ impl Crowd {
             } else if fwd {
                 if !at_end {
                     a.seg += 1;
-                    a.t -= 1.0;
+                    self.round_bend(a, pos);
                 } else {
                     a.t = 1.0;
                     a.dir = -1.0;
                 }
             } else if !at_end {
                 a.seg -= 1;
-                a.t += 1.0;
+                self.round_bend(a, pos);
             } else {
                 a.t = 0.0;
                 a.dir = 1.0;
@@ -1624,9 +1769,12 @@ mod tests {
         c.agents[0].lead = NO_LEAD;
         c.agents[1].lead = 0;
         c.agents[1].gap = 0.6;
-        c.step(0.05, None);
+        // (a few steps to fall in beside each other)
+        for _ in 0..60 {
+            c.step(0.05, None);
+        }
         let x0 = c.out[0];
-        for _ in 0..400 {
+        for _ in 0..340 {
             c.step(0.05, None);
             let d = (c.out[0] - c.out[4]).hypot(c.out[1] - c.out[5]);
             assert!((0.5..0.7).contains(&d), "companions {d:.2} m apart");
