@@ -362,6 +362,8 @@ impl Railway {
                 let d = dist2(q.p, p.p).sqrt();
                 q.p = [(q.p[0] + p.p[0]) * 0.5, (q.p[1] + p.p[1]) * 0.5];
                 q.half = q.half.max(p.half) + d * 0.5;
+                // (the two decks are level with each other: over the land between them, halfway)
+                q.h = (q.h + p.h) * 0.5;
                 continue;
             }
             merged.push(p);

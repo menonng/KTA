@@ -30,6 +30,8 @@ const EVEN: f32 = 80.0;
 const REACH: f32 = 700.0;
 /// Rounds of raising the line where it came out too low (or lowering where too high).
 const ROUNDS: usize = 6;
+/// The most the line may ask over what it has to have, to come out right after the smoothing (m).
+const PUSH: f32 = 5.0;
 /// The easing out of a level that had to be kept (m).
 const EASE: f32 = 260.0;
 /// Half the easing of a ramp's foot onto the ground (m of height).
@@ -53,6 +55,61 @@ impl Ord for Dist {
 struct Net {
     start: Vec<u32>,
     nb: Vec<(u32, f32)>,
+}
+
+/// A track alongside, on the same deck: (node, the other track's nodes either side of it, how far
+/// between them, how much the two go together: 0.5 at most).
+type Twin = (u32, u32, u32, f32, f32);
+
+/// Brings the tracks of a double line to one level (each keeps the land under itself).
+fn together(v: &mut [f32], twins: &[Twin]) {
+    let to: Vec<f32> = twins.iter().map(|&(i, a, b, u, w)| w * (v[a as usize] * (1.0 - u) + v[b as usize] * u - v[i as usize])).collect();
+    for (t, d) in twins.iter().zip(to) {
+        v[t.0 as usize] += d;
+    }
+}
+
+/// The twins of the raised nodes: the nearest raised segment of another track within 7.5 m that
+/// runs the same way.
+fn twins(pos: &[P2], raised: &[bool], ids: &[Vec<u32>]) -> Vec<Twin> {
+    let mut grid: FastMap<(i32, i32), Vec<(u32, u32)>> = FastMap::default();
+    let up = |v: &[u32]| raised[v[0] as usize] && raised[v[1] as usize] && v[0] != v[1];
+    for (ti, v) in ids.iter().enumerate() {
+        for (k, w) in v.windows(2).enumerate().filter(|(_, w)| up(w)) {
+            let (a, b) = (cell(pos[w[0] as usize]), cell(pos[w[1] as usize]));
+            for x in a.0.min(b.0) - 1..=a.0.max(b.0) + 1 {
+                for z in a.1.min(b.1) - 1..=a.1.max(b.1) + 1 {
+                    grid.entry((x, z)).or_default().push((ti as u32, k as u32));
+                }
+            }
+        }
+    }
+    let mut out: FastMap<u32, (f32, Twin)> = FastMap::default();
+    for (ti, v) in ids.iter().enumerate() {
+        for (k, &i) in v.iter().enumerate().filter(|(_, &i)| raised[i as usize]) {
+            let p = pos[i as usize];
+            let (e, f) = (pos[v[k.saturating_sub(1)] as usize], pos[v[(k + 1).min(v.len() - 1)] as usize]);
+            let l = dist2(e, f).sqrt().max(1e-3);
+            for &(tj, sj) in grid.get(&cell(p)).map_or(&[][..], |g| g) {
+                if tj as usize == ti {
+                    continue;
+                }
+                let (a, b) = (ids[tj as usize][sj as usize], ids[tj as usize][sj as usize + 1]);
+                let (pa, pb) = (pos[a as usize], pos[b as usize]);
+                let (c, u) = closest_on_segment(p, pa, pb);
+                let d = dist2(c, p).sqrt();
+                let m = dist2(pa, pb).sqrt().max(1e-3);
+                let cos = ((f[0] - e[0]) * (pb[0] - pa[0]) + (f[1] - e[1]) * (pb[1] - pa[1])) / (l * m);
+                if a == i || b == i || !(1.0..7.5).contains(&d) || cos.abs() < 0.95 || out.get(&i).is_some_and(|o| o.0 <= d) {
+                    continue;
+                }
+                out.insert(i, (d, (i, a, b, u, 0.5 * ((7.5 - d) / 2.0).min(1.0))));
+            }
+        }
+    }
+    let mut v: Vec<Twin> = out.into_values().map(|t| t.1).collect();
+    v.sort_by_key(|t| t.0);
+    v
 }
 
 impl Net {
@@ -98,9 +155,12 @@ impl Net {
         (v, src)
     }
     /// Rounds of the neighbours' mean that spread a value over about `EVEN` metres.
-    fn even(&self, v: &mut Vec<f32>, step: f32) {
+    fn even(&self, v: &mut Vec<f32>, step: f32, twins: &[Twin]) {
         let mut w = v.clone();
-        for _ in 0..(2.0 * (EVEN / step).powi(2)).ceil() as usize {
+        for r in 0..(2.0 * (EVEN / step).powi(2)).ceil() as usize {
+            if r % 10 == 0 {
+                together(v, twins);
+            }
             for i in 0..v.len() {
                 let (mut a, mut b) = (0.0f32, 0.0f32);
                 for &(j, l) in self.of(i) {
@@ -163,6 +223,75 @@ pub fn river_spans(m: &MapData) -> Vec<[(u32, bool); 2]> {
         }
     }
     out
+}
+
+/// How far off a viaduct the land beside it is read (m), and how far over the higher of the two
+/// sides the land under it may stand.
+const SIDE: f32 = 50.0;
+const RIDGE: f32 = 1.0;
+/// The level ground of an elevated station: half its width (a grid square past the platforms),
+/// how far past the platform's ends, and the steepest it goes back to the land around, along the
+/// line (the trains run in and out at the platform's height over the street) and off it.
+const YARD: [f32; 2] = [36.0, 20.0];
+const YARD_GRADE: [f32; 2] = [0.015, 0.05];
+
+/// Takes the metro's own viaducts out of the land. The 1:5,000 map's spot heights stand on
+/// structures too: the land under Line 2 between 대림 and 구로디지털단지 came out as a ridge 5-7 m
+/// high and 40 m wide, on the viaduct's centre line all along, and the street under it, the piers
+/// and the rails kept over it climbed over it. The land there is held to `RIDGE` over the higher
+/// of its two sides `SIDE` metres off. Then the ground of every elevated station is made level
+/// along the platform, which stands at one height over the street and has to come out level.
+/// Run once on the shipped field (kta-datatool --patch-railland); a second run changes
+/// little. Returns the points changed and the most one went down and up.
+pub fn settle_land(m: &MapData, land: &mut crate::terrain::Terrain) -> (usize, f32, f32) {
+    let was = land.clone();
+    let range = |lo: f32, hi: f32, o: f32, n: usize| {
+        let f = |v: f32| ((v - o) / was.step).clamp(0.0, n as f32 - 1.0);
+        f(lo).ceil() as usize..=f(hi).floor() as usize
+    };
+    let mut near: FastMap<usize, (f32, P2, P2)> = FastMap::default();
+    for t in m.tracks.iter().filter(|t| elevated(t.kind, t.flags)) {
+        for w in t.pts.windows(2) {
+            let l = dist2(w[0], w[1]).sqrt();
+            if l < 1e-3 {
+                continue;
+            }
+            for j in range(w[0][1].min(w[1][1]) - SIDE, w[0][1].max(w[1][1]) + SIDE, was.z0, was.nz) {
+                for i in range(w[0][0].min(w[1][0]) - SIDE, w[0][0].max(w[1][0]) + SIDE, was.x0, was.nx) {
+                    let p = [was.x0 + i as f32 * was.step, was.z0 + j as f32 * was.step];
+                    let (c, _) = closest_on_segment(p, w[0], w[1]);
+                    let d = dist2(c, p).sqrt();
+                    let e = near.entry(j * was.nx + i).or_insert((SIDE, c, [0.0; 2]));
+                    if d < e.0 {
+                        *e = (d, c, [(w[1][1] - w[0][1]) / l, -(w[1][0] - w[0][0]) / l]);
+                    }
+                }
+            }
+        }
+    }
+    for (k, (d, c, n)) in near {
+        if d < SIDE {
+            let side = |s: f32| was.at(c[0] + n[0] * s, c[1] + n[1] * s);
+            land.t[k] = land.t[k].min(side(SIDE).max(side(-SIDE)) + RIDGE);
+        }
+    }
+    for (c, yaw, half) in crate::subway::above_platforms(m) {
+        let ax = [yaw.sin(), yaw.cos()];
+        let n = (half / 4.0).ceil() as i32;
+        let level = (-n..=n).map(|k| k as f32 / n as f32 * half).map(|s| land.at(c[0] + ax[0] * s, c[1] + ax[1] * s)).sum::<f32>() / (2 * n + 1) as f32;
+        let r = half + YARD[0] + YARD[1] + 300.0;
+        for j in range(c[1] - r, c[1] + r, was.z0, was.nz) {
+            for i in range(c[0] - r, c[0] + r, was.x0, was.nx) {
+                let d = [was.x0 + i as f32 * was.step - c[0], was.z0 + j as f32 * was.step - c[1]];
+                let (a, b) = ((d[0] * ax[0] + d[1] * ax[1]).abs() - half - YARD[1], (d[0] * ax[1] - d[1] * ax[0]).abs() - YARD[0]);
+                let off = (a.max(0.0) * YARD_GRADE[0]).hypot(b.max(0.0) * YARD_GRADE[1]);
+                let t = &mut land.t[j * was.nx + i];
+                *t = t.clamp((level - off).max(0.0), level + off);
+            }
+        }
+    }
+    let by = || land.t.iter().zip(&was.t).map(|(a, b)| a - b);
+    (by().filter(|d| d.abs() > 0.005).count(), by().fold(0.0, f32::min), by().fold(0.0, f32::max))
 }
 
 /// The rail levels over the street, laid over `m.land`. `flat`: the levels on a flat map, per
@@ -236,6 +365,16 @@ pub(crate) fn lay(m: &MapData, flat: Vec<Vec<f32>>, roads: &FastMap<(i32, i32), 
     // a line's way into its tunnel (or off the map) is on the ground: nothing carries on from it
     // here, though a railway of the map does
     let mut fix = kept.clone();
+    // (beside a track kept at a level, the other track of the line at the same one)
+    let twins = twins(&pos, &raised, &ids);
+    for &(i, a, b, _, w) in &twins {
+        if let (None, Some(p), Some(q)) = (kept[i as usize], kept[a as usize], kept[b as usize]) {
+            if w > 0.4 {
+                fix[i as usize] = Some((p + q) * 0.5);
+            }
+        }
+    }
+    let kept = fix.clone();
     // the least and the most the rails may stand at
     let (mut lo, mut hi) = (vec![f32::NEG_INFINITY; n], vec![f32::INFINITY; n]);
     for i in 0..n {
@@ -287,30 +426,40 @@ pub(crate) fn lay(m: &MapData, flat: Vec<Vec<f32>>, roads: &FastMap<(i32, i32), 
                 y[i] = ground[i] - 50.0;
             }
         }
-        net.even(&mut y, STEP);
+        net.even(&mut y, STEP, &twins);
         if round + 1 == ROUNDS {
             break;
         }
         for i in 0..n {
+            // (the levels to keep are put back below: asked for more every round because the
+            // smoothing cuts them, they would drag the whole line up with them)
+            if fix[i].is_some() {
+                continue;
+            }
             if raised[i] && y[i] < lo[i] {
-                want[i] += lo[i] - y[i] + 0.02;
+                want[i] = (want[i] + lo[i] - y[i] + 0.05).min(lo[i] + PUSH);
             }
             if hi[i].is_finite() && y[i] > hi[i] {
-                most[i] -= y[i] - hi[i] + 0.02;
+                most[i] = (most[i] - (y[i] - hi[i] + 0.02)).max(hi[i] - PUSH);
             }
         }
     }
     // the levels to keep to the millimetre, eased out past them
     let (d, src) = net.spread(&fix.iter().map(|f| if f.is_some() { 0.0 } else { f32::INFINITY }).collect::<Vec<_>>(), 1.0);
     let off: Vec<f32> = (0..n).map(|i| fix[i].map_or(0.0, |f| f - y[i])).collect();
+    for i in 0..n {
+        if d[i] < EASE {
+            let t = d[i] / EASE;
+            y[i] += off[src[i] as usize] * (1.0 - t * t * (3.0 - 2.0 * t));
+        }
+    }
+    let loose: Vec<Twin> = twins.into_iter().filter(|t| fix[t.0 as usize].is_none()).collect();
+    for _ in 0..4 {
+        together(&mut y, &loose);
+    }
     let h: Vec<f32> = (0..n)
         .map(|i| {
-            let mut v = y[i];
-            if d[i] < EASE {
-                let t = d[i] / EASE;
-                v += off[src[i] as usize] * (1.0 - t * t * (3.0 - 2.0 * t));
-            }
-            let v = v - ground[i];
+            let v = y[i] - ground[i];
             if raised[i] {
                 return v.max(0.0);
             }
@@ -378,6 +527,31 @@ mod tests {
         // as it was on a flat map
         let flat = Railway::new(&MapData { land: None, ..m.clone() });
         assert!((flat.ys[0][100] - VIADUCT).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_ridge_of_a_viaduct_comes_off_the_land_and_two_tracks_share_a_level() {
+        let mut m = line();
+        let mut t = Terrain::new(-100.0, -200.0, 20.0, 211, 21, vec![5.0; 211 * 21]).unwrap();
+        for i in 0..100 {
+            t.t[10 * 211 + i] = 12.0;
+        }
+        settle_land(&m, &mut t);
+        assert!(t.at(900.0, 0.0) <= 5.0 + RIDGE + 1e-3);
+        assert_eq!(t.at(900.0, 100.0), 5.0);
+        // a second track 4.5 m off, on land that leans across
+        let mut o = m.tracks[0].clone();
+        o.pts.iter_mut().for_each(|p| p[1] = 4.5);
+        m.tracks.push(o);
+        for (k, v) in t.t.iter_mut().enumerate() {
+            *v = 10.0 + (k / 211) as f32;
+        }
+        m.land = Some(std::sync::Arc::new(t.clone()));
+        let rw = Railway::new(&m);
+        for k in 0..m.tracks[2].pts.len() {
+            let y = |ti: usize| rw.ys[ti][k] + t.at(m.tracks[ti].pts[k][0], m.tracks[ti].pts[k][1]);
+            assert!((y(0) - y(2)).abs() < 0.1, "{k}: {} {}", y(0), y(2));
+        }
     }
 
     #[test]

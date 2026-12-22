@@ -980,6 +980,11 @@ pub fn above_stations(m: &MapData) -> Vec<(P2, f32, Above, u8, u16)> {
     v
 }
 
+/// The elevated stations' platforms: (middle, axis, half length).
+pub fn above_platforms(m: &MapData) -> Vec<(P2, f32, f32)> {
+    above_stations(m).iter().map(|(c, yaw, _, line, _)| (*c, *yaw, line_cars(*line) * 10.0 + 2.0)).collect()
+}
+
 /// Rail level over the street at p near an elevated station (its platform's less RAIL_BELOW, flat
 /// ABOVE_FLAT either side of its middle along the axis, within 15 m of it), if any.
 pub fn above_rail(st: &[(P2, f32, Above, u8, u16)], p: P2) -> Option<f32> {
