@@ -20,6 +20,9 @@ fn main() {
     // Boot stages (what the loading screen waits for in GameBoot).
     let t = std::time::Instant::now();
     let mut b = kta_core::WorldBoot::new(&out, 20261127, crowd).unwrap();
+    if let Some(t) = kta_core::terrain::Terrain::for_check(&a[1], &a[2]) {
+        b.set_land(t);
+    }
     let mut st = vec![("parse", t.elapsed().as_secs_f64() * 1e3)];
     loop {
         let t = std::time::Instant::now();
