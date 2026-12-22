@@ -1306,6 +1306,9 @@ export class People {
       this.prevX[i] = x;
       this.prevZ[i] = z;
       if (dt > 1e-4 && moved < 1.5) this.paceOf[i] = ease(this.paceOf[i], moved / dt, 8, dt);
+      // (sitting down and getting up go on unseen: nobody lowers himself anew as the camera turns)
+      const seated = this.poseOf[i] === SEATED;
+      if (seated || this.sitW[i] > 0) this.sitW[i] = Math.min(1, Math.max(0, this.sitW[i] + (seated ? dt : -dt) / 0.9));
       this.sphere.center.set(x, 0.9, z);
       this.sphere.radius = 1.1;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
@@ -1325,9 +1328,9 @@ export class People {
         else [rb, f] = [layer.rows('idle', ui)[0], 1 - wMove];
       }
       const pose = this.poseOf[i];
-      if (pose === SEATED || this.sitW[i] > 0) {
+      if (this.sitW[i] > 0) {
         // Down onto a bench and up again (the core moves the hips over the seat meanwhile).
-        const w = (this.sitW[i] = Math.min(1, Math.max(0, this.sitW[i] + (pose === SEATED ? dt : -dt) / 0.9)));
+        const w = this.sitW[i];
         const e = w * w * (3 - 2 * w), us = this.gazeT / 10 + ((i * 0.618) % 1);
         if (e > 0.999) [ra, rb, f] = layer.rows('sit', us);
         else [rb, f] = [layer.rows('sit', us)[0], e];
