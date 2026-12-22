@@ -21,6 +21,8 @@ const START = [
   'textures/walls_albedo.ktx2', 'textures/walls_normal.ktx2', 'textures/ground_albedo.ktx2', 'textures/ground_normal.ktx2',
   'textures/person_hero_c_lo.ktx2', 'textures/person_hero_n_lo.ktx2',
 ];
+/** Asked for by index.html itself, before the program is in: what the core needs to begin. */
+const FIRST = ['data/world.json', 'data/seoul.map', 'data/seoul.terrain.bin', 'data/seoul.signs.json'];
 const ID = 'virtual:packed';
 
 /** "KTAM", tile count, byte length of each tile, the tiles (crates/kta-core/src/data.rs MULTI). */
@@ -67,6 +69,17 @@ export function packFiles() {
     load: (id) => (id === `\0${ID}` ? `export const PACKED = ${JSON.stringify(table)};` : null),
     generateBundle() {
       for (const [fileName, source] of files) this.emitFile({ type: 'asset', fileName, source });
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        if (!ctx.bundle) return html;
+        const wasm = Object.keys(ctx.bundle).find((f) => /kta_wasm_bg-[^/]*\.wasm$/.test(f));
+        const all = [wasm, ...FIRST.map((f) => table[f])].filter(Boolean);
+        // (a lighter test map does not read the whole one)
+        const js = `for (const f of ${JSON.stringify(all)}) if (f !== ${JSON.stringify(table['data/seoul.map'])} || !/[?&]tiles=/.test(location.search)) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: './' + f }));`;
+        return [{ tag: 'script', children: js, injectTo: 'head-prepend' }];
+      },
     },
   };
 }
