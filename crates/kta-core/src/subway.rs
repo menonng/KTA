@@ -170,7 +170,14 @@ impl Space {
         let (ax, az) = self.axes();
         [self.c[0] + ax[0] * l[0] + az[0] * l[1], self.c[1] + ax[1] * l[0] + az[1] * l[1]]
     }
+    #[inline]
     pub fn contains(&self, p: P2, margin: f32) -> bool {
+        // Farther off along x or z than both half sizes together: outside, without the turn.
+        // (Most of a scan of all the spaces ends here.)
+        let far = self.hx + self.hz + 2.0 * margin.max(0.0) + 0.05;
+        if (p[0] - self.c[0]).abs() > far || (p[1] - self.c[1]).abs() > far {
+            return false;
+        }
         let l = self.local(p);
         l[0].abs() <= self.hx + margin && l[1].abs() <= self.hz + margin
     }
@@ -674,6 +681,12 @@ pub fn entrance_rect(e: &Entrance) -> Space {
 
 /// Two oriented rectangles overlap (separating axes).
 pub fn rects_overlap(a: &Space, b: &Space) -> bool {
+    // Farther apart along x or z than all four half sizes together: past the circles below,
+    // without their radii. (The passes over all pairs of exits, halls and spaces end here.)
+    let far = a.hx + a.hz + b.hx + b.hz + 0.05;
+    if (a.c[0] - b.c[0]).abs() > far || (a.c[1] - b.c[1]).abs() > far {
+        return false;
+    }
     // Far apart (beyond the circles round both, a hair wider): no overlap, without the corners.
     let reach = a.hx.hypot(a.hz) + b.hx.hypot(b.hz) + 0.01;
     let (dx, dz) = (a.c[0] - b.c[0], a.c[1] - b.c[1]);
@@ -1324,12 +1337,17 @@ impl Underground {
     /// anything is built from the entrances. Returns how many were turned.
     pub fn settle_against_halls(m: &mut MapData) -> usize {
         let (_, halls) = Underground::halls(m);
+        let areas: Vec<Space> = halls
+            .iter()
+            .filter(|h| h.y <= 0.0)
+            .map(|h| {
+                let c = h.f.world([0.0, (h.gz[1] - h.gz[0]) * 0.5]);
+                Space { c, yaw: h.f.yaw, hx: h.hx, hz: (h.gz[0] + h.gz[1]) * 0.5 + 0.3, ..frame(c, h.f.yaw) }
+            })
+            .collect();
         let paid = |e: &Entrance| {
             let r = entrance_rect(e);
-            halls.iter().filter(|h| h.y <= 0.0).any(|h| {
-                let c = h.f.world([0.0, (h.gz[1] - h.gz[0]) * 0.5]);
-                rects_overlap(&r, &Space { c, yaw: h.f.yaw, hx: h.hx, hz: (h.gz[0] + h.gz[1]) * 0.5 + 0.3, ..frame(c, h.f.yaw) })
-            })
+            areas.iter().any(|a| rects_overlap(&r, a))
         };
         let mut turned = 0;
         for i in 0..m.entrances.len() {
