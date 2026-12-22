@@ -2904,6 +2904,73 @@ fn crosses(a: &Space, b: &Space) -> bool {
     p.0 < q.1 && q.0 < p.1
 }
 
+/// What `Underground::cuts` lets pass: a corner touching, and the thickness of a ceiling panel.
+const CUT_CELLS: usize = 4;
+const CUT_SHARED: f32 = 0.05;
+
+/// Where two spaces cut through each other (`Underground::cuts`): their indices, the half-metre
+/// cells of floor plan where both are open at one height, the greatest height shared there and the
+/// cell where that is.
+#[derive(Clone, Debug)]
+pub struct Cut {
+    pub a: usize,
+    pub b: usize,
+    pub cells: usize,
+    pub shared: f32,
+    pub at: P2,
+}
+
+impl Underground {
+    /// Pairs of spaces open to each other at different heights: over some part of the plan (more
+    /// than CUT_CELLS half-metre cells) the floors lie more than a step apart and the open heights
+    /// (floor to ceiling) share more than CUT_SHARED. Such a place is a hole through the floor or
+    /// the ceiling of one of them. A flight or ramp and the floor it starts or ends on belong
+    /// together and are left out, as is a flight and the next one of its own stack (they meet on a
+    /// floor that both start or end on).
+    pub fn cuts(&self) -> Vec<Cut> {
+        let near = self.neighbours();
+        // one end of flight or ramp s stands on o's floor
+        let joined = |s: &Space, o: &Space| {
+            s.y0 != s.y1 && [(-1.0f32, s.y0), (1.0, s.y1)].iter().any(|&(e, y)| {
+                let p = s.world([0.0, e * s.hz]);
+                o.contains(p, 0.4) && (o.floor(p) - y).abs() < 0.1
+            })
+        };
+        let mut out = Vec::new();
+        for (i, a) in self.spaces.iter().enumerate() {
+            for &j in near[i].iter().filter(|&&j| j > i) {
+                let b = &self.spaces[j];
+                if !rects_overlap(a, b) || joined(a, b) || joined(b, a) {
+                    continue;
+                }
+                let (s, o) = if a.hx * a.hz < b.hx * b.hz { (a, b) } else { (b, a) };
+                let (nx, nz) = ((s.hx * 4.0).ceil().max(1.0) as usize, (s.hz * 4.0).ceil().max(1.0) as usize);
+                let mut c = Cut { a: i, b: j, cells: 0, shared: 0.0, at: s.c };
+                for ix in 0..nx {
+                    for iz in 0..nz {
+                        let p = s.world([s.hx * ((ix as f32 + 0.5) / nx as f32 * 2.0 - 1.0), s.hz * ((iz as f32 + 0.5) / nz as f32 * 2.0 - 1.0)]);
+                        if !o.contains(p, -0.05) {
+                            continue;
+                        }
+                        let (fs, fo) = (s.floor(p), o.floor(p));
+                        let shared = (fs + s.clear).min(fo + o.clear) - fs.max(fo);
+                        if shared > CUT_SHARED && (fs - fo).abs() > 0.4 {
+                            c.cells += 1;
+                            if shared > c.shared {
+                                (c.shared, c.at) = (shared, p);
+                            }
+                        }
+                    }
+                }
+                if c.cells > CUT_CELLS {
+                    out.push(c);
+                }
+            }
+        }
+        out
+    }
+}
+
 fn dug_clash(a: &Space, b: &Space, halls: bool) -> bool {
     // (an elevated station's spaces stand over the street: nothing dug meets them)
     if (a.y0.min(a.y1) > 0.3) != (b.y0.min(b.y1) > 0.3) {
