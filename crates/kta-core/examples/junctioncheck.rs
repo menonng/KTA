@@ -433,8 +433,20 @@ fn main() {
                 // over the lanes of a road alongside, away from its own lines
                 let stray = on.iter().any(|&(i, u, off)| {
                     let (r, pl) = (&m.roads[i as usize], lanes::plan(m, i as usize));
-                    if (u[0] * t[0] + u[1] * t[1]).abs() < 0.8 {
+                    let c = u[0] * t[0] + u[1] * t[1];
+                    if c.abs() < 0.8 {
                         return false;
+                    }
+                    // (two one-way carriageways against each other share a yellow line along the
+                    // middle of what they overlap)
+                    if d[6] == tile::YELLOW && r.kind & ONEWAY != 0 {
+                        let deep = r.width * 0.5 - off.abs();
+                        if on.iter().any(|&(o, u2, off2)| {
+                            let q = &m.roads[o as usize];
+                            o != i && q.kind & ONEWAY != 0 && u[0] * u2[0] + u[1] * u2[1] < 0.0 && (q.width * 0.5 - off2.abs() - deep).abs() < 0.8
+                        }) {
+                            return false;
+                        }
                     }
                     let own: Vec<f32> = if r.kind & ONEWAY != 0 { (1..pl.fwd).map(|k| -r.width * 0.5 + pl.margin + k as f32 * pl.lane_w).collect() } else { (0..pl.fwd).flat_map(|k| [1.0f32, -1.0].map(|s| s * (pl.gap * 0.5 + k as f32 * pl.lane_w))).collect() };
                     own.iter().all(|o| (o - off).abs() > 0.6)
