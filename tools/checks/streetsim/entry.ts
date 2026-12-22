@@ -25,9 +25,9 @@ export function open(wasm: BufferSource, tiles: Uint8Array, crowd: number, parks
   for (const b of parks) for (let k = 0; k + 5 < b.o.length; k += 6) if (b.o[k] === 1) for (const u of [-0.4, 0.4]) seats.push(b.o[k + 1] + Math.cos(b.o[k + 3]) * u + Math.sin(b.o[k + 3]) * 0.03, b.o[k + 2] - Math.sin(b.o[k + 3]) * u + Math.cos(b.o[k + 3]) * 0.03, b.o[k + 3]);
   game.set_seats(new Float32Array(seats));
   game.set_crowd_rest(1);
-  let kids = 0;
+  const kids: [number, number][] = [];
   for (let i = 40; i < crowd; i += 12) for (let l = i - 1; l > i - 12; l--) if (game.pair_child(i, l)) {
-    kids++;
+    kids.push([i, l]);
     break;
   }
   return { kids, seats: seats.length / 3, game, memory: ex.memory as WebAssembly.Memory, traffic, signals, crossings };
@@ -39,14 +39,14 @@ export interface Report {
 
 /** Stand at (x, z) for `minutes` and count (after a minute to settle). */
 export function run(S: ReturnType<typeof open>, x: number, z: number, minutes: number, cars: number, trace?: (o: object) => void): Report {
-  const { game, memory, traffic, signals, crossings } = S;
+  const { game, memory, traffic, signals, crossings, kids } = S;
   const dt = 1 / 60;
   game.spawn(x, z);
   traffic.cars.length = 0;
   traffic.target = cars;
   let t0 = crossings.tally();
   const sat0 = game.crowd_sat();
-  const r = { sitting: 0, satDown: 0, waiting: 0, mostWaiting: 0, onCrossing: 0, people: 0, hitMoving: 0, hitCrossing: 0, hitStanding: 0, worst: [] as unknown[], carV: 0, carN: 0, stuck: 0, coreMs: 0, trafficMs: 0, frames: 0, starts: {} as object, bandHold: 0 };
+  const r = { childOut: 0, grownUpOut: 0, together: 0, skipping: 0, sitting: 0, satDown: 0, waiting: 0, mostWaiting: 0, onCrossing: 0, people: 0, hitMoving: 0, hitCrossing: 0, hitStanding: 0, worst: [] as unknown[], carV: 0, carN: 0, stuck: 0, coreMs: 0, trafficMs: 0, frames: 0, starts: {} as object, bandHold: 0 };
   const touching = new Set<number>();
   const all = Math.round(((minutes + 1) * 60) / dt);
   for (let f = 0; f < all; f++) {
@@ -96,6 +96,13 @@ export function run(S: ReturnType<typeof open>, x: number, z: number, minutes: n
         } else touching.delete(key);
       }
     }
+    for (const [c, l] of kids) {
+      const co = cv[c * 4] < PARKED, lo = cv[l * 4] < PARKED;
+      if (co) r.childOut++;
+      if (lo) r.grownUpOut++;
+      if (co && lo && Math.hypot(cv[c * 4] - cv[l * 4], cv[c * 4 + 1] - cv[l * 4 + 1]) < 1.6) r.together++;
+      if (co && info[c] & 128) r.skipping++;
+    }
     r.waiting += w;
     r.mostWaiting = Math.max(r.mostWaiting, w);
     for (const q of traffic.cars) (r.carV += q.v), r.carN++, (r.stuck += q.v < 0.2 ? 1 : 0), (r.bandHold += q.yielding && q.v < 0.3 ? 1 : 0);
@@ -106,5 +113,5 @@ export function run(S: ReturnType<typeof open>, x: number, z: number, minutes: n
   const n = r.frames;
   r.satDown = game.crowd_sat() - sat0;
   const avg = (v: number) => +(v / n).toFixed(3);
-  return { at: [x, z], minutes, ...r, sitting: avg(r.sitting), waiting: avg(r.waiting), onCrossing: avg(r.onCrossing), people: avg(r.people), carV: +(r.carV / Math.max(1, r.carN)).toFixed(2), cars: avg(r.carN), carN: undefined, stuck: +(r.stuck / Math.max(1, r.carN)).toFixed(3), bandHold: avg(r.bandHold), coreMs: avg(r.coreMs), trafficMs: avg(r.trafficMs), clockDiff: crossings.clock() };
+  return { at: [x, z], minutes, ...r, kids: kids.length, childOut: avg(r.childOut), grownUpOut: avg(r.grownUpOut), together: avg(r.together), skipping: avg(r.skipping), sitting: avg(r.sitting), waiting: avg(r.waiting), onCrossing: avg(r.onCrossing), people: avg(r.people), carV: +(r.carV / Math.max(1, r.carN)).toFixed(2), cars: avg(r.carN), carN: undefined, stuck: +(r.stuck / Math.max(1, r.carN)).toFixed(3), bandHold: avg(r.bandHold), coreMs: avg(r.coreMs), trafficMs: avg(r.trafficMs), clockDiff: crossings.clock() };
 }

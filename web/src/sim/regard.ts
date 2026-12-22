@@ -57,7 +57,7 @@ export class Regard {
       else (s.x = cv[i * 4]), (s.z = cv[i * 4 + 1]), (s.y = crowdY[i] ?? s.y);
     }
     const calm = !this.d.busy(), still = pv[4] < 0.5;
-    for (let i = 0; i < P.count; i++) {
+    for (let i = 0; i < P.count && i < P.active; i++) {
       const dx = cv[i * 4] - px, dz = cv[i * 4 + 1] - pz;
       let on = false;
       if (calm && still && dx < 5 && dx > -5 && dz < 5 && dz > -5) {
@@ -86,7 +86,7 @@ export class Regard {
   /** The core moved `i` out of the running player's way. */
   aside(i: number, cv: Float32Array, crowdY: Float32Array) {
     this.count.aside++;
-    if (this.pause <= 0 && !this.d.busy() && Math.random() < BARGE_P) this.word(i, cv, crowdY, BARGED, BARGED_KID);
+    if (i < this.d.people.active && this.pause <= 0 && !this.d.busy() && Math.random() < BARGE_P) this.word(i, cv, crowdY, BARGED, BARGED_KID);
   }
 
   private word(i: number, cv: Float32Array, crowdY: Float32Array, lines: string[], kids: string[]) {

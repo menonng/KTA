@@ -52,7 +52,7 @@ try {
     const n = {};
     for (let i = 0; i < s.crossers.length; i += 5) (n[s.crossers[i]] ??= []).push([s.crossers[i + 1], s.crossers[i + 2]]);
     const [ci, cp] = Object.entries(n).sort((a, b) => b[1].length - a[1].length)[0] ?? [];
-    if (cp && cp.length >= 4 && (shots.cross ?? 0) < 2) {
+    if (cp && cp.length >= 2 && (shots.cross ?? 0) < 2) {
       const c = s.near.find((q) => q.i === +ci);
       if (c) {
         shots.cross = (shots.cross ?? 0) + 1;
@@ -81,7 +81,7 @@ try {
   const heeded = [];
   for (let n = 0; n < 4; n++) {
     const who = await page.evaluate(() => {
-      const k = window.__kta, c = k.nearestPeds(200).filter((p) => p.still && p.d < 90 && p.d > 2).sort((a, b) => a.d - b.d)[0];
+      const k = window.__kta, on = k.density().active, c = k.nearestPeds(200).filter((p) => p.i < on && p.still && p.d < 90 && p.d > 2).sort((a, b) => a.d - b.d)[0];
       if (!c) return null;
       k.teleport(c.x + Math.sin(c.yaw + 0.9) * 1.1, c.z + Math.cos(c.yaw + 0.9) * 1.1);
       k.setView(c.yaw + 0.9, 0.12, 3.2);
@@ -90,7 +90,10 @@ try {
     if (!who) break;
     await page.waitForTimeout(3200);
     heeded.push(await page.evaluate((i) => window.__kta.regard.d.people.heed[i], who.i));
-    if (n < 2) fs.writeFileSync(`${OUT}/${TAG}_look${n}.jpg`, await page.screenshot({ type: 'jpeg', quality: 90 }));
+    // over his shoulder
+    const a = who.yaw + 1.25;
+    if (n < 2) fs.writeFileSync(`${OUT}/${TAG}_view${n}.jpg`, await page.screenshot({ type: 'jpeg', quality: 90 }));
+    if (n < 3) await snap(`look${n}`, [who.x + Math.sin(a) * 2, 1.6, who.z + Math.cos(a) * 2], [who.x, 1.35, who.z], 45);
   }
   await page.evaluate(([x, z]) => window.__kta.teleport(x, z), [x, z]);
   await page.keyboard.down('ShiftLeft');
@@ -107,7 +110,7 @@ try {
   await page.keyboard.up('ShiftLeft');
   const end = await page.evaluate(() => {
     const k = window.__kta;
-    return { tally: k.crossings.tally(), clock: k.crossings.clock(), seats: { ...k.seats(), who: k.seats().who.length }, families: k.families().length, kids: k.kids, regard: k.regard.count, npc: k.npcTally?.() && { states: k.npcTally().states, acts: k.npcTally().acts }, prof: k.prof };
+    return { tally: k.crossings.tally(), clock: k.crossings.clock(), seats: { ...k.seats(), who: k.seats().who.length }, families: k.families().length, kids: k.kids, regard: k.regard.count, active: k.density().active, out: k.nearestPeds(400).filter((p) => p.d < 1e4).length, npc: k.npcTally?.() && { states: k.npcTally().states, acts: k.npcTally().acts }, prof: k.prof };
   });
   dts.sort((a, b) => a - b);
   console.log(JSON.stringify({ tag: TAG, shots, frameMs: +dts[dts.length >> 1].toFixed(2), fam, heeded, ...end, errs }));

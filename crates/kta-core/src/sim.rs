@@ -1051,6 +1051,10 @@ impl Crowd {
                 self.out[i * 4 + 1] = lp[1];
                 return true;
             }
+            // (a child does not set out alone)
+            if self.agents[i].child {
+                return false;
+            }
         }
         let mut fallback = None;
         for _ in 0..32 {
@@ -1354,6 +1358,13 @@ impl Crowd {
                     }
                 }
             }
+            if a.child && self.lost(&a, i) {
+                a.away = true;
+                self.out[o] = PARKED;
+                self.out[o + 1] = PARKED;
+                self.agents[i] = a;
+                continue;
+            }
             let mut faced = None;
             let mut on_trip = None;
             if a.lead != NO_LEAD && self.on_trip_together(&a, i) {
@@ -1470,6 +1481,14 @@ impl Crowd {
         }
         // (the place `keep_up` gave, moved up by that much)
         a.t = (a.t + la.dir * a.ahead / len).clamp(0.0, 1.0);
+    }
+
+    /// A child whose grown-up is gone or far off, where nobody sees: gone too, until they can be
+    /// put side by side again.
+    fn lost(&self, a: &Agent, i: usize) -> bool {
+        let l = a.lead as usize;
+        let (me, lp) = ([self.out[i * 4], self.out[i * 4 + 1]], [self.out[l * 4], self.out[l * 4 + 1]]);
+        matches!(a.mode, WALK | STAND) && me[0] < PARKED && (lp[0] >= PARKED && self.agents[l].mode != INSIDE || dist(me, lp) > 6.0) && self.hidden(me)
     }
 
     /// Is the companion of `a` getting over a street, with them close by?
@@ -1646,7 +1665,7 @@ impl Crowd {
                 a.mt = 5.0 + rng(&mut self.seed) * 40.0;
             } else if runner {
                 // runners keep running
-            } else if self.rest > 0.0 && !self.seats.is_empty() && self.sitters.get(i).copied().unwrap_or(true) && rng(&mut self.seed) < 0.12 * self.rest {
+            } else if self.rest > 0.0 && !self.seats.is_empty() && self.sitters.get(i).copied().unwrap_or(true) && rng(&mut self.seed) < 0.3 * self.rest {
                 self.look_for_seat(i, p, player);
             } else if let Some(d) = self.door_near(p) {
                 a.mode = TO_DOOR;
@@ -2045,5 +2064,34 @@ mod tests {
         c.emerge(i, [60.0, 3.0]);
         c.step(0.05, None);
         assert!((c.out[i * 4] - 60.0).abs() < 1.0 && c.out[i * 4 + 1] > 1.0, "{:?}", &c.out[i * 4..i * 4 + 2]);
+    }
+
+    #[test]
+    fn a_child_is_out_as_much_as_anybody_and_never_alone() {
+        let r = |a: P2, b: P2| crate::data::Road { pts: vec![a, b], kind: road::PEDESTRIAN, width: 6.0, name: 0 };
+        let roads = (0..5).flat_map(|k| { let v = k as f32 * 50.0 - 100.0; [r([-150.0, v], [150.0, v]), r([v, -150.0], [v, 150.0])] }).collect();
+        let m = MapData { roads, ..Default::default() };
+        let mut c = Crowd::new(&m, 60, 5);
+        c.set_doors((0..40).map(|k| Door { p: [k as f32 * 7.0 - 140.0, 4.0 + (k % 5) as f32 * 50.0 - 100.0], kind: if k % 9 == 0 { DOOR_SUBWAY } else { DOOR_SHOP } }).collect());
+        let pairs: Vec<(usize, usize)> = (20..56).step_by(4).filter_map(|i| (i - 8..i).rev().find(|&l| c.pair_child(i, l)).map(|l| (i, l))).collect();
+        assert!(pairs.len() > 5);
+        c.set_view([0.0, 0.0], [0.0, 1.0]);
+        let (mut out, mut all, mut alone, mut n) = (0, 0, 0, 0);
+        for k in 0..30 * 600 {
+            c.step(1.0 / 30.0, Some([0.0, 0.0]));
+            if k < 1800 {
+                continue;
+            }
+            n += 1;
+            all += (0..60).filter(|&i| c.out[i * 4] < PARKED).count();
+            for &(i, l) in &pairs {
+                let (p, q) = ([c.out[i * 4], c.out[i * 4 + 1]], [c.out[l * 4], c.out[l * 4 + 1]]);
+                out += (p[0] < PARKED) as usize;
+                alone += (p[0] < PARKED && dist(p, q) > 5.0) as usize;
+            }
+        }
+        let f = |x: usize, m: usize| x as f32 / (n * m) as f32;
+        let (o, a, al) = (f(out, pairs.len()), f(alone, pairs.len()), f(all, 60));
+        assert!(o > al * 0.6 && a < 0.04, "children out {o:.2} (alone {a:.2}), all {al:.2}");
     }
 }

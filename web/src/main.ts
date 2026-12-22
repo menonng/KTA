@@ -2399,7 +2399,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** Children and who they are out with (sim/families.ts); benches (sim/seats.ts, set below). */
     playerAt: () => Array.from(pv),
     kids: families.pairs.length,
-    families: () => families.state(new Float32Array(memory.buffer, game.crowd_ptr(), game.crowd_count() * 4), life.info()),
+    families: () => families.state(new Float32Array(memory.buffer, game.crowd_ptr(), game.crowd_count() * 4), life.info(), people.active),
     seats: () => seats.state(),
     regard,
     /**

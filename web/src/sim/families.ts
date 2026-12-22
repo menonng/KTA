@@ -37,9 +37,9 @@ export class Families {
   }
 
   /** Debug: each pair out now: how far apart, how far the child is ahead. */
-  state(cv: Float32Array, info: Uint8Array) {
+  state(cv: Float32Array, info: Uint8Array, active = Infinity) {
     return this.pairs
-      .filter(([c, a]) => cv[c * 4] < 1e5 && cv[a * 4] < 1e5)
+      .filter(([c, a]) => c < active && cv[c * 4] < 1e5 && cv[a * 4] < 1e5)
       .map(([c, a]) => ({ child: c, adult: a, x: +cv[a * 4].toFixed(1), z: +cv[a * 4 + 1].toFixed(1), apart: +Math.hypot(cv[c * 4] - cv[a * 4], cv[c * 4 + 1] - cv[a * 4 + 1]).toFixed(2), skipping: (info[c] & 128) !== 0, crossing: (info[a] & 64) !== 0, waiting: (info[a] & 7) === 6 }));
   }
 }

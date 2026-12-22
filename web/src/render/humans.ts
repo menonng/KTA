@@ -1090,6 +1090,12 @@ export class People {
     const totalW = weights.reduce((a, b) => a + b, 0) || 1;
     this.speedOf = new Float32Array(count);
     this.ageOf = new Uint8Array(count);
+    const mix = (i: number, k: number) => {
+      let t = Math.imul(i + 1 + k * 7919, 0x9e3779b1);
+      t = Math.imul(t ^ (t >>> 16), 0x85ebca6b);
+      t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35);
+      return ((t ^ (t >>> 16)) >>> 0) / 4294967296;
+    };
     const hh = (i: number, k: number) => (Math.imul(i + 1 + k * 7919, 2654435761) >>> 0) / 4294967296;
     const picks: { pick: number; key: number }[] = [];
     for (let i = 0; i < count; i++) {
@@ -1106,7 +1112,12 @@ export class People {
       // The core keeps only the first N pedestrians out when the street is quiet: children and
       // older people sort towards the end, so they are the first to go home at night.
       const st = kinds.crowd[pick].style;
-      picks.push({ pick, key: hh(i, 5) * (st === 'child' ? 3 : st === 'old' ? 2 : 1) });
+      // More than half the children keep the middle of the list: out by day with a grown-up
+      // (sim/families.ts), and still gone at night.
+      // (`mix`, not `hh`: hh(i, 5) follows hh(i, 0), which chose the body, so that a quiet street
+      // was peopled by the first few kinds of the list only.)
+      const key = st === 'child' && mix(i, 1) < 0.6 ? 0.25 + 0.4 * mix(i, 0) : mix(i, 0) * (st === 'child' ? 3 : st === 'old' ? 2 : 1);
+      picks.push({ pick, key });
     }
     picks.sort((a, b) => a.key - b.key);
     for (let i = 0; i < count; i++) {
