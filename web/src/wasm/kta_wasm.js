@@ -317,6 +317,23 @@ export class Game {
         wasm.game_crowd_release(this.__wbg_ptr, i);
     }
     /**
+     * @returns {number}
+     */
+    crowd_sat() {
+        const ret = wasm.game_crowd_sat(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Debug: who sits: agent, x, z, heading, seconds left each; how many sat down since the start.
+     * @returns {Float32Array}
+     */
+    crowd_seated() {
+        const ret = wasm.game_crowd_seated(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Doors pedestrians go in at: [x, z, kind] triples (0 shop, 1 subway stair top).
      * @param {Float32Array | number[]} d
      */
@@ -616,6 +633,16 @@ export class Game {
      */
     on_level() {
         const ret = wasm.game_on_level(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * The child `i` is out with the grown-up `l` from now on (false: one of them has company).
+     * @param {number} i
+     * @param {number} l
+     * @returns {boolean}
+     */
+    pair_child(i, l) {
+        const ret = wasm.game_pair_child(this.__wbg_ptr, i, l);
         return ret !== 0;
     }
     /**
@@ -943,6 +970,20 @@ export class Game {
         wasm.game_set_crowd_hour(this.__wbg_ptr, h);
     }
     /**
+     * @param {number} k
+     */
+    set_crowd_rest(k) {
+        wasm.game_set_crowd_rest(this.__wbg_ptr, k);
+    }
+    /**
+     * @param {Uint8Array | number[]} s
+     */
+    set_crowd_sitters(s) {
+        const ptr0 = passArray8ToWasm0(s, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_crowd_sitters(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Pace factors per pedestrian (same order as the crowd).
      * @param {Float32Array | number[]} f
      */
@@ -1013,6 +1054,16 @@ export class Game {
      */
     set_player_floor(h) {
         wasm.game_set_player_floor(this.__wbg_ptr, h);
+    }
+    /**
+     * Places to sit on the street (sim/seats.ts): x, z, yaw each; how likely people are to sit
+     * down (0..1, the weather); who can be drawn seated (0/1 each).
+     * @param {Float32Array | number[]} s
+     */
+    set_seats(s) {
+        const ptr0 = passArrayF32ToWasm0(s, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_seats(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * The junction signals' clock in seconds (render/signals.ts), every frame before `step`:

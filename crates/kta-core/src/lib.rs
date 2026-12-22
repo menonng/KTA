@@ -1177,7 +1177,11 @@ impl World {
         // The camera stands a few metres behind the player, looking the way they go.
         let pp = [self.player.state[0], self.player.state[2]];
         self.crowd.set_view([pp[0] - fwd[0] * 4.0, pp[1] - fwd[1] * 4.0], fwd);
+        if self.underground {
+            self.crowd.forget_player(); // (nobody up in the street jumps aside for him)
+        }
         self.crowd.step(dt.min(0.25), Some(pp));
+        self.crowd.seat_people(&self.grid);
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
         if !self.underground {

@@ -38,6 +38,9 @@ pub mod signal {
 pub const KERB_BACK: f32 = 0.5;
 /// A gap between two carriageways at least this wide is a refuge to stop on.
 const REFUGE: f32 = 2.5;
+/// Between a carriageway and the median busway the map leaves gaps up to this wide that are drawn as
+/// roadway: nobody stops there.
+const MEDIAN: f32 = 10.5;
 const CELL: f32 = 16.0;
 /// Carriageways are filed in the cells they come this near to.
 const PAD: f32 = 7.0;
@@ -291,7 +294,9 @@ impl Streets {
                 }
                 continue;
             }
-            let on = (1..=(REFUGE / STEP) as usize).map(|k| s + k as f32 * STEP).find(|&t| self.inside(at(t)));
+            // (beside a median busway the gap is roadway too, however wide: streets.rs `median_gap`)
+            let from_bus = self.busway(at(s - STEP));
+            let on = (1..=(MEDIAN / STEP) as usize).map(|k| s + k as f32 * STEP).find(|&t| self.inside(at(t))).filter(|&t| t - s <= REFUGE || from_bus || self.busway(at(t)));
             match on {
                 Some(t) => s = t - STEP,
                 None => return Some(s),
@@ -302,7 +307,7 @@ impl Streets {
 
     /// Is `p` on a median busway and no other carriageway?
     fn busway(&self, p: P2) -> bool {
-        self.grid.get(&cell(p)).is_some_and(|l| l.iter().all(|&s| self.segs[s as usize].bus || !self.segs[s as usize].holds(p)))
+        self.inside(p) && self.grid.get(&cell(p)).is_some_and(|l| l.iter().all(|&s| self.segs[s as usize].bus || !self.segs[s as usize].holds(p)))
     }
 
     fn end(&self, e: u32) -> P2 {
@@ -536,5 +541,19 @@ pub(crate) mod tests {
         let (m, _, _) = junction(0);
         let s = Streets::new(&m, &[], &[]);
         assert!(s.way([8.5, 20.0], [-8.5, 20.0], &mut Way::EMPTY.clone()).is_none());
+    }
+
+    #[test]
+    fn nobody_is_left_standing_between_the_lanes_and_the_busway() {
+        let road = |x: f32, w: f32, kind: u8| Road { pts: vec![[x, -60.0], [x, 60.0]], kind: kind | ONEWAY, width: w, name: 0 };
+        // carriageway, 5 m of filled roadway, busways, 5 m, carriageway; the crosswalk over it all
+        let m = MapData { roads: vec![road(-15.0, 9.0, road::PRIMARY), road(-2.0, 3.6, road::BUS), road(2.0, 3.6, road::BUS), road(15.0, 9.0, road::PRIMARY)], ..Default::default() };
+        let cw = vec![-15.0, 0.0, 0.0, 9.0, 4.0, 15.0, 0.0, 0.0, 9.0, 4.0];
+        let s = Streets::new(&m, &cw, &[[0, 0, 0], [0, 0, 0]]);
+        assert_eq!(s.list.len(), 1);
+        assert!((s.list[0].len - 40.0).abs() < 1.5, "{:?}", s.list[0]);
+        // without the busway the middle is a place to stop
+        let m = MapData { roads: vec![road(-15.0, 9.0, road::PRIMARY), road(15.0, 9.0, road::PRIMARY)], ..Default::default() };
+        assert_eq!(Streets::new(&m, &cw, &[[0, 0, 0], [0, 0, 0]]).list.len(), 2);
     }
 }

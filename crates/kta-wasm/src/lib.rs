@@ -814,6 +814,35 @@ impl Game {
         }
     }
 
+    /// Places to sit on the street (sim/seats.ts): x, z, yaw each; how likely people are to sit
+    /// down (0..1, the weather); who can be drawn seated (0/1 each).
+    pub fn set_seats(&mut self, s: &[f32]) {
+        self.w.crowd.set_seats(s);
+    }
+
+    pub fn set_crowd_rest(&mut self, k: f32) {
+        self.w.crowd.rest = k;
+    }
+
+    pub fn set_crowd_sitters(&mut self, s: &[u8]) {
+        self.w.crowd.sitters.clear();
+        self.w.crowd.sitters.extend(s.iter().map(|&b| b != 0));
+    }
+
+    /// Debug: who sits: agent, x, z, heading, seconds left each; how many sat down since the start.
+    pub fn crowd_seated(&self) -> Vec<f32> {
+        self.w.crowd.seated()
+    }
+
+    pub fn crowd_sat(&self) -> u32 {
+        self.w.crowd.sat
+    }
+
+    /// The child `i` is out with the grown-up `l` from now on (false: one of them has company).
+    pub fn pair_child(&mut self, i: u32, l: u32) -> bool {
+        self.w.crowd.pair_child(i as usize, l as usize)
+    }
+
     pub fn crowd_count(&self) -> u32 {
         self.w.crowd.len() as u32
     }

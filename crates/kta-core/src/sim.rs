@@ -5,6 +5,8 @@ use crate::cellgrid::CellGrid;
 use crate::data::{road, MapData};
 use crate::geom::{closest_on_segment, FastMap, P2};
 
+pub mod aside;
+pub mod bench;
 pub mod cross;
 
 pub struct SegGrid {
@@ -436,10 +438,11 @@ pub struct Crowd {
     sgrid: FastMap<(i32, i32), Vec<(u32, u32)>>,
     /// The camera: position and unit forward (keeps arrivals and departures out of sight).
     view: Option<(P2, P2)>,
-    /// For the game: [agent, kind, x, z] per event (kind 1: went down a subway stair at x, z).
+    /// For the game: [agent, kind, x, z] per event (kind 1: went down a subway stair at x, z;
+    /// 2: jumped aside for the player).
     pub events: Vec<f32>,
     /// What each agent is doing, for the renderer (one byte each): low 3 bits the reason for
-    /// standing (STAND_*; 0 walking), then IN_GROUP, JOGGING, GROUP_LEAD, CROSSING.
+    /// standing (STAND_*; 0 walking), then IN_GROUP, JOGGING, GROUP_LEAD, CROSSING, SKIPPING.
     pub info: Vec<u8>,
     /// Kind of each walkway (road::*), for where people stop to smoke.
     kinds: Vec<u8>,
@@ -458,6 +461,22 @@ pub struct Crowd {
     pub users: Vec<f32>,
     pub nusers: usize,
     pub tally: cross::Tally,
+    /// Places to sit and who is on the way to one (sim/bench.rs); how likely people are to sit
+    /// down (0 in the rain, 1 on a mild day); who can (a body without a seated pose cannot).
+    seats: Vec<bench::Seat>,
+    seat_grid: FastMap<(i32, i32), Vec<u32>>,
+    rests: Vec<bench::Rest>,
+    asks: Vec<(u32, u32)>,
+    pub rest: f32,
+    pub sitters: Vec<bool>,
+    pub sat: u32,
+    /// Out of the running player's way (sim/aside.rs): each one's step to the side, his velocity.
+    asides: Vec<aside::Aside>,
+    player_was: Option<P2>,
+    /// Steps so far; who has a moving car right in their way (looked at in turn, every 4th step).
+    tick: u32,
+    halted: Vec<bool>,
+    player_v: P2,
 }
 
 /// Why someone stands still (Crowd::info low bits).
@@ -472,6 +491,8 @@ pub const STAND_WAIT: u8 = 4;
 pub const STAND_CHAT: u8 = 5;
 /// Behind the kerb, waiting to cross.
 pub const STAND_SIGNAL: u8 = 6;
+/// Sitting on a bench.
+pub const STAND_SIT: u8 = 7;
 /// Walking with others (a pair or three abreast).
 pub const IN_GROUP: u8 = 8;
 /// Out for a run.
@@ -480,7 +501,12 @@ pub const JOGGING: u8 = 16;
 pub const GROUP_LEAD: u8 = 32;
 /// On the roadway of a crossing.
 pub const CROSSING: u8 = 64;
+/// A child skipping a few steps ahead of the grown-up it is out with.
+pub const SKIPPING: u8 = 128;
 const NO_LEAD: u32 = u32::MAX;
+/// A child walks this far to the side of the grown-up (m), and skips this much faster (m/s).
+const CHILD_GAP: f32 = 0.46;
+const SKIP_PACE: f32 = 0.85;
 
 /// Position written for pedestrians not out right now (far from everything).
 pub const PARKED: f32 = 1.0e6;
@@ -551,6 +577,11 @@ struct Agent {
     ease: f32,
     /// Seconds since they last turned back from a street with no way over (counted down).
     turned: f32,
+    /// A child out with a grown-up (`lead`): how far ahead of them it has got (m), and the
+    /// seconds of skipping left.
+    child: bool,
+    ahead: f32,
+    skip: f32,
 }
 
 fn rng(state: &mut u32) -> f32 {
@@ -639,6 +670,9 @@ impl Crowd {
                     pace: 0.0,
                     ease: 0.0,
                     turned: 0.0,
+                    child: false,
+                    ahead: 0.0,
+                    skip: 0.0,
                 });
             }
             // Friends, couples and colleagues: about a quarter walk in pairs, some in threes
@@ -730,6 +764,18 @@ impl Crowd {
             users: vec![0.0; cross::MAX_USERS * cross::USER],
             nusers: 0,
             tally: cross::Tally::default(),
+            seats: Vec::new(),
+            seat_grid: FastMap::default(),
+            rests: vec![bench::Rest::NONE; agents.len()],
+            asks: Vec::new(),
+            rest: 0.0,
+            sitters: Vec::new(),
+            sat: 0,
+            asides: vec![aside::Aside::default(); agents.len()],
+            player_was: None,
+            tick: 0,
+            halted: vec![false; agents.len()],
+            player_v: [0.0; 2],
             out,
             agents,
             paths,
@@ -789,6 +835,26 @@ impl Crowd {
         if let Some(a) = self.agents.get_mut(i) {
             a.speed *= f.clamp(0.4, 1.5);
         }
+    }
+
+    /// The child `i` is out with the grown-up `l` (an earlier index) from now on: hand in hand,
+    /// near enough, at the child's pace. False if either of them is with somebody else already or
+    /// `l` is a runner.
+    pub fn pair_child(&mut self, i: usize, l: usize) -> bool {
+        if l >= i || i >= self.agents.len() || self.agents[l].runner || self.agents[l].lead != NO_LEAD || self.agents[l].child {
+            return false;
+        }
+        let k = |j: usize| self.agents.get(j).is_some_and(|b| b.lead == l as u32) || self.agents.iter().any(|b| b.child && b.lead == l as u32);
+        if k(l + 1) || self.agents[i + 1..].iter().take(2).any(|b| b.lead == i as u32) {
+            return false;
+        }
+        let speed = self.agents[i].speed.min(self.agents[l].speed);
+        self.agents[l].speed = speed;
+        let a = &mut self.agents[i];
+        (a.child, a.runner, a.lead, a.gap, a.speed) = (true, false, l as u32, CHILD_GAP, speed);
+        // (they meet out of sight)
+        a.away = true;
+        true
     }
 
     /// Agent `i` leaves the street for `secs` seconds (game code draws and moves the person
@@ -979,7 +1045,7 @@ impl Crowd {
             if la.mode == WALK && !la.away && la.park <= 0.0 && !la.held && lp[0] < PARKED && self.hidden(lp) && dist(lp, c) < RECYCLE {
                 let a = &mut self.agents[i];
                 let (gap, phase) = (a.gap, a.phase);
-                *a = Agent { lead, gap, phase, runner: false, retry: 0.0, why: 0, checked: false, ..la };
+                *a = Agent { lead, gap, phase, child: a.child, runner: false, retry: 0.0, why: 0, checked: false, ..la };
                 // Where they are now, so keep_up finds them together this very frame.
                 self.out[i * 4] = lp[0];
                 self.out[i * 4 + 1] = lp[1];
@@ -1195,6 +1261,8 @@ impl Crowd {
         self.active = (self.target + held).min(self.agents.len());
         let active = self.active;
         let mut budget = 48; // respawn attempts this frame
+        self.player_moved(player, dt);
+        self.tick = self.tick.wrapping_add(1);
         for i in 0..self.agents.len() {
             let mut a = self.agents[i];
             let o = i * 4;
@@ -1294,18 +1362,22 @@ impl Crowd {
             } else if a.lead != NO_LEAD && self.keep_up(&mut a, i) {
                 // In step with the companion: their walk, our place beside them.
                 let l = a.lead as usize;
+                if a.child {
+                    self.skip_along(&mut a, l, dt);
+                }
                 let (mut pos, yaw) = self.walk_pos(&a);
-                if (0.3..5.0).contains(&dist(pos, [self.out[o], self.out[o + 1]])) {
+                if (0.3..5.0).contains(&dist(pos, self.place_of(i))) {
                     a.ease = a.ease.max(2.0);
                 }
                 if a.ease > 0.0 {
                     // After a crossing they fall back into step rather than jump to their place.
                     a.ease -= dt;
-                    let d = [pos[0] - self.out[o], pos[1] - self.out[o + 1]];
+                    let was = self.place_of(i);
+                    let d = [pos[0] - was[0], pos[1] - was[1]];
                     let gone = (d[0] * d[0] + d[1] * d[1]).sqrt();
                     let s = (a.speed + 0.8) * dt;
                     if gone > s && gone < 5.0 {
-                        pos = [self.out[o] + d[0] / gone * s, self.out[o + 1] + d[1] / gone * s];
+                        pos = [was[0] + d[0] / gone * s, was[1] + d[1] / gone * s];
                     }
                 }
                 let yaw = if a.mode == STAND && a.why == STAND_WINDOW {
@@ -1321,7 +1393,7 @@ impl Crowd {
                 };
                 faced = Some((pos, yaw));
             }
-            let was_trip = a.mode == cross::TRIP;
+            let was_trip = a.mode == cross::TRIP || a.mode == bench::REST;
             let (pos, yaw, moving) = match (on_trip, faced) {
                 (Some(t), _) => t,
                 (_, Some((p, y))) => (p, y, a.mode == WALK),
@@ -1329,10 +1401,11 @@ impl Crowd {
             };
             if !was_trip || !moving {
                 let jog = self.jogging(&a);
-                a.pace = if !moving { 0.0 } else { a.speed * if a.panic > 0.0 { 3.4 } else if jog { 2.2 } else { 1.0 } };
+                a.pace = if !moving { 0.0 } else if a.skip > 0.0 { a.speed + SKIP_PACE } else { a.speed * if a.panic > 0.0 { 3.4 } else if jog { 2.2 } else { 1.0 } };
             }
             a.phase += dt * a.pace * 1.9;
             let standing = a.mode == STAND && faced.is_none() && a.why != 0 && a.why != STAND_CHAT;
+            let pos = self.step_aside(&a, i, pos, player, dt);
             self.out[o] = pos[0];
             self.out[o + 1] = pos[1];
             self.out[o + 2] = if standing { a.face } else { yaw };
@@ -1344,7 +1417,7 @@ impl Crowd {
         self.info.resize(self.agents.len(), 0);
         for i in 0..self.agents.len() {
             let a = &self.agents[i];
-            let mut b = if a.mode == STAND { a.why.max(STAND_PLAIN) } else if a.mode == cross::TRIP { self.trip_info(i) } else { 0 };
+            let mut b = if a.mode == STAND { a.why.max(STAND_PLAIN) } else if a.mode == cross::TRIP { self.trip_info(i) } else if a.mode == bench::REST { self.rest_info(i) } else { 0 };
             if a.lead != NO_LEAD && a.lead as usize != i {
                 let la = &self.agents[a.lead as usize];
                 if la.mode == a.mode && la.path == a.path && la.seg == a.seg {
@@ -1353,6 +1426,9 @@ impl Crowd {
             }
             if self.jogging(a) {
                 b |= JOGGING;
+            }
+            if a.skip > 0.0 && b & 7 == 0 && a.mode == WALK {
+                b |= SKIPPING;
             }
             self.info[i] = b;
         }
@@ -1364,9 +1440,36 @@ impl Crowd {
         }
     }
 
+    /// Where agent `i` was last step but for a step aside.
+    fn place_of(&self, i: usize) -> P2 {
+        let s = self.asides[i].off;
+        [self.out[i * 4] - s[0], self.out[i * 4 + 1] - s[1]]
+    }
+
     /// A runner out at running hours (mornings, evenings), not frightened, on the walkway.
     fn jogging(&self, a: &Agent) -> bool {
         a.runner && (a.mode == WALK || a.mode == cross::TRIP) && a.panic <= 0.0 && ((6.0..9.0).contains(&self.hour) || (18.0..22.0).contains(&self.hour))
+    }
+
+    /// Now and then a child skips a few steps ahead, and is caught up with again: only with the
+    /// grown-up walking on and no street close ahead.
+    fn skip_along(&mut self, a: &mut Agent, l: usize, dt: f32) {
+        let la = self.agents[l];
+        let len = dist(self.paths[la.path][la.seg], self.paths[la.path][la.seg + 1]).max(0.01);
+        let calm = la.mode == WALK && la.panic <= 0.0 && la.pace > 0.0;
+        let clear = (la.stop_t - la.t) * la.dir * len > 9.0 && (if la.dir > 0.0 { 1.0 - la.t } else { la.t }) * len > 4.0;
+        if a.skip > 0.0 && calm && clear {
+            a.skip -= dt;
+            a.ahead += SKIP_PACE * dt;
+        } else {
+            a.skip = 0.0;
+            a.ahead = (a.ahead - 0.4 * dt).max(0.0);
+            if calm && clear && a.ahead == 0.0 && rng(&mut self.seed) < dt / 16.0 {
+                a.skip = 1.0 + rng(&mut self.seed) * 1.0;
+            }
+        }
+        // (the place `keep_up` gave, moved up by that much)
+        a.t = (a.t + la.dir * a.ahead / len).clamp(0.0, 1.0);
     }
 
     /// Is the companion of `a` getting over a street, with them close by?
@@ -1413,7 +1516,17 @@ impl Crowd {
         if !(la.mode == WALK || la.mode == STAND) || !(a.mode == WALK || a.mode == STAND) || dist(me, lp) > 4.0 {
             return false;
         }
-        let w = self.widths[la.path];
+        let mut w = self.widths[la.path];
+        if a.child {
+            // On the side away from the traffic (a pavement has room there); in a lane on
+            // whichever side there is room, staying on it while there is.
+            if w > 3.0 {
+                a.gap = CHILD_GAP.copysign(la.lateral);
+                w += CHILD_GAP;
+            } else if (la.lateral + a.gap).abs() > w {
+                a.gap = -a.gap;
+            }
+        }
         let mut lat = la.lateral + a.gap;
         let mut t = la.t;
         if lat.abs() > w + 0.05 {
@@ -1487,6 +1600,7 @@ impl Crowd {
                 (p, yaw, false)
             }
             cross::TRIP => self.trip(a, i, dt, player),
+            bench::REST => self.rest(a, i, dt),
             _ => self.walk(a, i, dt, player),
         }
     }
@@ -1532,6 +1646,8 @@ impl Crowd {
                 a.mt = 5.0 + rng(&mut self.seed) * 40.0;
             } else if runner {
                 // runners keep running
+            } else if self.rest > 0.0 && !self.seats.is_empty() && self.sitters.get(i).copied().unwrap_or(true) && rng(&mut self.seed) < 0.12 * self.rest {
+                self.look_for_seat(i, p, player);
             } else if let Some(d) = self.door_near(p) {
                 a.mode = TO_DOOR;
                 a.from = p;
@@ -1587,6 +1703,9 @@ impl Crowd {
                 self.meet_road(a, i, pos);
                 return (pos, yaw, go > 0.0);
             }
+        }
+        if a.panic <= 0.0 && self.car_passing(i, [d[0] / len * a.dir, d[1] / len * a.dir]) {
+            go = 0.0;
         }
         a.t += a.dir * a.speed * pace * go * dt / len;
         if a.dir > 0.0 && a.t > 1.0 || a.dir < 0.0 && a.t < 0.0 {
@@ -1794,6 +1913,42 @@ mod tests {
         let (a, b) = ([c.out[0], c.out[1]], [c.out[4], c.out[5]]);
         let to = (a[0] - b[0]).atan2(a[1] - b[1]);
         assert!((c.out[6] - to).abs() < 1e-3, "follower faces the other one");
+    }
+
+    #[test]
+    fn a_child_keeps_to_the_grown_ups_side_and_skips_now_and_then() {
+        // A pavement 8 m from the middle of a main road: the child walks on the side of the houses.
+        let r = crate::data::Road { pts: vec![[0.0, 0.0], [4000.0, 0.0]], kind: road::PRIMARY, width: 14.0, name: 0 };
+        let m = MapData { roads: vec![r], ..Default::default() };
+        let mut c = Crowd::new(&m, 2, 11);
+        for k in 0..2 {
+            let w = c.widths[0];
+            let ag = &mut c.agents[k];
+            (ag.lead, ag.runner, ag.look, ag.t, ag.dir, ag.speed) = (NO_LEAD, false, 1e9, 0.1, 1.0, if k == 0 { 1.4 } else { 0.9 });
+            (ag.lateral, ag.lat_to, ag.mode) = (w, w, WALK);
+        }
+        c.set_streets(crate::crossing::Streets::new(&m, &[], &[]));
+        assert!(!c.pair_child(0, 1), "the grown-up comes first");
+        assert!(c.pair_child(1, 0));
+        assert!(!c.pair_child(1, 0), "paired already");
+        c.agents[1].away = false;
+        let mut x0 = 0.0;
+        let (mut skips, mut most) = (0, 0.0f32);
+        for k in 0..12000 {
+            c.step(0.05, None);
+            if k < 100 {
+                x0 = c.out[0];
+                continue;
+            }
+            let d = [c.out[4] - c.out[0], c.out[5] - c.out[1]];
+            assert!(d[0] > -0.1 && d[0] < 2.0, "{d:?}");
+            assert!((d[1].abs() - CHILD_GAP).abs() < 0.02 && c.out[5].abs() > c.out[1].abs(), "{d:?}");
+            most = most.max(d[0]);
+            skips += (c.info[1] & SKIPPING != 0) as u32;
+        }
+        let pace = (c.out[0] - x0).abs() / 595.0;
+        assert!((pace - 0.9).abs() < 0.02, "at the child's pace: {pace}");
+        assert!(skips > 100 && skips < 3000 && most > 0.8, "{skips} {most}");
     }
 
     #[test]

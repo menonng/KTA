@@ -593,6 +593,8 @@ impl Crowd {
                     h = side;
                 }
             }
+        } else if a.panic <= 0.0 && self.car_passing(i, h) {
+            v = 0.0;
         }
         let s = (v * dt).min(l);
         tr.pos = [tr.pos[0] + h[0] * s, tr.pos[1] + h[1] * s];
@@ -639,6 +641,29 @@ impl Crowd {
         }
     }
 
+    /// Off the crossings (round a corner, over the mouth of a drive): is a moving car across the
+    /// way of agent `i`, going along `h`, within the next step? They let it go by. Standing cars
+    /// do not count: one that has stopped for them must not wait for them to go first.
+    pub(super) fn car_passing(&mut self, i: usize, h: P2) -> bool {
+        if (self.tick + i as u32) % 4 == 0 {
+            let p = [self.out[i * 4], self.out[i * 4 + 1]];
+            self.halted[i] = self.cars[..self.ncars * CAR].chunks_exact(CAR).any(|k| {
+                let d = sub(p, [k[0], k[1]]);
+                if d[0].abs() > 6.0 || d[1].abs() > 6.0 || k[4] < 0.3 {
+                    return false;
+                }
+                // where the car is in a third of a second, and they a step on
+                let (f, m) = ([k[2], k[3]], k[4] * 0.3);
+                let q = [d[0] + h[0] * 0.6, d[1] + h[1] * 0.6];
+                let (l0, w0) = (dot(d, f), dot(d, [f[1], -f[0]]));
+                let (l1, w1) = (dot(q, f) - m, dot(q, [f[1], -f[0]]));
+                let nearer = w1.abs() < w0.abs() || l1.abs() < l0.abs();
+                nearer && w1.abs() < k[5] + 0.3 && l1.abs() < k[6] + 0.3 + m
+            });
+        }
+        self.halted[i]
+    }
+
     /// A car in the way within a step ahead: which way round it leads past its nearer end, and
     /// whether it is standing.
     fn car_ahead(&self, p: P2, h: P2) -> Option<(P2, bool)> {
@@ -670,8 +695,7 @@ impl Crowd {
     pub(super) fn beside(&mut self, a: &mut Agent, i: usize, l: usize, dt: f32) -> (P2, f32, bool) {
         let la = self.agents[l];
         let lt = self.trips[l];
-        let o = i * 4;
-        let me = [self.out[o], self.out[o + 1]];
+        let me = self.place_of(i);
         let h = [lt.yaw.sin(), lt.yaw.cos()];
         // (the side they will be on where the trip ends)
         let to = off(lt.pos, h, -a.gap * lt.goal.dir, if lt.st == WAIT { -0.1 } else { 0.0 });
@@ -845,6 +869,29 @@ mod tests {
         assert_eq!(car(45.0, 10.0), (false, true), "after a long wait a driver with room gives way");
         assert_eq!(car(25.0, 0.0), (true, true), "a standing one is no reason to wait");
         assert_eq!(car(-12.0, 10.0), (true, true), "gone past");
+    }
+
+    #[test]
+    fn a_walker_lets_a_car_go_by_that_cuts_the_corner() {
+        for v in [3.0f32, 0.0] {
+            let r = crate::data::Road { pts: vec![[0.0, 0.0], [60.0, 0.0]], kind: road::PEDESTRIAN, width: 6.0, name: 0 };
+            let m = crate::data::MapData { roads: vec![r], ..Default::default() };
+            let mut c = Crowd::new(&m, 1, 3);
+            let a = &mut c.agents[0];
+            (a.t, a.dir, a.lateral, a.lat_to, a.look, a.speed) = (0.3, 1.0, 0.0, 0.0, 1e9, 1.3);
+            c.step(0.0, None);
+            // over their way at x = 21, coming down z; or standing beside it
+            let mut z = -6.0;
+            for _ in 0..900 {
+                z += v / 60.0;
+                c.cars[..CAR].copy_from_slice(&[21.0, z, 0.0, 1.0, v, 0.9, 2.2]);
+                c.ncars = 1;
+                c.step(1.0 / 60.0, None);
+                let d = [c.out[0] - 21.0, c.out[1] - z];
+                assert!(v == 0.0 || d[0].abs() > 0.95 || d[1].abs() > 2.25, "into its side: {d:?}");
+            }
+            assert!(c.out[0] > 26.0, "still waiting at {}", c.out[0]);
+        }
     }
 
     #[test]

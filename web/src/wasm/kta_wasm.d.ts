@@ -125,6 +125,11 @@ export class Game {
      * A pedestrian off the street will come back out of sight later instead.
      */
     crowd_release(i: number): void;
+    crowd_sat(): number;
+    /**
+     * Debug: who sits: agent, x, z, heading, seconds left each; how many sat down since the start.
+     */
+    crowd_seated(): Float32Array;
     /**
      * Doors pedestrians go in at: [x, z, kind] triples (0 shop, 1 subway stair top).
      */
@@ -238,6 +243,10 @@ export class Game {
      * The player walks a ramp, deck or cutting.
      */
     on_level(): boolean;
+    /**
+     * The child `i` is out with the grown-up `l` from now on (false: one of them has company).
+     */
+    pair_child(i: number, l: number): boolean;
     park_pedestrian(i: number, secs: number): void;
     /**
      * Parked vehicles: x, z, yaw, type, paint seed per car.
@@ -369,6 +378,8 @@ export class Game {
      * Hour of the day for the crowd (runners come out mornings and evenings).
      */
     set_crowd_hour(h: number): void;
+    set_crowd_rest(k: number): void;
+    set_crowd_sitters(s: Uint8Array | number[]): void;
     /**
      * Pace factors per pedestrian (same order as the crowd).
      */
@@ -403,6 +414,11 @@ export class Game {
      * The player's standing height above the pavement (a roof, a car's roof: web/src/play/climb.ts).
      */
     set_player_floor(h: number): void;
+    /**
+     * Places to sit on the street (sim/seats.ts): x, z, yaw each; how likely people are to sit
+     * down (0..1, the weather); who can be drawn seated (0/1 each).
+     */
+    set_seats(s: Float32Array | number[]): void;
     /**
      * The junction signals' clock in seconds (render/signals.ts), every frame before `step`:
      * people cross by the lamps as they are drawn.
@@ -653,6 +669,8 @@ export interface InitOutput {
     readonly game_crowd_info_ptr: (a: number) => number;
     readonly game_crowd_ptr: (a: number) => number;
     readonly game_crowd_release: (a: number, b: number) => void;
+    readonly game_crowd_sat: (a: number) => number;
+    readonly game_crowd_seated: (a: number) => [number, number];
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
     readonly game_downtown_grid: (a: number) => [number, number];
     readonly game_entrances: (a: number) => [number, number];
@@ -681,6 +699,7 @@ export interface InitOutput {
     readonly game_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly game_nodes: (a: number) => [number, number];
     readonly game_on_level: (a: number) => number;
+    readonly game_pair_child: (a: number, b: number, c: number) => number;
     readonly game_park_pedestrian: (a: number, b: number, c: number) => void;
     readonly game_parked_cars: (a: number) => [number, number];
     readonly game_ped_y_ptr: (a: number) => number;
@@ -713,6 +732,8 @@ export interface InitOutput {
     readonly game_set_crowd_active: (a: number, b: number) => void;
     readonly game_set_crowd_cars: (a: number, b: number) => void;
     readonly game_set_crowd_hour: (a: number, b: number) => void;
+    readonly game_set_crowd_rest: (a: number, b: number) => void;
+    readonly game_set_crowd_sitters: (a: number, b: number, c: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;
     readonly game_set_gate_open: (a: number, b: number, c: number) => void;
@@ -721,6 +742,7 @@ export interface InitOutput {
     readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_player_air: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_player_floor: (a: number, b: number) => void;
+    readonly game_set_seats: (a: number, b: number, c: number) => void;
     readonly game_set_signal_clock: (a: number, b: number) => void;
     readonly game_set_terrain: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_set_under_enabled: (a: number, b: number) => void;
