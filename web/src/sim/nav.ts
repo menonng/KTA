@@ -601,15 +601,16 @@ export class Nav {
     // The lanes beside the nearest ones count too, a little dearer per metre aside: the kerb lane
     // alone can be a kilometre round where one changes over from the next.
     const beside = <T extends { f: number }>(l: T[]) => l.filter((o) => o.f < l[0].f + 7);
+    const A1 = beside(As), B1 = beside(Bs);
     let cost = Infinity;
-    for (const p of beside(As))
-      for (const q of beside(Bs)) {
+    for (const p of A1)
+      for (const q of B1) {
         const r = this.lanePath(p, q), c = r ? r.m + 12 * (p.f - As[0].f + q.f - Bs[0].f) : Infinity;
         if (r && c < cost) [a, b, lp, cost] = [p, q, r, c];
       }
     if (!lp) search: for (const p of As)
       for (const q of Bs) {
-        const r = this.lanePath(p, q);
+        const r = A1.includes(p) && B1.includes(q) ? null : this.lanePath(p, q);
         if (r) {
           [a, b, lp] = [p, q, r];
           break search;
