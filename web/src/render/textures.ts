@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import { Q } from '../settings';
+import { packed } from '../net';
 import { ktx2Loader } from './ktx2';
 
 type U = { value: THREE.Texture };
@@ -65,7 +66,7 @@ function describe(t: THREE.Texture) {
 export async function loadTextures(renderer: THREE.WebGLRenderer): Promise<TextureSet> {
   const loader = ktx2Loader(renderer);
   const [wallA, wallN, groundA, groundN] = await Promise.all(
-    ['walls_albedo', 'walls_normal', 'ground_albedo', 'ground_normal'].map((n) => loader.loadAsync(`textures/${n}.ktx2`)),
+    ['walls_albedo', 'walls_normal', 'ground_albedo', 'ground_normal'].map((n) => loader.loadAsync(packed(`textures/${n}.ktx2`))),
   );
   const info = { walls: `${describe(wallA)} / ${describe(wallN)}`, ground: `${describe(groundA)} / ${describe(groundN)}` };
   let bytes = 0;

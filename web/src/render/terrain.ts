@@ -31,6 +31,7 @@
 // Hand-written ShaderMaterials bend with `#include <kta_warp_vertex>` and `ktaMV(position)`.
 
 import * as THREE from 'three';
+import { fetchBinz, packed } from '../net';
 
 /** The magic second component of `ktaPad`: (pad, PAD_ON) lifts by `pad` instead of W. */
 export const PAD_ON = 4096;
@@ -298,9 +299,7 @@ export interface TerrainData {
 export async function loadTerrain(url: string): Promise<TerrainData | null> {
   if (new URLSearchParams(location.search).has('flat')) return null;
   try {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    const buf = await r.arrayBuffer();
+    const buf = await fetchBinz(packed(url));
     const dv = new DataView(buf);
     if (dv.getUint32(0, true) !== 0x5441544b) return null; // 'KTAT'
     const x0 = dv.getFloat32(8, true), z0 = dv.getFloat32(12, true), step = dv.getFloat32(16, true);

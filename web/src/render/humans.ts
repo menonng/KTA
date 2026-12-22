@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { Q } from '../settings';
 import { blobTexture } from './traffic';
 import { ktx2Loader } from './ktx2';
-import { fetchBinz } from '../net';
+import { fetchBinz, packed } from '../net';
 import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
 import { ACT_CLIP, ACT_PROP, RIDER_LOOK, type Prop } from './acts';
 import type { Kick, RagRest, RagView } from '../play/ragdoll';
@@ -731,10 +731,10 @@ export interface PeopleKinds {
 
 export async function loadHumans(renderer: THREE.WebGLRenderer): Promise<PeopleKinds> {
   const ktx2 = ktx2Loader(renderer);
-  const h = await fetch('models/people.json').then((r) => r.json() as Promise<Header>);
-  const [bin, anim] = await Promise.all([fetchBinz('models/people.binz'), fetchBinz('models/' + h.anim)]);
+  const h = await fetch(packed('models/people.json')).then((r) => r.json() as Promise<Header>);
+  const [bin, anim] = await Promise.all([fetchBinz(packed('models/people.binz')), fetchBinz(packed('models/' + h.anim))]);
   const load = async (file: string) => {
-    const t = await ktx2.loadAsync('textures/' + file);
+    const t = await ktx2.loadAsync(packed('textures/' + file));
     t.anisotropy = 4;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     return t;

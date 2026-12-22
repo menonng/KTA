@@ -3,6 +3,8 @@
 // neighbourhoods of that map, loaded together and never switched between. Regions listed as
 // planned are places not built yet. Design notes: docs/implementation-plan.md 3.4.2.
 
+import { packed } from '../net';
+
 export type RegionState = 'open' | 'next' | 'planned';
 
 export interface Region {
@@ -47,7 +49,7 @@ const FALLBACK: World = {
 
 export async function loadWorld(): Promise<World> {
   try {
-    const w = (await fetch('data/world.json').then((r) => r.json())) as World;
+    const w = (await fetch(packed('data/world.json')).then((r) => r.json())) as World;
     return w.regions?.length ? w : FALLBACK;
   } catch {
     return FALLBACK;

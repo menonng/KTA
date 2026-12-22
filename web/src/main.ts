@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
 import wasmUrl from './wasm/kta_wasm_bg.wasm?url';
 import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.subset.woff2?url';
+import { fetchBinz, isPacked, packed } from './net';
 import { BIT, Input } from './platform/input';
 import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
@@ -144,6 +145,8 @@ const resume = (() => {
  * Falls back to a single `data/<name>.bin`.
  */
 async function loadRegion(name: string): Promise<ArrayBuffer> {
+  // A build holds the region's tiles joined already (scripts/packfiles.mjs).
+  if (!params.has('tiles') && isPacked(`data/${name}.map`)) return fetchBinz(packed(`data/${name}.map`));
   const man = await fetch(`data/${name}.tiles.json`).then((r) => (r.ok ? (r.json() as Promise<{ tiles: { file: string; ix: number; iz: number }[] }>) : null)).catch(() => null);
   if (!man) return fetch(`data/${name}.bin`).then((r) => r.arrayBuffer());
   // ?tiles=N: only the tiles within N of tile ?tc=ix,iz (default 0,0), a lighter map for tests.
@@ -239,7 +242,7 @@ async function boot() {
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
     loadRegion(here.id),
-    fetch(`data/${here.signs ?? `${here.id}.signs.json`}`).then((r) => r.json() as Promise<SignAtlas>),
+    fetch(packed(`data/${here.signs ?? `${here.id}.signs.json`}`)).then((r) => r.json() as Promise<SignAtlas>),
     font.load().then((f) => document.fonts.add(f)),
   ]);
   const tFetched = performance.now();

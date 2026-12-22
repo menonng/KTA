@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { ktx2Loader } from './ktx2';
 import { snowTop } from './topsnow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb } from '../net';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { CarLods, CarPart, CarType } from './cars';
 import { BUS_ROUTES, CELL, busSignAtlas } from './busRoutes';
@@ -218,10 +219,7 @@ diffuseColor.rgb *= kTex.rgb;
 export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { value: number }, glass: THREE.Material): Promise<VehicleModels | null> {
   try {
     const ktx2 = ktx2Loader(renderer);
-    const gltf = await new GLTFLoader()
-      .setKTX2Loader(ktx2)
-      .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('models/vehicles.glb');
+    const gltf = await loadGlb(new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder), 'models/vehicles.glb');
     const lods = new Map<CarType, CarLods>();
     const dims = new Map<CarType, [number, number, number]>();
     const mats = new Map<string, THREE.Material>();
