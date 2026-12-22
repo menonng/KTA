@@ -921,7 +921,10 @@ const LOWER_STOREY = 2.8;
 export function wallBase(x: number, z: number, y: number, sx: number, sz: number) {
   const t = terrainT(sx, sz);
   if (!on || !coreWall) return t;
-  const p = coreWall(x, z);
+  let p = coreWall(x, z);
+  // Nothing behind it but a building right before it: a map sign facing into that building, back to
+  // back with the building's own. On the flat that one hides it; with its pad it goes on doing so.
+  if (p !== p && Math.hypot(x - sx, z - sz) < 1) p = coreWall((x = 2 * sx - x), (z = 2 * sz - z));
   return p !== p || (p - terrainT(x, z) > LOWER_STOREY && y < 4.6) ? t : p;
 }
 
