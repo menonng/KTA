@@ -1019,44 +1019,27 @@ pub fn strip_above_buildings(m: &mut MapData) -> usize {
     before - m.buildings.len()
 }
 
-/// Points every 8 m along the elevated tracks near elevated stations (OSM gives a straight
-/// viaduct as one segment hundreds of metres long), so the rail level can hold flat over the
-/// platform and ease off past it (crate::railway). Returns how many points were added.
+/// Points every 8 m along the metro's tracks in the open (OSM gives a straight viaduct as one
+/// segment hundreds of metres long), so the rail level can hold flat over an elevated station's
+/// platform, ease off past it and run on its own grade over the land's bumps (crate::raillevel).
+/// Returns how many points were added.
 pub fn densify_above_tracks(m: &mut MapData) -> usize {
-    let st = above_stations(m);
-    if st.is_empty() {
-        return 0;
-    }
-    let reach = ABOVE_FLAT + 400.0;
     let mut added = 0;
     for t in m.tracks.iter_mut() {
-        if t.kind != crate::data::track::SUBWAY {
+        if t.kind != crate::data::track::SUBWAY || t.pts.len() < 2 {
             continue;
         }
-        let mut out: Vec<P2> = Vec::with_capacity(t.pts.len());
-        for (k, w) in t.pts.windows(2).enumerate() {
-            if k == 0 {
-                out.push(w[0]);
-            }
-            let l = dist2(w[0], w[1]).sqrt();
-            // (a segment passing near a station, its ends however far)
-            let pass = st.iter().any(|(sc, ..)| {
-                let (q, _) = closest_on_segment(*sc, w[0], w[1]);
-                dist2(q, *sc) < reach * reach
-            });
-            if pass && l > 8.0 {
-                let n = (l / 8.0).ceil() as usize;
-                for i in 1..n {
-                    let u = i as f32 / n as f32;
-                    out.push([w[0][0] + (w[1][0] - w[0][0]) * u, w[0][1] + (w[1][1] - w[0][1]) * u]);
-                    added += 1;
-                }
+        let mut out: Vec<P2> = vec![t.pts[0]];
+        for w in t.pts.windows(2) {
+            let n = (dist2(w[0], w[1]).sqrt() / 8.0).ceil().max(1.0) as usize;
+            for i in 1..n {
+                let u = i as f32 / n as f32;
+                out.push([w[0][0] + (w[1][0] - w[0][0]) * u, w[0][1] + (w[1][1] - w[0][1]) * u]);
+                added += 1;
             }
             out.push(w[1]);
         }
-        if out.len() >= 2 {
-            t.pts = out;
-        }
+        t.pts = out;
     }
     added
 }
