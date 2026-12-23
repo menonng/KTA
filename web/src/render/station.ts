@@ -759,10 +759,16 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const q = spacesAt(fx, fz).find((o) => (o.kind === PLATFORM || o.kind === LANDING) && Math.abs(o.y0 - w.y0) < 0.4 && inRect(o, fx, fz, 0.05));
     return w.y0 + (q ? q.clear : H_PLATFORM);
   };
-  /** Top of the flight whose side wall passes (x, z): its walls stop at the floor it climbs to. */
-  const stairTop = (x: number, z: number) => {
+  /**
+   * Top of the wall (else `top`) that passes (x, z) beside a platform flight: it stops at the floor
+   * the flight climbs to, and beside an open well it goes all the way up there, so the well is lined
+   * with one wall from the steps to the balustrade.
+   */
+  const stairTop = (x: number, z: number, top: number) => {
     const q = spacesAt(x, z).find((o) => o.kind === PLAT_STAIR && inRect(o, x, z, 0.05));
-    return q ? Math.max(q.y0, q.y1) : Infinity;
+    if (!q) return top;
+    const up = Math.max(q.y0, q.y1);
+    return headOf(q.y1 - q.y0) === Infinity ? up : Math.min(top, up);
   };
   // A street stair (or a transfer ramp rising out of a hall) that comes down through a passage
   // or hall (crosses it below its slab): the flat space has no ceiling over the flight (matches
@@ -874,7 +880,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     });
   const wallTop = (x: number, z: number, floor: number, clear: number, level: number) => {
     let top = floor + clear;
-    if (level === 1) top = Math.min(top, stairTop(x, z)); // platform stairs: the well's balustrade takes over above
+    if (level === 1) top = stairTop(x, z, top); // platform stairs: the well's balustrade takes over above
     if (level === 0 && top > ENT.SOFFIT && floor < 0) top = holesAt(x, z).some((h) => inRect(h, x, z, 0.02)) ? 0 : ENT.SOFFIT;
     return Math.max(top, floor + 0.05);
   };
@@ -1541,14 +1547,20 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       if (w.head !== Infinity || !may(only, w.cx, w.cz, rad(w) + 2)) continue;
       const c = [toWorld(w, -w.hx, -w.hz), toWorld(w, w.hx, -w.hz), toWorld(w, w.hx, w.hz), toWorld(w, -w.hx, w.hz)];
       const yb = vis ? footCeil(w) : 0, yt = w.y1;
+      // (the shaft's own faces stand just behind the wall lining a stair, clear of its plane: the
+      // stair's outside it, the escalator's inside its own half)
+      const out = w.esc ? -0.015 : 0.015;
+      const shaft = [toWorld(w, -w.hx - out, -w.hz - 0.015), toWorld(w, w.hx + out, -w.hz - 0.015), toWorld(w, w.hx + out, w.hz + 0.015), toWorld(w, -w.hx - out, w.hz + 0.015)];
       for (let e = 0; e < 4; e++) {
-        const a = c[e], b = c[(e + 1) % 4];
+        let a = shaft[e], b = shaft[(e + 1) % 4];
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
         B.slab.quad([a[0], yb, a[1]], [b[0], yb, b[1]], [b[0], yt, b[1]], [a[0], yt, a[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
         B.slab.quad([b[0], yb, b[1]], [a[0], yb, a[1]], [a[0], yt, a[1]], [b[0], yt, b[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
         // balustrade on the concourse: sides and the low end (e = 0 is the -z end... both ends get one
         // except where the stair arrives: the high end, +z for these rectangles)
         if (e === 2) continue;
+        a = c[e];
+        b = c[(e + 1) % 4];
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
         const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
         B.glass.box(mx, yt + 0.55, mz, yaw, 0.02, 1.1, len);
@@ -1789,8 +1801,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           signMesh(() => exitBoard(Math.round(a)), 1.2, 0.6, x, y, z, yaw);
         } else if (kind === F_WALKWAY) {
           if (!may(only, x, z, a / 2 + 2)) continue;
-          // A pair of moving walkways: two belts, a plinth and glass with a handrail at each side.
-          for (const u of [-0.75, 0.75]) {
+          // A pair of moving walkways, side by side or one at each wall: a belt each, a plinth and
+          // glass with a handrail at either side of it.
+          for (const u of [0.75 - b / 2, b / 2 - 0.75]) {
             const [cx, cz] = at(u, 0);
             B.dark.box(cx, y + 0.02, cz, yaw, 1.1, 0.04, a);
             for (const v of [-a / 2 - 0.5, a / 2 + 0.5]) {
@@ -1798,7 +1811,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
               B.steel.box(px, y + 0.02, pz, yaw, 1.3, 0.04, 1.0);
             }
           }
-          for (const u of [-1.5, 0, 1.5]) {
+          for (const u of b < 3.01 ? [-1.5, 0, 1.5] : [-b / 2, 1.5 - b / 2, b / 2 - 1.5, b / 2]) {
             const [cx, cz] = at(u, 0);
             B.steel.box(cx, y + 0.12, cz, yaw, 0.3, 0.24, a + 0.6);
             B.glass.box(cx, y + 0.56, cz, yaw, 0.03, 0.66, a + 0.4);

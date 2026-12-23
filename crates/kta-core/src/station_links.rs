@@ -141,6 +141,10 @@ pub struct LinkRow {
     pub esc: bool,
     /// Length of moving walkway in it (0: none).
     pub moving: f32,
+    /// Transfer gates in the passage, before line b's hall (two operators: a tap, no fare).
+    pub gates: bool,
+    /// Cross: the lower island goes on past its end as a corridor to flights that stand there.
+    pub spur: bool,
     /// Floor the long part runs at, or of the landing between two crossing platforms (0: found).
     pub mid: f32,
     /// The street exits' passages go round it, not it round theirs.
@@ -179,7 +183,7 @@ pub struct BoxRow {
 }
 
 pub const BOX: BoxRow = BoxRow { line: 0, at: None, half: 0.0, side: None, gz: [0.0; 2], hz: [0.0; 2], wells: &[], gap: [0.0; 2], levels: &[], transfer: 0, guest: 0, moving: [0.0; 3] };
-pub const LINK: LinkRow = LinkRow { a: 0, b: 0, kind: Kind::Passage, paid: true, pa: Port::Hall, pb: Port::Hall, len: 0.0, walk: 0.0, hw: 3.5, esc: false, moving: 0.0, mid: 0.0, first: false, source: "" };
+pub const LINK: LinkRow = LinkRow { a: 0, b: 0, kind: Kind::Passage, paid: true, pa: Port::Hall, pb: Port::Hall, len: 0.0, walk: 0.0, hw: 3.5, esc: false, moving: 0.0, gates: false, spur: false, mid: 0.0, first: false, source: "" };
 
 pub struct StationRow {
     /// As `subway::depth_key` spells it.
@@ -223,26 +227,27 @@ pub const STATION_LINKS: &[StationRow] = &[
         name: "홍대입구",
         boxes: &[BoxRow { line: 31, gz: [44.0, 80.0], ..BOX }, BoxRow { line: 30, at: Some([98.7, -24.5, 0.8549]), half: 68.0, side: Some(true), levels: &[(7.5, 4)], guest: 31, ..BOX }],
         links: &[
-            LinkRow { a: 2, b: 31, walk: 355.0, hw: 4.0, esc: true, moving: 65.0, source: OD, ..LINK },
+            LinkRow { a: 2, b: 31, walk: 355.0, hw: 4.0, esc: true, moving: 65.0, gates: true, source: OD, ..LINK },
             LinkRow { a: 30, b: 31, kind: Kind::Over, walk: 40.0, source: "역 안내도 0239 (거리 추정)", ..LINK },
             LinkRow { a: 2, b: 30, kind: Kind::Via, walk: 305.0, source: OD, ..LINK },
         ],
         exits: &[(2, &[1, 2, 8, 9]), (31, &[3, 4, 5, 6, 7])],
         ..STATION
     },
-    // Line 6 crosses over line 5's 마포 end: two flights in line straight from 5's island, one to
-    // either side platform of 6. 경의중앙 over 공항철도 in one stack, south of line 6.
+    // Line 6 crosses over just past line 5's 마포 end, where 5's island goes on as a corridor
+    // between the tracks: a flight up to 6's near platform, and past it one to the far platform.
+    // 경의중앙 over 공항철도 in one stack, south of line 6.
     StationRow {
         name: "공덕",
         boxes: &[
-            BoxRow { line: 5, at: Some([2288.1, 1420.7, 2.6073]), gz: [20.0, 60.0], hz: [40.0, 78.0], wells: &[(0.0, 0.0, 1.0), (24.0, 0.0, -1.0), (46.0, 0.0, -1.0)], ..BOX },
+            BoxRow { line: 5, at: Some([2305.4, 1391.4, 2.6073]), half: 80.0, gz: [20.0, 60.0], hz: [40.0, 78.0], wells: &[(0.0, 0.0, 1.0), (24.0, 0.0, -1.0), (46.0, 0.0, -1.0)], ..BOX },
             BoxRow { line: 6, at: Some([2322.5, 1519.5, 1.0676]), ..BOX },
             BoxRow { line: 30, at: Some([2364.8, 1640.2, 1.0454]), side: Some(true), levels: &[(7.8, 2), (13.5, 4)], ..BOX },
             BoxRow { line: 31, at: Some([2364.8, 1640.2, 1.0454]), side: Some(true), levels: &[(19.0, 2), (25.5, 4)], ..BOX },
         ],
         links: &[
-            LinkRow { a: 5, b: 6, kind: Kind::Cross, walk: 73.0, source: OD, ..LINK },
-            LinkRow { a: 6, b: 31, pa: Port::Side(-1), len: 130.0, walk: 265.0, hw: 4.0, esc: true, source: OD, ..LINK },
+            LinkRow { a: 5, b: 6, kind: Kind::Cross, spur: true, walk: 73.0, source: OD, ..LINK },
+            LinkRow { a: 6, b: 31, pa: Port::Side(-1), len: 130.0, walk: 265.0, hw: 4.0, esc: true, gates: true, source: OD, ..LINK },
             LinkRow { a: 30, b: 31, kind: Kind::Over, walk: 40.0, source: "역 안내도 2530 (거리 추정)", ..LINK },
             LinkRow { a: 6, b: 30, kind: Kind::Via, walk: 152.0, source: OD, ..LINK },
             LinkRow { a: 5, b: 30, kind: Kind::Via, walk: 214.0, source: OD, ..LINK },
@@ -272,8 +277,8 @@ pub const STATION_LINKS: &[StationRow] = &[
         boxes: &[BoxRow { line: 1, gz: [98.0, 42.8], hz: [117.0, 110.0], ..BOX }, BoxRow { line: 4, gz: [75.8, 97.0], hz: [110.0, 116.0], ..BOX }],
         links: &[
             LinkRow { a: 1, b: 4, walk: 159.0, hw: 3.0, esc: true, first: true, mid: -9.28, source: OD, ..LINK },
-            LinkRow { a: 1, b: 31, walk: 309.0, hw: 3.0, esc: true, source: OD, ..LINK },
-            LinkRow { a: 4, b: 31, walk: 224.0, hw: 3.0, esc: true, source: OD, ..LINK },
+            LinkRow { a: 1, b: 31, walk: 309.0, hw: 3.0, esc: true, moving: 60.0, source: OD, ..LINK },
+            LinkRow { a: 4, b: 31, walk: 224.0, hw: 3.0, esc: true, moving: 60.0, source: OD, ..LINK },
             LinkRow { a: 1, b: 30, kind: Kind::Street, paid: false, walk: 164.0, source: OD, ..LINK },
             LinkRow { a: 4, b: 30, kind: Kind::Street, paid: false, walk: 323.0, source: OD, ..LINK },
             LinkRow { a: 30, b: 31, kind: Kind::Street, paid: false, source: "역 안내도 0150", ..LINK },
@@ -359,7 +364,7 @@ pub const STATION_LINKS: &[StationRow] = &[
         name: "디지털미디어시티",
         links: &[
             LinkRow { a: 6, b: 30, walk: 55.0, hw: 3.0, esc: true, source: OD, ..LINK },
-            LinkRow { a: 6, b: 31, walk: 186.0, hw: 4.0, esc: true, moving: 40.0, source: OD, ..LINK },
+            LinkRow { a: 6, b: 31, walk: 186.0, hw: 4.0, esc: true, moving: 40.0, gates: true, source: OD, ..LINK },
             LinkRow { a: 30, b: 31, kind: Kind::Via, walk: 330.0, source: "역 안내도 (추정)", ..LINK },
         ],
         exits: &[(6, &[1, 2, 3, 4, 5]), (30, &[6]), (31, &[7, 8, 9])],
@@ -374,7 +379,7 @@ pub const STATION_LINKS: &[StationRow] = &[
             BoxRow { line: 0, at: Some([345.0, 4422.0, 2.5395]), half: 24.0, side: Some(true), gz: [20.0, 20.0], hz: [27.0, 27.0], wells: &[(0.0, -1.0, 1.0), (0.0, 1.0, -1.0)], levels: &[(14.0, 2), (20.0, 4)], ..BOX },
         ],
         nodes: &[(0, 345.0, 4422.0, 2.5395)],
-        links: &[LinkRow { a: 9, b: 0, walk: 110.0, hw: 3.0, source: "추정", ..LINK }],
+        links: &[LinkRow { a: 9, b: 0, walk: 110.0, hw: 3.0, gates: true, source: "추정", ..LINK }],
         exits: &[(9, &[1, 2, 3, 4])],
         ..STATION
     },
@@ -387,7 +392,7 @@ pub const STATION_LINKS: &[StationRow] = &[
     StationRow {
         name: "당산",
         boxes: &[BoxRow { line: 9, levels: &[(7.0, 0), (13.0, 2), (19.0, 4)], transfer: 1, ..BOX }],
-        links: &[LinkRow { a: 2, b: 9, kind: Kind::Drop, walk: 105.0, hw: 3.0, esc: true, source: OD, ..LINK }],
+        links: &[LinkRow { a: 2, b: 9, kind: Kind::Drop, walk: 105.0, hw: 3.0, esc: true, gates: true, source: OD, ..LINK }],
         ..STATION
     },
     StationRow {

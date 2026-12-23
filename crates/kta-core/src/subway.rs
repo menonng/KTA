@@ -72,7 +72,7 @@ pub const TRACK_OFFSET: f32 = 7.2;
 
 /// Feature records for the renderer (kind, x, y, z, yaw, a, b).
 pub const F_STATION: f32 = 0.0; // a = line, b = station name index
-pub const F_GATES: f32 = 1.0; // a = width of the gate line, b = +1 / -1: the paid area lies towards -b along the line's local z
+pub const F_GATES: f32 = 1.0; // a = width of the gate line, b = +1 / -1: the paid area lies towards -b along the line's local z (2: transfer gates, paid either side)
 pub const F_MACHINES: f32 = 2.0; // a = count
 pub const F_EXIT_SIGN: f32 = 3.0; // a = exit number
 pub const F_ESCALATOR: f32 = 4.0; // a = run length, b = rise (signed: + goes up along yaw)
@@ -80,7 +80,8 @@ pub const F_SHUTTER: f32 = 5.0; // closed shutter across a passage: a = width, b
 pub const F_TRANSFER: f32 = 6.0; // transfer passage: from (x, y, z) to (a, b); the yaw slot holds the far end's floor
 
 /// A pair of escalators one can ride, laid as F_ESCALATOR is (station_links.rs; their `Belt`s carry
-/// whoever stands on them), and a pair of moving walkways: a = length, b = width of the pair.
+/// whoever stands on them), and a pair of moving walkways: a = length, b = width over both,
+/// each 1.5 m wide at its own edge of that (3 m: side by side).
 pub const F_RIDE: f32 = 8.0;
 pub const F_WALKWAY: f32 = 9.0;
 /// Where a shaft from an elevated concourse goes down through the street: y = 0, a, b = half width
@@ -146,6 +147,8 @@ pub struct GateLane {
     pub b: P2,
     pub y: f32,
     pub open: bool,
+    /// Of a transfer gate (inside the paid area).
+    pub transfer: bool,
 }
 
 /// AREX / Gyeongui-Jungang island platform: 8-car trains (160 m) with some spare length.
@@ -2559,7 +2562,7 @@ impl Underground {
             for h in halls.iter().filter(|h| m.names.get(h.name as usize).is_some_and(|n| depth_key(n) == row.name)) {
                 if let Some(b) = row.boxes.iter().find(|b| b.line == h.line && b.moving[2] > 0.0) {
                     let [x, z, len] = b.moving;
-                    self.walkway(h.f.world([x, z]), h.f.yaw, len, h.py);
+                    self.walkway(h.f.world([x, z]), h.f.yaw, len, h.py, WALKWAY_HW);
                 }
             }
         }
@@ -2646,12 +2649,14 @@ impl Underground {
         true
     }
 
-    /// A pair of moving walkways in the middle of a flat: the features and the belts.
-    fn walkway(&mut self, c: P2, yaw: f32, len: f32, y: f32) {
-        self.features.extend_from_slice(&[F_WALKWAY, c[0], y, c[1], yaw, len, WALKWAY_HW * 2.0]);
+    /// A pair of moving walkways about the middle of a flat, their outer sides hw either way of it
+    /// (WALKWAY_HW: side by side; more: a way to walk between them): the features and the belts.
+    fn walkway(&mut self, c: P2, yaw: f32, len: f32, y: f32, hw: f32) {
+        self.features.extend_from_slice(&[F_WALKWAY, c[0], y, c[1], yaw, len, hw * 2.0]);
         let ax = [yaw.cos(), -yaw.sin()];
         for (k, v) in [(-1.0f32, WALKWAY_V), (1.0, -WALKWAY_V)] {
-            let c = [c[0] + ax[0] * k * WALKWAY_HW * 0.5, c[1] + ax[1] * k * WALKWAY_HW * 0.5];
+            let u = k * (hw - WALKWAY_HW * 0.5);
+            let c = [c[0] + ax[0] * u, c[1] + ax[1] * u];
             self.belts.push(Belt { c, yaw, hx: WALKWAY_HW * 0.5, hz: len * 0.5, y0: y, y1: y, v });
         }
     }
@@ -2674,6 +2679,19 @@ impl Underground {
         let hw = row.hw;
         let slope = |i: usize| (path[i][2] - path[i + 1][2]).abs() > 0.05;
         let long = (0..n - 1).filter(|&i| !slope(i)).max_by(|x, y| dist2(at(*x), at(*x + 1)).total_cmp(&dist2(at(*y), at(*y + 1))));
+        // transfer gates: across the last flat before line b's hall that is a passage from wall to
+        // wall there (inside a hall one would walk round them)
+        let open = |c: P2, y: f32| self.spaces.iter().any(|s| s.contains(c, 0.3) && (s.floor(c) - y).abs() < 1.0);
+        let gate = (0..n - 1).rev().filter(|&i| row.gates && !slope(i)).find_map(|i| {
+            let (p, q) = (at(i), at(i + 1));
+            let len = dist2(p, q).sqrt();
+            let d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+            let (t0, t1) = (if i == 0 || slope(i - 1) { 2.0 } else { hw + 1.0 }, len - if i + 2 == n || slope(i + 1) { 2.0 } else { hw + 1.0 });
+            let belts = if long == Some(i) { row.moving.min(len - 2.0 * hw - 4.0) * 0.5 + 2.0 } else { 0.0 };
+            (0..).map(|k| t1 - k as f32 * 0.5).take_while(|t| *t >= t0).filter(|t| (t - len * 0.5).abs() >= belts || row.moving == 0.0).find(|t| {
+                [-1.0f32, 0.0, 1.0].iter().all(|u| [-1.0f32, 1.0].iter().all(|v| !open([p[0] + d[0] * (t + v) + d[1] * u * hw, p[1] + d[1] * (t + v) - d[0] * u * hw], path[i][2])))
+            }).map(|t| (i, t))
+        });
         for i in 0..n - 1 {
             let (p, q) = (at(i), at(i + 1));
             let len = dist2(p, q).sqrt();
@@ -2713,7 +2731,12 @@ impl Underground {
             self.spaces.push(rect_between(go(-e0), go(len + e1), hw, yp, CORRIDOR, 0, 0.0));
             let moving = if long == Some(i) && row.moving > 0.0 { row.moving.min(len - 2.0 * hw - 4.0) } else { 0.0 };
             if moving > 8.0 {
-                self.walkway(go(len * 0.5), yaw, moving, yp);
+                // (one along each wall, the way for walking between them)
+                self.walkway(go(len * 0.5), yaw, moving, yp, (hw - 0.15).max(WALKWAY_HW));
+            }
+            if let Some((_, t)) = gate.filter(|g| g.0 == i) {
+                let c = go(t);
+                self.features.extend_from_slice(&[F_GATES, c[0], yp, c[1], yaw, hw * 2.0, 2.0]);
             }
             self.tag(tag(if moving > 8.0 { links::FORM_WALKWAY } else { links::FORM_FLAT }));
             // signs: over the way in at either end, at each knee, and every 25 m between
@@ -2747,7 +2770,7 @@ impl Underground {
         let w = [lo.f.c[0] - up.f.c[0], lo.f.c[1] - up.f.c[1]];
         let zu = (w[0] * dl[1] - w[1] * dl[0]) / den;
         let zl = (w[0] * du[1] - w[1] * du[0]) / den;
-        if zu.abs() > up.half - 6.0 || zl.abs() > lo.half {
+        if zu.abs() > up.half - 6.0 || zl.abs() > lo.half + if row.spur { 40.0 } else { 0.0 } {
             return false;
         }
         let pi = std::f32::consts::PI;
@@ -2774,7 +2797,7 @@ impl Underground {
             // the flight's head and foot, from the crossing outwards
             let away = (off + skew + 3.5, off + skew + 3.5 + run);
             let back = (off + skew + duck + 0.5, off + skew + duck + 0.5 - run);
-            let fits = |foot: f32| lo.side || (zl + sg * foot).abs() < lo.half - 3.0;
+            let fits = |foot: f32| lo.side || row.spur || (zl + sg * foot).abs() < lo.half - 3.0;
             let (head, foot) = if fits(away.1) {
                 away
             } else if fits(back.1) && up.yp - ym > 5.0 {
@@ -2784,7 +2807,11 @@ impl Underground {
             };
             // the landing goes on over the flight that leaves it, or to its head
             let end = if foot > head { foot } else { head + 3.0 };
-            self.spaces.push(level(sg * (off - 0.4 - skew), sg * end, HX, up.yp));
+            // (with a way past the flight where it goes on over it)
+            let pass = if foot > head { 0.0 } else { 0.9 };
+            let land = level(sg * (off - 0.4 - skew), sg * end, HX + pass, up.yp);
+            let c = land.world([pass, 0.0]);
+            self.spaces.push(Space { c, ..land });
             let down = if foot > head { sg } else { -sg };
             let syaw = if down > 0.0 { f.yaw + pi } else { f.yaw };
             self.bank(&f, 0.0, zl + sg * (head + foot) * 0.5, syaw, run, ym, up.yp, false);
@@ -2799,6 +2826,14 @@ impl Underground {
         }
         if path.is_empty() {
             return false;
+        }
+        if row.spur {
+            // from the platform's end to round the flight farthest from it
+            let sg = if zl > 0.0 { 1.0 } else { -1.0 };
+            let past = sg * zl + spine[(sg > 0.0) as usize] + 1.5;
+            if past > lo.half {
+                self.spaces.push(Space { hx: PLATFORM_HALF_W, ..level(sg * lo.half - zl, sg * past - zl, HX, ym) });
+            }
         }
         if lo.side {
             // the hall between: along the axis from foot to foot, across it at the crossing, and
@@ -3113,7 +3148,7 @@ impl Underground {
                                 bands[0].push(conc);
                             }
                         }
-                        _ => self.gates.push(GateLane { a: pt(u0, 0.0), b: pt(u1, 0.0), y, open: false }),
+                        _ => self.gates.push(GateLane { a: pt(u0, 0.0), b: pt(u1, 0.0), y, open: false, transfer: f[6].abs() > 1.5 }),
                     }
                 }
             } else if kind == F_MACHINES {
@@ -3140,7 +3175,8 @@ impl Underground {
             let (x, z, yaw, run) = (f[1], f[3], f[4], f[5]);
             let (rise, hw) = if f[0] == F_RIDE { (f[6], RIDE_HW) } else { (0.0, f[6] * 0.5) };
             let e = Space { c: [x, z], yaw, hx: hw, hz: run * 0.5, y0: f[2], y1: f[2] + rise, clear: 1.0, kind: PLAT_STAIR, level: 1, open_start: false };
-            for u in [-hw, 0.0, hw] {
+            let inner = if f[0] == F_RIDE { 0.0 } else { hw - WALKWAY_HW };
+            for u in [-hw, -inner, inner, hw] {
                 let n = run.ceil().max(1.0) as usize;
                 for k in 0..n {
                     let at = |t: f32| e.world([u, run * (t / n as f32 - 0.5)]);
@@ -4561,7 +4597,7 @@ mod tests {
     #[test]
     fn belts_carry() {
         let mut u = Underground::default();
-        u.walkway([10.0, 20.0], 0.5, 40.0, -9.0);
+        u.walkway([10.0, 20.0], 0.5, 40.0, -9.0, WALKWAY_HW);
         u.belts.push(Belt { c: [100.0, 0.0], yaw: 0.0, hx: 0.55, hz: 8.0, y0: -10.0, y1: 0.0, v: 0.5 });
         let on = |x: f32, z: f32| {
             let (s, c) = 0.5f32.sin_cos();
