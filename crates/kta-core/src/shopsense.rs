@@ -1,4 +1,4 @@
-//! Which buildings may carry shop signs (docs (99)).
+//! Which buildings may carry shop signs (docs (101)).
 //!
 //! The data tool gave a shop front to a share of the street buildings by lot: 92 % of the ones of
 //! unknown use, 35 % of the houses, and filled every street wall of theirs with fascias. The shop

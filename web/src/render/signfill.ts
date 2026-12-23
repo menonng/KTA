@@ -1,10 +1,10 @@
 // The signs of a building: the map's put in order, and the upper floors' and the roof's added
-// (docs (74), (75), (99)).
+// (docs (74), (75), (101)).
 //
 // The map's sign data (tools: kta-datatool density pass) gives every shop wall its ground-floor
 // fascias, but above them only a few panels per building, at the heights of a 3.3 m storey
 // whatever the building's own storeys are, some across its windows, over its projecting signs, or
-// on a wall a neighbour hides. Street photographs (docs (99): Hongdae, Yeonnam-dong, Yeongdeungpo,
+// on a wall a neighbour hides. Street photographs (docs (101): Hongdae, Yeonnam-dong, Yeongdeungpo,
 // Euljiro, Mapo-daero, Sejong-daero, Gongdeok, Huam-dong) and the shop register joined to the
 // buildings say who announces himself above the ground floor: the tenants of commercial blocks,
 // most on the 2nd floor (40-60 % of the storeys let), fewer on the 3rd and 4th (35 %, 25 %); an
@@ -217,7 +217,7 @@ export function makeSignFill(atlas: SignAtlas) {
     const front = b.shop.includes(1);
     if (!mine.length && !front && b.kind !== 2) return out;
     stats.buildings++;
-    if (b.site === 1) return out;
+    if (b.site === 1 || b.zone >= 6) return out; // (schools and universities: none)
 
     const { floorH: fh, winH, winW, colW } = lk;
     /** Something stands right before the wall at u (another building: nobody would see a sign). */

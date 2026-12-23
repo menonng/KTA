@@ -1,4 +1,4 @@
-// Where shop signs hang, and whether they stay put (docs (99)). No browser and no GPU: the game's own
+// Where shop signs hang, and whether they stay put (docs (101)). No browser and no GPU: the game's own
 // sign layer (web/src/render/signs.ts, signfill.ts) runs in Node over the real map, with the
 // overlays that change buildings after loading (complexes, uses, campuses) handed over in the
 // game's order, and every sign it would draw is held against the building behind it.
