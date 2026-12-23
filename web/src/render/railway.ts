@@ -648,7 +648,8 @@ export class Railway {
       const [x, z, dx, dz, half, h] = c.piers.slice(i, i + 6);
       const yaw = Math.atan2(dx, dz);
       const colH = Math.max(1, h - 2.0 - 1.2);
-      put(piers, x, colH / 2, z, yaw, 2.4, colH, 1.8);
+      // (two columns 9 m apart under an elevated station: kta_core::railway STATION_COLS)
+      for (const k of half > 7 ? [-4.5, 4.5] : [0]) put(piers, x + dz * k, colH / 2, z - dx * k, yaw, 2.4, colH, 1.8);
       put(piers, x, colH + 0.6, z, yaw, half * 2 + 0.4, 1.2, 2.2);
     }
     // level crossings: on the right of each approach a post with the light head and crossbuck,
