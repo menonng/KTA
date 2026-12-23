@@ -208,6 +208,17 @@ fn main() {
                 let y = w.player.state[1];
                 let (dx, dz) = (w.player.state[0] - f[1], w.player.state[2] - f[3]);
                 let (u, v) = (dx * c - dz * s, dx * s + dz * c);
+                // (what stands within 0.4 m of where he stopped, across and along the belt)
+                if !got && std::env::var("WALLS").is_ok() {
+                    let me = [w.player.state[0], w.player.state[2]];
+                    for g in w.under.grid(y).segs.iter() {
+                        let (q, _) = kta_core::geom::closest_on_segment(me, g[0], g[1]);
+                        if (q[0] - me[0]).hypot(q[1] - me[1]) < 0.4 {
+                            let l = |p: [f32; 2]| ((p[0] - f[1]) * c - (p[1] - f[3]) * s, (p[0] - f[1]) * s + (p[1] - f[3]) * c);
+                            println!("    wall {:.2?} to {:.2?}", l(g[0]), l(g[1]));
+                        }
+                    }
+                }
                 belts.add(k == kta_core::level::STATION && got && street == 0 && off < TOL && (y - b.1).abs() < 0.4, || format!("({:.0}, {:.0}) {:.1} -> {:.1}, lane {lane}: level {k}, got {got}, y {y:.2}, {street} frames on the street, off {off:.2}, stopped at {u:.2} across, {v:.2} along of {:.2}", f[1], f[3], a.1, b.1, f[5] * 0.5));
             }
             // (a centimetre inside the ends: on the very edge of two floors rounding finds neither)

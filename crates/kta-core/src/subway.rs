@@ -3000,12 +3000,14 @@ impl Underground {
                 let ov = 0.08 / len.max(1e-3);
                 // At a shallow crossing the outward probe finds the opening early; walk the wall
                 // on along the edge (up to 0.6 m) until the edge itself is inside the other floor.
+                // (2 mm to spare: two pieces laid end to end share this very line, and rounding at
+                // its corner left 0.6 m of wall across the mouth of an escalator.)
                 let inside = |t: f32| {
                     let p = at(t);
                     let y = s.floor(p);
                     near[i].iter().any(|&j| {
                         let o = &self.spaces[j];
-                        j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR || self.is_link(j) || self.is_link(i)) && o.contains(p, 0.0) && (o.floor(p) - y).abs() < 0.4
+                        j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR || self.is_link(j) || self.is_link(i)) && o.contains(p, 0.002) && (o.floor(p) - y).abs() < 0.4
                     }) || self.stair_through_near(&near, i, p)
                 };
                 let reach = |t: f32, dir: f32| {
