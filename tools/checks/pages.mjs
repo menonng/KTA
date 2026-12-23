@@ -63,6 +63,7 @@ let server;
 if (process.env.H2) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kta-tls-'));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=127.0.0.1', '-keyout', path.join(d, 'k'), '-out', path.join(d, 'c')], { stdio: 'ignore' });
-  server = http2.createSecureServer({ key: fs.readFileSync(path.join(d, 'k')), cert: fs.readFileSync(path.join(d, 'c')) }, answer);
+  // (Node refuses further files on a connection once 10 MB wait to go out; the start asks for more at once)
+  server = http2.createSecureServer({ maxSessionMemory: 1024, key: fs.readFileSync(path.join(d, 'k')), cert: fs.readFileSync(path.join(d, 'c')) }, answer);
 } else server = http.createServer(answer);
 server.listen(Number(PORT), '127.0.0.1', () => console.log(`pages: ${root} on ${PORT}`));
