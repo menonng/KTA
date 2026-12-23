@@ -555,9 +555,9 @@ function b64bytes(s: string) {
 }
 
 /** The block's ground classes from its runs ((length << 4 | class), LEB128). */
-function decodeGround(s: string) {
+export function decodeGround(s: string, size = BLOCK * BLOCK) {
   const b = b64bytes(s);
-  const out = new Uint8Array(BLOCK * BLOCK);
+  const out = new Uint8Array(size);
   let o = 0, v = 0, sh = 0;
   for (let i = 0; i < b.length; i++) {
     v |= (b[i] & 127) << sh;
@@ -577,11 +577,13 @@ function decodeGround(s: string) {
  * four corners agree, marching squares along the borders (render/complexes.ts `ground`, one layer
  * per class, each covering its own class and every higher one, a few mm apart).
  */
-function groundMesh(cls: Uint8Array, x0: number, z0: number) {
-  const M = mats().ground;
-  const w = BLOCK, h = BLOCK;
+export interface GroundOpt { w: number; cell: number; draw: number[]; tile: Record<number, number>; mats: Record<number, THREE.Material> }
+
+export function groundMesh(cls: Uint8Array, x0: number, z0: number, opt?: GroundOpt) {
+  const { w, cell, draw: DR, tile: TL, mats: M } = opt ?? { w: BLOCK, cell: 1, draw: DRAW, tile: TILE, mats: mats().ground };
+  const h = w;
   const rank = new Int8Array(16).fill(-1);
-  DRAW.forEach((c, k) => (rank[c] = k));
+  DR.forEach((c, k) => (rank[c] = k));
   const R = (i: number, j: number) => rank[cls[j * w + i]];
   const W = w - 1, H = h - 1;
   const full = new Uint8Array(W * H);
@@ -590,8 +592,8 @@ function groundMesh(cls: Uint8Array, x0: number, z0: number) {
       const a = R(i, j), b = R(i + 1, j), c = R(i + 1, j + 1), d = R(i, j + 1);
       full[j * W + i] = a === b && b === c && c === d ? a + 1 : a < 0 && b < 0 && c < 0 && d < 0 ? 0 : 255;
     }
-  const tris: number[][] = DRAW.map(() => []);
-  const X = (i: number) => x0 + i + 0.5, Z = (j: number) => z0 + j + 0.5;
+  const tris: number[][] = DR.map(() => []);
+  const X = (i: number) => x0 + (i + 0.5) * cell, Z = (j: number) => z0 + (j + 0.5) * cell;
   let open = new Map<number, [number, number, number, number]>();
   const close = (r: [number, number, number, number], j1: number) => {
     const ax = X(r[0]), az = Z(r[2]), bx = X(r[1] + 1), bz = Z(j1);
@@ -646,9 +648,9 @@ function groundMesh(cls: Uint8Array, x0: number, z0: number) {
   const geo = new THREE.BufferGeometry();
   let v = 0;
   const mlist: THREE.Material[] = [];
-  DRAW.forEach((c, k) => {
+  DR.forEach((c, k) => {
     // all under the footways (0.046) and over the ground plane
-    const tl = TILE[c], y = 0.012 + 0.0042 * k, t = tris[k], start = v;
+    const tl = TL[c], y = 0.012 + 0.0042 * k, t = tris[k], start = v;
     for (let q = 0; q < t.length; q += 2, v++) {
       pos[v * 3] = t[q];
       pos[v * 3 + 1] = y;
@@ -939,6 +941,25 @@ function furnish(o: number[], acc: { obj: Acc; glow: Acc; net: Acc; boards: Map<
 
 // ------------------------------------------------------------------------------ the layer
 
+/** The woods' cards of a list (x, z, scale each): 0 bare oaks, 1 pines. */
+export function woods(l: number[], pine: number) {
+  const M = mats(), n = l.length / 3;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
+  const im = new THREE.InstancedMesh(M.cards[pine], M.forest, n);
+  for (let k = 0; k < n; k++) {
+    const sc = l[k * 3 + 2], w = pine ? 6.5 : 7.5, h = pine ? 10.5 : 11;
+    q.setFromAxisAngle(up, ((l[k * 3] * 7.3 + l[k * 3 + 1] * 3.1) % 6.283));
+    im.setMatrixAt(k, m4.compose(p.set(l[k * 3], 0, l[k * 3 + 1]), q, s.set(w * sc, h * sc, w * sc)));
+  }
+  im.matrixAutoUpdate = false;
+  im.receiveShadow = true;
+  im.computeBoundingSphere();
+  return im;
+}
+
+/** The parks' ground materials by class, for the other ground layers (render/plains.ts). */
+export const parkGround = () => mats().ground;
+
 export interface ParkDeps {
   game: Game;
   scene: THREE.Scene;
@@ -949,7 +970,7 @@ export interface ParkDeps {
 }
 
 /** The tiles the game loaded (?tiles=N&tc=ix,iz keeps a few, main.ts loadRegion). */
-function tileFilter(): (ix: number, iz: number) => boolean {
+export function tileFilter(): (ix: number, iz: number) => boolean {
   const p = new URLSearchParams(location.search);
   const tr = p.get('tiles');
   if (tr === null) return () => true;
@@ -1146,7 +1167,6 @@ export class Parks {
   /** The woods of every built block in two instanced meshes (bare oaks, pines). */
   private rebuildForest() {
     this.forestDirty = false;
-    const M = mats();
     for (const m of this.forest) {
       this.d.scene.remove(m);
       m.dispose();
@@ -1157,19 +1177,9 @@ export class Parks {
       if (!b.group || !b.forest) continue;
       for (let k = 0; k < b.forest.length; k += 4) lists[b.forest[k + 2]].push(b.forest[k], b.forest[k + 1], b.forest[k + 3]);
     }
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
     lists.forEach((l, pine) => {
-      const n = l.length / 3;
-      if (!n) return;
-      const im = new THREE.InstancedMesh(M.cards[pine], M.forest, n);
-      for (let k = 0; k < n; k++) {
-        const sc = l[k * 3 + 2], w = pine ? 6.5 : 7.5, h = pine ? 10.5 : 11;
-        q.setFromAxisAngle(up, ((l[k * 3] * 7.3 + l[k * 3 + 1] * 3.1) % 6.283));
-        im.setMatrixAt(k, m4.compose(p.set(l[k * 3], 0, l[k * 3 + 1]), q, s.set(w * sc, h * sc, w * sc)));
-      }
-      im.matrixAutoUpdate = false;
-      im.receiveShadow = true;
-      im.computeBoundingSphere();
+      if (!l.length) return;
+      const im = woods(l, pine);
       im.name = pine ? 'park-pines' : 'park-oaks';
       this.forest.push(im);
       // the cards' programs (instanced, alpha-tested) once, before the first woods are shown

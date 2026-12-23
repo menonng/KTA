@@ -8,11 +8,16 @@ def ras(gs,v,a):
     gs=[g for g in gs if not g.is_empty]
     if gs: features.rasterize(((g,v) for g in gs),out=a,transform=TF)
 def cover():
-    a=np.zeros((H,W),np.uint8); g,b,o=game(); D_=WT+'web/public/data/seoul.'
+    a=np.zeros((H,W),np.uint8); g,b,o=game(); D_=os.environ.get('KTADATA',WT+'web/public/data')+'/seoul.'
     J=lambda n: json.load(open(D_+n+'.json'))
     rb=J('riverbank'); rs=lambda q: np.array(q).reshape(-1,2)
     rv=shapely.make_valid(shapely.Polygon(np.vstack([rs(rb['banks'][0]),rs(rb['banks'][1])]))); ras([rv],RIVER,a)
     import PIL.Image as I
+    im=np.asarray(I.open(D_+'riversdf.png').convert('RGB')); bx=J('river')['box']; hh,ww=im.shape[:2]  # the riverside parks' lawn (riverground.ts)
+    iz=np.clip(((Z0+(np.arange(H)+.5)*R-bx[1])/(bx[3]-bx[1])*hh).astype(int),0,hh-1); ix=np.clip(((X0+(np.arange(W)+.5)*R-bx[0])/(bx[2]-bx[0])*ww).astype(int),0,ww-1); t=im[iz][:,ix]
+    a[(a==0)&(t[...,2]>127)]=GREEN; a[(a==0)&(t[...,0]>128)]=RIVER
+    ras([shapely.LineString([q[:2] for q in J('downtown')['cheonggye']['centre']]).buffer(16)],OTHER,a)
+    ras([shapely.box(4590,-970,4690,-850),shapely.box(4490,-2010,4560,-1190)],OTHER,a)  # plazas.ts
     # complexes
     f=J('complexes')['flat']; i=0; cx=[]
     while i+6<=len(f):

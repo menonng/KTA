@@ -2629,6 +2629,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let fuel: import('./render/fuel').FuelStations | null = null;
   let uses: import('./render/uses').Uses | null = null;
   let parks: import('./render/parks').Parks | null = null;
+  let plains: import('./render/plains').Plains | null = null;
   const seats = new Seats({ game, people, models, parks: () => parks, air: () => climate.air });
   let hillside: import('./render/hillside').Hillside | null = null;
   // Foundation walls under buildings lifted on sloping ground (render/plinths.ts).
@@ -2671,6 +2672,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { Parks } = await import('./render/parks');
     parks = await Parks.load(here.id, { game, scene, models, compile: lms.onModel });
     Object.assign(api, { parks });
+    // The open areas the map left empty: construction sites, car parks, verges, yards (render/plains.ts; ?noplains: off).
+    const { Plains } = await import('./render/plains');
+    if (!params.has('noplains')) plains = await Plains.load(here.id, { game, scene, cars: carLayer, compile: lms.onModel });
+    Object.assign(api, { plains });
     // The hillside pilot: houses on their platforms, retaining walls, stair walks (render/hillside.ts; ?nohill: off).
     const { Hillside } = await import('./render/hillside');
     if (!params.has('nohill')) hillside = await Hillside.load(here.id, { game, scene, climb: free.climb, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()), rehang, cars: carLayer });
@@ -3186,6 +3191,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     uses?.update(dt, px, pz, env.night.value);
     sub('sites.uses');
     parks?.update(dt, px, pz);
+    plains?.update(dt, px, pz);
     sub('sites.parks');
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);

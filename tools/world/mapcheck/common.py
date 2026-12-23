@@ -25,7 +25,7 @@ def extent():
 def ov(n,cols=None):
     t=pq.read_table(D+f'raw/overture/{n}.parquet'); g=shapely.make_valid(loc(shapely.from_wkb(t['geometry'].to_numpy(zero_copy_only=False)))); return g,t.drop(['geometry']).to_pylist()
 def game():
-    G=[json.loads(l) for l in open(D+'raw/game.jsonl')]
+    G=[json.loads(l) for l in open(D+os.environ.get('KTAGAME','raw/game.jsonl'))]
     b=[q for q in G if q['t']=='b']
     g=shapely.make_valid(np.array([shapely.Polygon(q['p']) if len(q['p'])>2 else shapely.Polygon() for q in b]))
     return g,b,[q for q in G if q['t']!='b']
