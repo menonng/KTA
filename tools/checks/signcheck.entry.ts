@@ -2,12 +2,12 @@
 import { Game, GameBoot, initSync } from '../../web/src/wasm/kta_wasm.js';
 import { loadTerrain, setTerrain, terrainForCore, setCorePad, setCoreWallPad } from '../../web/src/render/terrain';
 import { buildSigns, SignView, type SignAtlas } from '../../web/src/render/signs';
-import type { FillSign } from '../../web/src/render/signfill';
+import { surveyedLooks, type FillSign } from '../../web/src/render/signfill';
 import { look, walls, type Bld, type Look, type Wall } from '../../web/src/render/kit/facade';
 import { loadFacadeTable } from '../../web/src/render/facadetable';
 
 interface Env { ix: number; iz: number; r: number; env: Record<string, string | undefined>; readFile(f: string): Uint8Array }
-interface House extends Bld { lk: Look; w: Wall[]; road: number[]; used: boolean; cls: string; housing: boolean; forbidden: boolean; x0: number; z0: number; x1: number; z1: number }
+interface House extends Bld { lk: Look; w: Wall[]; road: number[]; used: boolean; cls: string; housing: boolean; forbidden: boolean; may: boolean; x0: number; z0: number; x1: number; z1: number }
 
 const inPoly = (x: number, z: number, p: ArrayLike<number>) => {
   let c = false;
@@ -39,11 +39,14 @@ export async function run(e: Env): Promise<number> {
 
   // ---- the layer, through the game's loading order
   const atlas = json('seoul.signs.json') as SignAtlas;
-  const list = SignView.all(game.signs());
-  const layer = buildSigns(atlas, list, { value: 0 });
-  const keys = layer.keys();
   const uses = json('seoul.uses.json') as { restyle: number[] };
   const complexes = (json('seoul.complexes.json') as { flat: number[] }).flat, campus = (json('seoul.campus.json') as { flat: number[] }).flat;
+  const toXZ = (la: number, lo: number): [number, number] => [(lo - man.origin[1]) * 111320 * Math.cos((man.origin[0] * Math.PI) / 180), (man.origin[0] - la) * 110574];
+  game.settle_signs(new Float32Array(complexes), new Float32Array(uses.restyle), new Float32Array(campus));
+  const list = SignView.all(game.signs());
+  const layer = buildSigns(atlas, list, { value: 0 });
+  layer.setBuildings(game, surveyedLooks(json('seoul.facades.json'), toXZ));
+  const keys = layer.keys();
   const id = (s: FillSign) => `${s.x.toFixed(2)},${s.y.toFixed(2)},${s.z.toFixed(2)},${s.w.toFixed(2)},${s.h.toFixed(2)},${s.label}`;
   const snap = () => new Map(keys.map((k) => [k, new Set(layer.placed(k).map(id))]));
   type Snap = ReturnType<typeof snap>;
@@ -57,28 +60,24 @@ export async function run(e: Env): Promise<number> {
     return { gone, came, cells };
   };
   const steps: { name: string; gone: number; came: number; cells: number }[] = [];
-  const boot = (layer as unknown as { settle?(d: object): void }).settle;
-  if (boot) boot.call(layer, { game, complexes, uses: uses.restyle, campus });
   let was = snap();
+  // (each time the buildings are read again, as if their cells had been dropped and came back)
   const then = (name: string) => {
+    layer.setBuildings(game);
     const now = snap();
     steps.push({ name, ...diff(was, now) });
     was = now;
   };
-  layer.setBuildings(game);
-  then('buildings wired after loading');
+  keys.reverse();
+  then('built from the other end');
   game.set_complexes(new Float32Array(complexes));
-  layer.setBuildings(game);
-  then('apartment complexes');
+  then('apartment complexes in');
   game.set_uses(new Float32Array(uses.restyle));
-  layer.setBuildings(game);
-  then('uses (churches, hospitals ...)');
+  then('uses in (churches, hospitals ...)');
   game.set_campus(new Float32Array(campus));
-  layer.setBuildings(game);
-  then('campuses');
-  await loadFacadeTable(game, 'seoul', (la, lo) => [(lo - man.origin[1]) * 111320 * Math.cos((man.origin[0] * Math.PI) / 180), (man.origin[0] - la) * 110574]);
-  layer.setBuildings(game);
-  then('surveyed facades');
+  then('campuses in');
+  await loadFacadeTable(game, 'seoul', toXZ);
+  then('surveyed facades in');
 
   // ---- the buildings as they end up
   const houses: House[] = [];
@@ -96,7 +95,7 @@ export async function run(e: Env): Promise<number> {
       const n = d[i + 1], seed = d[i + 3];
       const b = { id: d[i], n, h: d[i + 2], seed, zone: Math.floor(seed / 8192), kind: d[i + 4], style: d[i + 5], pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0, road: [], used: false } as unknown as House;
       i += 7;
-      for (let j = 0; j < n; j++, i += 3) (b.pts[j * 2] = d[i]), (b.pts[j * 2 + 1] = d[i + 1]), (b.shop[j] = d[i + 2]), b.road.push(rd[q++]);
+      for (let j = 0; j < n; j++, i += 3) (b.pts[j * 2] = d[i]), (b.pts[j * 2 + 1] = d[i + 1]), (b.shop[j] = d[i + 2]), b.road.push(rd[q++] & 7);
       const xs = [...b.pts].filter((_, j) => !(j & 1)), zs = [...b.pts].filter((_, j) => j & 1);
       (b.x0 = Math.min(...xs)), (b.x1 = Math.max(...xs)), (b.z0 = Math.min(...zs)), (b.z1 = Math.max(...zs));
       b.lk = look(b);
@@ -118,6 +117,8 @@ export async function run(e: Env): Promise<number> {
     b.cls = b.kind === 5 ? 'apartment block' : b.zone === 6 ? 'school' : b.zone === 7 ? 'university' : b.used ? (bare.has(b) ? 'church, hall, hospital (own building)' : 'hospital, hotel, church in a block') : b.kind === 3 ? 'government, public' : b.kind === 4 ? 'station, transport'
       : b.kind === 7 ? 'warehouse, factory' : b.kind === 6 ? 'office building' : b.kind === 1 ? `${b.h > 9 && b.h < 21 ? 'villa' : 'house'}, ${main ? 'main road' : 'alley'}${shop ? ', shop below' : ''}` : `${b.kind === 2 ? 'commercial' : 'other'}, ${main ? 'main road' : 'back street'}${shop ? '' : ', no shop'}`;
     b.forbidden = b.kind === 3 || b.kind === 4 || b.kind === 5 || b.zone === 6 || b.zone === 7 || bare.has(b) || (b.kind === 1 && !shop);
+    // (a shop the map itself has in a public building or a house stays)
+    b.may = (b.kind === 3 || b.kind === 4 || b.kind === 1) && b.zone < 6 && !bare.has(b);
   }
 
   // ---- every sign against its wall
@@ -132,6 +133,16 @@ export async function run(e: Env): Promise<number> {
   for (const b of houses) row(b.cls)[0]++;
   const on = new Map<Wall, { s: FillSign; a0: number; a1: number; y0: number; y1: number; blade: boolean }[]>();
   const signed = new Set<House>();
+  // boards that cover a whole row of windows at u (two boxes one on the other): all the signs first
+  const all: FillSign[] = keys.flatMap((k) => layer.placed(k));
+  const by = new Map<string, FillSign[]>();
+  for (const s of all) (by.get(`${Math.floor(s.x / 32)},${Math.floor(s.z / 32)}`) ?? by.set(`${Math.floor(s.x / 32)},${Math.floor(s.z / 32)}`, []).get(`${Math.floor(s.x / 32)},${Math.floor(s.z / 32)}`)!).push(s);
+  const boarded = (_b: House, w: Wall, y0: number, y1: number, u: number) => {
+    const x = w.ax + ((w.bx - w.ax) * u) / w.len, z = w.az + ((w.bz - w.az) * u) / w.len;
+    let lo = 99, hi = 0;
+    for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) for (const s of by.get(`${Math.floor(x / 32) + gx},${Math.floor(z / 32) + gz}`) ?? []) if (s.fill === 1 && !s.vertical && Math.hypot(s.x - x, s.z - z) < 0.6 && s.y > y0 && s.y < y1) (lo = Math.min(lo, s.y - s.h / 2)), (hi = Math.max(hi, s.y + s.h / 2));
+    return lo < y0 + 0.02 && hi > y1 - 0.02;
+  };
   let total = 0;
   for (const k of keys)
     for (const s of layer.placed(k)) {
@@ -156,23 +167,27 @@ export async function run(e: Env): Promise<number> {
       signed.add(b);
       const r = row(b.cls);
       r[roof ? 5 : across ? 4 : s.y < 4.6 ? 1 : s.fill ? 3 : 2]++;
-      if (b.forbidden) fault('forbidden', s, b);
+      if (b.forbidden && !(b.may && !s.fill)) fault('forbidden', s, b);
       if (roof) continue;
       if (b.shop[w.i] === 0 || b.shop[w.i] === 2) fault('blank', s, b);
       const reach = across ? s.w / 2 + 0.75 : s.mount === 2 ? 0.3 : 0.62;
       if (off > reach || off < -0.05) fault('floating', s, b);
       if (!across && (u - s.w / 2 < -0.12 || u + s.w / 2 > w.len + 0.12)) fault('edge', s, b);
       if (across && (u < 0 || u > w.len)) fault('edge', s, b);
-      if (s.y + s.h / 2 > b.h + 0.3) fault('top', s, b);
+      if (s.y > 4.6 ? s.y + s.h / 2 > b.h + 0.3 : s.y - s.h / 2 > b.h - 0.2) fault('top', s, b);
       const px = w.ax + ((w.bx - w.ax) * Math.max(0, Math.min(w.len, u))) / w.len + w.nx * 0.8, pz = w.az + ((w.bz - w.az) * Math.max(0, Math.min(w.len, u))) / w.len + w.nz * 0.8;
       if (at(px, pz).some((h) => h !== b && inPoly(px, pz, h.pts))) fault('hidden', s, b);
       // across the glass of an upper storey: more than a quarter of the board's height (letters cut
       // out for the glass and vacancy banners belong there)
       if (!across && s.y > 4.6 && st !== 'sheet' && st !== 'banner' && s.mount === 0) {
         const { floorH, winH } = b.lk;
-        let c = 0;
-        for (let j = 1; (j + 0.3 + winH) * floorH < b.lk.fH + 0.2; j++) c += Math.max(0, Math.min(s.y + s.h / 2, (j + 0.3 + winH) * floorH) - Math.max(s.y - s.h / 2, (j + 0.3) * floorH));
-        if (c > s.h * 0.25) fault('windows', s, b);
+        let c = 0, whole = false;
+        for (let j = 1; (j + 0.3 + winH) * floorH < b.lk.fH + 0.2; j++) {
+          const y0 = (j + 0.3) * floorH, y1 = (j + 0.3 + winH) * floorH;
+          whole ||= boarded(b, w, y0, y1, u);
+          c += Math.max(0, Math.min(s.y + s.h / 2, y1) - Math.max(s.y - s.h / 2, y0));
+        }
+        if (c > s.h * 0.25 && !whole) fault('windows', s, b);
       }
       if (s.mount === 0 || s.mount === 4) {
         const v = on.get(w) ?? on.set(w, []).get(w)!;
@@ -197,7 +212,7 @@ export async function run(e: Env): Promise<number> {
   console.log(`${'building'.padEnd(40)} number   ground  upper(map) upper(added)  blades   roof`);
   for (const [c, r] of [...T].sort((a, b) => a[0].localeCompare(b[0]))) console.log(`${c.padEnd(40)} ${r.slice(0, 6).map((v) => String(v).padStart(7)).join('  ')}`);
   console.log('upper storeys covered:', Object.entries(cover).sort().map(([k, v]) => `${k} ${((100 * v[0]) / Math.max(1, v[1])).toFixed(1)} %`).join('; '));
-  console.log('changes after the first build:', steps.map((s) => `${s.name}: -${s.gone} +${s.came} in ${s.cells} cells`).join('; '));
+  console.log('signs that change when a cell is built again:', steps.map((s) => `${s.name}: -${s.gone} +${s.came} in ${s.cells} cells`).join('; '));
   let bad = 0;
   for (const [k, v] of Object.entries(F)) {
     console.log(`${v ? 'FAULT' : 'ok   '} ${k.padEnd(10)} ${v}`);

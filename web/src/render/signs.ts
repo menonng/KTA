@@ -12,7 +12,7 @@ import { detail } from './detail';
 import { snowTop } from './topsnow';
 import { ktx2Loader } from './ktx2';
 import { Q } from '../settings';
-import { coverOf, makeSignFill, signBuildings, SIGN_FILL, type CoverWalls, type FillBld, type FillSign } from './signfill';
+import { coverOf, makeSignFill, signBuildings, type CoverWalls, type FillBld, type FillSign, type SurveyedLook } from './signfill';
 
 export interface SignBox {
   color: string;
@@ -238,80 +238,47 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   let faceCount = 0;
   let boxCount = 0;
 
-  // Projecting blade signs (돌출간판) over the upper floors of shop streets. The map data has a
-  // column at one end of some facades; photographs of Hongdae, Sinchon and Euljiro show one or
-  // two on nearly every shop building, several floors of tenants each lit at night. Each upper-
-  // floor panel (a tenant above the ground floor) gets one beside it with this chance, unless a
-  // projecting sign already hangs within 2.2 m or another added one within 3 m: the artwork is
-  // the atlas's own vertical light boxes (fictional names) of upper-floor trades.
-  const BLADE_P = 0.62;
-  const BLADE_TRADES = new Set(['karaoke', 'hof', 'bar', 'pc', 'billiards', 'clinic', 'dentist', 'academy', 'restaurant', 'cafe', 'hair', 'snack', 'massage', 'pocha', 'chinese', 'baekban', 'pilates', 'studio', 'nail', 'pharmacy', 'travel', 'realestate', 'sushi', 'guesthouse', 'mart']);
-  const blades: { l: number; aspect: number }[] = [];
-  atlas.signs.forEach((m, l) => {
-    if (m.st === 'vflex' && m.c && BLADE_TRADES.has(m.c) && m.px[0] > 0) blades.push({ l, aspect: m.px[1] / m.px[0] });
-  });
-  const hash = (x: number, z: number, k: number) => {
-    let h = (Math.imul(Math.round(x * 10) | 0, 73856093) ^ Math.imul(Math.round(z * 10) | 0, 19349663) ^ Math.imul(k, 83492791)) >>> 0;
-    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
-    h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0;
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-  };
-  /** The cell's signs and the blade signs added beside its upper-floor panels. */
-  function withBlades(input: SignInst[]): SignInst[] {
-    if (!blades.length) return input;
-    const hang = input.filter((s) => s.vertical && s.mount === 0);
-    const added: SignInst[] = [];
-    for (const s of input) {
-      if (s.mount !== 0 || s.vertical || s.y < 6.5) continue;
-      const meta = atlas.signs[s.label];
-      if (!meta || meta.st === 'banner' || meta.c === 'rent' || meta.c === 'church') continue;
-      if (hash(s.x, s.z, 1) > ((s as FillSign).fill ? BLADE_P * 0.45 : BLADE_P)) continue;
-      if ((s as FillSign).fill === 2) continue;
-      const nx = Math.sin(s.yaw), nz = Math.cos(s.yaw);
-      const tx = Math.cos(s.yaw), tz = -Math.sin(s.yaw);
-      const side = hash(s.x, s.z, 2) < 0.5 ? -1 : 1;
-      // beside the panel's end, its middle 0.62 m out from the wall (the panel is 0.25 m out)
-      const along = side * (s.w * 0.5 + 0.05);
-      const x = s.x + tx * along + nx * 0.37, z = s.z + tz * along + nz * 0.37;
-      if (hang.some((v) => Math.hypot(v.x - x, v.z - z) < 2.2) || added.some((v) => Math.hypot(v.x - x, v.z - z) < 3)) continue;
-      // from over the ground-floor fascia up to the panel's top (the building is at least that tall)
-      const y0 = 3.8, top = s.y + 0.45, avail = top - y0;
-      if (avail < 2.2) continue;
-      const b = blades[Math.floor(hash(s.x, s.z, 3) * blades.length)];
-      const w = 0.72, h = Math.min(avail, w * b.aspect);
-      added.push({ x, y: y0 + h * 0.5, z, yaw: s.yaw - Math.PI / 2, w, h, label: b.l, vertical: true, mount: 0 });
-    }
-    bladeCount += added.length;
-    return added.length ? input.concat(added) : input;
-  }
-  let bladeCount = 0;
-
-  // Upper-floor tenant signs and rooftop signs made from the buildings (render/signfill.ts).
+  // What hangs on the buildings is planned building by building (render/signfill.ts): the map's
+  // signs put in order on their walls, the upper floors' and roofs' added. A cell draws the signs
+  // that stand in it, whichever building they are of.
   const filler = makeSignFill(atlas);
-  let bldsOf: ((ix: number, iz: number) => FillBld[]) | null = null;
-  // the game the buildings come from, and its looks revision when they were read (uses,
-  // complexes and campuses restyle buildings after loading: their cells are made again)
-  let bGame: (Parameters<typeof signBuildings>[0] & { looks_rev?(): number }) | null = null;
-  let bRev = 0;
+  type Game = Parameters<typeof signBuildings>[0] & { looks_rev?(): number };
+  let blds: ReturnType<typeof signBuildings> | null = null;
+  let bGame: Game | null = null;
+  let surveyed: SurveyedLook[] = [];
+  // the game's looks revision when its buildings were read, unless it settled the signs for all of
+  // its overlays beforehand (World::settle_signs): then nothing that comes later moves a sign
+  let bRev = 0, settled = false;
   const stale = new Set<string>();
-  /** The signs added to a cell's: around it, the map's signs of the cells about (walls cross cells). */
-  function filled(key: string, cellSigns: SignInst[]): SignInst[] {
-    if (!bldsOf || !SIGN_FILL) return cellSigns;
+  /** The map's signs in the cells a building touches. */
+  function mapSigns(b: FillBld): readonly SignInst[] {
+    const x0 = Math.floor((b.x0 - 2) / CELL), x1 = Math.floor((b.x1 + 2) / CELL), z0 = Math.floor((b.z0 - 2) / CELL), z1 = Math.floor((b.z1 + 2) / CELL);
+    if (x0 === x1 && z0 === z1) return cells.get(`${x0},${z0}`)?.list ?? [];
+    const out: SignInst[] = [];
+    for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) for (const s of cells.get(`${ix},${iz}`)?.list ?? []) out.push(s);
+    return out;
+  }
+  /** Every sign cell `key` draws. */
+  function signsOf(key: string, cellSigns: SignInst[]): SignInst[] {
+    if (!blds) return cellSigns;
     const [ix, iz] = key.split(',').map(Number);
-    const near: SignInst[] = [];
-    for (let dz = -1; dz <= 1; dz++)
-      for (let dx = -1; dx <= 1; dx++) {
-        const c = cells.get(`${ix + dx},${iz + dz}`);
-        if (c) for (const s of c.list) near.push(s);
-      }
-    const add = filler.fill(near, bldsOf(ix, iz));
-    return add.length ? cellSigns.concat(add) : cellSigns;
+    // what stands on its own: exits, billboards on legs, light boxes on the pavement
+    const out: SignInst[] = cellSigns.filter((s) => {
+      const st = atlas.signs[s.label]?.st;
+      return s.mount === MOUNT.stand || st === 'exit' || st === 'board';
+    });
+    const walls = (s: SignInst) => {
+      const st = atlas.signs[s.label]?.st;
+      return s.mount !== MOUNT.stand && st !== 'exit' && st !== 'board';
+    };
+    for (const b of blds.touching(ix, iz)) for (const s of filler.plan(b, mapSigns(b).filter(walls), blds.around)) if (Math.floor(s.x / CELL) === ix && Math.floor(s.z / CELL) === iz) out.push(s);
+    return out;
   }
 
   /** The meshes of one cell's signs. */
   function buildCell(cellSigns: SignInst[], key: string) {
     // a building stands level on its pad where the land slopes: its signs hang by it, level too
-    const input = withBlades(filled(key, cellSigns)).map((s) => {
+    const input = signsOf(key, cellSigns).map((s) => {
       if (s.mount === MOUNT.stand || !terrainOn()) return s;
       if ((s as FillSign).fill === 2) return { ...own(s), base: terrainT(s.x, s.z) }; // (lifted already)
       const across = s.vertical || s.mount === MOUNT.disc;
@@ -563,19 +530,17 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     dropped: 0,
     /** Signs come in within this distance of the camera (m, to the cell centre). */
     radius: 700,
-    /** Blade signs added over upper floors so far (debug). */
-    get blades() {
-      return bladeCount;
-    },
     setTexture(tex: THREE.Texture) {
       tSigns.value = tex;
     },
-    /** The core's buildings, for the upper-floor and rooftop signs (render/signfill.ts). Cells
-     * built before this get them when next rebuilt. */
-    setBuildings(game: Parameters<typeof signBuildings>[0] & { looks_rev?(): number }) {
+    /** The core's buildings, which the signs are planned by (render/signfill.ts): before the first
+     * cells are built. `all`: the game has settled the signs for every overlay that comes after
+     * loading, and these are the surveyed facades: no cell is ever built differently again. */
+    setBuildings(game: Game, all?: SurveyedLook[]) {
+      if (all) (settled = true), (surveyed = all);
       bGame = game;
       bRev = game.looks_rev ? game.looks_rev() : 0;
-      bldsOf = signBuildings(game, CELL);
+      blds = signBuildings(game, CELL, surveyed);
       for (const [key, c] of cells) if (c.meshes) stale.add(key);
     },
     /** Buildings in [x0, z0, x1, z1] have other pads (render/hillside.ts): their cells again. */
@@ -588,13 +553,12 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     },
     /** The signs the fill adds within r of (x, z) (debug). */
     added(x: number, z: number, r = 40) {
-      if (!bldsOf) return null;
+      if (!blds) return null;
       const out: object[] = [];
       for (let gz = Math.floor((z - r) / CELL); gz <= Math.floor((z + r) / CELL); gz++)
         for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++) {
-          const k = `${gx},${gz}`;
-          const c = cells.get(k);
-          for (const s of filled(k, c ? c.list : [])) {
+          const k = `${gx},${gz}`, c = cells.get(k);
+          for (const s of signsOf(k, c ? c.list : [])) {
             const f = s as FillSign;
             if (f.fill && Math.hypot(f.x - x, f.z - z) < r) out.push({ x: +f.x.toFixed(1), y: +f.y.toFixed(1), z: +f.z.toFixed(1), yaw: +f.yaw.toFixed(2), w: +f.w.toFixed(1), h: +f.h.toFixed(1), fill: f.fill, st: atlas.signs[f.label]?.st, t: atlas.signs[f.label]?.t, built: !!c?.meshes, stale: stale.has(k) });
           }
@@ -605,7 +569,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
      * all the cells (debug: tools/checks/signcheck.mjs). */
     placed(key: string): FillSign[] {
       const c = cells.get(key);
-      return withBlades(filled(key, c ? c.list : [])).map(own);
+      return signsOf(key, c ? c.list : []).map(own);
     },
     keys: () => [...cells.keys()],
     /** Cells still waiting to be rebuilt with the fill (debug). */
@@ -653,25 +617,25 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         for (const k of ['shop', 'shopMain', 'plainMain', 'plainBack', 'street'] as CoverWalls[]) o[k] = this.cover(x, z, r, k);
         return o;
       }
-      if (!bldsOf) return null;
+      if (!blds) return null;
       const keys = new Set<string>();
       for (let gz = Math.floor((z - r) / CELL); gz <= Math.floor((z + r) / CELL); gz++)
         for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++) keys.add(`${gx},${gz}`);
-      const blds: FillBld[] = [];
+      const near = new Set<FillBld>();
       let base: SignInst[] = [], all: SignInst[] = [];
       for (const k of keys) {
         const [ix, iz] = k.split(',').map(Number);
-        for (const b of bldsOf(ix, iz)) if (Math.abs(b.pts[0] - x) < r && Math.abs(b.pts[1] - z) < r) blds.push(b);
+        for (const b of blds.touching(ix, iz)) if (Math.abs(b.pts[0] - x) < r && Math.abs(b.pts[1] - z) < r) near.add(b);
         const c = cells.get(k);
         const list = c ? c.list : [];
         base = base.concat(list);
-        all = all.concat(withBlades(filled(k, list)));
+        all = all.concat(signsOf(k, list));
       }
-      return { before: coverOf(base, blds, which), after: coverOf(all, blds, which) };
+      return { before: coverOf(base, [...near], which), after: coverOf(all, [...near], which) };
     },
     /** Build the cells now in range (at most `budget`, nearest first) and drop the far ones. */
     update(x: number, z: number, budget = 2) {
-      if (bGame?.looks_rev && bGame.looks_rev() !== bRev) this.setBuildings(bGame);
+      if (!settled && bGame?.looks_rev && bGame.looks_rev() !== bRev) this.setBuildings(bGame);
       const todo: [number, typeof cells extends Map<string, infer C> ? C : never, string][] = [];
       const r = layer.radius, drop = r * 1.2 + 100;
       type C = typeof cells extends Map<string, infer C> ? C : never;

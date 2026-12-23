@@ -20,6 +20,7 @@ import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, SignView, type SignAtlas, type SignInst } from './render/signs';
+import { surveyedLooks } from './render/signfill';
 import { loadHumans, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
@@ -239,6 +240,9 @@ async function boot() {
   const carModelsP = loadCarModels(renderer, env.night);
   const texP = loadTextures(renderer);
 
+  // What changes buildings after loading (complexes, uses, campuses) and the surveyed facades: the
+  // signs are settled for them before the first frame (the files are the ones those layers read).
+  const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
@@ -355,8 +359,11 @@ async function boot() {
   await pause('간판');
   // Signs (shop signs, directories, banners, exit signs) from the map data.
   // The artwork streams in after the first frames (about 15 MB of KTX2).
+  const [cxDoc, useDoc, campusDoc, facDoc] = await overlayP;
+  game.settle_signs(new Float32Array(cxDoc?.flat ?? []), new Float32Array((!params.has('nouses') && useDoc?.restyle) || []), new Float32Array((!params.has('nocampus') && campusDoc?.flat) || []));
   const signs = SignView.all(game.signs());
   const signLayer = buildSigns(atlas, signs, env.night);
+  signLayer.setBuildings(game, surveyedLooks(facDoc, (la, lo) => fromLatLon(here, la, lo)));
   scene.add(markSurface(signLayer.group, 'signs'));
   let signTexBytes = 0;
   // (about 50-70 MB: fetched once loading is over, so it does not share the line with the map,
@@ -365,7 +372,6 @@ async function boot() {
   const afterLoad = new Promise<void>((r) => (loaded = r));
   const signsReady = afterLoad.then(() => loadSignTexture(renderer, atlas.pages, atlas.prefix)).then(({ tex, bytes }) => {
     signLayer.setTexture(tex);
-    signLayer.setBuildings(game); // upper-floor and rooftop signs (render/signfill.ts), after loading
     signTexBytes = bytes;
   });
   await pause('거리 소품');
