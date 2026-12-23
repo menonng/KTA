@@ -587,7 +587,7 @@ impl Crowd {
         let d = sub(tr.to, tr.pos);
         let l = dot(d, d).sqrt();
         let h = if l > 1e-3 { [d[0] / l, d[1] / l] } else { [tr.yaw.sin(), tr.yaw.cos()] };
-        if let Some(pl) = player {
+        if let Some(pl) = player.filter(|_| !self.player_off) {
             let b = sub(pl, tr.pos);
             let (f, r) = (dot(b, h), -b[0] * h[1] + b[1] * h[0]);
             if (0.0..0.8).contains(&f) && r.abs() < 0.6 && a.panic <= 0.0 {
