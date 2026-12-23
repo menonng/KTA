@@ -280,10 +280,10 @@ function lawnCanvas(g: CanvasRenderingContext2D) {
   noise(g, 0, 0, 256, 256, [168, 146, 98], 26, 81, 900);
   const r = rnd(82);
   for (let k = 0; k < 9; k++) {
-    // worn patches of soil and greener hollows
+    // worn patches of soil and greener hollows (faint: the tile is 3 m and shows from a roof)
     const worn = k < 5;
     const gr = g.createRadialGradient(0, 0, 2, 0, 0, 40);
-    gr.addColorStop(0, worn ? 'rgba(128,104,74,0.45)' : 'rgba(112,124,70,0.35)');
+    gr.addColorStop(0, worn ? 'rgba(128,104,74,0.14)' : 'rgba(112,124,70,0.12)');
     gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.save();
     g.translate(r() * 256, r() * 256);

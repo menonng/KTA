@@ -51,23 +51,30 @@ function specks(g: CanvasRenderingContext2D, S: number, n: number, seed: number,
 
 /** Graded earth of a building site: weathered granite soil, wheel ruts, stones, damp patches. */
 function siteCanvas(g: CanvasRenderingContext2D) {
-  const S = 512, r = rnd(5);
-  noise(g, 0, 0, S, S, [158, 128, 94], 30, 3, 5000);
-  for (let k = 0; k < 14; k++) {
-    const x = r() * S, y = r() * S, q = 30 + r() * 70, gr = g.createRadialGradient(x, y, 2, x, y, q);
-    gr.addColorStop(0, k % 3 ? 'rgba(98,76,54,0.38)' : 'rgba(196,170,132,0.4)');
-    gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, S, S);
+  // (one tile is 36 m wide and its patches are faint: from a roof a strong mark reads as a grid)
+  const S = 1024, r = rnd(5);
+  noise(g, 0, 0, S, S, [158, 128, 94], 30, 3, 20000);
+  for (let k = 0; k < 34; k++) {
+    const cx = r() * S, cy = r() * S, q = 60 + r() * 170, dark = k % 5 > 1, a = 0.05 + r() * 0.09;
+    for (const x of [cx - S, cx, cx + S])
+      for (const y of [cy - S, cy, cy + S]) {
+        if (x + q < 0 || y + q < 0 || x - q > S || y - q > S) continue;
+        const gr = g.createRadialGradient(x, y, 2, x, y, q);
+        gr.addColorStop(0, dark ? `rgba(98,76,54,${a})` : `rgba(204,180,142,${a})`);
+        gr.addColorStop(1, dark ? 'rgba(98,76,54,0)' : 'rgba(204,180,142,0)');
+        g.fillStyle = gr;
+        g.fillRect(x - q, y - q, q * 2, q * 2);
+      }
   }
-  for (const y of [90, 118, 330, 358]) {
+  for (const [y0, w1, w2, f] of [[210, 60, 26, 1], [262, 60, 26, 1], [700, 90, 34, 2], [752, 90, 34, 2]]) {
     // tracks of the excavators and trucks, running right across so that the tile repeats
-    for (let x = 0; x < S; x += 7) {
-      g.fillStyle = `rgba(${80 + r() * 30},${62 + r() * 20},${44},0.42)`;
-      g.fillRect(x, y + Math.sin((x / S) * Math.PI * 2) * 14, 4, 15);
+    for (let x = 0; x < S; x += 5) {
+      const t = (x / S) * Math.PI * 2, fade = 0.5 + 0.5 * Math.sin(t * 2 + y0 * 0.01 * f);
+      g.fillStyle = `rgba(${86 + r() * 30},${68 + r() * 20},${48},${(0.04 + 0.15 * fade).toFixed(3)})`;
+      g.fillRect(x, y0 + Math.sin(t) * w1 + Math.sin(t * 3 + f) * w2 * 0.5, 3, 11);
     }
   }
-  specks(g, S, 700, 9, 0.8, 2.6, (q) => `rgba(${150 + q() * 70},${140 + q() * 60},${120 + q() * 50},0.8)`);
+  specks(g, S, 2800, 9, 0.8, 2.6, (q) => `rgba(${150 + q() * 70},${140 + q() * 60},${120 + q() * 50},0.8)`);
 }
 /** Dry bare soil with thin weeds. */
 function soilCanvas(g: CanvasRenderingContext2D) {
@@ -182,10 +189,10 @@ function ground(): GroundOpt {
   return (opt = {
     w: N, cell: CELL,
     draw: [G.WOODS, G.LAWN, G.BED, G.SOIL, G.SITE, G.GRAVEL, G.YARD, G.LOT, G.TURF, G.POND],
-    tile: { [G.WOODS]: 3, [G.LAWN]: 3, [G.BED]: 2, [G.SOIL]: 5, [G.SITE]: 12, [G.GRAVEL]: 2, [G.YARD]: 8, [G.LOT]: 9, [G.TURF]: 5, [G.POND]: 9 },
+    tile: { [G.WOODS]: 3, [G.LAWN]: 3, [G.BED]: 2, [G.SOIL]: 5, [G.SITE]: 36, [G.GRAVEL]: 2, [G.YARD]: 8, [G.LOT]: 9, [G.TURF]: 5, [G.POND]: 9 },
     mats: {
       [G.WOODS]: P[3], [G.LAWN]: P[1], [G.BED]: P[4],
-      [G.SOIL]: own('soil', 256, soilCanvas), [G.SITE]: own('site', 512, siteCanvas), [G.GRAVEL]: own('ballast', 256, ballastCanvas),
+      [G.SOIL]: own('soil', 256, soilCanvas), [G.SITE]: own('site', 1024, siteCanvas), [G.GRAVEL]: own('ballast', 256, ballastCanvas),
       [G.YARD]: own('yard', 512, yardCanvas), [G.LOT]: own('lot', 512, lotCanvas, 0.95), [G.TURF]: own('turf', 256, turfCanvas), [G.POND]: own('pond', 256, pondCanvas, 0.08),
     },
   });
