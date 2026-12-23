@@ -4,6 +4,7 @@ import { loadTerrain, setTerrain, terrainForCore, setCorePad, setCoreWallPad } f
 import { buildSigns, SignView, type SignAtlas } from '../../web/src/render/signs';
 import { surveyedLooks, type FillSign } from '../../web/src/render/signfill';
 import { look, walls, type Bld, type Look, type Wall } from '../../web/src/render/kit/facade';
+import { BLD_HEAD, storeysAt, storeyY } from '../../web/src/render/storey';
 import { loadFacadeTable } from '../../web/src/render/facadetable';
 
 interface Env { ix: number; iz: number; r: number; env: Record<string, string | undefined>; readFile(f: string): Uint8Array }
@@ -122,6 +123,7 @@ export async function run(e: Env): Promise<number> {
 
   // ---- the buildings as they end up
   const houses: House[] = [];
+  const storeys = [0, 0];
   const grid = new Map<string, House[]>();
   const cs = game.ground_cell_size();
   const seen = new Set<string>();
@@ -135,14 +137,19 @@ export async function run(e: Env): Promise<number> {
     const [cx, cz] = k.split(',').map(Number);
     const d = game.facade_cell(cx, cz), rd = game.wall_roads(cx, cz);
     for (let i = 0, q = 0; i < d.length; ) {
-      const n = d[i + 1], seed = d[i + 3];
+      const n = d[i + 1], seed = d[i + 3], levels = d[i + 6];
       const b = { id: d[i], n, h: d[i + 2], seed, zone: Math.floor(seed / 8192), kind: d[i + 4], style: d[i + 5], pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0, road: [], used: false } as unknown as House;
-      i += 7;
+      Object.assign(b, storeysAt(d, i));
+      i += BLD_HEAD;
       for (let j = 0; j < n; j++, i += 3) (b.pts[j * 2] = d[i]), (b.pts[j * 2 + 1] = d[i + 1]), (b.shop[j] = d[i + 2]), b.road.push(rd[q++] & 7);
       const xs = [...b.pts].filter((_, j) => !(j & 1)), zs = [...b.pts].filter((_, j) => j & 1);
       (b.x0 = Math.min(...xs)), (b.x1 = Math.max(...xs)), (b.z0 = Math.min(...zs)), (b.z1 = Math.max(...zs));
       b.lk = look(b);
       b.w = walls(b);
+      // (rows of storeys the layers draw, as kta_core::storey::drawn counts them)
+      let rows = 1;
+      while (storeyY(b.lk, rows + 0.3) < b.lk.fH - 0.9) rows++;
+      storeys[rows === levels ? 0 : 1]++;
       houses.push(b);
       for (let gx = Math.floor((b.x0 - 3) / 32); gx <= Math.floor((b.x1 + 3) / 32); gx++)
         for (let gz = Math.floor((b.z0 - 3) / 32); gz <= Math.floor((b.z1 + 3) / 32); gz++) {
@@ -151,6 +158,7 @@ export async function run(e: Env): Promise<number> {
         }
     }
   }
+  console.log(`storeys drawn as the map counts them: ${storeys[0]} of ${storeys[0] + storeys[1]} buildings`);
   const at = (x: number, z: number) => grid.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) ?? [];
   const bare = new Set<House>();
   for (let k = 0; k < uses.restyle.length; k += 4) for (const b of at(uses.restyle[k], uses.restyle[k + 1])) if (inPoly(uses.restyle[k], uses.restyle[k + 1], b.pts)) ((b.used = true), uses.restyle[k + 3] & 1 && bare.add(b));
@@ -226,10 +234,10 @@ export async function run(e: Env): Promise<number> {
       // across the glass of an upper storey: more than a quarter of the board's height (letters cut
       // out for the glass and vacancy banners belong there)
       if (!across && s.y > 4.6 && st !== 'sheet' && st !== 'banner' && s.mount === 0) {
-        const { floorH, winH } = b.lk;
+        const { winH } = b.lk;
         let c = 0, whole = false;
-        for (let j = 1; (j + 0.3) * floorH < b.lk.fH - 0.9; j++) {
-          const y0 = (j + 0.3) * floorH, y1 = Math.min((j + 0.3 + winH) * floorH, b.lk.fH - 0.9);
+        for (let j = 1; storeyY(b.lk, j + 0.3) < b.lk.fH - 0.9; j++) {
+          const y0 = storeyY(b.lk, j + 0.3), y1 = Math.min(storeyY(b.lk, j + 0.3 + winH), b.lk.fH - 0.9);
           whole ||= boarded(b, w, y0, y1, u);
           c += Math.max(0, Math.min(s.y + s.h / 2, y1) - Math.max(s.y - s.h / 2, y0));
         }

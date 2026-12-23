@@ -27,6 +27,7 @@ import { CAR_HALF, type CarInst } from '../render/traffic';
 import { kHs, look, walls, type Bld, type Wall } from '../render/kit/facade';
 import { FACADE_ROWS } from '../render/facadetable';
 import { FACADE_GLASS, FACADE_GLASS_N, GlassDebris, GK, GS, PANEL_GLASS_N, breakableGlass, ensureCrackAtlas, panelUniforms, type PanelUniforms } from '../render/glassfx';
+import { BLD_HEAD, storeyOf, storeysAt, storeyY } from '../render/storey';
 
 export interface GlassKind {
   name: string;
@@ -262,8 +263,8 @@ export class Glass {
     let o = 0;
     while (o < d.length) {
       const id = d[o], n = d[o + 1];
-      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
-      o += 7;
+      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
+      o += BLD_HEAD;
       let sx = 0, sz = 0;
       for (let i = 0; i < n; i++) {
         b.pts[i * 2] = d[o];
@@ -322,7 +323,7 @@ export class Glass {
     const row = FACADE_ROWS.get(b.id);
     const type = Math.floor(s / 256) % 32;
     const fen = row ? row.fen : type >> 3;
-    const fH = L.fH, floorH = L.floorH, colW = L.colW;
+    const fH = L.fH, floorH = L.floorH, gr = L.groundH, colW = L.colW;
     const u = w.u0 + (w.u1 - w.u0) * t, v = y;
     if (v > fH - 0.05 || v < 0.05) return null;
     const shop = w.shop;
@@ -331,11 +332,11 @@ export class Glass {
     if (k === 5 && (w.gable || (Math.floor((s % 256) / 64) === 3 && w.nz < -0.3))) return null;
     const podAuto = (z === 3 || k === 6 || fen >= 2) && (fH > 20 || fen === 3) && k !== 5 && z < 5.5;
     const podK = row ? row.podium : podAuto ? (kHs(s, 359) < f32(0.3) ? 3 : 1) : 0;
-    const podH = podK > 0 ? floorH * L.podStoreys : 0;
-    const fBase = k === 5 ? 0 : Math.max(floorH, podH);
+    const podH = podK > 0 ? storeyY(L, L.podStoreys) : 0;
+    const fBase = k === 5 ? 0 : Math.max(gr, podH);
     const lobby = !shop && v < podH;
     let kind: GK, u0: number, u1: number, v0: number, v1: number, cu: number, cv: number, branch: string;
-    if ((v < floorH && shop) || lobby) {
+    if ((v < gr && shop) || lobby) {
       const mw = lobby ? 2.4 + kHs(s, 77) * 1.2 : L.mw;
       const gTop = lobby ? podH - 0.55 : 2.7, gBot = lobby ? 0.08 : 0.35;
       const pier = lobby && podK < 2.5 ? 0.16 : 0.07;
@@ -363,22 +364,22 @@ export class Glass {
       const capW = (row ? flags & 1 : kHs(s, 137) < f32(0.3)) ? 0.09 : 0.035;
       const spanOn = (row ? flags & 2 : kHs(s, 133) < f32(0.35)) ? 0 : 1;
       const g0 = spanOn ? 0.265 : 0.03;
-      const cx = u / pw, cy = (v - floorH) / floorH;
+      const cx = u / pw, cy = (v - gr) / floorH;
       if (cx - Math.floor(cx) < capW || cy - Math.floor(cy) < g0) return null;
       if (L.crown === 3 && v > fH - floorH * 0.8) return null;
       cu = Math.floor(cx);
       cv = Math.floor(cy);
       u0 = (cu + capW) * pw;
       u1 = (cu + 1) * pw;
-      v0 = floorH * (1 + cv + g0);
-      v1 = floorH * (2 + cv);
+      v0 = gr + floorH * (cv + g0);
+      v1 = gr + floorH * (cv + 1);
       branch = 'c';
       kind = GK.LAMINATED;
     } else if (v >= fBase) {
       let winW = L.winW, winH = L.winH;
       const gx = u / colW;
       const stair = L.stairOK && Math.floor(gx) <= 0.5;
-      let gy = v / floorH;
+      let gy = storeyOf(L, v);
       if (stair) {
         gy += 0.5;
         winW = 0.26;
@@ -389,7 +390,7 @@ export class Glass {
       if (L.crown === 3 && v > fH - floorH * 0.8) return null;
       cu = Math.floor(gx);
       cv = Math.floor(gy);
-      const off = stair ? 0.5 * floorH : 0;
+      const off = (stair ? 0.5 * floorH : 0) - (gr - floorH);
       u0 = (cu + 0.5 - winW * 0.5) * colW;
       u1 = (cu + 0.5 + winW * 0.5) * colW;
       v0 = (cv + 0.3) * floorH - off;

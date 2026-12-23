@@ -21,6 +21,7 @@ import { STRIDE, type KitLayer } from './layer';
 import { FACADE_ROWS } from '../facadetable';
 import { padKeyOf, padOf, padOverride, terrainOn, terrainT } from '../terrain';
 import { boxSurface, type Climb, type Surface } from '../../play/climb';
+import { BLD_HEAD, storeyOf, storeysAt, storeyY } from '../storey';
 
 // ---- the shader's hashes in float32 ---------------------------------------------------------
 const f = Math.fround;
@@ -69,6 +70,9 @@ export interface Bld {
   zone: number;
   kind: number;
   style: number;
+  /** Height of the ground floor and of each storey over it (render/storey.ts). */
+  ground: number;
+  storey: number;
   pts: Float32Array;
   shop: Uint8Array;
   cx: number;
@@ -78,7 +82,9 @@ export interface Bld {
 
 /** What the façade shader does with one building (the parts of world.ts FACADE that place things). */
 export interface Look {
+  /** Height of each storey over the ground floor, and of the ground floor. */
   floorH: number;
+  groundH: number;
   colW: number;
   fH: number;
   winW: number;
@@ -106,28 +112,24 @@ export function look(b: Bld): Look {
   const fen = row ? row.fen : type >> 3;
   // the shader's dequantised table values (RGBA8 / 255 times its scale)
   const deq = (v: number, q: number, scale: number) => f(f(Math.max(1, Math.min(255, Math.round(v * q))) / 255) * f(scale));
-  let floorH = 3.3;
+  // (the storeys: from the core, as the shader has them)
+  let floorH = b.storey, groundH = b.ground;
   let colW = f(2.2 + f(kHs(s, 21) * f(1.8)));
   if (fen === 2) colW = f(1.25 + f(kHs(s, 21) * f(0.75)));
   else if (fen === 1) colW = f(1.3 + f(kHs(s, 21) * f(0.6)));
   if (z > 6.5) {
-    floorH = 4.0;
     colW = f(2.8 + kHs(s, 21) * 1.4);
   } else if (z > 5.5) {
-    floorH = 3.6;
     colW = f(3.0 + kHs(s, 21) * 0.5);
-  } else if ((z === 3 || k === 6) && fH > 24) {
-    floorH = f(3.6 + f(0.6 * kHs(s, 29)));
   }
-  // apartment blocks: 2.8 m storeys, bays by era (kta_core::complex; the shader's fEra)
+  // apartment blocks: bays by era (kta_core::complex; the shader's fEra)
   const era = Math.floor((s % 256) / 64);
   if (k === 5) {
-    floorH = 2.8;
     const r = kHs(s, 21);
     colW = era === 0 ? f(3.3 + f(0.5 * r)) : era === 1 ? f(2.9 + f(0.5 * r)) : era === 2 ? f(2.6 + f(0.4 * r)) : 3.0;
   }
   if (row?.bay) colW = deq(row.bay, 10, 25.5);
-  if (row?.storey) floorH = deq(row.storey, 20, 12.75);
+  if (row?.storey) floorH = groundH = deq(row.storey, 20, 12.75);
   const brick = fen !== 3 && (mat === 1 || mat === 2);
   // Only punched windows get surrounds and sills (ribbon, fins and curtain walls have none).
   const curtain = fen !== 0;
@@ -184,7 +186,7 @@ export function look(b: Bld): Look {
   const bars = (k === 1 || k === 0) && z < 1.5 && kHs(s, 33) < f(0.6);
   const mw = 1.6 + kHs(s, 77) * 1.4;
   const nB = 3 + Math.floor(f(kHs(s, 179) * 3));
-  return { floorH, colW, fH, winW, winH, brick, curtain, piloti, stairOK, bars, mw, nB, podStoreys, crown };
+  return { floorH, groundH, colW, fH, winW, winH, brick, curtain, piloti, stairOK, bars, mw, nB, podStoreys, crown };
 }
 
 /** A wall of a building: corners, facade u at its ends, outward normal. */
@@ -292,8 +294,8 @@ export class FacadeKit {
     let o = 0;
     while (o < d.length) {
       const id = d[o], n = d[o + 1];
-      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
-      o += 7;
+      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
+      o += BLD_HEAD;
       let sx = 0, sz = 0;
       for (let i = 0; i < n; i++) {
         b.pts[i * 2] = d[o];
@@ -554,14 +556,14 @@ export class FacadeKit {
     // floors with whole windows: window top under fH - 0.9
     const topFloor = (wh: number) => {
       let j = 0;
-      while ((j + 1 + 0.3 + wh) * lk.floorH <= lk.fH - 0.9) j++;
+      while (storeyY(lk, j + 1 + 0.3 + wh) <= lk.fH - 0.9) j++;
       return j;
     };
     let jTop = topFloor(lk.winH);
     // a solid crown band takes the top storey's windows
-    while (lk.crown === 3 && jTop > 0 && (jTop + 0.3 + lk.winH) * lk.floorH > lk.fH - lk.floorH * 0.8) jTop--;
+    while (lk.crown === 3 && jTop > 0 && storeyY(lk, jTop + 0.3 + lk.winH) > lk.fH - lk.floorH * 0.8) jTop--;
     // storeys fully under the roof (balconies, meters)
-    const jStorey = Math.max(0, Math.floor(lk.fH / lk.floorH + 1e-3) - 1);
+    const jStorey = Math.max(0, Math.floor(storeyOf(lk, lk.fH) + 1e-3) - 1);
     const open = (w: Wall, u: number) => {
       const [x, z] = at(w, u);
       return !this.blocked(x + w.nx * 0.6, z + w.nz * 0.6, b);
@@ -603,10 +605,10 @@ export class FacadeKit {
         const open2 = 2 | (inf < 0.4 || !RELIEF ? 32 : inf < 0.75 ? 8 : 16);
         for (let j = j0; j <= jStorey; j++) {
           const top = j === jStorey;
-          put(p, T.BALCONY, x, j * lk.floorH, z, yawOf(best), 0, 0, nb * lk.colW - 0.12, lk.floorH, depth, (closed ? 1 : open2) | (top ? 4 : 0), tint, tint * 0.98, tint * 0.95, 0);
+          put(p, T.BALCONY, x, storeyY(lk, j), z, yawOf(best), 0, 0, nb * lk.colW - 0.12, lk.floorH, depth, (closed ? 1 : open2) | (top ? 4 : 0), tint, tint * 0.98, tint * 0.95, 0);
           for (let k = k0; k < k0 + nb; k++) covered.add(`${best.i}:${k}:${j}`);
         }
-        if (jStorey >= j0) balc = { w: best, uc, width: nb * lk.colW - 0.12, depth, y: jStorey * lk.floorH };
+        if (jStorey >= j0) balc = { w: best, uc, width: nb * lk.colW - 0.12, depth, y: storeyY(lk, jStorey) };
       }
     }
 
@@ -640,7 +642,7 @@ export class FacadeKit {
             const [x, z] = at(w, (k + 0.5) * lk.colW);
             for (let j = j0; j <= j1; j++) {
               const parts = (1 << (kind - 1)) | (j === j0 ? 1 << (2 * kind + 1) : 0) | (j === j1 ? 1 << (2 * kind + 2) : 0);
-              put(p, T.BAY, x, j * lk.floorH, z, yawOf(w), 0, 0, width, lk.floorH, 1, parts, tt, tt, tt * 0.98, lo);
+              put(p, T.BAY, x, storeyY(lk, j), z, yawOf(w), 0, 0, width, lk.floorH, 1, parts, tt, tt, tt * 0.98, lo);
               covered.add(`${w.i}:${k}:${j}`);
             }
           }
@@ -845,10 +847,10 @@ export class FacadeKit {
       const fr = kHs(s, 753);
       const lo = fr < f(0.55) ? L.ACM - L.RENDER : L.ACM2 - L.RENDER;
       const ft = fr < f(0.3) ? 1.12 : fr < f(0.55) ? 0.94 : 1.0;
-      const y0 = 3.02, y1 = Math.min(lk.floorH * 1.26, 4.15);
+      const y0 = 3.02, y1 = Math.min(storeyY(lk, 1.26), 4.15);
       // the second band: from the head of the first floor's windows to under the second's sills
-      const s0 = (1.3 + lk.winH) * lk.floorH + 0.12, s1 = 2.3 * lk.floorH - 0.12;
-      const second = b.kind === 2 && lk.fH > 2.6 * lk.floorH && !lk.curtain && s1 - s0 > 0.5 && kHs(s, 755) < f(0.45);
+      const s0 = storeyY(lk, 1.3 + lk.winH) + 0.12, s1 = storeyY(lk, 2.3) - 0.12;
+      const second = b.kind === 2 && lk.fH > storeyY(lk, 2.6) && !lk.curtain && s1 - s0 > 0.5 && kHs(s, 755) < f(0.45);
       for (const w of W) {
         if (!w.shop || w.len < 2) continue;
         const [x, z] = at(w, (w.u0 + w.u1) / 2);
@@ -916,8 +918,8 @@ export class FacadeKit {
           if (stair) {
             // tall narrow window at every half landing
             const sw = 0.26 * lk.colW, sh = 0.62 * lk.floorH;
-            for (let j = 2; (j - 0.2 + 0.62) * lk.floorH <= lk.fH - 0.9; j++) {
-              const y = (j - 0.2) * lk.floorH;
+            for (let j = 2; storeyY(lk, j - 0.2 + 0.62) <= lk.fH - 0.9; j++) {
+              const y = storeyY(lk, j - 0.2);
               put(p, T.FRAME, x, y, z, yaw, 0, 0, sw, sh, 0, fParts, fTint, fTint, fTint, 0);
               if (lk.bars && j <= 2) put(p, T.BARS, x, y, z, yaw, 0, 0, sw, sh, 0, 0, bt[0], bt[1], bt[2], 0);
             }
@@ -925,7 +927,7 @@ export class FacadeKit {
           }
           for (let j = b.kind === 5 ? 0 : Math.max(1, lk.podStoreys); j <= jTop; j++) {
             if (covered.has(`${w.i}:${k}:${j}`)) continue;
-            const y = (j + 0.3) * lk.floorH, wh = lk.winH * lk.floorH;
+            const y = storeyY(lk, j + 0.3), wh = lk.winH * lk.floorH;
             put(p, T.FRAME, x, y, z, yaw, 0, 0, ww, wh, 0, fParts, fTint, fTint, fTint, 0);
             if (lk.bars && j <= 2) put(p, T.BARS, x, y, z, yaw, 0, 0, ww, wh, 0, 0, bt[0], bt[1], bt[2], 0);
             if (b.kind === 5) put(p, T.RAIL, x, y, z, yaw, 0, 0, ww, 0.42, 0, 0, 1, 1, 1, 0);
@@ -936,14 +938,14 @@ export class FacadeKit {
           const k0 = Math.ceil(w.u0 / lk.colW), k1 = Math.floor(w.u1 / lk.colW);
           for (let k = Math.max(0, k0 - 1); k <= k1; k++) {
             if (k === 0 && lk.stairOK) continue;
-            for (let j = 1; (j * lk.floorH + 0.84) <= lk.fH - 0.9; j++) {
+            for (let j = 1; (storeyY(lk, j) + 0.84) <= lk.fH - 0.9; j++) {
               const acS = kHc(s, k, j, 71);
               if (acS >= 0.14 || covered.has(`${w.i}:${k}:${j}`)) continue;
               const uc = (k + 0.5) * lk.colW - (acS - 0.1) * 3.0;
               if (uc - 0.45 < w.u0 || uc + 0.6 > w.u1 || !open(w, uc)) continue;
               const [x, z] = at(w, uc);
               const g = 0.92 + 0.1 * kH1(f(k * 3.7 + j + s));
-              put(p, T.AC, x, j * lk.floorH + 0.28, z, yaw, 0, 0, 0, 0, 0, 0, g, g, g * 0.98, 0);
+              put(p, T.AC, x, storeyY(lk, j) + 0.28, z, yaw, 0, 0, 0, 0, 0, 0, g, g, g * 0.98, 0);
             }
           }
         }
@@ -966,7 +968,7 @@ export class FacadeKit {
         const [px, pz] = at(w, ur);
         const yaw = yawOf(w);
         const ox = px + w.nx * 0.075, oz = pz + w.nz * 0.075;
-        const topY = jStorey * lk.floorH + 1.6;
+        const topY = storeyY(lk, jStorey) + 1.6;
         // the alleys' gas risers are mostly painted rust brown, some city-gas yellow
         const brown = kH1(mul(s, 65.3)) < 0.6;
         const gt: [number, number, number, number] = brown ? [0.37, 0.07, 0.045, L.PAINT] : [1, 1, 1, L.GAS];
@@ -978,9 +980,9 @@ export class FacadeKit {
         const bLen = 0.55 + 0.5 * kH1(mul(s, 66.7));
         const bOk = ur + bSide * (bLen + 0.1) > w.u0 && ur + bSide * (bLen + 0.1) < w.u1 && dase;
         for (let j = lk.piloti ? 1 : 0; j <= jStorey; j++) {
-          put(p, T.FIT, ox, j * lk.floorH + 1.15, oz, yaw, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0);
-          put(p, T.FIT, ox, j * lk.floorH + 2.4, oz, yaw, 0, 0, 0, 0, 0, 16, 1, 1, 1, 0);
-          if (bOk && j >= 1) put(p, T.PIPE, ox, j * lk.floorH + 0.82, oz, along(w) + (bSide < 0 ? Math.PI : 0), 0, -Math.PI / 2, 0.016, bLen, 0.016, 0, gt[0], gt[1], gt[2], gt[3]);
+          put(p, T.FIT, ox, storeyY(lk, j) + 1.15, oz, yaw, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0);
+          put(p, T.FIT, ox, storeyY(lk, j) + 2.4, oz, yaw, 0, 0, 0, 0, 0, 16, 1, 1, 1, 0);
+          if (bOk && j >= 1) put(p, T.PIPE, ox, storeyY(lk, j) + 0.82, oz, along(w) + (bSide < 0 ? Math.PI : 0), 0, -Math.PI / 2, 0.016, bLen, 0.016, 0, gt[0], gt[1], gt[2], gt[3]);
         }
         // electric meter box on the wall beside it
         if (housing && kH1(mul(s, 63.7)) < 0.7) {

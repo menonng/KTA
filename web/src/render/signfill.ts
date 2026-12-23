@@ -27,6 +27,7 @@
 import type { SignAtlas, SignInst } from './signs';
 import { padOf, terrainT } from './terrain';
 import { kHs, look, walls, type Look, type Wall } from './kit/facade';
+import { BLD_HEAD, storeyOf, storeysAt, storeyY } from './storey';
 
 /** A building as World::facade_cell lists it. */
 export interface FillBld {
@@ -38,6 +39,8 @@ export interface FillBld {
   zone: number;
   kind: number;
   style: number;
+  ground: number;
+  storey: number;
   pts: Float32Array;
   /** Per wall: 1 a street-facing shop wall, 2 an apartment gable, 3 / 4 a street wall with no
    * shop on a main road / a back street (not apartment blocks, not use sites), 0 otherwise. */
@@ -145,7 +148,7 @@ function lookOf(b: FillBld) {
     const s = { ...b, id: -1, cx: 0, cz: 0, r: 0 };
     const lk = look(s);
     if (b.row) {
-      if (b.row.storey) lk.floorH = Math.round(b.row.storey * 20) / 20;
+      if (b.row.storey) lk.floorH = lk.groundH = Math.round(b.row.storey * 20) / 20;
       if (b.row.winH) lk.winH = b.row.winH;
       if (b.row.winW) lk.winW = b.row.winW;
       if (b.row.bay) lk.colW = b.row.bay;
@@ -220,6 +223,7 @@ export function makeSignFill(atlas: SignAtlas) {
     if (b.site === 1 || b.zone >= 6) return out; // (schools and universities: none)
 
     const { floorH: fh, winH, winW, colW } = lk;
+    const Y = (j: number) => storeyY(lk, j);
     /** Something stands right before the wall at u (another building: nobody would see a sign). */
     const shut = (w: Wall, u: number) => {
       const t = Math.max(0.05, Math.min(w.len - 0.05, u)) / w.len;
@@ -246,12 +250,12 @@ export function makeSignFill(atlas: SignAtlas) {
     /** The solid band over storey s's windows (s = 1: the 2nd floor): up to the next row's sills,
      * on the top storey to the parapet's head. */
     const band = (s: number): [number, number] => {
-      const lo = Math.max((s + 0.3 + winH) * fh + 0.04, FASCIA_TOP);
-      const next = (s + 1.3) * fh < lk.fH - 0.9; // (the shader paints glass up to 0.9 m under the roof)
-      return [lo, next ? (s + 1.3) * fh - 0.04 : b.h + 0.1];
+      const lo = Math.max(Y(s + 0.3 + winH) + 0.04, FASCIA_TOP);
+      const next = Y(s + 1.3) < lk.fH - 0.9; // (the shader paints glass up to 0.9 m under the roof)
+      return [lo, next ? Y(s + 1.3) - 0.04 : b.h + 0.1];
     };
     /** Storeys with a row of windows (or room for one). */
-    const lv = Math.max(1, Math.floor((lk.fH + 0.15) / fh - 0.3 - winH) + 1);
+    const lv = Math.max(1, Math.floor(storeyOf(lk, lk.fH + 0.15) - 0.3 - winH) + 1);
 
     // ---- ground floor: as the map has it, on the wall
     const upper: typeof mine = [], standing: typeof mine = [];
@@ -337,7 +341,7 @@ export function makeSignFill(atlas: SignAtlas) {
           let y: number, h = s.h;
           if (glass) {
             h = Math.min(h, winH * fh - 0.2);
-            y = (st + 0.3 + winH / 2) * fh;
+            y = Y(st + 0.3 + winH / 2);
           } else {
             const [lo, hi] = band(st);
             h = Math.min(h, hi - lo - 0.04);
@@ -421,7 +425,7 @@ export function makeSignFill(atlas: SignAtlas) {
         const let_ = rnd(1000 + salt) < P[s - 1] * less;
         const [lo, hi] = band(s);
         const h = Math.min(1.35, tall * (hi - lo), hi - lo - 0.06), y = hi > b.h ? lo + 0.05 + h / 2 : (lo + hi) / 2;
-        const y0 = (s + 0.3) * fh, y1 = (s + 0.3 + winH) * fh;
+        const y0 = Y(s + 0.3), y1 = Y(s + 0.3 + winH);
         const board = !tower && s === 1 && lk.fH < 17 && y1 - y0 < 2.4 && rnd(1001 + salt) < (BOARD_P[z] ?? 0) * (main ? 2 : 1);
         for (let q = 0; q < units; q++) {
           const r = 1002 + salt * 8 + q * 101;
@@ -448,7 +452,7 @@ export function makeSignFill(atlas: SignAtlas) {
           const lettering = () => {
             const g = art(sheets, 9), gh = Math.min(0.95, winH * fh - 0.35);
             const gw = Math.min(uw - 0.5, Math.max(1.9, gh * g.aspect));
-            const gy = (s + 0.3 + winH * 0.5) * fh;
+            const gy = Y(s + 0.3 + winH * 0.5);
             if (gh < 0.5 || !clear(um, gw, gy - gh / 2, gy + gh / 2)) return;
             sign(g, um, 0.06, gy, gw, gh);
             stats.sheets++;
@@ -472,7 +476,7 @@ export function makeSignFill(atlas: SignAtlas) {
     if (!any && added > 0 && k !== 1 && !tower && lv >= 3 && blades.length) {
       const { w, main } = fronts[0];
       const v = blades[Math.floor(rnd(83) * blades.length)], u = 0.55, sw = 0.72;
-      const top = Math.min(b.h - 0.2, (3.3 + winH) * fh), sh = Math.min(top - FASCIA_TOP - 0.1, sw * v.aspect);
+      const top = Math.min(b.h - 0.2, Y(3.3 + winH)), sh = Math.min(top - FASCIA_TOP - 0.1, sw * v.aspect);
       const y0 = FASCIA_TOP + 0.1, off = 0.62;
       if (rnd(81) < (main ? BLADE_MAIN : BLADE_BACK) && sh > 2 && w.len > 5) {
         if (!taken(w, [u - 0.3, u + 0.3, y0, y0 + sh]) && put({ x: 0, y: 0, z: 0, yaw: Math.atan2(w.nx, w.nz) - Math.PI / 2, w: sw, h: sh, label: v.l, vertical: true, mount: 0 }, w, u, off, y0 + sh / 2, sw, sh, { fill: 1 })) stats.blades++;
@@ -527,8 +531,8 @@ export function signBuildings(game: { ground_cell_size(): number; facade_cell(cx
     let o = 0, w = 0;
     while (o < d.length) {
       const n = d[o + 1], seed = d[o + 3];
-      const b: FillBld = { id: d[o], n, h: d[o + 2], seed, zone: Math.floor(seed / 8192), kind: d[o + 4], style: d[o + 5], levels: d[o + 6], pts: new Float32Array(n * 2), shop: new Uint8Array(n), road: new Uint8Array(n), site: 0, x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };
-      o += 7;
+      const b: FillBld = { id: d[o], n, h: d[o + 2], seed, zone: Math.floor(seed / 8192), kind: d[o + 4], style: d[o + 5], levels: d[o + 6], ...storeysAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), road: new Uint8Array(n), site: 0, x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };
+      o += BLD_HEAD;
       for (let i = 0; i < n; i++) {
         const x = (b.pts[i * 2] = d[o]), z = (b.pts[i * 2 + 1] = d[o + 1]);
         (b.x0 = Math.min(b.x0, x)), (b.x1 = Math.max(b.x1, x)), (b.z0 = Math.min(b.z0, z)), (b.z1 = Math.max(b.z1, z));

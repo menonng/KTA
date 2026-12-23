@@ -39,6 +39,7 @@ import { CAR_HALF, type CarInst } from './traffic';
 import { CAR_TYPES, paintFor } from './cars';
 import { markSurface } from './viewcull';
 import { Q } from '../settings';
+import { BLD_HEAD, storeysAt } from './storey';
 
 const f = Math.fround;
 const mul = (s: number, k: number) => f(f(s) * f(k));
@@ -256,8 +257,8 @@ export class Piloti {
     let o = 0;
     while (o < d.length) {
       const id = d[o], n = d[o + 1];
-      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
-      o += 7;
+      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
+      o += BLD_HEAD;
       let sx = 0, sz = 0;
       for (let i = 0; i < n; i++) {
         b.pts[i * 2] = d[o];

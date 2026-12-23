@@ -389,29 +389,30 @@ if (uFacRect.w > 0.0) {
 float fTab = step(0.5, fP0.a);
 float fMat = mod(fType, 8.0);
 float fFen = floor(fType / 8.0);
-float floorH = 3.3;
+// The storeys: the height of the ground floor and of each floor over it, from the core
+// (kta_core::storey: as many as the register counts; the kit, the glass and the signs read the
+// same two numbers). fOff: how far the upper floors stand over j * floorH.
+float floorH = vFacadeId.w * 0.001;
+float fGr = vFacadeId.z * 0.001;
 float colW = 2.2 + kHs(fSeed, 21u) * 1.8;
 // Vertical fins and ribbon mullions stand closer than the bays of punched windows.
 if (fFen > 1.5 && fFen < 2.5) colW = 1.25 + kHs(fSeed, 21u) * 0.75;
 else if (fFen > 0.5 && fFen < 1.5) colW = 1.3 + kHs(fSeed, 21u) * 0.6;
-// Schools: 3.6 m storeys of classrooms in regular bays. Campus halls: taller storeys (lecture
-// rooms, studios), wider bays.
-if (fZone > 6.5) { floorH = 4.0; colW = 2.8 + kHs(fSeed, 21u) * 1.4; }
-else if (fZone > 5.5) { floorH = 3.6; colW = 3.0 + kHs(fSeed, 21u) * 0.5; }
-// Office towers: 3.6-4.2 m storeys.
-else if ((fZone > 2.5 && fZone < 3.5 || fKind == 6.0) && fH > 24.0) floorH = 3.6 + 0.6 * kHs(fSeed, 29u);
-// Apartment blocks (kta_core::complex): 2.8 m storeys whatever the district; the era rides in the
+// Schools: classrooms in regular bays. Campus halls (lecture rooms, studios): wider bays.
+if (fZone > 6.5) { colW = 2.8 + kHs(fSeed, 21u) * 1.4; }
+else if (fZone > 5.5) { colW = 3.0 + kHs(fSeed, 21u) * 0.5; }
+// Apartment blocks (kta_core::complex): the era rides in the
 // top two bits of the seed's low byte (0 1970s-80s slab, 1 1990s-2000s, 2 2010s tower, 3 corridor
 // access), the same for every block of a complex. Bit 3 of the kind marks a gable end (fAptGab).
 float fEra = floor(mod(fSeed, 256.0) / 64.0);
 float fAptGab = fKind == 5.0 ? fShopE : 0.0;
 if (fKind == 5.0) {
-  floorH = 2.8;
   colW = fEra < 0.5 ? 3.3 + 0.5 * kHs(fSeed, 21u) : fEra < 1.5 ? 2.9 + 0.5 * kHs(fSeed, 21u) : fEra < 2.5 ? 2.6 + 0.4 * kHs(fSeed, 21u) : 3.0;
 }
 if (fP2.r > 0.0) colW = fP2.r * 25.5;
-if (fP2.g > 0.0) floorH = fP2.g * 12.75;
-vec2 gp = vec2(fU / colW, fV / floorH);
+if (fP2.g > 0.0) { floorH = fP2.g * 12.75; fGr = floorH; }
+float fOff = fGr - floorH;
+vec2 gp = vec2(fU / colW, fV < fGr ? fV / fGr : 1.0 + (fV - fGr) / floorH);
 vec2 gw = fwidth(gp);
 float farF = smoothstep(0.2, 0.6, max(gw.x, gw.y));
 // Rooms behind the glass (furniture, shelves of goods, floor seams, blinds, curtains) are made of
@@ -551,10 +552,10 @@ if (fRoof > 0.5) {
 #if KTA_FACMIX
   if (fTab < 0.5 && fKind != 5.0 && fFen < 2.5 && fZone > 0.5 && fZone < 4.5 && fH >= 9.0) {
     float mk = kHs(fSeed, 401u);
-    float baseTop = floorH * (fH >= 16.0 && kHs(fSeed, 407u) < 0.55 ? 3.0 : 2.0);
+    float baseTop = floorH * (fH >= 16.0 && kHs(fSeed, 407u) < 0.55 ? 3.0 : 2.0) + fOff;
     float stripW = colW * (1.0 + floor(kHs(fSeed, 409u) * 2.0));
     bool baseOn = (mk < 0.22 || (mk > 0.42 && mk < 0.52 && fH >= 15.0)) && fV < baseTop && fH > baseTop + floorH;
-    bool stripOn = mk > 0.22 && mk < 0.52 && fU < stripW && fV >= floorH;
+    bool stripOn = mk > 0.22 && mk < 0.52 && fU < stripW && fV >= fGr;
     if (stripOn) {
       float sm = kHs(fSeed, 403u);
       fMatW = sm < 0.6 ? 6.0 : sm < 0.85 ? 3.0 : 0.0;
@@ -702,7 +703,7 @@ if (fRoof > 0.5) {
       band = step(fH - 1.4, fV);
     }
     wcol = wcol / max(tint, vec3(0.01)) * mix(body, acc, band * 0.85);
-    if (fEra > 1.5 && fEra < 2.5 && fV < 2.0 * floorH) {
+    if (fEra > 1.5 && fEra < 2.5 && fV < 2.0 * floorH + fOff) {
       // the stone base: granite slabs in courses
       vec2 sq = vec2(fU / 1.2, fV / 0.6);
       float sj = max(kPulse(sq.x, 0.0, 0.02, fwidth(sq.x)), kPulse(sq.y, 0.0, 0.03, fwidth(sq.y)));
@@ -783,7 +784,7 @@ if (fRoof > 0.5) {
     // and up the stair tower at one end of the block, as the 교사동 repaint schemes go.
     float sr = kH1(fSeed * 29.3);
     vec3 acc = sr < 0.3 ? vec3(0.6, 0.33, 0.23) : sr < 0.55 ? vec3(0.4, 0.53, 0.42) : sr < 0.8 ? vec3(0.36, 0.45, 0.6) : vec3(0.72, 0.58, 0.33);
-    float spandrel = kPulse(fract(gp.y), 0.03, 0.27, gw.y) * step(floorH, fV) * step(0.9, fH - fV);
+    float spandrel = kPulse(fract(gp.y), 0.03, 0.27, gw.y) * step(fGr, fV) * step(0.9, fH - fV);
     // (kPulse is periodic: a single strip needs a plain edge.)
     float tower = 1.0 - smoothstep(4.0, 4.0 + 2.0 * fwidth(fU), fU);
     float lum = dot(texture(tWallA, vec3(wuv, layer)).rgb, vec3(0.33));
@@ -791,7 +792,7 @@ if (fRoof > 0.5) {
   }
   if (fZone > 6.5 && fBrick > 0.5) {
     // Campus brick halls: exposed concrete floor bands between the brick.
-    float slab = kPulse(fract(gp.y), 0.0, 0.07, gw.y) * step(floorH * 0.9, fV);
+    float slab = kPulse(fract(gp.y), 0.0, 0.07, gw.y) * step(fGr - 0.1 * floorH, fV);
     fCol = mix(fCol, texture(tWallA, vec3(wuv * 0.7, 6.0)).rgb * 0.95, slab * 0.9);
   }
   fNt = normalize(mix(fNt, vec3(0.0, 0.85, 0.53), band * (1.0 - farF) * step(1.0, gp.y)));
@@ -801,9 +802,9 @@ if (fRoof > 0.5) {
   // glass between slim stone piers (3). Surveyed buildings say which, and how many storeys.
   float podK = fTab > 0.5 ? floor(fP0.g * 255.0 + 0.5)
              : ((fZone > 2.5 && fZone < 3.5) || fKind == 6.0 || fFen > 1.5) && (fH > 20.0 || fFen > 2.5) && fKind != 5.0 && fZone < 5.5 ? (kHs(fSeed, 359u) < 0.3 ? 3.0 : 1.0) : 0.0;
-  float podH = podK > 0.5 ? floorH * (fP3.a > 0.0 ? floor(fP3.a * 255.0 + 0.5) : fH > 60.0 && kHs(fSeed, 353u) < 0.5 ? 2.0 : 1.0) : 0.0;
+  float podH = podK > 0.5 ? floorH * (fP3.a > 0.0 ? floor(fP3.a * 255.0 + 0.5) : fH > 60.0 && kHs(fSeed, 353u) < 0.5 ? 2.0 : 1.0) + fOff : 0.0;
   // (apartment blocks have flats on the ground floor too)
-  float fBase = fKind == 5.0 ? 0.0 : max(floorH, podH);
+  float fBase = fKind == 5.0 ? 0.0 : max(fGr, podH);
   bool lobby = !shop && fV < podH;
   float frR = kH1(fSeed * 47.1);
   vec3 frameC = (fZone > 2.5 && fZone < 3.5) || fMat > 5.5 || fFen > 0.5 ? (frR < 0.6 ? vec3(0.05, 0.055, 0.06) : vec3(0.42, 0.44, 0.46))
@@ -817,7 +818,7 @@ if (fRoof > 0.5) {
   vec2 glF = vec2(0.0), glC = vec2(1.0);
   vec4 glR = vec4(0.0);
   vec3 glI = vec3(0.0);
-  if ((fV < floorH && shop) || lobby) {
+  if ((fV < fGr && shop) || lobby) {
     // Ground floor: granite cladding, aluminum frames, deep shop interiors. Lobbies: taller
     // glazing in wider bays, the office floor's lights behind.
     vec2 guv = vec2(fU, fV) / 2.0;
@@ -1021,7 +1022,7 @@ if (fRoof > 0.5) {
     // Tint (material bits): blue-green, grey, silver mirror, bronze, green, dark blue, clear, gold.
     float pv = kHs(fSeed, 127u);
     float pw = colW > 0.0 && fP2.r > 0.0 ? colW : pv < 0.2 ? 0.9 + pv : pv < 0.75 ? 1.2 + (pv - 0.2) * 0.8 : 1.5 + (pv - 0.75) * 1.2;
-    vec2 cg = vec2(fU / pw, (fV - floorH) / floorH);
+    vec2 cg = vec2(fU / pw, (fV - fGr) / floorH);
     vec2 cgw = fwidth(cg);
     // Surveyed rows: flags 1 proud caps, 2 glass all the way (no spandrel band).
     float fFl = floor(fP4.a * 255.0 + 0.5);
@@ -1071,8 +1072,8 @@ if (fRoof > 0.5) {
     {
       float g0 = spanOn > 0.5 ? 0.265 : 0.03;
       vec2 ci = floor(cg);
-      glG = glassC; glF = vec2(fU, fV); glC = vec2(pw, floorH); glO = floorH; glK = 2.0;
-      glR = vec4((ci.x + capW) * pw, floorH * (1.0 + ci.y + g0), (ci.x + 1.0) * pw, floorH * (2.0 + ci.y));
+      glG = glassC; glF = vec2(fU, fV); glC = vec2(pw, floorH); glO = fGr; glK = 2.0;
+      glR = vec4((ci.x + capW) * pw, fGr + floorH * (ci.y + g0), (ci.x + 1.0) * pw, fGr + floorH * (1.0 + ci.y));
       glI = inside * max(level, 0.04);
     }
   } else if (fV >= fBase) {
@@ -1218,8 +1219,8 @@ if (fRoof > 0.5) {
       // [glass damage] punched, ribbon and fin windows (render/glassfx.ts)
       {
         vec2 ci = floor(gpG);
-        glG = aptCorr > 0.5 ? 0.0 : glassA; glF = gpG * vec2(colW, floorH); glC = vec2(colW, floorH); glS = stairB * 0.5 * floorH;
-        glR = vec4((ci.x + 0.5 - winW * 0.5) * colW, (ci.y + 0.3) * floorH, (ci.x + 0.5 + winW * 0.5) * colW, (ci.y + 0.3 + winH) * floorH);
+        glG = aptCorr > 0.5 ? 0.0 : glassA; glF = gpG * vec2(colW, floorH) + vec2(0.0, fOff); glO = fOff; glC = vec2(colW, floorH); glS = stairB * 0.5 * floorH;
+        glR = vec4((ci.x + 0.5 - winW * 0.5) * colW, (ci.y + 0.3) * floorH + fOff, (ci.x + 0.5 + winW * 0.5) * colW, (ci.y + 0.3 + winH) * floorH + fOff);
         glK = (fKind == 7.0 || stairB > 0.5) ? 3.0 : (fZone < 1.5 || (fZone > 3.5 && fZone < 4.5) || (fZone > 1.5 && fZone < 2.5 && fH <= 15.0)) ? 0.0 : fH > 40.0 ? 2.0 : 1.0;
         glI = inside * level;
       }
@@ -1935,8 +1936,8 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     if (Q.relief) Object.assign(s.uniforms, RELIEF); // surface relief (render/relief.ts)
     if (Q.interiors) Object.assign(s.uniforms, ROOM_HQ); // 최상 baked rooms (render/interiors-ultra.ts)
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aFacade;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade.xy;\nvFacadeId = aFacade.zw;\nvWP = (modelMatrix * vec4(position, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * normal);\n' + PAD_VARYING);
+      .replace('#include <common>', '#include <common>\nattribute vec4 aFacade;\nattribute vec2 aStorey;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade.xy;\nvFacadeId = vec4(aFacade.zw, aStorey);\nvWP = (modelMatrix * vec4(position, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * normal);\n' + PAD_VARYING);
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
@@ -1948,7 +1949,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-20-q' + Q.shader + reliefKey() + roomHQKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-21-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 
@@ -2238,6 +2239,8 @@ export class ChunkStream {
     const nrm = new Int8Array(buf, d[2], d[3]).slice();
     const att = new Uint16Array(buf, d[4], d[5]).slice();
     const idx = new Uint16Array(buf, d[6], d[7]).slice();
+    const sty = new Uint16Array(buf, d[11], d[12]).slice();
+    g.setAttribute('aStorey', new THREE.BufferAttribute(sty, 2).onUpload(disposeArray));
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3).onUpload(disposeArray));
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true).onUpload(disposeArray));
     g.setAttribute('aFacade', new THREE.BufferAttribute(att, 4).onUpload(disposeArray));
