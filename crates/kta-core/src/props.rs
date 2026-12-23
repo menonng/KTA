@@ -1785,15 +1785,22 @@ impl Props {
             .map(|n| [n.x, n.z])
             .collect();
         let main_arm = |roads: &[usize]| roads.iter().any(|&r| matches!(m.roads[r].kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY));
-        let main_count = |roads: &[usize]| roads.iter().filter(|&&r| matches!(m.roads[r].kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY)).count();
+        // Arms of main roads at a vertex. Three make a junction; two are one street running past an
+        // alley's mouth, however many ways the map cuts it into there.
+        let main_arms = |list: &[(usize, usize)]| {
+            let main = |&&(r, _): &&(usize, usize)| matches!(m.roads[r].kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY);
+            list.iter().filter(main).map(|&(r, v)| if v == 0 || v + 1 == m.roads[r].pts.len() { 1 } else { 2 }).sum::<usize>()
+        };
+        let fork: Vec<bool> = jlist.iter().map(|j| main_arms(&j.1) >= 3).collect();
         let signal_grid = PtGrid::new(32.0, &signal_nodes);
         let signalised: Vec<bool> = jlist
             .iter()
-            .map(|(jp, _, roads)| {
+            .zip(&fork)
+            .map(|((jp, _, roads), &fork)| {
                 // Signals stand where main roads meet, or right on a signal node: a lane that
                 // merely joins an avenue near a signalled junction has none of its own.
                 let near = |r: f32| signal_grid.any_within(*jp, r);
-                main_arm(roads) && ((main_count(roads) >= 2 && near(24.0)) || near(8.0))
+                main_arm(roads) && ((fork && near(24.0)) || near(8.0))
             })
             .collect();
         // Marked crossings from the map (signalled or zebra): where people actually cross.
@@ -1851,61 +1858,134 @@ impl Props {
             if diff < std::f32::consts::FRAC_PI_4 || diff > 3.0 * std::f32::consts::FRAC_PI_4 { 0.0 } else { 1.0 }
         };
         let mut cw_cells: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
-        for (i, (jp, list, roads)) in jlist.iter().enumerate() {
+        // road and outward direction of each crossing placed
+        let mut cw_road: Vec<(usize, P2)> = Vec::new();
+        let vkey = |p: P2| ((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32);
+        let site_at: FastMap<(i32, i32), i32> = jlist.iter().zip(&site_of).map(|((p, ..), &s)| (vkey(*p), s)).collect();
+        // the signalled junctions first: a signal on the street beside one is that junction's own;
+        // then the signalled crossings between junctions, and the crossings without signals last
+        let mut order: Vec<usize> = (0..jlist.len()).collect();
+        order.sort_by_key(|&i| (site_of[i] < 0, !fork[i]));
+        for i in order {
+            let (jp, list, roads) = &jlist[i];
             let jp = *jp;
             let max_half = roads.iter().map(|&r| m.roads[r].width * 0.5).fold(0.0, f32::max);
             let site = site_of[i];
+            // (crossings placed so far within `r` of p)
+            let placed = |cw: &[f32], cells: &HashMap<(i32, i32), Vec<usize>>, p: P2, r: f32| -> Vec<usize> {
+                let n = (r / 16.0).ceil() as i32;
+                let c = ((p[0] / 16.0).floor() as i32, (p[1] / 16.0).floor() as i32);
+                (-n..=n).flat_map(|dz| (-n..=n).map(move |dx| (c.0 + dx, c.1 + dz))).filter_map(|k| cells.get(&k)).flatten().copied().filter(|&at| crate::geom::dist2([cw[at], cw[at + 1]], p) < r * r).collect()
+            };
+            if !fork[i] && site >= 0 && !placed(&self.crosswalks, &cw_cells, jp, 32.0).is_empty() {
+                continue;
+            }
             if site >= 0 {
                 self.signal_points.extend_from_slice(&[jp[0], jp[1], max_half, site as f32]);
             }
-            for &(ri, vi) in list {
-                let r = &m.roads[ri];
-                let base = r.kind & !ONEWAY;
-                if !matches!(base, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK) {
+            // a signal or a crossing between junctions: one band, not one each side
+            let mut one_done = false;
+            for &(ri0, vi) in list {
+                if !matches!(m.roads[ri0].kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK) {
                     continue;
                 }
-                let oneway = r.kind & ONEWAY != 0;
-                for nb in [vi.wrapping_sub(1), vi + 1] {
-                    if nb >= r.pts.len() {
+                for out in [false, true] {
+                    // Along the arm to where the crossing fits: over the vertices where only
+                    // alleys join and on to the next way of the street, but not past the next
+                    // junction (then this is a stub inside one crossing, or too short for one).
+                    let mut path: Vec<(P2, P2, usize, bool)> = Vec::new();
+                    let (mut r, mut k, mut fwd, mut arc) = (ri0, vi, out, 0.0f32);
+                    let mut inside = false;
+                    let reach = max_half + 2.5 + 26.0;
+                    while arc < reach.max(42.0) {
+                        let pts = &m.roads[r].pts;
+                        let n = if fwd { k + 1 } else { k.wrapping_sub(1) };
+                        if n >= pts.len() {
+                            break;
+                        }
+                        path.push((pts[k], pts[n], r, fwd));
+                        arc += crate::geom::dist2(pts[k], pts[n]).sqrt();
+                        k = n;
+                        let here = verts.get(&vkey(pts[n])).map_or(&[][..], |l| l.as_slice());
+                        if here.len() > 1 && main_arms(here) >= 3 {
+                            inside = site >= 0 && site_at.get(&vkey(pts[n])) == Some(&site) && arc < 40.0;
+                            break;
+                        }
+                        if (fwd && n + 1 == pts.len()) || (!fwd && n == 0) {
+                            let d = crate::geom::dist2(path[path.len() - 1].0, pts[n]).sqrt().max(1e-3);
+                            let (a, b) = (path[path.len() - 1].0, pts[n]);
+                            let t = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+                            let next = here.iter().find_map(|&(o, v)| {
+                                let (q, me) = (&m.roads[o], &m.roads[r]);
+                                let of = v == 0;
+                                if o == r || q.pts.len() < 2 || !(of || v + 1 == q.pts.len()) || !matches!(q.kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK) || (q.kind ^ me.kind) & ONEWAY != 0 || (q.kind & ONEWAY != 0 && of != fwd) {
+                                    return None;
+                                }
+                                let e = q.pts[if of { 1 } else { v - 1 }];
+                                let l = crate::geom::dist2(e, b).sqrt().max(1e-3);
+                                (((e[0] - b[0]) * t[0] + (e[1] - b[1]) * t[1]) / l > 0.7).then_some((o, v, of))
+                            });
+                            let Some((o, v, of)) = next else { break };
+                            (r, k, fwd) = (o, v, of);
+                        }
+                    }
+                    if inside {
                         continue;
                     }
-                    // Along the road to where the crossing fits (off + 4 m out). Closely
-                    // spaced vertices are walked over; another junction before that point
-                    // means this is a stub inside the crossing.
-                    let off = max_half + 2.5;
-                    let step = if nb == vi + 1 { 1isize } else { -1 };
-                    let (mut k, mut arc, mut q) = (vi as isize, 0.0f32, None);
-                    loop {
-                        let j = k + step;
-                        if j < 0 || j as usize >= r.pts.len() {
+                    // the first place along it, behind the corner, whose band is clear of the lanes
+                    // of every other street (a skewed corner lies further out)
+                    let mut found = None;
+                    let mut s = max_half + 4.5;
+                    while s < (max_half + 4.5 + 16.0).min(arc - 2.0) {
+                        let mut rest = s;
+                        let Some(&(a, b, r, fwd)) = path.iter().find(|e| {
+                            let l = crate::geom::dist2(e.0, e.1).sqrt();
+                            if rest <= l {
+                                return true;
+                            }
+                            rest -= l;
+                            false
+                        }) else {
+                            break;
+                        };
+                        let l = crate::geom::dist2(a, b).sqrt().max(1e-3);
+                        let dir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+                        let p = [a[0] + dir[0] * rest, a[1] + dir[1] * rest];
+                        if m.levels.is_some() && m.road_lift(r, p).abs() > 0.3 {
+                            break; // (nobody crosses a ramp or a cutting)
+                        }
+                        let half = m.roads[r].width * 0.5;
+                        let link = m.roads[r].kind & !ONEWAY == road::LINK;
+                        let clear = (-4..=4).all(|k| {
+                            let o = k as f32 * 0.25 * (half - 0.8);
+                            [-1.8f32, 1.8].iter().all(|e| {
+                                let q = [p[0] - dir[1] * o + dir[0] * e, p[1] + dir[0] * o + dir[1] * e];
+                                !ctx.ix.road_grid.at(q).iter().any(|&id| {
+                                    let g = &ctx.ix.road_segs[id as usize];
+                                    if g.road as usize == r || !matches!(g.kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK) {
+                                        return false;
+                                    }
+                                    let gl = crate::geom::dist2(g.a, g.b).sqrt().max(1e-3);
+                                    let c = ((g.b[0] - g.a[0]) * dir[0] + (g.b[1] - g.a[1]) * dir[1]) / gl;
+                                    let h = g.half - 0.5;
+                                    (c.abs() < 0.87 || link || g.kind & !ONEWAY == road::LINK) && h > 0.0 && crate::geom::dist2(closest_on_segment(q, g.a, g.b).0, q) < h * h
+                                })
+                            })
+                        });
+                        if clear {
+                            found = Some((p, dir, r, fwd));
                             break;
                         }
-                        let (a, b) = (r.pts[k as usize], r.pts[j as usize]);
-                        let l = crate::geom::dist2(a, b).sqrt();
-                        if arc + l >= off + 4.0 {
-                            let t = ((off + 4.0 - arc) / l.max(1e-4)).clamp(0.0, 1.0);
-                            q = Some([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-                            break;
-                        }
-                        let shared = verts.get(&((b[0] * 2.0).round() as i32, (b[1] * 2.0).round() as i32)).map_or(false, |l| l.iter().any(|x| x.0 != ri));
-                        if shared {
-                            break;
-                        }
-                        arc += l;
-                        k = j;
+                        s += 1.0;
                     }
-                    let Some(q) = q else { continue };
-                    let d = [q[0] - jp[0], q[1] - jp[1]];
-                    let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
-                    if len < 1.0 {
-                        continue;
-                    }
-                    let dir = [d[0] / len, d[1] / len];
-                    let cpos = [jp[0] + dir[0] * (off + 2.0), jp[1] + dir[1] * (off + 2.0)];
+                    let Some((cpos, dir, ri, fwd)) = found else { continue };
+                    let r = &m.roads[ri];
+                    let base = r.kind & !ONEWAY;
+                    let oneway = r.kind & ONEWAY != 0;
                     // A crossing over a main road only where there is one: at signals, at a
                     // crossing marked on the map, or where two main roads meet (local streets).
                     let marked = crossing_grid.any_within(cpos, 13.0);
-                    if site < 0 && !marked && !(base == road::TERTIARY && main_count(roads) >= 2) {
+                    if site < 0 && !marked && !(base == road::TERTIARY && fork[i]) {
                         continue;
                     }
                     // One painted crossing per arm: where two junction points of one crossing
@@ -1914,20 +1994,30 @@ impl Props {
                     // at a slightly different angle. Side-by-side halves of a dual carriageway
                     // stay (they are a width apart sideways).
                     let yaw = yaw_of(dir);
-                    let cell = ((cpos[0] / 16.0).floor() as i32, (cpos[1] / 16.0).floor() as i32);
-                    let near = (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (cell.0 + dx, cell.1 + dz))).filter_map(|k| cw_cells.get(&k)).flatten();
-                    let doubled = near.into_iter().any(|&at| {
-                        let c = &self.crosswalks[at..at + 5];
-                        let (sn, cs) = c[2].sin_cos();
-                        let (dx, dz) = (cpos[0] - c[0], cpos[1] - c[1]);
-                        let along = dx * sn + dz * cs;
-                        let side = dx * cs - dz * sn;
-                        let turn = (yaw - c[2]).rem_euclid(std::f32::consts::PI);
-                        let turn = turn.min(std::f32::consts::PI - turn);
-                        turn < 0.6 && along.abs() < 5.0 && side.abs() < (c[3] + r.width) * 0.3
-                    });
+                    let doubled = (!fork[i] && one_done)
+                        || placed(&self.crosswalks, &cw_cells, cpos, 48.0).into_iter().any(|at| {
+                            let c = &self.crosswalks[at..at + 5];
+                            let (sn, cs) = c[2].sin_cos();
+                            let (dx, dz) = (cpos[0] - c[0], cpos[1] - c[1]);
+                            let along = dx * sn + dz * cs;
+                            let side = dx * cs - dz * sn;
+                            let turn = (yaw - c[2]).rem_euclid(std::f32::consts::PI);
+                            let turn = turn.min(std::f32::consts::PI - turn);
+                            let (cr, cd) = cw_road[at / 5];
+                            // (one band on a slip; on a carriageway, whatever ways it is cut
+                            // into, one for each way out of a junction)
+                            let one_street = cr == ri || (turn < 0.35 && side.abs() < (c[3] + r.width) * 0.2);
+                            let same = (cr == ri && base == road::LINK) || (one_street && if cd[0] * dir[0] + cd[1] * dir[1] > 0.0 { along.abs() < 28.0 } else { along.abs() < 16.0 });
+                            let beside_signal = site < 0 && one_street && along.abs() < 32.0 && self.crosswalk_info[at / 5][0] >= 0;
+                            same || beside_signal || (turn < 0.6 && along.abs() < 5.0 && side.abs() < (c[3] + r.width) * 0.3)
+                        });
+                    if doubled && (one_done || site < 0) && !fork[i] {
+                        continue;
+                    }
                     if !doubled {
-                        cw_cells.entry(cell).or_default().push(self.crosswalks.len());
+                        one_done = true;
+                        cw_cells.entry(((cpos[0] / 16.0).floor() as i32, (cpos[1] / 16.0).floor() as i32)).or_default().push(self.crosswalks.len());
+                        cw_road.push((ri, dir));
                         self.crosswalks.extend_from_slice(&[cpos[0], cpos[1], yaw, r.width, 3.6]);
                         self.crosswalk_info.push([site, if site >= 0 { group_of(site as usize, dir) as i32 } else { 0 }, base as i32]);
                     }
@@ -1939,10 +2029,10 @@ impl Props {
                     // Right-hand side of traffic heading along dir (x right = (-dz, dx)).
                     let right = [-dir[1], dir[0]];
                     let half = r.width * 0.5;
-                    // Traffic on this arm: leaving the junction along dir (nb after the
-                    // junction vertex on a one-way) or arriving (nb before it).
-                    let leaving = !oneway || nb == vi + 1;
-                    let arriving = !oneway || nb + 1 == vi;
+                    // Traffic on this arm: leaving the junction along dir (with the point order
+                    // of a one-way) or arriving (against it).
+                    let leaving = !oneway || fwd;
+                    let arriving = !oneway || !fwd;
                     if leaving && matches!(base, road::PRIMARY | road::SECONDARY | road::TERTIARY) {
                         // Korean practice: the vehicle signal stands beyond the
                         // junction (far side), on a cantilever over the lanes, facing
@@ -1955,11 +2045,27 @@ impl Props {
                                 pole = q;
                             }
                         }
+                        // (between a street and a slip road both push it back and forth: past the slip)
+                        if ctx.out_of_carriageway(pole, 0.5).is_some() {
+                            let at = |k: i32| {
+                                let o = half + 0.9 + k as f32;
+                                [cpos[0] + dir[0] * 3.4 + right[0] * o, cpos[1] + dir[1] * 3.4 + right[1] * o]
+                            };
+                            if let Some(q) = (1..=10).map(at).find(|q| ctx.out_of_carriageway(*q, 0.5).is_none()) {
+                                pole = q;
+                            }
+                        }
                         let reach = (if oneway { half } else { half * 0.5 + 1.5 }).clamp(3.0, 7.5);
                         self.signal_heads.extend_from_slice(&[0.0, pole[0], pole[1], yaw_of([-dir[0], -dir[1]]), g, site as f32, reach]);
                         self.obstacle(pole, 0.0, 0.16, 0.16, 6.0);
                     }
-                    if arriving {
+                    if !fork[i] && leaving && !doubled {
+                        // The one band of a crossing between junctions: the traffic of the other
+                        // direction stops on its near side.
+                        let (w, lat) = if oneway { (r.width - 0.6, 0.0) } else { (half - 0.4, half * 0.5) };
+                        self.stop_lines.extend_from_slice(&[cpos[0] - dir[0] * 3.3 + right[0] * lat, cpos[1] - dir[1] * 3.3 + right[1] * lat, yaw_of([-dir[0], -dir[1]]), w]);
+                    }
+                    if arriving && !doubled {
                         // Stop line 1.5 m before the crosswalk, across the arriving lanes.
                         let w = if oneway { r.width - 0.6 } else { half - 0.4 };
                         let lat = if oneway { 0.0 } else { -half * 0.5 };

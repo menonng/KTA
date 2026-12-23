@@ -17,6 +17,8 @@ pub const KERB_H: f32 = 0.15;
 pub const SIDEWALK: u8 = crate::mesh::SIDEWALK;
 pub const KERB: u8 = 11;
 pub const SKIRT: u8 = 12;
+/// The planted middle of a roundabout's island.
+pub const PLANTED: u8 = 13;
 
 /// Pavement width per road class (one side).
 pub fn pavement_width(kind: u8) -> f32 {
@@ -424,6 +426,13 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
         }
     }
 
+    // The rounded street corners the kerb follows (crate::mesh::corners), by 8 m bin.
+    let corners = crate::mesh::corners(m, ids, only.map(|(lo, hi)| ([lo[0] - 32.0, lo[1] - 32.0], [hi[0] + 32.0, hi[1] + 32.0])));
+    let mut corner_grid: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
+    for (i, c) in corners.iter().enumerate() {
+        insert_box(&mut corner_grid, [c.p[0] - 3.5, c.p[1] - 3.5], [c.p[0] + 3.5, c.p[1] + 3.5], i as u32);
+    }
+
     let mut cand: Vec<u32> = Vec::new();
     let mut cand_bb: Vec<[f32; 4]> = Vec::new();
     let mut pts: Vec<P2> = Vec::new();
@@ -569,6 +578,26 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                         [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v]
                     };
                     for ia in 0..na {
+                        // A slice of the strip nothing reaches into (no carriageway, corner or
+                        // ramp) is one piece, not one per 0.8 m of its width.
+                        if !ramp_near && nc > 1 {
+                            let (u0, u1) = (ia as f32 / na as f32, (ia + 1) as f32 / na as f32);
+                            let poly = [
+                                (at(u0, 0.0), Edge::Kerb),
+                                (at(u1, 0.0), if last && ia == na - 1 { Edge::Skirt } else { Edge::None }),
+                                (at(u1, 1.0), Edge::Skirt),
+                                (at(u0, 1.0), if first && ia == 0 { Edge::Skirt } else { Edge::None }),
+                            ];
+                            let bb = poly_box(&poly);
+                            let free = cand_bb.iter().all(|b| !boxes_touch(b, &bb)) && {
+                                let (a, b) = (key([bb[0], bb[1]]), key([bb[2], bb[3]]));
+                                corners.is_empty() || (a.1..=b.1).all(|z| (a.0..=b.0).all(|x| corner_grid.get(&(x, z)).is_none()))
+                            };
+                            if free {
+                                emit(rb.as_deref_mut(), &mut g, &poly, eps, sw, &frame);
+                                continue;
+                            }
+                        }
                         for ic in 0..nc {
                             let (u0, u1) = (ia as f32 / na as f32, (ia + 1) as f32 / na as f32);
                             let (v0, v1) = (ic as f32 / nc as f32, (ic + 1) as f32 / nc as f32);
@@ -625,6 +654,27 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                                     break;
                                 }
                             }
+                            if !dropped && !corners.is_empty() {
+                                let c = [pts.iter().map(|p| p[0]).sum::<f32>() / pts.len() as f32, pts.iter().map(|p| p[1]).sum::<f32>() / pts.len() as f32];
+                                for &id in corner_grid.get(&key(c)).map_or(&[][..], |v| v.as_slice()) {
+                                    let k = &corners[id as usize];
+                                    let d = [c[0] - k.c[0], c[1] - k.c[1]];
+                                    // in the corner between the arc's ends, not across the street
+                                    let x = |a: P2, b: P2| a[0] * b[1] - a[1] * b[0];
+                                    let s = x(k.n0, k.n1).signum();
+                                    let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
+                                    let far = dist2(k.p, k.c).sqrt();
+                                    if x(k.n0, d) * s < 0.0 || x(d, k.n1) * s < 0.0 || l < k.r * 0.5 || l > far + 1.0 {
+                                        continue;
+                                    }
+                                    let n = [d[0] / l, d[1] / l];
+                                    poly = clip(&poly, [k.c[0] + n[0] * k.r, k.c[1] + n[1] * k.r], [-n[0], -n[1]]);
+                                    if poly.len() < 3 {
+                                        dropped = true;
+                                        break;
+                                    }
+                                }
+                            }
                             if !dropped {
                                 emit(rb.as_deref_mut(), &mut g, &poly, eps, sw, &frame);
                             }
@@ -635,7 +685,48 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
             }
         }
     }
+    for isle in &m.islands {
+        let (lo, hi) = bbox(isle);
+        if reaches(lo, hi) {
+            island(rb.as_deref_mut(), &mut g, isle);
+        }
+    }
     g
+}
+
+/// A roundabout's middle: a paved ring 1.2 m wide behind the kerb (all of it when small) round
+/// low planting.
+fn island(mut rb: Option<&mut RoadBuf>, g: &mut Ground, isle: &[P2]) {
+    let n = isle.len();
+    let c = [isle.iter().map(|p| p[0]).sum::<f32>() / n as f32, isle.iter().map(|p| p[1]).sum::<f32>() / n as f32];
+    let least = isle.iter().map(|p| dist2(*p, c).sqrt()).fold(f32::MAX, f32::min);
+    let ring = if least < 2.4 { least } else { 1.2 };
+    let mut along = 0.0f32;
+    let inner = |p: P2| {
+        let l = dist2(p, c).sqrt().max(1e-3);
+        let k = 1.0 - ring / l;
+        [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]
+    };
+    for k in 0..n {
+        let (a, b) = (isle[k], isle[(k + 1) % n]);
+        let l = dist2(a, b).sqrt().max(1e-3);
+        let t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        let frame = |p: P2| {
+            let d = [p[0] - a[0], p[1] - a[1]];
+            [along + d[0] * t[0] + d[1] * t[1], (d[0] * t[1] - d[1] * t[0]).abs()]
+        };
+        let (ia, ib) = (inner(a), inner(b));
+        emit(rb.as_deref_mut(), g, &[(a, Edge::Kerb), (b, Edge::None), (ib, Edge::None), (ia, Edge::None)], 0.0, ring, &frame);
+        if ring < least {
+            g.push_poly(&[ia, ib, c], KERB_H);
+            if let Some(rb) = rb.as_deref_mut() {
+                let v = [ia, ib, c].map(|p| push_v(rb, [p[0], KERB_H, p[1]], [p[0] - c[0], p[1] - c[1], PLANTED as f32, least], [0, 127, 0]));
+                let up = (ib[0] - ia[0]) * (c[1] - ia[1]) - (ib[1] - ia[1]) * (c[0] - ia[0]) < 0.0;
+                rb.idx.extend_from_slice(&if up { [v[0], v[1], v[2]] } else { [v[0], v[2], v[1]] });
+            }
+        }
+        along += l;
+    }
 }
 
 fn push_v(rb: &mut RoadBuf, p: [f32; 3], attr: [f32; 4], n: [i8; 3]) -> u32 {
@@ -651,10 +742,12 @@ fn emit(rb: Option<&mut RoadBuf>, g: &mut Ground, poly: &[(P2, Edge)], eps: f32,
         return;
     }
     let pts: Vec<P2> = poly.iter().map(|q| q.0).collect();
-    // Orientation: make the fan face up (+y) whatever the winding.
+    // Orientation: make the fan face up (+y) whatever the winding. (Measured from the first corner:
+    // kilometres from the origin the products of the map coordinates round by square metres, which
+    // dropped pieces and turned others face down.)
     let mut area = 0.0;
-    for i in 0..pts.len() {
-        let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+    for i in 1..pts.len() - 1 {
+        let (a, b) = ([pts[i][0] - pts[0][0], pts[i][1] - pts[0][1]], [pts[i + 1][0] - pts[0][0], pts[i + 1][1] - pts[0][1]]);
         area += a[0] * b[1] - b[0] * a[1];
     }
     if area.abs() < 1e-4 {

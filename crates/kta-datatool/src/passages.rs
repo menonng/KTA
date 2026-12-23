@@ -620,6 +620,39 @@ pub fn patch_passages(args: &[String]) {
     let total: usize = maps.iter().map(|m| m.passages.len()).sum();
     eprintln!("{total} passages under buildings; crossed but not bridged: {why:?}");
 
+    // 4. Signs of the wall that stood across a street hang in its opening now: up over the soffit,
+    // onto the storeys there; what belongs on a shop front (window lettering, awnings) goes, and
+    // so does a sign the building is too low for.
+    let over: Vec<(Vec<P2>, Vec<bool>, f32, f32)> = maps.iter().flat_map(|m| &m.passages).map(|p| (p.b.pts.clone(), p.b.street.clone(), p.clear, p.b.height)).collect();
+    let (mut raised, mut down) = (0, 0);
+    for m in &mut maps {
+        m.signs.retain_mut(|g| {
+            if !matches!(g.mount, 0 | 1 | 2 | 4) {
+                return true;
+            }
+            let q = [g.x, g.z];
+            for (pts, street, clear, h) in &over {
+                let n = pts.len();
+                let hangs = (0..n).any(|k| {
+                    let (c, t) = closest_on_segment(q, pts[k], pts[(k + 1) % n]);
+                    street[k] && t > 0.0 && t < 1.0 && d(c, q) < 0.8
+                });
+                if !hangs || g.y - g.h * 0.5 >= clear - 0.05 {
+                    continue;
+                }
+                let y = clear + g.h * 0.5 + 0.1;
+                if matches!(g.mount, 1 | 2) || y + g.h * 0.5 > *h {
+                    down += 1;
+                    return false;
+                }
+                g.y = y;
+                raised += 1;
+            }
+            true
+        });
+    }
+    eprintln!("signs in the openings: {raised} raised over the soffit, {down} taken down");
+
     let mut man_out = man_txt.clone();
     let mut wrote = 0;
     for ((ij, f, old), (m, was)) in files.iter().zip(maps.iter().zip(&before)) {

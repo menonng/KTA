@@ -523,15 +523,43 @@ fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], left: f32, right: f32, y0:
         return;
     }
     let base = (rb.pos.len() / 3) as u32;
+    let mut hairpins: Vec<(P2, f32)> = Vec::new();
     let mut along = 0.0f32;
     let seg = |a: P2, b: P2| {
         let d = [b[0] - a[0], b[1] - a[1]];
         let l = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-6);
         [d[0] / l, d[1] / l]
     };
+    // Rows of the strip (its left and right vertex) and where a new strip starts.
+    let mut rows = 0u32;
+    let mut breaks: Vec<u32> = Vec::new();
     for i in 0..n {
         let t_in = if i > 0 { Some(seg(pts[i - 1], pts[i])) } else { None };
         let t_out = if i + 1 < n { Some(seg(pts[i], pts[i + 1])) } else { None };
+        if i > 0 {
+            along += crate::geom::dist2(pts[i - 1], pts[i]).sqrt();
+        }
+        let p = pts[i];
+        let y = y0 + lift.get(i).copied().unwrap_or(0.0);
+        let mut row = |nrm: P2, k: f32| {
+            rb.pos.extend_from_slice(&[p[0] + nrm[0] * left * k, y, p[1] + nrm[1] * left * k]);
+            rb.attr.extend_from_slice(&[along, left, kind_attr, half]);
+            rb.pos.extend_from_slice(&[p[0] + nrm[0] * right * k, y, p[1] + nrm[1] * right * k]);
+            rb.attr.extend_from_slice(&[along, right, kind_attr, half]);
+            rb.nrm.extend_from_slice(&[0, 127, 0, 0, 127, 0]);
+        };
+        if let (Some(a), Some(b)) = (t_in, t_out) {
+            // doubling back (over 105 degrees): a mitre there pinches both pieces to nothing, so
+            // each ends square and the turn is rounded off below
+            if a[0] * b[0] + a[1] * b[1] < -0.26 {
+                row([a[1], -a[0]], 1.0);
+                row([b[1], -b[0]], 1.0);
+                rows += 2;
+                breaks.push(rows - 1);
+                hairpins.push((p, y));
+                continue;
+            }
+        }
         let t = match (t_in, t_out) {
             (Some(a), Some(b)) => {
                 let s = [a[0] + b[0], a[1] + b[1]];
@@ -546,30 +574,341 @@ fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], left: f32, right: f32, y0:
         let ref_t = t_out.or(t_in).unwrap();
         let ref_n = [ref_t[1], -ref_t[0]];
         let k = 1.0 / (nrm[0] * ref_n[0] + nrm[1] * ref_n[1]).abs().max(0.5);
-        if i > 0 {
-            along += crate::geom::dist2(pts[i - 1], pts[i]).sqrt();
-        }
-        let p = pts[i];
-        let y = y0 + lift.get(i).copied().unwrap_or(0.0);
-        rb.pos.extend_from_slice(&[p[0] + nrm[0] * left * k, y, p[1] + nrm[1] * left * k]);
-        rb.attr.extend_from_slice(&[along, left, kind_attr, half]);
-        rb.pos.extend_from_slice(&[p[0] + nrm[0] * right * k, y, p[1] + nrm[1] * right * k]);
-        rb.attr.extend_from_slice(&[along, right, kind_attr, half]);
-        rb.nrm.extend_from_slice(&[0, 127, 0, 0, 127, 0]);
+        row(nrm, k);
+        rows += 1;
     }
-    for i in 0..(n as u32 - 1) {
+    for i in (0..rows - 1).filter(|i| !breaks.contains(&(i + 1))) {
         let l0 = base + i * 2;
         let r0 = l0 + 1;
         let l1 = l0 + 2;
         let r1 = l0 + 3;
-        let pa = [rb.pos[(l0 * 3) as usize], rb.pos[(l0 * 3 + 2) as usize]];
-        let pb = [rb.pos[(r0 * 3) as usize], rb.pos[(r0 * 3 + 2) as usize]];
-        let pc = [rb.pos[(l1 * 3) as usize], rb.pos[(l1 * 3 + 2) as usize]];
-        let cr = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]);
-        if cr < 0.0 {
-            rb.idx.extend_from_slice(&[l0, r0, l1, r0, r1, l1]);
-        } else {
-            rb.idx.extend_from_slice(&[l0, l1, r0, r0, l1, r1]);
+        // each triangle faces up by itself: at a sharp bend the inner edge runs backwards and the
+        // two halves of the piece wind opposite ways
+        let at = |i: u32| [rb.pos[(i * 3) as usize], rb.pos[(i * 3 + 2) as usize]];
+        for (a, b, c) in [(l0, r0, l1), (r0, r1, l1)] {
+            let (pa, pb, pc) = (at(a), at(b), at(c));
+            let cr = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]);
+            rb.idx.extend_from_slice(&if cr < 0.0 { [a, b, c] } else { [a, c, b] });
+        }
+    }
+    for (p, y) in hairpins {
+        let r = left.abs().max(right.abs());
+        let rim: Vec<P2> = (0..=12).map(|k| (k as f32 / 12.0 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| [p[0] + r * c, p[1] + r * s]).collect();
+        // (a footbridge's stair folding back keeps its own paving)
+        let base = kind_attr as u32 & 15;
+        let foot = matches!(base as u8, road::FOOTWAY | road::PEDESTRIAN);
+        fan(rb, p, &rim, y - 0.0005, if foot { base as f32 } else { road::SERVICE as f32 });
+    }
+}
+
+/// A fan of plain asphalt about `o` (the shader's carriageway with no width of its own: no lines,
+/// no gutter), facing up.
+fn fan(rb: &mut RoadBuf, o: P2, rim: &[P2], y: f32, kind: f32) {
+    let base = (rb.pos.len() / 3) as u32;
+    for p in std::iter::once(&o).chain(rim) {
+        rb.pos.extend_from_slice(&[p[0], y, p[1]]);
+        rb.attr.extend_from_slice(&[p[0] - o[0], p[1] - o[1], kind, 0.0]);
+        rb.nrm.extend_from_slice(&[0, 127, 0]);
+    }
+    for k in 0..rim.len() as u32 - 1 {
+        let (a, b) = (rim[k as usize], rim[k as usize + 1]);
+        let x = (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        rb.idx.extend_from_slice(&if x > 0.0 { [base, base + k + 2, base + k + 1] } else { [base, base + k + 1, base + k + 2] });
+    }
+}
+
+/// How a corner between two carriageways is rounded off (`corners`): the kerb leaves both edges
+/// `cut` metres from the sharp corner `p` on an arc of radius `r` about `c`.
+#[derive(Clone, Copy, Debug)]
+pub struct Corner {
+    pub p: P2,
+    pub c: P2,
+    pub r: f32,
+    /// Unit directions from `c` to where the arc meets the two edges.
+    pub n0: P2,
+    pub n1: P2,
+}
+
+/// One way out of a junction vertex: unit direction, half width, class, length of its first piece.
+#[derive(Clone, Copy)]
+struct Arm {
+    u: P2,
+    h: f32,
+    kind: u8,
+    len: f32,
+    end: bool,
+}
+
+/// The arms at each vertex the roads `ids` share at grade, sorted round it.
+fn junction_arms(m: &MapData, ids: &[u32], within: Option<(P2, P2)>, f: &mut dyn FnMut(P2, &[Arm])) {
+    use crate::geom::FastMap;
+    let key = |p: P2| ((p[0] * 10.0).round() as i32, (p[1] * 10.0).round() as i32);
+    // (vertices near the asked box only; those of one road alone are of no interest)
+    let mut at: FastMap<(i32, i32), Vec<(u32, u32)>> = FastMap::default();
+    for &i in ids {
+        let r = &m.roads[i as usize];
+        let n = r.pts.len();
+        if n < 2 || matches!(r.kind & !ONEWAY, road::FOOTWAY | road::PEDESTRIAN | road::BUS) {
+            continue;
+        }
+        for (k, p) in r.pts.iter().enumerate() {
+            if within.map_or(true, |(lo, hi)| p[0] > lo[0] && p[0] < hi[0] && p[1] > lo[1] && p[1] < hi[1]) {
+                at.entry(key(*p)).or_default().push((i, k as u32));
+            }
+        }
+    }
+    let mut nodes: Vec<_> = at.into_iter().filter(|(_, l)| l.len() > 1).collect();
+    nodes.sort_unstable_by_key(|n| n.0);
+    let mut arms: Vec<Arm> = Vec::new();
+    for (_, l) in &nodes {
+        let p = m.roads[l[0].0 as usize].pts[l[0].1 as usize];
+        if m.levels.is_some() && l.iter().any(|q| m.road_lift(q.0 as usize, p).abs() > 0.05) {
+            continue;
+        }
+        arms.clear();
+        for &(i, k) in l {
+            let r = &m.roads[i as usize];
+            let k = k as usize;
+            let end = k == 0 || k + 1 == r.pts.len();
+            for q in [k.checked_sub(1), Some(k + 1)].into_iter().flatten().filter(|&q| q < r.pts.len()) {
+                let d = [r.pts[q][0] - p[0], r.pts[q][1] - p[1]];
+                let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+                if len > 0.05 {
+                    arms.push(Arm { u: [d[0] / len, d[1] / len], h: r.width * 0.5, kind: r.kind & !ONEWAY, len, end });
+                }
+            }
+        }
+        arms.sort_by(|a, b| a.u[1].atan2(a.u[0]).total_cmp(&b.u[1].atan2(b.u[0])));
+        f(p, &arms);
+    }
+}
+
+/// Angle from arm `a` round to arm `b` (0..2 pi, towards rising atan2).
+fn arm_gap(a: &Arm, b: &Arm) -> f32 {
+    let g = (a.u[0] * b.u[1] - a.u[1] * b.u[0]).atan2(a.u[0] * b.u[0] + a.u[1] * b.u[1]);
+    if g <= 1e-4 { g + std::f32::consts::TAU } else { g }
+}
+
+/// Where the edges of arms `a` and `b` that face each other cross, from the vertex.
+fn edge_cross(a: &Arm, b: &Arm) -> Option<P2> {
+    // a's edge: a.h (-uy, ux) + s u; b's edge: b.h (uy, -ux) + t u
+    let (oa, ob) = ([-a.u[1] * a.h, a.u[0] * a.h], [b.u[1] * b.h, -b.u[0] * b.h]);
+    let x = a.u[0] * b.u[1] - a.u[1] * b.u[0];
+    if x.abs() < 0.05 {
+        return None;
+    }
+    let d = [ob[0] - oa[0], ob[1] - oa[1]];
+    let s = (d[0] * b.u[1] - d[1] * b.u[0]) / x;
+    Some([oa[0] + a.u[0] * s, oa[1] + a.u[1] * s])
+}
+
+/// The rounded corners between the carriageways `ids` at grade (kerb radii are 3-8 m on the real
+/// streets; here the arc ends 2.4 m from the corner, before the crossings 2.7 m along).
+pub fn corners(m: &MapData, ids: &[u32], within: Option<(P2, P2)>) -> Vec<Corner> {
+    let mut out = Vec::new();
+    junction_arms(m, ids, within, &mut |v, arms| {
+        for k in 0..arms.len() {
+            let (a, b) = (&arms[k], &arms[(k + 1) % arms.len()]);
+            let g = arm_gap(a, b);
+            if !(0.7..2.62).contains(&g) || a.kind == road::SERVICE && b.kind == road::SERVICE {
+                continue;
+            }
+            let cut = if crate::lanes::marked(a.kind) && crate::lanes::marked(b.kind) { 2.4 } else { 1.5 };
+            let Some(p) = edge_cross(a, b) else { continue };
+            let along = |q: &Arm| p[0] * q.u[0] + p[1] * q.u[1];
+            if along(a) + cut > a.len || along(b) + cut > b.len {
+                continue;
+            }
+            let r = cut * (g * 0.5).tan();
+            let t0 = [p[0] + a.u[0] * cut, p[1] + a.u[1] * cut];
+            // the centre is off a's edge, away from a's own lanes
+            let (n0, n1) = ([a.u[1], -a.u[0]], [-b.u[1], b.u[0]]);
+            let c = [t0[0] - n0[0] * r, t0[1] - n0[1] * r];
+            out.push(Corner { p: [v[0] + p[0], v[1] + p[1]], c: [v[0] + c[0], v[1] + c[1]], r, n0, n1 });
+        }
+    });
+    out
+}
+
+/// Asphalt where carriageways meet and their square-ended ribbons do not: the wedge outside a
+/// bend between two ways, and the rounded corners. Laid just under the ribbons.
+pub fn joint_fill(rb: &mut RoadBuf, m: &MapData, ids: &[u32], within: Option<(P2, P2)>) {
+    let y = road_y(road::SERVICE) - 0.001;
+    // vertices three marked arms meet at (box_fill)
+    let mut boxes: Vec<P2> = Vec::new();
+    junction_arms(m, ids, within, &mut |v, arms| {
+        if arms.iter().filter(|a| crate::lanes::marked(a.kind)).count() >= 3 {
+            boxes.push(v);
+        }
+        if !arms.iter().any(|a| a.end) {
+            return;
+        }
+        // neighbours all round; then the wide arms alone, where a narrow one comes between them
+        // and does not cover the wedge
+        let (mut h1, mut h2) = (0.0f32, 0.0f32);
+        for a in arms {
+            (h1, h2) = if a.h > h1 { (a.h, h1) } else { (h1, h2.max(a.h)) };
+        }
+        let wide: Vec<Arm> = arms.iter().copied().filter(|a| a.h >= h2 * 0.75).collect();
+        let pairs = |l: &[Arm]| -> Vec<(Arm, Arm)> { (0..l.len()).map(|k| (l[k], l[(k + 1) % l.len()])).collect() };
+        let mut all = pairs(arms);
+        if wide.len() < arms.len() && wide.len() > 1 {
+            all.extend(pairs(&wide));
+        }
+        for (a, b) in &all {
+            let g = arm_gap(a, b);
+            if g < std::f32::consts::PI + 0.01 && arms.len() > 1 && (a.h - b.h).abs() < 0.01 || g < 2.0 {
+                continue;
+            }
+            let (ca, cb) = ([-a.u[1] * a.h, a.u[0] * a.h], [b.u[1] * b.h, -b.u[0] * b.h]);
+            let mut rim = vec![[v[0] + ca[0], v[1] + ca[1]]];
+            if g > std::f32::consts::PI + 0.01 {
+                let top = a.h.max(b.h);
+                match edge_cross(a, b) {
+                    // the two edges run on to where they meet
+                    Some(p) if p[0].hypot(p[1]) < top * 1.45 => rim.push([v[0] + p[0], v[1] + p[1]]),
+                    // a sharp turn: round it off at the narrower road's half width
+                    _ => {
+                        let h = a.h.min(b.h);
+                        let a0 = ca[1].atan2(ca[0]);
+                        let span = g - std::f32::consts::PI;
+                        for q in 0..=6 {
+                            let (s, c) = (a0 + span * q as f32 / 6.0).sin_cos();
+                            rim.push([v[0] + c * h, v[1] + s * h]);
+                        }
+                    }
+                }
+            }
+            rim.push([v[0] + cb[0], v[1] + cb[1]]);
+            fan(rb, v, &rim, y, road::SERVICE as f32);
+        }
+    });
+    for c in corners(m, ids, within) {
+        let (a0, a1) = (c.n0[1].atan2(c.n0[0]), c.n1[1].atan2(c.n1[0]));
+        let mut d = a1 - a0;
+        while d > std::f32::consts::PI {
+            d -= std::f32::consts::TAU;
+        }
+        while d < -std::f32::consts::PI {
+            d += std::f32::consts::TAU;
+        }
+        let rim: Vec<P2> = (0..=6)
+            .map(|k| {
+                let (s, k) = (a0 + d * k as f32 / 6.0).sin_cos();
+                [c.c[0] + k * c.r, c.c[1] + s * c.r]
+            })
+            .collect();
+        fan(rb, c.p, &rim, y, road::SERVICE as f32);
+    }
+    if within.is_some() {
+        box_fill(rb, &boxes);
+    }
+}
+
+/// Asphalt over the scraps of ground left inside a junction where divided streets cross: pieces
+/// under 40 m2 shut in by carriageways on every side. A piece a slip road helps to shut in is a
+/// traffic island and stays, unless it is a mere scrap (under 4 m2).
+fn box_fill(rb: &mut RoadBuf, forks: &[P2]) {
+    const RES: f32 = 0.25;
+    const PAD: f32 = 12.0;
+    let drawn = rb.idx.len() / 3;
+    let mut done = vec![false; forks.len()];
+    let mut px: Vec<u8> = Vec::new();
+    let mut stack: Vec<usize> = Vec::new();
+    for s in 0..forks.len() {
+        if done[s] {
+            continue;
+        }
+        // the vertices of one crossing: each within 40 m of the first
+        let (mut lo, mut hi, mut n) = (forks[s], forks[s], 0);
+        for q in s..forks.len() {
+            if !done[q] && crate::geom::dist2(forks[q], forks[s]) < 1600.0 {
+                done[q] = true;
+                n += 1;
+                lo = [lo[0].min(forks[q][0]), lo[1].min(forks[q][1])];
+                hi = [hi[0].max(forks[q][0]), hi[1].max(forks[q][1])];
+            }
+        }
+        if n < 2 {
+            continue; // (one vertex has no box)
+        }
+        (lo, hi) = ([lo[0] - PAD, lo[1] - PAD], [hi[0] + PAD, hi[1] + PAD]);
+        let (w, h) = (((hi[0] - lo[0]) / RES) as usize, ((hi[1] - lo[1]) / RES) as usize);
+        px.clear();
+        px.resize(w * h, 0);
+        // the carriageways drawn so far, at grade
+        for k in 0..drawn {
+            let v = [0, 1, 2].map(|q| rb.idx[k * 3 + q] as usize);
+            let q = v.map(|i| [(rb.pos[i * 3] - lo[0]) / RES, (rb.pos[i * 3 + 2] - lo[1]) / RES]);
+            let (x0, x1) = (q[0][0].min(q[1][0]).min(q[2][0]), q[0][0].max(q[1][0]).max(q[2][0]));
+            let (z0, z1) = (q[0][1].min(q[1][1]).min(q[2][1]), q[0][1].max(q[1][1]).max(q[2][1]));
+            if x1 < 0.0 || z1 < 0.0 || x0 > w as f32 || z0 > h as f32 || v.iter().any(|&i| rb.pos[i * 3 + 1].abs() > 0.3) {
+                continue;
+            }
+            let base = (rb.attr[v[0] * 4 + 2] as u32 & 15) as u8;
+            if matches!(base, road::FOOTWAY | road::PEDESTRIAN) {
+                continue;
+            }
+            let bit = if base == road::LINK { 2 } else { 1 };
+            for j in (z0 - 0.5).ceil().max(0.0) as usize..((z1 + 0.5).floor().max(0.0) as usize).min(h) {
+                let z = j as f32 + 0.5;
+                let (mut a, mut b) = (f32::MAX, f32::MIN);
+                for e in 0..3 {
+                    let (p, r) = (q[e], q[(e + 1) % 3]);
+                    if (p[1] <= z) != (r[1] <= z) {
+                        let x = p[0] + (r[0] - p[0]) * (z - p[1]) / (r[1] - p[1]);
+                        (a, b) = (a.min(x), b.max(x));
+                    }
+                }
+                let (a, b) = ((a - 0.5).ceil().max(0.0) as usize, ((b + 0.5).floor().max(0.0) as usize).min(w));
+                if a < b {
+                    px[j * w + a..j * w + b].iter_mut().for_each(|p| *p |= bit);
+                }
+            }
+        }
+        for s in 0..w * h {
+            if px[s] != 0 || s % w == 0 || s < w || s % w + 1 == w || s + w >= w * h {
+                continue;
+            }
+            let mut piece = vec![s];
+            px[s] = 4;
+            stack.push(s);
+            let (mut open, mut slip) = (false, false);
+            while let Some(q) = stack.pop() {
+                for o in [q - 1, q + 1, q - w, q + w] {
+                    if px[o] == 0 {
+                        // (the raster's rim is left alone, so every piece reaching it knows)
+                        if o % w == 0 || o < w || o % w + 1 == w || o + w >= w * h {
+                            open = true;
+                            continue;
+                        }
+                        px[o] = 4;
+                        stack.push(o);
+                        if piece.len() <= 640 {
+                            piece.push(o);
+                        }
+                    }
+                    slip |= px[o] == 2;
+                }
+            }
+            if open || piece.len() > if slip { 64 } else { 640 } {
+                continue;
+            }
+            // laid in runs along x, a little under the carriageways round it
+            piece.sort_unstable();
+            let mut k = 0;
+            while k < piece.len() {
+                let mut e = k;
+                while e + 1 < piece.len() && piece[e + 1] == piece[e] + 1 && piece[e + 1] / w == piece[k] / w {
+                    e += 1;
+                }
+                let (x0, x1) = (lo[0] + (piece[k] % w) as f32 * RES - 0.2, lo[0] + (piece[e] % w + 1) as f32 * RES + 0.2);
+                let z0 = lo[1] + (piece[k] / w) as f32 * RES;
+                let c = [(x0 + x1) * 0.5, z0 + RES * 0.5];
+                let (za, zb) = (z0 - 0.13, z0 + RES + 0.13);
+                fan(rb, [x0, c[1]], &[[x0, za], [x1, za], [x1, zb], [x0, zb]], road_y(road::FOOTWAY) - 0.002, road::SERVICE as f32);
+                k = e + 1;
+            }
         }
     }
 }
@@ -581,6 +920,7 @@ pub fn build_roads(m: &MapData, crosswalks: &[f32]) -> (RoadBuf, crate::kerb::Gr
     for i in 0..m.roads.len() {
         road_ribbon(&mut rb, m, i, None);
     }
+    joint_fill(&mut rb, m, &(0..m.roads.len() as u32).collect::<Vec<_>>(), None);
     let ground = crate::kerb::build(m, crosswalks, &mut rb);
     (rb, ground)
 }
@@ -604,7 +944,11 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     // Off the ground (ramps, flyovers, underpasses): the solved profile, crossing points included.
     let (pts, lift) = m.road_profile(i).unwrap_or((&r.pts, &[]));
     ribbon(rb, pts, lift, h, -h, road_y(base) + eps, kind_attr, h);
-    if oneway && lift.is_empty() {
+    if base == road::BUS {
+        // the seam to the lane beside it (the map's widths leave a hand's breadth of bare ground)
+        ribbon(rb, pts, lift, h + 0.4, -h - 0.4, road_y(road::SERVICE) + 0.002, road::SERVICE as f32, 0.0);
+    }
+    if oneway {
         median_fill(rb, m, i, near, road_y(base) + eps, kind_attr);
     }
 }
@@ -657,14 +1001,15 @@ fn median_fill(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>, y:
             continue;
         }
         if let (Some(g0), Some(g1)) = (mg.gap[k], mg.gap[k + 1]) {
-            if g0.max(g1) >= 0.15 {
+            // (on a deck or in a cutting the lanes are the structure's: crate::roadlevel)
+            if g0.max(g1) >= 0.15 && [k, k + 1].iter().all(|&q| m.road_lift(i, pts[q]).abs() < 0.3) {
                 let base = (rb.pos.len() / 3) as u32;
                 for kk in [k, k + 1] {
                     let (nv, s) = nrm[kk];
                     let p = pts[kk];
                     let g = mg.gap[kk].unwrap();
                     for o in [h, h + g] {
-                        rb.pos.extend_from_slice(&[p[0] + nv[0] * o * s, y, p[1] + nv[1] * o * s]);
+                        rb.pos.extend_from_slice(&[p[0] + nv[0] * o * s, y + m.road_lift(i, p), p[1] + nv[1] * o * s]);
                         rb.attr.extend_from_slice(&[mg.cum[kk], x_of(o), kind_attr, h]);
                         rb.nrm.extend_from_slice(&[0, 127, 0]);
                     }

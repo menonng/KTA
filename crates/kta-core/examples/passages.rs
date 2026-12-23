@@ -1,7 +1,7 @@
 //! Drives a car-sized circle along every street under a building (crate::passage) and measures
 //! the room over it with the land: `shut` and `low` should both be 0.
 //! Usage: passages <tiles_dir> <region> [radius=0.9]
-use kta_core::geom::point_in_polygon;
+use kta_core::geom::{closest_on_segment, point_in_polygon};
 
 /// A car or a van goes under with this much over the street.
 const ROOM: f32 = 2.7;
@@ -30,7 +30,7 @@ fn main() {
         Some(l) => w.set_terrain(l),
         None => w.passage_pads = vec![0.0; w.map.passages.len()],
     };
-    let (mut shut, mut low, mut none) = (0, 0, 0);
+    let (mut shut, mut low, mut none, mut hung) = (0, 0, 0, 0);
     for (i, p) in w.map.passages.iter().enumerate() {
         let c = p.b.pts.iter().fold([0.0f32; 2], |s, q| [s[0] + q[0] / p.b.pts.len() as f32, s[1] + q[1] / p.b.pts.len() as f32]);
         let (mut m, mut hit, mut room, mut ways) = (0, 0, f32::MAX, 0);
@@ -62,7 +62,19 @@ fn main() {
         shut += (hit > 0) as i32;
         low += (room < ROOM) as i32;
         none += (ways == 0) as i32;
+        // Signs of the wall that stood across the street, hanging in the opening now.
+        for g in &w.map.signs {
+            let n = p.b.pts.len();
+            let open = (0..n).any(|k| {
+                let (c, t) = closest_on_segment([g.x, g.z], p.b.pts[k], p.b.pts[(k + 1) % n]);
+                p.b.street[k] && t > 0.0 && t < 1.0 && (c[0] - g.x).hypot(c[1] - g.z) < 0.8
+            });
+            if matches!(g.mount, 0 | 1 | 2 | 4) && open && g.y - g.h * 0.5 < p.clear - 0.1 {
+                hung += 1;
+                println!("  sign at ({:.1}, {:.1}, {:.1}) {:.1} x {:.1} mount {}", g.x, g.y, g.z, g.w, g.h, g.mount);
+            }
+        }
         println!("({:.0}, {:.0}) height {:.1} clear {:.1}, streets {ways}, samples {m}, stopped {hit}, least room {room:.2} m, parts {}", c[0], c[1], p.b.height, p.clear, w.passage_parts[i].len());
     }
-    println!("passages {}, shut {shut}, low {low}, without a street {none}", w.map.passages.len());
+    println!("passages {}, shut {shut}, low {low}, without a street {none}, signs in the openings {hung}", w.map.passages.len());
 }
