@@ -649,10 +649,11 @@ pub fn patch_passages(args: &[String]) {
                     let (c, t) = closest_on_segment(q, pts[k], pts[(k + 1) % n]);
                     street[k] && t > 0.0 && t < 1.0 && d(c, q) < 0.8
                 });
-                if !hangs || g.y - g.h * 0.5 >= clear - 0.05 {
+                // (4.65: web/src/render/terrain.ts wallBase takes a lower one for a shop front's)
+                let y = (clear + g.h * 0.5 + 0.1).max(4.65);
+                if !hangs || g.y >= y - 0.02 {
                     continue;
                 }
-                let y = clear + g.h * 0.5 + 0.1;
                 if matches!(g.mount, 1 | 2) || y + g.h * 0.5 > *h {
                     down += 1;
                     return false;

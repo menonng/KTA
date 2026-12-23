@@ -59,6 +59,7 @@ import { Signals } from './render/signals';
 import { FrameStats } from './hud/framestats';
 import { FramePacer } from './platform/pacing';
 import { WorldMap } from './hud/worldmap';
+import { MapLayers } from './hud/maplayers';
 import { setupNav } from './sim/navhook';
 import { acts as createActs, type Acts } from './play/acts';
 import { SURFACE } from './render/surface';
@@ -115,6 +116,7 @@ import { BusRide } from './sim/busride';
 import { createRenderer, watchContext, showNoWebGL, NoWebGL } from './platform/glcontext';
 import { BUS_ROUTES } from './render/busRoutes';
 import { freedom } from './play/freedom';
+import { records, restoreRecords } from './play/jobrecords';
 import type { Tumble } from './play/tumble';
 
 const params = new URLSearchParams(location.search);
@@ -646,6 +648,9 @@ async function boot() {
   };
   const mmData = { buildings: game.minimap_buildings(), roads: game.minimap_roads(), entrances };
   hud.setMinimap(mmData);
+  // What else the maps show (hud/maplayers.ts): each layer hands its part over once it is in.
+  const mapLayers = new MapLayers();
+  hud.layers = mapLayers;
   // The full map is built further down; pins that arrive earlier are handed over there.
   let wmapRef: WorldMap | null = null;
   // Underground black markets: look-alike doors in each 동, one real, a stair down to a basement
@@ -667,10 +672,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // Landmarks (hand-built models at their real places); both go on the maps as pins.
   const lms = new Landmarks(game);
   scene.add(lms.group);
-  const pins = { fac: [] as { x: number; z: number; k: string; name: string }[], lm: [] as { x: number; z: number; k: string; name: string }[] };
+  const pins = { place: [] as { x: number; z: number; k: string; name: string }[], fac: [] as { x: number; z: number; k: string; name: string }[], lm: [] as { x: number; z: number; k: string; name: string }[], job: [] as { x: number; z: number; k: string; name: string }[] };
   const setPins = () => {
-    hud.setFacilities([...pins.fac, ...pins.lm]);
-    wmapRef?.setPins([...pins.fac, ...pins.lm]);
+    hud.setFacilities([...pins.fac, ...pins.lm, ...pins.job, ...pins.place]);
+    wmapRef?.setPins([...pins.fac, ...pins.lm, ...pins.job, ...pins.place]);
   };
   const facReady = fac.load(here.id).then((list) => {
     pins.fac = list.map((f) => ({ x: f.door.x, z: f.door.z, k: f.k, name: f.name }));
@@ -986,6 +991,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (!wmap.open) wmap.toggle(...mapAt());
   });
   wmap.setData(mmData);
+  wmap.setLayers(mapLayers);
   const __navState = () => {
     const n = navHook!.nav, r = n.route;
     return { mode: n.mode, dest: n.dest, say: n.say, sum: n.sum, arrived: n.arrived, at: n.at, routeMode: r?.mode, points: r ? r.pts.length / 2 : 0, meters: r ? Math.round(r.cum[r.cum.length - 1]) : 0, legs: r?.legs };
@@ -1005,7 +1011,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   // The Han on both maps: its surveyed outline, fetched once the game is up.
   void fetch(`data/${here.id}.river.json`)
-    .then((r) => (r.ok ? (r.json() as Promise<{ water: [number, number][]; islands: [number, number][][] }>) : null))
+    .then((r) => (r.ok ? (r.json() as Promise<{ water: [number, number][]; islands: [number, number][][]; box?: number[] }>) : null))
     .then((d) => {
       if (!d) return;
       const ring = (path: Path2D, pts: [number, number][]) => {
@@ -1016,13 +1022,38 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       ring(water, d.water);
       for (const i of d.islands) ring(islands, i);
       hud.setRiver(water, islands);
-      wmap.setRiver(water, islands);
+      wmap.setRiver(water, islands, d.box);
     })
     .catch(() => undefined);
   wmapRef = wmap;
-  wmap.setPins([...pins.fac, ...pins.lm]);
+  wmap.setPins([...pins.fac, ...pins.lm, ...pins.job, ...pins.place]);
   wmap.setMarkets([...bm.known]);
+  let mapFilled = false;
+  /** The map's parts that nothing else asks for so early: fetched when it is first opened. */
+  const fillMap = () => {
+    // (the stations are laid out in slices after the start: taken again until they are there)
+    if (!mapLayers.stations.length && station.stops.length) {
+      // One badge for the lines that meet; two stations that share only a name (신촌) stay two.
+      const by: { name: string; at: [number, number][]; n: Set<number> }[] = [];
+      for (const q of station.stops) {
+        const { x, z } = q.platform;
+        let e = by.find((o) => o.name === q.name && o.at.some((a) => Math.hypot(a[0] - x, a[1] - z) < 320));
+        if (!e) by.push((e = { name: q.name, at: [], n: new Set<number>() }));
+        e.at.push([x, z]);
+        e.n.add(q.line);
+      }
+      const mean = (a: [number, number][], k: 0 | 1) => a.reduce((t, v) => t + v[k], 0) / a.length;
+      mapLayers.stations = by.map((e) => ({ name: e.name, x: mean(e.at, 0), z: mean(e.at, 1), lines: [...e.n].sort((a, b) => a - b).filter((n) => LINES[n]).map((n) => ({ color: LINES[n].color, badge: LINES[n].badge })) }));
+    }
+    if (mapFilled) return;
+    mapFilled = true;
+    mapLayers.setLines(game.rails(), (n) => LINES[n]?.color);
+    const ringsOf = (k: string[]) => fetch(`data/${here.id}.places.json`).then((r) => r.json() as Promise<{ places: { k: string; poly: number[] }[] }>).then((d) => d.places.filter((q) => k.includes(q.k) && q.poly?.length >= 6).map((q) => q.poly));
+    void ringsOf(['school', 'university']).then((r) => mapLayers.addYards(r, 'campus')).catch(() => undefined);
+    void fetch(`data/${here.id}.downtown.json`).then((r) => (r.ok ? r.json() : null)).then((d) => d && mapLayers.addStreams([d.cheonggye.centre])).catch(() => undefined);
+  };
   wmap.onToggle = (open) => {
+    if (open) fillMap();
     input.enabled = !open;
     if (open && document.pointerLockElement) document.exitPointerLock();
   };
@@ -1062,12 +1093,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Decks, piers, cuttings and tunnels of the roads off the ground (render/overpass.ts).
     overpass = new Overpass();
     overpass.build(game, scene);
+    mapLayers.setTunnels(game.road_levels(), game.road_count());
     // Painted lanes near the player from the core's lane plan (render/lanemarks.ts).
     laneMarks = new LaneMarks();
     laneMarks.build(game, scene);
     // Surface and elevated railways, cells built near the player (render/railway.ts).
     railway = new Railway();
     railway.build(game, scene);
+    mapLayers.setTracks(game.rail_tracks());
     Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs, overpass, laneMarks, railway });
   });
   // Asphalt wear decals near the player (render/surfacedecals.ts, surface relief on 높음·최상): 7 s
@@ -1107,6 +1140,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks());
       if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
       han = h;
+      void Promise.all([
+        fetch(`data/${here.id}.riversdf.png`).then((r) => r.blob()).then((b) => createImageBitmap(b)),
+        fetch(`data/${here.id}.riverbank.json`).then((r) => r.json() as Promise<{ box: number[] }>),
+      ]).then(([im, d]) => (mapLayers.setBankParks(im, d.box), im.close())).catch(() => undefined);
       Object.assign((window as unknown as { __kta: object }).__kta, { han: h });
       // Past the rail and in the water: swimming, diving, a car going in (play/swim.ts).
       const { River } = await import('./play/swim');
@@ -1340,6 +1377,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     delivery.earned = saved.runs?.earned ?? 0;
     shopping.restore(saved.bag);
     card.restore(saved.card);
+    restoreRecords(saved.jobs);
     setTimeout(() => hud.toast('지난 접속에서 이어갑니다 · 이 브라우저에 저장됨', 2600), 1500);
   }
   // Written every few seconds and when the tab is hidden or closed. Underground, in a
@@ -1373,6 +1411,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       bag: shopping.snapshot(),
       bm: { moves: bm.moves, markup: guard.markup },
       card: card.snapshot(),
+      jobs: records,
     });
   };
   addEventListener('pagehide', saveNow);
@@ -2216,7 +2255,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     signalHeads: () => Array.from(game.signal_heads()),
     stats: () => collectStats(),
     /** Debug: the full-screen map. `open()` toggles it; `stats()` counts its raster tiles and redraw times. */
-    map: { open: () => wmap.toggle(...mapAt()), stats: () => ({ open: wmap.open, ...wmap.stats() }) },
+    map: { open: () => wmap.toggle(...mapAt()), stats: () => ({ open: wmap.open, ...wmap.stats(), layers: mapLayers.stats() }) },
     // Route finding: __kta.nav.go(x, z, mode?), .state(), .graph(), .clear()
     nav: {
       go: (x: number, z: number, mode?: string) => {
@@ -2622,6 +2661,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     addTime: (s) => void (hours = (hours + s / 120) % 24),
     input, toast: (t, ms) => hud.toast(t, ms),
     busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || busRide.aboard || busRide.seat >= 0 || !!bm.inside || shop.open || shopping.open || (river !== null && river.mode !== 'off'),
+    side: { waypoint: (p) => (hud.setWaypoint(p), navHook?.follow(p)), mark: (p) => hud.setWaypoint(p), pins: (l) => ((pins.job = l), setPins()), app: (a) => phone.add(a), places: () => [...pins.fac, ...pins.lm] },
   });
   Object.assign(api, acts.api);
   // Apartment complexes (render/complexes.ts): repaint their blocks, then dress the sites near the player.
@@ -2655,6 +2695,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       reload: () => (kit?.facade?.reload(), glass.reloadFacades()),
     });
     Object.assign(api, { complexes });
+    if (complexes) {
+      mapLayers.addYards(complexes.sites.map((q) => q.outline), 'homes');
+      mapLayers.labels.push(...complexes.list(0, 0, Infinity).map((q) => ({ name: q.name, x: q.x, z: q.z, r: q.r })));
+    }
     // Gas stations beside the streets (render/fuel.ts).
     const { FuelStations } = await import('./render/fuel');
     fuel = await FuelStations.load(here.id, game, scene);
@@ -2663,14 +2707,24 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { Uses } = await import('./render/uses');
     if (!params.has('nouses')) uses = await Uses.load(here.id, { game, scene, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) });
     Object.assign(api, { uses });
+    pins.place = [...(fuel?.list ?? []).map((q) => ({ x: q.x, z: q.z, k: 'fuel', name: 'SQ에너지 주유소' })), ...(uses?.pins() ?? [])];
+    setPins();
     // University campuses: 무악대학교's halls, the valley, the spire, name stones (render/campus.ts; ?nocampus: off; before the parks: it keeps clearings in their woods).
     const { Campuses } = await import('./render/campus');
     if (!params.has('nocampus')) campus = await Campuses.load(here.id, { game, scene, models, climb: free.climb, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) });
     Object.assign(api, { campus });
+    if (campus) {
+      mapLayers.addYards(campus.outlines, 'campus');
+      mapLayers.labels.push(...campus.sites.map((q) => ({ name: [q.name, q.campus].filter(Boolean).join(' '), x: q.c[0], z: q.c[1] + 30, r: 1e4 })));
+      const at = campus.pins();
+      pins.place = [...pins.place, ...at.map((q) => ({ x: q.x, z: q.z, k: 'university', name: q.name }))];
+      setPins();
+    }
     // Parks and green areas all over the map (render/parks.ts).
     const { Parks } = await import('./render/parks');
     parks = await Parks.load(here.id, { game, scene, models, compile: lms.onModel });
     Object.assign(api, { parks });
+    if (parks) mapLayers.setParks(parks.blocks);
     // The hillside pilot: houses on their platforms, retaining walls, stair walks (render/hillside.ts; ?nohill: off).
     const { Hillside } = await import('./render/hillside');
     if (!params.has('nohill')) hillside = await Hillside.load(here.id, { game, scene, climb: free.climb, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()), rehang, cars: carLayer });
