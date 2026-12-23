@@ -337,9 +337,9 @@ export function wallAds() {
       g.lineWidth = 7;
       for (const s of [-1, 1]) { g.beginPath(); g.arc(790 + s * 52, 238, 24, 0.2, Math.PI - 0.2); g.stroke(); }
       g.beginPath(); g.arc(790, 316, 36, 0.3, Math.PI - 0.3); g.stroke();
-      put(g, '밝은눈 안과', 60, 170, 100, '#1f5767');
+      put(g, '밝은눈안과의원', 60, 170, 100, '#1f5767');
       put(g, '안경 벗는 아침', 64, 278, 52, '#2f7c90');
-      put(g, '합정역 바로 위 · 02-000-0000', 64, 420, 32, '#44606a', 'left', 'normal');
+      put(g, '출구에서 걸어서 3분', 64, 420, 32, '#44606a', 'left', 'normal');
     },
     // coffee
     (g) => {
