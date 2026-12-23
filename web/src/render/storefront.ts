@@ -15,6 +15,7 @@ import { cvsDoor, cvsKiosk } from './cvsstore';
 import { brushedTex } from './entrance';
 import { objTex, TEX } from './objtex';
 import { polySurface, type Surface } from '../play/climb';
+import { level } from '../play/level';
 import { levelFront, setOpening } from './openings';
 import { padOf } from './terrain';
 
@@ -103,6 +104,7 @@ export class Storefronts {
 
   /** The built store the point is in (or null). */
   at(x: number, z: number, m = 0) {
+    if (!level.with(0)) return null; // (he is in the station under the store, or on the roof over it)
     for (const s of this.sites) if (s.group && this.inside(s, x, z, m)) return s;
     return null;
   }

@@ -16,6 +16,7 @@
 // worth 2.5 rounds. People drop the cash they carry when they go down.
 import type { Walker } from '../render/humans';
 import { RAG, type Kick } from './ragdoll';
+import { level } from './level';
 
 export type Victim = Walker & {
   /** Crowd index this person was taken from (-1: a driver, a commuter, a trader). */
@@ -342,13 +343,11 @@ export class Victims {
       }
       return 1;
     }
-    const nx = v.x + dx, nz = v.z + dz;
-    const r = this.d.game.resolve_circle(nx, nz, 0.3);
+    // On whatever they stand on: the street, a deck, a station's floor (play/level.ts).
+    const r = level.put(v.x + dx, v.z + dz, v.y, 0.3);
     const want = Math.hypot(dx, dz) || 1e-6;
     const got = Math.hypot(r[0] - v.x, r[1] - v.z);
-    v.x = r[0];
-    v.z = r[1];
-    v.y = this.d.game.ground_y(v.x, v.z);
+    [v.x, v.z, v.y] = r;
     return got / want;
   }
 
