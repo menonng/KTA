@@ -574,8 +574,15 @@ impl Game {
         self.w.looks_rev
     }
 
-    /// The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
-    /// World::wall_roads).
+    /// The lists set_complexes, set_uses and set_campus get later, before the signs are read
+    /// (World::settle_signs).
+    pub fn settle_signs(&mut self, complexes: &[f32], uses: &[f32], campus: &[f32]) {
+        self.w.settle_signs(complexes, uses, campus);
+    }
+
+    /// The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none), and in
+    /// bits 3-4 what may hang on its building (0 free, 1 nothing, 2 the map's ground-floor signs;
+    /// see World::wall_roads).
     pub fn wall_roads(&self, cx: i32, cz: i32) -> Vec<u8> {
         self.w.wall_roads(cx, cz)
     }

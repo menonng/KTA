@@ -365,6 +365,23 @@ pub const STATION_LINKS: &[StationRow] = &[
         exits: &[(6, &[1, 2, 3, 4, 5]), (30, &[6]), (31, &[7, 8, 9])],
         ..STATION
     },
+    // 신림선 (three cars) ends beside line 9 and has no exits of its own: from line 9's paid hall
+    // through a passage. Depths and the passage's length are estimates (none published).
+    StationRow {
+        name: "샛강",
+        boxes: &[
+            BoxRow { line: 9, side: Some(true), levels: &[(12.0, 2), (18.0, 4)], ..BOX },
+            BoxRow { line: 0, at: Some([345.0, 4422.0, 2.5395]), half: 24.0, side: Some(true), gz: [20.0, 20.0], hz: [27.0, 27.0], wells: &[(0.0, -1.0, 1.0), (0.0, 1.0, -1.0)], levels: &[(14.0, 2), (20.0, 4)], ..BOX },
+        ],
+        nodes: &[(0, 345.0, 4422.0, 2.5395)],
+        links: &[LinkRow { a: 9, b: 0, walk: 110.0, hw: 3.0, source: "추정", ..LINK }],
+        exits: &[(9, &[1, 2, 3, 4])],
+        ..STATION
+    },
+    // One line each, but two halls at the platform's ends that only the platform joins (역 안내도
+    // 2534, 0424). The gap is the least that keeps them apart, not its real length.
+    StationRow { name: "광화문", boxes: &[BoxRow { line: 5, gap: [-14.0, 14.0], ..BOX }], ..STATION },
+    StationRow { name: "명동", boxes: &[BoxRow { line: 4, gap: [-14.0, 14.0], ..BOX }], ..STATION },
     // Elevated line 2: down from inside its gates to the other line's gate floor. (The real shafts
     // stand beside the viaduct; here they stand under it, where the map has room.)
     StationRow {

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GpuTimer } from './gputimer';
 import { FAR_ON, farMatrix } from './farshadow';
+import { SAVING } from './savings';
 import { Q } from '../settings';
 import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
 import { frameNoise } from './ultramat';
@@ -499,7 +500,7 @@ export class Post {
     const out: { pass: string; MB: number }[] = [];
     // depth: 32-bit, read and written per fragment; MSAA multiplies the stored samples (+ resolve)
     out.push({ pass: 'scene', MB: MB(n * over * (c + 8) * ms + (this.samples ? n * (c + 4) * (ms + 1) : 0)) });
-    if (shadow.size) out.push({ pass: 'shadow', MB: MB(shadow.size * shadow.size * 8 * shadow.over * shadow.share) });
+    if (shadow.size) out.push({ pass: 'shadow', MB: MB(shadow.size * shadow.size * (SAVING.shadowColor ? 4 : 8) * shadow.over * shadow.share) });
     if (Q.ao) {
       const a = this.ao.width * this.ao.height, ab = ULTRA.contact ? 2 : 1;
       out.push({ pass: 'ao', MB: MB(n * 4 + a * ab + (a * ab + n * 4 + a * ab)) });
