@@ -12,6 +12,9 @@ import { edgeOf, inOf, sidePlat } from './platform';
 
 const CONCOURSE = 0, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 
+/** Share of those getting off at an interchange who change to another of its lines. */
+const CHANGE = 0.4;
+
 interface Space { kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; y0: number; y1: number; open: boolean }
 interface Pt { x: number; z: number; s: number }
 
@@ -83,7 +86,13 @@ export class Commuters {
    */
   gateLines: { x: number; y: number; z: number; yaw: number; a: number; paid: number; lanes: { u: number; dirs: number }[] }[] = [];
 
-  constructor(spaces: Float32Array) {
+  /** Transfer spaces inside the gates, and each platform's other platforms reached through them. */
+  private paid: boolean[] = [];
+  private others = new Map<number, number[]>();
+
+  /** `tags`: under_space_tags() (7 floats a space: line, other line, use, form, paid, link, name). */
+  constructor(spaces: Float32Array, tags?: Float32Array) {
+    if (tags) for (let i = 0; i < tags.length; i += 7) this.paid.push(tags[i + 2] === 2 && tags[i + 4] > 0.5);
     for (let i = 0; i < spaces.length; i += 11) {
       this.sp.push({ kind: spaces[i], cx: spaces[i + 1], cz: spaces[i + 2], yaw: spaces[i + 3], hx: spaces[i + 4], hz: spaces[i + 5], y0: spaces[i + 6], y1: spaces[i + 7], open: spaces[i + 10] > 0.5 });
     }
@@ -128,12 +137,20 @@ export class Commuters {
     // Street stairs by the platform they lead to (some end at another station's shutter): the
     // flight that opens onto the pavement (a deep exit's further flights are underground).
     for (const p of this.plats) {
-      const reach = this.bfs(p);
+      // (its own line's exits, not another's by way of the transfer inside the gates; those only
+      // where it has none)
+      let reach = this.reach(p, false);
+      if (!this.sp.some((s, i) => s.kind === EXIT_STAIR && s.open && reach.has(i))) reach = this.reach(p, true);
       const st: number[] = [];
       this.sp.forEach((s, i) => {
         if (s.kind === EXIT_STAIR && s.open && reach.has(i)) st.push(i);
       });
       this.byPlat.set(p, st);
+    }
+    // (over transfers alone: the way does not go out through one line's gates and in at another's)
+    for (const p of this.plats) {
+      const own = this.reach(p, false), all = this.reach(p, true);
+      this.others.set(p, this.plats.filter((q) => q !== p && all.has(q) && !own.has(q) && Math.hypot(this.sp[q].cx - this.sp[p].cx, this.sp[q].cz - this.sp[p].cz) < 500));
     }
   }
 
@@ -154,23 +171,63 @@ export class Commuters {
     return this.seed / 4294967296;
   }
 
-  /** Parent map from a breadth-first search out of space `from`. */
-  private bfs(from: number) {
-    const prev = new Map<number, number>([[from, -1]]);
+  /** The spaces joined to `from`, with or without the transfers inside the gates. */
+  private reach(from: number, transfers: boolean) {
+    const seen = new Set<number>([from]);
     const q = [from];
-    while (q.length) {
-      const a = q.shift()!;
-      for (const l of this.links[a]) if (!prev.has(l.b)) (prev.set(l.b, a), q.push(l.b));
+    for (let i = 0; i < q.length; i++) for (const l of this.links[q[i]]) if (!seen.has(l.b) && (transfers || !this.paid[l.b])) (seen.add(l.b), q.push(l.b));
+    return seen;
+  }
+
+  /**
+   * The shortest chain of joints from (x, z) in space `a` to (tx, tz) in space `b`: over the
+   * straight lines between them, never across the tracks between two side platforms, and through a
+   * transfer inside the gates only on the way to another platform.
+   */
+  private chain(a: number, x: number, z: number, b: number, tx: number, tz: number) {
+    type L = { a: number; b: number; x: number; z: number };
+    if (a === b) return [] as L[];
+    const cost = (s: number, x0: number, z0: number, x1: number, z1: number) => {
+      const S = this.sp[s];
+      if (S.kind === PLATFORM && sidePlat(S) && local(S, x0, z0)[0] * local(S, x1, z1)[0] < 0) return Infinity;
+      return Math.hypot(x1 - x0, z1 - z0);
+    };
+    const transfer = this.paid[a] || this.sp[b].kind === PLATFORM;
+    const best = new Map<L, number>(), prev = new Map<L, L | null>();
+    const open: [number, L][] = [];
+    const push = (d: number, l: L, from: L | null) => {
+      if (!(d < (best.get(l) ?? Infinity)) || (!transfer && this.paid[l.b])) return;
+      best.set(l, d);
+      prev.set(l, from);
+      // (kept in order, the nearest last)
+      let i = open.length;
+      open.push([d, l]);
+      while (i > 0 && open[i - 1][0] < d) (open[i] = open[i - 1]), i--;
+      open[i] = [d, l];
+    };
+    for (const l of this.links[a]) push(cost(a, x, z, l.x, l.z), l, null);
+    let end: L | null = null, ed = Infinity;
+    while (open.length) {
+      const [d, l] = open.pop()!;
+      if (d >= ed) break;
+      if (d > best.get(l)!) continue;
+      if (l.b === b) {
+        const t = d + cost(b, l.x, l.z, tx, tz);
+        if (t < ed) (ed = t), (end = l);
+        if (this.sp[b].kind !== PLATFORM) continue;
+      }
+      for (const m of this.links[l.b]) if (m.b !== l.a) push(d + cost(l.b, l.x, l.z, m.x, m.z), m, l);
     }
-    return prev;
+    if (!end) return null;
+    const out: L[] = [];
+    for (let l: L | null = end; l; l = prev.get(l) ?? null) out.unshift(l);
+    return out;
   }
 
   /** Waypoints from (x, z) in space `a` to point (tx, tz) in space `b`, round the wells. */
   private route(a: number, x: number, z: number, b: number, tx: number, tz: number): Pt[] | null {
-    const prev = this.bfs(a);
-    if (!prev.has(b)) return null;
-    const chain: number[] = [];
-    for (let s = b; s !== -1; s = prev.get(s)!) chain.unshift(s);
+    const way = this.chain(a, x, z, b, tx, tz);
+    if (!way) return null;
     const pts: Pt[] = [];
     let px = x, pz = z;
     const leg = (qx: number, qz: number, s: number) => {
@@ -180,10 +237,7 @@ export class Commuters {
       px = qx;
       pz = qz;
     };
-    for (let i = 0; i + 1 < chain.length; i++) {
-      const l = this.links[chain[i]].find((k) => k.b === chain[i + 1])!;
-      leg(l.x, l.z, chain[i]);
-    }
+    for (const l of way) leg(l.x, l.z, l.a);
     leg(tx, tz, b);
     return pts;
   }
@@ -380,7 +434,16 @@ export class Commuters {
       const [sx, sz] = this.streetTop(st);
       const c = this.make(dx, dzw, p);
       if (!c) continue;
-      const r = this.route(p, x0, z0, st, sx, sz);
+      // some change to another line, all the way through the passage to wait at its doors
+      const ot = this.others.get(p) ?? [];
+      const q = ot.length && this.rnd() < CHANGE ? ot[Math.floor(this.rnd() * ot.length)] : -1;
+      let r: Pt[] | null = null;
+      if (q >= 0) {
+        const [wx, wz, ws] = this.waitSpot(q);
+        r = this.route(p, x0, z0, q, wx, wz);
+        if (r) Object.assign(c, { goal: 'wait', plat: q, side: ws });
+      }
+      r ??= this.route(p, x0, z0, st, sx, sz);
       if (!r) {
         this.finish(c, false);
         continue;

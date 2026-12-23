@@ -684,6 +684,17 @@ export class Game {
         return v1;
     }
     /**
+     * Passages under buildings (kta_core::passage), for render/passages.ts: per passage [corners
+     * n, posts, height, soffit over the pad, pad, facade seed low bits], n x (x, z, edge kind), posts x (x, z).
+     * @returns {Float32Array}
+     */
+    passages() {
+        const ret = wasm.game_passages(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Pointer to one float per pedestrian: eased ground height under the feet.
      * @returns {number}
      */
