@@ -1116,6 +1116,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let railway: Railway | null = null;
   let streams: import('./render/streams').Streams | null = null;
   let wadeT = 0;
+  /** In a stream's channel (its bed is under the street, but in the open). */
+  const streamAt = (x: number, z: number) => !Number.isNaN(game.stream_heights(new Float32Array([x, z]), false)[0]);
   let han: HanRiver | null = null;
   let river: import('./play/swim').River | null = null;
   void framesDrawn
@@ -1970,11 +1972,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       world.stream.update(ex, ez, Infinity);
       props.update(ex, ez, 0, true);
       kit?.flush(camera.position);
-      station.showAll = ey < 0 || ty < 0;
+      station.showAll = (ey < 0 && !streamAt(ex, ez)) || (ty < 0 && !streamAt(tx, tz));
       station.update(0, false, tx, tz);
       renderer.shadowMap.needsUpdate = true;
       renderer.info.reset();
-      placeCull.begin(camera, ey < -0.5, false, !!station.showAll);
+      placeCull.begin(camera, ey < -0.5 && !streamAt(ex, ez), false, !!station.showAll);
       post.render(scene, camera, env.grade);
       placeCull.end();
       station.showAll = false;
