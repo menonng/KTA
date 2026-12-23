@@ -779,6 +779,19 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const r = ride.pos();
     return r ? [r.x, r.z, pv[3] + r.yaw] : [pv[0], pv[2], pv[3]];
   };
+  /** Where in a station (under or over the street) or on which train he is, for the HUD; '' outside. */
+  const stationPlace = () => {
+    if (level.place === 'train') return `${LINES[ride.line]?.ko ?? '지하철'} 열차 안`;
+    if (level.place !== 'station' && level.place !== 'aloft') return '';
+    let at = '', bd = Infinity;
+    for (const s of station.stops) {
+      for (const [p, what] of [[s.platform, `${LINES[s.line]?.ko ?? ''} 승강장`], [s.concourse, '대합실']] as const) {
+        const on = Math.abs(p.y - pv[1]) < 0.7, d = Math.hypot(p.x - pv[0], p.z - pv[2]) + (on ? 0 : 60);
+        if (d < bd) (bd = d), (at = `${s.name.replace(/역$/, '')}역 ${on ? what : '안'}`);
+      }
+    }
+    return at;
+  };
   // Somebody else starts it (play/provoke.ts): elders, the 노약자석, a drunk at night. Filmed
   // retaliation goes round on 웅성, the phone's trending-clip app.
   const buzz = new Buzz();
@@ -3519,7 +3532,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     if (now - lastHud > 100) {
       lastHud = now;
-      hud.update(hours, dayIndex, play.money, riding ? wpx : sx, riding ? wpz : sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff, airLine());
+      hud.update(hours, dayIndex, play.money, riding ? wpx : sx, riding ? wpz : sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff, airLine(), stationPlace());
       hud.setReticle(aimK > 0.5 && wspec.ranged);
       // From the hip (and from the driver's seat): a mark on whoever the next round would go to.
       const hipGun = wspec.ranged && play.state === 'play' && !phone.open && !wmap.open && (play.driving ? DRIVE_BY.has(play.arsenal.cur) : aimK < 0.5);
