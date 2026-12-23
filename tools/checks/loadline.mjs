@@ -3,20 +3,24 @@
 // thread was doing, by function.
 //   node loadline.mjs <port> <quality> [map: full | ix,iz] [tag] [extra url args]
 //   NET=<Mbit/s>,<latency ms>  slow the network down (default: as fast as the machine)
-//   REPEAT=1                   a second visit with the first one's cache, too
+//   REPEAT=1                   a second visit with the first one's cache, too (not with H2: Chrome stores nothing from a
+//                              server whose certificate it does not trust)
 //   H2=1                       the server is pages.mjs with H2=1
 //   PROF=1                     CPU profile up to the first frame
 //   MORE=<s>                   go on for this long after the first frame
 // Serve the build with pages.mjs, not vite preview (compression and cache rules as deployed).
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { chromium, launch, outDir } from './pw.mjs';
 
 const [PORT, Q = 'low', MAP = '0,0', TAG = 't', EXTRA = ''] = process.argv.slice(2);
 const out = outDir('loadline');
-const browser = await chromium.launch(launch);
+// (a profile on disk: the memory-only cache of a private context drops the big files, and a second
+// visit measured in one downloads nearly everything again)
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kta-visit-'));
+const ctx = await chromium.launchPersistentContext(profile, { ...launch, ignoreHTTPSErrors: true, viewport: { width: 960, height: 540 } });
 try {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 960, height: 540 } });
   for (const visit of process.env.REPEAT ? ['first', 'again'] : ['first']) {
     const page = await ctx.newPage();
     const errs = [];
@@ -45,8 +49,8 @@ try {
     await page.goto(`${process.env.H2 ? 'https' : 'http'}://127.0.0.1:${PORT}/?fresh&nosave&quality=${Q}&time=13&date=11-28&weather=clear${MAP === 'full' ? '' : `&tiles=1&tc=${MAP}`}${EXTRA}`);
     await page.waitForFunction(() => window.__kta?.stats().firstFrameMs > 0, null, { timeout: 400000, polling: 100 });
     if (process.env.PROF) {
-      const { profile } = await cdp.send('Profiler.stop');
-      fs.writeFileSync(path.join(out, `${TAG}-${visit}.cpuprofile`), JSON.stringify(profile));
+      const { profile: cpu } = await cdp.send('Profiler.stop');
+      fs.writeFileSync(path.join(out, `${TAG}-${visit}.cpuprofile`), JSON.stringify(cpu));
     }
     if (process.env.MORE) await page.waitForTimeout(Number(process.env.MORE) * 1000);
     const r = await page.evaluate(() => {
@@ -62,5 +66,6 @@ try {
     await page.close();
   }
 } finally {
-  await browser.close();
+  await ctx.close();
+  fs.rmSync(profile, { recursive: true, force: true });
 }
