@@ -6,8 +6,8 @@
 //!
 //! - long bridges, raised expressway ramps and second-level decks want `DECK` m per layer;
 //!   tunnels want `TUNNEL` m;
-//! - junctions with a street at grade and everything by the Han (the river renderer holds those
-//!   decks at street level) stay at 0;
+//! - junctions with a street at grade and everything by the Han stay at 0 (over the land the
+//!   bridges across it then get their own height: crate::riverdeck);
 //! - between them a road climbs or falls at most `GRADE`;
 //! - where two roads (or a road and a track) cross without a shared node, the upper one (higher
 //!   OSM layer) is raised until there is `CLEAR_ROAD` (`CLEAR_RAIL` over a track) between them, and
@@ -43,6 +43,8 @@ pub struct Levels {
     /// Per way: None at grade, else its points (with the crossing points put in) and heights.
     pub prof: Vec<Option<(Vec<P2>, Vec<f32>)>>,
     pub nr: usize,
+    /// Per way: a bridge across the Han off the ground (crate::riverdeck); render/hanriver.ts draws it.
+    pub deck: Vec<bool>,
     /// Raised road ends no other way carries on from: (way, 0 first point / 1 last point).
     loose: std::collections::HashSet<(u32, u8)>,
     half: Vec<f32>,
@@ -467,6 +469,8 @@ pub struct Pier {
     pub dir: P2,
     pub half: f32,
     pub h: f32,
+    /// Under a bridge across the Han (`Levels::deck`).
+    pub river: bool,
 }
 
 impl Levels {
@@ -618,7 +622,7 @@ impl Levels {
                     }
                     let c = [s[0][0] + (s[1][0] - s[0][0]) * u, s[0][1] + (s[1][1] - s[0][1]) * u];
                     if !self.road_below(m, &ground, c, 2.0, wi as u32, h - 2.0) {
-                        out.push(Pier { p: c, dir: [(s[1][0] - s[0][0]) / len, (s[1][1] - s[0][1]) / len], half, h });
+                        out.push(Pier { p: c, dir: [(s[1][0] - s[0][0]) / len, (s[1][1] - s[0][1]) / len], half, h, river: self.deck[wi] });
                     }
                 }
                 along += len;
@@ -934,8 +938,11 @@ impl Levels {
         for t in &m.tunnels {
             ways.push(Way { pts: &t.pts, half: t.width * 0.5, layer: (t.layer as i32).min(-1), flags: 0, tunnel: true, kind: t.kind & !ONEWAY });
         }
+        for (i, e) in crate::riverdeck::untagged(m) {
+            (ways[i].flags, ways[i].layer) = (e.flags, e.layer as i32);
+        }
         let car = |w: &Way| !matches!(w.kind, road::FOOTWAY | road::PEDESTRIAN | road::BUS) && w.pts.len() >= 2;
-        let mut lv = Levels { prof: (0..ways.len()).map(|_| None).collect(), nr, half: ways.iter().map(|w| w.half).collect(), ..Default::default() };
+        let mut lv = Levels { prof: (0..ways.len()).map(|_| None).collect(), nr, deck: vec![false; ways.len()], half: ways.iter().map(|w| w.half).collect(), ..Default::default() };
         if m.tracks.is_empty() && !ways.iter().any(|w| w.tunnel || w.flags & ext::BRIDGE != 0) {
             return lv;
         }
@@ -1285,6 +1292,8 @@ impl Levels {
         }
         // a node some way at grade also uses is at the ground
         let mut laid: FastMap<u32, f32> = FastMap::default();
+        // the points of the paths on the river's bridges
+        let mut up_paths: FastMap<(i32, i32), f32> = FastMap::default();
         let node_h = |nd: u32| -> Option<f32> {
             if h[nd as usize].abs() < 0.02 {
                 return Some(0.0);
@@ -1308,18 +1317,43 @@ impl Levels {
                     laid.insert(nd, w.g[i]);
                 }
             }
+            // The bridges across the Han: at 0 so far, now at their own height over the park.
+            let lines: Vec<crate::riverdeck::Line> = ways.iter().enumerate().filter(|(_, w)| !w.tunnel).map(|(wi, w)| crate::riverdeck::Line { wi, pts: w.pts, half: w.half, kind: w.kind, flags: w.flags }).collect();
+            let meets = |s: u32| xnode[s as usize] == u32::MAX || h[xnode[s as usize] as usize].abs() < 0.3;
+            let cross: Vec<crate::riverdeck::Cross> = xs
+                .iter()
+                .enumerate()
+                .filter(|(i, x)| (x.0 as usize) < nr && (x.3 as usize) < nr && meets(*i as u32 * 2) && meets(*i as u32 * 2 + 1))
+                .map(|(_, x)| (x.0 as usize, x.1 as usize, x.2, x.3 as usize, x.4 as usize, x.5))
+                .collect();
+            let decks = crate::riverdeck::lay(&lines, &cross, land, |k| node_of_key.get(&k).map(|&n| laid.get(&n).copied().unwrap_or(h[n as usize])));
+            for d in decks {
+                // (its pavements are part of the deck: someone on them is up there too)
+                lv.half[d.wi] += crate::kerb::pavement_width(ways[d.wi].kind);
+                lv.deck[d.wi] = true;
+                lv.stats[0] += 1;
+                for &i in &d.own {
+                    let k = crate::data::vkey(d.p[i]);
+                    if let Some(&n) = node_of_key.get(&k) {
+                        laid.insert(n, d.y[i]);
+                    } else {
+                        up_paths.insert(k, d.y[i]);
+                    }
+                }
+                smooth.push(Smooth { wi: d.wi, p: d.p, g: d.y, nodes: Vec::new() });
+            }
         }
         // Paths that meet a road off the ground climb or go down to it (the solver leaves them out:
         // they never pin a road). From each node they share with one, back to the street at
         // `PATH_GRADE`, or on steps where that does not fit before the next road they meet or cross
         // (or would be a long trench). Where not even steps fit the path stays on the ground.
         let path = |w: &Way| matches!(w.kind, road::FOOTWAY | road::PEDESTRIAN) && !w.tunnel && w.pts.len() >= 2;
-        let known = |k: (i32, i32)| -> Option<f32> { node_of_key.get(&k).map(|&n| laid.get(&n).copied().or_else(|| node_h(n)).unwrap_or(h[n as usize])) };
+        let known = |k: (i32, i32)| -> Option<f32> { up_paths.get(&k).copied().or_else(|| node_of_key.get(&k).map(|&n| laid.get(&n).copied().or_else(|| node_h(n)).unwrap_or(h[n as usize]))) };
         let mut pid: FastMap<(i32, i32), u32> = FastMap::default();
         let mut padj: Vec<Vec<(u32, f32)>> = Vec::new();
         let mut pat: Vec<P2> = Vec::new();
         let mut pknown: Vec<Option<f32>> = Vec::new();
-        let paths: Vec<usize> = (0..ways.len()).filter(|&i| path(&ways[i])).collect();
+        let paths: Vec<usize> = (0..ways.len()).filter(|&i| path(&ways[i]) && !lv.deck[i]).collect();
         for &wi in &paths {
             let w = &ways[wi];
             let mut last: Option<(u32, P2)> = None;
@@ -1459,6 +1493,7 @@ impl Levels {
             }
         }
         for Smooth { wi, p: pts, g: hs, .. } in smooth {
+            // (the bridges reach from bank to bank; the map's edge cuts some)
             if wi < nr && car(&ways[wi]) {
                 for (e, i) in [(0u8, 0usize), (1, pts.len() - 1)] {
                     if hs[i] > 0.02 && uses.get(&key(pts[i])) == Some(&1) {
@@ -1525,6 +1560,24 @@ impl Levels {
             }
         }
         best.map(|b| (b.0, b.1))
+    }
+
+    /// Height of the river bridge over `p`, pavements included (the highest).
+    pub fn deck_at(&self, p: P2) -> Option<f32> {
+        let mut best: Option<f32> = None;
+        for &(wi, si) in self.grid.get(&cell(p))? {
+            if !self.deck[wi as usize] {
+                continue;
+            }
+            let (pts, hs) = self.profile(wi as usize).unwrap();
+            let (c, t) = closest_on_segment(p, pts[si as usize], pts[si as usize + 1]);
+            let r = self.half[wi as usize] + WALL_OUT;
+            if dist2(c, p) <= r * r {
+                let h = hs[si as usize] + (hs[si as usize + 1] - hs[si as usize]) * t;
+                best = Some(best.map_or(h, |b| b.max(h)));
+            }
+        }
+        best
     }
 
     /// Ways off the ground within `r` of `p` (debug).

@@ -6,7 +6,11 @@ known, so it is divided out again: a stored count is 2 cm, which leaves +-0.43 m
 zone (the nearest point that has a height at all), +-0.22 at 28 m, +-0.11 at 40 m and better beyond.
 Only points inside the zone itself hold nothing. They are made anew:
 
-  water, parks   0, as before (the bridges' piers, the water and the parks stand on it)
+  water, parks   0, as before
+  bridges        those across the river stand on piers over the parks: the land under them stays 0
+                 and crates/kta-core/src/riverdeck.rs gives the deck its height, from the levee
+                 roads it leaves and meets. (Viaducts along the bank, their ramps and Line 1's
+                 bridge have the land under them raised.)
   levee roads    their level is read off the recovered land along the road (the map's own spot
                  heights stand on them) and carried along the road through the stretches that lie in
                  the zone; a road across the water runs straight from bank to bank; where neither
@@ -20,7 +24,7 @@ land is level across the carriageways and 0 in the parks (least squares, WEIGHT 
 
 At the end of the file a block 'RIVR' is added: one bit per grid point, 1 where the Han's water or
 bank is within RIVER_REACH m. There the screen's bend is undone at the water's level
-(web/src/render/terrain.ts): a deck over the river may then be lifted without the water under it.
+(web/src/render/terrain.ts): a viaduct over the river may then be lifted without the water under it.
 Readers of the plain file (the core) do not look past the heights.
 
 Usage, three steps:
@@ -63,6 +67,7 @@ RIVER_REACH = 12.0
 WATER_TOP = 6.4  # no higher over the water: above it the water could not be kept level (m)
 # Roads that make the land: motorway .. tertiary and ramps. Smaller ones in a park lie in the park.
 MAKES_LAND = {1, 2, 3, 8}
+RIVER, BRIDGE, MOTORROAD = 32, 16, 8  # `ext` flags (kta_core::data)
 PAVEMENT = {1: 4.0, 2: 3.2, 3: 2.6, 8: 0.7}
 # 윤중제: 15.5 m (서울신문 2013-10-25) or 16 m (서울미래유산 2016-10-26); the recovered land gives
 # 15.1-16.9 m, median 15.6, along it. Metres above the sea.
@@ -163,8 +168,9 @@ def main():
     doc = json.load(open(ways))
     ids, px, pz, tgt, wgt, wet, edges = {}, [], [], [], [], [], []
     strips = []  # (point ids, half width)
+    air = set()  # points of the bridges across the river: they lend their neighbours a level, no land
 
-    def add(p, half, ring=None, key=''):
+    def add(p, half, ring=None, key='', deck=False):
         q, own = dense(p, STEP_ROAD)
         s = sdf(q[:, 0], q[:, 1])
         k, w = g.cell(q[:, 0], q[:, 1])
@@ -198,7 +204,10 @@ def main():
         for i in range(1, len(n)):
             if n[i] != n[i - 1]:
                 edges.append((n[i - 1], n[i], max(1.0, float(np.hypot(*(q[i] - q[i - 1]))))))
-        strips.append((n, half))
+        if deck:
+            air.update(n)
+        else:
+            strips.append((n, half))
 
     for r in doc['roads']:
         if r['k'] not in MAKES_LAND:
@@ -211,13 +220,14 @@ def main():
             continue
         # only where it stands on the street plane: a deck or a dip has a height of its own
         flat = np.abs(y) < 0.3
+        deck = r['f'] & (RIVER | BRIDGE | MOTORROAD) == RIVER | BRIDGE
         i = 0
         while i < len(p):
             j = i
             while j + 1 < len(p) and flat[i] and flat[j + 1]:
                 j += 1
             if j > i:
-                add(p[i:j + 1], r['w'] / 2 + PAVEMENT[r['k']], LEVEE[r['n']] - g.base if r['n'] in LEVEE else None)
+                add(p[i:j + 1], r['w'] / 2 + PAVEMENT[r['k']], LEVEE[r['n']] - g.base if r['n'] in LEVEE else None, deck=deck)
             i = j + 1
     # (Line 1's bridge stands at street level like the roads; 2 and 4 cross at the level of their
     # viaducts, straight whatever the land does: web/src/render/raillevel.ts)
@@ -235,6 +245,7 @@ def main():
                 add(q[max(0, i - 3):j + 4], 6.0, key='rail')
             i = j + 1
     n = len(px)
+    air = np.isin(np.arange(n), list(air - {i for i_, _ in strips for i in i_}))
     tgt, wgt, wet = np.array(tgt), np.array(wgt), np.array(wet)
     px, pz = np.array(px), np.array(pz)
     ea, eb, el = (np.array(v) for v in zip(*edges))
@@ -253,7 +264,7 @@ def main():
     loose = 1e-5  # a road nothing says anything about stays at 0
     for _ in range(6):
         lev = spsolve(L + sparse.diags(wgt + loose), wgt * tgt)
-        hi = wet & (lev > WATER_TOP + 0.1)
+        hi = wet & ~air & (lev > WATER_TOP + 0.1)
         if not hi.any():
             break
         tgt = np.where(hi, WATER_TOP, tgt)

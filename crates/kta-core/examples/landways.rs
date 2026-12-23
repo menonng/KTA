@@ -2,7 +2,7 @@
 //! per road its class, width, `ext` flags, name, points and height over a flat street
 //! (grade separation, solved without the land); the metro's lines and the tracks likewise.
 //! Usage: landways <tiles_dir> <region> > ways.json
-use kta_core::{data, roadlevel::Levels};
+use kta_core::{data, riverdeck, roadlevel::Levels};
 
 fn pts(p: &[[f32; 2]]) -> String {
     p.iter().map(|q| format!("[{:.1},{:.1}]", q[0], q[1])).collect::<Vec<_>>().join(",")
@@ -19,6 +19,10 @@ fn main() {
     let mut m = data::MapData::default();
     for p in &names {
         m.merge(data::parse(&std::fs::read(p).unwrap()).unwrap());
+    }
+    for (i, e) in riverdeck::untagged(&m) {
+        eprintln!("tagged as the bridge it carries on: road {i} {:?}", m.name(m.roads[i].name));
+        m.road_ext[i] = e;
     }
     let lv = Levels::new(&m);
     println!("{{\"roads\":[");

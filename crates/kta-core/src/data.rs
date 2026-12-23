@@ -120,7 +120,7 @@ pub mod ext {
     /// 자동차전용도로 (motorroad=yes, or the named urban expressways and their ramps).
     pub const MOTORROAD: u8 = 8;
     pub const BRIDGE: u8 = 16;
-    /// Crosses or touches the Han: the river renderer holds its deck at street level.
+    /// Crosses or touches the Han (its bridges: crate::riverdeck).
     pub const RIVER: u8 = 32;
     /// A ramp (`*_link`) of a motorroad.
     pub const RAMP: u8 = 64;
@@ -376,6 +376,11 @@ impl MapData {
     /// Height of road `i` over the ground near `p` (0 at grade or before the solve).
     pub fn road_lift(&self, i: usize, p: [f32; 2]) -> f32 {
         self.levels.as_ref().map_or(0.0, |l| l.height_on(i, p))
+    }
+
+    /// Height of the bridge across the Han over `p` (0: none; crate::riverdeck).
+    pub fn river_deck(&self, p: [f32; 2]) -> f32 {
+        self.levels.as_ref().and_then(|l| l.deck_at(p)).unwrap_or(0.0)
     }
 
     /// The profile (points, heights) of road `i` when it leaves the ground.

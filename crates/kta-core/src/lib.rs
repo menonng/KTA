@@ -17,6 +17,7 @@ pub mod mesh;
 pub mod overroad;
 pub mod passage;
 pub mod roadclear;
+pub mod riverdeck;
 pub mod roadlevel;
 pub mod lanes;
 pub mod raillevel;
@@ -251,6 +252,11 @@ impl WorldBoot {
         let s = prof::span("0 lift+settle");
         subway::strip_above_buildings(&mut map);
         subway::densify_above_tracks(&mut map);
+        for (i, e) in riverdeck::untagged(&map) {
+            if let Some(x) = map.road_ext.get_mut(i) {
+                *x = e;
+            }
+        }
         let lifted = overroad::lift(&mut map);
         streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
@@ -520,7 +526,7 @@ impl World {
                 let h = *self.pads.get(b as usize)?;
                 Some((h, h - t.at(p[0], p[1])))
             };
-            let c = self.props.cell(&self.map, k, &|p| self.ground_height(p) + self.hill_top(p), &pad);
+            let c = self.props.cell(&self.map, k, &|p| self.map.levels.as_ref().and_then(|l| l.deck_at(p)).filter(|&h| h > 0.3).unwrap_or_else(|| self.ground_height(p)) + self.hill_top(p), &pad);
             self.props.prim_count += c.prims.len();
             self.prop_cell = Some(c);
         }
@@ -1383,7 +1389,14 @@ impl World {
                 }
             };
             // (up or down a path that leaves the street, from where it does)
-            let gy = self.level_y(p, *y, 0.5).unwrap_or(gy + self.hill_top(p));
+            // (nobody walks up onto a bridge over the river from the middle: put there, up there)
+            let gy = match self.level_y(p, *y, 0.5) {
+                Some(h) => h,
+                None => match self.crowd.road_of(i).filter(|&r| self.map.levels.as_ref().is_some_and(|l| l.deck[r])) {
+                    Some(r) => self.map.road_lift(r, p),
+                    None => gy + self.hill_top(p),
+                },
+            };
             *y += (gy - *y) * k;
         }
         self.ped_y = ped_y;
