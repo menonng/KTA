@@ -98,6 +98,8 @@ export interface Curve {
   len: number;
   /** Speed its tightest bend allows (m/s). */
   v: number;
+  /** How far along the next lane it ends. */
+  into: number;
 }
 
 /** A lane's way on: the lane, -1 left, 0 ahead, 1 right (2: back), and the curve once it is needed. */
@@ -271,18 +273,17 @@ function makeLane(p: number[], vmax: number, bus: boolean, busOnly: boolean, way
   return { pts: new Float32Array(p), cum, len: cum[n - 1], vmax, next: [], out: [], bus, busOnly, way, k: 0, n: 1, first: 0, kind };
 }
 
-/** What the bends of a lane allow, from its end back. A vertex of the line stands for a bend of the
- *  road rounded off over up to 12 m on either side. */
+/** What the bends of a lane allow, from its end back. A bend is how far the lane turns within a window
+ *  about each point (drawn lines have short steps in them that no driver follows). */
 function bends(L: Lane) {
-  const p = L.pts, c = L.cum, n = c.length;
+  const c = L.cum, n = c.length, w = L.fast ? 18 : 8;
+  const p = { x: 0, z: 0, dx: 0, dz: 0 }, q = { x: 0, z: 0, dx: 0, dz: 0 };
   let vs: Float32Array | null = null;
   for (let i = 1; i < n - 1; i++) {
-    const l1 = c[i] - c[i - 1] || 1, l2 = c[i + 1] - c[i] || 1;
-    const ax = (p[i * 2] - p[i * 2 - 2]) / l1, az = (p[i * 2 + 1] - p[i * 2 - 1]) / l1;
-    const bx = (p[i * 2 + 2] - p[i * 2]) / l2, bz = (p[i * 2 + 3] - p[i * 2 + 1]) / l2;
-    const cos = Math.max(-1, Math.min(1, ax * bx + az * bz));
-    const r = Math.min(l1 / 2, l2 / 2, 12) / Math.max(1e-6, Math.sqrt((1 - cos) / (1 + cos + 1e-9)));
-    const v = Math.max(3, Math.sqrt(LATERAL * r));
+    laneAt(L, Math.max(0, c[i] - w), p);
+    laneAt(L, Math.min(L.len, c[i] + w), q);
+    const turn = Math.acos(Math.max(-1, Math.min(1, p.dx * q.dx + p.dz * q.dz)));
+    const v = Math.max(3, Math.sqrt((LATERAL * 2 * w) / Math.max(1e-3, turn)));
     if (v < L.vmax) (vs ??= new Float32Array(n).fill(L.vmax))[i] = v;
   }
   if (!vs) return;
@@ -759,5 +760,27 @@ export function curveTo(A: Lane, B: Lane, into = 0, from = A.len): Curve {
     const cr = ((pts[i * 2] - pts[i * 2 - 2]) * (pts[i * 2 + 3] - pts[i * 2 + 1]) - (pts[i * 2 + 1] - pts[i * 2 - 1]) * (pts[i * 2 + 2] - pts[i * 2])) / (l1 * l2);
     v = Math.min(v, Math.sqrt((LATERAL * (l1 + l2)) / 2 / Math.max(1e-6, Math.abs(Math.asin(Math.max(-1, Math.min(1, cr)))))));
   }
-  return { pts, cum, ys, len: cum[n], v: Math.max(2.5, v) };
+  // (alongside the start of B: at B's height)
+  if (into && B.ys) for (let i = 1; i < n; i++) if (cum[n] - cum[i] < into) {
+    laneAt(B, into - (cum[n] - cum[i]), q);
+    ys[i] = q.y;
+  }
+  return { pts, cum, ys, len: cum[n], v: Math.max(2.5, v), into };
+}
+
+/** The curve of link `t` from the end of lane `A`, made the first time it is asked for. Straight on
+ *  over a sideways step (a ramp leaving, a lane gained) it runs along beside the next lane for as
+ *  long as the step takes at speed, up to 60 m on an expressway and 16 m in a street. */
+export function linkCurve(lanes: Lane[], A: Lane, t: Link): Curve {
+  if (t.curve) return t.curve;
+  const B = lanes[t.to];
+  let q = curveTo(A, B, A.into);
+  if (!t.turn && !A.into) {
+    const fast = A.fast || B.fast, want = Math.min(A.vmax, B.vmax) * (fast ? 1 : 0.7), most = Math.min(fast ? 60 : 16, B.len * 0.6);
+    for (let s = 8; q.v < want && s <= most; s += 8) {
+      const r = curveTo(A, B, s);
+      if (r.v > q.v) q = r;
+    }
+  }
+  return (t.curve = q);
 }

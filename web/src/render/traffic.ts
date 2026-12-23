@@ -15,7 +15,7 @@ import { carParts, CAR_TYPES, paintFor } from './cars';
 import { BUS_ROUTES, pickRoute } from './busRoutes';
 import { GREEN, RED, type Signals } from './signals';
 import { damageAttributes, damageMaterial } from './damage';
-import { curveTo, EASE, laneAt, type Curve, type Lane, type Link } from './lanenet';
+import { curveTo, EASE, laneAt, linkCurve, type Curve, type Lane, type Link } from './lanenet';
 
 export { buildLanes, laneAt, type Lane } from './lanenet';
 
@@ -899,7 +899,7 @@ export class Traffic {
         let at = 1;
         if (t) {
           const N = this.lanes[t.to];
-          at = Math.min((t.curve ??= curveTo(L, N, L.into)).v, N.vs ? N.vs[0] : N.vmax);
+          at = Math.min(linkCurve(this.lanes, L, t).v, N.vs ? N.vs[0] : N.vmax);
         }
         v = Math.min(v, Math.sqrt(at * at + 2 * EASE * Math.max(0, left)));
       }
@@ -931,10 +931,10 @@ export class Traffic {
     for (let k = 0; k < n; k++) {
       while (s > L.len && then < 2) {
         s -= L.len;
-        if (then === 0) L = c.turn!.curve ??= curveTo(this.lanes[c.lane], this.lanes[c.turn!.to], this.lanes[c.lane].into);
+        if (then === 0) L = linkCurve(this.lanes, this.lanes[c.lane], c.turn!);
         else {
           L = this.lanes[c.goal];
-          if (c.into && c.lane < 0) s += c.into;
+          s += c.lane < 0 ? c.into ?? 0 : c.turn!.curve!.into;
         }
         then++;
       }
@@ -964,11 +964,12 @@ export class Traffic {
           return;
         }
         // (still between two lanes: from where it is)
-        const curve = Math.abs(c.side) > 0.3 ? this.bent(curveTo(L, this.lanes[t.to], L.into), c.side) : (t.curve ??= curveTo(L, this.lanes[t.to], L.into));
+        let curve = linkCurve(this.lanes, L, t);
+        if (Math.abs(c.side) > 0.3) curve = this.bent(curveTo(L, this.lanes[t.to], curve.into), c.side);
         c.curve = curve;
         c.clen = curve.len;
         c.cu = 0;
-        c.into = L.into ?? 0;
+        c.into = curve.into;
         c.nextLane = t.to;
         c.lane = -1;
         c.side = 0;
