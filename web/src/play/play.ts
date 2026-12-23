@@ -1682,7 +1682,7 @@ export class Play {
     if (!best) return 0;
     const mc = MASS[c.t], mo = MASS[o.t];
     const isTraffic = this.d.traffic.cars.includes(o as never);
-    const parked = !isTraffic && !this.police.includes(o as Car) && !this.wrecks.includes(o as Car) && o !== this.car;
+    const parked = !isTraffic && !this.police.includes(o as Car) && !this.wrecks.includes(o as Car) && !this.guests.includes(o as Car) && o !== this.car;
     this.body(c);
     const ob = o as Car;
     // Closing speed along the normal (a traffic car moves along its heading).
