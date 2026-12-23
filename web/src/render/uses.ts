@@ -35,7 +35,7 @@ import type { Game } from '../wasm/kta_wasm.js';
 import { lazyCanvasTexture } from './bmtex';
 import { padGeometry, padOf } from './terrain';
 import { markSurface } from './viewcull';
-import { dongAt } from '../sim/dongs';
+import { dongAt, loadDongs } from '../sim/dongs';
 import { districtAt } from '../world/areas';
 
 /** Site codes (crates/kta-core/examples/uses_geo.rs `code`). */
@@ -71,6 +71,8 @@ interface Site {
   /** Not to be dressed (no building found, or a pitched roof for a roof sign). */
   skip: boolean;
   own: THREE.Material[];
+  /** A public office's own name (data/<region>.names.json, tools/world/public_names.py). */
+  name?: string;
 }
 
 interface Arcade {
@@ -771,6 +773,10 @@ interface Bld {
   levels: number;
 }
 
+/** The name on a public office's board and on the maps. */
+const officeName = (s: Site) =>
+  s.name ?? (s.code === CODE.GU ? `${districtAt(s.x, s.z) || '구'} 종합청사` : `${dongAt(s.x, s.z)} ${s.code === CODE.DONG ? '주민센터' : s.code === CODE.POST ? '우편센터' : '책마루도서관'}`);
+
 export class Uses {
   sites: Site[] = [];
   arcades: Arcade[] = [];
@@ -789,10 +795,20 @@ export class Uses {
     const r = await fetch(`data/${region}.uses.json`).catch(() => null);
     if (!r || !r.ok) return null;
     const doc = (await r.json()) as { restyle?: number[]; sites?: number[]; arcades?: number[] };
+    const [names] = await Promise.all([
+      fetch(`data/${region}.names.json`).then((q) => (q.ok ? (q.json() as Promise<{ names: [number, number, string][] }>) : null)).catch(() => null),
+      loadDongs(region),
+    ]);
     const u = new Uses(d);
     const s = doc.sites ?? [];
     for (let k = 0; k + 8 < s.length; k += 9)
       u.sites.push({ code: s[k], v: s[k + 1], x: s[k + 2], z: s[k + 3], ax: s[k + 4], az: s[k + 5], bx: s[k + 6], bz: s[k + 7], room: s[k + 8], group: null, solid: false, skip: false, own: [] });
+    // (by place: rounded, so the nearest within a few metres)
+    for (const [x, z, name] of names?.names ?? []) {
+      let best: Site | null = null, bd = 9;
+      for (const q of u.sites) if (!q.name && q.code >= CODE.GU && q.code <= CODE.LIBRARY) { const e = (q.x - x) ** 2 + (q.z - z) ** 2; if (e < bd) (bd = e), (best = q); }
+      if (best) best.name = name;
+    }
     const a = doc.arcades ?? [];
     for (let k = 0; k < a.length; ) {
       const n = a[k];
@@ -1163,8 +1179,7 @@ export class Uses {
       case CODE.GU:
       case CODE.DONG: {
         const gu = s.code === CODE.GU;
-        const dong = dongAt(s.x, s.z), district = districtAt(s.x, s.z);
-        const name = gu ? `${district || '구'} 종합청사` : `${dong} 주민센터`;
+        const name = officeName(s);
         const w = Math.min(L * 0.55, gu ? 10 : 6);
         const bm = named(name, gu ? '#2c3a48' : '#f4f2ec', gu ? '#f1ede2' : '#1f3d5c', gu ? '#a99868' : '#2e6c9a');
         const nbG = new Geo();
@@ -1179,7 +1194,7 @@ export class Uses {
       }
       case CODE.POST: {
         // the red band across the front with the name, the post box by the door
-        const name = `${dongAt(s.x, s.z)} 우편센터`;
+        const name = officeName(s);
         const w = Math.min(L * 0.8, 12);
         box(P.obj, f, 0, 0.1, 3.0, w, 0.85, 0.2, tileUV(A.POSTRED));
         const bm = named(name, '#c3262b', '#ffffff');
@@ -1195,7 +1210,7 @@ export class Uses {
         break;
       }
       case CODE.LIBRARY: {
-        const name = `${dongAt(s.x, s.z)} 책마루도서관`;
+        const name = officeName(s);
         const w = Math.min(L * 0.5, 7);
         const bm = named(name, '#2f3a32', '#eef0e6', '#8aa07a');
         const nbG = new Geo();
@@ -1422,10 +1437,9 @@ export class Uses {
     const o: { x: number; z: number; k: string; name: string }[] = [];
     for (const s of this.sites) {
       if (s.skip) continue;
-      const dong = dongAt(s.x, s.z);
-      if (s.code === CODE.GU) o.push({ x: s.x, z: s.z, k: 'gu', name: `${districtAt(s.x, s.z) || '구'} 종합청사` });
-      else if (s.code === CODE.DONG) o.push({ x: s.x, z: s.z, k: 'dong', name: `${dong} 주민센터` });
-      else if (s.code === CODE.LIBRARY) o.push({ x: s.x, z: s.z, k: 'library', name: `${dong} 책마루도서관` });
+      if (s.code === CODE.GU) o.push({ x: s.x, z: s.z, k: 'gu', name: officeName(s) });
+      else if (s.code === CODE.DONG) o.push({ x: s.x, z: s.z, k: 'dong', name: officeName(s) });
+      else if (s.code === CODE.LIBRARY) o.push({ x: s.x, z: s.z, k: 'library', name: officeName(s) });
     }
     const seen = new Set<number>();
     for (const a of this.arcades) {
