@@ -362,7 +362,7 @@ export class Nav {
     const per = new Map<number, { lane: number; s: number; f: number; x: number; z: number }>();
     for (let li = 0; li < ls.length; li++) {
       const L = ls[li];
-      if (L.busOnly) continue;
+      if (L.busOnly || L.tunnel) continue;
       if (Math.abs(L.pts[0] - x) > L.len + maxD || Math.abs(L.pts[1] - z) > L.len + maxD) continue;
       for (let i = 0; i + 3 < L.pts.length; i += 2) {
         const ax = L.pts[i], az = L.pts[i + 1], dx = L.pts[i + 2] - ax, dz = L.pts[i + 3] - az;

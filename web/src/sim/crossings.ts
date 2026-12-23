@@ -51,7 +51,7 @@ export class Crossings {
       this.users = new Float32Array(this.memory.buffer, this.usersAt, MAX_USERS * USER);
     }
     let n = 0;
-    for (const c of this.traffic.cars) n = this.put(n, c);
+    for (const c of this.traffic.cars) if (c.y > -2 && c.y < 4) n = this.put(n, c); // (not in tunnels or on decks well overhead; a low ramp counts)
     const o = this.other;
     if (o.car) n = this.put(n, o.car);
     for (const c of o.police) n = this.put(n, c);

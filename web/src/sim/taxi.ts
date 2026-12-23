@@ -54,7 +54,7 @@ export function nearestLane(lanes: readonly Lane[], x: number, z: number, maxD: 
   let best: { lane: number; s: number; d: number } | null = null;
   for (let li = 0; li < lanes.length; li++) {
     const L = lanes[li];
-    if (L.busOnly) continue;
+    if (L.busOnly || L.tunnel) continue;
     if (Math.abs(L.pts[0] - x) > L.len + maxD || Math.abs(L.pts[1] - z) > L.len + maxD) continue;
     for (let i = 0; i + 3 < L.pts.length; i += 2) {
       const ax = L.pts[i], az = L.pts[i + 1], dx = L.pts[i + 2] - ax, dz = L.pts[i + 3] - az;
@@ -76,7 +76,7 @@ export function kerbLanes(lanes: readonly Lane[], x: number, z: number, maxD: nu
   const out: { lane: number; s: number; d: number }[] = [];
   for (let li = 0; li < lanes.length; li++) {
     const L = lanes[li];
-    if (L.busOnly) continue;
+    if (L.busOnly || L.tunnel) continue;
     if (Math.abs(L.pts[0] - x) > L.len + maxD || Math.abs(L.pts[1] - z) > L.len + maxD) continue;
     let b: { lane: number; s: number; d: number } | null = null;
     for (let i = 0; i + 3 < L.pts.length; i += 2) {

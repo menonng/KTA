@@ -12,7 +12,7 @@ export function open(wasm: BufferSource, tiles: Uint8Array, crowd: number, parks
   const game = new Game(tiles, 20261127, crowd);
   game.release_boot?.();
   const roads = new Float32Array(game.minimap_roads());
-  const traffic = new Traffic(buildLanes(roads, new Float32Array(game.lane_plan())));
+  const traffic = new Traffic(buildLanes(roads, new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels())));
   // (no lamp heads: nothing to draw)
   const signals = new Signals(new Float32Array(game.signal_sites()), new Float32Array(game.signal_points()), new Float32Array(0), new Float32Array(0), () => 0);
   traffic.setSignals(signals);
@@ -91,7 +91,7 @@ export function run(S: ReturnType<typeof open>, x: number, z: number, minutes: n
           if (q.v > 0.3) {
             r.hitMoving++;
             if (on) r.hitCrossing++;
-            if (r.worst.length < 12) r.worst.push({ t: +(f * dt).toFixed(1), i, info: info[i], p: [+px.toFixed(1), +pz.toFixed(1)], car: q.t, v: +q.v.toFixed(1), lane: q.lane, s: +q.s.toFixed(1), ghost: +q.ghost.toFixed(1), yield: q.yielding });
+            if (r.worst.length < 12) r.worst.push({ t: +(f * dt).toFixed(1), i, info: info[i], p: [+px.toFixed(1), +pz.toFixed(1)], y: +q.y.toFixed(1), car: q.t, tunnel: q.lane >= 0 && !!traffic.lanes[q.lane].tunnel, lat: +lat.toFixed(2), lon: +lon.toFixed(2), v: +q.v.toFixed(1), lane: q.lane, s: +q.s.toFixed(1), ghost: +q.ghost.toFixed(1), yield: q.yielding });
           } else r.hitStanding++;
         } else touching.delete(key);
       }

@@ -478,7 +478,7 @@ export class Fires {
         const n = play.strike(p.x, p.y + 0.5, p.z, r, 3, Math.random() * Math.PI * 2, { shove: 0.3, lethal: true }, 'molotov', '방화');
         if (n) this.catchNear(p.x, p.z, r);
         for (const c of [...this.d.traffic.cars, ...play.solids(), ...this.d.cars.parkedCars]) {
-          if (Math.abs(c.x - p.x) > r + 3 || Math.abs(c.z - p.z) > r + 3) continue;
+          if (Math.abs(c.x - p.x) > r + 3 || Math.abs(c.z - p.z) > r + 3 || (c.y && Math.abs(c.y - p.y) > 3)) continue;
           const [hw, hl] = CAR_HALF[c.t];
           const dx = p.x - c.x, dz = p.z - c.z, cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
           if (Math.abs(dx * cs - dz * sn) < hw + r * 0.7 && Math.abs(dx * sn + dz * cs) < hl + r * 0.7 && !(c as { burnt?: boolean }).burnt) play.ignite(c);
@@ -684,7 +684,7 @@ export class Pickups {
 export function laneCells(lanes: Traffic['lanes']) {
   const m = new Map<number, number[]>();
   lanes.forEach((L, i) => {
-    if (L.busOnly) return;
+    if (L.busOnly || L.tunnel) return;
     const seen = new Set<number>();
     for (let k = 0; k < L.pts.length; k += 2) {
       const key = Math.floor(L.pts[k] / CELL) * 100003 + Math.floor(L.pts[k + 1] / CELL);
