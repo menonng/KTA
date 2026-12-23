@@ -7,6 +7,7 @@ cd web && npm run build && npx vite preview --host 127.0.0.1 --port 5184
 node tools/checks/progs.mjs 5184 ultra 2,-1                 # 첫 화면 셰이더 프로그램 수 (낮음 110·높음 130·최상 133)
 node tools/checks/shot.mjs 5184 after ultra                 # 같은 장면 밝기 재기와 사진 (T=21 밤, VARS로 비교)
 node tools/checks/streetsim.mjs 5                          # 브라우저 없이 행인·신호·차를 같이 돌려 건넌 때와 차와 닿은 횟수 세기
+node tools/checks/lanes.mjs links                          # 브라우저 없이 차로 연결 검사: 막다른 차로·높이 튐·잘못된 차로에서 돌기 (0이어야 함). drive·fast는 달려 보고 겹침·속도, cost는 계산 시간
 node tools/checks/nav.mjs 5184 0,0 t1                       # 길찾기 경로
 node tools/checks/crashdrive.mjs 5184 t1 high 4,0 straight,turns,alley 45   # 자동 주행 충돌 기록
 node tools/checks/handling.mjs 5184 t1 low 2,-1 straight,turns,alley 40     # 차 다루기 장면
