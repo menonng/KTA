@@ -625,7 +625,8 @@ export class Piloti {
       const dn = reach(F, a0, a1, 0, COL);
       box('col', F, a0, a1, 0, COL, -dn, PIL_H - BEAM, useNext ? 'ir' : 'il', null);
       // (below the façade its outer faces too)
-      if (dn) box('col', F, a0, a1, 0, COL, -dn, 0, useNext ? 'ol' : 'or', null);
+      // (a hair proud of the floor's edge)
+      if (dn) box('col', F, useNext ? a0 - 0.015 : a0, useNext ? a1 : a1 + 0.015, -0.015, COL, -dn, 0, useNext ? 'ol' : 'or', null);
       this.colUV(g, colU, dn);
       solid(F, a0, a1, 0, COL, PIL_H + dn);
     }

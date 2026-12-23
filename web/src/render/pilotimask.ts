@@ -13,6 +13,9 @@ export const PIL_CELL = 0.5;
 
 /** Texel values: inside a built car park; the same behind a wall that stays (a shop front). */
 const OPEN = 255, SHUT = 160;
+/** ... and just outside such a wall: only for the foundation walls, whose sample 0.6 m in from one
+ * wall falls on the next wall's line at a corner (a hair of the foot stayed there). */
+const FRINGE = 100, FRINGE_OUT = 0.4;
 /** How far in from a wall that stays the texels are marked so (m). */
 const SHUT_IN = 1.3;
 
@@ -47,7 +50,8 @@ bool kPilotiOpen(vec2 p) {
   if (uPilRect.w <= 0.0) return false;
   vec2 q = (p - uPilRect.xy) / uPilRect.z;
   if (q.x < 0.0 || q.y < 0.0 || q.x >= uPilRect.w || q.y >= uPilRect.w) return false;
-  return texelFetch(uPilMask, ivec2(q), 0).r > 0.8;
+  float v = texelFetch(uPilMask, ivec2(q), 0).r;
+  return v > 0.8 || (v > 0.3 && v < 0.5);
 }
 `;
 
@@ -102,12 +106,16 @@ export function setPilotiMask(cx: number, cz: number, polys: { pts: ArrayLike<nu
       mnz = Math.min(mnz, p[i * 2 + 1]);
       mxz = Math.max(mxz, p[i * 2 + 1]);
     }
-    const i0 = Math.max(0, Math.floor((mnx - x0) / PIL_CELL)), i1 = Math.min(PIL_N - 1, Math.floor((mxx - x0) / PIL_CELL));
-    const j0 = Math.max(0, Math.floor((mnz - z0) / PIL_CELL)), j1 = Math.min(PIL_N - 1, Math.floor((mxz - z0) / PIL_CELL));
+    const i0 = Math.max(0, Math.floor((mnx - x0) / PIL_CELL) - 1), i1 = Math.min(PIL_N - 1, Math.floor((mxx - x0) / PIL_CELL) + 1);
+    const j0 = Math.max(0, Math.floor((mnz - z0) / PIL_CELL) - 1), j1 = Math.min(PIL_N - 1, Math.floor((mxz - z0) / PIL_CELL) + 1);
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
         const x = x0 + (i + 0.5) * PIL_CELL, z = z0 + (j + 0.5) * PIL_CELL;
         if (inPoly(x, z, p, n)) data[j * PIL_N + i] = shut && shop[nearestWall(x, z, p, n, SHUT_IN)] === 1 ? SHUT : OPEN;
+        else if (!data[j * PIL_N + i]) {
+          const w = nearestWall(x, z, p, n, FRINGE_OUT);
+          if (w >= 0 && shop[w] !== 1) data[j * PIL_N + i] = FRINGE;
+        }
       }
   }
   if (!live) {
