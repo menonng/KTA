@@ -519,8 +519,10 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
     // Turns: left from the innermost lane to the innermost, right from the kerb to the kerb. Without a
     // way straight on the lanes are shared out between the two sides.
     const half = lefts.length && rights.length ? Math.ceil(n / 2) : lefts.length ? n : 0;
-    for (const f of lefts) for (let k = 0; k < (main ? 1 : Math.max(1, half)); k++) link(k, f, k);
-    for (const f of rights) for (let k = main ? n - 1 : Math.min(n - 1, half); k < n; k++) link(k, f, f.nb - n + k);
+    // (several ways to the one side and none to the other: only the straightest for every lane)
+    const least = main || (lefts.length && rights.length) ? undefined : on.reduce((p, q) => (Math.abs(q.ang) < Math.abs(p.ang) ? q : p));
+    for (const f of lefts) for (let k = 0; k < (main || (least && f !== least) ? 1 : Math.max(1, half)); k++) link(k, f, k);
+    for (const f of rights) for (let k = main || (least && f !== least) ? n - 1 : Math.min(n - 1, half); k < n; k++) link(k, f, f.nb - n + k);
     const all = on.flatMap((f) => Array.from({ length: f.nb }, (_, j) => f.b + j));
     for (let k = 0; k < n; k++) lanes[base + k].next = all;
   }

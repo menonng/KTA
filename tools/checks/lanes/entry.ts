@@ -150,12 +150,12 @@ const heading = (L: Lane, end: boolean): [number, number, number, number] => {
 };
 /** The links cars drive from lane i (`out`), or all there are (the old version). */
 const linksOf = (L: Lane): Out => (L as { out?: Out }).out ?? L.next.map((to) => ({ to }));
-/** -1 left, 0 ahead, 1 right (35 degrees and more is a turn). */
+/** -1 left, 0 ahead, 1 right (35 degrees and more is a turn; 2: right back, at a road's end). */
 function turnOf(A: Lane, B: Lane) {
   const a = heading(A, true), b = heading(B, false);
   const cr = a[2] * b[3] - a[3] * b[2], co = a[2] * b[2] + a[3] * b[3];
   const an = Math.atan2(cr, co);
-  return Math.abs(an) < (35 * Math.PI) / 180 ? 0 : an > 0 ? 1 : -1;
+  return Math.abs(an) > 2.6 ? 2 : Math.abs(an) < (35 * Math.PI) / 180 ? 0 : an > 0 ? 1 : -1;
 }
 
 /** The map's own word on every lane end, link and signal. */
@@ -186,6 +186,18 @@ export function check(S: Sim) {
     }
     return r;
   };
+  /** The vertex of its road (index into pts) where a lane's junction is. */
+  const jointAhead = (id: Id, L: Lane) => {
+    const w = ways[id.w], [ex, ez, hx, hz] = heading(L, true), n = w.pts.length / 2;
+    let bi = -1, bd = 1e9;
+    for (let k = 0; k < n; k++) {
+      const i = k * 2, along = (w.pts[i] - ex) * hx + (w.pts[i + 1] - ez) * hz;
+      if (k !== (id.rev ? 0 : n - 1) && (at.get(vkey(w.pts[i], w.pts[i + 1]))?.length ?? 0) < 2) continue;
+      const d = Math.hypot(w.pts[i] - ex, w.pts[i + 1] - ez);
+      if (along > -1 && d < bd) (bd = d), (bi = i);
+    }
+    return bi < 0 ? (id.rev ? 0 : w.pts.length - 2) : bi;
+  };
   const tunnelsDriven = lanes.some((_, i) => ids[i] && ways[ids[i]!.w].tunnel);
   let dead = 0, deadLegal = 0, deadTunnel = 0, deadBus = 0, busways = 0, unknown = 0;
   const legal: number[][] = [];
@@ -198,16 +210,7 @@ export function check(S: Sim) {
     if (!id) return void unknown++;
     const w = ways[id.w], [ex, ez, hx, hz] = heading(L, true);
     // the first joint on along the road from where the lane ends
-    let bi = -1, bd = 1e9;
-    const n = w.pts.length / 2;
-    for (let k = 0; k < n; k++) {
-      const i = k * 2, along = (w.pts[i] - ex) * hx + (w.pts[i + 1] - ez) * hz;
-      const end = k === (id.rev ? 0 : n - 1);
-      if (!end && (at.get(vkey(w.pts[i], w.pts[i + 1]))?.length ?? 0) < 2) continue;
-      const d = Math.hypot(w.pts[i] - ex, w.pts[i + 1] - ez);
-      if (along > -1 && d < bd) (bd = d), (bi = i);
-    }
-    if (bi < 0) bi = id.rev ? 0 : w.pts.length - 2;
+    const bi = jointAhead(id, L), bd = Math.hypot(w.pts[bi] - ex, w.pts[bi + 1] - ez);
     const all = outs(id.w, bi, hx, hz, heightOn(w, ex, ez));
     // (a stub that ends in nothing itself is no way on: some road with a lane has to be reached)
     const leads = (o: { w: number; i: number; dir: number }, far: number, been: Set<string>): boolean => {
@@ -233,14 +236,14 @@ export function check(S: Sim) {
     } else if (all.length) deadTunnel++;
   });
   // links
-  const high: number[][] = [];
+  const high: number[][] = [], byAp = new Map<string, number[][]>(), wrong: number[][][] = [];
   let links = 0, jump15 = 0, jump3 = 0, nodrive = 0, leftKerb = 0, rightInner = 0, lefts = 0, rights = 0, longest = 0;
   const seen = new Map<string, number[]>();
   lanes.forEach((A, a) => {
     const ia = ids[a];
     if (!ia) return;
     const [ex, ez] = heading(A, true), ya = heightOn(ways[ia.w], ex, ez);
-    const ap = `${ia.w}|${ia.rev}|${vkey(Math.round(ex / 40), Math.round(ez / 40))}`;
+    const ap = `${ia.w}|${ia.rev}|${jointAhead(ia, A)}`;
     if (!A.next.length !== !linksOf(A).length) nodrive++;
     for (const { to } of linksOf(A)) {
       const ib = ids[to];
@@ -254,9 +257,10 @@ export function check(S: Sim) {
       const v = seen.get(ap);
       if (v) v.push(ia.k, ia.n, t);
       else seen.set(ap, [ia.k, ia.n, t]);
+      (byAp.get(ap) ?? byAp.set(ap, []).get(ap)!).push([a, to, ia.k, ia.n, t, Math.round(ex), Math.round(ez)]);
     }
   });
-  for (const v of seen.values()) {
+  for (const [ap, v] of seen) {
     // (a plain bend is no turn: every lane goes round it)
     const choice = new Set<number>();
     for (let i = 0; i < v.length; i += 3) choice.add(v[i + 2]);
@@ -264,8 +268,9 @@ export function check(S: Sim) {
     for (let i = 0; i < v.length; i += 3) {
       const [k, n, t] = [v[i], v[i + 1], v[i + 2]];
       if (n < 2) continue;
+      if (n > 1 && ((t < 0 && k === n - 1) || (t === 1 && k === 0))) wrong.push(byAp.get(ap)!);
       if (t < 0) lefts++, (leftKerb += k === n - 1 ? 1 : 0);
-      if (t > 0) rights++, (rightInner += k === 0 ? 1 : 0);
+      if (t === 1) rights++, (rightInner += k === 0 ? 1 : 0);
     }
   }
   // signals
@@ -295,6 +300,7 @@ export function check(S: Sim) {
     next, links, jump15, jump3, nodrive, longestLink: +longest.toFixed(1), lefts, leftFromKerb: leftKerb, rights, rightFromInner: rightInner,
     stopLines: stops, stopsOver3m: high3, stopsOver2m: high2, signalApproaches: approach.size, halts: `${halts}/${S.med}`, kerbHalts: `${kerbHalts}/${S.kerb}`, zebras,
     sampleDead: legal.slice(0, 6), sampleJump: high.filter((h, i) => !i || h[2] !== high[i - 1][2]).slice(0, 6),
+    sampleWrong: wrong.slice(0, 12),
     longestRoadNoLane: +Math.max(0, ...cars.filter((w) => !w.lanes).map((w) => lengthAll(w.pts))).toFixed(1),
   };
 }
@@ -365,7 +371,7 @@ export function drive(S: Sim, x: number, z: number, minutes: number, signals = t
             const t = turnOf(lanes[q.lane], B), choice = new Set(linksOf(lanes[q.lane]).map((l) => turnOf(lanes[q.lane], lanes[l.to]))).size > 1;
             if (t) r.turns++;
             if (choice && t < 0 && A.k === A.n - 1) r.leftKerb++;
-            if (choice && t > 0 && A.k === 0) r.rightInner++;
+            if (choice && t === 1 && A.k === 0) r.rightInner++;
           }
         }
       } else if (!q && count && Math.hypot(c.x - x, c.z - z) < VIEW - 2) r.appeared++;
