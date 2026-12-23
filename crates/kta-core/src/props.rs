@@ -1841,9 +1841,10 @@ impl Props {
         let mut cw_road: Vec<(usize, P2)> = Vec::new();
         let vkey = |p: P2| ((p[0] * 2.0).round() as i32, (p[1] * 2.0).round() as i32);
         let site_at: FastMap<(i32, i32), i32> = jlist.iter().zip(&site_of).map(|((p, ..), &s)| (vkey(*p), s)).collect();
-        // the junctions first: a signal on the street beside one is that junction's own
+        // the signalled junctions first: a signal on the street beside one is that junction's own;
+        // then the signalled crossings between junctions, and the crossings without signals last
         let mut order: Vec<usize> = (0..jlist.len()).collect();
-        order.sort_by_key(|&i| !fork[i]);
+        order.sort_by_key(|&i| (site_of[i] < 0, !fork[i]));
         for i in order {
             let (jp, list, roads) = &jlist[i];
             let jp = *jp;
@@ -1986,7 +1987,8 @@ impl Props {
                             // into, one for each way out of a junction)
                             let one_street = cr == ri || (turn < 0.35 && side.abs() < (c[3] + r.width) * 0.2);
                             let same = (cr == ri && base == road::LINK) || (one_street && if cd[0] * dir[0] + cd[1] * dir[1] > 0.0 { along.abs() < 28.0 } else { along.abs() < 16.0 });
-                            same || (turn < 0.6 && along.abs() < 5.0 && side.abs() < (c[3] + r.width) * 0.3)
+                            let beside_signal = site < 0 && one_street && along.abs() < 32.0 && self.crosswalk_info[at / 5][0] >= 0;
+                            same || beside_signal || (turn < 0.6 && along.abs() < 5.0 && side.abs() < (c[3] + r.width) * 0.3)
                         });
                     if doubled && (one_done || site < 0) && !fork[i] {
                         continue;

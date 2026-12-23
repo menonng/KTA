@@ -491,7 +491,15 @@ fn main() {
         }
     }
     for (i, s) in stops.iter().enumerate() {
-        let c = on_cw(s.0);
+        // (measured against the traffic's own direction where it is known: both ways of a street stop
+        // on the near side of a crossing between junctions)
+        let mut c = on_cw(s.0);
+        for e in &mut c {
+            let (sn, cs) = cw[e.0][2].sin_cos();
+            if s.1[0] * sn + s.1[1] * cs > 0.0 {
+                e.1 = -e.1;
+            }
+        }
         // on a crossing's band, or between it and its junction
         if c.iter().any(|&(k, al, sd)| al.abs() < cw[k][4] * 0.5 + 0.1 && sd.abs() < cw[k][3] * 0.5) {
             f.add("stop line on a pedestrian crossing", s.0, 1.0);
