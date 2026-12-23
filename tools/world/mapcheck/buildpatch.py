@@ -60,7 +60,7 @@ def main():
     tiles={(t['ix'],t['iz']) for t in json.load(open(WT+'web/public/data/seoul.tiles.json'))['tiles']}
     c=shapely.centroid(og); ox,oy=shapely.get_x(c),shapely.get_y(c); A=shapely.area(og)
     rs=[(p,r) for p,r in zip(lg,LU) if r['class']=='residential' and p.area<6e5]; RT=STRtree([p for p,_ in rs])
-    ways=[shapely.LineString(q['p']) for q in oth if q['t']=='r']+[shapely.LineString([((lo-lo0)*KX,(la0-la)*KZ) for la,lo in e['p']]) for e in json.load(open(WT+'data-src/osm/seoul_passages.json'))['tagged'] if len(e['p'])>1]
+    ways=[shapely.LineString([((lo-lo0)*KX,(la0-la)*KZ) for la,lo in e['p']]) for e in json.load(open(WT+'data-src/osm/seoul_passages.json'))['tagged'] if len(e['p'])>1]
     sw=swollen(g,b,gone,og,O,osm,A,c,rs,RT,ways); real=gone.copy(); gone=gone.copy(); gone[list(sw)]=True; towers={i for _,L in sw.values() for i in L}; pod=STRtree([g[w] for w,(n,_) in sw.items() if n]); podg=[g[w] for w,(n,_) in sw.items() if n]
     kg=g[~gone]; a_,b_=STRtree(kg).query(og,predicate='intersects'); cov=np.bincount(a_,shapely.area(shapely.intersection(og[a_],kg[b_])),len(og))/np.maximum(A,1e-6)
     inn=np.array([(math.floor(p/1000),math.floor(q/1000)) in tiles for p,q in zip(ox,oy)])&shapely.contains(E,c)
