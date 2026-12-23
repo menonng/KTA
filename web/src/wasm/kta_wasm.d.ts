@@ -20,7 +20,8 @@ export class Game {
     begin_under_rebuild(): void;
     /**
      * Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
-     * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
+     * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len, pad_ptr,
+     * pad_len] (pad: two floats a vertex, none where nothing stands on a building's pad).
      */
     build_prop_cell(cx: number, cz: number): Uint32Array;
     building_count(): number;
@@ -226,6 +227,11 @@ export class Game {
      * Parked vehicles: x, z, yaw, type, paint seed per car.
      */
     parked_cars(): Float32Array;
+    /**
+     * Passages under buildings (kta_core::passage), for render/passages.ts: per passage [corners
+     * n, posts, height, clearance, pad, facade seed low bits], n x (x, z, edge kind), posts x (x, z).
+     */
+    passages(): Float32Array;
     /**
      * Pointer to one float per pedestrian: eased ground height under the feet.
      */
@@ -657,6 +663,7 @@ export interface InitOutput {
     readonly game_pad_of: (a: number, b: number, c: number) => number;
     readonly game_park_pedestrian: (a: number, b: number, c: number) => void;
     readonly game_parked_cars: (a: number) => [number, number];
+    readonly game_passages: (a: number) => [number, number];
     readonly game_ped_y_ptr: (a: number) => number;
     readonly game_place_player: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_place_under: (a: number, b: number, c: number, d: number) => number;

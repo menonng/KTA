@@ -50,6 +50,8 @@ export interface HillDeps {
   refresh(ids: Uint32Array): void;
   /** The façade kit and the glass plan again. */
   reload(): void;
+  /** What hangs on the buildings of [x0, z0, x1, z1] again: signs, roof props, shutters. */
+  rehang(box: readonly number[]): void;
   /** The parked cars and two-wheelers (the ones on a stair walk or a platform are taken away). */
   cars?: { readonly parkedCars: readonly CarInst[]; takeParked(c: CarInst): void };
 }
@@ -173,6 +175,7 @@ export class Hillside {
     if (!h.terraces.length && !h.treads.length) return h;
     d.refresh(dirty);
     d.reload();
+    d.rehang(h.box);
     d.climb.providers.push((x, z) => h.surfaces(x, z));
     h.unpark();
     return h;

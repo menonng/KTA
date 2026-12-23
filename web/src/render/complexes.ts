@@ -27,6 +27,7 @@ import { bmMaterial } from './bmtex';
 import { vegGround } from './seasonveg';
 import { MODEL, ModelLayer } from './models';
 import type { CarInst } from './traffic';
+import { PAD_ON, terrainOn } from './terrain';
 import { CAR_TYPES, paintFor } from './cars';
 
 /** Fictional complex names (docs/brand-bible.md 3.7): eight per era, the core's `name_set`. */
@@ -322,7 +323,14 @@ export class Acc {
   uv: number[] = [];
   col: number[] = [];
   idx: number[] = [];
+  /** The building's pad per run of vertices (first vertex, pad), for what hangs on a building. */
+  private pads: [number, number][] = [];
   private c = [1, 1, 1];
+  /** What is added from here on goes up with a building of this pad (render/terrain.ts). */
+  on(pad: number) {
+    if (terrainOn() && pad === pad) this.pads.push([this.pos.length / 3, pad]);
+    return this;
+  }
   color(hex: number) {
     this.c = [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
     return this;
@@ -379,6 +387,13 @@ export class Acc {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.pads.length) {
+      const n = this.pos.length / 3, p = new Float32Array(n * 2);
+      this.pads.forEach(([from, pad], k) => {
+        for (let v = from; v < (this.pads[k + 1]?.[0] ?? n); v++) (p[v * 2] = pad), (p[v * 2 + 1] = PAD_ON);
+      });
+      g.setAttribute('ktaPad', new THREE.BufferAttribute(p, 2));
+    }
     g.setIndex(this.idx.length > 65000 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
@@ -487,7 +502,7 @@ export class Complexes {
     group.name = `complex${s.i}`;
     if (fr.length === 5) group.add(this.ground(fr, cls));
 
-    const obj = new Acc(), fence = new Acc(), hedge = new Acc(), wall = new Acc(), digits = new Acc();
+    const obj = new Acc(), fence = new Acc(), hedge = new Acc(), wall = new Acc(), digits = new Acc(), roof = new Acc();
     const lines: number[] = [];
     const names = new Map<THREE.Material, Acc>();
     const nameAcc = (m: THREE.Material) => {
@@ -670,7 +685,8 @@ export class Complexes {
           const rx = Math.cos(yaw), rz = -Math.sin(yaw);
           // reading left to right as one faces the wall
           let u = -total / 2;
-          digits.color(numCol);
+          const pad = this.d.game.pad_at(x - nx * 0.6, z - nz * 0.6);
+          digits.on(pad).color(numCol);
           for (const g of glyphs) {
             const gw = g === 10 ? w * 1.25 : w;
             const u0 = u, u1 = u + gw;
@@ -683,7 +699,7 @@ export class Complexes {
             const nm = nameMat(s.name, s.phase, false, era);
             const nw = hgt * 3.6, nh = hgt * 0.68, y = a + hgt * 0.95;
             const p0x = x - rx * (nw / 2) + nx * 0.02, p0z = z - rz * (nw / 2) + nz * 0.02, p1x = x + rx * (nw / 2) + nx * 0.02, p1z = z + rz * (nw / 2) + nz * 0.02;
-            nameAcc(nm).color(numCol).quad([p0x, y, p0z], [p1x, y, p1z], [p1x, y + nh, p1z], [p0x, y + nh, p0z], [0, 0, 1, 1]);
+            nameAcc(nm).on(pad).color(numCol).quad([p0x, y, p0z], [p1x, y, p1z], [p1x, y + nh, p1z], [p0x, y + nh, p0z], [0, 0, 1, 1]);
           }
           break;
         }
@@ -710,24 +726,26 @@ export class Complexes {
         }
         case I.ROOF: {
           const kind = b;
+          roof.on(this.d.game.pad_at(x, z));
           if (kind === 0) {
             // old slabs: two stainless tanks on a steel frame
-            obj.color(0xffffff).box(x, a, z, yaw, c, 0.5, dd, T.STEEL);
+            roof.color(0xffffff).box(x, a, z, yaw, c, 0.5, dd, T.STEEL);
             const s_ = Math.sin(yaw), c_ = Math.cos(yaw);
-            for (const u of [-c / 4, c / 4]) obj.color(0xffffff).cyl(x + c_ * u, a + 0.5, z - s_ * u, Math.min(0.75, dd / 2.4), 2.0, T.TANK, 12);
+            for (const u of [-c / 4, c / 4]) roof.color(0xffffff).cyl(x + c_ * u, a + 0.5, z - s_ * u, Math.min(0.75, dd / 2.4), 2.0, T.TANK, 12);
           } else if (kind === 1) {
             // tower crown: a louvred machine-room box with a cap
             const w = Math.max(4, c * 0.5), dep = Math.max(4, dd * 0.5);
-            obj.color(0xffffff).box(x, a, z, yaw, w, 4.6, dep, T.LOUVRE, T.CONC_DARK);
-            obj.color(0x3a3b3d).box(x, a + 4.6, z, yaw, w + 0.6, 0.35, dep + 0.6, T.PANEL);
+            roof.color(0xffffff).box(x, a, z, yaw, w, 4.6, dep, T.LOUVRE, T.CONC_DARK);
+            roof.color(0x3a3b3d).box(x, a + 4.6, z, yaw, w + 0.6, 0.35, dep + 0.6, T.PANEL);
           } else {
-            obj.color(0xffffff).box(x, a, z, yaw, c, 3.2, dd, T.PANEL, T.CONC_DARK);
+            roof.color(0xffffff).box(x, a, z, yaw, c, 3.2, dd, T.PANEL, T.CONC_DARK);
           }
           break;
         }
       }
     }
     if (!obj.empty) group.add(obj.mesh(M.obj, true));
+    if (!roof.empty) group.add(roof.mesh(M.obj, true));
     if (!fence.empty) group.add(fence.mesh(M.fence));
     if (!wall.empty) group.add(wall.mesh(M.wall, true));
     if (!hedge.empty) group.add(hedge.mesh(M.hedge, true));

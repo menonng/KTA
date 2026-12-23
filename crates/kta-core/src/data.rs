@@ -22,6 +22,13 @@ pub const VERSION_PLAIN: u16 = 5;
 /// (each a complete KTA1 file with its own offset and string table).
 pub const MULTI: &[u8; 4] = b"KTAM";
 pub const Q: f32 = 0.05;
+
+/// The grid point of a stored vertex: the same for every road and tile it is in. (A coarser grid
+/// put half the vertices on the edge between two of its cells, where the rounding of the sum with
+/// each tile's own offset decided, and roads cut at a tile border came apart.)
+pub fn vkey(p: [f32; 2]) -> (i32, i32) {
+    ((p[0] / Q).round() as i32, (p[1] / Q).round() as i32)
+}
 /// Road kind flag: one-way carriageway (travel along point order).
 pub const ONEWAY: u8 = 0x80;
 

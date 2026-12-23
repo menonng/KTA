@@ -50,7 +50,8 @@ export class Game {
     }
     /**
      * Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
-     * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
+     * Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len, pad_ptr,
+     * pad_len] (pad: two floats a vertex, none where nothing stands on a building's pad).
      * @param {number} cx
      * @param {number} cz
      * @returns {Uint32Array}
@@ -594,6 +595,17 @@ export class Game {
      */
     parked_cars() {
         const ret = wasm.game_parked_cars(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Passages under buildings (kta_core::passage), for render/passages.ts: per passage [corners
+     * n, posts, height, clearance, pad, facade seed low bits], n x (x, z, edge kind), posts x (x, z).
+     * @returns {Float32Array}
+     */
+    passages() {
+        const ret = wasm.game_passages(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;

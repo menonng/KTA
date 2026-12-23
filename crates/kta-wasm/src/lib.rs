@@ -877,11 +877,12 @@ impl Game {
     }
 
     /// Build one prop cell (placed on demand, see World::prop_cell) into the reused scratch mesh.
-    /// Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len].
+    /// Returns [pos_ptr, pos_len, nrm_ptr, nrm_len, col_ptr, col_len, idx_ptr, idx_len, pad_ptr,
+    /// pad_len] (pad: two floats a vertex, none where nothing stands on a building's pad).
     pub fn build_prop_cell(&mut self, cx: i32, cz: i32) -> Vec<u32> {
         self.w.build_prop_cell(cx, cz);
         let m = &self.w.props.scratch;
-        vec![ptr(&m.pos), m.pos.len() as u32, ptr(&m.nrm), m.nrm.len() as u32, ptr(&m.col), m.col.len() as u32, ptr(&m.idx), m.idx.len() as u32]
+        vec![ptr(&m.pos), m.pos.len() as u32, ptr(&m.nrm), m.nrm.len() as u32, ptr(&m.col), m.col.len() as u32, ptr(&m.idx), m.idx.len() as u32, ptr(&m.pad), m.pad.len() as u32]
     }
 
     /// Model instances of one prop cell: model, x, y, z, yaw, sx, sy, sz per instance.

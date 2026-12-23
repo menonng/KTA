@@ -4,6 +4,10 @@
 //! the half width, along the car), the impact speed into whatever pushed them out, and what that
 //! was (`World::contact_at`). Traffic (moving cars) is not here: see the browser tests.
 //! Usage: drivecheck <tiles_dir> <region> [clutter=0.55] [csv_out]
+//! ORDER=back: the tiles read last to first. The parked cars stand elsewhere then (they are drawn
+//! by lot in the order of the roads): how much of a difference is the lot's.
+//! REF=<tiles dir of another commit>: the roads that one has not are also counted apart, so that
+//! crashes on roads added to the map are told from the ones on the roads both have.
 use kta_core::contact;
 use kta_core::data::{road, ONEWAY};
 
@@ -64,6 +68,9 @@ fn main() {
     let mut parts: Vec<Vec<u8>> = Vec::new();
     let mut names: Vec<_> = std::fs::read_dir(&a[1]).unwrap().map(|e| e.unwrap().path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(&format!("{}_", a[2]))).collect();
     names.sort();
+    if std::env::var("ORDER").is_ok_and(|v| v == "back") {
+        names.reverse();
+    }
     for p in names {
         parts.push(std::fs::read(&p).unwrap());
     }
@@ -76,7 +83,7 @@ fn main() {
         out.extend(p);
     }
     let clutter: f32 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0.55);
-    let mut w = kta_core::World::new(&out, 20261127, 0).unwrap();
+    let mut w = kta_core::World::new_on(&out, 20261127, 0, kta_core::terrain::Terrain::for_check(&a[1], &a[2])).unwrap();
     if let Ok(p) = std::env::var("COMPLEXES") {
         eprintln!("complexes laid out: {}", kta_core::complex::load_all(&mut w, &p));
     }
@@ -113,7 +120,18 @@ fn main() {
     }
     let mut by: std::collections::BTreeMap<u8, K> = Default::default();
     let mut crashes: Vec<(f32, f32, u8, u8, f32, f32)> = Vec::new();
-    let mut rng = Rng(0x2545_f491);
+    let mut rng;
+    // the roads of REF by their ends and kind; km and crashes by cause on the roads both have and
+    // on the ones only this map has
+    let ends = |r: &kta_core::data::Road| (kta_core::data::vkey(r.pts[0]), kta_core::data::vkey(r.pts[r.pts.len() - 1]), r.kind);
+    let ref_roads = std::env::var("REF").ok().map(|d| {
+        let mut s = std::collections::HashSet::new();
+        for f in std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(&format!("{}_", a[2]))) {
+            s.extend(kta_core::data::parse(&std::fs::read(f).unwrap()).unwrap().roads.iter().filter(|r| !r.pts.is_empty()).map(ends));
+        }
+        s
+    });
+    let mut split = [(0.0f64, [0usize; 8]); 2];
     // alley stations (0.4 m apart) and those with less than PASS metres of room to drive through
     const PASS: f32 = 3.0;
     let (mut narrow, mut passed) = (0usize, 0usize);
@@ -147,12 +165,20 @@ fn main() {
             road::RESIDENTIAL => 8.3,
             _ => 11.1,
         };
+        let added = ref_roads.as_ref().is_some_and(|s| !s.contains(&ends(rd))) as usize;
         let e = by.entry(k).or_default();
         for &base in &lanes {
             let line = offset(&rd.pts, base);
             let pts = walk(&line, STEP, trim);
             if pts.len() < 12 {
                 continue;
+            }
+            // Each lane its own driver, from where the lane is: a road added to the map does not
+            // change how all the others are driven.
+            let key = |p: [f32; 2]| ((p[0] * 10.0).round() as i32 as u32).wrapping_mul(0x9E37_79B1) ^ ((p[1] * 10.0).round() as i32 as u32).wrapping_mul(0x85EB_CA77);
+            rng = Rng((key(pts[0]).rotate_left(13) ^ key(pts[pts.len() - 1])).max(1));
+            for _ in 0..4 {
+                rng.f();
             }
             // the person's weave: two sines, 0.3-0.6 m all told, and a slow drift off centre
             let amp = 0.3 + rng.f() * 0.3;
@@ -224,6 +250,7 @@ fn main() {
                 })
                 .collect();
             // contact episode: (max impact, its cause, where)
+            let first = crashes.len();
             let mut ep: Option<(f32, u8, [f32; 2], f32)> = None;
             let mut gap = 0;
             let close = |ep: &mut Option<(f32, u8, [f32; 2], f32)>, e: &mut K, crashes: &mut Vec<(f32, f32, u8, u8, f32, f32)>| {
@@ -295,6 +322,10 @@ fn main() {
             }
             close(&mut ep, e, &mut crashes);
             e.m += STEP as f64 * n as f64;
+            split[added].0 += STEP as f64 * n as f64;
+            for c in &crashes[first..] {
+                split[added].1[c.3 as usize] += 1;
+            }
         }
     }
     let mut tot = K::default();
@@ -325,6 +356,11 @@ fn main() {
     }
     println!("all: {:.3} crash/km left once grazes only scrape (glance rule)", tot.knock as f64 / km);
     println!("all  {km:7.1} {:9.2} {:11.2} {:9.3} | {}", tot.touch as f64 / km, tot.dmg as f64 / km, tot.crash as f64 / km, tot.by[1..].iter().map(|&x| format!("{:.3}", x as f64 / km)).collect::<Vec<_>>().join(" / "));
+    if ref_roads.is_some() {
+        for (name, (m, by)) in ["roads REF has too", "roads REF has not"].iter().zip(&split) {
+            println!("{name}: {:.1} km, {:.3} crash/km | {}", m / 1000.0, by.iter().sum::<usize>() as f64 * 1000.0 / m.max(1.0), (1..8).map(|i| format!("{} {}", KINDS[i], by[i])).collect::<Vec<_>>().join(", "));
+        }
+    }
     println!("alleys: {:.1} km of {:.1} km ({:.2}%) leave less than {PASS} m to drive through (walls, parked cars, furniture; seen 2.4 m back to 6 m ahead)", narrow as f64 * STEP as f64 / 1000.0, passed as f64 * STEP as f64 / 1000.0, narrow as f64 * 100.0 / passed.max(1) as f64);
     println!("touches by cause: {}", (1..8).map(|i| format!("{} {}", KINDS[i], tot.touch_by[i])).collect::<Vec<_>>().join(", "));
     crashes.sort_by(|x, y| y.4.partial_cmp(&x.4).unwrap());

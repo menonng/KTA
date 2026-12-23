@@ -66,6 +66,8 @@ interface Deps {
   ride: Ride;
   /** The map's subway tracks (Game.rails). */
   rails: () => Float32Array | null;
+  /** Its track in the open with the rail levels (Game.rail_tracks). */
+  tracks: () => Float32Array | null;
   /** True while the ride or a bus has the player. */
   busy: () => boolean;
 }
@@ -254,7 +256,7 @@ export class Track {
   private rail() {
     if (this.net === undefined) {
       const r = this.d.rails();
-      this.net = r && r.length ? new RailNet(r) : null;
+      this.net = r && r.length ? new RailNet(r, this.d.tracks()) : null;
     }
     return this.net;
   }

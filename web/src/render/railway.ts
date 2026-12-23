@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { Geo, canvas, lineOf, rng, speckle, type Line } from './roadside';
+import { terrainT } from './terrain';
 
 /**
  * Surface and elevated railways (docs/implementation-plan.md 2026-12-10 (33)), from the core's
@@ -292,9 +293,16 @@ function finish(c: HTMLCanvasElement) {
 
 // ---------- geometry ----------
 
-/** A strip between two edges along a line, each edge an offset (left of the line) and an
+/** A raised track's bed is level across, whatever way the land under it leans (the screen lifts
+ *  each vertex by the land there): what to add at offset o. On the ground it lies as the land does. */
+function level(L: Line, i: number, o: number) {
+  const k = Math.min(1, L.y[i] / LOW);
+  return k > 0.01 ? k * (terrainT(L.x[i], L.z[i]) - terrainT(L.x[i] + L.nx[i] * o, L.z[i] + L.nz[i] * o)) : 0;
+}
+
+/** A strip between two edges along a track, each edge an offset (left of the line) and an
  *  absolute height per point. */
-function strip(G: Geo, L: Line, e0: (i: number) => [number, number], e1: (i: number) => [number, number], uLen: number, vLen: number, from = 0, to = L.x.length - 1) {
+function strip(G: Geo, L: Line, e0: (i: number) => [number, number], e1: (i: number) => [number, number], uLen: number, vLen: number, from = 0, to = L.x.length - 1, flat = true) {
   let prev = -1;
   for (let i = from; i <= to; i++) {
     const [o0, y0] = e0(i);
@@ -302,8 +310,8 @@ function strip(G: Geo, L: Line, e0: (i: number) => [number, number], e1: (i: num
     const dl = Math.hypot(o1 - o0, y1 - y0) || 1;
     const no = (y1 - y0) / dl, ny = -(o1 - o0) / dl;
     const nx = L.nx[i], nz = L.nz[i];
-    const a = G.vert(L.x[i] + nx * o0, y0, L.z[i] + nz * o0, nx * no, ny, nz * no, L.s[i] / uLen, 0);
-    G.vert(L.x[i] + nx * o1, y1, L.z[i] + nz * o1, nx * no, ny, nz * no, L.s[i] / uLen, dl / vLen);
+    const a = G.vert(L.x[i] + nx * o0, y0 + (flat ? level(L, i, o0) : 0), L.z[i] + nz * o0, nx * no, ny, nz * no, L.s[i] / uLen, 0);
+    G.vert(L.x[i] + nx * o1, y1 + (flat ? level(L, i, o1) : 0), L.z[i] + nz * o1, nx * no, ny, nz * no, L.s[i] / uLen, dl / vLen);
     if (prev >= 0) G.idx.push(prev, prev + 1, a, a, prev + 1, a + 1);
     prev = a;
   }
@@ -595,17 +603,20 @@ export class Railway {
           const mo = sd * off;
           const yaw = Math.atan2(L.nx[i], L.nz[i]);
           const bx = L.x[i] + L.nx[i] * mo, bz = L.z[i] + L.nz[i] * mo;
-          put(masts, bx, top[i] + 3.6, bz, yaw, 0.3, 7.2, 0.25);
+          const dy = level(L, i, mo);
+          put(masts, bx, top[i] + 3.6 + dy, bz, yaw, 0.3, 7.2, 0.25);
           const span = off + (nt - 1) * SPACING * 0.5 + 1.0;
           const cx2 = L.x[i] + L.nx[i] * (mo - (sd * span) / 2), cz2 = L.z[i] + L.nz[i] * (mo - (sd * span) / 2);
-          put(arms, cx2, top[i] + 6.9, cz2, yaw, 0.12, 0.12, span);
-          put(arms, cx2, top[i] + 5.9, cz2, yaw, 0.08, 0.08, span);
+          const dc = level(L, i, mo - (sd * span) / 2);
+          put(arms, cx2, top[i] + 6.9 + dc, cz2, yaw, 0.12, 0.12, span);
+          put(arms, cx2, top[i] + 5.9 + dc, cz2, yaw, 0.08, 0.08, span);
         }
         for (let k = 0; k < nt; k++) {
           const o = (k - (nt - 1) / 2) * SPACING;
+          const w = top.map((y, i) => y + level(L, i, o));
           for (let i = 1; i < n; i++) {
             for (const h of [5.35, 6.6]) {
-              wires.push(L.x[i - 1] + L.nx[i - 1] * o, top[i - 1] + h, L.z[i - 1] + L.nz[i - 1] * o, L.x[i] + L.nx[i] * o, top[i] + h, L.z[i] + L.nz[i] * o);
+              wires.push(L.x[i - 1] + L.nx[i - 1] * o, w[i - 1] + h, L.z[i - 1] + L.nz[i - 1] * o, L.x[i] + L.nx[i] * o, w[i] + h, L.z[i] + L.nz[i] * o);
             }
           }
         }
@@ -618,9 +629,10 @@ export class Railway {
       const y = (i: number) => L.y[i];
       if (F.kind === 2) {
         // retaining wall from the ground to a parapet a metre over the rails, faced outwards
-        strip(G.retain, L, (i) => [0.3, 0], (i) => [0.3, y(i) + 1.0], 2, 2);
-        strip(G.retain, L, (i) => [-0.3, y(i) + 1.0], (i) => [-0.3, y(i)], 2, 2);
-        strip(G.retain, L, (i) => [0.3, y(i) + 1.0], (i) => [-0.3, y(i) + 1.0], 2, 2);
+        const n = L.x.length - 1;
+        strip(G.retain, L, (i) => [0.3, 0], (i) => [0.3, y(i) + 1.0], 2, 2, 0, n, false);
+        strip(G.retain, L, (i) => [-0.3, y(i) + 1.0], (i) => [-0.3, y(i)], 2, 2, 0, n, false);
+        strip(G.retain, L, (i) => [0.3, y(i) + 1.0], (i) => [-0.3, y(i) + 1.0], 2, 2, 0, n, false);
       } else if (F.kind === 1) {
         strip(G.noise, L, () => [0, 0], () => [0, 3.0], 2, 3.0);
       } else {
