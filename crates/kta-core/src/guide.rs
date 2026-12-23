@@ -494,7 +494,8 @@ pub fn site_decals(m: &MapData, ix: &CellIndex, j: &Joints, crosswalks: &[f32], 
     let Some(anchor) = site.bands.first().and_then(|b| b.legs.first()).map(|l| xz(l.lat, l.lon)) else { return Vec::new() };
     // (marked roads reaching within 350 m: the legs lie within about 250 m of the first)
     let ids: Vec<u32> = near_ids(ix, anchor, 350.0).into_iter().filter(|&ri| { let r = &m.roads[ri as usize]; lanes::marked(r.kind) && r.pts.iter().any(|p| (p[0] - anchor[0]).abs() < 350.0 && (p[1] - anchor[1]).abs() < 350.0) }).collect();
-    let cross = Crossings::new(m, &ids, [anchor[0] - CELL * 0.5, anchor[1] - CELL * 0.5]);
+    let far = |s: f32| [anchor[0] + s * 450.0, anchor[1] + s * 450.0];
+    let cross = Crossings::new(m, &ids, [anchor[0] - CELL * 0.5, anchor[1] - CELL * 0.5]).with(lanes::Street::near(crosswalks, &[], &[], far(-1.0), far(1.0)));
     // what the pieces are checked against, cut down to the site once
     let near = near_ids(ix, anchor, 400.0).into_iter().filter(|&ri| m.roads[ri as usize].kind & !ONEWAY == road::BUS).collect();
     let crosswalks = crosswalks.chunks_exact(5).filter(|c| (c[0] - anchor[0]).abs() < 450.0 && (c[1] - anchor[1]).abs() < 450.0).flatten().copied().collect();
@@ -602,14 +603,16 @@ mod tests {
         let legs: &'static [Leg] = Box::leak(vec![leg(a.0, a.1, 0.0, 1), leg(b.0, b.1, 0.0, 1)].into_boxed_slice());
         let bands: &'static [Band] = Box::leak(vec![Band { legs, green: false, lead: 50.0, tail: 30.0 }].into_boxed_slice());
         let site = Site { name: "test", status: Status::Estimated, limit: 50, bands };
-        let v = site_decals(&m, &ix, &j, &[], &site, 1);
+        // signals: a pedestrian crossing across the arm and the stop line behind it
+        let cw = [100.0f32, 212.0, 0.0, 13.0, 3.6];
+        let v = site_decals(&m, &ix, &j, &cw, &site, 1);
         let d: Vec<&[f32]> = v.chunks_exact(lanes::STRIDE).collect();
         let kind = |t: f32| d.iter().filter(|x| (x[6] - tile::GUIDE_PINK - t).abs() < 0.01).count();
         assert_eq!((kind(tile::G_START), kind(tile::G_END)), (1, 1), "{d:?}");
         // lane 1 from the left of four 3.1 m lanes: 1.55 m left (west) of the centreline
         let lane_x = 100.0 - (6.5 - 0.3 - 1.5 * 3.1);
-        let marks = lanes::cell(&m, &ix, &j, (0, 0));
-        let stop = marks.chunks_exact(lanes::STRIDE).find(|x| (x[4] - 0.45).abs() < 1e-3 && x[2] > 200.0).expect("stop line")[2];
+        let stop = 212.0 + 3.3;
+        let marks = lanes::cell(&m, &ix, &j, (&cw, &[100.0, stop, 0.0, 12.4], &[100.0, 200.0, 6.5, 0.0]), (0, 0));
         let arrows: Vec<f32> = marks.chunks_exact(lanes::STRIDE).filter(|x| x[6] >= tile::AHEAD && x[6] < tile::GUIDE_PINK && (x[0] - lane_x).abs() < 0.1).map(|x| x[2]).collect();
         assert_eq!(arrows.len(), 2, "{arrows:?}");
         let mut chevrons = Vec::new();

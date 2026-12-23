@@ -18,7 +18,7 @@ import { GUIDE_FIRST_SLOT, GUIDE_SLOTS, paintGuideSlots } from './guidelines';
  */
 
 /** Atlas slots (kta_core::lanes::tile): white paint, yellow paint, ahead, left, ahead + left,
- *  ahead + right, two spare, then the colour guide lines (render/guidelines.ts, 8-17); slots of
+ *  ahead + right, right, left + right, then the colour guide lines (render/guidelines.ts, 8-17); slots of
  *  128 x 640 px (1 m x 5 m for the arrows). */
 const SLOTS = GUIDE_FIRST_SLOT + GUIDE_SLOTS;
 const TW = 128;
@@ -80,6 +80,17 @@ function arrowSlot(g: CanvasRenderingContext2D, x0: number, kind: number, seed: 
     // left: the stem bends towards the driver's left (canvas right)
     stem([34, 24, 34, 360, 74, 452]);
     head(70, 444, 0.55, 0.83, 50, 140);
+  } else if (kind === 6) {
+    // right: the left arrow's mirror
+    stem([94, 24, 94, 360, 54, 452]);
+    head(58, 444, -0.55, 0.83, 50, 140);
+  } else if (kind === 7) {
+    // left and right from one stem (the foot of a T)
+    stem([mid, 24, mid, 300]);
+    for (const s of [1, -1]) {
+      stem([mid, 290, mid + s * 28, 400]);
+      head(mid + s * 26, 392, s * 0.5, 0.86, 32, 120);
+    }
   } else {
     // ahead with a branch: left (canvas right) or right (canvas left)
     const s = kind === 4 ? 1 : -1;
@@ -104,7 +115,7 @@ function atlas() {
   const { c, g } = canvas(TW * SLOTS, TH);
   paintSlot(g, 0, WHITE, 11);
   paintSlot(g, TW, YELLOW, 12);
-  for (let k = 2; k <= 5; k++) arrowSlot(g, TW * k, k, 20 + k);
+  for (let k = 2; k <= 7; k++) arrowSlot(g, TW * k, k, 20 + k);
   paintGuideSlots(g, TW, TH);
   // paint wear on the line slots: small chips out of the film
   const r = rng(7);
