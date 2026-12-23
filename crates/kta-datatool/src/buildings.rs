@@ -15,6 +15,12 @@ fn numbers(v: &serde_json::Value) -> Vec<f32> {
     v.as_array().unwrap().iter().map(|n| n.as_f64().unwrap() as f32).collect()
 }
 
+/// Storeys of a height: flats have lower ones than the 3.3 m of the rest.
+fn levels_of(kind: u8, h: f32) -> u8 {
+    let n = if kind == kind::APARTMENT { (h - 1.0) / 2.8 } else if kind == kind::RESIDENTIAL && h > 8.5 { (h - 1.6) / 2.6 } else { (h - 0.6) / 3.3 };
+    n.round().clamp(1.0, 255.0) as u8
+}
+
 /// Walls that look on a street: the rule of the full build (a road edge within 3 m of a point 4 m
 /// or 9 m out from the middle of the wall).
 fn street_walls(pts: &[P2], roads: &HashMap<(i32, i32), Vec<(P2, P2, f32)>>) -> Vec<bool> {
@@ -70,11 +76,12 @@ pub fn patch_buildings(args: &[String]) {
         let (way, rest) = id.split_once('@').unwrap_or((id, ""));
         let part = rest.split_once('/').map_or("", |p| p.1);
         let seed = super::hash(way.bytes().chain(part.bytes()).fold(7u64, |h, c| h.wrapping_mul(131).wrapping_add(c as u64))) as u16;
+        let k = a["k"].as_u64().unwrap() as u8;
         fresh.push(Building {
             pts,
             height,
-            levels: ((height - 0.6) / 3.3).round().clamp(1.0, 255.0) as u8,
-            kind: a["k"].as_u64().unwrap() as u8,
+            levels: levels_of(k, height),
+            kind: k,
             seed,
             grounds: a["g"].as_u64().unwrap_or(0) as u8,
             ..Default::default()
@@ -132,9 +139,61 @@ pub fn patch_buildings(args: &[String]) {
             for b in tiles[ti].2.buildings.iter_mut() {
                 if (b.height - v[2]).abs() < SAME_H && point_in_polygon(p, &b.pts) {
                     b.height = v[3];
-                    b.levels = ((v[3] - 0.6) / 3.3).round().clamp(1.0, 255.0) as u8;
+                    b.levels = levels_of(b.kind, v[3]);
                     raised += 1;
                 }
+            }
+        }
+    }
+
+    // The same outline two times: the lower one goes.
+    let mut twice = 0;
+    for r in list["twice"].as_array().into_iter().flatten() {
+        let v = numbers(r);
+        let c = tile_of([v[0], v[1]]);
+        let mut here: Vec<(usize, usize, f32)> = Vec::new();
+        for (ij, &ti) in &at {
+            if (ij.0 - c.0).abs() > 1 || (ij.1 - c.1).abs() > 1 {
+                continue;
+            }
+            for (i, b) in tiles[ti].2.buildings.iter().enumerate() {
+                let area = kta_core::geom::signed_area(&b.pts).abs();
+                if b.pts.len() > 2 && area > v[2] * 0.75 && area < v[2] * 1.33 && point_in_polygon([v[0], v[1]], &b.pts) && !is_new(b) {
+                    here.push((ti, i, b.height));
+                }
+            }
+        }
+        if here.len() == 2 {
+            here.sort_by(|a, b| a.2.total_cmp(&b.2).then((a.0, a.1).cmp(&(b.0, b.1))));
+            tiles[here[0].0].2.buildings.remove(here[0].1);
+            twice += 1;
+        }
+    }
+
+    // Kinds, then the housing whose height the build made of its storeys at 3.3 m each.
+    let (mut kinds, mut lowered) = (0, 0);
+    for r in list["kind"].as_array().into_iter().flatten() {
+        let v = numbers(r);
+        let c = tile_of([v[0], v[1]]);
+        for (ij, &ti) in &at {
+            if (ij.0 - c.0).abs() > 1 || (ij.1 - c.1).abs() > 1 {
+                continue;
+            }
+            for b in tiles[ti].2.buildings.iter_mut() {
+                if b.kind == v[2] as u8 && point_in_polygon([v[0], v[1]], &b.pts) && !is_new(b) {
+                    b.kind = v[3] as u8;
+                    kinds += 1;
+                }
+            }
+        }
+    }
+    for (k, r) in list["storey"].as_object().into_iter().flatten() {
+        let (k, v) = (k.parse::<u8>().unwrap(), numbers(r));
+        for b in tiles.iter_mut().flat_map(|t| t.2.buildings.iter_mut()) {
+            let n = b.levels as f32;
+            if b.kind == k && n >= v[0] && n <= v[1] && (b.height - (n * 3.3 + 0.6)).abs() < 0.06 && !is_new(b) {
+                b.height = ((n * v[2] + v[3]) * 10.0).round() / 10.0;
+                lowered += 1;
             }
         }
     }
@@ -189,7 +248,7 @@ pub fn patch_buildings(args: &[String]) {
     let kept: Vec<Vec<P2>> = tiles.iter().flat_map(|t| t.2.buildings.iter().map(|b| b.pts.clone())).collect();
     let kept: Vec<&[P2]> = kept.iter().map(|v| v.as_slice()).collect();
     let signs: usize = if gone.is_empty() { 0 } else { tiles.iter_mut().map(|t| kta_core::setback::drop_signs(&mut t.2.signs, &gone, &kept)).sum() };
-    eprintln!("{} buildings out (of {listed} listed) with {signs} signs; {added} in, {there} already there, {outside} outside the tiles, {trees} trees under them gone; {raised} heights raised", gone.len());
+    eprintln!("{} buildings out (of {listed} listed) with {signs} signs; {added} in, {there} already there, {outside} outside the tiles, {trees} trees under them gone; {raised} heights corrected; {twice} drawn twice taken out, {kinds} kinds, {lowered} storey heights", gone.len());
     if dry {
         return;
     }

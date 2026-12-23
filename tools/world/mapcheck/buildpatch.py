@@ -14,6 +14,27 @@ SUB=dict(residential=1,commercial=2,education=3,civic=3,medical=3,religious=3,en
 # Yonsei building list (yonsei.ac.kr/sc/243), Seoul notice 2025-653 (Ewha; the "new dormitory" A-E, all 2/5), Seoul Office of Education move (press, 2026-04).
 PUBLISHED={'w429077773':5,'w429077772':6,'w429077776':5,'w429077777':5,'w880321355':4,'w472965035':7,'w854301299':5,'w854301300':5,'w854301301':5,'w854301303':5,'w854301298':5,'w854301302':5,'w854301305':5,'w854301304':5,'w937271364':6}
 
+def metres(kd,n):
+    """Height of n storeys. Housing by the register's own measured blocks (median: villas of 3-6 storeys 2.9-3.2 m a storey, flats of 7-25 storeys 2.8-2.9 m); the build's 3.3 m a storey made a 15-storey block 7 m too tall. Same rule as `storey` below."""
+    return 2.6*n+1.6 if kd==1 and n>2 else 2.8*n+1 if kd==5 and 2<n<26 else 3.3*n+.6
+
+def swollen(g,b,gone,og,O,osm,A,c,rs,RT):
+    """Register outlines of a whole podium or plot that the game draws at the tower's height: OSM has the towers on it, as tall as the register says and much smaller. Returns {building: podium storeys, 0 where the rest of the outline is open ground of a complex}."""
+    ix=np.where(osm&(A>100)&np.array([bool(r['height'] or r['num_floors']) for r in O]))[0]; Ag=shapely.area(g); out={}; by=collections.defaultdict(list)
+    a_,b_=STRtree(g).query(og[ix],predicate='intersects'); t=shapely.area(shapely.intersection(og[ix[a_]],g[b_])); s=t>.75*A[ix[a_]]
+    for i,w,v in zip(ix[a_[s]],b_[s],t[s]): by[w].append((i,v))
+    for w,L in by.items():
+        q=b[w]
+        if gone[w] or q['lv']<7 or Ag[w]<250: continue
+        L=[(i,v) for i,v in L if (O[i]['height'] or O[i]['num_floors']*2.9)>.5*q['h']]
+        if not any((O[i]['height'] and abs(O[i]['height']-min(q['h'],O[i]['height'] if q['h']>249 else 999))<.12*q['h']) or (O[i]['num_floors'] and abs(O[i]['num_floors']-q['lv'])<=2) for i,_ in L): continue
+        rest=Ag[w]-sum(v for _,v in L)
+        if rest<.28*Ag[w] or rest<120: continue
+        flats=any(O[i]['class'] in('apartments','residential') for i,_ in L); lot=0
+        for t_ in RT.query(g[w].representative_point(),predicate='within'): lot=max(lot,sum(1 for i in ix if A[i]>200 and O[i]['class']=='apartments' and rs[t_][0].contains(c[i])))
+        out[w]=(0 if flats and lot>=3 and q['lv']<30 else 3 if Ag[w]<1500 else 4,[i for i,_ in L])
+    return out
+
 def simple(p):
     """Outlines without holes: a building round a courtyard is cut in two through its hole."""
     out=[]
@@ -27,9 +48,11 @@ def simple(p):
     return out
 def main():
     E=extent(); shapely.prepare(E); z=np.load(D+'out/bc.npz'); gone=z['gone']
-    g,b,oth=game(); og,O=ov('building'); lg,LU=ov('land_use'); osm=np.array([r['sources'][0]['dataset']=='OpenStreetMap' for r in O])
+    g,b,oth=game(); og,O=ov('building'); pg,P=ov('building_part'); PT=STRtree(pg); lg,LU=ov('land_use'); osm=np.array([r['sources'][0]['dataset']=='OpenStreetMap' for r in O])
     tiles={(t['ix'],t['iz']) for t in json.load(open(WT+'web/public/data/seoul.tiles.json'))['tiles']}
     c=shapely.centroid(og); ox,oy=shapely.get_x(c),shapely.get_y(c); A=shapely.area(og)
+    rs=[(p,r) for p,r in zip(lg,LU) if r['class']=='residential' and p.area<6e5]; RT=STRtree([p for p,_ in rs])
+    sw=swollen(g,b,gone,og,O,osm,A,c,rs,RT); real=gone.copy(); gone=gone.copy(); gone[list(sw)]=True; towers={i for _,L in sw.values() for i in L}; pod=STRtree([g[w] for w,(n,_) in sw.items() if n]); podg=[g[w] for w,(n,_) in sw.items() if n]
     kg=g[~gone]; a_,b_=STRtree(kg).query(og,predicate='intersects'); cov=np.bincount(a_,shapely.area(shapely.intersection(og[a_],kg[b_])),len(og))/np.maximum(A,1e-6)
     inn=np.array([(math.floor(p/1000),math.floor(q/1000)) in tiles for p,q in zip(ox,oy)])&shapely.contains(E,c)
     U=lambda f: (lambda u:(shapely.prepare(u),u)[1])(shapely.union_all([p for p,r in zip(lg,LU) if f(r)]))
@@ -48,7 +71,6 @@ def main():
     for u in(lm,ST,tr): shapely.prepare(u)
     f26,s26=s2('26fall'),s2('26spring'); q=px(ox,oy); q=(np.clip(q[0],0,2171),np.clip(q[1],0,1493)); nv=np.minimum(*[(d['nir'][q]-d['red'][q])/(d['nir'][q]+d['red'][q]+1) for d in(f26,s26)])
     sch=U(lambda r:r['class']=='school'); uni=U(lambda r:r['class'] in('university','college'))
-    rs=[(p,r) for p,r in zip(lg,LU) if r['class']=='residential' and p.area<6e5]; RT=STRtree([p for p,_ in rs])
     m=np.where(inn&(cov<.15)&(A>20))[0]; m=m[np.argsort(-A[m])]; done=[]; add=[]; rows=[]; cnt=collections.Counter()
     # heights of the towers already known, for those of the same complex that have none
     ref=collections.defaultdict(list)
@@ -65,27 +87,40 @@ def main():
         elif stad.contains(c[k]) or cl in('stadium','grandstand'): why='a stadium: left to whoever builds the particular buildings'
         elif tr.intersects(p) or cl=='train_station' or (ST.contains(c[k]) and r['subtype']=='transportation'): why='over tracks or a station: left to the station layers'
         elif con.contains(c[k]) and upd(r)<'2025': why='on a construction site, mapped before the work: gone'
+        elif k in towers: pass
+        elif any(podg[t].intersection(p).area>.5*A[k] for t in pod.query(p,predicate='intersects')): why='part of a podium already drawn'
         elif A[k]>200 and nv[k]>.55 and not (name(r) and uni.contains(c[k])): why='green in spring and autumn 2026: doubtful, not added'
         elif A[k]<30: why='under 30 m2: left out'
         if not why:
             near=[done[t] for t in np.where(shapely.intersects(np.array(done),p))[0]] if done else []
             if sum(shapely.area(shapely.intersection(np.array(near),p)))/A[k]>.3 if near else False: why='overlaps a larger outline of OSM'
         if not why:
-            done.append(p); pub=PUBLISHED.get(rid(r).split('@')[0]); h=pub*3.3+.6 if pub else hgt(r); est=0; rr=RT.query(c[k],predicate='within'); apt=cl=='apartments' or (len(rr) and h>=20)
+            done.append(p); pub=PUBLISHED.get(rid(r).split('@')[0]); h=pub*3.3+.6 if pub else hgt(r); est=0; nf=0 if pub or r['height'] else r['num_floors'] or 0; rr=RT.query(c[k],predicate='within'); apt=cl=='apartments' or (len(rr) and h>=20 and cl in(None,'residential','yes'))
             kd=KIND.get(cl or '',SUB.get(r['subtype'] or '',0))
             if apt: kd=5
             if not h:
                 est=1; tw=[v for t in rr for v in ref[t]]
                 if tw and A[k]>250 and (cl in('apartments',None) ): h=float(np.median(tw)); kd=5
-                elif cl=='apartments': h=15*3.3+.6 if A[k]>450 else 5*3.3+.6
-                else: h=(1 if A[k]<60 and kd not in(1,2) else 2 if A[k]<120 else 3 if A[k]<300 else 4 if A[k]<900 else 5)*3.3+.6
-            n=0
-            for s in simple(shapely.set_precision(p,.01)):
+                elif cl=='apartments': nf=15 if A[k]>450 else 5
+                else: nf=1 if A[k]<60 and kd not in(1,2) else 2 if A[k]<120 else 3 if A[k]<300 else 4 if A[k]<900 else 5
+            if nf: h=metres(kd,nf)
+            n=0; top=[(p,h)]; pt=[(pg[t],P[t]['num_floors']) for t in PT.query(p,predicate='intersects') if P[t]['num_floors'] and pg[t].intersection(p).area>.7*pg[t].area]
+            # a block that steps down: its parts, each as tall as its share of the storeys
+            if h>15 and len({v for _,v in pt})>1 and shapely.union_all([q for q,_ in pt]).area>.85*A[k]: top=[(q,h*v/max(v for _,v in pt)) for q,v in pt]
+            for s,h in [(s,v) for q,v in top for s in simple(shapely.set_precision(q,.01))]:
                 s=s.simplify(.12); xy=np.round(np.array(s.exterior.coords)[:-1],R)
                 if len(xy)<3 or len(xy)>250: continue
                 add.append(dict(id=rid(r)+(f'/{n}' if n else ''),d=upd(r),h=round(min(250,max(3,h)),1),k=kd,e=est,g=1 if sch.contains(c[k]) else 2 if uni.contains(c[k]) else 0,p=[float(v) for v in xy.ravel()])); n+=1
             why='added'+(' (height estimated)' if est else '') if n else 'outline not usable'
         cnt[why]+=1; rows.append([rid(r),r['sources'][0]['dataset'][:13],upd(r),round(ox[k],1),round(oy[k],1),round(A[k]),cl or r['subtype'] or '',r['height'] or '',r['num_floors'] or '',why])
+    hw=[]
+    for w,(n,L) in sw.items():
+        x0,z0=g[w].representative_point().coords[0]; hw.append([round(x0),round(z0),round(shapely.area(g[w])),b[w]['h'],b[w]['lv'],b[w]['k'],round(sum(A[i] for i in L)),n,' '.join(rid(O[i]) for i in L)])
+        for t,s in enumerate(simple(shapely.set_precision(g[w],.01)) if n else []):
+            xy=np.round(np.array(s.simplify(.12).exterior.coords)[:-1],R)
+            if 3<=len(xy)<=250: add.append(dict(id=rid(O[L[0]])+f'/p{t}',d='',h=round(n*3.3+.6,1),k=2,e=1,g=0,p=[float(v) for v in xy.ravel()]))
+    print('towers drawn as wide as their podium or plot:',len(sw),'with podium',sum(1 for n,_ in sw.values() if n))
+    with open(D+'out/swollen.csv','w',newline='') as fo: w=csv.writer(fo); w.writerow('x z outline_m2 height storeys kind towers_m2 podium_storeys osm'.split()); w.writerows(sorted(hw,key=lambda r:-(r[2]-r[6])*r[4]))
     with open(D+'out/missing.csv','w',newline='') as fo: w=csv.writer(fo); w.writerow('id dataset edited x z area class height floors result'.split()); w.writerows(rows)
     rem=[]
     for k in np.where(gone)[0]:
@@ -99,7 +134,20 @@ def main():
     for i,k in zip(a_[iou>.55],b_[iou>.55]):
         h=hgt(O[ho[i]])
         if not gone[k] and min(250,h)-b[k]["h"]>6: c0=g[k].representative_point(); hts.append([round(c0.x,1),round(c0.y,1),b[k]['h'],round(min(250,h),1)]); print('raise',name(O[ho[i]]),rid(O[ho[i]]),hts[-1]) if h-b[k]['h']>25 else 0
-    doc=dict(_doc='Building changes for the tiles (kta-datatool --patch-buildings), written by tools/world/mapcheck/buildpatch.py. add: buildings the national register lacks, from OpenStreetMap ((c) OpenStreetMap contributors, ODbL 1.0; id: way/relation@version, d: last edit, h: height, e: 1 where the height is an estimate, k: kind, g: 1 in a school 2 on a campus, p: outline x z ... in game metres). height: [x, z, height in the tiles, height by OSM]. remove: [height, x, z, ...]: register buildings that no longer stand, found from OpenStreetMap construction and housing areas and Sentinel-2 images (contains modified Copernicus Sentinel data 2018-2026).',height=hts,add=add,remove=rem)
+    # housing whose height is a slip of the register (4 storeys, 40.5 m): by its storeys
+    for k in np.where(~gone)[0]:
+        q=b[k]; m_=metres(q['k'],q['lv'])
+        if q['k'] in(1,5) and q['h']-m_>6 and q['h']>1.6*m_: c0=g[k].representative_point(); hts=[t for t in hts if t[:2]!=[round(c0.x,1),round(c0.y,1)]]+[[round(c0.x,1),round(c0.y,1),q['h'],round(m_,1)]]
+    # the same outline twice in the register's clips
+    x,y=STRtree(g).query(g,predicate='intersects'); s=(x<y)&~gone[x]&~gone[y]; x,y=x[s],y[s]; t=shapely.area(shapely.intersection(g[x],g[y])); Ag=shapely.area(g); s=t>.8*(Ag[x]+Ag[y]-t); twice=[]
+    for v,w in zip(x[s],y[s]): c0=shapely.intersection(g[v],g[w]).representative_point(); twice.append([round(c0.x,1),round(c0.y,1),round(float(Ag[v]),1)])
+    # housing in the tiles that OSM names or classes as shops, a church, a kindergarten or a public building
+    ho=np.where(osm&np.array([(r['class'] in('religious','church','kindergarten','public','retail','office') or (name(r) or '').endswith('상가')) for r in O]))[0]; a_,b_=STRtree(g).query(og[ho],predicate='intersects'); t=shapely.area(shapely.intersection(og[ho[a_]],g[b_])); s=t>.6*np.maximum(A[ho[a_]],Ag[b_]); kinds=[]
+    for i,k in zip(ho[a_[s]],b_[s]):
+        if b[k]['k']!=1 or gone[k]: continue
+        c0=g[k].representative_point(); r=O[i]; kinds.append([round(c0.x,1),round(c0.y,1),1,3 if r['class'] in('religious','church','kindergarten','public') else 6 if r['class']=='office' else 2])
+    print(len(twice),'drawn twice;',len(kinds),'not housing')
+    doc=dict(_doc='Building changes for the tiles (kta-datatool --patch-buildings), written by tools/world/mapcheck/buildpatch.py. add: buildings the national register lacks, from OpenStreetMap ((c) OpenStreetMap contributors, ODbL 1.0; id: way/relation@version, d: last edit, h: height, e: 1 where the height is an estimate, k: kind, g: 1 in a school 2 on a campus, p: outline x z ... in game metres). height: [x, z, height in the tiles, height by OSM or by the storeys]. storey: housing kind: [from, to, metres a storey, more], for the blocks whose height the build made from storeys at 3.3 m. twice: [x, z, area], the same outline two times. kind: [x, z, old, new]. add ids ending /p: podium of towers the register gives as one outline. remove: [height, x, z, ...]: register buildings that no longer stand, found from OpenStreetMap construction and housing areas and Sentinel-2 images (contains modified Copernicus Sentinel data 2018-2026).',storey={'1':[3,9,2.6,1.6],'5':[3,25,2.8,1.0]},twice=twice,kind=kinds,height=hts,add=add,remove=rem)
     s=json.dumps(doc,ensure_ascii=False,separators=(',',':')).replace('{"id"','\n{"id"').replace('"remove":[','\n"remove":['); open(WT+'tools/world/mapcheck/seoul.buildings.json','w').write(s)
     print(len(add),'to add,',sum(t['e'] for t in add),'with an estimated height;',len(rem),'to remove;',len(hts),'heights raised;',len(s)//1024,'KB'); [print(v,k) for k,v in cnt.most_common()]
 if __name__=='__main__': main()
