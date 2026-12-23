@@ -721,7 +721,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const bulletFx = new BulletFx(scene);
   play.onRound = (from, to, hit) => bulletFx.fire(from, to, hit);
   // People using the station: down the stairs, through the gates, on and off the trains.
-  const commuters = new Commuters(game.under_spaces());
+  const commuters = new Commuters(game.under_spaces(), game.under_space_tags());
   play.commuters = commuters;
   // The transit card (play/tcard.ts) and the stations' fare gates and card machines (play/gates.ts).
   const card = new TCard({ audio, people, scene, camera, root: document.getElementById('hud')! });
@@ -996,7 +996,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const n = navHook!.nav, r = n.route;
     return { mode: n.mode, dest: n.dest, say: n.say, sum: n.sum, arrived: n.arrived, at: n.at, routeMode: r?.mode, points: r ? r.pts.length / 2 : 0, meters: r ? Math.round(r.cum[r.cum.length - 1]) : 0, legs: r?.legs };
   };
+  // (the walks between the lines of the interchanges, measured in the core: station_links.rs)
+  const walks = new Map<string, number>();
+  const stationKey = (n: string) => n.replace(/\(.*\)/, '').replace(/역$/, '');
+  const ulinks = game.under_links();
+  for (let i = 0; i < ulinks.length; i += 8) {
+    const [n, a, b, , , walk, real] = ulinks.subarray(i, i + 8);
+    for (const k of [`${a}|${b}`, `${b}|${a}`]) walks.set(`${stationKey(game.map_name(n))}|${k}`, walk || real);
+  }
   navHook = setupNav({
+    transferWalk: (name, a, b) => walks.get(`${stationKey(name)}|${a}|${b}`) ?? 0,
     roads: mmData.roads,
     ext: game.road_ext(),
     lanes: () => traffic.lanes,
@@ -2135,6 +2144,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
     /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
     placeUnder: (x: number, z: number, y: number) => (station.ensure(x, z), game.place_under(x, z, y)),
+    /** Debug: the transfers between lines (core station_links.rs): figures and way (x, z, floor y) of each. */
+    links: () => {
+      const L = game.under_links(), P = game.under_link_paths();
+      let at = 0;
+      return Array.from({ length: L.length / 8 }, (_, i) => {
+        const [name, a, b, paid, len, walk, real, n] = L.subarray(i * 8, i * 8 + 8);
+        const way = Array.from({ length: n }, (_, k) => [P[at + k * 3], P[at + k * 3 + 2], P[at + k * 3 + 1]]);
+        at += n * 3;
+        return { name: game.map_name(name), a, b, paid: paid > 0, len, walk, real, way };
+      });
+    },
     /** Debug: is the station built yet (it is built in slices after loading)? Time it took. */
     stationReady: () => (stationReady ? stationMs : 0),
     /** Debug: finish building the station now. */

@@ -15,7 +15,7 @@
 use crate::data::{Entrance, MapData};
 use crate::geom::{closest_on_segment, dist2, FastMap, P2};
 use crate::sim::SegGrid;
-use crate::station_links::{self as links, Belt, BoxRow, Kind, LinkInfo, LinkRow, SpaceTag, TransferSign};
+use crate::station_links::{self as links, Belt, BoxRow, Kind, LinkInfo, LinkRow, Port, SpaceTag, TransferSign};
 
 pub const CONCOURSE: u8 = 0;
 pub const CORRIDOR: u8 = 1;
@@ -83,6 +83,9 @@ pub const F_TRANSFER: f32 = 6.0; // transfer passage: from (x, y, z) to (a, b); 
 /// whoever stands on them), and a pair of moving walkways: a = length, b = width of the pair.
 pub const F_RIDE: f32 = 8.0;
 pub const F_WALKWAY: f32 = 9.0;
+/// Where a shaft from an elevated concourse goes down through the street: y = 0, a, b = half width
+/// and half length of the opening; the shaft stands over it and on uphill from it.
+pub const F_PORTAL: f32 = 10.0;
 /// Speed of those belts (m/s): 30 m a minute along the slope, 40 along the flat.
 pub const RIDE_V: f32 = 0.5;
 pub const WALKWAY_V: f32 = 0.67;
@@ -459,6 +462,10 @@ fn box_form(m: &MapData, st: &crate::data::Station) -> (f32, bool, u8) {
 pub const ABOVE_GRADE_BELOW: f32 = 4.0;
 
 fn line_form(name: &str, line: u8) -> (f32, bool, u8) {
+    if let Some(b) = box_row(name, line).filter(|b| !b.levels.is_empty()) {
+        let (_, side, floors) = station_record(name, line).unwrap_or((0.0, false, 0));
+        return (-b.levels[b.levels.len() - 1].0, b.side.unwrap_or(side), floors);
+    }
     match station_record(name, line) {
         Some((d, side, _)) if d < ABOVE_GRADE_BELOW => (platform_y(line), side, 0),
         Some((d, side, floors)) => (-d, side, floors),
@@ -603,15 +610,21 @@ pub fn route_for(name: &str, line: u8, yp: f32) -> Route {
             confidence: "low",
         };
     }
+    let role = |c: u8| match c {
+        0 => Role::Entry,
+        1 => Role::Hall,
+        2 => Role::Gate,
+        3 => Role::Landing,
+        _ => Role::Platform,
+    };
+    if let Some(b) = box_row(name, line).filter(|b| !b.levels.is_empty()) {
+        let mut levels: Vec<Level> = b.levels.iter().enumerate().map(|(i, l)| Level { y: -l.0, floor: i as u8 + 1, role: role(l.1), inferred: false }).collect();
+        let n = levels.len();
+        levels[n - 1].y = yp;
+        return Route { levels, transfer: b.transfer, source: "interchange table (station_links.rs)", confidence: "medium" };
+    }
     let k = depth_key(name);
     if let Some(r) = crate::station_route::STATION_ROUTE.iter().find(|r| r.0 == line && depth_key(r.1) == k) {
-        let role = |c: u8| match c {
-            0 => Role::Entry,
-            1 => Role::Hall,
-            2 => Role::Gate,
-            3 => Role::Landing,
-            _ => Role::Platform,
-        };
         let mut levels: Vec<Level> = r.2.iter().map(|l| Level { y: -l.1, floor: l.0, role: role(l.2), inferred: l.3 }).collect();
         let n = levels.len();
         levels[n - 1].y = yp;
@@ -782,6 +795,7 @@ const SIDE_MOUTH_Z: f32 = 49.0;
 
 /// One station hall: its frame (at the station node, along the tracks), the concourse
 /// rectangle (in frame coordinates, z from z0 to z1) and how passages meet it.
+#[derive(Clone)]
 pub(crate) struct Hall {
     pub(crate) f: Space,
     pub(crate) hx: f32,
@@ -807,6 +821,8 @@ pub(crate) struct Hall {
     /// Floor of a hall inside the gates (the transfer level, or the gate level where transfers
     /// leave from above it), and where the hall is in two halves.
     pub(crate) py: f32,
+    /// Floor of its gates.
+    pub(crate) gy: f32,
     pub(crate) gap: Option<[f32; 2]>,
 }
 
@@ -927,9 +943,24 @@ fn box_row(name: &str, line: u8) -> Option<&'static BoxRow> {
     links::station_row(name)?.boxes.iter().find(|b| b.line == line)
 }
 
+/// A `Kind::Drop` flight: its middle across the elevated hall, its head along it, half width, and
+/// run per metre of rise (30 degrees).
+const DROP_X: f32 = 3.6;
+const DROP_TOP: f32 = 11.0;
+const DROP_HW: f32 = 2.2;
+const DROP_PITCH: f32 = 1.75;
+
+/// The landing at the foot of a `Kind::Drop` flight, as a hall the passage on to line b leaves
+/// from by its sides.
+pub(crate) fn drop_foot(a: &Hall, b: &Hall) -> Hall {
+    let hz = 5.0;
+    let c = a.f.world([DROP_X, DROP_TOP - (a.y - b.py) * DROP_PITCH - hz]);
+    Hall { f: frame(c, a.f.yaw), hx: DROP_HW, z0: -hz, z1: hz, mouths: Vec::new(), y: b.py, ty: b.py, gz: [hz; 2], half: hz, side: false, py: b.py, gy: b.py + 1.0, gap: None, ..a.clone() }
+}
+
 /// The interchange table lays the links of this line's box (none of the plain passages then).
 fn row_links(name: &str, line: u8) -> bool {
-    links::station_row(name).is_some_and(|s| s.links.iter().enumerate().any(|(i, l)| (l.a == line || l.b == line) && (l.kind == Kind::Cross || links::link_path(s.name, i).is_some())))
+    links::station_row(name).is_some_and(|s| s.links.iter().enumerate().any(|(i, l)| (l.a == line || l.b == line) && (l.kind != Kind::Passage || links::link_path(s.name, i).is_some())))
 }
 
 /// The hall street exit e goes down to: `near`, or where the interchange table says which line's
@@ -968,6 +999,9 @@ fn plan_for(name: &str, line: u8, r: &Route, side: bool, base: (P2, f32, f32)) -
         (c, yaw) = ([a[0], a[1]], a[2]);
     }
     side = row.side.unwrap_or(side);
+    if row.half > 0.0 {
+        bp.half_len = row.half;
+    }
     if row.gz != [0.0; 2] {
         bp.gz = row.gz;
         bp.hz = [bp.hz[0].max(row.gz[0] + 18.0), bp.hz[1].max(row.gz[1] + 18.0)];
@@ -1396,7 +1430,7 @@ impl Underground {
             }
             g += 30.0;
         }
-        Hall { f, hx: ABOVE_CC_HX, z0: -cc_hz, z1: cc_hz, mouths, y: a.yc, ty: a.yc, gz: [ABOVE_GZ; 2], line, name, yp: a.yp, half: half_len, side: a.side, py: a.yc, gap: None }
+        Hall { f, hx: ABOVE_CC_HX, z0: -cc_hz, z1: cc_hz, mouths, y: a.yc, ty: a.yc, gz: [ABOVE_GZ; 2], line, name, yp: a.yp, half: half_len, side: a.side, gy: a.yc, py: a.yc, gap: None }
     }
 
     /// Builds the map's stations: the Line 2 box nearest the map origin and, when the map has
@@ -1500,7 +1534,7 @@ impl Underground {
             u.spaces.push(top.clone());
             u.platform_for(&station, &bp, cc_half[0], &top, &route, side);
             let mouths = box_mouths(&station, cc_half[0], &bp);
-            vec![Hall { f: station.clone(), hx: cc_half[0], z0: -bp.hz[0], z1: bp.hz[1], mouths, y: route.top(), ty: route.levels[route.transfer].y, gz: bp.gz, line: box_line(m, st), name: st.name, yp, half: bp.half_len, side, py: paid_floor(&route), gap: bp.gap }]
+            vec![Hall { f: station.clone(), hx: cc_half[0], z0: -bp.hz[0], z1: bp.hz[1], mouths, y: route.top(), ty: route.levels[route.transfer].y, gz: bp.gz, line: box_line(m, st), name: st.name, yp, half: bp.half_len, side, gy: route.levels[route.gate()].y, py: paid_floor(&route), gap: bp.gap }]
         };
         u.tag(SpaceTag { line: box_line(m, st), name: st.name + 1, ..SpaceTag::default() });
 
@@ -1554,7 +1588,7 @@ impl Underground {
             u.features.extend_from_slice(&[F_STATION, ac[0], ayp, ac[1], ayaw, a.line as f32, a.name as f32]);
             u.platform_for(&af, &abp, AR_HALF_W, &atop, &ar_route, aside);
             u.tag(SpaceTag { line: a.line, name: a.name + 1, ..SpaceTag::default() });
-            let hall = Hall { f: af.clone(), hx: AR_HALF_W, z0, z1, mouths: Vec::new(), y: ar_route.top(), ty: ar_route.levels[ar_route.transfer].y, gz: abp.gz, line: a.line, name: a.name, yp: ayp, half: abp.half_len, side: aside, py: paid_floor(&ar_route), gap: abp.gap };
+            let hall = Hall { f: af.clone(), hx: AR_HALF_W, z0, z1, mouths: Vec::new(), y: ar_route.top(), ty: ar_route.levels[ar_route.transfer].y, gz: abp.gz, line: a.line, name: a.name, yp: ayp, half: abp.half_len, side: aside, gy: ar_route.levels[ar_route.gate()].y, py: paid_floor(&ar_route), gap: abp.gap };
             // Transfer passage (환승통로): from the Line 2 box end nearest the hall, out along
             // the Line 2 axis, then across to the hall's side.
             let ends = [at(0.0, -bp.hz[0]), at(0.0, bp.hz[1])];
@@ -1634,7 +1668,7 @@ impl Underground {
                 u.spaces.push(ptop.clone());
                 u.platform_for(&f, &pbp, cc_half[0], &ptop, &proute, pside);
                 let mouths = box_mouths(&f, cc_half[0], &pbp);
-                halls.push(Hall { f: f.clone(), hx: cc_half[0], z0: -pbp.hz[0], z1: pbp.hz[1], mouths, y: proute.top(), ty: proute.levels[proute.transfer].y, gz: pbp.gz, line: pline, name: p.name, yp: pyp, half: pbp.half_len, side: pside, py: paid_floor(&proute), gap: pbp.gap });
+                halls.push(Hall { f: f.clone(), hx: cc_half[0], z0: -pbp.hz[0], z1: pbp.hz[1], mouths, y: proute.top(), ty: proute.levels[proute.transfer].y, gz: pbp.gz, line: pline, name: p.name, yp: pyp, half: pbp.half_len, side: pside, gy: proute.levels[proute.gate()].y, py: paid_floor(&proute), gap: pbp.gap });
                 f
             };
             let first = halls.len() - 1;
@@ -1737,7 +1771,7 @@ impl Underground {
                 u.spaces.push(qtop.clone());
                 u.platform_for(&qf, &bp, cc_half[0], &qtop, &r, qside);
                 u.tag(SpaceTag { line: ql, name: p.name + 1, ..SpaceTag::default() });
-                let qh = Hall { f: qf, hx: cc_half[0], z0: -bp.hz[0], z1: bp.hz[1], mouths: Vec::new(), y: r.top(), ty: r.levels[r.transfer].y, gz: bp.gz, line: ql, name: p.name, yp: qy, half: bp.half_len, side: qside, py: paid_floor(&r), gap: bp.gap };
+                let qh = Hall { f: qf, hx: cc_half[0], z0: -bp.hz[0], z1: bp.hz[1], mouths: Vec::new(), y: r.top(), ty: r.levels[r.transfer].y, gz: bp.gz, line: ql, name: p.name, yp: qy, half: bp.half_len, side: qside, gy: r.levels[r.gate()].y, py: paid_floor(&r), gap: bp.gap };
                 // the station's hall nearest the new one (not under another line's hall to reach it)
                 let src = (first..halls.len()).min_by(|a, b| halls[*a].dist(qc).partial_cmp(&halls[*b].dist(qc)).unwrap()).unwrap();
                 // (no passage yet from an elevated hall down to an underground one: TODO, 당산 2-9)
@@ -1801,6 +1835,7 @@ impl Underground {
                 halls.push(qh);
             }
         }
+        u.guests(m, &mut halls);
         u.lay_links(m, &halls);
         // A platform's vault stops under the floors dug over it (another line's hall over the
         // track beds: 신도림).
@@ -2492,20 +2527,146 @@ impl Underground {
             let of = |line: u8| halls.iter().find(|h| h.line == line && m.names.get(h.name as usize).is_some_and(|n| depth_key(n) == row.name));
             for (i, l) in row.links.iter().enumerate() {
                 let (Some(a), Some(b)) = (of(l.a), of(l.b)) else { continue };
-                if l.kind == Kind::Cross {
-                    if !self.cross(a, b, l) && std::env::var_os("KTA_DEBUG_PLACE").is_some() {
-                        eprintln!("{} {}-{}: the platforms do not cross", row.name, l.a, l.b);
+                let walk = links::pair_walk(row.name, l.a, l.b);
+                let laid = match l.kind {
+                    Kind::Cross => self.cross(a, b, l, walk),
+                    Kind::Over => self.over(a, b, l, walk),
+                    Kind::Drop => {
+                        let f = drop_foot(a, b);
+                        self.shaft(a, b, l);
+                        let head = a.f.world([DROP_X, DROP_TOP]);
+                        let foot = f.f.c;
+                        let mut way = vec![[head[0], head[1], a.y], [foot[0], foot[1], b.py]];
+                        if let Some(p) = links::link_path(row.name, i) {
+                            self.lay_way(&f, l, p, walk);
+                            way.extend_from_slice(p);
+                            self.links.pop();
+                            self.features.truncate(self.features.len() - 7);
+                        }
+                        self.note_link(a, l, walk, way);
+                        true
                     }
-                } else if let Some((path, walk)) = links::link_path(row.name, i) {
-                    self.lay_way(a, b, l, path, walk);
+                    Kind::Passage => links::link_path(row.name, i).map(|p| self.lay_way(a, l, p, walk)).is_some(),
+                    Kind::Via | Kind::Street => {
+                        self.links.push(LinkInfo { name: a.name, a: l.a, b: l.b, paid: l.paid, len: 0.0, walk, real_len: l.len, real_walk: l.walk, kind: l.kind, path: Vec::new() });
+                        true
+                    }
+                };
+                if !laid && std::env::var_os("KTA_DEBUG_PLACE").is_some() {
+                    eprintln!("{} {}-{}: {:?} not laid", row.name, l.a, l.b, l.kind);
+                }
+            }
+            for h in halls.iter().filter(|h| m.names.get(h.name as usize).is_some_and(|n| depth_key(n) == row.name)) {
+                if let Some(b) = row.boxes.iter().find(|b| b.line == h.line && b.moving[2] > 0.0) {
+                    let [x, z, len] = b.moving;
+                    self.walkway(h.f.world([x, z]), h.f.yaw, len, h.py);
                 }
             }
         }
     }
 
+    /// The platforms of lines that have no hall of their own (`BoxRow::guest`), over their host's.
+    fn guests(&mut self, m: &MapData, halls: &mut Vec<Hall>) {
+        for row in links::STATION_LINKS {
+            for b in row.boxes.iter().filter(|b| b.guest > 0) {
+                let is = |n: u16| m.names.get(n as usize).is_some_and(|n| depth_key(n) == row.name);
+                let Some(st) = m.stations.iter().find(|s| s.line == b.line && is(s.name)) else { continue };
+                let Some(h) = halls.iter().find(|h| h.line == b.guest && is(h.name)).cloned() else { continue };
+                if halls.iter().any(|h| h.line == b.line && is(h.name)) {
+                    continue;
+                }
+                let (yp, side, _) = line_form(row.name, b.line);
+                let c = b.at.map_or(h.f.c, |a| [a[0], a[1]]);
+                self.features.extend_from_slice(&[F_STATION, c[0], yp, c[1], h.f.yaw, b.line as f32, st.name as f32]);
+                self.spaces.push(Space { hx: if side { SIDE_HALF_W } else { PLATFORM_HALF_W }, hz: if b.half > 0.0 { b.half } else { h.half }, y0: yp, y1: yp, clear: H_PLATFORM, kind: PLATFORM, level: 1, c, ..h.f.clone() });
+                self.tag(SpaceTag { line: b.line, name: st.name + 1, ..SpaceTag::default() });
+                halls.push(Hall { line: b.line, name: st.name, yp, side, ..h });
+            }
+        }
+    }
+
+    /// The flight of a `Kind::Drop` with its escalators, from the elevated hall of a (beside the
+    /// viaduct's piers, between the gate lines) down to the floor of b's, and the landing at its
+    /// foot; what stands on the street of it.
+    fn shaft(&mut self, a: &Hall, b: &Hall, row: &LinkRow) {
+        let link = self.links.len() as u16 + 1;
+        let foot = drop_foot(a, b);
+        let run = (a.y - b.py) * DROP_PITCH;
+        let up = a.y * DROP_PITCH;
+        // (local z of the flight runs up it)
+        let at = |z: f32| a.f.world([DROP_X, z]);
+        let piece = |z0: f32, z1: f32, y0: f32, y1: f32| Space { c: at((z0 + z1) * 0.5), yaw: a.f.yaw, hx: DROP_HW, hz: (z1 - z0) * 0.5, y0, y1, clear: 3.0, kind: CORRIDOR, level: 1, open_start: false };
+        let (top, street, bottom) = (DROP_TOP, DROP_TOP - up, DROP_TOP - run);
+        self.spaces.push(piece(street, top, 0.0, a.y));
+        self.spaces.push(piece(bottom, street, b.py, 0.0));
+        self.spaces.push(Space { hx: DROP_HW, hz: foot.z1, y0: b.py, y1: b.py, clear: H_CONCOURSE, kind: CORRIDOR, ..foot.f.clone() });
+        self.tag(SpaceTag { line: row.a, to: row.b, usage: links::USE_TRANSFER, form: links::FORM_CROSS, paid: true, link, name: a.name + 1 });
+        // the escalators on the right of those going up, against the wall
+        let u = -(DROP_HW - RIDE_HW - 0.1);
+        let c = a.f.world([DROP_X + u, (top + bottom) * 0.5]);
+        self.features.extend_from_slice(&[F_RIDE, c[0], b.py, c[1], a.f.yaw, run, a.y - b.py]);
+        let v = RIDE_V * run / run.hypot(a.y - b.py);
+        for (k, v) in [(-1.0f32, v), (1.0, -v)] {
+            let c = a.f.world([DROP_X + u + k * RIDE_HW * 0.5, (top + bottom) * 0.5]);
+            self.belts.push(Belt { c, yaw: a.f.yaw, hx: RIDE_HW * 0.5, hz: run * 0.5, y0: b.py, y1: a.y, v });
+        }
+        // the street: open where the shaft's roof (3 m over its floor) has not gone under it, and
+        // solid from there up to where one can walk under the flight
+        let hole = 3.0 * DROP_PITCH;
+        let c = at(street - hole * 0.5);
+        self.features.extend_from_slice(&[F_PORTAL, c[0], 0.0, c[1], a.f.yaw, DROP_HW, hole * 0.5]);
+        let (z0, z1, w) = (street - hole - 0.2, street + 2.9 * DROP_PITCH, DROP_HW + 0.2);
+        let q = |x: f32, z: f32| a.f.world([DROP_X + x, z]);
+        self.street.push(([q(-w, z0), q(w, z0), q(w, z1), q(-w, z1)], a.y + 1.1));
+        self.signs.push(TransferSign { p: at(top + 1.0), y: a.y, yaw: a.f.yaw + std::f32::consts::PI, to: row.b, link, place: 0 });
+        self.signs.push(TransferSign { p: at(bottom - 1.0), y: b.py, yaw: a.f.yaw, to: row.a, link, place: 2 });
+    }
+
+    /// Flights up from line b's hall to the two side platforms of line a over it.
+    fn over(&mut self, a: &Hall, b: &Hall, row: &LinkRow, walk: f32) -> bool {
+        let rise = a.yp - b.py;
+        if !a.side || rise < H_CONCOURSE || dist2(a.f.c, b.f.c) > 4.0 || (a.f.yaw - b.f.yaw).sin().abs() > 0.05 {
+            return false;
+        }
+        let link = self.links.len() as u16 + 1;
+        let run = flight_run(rise);
+        let x = (SIDE_HALF_W - 1.2).min(b.hx - 1.5);
+        let f = b.f.clone();
+        for sg in [-1.0f32, 1.0] {
+            let syaw = if sg > 0.0 { f.yaw } else { f.yaw + std::f32::consts::PI };
+            for sx in [-x, x] {
+                self.bank(&f, sx, sg * (2.0 + run * 0.5), syaw, run, b.py, a.yp, true);
+                self.signs.push(TransferSign { p: f.world([sx, sg * (3.0 + run)]), y: a.yp, yaw: syaw + std::f32::consts::PI, to: row.b, link, place: 0 });
+                self.signs.push(TransferSign { p: f.world([sx, sg * 1.0]), y: b.py, yaw: syaw, to: row.a, link, place: 0 });
+            }
+        }
+        self.tag(SpaceTag { line: row.a, to: row.b, usage: links::USE_TRANSFER, form: links::FORM_CROSS, paid: true, link, name: a.name + 1 });
+        let (h, t) = (f.world([x, 2.0 + run]), f.world([x, 2.0]));
+        self.note_link(a, row, walk, vec![[h[0], h[1], a.yp], [t[0], t[1], b.py]]);
+        true
+    }
+
+    /// A pair of moving walkways in the middle of a flat: the features and the belts.
+    fn walkway(&mut self, c: P2, yaw: f32, len: f32, y: f32) {
+        self.features.extend_from_slice(&[F_WALKWAY, c[0], y, c[1], yaw, len, WALKWAY_HW * 2.0]);
+        let ax = [yaw.cos(), -yaw.sin()];
+        for (k, v) in [(-1.0f32, WALKWAY_V), (1.0, -WALKWAY_V)] {
+            let c = [c[0] + ax[0] * k * WALKWAY_HW * 0.5, c[1] + ax[1] * k * WALKWAY_HW * 0.5];
+            self.belts.push(Belt { c, yaw, hx: WALKWAY_HW * 0.5, hz: len * 0.5, y0: y, y1: y, v });
+        }
+    }
+
+    /// The link's entry in `links` and on the map.
+    fn note_link(&mut self, a: &Hall, row: &LinkRow, walk: f32, path: Vec<[f32; 3]>) {
+        let len = path.windows(2).map(|w| (w[0][0] - w[1][0]).hypot(w[0][1] - w[1][1]).hypot(w[0][2] - w[1][2])).sum();
+        let (p, q) = (path[0], path[path.len() - 1]);
+        self.features.extend_from_slice(&[F_TRANSFER, p[0], p[2], p[1], q[2], q[0], q[1]]);
+        self.links.push(LinkInfo { name: a.name, a: row.a, b: row.b, paid: row.paid, len, walk, real_len: row.len, real_walk: row.walk, kind: row.kind, path });
+    }
+
     /// One transfer passage along its planned way (the floor at each point; between two points of
     /// different floors a ramp, or steeper than 1:6 a stair with its escalators).
-    fn lay_way(&mut self, a: &Hall, b: &Hall, row: &LinkRow, path: &[[f32; 3]], walk: f32) {
+    fn lay_way(&mut self, a: &Hall, row: &LinkRow, path: &[[f32; 3]], walk: f32) {
         let at = |i: usize| [path[i][0], path[i][1]];
         let n = path.len();
         let link = self.links.len() as u16 + 1;
@@ -2552,13 +2713,7 @@ impl Underground {
             self.spaces.push(rect_between(go(-e0), go(len + e1), hw, yp, CORRIDOR, 0, 0.0));
             let moving = if long == Some(i) && row.moving > 0.0 { row.moving.min(len - 2.0 * hw - 4.0) } else { 0.0 };
             if moving > 8.0 {
-                let c = go(len * 0.5);
-                self.features.extend_from_slice(&[F_WALKWAY, c[0], yp, c[1], yaw, moving, WALKWAY_HW * 2.0]);
-                let ax = [d[1], -d[0]];
-                for (k, v) in [(-1.0f32, WALKWAY_V), (1.0, -WALKWAY_V)] {
-                    let c = [c[0] + ax[0] * k * WALKWAY_HW * 0.5, c[1] + ax[1] * k * WALKWAY_HW * 0.5];
-                    self.belts.push(Belt { c, yaw, hx: WALKWAY_HW * 0.5, hz: moving * 0.5, y0: yp, y1: yp, v });
-                }
+                self.walkway(go(len * 0.5), yaw, moving, yp);
             }
             self.tag(tag(if moving > 8.0 { links::FORM_WALKWAY } else { links::FORM_FLAT }));
             // signs: over the way in at either end, at each knee, and every 25 m between
@@ -2573,98 +2728,98 @@ impl Underground {
                 }
             }
         }
-        let len = path.windows(2).map(|w| (w[0][0] - w[1][0]).hypot(w[0][1] - w[1][1]).hypot(w[0][2] - w[1][2])).sum();
-        self.features.extend_from_slice(&[F_TRANSFER, path[0][0], path[0][2], path[0][1], path[n - 1][2], path[n - 1][0], path[n - 1][1]]);
-        self.links.push(LinkInfo { name: a.name, a: row.a, b: row.b, paid: row.paid, len, walk, real_len: row.len, real_walk: row.walk, kind: row.kind, path: path.to_vec() });
-        let _ = b;
+        self.note_link(a, row, walk, path.to_vec());
     }
 
-    /// Flights straight between two platforms that cross one over the other, at both sides of the
-    /// crossing along the lower one: from a landing off the upper line's side platform down on to
-    /// the lower platform. Where the upper one is an island (tracks at both its edges), down
-    /// flights in its middle to a hall under its tracks first, and on down from there. False where
-    /// they do not cross, or there is no room between them.
-    fn cross(&mut self, a: &Hall, b: &Hall, row: &LinkRow) -> bool {
+    /// Flights straight between two platforms that cross one over the other. The upper one has side
+    /// platforms: a landing off the outer wall of each, on the lower line's axis, and from it a
+    /// flight down along that axis, away from the crossing or, where the lower platform ends too
+    /// soon, back under the upper line's tracks. To a lower island the flights go all the way; to
+    /// lower side platforms by a hall under the upper tracks at floor `row.mid`. False where they
+    /// do not cross or there is no room.
+    fn cross(&mut self, a: &Hall, b: &Hall, row: &LinkRow, walk: f32) -> bool {
         let (up, lo) = if a.yp > b.yp { (a, b) } else { (b, a) };
         let (du, dl) = ([up.f.yaw.sin(), up.f.yaw.cos()], [lo.f.yaw.sin(), lo.f.yaw.cos()]);
         let den = du[0] * dl[1] - du[1] * dl[0];
-        if den.abs() < 0.6 {
+        if den.abs() < 0.8 || !up.side || (lo.side && row.mid == 0.0) {
             return false;
         }
         let w = [lo.f.c[0] - up.f.c[0], lo.f.c[1] - up.f.c[1]];
         let zu = (w[0] * dl[1] - w[1] * dl[0]) / den;
         let zl = (w[0] * du[1] - w[1] * du[0]) / den;
-        if zu.abs() > up.half - 6.0 || zl.abs() > lo.half - 6.0 {
+        if zu.abs() > up.half - 6.0 || zl.abs() > lo.half {
             return false;
         }
         let pi = std::f32::consts::PI;
         let link = self.links.len() as u16 + 1;
         let tag = SpaceTag { line: row.a, to: row.b, usage: links::USE_TRANSFER, form: links::FORM_CROSS, paid: true, link, name: a.name + 1 };
-        let skew = (1.0 - den * den).max(0.0).sqrt() / den.abs();
-        let lhx = if lo.side { SIDE_HALF_W } else { 4.5 };
-        let level = |c: P2, yaw: f32, hx: f32, hz: f32, y: f32| Space { c, yaw, hx, hz, y0: y, y1: y, clear: H_CONCOURSE, kind: CORRIDOR, level: 0, open_start: false };
-        // the floor the lower platform's flights start from, and how far from the crossing
-        let (ym, off) = if up.side {
-            (up.yp, SIDE_HALF_W / den.abs())
-        } else {
-            let ym = (lo.yp + MIN_STOREY).max(up.yp - 7.0);
-            if up.yp - ym < 5.1 {
-                return false;
-            }
-            (ym, 6.0)
-        };
-        let run = flight_run(ym - lo.yp);
+        let f = lo.f.clone();
+        let level = |z0: f32, z1: f32, hx: f32, y: f32| Space { c: f.world([0.0, zl + (z0 + z1) * 0.5]), yaw: f.yaw, hx, hz: (z1 - z0).abs() * 0.5, y0: y, y1: y, clear: H_CONCOURSE, kind: CORRIDOR, level: 0, open_start: false };
+        const HX: f32 = 3.0;
+        // (how much further out the corners of the upper platform's wall reach over the width)
+        let skew = HX * (1.0 - den * den).max(0.0).sqrt() / den.abs();
+        let off = SIDE_HALF_W / den.abs();
+        let ym = if lo.side { row.mid } else { lo.yp };
+        let run = flight_run(up.yp - ym);
+        // under the upper line's track bed (1.4 m) with 3.2 m to walk
+        let duck = (1.4 + 3.2) / (up.yp - ym) * run;
         let mut path = Vec::new();
-        let mut any = false;
-        for sg in [-1.0f32, 1.0] {
-            let zc = zl + sg * (off + 3.5 + run * 0.5);
-            if zc.abs() + run * 0.5 > lo.half - 1.5 {
+        let mut spine = [0.0f32, 0.0];
+        for (k, sg) in [-1.0f32, 1.0].into_iter().enumerate() {
+            // (where the row names one of the upper line's platforms, only from that one)
+            let out = up.f.local(f.world([0.0, zl + sg * (off + 3.0)]))[0];
+            if matches!(if up.line == row.a { row.pa } else { row.pb }, Port::Side(k) if k as f32 * out < 0.0) {
                 continue;
             }
-            any = true;
-            let (z0, z1) = (if up.side { off - 0.3 - lhx.min(4.5) * skew } else { -1.0 }, off + 3.5 + run + 2.5);
-            self.spaces.push(level(lo.f.world([0.0, zl + sg * (z0 + z1) * 0.5]), lo.f.yaw, lhx, (z1 - z0) * 0.5, ym));
-            let syaw = if sg > 0.0 { lo.f.yaw + pi } else { lo.f.yaw };
-            let f = lo.f.clone();
-            if lo.side {
-                for x in [-(SIDE_HALF_W - 1.2), SIDE_HALF_W - 1.2] {
-                    self.bank(&f, x, zc, syaw, run, lo.yp, ym, true);
-                }
+            // the flight's head and foot, from the crossing outwards
+            let away = (off + skew + 3.5, off + skew + 3.5 + run);
+            let back = (off + skew + duck + 0.5, off + skew + duck + 0.5 - run);
+            let fits = |foot: f32| lo.side || (zl + sg * foot).abs() < lo.half - 3.0;
+            let (head, foot) = if fits(away.1) {
+                away
+            } else if fits(back.1) && up.yp - ym > 5.0 {
+                back
             } else {
-                self.bank(&f, 0.0, zc, syaw, run, lo.yp, ym, false);
-            }
-            self.tag(tag);
-            let head = lo.f.world([0.0, zl + sg * (off + 1.5)]);
-            let foot = lo.f.world([0.0, zl + sg * (off + 3.5 + run + 1.0)]);
-            self.signs.push(TransferSign { p: head, y: ym, yaw: if sg > 0.0 { lo.f.yaw } else { lo.f.yaw + pi }, to: lo.line, link, place: 0 });
-            self.signs.push(TransferSign { p: foot, y: lo.yp, yaw: syaw, to: up.line, link, place: 0 });
+                continue;
+            };
+            // the landing goes on over the flight that leaves it, or to its head
+            let end = if foot > head { foot } else { head + 3.0 };
+            self.spaces.push(level(sg * (off - 0.4 - skew), sg * end, HX, up.yp));
+            let down = if foot > head { sg } else { -sg };
+            let syaw = if down > 0.0 { f.yaw + pi } else { f.yaw };
+            self.bank(&f, 0.0, zl + sg * (head + foot) * 0.5, syaw, run, ym, up.yp, false);
+            spine[k] = foot + 2.5;
+            let at = |z: f32| f.world([0.0, zl + sg * z]);
+            self.signs.push(TransferSign { p: at(off + 1.0), y: up.yp, yaw: if sg > 0.0 { f.yaw } else { f.yaw + pi }, to: lo.line, link, place: 0 });
+            self.signs.push(TransferSign { p: f.world([0.0, zl + sg * foot + down * 1.0]), y: ym, yaw: syaw, to: up.line, link, place: if lo.side { 2 } else { 0 } });
             if path.is_empty() {
-                path = vec![[head[0], head[1], ym], [foot[0], foot[1], lo.yp]];
+                let (h, t) = (at(head), at(foot));
+                path = vec![[h[0], h[1], up.yp], [t[0], t[1], ym]];
             }
         }
-        if !any {
+        if path.is_empty() {
             return false;
         }
-        if !up.side {
-            // down from the island: the flights' feet at the hall under its tracks
-            let run = flight_run(up.yp - ym);
-            self.spaces.push(level(up.f.world([0.0, zu]), up.f.yaw, 4.5, 8.0, ym));
-            let f = up.f.clone();
+        if lo.side {
+            // the hall between: along the axis from foot to foot, across it at the crossing, and
+            // from there down to either platform
+            self.spaces.push(level(-spine[0], spine[1], HX, ym));
+            let run2 = flight_run(ym - lo.yp);
+            let wide = run2 + 5.5;
+            self.spaces.push(level(-wide, wide, SIDE_HALF_W, ym));
             for sg in [-1.0f32, 1.0] {
-                let zc = zu + sg * (6.5 + run * 0.5);
-                if zc.abs() + run * 0.5 > up.half - 1.5 {
-                    continue;
+                let syaw = if sg > 0.0 { f.yaw } else { f.yaw + pi };
+                for sx in [-(SIDE_HALF_W - 1.2), SIDE_HALF_W - 1.2] {
+                    self.bank(&f, sx, zl + sg * (3.0 + run2 * 0.5), syaw, run2, lo.yp, ym, true);
+                    self.signs.push(TransferSign { p: f.world([sx, zl + sg * (4.0 + run2)]), y: ym, yaw: syaw + pi, to: lo.line, link, place: 2 });
+                    self.signs.push(TransferSign { p: f.world([sx, zl + sg * 2.0]), y: lo.yp, yaw: syaw, to: up.line, link, place: 0 });
                 }
-                let syaw = if sg > 0.0 { up.f.yaw } else { up.f.yaw + pi };
-                self.bank(&f, 0.0, zc, syaw, run, ym, up.yp, false);
-                let head = up.f.world([0.0, zu + sg * (6.5 + run + 1.0)]);
-                self.signs.push(TransferSign { p: head, y: up.yp, yaw: syaw + pi, to: lo.line, link, place: 0 });
             }
-            self.tag(tag);
+            let t = f.world([SIDE_HALF_W - 1.2, zl - 3.0]);
+            path.push([t[0], t[1], lo.yp]);
         }
-        let len = path.windows(2).map(|w| (w[0][0] - w[1][0]).hypot(w[0][1] - w[1][1]).hypot(w[0][2] - w[1][2])).sum();
-        self.features.extend_from_slice(&[F_TRANSFER, path[0][0], path[0][2], path[0][1], path[1][2], path[1][0], path[1][1]]);
-        self.links.push(LinkInfo { name: a.name, a: row.a, b: row.b, paid: true, len, walk: 0.0, real_len: row.len, real_walk: row.walk, kind: row.kind, path });
+        self.tag(tag);
+        self.note_link(a, row, walk, path);
         true
     }
 
@@ -4400,5 +4555,37 @@ mod tests {
         // Its exits lead in; the lone exit of the third station ends at a shutter.
         assert_eq!(u.features.chunks(7).filter(|f| f[0] == F_SHUTTER).count(), 1);
         assert_eq!(u.features.chunks(7).filter(|f| f[0] == F_EXIT_SIGN).count(), 3);
+    }
+
+    /// A belt carries who stands on it, up or along, at its speed, and nobody beside or over it.
+    #[test]
+    fn belts_carry() {
+        let mut u = Underground::default();
+        u.walkway([10.0, 20.0], 0.5, 40.0, -9.0);
+        u.belts.push(Belt { c: [100.0, 0.0], yaw: 0.0, hx: 0.55, hz: 8.0, y0: -10.0, y1: 0.0, v: 0.5 });
+        let on = |x: f32, z: f32| {
+            let (s, c) = 0.5f32.sin_cos();
+            [10.0 + x * c + z * s, 20.0 - x * s + z * c]
+        };
+        let v = u.carry(on(-0.7, 3.0), -9.0).unwrap();
+        assert!((v[0] - 0.5f32.sin() * WALKWAY_V).abs() < 1e-4 && (v[1] - 0.5f32.cos() * WALKWAY_V).abs() < 1e-4);
+        let w = u.carry(on(0.7, 3.0), -9.0).unwrap();
+        assert!((v[0] + w[0]).abs() < 1e-4 && (v[1] + w[1]).abs() < 1e-4);
+        assert!(u.carry(on(2.0, 3.0), -9.0).is_none() && u.carry(on(0.7, 21.0), -9.0).is_none() && u.carry(on(0.7, 3.0), -4.0).is_none());
+        assert_eq!(u.carry([100.0, 0.0], -5.0), Some([0.0, 0.5]));
+        assert!(u.carry([100.0, 0.0], -10.0).is_none());
+    }
+
+    /// A hall in two halves: nothing left between them, and the ends where they were.
+    #[test]
+    fn a_split_hall_has_two_halves() {
+        let mut u = Underground::default();
+        let f = frame([5.0, 6.0], 0.7);
+        u.spaces.push(Space { hx: 11.0, hz: 60.0, y0: -8.0, y1: -8.0, clear: H_CONCOURSE, kind: CONCOURSE, ..f.clone() });
+        u.split(0, &f, Some([-20.0, 10.0]));
+        assert_eq!(u.spaces.len(), 2);
+        for (z, there) in [(-59.0, true), (-21.0, true), (-10.0, false), (9.0, false), (11.0, true), (59.0, true)] {
+            assert_eq!(u.spaces.iter().any(|s| s.contains(f.world([3.0, z]), 0.0)), there, "{z}");
+        }
     }
 }

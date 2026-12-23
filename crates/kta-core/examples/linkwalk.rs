@@ -4,7 +4,7 @@
 // with 1 if any pair is not joined.
 //   cargo run --release -p kta-core --example linkwalk -- web/public/data/tiles seoul [station ...]
 // WALKS=<file>: also writes the walks of the table's links, for examples/linkplan.
-use kta_core::station_links::station_row;
+use kta_core::station_links::{station_row, Kind};
 use kta_core::{data, subway};
 use std::collections::{BinaryHeap, HashMap};
 
@@ -140,6 +140,7 @@ fn main() {
     subway::settle_entrances(&mut m.entrances);
     subway::Underground::settle_against_halls(&mut m);
     let mut u = subway::Underground::new(&m);
+    let (all, all_gates) = (u.spaces.clone(), u.gates.clone());
     // the interchanges: boxes of one name within 600 m
     let boxes: Vec<(String, u8, [f32; 2], f32)> = u.features.chunks(7).filter(|f| f[0] == subway::F_STATION).map(|f| (subway::depth_key(&m.names[f[6] as usize]), f[5] as u8, [f[1], f[3]], f[2])).collect();
     let mut out = String::new();
@@ -149,9 +150,18 @@ fn main() {
             if b.0 != c.0 || (b.2[0] - c.2[0]).hypot(b.2[1] - c.2[1]) > 600.0 || (a.len() > 3 && !a[3..].contains(&b.0)) {
                 continue;
             }
-            // (신촌's Gyeongui line station is another station, 700 m off)
-            let plat = |q: &(String, u8, [f32; 2], f32)| u.spaces.iter().filter(|s| s.kind == subway::PLATFORM && (s.y0 - q.3).abs() < 0.05).min_by(|x, y| (x.c[0] - q.2[0]).hypot(x.c[1] - q.2[1]).total_cmp(&(y.c[0] - q.2[0]).hypot(y.c[1] - q.2[1]))).unwrap().clone();
+            // (out over the street in reality too: nothing to walk down here)
+            if station_row(&b.0).is_some_and(|r| r.links.iter().any(|l| l.kind == Kind::Street && ((l.a, l.b) == (b.1, c.1) || (l.b, l.a) == (b.1, c.1)))) {
+                println!("{} {}-{}: over the street", b.0, b.1, c.1);
+                continue;
+            }
+            let plat = |q: &(String, u8, [f32; 2], f32)| all.iter().filter(|s| s.kind == subway::PLATFORM && (s.y0 - q.3).abs() < 0.05).min_by(|x, y| (x.c[0] - q.2[0]).hypot(x.c[1] - q.2[1]).total_cmp(&(y.c[0] - q.2[0]).hypot(y.c[1] - q.2[1]))).unwrap().clone();
             let (p, q) = (plat(b), plat(c));
+            // (what is far off is left out: the floor is looked up space by space)
+            let mid = [(p.c[0] + q.c[0]) * 0.5, (p.c[1] + q.c[1]) * 0.5];
+            let r = (p.c[0] - q.c[0]).hypot(p.c[1] - q.c[1]) * 0.5 + 170.0;
+            u.spaces = all.iter().filter(|s| (s.c[0] - mid[0]).hypot(s.c[1] - mid[1]) < r + s.hz).cloned().collect();
+            u.gates = all_gates.iter().filter(|g| (g.a[0] - mid[0]).hypot(g.a[1] - mid[1]) < r).cloned().collect();
             let (sp, sq) = (sides(&u, &p), sides(&u, &q));
             let mut res = String::new();
             let mut ok = true;
@@ -179,10 +189,11 @@ fn main() {
                 }
             }
             pairs += 1;
+            // (each pair with the shorter of the ways the table gives for it)
             let row = station_row(&b.0).and_then(|r| r.links.iter().enumerate().find(|(_, l)| (l.a, l.b) == (b.1, c.1) || (l.b, l.a) == (b.1, c.1)));
             let real = row.map_or(0.0, |r| r.1.walk);
-            if let Some((i, _)) = row {
-                out.push_str(&format!("{}\t{}\t{:.1}\n", b.0, i, best[0].min(best[1])));
+            if ok {
+                out.push_str(&format!("{}\t{}\t{}\t{:.1}\n", b.0, b.1, c.1, best[0].min(best[1])));
             }
             if !ok {
                 bad += 1;
