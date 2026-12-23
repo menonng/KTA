@@ -401,20 +401,25 @@ vec3 volLight(vec3 dir, float dist) {
   float g = 0.6;
   float ph = (1.0 - g * g) / (12.566371 * pow(1.0 + g * g - 2.0 * g * ct, 1.5)) + 0.02;
   float acc = 0.0;
+  // The sun's matrix is affine, so the march is a straight line in its map too.
+  vec3 s0 = (uSunM * vec4(uCamPos, 1.0)).xyz, sd = mat3(uSunM) * dir;
+  #ifdef VOL_FAR
+  vec3 f0 = (uKtaFar * vec4(s0, 1.0)).xyz, fd = mat3(uKtaFar) * sd;
+  #endif
   for (int i = 0; i < VOL_STEPS; i++) {
-    vec3 p = uCamPos + dir * ((float(i) + jit) * dt);
-    vec4 sc = uSunM * vec4(p, 1.0);
+    float t = (float(i) + jit) * dt;
+    vec3 sc = s0 + sd * t;
     float lit = 1.0;
     #ifdef VOL_FAR
     if (sc.x > 0.0 && sc.y > 0.0 && sc.x < 1.0 && sc.y < 1.0 && sc.z < 1.0) lit = sunLit(vec3(sc.x * 0.5, sc.yz));
     else {
-      vec3 f = (uKtaFar * vec4(sc.xyz, 1.0)).xyz;
+      vec3 f = f0 + fd * t;
       if (f.x > 0.0 && f.y > 0.0 && f.x < 1.0 && f.y < 1.0 && f.z < 1.0) lit = sunLit(vec3(0.5 + 0.5 * f.x, f.yz));
     }
     #else
-    if (sc.x > 0.0 && sc.y > 0.0 && sc.x < 1.0 && sc.y < 1.0 && sc.z < 1.0) lit = sunLit(sc.xyz);
+    if (sc.x > 0.0 && sc.y > 0.0 && sc.x < 1.0 && sc.y < 1.0 && sc.z < 1.0) lit = sunLit(sc);
     #endif
-    acc += lit * exp(-max(p.y, 0.0) * 0.025);
+    acc += lit * exp(-max(uCamPos.y + dir.y * t, 0.0) * 0.025);
   }
   return (uVolSun * ph * acc * dt + lamp) * uVolDensity;
 }
