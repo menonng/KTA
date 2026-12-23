@@ -1096,9 +1096,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     };
     const ceilOf = (k: CeilKind) => dynB(`ceil|${k}`, () => ceilMaterial(k));
     const inlayB = () => dynB('inlay', inlayMaterial, true);
-    const paintB = (key: string, color: THREE.ColorRepresentation, rough = 0.45, layer: number = TEX.SEAT) => dynB(`paint|${key}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: rough }), { layer, scale: 2 }));
+    const paintB = (key: string, color: THREE.ColorRepresentation, rough = 0.45, layer: number = TEX.SEAT, amount = 1) => dynB(`paint|${key}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: rough }), { layer, scale: 2, amount }));
     /** Painted plaster: undersides of the flights, shaft faces, slab edges. */
-    const plaster = () => paintB('plaster', 0xc6c5c0, 0.72);
+    const plaster = () => paintB('plaster', 0xc6c5c0, 0.72, TEX.RENDER, 0.45);
     /** A stripe or belt of a line's colour (even paint; the header's enamel panels are bandOf). */
     const stripeOf = (color: string) => paintB(`stripe${color}`, color, 0.42);
     const bandOf = (color: string) => dynB(`band|${color}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: 0.5 }), { layer: TEX.ENAMEL, scale: 0.8 }));
@@ -1258,7 +1258,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const [mx, mz] = toWorld(s, lx0 + dxc / 2, lz0 + dzc / 2);
         if (!stair && footOpen(mx, mz, s.y0, s.clear)) continue; // ceiling open to the wells rising out of the hall
         if (stairThrough(s, mx, mz)) continue;
-        if (onPlat && sidePlat(s) && Math.abs(lx0 + dxc / 2) < edgeOf(s) - 0.1) continue; // over the tracks: the tunnel soffit
+        if (onPlat && sidePlat(s) && Math.abs(lx0 + dxc / 2) + dxc / 2 < edgeOf(s) + 0.02) continue; // over the tracks (a panel that reaches the platform's edge is kept: no gap over the doors): the tunnel soffit
         let ya = floorAt(s, lz0) + s.clear, yb = floorAt(s, lz0 + dzc) + s.clear;
         if (s.kind === EXIT_STAIR) {
           ya = Math.min(ya, ENT.SOFFIT);
