@@ -21,14 +21,19 @@ def metres(kd,n):
     """Height of n storeys. Housing by the register's own measured blocks (median: villas of 3-6 storeys 2.9-3.2 m a storey, flats of 7-25 storeys 2.8-2.9 m); the build's 3.3 m a storey made a 15-storey block 7 m too tall. Same rule as `storey` below."""
     return 2.6*n+1.6 if kd==1 and n>2 else 2.8*n+1 if kd==5 and 2<n<26 else 3.3*n+.6
 
-def swollen(g,b,gone,og,O,osm,A,c,rs,RT):
+def swollen(g,b,gone,og,O,osm,A,c,rs,RT,ways):
     """Register outlines of a whole podium or plot that the game draws at the tower's height: OSM has the towers on it, as tall as the register says and much smaller. Returns {building: podium storeys, 0 where the rest of the outline is open ground of a complex}."""
     ix=np.where(osm&(A>100)&np.array([bool(r['height'] or r['num_floors']) for r in O]))[0]; Ag=shapely.area(g); out={}; by=collections.defaultdict(list)
     a_,b_=STRtree(g).query(og[ix],predicate='intersects'); t=shapely.area(shapely.intersection(og[ix[a_]],g[b_])); s=t>.75*A[ix[a_]]
     for i,w,v in zip(ix[a_[s]],b_[s],t[s]): by[w].append((i,v))
+    # (one a street runs under stays whole: its passage belongs to one outline, --patch-passages)
+    T=STRtree(g); under=set()
+    for l in ways:
+        for w in T.query(l,predicate='intersects'):
+            if l.intersection(g[w]).length>5: under.add(w)
     for w,L in by.items():
         q=b[w]
-        if gone[w] or q['lv']<7 or Ag[w]<250: continue
+        if gone[w] or w in under or q['lv']<7 or Ag[w]<250: continue
         L=[(i,v) for i,v in L if (O[i]['height'] or O[i]['num_floors']*2.9)>.5*q['h']]
         if not any((O[i]['height'] and abs(O[i]['height']-min(q['h'],O[i]['height'] if q['h']>249 else 999))<.12*q['h']) or (O[i]['num_floors'] and abs(O[i]['num_floors']-q['lv'])<=2) for i,_ in L): continue
         rest=Ag[w]-sum(v for _,v in L)
@@ -55,7 +60,8 @@ def main():
     tiles={(t['ix'],t['iz']) for t in json.load(open(WT+'web/public/data/seoul.tiles.json'))['tiles']}
     c=shapely.centroid(og); ox,oy=shapely.get_x(c),shapely.get_y(c); A=shapely.area(og)
     rs=[(p,r) for p,r in zip(lg,LU) if r['class']=='residential' and p.area<6e5]; RT=STRtree([p for p,_ in rs])
-    sw=swollen(g,b,gone,og,O,osm,A,c,rs,RT); real=gone.copy(); gone=gone.copy(); gone[list(sw)]=True; towers={i for _,L in sw.values() for i in L}; pod=STRtree([g[w] for w,(n,_) in sw.items() if n]); podg=[g[w] for w,(n,_) in sw.items() if n]
+    ways=[shapely.LineString(q['p']) for q in oth if q['t']=='r']+[shapely.LineString([((lo-lo0)*KX,(la0-la)*KZ) for la,lo in e['p']]) for e in json.load(open(WT+'data-src/osm/seoul_passages.json'))['tagged'] if len(e['p'])>1]
+    sw=swollen(g,b,gone,og,O,osm,A,c,rs,RT,ways); real=gone.copy(); gone=gone.copy(); gone[list(sw)]=True; towers={i for _,L in sw.values() for i in L}; pod=STRtree([g[w] for w,(n,_) in sw.items() if n]); podg=[g[w] for w,(n,_) in sw.items() if n]
     kg=g[~gone]; a_,b_=STRtree(kg).query(og,predicate='intersects'); cov=np.bincount(a_,shapely.area(shapely.intersection(og[a_],kg[b_])),len(og))/np.maximum(A,1e-6)
     inn=np.array([(math.floor(p/1000),math.floor(q/1000)) in tiles for p,q in zip(ox,oy)])&shapely.contains(E,c)
     U=lambda f: (lambda u:(shapely.prepare(u),u)[1])(shapely.union_all([p for p,r in zip(lg,LU) if f(r)]))
