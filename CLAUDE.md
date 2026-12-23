@@ -9,7 +9,7 @@
 - **멈춘 작업이 `wip/…` 브랜치 7개에 있습니다. 끝나지 않았고 검토·시험하지 않았습니다.** 내용을 읽고 이어서 끝낸 뒤 하나씩 작업 브랜치에 병합하고, 병합한 wip 브랜치는 사용자에게 물어보고 지웁니다. wasm은 병합 뒤 다시 빌드합니다
   - `wip/street-people`: **병합했습니다**(문서 (93)). 행인·횡단보도 코드를 고치면 `examples/crosscheck`를 돌립니다
   - `wip/side-activities`: **병합했습니다**(문서 (97)). 차로를 고치면 `tools/world/race_courses.mjs`·`bodyshop_sites.mjs`를 다시 돌리고 `tools/checks/sidejobs.mjs`로 봅니다
-  - `wip/rail-heights`: **병합했습니다**(문서 (89)). `seoul.terrain.bin`을 다시 만들면 `kta-datatool --patch-railland web/public/data/tiles seoul web/public/data/seoul.terrain.bin`을 돌립니다
+  - `wip/rail-heights`: **병합했습니다**(문서 (89)). `seoul.terrain.bin`을 다시 만들면(순서는 아래 '고도차'의 한강 가 줄) `kta-datatool --patch-railland web/public/data/tiles seoul web/public/data/seoul.terrain.bin`을 돌립니다
   - `wip/slope-attachments`: **병합했습니다**(문서 (92)). 벽에 붙는 새 물체는 `terrain.ts`의 `wallBase`·`levelInstance`를 쓰고 `tools/checks/slopecheck.mjs`로 봅니다
   - `wip/station-overlaps`: **병합했습니다**(문서 (90)). 역 배치를 고치면 `examples/stationcuts`(0이어야 함)와 `stairwalk`를 돌립니다
   - `wip/road-ends`: **병합했습니다**(문서 (91)). 검사 도구는 이제 땅 높이를 기본으로 씁니다(`LAND=off`로 끔). 타일을 다시 받으면 `--patch-roadgaps` 뒤에 `--patch-roadjoins`와 `--patch-exits`도 돌리고, `levelspots`가 0으로 끝나는지 봅니다
@@ -393,6 +393,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 긴 변(xz 8 m 넘고 T가 직선에서 2 cm 넘게 벗어나는 변)은 장면에 더해질 때 자동으로 나눕니다(`Object3D.add` 훅, 첫 40프레임 뒤에는 프레임당 6 ms). 움직이는 것·인스턴스·스킨·받침 메시는 나누지 않으니, 크고 평평한 것을 행렬로 옮겨 그리면 직접 `splitLong`을 부릅니다
 - 높이 자료는 국토지리정보원 1:5,000 수치지형도의 등고선(N3L_F001)·표고점(N3P_F002)입니다(2026-12-17 사용자 제공, 새 판 R21과 옛 판 2015001 두 벌, 문서 (57)). 등고선이 닿지 않는 한강 물 위와 서울 밖 일부만 GEDTM30(CC BY 4.0)으로 채웁니다. 공공누리 유형은 확인하지 못했습니다(`docs/licenses.md`)
 - 다시 만들기(원자료 SHP·10 m 격자는 커밋 금지): `python3 -I tools/world/contour_dem.py <출력 접두어> --like <GEDTM30 10 m json> --new <새 판 폴더> --old <옛 판 폴더> --fill <GEDTM30 접두어>`(약 11분, scipy·pyshp·pyproj 필요) → `python3 -I tools/world/terrain_geo.py web/public/data seoul <출력 접두어>`(기준 높이 기본 9.6 m). 원본 좌표는 EPSG:5174(Bessel)이고 PROJ로 WGS 84로 옮깁니다. 끄기 `?flat`, 디버그 `__kta.terrain.T/W/slope/split/near/hide`
+- 한강 가(2026-12-23, `tools/world/river_banks.py`, 문서 (100)): 강에서 220 m 안을 0으로 누르던 것을 되돌렸습니다. 0은 물과 한강공원뿐이고, 강변북로·올림픽대로·여의도 윤중로(해발 15.7 m)와 다리가 땅을 정합니다. **`terrain_geo.py`는 이제 `--out <land.bin>`으로 내고, 위의 `--patch-railland`(land.bin에) → `examples/landways` → `river_banks.py lay` 순서로 `seoul.terrain.bin`을 만듭니다**(`lay` 뒤에 `--patch-railland`를 돌리면 다리 끝이 깎입니다). 강변의 도로·타일·`seoul.riversdf.png`를 바꾸면 `landways`와 `lay`를 다시 돌립니다. `terrain.bin` 끝의 'RIVR' 비트는 들어 올린 다리 밑에서 물을 제 높이에 두는 표시이고 코어는 읽지 않습니다. 다리 길의 T는 6.4 m를 넘기지 않습니다(물 높이를 되돌릴 수 있는 한도 6.5 m)
 - 한계: 물리가 평평해서 축대·절벽 같은 끊긴 높이가 없고 계단길은 경사로로 걸립니다. 비탈에서 건물 오르막 뒤쪽은 최대 1 m쯤 땅에 묻히고 큰 건물 밑 기초 벽은 20 m를 넘기도 합니다. 움푹한 길 밑의 역은 길을 따라 기웁니다. 언덕 위 대합실은 띠 안에서 최대 2배까지 높아질 수 있습니다. 실제 GPU 프레임 시간은 재지 못했습니다
 
 ### 북아현동 시범 구역 (2026-12-17, 코어 `hill.rs`, `web/src/render/hillside.ts`·`hilltex.ts`, `web/public/data/seoul.hillside.json`, `tools/compare/`, 문서 (52))
