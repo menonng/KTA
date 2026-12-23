@@ -519,6 +519,7 @@ fn roadclear_maps(maps: &mut [&mut MapData], keep: &[P2], extra: &[(P2, P2, f32)
 /// tiles back off the carriageways (splitting those a street runs through), moves light boxes off
 /// them, and rewrites the tiles that changed. Footprints lifted onto piers at load
 /// (`overroad::find`) and those by a landmark (`<region>.landmarks.json`, 60 m) stay.
+/// `--patch-passages` (passages.rs) goes after it: it cuts those left here and the service roads.
 fn patch_roadclear(args: &[String]) {
     let (dir, region) = (std::path::Path::new(&args[2]), args[3].as_str());
     let dry = args.iter().any(|a| a == "--dry");
