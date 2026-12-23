@@ -91,17 +91,19 @@ const STOREY = 3.3;
 const FASCIA_TOP = 4.22;
 /** Chance a storey (2nd, 3rd, 4th) of a commercial block's front carries tenants' signs, by zone
  * (kta_core::mesh::zone), on a main road and on a back street. */
-const LET_MAIN: Record<number, [number, number, number]> = { 0: [0.4, 0.2, 0.1], 1: [0.7, 0.5, 0.35], 2: [0.92, 0.8, 0.62], 3: [0.65, 0.4, 0.25], 4: [0.85, 0.6, 0.4] };
-const LET_BACK: Record<number, [number, number, number]> = { 0: [0.2, 0.08, 0], 1: [0.45, 0.25, 0.12], 2: [0.78, 0.58, 0.38], 3: [0.45, 0.25, 0.15], 4: [0.65, 0.4, 0.2] };
+const LET_MAIN: Record<number, [number, number, number]> = { 0: [0.4, 0.2, 0.1], 1: [0.85, 0.7, 0.5], 2: [0.96, 0.92, 0.82], 3: [0.65, 0.4, 0.25], 4: [0.9, 0.75, 0.55] };
+const LET_BACK: Record<number, [number, number, number]> = { 0: [0.2, 0.08, 0], 1: [0.5, 0.3, 0.15], 2: [0.82, 0.64, 0.44], 3: [0.45, 0.25, 0.15], 4: [0.65, 0.4, 0.2] };
 /** A house with a shop: its 2nd floor alone, now and then, in the shopping streets. */
 const LET_HOUSE: Record<number, number> = { 1: 0.06, 2: 0.18 };
 /** Commercial blocks on a main road whose ground floor is no shop: of the chances above. */
 const NO_SHOP = 0.5;
-/** Old blocks whose 2nd-floor windows are boarded over with signs, by zone. */
-const BOARD_P: Record<number, number> = { 1: 0.08, 2: 0.16, 4: 0.3 };
+/** Old blocks whose 2nd-floor windows are boarded over with signs, by zone; on a main road twice that. */
+const BOARD_P: Record<number, number> = { 1: 0.08, 2: 0.14, 4: 0.25 };
+/** Houses that keep the map's signs over their shop. */
+const HOUSE_UP = 0.3;
 /** Lettering on the glass in place of a panel, and under one on a main road's shopping street. */
-const SHEET_P = 0.22;
-const DOUBLE_P: Record<number, number> = { 1: 0.25, 2: 0.45, 4: 0.3 };
+const SHEET_P = 0.15;
+const DOUBLE_P: Record<number, number> = { 1: 0.35, 2: 0.6, 4: 0.4 };
 /** A projecting sign on a let block that has none, on a main road / a back street. */
 const BLADE_MAIN = 0.42, BLADE_BACK = 0.3;
 /** Shop blocks of 3-8 storeys with a framed sign on the roof. */
@@ -224,18 +226,28 @@ export function makeSignFill(atlas: SignAtlas) {
       const x = w.ax + (w.bx - w.ax) * t + w.nx * 0.8, z = w.az + (w.bz - w.az) * t + w.nz * 0.8;
       return around(x, z).some((o) => o !== b && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inPoly(x, z, o.pts));
     };
+    /** At this place the sign stands before another building's wall rather than this one's, or
+     * behind that building. */
+    const amiss = (s: FillSign, w: Wall, u: number) => {
+      if (shut(w, u)) return true;
+      const h = hangs(b, s);
+      if (!h || h.w !== w) return true;
+      return around(s.x, s.z).some((o) => o !== b && (hangs(o, s)?.d ?? 9) < h.d + 0.02);
+    };
     const occ = new Map<Wall, Rect[]>();
     const taken = (w: Wall, r: Rect, gap = 0) => (occ.get(w) ?? []).some((o) => r[0] < o[1] + gap && r[1] > o[0] - gap && r[2] < o[3] + gap && r[3] > o[2] - gap);
     const take = (w: Wall, r: Rect) => void (occ.get(w) ?? occ.set(w, []).get(w)!).push(r);
     const put = (s: SignInst, w: Wall, u: number, off: number, y: number, sw: number, sh: number, extra?: Partial<FillSign>) => {
       const t = u / w.len;
-      out.push({ x: w.ax + (w.bx - w.ax) * t + w.nx * off, y, z: w.az + (w.bz - w.az) * t + w.nz * off, yaw: s.yaw, w: sw, h: sh, label: s.label, vertical: s.vertical, mount: s.mount, ...extra });
+      const o: FillSign = { x: w.ax + (w.bx - w.ax) * t + w.nx * off, y, z: w.az + (w.bz - w.az) * t + w.nz * off, yaw: s.yaw, w: sw, h: sh, label: s.label, vertical: s.vertical, mount: s.mount, ...extra };
+      if (amiss(o, w, u)) return stats.hidden++, false;
+      return out.push(o), true;
     };
     /** The solid band over storey s's windows (s = 1: the 2nd floor): up to the next row's sills,
      * on the top storey to the parapet's head. */
     const band = (s: number): [number, number] => {
       const lo = Math.max((s + 0.3 + winH) * fh + 0.04, FASCIA_TOP);
-      const next = (s + 1.3 + winH) * fh < lk.fH + 0.15;
+      const next = (s + 1.3) * fh < lk.fH - 0.9; // (the shader paints glass up to 0.9 m under the roof)
       return [lo, next ? (s + 1.3) * fh - 0.04 : b.h + 0.1];
     };
     /** Storeys with a row of windows (or room for one). */
@@ -251,12 +263,8 @@ export function makeSignFill(atlas: SignAtlas) {
         continue;
       }
       // a wall that faces no street, or an apartment block's gable: nothing hangs there
-      if (flag === 0 && b.site === 0 && !b.road[w.i]) continue;
-      if (flag === 2) continue;
-      if (shut(w, q.u)) {
-        stats.hidden++;
-        continue;
-      }
+      if (flag === 0 && b.site === 0) continue;
+      if (flag === 2 || w.len < 1.2) continue;
       if (s.vertical && s.mount === 0) standing.push(q);
       else if (s.mount === 0 && s.y >= 4.6) upper.push(q);
       else {
@@ -271,9 +279,9 @@ export function makeSignFill(atlas: SignAtlas) {
             stats.noRoom++;
             continue;
           }
-          take(w, r);
         }
-        put(s, w, u, q.off, y, disc ? s.w : sw, s.h);
+        if (!put(s, w, u, s.mount === 1 || s.mount === 2 ? Math.max(0.03, Math.min(q.off, 0.2)) : Math.max(0.08, Math.min(q.off, 0.6)), y, disc ? s.w : sw, s.h)) continue;
+        if (s.mount === 0 || disc) take(w, r);
         stats.kept++;
       }
     }
@@ -281,10 +289,11 @@ export function makeSignFill(atlas: SignAtlas) {
     // ---- projecting signs: over the fascia, inside the wall, one above the other
     if (b.site === 0) {
       let n = 0;
-      const most = b.kind === 1 ? 1 : 9;
+      const home = b.kind === 1 && kHs((Math.imul(Math.round(b.pts[0] * 4), 73856093) ^ Math.imul(Math.round(b.pts[1] * 4), 19349663) ^ b.seed) >>> 0, 59) >= HOUSE_UP;
+      const most = home ? 0 : b.kind === 1 ? 1 : 9;
       for (const { s, w, u: u0, off } of standing) {
         const u = Math.max(0.4, Math.min(w.len - 0.4, u0));
-        if (n >= most || w.len < 1.6 || shut(w, u)) continue;
+        if (n >= most || w.len < 1.6) continue;
         const head = b.h + 0.1;
         let y0 = Math.max(s.y - s.h / 2, FASCIA_TOP + 0.05);
         for (const o of occ.get(w) ?? []) if (u + 0.35 > o[0] && u - 0.35 < o[1] && o[3] + 0.15 > y0) y0 = Math.max(y0, o[3] + 0.15);
@@ -295,7 +304,7 @@ export function makeSignFill(atlas: SignAtlas) {
         }
         // (a smaller sign keeps its artwork's shape and its inner edge's gap to the wall)
         const sw = s.w * k, sh = s.h * k;
-        put(s, w, u, off - (s.w - sw) / 2, y0 + sh / 2, sw, sh, { iw: (atlas.signs[s.label]?.iw ?? s.w) * k });
+        if (!put(s, w, u, off - (s.w - sw) / 2, y0 + sh / 2, sw, sh, { iw: (atlas.signs[s.label]?.iw ?? s.w) * k })) continue;
         take(w, [u - 0.3, u + 0.3, y0, y0 + sh]);
         n++;
       }
@@ -304,7 +313,7 @@ export function makeSignFill(atlas: SignAtlas) {
       n = 0;
       for (const { s, w, u: u0, off } of upper) {
         const m = atlas.signs[s.label];
-        if (!m || w.len < 1.8 || (b.kind === 1 && n >= 1)) continue;
+        if (!m || w.len < 1.8 || home || (b.kind === 1 && out.some((o) => o.vertical || o.y > 4.6))) continue;
         const glass = m.st === 'sheet' || m.st === 'banner';
         // (the data tool put panels 3.55 m and lettering 1.4-1.75 m over a storey's floor)
         const fl = s.y / STOREY, part = fl - Math.floor(fl);
@@ -336,7 +345,7 @@ export function makeSignFill(atlas: SignAtlas) {
             if (hi > b.h) y = Math.min(y, lo + 0.1 + h / 2);
           }
           if (h < 0.55 || taken(w, [u - sw / 2, u + sw / 2, y - h / 2, y + h / 2], 0.05)) continue;
-          put(s, w, u, off, y, sw, h, h < s.h ? { iw: (m.iw * h) / s.h } : undefined);
+          if (!put(s, w, u, Math.max(glass ? 0.05 : 0.15, Math.min(off, 0.6)), y, sw, h, h < s.h ? { iw: (m.iw * h) / s.h } : undefined)) break;
           take(w, [u - sw / 2, u + sw / 2, y - h / 2, y + h / 2]);
           (n++, (done = true), stats.kept++);
           if (Math.abs(y - s.y) > 0.05) stats.moved++;
@@ -372,12 +381,12 @@ export function makeSignFill(atlas: SignAtlas) {
       }
     }
     if (!fronts.length) return out;
-    const tower = lk.curtain || (z === 3 && b.h > 24) || (k === 6 && b.h > 20) || b.h > 40;
+    const tower = (lk.curtain && b.h > 24) || (z === 3 && b.h > 24) || (k === 6 && b.h > 20) || b.h > 40;
     // one make of sign and one height for the building
     const make = rnd(61);
     const set = tower ? (office.length ? office : letters) : z === 4 && market.length && make < 0.6 ? market : make < 0.55 ? boxes : make < 0.78 && plates.length ? plates : letters.length ? letters : boxes;
-    const full = !tower && rnd(63) < 0.5; // panels from one end of the unit to the other
-    const tall = 0.8 + 0.3 * rnd(65);
+    const full = !tower && rnd(63) < 0.75; // panels from one end of the unit to the other
+    const tall = 0.74 + 0.22 * rnd(65); // of the band between the windows
     let added = 0;
     for (const { w, main, share } of fronts) {
       const P = k === 1 ? ([LET_HOUSE[z] ?? 0, 0, 0] as const) : (main ? LET_MAIN : LET_BACK)[z];
@@ -400,10 +409,10 @@ export function makeSignFill(atlas: SignAtlas) {
       }
       const yaw = Math.atan2(w.nx, w.nz);
       const sign = (art: Art, u: number, off: number, y: number, sw: number, h: number) => {
-        const t = u / w.len;
-        out.push({ x: w.ax + (w.bx - w.ax) * t + w.nx * off, y, z: w.az + (w.bz - w.az) * t + w.nz * off, yaw, w: sw, h, label: art.l, vertical: false, mount: 0, iw: h * art.aspect, fill: 1 });
+        if (!put({ x: 0, y: 0, z: 0, yaw, w: sw, h, label: art.l, vertical: false, mount: 0 }, w, u, off, y, sw, h, { iw: h * art.aspect, fill: 1 })) return false;
         take(w, [u - sw / 2, u + sw / 2, y - h / 2, y + h / 2]);
         added++;
+        return true;
       };
       const wide = winW >= 0.74 && !lk.curtain; // (narrow windows: letters would run over the piers)
       for (let s = Math.max(1, lk.podStoreys); s <= (tower ? 1 : 3) && s < lv; s++) {
@@ -411,9 +420,9 @@ export function makeSignFill(atlas: SignAtlas) {
         // the storey as a whole is let or stands plain, a unit of it now and then the other way
         const let_ = rnd(1000 + salt) < P[s - 1] * less;
         const [lo, hi] = band(s);
-        const h = Math.min(tall, hi - lo - 0.06), y = hi > b.h ? lo + 0.05 + h / 2 : (lo + hi) / 2;
+        const h = Math.min(1.35, tall * (hi - lo), hi - lo - 0.06), y = hi > b.h ? lo + 0.05 + h / 2 : (lo + hi) / 2;
         const y0 = (s + 0.3) * fh, y1 = (s + 0.3 + winH) * fh;
-        const board = !tower && s === 1 && lk.fH < 17 && y1 - y0 < 2.4 && rnd(1001 + salt) < (BOARD_P[z] ?? 0);
+        const board = !tower && s === 1 && lk.fH < 17 && y1 - y0 < 2.4 && rnd(1001 + salt) < (BOARD_P[z] ?? 0) * (main ? 2 : 1);
         for (let q = 0; q < units; q++) {
           const r = 1002 + salt * 8 + q * 101;
           if (let_ ? rnd(r) > 0.88 : rnd(r) > 0.05 * less || k === 1) continue;
@@ -427,8 +436,7 @@ export function makeSignFill(atlas: SignAtlas) {
             if (clear(um, sw, y0 - 0.05, y1 + 0.05)) {
               const v = z === 4 && market.length ? market : boxes;
               if (h1 > 0.6) {
-                sign(art(v, 7), um, 0.25, y0 - 0.05 + h1 / 2, sw, h1);
-                sign(art(v, 8), um, 0.25, y1 + 0.05 - h1 / 2, sw, h1);
+                if (sign(art(v, 7), um, 0.25, y0 - 0.05 + h1 / 2, sw, h1)) sign(art(v, 8), um, 0.25, y1 + 0.05 - h1 / 2, sw, h1);
               } else sign(art(v, 7), um, 0.25, (y0 + y1) / 2, sw, y1 - y0 + 0.1);
               stats.boards++;
               continue;
@@ -466,12 +474,8 @@ export function makeSignFill(atlas: SignAtlas) {
       const v = blades[Math.floor(rnd(83) * blades.length)], u = 0.55, sw = 0.72;
       const top = Math.min(b.h - 0.2, (3.3 + winH) * fh), sh = Math.min(top - FASCIA_TOP - 0.1, sw * v.aspect);
       const y0 = FASCIA_TOP + 0.1, off = 0.62;
-      if (rnd(81) < (main ? BLADE_MAIN : BLADE_BACK) && sh > 2 && w.len > 5 && !shut(w, u)) {
-        const x = w.ax + ((w.bx - w.ax) * u) / w.len + w.nx * off, zz = w.az + ((w.bz - w.az) * u) / w.len + w.nz * off;
-        if (!map.some((q) => q.vertical && q.mount !== 5 && Math.hypot(q.x - x, q.z - zz) < 1.8) && !taken(w, [u - 0.3, u + 0.3, y0, y0 + sh])) {
-          out.push({ x, y: y0 + sh / 2, z: zz, yaw: Math.atan2(w.nx, w.nz) - Math.PI / 2, w: sw, h: sh, label: v.l, vertical: true, mount: 0, fill: 1 });
-          stats.blades++;
-        }
+      if (rnd(81) < (main ? BLADE_MAIN : BLADE_BACK) && sh > 2 && w.len > 5) {
+        if (!taken(w, [u - 0.3, u + 0.3, y0, y0 + sh]) && put({ x: 0, y: 0, z: 0, yaw: Math.atan2(w.nx, w.nz) - Math.PI / 2, w: sw, h: sh, label: v.l, vertical: true, mount: 0 }, w, u, off, y0 + sh / 2, sw, sh, { fill: 1 })) stats.blades++;
       }
     }
 

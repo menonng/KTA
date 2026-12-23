@@ -42,7 +42,9 @@ export async function run(e: Env): Promise<number> {
   const uses = json('seoul.uses.json') as { restyle: number[] };
   const complexes = (json('seoul.complexes.json') as { flat: number[] }).flat, campus = (json('seoul.campus.json') as { flat: number[] }).flat;
   const toXZ = (la: number, lo: number): [number, number] => [(lo - man.origin[1]) * 111320 * Math.cos((man.origin[0] * Math.PI) / 180), (man.origin[0] - la) * 110574];
+  const t0 = performance.now();
   game.settle_signs(new Float32Array(complexes), new Float32Array(uses.restyle), new Float32Array(campus));
+  console.log(`settling the signs for the overlays: ${(performance.now() - t0).toFixed(0)} ms`);
   const list = SignView.all(game.signs());
   const layer = buildSigns(atlas, list, { value: 0 });
   layer.setBuildings(game, surveyedLooks(json('seoul.facades.json'), toXZ));
@@ -60,6 +62,14 @@ export async function run(e: Env): Promise<number> {
     return { gone, came, cells };
   };
   const steps: { name: string; gone: number; came: number; cells: number }[] = [];
+  const took: number[] = [];
+  for (const k of keys) {
+    const t0 = performance.now();
+    layer.placed(k);
+    took.push(performance.now() - t0);
+  }
+  took.sort((a, b) => a - b);
+  console.log(`planning a 128 m cell (ms): median ${took[took.length >> 1].toFixed(1)}, p95 ${took[Math.floor(took.length * 0.95)].toFixed(1)}, most ${took[took.length - 1].toFixed(1)}`);
   let was = snap();
   // (each time the buildings are read again, as if their cells had been dropped and came back)
   const then = (name: string) => {
@@ -79,6 +89,37 @@ export async function run(e: Env): Promise<number> {
   await loadFacadeTable(game, 'seoul', toXZ);
   then('surveyed facades in');
 
+  // ---- a walk through the layer: every cell built within 150 m of the walker at every step,
+  // and nothing in it replaced while he goes there, stands and comes back
+  {
+    const [kx, kz] = keys.map((k) => k.split(',').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1])[keys.length >> 1];
+    const x = (kx + 0.5) * 128, z = (kz + 0.5) * 128;
+    if (e.env.RADIUS) layer.radius = +e.env.RADIUS; // (to see the check fail)
+    layer.update(x - 900, z, Infinity);
+    const built = new Map<string, number>();
+    let changed = 0, late = 0, slow = 0;
+    const walk = (px: number) => {
+      const t0 = performance.now();
+      layer.update(px, z);
+      slow = Math.max(slow, performance.now() - t0);
+      for (const o of layer.group.children) {
+        const c = (o as { boundingSphere?: { center: { x: number; z: number } } }).boundingSphere?.center ?? o.position;
+        const near = Math.hypot(c.x - px, c.z - z) < 250;
+        if (near && !built.has(o.uuid) && px > x - 890) late++;
+        built.set(o.uuid, 1);
+      }
+    };
+    const a = new Set<string>();
+    for (let q = -900; q <= 0; q += 0.5) walk(x + q);
+    for (const o of layer.group.children) a.add(o.uuid);
+    for (let q = 0; q < 300; q++) walk(x);
+    const b = new Set(layer.group.children.map((o) => o.uuid));
+    for (const u of a) if (!b.has(u)) changed++;
+    for (let q = 0; q <= 900; q += 0.5) walk(x - q);
+    console.log(`walk of 900 m there and back: cells that came within 250 m of the walker ${late} of ${built.size} meshes, meshes replaced while he stood ${changed}, slowest call ${slow.toFixed(1)} ms`);
+    steps.push({ name: 'walking', gone: changed, came: late, cells: 0 });
+  }
+
   // ---- the buildings as they end up
   const houses: House[] = [];
   const grid = new Map<string, House[]>();
@@ -86,6 +127,8 @@ export async function run(e: Env): Promise<number> {
   const seen = new Set<string>();
   for (const k of keys) {
     const [ix, iz] = k.split(',').map(Number);
+    // (a building is filed by its first corner: the longest reach over from the next cell)
+    for (const dx of [-150, 278]) for (const dz of [-150, 278]) seen.add(`${Math.floor((ix * 128 + dx) / cs)},${Math.floor((iz * 128 + dz) / cs)}`);
     seen.add(`${Math.floor(((ix + 0.5) * 128) / cs)},${Math.floor(((iz + 0.5) * 128) / cs)}`);
   }
   for (const k of seen) {
@@ -140,7 +183,7 @@ export async function run(e: Env): Promise<number> {
   const boarded = (_b: House, w: Wall, y0: number, y1: number, u: number) => {
     const x = w.ax + ((w.bx - w.ax) * u) / w.len, z = w.az + ((w.bz - w.az) * u) / w.len;
     let lo = 99, hi = 0;
-    for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) for (const s of by.get(`${Math.floor(x / 32) + gx},${Math.floor(z / 32) + gz}`) ?? []) if (s.fill === 1 && !s.vertical && Math.hypot(s.x - x, s.z - z) < 0.6 && s.y > y0 && s.y < y1) (lo = Math.min(lo, s.y - s.h / 2)), (hi = Math.max(hi, s.y + s.h / 2));
+    for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) for (const s of by.get(`${Math.floor(x / 32) + gx},${Math.floor(z / 32) + gz}`) ?? []) if (s.fill === 1 && !s.vertical && Math.hypot(s.x - x, s.z - z) < 0.6 && s.y + s.h / 2 > y0 && s.y - s.h / 2 < y1) (lo = Math.min(lo, s.y - s.h / 2)), (hi = Math.max(hi, s.y + s.h / 2));
     return lo < y0 + 0.02 && hi > y1 - 0.02;
   };
   let total = 0;
@@ -151,13 +194,16 @@ export async function run(e: Env): Promise<number> {
       total++;
       const across = s.vertical || s.mount === 4;
       const bx = across && s.mount !== 5 ? Math.cos(s.yaw) : Math.sin(s.yaw), bz = across && s.mount !== 5 ? -Math.sin(s.yaw) : Math.cos(s.yaw);
-      let best: { b: House; w: Wall; off: number; u: number } | null = null;
+      // (the wall it stands before: one it is past the end of only when there is no other)
+      let best: { b: House; w: Wall; off: number; u: number } | null = null, bd = 1e9;
+      const want = across && s.mount !== 5 ? 0.62 : s.mount === 1 || s.mount === 2 ? 0.05 : 0.25;
       for (const b of at(s.x, s.z))
         for (const w of b.w) {
-          if (w.nx * bx + w.nz * bz < 0.9) continue;
+          if (w.nx * bx + w.nz * bz < 0.92) continue;
           const rx = s.x - w.ax, rz = s.z - w.az, off = rx * w.nx + rz * w.nz, u = (rx * (w.bx - w.ax) + rz * (w.bz - w.az)) / w.len;
           if (off < -3.2 || off > 2 || u < -1.5 || u > w.len + 1.5) continue;
-          if (!best || Math.abs(off - 0.3) < Math.abs(best.off - 0.3)) best = { b, w, off, u };
+          const d = Math.abs(off - want) + Math.max(0, -u, u - w.len);
+          if (d < bd) (bd = d), (best = { b, w, off, u });
         }
       if (!best) {
         fault('floating', s);
@@ -169,9 +215,11 @@ export async function run(e: Env): Promise<number> {
       r[roof ? 5 : across ? 4 : s.y < 4.6 ? 1 : s.fill ? 3 : 2]++;
       if (b.forbidden && !(b.may && !s.fill)) fault('forbidden', s, b);
       if (roof) continue;
-      if (b.shop[w.i] === 0 || b.shop[w.i] === 2) fault('blank', s, b);
-      const reach = across ? s.w / 2 + 0.75 : s.mount === 2 ? 0.3 : 0.62;
-      if (off > reach || off < -0.05) fault('floating', s, b);
+      // (a hospital or hotel in a block: its layer clears the shop flags, the map's shops below stay)
+      const below = b.used && !bare.has(b) && !s.fill && s.y < 4.6;
+      if ((b.shop[w.i] === 0 && !below) || b.shop[w.i] === 2) fault('blank', s, b);
+      const reach = across ? s.w / 2 + 0.75 : s.mount === 1 || s.mount === 2 ? 0.3 : 0.62;
+      if (off > reach || off < -0.05) fault('floating', s, b), e.env.EG && eg.floating.length < 7 && eg.floating.push(`   off ${off.toFixed(2)} u ${u.toFixed(2)} of ${w.len.toFixed(2)}`);
       if (!across && (u - s.w / 2 < -0.12 || u + s.w / 2 > w.len + 0.12)) fault('edge', s, b);
       if (across && (u < 0 || u > w.len)) fault('edge', s, b);
       if (s.y > 4.6 ? s.y + s.h / 2 > b.h + 0.3 : s.y - s.h / 2 > b.h - 0.2) fault('top', s, b);
@@ -182,8 +230,8 @@ export async function run(e: Env): Promise<number> {
       if (!across && s.y > 4.6 && st !== 'sheet' && st !== 'banner' && s.mount === 0) {
         const { floorH, winH } = b.lk;
         let c = 0, whole = false;
-        for (let j = 1; (j + 0.3 + winH) * floorH < b.lk.fH + 0.2; j++) {
-          const y0 = (j + 0.3) * floorH, y1 = (j + 0.3 + winH) * floorH;
+        for (let j = 1; (j + 0.3) * floorH < b.lk.fH - 0.9; j++) {
+          const y0 = (j + 0.3) * floorH, y1 = Math.min((j + 0.3 + winH) * floorH, b.lk.fH - 0.9);
           whole ||= boarded(b, w, y0, y1, u);
           c += Math.max(0, Math.min(s.y + s.h / 2, y1) - Math.max(s.y - s.h / 2, y0));
         }
@@ -211,6 +259,15 @@ export async function run(e: Env): Promise<number> {
   console.log(`tiles ${parts.length} round ${e.ix},${e.iz}: buildings ${houses.length} (${signed.size} with a sign), wall and roof signs ${total}`);
   console.log(`${'building'.padEnd(40)} number   ground  upper(map) upper(added)  blades   roof`);
   for (const [c, r] of [...T].sort((a, b) => a[0].localeCompare(b[0]))) console.log(`${c.padEnd(40)} ${r.slice(0, 6).map((v) => String(v).padStart(7)).join('  ')}`);
+  if (e.env.WHY) {
+    const m = new Map<string, number[]>();
+    for (const b of houses) for (const w of b.w) if (w.shop && w.len >= 4 && b.kind === 2 && b.h > 7) {
+      const v = m.get(`${b.zone}${b.road[w.i] === 3 ? 'M' : 'b'}`) ?? m.set(`${b.zone}${b.road[w.i] === 3 ? 'M' : 'b'}`, [0, 0, 0, 0, 0, 0]).get(`${b.zone}${b.road[w.i] === 3 ? 'M' : 'b'}`)!;
+      const q = on.get(w) ?? [];
+      v[0]++, (v[1] += b.lk.floorH * (1 - b.lk.winH)), (v[2] += +b.lk.curtain), (v[3] += b.lk.podStoreys), (v[4] += +q.some((o) => !!o.s.fill)), (v[5] += b.h);
+    }
+    for (const [k, v] of m) console.log(k, v[0], ...v.slice(1).map((q) => (q / v[0]).toFixed(2)));
+  }
   console.log('upper storeys covered:', Object.entries(cover).sort().map(([k, v]) => `${k} ${((100 * v[0]) / Math.max(1, v[1])).toFixed(1)} %`).join('; '));
   console.log('signs that change when a cell is built again:', steps.map((s) => `${s.name}: -${s.gone} +${s.came} in ${s.cells} cells`).join('; '));
   let bad = 0;

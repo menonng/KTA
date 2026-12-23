@@ -250,28 +250,59 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   // its overlays beforehand (World::settle_signs): then nothing that comes later moves a sign
   let bRev = 0, settled = false;
   const stale = new Set<string>();
-  /** The map's signs in the cells a building touches. */
-  function mapSigns(b: FillBld): readonly SignInst[] {
-    const x0 = Math.floor((b.x0 - 2) / CELL), x1 = Math.floor((b.x1 + 2) / CELL), z0 = Math.floor((b.z0 - 2) / CELL), z1 = Math.floor((b.z1 + 2) / CELL);
-    if (x0 === x1 && z0 === z1) return cells.get(`${x0},${z0}`)?.list ?? [];
+  /** Exits, billboards on legs, light boxes on the pavement: what stands on its own. */
+  const alone = (s: SignInst) => {
+    const st = atlas.signs[s.label]?.st;
+    return s.mount === MOUNT.stand || st === 'exit' || st === 'board';
+  };
+  // the map's signs on buildings by 16 m squares, of the cells asked for last
+  const squares = new Map<string, Map<number, SignInst[]>>();
+  const SQ = 16, sqKey = (x: number, z: number) => Math.floor(x / SQ) * 65536 + Math.floor(z / SQ);
+  function squaresOf(key: string) {
+    let m = squares.get(key);
+    if (m) squares.delete(key);
+    else {
+      m = new Map();
+      for (const v of cells.get(key)?.list ?? []) {
+        if (alone(v)) continue;
+        const s = own(v), k = sqKey(s.x, s.z);
+        (m.get(k) ?? m.set(k, []).get(k)!).push(s);
+      }
+    }
+    squares.set(key, m);
+    if (squares.size > 24) squares.delete(squares.keys().next().value!);
+    return m;
+  }
+  /** The map's signs round a building. */
+  function mapSigns(b: FillBld): SignInst[] {
     const out: SignInst[] = [];
-    for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) for (const s of cells.get(`${ix},${iz}`)?.list ?? []) out.push(s);
+    for (let gx = Math.floor((b.x0 - 2) / SQ); gx <= Math.floor((b.x1 + 2) / SQ); gx++)
+      for (let gz = Math.floor((b.z0 - 2) / SQ); gz <= Math.floor((b.z1 + 2) / SQ); gz++) {
+        const k = `${Math.floor((gx * SQ) / CELL)},${Math.floor((gz * SQ) / CELL)}`;
+        const v = cells.has(k) ? squaresOf(k).get(gx * 65536 + gz) : undefined;
+        if (v) for (const s of v) out.push(s);
+      }
     return out;
+  }
+  let plans = new WeakMap<FillBld, FillSign[]>();
+  /** Plan the buildings of cell `key`, until `until` (performance.now()); true: all are planned. */
+  function prepare(key: string, until: number) {
+    if (!blds) return true;
+    const [ix, iz] = key.split(',').map(Number);
+    for (const b of blds.touching(ix, iz)) {
+      if (plans.has(b)) continue;
+      if (performance.now() > until) return false;
+      plans.set(b, filler.plan(b, mapSigns(b), blds.around));
+    }
+    return true;
   }
   /** Every sign cell `key` draws. */
   function signsOf(key: string, cellSigns: SignInst[]): SignInst[] {
     if (!blds) return cellSigns;
     const [ix, iz] = key.split(',').map(Number);
-    // what stands on its own: exits, billboards on legs, light boxes on the pavement
-    const out: SignInst[] = cellSigns.filter((s) => {
-      const st = atlas.signs[s.label]?.st;
-      return s.mount === MOUNT.stand || st === 'exit' || st === 'board';
-    });
-    const walls = (s: SignInst) => {
-      const st = atlas.signs[s.label]?.st;
-      return s.mount !== MOUNT.stand && st !== 'exit' && st !== 'board';
-    };
-    for (const b of blds.touching(ix, iz)) for (const s of filler.plan(b, mapSigns(b).filter(walls), blds.around)) if (Math.floor(s.x / CELL) === ix && Math.floor(s.z / CELL) === iz) out.push(s);
+    const out: SignInst[] = cellSigns.filter(alone);
+    prepare(key, Infinity);
+    for (const b of blds.touching(ix, iz)) for (const s of plans.get(b)!) if (Math.floor(s.x / CELL) === ix && Math.floor(s.z / CELL) === iz) out.push(s);
     return out;
   }
 
@@ -541,10 +572,12 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       bGame = game;
       bRev = game.looks_rev ? game.looks_rev() : 0;
       blds = signBuildings(game, CELL, surveyed);
+      plans = new WeakMap();
       for (const [key, c] of cells) if (c.meshes) stale.add(key);
     },
     /** Buildings in [x0, z0, x1, z1] have other pads (render/hillside.ts): their cells again. */
     rehang([x0, z0, x1, z1]: readonly number[]) {
+      plans = new WeakMap(); // (roof signs stand on the pad)
       for (const [key, c] of cells) if (c.meshes && c.x + CELL > x0 && c.x - CELL < x1 && c.z + CELL > z0 && c.z - CELL < z1) stale.add(key);
     },
     /** The artwork has come (debug: screenshots wait for it). */
@@ -653,6 +686,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         layer.cellsLoaded--;
       };
       // Cells built before the buildings came (setBuildings): one again a call, nearest first.
+      let again = false; // (a cell in sight is taken down: it comes back within the call)
       if (stale.size) {
         let best: [number, string] | null = null;
         for (const key of stale) {
@@ -667,6 +701,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         if (best) {
           stale.delete(best[1]);
           unload(cells.get(best[1])!);
+          again = true;
         }
       }
       for (const [key, c] of cells) {
@@ -678,8 +713,11 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         }
       }
       todo.sort((a, b) => a[0] - b[0]);
+      // (planning goes on over the frames: far cells come at the edge of sight, no frame waits)
+      const until = budget === Infinity || again ? Infinity : performance.now() + 1.5;
       for (let i = 0; i < Math.min(budget, todo.length); i++) {
         const [, c, key] = todo[i];
+        if (!prepare(key, until)) break;
         const b = buildCell(c.list, key);
         c.meshes = b.out;
         c.faces = b.faceCount;
