@@ -85,23 +85,31 @@ function deckTexture() {
   return tex(c);
 }
 
-/** Pier concrete: vertical board marks, a darker splash zone and grime at the foot. */
+/** Metres of pier height one repeat of the pier texture covers (its dark foot shows once). */
+const PIER_V = 16;
+
+/** Pier concrete, 2 m wide by PIER_V high: vertical board marks, a joint at each 2 m lift, a darker
+ *  splash zone and grime at the foot. */
 function pierTexture() {
-  const W = 128, H = 256;
+  const W = 128, H = 1024, M = H / PIER_V;
   const { c, g } = canvas(W, H);
   const r = rng(907);
   g.fillStyle = '#a6a299';
   g.fillRect(0, 0, W, H);
-  speckle(g, W, H, 1800, r, 125, 190, 0.3);
-  for (let x = 0; x < W; x += 12) {
-    g.fillStyle = `rgba(80,78,70,${0.06 + r() * 0.08})`;
-    g.fillRect(x, 0, 1, H);
+  speckle(g, W, H, 7200, r, 125, 190, 0.3);
+  for (let y = H; y > 0; y -= 2 * M) {
+    for (let x = 0; x < W; x += 12) {
+      g.fillStyle = `rgba(80,78,70,${0.06 + r() * 0.08})`;
+      g.fillRect(x, y - 2 * M, 1, 2 * M);
+    }
+    g.fillStyle = `rgba(70,68,60,${0.12 + r() * 0.1})`;
+    g.fillRect(0, y - 2 * M, W, 1);
   }
-  const foot = g.createLinearGradient(0, H, 0, H * 0.7);
+  const foot = g.createLinearGradient(0, H, 0, H - 0.9 * M);
   foot.addColorStop(0, 'rgba(48,45,40,0.6)');
   foot.addColorStop(1, 'rgba(48,45,40,0)');
   g.fillStyle = foot;
-  g.fillRect(0, H * 0.7, W, H * 0.3);
+  g.fillRect(0, H - 0.9 * M, W, 0.9 * M);
   return tex(c);
 }
 
@@ -189,7 +197,7 @@ function strip(G: Geo, ax: number[], ay: number[], az: number[], bx: number[], b
 }
 
 /** A box of size (sx, sy, sz) at centre c, turned `yaw` about y, into G (uv in metres / uv). */
-function box(G: Geo, cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, yaw: number, uv: number) {
+function box(G: Geo, cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, yaw: number, uv: number, uvY = uv, v0 = 0) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const P = (x: number, y: number, z: number): [number, number, number] => [cx + x * c + z * s, cy + y, cz - x * s + z * c];
   const faces: [number[], [number, number, number], number, number][] = [
@@ -211,7 +219,7 @@ function box(G: Geo, cx: number, cy: number, cz: number, sx: number, sy: number,
       const y = (dy * sy + a * ux[1] * sy + b * vy[1] * sy) / 2;
       const z = (dz * sz + a * ux[2] * sz + b * vy[2] * sz) / 2;
       const p = P(x, y, z);
-      G.vert(p[0], p[1], p[2], nx, nl[1], nz, ((a + 1) / 2) * (w / uv), ((b + 1) / 2) * (h / uv));
+      G.vert(p[0], p[1], p[2], nx, nl[1], nz, ((a + 1) / 2) * (w / uv), v0 + ((b + 1) / 2) * (h / uvY));
     }
     // wind so the face looks out along its normal
     const cross = (ux[1] * vy[2] - ux[2] * vy[1]) * dx + (ux[2] * vy[0] - ux[0] * vy[2]) * dy + (ux[0] * vy[1] - ux[1] * vy[0]) * dz;
@@ -354,10 +362,11 @@ export class Overpass {
     // Walls: parapets and fascias on decks and ramps, retaining walls of cuttings.
     const walls = game.level_walls();
     for (let i = 0; i < walls.length; ) {
-      const side = walls[i + 1], n = walls[i + 2];
+      const way = walls[i], side = walls[i + 1], n = walls[i + 2];
       const pts = Array.from(walls.subarray(i + 3, i + 3 + n * 3));
       i += 3 + n * 3;
-      if (n < 2) continue;
+      // (a covered tunnel has its lining: nothing of it stands in the street above)
+      if (n < 2 || way >= nr) continue;
       const L = lineOf(pts, side);
       const mid = Math.floor(n / 2);
       const c = cellOf(L.x[mid], L.z[mid]);
@@ -443,8 +452,8 @@ export class Overpass {
       const yaw = Math.atan2(dx, dz);
       const nx = dz, nz = -dx;
       const cols = half > 7 ? [-0.5, 0.5] : [0];
-      for (const f of cols) box(c.pier, x + nx * half * f, top / 2, z + nz * half * f, 1.6, top, 1.6, yaw, 2);
-      box(c.pier, x, top - 0.6, z, 2 * half * 0.9, 1.2, 1.8, yaw, 2);
+      for (const f of cols) box(c.pier, x + nx * half * f, top / 2, z + nz * half * f, 1.6, top, 1.6, yaw, 2, PIER_V);
+      box(c.pier, x, top - 0.6, z, 2 * half * 0.9, 1.2, 1.8, yaw, 2, PIER_V, 0.25);
       this.stats.piers++;
     }
 
