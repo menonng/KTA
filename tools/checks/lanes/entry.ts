@@ -209,12 +209,31 @@ export function check(S: Sim) {
     }
     if (bi < 0) bi = id.rev ? 0 : w.pts.length - 2;
     const all = outs(id.w, bi, hx, hz, heightOn(w, ex, ez));
-    if (all.some((o) => !ways[o.w].tunnel || tunnelsDriven)) {
+    // (a stub that ends in nothing itself is no way on: some road with a lane has to be reached)
+    const leads = (o: { w: number; i: number; dir: number }, far: number, been: Set<string>): boolean => {
+      const q = ways[o.w];
+      if (q.tunnel && !tunnelsDriven) return false;
+      if (q.lanes) return true;
+      let d = far, p = o.i;
+      for (;;) {
+        const e = p + o.dir * 2;
+        if (e < 0 || e >= q.pts.length || d > 90) return false;
+        d += Math.hypot(q.pts[e] - q.pts[p], q.pts[e + 1] - q.pts[p + 1]);
+        const key = `${o.w}|${e}|${o.dir}`;
+        if (been.has(key)) return false;
+        been.add(key);
+        const l = Math.hypot(q.pts[e] - q.pts[p], q.pts[e + 1] - q.pts[p + 1]) || 1;
+        for (const n of outs(o.w, e, (q.pts[e] - q.pts[p]) / l, (q.pts[e + 1] - q.pts[p + 1]) / l, heightOn(q, q.pts[e], q.pts[e + 1]))) if (n.w !== o.w && leads(n, d, been)) return true;
+        p = e;
+      }
+    };
+    if (all.some((o) => leads(o, 0, new Set()))) {
       deadLegal++;
       if (legal.length < 400) legal.push([li, id.w, Math.round(ex), Math.round(ez), all[0].w, +bd.toFixed(1)]);
     } else if (all.length) deadTunnel++;
   });
   // links
+  const high: number[][] = [];
   let links = 0, jump15 = 0, jump3 = 0, nodrive = 0, leftKerb = 0, rightInner = 0, lefts = 0, rights = 0, longest = 0;
   const seen = new Map<string, number[]>();
   lanes.forEach((A, a) => {
@@ -229,7 +248,7 @@ export function check(S: Sim) {
       links++;
       const [sx, sz] = heading(lanes[to], false), dy = Math.abs(heightOn(ways[ib.w], sx, sz) - ya);
       if (dy > 1.5) jump15++;
-      if (dy > 3) jump3++;
+      if (dy > 3) jump3++, high.length < 400 && high.push([a, to, ia.w, ib.w, Math.round(ex), Math.round(ez), +ya.toFixed(1), +heightOn(ways[ib.w], sx, sz).toFixed(1)]);
       longest = Math.max(longest, Math.hypot(sx - ex, sz - ez));
       const t = turnOf(A, lanes[to]);
       const v = seen.get(ap);
@@ -272,12 +291,19 @@ export function check(S: Sim) {
   return {
     lanes: lanes.length, km: +km.toFixed(1), unidentified: ids.filter((x, i) => !x && !lanes[i].busOnly).length, buildMs: Math.round(S.buildMs),
     roads: cars.length, roadsNoLane: cars.filter((w) => !w.lanes).length, tunnelsJoined: tun.length, tunnelsNoLane: tun.filter((w) => !w.lanes).length,
-    deadEnds: dead, deadLegal, deadIntoTunnel: deadTunnel, deadUnknown: unknown, busways, deadBusways: deadBus,
+    deadEnds: dead, deadLegal, deadNowhere: deadTunnel, deadUnknown: unknown, busways, deadBusways: deadBus,
     next, links, jump15, jump3, nodrive, longestLink: +longest.toFixed(1), lefts, leftFromKerb: leftKerb, rights, rightFromInner: rightInner,
     stopLines: stops, stopsOver3m: high3, stopsOver2m: high2, signalApproaches: approach.size, halts: `${halts}/${S.med}`, kerbHalts: `${kerbHalts}/${S.kerb}`, zebras,
-    sampleDead: legal.slice(0, 6),
+    sampleDead: legal.slice(0, 6), sampleJump: high.filter((h, i) => !i || h[2] !== high[i - 1][2]).slice(0, 6),
+    longestRoadNoLane: +Math.max(0, ...cars.filter((w) => !w.lanes).map((w) => lengthAll(w.pts))).toFixed(1),
   };
 }
+
+const lengthAll = (p: Float32Array) => {
+  let l = 0;
+  for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+  return l;
+};
 
 const VIEW = 150;
 type Car = Traffic['cars'][number] & { y?: number };

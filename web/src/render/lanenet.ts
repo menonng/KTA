@@ -1,0 +1,591 @@
+// The lanes the traffic drives (render/traffic.ts) and how they join, from the map's roads.
+//
+// Roads that share a vertex at the same height meet there (a deck over a street does not, though
+// their points may coincide on the map). Every road is cut into pieces at such joints; a piece
+// carries the lanes the core's lane plan paints on it, offset from its centre line, driving on the
+// right. Lanes stop short of a junction (three or more pieces) as the paint does, and run up to a
+// plain joint between two pieces of one road. A piece too short to hold a lane between its two
+// cuts is part of the junction: the ways on from an approach are looked for through such pieces,
+// in their legal direction. Nothing is joined because it is merely near, but for the median
+// busways, whose centre lines share no vertices with the streets they cross.
+//
+// Tunnels are roads whose both ends join others. Where the map ends, lanes turn back where there
+// is a lane to turn back on.
+
+const KIND_PRIMARY = 1;
+const KIND_SECONDARY = 2;
+const KIND_TERTIARY = 3;
+const KIND_LINK = 8;
+const KIND_BUS = 10;
+const ONEWAY = 0x80;
+/** Roads whose heights at a shared vertex differ by more than this (m) pass over one another. */
+const STEP = 1.5;
+/** A lane is at least this long (m); shorter pieces belong to the junction. */
+const MIN_LANE = 4;
+/** Farthest way on through short pieces (m of their centre lines). */
+const REACH = 90;
+/** Cosine of the sharpest ordinary turn; sharper ones only where there is no other way on. */
+const TURN = -0.3;
+
+export interface Lane {
+  pts: Float32Array; // x, z
+  cum: Float32Array;
+  len: number;
+  vmax: number;
+  /** Every lane its road leads to (route planning: sim/taxi.ts, sim/nav.ts). */
+  next: number[];
+  bus: boolean;
+  /** Median bus-only carriageway (중앙버스전용차로): buses only. */
+  busOnly: boolean;
+  /** General lane running beside a median busway (its buses use the busway instead). */
+  besideBusway?: boolean;
+  /** Median stops along a busway: distances along the lane where buses dwell. */
+  halts?: number[];
+  /** Kerb stops along a general lane: distance along it (the bus's middle when it stands with its
+   * front door at the pole) and the pole. Served only on request (Traffic.wantsKerb). */
+  kerbHalts?: { s: number; x: number; z: number }[];
+  /** Signal-controlled stop line on this lane: distance along it, site, group. */
+  stop?: { s: number; site: number; group: number };
+  /** Crossings painted over this lane, in order: distance along it, which one, where along the
+   * crossing (from its first end) the lane runs, half its extent along the lane. */
+  zebras?: { s: number; c: number; at: number; hl: number }[];
+  /** The road it lies on (the order of `minimap_roads`, tunnels after them). */
+  way: number;
+  /** Which lane of its direction from the middle of the road, of how many (`first` + k is its index). */
+  k: number;
+  n: number;
+  first: number;
+  /** Road class (1 primary, 2 secondary, 3 tertiary, 8 link, 10 busway). */
+  kind: number;
+  /** In a road tunnel: under other streets (not a place to put things or people). */
+  tunnel?: boolean;
+  /** A busway that ends beside a street: how far along its next lane it joins it (m). */
+  into?: number;
+  /** Leads only off the map. */
+  dead?: boolean;
+}
+
+interface Way {
+  kind: number;
+  oneway: boolean;
+  width: number;
+  /** Centre line and, off the ground, its heights. */
+  pts: number[];
+  ys: number[] | null;
+  plan: Float32Array | null;
+  tunnel: boolean;
+}
+
+/** A piece of road between two joints. */
+interface Edge {
+  way: number;
+  pts: number[];
+  ys: number[] | null;
+  len: number;
+  node: [number, number];
+  /** Lanes with and against the point order: offsets from the centre to the right of travel. */
+  off: [number[], number[]];
+  /** Index of the first lane each way, -1 when it has none. */
+  base: [number, number];
+  cut: [number, number];
+  stub: boolean;
+}
+
+function reversePts(p: number[]): number[] {
+  const o: number[] = [];
+  for (let i = p.length / 2 - 1; i >= 0; i--) o.push(p[i * 2], p[i * 2 + 1]);
+  return o;
+}
+
+/** `p` moved `off` metres to the right of its direction. */
+function offsetLine(p: number[], off: number): number[] {
+  const n = p.length / 2;
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const ax = i > 0 ? p[i * 2] - p[i * 2 - 2] : p[i * 2 + 2] - p[i * 2];
+    const az = i > 0 ? p[i * 2 + 1] - p[i * 2 - 1] : p[i * 2 + 3] - p[i * 2 + 1];
+    const bx = i < n - 1 ? p[i * 2 + 2] - p[i * 2] : ax;
+    const bz = i < n - 1 ? p[i * 2 + 3] - p[i * 2 + 1] : az;
+    const la = Math.hypot(ax, az) || 1;
+    const lb = Math.hypot(bx, bz) || 1;
+    // Right-hand normal of each segment: (-dz, dx).
+    const nax = -az / la;
+    const naz = ax / la;
+    const nbx = -bz / lb;
+    const nbz = bx / lb;
+    let mx = nax + nbx;
+    let mz = naz + nbz;
+    const ml = Math.hypot(mx, mz) || 1;
+    mx /= ml;
+    mz /= ml;
+    const k = off / Math.max(0.5, mx * nax + mz * naz);
+    out.push(p[i * 2] + mx * k, p[i * 2 + 1] + mz * k);
+  }
+  return out;
+}
+
+const lengthOf = (p: number[]) => {
+  let l = 0;
+  for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+  return l;
+};
+
+/** Cut `a` metres from the start and `b` from the end of a polyline (less where it is too short:
+ *  the inside lane of a bend). */
+function trim(p: number[], a: number, b: number): number[] {
+  const n = p.length / 2, len = lengthOf(p);
+  if (len < a + b + 2) {
+    const f = Math.max(0, len - 2) / (a + b || 1);
+    a *= f;
+    b *= f;
+  }
+  const at = (s: number): [number, number, number] => {
+    let acc = 0;
+    for (let i = 1; i < n; i++) {
+      const l = Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
+      if (acc + l >= s) {
+        const t = (s - acc) / (l || 1);
+        return [i, p[i * 2 - 2] + (p[i * 2] - p[i * 2 - 2]) * t, p[i * 2 - 1] + (p[i * 2 + 1] - p[i * 2 - 1]) * t];
+      }
+      acc += l;
+    }
+    return [n - 1, p[n * 2 - 2], p[n * 2 - 1]];
+  };
+  const [i0, x0, z0] = at(a), [i1, x1, z1] = at(len - b);
+  const out = [x0, z0];
+  const put = (x: number, z: number) => {
+    if (Math.hypot(x - out[out.length - 2], z - out[out.length - 1]) > 0.02) out.push(x, z);
+  };
+  for (let i = i0; i < i1; i++) put(p[i * 2], p[i * 2 + 1]);
+  put(x1, z1);
+  if (out.length < 4) out.push(x1, z1);
+  return out;
+}
+
+/** Offsets of the lanes of a road (right of travel), with and against its point order: the core's
+ *  plan (kta_core::lanes, 5 floats a road: forward, backward, lane width, centre gap, margin) or,
+ *  without one, as many as the width holds. */
+function offsets(w: Way): [number[], number[]] {
+  const p = w.plan, half = w.width / 2;
+  if (w.oneway) {
+    const n = p ? p[0] : Math.max(1, Math.round(w.width / 3.3));
+    return [Array.from({ length: n }, (_, k) => (p ? -half + p[4] + (k + 0.5) * p[2] : -half + ((k + 0.5) * w.width) / n)), []];
+  }
+  const n = p ? p[0] : Math.max(1, Math.round(half / 3.3));
+  const o = Array.from({ length: n }, (_, k) => (p ? p[3] / 2 + (k + 0.5) * p[2] : ((k + 0.5) * half) / n));
+  return [o, o];
+}
+
+const vkey = (x: number, z: number) => Math.round(x * 4) * 4194304 + Math.round(z * 4);
+
+function readWays(roads: Float32Array, plan?: Float32Array, levels?: Float32Array, tunnels?: Float32Array): Way[] {
+  const ways: Way[] = [];
+  for (let i = 0, r = 0; i < roads.length; r++) {
+    const n = roads[i], kind = roads[i + 1];
+    ways.push({ kind: kind & ~ONEWAY, oneway: (kind & ONEWAY) !== 0, width: roads[i + 2], pts: Array.from(roads.subarray(i + 3, i + 3 + n * 2)), ys: null, plan: plan && plan[r * 5] > 0 ? plan.subarray(r * 5, r * 5 + 5) : null, tunnel: false });
+    i += 3 + n * 2;
+  }
+  for (let i = 0; tunnels && i < tunnels.length; ) {
+    const n = tunnels[i + 3];
+    ways.push({ kind: tunnels[i] & ~ONEWAY, oneway: (tunnels[i] & ONEWAY) !== 0, width: tunnels[i + 1], pts: Array.from(tunnels.subarray(i + 4, i + 4 + n * 2)), ys: null, plan: null, tunnel: true });
+    i += 4 + n * 2;
+  }
+  // Heights: the core's profile runs along the same line with points between; those that say
+  // nothing new (on the straight line of height between their neighbours) are left out.
+  for (let i = 0; levels && i < levels.length; ) {
+    const w = ways[levels[i]], n = levels[i + 2], p = levels.subarray(i + 3, i + 3 + n * 3);
+    i += 3 + n * 3;
+    if (!w || n < 2) continue;
+    const own = new Set<number>();
+    for (let k = 0; k < w.pts.length; k += 2) own.add(vkey(w.pts[k], w.pts[k + 1]));
+    const pts = [p[0], p[2]], ys = [p[1]];
+    let from = 0;
+    for (let k = 1; k < n; k++) {
+      let keep = k === n - 1 || own.has(vkey(p[k * 3], p[k * 3 + 2]));
+      if (!keep) {
+        // would the line from the last kept point to the next one miss any height between?
+        const l = Math.hypot(p[k * 3 + 3] - p[from * 3], p[k * 3 + 5] - p[from * 3 + 2]) || 1;
+        for (let q = from + 1; q <= k && !keep; q++) {
+          const t = Math.hypot(p[q * 3] - p[from * 3], p[q * 3 + 2] - p[from * 3 + 2]) / l;
+          keep = Math.abs(p[from * 3 + 1] + (p[k * 3 + 4] - p[from * 3 + 1]) * t - p[q * 3 + 1]) > 0.03;
+        }
+      }
+      if (!keep) continue;
+      pts.push(p[k * 3], p[k * 3 + 2]);
+      ys.push(p[k * 3 + 1]);
+      from = k;
+    }
+    w.pts = pts;
+    w.ys = ys;
+  }
+  return ways;
+}
+
+function makeLane(p: number[], vmax: number, bus: boolean, busOnly: boolean, way: number, kind: number): Lane {
+  const n = p.length / 2;
+  const cum = new Float32Array(n);
+  for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
+  return { pts: new Float32Array(p), cum, len: cum[n - 1], vmax, next: [], bus, busOnly, way, k: 0, n: 1, first: 0, kind };
+}
+
+const SC = 32;
+const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+
+/**
+ * All from the core: `roads` (minimap_roads), `plan` (lane_plan), `ext` (road_ext, four bytes a
+ * road), `levels` (road_levels), `tunnels`. The last three may be missing: every road is then
+ * taken for a street at grade, and tunnels carry no traffic.
+ */
+export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint8Array, levels?: Float32Array, tunnels?: Float32Array): Lane[] {
+  const lanes: Lane[] = [];
+  const ways = readWays(roads, plan, levels, tunnels);
+  const driven = ways.map((w) => (w.kind === KIND_PRIMARY || w.kind === KIND_SECONDARY || w.kind === KIND_TERTIARY || w.kind === KIND_LINK) && w.pts.length >= 4);
+
+  // ---- joints: a node for every vertex, one for each level
+  const at = new Map<number, number[]>();
+  const nodeY: number[] = [], deg: number[] = [];
+  const nodesOf = ways.map((w, wi) => {
+    if (!driven[wi]) return [];
+    const n = w.pts.length / 2;
+    return Array.from({ length: n }, (_, i) => {
+      const key = vkey(w.pts[i * 2], w.pts[i * 2 + 1]), y = w.ys ? w.ys[i] : 0;
+      let l = at.get(key);
+      if (!l) at.set(key, (l = []));
+      let id = l.find((q) => Math.abs(nodeY[q] - y) <= STEP);
+      if (id === undefined) {
+        id = nodeY.length;
+        nodeY.push(y);
+        deg.push(0);
+        l.push(id);
+      }
+      return id;
+    });
+  });
+  const count = (wi: number, by: number) => nodesOf[wi].forEach((id, i, a) => (deg[id] += i === 0 || i === a.length - 1 ? by : 2 * by));
+  ways.forEach((_, wi) => count(wi, 1));
+  // Tunnels with an end that joins nothing carry nobody (nor those only they lead to).
+  for (let again = true; again; ) {
+    again = false;
+    ways.forEach((w, wi) => {
+      const a = nodesOf[wi];
+      if (!w.tunnel || !driven[wi] || (deg[a[0]] > 1 && deg[a[a.length - 1]] > 1)) return;
+      count(wi, -1);
+      driven[wi] = false;
+      again = true;
+    });
+  }
+
+  // ---- pieces between joints
+  const edges: Edge[] = [];
+  const ends: [number, 0 | 1][][] = nodeY.map(() => []);
+  ways.forEach((w, wi) => {
+    if (!driven[wi]) return;
+    const nodes = nodesOf[wi], off = offsets(w);
+    let from = 0;
+    for (let i = 1; i < nodes.length; i++) {
+      if (i < nodes.length - 1 && deg[nodes[i]] < 3) continue;
+      const pts = w.pts.slice(from * 2, i * 2 + 2), len = lengthOf(pts);
+      if (len > 0.05) {
+        const e = edges.push({ way: wi, pts, ys: w.ys && w.ys.slice(from, i + 1), len, node: [nodes[from], nodes[i]], off, base: [-1, -1], cut: [0, 0], stub: false }) - 1;
+        ends[nodes[from]].push([e, 0]);
+        ends[nodes[i]].push([e, 1]);
+      }
+      from = i;
+    }
+  });
+  /** Unit direction out of piece `e` at its end `s` (away from the piece). */
+  const away = (e: Edge, s: 0 | 1): [number, number] => {
+    const p = e.pts, m = p.length;
+    let i = s ? m - 4 : 2;
+    while (Math.hypot(p[i] - p[s ? m - 2 : 0], p[i + 1] - p[s ? m - 1 : 1]) < 0.3 && (s ? i >= 2 : i < m - 2)) i += s ? -2 : 2;
+    const dx = (s ? p[m - 2] : p[0]) - p[i], dz = (s ? p[m - 1] : p[1]) - p[i + 1], l = Math.hypot(dx, dz) || 1;
+    return [dx / l, dz / l];
+  };
+  /** How far from its end `s` piece `e` keeps the joint's height (within 0.6 m; 0.5 m at least). */
+  const level = (e: Edge, s: 0 | 1): number => {
+    const ys = e.ys!, p = e.pts, n = ys.length, y0 = s ? ys[n - 1] : ys[0];
+    let d = 0;
+    for (let k = 1; k < n; k++) {
+      const i = s ? n - 1 - k : k, j = s ? i + 1 : i - 1, l = Math.hypot(p[i * 2] - p[j * 2], p[i * 2 + 1] - p[j * 2 + 1]);
+      if (Math.abs(ys[i] - y0) > 0.6) return Math.max(0.5, d + (l * (0.6 - Math.abs(ys[j] - y0))) / (Math.abs(ys[i] - y0) - Math.abs(ys[j] - y0) || 1));
+      d += l;
+    }
+    return 1e9;
+  };
+  // How far short of each end the lanes stop.
+  edges.forEach((e) => {
+    const w = ways[e.way], plain = [false, false];
+    const junction = Math.min(9, 3 + w.width * 0.45);
+    for (const s of [0, 1] as const) {
+      const l = ends[e.node[s]];
+      e.cut[s] = junction;
+      const o = l.length === 2 ? l.find(([q]) => edges[q] !== e) : undefined;
+      if (!o) continue;
+      const E = edges[o[0]], a = away(e, s), b = away(E, o[1]);
+      // the bend, and how far the lanes move sideways from one piece to the other
+      const cos = -(a[0] * b[0] + a[1] * b[1]);
+      if (cos < 0.5) continue;
+      let shift = 0;
+      for (const d of [0, 1]) {
+        const A = e.off[d ^ s ^ 1], B = E.off[d ^ o[1]];
+        if (A.length && B.length) for (let k = 0; k < Math.max(A.length, B.length); k++) shift = Math.max(shift, Math.abs(A[Math.min(k, A.length - 1)] - B[Math.min(k, B.length - 1)]));
+      }
+      plain[s] = true;
+      e.cut[s] = Math.min(12, 0.5 + (Math.max(w.width, ways[E.way].width) / 2) * Math.sqrt((1 - cos) / (1 + cos)) + 4 * shift);
+    }
+    const spare = e.len - MIN_LANE;
+    const least = [plain[0] ? 0.5 : e.cut[0], plain[1] ? 0.5 : e.cut[1]];
+    // Where the road climbs or falls at the joint the lanes follow it closer up, and a short steep
+    // piece is a lane of its own: a curve through the junction would leap from level to level.
+    if (e.ys) {
+      for (const s of [0, 1] as const) {
+        const f = level(e, s);
+        e.cut[s] = Math.min(e.cut[s], f);
+        least[s] = Math.min(least[s], f);
+      }
+      if (Math.abs(e.ys[0] - e.ys[e.ys.length - 1]) > 0.7) {
+        const f = Math.min(1, Math.max(0, e.len - 1) / (e.cut[0] + e.cut[1] + MIN_LANE));
+        if (f < 1) {
+          e.cut = [e.cut[0] * f, e.cut[1] * f];
+          return;
+        }
+      }
+    }
+    if (least[0] + least[1] > spare) e.stub = true;
+    else if (e.cut[0] + e.cut[1] > spare) {
+      const f = (spare - least[0] - least[1]) / (e.cut[0] + e.cut[1] - least[0] - least[1]);
+      for (const s of [0, 1]) e.cut[s] = least[s] + (e.cut[s] - least[s]) * f;
+    }
+  });
+  edges.forEach((e) => {
+    if (e.stub) return;
+    const w = ways[e.way], back = reversePts(e.pts);
+    // Free-flow speeds under Seoul's 안전속도 5030 (50 km/h main roads), a little under the limit for Hongdae's busy streets.
+    const vmax = w.kind === KIND_PRIMARY ? 11.5 : w.kind === KIND_SECONDARY ? 9.5 : 7.5;
+    for (const d of [0, 1]) {
+      const off = e.off[d], first = lanes.length;
+      if (!off.length) continue;
+      e.base[d] = first;
+      off.forEach((o, k) => {
+        const p = trim(offsetLine(d ? back : e.pts, o), e.cut[d], e.cut[1 - d]);
+        const kerb = k === off.length - 1 && !w.tunnel && (w.oneway ? w.kind === KIND_PRIMARY : w.kind !== KIND_TERTIARY);
+        const L = makeLane(p, vmax, kerb, false, e.way, w.kind);
+        Object.assign(L, { k, n: off.length, first });
+        if (w.tunnel) L.tunnel = true;
+        lanes.push(L);
+      });
+    }
+  });
+
+  // ---- the ways on
+  const head = (L: Lane, end: boolean): [number, number, number, number] => {
+    const p = L.pts, i = end ? p.length - 4 : 0, j = end ? p.length - 2 : 0;
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz) || 1;
+    return [p[j], p[j + 1], dx / l, dz / l];
+  };
+  const dangling: { base: number; n: number; h: [number, number, number, number]; e: number; d: number }[] = [];
+  const entered = new Set<number>();
+  edges.forEach((e, ei) => {
+    for (const d of [0, 1]) {
+      const base = e.base[d];
+      if (base < 0) continue;
+      const nA = e.off[d].length, a = head(lanes[base], true);
+      // out through the joint and the short pieces beyond it, in their legal direction
+      const found: { base: number; n: number; cos: number }[] = [];
+      const queue: [number, number][] = [[e.node[1 - d], 0]], been = new Set<number>(), taken = new Set<number>();
+      for (let q = 0; q < queue.length; q++) {
+        const [node, far] = queue[q];
+        if (been.has(node)) continue;
+        been.add(node);
+        for (const [oi, s] of ends[node]) {
+          const o = edges[oi];
+          if (oi === ei || !o.off[s].length) continue; // (s 0: entered at its start, driven with the point order)
+          if (o.stub) {
+            if (far + o.len <= REACH) queue.push([o.node[1 - s], far + o.len]);
+            continue;
+          }
+          if (taken.has(o.base[s])) continue;
+          taken.add(o.base[s]);
+          const b = head(lanes[o.base[s]], false);
+          found.push({ base: o.base[s], n: o.off[s].length, cos: a[2] * b[2] + a[3] * b[3] });
+        }
+      }
+      const ahead = found.filter((f) => f.cos >= TURN);
+      const on = ahead.length ? ahead : found;
+      for (const f of on) entered.add(f.base);
+      if (!on.length) dangling.push({ base, n: nA, h: a, e: ei, d });
+      for (let k = 0; k < nA; k++) {
+        const L = lanes[base + k], h = head(L, true);
+        const all: number[] = [], fit: number[] = [];
+        for (const f of on)
+          for (let j = 0; j < f.n; j++) {
+            const t = head(lanes[f.base + j], false);
+            all.push(f.base + j);
+            // The start must lie ahead of the end, not behind it.
+            if ((t[0] - h[0]) * h[2] + (t[1] - h[1]) * h[3] > 0) fit.push(f.base + j);
+          }
+        L.next = fit.length ? fit : all;
+      }
+    }
+  });
+  // Where the road ends (the edge of the map, a cul-de-sac): back on its own other side, or on the
+  // other carriageway that begins there out of nothing.
+  const begins = edges.flatMap((e) => [0, 1].filter((d) => e.base[d] >= 0 && !entered.has(e.base[d])).map((d) => ({ base: e.base[d], n: e.off[d].length, h: head(lanes[e.base[d]], false) })));
+  const stuck: number[] = [];
+  for (const q of dangling) {
+    const own = edges[q.e].base[1 - q.d];
+    let to = own >= 0 ? { base: own, n: edges[q.e].off[1 - q.d].length } : null;
+    let bd = 45;
+    if (!to) for (const b of begins) {
+      const dx = b.h[0] - q.h[0], dz = b.h[1] - q.h[1], dist = Math.hypot(dx, dz);
+      if (dist < bd && Math.abs(heightAt(ways, lanes[b.base], false) - heightAt(ways, lanes[q.base], true)) <= STEP && b.h[2] * q.h[2] + b.h[3] * q.h[3] < -0.8 && dx * q.h[3] - dz * q.h[2] > 0) (bd = dist), (to = b);
+    }
+    for (let k = 0; k < q.n; k++) {
+      if (to) lanes[q.base + k].next = [to.base + Math.min(k, to.n - 1)];
+      else stuck.push(q.base + k);
+    }
+  }
+
+  // ---- median busways: runs of one lane in the direction of travel, broken at the junctions
+  const ways0 = lanes.length;
+  ways.forEach((w, wi) => {
+    if (w.kind !== KIND_BUS || w.pts.length < 4 || lengthOf(w.pts) < 8) return;
+    const L = makeLane(trim(w.pts, 1, 1), 11, true, true, wi, KIND_BUS);
+    L.first = lanes.length;
+    lanes.push(L);
+  });
+  // Their ends are joined to what begins within 30 m ahead: a busway goes on along the corridor (or
+  // round the corner), or leaves it straight ahead for a general lane where it ends. (Lane starts
+  // by 32 m cell: a start within 30 m is in the 3 x 3 cells round the end.)
+  const starts = new Map<number, number[]>();
+  lanes.forEach((L, b) => {
+    const k = cellKey(Math.floor(L.pts[0] / SC), Math.floor(L.pts[1] / SC));
+    const v = starts.get(k);
+    if (v) v.push(b);
+    else starts.set(k, [b]);
+  });
+  for (let i = ways0; i < lanes.length; i++) {
+    const [ex, ez, dx, dz] = head(lanes[i], true);
+    const ci = Math.floor(ex / SC), cj = Math.floor(ez / SC);
+    for (let q = ci - 1; q <= ci + 1; q++) for (let r = cj - 1; r <= cj + 1; r++) for (const b of starts.get(cellKey(q, r)) ?? []) {
+      if (b === i) continue;
+      const [sx, sz, bx, bz] = head(lanes[b], false);
+      const d = Math.hypot(sx - ex, sz - ez), cos = dx * bx + dz * bz;
+      if (d > 30 || (sx - ex) * dx + (sz - ez) * dz < 0.5 || cos < (lanes[b].busOnly ? TURN : 0.8)) continue;
+      if (Math.abs(heightAt(ways, lanes[b], false) - heightAt(ways, lanes[i], true)) > STEP) continue;
+      lanes[i].next.push(b);
+    }
+    lanes[i].next.sort((p, q) => p - q);
+  }
+  // One that ends in the middle of a block merges into the general lane beside it (the innermost).
+  const run = { x: 0, z: 0, dx: 0, dz: 0 };
+  const grid = new Map<number, Set<number>>();
+  for (let l = 0; l < ways0; l++) {
+    const L = lanes[l];
+    if (L.k) continue;
+    for (let s = 0; s <= L.len; s += 16) {
+      laneAt(L, s, run);
+      const k = cellKey(Math.floor(run.x / SC), Math.floor(run.z / SC)), v = grid.get(k);
+      if (v) v.add(l);
+      else grid.set(k, new Set([l]));
+    }
+  }
+  for (let i = ways0; i < lanes.length; i++) {
+    const W = lanes[i];
+    if (W.next.length) continue;
+    const [ex, ez, dx, dz] = head(W, true), ci = Math.floor(ex / SC), cj = Math.floor(ez / SC);
+    let best = 1e9;
+    for (let q = ci - 1; q <= ci + 1; q++) for (let r = cj - 1; r <= cj + 1; r++) for (const b of grid.get(cellKey(q, r)) ?? []) {
+      const L = lanes[b];
+      for (let s = 0; s <= L.len; s += 4) {
+        laneAt(L, s, run);
+        const on = (run.x - ex) * dx + (run.z - ez) * dz, side = Math.abs((run.x - ex) * dz - (run.z - ez) * dx);
+        // (a gentle slant: three metres on for every one across)
+        if (side > 14 || on < 8 + side * 3 || on > 60 || run.dx * dx + run.dz * dz < 0.85) continue;
+        if (on + side * 2 < best && Math.abs(heightAt(ways, L, false) - heightAt(ways, W, true)) <= STEP) {
+          best = on + side * 2;
+          W.next = [b];
+          W.into = s;
+        }
+        break;
+      }
+    }
+  }
+  // General lanes alongside a busway (same heading, within the carriageway).
+  // (busway points by 32 m cell: a point within 16 m is in the 3 x 3 cells round the lane's middle)
+  const wayPts = new Map<number, Lane[]>();
+  for (let w = ways0; w < lanes.length; w++) {
+    const W = lanes[w];
+    for (let i = 0; i + 3 < W.pts.length; i += 2) {
+      const k = cellKey(Math.floor(W.pts[i] / SC), Math.floor(W.pts[i + 1] / SC));
+      const v = wayPts.get(k);
+      if (!v) wayPts.set(k, [W]);
+      else if (v[v.length - 1] !== W) v.push(W);
+    }
+  }
+  const mid = { x: 0, z: 0, dx: 0, dz: 0 };
+  for (let l = 0; l < ways0 && wayPts.size; l++) {
+    const L = lanes[l];
+    laneAt(L, L.len / 2, mid);
+    const cand = new Set<Lane>();
+    const ci = Math.floor(mid.x / SC), cj = Math.floor(mid.z / SC);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const W of wayPts.get(cellKey(i, j)) ?? []) cand.add(W);
+    L.besideBusway = [...cand].some((W) => {
+      for (let i = 0; i + 3 < W.pts.length; i += 2) {
+        const wx = W.pts[i + 2] - W.pts[i], wz = W.pts[i + 3] - W.pts[i + 1];
+        if (Math.hypot(W.pts[i] - mid.x, W.pts[i + 1] - mid.z) < 16 && (wx * mid.dx + wz * mid.dz) / (Math.hypot(wx, wz) || 1) > 0.8) return true;
+      }
+      return false;
+    });
+  }
+  // Lanes that lead nowhere but off the map: peeled back from the ends.
+  const from: number[][] = lanes.map(() => []), left = lanes.map((L) => L.next.length);
+  lanes.forEach((L, i) => L.next.forEach((b) => from[b].push(i)));
+  const peel = [...lanes.keys()].filter((i) => !left[i]);
+  for (let q = 0; q < peel.length; q++) {
+    lanes[peel[q]].dead = true;
+    for (const i of from[peel[q]]) if (--left[i] === 0) peel.push(i);
+  }
+  return lanes;
+}
+
+/** Height of the road at a lane's start or end. */
+function heightAt(ways: Way[], L: Lane, end: boolean): number {
+  const w = ways[L.way];
+  if (!w.ys) return 0;
+  const m = L.pts.length;
+  return heightOn(w.pts, w.ys, L.pts[end ? m - 2 : 0], L.pts[end ? m - 1 : 1]);
+}
+
+/** Height of a line with heights where it passes closest to (x, z). */
+function heightOn(p: number[], ys: number[], x: number, z: number): number {
+  let bd = 1e18, y = 0;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l2));
+    const d = (p[i] + dx * t - x) ** 2 + (p[i + 1] + dz * t - z) ** 2;
+    if (d < bd) (bd = d), (y = ys[i >> 1] + (ys[(i >> 1) + 1] - ys[i >> 1]) * t);
+  }
+  return y;
+}
+
+export function laneAt(L: Lane, s: number, out: { x: number; z: number; dx: number; dz: number }) {
+  const cum = L.cum;
+  let lo = 0;
+  let hi = cum.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid] <= s) lo = mid;
+    else hi = mid;
+  }
+  const seg = cum[hi] - cum[lo] || 1;
+  const t = Math.min(1, Math.max(0, (s - cum[lo]) / seg));
+  const x0 = L.pts[lo * 2];
+  const z0 = L.pts[lo * 2 + 1];
+  const x1 = L.pts[hi * 2];
+  const z1 = L.pts[hi * 2 + 1];
+  out.x = x0 + (x1 - x0) * t;
+  out.z = z0 + (z1 - z0) * t;
+  out.dx = (x1 - x0) / seg;
+  out.dz = (z1 - z0) / seg;
+}
