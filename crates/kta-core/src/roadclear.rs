@@ -26,6 +26,21 @@ pub fn band(r: &Road) -> f32 {
     }
 }
 
+/// Half width (m) kept clear along a service way that goes on through a footprint: a car and a
+/// little over a metre. Service ways are not in `band` (walls may stand close to a driveway); the
+/// data tool clears just the stretches a wall stands in (`kta-datatool --patch-passages`).
+pub const SERVICE_BAND: f32 = 1.5;
+
+/// Half width kept clear under a building the way runs through (crate::passage), 0 for ways no
+/// car drives.
+pub fn band_through(r: &Road) -> f32 {
+    match r.kind & !ONEWAY {
+        road::SERVICE => SERVICE_BAND,
+        road::BUS => r.width * 0.5,
+        _ => band(r),
+    }
+}
+
 /// Overlaps shallower than this are rounding in the tiles, not walls in the road.
 pub const EPS: f32 = 0.05;
 
@@ -83,6 +98,30 @@ impl Bands {
             }
         }
         Bands { segs, grid }
+    }
+
+    /// How many strips there are.
+    pub fn len(&self) -> usize {
+        self.segs.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.segs.is_empty()
+    }
+
+    /// One more strip to keep clear: from `a` to `b`, `c` m either side.
+    pub fn add(&mut self, a: P2, b: P2, c: f32) {
+        if geom::dist2(a, b) < 1e-4 {
+            return;
+        }
+        let pad = c + 1.0;
+        let (k0, k1) = (key(a[0].min(b[0]) - pad, a[1].min(b[1]) - pad), key(a[0].max(b[0]) + pad, a[1].max(b[1]) + pad));
+        for cx in k0.0..=k1.0 {
+            for cz in k0.1..=k1.1 {
+                self.grid.entry((cx, cz)).or_default().push(self.segs.len() as u32);
+            }
+        }
+        self.segs.push((a, b, c));
     }
 
     /// Segments whose band may reach into the box lo..hi.

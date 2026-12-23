@@ -2728,7 +2728,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { Uses } = await import('./render/uses');
     if (!params.has('nouses')) uses = await Uses.load(here.id, { game, scene, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) });
     Object.assign(api, { uses });
-    pins.place = [...(fuel?.list ?? []).map((q) => ({ x: q.x, z: q.z, k: 'fuel', name: 'SQ에너지 주유소' })), ...(uses?.pins() ?? [])];
+    const gas = new Set<string>();
+    const gasName = (x: number, z: number) => {
+      const at = `SQ에너지 ${dongAt(x, z).replace(/동$/, '')}`;
+      let n = `${at}주유소`;
+      for (let k = 2; gas.has(n); k++) n = `${at} 제${k}주유소`;
+      gas.add(n);
+      return n;
+    };
+    pins.place = [...(fuel?.list ?? []).map((q) => ({ x: q.x, z: q.z, k: 'fuel', name: gasName(q.x, q.z) })), ...(uses?.pins() ?? [])];
     setPins();
     // University campuses: 무악대학교's halls, the valley, the spire, name stones (render/campus.ts; ?nocampus: off; before the parks: it keeps clearings in their woods).
     const { Campuses } = await import('./render/campus');
@@ -3432,7 +3440,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const d = Math.min(bm.cameraFix(camera.position, camTarget), track?.active ? track.cameraClamp(camera.position, camTarget) : ride.cameraClamp(camera.position, camTarget), play.driving ? Infinity : busRide.cameraClamp(camera.position, camTarget), play.driving ? Infinity : free.cameraClamp(camera.position, camTarget));
       people.heroHidden = d < 0.7;
     }
-    free.ceiling(camera.position); // under a piloti car park's soffit (render/piloti.ts)
+    free.ceiling(camera.position, camTarget); // under a piloti car park's soffit or a street's through a building
     camera.lookAt(camTarget);
     setFocus(camTarget.x, camTarget.y, camTarget.z);
     if (tilt > 0) camera.rotateX(tilt);

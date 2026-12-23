@@ -48,6 +48,20 @@ pub struct Building {
     pub grounds: u8,
 }
 
+/// The storeys of a building over a street that runs through it at ground level (건물 통로): the
+/// street stays open, the block stands over it from `clear` metres up (crate::passage). Stored
+/// after the tile's buildings, among them, with bit 7 of the kind byte set and the clearance after
+/// the street mask; kept apart from `MapData::buildings`, so nothing at street level (walls,
+/// collision, shop fronts, props) takes it for a building.
+#[derive(Clone, Debug, Default)]
+pub struct Passage {
+    /// The strip over the street. `street` marks its open edges (the mouths, and any side with no
+    /// part of the building against it).
+    pub b: Building,
+    /// Height of the soffit over the street (m).
+    pub clear: f32,
+}
+
 /// Grounds a building stands in (stored in bits 3-5 of the kind byte, free in older tiles).
 pub mod grounds {
     pub const NONE: u8 = 0;
@@ -313,6 +327,8 @@ pub struct MapData {
     pub origin_lat: f64,
     pub origin_lon: f64,
     pub buildings: Vec<Building>,
+    /// Blocks standing over a street (crate::passage).
+    pub passages: Vec<Passage>,
     pub roads: Vec<Road>,
     pub entrances: Vec<Entrance>,
     pub signs: Vec<Sign>,
@@ -413,6 +429,7 @@ impl MapData {
         }));
         self.xings.extend(o.xings);
         self.buildings.extend(o.buildings);
+        self.passages.extend(o.passages);
         self.roads.extend(o.roads.into_iter().map(|mut r| {
             r.name = re(r.name);
             r
@@ -578,6 +595,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
     let (next, ntun, ntrack, nxing) = if ver >= 6 { (r.u32()? as usize, r.u32()? as usize, r.u32()? as usize, r.u32()? as usize) } else { (0, 0, 0, 0) };
 
     let mut buildings = Vec::with_capacity(nb);
+    let mut passages = Vec::new();
     for _ in 0..nb {
         let n = r.u16()? as usize;
         let height = r.u16()? as f32 * 0.1;
@@ -586,11 +604,16 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
         let seed = r.u16()?;
         let mask = r.take(n.div_ceil(8))?;
         let street = (0..n).map(|i| mask[i / 8] & (1 << (i % 8)) != 0).collect();
+        let clear = if kraw & 0x80 != 0 { Some(r.u8()? as f32 * 0.1) } else { None };
         let mut pts = Vec::with_capacity(n);
         for _ in 0..n {
             pts.push(r.pt()?);
         }
-        buildings.push(Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07 });
+        let b = Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07 };
+        match clear {
+            Some(clear) => passages.push(Passage { b, clear }),
+            None => buildings.push(b),
+        }
     }
     let mut roads = Vec::with_capacity(nr);
     for _ in 0..nr {
@@ -708,7 +731,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
     if !road_ext.is_empty() {
         road_ext.resize(roads.len(), RoadExt::default());
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, up_exits: Vec::new(), islands: Vec::new(), streams: None })
+    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, up_exits: Vec::new(), islands: Vec::new(), streams: None })
 }
 
 fn q(v: f32) -> i16 {
@@ -747,7 +770,7 @@ pub fn write_tile(m: &MapData, off: [f32; 2]) -> Vec<u8> {
     o.extend_from_slice(&off[0].to_le_bytes());
     o.extend_from_slice(&off[1].to_le_bytes());
     let names: Vec<&str> = if m.names.is_empty() { vec![""] } else { m.names.iter().map(|s| s.as_str()).collect() };
-    for n in [m.buildings.len(), m.roads.len(), m.entrances.len(), m.signs.len(), m.trees.len(), m.stops.len(), m.nodes.len(), names.len(), m.rails.len(), m.stations.len()] {
+    for n in [m.buildings.len() + m.passages.len(), m.roads.len(), m.entrances.len(), m.signs.len(), m.trees.len(), m.stops.len(), m.nodes.len(), names.len(), m.rails.len(), m.stations.len()] {
         o.extend_from_slice(&(n as u32).to_le_bytes());
     }
     if v6 {
@@ -759,11 +782,11 @@ pub fn write_tile(m: &MapData, off: [f32; 2]) -> Vec<u8> {
         o.extend_from_slice(&q(p[0] - off[0]).to_le_bytes());
         o.extend_from_slice(&q(p[1] - off[1]).to_le_bytes());
     };
-    for b in &m.buildings {
+    for (b, clear) in m.buildings.iter().map(|b| (b, None)).chain(m.passages.iter().map(|p| (&p.b, Some(p.clear)))) {
         o.extend_from_slice(&(b.pts.len() as u16).to_le_bytes());
         o.extend_from_slice(&((b.height * 10.0).round() as u16).to_le_bytes());
         o.push(b.levels);
-        o.push((b.kind & 0x07) | ((b.grounds & 0x07) << 3) | if b.shop { 0x40 } else { 0 });
+        o.push((b.kind & 0x07) | ((b.grounds & 0x07) << 3) | if b.shop { 0x40 } else { 0 } | if clear.is_some() { 0x80 } else { 0 });
         o.extend_from_slice(&b.seed.to_le_bytes());
         let mut mask = vec![0u8; b.pts.len().div_ceil(8)];
         for (i, &f) in b.street.iter().enumerate().take(b.pts.len()) {
@@ -772,6 +795,9 @@ pub fn write_tile(m: &MapData, off: [f32; 2]) -> Vec<u8> {
             }
         }
         o.extend_from_slice(&mask);
+        if let Some(c) = clear {
+            o.push((c * 10.0).round().clamp(0.0, 255.0) as u8);
+        }
         for p in &b.pts {
             pt(&mut o, p);
         }
@@ -900,11 +926,13 @@ mod tests {
         m6.road_ext = vec![RoadExt { flags: ext::KNOWN | ext::WALK_R | ext::BRIDGE, layer: -1, lanes: 6, edge: edge::BARRIER | edge::NOISE << 4 }];
         m6.tunnels = vec![Way { pts: vec![[0.0, 0.0], [9.0, 1.0]], kind: road::PRIMARY, n: 4, width: 14.5, layer: -2, flags: 0, name: 1 }];
         m6.tracks = vec![Way { pts: vec![[1.0, 1.0], [2.0, 30.0]], kind: track::MAIN, n: 2, width: 9.0, layer: 1, flags: track::BRIDGE, name: 0 }];
+        m6.passages = vec![Passage { b: Building { pts: vec![[1.0, 0.0], [4.0, 0.0], [4.0, 9.0], [1.0, 9.0]], height: 12.0, levels: 3, seed: 9, street: vec![true, false, true, false], ..Default::default() }, clear: 3.8 }];
         m6.xings = vec![Xing { x: 4.0, z: 5.0, kind: xing::HALF }];
         let b6 = write(&m6);
         let p6 = parse(&b6).unwrap();
         assert_eq!(write(&p6), b6);
         assert_eq!(p6.road_ext, m6.road_ext);
+        assert!(p6.buildings.len() == 1 && p6.passages.len() == 1 && (p6.passages[0].clear - 3.8).abs() < 1e-4 && p6.passages[0].b.street == [true, false, true, false]);
         assert_eq!(p6.ext(0).edge_of(1.0), edge::BARRIER);
         assert_eq!(p6.ext(0).edge_of(-1.0), edge::NOISE);
         assert!(p6.ext(0).walk(-1.0) && !p6.ext(0).walk(1.0));

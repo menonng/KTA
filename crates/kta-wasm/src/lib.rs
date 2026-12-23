@@ -566,6 +566,22 @@ impl Game {
         o
     }
 
+    /// Passages under buildings (kta_core::passage), for render/passages.ts: per passage [corners
+    /// n, posts, height, soffit over the pad, pad, facade seed low bits], n x (x, z, edge kind), posts x (x, z).
+    pub fn passages(&self) -> Vec<f32> {
+        let mut o = Vec::new();
+        for (i, p) in self.w.map.passages.iter().enumerate() {
+            let (kinds, posts) = kta_core::passage::edges(&self.w.map, i);
+            let pad = self.w.passage_pads.get(i).copied().unwrap_or(0.0);
+            o.extend([p.b.pts.len() as f32, posts.len() as f32, p.b.height.max(3.0), self.w.passage_soffit(i), pad, (p.b.seed & 0xff) as f32]);
+            for (q, k) in p.b.pts.iter().zip(kinds) {
+                o.extend([q[0], q[1], k as f32]);
+            }
+            o.extend(posts.iter().flatten());
+        }
+        o
+    }
+
     /// Exits of elevated stations, whose stairs climb (kta_core::subway, the station's own spaces
     /// and render/aboveground.ts draw them; entrance.ts leaves them out): entrance index, the
     /// way the flights run up, the concourse floor they reach, the switchback's side.

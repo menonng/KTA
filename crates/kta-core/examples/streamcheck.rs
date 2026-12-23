@@ -30,7 +30,7 @@ fn main() {
     println!("parapets {} ({:.0} m), columns {}, viaduct feet {}", c.parapets.len(), c.parapets.iter().map(|(_, p)| p.len() as f32 * 1.5).sum::<f32>(), c.columns.len(), c.feet.len());
     // buildings and roads left in the openings
     let mut bad = Vec::new();
-    for b in &w.map.buildings {
+    for b in w.map.buildings.iter().chain(w.map.passages.iter().map(|p| &p.b)) {
         let k = b.pts.iter().filter(|p| c.in_opening(**p, 0.5)).count();
         if k > 0 {
             bad.push((k, b.pts[0]));

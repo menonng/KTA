@@ -72,6 +72,7 @@ export const game_pad_of: (a: number, b: number, c: number) => number;
 export const game_pair_child: (a: number, b: number, c: number) => number;
 export const game_park_pedestrian: (a: number, b: number, c: number) => void;
 export const game_parked_cars: (a: number) => [number, number];
+export const game_passages: (a: number) => [number, number];
 export const game_ped_y_ptr: (a: number) => number;
 export const game_place_player: (a: number, b: number, c: number, d: number, e: number) => void;
 export const game_place_under: (a: number, b: number, c: number, d: number) => number;
