@@ -64,7 +64,13 @@ fn main() {
     // have go in, or replace one that has fewer blocks than the map now shows there. Those with no
     // block left standing are dropped.
     let list = match std::env::var("KEEP") {
-        Ok(p) => merge(&w.map, complex::parse_flat(&complex::flat_from_json(&std::fs::read_to_string(p).unwrap())), list),
+        Ok(p) => {
+            // (a kept site's blocks may have gone from the map since)
+            let mut l = merge(&w.map, complex::parse_flat(&complex::flat_from_json(&std::fs::read_to_string(p).unwrap())), list);
+            let ix = complex::index_for(&w.map, &l);
+            eprintln!("pruned after KEEP {:?}", complex::prune(&w.map, &ix, &mut l));
+            l
+        }
         Err(_) => list,
     };
     let mut eras = [0usize; 4];
