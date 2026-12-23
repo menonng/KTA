@@ -460,6 +460,11 @@ export class Game {
      */
     set_wall_gaps(g: Float32Array | number[]): void;
     /**
+     * The lists set_complexes, set_uses and set_campus get later, before the signs are read
+     * (World::settle_signs).
+     */
+    settle_signs(complexes: Float32Array | number[], uses: Float32Array | number[], campus: Float32Array | number[]): void;
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      */
     signal_head_ys(): Float32Array;
@@ -541,6 +546,12 @@ export class Game {
      */
     turn_player(a: number): void;
     /**
+     * The belts that carry a walker (escalators and walkways of the transfers), 8 floats each:
+     * x, z, yaw, half width, half length, floor at -local z, floor at +local z, speed along
+     * local z (over the plan, m/s).
+     */
+    under_belts(): Float32Array;
+    /**
      * Ceiling height above the player while underground (camera clamp).
      */
     under_ceiling(x: number, z: number, y: number): number;
@@ -556,15 +567,38 @@ export class Game {
      */
     under_gate_pieces(): Float32Array;
     /**
+     * The ways of the links one after the other: x, floor y, z per point.
+     */
+    under_link_paths(): Float32Array;
+    /**
+     * The links between lines, 8 floats each: station name index, line, line, 1 inside the
+     * gates, length of the passage, walk from platform to platform (0: not measured), the real
+     * walk (0: not known), number of points of its way (under_link_paths).
+     */
+    under_links(): Float32Array;
+    /**
      * A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
      * and the floor there nearest y (NaN: no station space).
      */
     under_point(x: number, z: number, y: number, r: number): Float32Array;
     under_rebuild_step(work: number): boolean;
     /**
+     * Whose each space is (same order as under_spaces), 7 floats each: line, the other line of a
+     * transfer (0: none), use (0 the line's own box, 1 street exit, 2 transfer), form of a
+     * transfer piece (0 flat, 1 ramp, 2 stair, 3 flat with a moving walkway, 4 platforms that
+     * cross), 1 inside the fare gates, link number + 1 (0: none), station name index + 1.
+     */
+    under_space_tags(): Float32Array;
+    /**
      * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
      */
     under_spaces(): Float32Array;
+    /**
+     * Where the transfer signs hang, 8 floats each: x, floor y, z, yaw (the walker who reads it
+     * goes along it), the line it points to, the line he comes from, place (0 way in, 1 along
+     * the passage, 2 at a bend or flight), link number + 1.
+     */
+    under_transfer_signs(): Float32Array;
     /**
      * Station wall pieces: x0, z0, x1, z1, floor y0, floor y1, clear height, level.
      */
@@ -590,8 +624,9 @@ export class Game {
      */
     walk_left(site: number, group: number): number;
     /**
-     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
-     * World::wall_roads).
+     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none), and in
+     * bits 3-4 what may hang on its building (0 free, 1 nothing, 2 the map's ground-floor signs;
+     * see World::wall_roads).
      */
     wall_roads(cx: number, cz: number): Uint8Array;
 }
@@ -771,6 +806,7 @@ export interface InitOutput {
     readonly game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_uses: (a: number, b: number, c: number) => [number, number];
     readonly game_set_wall_gaps: (a: number, b: number, c: number) => void;
+    readonly game_settle_signs: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly game_signal_head_ys: (a: number) => [number, number];
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];
@@ -792,12 +828,17 @@ export interface InitOutput {
     readonly game_take_wire_spans: (a: number) => [number, number];
     readonly game_tunnels: (a: number) => [number, number];
     readonly game_turn_player: (a: number, b: number) => void;
+    readonly game_under_belts: (a: number) => [number, number];
     readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_features: (a: number) => [number, number];
     readonly game_under_gate_pieces: (a: number) => [number, number];
+    readonly game_under_link_paths: (a: number) => [number, number];
+    readonly game_under_links: (a: number) => [number, number];
     readonly game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_under_rebuild_step: (a: number, b: number) => number;
+    readonly game_under_space_tags: (a: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];
+    readonly game_under_transfer_signs: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
     readonly game_up_exits: (a: number) => [number, number];

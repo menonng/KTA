@@ -25,7 +25,7 @@ fn is_walk(kind: u8) -> bool {
     matches!(kind & !ONEWAY, road::PEDESTRIAN | road::FOOTWAY)
 }
 
-fn is_main(kind: u8, width: f32) -> bool {
+pub fn is_main(kind: u8, width: f32) -> bool {
     matches!(kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK | road::BUS) || width >= 14.0
 }
 

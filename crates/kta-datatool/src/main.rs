@@ -9,6 +9,7 @@ use kta_core::geom::{clean_polygon, closest_on_segment, point_in_polygon, signed
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
+mod buildings;
 mod passages;
 mod roads;
 
@@ -587,13 +588,18 @@ fn patch_roadclear(args: &[String]) {
         return;
     }
     let mut man_out = man_txt.clone();
+    // (a box the first pass moves and the second moves back leaves its tile as it was)
+    let mut wrote = 0;
     for (ti, ((ix, iz), f, m)) in tiles.iter().enumerate() {
         if !changed[ti] {
             continue;
         }
         let off = [(*ix as f32 + 0.5) * t, (*iz as f32 + 0.5) * t];
-        let b = data::write_tile(m, off);
-        std::fs::write(dir.parent().unwrap().join(f), &b).unwrap();
+        let (b, path) = (data::write_tile(m, off), dir.parent().unwrap().join(f));
+        if std::fs::read(&path).unwrap() != b {
+            std::fs::write(&path, &b).unwrap();
+            wrote += 1;
+        }
     }
     // Every entry's byte count from the file as it now is (a merge can bring a manifest whose
     // counts are another branch's).
@@ -605,7 +611,7 @@ fn patch_roadclear(args: &[String]) {
         man_out.replace_range(at..end, &len.to_string());
     }
     std::fs::write(&man_path, man_out).unwrap();
-    eprintln!("wrote {} tiles", changed.iter().filter(|c| **c).count());
+    eprintln!("wrote {wrote} tiles");
 }
 
 /// --patch-railland <tiles dir> <region> <terrain.bin>: takes the metro's viaducts out of the
@@ -1247,6 +1253,9 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--patch-railland") && args.len() >= 5 {
         return patch_railland(&args);
+    }
+    if args.get(1).map(String::as_str) == Some("--patch-buildings") && args.len() >= 5 {
+        return buildings::patch_buildings(&args);
     }
     if args.get(1).map(String::as_str) == Some("--patch-setback") && args.len() >= 4 {
         return patch_setback(&args);

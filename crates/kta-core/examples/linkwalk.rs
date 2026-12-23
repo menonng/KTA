@@ -1,8 +1,10 @@
 // Walks between the platforms of every interchange with the game's floor and wall rules: for every
 // pair of its lines, both ways, first with the fare gates shut (a transfer inside the gates), then
 // with them open. Prints the shortest walk from platform to platform beside the real one, and ends
-// with 1 if any pair is not joined.
+// with 1 if any pair is not joined, or one the table joins inside the gates only through them.
 //   cargo run --release -p kta-core --example linkwalk -- web/public/data/tiles seoul [station ...]
+// MIDDLE=1: also from the middle of each platform to the middle of the other (slow).
+// WAYS=<file>: also writes every way walked (x, floor, z), for tools/checks/transferfare.mjs.
 // WALKS=<file>: also writes the walks of the table's links, for examples/linkplan.
 use kta_core::station_links::{station_row, Kind};
 use kta_core::{data, subway};
@@ -70,10 +72,21 @@ fn sides(u: &subway::Underground, p: &subway::Space) -> Vec<Vec<((i32, i32), f32
     v
 }
 
+/// The lattice point of a platform's standing room nearest its middle that is not shut in (behind
+/// a stair): one from which the platform's end is reached.
+fn middle(u: &subway::Underground, part: &[((i32, i32), f32)], p: &subway::Space) -> Vec<((i32, i32), f32)> {
+    let d = |k: &((i32, i32), f32)| (k.0 .0 as f32 * G - p.c[0]).hypot(k.0 .1 as f32 * G - p.c[1]);
+    let mut v = part.to_vec();
+    v.sort_by(|a, b| d(a).total_cmp(&d(b)));
+    let end = vec![v[v.len() - 1]];
+    v.iter().step_by(5).take(60).find(|q| walk(u, &[**q], &[end.clone()], 260.0, None)[0].is_some()).into_iter().copied().collect()
+}
+
 /// Shortest walk from the platform points `from` to each set in `to` (m; None: no way).
-fn walk(u: &subway::Underground, from: &[((i32, i32), f32)], to: &[Vec<((i32, i32), f32)>], limit: f32) -> Vec<Option<f32>> {
+fn walk(u: &subway::Underground, from: &[((i32, i32), f32)], to: &[Vec<((i32, i32), f32)>], limit: f32, mut way: Option<&mut Vec<[f32; 3]>>) -> Vec<Option<f32>> {
     let mut net = Net { u, cells: HashMap::new(), pts: Vec::new() };
     let mut dist: Vec<f32> = Vec::new();
+    let mut back: Vec<usize> = Vec::new();
     let mut open = BinaryHeap::new();
     let mut goal: HashMap<(i32, i32), Vec<(f32, usize)>> = HashMap::new();
     for (k, t) in to.iter().enumerate() {
@@ -86,6 +99,7 @@ fn walk(u: &subway::Underground, from: &[((i32, i32), f32)], to: &[Vec<((i32, i3
         let i = net.node(p.0, p.1);
         dist.resize(net.pts.len(), f32::MAX);
         dist[i] = 0.0;
+        back.resize(net.pts.len(), usize::MAX);
         open.push((std::cmp::Reverse(0u32), i));
     }
     while let Some((std::cmp::Reverse(c), i)) = open.pop() {
@@ -98,6 +112,14 @@ fn walk(u: &subway::Underground, from: &[((i32, i32), f32)], to: &[Vec<((i32, i3
             for (gy, t) in v {
                 if (gy - y).abs() < 0.2 && found[*t].is_none() {
                     found[*t] = Some(dist[i]);
+                    if let Some(w) = way.take() {
+                        let mut j = i;
+                        while j != usize::MAX {
+                            w.push([net.pts[j].0[0], net.pts[j].1, net.pts[j].0[1]]);
+                            j = back[j];
+                        }
+                        w.reverse();
+                    }
                 }
             }
             if found.iter().all(|f| f.is_some()) {
@@ -114,6 +136,8 @@ fn walk(u: &subway::Underground, from: &[((i32, i32), f32)], to: &[Vec<((i32, i3
             let l = dist[i] + (((d.0 * d.0 + d.1 * d.1) as f32).sqrt() * G).hypot(yq - y);
             if l < dist[j] - 1e-4 {
                 dist[j] = l;
+                back.resize(net.pts.len(), usize::MAX);
+                back[j] = i;
                 open.push((std::cmp::Reverse((l * 1000.0) as u32), j));
             }
         }
@@ -143,8 +167,9 @@ fn main() {
     let (all, all_gates) = (u.spaces.clone(), u.gates.clone());
     // the interchanges: boxes of one name within 600 m
     let boxes: Vec<(String, u8, [f32; 2], f32)> = u.features.chunks(7).filter(|f| f[0] == subway::F_STATION).map(|f| (subway::depth_key(&m.names[f[6] as usize]), f[5] as u8, [f[1], f[3]], f[2])).collect();
-    let mut out = String::new();
-    let (mut pairs, mut bad, mut outside) = (0, 0, 0);
+    let middles = std::env::var_os("MIDDLE").is_some();
+    let (mut out, mut ways) = (String::new(), String::new());
+    let (mut pairs, mut bad, mut outside, mut shut_out) = (0, 0, 0, 0);
     for (i, b) in boxes.iter().enumerate() {
         for c in &boxes[i + 1..] {
             if b.0 != c.0 || (b.2[0] - c.2[0]).hypot(b.2[1] - c.2[1]) > 600.0 || (a.len() > 3 && !a[3..].contains(&b.0)) {
@@ -167,18 +192,33 @@ fn main() {
             let mut ok = true;
             let mut best = [f32::MAX; 2];
             let mut paid = true;
+            // from every platform to every other: edge to edge, and middle to middle
+            let (mut near, mut mid) = (Vec::new(), Vec::new());
+            let (from_plat, to_plat) = (p.clone(), q.clone());
             for (k, (from, to)) in [(&sp, &sq), (&sq, &sp)].into_iter().enumerate() {
                 for part in from {
-                    let mut r = walk(&u, part, to, 1500.0);
+                    let mut way = Vec::new();
+                    let mut r = walk(&u, part, to, 1500.0, (k == 0).then_some(&mut way));
+                    if !way.is_empty() {
+                        ways.push_str(&format!("{}\t{}\t{}\t{}\n", b.0, b.1, c.1, way.iter().map(|p| format!("{:.2} {:.2} {:.2}", p[0], p[1], p[2])).collect::<Vec<_>>().join(";")));
+                    }
                     if r.iter().any(|x| x.is_none()) {
                         paid = false;
                         for g in 0..u.gates.len() {
                             u.set_gate_open(g, true);
                         }
-                        r = walk(&u, part, to, 1500.0);
+                        r = walk(&u, part, to, 1500.0, None);
                         for g in 0..u.gates.len() {
                             u.set_gate_open(g, false);
                         }
+                    }
+                    for x in r.iter().flatten().filter(|_| k == 0) {
+                        near.push(*x);
+                    }
+                    if k == 0 && paid && middles {
+                        let m = middle(&u, part, &from_plat);
+                        let mids: Vec<_> = to.iter().map(|t| middle(&u, t, &to_plat)).collect();
+                        mid.extend(walk(&u, &m, &mids, 1500.0, None).into_iter().flatten());
                     }
                     for x in &r {
                         match x {
@@ -199,6 +239,7 @@ fn main() {
                 bad += 1;
             } else if !paid {
                 outside += 1;
+                shut_out += row.is_some_and(|r| r.1.paid) as usize;
             }
             res.push_str(&format!("{} {}-{}: ", b.0, b.1, c.1));
             if ok {
@@ -206,14 +247,19 @@ fn main() {
             } else {
                 res.push_str("NOT JOINED");
             }
-            println!("{res}");
+            let list = |v: &[f32]| v.iter().map(|x| format!("{x:.0}")).collect::<Vec<_>>().join(" ");
+            let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len().max(1) as f32;
+            println!("{res}\n    platform by platform {} (mean {:.0}); from middle to middle {} (mean {:.0})", list(&near), mean(&near), list(&mid), mean(&mid));
         }
     }
     println!("pairs of lines {pairs}, not joined {bad}, only through the gates {outside}");
     if let Ok(f) = std::env::var("WALKS") {
         std::fs::write(f, out).unwrap();
     }
-    if bad > 0 {
+    if let Ok(f) = std::env::var("WAYS") {
+        std::fs::write(f, ways).unwrap();
+    }
+    if bad + shut_out > 0 {
         std::process::exit(1);
     }
 }
