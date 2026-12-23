@@ -24,8 +24,11 @@
 // Built a step at a time inside a 1.5 ms budget per frame; the meshes are merged per material
 // (seven draws for all of them) and rebuilt when the set changes. Everything bends with the land
 // as the building does: the walls, columns and soffit on the building's pad (ktaPad), the floor
-// with the ground (render/terrain.ts). Lots whose ground varies by more than 0.6 m are left to
-// the shader.
+// with the ground (render/terrain.ts). Where the ground falls below the pad (DROP_MAX at most)
+// the walls, the columns and the stair hall reach down to it, with steps up to the hall's door,
+// and the foundation wall (render/plinths.ts) is left undrawn round the car park but under its
+// shop fronts. Lots that fall further, or rise more than RISE_MAX over the pad, are left to the
+// shader.
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { look, walls, kHs, kHc, kH1, type Bld, type Wall } from './kit/facade';
@@ -49,9 +52,13 @@ const COL = 0.45;
 const NEAR = Q.id === 'ultra' ? 125 : Q.id === 'high' ? 100 : 80;
 const DROP = NEAR + 30;
 const GRID = 32;
+/** How far the ground under a car park may fall below the building's pad, and rise over it (m). */
+const DROP_MAX = 0.5, RISE_MAX = 0.6;
 /** The car types a villa's residents park, with weights (sedan, compact, SUV, large, small SUV,
  * van, boxy). */
 const PARK_TYPES: [number, number][] = [[0, 30], [1, 16], [2, 18], [6, 8], [7, 16], [8, 5], [9, 7]];
+/** Height of the car types over the ground (m), for the headroom under a beam near the ground. */
+const CAR_H: Record<number, number> = { 0: 1.46, 1: 1.52, 2: 1.72, 6: 1.47, 7: 1.6, 8: 1.8, 9: 1.7 };
 
 interface ParkedLayer {
   readonly parkedCars: readonly CarInst[];
@@ -322,8 +329,15 @@ export class Piloti {
     if (terrainOn()) {
       const pad = padOf(b.pts);
       for (let i = 0; i < b.n; i++) {
-        const t = terrainT(b.pts[i * 2], b.pts[i * 2 + 1]);
-        if (t - pad > 0.6 || t < pad - 0.05) return no('slope');
+        // (along the walls too: a long one may cross a hollow)
+        const j = (i + 1) % b.n;
+        const ax = b.pts[i * 2], az = b.pts[i * 2 + 1], dx = b.pts[j * 2] - ax, dz = b.pts[j * 2 + 1] - az;
+        const m = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 3));
+        for (let k = 0; k < m; k++) {
+          const t = terrainT(ax + (dx * k) / m, az + (dz * k) / m);
+          if (t - pad > RISE_MAX) return no('rise');
+          if (t < pad - DROP_MAX) return no('drop');
+        }
       }
     }
     return true;
@@ -359,6 +373,17 @@ export class Piloti {
       const tx = (w.bx - w.ax) / w.len, tz = (w.bz - w.az) / w.len;
       return { ox: w.ax, oz: w.az, tx, tz, ix: -w.nx, iz: -w.nz };
     };
+    /** How far a wall piece reaches below the pad to stand on the ground under it (m, 0 on level
+     * ground), over a rectangle of a wall's frame. */
+    const reach = (F: Frame, a0: number, a1: number, d0: number, d1: number) => {
+      if (!terrainOn()) return 0;
+      let low = Infinity;
+      for (const a of a1 - a0 > 4 ? [a0, (a0 + a1) / 2, a1] : [a0, a1]) for (const d of [d0, d1]) {
+        const p = P(F, a, d, 0);
+        low = Math.min(low, terrainT(p[0], p[2]));
+      }
+      return pad - low > 0.005 ? pad - low + 0.05 : 0;
+    };
     const yawIn = (F: Frame) => Math.atan2(F.ix, F.iz);
     const solid = (F: Frame, a0: number, a1: number, d0: number, d1: number, h: number) => {
       const c = P(F, (a0 + a1) / 2, (d0 + d1) / 2, 0);
@@ -372,11 +397,15 @@ export class Piloti {
 
     /** Box faces in a wall frame (no top, no bottom unless asked). */
     const box = (k: string, F: Frame, a0: number, a1: number, d0: number, d1: number, y0: number, y1: number, faces: string, tile: keyof typeof PIL_TILE | null, rect?: [number, number, number, number]) => {
-      const uvH = (w: number, u0: number): [number, number, number, number] => (rect ? rect : tile ? [tU(u0, tile), tV(y0, tile), tU(u0 + w, tile), tV(y1, tile)] : [0, 0, 1, 1]);
+      // (a wall reaching below the pad: its texture's storey stretched over the whole of it, so the
+      // skirting is at its foot)
+      const vk = tile === 'wall' && y0 < 0 ? y1 / (y1 - y0) : 1, v0 = tile === 'wall' && y0 < 0 ? y0 : 0;
+      const uvH = (w: number, u0: number): [number, number, number, number] => (rect ? rect : tile ? [tU(u0, tile), tV((y0 - v0) * vk, tile), tU(u0 + w, tile), tV((y1 - v0) * vk, tile)] : [0, 0, 1, 1]);
       if (faces.includes('o')) g.quad(k, P(F, a1, d0, y0), P(F, a0, d0, y0), P(F, a0, d0, y1), P(F, a1, d0, y1), uvH(a1 - a0, -a1), true);
       if (faces.includes('i')) g.quad(k, P(F, a0, d1, y0), P(F, a1, d1, y0), P(F, a1, d1, y1), P(F, a0, d1, y1), uvH(a1 - a0, a0), true);
       if (faces.includes('r')) g.quad(k, P(F, a1, d1, y0), P(F, a1, d0, y0), P(F, a1, d0, y1), P(F, a1, d1, y1), uvH(d1 - d0, -d1), true);
       if (faces.includes('l')) g.quad(k, P(F, a0, d0, y0), P(F, a0, d1, y0), P(F, a0, d1, y1), P(F, a0, d0, y1), uvH(d1 - d0, d0), true);
+      if (faces.includes('t')) g.quad(k, P(F, a1, d0, y1), P(F, a0, d0, y1), P(F, a0, d1, y1), P(F, a1, d1, y1), tile ? [tU(-a1, tile), tU(d0, tile), tU(-a0, tile), tU(d1, tile)] : [0, 0, 1, 1], true);
       if (faces.includes('b')) g.quad(k, P(F, a0, d0, y0), P(F, a1, d0, y0), P(F, a1, d1, y0), P(F, a0, d1, y0), rect ?? (tile ? [tU(a0, tile), tU(d0, tile), tU(a1, tile), tU(d1, tile)] : [0, 0, 1, 1]), true);
     };
     /** A flat patch on the floor (bends with the land), in a wall frame, atlas region. */
@@ -393,7 +422,7 @@ export class Piloti {
 
     // ---- the stair hall at the back of the entrance bay (where the shader paints its door)
     const ue = (eBay + 0.5) * bw + 0.25;
-    let core: Rect | null = null;
+    let core: Rect | null = null, steps: Rect | null = null;
     let coreW = -1, coreF: Frame | null = null, coreA = 0, coreD0 = 0, coreD1 = 0;
     for (let i = 0; i < W.length && coreW < 0; i++) {
       const w = W[i];
@@ -416,7 +445,26 @@ export class Piloti {
       // the door glass, lit from the hall behind: 0.42-1.54 m from the front's left, 2.1 m high
       const dl = coreA + 1.4 - 0.42, dr = coreA + 1.4 - 1.54;
       g.quad('lit', P(F, dl, coreD0 - 0.012, 0), P(F, dr, coreD0 - 0.012, 0), P(F, dr, coreD0 - 0.012, 2.1), P(F, dl, coreD0 - 0.012, 2.1), atlasUV(PIL_LIT.DOOR, 512, 256), true);
-      box('wall', F, a0, a1, coreD0, coreD1, 0, PIL_H, 'lri', 'wall');
+      box('wall', F, a0, a1, coreD0, coreD1, -reach(F, a0, a1, coreD0, coreD1), PIL_H, 'lri', 'wall');
+      // the ground lower than the hall's floor: its foot under the front and concrete steps up to
+      // the door (a landing 0.6 m deep)
+      const fall = reach(F, a0, a1, coreD0 - 1.2, coreD0);
+      if (fall > 0) box('soffit', F, a0, a1, coreD0, coreD0 + 0.1, -fall, 0, 'o', 'soffit');
+      const mid = P(F, dl - 0.56, coreD0 - 0.6, 0);
+      const up = terrainOn() ? pad - terrainT(mid[0], mid[2]) - 0.03 : 0;
+      if (up > 0.05) {
+        const risers = Math.ceil(up / 0.18), s0 = dr - 0.15, s1 = Math.min(a1, dl + 0.15);
+        let deep = 0.6;
+        for (let r = 0; r < risers; r++, deep += 0.28) {
+          const y = (-up * r) / risers;
+          box('soffit', F, s0, s1, coreD0 - deep, coreD0 - (r ? deep - 0.28 : 0), -fall, y, 'olrt', 'soffit');
+        }
+        deep -= 0.28;
+        solid(F, s0, s1, coreD0 - deep, coreD0, up);
+        steps = { ...rectOf(F, (s0 + s1) / 2, 0), hu: (s1 - s0) / 2 + 0.05, hv: deep / 2 + 0.05 };
+        steps.x += F.ix * (coreD0 - deep / 2);
+        steps.z += F.iz * (coreD0 - deep / 2);
+      }
       // the residents' notice on the hall's side
       const sg = atlasUV(PIL_ATLAS.SIGN);
       g.quad('atlas', P(F, a1 + 0.006, coreD0 + 1.4, 1.35), P(F, a1 + 0.006, coreD0 + 0.6, 1.35), P(F, a1 + 0.006, coreD0 + 0.6, 1.68), P(F, a1 + 0.006, coreD0 + 1.4, 1.68), sg, true);
@@ -434,6 +482,7 @@ export class Piloti {
 
     // ---- per wall: columns, beam and the bays along it (open), or a plain inner wall (closed)
     const taken: Rect[] = core ? [core] : [];
+    if (steps) taken.push(steps);
     const corner = new Set<number>();
     type Bay = { i: number; F: Frame; q: number; e0: number; e1: number; am: number; k: number; D: number; clear: number; left: number; right: number };
     const cand: Bay[] = [];
@@ -444,7 +493,7 @@ export class Piloti {
       const F = frame(w);
       if (!open[i]) {
         // a neighbour stands close: an inner wall (both faces: the façade is left undrawn there too)
-        box('wall', F, 0, w.len, 0.02, 0.14, 0, PIL_H, 'oi', 'wall');
+        box('wall', F, 0, w.len, 0.02, 0.14, -reach(F, 0, w.len, 0, 0.14), PIL_H, 'oi', 'wall');
         yield;
         continue;
       }
@@ -452,7 +501,9 @@ export class Piloti {
       corner.add((i + 1) % W.length);
       // doorway in the core's wall (walk and drive through; rays above the head hit the wall)
       const g0 = P(F, 0.02, 0, 0), g1 = P(F, w.len - 0.02, 0, 0);
-      site.gaps.push(g0[0], g0[2], g1[0], g1[2], PIL_H);
+      // (heights there are over the ground: the head is higher where it lies below the pad)
+      const gm = P(F, w.len / 2, 0, 0);
+      site.gaps.push(g0[0], g0[2], g1[0], g1[2], PIL_H + (terrainOn() ? Math.max(0, pad - terrainT(gm[0], gm[2])) : 0));
       // the beam along the open side
       box('soffit', F, 0, w.len, 0, 0.3, PIL_H - BEAM, PIL_H, 'ib', 'soffit');
       // columns where the shader paints them and the kit hangs its jackets
@@ -462,10 +513,13 @@ export class Piloti {
         if (a < COL + 0.2 || a > w.len - COL - 0.2) continue; // the corner column stands there
         cols.push(a);
         const a0 = a - COL / 2, a1 = a + COL / 2;
-        box('col', F, a0, a1, 0, COL, 0, PIL_H - BEAM, 'irl', null, undefined);
+        const dn = reach(F, a0, a1, 0, COL);
+        box('col', F, a0, a1, 0, COL, -dn, PIL_H - BEAM, 'irl', null, undefined);
+        // (its foot below the façade, as wide as the kit's jacket on it: kit/facade.ts)
+        if (dn) box('col', F, a - 0.29, a + 0.29, -0.07, 0.02, -dn, 0, 'orlt', null);
         // (uv: the cladding's half, 0.45 m of its 0.9 m repeat)
-        this.colUV(g, colU);
-        solid(F, a0, a1, 0, COL, PIL_H);
+        this.colUV(g, colU, dn);
+        solid(F, a0, a1, 0, COL, PIL_H + dn);
         taken.push({ ...rectOf(F, a, COL / 2), hu: COL / 2 + 0.05, hv: COL / 2 + 0.05 });
         // yellow-black foam guards on the corners the car doors swing at
         const gr = atlasUV(PIL_ATLAS.GUARD);
@@ -533,6 +587,8 @@ export class Piloti {
           const R: Rect = { x: cp[0], z: cp[2], ax: F.tx, az: F.tz, hu: hw + 0.05, hv: hl + 0.05 };
           if (taken.some((o) => overlap(o, R)) || carRects.some((o) => overlap(o, R))) continue;
           if (corners({ ...R, hv: hl - 0.25 }).some(([x, z]) => !inPoly(x, z, b.pts, n))) continue;
+          // (headroom where the ground rises over the pad: the beam at the opening, the soffit further in)
+          if (terrainOn() && corners(R).some(([x, z]) => PIL_H - ((x - F.ox) * F.ix + (z - F.oz) * F.iz < 0.5 ? BEAM : 0) - (terrainT(x, z) - pad) < CAR_H[t] + 0.08)) continue;
           carRects.push(R);
           const c: CarInst = { t, x: cp[0], z: cp[2], yaw: Math.atan2(-F.ix, -F.iz), color: paintFor(CAR_TYPES[t], kHc(s, k, 2, 213) * 997 + k) };
           site.cars.push({ c, key, x: c.x, z: c.z });
@@ -566,24 +622,28 @@ export class Piloti {
       if (ww.len < COL * 1.5) continue;
       const F = frame(ww);
       const a0 = useNext ? 0 : ww.len - COL, a1 = a0 + COL;
-      box('col', F, a0, a1, 0, COL, 0, PIL_H - BEAM, useNext ? 'ir' : 'il', null);
-      this.colUV(g, colU);
-      solid(F, a0, a1, 0, COL, PIL_H);
+      const dn = reach(F, a0, a1, 0, COL);
+      box('col', F, a0, a1, 0, COL, -dn, PIL_H - BEAM, useNext ? 'ir' : 'il', null);
+      // (below the façade its outer faces too)
+      // (a hair proud of the floor's edge)
+      if (dn) box('col', F, useNext ? a0 - 0.015 : a0, useNext ? a1 : a1 + 0.015, -0.015, COL, -dn, 0, useNext ? 'ol' : 'or', null);
+      this.colUV(g, colU, dn);
+      solid(F, a0, a1, 0, COL, PIL_H + dn);
     }
     // count
     for (const bf of site.bufs.values()) site.tris += bf.p.length / 9;
     return site;
   }
   /** Map the last column faces' uv into the cladding's half of the texture. */
-  private colUV(g: GB, half: number[]) {
+  private colUV(g: GB, half: number[], foot = 0) {
     const b = g.bufs.get('col');
     if (!b) return;
     // (faces written since the last call carry [0, 1] in u: squeeze them into the half; v over
-    // the storey already as 0..1 of 2.45 m is replaced by y / 2.45)
+    // the storey already as 0..1 of 2.45 m is replaced by y / 2.45, from `foot` below the pad)
     for (let i = (this.colMark.get(b) ?? 0); i < b.uv.length / 2; i++) {
       const u = b.uv[i * 2];
       b.uv[i * 2] = half[0] + (half[1] - half[0]) * Math.min(1, Math.max(0, u));
-      b.uv[i * 2 + 1] = b.p[i * 3 + 1] / PIL_H;
+      b.uv[i * 2 + 1] = (b.p[i * 3 + 1] + foot) / (PIL_H + foot);
     }
     this.colMark.set(b, b.uv.length / 2);
   }
@@ -749,7 +809,7 @@ export class Piloti {
   private mask(px: number, pz: number, force = false) {
     if (!force && Math.hypot(px - this.maskAt[0], pz - this.maskAt[1]) < 40) return;
     this.maskAt = [px, pz];
-    setPilotiMask(px, pz, [...this.sites.values()].map((s) => s.b.pts));
+    setPilotiMask(px, pz, [...this.sites.values()].map((s) => s.b));
   }
 
   /**

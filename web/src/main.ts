@@ -2710,7 +2710,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const plinthsIn = framesDrawn.then(async () => {
     if (!terrainOn()) return null;
     const { Plinths } = await import('./render/plinths');
-    const p = Plinths.load(game, scene);
+    const p = Plinths.load(game, scene, lms.onModel);
     plinths = p;
     Object.assign(api, { plinths: p });
     return p;

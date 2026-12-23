@@ -888,9 +888,10 @@ if (fRoof > 0.5) {
     float bw = 3.6 + 1.4 * kHs(fSeed, 209u);
     float bx = fU / bw;
     float col = kPulse(fract(bx), 0.0, 0.5 / bw, fwidth(bx));
-    float open = (1.0 - col) * step(0.0, fV) * (1.0 - kPulse(fV, 2.45, 2.7, fwidth(fV)));
+    float open = (1.0 - col) * step(0.0, fV) * (1.0 - kBand(fV, 2.45, 2.7, fwidth(fV)));
     // [piloti 3D] near the player the car park is real (render/piloti.ts): its bays left open
-    if (open > 0.5 && kPilotiBuilt(vWP.xz - nW0.xz * 0.6)) discard;
+    // (down to the wall's very foot: where the ground falls away nothing hides a last row of pixels)
+    if ((open > 0.5 || fV < 0.02) && kPilotiBuilt(vWP.xz - nW0.xz * 0.6)) discard;
     if (open > 0.001) {
       const float PD = 5.6, PH = 2.45;
       vec3 ro = vec3(fU, fV, 0.0);
@@ -1941,13 +1942,13 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
         '#include <common>',
         `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec2 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad)) discard;\n${FACADE}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad, vWN)) discard;\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FACADE_NORMAL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-18-q' + Q.shader + reliefKey() + roomHQKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-20-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 
