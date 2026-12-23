@@ -29,6 +29,7 @@ import { MODEL, ModelLayer } from './models';
 import type { CarInst } from './traffic';
 import { PAD_ON, terrainOn } from './terrain';
 import { CAR_TYPES, paintFor } from './cars';
+import { dongAt, loadDongs } from '../sim/dongs';
 
 /** Fictional complex names (docs/brand-bible.md 3.7): eight per era, the core's `name_set`. */
 export const NAMES = [
@@ -51,6 +52,8 @@ interface Site {
   era: number;
   seed: number;
   name: number;
+  /** The whole name, no other complex has it: 북아현 별마루파크 3단지. */
+  full: string;
   phase: number;
   year: number;
   outline: number[];
@@ -410,7 +413,7 @@ function parseFlat(f: ArrayLike<number>): Site[] {
   const out: Site[] = [];
   let i = 0;
   while (i + 6 <= f.length) {
-    const s: Site = { i: out.length, era: f[i] & 3, seed: f[i + 1], name: f[i + 2], phase: f[i + 3], year: f[i + 4], outline: [], cx: 0, cz: 0, r: 0, dongs: 0, group: null, cars: false, tris: 0 };
+    const s: Site = { i: out.length, era: f[i] & 3, seed: f[i + 1], name: f[i + 2], full: '', phase: f[i + 3], year: f[i + 4], outline: [], cx: 0, cz: 0, r: 0, dongs: 0, group: null, cars: false, tris: 0 };
     let n = f[i + 5];
     i += 6;
     for (let k = 0; k < n; k++, i += 2) s.outline.push(f[i], f[i + 1]);
@@ -428,6 +431,32 @@ function parseFlat(f: ArrayLike<number>): Site[] {
     if (s.outline.length >= 6) out.push(s);
   }
   return out;
+}
+
+/**
+ * Whole names: as in the city the brand comes after its 동 (북아현 별마루파크), and a name goes to one
+ * complex. Where the 동 has the brand already, another of the era's eight that it lacks; when it has
+ * them all, a number (2차).
+ */
+function nameSites(sites: Site[]) {
+  const used = new Set<string>(), brands = new Set<string>();
+  for (const s of sites) {
+    const dong = dongAt(s.cx, s.cz).replace(/제?[\d·]*가?동$/, '');
+    const set = Math.floor((s.name % NAMES.length) / 8) * 8;
+    const make = (b: number, extra = '') => `${dong} ${NAMES[b]}${extra}${s.phase ? ` ${s.phase}단지` : ''}`;
+    // (the numbered parts of one complex share its brand)
+    const free = (b: number) => !used.has(make(b)) && (s.phase > 0 || !brands.has(`${dong}:${b}`));
+    let b = s.name % NAMES.length, full = '';
+    for (let k = 0; k < 8 && !full; k++) {
+      const q = set + ((b - set + k) % 8);
+      if (free(q)) (full = make(q)), (b = q);
+    }
+    for (let k = 2; !full; k++) if (!used.has(make(b, ` ${k}차`))) full = make(b, ` ${k}차`);
+    used.add(full);
+    brands.add(`${dong}:${b}`);
+    s.name = b;
+    s.full = full;
+  }
 }
 
 export interface ComplexDeps {
@@ -455,6 +484,7 @@ export class Complexes {
     const r = await fetch(`data/${region}.complexes.json`).catch(() => null);
     if (!r || !r.ok) return null;
     const doc = (await r.json()) as { v: number; flat: number[] };
+    await loadDongs(region);
     const c = new Complexes(d);
     c.init(new Float32Array(doc.flat));
     return c;
@@ -465,6 +495,7 @@ export class Complexes {
     const dirty = this.d.game.set_complexes(flat);
     this.setMs = performance.now() - t0;
     this.sites = parseFlat(flat);
+    nameSites(this.sites);
     this.d.refresh(dirty);
     this.d.reload();
   }
@@ -896,6 +927,6 @@ export class Complexes {
     return [...this.sites]
       .sort((a, b) => Math.hypot(a.cx - x, a.cz - z) - Math.hypot(b.cx - x, b.cz - z))
       .slice(0, n)
-      .map((s) => ({ i: s.i, name: NAMES[s.name % NAMES.length] + (s.phase ? ` ${s.phase}단지` : ''), era: ERA_NAMES[s.era], year: s.year, dongs: s.dongs, x: Math.round(s.cx), z: Math.round(s.cz), r: Math.round(s.r), built: !!s.group }));
+      .map((s) => ({ i: s.i, name: s.full, era: ERA_NAMES[s.era], year: s.year, dongs: s.dongs, x: Math.round(s.cx), z: Math.round(s.cz), r: Math.round(s.r), built: !!s.group }));
   }
 }
