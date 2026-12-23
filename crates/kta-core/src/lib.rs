@@ -846,10 +846,15 @@ impl World {
         best.1
     }
 
-    /// The pad of the building over (x, z), NaN where none stands.
+    /// The pad of the building over (x, z), its storeys over a street (crate::passage) as well,
+    /// NaN where none stands.
     pub fn pad_at(&self, x: f32, z: f32) -> f32 {
         let l = self.foot_ix.get(&((x / 32.0).floor() as i32, (z / 32.0).floor() as i32));
-        l.and_then(|l| l.iter().find(|&&b| geom::point_in_polygon([x, z], &self.map.buildings[b as usize].pts))).map_or(f32::NAN, |&b| self.pads[b as usize])
+        if let Some(&b) = l.and_then(|l| l.iter().find(|&&b| geom::point_in_polygon([x, z], &self.map.buildings[b as usize].pts))) {
+            return self.pads[b as usize];
+        }
+        let over = self.map.passages.iter().position(|p| geom::point_in_polygon([x, z], &p.b.pts));
+        over.and_then(|i| self.passage_pads.get(i).copied()).unwrap_or(f32::NAN)
     }
 
     /// The plinths under buildings lifted clear of the land on their downhill side
