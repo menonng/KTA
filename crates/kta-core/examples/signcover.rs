@@ -6,7 +6,7 @@
 //! WALLS=main (or minor) measures instead the street walls with no shop front on a main road (or
 //! a back street) of buildings that are not apartment blocks (kta_core::streetwall, docs (75);
 //! the client's use sites are not known here); WALLS=shopmain the shop walls on a main road.
-//! The map is read as the game reads it: shops thinned by kta_core::shopsense (docs (96));
+//! The map is read as the game reads it: shops thinned by kta_core::shopsense (docs (99));
 //! RAW=1 measures the tiles as they are.
 //! Usage: signcover <tiles_dir> <region> [x,z,r ...]   (no points: the whole map)
 use kta_core::{data, streetwall};

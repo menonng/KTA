@@ -1,4 +1,4 @@
-//! Which buildings may carry shop signs (docs (96)).
+//! Which buildings may carry shop signs (docs (99)).
 //!
 //! The data tool gave a shop front to a share of the street buildings by lot: 92 % of the ones of
 //! unknown use, 35 % of the houses, and filled every street wall of theirs with fascias. The shop
@@ -269,20 +269,27 @@ pub fn sites(m: &mut MapData, complexes: &[f32], uses: &[f32], campus: &[f32]) -
         }
         for a in &c.annex {
             if let Some(bi) = complex::match_at(m, &ix, a.0) {
-                out[bi as usize] = out[bi as usize].max(site::GROUND);
+                // (a guard house or the residents' hall: no shop)
+                let v = if m.buildings[bi as usize].shop { site::GROUND } else { site::BARE };
+                if out[bi as usize] == site::FREE {
+                    out[bi as usize] = v;
+                }
             }
         }
     }
     let rows: Vec<&[f32]> = uses.chunks_exact(4).collect();
     let boxes: Vec<(P2, P2)> = rows.iter().map(|r| ([r[0] - 1.0, r[1] - 1.0], [r[0] + 1.0, r[1] + 1.0])).collect();
     let ix = complex::Index::within(m, Some(&boxes));
+    let mut taken = std::collections::HashSet::new();
     for r in rows {
         let p = [r[0], r[1]];
         // (the first building not yet taken, as World::set_uses goes about it)
         for bi in ix.buildings([p[0] - 0.5, p[1] - 0.5], [p[0] + 0.5, p[1] + 0.5]) {
             let b = &m.buildings[bi as usize];
-            if b.kind != kind::APARTMENT && point_in_polygon(p, &b.pts) {
-                out[bi as usize] = if r[3] as u32 & 1 != 0 { site::BARE } else { site::GROUND };
+            if b.kind != kind::APARTMENT && !taken.contains(&bi) && point_in_polygon(p, &b.pts) {
+                taken.insert(bi);
+                // (a hospital or hotel with no shop under it: nothing of the map's)
+                out[bi as usize] = if r[3] as u32 & 1 != 0 || !b.shop { site::BARE } else { site::GROUND };
                 break;
             }
         }
