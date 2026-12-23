@@ -165,7 +165,10 @@ try {
           if (rivals) {
             const R = k.acts.side.races.runners.map((r) => ({ al: (r.car.x - x) * fx + (r.car.z - z) * fz, si: (r.car.x - x) * fz - (r.car.z - z) * fx, v: r.car.v }));
             const gap = (o) => R.reduce((m, r) => (r.al > -5 && r.al < m && Math.abs(r.si - o) < 2.5 ? r.al : m), 99);
-            if (gap(want) < 8 + v) want = [0, 3.2, -3.2].reduce((b, o) => (gap(o) > gap(b) + 4 ? o : b), want);
+            // (a lane beside only where the whole car stays on the carriageway for the next 45 m)
+            const road = (o) => { for (let j = i; j < Math.min(P.length, i + 45); j += 3) for (const e of [-1.2, 0, 1.2]) { const q = Math.fround(P[j][0] + Math.cos(yaw[j]) * (o + e)), w = Math.fround(P[j][1] - Math.sin(yaw[j]) * (o + e)), r = k.game.resolve_circle(q, w, 0.4); if (k.game.ground_y(q, w) > 0.09 || Math.hypot(r[0] - q, r[1] - w) > 0.02) return false; } return true; };
+            if (want && !road(want)) want = 0;
+            if (gap(want) < 8 + v) want = [0, 3.2, -3.2].reduce((b, o) => (gap(o) > gap(b) + 4 && (!o || road(o)) ? o : b), want);
             else if (want && gap(0) > 60) want = 0;
             const g = gap(want);
             if (g < 8 + v * 0.8) vt = Math.min(vt, Math.max(0, (R.find((r) => r.al === g)?.v ?? 0) + (g - 8) * 0.5));
@@ -374,15 +377,20 @@ try {
       // the records page: open it by hand, then ask the way to the first race
       const r = await ev(async () => {
         const T = window.__T, wait = () => T.sleep(400);
+        // (stepped by hand: a free-running slow renderer leaves no time for the screenshot)
+        T.begin();
         T.key('ArrowUp');
+        await T.tick(20);
         await wait();
         const app = [...document.querySelectorAll('.ph-app')].find((q) => q.textContent.includes('내 기록'));
         app?.click();
+        await T.tick(20);
         await wait();
         return { app: !!app, text: document.querySelector('.rec')?.innerText.replace(/\n+/g, ' | ') };
       });
       log('phone', JSON.stringify(r));
-      await p.screenshot({ path: `${OUT}/${TAG}_phone.jpg`, quality: 88, type: 'jpeg' });
+      await shot('phone', true);
+      await ev(() => window.__T.end());
       log('way', JSON.stringify(await ev(async () => { document.querySelector('.rec button').click(); await window.__T.sleep(1500); return { toast: window.__T.toasts.slice(-1), open: !!document.querySelector('.phone.on'), nav: window.__kta.nav.state?.() }; })).slice(0, 400));
     }
     if (scene === 'front') {
