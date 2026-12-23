@@ -1,5 +1,5 @@
 //! `kta-datatool --patch-buildings <tiles_dir> <region> <buildings.json> [--dry]`: takes out the
-//! buildings that no longer stand and puts in those the national register lacks, as listed by
+//! buildings that no longer stand, puts in those the national register lacks and corrects heights, as listed by
 //! tools/world/mapcheck/buildpatch.py. Can be run again on patched tiles: a removed building is
 //! found by place and height, an added one is known by its seed. Run it before `--patch-setback`
 //! and `--patch-roadclear`, which cut the new outlines back off the streets.
@@ -119,6 +119,26 @@ pub fn patch_buildings(args: &[String]) {
         });
     }
 
+    // Heights that OSM gives in storeys and the register had wrong.
+    let mut raised = 0;
+    for r in list["height"].as_array().into_iter().flatten() {
+        let v = numbers(r);
+        let p = [v[0], v[1]];
+        let c = tile_of(p);
+        for (ij, &ti) in &at {
+            if (ij.0 - c.0).abs() > 1 || (ij.1 - c.1).abs() > 1 {
+                continue;
+            }
+            for b in tiles[ti].2.buildings.iter_mut() {
+                if (b.height - v[2]).abs() < SAME_H && point_in_polygon(p, &b.pts) {
+                    b.height = v[3];
+                    b.levels = ((v[3] - 0.6) / 3.3).round().clamp(1.0, 255.0) as u8;
+                    raised += 1;
+                }
+            }
+        }
+    }
+
     // In: with the street walls and shop fronts of the full build's rules.
     let mut roads: HashMap<(i32, i32), Vec<(P2, P2, f32)>> = HashMap::new();
     for (_, _, m, _) in &tiles {
@@ -169,7 +189,7 @@ pub fn patch_buildings(args: &[String]) {
     let kept: Vec<Vec<P2>> = tiles.iter().flat_map(|t| t.2.buildings.iter().map(|b| b.pts.clone())).collect();
     let kept: Vec<&[P2]> = kept.iter().map(|v| v.as_slice()).collect();
     let signs: usize = if gone.is_empty() { 0 } else { tiles.iter_mut().map(|t| kta_core::setback::drop_signs(&mut t.2.signs, &gone, &kept)).sum() };
-    eprintln!("{} buildings out (of {listed} listed) with {signs} signs; {added} in, {there} already there, {outside} outside the tiles, {trees} trees under them gone", gone.len());
+    eprintln!("{} buildings out (of {listed} listed) with {signs} signs; {added} in, {there} already there, {outside} outside the tiles, {trees} trees under them gone; {raised} heights raised", gone.len());
     if dry {
         return;
     }

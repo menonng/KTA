@@ -90,8 +90,12 @@ def main():
         c0=p.representative_point(); a,b0,d,e=p.bounds; pts=[c0]
         if p.area>150: pts+=[t for t in(shapely.Point(a+(d-a)*u,b0+(e-b0)*v) for u in(.25,.75) for v in(.25,.75)) if p.buffer(-1).contains(t)]
         rem.append([b[k]['h']]+[round(v,1) for t in pts for v in(t.x,t.y)])
-    zs=json.load(open(D+'out/zones.json'))
-    doc=dict(_doc='Building changes for the tiles (kta-datatool --patch-buildings), written by tools/world/mapcheck/buildpatch.py. add: buildings the national register lacks, from OpenStreetMap ((c) OpenStreetMap contributors, ODbL 1.0; id: way/relation@version, d: last edit, h: height, e: 1 where the height is an estimate, k: kind, g: 1 in a school 2 on a campus, p: outline x z ... in game metres). remove: [height, x, z, ...]: register buildings that no longer stand, found from OpenStreetMap construction and housing areas and Sentinel-2 images (contains modified Copernicus Sentinel data 2018-2026).',add=add,remove=rem)
+    # heights: the register has a fallback or a podium's height where OSM gives the storeys of the same outline
+    ho=np.where(osm&np.array([bool(hgt(r)) for r in O]))[0]; a_,b_=STRtree(g).query(og[ho],predicate='intersects'); t=shapely.area(shapely.intersection(og[ho[a_]],g[b_])); iou=t/(A[ho[a_]]+shapely.area(g[b_])-t); hts=[]
+    for i,k in zip(a_[iou>.55],b_[iou>.55]):
+        h=hgt(O[ho[i]])
+        if not gone[k] and min(250,h)-b[k]["h"]>6: c0=g[k].representative_point(); hts.append([round(c0.x,1),round(c0.y,1),b[k]['h'],round(min(250,h),1)]); print('raise',name(O[ho[i]]),rid(O[ho[i]]),hts[-1]) if h-b[k]['h']>25 else 0
+    doc=dict(_doc='Building changes for the tiles (kta-datatool --patch-buildings), written by tools/world/mapcheck/buildpatch.py. add: buildings the national register lacks, from OpenStreetMap ((c) OpenStreetMap contributors, ODbL 1.0; id: way/relation@version, d: last edit, h: height, e: 1 where the height is an estimate, k: kind, g: 1 in a school 2 on a campus, p: outline x z ... in game metres). height: [x, z, height in the tiles, height by OSM]. remove: [height, x, z, ...]: register buildings that no longer stand, found from OpenStreetMap construction and housing areas and Sentinel-2 images (contains modified Copernicus Sentinel data 2018-2026).',height=hts,add=add,remove=rem)
     s=json.dumps(doc,ensure_ascii=False,separators=(',',':')).replace('{"id"','\n{"id"').replace('"remove":[','\n"remove":['); open(WT+'tools/world/mapcheck/seoul.buildings.json','w').write(s)
-    print(len(add),'to add,',sum(t['e'] for t in add),'with an estimated height;',len(rem),'to remove;',len(s)//1024,'KB'); [print(v,k) for k,v in cnt.most_common()]
+    print(len(add),'to add,',sum(t['e'] for t in add),'with an estimated height;',len(rem),'to remove;',len(hts),'heights raised;',len(s)//1024,'KB'); [print(v,k) for k,v in cnt.most_common()]
 if __name__=='__main__': main()
