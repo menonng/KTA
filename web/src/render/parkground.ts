@@ -3,6 +3,8 @@
 
 /** Side of a park block (m), and of its ground raster (1 m cells). */
 export const PARK_BLOCK = 250;
+/** Cells a side of an open area's ground raster (render/plains.ts), and their size (m). */
+export const PLAIN_N = 126, PLAIN_CELL = 2;
 
 export function b64bytes(s: string) {
   const bin = atob(s);
@@ -12,9 +14,9 @@ export function b64bytes(s: string) {
 }
 
 /** The block's ground classes from its runs ((length << 4 | class), LEB128). */
-export function decodeGround(s: string) {
+export function decodeGround(s: string, size = PARK_BLOCK * PARK_BLOCK) {
   const b = b64bytes(s);
-  const out = new Uint8Array(PARK_BLOCK * PARK_BLOCK);
+  const out = new Uint8Array(size);
   let o = 0, v = 0, sh = 0;
   for (let i = 0; i < b.length; i++) {
     v |= (b[i] & 127) << sh;

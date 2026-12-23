@@ -58,6 +58,8 @@ impl World {
             for s in self.under.spaces.iter().filter(|s| s.contains(p, 0.0)) {
                 let f = s.floor(p);
                 hole |= s.kind == EXIT_STAIR && s.open_start && s.y1 < s.y0 && s.local(p)[1] < -s.hz + ENT_OPEN_LEN;
+                // (a shaft down from an elevated station, subway.rs F_PORTAL: until its roof is under it)
+                hole |= s.kind != EXIT_STAIR && s.y0.min(s.y1) < -1.0 && s.y0.max(s.y1).abs() < 0.05 && f > -s.clear;
                 // (not where a stair well or a flight takes the floor away)
                 if self.under.floor(p, f).is_some_and(|g| (g - f).abs() < 0.05) {
                     put(f, STATION);

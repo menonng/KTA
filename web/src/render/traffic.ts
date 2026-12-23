@@ -56,6 +56,38 @@ const PATH_STEP = 5;
 const PIECE = 24;
 const SPAWN_CELL = 64;
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+/** Lanes by GRID m cells, each lane in every cell some piece of it comes within `reach` of (lists in the lanes' order). */
+const GRID = 32;
+function lanesBy(lanes: Lane[], reach: number, busOnly: boolean): Map<number, Lane[]> {
+  const cells = new Map<number, Lane[]>();
+  for (const L of lanes) {
+    if (L.busOnly !== busOnly) continue;
+    const p = L.pts;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const x0 = Math.floor((Math.min(p[i], p[i + 2]) - reach) / GRID), x1 = Math.floor((Math.max(p[i], p[i + 2]) + reach) / GRID);
+      const z0 = Math.floor((Math.min(p[i + 1], p[i + 3]) - reach) / GRID), z1 = Math.floor((Math.max(p[i + 1], p[i + 3]) + reach) / GRID);
+      for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) {
+        const k = cellKey(a, b), v = cells.get(k);
+        if (!v) cells.set(k, [L]);
+        else if (v[v.length - 1] !== L) v.push(L);
+      }
+    }
+  }
+  return cells;
+}
+/** Indices of points by cells of `size` m. */
+function pointsBy(pts: { x: number; z: number }[], size: number): Map<number, number[]> {
+  const cells = new Map<number, number[]>();
+  pts.forEach((p, i) => {
+    const k = cellKey(Math.floor(p.x / size), Math.floor(p.z / size)), v = cells.get(k);
+    if (v) v.push(i);
+    else cells.set(k, [i]);
+  });
+  return cells;
+}
+/** People by cells of CROWD m in a square of SIDE x SIDE of them round the player (those outside: in the cells at the edge). */
+const CROWD = 16, SIDE = 48;
+const crowdCell = (v: number) => (v > 0 ? (v < SIDE * CROWD ? (v / CROWD) | 0 : SIDE - 1) : 0);
 /** Beyond this distance from the camera cars use the low-detail mesh. */
 const NEAR_RANGE = 42;
 
@@ -416,6 +448,8 @@ export class Traffic {
   /** Attach junction signals: lanes ending at a signalised junction get a stop line. */
   setSignals(sig: Signals) {
     this.signals = sig;
+    // (each lane's end looks at what is near only: a junction within 26 m, a line within 60 m)
+    const points = pointsBy(sig.points, 32), lines = pointsBy(sig.stopLines, 64);
     for (const L of this.lanes) {
       const m = L.pts.length;
       // (a deck over the junction, a road under it: not its traffic)
@@ -429,26 +463,29 @@ export class Traffic {
       hz /= hl;
       let best = -1;
       let bd = 26;
-      sig.points.forEach((p, i) => {
-        const d = Math.hypot(p.x - ex, p.z - ez);
-        // Ahead of the lane end (the lane runs into this junction).
-        if (d < bd && (p.x - ex) * hx + (p.z - ez) * hz > -1) {
+      const pi = Math.floor(ex / 32), pj = Math.floor(ez / 32);
+      for (let a = pi - 1; a <= pi + 1; a++) for (let b = pj - 1; b <= pj + 1; b++) for (const i of points.get(cellKey(a, b)) ?? []) {
+        const p = sig.points[i], d = Math.hypot(p.x - ex, p.z - ez);
+        // Ahead of the lane end (the lane runs into this junction). (Of two as near the first.)
+        if ((d < bd || (d === bd && i < best)) && (p.x - ex) * hx + (p.z - ez) * hz > -1) {
           bd = d;
           best = i;
         }
-      });
+      }
       if (best < 0) continue;
       const p = sig.points[best];
       // At the line painted across this lane (kta_core props, behind the crossing), the last one
       // before the junction; without one, where the crossing's would be.
       let s = L.len - Math.max(0, p.half + 7.8 - bd);
-      let ds = 1e9;
-      for (const q of sig.stopLines) {
+      let ds = 1e9, first = 1e9;
+      const li = Math.floor(ex / 64), lj = Math.floor(ez / 64);
+      for (let a = li - 1; a <= li + 1; a++) for (let b = lj - 1; b <= lj + 1; b++) for (const i of lines.get(cellKey(a, b)) ?? []) {
+        const q = sig.stopLines[i];
         const dx = q.x - ex, dz = q.z - ez;
         if (dx * dx + dz * dz > 3600 || q.hx * hx + q.hz * hz < 0.8) continue;
         const back = -(dx * hx + dz * hz);
         const side = Math.abs(dx * hz - dz * hx);
-        if (back > -8 && back < ds && side < q.w * 0.5) [ds, s] = [back, L.len - Math.max(0, back)];
+        if (back > -8 && (back < ds || (back === ds && i < first)) && side < q.w * 0.5) (ds = back), (first = i), (s = L.len - Math.max(0, back));
       }
       if (s < 4) continue;
       L.stop = { s, site: p.site, group: sig.groupOf(p.site, hx, hz) };
@@ -480,12 +517,12 @@ export class Traffic {
       }
       return [best, bs];
     };
-    const ways = this.lanes.filter((l) => l.busOnly);
+    const ways = lanesBy(this.lanes, 7.1, true);
     for (const [x, z] of stops) {
       let bd = 7;
       let bl: Lane | null = null;
       let bs = 0;
-      for (const L of ways) {
+      for (const L of ways.get(cellKey(Math.floor(x / GRID), Math.floor(z / GRID))) ?? []) {
         const [d, s] = near(L, x, z);
         if (d < bd) [bd, bl, bs] = [d, L, s];
       }
@@ -501,13 +538,12 @@ export class Traffic {
    * past it on its right-hand side, a stop where the bus's front door comes to the pole.
    */
   setKerbStops(stops: [number, number][]) {
+    const by = lanesBy(this.lanes, 7.6, false);
     for (const [x, z] of stops) {
       let bd = 7.5;
       let bl: Lane | null = null;
       let bs = 0;
-      for (const L of this.lanes) {
-        if (L.busOnly) continue;
-        if (Math.abs(L.pts[0] - x) > L.len + 10 && Math.abs(L.pts[1] - z) > L.len + 10) continue;
+      for (const L of by.get(cellKey(Math.floor(x / GRID), Math.floor(z / GRID))) ?? []) {
         for (let i = 0; i + 3 < L.pts.length; i += 2) {
           const ax = L.pts[i], az = L.pts[i + 1];
           const dx = L.pts[i + 2] - ax, dz = L.pts[i + 3] - az;
@@ -628,6 +664,32 @@ export class Traffic {
     return T.sedan;
   }
 
+  /** Is there a car too near to put `car` at this.tmp, in lane `li`? */
+  private taken(car: Mover | null, li: number, L: Lane) {
+    const { x, z, y } = this.tmp;
+    for (const c of this.cars) {
+      const r = c.lane === li ? 14 + L.vmax * 1.6 : 14, dx = c.x - x, dz = c.z - z;
+      if (dx < r && dx > -r && dz < r && dz > -r && c !== car && Math.abs(c.y - y) < LEVEL && Math.hypot(dx, dz) < r) return true;
+    }
+    return false;
+  }
+
+  /** People round the player by cell: where each cell's begin in `people` (offsets into the crowd). */
+  private cellFrom = new Int32Array(SIDE * SIDE + 1);
+  private people = new Int32Array(256);
+  private crowdX = 0;
+  private crowdZ = 0;
+  private sortCrowd(crowd: Float32Array, px: number, pz: number) {
+    const from = this.cellFrom, n = crowd.length >> 2, X = (this.crowdX = px - (SIDE * CROWD) / 2), Z = (this.crowdZ = pz - (SIDE * CROWD) / 2);
+    if (this.people.length < n) this.people = new Int32Array(n * 2);
+    from.fill(0);
+    for (let k = 0; k < n * 4; k += 4) from[crowdCell(crowd[k + 1] - Z) * SIDE + crowdCell(crowd[k] - X)]++;
+    let at = 0;
+    for (let i = 0; i < from.length; i++) from[i] = at += from[i];
+    // (from the back: each cell's keep their order, and its count ends as its beginning)
+    for (let k = n * 4 - 4; k >= 0; k -= 4) this.people[--from[crowdCell(crowd[k + 1] - Z) * SIDE + crowdCell(crowd[k] - X)]] = k;
+  }
+
   /** Place a car on a random lane point, `minD`..`maxD` from (px, pz). */
   private spawn(car: Mover | null, px: number, pz: number, minD: number, maxD: number): Mover | null {
     const ring = this.ringAt(px, pz, minD, maxD);
@@ -648,7 +710,7 @@ export class Traffic {
       laneAt(L, s, this.tmp);
       const d = Math.hypot(this.tmp.x - px, this.tmp.z - pz);
       if (d < minD || d > maxD) continue;
-      if (this.cars.some((c) => c !== car && Math.abs(c.y - this.tmp.y) < LEVEL && Math.hypot(c.x - this.tmp.x, c.z - this.tmp.z) < (c.lane === li ? 14 + L.vmax * 1.6 : 14))) continue;
+      if (this.taken(car, li, L)) continue;
       this.moved = true;
       const t = this.pickType(L);
       const c: Mover = car ?? ({} as Mover);
@@ -789,6 +851,7 @@ export class Traffic {
       if (Math.abs(rx * hz - rz * hx) > hwI + hw + 0.5) return;
       room(along - hlI - hl, Math.max(0, vx * hx + vz * hz), id);
     };
+    if (crowd) this.sortCrowd(crowd, px, pz);
     for (let i = 0; i < n; i++) {
       c = cars[i];
       hx = at[i * 7 + 3];
@@ -854,9 +917,11 @@ export class Traffic {
         // The player's footprint as this car sees it (turned by the difference in heading): a car
         // waiting across the junction, or stopped at an angle, is long across this lane, and was
         // driven into when taken as only its width wide.
-        const [bw, bl] = this.playerBox;
-        const dy = this.playerYaw - c.yaw, cs = Math.abs(Math.cos(dy)), sn = Math.abs(Math.sin(dy));
-        if (Math.abs(px - c.x) < reach && Math.abs(pz - c.z) < reach) test(px, pz, bw * cs + bl * sn, bl * cs + bw * sn, -2, was.vx, was.vz);
+        if (Math.abs(px - c.x) < reach && Math.abs(pz - c.z) < reach) {
+          const [bw, bl] = this.playerBox;
+          const dy = this.playerYaw - c.yaw, cs = Math.abs(Math.cos(dy)), sn = Math.abs(Math.sin(dy));
+          test(px, pz, bw * cs + bl * sn, bl * cs + bw * sn, -2, was.vx, was.vz);
+        }
       }
       for (const o of this.obstacles) if (Math.abs(o.x - c.x) < reach && Math.abs(o.z - c.z) < reach && !(Math.abs((o.y ?? c.y) - c.y) > LEVEL)) test(o.x, o.z, o.hw, o.hl, -4);
       // (people walk at street level)
@@ -874,7 +939,9 @@ export class Traffic {
         const ahead = hlI + 2.6 + (way.n ? 0 : halt), far = Math.max(9, ahead + 0.5, hlI + 2 + eyes * 1.3);
         // (people are looked for off the nose, as before)
         bent = false;
-        for (let k = 0; k < crowd.length; k += 4) {
+        const from = this.cellFrom, i0 = crowdCell(c.x - far - this.crowdX), i1 = crowdCell(c.x + far - this.crowdX), j1 = crowdCell(c.z + far - this.crowdZ);
+        for (let j = crowdCell(c.z - far - this.crowdZ); j <= j1; j++) for (let q = from[j * SIDE + i0], e = from[j * SIDE + i1 + 1]; q < e; q++) {
+          const k = this.people[q];
           const x = crowd[k];
           const z = crowd[k + 1];
           // People walk the pavements and wait at the kerbs: only somebody right in front of the

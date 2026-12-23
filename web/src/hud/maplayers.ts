@@ -2,7 +2,7 @@
 // apartment complexes, streams, railways, the lines underground, roads in tunnels. Each comes from
 // the layer that builds it in the world, handed over when that has loaded (main.ts), so the maps
 // follow the world instead of keeping a list of their own.
-import { PARK_BLOCK, decodeGround } from '../render/parkground';
+import { PARK_BLOCK, PLAIN_CELL, PLAIN_N, decodeGround } from '../render/parkground';
 
 type Ctx = CanvasRenderingContext2D;
 interface Box { x0: number; z0: number; x1: number; z1: number }
@@ -15,6 +15,8 @@ export interface MapLabel { name: string; x: number; z: number; r: number }
 
 /** Park ground classes (render/parks.ts `G`): lawn, dirt, wood, bed, rubber, paving, court, pad. */
 const GROUND = [0, 0x3b5443, 0x4b4c40, 0x31493b, 0x40583f, 0x584845, 0x4b4a49, 0x3c564d, 0x4b4a49];
+/** Open area classes (render/plains.ts `G`): lawn, soil, trees, planting, turf, -, car park, ballast, building site, yard, -, pond. */
+const OPEN = [0, 0x3b5443, 0x4b4a40, 0x31493b, 0x40583f, 0x3c564d, 0, 0x43484c, 0x46474a, 0x5b4f3d, 0x474a4c, 0, 0x2b4a63];
 const WATER = '#2b4a63';
 
 const boxOf = (p: ArrayLike<number>, o: number, n: number, step = 2, dz = 1): Box => {
@@ -41,6 +43,7 @@ export class MapLayers {
   stations: MapStation[] = [];
   labels: MapLabel[] = [];
   private parks = new Map<string, ParkBlock>();
+  private plains = new Map<string, ParkBlock>();
   private yards: (Shape & { color: string })[] = [];
   private streams: Line[] = [];
   private tunnels: Line[] = [];
@@ -52,6 +55,12 @@ export class MapLayers {
 
   setParks(blocks: ParkBlock[]) {
     for (const b of blocks) this.parks.set(`${b.x0 / PARK_BLOCK},${b.z0 / PARK_BLOCK}`, b);
+    this.onChange();
+  }
+
+  /** The open areas outside the parks (render/plains.ts), building sites among them. */
+  setPlains(blocks: ParkBlock[]) {
+    for (const b of blocks) this.plains.set(`${b.x0 / PARK_BLOCK},${b.z0 / PARK_BLOCK}`, b);
     this.onChange();
   }
 
@@ -132,13 +141,13 @@ export class MapLayers {
     this.onChange();
   }
 
-  private ground(b: ParkBlock, c: HTMLCanvasElement) {
-    c.width = c.height = PARK_BLOCK;
+  private ground(b: ParkBlock, c: HTMLCanvasElement, n = PARK_BLOCK, colors = GROUND) {
+    c.width = c.height = n;
     const g = c.getContext('2d')!;
-    const im = g.createImageData(PARK_BLOCK, PARK_BLOCK), px = new Uint32Array(im.data.buffer);
-    const cls = decodeGround(b.g);
+    const im = g.createImageData(n, n), px = new Uint32Array(im.data.buffer);
+    const cls = decodeGround(b.g, n * n);
     for (let i = 0; i < cls.length; i++) {
-      const v = GROUND[cls[i]];
+      const v = colors[cls[i]];
       if (v) px[i] = 0xff000000 | ((v & 255) << 16) | (v & 0xff00) | (v >> 16);
     }
     g.putImageData(im, 0, 0);
@@ -155,7 +164,8 @@ export class MapLayers {
     let k = 0;
     for (let i = Math.floor(b.x0 / S); i <= Math.floor(b.x1 / S); i++)
       for (let j = Math.floor(b.z0 / S); j <= Math.floor(b.z1 / S); j++) {
-        const p = this.parks.get(`${i},${j}`);
+        const p = this.parks.get(`${i},${j}`), o = this.plains.get(`${i},${j}`);
+        if (o) c.drawImage(this.ground(o, this.scratch, PLAIN_N, OPEN), o.x0, o.z0, PLAIN_N * PLAIN_CELL, PLAIN_N * PLAIN_CELL);
         if (!p) continue;
         c.drawImage(this.ground(p, this.scratch), p.x0, p.z0, S, S);
         if (++k % 4 === 0) yield;
@@ -204,6 +214,14 @@ export class MapLayers {
     }
   }
 
+  private kept(key: string, b: ParkBlock, n?: number, colors?: number[]) {
+    let im = this.near.get(key);
+    if (im) this.near.delete(key); // (put back last: the first ones go)
+    else im = this.ground(b, document.createElement('canvas'), n, colors);
+    this.near.set(key, im);
+    return im;
+  }
+
   /** The minimap's share: the same, at once, the parks' pictures kept for the few blocks around. */
   minimapUnder(c: Ctx, b: Box) {
     this.bankParks(c, b);
@@ -211,16 +229,12 @@ export class MapLayers {
     const S = PARK_BLOCK;
     for (let i = Math.floor(b.x0 / S); i <= Math.floor(b.x1 / S); i++)
       for (let j = Math.floor(b.z0 / S); j <= Math.floor(b.z1 / S); j++) {
-        const key = `${i},${j}`, p = this.parks.get(key);
-        if (!p) continue;
-        let im = this.near.get(key);
-        if (im) this.near.delete(key); // (put back last: the first ones go)
-        else im = this.ground(p, document.createElement('canvas'));
-        this.near.set(key, im);
-        c.drawImage(im, p.x0, p.z0, S, S);
+        const key = `${i},${j}`, p = this.parks.get(key), o = this.plains.get(key);
+        if (o) c.drawImage(this.kept(`o${key}`, o, PLAIN_N, OPEN), o.x0, o.z0, PLAIN_N * PLAIN_CELL, PLAIN_N * PLAIN_CELL);
+        if (p) c.drawImage(this.kept(key, p), p.x0, p.z0, S, S);
       }
     for (const [key, im] of this.near) {
-      if (this.near.size <= 9) break;
+      if (this.near.size <= 18) break;
       im.width = im.height = 0;
       this.near.delete(key);
     }
@@ -250,6 +264,6 @@ export class MapLayers {
   }
 
   stats() {
-    return { parks: this.parks.size, yards: this.yards.length, streams: this.streams.length, tunnels: this.tunnels.length, tracks: this.tracks.length, under: this.under.length, stations: this.stations.length, labels: this.labels.length };
+    return { parks: this.parks.size, plains: this.plains.size, yards: this.yards.length, streams: this.streams.length, tunnels: this.tunnels.length, tracks: this.tracks.length, under: this.under.length, stations: this.stations.length, labels: this.labels.length };
   }
 }

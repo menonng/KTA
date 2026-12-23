@@ -185,6 +185,41 @@ fn main() {
         }
     }
 
+    // Transfers: every escalator and walkway one rides, the two shafts down through the street from
+    // an elevated station among them, along each of its lanes both ways (one of them against it).
+    let mut belts = Tally::new("escalators, walkways and shafts of transfers");
+    let mut asked = Tally::new("what stands there is on the station's level");
+    let feats: Vec<[f32; 7]> = w.under.features.chunks(7).map(|f| [f[0], f[1], f[2], f[3], f[4], f[5], f[6]]).filter(|f| f[0] == subway::F_RIDE || f[0] == subway::F_WALKWAY).collect();
+    for f in &feats {
+        let (rise, hw) = if f[0] == subway::F_RIDE { (f[6], subway::RIDE_HW) } else { (0.0, f[6] * 0.5) };
+        let (s, c) = f[4].sin_cos();
+        let at = |u: f32, v: f32| [f[1] + u * c + v * s, f[3] - u * s + v * c];
+        for lane in [-0.5f32, 0.5] {
+            let ends = [(at(lane * hw, -f[5] * 0.5 - 0.6), f[2]), (at(lane * hw, f[5] * 0.5 + 0.6), f[2] + rise)];
+            for (a, b) in [(ends[0], ends[1]), (ends[1], ends[0])] {
+                let k = w.spawn_at(a.0[0], a.0[1], a.1);
+                w.player.state[4] = 0.0;
+                let (mut street, mut off) = (0, 0.0f32);
+                let got = walk(&mut w, &[a.0, b.0], 1.0 / 60.0, 0.0, |w| {
+                    let s = &w.player.state;
+                    street += !w.underground as u32;
+                    off = off.max(w.under.floor([s[0], s[2]], s[1]).map_or(9.0, |f| (f - s[1]).abs()));
+                });
+                let y = w.player.state[1];
+                let (dx, dz) = (w.player.state[0] - f[1], w.player.state[2] - f[3]);
+                let (u, v) = (dx * c - dz * s, dx * s + dz * c);
+                belts.add(k == kta_core::level::STATION && got && street == 0 && off < TOL && (y - b.1).abs() < 0.4, || format!("({:.0}, {:.0}) {:.1} -> {:.1}, lane {lane}: level {k}, got {got}, y {y:.2}, {street} frames on the street, off {off:.2}, stopped at {u:.2} across, {v:.2} along of {:.2}", f[1], f[3], a.1, b.1, f[5] * 0.5));
+            }
+            // (a centimetre inside the ends: on the very edge of two floors rounding finds neither)
+            for n in 0..=20 {
+                let t = (n as f32 / 20.0).clamp(0.01 / f[5], 1.0 - 0.01 / f[5]);
+                let (p, y) = (at(lane * hw, f[5] * (t - 0.5)), f[2] + rise * t);
+                let (g, k) = w.floor_under(p, y);
+                asked.add(k == kta_core::level::STATION && (g - y).abs() < 0.1, || format!("({:.0}, {:.0}) at {y:.2}: floor {g:.2}, level {k}", p[0], p[1]));
+            }
+        }
+    }
+
     // Decks: a car driven up on to them, as play.ts moves it (vehicle_deck, place_player): the
     // height the core tells everything else, then the driver getting out up there.
     let mut drive = Tally::new("driving on a deck: the height the core holds");
@@ -227,7 +262,7 @@ fn main() {
         println!("  {s}");
     }
     let mut bad = 0;
-    for t in [steady, spike, jump, drop, late, over, below, drive, out_of] {
+    for t in [steady, spike, jump, drop, late, over, below, belts, asked, drive, out_of] {
         println!("{:<48} {:>5}, wrong {}", t.name, t.all, t.bad);
         bad += t.bad;
     }

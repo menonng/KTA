@@ -21,7 +21,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm';
 import { bmMaterial, canvasTexture, lazyCanvasTexture, type BmTexId } from './bmtex';
-import { dongAt, fireNameAt } from '../sim/dongs';
+import { dongAt, fireNameAt, loadDongs } from '../sim/dongs';
 import { areaAt } from '../world/areas';
 import { edgeDist, flat, frame, hoopGeometry, Lines, sharedMat, metricUV, obb, pitchMarkings, pitchSurface, portalMeshes, standGeometry, area, type GroundFeat, type Portal } from './grounds';
 import { MODEL, type ModelInst } from './models';
@@ -33,6 +33,8 @@ interface RawPlace {
   x: number;
   z: number;
   poly: number[];
+  /** A second outline of the grounds of the place with the same name. */
+  wing?: number;
   /** What OSM maps inside the grounds: pitches, stands, lawns, parking. */
   g?: GroundFeat[];
   /** The campus's buildings (height, outline), for the map board. */
@@ -431,17 +433,30 @@ export class Facilities {
 
   // ---------------------------------------------------------------- names
   private used = new Set<string>();
+  /** Names given, by kind and the map's own name (for the wings). */
+  private given = new Map<string, string>();
   private nameOf(p: RawPlace) {
+    const key = `${p.k}:${p.n}`;
+    const had = p.wing ? this.given.get(key) : undefined;
+    if (had) return had;
+    const n = this.freshName(p);
+    if (p.n) this.given.set(key, n);
+    return n;
+  }
+  private freshName(p: RawPlace) {
     const dong = dongAt(p.x, p.z).replace(/제?\d*동$/, '');
     const uniq = (make: (mid: string) => string) => {
-      for (const mid of ['', '중앙', '제일', '새', '한']) {
+      for (const mid of ['', '중앙', '제일', '새', '한', '윗', '아랫', '동부', '서부', '남부', '북부', '해솔', '가람', '두레', '누리', '한뜻']) {
         const n = make(mid);
         if (!this.used.has(n)) {
           this.used.add(n);
           return n;
         }
       }
-      return make('');
+      for (let k = 2; ; k++) {
+        const n = make(` 제${k}`);
+        if (!this.used.has(n)) return this.used.add(n), n;
+      }
     };
     switch (p.k) {
       case 'police':
@@ -464,6 +479,7 @@ export class Facilities {
     type Raw = { places: RawPlace[]; portals?: Portal[] };
     const [raw] = await Promise.all([
       fetch(`data/${region}.places.json`).then((r) => (r.ok ? (r.json() as Promise<Raw>) : ({ places: [] } as Raw))).catch(() => ({ places: [] }) as Raw),
+      loadDongs(region),
       ...MODELS.map(async (id) => {
         const g = await new GLTFLoader().loadAsync(`models/fac_${id}.glb`);
         this.models.set(id, g.scene);
@@ -503,7 +519,7 @@ export class Facilities {
       if (!door) continue;
       this.addSite(p.x, p.z, p.poly, site);
       const bay = this.bayOf.get(p) ?? undefined;
-      this.list.push({ k: p.k, name, x: p.x, z: p.z, door, bay });
+      if (!(p.wing && this.list.some((q) => q.name === name))) this.list.push({ k: p.k, name, x: p.x, z: p.z, door, bay });
     }
     if (this.obstacles.length) this.game.add_obstacles(new Float32Array(this.obstacles));
     // The footprint index served the placing above (about 17 MB of objects on the full map); a
@@ -1462,7 +1478,7 @@ export class Facilities {
       mats.forEach((m, i) => im.setMatrixAt(i, m));
       im.castShadow = true;
       im.receiveShadow = true;
-      im.frustumCulled = false;
+      im.computeBoundingSphere(); // (a fence out of the view, or of the sun's box, is not drawn)
       site.add(im);
     });
   }
