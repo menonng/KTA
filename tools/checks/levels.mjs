@@ -177,6 +177,12 @@ const scenes = {
     const k = window.__kta, T = window.T, { play } = k, out = [];
     const ask = (name, ok, note = '') => out.push([name, ok === null ? null : !!ok, String(note)]);
     k.stationNow();
+    if (window.__spot) {
+      // (SPOT=dz,dx: is there a floor to stand on at that spot of the hall, and where is he after asking?)
+      const [dz, dx] = window.__spot, got = k.station('concourse', dz, dx);
+      await T.frames(4);
+      out.push([`station: spot ${dz}, ${dx}`, null, `placed ${got}, y ${T.pv()[1].toFixed(2)}`]);
+    }
     if (!(await T.station('concourse'))) return [['station: in the hall', null, 'no floor found there']];
     let [x, y, z] = T.pv();
     ask('station: he stands in the hall', y < -3 && play.d.game.underground(), `y ${y.toFixed(2)} at (${x.toFixed(0)}, ${z.toFixed(0)})`);
@@ -363,6 +369,7 @@ const errs = [];
 try {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   p.on('pageerror', (e) => errs.push(String(e.stack ?? e).slice(0, 400)));
+  await p.addInitScript((spot) => (window.__spot = spot), process.env.SPOT?.split(',').map(Number) ?? null);
   await p.addInitScript(() => {
     window.__nodraw = false;
     const G = WebGL2RenderingContext.prototype;
