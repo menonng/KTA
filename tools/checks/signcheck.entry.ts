@@ -215,9 +215,7 @@ export async function run(e: Env): Promise<number> {
       r[roof ? 5 : across ? 4 : s.y < 4.6 ? 1 : s.fill ? 3 : 2]++;
       if (b.forbidden && !(b.may && !s.fill)) fault('forbidden', s, b);
       if (roof) continue;
-      // (a hospital or hotel in a block: its layer clears the shop flags, the map's shops below stay)
-      const below = b.used && !bare.has(b) && !s.fill && s.y < 4.6;
-      if ((b.shop[w.i] === 0 && !below) || b.shop[w.i] === 2) fault('blank', s, b);
+      if (b.shop[w.i] === 0 || b.shop[w.i] === 2) fault('blank', s, b);
       const reach = across ? s.w / 2 + 0.75 : s.mount === 1 || s.mount === 2 ? 0.3 : 0.62;
       if (off > reach || off < -0.05) fault('floating', s, b), e.env.EG && eg.floating.length < 7 && eg.floating.push(`   off ${off.toFixed(2)} u ${u.toFixed(2)} of ${w.len.toFixed(2)}`);
       if (!across && (u - s.w / 2 < -0.12 || u + s.w / 2 > w.len + 0.12)) fault('edge', s, b);

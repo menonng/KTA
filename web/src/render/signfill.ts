@@ -263,7 +263,7 @@ export function makeSignFill(atlas: SignAtlas) {
         continue;
       }
       // a wall that faces no street, or an apartment block's gable: nothing hangs there
-      if (flag === 0 && b.site === 0) continue;
+      if (flag === 0) continue;
       if (flag === 2 || w.len < 1.2) continue;
       if (s.vertical && s.mount === 0) standing.push(q);
       else if (s.mount === 0 && s.y >= 4.6) upper.push(q);
