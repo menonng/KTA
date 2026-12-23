@@ -365,6 +365,10 @@ pub const STATION_LINKS: &[StationRow] = &[
         exits: &[(6, &[1, 2, 3, 4, 5]), (30, &[6]), (31, &[7, 8, 9])],
         ..STATION
     },
+    // One line each, but two halls at the platform's ends that only the platform joins (역 안내도
+    // 2534, 0424). The gap is the least that keeps them apart, not its real length.
+    StationRow { name: "광화문", boxes: &[BoxRow { line: 5, gap: [-14.0, 14.0], ..BOX }], ..STATION },
+    StationRow { name: "명동", boxes: &[BoxRow { line: 4, gap: [-14.0, 14.0], ..BOX }], ..STATION },
     // Elevated line 2: down from inside its gates to the other line's gate floor. (The real shafts
     // stand beside the viaduct; here they stand under it, where the map has room.)
     StationRow {
