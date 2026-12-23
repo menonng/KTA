@@ -133,7 +133,6 @@ fn drop_on(m: &mut MapData, list: &[(u32, Leave)]) -> usize {
             return match leave {
                 Leave::Nothing => false,
                 Leave::Ground => s.y < 4.6 && s.mount != 5,
-                // (what stands at a made-up front's door goes with it: only fascias stay)
                 Leave::Mapped => s.y < 4.6 && s.mount == 0 && !made_up(s, along, len),
             };
         }
@@ -156,22 +155,24 @@ pub fn tame(m: &mut MapData, zones: &[u8]) -> (usize, usize) {
     if cells.is_empty() {
         return (0, 0);
     }
-    // those with a shop the map has
+    // whose each sign is, and those with a shop the map has
     let mut mapped = vec![false; m.buildings.len()];
+    let mut whose: Vec<(u32, bool)> = Vec::with_capacity(m.signs.len());
     for s in &m.signs {
-        if s.mount != 0 || s.vertical || s.y > 4.6 || s.h < 0.5 {
-            continue;
-        }
-        let Some(v) = cells.get(&((s.x / C).floor() as i32, (s.z / C).floor() as i32)) else { continue };
-        for &bi in v {
+        let mut on = (u32::MAX, false);
+        for &bi in cells.get(&((s.x / C).floor() as i32, (s.z / C).floor() as i32)).map_or(&[][..], |v| v) {
             if let Some((_, along, len)) = wall_of(s, &m.buildings[bi as usize]) {
-                mapped[bi as usize] |= !made_up(s, along, len);
+                // (what stands at a made-up front's door goes with it: only fascias stay)
+                let real = s.mount == 0 && !s.vertical && s.y <= 4.6 && s.h >= 0.5 && !made_up(s, along, len);
+                mapped[bi as usize] |= real;
+                on = (bi, real);
                 break;
             }
         }
+        whose.push(on);
     }
-    let mut main_cells: Option<Vec<bool>> = None;
-    let mut list = Vec::new();
+    let main_roads = MainRoads::new(m);
+    let mut left: Vec<Option<Leave>> = vec![None; m.buildings.len()];
     let mut n = 0;
     for bi in 0..m.buildings.len() {
         let b = &m.buildings[bi];
@@ -185,8 +186,7 @@ pub fn tame(m: &mut MapData, zones: &[u8]) -> (usize, usize) {
         } else if mapped[bi] {
             None
         } else {
-            let main = main_cells.get_or_insert_with(|| main_near(m))[bi];
-            let b = &m.buildings[bi];
+            let main = main_roads.near(b);
             (draw(b, 17) >= keep_share(b.kind, zones[bi], main)).then_some(Leave::Nothing)
         };
         let Some(leave) = leave else { continue };
@@ -194,41 +194,52 @@ pub fn tame(m: &mut MapData, zones: &[u8]) -> (usize, usize) {
             m.buildings[bi].shop = false;
             n += 1;
         }
-        list.push((bi as u32, leave));
+        left[bi] = Some(leave);
     }
-    let gone = drop_on(m, &list);
-    (n, gone)
+    let before = m.signs.len();
+    let mut k = 0;
+    m.signs.retain(|_| {
+        let (bi, real) = whose[k];
+        k += 1;
+        bi == u32::MAX || left[bi as usize].is_none_or(|l| l == Leave::Mapped && real)
+    });
+    (n, before - m.signs.len())
 }
 
-/// Whether a building stands on a main road: one within 14 m of its first street wall's middle.
-fn main_near(m: &MapData) -> Vec<bool> {
+/// The main roads on a grid of 64 m.
+struct MainRoads(FastMap<(i32, i32), Vec<(P2, P2, f32)>>);
+
+impl MainRoads {
+    fn new(m: &MapData) -> Self {
     let mut near: FastMap<(i32, i32), Vec<(P2, P2, f32)>> = FastMap::default();
-    for r in &m.roads {
-        if !crate::streetwall::is_main(r.kind, r.width) {
-            continue;
-        }
-        let pad = r.width * 0.5 + 14.0;
-        let c = |v: f32| (v / 64.0).floor() as i32;
-        for s in r.pts.windows(2) {
-            for x in c(s[0][0].min(s[1][0]) - pad)..=c(s[0][0].max(s[1][0]) + pad) {
-                for z in c(s[0][1].min(s[1][1]) - pad)..=c(s[0][1].max(s[1][1]) + pad) {
-                    near.entry((x, z)).or_default().push((s[0], s[1], pad));
+        for r in &m.roads {
+            if !crate::streetwall::is_main(r.kind, r.width) {
+                continue;
+            }
+            let pad = r.width * 0.5 + 14.0;
+            let c = |v: f32| (v / 64.0).floor() as i32;
+            for s in r.pts.windows(2) {
+                for x in c(s[0][0].min(s[1][0]) - pad)..=c(s[0][0].max(s[1][0]) + pad) {
+                    for z in c(s[0][1].min(s[1][1]) - pad)..=c(s[0][1].max(s[1][1]) + pad) {
+                        near.entry((x, z)).or_default().push((s[0], s[1], pad));
+                    }
                 }
             }
         }
+        MainRoads(near)
     }
-    m.buildings
-        .iter()
-        .map(|b| {
-            let n = b.pts.len();
-            (0..n).filter(|&i| b.street.get(i).copied().unwrap_or(false)).any(|i| {
-                let (p, q) = (b.pts[i], b.pts[(i + 1) % n]);
-                let c = [(p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5];
-                near.get(&((c[0] / 64.0).floor() as i32, (c[1] / 64.0).floor() as i32))
-                    .is_some_and(|v| v.iter().any(|&(a, b, pad)| crate::geom::dist2(c, crate::geom::closest_on_segment(c, a, b).0) < pad * pad))
-            })
+
+    /// Whether a building stands on a main road: one within 14 m of a street wall's middle.
+    fn near(&self, b: &Building) -> bool {
+        let n = b.pts.len();
+        (0..n).filter(|&i| b.street.get(i).copied().unwrap_or(false)).any(|i| {
+            let (p, q) = (b.pts[i], b.pts[(i + 1) % n]);
+            let c = [(p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5];
+            self.0
+                .get(&((c[0] / 64.0).floor() as i32, (c[1] / 64.0).floor() as i32))
+                .is_some_and(|v| v.iter().any(|&(a, b, pad)| crate::geom::dist2(c, crate::geom::closest_on_segment(c, a, b).0) < pad * pad))
         })
-        .collect()
+    }
 }
 
 /// What the sign layer may do on a building, from the overlays (bits 3-4 of `World::wall_roads`).

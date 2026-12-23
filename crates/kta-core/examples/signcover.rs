@@ -6,6 +6,8 @@
 //! WALLS=main (or minor) measures instead the street walls with no shop front on a main road (or
 //! a back street) of buildings that are not apartment blocks (kta_core::streetwall, docs (75);
 //! the client's use sites are not known here); WALLS=shopmain the shop walls on a main road.
+//! The map is read as the game reads it: shops thinned by kta_core::shopsense (docs (96));
+//! RAW=1 measures the tiles as they are.
 //! Usage: signcover <tiles_dir> <region> [x,z,r ...]   (no points: the whole map)
 use kta_core::{data, streetwall};
 
@@ -23,7 +25,12 @@ fn main() {
             Some(b) => b.merge(m),
         }
     }
-    let m = map.unwrap();
+    let mut m = map.unwrap();
+    if std::env::var("RAW").is_err() {
+        let zones = kta_core::mesh::zones(&m);
+        let (n, gone) = kta_core::shopsense::tame(&mut m, &zones);
+        println!("made-up shops closed: {n} buildings, {gone} signs");
+    }
     let all: Vec<u32> = (0..m.roads.len() as u32).collect();
     let roads = streetwall::Roads::new(&m, &all);
     // the wall class facade_cell gives (1 shop front, 3 / 4 street wall without one, 0 other)
