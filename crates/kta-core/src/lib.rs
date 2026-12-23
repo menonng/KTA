@@ -1332,7 +1332,10 @@ impl World {
                 let y = self.player.state[1];
                 let g: *const SegGrid = self.off_grid(prev, y);
                 // (the grids are not touched by the player's step)
-                self.player.step(unsafe { &*g }, y, h, bits, fwd);
+                // (wading: slower the deeper the stream)
+                let wet = self.map.streams.as_ref().map_or(0.0, |c| c.wade(prev, self.map.land.as_deref()));
+                let slow = if wet > 0.08 && self.level_y(prev, y, 0.4).is_some() { 0.62 } else { 1.0 };
+                self.player.step(unsafe { &*g }, y, h * slow, bits, fwd);
                 let p = [self.player.state[0], self.player.state[2]];
                 if self.level_y(p, y, 1.0).is_none() && self.stream_bed(p, y).is_none() {
                     if y.abs() < 0.8 {

@@ -457,6 +457,91 @@ impl Channels {
         [lerp(a.c[0], b.c[0], t) + lerp(a.n[0], b.n[0], t) * d, lerp(a.c[1], b.c[1], t) + lerp(a.n[1], b.n[1], t) * d]
     }
 
+    /// Sections a..=b of a stream for the renderer, `SECTION` numbers each: x, z, normal, opening
+    /// each side, wall each side, water level, then per side the profile (distance, height) x 8
+    /// and the walk's edges (-1: none).
+    pub fn sections(&self, stream: usize, a: usize, b: usize, land: Option<&crate::terrain::Terrain>) -> Vec<f32> {
+        let mut o = Vec::new();
+        let Some(st) = self.streams.get(stream) else { return o };
+        for i in a..=b.min(st.secs.len() - 1) {
+            let q = &st.secs[i];
+            let wy = q.water_y();
+            o.extend([q.c[0], q.c[1], q.n[0], q.n[1], q.o[0], q.o[1], q.w[0], q.w[1], wy + self.lift(stream, i, 0.0, wy, land)]);
+            for k in 0..2 {
+                let sg = if k == 0 { -1.0 } else { 1.0 };
+                for [d, y] in q.profile(st.form, k) {
+                    o.extend([d, y + self.lift(stream, i, d * sg, y, land)]);
+                }
+                let w = q.walk(st.form, k).unwrap_or([-1.0; 2]);
+                o.extend(w);
+            }
+        }
+        o
+    }
+
+    /// The levelling of `height` at section `i`, distance `d`.
+    fn lift(&self, stream: usize, i: usize, d: f32, y: f32, land: Option<&crate::terrain::Terrain>) -> f32 {
+        let q = &self.streams[stream].secs[i];
+        let h = if i + 1 < self.streams[stream].secs.len() { Hit { stream, i, t: 0.0, s: 0.0, d } } else { Hit { stream, i: i - 1, t: 1.0, s: 0.0, d } };
+        self.level(&h, [q.c[0] + q.n[0] * d, q.c[1] + q.n[1] * d], y, land)
+    }
+
+    /// The openings as a cut mask of n x n cells from (x0, z0): a signed distance to the edge over
+    /// +-`range` m in a byte (128 the edge, more inside). Only the segments in `on` (stream << 16
+    /// | segment) are cut: those the renderer has built.
+    pub fn mask(&self, x0: f32, z0: f32, n: usize, c: f32, range: f32, on: &[u32]) -> Vec<u8> {
+        let mut m = vec![0u8; n * n];
+        for &q in on {
+            let (k, i) = ((q >> 16) as usize, (q & 0xffff) as usize);
+            let Some(st) = self.streams.get(k) else { continue };
+            if i + 1 >= st.secs.len() {
+                continue;
+            }
+            let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+            for e in [&st.secs[i], &st.secs[i + 1]] {
+                for (sg, w) in [(-1.0, e.o[0]), (1.0, e.o[1])] {
+                    for j in 0..2 {
+                        let v = e.c[j] + e.n[j] * (w + range) * sg;
+                        lo[j] = lo[j].min(v);
+                        hi[j] = hi[j].max(v);
+                    }
+                }
+            }
+            let ix = |v: f32, o: f32| ((v - o) / c).floor().clamp(0.0, n as f32) as usize;
+            for zi in ix(lo[1], z0)..(ix(hi[1], z0) + 1).min(n) {
+                for xi in ix(lo[0], x0)..(ix(hi[0], x0) + 1).min(n) {
+                    let p = [x0 + (xi as f32 + 0.5) * c, z0 + (zi as f32 + 0.5) * c];
+                    let (a, b) = (&st.secs[i], &st.secs[i + 1]);
+                    let (q, t) = closest_on_segment(p, a.c, b.c);
+                    let _ = q;
+                    let ce = [lerp(a.c[0], b.c[0], t), lerp(a.c[1], b.c[1], t)];
+                    let nn = [lerp(a.n[0], b.n[0], t), lerp(a.n[1], b.n[1], t)];
+                    let d = (p[0] - ce[0]) * nn[0] + (p[1] - ce[1]) * nn[1];
+                    let side = (d > 0.0) as usize;
+                    // (past the segment's ends: its neighbour's cell, if that one is built)
+                    let over = ((p[0] - ce[0]) * nn[1] - (p[1] - ce[1]) * nn[0]).abs();
+                    let mut sd = (lerp(a.o[side], b.o[side], t) - d.abs()).min(0.75 * c - over);
+                    if sd <= -range {
+                        continue;
+                    }
+                    if let Some(l) = self.dgrid.get(&cell(p)) {
+                        for &(k, i) in l {
+                            let e = &self.decks[k as usize];
+                            let (a, b) = (e.pts[i as usize], e.pts[i as usize + 1]);
+                            let (q, _) = closest_on_segment(p, a, b);
+                            let left = (b[1] - a[1]) * (p[0] - a[0]) - (b[0] - a[0]) * (p[1] - a[1]) > 0.0;
+                            sd = sd.min(dist2(q, p).sqrt() - if left { e.l } else { e.r });
+                        }
+                    }
+                    let v = (128.0 + sd / range * 127.0).clamp(0.0, 255.0) as u8;
+                    let e = &mut m[zi * n + xi];
+                    *e = (*e).max(v);
+                }
+            }
+        }
+        m
+    }
+
     fn open_at(&self, stream: usize, s: f32, side: usize) -> (f32, f32) {
         let st = &self.streams[stream];
         let i = st.s.partition_point(|&v| v <= s).clamp(1, st.s.len() - 1) - 1;

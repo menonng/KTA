@@ -280,7 +280,7 @@ def main():
             s = ln.s[i]
             for side in (0, 1):
                 f = min([o for a, b, o in along[side] if a - 3 <= s <= b + 3 and o > 1.0] or [999.0])
-                free[side].append(min(f - 0.3, e['half']))
+                free[side].append(min(f - 0.7, e['half']))
         # buildings: those standing mostly in the opening go, the others push its edge back
         for bd, pts, sc in bl:
             i = min(max(int(round(sc[0] / total * (n - 1))), 0), n - 1)

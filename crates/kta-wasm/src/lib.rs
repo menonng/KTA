@@ -798,6 +798,16 @@ impl Game {
         self.w.stream_heights(xz, stairs)
     }
 
+    /// Sections a..=b of stream `k`, 45 numbers each (kta_core::channel `sections`).
+    pub fn stream_sections(&self, k: u32, a: u32, b: u32) -> Vec<f32> {
+        self.w.map.streams.as_ref().map_or(Vec::new(), |c| c.sections(k as usize, a as usize, b as usize, self.w.map.land.as_deref()))
+    }
+
+    /// The openings of the segments in `on` as a cut mask (kta_core::channel `mask`).
+    pub fn stream_mask(&self, x0: f32, z0: f32, n: u32, cell: f32, range: f32, on: &[u32]) -> Vec<u8> {
+        self.w.map.streams.as_ref().map_or(Vec::new(), |c| c.mask(x0, z0, n as usize, cell, range, on))
+    }
+
     /// The streams' parapets: style (0 along an opening, 1 along a deck), points, then x, z each.
     pub fn stream_parapets(&self) -> Vec<f32> {
         let mut o = Vec::new();
