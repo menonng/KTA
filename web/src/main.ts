@@ -12,6 +12,8 @@ import { buildEntrances, updateEntrances } from './render/entrance';
 import { drawSkip, skipEmptyDraws } from './render/drawskip';
 import { checkSceneWalk, installSceneWalk, sceneWalk } from './render/scenewalk';
 import { CellCull } from './render/cellcull';
+import { SAVING } from './render/savings';
+import { Occlusion } from './render/occlusion';
 import { installFarShadow } from './render/farshadow';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
@@ -20,6 +22,7 @@ import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, SignView, type SignAtlas, type SignInst } from './render/signs';
+import { surveyedLooks } from './render/signfill';
 import { loadHumans, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
@@ -230,6 +233,7 @@ async function boot() {
   const scene = new THREE.Scene();
   installSceneWalk(scene); // matrices of hidden things are left until they show
   const cellCull = new CellCull(scene); // blocks out of sight are passed over at once
+  const occlusion = new Occlusion(scene); // so is what walls hide
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
   const env = new Environment(scene, renderer);
   RELIEF.uSunL.value = env.sunDirection; // surface relief: the sun in the pavement joints (render/relief.ts)
@@ -241,6 +245,9 @@ async function boot() {
   const carModelsP = loadCarModels(renderer, env.night);
   const texP = loadTextures(renderer);
 
+  // What changes buildings after loading (complexes, uses, campuses) and the surveyed facades: the
+  // signs are settled for them before the first frame (the files are the ones those layers read).
+  const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
@@ -357,8 +364,11 @@ async function boot() {
   await pause('간판');
   // Signs (shop signs, directories, banners, exit signs) from the map data.
   // The artwork streams in after the first frames (about 15 MB of KTX2).
+  const [cxDoc, useDoc, campusDoc, facDoc] = await overlayP;
+  game.settle_signs(new Float32Array(cxDoc?.flat ?? []), new Float32Array((!params.has('nouses') && useDoc?.restyle) || []), new Float32Array((!params.has('nocampus') && campusDoc?.flat) || []));
   const signs = SignView.all(game.signs());
   const signLayer = buildSigns(atlas, signs, env.night);
+  signLayer.setBuildings(game, surveyedLooks(facDoc, (la, lo) => fromLatLon(here, la, lo)));
   scene.add(markSurface(signLayer.group, 'signs'));
   let signTexBytes = 0;
   // (about 50-70 MB: fetched once loading is over, so it does not share the line with the map,
@@ -367,7 +377,6 @@ async function boot() {
   const afterLoad = new Promise<void>((r) => (loaded = r));
   const signsReady = afterLoad.then(() => loadSignTexture(renderer, atlas.pages, atlas.prefix)).then(({ tex, bytes }) => {
     signLayer.setTexture(tex);
-    signLayer.setBuildings(game); // upper-floor and rooftop signs (render/signfill.ts), after loading
     signTexBytes = bytes;
   });
   await pause('거리 소품');
@@ -1867,6 +1876,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   const api = {
     scene,
+    /** Work left out for the same picture, each with its switch (render/savings.ts). */
+    saving: SAVING,
+    occlusion,
     /** The quality fields this page runs with (preset plus the player's custom fields). */
     Q,
     /** Debug: the facilities (name, kind, door) and where a wake-up at (x, z) would put the player. */
@@ -2362,11 +2374,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     relief: (k?: number) => (k !== undefined && (RELIEF.uRelief.value = k),{ level: Q.relief, k: RELIEF.uRelief.value, heights: (RELIEF.tWallH.value.image as { width: number }).width > 1 }),
     /** Debug (relief comparisons): roads within r of (x, z) as the core lists them, and whether the point is downtown. */
     roadsNear: (x: number, z: number, r: number) => ({ downtown: isDowntown(x, z), roads: Array.from(game.roads_near(x, z, r)) }),
-    opaqueSort: async (mode: 'banded' | 'three') => {
+    /** The opaque draw order: 'three' (material first), 'banded', or a comparison of render items to try out. */
+    opaqueSort: async (mode: 'banded' | 'three' | ((a: THREE.RenderItem, b: THREE.RenderItem) => number)) => {
       const { bandedOpaqueSort } = await import('./render/budget');
-      opaqueSortFn = mode === 'banded' ? bandedOpaqueSort(camera) : null;
+      opaqueSortFn = typeof mode === 'function' ? mode : mode === 'banded' ? bandedOpaqueSort(camera) : null;
       renderer.setOpaqueSort(opaqueSortFn);
-      return mode;
+      return typeof mode === 'function' ? 'custom' : mode;
     },
     post,
     /**
@@ -2689,6 +2702,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let fuel: import('./render/fuel').FuelStations | null = null;
   let uses: import('./render/uses').Uses | null = null;
   let parks: import('./render/parks').Parks | null = null;
+  let plains: import('./render/plains').Plains | null = null;
   const seats = new Seats({ game, people, models, parks: () => parks, air: () => climate.air });
   let hillside: import('./render/hillside').Hillside | null = null;
   // Foundation walls under buildings lifted on sloping ground (render/plinths.ts).
@@ -2753,6 +2767,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     parks = await Parks.load(here.id, { game, scene, models, compile: lms.onModel });
     Object.assign(api, { parks });
     if (parks) mapLayers.setParks(parks.blocks);
+    // The open areas the map left empty: construction sites, car parks, verges, yards (render/plains.ts; ?noplains: off).
+    const { Plains } = await import('./render/plains');
+    if (!params.has('noplains')) plains = await Plains.load(here.id, { game, scene, cars: carLayer, compile: lms.onModel });
+    Object.assign(api, { plains });
+    if (plains) mapLayers.setPlains(plains.blocks);
     // The hillside pilot: houses on their platforms, retaining walls, stair walks (render/hillside.ts; ?nohill: off).
     const { Hillside } = await import('./render/hillside');
     if (!params.has('nohill')) hillside = await Hillside.load(here.id, { game, scene, climb: free.climb, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()), rehang, cars: carLayer });
@@ -3268,6 +3287,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     uses?.update(dt, px, pz, env.night.value);
     sub('sites.uses');
     parks?.update(dt, px, pz);
+    plains?.update(dt, px, pz);
     sub('sites.parks');
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);

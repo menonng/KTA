@@ -1178,6 +1178,30 @@ export class Game {
         wasm.game_set_wall_gaps(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * The lists set_complexes, set_uses and set_campus get later, before the signs are read
+     * (World::settle_signs).
+     * @param {Float32Array | number[]} complexes
+     * @param {Float32Array | number[]} uses
+     * @param {Float32Array | number[]} campus
+     */
+    settle_signs(complexes, uses, campus) {
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArrayF32ToWasm0(complexes, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(uses, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF32ToWasm0(campus, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.game_settle_signs(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    }
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      * @returns {Float32Array}
      */
@@ -1539,8 +1563,9 @@ export class Game {
         return ret;
     }
     /**
-     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
-     * World::wall_roads).
+     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none), and in
+     * bits 3-4 what may hang on its building (0 free, 1 nothing, 2 the map's ground-floor signs;
+     * see World::wall_roads).
      * @param {number} cx
      * @param {number} cz
      * @returns {Uint8Array}
