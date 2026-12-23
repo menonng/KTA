@@ -5,6 +5,7 @@ import type * as THREE from 'three';
 import { Nav, type NavDeps, type NavMode } from './nav';
 import { NavMarks } from '../render/navmarks';
 import { LINES } from './stations';
+import { level } from '../play/level';
 import type { WorldMap } from '../hud/worldmap';
 
 const ROUTE = '#8fd0f5';
@@ -116,7 +117,8 @@ export function setupNav(d: NavHookDeps) {
       if (t > 0.25 && nav.dest) {
         t = 0;
         const was = nav.arrived;
-        nav.update(x, z, driving, hx, hz, inside);
+        // (the place picked is in the street: passing under or over it is not being there)
+        nav.update(x, z, driving, hx, hz, inside, level.with(0, 4));
         if (!was && nav.arrived) d.hud.toast(nav.say, 3000);
       }
       sync();

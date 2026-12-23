@@ -22,6 +22,7 @@ import { extraModel } from '../render/heldextra';
 import { canvasTexture } from '../render/bmtex';
 import { WEAPONS, type ThrownId, type WeaponId } from './arsenal';
 import { DURABLE } from './durable';
+import { level } from './level';
 
 export interface ThrowDeps {
   game: Game;
@@ -128,7 +129,8 @@ export class Throws {
   }
 
   private floorAt(x: number, z: number, under: boolean, py: number) {
-    return under ? py : this.d.game.ground_y(x, z);
+    // (the floor of the level it was thrown on; over the edge of a deck or a roof, the one below)
+    return level.floorAt(x, z, under ? py : Math.max(py, 0));
   }
 
   /** Cars that could be in the way near (x, z). */
@@ -666,7 +668,7 @@ export class Pickups {
     let best: Loose | null = null, bd = r;
     for (const l of this.near) {
       const d = Math.hypot(l.x - x, l.z - z);
-      if (d < bd) [bd, best] = [d, l];
+      if (d < bd && level.with(l.y, 1.5)) [bd, best] = [d, l];
     }
     return best;
   }

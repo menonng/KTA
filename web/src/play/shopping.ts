@@ -222,7 +222,8 @@ export class Shopping {
     }
     this.clerks.update(dt, px, py, pz);
     let at: { p: ShopPoint; s: ShopInfo } | null = null;
-    if (py < -2 && ctx.free) {
+    if (ctx.free) {
+      // (under the street or in an elevated station: the counter's own height decides)
       at = this.clerks.pointNear(px, pz, 1.8);
       if (at && Math.abs(at.s.y - py) > 1.6) at = null;
     }

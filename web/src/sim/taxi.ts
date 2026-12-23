@@ -13,6 +13,7 @@
 // 도토리택시 (docs/brand-bible.md); the other liveries in the traffic stay as they were.
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Play } from '../play/play';
+import { level } from '../play/level';
 import { CAR_HALF, laneAt, taxiVacant, type Lane, type Traffic, type TrafficCar } from '../render/traffic';
 import type { Walker } from '../render/humans';
 import { DOTORI_OLIVE } from '../render/cars';
@@ -278,7 +279,7 @@ export class Taxi {
   board(px: number, pz: number): boolean {
     const c = this.car;
     if (this.state !== 'waiting' || !c) return false;
-    if (Math.hypot(c.x - px, c.z - pz) > 4.5) return false;
+    if (Math.hypot(c.x - px, c.z - pz) > 4.5 || !level.with(c.y)) return false;
     this.state = 'riding';
     this.meterM = this.meterS = 0;
     this.fare = TAXI_FARE.base;
@@ -402,7 +403,8 @@ export class Taxi {
     const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     // right side (local -x) of the cab, by the rear door
     const lx = -(hw + 0.55), lz = -0.6;
-    const r = game.resolve_circle(c.x + lx * cs + lz * sn, c.z - lx * sn + lz * cs, 0.35);
+    const r = level.put(c.x + lx * cs + lz * sn, c.z - lx * sn + lz * cs, c.y ?? 0, 0.35);
+    game.spawn_at(r[0], r[1], c.y ?? 0);
     game.place_player(r[0], r[1], c.yaw, 0);
     this.showMeter(false);
     if (this.d.traffic.rider === c) this.d.traffic.rider = null;
@@ -413,7 +415,7 @@ export class Taxi {
       // the driver gets out on his side and comes after the fare
       const dx = (hw + 0.6) * cs, dz = -(hw + 0.6) * sn;
       const look = this.d.lookOf(((c.seed ?? 0.5) * 9973) | 0);
-      this.chaser = { x: c.x + dx, y: game.ground_y(c.x, c.z), z: c.z + dz, yaw: c.yaw, v: 0, u: 0, seed: c.seed ?? 0.5, scale: look.scale, kind: look.kind, shade: look.shade, civ: true, t: 0, fare: this.fare };
+      this.chaser = { x: c.x + dx, y: level.floorAt(c.x + dx, c.z + dz, c.y ?? 0), z: c.z + dz, yaw: c.yaw, v: 0, u: 0, seed: c.seed ?? 0.5, scale: look.scale, kind: look.kind, shade: look.shade, civ: true, t: 0, fare: this.fare };
       // (the cab waits where it stands, its driver out: none drawn inside)
       (c as Car & { crew?: number }).crew = 1;
       c.path = [];
@@ -480,7 +482,7 @@ export class Taxi {
       }
     } else if (this.riding && c) {
       // carried in the back: the core holds the player at the cab (set_driving), the camera follows
-      game.place_player(c.x, c.z, c.yaw, Math.abs(c.v));
+      game.carry_player(c.x, c.z, c.y ?? 0, c.yaw, Math.abs(c.v));
       play.onBus = true;
       if (this.state !== 'arrived') {
         if (c.v > TAXI_FARE.slow) this.meterM += c.v * dt;

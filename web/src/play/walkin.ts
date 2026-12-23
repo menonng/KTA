@@ -19,6 +19,7 @@ import type { Play } from './play';
 import type { Shopping } from './shopping';
 import { polySurface, type Climb, type Surface } from './climb';
 import type { Victim } from './victims';
+import { level } from './level';
 import type { DayType } from '../sim/regions';
 import { isOpen } from '../sim/hours';
 import { won } from './goods';
@@ -226,6 +227,7 @@ export class Walkin {
   }
 
   at(x: number, z: number, m = 0) {
+    if (!level.with(0)) return null; // (he is in the station under the shop, or on the roof over it)
     for (const s of this.sites) if (s.built && this.insideOf(s, x, z, m)) return s;
     return null;
   }
@@ -521,7 +523,7 @@ export class Walkin {
     // shut: said at the door
     for (const s of this.sites) {
       s.closedT -= dt;
-      if (!s.built || s.open) continue;
+      if (!s.built || s.open || !level.with(0)) continue;
       const [u, v] = this.local(s, px, pz);
       if (v < 0 && v > -1.6 && Math.abs(u - s.room.du) < s.room.door && s.closedT <= 0) {
         s.closedT = 20;

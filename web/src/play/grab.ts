@@ -8,6 +8,7 @@
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Play } from './play';
 import type { Victim } from './victims';
+import { level } from './level';
 
 export interface GrabDeps {
   game: Game;
@@ -146,7 +147,7 @@ export class Grab {
     }
     this.t += dt;
     const fx = Math.sin(pv[3]), fz = Math.cos(pv[3]);
-    const r = game.resolve_circle(pv[0] + fx * HOLD_AT, pv[2] + fz * HOLD_AT, 0.25);
+    const r = level.put(pv[0] + fx * HOLD_AT, pv[2] + fz * HOLD_AT, pv[1], 0.25);
     v.x = r[0];
     v.z = r[1];
     v.y = pv[1];

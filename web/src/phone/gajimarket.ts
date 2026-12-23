@@ -13,6 +13,7 @@ import type { Lane } from '../render/traffic';
 import type { Phone, PhoneApp } from './phone';
 import type { Walker } from '../render/humans';
 import type { Goods } from '../play/arsenal';
+import { level } from '../play/level';
 
 type Cat = 'digital' | 'furniture' | 'clothes' | 'books' | 'bike' | 'music' | 'ticket' | 'plant' | 'home' | 'free' | 'shady';
 
@@ -343,7 +344,8 @@ export class GajiMarket implements PhoneApp {
     const m = this.marker;
     m.position.set(this.deal.x, 0, this.deal.z);
     m.children[0].scale.setScalar(1 + 0.05 * Math.sin(this.clock * 4));
-    const near = Math.hypot(px - this.deal.x, pz - this.deal.z) < 2.4;
+    // (the seller waits in the street: not met from the station under it, nor from a deck over it)
+    const near = level.street && Math.hypot(px - this.deal.x, pz - this.deal.z) < 2.4;
     if (near && !this.offered) {
       this.offered = true;
       const l = this.deal;
@@ -396,7 +398,7 @@ export class GajiMarket implements PhoneApp {
   /** E: pay and take the item (or hand it over), G: grab it and run. */
   key(code: string) {
     const l = this.deal;
-    if (!l || !this.trader || Math.hypot(this.px - this.trader.x, this.pz - this.trader.z) > 3.5) return false;
+    if (!l || !this.trader || !level.street || Math.hypot(this.px - this.trader.x, this.pz - this.trader.z) > 3.5) return false;
     if (code === 'KeyE') {
       this.complete();
       return true;
