@@ -242,6 +242,8 @@ try {
       });
       k.teleport(best.x, best.z);
       k.play.give(t, best.x, best.z, best.yaw);
+      // (the car of the trip before may stand right ahead, and placement would push through it)
+      for (const list of [k.play.left, k.play.wrecks]) for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].x - best.x, list[i].z - best.z) < 60) list.splice(i, 1);
       await T.sleep(1500);
       T.begin();
       await T.tick(20);
