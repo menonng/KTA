@@ -1,0 +1,208 @@
+// Walks between the platforms of every interchange with the game's floor and wall rules: for every
+// pair of its lines, both ways, first with the fare gates shut (a transfer inside the gates), then
+// with them open. Prints the shortest walk from platform to platform beside the real one, and ends
+// with 1 if any pair is not joined.
+//   cargo run --release -p kta-core --example linkwalk -- web/public/data/tiles seoul [station ...]
+// WALKS=<file>: also writes the walks of the table's links, for examples/linkplan.
+use kta_core::station_links::station_row;
+use kta_core::{data, subway};
+use std::collections::{BinaryHeap, HashMap};
+
+const G: f32 = 0.5;
+
+struct Net<'a> {
+    u: &'a subway::Underground,
+    cells: HashMap<(i32, i32), Vec<(f32, u32)>>,
+    pts: Vec<([f32; 2], f32)>,
+}
+
+impl Net<'_> {
+    fn node(&mut self, k: (i32, i32), y: f32) -> usize {
+        let v = self.cells.entry(k).or_default();
+        if let Some(n) = v.iter().find(|n| (n.0 - y).abs() < 0.6) {
+            return n.1 as usize;
+        }
+        let i = self.pts.len();
+        v.push((y, i as u32));
+        self.pts.push(([k.0 as f32 * G, k.1 as f32 * G], y));
+        i
+    }
+    /// One lattice step as the game takes it; None where a wall, a shut gate or no floor stops it.
+    fn step(&self, i: usize, d: (i32, i32)) -> Option<((i32, i32), f32)> {
+        let (p, mut y) = self.pts[i];
+        let n = if d.0 != 0 && d.1 != 0 { 3 } else { 2 };
+        let to = [p[0] + d.0 as f32 * G, p[1] + d.1 as f32 * G];
+        for k in 1..=n {
+            let w = [p[0] + (to[0] - p[0]) * k as f32 / n as f32, p[1] + (to[1] - p[1]) * k as f32 / n as f32];
+            let mut q = w;
+            self.u.grid(y).resolve(&mut q, 0.27);
+            self.u.resolve_gates(&mut q, 0.27, y, f32::NEG_INFINITY);
+            if (q[0] - w[0]).abs() + (q[1] - w[1]).abs() > 0.02 {
+                return None;
+            }
+            y = self.u.floor(w, y)?;
+        }
+        Some((((to[0] / G).round() as i32, (to[1] / G).round() as i32), y))
+    }
+}
+
+/// The two platforms' standing room of a box (one for an island): lattice points on them.
+fn sides(u: &subway::Underground, p: &subway::Space) -> Vec<Vec<((i32, i32), f32)>> {
+    let side = p.hx > 7.0;
+    let mut v: Vec<Vec<((i32, i32), f32)>> = vec![Vec::new(); if side { 2 } else { 1 }];
+    let r = p.hz + p.hx;
+    let (cx, cz) = ((p.c[0] / G) as i32, (p.c[1] / G) as i32);
+    let n = (r / G) as i32;
+    for ix in cx - n..=cx + n {
+        for iz in cz - n..=cz + n {
+            let q = [ix as f32 * G, iz as f32 * G];
+            let l = p.local(q);
+            if l[0].abs() > p.hx - 0.3 || l[1].abs() > p.hz - 0.5 || (side && l[0].abs() < subway::SIDE_EDGE + 0.4) || u.floor(q, p.y0).is_none_or(|f| (f - p.y0).abs() > 0.05) {
+                continue;
+            }
+            let mut c = q;
+            u.grid(p.y0).resolve(&mut c, 0.27);
+            if (c[0] - q[0]).abs() + (c[1] - q[1]).abs() < 0.02 {
+                v[if side && l[0] > 0.0 { 1 } else { 0 }].push(((ix, iz), p.y0));
+            }
+        }
+    }
+    v
+}
+
+/// Shortest walk from the platform points `from` to each set in `to` (m; None: no way).
+fn walk(u: &subway::Underground, from: &[((i32, i32), f32)], to: &[Vec<((i32, i32), f32)>], limit: f32) -> Vec<Option<f32>> {
+    let mut net = Net { u, cells: HashMap::new(), pts: Vec::new() };
+    let mut dist: Vec<f32> = Vec::new();
+    let mut open = BinaryHeap::new();
+    let mut goal: HashMap<(i32, i32), Vec<(f32, usize)>> = HashMap::new();
+    for (k, t) in to.iter().enumerate() {
+        for p in t {
+            goal.entry(p.0).or_default().push((p.1, k));
+        }
+    }
+    let mut found = vec![None; to.len()];
+    for p in from {
+        let i = net.node(p.0, p.1);
+        dist.resize(net.pts.len(), f32::MAX);
+        dist[i] = 0.0;
+        open.push((std::cmp::Reverse(0u32), i));
+    }
+    while let Some((std::cmp::Reverse(c), i)) = open.pop() {
+        if c > (dist[i] * 1000.0) as u32 + 1 {
+            continue;
+        }
+        let (p, y) = net.pts[i];
+        let k = ((p[0] / G).round() as i32, (p[1] / G).round() as i32);
+        if let Some(v) = goal.get(&k) {
+            for (gy, t) in v {
+                if (gy - y).abs() < 0.2 && found[*t].is_none() {
+                    found[*t] = Some(dist[i]);
+                }
+            }
+            if found.iter().all(|f| f.is_some()) {
+                break;
+            }
+        }
+        if dist[i] > limit {
+            break;
+        }
+        for d in [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let Some((q, yq)) = net.step(i, d) else { continue };
+            let j = net.node(q, yq);
+            dist.resize(net.pts.len(), f32::MAX);
+            let l = dist[i] + (((d.0 * d.0 + d.1 * d.1) as f32).sqrt() * G).hypot(yq - y);
+            if l < dist[j] - 1e-4 {
+                dist[j] = l;
+                open.push((std::cmp::Reverse((l * 1000.0) as u32), j));
+            }
+        }
+    }
+    found
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let mut files: Vec<_> = std::fs::read_dir(&a[1]).unwrap().map(|e| e.unwrap().path()).collect();
+    files.sort();
+    let mut map: Option<data::MapData> = None;
+    for p in files {
+        if !p.file_name().unwrap().to_string_lossy().starts_with(&format!("{}_", a[2])) {
+            continue;
+        }
+        let m = data::parse(&std::fs::read(&p).unwrap()).unwrap();
+        match &mut map {
+            None => map = Some(m),
+            Some(b) => b.merge(m),
+        }
+    }
+    let mut m = map.unwrap();
+    subway::settle_entrances(&mut m.entrances);
+    subway::Underground::settle_against_halls(&mut m);
+    let mut u = subway::Underground::new(&m);
+    // the interchanges: boxes of one name within 600 m
+    let boxes: Vec<(String, u8, [f32; 2], f32)> = u.features.chunks(7).filter(|f| f[0] == subway::F_STATION).map(|f| (subway::depth_key(&m.names[f[6] as usize]), f[5] as u8, [f[1], f[3]], f[2])).collect();
+    let mut out = String::new();
+    let (mut pairs, mut bad, mut outside) = (0, 0, 0);
+    for (i, b) in boxes.iter().enumerate() {
+        for c in &boxes[i + 1..] {
+            if b.0 != c.0 || (b.2[0] - c.2[0]).hypot(b.2[1] - c.2[1]) > 600.0 || (a.len() > 3 && !a[3..].contains(&b.0)) {
+                continue;
+            }
+            // (신촌's Gyeongui line station is another station, 700 m off)
+            let plat = |q: &(String, u8, [f32; 2], f32)| u.spaces.iter().filter(|s| s.kind == subway::PLATFORM && (s.y0 - q.3).abs() < 0.05).min_by(|x, y| (x.c[0] - q.2[0]).hypot(x.c[1] - q.2[1]).total_cmp(&(y.c[0] - q.2[0]).hypot(y.c[1] - q.2[1]))).unwrap().clone();
+            let (p, q) = (plat(b), plat(c));
+            let (sp, sq) = (sides(&u, &p), sides(&u, &q));
+            let mut res = String::new();
+            let mut ok = true;
+            let mut best = [f32::MAX; 2];
+            let mut paid = true;
+            for (k, (from, to)) in [(&sp, &sq), (&sq, &sp)].into_iter().enumerate() {
+                for part in from {
+                    let mut r = walk(&u, part, to, 1500.0);
+                    if r.iter().any(|x| x.is_none()) {
+                        paid = false;
+                        for g in 0..u.gates.len() {
+                            u.set_gate_open(g, true);
+                        }
+                        r = walk(&u, part, to, 1500.0);
+                        for g in 0..u.gates.len() {
+                            u.set_gate_open(g, false);
+                        }
+                    }
+                    for x in &r {
+                        match x {
+                            Some(l) => best[k] = best[k].min(*l),
+                            None => ok = false,
+                        }
+                    }
+                }
+            }
+            pairs += 1;
+            let row = station_row(&b.0).and_then(|r| r.links.iter().enumerate().find(|(_, l)| (l.a, l.b) == (b.1, c.1) || (l.b, l.a) == (b.1, c.1)));
+            let real = row.map_or(0.0, |r| r.1.walk);
+            if let Some((i, _)) = row {
+                out.push_str(&format!("{}\t{}\t{:.1}\n", b.0, i, best[0].min(best[1])));
+            }
+            if !ok {
+                bad += 1;
+            } else if !paid {
+                outside += 1;
+            }
+            res.push_str(&format!("{} {}-{}: ", b.0, b.1, c.1));
+            if ok {
+                res.push_str(&format!("{:.0} m there, {:.0} m back (real {:.0}), {}{}", best[0], best[1], real, if paid { "inside the gates" } else { "THROUGH THE GATES" }, if row.is_some_and(|r| r.1.paid) && !paid { " (should be inside)" } else { "" }));
+            } else {
+                res.push_str("NOT JOINED");
+            }
+            println!("{res}");
+        }
+    }
+    println!("pairs of lines {pairs}, not joined {bad}, only through the gates {outside}");
+    if let Ok(f) = std::env::var("WALKS") {
+        std::fs::write(f, out).unwrap();
+    }
+    if bad > 0 {
+        std::process::exit(1);
+    }
+}

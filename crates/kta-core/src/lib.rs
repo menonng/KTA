@@ -26,6 +26,9 @@ pub mod props;
 pub mod prof;
 pub mod sim;
 pub mod station_depth;
+pub mod station_link_paths;
+pub mod station_linkplan;
+pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
 pub mod stream;
@@ -1203,6 +1206,11 @@ impl World {
             if self.underground {
                 let prev = [self.player.state[0], self.player.state[2]];
                 let y = self.player.state[1];
+                // (carried along by the escalator or walkway he stands on, not in the air over it)
+                if let Some(v) = self.under.carry(prev, y).filter(|_| self.player.lift < 0.05) {
+                    self.player.state[0] += v[0] * h;
+                    self.player.state[2] += v[1] * h;
+                }
                 self.player.step(self.under.grid(y), y, h, bits, fwd);
                 // closed fare-gate flaps (passed over in a jump or vault)
                 let mut p = [self.player.state[0], self.player.state[2]];
