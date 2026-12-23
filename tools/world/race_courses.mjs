@@ -20,7 +20,7 @@ const COURSES = [
 function near(x, z, r, slow) {
   const out = [];
   L.forEach((l, i) => {
-    if (l.busOnly || (l.vmax < 9 && !slow)) return;
+    if (l.busOnly || l.tunnel || (l.vmax < 9 && !slow)) return;
     let q = null;
     for (let k = 0; k + 3 < l.pts.length; k += 2) {
       const ax = l.pts[k], az = l.pts[k + 1], dx = l.pts[k + 2] - ax, dz = l.pts[k + 3] - az, l2 = dx * dx + dz * dz || 1;

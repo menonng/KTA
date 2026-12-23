@@ -97,7 +97,7 @@ export interface KerbSpot {
  */
 export function kerbSpot(game: Game, lanes: readonly Lane[], li: number, s: number, reach = 7): KerbSpot | null {
   const L = lanes[li];
-  if (!L || L.busOnly) return null;
+  if (!L || L.busOnly || L.tunnel) return null;
   laneAt(L, s, P);
   const { x: lx, z: lz, dx, dz } = P;
   const walk = (o: number) => {
@@ -123,7 +123,7 @@ export function laneUnder(lanes: readonly Lane[], x: number, z: number, yaw: num
   const hx = Math.sin(yaw), hz = Math.cos(yaw);
   for (let li = 0; li < lanes.length; li++) {
     const L = lanes[li], p = L.pts;
-    if (L.busOnly || Math.abs(p[0] - x) > L.len + maxD || Math.abs(p[1] - z) > L.len + maxD) continue;
+    if (L.busOnly || L.tunnel || Math.abs(p[0] - x) > L.len + maxD || Math.abs(p[1] - z) > L.len + maxD) continue;
     for (let i = 0; i + 3 < p.length; i += 2) {
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz) || 1;
       if ((dx * hx + dz * hz) / l < 0.35) continue;
@@ -145,7 +145,7 @@ export function lanesAhead(lanes: readonly Lane[], from: { lane: number; s: numb
     if (seen.has(li)) continue;
     seen.add(li);
     const L = lanes[li];
-    if (L.busOnly) continue;
+    if (L.busOnly || L.tunnel) continue;
     const s0 = Math.max(4, lo - at), s1 = Math.min(L.len - 6, hi - at);
     if (s1 > s0) out.push({ lane: li, s0, s1, m: at + s0 });
     if (at + L.len < hi) for (const n of L.next) q.push([n, at + L.len + 8]);

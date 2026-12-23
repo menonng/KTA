@@ -51,7 +51,7 @@ try {
       let b = null;
       for (let li = 0; li < L.length; li++) {
         const l = L[li], q = l.pts;
-        if ((only >= 0 && li !== only) || l.busOnly || Math.abs(q[0] - x) > l.len + maxD || Math.abs(q[1] - z) > l.len + maxD) continue;
+        if ((only >= 0 && li !== only) || l.busOnly || l.tunnel || Math.abs(q[0] - x) > l.len + maxD || Math.abs(q[1] - z) > l.len + maxD) continue;
         let at = 0;
         for (let i = 0; i + 3 < q.length; i += 2) {
           const dx = q[i + 2] - q[i], dz = q[i + 3] - q[i + 1], ll = Math.hypot(dx, dz) || 1;
@@ -234,7 +234,7 @@ try {
       const [px, pz] = k.player();
       let best = null;
       T.L.forEach((l) => {
-        if (l.busOnly || l.vmax < minV || l.len < 90) return;
+        if (l.busOnly || l.tunnel || l.vmax < minV || l.len < 90) return;
         const i = Math.min(l.pts.length - 4, 4), d = Math.hypot(l.pts[i] - px, l.pts[i + 1] - pz);
         if (!best || d < best.d) best = { d, x: l.pts[i], z: l.pts[i + 1], yaw: Math.atan2(l.pts[i + 2] - l.pts[i], l.pts[i + 3] - l.pts[i + 1]) };
       });
@@ -256,7 +256,7 @@ try {
         const c0 = k.play.car, a0 = T.near(c0.x, c0.z, c0.yaw);
         // (whichever kerb ahead the game itself accepts as a destination, 350 to 900 m by road)
         const from = a0.li, all = [];
-        for (const l of T.L) { const h = 2 * Math.floor(l.pts.length / 4), d = Math.hypot(l.pts[h] - c0.x, l.pts[h + 1] - c0.z); if (!l.busOnly && l.len > 40 && d > 250 && d < 700) all.push([l.pts[h], l.pts[h + 1]]); }
+        for (const l of T.L) { const h = 2 * Math.floor(l.pts.length / 4), d = Math.hypot(l.pts[h] - c0.x, l.pts[h + 1] - c0.z); if (!l.busOnly && !l.tunnel && l.len > 40 && d > 250 && d < 700) all.push([l.pts[h], l.pts[h + 1]]); }
         for (let i = 0; i < 60 && from >= 0; i++) {
           const q = all[Math.floor(Math.random() * all.length)];
           J.force.dest = { x: q[0], z: q[1], name: '시험 목적지' };
@@ -446,7 +446,7 @@ try {
     if (scene === 'nav') {
       // how long one route search holds a frame: random places on the loaded map, all modes
       log('nav', JSON.stringify(await ev(async () => {
-        const k = window.__kta, T = window.__T, n = k.nav.raw(), J = k.acts.side.taxi, L = T.L.filter((l) => !l.busOnly && l.len > 30), out = {};
+        const k = window.__kta, T = window.__T, n = k.nav.raw(), J = k.acts.side.taxi, L = T.L.filter((l) => !l.busOnly && !l.tunnel && l.len > 30), out = {};
         const at = () => { const l = L[Math.floor(Math.random() * L.length)]; return { x: l.pts[0], z: l.pts[1], h: Math.atan2(l.pts[2] - l.pts[0], l.pts[3] - l.pts[1]) }; };
         const time = async (name, f) => { const a = []; for (let i = 0; i < 200; i++) { const p = at(), q = at(), t = performance.now(); f(p, q); a.push(performance.now() - t); if (i % 10 === 9) await T.sleep(0); } a.sort((x, y) => x - y); out[name] = { mean: +(a.reduce((x, y) => x + y) / 200).toFixed(1), p50: +a[100].toFixed(1), p99: +a[197].toFixed(1), max: +a[199].toFixed(1) }; };
         for (const m of ['car', 'auto']) for (const dr of [true, false]) await time(`${m}${dr ? ' driving' : ' on foot'}`, (p, q) => { n.mode = m; n.dest = { x: q.x, z: q.z, label: '' }; n.find(p.x, p.z, dr, Math.sin(p.h), Math.cos(p.h)); });
