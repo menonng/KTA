@@ -85,6 +85,7 @@ try {
           let lit = 0;
           for (let i = 0; i < A.length; i += 4) lit += A[i + 1];
           out.meanGreen = +((lit * 4) / A.length).toFixed(1);
+          out.programs = [post.renderer.info.programs.length];
           for (const s of Object.keys(k.saving)) {
             let sun;
             k.scene.traverse((o) => o.isDirectionalLight && o.castShadow && (sun = o.shadow));
@@ -96,6 +97,7 @@ try {
             k.saving[s] = true;
             fresh();
           }
+          out.programs.push(post.renderer.info.programs.length); // (with the savings, and once each was off)
           if (old) {
             const mats = new Set();
             const add = (m) => m?.isMaterial && mats.add(m);
@@ -117,6 +119,7 @@ try {
             }
             mark('');
           }
+          out.after = cmp(A, draw());
           if (k.budget && k.saving) {
             // shadings a pixel and what is handed over, with all savings and with none
             const short = (b) => ({ over: b.overdraw, MB: b.traffic.MB, gl: b.gl, main: b.tris.main.total, shadow: b.tris.shadow?.total });
@@ -125,7 +128,6 @@ try {
             out.budgetNone = short(await k.budget());
             for (const s of Object.keys(k.saving)) k.saving[s] = true;
           }
-          out.after = cmp(A, draw());
           out.walk = k.walk?.check?.();
           return out;
         },
@@ -133,8 +135,9 @@ try {
       );
       console.log(name, t, JSON.stringify(r));
       await p.screenshot({ path: `${OUT}/${name}-${t}-${Q}.png` });
-      for (const [n, c] of Object.entries(r)) if (n !== 'after' && c?.max > r.again.max) bad++;
+      for (const [n, c] of Object.entries(r)) if (c?.max > r.again.max) bad++;
       if (r.max > r.again.max) bad++;
+      for (const w of Object.values(r.walk ?? {})) if (w?.bad?.length) bad++;
     }
   }
 } finally {
