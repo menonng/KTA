@@ -601,6 +601,13 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         }
       return out;
     },
+    /** Every sign of cell (ix, iz) as it is built now, the map's and the added ones, and the keys of
+     * all the cells (debug: tools/checks/signcheck.mjs). */
+    placed(key: string): FillSign[] {
+      const c = cells.get(key);
+      return withBlades(filled(key, c ? c.list : [])).map(own);
+    },
+    keys: () => [...cells.keys()],
     /** Cells still waiting to be rebuilt with the fill (debug). */
     get stale() {
       return stale.size;
