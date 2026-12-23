@@ -268,6 +268,16 @@ export async function run(e: Env): Promise<number> {
   }
   console.log('upper storeys covered:', Object.entries(cover).sort().map(([k, v]) => `${k} ${((100 * v[0]) / Math.max(1, v[1])).toFixed(1)} %`).join('; '));
   console.log('signs that change when a cell is built again:', steps.map((s) => `${s.name}: -${s.gone} +${s.came} in ${s.cells} cells`).join('; '));
+  // ---- street walls with no shop (3.2 m or longer), and how many of them carry a sign all the same
+  const bare0: Record<string, [number, number]> = {};
+  for (const b of houses)
+    for (const w of b.w) {
+      if (w.len < 3.2 || (b.shop[w.i] !== 3 && b.shop[w.i] !== 4)) continue;
+      const v = (bare0[b.shop[w.i] === 3 ? 'main road' : 'back street'] ??= [0, 0]);
+      v[0]++;
+      if (on.get(w)?.length) v[1]++;
+    }
+  console.log('street walls with no shop that carry a sign:', Object.entries(bare0).sort().map(([k, v]) => `${k} ${v[1]} of ${v[0]} (${((100 * v[1]) / v[0]).toFixed(1)} %)`).join('; '));
   let bad = 0;
   for (const [k, v] of Object.entries(F)) {
     console.log(`${v ? 'FAULT' : 'ok   '} ${k.padEnd(10)} ${v}`);
