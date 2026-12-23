@@ -223,6 +223,8 @@ export interface Look {
   bench: 'steel' | 'wood';
   /** Frame of the white name plates (default: the line's colour). */
   frame?: string;
+  /** Canopy over the street exits: glass barrel roof (default), green sheet barrel, or a dark steel frame with a flat roof falling with the stair. */
+  exit?: 'barrel' | 'green' | 'slope';
   /** What the photographs show. */
   src: string;
 }
@@ -241,8 +243,8 @@ const BASE: Record<number, Look> = {
   3: { wall: 'tile20', pwall: 'tileStraw', col: round(0.8, 'tileColumn', { bands: true }), ceil: 'panelLong', floor: 'plankMix', fascia: WHITE, stripe: true, upper: 'panelWhite', glow: true, belt: 'plate', board: 'white', bench: 'wood', src: none },
   4: { wall: 'tile20', pwall: 'tile20blue', col: round(0.9, 'enamel'), ceil: 'panel', floor: 'graniteMix', fascia: WHITE, stripe: true, upper: 'panelWhite', glow: true, belt: 'plate', board: 'white', bench: 'wood', src: none },
   // 1995-2001: the second-phase lines
-  5: { wall: 'tileUp', pwall: 'plankGrey', col: round(1.1, 'tileColumn'), ceil: 'cream', floor: 'pink', fascia: WHITE, stripe: true, upper: 'panelWhite', glow: true, belt: 'wing', board: 'line', bench: 'wood', src: none },
-  6: { wall: 'tileUp', pwall: 'tileCream', col: round(1.0, 'tileColumn'), ceil: 'beige', floor: 'graniteGrey', fascia: DARK, stripe: false, upper: 'panelMetal', glow: true, belt: 'wing', board: 'line', bench: 'wood', src: none },
+  5: { wall: 'tileUp', pwall: 'plankGrey', col: round(1.1, 'tileColumn'), ceil: 'cream', floor: 'pink', fascia: WHITE, stripe: true, upper: 'panelWhite', glow: true, belt: 'wing', board: 'line', bench: 'wood', exit: 'slope', src: none },
+  6: { wall: 'tileUp', pwall: 'tileCream', col: round(1.0, 'tileColumn'), ceil: 'beige', floor: 'graniteGrey', fascia: DARK, stripe: false, upper: 'panelMetal', glow: true, belt: 'wing', board: 'line', bench: 'wood', exit: 'slope', src: none },
   7: { wall: 'tile20', pwall: 'tileCream20', col: round(1.0, 'tileColumn', { bands: true }), ceil: 'beige', floor: 'granite', border: true, fascia: WHITE, stripe: true, upper: 'panelWhite', glow: true, belt: 'wing', board: 'line', bench: 'wood', src: none },
   // 2009
   9: { wall: 'gres', col: round(1.1, 'coated'), ceil: 'white', floor: 'granite', fascia: DARK, stripe: false, upper: 'panelMetal', glow: true, board: 'white', bench: 'steel', src: none },
@@ -279,7 +281,7 @@ const LOOKS: Record<string, Partial<Look>> = {
   '회현|4': { wall: 'tileWave', pwall: 'tile20blue', col: round(1.1, 'enamel'), ccol: round(0.9, 'enamel'), ceil: 'panelLong', pceil: 'vault', floor: 'graniteGrey', upper: 'panelWine', src: '사진 13장: 흰 법랑 원기둥(스테인리스 굽), 승강장 가운데 흰색·회청색 띠의 둥근 천장, 회색 화강석 바닥, 흰 머리띠의 하늘색 줄과 그 위 자주색 판, 대합실 흰 타일 벽의 하늘색 계단무늬' },
   '명동|4': { wall: 'enamel', col: round(1.3, 'enamel', { seat: true, accent: 'enamelOrange' }), ccol: round(0.9, 'enamel'), ceil: 'panelLong', floor: 'beige', upper: 'panelWine', upads: true, src: '사진 12장: 굵은 흰 법랑 원기둥(사이사이 주황 타일 기둥)과 둘레의 파란 의자, 흰 천장, 베이지 테라초 바닥, 흰 머리띠의 하늘색 줄과 그 위 자주색 판, 기울인 광고 상자' },
   '삼각지|4': { wall: 'brickRed', pwall: 'brickRed', col: square(0.7, 'tileSky'), ceil: 'cream', floor: 'graniteMix', src: '사진 8장: 적갈색 벽돌 벽, 하늘색 띠 위 주황 띠와 둥근 역명판(428), 하늘색 사각 기둥, 베이지 천장, 분홍·회색 화강석을 섞은 바닥' },
-  '숙대입구|4': { wall: 'tile20', pwall: 'tileUp', col: square(0.8, 'tile20'), ceil: 'panelLong', floor: 'graniteGrey', src: '사진 7장: 베이지 세로 타일과 짙은 줄눈, 하늘색 띠와 둥근 역명판(427), 흰 금속 천장과 매입 형광등, 회색 바닥, 흰 머리띠의 파란 줄' },
+  '숙대입구|4': { exit: 'green', wall: 'tile20', pwall: 'tileUp', col: square(0.8, 'tile20'), ceil: 'panelLong', floor: 'graniteGrey', src: '사진 7장: 베이지 세로 타일과 짙은 줄눈, 하늘색 띠와 둥근 역명판(427), 흰 금속 천장과 매입 형광등, 회색 바닥, 흰 머리띠의 파란 줄' },
   '신용산|4': { wall: 'tile20', pwall: 'tile20', col: square(0.8, 'tile20'), ceil: 'slat', pceil: 'open', floor: 'graniteGrey', src: '사진 11장: 베이지 정사각 타일과 짙은 줄눈, 하늘색 띠와 둥근 역명판(429), 어두운 금속 살 천장과 매단 형광등, 회색 바둑 바닥, 흰 머리띠의 파란 줄' },
   // ---------------------------------------------------------------- Line 5
   '광화문|5': { wall: 'enamel', pwall: 'enamel', col: round(1.4, 'enamel'), ccol: round(1.0, 'enamel'), ceil: 'panel', pceil: 'jade', floor: 'pink', src: '사진 12장: 굵은 흰 법랑 원기둥, 승강장 옥색 금속 천장과 이어진 형광등 줄, 분홍빛 화강석 바닥, 흰 머리띠의 보라 줄, 보라 역명판' },
