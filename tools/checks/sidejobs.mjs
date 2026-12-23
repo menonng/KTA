@@ -180,13 +180,13 @@ try {
           if (block && v < 0.5) waited++;
           v = Math.max(0, vt > v ? Math.min(vt, v + acc * dt) : Math.max(vt, v - brake * 1.6 * dt));
           max = Math.max(max, v);
-          Object.assign(c, { x: x + fz * off, z: z - fx * off, yaw: h, v, vx: fx * v, vz: fz * v, w: 0, steer: 0 });
+          Object.assign(c, { x: x + fz * off, z: z - fx * off, yaw: h, v, vf: v, vx: fx * v, vz: fz * v, w: 0, steer: 0 });
           await this.tick(1);
           s += v * dt;
           if (stop && v < 0.05 && !block && s > end - 1.5) break;
         }
         const c = k.play.car;
-        if (c && stop) { Object.assign(c, { v: 0, vx: 0, vz: 0, w: 0 }); }
+        if (c && stop) { Object.assign(c, { v: 0, vf: 0, vx: 0, vz: 0, w: 0 }); }
         return { ok: true, placed: true, secs: +((this.frames - t1) / this.hz).toFixed(1), m: Math.round(s), of: Math.round(end), max: +max.toFixed(1), taken, waited: +(waited / this.hz).toFixed(1), knocks: (k.crashlog || []).slice(n0).map((q) => `${q.what} ${q.v.toFixed(1)}${q.crash ? '!' : ''}`), at: c ? [+c.x.toFixed(1), +c.z.toFixed(1)] : null };
       },
       /** Along the lanes to (x, z). */
@@ -293,7 +293,7 @@ try {
         return f ? T.drive(f.spot.x, f.spot.z) : null;
       });
       log('stopped', JSON.stringify(again), JSON.stringify(await ev(() => [window.__kta.acts.side.taxi.state().line, window.__kta.acts.side.taxi.signAt])));
-      await ev(async () => { const T = window.__T, J = window.__kta.acts.side.taxi; for (let i = 0; i < 60 && !J.fares.some((f) => f.st === 'come' && f.t > 0.8); i++) await T.tick(3); });
+      log('held', JSON.stringify(await ev(async () => { const T = window.__T, k = window.__kta, J = k.acts.side.taxi, tr = []; for (let i = 0; i < 60 && !J.fares.some((f) => f.st === 'come' && f.t > 0.8); i++) { await T.tick(3); const c = k.play.car; if (i % 4 === 0) tr.push([+c.x.toFixed(1), +c.z.toFixed(1), +c.v.toFixed(2), J.holdT.toFixed(2), J.nearest()?.st]); } return { tr, log: (k.crashlog || []).slice(-3), keys: [...k.input.keys] }; })));
       await shot(`${scene}_board`);
       await ev(async () => { const T = window.__T, J = window.__kta.acts.side.taxi; for (let i = 0; i < 80 && !J.aboard; i++) await T.tick(5); await T.tick(35); });
       const trip = await ev(() => window.__kta.acts.side.taxi.state());
@@ -450,7 +450,7 @@ try {
       // What must not happen: undrawn, by state alone.
       const id = course ?? 'yanghwa';
       const out = await ev(async (id) => {
-        const k = window.__kta, T = window.__T, A = k.acts.side, R = A.races, J = A.taxi, P = k.play, bad = [], ok = (name, v) => v || bad.push(name);
+        const k = window.__kta, T = window.__T, A = k.acts.side, R = A.races, J = A.taxi, P = k.play, bad = [], bonus = [], ok = (name, v) => v || bad.push(name);
         for (let i = 0; i < 40 && !R.courses.length; i++) await T.sleep(250);
         const l = R.courses.find((q) => q.c.id === id), x = l.x[0], z = l.z[0];
         const seat = async (t) => { P.stars = 0; k.teleport(x, z); P.give(t, x, z, l.yaw[0]); await T.tick(8); };
@@ -487,6 +487,31 @@ try {
         ok('arrest ends the race', !R.racing);
         for (let i = 0; i < 300 && P.state !== 'play'; i++) await T.tick(2);
         ok('released', P.state === 'play');
+        // a new best time pays its bonus in a staked race only (set down at the last gate each time)
+        const over = async (key) => {
+          if (R.racing) T.key('KeyG');
+          R.state === 'after' && ((R.runners = []), (P.guests = []), (R.state = 'idle'));
+          A.records.race[id] = { best: 9999, runs: 1, wins: 0, prize: 0 };
+          await seat(3);
+          for (let i = 0; i < 40 && !R.at; i++) await T.tick(2);
+          T.key(key);
+          for (let i = 0; i < 200 && R.state !== 'race'; i++) await T.tick(1);
+          await T.tick(3);
+          const g = l.gates[l.gates.length - 1], c = P.car, m0 = P.money;
+          R.gate = l.gates.length - 1;
+          Object.assign(c, { x: l.x[g], z: l.z[g], yaw: l.yaw[g], v: 0, vf: 0, vx: 0, vz: 0 });
+          await T.tick(2);
+          return { got: P.money - m0, last: R.last };
+        };
+        const free = await over('KeyR'), staked = await over('KeyG');
+        ok(`no bonus alone ${JSON.stringify(free)}`, free.last?.trial && free.last.best && free.got === 0);
+        ok(`bonus in a staked race ${JSON.stringify(staked)}`, staked.last && !staked.last.trial && staked.last.best && staked.got === R.prize(l) + 20000);
+        bonus.push(free.got, staked.got);
+        if (R.racing) T.key('KeyG');
+        R.runners = [];
+        P.guests = [];
+        R.state = 'idle';
+        delete A.records.race[id];
         // a shift: a passenger aboard, then death; nobody and no sign left
         await seat(3);
         R.at && T.key('KeyR');
@@ -544,7 +569,7 @@ try {
           P.stars = 0;
         }
         T.end();
-        return { bad, money: P.money, toasts: T.toasts.slice(-8) };
+        return { bad, bonus, money: P.money, toasts: T.toasts.slice(-8) };
       }, id);
       log('--- edge', out.bad.length ? 'FAILED' : 'ok', JSON.stringify(out));
     }
