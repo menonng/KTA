@@ -119,6 +119,7 @@ export const game_set_under_enabled: (a: number, b: number) => void;
 export const game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
 export const game_set_uses: (a: number, b: number, c: number) => [number, number];
 export const game_set_wall_gaps: (a: number, b: number, c: number) => void;
+export const game_settle_signs: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
 export const game_signal_head_ys: (a: number) => [number, number];
 export const game_signal_heads: (a: number) => [number, number];
 export const game_signal_points: (a: number) => [number, number];

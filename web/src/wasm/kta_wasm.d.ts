@@ -455,6 +455,11 @@ export class Game {
      */
     set_wall_gaps(g: Float32Array | number[]): void;
     /**
+     * The lists set_complexes, set_uses and set_campus get later, before the signs are read
+     * (World::settle_signs).
+     */
+    settle_signs(complexes: Float32Array | number[], uses: Float32Array | number[], campus: Float32Array | number[]): void;
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      */
     signal_head_ys(): Float32Array;
@@ -585,8 +590,9 @@ export class Game {
      */
     walk_left(site: number, group: number): number;
     /**
-     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
-     * World::wall_roads).
+     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none), and in
+     * bits 3-4 what may hang on its building (0 free, 1 nothing, 2 the map's ground-floor signs;
+     * see World::wall_roads).
      */
     wall_roads(cx: number, cz: number): Uint8Array;
 }
@@ -765,6 +771,7 @@ export interface InitOutput {
     readonly game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_uses: (a: number, b: number, c: number) => [number, number];
     readonly game_set_wall_gaps: (a: number, b: number, c: number) => void;
+    readonly game_settle_signs: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly game_signal_head_ys: (a: number) => [number, number];
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];

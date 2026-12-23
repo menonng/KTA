@@ -24,6 +24,7 @@ pub mod roadside;
 pub mod setback;
 pub mod props;
 pub mod prof;
+pub mod shopsense;
 pub mod sim;
 pub mod station_depth;
 pub mod station_plan;
@@ -132,6 +133,9 @@ pub struct World {
     /// Counts the calls that changed buildings' looks after loading (`set_uses`, `set_complexes`,
     /// `set_campus`): a layer that read `facade_cell` before reads it again when this moves.
     pub looks_rev: u32,
+    /// What the sign layer may do on each building an overlay changes later (shopsense::site,
+    /// `settle_signs`). Empty until then.
+    pub sign_site: Vec<u8>,
     /// Colour guide-line decals by site (crate::guide::SITES), laid on the first request.
     guide: Vec<std::cell::OnceCell<Vec<f32>>>,
 }
@@ -266,6 +270,10 @@ impl WorldBoot {
                 self.chunk_plan = mesh::plan_chunks(&self.map, 96.0);
                 self.zones = mesh::zones(&self.map);
                 self.styles = facade::styles(&self.map, &self.zones);
+                drop(s);
+                // (after the zones and styles, which go by the shops as they were counted)
+                let s = prof::span("0 made-up shops");
+                shopsense::tame(&mut self.map, &self.zones);
                 drop(s);
                 let _s = prof::span("0 lows+crowd");
                 // Apartment blocks: era and paint from their shape and the square they stand in,
@@ -406,6 +414,7 @@ impl WorldBoot {
             uses_set: false,
             used: Vec::new(),
             looks_rev: 0,
+            sign_site: Vec::new(),
             guide: guide::SITES.iter().map(|_| std::cell::OnceCell::new()).collect(),
         }
     }
@@ -590,9 +599,17 @@ impl World {
         self.facade_walls(cx, cz, None)
     }
 
+    /// Before the first frame: the lists `set_complexes`, `set_uses` and `set_campus` get later.
+    /// The signs of the buildings they change come off the map now, and `wall_roads` says what the
+    /// sign layer may add there (crate::shopsense), so no wall changes its signs in view.
+    pub fn settle_signs(&mut self, complexes: &[f32], uses: &[f32], campus: &[f32]) {
+        self.sign_site = shopsense::sites(&mut self.map, complexes, uses, campus);
+    }
+
     /// The street each wall `facade_cell` lists faces, in the same order, one byte a wall:
     /// crate::streetwall::MAIN, MINOR, or 0 (not a street wall). Unlike facade_cell's flags this
     /// covers the shop fronts too (the sign fill sets a main road's shops thicker, docs (75)).
+    /// Bits 3-4: the building's shopsense::site (`settle_signs`).
     pub fn wall_roads(&self, cx: i32, cz: i32) -> Vec<u8> {
         let mut r = Vec::new();
         self.facade_walls(cx, cz, Some(&mut r));
@@ -631,7 +648,7 @@ impl World {
                 let gable = gab.get(j).copied().unwrap_or(false);
                 let road = if street && (faces.is_some() || (plain && !gable)) { roads().faces(p, b.pts[(j + 1) % n]) } else { 0 };
                 if let Some(f) = faces.as_deref_mut() {
-                    f.push(road);
+                    f.push(road | self.sign_site.get(bi as usize).copied().unwrap_or(0) << 3);
                     continue;
                 }
                 let flag = if gable {
