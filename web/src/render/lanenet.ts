@@ -28,6 +28,8 @@ const MIN_LANE = 4;
 const REACH = 90;
 /** Cosine of the sharpest ordinary turn; sharper ones only where there is no other way on. */
 const TURN = -0.3;
+/** From this angle (rad) on a way on is a turn, not straight ahead. */
+const TURNED = (35 * Math.PI) / 180;
 
 export interface Lane {
   pts: Float32Array; // x, z
@@ -36,8 +38,11 @@ export interface Lane {
   ys?: Float32Array;
   len: number;
   vmax: number;
-  /** Every lane its road leads to (route planning: sim/taxi.ts, sim/nav.ts). */
+  /** Every lane its road leads to, for route planning (sim/taxi.ts, sim/nav.ts): cars change lanes
+   * on the way to get there. */
   next: number[];
+  /** The ways on from this very lane, each to the lane that belongs to it. */
+  out: Link[];
   bus: boolean;
   /** Median bus-only carriageway (중앙버스전용차로): buses only. */
   busOnly: boolean;
@@ -67,6 +72,21 @@ export interface Lane {
   into?: number;
   /** Leads only off the map. */
   dead?: boolean;
+}
+
+/** The way a car takes through a junction, to a lane: points with heights, as a lane has. */
+export interface Curve {
+  pts: Float32Array;
+  cum: Float32Array;
+  ys: Float32Array;
+  len: number;
+}
+
+/** A lane's way on: the lane, -1 left, 0 ahead, 1 right (2: back), and the curve once it is needed. */
+export interface Link {
+  to: number;
+  turn: number;
+  curve?: Curve;
 }
 
 interface Way {
@@ -229,7 +249,7 @@ function makeLane(p: number[], vmax: number, bus: boolean, busOnly: boolean, way
   const n = p.length / 2;
   const cum = new Float32Array(n);
   for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
-  return { pts: new Float32Array(p), cum, len: cum[n - 1], vmax, next: [], bus, busOnly, way, k: 0, n: 1, first: 0, kind };
+  return { pts: new Float32Array(p), cum, len: cum[n - 1], vmax, next: [], out: [], bus, busOnly, way, k: 0, n: 1, first: 0, kind };
 }
 
 const SC = 32;
@@ -391,15 +411,32 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
     const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz) || 1;
     return [p[j], p[j + 1], dx / l, dz / l];
   };
+  interface Conn {
+    a: number;
+    b: number;
+    na: number;
+    nb: number;
+    /** Angle turned (right +), and where b's middle begins seen from a's middle end: ahead, to the right. */
+    ang: number;
+    fwd: number;
+    lat: number;
+    turn: number;
+    score: number;
+  }
+  /** Middle of a carriageway's lanes at one end, and its direction. */
+  const middle = (base: number, n: number, end: boolean): [number, number, number, number] => {
+    const p = head(lanes[base], end), q = head(lanes[base + n - 1], end);
+    return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, p[2], p[3]];
+  };
   const dangling: { base: number; n: number; h: [number, number, number, number]; e: number; d: number }[] = [];
-  const entered = new Set<number>();
+  const exits = new Map<number, Conn[]>(), entries = new Map<number, Conn[]>();
   edges.forEach((e, ei) => {
     for (const d of [0, 1]) {
       const base = e.base[d];
       if (base < 0) continue;
-      const nA = e.off[d].length, a = head(lanes[base], true);
+      const nA = e.off[d].length, a = middle(base, nA, true);
       // out through the joint and the short pieces beyond it, in their legal direction
-      const found: { base: number; n: number; cos: number }[] = [];
+      const found: Conn[] = [];
       const queue: [number, number][] = [[e.node[1 - d], 0]], been = new Set<number>(), taken = new Set<number>();
       for (let q = 0; q < queue.length; q++) {
         const [node, far] = queue[q];
@@ -414,32 +451,82 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
           }
           if (taken.has(o.base[s])) continue;
           taken.add(o.base[s]);
-          const b = head(lanes[o.base[s]], false);
-          found.push({ base: o.base[s], n: o.off[s].length, cos: a[2] * b[2] + a[3] * b[3] });
+          const nb = o.off[s].length, b = middle(o.base[s], nb, false), x = b[0] - a[0], z = b[1] - a[1];
+          const ang = Math.atan2(a[2] * b[3] - a[3] * b[2], a[2] * b[2] + a[3] * b[3]);
+          const fwd = x * a[2] + z * a[3], lat = -x * a[3] + z * a[2];
+          // (a parallel street reached by a jog is a turn too)
+          const turn = Math.abs(ang) >= TURNED ? Math.sign(ang) : Math.abs(lat) > 8 && Math.abs(lat) > 0.7 * fwd ? Math.sign(lat) : 0;
+          const wa = ways[e.way], wb = ways[o.way];
+          found.push({ a: base, b: o.base[s], na: nA, nb, ang, fwd, lat, turn, score: Math.cos(ang) + (wa.kind === wb.kind ? 0.12 : 0) + Math.min(nA, nb) * 0.03 - Math.min(0.3, Math.abs(lat) * 0.01) });
         }
       }
-      const ahead = found.filter((f) => f.cos >= TURN);
+      const ahead = found.filter((f) => Math.cos(f.ang) >= TURN);
       const on = ahead.length ? ahead : found;
-      for (const f of on) entered.add(f.base);
-      if (!on.length) dangling.push({ base, n: nA, h: a, e: ei, d });
-      for (let k = 0; k < nA; k++) {
-        const L = lanes[base + k], h = head(L, true);
-        const all: number[] = [], fit: number[] = [];
-        for (const f of on)
-          for (let j = 0; j < f.n; j++) {
-            const t = head(lanes[f.base + j], false);
-            all.push(f.base + j);
-            // The start must lie ahead of the end, not behind it.
-            if ((t[0] - h[0]) * h[2] + (t[1] - h[1]) * h[3] > 0) fit.push(f.base + j);
-          }
-        L.next = fit.length ? fit : all;
+      if (!on.length) dangling.push({ base, n: nA, h: head(lanes[base], true), e: ei, d });
+      else exits.set(base, on);
+      for (const f of on) {
+        const v = entries.get(f.b);
+        if (v) v.push(f);
+        else entries.set(f.b, [f]);
       }
     }
   });
+  for (const [base, on] of exits) {
+    const n = on[0].na;
+    const link = (k: number, f: Conn, j: number, turn = f.turn) => {
+      const L = lanes[base + k], to = f.b + Math.max(0, Math.min(f.nb - 1, j));
+      if (!L.out.some((o) => o.to === to)) L.out.push({ to, turn });
+    };
+    const ahead = on.filter((f) => !f.turn).sort((p, q) => q.score - p.score);
+    const main = ahead[0], rights = on.filter((f) => f.turn > 0), lefts = on.filter((f) => f.turn < 0);
+    // off the main way on at a small angle (a ramp, a fork): from the lanes on its side
+    let fromKerb = rights.length ? 1 : 0, fromMid = 0;
+    for (const f of ahead.slice(1)) {
+      const right = Math.abs(f.ang - main.ang) > 0.05 ? f.ang > main.ang : f.lat > main.lat;
+      const m = Math.min(f.nb, Math.max(1, n - 1));
+      for (let j = 0; j < m; j++) right ? link(n - 1 - j, f, f.nb - 1 - j) : link(j, f, j);
+      if (right) fromKerb = Math.max(fromKerb, m);
+      else fromMid = Math.max(fromMid, m);
+    }
+    if (main) {
+      const rival = entries.get(main.b)!.filter((f) => !f.turn).sort((p, q) => q.score - p.score)[0];
+      if (rival !== main) {
+        // joining a road that comes straight on: into the lane on the side it comes from
+        const right = Math.abs(main.ang - rival.ang) > 0.05 ? main.ang < rival.ang : main.lat < rival.lat;
+        for (let k = 0; k < n; k++) right ? link(k, main, main.nb - n + k) : link(k, main, k);
+      } else {
+        // Straight on in its own lane. Where the numbers differ the lanes go on where they lie (a lane
+        // is lost or gained on either side), those lost merging into their neighbour or, where
+        // they are the turning lanes, only turning.
+        const more = main.nb - n;
+        let shift = 0, bd = 1e9;
+        for (let q = Math.min(0, more); q <= Math.max(0, more); q++) {
+          let off = 0;
+          for (let k = 0; k < n; k++) {
+            const h = head(lanes[base + k], true), t = head(lanes[main.b + Math.max(0, Math.min(main.nb - 1, k + q))], false);
+            off += Math.abs(-(t[0] - h[0]) * h[3] + (t[1] - h[1]) * h[2]);
+          }
+          if (off < bd - 0.5) (bd = off), (shift = q);
+        }
+        let lostKerb = Math.max(0, n - 1 + shift - (main.nb - 1)), lostMid = Math.max(0, -shift);
+        lostKerb = Math.min(lostKerb, fromKerb);
+        lostMid = Math.min(lostMid, fromMid || (lefts.length ? 1 : 0));
+        for (let k = lostMid; k < n - lostKerb; k++) link(k, main, k + shift);
+        for (let j = 0; j < shift; j++) link(0, main, j);
+        for (let j = n + shift; j < main.nb; j++) link(n - 1, main, j);
+      }
+    }
+    // Turns: left from the innermost lane to the innermost, right from the kerb to the kerb. Without a
+    // way straight on the lanes are shared out between the two sides.
+    const half = lefts.length && rights.length ? Math.ceil(n / 2) : lefts.length ? n : 0;
+    for (const f of lefts) for (let k = 0; k < (main ? 1 : Math.max(1, half)); k++) link(k, f, k);
+    for (const f of rights) for (let k = main ? n - 1 : Math.min(n - 1, half); k < n; k++) link(k, f, f.nb - n + k);
+    const all = on.flatMap((f) => Array.from({ length: f.nb }, (_, j) => f.b + j));
+    for (let k = 0; k < n; k++) lanes[base + k].next = all;
+  }
   // Where the road ends (the edge of the map, a cul-de-sac): back on its own other side, or on the
   // other carriageway that begins there out of nothing.
-  const begins = edges.flatMap((e) => [0, 1].filter((d) => e.base[d] >= 0 && !entered.has(e.base[d])).map((d) => ({ base: e.base[d], n: e.off[d].length, h: head(lanes[e.base[d]], false) })));
-  const stuck: number[] = [];
+  const begins = edges.flatMap((e) => [0, 1].filter((d) => e.base[d] >= 0 && !entries.has(e.base[d])).map((d) => ({ base: e.base[d], n: e.off[d].length, h: head(lanes[e.base[d]], false) })));
   for (const q of dangling) {
     const own = edges[q.e].base[1 - q.d];
     let to = own >= 0 ? { base: own, n: edges[q.e].off[1 - q.d].length } : null;
@@ -449,8 +536,10 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
       if (dist < bd && Math.abs(heightAt(lanes[b.base], false) - heightAt(lanes[q.base], true)) <= STEP && b.h[2] * q.h[2] + b.h[3] * q.h[3] < -0.8 && dx * q.h[3] - dz * q.h[2] > 0) (bd = dist), (to = b);
     }
     for (let k = 0; k < q.n; k++) {
-      if (to) lanes[q.base + k].next = [to.base + Math.min(k, to.n - 1)];
-      else stuck.push(q.base + k);
+      if (!to) continue;
+      const b = to.base + Math.min(k, to.n - 1);
+      lanes[q.base + k].next = [b];
+      lanes[q.base + k].out = [{ to: b, turn: 2 }];
     }
   }
 
@@ -519,6 +608,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
       }
     }
   }
+  for (let i = ways0; i < lanes.length; i++) lanes[i].out = lanes[i].next.map((to) => ({ to, turn: 0 }));
   // General lanes alongside a busway (same heading, within the carriageway).
   // (busway points by 32 m cell: a point within 16 m is in the 3 x 3 cells round the lane's middle)
   const wayPts = new Map<number, Lane[]>();
@@ -573,7 +663,7 @@ function heightOn(p: number[], ys: number[], x: number, z: number): number {
 }
 
 /** The point `s` metres along a lane, its direction, and the height of the road there. */
-export function laneAt(L: Lane, s: number, out: { x: number; z: number; dx: number; dz: number; y?: number }) {
+export function laneAt(L: Pick<Lane, 'pts' | 'cum' | 'ys'>, s: number, out: { x: number; z: number; dx: number; dz: number; y?: number }) {
   const cum = L.cum;
   let lo = 0;
   let hi = cum.length - 1;
@@ -593,4 +683,25 @@ export function laneAt(L: Lane, s: number, out: { x: number; z: number; dx: numb
   out.dx = (x1 - x0) / seg;
   out.dz = (z1 - z0) / seg;
   out.y = L.ys ? L.ys[lo] + (L.ys[hi] - L.ys[lo]) * t : 0;
+}
+
+/** The way from the end of lane `A` (or `from` metres along it) on to lane `B`, `into` metres along it. */
+export function curveTo(A: Lane, B: Lane, into = 0, from = A.len): Curve {
+  const p = { x: 0, z: 0, dx: 0, dz: 0, y: 0 }, q = { x: 0, z: 0, dx: 0, dz: 0, y: 0 };
+  laneAt(A, from, p);
+  laneAt(B, into, q);
+  const d = Math.hypot(q.x - p.x, q.z - p.z);
+  const bend = Math.acos(Math.max(-1, Math.min(1, p.dx * q.dx + p.dz * q.dz)));
+  // handles as an arc of that angle has them (0.39 of the chord for a right angle, 2/3 for a U-turn)
+  const k = d * Math.max(0.36, ((2 / 3) * Math.tan(bend / 4)) / (Math.sin(bend / 2) || 1e9));
+  const n = Math.max(2, Math.min(24, Math.ceil(d / 6) + Math.ceil(bend / 0.12) + (d > 3 && bend < 0.12 ? 3 : 0)));
+  const pts = new Float32Array((n + 1) * 2), cum = new Float32Array(n + 1), ys = new Float32Array(n + 1);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t;
+    pts[i * 2] = a * p.x + b * (p.x + p.dx * k) + c * (q.x - q.dx * k) + e * q.x;
+    pts[i * 2 + 1] = a * p.z + b * (p.z + p.dz * k) + c * (q.z - q.dz * k) + e * q.z;
+    ys[i] = p.y + (q.y - p.y) * t;
+    if (i) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+  }
+  return { pts, cum, ys, len: cum[n] };
 }

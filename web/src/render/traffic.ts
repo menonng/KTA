@@ -15,7 +15,7 @@ import { carParts, CAR_TYPES, paintFor } from './cars';
 import { BUS_ROUTES, pickRoute } from './busRoutes';
 import { GREEN, RED, type Signals } from './signals';
 import { damageAttributes, damageMaterial } from './damage';
-import { laneAt, type Lane } from './lanenet';
+import { curveTo, laneAt, type Curve, type Lane, type Link } from './lanenet';
 
 export { buildLanes, laneAt, type Lane } from './lanenet';
 
@@ -64,7 +64,7 @@ interface Mover {
   s: number;
   v: number;
   // Junction curve (when lane < 0 the car is on it).
-  curve: THREE.CubicBezierCurve | null;
+  curve: Curve | null;
   cu: number;
   clen: number;
   nextLane: number;
@@ -75,9 +75,12 @@ interface Mover {
   /** Height of the road under it (0 on the street) and its slope (nose up, rad). */
   y: number;
   pitch: number;
-  /** Heights where the junction curve starts and ends. */
-  y0?: number;
-  y1?: number;
+  /** The way on chosen for the end of its lane (null: none), for which lane and route it was chosen. */
+  turn: Link | null;
+  turnOf: number;
+  turnPath?: number[];
+  /** Changing lanes: metres still to the right of the lane's middle. */
+  side: number;
   yaw: number;
   stuck: number;
   ghost: number;
@@ -91,7 +94,9 @@ interface Mover {
   kerb?: boolean;
   /** Buses: held at the end of a lane with nowhere to go while the player rides (종점). */
   terminus?: boolean;
-  /** A route to follow (sim/taxi.ts): the lanes to take at the next junctions, in order. */
+  /** A route to follow (sim/taxi.ts): the lanes to take at the next junctions, in order. Any lane
+   * of the same road does on the way (the car changes lanes for its next turn); the last one is
+   * the lane it is to end in, and stays in the list until the car is in it. */
   path?: number[];
   /** Stopping for people on a crossing. */
   yielding?: boolean;
@@ -296,7 +301,7 @@ export class Traffic {
   private crossings: Float32Array | null = null;
   crossers: Float32Array | null = null;
   crosserCount = 0;
-  private onBend = [new THREE.Vector2(), new THREE.Vector2()];
+  private onBend = [{ x: 0, z: 0, dx: 0, dz: 0 }, { x: 0, z: 0, dx: 0, dz: 0 }];
   /** Debug: how often a car began to stop for people on a crossing. */
   yields = 0;
 
@@ -621,6 +626,11 @@ export class Traffic {
         cu: 0,
         clen: 0,
         nextLane: -1,
+        turn: null,
+        turnOf: -1,
+        side: 0,
+        path: undefined,
+        pull: undefined,
         x: this.tmp.x,
         z: this.tmp.z,
         y: this.tmp.y,
@@ -702,8 +712,8 @@ export class Traffic {
         // Turning, the car goes where its curve goes, not where the nose points: whoever is there.
         const bend = c.lane < 0 && c.curve ? c.curve : null;
         if (bend) {
-          bend.getPointAt(Math.min(1, c.cu + (hlI + 0.9) / c.clen), this.onBend[0]);
-          bend.getPointAt(Math.min(1, c.cu + (hlI + 2.2) / c.clen), this.onBend[1]);
+          laneAt(bend, Math.min(1, c.cu) * c.clen + hlI + 0.9, this.onBend[0]);
+          laneAt(bend, Math.min(1, c.cu) * c.clen + hlI + 2.2, this.onBend[1]);
         }
         for (let k = 0; k < crowd.length; k += 4) {
           const x = crowd[k];
@@ -715,7 +725,7 @@ export class Traffic {
             const r = (hwI + 0.4) ** 2;
             for (let q = 0; q < 2; q++) {
               const p = this.onBend[q], g = q ? 1.6 : 0.4;
-              if ((x - p.x) ** 2 + (z - p.y) ** 2 < r && g < gap) {
+              if ((x - p.x) ** 2 + (z - p.z) ** 2 < r && g < gap) {
                 gap = g;
                 by = -3;
               }
@@ -739,6 +749,10 @@ export class Traffic {
       let gap = c.gap;
       // Mutual block (two cars nose to nose across a junction): the lower index goes.
       if (c.blockedBy >= 0 && cars[c.blockedBy].blockedBy === i && i < c.blockedBy) gap = 1e9;
+      if (c.lane >= 0) {
+        if (c.path?.length) this.change(c, this.lanes[c.lane]);
+        this.choose(c);
+      }
       const L = c.lane >= 0 ? this.lanes[c.lane] : null;
       if (c !== this.rider || c.v > 0) {
         // People on a crossing ahead (turning into a street, or at a zebra): they go first.
@@ -776,7 +790,8 @@ export class Traffic {
         }
       }
       // A taxi pulling up at the kerb (sim/taxi.ts): the spot is a stop line.
-      if (c.pull && c.lane === c.pull.lane) gap = Math.min(gap, c.pull.s - c.s + 2.2);
+      // (in the lane beside it still: there it waits for room to come over)
+      if (c.pull && L && (c.lane === c.pull.lane || (this.lanes[c.pull.lane].first === L.first && this.lanes[c.pull.lane].way === L.way && c.path?.[0] === c.pull.lane && c.s < c.pull.s + 1))) gap = Math.min(gap, c.pull.s - c.s + 2.2);
       let vmax = (L ? L.vmax : 5.5) * this.speedK;
       if (c.t >= T.scooter) vmax = Math.min(vmax, TWO_VMAX[c.t]);
       // Slow down for the junction curve ahead.
@@ -804,57 +819,37 @@ export class Traffic {
       c.s += ds;
       if (c.s >= L.len) {
         const over = c.s - L.len;
-        if (!L.next.length) {
+        this.choose(c);
+        const t = c.turn;
+        if (!t) {
           this.leave(c, L, px, pz);
           return;
         }
-        // Buses stay on the busway while it goes on; everything else keeps off it.
-        const bus = c.t === T.bus;
-        let opts = L.next.filter((i) => !this.lanes[i].busOnly || bus);
-        if (bus && opts.some((i) => this.lanes[i].busOnly)) opts = opts.filter((i) => this.lanes[i].busOnly);
-        if (!opts.length) {
-          this.leave(c, L, px, pz);
-          return;
-        }
-        // (off the map only where there is no other way)
-        if (opts.some((i) => !this.lanes[i].dead)) opts = opts.filter((i) => !this.lanes[i].dead);
-        // A car on a route takes its next lane when that is one of the ways on (else it is lost: sim/taxi.ts routes it again).
-        const want = c.path?.[0];
-        const nl = want !== undefined && opts.includes(want) ? (c.path!.shift(), want) : opts[Math.floor(this.rand() * opts.length)];
-        if (want !== undefined && nl !== want) c.path = [];
-        const N = this.lanes[nl];
-        const m = L.pts.length;
-        const ex = L.pts[m - 2];
-        const ez = L.pts[m - 1];
-        let dx = ex - L.pts[m - 4];
-        let dz = ez - L.pts[m - 3];
-        const dl = Math.hypot(dx, dz) || 1;
-        dx /= dl;
-        dz /= dl;
-        laneAt(N, L.into ?? 0, this.tmp);
-        const sx = this.tmp.x, sz = this.tmp.z, bx = this.tmp.dx, bz = this.tmp.dz;
-        c.into = L.into ?? 0;
-        c.y1 = this.tmp.y;
-        c.y0 = L.ys ? L.ys[L.ys.length - 1] : 0;
-        const k = Math.hypot(sx - ex, sz - ez) * 0.42;
-        c.curve = new THREE.CubicBezierCurve(
-          new THREE.Vector2(ex, ez),
-          new THREE.Vector2(ex + dx * k, ez + dz * k),
-          new THREE.Vector2(sx - bx * k, sz - bz * k),
-          new THREE.Vector2(sx, sz),
-        );
-        c.clen = c.curve.getLength();
+        // (still between two lanes: from where it is)
+        const curve = Math.abs(c.side) > 0.3 ? this.bent(curveTo(L, this.lanes[t.to], L.into), c.side) : (t.curve ??= curveTo(L, this.lanes[t.to], L.into));
+        c.curve = curve;
+        c.clen = curve.len;
         c.cu = 0;
-        c.nextLane = nl;
+        c.into = L.into ?? 0;
+        c.nextLane = t.to;
         c.lane = -1;
+        c.side = 0;
         this.advance(c, over, px, pz);
         return;
       }
       laneAt(L, c.s, this.tmp);
+      const { dx, dz } = this.tmp;
+      if (c.side) {
+        // over to the lane's middle at up to one metre in six, 1.2 m/s
+        const step = Math.min(Math.abs(c.side), ds / 6, ds > 0 ? 1.2 * (ds / Math.max(0.1, c.v)) : 0);
+        c.side -= Math.sign(c.side) * step;
+        this.tmp.x -= dz * c.side;
+        this.tmp.z += dx * c.side;
+      }
       c.x = this.tmp.x;
       c.z = this.tmp.z;
       this.rise(c, this.tmp.y, ds);
-      this.steer(c, Math.atan2(this.tmp.dx, this.tmp.dz));
+      this.steer(c, Math.atan2(dx, dz) + (Math.abs(c.side) > 0.3 && c.v > 0.5 ? Math.sign(c.side) * 0.1 : 0));
     } else if (c.curve) {
       c.cu += ds / Math.max(1, c.clen);
       if (c.cu >= 1) {
@@ -863,17 +858,110 @@ export class Traffic {
         c.s = c.into ?? 0;
         c.served = -1;
         c.curve = null;
+        c.side = 0;
         this.advance(c, over, px, pz);
         return;
       }
-      const p = c.curve.getPointAt(c.cu);
-      const tg = c.curve.getTangentAt(c.cu);
-      c.x = p.x;
-      c.z = p.y;
-      const y0 = c.y0 ?? 0;
-      this.rise(c, y0 + ((c.y1 ?? 0) - y0) * c.cu, ds);
-      this.steer(c, Math.atan2(tg.x, tg.y));
+      laneAt(c.curve, c.cu * c.clen, this.tmp);
+      c.x = this.tmp.x;
+      c.z = this.tmp.z;
+      this.rise(c, this.tmp.y, ds);
+      this.steer(c, Math.atan2(this.tmp.dx, this.tmp.dz));
     }
+  }
+
+  /** A curve begun `side` metres to the right of the lane's end. */
+  private bent(q: Curve, side: number): Curve {
+    const n = q.cum.length;
+    const p = q.pts, dx = p[2] - p[0], dz = p[3] - p[1], l = Math.hypot(dx, dz) || 1;
+    for (let i = 0; i < n; i++) {
+      const f = 1 - q.cum[i] / (q.len || 1), k = side * f * f * (3 - 2 * f);
+      p[i * 2] -= (dz / l) * k;
+      p[i * 2 + 1] += (dx / l) * k;
+    }
+    for (let i = 1; i < n; i++) q.cum[i] = q.cum[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
+    q.len = q.cum[n - 1];
+    return q;
+  }
+
+  /**
+   * The way on from the lane a car is in, chosen when it comes into the lane: along its route, or by
+   * chance, the bigger roads more often and straight on more than a turn (estimates).
+   */
+  private choose(c: Mover) {
+    const L = this.lanes[c.lane];
+    const p = c.path;
+    // the route's lanes on this road itself: here already (the last one: in that very lane only)
+    while (p?.length && this.lanes[p[0]].first === L.first && this.lanes[p[0]].way === L.way && (p.length > 1 || p[0] === c.lane)) p.shift();
+    if (c.turnOf === c.lane && c.turnPath === p && (!p?.length || c.turn?.to === p[0])) return;
+    c.turnOf = c.lane;
+    c.turnPath = p;
+    c.turn = null;
+    const want = p?.[0];
+    if (want !== undefined && this.lanes[want].first !== L.first) {
+      const W = this.lanes[want], own = L.out.find((o) => this.lanes[o.to].first === W.first);
+      if (own) c.turn = own;
+      // (not from this lane: `change` moves the car over; if it finds no room it crosses in the junction)
+      else if (L.next.includes(want)) c.turn = { to: want, turn: 0 };
+      // lost: sim/taxi.ts routes it again
+      else c.path = [];
+      if (c.turn) return;
+    }
+    // Buses stay on the busway while it goes on; everything else keeps off it.
+    const bus = c.t === T.bus, way = bus && L.out.some((o) => this.lanes[o.to].busOnly);
+    let sum = 0;
+    for (let pass = 0; pass < 2 && !sum; pass++) {
+      // (off the map only where there is no other way)
+      const weight = (o: Link) => {
+        const N = this.lanes[o.to];
+        if (N.busOnly !== way || (N.dead && !pass)) return 0;
+        return (N.kind === 1 ? 4 : N.kind === 2 ? 2.5 : 1) * (o.turn ? 1 : 2);
+      };
+      for (const o of L.out) sum += weight(o);
+      if (!sum) continue;
+      let r = this.rand() * sum;
+      for (const o of L.out) {
+        const w = weight(o);
+        if (!w) continue;
+        c.turn = o;
+        if ((r -= w) <= 0) break;
+      }
+    }
+  }
+
+  /** Which lane of its road the car's route needs next (its own when there is no route). */
+  private wanted(c: Mover, L: Lane): number {
+    const want = c.path?.[0];
+    if (want === undefined || L.n < 2) return L.k;
+    const W = this.lanes[want];
+    if (W.first === L.first && W.way === L.way) return W.k;
+    let best = L.k, bd = 1e9;
+    for (let k = 0; k < L.n; k++) {
+      const d = Math.abs(k - L.k);
+      if (d < bd && this.lanes[L.first + k].out.some((o) => this.lanes[o.to].first === W.first)) (bd = d), (best = k);
+    }
+    return best;
+  }
+
+  /** One lane over towards the one the route needs, when there is room beside, ahead and behind. */
+  private change(c: Mover, L: Lane) {
+    if (c.side || c.dwell! > 0) return;
+    const k = this.wanted(c, L);
+    if (k === L.k) return;
+    const to = c.lane + Math.sign(k - L.k), N = this.lanes[to];
+    const s = (c.s / L.len) * N.len, hl = CAR_HALF[c.t][1];
+    for (const o of this.cars) {
+      if (o === c) continue;
+      if (o.lane === to) {
+        const d = o.s - s, room = hl + CAR_HALF[o.t][1] + 1.5;
+        if (d > 0 ? d < room + c.v * 0.5 : -d < room + Math.max(0, o.v - c.v) * 2 + o.v * 0.3) return;
+      } else if (Math.abs(o.x - c.x) < 6 && Math.abs(o.z - c.z) < 6 && o.lane !== c.lane && Math.abs(o.y - c.y) < LEVEL) return;
+    }
+    laneAt(N, s, this.tmp);
+    c.side = -(c.x - this.tmp.x) * this.tmp.dz + (c.z - this.tmp.z) * this.tmp.dx;
+    c.lane = to;
+    c.s = s;
+    c.served = -1;
   }
 
   /** The end of the last lane before the map's edge: gone once nobody is near, standing until then. */
