@@ -2989,10 +2989,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       }
       audio.update(dt, {
         car: c ? { t: c.t, v: c.v, throttle: play.throttle, brake: play.brakeHeld, steer: play.steerIn, slip: (c as { slip?: number }).slip ?? 0 } : null,
-        onFoot: !c && play.state === 'play' ? { speed: pv[4], phase: people.heroPhase, under: game.underground() || !!bm.inside } : null,
+        // (an elevated station stands in the open: the city is heard there)
+        onFoot: !c && play.state === 'play' ? { speed: pv[4], phase: people.heroPhase, under: (game.underground() && pv[1] < 0.5) || !!bm.inside } : null,
         siren: play.stars > 0 ? siren : null,
         traffic: traffic.cars.length / 72,
-        under: game.underground() || !!bm.inside,
+        under: (game.underground() && pv[1] < 0.5) || !!bm.inside,
         horn: !!c && input.held('KeyE'),
         heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
       });

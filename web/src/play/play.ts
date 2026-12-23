@@ -684,8 +684,8 @@ export class Play {
     }
     if (hits.length) {
       this.onViolence?.(this.pv[0], this.pv[2], w);
-      if (crime && this.witnesses(x, z, this.cv) >= 1) this.crime(1, crime);
-      this.d.game.scare_pedestrians(x, z, 8, 5);
+      if (crime && this.witnesses(x, z, this.cv, 14, y) >= 1) this.crime(1, crime);
+      if (y > -1) this.d.game.scare_pedestrians(x, z, 8, 5);
     }
     return hits.length;
   }

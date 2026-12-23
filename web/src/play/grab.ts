@@ -75,7 +75,7 @@ export class Grab {
       this.count.refused++;
       this.d.toast('마주 보고 있어 뿌리칩니다 · 뒤나 옆에서 붙잡으세요', 1600);
       if (v) play.victims.scare(v, pv[0], pv[2]);
-      else game.scare_pedestrians(pv[0], pv[2], 3, 2);
+      else if (level.with(0)) game.scare_pedestrians(pv[0], pv[2], 3, 2);
       return true;
     }
     if (!v) {
@@ -97,7 +97,7 @@ export class Grab {
     // seen: an assault (with a gun out, the bystanders read it as a hostage taking and step back)
     play.onViolence?.(pv[0], pv[2], play.arsenal.cur);
     if (play.watchers(pv[0], pv[2]) >= 1) play.crime(1, '폭행 (붙잡기)');
-    game.scare_pedestrians(pv[0], pv[2], 8, 4);
+    if (level.with(0)) game.scare_pedestrians(pv[0], pv[2], 8, 4);
     play.events.push({ k: 'swing' });
     this.d.toast('붙잡았습니다 · 걸으면 끌고 갑니다 · E 놓아주기 · 좌클릭 밀치기 · 총을 들면 방패', 3200);
     return true;

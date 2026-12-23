@@ -283,7 +283,7 @@ export class Throws {
     const { game, play } = this.d;
     const p = s.p;
     this.d.glassSound('glass_break_small', p.x, p.y, p.z, 0.8);
-    game.scare_pedestrians(p.x, p.z, 9, 4);
+    if (p.y > -1) game.scare_pedestrians(p.x, p.z, 9, 4);
     if (s.w === 'molotov') {
       // the pool runs down to the floor below the point it broke on
       const fx = wall ? p.x - Math.sin(Math.atan2(s.v.x, s.v.z)) * 0.6 : p.x, fz = wall ? p.z - Math.cos(Math.atan2(s.v.x, s.v.z)) * 0.6 : p.z;
