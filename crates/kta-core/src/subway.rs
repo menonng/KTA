@@ -1681,7 +1681,7 @@ impl Underground {
             let name = m.names.get(p.name as usize).map_or("", |n| n.as_str());
             let mut lines: Vec<(u8, &crate::data::Station)> = Vec::new();
             for q in nodes.iter().copied() {
-                if line_built(q.line) && q.line != pline && !lines.iter().any(|l| l.0 == q.line) {
+                if (line_built(q.line) || box_row(name, q.line).is_some()) && q.line != pline && !lines.iter().any(|l| l.0 == q.line) {
                     lines.push((q.line, q));
                 }
             }
@@ -4587,5 +4587,44 @@ mod tests {
         for (z, there) in [(-59.0, true), (-21.0, true), (-10.0, false), (9.0, false), (11.0, true), (59.0, true)] {
             assert_eq!(u.spaces.iter().any(|s| s.contains(f.world([3.0, z]), 0.0)), there, "{z}");
         }
+    }
+
+    /// Every stored passage still starts and ends at the halls it joins (station_link_paths.rs is
+    /// generated: a table or a layout changed without planning again leaves it behind).
+    #[test]
+    fn stored_passages_meet_their_halls() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/public/data/tiles");
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "bin")).collect();
+        files.sort();
+        let mut parts = files.iter().map(|p| crate::data::parse(&std::fs::read(p).unwrap()).unwrap());
+        let mut m = parts.next().unwrap();
+        parts.for_each(|p| m.merge(p));
+        settle_entrances(&mut m.entrances);
+        Underground::settle_against_halls(&mut m);
+        let (_, halls) = Underground::halls(&m);
+        let mut off = Vec::new();
+        for row in links::STATION_LINKS {
+            let of = |line: u8| halls.iter().find(|h| h.line == line && depth_key(&m.names[h.name as usize]) == row.name).unwrap();
+            for (i, l) in row.links.iter().enumerate().filter(|(_, l)| matches!(l.kind, Kind::Passage | Kind::Drop)) {
+                let (a, b) = (of(l.a), of(l.b));
+                let foot = if l.kind == Kind::Drop { drop_foot(a, b) } else { a.clone() };
+                let Some(p) = links::link_path(row.name, i) else {
+                    off.push(format!("{} {}-{}: no way stored", row.name, l.a, l.b));
+                    continue;
+                };
+                for (h, q, port) in [(&foot, p[0], l.pa), (b, p[p.len() - 1], l.pb)] {
+                    let w = h.f.local([q[0], q[1]]);
+                    // how far from the wall it starts at (its side, or its end), of the platform
+                    // where the row names one of the two
+                    let (hx, z0, z1, y) = if matches!(port, Port::Side(_)) { (SIDE_HALF_W, -h.half, h.half, h.yp) } else { (h.hx, h.z0, h.z1, h.py) };
+                    let (dx, dz) = (w[0].abs() - hx, (z0 - w[1]).max(w[1] - z1));
+                    let d = if dz <= 0.0 { dx } else { dz };
+                    if d.abs() > 0.05 || (q[2] - y).abs() > 0.05 {
+                        off.push(format!("{} {}-{}: {d:.2} m from line {}'s wall, {:.2} m off its floor", row.name, l.a, l.b, h.line, q[2] - y));
+                    }
+                }
+            }
+        }
+        assert!(off.is_empty(), "plan these again (examples/linkplan):\n{}", off.join("\n"));
     }
 }

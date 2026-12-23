@@ -1069,7 +1069,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   /** Transfer passage boards: where the passage leads, an arrow and the line badges. */
   const transferTex = (line: number) => signTex(1024, 192, (g, w, h) => {
     const L = LINES[line] ?? LINES[2];
-    const [badge, ko, en] = line === 31 ? ['A', '공항철도', 'AREX'] : line === 30 ? ['경의', '경의중앙선', 'Gyeongui-Jungang Line'] : [`${line}`, `${line}호선`, `Line ${line}`];
+    const [badge, ko, en] = line === 31 ? ['A', '공항철도', 'AREX'] : line === 30 ? ['경의', '경의중앙선', 'Gyeongui-Jungang Line'] : line === 0 ? ['신림', '신림선', 'Sillim Line'] : [`${line}`, `${line}호선`, `Line ${line}`];
     g.fillStyle = '#2b2d2f';
     g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffd23f';
