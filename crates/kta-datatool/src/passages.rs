@@ -4,7 +4,8 @@
 //!
 //! 1. Ways OSM tags as passing under a building (tools/world/passages_osm.py) that the build took
 //!    for tunnels are laid at street level again, if they join the streets at both ends.
-//! 2. Service ways that meet a wall. A dead end stops at the wall. A private way (parking aisle,
+//! 2. Service ways that meet a wall. A dead end stops a car's nose short of the wall,
+//!    or where walls either side leave a car no room. A private way (parking aisle,
 //!    driveway) deep in a building, a way that stays in one for more than `LONG`, and any way into
 //!    a landmark's own footprint stop at the walls either side. All others go on through: the
 //!    footprint is cut back off them as off an alley, over that stretch only.
@@ -35,6 +36,9 @@ const TAGGED_MAX: f32 = 180.0;
 /// A wall nearer to a service way's line than this stops a car on it.
 const NEAR: f32 = 0.95;
 const STEP: f32 = 0.25;
+/// A way stopped less than this past one of its corners stops at the corner: so short a leg folds
+/// the drawn ribbon over and leaves a hole in the asphalt.
+const STUB: f32 = 2.0;
 
 fn d(a: P2, b: P2) -> f32 {
     dist2(a, b).sqrt()
@@ -137,6 +141,20 @@ impl Feet {
         }
         best
     }
+    /// Does a car on a way running along `u` find no room at p, or beside it (as
+    /// kta-core/examples/lanecheck.rs measures)?
+    fn shut(&self, p: P2, u: P2) -> bool {
+        (-4..=4).all(|j| { let e = j as f32 * 0.3; self.depth([p[0] + u[1] * e, p[1] - u[0] * e]).0 > -0.9 })
+    }
+}
+
+/// A way's new end (its last point) back at the corner before it when that is nearer than `STUB`.
+fn no_stub(p: &mut Vec<P2>) -> bool {
+    let n = p.len();
+    while p.len() > 2 && d(p[p.len() - 1], p[p.len() - 2]) < STUB {
+        p.pop();
+    }
+    p.len() < n
 }
 
 fn poly(p: &[P2]) -> Polygon<f64> {
@@ -357,6 +375,7 @@ pub fn patch_passages(args: &[String]) {
     let (mut stopped, mut parted, mut gone) = (0, 0, 0);
     let mut st = kta_core::roadclear::Stats::default();
     let mut met: HashSet<(usize, i32, i32)> = HashSet::new();
+    let mut corners: HashSet<(i32, i32)> = HashSet::new();
     for round in 0..8 {
         // (as they will be read back: the tiles round to 5 cm)
         for (m, f) in maps.iter_mut().zip(&files) {
@@ -381,6 +400,7 @@ pub fn patch_passages(args: &[String]) {
                 let n = (l / STEP).ceil().max(1.0) as usize;
                 let pos = |i: usize| l * i as f32 / n as f32;
                 let dep: Vec<(f32, Option<u32>)> = (0..=n).map(|i| feet.depth(at(&r.pts, pos(i)).0)).collect();
+                let no_room = |i: usize| { let (p, u) = at(&r.pts, pos(i)); feet.shut(p, u) };
                 let loose = [r.pts[0], r.pts[r.pts.len() - 1]].map(|p| deg[&vk(p)] == 1);
                 let mut out: Vec<(f32, f32)> = Vec::new();
                 let mut i = 0;
@@ -402,6 +422,11 @@ pub fn patch_passages(args: &[String]) {
                             let p = sub(&r.pts, pos(a), pos(b));
                             extra.extend(p.windows(2).map(|w| (w[0], w[1], SERVICE_BAND)));
                             cuts += 1;
+                        } else if let (Some(k0), Some(k1)) = ((a..=b).find(|&k| no_room(k)), (a..=b).rev().find(|&k| no_room(k))) {
+                            // a loose end pinched between walls stops short of them
+                            let head = a == 0 && loose[0] && !(b == n && loose[1] && n - k1 < k0);
+                            out.push(if head { (0.0, pos(k1) + STEP + 0.1) } else { (pos(k0) - STEP - 0.1, l) });
+                            stopped += 1;
                         }
                         continue;
                     };
@@ -412,8 +437,16 @@ pub fn patch_passages(args: &[String]) {
                     let long = inn.len() as f32 * STEP > LONG && deepest > DEEP;
                     if on_tagged(mid) && !held {
                     } else if dead || held || own || long {
-                        let from = if a == 0 && loose[0] { 0.0 } else { pos(i0) - 0.5 };
-                        let to = if b == n && loose[1] { l } else { pos(i1) + 0.5 };
+                        // (as far off the wall as a car's own nose needs)
+                        let (mut k0, mut k1) = (i0, i1);
+                        while k0 > a && no_room(k0 - 1) {
+                            k0 -= 1;
+                        }
+                        while k1 < b && no_room(k1 + 1) {
+                            k1 += 1;
+                        }
+                        let from = if a == 0 && loose[0] { 0.0 } else { (pos(k0) - STEP - 0.1).min(pos(i0) - 0.5) };
+                        let to = if b == n && loose[1] { l } else { (pos(k1) + STEP + 0.1).max(pos(i1) + 0.5) };
                         out.push((from, to));
                         stopped += (dead && !held) as usize;
                         parted += (!dead || held) as usize;
@@ -431,7 +464,18 @@ pub fn patch_passages(args: &[String]) {
                 let mut left: Vec<Vec<P2>> = Vec::new();
                 for (a, b) in out.into_iter().chain([(l, l)]) {
                     if a - s >= 2.0 {
-                        left.push(sub(&r.pts, s, a));
+                        let mut p = sub(&r.pts, s, a);
+                        if a < l && no_stub(&mut p) {
+                            corners.insert(vk(p[p.len() - 1]));
+                        }
+                        if s > 0.0 {
+                            p.reverse();
+                            if no_stub(&mut p) {
+                                corners.insert(vk(p[p.len() - 1]));
+                            }
+                            p.reverse();
+                        }
+                        left.push(p);
                     }
                     s = b;
                 }
@@ -473,6 +517,18 @@ pub fn patch_passages(args: &[String]) {
         st.signs_moved += s.signs_moved;
         st.kept = s.kept;
         extra = medians.clone();
+    }
+    // (another way's loose end as short past such a corner folds there as well)
+    let mut deg: HashMap<(i32, i32), u32> = HashMap::new();
+    maps.iter().flat_map(|m| &m.roads).flat_map(|r| &r.pts).for_each(|p| *deg.entry(vk(*p)).or_default() += 1);
+    for r in maps.iter_mut().flat_map(|m| &mut m.roads).filter(|r| r.kind & !ONEWAY == road::SERVICE) {
+        for _ in 0..2 {
+            let n = r.pts.len();
+            if n > 2 && deg[&vk(r.pts[n - 1])] == 1 && corners.contains(&vk(r.pts[n - 2])) && d(r.pts[n - 1], r.pts[n - 2]) < STUB {
+                r.pts.pop();
+            }
+            r.pts.reverse();
+        }
     }
     eprintln!("tagged ways {} ({laid} laid at street level); service ways: {} walls met and cut back, {stopped} dead ends stopped at the wall, {parted} parted by a building, {gone} gone (all inside one)", tagged.len(), met.len());
     eprintln!("footprints: {} cut back ({} split), {} taken out, {:.0} m2 given up, {} left alone; light boxes {} moved, {} dropped; {} wall signs moved", st.cut, st.split, st.removed, st.area, st.kept, st.boxes_moved, st.boxes_dropped, st.signs_moved);
@@ -647,7 +703,8 @@ pub fn patch_passages(args: &[String]) {
                 let n = pts.len();
                 let hangs = (0..n).any(|k| {
                     let (c, t) = closest_on_segment(q, pts[k], pts[(k + 1) % n]);
-                    street[k] && t > 0.0 && t < 1.0 && d(c, q) < 0.8
+                    // (lettering half over the opening's corner goes with it)
+                    street[k] && (t > 0.0 && t < 1.0 && d(c, q) < 0.8 || matches!(g.mount, 1 | 2) && d(c, q) < 0.15)
                 });
                 // (4.65: web/src/render/terrain.ts wallBase takes a lower one for a shop front's)
                 let y = (clear + g.h * 0.5 + 0.1).max(4.65);
