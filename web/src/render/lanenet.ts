@@ -20,6 +20,17 @@ const KIND_BUS = 10;
 const ONEWAY = 0x80;
 /** Roads whose heights at a shared vertex differ by more than this (m) pass over one another. */
 const STEP = 1.5;
+/**
+ * Free-flow speeds (m/s; estimates). Seoul's 안전속도 5030 allows 50 km/h on main roads and 30 on
+ * back streets, the urban expressways 80 and their ramps about 40; the streets are kept a little
+ * under their limits.
+ */
+const SPEED = { expressway: 22, ramp: 11, primary: 13, secondary: 11.5, tertiary: 8.5, link: 9 };
+/** Sideways acceleration taken in a bend, and braking before one (m/s2; estimates of easy driving). */
+const LATERAL = 2.2;
+export const EASE = 1.8;
+/** Road flags (kta_core::data::ext). A ramp of an expressway has both. */
+const MOTORROAD = 8, RAMP = 64;
 /** The carriageway lies this much over its profile (kta_core World::level_y). */
 const ROAD_TOP = 0.07;
 /** A lane is at least this long (m); shorter pieces belong to the junction. */
@@ -38,6 +49,11 @@ export interface Lane {
   ys?: Float32Array;
   len: number;
   vmax: number;
+  /** Speed at each point (m/s) that the bends from there on allow, braking for them in comfort
+   * (missing: none slows a car down). */
+  vs?: Float32Array;
+  /** 자동차전용도로 and its ramps: no two-wheelers, no street buses. */
+  fast?: boolean;
   /** Every lane its road leads to, for route planning (sim/taxi.ts, sim/nav.ts): cars change lanes
    * on the way to get there. */
   next: number[];
@@ -80,6 +96,8 @@ export interface Curve {
   cum: Float32Array;
   ys: Float32Array;
   len: number;
+  /** Speed its tightest bend allows (m/s). */
+  v: number;
 }
 
 /** A lane's way on: the lane, -1 left, 0 ahead, 1 right (2: back), and the curve once it is needed. */
@@ -98,6 +116,7 @@ interface Way {
   ys: number[] | null;
   plan: Float32Array | null;
   tunnel: boolean;
+  flags: number;
 }
 
 /** A piece of road between two joints. */
@@ -202,16 +221,16 @@ function offsets(w: Way): [number[], number[]] {
 
 const vkey = (x: number, z: number) => Math.round(x * 4) * 4194304 + Math.round(z * 4);
 
-function readWays(roads: Float32Array, plan?: Float32Array, levels?: Float32Array, tunnels?: Float32Array): Way[] {
+function readWays(roads: Float32Array, plan?: Float32Array, levels?: Float32Array, tunnels?: Float32Array, ext?: Uint8Array): Way[] {
   const ways: Way[] = [];
   for (let i = 0, r = 0; i < roads.length; r++) {
     const n = roads[i], kind = roads[i + 1];
-    ways.push({ kind: kind & ~ONEWAY, oneway: (kind & ONEWAY) !== 0, width: roads[i + 2], pts: Array.from(roads.subarray(i + 3, i + 3 + n * 2)), ys: null, plan: plan && plan[r * 5] > 0 ? plan.subarray(r * 5, r * 5 + 5) : null, tunnel: false });
+    ways.push({ kind: kind & ~ONEWAY, oneway: (kind & ONEWAY) !== 0, width: roads[i + 2], pts: Array.from(roads.subarray(i + 3, i + 3 + n * 2)), ys: null, plan: plan && plan[r * 5] > 0 ? plan.subarray(r * 5, r * 5 + 5) : null, tunnel: false, flags: ext ? ext[r * 4] : 0 });
     i += 3 + n * 2;
   }
   for (let i = 0; tunnels && i < tunnels.length; ) {
     const n = tunnels[i + 3];
-    ways.push({ kind: tunnels[i] & ~ONEWAY, oneway: (tunnels[i] & ONEWAY) !== 0, width: tunnels[i + 1], pts: Array.from(tunnels.subarray(i + 4, i + 4 + n * 2)), ys: null, plan: null, tunnel: true });
+    ways.push({ kind: tunnels[i] & ~ONEWAY, oneway: (tunnels[i] & ONEWAY) !== 0, width: tunnels[i + 1], pts: Array.from(tunnels.subarray(i + 4, i + 4 + n * 2)), ys: null, plan: null, tunnel: true, flags: 0 });
     i += 4 + n * 2;
   }
   // Heights: the core's profile runs along the same line with points between; those that say
@@ -252,6 +271,25 @@ function makeLane(p: number[], vmax: number, bus: boolean, busOnly: boolean, way
   return { pts: new Float32Array(p), cum, len: cum[n - 1], vmax, next: [], out: [], bus, busOnly, way, k: 0, n: 1, first: 0, kind };
 }
 
+/** What the bends of a lane allow, from its end back. A vertex of the line stands for a bend of the
+ *  road rounded off over up to 12 m on either side. */
+function bends(L: Lane) {
+  const p = L.pts, c = L.cum, n = c.length;
+  let vs: Float32Array | null = null;
+  for (let i = 1; i < n - 1; i++) {
+    const l1 = c[i] - c[i - 1] || 1, l2 = c[i + 1] - c[i] || 1;
+    const ax = (p[i * 2] - p[i * 2 - 2]) / l1, az = (p[i * 2 + 1] - p[i * 2 - 1]) / l1;
+    const bx = (p[i * 2 + 2] - p[i * 2]) / l2, bz = (p[i * 2 + 3] - p[i * 2 + 1]) / l2;
+    const cos = Math.max(-1, Math.min(1, ax * bx + az * bz));
+    const r = Math.min(l1 / 2, l2 / 2, 12) / Math.max(1e-6, Math.sqrt((1 - cos) / (1 + cos + 1e-9)));
+    const v = Math.max(3, Math.sqrt(LATERAL * r));
+    if (v < L.vmax) (vs ??= new Float32Array(n).fill(L.vmax))[i] = v;
+  }
+  if (!vs) return;
+  for (let i = n - 2; i >= 0; i--) vs[i] = Math.min(vs[i], Math.sqrt(vs[i + 1] ** 2 + 2 * EASE * (c[i + 1] - c[i])));
+  L.vs = vs;
+}
+
 const SC = 32;
 const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
 
@@ -260,9 +298,9 @@ const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
  * road), `levels` (road_levels), `tunnels`. The last three may be missing: every road is then
  * taken for a street at grade, and tunnels carry no traffic.
  */
-export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint8Array, levels?: Float32Array, tunnels?: Float32Array): Lane[] {
+export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8Array, levels?: Float32Array, tunnels?: Float32Array): Lane[] {
   const lanes: Lane[] = [];
-  const ways = readWays(roads, plan, levels, tunnels);
+  const ways = readWays(roads, plan, levels, tunnels, ext);
   const driven = ways.map((w) => (w.kind === KIND_PRIMARY || w.kind === KIND_SECONDARY || w.kind === KIND_TERTIARY || w.kind === KIND_LINK) && w.pts.length >= 4);
 
   // ---- joints: a node for every vertex, one for each level
@@ -316,6 +354,10 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
       }
       from = i;
     }
+  });
+  // (tunnels have no flags of their own: one that carries an expressway on is part of it)
+  edges.forEach((e) => {
+    if (ways[e.way].tunnel && e.node.every((q) => ends[q].some(([o]) => ways[edges[o].way].flags & MOTORROAD))) ways[e.way].flags = MOTORROAD;
   });
   /** Unit direction out of piece `e` at its end `s` (away from the piece). */
   const away = (e: Edge, s: 0 | 1): [number, number] => {
@@ -384,18 +426,21 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
   edges.forEach((e) => {
     if (e.stub) return;
     const w = ways[e.way], back = reversePts(e.pts);
-    // Free-flow speeds under Seoul's 안전속도 5030 (50 km/h main roads), a little under the limit for Hongdae's busy streets.
-    const vmax = w.kind === KIND_PRIMARY ? 11.5 : w.kind === KIND_SECONDARY ? 9.5 : 7.5;
+    // (ramps first: they carry the expressway's flag too)
+    const fast = (w.flags & (RAMP | MOTORROAD)) !== 0;
+    const vmax = w.flags & RAMP ? SPEED.ramp : fast ? SPEED.expressway : w.kind === KIND_PRIMARY ? SPEED.primary : w.kind === KIND_SECONDARY ? SPEED.secondary : w.kind === KIND_LINK ? SPEED.link : SPEED.tertiary;
     for (const d of [0, 1]) {
       const off = e.off[d], first = lanes.length;
       if (!off.length) continue;
       e.base[d] = first;
       off.forEach((o, k) => {
         const p = trim(offsetLine(d ? back : e.pts, o), e.cut[d], e.cut[1 - d]);
-        const kerb = k === off.length - 1 && !w.tunnel && (w.oneway ? w.kind === KIND_PRIMARY : w.kind !== KIND_TERTIARY);
+        const kerb = k === off.length - 1 && !w.tunnel && !fast && (w.oneway ? w.kind === KIND_PRIMARY : w.kind !== KIND_TERTIARY);
         const L = makeLane(p, vmax, kerb, false, e.way, w.kind);
         Object.assign(L, { k, n: off.length, first });
         if (w.tunnel) L.tunnel = true;
+        if (fast) L.fast = true;
+        bends(L);
         if (e.ys) {
           L.ys = new Float32Array(L.cum.length);
           for (let i = 0; i < L.ys.length; i++) L.ys[i] = heightOn(e.pts, e.ys, p[i * 2], p[i * 2 + 1]) + ROAD_TOP;
@@ -549,8 +594,9 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
   const ways0 = lanes.length;
   ways.forEach((w, wi) => {
     if (w.kind !== KIND_BUS || w.pts.length < 4 || lengthOf(w.pts) < 8) return;
-    const L = makeLane(trim(w.pts, 1, 1), 11, true, true, wi, KIND_BUS);
+    const L = makeLane(trim(w.pts, 1, 1), SPEED.primary, true, true, wi, KIND_BUS);
     L.first = lanes.length;
+    bends(L);
     lanes.push(L);
   });
   // Their ends are joined to what begins within 30 m ahead: a busway goes on along the corridor (or
@@ -664,8 +710,8 @@ function heightOn(p: number[], ys: number[], x: number, z: number): number {
   return y;
 }
 
-/** The point `s` metres along a lane, its direction, and the height of the road there. */
-export function laneAt(L: Pick<Lane, 'pts' | 'cum' | 'ys'>, s: number, out: { x: number; z: number; dx: number; dz: number; y?: number }) {
+/** The point `s` metres along a lane, its direction, the height of the road there and the next point of the line. */
+export function laneAt(L: Pick<Lane, 'pts' | 'cum' | 'ys'>, s: number, out: { x: number; z: number; dx: number; dz: number; y?: number; i?: number }) {
   const cum = L.cum;
   let lo = 0;
   let hi = cum.length - 1;
@@ -684,6 +730,7 @@ export function laneAt(L: Pick<Lane, 'pts' | 'cum' | 'ys'>, s: number, out: { x:
   out.z = z0 + (z1 - z0) * t;
   out.dx = (x1 - x0) / seg;
   out.dz = (z1 - z0) / seg;
+  out.i = hi;
   out.y = L.ys ? L.ys[lo] + (L.ys[hi] - L.ys[lo]) * t : 0;
 }
 
@@ -705,5 +752,12 @@ export function curveTo(A: Lane, B: Lane, into = 0, from = A.len): Curve {
     ys[i] = p.y + (q.y - p.y) * t;
     if (i) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
   }
-  return { pts, cum, ys, len: cum[n] };
+  // the tightest bend: over any two steps of the curve
+  let v = 1e9;
+  for (let i = 1; i < n; i++) {
+    const l1 = cum[i] - cum[i - 1] || 1e-3, l2 = cum[i + 1] - cum[i] || 1e-3;
+    const cr = ((pts[i * 2] - pts[i * 2 - 2]) * (pts[i * 2 + 3] - pts[i * 2 + 1]) - (pts[i * 2 + 1] - pts[i * 2 - 1]) * (pts[i * 2 + 2] - pts[i * 2])) / (l1 * l2);
+    v = Math.min(v, Math.sqrt((LATERAL * (l1 + l2)) / 2 / Math.max(1e-6, Math.abs(Math.asin(Math.max(-1, Math.min(1, cr)))))));
+  }
+  return { pts, cum, ys, len: cum[n], v: Math.max(2.5, v) };
 }
