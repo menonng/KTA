@@ -808,6 +808,8 @@ function sail(B: Builder, s: NonNullable<SiteDoc['sail']>, M: SiteMats) {
 
 export class Campuses {
   sites: SiteDoc[] = [];
+  /** The grounds' edges, x, z pairs (the maps draw them). */
+  outlines: number[][] = [];
   pieces: Piece[] = [];
   private mats: (SiteMats | null)[] = [];
   private surf: Surface[] = [];
@@ -831,6 +833,11 @@ export class Campuses {
     return c;
   }
 
+  /** Each campus by name at its middle, for the maps. */
+  pins() {
+    return this.sites.map((s) => ({ x: s.c[0], z: s.c[1], name: [s.name, s.campus].filter(Boolean).join(' ') }));
+  }
+
   private init(doc: { flat: number[]; sites: SiteDoc[] }) {
     const t0 = performance.now();
     const dirty = this.d.game.set_campus(new Float32Array(doc.flat));
@@ -841,6 +848,12 @@ export class Campuses {
       this.d.reload();
     }
     this.sites = doc.sites;
+    // (campus.rs parse_flat: outlines, then look, points and x, z each)
+    for (let k = 0, i = 1; k < doc.flat[0]; k++) {
+      const n = doc.flat[i + 1] * 2;
+      this.outlines.push(doc.flat.slice(i + 2, i + 2 + n));
+      i += 2 + n;
+    }
     this.mats = doc.sites.map(() => null);
     const obs = doc.sites.flatMap((s) => s.obs);
     if (obs.length) this.d.game.add_obstacles(new Float32Array(obs));
