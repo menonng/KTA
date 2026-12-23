@@ -15,6 +15,7 @@ KTA_GPU=1 node tools/checks/gpuperf.mjs 5184 t1 ultra full still,stream    # 진
 KTA_GPU=1 node tools/checks/firstvisit.mjs 5184 high 0,0 90               # 처음 접속(빈 셰이더 캐시) 뒤 화면이 멈춘 시간
 KTA_GPU=1 node tools/checks/views.mjs 5184 t1 ultra views.json              # 목록에 적은 자리들의 사진 (고치기 전후 비교)
 KTA_GPU=1 node tools/checks/flatcheck.mjs 5184 ultra                       # 조건문 양쪽을 다 도는 셰이더 찾기 (Windows, 0이어야 함)
+node tools/checks/signcheck.mjs 0,0,1                       # 간판이 달 수 있는 벽에만, 창과 서로를 가리지 않고, 다시 와도 그대로인지 (브라우저 없이 10초, 모두 ok여야 함. EG=1 예시)
 node tools/checks/slopecheck.mjs 2,-1,1                      # 비탈에서 벽에 붙은 간판·셔터·외벽 부품이 벽을 따르는지 (브라우저 없이 5초, 고친 뒤 모두 >0.3 m가 1.2 % 이하)
 ```
 
