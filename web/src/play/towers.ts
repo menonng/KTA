@@ -25,6 +25,7 @@ import { Builder, type Room } from '../render/interiors';
 import { mat, glassMat, indicatorCanvas, directoryTex, nameTex, rng } from '../render/intex';
 import { padGeometry, padOf, terrainOn, terrainT } from '../render/terrain';
 import { levelFront, setOpening } from '../render/openings';
+import { atOnce, slice } from '../render/slices';
 
 export interface TowerDeps {
   game: Game;
@@ -133,7 +134,7 @@ export class Towers {
   private orderT = 0;
   private hintT = 0;
   private inCar: Tower | null = null;
-  stats = { looked: 0, planned: 0, unfit: 0, built: 0, dropped: 0, rides: 0, calls: 0, buildMs: 0 };
+  stats = { looked: 0, planned: 0, unfit: 0, built: 0, dropped: 0, rides: 0, calls: 0, sliceMs: 0 };
 
   constructor(private d: TowerDeps) {
     d.climb.providers.push((x, z) => this.surfacesNear(x, z));
@@ -287,8 +288,26 @@ export class Towers {
   }
 
   // ------------------------------------------------------------------ build / drop
-  private build(T: Tower) {
+  /** The tower being built, a slice a frame. */
+  private job: { T: Tower; g: Generator<void, void> } | null = null;
+
+  /** Go on with the tower under way; false when there is none. */
+  private stepJob(px: number, pz: number) {
+    const j = this.job;
+    if (!j) return false;
+    // (walked away before it stood: let it go)
+    if (j.T.built || Math.hypot(j.T.room.x - px, j.T.room.z - pz) > DROP_R) {
+      this.job = null;
+      return false;
+    }
     const t0 = performance.now();
+    if (slice(j.g)) this.job = null;
+    this.stats.sliceMs = Math.max(this.stats.sliceMs, +(performance.now() - t0).toFixed(1));
+    return true;
+  }
+
+  /** Build the lobby, the shaft, the car and the roof; all of it goes into the scene in the last step. */
+  private *build(T: Tower): Generator<void, void> {
     const R = T.room, { hw, d, H } = R, cu = T.cu, v0 = T.v0;
     const r = rng(T.key);
     // -- the lobby (bends with the land as the player does)
@@ -314,8 +333,11 @@ export class Towers {
     const rows: [string, string][] = [['R', '옥상 (관계자 외 출입 금지)']];
     for (let f = Math.min(T.floors, 12); f >= 2; f--) rows.push([`${f}F`, TENANTS[Math.floor(r() * TENANTS.length)]]);
     rows.push(['1F', '로비 · 안내']);
+    yield;
     B.quad(directoryTex(T.name, rows), -ds * (hw - 0.02), 1.55, d * 0.5, Math.min(1.1, d * 0.4), 2.0, ds * (Math.PI / 2));
+    yield;
     B.quad(nameTex(T.name, '#2d2f31', '#e7dcc0'), 0, H - 0.35, d - 0.02, Math.min(2.4, 2 * hw - 0.6), 0.42, Math.PI);
+    yield;
     // a planter, a bench to wait on
     B.box('wallConcrete', ds * (hw - 0.45), 0, 0.7, 0.6, 0.5, 0.6);
     B.solid(ds * (hw - 0.45), 0.7, 0.3, 0.3, 0.5, true);
@@ -344,7 +366,8 @@ export class Towers {
     B.solid(-hw - 0.08, (d + SHAFT_D) / 2, 0.1, (d + SHAFT_D) / 2 + 0.1, H);
     B.solid(hw + 0.08, (d + SHAFT_D) / 2, 0.1, (d + SHAFT_D) / 2 + 0.1, H);
     for (const [a, b] of [[-hw, l0], [l1, hw]] as [number, number][]) if (b - a > 0.05) B.solid((a + b) / 2, d + 0.06, (b - a) / 2, 0.08, H);
-    const lobby = B.finish();
+    yield;
+    const lobby = yield* B.finishSteps();
     lobby.name = `tower:${T.name}`;
     const solids = B.solids;
     // the guard
@@ -370,6 +393,7 @@ export class Towers {
     const lobbyShut = polySurface('prop', rect(l0, l1, d - 0.05, d + 0.1), H, { solid: H + 1, tag: -5 });
     const roofShut = polySurface('prop', rect(l0, l1, d - 0.05, d + 0.1), T.roofY + 2.4, { solid: 3.4, tag: -5 });
 
+    yield;
     // -- the car (built at floor 0, moved up and down)
     const CB = new Builder({ ...R, y: 0 });
     const c0 = cu - CAR_W / 2, c1 = cu + CAR_W / 2, cv0 = v0 + 0.06, cv1 = cv0 + CAR_D;
@@ -388,7 +412,8 @@ export class Towers {
     // the outside of the car (seen through the landing door as it comes)
     CB.box('blackMetal', cu, CAR_H, (cv0 + cv1) / 2, CAR_W + 0.1, 0.2, CAR_D + 0.1);
     CB.box('blackMetal', cu, -0.2, (cv0 + cv1) / 2, CAR_W + 0.1, 0.2, CAR_D + 0.1);
-    const car = CB.finish();
+    yield;
+    const car = yield* CB.finishSteps();
     car.position.y = T.car.y;
     // the indicators: over the landing door in the lobby, in the car over its door
     const ind = indicatorCanvas();
@@ -420,8 +445,9 @@ export class Towers {
     const carDoors = panel(car, 1.06, cv0 + 0.03, null);
     const lobbyDoors = panel(lobby, R.y + 1.06, d - 0.02, null);
 
+    yield;
     // -- the roof (lifted by the building's pad, as the roof is)
-    const roof = this.buildRoof(T, solids, r);
+    const roof = yield* this.buildRoof(T, solids, r);
     const roofDoors = panel(roof, T.top + 1.06, d - 0.02, T.pad);
 
     for (const o of [lobby, car, roof]) this.d.scene.add(o);
@@ -429,11 +455,10 @@ export class Towers {
     T.built = { lobby, roof, car, carDoors, lobbyDoors, roofDoors, ind, indMat, solids, carFloor, lobbyFloor, carFront, lobbyShut, roofShut, guard };
     this.doors(T);
     this.stats.built++;
-    this.stats.buildMs = Math.round(performance.now() - t0);
   }
 
   /** The roof's deck, machine room, AC units, water tank, railing and landing circle. */
-  private buildRoof(T: Tower, solids: Surface[], r: () => number) {
+  private *buildRoof(T: Tower, solids: Surface[], r: () => number): Generator<void, THREE.Group> {
     const R = T.room, top = T.top, pts = T.pts, n = pts.length / 2;
     const parts = new Map<string, THREE.BufferGeometry[]>();
     const add = (k: string, g: THREE.BufferGeometry) => {
@@ -477,6 +502,7 @@ export class Towers {
       for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 3, p.getZ(i) / 3);
     }
     add('roofDeck', deck);
+    yield;
     // the railing along the parapet (posts every 2 m, a top rail and a mid rail)
     for (let k = 0; k < n; k++) {
       const ax = pts[k * 2], az = pts[k * 2 + 1], bx = pts[((k + 1) % n) * 2], bz = pts[((k + 1) % n) * 2 + 1];
@@ -490,6 +516,7 @@ export class Towers {
       for (const h of [0.55, 1.1]) boxAt('railing', ox + ex * len * 0.5, top + h, oz + ez * len * 0.5, 0.05, 0.05, len, a);
       const m = Math.max(1, Math.round(len / 2));
       for (let i = 0; i < m; i++) boxAt('railing', ox + (ex * len * i) / m, top, oz + (ez * len * i) / m, 0.05, 1.15, 0.05, a);
+      yield;
     }
     // the lift's machine room over the shaft, its door onto the roof
     const cu = T.cu, v0 = T.v0;
@@ -518,6 +545,7 @@ export class Towers {
       solidAt(...at(cu, pv0 + PD - 0.06), PW / 2, 0.08, PH, yaw, false);
       void px, void pz;
     }
+    yield;
     // the water tank on its steel stand, the AC units: in the roof's open parts
     const occupied: [number, number, number][] = [[...at(cu, pvc), Math.max(PW, PD) / 2 + 1.2]];
     const place = (rad: number, tries = 40): [number, number] | null => {
@@ -564,6 +592,7 @@ export class Towers {
       boxAt('steel|out', x + Math.cos(a) * (tw / 2 + 0.05), top, z - Math.sin(a) * (tw / 2 + 0.05), 0.04, 2.7, 0.4, a);
       solidAt(x, z, tw / 2, td / 2, 2.6, a);
     }
+    yield;
     // the AC units in a row or two (the big outdoor units of the floors' systems)
     const nAC = 2 + Math.floor(r() * (T.floors > 10 ? 6 : 4));
     const spot = place(1.6);
@@ -579,6 +608,7 @@ export class Towers {
         solidAt(x, z, 0.5, 0.4, 1.62, a);
       }
     }
+    yield;
     // a few small split units along an edge (the shops' own)
     for (let i = 0; i < 3; i++) {
       const s = place(0.6, 20);
@@ -587,6 +617,7 @@ export class Towers {
       boxAt('acUnit', s[0], top, s[1], 0.85, 0.65, 0.32, a, 0.85);
       solidAt(s[0], s[1], 0.43, 0.17, 0.65, a);
     }
+    yield;
     const group = new THREE.Group();
     for (const [k, list] of parts) {
       const geo = mergeGeometries(list)!;
@@ -598,6 +629,7 @@ export class Towers {
       m.castShadow = k !== 'roofDeck' && k !== 'heli';
       group.add(m);
       for (const q of list) q.dispose();
+      yield;
     }
     group.userData.heli = heli;
     group.name = `towerRoof:${T.name}`;
@@ -664,7 +696,7 @@ export class Towers {
       if (T.built) built++;
       else if (dist < wd) (want = T), (wd = dist);
     }
-    if (want) {
+    if (!this.stepJob(px, pz) && want) {
       if (built >= MAX_BUILT) {
         let far: Tower | null = null, fd = wd;
         for (const T of this.towers) {
@@ -673,7 +705,7 @@ export class Towers {
         }
         if (far) this.drop(far), built--;
       }
-      if (built < MAX_BUILT) this.build(want);
+      if (built < MAX_BUILT) this.job = { T: want, g: this.build(want) };
     }
     // the doorways in the core's walls
     const g: number[] = [];
@@ -890,7 +922,7 @@ export class Towers {
   goto(k: number) {
     const T = this.towers[k];
     if (!T) return null;
-    if (!T.built) this.build(T);
+    if (!T.built) atOnce(this.build(T));
     const [x, z] = this.world(T, T.cu, T.v0 - 1.0);
     // (on the lobby's floor: climb.put would stand him on the roof over it)
     this.d.game.place_player(x, z, Math.atan2(T.room.nx, T.room.nz), 0);
