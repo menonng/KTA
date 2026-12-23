@@ -267,6 +267,11 @@ export class Streams {
     this.stats.pieces = this.pieces.length;
   }
 
+  /** Each stream's water for the maps: x, z and width at every section. */
+  waterLines() {
+    return this.streams.map((st) => Array.from({ length: st.n }, (_, i) => [st.c[i * 13], st.c[i * 13 + 1], st.c[i * 13 + 11] * 2]));
+  }
+
   private isRailCol(x: number, z: number) {
     const r = this.railCols;
     for (let i = 0; i < r.length; i += 2) if (Math.abs(r[i] - x) < 0.6 && Math.abs(r[i + 1] - z) < 0.6) return true;
