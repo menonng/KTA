@@ -291,6 +291,20 @@ function bends(L: Lane) {
   L.vs = vs;
 }
 
+/** Ends a lane `s` metres along it. */
+function cutEnd(L: Lane, s: number) {
+  const p = { x: 0, z: 0, dx: 0, dz: 0, y: 0, i: 0 };
+  laneAt(L, s, p);
+  const n = p.i + 1;
+  L.pts = L.pts.slice(0, n * 2);
+  L.pts[n * 2 - 2] = p.x;
+  L.pts[n * 2 - 1] = p.z;
+  L.cum = L.cum.slice(0, n);
+  L.cum[n - 1] = L.len = s;
+  if (L.ys) (L.ys = L.ys.slice(0, n))[n - 1] = p.y;
+  if (L.vs) L.vs = L.vs.slice(0, n);
+}
+
 const SC = 32;
 const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
 
@@ -517,6 +531,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
       }
     }
   });
+  const merging: [Conn, Conn][] = [];
   for (const [base, on] of exits) {
     const n = on[0].na;
     const link = (k: number, f: Conn, j: number, turn = f.turn) => {
@@ -538,8 +553,9 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
       const rival = entries.get(main.b)!.filter((f) => !f.turn).sort((p, q) => q.score - p.score)[0];
       if (rival !== main) {
         // joining a road that comes straight on: into the lane on the side it comes from
-        const right = Math.abs(main.ang - rival.ang) > 0.05 ? main.ang < rival.ang : main.lat < rival.lat;
+        const right = Math.abs(main.ang - rival.ang) > 0.05 ? main.ang > rival.ang : main.lat < rival.lat;
         for (let k = 0; k < n; k++) right ? link(k, main, main.nb - n + k) : link(k, main, k);
+        if (lanes[base].fast || lanes[base].kind === KIND_LINK) merging.push([main, rival]);
       } else {
         // Straight on in its own lane. Where the numbers differ the lanes go on where they lie (a lane
         // is lost or gained on either side), those lost merging into their neighbour or, where
@@ -571,6 +587,36 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
     for (const f of rights) for (let k = main || (least && f !== least) ? n - 1 : Math.min(n - 1, half); k < n; k++) link(k, f, f.nb - n + k);
     const all = on.flatMap((f) => Array.from({ length: f.nb }, (_, j) => f.b + j));
     for (let k = 0; k < n; k++) lanes[base + k].next = all;
+  }
+  // The map draws a ramp up to the middle of the road it joins, across that road's outer lanes: its
+  // own lanes end where they come within a car's width of those.
+  for (const [ramp, road] of merging) {
+    const p = { x: 0, z: 0, dx: 0, dz: 0, y: 0 };
+    const clear = (x: number, z: number) => {
+      for (let k = 0; k < road.na; k++) {
+        const q = lanes[road.a + k].pts;
+        for (let i = q.length - 4, far = 0; i >= 0 && far < 160; i -= 2) {
+          const dx = q[i + 2] - q[i], dz = q[i + 3] - q[i + 1], l2 = dx * dx + dz * dz || 1;
+          far += Math.sqrt(l2);
+          const t = Math.max(0, Math.min(1, ((x - q[i]) * dx + (z - q[i + 1]) * dz) / l2));
+          if (Math.hypot(x - q[i] - dx * t, z - q[i + 1] - dz * t) < 2.9) return false;
+        }
+      }
+      return true;
+    };
+    for (let k = 0; k < ramp.na; k++) {
+      const L = lanes[ramp.a + k];
+      let end = L.len, met = false;
+      for (let s = L.len; s > 12 && s > L.len - 90; s -= 3) {
+        laneAt(L, s, p);
+        // (up on its slope still: not in anybody's way, and the way down is its own lane)
+        if (L.ys && Math.abs(p.y - heightAt(L, true)) > 1.2) break;
+        const free = clear(p.x, p.z);
+        if (free && (met || L.len - s > 24)) break;
+        if (!free) (met = true), (end = s - 3);
+      }
+      if (end < L.len) cutEnd(L, Math.max(Math.min(L.len, 10), end));
+    }
   }
   // Where the road ends (the edge of the map, a cul-de-sac): back on its own other side, or on the
   // other carriageway that begins there out of nothing.
@@ -641,13 +687,15 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
     if (W.next.length) continue;
     const [ex, ez, dx, dz] = head(W, true), ci = Math.floor(ex / SC), cj = Math.floor(ez / SC);
     let best = 1e9;
+    // (a gentle slant: three metres on for every one across; if nothing lies so, across the street
+    // to a lane further over, as a bus leaving a transfer centre does)
+    for (const [far, on0, slant, on1, dot] of [[14, 8, 3, 60, 0.85], [32, 6, 0.5, 90, 0.3]]) if (best > 1e8)
     for (let q = ci - 1; q <= ci + 1; q++) for (let r = cj - 1; r <= cj + 1; r++) for (const b of grid.get(cellKey(q, r)) ?? []) {
       const L = lanes[b];
       for (let s = 0; s <= L.len; s += 4) {
         laneAt(L, s, run);
         const on = (run.x - ex) * dx + (run.z - ez) * dz, side = Math.abs((run.x - ex) * dz - (run.z - ez) * dx);
-        // (a gentle slant: three metres on for every one across)
-        if (side > 14 || on < 8 + side * 3 || on > 60 || run.dx * dx + run.dz * dz < 0.85) continue;
+        if (side > far || on < on0 + side * slant || on > on1 || run.dx * dx + run.dz * dz < dot) continue;
         if (on + side * 2 < best && Math.abs(heightAt(L, false) - heightAt(W, true)) <= STEP) {
           best = on + side * 2;
           W.next = [b];

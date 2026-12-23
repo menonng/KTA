@@ -1,8 +1,8 @@
 // The traffic's lanes against the map's roads, and the traffic itself, without a browser:
-//   node tools/checks/lanes.mjs [links|drive|cost|all] [minutes] [x,z ...]
+//   node tools/checks/lanes.mjs [links|drive|fast|cost|all] [minutes] [x,z ...]
 // links: dead ends, height jumps, signals on decks, turns from the wrong lane, tunnels (10 s).
 // drive: cars taken away or put down in view, overlaps, speeds at Seoul Station, Jongno, Hongdae and,
-//   without signals, on the expressway at (1100, 2100). cost: Traffic.update per step (fastest of 5).
+//   without signals, on the expressway at (1100, 2100) (fast: only that). cost: Traffic.update per step (fastest of 5).
 // KTA_TRAFFIC=<file>: measure another version of render/traffic.ts (before and after).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -39,11 +39,13 @@ head.writeUInt32LE(parts.length, 4);
 parts.forEach((p, i) => head.writeUInt32LE(p.length, 8 + 4 * i));
 const S = open(fs.readFileSync(path.join(web, 'src/wasm/kta_wasm_bg.wasm')), new Uint8Array(Buffer.concat([head, ...parts])));
 if (what === 'links' || what === 'all') for (const [k, v] of Object.entries(check(S))) console.log(k.padEnd(18), JSON.stringify(v));
+const fast = () => console.log(JSON.stringify(drive(S, 1100, 2100, Math.max(5, +min), false)));
 const town = [[4200, -60], [5210, -1490], [0, 0]];
 if (what === 'drive' || what === 'all') {
   for (const [x, z] of at.length ? at.map((p) => p.split(',').map(Number)) : town) console.log(JSON.stringify(drive(S, x, z, +min)));
-  if (!at.length) console.log(JSON.stringify(drive(S, 1100, 2100, Math.max(5, +min), false)));
+  if (!at.length) fast();
 }
+if (what === 'fast') fast();
 if (what === 'cost') for (const [x, z] of town) {
   const t = Array.from({ length: 5 }, () => drive(S, x, z, 0.5).usPerStep).sort((a, b) => a - b);
   console.log(`cost ${x},${z}: ${t[0]} us a step (median ${t[2]})`);
