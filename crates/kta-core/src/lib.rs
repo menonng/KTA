@@ -18,6 +18,7 @@ pub mod overroad;
 pub mod roadclear;
 pub mod roadlevel;
 pub mod lanes;
+pub mod level;
 pub mod raillevel;
 pub mod railway;
 pub mod roadside;
@@ -99,6 +100,8 @@ pub struct World {
     pub levels: Levelled,
     /// The player walks a road off the ground (a ramp, a deck, a cutting).
     pub on_level: bool,
+    /// What the player drives set his height this frame (`carry_player`): the step leaves it.
+    carried: bool,
     /// Low byte of every building's facade seed (crate::complex: an apartment block's carries its
     /// complex's era and paint).
     pub lows: Vec<u8>,
@@ -367,6 +370,7 @@ impl WorldBoot {
             barriers: self.barriers,
             levels: self.levels,
             on_level: false,
+            carried: false,
             map: self.map,
             lifted: self.lifted,
             chunk_plan: self.chunk_plan,
@@ -1054,7 +1058,12 @@ impl World {
             }
         }
         let c = &self.crowd.out;
+        let y = self.player.state[1];
         for i in 0..c.len() / 4 {
+            // (people on another level, under the roof or the deck he is on, are not in his way)
+            if (self.ped_y[i] - y).abs() > 1.6 {
+                continue;
+            }
             let d = [p[0] - c[i * 4], p[1] - c[i * 4 + 1]];
             let l2 = d[0] * d[0] + d[1] * d[1];
             let r = R + 0.24;
@@ -1064,13 +1073,19 @@ impl World {
             }
         }
         // (walls under the feet of a player up on a roof or over a jump do not push him)
-        self.grid.resolve_above(&mut p, R, if self.player.lift > 0.05 { self.player.lift } else { f32::NEG_INFINITY });
+        if self.on_level {
+            self.levels.grid(y).resolve(&mut p, R);
+        } else {
+            self.grid.resolve_above(&mut p, R, if self.player.lift > 0.05 { self.player.lift } else { f32::NEG_INFINITY });
+        }
         self.player.state[0] = p[0];
         self.player.state[2] = p[1];
     }
 
+    /// Put the player on the street at (x, z) (`spawn_at`: on the level at a height).
     pub fn spawn(&mut self, x: f32, z: f32) {
         self.underground = false;
+        self.on_level = false;
         self.player.state[1] = self.ground_height([x, z]);
         self.player.state[0] = x;
         self.player.state[2] = z;
@@ -1085,6 +1100,9 @@ impl World {
     pub fn camera_clear(&self, target: [f32; 3], cam: [f32; 3]) -> f32 {
         if self.underground {
             self.under.grid(self.player.state[1]).raycast(target, cam).min(self.under.raycast_gates(target, cam))
+        } else if self.on_level && self.player.state[1] < -1.0 {
+            // (down in a cutting or a tunnel: not the things on the street over it)
+            self.levels.grid(self.player.state[1]).raycast(target, cam)
         } else {
             self.grid.raycast(target, cam)
         }
@@ -1117,11 +1135,10 @@ impl World {
                 }
             }
             if self.under_enabled {
-                if let Some(f) = self.under.stair_entry(q) {
-                    if f > -0.5 {
-                        self.underground = true;
-                        return [q[0], q[1], f, 1.0];
-                    }
+                if let Some(f) = self.under.stair_entry(q, y) {
+                    self.underground = true;
+                    self.on_level = false;
+                    return [q[0], q[1], f, 1.0];
                 }
             }
             return [q[0], q[1], self.ground_height(q), 0.0];
@@ -1130,7 +1147,7 @@ impl World {
         self.under.grid(y).resolve(&mut q, r.min(0.95));
         match self.under.floor(q, y) {
             Some(f) => [q[0], q[1], f, 1.0],
-            None if y > -0.45 => {
+            None if y.abs() < 0.6 => {
                 self.underground = false;
                 self.grid.resolve(&mut q, r);
                 [q[0], q[1], self.ground_height(q), 0.0]
@@ -1212,7 +1229,7 @@ impl World {
                 self.player.state[2] = p[1];
                 match self.under.floor(p, y) {
                     Some(f) => self.player.state[1] = f,
-                    None if y > -0.45 => {
+                    None if y.abs() < 0.6 => {
                         // Out of the open end of a street stair: back on the street.
                         self.underground = false;
                         let mut q = p;
@@ -1250,34 +1267,40 @@ impl World {
                 if self.floor < 0.5 && self.level_y(p, self.player.state[1], 0.45).is_some_and(|s| s.abs() > 0.14) {
                     self.on_level = true;
                 }
-                if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]]).filter(|_| self.under_enabled && self.floor < 0.5) {
-                    if f > -0.5 {
-                        self.underground = true;
-                    }
+            }
+            // On to a street stair (or over an open one, where there is no street): in the station.
+            if !self.underground && self.under_enabled && self.floor < 0.5 && self.player.state[1].abs() < 1.2 {
+                if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]], self.player.state[1]) {
+                    self.underground = true;
+                    self.on_level = false;
+                    self.player.state[1] = f;
                 }
             }
             left -= h;
         }
-        if !self.underground && !self.driving && !self.on_level {
+        if !self.underground && !self.driving {
             self.push_out_of_movers();
         }
         // The camera stands a few metres behind the player, looking the way they go.
         let pp = [self.player.state[0], self.player.state[2]];
         self.crowd.set_view([pp[0] - fwd[0] * 4.0, pp[1] - fwd[1] * 4.0], fwd);
-        if self.underground {
-            self.crowd.forget_player(); // (nobody up in the street jumps aside for him)
+        // (nobody in the street makes way for him, or jumps aside, when he is over or under them)
+        self.crowd.player_off = !self.among_street();
+        if self.crowd.player_off {
+            self.crowd.forget_player();
         }
         self.crowd.step(dt.min(0.25), Some(pp));
         self.crowd.seat_people(&self.grid);
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
-        if !self.underground {
+        if !self.underground && !self.carried {
             self.player.state[1] += self.floor - self.floor_was;
             let p = [self.player.state[0], self.player.state[2]];
             let lv = if self.on_level { self.level_y(p, self.player.state[1] - self.floor, 1.0) } else { None };
             let gy = lv.unwrap_or_else(|| self.ground_height(p)) + self.floor;
             self.player.state[1] += (gy - self.player.state[1]) * k;
         }
+        self.carried = false;
         self.floor_was = self.floor;
         self.ground.trim(pp, GROUND_KEEP);
         let mut ped_y = std::mem::take(&mut self.ped_y);

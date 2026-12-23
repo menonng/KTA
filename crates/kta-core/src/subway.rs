@@ -3044,11 +3044,6 @@ impl Underground {
         if c == f32::MAX { 0.0 } else { c }
     }
 
-    /// The street stair whose open end p has stepped into, if any.
-    pub fn stair_entry(&self, p: P2) -> Option<f32> {
-        self.spaces.iter().filter(|s| s.kind == EXIT_STAIR && s.contains(p, 0.0)).map(|s| s.floor(p)).next()
-    }
-
     /// Open or shut fare gate lane i (out of range: nothing).
     pub fn set_gate_open(&mut self, i: usize, open: bool) {
         if let Some(g) = self.gates.get_mut(i) {
@@ -3503,7 +3498,7 @@ mod tests {
         wall([4.5, 6.9], [4.5, 18.9], band_r);
         wall([-4.5, 18.9], [4.5, 18.9], band_r);
         u.set_rooms(&sp, &w);
-        assert!(u.stair_entry([0.0, -0.3]).is_some(), "the landing's open end is a stair entry");
+        assert!(u.stair_entry([0.0, -0.3], y).is_some(), "the landing's open end is a stair entry");
         let (p, f) = walk_to(&u, [0.0, -0.3], y, [0.0, 10.0]);
         assert!((p[1] - 10.0).abs() < 0.05 && (f - (y - d)).abs() < 0.01, "down in the room: {p:?} {f}");
         let (p, _) = walk_to(&u, [0.0, 10.0], f, [3.0, 15.0]);
@@ -3521,7 +3516,7 @@ mod tests {
         assert!(q[0] < 0.6 - crate::sim::BODY_R + 0.01, "{q:?}");
         // Replaced by an empty set: gone.
         u.set_rooms(&[], &[]);
-        assert!(u.stair_entry([0.0, -0.3]).is_none() && u.floor([0.0, 10.0], y - d).is_none());
+        assert!(u.stair_entry([0.0, -0.3], y).is_none() && u.floor([0.0, 10.0], y - d).is_none());
     }
 
     #[test]
@@ -3890,7 +3885,7 @@ mod tests {
         let u = Underground::new(&map());
         // Top of the street stair: just inside the open end.
         let top = [30.0, 40.0 - ENT_OPEN_LEN * 0.5 + 0.05];
-        assert!(u.stair_entry(top).unwrap() > -0.1);
+        assert!(u.stair_entry(top, 0.1).unwrap() > -0.1);
         // Halfway down the first flight.
         let mid = [30.0, 40.0 - ENT_OPEN_LEN * 0.5 + 5.6];
         let f = u.floor(mid, -2.8).unwrap();
