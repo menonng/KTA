@@ -458,7 +458,7 @@ async function boot() {
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
   await pause('차량');
-  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()));
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()));
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(markSurface(carLayer.group, 'cars'));
   const traffic = new Traffic(lanes);
@@ -1551,7 +1551,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         busRide.hijacked();
         play.jackFrom(b as never, pv[0], pv[2]);
       } else hud.toast('운전석 옆(앞문 쪽)에서 F: 버스 빼앗기', 1600);
-    } else if (code === 'KeyF' && !wmap.open) play.use(pv[0], pv[2], cv);
+    } else if (code === 'KeyF' && !wmap.open) play.use(pv[0], pv[2], cv, pv[1]);
     if (code === 'KeyR' && onFoot) play.reload();
     if (code === 'Tab' && onFoot && !wheel.open) {
       wheel.show(play.arsenal);
@@ -2818,6 +2818,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         // (nor one the player stands on or is climbing onto: play/climb.ts)
         if (!play.driving && free.above(c)) continue;
         if (acts?.ignoreCar(c)) continue;
+        // On a deck overhead or in a tunnel below: another road.
+        if (Math.abs((c.y ?? 0) - pv[1]) > 2.5 && c.y) continue;
         // Street vehicles do not block a player below ground (only a bike taken down the stair does).
         if (pv[1] < -1.5 && !(c as { under?: boolean }).under) continue;
         const h = CAR_HALF[c.t];
@@ -3229,7 +3231,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mark('models');
     models.setNight(env.night.value);
     signals.update(dt);
-    if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv);
+    if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv, py);
     overpass?.liftCars(game, traffic.cars);
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)

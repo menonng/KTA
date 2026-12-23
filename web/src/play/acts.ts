@@ -114,7 +114,7 @@ export function acts(d: ActsDeps) {
     const hy = y + 1.15;
     const cars: CarInst[] = [];
     const near = (c: CarInst) => {
-      if (Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6 && !(c as { under?: boolean }).under) cars.push(c);
+      if (Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6 && !(c.y && Math.abs(c.y - y) > 2.5) && !(c as { under?: boolean }).under) cars.push(c);
     };
     for (const c of traffic.cars) near(c);
     for (const c of play.solids()) near(c);

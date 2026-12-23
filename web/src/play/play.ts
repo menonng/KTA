@@ -256,7 +256,7 @@ export class Play {
     // Body armour lying about: a few pavement spots far apart (seeded, the same every game).
     let seed = 7741;
     const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const lanes = d.traffic.lanes.filter((l) => !l.busOnly && l.len > 40);
+    const lanes = d.traffic.lanes.filter((l) => !l.busOnly && !l.tunnel && l.len > 40);
     for (let tries = 0; tries < 400 && this.vests.length < 5 && lanes.length; tries++) {
       const L = lanes[Math.floor(rnd() * lanes.length)];
       const k = 2 * Math.floor(rnd() * (L.pts.length / 2 - 1));
@@ -868,7 +868,7 @@ export class Play {
       for (let t = Math.max(0, mid - r / dh); t <= Math.min(len, mid + r / dh); t += 0.25) {
         if (best && t >= best.t) break;
         const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-        if (y > top) continue;
+        if (y > top || y < top - 3.6) continue; // (over it, or under the deck it is on)
         const [lx, lz] = local(c, x, z);
         if (Math.abs(lx) < h[0] && Math.abs(lz) < h[1]) {
           best = { c, t };
@@ -1294,12 +1294,13 @@ export class Play {
 
   // ------------------------------------------------------------------ enter / exit
   /** F pressed. `p` = player x, z. */
-  use(px: number, pz: number, cv: Float32Array) {
+  use(px: number, pz: number, cv: Float32Array, py = NaN) {
     if (this.state !== 'play' || this.anim) return;
     if (this.car) return this.exit();
     let best: { c: CarInst; d: number; moving: boolean } | null = null;
     const consider = (c: CarInst, moving: boolean) => {
       if ((c as Car).burnt || (c as Car).sinkT !== undefined) return;
+      if (moving && Math.abs((c.y ?? 0) - py) > 2.5) return; // (on a deck over the player, in a tunnel under)
       const [hw, hl] = CAR_HALF[c.t];
       const [lx, lz] = local(c, px, pz);
       if (Math.abs(lx) > hw + 1.5 || Math.abs(lz) > hl + 0.6) return;
@@ -1933,7 +1934,7 @@ export class Play {
     const spots: [number, number, number][] = [];
     const r0 = near ? 30 : 55, r1 = near ? 75 : 120;
     for (const L of this.d.traffic.lanes) {
-      if (L.busOnly) continue;
+      if (L.busOnly || L.tunnel) continue;
       for (let i = 0; i + 3 < L.pts.length; i += 2) {
         const x = L.pts[i], z = L.pts[i + 1];
         const dd = Math.hypot(x - px, z - pz);
@@ -2159,7 +2160,7 @@ export class Play {
         if (Math.abs(o.v) < 4 || this.onBus) continue;
         const [hw, hl] = CAR_HALF[o.t];
         const [lx, lz] = local(o, pv[0], pv[2]);
-        if (Math.abs(lx) < hw + 0.35 && Math.abs(lz) < hl + 0.35 && this.clock - (o.hitT ?? -9) > 1.5 && Math.abs(pv[1] - this.d.game.ground_y(o.x, o.z)) < 2) {
+        if (Math.abs(lx) < hw + 0.35 && Math.abs(lz) < hl + 0.35 && this.clock - (o.hitT ?? -9) > 1.5 && Math.abs(pv[1] - ((o as { y?: number }).y || this.d.game.ground_y(o.x, o.z))) < 2) {
           o.hitT = this.clock;
           this.hurt(carDamage(Math.abs(o.v) * 3.6));
           hud.toast('차에 치였습니다', 1200);
@@ -2267,7 +2268,7 @@ export class Play {
     this.sighted = seen;
     hud.setWanted(this.stars, seen);
     this.stepWrecks(dt, px, pz);
-    this.d.traffic.obstacles = this.solids().map((o) => ({ x: o.x, z: o.z, hw: CAR_HALF[o.t][0], hl: CAR_HALF[o.t][1] }));
+    this.d.traffic.obstacles = this.solids().map((o) => ({ x: o.x, z: o.z, hw: CAR_HALF[o.t][0], hl: CAR_HALF[o.t][1], y: o.y ?? 0 }));
     this.drawBars();
   }
 

@@ -114,6 +114,7 @@ export class Delivery implements PhoneApp {
     // up empty.)
     const cand: number[] = [];
     this.d.lanes.forEach((L, li) => {
+      if (L.tunnel) return;
       for (let k = 0; k + 3 < L.pts.length; k += 2) {
         const dd = Math.hypot(L.pts[k] - x, L.pts[k + 1] - z);
         if (dd >= lo && dd <= hi) cand.push(li, k);

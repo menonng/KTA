@@ -30,6 +30,7 @@ export const STATIONS_PLACED: Station[] = [];
 
 function nearLane(lanes: Lane[], x: number, z: number, r: number) {
   for (const L of lanes) {
+    if (L.tunnel) continue;
     for (let i = 0; i + 3 < L.pts.length; i += 2) {
       const ax = L.pts[i], az = L.pts[i + 1];
       if (Math.abs(ax - x) > 40 && Math.abs(az - z) > 40) continue;
