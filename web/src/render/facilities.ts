@@ -1462,7 +1462,7 @@ export class Facilities {
       mats.forEach((m, i) => im.setMatrixAt(i, m));
       im.castShadow = true;
       im.receiveShadow = true;
-      im.frustumCulled = false;
+      im.computeBoundingSphere(); // (a fence out of the view, or of the sun's box, is not drawn)
       site.add(im);
     });
   }
