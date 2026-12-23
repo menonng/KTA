@@ -142,10 +142,11 @@ function reversePts(p: number[]): number[] {
   return o;
 }
 
-/** `p` moved `off` metres to the right of its direction. */
-function offsetLine(p: number[], off: number): number[] {
+/** The way right of a line at each point: the mean normal of the two segments there (x, z), and how
+ * much of a sideways step it makes (its share along the segments' own normals, 0.5 at least). */
+function sideways(p: number[]): Float64Array {
   const n = p.length / 2;
-  const out: number[] = [];
+  const out = new Float64Array(n * 3);
   for (let i = 0; i < n; i++) {
     const ax = i > 0 ? p[i * 2] - p[i * 2 - 2] : p[i * 2 + 2] - p[i * 2];
     const az = i > 0 ? p[i * 2 + 1] - p[i * 2 - 1] : p[i * 2 + 3] - p[i * 2 + 1];
@@ -163,8 +164,20 @@ function offsetLine(p: number[], off: number): number[] {
     const ml = Math.hypot(mx, mz) || 1;
     mx /= ml;
     mz /= ml;
-    const k = off / Math.max(0.5, mx * nax + mz * naz);
-    out.push(p[i * 2] + mx * k, p[i * 2 + 1] + mz * k);
+    out[i * 3] = mx;
+    out[i * 3 + 1] = mz;
+    out[i * 3 + 2] = Math.max(0.5, mx * nax + mz * naz);
+  }
+  return out;
+}
+
+/** `p` moved `off` metres to the right of its direction (`side`: its `sideways`). */
+function offsetLine(p: number[], side: Float64Array, off: number): number[] {
+  const n = p.length / 2, out = new Array<number>(n * 2);
+  for (let i = 0; i < n; i++) {
+    const k = off / side[i * 3 + 2];
+    out[i * 2] = p[i * 2] + side[i * 3] * k;
+    out[i * 2 + 1] = p[i * 2 + 1] + side[i * 3 + 1] * k;
   }
   return out;
 }
@@ -221,44 +234,89 @@ function offsets(w: Way): [number[], number[]] {
   return [o, o];
 }
 
-const vkey = (x: number, z: number) => Math.round(x * 4) * 4194304 + Math.round(z * 4);
+/** The numbers of `a` from `i` to `j` in a list. */
+function listOf(a: Float32Array, i: number, j: number): number[] {
+  const o = new Array<number>(j - i);
+  for (let k = i; k < j; k++) o[k - i] = a[k];
+  return o;
+}
+
+/** Numbers by map point (to a quarter metre): a table with room for `n` of them. */
+class PointMap {
+  private readonly mask: number;
+  private readonly kx: Int32Array;
+  private readonly kz: Int32Array;
+  readonly val: Int32Array;
+  constructor(n: number) {
+    let size = 16;
+    while (size < n * 2) size *= 2;
+    this.mask = size - 1;
+    this.kx = new Int32Array(size);
+    this.kz = new Int32Array(size);
+    this.val = new Int32Array(size).fill(-1);
+  }
+  /** Where in `val` the point's number is, or goes (-1 there: none yet). */
+  slot(x: number, z: number): number {
+    const a = Math.round(x * 4), b = Math.round(z * 4);
+    let i = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0;
+    i = (i ^ (i >>> 15)) & this.mask;
+    while (this.val[i] >= 0 && (this.kx[i] !== a || this.kz[i] !== b)) i = (i + 1) & this.mask;
+    this.kx[i] = a;
+    this.kz[i] = b;
+    return i;
+  }
+}
 
 function readWays(roads: Float32Array, plan?: Float32Array, levels?: Float32Array, tunnels?: Float32Array, ext?: Uint8Array): Way[] {
   const ways: Way[] = [];
   for (let i = 0, r = 0; i < roads.length; r++) {
     const n = roads[i], kind = roads[i + 1];
-    ways.push({ kind: kind & ~ONEWAY, oneway: (kind & ONEWAY) !== 0, width: roads[i + 2], pts: Array.from(roads.subarray(i + 3, i + 3 + n * 2)), ys: null, plan: plan && plan[r * 5] > 0 ? plan.subarray(r * 5, r * 5 + 5) : null, tunnel: false, flags: ext ? ext[r * 4] : 0 });
+    ways.push({ kind: kind & ~ONEWAY, oneway: (kind & ONEWAY) !== 0, width: roads[i + 2], pts: listOf(roads, i + 3, i + 3 + n * 2), ys: null, plan: plan && plan[r * 5] > 0 ? plan.subarray(r * 5, r * 5 + 5) : null, tunnel: false, flags: ext ? ext[r * 4] : 0 });
     i += 3 + n * 2;
   }
   for (let i = 0; tunnels && i < tunnels.length; ) {
     const n = tunnels[i + 3];
-    ways.push({ kind: tunnels[i] & ~ONEWAY, oneway: (tunnels[i] & ONEWAY) !== 0, width: tunnels[i + 1], pts: Array.from(tunnels.subarray(i + 4, i + 4 + n * 2)), ys: null, plan: null, tunnel: true, flags: 0 });
+    ways.push({ kind: tunnels[i] & ~ONEWAY, oneway: (tunnels[i] & ONEWAY) !== 0, width: tunnels[i + 1], pts: listOf(tunnels, i + 4, i + 4 + n * 2), ys: null, plan: null, tunnel: true, flags: 0 });
     i += 4 + n * 2;
   }
   // Heights: the core's profile runs along the same line with points between; those that say
   // nothing new (on the straight line of height between their neighbours) are left out.
+  /** How far each profile point lies from the last one kept (filled in as the look ahead goes on). */
+  let dist = new Float64Array(256);
   for (let i = 0; levels && i < levels.length; ) {
     const w = ways[levels[i]], n = levels[i + 2], p = levels.subarray(i + 3, i + 3 + n * 3);
     i += 3 + n * 3;
     if (!w || n < 2) continue;
-    const own = new Set<number>();
-    for (let k = 0; k < w.pts.length; k += 2) own.add(vkey(w.pts[k], w.pts[k + 1]));
+    if (dist.length < n) dist = new Float64Array(n * 2);
+    // (the way's own points, met in their order: looked for from the last one met)
+    const v = w.pts;
+    let met = 0;
+    const own = (x: number, z: number) => {
+      const a = Math.round(x * 4), b = Math.round(z * 4);
+      for (let q = 0, k = met; q < v.length; q += 2, k = k + 2 < v.length ? k + 2 : 0) if (Math.round(v[k] * 4) === a && Math.round(v[k + 1] * 4) === b) {
+        met = k;
+        return true;
+      }
+      return false;
+    };
     const pts = [p[0], p[2]], ys = [p[1]];
-    let from = 0;
+    let from = 0, x0 = p[0], y0 = p[1], z0 = p[2];
     for (let k = 1; k < n; k++) {
-      let keep = k === n - 1 || own.has(vkey(p[k * 3], p[k * 3 + 2]));
+      let keep = k === n - 1 || own(p[k * 3], p[k * 3 + 2]);
       if (!keep) {
         // would the line from the last kept point to the next one miss any height between?
-        const l = Math.hypot(p[k * 3 + 3] - p[from * 3], p[k * 3 + 5] - p[from * 3 + 2]) || 1;
-        for (let q = from + 1; q <= k && !keep; q++) {
-          const t = Math.hypot(p[q * 3] - p[from * 3], p[q * 3 + 2] - p[from * 3 + 2]) / l;
-          keep = Math.abs(p[from * 3 + 1] + (p[k * 3 + 4] - p[from * 3 + 1]) * t - p[q * 3 + 1]) > 0.03;
+        if (k === from + 1) dist[k] = Math.hypot(p[k * 3] - x0, p[k * 3 + 2] - z0);
+        const l0 = (dist[k + 1] = Math.hypot(p[k * 3 + 3] - x0, p[k * 3 + 5] - z0)), l = l0 || 1, rise = p[k * 3 + 4] - y0;
+        for (let q = from + 1; q <= k; q++) if (Math.abs(y0 + rise * (dist[q] / l) - p[q * 3 + 1]) > 0.03) {
+          keep = true;
+          break;
         }
       }
       if (!keep) continue;
       pts.push(p[k * 3], p[k * 3 + 2]);
       ys.push(p[k * 3 + 1]);
       from = k;
+      (x0 = p[k * 3]), (y0 = p[k * 3 + 1]), (z0 = p[k * 3 + 2]);
     }
     w.pts = pts;
     w.ys = ys;
@@ -319,24 +377,28 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
   const driven = ways.map((w) => (w.kind === KIND_PRIMARY || w.kind === KIND_SECONDARY || w.kind === KIND_TERTIARY || w.kind === KIND_LINK) && w.pts.length >= 4);
 
   // ---- joints: a node for every vertex, one for each level
-  const at = new Map<number, number[]>();
+  const at = new PointMap(ways.reduce((n, w, wi) => (driven[wi] ? n + w.pts.length / 2 : n), 0));
   const nodeY: number[] = [], deg: number[] = [];
+  /** The next node at the same point, on another level (-1: none). */
+  const over: number[] = [];
   const nodesOf = ways.map((w, wi) => {
     if (!driven[wi]) return [];
-    const n = w.pts.length / 2;
-    return Array.from({ length: n }, (_, i) => {
-      const key = vkey(w.pts[i * 2], w.pts[i * 2 + 1]), y = w.ys ? w.ys[i] : 0;
-      let l = at.get(key);
-      if (!l) at.set(key, (l = []));
-      let id = l.find((q) => Math.abs(nodeY[q] - y) <= STEP);
-      if (id === undefined) {
+    const n = w.pts.length / 2, ids = new Array<number>(n);
+    for (let i = 0; i < n; i++) {
+      const y = w.ys ? w.ys[i] : 0, slot = at.slot(w.pts[i * 2], w.pts[i * 2 + 1]);
+      let id = at.val[slot], last = -1;
+      while (id >= 0 && !(Math.abs(nodeY[id] - y) <= STEP)) (last = id), (id = over[id]);
+      if (id < 0) {
         id = nodeY.length;
         nodeY.push(y);
         deg.push(0);
-        l.push(id);
+        over.push(-1);
+        if (last < 0) at.val[slot] = id;
+        else over[last] = id;
       }
-      return id;
-    });
+      ids[i] = id;
+    }
+    return ids;
   });
   const count = (wi: number, by: number) => nodesOf[wi].forEach((id, i, a) => (deg[id] += i === 0 || i === a.length - 1 ? by : 2 * by));
   ways.forEach((_, wi) => count(wi, 1));
@@ -440,7 +502,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
   });
   edges.forEach((e) => {
     if (e.stub) return;
-    const w = ways[e.way], back = reversePts(e.pts);
+    const w = ways[e.way];
     // (ramps first: they carry the expressway's flag too)
     const fast = (w.flags & (RAMP | MOTORROAD)) !== 0;
     const vmax = w.flags & RAMP ? SPEED.ramp : fast ? SPEED.expressway : w.kind === KIND_PRIMARY ? SPEED.primary : w.kind === KIND_SECONDARY ? SPEED.secondary : w.kind === KIND_LINK ? SPEED.link : SPEED.tertiary;
@@ -448,8 +510,9 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
       const off = e.off[d], first = lanes.length;
       if (!off.length) continue;
       e.base[d] = first;
+      const mid = d ? reversePts(e.pts) : e.pts, side = sideways(mid);
       off.forEach((o, k) => {
-        const p = trim(offsetLine(d ? back : e.pts, o), e.cut[d], e.cut[1 - d]);
+        const p = trim(offsetLine(mid, side, o), e.cut[d], e.cut[1 - d]);
         const kerb = k === off.length - 1 && !w.tunnel && !fast && (w.oneway ? w.kind === KIND_PRIMARY : w.kind !== KIND_TERTIARY);
         const L = makeLane(p, vmax, kerb, false, e.way, w.kind);
         Object.assign(L, { k, n: off.length, first });
@@ -483,8 +546,13 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
     turn: number;
     score: number;
   }
-  /** Middle of a carriageway's lanes at one end, and its direction. */
+  /** Middle of a carriageway's lanes at one end, and its direction (kept: each start is asked for from every way in). */
+  const middles: [number, number, number, number][] = [];
   const middle = (base: number, n: number, end: boolean): [number, number, number, number] => {
+    if (end) return middleOf(base, n, true);
+    return (middles[base] ??= middleOf(base, n, false));
+  };
+  const middleOf = (base: number, n: number, end: boolean): [number, number, number, number] => {
     const p = head(lanes[base], end), q = head(lanes[base + n - 1], end);
     return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, p[2], p[3]];
   };
@@ -672,14 +740,17 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
   // One that ends in the middle of a block merges into the general lane beside it (the innermost).
   const run = { x: 0, z: 0, dx: 0, dz: 0 };
   const grid = new Map<number, Set<number>>();
-  for (let l = 0; l < ways0; l++) {
+  // (only the cells round such an end are looked into)
+  for (let i = ways0; i < lanes.length; i++) if (!lanes[i].next.length) {
+    const [ex, ez] = head(lanes[i], true), ci = Math.floor(ex / SC), cj = Math.floor(ez / SC);
+    for (let q = ci - 1; q <= ci + 1; q++) for (let r = cj - 1; r <= cj + 1; r++) grid.set(cellKey(q, r), new Set());
+  }
+  if (grid.size) for (let l = 0; l < ways0; l++) {
     const L = lanes[l];
     if (L.k) continue;
     for (let s = 0; s <= L.len; s += 16) {
       laneAt(L, s, run);
-      const k = cellKey(Math.floor(run.x / SC), Math.floor(run.z / SC)), v = grid.get(k);
-      if (v) v.add(l);
-      else grid.set(k, new Set([l]));
+      grid.get(cellKey(Math.floor(run.x / SC), Math.floor(run.z / SC)))?.add(l);
     }
   }
   for (let i = ways0; i < lanes.length; i++) {
@@ -708,38 +779,44 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
   for (let i = ways0; i < lanes.length; i++) lanes[i].out = lanes[i].next.map((to) => ({ to, turn: 0 }));
   // General lanes alongside a busway (same heading, within the carriageway).
   // (busway points by 32 m cell: a point within 16 m is in the 3 x 3 cells round the lane's middle)
-  const wayPts = new Map<number, Lane[]>();
+  // (x, z and the step to the next point, four numbers a point)
+  const wayPts = new Map<number, number[]>();
   for (let w = ways0; w < lanes.length; w++) {
-    const W = lanes[w];
-    for (let i = 0; i + 3 < W.pts.length; i += 2) {
-      const k = cellKey(Math.floor(W.pts[i] / SC), Math.floor(W.pts[i + 1] / SC));
-      const v = wayPts.get(k);
-      if (!v) wayPts.set(k, [W]);
-      else if (v[v.length - 1] !== W) v.push(W);
+    const p = lanes[w].pts;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const k = cellKey(Math.floor(p[i] / SC), Math.floor(p[i + 1] / SC)), wx = p[i + 2] - p[i], wz = p[i + 3] - p[i + 1];
+      let v = wayPts.get(k);
+      if (!v) wayPts.set(k, (v = []));
+      v.push(p[i], p[i + 1], wx, wz);
     }
   }
   const mid = { x: 0, z: 0, dx: 0, dz: 0 };
   for (let l = 0; l < ways0 && wayPts.size; l++) {
     const L = lanes[l];
     laneAt(L, L.len / 2, mid);
-    const cand = new Set<Lane>();
     const ci = Math.floor(mid.x / SC), cj = Math.floor(mid.z / SC);
-    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const W of wayPts.get(cellKey(i, j)) ?? []) cand.add(W);
-    L.besideBusway = [...cand].some((W) => {
-      for (let i = 0; i + 3 < W.pts.length; i += 2) {
-        const wx = W.pts[i + 2] - W.pts[i], wz = W.pts[i + 3] - W.pts[i + 1];
-        if (Math.hypot(W.pts[i] - mid.x, W.pts[i + 1] - mid.z) < 16 && (wx * mid.dx + wz * mid.dz) / (Math.hypot(wx, wz) || 1) > 0.8) return true;
-      }
-      return false;
-    });
+    let beside = false;
+    for (let i = ci - 1; i <= ci + 1 && !beside; i++) for (let j = cj - 1; j <= cj + 1 && !beside; j++) {
+      const v = wayPts.get(cellKey(i, j));
+      if (v) for (let q = 0; q < v.length && !beside; q += 4)
+        beside = Math.hypot(v[q] - mid.x, v[q + 1] - mid.z) < 16 && (v[q + 2] * mid.dx + v[q + 3] * mid.dz) / (Math.hypot(v[q + 2], v[q + 3]) || 1) > 0.8;
+    }
+    L.besideBusway = beside;
   }
   // Lanes that lead nowhere but off the map: peeled back from the ends.
-  const from: number[][] = lanes.map(() => []), left = lanes.map((L) => L.next.length);
-  lanes.forEach((L, i) => L.next.forEach((b) => from[b].push(i)));
-  const peel = [...lanes.keys()].filter((i) => !left[i]);
+  // (those that lead into lane b: from[into[b]] up to from[into[b + 1]])
+  const left = Int32Array.from(lanes, (L) => L.next.length), into = new Int32Array(lanes.length + 1);
+  for (const L of lanes) for (const b of L.next) into[b]++;
+  for (let b = 0, n = 0; b < into.length; b++) into[b] = n += into[b];
+  const from = new Int32Array(into[lanes.length]);
+  lanes.forEach((L, i) => {
+    for (const b of L.next) from[--into[b]] = i;
+  });
+  const peel: number[] = [];
+  left.forEach((n, i) => n || peel.push(i));
   for (let q = 0; q < peel.length; q++) {
     lanes[peel[q]].dead = true;
-    for (const i of from[peel[q]]) if (--left[i] === 0) peel.push(i);
+    for (let k = into[peel[q]]; k < into[peel[q] + 1]; k++) if (--left[from[k]] === 0) peel.push(from[k]);
   }
   return lanes;
 }

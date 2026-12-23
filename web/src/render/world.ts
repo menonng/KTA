@@ -16,6 +16,7 @@ import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
 import { NATURAL_NIGHT, SPILL_NATURAL } from './nightlook';
 import { PAD_ON, terrainOn, terrainT } from './terrain';
+import { addWalls, boxOf, dropWalls } from './occlusion';
 import { GroundTiles } from './terrainground';
 import { RELIEF, reliefHead, reliefKey } from './relief';
 import { ROOM_HQ, roomHQHead, roomHQKey } from './interiors-ultra';
@@ -2219,6 +2220,7 @@ export class ChunkStream {
     const m = this.meshes[i];
     if (!m) return;
     this.scene.remove(m);
+    dropWalls(m);
     m.geometry.dispose();
     this.meshes[i] = null;
     this.stats.chunks--;
@@ -2240,8 +2242,8 @@ export class ChunkStream {
     g.setAttribute('aFacade', new THREE.BufferAttribute(att, 4).onUpload(disposeArray));
     g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
     // Each building lifted by one height (its pad, render/terrain.ts) where the land is not flat.
-    if (d[10]) {
-      const pad = new Float32Array(buf, d[9], d[10]);
+    const pad = d[10] ? new Float32Array(buf, d[9], d[10]) : null;
+    if (pad) {
       const pa = new Float32Array(d[10] * 2);
       for (let k = 0; k < d[10]; k++) {
         pa[k * 2] = pad[k];
@@ -2258,6 +2260,9 @@ export class ChunkStream {
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     mesh.userData = { buildings: d[8], tris: d[7] / 3 };
+    // (its walls hide what is behind them: render/occlusion.ts)
+    if (pad || !terrainOn()) mesh.userData.drawnBox = boxOf(pos, pad);
+    addWalls(mesh, pos, nrm, idx, pad);
     mesh.name = 'surface:buildings'; // render/viewcull.ts
     this.scene.add(mesh);
     this.meshes[i] = mesh;

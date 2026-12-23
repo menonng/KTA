@@ -12,6 +12,8 @@ import { buildEntrances, updateEntrances } from './render/entrance';
 import { drawSkip, skipEmptyDraws } from './render/drawskip';
 import { checkSceneWalk, installSceneWalk, sceneWalk } from './render/scenewalk';
 import { CellCull } from './render/cellcull';
+import { SAVING } from './render/savings';
+import { Occlusion } from './render/occlusion';
 import { installFarShadow } from './render/farshadow';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
@@ -231,6 +233,7 @@ async function boot() {
   const scene = new THREE.Scene();
   installSceneWalk(scene); // matrices of hidden things are left until they show
   const cellCull = new CellCull(scene); // blocks out of sight are passed over at once
+  const occlusion = new Occlusion(scene); // so is what walls hide
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
   const env = new Environment(scene, renderer);
   RELIEF.uSunL.value = env.sunDirection; // surface relief: the sun in the pavement joints (render/relief.ts)
@@ -1873,6 +1876,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   const api = {
     scene,
+    /** Work left out for the same picture, each with its switch (render/savings.ts). */
+    saving: SAVING,
+    occlusion,
     /** The quality fields this page runs with (preset plus the player's custom fields). */
     Q,
     /** Debug: the facilities (name, kind, door) and where a wake-up at (x, z) would put the player. */
@@ -2368,11 +2374,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     relief: (k?: number) => (k !== undefined && (RELIEF.uRelief.value = k),{ level: Q.relief, k: RELIEF.uRelief.value, heights: (RELIEF.tWallH.value.image as { width: number }).width > 1 }),
     /** Debug (relief comparisons): roads within r of (x, z) as the core lists them, and whether the point is downtown. */
     roadsNear: (x: number, z: number, r: number) => ({ downtown: isDowntown(x, z), roads: Array.from(game.roads_near(x, z, r)) }),
-    opaqueSort: async (mode: 'banded' | 'three') => {
+    /** The opaque draw order: 'three' (material first), 'banded', or a comparison of render items to try out. */
+    opaqueSort: async (mode: 'banded' | 'three' | ((a: THREE.RenderItem, b: THREE.RenderItem) => number)) => {
       const { bandedOpaqueSort } = await import('./render/budget');
-      opaqueSortFn = mode === 'banded' ? bandedOpaqueSort(camera) : null;
+      opaqueSortFn = typeof mode === 'function' ? mode : mode === 'banded' ? bandedOpaqueSort(camera) : null;
       renderer.setOpaqueSort(opaqueSortFn);
-      return mode;
+      return typeof mode === 'function' ? 'custom' : mode;
     },
     post,
     /**

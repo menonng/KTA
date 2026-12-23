@@ -8,6 +8,7 @@
 // pass, and the facade reflection colours.
 
 import * as THREE from 'three';
+import { leanShadowMap } from './depthonly';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Grade } from './post';
 import { SURFACE } from './surface';
@@ -270,6 +271,7 @@ export class Environment {
 
     this.sun = new THREE.DirectionalLight(0xffffff, 2.5);
     this.sun.castShadow = Q.shadow > 0;
+    leanShadowMap(this.sun);
     this.sun.shadow.mapSize.set(Q.shadow || 512, Q.shadow || 512);
     // Sharp enough for thin casters (legs, poles): a wide filter or large biases erase them.
     this.sun.shadow.radius = 1;
