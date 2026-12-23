@@ -9,7 +9,7 @@ export const LAYERS = 14;
 /** Metres a tile covers (u, v). */
 export const TILE: [number, number][] = [[3, 3], [3.2, 3.2], [2, 2], [3.8, 3.8], [3.8, 3.8], [3.8, 3.8], [4, 4], [3, 3], [2, 2], [4, 4], [2.4, 2.4], [1.2, 1.2], [1, 1], [2, 2]];
 /** Height of the relief (m) between alpha 0 and 1. */
-export const RELIEF = [0.03, 0.22, 0.07, 0.008, 0.012, 0.008, 0.07, 0.1, 0.012, 0.03, 0.012, 0.012, 0.03, 0.01];
+export const RELIEF = [0.03, 0.055, 0.07, 0.008, 0.012, 0.008, 0.07, 0.1, 0.012, 0.03, 0.012, 0.012, 0.03, 0.01];
 
 const hash = (x: number, y: number, s: number) => {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177);
@@ -93,8 +93,7 @@ const paintAt: ((o: RGBH, u: number, v: number) => void)[] = [
   },
   // boulder pitching with earth and grass in the joints
   (o, u, v) => {
-    const w = vn(u, v, 12, 21) * 0.05;
-    stones(u + w, v + w, 7, 8, 23, 0.8);
+    stones(u + vn(u, v, 12, 21) * 0.018, v + vn(u, v, 12, 22) * 0.018, 7, 8, 23, 0.8);
     const e = smooth(0.03, 0.2, vo.edge), n = fbm(u, v, 14, 25);
     const l = 104 + vo.id * 56 + (n - 0.5) * 50;
     grey(o, l, 2 + vo.id * 6);

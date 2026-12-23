@@ -131,7 +131,7 @@ export function plantTexture() {
       blade(x, C, h, a * 62, 1.8, straw(0.1));
       for (let k = 0; k < 22; k++) {
         const l = 0.82 + r() * 0.24;
-        g.strokeStyle = `rgba(${222 * l | 0},${212 * l | 0},${192 * l | 0},0.95)`;
+        g.strokeStyle = `rgba(${190 * l | 0},${174 * l | 0},${146 * l | 0},0.95)`;
         g.lineWidth = 2;
         g.beginPath();
         g.moveTo(tx, C - h + k);

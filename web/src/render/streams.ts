@@ -355,6 +355,13 @@ export class Streams {
     this.plants = new THREE.MeshStandardMaterial({ map: plantTexture(), alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.95 });
     this.plants.envMapIntensity = 0.3;
     vegGround(this.plants, 0.95, 0.2);
+    // lit from the sky whichever side is seen (a turned back face would be black in the sun)
+    const veg = this.plants.onBeforeCompile;
+    this.plants.onBeforeCompile = (s, r) => {
+      veg(s, r);
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+    };
+    this.plants.customProgramCacheKey = () => 'stream-plants';
     this.rail = new THREE.MeshStandardMaterial({ map: balusterTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.25 });
     this.rail.envMapIntensity = 0.5;
   }
