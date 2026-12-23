@@ -16,7 +16,7 @@ import { STATION_GLASS, glassMaterial, tapGlassBuilder } from '../play/glass';
 import { edgeOf, inOf, runDir, sidePlat } from '../sim/platform';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
-import { ENT, brushedTex, tactileTex } from './entrance';
+import { ENT, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { objTex, TEX } from './objtex';
@@ -565,6 +565,23 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
 const NOMAT = new THREE.MeshBasicMaterial();
 
 /** Materials shared by every hall (made with the first hall built, kept for good). */
+/** Satin stainless of posts, rails and door frames: fine close brushing on an even grey. */
+function steelTex() {
+  const t = canvasTex(256, 256, (g) => {
+    const r = rng(173);
+    g.fillStyle = '#a7abad';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1400; i++) {
+      const c = r() < 0.5 ? 70 : 235, x = r() * 256, w = 40 + r() * 200;
+      g.fillStyle = `rgba(${c},${c},${c},0.05)`;
+      g.fillRect(x, r() * 256, w, 1);
+      g.fillRect(x - 256, r() * 256, w, 1);
+    }
+  });
+  t.repeat.set(3, 3);
+  return t;
+}
+
 function makeMats() {
   const tex = {
     bed: concreteTex(70, 11),
@@ -577,7 +594,8 @@ function makeMats() {
     // the track box is unlit in reality: keep it dark behind the screen-door glass
     bed: new THREE.MeshStandardMaterial({ map: tex.bed, color: 0x4a4a4a, roughness: 0.95 }),
     tunnel: new THREE.MeshStandardMaterial({ map: tex.tunnel, color: 0x3c3c3c, roughness: 0.9 }),
-    steel: new THREE.MeshStandardMaterial({ map: brushedTex(), roughness: 0.3, metalness: 0.85 }),
+    // (nothing for a full metal to mirror down here: it would come out black)
+    steel: new THREE.MeshStandardMaterial({ map: steelTex(), roughness: 0.34, metalness: 0.35 }),
     rail: objTex(new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.9 }), { layer: TEX.HAIRLINE, scale: 2 }),
     dark: objTex(new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }), { layer: TEX.PAINT, scale: 2, amount: 0.8 }),
     tactile: new THREE.MeshStandardMaterial({ map: tactileTex(), roughness: 0.75 }),
@@ -1078,7 +1096,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     };
     const ceilOf = (k: CeilKind) => dynB(`ceil|${k}`, () => ceilMaterial(k));
     const inlayB = () => dynB('inlay', inlayMaterial, true);
-    const paintB = (key: string, color: number, rough = 0.45, layer: number = TEX.SEAT) => dynB(`paint|${key}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: rough }), { layer, scale: 2 }));
+    const paintB = (key: string, color: THREE.ColorRepresentation, rough = 0.45, layer: number = TEX.SEAT) => dynB(`paint|${key}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: rough }), { layer, scale: 2 }));
+    /** Painted plaster: undersides of the flights, shaft faces, slab edges. */
+    const plaster = () => paintB('plaster', 0xc6c5c0, 0.72);
+    /** A stripe or belt of a line's colour (even paint; the header's enamel panels are bandOf). */
+    const stripeOf = (color: string) => paintB(`stripe${color}`, color, 0.42);
     const bandOf = (color: string) => dynB(`band|${color}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: 0.5 }), { layer: TEX.ENAMEL, scale: 0.8 }));
 
     /**
@@ -1128,8 +1150,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       if (c.bands && h > 2.9) {
         [hl.color, ...othersOf(hl)].forEach((col, i) => {
           const a = y0 + 2.62 - i * 0.17, e = a + (i ? 0.13 : 0.15);
-          if (c.round) tube(bandOf(col), null, x, z, w / 2 + 0.006, a, e);
-          else bandOf(col).box(x, (a + e) / 2, z, q.yaw, w + 0.012, e - a, w + 0.012);
+          if (c.round) tube(stripeOf(col), null, x, z, w / 2 + 0.006, a, e);
+          else stripeOf(col).box(x, (a + e) / 2, z, q.yaw, w + 0.012, e - a, w + 0.012);
         });
       }
       const k = ((0.7 + 0.9) * (c.seat ? w + 0.9 : w)) / 0.7 / 2;
@@ -1186,7 +1208,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           const g = new THREE.BoxGeometry(s.hx * 2, 0.25, len).toNonIndexed();
           const [x, z] = toWorld(s, 0, 0);
           g.rotateX(-Math.atan2(rise, 2 * s.hz)).rotateY(s.yaw).translate(x, (s.y0 + s.y1) / 2 - h - 0.14, z);
-          B.slab.extra.push(g);
+          plaster().extra.push(g);
         }
         // handrails along both sides
         for (const sx of [-1, 1]) {
@@ -1316,7 +1338,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     };
     // Printed faces: planes merged per sheet (a hall's boards are a few draw calls, not one each).
     const faces = new Map<THREE.Texture, { b: Builder; m: THREE.MeshStandardMaterial }>();
-    const faceB = (t: THREE.Texture, glow = 0.55) => {
+    const faceB = (t: THREE.Texture, glow = 0.4) => {
       let f = faces.get(t);
       if (!f) faces.set(t, (f = { b: new Builder(), m: new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(glow, glow, glow), roughness: 0.4 }) }));
       return f.b;
@@ -1368,7 +1390,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const BELT_Y = 2.3, BELT_H = 0.28;
     /** The name plate of the belt and the neighbours' captions either side, on a wall facing yaw at (x, z), floor y. */
     const namePlate = (hl: Hall, pi: number, x: number, y: number, z: number, yaw: number, line?: number) => {
-      const BF = faceB(beltTex(hl, pi, yaw, line)), [sx, cz] = [Math.sin(yaw), Math.cos(yaw)];
+      const BF = faceB(beltTex(hl, pi, yaw, line), 0.05), [sx, cz] = [Math.sin(yaw), Math.cos(yaw)];
       const off = (d: number, u = 0): [number, number] => [x + sx * d + cz * u, z + cz * d - sx * u];
       const Y = y + BELT_Y;
       if (hl.look.belt === 'wing') {
@@ -1397,7 +1419,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           BF.quad(at(a, 0.045), at(b, 0.045), at(c, 0.045), at(c, 0.045), uv(a), uv(b), uv(c), uv(c));
         }
         // its edge
-        const BE = bandOf(boardLine(hl, line).color);
+        const BE = stripeOf(boardLine(hl, line).color);
         for (let i = 0; i < edge.length; i++) {
           const a = edge[i], b = edge[(i + 1) % edge.length];
           BE.quad(at(a, 0), at(b, 0), at(b, 0.045), at(a, 0.045), [0, 0], [0.1, 0], [0.1, 0.05], [0, 0.05]);
@@ -1412,8 +1434,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const belt = (hl: Hall, a: [number, number], b: [number, number], y: number, yaw: number, line?: number) => {
       if (hl.look.belt === 'capsule') return; // (its plate and captions stand alone)
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, along = Math.atan2(b[0] - a[0], b[1] - a[1]);
-      bandOf(boardLine(hl, line).color).box(mx, y + BELT_Y, mz, along, 0.036, BELT_H, len);
-      othersOf(hl).forEach((c, i) => bandOf(c).box(mx, y + BELT_Y + BELT_H / 2 + 0.075 + i * 0.13, mz, along, 0.03, 0.11, len));
+      stripeOf(boardLine(hl, line).color).box(mx, y + BELT_Y, mz, along, 0.036, BELT_H, len);
+      othersOf(hl).forEach((c, i) => stripeOf(c).box(mx, y + BELT_Y + BELT_H / 2 + 0.075 + i * 0.13, mz, along, 0.03, 0.11, len));
       void yaw;
     };
     let adI = 0;
@@ -1556,8 +1578,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       // the opening: slab edge and balustrade across its low end, balustrades along its sides
       const o0 = toWorld(w, -w.hx, lzT), o1 = toWorld(w, w.hx, lzT);
       const len = 2 * w.hx;
-      B.slab.quad([o0[0], w.y1 - 0.3, o0[1]], [o1[0], w.y1 - 0.3, o1[1]], [o1[0], w.y1, o1[1]], [o0[0], w.y1, o0[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
-      B.slab.quad([o1[0], w.y1 - 0.3, o1[1]], [o0[0], w.y1 - 0.3, o0[1]], [o0[0], w.y1, o0[1]], [o1[0], w.y1, o1[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+      plaster().quad([o0[0], w.y1 - 0.3, o0[1]], [o1[0], w.y1 - 0.3, o1[1]], [o1[0], w.y1, o1[1]], [o0[0], w.y1, o0[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+      plaster().quad([o1[0], w.y1 - 0.3, o1[1]], [o0[0], w.y1 - 0.3, o0[1]], [o0[0], w.y1, o0[1]], [o1[0], w.y1, o1[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
       const rails: [number[], number[]][] = [[o0, o1], [toWorld(w, -w.hx, lzT), toWorld(w, -w.hx, w.hz)], [toWorld(w, w.hx, lzT), toWorld(w, w.hx, w.hz)]];
       for (const [a, b] of rails) {
         const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1578,8 +1600,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       for (let e = 0; e < 4; e++) {
         const a = c[e], b = c[(e + 1) % 4];
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        B.slab.quad([a[0], yb, a[1]], [b[0], yb, b[1]], [b[0], yt, b[1]], [a[0], yt, a[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
-        B.slab.quad([b[0], yb, b[1]], [a[0], yb, a[1]], [a[0], yt, a[1]], [b[0], yt, b[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+        plaster().quad([a[0], yb, a[1]], [b[0], yb, b[1]], [b[0], yt, b[1]], [a[0], yt, a[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+        plaster().quad([b[0], yb, b[1]], [a[0], yb, a[1]], [a[0], yt, a[1]], [b[0], yt, b[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
         // balustrade on the concourse: sides and the low end (e = 0 is the -z end... both ends get one
         // except where the stair arrives: the high end, +z for these rectangles)
         if (e === 2) continue;
@@ -1648,7 +1670,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const inYaw = s.yaw + (side * IN > 0 ? -Math.PI / 2 : Math.PI / 2); // towards the platform
         const head = (d: number, lz: number) => toWorld(s, ex - side * IN * d, lz);
         bandOf(lk.fascia).box(hx, s.y0 + 2.9, hz, s.yaw, 0.2, 0.6, len);
-        if (lk.stripe) bandOf(lineCol).box(hx, s.y0 + 2.64, hz, s.yaw, 0.215, 0.05, len);
+        // the frame between the glass and the header
+        B.steel.box(hx, s.y0 + 2.45, hz, s.yaw, 0.1, 0.3, len);
+        if (lk.stripe) stripeOf(lineCol).box(hx, s.y0 + 2.64, hz, s.yaw, 0.215, 0.05, len);
         // the print on it: the station between its neighbours, an arrow the way this track runs
         {
           const right = Math.cos(inYaw) * Math.sin(s.yaw) - Math.sin(inYaw) * Math.cos(s.yaw);
@@ -1656,7 +1680,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           const b = boardLine(hall, trackLine), fwd = dir * zNext[pi] > 0;
           const [to, toEn, from, fromEn] = fwd ? [b.next, b.nextEn, b.prev, b.prevEn] : [b.prev, b.prevEn, b.next, b.nextEn];
           const lum = new THREE.Color(lk.fascia).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace).l;
-          const HF = faceB(queued(paints, () => headerFace(b, lk.fascia, lum > 0.62 ? '#1b1d1f' : '#fff', { to, toEn, from, fromEn }, dir * right > 0)));
+          const HF = faceB(queued(paints, () => headerFace(b, lk.fascia, lum > 0.62 ? '#1b1d1f' : '#fff', { to, toEn, from, fromEn }, dir * right > 0)), 0.03);
           for (let lz = -s.hz + 5; lz < s.hz - 2; lz += 10) {
             const [px, pz] = head(0.104, lz);
             plane(HF, 4.8, 0.3, px, s.y0 + 3.0, pz, inYaw);
@@ -1969,7 +1993,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
             const all = [...lead[1], ...lead[0]].slice(0, 3);
             all.forEach((n, i) => {
               const o = (i - (all.length - 1) / 2) * 0.17 - 1.2;
-              strip(bandOf(xferLines([n])[0].color), c, o - 0.07, -c.hz + 0.3, o + 0.07, c.hz - 0.3, c.y0 + 0.008);
+              strip(stripeOf(xferLines([n])[0].color), c, o - 0.07, -c.hz + 0.3, o + 0.07, c.hz - 0.3, c.y0 + 0.008);
             });
             for (const e of [0, 1]) if (c.hz > 5) {
               const lz = (e ? -1 : 1) * (c.hz - 1.6), [x, z] = toWorld(c, -c.hx + 0.03, lz);

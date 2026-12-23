@@ -171,8 +171,8 @@ export function pieceTex(p: PieceSpec, spanU = 1.2, spanV = 1.2, seed = 1): Piec
           } else if (grain === 'slate') {
             const a = noise(U * 14 + i * 3.1, V * 90, 1024, 1024, seed + 59), d = noise(U * W / 3, V * H / 3, Math.round(W / 3), Math.round(H / 3), seed + 61);
             k *= 1 + ((a - 0.5) * 0.22 + (d - 0.5) * 0.18) * amt;
-            nX += (d - 0.5) * 0.1 * amt;
-            nY += (a - 0.5) * 0.12 * amt;
+            nX += (d - 0.5) * 0.02 * amt;
+            nY += (a - 0.5) * 0.025 * amt;
             rg += (a - 0.5) * 0.14;
           } else if (grain === 'brush') {
             const a = hash(0, y * 3 + j, seed + 67) * 0.6 + noise(U * 6, V * H, 6, H, seed + 71) * 0.4;
@@ -188,13 +188,10 @@ export function pieceTex(p: PieceSpec, spanU = 1.2, spanV = 1.2, seed = 1): Piec
             // glaze pools a shade deeper towards the edges of a tile and ripples
             const a = noise(U * nx * 3, V * ny * 3, nx * 3, ny * 3, seed + 73);
             k *= 1 + (Math.min(ex, ey, 0.02) / 0.02 - 0.7) * 0.05 * amt;
-            nX += (a - 0.5) * 0.02 * amt;
-            nY += (hash(i, j, seed + 79) - 0.5) * 0.004 + (a - 0.5) * 0.016 * amt;
+            rg += (a - 0.5) * 0.06 * amt;
           } else if (grain === 'enamel') {
-            const a = noise(U * nx * 2, V * ny * 2, nx * 2, ny * 2, seed + 83);
-            nX += (a - 0.5) * 0.008 * amt;
-            nY += (a - 0.5) * 0.008 * amt;
-            k *= 1 + (a - 0.5) * 0.015;
+            // (no ripple in its normal: under two levels of a byte, a mirror shows it as contour lines)
+            k *= 1 + (noise(U * nx * 2, V * ny * 2, nx * 2, ny * 2, seed + 83) - 0.5) * 0.015;
           } else {
             const f = hash(x, y, seed + 89), a = noise(U * 24, V * 24, 24, 24, seed + 97);
             k *= 1 + ((f - 0.5) * 0.07 + (a - 0.5) * 0.06) * amt;

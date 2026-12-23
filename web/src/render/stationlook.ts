@@ -233,7 +233,7 @@ export function stationCeiling<M extends THREE.MeshStandardMaterial>(m: M, o: Ce
       .replace('#include <emissivemap_fragment>', /* glsl */ `
         // tubes behind the diffuser: brighter along its middle; beside it the tray catches the spill
         float ceTube = 0.82 + 0.18 * cos(clamp(ceD.x / max(ceHalf.x, 0.01), 0.0, 1.0) * 3.14159);
-        float ceSpill = ceOn * exp(-max(ceD.x - ceHalf.x, 0.0) * 5.0) * 0.16;
+        float ceSpill = ceOn * (exp(-max(ceD.x - ceHalf.x, 0.0) * 5.0) * 0.18 + exp(-max(ceD.x - ceHalf.x, 0.0) * 1.1) * 0.3);
         totalEmissiveRadiance = vec3(1.0, 0.98, 0.94) * uCeL.w * ceLamp * ceTube * mix(0.82, 1.08, ceAge)
           + totalEmissiveRadiance * diffuseColor.rgb + diffuseColor.rgb * ceSpill * (1.0 - ceFit);
       `);

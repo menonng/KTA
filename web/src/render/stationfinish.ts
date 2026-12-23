@@ -159,7 +159,7 @@ export function ceilMaterial(kind: CeilKind): THREE.MeshStandardMaterial {
   const s: CeilSpec = CEILS[kind];
   const { m, t } = pieceMaterial(s, kind === 'vault' ? 2.4 : 1.2, kind === 'vault' ? 2.4 : 1.2, 2.4, seedOf(`c${kind}`));
   // the lamps shine down: the trays between them only get what the floor throws back
-  m.color.setScalar(kind === 'open' ? 1 : 0.62);
+  m.color.setScalar(kind === 'open' ? 1 : 0.85);
   // (a ceiling with no lamps of its own is lit by those along its foot)
   if (!s.lamp && kind !== 'open') m.emissive.setRGB(0.3, 0.3, 0.3);
   return stationCeiling(m, { pu: t.pu, pv: t.pv, lamp: s.lamp, frame: s.frame, rough: s.rough });
