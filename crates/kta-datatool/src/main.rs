@@ -9,6 +9,7 @@ use kta_core::geom::{clean_polygon, closest_on_segment, point_in_polygon, signed
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
+mod buildings;
 mod passages;
 mod roads;
 
@@ -1247,6 +1248,9 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--patch-railland") && args.len() >= 5 {
         return patch_railland(&args);
+    }
+    if args.get(1).map(String::as_str) == Some("--patch-buildings") && args.len() >= 5 {
+        return buildings::patch_buildings(&args);
     }
     if args.get(1).map(String::as_str) == Some("--patch-setback") && args.len() >= 4 {
         return patch_setback(&args);

@@ -60,6 +60,19 @@ fn main() {
     let ix = complex::index_for(&w.map, &list);
     eprintln!("pruned {:?}", complex::prune(&w.map, &ix, &mut list));
     eprintln!("{:?} ({:.1} s)", st, t1.elapsed().as_secs_f32());
+    // KEEP=<complexes.json>: the complexes of that file stay as they are; only sites it does not
+    // have go in, or replace one that has fewer blocks than the map now shows there. Those with no
+    // block left standing are dropped.
+    let list = match std::env::var("KEEP") {
+        Ok(p) => {
+            // (a kept site's blocks may have gone from the map since)
+            let mut l = merge(&w.map, complex::parse_flat(&complex::flat_from_json(&std::fs::read_to_string(p).unwrap())), list);
+            let ix = complex::index_for(&w.map, &l);
+            eprintln!("pruned after KEEP {:?}", complex::prune(&w.map, &ix, &mut l));
+            l
+        }
+        Err(_) => list,
+    };
     let mut eras = [0usize; 4];
     for c in &list {
         eras[c.era as usize & 3] += 1;
@@ -92,6 +105,43 @@ fn main() {
         let (cx, cz, half): (f32, f32, f32) = (f[0].parse().unwrap(), f[1].parse().unwrap(), f[2].parse().unwrap());
         view(&w.map, &list, cx, cz, half, f[3]);
     }
+}
+
+fn merge(m: &kta_core::data::MapData, old: Vec<complex::Complex>, new: Vec<complex::Complex>) -> Vec<complex::Complex> {
+    use kta_core::geom::point_in_polygon;
+    let ix = complex::Index::new(m);
+    let stands = |p: [f32; 2]| ix.buildings([p[0] - 8.0, p[1] - 8.0], [p[0] + 8.0, p[1] + 8.0]).iter().any(|&b| complex::levels(&m.buildings[b as usize]) >= 4.0 && (0..8).any(|k| point_in_polygon([p[0] + 8.0 * (k as f32 * 0.785).cos(), p[1] + 8.0 * (k as f32 * 0.785).sin()], &m.buildings[b as usize].pts)));
+    let (mut gone, mut replaced, mut added) = (0, 0, 0);
+    let mut out: Vec<complex::Complex> = Vec::new();
+    for c in old {
+        if c.dongs.iter().any(|d| stands(d.0)) {
+            out.push(c);
+        } else {
+            gone += 1;
+        }
+    }
+    for c in new {
+        let over: Vec<usize> = (0..out.len())
+            .filter(|&k| {
+                let o = &out[k];
+                c.dongs.iter().any(|d| point_in_polygon(d.0, &o.outline)) || o.dongs.iter().any(|d| point_in_polygon(d.0, &c.outline))
+            })
+            .collect();
+        let had: usize = over.iter().map(|&k| out[k].dongs.len()).sum();
+        if over.is_empty() {
+            added += 1;
+        } else if c.dongs.len() > had + had / 4 {
+            replaced += over.len();
+            for &k in over.iter().rev() {
+                out.remove(k);
+            }
+        } else {
+            continue;
+        }
+        out.push(c);
+    }
+    eprintln!("kept with KEEP: {gone} dropped (no block stands), {replaced} replaced by fuller ones, {added} new");
+    out
 }
 
 fn view(m: &kta_core::data::MapData, list: &[complex::Complex], cx: f32, cz: f32, half: f32, out: &str) {
