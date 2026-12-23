@@ -615,10 +615,11 @@ export class Overpass {
   }
 
   /** Cars on ramps and decks ride the profile (those at grade under a deck stay at grade). The
-   * traffic knows the height of its own lanes (render/traffic.ts): those cars are left alone. */
-  liftCars(game: Game, cars: { x: number; z: number; y?: number; lane?: number }[]) {
+   * traffic knows the height of its own lanes if it was given them (render/lanenet.ts): those cars
+   * are left alone. */
+  liftCars(game: Game, cars: { x: number; z: number; y?: number; leveled?: boolean }[]) {
     for (const c of cars) {
-      if (c.lane !== undefined) continue;
+      if (c.leveled) continue;
       const y = game.level_y(c.x, c.z, c.y ?? 0, 1.0);
       c.y = Number.isNaN(y) ? 0 : y;
     }

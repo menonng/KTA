@@ -77,6 +77,8 @@ interface Mover {
   /** Height of the road under it (0 on the street) and its slope (nose up, rad). */
   y: number;
   pitch: number;
+  /** The lanes know their heights: `y` is the traffic's own (else overpass.ts liftCars finds it). */
+  leveled: boolean;
   /** The way on chosen for the end of its lane (null: none), for which lane and route it was chosen. */
   turn: Link | null;
   turnOf: number;
@@ -283,6 +285,7 @@ export class Traffic {
   private around: number[][] = [];
   private aroundAt: number[] = [];
   private aroundN = -1;
+  private leveled = false;
   private turnNo = 0;
   private moved = true;
   /** Where the player was, and his speed (x, z). */
@@ -540,6 +543,7 @@ export class Traffic {
   }
 
   constructor(readonly lanes: Lane[]) {
+    this.leveled = lanes.some((l) => l.ys);
     const lane: number[] = [], s0: number[] = [], w: number[] = [];
     const at = { x: 0, z: 0, dx: 0, dz: 0 };
     lanes.forEach((l, i) => {
@@ -668,6 +672,7 @@ export class Traffic {
         z: this.tmp.z,
         y: this.tmp.y,
         pitch: 0,
+        leveled: this.leveled,
         yaw: Math.atan2(this.tmp.dx, this.tmp.dz),
         stuck: 0,
         ghost: 0,
@@ -1219,12 +1224,13 @@ export class Traffic {
     laneAt(L, c.s, this.tmp);
     c.x = this.tmp.x;
     c.z = this.tmp.z;
-    c.y = this.tmp.y;
+    if (c.leveled) c.y = this.tmp.y;
     return true;
   }
 
   /** On to height `y` after `ds` metres, the nose following the slope. */
   private rise(c: Mover, y: number, ds: number) {
+    if (!c.leveled) return;
     if (ds > 1e-3) {
       const p = Math.max(-0.25, Math.min(0.25, Math.atan2(y - c.y, ds)));
       c.pitch = Math.abs(p) < 1e-4 && Math.abs(c.pitch) < 1e-3 ? 0 : c.pitch + (p - c.pitch) * Math.min(1, ds * 0.4);
