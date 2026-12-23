@@ -887,9 +887,10 @@ if (fRoof > 0.5) {
     float bw = 3.6 + 1.4 * kHs(fSeed, 209u);
     float bx = fU / bw;
     float col = kPulse(fract(bx), 0.0, 0.5 / bw, fwidth(bx));
-    float open = (1.0 - col) * step(0.0, fV) * (1.0 - kPulse(fV, 2.45, 2.7, fwidth(fV)));
+    float open = (1.0 - col) * step(0.0, fV) * (1.0 - kBand(fV, 2.45, 2.7, fwidth(fV)));
     // [piloti 3D] near the player the car park is real (render/piloti.ts): its bays left open
-    if (open > 0.5 && kPilotiBuilt(vWP.xz - nW0.xz * 0.6)) discard;
+    // (down to the wall's very foot: where the ground falls away nothing hides a last row of pixels)
+    if ((open > 0.5 || fV < 0.02) && kPilotiBuilt(vWP.xz - nW0.xz * 0.6)) discard;
     if (open > 0.001) {
       const float PD = 5.6, PH = 2.45;
       vec3 ro = vec3(fU, fV, 0.0);
@@ -1937,7 +1938,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-19-q' + Q.shader + reliefKey() + roomHQKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-20-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 
