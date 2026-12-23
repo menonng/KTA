@@ -46,6 +46,10 @@ const MAX_MOVING = 72;
 const LIVE_RANGE = 300;
 /** Nearer the player than this (m) no car is ever taken away or put down. */
 const VIEW = 150;
+/** Cars, people and obstacles further than this above or below a car (m) are on another road. */
+const LEVEL = 2.5;
+/** Lanes higher or lower than this (m) have nothing to do with the street's lights, stops and crossings. */
+const STREET = 2;
 /** Spawn index: lane pieces of at most PIECE m, binned in SPAWN_CELL m cells. */
 const PIECE = 24;
 const SPAWN_CELL = 64;
@@ -68,6 +72,12 @@ interface Mover {
   into?: number;
   x: number;
   z: number;
+  /** Height of the road under it (0 on the street) and its slope (nose up, rad). */
+  y: number;
+  pitch: number;
+  /** Heights where the junction curve starts and ends. */
+  y0?: number;
+  y1?: number;
   yaw: number;
   stuck: number;
   ghost: number;
@@ -200,6 +210,8 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     ly *= sc;
     lz *= sc;
     const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+    // (on a ramp or a deck: with the car)
+    ly += (c.y ?? 0) + lz * Math.tan(c.pitch ?? 0);
     out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose], n * 6);
     n++;
   };
@@ -244,7 +256,7 @@ export function taxiVacant(c: CarInst) {
 export class Traffic {
   readonly cars: Mover[] = [];
   private rnd = 1234567;
-  private tmp = { x: 0, z: 0, dx: 0, dz: 0 };
+  private tmp = { x: 0, z: 0, dx: 0, dz: 0, y: 0 };
   /**
    * Lane pieces (at most PIECE m of a lane each) binned in SPAWN_CELL grid cells, for placing cars
    * near the player: a pick over the whole map's lanes (the old way) almost never lands in the
@@ -272,7 +284,7 @@ export class Traffic {
   /** Heading of the player's car (rad): a car across a lane is as wide there as it is long. */
   playerYaw = 0;
   /** Other vehicles outside the traffic (police, the player's parked cars): cars stop for them. */
-  obstacles: { x: number; z: number; hw: number; hl: number }[] = [];
+  obstacles: { x: number; z: number; hw: number; hl: number; y?: number }[] = [];
   /** The bus the player rides inside (sim/busride.ts): it does not stop for the player, and is
    * never taken away (held at a dead end instead of being moved elsewhere). */
   rider: Mover | null = null;
@@ -312,6 +324,7 @@ export class Traffic {
           if (t < 0 || t >= 1) continue;
           const at = (px + dx * t) * ux + (pz + dz * t) * uz;
           if (at < 0 || at > len) continue;
+          if (L.ys && Math.abs(L.ys[i >> 1] + (L.ys[(i >> 1) + 1] - L.ys[i >> 1]) * t) > STREET) continue;
           const seg = Math.hypot(dx, dz);
           (L.zebras ??= []).push({ s: L.cum[i >> 1] + seg * t, c, at, hl: Math.min(4, hl * (seg / Math.abs(step))) });
         }
@@ -324,7 +337,7 @@ export class Traffic {
    * Room ahead of a car's nose up to the next crossing it has to stop at for people (1 m short of
    * the paint): somebody in its way there, or who will be before it is past. 1e9: none.
    */
-  private crossingGap(c: Mover, px: number, pz: number): number {
+  private crossingGap(c: Mover, px: number, pz: number, py: number): number {
     const data = this.crossings;
     if (!data) return 1e9;
     const on = c.lane >= 0;
@@ -349,7 +362,7 @@ export class Traffic {
         const go = w[k + 3] * ux + w[k + 4] * uz;
         hold = Math.abs(at) < reach || (at * go < 0 && Math.abs(at) - reach < Math.max(Math.abs(go), 0.8) * time);
       }
-      if (!hold && this.playerBox[0] < 0.6) {
+      if (!hold && this.playerBox[0] < 0.6 && !(Math.abs(py - c.y) > LEVEL)) {
         // the player on foot counts as anybody else
         const x = px - ax, zz = pz - az, at = x * ux + zz * uz;
         hold = Math.abs(x * uz - zz * ux) < z.hl + 0.4 && at > 0.3 && at < len - 0.3 && Math.abs(at - z.at) < reach + 2.2;
@@ -372,6 +385,8 @@ export class Traffic {
     this.signals = sig;
     for (const L of this.lanes) {
       const m = L.pts.length;
+      // (a deck over the junction, a road under it: not its traffic)
+      if (L.ys && Math.abs(L.ys[L.ys.length - 1]) > STREET) continue;
       const ex = L.pts[m - 2];
       const ez = L.pts[m - 1];
       let hx = ex - L.pts[m - 4];
@@ -397,6 +412,12 @@ export class Traffic {
       if (s < 4) continue;
       L.stop = { s, site: p.site, group: sig.groupOf(p.site, hx, hz) };
     }
+  }
+
+  private atStreet(L: Lane, s: number) {
+    if (!L.ys) return true;
+    laneAt(L, s, this.tmp);
+    return Math.abs(this.tmp.y) < STREET;
   }
 
   /** Median platforms (x, z) beside the busways: buses dwell there. */
@@ -428,7 +449,7 @@ export class Traffic {
         if (d < bd) [bd, bl, bs] = [d, L, s];
       }
       // Not right at either end of the run (the bus would block the junction).
-      if (!bl || bs < 8 || bs > bl.len - 8) continue;
+      if (!bl || bs < 8 || bs > bl.len - 8 || !this.atStreet(bl, bs)) continue;
       (bl.halts ??= []).push(bs);
       bl.halts.sort((a, b) => a - b);
     }
@@ -454,7 +475,7 @@ export class Traffic {
           const qx = ax + dx * u, qz = az + dz * u;
           const d = Math.hypot(qx - x, qz - z);
           // On the lane's right (kerb) side: (-dz, dx) is the right-hand normal here.
-          if (d < bd && d > 0.8 && ((x - qx) * -dz + (z - qz) * dx) > 0) {
+          if (d < bd && d > 0.8 && ((x - qx) * -dz + (z - qz) * dx) > 0 && (!L.ys || Math.abs(L.ys[i >> 1]) < STREET)) {
             bd = d;
             bl = L;
             bs = L.cum[i >> 1] + u * Math.sqrt(l2);
@@ -583,7 +604,7 @@ export class Traffic {
       laneAt(L, s, this.tmp);
       const d = Math.hypot(this.tmp.x - px, this.tmp.z - pz);
       if (d < minD || d > maxD) continue;
-      if (this.cars.some((c) => c !== car && Math.hypot(c.x - this.tmp.x, c.z - this.tmp.z) < 14)) continue;
+      if (this.cars.some((c) => c !== car && Math.abs(c.y - this.tmp.y) < LEVEL && Math.hypot(c.x - this.tmp.x, c.z - this.tmp.z) < 14)) continue;
       const t = this.pickType(L);
       const c: Mover = car ?? ({} as Mover);
       // Buses run a real route: trunk (간선) and express (광역) on the median busways,
@@ -602,6 +623,8 @@ export class Traffic {
         nextLane: -1,
         x: this.tmp.x,
         z: this.tmp.z,
+        y: this.tmp.y,
+        pitch: 0,
         yaw: Math.atan2(this.tmp.dx, this.tmp.dz),
         stuck: 0,
         ghost: 0,
@@ -614,7 +637,9 @@ export class Traffic {
     return null;
   }
 
-  update(dt: number, px: number, pz: number, crowd: Float32Array | null) {
+  /** `py`: the player's height (a deck, an underpass, a station); without it he counts as being on
+   * the level of every car. */
+  update(dt: number, px: number, pz: number, crowd: Float32Array | null, py = NaN) {
     if (!this.lanes.length) return;
     // Keep the population near the player. New cars appear in view only at start-up; later the
     // count follows the hour by adding cars 150 m+ away and letting surplus ones drive off.
@@ -659,11 +684,11 @@ export class Traffic {
         for (let j = 0; j < n; j++) {
           if (j === i) continue;
           const o = cars[j];
-          if (Math.abs(o.x - c.x) > 40 || Math.abs(o.z - c.z) > 40) continue;
+          if (Math.abs(o.x - c.x) > 40 || Math.abs(o.z - c.z) > 40 || Math.abs(o.y - c.y) > LEVEL) continue;
           test(o.x, o.z, CAR_HALF[o.t][0], CAR_HALF[o.t][1], j);
         }
       }
-      if (c !== this.rider) {
+      if (c !== this.rider && !(Math.abs(py - c.y) > LEVEL)) {
         // The player's footprint as this car sees it (turned by the difference in heading): a car
         // waiting across the junction, or stopped at an angle, is long across this lane, and was
         // driven into when taken as only its width wide.
@@ -671,8 +696,9 @@ export class Traffic {
         const dy = this.playerYaw - c.yaw, cs = Math.abs(Math.cos(dy)), sn = Math.abs(Math.sin(dy));
         test(px, pz, bw * cs + bl * sn, bl * cs + bw * sn, -2);
       }
-      for (const o of this.obstacles) if (Math.abs(o.x - c.x) < 40 && Math.abs(o.z - c.z) < 40) test(o.x, o.z, o.hw, o.hl, -4);
-      if (crowd) {
+      for (const o of this.obstacles) if (Math.abs(o.x - c.x) < 40 && Math.abs(o.z - c.z) < 40 && !(Math.abs((o.y ?? c.y) - c.y) > LEVEL)) test(o.x, o.z, o.hw, o.hl, -4);
+      // (people walk at street level)
+      if (crowd && Math.abs(c.y) < LEVEL) {
         // Turning, the car goes where its curve goes, not where the nose points: whoever is there.
         const bend = c.lane < 0 && c.curve ? c.curve : null;
         if (bend) {
@@ -716,7 +742,7 @@ export class Traffic {
       const L = c.lane >= 0 ? this.lanes[c.lane] : null;
       if (c !== this.rider || c.v > 0) {
         // People on a crossing ahead (turning into a street, or at a zebra): they go first.
-        const g = this.crossingGap(c, px, pz);
+        const g = this.crossingGap(c, px, pz, py);
         if (g < 1e8) {
           if (!c.yielding) this.yields++;
           c.yielding = true;
@@ -808,6 +834,8 @@ export class Traffic {
         laneAt(N, L.into ?? 0, this.tmp);
         const sx = this.tmp.x, sz = this.tmp.z, bx = this.tmp.dx, bz = this.tmp.dz;
         c.into = L.into ?? 0;
+        c.y1 = this.tmp.y;
+        c.y0 = L.ys ? L.ys[L.ys.length - 1] : 0;
         const k = Math.hypot(sx - ex, sz - ez) * 0.42;
         c.curve = new THREE.CubicBezierCurve(
           new THREE.Vector2(ex, ez),
@@ -825,6 +853,7 @@ export class Traffic {
       laneAt(L, c.s, this.tmp);
       c.x = this.tmp.x;
       c.z = this.tmp.z;
+      this.rise(c, this.tmp.y, ds);
       this.steer(c, Math.atan2(this.tmp.dx, this.tmp.dz));
     } else if (c.curve) {
       c.cu += ds / Math.max(1, c.clen);
@@ -841,6 +870,8 @@ export class Traffic {
       const tg = c.curve.getTangentAt(c.cu);
       c.x = p.x;
       c.z = p.y;
+      const y0 = c.y0 ?? 0;
+      this.rise(c, y0 + ((c.y1 ?? 0) - y0) * c.cu, ds);
       this.steer(c, Math.atan2(tg.x, tg.y));
     }
   }
@@ -863,7 +894,17 @@ export class Traffic {
     laneAt(L, c.s, this.tmp);
     c.x = this.tmp.x;
     c.z = this.tmp.z;
+    c.y = this.tmp.y;
     return true;
+  }
+
+  /** On to height `y` after `ds` metres, the nose following the slope. */
+  private rise(c: Mover, y: number, ds: number) {
+    if (ds > 1e-3) {
+      const p = Math.max(-0.25, Math.min(0.25, Math.atan2(y - c.y, ds)));
+      c.pitch = Math.abs(p) < 1e-4 && Math.abs(c.pitch) < 1e-3 ? 0 : c.pitch + (p - c.pitch) * Math.min(1, ds * 0.4);
+    }
+    c.y = y;
   }
 
   private steer(c: Mover, yaw: number) {
@@ -1087,7 +1128,7 @@ export class CarLayer {
       const sc = sizeOf(c);
       const hw = CAR_HALF[c.t][0] * sc, hl = CAR_HALF[c.t][1] * sc;
       if (camera) {
-        this.sphere.center.set(c.x, 1.2, c.z);
+        this.sphere.center.set(c.x, (c.y ?? 0) + 1.2, c.z);
         this.sphere.radius = hl + 2.5;
         if (!this.frustum.intersectsSphere(this.sphere)) return;
       }
@@ -1124,7 +1165,7 @@ export class CarLayer {
       this.m.compose(this.v, this.q, this.s);
       this.blob.setMatrixAt(blobs++, this.m);
       if (isMoving && beams < MAX_MOVING) {
-        this.v.set(c.x + Math.sin(c.yaw) * hl, 0, c.z + Math.cos(c.yaw) * hl);
+        this.v.set(c.x + Math.sin(c.yaw) * hl, (c.y ?? 0) + Math.tan(c.pitch ?? 0) * hl, c.z + Math.cos(c.yaw) * hl);
         this.s.set(two ? 0.45 : 1, 1, two ? 0.6 : 1);
         this.m.compose(this.v, this.q, this.s);
         this.beam.setMatrixAt(beams++, this.m);

@@ -20,6 +20,8 @@ const KIND_BUS = 10;
 const ONEWAY = 0x80;
 /** Roads whose heights at a shared vertex differ by more than this (m) pass over one another. */
 const STEP = 1.5;
+/** The carriageway lies this much over its profile (kta_core World::level_y). */
+const ROAD_TOP = 0.07;
 /** A lane is at least this long (m); shorter pieces belong to the junction. */
 const MIN_LANE = 4;
 /** Farthest way on through short pieces (m of their centre lines). */
@@ -30,6 +32,8 @@ const TURN = -0.3;
 export interface Lane {
   pts: Float32Array; // x, z
   cum: Float32Array;
+  /** Height of the road surface at each point, off the ground (missing: a street at grade, 0). */
+  ys?: Float32Array;
   len: number;
   vmax: number;
   /** Every lane its road leads to (route planning: sim/taxi.ts, sim/nav.ts). */
@@ -372,6 +376,10 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
         const L = makeLane(p, vmax, kerb, false, e.way, w.kind);
         Object.assign(L, { k, n: off.length, first });
         if (w.tunnel) L.tunnel = true;
+        if (e.ys) {
+          L.ys = new Float32Array(L.cum.length);
+          for (let i = 0; i < L.ys.length; i++) L.ys[i] = heightOn(e.pts, e.ys, p[i * 2], p[i * 2 + 1]) + ROAD_TOP;
+        }
         lanes.push(L);
       });
     }
@@ -438,7 +446,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
     let bd = 45;
     if (!to) for (const b of begins) {
       const dx = b.h[0] - q.h[0], dz = b.h[1] - q.h[1], dist = Math.hypot(dx, dz);
-      if (dist < bd && Math.abs(heightAt(ways, lanes[b.base], false) - heightAt(ways, lanes[q.base], true)) <= STEP && b.h[2] * q.h[2] + b.h[3] * q.h[3] < -0.8 && dx * q.h[3] - dz * q.h[2] > 0) (bd = dist), (to = b);
+      if (dist < bd && Math.abs(heightAt(lanes[b.base], false) - heightAt(lanes[q.base], true)) <= STEP && b.h[2] * q.h[2] + b.h[3] * q.h[3] < -0.8 && dx * q.h[3] - dz * q.h[2] > 0) (bd = dist), (to = b);
     }
     for (let k = 0; k < q.n; k++) {
       if (to) lanes[q.base + k].next = [to.base + Math.min(k, to.n - 1)];
@@ -472,7 +480,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
       const [sx, sz, bx, bz] = head(lanes[b], false);
       const d = Math.hypot(sx - ex, sz - ez), cos = dx * bx + dz * bz;
       if (d > 30 || (sx - ex) * dx + (sz - ez) * dz < 0.5 || cos < (lanes[b].busOnly ? TURN : 0.8)) continue;
-      if (Math.abs(heightAt(ways, lanes[b], false) - heightAt(ways, lanes[i], true)) > STEP) continue;
+      if (Math.abs(heightAt(lanes[b], false) - heightAt(lanes[i], true)) > STEP) continue;
       lanes[i].next.push(b);
     }
     lanes[i].next.sort((p, q) => p - q);
@@ -502,7 +510,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
         const on = (run.x - ex) * dx + (run.z - ez) * dz, side = Math.abs((run.x - ex) * dz - (run.z - ez) * dx);
         // (a gentle slant: three metres on for every one across)
         if (side > 14 || on < 8 + side * 3 || on > 60 || run.dx * dx + run.dz * dz < 0.85) continue;
-        if (on + side * 2 < best && Math.abs(heightAt(ways, L, false) - heightAt(ways, W, true)) <= STEP) {
+        if (on + side * 2 < best && Math.abs(heightAt(L, false) - heightAt(W, true)) <= STEP) {
           best = on + side * 2;
           W.next = [b];
           W.into = s;
@@ -550,12 +558,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, _ext?: Uint
 }
 
 /** Height of the road at a lane's start or end. */
-function heightAt(ways: Way[], L: Lane, end: boolean): number {
-  const w = ways[L.way];
-  if (!w.ys) return 0;
-  const m = L.pts.length;
-  return heightOn(w.pts, w.ys, L.pts[end ? m - 2 : 0], L.pts[end ? m - 1 : 1]);
-}
+const heightAt = (L: Lane, end: boolean) => (L.ys ? L.ys[end ? L.ys.length - 1 : 0] : 0);
 
 /** Height of a line with heights where it passes closest to (x, z). */
 function heightOn(p: number[], ys: number[], x: number, z: number): number {
@@ -569,7 +572,8 @@ function heightOn(p: number[], ys: number[], x: number, z: number): number {
   return y;
 }
 
-export function laneAt(L: Lane, s: number, out: { x: number; z: number; dx: number; dz: number }) {
+/** The point `s` metres along a lane, its direction, and the height of the road there. */
+export function laneAt(L: Lane, s: number, out: { x: number; z: number; dx: number; dz: number; y?: number }) {
   const cum = L.cum;
   let lo = 0;
   let hi = cum.length - 1;
@@ -588,4 +592,5 @@ export function laneAt(L: Lane, s: number, out: { x: number; z: number; dx: numb
   out.z = z0 + (z1 - z0) * t;
   out.dx = (x1 - x0) / seg;
   out.dz = (z1 - z0) / seg;
+  out.y = L.ys ? L.ys[lo] + (L.ys[hi] - L.ys[lo]) * t : 0;
 }
