@@ -666,10 +666,51 @@ impl Channels {
         out
     }
 
+    /// A road in a cutting or an underpass beside a stream (모래내로 along 홍제천) keeps its walls:
+    /// the channel's own wall under the street stops short of it.
+    fn off_cuttings(&mut self, m: &MapData) {
+        let mut cut: Vec<(usize, usize, usize, f32)> = Vec::new();
+        for i in 0..m.roads.len() {
+            let Some((pts, hs)) = m.road_profile(i) else { continue };
+            if hs.iter().all(|h| *h > -0.5) {
+                continue;
+            }
+            let w = m.roads[i].width * 0.5;
+            for (q, h) in pts.windows(2).zip(hs.windows(2)) {
+                let l = dist2(q[0], q[1]).sqrt().max(1e-3);
+                let d = [(q[1][0] - q[0][0]) / l, (q[1][1] - q[0][1]) / l];
+                let n = (l / 2.0).ceil() as usize;
+                for j in 0..=n {
+                    let t = j as f32 / n as f32;
+                    if lerp(h[0], h[1], t) > -0.3 {
+                        continue;
+                    }
+                    for sg in [-w, 0.0, w] {
+                        let p = [lerp(q[0][0], q[1][0], t) - d[1] * sg, lerp(q[0][1], q[1][1], t) + d[0] * sg];
+                        if let Some(h) = self.at(p) {
+                            cut.push((h.stream, h.i, (h.d > 0.0) as usize, h.d.abs()));
+                        }
+                    }
+                }
+            }
+        }
+        for (k, i, side, d) in cut {
+            let secs = &mut self.streams[k].secs;
+            // (one crossing under the stream itself is left)
+            if d < secs[i].o[side].min(secs[i + 1].o[side]) {
+                continue;
+            }
+            for e in &mut secs[i..=i + 1] {
+                e.w[side] = e.w[side].min((d - 0.7).max(e.o[side] + 0.1));
+            }
+        }
+    }
+
     /// Everything solid: fills `columns`, `feet`, `parapets` and `low`, returns the street's part
     /// (parapets, stair rails) as obstacle boxes. `piers`: viaduct piers (centre, direction, half
     /// along, half across) that may stand in the bed.
     pub fn build_solids(&mut self, piers: &[(P2, P2, f32, f32)], m: &MapData) -> Vec<([P2; 4], f32)> {
+        self.off_cuttings(m);
         let mut street = Vec::new();
         let mut segs: Vec<[P2; 2]> = Vec::new();
         let rail = |a: P2, b: P2, street: &mut Vec<([P2; 4], f32)>| {

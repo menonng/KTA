@@ -521,7 +521,9 @@ impl World {
     fn off_grid(&self, p: geom::P2, y: f32) -> &SegGrid {
         if let Some(c) = &self.map.streams {
             if y < 0.3 && c.at(p).is_some() {
-                if let Some(g) = &c.low {
+                // (unless on a road in a cutting there)
+                let road = self.map.levels.as_ref().is_some_and(|l| l.surface(p, y - 0.07, 0.5).is_some());
+                if let (Some(g), false) = (&c.low, road) {
                     return g;
                 }
             }
