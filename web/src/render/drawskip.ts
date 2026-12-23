@@ -8,6 +8,7 @@
 // The warm-up draw (main.ts `precompile`) is the one place an empty draw is wanted: it builds the
 // shadow-depth programs of everything at once, so `drawSkip.paused` lets it through.
 import type * as THREE from 'three';
+import { SAVING } from './savings';
 
 export const drawSkip = {
   /** Draw empty things anyway (the warm-up pass that builds programs). */
@@ -18,7 +19,10 @@ export const drawSkip = {
 
 type Direct = (camera: THREE.Camera, scene: THREE.Scene | null, geometry: THREE.BufferGeometry, material: THREE.Material, object: THREE.Object3D, group: { start: number; count: number } | null) => void;
 
-/** Make `renderer` return early from draws that would draw nothing. */
+/**
+ * Make `renderer` return early from draws that would draw nothing, and write no colour into a
+ * shadow map (render/depthonly.ts): a draw without a scene is the shadow pass's.
+ */
 export function skipEmptyDraws(renderer: THREE.WebGLRenderer) {
   const r = renderer as unknown as { renderBufferDirect: Direct };
   const orig = r.renderBufferDirect;
@@ -31,6 +35,7 @@ export function skipEmptyDraws(renderer: THREE.WebGLRenderer) {
         return;
       }
     }
+    if (scene === null) material.colorWrite = !SAVING.shadowColor;
     orig.call(this, camera, scene, geometry, material, object, group);
   };
 }

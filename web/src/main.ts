@@ -12,6 +12,7 @@ import { buildEntrances, updateEntrances } from './render/entrance';
 import { drawSkip, skipEmptyDraws } from './render/drawskip';
 import { checkSceneWalk, installSceneWalk, sceneWalk } from './render/scenewalk';
 import { CellCull } from './render/cellcull';
+import { SAVING } from './render/savings';
 import { installFarShadow } from './render/farshadow';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
@@ -1819,6 +1820,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   const api = {
     scene,
+    /** Work left out for the same picture, each with its switch (render/savings.ts). */
+    saving: SAVING,
     /** The quality fields this page runs with (preset plus the player's custom fields). */
     Q,
     /** Debug: the facilities (name, kind, door) and where a wake-up at (x, z) would put the player. */
