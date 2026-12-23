@@ -345,8 +345,7 @@ async function boot() {
   // no sky and the fill light on, then once more, waited for, on the first frame.)
   climate.tick(hours, 0);
   env.setAir(climate.air, climate.ground, climate.flash, climate.doyAt(climate.t));
-  env.setTime(hours);
-  env.snap(false); // (the first frame takes the air as it is then)
+  env.prime(hours);
   fill.visible = env.night.value > 0.01;
   if (world.spill) world.spill.visible = fill.visible;
   void post.compileAsync(scene, camera).catch(() => undefined);

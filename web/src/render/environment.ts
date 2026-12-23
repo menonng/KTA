@@ -302,12 +302,22 @@ export class Environment {
     this.weather = kindOf(air);
   }
 
-  /** Take the air as it is on the next frame instead of easing towards it (a jump in the date, the
-   * debug console). `sky` false: the sky's light is kept if it still fits (the start). */
-  snap(sky = true) {
+  /** Take the air as it is on the next frame instead of easing towards it (a jump in the date, the debug console). */
+  snap() {
     this.now.set = false;
     this.cloudSet = false;
-    if (sky) this.envKey = '';
+    this.envKey = '';
+  }
+
+  /** The start: the light of `hours` set up for compiling the programs, before the first frame. The
+   *  sky is then as if this had not been called (its clock, its eased air, its light still to be
+   *  made), so the first frame is the same picture. */
+  prime(hours: number) {
+    const { time, lastSet } = this;
+    this.setTime(hours);
+    this.time = time;
+    this.lastSet = lastSet;
+    this.snap();
   }
 
   /** Where the picture's air is heading, from the climate's air (or the held coarse state). */
