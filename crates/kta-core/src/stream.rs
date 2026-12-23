@@ -97,6 +97,7 @@ pub fn road_cell(m: &MapData, ix: &CellIndex, crosswalks: &[f32], platforms: &[(
         for &i in ids {
             crate::mesh::road_ribbon(&mut rb, m, i as usize, Some(ids));
         }
+        crate::mesh::joint_fill(&mut rb, m, ids, Some(([lo[0] - 32.0, lo[1] - 32.0], [hi[0] + 32.0, hi[1] + 32.0])));
     }
     let cw: Vec<f32> = crosswalks.chunks(5).filter(|c| near([c[0], c[1]], lo, hi, MARGIN)).flatten().copied().collect();
     let mut g = crate::kerb::build_some(m, ids, &cw, if mesh { Some(&mut rb) } else { None }, Some((lo, hi)));
