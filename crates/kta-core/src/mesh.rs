@@ -32,7 +32,7 @@ impl MeshBuf {
     fn vcount(&self) -> usize {
         self.pos.len() / 3
     }
-    fn push(&mut self, p: [f32; 3], n: [i8; 3], a: [u16; 4]) -> u16 {
+    pub(crate) fn push(&mut self, p: [f32; 3], n: [i8; 3], a: [u16; 4]) -> u16 {
         let i = self.vcount() as u16;
         self.pos.extend_from_slice(&p);
         self.nrm.extend_from_slice(&n);
@@ -294,13 +294,15 @@ fn wrap_cm(v: f32) -> u16 {
 pub struct ChunkPlan {
     /// Building indices.
     pub ids: Vec<u32>,
+    /// The blocks standing over a street here (`MapData::passages`), meshed after the buildings.
+    pub over: Vec<u32>,
     /// Bounding sphere: cx, cy, cz, r.
     pub bounds: [f32; 4],
 }
 
 /// Split the map's buildings into square cells (and into parts that fit 16-bit indices).
 pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
-    let mut map: HashMap<(i32, i32), Vec<(Vec<u32>, usize)>> = HashMap::new();
+    let mut map: HashMap<(i32, i32), Vec<(Vec<u32>, usize, Vec<u32>)>> = HashMap::new();
     for (bi, b) in m.buildings.iter().enumerate() {
         let n = b.pts.len();
         if n < 3 {
@@ -311,19 +313,29 @@ pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
         let need = n * 24 + 16;
         let list = map.entry(key).or_default();
         if list.last().map_or(true, |l| l.1 + need > 65000) {
-            list.push((Vec::new(), 0));
+            list.push((Vec::new(), 0, Vec::new()));
         }
         let l = list.last_mut().unwrap();
         l.0.push(bi as u32);
         l.1 += need;
     }
+    for (pi, p) in m.passages.iter().enumerate() {
+        let c = crate::geom::centroid(&p.b.pts);
+        let need = p.b.pts.len() * 9;
+        let list = map.entry(((c[0] / cell).floor() as i32, (c[1] / cell).floor() as i32)).or_default();
+        if list.last().map_or(true, |l| l.1 + need > 65000) {
+            list.push((Vec::new(), 0, Vec::new()));
+        }
+        let l = list.last_mut().unwrap();
+        l.1 += need;
+        l.2.push(pi as u32);
+    }
     let mut out: Vec<ChunkPlan> = map
         .into_values()
         .flatten()
-        .map(|(ids, _)| {
+        .map(|(ids, _, over)| {
             let (mut mn, mut mx) = ([f32::MAX; 3], [f32::MIN; 3]);
-            for &i in &ids {
-                let b = &m.buildings[i as usize];
+            for b in ids.iter().map(|&i| &m.buildings[i as usize]).chain(over.iter().map(|&i| &m.passages[i as usize].b)) {
                 let top = b.height.max(3.0) + 3.0;
                 for v in &b.pts {
                     mn = [mn[0].min(v[0] - 0.8), 0.0, mn[2].min(v[1] - 0.8)];
@@ -332,7 +344,7 @@ pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
             }
             let c = [(mn[0] + mx[0]) * 0.5, mx[1] * 0.5, (mn[2] + mx[2]) * 0.5];
             let r = ((mx[0] - c[0]).powi(2) + (mx[1] - c[1]).powi(2) + (mx[2] - c[2]).powi(2)).sqrt();
-            ChunkPlan { ids, bounds: [c[0], c[1], c[2], r] }
+            ChunkPlan { ids, over, bounds: [c[0], c[1], c[2], r] }
         })
         .collect();
     // Deterministic order (by bounds) for stable draw order.

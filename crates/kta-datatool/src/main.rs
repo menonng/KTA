@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 mod buildings;
+mod passages;
 mod roads;
 
 type Tags<'a> = HashMap<&'a str, &'a str>;
@@ -275,9 +276,14 @@ fn setback_maps(maps: &mut [&mut MapData]) -> (kta_core::setback::Stats, Vec<boo
     (st, changed)
 }
 
-/// Footprints bigger than this (m²) that a street runs into are left as they are and listed: a
-/// mall or a station hall over a road tunnel, not a survey mismatch.
+/// Footprints bigger than this (m²) that a street takes more than a sliver of are left as they
+/// are and listed: a mall or a station hall over a road tunnel, not a survey mismatch.
 const ROADCLEAR_HUGE: f32 = 5000.0;
+/// The share of a huge footprint a cut has to leave for it to be made.
+const ROADCLEAR_HUGE_LEFT: f32 = 0.6;
+
+/// A second piece of a cut footprint thinner than about twice this (m) is a shaving, not a house.
+const ROADCLEAR_THIN: f32 = 0.75;
 
 /// Pieces of a cut footprint smaller than this (m²), or thinner than about 0.7 m on average, go.
 const ROADCLEAR_MIN: f32 = 6.0;
@@ -286,7 +292,7 @@ const ROADCLEAR_MIN: f32 = 6.0;
 /// would leave it with a hole (left as it is), else the pieces left, largest first (none when
 /// nothing big enough is). New walls along a band are street faces; the others keep theirs.
 fn roadclear_carve(b: &Building, bands: &kta_core::roadclear::Bands) -> Option<Result<Vec<Building>, ()>> {
-    use geo::{BooleanOps, Coord, LineString, MultiPolygon, Polygon};
+    use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
     if b.pts.len() < 3 {
         return None;
     }
@@ -307,7 +313,9 @@ fn roadclear_carve(b: &Building, bands: &kta_core::roadclear::Bands) -> Option<R
     }
     let sign = signed_area(&b.pts).signum();
     let mut out = Vec::new();
-    for poly in cur.0 {
+    let mut parts = cur.0;
+    parts.sort_by(|x, y| y.unsigned_area().partial_cmp(&x.unsigned_area()).unwrap());
+    for poly in parts {
         // (a sliver of a hole is the overlay's rounding; a real one means a band inside the block)
         let hole = |l: &LineString<f64>| {
             let p: Vec<P2> = l.0.iter().map(|c| [c.x as f32, c.y as f32]).collect();
@@ -333,7 +341,7 @@ fn roadclear_carve(b: &Building, bands: &kta_core::roadclear::Bands) -> Option<R
         }
         let area = signed_area(&pts).abs();
         let per: f32 = (0..pts.len()).map(|k| { let (p, q) = (pts[k], pts[(k + 1) % pts.len()]); (p[0] - q[0]).hypot(p[1] - q[1]) }).sum();
-        if area < ROADCLEAR_MIN || area < per * 0.35 {
+        if area < ROADCLEAR_MIN || area < per * if out.is_empty() { 0.35 } else { ROADCLEAR_THIN } {
             continue;
         }
         // Which wall each edge is: on an old one it keeps that wall's street face, along a band
@@ -362,9 +370,13 @@ fn roadclear_carve(b: &Building, bands: &kta_core::roadclear::Bands) -> Option<R
 /// Cut every footprint back off the band cars drive along each street (`roadclear`), and move
 /// light boxes and wall signs with it. `keep`: centres of footprints to leave alone (lifted onto
 /// piers over a through road at load, or by a landmark model). Changed maps are flagged.
-fn roadclear_maps(maps: &mut [&mut MapData], keep: &[P2]) -> (kta_core::roadclear::Stats, Vec<bool>) {
+/// `extra`: more strips (from, to, half width) to clear, as `--patch-passages` finds them.
+fn roadclear_maps(maps: &mut [&mut MapData], keep: &[P2], extra: &[(P2, P2, f32)]) -> (kta_core::roadclear::Stats, Vec<bool>) {
     use kta_core::roadclear;
-    let bands = roadclear::Bands::new(maps.iter().flat_map(|m| m.roads.iter()));
+    let mut bands = roadclear::Bands::new(maps.iter().flat_map(|m| m.roads.iter()));
+    for &(a, b, c) in extra {
+        bands.add(a, b, c);
+    }
     let mut st = roadclear::Stats::default();
     let mut changed = vec![false; maps.len()];
     // outlines cut back (as they were), by 32 m cell, for the wall signs
@@ -382,7 +394,7 @@ fn roadclear_maps(maps: &mut [&mut MapData], keep: &[P2]) -> (kta_core::roadclea
             }
             let Some(res) = roadclear_carve(b, &bands) else { continue };
             let pieces = match res {
-                Ok(p) if area <= ROADCLEAR_HUGE => p,
+                Ok(p) if area <= ROADCLEAR_HUGE || p.iter().map(|q| signed_area(&q.pts).abs()).sum::<f32>() >= area * ROADCLEAR_HUGE_LEFT => p,
                 _ => {
                     st.kept += 1;
                     eprintln!("  left as it is: {area:.0} m2 footprint at ({:.0}, {:.0}){}", c[0], c[1], if area > ROADCLEAR_HUGE { "" } else { " (the cut would leave a hole)" });
@@ -508,6 +520,7 @@ fn roadclear_maps(maps: &mut [&mut MapData], keep: &[P2]) -> (kta_core::roadclea
 /// tiles back off the carriageways (splitting those a street runs through), moves light boxes off
 /// them, and rewrites the tiles that changed. Footprints lifted onto piers at load
 /// (`overroad::find`) and those by a landmark (`<region>.landmarks.json`, 60 m) stay.
+/// `--patch-passages` (passages.rs) goes after it: it cuts those left here and the service roads.
 fn patch_roadclear(args: &[String]) {
     let (dir, region) = (std::path::Path::new(&args[2]), args[3].as_str());
     let dry = args.iter().any(|a| a == "--dry");
@@ -551,10 +564,10 @@ fn patch_roadclear(args: &[String]) {
     let total: usize = tiles.iter().map(|t| t.2.buildings.len()).sum();
     let (st, changed) = {
         let mut maps: Vec<&mut MapData> = tiles.iter_mut().map(|t| &mut t.2).collect();
-        let (mut st, mut changed) = roadclear_maps(&mut maps, &keep);
+        let (mut st, mut changed) = roadclear_maps(&mut maps, &keep, &[]);
         // A second pass for what the first left reaching into a band next to the one it was cut
         // off (and boxes moved from one band into another's).
-        let (s2, c2) = roadclear_maps(&mut maps, &keep);
+        let (s2, c2) = roadclear_maps(&mut maps, &keep, &[]);
         st.cut += s2.cut;
         st.split += s2.split;
         st.removed += s2.removed;
@@ -1244,6 +1257,9 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--patch-roadclear") && args.len() >= 4 {
         return patch_roadclear(&args);
+    }
+    if args.get(1).map(String::as_str) == Some("--patch-passages") && args.len() >= 6 {
+        return passages::patch_passages(&args);
     }
     if args.get(1).map(String::as_str) == Some("--patch-roads") && args.len() >= 5 {
         return roads::patch_roads(&args);
@@ -3347,7 +3363,7 @@ fn main() {
     // What still stands in a carriageway is cut back off it (the street wins); footprints the
     // client lifts onto piers stay. (Landmarks are only known to --patch-roadclear.)
     let keep: Vec<P2> = kta_core::overroad::find(&map).iter().map(|&(bi, _, _)| kta_core::geom::centroid(&map.buildings[bi].pts)).collect();
-    let (rc, _) = roadclear_maps(&mut [&mut map], &keep);
+    let (rc, _) = roadclear_maps(&mut [&mut map], &keep, &[]);
     eprintln!("roadclear: {} footprints cut back ({} split), {} removed; light boxes {} moved, {} dropped", rc.cut, rc.split, rc.removed, rc.boxes_moved, rc.boxes_dropped);
     let out_dir = std::path::Path::new(&args[2]);
     std::fs::create_dir_all(out_dir).unwrap();
