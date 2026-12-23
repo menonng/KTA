@@ -23,8 +23,9 @@ import { objTex, TEX } from './objtex';
 import { furnish, AREX, GJ } from './stationkit';
 import { paint, paintOrQueue } from './paintlater';
 import { LINES, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
-import { lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
-import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial } from './stationfinish';
+import { CEILS, VAULTED, WALLS, lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
+import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial, lineBanded } from './stationfinish';
+import { adUv, beltFace, columnFace, exitFace, headerFace, pylonFace, transferFace, wallAds, wayFace, WALL_ADS, type BoardLine } from './stationsigns';
 import { contactStripMaterial, contactPadMaterial, withPool } from './stationlook';
 import { buildFareGates, readPieces, type FareGatesView } from './faregates';
 import { markSurface } from './viewcull';
@@ -48,7 +49,6 @@ const TRACK_OFFSET = 6.85;
 const EDGE_TRACK = 1.85;
 /** Vaulted platform ceilings: half width of the vault, and how far the flat sides hang below its crown. */
 const VAULT_HW = 2.0, VAULT_DROP = 0.75;
-const LINE2 = '#00a84d'; // Seoul Metro Line 2 green (the line's own identity colour)
 
 interface Space {
   kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number;
@@ -849,13 +849,15 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     flatAt(x, z).find((q) => q.level === level && inRect(q, x, z, 0.02) && (y === undefined || Math.abs(floorAt(q, toLocal(q, x, z)[1]) - y) < 0.45));
   const NOREF = [0, 0, 0, 0];
   /** Tube round (x, z) from y0 to y1: smooth normals, the cladding's uv, the ceiling reference. */
-  const tube = (BW: Builder, q: Space | null, x: number, z: number, r: number, y0: number, y1: number, seg = 24, v0 = 0) => {
+  const tube = (BW: Builder, q: Space | null, x: number, z: number, r: number, y0: number, y1: number, seg = 24, v0 = 0, piece = 0) => {
     if (BW.discard) return;
+    // (whole pieces round the column: no cut tile where the cladding closes)
+    const round = 2 * Math.PI * r, fit = piece ? (Math.max(1, Math.round(round / piece)) * piece) / round : 1;
     for (let i = 0; i < seg; i++) {
       const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
       const n0 = [Math.sin(a0), 0, Math.cos(a0)], n1 = [Math.sin(a1), 0, Math.cos(a1)];
       const p0 = [x + n0[0] * r, z + n0[2] * r], p1 = [x + n1[0] * r, z + n1[2] * r];
-      const u0 = (a0 * r) / tile, u1 = (a1 * r) / tile;
+      const u0 = (a0 * r * fit) / tile, u1 = (a1 * r * fit) / tile;
       const r0 = q ? refOf(q, p0[0], p0[1]) : NOREF, r1 = q ? refOf(q, p1[0], p1[1]) : NOREF;
       const va = v0, vb = v0 + (y1 - y0) / 3.2;
       BW.quad([p0[0], y0, p0[1]], [p1[0], y0, p1[1]], [p1[0], y1, p1[1]], [p0[0], y1, p0[1]], [u0, va], [u1, va], [u1, vb], [u0, vb], [r0, r1, r1, r0], [n0, n1, n1, n0]);
@@ -951,58 +953,22 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     g.fillStyle = '#4a4c4e';
     g.fillText(`${hl.def.en}  ${hl.def.hanja}`, tx + 4, h / 2 + 70);
   });
-  /** Upright name board of the platform columns: number, name, the neighbours on a dotted line. */
-  const colBoardFor = (hl: Hall) => signTex(512, 720, (g, w, h) => {
-    const frame = hl.look.frame ?? hl.color;
-    g.fillStyle = frame;
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#f6f6f4';
-    g.fillRect(22, 22, w - 44, h - 44);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = hl.color;
-    g.beginPath();
-    g.arc(w / 2, 118, 62, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#fff';
-    g.font = `bold ${hl.ln.no.length > 3 ? 44 : 56}px ${FONT}`;
-    g.fillText(hl.ln.no, w / 2, 122);
-    g.fillStyle = '#1b1c1d';
-    const nm = hl.def.name;
-    g.font = `bold ${nm.length > 4 ? 84 : nm.length > 3 ? 104 : 124}px ${FONT}`;
-    g.fillText(nm, w / 2, hl.def.sub ? 262 : 282);
-    if (hl.def.sub) {
-      g.font = `bold 30px ${FONT}`;
-      g.fillText(`(${hl.def.sub})`, w / 2, 334);
-    }
-    g.font = `40px ${FONT}`;
-    g.fillText(hl.def.en, w / 2, 378);
-    g.font = `32px ${FONT}`;
-    g.fillStyle = '#4a4c4e';
-    g.fillText(hl.def.hanja, w / 2, 430);
-    // dotted line with the neighbours
-    g.strokeStyle = '#7b7d80';
-    g.lineWidth = 3;
-    g.setLineDash([3, 9]);
-    g.beginPath();
-    g.moveTo(70, 506);
-    g.lineTo(w - 70, 506);
-    g.stroke();
-    g.setLineDash([]);
-    g.fillStyle = '#f6f6f4';
-    g.beginPath();
-    g.arc(w / 2, 506, 11, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#1b1c1d';
-    g.font = `bold 46px ${FONT}`;
-    const fit = (t: string, x: number) => {
-      g.font = `bold ${t.length > 5 ? 34 : 46}px ${FONT}`;
-      g.fillText(t, x, 590);
-    };
-    if (hl.ln.prev) fit(hl.ln.prev, w * 0.27);
-    if (hl.ln.next) fit(hl.ln.next, w * 0.73);
-  });
+  /**
+   * What the boards of a hall say. `line`: another of its lines (the pair hall has one per track).
+   */
+  const boardLine = (hl: Hall, line = hl.ln.n): BoardLine => {
+    const l = hl.def.lines.find((q) => q.n === line) ?? hl.ln, L = LINES[l.n] ?? hl.L;
+    const en = (n: string) => (n ? stationDef(n).en : '');
+    return { color: hl.pair ? (l.n === 30 ? GJ : AREX) : L.color, badge: L.badge, no: l.no, name: hl.def.name, sub: hl.def.sub, en: hl.def.en, hanja: hl.def.hanja, prev: l.prev, prevEn: en(l.prev), next: l.next, nextEn: en(l.next) };
+  };
+  /** The same with the neighbours swapped where a reader facing `yaw + PI` has the next station on his left. */
+  const facing = (b: BoardLine, pi: number, yaw: number): BoardLine => {
+    const p = plats[pi];
+    const right = Math.cos(yaw) * Math.sin(p.yaw) - Math.sin(yaw) * Math.cos(p.yaw);
+    return right * zNext[pi] >= 0 ? b : { ...b, prev: b.next, prevEn: b.nextEn, next: b.prev, nextEn: b.prevEn };
+  };
+  /** Colours of the other lines that call at a hall's station (transfer belts and column rings). */
+  const othersOf = (hl: Hall) => [...new Set(hl.def.lines.filter((l) => l.n !== hl.ln.n && !(hl.pair && l.n >= 30)).map((l) => LINES[l.n]?.color).filter((c): c is string => !!c && c !== hl.color))].slice(0, 2);
   const closedTexMake = () => signTex(512, 192, (g, w, h) => {
     g.fillStyle = '#f4f4f2';
     g.fillRect(0, 0, w, h);
@@ -1017,80 +983,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     g.fillStyle = '#4a4c4e';
     g.fillText('연결 통로 공사 중 · No entry', w / 2, 130);
   });
-  const exitTexMake = (no: number) => signTex(512, 256, (g, w, h) => {
-    void h;
-    g.fillStyle = '#2b2d2f';
-    g.fillRect(0, 0, w, 256);
-    g.fillStyle = '#ffd23f';
-    g.fillRect(24, 28, 200, 200);
-    g.fillStyle = '#1b1c1d';
-    g.font = `bold 150px ${FONT}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(String(no), 124, 136);
-    g.fillStyle = '#fff';
-    g.textAlign = 'left';
-    g.font = `bold 84px ${FONT}`;
-    g.fillText('출구', 260, 110);
-    g.font = `44px ${FONT}`;
-    g.fillText('Exit', 264, 190);
-  });
-  const wayKey = (hl: Hall) => (hl.pair ? 'pair' : hl.color + hl.L.badge);
-  const wayTexMake = (hl: Hall) => signTex(1024, 192, (g, w, h) => {
-    const single = !hl.pair;
-    g.fillStyle = '#2b2d2f';
-    g.fillRect(0, 0, w, h);
-    const badges: [string, string][] = single ? [[hl.color, hl.L.badge]] : [[AREX, 'A'], [GJ, '경의']];
-    badges.forEach(([col, t], i) => {
-      g.fillStyle = col;
-      g.beginPath();
-      g.arc(90 + i * 110, h / 2, 50, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#fff';
-      g.font = `bold ${t.length > 1 ? 40 : 60}px ${FONT}`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(t, 90 + i * 110, h / 2 + 3);
-    });
-    const tx = single ? 180 : 290;
-    g.fillStyle = '#fff';
-    g.textAlign = 'left';
-    g.font = `bold ${single ? 66 : 54}px ${FONT}`;
-    g.fillText('타는 곳  Platform', tx, h / 2 - 8);
-    const ex = Math.max(690, tx + g.measureText('타는 곳  Platform').width + 40);
-    g.fillStyle = '#ffd23f';
-    g.font = `bold ${single ? 48 : 42}px ${FONT}`;
-    g.fillText('나가는 곳  Exit', ex, h / 2 + 4);
-  });
-  /** Transfer passage boards: where the passage leads, an arrow and the line badges. */
-  const transferTex = (toArex: boolean) => signTex(1024, 192, (g, w, h) => {
-    g.fillStyle = '#2b2d2f';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ffd23f';
-    g.font = `bold 60px ${FONT}`;
-    g.textAlign = 'left';
-    g.textBaseline = 'middle';
-    g.fillText('↑', 40, h / 2);
-    const badges: [string, string][] = toArex ? [[AREX, 'A'], [GJ, '경의']] : [[LINE2, '2']];
-    badges.forEach(([col, t], i) => {
-      g.fillStyle = col;
-      g.beginPath();
-      g.arc(150 + i * 110, h / 2, 48, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#fff';
-      g.font = `bold ${t.length > 1 ? 38 : 58}px ${FONT}`;
-      g.textAlign = 'center';
-      g.fillText(t, 150 + i * 110, h / 2 + 3);
-    });
-    g.fillStyle = '#fff';
-    g.textAlign = 'left';
-    g.font = `bold 56px ${FONT}`;
-    const tx = toArex ? 370 : 260;
-    g.fillText(toArex ? '공항철도 · 경의중앙선 갈아타는 곳' : '2호선 갈아타는 곳', tx, h / 2 - 22);
-    g.font = `34px ${FONT}`;
-    g.fillStyle = '#c8c8c8';
-    g.fillText(toArex ? 'Transfer to AREX · Gyeongui-Jungang Line' : 'Transfer to Line 2', tx + 2, h / 2 + 42);
-  });
+  /** Way-out numbers of each hall (its exit boards), low to high. */
+  const exitsOf = halls.map(() => new Set<number>());
+  for (let i = 0; i < F.length; i += 7) if (F[i] === F_EXIT_SIGN) exitsOf[platIndex.get(nearest(plats, F[i + 1], F[i + 3]))!]?.add(Math.round(F[i + 5]));
 
   // ---------------------------------------------------------------- the hall builder
   /** Made once, shared by every hall run. */
@@ -1110,6 +1005,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   /** Per shop: the random state its build starts from (stationshops.ts). */
   const shopRng: number[] = [];
   const DISCARD = new Builder(true);
+  /** Finish materials by when a hall last asked for them; past KEEP_FINISHES, those no hall wears are let go. */
+  const dynUsed = new Map<string, number>(), KEEP_FINISHES = 28;
+  let dynTick = 0;
 
   /**
    * One run over every station's layout. `only` < 0, the data run (once, at the start): nothing
@@ -1155,6 +1053,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       if (!vis) return DISCARD;
       let b = dyn.get(key);
       if (!b) {
+        dynUsed.set(key, ++dynTick);
         if (!dynMats.has(key)) {
           const m = queued(paints, make);
           m.userData.keep = true;
@@ -1166,16 +1065,17 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       }
       return b;
     };
-    // Panels and banded tiles carry the line's colour; the other claddings are shared by every box.
+    // Banded tiles carry the line's colour; the other claddings are shared by every box.
     const finOf = (h: Hall, f: Finish) => {
-      const band = f === 'enamel' || f === 'tileIvory' ? h.color : '';
+      const band = lineBanded(f) ? h.color : '';
       return dynB(`fin|${f}|${band}`, () => finishMaterial(f, band), true);
     };
-    // A floor mirrors continuous light lines whole; rows of troffers, a vault or hung tubes less.
-    const SHEEN: Record<CeilKind, number> = { slat: 1, orange: 0.8, jade: 0.8, panel: 0.5, cream: 0.5, vault: 0.35, open: 0.4 };
-    // how unevenly each kind of ceiling lights the floor under it (kinds of equal sheen share a value)
-    const POOL: Record<CeilKind, number> = { slat: 0.75, orange: 0.9, jade: 0.9, panel: 1, cream: 1, vault: 0.95, open: 1.3 };
-    const floorOf = (k: FloorKind, platform: boolean, ck: CeilKind) => dynB(`floor|${k}|${platform && k === 'granite'}|${SHEEN[ck]}`, () => withPool(POOL[ck], () => floorMaterial(k, platform, SHEEN[ck])), true);
+    // A floor mirrors continuous light lines whole; rows of troffers, a vault or hung tubes less,
+    // and each kind of ceiling lights it more or less evenly (kinds of equal light share a floor).
+    const floorOf = (k: FloorKind, ck: CeilKind) => {
+      const { sheen, pool } = CEILS[ck];
+      return dynB(`floor|${k}|${sheen}|${pool}`, () => withPool(pool, () => floorMaterial(k, sheen)), true);
+    };
     const ceilOf = (k: CeilKind) => dynB(`ceil|${k}`, () => ceilMaterial(k));
     const inlayB = () => dynB('inlay', inlayMaterial, true);
     const paintB = (key: string, color: number, rough = 0.45, layer: number = TEX.SEAT) => dynB(`paint|${key}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: rough }), { layer, scale: 2 }));
@@ -1187,12 +1087,14 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
      */
     const column = (hl: Hall, c: ColumnLook, q: Space, x: number, z: number, y0: number, h: number, accent = false) => {
       if (!vis) return;
-      const BW = finOf(hl, accent && c.accent ? c.accent : c.finish);
+      const fin = accent && c.accent ? c.accent : c.finish;
+      const BW = finOf(hl, fin);
+      const piece = fin in WALLS ? WALLS[fin as keyof typeof WALLS].w : 0;
       const { ax, az } = axes(q.yaw);
       const w = c.d;
       if (c.round) {
         const r = w / 2;
-        tube(BW, q, x, z, r, y0, y0 + h);
+        tube(BW, q, x, z, r, y0, y0 + h, 24, 0, piece);
         tube(B.steel, null, x, z, r + 0.02, y0, y0 + 0.14);
         tube(B.steel, null, x, z, r + 0.015, y0 + h - 0.1, y0 + h);
         if (c.cap) tube(paintB('capTile', 0x1d1b1a, 0.3, TEX.TILE), null, x, z, r + 0.006, y0 + h - 0.62, y0 + h - 0.34);
@@ -1203,7 +1105,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           const ring = new THREE.CylinderGeometry(R + 0.08, R + 0.08, 0.045, 28).toNonIndexed();
           ring.translate(x, y0 + 0.385, z);
           B.steel.extra.push(ring);
-          const seat = paintB('seatBlue', 0x1b55ad, 0.35);
+          const seat = paintB('seatBlue', 0x2a62a8, 0.35);
           for (let i = 0; i < 8; i++) {
             const a = (i / 8) * Math.PI * 2 + q.yaw + Math.PI / 8;
             const [dx, dz] = [Math.sin(a), Math.cos(a)];
@@ -1212,19 +1114,23 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           }
         }
       } else {
-        const banded = c.finish === 'enamel' || c.finish === 'tileIvory';
         const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * (w / 2), z + (ax[1] * i + az[1] * j) * (w / 2)]);
         for (let i = 0; i < 4; i++) {
           const a = cs[(i + 1) % 4], b = cs[i];
           const ra = refOf(q, a[0], a[1]), rb = refOf(q, b[0], b[1]);
-          // banded finishes are 3.2 m tall with the dado at their foot: above that, panels only
-          const u0 = i * (w / tile), u1 = u0 + w / tile, h1 = banded ? Math.min(h, 3.2) : h, v1 = h1 / 3.2;
-          BW.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h1, b[1]], [a[0], y0 + h1, a[1]], [u0, 0], [u1, 0], [u1, v1], [u0, v1], [ra, rb, rb, ra]);
-          if (h > h1) {
-            const v2 = 0.3 + (h - h1) / 3.2;
-            BW.quad([a[0], y0 + h1, a[1]], [b[0], y0 + h1, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]], [u0, 0.3], [u1, 0.3], [u1, v2], [u0, v2]);
-          }
+          const u0 = i * (w / tile), u1 = u0 + w / tile, v1 = h / 3.2;
+          BW.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]], [u0, 0], [u1, 0], [u1, v1], [u0, v1], [ra, rb, rb, ra]);
         }
+        // a black plinth where the mop goes
+        B.dark.box(x, y0 + 0.06, z, q.yaw, w + 0.02, 0.12, w + 0.02);
+      }
+      // rings of the lines' colours above head height
+      if (c.bands && h > 2.9) {
+        [hl.color, ...othersOf(hl)].forEach((col, i) => {
+          const a = y0 + 2.62 - i * 0.17, e = a + (i ? 0.13 : 0.15);
+          if (c.round) tube(bandOf(col), null, x, z, w / 2 + 0.006, a, e);
+          else bandOf(col).box(x, (a + e) / 2, z, q.yaw, w + 0.012, e - a, w + 0.012);
+        });
       }
       const k = ((0.7 + 0.9) * (c.seat ? w + 0.9 : w)) / 0.7 / 2;
       const ps = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (ax[0] * i + az[0] * j) * k, y0 + 0.009, z + (ax[1] * i + az[1] * j) * k]);
@@ -1255,7 +1161,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       // stair flights are granite whatever the hall is paved with
       const fk = onPlat ? lk.pfloor ?? lk.floor : lk.floor;
       const ck = onPlat ? lk.pceil ?? lk.ceil : lk.ceil;
-      const fm = floorOf(stair && fk === 'setts' ? 'granite' : fk, onPlat, ck);
+      const fm = floorOf(stair && fk === 'setts' ? 'granite' : fk, ck);
       const cm = ceilOf(ck);
       const lift = s.kind === CORRIDOR ? 0.004 : 0; // overlaps at the concourse mouths
       if (stair) {
@@ -1336,14 +1242,14 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           ya = Math.min(ya, ENT.SOFFIT);
           yb = Math.min(yb, ENT.SOFFIT);
         }
-        if (ck === 'vault' && onPlat) {
+        if (VAULTED(ck) && onPlat) {
           // a barrel vault between the column rows, flat panels beside it
           const lxm = lx0 + dxc / 2;
           if (Math.abs(lxm) > VAULT_HW) {
             const y = s.y0 + s.clear - VAULT_DROP;
             const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)];
             const U = [[lx0, lz0], [lx0 + dxc, lz0], [lx0 + dxc, lz0 + dzc], [lx0, lz0 + dzc]].map(([a, b]) => [a / tile + 0.5, b / tile]);
-            ceilOf('panel').quad([c[0][0], y, c[0][1]], [c[1][0], y, c[1][1]], [c[2][0], y, c[2][1]], [c[3][0], y, c[3][1]], U[0], U[1], U[2], U[3]);
+            ceilOf(VAULTED(lk.ceil) ? 'panelLong' : lk.ceil).quad([c[0][0], y, c[0][1]], [c[1][0], y, c[1][1]], [c[2][0], y, c[2][1]], [c[3][0], y, c[3][1]], U[0], U[1], U[2], U[3]);
           } else {
             const vy = (lx: number) => s.y0 + s.clear - VAULT_DROP + VAULT_DROP * Math.cos((Math.PI / 2) * Math.min(1, Math.abs(lx) / VAULT_HW));
             for (let h2 = 0; h2 < 2; h2++) {
@@ -1404,10 +1310,112 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     phase = P + 'walls';
     // Platform long edges are screen doors (drawn below), not walls.
     // Every box and its passages wear the finish of their station.
-    const wallFor = (x: number, z: number, onStair = false) => {
+    const wallFor = (x: number, z: number, onStair = false, platform = false) => {
       const h = hallAt(x, z);
-      return finOf(h, onStair ? h.look.stair ?? h.look.wall : h.look.wall);
+      return finOf(h, onStair ? h.look.stair ?? h.look.wall : platform ? h.look.pwall ?? h.look.wall : h.look.wall);
     };
+    // Printed faces: planes merged per sheet (a hall's boards are a few draw calls, not one each).
+    const faces = new Map<THREE.Texture, { b: Builder; m: THREE.MeshStandardMaterial }>();
+    const faceB = (t: THREE.Texture, glow = 0.55) => {
+      let f = faces.get(t);
+      if (!f) faces.set(t, (f = { b: new Builder(), m: new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(glow, glow, glow), roughness: 0.4 }) }));
+      return f.b;
+    };
+    /** A face w x h centred at (x, y, z), looking along yaw; `bow`: bent round a column of that radius behind it. */
+    const plane = (BF: Builder, w: number, h: number, x: number, y: number, z: number, yaw: number, uv: readonly number[] = [0, 0, 1, 1], bow = 0) => {
+      const n = bow ? 6 : 1, sx = Math.sin(yaw), cz = Math.cos(yaw);
+      const at = (t: number): [number, number, number[]] => {
+        if (!bow) return [x + cz * (t - 0.5) * w, z - sx * (t - 0.5) * w, [sx, 0, cz]];
+        const a = yaw + ((t - 0.5) * w) / bow;
+        return [x + (Math.sin(a) - sx) * bow, z + (Math.cos(a) - cz) * bow, [Math.sin(a), 0, Math.cos(a)]];
+      };
+      const [u0, v0, u1, v1] = uv;
+      for (let i = 0; i < n; i++) {
+        const [ax, az, na] = at(i / n), [bx, bz, nb] = at((i + 1) / n);
+        const ua = u0 + ((u1 - u0) * i) / n, ub = u0 + ((u1 - u0) * (i + 1)) / n;
+        BF.quad([ax, y - h / 2, az], [bx, y - h / 2, bz], [bx, y + h / 2, bz], [ax, y + h / 2, az], [ua, v0], [ub, v0], [ub, v1], [ua, v1], undefined, [na, nb, nb, na]);
+      }
+    };
+    const adsB = () => dynB('ads', () => {
+      const t = wallAds();
+      return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.85, 0.85, 0.85), roughness: 0.35 });
+    });
+    /** A lit advert box on a wall: steel frame, print; `lean`: tipped towards the reader (over the doors). */
+    const adBox = (w: number, h: number, x: number, y: number, z: number, yaw: number, i: number, lean = 0) => {
+      const [sx, cz] = [Math.sin(yaw), Math.cos(yaw)];
+      if (!lean) {
+        B.steel.box(x + sx * 0.04, y, z + cz * 0.04, yaw, w + 0.1, h + 0.1, 0.08);
+        plane(adsB(), w, h, x + sx * 0.083, y, z + cz * 0.083, yaw, adUv(i));
+        return;
+      }
+      const gb = new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.1).toNonIndexed(), gf = new THREE.PlaneGeometry(w, h).toNonIndexed();
+      const uv = gf.getAttribute('uv') as THREE.BufferAttribute, [u0, v0, u1, v1] = adUv(i);
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * (u1 - u0), v0 + uv.getY(k) * (v1 - v0));
+      gf.translate(0, 0, 0.053);
+      for (const g of [gb, gf]) g.rotateX(lean).rotateY(yaw).translate(x, y, z);
+      B.steel.extra.push(gb);
+      adsB().extra.push(gf);
+    };
+    /** Name plate sheets of a hall, by which neighbour stands on the right. */
+    const beltTexs = new Map<string, THREE.Texture>();
+    const beltTex = (hl: Hall, pi: number, yaw: number, line?: number) => {
+      const b = facing(boardLine(hl, line), pi, yaw);
+      const k = `${pi}|${b.color}|${b.next}`;
+      let t = beltTexs.get(k);
+      if (!t) beltTexs.set(k, (t = queued(paints, () => beltFace(b, hl.look.belt === 'wing'))));
+      return t;
+    };
+    const BELT_Y = 2.3, BELT_H = 0.28;
+    /** The name plate of the belt and the neighbours' captions either side, on a wall facing yaw at (x, z), floor y. */
+    const namePlate = (hl: Hall, pi: number, x: number, y: number, z: number, yaw: number, line?: number) => {
+      const BF = faceB(beltTex(hl, pi, yaw, line)), [sx, cz] = [Math.sin(yaw), Math.cos(yaw)];
+      const off = (d: number, u = 0): [number, number] => [x + sx * d + cz * u, z + cz * d - sx * u];
+      const Y = y + BELT_Y;
+      if (hl.look.belt === 'wing') {
+        // a blade with one upright edge and a point, the striped tips narrowing (sheet: left 3/8)
+        const w = 0.78, h = 1.5, pts: [number, number][] = [[1, 0], [1, 1], [0.58, 1], [0, 0.54], [0, 0.4], [0.62, 0]];
+        const P = pts.map(([u, v]) => { const [px, pz] = off(0.03, (u - 0.5) * w); return [px, Y + (v - 0.5) * h, pz]; });
+        const U = pts.map(([u, v]) => [u * 0.375, v]);
+        BF.quad(P[0], P[1], P[2], P[3], U[0], U[1], U[2], U[3]);
+        BF.quad(P[0], P[3], P[4], P[5], U[0], U[3], U[4], U[5]);
+        for (const [e, v0] of [[-1, 0.83], [1, 0.66]] as const) {
+          const [px, pz] = off(0.022, e * (w / 2 + 0.9));
+          plane(BF, 1.7, BELT_H, px, Y, pz, yaw, [0.385, v0, 0.995, v0 + 0.15]);
+        }
+      } else {
+        // a rounded plate on a rim of the line's colour
+        const w = 2.1, h = 0.62, n = 8;
+        const edge: [number, number][] = [];
+        for (const e of [1, -1]) for (let i = 0; i <= n; i++) {
+          const a = -Math.PI / 2 + (i / n) * Math.PI;
+          edge.push([e * (w / 2 - h / 2 + Math.cos(a) * (h / 2)), e * Math.sin(a) * (h / 2)]);
+        }
+        const at = ([u, v]: [number, number], d: number) => { const [px, pz] = off(d, u); return [px, Y + v, pz]; };
+        const uv = ([u, v]: [number, number]) => [u / w + 0.5, 0.25 + 0.75 * (v / h + 0.5)];
+        for (let i = 1; i + 1 < edge.length; i++) {
+          const [a, b, c] = [edge[0], edge[i], edge[i + 1]];
+          BF.quad(at(a, 0.045), at(b, 0.045), at(c, 0.045), at(c, 0.045), uv(a), uv(b), uv(c), uv(c));
+        }
+        // its edge
+        const BE = bandOf(boardLine(hl, line).color);
+        for (let i = 0; i < edge.length; i++) {
+          const a = edge[i], b = edge[(i + 1) % edge.length];
+          BE.quad(at(a, 0), at(b, 0), at(b, 0.045), at(a, 0.045), [0, 0], [0.1, 0], [0.1, 0.05], [0, 0.05]);
+        }
+        for (const e of [-1, 1]) {
+          const [px, pz] = off(0.022, e * (w / 2 + 0.72));
+          plane(BF, 1.4, BELT_H, px, Y, pz, yaw, e < 0 ? [0, 0.005, 0.5, 0.245] : [0.5, 0.005, 1, 0.245]);
+        }
+      }
+    };
+    /** The belt along a wall from a to b (its face looks along yaw), floor y: the line's own band, the transfer lines' thinner ones over it. */
+    const belt = (hl: Hall, a: [number, number], b: [number, number], y: number, yaw: number, line?: number) => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, along = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      bandOf(boardLine(hl, line).color).box(mx, y + BELT_Y, mz, along, 0.036, BELT_H, len);
+      othersOf(hl).forEach((c, i) => bandOf(c).box(mx, y + BELT_Y + BELT_H / 2 + 0.075 + i * 0.13, mz, along, 0.03, 0.11, len));
+      void yaw;
+    };
+    let adI = 0;
     if (vis) for (let i = 0; i < W.length; i += 8) {
       if (late()) yield;
       const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
@@ -1431,6 +1439,32 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       // Over the street the platform's outer walls and the climbing exits' sides are the shell's
       // (aboveground.ts: cladding, windows, glazed balustrades).
       if (f0 > -0.05 && f1 > -0.05 && Math.max(f0, f1) > 0.3 && (level === 1 || sides.some((q) => q && (q.kind === EXIT_STAIR || q.kind === PLATFORM)) || Math.abs(f1 - f0) > 0.01 || sides.every((q) => !q || q.y0 < topHall(hallAt(mx, mz).plat).y0 - 0.1))) continue;
+      // Platform walls: the line's belt with its name plates over the benches.
+      if (level === 1 && Math.abs(f1 - f0) < 0.01 && len > 1) sides.forEach((q, si) => {
+        if (q?.kind !== PLATFORM || Math.abs(q.y0 - f0) > 0.1 || aloft(q)) return;
+        const pi = plats.indexOf(q), hl = halls[pi];
+        if (!hl?.look.belt) return;
+        const sg = si === 0 ? 1 : -1, yaw = Math.atan2(nx * sg, nz * sg);
+        const [la, za] = toLocal(q, x0, z0), [lb, zb] = toLocal(q, x1, z1);
+        const line = hl.pair ? (la + lb > 0 ? 31 : 30) : undefined;
+        belt(hl, [x0, z0], [x1, z1], f0, yaw, line);
+        if (Math.abs(la - lb) > 0.3) return; // (an end wall)
+        const lo = Math.min(za, zb), hi = Math.max(za, zb);
+        for (let lz = -q.hz + 11; lz < q.hz - 4; lz += 20) {
+          if (lz - 2.4 < lo || lz + 2.4 > hi) continue;
+          const [px, pz] = toWorld(q, la, lz);
+          namePlate(hl, pi, px, f0, pz, yaw, line);
+        }
+      });
+      // Passages: lit adverts along the walls, every 7 m, side by side in turn.
+      if (level === 0 && Math.abs(f1 - f0) < 0.01 && len > 4.5) sides.forEach((q, si) => {
+        if (q?.kind !== CORRIDOR || q.clear < 2.5) return;
+        const sg = si === 0 ? 1 : -1, yaw = Math.atan2(nx * sg, nz * sg), k = Math.floor((len - 1) / 7) || 1;
+        for (let i = 0; i < k; i++) {
+          const t = (i + 0.5) / k;
+          adBox(2.4, 1.2, x0 + (x1 - x0) * t, f0 + 1.6, z0 + (z1 - z0) * t, yaw, adI++);
+        }
+      });
       // Brick arches along the hall walls (시청 Line 2): piers every 3.6 m, a segmental arch between
       // each pair, the wall itself the back of the niche.
       const wh = hallAt(mx, mz);
@@ -1457,7 +1491,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           }
         });
       }
-      const BW = wallFor((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(f1 - f0) > 0.01);
+      const BW = wallFor((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(f1 - f0) > 0.01, level === 1);
       const n = Math.max(1, Math.ceil(len / 1));
       let u = 0;
       for (let k = 0; k < n; k++) {
@@ -1605,20 +1639,50 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           }
         }
         if (!vis) continue;
-        // header band over the doors, full length
+        // header over the doors, full length
         const [hx, hz] = toWorld(s, ex, 0);
         // AREX hall: AREX on one track, Gyeongui-Jungang on the other
+        const lk = hall.look, trackLine = hall.pair ? (side > 0 ? 31 : 30) : hall.ln.n;
         const lineCol = hall.pair ? (side > 0 ? AREX : GJ) : hall.color;
-        // fascia over the doors in the operator's colour for this box; the line's colour as a stripe
-        // along it, or (the boxes of the 2010s) as the whole band
-        if (hall.look.stripe) {
-          bandOf(hall.look.fascia).box(hx, s.y0 + 2.9, hz, s.yaw, 0.2, 0.6, len);
-          bandOf(lineCol).box(hx, s.y0 + 2.68, hz, s.yaw, 0.215, 0.05, len);
-        } else {
-          bandOf(hall.look.fascia).box(hx, s.y0 + 2.78, hz, s.yaw, 0.2, 0.36, len);
-          bandOf('#eef0ee').box(hx, s.y0 + 3.08, hz, s.yaw, 0.2, 0.24, len);
+        const inYaw = s.yaw + (side * IN > 0 ? -Math.PI / 2 : Math.PI / 2); // towards the platform
+        const head = (d: number, lz: number) => toWorld(s, ex - side * IN * d, lz);
+        bandOf(lk.fascia).box(hx, s.y0 + 2.9, hz, s.yaw, 0.2, 0.6, len);
+        if (lk.stripe) bandOf(lineCol).box(hx, s.y0 + 2.64, hz, s.yaw, 0.215, 0.05, len);
+        // the print on it: the station between its neighbours, an arrow the way this track runs
+        {
+          const right = Math.cos(inYaw) * Math.sin(s.yaw) - Math.sin(inYaw) * Math.cos(s.yaw);
+          const dir = runOf(hall)[side > 0 ? 0 : 1];
+          const b = boardLine(hall, trackLine), fwd = dir * zNext[pi] > 0;
+          const [to, toEn, from, fromEn] = fwd ? [b.next, b.nextEn, b.prev, b.prevEn] : [b.prev, b.prevEn, b.next, b.nextEn];
+          const lum = new THREE.Color(lk.fascia).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace).l;
+          const HF = faceB(queued(paints, () => headerFace(b, lk.fascia, lum > 0.62 ? '#1b1d1f' : '#fff', { to, toEn, from, fromEn }, dir * right > 0)));
+          for (let lz = -s.hz + 5; lz < s.hz - 2; lz += 10) {
+            const [px, pz] = head(0.104, lz);
+            plane(HF, 4.8, 0.3, px, s.y0 + 3.0, pz, inYaw);
+          }
         }
-        B.slab.box(hx, s.y0 + 3.75, hz, s.yaw, 0.2, 1.1, len);
+        // the wall over it, up to the ceiling, and the light trough along its foot
+        {
+          const top = s.y0 + s.clear, y0 = s.y0 + 3.2, BU = finOf(hall, lk.upper);
+          const nq = Math.max(1, Math.round(len / 5));
+          for (let i = 0; i < nq; i++) {
+            const za = -s.hz + (len * i) / nq, zb = za + len / nq;
+            const [p, q] = side * IN > 0 ? [za, zb] : [zb, za];
+            const a = head(0.06, p), b = head(0.06, q);
+            const ra = refOf(s, a[0], a[1]), rb = refOf(s, b[0], b[1]);
+            BU.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], top, b[1]], [a[0], top, a[1]], [p / tile, 1], [q / tile, 1], [q / tile, 1 + (top - y0) / 3.2], [p / tile, 1 + (top - y0) / 3.2], [ra, rb, rb, ra]);
+          }
+          B.slab.box(hx, (y0 + top) / 2, hz, s.yaw, 0.1, top - y0, len);
+          if (lk.glow) {
+            const [gx, gz] = head(0.2, 0);
+            B.lamp.box(gx, s.y0 + 3.3, gz, s.yaw, 0.09, 0.05, len - 0.4);
+            B.steel.box(gx, s.y0 + 3.255, gz, s.yaw, 0.2, 0.03, len - 0.3);
+          }
+          if (lk.upads && top - s.y0 > 3.9) for (let lz = -s.hz + 10; lz < s.hz - 4; lz += 10) {
+            const [px, pz] = head(0.32, lz);
+            adBox(1.5, 0.75, px, s.y0 + 3.78, pz, inYaw, adI++, 0.24);
+          }
+        }
         // track bed, rails, tunnel wall and soffit
         const tc = side * (E + IN * EDGE_TRACK);
         // the way from the doors to the track: outwards from an island, inwards between side platforms
@@ -1642,6 +1706,22 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         } else if (!sideP) {
           const [wx, wz] = toWorld(s, side * (s.hx + 5.6), 0);
           B.tunnel.box(wx, s.y0 + 1.6, wz, s.yaw, 0.3, 5.6, L2, 3);
+          // along the station the wall across the track is finished too, its belt seen through the doors
+          const wl = side * (s.hx + 5.43), wyaw = s.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+          const BT = finOf(hall, lk.pwall ?? lk.wall), y0 = s.y0 - 1.1, y1 = s.y0 + s.clear, nq = Math.max(1, Math.round(len / 5));
+          for (let i = 0; i < nq; i++) {
+            const za = -s.hz + (len * i) / nq, zb = za + len / nq;
+            const [p, q] = side > 0 ? [za, zb] : [zb, za];
+            const a = toWorld(s, wl, p), b = toWorld(s, wl, q);
+            BT.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], [p / tile, -1.1 / 3.2], [q / tile, -1.1 / 3.2], [q / tile, s.clear / 3.2], [p / tile, s.clear / 3.2]);
+          }
+          if (lk.belt) {
+            belt(hall, toWorld(s, wl, -s.hz), toWorld(s, wl, s.hz), s.y0, wyaw, trackLine);
+            for (let lz = -s.hz + 11; lz < s.hz - 4; lz += 20) {
+              const [px, pz] = toWorld(s, wl - side * 0.02, lz);
+              namePlate(hall, pi, px, s.y0, pz, wyaw, trackLine);
+            }
+          }
         } else {
           // beyond the platform ends the running tunnel's own walls
           for (const end of [-1, 1]) {
@@ -1690,6 +1770,18 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           for (const sx of [-2.6, 2.6]) fret(s, sx, lz + 5, 1.1, 2.0, s.y0 + 0.004);
         }
       }
+      // dark stone let into the floor: a border along the platform edges, a square round each column
+      if (vis && hall.look.border) {
+        const BF = inlayB();
+        for (const side of [-1, 1]) {
+          const at = side * (E - IN * 1.45);
+          strip(BF, s, at - 0.12, -s.hz, at + 0.12, s.hz, s.y0 + 0.004);
+        }
+        if (!sideP && !aloft(s)) for (const c of nameCols) if (c.s === s) {
+          const k = c.r + 0.42;
+          strip(BF, s, c.sx - k, c.lz - k, c.sx + k, c.lz + k, s.y0 + 0.005);
+        }
+      }
       if (vis && hall.look.fret && !sideP) {
         for (const sx of [-1, 1]) strip(inlayB(), s, sx * 3.95 - 0.08, -s.hz, sx * 3.95 + 0.08, s.hz, s.y0 + 0.004);
       }
@@ -1716,64 +1808,40 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
 
     // -------------------------------------------------------------- features and signs (drawn only)
     phase = P + 'signs';
-    const signs: THREE.Mesh[] = [];
     if (vis) {
-      const Md = M!;
-      // Signs: one front-facing plane, or two back to back (hanging boards read the same from both
-      // sides). One material per board texture and one plane per board size, shared by the hall's
-      // signs. Only the planes of this hall are made, and a board's face only if one of them is.
-      const signMats = new Map<THREE.Texture, THREE.MeshStandardMaterial>();
-      const signPlanes = new Map<string, THREE.PlaneGeometry>();
-      const signBacks = new Map<string, THREE.BoxGeometry>();
-      const signMesh = (tex: THREE.Texture | (() => THREE.Texture), w: number, h: number, x: number, y: number, z: number, yaw: number, twoSided = true) => {
+      // Signs: a face, or two back to back (hanging boards read the same from both sides) on a dark
+      // box. A sheet is only drawn if one of this hall's boards carries it.
+      const signMesh = (tex: THREE.Texture | (() => THREE.Texture), w: number, h: number, x: number, y: number, z: number, yaw: number, twoSided = true, bow = 0) => {
         const flips = twoSided ? [0, Math.PI] : [0];
         const off = twoSided ? 0.02 : 0;
-        const at = flips.map((f) => [x + Math.sin(yaw + f) * off, z + Math.cos(yaw + f) * off]);
-        const mine = at.map(([px, pz]) => ownerOf(px, pz) === only);
-        const back = twoSided && ownerOf(x, z) === only;
-        const key = `${w}x${h}`;
-        if (mine.some(Boolean)) {
-          const t = typeof tex === 'function' ? queued(paints, tex) : tex;
-          let mat = signMats.get(t);
-          if (!mat) signMats.set(t, (mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.55, 0.55, 0.55), roughness: 0.5 })));
-          let plane = signPlanes.get(key);
-          if (!plane) signPlanes.set(key, (plane = new THREE.PlaneGeometry(w, h)));
-          flips.forEach((flip, i) => {
-            if (!mine[i]) return;
-            const m = new THREE.Mesh(plane, mat);
-            m.position.set(at[i][0], y, at[i][1]);
-            m.rotation.y = yaw + flip;
-            m.matrixAutoUpdate = false;
-            m.updateMatrix();
-            signs.push(m);
-          });
+        for (const f of flips) {
+          const px = x + Math.sin(yaw + f) * off, pz = z + Math.cos(yaw + f) * off;
+          if (ownerOf(px, pz) !== only) continue;
+          plane(faceB(typeof tex === 'function' ? queued(paints, tex) : tex), w, h, px, y, pz, yaw + f, undefined, bow);
         }
-        if (back) {
-          let box = signBacks.get(key);
-          if (!box) signBacks.set(key, (box = new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.03)));
-          const bm = new THREE.Mesh(box, Md.dark);
-          bm.position.set(x, y, z);
-          bm.rotation.y = yaw;
-          bm.scale.z = 0.9;
-          bm.matrixAutoUpdate = false;
-          bm.updateMatrix();
-          signs.push(bm);
-        }
+        if (twoSided) B.dark.box(x, y, z, yaw, w + 0.04, h + 0.04, 0.027);
       };
-      const colBoards = new Map<Hall, THREE.Texture>();
+      const colBoards = new Map<string, THREE.Texture>();
       for (const c of nameCols) {
         if (late()) yield;
         // every other column pair, on the faces that look along the platform
         if (Math.round((c.lz + c.s.hz) / 10) % 2) continue;
         const dir = c.gi % 2 ? 1 : -1;
-        const [x, z] = toWorld(c.s, c.sx, c.lz + dir * (c.r + 0.03));
-        signMesh(() => colBoards.get(c.hl) ?? colBoards.set(c.hl, colBoardFor(c.hl)).get(c.hl)!, 0.66, 0.93, x, c.s.y0 + 1.72, z, c.s.yaw + (dir > 0 ? 0 : Math.PI), false);
+        const [x, z] = toWorld(c.s, c.sx, c.lz + dir * (c.r + 0.03)), pi = plats.indexOf(c.s);
+        // each names the next stop of the nearer track
+        const yaw = c.s.yaw + (dir > 0 ? 0 : Math.PI), tr = c.sx > 0 ? 0 : 1;
+        const line = c.hl.pair ? (tr ? 30 : 31) : c.hl.ln.n, fwd = runOf(c.hl)[tr] * zNext[pi] > 0;
+        const key = `${pi}|${line}|${fwd}`;
+        signMesh(() => {
+          const b = boardLine(c.hl, line);
+          return colBoards.get(key) ?? colBoards.set(key, columnFace(fwd ? b : { ...b, prev: b.next, prevEn: b.nextEn, next: b.prev, nextEn: b.prevEn }, c.hl.look.board, c.hl.look.board === 'line' ? c.hl.color : c.hl.look.frame ?? b.color)).get(key)!;
+        }, 0.72, 1.01, x, c.s.y0 + 1.7, z, yaw, false, c.hl.look.col.round ? c.r + 0.03 : 0);
       }
       let closed: THREE.Texture | null = null;
       const exitTex = new Map<number, THREE.Texture>();
-      const exitBoard = (no: number) => exitTex.get(no) ?? exitTex.set(no, exitTexMake(no)).get(no)!;
+      const exitBoard = (no: number) => exitTex.get(no) ?? exitTex.set(no, exitFace(no)).get(no)!;
       const wayTexs = new Map<string, THREE.Texture>();
-      const wayTexFor = (hl: Hall) => wayTexs.get(wayKey(hl)) ?? wayTexs.set(wayKey(hl), wayTexMake(hl)).get(wayKey(hl))!;
+      const wayTexFor = (hl: Hall) => wayTexs.get(hl.def.name + hl.ln.n) ?? wayTexs.set(hl.def.name + hl.ln.n, wayFace(hl.pair ? [[AREX, 'A'], [GJ, '경의']] : [[hl.color, hl.L.badge]], hl.pair ? '' : hl.L.ends.join(' · '), [...exitsOf[halls.indexOf(hl)]].sort((a, b) => a - b))).get(hl.def.name + hl.ln.n)!;
 
       for (let i = 0; i < F.length; i += 7) {
         if (late()) yield;
@@ -1818,18 +1886,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
             B.steel.box(px, yy + 0.005, pz, yaw, 2.3, 0.01, 1.2);
           }
         } else if (kind === F_STATION) {
-          // name boards on the screen-door headers, both sides, every 20 m, facing the platform
-          const p = nearest(plats, x, z);
-          if (!may(only, p.cx, p.cz, rad(p) + 1)) continue;
-          const hl = halls[plats.indexOf(p)];
-          let board: THREE.Texture | null = null;
-          const face = () => (board ??= nameBoardFor(hl));
-          for (let lz = -p.hz + 10; lz < p.hz; lz += 20) {
-            for (const side of [-1, 1]) {
-              const [sx, sz] = toWorld(p, side * (p.hx - 0.12), lz);
-              signMesh(face, 2.4, 0.6, sx, p.y0 + 3.2, sz, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), false);
-            }
-          }
+          // (the headers' print: with the platforms, above)
         } else if (kind === F_SHUTTER) {
           if (!may(only, x, z, a / 2 + 1.5)) continue;
           // Another station's exit: a rolling shutter closes the passage just past the landing.
@@ -1841,7 +1898,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       // hanging way-finding boards over each concourse axis (every 20 m, clear of the gate lines)
       const hang = (t: () => THREE.Texture, s: Rect & { clear: number; y0: number }, lx: number, lz: number, yaw: number) => {
         const [x, z] = toWorld(s, lx, lz);
-        signMesh(t, 3.2, 0.6, x, s.y0 + 2.6, z, yaw);
+        signMesh(t, 3.2, 0.45, x, s.y0 + 2.68, z, yaw);
         // Hung from the ceiling on two rods.
         for (const r of [-1.3, 1.3]) {
           const [rx, rz] = [x + Math.cos(yaw) * r, z - Math.sin(yaw) * r];
@@ -1860,26 +1917,64 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           hang(() => wayTexFor(hl), c, 0, lz, c.yaw);
         }
       }
-      // Transfer passage: boards every 25 m, each side reading towards the line it leads to.
-      {
-        let toA: THREE.Texture | null = null, toL2: THREE.Texture | null = null;
-        const l2 = plat;
+      // Transfer boards: hung every 25 m, each side naming the lines it leads to; at the ends of
+      // the passage a tall strip on the wall, along its floor a stripe of each line's colour.
+      const xfer = new Map<string, THREE.Texture>();
+      const xferLines = (ns: number[]) => ns.map((n) => {
+        const L = LINES[n] ?? LINES[2];
+        return { color: n === 31 ? AREX : n === 30 ? GJ : L.color, badge: L.badge, to: L.ko, en: L.en };
+      });
+      const xferTex = (ns: number[]) => () => xfer.get(ns.join()) ?? xfer.set(ns.join(), transferFace(xferLines(ns))).get(ns.join())!;
+      const rods = (x: number, z: number, yf: number, clear: number, yaw: number) => {
+        for (const r of [-1.3, 1.3]) B.steel.box(x + Math.cos(yaw) * r, yf + (2.9 + clear) / 2, z - Math.sin(yaw) * r, yaw, 0.03, clear - 2.9, 0.03);
+      };
+      // (where the core says which line each passage leads to: Game.under_transfer_signs, 8 floats a
+      // sign: x, floor y, z, the reader's way, line, the line he comes from, place, link)
+      const TS = (game as unknown as { under_transfer_signs?: () => Float32Array }).under_transfer_signs?.();
+      if (TS?.length) {
+        for (let i = 0; i < TS.length; i += 8) {
+          const [x, y, z, yaw, line] = [TS[i], TS[i + 1], TS[i + 2], TS[i + 3], TS[i + 4]];
+          if (ownerOf(x, z) !== only) continue;
+          signMesh(xferTex([Math.round(line)]), 3.2, 0.45, x, y + 2.68, z, yaw + Math.PI, false);
+          B.dark.box(x + Math.sin(yaw) * 0.025, y + 2.68, z + Math.cos(yaw) * 0.025, yaw, 3.24, 0.49, 0.04);
+          const q = spaceAt(x, z, 0, y);
+          if (q && q.clear > 2.95) rods(x, z, y, q.clear, yaw);
+        }
+      } else {
         for (const c of spaces.filter((q) => q.kind === CORRIDOR && Math.abs(q.hx - TRANSFER_HW) < 0.01 && Math.abs(q.y1 - q.y0) <= 0.5 * q.hz)) {
+          if (late()) yield;
           if (!may(only, c.cx, c.cz, rad(c) + 2)) continue;
+          // what each end leads to: the boxes nearest its two ends
+          const endHall = [-1, 1].map((e) => { const [ex, ez] = toWorld(c, 0, e * (c.hz + 2)); return hallAt(ex, ez); });
+          const lead = endHall.map((h) => (h.pair ? [31, 30] : [h.ln.n]));
+          if (lead[0].join() === lead[1].join()) {
+            // (a leg of a longer passage: the far line of the station)
+            const far = halls.filter((h) => h.def.name === endHall[0].def.name && h !== endHall[0]);
+            if (!far.length) continue;
+            const f = far.reduce((a, b) => (Math.hypot(b.plat.cx - c.cx, b.plat.cz - c.cz) < Math.hypot(a.plat.cx - c.cx, a.plat.cz - c.cz) ? b : a));
+            lead[toLocal(c, f.plat.cx, f.plat.cz)[1] > 0 ? 1 : 0] = f.pair ? [31, 30] : [f.ln.n];
+          }
           for (let lz = -c.hz + 8; lz < c.hz - 4; lz += 25) {
-            const [x, z] = toWorld(c, 0, lz);
-            const yf = floorAt(c, lz);
-            // the face towards Line 2 reads "to AREX" and the other way round
-            const [, l2z] = toLocal(c, l2.cx, l2.cz);
-            const yaw = l2z < 0 ? c.yaw + Math.PI : c.yaw;
-            const [px, pz] = [x + Math.sin(yaw) * 0.03, z + Math.cos(yaw) * 0.03];
-            signMesh(() => (toA ??= transferTex(true)), 3.2, 0.6, px, yf + 2.6, pz, yaw, false);
-            signMesh(() => (toL2 ??= transferTex(false)), 3.2, 0.6, x - Math.sin(yaw) * 0.03, yf + 2.6, z - Math.cos(yaw) * 0.03, yaw + Math.PI, false);
-            for (const r of [-1.3, 1.3]) {
-              const [rx, rz] = [x + Math.cos(c.yaw) * r, z - Math.sin(c.yaw) * r];
-              B.steel.box(rx, yf + (2.9 + c.clear) / 2, rz, c.yaw, 0.03, c.clear - 2.9, 0.03);
+            const [x, z] = toWorld(c, 0, lz), yf = floorAt(c, lz);
+            // read walking towards +z: the board faces -z
+            for (const e of [0, 1]) {
+              const yaw = c.yaw + (e ? Math.PI : 0);
+              signMesh(xferTex(lead[e]), 3.2, 0.45, x + Math.sin(yaw) * 0.025, yf + 2.68, z + Math.cos(yaw) * 0.025, yaw, false);
             }
-            B.dark.box(x, yf + 2.6, z, yaw, 3.24, 0.64, 0.04);
+            rods(x, z, yf, c.clear, c.yaw);
+            B.dark.box(x, yf + 2.68, z, c.yaw, 3.24, 0.49, 0.04);
+          }
+          if (Math.abs(c.y1 - c.y0) < 0.05) {
+            const all = [...lead[1], ...lead[0]].slice(0, 3);
+            all.forEach((n, i) => {
+              const o = (i - (all.length - 1) / 2) * 0.17 - 1.2;
+              strip(bandOf(xferLines([n])[0].color), c, o - 0.07, -c.hz + 0.3, o + 0.07, c.hz - 0.3, c.y0 + 0.008);
+            });
+            for (const e of [0, 1]) if (c.hz > 5) {
+              const lz = (e ? -1 : 1) * (c.hz - 1.6), [x, z] = toWorld(c, -c.hx + 0.03, lz);
+              const key = `p${lead[e].join()}`;
+              signMesh(() => xfer.get(key) ?? xfer.set(key, pylonFace(xferLines(lead[e]))).get(key)!, 0.6, 2.4, x, c.y0 + 1.25, z, c.yaw + Math.PI / 2, false);
+            }
           }
         }
       }
@@ -1916,7 +2011,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         plat: p, conc: c, wells, toWorld,
         stairs,
         yPlatform: p.y0, hPlatform: p.clear, yConcourse: c.y0,
-        steel: B.steel, dark: B.dark,
+        steel: B.steel, dark: B.dark, slats: hl.look.bench === 'wood' ? paintB('timber', 0x9a6a3c, 0.42, TEX.WOOD) : undefined,
         solid, info: { def: hl.def, ln: hl.ln, L: hl.L, pair: hl.pair, run: runOf(hl), toNext: [runOf(hl)[0] * zNext[pi] > 0, runOf(hl)[1] * zNext[pi] > 0] },
         colRows: c.hx > 9 ? undefined : [0],
         platColR: hl.look.col.d / 2, concColR: (hl.look.ccol ?? hl.look.col).d / 2,
@@ -2010,7 +2105,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       yield* addMeshes(b.parts(), dynMats.get(key)!);
       b.free();
     }
-    for (const s of signs) g.add(s);
+    for (const { b, m } of faces.values()) {
+      if (late()) yield;
+      yield* addMeshes(b.parts(), m);
+      b.free();
+    }
     for (const m of kit?.meshes ?? []) g.add(m);
     for (const m of shops.meshes.get(only) ?? []) g.add(m);
     return { g, kit, shops };
@@ -2149,6 +2248,21 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     built[h] = { g: o.g!, kit: o.kit };
     stats.builds++;
   };
+  const sweep = () => {
+    if (jobs.size || compiling.size || dynMats.size <= KEEP_FINISHES) return;
+    const worn = new Set<THREE.Material>();
+    for (const b of built) b?.g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) worn.add(m); });
+    const idle = [...dynMats].filter(([, m]) => !worn.has(m)).sort((a, b) => (dynUsed.get(a[0]) ?? 0) - (dynUsed.get(b[0]) ?? 0));
+    for (const [k, mat] of idle.slice(0, dynMats.size - KEEP_FINISHES)) {
+      const s = mat as THREE.MeshStandardMaterial;
+      // (shared sheets, and the photographs bmtex.ts keeps, stay)
+      if (!s.normalMap?.userData.piece) continue;
+      s.map?.dispose();
+      s.normalMap.dispose();
+      s.dispose();
+      dynMats.delete(k);
+    }
+  };
   const drop = (h: number) => {
     const j = jobs.get(h);
     if (j) {
@@ -2167,6 +2281,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     trains[h].drop();
     built[h] = null;
     stats.drops++;
+    sweep();
   };
   /** Run hall h's build (its sliced one if started, else a fresh one) to the end now. */
   const finish = (h: number, fresh = false): RunOut => {
