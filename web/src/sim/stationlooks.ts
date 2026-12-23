@@ -61,7 +61,11 @@ export const WALLS = {
   tileSmall: { w: 0.2, h: 0.065, tone: '#e2ded3', joint: '#837d72', jw: 5, vary: 0.05, grain: 'glaze', rough: 0.24, bevel: 4, tilt: 0.01 },
   /** 녹사평, 이태원 and other late halls: small grey-green mosaic. */
   mosaic: { w: 0.05, h: 0.05, tone: '#b7bdb2', joint: '#74796f', jw: 4, vary: 0.16, grain: 'glaze', rough: 0.26, bevel: 3, tilt: 0.014 },
+  /** 공덕's passage between Lines 5 and 6: butter-yellow squares, wide black joints. */
+  tileButter: { w: 0.2, h: 0.2, tone: '#d9cba0', joint: '#2f2b22', jw: 8, vary: 0.05, grain: 'glaze', rough: 0.2, bevel: 5, tilt: 0.008 },
   // ---- enamelled and painted metal
+  /** 삼각지's walkway passages: grey enamel plates set upright. */
+  enamelGrey: { w: 0.8, h: 1.1, tone: '#b3b5b6', joint: '#3c3e40', jw: 8, vary: 0.02, grain: 'enamel', rough: 0.2, bevel: 9, tilt: 0.003 },
   /** 명동, 광화문: tall white enamel plates, black joints. */
   enamel: { w: 0.8, h: 1.0, tone: '#e9ebe8', joint: '#2f3233', jw: 9, vary: 0.012, grain: 'enamel', rough: 0.12, bevel: 9, tilt: 0.003 },
   /** 이대: tall enamel plates, some pink, lime and blue. */
@@ -99,6 +103,9 @@ export const WALLS = {
   slate: { w: 1.2, h: 0.6, tone: '#55565a', joint: '#2b2c2f', jw: 6, vary: 0.09, grain: 'slate', amount: 0.55, rough: 0.48, bevel: 1.5, tilt: 0.003 },
   /** Charcoal with paler grey upright stripes (공덕's railway passage). */
   slateStripe: { w: 0.3, h: 3.0, tone: '#56585b', joint: '#36383a', jw: 5, vary: 0.05, grain: 'matt', rough: 0.5, bevel: 2, tilt: 0.003, mix: [[0.34, '#8d9091']] },
+  /** Long passages of the railway stations (홍대입구; the paler one 디지털미디어시티): fibre-cement plates. */
+  fibre: { w: 1.2, h: 0.8, tone: '#77797c', joint: '#3b3c3f', jw: 7, vary: 0.04, grain: 'matt', amount: 0.8, rough: 0.56, bevel: 2, tilt: 0.002 },
+  fibrePale: { w: 1.5, h: 0.62, tone: '#a9a7a3', joint: '#55534f', jw: 7, vary: 0.04, grain: 'matt', amount: 0.8, rough: 0.5, bevel: 2, tilt: 0.002 },
   /** Line 9: large pale stoneware, tight dark joints. */
   gres: { w: 1.2, h: 0.75, tone: '#cfcdc8', joint: '#5c5b59', jw: 7, vary: 0.02, grain: 'matt', amount: 0.4, rough: 0.34, bevel: 2, tilt: 0.003 },
   /** Its columns: white coated sheet, curved. */
@@ -163,6 +170,15 @@ export const CEILS = {
   grey: { w: 0.6, h: 1.2, tone: '#a9abab', joint: '#5a5c5d', jw: 9, vary: 0.02, grain: 'enamel', rough: 0.45, metal: 0.3, bevel: 6, tilt: 0.004, lamp: [0.18, 0.95, 1.6, 2.8], frame: '#6f7273', sheen: 0.55, pool: 1 },
   /** Line 9: white trays, long fittings. */
   white: { w: 1.2, h: 1.2, tone: '#dcdddb', joint: '#8c8e8e', jw: 7, vary: 0.01, grain: 'enamel', rough: 0.42, metal: 0.05, bevel: 5, tilt: 0.003, lamp: [0.16, 1.5, 2.4, 2.9], frame: '#c3c5c5', sheen: 0.65, pool: 0.9 },
+  /** Passages: grey or white trays with the tubes set across the way (홍대입구; 삼각지, 시청). */
+  crossGrey: { w: 0.6, h: 1.2, tone: '#8d8f8e', joint: '#4c4e4f', jw: 9, vary: 0.02, grain: 'enamel', rough: 0.45, metal: 0.2, bevel: 6, tilt: 0.004, lamp: [1.5, 0.14, 2.4, 3.0], frame: '#7b7e7f', sheen: 0.4, pool: 1 },
+  crossWhite: { w: 0.6, h: 0.6, tone: '#d2d3d0', joint: '#76787a', jw: 9, vary: 0.02, grain: 'matt', amount: 0.5, rough: 0.65, bevel: 4, tilt: 0.004, lamp: [1.3, 0.14, 2.4, 3.0], frame: '#9a9d9e', sheen: 0.4, pool: 1 },
+  /** 디지털미디어시티, 서울역 passages: short square fittings. */
+  squares: { w: 0.6, h: 1.2, tone: '#c9cac8', joint: '#6e7071', jw: 8, vary: 0.02, grain: 'enamel', rough: 0.42, metal: 0.15, bevel: 6, tilt: 0.004, lamp: [0.6, 0.34, 2.4, 3.0], frame: '#a9abab', sheen: 0.5, pool: 1 },
+  /** 종로3가's passage: a low vault of gilt and silver strips, tubes along its springing. */
+  gilt: { w: 0.15, h: 1.2, tone: '#ab8f58', joint: '#4a3c22', jw: 7, vary: 0.1, grain: 'enamel', rough: 0.3, metal: 0.4, bevel: 6, tilt: 0.008, mix: [[0.3, '#b7b5ad'], [0.16, '#8c7344']], sheen: 0.35, pool: 0.9 },
+  /** 신길's long escalators and passage: a white plastered vault. */
+  plasterVault: { w: 2.4, h: 1.8, tone: '#dedfd6', joint: '#a3a49a', jw: 6, vary: 0.02, grain: 'matt', amount: 0.6, rough: 0.6, bevel: 3, tilt: 0.003, sheen: 0.4, pool: 0.9 },
   /** 서울역, 종로3가 Line 1: bare dark slab with ducts, hung tubes. */
   open: { w: 2.4, h: 0.9, tone: '#34373a', joint: '#24272a', jw: 5, vary: 0.05, grain: 'matt', amount: 2.4, rough: 0.9, bevel: 3, tilt: 0.004, sheen: 0.4, pool: 1.3 },
   /** 회현 platform: a barrel vault of white and grey-blue trays between the columns, flat trays beside it. */
@@ -365,3 +381,58 @@ export const lookKnown = (station: string, line: number) => {
   const l = LOOKS[`${station}|${line}`];
   return !!l && l.src !== none;
 };
+
+// ------------------------------------------------------------------ transfer passages
+/** What a transfer passage looks like (the spaces tagged as a transfer's: Game.under_space_tags). */
+export interface PassLook {
+  wall: Finish;
+  floor: FloorKind;
+  ceil: CeilKind;
+  /** The ceiling arches over the way, tubes along its springing. */
+  vault?: boolean;
+  /** A band on each wall in the colour of the line ahead for who keeps right, with its words. */
+  belt?: boolean;
+  /** Stainless handrail along the walls. */
+  rail?: boolean;
+  /** Guidance blocks down the middle: yellow, or pale granite. */
+  guide?: 'yellow' | 'stone';
+  /** Lit adverts: metres from one to the next along a wall (0 = none). */
+  ads: number;
+  /** Black stone line in the floor, off the middle, with bars across. */
+  inlay?: boolean;
+  /** A run of pale granite slabs down the middle of the setts. */
+  runner?: boolean;
+  /** Brick arches along the walls. */
+  arches?: boolean;
+  /** Escalators and walkways with sides of polished steel (the older ones) instead of glass. */
+  steel?: boolean;
+  /** Printed strips on the floor in the colours of the lines ahead. */
+  prints?: boolean;
+  src: string;
+}
+/** `역명|선-선` (smaller code first). The photographs are the transfer survey's: few for each passage, two at most. */
+const PASSAGES: Record<string, PassLook> = {
+  '홍대입구|2-31': { wall: 'fibre', floor: 'slate', ceil: 'crossGrey', guide: 'yellow', ads: 18, prints: true, src: '사진 3장: 회색 큰 판 벽, 짙은 회색 석재 바닥, 가로로 놓인 형광등, 가운데 노란 선형블록, 무빙워크의 초록빛 유리와 흰 기둥' },
+  '디지털미디어시티|6-31': { wall: 'fibrePale', floor: 'slate', ceil: 'squares', guide: 'yellow', ads: 24, src: '사진 2장: 밝은 회색 판 벽, 짙은 회색 바닥, 짧은 네모 등, 노란 선형블록, 초록빛 유리의 무빙워크' },
+  '공덕|5-6': { wall: 'tileButter', floor: 'granite', ceil: 'panel', belt: true, inlay: true, ads: 0, src: '사진 1장: 크림색 타일과 굵은 검은 줄눈, 주황 띠, 회색 화강석에 검은 줄' },
+  '공덕|6-31': { wall: 'slateStripe', floor: 'granite', ceil: 'grey', guide: 'yellow', ads: 20, src: '사진 1장: 짙은 회색과 옅은 회색 세로 줄무늬 벽, 분홍빛 도는 회색 화강석' },
+  '충정로|2-5': { wall: 'gres', floor: 'plankMix', ceil: 'panel', belt: true, rail: true, guide: 'stone', ads: 0, src: '사진 1장: 옅은 회색 판 벽, 한쪽 보라·한쪽 초록 띠와 갈아타는 곳 글자, 스테인리스 손잡이, 밝은 돌 선형블록' },
+  '삼각지|4-6': { wall: 'enamelGrey', floor: 'granite', ceil: 'crossWhite', belt: true, guide: 'yellow', steel: true, ads: 0, src: '사진 2장: 회색 법랑 판, 왼쪽 하늘색·오른쪽 주황 띠, 가로 형광등, 노란 선형블록, 스테인리스 옆판의 무빙워크' },
+  '종로3가|1-3': { wall: 'brickDark', floor: 'tileSmall', ceil: 'gilt', vault: true, belt: true, rail: true, ads: 0, src: '사진 2장: 짙은 적벽돌, 금빛·은빛 띠의 둥근 금속 천장과 양쪽 형광등, 주황·남색 띠, 밝은 작은 타일 바닥, 손잡이' },
+  '종로3가|3-5': { wall: 'brickDark', floor: 'tileSmall', ceil: 'gilt', vault: true, belt: true, rail: true, ads: 0, src: '1·3호선 통로 사진을 따름' },
+  '시청|1-2': { wall: 'brickRed', floor: 'setts', ceil: 'crossWhite', guide: 'yellow', runner: true, arches: true, ads: 0, src: '사진 1장: 적벽돌 벽과 얕은 아치, 부채꼴 돌 포장과 가운데 화강석 줄, 노란 선형블록, 가로 형광등' },
+  '을지로3가|2-3': { wall: 'tile20blue', floor: 'granite', ceil: 'crossWhite', belt: true, guide: 'yellow', ads: 0, src: '사진 1장: 파란 타일이 섞인 흰 타일, 한쪽 주황·한쪽 초록 띠, 회색 바닥의 노란 선형블록(사진의 바둑판 무늬 벽은 섞인 타일로 줄임)' },
+  '서울역|1-4': { wall: 'fibrePale', floor: 'granite', ceil: 'squares', guide: 'yellow', prints: true, ads: 0, src: '사진 3장(공항철도·새 환승 통로 쪽을 따름): 옅은 회색 판 벽, 윤나는 회색 화강석, 네모 등, 노란 선형블록, 모퉁이의 노선 색 큰 판과 바닥 띠' },
+  '서울역|1-31': { wall: 'fibrePale', floor: 'granite', ceil: 'squares', guide: 'yellow', prints: true, ads: 20, src: '사진 3장: 옅은 회색 판 벽, 윤나는 회색 화강석, 네모 등, 노란 선형블록, 모퉁이의 노선 색 큰 판과 바닥 띠' },
+  '서울역|4-31': { wall: 'fibrePale', floor: 'granite', ceil: 'squares', guide: 'yellow', prints: true, ads: 20, src: '1호선 쪽과 같은 통로' },
+  '신길|1-5': { wall: 'panelWhite', floor: 'granite', ceil: 'plasterVault', vault: true, guide: 'yellow', steel: true, ads: 9, src: '사진 1장(에스컬레이터 굴): 흰 둥근 천장과 두 줄 형광등, 양쪽 벽의 광고' },
+};
+/** Passage of a transfer between two lines; with no photograph, the finishes of the older line's hall. */
+export function passLook(station: string, a: number, b: number): PassLook {
+  const [lo, hi] = a < b ? [a, b] : [b, a];
+  const known = PASSAGES[`${station}|${lo}-${hi}`];
+  if (known) return known;
+  if (hi >= 9 || lo === 0) return { wall: 'gres', floor: 'granite', ceil: 'squares', guide: 'yellow', ads: 16, src: none };
+  const q = lookOf(station, hi);
+  return { wall: q.wall, floor: q.floor, ceil: q.ceil, belt: true, rail: true, guide: 'yellow', ads: 12, src: none };
+}

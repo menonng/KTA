@@ -138,7 +138,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
   - 도로 위에 선 일반 건물(버스 차로 위 등 3동)은 기둥 위로 올립니다(`crates/kta-core/src/overroad.rs`, `web/src/render/elevated.ts`). 당산 역사 윤곽은 이제 지우고 역 공간으로 짓습니다(`strip_above_buildings`).
 - **역 생김새는 사진을 본 표에서 나옵니다**(2026-12-23, `web/src/sim/stationlooks.ts` `WALLS`·`FLOORS`·`CEILS`·`BASE`·`LOOKS`, 재료 `render/stationtiles.ts`, 표지 `render/stationsigns.ts`, 문서 '역 생김새'). 역을 고칠 때는 사진을 먼저 보고 `LOOKS`의 `역명|노선` 줄과 `src`를 함께 고칩니다. 검사는 `tools/checks/stationhalls.mjs`(모든 역을 브라우저 없이 짓기)와 `tools/checks/stationpage.mjs`(역만 있는 가벼운 화면, 한 장에 약 12초)로 합니다
 - 9호선 실측 깊이 찾기
-- 대합실이 나뉜 역(광화문·신촌·명동) 나누기
+- 대합실이 나뉜 역(광화문·명동) 나누기. 신촌(2호선)은 공식 역 안내도에서 대합실이 하나입니다(2026-12-23 조사)
 - 엘리베이터 칸과 이대 경사형 엘리베이터
 - 실제 환승 통로 길이. 합정 75 m, 홍대입구 2호선↔공항철도 355 m, 2호선↔경의중앙선 305 m, 시청 101 m
 - 출구 번호를 문자열로 바꾸기("1-1"). 출구 표지가 간판 아틀라스에 구워져 있어 함께 바꿔야 합니다.
@@ -198,6 +198,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - **셰이더와 키트가 맞춰야 하는 판정은 정수 해시 `kHs`/`kHc`로 합니다**(2026-12-18, `world.ts` HASH, `kit/facade.ts`, `play/glass.ts`). 칸 폭·층고·창 크기·필로티와 기둥 간격·계단 칸·방범창·포디움·크라운·상점 칸·실외기가 그렇습니다. 부동소수 `kH1(seed * x)`는 GPU마다 값이 달라(실제 외벽 셰이더에서 키트 기둥과 셰이더 기둥이 어긋나는 것을 화면으로 봤습니다) 쓰지 않습니다. 새 판정을 더하면 셰이더와 `look()`에 같은 소금(salt) 번호로 넣고, 문턱 비교는 JS에서 `Math.fround(문턱)`과 합니다
 - 위층 세입자 간판·옥상 틀 간판·두 번째 외장(2026-12-18, 문서 (74)): 지도 간판은 상가 벽 2~4층의 3.3 %만 덮어(`examples/signcover.rs`), 간판 칸을 지을 때 코어 건물(`facade_cell`)로 층마다 간판판·유리 시트 글자·창 덮는 큰 판과 일부 옥상의 임대·광고 틀 간판을 더합니다(`render/signfill.ts`, 로딩 뒤 연결, 끄기 `?nosignfill`, 디버그 `__kta.signLayer.cover(x, z, r)`·`.fill`). 외벽 셰이더는 일부 3층 이상 건물에 석재 기단·모서리 세로 띠를 다른 재료로 칠합니다(`world.ts` `fMatW`, 소금 401~411, 표면만 바꾸고 창·칸은 `fMat` 그대로, 끄기 `?nofacmix`). 남은 것: 낡은 지도 자료(을지로 3가 재개발 탑 없음), 커튼월 반사, 띠가 길가 모서리인지 고르지 못함
 - 상점 없는 길가 벽과 간선(2026-12-19, 문서 (75), 코어 `streetwall.rs`): `facade_cell` 벽 값 3(상점 없는 길가 벽, 간선)·4(이면도로), `wall_roads`(벽마다 보는 길, 상점 벽 포함), `looks_rev`(쓰임새·단지·캠퍼스가 건물을 바꾸면 늘어남, 간판 층이 다시 읽음). 간판 채우기는 상점 없는 벽에 구역·건물 종류 계수로(주거 골목·공공·아파트 0), 간선 벽은 따로 된 층 확률표·두 줄 간판판·유리 글자 겹치기로 답니다. 끄기 `?nosignwide`, 디버그 `__kta.signLayer.cover(x, z, r, 'all')`, 검사 `signcover WALLS=main|minor|shopmain`, `COUNT=1`. 간선 상가 벽 2~4층 덮임 17~30 %(사진 40 %에 못 미침)
+- 간판 자리(2026-12-23, 문서 (101)): 위 두 줄의 '로딩 뒤 연결'과 `looks_rev`로 다시 읽기, `?nosignwide`는 이제 없습니다. 코어 `shopsense.rs`가 부팅 때 지어낸 상점을 줄이고, `World::settle_signs`가 쓰임새·단지·캠퍼스 몫을 첫 프레임 전에 정하며, `render/signfill.ts`가 건물마다 간판을 통째로 계획합니다. **건물을 바꾸는 층을 새로 더하면 `settle_signs`에도 넣습니다**(그러지 않으면 간판이 눈앞에서 바뀌거나 잘못 남습니다). 고치면 `node tools/checks/signcheck.mjs 0,0,1`이 모두 ok인지 봅니다
 - 홍대 레드로드(적갈색 노면·붉은 볼라드), 연남동 숲길의 남은 레일, 망원시장 아치 지붕
 - 참고 사진은 Mapillary 공식 API와 웹에서 찾은 사진만 봅니다. 구글 스트리트뷰·카카오 로드뷰·네이버 거리뷰는 약관 때문에 쓰지 않습니다
 
@@ -217,18 +218,19 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 차선은 코어의 차선 계획 하나에서 나오고 교통과 노면 표시가 같이 씁니다(확인 도구 `examples/lanes_svg.rs`). 노면 표시 데칼은 플레이어 주변 2×2 구역에만 그립니다
 - 지상·고가 철도(자갈 바닥·침목·레일·전주·전차선·고가 슬래브·건널목·펜스)가 생겼습니다(`examples/railcheck.rs`). 지상 열차는 없고, 차단기는 올린 채이며 경보등은 깜박이지 않습니다
 - 도시고속도로·자동차전용도로와 램프에는 보도·행인이 없고 방호벽(가드레일·콘크리트·방음벽)이 섭니다. 판정은 OSM 태그와 거리 규칙이고, 사람이 사진으로 한 곳씩 확인한 것은 아닙니다
-- 타일을 다시 받거나 다른 가지의 타일이 들어오면 순서대로 `kta-datatool --patch-roads web/public/data/tiles seoul <OSM 조각 폴더>`(조각은 커밋 금지), `--patch-roadgaps <타일 폴더> seoul <roads.osm>`(빠진 도로 조각 채우기, 더한 것이 0이 될 때까지 되풀이, 2026-12-22), `--patch-roadclear`를 다시 돌립니다. 만나는 길은 같은 점 높이를 쓰고, 상판은 땅 위에 팽팽하게 놓이며(`lay_over_land`, 부팅 때 `GameBoot.set_land`), 낮은 상판과 끝은 옆벽·끝 벽으로 막습니다(`overpass.ts` `flanks`). 검사 `examples/roadgaps.rs`·`levelspots.rs`·`deckwave.rs`, `LAND=web/public/data/seoul.terrain.bin`을 붙인 `levelcheck`. 부팅 단계 1의 부분별 시간은 `examples/levelcheck.rs`(`PROPS=1`)로 봅니다
+- 타일을 다시 받거나 다른 가지의 타일이 들어오면 순서대로 `kta-datatool --patch-roads web/public/data/tiles seoul <OSM 조각 폴더>`(조각은 커밋 금지), `--patch-roadgaps <타일 폴더> seoul <roads.osm>`(빠진 도로 조각 채우기, 더한 것이 0이 될 때까지 되풀이, 2026-12-22), `--patch-roadclear`, 맨 끝에 `--patch-passages <타일 폴더> seoul data-src/gis/seoul_buildings.tsv data-src/osm/seoul_passages.json`을 다시 돌립니다(두 번째 실행은 0개여야 함). 만나는 길은 같은 점 높이를 쓰고, 상판은 땅 위에 팽팽하게 놓이며(`lay_over_land`, 부팅 때 `GameBoot.set_land`), 낮은 상판과 끝은 옆벽·끝 벽으로 막습니다(`overpass.ts` `flanks`). 검사 `examples/roadgaps.rs`·`levelspots.rs`·`deckwave.rs`, `LAND=web/public/data/seoul.terrain.bin`을 붙인 `levelcheck`. 부팅 단계 1의 부분별 시간은 `examples/levelcheck.rs`(`PROPS=1`)로 봅니다
 - 남은 것: 램프를 차로 오르는 장면은 화면으로 보지 못했습니다(코어 시험만). 회전교차로의 원형 섬, 선로 바닥에 걸친 건물 59동, 상판을 뚫는 나무, 건널목 자갈 높이 차 0.27 m. 상판 높이 6.5 m/층·경사 6 %·교각 간격 30 m 등은 실측이 아닌 추정입니다
 - 이 기계는 에이전트 여럿이 돌면 부하가 높아 `steptime` 편차가 300 ms를 넘습니다. 부팅 시간 비교는 옛 바이너리와 번갈아 여러 번 잽니다
 - 노면 색깔 유도선(분홍·연한녹색 띠와 흰 갈매기, 2026-12-18, 코어 `guide.rs` `SITES`, 화면 `render/guidelines.ts`가 `lanemarks.ts` 아틀라스 8~17번 칸을 칠함, 문서 (71)): 사진으로 확인한 3곳(서울역 교차로 한강대로 북행, 삼각지 보훈청 앞 좌회전, 삼일대로 명동)만 있습니다. 자리는 표의 위경도·진행 방위·왼쪽부터 차로 번호로 정하고, 코어가 차로 계획 위 차로 중심에 정지선 앞까지 실선(갈매기 50 km/h 3 m 간격), 교차로 안은 교통과 같은 3차 곡선의 점선(3 m + 1.2 m)으로 놓습니다. 방향 화살표 앞뒤 1 m·횡단보도·중앙버스차로는 비웁니다. 다른 노면 표시와 같은 데칼 층이라 프로그램이 늘지 않습니다. 새 곳을 더할 때는 `lanes_svg`(분홍으로 그림)로 먼저 봅니다. 서울시 목록의 다른 곳(숭례문·한국은행·녹사평·영등포로터리·서빙고)은 사진이 없어 넣지 않았습니다
 
 ### 운전·길 (2026-12-09 반영분의 나머지, `crates/kta-core/src/setback.rs`, `examples/lanecheck.rs`)
 - 평범한 주행 중 충돌 오판정을 고쳤습니다(2026-12-10, `crates/kta-core/src/roadclear.rs`, `props.rs`, `web/src/play/play.ts`의 충돌 부분, `play/crashlog.ts`). 차도에 걸친 건물 윤곽은 `kta-datatool --patch-roadclear web/public/data/tiles seoul`이 잘라 냅니다(멱등. 건물 윤곽을 다시 받거나 병합으로 다른 가지의 타일이 들어오면 다시 돌립니다). 얕게 스치면 '스침'(소리만), 충돌 이벤트는 0.6초에 한 번입니다. 실제 GPU에서 또 오판정이 나면 주소에 `?crashlog`를 붙여 왼쪽 위에 뜨는 줄(무엇에·몇 km/h·좌표)을 받습니다
-- 남은 것: 5,000 m² 넘는 윤곽 5동은 자르지 않았습니다((-1571, 4610), (-617, -9397), (3953, -684), (3491, 3091), (5507, -1693)). 골목 주차 차량 충돌 0.138/km, 잘린 건물 면은 필로티·통로로 꾸미지 않았습니다
-- 길이 건물 한가운데를 지나는 곳 가운데 100 m² 미만 974동은 지웠고, 100 m² 이상 196동(완전히 막힌 단면 약 184곳)은 그대로입니다. 필로티·통로로 만들지, 길을 끊을지 정해야 합니다(`examples/spans.rs`로 목록)
+- 남은 것: 골목 주차 차량 충돌 0.138/km
+- 건물 밑으로 지나는 길(2026-12-23, 문서 (99), 코어 `passage.rs`, `render/passages.ts`, 데이터 도구 `--patch-passages`): 타일의 `passages` 42곳이 길 위 3.8 m(낙원상가 4.6 m) 위에 위층을 덮고, 통로 양쪽 부분과 받침 하나를 같이 씁니다. 다른 막힌 길은 윤곽을 자르거나 진입로를 벽 앞에서 끝냈습니다. 검사 `examples/passages`(low 0), `lanecheck`의 service 줄(막힌 단면 0이어야 함), `spans`. 끄기 `?nopassages`, 디버그 `__kta.passages`. `lanecheck` 골목 비율은 주차 제비뽑기 때문에 0.1 %쯤 흔들립니다(`ORDER=back`으로 견줌)
 - **코어 좌표는 32비트 실수입니다.** `resolve_circle` 같은 코어 호출의 결과를 입력과 비교할 때는 `Math.fround(x)`와 비교합니다. 그냥 비교하면 원점에서 2 km 넘게 떨어진 곳에서 왕복 오차(0.1~1 mm)가 '벽에 밀림'으로 읽혀, 빈 공간에서 차가 계속 부딪혔습니다(2026-12-19 고침, 문서 (78))
 - `geom::closest_on_segment`의 두 번째 값은 거리가 아니라 선분 위 위치(0~1)입니다. 거리는 돌려받은 점으로 따로 잽니다
-- 건물 윤곽을 다시 받으면 `kta-datatool --patch-setback web/public/data/tiles seoul`을 다시 돌립니다(전체 빌드에는 들어 있습니다)
+- 건물 윤곽을 다시 받으면 이 순서로 한 번 돌립니다: `kta-datatool --patch-buildings <타일 폴더> seoul tools/world/mapcheck/seoul.buildings.json`(철거된 건물 빼기, 빠진 건물·높이·부푼 주거 고치기) → `--patch-setback <타일 폴더> seoul`(더 움직이는 것이 없을 때까지) → `--patch-roadclear` → `--patch-passages`. 그 뒤 `examples/complex_geo`(`KEEP=<옛 단지 파일>`), `tools/world/mapcheck/complexes.py uses`, `tools/world/bodyshop_sites.mjs`도 다시 돌립니다
+  - **`--patch-setback`은 `--patch-roadclear`를 거친 타일(커밋된 타일)에 다시 돌리지 않습니다.** 잘라 낸 모서리를 또 밀고, 다시 자르기를 되풀이하며 건물이 매번 조금씩 깎입니다. 나머지 셋은 두 번째 실행이 0개여야 합니다
 - 차 다루기와 충돌은 `web/src/play/handling.ts`의 `SPEC`(차종별: 질량·축간거리·출력·타이어·조향·자세 제어)·`KNOCK`(충돌) 표 하나에서 조절합니다(2026-12-19, 문서 (82)). 앞뒤 축 타이어 힘·마찰원·하중 이동, 1/240초 조각 계산, 접점 충격량 충돌입니다. 주차 차량은 충돌로 속도가 3.5 m/s 넘게 바뀌면 밀려나 잔해가 됩니다(`knockLoose`). 확인 `__kta.handling.report()`. 실제 GPU에서 몰아 보는 느낌은 아직 사용자 확인이 필요합니다
 - 사람이 날아가는 세기(2026-12-19 줄임): 차에 치인 주인공은 32 km/h부터 래그돌(`durable.ts` `ragKmh`), 두 바퀴는 9 m/s 넘는 충돌에서 튕겨 나감, 행인은 22 km/h부터 들림(`play.ts` 보행자 충돌)
 - 점프가 안 된다는 보고는 휴대폰을 켠 상태에서 스페이스가 막혀 있던 것이 원인이었고 고쳤습니다(2026-12-10, `main.ts` `afoot`). 휴대폰과 지도 창을 모두 닫고도 안 되는 곳이 있으면 위치를 들어야 합니다. 소프트웨어 렌더러는 전체 지도에서 초당 1프레임쯤이라 점프 높이는 가벼운 지도에서만 쟀습니다(0.52 m)
@@ -341,6 +343,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 지하에 있을 때 지상 도시·한강·랜드마크 끄기는 2026-12-17에 했습니다(위 '지도·성능'의 `PlaceCull`). 하지 않은 것: 가벼운 지도에서도 JS 힙이 850 MB쯤인 원인 줄이기, 간판 구역(128 m)을 키워 그리기 호출 줄이기
 
 - 지도에 보이는 공원·철길·터널·노선·역 이름·캠퍼스·주유소 등은 `web/src/hud/maplayers.ts`가 각 층에서 받아 그립니다(2026-12-23, 문서 (98)). **지도에 보여야 할 새 층(하천 등)을 만들면 여기에 넘깁니다.** 디버그 `__kta.map.stats().layers`
+
+- 기관·단지 이름은 하나씩만 씁니다(2026-12-23, 문서 (100)). `seoul.uses.json`이나 `seoul.places.json`을 다시 만들면 `python3 -I tools/world/public_names.py <OSM 폴더> web`을 돌립니다(`seoul.names.json`·`seoul.dongs.json`). 단지를 다시 만들면 `examples/housing`으로 봅니다. 동 이름은 `dongAt`(행정동 경계)이고, 불러오기 전에 필요하면 `loadDongs`를 기다립니다
 
 ### 계절·날씨 (2026-12-11, `web/src/sim/climate.ts`, `render/environment.ts` `setAir`, `render/weather.ts`, `render/surface.ts`, `tools/climate/`, 문서 (49))
 - 게임에 날짜가 있고(새 게임은 실제 오늘, 게임 하루마다 7일), 날씨는 서울 평년값(기상청 한국기후표 1991~2020)을 따르는 시간의 함수 하나에서 나옵니다. 구름양·강수 세기·눈 비율·기온·바람·안개·미세먼지·황사·뇌우가 연속 값이고, 땅은 젖음·물웅덩이·적설·빙판을 기억합니다. 해의 길도 날짜를 따릅니다

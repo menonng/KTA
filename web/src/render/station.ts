@@ -16,24 +16,26 @@ import { STATION_GLASS, glassMaterial, tapGlassBuilder } from '../play/glass';
 import { edgeOf, inOf, runDir, sidePlat } from '../sim/platform';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
-import { ENT, tactileTex } from './entrance';
+import { ENT, tactileLineTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { objTex, TEX } from './objtex';
 import { furnish, AREX, GJ } from './stationkit';
 import { paint, paintOrQueue } from './paintlater';
 import { LINES, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
-import { CEILS, VAULTED, WALLS, lookOf, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look } from '../sim/stationlooks';
+import { CEILS, VAULTED, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial, lineBanded } from './stationfinish';
-import { adUv, beltFace, columnFace, exitFace, headerFace, pylonFace, transferFace, wallAds, wayFace, WALL_ADS, type BoardLine } from './stationsigns';
+import { adUv, beltFace, columnFace, exitFace, headerFace, pylonFace, transferFace, cornerFace, floorFace, passBandFace, wallAds, wayFace, WALL_ADS, type BoardLine } from './stationsigns';
 import { contactStripMaterial, contactPadMaterial, withPool } from './stationlook';
 import { buildFareGates, readPieces, type FareGatesView } from './faregates';
 import { markSurface } from './viewcull';
+import { escalators, palletMaterial, postMaterial, runBelts, shaft, treadMaterial, walkway, wallRail, type PassageMats } from './stationpassage';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4, SHOP = 5, LANDING = 6;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
+// transfers (kta-core station_links.rs): escalators and moving walkways one rides, and a shaft's opening in the street
+const F_RIDE = 8, F_WALKWAY = 9, F_PORTAL = 10;
 /** Transfer passage half width (subway.rs TRANSFER_HALF_W). */
-const TRANSFER_HW = 3.5;
 // (each box's halls stand at its own levels: every height comes from the core's spaces)
 const H_PLATFORM = 4.4;
 /**
@@ -49,10 +51,14 @@ const TRACK_OFFSET = 6.85;
 const EDGE_TRACK = 1.85;
 /** Vaulted platform ceilings: half width of the vault, and how far the flat sides hang below its crown. */
 const VAULT_HW = 2.0, VAULT_DROP = 0.75;
+/** Rise of the arch over a passage. */
+const ARCH = 0.62;
 
 interface Space {
   kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number;
   y0: number; y1: number; clear: number; level: number; open: boolean;
+  /** A transfer's space (Game.under_space_tags): its look, and the unit way from line a's side to line b's. */
+  pass?: { look: PassLook; a: number; b: number; link: number; dx: number; dz: number };
 }
 
 /** Oriented rectangle helpers (same axes as kta_core::subway::Space). */
@@ -617,6 +623,11 @@ function makeMats() {
   return M;
 }
 type Mats = ReturnType<typeof makeMats>;
+/** How a line is marked on the boards. */
+const lineMark = (n: number) => {
+  const L = LINES[n] ?? LINES[2];
+  return { color: n === 31 ? AREX : n === 30 ? GJ : L.color, badge: L.badge, to: L.ko, en: L.en, ends: L.ends };
+};
 type MatKey = keyof Mats;
 
 /** Let go of what a hall built for itself: geometries, and its own materials and textures (not the shared ones). */
@@ -658,6 +669,27 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const group = station.group;
   if (!spaces.length) return;
 
+  // The transfers: which spaces belong to one, between which lines, and which way line b lies.
+  {
+    const T = game.under_space_tags(), L = game.under_links(), P = game.under_link_paths();
+    const first: number[] = [];
+    for (let i = 0, o = 0; i < L.length; i += 8) { first.push(o); o += L[i + 7]; }
+    for (let i = 0; i * 7 < T.length; i++) {
+      const [line, other, use, , , link, name] = T.subarray(i * 7, i * 7 + 7), s = spaces[i];
+      if (use !== 2 || !link || !name || !s) continue;
+      const k = link - 1, n = L[k * 8 + 7], a = L[k * 8 + 1], b = L[k * 8 + 2];
+      let best = Infinity, dx = 0, dz = 1;
+      for (let j = first[k]; j + 1 < first[k] + n; j++) {
+        const [x0, y0, z0, x1, y1, z1] = P.subarray(j * 3, j * 3 + 6), ex = x1 - x0, ez = z1 - z0, l2 = ex * ex + ez * ez;
+        if (l2 < 0.25) continue;
+        const t = Math.max(0, Math.min(1, ((s.cx - x0) * ex + (s.cz - z0) * ez) / l2));
+        const d = Math.hypot(x0 + ex * t - s.cx, z0 + ez * t - s.cz) + 2 * Math.abs(y0 + (y1 - y0) * t - (s.y0 + s.y1) / 2);
+        if (d < best) { best = d; dx = ex / Math.sqrt(l2); dz = ez / Math.sqrt(l2); }
+      }
+      s.pass = { look: passLook(stationDef(game.map_name(name - 1)).name, line, other), a, b, link, dx, dz };
+    }
+  }
+
   const plats = spaces.filter((s) => s.kind === PLATFORM);
   /**
    * Over the street (an elevated station, kta-core subway.rs F_ABOVE): its platform, concourse,
@@ -683,8 +715,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     // the box's own line (a transfer station has one box per line); 서울역's first box is Line 4
     const code = f && def.lines.some((l) => l.n === f.line) ? f.line : def.box ?? f?.line ?? 2;
     const rail = code === 30 || code === 31;
-    // The AREX / Gyeongui-Jungang hall of a station both call at: one line per track.
-    const pair = rail && def.lines.some((l) => l.n === 30) && def.lines.some((l) => l.n === 31);
+    // The AREX / Gyeongui-Jungang hall of a station both call at: one line per track (unless
+    // each has a platform of its own there).
+    const both = f && [30, 31].every((n) => feats.some((q) => q.line === n && stationDef(game.map_name(q.name)).name === def.name && Math.hypot(q.x - f.x, q.z - f.z) < 600));
+    const pair = rail && !both && def.lines.some((l) => l.n === 30) && def.lines.some((l) => l.n === 31);
     const ln = def.lines.find((l) => l.n === code) ?? (rail ? def.lines.find((l) => l.n === 30 || l.n === 31) : undefined) ?? def.lines[0];
     const L = LINES[ln.n] ?? LINES[2];
     const g = new THREE.Group();
@@ -740,7 +774,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const [x, z] = toWorld(s, 0, -s.hz + CANOPY / 2);
     station.holes.push({ cx: x, cz: z, yaw: s.yaw, hx: s.hx + 0.02, hz: CANOPY / 2 });
   }
+  for (let i = 0; i < F.length; i += 7) if (F[i] === F_PORTAL) station.holes.push({ cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: F[i + 5], hz: F[i + 6] });
   const holesAt = rectIndex(station.holes);
+  /** The escalators one rides (F_RIDE) and the walkways: middle, floor, half length. */
+  const rides: number[][] = [], belts: number[][] = [];
+  for (let i = 0; i < F.length; i += 7) if (F[i] === F_RIDE || F[i] === F_WALKWAY) (F[i] === F_RIDE ? rides : belts).push([F[i + 1], F[i + 2], F[i + 3], F[i + 5] / 2]);
   station.openAt = (x, z) => holesAt(x, z).some((h) => inRect(h, x, z, 0.4));
   // Wells through the floors: platform stairs and escalators, each from its foot (y0) up to the
   // floor at its top (y1); `head`: how far below that floor it opens into it (see WELL_RISE).
@@ -760,7 +798,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     wellsAt(x, z).some((w) => Math.abs(w.y1 - y) < 0.4 && inRect(w, x, z, -0.05) && wellY(w, toLocal(w, x, z)[1]) > y - w.head) ||
     // an elevated station's street stair coming up into its concourse (Underground::under_flight)
     (y > 0.3 && spacesAt(x, z).some((q) => {
-      if (q.kind !== EXIT_STAIR || Math.abs(q.y1 - y) > 0.1 || !inRect(q, x, z, -0.05)) return false;
+      if (!(q.kind === EXIT_STAIR || (q.kind === CORRIDOR && q.y1 - q.y0 > 3)) || Math.abs(q.y1 - y) > 0.1 || !inRect(q, x, z, -0.05)) return false;
       const f = floorAt(q, toLocal(q, x, z)[1]);
       return f < y - 0.2 && f > y - q.clear;
     }));
@@ -1100,7 +1138,13 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     /** Painted plaster: undersides of the flights, shaft faces, slab edges. */
     const plaster = () => paintB('plaster', 0xc6c5c0, 0.72, TEX.RENDER, 0.45);
     /** A stripe or belt of a line's colour (even paint; the header's enamel panels are bandOf). */
-    const stripeOf = (color: string) => paintB(`stripe${color}`, color, 0.42);
+    const stripeOf = (color: string) => paintB(`stripe${color}`, color, 0.42, TEX.SEAT, 0.35);
+    /** Escalators, walkways, their posts (render/stationpassage.ts). */
+    const fittings = (): PassageMats => ({
+      steel: B.steel, glass: B.glass,
+      rubber: dynB('rubber', () => objTex(new THREE.MeshStandardMaterial({ color: 0x1c1d1e, roughness: 0.55 }), { layer: TEX.CABLE, scale: 2 })),
+      tread: dynB('tread', treadMaterial, true), pallet: dynB('pallet', palletMaterial), post: dynB('post', postMaterial),
+    });
     const bandOf = (color: string) => dynB(`band|${color}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: 0.5 }), { layer: TEX.ENAMEL, scale: 0.8 }));
 
     /**
@@ -1168,6 +1212,34 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       BF.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
     };
 
+    /** A stretch of a passage's vault: an arch between the walls, a tube along each springing, the ends closed over it. */
+    const archOver = (q: Space, BC: Builder, z0: number, dz: number, end0: boolean, end1: boolean) => {
+      const top = q.y0 + q.clear, n = 12, y = (t: number) => top - ARCH + ARCH * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2));
+      // (even steps along the arc, not across)
+      const T = Array.from({ length: n + 1 }, (_, i) => 0.5 - 0.5 * Math.cos((Math.PI * i) / n)), X = T.map((t) => (2 * t - 1) * q.hx);
+      let run = 0;
+      for (let i = 0; i < n; i++) {
+        const ya = y(T[i]), yb = y(T[i + 1]), l = Math.hypot(X[i + 1] - X[i], yb - ya);
+        const c = [toWorld(q, X[i], z0), toWorld(q, X[i + 1], z0), toWorld(q, X[i + 1], z0 + dz), toWorld(q, X[i], z0 + dz)], Y = [ya, yb, yb, ya];
+        const P = c.map(([x, z], k) => [x, Y[k], z]);
+        const nm = [i, i + 1].map((k) => { const a = -X[k] / (q.hx * q.hx), b = -(y(T[k]) - top + ARCH) / (ARCH * ARCH), m = Math.hypot(a, b) || 1, { ax } = axes(q.yaw); return [(ax[0] * a) / m, b / m, (ax[1] * a) / m]; });
+        BC.quad(P[0], P[1], P[2], P[3], [run / tile, z0 / tile], [(run + l) / tile, z0 / tile], [(run + l) / tile, (z0 + dz) / tile], [run / tile, (z0 + dz) / tile], undefined, [nm[0], nm[1], nm[1], nm[0]]);
+        run += l;
+        for (const [on, zz] of [[end0, z0], [end1, z0 + dz]] as const) if (on) {
+          const [a, b] = [toWorld(q, X[i], zz), toWorld(q, X[i + 1], zz)], PL = plaster();
+          for (const f of [0, 1]) {
+            const [p, u] = f ? [b, a] : [a, b], [yp, yu] = f ? [yb, ya] : [ya, yb];
+            PL.quad([p[0], yp, p[1]], [u[0], yu, u[1]], [u[0], top, u[1]], [p[0], top, p[1]], [0, 0], [0.3, 0], [0.3, 0.3], [0, 0.3]);
+          }
+        }
+      }
+      for (const e of [-1, 1]) {
+        const [x, z] = toWorld(q, e * (q.hx - 0.16), z0 + dz / 2);
+        B.lamp.box(x, top - ARCH + 0.06, z, q.yaw, 0.05, 0.05, dz - 0.06);
+        B.steel.box(x + 0, top - ARCH + 0.005, z, q.yaw, 0.2, 0.03, dz);
+      }
+    };
+
     // -------------------------------------------------------------- floors and ceilings
     const P = vis ? 'hall ' : 'data ';
     phase = P + 'floors';
@@ -1181,11 +1253,15 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const lk = hallAt(s.cx, s.cz).look;
       const onPlat = s.kind === PLATFORM;
       // stair flights are granite whatever the hall is paved with
-      const fk = onPlat ? lk.pfloor ?? lk.floor : lk.floor;
-      const ck = onPlat ? lk.pceil ?? lk.ceil : lk.ceil;
+      const pk = s.pass?.look;
+      const fk = pk?.floor ?? (onPlat ? lk.pfloor ?? lk.floor : lk.floor);
+      const ck = s.kind === PLAT_STAIR ? lk.ceil : pk?.ceil ?? (onPlat ? lk.pceil ?? lk.ceil : lk.ceil);
       const fm = floorOf(stair && fk === 'setts' ? 'granite' : fk, ck);
       const cm = ceilOf(ck);
       const lift = s.kind === CORRIDOR ? 0.004 : 0; // overlaps at the concourse mouths
+      // (two arms of a passage lie over each other at a bend: the first of them floors and roofs it)
+      const si = spaces.indexOf(s), arms = s.pass && Math.abs(s.y1 - s.y0) < 0.01 ? spaces.filter((q, k) => k < si && q.pass && Math.abs(q.y1 - q.y0) < 0.01 && Math.abs(q.y0 - s.y0) < 0.05 && Math.hypot(q.cx - s.cx, q.cz - s.cz) < rad(q) + rad(s)) : [];
+      const laid = (lx0: number, lz0: number, lx1: number, lz1: number) => arms.some((q) => [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]].every(([u, v]) => { const [x, z] = toWorld(s, u, v); return inRect(q, x, z, 0.01); }));
       if (stair) {
         // Steps of ~0.16 m rise; tread + dark nosing strip. Each tread sits on the collision ramp
         // at its centre, so feet neither float nor sink on average.
@@ -1193,13 +1269,23 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const n = Math.max(2, Math.round(Math.abs(rise) / 0.16));
         const run = (2 * s.hz) / n;
         const h = Math.abs(rise) / n;
+        // (beside the escalators one rides, where a flight has them)
+        const treads: [number, number][] = [[-s.hx + 0.01, s.hx - 0.01]];
+        if (s.pass) for (const [ex, ey, ez] of rides) {
+          if (Math.abs(ey - Math.min(s.y0, s.y1)) > 0.3 || !inRect(s, ex, ez, 0)) continue;
+          const u = toLocal(s, ex, ez)[0];
+          treads.splice(0, 1, [-s.hx + 0.01, u - 1.17], [u + 1.17, s.hx - 0.01]);
+        }
+        for (let i = treads.length; i--;) if (treads[i][1] - treads[i][0] < 0.12) treads.splice(i, 1);
         for (let k = 0; k < n; k++) {
           const lz = -s.hz + (k + 0.5) * run;
           const yt = s.y0 + (rise * (k + 0.5)) / n;
-          const [x, z] = toWorld(s, 0, lz);
-          fm.box(x, yt - h / 2, z, s.yaw, s.hx * 2 - 0.02, h + 0.01, run + 0.01, tile);
-          const [nx, nz] = toWorld(s, 0, lz + (rise > 0 ? -run / 2 + 0.04 : run / 2 - 0.04));
-          B.nosing.box(nx, yt + 0.003, nz, s.yaw, s.hx * 2 - 0.1, 0.008, 0.05, 0.3);
+          for (const [u0, u1] of treads) {
+            const [tx, tz] = toWorld(s, (u0 + u1) / 2, lz);
+            fm.box(tx, yt - h / 2, tz, s.yaw, u1 - u0, h + 0.01, run + 0.01, tile);
+            const [nx, nz] = toWorld(s, (u0 + u1) / 2, lz + (rise > 0 ? -run / 2 + 0.04 : run / 2 - 0.04));
+            B.nosing.box(nx, yt + 0.003, nz, s.yaw, u1 - u0 - 0.08, 0.008, 0.05, 0.3);
+          }
         }
         // sloped soffit under the flight (seen from the platform below the concourse well; a
         // climbing street stair's is aboveground.ts', seen from the street)
@@ -1235,6 +1321,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           const lx0 = sx0 + i * dx, lz0 = -s.hz + j * dz;
           const [mx, mz] = toWorld(s, lx0 + dx / 2, lz0 + dz / 2);
           if (topHole(mx, mz, floorAt(s, lz0 + dz / 2))) continue;
+          if (arms.length && laid(lx0, lz0, lx0 + dx, lz0 + dz)) continue;
           const ya = floorAt(s, lz0) + lift, yb = floorAt(s, lz0 + dz) + lift;
           const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dx, lz0), toWorld(s, lx0 + dx, lz0 + dz), toWorld(s, lx0, lz0 + dz)];
           const P = c.map(([x, z], k) => [x, k < 2 ? ya : yb, z]);
@@ -1256,6 +1343,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         if (i === 0 && (j & 7) === 7 && late()) yield;
         const lz0 = zc0 + j * dzc, lx0 = -s.hx + i * dxc;
         const [mx, mz] = toWorld(s, lx0 + dxc / 2, lz0 + dzc / 2);
+        if (arms.length && laid(lx0, lz0, lx0 + dxc, lz0 + dzc)) continue;
         if (!stair && footOpen(mx, mz, s.y0, s.clear)) continue; // ceiling open to the wells rising out of the hall
         if (stairThrough(s, mx, mz)) continue;
         if (onPlat && sidePlat(s) && Math.abs(lx0 + dxc / 2) + dxc / 2 < edgeOf(s) + 0.02) continue; // over the tracks (a panel that reaches the platform's edge is kept: no gap over the doors): the tunnel soffit
@@ -1263,6 +1351,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         if (s.kind === EXIT_STAIR) {
           ya = Math.min(ya, ENT.SOFFIT);
           yb = Math.min(yb, ENT.SOFFIT);
+        }
+        if (pk?.vault && s.hz > 4 && Math.abs(s.y1 - s.y0) < 0.01) {
+          if (i === 0) archOver(s, cm, lz0, dzc, j === 0, j === nzc - 1);
+          continue;
         }
         if (VAULTED(ck) && onPlat) {
           // a barrel vault between the column rows, flat panels beside it
@@ -1439,6 +1531,81 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       void yaw;
     };
     let adI = 0;
+    // The panels at the bends of the passages (in the colour of the line ahead, an arrow the way
+    // it turns), on the wall the walker comes up to; found first, for the adverts to keep off them.
+    const bends: { x: number; z: number; y: number; yaw: number; line: number; right: boolean }[] = [];
+    if (vis) {
+      const L = game.under_links(), P = game.under_link_paths();
+      for (let k = 0, o = 0; k * 8 < L.length; k++) {
+        const [a, b, n] = [L[k * 8 + 1], L[k * 8 + 2], L[k * 8 + 7]];
+        const pt = (j: number) => P.subarray((o + j) * 3, (o + j) * 3 + 3);
+        for (let j = 1; j + 1 < n; j++) for (const back of [false, true]) {
+          const [p0, p, p1] = back ? [pt(j + 1), pt(j), pt(j - 1)] : [pt(j - 1), pt(j), pt(j + 1)];
+          const l0 = Math.hypot(p[0] - p0[0], p[2] - p0[2]), l1 = Math.hypot(p1[0] - p[0], p1[2] - p[2]);
+          if (l0 < 4 || l1 < 1 || Math.abs(p[1] - p0[1]) > 0.1 || !may(only, p[0], p[2], 8)) continue;
+          const [dx, dz] = [(p[0] - p0[0]) / l0, (p[2] - p0[2]) / l0], turn = (dx * (p1[2] - p[2]) - dz * (p1[0] - p[0])) / l1;
+          if (Math.abs(turn) < 0.6) continue;
+          const q = spaceAt(p[0], p[2], 0, p[1]);
+          if (!q?.pass) continue;
+          // How far the wall ahead lies, `u` to the right; the panel goes where it is flat over its width.
+          const ahead = (u: number) => {
+            for (let t = 0; t < 9; t += 0.05) {
+              const x = p[0] + dx * t - dz * u, z = p[2] + dz * t + dx * u;
+              if (!spacesAt(x, z).some((c) => c.level === 0 && Math.abs(c.y0 - p[1]) < 0.1 && Math.abs(c.y1 - p[1]) < 0.1 && inRect(c, x, z, 0.01))) return t;
+            }
+            return 9;
+          };
+          for (const u of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]) {
+            const D = [-0.7, -0.35, 0, 0.35, 0.7].map((e) => ahead(u + e)), t = Math.min(...D);
+            if (t > 8 || Math.max(...D) - t > 0.12) continue;
+            bends.push({ x: p[0] + dx * (t - 0.05) - dz * u, z: p[2] + dz * (t - 0.05) + dx * u, y: p[1], yaw: Math.atan2(-dx, -dz), line: back ? a : b, right: turn > 0 });
+            break;
+          }
+        }
+        o += n;
+      }
+    }
+    const passTexs = new Map<string, THREE.Texture>();
+    const passTex = (k: string, make: () => THREE.Texture) => passTexs.get(k) ?? passTexs.set(k, queued(paints, make)).get(k)!;
+    for (const b of bends) {
+      if (!may(only, b.x, b.z, 2)) continue;
+      const [sx, sz] = [Math.sin(b.yaw), Math.cos(b.yaw)], low = spaceAt(b.x + sx * 0.5, b.z + sz * 0.5, 0, b.y)?.pass?.look.rail;
+      // (over a handrail the panel's lower part is left off)
+      const h = low ? 1.5 : 2.4, y = b.y + (low ? 1.75 : 1.32), v0 = low ? 1 - 1.5 / 2.4 : 0;
+      B.steel.box(b.x + sx * 0.03, y, b.z + sz * 0.03, b.yaw, 1.24, h + 0.04, 0.05);
+      plane(faceB(passTex(`c${b.line}${b.right}`, () => cornerFace(lineMark(b.line), b.right)), 0.12), 1.2, h, b.x + sx * 0.058, y, b.z + sz * 0.058, b.yaw, [0, v0, 1, 1]);
+    }
+    const dressPass = (q: Space, sg: number, x0: number, z0: number, x1: number, z1: number, f0: number, f1: number, nx: number, nz: number, len: number) => {
+      const pass = q.pass!, pk = pass.look, flat = Math.abs(f1 - f0) < 0.01;
+      const [ex, ez] = [nx * sg, nz * sg], yaw = Math.atan2(ex, ez), ux = (x1 - x0) / len, uz = (z1 - z0) / len, along = Math.atan2(ux, uz);
+      const on = (t: number, d: number): [number, number] => [x0 + ux * t + ex * d, z0 + uz * t + ez * d];
+      if (!flat || len < 0.4) return;
+      // a black skirting
+      const [kx, kz] = on(len / 2, 0.008);
+      B.dark.box(kx, f0 + 0.06, kz, along, 0.016, 0.12, len);
+      if (pk.arches) return;
+      // (a wall across the way has neither band nor rail)
+      const side = ex * -pass.dz + ez * pass.dx; // > 0: on the left of who walks to line b
+      const lengthways = Math.abs(side) > 0.7, mark = lineMark(side < 0 ? pass.b : pass.a), BY = f0 + (pk.vault ? 2.28 : 2.4);
+      if (pk.belt && lengthways) {
+        const [bx, bz] = on(len / 2, 0);
+        stripeOf(mark.color).box(bx, BY, bz, along, 0.036, 0.28, len);
+        const n = Math.floor(len / 5) ? Math.max(1, Math.round(len / 16)) : 0;
+        for (let i = 0; i < n; i++) {
+          const [px, pz] = on(((i + 0.5) * len) / n, 0.021);
+          plane(faceB(passTex(`b${mark.badge}`, () => passBandFace(mark)), 0.05), 4.2, 0.28, px, BY, pz, yaw);
+        }
+      }
+      if (pk.rail && lengthways && len > 1) wallRail(B.steel, x0, z0, x1, z1, f0, ex, ez);
+      if (pk.ads && len > 4) {
+        const n = Math.max(1, Math.floor((len - 1) / pk.ads));
+        for (let i = 0; i < n; i++) {
+          const [px, pz] = on(((i + 0.5) * len) / n, 0);
+          if (bends.some((b) => Math.abs(b.y - f0) < 0.3 && Math.hypot(b.x - px, b.z - pz) < 2.2)) continue;
+          adBox(2.4, 1.2, px, f0 + 1.58, pz, yaw, adI++);
+        }
+      }
+    };
     if (vis) for (let i = 0; i < W.length; i += 8) {
       if (late()) yield;
       const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
@@ -1481,7 +1648,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       });
       // Passages: lit adverts along the walls, every 7 m, side by side in turn.
       if (level === 0 && Math.abs(f1 - f0) < 0.01 && len > 4.5) sides.forEach((q, si) => {
-        if (q?.kind !== CORRIDOR || q.clear < 2.5) return;
+        if (q?.kind !== CORRIDOR || q.clear < 2.5 || q.pass) return;
         const sg = si === 0 ? 1 : -1, yaw = Math.atan2(nx * sg, nz * sg), k = Math.floor((len - 1) / 7) || 1;
         for (let i = 0; i < k; i++) {
           const t = (i + 0.5) / k;
@@ -1491,8 +1658,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       // Brick arches along the hall walls (시청 Line 2): piers every 3.6 m, a segmental arch between
       // each pair, the wall itself the back of the niche.
       const wh = hallAt(mx, mz);
-      if (wh.look.arches && level === 0 && Math.abs(f1 - f0) < 0.01 && len >= 3 && f0 + clear <= ENT.SOFFIT + 0.01) {
-        const BA = finOf(wh, wh.look.wall);
+      const arched = sides.some((q) => q?.pass) ? sides.some((q) => q?.pass?.look.arches) : wh.look.arches;
+      if (arched && level === 0 && Math.abs(f1 - f0) < 0.01 && len >= 3 && f0 + clear <= ENT.SOFFIT + 0.01) {
+        const BA = finOf(wh, sides.find((q) => q?.pass)?.pass!.look.wall ?? wh.look.wall);
         const ux = (x1 - x0) / len, uz = (z1 - z0) / len, wyaw = Math.atan2(ux, uz);
         const D = 0.16, top = f0 + clear, nb = Math.max(1, Math.round(len / 3.6)), bl = len / nb;
         sides.forEach((q, si) => {
@@ -1514,7 +1682,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           }
         });
       }
-      const BW = wallFor((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(f1 - f0) > 0.01, level === 1);
+      // Transfer passages: the bands of the lines ahead, handrail, skirting, adverts.
+      if (level === 0) for (const [si, q] of sides.entries()) if (q?.pass && q.kind === CORRIDOR) dressPass(q, si ? -1 : 1, x0, z0, x1, z1, f0, f1, nx, nz, len);
+      const BH = wallFor((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(f1 - f0) > 0.01, level === 1);
+      // (a wall between a passage and a hall wears each one's own cladding)
+      const [BW, BV] = [0, 1].map((i) => { const q = sides[i] ?? sides[1 - i]; return q?.pass && q.kind === CORRIDOR ? finOf(wh, q.pass.look.wall) : BH; });
       const n = Math.max(1, Math.ceil(len / 1));
       let u = 0;
       for (let k = 0; k < n; k++) {
@@ -1532,7 +1704,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         // both faces (walls separate spaces; seen from either side)
         const rf = sides.map((q) => (q ? [refOf(q, a[0], a[1]), refOf(q, b[0], b[1])] : [NOREF, NOREF]));
         BW.quad([a[0], fa, a[1]], [b[0], fb, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]], [u, v(fa, fa)], [u + du, v(fb, fb)], [u + du, v(tb, fb)], [u, v(ta, fa)], [rf[0][0], rf[0][1], rf[0][1], rf[0][0]]);
-        BW.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [u + du, 0], [u, 0], [u, v(ta, fa)], [u + du, v(tb, fb)], [rf[1][1], rf[1][0], rf[1][0], rf[1][1]]);
+        BV.quad([b[0], fb, b[1]], [a[0], fa, a[1]], [a[0], ta, a[1]], [b[0], tb, b[1]], [u + du, 0], [u, 0], [u, v(ta, fa)], [u + du, v(tb, fb)], [rf[1][1], rf[1][0], rf[1][0], rf[1][1]]);
         u += du;
       }
     }
@@ -1868,6 +2040,37 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const wayTexs = new Map<string, THREE.Texture>();
       const wayTexFor = (hl: Hall) => wayTexs.get(hl.def.name + hl.ln.n) ?? wayTexs.set(hl.def.name + hl.ln.n, wayFace(hl.pair ? [[AREX, 'A'], [GJ, '경의']] : [[hl.color, hl.L.badge]], hl.pair ? '' : hl.L.ends.join(' · '), [...exitsOf[halls.indexOf(hl)]].sort((a, b) => a - b))).get(hl.def.name + hl.ln.n)!;
 
+      /** Old escalators and walkways have steel sides, the later ones glass. */
+      const steelSides = (x: number, z: number) => !!spacesAt(x, z).find((q) => q.pass && inRect(q, x, z, 0))?.pass!.look.steel;
+      // Transfer passages: guidance blocks, inlays and printed strips on the floor.
+      if (vis) for (const q of spaces) {
+        if (!q.pass || q.kind !== CORRIDOR || Math.abs(q.y1 - q.y0) > 0.01 || !may(only, q.cx, q.cz, rad(q) + 1)) continue;
+        if (late()) yield;
+        // (each hall keeps the triangles that lie in its own part: the finish pass)
+        const { look: pk, a, b, dx, dz } = q.pass, y = q.y0 + 0.012;
+        // the walkers keep to what a walkway leaves free
+        const w = belts.find((e) => Math.abs(e[1] - q.y0) < 0.3 && inRect(q, e[0], e[2], 0)), wu = w ? toLocal(q, w[0], w[2])[0] : 0;
+        const mid = w ? (wu > 0 ? (-q.hx + wu - 1.6) / 2 : (q.hx + wu + 1.6) / 2) : pk.runner ? q.hx * 0.45 : 0;
+        const ds = Math.sin(q.yaw) * dx + Math.cos(q.yaw) * dz; // along local z towards line b
+        if (pk.runner) strip(floorOf('granite', pk.ceil), q, -0.3, -q.hz, 0.3, q.hz, y - 0.004);
+        if (pk.guide) {
+          const n = Math.max(1, Math.round((2 * q.hz) / 2.4)), dl = (2 * q.hz) / n, BG = pk.guide === 'stone' ? dynB('guideStone', () => new THREE.MeshStandardMaterial({ map: tactileLineTex(true), roughness: 0.6 })) : dynB('guide', () => new THREE.MeshStandardMaterial({ map: tactileLineTex(), roughness: 0.7 }));
+          for (let k = 0; k < n; k++) {
+            const z0 = -q.hz + k * dl, c = [toWorld(q, mid - 0.15, z0 + dl), toWorld(q, mid + 0.15, z0 + dl), toWorld(q, mid + 0.15, z0), toWorld(q, mid - 0.15, z0)].map(([x, z]) => [x, y, z]);
+            BG.quad(c[0], c[1], c[2], c[3], [0, (z0 + dl) / 0.6], [0.5, (z0 + dl) / 0.6], [0.5, z0 / 0.6], [0, z0 / 0.6]);
+          }
+        }
+        if (pk.inlay) {
+          strip(inlayB(), q, -q.hx * 0.35 - 0.12, -q.hz, -q.hx * 0.35 + 0.12, q.hz, y - 0.004);
+          for (let z = -q.hz + 3; z < q.hz - 1; z += 7) strip(inlayB(), q, -q.hx + 0.02, z - 0.1, q.hx - 0.02, z + 0.1, y - 0.003);
+        }
+        if (pk.prints && q.hz > 5) for (let k = 0, n = Math.max(1, Math.round(q.hz / 11)); k < n; k++) for (const e of [1, -1]) {
+          // (each on the right of who walks its way; its top is ahead)
+          const f = e * ds > 0 ? 1 : -1, line = e > 0 ? b : a, lz = -q.hz + ((k + 0.5) * 2 * q.hz) / n + f * 2.2, lx = mid - f * (w ? 0.75 : Math.min(1.5, q.hx * 0.45));
+          const at = (u: number, v: number) => { const [x, z] = toWorld(q, lx - f * u, lz + f * v); return [x, y + 0.002, z]; };
+          faceB(passTex(`f${line}`, () => floorFace(lineMark(line))), 0.03).quad(at(-0.3, -1.5), at(0.3, -1.5), at(0.3, 1.5), at(-0.3, 1.5), [0, 0], [1, 0], [1, 1], [0, 1]);
+        }
+      }
       for (let i = 0; i < F.length; i += 7) {
         if (late()) yield;
         const [kind, x, y, z, yaw, a, b] = [F[i], F[i + 1], F[i + 2], F[i + 3], F[i + 4], F[i + 5], F[i + 6]];
@@ -1879,37 +2082,19 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           // (card machines: faregates.ts, with the gates)
         } else if (kind === F_EXIT_SIGN) {
           signMesh(() => exitBoard(Math.round(a)), 1.2, 0.6, x, y, z, yaw);
-        } else if (kind === F_ESCALATOR) {
+        } else if (kind === F_WALKWAY) {
+          if (!may(only, x, z, a / 2 + 2)) continue;
+          walkway(fittings(), at, y, yaw, a, steelSides(x, z));
+        } else if (kind === F_PORTAL) {
+          // The shaft from an elevated concourse, where it stands over the street: panels either
+          // side from the ground up past the flight's roof, and the roof.
+          const c = spaces.find((q) => q.kind === CORRIDOR && Math.abs(q.y0) < 0.01 && q.y1 > 3 && inRect(q, ...at(0, b + 0.5), 0));
+          if (!c || !may(only, x, z, 20)) continue;
+          shaft({ panel: finOf(hallAt(x, z), 'panelMetal'), glass: B.glass, frame: B.dark }, at, yaw, a, b, b, b + 2 * c.hz - 0.5, (c.y1 - c.y0) / (2 * c.hz), c.y1 - 0.4);
+        } else if (kind === F_ESCALATOR || kind === F_RIDE) {
           if (!may(only, x, z, a / 2 + 2.5)) continue;
           // Escalator pair: centre on (x, z), rises by b over the run a along yaw.
-          const run = a, rise = b;
-          const slope = Math.atan2(rise, run);
-          const lenS = Math.hypot(run, rise);
-          for (const u of [-0.6, 0.6]) {
-            const [cx, cz] = at(u, 0);
-            const g = new THREE.BoxGeometry(1.0, 0.1, lenS).toNonIndexed();
-            g.rotateX(-slope).rotateY(yaw).translate(cx, y + rise / 2, cz);
-            B.dark.extra.push(g);
-            // The truss under the steps, clad in stainless: from the platform below one sees its
-            // soffit and sides, not the dark tread band.
-            const gt = new THREE.BoxGeometry(1.16, 0.8, lenS).toNonIndexed();
-            gt.rotateX(-slope).rotateY(yaw).translate(cx, y + rise / 2 - 0.46 / Math.cos(slope), cz);
-            B.steel.extra.push(gt);
-            for (const side of [-0.55, 0.55]) {
-              const [bx, bz] = at(u + side, 0);
-              const gb = new THREE.BoxGeometry(0.04, 0.9, lenS).toNonIndexed();
-              gb.rotateX(-slope).rotateY(yaw).translate(bx, y + rise / 2 + 0.5, bz);
-              B.glass.extra.push(gb);
-              const gh = new THREE.BoxGeometry(0.08, 0.06, lenS).toNonIndexed();
-              gh.rotateX(-slope).rotateY(yaw).translate(bx, y + rise / 2 + 0.98, bz);
-              B.dark.extra.push(gh);
-            }
-          }
-          // landing plates
-          for (const [v, yy] of [[-run / 2 - 0.6, y], [run / 2 + 0.6, y + rise]]) {
-            const [px, pz] = at(0, v);
-            B.steel.box(px, yy + 0.005, pz, yaw, 2.3, 0.01, 1.2);
-          }
+          escalators(fittings(), at, y, yaw, a, b, steelSides(x, z));
         } else if (kind === F_STATION) {
           // (the headers' print: with the platforms, above)
         } else if (kind === F_SHUTTER) {
@@ -1942,66 +2127,27 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           hang(() => wayTexFor(hl), c, 0, lz, c.yaw);
         }
       }
-      // Transfer boards: hung every 25 m, each side naming the lines it leads to; at the ends of
-      // the passage a tall strip on the wall, along its floor a stripe of each line's colour.
+      // Transfer boards: one at every sign point of the core's (Game.under_transfer_signs, 8 floats
+      // a sign: x, floor y, z, the reader's way, line, the line he comes from, place, link).
       const xfer = new Map<string, THREE.Texture>();
-      const xferLines = (ns: number[]) => ns.map((n) => {
-        const L = LINES[n] ?? LINES[2];
-        return { color: n === 31 ? AREX : n === 30 ? GJ : L.color, badge: L.badge, to: L.ko, en: L.en };
-      });
-      const xferTex = (ns: number[]) => () => xfer.get(ns.join()) ?? xfer.set(ns.join(), transferFace(xferLines(ns))).get(ns.join())!;
+      const xferTex = (ns: number[]) => () => xfer.get(ns.join()) ?? xfer.set(ns.join(), transferFace(ns.map(lineMark))).get(ns.join())!;
       const rods = (x: number, z: number, yf: number, clear: number, yaw: number) => {
         for (const r of [-1.3, 1.3]) B.steel.box(x + Math.cos(yaw) * r, yf + (2.9 + clear) / 2, z - Math.sin(yaw) * r, yaw, 0.03, clear - 2.9, 0.03);
       };
-      // (where the core says which line each passage leads to: Game.under_transfer_signs, 8 floats a
-      // sign: x, floor y, z, the reader's way, line, the line he comes from, place, link)
-      const TS = (game as unknown as { under_transfer_signs?: () => Float32Array }).under_transfer_signs?.();
-      if (TS?.length) {
-        for (let i = 0; i < TS.length; i += 8) {
-          const [x, y, z, yaw, line] = [TS[i], TS[i + 1], TS[i + 2], TS[i + 3], TS[i + 4]];
-          if (ownerOf(x, z) !== only) continue;
-          signMesh(xferTex([Math.round(line)]), 3.2, 0.45, x, y + 2.68, z, yaw + Math.PI, false);
-          B.dark.box(x + Math.sin(yaw) * 0.025, y + 2.68, z + Math.cos(yaw) * 0.025, yaw, 3.24, 0.49, 0.04);
-          const q = spaceAt(x, z, 0, y);
-          if (q && q.clear > 2.95) rods(x, z, y, q.clear, yaw);
-        }
-      } else {
-        for (const c of spaces.filter((q) => q.kind === CORRIDOR && Math.abs(q.hx - TRANSFER_HW) < 0.01 && Math.abs(q.y1 - q.y0) <= 0.5 * q.hz)) {
-          if (late()) yield;
-          if (!may(only, c.cx, c.cz, rad(c) + 2)) continue;
-          // what each end leads to: the boxes nearest its two ends
-          const endHall = [-1, 1].map((e) => { const [ex, ez] = toWorld(c, 0, e * (c.hz + 2)); return hallAt(ex, ez); });
-          const lead = endHall.map((h) => (h.pair ? [31, 30] : [h.ln.n]));
-          if (lead[0].join() === lead[1].join()) {
-            // (a leg of a longer passage: the far line of the station)
-            const far = halls.filter((h) => h.def.name === endHall[0].def.name && h !== endHall[0]);
-            if (!far.length) continue;
-            const f = far.reduce((a, b) => (Math.hypot(b.plat.cx - c.cx, b.plat.cz - c.cz) < Math.hypot(a.plat.cx - c.cx, a.plat.cz - c.cz) ? b : a));
-            lead[toLocal(c, f.plat.cx, f.plat.cz)[1] > 0 ? 1 : 0] = f.pair ? [31, 30] : [f.ln.n];
-          }
-          for (let lz = -c.hz + 8; lz < c.hz - 4; lz += 25) {
-            const [x, z] = toWorld(c, 0, lz), yf = floorAt(c, lz);
-            // read walking towards +z: the board faces -z
-            for (const e of [0, 1]) {
-              const yaw = c.yaw + (e ? Math.PI : 0);
-              signMesh(xferTex(lead[e]), 3.2, 0.45, x + Math.sin(yaw) * 0.025, yf + 2.68, z + Math.cos(yaw) * 0.025, yaw, false);
-            }
-            rods(x, z, yf, c.clear, c.yaw);
-            B.dark.box(x, yf + 2.68, z, c.yaw, 3.24, 0.49, 0.04);
-          }
-          if (Math.abs(c.y1 - c.y0) < 0.05) {
-            const all = [...lead[1], ...lead[0]].slice(0, 3);
-            all.forEach((n, i) => {
-              const o = (i - (all.length - 1) / 2) * 0.17 - 1.2;
-              strip(stripeOf(xferLines([n])[0].color), c, o - 0.07, -c.hz + 0.3, o + 0.07, c.hz - 0.3, c.y0 + 0.008);
-            });
-            for (const e of [0, 1]) if (c.hz > 5) {
-              const lz = (e ? -1 : 1) * (c.hz - 1.6), [x, z] = toWorld(c, -c.hx + 0.03, lz);
-              const key = `p${lead[e].join()}`;
-              signMesh(() => xfer.get(key) ?? xfer.set(key, pylonFace(xferLines(lead[e]))).get(key)!, 0.6, 2.4, x, c.y0 + 1.25, z, c.yaw + Math.PI / 2, false);
-            }
-          }
-        }
+      const TS = game.under_transfer_signs();
+      for (let i = 0; i < TS.length; i += 8) {
+        const [, y, , yaw, line, from, place] = TS.subarray(i, i + 7);
+        // (at a bend the boards of the two ways would hang through each other: each comes a step nearer its reader)
+        const back = place === 2 ? 1.3 : 0, x = TS[i] - Math.sin(yaw) * back, z = TS[i + 2] - Math.cos(yaw) * back;
+        if (!may(only, x, z, 2)) continue;
+        // (its face towards the walker, who comes along yaw)
+        signMesh(xferTex([Math.round(line)]), 3.2, 0.45, x - Math.sin(yaw) * 0.025, y + 2.68, z - Math.cos(yaw) * 0.025, yaw + Math.PI, false);
+        // (the back serves who comes the other way; round a bend nobody does)
+        if (place === 1) signMesh(xferTex([Math.round(from)]), 3.2, 0.45, x + Math.sin(yaw) * 0.025, y + 2.68, z + Math.cos(yaw) * 0.025, yaw, false);
+        else B.steel.box(x + Math.sin(yaw) * 0.022, y + 2.68, z + Math.cos(yaw) * 0.022, yaw, 3.2, 0.45, 0.006);
+        B.dark.box(x, y + 2.68, z, yaw, 3.24, 0.49, 0.04);
+        const q = spaceAt(x, z, 0, y);
+        if (q && q.clear > 2.95) rods(x, z, y, q.clear, yaw);
       }
 
       // Warning blocks (점형블록) across the landing at the foot and head of every flight below the
@@ -2450,6 +2596,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         if (o >= 0 && !peek[o] && (h.cx - px!) ** 2 + (h.cz - pz!) ** 2 < reach * reach) peek[o] = 1;
       });
     }
+    runBelts(dynMats.get('pallet'), dt);
     trains.forEach((tr, n) => {
       const near = (px === undefined || pz === undefined || Math.hypot(plats[n].cx - px, plats[n].cz - pz) < SHOW) && (!street || peek[n] === 1 || high[n]);
       halls[n].group.visible = near;

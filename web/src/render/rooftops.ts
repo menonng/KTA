@@ -10,6 +10,7 @@
 // platform can be stood on. Only buildings near the player are fitted out (a few a second), and
 // those left behind are thrown away again: nothing of this is kept for the whole map.
 import * as THREE from 'three';
+import { slice } from './slices';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
 import { boxSurface, polySurface, type Climb, type Surface } from '../play/climb';
@@ -360,8 +361,23 @@ export class Rooftops {
     return out;
   }
 
+  /** The roof being dressed, a slice a frame. */
+  private job: { key: number; g: Generator<void, Site | null> } | null = null;
+
   update(dt: number, px: number, pz: number) {
     this.t += dt;
+    if (this.job) {
+      const r = slice(this.job.g);
+      if (!r) return;
+      const site = r.value;
+      if (site) {
+        this.sites.push(site);
+        this.scene.add(site.group);
+        this.built++;
+      } else this.skip.add(this.job.key);
+      this.job = null;
+      return;
+    }
     if (this.t < this.wait) return;
     this.wait = this.t + 0.35;
     for (let i = this.sites.length - 1; i >= 0; i--) {
@@ -386,12 +402,7 @@ export class Rooftops {
     }
     if (!best) return;
     const key = hash(Math.round(best.pts[0] * 4), Math.round(best.pts[1] * 4));
-    const site = this.build(best, key);
-    if (site) {
-      this.sites.push(site);
-      this.scene.add(site.group);
-      this.built++;
-    } else this.skip.add(key);
+    this.job = { key, g: this.build(best, key) };
   }
 
   private drop(i: number) {
@@ -414,7 +425,7 @@ export class Rooftops {
     return out;
   }
 
-  private build(roof: Surface, key: number): Site | null {
+  private *build(roof: Surface, key: number): Generator<void, Site | null> {
     const pts = roof.pts, top = roof.top, n = pts.length / 2;
     const A = area(pts);
     if (A < 45 || A > 900) return null;
@@ -461,12 +472,14 @@ export class Rooftops {
         const q = this.game.resolve_circle(x, z, 0.3);
         if (Math.abs(q[0] - Math.fround(x)) + Math.abs(q[1] - Math.fround(z)) > 1e-3) ok = false;
       }
+      yield;
       if (!ok) continue;
       fr = new Frame(...f.at(u0, 0), ux, uz, nx, nz, 0);
       len = need - 0.3;
       break;
     }
     if (!fr) return null;
+    yield;
     const f = fr;
     const paint = PAINTS[Math.floor(r() * PAINTS.length)];
     const parts: Partial<Record<Mat | `${Mat}:${number}`, THREE.BufferGeometry[]>> = {};
@@ -490,6 +503,7 @@ export class Rooftops {
     const uA = LAND, uB = LAND + run;
     const [ux, uz] = [f.ax, f.az];
     for (let k = 0; k < floors; k++) {
+      if (k) yield;
       const up = k % 2 === 0; // even flights rise along +u
       const y0 = k * rise;
       const sa = up ? uA : uB;
@@ -545,6 +559,7 @@ export class Rooftops {
     }
     path.push(head, f.at(headUp ? uB + LAND / 2 : LAND / 2, -2.2));
 
+    yield;
     // ---- the roof: water tank, rooftop room, washing line, platform, planters
     onRoof = true;
     const roofSurfs = surfs.length;
@@ -576,6 +591,7 @@ export class Rooftops {
         }
       return null;
     };
+    yield;
     const g = new THREE.Group();
     const wbox = (k: Mat, x: number, y: number, z: number, sx: number, syy: number, sz: number, hex = 0xffffff, per = 1, a = yaw) => {
       const b = new THREE.BoxGeometry(sx, syy, sz);
@@ -598,6 +614,7 @@ export class Rooftops {
         surfs.push(boxSurface('prop', x, z, yaw, hw, hl, top + h, { solid: h, tag: key }));
       }
     }
+    yield;
     // water tank on a steel stand
     {
       const rad = 0.6 + r() * 0.35, h = 1.3 + r() * 0.6;
@@ -614,6 +631,7 @@ export class Rooftops {
         surfs.push(boxSurface('prop', x, z, yaw, rad + 0.1, rad + 0.1, top + 0.45 + h, { solid: 0.45 + h, tag: key }));
       }
     }
+    yield;
     // a washing line between two T posts, washing pegged on it
     if (r() < 0.8) {
       const L = 3.2;
@@ -639,6 +657,7 @@ export class Rooftops {
         }
       }
     }
+    yield;
     // the platform (평상): stood or sat on
     if (r() < 0.75) {
       const at = place(0.75, 1.0, 0.4);
@@ -662,6 +681,7 @@ export class Rooftops {
       parts.styro.push(b.toNonIndexed());
     }
 
+    yield;
     for (const [id, list] of Object.entries(parts)) {
       if (!list?.length) continue;
       const [k, hex] = id.split(':');
@@ -670,6 +690,7 @@ export class Rooftops {
       m.castShadow = k === 'steel' || k === 'panel' || k === 'tank';
       g.add(m);
       for (const q of list) q.dispose();
+      yield;
     }
     // the roof's things stand on the lifted roof (play/climb.ts topAt)
     if (roof.pad !== undefined) for (let i = roofSurfs; i < surfs.length; i++) surfs[i].pad = roof.pad;

@@ -177,13 +177,15 @@ export function tactileTex() {
 
 /** Yellow guidance blocks (선형블록): 0.3 m tiles of four raised bars along the walking line;
  * texture spans 0.6 m. */
-export function tactileLineTex() {
+export function tactileLineTex(stone = false) {
   return canvasTex(256, 256, (g) => {
     const r = rng(83);
     const T = 128;
+    // (yellow, or the pale granite of some passages)
+    const ink = (y: [number, number, number], s: number) => { const l = (0.3 * y[0] + 0.55 * y[1] + 0.15 * y[2]) * 1.02; return stone ? `rgb(${l * s},${l * 0.985 * s},${l * 0.95 * s})` : `rgb(${y[0] * s},${y[1] * s},${y[2] * s})`; };
     for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 2; tx++) {
       const s = 0.93 + r() * 0.08;
-      g.fillStyle = `rgb(${226 * s},${180 * s},${36 * s})`;
+      g.fillStyle = ink([226, 180, 36], s);
       g.fillRect(tx * T, ty * T, T, T);
       for (let i = 0; i < 260; i++) {
         g.fillStyle = `rgba(90,80,50,${0.05 + r() * 0.08})`;
@@ -192,10 +194,10 @@ export function tactileLineTex() {
       for (let i = 0; i < 4; i++) {
         const cx = tx * T + (i + 0.5) * (T / 4);
         const grd = g.createLinearGradient(cx - 9, 0, cx + 9, 0);
-        grd.addColorStop(0, `rgb(${150 * s},${116 * s},${22 * s})`);
-        grd.addColorStop(0.3, `rgb(${250 * s},${214 * s},${88 * s})`);
-        grd.addColorStop(0.75, `rgb(${214 * s},${168 * s},${30 * s})`);
-        grd.addColorStop(1, `rgb(${150 * s},${116 * s},${22 * s})`);
+        grd.addColorStop(0, ink([150, 116, 22], s));
+        grd.addColorStop(0.3, ink([250, 214, 88], s));
+        grd.addColorStop(0.75, ink([214, 168, 30], s));
+        grd.addColorStop(1, ink([150, 116, 22], s));
         g.fillStyle = grd;
         g.beginPath();
         g.roundRect(cx - 9, ty * T + 10, 18, T - 20, 8);

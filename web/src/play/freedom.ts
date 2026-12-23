@@ -22,6 +22,7 @@ import type { ShopSign, Walkin } from './walkin';
 import type { Towers } from './towers';
 import type { Chute } from './chute';
 import type { Piloti } from '../render/piloti';
+import type { Passages } from '../render/passages';
 import type { DayType } from '../sim/regions';
 import { GOODS, won } from './goods';
 
@@ -63,6 +64,8 @@ export interface FreedomDeps {
 /** The canopy at the black market: dearer than the outdoor shop (cash, no questions). */
 const BM_CHUTE = 240000;
 /** `?eager`: the street stores' layer at once, not 6 s in (tests under the software renderer). */
+/** `?nopassages`: the streets through buildings stay bare inside (compare). */
+const NO_PASSAGES = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nopassages');
 /** `?nopiloti`: the piloti car parks stay painted (compare). */
 const NO_PILOTI = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nopiloti');
 const EAGER = typeof location !== 'undefined' && new URLSearchParams(location.search).has('eager');
@@ -98,6 +101,8 @@ export function freedom(d: FreedomDeps) {
   let chute: Chute | null = null;
   // The villas' piloti car parks near the player, built in 3D (render/piloti.ts).
   let piloti: Piloti | null = null;
+  // The insides of the streets that run through buildings (render/passages.ts).
+  let passages: Passages | null = null, loadingPassages = NO_PASSAGES;
   const bag = d.shopping.bag;
   let t = 0, loading = false, loadingStores = false, loadingMore = false;
   const at = [0, 0];
@@ -112,6 +117,10 @@ export function freedom(d: FreedomDeps) {
       t += dt;
       at[0] = pv[0];
       at[1] = pv[2];
+      if (!loadingPassages && t > 1) {
+        loadingPassages = true;
+        void import('../render/passages').then((m) => (passages = new m.Passages(game, d.scene, climb)));
+      }
       if (!loading && t > 5) {
         loading = true;
         void import('../render/rooftops').then((m) => (roofs = new m.Rooftops(d.scene, game, climb)));
@@ -181,9 +190,11 @@ export function freedom(d: FreedomDeps) {
       P('pre.free.stores');
       walkin?.update(dt, pv, d.camera);
       P('pre.free.walkin');
-      if (piloti) {
+      if (piloti || passages) {
         const h = d.clock?.().hour ?? 13;
-        piloti.update(dt, pv[0], pv[2], h < 6 || h > 19.5 ? 1 : h < 7 || h > 18 ? 0.5 : 0);
+        const night = h < 6 || h > 19.5 ? 1 : h < 7 || h > 18 ? 0.5 : 0;
+        piloti?.update(dt, pv[0], pv[2], night);
+        passages?.update(night);
       }
       P('pre.free.piloti');
       gaps.tick(dt);
@@ -199,8 +210,11 @@ export function freedom(d: FreedomDeps) {
     walkers: (): Walker[] => [...(stores?.walkers(at[0], at[1]) ?? []), ...(walkin?.walkers(at[0], at[1]) ?? []), ...(towers?.walkers(at[0], at[1]) ?? [])],
     /** The camera kept inside a shop, a lobby or a lift car (distance from the target to the camera). */
     cameraClamp: (cam: THREE.Vector3, target: THREE.Vector3) => Math.min(stores?.cameraClamp(cam, target) ?? Infinity, walkin?.cameraClamp(cam, target) ?? Infinity, towers?.cameraClamp(cam, target) ?? Infinity),
-    /** The camera held under the soffit of a piloti car park (on foot or driving). */
-    ceiling: (cam: THREE.Vector3) => piloti?.cameraCeil(cam),
+    /** The camera held under the soffit of a piloti car park or of a street through a building. */
+    ceiling: (cam: THREE.Vector3, target: THREE.Vector3) => {
+      piloti?.cameraCeil(cam);
+      passages?.cameraCeil(cam, target);
+    },
     /** The player sat on a shop's chair (hip and heading), or null. */
     seatPose: () => walkin?.seatPose() ?? null,
     /** The customers sat in the shops near (riders' buffer, 6 floats each): the count after. */
@@ -272,6 +286,8 @@ export function freedom(d: FreedomDeps) {
         },
       },
       gaps: () => gaps.count,
+      /** The streets through buildings (render/passages.ts). */
+      passages: { stats: () => passages?.stats() ?? null },
       /** The piloti car parks (render/piloti.ts): stats, list(r), buildNow() after a teleport. */
       piloti: {
         stats: () => piloti?.stats() ?? null,

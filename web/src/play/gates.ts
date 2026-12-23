@@ -153,7 +153,9 @@ export class Gates {
       const cx = (L.x + P.x) / 2, cz = (L.z + P.z) / 2;
       let best = null as Station['stops'][number] | null, bd = Infinity;
       for (const s of station.stops) {
-        const d = Math.hypot(s.platform.x - cx, s.platform.z - cz);
+        // (of two platforms in one stack the one its stairs go down to)
+        const down = L.y - s.platform.y;
+        const d = Math.hypot(s.platform.x - cx, s.platform.z - cz) + (down < 0 ? 30 : down * 0.5);
         if (d < bd) {
           bd = d;
           best = s;

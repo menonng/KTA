@@ -2185,6 +2185,46 @@ pub fn index_for(m: &MapData, list: &[Complex]) -> Index {
     Index::within(m, Some(&boxes))
 }
 
+/// A building the register does not call an apartment that may still be a block of a complex: five
+/// floors and more, on 150 m2 and more. (Houses inside an outline drawn for a redevelopment that has
+/// not been built stay houses.)
+pub fn could_be_block(b: &Building) -> bool {
+    b.pts.len() >= 3 && levels(b) >= 5.0 && geom::signed_area(&b.pts).abs() >= 150.0
+}
+
+/// Only what is a complex on this map: the numbered blocks that are apartments (or could be), and
+/// the sites that have one. Returns how many sites and blocks went.
+pub fn prune(m: &MapData, ix: &Index, list: &mut Vec<Complex>) -> (usize, usize) {
+    let (n, mut gone) = (list.len(), 0);
+    for c in list.iter_mut() {
+        let k = c.dongs.len();
+        c.dongs.retain(|d| match_at(m, ix, d.0).is_some_and(|bi| {
+            let b = &m.buildings[bi as usize];
+            b.kind == kind::APARTMENT || could_be_block(b)
+        }));
+        gone += k - c.dongs.len();
+    }
+    list.retain(|c| c.dongs.iter().any(|d| match_at(m, ix, d.0).is_some_and(|bi| is_block(&m.buildings[bi as usize]) || could_be_block(&m.buildings[bi as usize]))));
+    // a neighbourhood of houses round one larger building is no complex either
+    list.retain(|c| {
+        let (x0, x1, z0, z1) = c.outline.iter().fold((f32::MAX, f32::MIN, f32::MAX, f32::MIN), |b, p| (b.0.min(p[0]), b.1.max(p[0]), b.2.min(p[1]), b.3.max(p[1])));
+        let (mut houses, mut blocks) = (0, 0);
+        for b in &m.buildings {
+            let p = b.pts[0];
+            if p[0] < x0 - 100.0 || p[0] > x1 + 100.0 || p[1] < z0 - 100.0 || p[1] > z1 + 100.0 || !geom::point_in_polygon(geom::centroid(&b.pts), &c.outline) {
+                continue;
+            }
+            if is_block(b) || could_be_block(b) {
+                blocks += 1;
+            } else {
+                houses += 1;
+            }
+        }
+        houses <= 20 || houses < 8 * blocks
+    });
+    (n - list.len(), gone)
+}
+
 /// Match the complexes' blocks and small buildings to the map (by centroid) and work out their
 /// looks and the fences.
 pub fn apply(m: &MapData, ix: &Index, list: &[Complex]) -> Applied {
@@ -2197,7 +2237,7 @@ pub fn apply(m: &MapData, ix: &Index, list: &[Complex]) -> Applied {
             let Some(bi) = match_at(m, ix, d.0) else { continue };
             let b = &m.buildings[bi as usize];
             if b.kind != kind::APARTMENT {
-                if b.shop || !(b.kind == kind::RESIDENTIAL || b.kind == kind::OTHER) {
+                if b.shop || !(b.kind == kind::RESIDENTIAL || b.kind == kind::OTHER) || !could_be_block(b) {
                     continue;
                 }
                 a.to_apt.push(bi);
@@ -2252,6 +2292,21 @@ mod tests {
         m.roads.push(Road { pts: vec![[-120.0, 130.0], [260.0, 130.0]], kind: road::PRIMARY, width: 20.0, name: 0 });
         m.roads.push(Road { pts: vec![[75.0, 130.0], [75.0, 20.0]], kind: road::SERVICE, width: 6.0, name: 0 });
         m
+    }
+
+    #[test]
+    fn an_outline_over_houses_is_no_complex() {
+        let mut m = estate();
+        let house = |k: usize| Building { pts: rect(1000.0 + (k % 6) as f32 * 14.0, (k / 6) as f32 * 14.0, 9.0, 9.0), height: 6.0, levels: 2, kind: kind::RESIDENTIAL, seed: 9, street: vec![false; 4], ..Default::default() };
+        for k in 0..30 {
+            m.buildings.push(house(k));
+        }
+        let real = Complex { outline: rect(-10.0, -10.0, 170.0, 120.0), dongs: vec![([30.0, 6.0], 101), ([120.0, 6.0], 102)], ..Default::default() };
+        let none = Complex { outline: rect(990.0, -10.0, 100.0, 90.0), dongs: vec![([1004.5, 4.5], 101)], ..Default::default() };
+        let mut l = vec![real, none];
+        let ix = index_for(&m, &l);
+        assert_eq!(prune(&m, &ix, &mut l), (1, 1));
+        assert_eq!(l[0].dongs.len(), 2);
     }
 
     #[test]

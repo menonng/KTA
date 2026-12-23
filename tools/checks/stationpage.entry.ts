@@ -64,8 +64,8 @@ async function boot() {
   let ent = false;
   w.view = async (v: any) => {
     const t0 = performance.now();
-    const s: any = v.street ? null : st.stops.find((q: any) => q.name === v.s && q.line === v.l);
-    if (!v.street && !s) return null;
+    const s: any = v.street || v.at ? null : st.stops.find((q: any) => q.name === v.s && q.line === v.l);
+    if (!v.street && !v.at && !s) return null;
     let e, t;
     if (v.street) {
       if (!ent) { ent = true; buildEntrances(game, scene, env.night); }
@@ -78,12 +78,13 @@ async function boot() {
       e = at(v.e); t = at(v.t);
       env.setTime(13); env.sky.visible = true; scene.environmentIntensity = 1;
     } else {
-      const f = s[v.w ?? 'platform'], c = Math.cos(f.yaw), n = Math.sin(f.yaw);
+      // (v.at: a place on the map, [x, floor y, z, yaw], for the passages)
+      const f = v.at ? { x: v.at[0], y: v.at[1], z: v.at[2], yaw: v.at[3] } : s[v.w ?? 'platform'], c = Math.cos(f.yaw), n = Math.sin(f.yaw);
       const at = (a: number[]) => [f.x + c * a[0] + n * a[2], f.y + a[1], f.z - n * a[0] + c * a[2]];
-      if (s.side && (v.w ?? 'platform') === 'platform') { const X = s.hx; e = at([X - 2.0, 1.65, v.e[2]]); t = at([X - 1.3 - (v.look ?? 1), 1.55, v.t[2]]); }
+      if (s?.side && (v.w ?? 'platform') === 'platform') { const X = s.hx; e = at([X - 2.0, 1.65, v.e[2]]); t = at([X - 1.3 - (v.look ?? 1), 1.55, v.t[2]]); }
       else { e = at(v.e); t = at(v.t); }
       // (main.ts under the street, underK = 1)
-      env.sun.intensity = 0;
+      env.sun.intensity = 0; env.sky.visible = false;
       env.hemi.color.set(0xf4f7fa); env.hemi.groundColor.set(0x8a8c8e); env.hemi.intensity = 1.28;
       scene.environmentIntensity = 0.45;
     }

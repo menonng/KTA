@@ -281,6 +281,60 @@ export const pylonFace = (lines: { color: string; badge: string; to: string }[])
     });
   });
 
+/** Words on the band along a passage wall, 4.2 m x 0.28 m: on the right-hand wall the line ahead lies to the reader's left. */
+export const passBandFace = (l: { color: string; badge: string; to: string; en: string }) =>
+  face(1536, 102, (g, w, h) => {
+    g.fillStyle = l.color;
+    g.fillRect(0, 0, w, h);
+    arrow(g, 90, h / 2, 70, Math.PI, '#fff');
+    const x = 170 + put(g, `${l.to} 갈아타는 곳`, 160, h * 0.38, 56, '#fff', 'left', 'bold', 620);
+    put(g, `Transfer to ${l.en}`, 162, h * 0.82, 23, '#fff', 'left', 'normal', 620);
+    put(g, '換乘   のりかえ', x + 40, h * 0.42, 34, '#fff', 'left', 'normal', 320);
+  });
+
+/** Panel on the wall one walks up to at a bend, 1.2 m x 2.4 m in the line's colour (its upper 1.5 m can stand alone); `right`: the way turns right. */
+export const cornerFace = (l: { color: string; badge: string; to: string; en: string; ends: string[] }, right: boolean) =>
+  face(512, 1024, (g, w, h) => {
+    g.fillStyle = l.color;
+    g.fillRect(0, 0, w, h);
+    arrow(g, w / 2, 130, 180, right ? 0 : Math.PI, '#fff');
+    disc(g, w / 2, 318, 82, '#fff', l.badge, l.color);
+    put(g, l.to, w / 2, 448, 62, '#fff', 'center', 'bold', 440);
+    put(g, '갈아타는 곳', w / 2, 524, 48, '#fff', 'center', 'bold', 440);
+    put(g, `Transfer to ${l.en}`, w / 2, 578, 30, '#fff', 'center', 'normal', 450);
+    g.fillStyle = 'rgba(255,255,255,0.7)';
+    g.fillRect(56, 668, w - 112, 3);
+    l.ends.slice(0, 2).forEach((e, i) => put(g, e, w / 2, 730 + i * 66, 42, '#fff', 'center', 'normal', 420));
+  });
+
+/** Printed strip on the floor, 0.6 m x 3 m, read walking along it (its top is ahead). */
+export const floorFace = (l: { color: string; badge: string; to: string; en: string }) =>
+  face(256, 1280, (g, w, h) => {
+    g.fillStyle = l.color;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2; i++) {
+      g.strokeStyle = '#fff';
+      g.lineWidth = 20;
+      g.beginPath();
+      g.moveTo(58, 132 + i * 74);
+      g.lineTo(w / 2, 62 + i * 74);
+      g.lineTo(w - 58, 132 + i * 74);
+      g.stroke();
+    }
+    disc(g, w / 2, 372, 84, '#fff', l.badge, l.color);
+    put(g, l.to, w / 2, 530, 56, '#fff', 'center', 'bold', 230);
+    put(g, '갈아타는 곳', w / 2, 604, 42, '#fff', 'center', 'bold', 230);
+    put(g, l.en, w / 2, 662, 27, '#fff', 'center', 'normal', 230);
+    // scuffed by the feet that cross it
+    let s = 7;
+    for (let i = 0; i < 260; i++) {
+      s = (s * 16807) % 2147483647;
+      const x = s % w, y = (s >> 9) % h;
+      g.fillStyle = `rgba(150,150,146,${0.05 + (s % 100) / 900})`;
+      g.fillRect(x, y, 3 + (s % 19), 1 + (s % 3));
+    }
+  });
+
 // ------------------------------------------------------------------ wall adverts
 /** Landscape adverts, 2 across and 4 up on one sheet (each 3:1.5); posters of the doors and halls are cut from it too. */
 export const WALL_ADS = 8;

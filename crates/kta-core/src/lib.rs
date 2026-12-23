@@ -15,6 +15,7 @@ pub mod kerb;
 pub mod marks;
 pub mod mesh;
 pub mod overroad;
+pub mod passage;
 pub mod roadclear;
 pub mod roadlevel;
 pub mod lanes;
@@ -24,8 +25,12 @@ pub mod roadside;
 pub mod setback;
 pub mod props;
 pub mod prof;
+pub mod shopsense;
 pub mod sim;
 pub mod station_depth;
+pub mod station_link_paths;
+pub mod station_linkplan;
+pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
 pub mod stream;
@@ -51,6 +56,12 @@ pub struct World {
     pub map: MapData,
     /// Buildings standing over a through road, taken off the ground (`overroad::lift`).
     pub lifted: Vec<overroad::Lifted>,
+    /// The parts of its building beside each of `map.passages` (crate::passage), and the pad they
+    /// all stand on once the land has its heights.
+    pub passage_parts: Vec<Vec<u32>>,
+    pub passage_pads: Vec<f32>,
+    /// How far each stands over the pad its own street would give it (0 but on a hill).
+    passage_drops: Vec<f32>,
     /// Building chunks (meshed on demand by `build_chunk`) and the zone of every building.
     pub chunk_plan: Vec<mesh::ChunkPlan>,
     pub zones: Vec<u8>,
@@ -132,6 +143,9 @@ pub struct World {
     /// Counts the calls that changed buildings' looks after loading (`set_uses`, `set_complexes`,
     /// `set_campus`): a layer that read `facade_cell` before reads it again when this moves.
     pub looks_rev: u32,
+    /// What the sign layer may do on each building an overlay changes later (shopsense::site,
+    /// `settle_signs`). Empty until then.
+    pub sign_site: Vec<u8>,
     /// Colour guide-line decals by site (crate::guide::SITES), laid on the first request.
     guide: Vec<std::cell::OnceCell<Vec<f32>>>,
 }
@@ -267,6 +281,10 @@ impl WorldBoot {
                 self.zones = mesh::zones(&self.map);
                 self.styles = facade::styles(&self.map, &self.zones);
                 drop(s);
+                // (after the zones and styles, which go by the shops as they were counted)
+                let s = prof::span("0 made-up shops");
+                shopsense::tame(&mut self.map, &self.zones);
+                drop(s);
                 let _s = prof::span("0 lows+crowd");
                 // Apartment blocks: era and paint from their shape and the square they stand in,
                 // until the complexes come (`World::set_complexes`).
@@ -361,6 +379,7 @@ impl WorldBoot {
             crowd.set_streets(crossing::Streets::new(&self.map, &p.crosswalks, &p.crosswalk_info));
         }
         let ped_y = vec![0.0; crowd.len()];
+        let passage_parts = passage::parts(&self.map);
         let obs_tag = tag_obstacles(self.props.as_ref().unwrap(), self.barrier_from);
         World {
             obs_tag,
@@ -369,6 +388,9 @@ impl WorldBoot {
             on_level: false,
             map: self.map,
             lifted: self.lifted,
+            passage_parts,
+            passage_pads: Vec::new(),
+            passage_drops: Vec::new(),
             chunk_plan: self.chunk_plan,
             zones: self.zones,
             styles: self.styles,
@@ -406,6 +428,7 @@ impl WorldBoot {
             uses_set: false,
             used: Vec::new(),
             looks_rev: 0,
+            sign_site: Vec::new(),
             guide: guide::SITES.iter().map(|_| std::cell::OnceCell::new()).collect(),
         }
     }
@@ -590,9 +613,17 @@ impl World {
         self.facade_walls(cx, cz, None)
     }
 
+    /// Before the first frame: the lists `set_complexes`, `set_uses` and `set_campus` get later.
+    /// The signs of the buildings they change come off the map now, and `wall_roads` says what the
+    /// sign layer may add there (crate::shopsense), so no wall changes its signs in view.
+    pub fn settle_signs(&mut self, complexes: &[f32], uses: &[f32], campus: &[f32]) {
+        self.sign_site = shopsense::sites(&mut self.map, complexes, uses, campus);
+    }
+
     /// The street each wall `facade_cell` lists faces, in the same order, one byte a wall:
     /// crate::streetwall::MAIN, MINOR, or 0 (not a street wall). Unlike facade_cell's flags this
     /// covers the shop fronts too (the sign fill sets a main road's shops thicker, docs (75)).
+    /// Bits 3-4: the building's shopsense::site (`settle_signs`).
     pub fn wall_roads(&self, cx: i32, cz: i32) -> Vec<u8> {
         let mut r = Vec::new();
         self.facade_walls(cx, cz, Some(&mut r));
@@ -631,7 +662,7 @@ impl World {
                 let gable = gab.get(j).copied().unwrap_or(false);
                 let road = if street && (faces.is_some() || (plain && !gable)) { roads().faces(p, b.pts[(j + 1) % n]) } else { 0 };
                 if let Some(f) = faces.as_deref_mut() {
-                    f.push(road);
+                    f.push(road | self.sign_site.get(bi as usize).copied().unwrap_or(0) << 3);
                     continue;
                 }
                 let flag = if gable {
@@ -719,12 +750,25 @@ impl World {
         let own;
         let plan = match &self.chunk_plan[i] {
             p if !self.hidden.is_empty() && p.ids.iter().any(|&b| self.hidden[b as usize]) => {
-                own = mesh::ChunkPlan { ids: p.ids.iter().copied().filter(|&b| !self.hidden[b as usize]).collect(), bounds: p.bounds };
+                own = mesh::ChunkPlan { over: p.over.clone(), ids: p.ids.iter().copied().filter(|&b| !self.hidden[b as usize]).collect(), bounds: p.bounds };
                 &own
             }
             p => p,
         };
         self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.lows, plan, far);
+        // The storeys over a street, in the look of the building they belong to.
+        let own = self.chunk_buf.pos.len() / 3;
+        let mut over = Vec::with_capacity(plan.over.len());
+        for &pi in &plan.over {
+            let part = self.passage_parts[pi as usize].first().map(|&b| b as usize);
+            if part.is_some_and(|b| self.hidden.get(b).copied().unwrap_or(false)) {
+                continue;
+            }
+            let seed = part.map_or(0, |b| facade::pack_low(self.lows[b], self.zones[b], self.styles[b]));
+            over.push((self.chunk_buf.pos.len() / 3, pi));
+            let soffit = self.passage_soffit(pi as usize);
+            passage::mesh(&mut self.chunk_buf, &self.map.passages[pi as usize], soffit, seed, far);
+        }
         // Each building's vertices carry its pad (crate::terrain) when the land is not flat.
         if !self.pads.is_empty() {
             let c = &mut self.chunk_buf;
@@ -733,11 +777,21 @@ impl World {
             let ids = &plan.ids;
             for (k, &bi) in ids.iter().enumerate() {
                 let a = c.starts.get(k).copied().unwrap_or(n as u32) as usize;
-                let b = c.starts.get(k + 1).copied().unwrap_or(n as u32) as usize;
+                let b = c.starts.get(k + 1).copied().unwrap_or(own as u32) as usize;
                 let pad = self.pads.get(bi as usize).copied().unwrap_or(0.0);
                 c.pad[a.min(n)..b.min(n)].fill(pad);
             }
+            for (k, &(a, pi)) in over.iter().enumerate() {
+                let b = over.get(k + 1).map_or(n, |o| o.0);
+                c.pad[a..b].fill(self.passage_pads.get(pi as usize).copied().unwrap_or(0.0));
+            }
         }
+    }
+
+    /// The height of passage `i`'s soffit over its pad: `clear` over the street, however high over
+    /// it the building stands (on a hill the storeys go on down, crate::passage::mesh).
+    pub fn passage_soffit(&self, i: usize) -> f32 {
+        self.map.passages[i].clear - self.passage_drops.get(i).copied().unwrap_or(0.0)
     }
 
     /// Take the height field (crate::terrain): every building's pad is worked out now, and the
@@ -745,6 +799,21 @@ impl World {
     pub fn set_terrain(&mut self, t: terrain::Terrain) {
         let streets = terrain::Streets::new(&self.map);
         self.pads = self.map.buildings.iter().map(|b| t.pad_on(&b.pts, &streets)).collect();
+        // A building a street runs through is one building: its parts and the storeys over the
+        // street stand on one pad, high enough that the soffit keeps its height over the street.
+        // (Parts shared by two passages are settled by going round until nothing moves.)
+        self.passage_pads = self.map.passages.iter().map(|p| t.highest(&p.b.pts) - passage::SINK).collect();
+        let own = self.passage_pads.clone();
+        for _ in 0..4 {
+            for (i, parts) in self.passage_parts.iter().enumerate() {
+                let top = parts.iter().map(|&b| self.pads[b as usize]).fold(self.passage_pads[i], f32::max);
+                self.passage_pads[i] = top;
+                for &b in parts {
+                    self.pads[b as usize] = top;
+                }
+            }
+        }
+        self.passage_drops = self.passage_pads.iter().zip(own).map(|(p, o)| if p - o > 0.6 { p - o } else { 0.0 }).collect();
         if let Some(h) = &self.hill {
             for tr in &h.terraces {
                 self.pads[tr.bld as usize] = tr.h;
@@ -797,10 +866,15 @@ impl World {
         best.1
     }
 
-    /// The pad of the building over (x, z), NaN where none stands.
+    /// The pad of the building over (x, z), NaN where none stands. On its storeys over a street
+    /// (crate::passage) the street's own: what hangs there keeps its height over the soffit.
     pub fn pad_at(&self, x: f32, z: f32) -> f32 {
         let l = self.foot_ix.get(&((x / 32.0).floor() as i32, (z / 32.0).floor() as i32));
-        l.and_then(|l| l.iter().find(|&&b| geom::point_in_polygon([x, z], &self.map.buildings[b as usize].pts))).map_or(f32::NAN, |&b| self.pads[b as usize])
+        if let Some(&b) = l.and_then(|l| l.iter().find(|&&b| geom::point_in_polygon([x, z], &self.map.buildings[b as usize].pts))) {
+            return self.pads[b as usize];
+        }
+        let over = self.map.passages.iter().position(|p| geom::point_in_polygon([x, z], &p.b.pts));
+        over.and_then(|i| Some(self.passage_pads.get(i)? - self.passage_drops.get(i)?)).unwrap_or(f32::NAN)
     }
 
     /// The plinths under buildings lifted clear of the land on their downhill side
@@ -1203,6 +1277,11 @@ impl World {
             if self.underground {
                 let prev = [self.player.state[0], self.player.state[2]];
                 let y = self.player.state[1];
+                // (carried along by the escalator or walkway he stands on, not in the air over it)
+                if let Some(v) = self.under.carry(prev, y).filter(|_| self.player.lift < 0.05) {
+                    self.player.state[0] += v[0] * h;
+                    self.player.state[2] += v[1] * h;
+                }
                 self.player.step(self.under.grid(y), y, h, bits, fwd);
                 // closed fare-gate flaps (passed over in a jump or vault)
                 let mut p = [self.player.state[0], self.player.state[2]];
