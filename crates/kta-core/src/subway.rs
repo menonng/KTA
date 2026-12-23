@@ -945,9 +945,9 @@ fn box_row(name: &str, line: u8) -> Option<&'static BoxRow> {
 
 /// A `Kind::Drop` flight: its middle across the elevated hall, its head along it, half width, and
 /// run per metre of rise (30 degrees).
-const DROP_X: f32 = 3.6;
+const DROP_X: f32 = 3.0;
 const DROP_TOP: f32 = 11.0;
-const DROP_HW: f32 = 2.2;
+const DROP_HW: f32 = 1.7;
 const DROP_PITCH: f32 = 1.75;
 
 /// The landing at the foot of a `Kind::Drop` flight, as a hall the passage on to line b leaves
