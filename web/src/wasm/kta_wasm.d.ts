@@ -263,7 +263,7 @@ export class Game {
     parked_cars(): Float32Array;
     /**
      * Passages under buildings (kta_core::passage), for render/passages.ts: per passage [corners
-     * n, posts, height, clearance, pad, facade seed low bits], n x (x, z, edge kind), posts x (x, z).
+     * n, posts, height, soffit over the pad, pad, facade seed low bits], n x (x, z, edge kind), posts x (x, z).
      */
     passages(): Float32Array;
     /**

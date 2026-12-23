@@ -35,6 +35,7 @@ interface Passage {
   kind: number[];
   posts: [number, number][];
   h: number;
+  /** The soffit over the pad (under the street's clearance where the building stands high on a hill). */
   clear: number;
   pad: number;
   flat: Float32Array;

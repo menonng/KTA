@@ -56,6 +56,8 @@ pub struct World {
     /// all stand on once the land has its heights.
     pub passage_parts: Vec<Vec<u32>>,
     pub passage_pads: Vec<f32>,
+    /// How far each stands over the pad its own street would give it (0 but on a hill).
+    passage_drops: Vec<f32>,
     /// Building chunks (meshed on demand by `build_chunk`) and the zone of every building.
     pub chunk_plan: Vec<mesh::ChunkPlan>,
     pub zones: Vec<u8>,
@@ -376,6 +378,7 @@ impl WorldBoot {
             lifted: self.lifted,
             passage_parts,
             passage_pads: Vec::new(),
+            passage_drops: Vec::new(),
             chunk_plan: self.chunk_plan,
             zones: self.zones,
             styles: self.styles,
@@ -742,7 +745,8 @@ impl World {
             }
             let seed = part.map_or(0, |b| facade::pack_low(self.lows[b], self.zones[b], self.styles[b]));
             over.push((self.chunk_buf.pos.len() / 3, pi));
-            passage::mesh(&mut self.chunk_buf, &self.map.passages[pi as usize], seed, far);
+            let soffit = self.passage_soffit(pi as usize);
+            passage::mesh(&mut self.chunk_buf, &self.map.passages[pi as usize], soffit, seed, far);
         }
         // Each building's vertices carry its pad (crate::terrain) when the land is not flat.
         if !self.pads.is_empty() {
@@ -763,6 +767,12 @@ impl World {
         }
     }
 
+    /// The height of passage `i`'s soffit over its pad: `clear` over the street, however high over
+    /// it the building stands (on a hill the storeys go on down, crate::passage::mesh).
+    pub fn passage_soffit(&self, i: usize) -> f32 {
+        self.map.passages[i].clear - self.passage_drops.get(i).copied().unwrap_or(0.0)
+    }
+
     /// Take the height field (crate::terrain): every building's pad is worked out now, and the
     /// chunks meshed from here on carry it. The client meshes the chunks after this.
     pub fn set_terrain(&mut self, t: terrain::Terrain) {
@@ -772,6 +782,7 @@ impl World {
         // street stand on one pad, high enough that the soffit keeps its height over the street.
         // (Parts shared by two passages are settled by going round until nothing moves.)
         self.passage_pads = self.map.passages.iter().map(|p| t.highest(&p.b.pts) - passage::SINK).collect();
+        let own = self.passage_pads.clone();
         for _ in 0..4 {
             for (i, parts) in self.passage_parts.iter().enumerate() {
                 let top = parts.iter().map(|&b| self.pads[b as usize]).fold(self.passage_pads[i], f32::max);
@@ -781,6 +792,7 @@ impl World {
                 }
             }
         }
+        self.passage_drops = self.passage_pads.iter().zip(own).map(|(p, o)| if p - o > 0.6 { p - o } else { 0.0 }).collect();
         if let Some(h) = &self.hill {
             for tr in &h.terraces {
                 self.pads[tr.bld as usize] = tr.h;

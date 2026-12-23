@@ -59,7 +59,9 @@ fn touches(a: &[P2], b: &[P2]) -> bool {
 
 /// The passage's part of a chunk mesh: the facade over each open edge from the soffit up, the
 /// parapet, the roof. `seed`: the facade seed of the building it belongs to.
-pub fn mesh(mb: &mut MeshBuf, p: &Passage, seed: u16, far: bool) {
+/// `soffit`: its height over the pad (`World::passage_soffit`), under `clear` where the building
+/// stands high over this street: the storeys are carried on down to it.
+pub fn mesh(mb: &mut MeshBuf, p: &Passage, soffit: f32, seed: u16, far: bool) {
     let (b, h) = (&p.b, p.b.height.max(3.0));
     let (kf, kf_roof) = (kindflags(b.kind, false, h), kindflags(b.kind, true, h));
     let cm = |v: f32| (v * 100.0).round().clamp(0.0, 65535.0) as u16;
@@ -83,6 +85,21 @@ pub fn mesh(mb: &mut MeshBuf, p: &Passage, seed: u16, far: bool) {
                 mb.push([c[0], p.clear, c[1]], nn, [u1, cm(p.clear), seed, kf]),
             ];
             mb.idx.extend_from_slice(&[v[0], v[1], v[2], v[0], v[2], v[3]]);
+            // (The storeys over the soffit once more for those under it: the facade has none
+            // below its own ground.)
+            let mut y1 = p.clear;
+            while y1 > soffit + 0.01 {
+                let y0 = (y1 - (h - p.clear).max(1.0)).max(soffit);
+                let (c0, c1) = (cm(p.clear), cm(p.clear + y1 - y0));
+                let v: [u16; 4] = [
+                    mb.push([a[0], y0, a[1]], nn, [u0, c0, seed, kf]),
+                    mb.push([a[0], y1, a[1]], nn, [u0, c1, seed, kf]),
+                    mb.push([c[0], y1, c[1]], nn, [u1, c1, seed, kf]),
+                    mb.push([c[0], y0, c[1]], nn, [u1, c0, seed, kf]),
+                ];
+                mb.idx.extend_from_slice(&[v[0], v[1], v[2], v[0], v[2], v[3]]);
+                y1 = y0;
+            }
             if top > h {
                 let ni = [-nn[0], 0, -nn[2]];
                 let v = [
@@ -218,7 +235,7 @@ mod tests {
         assert_eq!(k, vec![edge::MOUTH, edge::WALL, edge::MOUTH, edge::WALL]);
         assert!(posts.is_empty(), "posts in an alley: {posts:?}");
         let mut mb = MeshBuf::default();
-        mesh(&mut mb, &m.passages[0], 5, false);
+        mesh(&mut mb, &m.passages[0], m.passages[0].clear, 5, false);
         assert!(mb.pos.chunks(3).all(|v| v[1] >= 3.8 - 1e-3), "something hangs under the soffit");
         // the roof faces up, the mouths out
         for t in mb.idx.chunks(3) {

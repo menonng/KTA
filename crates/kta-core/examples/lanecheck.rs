@@ -1,12 +1,17 @@
 //! Drives a car-sized circle down every lane of the map and reports where the core's collision
 //! grid pushes it aside: buildings, props or parked cars standing in a carriageway.
 //! Usage: lanecheck <tiles_dir> <region> [radius=0.9]
+//! ORDER=back: the tiles read last to first, as in drivecheck: the parked cars are drawn by lot in
+//! the order of the roads, and the difference between the two orders is the lot's.
 use kta_core::data::{road, ONEWAY};
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut parts: Vec<Vec<u8>> = Vec::new();
     let mut names: Vec<_> = std::fs::read_dir(&a[1]).unwrap().map(|e| e.unwrap().path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(&format!("{}_", a[2]))).collect();
     names.sort();
+    if std::env::var("ORDER").is_ok_and(|v| v == "back") {
+        names.reverse();
+    }
     for p in names {
         parts.push(std::fs::read(&p).unwrap());
     }
