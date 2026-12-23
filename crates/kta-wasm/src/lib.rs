@@ -606,6 +606,11 @@ impl Game {
         o
     }
 
+    /// Stations at ground level (kta_core::surface_station), for render/surfacestation.ts: JSON.
+    pub fn surface_stations(&self) -> String {
+        kta_core::surface_station::json(&self.w.map)
+    }
+
     /// Passages under buildings (kta_core::passage), for render/passages.ts: per passage [corners
     /// n, posts, height, soffit over the pad, pad, facade seed low bits], n x (x, z, edge kind), posts x (x, z).
     pub fn passages(&self) -> Vec<f32> {

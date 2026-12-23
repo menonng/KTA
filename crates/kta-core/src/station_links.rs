@@ -381,7 +381,8 @@ pub const STATION_LINKS: &[StationRow] = &[
     // (line 1 / 경의중앙 are surface stations in reality; their boxes here stand in for them)
     StationRow { name: "신도림", links: &[LinkRow { a: 1, b: 2, walk: 81.0, hw: 3.0, source: OD, ..LINK }], ..STATION },
     StationRow { name: "이촌", links: &[LinkRow { a: 4, b: 30, walk: 78.0, hw: 2.5, source: OD, ..LINK }], ..STATION },
-    StationRow { name: "용산", links: &[LinkRow { a: 1, b: 30, walk: 9.0, hw: 3.0, source: OD, ..LINK }], ..STATION },
+    // (both at ground level under one concourse, crate::surface_station: no passage of its own)
+    StationRow { name: "용산", links: &[LinkRow { a: 1, b: 30, kind: Kind::Via, walk: 9.0, source: OD, ..LINK }], ..STATION },
 ];
 
 #[cfg(test)]

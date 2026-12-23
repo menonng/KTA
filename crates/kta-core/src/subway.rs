@@ -15,6 +15,7 @@
 use crate::data::{Entrance, MapData};
 use crate::geom::{closest_on_segment, dist2, FastMap, P2};
 use crate::sim::SegGrid;
+use crate::surface_station as surface;
 use crate::station_links::{self as links, Belt, BoxRow, Kind, LinkInfo, LinkRow, Port, SpaceTag, TransferSign};
 
 pub const CONCOURSE: u8 = 0;
@@ -33,6 +34,8 @@ pub const LEVEL_LANDING: u8 = 2;
 /// A room the game adds below the street (the black markets' stairs and basements): walked like
 /// the station, walled by the segments the game hands over with it (`Underground::set_rooms`).
 pub const ROOM: u8 = 7;
+/// A platform's floor outside the trains' own box, at a ground-level station (crate::surface_station).
+pub const DECK: u8 = 8;
 /// Least floor-to-floor height of a station's stack: a landing hall's clear height
 /// (H_CONCOURSE), the slab under the floor above, and the platform hall's height under the
 /// lowest landing.
@@ -411,6 +414,11 @@ pub const RAIL_DEPTH: &[(u8, &str, f32, bool, u8, &str)] = &[
     (30, "서울역", 12.96, true, 2, "at grade in reality; B2 placeholder"),
     (30, "신촌", 12.96, false, 2, "at grade in reality; B2 placeholder"),
 ];
+
+/// A hall of the ground-level form (crate::surface_station).
+fn on_surface(m: &MapData, h: &Hall) -> bool {
+    h.y > 0.0 && surface::of(m.names.get(h.name as usize).map_or("", |n| n.as_str()), h.line).is_some()
+}
 
 /// A station name as the depth tables spell it: no trailing 역 (the map has "서울역", the tables
 /// "서울" for Line 1 and "서울역" for Line 4), no bracketed second name, and the tables' short
@@ -872,7 +880,7 @@ const PLAN_LIMIT: &[(u8, &str, u8)] = &[
 ];
 
 /// Cars of a line's trains (the platform holds at least that many 20 m cars).
-fn line_cars(line: u8) -> f32 {
+pub(crate) fn line_cars(line: u8) -> f32 {
     match line {
         5 | 7 => 8.0,
         8 => 6.0,
@@ -1453,6 +1461,7 @@ impl Underground {
     /// anything is built from the entrances. Returns how many were turned.
     pub fn settle_against_halls(m: &mut MapData) -> usize {
         add_missing_lines(m);
+        surface::settle_exits(m);
         let (_, halls) = Underground::halls(m);
         let paid = |e: &Entrance| {
             let r = entrance_rect(e);
@@ -1480,7 +1489,11 @@ impl Underground {
         let mut taken: Vec<Space> = Vec::new();
         for i in 0..m.entrances.len() {
             let p = [m.entrances[i].x, m.entrances[i].z];
-            let Some(h) = (0..halls.len()).min_by(|a, b| halls[*a].dist(p).partial_cmp(&halls[*b].dist(p)).unwrap()) else { continue };
+            if let Some((s, _)) = surface::exit_of(&m.entrances[i]) {
+                m.up_exits.push(surface::up_exit(i, &m.entrances[i], s));
+                continue;
+            }
+            let Some(h) = (0..halls.len()).filter(|&h| !on_surface(m, &halls[h])).min_by(|a, b| halls[*a].dist(p).partial_cmp(&halls[*b].dist(p)).unwrap()) else { continue };
             if halls[h].y <= 0.0 || halls[h].dist(p) > REACH {
                 continue;
             }
@@ -1500,7 +1513,9 @@ impl Underground {
     /// The station boxes, halls, platforms and transfer passages (everything but the exits).
     pub(crate) fn halls(m: &MapData) -> (Underground, Vec<Hall>) {
         let mut u = Underground::default();
-        let Some(st) = m.stations.iter().filter(|s| s.line == 2).min_by(|a, b| (a.x * a.x + a.z * a.z).partial_cmp(&(b.x * b.x + b.z * b.z)).unwrap()) else {
+        let first = |ok: &dyn Fn(&crate::data::Station) -> bool| m.stations.iter().filter(|s| ok(s)).min_by(|a, b| (a.x * a.x + a.z * a.z).partial_cmp(&(b.x * b.x + b.z * b.z)).unwrap());
+        // (a map with a ground-level station and none of Line 2: any other station's box first)
+        let Some(st) = first(&|s| s.line == 2).or_else(|| if surface::on_map(m).is_empty() { None } else { first(&|s| surface::of(m.names.get(s.name as usize).map_or("", |n| n.as_str()), s.line).is_none()) }) else {
             return (u, Vec::new());
         };
         let mut c = [st.x, st.z];
@@ -1544,6 +1559,7 @@ impl Underground {
             .iter()
             .filter(|s| s.line == 31 || s.line == 30)
             .filter(|s| dist2([s.x, s.z], c) < 600.0 * 600.0)
+            .filter(|s| surface::of(m.names.get(s.name as usize).map_or("", |n| n.as_str()), s.line).is_none())
             .min_by(|a, b| (a.line != 31).cmp(&(b.line != 31)).then(dist2([a.x, a.z], c).partial_cmp(&dist2([b.x, b.z], c)).unwrap()));
         if let Some(a) = ar {
             let ac = [a.x, a.z];
@@ -1621,6 +1637,11 @@ impl Underground {
             let nodes: Vec<&crate::data::Station> = m.stations.iter().filter(|s| s.name == cand.name).collect();
             let p = *nodes.iter().min_by_key(|s| rank(s.line)).unwrap();
             let pc = [p.x, p.z];
+            // (at ground level beside the railway: crate::surface_station)
+            if let Some(s) = surface::of(m.names.get(p.name as usize).map_or("", |n| n.as_str()), p.line).filter(|s| dist2(s.at, pc) < 300.0 * 300.0) {
+                halls.extend(u.surface_halls(s, p.name));
+                continue;
+            }
             if halls.iter().any(|h| h.dist(pc) < 170.0) {
                 continue;
             }
@@ -1906,6 +1927,11 @@ impl Underground {
             })
             .collect();
         for (ei, e) in m.entrances.iter().enumerate() {
+            if let Some((h, (s, x))) = surface::exit_of(e).and_then(|sx| (0..halls.len()).find(|&i| on_surface(m, &halls[i]) && dist2(halls[i].f.c, sx.0.at) < 300.0 * 300.0).map(|h| (h, sx))) {
+                u.surface_exit(s, x, halls[h].line, halls[h].name);
+                ends.push(None);
+                continue;
+            }
             if let Some(ux) = m.up_exits.iter().find(|x| x.i == ei) {
                 // An elevated station's exit: flights up from the pavement (a switchback past the
                 // first), a landing at the concourse floor, then the passage (a covered bridge).
@@ -2824,7 +2850,7 @@ impl Underground {
     }
 
     /// Give every space laid since the last call this tag.
-    fn tag(&mut self, t: SpaceTag) {
+    pub(crate) fn tag(&mut self, t: SpaceTag) {
         self.tags.truncate(self.spaces.len());
         self.tags.resize(self.spaces.len(), t);
     }
