@@ -15,6 +15,8 @@ KTA_GPU=1 node tools/checks/gpuperf.mjs 5184 t1 ultra full still,stream    # 진
 KTA_GPU=1 node tools/checks/firstvisit.mjs 5184 high 0,0 90               # 처음 접속(빈 셰이더 캐시) 뒤 화면이 멈춘 시간
 KTA_GPU=1 node tools/checks/views.mjs 5184 t1 ultra views.json              # 목록에 적은 자리들의 사진 (고치기 전후 비교)
 KTA_GPU=1 node tools/checks/flatcheck.mjs 5184 ultra                       # 조건문 양쪽을 다 도는 셰이더 찾기 (Windows, 0이어야 함)
+node tools/checks/stationhalls.mjs                           # 브라우저 없이 지도의 모든 역을 지어 오류·메시 수·꼭짓점·충돌 상자 세기 (failed 0이어야 함)
+node tools/checks/stationpage.mjs <폴더> [views.json]         # 역만 있는 가벼운 화면으로 역과 출입구 사진 (소프트웨어 렌더러에서 한 장 약 12초, 사람·거리 없음)
 node tools/checks/slopecheck.mjs 2,-1,1                      # 비탈에서 벽에 붙은 간판·셔터·외벽 부품이 벽을 따르는지 (브라우저 없이 5초, 고친 뒤 모두 >0.3 m가 1.2 % 이하)
 ```
 
