@@ -17,6 +17,7 @@ import type { Play } from './play';
 import type { Shopping } from './shopping';
 import type { Climb } from './climb';
 import type { Victim } from './victims';
+import { level } from './level';
 import { won } from './goods';
 import { Storefronts, type StoreSite, type StreetCvs } from '../render/storefront';
 
@@ -115,7 +116,7 @@ export class Stores {
       if (!c || c.gone) continue;
       const w = c.w;
       const dx = px - w.x, dz = pz - w.z, dist = Math.hypot(dx, dz);
-      const near = this.fronts.inside(s, px, pz, -0.4) || (dist < 6 && this.fronts.local(s, px, pz)[1] > -3);
+      const near = level.with(0) && (this.fronts.inside(s, px, pz, -0.4) || (dist < 6 && this.fronts.local(s, px, pz)[1] > -3));
       // a gun on the clerk: hands up, then the till
       const toClerk = Math.atan2(-dx, -dz);
       const aimed = near && dist < 9 && (this.forceAim > 0 || (this.d.aiming() && Math.abs(wrap(yaw - toClerk)) < 0.45));

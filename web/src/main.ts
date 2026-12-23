@@ -26,6 +26,7 @@ import { surveyedLooks } from './render/signfill';
 import { loadHumans, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
+import { level } from './play/level';
 import { Ragdolls, RAG, useCarHalf } from './play/ragdoll';
 import { Provocations, type ProvokeKind } from './play/provoke';
 import { Buzz, postViral } from './phone/buzz';
@@ -136,7 +137,8 @@ const RESUME_KEY = 'kta.resume';
 /** The game saved in this browser (?fresh starts over without it; benchmarks never use it). */
 const saved = params.has('fresh') || BENCH ? null : loadSave();
 const resume = (() => {
-  type Resume = { x: number; z: number; yaw: number; hours: number; day: number; money: number; weather: Weather; climate?: ClimateSave; car?: { t: number; color: number; v: number; yaw: number } };
+  // (y: the deck he stood on; down: where he was in a station, gone back to once it is built)
+  type Resume = { x: number; z: number; y?: number; down?: { x: number; y: number; z: number } | null; yaw: number; hours: number; day: number; money: number; weather: Weather; climate?: ClimateSave; car?: { t: number; color: number; v: number; yaw: number } };
   try {
     const raw = sessionStorage.getItem(RESUME_KEY);
     sessionStorage.removeItem(RESUME_KEY);
@@ -561,7 +563,7 @@ async function boot() {
   world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
   world.stream.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
   signLayer.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
-  if (resumeHere) game.spawn(resumeHere.x, resumeHere.z);
+  if (resumeHere) game.spawn_at(resumeHere.x, resumeHere.z, resumeHere.y ?? 0);
   else game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
   await pause('HUD');
 
@@ -785,6 +787,19 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const mapAt = (): [number, number, number] => {
     const r = ride.pos();
     return r ? [r.x, r.z, pv[3] + r.yaw] : [pv[0], pv[2], pv[3]];
+  };
+  /** Where in a station (under or over the street) or on which train he is, for the HUD; '' outside. */
+  const stationPlace = () => {
+    if (level.place === 'train') return `${LINES[ride.line]?.ko ?? '지하철'} 열차 안`;
+    if (level.place !== 'station' && level.place !== 'aloft') return '';
+    let at = '', bd = Infinity;
+    for (const s of station.stops) {
+      for (const [p, what] of [[s.platform, `${LINES[s.line]?.ko ?? ''} 승강장`], [s.concourse, '대합실']] as const) {
+        const on = Math.abs(p.y - pv[1]) < 0.7, d = Math.hypot(p.x - pv[0], p.z - pv[2]) + (on ? 0 : 60);
+        if (d < bd) (bd = d), (at = `${s.name.replace(/역$/, '')}역 ${on ? what : '안'}`);
+      }
+    }
+    return at;
   };
   // Somebody else starts it (play/provoke.ts): elders, the 노약자석, a drunk at night. Filmed
   // retaliation goes round on 웅성, the phone's trending-clip app.
@@ -1402,6 +1417,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // chase or on the ground, the last quiet spot on the street is kept as the position.
   const safe = { x: resumeHere?.x ?? NaN, z: resumeHere?.z ?? NaN, yaw: resumeHere?.yaw ?? 0 };
   let saveT = 0;
+  /** Where he last stood in the street (t 0: not yet). */
+  const upAt = { x: 0, z: 0, t: 0 };
+  /** The station he was in before the page was loaded anew, until it is built or he walks off. */
+  let backDown = resumeHere?.down ? { ...resumeHere.down, fx: resumeHere.x, fz: resumeHere.z } : null;
   const saveNow = () => {
     if (BENCH || params.has('nosave')) return;
     const quiet = pv[1] > -0.3 && play.stars === 0 && play.state === 'play' && !bm.inside && !game.underground();
@@ -1459,7 +1478,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     saveSettings();
     try {
-      sessionStorage.setItem(RESUME_KEY, JSON.stringify({ x: bm.inside ? bm.inside.x + bm.inside.nx * 1.2 : pv[0], z: bm.inside ? bm.inside.z + bm.inside.nz * 1.2 : pv[2], yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather, climate: climate.save() }));
+      // In a train or a station the page comes back up in the street, where he last stood there
+      // (the core's own place for him in a train is a room off the map); from a station he is put
+      // back down once it is built.
+      const below = game.underground() || ride.inside;
+      const m = mapAt();
+      const at = bm.inside
+        ? { x: bm.inside.x + bm.inside.nx * 1.2, z: bm.inside.z + bm.inside.nz * 1.2 }
+        : below
+          ? { x: upAt.t ? upAt.x : m[0], z: upAt.t ? upAt.z : m[1], down: ride.inside ? null : { x: pv[0], y: pv[1], z: pv[2] } }
+          : { x: pv[0], z: pv[2], y: level.place === 'deck' || level.place === 'cutting' ? pv[1] : 0 };
+      sessionStorage.setItem(RESUME_KEY, JSON.stringify({ ...at, yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather, climate: climate.save() }));
     } catch {
       /* no session storage: start from the usual spot */
     }
@@ -1670,6 +1699,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const crowdView = () => new Float32Array(memory.buffer, game.crowd_ptr(), game.crowd_count() * 4);
   const pedYView = () => new Float32Array(memory.buffer, game.ped_y_ptr(), game.crowd_count());
   let pv = playerView();
+  level.bind(game, () => pv);
   let cv = crowdView();
   let yv = pedYView();
 
@@ -2155,6 +2185,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     stationRaw: () => ({ spaces: Array.from(game.under_spaces()), walls: Array.from(game.under_walls()) }),
     /** Debug: stand at (x, z) on the underground floor nearest height y (stairs, passages). */
+    /** The player's level (play/level.ts), and putting him on one: a deck, a hall, the street. */
+    level,
+    putAt: (x: number, z: number, y: number) => (station.ensure(x, z), game.spawn_at(x, z, y)),
     placeUnder: (x: number, z: number, y: number) => (station.ensure(x, z), game.place_under(x, z, y)),
     /** Debug: the transfers between lines (core station_links.rs): figures and way (x, z, floor y) of each. */
     links: () => {
@@ -2899,6 +2932,18 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       cv = crowdView();
       yv = pedYView();
     }
+    if (backDown) {
+      const b = backDown;
+      if (Math.hypot(pv[0] - b.fx, pv[2] - b.fz) > 6 || play.driving) backDown = null;
+      else if (stationReady) {
+        backDown = null;
+        station.ensure(b.x, b.z);
+        game.place_under(b.x, b.z, b.y);
+      }
+    }
+    // Which level he is on, height included: what everything near him asks (play/level.ts).
+    level.update(ride.inside, !!bm.inside);
+    if (level.place === 'street' && !play.driving && play.state === 'play') (upAt.x = pv[0]), (upAt.z = pv[2]), (upAt.t = 1);
     // Driving, police, wanted level, health (before the core step: it places the player).
     play.update(dt, input.bits, { brake: input.held('Space') }, pv, cv, yv);
     mark('play');
@@ -2915,8 +2960,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         // (nor one the player stands on or is climbing onto: play/climb.ts)
         if (!play.driving && free.above(c)) continue;
         if (acts?.ignoreCar(c)) continue;
-        // On a deck overhead or in a tunnel below: another road.
-        if (Math.abs((c.y ?? 0) - pv[1]) > 2.5 && c.y) continue;
+        // On a deck overhead or in a tunnel below: another road (or the street, from up there).
+        if (!level.same(c.y, pv[1])) continue;
         // Street vehicles do not block a player below ground (only a bike taken down the stair does).
         if (pv[1] < -1.5 && !(c as { under?: boolean }).under) continue;
         const h = CAR_HALF[c.t];
@@ -2995,7 +3040,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const c = play.car;
       let siren: { d: number; pan: number } | null = null;
       for (const p of play.police) {
-        const d = Math.hypot(p.x - pv[0], p.z - pv[2]);
+        const d = Math.hypot(p.x - pv[0], ((p as { y?: number }).y ?? 0) - pv[1], p.z - pv[2]);
         if (d < 160 && (!siren || d < siren.d)) {
           // Pan: the car's bearing against the camera's right-hand side.
           const ang = Math.atan2(p.x - camera.position.x, p.z - camera.position.z) - (input.yaw + Math.PI);
@@ -3004,10 +3049,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       }
       audio.update(dt, {
         car: c ? { t: c.t, v: c.v, throttle: play.throttle, brake: play.brakeHeld, steer: play.steerIn, slip: (c as { slip?: number }).slip ?? 0 } : null,
-        onFoot: !c && play.state === 'play' ? { speed: pv[4], phase: people.heroPhase, under: game.underground() || !!bm.inside } : null,
+        // (an elevated station stands in the open: the city is heard there)
+        onFoot: !c && play.state === 'play' ? { speed: pv[4], phase: people.heroPhase, under: (game.underground() && pv[1] < 0.5) || !!bm.inside } : null,
         siren: play.stars > 0 ? siren : null,
         traffic: traffic.cars.length / 72,
-        under: game.underground() || !!bm.inside,
+        under: (game.underground() && pv[1] < 0.5) || !!bm.inside,
         horn: !!c && input.held('KeyE'),
         heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
       });
@@ -3026,6 +3072,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       cv = crowdView();
       yv = pedYView();
     }
+    level.update(ride.inside, !!bm.inside); // (he has moved: down a stair, off a train)
     const px = pv[0];
     // (in a bus the hero and the camera stand on its floor; the core keeps him on the road)
     const py = pv[1] + busRide.lift;
@@ -3235,7 +3282,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 0.95, k);
       scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.12, k);
     }
-    fill.position.set(px + Math.sin(input.yaw) * 2.0, 3.2, pz + Math.cos(input.yaw) * 2.0);
+    fill.position.set(px + Math.sin(input.yaw) * 2.0, Math.max(0, py) + 3.2,pz + Math.cos(input.yaw) * 2.0);
     fill.intensity = env.night.value * 5;
     // A zero-intensity light still costs every lit pixel: drop it in daylight.
     fill.visible = env.night.value > 0.01;
@@ -3244,7 +3291,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // A fence at every black-market door: stop a stolen vehicle there and he names a price.
     fenceCd = Math.max(0, fenceCd - dt);
     {
-      const s = play.driving ? bm.siteNear(px, pz, 13) : null;
+      const s = play.driving && level.street ? bm.siteNear(px, pz, 13) : null;
       if (s && !fenceSite) {
         const q = play.fenceQuote();
         hud.toast(q ? `철문 안에서: "그 차, ₩${q.toLocaleString('ko-KR')} 쳐 줄게." · 세우고 G` : '철문 안에서: "그런 건 안 받아."', 3000);
@@ -3334,7 +3381,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...(acts?.walkers() ?? [])], camera);
+    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 || aloft ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...(acts?.walkers() ?? [])], camera);
     people.addRiders(dt, riderBuf, free.riders(riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf))), camera);
     carried.update();
     mark('traffic');
@@ -3533,7 +3580,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     if (now - lastHud > 100) {
       lastHud = now;
-      hud.update(hours, dayIndex, play.money, riding ? wpx : sx, riding ? wpz : sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff, airLine());
+      hud.update(hours, dayIndex, play.money, riding ? wpx : sx, riding ? wpz : sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff, airLine(), stationPlace());
       hud.setReticle(aimK > 0.5 && wspec.ranged);
       // From the hip (and from the driver's seat): a mark on whoever the next round would go to.
       const hipGun = wspec.ranged && play.state === 'play' && !phone.open && !wmap.open && (play.driving ? DRIVE_BY.has(play.arsenal.cur) : aimK < 0.5);

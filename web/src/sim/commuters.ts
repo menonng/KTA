@@ -9,6 +9,7 @@
 // joints, walked in straight lines. Inside a concourse the platform-stair wells are walked round.
 import type { Walker } from '../render/humans';
 import { edgeOf, inOf, sidePlat } from './platform';
+import { level } from '../play/level';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 
@@ -629,7 +630,7 @@ export class Commuters {
    * open stairs near by.
    */
   walkers(px: number, py: number, pz: number): Walker[] {
-    if (py < -0.3) return this.list;
+    if (py < -0.3 || level.place === 'aloft') return this.list;
     return this.list.filter((c) => c.y > -5 && Math.abs(c.x - px) < 60 && Math.abs(c.z - pz) < 60);
   }
 }
