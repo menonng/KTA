@@ -81,17 +81,30 @@ export class PropStreamer {
     for (const [key, v] of this.loaded) {
       const [cx, cz] = this.available.get(key)!;
       const d = Math.hypot((cx + 0.5) * CELL - x, (cz + 0.5) * CELL - z) - CELL * 0.7;
-      if (d > this.radius + 70) {
-        if (v.mesh) {
-          this.scene.remove(v.mesh);
-          v.mesh.geometry.dispose();
-        }
-        this.models?.remove('cell:' + key);
-        this.kit?.drop(key);
-        this.bytes -= v.bytes;
-        this.loaded.delete(key);
-      }
+      if (d > this.radius + 70) this.drop(key, v);
     }
+  }
+
+  private drop(key: string, v: { mesh: THREE.Mesh | null; bytes: number }) {
+    if (v.mesh) {
+      this.scene.remove(v.mesh);
+      v.mesh.geometry.dispose();
+    }
+    this.models?.remove('cell:' + key);
+    this.kit?.drop(key);
+    this.bytes -= v.bytes;
+    this.loaded.delete(key);
+  }
+
+  /** Make the loaded cells touching [x0, z0, x1, z1] again (the core's buildings there have other pads). */
+  reload([x0, z0, x1, z1]: readonly number[]) {
+    for (const [key, v] of [...this.loaded]) {
+      const [cx, cz] = this.available.get(key)!;
+      if (cx * CELL > x1 || (cx + 1) * CELL < x0 || cz * CELL > z1 || (cz + 1) * CELL < z0) continue;
+      this.drop(key, v);
+      this.load(key);
+    }
+    this.models?.flush();
   }
 
   private load(key: string) {
@@ -127,6 +140,8 @@ export class PropStreamer {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true).onUpload(disposeArray));
     g.setAttribute('color', new THREE.BufferAttribute(col, 4, true).onUpload(disposeArray));
+    // (on sloping land: what is on a building goes up with it, render/terrain.ts)
+    if (d[9]) g.setAttribute('ktaPad', new THREE.BufferAttribute(new Float32Array(buf, d[8], d[9]).slice(), 2).onUpload(disposeArray));
     g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
     g.computeBoundingSphere();
     (g.getAttribute('position') as THREE.BufferAttribute).onUpload(disposeArray);

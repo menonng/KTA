@@ -806,6 +806,11 @@ const DECADE: Record<Decade, { speed: number; height: [number, number]; grey: nu
   '60s': { speed: 0.86, height: [0.965, 0.963], grey: 0.65 },
   '70up': { speed: 0.74, height: [0.948, 0.938], grey: 0.9 },
 };
+/** `People.poseOf`: on a bench; a child skipping along. */
+export const SEATED = 1, SKIPS = 2;
+/** The hips of someone on a street bench over the ground (its top at 0.455-0.485 m). */
+const BENCH_HIP = 0.54;
+
 /** Pace of the build on top of the age (heavy people walk a little slower). */
 const STYLE_SPEED: Record<string, number> = { adult: 1, young: 1, heavy: 0.93, old: 1, child: 1 };
 
@@ -921,6 +926,12 @@ export class People {
   ageOf: Uint8Array;
   /** What each pedestrian is doing with their hands (render/acts.ts ACT; set by sim/streetlife.ts). */
   actOf: Uint8Array;
+  /** What the whole body does (sim/streetlife.ts): 0 stands or walks, SEATED, SKIPS; how far down onto the seat. */
+  poseOf: Uint8Array;
+  sitW: Float32Array;
+  private canSit: Uint8Array;
+  /** Looks at the protagonist whatever they are doing (sim/regard.ts): 1. */
+  heed: Uint8Array;
   /** Head turn each pedestrian wants on top of the act (yaw, pitch), e.g. a photo of a landmark. */
   private upAct: Uint8Array;
   private upW: Float32Array;
@@ -1061,6 +1072,10 @@ export class People {
     this.upAct = new Uint8Array(count);
     this.upW = new Float32Array(count);
     this.sway = new Float32Array(count);
+    this.poseOf = new Uint8Array(count);
+    this.sitW = new Float32Array(count);
+    this.canSit = new Uint8Array(count);
+    this.heed = new Uint8Array(count);
     this.crowdRec = new Float32Array(count * 8);
     this.crowdFrame = new Uint32Array(count);
     // Age and sex mix from the region's living population (data/regions.json).
@@ -1075,6 +1090,12 @@ export class People {
     const totalW = weights.reduce((a, b) => a + b, 0) || 1;
     this.speedOf = new Float32Array(count);
     this.ageOf = new Uint8Array(count);
+    const mix = (i: number, k: number) => {
+      let t = Math.imul(i + 1 + k * 7919, 0x9e3779b1);
+      t = Math.imul(t ^ (t >>> 16), 0x85ebca6b);
+      t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35);
+      return ((t ^ (t >>> 16)) >>> 0) / 4294967296;
+    };
     const hh = (i: number, k: number) => (Math.imul(i + 1 + k * 7919, 2654435761) >>> 0) / 4294967296;
     const picks: { pick: number; key: number }[] = [];
     for (let i = 0; i < count; i++) {
@@ -1091,7 +1112,12 @@ export class People {
       // The core keeps only the first N pedestrians out when the street is quiet: children and
       // older people sort towards the end, so they are the first to go home at night.
       const st = kinds.crowd[pick].style;
-      picks.push({ pick, key: hh(i, 5) * (st === 'child' ? 3 : st === 'old' ? 2 : 1) });
+      // More than half the children keep the middle of the list: out by day with a grown-up
+      // (sim/families.ts), and still gone at night.
+      // (`mix`, not `hh`: hh(i, 5) follows hh(i, 0), which chose the body, so that a quiet street
+      // was peopled by the first few kinds of the list only.)
+      const key = st === 'child' && mix(i, 1) < 0.6 ? 0.25 + 0.4 * mix(i, 0) : mix(i, 0) * (st === 'child' ? 3 : st === 'old' ? 2 : 1);
+      picks.push({ pick, key });
     }
     picks.sort((a, b) => a.key - b.key);
     for (let i = 0; i < count; i++) {
@@ -1240,9 +1266,10 @@ export class People {
       const dp = Math.hypot(dxp, dzp);
       let wantY = 0, wantP = 0;
       const busy = this.actOf[i] !== 0 && this.actOf[i] !== 19 && this.actOf[i] !== 20;
-      if (dp < 5.5 && dp > 0.4 && !busy && ((i * 0.754877) % 1) < 0.5) {
+      const heed = this.heed[i] !== 0;
+      if (heed || (dp < 5.5 && dp > 0.4 && !busy && ((i * 0.754877) % 1) < 0.5)) {
         const relp = wrap(Math.atan2(dxp, dzp) - pyaw);
-        if (Math.abs(relp) < 1.9) {
+        if (Math.abs(relp) < (heed ? 2.4 : 1.9)) {
           wantY = THREE.MathUtils.clamp(relp, -1.1, 1.1);
           wantP = 0.08;
         }
@@ -1279,6 +1306,9 @@ export class People {
       this.prevX[i] = x;
       this.prevZ[i] = z;
       if (dt > 1e-4 && moved < 1.5) this.paceOf[i] = ease(this.paceOf[i], moved / dt, 8, dt);
+      // (sitting down and getting up go on unseen: nobody lowers himself anew as the camera turns)
+      const seated = this.poseOf[i] === SEATED;
+      if (seated || this.sitW[i] > 0) this.sitW[i] = Math.min(1, Math.max(0, this.sitW[i] + (seated ? dt : -dt) / 0.9));
       this.sphere.center.set(x, 0.9, z);
       this.sphere.radius = 1.1;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
@@ -1289,6 +1319,25 @@ export class People {
       const wc = this.walkOf[i];
       const u = crowd[o + 3] / (1.9 * layer.kind.stride[wc]);
       let [ra, rb, f] = layer.rows(wc, u);
+      let y = crowdY[i] ?? 0;
+      // Standing: weight on both feet, not frozen in mid-stride.
+      const wMove = smooth(0.08, 0.6, this.paceOf[i]);
+      if (wMove < 0.999) {
+        const ui = this.gazeT / layer.kind.clipSecs.idle + ((i * 0.618) % 1);
+        if (wMove < 0.001) [ra, rb, f] = layer.rows('idle', ui);
+        else [rb, f] = [layer.rows('idle', ui)[0], 1 - wMove];
+      }
+      const pose = this.poseOf[i];
+      if (this.sitW[i] > 0) {
+        // Down onto a bench and up again (the core moves the hips over the seat meanwhile).
+        const w = this.sitW[i];
+        const e = w * w * (3 - 2 * w), us = this.gazeT / 10 + ((i * 0.618) % 1);
+        if (e > 0.999) [ra, rb, f] = layer.rows('sit', us);
+        else [rb, f] = [layer.rows('sit', us)[0], e];
+        y += e * (BENCH_HIP - 0.5 * this.scaleOf[i]);
+      }
+      // A skip: off the ground at every step.
+      if (pose === SKIPS) y += 0.07 * Math.abs(Math.sin(u * 2 * Math.PI));
       // Running for their lives: the run cycle at their pace, chest forward.
       const wRun = smooth(2.1, 3.1, this.paceOf[i]);
       let pitch = 0;
@@ -1308,9 +1357,9 @@ export class People {
       } else this.upW[i] = Math.min(1, this.upW[i] + dt * 2.5);
       const act = this.upAct[i], uclip = ACT_CLIP[act];
       const uw = uclip && lod < 2 && layer.kind.clipFrames[uclip] ? this.upW[i] : 0;
-      const kLook = 1 - uw * 0.85;
+      const kLook = heed ? 1 : 1 - uw * 0.85;
       // A drunk walk home sways from side to side (sim/streetlife.ts sets `sway`).
-      layer.add(lod, x, crowdY[i] ?? 0, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] * (1 - wRun) * kLook : 0, lod < 2 ? this.lookP[i] * kLook : 0, this.sway[i] ? this.sway[i] * Math.sin(this.gazeT * 1.7 + i) : 0, pitch, 0.9);
+      layer.add(lod, x, y, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] * (1 - wRun) * kLook : 0, lod < 2 ? this.lookP[i] * kLook : 0, this.sway[i] ? this.sway[i] * Math.sin(this.gazeT * 1.7 + i) : 0, pitch, 0.9);
       if (this.wearFn) this.wearCrowd(layer, i);
       const cr = this.crowdRec, co = i * 8;
       cr[co] = ra;
@@ -1350,6 +1399,12 @@ export class People {
     const k = this.layers[kind].kind;
     const scale = (k.style === 'child' ? 0.95 : k.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
     return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1) + (k.style === 'old' ? 2 * (GREY_LEVELS - 1) : 0) };
+  }
+
+  /** Who can be drawn on a bench: 1 each (the bulky winter coats have no seated shape). */
+  sitters(): Uint8Array {
+    for (let i = 0; i < this.count; i++) this.canSit[i] = this.seatable.includes(this.kindOf[i]) && this.layers[this.kindOf[i]].kind.clipFrames.sit !== undefined ? 1 : 0;
+    return this.canSit;
   }
 
   /** Sex, build and age group of crowd pedestrian `i` (who is elderly, who is a middle-aged man). */

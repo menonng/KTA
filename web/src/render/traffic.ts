@@ -4,7 +4,8 @@
 // Traffic drives on the right along lanes offset from the road centre lines
 // (minimap_roads). Lanes are trimmed short of their ends and joined to a
 // following lane with a cubic curve through the junction. Each car keeps a
-// gap to whatever is ahead in its path (other cars, the player, pedestrians),
+// gap to whatever is ahead in its path (other cars, the player, pedestrians), stops
+// before a crossing somebody is on (sim/crossings.ts),
 // with a tie-break so two cars blocking each other at a junction cannot both
 // wait forever.
 
@@ -66,6 +67,9 @@ export interface Lane {
   kerbHalts?: { s: number; x: number; z: number }[];
   /** Signal-controlled stop line on this lane: distance along it, site, group. */
   stop?: { s: number; site: number; group: number };
+  /** Crossings painted over this lane, in order: distance along it, which one, where along the
+   * crossing (from its first end) the lane runs, half its extent along the lane. */
+  zebras?: { s: number; c: number; at: number; hl: number }[];
 }
 
 interface Mover {
@@ -96,6 +100,8 @@ interface Mover {
   terminus?: boolean;
   /** A route to follow (sim/taxi.ts): the lanes to take at the next junctions, in order. */
   path?: number[];
+  /** Stopping for people on a crossing. */
+  yielding?: boolean;
   /** Pull up with the car's middle at distance `s` of lane `lane` (a taxi at the kerb). */
   pull?: { lane: number; s: number };
 }
@@ -512,6 +518,85 @@ export class Traffic {
    * pass kerb stops otherwise, as before. */
   wantsKerb: (c: Mover, x: number, z: number) => boolean = () => false;
 
+  /** The crossings (sim/crossings.ts; 9 numbers each), and the people on them now (5 each). */
+  private crossings: Float32Array | null = null;
+  crossers: Float32Array | null = null;
+  crosserCount = 0;
+  private onBend = [new THREE.Vector2(), new THREE.Vector2()];
+  /** Debug: how often a car began to stop for people on a crossing. */
+  yields = 0;
+
+  /** Attach the painted crossings: where each lane runs over one. */
+  setCrossings(data: Float32Array) {
+    this.crossings = data;
+    for (let c = 0; c * 9 < data.length; c++) {
+      const [ax, az, bx, bz, hl] = data.subarray(c * 9, c * 9 + 5);
+      const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+      const seen = new Set<number>();
+      // (lane pieces are filed by their middle: the cells round the crossing's ends and middle)
+      for (const f of [0, 0.5, 1]) {
+        const cx = Math.floor((ax + (bx - ax) * f) / SPAWN_CELL), cz = Math.floor((az + (bz - az) * f) / SPAWN_CELL);
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const id of this.cellPieces.get(cellKey(cx + i, cz + j)) ?? []) seen.add(this.pieceLane[id]);
+      }
+      for (const li of seen) {
+        const L = this.lanes[li];
+        for (let i = 0; i + 3 < L.pts.length; i += 2) {
+          // the lane segment p + d t against the crossing's centre line
+          const px = L.pts[i] - ax, pz = L.pts[i + 1] - az;
+          const dx = L.pts[i + 2] - L.pts[i], dz = L.pts[i + 3] - L.pts[i + 1];
+          const side = px * uz - pz * ux, step = dx * uz - dz * ux;
+          if (Math.abs(step) < 1e-4) continue;
+          const t = -side / step;
+          if (t < 0 || t >= 1) continue;
+          const at = (px + dx * t) * ux + (pz + dz * t) * uz;
+          if (at < 0 || at > len) continue;
+          const seg = Math.hypot(dx, dz);
+          (L.zebras ??= []).push({ s: L.cum[i >> 1] + seg * t, c, at, hl: Math.min(4, hl * (seg / Math.abs(step))) });
+        }
+      }
+    }
+    for (const L of this.lanes) L.zebras?.sort((a, b) => a.s - b.s);
+  }
+
+  /**
+   * Room ahead of a car's nose up to the next crossing it has to stop at for people (1 m short of
+   * the paint): somebody in its way there, or who will be before it is past. 1e9: none.
+   */
+  private crossingGap(c: Mover, px: number, pz: number): number {
+    const data = this.crossings;
+    if (!data) return 1e9;
+    const on = c.lane >= 0;
+    const zs = this.lanes[on ? c.lane : c.nextLane]?.zebras;
+    if (!zs) return 1e9;
+    const [hw, hl] = CAR_HALF[c.t];
+    const from = on ? c.s : -(1 - c.cu) * c.clen;
+    const v = Math.max(c.v, 2.5);
+    for (const z of zs) {
+      const d = z.s - z.hl - from - hl;
+      if (d < -0.6) continue; // on it already, or past
+      if (d > 7 + c.v * 2) break;
+      const time = (d + 2 * z.hl + 2 * hl) / v + 0.6, reach = hw + 0.8;
+      const o = z.c * 9;
+      const ax = data[o], az = data[o + 1], len = Math.hypot(data[o + 2] - ax, data[o + 3] - az);
+      const ux = (data[o + 2] - ax) / len, uz = (data[o + 3] - az) / len;
+      let hold = false;
+      const w = this.crossers;
+      for (let k = 0; w && !hold && k < this.crosserCount * 5; k += 5) {
+        if (w[k] !== z.c) continue;
+        const at = (w[k + 1] - ax) * ux + (w[k + 2] - az) * uz - z.at;
+        const go = w[k + 3] * ux + w[k + 4] * uz;
+        hold = Math.abs(at) < reach || (at * go < 0 && Math.abs(at) - reach < Math.max(Math.abs(go), 0.8) * time);
+      }
+      if (!hold && this.playerBox[0] < 0.6) {
+        // the player on foot counts as anybody else
+        const x = px - ax, zz = pz - az, at = x * ux + zz * uz;
+        hold = Math.abs(x * uz - zz * ux) < z.hl + 0.4 && at > 0.3 && at < len - 0.3 && Math.abs(at - z.at) < reach + 2.2;
+      }
+      if (hold) return d - 1;
+    }
+    return 1e9;
+  }
+
   /** Take a car out of the traffic (the player carjacks it). */
   take(c: Mover) {
     const i = this.cars.indexOf(c);
@@ -833,11 +918,36 @@ export class Traffic {
       }
       for (const o of this.obstacles) if (Math.abs(o.x - c.x) < 40 && Math.abs(o.z - c.z) < 40) test(o.x, o.z, o.hw, o.hl, -4);
       if (crowd) {
+        // Turning, the car goes where its curve goes, not where the nose points: whoever is there.
+        const bend = c.lane < 0 && c.curve ? c.curve : null;
+        if (bend) {
+          bend.getPointAt(Math.min(1, c.cu + (hlI + 0.9) / c.clen), this.onBend[0]);
+          bend.getPointAt(Math.min(1, c.cu + (hlI + 2.2) / c.clen), this.onBend[1]);
+        }
         for (let k = 0; k < crowd.length; k += 4) {
           const x = crowd[k];
           const z = crowd[k + 1];
-          if (Math.abs(x - c.x) > 30 || Math.abs(z - c.z) > 30) continue;
+          // People walk the pavements and wait at the kerbs: only somebody right in front of the
+          // nose stops a car there (those on the crossings: below, and crossingGap).
+          if (Math.abs(x - c.x) > 9 || Math.abs(z - c.z) > 9) continue;
+          if (bend) {
+            const r = (hwI + 0.4) ** 2;
+            for (let q = 0; q < 2; q++) {
+              const p = this.onBend[q], g = q ? 1.6 : 0.4;
+              if ((x - p.x) ** 2 + (z - p.y) ** 2 < r && g < gap) {
+                gap = g;
+                by = -3;
+              }
+            }
+          }
+          const rx = x - c.x, rz = z - c.z, al = rx * hx + rz * hz;
+          if (al > hlI + 2.6 || Math.abs(rx * hz - rz * hx) > hwI + 0.4) continue;
           test(x, z, 0.35, 0.35, -3);
+        }
+        const w = this.crossers;
+        for (let k = 0; w && k < this.crosserCount * 5; k += 5) {
+          if (Math.abs(w[k + 1] - c.x) > 30 || Math.abs(w[k + 2] - c.z) > 30) continue;
+          test(w[k + 1], w[k + 2], 0.35, 0.35, -3);
         }
       }
       (c as Mover & { gap: number }).gap = gap;
@@ -849,6 +959,15 @@ export class Traffic {
       // Mutual block (two cars nose to nose across a junction): the lower index goes.
       if (c.blockedBy >= 0 && cars[c.blockedBy].blockedBy === i && i < c.blockedBy) gap = 1e9;
       const L = c.lane >= 0 ? this.lanes[c.lane] : null;
+      if (c !== this.rider || c.v > 0) {
+        // People on a crossing ahead (turning into a street, or at a zebra): they go first.
+        const g = this.crossingGap(c, px, pz);
+        if (g < 1e8) {
+          if (!c.yielding) this.yields++;
+          c.yielding = true;
+          gap = Math.min(gap, g + 2.2);
+        } else c.yielding = false;
+      }
       // Red (or a yellow there is room to stop for): the stop line is an obstacle.
       if (L?.stop && this.signals && c.s < L.stop.s + 0.3) {
         const st = this.signals.state(L.stop.site, L.stop.group);
