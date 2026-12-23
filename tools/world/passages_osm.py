@@ -60,13 +60,17 @@ def main():
     covered = list(ways(os.path.join(raw, "covered.json")))
     # (the other carriageway of a street tagged as covered on one side only)
     names = [(t["name"], xz(p[len(p) // 2])) for _, t, p in covered if "name" in t and t.get("covered") == "yes"]
+    building = lambda t: t.get("tunnel") in ("building_passage", "covered") or t.get("covered") in ("yes", "arcade")
+    twins = lambda t, near: t.get("tunnel") == "yes" and any(n == t.get("name") and min(math.dist(c, q) for q in near) < 30 for n, c in names)
+    # (and a side street that comes out onto one of those under the building: at street level too)
+    under = {q for _, t, p in covered if t["highway"] in KIND and (building(t) or twins(t, [xz(q) for q in p])) for q in p}
     for i, t, p in covered:
         k = KIND.get(t["highway"], 0)
-        passage = t.get("tunnel") in ("building_passage", "covered") or t.get("covered") in ("yes", "arcade")
+        passage = building(t)
         plain = t.get("tunnel") == "yes" and not t.get("layer", "0").startswith("-")
         private = t.get("service") in ("parking_aisle", "driveway")
         near = [xz(q) for q in p]
-        twin = t.get("tunnel") == "yes" and any(n == t.get("name") and min(math.dist(c, q) for q in near) < 30 for n, c in names)
+        twin = twins(t, near) or (t.get("tunnel") == "yes" and (p[0] in under or p[-1] in under))
         if not k or not (passage or plain or twin) or (private and t.get("layer", "0").startswith("-")):
             continue
         ow = t.get("oneway", "") in ("yes", "1", "true", "-1")

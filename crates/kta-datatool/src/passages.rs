@@ -314,6 +314,18 @@ pub fn patch_passages(args: &[String]) {
             });
         }
     }
+    // (A tunnel that comes out onto one of these, but goes nowhere itself: its lining would stand
+    // in the street.)
+    for m in maps.iter_mut() {
+        m.tunnels.retain(|u| {
+            let onto = |p: P2| tagged.iter().any(|w| line_dist(p, &w.pts) < 0.5);
+            let stub = onto(u.pts[0]) || onto(u.pts[u.pts.len() - 1]);
+            if stub {
+                eprintln!("  tunnel onto a street at grade taken out: ({:.0}, {:.0}), {:.0} m", u.pts[0][0], u.pts[0][1], length(&u.pts));
+            }
+            !stub
+        });
+    }
     // Two carriageways side by side under one building: what stands between them is posts, not a
     // slice of the building.
     let mut extra: Vec<(P2, P2, f32)> = Vec::new();

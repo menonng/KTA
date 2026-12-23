@@ -287,9 +287,7 @@ export function freedom(d: FreedomDeps) {
       },
       gaps: () => gaps.count,
       /** The streets through buildings (render/passages.ts). */
-      get passages() {
-        return passages;
-      },
+      passages: { stats: () => passages?.stats() ?? null },
       /** The piloti car parks (render/piloti.ts): stats, list(r), buildNow() after a teleport. */
       piloti: {
         stats: () => piloti?.stats() ?? null,
