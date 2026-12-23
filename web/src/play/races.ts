@@ -222,7 +222,8 @@ export class Races {
     const place = this.trial ? 1 : 1 + this.runners.filter((q) => q.done > 0).length;
     const best = r.best === 0 || this.t < r.best;
     let prize = this.trial ? 0 : Math.round((this.prize(l) * (RACE.share[place - 1] ?? 0)) / 1000) * 1000;
-    if (best && r.best > 0) prize += RACE.record;
+    // (the bonus for a new best time is for staked races, not for free runs alone)
+    if (best && r.best > 0 && !this.trial) prize += RACE.record;
     r.runs++;
     if (!this.trial && place === 1) r.wins++;
     if (best) r.best = this.t;

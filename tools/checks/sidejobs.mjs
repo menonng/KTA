@@ -1,5 +1,8 @@
-// The side activities end to end (play/sidejobs.ts), driven by script with synthetic 30 Hz frames.
-//   node sidejobs.mjs <port> <tag> <quality> <scenes: taxi,dodge,race,day,shop,phone,front,edge> [extra query] [time] [tc]
+// The side activities end to end (play/sidejobs.ts), stepped by script with synthetic 30 Hz frames.
+// The player's car is not steered: it is SET DOWN along the lanes point by point (T.glide), traffic in
+// its way is taken off, and the game's own code steps in between (pick-up, meter, gates, prizes).
+// It says nothing about how the driving feels. KEY=1 takes only the last picture of a scene.
+//   node sidejobs.mjs <port> <tag> <quality> <scenes: taxi,dodge,race,day,shop,phone,front,edge,nav> [extra query] [time] [tc]
 // Prints what happened (money before and after, states) and writes screenshots to the output folder.
 import fs from 'node:fs';
 import { chromium, launch, outDir } from './pw.mjs';
@@ -19,6 +22,13 @@ try {
     let manual = false, q = [];
     window.requestAnimationFrame = (cb) => (manual ? (q.push(cb), q.length) : real(cb));
     window.__man = { start() { manual = true; }, stop() { manual = false; const cbs = q; q = []; for (const cb of cbs) real(cb); }, tick(ts) { const cbs = q; q = []; for (const cb of cbs) cb(ts); } };
+    // while stepped by hand, timers of a second and more (toasts) run on game time: a slow picture must not outlast them
+    const st = window.setTimeout.bind(window), ct = window.clearTimeout.bind(window), held = new Map();
+    let gt = 0, tid = -1;
+    window.setTimeout = (f, ms = 0, ...a) => (manual && ms >= 1000 && typeof f === 'function' ? (held.set(--tid, { at: gt + ms, f: () => f(...a) }), tid) : st(f, ms, ...a));
+    window.clearTimeout = (i) => (held.delete(i) ? undefined : ct(i));
+    window.__man.pass = (ms) => { gt += ms; for (const [i, h] of [...held]) if (h.at <= gt) { held.delete(i); h.f(); } };
+    window.__man.flush = () => { for (const [i, h] of [...held]) { held.delete(i); h.f(); } };
     window.__nodraw = false;
     const G = WebGL2RenderingContext.prototype;
     for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) {
@@ -109,112 +119,94 @@ try {
     const T = (window.__T = {
       L, near, path, sleep, hz: 30, log: [], frames: 0,
       begin() { man.start(); ts = performance.now(); },
-      end() { man.stop(); for (const c of ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space']) keys.delete(c); },
+      end() { man.stop(); man.flush(); for (const c of ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space']) keys.delete(c); },
       async tick(n = 1, draw = false) {
         // (an undrawn frame hides the whole scene: the game goes on, the renderer has nothing to do)
         window.__nodraw = !draw;
         k.scene.visible = draw;
-        for (let i = 0; i < n; i++) { ts += 1000 / this.hz; man.tick(ts); this.frames++; if (i % 6 === 5) await sleep(0); }
+        for (let i = 0; i < n; i++) { ts += 1000 / this.hz; man.pass(1000 / this.hz); man.tick(ts); this.frames++; if (i % 6 === 5) await sleep(0); }
         window.__nodraw = false;
         k.scene.visible = true;
         await sleep(0);
       },
-      /** Drive the player's car to (x, z) along the lanes; stops there. `until` ends it early. */
-      async drive(x, z, { vmax = 14, secs = 240, stop = 1, until = () => false, careful = true } = {}) {
-        let c = k.play.car, pts = path(c.x, c.z, c.yaw, x, z), seg = 0, stuck = 0, rev = 0;
-        if (!pts) return { ok: false, why: 'no path' };
-        const n0 = (k.crashlog || []).length, t1 = this.frames;
-        const set = (code, on) => (on ? keys.add(code) : keys.delete(code));
-        for (let f = 0; f < secs * this.hz; f++) {
-          c = k.play.car;
-          if (!c) return { ok: false, why: 'no car' };
-          if (until()) break;
-          while (seg < pts.length - 1 && Math.hypot(pts[seg][0] - c.x, pts[seg][1] - c.z) < 6 + Math.abs(c.v) * 0.25) seg++;
-          const tg = pts[seg];
-          let left = Math.hypot(tg[0] - c.x, tg[1] - c.z);
-          for (let i = seg; i + 1 < pts.length; i++) left += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-          const dEnd = Math.hypot(x - c.x, z - c.z);
-          let e = Math.atan2(tg[0] - c.x, tg[1] - c.z) - c.yaw;
-          e = Math.atan2(Math.sin(e), Math.cos(e));
-          // the bend coming up
-          let bend = 0, acc = 0;
-          for (let i = seg; i + 2 < pts.length && acc < 8 + Math.abs(c.v) * 2.2; i++) {
-            const a1 = Math.atan2(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), a2 = Math.atan2(pts[i + 2][0] - pts[i + 1][0], pts[i + 2][1] - pts[i + 1][1]);
-            bend += Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1)));
-            acc += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-          }
-          let want = Math.min(vmax, bend > 0.9 ? 4.5 : bend > 0.45 ? 7 : bend > 0.2 ? 10 : 99, Math.sqrt(Math.max(0, stop ? 2 * 1.6 * Math.max(0, left - 1) : 1e4)));
-          if (Math.abs(e) > 0.5) want = Math.min(want, 4);
-          if (careful) {
-            const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-            for (const o of [...k.play.d.traffic.cars, ...k.play.solids()]) {
-              const dx = o.x - c.x, dz = o.z - c.z, al = dx * fx + dz * fz, si = Math.abs(dx * fz - dz * fx);
-              if (al > 0 && al < 40 && si < 1.9) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, 2 * 2.2 * (al - 7.5)))));
-            }
-            // (someone crossing: a run-down pedestrian ends the trip, and rightly)
-            const { cv } = k.play.crowdNow;
-            for (let i = 0; i < cv.length; i += 4) {
-              const dx = cv[i] - c.x, dz = cv[i + 1] - c.z, al = dx * fx + dz * fz, si = Math.abs(dx * fz - dz * fx);
-              if (al > 0 && al < 30 && si < 2.2) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, 2 * 2.2 * (al - 5)))));
-            }
-          }
-          if (rev > 0) {
-            rev--;
-            set('KeyW', false); set('KeyS', true); set('KeyA', e < 0); set('KeyD', e > 0);
-          } else {
-            set('KeyA', e > 0.03); set('KeyD', e < -0.03);
-            set('KeyW', c.v < want - 0.3); set('KeyS', c.v > want + 0.6 && c.v > 0.2);
-            if (want < 0.6 && Math.abs(c.v) < 0.8) { set('KeyS', false); set('Space', true); } else set('Space', false);
-            stuck = Math.abs(c.v) < 0.3 && want > 2 ? stuck + 1 : 0;
-            if (stuck > 60) { rev = 40; stuck = 0; }
-          }
-          await this.tick(1);
-          c = k.play.car;
-          if (stop && c && (dEnd < stop + 8 || left < 2.5) && Math.abs(c.v) < 0.6) break;
-          if (!stop && c && dEnd < 12) break;
+      /**
+       * Set the player's car down along `pts` step by step: position, heading and velocity each frame,
+       * the game stepping in between. Speed by bends and braking distance; it waits for people in the way
+       * (as a run-down pedestrian rightly ends a trip), goes round race rivals, and takes traffic off.
+       */
+      async glide(pts, { vmax = 14, side = 3, brake = 2.4, acc = 2.2, secs = 300, stop = true, rivals = false, until = () => false } = {}) {
+        // a metre apart, corners rounded over some 12 m
+        let P = [];
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const [ax, az] = pts[i], [bx, bz] = pts[i + 1], d = Math.hypot(bx - ax, bz - az);
+          for (let s = 0; s < d; s += 1) P.push([ax + ((bx - ax) * s) / d, az + ((bz - az) * s) / d]);
         }
-        for (const q of ['KeyA', 'KeyD', 'KeyW', 'KeyS']) keys.delete(q);
-        c = k.play.car;
-        return { ok: true, secs: +((this.frames - t1) / this.hz).toFixed(1), knocks: (k.crashlog || []).slice(n0).map((q) => `${q.what} ${q.v.toFixed(1)}${q.crash ? '!' : ''}`), at: c ? [+c.x.toFixed(1), +c.z.toFixed(1)] : null, off: c ? +Math.hypot(x - c.x, z - c.z).toFixed(1) : null };
-      },
-      /** Drive a course (x, z arrays, 4 m apart) as fast as its bends allow, round what is in the way. */
-      async follow(l, { top = 19, side = 5, brake = 5, secs = 300, until = () => false } = {}) {
-        let i = 0, rev = 0, stuck = 0, lane = 0, max = 0;
-        const n0 = (k.crashlog || []).length, t1 = this.frames, set = (code, on) => (on ? keys.add(code) : keys.delete(code)), trace = [];
-        for (let f = 0; f < secs * this.hz && !until(); f++) {
+        P.push(pts[pts.length - 1]);
+        for (let r = 0; r < 3; r++) P = P.map((_, i) => { const w = Math.min(5, i, P.length - 1 - i); let x = 0, z = 0; for (let k = -w; k <= w; k++) { x += P[i + k][0]; z += P[i + k][1]; } return [x / (2 * w + 1), z / (2 * w + 1)]; });
+        const cum = [0];
+        for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+        const yaw = P.map((_, i) => { const a = P[Math.max(0, i - 2)], b = P[Math.min(P.length - 1, i + 2)]; return Math.atan2(b[0] - a[0], b[1] - a[1]); });
+        const lim = P.map((_, i) => { const a = Math.max(0, i - 3), b = Math.min(P.length - 1, i + 3), d = yaw[b] - yaw[a]; return Math.min(vmax, Math.sqrt(side / Math.max(1e-4, Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / Math.max(1, cum[b] - cum[a])))); });
+        if (stop) lim[lim.length - 1] = 0;
+        for (let i = lim.length - 2; i >= 0; i--) lim[i] = Math.min(lim[i], Math.sqrt(lim[i + 1] ** 2 + 2 * brake * (cum[i + 1] - cum[i])));
+        const n0 = (k.crashlog || []).length, t1 = this.frames, dt = 1 / this.hz, end = cum[cum.length - 1];
+        let s = 0, i = 0, v = Math.max(0, k.play.car?.v ?? 0), off = 0, want = 0, taken = 0, waited = 0, max = 0;
+        for (let f = 0; f < secs * this.hz && s < end - 0.3 && !until(); f++) {
           const c = k.play.car;
-          if (!c) break;
-          let bd = 1e9, bi = i;
-          for (let j = Math.max(0, i - 4); j < Math.min(l.n, i + 16); j++) { const d = Math.hypot(l.x[j] - c.x, l.z[j] - c.z); if (d < bd) { bd = d; bi = j; } }
-          i = bi;
-          const v = Math.max(0, c.v), hx = Math.sin(l.yaw[i]), hz = Math.cos(l.yaw[i]);
-          max = Math.max(max, v);
-          // (along the course, not as the crow flies: queues stand round the bends too)
-          const near = [...k.play.d.traffic.cars, ...k.play.solids()].filter((o) => Math.abs(o.x - c.x) < 100 && Math.abs(o.z - c.z) < 100);
-          const ahead = (off) => { for (let j = i + 1; j < Math.min(l.n, i + 22); j++) { const x = l.x[j] + Math.cos(l.yaw[j]) * off, z = l.z[j] - Math.sin(l.yaw[j]) * off; for (const o of near) if (Math.hypot(o.x - x, o.z - z) < 2.7) return (j - i) * 4 - 3; } return 85; };
-          // (the whole width of the car on the carriageway from here to 60 m on)
-          const road = (off) => { for (let j = i; j < Math.min(l.n, i + 16); j++) for (const e of [-1.5, 0, 1.5]) { const s = Math.sin(l.yaw[j]), q = Math.cos(l.yaw[j]), x = l.x[j] + q * (off + e), z = l.z[j] - s * (off + e), r = k.game.resolve_circle(x, z, 0.4); if (k.game.ground_y(x, z) > 0.05 + l.y[j] || Math.hypot(r[0] - x, r[1] - z) > 0.02) return false; } return true; };
-          if (lane && !road(lane)) lane = 0;
-          let gap = ahead(lane);
-          if (gap < 12 + v * 1.4) for (const off of [0, 3.1, 6.2, -3.1]) { if (road(off) && ahead(off) > gap + 5) { gap = ahead(off); lane = off; } }
-          else if (lane && ahead(0) > 45) lane = 0;
-          let vt = top;
-          for (let j = i; j < Math.min(l.n, i + 34); j++) { const vb = Math.sqrt(side / Math.max(l.k[j], 0.001)); vt = Math.min(vt, Math.sqrt(vb * vb + 2 * brake * Math.max(0, (j - i - 1) * 4))); }
-          if (gap < 70) vt = Math.min(vt, Math.sqrt(2 * 4 * Math.max(0, gap - 6)) + (gap > 8 ? 1.5 : 0));
-          const a = Math.min(l.n - 1, i + Math.max(2, Math.round((5 + v * 0.55) / 4)));
-          let e = Math.atan2(l.x[a] + Math.cos(l.yaw[a]) * lane - c.x, l.z[a] - Math.sin(l.yaw[a]) * lane - c.z) - c.yaw;
-          e = Math.atan2(Math.sin(e), Math.cos(e));
-          if (rev > 0) { rev--; set('KeyW', false); set('KeyS', true); set('KeyA', e < 0); set('KeyD', e > 0); }
-          else {
-            set('KeyA', e > 0.025); set('KeyD', e < -0.025); set('KeyW', c.v < vt - 0.3); set('KeyS', c.v > vt + 1);
-            stuck = Math.abs(c.v) < 0.4 && vt > 2 ? stuck + 1 : 0;
-            if (stuck > this.hz * 1.5) { rev = this.hz; stuck = 0; }
+          if (!c || k.play.state !== 'play') return { ok: false, why: c ? k.play.state : 'no car', at: Math.round(s) };
+          while (i < P.length - 2 && cum[i + 1] < s) i++;
+          const u = Math.min(1, (s - cum[i]) / Math.max(1e-6, cum[i + 1] - cum[i])), h = yaw[i], fx = Math.sin(h), fz = Math.cos(h);
+          const x = P[i][0] + (P[i + 1][0] - P[i][0]) * u, z = P[i][1] + (P[i + 1][1] - P[i][1]) * u;
+          for (const o of [...k.play.d.traffic.cars]) {
+            const dx = o.x - x, dz = o.z - z, al = dx * fx + dz * fz;
+            if (al > -6 && al < 12 + v * 1.6 && Math.abs(dx * fz - dz * fx) < (rivals ? 6 : 3)) { k.play.d.traffic.take(o); taken++; }
           }
+          let vt = Math.min(vmax, lim[Math.min(lim.length - 1, i + 1)]);
+          if (rivals) {
+            const R = k.acts.side.races.runners.map((r) => ({ al: (r.car.x - x) * fx + (r.car.z - z) * fz, si: (r.car.x - x) * fz - (r.car.z - z) * fx, v: r.car.v }));
+            const gap = (o) => R.reduce((m, r) => (r.al > -5 && r.al < m && Math.abs(r.si - o) < 2.5 ? r.al : m), 99);
+            if (gap(want) < 8 + v) want = [0, 3.2, -3.2].reduce((b, o) => (gap(o) > gap(b) + 4 ? o : b), want);
+            else if (want && gap(0) > 60) want = 0;
+            const g = gap(want);
+            if (g < 8 + v * 0.8) vt = Math.min(vt, Math.max(0, (R.find((r) => r.al === g)?.v ?? 0) + (g - 8) * 0.5));
+          }
+          off += Math.max(-dt * 3, Math.min(dt * 3, want - off));
+          const { cv } = k.play.crowdNow;
+          let block = false;
+          for (let q = 0; q < cv.length; q += 4) {
+            const dx = cv[q] - x, dz = cv[q + 1] - z, al = dx * fx + dz * fz;
+            if (waited < this.hz * 8 && al > 0 && al < 6 + (v * v) / 6 && Math.abs(dx * fz - dz * fx - off) < 2) { vt = Math.min(vt, Math.sqrt(Math.max(0, 2 * brake * (al - 5)))); block = true; }
+          }
+          if (block && v < 0.5) waited++;
+          v = Math.max(0, vt > v ? Math.min(vt, v + acc * dt) : Math.max(vt, v - brake * 1.6 * dt));
+          max = Math.max(max, v);
+          Object.assign(c, { x: x + fz * off, z: z - fx * off, yaw: h, v, vx: fx * v, vz: fz * v, w: 0, steer: 0 });
           await this.tick(1);
-          if (f % (this.hz * 10) === 0) trace.push([i * 4, +c.v.toFixed(1), k.acts.side.races.place]);
+          s += v * dt;
+          if (stop && v < 0.05 && !block && s > end - 1.5) break;
         }
-        for (const q of ['KeyA', 'KeyD', 'KeyW', 'KeyS']) keys.delete(q);
-        return { secs: +((this.frames - t1) / this.hz).toFixed(1), at: i * 4, max: +max.toFixed(1), trace, knocks: (k.crashlog || []).slice(n0).map((q) => `${q.what} ${q.v.toFixed(1)}${q.crash ? '!' : ''}`) };
+        const c = k.play.car;
+        if (c && stop) { Object.assign(c, { v: 0, vx: 0, vz: 0, w: 0 }); }
+        return { ok: true, placed: true, secs: +((this.frames - t1) / this.hz).toFixed(1), m: Math.round(s), of: Math.round(end), max: +max.toFixed(1), taken, waited: +(waited / this.hz).toFixed(1), knocks: (k.crashlog || []).slice(n0).map((q) => `${q.what} ${q.v.toFixed(1)}${q.crash ? '!' : ''}`), at: c ? [+c.x.toFixed(1), +c.z.toFixed(1)] : null };
+      },
+      /** Along the lanes to (x, z). */
+      async drive(x, z, opts = {}) {
+        const c = k.play.car, pts = path(c.x, c.z, c.yaw, x, z);
+        if (!pts) return { ok: false, why: 'no path' };
+        const r = await this.glide([[c.x, c.z], ...pts], opts), q = k.play.car;
+        return { ...r, off: q ? +Math.hypot(x - q.x, z - q.z).toFixed(1) : null };
+      },
+      /** Along a race course from where the car stands. */
+      async follow(l, opts = {}) {
+        const c = k.play.car;
+        let b = 0, bd = 1e9;
+        for (let j = 0; j < l.n; j++) { const d = Math.hypot(l.x[j] - c.x, l.z[j] - c.z); if (d < bd - 0.5 && Math.abs(j * 4 - k.acts.side.races.report().s) < 200) { bd = d; b = j; } }
+        const pts = [[c.x, c.z]];
+        for (let j = b + 2; j < l.n; j++) pts.push([l.x[j], l.z[j]]);
+        // (over the line, not up to it)
+        const y = l.yaw[l.n - 1];
+        pts.push([l.x[l.n - 1] + Math.sin(y) * 25, l.z[l.n - 1] + Math.cos(y) * 25]);
+        return this.glide(pts, { vmax: 28, side: 7, brake: 6, acc: 4.5, stop: false, rivals: true, ...opts });
       },
       key(code) { k.input.onKey(code); },
       toasts: [],
@@ -222,8 +214,10 @@ try {
     const el = document.querySelector('.hud-toast');
     if (el) new MutationObserver(() => el.textContent && T.toasts[T.toasts.length - 1] !== el.textContent && T.toasts.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
   });
-  const shot = async (name) => {
-    await p.evaluate(() => window.__T.tick(3, true));
+  const KEY = !!process.env.KEY;
+  const shot = async (name, key = false) => {
+    if (KEY && !key) return;
+    await p.evaluate((n) => window.__T.tick(n, true), QUAL === 'ultra' ? 6 : 3);
     await p.screenshot({ path: `${OUT}/${TAG}_${name}.jpg`, quality: 88, type: 'jpeg' });
     log('shot', `${OUT}/${TAG}_${name}.jpg`);
   };
@@ -287,6 +281,7 @@ try {
         window.__side = [f.w.x + Math.sin(f.w.yaw) * 4 + Math.cos(f.w.yaw) * 1.5, s + 1.7, f.w.z + Math.cos(f.w.yaw) * 4 - Math.sin(f.w.yaw) * 1.5, f.w.x, s + 1.2, f.w.z];
       });
       const view = async (name, v, fov = 45) => {
+        if (KEY) return;
         const url = await ev(([v, fov]) => { const k = window.__kta; for (let i = 0; i < 6; i++) k.frame(...v, fov, false); return document.getElementById('view').toDataURL('image/jpeg', 0.9); }, [v, fov]);
         fs.writeFileSync(`${OUT}/${TAG}_${name}.jpg`, Buffer.from(url.split(',')[1], 'base64'));
         log('view', name);
@@ -307,11 +302,11 @@ try {
       const cv = await ev(() => { const c = window.__kta.play.car, cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), y = window.__kta.game.ground_y(c.x, c.z); const at = (lx, lz) => [c.x + lx * cs + lz * sn, c.z - lx * sn + lz * cs]; const a = at(-3.4, 2.6), b = at(0, -0.4); return [a[0], y + 1.7, a[1], b[0], y + 1.0, b[1]]; });
       await view(`${scene}_inside`, cv, 50);
       if (!trip.dest) continue;
-      const run = await ev(async (d) => window.__T.drive(d.x, d.z, { vmax: 15, secs: 700 }), trip.dest);
+      const run = await ev(async (d) => window.__T.drive(d.x, d.z, { vmax: 14, secs: 700, until: () => !window.__kta.acts.side.taxi.aboard }), trip.dest);
       log('driven', JSON.stringify(run));
       const end = await ev(async () => { const T = window.__T, k = window.__kta, J = k.acts.side.taxi; const before = J.state(); for (let i = 0; i < 40 && J.aboard; i++) await T.tick(3); await T.tick(24); return { before, after: J.state(), money: k.play.money, toasts: T.toasts.slice(-6), said: k.acts.side.bubbles.log.slice(-8), rec: k.acts.side.records.taxi, stars: k.play.stars }; });
       log('paid', JSON.stringify(end));
-      await shot(`${scene}_paid`);
+      await shot(`${scene}_paid`, true);
       if (scene === 'dodge') {
         const ch = await ev(async () => {
           const T = window.__T, k = window.__kta, J = k.acts.side.taxi, m0 = k.play.money;
@@ -364,7 +359,7 @@ try {
       if (scene === 'race' && g.r.state !== 'grid') { await ev(() => window.__T.end()); continue; }
       if (scene === 'day') { await ev(() => window.__T.end()); continue; }
       await shot(`race_${id}_grid`);
-      const part = await ev(async () => { const T = window.__T, R = window.__kta.acts.side.races; T.hz = 20; for (let i = 0; i < 80 && R.state !== 'race'; i++) await T.tick(1); return T.follow(R.cur, { secs: 14 }); });
+      const part = await ev(async () => { const T = window.__T, R = window.__kta.acts.side.races; T.hz = 20; for (let i = 0; i < 80 && R.state !== 'race'; i++) await T.tick(1); return T.follow(R.cur, { secs: 14, until: () => R.state !== 'race' }); });
       log('off', JSON.stringify(part), JSON.stringify(await ev(() => window.__kta.acts.side.races.report().runners)));
       await shot(`race_${id}_go`);
       const mid = await ev(async () => { const T = window.__T, R = window.__kta.acts.side.races; const g = Math.floor(R.cur.gates.length / 2); return T.follow(R.cur, { secs: 120, until: () => R.gate >= g || R.state !== 'race' }); });
@@ -372,7 +367,7 @@ try {
       await shot(`race_${id}_half`);
       const end = await ev(async () => { const T = window.__T, k = window.__kta, R = k.acts.side.races; const run = await T.follow(R.cur, { secs: 200, until: () => R.state !== 'race' }); await T.tick(8); return { run, money: k.play.money, stars: k.play.stars, r: R.report(), rec: k.acts.side.records.race, toasts: T.toasts.slice(-5) }; });
       log('finish', JSON.stringify(end));
-      await shot(`race_${id}_end`);
+      await shot(`race_${id}_end`, true);
       await ev(async () => { window.__T.hz = 30; window.__T.end(); });
     }
     if (scene === 'phone') {
@@ -437,6 +432,19 @@ try {
         for (const [n, u] of [['a', url[2]], ['b', url[3]]]) fs.writeFileSync(`${OUT}/${TAG}_front${i}${n}.jpg`, Buffer.from(u.split(',')[1], 'base64'));
         log('front', i, url[0], url[1]);
       }
+    }
+    if (scene === 'nav') {
+      // how long one route search holds a frame: random places on the loaded map, all modes
+      log('nav', JSON.stringify(await ev(async () => {
+        const k = window.__kta, T = window.__T, n = k.nav.raw(), J = k.acts.side.taxi, L = T.L.filter((l) => !l.busOnly && l.len > 30), out = {};
+        const at = () => { const l = L[Math.floor(Math.random() * L.length)]; return { x: l.pts[0], z: l.pts[1], h: Math.atan2(l.pts[2] - l.pts[0], l.pts[3] - l.pts[1]) }; };
+        const time = async (name, f) => { const a = []; for (let i = 0; i < 200; i++) { const p = at(), q = at(), t = performance.now(); f(p, q); a.push(performance.now() - t); if (i % 10 === 9) await T.sleep(0); } a.sort((x, y) => x - y); out[name] = { mean: +(a.reduce((x, y) => x + y) / 200).toFixed(1), p50: +a[100].toFixed(1), p99: +a[197].toFixed(1), max: +a[199].toFixed(1) }; };
+        for (const m of ['car', 'auto']) for (const dr of [true, false]) await time(`${m}${dr ? ' driving' : ' on foot'}`, (p, q) => { n.mode = m; n.dest = { x: q.x, z: q.z, label: '' }; n.find(p.x, p.z, dr, Math.sin(p.h), Math.cos(p.h)); });
+        n.mode = 'auto';
+        n.clear();
+        await time('taxi destination', (p) => J.destination(p));
+        return { lanes: T.L.length, ...out };
+      })));
     }
     if (scene === 'edge') {
       // What must not happen: undrawn, by state alone.
