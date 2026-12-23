@@ -143,6 +143,7 @@ export function* siteSearch(game: Game, buildings: Float32Array, lanes: Lane[], 
   const hash = new Map<number, number[]>();
   const key = (cx: number, cz: number) => (cx + 4096) * 8192 + (cz + 4096);
   for (const L of lanes) {
+    if (L.tunnel) continue;
     const p = L.pts;
     for (let k = 0; k + 3 < p.length; k += 2) {
       const x0 = p[k], z0 = p[k + 1], x1 = p[k + 2], z1 = p[k + 3];

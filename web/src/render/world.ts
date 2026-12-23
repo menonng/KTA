@@ -1486,6 +1486,15 @@ if (rK > 8.5 && rK < 9.5) {
   // Back edge of a raised pavement.
   guv = vec2(rA, rX);
   rc = vec3(0.42, 0.41, 0.4) * (0.85 + 0.2 * kN(vec2(rA * 2.0, rX * 8.0)));
+} else if (rK > 12.5 && rK < 13.5) {
+  // The planted middle of a roundabout (kta_core::kerb PLANTED): lawn, and from 1.5 m inside the
+  // paved ring low clipped shrubs (회양목) in clumps, darker between them.
+  rc = kLawn(vGP.xz, rgW);
+  float pIn = smoothstep(1.4, 1.7, rHw - length(rp));
+  vec2 pc = vGP.xz / 0.42;
+  float pn = kN(pc) * 0.6 + kN(pc * 2.7 + 11.0) * 0.4 * (1.0 - smoothstep(0.1, 0.4, rpF));
+  vec3 bush = mix(vec3(0.028, 0.045, 0.016), vec3(0.085, 0.125, 0.04), smoothstep(0.25, 0.75, pn));
+  rc = mix(rc, bush * (0.85 + 0.3 * kN(vGP.xz * 0.5 + 3.0)), pIn);
 } else if (gl < 0.5) {
   // Asphalt: stochastic tiling, cracks kept only in a few places, broad tonal variation.
   if (rMid) {
@@ -2078,7 +2087,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-13-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-road-tex-14-q' + Q.shader + reliefKey();
   return m;
 }
 

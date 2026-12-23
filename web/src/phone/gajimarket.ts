@@ -199,7 +199,7 @@ export class GajiMarket implements PhoneApp {
   private generate() {
     let seed = 20261203;
     const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const lanes = this.d.lanes.filter((l) => !l.busOnly && l.len > 30);
+    const lanes = this.d.lanes.filter((l) => !l.busOnly && !l.tunnel && l.len > 30);
     const used: [number, number][] = [];
     for (let i = 0; i < ITEMS.length && lanes.length; i++) {
       for (let tries = 0; tries < 40; tries++) {
