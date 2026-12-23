@@ -3,6 +3,7 @@
 //! Usage: lanecheck <tiles_dir> <region> [radius=0.9]
 //! ORDER=back: the tiles read last to first, as in drivecheck: the parked cars are drawn by lot in
 //! the order of the roads, and the difference between the two orders is the lot's.
+//! LIST=1: every shut cross-section, with what stands on its centre line.
 use kta_core::data::{road, ONEWAY};
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -87,6 +88,7 @@ fn main() {
     // residential cross-sections with no way through at any offset across the street: [old, new] x [all, of which a wall stands on the centre line]
     let mut shut = [[0usize; 2]; 2];
     let mut shut_at: Vec<(f32, f32)> = Vec::new();
+    let list = std::env::var("LIST").is_ok();
     // kind -> (samples, blocked samples, blocked runs of 4 m or more)
     let mut by: std::collections::BTreeMap<u8, (usize, usize, usize)> = Default::default();
     let mut runs: Vec<(f32, f32, f32, u8, f32)> = Vec::new();
@@ -152,6 +154,9 @@ fn main() {
                                 shut[new][0] += 1;
                                 shut[new][1] += (cause(c[0], c[1]) == 3) as usize;
                                 shut_at.push((c[0], c[1]));
+                                if list {
+                                    println!("shut street ({:.1}, {:.1}) width {:.1} by {}", c[0], c[1], rd.width, ["parked", "prop", "kit prop", "wall"][cause(c[0], c[1])]);
+                                }
                             }
                             let nq = w.resolve_circle(c[0], c[1], 0.6);
                             wide[((nq[0] - c[0]).abs() + (nq[1] - c[1]).abs() > 0.05) as usize] += 1;
@@ -214,6 +219,9 @@ fn main() {
                     if (-4..=4).all(|j| wall_blocks(&w, [p[0] + dz / len * j as f32 * 0.3, p[1] - dx / len * j as f32 * 0.3], r)) {
                         shut += 1;
                         at.push(p);
+                        if list {
+                            println!("shut service way ({:.1}, {:.1}) width {:.1}, {} points", p[0], p[1], rd.width, rd.pts.len());
+                        }
                     }
                 } else {
                     let q = w.resolve_circle(p[0], p[1], r);
