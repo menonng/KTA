@@ -2,6 +2,7 @@
 //! of storeys the façade shows, by kind of building, with the storey heights as they were
 //! (3.3 m, 2.8 m for flats ...) and as they are (crate::storey).
 //! Usage: storeys <tiles_dir> <region>     exit 1 when a counted building is drawn otherwise
+//! NEAR=x,z,r: lists the buildings there as well.
 use kta_core::storey;
 
 fn main() {
@@ -25,6 +26,7 @@ fn main() {
     // per kind: buildings, before right, one off, more; after the same; not counted; storey heights
     let mut t = vec![([0u32; 8], Vec::new()); 9];
     let mut wrong = 0;
+    let near: Option<Vec<f32>> = std::env::var("NEAR").ok().map(|v| v.split(',').map(|x| x.parse().unwrap()).collect());
     for (i, b) in m.buildings.iter().enumerate() {
         if b.pts.len() < 3 || b.levels == 0 {
             continue;
@@ -36,6 +38,10 @@ fn main() {
         let off = |d: u32| (d as i32 - b.levels as i32).unsigned_abs().min(2) as usize;
         let known = storey::known(b, z, seed);
         let (was, is) = (off(storey::drawn(b, [u, u])), off(storey::drawn(b, s)));
+        let c = kta_core::geom::centroid(&b.pts);
+        if near.as_ref().is_some_and(|q| (c[0] - q[0]).hypot(c[1] - q[1]) < q[2]) {
+            println!("{:.1},{:.1} kind {} zone {z} h {:.1} floors {} drawn before {} now {} {:?}{}{}", c[0], c[1], b.kind, b.height, b.levels, storey::drawn(b, [u, u]), storey::drawn(b, s), s, if b.shop { " shop" } else { "" }, if storey::piloti(b, z, seed) { " piloti" } else { "" });
+        }
         if known && is != 0 {
             wrong += 1;
             if wrong < 9 {
