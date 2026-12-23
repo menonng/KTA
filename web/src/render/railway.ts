@@ -154,6 +154,44 @@ function deckTexture() {
   return finish(c);
 }
 
+/** Shafts standing in a stream: off-white paint, a tide mark and mud at the foot, streaks under
+ *  the cap, a pier plate on two sides (photographs of 도림천 under line 2). */
+function shaftTexture() {
+  const W = 256, H = 512;
+  const { c, g } = canvas(W, H);
+  const r = rng(311);
+  g.fillStyle = '#cdcac0';
+  g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = `rgba(${120 + r() * 40},${116 + r() * 36},${100 + r() * 30},${0.04 + r() * 0.08})`;
+    g.fillRect(r() * W, r() * H * 0.5, 1 + r() * 5, 40 + r() * 260);
+  }
+  for (let y = 128; y < H; y += 128) {
+    g.fillStyle = 'rgba(90,88,80,0.35)';
+    g.fillRect(0, y, W, 1.5);
+  }
+  for (let i = 0; i < 26; i++) {
+    // patches painted over
+    g.fillStyle = `rgba(${196 + r() * 30},${193 + r() * 28},${184 + r() * 26},0.5)`;
+    g.fillRect(r() * W, H * 0.3 + r() * H * 0.5, 20 + r() * 50, 12 + r() * 40);
+  }
+  const mud = g.createLinearGradient(0, H * 0.86, 0, H);
+  mud.addColorStop(0, 'rgba(96,88,68,0)');
+  mud.addColorStop(0.35, 'rgba(96,88,68,0.45)');
+  mud.addColorStop(1, 'rgba(66,62,48,0.8)');
+  g.fillStyle = mud;
+  g.fillRect(0, H * 0.86, W, H * 0.14);
+  for (const x of [52, 180]) {
+    g.fillStyle = '#e9e9e4';
+    g.fillRect(x, H * 0.56, 24, 15);
+    g.fillStyle = '#26384f';
+    g.fillRect(x + 2, H * 0.56 + 2, 20, 5);
+    g.fillRect(x + 5, H * 0.56 + 9, 14, 3);
+  }
+  speckle(g, W, H, 1400, r, 150, 215, 0.3);
+  return finish(c);
+}
+
 function retainTexture() {
   const W = 256, H = 256;
   const { c, g } = canvas(W, H);
@@ -340,10 +378,18 @@ export class Railway {
   private cells = new Map<string, Cell>();
   private mats: Record<string, THREE.Material> | null = null;
   private box = new THREE.BoxGeometry(1, 1, 1);
+  private oval = new THREE.CylinderGeometry(0.5, 0.5, 1, 20, 1, true);
+  private bedAt: (x: number, z: number) => number = () => 0;
   private job: Generator<void, void, void> | null = null;
   stats = { tracks: 0, km: 0, fenceKm: 0, piers: 0, crossings: 0, cells: 0, built: 0, buildMs: 0 };
 
   build(game: Game, scene: THREE.Scene) {
+    const q = new Float32Array(2);
+    this.bedAt = (x, z) => {
+      q[0] = x;
+      q[1] = z;
+      return game.stream_heights(q, false)[0] || 0; // (NaN: no stream)
+    };
     const t = game.rail_tracks();
     const f = game.rail_fences();
     const p = game.rail_piers();
@@ -483,6 +529,7 @@ export class Railway {
       railTop: std(railTopTexture(), { roughness: 0.3, metalness: 0.85 }),
       cross: std(crossingTexture(), { roughness: 0.95 }),
       deck: std(deckTexture()),
+      shaft: std(shaftTexture()),
       retain: std(retainTexture()),
       mesh: std(meshTexture(), { roughness: 0.5, metalness: 0.5, alphaTest: 0.5, side: THREE.DoubleSide }),
       noise: std(noiseTexture(), { roughness: 0.55, side: THREE.DoubleSide }),
@@ -499,7 +546,7 @@ export class Railway {
     const M = this.materials();
     if (fresh) yield; // the textures were drawn just now
     const G: Record<string, Geo> = { bed: new Geo(), ballast: new Geo(), railSide: new Geo(), railTop: new Geo(), cross: new Geo(), deck: new Geo(), retain: new Geo(), mesh: new Geo(), noise: new Geo() };
-    const masts: THREE.Matrix4[] = [], arms: THREE.Matrix4[] = [], posts: THREE.Matrix4[] = [], piers: THREE.Matrix4[] = [], signs: THREE.Matrix4[] = [], gate: THREE.Matrix4[] = [];
+    const masts: THREE.Matrix4[] = [], arms: THREE.Matrix4[] = [], posts: THREE.Matrix4[] = [], piers: THREE.Matrix4[] = [], shafts: THREE.Matrix4[] = [], signs: THREE.Matrix4[] = [], gate: THREE.Matrix4[] = [];
     const wires: number[] = [];
     const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
     const put = (list: THREE.Matrix4[], x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, pitch = 0) => {
@@ -649,7 +696,12 @@ export class Railway {
       const yaw = Math.atan2(dx, dz);
       const colH = Math.max(1, h - 2.0 - 1.2);
       // (two columns 9 m apart under an elevated station: kta_core::railway STATION_COLS)
-      for (const k of half > 7 ? [-4.5, 4.5] : [0]) put(piers, x + dz * k, colH / 2, z - dx * k, yaw, 2.4, colH, 1.8);
+      for (const k of half > 7 ? [-4.5, 4.5] : [0]) {
+        const px = x + dz * k, pz = z - dx * k, bed = this.bedAt(px, pz);
+        // over a stream: a rounded off-white shaft standing in its bed (도림천, photographs)
+        if (bed < -0.5) put(shafts, px, (colH + bed - 0.4) / 2, pz, yaw, 2.4, colH - bed + 0.4, 1.8);
+        else put(piers, px, colH / 2, pz, yaw, 2.4, colH, 1.8);
+      }
       put(piers, x, colH + 0.6, z, yaw, half * 2 + 0.4, 1.2, 2.2);
     }
     // level crossings: on the right of each approach a post with the light head and crossbuck,
@@ -680,9 +732,9 @@ export class Railway {
     }
     const g = new THREE.Group();
     for (const [k, geo] of Object.entries(G)) if (geo.idx.length) g.add(new THREE.Mesh(geo.build(), M[k]));
-    const inst = (list: THREE.Matrix4[], mat: THREE.Material) => {
+    const inst = (list: THREE.Matrix4[], mat: THREE.Material, geo: THREE.BufferGeometry = this.box) => {
       if (!list.length) return;
-      const im = new THREE.InstancedMesh(this.box, mat, list.length);
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((m, j) => im.setMatrixAt(j, m));
       im.computeBoundingSphere();
       g.add(im);
@@ -691,6 +743,7 @@ export class Railway {
     inst(arms, M.mast);
     inst(posts, M.mast);
     inst(piers, M.deck);
+    inst(shafts, M.shaft, this.oval);
     inst(signs, M.sign);
     inst(gate, M.arm);
     if (wires.length) {
