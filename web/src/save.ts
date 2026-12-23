@@ -4,6 +4,7 @@
 import type { ItemId, WeaponId } from './play/arsenal';
 import type { BagSave } from './play/bag';
 import type { CardSave } from './play/tcard';
+import type { JobRecords } from './play/jobrecords';
 import type { ClimateSave } from './sim/climate';
 
 const KEY = 'kta.save.v1';
@@ -46,6 +47,8 @@ export interface SaveData {
   bm?: { moves: Record<string, number>; markup: string[] };
   /** The transit card (play/tcard.ts): balance and the journey under way; absent in older saves. */
   card?: CardSave;
+  /** Records of the side jobs (play/jobrecords.ts); absent in older saves. */
+  jobs?: JobRecords;
 }
 
 export function loadSave(): SaveData | null {

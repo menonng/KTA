@@ -15,7 +15,8 @@ import { lazyCanvasTexture } from './bmtex';
 import { CAR_TYPES, paintFor } from './cars';
 import { Acc, noise, tileUV } from './complexes';
 import { sharedMat } from './grounds';
-import { decodeGround, forestTrees, groundMesh, parkGround, tileFilter, woods, type GroundOpt } from './parks';
+import { decodeGround, PLAIN_CELL as CELL, PLAIN_N as N } from './parkground';
+import { forestTrees, groundMesh, parkGround, tileFilter, woods, type GroundOpt } from './parks';
 import { vegGround } from './seasonveg';
 import { snowTop } from './topsnow';
 import type { CarInst } from './traffic';
@@ -26,7 +27,7 @@ const G = { LAWN: 1, SOIL: 2, WOODS: 3, BED: 4, TURF: 5, LOT: 7, GRAVEL: 8, SITE
 const I = { HOARDING: 1, OFFICE: 2, HEAP: 3, BAY: 4, PITCH: 5 };
 const LEN: Record<number, number> = { 1: 6, 2: 6, 3: 6, 4: 6, 5: 6 };
 
-const BLOCK = 250, CELL = 2, N = 126;
+const BLOCK = 250;
 const BUILD = 380, DROP = 520, STEP_MS = 1.5;
 /** The parks' forest floor class, for `forestTrees`. */
 const PARK_FOREST = 3;

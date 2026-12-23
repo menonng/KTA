@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { bmMaterial, lazyCanvasTexture, type BmTexId } from './bmtex';
 import { sharedMat } from './grounds';
+import { b64bytes, decodeGround } from './parkground';
 import { snowTop } from './topsnow';
 import { vegCards, vegGround } from './seasonveg';
 import { Acc, noise, tileUV } from './complexes';
@@ -545,31 +546,6 @@ function cardGeo(pine: boolean) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   return g;
-}
-
-function b64bytes(s: string) {
-  const bin = atob(s);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-/** The block's ground classes from its runs ((length << 4 | class), LEB128). */
-export function decodeGround(s: string, size = BLOCK * BLOCK) {
-  const b = b64bytes(s);
-  const out = new Uint8Array(size);
-  let o = 0, v = 0, sh = 0;
-  for (let i = 0; i < b.length; i++) {
-    v |= (b[i] & 127) << sh;
-    sh += 7;
-    if (b[i] < 128) {
-      const n = v >>> 4, c = v & 15;
-      if (c) out.fill(c, o, Math.min(out.length, o + n));
-      o += n;
-      v = sh = 0;
-    }
-  }
-  return out;
 }
 
 /**

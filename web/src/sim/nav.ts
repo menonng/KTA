@@ -20,7 +20,7 @@
 // out the next turn, and finds the way again when the player leaves it.
 
 import { laneAt, type Lane } from '../render/traffic';
-import { route as laneRoute } from './taxi';
+import { route as laneRoute, routeAny } from './taxi';
 import { LINES, LINE_SEQ, LINE_BRANCH } from './stations';
 
 export type NavMode = 'auto' | 'walk' | 'car' | 'transit';
@@ -380,8 +380,8 @@ export class Nav {
     return [...per.values()].sort((a, b) => a.f - b.f).slice(0, n);
   }
 
-  /** Along the lanes from spot a to spot b: points, the lanes after a's, metres; or null. */
-  lanePath(a: { lane: number; s: number }, b: { lane: number; s: number }): { pts: number[]; lanes: number[]; m: number } | null {
+  /** Along the lanes from spot a to spot b (by the lanes given, or the shortest way): points, the lanes after a's, metres; or null. */
+  lanePath(a: { lane: number; s: number }, b: { lane: number; s: number }, by?: number[]): { pts: number[]; lanes: number[]; m: number } | null {
     const ls = this.d.lanes();
     const tmp = { x: 0, z: 0, dx: 0, dz: 0 };
     const out: number[] = [];
@@ -395,11 +395,11 @@ export class Nav {
       out.push(tmp.x, tmp.z);
       m += s1 - s0;
     };
-    if (a.lane === b.lane && b.s > a.s + 5) {
+    if (!by && a.lane === b.lane && b.s > a.s + 5) {
       along(a.lane, a.s, b.s);
       return { pts: out, lanes: [], m };
     }
-    const r = laneRoute(ls, a.lane, b.lane);
+    const r = by ?? laneRoute(ls, a.lane, b.lane);
     if (!r) return null;
     along(a.lane, a.s, ls[a.lane].len);
     for (let k = 0; k < r.length - 1; k++) along(r[k], 0, ls[r[k]].len);
@@ -597,16 +597,27 @@ export class Nav {
     // several lanes at each end (a one-way piece or a lane that leads nowhere would leave no way)
     const As = this.pickLanes(x0, z0, driving ? hx : 0, driving ? hz : 0, driving ? 40 : 200, driving ? 3 : 4);
     const Bs = this.pickLanes(x1, z1, 0, 0, 250, 5);
-    let a: (typeof As)[0] | null = null, b: (typeof Bs)[0] | null = null, lp: ReturnType<Nav['lanePath']> = null;
-    search: for (const p of As)
-      for (const q of Bs) {
-        const r = this.lanePath(p, q);
-        if (r) {
-          [a, b, lp] = [p, q, r];
-          break search;
+    if (!As.length || !Bs.length) return null;
+    // The lanes beside the nearest ones count too, a little dearer per metre aside: the kerb lane
+    // alone can be a kilometre round where one changes over from the next.
+    const ls = this.d.lanes();
+    const ends = <T extends { lane: number; s: number; f: number }>(l: T[]) => l.map((o) => ({ lane: o.lane, s: o.s, extra: 12 * (o.f - l[0].f) }));
+    const way = (A: typeof As, B: typeof Bs) => {
+      const r = routeAny(ls, ends(A), ends(B));
+      let hit = r ? { a: A[r.a], b: B[r.b], by: r.lanes as number[] | undefined } : null, cost = r?.m ?? Infinity;
+      // the same lane, further on
+      for (const a of A)
+        for (const b of B) {
+          const c = b.s - a.s + 12 * (a.f - A[0].f + b.f - B[0].f);
+          if (a.lane === b.lane && b.s > a.s + 5 && c < cost) (hit = { a, b, by: undefined }), (cost = c);
         }
-      }
-    if (!a || !b || !lp) return null;
+      return hit;
+    };
+    const beside = <T extends { f: number }>(l: T[]) => l.filter((o) => o.f < l[0].f + 7);
+    const hit = way(beside(As), beside(Bs)) ?? way(As, Bs);
+    if (!hit) return null;
+    const { a, b } = hit, lp = this.lanePath(a, b, hit.by);
+    if (!lp) return null;
     const parts: Parameters<Nav['chain']>[1] = [];
     if (!driving && Math.hypot(a.x - x0, a.z - z0) > 15) {
       const w = this.walkPath(x0, z0, a.x, a.z) ?? [x0, z0, a.x, a.z];

@@ -95,60 +95,98 @@ export function kerbLanes(lanes: readonly Lane[], x: number, z: number, maxD: nu
 
 /** Lanes from `from`'s successors to `to` (A* on lane lengths); null when there is no way. */
 export function route(lanes: readonly Lane[], from: number, to: number, limit = 400000): number[] | null {
-  const T = lanes[to];
-  const tx = T.pts[0], tz = T.pts[1];
-  const g = new Map<number, number>([[from, 0]]);
-  const prev = new Map<number, number>();
-  // binary heap of [f, lane]
-  const heap: [number, number][] = [[0, from]];
+  return routeAny(lanes, [{ lane: from, s: lanes[from].len, extra: 0 }], [{ lane: to, s: 0, extra: 0 }], limit)?.lanes ?? null;
+}
+
+/** A place along a lane where a drive may start or end, and what choosing it costs (metres). */
+export interface RouteEnd { lane: number; s: number; extra: number }
+
+// Search state by lane, kept between calls; `mark` says which entries belong to the running search.
+let G = new Float64Array(0), PREV = new Int32Array(0), MARK = new Int32Array(0), run = 0;
+const HF: number[] = [], HL: number[] = [];
+
+/**
+ * The cheapest drive from any of `starts` to any of `ends` in one A* over the lanes: which start
+ * and end, and the lanes after the start's own (the end's last). Null when there is no way.
+ */
+export function routeAny(lanes: readonly Lane[], starts: readonly RouteEnd[], ends: readonly RouteEnd[], limit = 400000): { lanes: number[]; a: number; b: number; m: number } | null {
+  if (G.length < lanes.length) {
+    G = new Float64Array(lanes.length);
+    PREV = new Int32Array(lanes.length);
+    MARK = new Int32Array(lanes.length);
+    run = 0;
+  }
+  run++;
+  HF.length = HL.length = 0;
+  let best = Infinity, bestB = -1, bestPrev = 0;
   const push = (f: number, l: number) => {
-    heap.push([f, l]);
-    let i = heap.length - 1;
+    let i = HF.length;
+    HF.push(f);
+    HL.push(l);
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (heap[p][0] <= heap[i][0]) break;
-      [heap[p], heap[i]] = [heap[i], heap[p]];
+      if (HF[p] <= f) break;
+      HF[i] = HF[p];
+      HL[i] = HL[p];
       i = p;
     }
+    HF[i] = f;
+    HL[i] = l;
   };
   const pop = () => {
-    const top = heap[0], last = heap.pop()!;
-    if (heap.length) {
-      heap[0] = last;
+    const top = HL[0], f = HF.pop()!, l = HL.pop()!, n = HF.length;
+    if (n) {
       let i = 0;
       for (;;) {
-        const a = i * 2 + 1, b = a + 1;
-        let m = i;
-        if (a < heap.length && heap[a][0] < heap[m][0]) m = a;
-        if (b < heap.length && heap[b][0] < heap[m][0]) m = b;
-        if (m === i) break;
-        [heap[m], heap[i]] = [heap[i], heap[m]];
-        i = m;
+        let a = i * 2 + 1;
+        if (a >= n) break;
+        if (a + 1 < n && HF[a + 1] < HF[a]) a++;
+        if (HF[a] >= f) break;
+        HF[i] = HF[a];
+        HL[i] = HL[a];
+        i = a;
       }
+      HF[i] = f;
+      HL[i] = l;
     }
     return top;
   };
-  let n = 0;
-  while (heap.length && n++ < limit) {
-    const [, l] = pop();
-    if (l === to && l !== from) break;
-    const gl = g.get(l)!;
-    const L = lanes[l];
-    for (const nx of L.next) {
-      const N = lanes[nx];
-      if (N.busOnly) continue;
-      const ng = gl + L.len;
-      if (ng >= (g.get(nx) ?? Infinity)) continue;
-      g.set(nx, ng);
-      prev.set(nx, l);
-      const m = N.pts.length;
-      push(ng + Math.hypot(N.pts[m - 2] - tx, N.pts[m - 1] - tz) * 0.9, nx);
+  /** Reaching the start of lane `nx` at cost `c`, from lane `from` (or start k as -1 - k). */
+  const reach = (nx: number, c: number, from: number) => {
+    const N = lanes[nx];
+    if (N.busOnly) return;
+    if (MARK[nx] === run && c >= G[nx]) return;
+    MARK[nx] = run;
+    G[nx] = c;
+    PREV[nx] = from;
+    let h = Infinity;
+    const m = N.pts.length, x = N.pts[m - 2], z = N.pts[m - 1];
+    for (let k = 0; k < ends.length; k++) {
+      const e = ends[k], T = lanes[e.lane].pts;
+      if (e.lane === nx && c + e.s + e.extra < best) {
+        best = c + e.s + e.extra;
+        bestB = k;
+        bestPrev = from;
+      }
+      h = Math.min(h, Math.hypot(x - T[0], z - T[1]) * 0.9 + e.s + e.extra);
     }
+    // (the way through N itself, then as the crow flies)
+    const f = c + N.len + h;
+    if (f < best) push(f, nx);
+  };
+  starts.forEach((a, k) => {
+    const L = lanes[a.lane];
+    for (const nx of L.next) reach(nx, L.len - a.s + a.extra, -1 - k);
+  });
+  for (let n = 0; HF.length && HF[0] < best && n < limit; n++) {
+    const l = pop(), c = G[l] + lanes[l].len;
+    for (const nx of lanes[l].next) reach(nx, c, l);
   }
-  if (!prev.has(to)) return null;
-  const out: number[] = [];
-  for (let l = to; l !== from; l = prev.get(l)!) out.push(l);
-  return out.reverse();
+  if (bestB < 0) return null;
+  const out = [ends[bestB].lane];
+  let l = bestPrev;
+  for (; l >= 0; l = PREV[l]) out.push(l);
+  return { lanes: out.reverse(), a: -1 - l, b: bestB, m: best };
 }
 
 export class Taxi {
