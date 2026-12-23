@@ -28,7 +28,7 @@ R = math.hypot
 # form 0: retaining wall over a block revetment (도림천 river plan 2002, sections NO.29-31)
 # form 1: sloped block revetment / grass from the street down (불광천: 한국조경학회지 40(2) 2012, fig. 6)
 STREAMS = [
-    dict(name='도림천', ways=[389628717, 877773357, 835202027, 835202026], form=0, low=12.0, berm=1.15, water=4.6, groove=0.45),
+    dict(name='도림천', ways=[389628717, 877773357, 835202027, 835202026], form=0, low=12.0, berm=1.15, water=3.4, groove=0.45),
     dict(name='불광천', ways=[779883035], form=1, low=10.5, berm=2.2, water=6.0, groove=0.35),
     dict(name='홍제천', ways=[331765550], form=0, low=12.5, berm=1.3, water=9.5, groove=0.35),
     dict(name='안양천', ways=[361035206], form=1, low=36.0, berm=3.0, water=32.0, groove=0.5),

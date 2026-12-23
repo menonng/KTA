@@ -96,12 +96,13 @@ const paintAt: ((o: RGBH, u: number, v: number) => void)[] = [
   // boulder pitching with earth and grass in the joints
   (o, u, v) => {
     const w = vn(u, v, 12, 21) * 0.05;
-    stones(u + w, v + w, 5, 6, 23, 0.75);
+    stones(u + w, v + w, 7, 8, 23, 0.8);
     const e = smooth(0.03, 0.2, vo.edge), n = fbm(u, v, 14, 25);
     const l = 104 + vo.id * 56 + (n - 0.5) * 50;
     grey(o, l, 2 + vo.id * 6);
     const g = vn(u, v, 40, 27);
-    mixc(o, 74 + g * 46, 76 + g * 40, 44 + g * 14, 1 - e);
+    const over = smooth(0.46, 0.7, fbm(u, v, 5, 29));
+    mixc(o, 82 + g * 46, 78 + g * 40, 52 + g * 16, Math.max(1 - e, over * smooth(0.3, 0.6, g + 0.15) * 0.8));
     o[3] = Math.min(1, e * (0.55 + 0.45 * smooth(0.1, 0.6, vo.edge)) + (n - 0.5) * 0.12);
   },
   // vegetated concrete blocks, 0.5 m, grass out of their cells
@@ -116,7 +117,7 @@ const paintAt: ((o: RGBH, u: number, v: number) => void)[] = [
     o[3] = 0.55 - cell * 0.4 + g * gr * 0.6;
   },
   // 도림천: a salmon-red cycle lane with a dashed yellow middle, white edge, and a block walk
-  (o, u, v) => walkway(o, u, v, [158, 92, 76], 0.56),
+  (o, u, v) => walkway(o, u, v, [160, 106, 90], 0.56),
   // 안양천, 홍제천: worn dark asphalt for both, yellow dashes
   (o, u, v) => walkway(o, u, v, [86, 86, 86], 1),
   // 불광천: a red cycle lane beside a green walk
@@ -124,11 +125,11 @@ const paintAt: ((o: RGBH, u: number, v: number) => void)[] = [
   // the low bank: matted straw, sedge, mud
   (o, u, v) => {
     const a = fbm(u, v, 5, 61), b = vn(u, v, 46, 63, 20), c = vn(u, v, 110, 65, 60);
-    o[0] = 112 + b * 52 + c * 30;
-    o[1] = 101 + b * 44 + c * 27;
-    o[2] = 60 + b * 24 + c * 14;
-    mixc(o, 74 + c * 34, 88 + c * 34, 40 + c * 16, smooth(0.5, 0.72, a) * 0.7);
-    mixc(o, 78 + c * 20, 66 + c * 18, 50 + c * 12, smooth(0.52, 0.3, a) * 0.75);
+    o[0] = 98 + b * 44 + c * 34;
+    o[1] = 90 + b * 38 + c * 30;
+    o[2] = 62 + b * 24 + c * 18;
+    mixc(o, 76 + c * 34, 84 + c * 34, 48 + c * 18, smooth(0.5, 0.75, a) * 0.5);
+    mixc(o, 84 + c * 22, 75 + c * 20, 58 + c * 14, smooth(0.5, 0.28, a) * 0.5);
     o[3] = b * 0.5 + c * 0.5;
   },
   // the bed: silt, gravel and cobbles

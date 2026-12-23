@@ -44,6 +44,8 @@ pub struct Sec {
     pub groove: f32,
     /// The land at the centre, smoothed along the stream (0 on a flat map).
     pub land: f32,
+    /// A stair along the wall comes down here, each side: the walk keeps off its strip.
+    pub stair: [bool; 2],
 }
 
 pub struct Stream {
@@ -141,8 +143,8 @@ impl Sec {
     pub fn walk(&self, form: u8, k: usize) -> Option<[f32; 2]> {
         let p = self.profile(form, k);
         let (a, b) = (p[4][0] + 0.4, p[5][0] - 0.3);
-        let b = if form == 0 && self.o[k] > 9.0 { b.min(self.o[k] - STAIR_IN - 0.2) } else { b };
-        if b - a < 2.0 {
+        let b = if form == 0 && self.o[k] > 9.0 { b.min(self.o[k] - if self.stair[k] { STAIR_IN + 0.15 } else { 0.3 }) } else { b };
+        if b - a < if self.stair[k] { 1.5 } else { 2.0 } {
             return None;
         }
         let a = if form == 1 { a + ((b - a - 3.8) * 0.3).clamp(0.0, 14.0) } else { a };
@@ -191,7 +193,7 @@ impl Channels {
             let mut secs = Vec::with_capacity(n);
             for _ in 0..n {
                 let r = take(ROW)?;
-                secs.push(Sec { c: [r[0], r[1]], n: [r[2], r[3]], o: [r[4], r[5]], w: [r[6], r[7]], depth: r[8], berm: r[9], low: r[10], water: r[11], groove: r[12], land: 0.0 });
+                secs.push(Sec { c: [r[0], r[1]], n: [r[2], r[3]], o: [r[4], r[5]], w: [r[6], r[7]], depth: r[8], berm: r[9], low: r[10], water: r[11], groove: r[12], land: 0.0, stair: [false; 2] });
             }
             if n < 2 {
                 return None;
@@ -225,6 +227,17 @@ impl Channels {
         for _ in 0..take(1)?[0] as usize {
             let h = take(3)?;
             o.drop.push([h[0], h[1], h[2]]);
+        }
+        for j in 0..o.stairs.len() {
+            let q = o.stairs[j];
+            let len = o.stair_len(&q);
+            let st = &mut o.streams[q.stream];
+            if st.form == 0 {
+                let (a, b) = (q.s - q.dir * 3.0, q.s + q.dir * (LANDING + len + 3.0));
+                for (e, s) in st.secs.iter_mut().zip(&st.s) {
+                    e.stair[q.side] |= *s > a.min(b) - 6.0 && *s < a.max(b) + 6.0;
+                }
+            }
         }
         for (k, st) in o.streams.iter().enumerate() {
             for (i, q) in st.secs.windows(2).enumerate() {
@@ -512,14 +525,24 @@ impl Channels {
                 for xi in ix(lo[0], x0)..(ix(hi[0], x0) + 1).min(n) {
                     let p = [x0 + (xi as f32 + 0.5) * c, z0 + (zi as f32 + 0.5) * c];
                     let (a, b) = (&st.secs[i], &st.secs[i + 1]);
-                    let (q, t) = closest_on_segment(p, a.c, b.c);
-                    let _ = q;
-                    let ce = [lerp(a.c[0], b.c[0], t), lerp(a.c[1], b.c[1], t)];
-                    let nn = [lerp(a.n[0], b.n[0], t), lerp(a.n[1], b.n[1], t)];
+                    // (the section line through p, as in `at`; past the segment's ends it stays off
+                    // by `over`: its neighbour's cell, if that one is built)
+                    let f = |t: f32| {
+                        let c = [lerp(a.c[0], b.c[0], t), lerp(a.c[1], b.c[1], t)];
+                        let n = [lerp(a.n[0], b.n[0], t), lerp(a.n[1], b.n[1], t)];
+                        ((p[0] - c[0]) * n[1] - (p[1] - c[1]) * n[0], c, n)
+                    };
+                    let (f0, f1) = (f(0.0).0, f(1.0).0);
+                    let mut t = if (f1 - f0).abs() < 1e-9 { 0.0 } else { (-f0 / (f1 - f0)).clamp(0.0, 1.0) };
+                    let g = f(t).0;
+                    let den = if g * f0 < 0.0 { (g - f0) / t.max(1e-6) } else { (f1 - g) / (1.0 - t).max(1e-6) };
+                    if den.abs() > 1e-6 {
+                        t = (t - g / den).clamp(0.0, 1.0);
+                    }
+                    let (over, ce, nn) = f(t);
+                    let over = over.abs();
                     let d = (p[0] - ce[0]) * nn[0] + (p[1] - ce[1]) * nn[1];
                     let side = (d > 0.0) as usize;
-                    // (past the segment's ends: its neighbour's cell, if that one is built)
-                    let over = ((p[0] - ce[0]) * nn[1] - (p[1] - ce[1]) * nn[0]).abs();
                     let mut sd = (lerp(a.o[side], b.o[side], t) - d.abs()).min(0.75 * c - over);
                     if sd <= -range {
                         continue;

@@ -118,14 +118,14 @@ class Buf {
       if (i < n) this.idx.push(b + i * 2, b + i * 2 + 2, b + i * 2 + 3, b + i * 2, b + i * 2 + 3, b + i * 2 + 1);
     }
   }
-  build() {
+  *build(): Generator<void, THREE.BufferGeometry> {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aLayer', new THREE.Float32BufferAttribute(this.lay, 1));
+    for (const [n, a, k] of [['position', this.pos, 3], ['normal', this.nrm, 3], ['uv', this.uv, 2], ['color', this.col, 3], ['aLayer', this.lay, 1]] as [string, number[], number][]) {
+      g.setAttribute(n, new THREE.Float32BufferAttribute(a, k));
+      yield;
+    }
     g.setIndex(this.idx);
+    yield;
     g.computeBoundingSphere();
     return g;
   }
@@ -144,12 +144,14 @@ class Sheet {
     for (let i = 0; i < 4; i++) this.nrm.push(...n);
     this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
-  build() {
+  *build(): Generator<void, THREE.BufferGeometry> {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    for (const [n, a, k] of [['position', this.pos, 3], ['normal', this.nrm, 3], ['uv', this.uv, 2]] as [string, number[], number][]) {
+      g.setAttribute(n, new THREE.Float32BufferAttribute(a, k));
+      yield;
+    }
     g.setIndex(this.idx);
+    yield;
     g.computeBoundingSphere();
     return g;
   }
@@ -366,11 +368,11 @@ export class Streams {
     yield;
     // rows across: per side 8 profile points and the walk's two edges set into the terrace
     const N = 10;
-    const rows: { s: number; d: Float32Array[]; y: Float32Array[]; x: Float32Array[]; z: Float32Array[]; ao: Float32Array[]; o: number[]; walk: boolean[]; wy: [number, number]; c: number[] }[] = [];
+    const rows: { s: number; d: Float32Array[]; y: Float32Array[]; x: Float32Array[]; z: Float32Array[]; ao: Float32Array[]; o: number[]; walk: boolean[]; wy: [number, number]; wc: number; c: number[] }[] = [];
     for (let i = 0; i <= ns * ROWS; i++) {
       const a = Math.min(ns - 1, Math.floor(i / ROWS)), t = i / ROWS - a, A = a * SEC, Z = A + SEC;
       const v = (q: number) => mix(sec[A + q], sec[Z + q], t);
-      const row = { s: mix(st.s[p.a + a], st.s[p.a + a + 1], t), d: [] as Float32Array[], y: [] as Float32Array[], x: [] as Float32Array[], z: [] as Float32Array[], ao: [] as Float32Array[], o: [v(4), v(5)], walk: [] as boolean[], wy: [0, 0] as [number, number], c: [v(0), v(1), v(2), v(3)] };
+      const row = { s: mix(st.s[p.a + a], st.s[p.a + a + 1], t), d: [] as Float32Array[], y: [] as Float32Array[], x: [] as Float32Array[], z: [] as Float32Array[], ao: [] as Float32Array[], o: [v(4), v(5)], walk: [] as boolean[], wy: [0, 0] as [number, number], wc: v(8), c: [v(0), v(1), v(2), v(3)] };
       for (let k = 0; k < 2; k++) {
         const q = 9 + k * 18, sg = k ? 1 : -1;
         const d = new Float32Array(N), y = new Float32Array(N), x = new Float32Array(N), z = new Float32Array(N), ao = new Float32Array(N);
@@ -432,17 +434,17 @@ export class Streams {
             uv = [d0, a.s, d0, b.s, d0 + la, b.s, d0 + la, a.s];
           }
           const ao = [a.ao[k][j], b.ao[k][j], b.ao[k][j + 1], a.ao[k][j + 1]];
-          if (k) B.quad([...A, ...Bq, ...C, ...Dq].slice(), uv, layer, 1, ao);
+          if (!k) B.quad([...A, ...Bq, ...C, ...Dq].slice(), uv, layer, 1, ao);
           else B.quad([...Dq, ...C, ...Bq, ...A], [uv[6], uv[7], uv[4], uv[5], uv[2], uv[3], uv[0], uv[1]], layer, 1, [ao[3], ao[2], ao[1], ao[0]]);
         }
         // the street's slab over the channel: its face along the opening, the underside
         const oa = a.o[k], ob = b.o[k], wa = a.d[k][9], wb = b.d[k][9], sg = k ? 1 : -1;
         const X = (r: typeof a, d: number, y: number) => [r.c[0] + r.c[2] * d * sg, y, r.c[1] + r.c[3] * d * sg];
         if (st.form === 0 && (wa - oa > 0.3 || wb - ob > 0.3)) {
-          const face = [...X(a, oa, SLAB), ...X(b, ob, SLAB), ...X(b, ob, 0.06), ...X(a, oa, 0.06)], fu = [a.s, SLAB, b.s, SLAB, b.s, 0.06, a.s, 0.06];
+          const face = [...X(a, oa + 0.06, SLAB), ...X(b, ob + 0.06, SLAB), ...X(b, ob + 0.06, 0.06), ...X(a, oa + 0.06, 0.06)], fu = [a.s, SLAB, b.s, SLAB, b.s, 0.06, a.s, 0.06];
           const under = [...X(a, wa, SLAB), ...X(b, wb, SLAB), ...X(b, ob, SLAB), ...X(a, oa, SLAB)], uu = [wa, a.s, wb, b.s, ob, b.s, oa, a.s];
           const rev = (p: number[], n: number) => [3, 2, 1, 0].flatMap((q) => p.slice(q * n, q * n + n));
-          if (k) {
+          if (!k) {
             B.quad(face, fu, L.COPE, 0.9);
             B.quad(under, uu, L.SOFFIT, 1, [0.35, 0.35, 0.7, 0.7]);
           } else {
@@ -452,9 +454,9 @@ export class Streams {
         }
         // water
         const da = a.d[k][2], db = b.d[k][2];
-        const w = [...X(a, 0, a.wy[k]), ...X(b, 0, b.wy[k]), ...X(b, db, b.wy[k]), ...X(a, da, a.wy[k])], T = 5;
+        const w = [...X(a, 0, a.wc), ...X(b, 0, b.wc), ...X(b, db, b.wy[k]), ...X(a, da, a.wy[k])], T = 5;
         const u = [0, a.s / T, 0, b.s / T, (db * sg) / T, b.s / T, (da * sg) / T, a.s / T];
-        if (k) W.quad(w, u, [0, 1, 0]);
+        if (!k) W.quad(w, u, [0, 1, 0]);
         else W.quad([...w.slice(9), ...w.slice(6, 9), ...w.slice(3, 6), ...w.slice(0, 3)], [...u.slice(6), ...u.slice(4, 6), ...u.slice(2, 4), ...u.slice(0, 2)], [0, 1, 0]);
       }
       if (i % 2) yield;
@@ -486,10 +488,10 @@ export class Streams {
       yield;
     }
     const grp = new THREE.Group();
-    const m = new THREE.Mesh(B.build(), this.solid);
+    const m = new THREE.Mesh(yield* B.build(), this.solid);
     m.castShadow = m.receiveShadow = true;
     yield;
-    const w = new THREE.Mesh(W.build(), this.water);
+    const w = new THREE.Mesh(yield* W.build(), this.water);
     w.receiveShadow = true;
     w.renderOrder = 1;
     grp.add(m, w);
@@ -584,7 +586,9 @@ export class Streams {
       const rockN = Math.floor((s1 - s0) / (Q.id === 'low' ? 1.6 : 0.62));
       for (let i = 0; i < rockN; i++) {
         const s = s0 + ((i + H(i, p.a, 3 + k)) * (s1 - s0)) / rockN;
-        const size = 0.16 + H(i, p.a, 5 + k) ** 2 * 0.5, d = D(s, 4) - 0.35 + (H(i, p.a, 7 + k) - 0.5) * 1.1;
+        // (in heaps with gaps between, a few big ones)
+        if (H(Math.floor(s / 6), k, 29) < 0.42 && H(i, p.a, 31 + k) < 0.85) continue;
+        const size = 0.1 + H(i, p.a, 5 + k) ** 3 * 0.42, d = D(s, 4) - 0.35 + (H(i, p.a, 7 + k) - 0.5) * 1.5;
         const a = this.at(p.k, s, d * sg), y = g.stream_heights(new Float32Array([a.x, a.z]), false)[0];
         if (Number.isFinite(y)) this.rock(B, a.x, y + size * 0.25, a.z, size, H(i, p.a, 9 + k));
         if (i % 8 === 7) yield;
@@ -623,14 +627,14 @@ export class Streams {
     }
     const grp = new THREE.Group();
     if (B.idx.length) {
-      const m = new THREE.Mesh(B.build(), this.solid);
+      const m = new THREE.Mesh(yield* B.build(), this.solid);
       m.castShadow = m.receiveShadow = true;
       grp.add(m);
       yield;
     }
-    if (R.idx.length) grp.add(new THREE.Mesh(R.build(), this.rail));
+    if (R.idx.length) grp.add(new THREE.Mesh(yield* R.build(), this.rail));
     if (V.idx.length) {
-      const m = new THREE.Mesh(V.build(), this.plants);
+      const m = new THREE.Mesh(yield* V.build(), this.plants);
       m.receiveShadow = true;
       grp.add(m);
     }
@@ -865,7 +869,7 @@ export class Streams {
     if (this.compile) {
       const g = new THREE.Group(), geo = new Buf();
       geo.quad([0, 0, 0, 1, 0, 0, 1, 0, -1, 0, 0, -1], [0, 0, 1, 0, 1, 1, 0, 1], 0);
-      const b = geo.build();
+      const b = yield* geo.build();
       for (const m of [this.solid, this.water, this.plants, this.rail]) {
         const o = new THREE.Mesh(b, m);
         o.receiveShadow = true;
