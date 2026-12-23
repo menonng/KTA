@@ -4,6 +4,7 @@
 // out of his way (crates/kta-core/src/sim/aside.rs). Quarrels are play/provoke.ts's business: the
 // elderly and the drunk he bumps into are left to it. Lines are text only, no recorded voice.
 import type { People } from '../render/humans';
+import { level } from '../play/level';
 
 export interface RegardDeps {
   people: People;
@@ -60,7 +61,7 @@ export class Regard {
     for (let i = 0; i < P.count && i < P.active; i++) {
       const dx = cv[i * 4] - px, dz = cv[i * 4 + 1] - pz;
       let on = false;
-      if (calm && still && dx < 5 && dx > -5 && dz < 5 && dz > -5) {
+      if (calm && still && dx < 5 && dx > -5 && dz < 5 && dz > -5 && level.with(crowdY[i], 2)) {
         const d = Math.hypot(dx, dz);
         const way = Math.atan2(dx, dz), front = Math.abs(wrap(way - pv[3])) < 0.9;
         on = (d < CLOSE && front) || (d < STARE && Math.abs(wrap(way - look)) < 0.24);

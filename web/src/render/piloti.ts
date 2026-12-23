@@ -31,6 +31,7 @@ import type { Game } from '../wasm/kta_wasm.js';
 import { look, walls, kHs, kHc, kH1, type Bld, type Wall } from './kit/facade';
 import { padOf, terrainOn, terrainT, splitLong, PAD_ON } from './terrain';
 import { setPilotiMask } from './pilotimask';
+import { level } from '../play/level';
 import { pilotiMaterials, setPilotiNight, PIL_TILE, PIL_ATLAS, PIL_LIT, atlasUV, type PilMatKey } from './pilotitex';
 import { CAR_HALF, type CarInst } from './traffic';
 import { CAR_TYPES, paintFor } from './cars';
@@ -757,6 +758,7 @@ export class Piloti {
    * flat frame; the ground under it may be above the pad by up to 0.6 m).
    */
   cameraCeil(cam: THREE.Vector3) {
+    if (!level.with(0)) return; // (in the station under it, or on the roof)
     for (const st of this.sites.values()) {
       const b = st.b;
       if (Math.abs(cam.x - b.cx) > b.r || Math.abs(cam.z - b.cz) > b.r || !inPoly(cam.x, cam.z, b.pts, b.n)) continue;

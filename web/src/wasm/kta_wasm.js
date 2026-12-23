@@ -103,6 +103,17 @@ export class Game {
         return ret;
     }
     /**
+     * The player carried by what he drives, at its height (instead of place_player).
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} yaw
+     * @param {number} speed
+     */
+    carry_player(x, z, y, yaw, speed) {
+        wasm.game_carry_player(this.__wbg_ptr, x, z, y, yaw, speed);
+    }
+    /**
      * Bounding sphere of chunk `i` (cx, cy, cz, r): known without meshing it.
      * @param {number} i
      * @returns {Float32Array}
@@ -375,6 +386,17 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * The floor something at height y over (x, z) stands on or lands on.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @returns {number}
+     */
+    floor_under(x, z, y) {
+        const ret = wasm.game_floor_under(this.__wbg_ptr, x, z, y);
+        return ret;
     }
     free_meshes() {
         wasm.game_free_meshes(this.__wbg_ptr);
@@ -728,6 +750,14 @@ export class Game {
      */
     player_boost() {
         const ret = wasm.game_player_boost(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * The level the player is on (see spawn_at).
+     * @returns {number}
+     */
+    player_level() {
+        const ret = wasm.game_player_level(this.__wbg_ptr);
         return ret;
     }
     /**
@@ -1269,12 +1299,38 @@ export class Game {
         wasm.game_spawn(this.__wbg_ptr, x, z);
     }
     /**
+     * Put the player on the floor under height `y` at (x, z), on its level (kta_core::level): 0 the
+     * street, 1 a station, 2 a road off the ground. Returns the level.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @returns {number}
+     */
+    spawn_at(x, z, y) {
+        const ret = wasm.game_spawn_at(this.__wbg_ptr, x, z, y);
+        return ret;
+    }
+    /**
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] for night light spill.
      * @returns {Uint32Array}
      */
     spill_desc() {
         const ret = wasm.game_spill_desc(this.__wbg_ptr);
         var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * A body of radius r with its feet at y: [x, z, floor, level], out of its own level's walls.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    stand(x, z, y, r) {
+        const ret = wasm.game_stand(this.__wbg_ptr, x, z, y, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }
@@ -1424,6 +1480,18 @@ export class Game {
         wasm.game_turn_player(this.__wbg_ptr, a);
     }
     /**
+     * The belts that carry a walker (escalators and walkways of the transfers), 8 floats each:
+     * x, z, yaw, half width, half length, floor at -local z, floor at +local z, speed along
+     * local z (over the plan, m/s).
+     * @returns {Float32Array}
+     */
+    under_belts() {
+        const ret = wasm.game_under_belts(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Ceiling height above the player while underground (camera clamp).
      * @param {number} x
      * @param {number} z
@@ -1458,6 +1526,28 @@ export class Game {
         return v1;
     }
     /**
+     * The ways of the links one after the other: x, floor y, z per point.
+     * @returns {Float32Array}
+     */
+    under_link_paths() {
+        const ret = wasm.game_under_link_paths(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The links between lines, 8 floats each: station name index, line, line, 1 inside the
+     * gates, length of the passage, walk from platform to platform (0: not measured), the real
+     * walk (0: not known), number of points of its way (under_link_paths).
+     * @returns {Float32Array}
+     */
+    under_links() {
+        const ret = wasm.game_under_links(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
      * and the floor there nearest y (NaN: no station space).
      * @param {number} x
@@ -1481,11 +1571,36 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * Whose each space is (same order as under_spaces), 7 floats each: line, the other line of a
+     * transfer (0: none), use (0 the line's own box, 1 street exit, 2 transfer), form of a
+     * transfer piece (0 flat, 1 ramp, 2 stair, 3 flat with a moving walkway, 4 platforms that
+     * cross), 1 inside the fare gates, link number + 1 (0: none), station name index + 1.
+     * @returns {Float32Array}
+     */
+    under_space_tags() {
+        const ret = wasm.game_under_space_tags(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
      * @returns {Float32Array}
      */
     under_spaces() {
         const ret = wasm.game_under_spaces(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Where the transfer signs hang, 8 floats each: x, floor y, z, yaw (the walker who reads it
+     * goes along it), the line it points to, the line he comes from, place (0 way in, 1 along
+     * the passage, 2 at a bend or flight), link number + 1.
+     * @returns {Float32Array}
+     */
+    under_transfer_signs() {
+        const ret = wasm.game_under_transfer_signs(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;

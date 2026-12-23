@@ -21,6 +21,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Walker } from '../render/humans';
 import { polySurface, type Climb, type Surface } from './climb';
+import { level } from './level';
 import { Builder, type Room } from '../render/interiors';
 import { mat, glassMat, indicatorCanvas, directoryTex, nameTex, rng } from '../render/intex';
 import { padGeometry, padOf, terrainOn, terrainT } from '../render/terrain';
@@ -717,7 +718,7 @@ export class Towers {
     this.d.gaps(g);
     // the lifts
     const feet = this.d.climb.feet;
-    const rode = this.inCar;
+    const rode = this.inCar, below = level.y < -1.5 || level.place === 'aloft';
     this.inCar = null;
     for (const T of this.towers) {
       if (!T.built) continue;
@@ -726,7 +727,7 @@ export class Towers {
       this.stepCar(T, dt);
       const [u, v] = this.local(T, px, pz);
       const inBox = Math.abs(u - T.cu) < CAR_W / 2 && v > T.v0 && v < T.v0 + SHAFT_D;
-      const inCar = inBox && (rode === T || Math.abs(feet - was) < 0.6) && Math.abs(feet - was) < 1.5;
+      const inCar = inBox && !below && (rode === T || Math.abs(feet - was) < 0.6) && Math.abs(feet - was) < 1.5;
       if (inCar) this.inCar = T;
       if (inCar && T.car.state !== 'open') this.d.climb.settle(px, pz, T.car.y - T.room.y + 0.05);
       this.doors(T);
@@ -834,6 +835,7 @@ export class Towers {
   /** At a landing door (the lobby's or the roof's) of a built tower. */
   private landing(px: number, pz: number): { T: Tower; level: 0 | 1 } | null {
     const feet = this.d.climb.feet;
+    if (level.y < -1.5 || level.place === 'aloft') return null; // (the station's under the lobby)
     for (const T of this.towers) {
       if (!T.built) continue;
       const [u, v] = this.local(T, px, pz);
@@ -878,6 +880,7 @@ export class Towers {
 
   /** The camera kept in the car while riding, in the lobby while in it. */
   cameraClamp(cam: THREE.Vector3, target: THREE.Vector3) {
+    if (level.y < -1.5) return Infinity;
     for (const T of this.towers) {
       if (!T.built) continue;
       const [tu, tv] = this.local(T, target.x, target.z);

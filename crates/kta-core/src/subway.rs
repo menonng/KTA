@@ -1681,7 +1681,7 @@ impl Underground {
             let name = m.names.get(p.name as usize).map_or("", |n| n.as_str());
             let mut lines: Vec<(u8, &crate::data::Station)> = Vec::new();
             for q in nodes.iter().copied() {
-                if line_built(q.line) && q.line != pline && !lines.iter().any(|l| l.0 == q.line) {
+                if (line_built(q.line) || box_row(name, q.line).is_some()) && q.line != pline && !lines.iter().any(|l| l.0 == q.line) {
                     lines.push((q.line, q));
                 }
             }
@@ -3000,12 +3000,14 @@ impl Underground {
                 let ov = 0.08 / len.max(1e-3);
                 // At a shallow crossing the outward probe finds the opening early; walk the wall
                 // on along the edge (up to 0.6 m) until the edge itself is inside the other floor.
+                // (2 mm to spare: two pieces laid end to end share this very line, and rounding at
+                // its corner left 0.6 m of wall across the mouth of an escalator.)
                 let inside = |t: f32| {
                     let p = at(t);
                     let y = s.floor(p);
                     near[i].iter().any(|&j| {
                         let o = &self.spaces[j];
-                        j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR || self.is_link(j) || self.is_link(i)) && o.contains(p, 0.0) && (o.floor(p) - y).abs() < 0.4
+                        j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR || self.is_link(j) || self.is_link(i)) && o.contains(p, 0.002) && (o.floor(p) - y).abs() < 0.4
                     }) || self.stair_through_near(&near, i, p)
                 };
                 let reach = |t: f32, dir: f32| {
@@ -3578,11 +3580,6 @@ impl Underground {
         })
     }
 
-    /// The street stair whose open end p has stepped into, if any.
-    pub fn stair_entry(&self, p: P2) -> Option<f32> {
-        self.spaces.iter().filter(|s| s.kind == EXIT_STAIR && s.contains(p, 0.0)).map(|s| s.floor(p)).next()
-    }
-
     /// Open or shut fare gate lane i (out of range: nothing).
     pub fn set_gate_open(&mut self, i: usize, open: bool) {
         if let Some(g) = self.gates.get_mut(i) {
@@ -4043,7 +4040,7 @@ mod tests {
         wall([4.5, 6.9], [4.5, 18.9], band_r);
         wall([-4.5, 18.9], [4.5, 18.9], band_r);
         u.set_rooms(&sp, &w);
-        assert!(u.stair_entry([0.0, -0.3]).is_some(), "the landing's open end is a stair entry");
+        assert!(u.stair_entry([0.0, -0.3], y).is_some(), "the landing's open end is a stair entry");
         let (p, f) = walk_to(&u, [0.0, -0.3], y, [0.0, 10.0]);
         assert!((p[1] - 10.0).abs() < 0.05 && (f - (y - d)).abs() < 0.01, "down in the room: {p:?} {f}");
         let (p, _) = walk_to(&u, [0.0, 10.0], f, [3.0, 15.0]);
@@ -4061,7 +4058,7 @@ mod tests {
         assert!(q[0] < 0.6 - crate::sim::BODY_R + 0.01, "{q:?}");
         // Replaced by an empty set: gone.
         u.set_rooms(&[], &[]);
-        assert!(u.stair_entry([0.0, -0.3]).is_none() && u.floor([0.0, 10.0], y - d).is_none());
+        assert!(u.stair_entry([0.0, -0.3], y).is_none() && u.floor([0.0, 10.0], y - d).is_none());
     }
 
     #[test]
@@ -4430,7 +4427,7 @@ mod tests {
         let u = Underground::new(&map());
         // Top of the street stair: just inside the open end.
         let top = [30.0, 40.0 - ENT_OPEN_LEN * 0.5 + 0.05];
-        assert!(u.stair_entry(top).unwrap() > -0.1);
+        assert!(u.stair_entry(top, 0.1).unwrap() > -0.1);
         // Halfway down the first flight.
         let mid = [30.0, 40.0 - ENT_OPEN_LEN * 0.5 + 5.6];
         let f = u.floor(mid, -2.8).unwrap();
@@ -4587,5 +4584,44 @@ mod tests {
         for (z, there) in [(-59.0, true), (-21.0, true), (-10.0, false), (9.0, false), (11.0, true), (59.0, true)] {
             assert_eq!(u.spaces.iter().any(|s| s.contains(f.world([3.0, z]), 0.0)), there, "{z}");
         }
+    }
+
+    /// Every stored passage still starts and ends at the halls it joins (station_link_paths.rs is
+    /// generated: a table or a layout changed without planning again leaves it behind).
+    #[test]
+    fn stored_passages_meet_their_halls() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/public/data/tiles");
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "bin")).collect();
+        files.sort();
+        let mut parts = files.iter().map(|p| crate::data::parse(&std::fs::read(p).unwrap()).unwrap());
+        let mut m = parts.next().unwrap();
+        parts.for_each(|p| m.merge(p));
+        settle_entrances(&mut m.entrances);
+        Underground::settle_against_halls(&mut m);
+        let (_, halls) = Underground::halls(&m);
+        let mut off = Vec::new();
+        for row in links::STATION_LINKS {
+            let of = |line: u8| halls.iter().find(|h| h.line == line && depth_key(&m.names[h.name as usize]) == row.name).unwrap();
+            for (i, l) in row.links.iter().enumerate().filter(|(_, l)| matches!(l.kind, Kind::Passage | Kind::Drop)) {
+                let (a, b) = (of(l.a), of(l.b));
+                let foot = if l.kind == Kind::Drop { drop_foot(a, b) } else { a.clone() };
+                let Some(p) = links::link_path(row.name, i) else {
+                    off.push(format!("{} {}-{}: no way stored", row.name, l.a, l.b));
+                    continue;
+                };
+                for (h, q, port) in [(&foot, p[0], l.pa), (b, p[p.len() - 1], l.pb)] {
+                    let w = h.f.local([q[0], q[1]]);
+                    // how far from the wall it starts at (its side, or its end), of the platform
+                    // where the row names one of the two
+                    let (hx, z0, z1, y) = if matches!(port, Port::Side(_)) { (SIDE_HALF_W, -h.half, h.half, h.yp) } else { (h.hx, h.z0, h.z1, h.py) };
+                    let (dx, dz) = (w[0].abs() - hx, (z0 - w[1]).max(w[1] - z1));
+                    let d = if dz <= 0.0 { dx } else { dz };
+                    if d.abs() > 0.05 || (q[2] - y).abs() > 0.05 {
+                        off.push(format!("{} {}-{}: {d:.2} m from line {}'s wall, {:.2} m off its floor", row.name, l.a, l.b, h.line, q[2] - y));
+                    }
+                }
+            }
+        }
+        assert!(off.is_empty(), "plan these again (examples/linkplan):\n{}", off.join("\n"));
     }
 }

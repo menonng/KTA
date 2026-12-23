@@ -588,13 +588,18 @@ fn patch_roadclear(args: &[String]) {
         return;
     }
     let mut man_out = man_txt.clone();
+    // (a box the first pass moves and the second moves back leaves its tile as it was)
+    let mut wrote = 0;
     for (ti, ((ix, iz), f, m)) in tiles.iter().enumerate() {
         if !changed[ti] {
             continue;
         }
         let off = [(*ix as f32 + 0.5) * t, (*iz as f32 + 0.5) * t];
-        let b = data::write_tile(m, off);
-        std::fs::write(dir.parent().unwrap().join(f), &b).unwrap();
+        let (b, path) = (data::write_tile(m, off), dir.parent().unwrap().join(f));
+        if std::fs::read(&path).unwrap() != b {
+            std::fs::write(&path, &b).unwrap();
+            wrote += 1;
+        }
     }
     // Every entry's byte count from the file as it now is (a merge can bring a manifest whose
     // counts are another branch's).
@@ -606,7 +611,7 @@ fn patch_roadclear(args: &[String]) {
         man_out.replace_range(at..end, &len.to_string());
     }
     std::fs::write(&man_path, man_out).unwrap();
-    eprintln!("wrote {} tiles", changed.iter().filter(|c| **c).count());
+    eprintln!("wrote {wrote} tiles");
 }
 
 /// --patch-railland <tiles dir> <region> <terrain.bin>: takes the metro's viaducts out of the

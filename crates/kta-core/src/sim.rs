@@ -255,8 +255,9 @@ impl SegGrid {
             let mut moved = false;
             for dz in -1..=1 {
                 for dx in -1..=1 {
-                    let x = cx + dx;
-                    let z = cz + dz;
+                    // (a grid without walls has no corner to count from)
+                    let x = cx.saturating_add(dx);
+                    let z = cz.saturating_add(dz);
                     if x < 0 || z < 0 || x >= self.w as i64 || z >= self.h as i64 {
                         continue;
                     }
@@ -477,6 +478,8 @@ pub struct Crowd {
     /// Out of the running player's way (sim/aside.rs): each one's step to the side, his velocity.
     asides: Vec<aside::Aside>,
     player_was: Option<P2>,
+    /// The player is on another level than the street (over it, under it): nobody makes way.
+    pub player_off: bool,
     /// Steps so far; who has a moving car right in their way (looked at in turn, every 4th step).
     tick: u32,
     halted: Vec<bool>,
@@ -780,6 +783,7 @@ impl Crowd {
             resting: 0,
             asides: vec![aside::Aside::default(); agents.len()],
             player_was: None,
+            player_off: false,
             tick: 0,
             halted: vec![false; agents.len()],
             player_v: [0.0; 2],
@@ -1702,7 +1706,7 @@ impl Crowd {
         let len = (d[0] * d[0] + d[1] * d[1]).sqrt().max(0.01);
         // Give way to the player: sidestep when they are in the way ahead, stop if too close.
         let mut go = 1.0;
-        if let Some(pl) = player {
+        if let Some(pl) = player.filter(|_| !self.player_off) {
             let fw = [d[0] / len * a.dir, d[1] / len * a.dir];
             let n = [d[1] / len, -d[0] / len];
             let b = [p0[0] + d[0] * a.t + n[0] * a.lateral, p0[1] + d[1] * a.t + n[1] * a.lateral];
