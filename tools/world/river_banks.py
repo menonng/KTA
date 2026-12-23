@@ -23,14 +23,19 @@ bank is within RIVER_REACH m. There the screen's bend is undone at the water's l
 (web/src/render/terrain.ts): a deck over the river may then be lifted without the water under it.
 Readers of the plain file (the core) do not look past the heights.
 
-Usage: python3 -I tools/world/river_banks.py <data dir> <region> <faded terrain.bin> <ways.json> <out.bin>
-           [--fill <dem.npz>] [--report <file.npz>]
+Usage, three steps:
+  python3 -I tools/world/river_banks.py undo <data dir> <region> <faded terrain.bin> <land.bin>
+  kta-datatool --patch-railland <data dir>/tiles <region> <land.bin>
+  python3 -I tools/world/river_banks.py lay <data dir> <region> <land.bin> <ways.json> <out.bin> [--fill <dem.npz>] [--report <file.npz>]
   <faded terrain.bin>  a field straight from the old terrain_geo.py: before --patch-railland, and never
                        this script's own output (the one of 2026-12-17: git show a66553a:web/public/data/seoul.terrain.bin)
+  <land.bin>           the land without the fade, 0 in the river zone; a field made anew from the
+                       contour grid without a fade does as well. The viaducts are taken out of it
+                       here: afterwards they would take the bridges' abutments with them
   <ways.json>          cargo run --release -p kta-core --example landways -- <data dir>/tiles <region>
   --fill               tools/world/river_banks_fill.py's window of GEDTM30
-then  kta-datatool --patch-railland <data dir>/tiles <region> <out.bin>
 """
+import heapq
 import json
 import math
 import os
@@ -41,15 +46,19 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage, sparse
 from scipy.sparse.linalg import spsolve
+from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from terrain_geo import FADE, chamfer, smooth  # noqa: E402
 
 LAT0, LON0 = 37.5572933, 126.9254895
 KX, KZ = 111320.0 * math.cos(math.radians(LAT0)), 110574.0
-BAND = 120.0  # grid points up to here from the zone are solved for (m)
+BAND = 160.0  # grid points up to here from the zone are solved for (m)
 STEP_ROAD = 10.0  # along the ways (m)
 CLEAR = 16.0  # a bank needs this much room beside a raised road before the land must be 0 (m)
+RAMP = 0.08  # down from a levee road into a park
+BESIDE = 10.0  # roads with no more than this between them lie on one level (m)
+LEVEL_NEAR, LEVEL_FAR = 100.0, 150.0  # roads level the land up to here from the zone, and not at all from there (m)
 RIVER_REACH = 12.0
 WATER_TOP = 6.4  # no higher over the water: above it the water could not be kept level (m)
 # Roads that make the land: motorway .. tertiary and ramps. Smaller ones in a park lie in the park.
@@ -58,7 +67,7 @@ PAVEMENT = {1: 4.0, 2: 3.2, 3: 2.6, 8: 0.7}
 # 윤중제: 15.5 m (서울신문 2013-10-25) or 16 m (서울미래유산 2016-10-26); the recovered land gives
 # 15.1-16.9 m, median 15.6, along it. Metres above the sea.
 LEVEE = {'여의동로': 15.7, '여의서로': 15.7}
-WEIGHT = dict(road=3.0, land=1.0, zero=0.6, fill=0.05, smooth=0.03)
+WEIGHT = dict(road=3.0, land=1.0, zero=1.0, fill=0.05, smooth=0.12)
 
 
 class Grid:
@@ -96,8 +105,9 @@ def dense(p, step):
 
 def main():
     a = sys.argv[1:]
-    opt = lambda k: a[a.index(k) + 1] if k in a else None  # noqa: E731
-    data, region, src, ways, out = a[:5]
+    opt = lambda k: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else None  # noqa: E731
+    undo = a[0] == 'undo'
+    data, region, src = a[1:4]
     g = Grid(src)
     nx, nz = g.nx, g.nz
 
@@ -115,7 +125,16 @@ def main():
     zone[gz[ok], gx[ok]] = True
     d = chamfer(zone, g.step)
     fade = smooth(0.0, FADE, d)
-    land = np.where(d > 0, g.t / np.maximum(fade, 1e-9), np.nan)
+    if undo:
+        q = np.clip(np.round(np.where(d > 0, g.t / np.maximum(fade, 1e-9), 0) / g.unit), 0, 65535).astype('<u2')
+        with open(a[4], 'wb') as f:
+            f.write(g.head[:36])
+            f.write(q.tobytes())
+        m = (d > 0) & (d < FADE)
+        print(f'{m.sum()} points between the zone and {FADE:.0f} m: median {np.median(g.t[m]):.1f} -> {np.median(q[m] * g.unit):.1f} m; rounding error up to {(g.unit / 2 / fade[m]).max():.2f} m')
+        return
+    ways, out = a[4:6]
+    land = np.where(d > 0, g.t, np.nan)
     err = np.where(d > 0, g.unit / 2 / np.maximum(fade, 1e-9), np.inf)
 
     def raster(ch, x, z):
@@ -159,7 +178,7 @@ def main():
             v, wt = 0.0, 0.0
             if near[i] > 0:
                 v = float((land.ravel()[k[i]] * w[i]).sum())
-                wt = 1.0 if near[i] >= 28 else 0.4
+                wt = 3.0 if near[i] >= 48 else 1.0 if near[i] >= 28 else 0.4
                 if near[i] < 28:
                     # the recovered points on the river's side are the bank's foot: look 15 m inland
                     gj, gi = np.unravel_index(k[i, 0], (nz, nx))
@@ -171,7 +190,7 @@ def main():
             elif s[i] < -6 and np.isfinite(fill.ravel()[k[i]]).all():
                 v, wt = float((fill.ravel()[k[i]] * w[i]).sum()), WEIGHT['fill']
             if ring is not None:
-                v, wt = (v * wt + ring * 0.5) / (wt + 0.5), wt + 0.5
+                v, wt = (v * wt + ring * 1.5) / (wt + 1.5), wt + 1.5
             n.append(len(px))
             px.append(q[i, 0]), pz.append(q[i, 1]), tgt.append(v), wgt.append(wt), wet.append(s[i] > 4)
             if kk is not None:
@@ -200,8 +219,10 @@ def main():
             if j > i:
                 add(p[i:j + 1], r['w'] / 2 + PAVEMENT[r['k']], LEVEE[r['n']] - g.base if r['n'] in LEVEE else None)
             i = j + 1
+    # (Line 1's bridge stands at street level like the roads; 2 and 4 cross at the level of their
+    # viaducts, straight whatever the land does: web/src/render/raillevel.ts)
     for r in doc['rails']:
-        if r['line'] not in (1, 2, 4):
+        if r['line'] != 1:
             continue
         q, _ = dense(r['p'], 10)
         s = sdf(q[:, 0], q[:, 1]) > -24
@@ -217,6 +238,15 @@ def main():
     tgt, wgt, wet = np.array(tgt), np.array(wgt), np.array(wet)
     px, pz = np.array(px), np.array(pz)
     ea, eb, el = (np.array(v) for v in zip(*edges))
+    # carriageways side by side share one land: tied across the gap
+    reach = np.zeros(n)
+    for i_, half in strips:
+        reach[i_] = np.maximum(reach[i_], half)
+    pr = cKDTree(np.stack([px, pz], 1)).query_pairs(BESIDE + 2 * reach.max(), output_type='ndarray')
+    gap = np.hypot(px[pr[:, 0]] - px[pr[:, 1]], pz[pr[:, 0]] - pz[pr[:, 1]])
+    k = gap < reach[pr[:, 0]] + reach[pr[:, 1]] + BESIDE
+    pr, gap = pr[k], gap[k]
+    ea, eb, el = np.r_[ea, pr[:, 0]], np.r_[eb, pr[:, 1]], np.r_[el, np.maximum(gap, STEP_ROAD)]
     KEEP = 60.0  # the data are evened out over about this length (m)
     w = KEEP ** 2 / (el * STEP_ROAD)
     L = sparse.coo_matrix((np.r_[w, w, -w, -w], (np.r_[ea, eb, ea, eb], np.r_[ea, eb, eb, ea])), (n, n)).tocsr()
@@ -229,7 +259,35 @@ def main():
         tgt = np.where(hi, WATER_TOP, tgt)
         wgt = np.where(hi, 5.0, wgt)
     lev = np.maximum(lev, 0.0)
-    print(f'ways: {n} points; level over the river {np.quantile(lev[wet], [0, .5, 1]).round(1)}')
+
+    # The parks' own drives leave the levee road on a ramp, down to the park at RAMP
+    small, seed = {}, {}
+    drives = []
+    for r in doc['roads']:
+        if r['k'] not in (4, 5) or max(map(abs, r['y'])) >= 0.3:
+            continue
+        q, own = dense(r['p'], STEP_ROAD)
+        if d.ravel()[g.cell(q[:, 0], q[:, 1])[0]].min() > 0:
+            continue
+        kk = [(round(a * 4), round(b * 4)) if o else (len(drives), i) for i, ((a, b), o) in enumerate(zip(q, own))]
+        drives.append((q, kk, r['w'] / 2))
+        for a, b, l in zip(kk[:-1], kk[1:], np.hypot(*np.diff(q, axis=0).T)):
+            small.setdefault(a, []).append((b, l)), small.setdefault(b, []).append((a, l))
+        for a in kk:
+            if ('',) + a in ids:
+                seed[a] = lev[ids[('',) + a]]
+    high, heap = {}, [(-v, a) for a, v in seed.items()]
+    heapq.heapify(heap)
+    while heap:
+        v, a = heapq.heappop(heap)
+        if a in high or v >= 0:
+            continue
+        high[a] = -v
+        for b_, l in small[a]:
+            if b_ not in high:
+                heapq.heappush(heap, (v + RAMP * l, b_))
+    ramps = [(q, np.array([high.get(a, 0.0) for a in kk]), half) for q, kk, half in drives if any(a in high for a in kk)]
+    print(f'ways: {n} points; {len(ramps)} drives come down into the parks; level over the river {np.quantile(lev[wet], [0, .5, 1]).round(1)}')
 
     # --- the grid -----------------------------------------------------------------------------
     free = d <= BAND
@@ -252,23 +310,32 @@ def main():
     corridor = np.zeros(zone4.shape, bool)
     h4, w4 = zone4.shape
     sx, sz, sv = [], [], []
-    for ids_, half in strips:
-        q = np.stack([px[ids_], pz[ids_]], 1)
+    pieces = [(np.stack([px[i_], pz[i_]], 1), lev[i_], half) for i_, half in strips]
+    for q, h, half in ramps:
+        # (where it runs on recovered land it follows that)
+        k = (h > 0) & (g.at((d == 0).astype(float), q[:, 0], q[:, 1]) > 0.5)
+        for run in np.split(np.arange(len(q)), np.nonzero(np.diff(k.astype(int)))[0] + 1):
+            if k[run[0]] and len(run) > 1:
+                pieces.append((q[run], h[run], half))
+    for q, h, half in pieces:
         t = np.gradient(q, axis=0) if len(q) > 1 else np.array([[1.0, 0.0]])
         t /= np.hypot(t[:, 0], t[:, 1])[:, None] + 1e-9
         nrm = np.stack([-t[:, 1], t[:, 0]], 1)
         for o in np.linspace(-half, half, max(3, 2 * math.ceil(half / 5) + 1)):
             e = q + nrm * o
-            sx.append(e[:, 0]), sz.append(e[:, 1]), sv.append(lev[ids_])
+            sx.append(e[:, 0]), sz.append(e[:, 1]), sv.append(h)
             i4, j4 = ((e[:, 0] - bx0) / c).astype(int), ((e[:, 1] - bz0) / c).astype(int)
-            k = (i4 >= 0) & (j4 >= 0) & (i4 < w4) & (j4 < h4) & (lev[ids_] > 0.3)
+            k = (i4 >= 0) & (j4 >= 0) & (i4 < w4) & (j4 < h4) & (h > 0.3)
             corridor[j4[k], i4[k]] = True
     sx, sz, sv = np.concatenate(sx), np.concatenate(sz), np.concatenate(sv)
     k, w = g.cell(sx, sz)
     # one vote per spot: strips crowd where roads meet
     spot = np.round(sx / 5).astype(np.int64) * 100003 + np.round(sz / 5).astype(np.int64)
     _, inv, cnt = np.unique(spot, return_inverse=True, return_counts=True)
-    rows_of(k, w, sv, WEIGHT['road'] / cnt[inv])
+    # near the zone the road makes the land; further in the recovered land is good as it is
+    near = np.clip((LEVEL_FAR - g.at(d, sx, sz)) / (LEVEL_FAR - LEVEL_NEAR), 0, 1)
+    keep = near > 0.01
+    rows_of(k[keep], w[keep], sv[keep], (WEIGHT['road'] / cnt[inv] * near)[keep])
 
     corridor = ndimage.binary_closing(corridor, iterations=2) | corridor
     room = ndimage.distance_transform_edt(~corridor) * c
