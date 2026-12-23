@@ -18,7 +18,8 @@ import { Q } from '../settings';
 import { SURFACE } from './surface';
 import { rippleTexture } from './hantex';
 import { VEG, VEG_HEAD, WORLD_VARYING, vegGround } from './seasonveg';
-import { L, LAYERS, RELIEF, TILE, balusterTexture, plantTexture, streamArray } from './streamtex';
+import { L, LAYERS, RELIEF, TILE } from './streampaint';
+import { balusterTexture, plantTexture, streamArray } from './streamtex';
 
 const STEP_MS = 1.5;
 /** Sections (12 m) a piece. */
@@ -175,7 +176,7 @@ export class Streams {
   private water!: THREE.MeshStandardMaterial;
   private plants!: THREE.MeshStandardMaterial;
   private rail!: THREE.MeshStandardMaterial;
-  private tex: Generator<void, THREE.DataArrayTexture> | null = null;
+  private tex: Generator<boolean, THREE.DataArrayTexture> | null = null;
   private ready = false;
   private railCols: number[] = [];
 
@@ -782,7 +783,7 @@ export class Streams {
     });
   }
 
-  update(dt: number, x: number, z: number, ms = STEP_MS) {
+  update(dt: number, x: number, z: number, ms = dt > 0.1 ? dt * 50 : STEP_MS) { // (a twentieth of a frame under 10 fps)
     if (this.ready) {
       const n = this.water.normalMap!;
       n.offset.y = (n.offset.y - dt * 0.055) % 1;
@@ -796,7 +797,7 @@ export class Streams {
       } else if (!this.next(x, z)) break;
     } while (performance.now() - t0 < ms && !this.waiting);
     this.waiting = false;
-    if (ms === STEP_MS) this.stats.stepMax = Math.max(this.stats.stepMax, performance.now() - t0);
+    if (dt > 0) this.stats.stepMax = Math.max(this.stats.stepMax, performance.now() - t0);
     // the street opens (and closes) over what was built (or is to go), a batch at a time
     if (this.dirty && (!this.job || this.batch > 11)) {
       this.dirty = false;
@@ -862,6 +863,7 @@ export class Streams {
         (this.solid.userData.uni as { tStream: { value: THREE.Texture } }).tStream.value = r.value;
         break;
       }
+      this.waiting = r.value; // (without holding the frame)
       yield;
     }
     this.tex = null;
@@ -891,7 +893,7 @@ export class Streams {
     for (let i = 0; i < 4000; i++) {
       this.update(0, x, z, 40);
       if (!this.job && !this.dirty && this.ready && !this.next(x, z)) break;
-      if (!this.ready) await new Promise((r) => setTimeout(r, 0));
+      if (!this.ready) await new Promise((r) => setTimeout(r, 25));
     }
     this.update(0, x, z, 0);
     return { ...this.stats };
