@@ -151,9 +151,11 @@ try {
         for (let i = lim.length - 2; i >= 0; i--) lim[i] = Math.min(lim[i], Math.sqrt(lim[i + 1] ** 2 + 2 * brake * (cum[i + 1] - cum[i])));
         const n0 = (k.crashlog || []).length, t1 = this.frames, dt = 1 / this.hz, end = cum[cum.length - 1];
         let s = 0, i = 0, v = Math.max(0, k.play.car?.v ?? 0), off = 0, want = 0, taken = 0, waited = 0, held = 0, max = 0;
+        const trace = []; // metres, health, engine damage, seconds on fire, stars: said when it ends early
         for (let f = 0; f < secs * this.hz && s < end - 0.3 && !until(); f++) {
           const c = k.play.car;
-          if (!c || k.play.state !== 'play') return { ok: false, why: c ? k.play.state : 'no car', at: Math.round(s) };
+          if (!c || k.play.state !== 'play') return { ok: false, why: c ? k.play.state : 'no car', at: Math.round(s), was: trace.slice(-12), knocks: (k.crashlog || []).slice(n0).map((q) => `${q.what} ${q.v.toFixed(1)}${q.crash ? '!' : ''}`), toasts: this.toasts.slice(-4) };
+          if (f % 3 === 0) trace.push([Math.round(s), Math.round(k.play.hp), +(c.eng ?? 0).toFixed(2), +(c.fireT ?? 0).toFixed(1), k.play.stars]);
           while (i < P.length - 2 && cum[i + 1] < s) i++;
           const u = Math.min(1, (s - cum[i]) / Math.max(1e-6, cum[i + 1] - cum[i])), h = yaw[i], fx = Math.sin(h), fz = Math.cos(h);
           const x = P[i][0] + (P[i + 1][0] - P[i][0]) * u, z = P[i][1] + (P[i + 1][1] - P[i][1]) * u;

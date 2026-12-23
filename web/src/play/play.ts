@@ -1711,7 +1711,8 @@ export class Play {
     const r = knock(c, mc, other ? { body: other, m: mo } : { body: ob, m: mo * held, vx: ovx, vz: ovz }, best.nx, best.nz, best.px, best.pz, { applyB: !!other });
     if (r.vn > 0) {
       // A ram by the player's car, or by a wreck they set going, is theirs (see Car.blame).
-      if (c === this.car || c.blame) (o as Car).blame = true;
+      // (Side by side in a race they rub: only a real knock makes a rival's later fire the player's doing.)
+      if ((c === this.car || c.blame) && (r.vn > 4 || !this.guests.includes(o as Car))) (o as Car).blame = true;
       // Both bodies bend; the lighter one more (hardness scaled by the mass share).
       addDamage(c, CAR_HALF[c.t], best.px, best.pz, r.vn, IMPACT[o.t] * Math.min(1.4, (2 * mo) / (mc + mo)));
       addDamage(o, CAR_HALF[o.t], best.px, best.pz, r.vn, IMPACT[c.t] * Math.min(1.4, (2 * mc) / (mc + mo)));
