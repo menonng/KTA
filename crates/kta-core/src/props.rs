@@ -682,6 +682,9 @@ pub struct PropIndex {
     bld_grid: Grid,
     /// Bounds of each building's footprint (x0, z0, x1, z1).
     bld_box: Vec<[f32; 4]>,
+    /// Passages under buildings (crate::passage) by the 24 m squares they touch: nothing tall
+    /// stands in one.
+    over: crate::geom::FastMap<(i32, i32), Vec<u32>>,
     junctions: PtGrid,
     /// Surveyed street trees (their map positions).
     trees: PtGrid,
@@ -736,7 +739,17 @@ impl PropIndex {
         let pts: Vec<P2> = jlist.iter().map(|j| j.0).collect();
         let tree_pts: Vec<P2> = m.trees.iter().map(|t| [t.x, t.z]).collect();
         let stop_pts: Vec<P2> = m.stops.iter().map(|t| [t.x, t.z]).collect();
-        PropIndex { road_grid, road_segs, bld_grid, bld_box, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), streets: crate::streets::StreetStyles::new(m) }
+        let mut over: crate::geom::FastMap<(i32, i32), Vec<u32>> = Default::default();
+        for (i, p) in m.passages.iter().enumerate() {
+            let (lo, hi) = bbox(&p.b.pts);
+            let c = |v: f32| (v / 24.0).floor() as i32;
+            for x in c(lo[0] - 1.0)..=c(hi[0] + 1.0) {
+                for z in c(lo[1] - 1.0)..=c(hi[1] + 1.0) {
+                    over.entry((x, z)).or_default().push(i as u32);
+                }
+            }
+        }
+        PropIndex { road_grid, road_segs, bld_grid, bld_box, over, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), streets: crate::streets::StreetStyles::new(m) }
     }
 
     /// Approximate bytes held.
@@ -1013,6 +1026,14 @@ impl<'a> Ctx<'a> {
             ix.bld_grid.near(p, &mut self.tmp, &mut self.seen);
         }
         let ids: &[u32] = if own { ix.bld_grid.at(p) } else { &self.tmp };
+        // (a passage has its building's walls beside it, so the cell is never empty there)
+        if !ids.is_empty() && !ix.over.is_empty() {
+            if let Some(v) = ix.over.get(&((p[0] / 24.0).floor() as i32, (p[1] / 24.0).floor() as i32)) {
+                if v.iter().any(|&i| point_in_polygon(p, &self.m.passages[i as usize].b.pts)) {
+                    return true;
+                }
+            }
+        }
         for &i in ids {
             // (bounds first, a hair wider than the margin for rounding)
             let (bb, r) = (ix.bld_box[i as usize], margin + 0.01);

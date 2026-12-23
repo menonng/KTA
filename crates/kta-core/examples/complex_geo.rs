@@ -56,7 +56,9 @@ fn main() {
     }
     eprintln!("osm: {} landuse rings, {} apartments", inp.polys.len(), inp.apts.len());
     let t1 = std::time::Instant::now();
-    let (list, st) = complex::detect(&w.map, &inp);
+    let (mut list, st) = complex::detect(&w.map, &inp);
+    let ix = complex::index_for(&w.map, &list);
+    eprintln!("pruned {:?}", complex::prune(&w.map, &ix, &mut list));
     eprintln!("{:?} ({:.1} s)", st, t1.elapsed().as_secs_f32());
     let mut eras = [0usize; 4];
     for c in &list {
