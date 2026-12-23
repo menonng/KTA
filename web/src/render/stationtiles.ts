@@ -129,8 +129,8 @@ export function pieceTex(p: PieceSpec, spanU = 1.2, spanV = 1.2, seed = 1): Piec
   const jx = Math.max(p.jw / 2000, mx * 0.55), jy = Math.max((p.upright ? 8 : p.jw) / 2000, my * 0.55);
   const bev = Math.max(0.001, (p.bevel ?? 2) / 1000), bx = Math.max(bev, mx * 1.2), by = Math.max(bev, my * 1.2);
   const steps: (() => void)[] = [];
-  // (a step of about 2 ms)
-  const CH = Math.max(4, 6144 / W);
+  // (a step of about 1-2 ms)
+  const CH = Math.max(2, 3072 / W);
   for (let y0 = 0; y0 < H; y0 += CH) {
     steps.push(() => {
       for (let y = y0; y < Math.min(H, y0 + CH); y++) {
