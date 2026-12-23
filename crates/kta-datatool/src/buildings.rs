@@ -64,6 +64,7 @@ pub fn patch_buildings(args: &[String]) {
 
     // The new buildings.
     let mut fresh: Vec<Building> = Vec::new();
+    let mut ids: Vec<&str> = Vec::new();
     for a in list["add"].as_array().unwrap() {
         let mut pts: Vec<P2> = numbers(&a["p"]).chunks_exact(2).map(|c| [c[0], c[1]]).collect();
         clean_polygon(&mut pts, 0.4);
@@ -77,6 +78,7 @@ pub fn patch_buildings(args: &[String]) {
         let part = rest.split_once('/').map_or("", |p| p.1);
         let seed = super::hash(way.bytes().chain(part.bytes()).fold(7u64, |h, c| h.wrapping_mul(131).wrapping_add(c as u64))) as u16;
         let k = a["k"].as_u64().unwrap() as u8;
+        ids.push(id);
         fresh.push(Building {
             pts,
             height,
@@ -216,7 +218,7 @@ pub fn patch_buildings(args: &[String]) {
     }
     let have: std::collections::HashSet<(u16, u8)> = tiles.iter().flat_map(|t| t.2.buildings.iter().filter(|b| b.pts.len() > 2 && is_new(b)).map(|b| (b.seed, b.kind))).collect();
     let (mut added, mut there, mut outside, mut trees) = (0, 0, 0, 0);
-    for f in &fresh {
+    for (f, id) in fresh.iter().zip(&ids) {
         if have.contains(&(f.seed, f.kind)) {
             there += 1;
             continue;
@@ -242,6 +244,9 @@ pub fn patch_buildings(args: &[String]) {
         }
         tiles[ti].2.buildings.push(b);
         added += 1;
+        if dry {
+            eprintln!("  would go in: {id}");
+        }
     }
 
     // Signs of the buildings that went.
