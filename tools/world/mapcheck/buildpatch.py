@@ -10,6 +10,10 @@ import csv
 R=2 # decimals
 KIND=dict(apartments=5,office=6,industrial=7,warehouse=7,manufacture=7,factory=7,house=1,detached=1,residential=1,semidetached_house=1,dormitory=1,terrace=1,commercial=2,retail=2,hotel=2,supermarket=2,kiosk=2,parking=2,school=3,university=3,college=3,church=3,cathedral=3,chapel=3,temple=3,shrine=3,mosque=3,public=3,civic=3,hospital=3,government=3,library=3,kindergarten=3,museum=3,theatre=3,fire_station=3,train_station=4,transportation=4)
 SUB=dict(residential=1,commercial=2,education=3,civic=3,medical=3,religious=3,entertainment=3,industrial=7,transportation=4)
+# Storeys above ground that the owner or the city publishes, before OSM's and before any estimate (facts only, no text or drawing is copied):
+# Yonsei building list (yonsei.ac.kr/sc/243), Seoul notice 2025-653 (Ewha; the "new dormitory" A-E, all 2/5), Seoul Office of Education move (press, 2026-04).
+PUBLISHED={'w429077773':5,'w429077772':6,'w429077776':5,'w429077777':5,'w880321355':4,'w472965035':7,'w854301299':5,'w854301300':5,'w854301301':5,'w854301303':5,'w854301298':5,'w854301302':5,'w854301305':5,'w854301304':5,'w937271364':6}
+
 def simple(p):
     """Outlines without holes: a building round a courtyard is cut in two through its hole."""
     out=[]
@@ -61,13 +65,13 @@ def main():
         elif stad.contains(c[k]) or cl in('stadium','grandstand'): why='a stadium: left to whoever builds the particular buildings'
         elif tr.intersects(p) or cl=='train_station' or (ST.contains(c[k]) and r['subtype']=='transportation'): why='over tracks or a station: left to the station layers'
         elif con.contains(c[k]) and upd(r)<'2025': why='on a construction site, mapped before the work: gone'
-        elif A[k]>200 and nv[k]>.55: why='green in spring and autumn 2026: doubtful, not added'
+        elif A[k]>200 and nv[k]>.55 and not (name(r) and uni.contains(c[k])): why='green in spring and autumn 2026: doubtful, not added'
         elif A[k]<30: why='under 30 m2: left out'
         if not why:
             near=[done[t] for t in np.where(shapely.intersects(np.array(done),p))[0]] if done else []
             if sum(shapely.area(shapely.intersection(np.array(near),p)))/A[k]>.3 if near else False: why='overlaps a larger outline of OSM'
         if not why:
-            done.append(p); h=hgt(r); est=0; rr=RT.query(c[k],predicate='within'); apt=cl=='apartments' or (len(rr) and h>=20)
+            done.append(p); pub=PUBLISHED.get(rid(r).split('@')[0]); h=pub*3.3+.6 if pub else hgt(r); est=0; rr=RT.query(c[k],predicate='within'); apt=cl=='apartments' or (len(rr) and h>=20)
             kd=KIND.get(cl or '',SUB.get(r['subtype'] or '',0))
             if apt: kd=5
             if not h:
