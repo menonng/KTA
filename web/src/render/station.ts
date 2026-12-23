@@ -1410,6 +1410,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     };
     /** The belt along a wall from a to b (its face looks along yaw), floor y: the line's own band, the transfer lines' thinner ones over it. */
     const belt = (hl: Hall, a: [number, number], b: [number, number], y: number, yaw: number, line?: number) => {
+      if (hl.look.belt === 'capsule') return; // (its plate and captions stand alone)
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, along = Math.atan2(b[0] - a[0], b[1] - a[1]);
       bandOf(boardLine(hl, line).color).box(mx, y + BELT_Y, mz, along, 0.036, BELT_H, len);
       othersOf(hl).forEach((c, i) => bandOf(c).box(mx, y + BELT_Y + BELT_H / 2 + 0.075 + i * 0.13, mz, along, 0.03, 0.11, len));
