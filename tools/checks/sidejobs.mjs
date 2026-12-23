@@ -150,7 +150,7 @@ try {
         if (stop) lim[lim.length - 1] = 0;
         for (let i = lim.length - 2; i >= 0; i--) lim[i] = Math.min(lim[i], Math.sqrt(lim[i + 1] ** 2 + 2 * brake * (cum[i + 1] - cum[i])));
         const n0 = (k.crashlog || []).length, t1 = this.frames, dt = 1 / this.hz, end = cum[cum.length - 1];
-        let s = 0, i = 0, v = Math.max(0, k.play.car?.v ?? 0), off = 0, want = 0, taken = 0, waited = 0, max = 0;
+        let s = 0, i = 0, v = Math.max(0, k.play.car?.v ?? 0), off = 0, want = 0, taken = 0, waited = 0, held = 0, max = 0;
         for (let f = 0; f < secs * this.hz && s < end - 0.3 && !until(); f++) {
           const c = k.play.car;
           if (!c || k.play.state !== 'play') return { ok: false, why: c ? k.play.state : 'no car', at: Math.round(s) };
@@ -163,8 +163,10 @@ try {
           }
           let vt = Math.min(vmax, lim[Math.min(lim.length - 1, i + 1)]);
           if (rivals) {
-            const R = k.acts.side.races.runners.map((r) => ({ al: (r.car.x - x) * fx + (r.car.z - z) * fz, si: (r.car.x - x) * fz - (r.car.z - z) * fx, v: r.car.v }));
-            const gap = (o) => R.reduce((m, r) => (r.al > -5 && r.al < m && Math.abs(r.si - o) < 2.5 ? r.al : m), 99);
+            // (cars the rivals have knocked about lie on the road: round them too, or away with them after a wait)
+            if (v < 0.5 && f > this.hz * 2 && ++held > this.hz * 5) { const W = k.play.wrecks, n = W.length; k.play.wrecks = W.filter((o) => Math.hypot(o.x - x, o.z - z) > 18); taken += n - k.play.wrecks.length; held = 0; }
+            const R = [...k.acts.side.races.runners, ...k.play.wrecks.map((car) => ({ car }))].map((r) => ({ al: (r.car.x - x) * fx + (r.car.z - z) * fz, si: (r.car.x - x) * fz - (r.car.z - z) * fx, v: r.car.v }));
+            const gap = (o) => R.reduce((m, r) => (r.al > -5 && r.al < m && Math.abs(r.si - o) < 2.7 ? r.al : m), 99);
             // (a lane beside only where the whole car stays on the carriageway for the next 45 m)
             const road = (o) => { for (let j = i; j < Math.min(P.length, i + 45); j += 3) for (const e of [-1.2, 0, 1.2]) { const q = Math.fround(P[j][0] + Math.cos(yaw[j]) * (o + e)), w = Math.fround(P[j][1] - Math.sin(yaw[j]) * (o + e)), r = k.game.resolve_circle(q, w, 0.4); if (k.game.ground_y(q, w) > 0.09 || Math.hypot(r[0] - q, r[1] - w) > 0.02) return false; } return true; };
             if (want && !road(want)) want = 0;
