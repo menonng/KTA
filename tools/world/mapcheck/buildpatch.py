@@ -16,6 +16,8 @@ PUBLISHED={'w429077773':5,'w429077772':6,'w429077776':5,'w429077777':5,'w8803213
 
 # Outlines a street of the map runs through: --patch-setback or --patch-roadclear takes them out again, so they never go in (listed by --patch-buildings --dry after a full run).
 ON_STREET={'w711239221','w357314806','w1233757246','w777471564','w777471565','w1421988193','w1275790942','w1275790939','w1275790941'}
+# Outlines inside the open channels of seoul.streams.json (most of their area): they would stand in the water. Whether they stand on a deck is not known.
+IN_CHANNEL={'w1566778289','w1534254537','w586055802','w946002861','w1461530278','w1461530277','w1456843145','w1133136533'}
 
 def metres(kd,n):
     """Height of n storeys. Housing by the register's own measured blocks (median: villas of 3-6 storeys 2.9-3.2 m a storey, flats of 7-25 storeys 2.8-2.9 m); the build's 3.3 m a storey made a 15-storey block 7 m too tall. Same rule as `storey` below."""
@@ -91,6 +93,7 @@ def main():
         r=O[k]; cl=r['class']; why=''; p=og[k]
         if not osm[k]: why='only in imagery of about 2020 (CLSM): not added'
         elif rid(r).split('@')[0] in ON_STREET: why='a street of the map runs through it: left out'
+        elif rid(r).split('@')[0] in IN_CHANNEL: why='in the open channel of a stream: left out'
         elif cl in('roof','shelter','carport','ger','tent','bridge') or r['is_underground'] or (r['level'] or 0)<0: why='a roof or underground: not added'
         elif mil.contains(c[k]): why='on military land: left out'
         elif lm.intersects(p): why='drawn by a landmark layer'
