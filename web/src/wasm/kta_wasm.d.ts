@@ -262,6 +262,11 @@ export class Game {
      */
     parked_cars(): Float32Array;
     /**
+     * Passages under buildings (kta_core::passage), for render/passages.ts: per passage [corners
+     * n, posts, height, soffit over the pad, pad, facade seed low bits], n x (x, z, edge kind), posts x (x, z).
+     */
+    passages(): Float32Array;
+    /**
      * Pointer to one float per pedestrian: eased ground height under the feet.
      */
     ped_y_ptr(): number;
@@ -718,6 +723,7 @@ export interface InitOutput {
     readonly game_pair_child: (a: number, b: number, c: number) => number;
     readonly game_park_pedestrian: (a: number, b: number, c: number) => void;
     readonly game_parked_cars: (a: number) => [number, number];
+    readonly game_passages: (a: number) => [number, number];
     readonly game_ped_y_ptr: (a: number) => number;
     readonly game_place_player: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_place_under: (a: number, b: number, c: number, d: number) => number;
