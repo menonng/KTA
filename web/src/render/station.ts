@@ -31,8 +31,9 @@ import { markSurface } from './viewcull';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4, SHOP = 5, LANDING = 6;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
+// transfers (kta-core station_links.rs): escalators and moving walkways one rides, and a shaft's opening in the street
+const F_RIDE = 8, F_WALKWAY = 9, F_PORTAL = 10;
 /** Transfer passage half width (subway.rs TRANSFER_HALF_W). */
-const TRANSFER_HW = 3.5;
 // (each box's halls stand at its own levels: every height comes from the core's spaces)
 const H_PLATFORM = 4.4;
 /**
@@ -665,8 +666,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     // the box's own line (a transfer station has one box per line); 서울역's first box is Line 4
     const code = f && def.lines.some((l) => l.n === f.line) ? f.line : def.box ?? f?.line ?? 2;
     const rail = code === 30 || code === 31;
-    // The AREX / Gyeongui-Jungang hall of a station both call at: one line per track.
-    const pair = rail && def.lines.some((l) => l.n === 30) && def.lines.some((l) => l.n === 31);
+    // The AREX / Gyeongui-Jungang hall of a station both call at: one line per track (unless
+    // each has a platform of its own there).
+    const both = f && [30, 31].every((n) => feats.some((q) => q.line === n && stationDef(game.map_name(q.name)).name === def.name && Math.hypot(q.x - f.x, q.z - f.z) < 600));
+    const pair = rail && !both && def.lines.some((l) => l.n === 30) && def.lines.some((l) => l.n === 31);
     const ln = def.lines.find((l) => l.n === code) ?? (rail ? def.lines.find((l) => l.n === 30 || l.n === 31) : undefined) ?? def.lines[0];
     const L = LINES[ln.n] ?? LINES[2];
     const g = new THREE.Group();
@@ -722,6 +725,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const [x, z] = toWorld(s, 0, -s.hz + CANOPY / 2);
     station.holes.push({ cx: x, cz: z, yaw: s.yaw, hx: s.hx + 0.02, hz: CANOPY / 2 });
   }
+  for (let i = 0; i < F.length; i += 7) if (F[i] === F_PORTAL) station.holes.push({ cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], hx: F[i + 5], hz: F[i + 6] });
   const holesAt = rectIndex(station.holes);
   station.openAt = (x, z) => holesAt(x, z).some((h) => inRect(h, x, z, 0.4));
   // Wells through the floors: platform stairs and escalators, each from its foot (y0) up to the
@@ -742,7 +746,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     wellsAt(x, z).some((w) => Math.abs(w.y1 - y) < 0.4 && inRect(w, x, z, -0.05) && wellY(w, toLocal(w, x, z)[1]) > y - w.head) ||
     // an elevated station's street stair coming up into its concourse (Underground::under_flight)
     (y > 0.3 && spacesAt(x, z).some((q) => {
-      if (q.kind !== EXIT_STAIR || Math.abs(q.y1 - y) > 0.1 || !inRect(q, x, z, -0.05)) return false;
+      if (!(q.kind === EXIT_STAIR || (q.kind === CORRIDOR && q.y1 - q.y0 > 3)) || Math.abs(q.y1 - y) > 0.1 || !inRect(q, x, z, -0.05)) return false;
       const f = floorAt(q, toLocal(q, x, z)[1]);
       return f < y - 0.2 && f > y - q.clear;
     }));
@@ -1063,7 +1067,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     g.fillText('나가는 곳  Exit', ex, h / 2 + 4);
   });
   /** Transfer passage boards: where the passage leads, an arrow and the line badges. */
-  const transferTex = (toArex: boolean) => signTex(1024, 192, (g, w, h) => {
+  const transferTex = (line: number) => signTex(1024, 192, (g, w, h) => {
+    const L = LINES[line] ?? LINES[2];
+    const [badge, ko, en] = line === 31 ? ['A', '공항철도', 'AREX'] : line === 30 ? ['경의', '경의중앙선', 'Gyeongui-Jungang Line'] : [`${line}`, `${line}호선`, `Line ${line}`];
     g.fillStyle = '#2b2d2f';
     g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffd23f';
@@ -1071,25 +1077,20 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     g.textAlign = 'left';
     g.textBaseline = 'middle';
     g.fillText('↑', 40, h / 2);
-    const badges: [string, string][] = toArex ? [[AREX, 'A'], [GJ, '경의']] : [[LINE2, '2']];
-    badges.forEach(([col, t], i) => {
-      g.fillStyle = col;
-      g.beginPath();
-      g.arc(150 + i * 110, h / 2, 48, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#fff';
-      g.font = `bold ${t.length > 1 ? 38 : 58}px ${FONT}`;
-      g.textAlign = 'center';
-      g.fillText(t, 150 + i * 110, h / 2 + 3);
-    });
+    g.fillStyle = line === 31 ? AREX : line === 30 ? GJ : L.color;
+    g.beginPath();
+    g.arc(160, h / 2, 52, 0, Math.PI * 2);
+    g.fill();
     g.fillStyle = '#fff';
+    g.font = `bold ${badge.length > 1 ? 40 : 60}px ${FONT}`;
+    g.textAlign = 'center';
+    g.fillText(badge, 160, h / 2 + 3);
     g.textAlign = 'left';
-    g.font = `bold 56px ${FONT}`;
-    const tx = toArex ? 370 : 260;
-    g.fillText(toArex ? '공항철도 · 경의중앙선 갈아타는 곳' : '2호선 갈아타는 곳', tx, h / 2 - 22);
-    g.font = `34px ${FONT}`;
+    g.font = `bold 60px ${FONT}`;
+    g.fillText(`${ko} 갈아타는 곳`, 250, h / 2 - 22);
+    g.font = `36px ${FONT}`;
     g.fillStyle = '#c8c8c8';
-    g.fillText(toArex ? 'Transfer to AREX · Gyeongui-Jungang Line' : 'Transfer to Line 2', tx + 2, h / 2 + 42);
+    g.fillText(`Transfer to ${en}`, 252, h / 2 + 44);
   });
 
   // ---------------------------------------------------------------- the hall builder
@@ -1786,7 +1787,43 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           // (card machines: faregates.ts, with the gates)
         } else if (kind === F_EXIT_SIGN) {
           signMesh(() => exitBoard(Math.round(a)), 1.2, 0.6, x, y, z, yaw);
-        } else if (kind === F_ESCALATOR) {
+        } else if (kind === F_WALKWAY) {
+          if (!may(only, x, z, a / 2 + 2)) continue;
+          // A pair of moving walkways: two belts, a plinth and glass with a handrail at each side.
+          for (const u of [-0.75, 0.75]) {
+            const [cx, cz] = at(u, 0);
+            B.dark.box(cx, y + 0.02, cz, yaw, 1.1, 0.04, a);
+            for (const v of [-a / 2 - 0.5, a / 2 + 0.5]) {
+              const [px, pz] = at(u, v);
+              B.steel.box(px, y + 0.02, pz, yaw, 1.3, 0.04, 1.0);
+            }
+          }
+          for (const u of [-1.5, 0, 1.5]) {
+            const [cx, cz] = at(u, 0);
+            B.steel.box(cx, y + 0.12, cz, yaw, 0.3, 0.24, a + 0.6);
+            B.glass.box(cx, y + 0.56, cz, yaw, 0.03, 0.66, a + 0.4);
+            B.dark.box(cx, y + 0.92, cz, yaw, 0.09, 0.06, a + 0.7);
+          }
+        } else if (kind === F_PORTAL) {
+          // The shaft from an elevated concourse, where it stands over the street: panels either
+          // side from the ground up past the flight's roof, and the roof.
+          const c = spaces.find((q) => q.kind === CORRIDOR && Math.abs(q.y0) < 0.01 && q.y1 > 3 && inRect(q, ...at(0, b + 0.5), 0));
+          if (!c || !may(only, x, z, 20)) continue;
+          const pitch = (c.y1 - c.y0) / (2 * c.hz), top = c.y1 - 0.4;
+          for (let v = -b; v < b + 2 * c.hz - 0.5; v += 1) {
+            const f = (v + 0.5 - b) * pitch; // floor here
+            const y0 = Math.max(0, f - 0.35), y1 = Math.min(top, f + 3.25);
+            if (y1 - y0 < 0.1) continue;
+            for (const u of [-a - 0.12, a + 0.12]) {
+              const [px, pz] = at(u, v + 0.5);
+              B.slab.box(px, (y0 + y1) / 2, pz, yaw, 0.16, y1 - y0, 1.0);
+            }
+            if (f + 3.2 < top) {
+              const [px, pz] = at(0, v + 0.5);
+              B.slab.box(px, f + 3.2, pz, yaw, 2 * a + 0.4, 0.5, 1.0);
+            }
+          }
+        } else if (kind === F_ESCALATOR || kind === F_RIDE) {
           if (!may(only, x, z, a / 2 + 2.5)) continue;
           // Escalator pair: centre on (x, z), rises by b over the run a along yaw.
           const run = a, rise = b;
@@ -1860,27 +1897,17 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           hang(() => wayTexFor(hl), c, 0, lz, c.yaw);
         }
       }
-      // Transfer passage: boards every 25 m, each side reading towards the line it leads to.
+      // Transfers: a board at every sign point of the core's, reading the way it is walked.
       {
-        let toA: THREE.Texture | null = null, toL2: THREE.Texture | null = null;
-        const l2 = plat;
-        for (const c of spaces.filter((q) => q.kind === CORRIDOR && Math.abs(q.hx - TRANSFER_HW) < 0.01 && Math.abs(q.y1 - q.y0) <= 0.5 * q.hz)) {
-          if (!may(only, c.cx, c.cz, rad(c) + 2)) continue;
-          for (let lz = -c.hz + 8; lz < c.hz - 4; lz += 25) {
-            const [x, z] = toWorld(c, 0, lz);
-            const yf = floorAt(c, lz);
-            // the face towards Line 2 reads "to AREX" and the other way round
-            const [, l2z] = toLocal(c, l2.cx, l2.cz);
-            const yaw = l2z < 0 ? c.yaw + Math.PI : c.yaw;
-            const [px, pz] = [x + Math.sin(yaw) * 0.03, z + Math.cos(yaw) * 0.03];
-            signMesh(() => (toA ??= transferTex(true)), 3.2, 0.6, px, yf + 2.6, pz, yaw, false);
-            signMesh(() => (toL2 ??= transferTex(false)), 3.2, 0.6, x - Math.sin(yaw) * 0.03, yf + 2.6, z - Math.cos(yaw) * 0.03, yaw + Math.PI, false);
-            for (const r of [-1.3, 1.3]) {
-              const [rx, rz] = [x + Math.cos(c.yaw) * r, z - Math.sin(c.yaw) * r];
-              B.steel.box(rx, yf + (2.9 + c.clear) / 2, rz, c.yaw, 0.03, c.clear - 2.9, 0.03);
-            }
-            B.dark.box(x, yf + 2.6, z, yaw, 3.24, 0.64, 0.04);
-          }
+        const made = new Map<number, THREE.Texture>();
+        const T = game.under_transfer_signs();
+        for (let i = 0; i < T.length; i += 8) {
+          const [x, yf, z, yaw, to] = T.subarray(i, i + 5);
+          if (!may(only, x, z, 2)) continue;
+          // (its face towards the walker, who comes along yaw)
+          const face = yaw + Math.PI;
+          signMesh(() => made.get(to) ?? made.set(to, transferTex(to)).get(to)!, 2.6, 0.49, x + Math.sin(face) * 0.04, yf + 2.65, z + Math.cos(face) * 0.04, face, false);
+          B.dark.box(x, yf + 2.65, z, yaw, 2.64, 0.53, 0.04);
         }
       }
 
