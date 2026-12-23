@@ -341,6 +341,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 - 지도에 보이는 공원·철길·터널·노선·역 이름·캠퍼스·주유소 등은 `web/src/hud/maplayers.ts`가 각 층에서 받아 그립니다(2026-12-23, 문서 (98)). **지도에 보여야 할 새 층(하천 등)을 만들면 여기에 넘깁니다.** 디버그 `__kta.map.stats().layers`
 
+- 기관·단지 이름은 하나씩만 씁니다(2026-12-23, 문서 (100)). `seoul.uses.json`이나 `seoul.places.json`을 다시 만들면 `python3 -I tools/world/public_names.py <OSM 폴더> web`을 돌립니다(`seoul.names.json`·`seoul.dongs.json`). 단지를 다시 만들면 `examples/housing`으로 봅니다. 동 이름은 `dongAt`(행정동 경계)이고, 불러오기 전에 필요하면 `loadDongs`를 기다립니다
+
 ### 계절·날씨 (2026-12-11, `web/src/sim/climate.ts`, `render/environment.ts` `setAir`, `render/weather.ts`, `render/surface.ts`, `tools/climate/`, 문서 (49))
 - 게임에 날짜가 있고(새 게임은 실제 오늘, 게임 하루마다 7일), 날씨는 서울 평년값(기상청 한국기후표 1991~2020)을 따르는 시간의 함수 하나에서 나옵니다. 구름양·강수 세기·눈 비율·기온·바람·안개·미세먼지·황사·뇌우가 연속 값이고, 땅은 젖음·물웅덩이·적설·빙판을 기억합니다. 해의 길도 날짜를 따릅니다
 - 날씨에 반응하는 것을 새로 만들면 `main.ts`의 `climate`(`climate.air`, `climate.ground`, `climate.season`, `climate.ahead(h)`)를 읽습니다. `env.weather`(맑음·흐림·비·눈 네 가지)는 옛 코드용 요약일 뿐입니다. 노면 셰이더는 `SURFACE`의 `uWet`·`uPuddle`·`uRain`·`uSnow`·`uSnowRoad`를 씁니다

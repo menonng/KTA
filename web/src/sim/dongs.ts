@@ -26,6 +26,8 @@ export const DONGS: [string, number, number][] = [
 ];
 
 export function dongAt(x: number, z: number): string {
+  const r = ringAt(x, z);
+  if (r) return r.n;
   let best = DONGS[0][0];
   let bd = Infinity;
   for (const [n, cx, cz] of DONGS) {
@@ -39,7 +41,42 @@ export function dongAt(x: number, z: number): string {
 }
 
 /** 구 of a 동 (for the area line). */
-export const guOf = (dong: string) => gu(dong);
+export const guOf = (dong: string) => ringGu.get(dong) ?? gu(dong);
+
+// The outlines of the 행정동 (data/<region>.dongs.json, tools/world/public_names.py), once they have
+// come; until then, and outside them all, the nearest centre above.
+interface Ring { n: string; gu: string; r: number[]; box: [number, number, number, number] }
+let RINGS: Ring[] = [];
+const ringGu = new Map<string, string>();
+let last: Ring | null = null;
+const holds = (d: Ring, x: number, z: number) => {
+  if (x < d.box[0] || x > d.box[2] || z < d.box[1] || z > d.box[3]) return false;
+  let c = false;
+  const r = d.r;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
+    if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c;
+  return c;
+};
+function ringAt(x: number, z: number): Ring | null {
+  if (last && holds(last, x, z)) return last;
+  for (const d of RINGS) if (holds(d, x, z)) return (last = d);
+  return null;
+}
+let coming: Promise<void> | null = null;
+/** Fetch the outlines (once). */
+export function loadDongs(region: string): Promise<void> {
+  return (coming ??= fetch(`data/${region}.dongs.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<{ dongs: { n: string; gu: string; r: number[] }[] }>) : null))
+    .then((d) => {
+      for (const q of d?.dongs ?? []) {
+        const b: Ring['box'] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let k = 0; k < q.r.length; k += 2) (b[0] = Math.min(b[0], q.r[k])), (b[1] = Math.min(b[1], q.r[k + 1])), (b[2] = Math.max(b[2], q.r[k])), (b[3] = Math.max(b[3], q.r[k + 1]));
+        RINGS.push({ ...q, box: b });
+        if (!ringGu.has(q.n)) ringGu.set(q.n, q.gu);
+      }
+    })
+    .catch(() => undefined));
+}
 
 /** 중구 around 시청역 (the map's origin): 행정동 of 중구 and the neighbours along its edges. */
 const JUNGGU: [string, number, number][] = [
