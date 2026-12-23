@@ -115,6 +115,7 @@ import { BusRide } from './sim/busride';
 import { createRenderer, watchContext, showNoWebGL, NoWebGL } from './platform/glcontext';
 import { BUS_ROUTES } from './render/busRoutes';
 import { freedom } from './play/freedom';
+import { records, restoreRecords } from './play/jobrecords';
 import type { Tumble } from './play/tumble';
 
 const params = new URLSearchParams(location.search);
@@ -667,10 +668,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // Landmarks (hand-built models at their real places); both go on the maps as pins.
   const lms = new Landmarks(game);
   scene.add(lms.group);
-  const pins = { fac: [] as { x: number; z: number; k: string; name: string }[], lm: [] as { x: number; z: number; k: string; name: string }[] };
+  const pins = { fac: [] as { x: number; z: number; k: string; name: string }[], lm: [] as { x: number; z: number; k: string; name: string }[], job: [] as { x: number; z: number; k: string; name: string }[] };
   const setPins = () => {
-    hud.setFacilities([...pins.fac, ...pins.lm]);
-    wmapRef?.setPins([...pins.fac, ...pins.lm]);
+    hud.setFacilities([...pins.fac, ...pins.lm, ...pins.job]);
+    wmapRef?.setPins([...pins.fac, ...pins.lm, ...pins.job]);
   };
   const facReady = fac.load(here.id).then((list) => {
     pins.fac = list.map((f) => ({ x: f.door.x, z: f.door.z, k: f.k, name: f.name }));
@@ -1340,6 +1341,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     delivery.earned = saved.runs?.earned ?? 0;
     shopping.restore(saved.bag);
     card.restore(saved.card);
+    restoreRecords(saved.jobs);
     setTimeout(() => hud.toast('지난 접속에서 이어갑니다 · 이 브라우저에 저장됨', 2600), 1500);
   }
   // Written every few seconds and when the tab is hidden or closed. Underground, in a
@@ -1373,6 +1375,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       bag: shopping.snapshot(),
       bm: { moves: bm.moves, markup: guard.markup },
       card: card.snapshot(),
+      jobs: records,
     });
   };
   addEventListener('pagehide', saveNow);
@@ -2622,6 +2625,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     addTime: (s) => void (hours = (hours + s / 120) % 24),
     input, toast: (t, ms) => hud.toast(t, ms),
     busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || busRide.aboard || busRide.seat >= 0 || !!bm.inside || shop.open || shopping.open || (river !== null && river.mode !== 'off'),
+    side: { waypoint: (p) => (hud.setWaypoint(p), navHook?.follow(p)), mark: (p) => hud.setWaypoint(p), pins: (l) => ((pins.job = l), setPins()), app: (a) => phone.add(a), places: () => [...pins.fac, ...pins.lm] },
   });
   Object.assign(api, acts.api);
   // Apartment complexes (render/complexes.ts): repaint their blocks, then dress the sites near the player.
