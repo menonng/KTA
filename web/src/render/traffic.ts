@@ -87,8 +87,9 @@ interface Mover {
   goal: number;
   rem: number;
   held: boolean;
-  /** Standing for a reason (the lights, a stop, people, or a queue behind such a car). */
-  waits: boolean;
+  /** Standing for a reason (the lights, a stop, people: 1) or in a queue behind such a car (one more
+   * for each car between); 0: not. (Counted, so that a ring of cars does not vouch for itself.) */
+  waits: number;
   /** Its way ahead, looked up every sixth step (points of the lanes: x, z, direction x, z; how
    * many, 0 straight on; metres driven since; the lane it was for). */
   way?: { p: Float32Array; n: number; gone: number; to: number };
@@ -660,7 +661,7 @@ export class Traffic {
         goal: -1,
         rem: 0,
         held: false,
-        waits: false,
+        waits: 0,
         path: undefined,
         pull: undefined,
         x: this.tmp.x,
@@ -952,7 +953,8 @@ export class Traffic {
       // whole queue has not moved for long (a ring of queues round a block).
       const by = c.blockedBy >= 0 ? cars[c.blockedBy] : null;
       const queue = by !== null && (c.lane >= 0 ? by.lane === c.lane || by.lane === c.goal : by.lane === c.goal || (by.lane < 0 && by.goal === c.goal));
-      c.waits = c.v < 0.2 && (c.held || (c.dwell ?? 0) > 0 || !!c.yielding || !!c.pull || !!c.terminus || c.blockedBy < -1 || (queue && by!.waits));
+      const cause = c.held || (c.dwell ?? 0) > 0 || !!c.yielding || !!c.terminus || c.blockedBy < -1 || (!!c.pull && c.lane === c.pull.lane);
+      c.waits = c.v >= 0.2 ? 0 : cause ? 1 : queue && by!.waits && by!.waits < 24 ? by!.waits + 1 : 0;
       if (c.v < 0.2 && by && !c.waits && !((by.dwell ?? 0) > 0)) c.stuck += queue ? dt / 8 : dt;
       else c.stuck = Math.max(0, c.stuck - dt);
       if (c.stuck > 6) {
