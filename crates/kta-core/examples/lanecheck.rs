@@ -1,12 +1,18 @@
 //! Drives a car-sized circle down every lane of the map and reports where the core's collision
 //! grid pushes it aside: buildings, props or parked cars standing in a carriageway.
 //! Usage: lanecheck <tiles_dir> <region> [radius=0.9]
+//! ORDER=back: the tiles read last to first, as in drivecheck: the parked cars are drawn by lot in
+//! the order of the roads, and the difference between the two orders is the lot's.
+//! LIST=1: every shut cross-section, with what stands on its centre line.
 use kta_core::data::{road, ONEWAY};
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut parts: Vec<Vec<u8>> = Vec::new();
     let mut names: Vec<_> = std::fs::read_dir(&a[1]).unwrap().map(|e| e.unwrap().path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(&format!("{}_", a[2]))).collect();
     names.sort();
+    if std::env::var("ORDER").is_ok_and(|v| v == "back") {
+        names.reverse();
+    }
     for p in names {
         parts.push(std::fs::read(&p).unwrap());
     }
@@ -82,6 +88,7 @@ fn main() {
     // residential cross-sections with no way through at any offset across the street: [old, new] x [all, of which a wall stands on the centre line]
     let mut shut = [[0usize; 2]; 2];
     let mut shut_at: Vec<(f32, f32)> = Vec::new();
+    let list = std::env::var("LIST").is_ok();
     // kind -> (samples, blocked samples, blocked runs of 4 m or more)
     let mut by: std::collections::BTreeMap<u8, (usize, usize, usize)> = Default::default();
     let mut runs: Vec<(f32, f32, f32, u8, f32)> = Vec::new();
@@ -147,6 +154,9 @@ fn main() {
                                 shut[new][0] += 1;
                                 shut[new][1] += (cause(c[0], c[1]) == 3) as usize;
                                 shut_at.push((c[0], c[1]));
+                                if list {
+                                    println!("shut street ({:.1}, {:.1}) width {:.1} by {}", c[0], c[1], rd.width, ["parked", "prop", "kit prop", "wall"][cause(c[0], c[1])]);
+                                }
                             }
                             let nq = w.resolve_circle(c[0], c[1], 0.6);
                             wide[((nq[0] - c[0]).abs() + (nq[1] - c[1]).abs() > 0.05) as usize] += 1;
@@ -192,4 +202,51 @@ fn main() {
     for (x, z, len, k, wd) in runs.iter().take(12) {
         println!("  ({x:.0}, {z:.0}) {len:.0} m kind {k} width {wd:.1}");
     }
+    // Service ways (alleys behind blocks, car parks, driveways), driven down their middle: what
+    // stops a car there, and the cross-sections with no way through beside it either.
+    let (mut n, mut by_wall, mut by_other, mut shut, mut at) = (0usize, 0usize, 0usize, 0usize, Vec::new());
+    for rd in w.map.roads.iter().filter(|r| r.kind & 0x7f == road::SERVICE) {
+        for s in rd.pts.windows(2) {
+            let (dx, dz) = (s[1][0] - s[0][0], s[1][1] - s[0][1]);
+            let len = (dx * dx + dz * dz).sqrt();
+            let k = (len / 2.0).ceil() as usize;
+            for i in 0..k {
+                let t = (i as f32 + 0.5) / k as f32;
+                let p = [s[0][0] + dx * t, s[0][1] + dz * t];
+                n += 1;
+                if wall_blocks(&w, p, r) {
+                    by_wall += 1;
+                    if (-4..=4).all(|j| wall_blocks(&w, [p[0] + dz / len * j as f32 * 0.3, p[1] - dx / len * j as f32 * 0.3], r)) {
+                        shut += 1;
+                        at.push(p);
+                        if list {
+                            println!("shut service way ({:.1}, {:.1}) width {:.1}, {} points", p[0], p[1], rd.width, rd.pts.len());
+                        }
+                    }
+                } else {
+                    let q = w.resolve_circle(p[0], p[1], r);
+                    by_other += ((q[0] - p[0]).abs() + (q[1] - p[1]).abs() > 0.05) as usize;
+                }
+            }
+        }
+    }
+    println!("service ways: {n} samples on the centre line, {by_wall} against a building, {by_other} by something else; shut by a building right across: {shut}");
+    for p in at.iter().step_by((at.len() / 10).max(1)) {
+        println!("  shut at ({:.0}, {:.0})", p[0], p[1]);
+    }
+    println!("passages under buildings: {}", w.map.passages.len());
+}
+
+/// Is a car's circle at p in a building or against its wall?
+fn wall_blocks(w: &kta_core::World, p: [f32; 2], r: f32) -> bool {
+    use kta_core::geom::{closest_on_segment, dist2, point_in_polygon};
+    let (cx, cz) = kta_core::stream::cell_of(p);
+    (cx - 1..=cx + 1).any(|x| {
+        (cz - 1..=cz + 1).any(|z| {
+            w.cells.buildings.get(&(x, z)).into_iter().flatten().any(|&b| {
+                let f = &w.map.buildings[b as usize].pts;
+                f.len() >= 3 && (point_in_polygon(p, f) || (0..f.len()).any(|k| dist2(p, closest_on_segment(p, f[k], f[(k + 1) % f.len()]).0) < (r - 0.03) * (r - 0.03)))
+            })
+        })
+    })
 }
