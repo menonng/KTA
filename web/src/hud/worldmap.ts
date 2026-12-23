@@ -11,6 +11,7 @@
 // Everything is drawn in game metres (x east, z south) around the district origin.
 
 import { badgeOf, type MinimapData } from './hud';
+import type { MapLayers } from './maplayers';
 
 export interface Place {
   /** Region id (open regions can be travelled to from the map). */
@@ -124,6 +125,9 @@ interface RTile {
   used: number;
 }
 
+/** Pins shown only from closer in: there are many of them. */
+const MINOR = new Set(['fuel', 'market', 'library', 'dong', 'hotel']);
+
 const TILE_PX = 512;
 const ROAD_CELL = 256;
 /** Tile painting stops this long after a frame began (ms): the map stays draggable while it fills in. */
@@ -157,8 +161,20 @@ export class WorldMap {
   private off: [number, number] = [0, 0];
   private river: { water: Path2D; islands: Path2D } | null = null;
   /** The river's surface and its islands in game metres (data/<region>.river.json). */
-  setRiver(water: Path2D, islands: Path2D) {
+  setRiver(water: Path2D, islands: Path2D, box?: number[]) {
     this.river = { water, islands };
+    this.riverBox = box ?? null;
+    this.invalidate();
+  }
+  private riverBox: number[] | null = null;
+  private layers: MapLayers | null = null;
+  /** Green areas, streams, railways, stations (hud/maplayers.ts): what arrives later repaints the tiles. */
+  setLayers(l: MapLayers) {
+    this.layers = l;
+    l.onChange = () => {
+      this.dropTiles();
+      this.invalidate();
+    };
   }
   private pins: { x: number; z: number; k: string; name: string }[] = [];
   private markets: { x: number; z: number }[] = [];
@@ -211,6 +227,24 @@ export class WorldMap {
   /** Places from the world manifest (world/world.ts) replace the built-in list. */
   setPlaces(list: Place[]) {
     if (list.length) PLACES = list;
+    this.checked = false;
+  }
+
+  private checked = false;
+  /** A neighbourhood the manifest still plans is open once the map around it is built up. */
+  private checkPlaces() {
+    if (this.checked || !this.data) return;
+    this.checked = true;
+    for (const p of PLACES) {
+      if (p.state === 'open') continue;
+      const [wx, wz] = proj(p.lat, p.lon), x = wx - this.off[0], z = wz - this.off[1];
+      let n = 0;
+      for (const t of this.tiles()) if (Math.abs(t.x0 + 64 - x) < 400 && Math.abs(t.z0 + 64 - z) < 400) n += t.at.length;
+      if (n > 150) {
+        p.state = 'open';
+        p.here = true;
+      }
+    }
   }
 
   constructor(root: HTMLElement) {
@@ -222,7 +256,7 @@ export class WorldMap {
         <button data-z="here">현재 위치</button><button data-z="all">전체 보기</button>
         <span class="wmap-nav"><button data-nav="auto" class="on">자동</button><button data-nav="walk">도보</button><button data-nav="car">차</button><button data-nav="transit">대중교통</button><button data-nav="clear">길 지우기</button></span>
         <span class="wmap-navsum"></span>
-        <span class="wmap-hint">누르면 길찾기 · 드래그 이동 · 휠 확대/축소 · M 또는 Esc 닫기</span>
+        <span class="wmap-hint">누르면 길찾기 · 드래그 이동 · 휠 확대/축소 · P 또는 Esc 닫기</span>
       </div>
       <canvas></canvas>
       <div class="wmap-legend"></div>`;
@@ -290,7 +324,8 @@ export class WorldMap {
     this.legend([
       '<b>지도</b> · 확대하면 동네, 축소하면 서울과 수도권 (지형은 단순화, 동네 위치·방위는 실제 기준)',
       '<span style="color:#ff9f1c">▲</span> 현재 위치 · <span style="color:#1fa8d6">●</span> 지하철 출구 · <span style="color:#2f6fe0">━</span> 중앙버스전용차로 · <span style="color:#f2b84b">━</span> 도시고속도로',
-      '★ 랜드마크 · 警 경찰 · 119 소방 · ✚ 병원 · 校 학교 · <span style="color:#d9b36a">암</span> 찾아낸 암시장',
+      '초록 공원·숲 · 갈색 캠퍼스 · 점선 지하도로 · 색 띠 지하철 노선 · 줄무늬 지상 철길',
+      '★ 랜드마크 · 警 경찰 · 119 소방 · ✚ 병원 · 校 학교 · 大 대학 · 官 구청·주민센터 · 書 도서관 · 油 주유소 · 市 시장 · <span style="color:#d9b36a">암</span> 찾아낸 암시장',
       '<span style="color:#3fbf6f">●</span> 플레이 가능(전부 이어진 한 맵) · <span style="color:#f2b84b">●</span> 다음 지역 · <span style="color:#8b949c">●</span> 계획 · ┄ 서울 경계',
     ]);
   }
@@ -453,6 +488,8 @@ export class WorldMap {
       }
     ids.sort((a, b) => a - b);
     yield;
+    const box = { x0: t.x0, z0: t.z0, x1: t.x0 + t.size, z1: t.z0 + t.size }, px = this.dpr() / ts;
+    if (this.layers) yield* this.layers.paintUnder(c, box, px);
     const r = d.roads;
     // Minor roads (and the bus lanes) first, the major roads over them. Roads of one colour and
     // width go into one path: a stroke per road was the bulk of the old redraw.
@@ -507,6 +544,8 @@ export class WorldMap {
         if (++k % 6 === 0) yield;
       }
     }
+    yield;
+    this.layers?.paintOver(c, box, px);
   }
 
   /** Runs tile paints until the deadline (always at least one step, so a slow redraw cannot starve them). */
@@ -616,6 +655,7 @@ export class WorldMap {
 
   private render() {
     const c = this.ctx;
+    this.checkPlaces();
     const W = this.canvas.width, H = this.canvas.height;
     const sc = this.view.scale;
     const s = this.dpr() / sc; // one CSS pixel in metres
@@ -665,9 +705,19 @@ export class WorldMap {
     // The Han river (about 1 km wide through the city).
     c.strokeStyle = '#2b4a63';
     c.lineWidth = Math.max(900, 3 * s);
+    c.save();
+    if (this.riverBox && this.data) {
+      // (the surveyed river takes over inside its box)
+      const q = this.riverBox, ox = this.off[0], oz = this.off[1];
+      c.beginPath();
+      c.rect(-400000, -400000, 800000, 800000);
+      c.rect(q[0] + ox, q[1] + oz, q[2] - q[0], q[3] - q[1]);
+      c.clip('evenodd');
+    }
     c.beginPath();
     smooth(c, RIVER);
     c.stroke();
+    c.restore();
     // Expressways.
     c.strokeStyle = 'rgba(226,170,86,0.6)';
     c.lineWidth = Math.max(40, 2 * s);
@@ -712,6 +762,7 @@ export class WorldMap {
       if (sc > 0.16) {
         const r0 = Math.min(9, 5 + sc * 5) * s;
         for (const f of this.pins) {
+          if (sc < 0.45 && MINOR.has(f.k)) continue;
           // names run to the right of the badge: a wider margin on that side
           if (Math.abs(f.z - this.view.cz) > hh || f.x - this.view.cx > hw || this.view.cx - f.x > hw + 200 * s) continue;
           const [bg, fg, glyph] = badgeOf(f.k);
@@ -754,6 +805,8 @@ export class WorldMap {
         }
       }
     }
+
+    if (d && this.layers && sc > 0.045) this.names(sc, s, W, H);
 
     // Area and place names (screen-size text, world frame).
     c.save();
@@ -863,6 +916,62 @@ export class WorldMap {
     c.font = `500 ${12 * dp}px Pretendard, sans-serif`;
     c.textAlign = 'right';
     c.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, W - 30 * dp, H - 42 * dp);
+  }
+
+  /** Station names with their lines' badges, then the names of grounds, where there is room. */
+  private names(sc: number, s: number, W: number, H: number) {
+    const c = this.ctx, l = this.layers!;
+    const hw = W / 2 / sc + 60 * s, hh = H / 2 / sc + 20 * s;
+    const seen = (x: number, z: number) => Math.abs(x - this.view.cx) < hw && Math.abs(z - this.view.cz) < hh;
+    const taken: [number, number, number][] = []; // x, z, half width
+    const free = (x: number, z: number, w: number) => {
+      if (taken.some((t) => Math.abs(t[1] - z) < 15 * s && Math.abs(t[0] - x) < t[2] + w)) return false;
+      taken.push([x, z, w]);
+      return true;
+    };
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    const text = (t: string, x: number, z: number, col: string) => {
+      c.lineWidth = 3.5 * s;
+      c.strokeStyle = 'rgba(20,24,28,0.9)';
+      c.strokeText(t, x, z);
+      c.fillStyle = col;
+      c.fillText(t, x, z);
+    };
+    const full = sc > 0.1;
+    for (const st of l.stations) {
+      if (!seen(st.x, st.z)) continue;
+      const r = (full ? 7 : 4) * s, n = full ? st.lines.length : 1;
+      c.font = `700 ${12.5 * s}px Pretendard, sans-serif`;
+      const w = c.measureText(st.name).width, x0 = st.x - ((n - 1) * r * 1.8) / 2;
+      if (!free(st.x + w / 2, st.z, w / 2 + n * r + 4 * s)) continue;
+      for (let i = n - 1; i >= 0; i--) {
+        const x = x0 + i * r * 1.8, li = st.lines[i];
+        c.beginPath();
+        c.arc(x, st.z, r, 0, Math.PI * 2);
+        c.fillStyle = li.color;
+        c.fill();
+        c.lineWidth = 1.2 * s;
+        c.strokeStyle = '#f4f4f2';
+        c.stroke();
+        if (full) {
+          c.font = `700 ${(li.badge.length > 1 ? 6 : 9.5) * s}px Pretendard, sans-serif`;
+          c.textAlign = 'center';
+          c.fillStyle = '#fff';
+          c.fillText(li.badge, x, st.z + 0.5 * s);
+        }
+      }
+      c.font = `700 ${12.5 * s}px Pretendard, sans-serif`;
+      c.textAlign = 'left';
+      text(st.name, x0 + (n - 1) * r * 1.8 + r + 4 * s, st.z, '#f4f4f2');
+    }
+    c.textAlign = 'center';
+    for (const g of l.labels) {
+      // (a campus has a pin of its own with its name from close by)
+      if (!seen(g.x, g.z) || g.r * 2 < 60 * s || (g.r > 1e3 && sc > 0.75)) continue;
+      c.font = `500 ${11.5 * s}px Pretendard, sans-serif`;
+      if (free(g.x, g.z, c.measureText(g.name).width / 2)) text(g.name, g.x, g.z, '#d9cdb8');
+    }
   }
 
   private legend(lines: string[]) {
