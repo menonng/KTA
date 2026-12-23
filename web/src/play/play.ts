@@ -120,6 +120,10 @@ export class Play {
   police: Car[] = [];
   /** Traffic cars knocked out of their lanes: free bodies sliding to a stop, then left standing. */
   wrecks: Car[] = [];
+  /** Some policeman had the player in sight in the last frame. */
+  sighted = false;
+  /** Cars someone else in the game drives (the rivals of play/races.ts, by guestStep): drawn and solid. */
+  guests: Car[] = [];
   /** Wrecks being cleared away: sinking into the ground, drawn but no longer solid. */
   private sinking: { c: Car; y0: number }[] = [];
   /** Cars the player left: solid, and traffic stops for them. */
@@ -365,7 +369,7 @@ export class Play {
 
   /** Vehicles outside the traffic that must be solid / avoided (left cars, police). */
   solids(): CarInst[] {
-    return [...this.left, ...this.fleet, ...this.police, ...this.wrecks];
+    return [...this.left, ...this.fleet, ...this.police, ...this.wrecks, ...this.guests];
   }
 
   /** Stand a service vehicle at its station. */
@@ -378,6 +382,7 @@ export class Play {
   movers(): CarInst[] {
     const out: CarInst[] = this.car ? [this.car, ...this.police, ...this.wrecks] : [...this.police, ...this.wrecks];
     for (const s of this.sinking) out.push(s.c);
+    out.push(...this.guests);
     return out;
   }
 
@@ -1216,6 +1221,14 @@ export class Play {
     return '번호판을 바꿔 달았습니다 · 수배 해제';
   }
 
+  /** The description the police have fits no one any more (play/bodyshop.ts). */
+  loseHeat() {
+    this.stars = 0;
+    this.unseen = 0;
+    this.rushT = 0;
+    this.d.hud.setWanted(0, true);
+  }
+
   crime(stars: number, why: string) {
     const before = this.stars;
     this.events.push({ k: 'crime', v: stars });
@@ -1669,7 +1682,7 @@ export class Play {
     if (!best) return 0;
     const mc = MASS[c.t], mo = MASS[o.t];
     const isTraffic = this.d.traffic.cars.includes(o as never);
-    const parked = !isTraffic && !this.police.includes(o as Car) && !this.wrecks.includes(o as Car) && o !== this.car;
+    const parked = !isTraffic && !this.police.includes(o as Car) && !this.wrecks.includes(o as Car) && !this.guests.includes(o as Car) && o !== this.car;
     this.body(c);
     const ob = o as Car;
     // Closing speed along the normal (a traffic car moves along its heading).
@@ -1698,7 +1711,8 @@ export class Play {
     const r = knock(c, mc, other ? { body: other, m: mo } : { body: ob, m: mo * held, vx: ovx, vz: ovz }, best.nx, best.nz, best.px, best.pz, { applyB: !!other });
     if (r.vn > 0) {
       // A ram by the player's car, or by a wreck they set going, is theirs (see Car.blame).
-      if (c === this.car || c.blame) (o as Car).blame = true;
+      // (Side by side in a race they rub: only a real knock makes a rival's later fire the player's doing.)
+      if ((c === this.car || c.blame) && (r.vn > 4 || !this.guests.includes(o as Car))) (o as Car).blame = true;
       // Both bodies bend; the lighter one more (hardness scaled by the mass share).
       addDamage(c, CAR_HALF[c.t], best.px, best.pz, r.vn, IMPACT[o.t] * Math.min(1.4, (2 * mo) / (mc + mo)));
       addDamage(o, CAR_HALF[o.t], best.px, best.pz, r.vn, IMPACT[c.t] * Math.min(1.4, (2 * mc) / (mc + mo)));
@@ -1972,6 +1986,15 @@ export class Play {
     }
   }
 
+  /** One frame of a guest car: its wheels, the walls and the other cars, the deck it stands on. */
+  guestStep(c: Car, dt: number, throttle: number, steer: number, handbrake: boolean) {
+    this.drive(c, dt, throttle, steer, handbrake);
+    this.walls(c);
+    for (const list of [[...this.d.traffic.cars], this.wrecks, this.police, this.guests, this.left, this.fleet]) for (const o of list) if (o !== c) this.bump(c, o);
+    const y = this.d.game.level_y(c.x, c.z, c.y ?? 0, 1);
+    c.y = Number.isNaN(y) ? 0 : y;
+  }
+
   // ------------------------------------------------------------------ frame
   /**
    * One frame of play before the core step. `pv` = player view (x, y, z, yaw, speed),
@@ -2073,6 +2096,7 @@ export class Play {
           if (h > 6) this.crime(1, '경찰차 들이받음');
           veh(h * 0.6, '경찰차', o);
         }
+        for (const o of this.guests) veh(this.bump(c, o) * 0.6, '경주 차', o);
         for (const o of this.left) veh(this.bump(c, o) * 0.5, '세워 둔 차', o);
         for (const o of this.fleet) veh(this.bump(c, o) * 0.5, '차량', o);
       }
@@ -2242,6 +2266,7 @@ export class Play {
     }
     this.heldT = Math.max(0, this.heldT - dt);
     this.staggerT = Math.max(0, this.staggerT - dt);
+    this.sighted = seen;
     hud.setWanted(this.stars, seen);
     this.stepWrecks(dt, px, pz);
     this.d.traffic.obstacles = this.solids().map((o) => ({ x: o.x, z: o.z, hw: CAR_HALF[o.t][0], hl: CAR_HALF[o.t][1], y: o.y ?? 0 }));

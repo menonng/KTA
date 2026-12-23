@@ -8,7 +8,7 @@
 
 - **멈춘 작업이 `wip/…` 브랜치 7개에 있습니다. 끝나지 않았고 검토·시험하지 않았습니다.** 내용을 읽고 이어서 끝낸 뒤 하나씩 작업 브랜치에 병합하고, 병합한 wip 브랜치는 사용자에게 물어보고 지웁니다. wasm은 병합 뒤 다시 빌드합니다
   - `wip/street-people`: **병합했습니다**(문서 (93)). 행인·횡단보도 코드를 고치면 `examples/crosscheck`를 돌립니다
-  - `wip/side-activities`: 택시 영업, 밤 경주, 정비·도색소. 거의 끝남. 화면 확인이 남았습니다
+  - `wip/side-activities`: **병합했습니다**(문서 (97)). 차로를 고치면 `tools/world/race_courses.mjs`·`bodyshop_sites.mjs`를 다시 돌리고 `tools/checks/sidejobs.mjs`로 봅니다
   - `wip/rail-heights`: **병합했습니다**(문서 (89)). `seoul.terrain.bin`을 다시 만들면 `kta-datatool --patch-railland web/public/data/tiles seoul web/public/data/seoul.terrain.bin`을 돌립니다
   - `wip/slope-attachments`: **병합했습니다**(문서 (92)). 벽에 붙는 새 물체는 `terrain.ts`의 `wallBase`·`levelInstance`를 쓰고 `tools/checks/slopecheck.mjs`로 봅니다
   - `wip/station-overlaps`: **병합했습니다**(문서 (90)). 역 배치를 고치면 `examples/stationcuts`(0이어야 함)와 `stairwalk`를 돌립니다
@@ -338,6 +338,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 지도 화면(P)은 길·건물을 확대 단계별 512 px 래스터 타일에 한 번만 그려 두고 복사합니다. 타일 그리기는 프레임당 약 9 ms로 조각나고, 다시 그리기는 프레임당 한 번입니다. 지도가 열린 동안 3D는 가만히 있을 때 8프레임에 한 번, 조작 중에는 그리지 않습니다. 디버그: `__kta.map.open()`, `__kta.map.stats()`. 시험: `scratchpad/mapbench/bench.mjs`(전체 지도 자료를 지도 화면에만 넣은 페이지) 방식
 - 지상에 있을 때 역 내부는 그 역의 계단 구멍이 90 m 안에 있을 때만 켭니다. 지하를 찍는 디버그 촬영은 `station.showAll`을 씁니다. 옥상에 오르면 이 거리가 발 높이 1 m마다 6 m씩 늘어납니다(`station.update`의 `up`, 자유도 B)
 - 지하에 있을 때 지상 도시·한강·랜드마크 끄기는 2026-12-17에 했습니다(위 '지도·성능'의 `PlaceCull`). 하지 않은 것: 가벼운 지도에서도 JS 힙이 850 MB쯤인 원인 줄이기, 간판 구역(128 m)을 키워 그리기 호출 줄이기
+
+- 지도에 보이는 공원·철길·터널·노선·역 이름·캠퍼스·주유소 등은 `web/src/hud/maplayers.ts`가 각 층에서 받아 그립니다(2026-12-23, 문서 (98)). **지도에 보여야 할 새 층(하천 등)을 만들면 여기에 넘깁니다.** 디버그 `__kta.map.stats().layers`
 
 ### 계절·날씨 (2026-12-11, `web/src/sim/climate.ts`, `render/environment.ts` `setAir`, `render/weather.ts`, `render/surface.ts`, `tools/climate/`, 문서 (49))
 - 게임에 날짜가 있고(새 게임은 실제 오늘, 게임 하루마다 7일), 날씨는 서울 평년값(기상청 한국기후표 1991~2020)을 따르는 시간의 함수 하나에서 나옵니다. 구름양·강수 세기·눈 비율·기온·바람·안개·미세먼지·황사·뇌우가 연속 값이고, 땅은 젖음·물웅덩이·적설·빙판을 기억합니다. 해의 길도 날짜를 따릅니다

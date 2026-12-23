@@ -1448,6 +1448,25 @@ export class Uses {
     by[KIND_NAME[12]] = this.arcades.length;
     return { restyled: this.restyled, setMs: +this.setMs.toFixed(1), sites: by, built: this.sites.filter((s) => s.group).length + this.arcades.filter((a) => a.group).length, lastMs: +this.lastMs.toFixed(1) };
   }
+  /** Public places and markets for the maps. */
+  pins() {
+    const o: { x: number; z: number; k: string; name: string }[] = [];
+    for (const s of this.sites) {
+      if (s.skip) continue;
+      const dong = dongAt(s.x, s.z);
+      if (s.code === CODE.GU) o.push({ x: s.x, z: s.z, k: 'gu', name: `${districtAt(s.x, s.z) || '구'} 종합청사` });
+      else if (s.code === CODE.DONG) o.push({ x: s.x, z: s.z, k: 'dong', name: `${dong} 주민센터` });
+      else if (s.code === CODE.LIBRARY) o.push({ x: s.x, z: s.z, k: 'library', name: `${dong} 책마루도서관` });
+    }
+    const seen = new Set<number>();
+    for (const a of this.arcades) {
+      if (seen.has(a.name)) continue; // one market has many covered lanes
+      seen.add(a.name);
+      const m = (a.pts.length >> 2) * 2;
+      o.push({ x: a.pts[m], z: a.pts[m + 1], k: 'market', name: MARKETS[a.name] });
+    }
+    return o;
+  }
   /** The nearest sites of a kind (code, or all), with where to stand to look at them. */
   near(x: number, z: number, code = 0, k = 5) {
     const list = this.sites.filter((s) => !code || s.code === code).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
