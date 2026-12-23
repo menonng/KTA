@@ -809,6 +809,9 @@ pub struct Props {
     pub bare: HashSet<u32>,
     /// x, z, yaw, width, length
     pub crosswalks: Vec<f32>,
+    /// Per crosswalk: signal site (-1: a zebra without signals), signal group of the road it
+    /// crosses, road kind (`road::*`).
+    pub crosswalk_info: Vec<[i32; 3]>,
     /// x, z, height of the street lamps' heads
     pub lamps: Vec<f32>,
     /// Tactile paving: x, y, z, yaw, size x, size z, kind (TACTILE_*). Lines run along local z.
@@ -1167,6 +1170,7 @@ impl Props {
             ents: EntCells::default(),
             wire_spans: Vec::new(),
             crosswalks: Vec::new(),
+            crosswalk_info: Vec::new(),
             lamps: Vec::new(),
             tactile: Vec::new(),
             platforms: Vec::new(),
@@ -1925,6 +1929,7 @@ impl Props {
                     if !doubled {
                         cw_cells.entry(cell).or_default().push(self.crosswalks.len());
                         self.crosswalks.extend_from_slice(&[cpos[0], cpos[1], yaw, r.width, 3.6]);
+                        self.crosswalk_info.push([site, if site >= 0 { group_of(site as usize, dir) as i32 } else { 0 }, base as i32]);
                     }
                     if site < 0 {
                         continue;

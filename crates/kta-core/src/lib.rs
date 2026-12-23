@@ -5,6 +5,7 @@ pub mod campus;
 pub mod cellgrid;
 pub mod climb;
 pub mod complex;
+pub mod crossing;
 pub mod data;
 pub mod facade;
 pub mod folk;
@@ -357,7 +358,12 @@ impl WorldBoot {
     /// The World, once every stage has run.
     pub fn finish(self) -> World {
         assert!(self.stage >= Self::STAGES, "WorldBoot::finish before the last stage");
-        let crowd = self.crowd.unwrap();
+        let mut crowd = self.crowd.unwrap();
+        {
+            let _s = prof::span("5 crossings");
+            let p = self.props.as_ref().unwrap();
+            crowd.set_streets(crossing::Streets::new(&self.map, &p.crosswalks, &p.crosswalk_info));
+        }
         let ped_y = vec![0.0; crowd.len()];
         let passage_parts = passage::parts(&self.map);
         let obs_tag = tag_obstacles(self.props.as_ref().unwrap(), self.barrier_from);
@@ -1294,7 +1300,11 @@ impl World {
         // The camera stands a few metres behind the player, looking the way they go.
         let pp = [self.player.state[0], self.player.state[2]];
         self.crowd.set_view([pp[0] - fwd[0] * 4.0, pp[1] - fwd[1] * 4.0], fwd);
+        if self.underground {
+            self.crowd.forget_player(); // (nobody up in the street jumps aside for him)
+        }
         self.crowd.step(dt.min(0.25), Some(pp));
+        self.crowd.seat_people(&self.grid);
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
         if !self.underground {
