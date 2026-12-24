@@ -2845,6 +2845,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     aboveG = AboveGround.load(game, scene, lms.onModel);
     Object.assign(api, { above: aboveG });
   });
+  // Stations at ground level (render/surfacestation.ts): the concourse over the tracks, platforms' roofs, exits.
+  let surfaceSt: import('./render/surfacestation').SurfaceStations | null = null;
+  void framesDrawn.then(async () => {
+    if (game.surface_stations().length < 3) return;
+    const { SurfaceStations } = await import('./render/surfacestation');
+    surfaceSt = SurfaceStations.load(game, scene, lms.onModel);
+    Object.assign(api, { surfaceStations: surfaceSt });
+  });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
   function collectStats() {
@@ -3378,6 +3386,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     complexes?.update(dt, px, pz);
     sub('sites.complexes');
     aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);
+    surfaceSt?.update(rp ? rp.x : px, rp ? rp.z : pz);
     sub('sites.aboveground');
     fuel?.update(dt, px, pz);
     uses?.update(dt, px, pz, env.night.value);

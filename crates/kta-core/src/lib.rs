@@ -40,6 +40,7 @@ pub mod stream;
 pub mod streets;
 pub mod streetwall;
 pub mod subway;
+pub mod surface_station;
 pub mod terrain;
 pub mod groundfloor;
 pub mod hill;
@@ -260,7 +261,8 @@ impl WorldBoot {
         let s = prof::span("0 lift+settle");
         subway::strip_above_buildings(&mut map);
         subway::densify_above_tracks(&mut map);
-        let lifted = overroad::lift(&mut map);
+        let mut lifted = overroad::lift(&mut map);
+        lifted.extend(surface_station::settle(&mut map));
         streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
         subway::Underground::settle_against_halls(&mut map);

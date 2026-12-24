@@ -23,6 +23,9 @@ node tools/checks/stationhalls.mjs                           # 브라우저 없�
 node tools/checks/stationpage.mjs <폴더> [views.json]         # 역만 있는 가벼운 화면으로 역과 출입구 사진 (소프트웨어 렌더러에서 한 장 약 12초, 사람·거리 없음)
 
 node tools/checks/signcheck.mjs 0,0,1                       # 간판이 달 수 있는 벽에만, 창과 서로를 가리지 않고, 다시 와도 그대로인지 (브라우저 없이 10초, 모두 ok여야 함. EG=1 예시, LIST=office 그 종류의 출입구 자리)
+
+DIST=<빌드 폴더> node tools/checks/levels.mjs 5184 t1        # 주인공이 선 층(역·고가·거리)을 게임이 제대로 아는지: F·총알·경찰·목격자·폭발·가게·길찾기·다시 불러오기 (WRONG이 0이어야 함)
+node tools/checks/signcheck.mjs 0,0,1                       # 간판이 달 수 있는 벽에만, 창과 서로를 가리지 않고, 다시 와도 그대로인지 (브라우저 없이 10초, 모두 ok여야 함. EG=1 예시)
 node tools/checks/slopecheck.mjs 2,-1,1                      # 비탈에서 벽에 붙은 간판·셔터·외벽 부품이 벽을 따르는지 (브라우저 없이 5초, 고친 뒤 모두 >0.3 m가 1.2 % 이하)
 node tools/checks/streamcut.mjs 5173 -3,7                     # 하천 위 거리가 구간마다 열려 있는지 화면 픽셀로 봄 (가까이 1 m 창·멀리 4 m 창, 이동 직후 몇 프레임 만에 열리는지. 끝줄 ok여야 함. -1,-2는 불광천·홍제천, -4,2는 안양천)
 ```

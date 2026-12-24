@@ -137,6 +137,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
   - 남은 것: 2호선↔9호선(당산 48 m 에스컬레이터)·2호선↔7호선(대림) 환승 통로, 엘리베이터·에스컬레이터, 열차가 승강장 끝 280 m 밖에서 나타나고 사라짐, 열차를 타고 떠나면 경로가 직선으로 기울어 당산철교 상판과 맞지 않음. 코레일 1호선 대방·신길·영등포·신도림·용산과 경의중앙선 서울역·신촌(지상역, 선상 역사)은 아직 지하 임시 상자입니다. OSM 승강장 자료가 타일에 없어 여러 선로 가운데 1호선 승강장 자리를 고르는 일부터 해야 합니다
   - 도로 위에 선 일반 건물(버스 차로 위 등 3동)은 기둥 위로 올립니다(`crates/kta-core/src/overroad.rs`, `web/src/render/elevated.ts`). 당산 역사 윤곽은 이제 지우고 역 공간으로 짓습니다(`strip_above_buildings`).
 - **역 생김새는 사진을 본 표에서 나옵니다**(2026-12-23, `web/src/sim/stationlooks.ts` `WALLS`·`FLOORS`·`CEILS`·`BASE`·`LOOKS`, 재료 `render/stationtiles.ts`, 표지 `render/stationsigns.ts`, 문서 '역 생김새'). 역을 고칠 때는 사진을 먼저 보고 `LOOKS`의 `역명|노선` 줄과 `src`를 함께 고칩니다. 환승 통로는 `PASSAGES`의 `역명|선-선` 줄입니다(`render/stationpassage.ts`가 에스컬레이터·무빙워크). 검사는 `tools/checks/stationhalls.mjs`(모든 역을 브라우저 없이 짓기)와 `tools/checks/stationpage.mjs`(역만 있는 가벼운 화면, 한 장에 약 12초)로 합니다
+
+- 지상역(2026-12-24, 코어 `surface_station.rs` `SURFACE`, 화면 `render/surfacestation.ts`): 용산만 지었습니다. 새 역은 표에 한 줄을 더하고 `examples/surface_look`이 0인지 봅니다. 남은 역 목록과 추정값은 `docs/implementation-plan.md` 끝의 '지상역 새 형식'에 있습니다
 - 9호선 실측 깊이 찾기
 - 대합실이 나뉜 역(광화문·명동) 나누기. 신촌(2호선)은 공식 역 안내도에서 대합실이 하나입니다(2026-12-23 조사)
 - 엘리베이터 칸과 이대 경사형 엘리베이터

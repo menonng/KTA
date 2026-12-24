@@ -290,6 +290,34 @@ pub fn settle_land(m: &MapData, land: &mut crate::terrain::Terrain) -> (usize, f
             }
         }
     }
+    // The yards of the ground-level stations (crate::surface_station): one level under all their
+    // platforms, the middle one of the land there (the map's contours carry the footbridges' and
+    // the station building's spot heights: 용산's yard rose 4 m from end to end).
+    for s in crate::surface_station::on_map(m) {
+        let (r, ax) = (s.yard(), [s.yaw.sin(), s.yaw.cos()]);
+        let mut h: Vec<f32> = Vec::new();
+        for i in 0..=((r[1] - r[0]) / 10.0) as i32 {
+            for j in 0..=((r[3] - r[2]) / 10.0) as i32 {
+                let p = s.world(r[0] + i as f32 * 10.0, r[2] + j as f32 * 10.0);
+                h.push(land.at(p[0], p[1]));
+            }
+        }
+        h.sort_by(f32::total_cmp);
+        let level = h[h.len() / 2];
+        let far = (r[1] - r[0]).max(r[3] - r[2]) * 0.5 + 300.0;
+        let mid = s.world((r[0] + r[1]) * 0.5, (r[2] + r[3]) * 0.5);
+        for j in range(mid[1] - far, mid[1] + far, was.z0, was.nz) {
+            for i in range(mid[0] - far, mid[0] + far, was.x0, was.nx) {
+                let d = [was.x0 + i as f32 * was.step - s.at[0], was.z0 + j as f32 * was.step - s.at[1]];
+                let (u, v) = (d[0] * ax[0] + d[1] * ax[1], d[1] * ax[0] - d[0] * ax[1]);
+                // (a grid square past the edge, so that the ground between its points is level)
+                let g = was.step;
+                let off = ((r[0] - g - u).max(u - r[1] - g).max(0.0) * YARD_GRADE[0]).hypot((r[2] - g - v).max(v - r[3] - g).max(0.0) * YARD_GRADE[1]);
+                let t = &mut land.t[j * was.nx + i];
+                *t = t.clamp((level - off).max(0.0), level + off);
+            }
+        }
+    }
     let by = || land.t.iter().zip(&was.t).map(|(a, b)| a - b);
     (by().filter(|d| d.abs() > 0.005).count(), by().fold(0.0, f32::min), by().fold(0.0, f32::max))
 }
