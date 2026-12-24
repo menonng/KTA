@@ -1,4 +1,5 @@
 import './render/singlepass'; // first: patches Material before any module makes one
+import { fallDamage } from './play/durable';
 import { checkCulls, cullStats, viewTest, liftDuring, liftWith, loadTerrain, setCorePad, setCoreWallPad, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainT, terrainW, wallBase, warpCamera } from './render/terrain'; // also first: patches the shader chunks
 import './style.css';
 import * as THREE from 'three';
@@ -251,6 +252,8 @@ async function boot() {
   // signs are settled for them before the first frame (the files are the ones those layers read).
   const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
+  // the streams' channels (kta_core::channel, render/streams.ts; ?nostreams: as before them)
+  const streamsP = params.has('nostreams') ? Promise.resolve(null) : fetch(`data/${here.id}.streams.json`).then((r) => (r.ok ? (r.json() as Promise<{ names: string[]; flat: number[] }>) : null)).catch(() => null);
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
     loadRegion(here.id),
@@ -267,6 +270,8 @@ async function boot() {
     // (the road decks are laid over the land: kta_core::roadlevel lay_over_land)
     const land = await terrainP;
     if (land) gb.set_land(...terrainForCore(land));
+    const s = await streamsP;
+    if (s) gb.set_streams(new Float32Array(s.flat));
   }
   for (;;) {
     if (loadEl) loadEl.textContent = `${regionName} 짓는 중… ${gb.done()}/${gb.stages()}`;
@@ -1134,6 +1139,18 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Surface and elevated railways, cells built near the player (render/railway.ts).
     railway = new Railway();
     railway.build(game, scene);
+    // The streams' channels near the player, cut out of the street through the overpass's mask.
+    const op = overpass;
+    void streamsP.then(async (d) => {
+      if (!d) return;
+      const { Streams } = await import('./render/streams');
+      const s = new Streams(game, d.flat, d.names, (o) => lms.onModel?.(o as THREE.Group));
+      mapLayers.addStreams(s.waterLines());
+      s.redraw = op.attach(s);
+      scene.add(s.group);
+      streams = s;
+      Object.assign((window as unknown as { __kta: object }).__kta, { streams: s });
+    });
     mapLayers.setTracks(game.rail_tracks());
     Object.assign((window as unknown as { __kta: object }).__kta, { roadside: rs, overpass, laneMarks, railway });
   });
@@ -1165,6 +1182,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
   let railway: Railway | null = null;
+  let streams: import('./render/streams').Streams | null = null;
+  let wadeT = 0;
+  /** In a stream's channel (its bed is under the street, but in the open). */
+  const streamAt = (x: number, z: number) => !Number.isNaN(game.stream_heights(new Float32Array([x, z]), false)[0]);
   let han: HanRiver | null = null;
   let river: import('./play/swim').River | null = null;
   void framesDrawn
@@ -2043,11 +2064,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       world.stream.update(ex, ez, Infinity);
       props.update(ex, ez, 0, true);
       kit?.flush(camera.position);
-      station.showAll = ey < 0 || ty < 0;
+      station.showAll = (ey < 0 && !streamAt(ex, ez)) || (ty < 0 && !streamAt(tx, tz));
       station.update(0, false, tx, tz);
       renderer.shadowMap.needsUpdate = true;
       renderer.info.reset();
-      placeCull.begin(camera, ey < -0.5, false, !!station.showAll);
+      placeCull.begin(camera, ey < -0.5 && !streamAt(ex, ez), false, !!station.showAll);
       post.render(scene, camera, env.grade);
       placeCull.end();
       station.showAll = false;
@@ -2744,7 +2765,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const plinthsIn = framesDrawn.then(async () => {
     if (!terrainOn()) return null;
     const { Plinths } = await import('./render/plinths');
-    const p = Plinths.load(game, scene);
+    const p = Plinths.load(game, scene, lms.onModel);
     plinths = p;
     Object.assign(api, { plinths: p });
     return p;
@@ -3218,6 +3239,29 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     laneMarks?.update(px, pz, camera.fov, renderer.domElement.height);
     surfDecals?.update(px, pz);
     railway?.update(px, pz);
+    streams?.update(dt, px, pz);
+    if (streams) {
+      // over a parapet into a stream's bed, and wading there
+      const fell = game.take_fall();
+      if (fell > 0 && play.state === 'play') {
+        const dmg = fallDamage(fell);
+        if (dmg > 0) (play as unknown as { damage(n: number, soak: number): void }).damage(dmg, 0);
+      }
+      const wet = py < -1 ? game.stream_wade(px, pz) : 0;
+      if (wet > 0.05 && river) {
+        const v = pv[4];
+        if (fell > 1) {
+          river.fx.splash(px, py + wet, pz, 0.9);
+          river.snd.splash(0.5);
+        }
+        wadeT -= dt * Math.max(0, v);
+        if (v > 0.4 && wadeT <= 0) {
+          wadeT = 0.75;
+          river.fx.splash(px, py + wet, pz, 0.1 + 0.03 * v);
+          river.snd.splash(0.08);
+        }
+      }
+    }
     // Rain: ripple clock for the wet ground, and water on the lens (exposed to the sky only;
     // in a car it builds with speed, on foot a light drizzle of beads; dries off under cover).
     SURFACE.uTime.value = (performance.now() / 1000) % 1000;
