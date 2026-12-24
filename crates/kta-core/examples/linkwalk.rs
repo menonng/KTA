@@ -163,6 +163,7 @@ fn main() {
     let mut m = map.unwrap();
     subway::settle_entrances(&mut m.entrances);
     subway::Underground::settle_against_halls(&mut m);
+    kta_core::station_shape::lay_for_check(&mut m, &a[1]);
     let mut u = subway::Underground::new(&m);
     // (transfer gates open to any card that is in: they do not count as leaving)
     let shut: Vec<_> = u.gates.iter().filter(|g| !g.transfer).cloned().collect();
@@ -184,12 +185,23 @@ fn main() {
             }
             let plat = |q: &(String, u8, [f32; 2], f32)| all.iter().filter(|s| s.kind == subway::PLATFORM && (s.y0 - q.3).abs() < 0.05).min_by(|x, y| (x.c[0] - q.2[0]).hypot(x.c[1] - q.2[1]).total_cmp(&(y.c[0] - q.2[0]).hypot(y.c[1] - q.2[1]))).unwrap().clone();
             let (p, q) = (plat(b), plat(c));
-            // (what is far off is left out: the floor is looked up space by space)
+            // (gates far off are left out)
             let mid = [(p.c[0] + q.c[0]) * 0.5, (p.c[1] + q.c[1]) * 0.5];
             let r = (p.c[0] - q.c[0]).hypot(p.c[1] - q.c[1]) * 0.5 + 170.0;
-            u.spaces = all.iter().filter(|s| (s.c[0] - mid[0]).hypot(s.c[1] - mid[1]) < r + s.hz).cloned().collect();
             u.gates = all_gates.iter().filter(|g| (g.a[0] - mid[0]).hypot(g.a[1] - mid[1]) < r).cloned().collect();
-            let (sp, sq) = (sides(&u, &p), sides(&u, &q));
+            let (mut sp, mut sq) = (sides(&u, &p), sides(&u, &q));
+            // (a planned line may have a platform on one side only)
+            if p.outline.is_some() {
+                sp.retain(|v| !v.is_empty());
+            }
+            if q.outline.is_some() {
+                sq.retain(|v| !v.is_empty());
+            }
+            if sp.is_empty() || sq.is_empty() {
+                println!("{} {}-{}: nowhere to stand on a platform", b.0, b.1, c.1);
+                bad += 1;
+                continue;
+            }
             let mut res = String::new();
             let mut ok = true;
             let mut best = [f32::MAX; 2];

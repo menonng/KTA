@@ -516,13 +516,15 @@ impl World {
     }
 
     /// The World for the check programs in examples/, as the game builds it: on the land's heights
-    /// and with the streams' channels (<region>.streams.json beside the tiles directory;
-    /// `STREAMS=off` leaves them out, `REAL=off` the buildings' real uses, `LAND` as `Terrain::for_check`).
+    /// with the stations' plans (`station_shape::plans_for_check`) and with the streams' channels
+    /// (<region>.streams.json beside the tiles directory; `STREAMS=off` leaves them out, `REAL=off`
+    /// the buildings' real uses, `LAND` as `Terrain::for_check`).
     pub fn for_check(bytes: &[u8], seed: u32, crowd: usize, tiles_dir: &str, region: &str) -> Result<World, data::ParseError> {
         let mut b = WorldBoot::new(bytes, seed, crowd)?;
         if let Some(t) = terrain::Terrain::for_check(tiles_dir, region) {
             b.set_land(t);
         }
+        station_shape::lay_for_check(&mut b.map, tiles_dir);
         let f = std::path::Path::new(tiles_dir.trim_end_matches('/')).parent().unwrap_or(std::path::Path::new("")).join(format!("{region}.streams.json"));
         if std::env::var("REAL").as_deref() != Ok("off") {
             b.set_real_uses(&realuse::for_check(tiles_dir, region));
@@ -1474,8 +1476,22 @@ impl World {
                         self.player.state[2] = q[1];
                     }
                     None => {
-                        self.player.state[0] = prev[0];
-                        self.player.state[2] = prev[1];
+                        // No floor there (the low corner under a flight, an edge no wall stands at): along
+                        // the edge instead, or not at all.
+                        let d = [p[0] - prev[0], p[1] - prev[1]];
+                        let to = [0.5f32, -0.5, 1.0, -1.0, 1.4, -1.4].iter().find_map(|a| {
+                            let (sn, cs) = a.sin_cos();
+                            let mut q = [prev[0] + (d[0] * cs - d[1] * sn) * cs, prev[1] + (d[0] * sn + d[1] * cs) * cs];
+                            self.under.grid(y).resolve(&mut q, crate::sim::BODY_R);
+                            self.under.resolve_gates(&mut q, crate::sim::BODY_R, y, clear);
+                            // (never back to where the step came from)
+                            let on = (q[0] - prev[0]) * d[0] + (q[1] - prev[1]) * d[1] > 0.0;
+                            self.under.floor(q, y).filter(|_| on).map(|f| (q, f))
+                        });
+                        let (q, f) = to.unwrap_or((prev, y));
+                        self.player.state[0] = q[0];
+                        self.player.state[1] = f;
+                        self.player.state[2] = q[1];
                     }
                 }
             } else if self.on_level {

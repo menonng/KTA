@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { initSync, GameBoot } from '../../web/src/wasm/kta_wasm.js';
 import { startStation } from '../../web/src/render/station';
+import { MAP_SHOPS, stationDef } from '../../web/src/sim/stations';
 import * as THREE from 'three';
 
 /** The map's core with the planned stations, and its stations built up to the start. */
@@ -10,7 +11,7 @@ export function boot(web: string, tc = '', plans_ = '') {
   initSync({ module: readFileSync(web + '/src/wasm/kta_wasm_bg.wasm') });
   const man = JSON.parse(readFileSync(D + 'seoul.tiles.json', 'utf8'));
   let tiles = man.tiles;
-  if (tc) { const [x, z] = tc.split(',').map(Number); tiles = tiles.filter((t: any) => Math.max(Math.abs(t.ix - x), Math.abs(t.iz - z)) <= 1); }
+  if (tc) { const [x, z, r = 1] = tc.split(',').map(Number); tiles = tiles.filter((t: any) => Math.max(Math.abs(t.ix - x), Math.abs(t.iz - z)) <= r); }
   const parts = tiles.map((t: any) => readFileSync(D + t.file));
   const head = 8 + 4 * parts.length, out = new Uint8Array(head + parts.reduce((a: number, b: any) => a + b.length, 0)), dv = new DataView(out.buffer);
   out.set([0x4b, 0x54, 0x41, 0x4d]); dv.setUint32(4, parts.length, true);
@@ -19,6 +20,7 @@ export function boot(web: string, tc = '', plans_ = '') {
   const gb = new GameBoot(out, 20261127, 200);
   // the stations with a plan of their real shape (public/data/stations, or the folder given)
   const PD = plans_ || `${D}stations`, texts = plans_ !== 'none' && existsSync(`${PD}/index.json`) ? JSON.parse(readFileSync(`${PD}/index.json`, 'utf8')).map((q: any) => readFileSync(`${PD}/${q.key}.json`, 'utf8')) : [];
+  if (texts.length || plans_ === 'none') for (const q of JSON.parse(readFileSync(`${plans_ === 'none' ? D + 'stations' : PD}/index.json`, 'utf8'))) if (q.shops !== undefined) MAP_SHOPS.set(stationDef(q.name).name, q.shops);
   if (texts.length) { const no = gb.set_stations(`[${texts.join(',')}]`); if (no) console.log('left out by the core:', no); }
   while (!gb.step());
   const game = gb.finish();
@@ -27,7 +29,7 @@ export function boot(web: string, tc = '', plans_ = '') {
   const b = startStation(game, sc, texts.map((q: string) => JSON.parse(q)));
   let n = 0; while (!b.step(8) && n++ < 1e5) { if (n > 20 && !(b as any).warm) { (b as any).warm = 1; } b.station.update(0.016, true, 1e6, 1e6); }
   const st: any = b.station;
-  console.log('data', Math.round(performance.now() - t), 'ms steps', n, 'solids', st.solids.length / 7, 'stops', st.stops.length);
+  console.log('data', Math.round(performance.now() - t), 'ms steps', n, 'solids', st.solids.length / 7, 'shops', st.shops.list.filter((q: any) => !['vending', 'locker', 'office'].includes(q.trade)).length, 'in stations', new Set(st.shops.list.filter((q: any) => !['vending', 'locker', 'office'].includes(q.trade)).map((q: any) => q.station)).size, 'stops', st.stops.length);
   return { game, st, scene: sc };
 }
 

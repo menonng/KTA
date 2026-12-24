@@ -741,6 +741,8 @@ export class Commuters {
       for (let k = 0; k < n && own.length && this.list.length < this.target + 12; k++) {
         const slot = this.pick(at);
         if (!slot) break;
+        // (those leaving leave room for others to come down)
+        if (this.list.reduce((n, c) => n + (c.goal === 'street' ? 1 : 0), 0) > this.target * 0.55) break;
         // some change to another line, along the plan's own passages inside the gates
         const to = ot.length && this.rnd() < CHANGE ? this.pick(this.slotsOf(this.pick(ot)!)) : undefined;
         const w = to ? this.way(slot, to) : null;

@@ -632,6 +632,38 @@ pub fn read_good(text: &str) -> (Vec<Plan>, Vec<String>) {
     (good, bad)
 }
 
+/// The plans for the check programs in examples/, as the game loads them: those of index.json in the
+/// `stations` directory beside the tiles that are ready (`PLANS=<folder>` another one, `PLANS=off`
+/// none, `PLANS_ALL=1` those not ready too).
+pub fn plans_for_check(tiles_dir: &str) -> Vec<Plan> {
+    let dir = match std::env::var("PLANS").as_deref() {
+        Ok("off") => return Vec::new(),
+        Ok(d) => std::path::PathBuf::from(d),
+        _ => std::path::Path::new(tiles_dir.trim_end_matches('/')).with_file_name("stations"),
+    };
+    let all = std::env::var("PLANS_ALL").is_ok();
+    let Ok(text) = std::fs::read_to_string(dir.join("index.json")) else { return Vec::new() };
+    let J::Arr(list) = J::parse(&text).expect("index.json") else { panic!("index.json: a list is needed") };
+    let mut out = Vec::new();
+    for s in list.iter().filter(|s| all || !matches!(s.get("ready"), J::Bool(false))) {
+        let (good, bad) = read_good(&std::fs::read_to_string(dir.join(format!("{}.json", s.text("key")))).unwrap_or_default());
+        out.extend(good);
+        for b in bad {
+            eprintln!("plan left out: {b}");
+        }
+    }
+    eprintln!("station plans: {}", out.len());
+    out
+}
+
+/// `plans_for_check` laid into a map whose entrances are settled.
+pub fn lay_for_check(m: &mut MapData, tiles_dir: &str) {
+    let list = plans_for_check(tiles_dir);
+    if !list.is_empty() {
+        eprintln!("entrances moved, added, taken away: {:?}", set_plans(m, list));
+    }
+}
+
 fn plan_of(j: &J) -> Result<Plan, String> {
     let name = j.text("name").to_string();
     let at = |what: &str, e: String| format!("{name} {what}: {e}");
@@ -762,6 +794,11 @@ pub struct Plans {
 }
 
 impl MapData {
+    /// Half the width of the planned exit whose stair record (`exit_runs`) is r.
+    pub fn exit_half_at(&self, r: &[f32]) -> f32 {
+        self.plans.as_ref().and_then(|p| p.exits.iter().map(|&(_, q, k)| &p.list[q].exits[k]).find(|x| x.path.last().is_some_and(|t| dist2([t[0], t[1]], [r[0], r[1]]) < 0.1)).map(|x| x.w * 0.5)).unwrap_or(ENT_HALF_W)
+    }
+
     /// Half the width of entrance i's opening in the pavement: its plan's, or the usual one.
     pub fn exit_half(&self, i: usize) -> f32 {
         self.plans.as_ref().and_then(|p| p.exits.iter().find(|x| x.0 == i).map(|&(_, p1, k)| p.list[p1].exits[k].w * 0.5)).unwrap_or(ENT_HALF_W)
@@ -939,6 +976,8 @@ pub struct Built {
     pub aprons: Vec<usize>,
     /// Fences between paid and unpaid ground: floor, ends.
     pub fences: Vec<(usize, P2, P2)>,
+    /// Each stair's and exit's own spaces, and those of the floors it joins (`cut_kin`).
+    pub runs: Vec<(Vec<usize>, Vec<usize>)>,
 }
 
 const PIECE_CLEAR: f32 = 3.0;
@@ -1078,7 +1117,8 @@ fn lay_path(u: &mut Underground, stair: usize, path: &[[f32; 3]], w: f32, form: 
                 let mut sp = if flip { rect_between(b, a, w * 0.5, y1, slope, 0, 0.0) } else { rect_between(a, b, w * 0.5, y0, if level { flat } else { slope }, 0, 0.0) };
                 sp.y1 = if flip { y0 } else { y1 };
                 sp.level = if sp.kind == PLAT_STAIR { 1 } else if sp.kind == LANDING { LEVEL_LANDING } else { 0 };
-                sp.open_start = open || (exit && i == n - 2 && !level);
+                // (the rest of a top flight cut at the opening's end runs under the pavement)
+                sp.open_start = open || (exit && i == n - 2 && !level && yb <= ya);
                 let mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
                 sp.clear = if level { clear_at(mid, y0) } else { PIECE_CLEAR };
                 let mut bits = level as u32 * 32 + form.ramp as u32 * 16 + form.walkway as u32 * 8;
@@ -1216,6 +1256,23 @@ impl Underground {
         self.tags.get(i).is_some_and(|t| t.form == FORM_PLAN)
     }
 
+    /// Which spaces of planned stations are open to each other as they should be, for `cuts`: for
+    /// each space its station, its stair (0: none) and the floors that stair joins.
+    pub(crate) fn cut_kin(&self) -> Vec<Option<(usize, usize, Vec<usize>)>> {
+        let mut v = vec![None; self.spaces.len()];
+        for (n, b) in self.shapes.iter().enumerate() {
+            for &i in b.floors.iter().chain(&b.plats) {
+                v[i] = Some((n, 0, vec![]));
+            }
+            for (k, (own, floors)) in b.runs.iter().enumerate() {
+                for &i in own {
+                    v[i] = Some((n, k + 1, floors.clone()));
+                }
+            }
+        }
+        v
+    }
+
     /// Put the planned stations in place of the boxes the generator gave them (their exits come
     /// with the other entrances).
     pub(crate) fn lay_plans(&mut self, m: &MapData) {
@@ -1234,7 +1291,7 @@ impl Underground {
     }
 
     fn lay_plan(&mut self, plan: &Plan, pi: usize, name: u16) -> Built {
-        let mut b = Built { plan: pi, name, floors: vec![], plats: vec![], pieces: vec![], aprons: vec![], fences: vec![] };
+        let mut b = Built { plan: pi, name, floors: vec![], plats: vec![], pieces: vec![], aprons: vec![], fences: vec![], runs: vec![] };
         let tag = |line: u8, usage: u8| SpaceTag { line, usage, form: FORM_PLAN, name: name + 1, ..SpaceTag::default() };
         // the platforms' frames, at the middle of their axis (a curved one leaves it at its ends)
         let frames: Vec<(Space, f32)> = plan
@@ -1297,8 +1354,10 @@ impl Underground {
             let line = plan.floors[floor_of(&s.from)].line;
             let to = plan.floors[floor_of(&s.to)].line;
             let p = lay_path(self, k, &s.path, s.w, &s.form, false, &|p, y| clear_under(plan, p, y));
+            let ap = aprons(self, &s.path, s.w, false, 2.4, [&plan.floors[floor_of(&s.from)].outline, &plan.floors[floor_of(&s.to)].outline]);
+            b.runs.push((p.iter().map(|p| p.space).chain(ap.iter().copied()).collect(), [&s.from, &s.to].iter().map(|f| b.floors[floor_of(f)]).collect()));
             b.pieces.extend(p);
-            b.aprons.extend(aprons(self, &s.path, s.w, false, 2.4, [&plan.floors[floor_of(&s.from)].outline, &plan.floors[floor_of(&s.to)].outline]));
+            b.aprons.extend(ap);
             self.tag(SpaceTag { to: if to != line { to } else { 0 }, ..tag(line, USE_BOX) });
         }
         // the floors a flight goes through on its way: a railing round the opening
@@ -1382,7 +1441,14 @@ impl Underground {
             }
         }
         let ap = aprons(self, &x.path, x.w, true, 2.4, [&f.outline, &f.outline]);
+        // (a top flight shorter than the opening: the landing after it lies open to the sky too)
+        if let Some(s) = v.iter().map(|q| &self.spaces[q.space]).find(|s| s.open_start && s.y1 < s.y0 && s.hz * 2.0 < ENT_OPEN_LEN - 0.05) {
+            let pit = Space { c: s.world([0.0, ENT_OPEN_LEN * 0.5 - s.hz]), hz: ENT_OPEN_LEN * 0.5, ..s.clone() };
+            self.pits.push(pit);
+        }
         let Some(b) = self.shapes.iter_mut().find(|b| b.plan == p) else { return false };
+        let on = b.floors[plan.floors.iter().position(|f| f.id == x.floor).unwrap()];
+        b.runs.push((v.iter().map(|p| p.space).chain(ap.iter().copied()).collect(), vec![on]));
         b.pieces.extend(v);
         b.aprons.extend(ap);
         let name = b.name + 1;
@@ -2634,6 +2700,20 @@ impl Underground {
             None => true,
         };
         done.then(|| self.walks.walk.take().map_or(Vec::new(), |w| w.1.out))
+    }
+
+    /// Street stair i (`exit_paths`) is a planned station's.
+    pub fn exit_planned(&self, i: usize) -> bool {
+        let p = self.exit_paths[i][0];
+        self.here(p).any(|(k, s)| self.planned(k) && s.kind == EXIT_STAIR && s.contains(p, 0.1))
+    }
+
+    /// `route`, starting and ending anywhere within `r` of a and b.
+    pub fn route_near(&mut self, a: [f32; 3], b: [f32; 3], r: f32) -> Vec<[f32; 3]> {
+        let Some(k) = self.plan_at(a).or_else(|| self.plan_at(b)) else { return Vec::new() };
+        self.walk_grid(k, usize::MAX);
+        self.walk_ask(k, (a, r), vec![(b, r)], false, 0);
+        self.walk_step(1 << 30).and_then(|mut w| w.pop()).unwrap_or_default()
     }
 
     /// The way on foot between two points (x, y, z) of a planned station, all at once; empty where

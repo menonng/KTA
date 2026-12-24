@@ -189,6 +189,7 @@ export const game_wall_roads: (a: number, b: number, c: number) => [number, numb
 export const gameboot_done: (a: number) => number;
 export const gameboot_finish: (a: number) => number;
 export const gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+export const gameboot_set_grounds: (a: number, b: number, c: number) => void;
 export const gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
 export const gameboot_set_real_uses: (a: number, b: number, c: number) => number;
 export const gameboot_set_stations: (a: number, b: number, c: number) => [number, number];
