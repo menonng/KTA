@@ -251,7 +251,7 @@ export class Streams {
       for (let i = 0; i < n * 13; i++) c[i] = f[at + i];
       for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(c[i * 13] - c[i * 13 - 13], c[i * 13 + 1] - c[i * 13 - 12]);
       at += n * 13;
-      this.streams.push({ form, n, c, s, path: names[k] === '도림천' ? L.PATH_A : names[k] === '불광천' ? L.PATH_C : L.PATH_B, bank: names[k] === '구파발천' ? L.BLOCK : L.GRASS }); // (구파발천's banks: planted block walls)
+      this.streams.push({ form, n, c, s, path: names[k] === '도림천' ? L.PATH_A : names[k] === '불광천' || names[k] === '창릉천' ? L.PATH_C : L.PATH_B, bank: names[k] === '구파발천' ? L.BLOCK : L.GRASS }); // (구파발천's banks: planted block walls)
     }
     const nd = f[at++];
     for (let i = 0; i < nd; i++) {
