@@ -312,6 +312,12 @@ fn move_out(tiles: &mut Tiles, m: &Mouth, reach: f32, skip: usize) -> bool {
     let near = |p: P2| dist2(p, at) < 600.0 * 600.0;
     let walls: Vec<Vec<P2>> = tiles.iter().flat_map(|t| &t.2.buildings).filter(|b| near(b.pts[0])).map(|b| b.pts.clone()).collect();
     let mut lanes: Vec<(P2, P2, f32)> = Vec::new();
+    // (railway land: the beds to a stride past their fences; nor between two tracks)
+    let rails: Vec<(P2, P2, f32)> = tiles.iter().flat_map(|t| &t.2.tracks).flat_map(|t| t.pts.windows(2).map(move |s| (s[0], s[1], t.width * 0.5 + 2.0))).filter(|s| near(s.0)).collect();
+    let on_rails = |p: P2| {
+        let to: Vec<(P2, f32, f32)> = rails.iter().map(|s| { let c = kta_core::geom::closest_on_segment(p, s.0, s.1).0; ([c[0] - p[0], c[1] - p[1]], dist2(c, p).sqrt(), s.2) }).filter(|q| q.1 < 9.0).collect();
+        to.iter().any(|q| q.1 < q.2) || to.iter().any(|a| to.iter().any(|b| a.0[0] * b.0[0] + a.0[1] * b.0[1] < -0.8 * a.1 * b.1))
+    };
     let mut others = Vec::new();
     for (_, _, t) in tiles.iter() {
         for (ri, r) in t.roads.iter().enumerate() {
@@ -327,7 +333,8 @@ fn move_out(tiles: &mut Tiles, m: &Mouth, reach: f32, skip: usize) -> bool {
     let clear = |x: f32, z: f32| {
         let rect = entrance_rect(&data::Entrance { x, z, ..e });
         let (dx, dz) = (x - at[0], z - at[1]);
-        !others.iter().any(|o| rects_overlap(&rect, &entrance_rect(o)))
+        !on_rails([m.at(0.0, 0.0)[0] + dx, m.at(0.0, 0.0)[1] + dz]) && !on_rails([m.at(-3.0, 0.0)[0] + dx, m.at(-3.0, 0.0)[1] + dz])
+            && !others.iter().any(|o| rects_overlap(&rect, &entrance_rect(o)))
             && (0..=14).all(|i| {
                 [-1.0f32, -0.5, 0.0, 0.5, 1.0].iter().all(|u| {
                     let p = m.at(-3.0 + i as f32 * 0.75, u * (ENT_HALF_W + ENT_WALL + 0.4));

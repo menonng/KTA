@@ -3,6 +3,8 @@
 // open holes (over the parapet, stations opened late), stands on the street over covered flights and
 // under raised ones, and drives up on to decks. Exits 1 when any of them is judged wrong:
 // cargo run --release -p kta-core --example levelwalk -- web/public/data/tiles seoul [every nth exit]
+// PART=k/n does only every nth of those exits, from the k-th (the other tests with part 0); SAY=all
+// names every fault, not the first six of a kind.
 use kta_core::sim::input;
 use kta_core::{subway, World};
 
@@ -23,7 +25,7 @@ impl Tally {
         self.all += 1;
         if !ok {
             self.bad += 1;
-            if self.bad <= 6 {
+            if self.bad <= 6 || std::env::var_os("SAY").is_some() {
                 println!("  {}: {}", self.name, what());
             }
         }
@@ -75,6 +77,7 @@ fn main() {
         out.extend(p);
     }
     let nth: usize = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(6);
+    let part: (usize, usize) = std::env::var("PART").ok().and_then(|s| s.split_once('/').map(|(k, n)| (k.parse().unwrap(), n.parse().unwrap()))).unwrap_or((0, 1));
     let mut w = World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
     w.under_enabled = true;
 
@@ -91,7 +94,7 @@ fn main() {
         // (an exit may open on a deck or in an underpass: the height of its open end)
         let lvl = w.under.exit_level(i);
         let up = r[4] > 0.0 || lvl != 0.0;
-        if !up && i % nth != 0 {
+        if !up && i % nth != 0 || i % part.1 != part.0 {
             continue;
         }
         let d = [path[1][0] - path[0][0], path[1][1] - path[0][1]];
@@ -201,7 +204,7 @@ fn main() {
         }
     }
     let raised: Vec<subway::Space> = w.under.spaces.iter().filter(|s| s.kind == subway::EXIT_STAIR && s.y0.max(s.y1) > 2.8).cloned().collect();
-    for s in &raised {
+    for s in raised.iter().filter(|_| part.0 == 0) {
         for k in [-0.8f32, -0.4, 0.0, 0.4, 0.8] {
             let p = s.world([0.0, s.hz * k]);
             // (a switchback's upper flight over the foot of its first one: that foot is stepped on)
@@ -226,7 +229,7 @@ fn main() {
     let mut belts = Tally::new("escalators, walkways and shafts of transfers");
     let mut asked = Tally::new("what stands there is on the station's level");
     let feats: Vec<[f32; 7]> = w.under.features.chunks(7).map(|f| [f[0], f[1], f[2], f[3], f[4], f[5], f[6]]).filter(|f| f[0] == subway::F_RIDE || f[0] == subway::F_WALKWAY).collect();
-    for f in &feats {
+    for f in feats.iter().filter(|_| part.0 == 0) {
         let (rise, hw) = if f[0] == subway::F_RIDE { (f[6], subway::RIDE_HW) } else { (0.0, f[6] * 0.5) };
         let (s, c) = f[4].sin_cos();
         let at = |u: f32, v: f32| [f[1] + u * c + v * s, f[3] - u * s + v * c];
@@ -280,7 +283,7 @@ fn main() {
         })
         .step_by(12)
         .collect();
-    for (wi, p, q, h) in decks {
+    for (wi, p, q, h) in decks.into_iter().filter(|_| part.0 == 0) {
         let l = (q[0] - p[0]).hypot(q[1] - p[1]).max(1e-3);
         let d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
         w.driving = true;
