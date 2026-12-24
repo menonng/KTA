@@ -9,8 +9,7 @@ survey.json  sections every 50 m: x, z, metres from the mouth, bed EL, bank EL, 
              (published river plans and papers, see SRC; not committed)
 dump.json    crates/kta-core/examples/stream_dump.rs: what the map holds along the streams
              (run it with PLANS=web/public/data/stations PLANS_ALL=1: without the stations' plans
-             exits 1 and 6 of Guro Digital Complex start over the open channel again; the tool
-             reads them from commit 5a12b84 on and ignores them without a word before)
+             exits 1 and 6 of Guro Digital Complex start over the open channel again)
 steps.json   OSM ways highway=steps (Overpass JSON): where stairs come down to the water
 
 World metres: x east, z south, origin as in the tiles. Heights are metres under the street beside
