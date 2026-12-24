@@ -45,6 +45,12 @@ impl GameBoot {
         }
     }
 
+    /// The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
+    /// the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
+    pub fn set_streams(&mut self, flat: &[f32]) -> Vec<u32> {
+        self.b.set_streams(flat).iter().map(|&n| n as u32).collect()
+    }
+
     /// Runs the next stage; true once all are done.
     pub fn step(&mut self) -> bool {
         self.b.step()
@@ -99,6 +105,7 @@ impl Game {
             ptr(&c.idx), c.idx.len() as u32,
             c.buildings,
             ptr(&c.pad), c.pad.len() as u32,
+            ptr(&c.storey), c.storey.len() as u32,
         ]
     }
 
@@ -892,6 +899,62 @@ impl Game {
     /// Camera collision: free fraction of target -> camera (1 = clear).
     pub fn camera_clear(&self, tx: f32, ty: f32, tz: f32, cx: f32, cy: f32, cz: f32) -> f32 {
         self.w.camera_clear([tx, ty, tz], [cx, cy, cz])
+    }
+
+    /// Heights of the streams' beds, terraces and slopes at points x, z .. (NaN outside every
+    /// channel); the stairs along the walls count when `stairs`.
+    pub fn stream_heights(&self, xz: &[f32], stairs: bool) -> Vec<f32> {
+        self.w.stream_heights(xz, stairs)
+    }
+
+    /// Sections a..=b of stream `k`, 45 numbers each (kta_core::channel `sections`).
+    pub fn stream_sections(&self, k: u32, a: u32, b: u32) -> Vec<f32> {
+        self.w.map.streams.as_ref().map_or(Vec::new(), |c| c.sections(k as usize, a as usize, b as usize, self.w.map.land.as_deref()))
+    }
+
+    /// The openings of the segments in `on` as a cut mask (kta_core::channel `mask`).
+    pub fn stream_mask(&self, x0: f32, z0: f32, n: u32, cell: f32, range: f32, on: &[u32]) -> Vec<u8> {
+        self.w.map.streams.as_ref().map_or(Vec::new(), |c| c.mask(x0, z0, n as usize, cell, range, on))
+    }
+
+    /// The streams' parapets: style (0 along an opening, 1 along a deck), points, then x, z each.
+    pub fn stream_parapets(&self) -> Vec<f32> {
+        let mut o = Vec::new();
+        for (k, p) in self.w.map.streams.iter().flat_map(|c| &c.parapets) {
+            o.extend([*k as f32, p.len() as f32]);
+            o.extend(p.iter().flatten());
+        }
+        o
+    }
+
+    /// Columns in the channels: x, z, yaw, half x, half z, top y, kind (0 under an overhanging
+    /// street, 1 a road deck, 2 a footbridge, 3 a railway, 4 the foot of a viaduct pier or a wall of a
+    /// station's shaft, 5 that shaft's lid).
+    pub fn stream_columns(&self) -> Vec<f32> {
+        let mut o = Vec::new();
+        for c in &self.w.map.streams {
+            o.extend(c.columns.iter().flatten());
+            for f in &c.feet {
+                o.extend(f);
+                o.extend([0.3, 4.0]);
+            }
+        }
+        o
+    }
+
+    /// No ground at street level here: over an open channel, off its decks.
+    pub fn stream_void(&self, x: f32, z: f32) -> bool {
+        self.w.map.streams.as_ref().is_some_and(|c| c.void([x, z]))
+    }
+
+    /// Depth of the stream's water at (x, z) (0: dry, or no stream).
+    pub fn stream_wade(&self, x: f32, z: f32) -> f32 {
+        self.w.map.streams.as_ref().map_or(0.0, |c| c.wade([x, z], self.w.map.land.as_deref()))
+    }
+
+    /// How far the player fell into a channel since the last call (m, 0: no landing).
+    pub fn take_fall(&mut self) -> f32 {
+        self.w.take_fall()
     }
 
     /// Pointer to 6 floats: x, y, z, yaw, speed, phase.

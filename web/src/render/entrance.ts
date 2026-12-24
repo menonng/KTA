@@ -11,6 +11,8 @@ import { glass as glazing } from './weathering';
 import { dropAfterUpload, splitByCell } from './lean';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ownCanopy } from './aqsite';
+import { lookOf } from '../sim/stationlooks';
+import { stationDef } from '../sim/stations';
 
 /** Must match crates/kta-core/src/subway.rs (ENT_*). */
 export const ENT = { OPEN: 6.4, HW: 1.5, WALL: 0.3, PARAPET: 1.05, SOFFIT: -0.55 };
@@ -175,13 +177,15 @@ export function tactileTex() {
 
 /** Yellow guidance blocks (선형블록): 0.3 m tiles of four raised bars along the walking line;
  * texture spans 0.6 m. */
-export function tactileLineTex() {
+export function tactileLineTex(stone = false) {
   return canvasTex(256, 256, (g) => {
     const r = rng(83);
     const T = 128;
+    // (yellow, or the pale granite of some passages)
+    const ink = (y: [number, number, number], s: number) => { const l = (0.3 * y[0] + 0.55 * y[1] + 0.15 * y[2]) * 1.02; return stone ? `rgb(${l * s},${l * 0.985 * s},${l * 0.95 * s})` : `rgb(${y[0] * s},${y[1] * s},${y[2] * s})`; };
     for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 2; tx++) {
       const s = 0.93 + r() * 0.08;
-      g.fillStyle = `rgb(${226 * s},${180 * s},${36 * s})`;
+      g.fillStyle = ink([226, 180, 36], s);
       g.fillRect(tx * T, ty * T, T, T);
       for (let i = 0; i < 260; i++) {
         g.fillStyle = `rgba(90,80,50,${0.05 + r() * 0.08})`;
@@ -190,10 +194,10 @@ export function tactileLineTex() {
       for (let i = 0; i < 4; i++) {
         const cx = tx * T + (i + 0.5) * (T / 4);
         const grd = g.createLinearGradient(cx - 9, 0, cx + 9, 0);
-        grd.addColorStop(0, `rgb(${150 * s},${116 * s},${22 * s})`);
-        grd.addColorStop(0.3, `rgb(${250 * s},${214 * s},${88 * s})`);
-        grd.addColorStop(0.75, `rgb(${214 * s},${168 * s},${30 * s})`);
-        grd.addColorStop(1, `rgb(${150 * s},${116 * s},${22 * s})`);
+        grd.addColorStop(0, ink([150, 116, 22], s));
+        grd.addColorStop(0.3, ink([250, 214, 88], s));
+        grd.addColorStop(0.75, ink([214, 168, 30], s));
+        grd.addColorStop(1, ink([150, 116, 22], s));
         g.fillStyle = grd;
         g.beginPath();
         g.roundRect(cx - 9, ty * T + 10, 18, T - 20, 8);
@@ -305,8 +309,10 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     led: new THREE.MeshStandardMaterial({ map: ledTex(false), emissiveMap: ledTex(true), emissive: new THREE.Color(1, 0.97, 0.9), emissiveIntensity: 1, roughness: 0.4 }),
     glass: glazing({ key: 'entrance', tint: 0x5d6d69, dirt: 0.55 }),
     roof: glazing({ key: 'entrance-roof', tint: 0x6f7c78, dirt: 0.8 }),
+    // the green sheet of the older barrel roofs (숙대입구)
+    roofGreen: glazing({ key: 'entrance-roof-green', tint: 0x2f8f78, dirt: 0.6 }),
   };
-  M.roof.side = THREE.DoubleSide;
+  M.roof.side = M.roofGreen.side = THREE.DoubleSide;
   // Lights burn dimly by day and full at night.
   M.led.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
@@ -321,6 +327,16 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
   const RW = ox + 0.28; // roof half width
   const roofY = (x: number) => EAVE + 0.14 + RISE * (1 - (x / RW) ** 2);
   const zF = -OPEN / 2 - FRONT, zB = OPEN / 2 + WALL + BACK;
+
+  // The canopy each exit wears goes by its station (the nearest station point's look).
+  const stops: { x: number; z: number; style: 'barrel' | 'green' | 'slope' }[] = [];
+  const F = game.under_features();
+  for (let k = 0; k < F.length; k += 7) if (F[k] === 0) stops.push({ x: F[k + 1], z: F[k + 3], style: lookOf(stationDef(game.map_name(F[k + 6])).name, F[k + 5]).exit ?? 'barrel' });
+  const styleAt = (x: number, z: number) => {
+    let best = Infinity, style: 'barrel' | 'green' | 'slope' = 'barrel';
+    for (const q of stops) { const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < best) { best = d; style = q.style; } }
+    return style;
+  };
 
   // In the core's ground-cell order: the walking-surface heights asked here come from a cache of
   // a few cells while the game sets up (each cell is built once).
@@ -387,6 +403,44 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     // (a labelled block, not re-indented, so the change stays two lines)
     canopy: {
     if (ownCanopy(en.x, en.z, en.no)) break canopy;
+    const style = styleAt(en.x, en.z);
+    if (style === 'slope') {
+      // Lines 5-6: a dark steel frame whose flat glass roof comes down with the stair, a deep
+      // portal in front with the sign on it, close cross bars under the glass
+      const zs = [-OPEN / 2 + 0.1, -OPEN / 6, OPEN / 6, OPEN / 2 + WALL / 2];
+      const hF = 3.36, hB = 1.95;
+      const top = (z: number) => hF + ((hB - hF) * (z - zF)) / (zB - zF);
+      for (const sx of [-1, 1]) {
+        for (const z of zs) {
+          const h = top(z) - PARAPET - 0.06;
+          box(B.steel, sx * ox, PARAPET + 0.06 + h / 2, z, 0.1, h, 0.16);
+        }
+        beam(B.steel, [sx * ox, hF, zF], [sx * ox, hB, zB], 0.12, 0.2);
+        for (let k = 0; k < zs.length - 1; k++) {
+          const z0 = zs[k] + 0.08, z1 = zs[k + 1] - 0.08, y0 = PARAPET + 0.1, yA = top(z0) - 0.1, yB = top(z1) - 0.1, X = sx * ox;
+          const a = P(X, y0, z0), b = P(X, y0, z1), c = P(X, yB, z1), d = P(X, yA, z0);
+          B.glass.quad(a, b, c, d, [z0 / 2, 0], [z1 / 2, 0], [z1 / 2, (yB - y0) / 2], [z0 / 2, (yA - y0) / 2]);
+          B.glass.quad(b, a, d, c, [z1 / 2, 0], [z0 / 2, 0], [z0 / 2, (yA - y0) / 2], [z1 / 2, (yB - y0) / 2]);
+        }
+        box(B.stainless, sx * ox, PARAPET + 0.09, WALL / 2, 0.07, 0.05, sideLen - 0.1);
+      }
+      for (let k = 1; k < 9; k++) {
+        const z = zF + ((zB - zF) * k) / 9;
+        box(B.steel, 0, top(z) - 0.02, z, 2 * ox, 0.12, 0.06);
+      }
+      const yb = top(OPEN / 2 + WALL / 2) - 0.1;
+      box(B.glass, 0, (PARAPET + 0.1 + yb) / 2, OPEN / 2 + WALL / 2, 2 * ox - 0.12, yb - PARAPET - 0.1, 0.024);
+      box(B.steel, 0, hB, zB, 2 * ox + 0.12, 0.2, 0.12);
+      const e = ox + 0.06;
+      B.roof.quad(P(-e, hB + 0.12, zB), P(e, hB + 0.12, zB), P(e, hF + 0.12, zF), P(-e, hF + 0.12, zF), [-e / 2, zB / 2], [e / 2, zB / 2], [e / 2, zF / 2], [-e / 2, zF / 2]);
+      // the portal, and the sign's light box standing off it
+      box(B.steel, 0, 3.06, zF - 0.03, 2 * ox + 0.16, 0.76, 0.2);
+      for (const sx of [-1, 1]) box(B.steel, sx * ox, 1.36, zF + 0.02, 0.14, 2.72, 0.1);
+      box(B.steel, 0, 3.06, zF - 0.2, 2.0, 0.7, 0.12);
+      for (const sx of [-1, 1]) beam(B.led, [sx * 0.55, top(-OPEN / 2 + 0.3) - 0.12, -OPEN / 2 + 0.3], [sx * 0.55, top(OPEN / 2 - 0.3) - 0.12, OPEN / 2 - 0.3], 0.09, 0.03);
+      break canopy;
+    }
+    const BR = style === 'green' ? B.roofGreen : B.roof;
     const colZ = [-OPEN / 2 + 0.1, 0, OPEN / 2 + WALL / 2];
     const colH = EAVE - PARAPET - 0.06;
     for (const sx of [-1, 1]) for (const z of colZ) {
@@ -422,7 +476,7 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     for (let k = 0; k < seg; k++) {
       const x0 = -RW + (2 * RW * k) / seg, x1 = -RW + (2 * RW * (k + 1)) / seg;
       const y0 = roofY(x0) + 0.03, y1 = roofY(x1) + 0.03;
-      B.roof.quad(P(x0, y0, zB), P(x1, y1, zB), P(x1, y1, zF), P(x0, y0, zF), [x0 / 2, zB / 2], [x1 / 2, zB / 2], [x1 / 2, zF / 2], [x0 / 2, zF / 2]);
+      BR.quad(P(x0, y0, zB), P(x1, y1, zB), P(x1, y1, zF), P(x0, y0, zF), [x0 / 2, zB / 2], [x1 / 2, zB / 2], [x1 / 2, zF / 2], [x0 / 2, zF / 2]);
       const ye = EAVE + 0.14;
       const zg = colZ[2];
       B.glass.quad(P(x0, ye, zg), P(x1, ye, zg), P(x1, roofY(x1) - 0.06, zg), P(x0, roofY(x0) - 0.06, zg), [x0 / 2, 0], [x1 / 2, 0], [x1 / 2, 0.2], [x0 / 2, 0.2]);
@@ -464,15 +518,15 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     // (the builder's number lists are several times the size of the mesh made from them)
     B[k].free();
     if (!g) continue;
-    const see = k === 'glass' || k === 'roof' || k === 'tactile' || k === 'tline' || k === 'led';
+    const see = k === 'glass' || k.startsWith('roof') || k === 'tactile' || k === 'tline' || k === 'led';
     // In pieces by map cell: one mesh for every entrance on the map was drawn whole in every
     // frame and shadow pass (570,000 triangles on the full map) and all of it sat on the GPU.
     for (const piece of splitByCell(g)) {
       dropAfterUpload(piece);
       const mesh = new THREE.Mesh(piece, M[k]);
       mesh.castShadow = !see;
-      mesh.receiveShadow = k !== 'glass' && k !== 'roof';
-      if (k === 'glass' || k === 'roof') mesh.renderOrder = 2;
+      mesh.receiveShadow = k !== 'glass' && !k.startsWith('roof');
+      if (k === 'glass' || k.startsWith('roof')) mesh.renderOrder = 2;
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
       if (SMALL.has(k)) {

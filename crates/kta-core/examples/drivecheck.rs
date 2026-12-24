@@ -4,8 +4,8 @@
 //! the half width, along the car), the impact speed into whatever pushed them out, and what that
 //! was (`World::contact_at`). Traffic (moving cars) is not here: see the browser tests.
 //! Usage: drivecheck <tiles_dir> <region> [clutter=0.55] [csv_out]
-//! ORDER=back: the tiles read last to first. The parked cars stand elsewhere then (they are drawn
-//! by lot in the order of the roads): how much of a difference is the lot's.
+//! ORDER=back: the tiles read last to first. The parked cars stand in the same places then (their
+//! lot comes from the spot itself) and the driver's weaving comes from the road: a check of that.
 //! REF=<tiles dir of another commit>: the roads that one has not are also counted apart, so that
 //! crashes on roads added to the map are told from the ones on the roads both have.
 use kta_core::contact;
@@ -83,7 +83,7 @@ fn main() {
         out.extend(p);
     }
     let clutter: f32 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0.55);
-    let mut w = kta_core::World::new_on(&out, 20261127, 0, kta_core::terrain::Terrain::for_check(&a[1], &a[2])).unwrap();
+    let mut w = kta_core::World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
     if let Ok(p) = std::env::var("COMPLEXES") {
         eprintln!("complexes laid out: {}", kta_core::complex::load_all(&mut w, &p));
     }

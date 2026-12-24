@@ -2,7 +2,8 @@
 //! road off the ground. At one (x, z) there can be several floors; every question here takes the
 //! height as well, and answers for whoever is there, not for where the player happens to be.
 //! The game asks these through web/src/play/level.ts.
-use crate::geom::P2;
+use crate::geom::{closest_on_segment, dist2, point_in_polygon, P2};
+use crate::sim::BODY_R;
 use crate::subway::{Underground, ENT_OPEN_LEN, EXIT_STAIR};
 use crate::World;
 
@@ -10,7 +11,7 @@ use crate::World;
 pub const STREET: u8 = 0;
 /// A station, a passage, a street stair, an elevated station, a room under a building.
 pub const STATION: u8 = 1;
-/// A ramp, a deck, a cutting, a tunnel (crate::roadlevel).
+/// A ramp, a deck, a cutting, a tunnel (crate::roadlevel), a stream's bed or banks (crate::channel).
 pub const DECK: u8 = 2;
 
 /// A floor this far over the feet is still stepped on to (m).
@@ -66,6 +67,13 @@ impl World {
                 }
             }
         }
+        if let Some(c) = &self.map.streams {
+            // a stream's channel: its bed, and no street where it is open
+            if let Some(b) = c.bed(p, self.map.land.as_deref()).filter(|b| *b < -0.14 && !self.in_shaft(p, *b)) {
+                put(b, DECK);
+            }
+            hole |= c.void(p);
+        }
         if !hole {
             put(self.ground_height(p), STREET);
         }
@@ -80,6 +88,11 @@ impl World {
         best.or(above).unwrap_or((0.0, STREET))
     }
 
+    /// Inside a station's shaft or room that passes height `y` at `p` (a stream's bed is not there).
+    fn in_shaft(&self, p: P2, y: f32) -> bool {
+        self.under_enabled && self.under.spaces.iter().any(|s| s.contains(p, 0.0) && s.floor(p) < y + 0.6 && y < s.floor(p) + s.clear)
+    }
+
     /// Where a body of radius `r` whose feet are at `y` stands: pushed out of the walls of its own
     /// level, the floor there and the level: (x, z, floor, level).
     pub fn stand(&self, p: P2, y: f32, r: f32) -> (P2, f32, u8) {
@@ -89,7 +102,7 @@ impl World {
         let mut q = p;
         match k {
             STATION => self.under.grid(at).resolve(&mut q, r.min(0.95)),
-            DECK => self.levels.grid(at).resolve(&mut q, r),
+            DECK => self.off_grid(p, at).resolve(&mut q, r),
             _ => self.grid.resolve(&mut q, r),
         }
         if q == p {
@@ -98,6 +111,82 @@ impl World {
         let (g, n) = self.floor_under(q, f);
         // Pushed on to nothing at that height: left where it was.
         if (g - f).abs() > 1.0 { (p, f, k) } else { (q, g, n) }
+    }
+
+    /// Can one walk from the open end of street stair `i` (`Underground::exit_paths`) to the pavement:
+    /// no building's wall in its mouth, and from a step inside it a way as wide as a walker, past
+    /// everything that stands in the street, to a street's side 12 m off (or 60 m off anywhere), out of doors?
+    pub fn exit_opens(&self, i: usize) -> bool {
+        use crate::data::{road, ONEWAY};
+        const G: f32 = 0.15;
+        const FAR: f32 = 60.0;
+        let path = &self.under.exit_paths[i];
+        let o = path[0];
+        let l = dist2(o, path[1]).sqrt().max(1e-3);
+        let d = [(path[1][0] - o[0]) / l, (path[1][1] - o[1]) / l];
+        // (t: in from the open end, u: across it)
+        let at = |t: f32, u: f32| [o[0] + d[0] * t + d[1] * u, o[1] + d[1] * t - d[0] * u];
+        if (-6..=2).any(|k| { let p = at(k as f32 * G, 0.0); self.contact_at(p[0], p[1], BODY_R)[0] == crate::contact::WALL as f32 }) {
+            return false;
+        }
+        let near: Vec<(P2, P2, f32)> = (0..self.map.roads.len())
+            .filter(|&r| self.map.ext(r).layer == 0)
+            .flat_map(|r| {
+                let q = &self.map.roads[r];
+                let half = if matches!(q.kind & !ONEWAY, road::PEDESTRIAN | road::FOOTWAY) { 1.0 } else { q.width * 0.5 + 3.0 };
+                q.pts.windows(2).map(move |s| (s[0], s[1], half))
+            })
+            .filter(|s| dist2(closest_on_segment(o, s.0, s.1).0, o) < (FAR + 20.0) * (FAR + 20.0))
+            .collect();
+        let blocks: Vec<&[P2]> = self.map.buildings.iter().filter(|b| b.pts.iter().any(|&q| dist2(q, o) < 400.0 * 400.0)).map(|b| b.pts.as_slice()).collect();
+        let outdoors = |p: P2| !blocks.iter().any(|b| point_in_polygon(p, b));
+        let free = |k: (i32, i32)| {
+            let p = at(k.0 as f32 * G, k.1 as f32 * G);
+            let mut q = p;
+            self.grid.resolve(&mut q, BODY_R);
+            dist2(p, q) < 0.02 * 0.02
+        };
+        let mut seen: std::collections::HashSet<(i32, i32)> = (-4..=4).map(|u| (2, u)).filter(|&k| free(k)).collect();
+        let mut queue: std::collections::VecDeque<(i32, i32)> = seen.iter().copied().collect();
+        while let Some(k) = queue.pop_front() {
+            let p = at(k.0 as f32 * G, k.1 as f32 * G);
+            let far = dist2(p, o).sqrt();
+            if (far > FAR || far > 12.0 && near.iter().any(|s| dist2(closest_on_segment(p, s.0, s.1).0, p) < s.2 * s.2)) && outdoors(p) {
+                return true;
+            }
+            if far > FAR + 5.0 {
+                continue;
+            }
+            for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let n = (k.0 + a, k.1 + b);
+                if !seen.contains(&n) && free(n) {
+                    seen.insert(n);
+                    queue.push_back(n);
+                }
+            }
+        }
+        false
+    }
+
+    /// Does street stair `i` come down to its landing with no wall or gate line across it (a stair
+    /// over a hall can end on the hall's own fare gates)?
+    pub fn exit_lands(&self, i: usize) -> bool {
+        let path = &self.under.exit_paths[i];
+        // (down the middle of its flights, at the height of the step)
+        let mut y = 0.0;
+        path.windows(2).all(|w| {
+            let n = (dist2(w[0], w[1]).sqrt() / 0.1).ceil().max(1.0) as usize;
+            (0..=n).all(|k| {
+                let t = k as f32 / n as f32;
+                let p = [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t];
+                let mut q = p;
+                if let Some(f) = self.under.floor(p, y).filter(|f| (f - y).abs() < 0.5) {
+                    y = f;
+                    self.under.grid(y).resolve(&mut q, BODY_R);
+                }
+                dist2(p, q) < 0.05 * 0.05
+            })
+        })
     }
 
     /// Put the player on the floor at (x, z) under height `y`, on its level (out of a car on a

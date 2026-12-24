@@ -4,7 +4,9 @@ import { loadTerrain, setTerrain, terrainForCore, setCorePad, setCoreWallPad } f
 import { buildSigns, SignView, type SignAtlas } from '../../web/src/render/signs';
 import { surveyedLooks, type FillSign } from '../../web/src/render/signfill';
 import { look, walls, type Bld, type Look, type Wall } from '../../web/src/render/kit/facade';
-import { loadFacadeTable } from '../../web/src/render/facadetable';
+import { BLD_HEAD, storeysAt, storeyY } from '../../web/src/render/storey';
+import { fromDoor, garageStep, garageWidth, groundClass, groundPlanAt, groundWin, isLobby } from '../../web/src/render/groundfloor';
+import { FACADE_ROWS, loadFacadeTable } from '../../web/src/render/facadetable';
 
 interface Env { ix: number; iz: number; r: number; env: Record<string, string | undefined>; readFile(f: string): Uint8Array }
 interface House extends Bld { lk: Look; w: Wall[]; road: number[]; used: boolean; cls: string; housing: boolean; forbidden: boolean; may: boolean; x0: number; z0: number; x1: number; z1: number }
@@ -122,6 +124,7 @@ export async function run(e: Env): Promise<number> {
 
   // ---- the buildings as they end up
   const houses: House[] = [];
+  const storeys = [0, 0];
   const grid = new Map<string, House[]>();
   const cs = game.ground_cell_size();
   const seen = new Set<string>();
@@ -135,14 +138,19 @@ export async function run(e: Env): Promise<number> {
     const [cx, cz] = k.split(',').map(Number);
     const d = game.facade_cell(cx, cz), rd = game.wall_roads(cx, cz);
     for (let i = 0, q = 0; i < d.length; ) {
-      const n = d[i + 1], seed = d[i + 3];
+      const n = d[i + 1], seed = d[i + 3], levels = d[i + 6];
       const b = { id: d[i], n, h: d[i + 2], seed, zone: Math.floor(seed / 8192), kind: d[i + 4], style: d[i + 5], pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0, road: [], used: false } as unknown as House;
-      i += 7;
+      Object.assign(b, storeysAt(d, i), { gf: groundPlanAt(d, i) });
+      i += BLD_HEAD;
       for (let j = 0; j < n; j++, i += 3) (b.pts[j * 2] = d[i]), (b.pts[j * 2 + 1] = d[i + 1]), (b.shop[j] = d[i + 2]), b.road.push(rd[q++] & 7);
       const xs = [...b.pts].filter((_, j) => !(j & 1)), zs = [...b.pts].filter((_, j) => j & 1);
       (b.x0 = Math.min(...xs)), (b.x1 = Math.max(...xs)), (b.z0 = Math.min(...zs)), (b.z1 = Math.max(...zs));
       b.lk = look(b);
       b.w = walls(b);
+      // (rows of storeys the layers draw, as kta_core::storey::drawn counts them)
+      let rows = 1;
+      while (storeyY(b.lk, rows + 0.3) < b.lk.fH - 0.9) rows++;
+      storeys[rows === levels ? 0 : 1]++;
       houses.push(b);
       for (let gx = Math.floor((b.x0 - 3) / 32); gx <= Math.floor((b.x1 + 3) / 32); gx++)
         for (let gz = Math.floor((b.z0 - 3) / 32); gz <= Math.floor((b.z1 + 3) / 32); gz++) {
@@ -151,6 +159,7 @@ export async function run(e: Env): Promise<number> {
         }
     }
   }
+  console.log(`storeys drawn as the map counts them: ${storeys[0]} of ${storeys[0] + storeys[1]} buildings`);
   const at = (x: number, z: number) => grid.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) ?? [];
   const bare = new Set<House>();
   for (let k = 0; k < uses.restyle.length; k += 4) for (const b of at(uses.restyle[k], uses.restyle[k + 1])) if (inPoly(uses.restyle[k], uses.restyle[k + 1], b.pts)) ((b.used = true), uses.restyle[k + 3] & 1 && bare.add(b));
@@ -165,7 +174,7 @@ export async function run(e: Env): Promise<number> {
   }
 
   // ---- every sign against its wall
-  const F = { forbidden: 0, blank: 0, hidden: 0, floating: 0, edge: 0, top: 0, windows: 0, overlap: 0 };
+  const F = { forbidden: 0, blank: 0, hidden: 0, floating: 0, edge: 0, top: 0, windows: 0, overlap: 0, ground: 0, plan: 0 };
   const eg: Record<string, string[]> = {};
   const fault = (k: keyof typeof F, s: FillSign, b?: House) => {
     F[k]++;
@@ -186,6 +195,49 @@ export async function run(e: Env): Promise<number> {
     for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) for (const s of by.get(`${Math.floor(x / 32) + gx},${Math.floor(z / 32) + gz}`) ?? []) if (s.fill === 1 && !s.vertical && Math.hypot(s.x - x, s.z - z) < 0.6 && s.y + s.h / 2 > y0 && s.y - s.h / 2 < y1) (lo = Math.min(lo, s.y - s.h / 2)), (hi = Math.max(hi, s.y + s.h / 2));
     return lo < y0 + 0.02 && hi > y1 - 0.02;
   };
+  /** What stands on the ground floor of a wall with no shop: runs along u and heights. */
+  const groundItems = (b: House, w: Wall) => {
+    const c = groundClass(b.gf, w.i, w.shop), W = b.lk.colW, out: { a: number; c: number; y0: number; y1: number; what: string }[] = [];
+    if (!c || FACADE_ROWS.has(b.id)) return out;
+    for (let k = Math.max(0, Math.floor(w.u0 / W)); k <= Math.floor(w.u1 / W); k++) {
+      const g = groundWin(b, b.lk, c, k), m = (k + 0.5) * W;
+      if (g) out.push({ a: m - (g.w * W) / 2, c: m + (g.w * W) / 2, y0: g.sill, y1: g.sill + g.h, what: g.lobby ? 'lobby' : 'window' });
+    }
+    if (c === 3) {
+      const m = (b.gf.bay + 0.5) * W, g = garageStep(b.gf);
+      out.push({ a: m - (isLobby(b.gf) ? 1 : 0.66), c: m + (isLobby(b.gf) ? 1 : 0.66), y0: 0, y1: isLobby(b.gf) ? 2.26 : 2.74, what: 'door' });
+      if (g) out.push({ a: m + g * W - garageWidth(b.seed) / 2, c: m + g * W + garageWidth(b.seed) / 2, y0: 0, y1: 2.55, what: 'shutter' });
+    }
+    return out;
+  };
+  const LIST = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.LIST;
+  // ---- the ground floors themselves: every entrance and shutter whole in its wall, nothing over another
+  const gt = new Map<string, number[]>(); // buildings with a plan, entrance, lobby, shutter, windows, bare street walls, street walls
+  for (const b of houses) {
+    if (!b.gf.on || FACADE_ROWS.has(b.id)) continue;
+    const v = gt.get(b.cls) ?? gt.set(b.cls, [0, 0, 0, 0, 0, 0, 0]).get(b.cls)!;
+    v[0]++;
+    for (const w of b.w) {
+      const it = groundItems(b, w), c = groundClass(b.gf, w.i, w.shop);
+      if (c === 3) v[isLobby(b.gf) ? 2 : 1]++, garageStep(b.gf) && v[3]++;
+      v[4] += it.filter((q) => q.what === 'window').length;
+      if (c > 1 && w.len > 3.2) v[6]++, it.length || v[5]++;
+      for (const q of it) {
+        const cut = (q.what === 'door' || q.what === 'shutter') && (q.a < w.u0 || q.c > w.u1);
+        const over = it.some((o) => o !== q && q.what !== 'lobby' && o.what !== 'lobby' && Math.min(o.c, q.c) - Math.max(o.a, q.a) > 0.01 && Math.min(o.y1, q.y1) - Math.max(o.y0, q.y0) > 0.01);
+        if (cut || over || q.y1 > b.h) {
+          F.plan++;
+          if ((eg.plan ??= []).length < 8) eg.plan.push(`${q.what} ${cut ? 'cut by the wall end' : over ? 'over another' : 'over the roof'} at ${w.ax.toFixed(1)}, ${w.az.toFixed(1)} u ${q.a.toFixed(2)}..${q.c.toFixed(2)} of ${w.u0.toFixed(2)}..${w.u1.toFixed(2)} ${b.cls} zone ${b.zone} h ${b.h.toFixed(1)}`);
+        }
+      }
+      if (c === 3 && fromDoor(b.gf, b.gf.bay) !== 0) F.plan++;
+      // LIST=<part of a class name>: the walls with an entrance, for a picture of one
+      if (c === 3 && LIST && b.cls.includes(LIST)) {
+        const m = (b.gf.bay + 0.5) * b.lk.colW, x = w.ax + ((w.bx - w.ax) * m) / w.len, z = w.az + ((w.bz - w.az) * m) / w.len;
+        console.log(`entrance ${b.cls}: door ${x.toFixed(1)}, ${z.toFixed(1)} facing ${w.nx.toFixed(2)}, ${w.nz.toFixed(2)} wall ${w.len.toFixed(1)} m, h ${b.h.toFixed(1)}, ${isLobby(b.gf) ? 'lobby' : garageStep(b.gf) ? 'shutter' : 'door'}, road ${b.road[w.i]}`);
+      }
+    }
+  }
   let total = 0;
   for (const k of keys)
     for (const s of layer.placed(k)) {
@@ -226,14 +278,23 @@ export async function run(e: Env): Promise<number> {
       // across the glass of an upper storey: more than a quarter of the board's height (letters cut
       // out for the glass and vacancy banners belong there)
       if (!across && s.y > 4.6 && st !== 'sheet' && st !== 'banner' && s.mount === 0) {
-        const { floorH, winH } = b.lk;
+        const { winH } = b.lk;
         let c = 0, whole = false;
-        for (let j = 1; (j + 0.3) * floorH < b.lk.fH - 0.9; j++) {
-          const y0 = (j + 0.3) * floorH, y1 = Math.min((j + 0.3 + winH) * floorH, b.lk.fH - 0.9);
+        for (let j = 1; storeyY(b.lk, j + 0.3) < b.lk.fH - 0.9; j++) {
+          const y0 = storeyY(b.lk, j + 0.3), y1 = Math.min(storeyY(b.lk, j + 0.3 + winH), b.lk.fH - 0.9);
           whole ||= boarded(b, w, y0, y1, u);
           c += Math.max(0, Math.min(s.y + s.h / 2, y1) - Math.max(s.y - s.h / 2, y0));
         }
         if (c > s.h * 0.25 && !whole) fault('windows', s, b);
+      }
+      // over a ground-floor window, an entrance or a shutter (render/groundfloor.ts)
+      const lowY = s.y - s.h / 2, gc = groundClass(b.gf, w.i, w.shop);
+      if (gc && lowY < b.lk.groundH) {
+        const hw = across ? 0.15 : s.w / 2, uu = w.u0 + u;
+        for (const g of groundItems(b, w)) if (uu + hw > g.a + 0.03 && uu - hw < g.c - 0.03 && s.y + s.h / 2 > g.y0 && lowY < g.y1) {
+          fault('ground', s, b);
+          break;
+        }
       }
       if (s.mount === 0 || s.mount === 4) {
         const v = on.get(w) ?? on.set(w, []).get(w)!;
@@ -278,6 +339,8 @@ export async function run(e: Env): Promise<number> {
       if (on.get(w)?.length) v[1]++;
     }
   console.log('street walls with no shop that carry a sign:', Object.entries(bare0).sort().map(([k, v]) => `${k} ${v[1]} of ${v[0]} (${((100 * v[1]) / v[0]).toFixed(1)} %)`).join('; '));
+  console.log(`${'ground floors with no shop'.padEnd(40)} plans  entrance  lobby  shutter  windows  street walls bare / all`);
+  for (const [c, v] of [...gt].sort((a, b) => a[0].localeCompare(b[0]))) console.log(`${c.padEnd(40)} ${v.slice(0, 5).map((q) => String(q).padStart(6)).join('  ')}   ${v[5]} / ${v[6]}`);
   let bad = 0;
   for (const [k, v] of Object.entries(F)) {
     console.log(`${v ? 'FAULT' : 'ok   '} ${k.padEnd(10)} ${v}`);
