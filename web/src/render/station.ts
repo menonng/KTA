@@ -17,16 +17,18 @@ import { STATION_GLASS, glassMaterial, tapGlassBuilder } from '../play/glass';
 import { edgeOf, inOf, runDir, sidePlat } from '../sim/platform';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
+import { drawShape, frameOf, readShape, type PlanFile, type Shape, type ShapeOut } from './stationshape';
+import { boxToWorld, type BoxAxis } from '../sim/boxline';
 import { ENT, tactileLineTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { objTex, TEX } from './objtex';
 import { furnish, AREX, GJ } from './stationkit';
 import { paint, paintOrQueue } from './paintlater';
-import { LINES, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
+import { LINES, LINE_LOOP, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { CEILS, VAULTED, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
-import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial, lineBanded } from './stationfinish';
-import { adUv, beltFace, columnFace, exitFace, headerFace, pylonFace, transferFace, cornerFace, floorFace, passBandFace, wallAds, wayFace, WALL_ADS, type BoardLine } from './stationsigns';
+import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial, lineBanded, releaseMaps } from './stationfinish';
+import { adUv, beltFace, columnFace, exitFace, headerFace, pylonFace, transferFace, cornerFace, domeTex, floorFace, fittingsTex, FITTINGS, MURAL, muralStrip, muralTex, passBandFace, wallAds, wayFace, WALL_ADS, type BoardLine } from './stationsigns';
 import { contactStripMaterial, contactPadMaterial, withPool } from './stationlook';
 import { buildFareGates, readPieces, type FareGatesView } from './faregates';
 import { markSurface } from './viewcull';
@@ -35,6 +37,8 @@ import { escalators, palletMaterial, postMaterial, runBelts, shaft, treadMateria
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4, SHOP = 5, LANDING = 6, DECK = 8;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
 // transfers (kta-core station_links.rs): escalators and moving walkways one rides, and a shaft's opening in the street
+/** Tag of a planned station's spaces (kta-core station_shape.rs). */
+const FORM_PLAN = 9;
 const F_RIDE = 8, F_WALKWAY = 9, F_PORTAL = 10;
 /** Transfer passage half width (subway.rs TRANSFER_HALF_W). */
 // (each box's halls stand at its own levels: every height comes from the core's spaces)
@@ -52,6 +56,10 @@ const TRACK_OFFSET = 6.85;
 const EDGE_TRACK = 1.85;
 /** Vaulted platform ceilings: half width of the vault, and how far the flat sides hang below its crown. */
 const VAULT_HW = 2.0, VAULT_DROP = 0.75;
+/** The pitched ceiling of 종로3가 Line 5: half width, rise. */
+const GABLE_HW = 2, GABLE = 1.25;
+/** Rise of the barrel over 녹사평's upper hall. */
+const BARREL = 2.9, DOWN = [0, -1, 0];
 /** Rise of the arch over a passage. */
 const ARCH = 0.62;
 
@@ -59,6 +67,13 @@ interface Space {
   kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number;
   y0: number; y1: number; clear: number; level: number; open: boolean;
   /** A transfer's space (Game.under_space_tags): its look, and the unit way from line a's side to line b's. */
+  /** Part of a station with a plan of its real shape: drawn by stationshape.ts. */
+  plan?: boolean;
+  /** A platform from a plan: its form, how far its doors stand off its middle line, the line where it is curved, and the only track with a platform (sim/platform.ts, sim/boxline.ts). */
+  side?: boolean;
+  edge?: number;
+  axis?: BoxAxis | null;
+  one?: number;
   pass?: { look: PassLook; a: number; b: number; link: number; dx: number; dz: number };
 }
 
@@ -211,16 +226,21 @@ function unitBox() {
 }
 
 /** A growable list of floats (the builders write millions of these: no JS arrays of numbers). */
+/** Arrays a grown buffer left behind, by length: the next buffer grows into them (outgrown ones only, nobody else holds them). */
+const spare = new Map<number, Float32Array[]>();
 class FloatBuf {
-  a = new Float32Array(1024);
+  a = spare.get(1024)?.pop() ?? new Float32Array(1024);
   n = 0;
   room(k: number) {
     if (this.n + k <= this.a.length) return;
     let len = this.a.length * 2;
     while (len < this.n + k) len *= 2;
-    const b = new Float32Array(len);
-    b.set(this.a.subarray(0, this.n));
+    const b = spare.get(len)?.pop() ?? new Float32Array(len), old = this.a;
+    b.set(this.n === old.length ? old : old.subarray(0, this.n));
     this.a = b;
+    const v = spare.get(old.length);
+    if (!v) spare.set(old.length, [old]);
+    else if (v.length < 12) v.push(old);
   }
   /** The floats written (a view: whoever keeps it as it is trims it, see `trim`). */
   take() {
@@ -429,6 +449,11 @@ export interface Station {
   hallStats?: (h: number) => MeshStats;
   /** Debug: which halls are built, building, and how long builds took. */
   lazy?: () => LazyStats;
+  /** A station drawn in its real shape: the core's chunks for it, and its plan file. */
+  addPlan(shape: Shape, plan: PlanFile): void;
+  /** The stations laid from a plan, in the core's order (Game.under_shape). */
+  shapes: Shape[];
+  planStats(): object[];
 }
 
 /** What the hall builder has done (debug, docs). */
@@ -467,6 +492,10 @@ export interface StopBox {
   y0: number;
   /** Side platforms (상대식). */
   side: boolean;
+  /** A station from a plan: how far its doors stand off its middle line, that line where it is curved, and the only track with a platform (0: local +x, 1: -x). */
+  edge?: number;
+  axis?: BoxAxis | null;
+  one?: number;
   /** Where a stopped train's middle stands (local z), and its cars. */
   stopZ: number;
   ncar: number;
@@ -522,15 +551,16 @@ interface LazyCtl {
  * The halls' meshes are not part of it: after the data run, the halls near the player (asked for
  * by `update`) are built before `step` says done, and every other one when the player comes near.
  */
-export function startStation(game: Game, scene: THREE.Scene): { station: Station; step(ms: number): boolean; slowest: number } {
+/** `plans`: the files of the stations with a plan of their real shape (public/data/stations), those the core was given. */
+export function startStation(game: Game, scene: THREE.Scene, plans: PlanFile[] = []): { station: Station; step(ms: number): boolean; slowest: number } {
   const station: Station = {
     group: new THREE.Group(), stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
     boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
-    hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {},
+    hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {}, addPlan: () => {}, shapes: [], planStats: () => [],
   };
   station.group.name = 'station';
   const ctl: { lazy?: LazyCtl; over: number; busy: number } = { over: 0, busy: 0 };
-  const gen = stationSteps(game, scene, station, ctl);
+  const gen = stationSteps(game, scene, station, ctl, plans);
   let dataDone = false;
   let done = false;
   return {
@@ -653,18 +683,26 @@ interface RunOut {
   shops: ShopSet;
 }
 
-function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { lazy?: LazyCtl; over: number; busy: number }): Generator<void, void, void> {
-  const spaces: Space[] = [];
+function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { lazy?: LazyCtl; over: number; busy: number }, plansOf: PlanFile[]): Generator<void, void, void> {
+  // (`all`: every space of the core's; `spaces`: those drawn here. Of a station with a plan of its
+  // real shape, render/stationshape.ts, only the platforms stay in it, for the stops and the trains)
+  const all: Space[] = [], spaces: Space[] = [];
   const readSpaces = () => {
-    const S = game.under_spaces();
-    for (let i = spaces.length * 11; i < S.length; i += 11) {
-      spaces.push({ kind: S[i], cx: S[i + 1], cz: S[i + 2], yaw: S[i + 3], hx: S[i + 4], hz: S[i + 5], y0: S[i + 6], y1: S[i + 7], clear: S[i + 8], level: S[i + 9], open: S[i + 10] > 0.5 });
+    const S = game.under_spaces(), T = game.under_space_tags();
+    for (let i = all.length * 11; i < S.length; i += 11) {
+      const plan = T[(i / 11) * 7 + 3] === FORM_PLAN;
+      all.push({ kind: S[i], cx: S[i + 1], cz: S[i + 2], yaw: S[i + 3], hx: S[i + 4], hz: S[i + 5], y0: S[i + 6], y1: S[i + 7], clear: S[i + 8], level: S[i + 9], open: S[i + 10] > 0.5, plan });
+      if (!plan || S[i] === PLATFORM) spaces.push(all[all.length - 1]);
     }
   };
   phase = 'prelude';
   readSpaces();
   if (late()) yield;
   let W = game.under_walls();
+  // (the calls for planned stations are new in the core: without them there are none)
+  const planner = game as Game & { under_wall_of?(): Uint32Array; under_shapes?(): number; under_shape?(k: number): Float32Array };
+  let wallOf = planner.under_wall_of?.();
+  const ofPlan = (w: number) => !!(wallOf && all[wallOf[w]]?.plan);
   const F = game.under_features();
   if (late()) yield;
   const group = station.group;
@@ -676,8 +714,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const first: number[] = [];
     for (let i = 0, o = 0; i < L.length; i += 8) { first.push(o); o += L[i + 7]; }
     for (let i = 0; i * 7 < T.length; i++) {
-      const [line, other, use, , , link, name] = T.subarray(i * 7, i * 7 + 7), s = spaces[i];
-      if (use !== 2 || !link || !name || !s) continue;
+      const [line, other, use, , , link, name] = T.subarray(i * 7, i * 7 + 7), s = all[i];
+      if (s?.plan || use !== 2 || !link || !name || !s) continue;
       const k = link - 1, n = L[k * 8 + 7], a = L[k * 8 + 1], b = L[k * 8 + 2];
       let best = Infinity, dx = 0, dz = 1;
       for (let j = first[k]; j + 1 < first[k] + n; j++) {
@@ -692,6 +730,16 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   }
 
   const plats = spaces.filter((s) => s.kind === PLATFORM);
+  const shapes = station.shapes;
+  for (let k = 0, n = planner.under_shapes?.() ?? 0; k < n; k++) {
+    if (late()) yield;
+    const S = readShape(planner.under_shape!(k));
+    shapes.push(S);
+    for (const q of S.platforms) {
+      const p = plats.find((s) => s.plan && Math.hypot(s.cx - q.cx, s.cz - q.cz) < 0.01 && Math.abs(s.y0 - q.y) < 0.01);
+      if (p) Object.assign(p, { side: q.side, edge: q.edge, axis: frameOf(q).axis, one: q.one });
+    }
+  }
   /**
    * Over the street (an elevated station, kta-core subway.rs F_ABOVE): its platform, concourse,
    * bridges and the street exits that climb to them. Their shell (roof, windows, cladding,
@@ -712,9 +760,16 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const off = sidePlat(p) ? (edgeOf(p) + p.hx) / 2 - 0.6 : 0;
     return { x: p.cx + Math.cos(p.yaw) * off, z: p.cz - Math.sin(p.yaw) * off, yaw: p.yaw, y: p.y0 };
   };
-  const concs = spaces.filter((s) => s.kind === CONCOURSE);
-  const plat = plats[0], conc = concs[0];
-  const nearest = <T extends Rect>(list: T[], x: number, z: number) => list.reduce((a, b) => (Math.hypot(b.cx - x, b.cz - z) < Math.hypot(a.cx - x, a.cz - z) ? b : a));
+  const concs = spaces.filter((s) => s.kind === CONCOURSE), allConcs = all.filter((s) => s.kind === CONCOURSE);
+  const plat = plats[0], conc = allConcs[0];
+  const nearest = <T extends Rect>(list: T[], x: number, z: number) => {
+    let best = list[0], bd = Infinity;
+    for (const q of list) {
+      const d = (q.cx - x) ** 2 + (q.cz - z) ** 2;
+      if (d < bd) { bd = d; best = q; }
+    }
+    return best;
+  };
   // Each platform's station (F_STATION nearest its centre): name, line, finish.
   const feats: { x: number; z: number; line: number; name: number }[] = [];
   for (let i = 0; i < F.length; i += 7) if (F[i] === F_STATION) feats.push({ x: F[i + 1], z: F[i + 3], line: F[i + 5], name: F[i + 6] });
@@ -737,10 +792,19 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const platIndex = new Map(plats.map((p, i) => [p, i] as [Space, number]));
   const hallAt = (x: number, z: number) => halls[platIndex.get(nearest(plats, x, z))!];
   /** A box's top hall (its halls stack under one another; the street exits land on the top one). */
-  const topHall = (p: Rect) => concs.filter((q) => inRect(q, p.cx, p.cz, 0)).sort((a, b) => b.y0 - a.y0)[0] ?? nearest(concs, p.cx, p.cz);
+  const topHall = (p: Rect) => allConcs.filter((q) => inRect(q, p.cx, p.cz, 0)).sort((a, b) => b.y0 - a.y0)[0] ?? nearest(allConcs, p.cx, p.cz);
+  /** The place on a planned station's floor nearest a point (a hall's middle may lie outside its outline, or in a wall). */
+  const standing = (p: { x: number; z: number; yaw: number; y: number }) => {
+    for (let k = 0; k < 900; k++) {
+      const a = k * 2.399963, d = 0.9 * Math.sqrt(k), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, [u, v, f] = game.under_point(x, z, p.y + 0.3, 0.9);
+      if (Math.abs(f - p.y) < 0.3 && Math.hypot(u - x, v - z) < 0.01) return { ...p, x, z };
+    }
+    return p;
+  };
   station.stops = halls.map((h) => {
     const c = topHall(h.plat);
-    return { name: h.def.name, line: h.ln.n, platform: standOn(h.plat), concourse: { x: c.cx, z: c.cz, yaw: c.yaw, y: c.y0 } };
+    const p = standOn(h.plat), q = { x: c.cx, z: c.cz, yaw: c.yaw, y: c.y0 };
+    return { name: h.def.name, line: h.ln.n, platform: h.plat.plan ? standing(p) : p, concourse: c.plan ? standing(q) : q };
   });
   if (late()) yield;
   // Shops: each box's units from the lease register (its own line's; lines with no box of their
@@ -765,7 +829,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const j = Math.floor(R() * (i + 1));
       [units[i], units[j]] = [units[j], units[i]];
     }
-    return { x: h.plat.cx, z: h.plat.cz, seed, units: [{ trade: 'vending', area: 0 }, ...units, { trade: 'locker', area: 0 }] };
+    return { x: h.plat.cx, z: h.plat.cz, seed, units: h.plat.plan ? [] : [{ trade: 'vending', area: 0 }, ...units, { trade: 'locker', area: 0 }] };
   }));
   station.platform = standOn(plat);
   station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw, y: conc.y0 };
@@ -782,7 +846,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   // Street stair openings: the stair from its open end to the portal (entrance.ts walls it);
   // a deep exit's further flights are underground.
   const CANOPY = ENT.OPEN;
-  for (const s of spaces.filter((q) => q.kind === EXIT_STAIR && q.open && !aloft(q))) {
+  for (const s of all.filter((q) => q.kind === EXIT_STAIR && q.open && !aloft(q))) {
     const [x, z] = toWorld(s, 0, -s.hz + CANOPY / 2);
     station.holes.push({ cx: x, cz: z, yaw: s.yaw, hx: s.hx + 0.02, hz: CANOPY / 2 });
   }
@@ -823,10 +887,16 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const q = spacesAt(fx, fz).find((o) => (o.kind === PLATFORM || o.kind === LANDING) && Math.abs(o.y0 - w.y0) < 0.4 && inRect(o, fx, fz, 0.05));
     return w.y0 + (q ? q.clear : H_PLATFORM);
   };
-  /** Top of the flight whose side wall passes (x, z): its walls stop at the floor it climbs to. */
-  const stairTop = (x: number, z: number) => {
+  /**
+   * Top of the wall (else `top`) that passes (x, z) beside a platform flight: it stops at the floor
+   * the flight climbs to, and beside an open well it goes all the way up there, so the well is lined
+   * with one wall from the steps to the balustrade.
+   */
+  const stairTop = (x: number, z: number, top: number) => {
     const q = spacesAt(x, z).find((o) => o.kind === PLAT_STAIR && inRect(o, x, z, 0.05));
-    return q ? Math.max(q.y0, q.y1) : Infinity;
+    if (!q) return top;
+    const up = Math.max(q.y0, q.y1);
+    return headOf(q.y1 - q.y0) === Infinity ? up : Math.min(top, up);
   };
   // A street stair (or a transfer ramp rising out of a hall) that comes down through a passage
   // or hall (crosses it below its slab): the flat space has no ceiling over the flight (matches
@@ -856,8 +926,6 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     if (v) v.push(h);
     else platCells.set(k, [h]);
   });
-  /** Squared distance to the box `ownerOf` last returned. */
-  let nearD2 = Infinity;
   /** The box whose platform centre is nearest (x, z): rings of PC-sized cells outwards. */
   const ownerOf = (x: number, z: number) => {
     let best = -1, bd = Infinity;
@@ -884,8 +952,20 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         if (d < bd) { bd = d; best = h; }
       });
     }
-    nearD2 = bd;
     return best;
+  };
+  /** The other platforms from the nearest to platform h outwards. */
+  const others: { h: number; x: number; z: number; d: number }[][] = [];
+  const around = (h: number) => (others[h] ??= plats.map((p, k) => ({ h: k, x: p.cx, z: p.cz, d: Math.hypot(p.cx - plats[h].cx, p.cz - plats[h].cz) })).filter((o) => o.h !== h).sort((a, b) => a.d - b.d));
+  /** `ownerOf(x, z) === only`: a platform more than twice as far from `only` as the point is cannot be nearer. */
+  const owned = (only: number, x: number, z: number) => {
+    const p = plats[only], dx = p.cx - x, dz = p.cz - z, d2 = dx * dx + dz * dz, reach = 2 * Math.sqrt(d2) + 0.01;
+    const O = around(only);
+    for (let i = 0; i < O.length && O[i].d <= reach; i++) {
+      const o = O[i], ex = o.x - x, ez = o.z - z, e2 = ex * ex + ez * ez;
+      if (e2 < d2 || (e2 === d2 && o.h < only)) return false;
+    }
+    return true;
   };
   /**
    * Could anything within r of (x, z) belong to box `only` (a point there nearer its platform
@@ -895,9 +975,15 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     if (only < 0) return true;
     const p = plats[only];
     const dh = Math.hypot(p.cx - x, p.cz - z);
-    if (dh <= r) return true;
-    ownerOf(x, z);
-    return dh - r <= Math.sqrt(nearD2) + r + 0.01;
+    if (dh <= 2 * r) return true;
+    // (nearest platform at least dh - 2r - 1 cm away)
+    const lim = dh - 2 * r - 0.01, l2 = lim * lim;
+    if (lim <= 0) return true;
+    for (const o of around(only)) {
+      if (o.d > 2 * dh) break;
+      if ((o.x - x) ** 2 + (o.z - z) ** 2 < l2) return false;
+    }
+    return true;
   };
   const rad = (s: { hx: number; hz: number }) => Math.hypot(s.hx, s.hz);
 
@@ -940,7 +1026,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     });
   const wallTop = (x: number, z: number, floor: number, clear: number, level: number) => {
     let top = floor + clear;
-    if (level === 1) top = Math.min(top, stairTop(x, z)); // platform stairs: the well's balustrade takes over above
+    if (level === 1) top = stairTop(x, z, top); // platform stairs: the well's balustrade takes over above
     if (level === 0 && top > ENT.SOFFIT && floor < 0) top = holesAt(x, z).some((h) => inRect(h, x, z, 0.02)) ? 0 : ENT.SOFFIT;
     return Math.max(top, floor + 0.05);
   };
@@ -981,7 +1067,23 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const q = seqOf(hl.pair ? 31 : hl.ln.n, hl.def.name);
     return q.length ? q : [hl.def.name];
   };
-  const runOf = (hl: Hall): [number, number] => (hl.pair ? [runDir(0, 31), runDir(1, 30)] : [runDir(0, hl.ln.n), runDir(1, hl.ln.n)]);
+  const runOf = (hl: Hall): [number, number] => {
+    if (hl.pair) return [runDir(0, 31), runDir(1, 30)];
+    const n = hl.ln.n, p = hl.plat;
+    if (p.one !== undefined) {
+      // one track beside this platform: round Line 6's loop the way it is run, else as its own side
+      // runs, which is the other way where the platform is one half of an island (응암)
+      const seq = seqOf(n, hl.def.name), i = seq.indexOf(hl.def.name), loop = LINE_LOOP[n] ?? [];
+      const to = loop.indexOf(hl.def.name) > 0 ? stationAt(seq[i - 1] ?? loop[0], n) : null;
+      if (to) {
+        const d = (to[0] - p.cx) * Math.sin(p.yaw) + (to[1] - p.cz) * Math.cos(p.yaw) >= 0 ? 1 : -1;
+        return [d, d];
+      }
+      const d = runDir(p.one, n) * (halls.some((h) => h !== hl && h.plat.one !== undefined && h.ln.n === n && h.def.name === hl.def.name) ? -1 : 1);
+      return [d, d];
+    }
+    return [runDir(0, n), runDir(1, n)];
+  };
 
   // ---------------------------------------------------------------- sign faces (canvas)
   const nameBoardFor = (hl: Hall) => signTex(1024, 256, (g, w, h) => {
@@ -1034,6 +1136,27 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const p = plats[pi];
     const right = Math.cos(yaw) * Math.sin(p.yaw) - Math.sin(yaw) * Math.cos(p.yaw);
     return right * zNext[pi] >= 0 ? b : { ...b, prev: b.next, prevEn: b.nextEn, next: b.prev, nextEn: b.prevEn };
+  };
+  /** Transfer boards: x, floor y, z, the reader's way, line ahead, line behind. At a bend the boards of two ways
+   *  would hang through each other: a later one comes nearer its reader until it is clear. */
+  let xferBoards: number[][] | null = null;
+  const placeBoards = () => {
+    const TS = game.under_transfer_signs(), L: number[][] = [];
+    for (let i = 0; i < TS.length; i += 8) {
+      const [bx, y, bz, yaw, line, from, place] = TS.subarray(i, i + 7), [ux, uz] = [Math.sin(yaw), Math.cos(yaw)];
+      const hits = (x: number, z: number) => L.some((b) => {
+        if (Math.abs(b[1] - y) > 1 || Math.hypot(b[0] - x, b[2] - z) > 3.6) return false;
+        const [vx, vz] = [Math.sin(b[3]), Math.cos(b[3])], d = ux * vz - uz * vx, rx = b[0] - x, rz = b[2] - z;
+        if (Math.abs(d) < 0.15) return Math.abs(rx * ux + rz * uz) < 1;
+        // (boards lie across the ways: along (uz, -ux) and (vz, -vx))
+        const t = (rx * vx + rz * vz) / (uz * vx - ux * vz), w = -(rx * ux + rz * uz) / (vz * ux - vx * uz);
+        return Math.abs(t) < 1.8 && Math.abs(w) < 1.8;
+      });
+      let back = place === 2 ? 1.9 : 0;
+      for (let k = 0; k < 8 && hits(bx - ux * back, bz - uz * back); k++) back += 0.6;
+      L.push([bx - ux * back, y, bz - uz * back, yaw, Math.round(line), Math.round(from)]);
+    }
+    return L;
   };
   /** Colours of the other lines that call at a hall's station (transfer belts and column rings). */
   const othersOf = (hl: Hall) => [...new Set(hl.def.lines.filter((l) => l.n !== hl.ln.n && !(hl.pair && l.n >= 30)).map((l) => LINES[l.n]?.color).filter((c): c is string => !!c && c !== hl.color))].slice(0, 2);
@@ -1204,7 +1327,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       }
       // rings of the lines' colours above head height
       if (c.bands && h > 2.9) {
-        [hl.color, ...othersOf(hl)].forEach((col, i) => {
+        (c.bands === true ? [hl.color, ...othersOf(hl)] : c.bands.map((n) => LINES[n].color)).forEach((col, i) => {
           const a = y0 + 2.62 - i * 0.17, e = a + (i ? 0.13 : 0.15);
           if (c.round) tube(stripeOf(col), null, x, z, w / 2 + 0.006, a, e);
           else stripeOf(col).box(x, (a + e) / 2, z, q.yaw, w + 0.012, e - a, w + 0.012);
@@ -1226,29 +1349,87 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
 
     /** A stretch of a passage's vault: an arch between the walls, a tube along each springing, the ends closed over it. */
     const archOver = (q: Space, BC: Builder, z0: number, dz: number, end0: boolean, end1: boolean) => {
-      const top = q.y0 + q.clear, n = 12, y = (t: number) => top - ARCH + ARCH * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2));
-      // (even steps along the arc, not across)
-      const T = Array.from({ length: n + 1 }, (_, i) => 0.5 - 0.5 * Math.cos((Math.PI * i) / n)), X = T.map((t) => (2 * t - 1) * q.hx);
-      let run = 0;
+      // curved shoulders over the ledges and a nearly flat crown between them
+      const top = q.y0 + q.clear, A = Math.min(0.85, q.hx * 0.4), pts: [number, number, number, number][] = [];
+      for (let k = 0; k <= 6; k++) { const a = (k / 6) * (Math.PI / 2); pts.push([-q.hx + 0.16 + A * (1 - Math.cos(a)), top - ARCH + (ARCH - 0.05) * Math.sin(a), Math.cos(a) / A, -Math.sin(a) / ARCH]); }
+      pts.push([0, top, 0, -1]);
+      for (let k = 6; k >= 0; k--) pts.push([-pts[k][0], pts[k][1], -pts[k][2], pts[k][3]]);
+      const n = pts.length - 1, len = [0];
+      for (let i = 0; i < n; i++) len.push(len[i] + Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]));
+      const { ax } = axes(q.yaw), nm = pts.map(([, , a, b]) => { const m = Math.hypot(a, b); return [(ax[0] * a) / m, b / m, (ax[1] * a) / m]; });
       for (let i = 0; i < n; i++) {
-        const ya = y(T[i]), yb = y(T[i + 1]), l = Math.hypot(X[i + 1] - X[i], yb - ya);
-        const c = [toWorld(q, X[i], z0), toWorld(q, X[i + 1], z0), toWorld(q, X[i + 1], z0 + dz), toWorld(q, X[i], z0 + dz)], Y = [ya, yb, yb, ya];
+        const [xa, ya] = pts[i], [xb, yb] = pts[i + 1], c = [toWorld(q, xa, z0), toWorld(q, xb, z0), toWorld(q, xb, z0 + dz), toWorld(q, xa, z0 + dz)], Y = [ya, yb, yb, ya];
         const P = c.map(([x, z], k) => [x, Y[k], z]);
-        const nm = [i, i + 1].map((k) => { const a = -X[k] / (q.hx * q.hx), b = -(y(T[k]) - top + ARCH) / (ARCH * ARCH), m = Math.hypot(a, b) || 1, { ax } = axes(q.yaw); return [(ax[0] * a) / m, b / m, (ax[1] * a) / m]; });
-        BC.quad(P[0], P[1], P[2], P[3], [run / tile, z0 / tile], [(run + l) / tile, z0 / tile], [(run + l) / tile, (z0 + dz) / tile], [run / tile, (z0 + dz) / tile], undefined, [nm[0], nm[1], nm[1], nm[0]]);
-        run += l;
-        for (const [on, zz] of [[end0, z0], [end1, z0 + dz]] as const) if (on) {
-          const [a, b] = [toWorld(q, X[i], zz), toWorld(q, X[i + 1], zz)], PL = plaster();
-          for (const f of [0, 1]) {
-            const [p, u] = f ? [b, a] : [a, b], [yp, yu] = f ? [yb, ya] : [ya, yb];
-            PL.quad([p[0], yp, p[1]], [u[0], yu, u[1]], [u[0], top, u[1]], [p[0], top, p[1]], [0, 0], [0.3, 0], [0.3, 0.3], [0, 0.3]);
+        // (u: metres from the nearer foot, where the tubes are)
+        const [ua, ub] = [Math.min(len[i], len[n] - len[i]) / tile, Math.min(len[i + 1], len[n] - len[i + 1]) / tile];
+        BC.quad(P[0], P[1], P[2], P[3], [ua, z0 / tile], [ub, z0 / tile], [ub, (z0 + dz) / tile], [ua, (z0 + dz) / tile], undefined, [nm[i], nm[i + 1], nm[i + 1], nm[i]]);
+      }
+      for (const [on, zz] of [[end0, z0], [end1, z0 + dz]] as const) if (on) overArch(q, [[-q.hx, pts[0][1]], ...pts, [q.hx, pts[0][1]]] as [number, number][], zz, top);
+      for (const e of [-1, 1]) {
+        // the ledge the tubes lie on
+        const [x, z] = toWorld(q, e * (q.hx - 0.13), z0 + dz / 2), [lx, lz] = toWorld(q, e * (q.hx - 0.2), z0 + dz / 2);
+        B.steel.box(x, top - ARCH - 0.015, z, q.yaw, 0.26, 0.03, dz);
+        B.lamp.box(lx, top - ARCH + 0.045, lz, q.yaw, 0.05, 0.05, dz - 0.06);
+      }
+    };
+    /** 녹사평's upper hall: a barrel over its whole width, and in the middle a drum of green glass under a dome of daylight. */
+    const barrelOver = function* (q: Space, BC: Builder) {
+      const top = q.y0 + q.clear, R = Math.min(4.6, q.hx - 1), bay = R + 0.6, N = 20, P: [number, number][] = [];
+      for (let i = 0; i <= N; i++) { const x = -q.hx + (2 * q.hx * i) / N; P.push([x, top + BARREL * Math.sqrt(1 - Math.min(1, (x / q.hx) ** 2 * 0.985))]); }
+      P[0][1] = P[N][1] = top;
+      const len = [0];
+      for (let i = 0; i < N; i++) len.push(len[i] + Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]));
+      const { ax } = axes(q.yaw), nm = P.map(([x, y]) => { const a = -x / (q.hx * q.hx), b = -(y - top) / (BARREL * BARREL) - 1e-3, m = Math.hypot(a, b); return [(ax[0] * a) / m, b / m, (ax[1] * a) / m]; });
+      for (const [z0, z1] of [[-q.hz, -bay], [bay, q.hz]]) {
+        const n = Math.ceil((z1 - z0) / 2), d = (z1 - z0) / n;
+        for (let j = 0; j < n; j++) {
+          if (late()) yield;
+          for (let i = 0; i < N; i++) {
+            const za = z0 + j * d, zb = za + d, c = [toWorld(q, P[i][0], za), toWorld(q, P[i + 1][0], za), toWorld(q, P[i + 1][0], zb), toWorld(q, P[i][0], zb)], Y = [P[i][1], P[i + 1][1], P[i + 1][1], P[i][1]];
+            const V = c.map(([x, z], k) => [x, Y[k], z]), [ua, ub] = [0.5 + (len[i] - len[N] / 2) / tile, 0.5 + (len[i + 1] - len[N] / 2) / tile];
+            BC.quad(V[0], V[1], V[2], V[3], [ua, za / tile], [ub, za / tile], [ub, zb / tile], [ua, zb / tile], undefined, [nm[i], nm[i + 1], nm[i + 1], nm[i]]);
           }
         }
+        for (const zz of [z0, z1]) overArch(q, P, zz, top);
       }
-      for (const e of [-1, 1]) {
-        const [x, z] = toWorld(q, e * (q.hx - 0.16), z0 + dz / 2);
-        B.lamp.box(x, top - ARCH + 0.06, z, q.yaw, 0.05, 0.05, dz - 0.06);
-        B.steel.box(x + 0, top - ARCH + 0.005, z, q.yaw, 0.2, 0.03, dz);
+      // the middle bay: flat boards round the ring, the drum, the dome
+      const M = 40, flat = ceilOf('cream'), DR = dynB('domeDrum', () => finishMaterial('enamelTeal', '#000000')), DO = dynB('dome', () => new THREE.MeshBasicMaterial({ map: domeTex(), color: new THREE.Color(1.5, 1.5, 1.5) }));
+      const h = 1.7, rise = 1.5, at = (r: number, a: number) => toWorld(q, Math.sin(a) * r, Math.cos(a) * r);
+      const edge = (a: number): [number, number] => { const s = Math.sin(a), c = Math.cos(a), k = Math.min(q.hx / Math.max(1e-6, Math.abs(s)), bay / Math.max(1e-6, Math.abs(c))); return [s * k, c * k]; };
+      // (the corners of the bay are among the rays)
+      const A = Array.from({ length: M }, (_, k) => (k / M) * 2 * Math.PI), cor = Math.atan2(q.hx, bay);
+      A.push(cor, Math.PI - cor, Math.PI + cor, 2 * Math.PI - cor);
+      A.sort((a, b) => a - b);
+      for (let k = 0; k < A.length; k++) {
+        const a = A[k], b = k + 1 < A.length ? A[k + 1] : A[0] + 2 * Math.PI, ea = edge(a), eb = edge(b), ia: [number, number] = [Math.sin(a) * R, Math.cos(a) * R], ib: [number, number] = [Math.sin(b) * R, Math.cos(b) * R];
+        const W = [ia, ea, eb, ib].map(([x, z]) => { const [wx, wz] = toWorld(q, x, z); return [wx, top, wz]; }), U = [ia, ea, eb, ib].map(([x, z]) => [x / tile + 0.5, z / tile]);
+        flat.quad(W[0], W[1], W[2], W[3], U[0], U[1], U[2], U[3], undefined, [DOWN, DOWN, DOWN, DOWN]);
+        flat.quad(W[3], W[2], W[1], W[0], U[3], U[2], U[1], U[0], undefined, [DOWN, DOWN, DOWN, DOWN]);
+      }
+      for (let k = 0; k < M; k++) {
+        const a = (k / M) * 2 * Math.PI, b = ((k + 1) / M) * 2 * Math.PI, m = (a + b) / 2, w = 2 * R * Math.sin(Math.PI / M);
+        const [x, z] = at(R, m), yaw = q.yaw + m;
+        DR.box(x, top + h / 2, z, yaw, w + 0.02, h, 0.1, tile, 3.2);
+        B.steel.box(x, top + 0.02, z, yaw, w + 0.03, 0.14, 0.18);
+        B.lamp.box(...((([lx, lz]) => [lx, top + h - 0.12, lz]) (at(R - 0.12, m)) as [number, number, number]), yaw, w, 0.05, 0.05);
+        for (let i = 0; i < 6; i++) {
+          const [ta, tb] = [i / 6, (i + 1) / 6].map((t) => (t * Math.PI) / 2), p = (t: number, g: number) => { const [px, pz] = at(R * Math.cos(t), g); return [px, top + h + rise * Math.sin(t), pz]; };
+          const uv = (t: number, g: number) => [0.5 + 0.5 * Math.cos(t) * Math.sin(g), 0.5 + 0.5 * Math.cos(t) * Math.cos(g)];
+          DO.quad(p(ta, b), p(ta, a), p(tb, a), p(tb, b), uv(ta, b), uv(ta, a), uv(tb, a), uv(tb, b));
+        }
+      }
+    };
+    /** Closes the end of a raised ceiling: plaster from its line `L` ([across, y]) up to `top`, or down to it. */
+    const overArch = (q: Space, L: [number, number][], zz: number, top: number) => {
+      const PL = plaster();
+      for (let i = 0; i + 1 < L.length; i++) {
+        const [a, b] = [toWorld(q, L[i][0], zz), toWorld(q, L[i + 1][0], zz)];
+        for (const f of [0, 1]) {
+          const [p, u] = f ? [b, a] : [a, b], g = Math.hypot(u[0] - p[0], u[1] - p[1]) || 1, N = [(p[1] - u[1]) / g, 0, (u[0] - p[0]) / g];
+          const [yp, yu] = f ? [L[i + 1][1], L[i][1]] : [L[i][1], L[i + 1][1]];
+          const [y0, y1, y2, y3] = [Math.min(yp, top), Math.min(yu, top), Math.max(yu, top), Math.max(yp, top)], [up, uu] = f ? [-L[i + 1][0], -L[i][0]] : [L[i][0], L[i + 1][0]];
+          PL.quad([p[0], y0, p[1]], [u[0], y1, u[1]], [u[0], y2, u[1]], [p[0], y3, p[1]], [up / tile, y0 / tile], [uu / tile, y1 / tile], [uu / tile, y2 / tile], [up / tile, y3 / tile], undefined, [N, N, N, N]);
+        }
       }
     };
 
@@ -1257,6 +1438,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     phase = P + 'floors';
     if (vis) for (const s of spaces) {
       if (late()) yield;
+      if (s.plan) continue;
       if (s.kind === SHOP) continue; // floor, ceiling and walls of a bay are the shop's own (stationshops.ts)
       if (!may(only, s.cx, s.cz, rad(s) + 2)) continue;
       // (a transfer passage steeper than 1:4 is a stair: subway.rs TRANSFER_STAIR)
@@ -1272,11 +1454,42 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const cm = ceilOf(ck);
       // (two arms of a passage lie over each other at a bend: the first of them floors and roofs it)
       const si = spaces.indexOf(s), arms = s.pass && Math.abs(s.y1 - s.y0) < 0.01 ? spaces.filter((q, k) => k < si && q.pass && Math.abs(q.y1 - q.y0) < 0.01 && Math.abs(q.y0 - s.y0) < 0.05 && Math.hypot(q.cx - s.cx, q.cz - s.cz) < rad(q) + rad(s)) : [];
-      // (where only part of a cell is covered twice, the later arm lies a hair inside the first)
-      const hair = Math.min(3, arms.length) * 0.002, lift = s.kind === CORRIDOR ? 0.004 + hair : 0; // overlaps at the concourse mouths
+      const lift = s.kind === CORRIDOR ? 0.004 : 0; // overlaps at the concourse mouths
       // (the end of an arm reaches a little over the flight that goes down beside it: open there)
       const down = s.pass && Math.abs(s.y1 - s.y0) < 0.01 ? spaces.filter((q) => q.pass && Math.abs(q.y1 - q.y0) > 0.1 && Math.abs(Math.max(q.y0, q.y1) - s.y0) < 0.1 && Math.hypot(q.cx - s.cx, q.cz - s.cz) < rad(q) + rad(s)) : [];
-      const laid = (lx0: number, lz0: number, lx1: number, lz1: number) => arms.some((q) => [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]].every(([u, v]) => { const [x, z] = toWorld(s, u, v); return inRect(q, x, z, 0.01); }));
+      /** A cell of floor or ceiling less what an earlier arm (and, on the floor, a flight going down) covers: convex pieces. */
+      const parts = (x0: number, z0: number, w: number, d: number, floor: boolean): [number, number][][] => {
+        let L: [number, number][][] = [[[x0, z0], [x0 + w, z0], [x0 + w, z0 + d], [x0, z0 + d]]];
+        for (const q of floor ? [...arms, ...down] : arms) {
+          const [mx, mz] = toWorld(s, x0 + w / 2, z0 + d / 2), [u, v] = toLocal(q, mx, mz), far = Math.hypot(w, d) / 2;
+          if (Math.abs(u) > q.hx + far || Math.abs(v) > q.hz + far) continue;
+          const next: [number, number][][] = [];
+          for (let P of L) {
+            for (const [k, sg, h] of [[0, 1, q.hx], [0, -1, q.hx], [1, 1, q.hz], [1, -1, q.hz]] as const) {
+              // cut along one side of q: the outer piece stays, the inner one goes on
+              const out: [number, number][] = [], inn: [number, number][] = [];
+              const D = P.map(([a, b]) => { const [x, z] = toWorld(s, a, b); return sg * toLocal(q, x, z)[k] - h; });
+              for (let i = 0; i < P.length; i++) {
+                const m = (i + 1) % P.length;
+                if (D[i] >= 0) out.push(P[i]);
+                if (D[i] <= 0) inn.push(P[i]);
+                if (D[i] * D[m] < 0) { const t = D[i] / (D[i] - D[m]), c: [number, number] = [P[i][0] + (P[m][0] - P[i][0]) * t, P[i][1] + (P[m][1] - P[i][1]) * t]; out.push(c); inn.push(c); }
+              }
+              if (area(out) > 1e-5) next.push(out);
+              P = inn;
+              if (area(P) <= 1e-5) break;
+            }
+          }
+          L = next;
+        }
+        return L;
+      };
+      const area = (P: [number, number][]) => { let a = 0; for (let i = 0; i < P.length; i++) { const [p, q] = [P[i], P[(i + 1) % P.length]]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
+      /** Lays a convex piece of floor (`up`) or ceiling; `y` by the place along the space. */
+      const lay = (BF: Builder, P: [number, number][], up: boolean, y: (lz: number) => number, uv: (lx: number, lz: number) => number[]) => {
+        const Q = up ? [P[0], ...P.slice(1).reverse()] : P, C = Q.map(([a, b]) => { const [x, z] = toWorld(s, a, b); return [x, y(b), z]; }), U = Q.map(([a, b]) => uv(a, b)), R = up ? C.map(([x, , z]) => refOf(s, x, z)) : null;
+        for (let k = 1; k + 1 < Q.length; k += 2) { const e = Math.min(k + 2, Q.length - 1); BF.quad(C[0], C[k], C[k + 1], C[e], U[0], U[k], U[k + 1], U[e], R ? [R[0], R[k], R[k + 1], R[e]] : undefined); }
+      };
       if (stair) {
         // Steps of ~0.16 m rise; tread + dark nosing strip. Each tread sits on the collision ramp
         // at its centre, so feet neither float nor sink on average.
@@ -1292,6 +1505,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           treads.splice(0, 1, [-s.hx + 0.01, u - 1.17], [u + 1.17, s.hx - 0.01]);
         }
         for (let i = treads.length; i--;) if (treads[i][1] - treads[i][0] < 0.12) treads.splice(i, 1);
+        const x0 = treads[0]?.[0] ?? -s.hx, x1 = treads[treads.length - 1]?.[1] ?? s.hx;
         for (let k = 0; k < n; k++) {
           const lz = -s.hz + (k + 0.5) * run;
           const yt = s.y0 + (rise * (k + 0.5)) / n;
@@ -1312,8 +1526,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           plaster().extra.push(g);
         }
         // handrails along both sides
-        for (const sx of [-1, 1]) {
-          const a = toWorld(s, sx * (s.hx - 0.08), -s.hz), b = toWorld(s, sx * (s.hx - 0.08), s.hz);
+        for (const hx of [x0 + 0.08, x1 - 0.08]) {
+          const a = toWorld(s, hx, -s.hz), b = toWorld(s, hx, s.hz);
           const ya = s.y0 + 0.9, yb = s.y1 + 0.9;
           const len = Math.hypot(b[0] - a[0], b[1] - a[1], yb - ya);
           const g = new THREE.CylinderGeometry(0.025, 0.025, len, 8).toNonIndexed();
@@ -1336,21 +1550,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           const lx0 = sx0 + i * dx, lz0 = -s.hz + j * dz;
           const [mx, mz] = toWorld(s, lx0 + dx / 2, lz0 + dz / 2);
           if (topHole(mx, mz, floorAt(s, lz0 + dz / 2))) continue;
-          if (arms.length && laid(lx0, lz0, lx0 + dx, lz0 + dz)) continue;
-          // (a cell across the edge of a flight in fifths)
-          const over = down.filter((q) => [[0, 0], [dx, 0], [dx, dz], [0, dz], [dx / 2, dz / 2]].some(([u, v]) => { const [x, z] = toWorld(s, lx0 + u, lz0 + v); return inRect(q, x, z, -0.02); }));
-          const m = over.length ? 5 : 1;
-          for (let g = 0; g < m * m; g++) {
-            const w = dx / m, d = dz / m, x0 = lx0 + (g % m) * w, z0 = lz0 + Math.floor(g / m) * d;
-            if (m > 1) { const [x, z] = toWorld(s, x0 + w / 2, z0 + d / 2); if (over.some((q) => inRect(q, x, z))) continue; }
-            const ya = floorAt(s, z0) + lift, yb = floorAt(s, z0 + d) + lift;
-            const c = [toWorld(s, x0, z0), toWorld(s, x0 + w, z0), toWorld(s, x0 + w, z0 + d), toWorld(s, x0, z0 + d)];
-            const P = c.map(([x, z], k) => [x, k < 2 ? ya : yb, z]);
-            // joints run with the space, not with the map's north
-            const U = [[x0, z0], [x0 + w, z0], [x0 + w, z0 + d], [x0, z0 + d]].map(([a, b]) => [a / tile, b / tile]);
-            const R = c.map(([x, z]) => refOf(s, x, z));
-            fm.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
-          }
+          // joints run with the space, not with the map's north
+          if (!arms.length && !down.length) {
+            const ya = floorAt(s, lz0) + lift, yb = floorAt(s, lz0 + dz) + lift, a = toWorld(s, lx0, lz0), b = toWorld(s, lx0 + dx, lz0), c = toWorld(s, lx0 + dx, lz0 + dz), d = toWorld(s, lx0, lz0 + dz);
+            fm.quad([a[0], ya, a[1]], [d[0], yb, d[1]], [c[0], yb, c[1]], [b[0], ya, b[1]], [lx0 / tile, lz0 / tile], [lx0 / tile, (lz0 + dz) / tile], [(lx0 + dx) / tile, (lz0 + dz) / tile], [(lx0 + dx) / tile, lz0 / tile], [refOf(s, a[0], a[1]), refOf(s, d[0], d[1]), refOf(s, c[0], c[1]), refOf(s, b[0], b[1])]);
+          } else for (const P of parts(lx0, lz0, dx, dz, true)) lay(fm, P, true, (lz) => floorAt(s, lz) + lift, (a, b) => [a / tile, b / tile]);
         }
         }
       }
@@ -1361,21 +1565,47 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const zc0 = s.kind === EXIT_STAIR && s.open ? -s.hz + CANOPY : -s.hz;
       const nzc = Math.max(1, Math.ceil(s.hz - zc0)), dzc = (s.hz - zc0) / nzc;
       const nxc = Math.max(1, Math.ceil(2 * s.hx)), dxc = (2 * s.hx) / nxc;
+      // (a vault stops where another arm of the passage crosses: flat trays over the crossing)
+      const crossed = (j: number) => [0.02, 0.5, 0.98].some((f) => [-1, -0.5, 0, 0.5, 1].some((e) => {
+        const [x, z] = toWorld(s, e * (s.hx - 0.05), zc0 + (j + f) * dzc);
+        return spacesAt(x, z).some((q) => q !== s && q.pass && Math.abs(q.y0 - s.y0) < 0.05 && Math.abs(q.y1 - s.y0) < 0.05 && inRect(q, x, z));
+      }));
+      // (whether the pitched ceiling is open to a stair at slice j)
+      const cut = (j: number) => { const [x, z] = toWorld(s, 0.5, zc0 + (j + 0.5) * dzc); return j < 0 || j >= nzc || footOpen(x, z, s.y0, s.clear); };
+      // (a barrel only where nothing lies over the hall; the others have plain cream boards)
+      const barrel = ck === 'barrel' && s.kind === CONCOURSE && s.y0 + s.clear + BARREL < -1 && !spaces.some((q) => q !== s && q.y0 > s.y0 + 1 && q.y0 < s.y0 + s.clear + BARREL + 0.5 && Math.hypot(q.cx - s.cx, q.cz - s.cz) < 20);
+      if (barrel) yield* barrelOver(s, cm);
+      const cb = pk?.vault ? ceilOf('beige') : ck === 'barrel' && !barrel ? ceilOf('cream') : cm;
       for (let j = 0; j < nzc; j++) for (let i = 0; i < nxc; i++) {
         if (i === 0 && (j & 7) === 7 && late()) yield;
         const lz0 = zc0 + j * dzc, lx0 = -s.hx + i * dxc;
         const [mx, mz] = toWorld(s, lx0 + dxc / 2, lz0 + dzc / 2);
-        if (arms.length && laid(lx0, lz0, lx0 + dxc, lz0 + dzc)) continue;
+        if (barrel) break;
         if (!stair && footOpen(mx, mz, s.y0, s.clear)) continue; // ceiling open to the wells rising out of the hall
         if (stairThrough(s, mx, mz)) continue;
         if (onPlat && sidePlat(s) && Math.abs(lx0 + dxc / 2) + dxc / 2 < edgeOf(s) + 0.02) continue; // over the tracks (a panel that reaches the platform's edge is kept: no gap over the doors): the tunnel soffit
-        let ya = floorAt(s, lz0) + s.clear - 2 * hair, yb = floorAt(s, lz0 + dzc) + s.clear - 2 * hair;
+        let ya = floorAt(s, lz0) + s.clear, yb = floorAt(s, lz0 + dzc) + s.clear;
         if (s.kind === EXIT_STAIR) {
           ya = Math.min(ya, ENT.SOFFIT);
           yb = Math.min(yb, ENT.SOFFIT);
         }
-        if (pk?.vault && s.hz > 4 && Math.abs(s.y1 - s.y0) < 0.01) {
-          if (i === 0) archOver(s, cm, lz0, dzc, j === 0, j === nzc - 1);
+        if (pk?.vault && s.hz > 4 && Math.abs(s.y1 - s.y0) < 0.01 && !crossed(j)) {
+          if (i === 0) archOver(s, cm, lz0, dzc, j === 0 || crossed(j - 1), j === nzc - 1 || crossed(j + 1));
+          continue;
+        }
+        if (ck === 'gable' && onPlat) {
+          // a pitched roof between the column rows, into the empty height over the platform; flat boards beside it
+          const flat = s.y0 + s.clear - 0.45, gy = (x: number) => flat + GABLE * (1 - Math.min(1, Math.abs(x) / GABLE_HW)), lxm = lx0 + dxc / 2, up = Math.abs(lxm) < GABLE_HW;
+          const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)], y = up ? [gy(lx0), gy(lx0 + dxc), gy(lx0 + dxc), gy(lx0)] : [flat, flat, flat, flat];
+          // (u from the middle of a slope: its fitting lies there)
+          const ur = (x: number) => 0.5 + ((Math.abs(x) - GABLE_HW / 2) * Math.hypot(1, GABLE / GABLE_HW)) / tile, U = [[lx0, lz0], [lx0 + dxc, lz0], [lx0 + dxc, lz0 + dzc], [lx0, lz0 + dzc]].map(([a, b]) => [up ? ur(a) : a / tile, b / tile]);
+          (up ? cm : ceilOf('plasterVault')).quad([c[0][0], y[0], c[0][1]], [c[1][0], y[1], c[1][1]], [c[2][0], y[2], c[2][1]], [c[3][0], y[3], c[3][1]], U[0], U[1], U[2], U[3]);
+          if (lx0 <= 0.5 && lx0 + dxc > 0.5) {
+            const [x, z] = toWorld(s, 0, lz0 + dzc / 2);
+            B.steel.box(x, flat + GABLE - 0.1, z, s.yaw, 0.16, 0.09, dzc);
+            for (const e of [-1, 1]) { const [ex, ez] = toWorld(s, e * GABLE_HW, lz0 + dzc / 2); B.steel.box(ex, flat - 0.03, ez, s.yaw, 0.12, 0.1, dzc); }
+            for (const [on, zz] of [[cut(j - 1), lz0], [cut(j + 1), lz0 + dzc]] as const) if (on) overArch(s, [[-GABLE_HW, flat], [0, flat + GABLE], [GABLE_HW, flat]], zz, flat);
+          }
           continue;
         }
         if (VAULTED(ck) && onPlat) {
@@ -1403,14 +1633,12 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           }
           continue;
         }
-        const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dxc, lz0), toWorld(s, lx0 + dxc, lz0 + dzc), toWorld(s, lx0, lz0 + dzc)];
-        const P = [[c[0][0], ya, c[0][1]], [c[1][0], ya, c[1][1]], [c[2][0], yb, c[2][1]], [c[3][0], yb, c[3][1]]];
         // ceiling uv: light lines run along the space's long axis
-        const U = c.map(([x, z]) => {
-          const [lx, lz] = toLocal(s, x, z);
-          return s.hz >= s.hx ? [lx / tile + 0.5, lz / tile] : [lz / tile + 0.5, lx / tile];
-        });
-        cm.quad(P[0], P[1], P[2], P[3], U[0], U[1], U[2], U[3]);
+        if (!arms.length) {
+          const a = toWorld(s, lx0, lz0), b = toWorld(s, lx0 + dxc, lz0), c = toWorld(s, lx0 + dxc, lz0 + dzc), d = toWorld(s, lx0, lz0 + dzc), x1 = lx0 + dxc, z1 = lz0 + dzc;
+          const uv = (p: number, q: number) => (s.hz >= s.hx ? [p / tile + 0.5, q / tile] : [q / tile + 0.5, p / tile]);
+          cb.quad([a[0], ya, a[1]], [b[0], ya, b[1]], [c[0], yb, c[1]], [d[0], yb, d[1]], uv(lx0, lz0), uv(x1, lz0), uv(x1, z1), uv(lx0, z1));
+        } else for (const P of parts(lx0, lz0, dxc, dzc, false)) lay(cb, P, false, (lz) => ya + ((yb - ya) * (lz - lz0)) / dzc, (a, b) => (s.hz >= s.hx ? [a / tile + 0.5, b / tile] : [b / tile + 0.5, a / tile]));
       }
       // Open ceiling: fluorescent lines hung under the slab every 2.4 m, a duct and pipes above them.
       if (ck === 'open' && !stair) {
@@ -1580,7 +1808,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           for (const u of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]) {
             const D = [-0.7, -0.35, 0, 0.35, 0.7].map((e) => ahead(u + e)), t = Math.min(...D);
             if (t > 8 || Math.max(...D) - t > 0.12) continue;
-            bends.push({ x: p[0] + dx * (t - 0.05) - dz * u, z: p[2] + dz * (t - 0.05) + dx * u, y: p[1], yaw: Math.atan2(-dx, -dz), line: back ? a : b, right: turn > 0 });
+            bends.push({ x: p[0] + dx * (t - 0.13) - dz * u, z: p[2] + dz * (t - 0.13) + dx * u, y: p[1], yaw: Math.atan2(-dx, -dz), line: back ? a : b, right: turn > 0 });
             break;
           }
         }
@@ -1594,9 +1822,19 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const [sx, sz] = [Math.sin(b.yaw), Math.cos(b.yaw)], low = spaceAt(b.x + sx * 0.5, b.z + sz * 0.5, 0, b.y)?.pass?.look.rail;
       // (over a handrail the panel's lower part is left off)
       const h = low ? 1.5 : 2.4, y = b.y + (low ? 1.75 : 1.32), v0 = low ? 1 - 1.5 / 2.4 : 0;
-      B.steel.box(b.x + sx * 0.03, y, b.z + sz * 0.03, b.yaw, 1.24, h + 0.04, 0.05);
+      B.steel.box(b.x, y, b.z, b.yaw, 1.24, h + 0.04, 0.11);
       plane(faceB(passTex(`c${b.line}${b.right}`, () => cornerFace(lineMark(b.line), b.right)), 0.12), 1.2, h, b.x + sx * 0.058, y, b.z + sz * 0.058, b.yaw, [0, v0, 1, 1]);
     }
+    /** A printed strip along a wall in 2.5 m lengths (each hall keeps its own part), its picture `period` metres long and read from the way side. */
+    const ribbon = (BF: Builder, p: [number, number], r: [number, number], y: number, h: number, ex: number, ez: number, period: number) => {
+      // (left to right as the reader sees it, who looks along -e)
+      const L = Math.hypot(r[0] - p[0], r[1] - p[1]), flip = (r[0] - p[0]) * ez - (r[1] - p[1]) * ex < 0, [a, b] = flip ? [r, p] : [p, r], n = Math.ceil(L / 2.5);
+      for (let i = 0; i < n; i++) {
+        const t0 = i / n, t1 = (i + 1) / n, X = (t: number) => a[0] + (b[0] - a[0]) * t, Z = (t: number) => a[1] + (b[1] - a[1]) * t, u0 = (t0 * L) / period, u1 = (t1 * L) / period;
+        BF.quad([X(t0), y, Z(t0)], [X(t1), y, Z(t1)], [X(t1), y + h, Z(t1)], [X(t0), y + h, Z(t0)], [u0, 0], [u1, 0], [u1, 1], [u0, 1]);
+      }
+    };
+    const ownerHall = (q: Space) => hallAt(q.cx, q.cz);
     const dressPass = (q: Space, sg: number, x0: number, z0: number, x1: number, z1: number, f0: number, f1: number, nx: number, nz: number, len: number) => {
       const pass = q.pass!, pk = pass.look, flat = Math.abs(f1 - f0) < 0.01;
       const [ex, ez] = [nx * sg, nz * sg], yaw = Math.atan2(ex, ez), ux = (x1 - x0) / len, uz = (z1 - z0) / len, along = Math.atan2(ux, uz);
@@ -1609,27 +1847,61 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       // (a wall across the way has neither band nor rail)
       const side = ex * -pass.dz + ez * pass.dx; // > 0: on the left of who walks to line b
       const lengthways = Math.abs(side) > 0.7, mark = lineMark(side < 0 ? pass.b : pass.a), BY = f0 + (pk.vault ? 2.28 : 2.4);
+      // Piers of the wall's own brick, and over them a ledge whose face is the band.
+      const deep = pk.piers ? 0.2 : 0.018;
+      if (pk.piers) {
+        const BP = finOf(ownerHall(q), pk.wall), n = Math.max(1, Math.round(len / pk.piers));
+        for (let i = 0; i <= n; i++) { const [px, pz] = on(Math.min(len - 0.18, Math.max(0.18, (i * len) / n)), 0.09); BP.box(px, f0 + 1.07, pz, along, 0.18, 2.14, 0.36, tile, 3.2); }
+        if (!pk.belt || !lengthways) { const [px, pz] = on(len / 2, 0.09); BP.box(px, BY, pz, along, 0.18, 0.28, len, tile, 3.2); }
+      }
       if (pk.belt && lengthways) {
-        const [bx, bz] = on(len / 2, 0);
-        stripeOf(mark.color).box(bx, BY, bz, along, 0.036, 0.28, len);
+        const [bx, bz] = on(len / 2, deep / 2);
+        stripeOf(mark.color).box(bx, BY, bz, along, deep, 0.28, len);
         const n = Math.floor(len / 5) ? Math.max(1, Math.round(len / 16)) : 0;
         for (let i = 0; i < n; i++) {
-          const [px, pz] = on(((i + 0.5) * len) / n, 0.021);
+          const [px, pz] = on(((i + 0.5) * len) / n, deep + 0.004);
           plane(faceB(passTex(`b${mark.badge}`, () => passBandFace(mark)), 0.05), 4.2, 0.28, px, BY, pz, yaw);
         }
       }
       if (pk.rail && lengthways && len > 1) wallRail(B.steel, x0, z0, x1, z1, f0, ex, ez);
+      const nearBend = (px: number, pz: number, r: number) => bends.some((b) => Math.abs(b.y - f0) < 0.3 && Math.hypot(b.x - px, b.z - pz) < r);
+      // The mural: on the wall behind the walkway, as long as the walkway.
+      const taken: [number, number][] = [];
+      if (pk.mural && lengthways) for (const w of belts) {
+        if (Math.abs(w[1] - f0) > 0.3 || !inRect(q, w[0], w[2], 0)) continue;
+        const t = (w[0] - x0) * ux + (w[2] - z0) * uz, a = Math.max(0.3, t - w[3]), b = Math.min(len - 0.3, t + w[3]);
+        // (the walkers have the other side: see the guide strips)
+        const wallX = ez * Math.sin(q.yaw) - ex * Math.cos(q.yaw), wu = toLocal(q, w[0], w[2])[0];
+        if (wallX > 0 !== wu > 0 || b - a < 4) continue;
+        taken.push([a, b]);
+        ribbon(faceB(passTex('mural', muralTex), 0.1), on(a, 0.03), on(b, 0.03), f0 + 0.72, MURAL[1], ex, ez, MURAL[0]);
+        for (const y of [0.7, 0.72 + MURAL[1] + 0.02]) { const [px, pz] = on((a + b) / 2, 0.02); B.steel.box(px, f0 + y, pz, along, 0.04, 0.04, b - a); }
+      }
       if (pk.ads && len > 4) {
         const n = Math.max(1, Math.floor((len - 1) / pk.ads));
         for (let i = 0; i < n; i++) {
-          const [px, pz] = on(((i + 0.5) * len) / n, 0);
-          if (bends.some((b) => Math.abs(b.y - f0) < 0.3 && Math.hypot(b.x - px, b.z - pz) < 2.2)) continue;
+          const t = ((i + 0.5) * len) / n, [px, pz] = on(t, 0);
+          if (nearBend(px, pz, 2.2)) continue;
+          taken.push([t - 1.4, t + 1.4]);
           adBox(2.4, 1.2, px, f0 + 1.58, pz, yaw, adI++);
+        }
+      }
+      // Steel doors, cabinets, hose boxes and notices, a group every dozen metres.
+      if (lengthways && len > 7 && !pk.piers) for (let k = 0, n = Math.round(len / 13) || 1; k < n; k++) {
+        const kind = (k + (side < 0 ? 1 : 0)) % 3, group: [keyof typeof FITTINGS, number][] = kind === 0 ? [['hose', -0.5], ['plate', -0.5], ['poster', 0.6]] : kind === 1 ? [['cabinet', -0.48], ['cabinet', 0.48]] : [['door', 0], ['power', 1.1]];
+        const t = ((k + 0.5) * len) / n + 2.6;
+        if (t > len - 1.5 || taken.some(([a, b]) => t + 1.3 > a && t - 1.3 < b) || nearBend(...on(t, 0), 2.4)) continue;
+        for (const [f, u] of group) {
+          const [u0, v0, u1, v1, w, h, foot] = FITTINGS[f], [px, pz] = on(t + u, 0.02);
+          if (f !== 'poster' && f !== 'plate') B.steel.box(px, f0 + foot + h / 2, pz, along, 0.04, h + 0.05, w + 0.05);
+          const [fx, fz] = on(t + u, 0.043);
+          plane(dynB('fittings', () => new THREE.MeshStandardMaterial({ map: fittingsTex(), roughness: 0.36, metalness: 0.25 })), w, h, fx, f0 + foot + h / 2, fz, yaw, [u0, v0, u1, v1]);
         }
       }
     };
     if (vis) for (let i = 0; i < W.length; i += 8) {
       if (late()) yield;
+      if (ofPlan(i / 8)) continue;
       const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
       const len = Math.hypot(x1 - x0, z1 - z0);
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
@@ -1709,7 +1981,12 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       if (level === 0) for (const [si, q] of sides.entries()) if (q?.pass && q.kind === CORRIDOR) dressPass(q, si ? -1 : 1, x0, z0, x1, z1, f0, f1, nx, nz, len);
       const BH = wallFor((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(f1 - f0) > 0.01, level === 1);
       // (a wall between a passage and a hall wears each one's own cladding)
-      const [BW, BV] = [0, 1].map((i) => { const q = sides[i] ?? sides[1 - i]; return q?.pass && q.kind === CORRIDOR ? finOf(wh, q.pass.look.wall) : BH; });
+      const [BW, BV] = [0, 1].map((i) => {
+        const q = sides[i] ?? sides[1 - i];
+        if (!q?.pass || q.kind !== CORRIDOR) return BH;
+        const e = i ? -1 : 1, pk = q.pass.look;
+        return finOf(wh, pk.wallL && e * (nz * q.pass.dx - nx * q.pass.dz) > 0.7 ? pk.wallL : pk.wall);
+      });
       const n = Math.max(1, Math.ceil(len / 1));
       let u = 0;
       for (let k = 0; k < n; k++) {
@@ -1792,14 +2069,20 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       if (w.head !== Infinity || !may(only, w.cx, w.cz, rad(w) + 2)) continue;
       const c = [toWorld(w, -w.hx, -w.hz), toWorld(w, w.hx, -w.hz), toWorld(w, w.hx, w.hz), toWorld(w, -w.hx, w.hz)];
       const yb = vis ? footCeil(w) : 0, yt = w.y1;
+      // (the shaft's own faces stand just behind the wall lining a stair, clear of its plane: the
+      // stair's outside it, the escalator's inside its own half)
+      const out = w.esc ? -0.015 : 0.015;
+      const shaft = [toWorld(w, -w.hx - out, -w.hz - 0.015), toWorld(w, w.hx + out, -w.hz - 0.015), toWorld(w, w.hx + out, w.hz + 0.015), toWorld(w, -w.hx - out, w.hz + 0.015)];
       for (let e = 0; e < 4; e++) {
-        const a = c[e], b = c[(e + 1) % 4];
+        let a = shaft[e], b = shaft[(e + 1) % 4];
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
         plaster().quad([a[0], yb, a[1]], [b[0], yb, b[1]], [b[0], yt, b[1]], [a[0], yt, a[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
         plaster().quad([b[0], yb, b[1]], [a[0], yb, a[1]], [a[0], yt, a[1]], [b[0], yt, b[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
         // balustrade on the concourse: sides and the low end (e = 0 is the -z end... both ends get one
         // except where the stair arrives: the high end, +z for these rectangles)
         if (e === 2) continue;
+        a = c[e];
+        b = c[(e + 1) % 4];
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
         const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
         B.glass.box(mx, yt + 0.55, mz, yaw, 0.02, 1.1, len);
@@ -1827,6 +2110,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     for (const [pi, s] of plats.entries()) {
       if (late()) yield;
       if (!vis) nameColStart[pi] = nameCols.length;
+      if (s.plan) continue;
       // (the track bed and the tunnel run 30 m past the platform ends, the tunnel walls 5.6 m out)
       if (!may(only, s.cx, s.cz, Math.hypot(s.hx + 7, s.hz + 32))) continue;
       let gi = nameColStart[pi];
@@ -2036,7 +2320,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const off = twoSided ? 0.02 : 0;
         for (const f of flips) {
           const px = x + Math.sin(yaw + f) * off, pz = z + Math.cos(yaw + f) * off;
-          if (ownerOf(px, pz) !== only) continue;
+          if (!owned(only, px, pz)) continue;
           plane(faceB(typeof tex === 'function' ? queued(paints, tex) : tex), w, h, px, y, pz, yaw + f, undefined, bow);
         }
         if (twoSided) B.dark.box(x, y, z, yaw, w + 0.04, h + 0.04, 0.027);
@@ -2075,6 +2359,14 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const w = belts.find((e) => Math.abs(e[1] - q.y0) < 0.3 && inRect(q, e[0], e[2], 0)), wu = w ? toLocal(q, w[0], w[2])[0] : 0;
         const mid = w ? (wu > 0 ? (-q.hx + wu - 1.6) / 2 : (q.hx + wu + 1.6) / 2) : pk.runner ? q.hx * 0.45 : 0;
         const ds = Math.sin(q.yaw) * dx + Math.cos(q.yaw) * dz; // along local z towards line b
+        if (pk.mural && w) {
+          // the same airline along the walkway's side
+          const lz = toLocal(q, w[0], w[2])[1];
+          for (const sg of [-1, 1]) {
+            const x = wu + sg * 1.525, [ex, ez] = [Math.cos(q.yaw) * sg, -Math.sin(q.yaw) * sg];
+            ribbon(faceB(passTex('strip', muralStrip), 0.06), toWorld(q, x, lz - w[3]), toWorld(q, x, lz + w[3]), y + 0.28, 0.62, ex, ez, 10);
+          }
+        }
         if (pk.runner) strip(floorOf('granite', pk.ceil), q, -0.3, -q.hz, 0.3, q.hz, y - 0.004);
         if (pk.guide) {
           const n = Math.max(1, Math.round((2 * q.hz) / 2.4)), dl = (2 * q.hz) / n, BG = pk.guide === 'stone' ? dynB('guideStone', () => new THREE.MeshStandardMaterial({ map: tactileLineTex(true), roughness: 0.6 })) : dynB('guide', () => new THREE.MeshStandardMaterial({ map: tactileLineTex(), roughness: 0.7 }));
@@ -2110,7 +2402,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           signMesh(() => exitBoard(Math.round(a)), 1.2, 0.6, x, y, z, yaw);
         } else if (kind === F_WALKWAY) {
           if (!may(only, x, z, a / 2 + 2)) continue;
-          walkway(fittings(), at, y, yaw, a, steelSides(x, z));
+          walkway(fittings(), at, y, yaw, a, steelSides(x, z), b);
         } else if (kind === F_PORTAL) {
           // The shaft from an elevated concourse, where it stands over the street: panels either
           // side from the ground up past the flight's roof, and the roof.
@@ -2162,17 +2454,12 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const rods = (x: number, z: number, yf: number, clear: number, yaw: number) => {
         for (const r of [-1.3, 1.3]) B.steel.box(x + Math.cos(yaw) * r, yf + (2.9 + clear) / 2, z - Math.sin(yaw) * r, yaw, 0.03, clear - 2.9, 0.03);
       };
-      const TS = game.under_transfer_signs();
-      for (let i = 0; i < TS.length; i += 8) {
-        const [, y, , yaw, line, from, place] = TS.subarray(i, i + 7);
-        // (at a bend the boards of the two ways would hang through each other: each comes a step nearer its reader)
-        const back = place === 2 ? 1.9 : 0, x = TS[i] - Math.sin(yaw) * back, z = TS[i + 2] - Math.cos(yaw) * back;
+      for (const [x, y, z, yaw, line, from] of (xferBoards ??= placeBoards())) {
         if (!may(only, x, z, 2)) continue;
         // (its face towards the walker, who comes along yaw)
-        signMesh(xferTex([Math.round(line)]), 3.2, 0.45, x - Math.sin(yaw) * 0.025, y + 2.68, z - Math.cos(yaw) * 0.025, yaw + Math.PI, false);
-        // (the back serves who comes the other way; round a bend nobody does)
-        if (place === 1) signMesh(xferTex([Math.round(from)]), 3.2, 0.45, x + Math.sin(yaw) * 0.025, y + 2.68, z + Math.cos(yaw) * 0.025, yaw, false);
-        else B.steel.box(x + Math.sin(yaw) * 0.022, y + 2.68, z + Math.cos(yaw) * 0.022, yaw, 3.2, 0.45, 0.006);
+        signMesh(xferTex([line]), 3.2, 0.45, x - Math.sin(yaw) * 0.025, y + 2.68, z - Math.cos(yaw) * 0.025, yaw + Math.PI, false);
+        // (the back serves who comes the other way: straight on past it to the line it hangs nearest)
+        signMesh(xferTex([from]), 3.2, 0.45, x + Math.sin(yaw) * 0.025, y + 2.68, z + Math.cos(yaw) * 0.025, yaw, false);
         B.dark.box(x, y + 2.68, z, yaw, 3.24, 0.49, 0.04);
         const q = spaceAt(x, z, 0, y);
         if (q && q.clear > 2.95) rods(x, z, y, q.clear, yaw);
@@ -2198,6 +2485,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     let kit: ReturnType<typeof furnish> | null = null;
     for (const [pi, p] of plats.entries()) {
       if (late()) yield;
+      if (p.plan) continue;
       const hl = halls[pi];
       const c = topHall(p);
       const stairs = stairsOf.get(p) ?? [];
@@ -2250,7 +2538,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const own = new Uint8Array(nt);
         for (let t = 0, o = 0; t < nt; t++, o += 9) {
           if ((t & 2047) === 2047 && late()) yield;
-          if (ownerOf((a[o] + a[o + 3] + a[o + 6]) / 3, (a[o + 2] + a[o + 5] + a[o + 8]) / 3) === only) {
+          if (owned(only, (a[o] + a[o + 3] + a[o + 6]) / 3, (a[o + 2] + a[o + 5] + a[o + 8]) / 3)) {
             own[t] = 1;
             n++;
           }
@@ -2323,7 +2611,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const trains = plats.map((p, pi) => {
     const hl = halls[pi];
     const livery = hl.pair ? { band: AREX, led: 'A  공항철도' } : hl.ln.n === 2 ? undefined : { band: hl.color, led: `${hl.L.badge}  ${hl.L.dest[1].replace(/행$/, '')}` };
-    const tr = new Trains(p, toWorld, p.y0, edgeOf(p) + inOf(p) * EDGE_TRACK, livery, runOf(hl), false);
+    const tr = new Trains(p, p.axis ? boxToWorld : toWorld, p.y0, edgeOf(p) + inOf(p) * EDGE_TRACK, livery, runOf(hl), false);
     // every box runs on its own timetable
     tr.t += 37 * pi;
     hl.group.add(tr.group);
@@ -2365,7 +2653,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const p = hl.plat, tr = trains[i];
     return {
       name: hl.def.name, line: hl.pair ? 31 : hl.ln.n, color: hl.color,
-      cx: p.cx, cz: p.cz, yaw: p.yaw, hx: p.hx, hz: p.hz, y0: p.y0, side: sidePlat(p),
+      cx: p.cx, cz: p.cz, yaw: p.yaw, hx: p.hx, hz: p.hz, y0: p.y0, side: sidePlat(p), edge: p.edge, axis: p.axis, one: p.one,
       stopZ: tr.stopZ, ncar: tr.ncar, track: tr.track, run: runOf(hl),
       stops: lineStops(hl),
       band: hl.pair ? AREX : hl.ln.n === 2 ? '#2f9a48' : hl.color,
@@ -2440,6 +2728,179 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const stats: LazyStats = { built: [], building: [], compiling: [], builds: 0, drops: 0, log: [], frameMax: 0, forced: 0, forcedMax: 0 };
   let seen = false, opened = false;
 
+  // Stations in their real shape (render/stationshape.ts), built and let go as the halls are: the
+  // plan's floors, not a hall's, say how near they are.
+  interface Planned { /** The openings of its street exits. */ holes: Rect[]; S: ReturnType<typeof readShape>; plan: PlanFile; box: [number, number, number, number]; color: string; g: THREE.Group | null; gen: Generator<void, THREE.Group, void> | null; /** Built, its programs compiling. */ wait?: boolean; ms: number; worst: number; slices: number }
+  const planned: Planned[] = [];
+  /** Side of the cells a planned station's meshes are parted into (so that a view draws what is near it). */
+  const PLAN_CELL = 64;
+  function* planRun(P: Planned): Generator<void, THREE.Group, void> {
+    const paints: (() => void)[] = [], own = new Map<string, Builder>();
+    try {
+      phase = 'plan start';
+      const M = queued(paints, getMats), B = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as Record<MatKey, Builder>;
+      const dyn = (key: string, make: () => THREE.Material, withRef = false) => {
+        let b = own.get(key);
+        if (!b) {
+          dynUsed.set(key, ++dynTick);
+          if (!dynMats.has(key)) {
+            const m = queued(paints, make);
+            m.userData.keep = true;
+            dynMats.set(key, m);
+          }
+          own.set(key, (b = new Builder()));
+          b.withRef = withRef;
+        }
+        return b;
+      };
+      const out: ShapeOut = { shops: [] };
+      if (late()) yield;
+      phase = 'plan draw';
+      yield* drawShape(P.S, P.plan, { B, dyn, tex: (f) => queued(paints, f), late, mark: (k) => { phase = `plan ${k}`; } }, out);
+      phase = 'plan shops';
+      const shops = yield* buildShopsSteps(out.shops, { steel: M.steel, dark: M.dark, glass: M.glass, solid: () => undefined }, { only: 0, paints, rngAt: out.shops.map((_, i) => 7331 + i * 977) }, late);
+      phase = 'plan paint';
+      while (paints.length) {
+        if (late()) yield;
+        paints.shift()!();
+      }
+      phase = 'plan meshes';
+      const g = new THREE.Group();
+      g.name = `station ${P.plan.name}`;
+      const place = function* (b: Builder, mat: THREE.Material, name: string, order = 0) {
+        // triangles sorted into cells, one mesh each
+        const parts = b.parts(), cells = new Map<number, number[][]>();
+        for (let k = 0; k < parts.length; k++) {
+          const a = (parts[k].getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+          for (let o = 0, t = 0; o < a.length; o += 9, t++) {
+            if ((t & 2047) === 2047 && late()) yield;
+            const c = Math.floor(a[o] / PLAN_CELL) * 4096 + Math.floor(a[o + 2] / PLAN_CELL);
+            const L = cells.get(c) ?? cells.set(c, []).get(c)!;
+            const last = L[L.length - 1];
+            if (last && last[0] === k && last[2] === t) last[2]++;
+            else L.push([k, t, t + 1]);
+          }
+        }
+        for (const L of cells.values()) {
+          if (late()) yield;
+          let n = 0;
+          for (const r of L) n += r[2] - r[1];
+          const geo = new THREE.BufferGeometry();
+          for (const name of Object.keys(parts[0].attributes)) {
+            const w = parts[0].getAttribute(name).itemSize * 3, to = new Float32Array(n * w);
+            let o = 0;
+            for (const [k, t0, t1] of L) {
+              to.set(((parts[k].getAttribute(name) as THREE.BufferAttribute).array as Float32Array).subarray(t0 * w, t1 * w), o);
+              o += (t1 - t0) * w;
+            }
+            geo.setAttribute(name, new THREE.BufferAttribute(to, w / 3));
+          }
+          geo.computeBoundingSphere();
+          const m = new THREE.Mesh(geo, mat);
+          m.name = name;
+          m.matrixAutoUpdate = false;
+          if (order) m.renderOrder = order;
+          g.add(m);
+        }
+        b.free();
+      };
+      for (const k of Object.keys(B) as MatKey[]) yield* place(B[k], M[k], k, k === 'glass' ? 3 : 0);
+      for (const [k, b] of own) yield* place(b, dynMats.get(k)!, k);
+      for (const m of shops.meshes.get(0) ?? []) g.add(m);
+      const gates: { view: FareGatesView | null } = { view: null };
+      const mine = P.plan.pieces ? readPieces(P.plan.pieces) : [];
+      if (mine.length) yield* buildFareGates(mine, [], [{ group: g, cx: 0, cz: 0, color: P.color }], late, gates);
+      return g;
+    } finally {
+      paint.queue = null;
+      while (paints.length) paints.shift()!();
+    }
+  }
+  station.addPlan = (S, plan) => {
+    const box: Planned['box'] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const q of S.floors.values()) for (let i = 0; i < q.tris.length; i += 2) {
+      box[0] = Math.min(box[0], q.tris[i]);
+      box[1] = Math.min(box[1], q.tris[i + 1]);
+      box[2] = Math.max(box[2], q.tris[i]);
+      box[3] = Math.max(box[3], q.tris[i + 1]);
+    }
+    const holes = station.holes.filter((h) => h.cx > box[0] - 30 && h.cx < box[2] + 30 && h.cz > box[1] - 30 && h.cz < box[3] + 30);
+    planned.push({ S, plan, box, holes, color: LINES[S.platforms[0]?.line ?? 2].color, g: null, gen: null, ms: 0, worst: 0, slices: 0 });
+  };
+  station.planStats = () => planned.map((p) => ({ name: p.plan.name, x: (p.box[0] + p.box[2]) / 2, z: (p.box[1] + p.box[3]) / 2, built: !!p.g, ms: Math.round(p.ms), worst: Math.round(p.worst * 10) / 10, slices: p.slices, ...(p.g ? meshStats(p.g) : {}) }));
+  for (const S of shapes) {
+    if (late()) yield;
+    const name = stationDef(game.map_name(S.name)).name, plan = plansOf.find((p) => stationDef(p.name).name === name);
+    if (plan) station.addPlan(S, plan);
+  }
+  /** The trains of a planned station's platforms: their cars stand only while it is built. */
+  const trainsAt = (P: Planned, on: boolean) => {
+    const mine = stationDef(P.plan.name).name;
+    plats.forEach((q, h) => { if (q.plan && halls[h].def.name === mine) on ? trains[h].show() : trains[h].drop(); });
+  };
+  const plans = (street: boolean, px: number, pz: number, reach: number, now = 0) => {
+    for (const P of planned) {
+      const d = Math.hypot(Math.max(P.box[0] - px, 0, px - P.box[2]), Math.max(P.box[1] - pz, 0, pz - P.box[3]));
+      const far = street ? reach + AHEAD : SHOW;
+      if (P.g) {
+        P.g.visible = !street || d < reach;
+        if (d > far + DROP) {
+          P.g.removeFromParent();
+          disposeTree(P.g);
+          P.g = null;
+          trainsAt(P, false);
+        }
+        continue;
+      }
+      if (d >= far) {
+        // (left behind half built)
+        if (P.gen && d > far + DROP) { P.gen.return(undefined as never); P.gen = null; }
+        continue;
+      }
+      // (from the street only on one of its exit stairs: standing over it, it is built in slices)
+      const force = now ? d < now : opened && (street ? P.holes.some((h) => (h.cx - px) ** 2 + (h.cz - pz) ** 2 < 9) : d < MUST), was = sliceEnd;
+      if (P.wait) continue;
+      if (!P.gen) {
+        P.gen = planRun(P);
+        P.ms = P.worst = P.slices = 0;
+      }
+      if (force) sliceEnd = Infinity;
+      else if (sliceEnd === Infinity) sliceEnd = performance.now() + BUDGET;
+      grow(P, force);
+      sliceEnd = was;
+    }
+  };
+  /** The planned stations asked for, on until the slice ends (the start-up, before the station opens). */
+  const advance = () => {
+    for (const P of planned) if (P.gen && !late()) grow(P, sliceEnd === Infinity);
+  };
+  /** Build on a planned station until the slice ends or it stands. */
+  const grow = (P: Planned, force: boolean) => {
+    while (P.gen) {
+      const t = performance.now(), r: IteratorResult<void, THREE.Group> = timedNext(P.gen), ms = performance.now() - t;
+      P.ms += ms;
+      P.worst = Math.max(P.worst, ms);
+      P.slices++;
+      if (!r.done) {
+        if (late()) break;
+        continue;
+      }
+      P.gen = null;
+      const g = r.value, on = () => {
+        P.wait = false;
+        P.g = g;
+        dropTreeAfterUpload(g);
+        group.add(g);
+        trainsAt(P, true);
+      };
+      // (its programs compiled before it is shown, as a hall's)
+      if (station.compile && opened && !force) {
+        P.wait = true;
+        station.compile(g).catch(() => undefined).then(on);
+      } else on();
+    }
+  };
+
   const attach = (h: number, o: RunOut) => {
     if (built[h]) {
       disposeTree(o.g!);
@@ -2455,14 +2916,13 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const sweep = () => {
     if (jobs.size || compiling.size || dynMats.size <= KEEP_FINISHES) return;
     const worn = new Set<THREE.Material>();
-    for (const b of built) b?.g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) worn.add(m); });
+    for (const b of [...built, ...planned]) b?.g?.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) worn.add(m); });
     const idle = [...dynMats].filter(([, m]) => !worn.has(m)).sort((a, b) => (dynUsed.get(a[0]) ?? 0) - (dynUsed.get(b[0]) ?? 0));
     for (const [k, mat] of idle.slice(0, dynMats.size - KEEP_FINISHES)) {
       const s = mat as THREE.MeshStandardMaterial;
       // (shared sheets, and the photographs bmtex.ts keeps, stay)
       if (!s.normalMap?.userData.piece) continue;
-      s.map?.dispose();
-      s.normalMap.dispose();
+      releaseMaps(s);
       s.dispose();
       dynMats.delete(k);
     }
@@ -2524,6 +2984,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     seen = true;
     const now = performance.now();
     for (let h = 0; h < halls.length; h++) {
+      if (plats[h].plan) continue;
       let d = Infinity;
       // (an elevated hall is seen from the street like a building: by its distance)
       const look = street && !high[h];
@@ -2570,16 +3031,20 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     }
   };
   ctl.lazy = {
-    pump,
-    pending: () => jobs.size > 0,
+    pump: () => {
+      pump();
+      if (!late()) advance();
+    },
+    pending: () => jobs.size > 0 || planned.some((P) => !!P.gen || !!P.wait),
     seen: () => seen,
     open: () => {
       opened = true;
     },
   };
   station.ensure = (x, z, r = MUST) => {
+    plans(false, x, z, 0, r);
     for (let h = 0; h < halls.length; h++) {
-      if (built[h] || Math.hypot(plats[h].cx - x, plats[h].cz - z) >= r) continue;
+      if (built[h] || plats[h].plan || Math.hypot(plats[h].cx - x, plats[h].cz - z) >= r) continue;
       wantedAt[h] = performance.now();
       const c = compiling.get(h);
       if (c) compiling.delete(h);
@@ -2597,6 +3062,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     dataOver: Math.round(ctl.over * 10) / 10,
     dataBusy: Math.round(ctl.busy),
     steps: { ...stepMax },
+    plans: station.planStats(),
     built: built.flatMap((b, h) => (b ? [h] : [])),
     building: [...jobs.keys()],
     compiling: [...compiling.keys()],
@@ -2612,6 +3078,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const f0 = stats.forced;
       const t = performance.now();
       manage(street, px, pz, reach);
+      plans(street, px, pz, reach);
       if (stats.forced === f0) stepMax.manage = Math.max(stepMax.manage ?? 0, Math.round((performance.now() - t) * 10) / 10);
       const was = sliceEnd;
       sliceEnd = performance.now() + BUDGET;

@@ -18,6 +18,7 @@ import { Occlusion } from './render/occlusion';
 import { installFarShadow } from './render/farshadow';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
+import type { PlanFile } from './render/stationshape';
 import { stationDump } from './render/stationdump';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
@@ -86,6 +87,8 @@ import { installSpecularAA } from './render/specaa';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 import { Commuters } from './sim/commuters';
 import { Ride, RIDE_X, RIDE_Z } from './sim/metro';
+import { doorX, edgeOf } from './sim/platform';
+import { boxToWorld, boxYaw, doorLz } from './sim/boxline';
 import { ARRIVE, CLOSE0, LEAVE1, OPEN1 } from './render/subwaytrain';
 import { Delivery } from './phone/delivery';
 import { WeatherLife } from './sim/weatherlife';
@@ -253,6 +256,14 @@ async function boot() {
   // signs are settled for them before the first frame (the files are the ones those layers read).
   const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
+  // The plans of the stations that have one, as one JSON text for the core (?noplans: without).
+  const stationPlansP = params.has('noplans')
+    ? Promise.resolve('')
+    : fetch('data/stations/index.json')
+        .then((r) => (r.ok ? (r.json() as Promise<{ key: string }[]>) : []))
+        .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).catch(() => null))))
+        .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
+        .catch(() => '');
   // the streams' channels (kta_core::channel, render/streams.ts; ?nostreams: as before them)
   const streamsP = params.has('nostreams') ? Promise.resolve(null) : fetch(`data/${here.id}.streams.json`).then((r) => (r.ok ? (r.json() as Promise<{ names: string[]; flat: number[] }>) : null)).catch(() => null);
   const [wasm, bin, atlas] = await Promise.all([
@@ -272,6 +283,10 @@ async function boot() {
     // (the road decks are laid over the land: kta_core::roadlevel lay_over_land)
     const land = await terrainP;
     if (land) gb.set_land(...terrainForCore(land));
+    // (stations with a plan of their real shape: kta_core::station_shape)
+    const plans = await stationPlansP;
+    const bad = plans && gb.set_stations(plans);
+    if (bad) console.warn('station plans left out:', bad);
     const s = await streamsP;
     if (s) gb.set_streams(new Float32Array(s.flat));
   }
@@ -321,7 +336,8 @@ async function boot() {
   // Building every hall takes seconds, so it runs a slice at a time once the game is up
   // (stationPump below); the street stairs open (holes, solid boxes, the core's underground) when
   // it is done. Until then the canopies stand over closed ground.
-  const stationBuild = startStation(game, scene);
+  const planText = await stationPlansP;
+  const stationBuild = startStation(game, scene, planText ? (JSON.parse(planText) as PlanFile[]) : []);
   const station = stationBuild.station;
   // Route finding (sim/navhook.ts), made with the full map; phone apps' waypoints are routed too.
   let navHook: ReturnType<typeof setupNav> | null = null;
@@ -867,10 +883,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const B = station.boxes[b];
     station.ensure(B.cx, B.cz);
     station.trainPhase(b, i, OPEN1 + 2);
-    const sd = i === 0 ? 1 : -1, edge = B.side ? 3.8 : B.hx, IN = B.side ? -1 : 1;
-    const lx = sd * (edge - IN * back), lz = B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5;
-    const c = Math.cos(B.yaw), n = Math.sin(B.yaw);
-    game.place_under(B.cx + lx * c + lz * n, B.cz - lx * n + lz * c, B.y0);
+    const sd = i === 0 ? 1 : -1, edge = edgeOf(B), IN = B.side ? -1 : 1;
+    const lx = sd * (edge - IN * back), lz = doorLz(B, doorX(B, i), B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5);
+    const yaw = boxYaw(B, lz), c = Math.cos(yaw), n = Math.sin(yaw);
+    game.place_under(...boxToWorld(B, lx, lz), B.y0);
     const ax = sd * IN;
     return { label: ride.label(b, i), fx: ax * c, fz: -ax * n };
   };
@@ -3309,7 +3325,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     station.events.length = 0;
     audio.announce.update({ station, ride, px: wpx, py: wpy, pz: wpz });
     commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
-    commuters.update(dt, wpx, wpy, wpz);
+    // (not before the gate lines are known: a route made without them goes through the barriers)
+    if (gates.ready) commuters.update(dt, wpx, wpy, wpz);
     mark('commuters');
     // (down a black market's stair the light follows the depth: the street stays lit at the door)
     // (a train out over the street, from an elevated station: daylight)

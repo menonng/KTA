@@ -626,10 +626,10 @@ impl Underground {
             if i == 0 {
                 for q in s.rooms {
                     let [u0, u1, v0, v1] = q.at;
-                    self.spaces.push(Space { c: s.world((u0 + u1) * 0.5, (v0 + v1) * 0.5), yaw: hyaw, hx: (u1 - u0) * 0.5, hz: (v1 - v0) * 0.5, y0: s.yc, y1: s.yc, clear: q.clear, kind: if q.hall { CONCOURSE } else { CORRIDOR }, level: 0, open_start: false });
+                    self.spaces.push(Space { c: s.world((u0 + u1) * 0.5, (v0 + v1) * 0.5), yaw: hyaw, hx: (u1 - u0) * 0.5, hz: (v1 - v0) * 0.5, y0: s.yc, y1: s.yc, clear: q.clear, kind: if q.hall { CONCOURSE } else { CORRIDOR }, level: 0, open_start: false, outline: None });
                 }
             }
-            self.spaces.push(Space { c: pc, yaw: s.yaw, hx: SIDE_HALF_W, hz: half, y0: HIGH, y1: HIGH, clear: H_PLATFORM, kind: PLATFORM, level: 1, open_start: false });
+            self.spaces.push(Space { c: pc, yaw: s.yaw, hx: SIDE_HALF_W, hz: half, y0: HIGH, y1: HIGH, clear: H_PLATFORM, kind: PLATFORM, level: 1, open_start: false, outline: None });
             self.tag(SpaceTag { line: p.line, name: name + 1, ..SpaceTag::default() });
             halls.push(Hall { f: f.clone(), hx, z0, z1, mouths: vec![f.world([0.0, z0]), f.world([0.0, z1])], y: s.yc, ty: s.yc, gz: [1.0; 2], line: p.line, name, yp: HIGH, half, side: true, gy: s.yc, py: s.yc, gap: None });
         }
@@ -637,7 +637,7 @@ impl Underground {
         let line_at = |v: f32| s.pairs.iter().min_by(|a, b| (a.v - v).abs().total_cmp(&(b.v - v).abs())).map_or(0, |p| p.line);
         for d in s.platforms().iter().skip(2 * s.pairs.len()) {
             let c = s.world((d[2] + d[3]) * 0.5, (d[0] + d[1]) * 0.5);
-            self.spaces.push(Space { c, yaw: s.yaw, hx: (d[1] - d[0]) * 0.5, hz: (d[3] - d[2]) * 0.5, y0: d[4], y1: d[4], clear: H_PLATFORM, kind: DECK, level: 1, open_start: false });
+            self.spaces.push(Space { c, yaw: s.yaw, hx: (d[1] - d[0]) * 0.5, hz: (d[3] - d[2]) * 0.5, y0: d[4], y1: d[4], clear: H_PLATFORM, kind: DECK, level: 1, open_start: false, outline: None });
             self.tag(SpaceTag { line: line_at((d[0] + d[1]) * 0.5), name: name + 1, ..SpaceTag::default() });
         }
         for w in s.flights {
@@ -649,7 +649,7 @@ impl Underground {
             // (stair and escalator side by side about the middle)
             let (off, eoff) = if w.esc { (-1.3, w.hw + 0.05) } else { (0.0, 0.0) };
             let sc = s.world(u, w.v + off);
-            self.spaces.push(Space { c: sc, yaw, hx: w.hw, hz: run * 0.5, y0: w.y, y1: s.yc, clear: 3.0, kind: PLAT_STAIR, level: 1, open_start: false });
+            self.spaces.push(Space { c: sc, yaw, hx: w.hw, hz: run * 0.5, y0: w.y, y1: s.yc, clear: 3.0, kind: PLAT_STAIR, level: 1, open_start: false, outline: None });
             if w.esc {
                 let ec = s.world(u, w.v + eoff);
                 self.features.extend_from_slice(&[F_ESCALATOR, ec[0], w.y, ec[1], yaw, run, rise]);
@@ -705,7 +705,7 @@ impl Underground {
                 p = go(p, x.landing);
                 path.push(p);
             }
-            self.spaces.push(Space { c: go(p, x.run * 0.5), yaw, hx: x.hw, hz: x.run * 0.5, y0: y, y1: y + rise, clear: 3.0, kind: EXIT_STAIR, level: 0, open_start: k == 0 });
+            self.spaces.push(Space { c: go(p, x.run * 0.5), yaw, hx: x.hw, hz: x.run * 0.5, y0: y, y1: y + rise, clear: 3.0, kind: EXIT_STAIR, level: 0, open_start: k == 0, outline: None });
             p = go(p, x.run);
             path.push(p);
         }

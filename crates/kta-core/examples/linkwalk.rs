@@ -4,7 +4,7 @@
 // with 1 if any pair is not joined, or one the table joins inside the gates only through them.
 //   cargo run --release -p kta-core --example linkwalk -- web/public/data/tiles seoul [station ...]
 // MIDDLE=1: also from the middle of each platform to the middle of the other (slow).
-// WAYS=<file>: also writes every way walked (x, floor, z), for tools/checks/transferfare.mjs.
+// WAYS=<file>: also writes every way walked (x, floor, z), for tools/checks/transfers.mjs.
 // WALKS=<file>: also writes the walks of the table's links, for examples/linkplan.
 use kta_core::station_links::{station_row, Kind};
 use kta_core::{data, subway};
@@ -164,7 +164,9 @@ fn main() {
     subway::settle_entrances(&mut m.entrances);
     subway::Underground::settle_against_halls(&mut m);
     let mut u = subway::Underground::new(&m);
-    let (all, all_gates) = (u.spaces.clone(), u.gates.clone());
+    // (transfer gates open to any card that is in: they do not count as leaving)
+    let shut: Vec<_> = u.gates.iter().filter(|g| !g.transfer).cloned().collect();
+    let (all, all_gates) = (u.spaces.clone(), shut);
     // the interchanges: boxes of one name within 600 m
     let boxes: Vec<(String, u8, [f32; 2], f32)> = u.features.chunks(7).filter(|f| f[0] == subway::F_STATION).map(|f| (subway::depth_key(&m.names[f[6] as usize]), f[5] as u8, [f[1], f[3]], f[2])).collect();
     let middles = std::env::var_os("MIDDLE").is_some();

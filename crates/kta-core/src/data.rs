@@ -356,6 +356,8 @@ pub struct MapData {
     /// The land's heights, where the screen has them (crate::terrain): the decks are laid straight
     /// over its dips. None: a flat map. Never stored in tiles.
     pub land: Option<std::sync::Arc<crate::terrain::Terrain>>,
+    /// The stations with a plan of their real shape, and their exits (crate::station_shape).
+    pub plans: Option<std::sync::Arc<crate::station_shape::Plans>>,
     /// Outlines of the islands inside the roundabouts (crate::lanes::islands), found once the map
     /// is whole; never stored in tiles.
     pub islands: Vec<Vec<[f32; 2]>>,
@@ -731,7 +733,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
     if !road_ext.is_empty() {
         road_ext.resize(roads.len(), RoadExt::default());
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, up_exits: Vec::new(), islands: Vec::new(), streams: None })
+    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, plans: None, up_exits: Vec::new(), islands: Vec::new(), streams: None })
 }
 
 fn q(v: f32) -> i16 {

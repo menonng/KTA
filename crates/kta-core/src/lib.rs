@@ -35,6 +35,7 @@ pub mod station_linkplan;
 pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
+pub mod station_shape;
 pub mod storey;
 pub mod stream;
 pub mod streets;
@@ -276,6 +277,14 @@ impl WorldBoot {
     /// The land's heights, before the stages run: the road decks are laid over them.
     pub fn set_land(&mut self, t: terrain::Terrain) {
         self.map.land = Some(std::sync::Arc::new(t));
+    }
+
+    /// The stations with a plan of their real shape (crate::station_shape), before the stages run.
+    /// Returns what was wrong with those that could not be read.
+    pub fn set_stations(&mut self, text: &str) -> Vec<String> {
+        let (list, bad) = station_shape::read_good(text);
+        station_shape::set_plans(&mut self.map, list);
+        bad
     }
 
     /// The streams' channels (crate::channel), before the stages run and after `set_land`: what
