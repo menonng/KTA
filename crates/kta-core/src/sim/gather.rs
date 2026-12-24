@@ -62,6 +62,8 @@ pub(super) struct Gather {
     stays: Vec<Stay>,
     asks: Vec<(u32, u32)>,
     turn: usize,
+    /// Who would like to go on (`gather_people` finds the way out).
+    outs: Vec<u32>,
 }
 
 impl Crowd {
@@ -135,6 +137,26 @@ impl Crowd {
             let p = self.gather.spots[k].p;
             self.gather.spots[k].behind = dist(p, c) > 25.0 && grid.raycast([c[0], 1.6, c[1]], [p[0], 1.6, p[1]]) < 0.98;
         }
+        // Out between the others, straight back or to a side; a moment later if nobody lets them.
+        for n in 0..self.gather.outs.len() {
+            let i = self.gather.outs[n] as usize;
+            let mut r = self.gather.stays[i];
+            let Some(s) = self.gather.spots.get(r.spot as usize).copied().filter(|_| self.agents[i].mode == GATHER && r.st == STAY) else { continue };
+            let d = [s.enter[0] - s.p[0], s.enter[1] - s.p[1]];
+            let l = (d[0] * d[0] + d[1] * d[1]).sqrt().max(0.01);
+            let k = l.max(1.9) / l;
+            let home = self.walk_pos(&self.agents[i]).0;
+            let way = [0.0f32, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6].into_iter().map(|a| {
+                let (sn, cs) = a.sin_cos();
+                [r.pos[0] + (d[0] * cs - d[1] * sn) * k, r.pos[1] + (d[0] * sn + d[1] * cs) * k]
+            });
+            if let Some(q) = way.into_iter().find(|&q| self.way_clear(grid, r.pos, q, r.spot as usize) && self.way_clear(grid, q, home, r.spot as usize)) {
+                r.pts = [home, q, r.pos, r.pos];
+                (r.n, r.k, r.st) = (3, 2, BACK);
+                self.gather.stays[i] = r;
+            }
+        }
+        self.gather.outs.clear();
         for n in 0..self.gather.asks.len() {
             let (i, k) = (self.gather.asks[n].0 as usize, self.gather.asks[n].1 as usize);
             let mut who = [(i, k); 4];
@@ -248,7 +270,11 @@ impl Crowd {
                 r.left -= dt;
             }
             want = Some(r.pts[r.n - 1]);
-            if r.left <= 0.0 || scared || spot.is_none() {
+            if r.left <= 0.0 {
+                self.gather.outs.push(i as u32);
+            }
+            // (nobody lets them out: past the others after all)
+            if r.left <= -12.0 || scared || spot.is_none() {
                 r.st = BACK;
                 r.k = r.n - 1;
                 want = None;

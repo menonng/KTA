@@ -53,14 +53,29 @@ fn main() {
     w.spawn(f(8, x - 40.0), f(9, z + 40.0));
     let (mut full, mut frames, mut near, mut through, mut most) = (0usize, 0usize, f32::MAX, 0usize, 0usize);
     let dt = 1.0 / 30.0;
+    // (who brushed past whom lately: did they come to stand here, had they just left)
+    let (mut last_on, mut brush) = (vec![-1i32; crowd], Vec::<(usize, i32)>::new());
+    let (mut come, mut leave, mut pass) = (0, 0, 0);
     for n in 0..(8.0 * 60.0 / dt) as usize {
         w.crowd.clock = n as f32 * dt;
         w.step(dt, 0, [0.0, 1.0]);
+        let n = n as i32;
         let c = &w.crowd;
         let on: Vec<usize> = c.gathered().chunks_exact(4).map(|q| q[0] as usize).collect();
         if n % 1800 == 0 {
             println!("{:.0} min: {} standing", n as f32 * dt / 60.0, on.len());
         }
+        on.iter().for_each(|&i| last_on[i] = n);
+        brush.retain(|&(j, t)| {
+            if last_on[j] > t {
+                come += 1;
+            } else if n - t > 450 {
+                pass += 1;
+            } else {
+                return true;
+            }
+            false
+        });
         if n < 1800 {
             continue;
         }
@@ -76,9 +91,15 @@ fn main() {
                     near = near.min(d);
                 } else if j != i && d < 0.35 {
                     through += 1;
+                    if last_on[j] >= 0 && n - last_on[j] < 300 {
+                        leave += 1;
+                    } else {
+                        brush.push((j, n));
+                    }
                 }
             }
         }
     }
     println!("standing {:.1} of 12 (most {most}), closest two {near:.2} m apart, passers-by within 0.35 m of someone standing {:.2} % of the time", full as f32 / frames as f32, 100.0 * through as f32 / frames as f32);
+    println!("of those (frames): coming to stand {come}, just leaving {leave}, passing {pass}");
 }
