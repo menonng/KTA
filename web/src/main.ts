@@ -2677,6 +2677,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     seats: () => seats.state(),
     /** Street singers, food carts, people waiting (sim/gather.ts). */
     gather: () => gather.state(),
+    /** The crowd's renderer (bodies, layers), for tools. */
+    crowd: () => people,
     /** Bodies and faces among those within r m (render/humans.ts `spread`). */
     likeness: (x: number, z: number, r?: number) => people.likeness(crowdView(), x, z, r),
     regard,
