@@ -696,8 +696,9 @@ impl Crowd {
                     skip: 0.0,
                 });
             }
-            // Friends, couples and colleagues: about a quarter walk in pairs, some in threes
-            // (the next one or two indices keep up with the first, side by side); a few run.
+            // Friends, couples and colleagues: half of the people are out in pairs, threes and a few
+            // fours (the next indices keep up with the first, side by side; a fourth a step
+            // behind); a few run.
             let mut i = 0;
             while i < agents.len() {
                 let r = rng(&mut s);
@@ -706,11 +707,17 @@ impl Crowd {
                     i += 1;
                     continue;
                 }
-                if r < 0.3 && i + 1 < agents.len() {
-                    let three = rng(&mut s) < 0.3 && i + 2 < agents.len();
+                if r < 0.35 && i + 1 < agents.len() {
+                    let more = rng(&mut s);
                     let side = if rng(&mut s) < 0.5 { 1.0 } else { -1.0 };
                     let lead = agents[i];
-                    let gaps: &[f32] = if three { &[0.62, -0.62] } else { &[0.6] };
+                    let gaps: &[f32] = if more < 0.11 && i + 3 < agents.len() {
+                        &[0.62, -0.62, 0.32]
+                    } else if more < 0.38 && i + 2 < agents.len() {
+                        &[0.62, -0.62]
+                    } else {
+                        &[0.6]
+                    };
                     for (k, g) in gaps.iter().enumerate() {
                         let f = &mut agents[i + 1 + k];
                         *f = Agent { lead: i as u32, gap: g * side, phase: lead.phase + 0.37 * (k + 1) as f32, ..lead };
@@ -876,7 +883,7 @@ impl Crowd {
             return false;
         }
         let k = |j: usize| self.agents.get(j).is_some_and(|b| b.lead == l as u32) || self.agents.iter().any(|b| b.child && b.lead == l as u32);
-        if k(l + 1) || self.agents[i + 1..].iter().take(2).any(|b| b.lead == i as u32) {
+        if k(l + 1) || self.agents[i + 1..].iter().take(3).any(|b| b.lead == i as u32) {
             return false;
         }
         let speed = self.agents[i].speed.min(self.agents[l].speed);
@@ -1600,13 +1607,18 @@ impl Crowd {
         }
         let mut lat = la.lateral + a.gap;
         let mut t = la.t;
+        // (the fourth of a party: a step behind the others)
+        let fourth = !a.child && i == l + 3;
+        let len = dist(self.paths[la.path][la.seg], self.paths[la.path][la.seg + 1]).max(0.01);
+        if fourth {
+            t = (la.t - la.dir * 0.95 / len).clamp(0.0, 1.0);
+        }
         // (nor where the place beside them is on the roadway: a narrow pavement, a street's mouth)
         let kerb = !a.child && self.streets().is_some_and(|s| s.inside(self.walk_pos(&Agent { lateral: lat, dodge: la.dodge, ..la }).0));
         if lat.abs() > w + 0.05 || kerb {
             // No room abreast on a narrow lane: one walks behind the other.
             lat = la.lateral;
-            let len = dist(self.paths[la.path][la.seg], self.paths[la.path][la.seg + 1]).max(0.01);
-            let back = if !a.child && i == l + 2 { 1.7 } else { 0.85 };
+            let back = if fourth { 2.55 } else if !a.child && i == l + 2 { 1.7 } else { 0.85 };
             t = (la.t - la.dir * back / len).clamp(0.0, 1.0);
         }
         a.path = la.path;
@@ -2136,7 +2148,8 @@ mod tests {
         let mut c = Crowd::new(&m, 3, 11);
         c.set_doors(vec![Door { p: [50.0, 3.0], kind: DOOR_SUBWAY }]);
         let mut down = None;
-        for _ in 0..20000 {
+        // (this seed makes one party of the three: one of them decides, so it takes a while)
+        for _ in 0..60000 {
             c.step(0.05, None);
             if let Some(e) = c.events.chunks_exact(4).next() {
                 down = Some(e[0] as usize);

@@ -431,9 +431,9 @@ impl Crowd {
     fn spot(&mut self, st: &Streets, i: usize, x: i32, e: P2, h: P2, hl: f32) -> P2 {
         let mut best = (e, -1.0f32);
         // (company stands beside them: room for them too)
-        let mut gaps = [0.0f32; 3];
+        let mut gaps = [0.0f32; 4];
         let mut n = 1;
-        for b in self.agents.iter().filter(|b| b.lead == i as u32 && b.lead != NO_LEAD).take(2) {
+        for b in self.agents.iter().filter(|b| b.lead == i as u32 && b.lead != NO_LEAD).take(3) {
             gaps[n] = -b.gap * self.trips[i].goal.dir;
             n += 1;
         }
@@ -745,6 +745,10 @@ impl Crowd {
                     back = -0.75;
                 }
             }
+        }
+        // (the fourth of a party behind the others)
+        if !a.child && i == l + 3 {
+            back -= 0.95;
         }
         let to = off(lt.pos, h, g, back);
         let d = sub(to, me);
