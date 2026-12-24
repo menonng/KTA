@@ -2587,7 +2587,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // night variants too, so the first dusk does not stall.
     signsReady: Promise.all([signsReady, modelsReady, kinds.texturesReady])
       .then(() => framesDrawn)
-      .then(() => precompile()),
+      .then(() => (params.has('nowarm') ? undefined : precompile())), // (?nowarm: for pictures on a slow machine)
     modelSpots: (m: number) => models.list(m).map((it) => ({ x: it.x, z: it.z, yaw: it.yaw })),
     carShow: (x: number, z: number, yaw: number, gap = 3.2, types = [0, 1, 2, 3, 4, 5]) => {
       showCars.length = 0;

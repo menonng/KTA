@@ -11,6 +11,7 @@ import { snowTop } from '../topsnow';
 import { NIGHT_MIX } from '../nightlight';
 import { levelInstance, terrainOn } from '../terrain';
 import { L } from './tex';
+import { OPENINGS, OPENINGS_BAY } from '../openings';
 
 /** Floats per instance record: x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, layer offset. */
 export const STRIDE = 14;
@@ -42,10 +43,19 @@ varying vec2 vKFade;
 varying float vKLit;
 varying float vKGlow;
 `;
+/** In an instance's part mask: a bay of a shop front's joinery, not drawn where the shop is a real
+ * room with a front of its own (render/openings.ts). */
+export const FRONT_BIT = 32768;
 // Stretch by the instance size; parts not in the instance's mask collapse to a point.
 const KIT_BEGIN = /* glsl */ `
 vec3 transformed = position + aAnchor * aKS.xyz;
 if (aM.z > 0.5 && mod(floor(aKS.w / exp2(aM.z - 1.0) + 0.001), 2.0) < 0.5) transformed = vec3(0.0);
+`;
+const KIT_FRONT = /* glsl */ `
+if (mod(floor(aKS.w / ${FRONT_BIT}.0 + 0.00001), 2.0) > 0.5) {
+  vec3 kBm = (instanceMatrix * vec4(aKS.x * 0.5, 0.0, 0.0, 1.0)).xyz;
+  if (kOpenBay(kBm.xz, aKS.x * 0.5)) transformed = vec3(0.0);
+}
 `;
 const KIT_UV = /* glsl */ `
 {
@@ -128,9 +138,10 @@ function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4, night: { value: nu
     s.uniforms.uKitWet = SURFACE.uWet;
     s.uniforms.uKitNight = night;
     s.uniforms.uNightMix = NIGHT_MIX;
+    Object.assign(s.uniforms, OPENINGS);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${KIT_VERT_PARS}`)
-      .replace('#include <begin_vertex>', KIT_BEGIN)
+      .replace('#include <common>', `#include <common>\n${KIT_VERT_PARS}\n${OPENINGS_BAY}`)
+      .replace('#include <begin_vertex>', KIT_BEGIN + KIT_FRONT)
       .replace('#include <uv_vertex>', '#include <uv_vertex>')
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${KIT_UV}`);
     s.fragmentShader = s.fragmentShader

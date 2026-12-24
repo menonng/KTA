@@ -17,7 +17,7 @@
 import type { Game } from '../../wasm/kta_wasm.js';
 import { L } from './tex';
 import { T } from './parts';
-import { STRIDE, type KitLayer } from './layer';
+import { FRONT_BIT, STRIDE, type KitLayer } from './layer';
 import { FACADE_ROWS } from '../facadetable';
 import { padKeyOf, padOf, padOverride, terrainOn, terrainT } from '../terrain';
 import { boxSurface, type Climb, type Surface } from '../../play/climb';
@@ -281,7 +281,7 @@ function inPoly(x: number, z: number, p: Float32Array, n: number) {
 /** Instance records of one building, per part type (typed once planned: copied fast). */
 type Plan = Map<number, number[] | Float32Array>;
 /** The part types the façade planner fills (handed to the layer in this order). */
-const ASSEMBLED = [T.FRAME, T.BARS, T.AC, T.BALCONY, T.RAIL, T.PIPE, T.FIT, T.EMETER, T.PRAIL, T.AWNING, T.SLAB, T.ENTRY, T.VNAME, T.BANNER, T.SHUTTER, T.BAY, T.EDGE];
+const ASSEMBLED = [T.FRAME, T.BARS, T.AC, T.BALCONY, T.RAIL, T.PIPE, T.FIT, T.EMETER, T.PRAIL, T.AWNING, T.SLAB, T.ENTRY, T.VNAME, T.BANNER, T.SHUTTER, T.BAY, T.EDGE, T.FRONT];
 /** Those that stand well out from the wall (0.3 m and more): level across their depth too. */
 const DEEP = new Set<number>([T.AC, T.BALCONY, T.RAIL, T.AWNING, T.ENTRY, T.BAY, T.PRAIL]);
 
@@ -290,6 +290,17 @@ function put(p: Plan, t: number, x: number, y: number, z: number, yaw: number, p
   if (!a) p.set(t, (a = []));
   a.push(x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, lo);
 }
+
+/** The makes of shop-front joinery: share (running total), layer, tint, how many have small panes
+ * and plants on the sill. After the photographs of 어울마당로 and its side streets: dark steel first. */
+const FRONTS: { to: number; layer: number; c: [number, number, number]; panes: number; plants: number }[] = [
+  { to: 0.42, layer: L.PAINT, c: [0.16, 0.165, 0.175], panes: 0.25, plants: 0.2 },
+  { to: 0.64, layer: L.WOOD, c: [0.62, 0.46, 0.34], panes: 0.55, plants: 0.45 },
+  { to: 0.8, layer: L.SASH, c: [1.0, 1.0, 1.0], panes: 0, plants: 0.05 },
+  { to: 0.9, layer: L.PAINT, c: [1.15, 1.14, 1.1], panes: 0.35, plants: 0.4 },
+  { to: 0.96, layer: L.PAINT, c: [0.2, 0.31, 0.26], panes: 0.5, plants: 0.4 },
+  { to: 2, layer: L.PAINT, c: [0.42, 0.15, 0.13], panes: 0.4, plants: 0.15 },
+];
 
 const GRID = 32;
 /** The relief parts (bay windows, portals and steps, base bands, sign bands, copings, cornices,
@@ -715,6 +726,40 @@ export class FacadeKit {
         const v = Math.floor(kH1(f(si * 3.1 + mul(s, 0.53))) * 4);
         const proj = 1.05 + 0.4 * kH1(f(si * 2.3 + s));
         put(p, T.AWNING, x, 2.98, z, yawOf(w), 0, 0, uw - 0.35, 0, proj, 0, 1, 1, 1, v);
+      }
+    }
+
+    yield;
+    // ---- shop fronts: joinery over the painted glazing, a make for each shop (the shader's shop is
+    // nB bays wide): slim black steel, varnished wood with small panes, silver or white aluminium,
+    // deep green or dark red paint; one bay of each has the door, some a mat, plants, a light strip.
+    if (RELIEF && level >= 2) {
+      const pave = (x: number, z: number) => this.game.contact_at(x, z, 0.12)[0] === 0;
+      for (const w of W) {
+        if (!w.shop || w.len < 1.2) continue;
+        const k0 = Math.ceil(w.u0 / lk.mw - 0.03), k1 = Math.floor(w.u1 / lk.mw - 0.03) - 1;
+        for (let k = k0; k <= k1 + 1; k++) {
+          const shop = Math.floor(k / lk.nB), h = (q: number) => kHc(s, shop, 0, 841 + q);
+          const M = FRONTS.find((m) => (h(0) < m.to))!;
+          const u = (k + 0.035) * lk.mw;
+          if (u - 0.05 < w.u0 || u + 0.05 > w.u1) continue;
+          const [x, z] = at(w, u);
+          const t = 0.9 + 0.2 * h(1);
+          let mask = 1 | FRONT_BIT, glow = 0;
+          if (k <= k1) {
+            const n = k - shop * lk.nB, door = n === (h(2) < 0.5 ? Math.floor(lk.nB / 2) : h(3) < 0.5 ? 0 : lk.nB - 1);
+            mask |= 2 | 8 | (door ? 32 : 4);
+            if (!door && h(4) < M.panes) mask |= 16;
+            if (door && h(5) < 0.55) mask |= 64;
+            if (h(6) < 0.5) {
+              mask |= 128;
+              glow = h(7) < 0.62 ? 1 : 2;
+            }
+            if (!door && h(8) < M.plants && pave(...at(w, u + lk.mw / 2).map((v, i) => v + (i ? w.nz : w.nx) * 0.3) as [number, number])) mask |= 256;
+          }
+          put(p, T.FRONT, x, 0, z, yawOf(w), 0, 0, k <= k1 ? lk.mw : 0.1, 0, glow, mask, M.c[0] * t, M.c[1] * t, M.c[2] * t, M.layer - L.PAINT);
+        }
+        yield;
       }
     }
 

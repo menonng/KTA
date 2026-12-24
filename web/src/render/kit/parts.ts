@@ -1448,6 +1448,56 @@ function edgeProfile(lod: number) {
   return k.build();
 }
 
+/**
+ * One bay of a shop front in real joinery, over the flat one the shader paints (world.ts: posts at
+ * every `mw`, glass from 0.35 to 2.7 m). Origin: the wall at the ground, on the bay's first post;
+ * +x to the next one, stretched to the instance's width. Parts: 1 the post, 2 head and sill rails,
+ * 3 the panel under the glass, 4 a transom bar, 5 small panes, 6 a glazed door leaf with its pull,
+ * closer rail and threshold, 7 a mat before it, 8 a strip of light under the head (size z: its
+ * colour, layer.ts), 9 a box of plants on the sill. The frame is the instance's layer offset over
+ * L.PAINT, tinted. Bit 16 (32768): left out where the shop is a real room (layer.ts FRONT_BIT).
+ */
+function shopFront(lod: number) {
+  const k = new KB().s({ layer: L.PAINT, mode: 10, part: 1, ao: 1 });
+  const A: V3 = [0, 0, 0], B: V3 = [1, 0, 0];
+  const run = (y0: number, y1: number, z: number, x0 = 0.05, x1 = -0.05, z0 = 0) => k.box([x0, y0, z0], [x1, y1, z], { a0: A, a1: B, skip: 'zxX', aoBottom: 0.85 });
+  k.box([-0.05, 0, 0], [0.05, 2.82, 0.075], { skip: 'z', aoBottom: 0.6 });
+  k.s({ part: 2 });
+  run(2.66, 2.82, 0.1, -0.05, 0.05);
+  run(0.3, 0.37, 0.09);
+  k.s({ part: 3 });
+  run(0.0, 0.1, 0.075);
+  run(0.1, 0.3, 0.05);
+  k.s({ part: 4 });
+  run(2.1, 2.16, 0.055);
+  if (lod > 0) return k.build();
+  k.s({ part: 5 });
+  run(1.0, 1.035, 0.04);
+  run(1.55, 1.585, 0.04);
+  for (const q of [1 / 3, 2 / 3]) k.box([-0.016, 0.37, 0], [0.016, 2.1, 0.038], { a0: [q, 0, 0], a1: [q, 0, 0], skip: 'zyY' });
+  // the door: stiles and rails, a stainless kick plate, a long pull, the sill plate on the ground
+  k.s({ part: 6 });
+  k.box([0.07, 0.03, 0.01], [0.13, 2.1, 0.06], { skip: 'z' }).box([-0.13, 0.03, 0.01], [-0.07, 2.1, 0.06], { a0: B, a1: B, skip: 'z' });
+  run(2.02, 2.1, 0.06, 0.13, -0.13, 0.01);
+  k.s({ layer: L.HAIRLINE, mode: 0 });
+  run(0.03, 0.36, 0.062, 0.13, -0.13, 0.01);
+  k.tube([[-0.2, 0.72, 0.115], [-0.2, 1.62, 0.115]], 0.016, 8, { a: [B, B] });
+  for (const y of [0.8, 1.54]) k.box([-0.21, y, 0.05], [-0.19, y + 0.02, 0.115], { a0: B, a1: B, skip: 'zZ' });
+  k.s({ layer: L.STAINLESS });
+  k.box([0.05, 0, 0], [-0.05, 0.025, 0.16], { a0: A, a1: B, skip: 'zy' });
+  k.s({ layer: L.RUBBER, part: 7 });
+  k.box([0.12, 0.0, 0.24], [-0.12, 0.022, 0.86], { a0: A, a1: B, skip: 'y' });
+  k.s({ layer: L.LENS, mode: 3, part: 8 });
+  k.plane([[0.06, 2.655, 0.03], [-0.06, 2.655, 0.03], [-0.06, 2.63, 0.095], [0.06, 2.63, 0.095]].reverse() as V3[], [0, -0.93, 0.36], [[0, 1], [1, 1], [1, 0], [0, 0]], true, [A, B, B, A]);
+  // plants: a trough on brackets, leaves in two rows
+  k.s({ layer: L.WOOD, mode: 0, part: 9 });
+  k.box([0.12, 0.16, 0.08], [-0.12, 0.38, 0.27], { a0: A, a1: B, skip: 'Y', aoBottom: 0.6 });
+  k.s({ layer: L.SOIL }).plane([[0.13, 0.35, 0.26], [-0.13, 0.35, 0.26], [-0.13, 0.35, 0.09], [0.13, 0.35, 0.09]], [0, 1, 0], [[0, 0], [1, 0], [1, 0.2], [0, 0.2]], false, [A, B, B, A]);
+  k.s({ layer: L.LEAF, mode: 1 });
+  for (const [z, h, u] of [[0.21, 0.3, 0], [0.13, 0.42, 0.37]] as const) k.plane([[0.1, 0.32, z], [-0.1, 0.32, z], [-0.1, 0.32 + h, z + 0.03], [0.1, 0.32 + h, z + 0.03]], [0, 0.5, 0.86], [[u, 0], [u + 3, 0], [u + 3, 1], [u, 1]], true, [A, B, B, A]);
+  return k.build();
+}
+
 /** All part types in the order the planners index them. */
 export const T = {
   FRAME: 0,
@@ -1476,6 +1526,7 @@ export const T = {
   SHUTTER: 23,
   BAY: 24,
   EDGE: 25,
+  FRONT: 26,
 } as const;
 
 /** Ring radius (m) the façade parts are drawn to; the far LODs of the big parts reach `far`. */
@@ -1509,6 +1560,7 @@ export function partTypes(ring: number, far: number, low: boolean): PartType[] {
     { name: 'shutter', lods: [{ geom: shutter(0), far: near }, { geom: shutter(1), far: r * 1.5 }], shadow: 0 },
     { name: 'bay', lods: [{ geom: bay(0), far: near }, { geom: bay(1), far: r }, { geom: bay(2), far: far * 0.7 }], shadow: 1 },
     { name: 'edge', lods: [{ geom: edgeProfile(0), far: near }, { geom: edgeProfile(1), far: far * 0.8 }], shadow: 0 },
+    { name: 'front', lods: [{ geom: shopFront(0), far: near }, { geom: shopFront(1), far: r }], shadow: -1, fadeOut: 6 },
   ];
   if (low) {
     // retro tiers: the poles and the rooftop tanks and towers, at their simplest
