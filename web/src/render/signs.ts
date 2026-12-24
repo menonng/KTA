@@ -11,6 +11,8 @@ import * as THREE from 'three';
 import { detail } from './detail';
 import { snowTop } from './topsnow';
 import { ktx2Loader } from './ktx2';
+import type { SignHd } from './signhd';
+import { HD_VERTEX, type NearSign } from './signhdglsl';
 import { Q } from '../settings';
 import { coverOf, makeSignFill, signBuildings, type CoverWalls, type FillBld, type FillSign, type SurveyedLook } from './signfill';
 
@@ -150,20 +152,26 @@ float sN(vec2 p) {
   return mix(mix(sH2(i), sH2(i + vec2(1.0, 0.0)), f.x), mix(sH2(i + vec2(0.0, 1.0)), sH2(i + vec2(1.0, 1.0)), f.x), f.y);
 }`;
 
+/** Pages to a label in the instance's first number. */
+const LABEL = 64;
+
 function signMaterial(night: { value: number }, atlasSize: number) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.0 });
   const tSigns = { value: null as THREE.Texture | null };
+  const tHd = { value: null as THREE.Texture | null }, tHdAt = { value: null as THREE.Texture | null };
+  const hd = Q.signHd > 0;
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
     s.uniforms.tSigns = tSigns;
+    if (hd) (s.uniforms.tHd = tHd), (s.uniforms.tHdAt = tHdAt);
     s.uniforms.uSize = { value: atlasSize };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nattribute vec4 aInfo;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSUv = uv;\nvRect = aRect;\nvInfo = aInfo;\nvSeed = float(gl_InstanceID);');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nattribute vec4 aInfo;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;' + (hd ? HD_VERTEX : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSUv = uv;\nvRect = aRect;\n// (aInfo.x: the page and the label, LABEL of them to a page)\nvInfo = vec4(mod(aInfo.x, ' + LABEL + '.0), aInfo.yzw);\nvSeed = float(gl_InstanceID);' + (hd ? '\nkHd(floor(aInfo.x / ' + LABEL + '.0), vRect, vInfo);' : ''));
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tSigns;\nuniform float uNight;\nuniform float uSize;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\n${HASH}`,
+        `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tSigns;\n${hd ? 'uniform sampler2DArray tHd;' : ''}\nuniform float uNight;\nuniform float uSize;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\n${HASH}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -184,7 +192,7 @@ function signMaterial(night: { value: number }, atlasSize: number) {
         // Awning fabric is constant along v and seen at grazing angles: pick the
         // mip from u alone so the stripes stay crisp without anisotropic filtering.
         if (vInfo.w < 0.0) { gdx.y *= 0.1; gdy.y *= 0.1; }
-        vec4 sc = textureGrad(tSigns, vec3(auv, vInfo.x), gdx, gdy);
+        vec4 sc = ${hd ? 'vInfo.x < 0.0 ? textureGrad(tHd, vec3(auv, -vInfo.x - 1.0), gdx, gdy) : ' : ''}textureGrad(tSigns, vec3(auv, vInfo.x), gdx, gdy);
         float op = min(sc.a * 2.0, 1.0);
         float em = max(sc.a * 2.0 - 1.0, 0.0);
         vec2 tp = auvR * uSize;
@@ -200,8 +208,8 @@ function signMaterial(night: { value: number }, atlasSize: number) {
       )
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEm * mix(0.3, 2.4, uNight); // (night: lit signs are what lights a Seoul street)');
   };
-  m.customProgramCacheKey = () => 'kta-signs-5';
-  return { m, tSigns };
+  m.customProgramCacheKey = () => `kta-signs-6${hd ? 'h' : ''}`;
+  return { m, tSigns, tHd, tHdAt };
 }
 
 /**
@@ -215,7 +223,8 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   const CELL = 128;
   const keyOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
   const group = new THREE.Group();
-  const { m: mat, tSigns } = signMaterial(night, atlas.size);
+  const hdOn = Q.signHd > 0;
+  const { m: mat, tSigns, tHd, tHdAt } = signMaterial(night, atlas.size);
   const boxMat = snowTop(detail(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.15 }), { kind: 'paint', amount: 0.7 }));
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2);
@@ -227,7 +236,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3();
   // Mount 6 (roller shutters) are models, not artwork.
-  const cells = new Map<string, { x: number; z: number; list: SignInst[]; meshes: THREE.Object3D[] | null; faces: number; boxes: number }>();
+  const cells = new Map<string, { x: number; z: number; list: SignInst[]; meshes: THREE.Object3D[] | null; faces: number; boxes: number; at?: Float32Array }>();
   for (const s of all) {
     if (s.mount === 6) continue;
     const k = keyOf(s.x, s.z);
@@ -376,7 +385,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       const info = new Float32Array(list.length * 4);
       list.forEach((f, i) => {
         rect.set(f.rect ?? f.meta.r, i * 4);
-        info.set([f.meta.l, f.w, f.h, f.iw ?? f.meta.iw], i * 4);
+        info.set([f.meta.l + f.label * LABEL, f.w, f.h, f.iw ?? f.meta.iw], i * 4);
       });
       geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4).onUpload(dropArray));
       geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4).onUpload(dropArray));
@@ -545,7 +554,9 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       out.push(dm);
       boxCount += discs.length;
     }
-    return { out, faceCount, boxCount };
+    const at = new Float32Array(hdOn ? input.length * 4 : 0);
+    if (hdOn) input.forEach((s, i) => at.set([s.x, s.y + ((s as FillSign).base === undefined ? 0 : (s as FillSign).base! - terrainT(s.x, s.z)), s.z, s.label], i * 4));
+    return { out, faceCount, boxCount, at };
   }
   group.matrixAutoUpdate = false;
 
@@ -563,6 +574,23 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     radius: 700,
     setTexture(tex: THREE.Texture) {
       tSigns.value = tex;
+    },
+    /** The signs near the camera at full size (render/signhd.ts). */
+    setHd(h: SignHd) {
+      tHd.value = h.tex;
+      tHdAt.value = h.at;
+    },
+    /** The signs built within r of a place, with their distance. */
+    near(x: number, y: number, z: number, r: number): NearSign[] {
+      const out: NearSign[] = [];
+      for (const c of cells.values()) {
+        if (!c.meshes || !c.at || Math.abs(c.x - x) > r + CELL / 2 + 2 || Math.abs(c.z - z) > r + CELL / 2 + 2) continue;
+        for (let i = 0; i < c.at.length; i += 4) {
+          const d = Math.hypot(c.at[i] - x, c.at[i + 1] - y, c.at[i + 2] - z);
+          if (d < r) out.push({ label: c.at[i + 3], d });
+        }
+      }
+      return out;
     },
     /** The core's buildings, which the signs are planned by (render/signfill.ts): before the first
      * cells are built. `all`: the game has settled the signs for every overlay that comes after
@@ -630,6 +658,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         c.meshes = b.out;
         c.faces = b.faceCount;
         c.boxes = b.boxCount;
+        c.at = b.at;
         for (const m of b.out) group.add(m);
         n++;
       }
@@ -722,6 +751,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         c.meshes = b.out;
         c.faces = b.faceCount;
         c.boxes = b.boxCount;
+        c.at = b.at;
         for (const m of b.out) group.add(m);
         faceCount += b.faceCount;
         boxCount += b.boxCount;

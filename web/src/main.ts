@@ -414,6 +414,14 @@ async function boot() {
     signLayer.setTexture(tex);
     signTexBytes = bytes;
   });
+  // the signs next to the camera again at full size, once everything else is in (render/signhd.ts)
+  let signHd: import('./render/signhd').SignHd | null = null;
+  if (Q.signHd > 0)
+    void signsReady.then(async () => {
+      const { SignHd } = await import('./render/signhd');
+      signHd = new SignHd(renderer, atlas, here.id);
+      if (signHd.on) signLayer.setHd(signHd);
+    });
   await pause('거리 소품');
   const street = buildStreetDetails(game, scene, env.night);
   const props = new PropStreamer(game, memory, scene, env.night);
@@ -2733,6 +2741,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     parkedSpots: () => carLayer.parkedCars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t })),
     movingCars: () => traffic.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t, v: c.v })),
     signList: () => signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw, v: g.vertical, st: atlas.signs[g.label]?.st })),
+    get signHd() {
+      return signHd;
+    }, // .info
     signLayer, // .fill, .cover(x, z, r): upper-floor and rooftop signs (render/signfill.ts)
   };
   Object.assign(api, { scene, game, bm, guard, play, shop, fac });
@@ -3566,6 +3577,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     world.stream.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 3);
     mark('ground');
     signLayer.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 2);
+    signHd?.update(now, (r) => signLayer.near(camera.position.x, camera.position.y, camera.position.z, r));
     mark('signs');
     kit?.alley.setHour(hours);
     kit?.update(camera.position, dt);
