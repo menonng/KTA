@@ -125,7 +125,20 @@ fn main() {
         let o = st.secs[k].o[q.side].min(st.secs[k + 1].o[q.side]);
         let way: Vec<[f32; 2]> = if st.form == 0 {
             let l = c.stair_len(q);
-            vec![at(q.s, o + 1.2), at(q.s, o - 1.3), at(q.s + q.dir * 5.0, o - 1.3), at(q.s + q.dir * (l + 2.2), o - 1.3)]
+            // (along the wall, which need not run straight: every 3 m of the flight)
+            let wall = |s: f32| {
+                let k = st.s.partition_point(|&v| v <= s).clamp(1, st.s.len() - 1) - 1;
+                let t = ((s - st.s[k]) / (st.s[k + 1] - st.s[k])).clamp(0.0, 1.0);
+                st.secs[k].o[q.side] * (1.0 - t) + st.secs[k + 1].o[q.side] * t
+            };
+            let mut way = vec![at(q.s, wall(q.s) + 1.2), at(q.s, wall(q.s) - 1.3)];
+            let mut e = 3.0;
+            while e < l + 2.2 {
+                way.push(at(q.s + q.dir * e, wall(q.s + q.dir * e) - 1.3));
+                e += 3.0;
+            }
+            way.push(at(q.s + q.dir * (l + 2.2), wall(q.s + q.dir * (l + 2.2)) - 1.3));
+            way
         } else {
             let p = st.secs[k].profile(1, q.side);
             vec![at(q.s, o + 1.2), at(q.s, o - 1.0), at(q.s, p[5][0] - 1.5)]
@@ -150,6 +163,11 @@ fn main() {
                 }
                 w.step(1.0 / 60.0, input::FWD, [d[0] / l, d[1] / l]);
                 low = low.min(w.player.state[1]);
+                if std::env::var("STAIR").is_ok_and(|v| v == i.to_string()) && t % 20 == 1 && t < 900 {
+                    let q = [w.player.state[0], w.player.state[2]];
+                    let h = c.at(q);
+                    println!("  {t} to {p:.1?} at {q:.1?} y {:.2} bed {:.2?} s {:.1?} d {:.2?} o {o:.2} deck {:?} level {}", w.player.state[1], c.bed(q, w.map.land.as_deref()), h.map(|h| h.s), h.map(|h| h.d), c.deck_at(q, 0.0), w.on_level);
+                }
             }
             if fail {
                 break;

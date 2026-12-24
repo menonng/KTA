@@ -619,13 +619,17 @@ export class Overpass {
     const k = this.cuts;
     for (let q = 0; q < k.length; q += 6) {
       const [cx, cz, ux, uz, hl, hw] = [k[q], k[q + 1], k[q + 2], k[q + 3], k[q + 4], k[q + 5]];
-      const r = Math.hypot(hl, hw);
+      const r = Math.hypot(hl, hw) + 2;
       const i0 = Math.max(0, Math.floor((cx - r - x0) / C)), i1 = Math.min(N - 1, Math.ceil((cx + r - x0) / C));
       const j0 = Math.max(0, Math.floor((cz - r - z0) / C)), j1 = Math.min(N - 1, Math.ceil((cz + r - z0) / C));
       for (let j = j0; j <= j1; j++)
         for (let i = i0; i <= i1; i++) {
           const dx = x0 + (i + 0.5) * C - cx, dz = z0 + (j + 0.5) * C - cz;
-          if (Math.abs(dx * ux + dz * uz) <= hl + 0.3 && Math.abs(-dx * uz + dz * ux) <= hw) d[j * N + i] = 255;
+          // (how far inside, +-2 m in a byte: the edge comes out straight between the texels)
+          const e = Math.min(hw - Math.abs(-dx * uz + dz * ux), hl + 0.75 * C - Math.abs(dx * ux + dz * uz));
+          if (e <= -2) continue;
+          const v = Math.min(255, 128 + e * 63.5);
+          if (v > d[j * N + i]) d[j * N + i] = v;
         }
     }
     const s = this.streams;
