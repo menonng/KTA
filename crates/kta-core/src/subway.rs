@@ -3005,6 +3005,21 @@ impl Underground {
     /// (Only the spaces near i are looked at.)
     fn stair_through_near(&self, near: &[Vec<usize>], i: usize, p: P2) -> bool {
         let s = &self.spaces[i];
+        if self.planned(i) && s.kind != EXIT_STAIR && s.kind != PLAT_STAIR {
+            // (a planned flight leaves a hall or platform through its wall, under its ceiling)
+            let y = s.floor(p);
+            return near[i].iter().filter(|&&j| self.planned(j)).map(|&j| &self.spaces[j]).any(|t| t.contains(p, 0.0) && {
+                let (f, top) = (t.floor(p), t.y0.max(t.y1));
+                if t.y0 != t.y1 && (t.kind == EXIT_STAIR || t.kind == PLAT_STAIR) {
+                    // (one that comes up to end on this floor crosses its edge a head's height
+                    // before its top)
+                    (f > y - 0.1 || (f > y - 2.4 && top > y - 0.3 && top < y + 0.3)) && f < y + s.clear && (f < y + s.clear - 0.3 || top > y + s.clear)
+                } else {
+                    // (a landing half way up)
+                    t.kind == LANDING && f > y + 0.3 && f < y + s.clear
+                }
+            });
+        }
         if s.level != 0 || s.y0 != s.y1 || s.kind == EXIT_STAIR || s.kind == PLAT_STAIR {
             return false;
         }

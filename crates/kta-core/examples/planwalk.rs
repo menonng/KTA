@@ -139,6 +139,58 @@ fn main() {
                 ends.push((format!("line {} side {}", q.line, if side < 0.0 { "a" } else { "b" }), q.line, v));
             }
         }
+        // each stair, exit and gate line by itself, both ways (an escalator alone: its own way)
+        let mut one = |what: String, w: f32, a: [f32; 3], b: [f32; 3], up: bool, down: bool| {
+            for (p, q, on) in [(a, b, up), (b, a, down)] {
+                if on && u.way(&nav, p, q, w * 0.5, w * 0.5).map_or(true, |w| w.len() > 1 && w.windows(2).map(|s| (s[0][0] - s[1][0]).hypot(s[0][2] - s[1][2])).sum::<f32>() > 3.0 * (a[0] - b[0]).hypot(a[2] - b[2]) + 25.0) {
+                    println!("  PIECE {what} cannot be walked from {:.1}, {:.1}, {:.1} to {:.1}, {:.1}, {:.1}", p[0], p[1], p[2], q[0], q[1], q[2]);
+                    if std::env::var_os("WHERE").is_some() && p[1] < q[1] {
+                        // what stands across the straight line between them, a quarter in from each side
+                        let l = (q[0] - p[0]).hypot(q[2] - p[2]).max(0.1);
+                        let d = [(q[0] - p[0]) / l, (q[2] - p[2]) / l];
+                        for off in [-0.25 * w, 0.25 * w] {
+                            let (mut t, mut y) = (0.0f32, p[1]);
+                            while t < l {
+                                let c = [p[0] + d[0] * t - d[1] * off, p[2] + d[1] * t + d[0] * off];
+                                y = u.floor(c, y).unwrap_or(y);
+                                for (g, b, m) in u.solids_near(c, y, 0.16) {
+                                    let (gx, gz) = (g[2] - g[0], g[3] - g[1]);
+                                    if ((gx * d[0] + gz * d[1]) / gx.hypot(gz).max(1e-3)).abs() < 0.7 {
+                                        println!("   P at {t:.1} m, height {y:.2}: {g:.2?} band {b:.2?} at {m:.2}");
+                                    }
+                                }
+                                t += 0.3;
+                            }
+                            println!("   P off {off:.1}: ends at height {y:.2} of {:.2}", q[1]);
+                        }
+                    }
+                }
+            }
+        };
+        // (just past its ends, on the floors it joins)
+        let past = |e: [f32; 3], i: [f32; 3], d: f32| {
+            let l = (e[0] - i[0]).hypot(e[1] - i[1]).max(1e-3);
+            [e[0] + (e[0] - i[0]) / l * d, e[2], e[1] + (e[1] - i[1]) / l * d]
+        };
+        for (k, s) in plan.stairs.iter().enumerate() {
+            let n = s.path.len();
+            let up = s.form.parts.is_empty() || s.form.parts.iter().any(|p| *p >= 0);
+            let down = s.form.parts.is_empty() || s.form.parts.iter().any(|p| *p <= 0);
+            one(format!("stair {k} {} - {}", s.from, s.to), s.w, past(s.path[0], s.path[1], 0.5), past(s.path[n - 1], s.path[n - 2], 0.5), up, down);
+        }
+        for x in &plan.exits {
+            let n = x.path.len();
+            let up = x.form.parts.is_empty() || x.form.parts.iter().any(|p| *p >= 0);
+            let down = x.form.parts.is_empty() || x.form.parts.iter().any(|p| *p <= 0);
+            one(format!("exit {:?} {}", x.no, x.floor), x.w, past(x.path[0], x.path[1], 0.5), past(x.path[n - 1], x.path[n - 2], -0.6), up, down);
+        }
+        for (k, g) in plan.gates.iter().enumerate() {
+            let y = plan.floors.iter().find(|f| f.id == g.floor).unwrap().y_at(g.a);
+            let l = (g.b[0] - g.a[0]).hypot(g.b[1] - g.a[1]);
+            let v = [-(g.b[1] - g.a[1]) / l * 1.5, (g.b[0] - g.a[0]) / l * 1.5];
+            let c = [(g.a[0] + g.b[0]) * 0.5, (g.a[1] + g.b[1]) * 0.5];
+            one(format!("gate {k} {} lanes {}", g.floor, g.lanes), l * 0.8, [c[0] - v[0], y, c[1] - v[1]], [c[0] + v[0], y, c[1] + v[1]], true, true);
+        }
         for a in &ends {
             for b in &ends {
                 if std::ptr::eq(a, b) || (a.1 == 255 && b.1 == 255) || (a.1 == b.1 && a.1 < 255 && std::env::var_os("SAME").is_none()) {

@@ -797,6 +797,10 @@ fn exit_top(x: &Exit) -> (P2, f32) {
 /// entrances go. Call once the entrances are settled and before anything is built from them.
 /// Returns the entrances moved, added and taken away.
 pub fn set_plans(m: &mut MapData, mut list: Vec<Plan>) -> (usize, usize, usize) {
+    // (names as the depth tables write them: 을지로3가 is 을지3가 there)
+    for q in list.iter_mut() {
+        q.name = depth_key(&q.name).to_string();
+    }
     // (a light map leaves most of the city's stations out)
     list.retain(|q| m.stations.iter().any(|s| q.lines.contains(&s.line) && depth_key(m.name(s.name)) == q.name));
     if list.is_empty() {
@@ -979,6 +983,9 @@ fn aprons(u: &mut Underground, path: &[[f32; 3]], w: f32, exit: bool, clear: f32
     v
 }
 
+/// The steepest a flight gets (rise over run) before its stair shares the rise out anew.
+const STEEP: f32 = 0.85;
+
 /// The spaces of a stair or exit path (bottom first): its flights and level stretches with their
 /// ends drawn back from each bend, and the landing that fills the bend.
 fn lay_path(u: &mut Underground, stair: usize, path: &[[f32; 3]], w: f32, form: &Form, exit: bool, clear_at: &dyn Fn(P2, f32) -> f32) -> Vec<Piece> {
@@ -1009,6 +1016,24 @@ fn lay_path(u: &mut Underground, stair: usize, path: &[[f32; 3]], w: f32, form: 
             t.min(share(l, i == 1)).min(share(m, i == n - 2))
         })
         .collect();
+    // The corners take their length off the flights: where that leaves one too steep to be a stair
+    // (a short flight across between two square turns), the flights share the rise anew by the
+    // length each keeps.
+    let kept = |i: usize| (dir(i).1 - back[i] - back[i + 1]).max(0.0);
+    let steep = |i: usize| (path[i + 1][2] - path[i][2]).abs() > 0.02 && (path[i + 1][2] - path[i][2]).abs() > kept(i) * STEEP;
+    let mut even: Vec<[f32; 3]> = path.to_vec();
+    if (0..n - 1).any(steep) {
+        let climbs = |i: usize| (path[i + 1][2] - path[i][2]).abs() > 0.02;
+        let all: f32 = (0..n - 1).filter(|&i| climbs(i)).map(kept).sum();
+        if all > 0.1 {
+            let rise = path[n - 1][2] - path[0][2];
+            for i in 0..n - 1 {
+                even[i + 1][2] = even[i][2] + if climbs(i) { rise * kept(i) / all } else { 0.0 };
+            }
+            even[n - 1][2] = path[n - 1][2];
+        }
+    }
+    let path = &even[..];
     let (flat, slope) = if exit { (CORRIDOR, EXIT_STAIR) } else if form.ramp || form.walkway { (LANDING, CORRIDOR) } else { (LANDING, PLAT_STAIR) };
     for i in 0..n - 1 {
         let (d, l) = dir(i);
@@ -1176,9 +1201,13 @@ impl Underground {
     /// with the other entrances).
     pub(crate) fn lay_plans(&mut self, m: &MapData) {
         let Some(plans) = m.plans.clone() else { return };
+        // (all the generated parts go before the first plan is laid: what is laid keeps the numbers
+        // of its spaces)
+        for plan in &plans.list {
+            self.drop_generated(m, plan);
+        }
         for (pi, plan) in plans.list.iter().enumerate() {
             let names: Vec<u16> = m.stations.iter().filter(|s| plan.lines.contains(&s.line) && depth_key(m.name(s.name)) == plan.name).map(|s| s.name).collect();
-            self.drop_generated(m, plan);
             let name = names.first().copied().unwrap_or(0);
             let shape = self.lay_plan(plan, pi, name);
             self.shapes.push(shape);
