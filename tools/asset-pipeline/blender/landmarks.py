@@ -3703,6 +3703,170 @@ def kyobo():
     export('kyobo', split=16.0, level=-0.05, floor=lambda f, m: F.get(m), keep=tuple(F))
 
 
+def jongno():
+    """종각타워 (Rafael Vinoly, 1999): a lens of green glass to 50 m with a canopy of white steel
+    round its brow, a flat slab of offices over it to 90 m, and 30 m of open air above that the
+    top storey, a ring of trusses 64 m long lifted there by jacks in 1998, on three cores alone.
+    Two cores are lattices of white tube, the third is wrapped in louvres. Outlines and heights are
+    OpenStreetMap's (ways 142096703, 1203368744, 1203368746, 1203371172, 1206228046), the depth of
+    the top the press reports'. The model stands unturned: +x is east, -y south."""
+    reset()
+    X, Z = 5128.0, -1486.0
+    loc = lambda pts: [(x - X, Z - z) for x, z in pts]
+    LOW, SLAB, T0, T1, DEEP = 50.0, 90.0, 120.0, 130.0, 2.0
+    gl, st, dk, fin = Bat('jt_glass', 0, True), Bat('jt_steel'), Bat('paint_dark'), Bat('jt_steel', 0.02)
+    body = ccw(loc([(5104.3, -1503.8), (5111.8, -1510.1), (5115.3, -1513.5), (5126.0, -1512.9), (5139.3, -1507.0), (5146.3, -1499.7), (5152.2, -1488.6), (5155.2, -1475.8), (5154.2, -1469.4), (5152.5, -1465.4), (5147.6, -1460.3), (5142.7, -1456.7), (5132.4, -1460.7), (5127.1, -1463.5), (5120.7, -1467.9), (5115.8, -1472.4), (5111.0, -1477.7), (5106.6, -1484.1), (5103.3, -1491.0), (5101.6, -1496.5), (5100.7, -1503.2)]))
+    top = ccw(loc([(5104.4, -1505.6), (5106.3, -1496.0), (5113.5, -1481.0), (5126.4, -1468.1), (5133.8, -1463.2), (5146.7, -1458.7), (5154.8, -1465.9), (5156.7, -1476.9), (5154.8, -1487.1), (5150.1, -1498.2), (5143.0, -1506.7), (5129.9, -1513.3), (5121.6, -1514.8), (5109.6, -1514.9)]))
+    office = ccw(loc([(5107.5, -1501.0), (5140.2, -1463.2), (5153.7, -1471.7), (5116.7, -1511.9)]))
+    cores = [loc([(5150.3, -1462.8)])[0], loc([(5108.0, -1509.7)])[0], loc([(5143.6, -1501.6)])[0]]
+
+    def smooth(P, step):
+        """The outline again in even steps, its corners eased."""
+        d = [0.0]
+        for a, b in zip(P, P[1:] + P[:1]):
+            d.append(d[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+        n = max(3, round(d[-1] / step))
+        out = []
+        for i in range(n):
+            s, k = d[-1] * i / n, 0
+            while d[k + 1] < s:
+                k += 1
+            a, b = P[k], P[(k + 1) % len(P)]
+            t = (s - d[k]) / (d[k + 1] - d[k])
+            out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+        return [tuple((out[i - 1][k] + 2 * out[i][k] + out[(i + 1) % n][k]) / 4 for k in (0, 1)) for i in range(n)]
+
+    def off(P, o):
+        n, r = len(P), []
+        for i in range(n):
+            a, b = P[i - 1], P[(i + 1) % n]
+            L = math.hypot(b[0] - a[0], b[1] - a[1]) or 1
+            r.append((P[i][0] + (b[1] - a[1]) / L * o, P[i][1] - (b[0] - a[0]) / L * o))
+        return r
+
+    def sheet(b, P, z0, Q, z1, t=0.0):
+        n = len(P)
+        b.faces([(x, y, z0) for x, y in P] + [(x, y, z1) for x, y in Q], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], t)
+
+    def shelf(P, z, out, h=0.28, back=0.2):
+        """A white line of steel round the glass at a floor."""
+        A, B = off(P, -back), off(P, out)
+        sheet(ring, B, z - h / 2, B, z + h / 2)
+        sheet(ring, B, z + h / 2, A, z + h / 2)
+        sheet(ring, A, z - h / 2, B, z - h / 2)
+
+    ring = Bat('jt_steel', 0, True)
+    B = smooth(body, 3.0)
+    # ---- the lens
+    sheet(gl, B, 0.0, B, LOW)
+    sheet(ring, off(B, 0.05), -DEEP, off(B, 0.05), 0.5, -0.2)
+    fl = 4.15
+    zs = [9.0 + (LOW - 9.0) * k / 10 for k in range(11)]
+    for z in zs:
+        shelf(B, z, 0.55)
+    for a, b in zip(zs, zs[1:]):  # two fine louvres in every storey
+        shelf(B, a + (b - a) * 0.36, 0.26, 0.2)
+        shelf(B, a + (b - a) * 0.68, 0.26, 0.2)
+    shelf(B, 4.6, 0.12, 0.12)
+    for p in off(B, 0.03):
+        dk.box((0.09, 0.09, LOW), (p[0], p[1], LOW / 2))
+    for i, p in enumerate(off(B, -1.7)):  # the round columns inside the tall ground floor
+        if i % 3 == 0:
+            cyl(0.55, 9.0, (p[0], p[1], 4.5), 'jt_steel', 14)
+    slab(off(B, -0.1), LOW - 0.1, LOW + 0.1, 'asm_roof')
+    # the brow over the street side: a tilted ring of tube on struts
+    hub = lambda P, f: [i for i, p in enumerate(P) if f(p)]
+    inn, mid, far = off(B, 0.3), off(B, 2.4), off(B, 4.4)
+    street = hub(B, lambda p: p[0] * 0.68 + p[1] * 0.73 < 4)
+    n = len(B)
+    for i in street:
+        j = (i + 1) % n
+        st.rod((*far[i], LOW + 4.2), (*far[j], LOW + 4.2), 0.42, 8) if j in street else None
+        st.rod((*mid[i], LOW + 1.6), (*mid[j], LOW + 1.6), 0.26, 6) if j in street else None
+        st.rod((*inn[i], LOW + 0.2), (*far[i], LOW + 4.2), 0.24, 6)
+        if j in street:
+            st.rod((*mid[i], LOW + 1.6), (*far[j], LOW + 4.2), 0.16, 6)
+            q = [(*off(B, 0.3)[i], LOW + 3.4), (*off(B, 0.3)[j], LOW + 3.4), (*far[j], LOW + 4.5), (*far[i], LOW + 4.5)]
+            ring.faces([(x, y, z + 0.06) for x, y, z in q] + q, [(3, 2, 1, 0), (4, 5, 6, 7)])
+    # ---- the slab of offices
+    P = office
+    for a, b in zip(P, P[1:] + P[:1]):
+        L, r, at = on_wall(a, b)
+        gl.faces([at(0, 0, LOW), at(L, 0, LOW), at(L, 0, SLAB), at(0, 0, SLAB)], [(0, 1, 2, 3)])
+        m = round(L / 1.5)
+        for i in range(m + 1):
+            fin.box((0.12, 0.12, SLAB - LOW), at(L * i / m, 0.03, (SLAB + LOW) / 2), r)
+        for k in range(1, 11):
+            fin.box((L, 0.16, 0.34), at(L / 2, 0.04, LOW + (SLAB - LOW) * k / 10), r)
+    slab(P, SLAB - 0.3, SLAB + 0.05, 'asm_roof')
+    # ---- the cores: two lattices of tube
+    for cx, cy in cores[:2]:
+        R, N, M = 4.9, 6, 20
+        cyl(2.5, 131.0, (cx, cy, 65.5), 'jt_glass', 14)
+        pt = lambda i, z: (cx + R * math.cos(2 * PI * (i + 0.5) / N), cy + R * math.sin(2 * PI * (i + 0.5) / N), z)
+        for i in range(N):
+            st.rod(pt(i, -1.0), pt(i, 133.0), 0.42, 8)
+            for k in range(M + 1):
+                z = 1.0 + 131.6 * k / M
+                st.rod(pt(i, z), pt(i + 1, z), 0.24, 6)
+                if k < M:
+                    z1 = 1.0 + 131.6 * (k + 1) / M
+                    st.rod(pt(i, z), pt(i + 1, z1), 0.2, 6)
+                    st.rod(pt(i + 1, z), pt(i, z1), 0.2, 6)
+        collider(cx, cy, 4.6, 4.6, 133)
+    # the third: a shaft in louvres
+    cx, cy = cores[2]
+    cyl(4.0, 131.0, (cx, cy, 65.5), 'jt_glass', 18)
+    C = [(cx + 4.4 * math.cos(2 * PI * i / 18), cy + 4.4 * math.sin(2 * PI * i / 18)) for i in range(18)]
+    for k in range(78):
+        z = 3.0 + k * 1.5
+        A, F_ = off(C, -0.35), off(C, 0.45)
+        sheet(ring, A, z + 0.62, F_, z, -0.02)  # (tilted blades, seen from below and above)
+        sheet(ring, F_, z, A, z + 0.5, -0.06)
+    collider(cx, cy, 4.2, 4.2, 133)
+    # ---- the top
+    T = smooth(top, 3.6)
+    n = len(T)
+    if n % 2:
+        T, n = smooth(top, 3.6 * n / (n + 1)), n + 1
+    ctr = (sum(p[0] for p in T) / n, sum(p[1] for p in T) / n)
+    hole = [(ctr[0] + (p[0] - ctr[0]) * 0.36, ctr[1] + (p[1] - ctr[1]) * 0.36) for p in T]
+    under = Bat('jt_under', 0, True)
+    sheet(under, hole, T0 - 1.6, T, T0 + 0.4)  # the shallow bowl of its underside
+    sheet(gl, hole[::-1], T0 - 1.6, hole[::-1], T1 - 0.6)
+    I = off(T, -3.2)
+    sheet(gl, I, T0, I, T1 - 1.0)
+    roof = Bat('jt_roof', 0, True)
+    sheet(roof, T, T1, hole, T1 + 0.8)
+    for i in range(n):
+        j = (i + 1) % n
+        for z, r in ((T0 + 0.4, 0.42), (T1, 0.5)):
+            st.rod((*T[i], z), (*T[j], z), r, 8)
+        st.rod((*T[i], T0 + 0.4), (*T[i], T1), 0.22, 6)
+        a, b = (T0 + 0.4, T1) if i % 2 else (T1, T0 + 0.4)
+        st.rod((*T[i], a), (*T[j], b), 0.26, 6)
+        st.rod((*hole[i], T0 - 1.6), (*hole[j], T0 - 1.6), 0.3, 6)
+        if i % 2 == 0:  # ribs under the bowl
+            st.rod((*T[i], T0 + 0.35), (*hole[i], T0 - 1.7), 0.2, 6)
+            m0 = tuple((T[(i + 1) % n][k] + hole[(i + 1) % n][k]) / 2 for k in (0, 1))
+            st.rod((*T[i], T0 + 0.35), (*m0, T0 - 0.65), 0.14, 6)
+            st.rod((*m0, T0 - 0.65), (*T[(i + 2) % n], T0 + 0.35), 0.14, 6)
+    # ---- the door towards the crossing: a deep box of metal
+    a, b = loc([(5108.5, -1481.3)])[0], loc([(5113.4, -1475.0)])[0]
+    L, r, at = on_wall(a, b)
+    st.box((L + 1.6, 4.0, 0.7), at(L / 2, 1.2, 5.0), r)
+    for s in (-0.3, L + 0.3):
+        st.box((0.7, 3.2, 4.8), at(s, 0.9, 2.4), r)
+    dk.box((L - 0.6, 0.3, 4.4), at(L / 2, 0.2, 2.2), r)
+    for i in range(5):
+        st.box((0.1, 0.2, 4.2), at(0.5 + (L - 1.0) * i / 4, 0.45, 2.1), r)
+    for b_ in (gl, st, dk, fin, ring, under, roof):
+        b_.done()
+    collide_poly(body, 50, 1.2)
+    F = {'jt_glass': 0.75, 'jt_steel': 0.6, 'jt_under': 0.5, 'jt_roof': 0.7, 'asm_roof': 0.65}
+    export('jongno', split=16.0, level=-0.05, floor=lambda f, m: F.get(m), keep=tuple(F))
+
+
 BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak, 'assembly': assembly, 'sotonggwan': sotonggwan, 'nalibrary': nalibrary, 'assemblymembers': assemblymembers, 'assemblymuseum': assemblymuseum, 'sejong': sejong, 'kyobo': kyobo}
 
 if __name__ == '__main__':

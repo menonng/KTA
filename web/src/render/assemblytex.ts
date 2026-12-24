@@ -435,6 +435,14 @@ export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit:
       return { m: laid(plateTex([112, 94, 82], 131), 3, { roughness: 0.6 }), lit: 0.4, soft: true, day: 0.04 };
     case 'ky_board':
       return { m: pic(boardTex(), { roughness: 0.85 }), lit: 0.8, soft: true, day: 0.05 };
+    case 'jt_glass':
+      return { m: laid(paneTex(137, [190, 216, 206], [112, 146, 138], 0.4), 12, { roughness: 0.1, metalness: 0.25, envMapIntensity: 1 }), lit: 0.7, soft: true };
+    case 'jt_steel':
+      return { m: snowTop(laid(plateTex([206, 210, 210], 139), 3, { roughness: 0.45, metalness: 0.15 })), lit: 0.5, soft: true };
+    case 'jt_under':
+      return { m: laid(plateTex([98, 104, 108], 149), 3, { roughness: 0.7 }), lit: 0.8, soft: true, day: 0.04 };
+    case 'jt_roof':
+      return { m: snowTop(laid(plateTex([168, 176, 176], 151), 3, { roughness: 0.55, metalness: 0.15 })), lit: 0.05, soft: true };
     case 'sj_conc':
       return { m: snowTop(laid(castTex(), 4, { roughness: 0.88 })), lit: 0.4, soft: true };
     case 'sj_stone':

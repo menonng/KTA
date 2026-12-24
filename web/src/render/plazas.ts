@@ -62,10 +62,11 @@ export const GWH_PLAZA: Pt[] = [
 /** 역사물길: 212 m from the 삼군부 site (north-west) south to the 한글분수 (ESTIMATE of its line). */
 const GWH_CHANNEL: [Pt, Pt] = [[4492.0, -1900], [4492.0, -1688]];
 
-/** Planted beds before 생명보험빌딩 (pines), as the street photographs show
+/** Planted beds before 생명보험빌딩 (pines) and 종각타워 (a lawn with ginkgoes), as the street photographs show
  *  them; their exact lines are ESTIMATES. */
 const COURTS: { bed: Pt[]; tree: 'pine' | 'ginkgo' }[] = [
   { bed: [[4596.5, -1500], [4601, -1500], [4601, -1472], [4596.5, -1472]], tree: 'pine' },
+  { bed: [[5106, -1466], [5117, -1456], [5113, -1451], [5101, -1461]], tree: 'ginkgo' },
 ];
 
 const TURF: [number, number, number] = [0.8, 1.55, 1.5];
