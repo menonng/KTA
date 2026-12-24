@@ -3572,7 +3572,138 @@ def sejong():
     export('sejong', split=9.0, level=-0.05, floor=lambda f, m: F.get(m), keep=tuple(F))
 
 
-BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak, 'assembly': assembly, 'sotonggwan': sotonggwan, 'nalibrary': nalibrary, 'assemblymembers': assemblymembers, 'assemblymuseum': assemblymuseum, 'sejong': sejong}
+def ccw(pts):
+    return pts if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1])) > 0 else pts[::-1]
+
+
+def on_wall(a, b):
+    """Along a wall seen from outside with b to the right of a: its length, its turn, and a point
+    s along it, o out of it, z up."""
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    tx, ty = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+    return L, (0, 0, math.atan2(ty, tx)), lambda s, o, z: (a[0] + tx * s + ty * o, a[1] + ty * s - tx * o, z)
+
+
+def kyobo():
+    """생명보험빌딩: the long slab at the square's corner (1980, renewed 2008): 21 even bands of tan
+    tile and glass under one plain band, a fine grid of mullions over both, the ends all of glass
+    between two dark slots, and a loggia of brown frames cut out of the front for its first five
+    storeys. The outline is OpenStreetMap's way 141957172 with its height of 87.1 m; the plant on
+    the roof reaches the register's 97.2 m. The front is the west side (-y)."""
+    reset()
+    H, BAND, N, DEEP = 87.1, 3.1, 21, 2.0
+    fl = (H - BAND) / N
+    tile, gl, dk, br = Bat('ky_tile', 0, True), Bat('ky_glass', 0, True), Bat('paint_dark'), Bat('ky_brown', 0.02)
+
+    def quad_(b, at, s0, s1, z0, z1, o, t=0.0):
+        b.faces([at(s0, o, z0), at(s1, o, z0), at(s1, o, z1), at(s0, o, z1)], [(0, 1, 2, 3)], t)
+
+    def banded(a, b, z0=0.0, solid=True, foot=True):
+        """Tile and glass in turn, every storey: the glass 0.14 m back."""
+        L, r, at = on_wall(a, b)
+        k0 = round(z0 / fl)
+        for k in range(k0, N):
+            z = k * fl
+            t1 = z + fl * 0.5
+            quad_(tile, at, 0, L, z, t1, 0)
+            tile.faces([at(0, 0, t1), at(L, 0, t1), at(L, -0.14, t1), at(0, -0.14, t1)], [(0, 1, 2, 3)])
+            quad_(gl, at, 0, L, t1, z + fl, -0.14)
+            tile.faces([at(0, -0.14, z + fl), at(L, -0.14, z + fl), at(L, 0, z + fl), at(0, 0, z + fl)], [(0, 1, 2, 3)], -0.3)
+        quad_(tile, at, 0, L, H - BAND, H + 0.9, 0)
+        if z0 == 0:
+            quad_(tile, at, 0, L, -DEEP, 0, 0, -0.1)
+        n = max(1, round(L / 1.54))
+        for i in range(n + 1):
+            dk.box((0.055, 0.1, H + 0.9 - z0), at(min(max(L * i / n, 0.03), L - 0.03), 0.02, (H + 0.9 + z0) / 2), r)
+        if solid:
+            c = at(L / 2, -0.5, 0)
+            collider(c[0], c[1], L / 2, 0.5, H, r[2])
+
+    def glazed(a, b):
+        """An end: glass from the ground up, two dark slots with a landing at every storey."""
+        L, r, at = on_wall(a, b)
+        cuts = [0.0, 0.9, L * 0.3, L * 0.3 + 2.7, L * 0.62, L * 0.62 + 2.7, L - 0.9, L]
+        for i, (s0, s1) in enumerate(zip(cuts, cuts[1:])):
+            if i in (0, 6):
+                quad_(tile, at, s0, s1, -DEEP, H + 0.9, 0)
+            elif i in (2, 4):
+                quad_(br, at, s0, s1, -DEEP, H, -1.6, -0.2)
+                for s in (s0, s1):
+                    br.box((0.3, 1.8, H + 0.9), at(s, -0.75, H / 2 + 0.4), r, -0.1)
+                for k in range(1, N + 1):
+                    br.box((s1 - s0, 1.4, 0.35), at((s0 + s1) / 2, -0.8, k * fl), r)
+            else:
+                quad_(gl, at, s0, s1, 0, H + 0.4, -0.06)
+                quad_(tile, at, s0, s1, -DEEP, 0, 0)
+                m = max(1, round((s1 - s0) / 1.54))
+                for j in range(m + 1):
+                    dk.box((0.055, 0.1, H + 0.4), at(s0 + (s1 - s0) * j / m, 0, H / 2 + 0.2), r)
+                for k in range(N + 1):
+                    dk.box((s1 - s0, 0.09, 0.1), at((s0 + s1) / 2, 0, k * fl + 0.05), r)
+        c = at(L / 2, -0.9, 0)
+        collider(c[0], c[1], L / 2, 0.9, H, r[2])
+
+    X0, X1, D, W0, W1, WD = -46.4, 46.2, 33.5, -24.2, 12.3, 54.2
+    LX0, LX1, LH = -36.0, 5.0, 5 * fl  # the loggia
+    # ---- the front: beside the loggia, and over it
+    banded((X0, 0), (LX0, 0))
+    banded((LX1, 0), (X1, 0))
+    banded((LX0, 0), (LX1, 0), LH, solid=False)
+    # the loggia: glass far back, three storeys of galleries, brown posts down to the pavement
+    L = LX1 - LX0
+    BK = 7.0
+    quad_(gl, lambda s, o, z: (LX0 + s, BK - o, z), 0, L, 0, LH, 0)
+    for s, e in ((LX0, 1), (LX1, -1)):
+        q = [(s, 0, 0), (s, BK, 0), (s, BK, LH), (s, 0, LH)]
+        br.faces(q, [(0, 1, 2, 3) if e > 0 else (3, 2, 1, 0)], -0.1)
+    br.faces([(LX0, BK, LH), (LX1, BK, LH), (LX1, 0, LH), (LX0, 0, LH)], [(0, 1, 2, 3)], -0.2)
+    slab(rect(LX0, 0.0, LX1, BK), -DEEP, 0.02, 'granite_tile')
+    n = 5
+    for i in range(n + 1):
+        x = min(max(LX0 + L * i / n, LX0 + 0.6), LX1 - 0.6)
+        br.box((1.1, 1.1, LH + DEEP), (x, 0.62, (LH - DEEP) / 2))
+        collider(x, 0.62, 0.55, 0.55, LH)
+        for k in range(2, 5):
+            br.beam((x, 1.1, k * fl - 0.3), (x, BK, k * fl - 0.3), 0.6, 0.7)
+    for k in range(2, 5):
+        br.box((L, 5.6, 0.3), ((LX0 + LX1) / 2, 4.2, k * fl))
+        br.box((L, 0.3, 1.0), ((LX0 + LX1) / 2, 1.3, k * fl + 0.4))
+        br.box((L, 0.5, 0.75), ((LX0 + LX1) / 2, 0.45, k * fl - 0.3))
+    for i in range(27):
+        dk.box((0.08, 0.14, 2 * fl), (LX0 + L * (i + 0.5) / 27, BK - 0.05, fl))
+    collider((LX0 + LX1) / 2, BK + 0.6, L / 2, 0.6, LH)
+    for x in (LX0 - 0.4, LX1 + 0.4):
+        collider(x, BK / 2 + 0.6, 0.4, BK / 2, LH)
+    # the board on it
+    bx, bz, bw, bh = LX0 + L * 0.5, 3.35 * fl, 15.6, 7.0
+    box((bw + 0.4, 0.3, bh + 0.4), (bx, -0.18, bz), 'paint_white', 0.02)
+    K_ = [(bx - bw / 2, -0.35, bz - bh / 2), (bx + bw / 2, -0.35, bz - bh / 2), (bx + bw / 2, -0.35, bz + bh / 2), (bx - bw / 2, -0.35, bz + bh / 2)]
+    poly_mesh(K_ + [(bx, -0.2, bz)], [(0, 1, 2, 3)], 'ky_board', uvs=[(0, 0), (1, 0), (1, 1), (0, 1), (0.5, 0.5)])
+    # ---- the ends, the back, the wing behind
+    glazed((X1, 0), (X1, D))
+    glazed((X0, D), (X0, 0))
+    banded((X1, D), (W1, D))
+    banded((W0, D), (X0, D))
+    banded((W1, D), (W1, WD))
+    glazed((W1, WD), (W0, WD))
+    banded((W0, WD), (W0, D))
+    slab(rect(X0 + 0.1, 0.1, X1 - 0.1, D - 0.1), H, H + 0.2, 'asm_roof')
+    slab(rect(W0 + 0.1, D - 0.4, W1 - 0.1, WD - 0.1), H, H + 0.2, 'asm_roof')
+    for x0, y0, x1, y1, h in ((-30, 9, 28, 25, 10.1), (-18, 32, 8, 49, 6.0)):
+        P = rect(x0, y0, x1, y1)
+        for a, b in zip(P, P[1:] + P[:1]):
+            L_, r, at = on_wall(a, b)
+            quad_(tile, at, 0, L_, H, H + h, 0, -0.05)
+            for k in range(int(h / 0.6)):
+                dk.box((L_ - 3.0, 0.08, 0.12), at(L_ / 2, 0.02, H + 0.8 + k * 0.6), r)
+        slab(P, H + h - 0.3, H + h, 'asm_roof')
+    for b in (tile, gl, dk, br):
+        b.done()
+    F = {'ky_tile': 0.65, 'ky_glass': 0.75, 'ky_brown': 0.5, 'ky_board': 0.8, 'asm_roof': 0.65}
+    export('kyobo', split=16.0, level=-0.05, floor=lambda f, m: F.get(m), keep=tuple(F))
+
+
+BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak, 'assembly': assembly, 'sotonggwan': sotonggwan, 'nalibrary': nalibrary, 'assemblymembers': assemblymembers, 'assemblymuseum': assemblymuseum, 'sejong': sejong, 'kyobo': kyobo}
 
 if __name__ == '__main__':
     for name, f in BUILD.items():

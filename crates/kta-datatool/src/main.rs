@@ -1159,6 +1159,7 @@ const LANDMARKS: &[Landmark] = &[
     Landmark { region: "seoul", id: "sinmumun", name: "신무문", lat: 37.583537, lon: 126.975520, bearing: 348.3, clear: [-11.0, -5.0, 11.0, 5.0] },
     Landmark { region: "seoul", id: "dongsipjagak", name: "동십자각", lat: 37.576110, lon: 126.979424, bearing: 168.7, clear: [-9.0, -6.0, 6.0, 6.0] },
     Landmark { region: "seoul", id: "assembly", name: "국회의사당", lat: 37.531895, lon: 126.914156, bearing: 141.9, clear: [-99.0, -97.0, 99.0, 78.0] },
+    Landmark { region: "seoul", id: "kyobo", name: "생명보험빌딩", lat: 37.570967, lon: 126.977722, bearing: 270.0, clear: [-49.0, -3.0, 49.0, 57.0] },
     Landmark { region: "seoul", id: "sejong", name: "세종문화회관", lat: 37.572580, lon: 126.976309, bearing: 90.0, clear: [-102.0, -6.0, 38.0, 125.0] },
     Landmark { region: "seoul", id: "assemblymuseum", name: "국회박물관", lat: 37.531862, lon: 126.919087, bearing: 232.1, clear: [-76.0, -26.0, 22.0, 38.0] },
     Landmark { region: "seoul", id: "assemblymembers", name: "국회의원회관", lat: 37.529122, lon: 126.913705, bearing: 141.9, clear: [-65.0, -82.0, 97.0, 72.0] },
