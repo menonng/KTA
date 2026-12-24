@@ -102,7 +102,7 @@ import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
-import { HanRiver } from './render/hanriver';
+import { bankFloor, HanRiver } from './render/hanriver';
 import { riverDecks } from './render/riverdecks';
 import { Roadside } from './render/roadside';
 import { Overpass } from './render/overpass';
@@ -386,7 +386,7 @@ async function boot() {
     }
     return false;
   };
-  const placeCull = new PlaceCull(scene, renderer, () => station.holes, () => (stationReady ? station.group : null));
+  const placeCull = new PlaceCull(scene, renderer, () => (station.doors.length ? [...station.holes, ...station.doors] : station.holes), () => (stationReady ? station.group : null));
   if (params.has('nocull')) placeCull.enabled = false;
   markSurface(env.sky);
   let underK = 0; // 0 street light .. 1 station light (eased)
@@ -611,6 +611,7 @@ async function boot() {
   const moves = new Moves(game);
   const audio = new Audio();
   let lastStars = 0;
+  let streetSound: import('./audio/street').StreetAudio | null = null, streetAsked = false;
   people.heroPose = moves.pose;
   const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5), facility: (k, x, z) => fac.nearest(k, x, z), safe: (x, z) => fac.safeSpot(x, z) });
   // Falls are ragdolls (play/ragdoll.ts): nothing is made until someone goes down.
@@ -1184,6 +1185,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       s.redraw = op.attach(s);
       scene.add(s.group);
       streams = s;
+      meetHan();
       Object.assign((window as unknown as { __kta: object }).__kta, { streams: s });
     });
     mapLayers.setTracks(game.rail_tracks());
@@ -1222,14 +1224,23 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   /** In a stream's channel (its bed is under the street, but in the open). */
   const streamAt = (x: number, z: number) => !Number.isNaN(game.stream_heights(new Float32Array([x, z]), false)[0]);
   let han: HanRiver | null = null;
+  /** Streams and river are both there: 안양천 opens into it (render/mouth.ts). */
+  function meetHan() {
+    const h = han, s = streams;
+    if (!h || !s) return;
+    s.onMouth = (open) => h.openMouths(open);
+    s.setRiver({ sdf: (x, z) => h.sdf(x, z), floor: (x, z) => bankFloor(h.sdf(x, z)) });
+  }
   let river: import('./play/swim').River | null = null;
   void framesDrawn
     .then(() => HanRiver.load(here.id))
     .then(async (h) => {
       if (!h) return;
+      h.streamAt = (x, z) => game.stream_heights(new Float32Array([x, z]), false)[0];
       await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks(), riverRoads);
       if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
       han = h;
+      meetHan();
       void Promise.all([
         fetch(`data/${here.id}.riversdf.png`).then((r) => r.blob()).then((b) => createImageBitmap(b)),
         fetch(`data/${here.id}.riverbank.json`).then((r) => r.json() as Promise<{ box: number[] }>),
@@ -2025,6 +2036,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     /** What the weather does to the street (sim/weatherlife.ts): `state()`; `brake(kmh, grip?, type?)` stopping distance on this road (or a given grip). */
     handling: { spec: SPEC, knock: KNOCK, report: (types?: number[]) => handlingReport(CAR_HALF, types), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
+    /** The street's recordings: what plays how loud, horns, vehicles heard (audio/street.ts). */
+    streetSound: () => streetSound?.stats() ?? null,
     seasonLife: { raw: weatherLife, state: () => weatherLife.state(), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
     teleport: (x: number, z: number) => {
       game.spawn(x, z);
@@ -3160,6 +3173,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         under: (game.underground() && pv[1] < 0.5) || !!bm.inside,
         horn: !!c && input.held('KeyE'),
         heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
+      });
+      // The street's recordings (audio/street.ts): fetched once the sound runs and the effects are in.
+      if (audio.ctx && !streetAsked && audio.clip('eng_bus') && !params.has('nostreetsound')) {
+        streetAsked = true;
+        void import('./audio/street').then((m) => (streetSound = new m.StreetAudio(audio, { traffic, wall: (x, z, r) => game.contact_at(x, z, r)[0] === 1, weather: () => weatherLife.sound }))).catch((e) => console.warn('[street sound]', e));
+      }
+      streetSound?.update(dt, {
+        x: pv[0], y: pv[1], z: pv[2], cam: input.yaw + Math.PI, hour: hours, doy: climate.doyAt(climate.t), temp: climate.air.temp,
+        rain: climate.air.rate * (1 - climate.air.snowShare), roofed, under: (game.underground() && pv[1] < 0.5) || ride.inside || !!bm.inside,
+        car: !!c || !!busRide.bus, room: free.room(), crowd: cv, people: people.active,
       });
       const h = play.heli;
       let aim = null;

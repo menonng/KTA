@@ -2,7 +2,7 @@
 //! (kta_core::realuse, docs (114))? Boots the map as the game does, settles the signs with the
 //! overlays, and holds every building with a real use against what the game shows on it.
 //! Usage: realuse <data_dir> <region> [known.tsv]   exit 1 when a building of a non-trade use has
-//! a made-up shop, an upper-floor sign or a shop front the map has no shop for.
+//! a made-up shop, the windows of another use, an upper-floor sign or a shop front the map has no shop for.
 //! BEFORE=1: the uses are not applied (what the game showed without them), never fails.
 //! DUMP=<file>: also writes every building (outline, kind, storeys, shop) for tools/world/realuse.py.
 //! LIST=<class number>: prints the faulty buildings of a class.
@@ -173,6 +173,20 @@ fn main() {
         }
         println!("{n}\t{use_}\t{}\t{}", zn[w.zones[i] as usize], if say.is_empty() { "ok".to_string() } else { say.join(", ") });
     }
+    // public buildings: the windows of their use, and a front hall to walk in by
+    let (mut public, mut plain, mut doors, mut shut_in) = (0, 0, 0, 0);
+    for (i, b) in m.buildings.iter().enumerate().filter(|(i, b)| w.zones[*i] == zone::PUBLIC && b.pts.len() >= 3) {
+        let seed = kta_core::facade::pack_low(w.lows[i], w.zones[i], w.styles[i]);
+        let first = if kta_core::mesh::roof_style(b) == kta_core::mesh::roof::GABLE { kta_core::mesh::eave(&b.pts) } else { 0 };
+        public += 1;
+        plain += (w.styles[i] >> 3 == 0 && !kta_core::realuse::fits(b, seed)) as u32;
+        let g = kta_core::groundfloor::plan(b, w.zones[i], seed, first, false);
+        if g.on && b.height > 7.0 {
+            doors += 1;
+            shut_in += (g.wall < 0) as u32;
+        }
+    }
+    println!("public buildings {public}: windows of another use {plain}; over one storey {doors}, no wall for an entrance {shut_in}");
     println!("{bad} buildings of a non-trade use with a shop or a sign they should not have");
-    std::process::exit((bad > 0 && !before) as i32);
+    std::process::exit((bad + plain > 0 && !before) as i32);
 }
