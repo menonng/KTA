@@ -273,7 +273,7 @@ class Mats {
         vegGround(t, 0.8, 0.2);
         return t;
       }
-      case 'kerb': return snowTop(pic(lionTex()));
+      case 'kerb': return snowTop(pic(lionTex(), off(8))); // (over the lawn and edge stones beside it)
       case 'edge': return snowTop(pic(edgeTex(), off(4)));
       case 'hedge': return snowTop(pic(hedgeTex(), { roughness: 1 }));
       case 'water': return pic(waterTex(), { roughness: 0.1, envMapIntensity: 1.1 });
@@ -331,6 +331,7 @@ function lion(b: B) {
       const j = (i + 1) % 4, w = (i % 2 ? c0 : a0) * 2;
       b.quad(m, L[i], L[j], H[j], H[i], [0, y0 / t], [w / t, y0 / t], [w / t, y1 / t], [0, y1 / t]);
     }
+    b.quad(m, L[3], L[2], L[1], L[0], [0, 0], [(2 * a0) / t, 0], [(2 * a0) / t, (2 * c0) / t], [0, (2 * c0) / t], 0.8); // (its underside, where it overhangs)
     b.quad(m, H[0], H[1], H[2], H[3], [0, 0], [(2 * a1) / t, 0], [(2 * a1) / t, (2 * c1) / t], [0, (2 * c1) / t]);
   };
   step(-0.3, 2, 2.4, 1.7, 2.2, 1.5, 'granite');
@@ -507,7 +508,7 @@ export class AssemblyGrounds {
     for (const [x0, x1, y0, y1] of this.hedges) {
       const n = Math.round((y1 - y0) / 3), w = (x1 - x0) / 2, prof: P2[] = [[-w, 0], [-w * 0.98, 0.42], [-w * 0.72, 0.68], [0, 0.76], [w * 0.72, 0.68], [w * 0.98, 0.42], [w, 0]];
       for (let k = 0; k < n; k++) {
-        const [x, z] = this.at((x0 + x1) / 2, y0 + ((k + 0.5) * (y1 - y0)) / n), b = cell(x, z), h = ((y1 - y0) / n / 2) * 0.97;
+        const [x, z] = this.at((x0 + x1) / 2, y0 + ((k + 0.5) * (y1 - y0)) / n), b = cell(x, z), h = ((y1 - y0) / n / 2) * 1.01;
         b.frame(x, z, Math.cos(yaw), -Math.sin(yaw), null);
         for (let i = 0; i + 1 < prof.length; i++) {
           const [p, q] = [prof[i], prof[i + 1]];
@@ -591,6 +592,8 @@ export class AssemblyGrounds {
   private pier(b: B, x: number, z: number, hx: number, hz: number, h: number, lamp: boolean) {
     b.box('granite', x, z, hx, hz, -0.4, h - 0.3, 1.6);
     b.box('granite', x, z, hx + 0.12, hz + 0.12, h - 0.3, h, 1.6, 1.12);
+    const X = hx + 0.12, Z = hz + 0.12, y = h - 0.3;
+    b.quad('granite', [x - X, y, z - Z], [x + X, y, z - Z], [x + X, y, z + Z], [x - X, y, z + Z], [0, 0], [X, 0], [X, Z], [0, Z], 0.8);
     if (!lamp) return;
     for (const s of [-1, 1]) {
       const zl = z + s * (hz + 0.2);
