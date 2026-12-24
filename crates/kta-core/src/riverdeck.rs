@@ -74,8 +74,8 @@ pub type Cross = (usize, usize, f32, usize, usize, f32);
 pub struct Before<'a> {
     pub node: &'a dyn Fn((i32, i32)) -> Option<f32>,
     pub on: &'a dyn Fn(usize, P2) -> f32,
-    /// Where a way is crossed: (line, segment, t, the line passes over).
-    pub crossed: &'a [(usize, usize, f32, bool)],
+    /// Where a way is crossed: (line, segment, t, the line passes over, the other way).
+    pub crossed: &'a [(usize, usize, f32, bool, usize)],
 }
 
 /// A deck's profile: the way, its points, their height over the land.
@@ -94,6 +94,11 @@ const FINE: f32 = 4.0;
 const LOW: f32 = 0.05;
 /// A footway this far out from a carriageway's pavement is still on its bridge (m).
 const BESIDE: f32 = 6.0;
+/// A deck's slab beside its carriageway (its pavement and parapet, m), and how stiffly two decks
+/// that overlap by it are held together (a string's metre is 1).
+const SLAB: f32 = 4.5;
+const BIND: f32 = 1.0;
+const LOOSE: f32 = 200.0;
 
 /// The land in the riverside parks is lower than this (m).
 pub const PARK: f32 = 1.0;
@@ -170,7 +175,7 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
     }
     // an approach keeps its height over what it crosses, and stays under what crosses it
     let mut keep: Vec<Vec<(usize, f32, bool)>> = vec![Vec::new(); lines.len()];
-    for &(l, s, t, over) in was.crossed {
+    for &(l, s, t, over, _) in was.crossed {
         if laid[l] && !deck[l] {
             keep[l].push((s, t, over));
         }
@@ -260,26 +265,82 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
         nb[a].push((b as u32, 5.0));
         nb[b].push((a as u32, 5.0));
     }
-    // the string, over-relaxed
-    for _ in 0..4000 {
-        let mut most = 0.0f32;
-        for i in 0..y.len() {
-            if held[i] || nb[i].is_empty() {
-                continue;
-            }
-            let (mut a, mut b) = (0.0, 0.0);
-            for &(j, w) in &nb[i] {
-                a += y[j as usize] * w;
-                b += w;
-            }
-            let v = (y[i] + 1.93 * (a / b - y[i])).max(floor[i]);
-            most = most.max((v - y[i]).abs());
-            y[i] = v;
+    // Where it crosses a viaduct along the bank and comes out level with it, it stays so.
+    string(&mut y, &floor, &held, &nb);
+    for &(l, s, t, _, o) in was.crossed {
+        if !deck[l] || o >= lines.len() || laid[o] || !car(&lines[o]) {
+            continue;
         }
-        if most < 0.0005 {
-            break;
+        let (a, b) = (lines[l].pts[s], lines[l].pts[s + 1]);
+        let c = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        let h = (was.on)(lines[o].wi, c);
+        if let Some(&(_, i)) = chain[l].iter().min_by(|p, q| dist2(pos[p.1], c).total_cmp(&dist2(pos[q.1], c))).filter(|_| h > 0.3) {
+            held[i] |= (y[i] - floor[i] - h).abs() < 0.5;
         }
     }
+    // Carriageways so close that one's slab reaches under the other's lanes are one deck there (the
+    // two halves of a bridge, a ramp before it parts from it): held together, however each goes on.
+    let mut seg: FastMap<(i32, i32), Vec<(usize, usize, usize)>> = FastMap::default();
+    let cell32 = |p: P2| ((p[0] / 32.0).floor() as i32, (p[1] / 32.0).floor() as i32);
+    for li in (0..lines.len()).filter(|&i| laid[i]) {
+        for w in chain[li].windows(2).filter(|w| w[0].1 != w[1].1) {
+            let (a, b) = (pos[w[0].1], pos[w[1].1]);
+            let r = lines[li].half + SLAB + 10.0;
+            let (c0, c1) = (cell32([a[0].min(b[0]) - r, a[1].min(b[1]) - r]), cell32([a[0].max(b[0]) + r, a[1].max(b[1]) + r]));
+            for z in c0.1..=c1.1 {
+                for x in c0.0..=c1.0 {
+                    seg.entry((x, z)).or_default().push((li, w[0].1, w[1].1));
+                }
+            }
+        }
+    }
+    let mut bind = Vec::new();
+    for li in (0..lines.len()).filter(|&i| laid[i]) {
+        let c = &chain[li];
+        for k in 0..c.len() {
+            let i = c[k].1;
+            let (e, f) = (pos[c[k.saturating_sub(1)].1], pos[c[(k + 1).min(c.len() - 1)].1]);
+            let l = dist2(e, f).sqrt().max(1e-3);
+            for &(lj, a, b) in seg.get(&cell32(pos[i])).into_iter().flatten() {
+                // (of an approach only its ramps: a flyover goes up beside the street it leaves)
+                let one = |x: usize, y: usize| deck[x] && (deck[y] || lines[y].kind == road::LINK);
+                if lj == li || a == i || b == i || !(one(li, lj) || one(lj, li)) {
+                    continue;
+                }
+                let (p, q) = (pos[a], pos[b]);
+                let (n, t) = closest_on_segment(pos[i], p, q);
+                let m = dist2(p, q).sqrt().max(1e-3);
+                let with = ((q[0] - p[0]) * (f[0] - e[0]) + (q[1] - p[1]) * (f[1] - e[1])).abs() / (l * m);
+                if t > 0.0 && t < 1.0 && with > 0.95 && dist2(n, pos[i]).sqrt() < lines[li].half + lines[lj].half + SLAB {
+                    bind.push((i, a, b, t));
+                }
+            }
+        }
+    }
+    // (loose towards where one of them comes down on a road and the other does not)
+    let mut free = vec![f32::MAX; y.len()];
+    for c in chain.iter().filter(|c| !c.is_empty()) {
+        for back in [false, true] {
+            let mut last = f32::MAX;
+            for k in 0..c.len() {
+                let (s, i) = c[if back { c.len() - 1 - k } else { k }];
+                if held[i] {
+                    last = s;
+                }
+                if last < f32::MAX {
+                    free[i] = free[i].min((s - last).abs());
+                }
+            }
+        }
+    }
+    for (i, a, b, t) in bind {
+        // (a spring from i to the point t of the way from a to b: the same pull on all three)
+        let (u, w) = (1.0 - t, BIND * (free[i].min(free[a]).min(free[b]) / LOOSE).min(1.0).powi(2));
+        nb[i].extend([(a as u32, w * u), (b as u32, w * t)]);
+        nb[a].extend([(i as u32, w * u), (b as u32, -w * u * t)]);
+        nb[b].extend([(i as u32, w * t), (a as u32, -w * u * t)]);
+    }
+    string(&mut y, &floor, &held, &nb);
     let mut out = Vec::new();
     // the carriageways' levels by 32 m cell, for what runs beside them
     let mut near: FastMap<(i32, i32), Vec<([P2; 2], [f32; 2], f32)>> = FastMap::default();
@@ -458,6 +519,29 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
         finish(lines[li].wi, p, own, &abs, land, &mut out);
     }
     out
+}
+
+/// The string, over-relaxed: every free height the mean of its neighbours', not below its floor.
+fn string(y: &mut [f32], floor: &[f32], held: &[bool], nb: &[Vec<(u32, f32)>]) {
+    for _ in 0..4000 {
+        let mut most = 0.0f32;
+        for i in 0..y.len() {
+            if held[i] || nb[i].is_empty() {
+                continue;
+            }
+            let (mut a, mut b) = (0.0, 0.0);
+            for &(j, w) in &nb[i] {
+                a += y[j as usize] * w;
+                b += w;
+            }
+            let v = (y[i] + 1.93 * (a / b - y[i])).max(floor[i]);
+            most = most.max((v - y[i]).abs());
+            y[i] = v;
+        }
+        if most < 0.0005 {
+            break;
+        }
+    }
 }
 
 /// A line with points every `FINE` m at most: the points, the distance along, which are its own.

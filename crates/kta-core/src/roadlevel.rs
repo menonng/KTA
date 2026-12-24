@@ -1411,11 +1411,11 @@ impl Levels {
                 .filter(|(i, x)| (x.0 as usize) < nr && (x.3 as usize) < nr && meets(*i as u32 * 2) && meets(*i as u32 * 2 + 1))
                 .map(|(_, x)| (x.0 as usize, x.1 as usize, x.2, x.3 as usize, x.4 as usize, x.5))
                 .collect();
-            let mut crossed: Vec<(usize, usize, f32, bool)> = Vec::new();
+            let mut crossed: Vec<(usize, usize, f32, bool, usize)> = Vec::new();
             for x in &xs {
                 let over = layer_of(x.0) > layer_of(x.3);
-                crossed.push((x.0 as usize, x.1 as usize, x.2, over));
-                crossed.push((x.3 as usize, x.4 as usize, x.5, !over));
+                crossed.push((x.0 as usize, x.1 as usize, x.2, over, x.3 as usize));
+                crossed.push((x.3 as usize, x.4 as usize, x.5, !over, x.0 as usize));
             }
             crossed.retain(|c| c.0 < nr);
             let node = |k: (i32, i32)| node_of_key.get(&k).map(|&n| laid.get(&n).copied().unwrap_or(h[n as usize]));

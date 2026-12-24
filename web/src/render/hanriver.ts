@@ -597,7 +597,7 @@ export class HanRiver {
     return !!this.deckAt(x, z, pad, except, at);
   }
 
-  private deckAt(x: number, z: number, pad = 0, except?: Deck, at?: number): Deck | null {
+  private deckAt(x: number, z: number, pad = 0, except?: Deck, at?: number, within = false): Deck | null {
     const ids = this.grid.get(this.key(x, z));
     if (!ids) return null;
     for (const k of ids) {
@@ -605,7 +605,15 @@ export class HanRiver {
       if (d === except) continue;
       const [ax, az] = d.L.c[i], [bx, bz] = d.L.c[i + 1];
       const dx = bx - ax, dz = bz - az;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      const u = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+      if (within) {
+        const m = d.L.c.length - 1, past = (e: number, o: number) => {
+          const [ex, ez] = d.L.c[e], [fx, fz] = d.L.c[o];
+          return Math.hypot(x - ex, z - ez) < d.hw + 2 && (x - ex) * (ex - fx) + (z - ez) * (ez - fz) > 0;
+        };
+        if (past(0, 1) || past(m, m - 1)) continue;
+      }
+      const t = Math.max(0, Math.min(1, u));
       if (Math.hypot(x - ax - dx * t, z - az - dz * t) >= d.hw + pad) continue;
       if (at === undefined) return d;
       const h = d.lift ? d.lift[i] + (d.lift[i + 1] - d.lift[i]) * t : 0;
@@ -866,7 +874,8 @@ export class HanRiver {
       const { pts, lift } = c;
       if (!lift) return [c];
       const out: typeof cand = [];
-      const free = pts.map(([x, z], i) => !this.onDeck(x, z, -0.3, undefined, lift[i]));
+      // (beside it, not past its end: the next way starts where that one stops)
+      const free = pts.map(([x, z], i) => !this.deckAt(x, z, -0.3, undefined, lift[i], true));
       if (free.every((f) => f)) return [c];
       for (let i = 0; i < pts.length; i++) {
         if (!free[i]) continue;
@@ -879,7 +888,13 @@ export class HanRiver {
       return out;
     };
     for (const c0 of merged) for (const c of own(c0)) {
-      const L = lineOf(c.lift ? c.pts : densify(c.pts, 6), false, 2);
+      // (each end a little into the next piece: at a bend a joint would open like a fan)
+      const over = (p: P, q: P): P => {
+        const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+        return [p[0] + ((p[0] - q[0]) / l) * 0.4, p[1] + ((p[1] - q[1]) / l) * 0.4];
+      };
+      const m = c.pts.length - 1;
+      const L = lineOf(c.lift ? c.pts.map((p, i) => (i === 0 ? over(p, c.pts[1]) : i === m ? over(p, c.pts[m - 1]) : p)) : densify(c.pts, 6), false, 2);
       const lv = c.rail ? L.c.map(([x, z]) => levels.over(x, z)) : [];
       const up = c.rail && lv.some((y) => y > 1.5) ? liftOf(L, lv) : undefined;
       let inside = 0, total = 0;
@@ -1241,6 +1256,11 @@ export class HanRiver {
         return sec.map(([o, y]) => [o, y + h + leanAt(cx, cz, cx + nx * o, cz + nz * o, h)]);
       };
       sweep(G(concM), L, (i) => at0(S[i], slab), true, false, 0.25, 0.25);
+      // (where the deck comes down on land the girder ends in it: it does not hang into a cutting beside)
+      const girderAt = (i: number) => {
+        const D = depthAt(S[i]);
+        return up1 && this.sdf(L.c[i][0], L.c[i][1]) < -1 ? Math.min(D, Math.max(edgeH + 0.02, up1[i] + 0.3)) : D;
+      };
       const steel = style.paint !== undefined ? steelOf(style.paint) : null;
       const gm = steel ?? concM;
       if (style.girder === 'plate') {
@@ -1248,7 +1268,7 @@ export class HanRiver {
         for (let k = 0; k < ng; k++) {
           const o = -hw + 1.0 + ((hw * 2 - 2) * k) / (ng - 1);
           sweep(G(gm), L, (i) => {
-            const D = depthAt(S[i]);
+            const D = girderAt(i);
             return at0(S[i], [[o - 0.25, -D], [o + 0.25, -D], [o + 0.25, -edgeH], [o - 0.25, -edgeH]]);
           }, true, false, 0.2, 0.2);
         }
@@ -1258,7 +1278,7 @@ export class HanRiver {
         const bw = hw > 9 ? hw * 0.3 : hw * 0.55;
         for (const o of boxes)
           sweep(G(gm), L, (i) => {
-            const D = depthAt(S[i]);
+            const D = girderAt(i);
             return at0(S[i], [[o - bw * 0.78, -D], [o + bw * 0.78, -D], [o + bw, -edgeH], [o - bw, -edgeH]]);
           }, true, false, 0.2, 0.2);
       }
