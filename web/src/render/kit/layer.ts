@@ -9,6 +9,7 @@ import { SURFACE } from '../surface';
 import { weather } from '../weathering';
 import { snowTop } from '../topsnow';
 import { NIGHT_MIX } from '../nightlight';
+import { NIGHT_GLOW } from '../nightlook';
 import { levelInstance, terrainOn } from '../terrain';
 import { L } from './tex';
 import { OPENINGS, OPENINGS_BAY } from '../openings';
@@ -115,12 +116,12 @@ const KIT_EMIT = /* glsl */ `
 if (abs(vKUV.z - ${L.WINGLASS}.0) < 0.5 && uKitNight > 0.0) {
   float kOn = step(vKLit, uNightMix.y);
   vec3 kLc = mix(vec3(1.0, 0.76, 0.5), vec3(0.8, 0.88, 1.0), step(0.5, fract(vKLit * 13.7)));
-  totalEmissiveRadiance += (kTex.rgb * 1.9 + 0.02) * kLc * kOn * uKitNight;
+  totalEmissiveRadiance += (kTex.rgb * ${NIGHT_GLOW.bay.toFixed(2)} + 0.02) * kLc * kOn * uKitNight;
 }
 // Door lamps' diffusers (uv mode 3): lit after dark, warm 3000 K-look or cool white
 if (vKGlow > 0.5 && uKitNight > 0.0) {
   vec3 kGc = vKGlow < 1.5 ? vec3(1.0, 0.8, 0.56) : vec3(0.86, 0.92, 1.0);
-  totalEmissiveRadiance += kTex.rgb * (vKGlow < 2.5 ? kGc * 4.5 : vec3(1.7)) * uKitNight;
+  totalEmissiveRadiance += kTex.rgb * (vKGlow < 2.5 ? kGc * ${NIGHT_GLOW.lamp.toFixed(2)} : vec3(${NIGHT_GLOW.film.toFixed(2)})) * uKitNight;
 }
 // (3: a printed film lit from behind, seen in the shade by day too; render/frontage.ts)
 if (vKGlow > 2.5) totalEmissiveRadiance += kTex.rgb * 0.22;
