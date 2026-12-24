@@ -5,8 +5,7 @@ import { buildSigns, SignView, type SignAtlas } from '../../web/src/render/signs
 import { surveyedLooks, type FillSign } from '../../web/src/render/signfill';
 import { look, walls, type Bld, type Look, type Wall } from '../../web/src/render/kit/facade';
 import { BLD_HEAD, storeysAt, storeyY } from '../../web/src/render/storey';
-import { fromDoor, garageStep, garageWidth, groundClass, groundPlanAt, groundWin, isLobby } from '../../web/src/render/groundfloor';
-import { FACADE_ROWS, loadFacadeTable } from '../../web/src/render/facadetable';
+import { loadFacadeTable } from '../../web/src/render/facadetable';
 
 interface Env { ix: number; iz: number; r: number; env: Record<string, string | undefined>; readFile(f: string): Uint8Array }
 interface House extends Bld { lk: Look; w: Wall[]; road: number[]; used: boolean; cls: string; housing: boolean; forbidden: boolean; may: boolean; x0: number; z0: number; x1: number; z1: number }
@@ -32,9 +31,6 @@ export async function run(e: Env): Promise<number> {
   const gb = new GameBoot(bin, 20261127, 0);
   const td = (await loadTerrain('data/seoul.terrain.bin'))!;
   gb.set_land(...terrainForCore(td));
-  // (REAL=off: without the buildings' real uses, as the game was before them)
-  const real = (json('seoul.realuse.json') as { flat: number[] }).flat;
-  if (e.env.REAL !== 'off') console.log(`real uses found by ${gb.set_real_uses(new Float32Array(real))} buildings`);
   while (!gb.step());
   const game: Game = gb.finish();
   setTerrain(td);
@@ -143,7 +139,7 @@ export async function run(e: Env): Promise<number> {
     for (let i = 0, q = 0; i < d.length; ) {
       const n = d[i + 1], seed = d[i + 3], levels = d[i + 6];
       const b = { id: d[i], n, h: d[i + 2], seed, zone: Math.floor(seed / 8192), kind: d[i + 4], style: d[i + 5], pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0, road: [], used: false } as unknown as House;
-      Object.assign(b, storeysAt(d, i), { gf: groundPlanAt(d, i) });
+      Object.assign(b, storeysAt(d, i));
       i += BLD_HEAD;
       for (let j = 0; j < n; j++, i += 3) (b.pts[j * 2] = d[i]), (b.pts[j * 2 + 1] = d[i + 1]), (b.shop[j] = d[i + 2]), b.road.push(rd[q++] & 7);
       const xs = [...b.pts].filter((_, j) => !(j & 1)), zs = [...b.pts].filter((_, j) => j & 1);
@@ -166,31 +162,23 @@ export async function run(e: Env): Promise<number> {
   const at = (x: number, z: number) => grid.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) ?? [];
   const bare = new Set<House>();
   for (let k = 0; k < uses.restyle.length; k += 4) for (const b of at(uses.restyle[k], uses.restyle[k + 1])) if (inPoly(uses.restyle[k], uses.restyle[k + 1], b.pts)) ((b.used = true), uses.restyle[k + 3] & 1 && bare.add(b));
-  // (kta_core::realuse::class: below 30 no place of trade; `shut` never a shop, whatever the map has)
-  const realOf = new Map<House, number>();
-  for (let k = 0; k < real.length; k += 3) for (const b of at(real[k], real[k + 1])) if (!realOf.has(b) && inPoly(real[k], real[k + 1], b.pts)) realOf.set(b, real[k + 2]);
-  const shutUse = (c: number) => (c >= 1 && c <= 7) || c === 10 || c === 13 || c === 14 || c === 16 || c === 17 || c === 19;
   for (const b of houses) {
     const shop = b.shop.includes(1), main = b.road.includes(3);
     b.housing = b.kind === 1 || b.kind === 5;
     b.cls = b.kind === 5 ? 'apartment block' : b.zone === 6 ? 'school' : b.zone === 7 ? 'university' : b.used ? (bare.has(b) ? 'church, hall, hospital (own building)' : 'hospital, hotel, church in a block') : b.kind === 3 ? 'government, public' : b.kind === 4 ? 'station, transport'
       : b.kind === 7 ? 'warehouse, factory' : b.kind === 6 ? 'office building' : b.kind === 1 ? `${b.h > 9 && b.h < 21 ? 'villa' : 'house'}, ${main ? 'main road' : 'alley'}${shop ? ', shop below' : ''}` : `${b.kind === 2 ? 'commercial' : 'other'}, ${main ? 'main road' : 'back street'}${shop ? '' : ', no shop'}`;
-    b.forbidden = b.kind === 7 || b.kind === 3 || b.kind === 4 || b.kind === 5 || b.zone === 6 || b.zone === 7 || bare.has(b) || (b.kind === 1 && !shop);
-    const use = realOf.get(b) ?? 0;
-    if (use > 0 && use < 30) b.forbidden = true;
+    b.forbidden = b.kind === 3 || b.kind === 4 || b.kind === 5 || b.zone === 6 || b.zone === 7 || bare.has(b) || (b.kind === 1 && !shop);
     // (a shop the map itself has in a public building or a house stays)
-    b.may = (b.kind === 7 || b.kind === 3 || b.kind === 4 || b.kind === 1) && b.zone < 6 && !bare.has(b) && !shutUse(use);
+    b.may = (b.kind === 3 || b.kind === 4 || b.kind === 1) && b.zone < 6 && !bare.has(b);
   }
 
   // ---- every sign against its wall
-  const F = { forbidden: 0, blank: 0, hidden: 0, floating: 0, edge: 0, top: 0, windows: 0, overlap: 0, ground: 0, plan: 0, front: 0 };
+  const F = { forbidden: 0, blank: 0, hidden: 0, floating: 0, edge: 0, top: 0, windows: 0, overlap: 0 };
   const eg: Record<string, string[]> = {};
   const fault = (k: keyof typeof F, s: FillSign, b?: House) => {
     F[k]++;
     if ((eg[k] ??= []).length < 6) eg[k].push(`(${s.x.toFixed(1)}, ${s.y.toFixed(1)}, ${s.z.toFixed(1)}) ${s.vertical ? 'blade' : `${s.w.toFixed(1)}x${s.h.toFixed(1)}`} ${s.fill ? 'added' : 'map'} ${atlas.signs[s.label]?.st} "${atlas.signs[s.label]?.t.slice(0, 12)}"${b ? ` on ${b.cls} h${b.h.toFixed(1)} zone${b.zone} floor ${b.lk.floorH.toFixed(2)}` : ''}`);
   };
-  // (a shop front on a building that is none: the walk-in shops and the shop's kit go by it)
-  for (const b of houses) if (shutUse(realOf.get(b) ?? 0) && b.shop.includes(1)) (F.front++, (eg.front ??= []).length < 6 && eg.front.push(`(${b.pts[0].toFixed(0)}, ${b.pts[1].toFixed(0)}) ${b.cls}`));
   const T = new Map<string, number[]>(); // buildings, ground map, upper map, upper added, blades, roofs
   const row = (c: string) => T.get(c) ?? T.set(c, [0, 0, 0, 0, 0, 0, 0]).get(c)!;
   for (const b of houses) row(b.cls)[0]++;
@@ -206,49 +194,6 @@ export async function run(e: Env): Promise<number> {
     for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) for (const s of by.get(`${Math.floor(x / 32) + gx},${Math.floor(z / 32) + gz}`) ?? []) if (s.fill === 1 && !s.vertical && Math.hypot(s.x - x, s.z - z) < 0.6 && s.y + s.h / 2 > y0 && s.y - s.h / 2 < y1) (lo = Math.min(lo, s.y - s.h / 2)), (hi = Math.max(hi, s.y + s.h / 2));
     return lo < y0 + 0.02 && hi > y1 - 0.02;
   };
-  /** What stands on the ground floor of a wall with no shop: runs along u and heights. */
-  const groundItems = (b: House, w: Wall) => {
-    const c = groundClass(b.gf, w.i, w.shop), W = b.lk.colW, out: { a: number; c: number; y0: number; y1: number; what: string }[] = [];
-    if (!c || FACADE_ROWS.has(b.id)) return out;
-    for (let k = Math.max(0, Math.floor(w.u0 / W)); k <= Math.floor(w.u1 / W); k++) {
-      const g = groundWin(b, b.lk, c, k), m = (k + 0.5) * W;
-      if (g) out.push({ a: m - (g.w * W) / 2, c: m + (g.w * W) / 2, y0: g.sill, y1: g.sill + g.h, what: g.lobby ? 'lobby' : 'window' });
-    }
-    if (c === 3) {
-      const m = (b.gf.bay + 0.5) * W, g = garageStep(b.gf);
-      out.push({ a: m - (isLobby(b.gf) ? 1 : 0.66), c: m + (isLobby(b.gf) ? 1 : 0.66), y0: 0, y1: isLobby(b.gf) ? 2.26 : 2.74, what: 'door' });
-      if (g) out.push({ a: m + g * W - garageWidth(b.seed) / 2, c: m + g * W + garageWidth(b.seed) / 2, y0: 0, y1: 2.55, what: 'shutter' });
-    }
-    return out;
-  };
-  const LIST = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.LIST;
-  // ---- the ground floors themselves: every entrance and shutter whole in its wall, nothing over another
-  const gt = new Map<string, number[]>(); // buildings with a plan, entrance, lobby, shutter, windows, bare street walls, street walls
-  for (const b of houses) {
-    if (!b.gf.on || FACADE_ROWS.has(b.id)) continue;
-    const v = gt.get(b.cls) ?? gt.set(b.cls, [0, 0, 0, 0, 0, 0, 0]).get(b.cls)!;
-    v[0]++;
-    for (const w of b.w) {
-      const it = groundItems(b, w), c = groundClass(b.gf, w.i, w.shop);
-      if (c === 3) v[isLobby(b.gf) ? 2 : 1]++, garageStep(b.gf) && v[3]++;
-      v[4] += it.filter((q) => q.what === 'window').length;
-      if (c > 1 && w.len > 3.2) v[6]++, it.length || v[5]++;
-      for (const q of it) {
-        const cut = (q.what === 'door' || q.what === 'shutter') && (q.a < w.u0 || q.c > w.u1);
-        const over = it.some((o) => o !== q && q.what !== 'lobby' && o.what !== 'lobby' && Math.min(o.c, q.c) - Math.max(o.a, q.a) > 0.01 && Math.min(o.y1, q.y1) - Math.max(o.y0, q.y0) > 0.01);
-        if (cut || over || q.y1 > b.h) {
-          F.plan++;
-          if ((eg.plan ??= []).length < 8) eg.plan.push(`${q.what} ${cut ? 'cut by the wall end' : over ? 'over another' : 'over the roof'} at ${w.ax.toFixed(1)}, ${w.az.toFixed(1)} u ${q.a.toFixed(2)}..${q.c.toFixed(2)} of ${w.u0.toFixed(2)}..${w.u1.toFixed(2)} ${b.cls} zone ${b.zone} h ${b.h.toFixed(1)}`);
-        }
-      }
-      if (c === 3 && fromDoor(b.gf, b.gf.bay) !== 0) F.plan++;
-      // LIST=<part of a class name>: the walls with an entrance, for a picture of one
-      if (c === 3 && LIST && b.cls.includes(LIST)) {
-        const m = (b.gf.bay + 0.5) * b.lk.colW, x = w.ax + ((w.bx - w.ax) * m) / w.len, z = w.az + ((w.bz - w.az) * m) / w.len;
-        console.log(`entrance ${b.cls}: door ${x.toFixed(1)}, ${z.toFixed(1)} facing ${w.nx.toFixed(2)}, ${w.nz.toFixed(2)} wall ${w.len.toFixed(1)} m, h ${b.h.toFixed(1)}, ${isLobby(b.gf) ? 'lobby' : garageStep(b.gf) ? 'shutter' : 'door'}, road ${b.road[w.i]}`);
-      }
-    }
-  }
   let total = 0;
   for (const k of keys)
     for (const s of layer.placed(k)) {
@@ -298,15 +243,6 @@ export async function run(e: Env): Promise<number> {
         }
         if (c > s.h * 0.25 && !whole) fault('windows', s, b);
       }
-      // over a ground-floor window, an entrance or a shutter (render/groundfloor.ts)
-      const lowY = s.y - s.h / 2, gc = groundClass(b.gf, w.i, w.shop);
-      if (gc && lowY < b.lk.groundH) {
-        const hw = across ? 0.15 : s.w / 2, uu = w.u0 + u;
-        for (const g of groundItems(b, w)) if (uu + hw > g.a + 0.03 && uu - hw < g.c - 0.03 && s.y + s.h / 2 > g.y0 && lowY < g.y1) {
-          fault('ground', s, b);
-          break;
-        }
-      }
       if (s.mount === 0 || s.mount === 4) {
         const v = on.get(w) ?? on.set(w, []).get(w)!;
         const me = { s, a0: across ? u - 0.15 : u - s.w / 2, a1: across ? u + 0.15 : u + s.w / 2, y0: s.y - s.h / 2, y1: s.y + s.h / 2, blade: across };
@@ -350,8 +286,6 @@ export async function run(e: Env): Promise<number> {
       if (on.get(w)?.length) v[1]++;
     }
   console.log('street walls with no shop that carry a sign:', Object.entries(bare0).sort().map(([k, v]) => `${k} ${v[1]} of ${v[0]} (${((100 * v[1]) / v[0]).toFixed(1)} %)`).join('; '));
-  console.log(`${'ground floors with no shop'.padEnd(40)} plans  entrance  lobby  shutter  windows  street walls bare / all`);
-  for (const [c, v] of [...gt].sort((a, b) => a[0].localeCompare(b[0]))) console.log(`${c.padEnd(40)} ${v.slice(0, 5).map((q) => String(q).padStart(6)).join('  ')}   ${v[5]} / ${v[6]}`);
   let bad = 0;
   for (const [k, v] of Object.entries(F)) {
     console.log(`${v ? 'FAULT' : 'ok   '} ${k.padEnd(10)} ${v}`);

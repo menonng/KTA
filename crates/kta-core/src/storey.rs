@@ -36,17 +36,6 @@ pub fn piloti(b: &Building, z: u8, seed: u16) -> bool {
     z <= zone::MIXED && b.kind == kind::RESIDENTIAL && h > 9.0 && h < 21.0 && khs(seed as u32, 193) < 0.42
 }
 
-/// A house or villa whose upper floors have a home's windows (world.ts fHome, kit/facade.ts
-/// homeWin): not every bay alike, as offices have them, but the windows of flats.
-pub fn home(b: &Building, z: u8, seed: u16) -> bool {
-    homely(b, z) && seed >> 11 & 3 == 0
-}
-
-/// `home`, but for the class `facade::style_of` has still to pick.
-pub fn homely(b: &Building, z: u8) -> bool {
-    seen(b) <= 20.0 && (b.kind == kind::RESIDENTIAL && z <= zone::WORKSHOP || b.kind == kind::OTHER && z <= zone::MIXED)
-}
-
 /// The storey height by the kind of building alone, where the floor count is not known or does
 /// not go with the height.
 pub fn usual(b: &Building, z: u8, seed: u16) -> f32 {
@@ -105,8 +94,7 @@ pub fn storeys(b: &Building, z: u8, seed: u16) -> Storeys {
         let f = usual(b, z, seed);
         (f, f)
     });
-    // (whole centimetres: groundfloor::pack)
-    [(g * 100.0).round() as u16 * 10, (up * 1000.0).round() as u16]
+    [(g * 1000.0).round() as u16, (up * 1000.0).round() as u16]
 }
 
 /// Rows of storeys the shader draws on a wall of a building this high: the ground floor and

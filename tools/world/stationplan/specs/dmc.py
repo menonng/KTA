@@ -1,7 +1,7 @@
 # 디지털미디어시티, line 6 (map m213 of 서울교통공사). The airport railroad with exits 7, 8 and 9 from the current sheet 618 of the same maker, which draws it too, at the platforms of OpenStreetMap
 {
 "name": "디지털미디어시티", "lines": [6, 31], "map": "OA-11984 6호선/9.-디지털미디어시티.jpg", "img": "m213.jpg", "photos": 24,
-"also": "current map 618 of 서울교통공사 of 2026-08 (data.go.kr 15004974, free): line 6's escalators to the bridge, exit 1 a plain stair, the western lift's upper stop, and the airport railroad; OpenStreetMap (platforms, tracks, exits 7 and 8); Seoul open data OA-21213 (walkway to exits 8 and 9); data.go.kr 15041169, 15041204, 15176838 (platforms and storey, toilets, number of lifts and escalators); namu.moe text; photographs",
+"also": "current map 618 of 서울교통공사 (data.go.kr 15004974, free); OpenStreetMap (platforms, tracks, exits 7 and 8); Seoul open data OA-21213 (walkway to exits 8 and 9); data.go.kr 15041169, 15041204, 15176838 (platforms and storey, toilets, number of lifts and escalators); namu.moe text; photographs",
 "frames": {
  # line 6, heading north-east, t > 0 = south-east: OSM's track; s 0 = OSM's station point. Along it: the bridge to 경의중앙 at the ends of OSM's platforms (s 31..62)
  "L6": {"px": [(1592,2112),(2735,1714)], "cross": (4.17,3.0), "world": [(-2225.2,-1968.1),(-1984.0,-2248.6)], "s0": -160, "S": [(1592,-64),(2735,101)], "T": [(-41.7,-10),(41.7,10)]},
@@ -17,8 +17,8 @@
   "paid":[[("m",-71,3.9),("m",101,3.9),("m",101,11),("m",51,11),("m",51,17.5),("m",34.8,17.5),("m",34.8,16),("m",22,16),("m",22,11),("m",-71,11)]]},
  # the bridge over the tracks to 경의중앙's platforms
  {"id":"BR","frame":"L6","dv":-85,"line":6,"role":"passage","lines":[6,30],"y":-6.97,"clear":3.0,"spine":[("L6",29.3,16),("L6",29.3,-48),("L6",66,-48)],
-  "outline":[(2033,1625,24,-58.7),(2292,1546,69,-58.7),(2358,1608,69,-38),("m",69,-14.8),("m",60.5,-14.8),("m",60.5,-38),(2158,1675,34.5,-38),(2325,1833,34.5,17),(2267,1871,24,17)],
-  "paid":[[("m",24,-58.7),("m",69,-58.7),("m",69,-14.8),("m",60.5,-14.8),("m",60.5,-38),("m",34.5,-38),("m",34.5,17),("m",24,17)]]},
+  "outline":[(2033,1625,24,-58.7),(2292,1546,69,-58.7),(2358,1608,69,-38),(2158,1675,34.5,-38),(2325,1833,34.5,17),(2267,1871,24,17)],
+  "paid":[[("m",24,-58.7),("m",69,-58.7),("m",69,-38),("m",34.5,-38),("m",34.5,17),("m",24,17)]]},
  {"id":"6-SB1","frame":"L6","dv":-186,"line":6,"role":"hall","y":-6.97,"clear":3.0,
   "outline":[("m",-139,-12),("m",-129,-12),("m",-129,-20.5),("m",-119,-20.5),("m",-119,-12),(1400,1968,-79.5,-12),("m",-79.5,-5),(1448,1970,-75,-5),(1496,2006,-75,5),("m",-79.5,5),("m",-79.5,13),(1312,2112,-120.5,13),(1240,2080,-120.5,3),("m",-139,3)],
   "paid":[[(1276,2032,-109.5,-12),("m",-79.5,-12),("m",-79.5,-5),("m",-75,-5),("m",-75,5),("m",-79.5,5),("m",-79.5,13),(1424,2068,-99,13),(1372,2026,-99,6),(1302,2056,-109.5,6)]]},
@@ -49,8 +49,8 @@
  {"from":"6-W","to":"6-SB1","a":(1575,2079,-70.4,-8.6),"b":(1400,1968,-79.7,-8.6),"w":3.6,"form":"stair+up","land":1},
  {"from":"6-E","to":"6-SB1","a":(1654,2150,-70.4,8.6),"b":(1492,2028,-79.7,8.6),"w":3.6,"form":"stair+up","land":1},
  # to the bridge
- {"from":"6-W","to":"BR","a":(2275,1754,43.6,-15),"b":(2175,1692,34.3,-15),"w":3.6,"form":"stair+up","land":1},
- {"from":"6-E","to":"BR","a":(2417,1883,43.6,14),"b":(2317,1821,34.3,14),"w":3.6,"form":"stair+up","land":1},
+ {"from":"6-W","to":"BR","a":(2275,1754,43.6,-15),"b":(2175,1692,34.3,-15),"w":3.2,"form":"stair","land":1},
+ {"from":"6-E","to":"BR","a":(2417,1883,43.6,14),"b":(2317,1821,34.3,14),"w":3.2,"form":"stair","land":1},
  # north hall
  {"from":"6-W","to":"6-NB1","a":(2631,1660,97,-8.4),"b":(2710,1418,106.3,-8.4),"w":3.4,"form":"stair+up","land":1},
  {"from":"6-E","to":"6-NB1","a":(2719,1745,97,8.4),"b":(2776,1490,106.3,8.4),"w":3.4,"form":"stair+up","land":1},
@@ -62,7 +62,7 @@
  {"from":"A-B3N","to":"A-B1","a":("A",35.4,8.2),"b":("A",12,8.2),"w":4,"form":"up+down","land":0},
 ],
 "exits": [
- {"no":"1","osm":3401440797,"floor":"6-NB1","foot":("L6",171.8,-45.6),"top":(-2034.4,-2259.9),"w":3.4,"form":"stair","land":1},
+ {"no":"1","osm":3401440797,"floor":"6-NB1","foot":("L6",171.8,-45.6),"top":(-2034.4,-2259.9),"w":3.4,"form":"stair+up+down","land":1},
  {"no":"2","osm":3401440795,"floor":"6-X","foot":("L6",-138.8,-40.5),"top":(-2250.8,-1999.1),"w":3.4,"form":"stair+up+down","land":1},
  {"no":"3","osm":3401440794,"floor":"6-SB1","foot":("L6",-123.8,-20.3),"top":(-2227.7,-2018.0),"w":4,"form":"stair","land":1},
  {"no":"4","osm":3401440796,"floor":"6-NB1","foot":("L6",139.6,-41.3),"top":(-2052.1,-2232.7),"w":3,"form":"stair+up","land":1},
@@ -82,7 +82,7 @@
 ],
 "lifts": [
  {"at":(2288,1925,25,14),"on":"6-E","floors":["6-E","BR"]},
- {"at":(2333,1696,64,-16.8),"on":"6-W","floors":["6-W","BR"]},
+ {"at":(2333,1696,64,-16.8),"on":"6-W","floors":["6-W"]},
  {"at":(2533,1668,87,-9),"on":"6-W","floors":["6-W","6-NB1"]},
  {"at":(2664,1778,85,9),"on":"6-E","floors":["6-E","6-NB1"]},
  {"at":(2743,1363,124,-21),"on":"6-NB1","floors":["6-NB1","street"]},
@@ -119,7 +119,7 @@
  "line 6's platform along its track: laid so that the bridge meets the ends of 경의중앙's platforms in OSM; OSM's station point is 15 m off its middle",
  "exits 1, 2, 3 and 5: passages before them stretched to reach OSM's points; the road underpass between them is not checked",
  "exit 4: its stair ends in a ground hall in truth (floor 1F of the map), here in the street",
- "the landing between the bridge's wing and the lift from the west platform: the maps draw it at the wing's corner, its length here follows from the widths given to the platforms",
+ "the lift from the west platform to the bridge: its upper stop is not joined (it stands beside the bridge's wing on the map)",
  "line 6's platform widths", "gate lanes counted on the map", "columns: spacing", "what the grey rooms are used for",
 ],
 }

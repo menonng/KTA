@@ -13,10 +13,7 @@
 //   storeys   over 2.8 m the drop is a storey or more, and on Seoul's slopes that is where the
 //             building's lower floors look out: a glazed shop front at the pavement, stepping
 //             down the slope with it bay by bay, windows over it on level floors,
-//             in render or tile of the wall's own shade (never under a public building, a station
-//             or a works, which have no shop: granite there)
-// A public building's or an office's glazed hall over falling ground gets stone steps down from
-// its doors (`Game.door_steps`; drawn only, as the ground is flat to the physics).
+//             in render or tile of the wall's own shade
 // Nothing is drawn across a front one walks in by (openings.ts) or an open side of a piloti car park
 // built in 3D (piloti.ts, pilotimask.ts): the building may stand up to 0.5 m over the ground there.
 // All are painted on canvases the first time they are drawn (bmtex.ts lazyCanvasTexture).
@@ -127,22 +124,6 @@ function granite(g: CanvasRenderingContext2D) {
     g.ellipse(r() * W, H - r() * H * 0.5, 6 + r() * 20, 3 + r() * 8, 0, 0, Math.PI * 2);
     g.fill();
   }
-}
-
-/** Flamed pale granite of entrance steps: slabs 1.2 m long, fine speckle, no courses. */
-function stepStone(g: CanvasRenderingContext2D) {
-  const W = 512, H = 256, r = rng(131);
-  g.fillStyle = '#b7b3aa';
-  g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 2; i++) {
-    const k = 0.97 + r() * 0.05;
-    g.fillStyle = rgb(184 * k, 180 * k, 171 * k);
-    g.fillRect(i * (W / 2) + 1, 0, W / 2 - 2, H);
-  }
-  grain(g, W, H, r, 14000, 0.1);
-  g.fillStyle = 'rgba(70,68,62,0.55)';
-  g.fillRect(0, 0, 2, H);
-  g.fillRect(W / 2 - 1, 0, 2, H);
 }
 
 /** Lower storeys: one bay (LOW_M wide) of a ground floor's glazed front (v 0..0.5) and of a
@@ -258,10 +239,7 @@ const SLICE = 6;
  * a slit of a hand's height is not to be seen from there, and there are 420,000 walls. */
 const NEAR = 500, FAR = 2600, TALL = 1.6;
 
-/** Values a wall in `Game.plinths`, a flight in `Game.door_steps`; the steps as kta_core::groundfloor has them (m). */
-const W = 7, F = 8, RISE = 0.15, RUN = 0.32, LANDING = 1.6;
-
-type Cell = { sig: number; meshes: THREE.Mesh[]; offs: number[]; steps: number[]; x: number; z: number; full: boolean; done: boolean };
+type Cell = { sig: number; meshes: THREE.Mesh[]; offs: number[]; x: number; z: number; full: boolean; done: boolean };
 
 export class Plinths {
   group = new THREE.Group();
@@ -270,15 +248,12 @@ export class Plinths {
   private cells = new Map<number, Cell>();
   private pending = 0;
   private d = new Float32Array(0);
-  private s = new Float32Array(0);
-  flights = 0;
   private at: [number, number] = [0, 0];
   private busy = false;
   private mats = {
     concrete: material(tex(512, 256, concrete), 0.93),
     granite: material(tex(512, 307, granite), 0.93),
     storeys: material(tex(512, 1024, storeys), 0.62),
-    steps: material(tex(512, 256, stepStone), 0.8),
   };
   /** The programs are in (`load`'s compile): nothing goes into the scene before. */
   private ready: Promise<unknown> = Promise.resolve();
@@ -300,31 +275,22 @@ export class Plinths {
 
   /** One wall in each material, as the cells' meshes are made (only to compile the program). */
   private samples() {
-    const g = new THREE.Group(), d = new Float32Array([0, 0, 2, 0, 0, -0.6, 0, 0, 0, 2, 0, 0, -2.8, 0, 0, 0, 2, 0, 0, -4, 0]);
-    for (const m of this.cell(d, [0, W, 2 * W])) g.add(m);
+    const g = new THREE.Group(), d = new Float32Array([0, 0, 2, 0, 0, -0.6, 0, 0, 2, 0, 0, -3.2, 0, 0, 2, 0, 0, -4]);
+    for (const m of this.cell(d, [0, 6, 12])) g.add(m);
     return g;
   }
 
   async build(game: Game) {
     const d = (this.d = new Float32Array(game.plinths()));
-    const n = Math.floor(d.length / W);
+    const n = Math.floor(d.length / 6);
     this.walls = n;
     const by = new Map<number, number[]>();
     for (let i = 0; i < n; i++) {
-      const o = i * W;
+      const o = i * 6;
       const k = Math.floor((d[o] + d[o + 2]) / 2 / CELL) * 65536 + Math.floor((d[o + 1] + d[o + 3]) / 2 / CELL);
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
       l.push(o);
-    }
-    const s = (this.s = new Float32Array(game.door_steps())), stepsBy = new Map<number, number[]>();
-    this.flights = s.length / F;
-    for (let o = 0; o < s.length; o += F) {
-      const k = Math.floor(s[o] / CELL) * 65536 + Math.floor(s[o + 1] / CELL);
-      const l = stepsBy.get(k);
-      if (l) l.push(o);
-      else stepsBy.set(k, [o]);
-      if (!by.has(k)) by.set(k, []);
     }
     for (const [k, c] of this.cells)
       if (!by.has(k)) {
@@ -332,19 +298,16 @@ export class Plinths {
         this.cells.delete(k);
       }
     for (const [k, offs] of by) {
-      const steps = stepsBy.get(k) ?? [];
       let sig = offs.length;
-      for (const o of steps) for (let j = 0; j < F; j++) sig = (Math.imul(sig, 31) + Math.round(s[o + j] * 100)) | 0;
-      for (const o of offs) for (let j = 0; j < W; j++) sig = (Math.imul(sig, 31) + Math.round(d[o + j] * 100)) | 0;
+      for (const o of offs) for (let j = 0; j < 6; j++) sig = (Math.imul(sig, 31) + Math.round(d[o + j] * 100)) | 0;
       const old = this.cells.get(k);
       if (old && old.sig === sig) {
         old.offs = offs;
-        old.steps = steps;
         continue;
       }
       if (old) this.drop(old);
       const j = ((k % 65536) + 65536 + 32768) % 65536 - 32768;
-      this.cells.set(k, { sig, meshes: [], offs, steps, x: ((k - j) / 65536 + 0.5) * CELL, z: (j + 0.5) * CELL, full: false, done: false });
+      this.cells.set(k, { sig, meshes: [], offs, x: ((k - j) / 65536 + 0.5) * CELL, z: (j + 0.5) * CELL, full: false, done: false });
     }
     await this.ready;
     this.laid = true;
@@ -380,7 +343,6 @@ export class Plinths {
         }
         this.drop(c);
         c.meshes = this.cell(this.d, full ? c.offs : c.offs.filter((o) => -this.d[o + 5] - 0.4 > TALL));
-        if (full && c.steps.length) c.meshes.push(this.flight(c.steps));
         c.full = full;
         c.done = true;
         for (const m of c.meshes) this.group.add(m);
@@ -407,7 +369,7 @@ export class Plinths {
     const parts = { concrete: [] as number[], granite: [] as number[] }, low: number[] = [];
     for (const o of offs) {
       const tall = -d[o + 5] - 0.4;
-      if (tall > LOW_FROM && !d[o + 6] && Math.hypot(d[o + 2] - d[o], d[o + 3] - d[o + 1]) > 1.8) {
+      if (tall > LOW_FROM && Math.hypot(d[o + 2] - d[o], d[o + 3] - d[o + 1]) > 1.8) {
         low.push(o);
         continue;
       }
@@ -453,61 +415,6 @@ export class Plinths {
     mk(parts.granite, GRAN_M, this.mats.granite, 'granite');
     this.lower(d, low, out);
     return out;
-  }
-
-  /** The steps up to entrance halls: a landing and treads the hall's width, closed at the sides. */
-  private flight(offs: number[]): THREE.Mesh {
-    const s = this.s, pos: number[] = [], nrm: number[] = [], uv: number[] = [], pad: number[] = [], col: number[] = [], idx: number[] = [];
-    for (const o of offs) {
-      const x = s[o], z = s[o + 1], nx = s[o + 2], nz = s[o + 3], h = s[o + 4], pd = s[o + 5], n = s[o + 6], foot = s[o + 7];
-      // a quad by its corners (across, up, out), its normal and where its texture runs (m)
-      const quad = (c: [number, number, number][], nn: [number, number, number], shade: number, t: (q: [number, number, number]) => [number, number]) => {
-        const k = pos.length / 3;
-        for (const q of c) {
-          pos.push(x + nz * q[0] + nx * q[2], q[1], z - nx * q[0] + nz * q[2]);
-          nrm.push(nz * nn[0] + nx * nn[2], nn[1], -nx * nn[0] + nz * nn[2]);
-          const [u, v] = t(q);
-          uv.push(u / CONC_M[0], v / CONC_M[1]);
-          pad.push(pd, PAD_ON);
-          col.push(shade, shade, Math.round(shade * 0.98), 255);
-        }
-        idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
-      };
-      let out = LANDING;
-      quad([[-h, 0, 0], [-h, 0, out], [h, 0, out], [h, 0, 0]], [0, 1, 0], 255, (q) => [q[0], q[2]]);
-      for (const e of [-h, h]) this.side(quad, e, 0, out, 0, foot);
-      for (let i = 0; i < n; i++) {
-        const y = -i * RISE, y1 = y - RISE, o1 = out + RUN;
-        quad([[-h, y, out], [-h, y1, out], [h, y1, out], [h, y, out]], [0, 0, 1], 205, (q) => [q[0], 0.3 + (q[1] + i * RISE)]);
-        quad([[-h, y1, out], [-h, y1, o1], [h, y1, o1], [h, y1, out]], [0, 1, 0], 255, (q) => [q[0], 0.3 + q[2] - out]);
-        for (const e of [-h, h]) this.side(quad, e, out, o1, y1, foot);
-        out = o1;
-      }
-      // (the last tread's edge, down into the ground)
-      quad([[-h, -n * RISE, out], [-h, foot, out], [h, foot, out], [h, -n * RISE, out]], [0, 0, 1], 205, (q) => [q[0], q[1]]);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('ktaPad', new THREE.Float32BufferAttribute(pad, 2));
-    g.setAttribute('color', new THREE.Uint8BufferAttribute(col, 4, true));
-    g.setIndex(idx);
-    g.computeBoundingSphere();
-    g.userData.noSplit = true;
-    dropAfterUpload(g);
-    const mesh = new THREE.Mesh(g, this.mats.steps);
-    mesh.name = 'plinth-steps';
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false;
-    return mesh;
-  }
-
-  /** The closed side of a landing or tread, `e` across, from `a` to `b` out, `y` down to `foot`. */
-  private side(quad: (c: [number, number, number][], n: [number, number, number], shade: number, t: (q: [number, number, number]) => [number, number]) => void, e: number, a: number, b: number, y: number, foot: number) {
-    const c: [number, number, number][] = [[e, y, a], [e, foot, a], [e, foot, b], [e, y, b]];
-    quad(e > 0 ? c.reverse() : c, [Math.sign(e), 0, 0], 225, (q) => [q[2], q[1]]);
   }
 
   /** Walls a storey or more tall: rows of bays on the building's level floor lines. The shop front
@@ -578,6 +485,6 @@ export class Plinths {
   }
 
   stats() {
-    return { walls: this.walls, flights: this.flights, cells: this.cells.size, meshes: this.group.children.length, pending: this.pending, ms: Math.round(this.ms) };
+    return { walls: this.walls, cells: this.cells.size, meshes: this.group.children.length, pending: this.pending, ms: Math.round(this.ms) };
   }
 }

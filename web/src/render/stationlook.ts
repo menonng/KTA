@@ -166,10 +166,9 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
           float t = stUp / stR.y;
           float hit = vRef.x + t * dot(stR.xz, vRef.yz);
           float nv = clamp(dot(stV3, stNn), 0.0, 1.0);
-          // a dull face scatters the lamps it would mirror at a glancing look, and smears their edge
-          float fres = 0.05 + 0.95 * pow(1.0 - nv, 5.0) * smoothstep(0.62, 0.2, stRough);
+          float fres = 0.05 + 0.95 * pow(1.0 - nv, 5.0);
           float reach = 1.0 - smoothstep(30.0, 80.0, t);
-          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t + 2.0 * (1.0 - nv), stRough) * fres * reach * 0.8;
+          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * fres * reach * 0.8;
         }
       }
     `;
@@ -194,14 +193,14 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
 }
 
 /** Lamps of a ceiling (sim/stationlooks.ts CeilSpec): the trays' relief, and the fittings drawn in the shader. */
-export interface CeilOpts { pu: number; pv: number; lamp?: [number, number, number, number]; frame?: string; rough: number; gloss?: number }
+export interface CeilOpts { pu: number; pv: number; lamp?: [number, number, number, number]; frame?: string; rough: number }
 /**
  * A ceiling: trays from a relief map, and the lamp rows every 2.4 m (where stationSurface mirrors
  * them) drawn from the uv in metres, so a fitting has a clean edge however small the texture is.
  * One program for every ceiling.
  */
 export function stationCeiling<M extends THREE.MeshStandardMaterial>(m: M, o: CeilOpts): M {
-  const uCeM = { value: new THREE.Vector4(o.pu, o.pv, o.rough, o.gloss ?? 0) };
+  const uCeM = { value: new THREE.Vector4(o.pu, o.pv, o.rough, 0) };
   const uCeL = { value: new THREE.Vector4(...(o.lamp ?? [0, 0, 1, 0])) };
   const uCeF = { value: new THREE.Color(o.frame ?? '#888888') };
   m.onBeforeCompile = (s) => {
@@ -237,13 +236,6 @@ export function stationCeiling<M extends THREE.MeshStandardMaterial>(m: M, o: Ce
         float ceSpill = ceOn * (exp(-max(ceD.x - ceHalf.x, 0.0) * 5.0) * 0.18 + exp(-max(ceD.x - ceHalf.x, 0.0) * 1.1) * 0.3);
         totalEmissiveRadiance = vec3(1.0, 0.98, 0.94) * uCeL.w * ceLamp * ceTube * mix(0.82, 1.08, ceAge)
           + totalEmissiveRadiance * diffuseColor.rgb + diffuseColor.rgb * ceSpill * (1.0 - ceFit);
-        if (uCeM.w > 0.0) {
-          // brushed sheet over tubes along its foot: they smear up the shoulder, each sheet a little its own way,
-          // and pale streaks lie across the crown
-          float cePan = fract(sin(floor(ceP.y / 0.3) * 91.7) * 43758.5), ceHair = fract(sin(floor(ceP.y * 90.0) * 12.99) * 43758.5);
-          float ceUp = exp(-ceP.x * 3.0) * 2.6 + exp(-abs(ceP.x - 0.95 - 0.12 * cePan) * 9.0) * (0.25 + 1.3 * cePan * cePan) + 0.05 + 0.5 * cePan * cePan * smoothstep(1.2, 2.6, ceP.x);
-          totalEmissiveRadiance += uCeM.w * mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.42))), 0.08 + 0.3 * cePan) * ceUp * (0.86 + 0.28 * ceHair);
-        }
       `);
   };
   m.customProgramCacheKey = () => 'station-ceil';

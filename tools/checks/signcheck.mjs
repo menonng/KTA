@@ -9,7 +9,6 @@
 // Prints the signs by building class, the faults, and how many signs change between visits.
 // Exit code 1 when a sign stands on a forbidden wall, off its wall, over another sign, across the
 // windows, or when a cell's set is not the same every time it is built. REPORT=1: never fails.
-// LIST=office (part of a class name): also prints the entrances of those buildings.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

@@ -59,10 +59,6 @@ export class Stores {
   private clerks = new Map<StoreSite, Clerk>();
   private atCounter: StoreSite | null = null;
   private inside: StoreSite | null = null;
-  /** Is the player in a store? */
-  get entered() {
-    return !!this.inside;
-  }
   private paneT = 0;
   private stars = 0;
   private forceAim = 0;
