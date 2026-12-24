@@ -221,7 +221,11 @@ export class Gather {
     if (y < -2.5) return [];
     const out: Walker[] = [];
     for (const s of this.stages) {
-      if (!s.on || Math.hypot(s.x - x, s.z - z) > 130) continue;
+      if (!s.on || Math.hypot(s.x - x, s.z - z) > 130) {
+        // (cast again next time: the body meant for the part may be here by then)
+        this.cast.delete(s.id);
+        continue;
+      }
       const p = PLACES.find((q) => q.id === s.id)!;
       let w = this.cast.get(s.id);
       if (!w) {
