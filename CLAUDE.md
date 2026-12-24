@@ -225,8 +225,9 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 운전·길 (2026-12-09 반영분의 나머지, `crates/kta-core/src/setback.rs`, `examples/lanecheck.rs`)
 - 평범한 주행 중 충돌 오판정을 고쳤습니다(2026-12-10, `crates/kta-core/src/roadclear.rs`, `props.rs`, `web/src/play/play.ts`의 충돌 부분, `play/crashlog.ts`). 차도에 걸친 건물 윤곽은 `kta-datatool --patch-roadclear web/public/data/tiles seoul`이 잘라 냅니다(멱등. 건물 윤곽을 다시 받거나 병합으로 다른 가지의 타일이 들어오면 다시 돌립니다). 얕게 스치면 '스침'(소리만), 충돌 이벤트는 0.6초에 한 번입니다. 실제 GPU에서 또 오판정이 나면 주소에 `?crashlog`를 붙여 왼쪽 위에 뜨는 줄(무엇에·몇 km/h·좌표)을 받습니다
-- 남은 것: 골목 주차 차량 충돌 0.138/km
-- 건물 밑으로 지나는 길(2026-12-23, 문서 (99), 코어 `passage.rs`, `render/passages.ts`, 데이터 도구 `--patch-passages`): 타일의 `passages` 42곳이 길 위 3.8 m(낙원상가 4.6 m) 위에 위층을 덮고, 통로 양쪽 부분과 받침 하나를 같이 씁니다. 다른 막힌 길은 윤곽을 자르거나 진입로를 벽 앞에서 끝냈습니다. 검사 `examples/passages`(low 0), `lanecheck`의 service 줄(막힌 단면 0이어야 함), `spans`. 끄기 `?nopassages`, 디버그 `__kta.passages`. `lanecheck` 골목 비율은 주차 제비뽑기 때문에 0.1 %쯤 흔들립니다(`ORDER=back`으로 견줌)
+- 남은 것: 골목 주차 차량 충돌 0.091/km(2026-12-24)
+- 건물 밑으로 지나는 길(2026-12-23, 문서 (99), 코어 `passage.rs`, `render/passages.ts`, 데이터 도구 `--patch-passages`): 타일의 `passages` 42곳이 길 위 3.8 m(낙원상가 4.6 m) 위에 위층을 덮고, 통로 양쪽 부분과 받침 하나를 같이 씁니다. 다른 막힌 길은 윤곽을 자르거나 진입로를 벽 앞에서 끝냈습니다. 검사 `examples/passages`(low 0), `lanecheck`의 service 줄(막힌 단면 0이어야 함), `spans`. 끄기 `?nopassages`, 디버그 `__kta.passages`.
+- 골목 주차(2026-12-24, 문서 (108), 코어 `props.rs` `place_parking`)는 자리마다 그 자리 좌표로 제비를 뽑고(`place_key`), 벽·전주·다른 차와 함께 2.8 m(`PASS_LANE`)를 남기지 못하면 벽 쪽으로 붙이거나 비웁니다. 대수는 `PARK_MAIN`·`PARK_OTHER`로 조절합니다. **거리에 새 물체를 놓을 때 도로·건물 번호로 난수를 뽑지 않습니다**(`road_key`·`place_key`를 씁니다). `lanecheck`를 그냥 돌린 결과와 `ORDER=back`의 결과가 같아야 합니다
 - **코어 좌표는 32비트 실수입니다.** `resolve_circle` 같은 코어 호출의 결과를 입력과 비교할 때는 `Math.fround(x)`와 비교합니다. 그냥 비교하면 원점에서 2 km 넘게 떨어진 곳에서 왕복 오차(0.1~1 mm)가 '벽에 밀림'으로 읽혀, 빈 공간에서 차가 계속 부딪혔습니다(2026-12-19 고침, 문서 (78))
 - `geom::closest_on_segment`의 두 번째 값은 거리가 아니라 선분 위 위치(0~1)입니다. 거리는 돌려받은 점으로 따로 잽니다
 - 건물 윤곽을 다시 받으면 이 순서로 한 번 돌립니다: `kta-datatool --patch-buildings <타일 폴더> seoul tools/world/mapcheck/seoul.buildings.json`(철거된 건물 빼기, 빠진 건물·높이·부푼 주거 고치기) → `--patch-setback <타일 폴더> seoul`(더 움직이는 것이 없을 때까지) → `--patch-roadclear` → `--patch-passages`. 그 뒤 `examples/complex_geo`(`KEEP=<옛 단지 파일>`), `tools/world/mapcheck/complexes.py uses`, `tools/world/bodyshop_sites.mjs`도 다시 돌립니다

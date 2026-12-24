@@ -424,14 +424,37 @@ fn line(o: &mut Out, w: &Walk, off: f32, s0: f32, s1: f32, width: f32, l1: f32, 
     while s < s1 - 0.2 {
         let solid = l2 <= 0.0 || s >= solid_from;
         let mut len = if solid { (s1 - s).min(4.0) } else { l1.min(s1 - s) };
+        // (an edge line at a bend: only a short piece across the corner, a long one cuts it, off
+        // the asphalt; not where it is moved off the oncoming lanes below)
         if solid {
-            // (at a gentle bend only a short piece across the corner: a long one cuts it, off the
-            // asphalt; round a sharp one the offset line does not follow on)
             let k = w.cum.partition_point(|&c| c <= s + 0.45);
-            if k + 1 < w.cum.len() && w.cum[k] < s + len {
-                let ((_, a), (_, b)) = (w.at(w.cum[k] - 0.05), w.at(w.cum[k] + 0.05));
-                if (0.08..0.42).contains(&(a[0] * b[1] - a[1] * b[0]).abs()) && a[0] * b[0] + a[1] * b[1] > 0.0 {
-                    len = if w.cum[k] - 0.5 - s > 0.3 { w.cum[k] - 0.5 - s } else { (w.cum[k] + 0.5 - s).min(len) };
+            if k + 1 < w.cum.len() {
+                let v = w.cum[k];
+                let ((_, a), (_, b)) = (w.at(v - 0.05), w.at(v + 0.05));
+                let dot = a[0] * b[0] + a[1] * b[1];
+                let hairpin = dot < -0.26;
+                // A hairpin (not mitred): the line stops where the two legs part, on both sides.
+                let lead = if !hairpin {
+                    0.5
+                } else {
+                    let (q, t) = w.at(v - 0.05);
+                    let (p, _, _) = w.off(v - 0.05, off);
+                    let inner = (p[0] - q[0]) * (b[0] - t[0]) + (p[1] - q[1]) * (b[1] - t[1]) > 0.0;
+                    if inner { (off.abs() * ((1.0 - dot) / (1.0 + dot).max(1e-3)).sqrt()).min(12.0) } else { 4.0 }
+                };
+                let moved = || {
+                    let (p, t, y) = w.off(v, off);
+                    o.median && o.cross.is_some_and(|c| c.oncoming(o.road, p, y, t) > 0.4)
+                };
+                if (hairpin || (a[0] * b[1] - a[1] * b[0]).abs() > 0.08) && v - lead < s + len && !moved() {
+                    if v - lead - s > 0.3 {
+                        len = v - lead - s;
+                    } else if hairpin {
+                        s = v + lead;
+                        continue;
+                    } else {
+                        len = (v + 0.5 - s).min(len);
+                    }
                 }
             }
         }
@@ -668,7 +691,7 @@ fn road_marks(m: &MapData, j: &Joints, net: &Net, i: usize, kind: u8, o: &mut Ou
             from = c.b;
         }
     }
-    taper(m, j, i, &w, pl, o);
+    taper(m, j, i, &w, pl, &cs, o);
     gore(m, j, i, &w, o);
 }
 
@@ -841,36 +864,40 @@ fn arrow(k: usize, n: usize, art: bool, turns: u8) -> f32 {
     }
 }
 
-/// A lane dropped or added where this road meets the next at a plain joint: the outer lane
-/// line turns into a 30 m taper to the narrower road's edge line.
-fn taper(m: &MapData, j: &Joints, i: usize, w: &Walk, pl: Plan, o: &mut Out) {
+/// A lane dropped or added where this road meets the next (or the one before it) at a plain joint:
+/// the outer lane line turns into a 30 m taper to the edge line.
+fn taper(m: &MapData, j: &Joints, i: usize, w: &Walk, pl: Plan, breaks: &[Cut], o: &mut Out) {
     let r = &m.roads[i];
-    let last = r.pts[r.pts.len() - 1];
-    if j.degree(last) != 2 || r.kind & ONEWAY == 0 {
+    if r.kind & ONEWAY == 0 {
         return;
     }
-    let Some(next) = j.ends.get(&key(last)).and_then(|l| l.iter().find(|&&(o2, start)| o2 as usize != i && start)) else { return };
-    let nx = next.0 as usize;
-    if !marked(m.roads[nx].kind) || m.roads[nx].kind & ONEWAY == 0 {
-        return;
-    }
-    let pn = plan(m, nx);
-    if pn.fwd >= pl.fwd {
-        return;
-    }
-    // this road is wider: its rightmost lane ends over the last 30 m
-    let len = w.len();
-    let s0 = (len - 30.0).max(0.0);
-    let from = r.width * 0.5 - pl.margin - (pl.fwd - 1) as f32 * pl.lane_w;
-    let to = -(r.width * 0.5 - 0.25);
-    let steps = ((len - s0) / 3.0).ceil().max(1.0) as usize;
-    for k in 0..steps {
-        let u = (k as f32 + 0.5) / steps as f32;
-        let off = from + (to - from) * u;
-        let (p, t, y) = w.off(s0 + (len - s0) * u, off);
-        let lean = (to - from) / (len - s0).max(1.0);
-        let d = [t[0] + t[1] * lean, t[1] - t[0] * lean];
-        o.put(p, y, d, 0.15, (len - s0) / steps as f32 + 0.1, tile::WHITE);
+    for ending in [true, false] {
+        let at = if ending { r.pts[r.pts.len() - 1] } else { r.pts[0] };
+        if j.degree(at) != 2 {
+            continue;
+        }
+        let Some(other) = j.ends.get(&key(at)).and_then(|l| l.iter().find(|&&(o2, start)| o2 as usize != i && start == ending)) else { continue };
+        let ox = other.0 as usize;
+        if !marked(m.roads[ox].kind) || m.roads[ox].kind & ONEWAY == 0 || plan(m, ox).fwd >= pl.fwd {
+            continue;
+        }
+        // this road is wider: its rightmost lane ends over the last 30 m, or opens over the first
+        let len = w.len();
+        let run = len.min(30.0);
+        let from = r.width * 0.5 - pl.margin - (pl.fwd - 1) as f32 * pl.lane_w;
+        let to = -(r.width * 0.5 - 0.25);
+        let steps = (run / 3.0).ceil().max(1.0) as usize;
+        let lean = (to - from) / run.max(1.0) * if ending { 1.0 } else { -1.0 };
+        for k in 0..steps {
+            let u = (k as f32 + 0.5) / steps as f32;
+            let s = if ending { len - run + run * u } else { run * (1.0 - u) };
+            if breaks.iter().any(|c| s > c.a - 1.5 && s < c.b + 1.5) {
+                continue; // (a crossing or a junction)
+            }
+            let (p, t, y) = w.off(s, from + (to - from) * u);
+            let d = [t[0] + t[1] * lean, t[1] - t[0] * lean];
+            o.put(p, y, d, 0.15, run / steps as f32 + 0.1, tile::WHITE);
+        }
     }
 }
 

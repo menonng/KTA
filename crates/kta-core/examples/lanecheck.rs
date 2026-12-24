@@ -1,8 +1,8 @@
 //! Drives a car-sized circle down every lane of the map and reports where the core's collision
 //! grid pushes it aside: buildings, props or parked cars standing in a carriageway.
 //! Usage: lanecheck <tiles_dir> <region> [radius=0.9]
-//! ORDER=back: the tiles read last to first, as in drivecheck: the parked cars are drawn by lot in
-//! the order of the roads, and the difference between the two orders is the lot's.
+//! ORDER=back: the tiles read last to first, as in drivecheck. The numbers must be the same: nothing
+//! that stands on a street may depend on the order of the roads.
 //! LIST=1: every shut cross-section, with what stands on its centre line.
 use kta_core::data::{road, ONEWAY};
 fn main() {

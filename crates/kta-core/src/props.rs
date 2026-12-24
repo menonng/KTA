@@ -496,7 +496,8 @@ fn lane_past(edges: &[[f32; 4]], half: f32, a0: f32, a1: f32, hit: &mut Vec<(f32
     let mut from = -half;
     for &(a, b) in hit.iter().chain([&(half, half)]) {
         if a - from >= PASS_LANE {
-            let mid = 0f32.clamp(from + PASS_LANE * 0.5, a - PASS_LANE * 0.5);
+            // (not `clamp`: rounding may put the two ends of a gap that just fits the wrong way round)
+            let mid = 0f32.max(from + PASS_LANE * 0.5).min(a - PASS_LANE * 0.5);
             if best.map_or(true, |b| mid.abs() < b.abs()) {
                 best = Some(mid);
             }
