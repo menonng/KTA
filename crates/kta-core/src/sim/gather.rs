@@ -30,6 +30,8 @@ pub(super) struct Spot {
     stay: f32,
     /// Who took it last (free once they are doing something else).
     by: u32,
+    /// A wall stands between it and the eye.
+    behind: bool,
 }
 
 const GO: u8 = 0;
@@ -59,6 +61,7 @@ pub(super) struct Gather {
     circles: Vec<[f32; 3]>,
     stays: Vec<Stay>,
     asks: Vec<(u32, u32)>,
+    turn: usize,
 }
 
 impl Crowd {
@@ -71,7 +74,7 @@ impl Crowd {
         g.stays.resize(self.agents.len(), Stay::NONE);
         g.spots = s
             .chunks_exact(PLACE)
-            .map(|c| Spot { p: [c[0], c[1]], yaw: c[2], enter: [c[3], c[4]], set: c[5] as u16, kind: c[6] as u8, stay: c[7], by: u32::MAX })
+            .map(|c| Spot { p: [c[0], c[1]], yaw: c[2], enter: [c[3], c[4]], set: c[5] as u16, kind: c[6] as u8, stay: c[7], by: u32::MAX, behind: false })
             .collect();
         g.circles = circles.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
         for i in 0..self.agents.len() {
@@ -125,6 +128,13 @@ impl Crowd {
     /// After the step: whoever asked for a place, and their company, sets out for it if the way is
     /// clear of walls, streets and the others standing there.
     pub fn gather_people(&mut self, grid: &SegGrid) {
+        // One place a step: is there a wall between it and the eye (people may turn up there then).
+        if let (Some((c, _)), n @ 1..) = (self.view, self.gather.spots.len()) {
+            let k = self.gather.turn % n;
+            self.gather.turn = k + 1;
+            let p = self.gather.spots[k].p;
+            self.gather.spots[k].behind = dist(p, c) > 25.0 && grid.raycast([c[0], 1.6, c[1]], [p[0], 1.6, p[1]]) < 0.98;
+        }
         for n in 0..self.gather.asks.len() {
             let (i, k) = (self.gather.asks[n].0 as usize, self.gather.asks[n].1 as usize);
             let mut who = [(i, k); 4];
@@ -307,7 +317,7 @@ impl Crowd {
         for q in 0..self.gather.spots.len() {
             let k = (k0 + q) % self.gather.spots.len();
             let s = self.gather.spots[k];
-            if !(25.0..RECYCLE - 5.0).contains(&dist(s.p, c)) || !self.hidden(s.p) || !self.open(k) {
+            if !(25.0..RECYCLE - 5.0).contains(&dist(s.p, c)) || !(s.behind || self.hidden(s.p)) || !self.open(k) {
                 continue;
             }
             // The walkway they will go on along: the nearest one the way out leads to.

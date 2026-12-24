@@ -17,20 +17,20 @@ fn main() {
     let mut w = kta_core::World::new(&out, 20261127, crowd).unwrap();
     w.release_boot();
     // GATHER=<file>: the client's own places (a line of places, a line of circles), the player
-    // jumping there from 70 m off after half a minute; how many stand at each company by the time.
+    // jumping there from 180 m off (looking that way) after half a minute; how many stand at each company by the time.
     if let Ok(p) = std::env::var("GATHER") {
         let t = std::fs::read_to_string(p).unwrap();
         let l: Vec<Vec<f32>> = t.lines().map(|l| l.split(',').filter_map(|v| v.parse().ok()).collect()).collect();
         w.crowd.set_active(crowd * 6 / 10);
         w.crowd.set_gather(&l[0], &l[1]);
-        w.spawn(x - 60.0, z - 30.0);
+        w.spawn(x - 160.0, z + 90.0);
         for n in 0..(100.0 / 0.05) as usize {
             if n == 600 {
                 w.spawn(x + 6.0, z + 6.0);
                 println!("-- there");
             }
             w.step(0.05, 0, [-0.7, -0.7]);
-            w.crowd.set_view([x + 6.0, z + 6.0], if n < 600 { [0.7, 0.7] } else { [-0.7, -0.7] });
+            if n < 600 { w.crowd.set_view([x - 160.0, z + 90.0], [0.87, -0.49]) } else { w.crowd.set_view([x + 6.0, z + 6.0], [-0.7, -0.7]) }
             if n % 100 == 0 {
                 let mut c = [0; 8];
                 w.crowd.gathered().chunks_exact(4).for_each(|q| c[q[3] as usize] += 1);
