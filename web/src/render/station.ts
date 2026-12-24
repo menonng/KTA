@@ -16,14 +16,15 @@ import { STATION_GLASS, glassMaterial, tapGlassBuilder } from '../play/glass';
 import { edgeOf, inOf, runDir, sidePlat } from '../sim/platform';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
-import { drawShape, readShape, type PlanFile, type ShapeOut } from './stationshape';
+import { drawShape, frameOf, readShape, type PlanFile, type Shape, type ShapeOut } from './stationshape';
+import { boxToWorld, type BoxAxis } from '../sim/boxline';
 import { ENT, tactileLineTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { objTex, TEX } from './objtex';
 import { furnish, AREX, GJ } from './stationkit';
 import { paint, paintOrQueue } from './paintlater';
-import { LINES, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
+import { LINES, LINE_LOOP, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { CEILS, VAULTED, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial, lineBanded, releaseMaps } from './stationfinish';
 import { adUv, beltFace, columnFace, exitFace, headerFace, pylonFace, transferFace, cornerFace, domeTex, floorFace, fittingsTex, FITTINGS, MURAL, muralStrip, muralTex, passBandFace, wallAds, wayFace, WALL_ADS, type BoardLine } from './stationsigns';
@@ -67,6 +68,11 @@ interface Space {
   /** A transfer's space (Game.under_space_tags): its look, and the unit way from line a's side to line b's. */
   /** Part of a station with a plan of its real shape: drawn by stationshape.ts. */
   plan?: boolean;
+  /** A platform from a plan: its form, how far its doors stand off its middle line, the line where it is curved, and the only track with a platform (sim/platform.ts, sim/boxline.ts). */
+  side?: boolean;
+  edge?: number;
+  axis?: BoxAxis | null;
+  one?: number;
   pass?: { look: PassLook; a: number; b: number; link: number; dx: number; dz: number };
 }
 
@@ -443,7 +449,7 @@ export interface Station {
   /** Debug: which halls are built, building, and how long builds took. */
   lazy?: () => LazyStats;
   /** A station drawn in its real shape: the core's chunks for it, and its plan file. */
-  addPlan(chunks: Float32Array, plan: PlanFile): void;
+  addPlan(shape: Shape, plan: PlanFile): void;
   planStats(): object[];
 }
 
@@ -483,6 +489,10 @@ export interface StopBox {
   y0: number;
   /** Side platforms (상대식). */
   side: boolean;
+  /** A station from a plan: how far its doors stand off its middle line, that line where it is curved, and the only track with a platform (0: local +x, 1: -x). */
+  edge?: number;
+  axis?: BoxAxis | null;
+  one?: number;
   /** Where a stopped train's middle stands (local z), and its cars. */
   stopZ: number;
   ncar: number;
@@ -717,6 +727,16 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   }
 
   const plats = spaces.filter((s) => s.kind === PLATFORM);
+  const shapes: Shape[] = [];
+  for (let k = 0, n = planner.under_shapes?.() ?? 0; k < n; k++) {
+    if (late()) yield;
+    const S = readShape(planner.under_shape!(k));
+    shapes.push(S);
+    for (const q of S.platforms) {
+      const p = plats.find((s) => s.plan && Math.hypot(s.cx - q.cx, s.cz - q.cz) < 0.01 && Math.abs(s.y0 - q.y) < 0.01);
+      if (p) Object.assign(p, { side: q.side, edge: q.edge, axis: frameOf(q).axis, one: q.one });
+    }
+  }
   /**
    * Over the street (an elevated station, kta-core subway.rs F_ABOVE): its platform, concourse,
    * bridges and the street exits that climb to them. Their shell (roof, windows, cladding,
@@ -1033,7 +1053,23 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const q = seqOf(hl.pair ? 31 : hl.ln.n, hl.def.name);
     return q.length ? q : [hl.def.name];
   };
-  const runOf = (hl: Hall): [number, number] => (hl.pair ? [runDir(0, 31), runDir(1, 30)] : [runDir(0, hl.ln.n), runDir(1, hl.ln.n)]);
+  const runOf = (hl: Hall): [number, number] => {
+    if (hl.pair) return [runDir(0, 31), runDir(1, 30)];
+    const n = hl.ln.n, p = hl.plat;
+    if (p.one !== undefined) {
+      // one track beside this platform: round Line 6's loop the way it is run, else as its own side
+      // runs, which is the other way where the platform is one half of an island (응암)
+      const seq = seqOf(n, hl.def.name), i = seq.indexOf(hl.def.name), loop = LINE_LOOP[n] ?? [];
+      const to = loop.indexOf(hl.def.name) > 0 ? stationAt(seq[i - 1] ?? loop[0], n) : null;
+      if (to) {
+        const d = (to[0] - p.cx) * Math.sin(p.yaw) + (to[1] - p.cz) * Math.cos(p.yaw) >= 0 ? 1 : -1;
+        return [d, d];
+      }
+      const d = runDir(p.one, n) * (halls.some((h) => h !== hl && h.plat.one !== undefined && h.ln.n === n && h.def.name === hl.def.name) ? -1 : 1);
+      return [d, d];
+    }
+    return [runDir(0, n), runDir(1, n)];
+  };
 
   // ---------------------------------------------------------------- sign faces (canvas)
   const nameBoardFor = (hl: Hall) => signTex(1024, 256, (g, w, h) => {
@@ -2558,7 +2594,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const trains = plats.map((p, pi) => {
     const hl = halls[pi];
     const livery = hl.pair ? { band: AREX, led: 'A  공항철도' } : hl.ln.n === 2 ? undefined : { band: hl.color, led: `${hl.L.badge}  ${hl.L.dest[1].replace(/행$/, '')}` };
-    const tr = new Trains(p, toWorld, p.y0, edgeOf(p) + inOf(p) * EDGE_TRACK, livery, runOf(hl), false);
+    const tr = new Trains(p, p.axis ? boxToWorld : toWorld, p.y0, edgeOf(p) + inOf(p) * EDGE_TRACK, livery, runOf(hl), false);
     // every box runs on its own timetable
     tr.t += 37 * pi;
     hl.group.add(tr.group);
@@ -2595,7 +2631,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const p = hl.plat, tr = trains[i];
     return {
       name: hl.def.name, line: hl.pair ? 31 : hl.ln.n, color: hl.color,
-      cx: p.cx, cz: p.cz, yaw: p.yaw, hx: p.hx, hz: p.hz, y0: p.y0, side: sidePlat(p),
+      cx: p.cx, cz: p.cz, yaw: p.yaw, hx: p.hx, hz: p.hz, y0: p.y0, side: sidePlat(p), edge: p.edge, axis: p.axis, one: p.one,
       stopZ: tr.stopZ, ncar: tr.ncar, track: tr.track, run: runOf(hl),
       stops: lineStops(hl),
       band: hl.pair ? AREX : hl.ln.n === 2 ? '#2f9a48' : hl.color,
@@ -2758,8 +2794,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       while (paints.length) paints.shift()!();
     }
   }
-  station.addPlan = (chunks, plan) => {
-    const S = readShape(chunks), box: Planned['box'] = [Infinity, Infinity, -Infinity, -Infinity];
+  station.addPlan = (S, plan) => {
+    const box: Planned['box'] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const q of S.floors.values()) for (let i = 0; i < q.tris.length; i += 2) {
       box[0] = Math.min(box[0], q.tris[i]);
       box[1] = Math.min(box[1], q.tris[i + 1]);
@@ -2770,10 +2806,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     planned.push({ S, plan, box, holes, color: LINES[S.platforms[0]?.line ?? 2].color, g: null, gen: null, ms: 0, worst: 0, slices: 0 });
   };
   station.planStats = () => planned.map((p) => ({ name: p.plan.name, x: (p.box[0] + p.box[2]) / 2, z: (p.box[1] + p.box[3]) / 2, built: !!p.g, ms: Math.round(p.ms), worst: Math.round(p.worst * 10) / 10, slices: p.slices, ...(p.g ? meshStats(p.g) : {}) }));
-  for (let k = 0, n = planner.under_shapes?.() ?? 0; k < n; k++) {
+  for (const S of shapes) {
     if (late()) yield;
-    const c = planner.under_shape!(k), name = stationDef(game.map_name(c[2])).name, plan = plansOf.find((p) => stationDef(p.name).name === name);
-    if (plan) station.addPlan(c, plan);
+    const name = stationDef(game.map_name(S.name)).name, plan = plansOf.find((p) => stationDef(p.name).name === name);
+    if (plan) station.addPlan(S, plan);
   }
   /** The trains of a planned station's platforms: their cars stand only while it is built. */
   const trainsAt = (P: Planned, on: boolean) => {

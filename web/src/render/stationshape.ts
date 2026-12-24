@@ -14,6 +14,7 @@ import { Builder } from './station';
 import { TEX, objTex } from './objtex';
 import { CEILS, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
 import { LINES, stationDef } from '../sim/stations';
+import { boxAxis, boxToLocal, boxToWorld, doorLz, planModules, type BoxAxis, type BoxDoors } from '../sim/boxline';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lineBanded } from './stationfinish';
 import { withPool } from './stationlook';
 import { escalators, palletMaterial, postMaterial, treadMaterial, walkway, wallRail, type PassageMats } from './stationpassage';
@@ -28,6 +29,8 @@ type P3 = [number, number, number];
 export interface ShapeWall { f: number; kind: number; pts: { x: number; z: number; y0: number; y1: number }[] }
 export interface ShapeFlight { stair: number; piece: number; form: number; a: P3; b: P3; w: number; clear: number; strips: [number, number, number][] }
 export interface Shape {
+  /** The station's name in the map (Game.map_name). */
+  name: number;
   floors: Map<number, { line: number; role: number; y: number; clear: number; tris: Float32Array }>;
   ceils: { f: number; form: number; rise: number; y: number; tris: Float32Array }[];
   walls: ShapeWall[];
@@ -37,7 +40,7 @@ export interface Shape {
   lifts: { x: number; z: number; yaw: number; y0: number; y1: number; ys: number[] }[];
   rooms: { f: number; kind: number; door: P2; clear: number; poly: P2[] }[];
   columns: { f: number; x: number; z: number; round: boolean; size: number; y0: number; y1: number }[];
-  platforms: { line: number; side: boolean; cx: number; cz: number; yaw: number; half: number; edge: number; y: number; floors: number[] }[];
+  platforms: { line: number; side: boolean; cx: number; cz: number; yaw: number; half: number; edge: number; y: number; floors: number[]; /** Its middle line where that is curved, and the only side with doors (0: local +x, 1: -x) where the other is a wall. */ curve: BoxAxis | null; one?: number }[];
   exits: { no: number; sub: number; top: P2; yaw: number; foot: P3 }[];
   covers: { stair: number; tris: Float32Array }[];
   /** Moving walkways, a single belt each. */
@@ -68,12 +71,12 @@ const ids = (d: Float32Array, i: number, n: number) => {
 
 /** The core's chunks [type, n, ...n floats] as objects. Unknown types are passed over. */
 export function readShape(C: Float32Array): Shape {
-  const S: Shape = { floors: new Map(), ceils: [], walls: [], flights: [], landings: [], gates: [], lifts: [], rooms: [], columns: [], platforms: [], exits: [], covers: [], belts: [] };
+  const S: Shape = { name: 0, floors: new Map(), ceils: [], walls: [], flights: [], landings: [], gates: [], lifts: [], rooms: [], columns: [], platforms: [], exits: [], covers: [], belts: [] };
   let floors = 0;
   for (let i = 0; i + 1 < C.length; i += 2 + C[i + 1]) {
     const n = C[i + 1], d = C.subarray(i + 2, i + 2 + n);
     switch (C[i]) {
-      case 1: floors = d[5]; break;
+      case 1: S.name = d[0]; floors = d[5]; break;
       case 2: S.floors.set(d[0], { line: d[1], role: d[2], y: d[3], clear: d[4], tris: d.subarray(5) }); break;
       case 3: S.ceils.push({ f: d[0], form: d[1], rise: d[2], y: d[3], tris: d.subarray(4) }); break;
       case 4: {
@@ -96,14 +99,30 @@ export function readShape(C: Float32Array): Shape {
       case 8: S.lifts.push({ x: d[0], z: d[1], yaw: d[2], y0: d[3], y1: d[4], ys: [...d.subarray(5)] }); break;
       case 9: S.rooms.push({ f: d[0], kind: d[1], door: [d[2], d[3]], clear: d[4], poly: pairs(d, 5, n) }); break;
       case 10: S.columns.push({ f: d[0], x: d[1], z: d[2], round: d[3] === 0, size: d[4], y0: d[5], y1: d[6] }); break;
-      case 11: S.platforms.push({ line: d[0], side: d[1] === 1, cx: d[2], cz: d[3], yaw: d[4], half: d[5], edge: d[6], y: d[7], floors: ids(d, 8, floors) }); break;
+      case 11: {
+        const fl = ids(d, 8, floors);
+        S.platforms.push({ line: d[0], side: d[1] === 1, cx: d[2], cz: d[3], yaw: d[4], half: d[5], edge: d[6], y: d[7], floors: fl, curve: boxAxis(d.subarray(8 + fl.length)) });
+        break;
+      }
       case 12: S.exits.push({ no: d[0], sub: d[1], top: [d[2], d[3]], yaw: d[4], foot: [d[5], d[7], d[6]] }); break;
       case 14: S.covers.push({ stair: d[0], tris: d.subarray(1) }); break;
       case 15: S.belts.push({ a: [d[1], d[3], d[2]], b: [d[4], d[6], d[5]], w: d[7] }); break;
     }
   }
+  for (const p of S.platforms) {
+    // the sides its screen doors stand on
+    const on = [false, false];
+    for (const w of S.walls) if (w.kind === 3 && p.floors.includes(w.f)) for (let i = 1; i < w.pts.length; i++) {
+      const [u, z] = boxToLocal(frameOf(p), (w.pts[i - 1].x + w.pts[i].x) / 2, (w.pts[i - 1].z + w.pts[i].z) / 2);
+      if (Math.abs(Math.abs(u) - p.edge) < 0.3 && Math.abs(z) < p.half) on[u > 0 ? 0 : 1] = true;
+    }
+    if (on[0] !== on[1]) p.one = on[0] ? 0 : 1;
+  }
   return S;
 }
+
+/** A platform as the frame of its trains and doors (sim/boxline.ts). */
+export const frameOf = (p: Shape['platforms'][number]): BoxDoors => ({ cx: p.cx, cz: p.cz, yaw: p.yaw, hz: p.half, axis: p.curve });
 
 // ------------------------------------------------------------------ what the caller lends
 export type ShapeMat = 'steel' | 'dark' | 'lamp' | 'glass' | 'tactile' | 'nosing' | 'slab' | 'bed' | 'rail' | 'tunnel' | 'void' | 'ao' | 'aoPad';
@@ -794,15 +813,14 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     const l = def.lines.find((q) => q.n === line) ?? def.lines[0], L = LINES[line] ?? LINES[l.n], en = (n: string) => (n ? stationDef(n).en : '');
     return { color: L.color, badge: L.badge, no: l.no, name: def.name, sub: def.sub, en: def.en, hanja: def.hanja, prev: l.prev, prevEn: en(l.prev), next: l.next, nextEn: en(l.next) };
   };
-  /** The doors' edges of a platform: along its real outline where the core gives it, else the straight box's; the platform on the left going along. */
-  const edges = (p: Shape['platforms'][number]): P2[][] => {
-    const runs = S.walls.filter((w) => w.kind === 3 && p.floors.includes(w.f)).map((w) => w.pts.map((q): P2 => [q.x, q.z]));
-    if (runs.length) return runs;
-    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), at = (u: number, w: number): P2 => [p.cx + c * u + s * w, p.cz - s * u + c * w];
-    return [1, -1].map((e) => (e > 0 === !p.side ? [at(e * p.edge, p.half), at(e * p.edge, -p.half)] : [at(e * p.edge, -p.half), at(e * p.edge, p.half)]).map((q) => q)).map((r) => {
-      // (left of the way is the platform: turn those that have it on the right)
-      const m: P2 = [(r[0][0] + r[1][0]) / 2, (r[0][1] + r[1][1]) / 2], n: P2 = [r[1][1] - r[0][1], -(r[1][0] - r[0][0])], into = ((p.cx - m[0]) * n[0] + (p.cz - m[1]) * n[1]) * (p.side ? -1 : 1);
-      return into > 0 ? r : r.reverse();
+  /** The doors' edges of a platform, a point every 5 m from the middle out (the trains stop with their doors at the same places, sim/boxline.ts), two car lengths of plain tunnel beyond either end; the platform on the left going along. And where the platform itself ends. */
+  const edges = (p: Shape['platforms'][number]): { node: P2[]; ends: [P2, P2] }[] => {
+    const F = frameOf(p), n = planModules(p.half, 0).n;
+    return [0, 1].filter((i) => p.one === undefined || p.one === i).map((i) => {
+      const e = (i === 0 ? 1 : -1) * p.edge, out: P2[] = [];
+      for (let k = -6; k <= n + 6; k++) out.push(boxToWorld(F, e, doorLz(F, e, (k - n / 2) * 5)));
+      const lo = boxToWorld(F, e, -p.half), hi = boxToWorld(F, e, p.half);
+      return i === 0 === !p.side ? { node: out.reverse(), ends: [hi, lo] } : { node: out, ends: [lo, hi] };
     });
   };
   for (const p of S.platforms) {
@@ -810,21 +828,15 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     const v = levels.get(p.floors[0]);
     if (!v) continue;
     const lk = v.look, y = p.y, top = y + v.clear, b = board(p.line), ax = Math.sin(p.yaw), az = Math.cos(p.yaw);
-    for (const R of edges(p)) {
-      // stations along the edge every 5 m, two car lengths of plain tunnel beyond either end
-      const acc = [0];
-      for (let i = 1; i < R.length; i++) acc.push(acc[i - 1] + Math.hypot(R[i][0] - R[i - 1][0], R[i][1] - R[i - 1][1]));
-      const len = acc[acc.length - 1], n = Math.floor(len / 5 + 0.02);
-      if (!n) continue;
-      const pos = (s: number): P2 => { let i = 1; while (i < R.length - 1 && s > acc[i]) i++; const t = (s - acc[i - 1]) / (acc[i] - acc[i - 1]); return [R[i - 1][0] + (R[i][0] - R[i - 1][0]) * t, R[i - 1][1] + (R[i][1] - R[i - 1][1]) * t]; };
-      const lead = (len - n * 5) / 2, node: P2[] = [];
-      for (let k = -6; k <= n + 6; k++) node.push(pos(lead + k * 5));
+    for (const { node, ends } of edges(p)) {
+      const n = node.length - 13;
+      if (n < 1) continue;
       // (moved `d` towards the platform, mitred so that the pieces of a curve meet)
       const off = (d: number) => inset(node.map(([x, z]) => ({ x, z, y0: 0, y1: 0 })), false, d);
       const O = new Map<number, P2[]>(), at = (d: number, k: number) => (O.get(d) ?? O.set(d, off(d)).get(d)!)[k + 6];
       /** A bar along module k at `d` from the edge. */
       const bar = (BF: Builder, d: number, k: number, yy: number, w: number, h: number, scale = 1, short = 0) => { const a = at(d, k), c = at(d, k + 1); BF.box((a[0] + c[0]) / 2, yy, (a[1] + c[1]) / 2, Math.atan2(c[0] - a[0], c[1] - a[1]), w, h, Math.hypot(c[0] - a[0], c[1] - a[1]) - short, scale); };
-      const e0 = R[0], e1 = R[R.length - 1], fw = (e1[0] - e0[0]) * ax + (e1[1] - e0[1]) * az > 0 ? 1 : -1, side = -fw;
+      const e0 = node[6], e1 = node[n + 6], fw = (e1[0] - e0[0]) * ax + (e1[1] - e0[1]) * az > 0 ? 1 : -1, side = -fw;
       const dir = K.runs?.(p.line, side) ?? side, fwd = dir * (K.zNext?.(p.line) ?? 1) > 0, lum = new THREE.Color(lk.fascia).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace).l;
       const [to, toEn, from, fromEn] = fwd ? [b.next, b.nextEn, b.prev, b.prevEn] : [b.prev, b.prevEn, b.next, b.nextEn];
       // (a reader on the platform has the way of the run on his left)
@@ -858,7 +870,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         for (let k = 0; k < n; k++) bar(B.slab, 0.1, k, top + 0.06, 0.7, 0.1);
       }
       // (the ends of the edge the modules do not fill: plain metal)
-      if (lead > 0.05) for (const [q, r] of [[pos(0), at(0, 0)], [at(0, n), pos(len)]]) B.steel.box((q[0] + r[0]) / 2, y + 1.6, (q[1] + r[1]) / 2, Math.atan2(r[0] - q[0], r[1] - q[1]), 0.12, 3.2, Math.hypot(r[0] - q[0], r[1] - q[1]) + 0.05, 0.7);
+      if (Math.hypot(ends[0][0] - node[6][0], ends[0][1] - node[6][1]) > 0.05) for (const [q, r] of [[ends[0], at(0, 0)], [at(0, n), ends[1]]]) B.steel.box((q[0] + r[0]) / 2, y + 1.6, (q[1] + r[1]) / 2, Math.atan2(r[0] - q[0], r[1] - q[1]), 0.12, 3.2, Math.hypot(r[0] - q[0], r[1] - q[1]) + 0.05, 0.7);
       // track bed, rails and sleepers; the tunnel wall across it wears the platform's cladding
       const bw = p.side ? p.edge : 5.5;
       for (let k = -6; k < n + 6; k++) {

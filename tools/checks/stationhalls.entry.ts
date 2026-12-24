@@ -4,7 +4,8 @@ import { initSync, GameBoot } from '../../web/src/wasm/kta_wasm.js';
 import { startStation } from '../../web/src/render/station';
 import * as THREE from 'three';
 
-export function run(web: string, tc = '', out_ = '', plans_ = '') {
+/** The map's core with the planned stations, and its stations built up to the start. */
+export function boot(web: string, tc = '', plans_ = '') {
   const D = `${web}/public/data/`;
   initSync({ module: readFileSync(web + '/src/wasm/kta_wasm_bg.wasm') });
   const man = JSON.parse(readFileSync(D + 'seoul.tiles.json', 'utf8'));
@@ -27,6 +28,11 @@ export function run(web: string, tc = '', out_ = '', plans_ = '') {
   let n = 0; while (!b.step(8) && n++ < 1e5) { if (n > 20 && !(b as any).warm) { (b as any).warm = 1; } b.station.update(0.016, true, 1e6, 1e6); }
   const st: any = b.station;
   console.log('data', Math.round(performance.now() - t), 'ms steps', n, 'solids', st.solids.length / 7, 'stops', st.stops.length);
+  return { game, st, scene: sc };
+}
+
+export function run(web: string, tc = '', out_ = '', plans_ = '') {
+  const { st } = boot(web, tc, plans_);
   const res: any[] = [];
   let bad = 0;
   for (let h = 0; h < (process.env.HALLS === '0' ? 0 : st.stops.length); h++) {

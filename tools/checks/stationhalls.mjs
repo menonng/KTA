@@ -29,6 +29,6 @@ g.OffscreenCanvas = class { width = 1; height = 1; getContext() { return any; } 
 g.Worker = class { postMessage() {} addEventListener() {} };
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stationhalls-'));
-await build({ input: path.join(here, 'stationhalls.entry.ts'), platform: 'node', resolve: { alias: { three: path.join(web, 'node_modules/three') } }, moduleTypes: { '.woff2': 'empty', '.wasm': 'empty' }, plugins: [{ name: 'url', resolveId: (id) => (/\?(url|worker)/.test(id) ? { id: `\0${id}` } : null), load: (id) => (id.startsWith('\0') && /\?(url|worker)/.test(id) ? 'export default "";' : null) }], logLevel: 'silent', output: { file: path.join(dir, 'c.mjs'), format: 'esm', codeSplitting: false } });
+await build({ input: path.join(here, process.env.ENTRY ?? 'stationhalls.entry.ts'), platform: 'node', resolve: { alias: { three: path.join(web, 'node_modules/three') } }, moduleTypes: { '.woff2': 'empty', '.wasm': 'empty' }, plugins: [{ name: 'url', resolveId: (id) => (/\?(url|worker)/.test(id) ? { id: `\0${id}` } : null), load: (id) => (id.startsWith('\0') && /\?(url|worker)/.test(id) ? 'export default "";' : null) }], logLevel: 'silent', output: { file: path.join(dir, 'c.mjs'), format: 'esm', codeSplitting: false } });
 (await import(pathToFileURL(path.join(dir, 'c.mjs')))).run(web, TC === 'all' ? '' : TC, OUT === '-' ? '' : OUT, PLANS);
 fs.rmSync(dir, { recursive: true, force: true });

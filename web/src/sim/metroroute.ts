@@ -11,7 +11,8 @@
 // game (forward = (sin yaw, cos yaw)), so the left-hand side is (cos yaw, -sin yaw).
 import type { StopBox } from '../render/station';
 import { RailLevels } from '../render/raillevel';
-import { boxToWorld, boxYaw } from './boxline';
+import { BOGIE, boxToWorld, boxYaw, doorLz } from './boxline';
+import { doorX } from './platform';
 
 export const STEP = 2;
 /** Platform track straight beyond each box end before the path leaves for the real track. */
@@ -60,8 +61,31 @@ function boxRun(b: StopBox, lx: number, z0: number, z1: number): P2[] {
   const n = b.axis ? Math.ceil(Math.abs(z1 - z0) / 2) : 1;
   return Array.from({ length: n + 1 }, (_, k) => boxToWorld(b, lx, z0 + ((z1 - z0) * k) / n));
 }
+/** How far along track i of box b car c's middle stands past the train's, stopped, the way +z (cars are spaced along the doors: on a curve the track beside them is a little longer or shorter). */
+export function carArc(b: StopBox, i: number, c: number): number {
+  const o = (c + 0.5) * 20 - b.ncar * 10;
+  if (!b.axis) return o;
+  const D = doorX(b, i);
+  return Math.sign(o) * arc(boxRun(b, trackX(b, i), doorLz(b, D, b.stopZ), doorLz(b, D, b.stopZ + o)));
+}
+/** How far along track i lies the stop of box b from local z z0. */
+const stopS = (b: StopBox, i: number, z0: number) => arc(boxRun(b, trackX(b, i), z0, doorLz(b, doorX(b, i), b.stopZ)));
 /** Side box b's platform lies on from track i, car frame (+1 left). */
 export const platSideOf = (b: StopBox, i: number) => -(i === 0 ? 1 : -1) * (b.side ? -1 : 1) * b.run[i];
+
+/** A car with its middle at s on a path: held to it by its bogies. */
+export function carPoseAt(p: Path, s: number, o?: Pose): Pose {
+  const r = poseAt(p, s + BOGIE, o), x = r.x, y = r.y, z = r.z;
+  poseAt(p, s - BOGIE, r);
+  const dx = x - r.x, dz = z - r.z;
+  if (Math.hypot(dx, dz) < BOGIE) return poseAt(p, s, r);
+  r.yaw = Math.atan2(dx, dz);
+  r.grade = (y - r.y) / Math.hypot(dx, dz);
+  r.x += dx / 2;
+  r.y = (r.y + y) / 2;
+  r.z += dz / 2;
+  return r;
+}
 
 /** Pose on a path at s (m from its start), clamped to its ends. */
 export function poseAt(p: Path, s: number, o?: Pose): Pose {
@@ -495,7 +519,7 @@ export function hopPath(net: RailNet | null, A: StopBox, i: number, B: StopBox, 
   if (iB - iA > 6) relax(rs, iA + 1, iB - 1, 24);
   const path = finish(rs, step, [stretch(A, i, dA, 0, z0A, 0, sXA, true), stretch(B, j, dB, len - tailB, zXB, len - tailB, len, true)], fallback, net?.levels);
   // (the stops along the curve of their platforms)
-  return { path, sA: arc(boxRun(A, xA, z0A, A.stopZ)), sB: len - arc(boxRun(B, xB, B.stopZ, z1B)) };
+  return { path, sA: stopS(A, i, z0A), sB: len - stopS(B, j, z1B) };
 }
 
 /** Straight along track i of box b, from `back` m behind its stop to `ahead` m past it. */
@@ -504,7 +528,7 @@ export function straightPath(b: StopBox, i: number, back: number, ahead: number)
   const z0 = b.stopZ - d * back;
   const { pts: rs, step } = resample(boxRun(b, x, z0, b.stopZ + d * ahead));
   const len = (rs.length - 1) * step;
-  return { path: finish(rs, step, [stretch(b, i, d, 0, z0, 0, len, true)], false), sA: b.axis ? arc(boxRun(b, x, z0, b.stopZ)) : back, sB: b.axis ? arc(boxRun(b, x, z0, b.stopZ)) : back };
+  return { path: finish(rs, step, [stretch(b, i, d, 0, z0, 0, len, true)], false), sA: stopS(b, i, z0), sB: stopS(b, i, z0) };
 }
 
 /**
@@ -527,5 +551,5 @@ export function crossBackPath(b: StopBox, i: number, j: number, turn: number, ou
   const s1 = (zStart - c0) * d;
   const s2 = len - arc(inn);
   const path = finish(rs, step, [stretch(b, i, -d, 0, zStart, 0, s1, false), stretch(b, j, -d, s2, c1, s2, len, true)], false);
-  return { path, sA: (zStart - (b.stopZ + d * turn)) * d, sB: len - arc(boxRun(b, xj, b.stopZ, zEnd)) };
+  return { path, sA: (zStart - (b.stopZ + d * turn)) * d, sB: len - stopS(b, j, zEnd) };
 }

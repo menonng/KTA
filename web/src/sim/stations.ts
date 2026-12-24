@@ -154,6 +154,9 @@ STATIONS.서울역.box = 4;
  * run along these between the boxes that are built; stations not described above take their
  * neighbours from here.
  */
+/** Loops with one track that trains go round one way, off the start of LINE_SEQ: from the station they leave the line at, in the order they are run. */
+export const LINE_LOOP: Record<number, string[]> = { 6: ['응암', '역촌', '불광', '독바위', '연신내', '구산'] };
+
 export const LINE_SEQ: Record<number, string[]> = {
   1: ['동대문', '종로5가', '종로3가', '종각', '시청', '서울역', '남영', '용산', '노량진', '대방', '신길', '영등포', '신도림', '구로'],
   // The circle, from its south-west round to the centre (towards the end: the inner circle's way).

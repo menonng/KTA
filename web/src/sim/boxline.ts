@@ -10,7 +10,7 @@ export interface BoxAxis {
   z: number[];
   s: number[];
   yaw: number[];
-  /** Per track (its place across): where along the middle line each metre of the track lies. */
+  /** Per edge (its place across): where along the middle line each metre of its doors lies. */
   tables: Map<number, { from: number; lz: Float64Array }>;
 }
 
@@ -96,43 +96,53 @@ export function boxToLocal(b: BoxFrame, x: number, z: number): [number, number] 
   }
 }
 
-/** Per metre along the track `lx` off the middle line, from `from`, the local z it lies at. */
-function table(a: BoxAxis, lx: number) {
-  let t = a.tables.get(lx);
+/** Per metre along the doors' line `ex` off the middle line, counted from the middle of what lies between the platform's ends, the local z it lies at. */
+function table(b: BoxDoors, ex: number) {
+  const a = b.axis!;
+  let t = a.tables.get(ex);
   if (t) return t;
-  const half = Math.ceil(a.s[a.s.length - 1]) + 2, D = 0.25;
-  const b: BoxFrame = { cx: 0, cz: 0, yaw: 0, axis: a };
-  const way = (dir: number) => {
-    const out = [0];
-    let acc = 0, p = boxToWorld(b, lx, 0);
-    for (let lz = D; out.length <= half; lz += D) {
-      const q = boxToWorld(b, lx, dir * lz), l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      while (acc + l >= out.length && out.length <= half) out.push(dir * (lz - D + (D * (out.length - acc)) / l));
-      acc += l;
-      p = q;
-    }
-    return out;
-  };
-  const back = way(-1), ahead = way(1);
-  t = { from: -half, lz: Float64Array.from([...back.slice(1).reverse(), ...ahead]) };
-  a.tables.set(lx, t);
+  // the line's length up to each quarter metre of the middle line
+  const D = 0.25, n = Math.ceil(b.hz / D), at: number[] = [], len: number[] = [0];
+  let p: [number, number] | null = null;
+  for (let k = -n; k <= n; k++) {
+    const lz = (k / n) * b.hz, q = boxToWorld(b, ex, lz);
+    if (p) len.push(len[len.length - 1] + Math.hypot(q[0] - p[0], q[1] - p[1]));
+    at.push(lz);
+    p = q;
+  }
+  const L = len[len.length - 1], m = Math.floor(L / 2), lz = new Float64Array(2 * m + 1);
+  for (let s = -m, k = 1; s <= m; s++) {
+    while (k < len.length - 1 && len[k] < s + L / 2) k++;
+    lz[s + m] = at[k - 1] + ((at[k] - at[k - 1]) * (s + L / 2 - len[k - 1])) / (len[k] - len[k - 1]);
+  }
+  t = { from: -m, lz };
+  a.tables.set(ex, t);
   return t;
 }
 
-/** The local z that lies `s` m along the track `lx` off the middle line, counted from its middle (a train's cars and doors are spaced along its track, the outer one of a curve being longer). */
-export function trackLz(b: BoxFrame, lx: number, s: number): number {
+/** What the doors' line needs of a box: its half length and how far its doors stand off the axis. */
+export interface BoxDoors extends BoxFrame {
+  hz: number;
+}
+
+/**
+ * The local z that lies `s` m along the doors `ex` off the middle line. A train's cars and doors
+ * are spaced along the platform's edge (on a curve the outer edge is longer than the middle line
+ * and the inner one shorter), counted from the edge's middle; on a straight platform s is local z.
+ */
+export function doorLz(b: BoxDoors, ex: number, s: number): number {
   if (!b.axis) return s;
-  const t = table(b.axis, lx), n = t.lz.length, f = s - t.from;
+  const t = table(b, ex), n = t.lz.length, f = s - t.from;
   if (f <= 0) return t.lz[0] + f;
   if (f >= n - 1) return t.lz[n - 1] + f - (n - 1);
   const i = Math.floor(f);
   return t.lz[i] + (t.lz[i + 1] - t.lz[i]) * (f - i);
 }
 
-/** The other way round: how far along that track local z lies. */
-export function trackS(b: BoxFrame, lx: number, lz: number): number {
+/** The other way round: how far along those doors local z lies. */
+export function doorS(b: BoxDoors, ex: number, lz: number): number {
   if (!b.axis) return lz;
-  const t = table(b.axis, lx), n = t.lz.length;
+  const t = table(b, ex), n = t.lz.length;
   if (lz <= t.lz[0]) return t.from + lz - t.lz[0];
   if (lz >= t.lz[n - 1]) return t.from + n - 1 + lz - t.lz[n - 1];
   let lo = 0, hi = n - 1;
@@ -142,4 +152,23 @@ export function trackS(b: BoxFrame, lx: number, lz: number): number {
     else hi = m;
   }
   return t.from + lo + (lz - t.lz[lo]) / (t.lz[hi] - t.lz[lo]);
+}
+
+/** Screen-door modules (5 m, a door in the middle of each) of a platform from a plan, the same on both its edges, and where a train of `ncar` cars has its middle so that its doors meet them. */
+export function planModules(hz: number, ncar: number) {
+  const n = Math.floor((2 * hz) / 5 + 0.02);
+  return { n, stop: -n * 2.5 + Math.floor((n - 4 * ncar) / 2) * 5 + ncar * 10 };
+}
+
+/** Half the way between a car's bogies. */
+export const BOGIE = 6.8;
+
+/**
+ * Something straight standing along track or edge `lx` of a platform, its middle at `s` along the
+ * doors `ex`, held at `half` either side of it (a car by its bogies): its middle and heading (+z).
+ */
+export function chordAt(b: BoxDoors, lx: number, ex: number, s: number, half = BOGIE): [number, number, number] {
+  if (!b.axis) return [...boxToWorld(b, lx, s), b.yaw];
+  const p = boxToWorld(b, lx, doorLz(b, ex, s - half)), q = boxToWorld(b, lx, doorLz(b, ex, s + half));
+  return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, Math.atan2(q[0] - p[0], q[1] - p[1])];
 }

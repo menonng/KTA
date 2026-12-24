@@ -25,8 +25,8 @@ import type { Station, StopBox } from '../render/station';
 import { RideTunnel } from '../render/ridetunnel';
 import { RailNet, hopPath, straightPath, trackX, type HopPath, type Path } from '../sim/metroroute';
 import { LINES, seqOf } from '../sim/stations';
-import { edgeOf } from '../sim/platform';
-import { boxToLocal as toLocal, boxToWorld as toWorld, boxYaw, trackLz, trackS } from '../sim/boxline';
+import { doorX, edgeOf } from '../sim/platform';
+import { boxToLocal as toLocal, boxToWorld as toWorld, boxYaw, doorLz, doorS } from '../sim/boxline';
 import { BIT } from '../platform/input';
 import { BODY_H, BODY_L, BODY_W, CLOSE0, OPEN1, cabTex, canvasTex, roofTex, sideTex, underTex } from '../render/subwaytrain';
 import type { Ride } from '../sim/metro';
@@ -266,7 +266,7 @@ export class Track {
       const N = B[nb];
       const ux = N.cx - A.cx, uz = N.cz - A.cz;
       const dd = ux * Math.sin(N.yaw) + uz * Math.cos(N.yaw) >= 0 ? 1 : -1;
-      const j = N.run[0] === dd ? 0 : 1;
+      const j = N.one ?? (N.run[0] === dd ? 0 : 1);
       hp = hopPath(this.rail(), A, i, N, j);
     } else hp = straightPath(A, i, A.hz + 200, A.hz + 420);
     this.A = b;
@@ -769,7 +769,7 @@ export class Track {
         const v = Math.abs(dz) / Math.max(dt, 1e-3), way = Math.sign(dz) || S.run[k];
         const half = S.ncar * 10;
         const front = st.z + way * half;
-        const at = trackS(S, trackX(S, k), lz);
+        const at = doorS(S, doorX(S, k), lz);
         const dist = Math.abs(at - st.z) - half;
         rumble = Math.max(rumble, Math.max(0, 1 - Math.max(0, dist) / 220) * Math.min(1, v / 12));
         if (!alive || Math.abs(lx - trackX(S, k)) > FOUL) continue;
@@ -824,7 +824,7 @@ export class Track {
     const side = Math.sign(lx - trackX(S, k)) || 1;
     let nlx = lx, nlz = lz;
     if (v < 0.3) nlx = trackX(S, k) + side * (FOUL + 0.02);
-    else nlz = trackLz(S, trackX(S, k), z + way * (half + 0.35));
+    else nlz = doorLz(S, doorX(S, k), z + way * (half + 0.35));
     const [x, zz] = toWorld(S, nlx, nlz);
     this.x = x;
     this.z = zz;
@@ -930,7 +930,7 @@ export class Track {
         // not inside a train standing or running alongside (its body is closed)
         for (let k = 0; k < 2; k++) {
           const st = this.d.station.train(bi, k);
-          if (st.z !== null && Math.abs(lx - trackX(B, k)) < BODY_W / 2 + 0.15 && Math.abs(trackS(B, trackX(B, k), lz) - st.z) < B.ncar * 10 + 0.3 && y < B.y0 + BODY_H) return false;
+          if (st.z !== null && Math.abs(lx - trackX(B, k)) < BODY_W / 2 + 0.15 && Math.abs(doorS(B, doorX(B, k), lz) - st.z) < B.ncar * 10 + 0.3 && y < B.y0 + BODY_H) return false;
         }
         return Math.abs(lx) < (B.side ? B.hx - 0.3 : B.hx + 5.3) && y < B.y0 + 3.3 && y > B.y0 - 1.0;
       }
