@@ -25,6 +25,8 @@ import type { Station, StopBox } from '../render/station';
 import { RideTunnel } from '../render/ridetunnel';
 import { RailNet, hopPath, straightPath, trackX, type HopPath, type Path } from '../sim/metroroute';
 import { LINES, seqOf } from '../sim/stations';
+import { edgeOf } from '../sim/platform';
+import { boxToLocal as toLocal, boxToWorld as toWorld, boxYaw, trackLz, trackS } from '../sim/boxline';
 import { BIT } from '../platform/input';
 import { BODY_H, BODY_L, BODY_W, CLOSE0, OPEN1, cabTex, canvasTex, roofTex, sideTex, underTex } from '../render/subwaytrain';
 import type { Ride } from '../sim/metro';
@@ -78,14 +80,6 @@ interface Gap { x: number; y: number; z: number; nx: number; nz: number; hw: num
 /** A train running through the tunnel between the stations' reach: its front's s, speed, way. */
 interface TunnelTrain { s: number; v: number; dir: 1 | -1; braking: boolean; stopped: number }
 
-const toLocal = (b: StopBox, x: number, z: number): [number, number] => {
-  const c = Math.cos(b.yaw), n = Math.sin(b.yaw), dx = x - b.cx, dz = z - b.cz;
-  return [dx * c - dz * n, dx * n + dz * c];
-};
-const toWorld = (b: StopBox, lx: number, lz: number): [number, number] => {
-  const c = Math.cos(b.yaw), n = Math.sin(b.yaw);
-  return [b.cx + lx * c + lz * n, b.cz - lx * n + lz * c];
-};
 const IDENT = new THREE.Matrix4();
 
 /** The staff door in a platform's end wall: grey steel, a vision panel, the sign. */
@@ -329,7 +323,7 @@ export class Track {
 
   /** The track bed's sides across box b (local x), for a walker now at local x `lx`. */
   private bedSpan(B: StopBox, lx: number): [number, number] {
-    if (B.side) return [-(3.8 - 0.3), 3.8 - 0.3];
+    if (B.side) return [-(edgeOf(B) - 0.3), edgeOf(B) - 0.3];
     const sg = lx >= 0 ? 1 : -1;
     const a = sg * (B.hx + 0.3), b = sg * (B.hx + 5.2);
     return [Math.min(a, b), Math.max(a, b)];
@@ -377,9 +371,9 @@ export class Track {
     const out: { x: number; z: number; yaw: number; lx: number; lz: number; end: number; side: number }[] = [];
     for (const end of [-1, 1]) {
       for (const side of [-1, 1]) {
-        const lx = side * (B.side ? 3.8 + 0.6 : B.hx - 0.6), lz = end * (B.hz - 0.04);
+        const lx = side * (B.side ? edgeOf(B) + 0.6 : B.hx - 0.6), lz = end * (B.hz - 0.04);
         const [x, z] = toWorld(B, lx, lz);
-        out.push({ x, z, yaw: B.yaw + (end > 0 ? Math.PI : 0), lx, lz, end, side });
+        out.push({ x, z, yaw: boxYaw(B, lz) + (end > 0 ? Math.PI : 0), lx, lz, end, side });
       }
     }
     return out;
@@ -522,7 +516,7 @@ export class Track {
       for (const q of this.staffDoors(zb.b)) {
         // just past the platform's end, on the bed below the door (beside an island: its side)
         if (Math.abs(zb.lz - q.end * (B.hz + 1.5)) > 2.6) continue;
-        if (B.side ? Math.abs(zb.lx) > 4.2 : Math.sign(zb.lx) !== q.side) continue;
+        if (B.side ? Math.abs(zb.lx) > edgeOf(B) + 0.4 : Math.sign(zb.lx) !== q.side) continue;
         const [x1, z1] = toWorld(B, q.lx, q.lz - q.end * 0.9);
         this.anim = { t: 0, dur: 0.8, x0: this.x, z0: this.z, y0: this.y, x1, z1, y1: B.y0, up: true };
         this.mode = 'climb';
@@ -775,12 +769,13 @@ export class Track {
         const v = Math.abs(dz) / Math.max(dt, 1e-3), way = Math.sign(dz) || S.run[k];
         const half = S.ncar * 10;
         const front = st.z + way * half;
-        const dist = Math.abs(lz - st.z) - half;
+        const at = trackS(S, trackX(S, k), lz);
+        const dist = Math.abs(at - st.z) - half;
         rumble = Math.max(rumble, Math.max(0, 1 - Math.max(0, dist) / 220) * Math.min(1, v / 12));
         if (!alive || Math.abs(lx - trackX(S, k)) > FOUL) continue;
-        const ahead = (lz - front) * way;
+        const ahead = (at - front) * way;
         if (v > 2 && ahead > 0 && ahead < 160) this.snd.horn(Math.min(1, 1.4 - ahead / 160));
-        if (Math.abs(lz - st.z) < half + 0.3) this.struck(v, b, k, S, lx, lz, way, st.z);
+        if (Math.abs(at - st.z) < half + 0.3) this.struck(v, b, k, S, lx, lz, way, st.z);
       }
     }
     // the tunnel train, out of both stations' reach
@@ -829,7 +824,7 @@ export class Track {
     const side = Math.sign(lx - trackX(S, k)) || 1;
     let nlx = lx, nlz = lz;
     if (v < 0.3) nlx = trackX(S, k) + side * (FOUL + 0.02);
-    else nlz = z + way * (half + 0.35);
+    else nlz = trackLz(S, trackX(S, k), z + way * (half + 0.35));
     const [x, zz] = toWorld(S, nlx, nlz);
     this.x = x;
     this.z = zz;
@@ -935,7 +930,7 @@ export class Track {
         // not inside a train standing or running alongside (its body is closed)
         for (let k = 0; k < 2; k++) {
           const st = this.d.station.train(bi, k);
-          if (st.z !== null && Math.abs(lx - trackX(B, k)) < BODY_W / 2 + 0.15 && Math.abs(lz - st.z) < B.ncar * 10 + 0.3 && y < B.y0 + BODY_H) return false;
+          if (st.z !== null && Math.abs(lx - trackX(B, k)) < BODY_W / 2 + 0.15 && Math.abs(trackS(B, trackX(B, k), lz) - st.z) < B.ncar * 10 + 0.3 && y < B.y0 + BODY_H) return false;
         }
         return Math.abs(lx) < (B.side ? B.hx - 0.3 : B.hx + 5.3) && y < B.y0 + 3.3 && y > B.y0 - 1.0;
       }
@@ -974,7 +969,7 @@ export class Track {
       }
       if (best < 0) return null;
       const s = B[best];
-      const lx = s.side ? 3.8 + 1 : s.hx - 1;
+      const lx = s.side ? edgeOf(s) + 1 : s.hx - 1;
       const [x, z] = toWorld(s, lx, 0);
       this.d.game.place_under(x, z, s.y0 + 0.05);
       pv[0] = x;

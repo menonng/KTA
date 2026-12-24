@@ -37,7 +37,8 @@ import { car_nearest_slot, car_pick_slot, car_slots } from '../wasm/kta_wasm';
 import { OFF_SEATED, OFF_STANDING, seated, standing, type CarMoment } from './carfolk';
 import { RideTunnel } from '../render/ridetunnel';
 import { LINES, seqOf, stationDef } from './stations';
-import { SIDE_EDGE } from './platform';
+import { edgeOf } from './platform';
+import { boxToLocal as toLocal, boxToWorld as toWorld, trackLz, trackS } from './boxline';
 import { RailNet, boxToWorld, crossBackPath, hopPath, poseAt, straightPath, trackX, trackYaw, type HopPath, type Path, type Pose } from './metroroute';
 
 /** Where the car's inside is simulated, off the map (the black market's room is at 9000, 9000). */
@@ -74,16 +75,8 @@ export interface Body {
   turn_player(a: number): void;
 }
 
-const edgeOfBox = (b: StopBox) => (b.side ? SIDE_EDGE : b.hx);
+const edgeOfBox = (b: StopBox) => edgeOf(b);
 const inOfBox = (b: StopBox) => (b.side ? -1 : 1);
-const toLocal = (b: StopBox, x: number, z: number): [number, number] => {
-  const c = Math.cos(b.yaw), n = Math.sin(b.yaw), dx = x - b.cx, dz = z - b.cz;
-  return [dx * c - dz * n, dx * n + dz * c];
-};
-const toWorld = (b: StopBox, lx: number, lz: number): [number, number] => {
-  const c = Math.cos(b.yaw), n = Math.sin(b.yaw);
-  return [b.cx + lx * c + lz * n, b.cz - lx * n + lz * c];
-};
 /** Local z of car `c`'s middle (counted from the box's -z end) when the train's middle is at zMid. */
 const carZ = (b: StopBox, zMid: number, c: number) => zMid - b.ncar * 10 + (c + 0.5) * 20;
 
@@ -425,13 +418,14 @@ export class Ride {
   /** Where car c stands at box b on track i with the train's middle at local z. */
   private carPose(b: number, i: number, c: number, z: number) {
     const s = this.boxes()[b];
-    const lz = carZ(s, z, c);
-    const [x, wz] = boxToWorld(s, trackX(s, i), lz);
+    // (spaced along its track, which may be curved)
+    const lz = trackLz(s, trackX(s, i), carZ(s, z, c));
+    const [x, wz] = toWorld(s, trackX(s, i), lz);
     const p = this.pose;
     p.x = x;
     p.z = wz;
     p.y = s.y0;
-    p.yaw = trackYaw(s, i);
+    p.yaw = trackYaw(s, i, lz);
     p.grade = 0;
   }
 
@@ -532,10 +526,10 @@ export class Ride {
       for (let i = 0; i < 2; i++) {
         const st = this.station.train(b, i);
         if (st.z === null) continue;
-        const across = Math.abs(lx - trackX(s, i));
+        const across = Math.abs(lx - trackX(s, i)), at = trackS(s, trackX(s, i), lz);
         if (across > 10) continue;
-        const c = Math.max(0, Math.min(s.ncar - 1, Math.floor((lz - (st.z - s.ncar * 10)) / 20)));
-        let d = Math.hypot(across, lz - carZ(s, st.z, c)) - (st.door > 0.05 ? 4 : 0);
+        const c = Math.max(0, Math.min(s.ncar - 1, Math.floor((at - (st.z - s.ncar * 10)) / 20)));
+        let d = Math.hypot(across, at - carZ(s, st.z, c)) - (st.door > 0.05 ? 4 : 0);
         if (a && a.b === b && a.i === i && a.c === c) d -= 3;
         if (d < bs) (bs = d), (best = [b, i, c]);
       }
