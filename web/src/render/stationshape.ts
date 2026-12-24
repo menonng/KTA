@@ -51,7 +51,7 @@ export interface PlanFile {
   name: string;
   /** Its fare gates' pieces (Game.under_gate_pieces, those of this station). */
   pieces?: ArrayLike<number>;
-  floors: { id: string; line: number; role: string; /** In the open: no ceiling, no walls. */ open?: boolean; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
+  floors: { id: string; line: number; role: string; y?: number; outline?: P2[]; /** In the open: no ceiling, no walls. */ open?: boolean; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
   /** (render/surfaceplan.ts) A hall whose roof is drawn there. */
   surface?: { great?: { floor: string } };
   stairs?: { from: string; to: string; path: P3[]; w: number }[];
@@ -779,8 +779,29 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   const DOWNN = [0, -1, 0];
   /** Whether a floor's ceiling could lie over a place (its triangles, wells and all, by their bounds within 8 m). */
   const inRingOf = (v: Lvl, x: number, z: number) => { for (let k = 0; k < 9; k++) if (inside(v, x + ((k % 3) - 1) * 4, z + (Math.floor(k / 3) - 1) * 4)) return true; return false; };
+  const within = (p: P2[], x: number, z: number) => {
+    let r = false;
+    p.forEach((a, i) => { const b = p[(i || p.length) - 1]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) r = !r; });
+    return r;
+  };
+  /** What of these triangles lies under height `high`, or beside the platform (`deck`) under the street. */
+  const underOf = (t: ArrayLike<number>, high: number, deck: (x: number, z: number) => boolean): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i + 8 < t.length; i += 9) {
+      const V = [0, 3, 6].map((k) => [t[i + k], t[i + k + 1], t[i + k + 2]]), P: number[][] = [], cap = deck((V[0][0] + V[1][0] + V[2][0]) / 3, (V[0][2] + V[1][2] + V[2][2]) / 3) ? high : -0.05;
+      V.forEach((a, k) => {
+        const b = V[(k + 1) % 3];
+        if (a[1] <= cap) P.push(a);
+        if (a[1] <= cap !== b[1] <= cap) { const f = (cap - a[1]) / (b[1] - a[1]); P.push([a[0] + (b[0] - a[0]) * f, cap, a[2] + (b[2] - a[2]) * f]); }
+      });
+      for (let k = 2; k < P.length; k++) out.push(...P[0], ...P[k - 1], ...P[k]);
+    }
+    return out;
+  };
   for (const c of S.covers) {
-    const fl = S.flights.filter((q) => q.stair === c.stair), v = [...levels.values()].find((q) => q.role === 0) ?? [...levels.values()][0], BC = ceilB(v.ceil), t = c.tris;
+    const fl = S.flights.filter((q) => q.stair === c.stair), v = [...levels.values()].find((q) => q.role === 0) ?? [...levels.values()][0], BC = ceilB(v.ceil);
+    // (a flight up to a platform in the open has no ceiling but as far as the well in that platform)
+    const hi = Math.max(...fl.map((q) => q.b[1])), cap = [...levels.values()].some((l) => plan.floors[l.f]?.open && Math.abs(l.y - hi) < 0.1) ? hi - 0.05 : 1e9, t = cap > 1e8 ? c.tris : underOf(c.tris, cap, (x, z) => plan.floors.some((f) => f.open && Math.abs((f.y ?? 1e9) - hi) < 0.1 && within(f.outline ?? [], x, z)));
     for (let i = 0; i + 8 < t.length; i += 9) {
       const V: P3[] = [0, 3, 6].map((k) => [t[i + k], t[i + k + 1], t[i + k + 2]]), mx = (V[0][0] + V[1][0] + V[2][0]) / 3, mz = (V[0][2] + V[1][2] + V[2][2]) / 3;
       let q = fl[0], bd = 1e9;
@@ -841,7 +862,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     if (late()) yield;
     const q = { ...l, ys: [...l.ys].sort((a, b) => a - b) };
     const R = 1.2, c = Math.cos(q.yaw), s = Math.sin(q.yaw), at = (u: number, w: number): P2 => [q.x + c * u + s * w, q.z - s * u + c * w];
-    const tops = q.ys.map((y) => { const v = [...levels.values()].find((l) => Math.abs(l.y - y) < 0.3); return v ? v.y + v.clear : Math.min(y + 2.6, -0.3); }), y0 = q.y0, y1 = Math.max(...tops), h = y1 - y0;
+    const tops = q.ys.map((y) => { const v = [...levels.values()].find((l) => Math.abs(l.y - y) < 0.3); return v ? v.y + v.clear : y > -0.5 ? y + 2.6 : Math.min(y + 2.6, -0.3); }), y0 = q.y0, y1 = Math.max(...tops), h = y1 - y0;
     if (h < 0.5) continue;
     for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) B.steel.box(...xyz(at(i * (R - 0.06), j * (R - 0.06)), y0 + h / 2), q.yaw, 0.12, h, 0.12, 0.7);
     for (const [u, w, su, sw] of [[-R + 0.05, 0, 0.02, 2 * R - 0.24], [R - 0.05, 0, 0.02, 2 * R - 0.24], [0, -R + 0.05, 2 * R - 0.24, 0.02]]) {
@@ -869,7 +890,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       const lo = tops[k], hi = k + 1 < q.ys.length ? q.ys[k + 1] : lo + 0.12;
       for (const [nu, nw] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
         const [x, z] = at(nu * (R + 0.03), nw * (R + 0.03)), side = nu ? [0.14, 2 * R + 0.2] : [2 * R + 0.2, 0.14];
-        if (hi - lo > 0.05) B.tunnel.box(x, (lo + hi) / 2, z, q.yaw, side[0], hi - lo, side[1], 3);
+        if (hi - lo > 0.05) (lo > -0.5 ? B.steel : B.tunnel).box(x, (lo + hi) / 2, z, q.yaw, side[0], hi - lo, side[1], 3);
         // (past a floor it does not stop at: faced like that floor's walls)
         for (const v of levels.values()) {
           const [ox, oz] = at(nu * (R + 0.6), nw * (R + 0.6));
@@ -879,9 +900,9 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
           clad(fin(v.wall, v.color), Q, false, v.y, v);
         }
         // (where its glass looks at the bare ground)
-        if (nw < 1 && [0.6, 1.6, 3, 4.5].every((d) => !levelAt(...xyz(at(nu * (R + d), nw * (R + d)), y)))) B.tunnel.box(x, (y + lo) / 2, z, q.yaw, side[0], lo - y, side[1], 3);
+        if (y < -0.5 && nw < 1 && [0.6, 1.6, 3, 4.5].every((d) => !levelAt(...xyz(at(nu * (R + d), nw * (R + d)), y)))) B.tunnel.box(x, (y + lo) / 2, z, q.yaw, side[0], lo - y, side[1], 3);
       }
-      if (k === q.ys.length - 1 || y + 2.6 > hi) B.tunnel.box(...xyz(at(0, 0), Math.max(lo, hi) + 0.03), q.yaw, 2 * R + 0.2, 0.06, 2 * R + 0.2, 3);
+      if (k === q.ys.length - 1 || y + 2.6 > hi) (lo > -0.5 ? B.steel : B.tunnel).box(...xyz(at(0, 0), Math.max(lo, hi) + 0.03), q.yaw, 2 * R + 0.2, 0.06, 2 * R + 0.2, 3);
     }
     B.tunnel.box(...xyz(at(0, 0), y0 - 0.06), q.yaw, 2 * R + 0.2, 0.1, 2 * R + 0.2, 3);
     const y = q.ys[0];

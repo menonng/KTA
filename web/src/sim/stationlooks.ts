@@ -415,6 +415,8 @@ const LOOKS: Record<string, Partial<Look>> = {
   '이촌|30': { wall: 'tileSmall', pwall: 'gres', col: round(0.6, 'coatedGrey'), ceil: 'slat', floor: 'tile', src: '사진 6장: 은색 원기둥의 파란 띠, 짙은 초록 골판 지붕, 회색 타일 바닥, 스테인리스 난간, 은색 스크린도어의 초록 줄' },
   '신촌|30': { wall: 'gres', pwall: 'gres', col: square(0.9, 'panelWhite'), ceil: 'white', pceil: 'open', floor: 'graniteGrey', src: '사진 7장(승강장·대합실): 건물 밑 승강장의 흰 네모 기둥과 매단 형광등, 회색 바닥, 은색 스크린도어의 청록 줄, 바깥쪽은 초록 철골의 물결 지붕, 대합실 베이지 바닥' },
   '디지털미디어시티|30': { wall: 'granite', pwall: 'gres', col: round(0.8, 'coated'), ceil: 'white', floor: 'graniteGrey', src: '사진 5장: 흰 굵은 원기둥, 갈색 회색 철골 지붕, 회색 바닥, 은색 스크린도어의 청록 줄, 회색 방음벽, 나무 의자' },
+  '한남|30': { wall: 'gres', pwall: 'gres', col: square(0.5, 'coatedGrey'), ceil: 'white', floor: 'granite', src: '사진 1장(승강장): 연한 초록 철골의 외쪽 지붕, 주황·빨강 띠를 두른 네모 기둥과 흰 윗부분, 뒤쪽 창 띠 벽. 대합실은 같은 노선의 지상역을 따름' },
+  '수색|30': { wall: 'stoneBeige', pwall: 'gres', col: round(0.6, 'coated'), ceil: 'white', floor: 'granite', src: '사진 2장(바깥): 옅은 베이지 석재 판과 초록 유리의 역사, 파란 물결 지붕. 대합실 안은 같은 노선의 지상역을 따름' },
   '서울|30': { wall: 'gres', pwall: 'gres', ceil: 'white', floor: 'granite', src: '사진 없음(승강장): 같은 노선의 지상역을 따름' },
 };
 
@@ -442,6 +444,10 @@ const CANOPIES: Record<string, CanopyLook> = {
   '이촌|30': { post: { round: true, d: 0.6, color: '#b9bdbf', rings: [[1.7, 0.4, '#2f6aa8']] }, steel: '#2c5a45', roof: '#2a4c3d', edge: '#7d8684' },
   '신촌|30': { post: { round: true, d: 0.35, color: '#3d8c5c' }, steel: '#3d8c5c', roof: '#5d7f70', edge: '#39424a' },
   '디지털미디어시티|30': { post: { round: true, d: 0.8, color: '#dcdcd6' }, steel: '#8b8478', roof: '#a39d92', edge: '#77736b' },
+  // (Commons, 3 to 5 photographs each; Hannam by one)
+  '가좌|30': { post: { round: true, d: 0.4, color: '#9a9e9f' }, steel: '#4b5052', roof: '#8a8f90', edge: '#5b6061', truss: true },
+  '한남|30': { post: { round: false, d: 0.4, color: '#d9dbd6', rings: [[1.3, 0.2, '#c8752f'], [1.5, 0.2, '#a83a31']] }, steel: '#86b194', roof: '#a7b0a8', edge: '#86b194' },
+  '수색|30': { post: { round: true, d: 0.35, color: '#dfe2e0' }, steel: '#dfe2e0', roof: '#2f78b8', edge: '#2a66a0' },
   '당산|2': { post: { round: false, d: 0.35, color: '#5b8f78' }, steel: '#3e4644', roof: '#5a5f5c', edge: '#5b8f78', skylight: true },
   '구로디지털단지|2': { post: { round: false, d: 0.35, color: '#2f7f63' }, steel: '#333b3b', roof: '#4a504f', edge: '#2f7f63', skylight: true },
   '대림|2': { post: { round: false, d: 0.35, color: '#7d8a86' }, steel: '#4d5654', roof: '#6b716e', edge: '#7d8a86', skylight: true },
