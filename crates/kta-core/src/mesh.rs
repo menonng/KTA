@@ -17,10 +17,11 @@ pub struct MeshBuf {
     pub nrm: Vec<i8>,
     /// Per vertex: u (cm along facade), v (cm up / roof coord), seed, kindflags.
     pub attr: Vec<u16>,
-    /// Per vertex: the building's ground floor and its storeys (crate::storey, mm).
+    /// Per vertex: the building's ground floor and its storeys (crate::storey) and what stands on
+    /// the wall's ground floor (crate::groundfloor::Ground::pack).
     pub storey: Vec<u16>,
     /// What `push` writes there.
-    pub st: crate::storey::Storeys,
+    pub st: [u16; 2],
     pub idx: Vec<u16>,
     /// Bounding sphere: cx, cy, cz, r.
     pub bounds: [f32; 4],
@@ -67,12 +68,15 @@ impl MeshBuf {
     }
 }
 
+/// The first of the two long edges of a gabled house (its walls are meshed from there).
+pub fn eave(p: &[P2]) -> usize {
+    if dist(p[0], p[1]) >= dist(p[1], p[2]) { 0 } else { 1 }
+}
+
 /// A small house under a pitched roof: four walls, two gables, two slopes with an overhang.
-fn gable(mb: &mut MeshBuf, p: &[P2], h: f32, seed: u16, kf_wall: u16, kf_roof: u16, b: &crate::data::Building) {
-    let e0 = dist(p[0], p[1]);
-    let e1 = dist(p[1], p[2]);
+fn gable(mb: &mut MeshBuf, p: &[P2], h: f32, seed: u16, kf_wall: u16, kf_roof: u16, b: &crate::data::Building, ground: &crate::groundfloor::Ground, storeys: crate::storey::Storeys) {
     // k: the first of the two long edges (the eaves); the ridge runs along them.
-    let k = if e0 >= e1 { 0 } else { 1 };
+    let k = eave(p);
     let q = [p[k], p[(k + 1) % 4], p[(k + 2) % 4], p[(k + 3) % 4]];
     let short = dist(q[1], q[2]);
     let rise = (short * 0.5 * 0.5).clamp(1.0, 2.6);
@@ -90,6 +94,7 @@ fn gable(mb: &mut MeshBuf, p: &[P2], h: f32, seed: u16, kf_wall: u16, kf_roof: u
         let (u0, u1) = (cm(u), cm(u + len));
         let street = b.shop && b.street.get((i + k) % 4).copied().unwrap_or(false);
         let kf = if street { kindflags((b.kind & 7) | 8, false, h) } else { kf_wall };
+        mb.st = ground.pack(storeys, ground.class(i, street));
         let b0 = mb.push([a[0], 0.0, a[1]], nn, [u0, 0, seed, kf]);
         let t0 = mb.push([a[0], h, a[1]], nn, [u0, hv, seed, kf]);
         let t1 = mb.push([bb[0], h, bb[1]], nn, [u1, hv, seed, kf]);
@@ -366,17 +371,17 @@ pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
 pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
     let zs = zones(m);
     let st = crate::facade::styles(m, &zs);
-    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, &st, &[], c, false)).collect()
+    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, &st, &[], &[], c, false)).collect()
 }
 
 /// Mesh one chunk. `far`: the distant form (walls and a flat roof only: no parapets, tile skirts
 /// or gables), about a quarter of the vertices. `lows`: the low byte of each building's facade
-/// seed (empty: the building's own seed).
+/// seed (empty: the building's own seed). `dressed`: buildings a use site gives its own entrance.
 ///
 /// The gable ends of apartment blocks (crate::complex::gable_walls) carry bit 3 of the kind, the
 /// shop-front bit of other buildings: an apartment block has no shop fronts (complex::strip_shops),
 /// and the facade shader paints those walls blank but for the block's number.
-pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], plan: &ChunkPlan, far: bool) -> MeshBuf {
+pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], dressed: &[bool], plan: &ChunkPlan, far: bool) -> MeshBuf {
     let mut mb_own = MeshBuf::default();
     let mb = &mut mb_own;
     let mut tri = Vec::new();
@@ -395,11 +400,14 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], plan: &ChunkP
         // The seed carries the zone (top three bits) and the facade type to the facade shader.
         let low = lows.get(bi).copied().unwrap_or((b.seed & 0xff) as u8);
         let seed = crate::facade::pack_low(low, zs[bi], st[bi]);
-        mb.st = crate::storey::storeys(b, zs[bi], seed);
+        let storeys = crate::storey::storeys(b, zs[bi], seed);
         let style = if far { roof::FLAT } else { roof_style(b) };
+        let first = if style == roof::GABLE { eave(p) } else { 0 };
+        let ground = crate::groundfloor::plan(b, zs[bi], seed, first, dressed.get(bi).copied().unwrap_or(false));
+        mb.st = ground.pack(storeys, crate::groundfloor::NONE);
         let gab = if b.kind == crate::data::kind::APARTMENT && !b.shop { crate::complex::gable_walls(b) } else { Vec::new() };
         if style == roof::GABLE {
-            gable(mb, p, h, seed, kf_wall, kf_roof, b);
+            gable(mb, p, h, seed, kf_wall, kf_roof, b, &ground, storeys);
             continue;
         }
 
@@ -420,6 +428,7 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], plan: &ChunkP
             let u1 = cm(u + len);
             let hv = cm(h);
             let kf = if (b.shop && b.street.get(i).copied().unwrap_or(false)) || gab.get(i).copied().unwrap_or(false) { kf_shop } else { kf_wall };
+            mb.st = ground.pack(storeys, ground.class(i, kf == kf_shop));
             let b0 = mb.push([a[0], 0.0, a[1]], nn, [u0, 0, seed, kf]);
             let t0 = mb.push([a[0], h, a[1]], nn, [u0, hv, seed, kf]);
             let t1 = mb.push([bb[0], h, bb[1]], nn, [u1, hv, seed, kf]);

@@ -28,6 +28,7 @@ import { kHs, look, walls, type Bld, type Wall } from '../render/kit/facade';
 import { FACADE_ROWS } from '../render/facadetable';
 import { FACADE_GLASS, FACADE_GLASS_N, GlassDebris, GK, GS, PANEL_GLASS_N, breakableGlass, ensureCrackAtlas, panelUniforms, type PanelUniforms } from '../render/glassfx';
 import { BLD_HEAD, storeyOf, storeysAt, storeyY } from '../render/storey';
+import { groundClass, groundPlanAt, groundWin } from '../render/groundfloor';
 
 export interface GlassKind {
   name: string;
@@ -263,7 +264,7 @@ export class Glass {
     let o = 0;
     while (o < d.length) {
       const id = d[o], n = d[o + 1];
-      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
+      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
       o += BLD_HEAD;
       let sx = 0, sz = 0;
       for (let i = 0; i < n; i++) {
@@ -357,6 +358,19 @@ export class Glass {
       }
     } else if (v < 2.7 && L.piloti) {
       return null;
+    } else if (v < gr && !row && groundClass(b.gf, w.i, shop)) {
+      // the ground floor of a wall with no shop (render/groundfloor.ts)
+      cu = Math.floor(u / colW);
+      cv = 0;
+      const g = groundWin(b, L, groundClass(b.gf, w.i, shop), cu);
+      if (!g) return null;
+      u0 = (cu + 0.5 - g.w * 0.5) * colW;
+      u1 = (cu + 0.5 + g.w * 0.5) * colW;
+      v0 = g.sill;
+      v1 = g.sill + g.h;
+      if (u < u0 || u > u1 || v < v0 || v > v1) return null;
+      branch = 'g';
+      kind = k === 7 ? GK.WIRED : z < 1.5 || z === 4 || (z === 2 && fH <= 15) ? GK.ANNEALED : fH > 40 ? GK.LAMINATED : GK.TEMPERED;
     } else if (v >= fBase && fen === 3) {
       const pv = kHs(s, 127);
       const pw = row?.bay ? colW : pv < 0.2 ? 0.9 + pv : pv < 0.75 ? 1.2 + (pv - 0.2) * 0.8 : 1.5 + (pv - 0.75) * 1.2;

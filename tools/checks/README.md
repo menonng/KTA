@@ -21,6 +21,8 @@ DIST=<빌드 폴더> node tools/checks/levels.mjs 5184 t1 station,deck   # 주�
 node tools/checks/signcheck.mjs 0,0,1                       # 간판이 달 수 있는 벽에만, 창과 서로를 가리지 않고, 다시 와도 그대로인지 (브라우저 없이 10초, 모두 ok여야 함. EG=1 예시)
 node tools/checks/stationhalls.mjs                           # 브라우저 없이 지도의 모든 역을 지어 오류·메시 수·꼭짓점·충돌 상자 세기 (failed 0이어야 함)
 node tools/checks/stationpage.mjs <폴더> [views.json]         # 역만 있는 가벼운 화면으로 역과 출입구 사진 (소프트웨어 렌더러에서 한 장 약 12초, 사람·거리 없음)
+
+node tools/checks/signcheck.mjs 0,0,1                       # 간판이 달 수 있는 벽에만, 창과 서로를 가리지 않고, 다시 와도 그대로인지 (브라우저 없이 10초, 모두 ok여야 함. EG=1 예시, LIST=office 그 종류의 출입구 자리)
 node tools/checks/slopecheck.mjs 2,-1,1                      # 비탈에서 벽에 붙은 간판·셔터·외벽 부품이 벽을 따르는지 (브라우저 없이 5초, 고친 뒤 모두 >0.3 m가 1.2 % 이하)
 ```
 

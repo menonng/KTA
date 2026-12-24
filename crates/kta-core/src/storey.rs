@@ -94,7 +94,8 @@ pub fn storeys(b: &Building, z: u8, seed: u16) -> Storeys {
         let f = usual(b, z, seed);
         (f, f)
     });
-    [(g * 1000.0).round() as u16, (up * 1000.0).round() as u16]
+    // (whole centimetres: groundfloor::pack)
+    [(g * 100.0).round() as u16 * 10, (up * 1000.0).round() as u16]
 }
 
 /// Rows of storeys the shader draws on a wall of a building this high: the ground floor and
