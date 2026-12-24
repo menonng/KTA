@@ -26,7 +26,7 @@ impl Underground {
     pub fn stair_entry(&self, p: P2, y: f32) -> Option<f32> {
         let mut near: Option<f32> = None;
         let mut hole = None;
-        for s in self.spaces.iter().filter(|s| s.kind == EXIT_STAIR && s.contains(p, 0.0)) {
+        for (_, s) in self.here(p).filter(|(_, s)| s.kind == EXIT_STAIR && s.contains(p, 0.0)) {
             let f = s.floor(p);
             if (f - y).abs() < STEP_ON && near.map_or(true, |b| (f - y).abs() < (b - y).abs()) {
                 near = Some(f);
@@ -35,7 +35,12 @@ impl Underground {
                 hole = Some(f);
             }
         }
-        near.or(hole)
+        near.or(hole).or_else(|| self.pit_floor(p).filter(|f| *f < y))
+    }
+
+    /// The floor under an opening in the pavement beyond the flight it starts (`pits`).
+    fn pit_floor(&self, p: P2) -> Option<f32> {
+        self.pits.iter().any(|h| h.contains(p, 0.0)).then(|| self.here(p).filter(|(_, s)| matches!(s.kind, EXIT_STAIR | crate::subway::CORRIDOR) && s.contains(p, 0.0)).map(|(_, s)| s.floor(p)).filter(|f| *f < 0.0).fold(None, |m: Option<f32>, f| Some(m.map_or(f, |m| m.max(f))))).flatten()
     }
 }
 
@@ -56,7 +61,8 @@ impl World {
         };
         let mut hole = false;
         if self.under_enabled {
-            for s in self.under.spaces.iter().filter(|s| s.contains(p, 0.0)) {
+            hole |= self.under.pit_floor(p).is_some();
+            for (_, s) in self.under.here(p).filter(|(_, s)| s.contains(p, 0.0)) {
                 let f = s.floor(p);
                 hole |= s.kind == EXIT_STAIR && s.open_start && s.y1 < s.y0 && s.local(p)[1] < -s.hz + ENT_OPEN_LEN;
                 // (a shaft down from an elevated station, subway.rs F_PORTAL: until its roof is under it)
@@ -126,7 +132,9 @@ impl World {
         let d = [(path[1][0] - o[0]) / l, (path[1][1] - o[1]) / l];
         // (t: in from the open end, u: across it)
         let at = |t: f32, u: f32| [o[0] + d[0] * t + d[1] * u, o[1] + d[1] * t - d[0] * u];
-        if (-6..=2).any(|k| { let p = at(k as f32 * G, 0.0); self.contact_at(p[0], p[1], BODY_R)[0] == crate::contact::WALL as f32 }) {
+        // (a planned exit may have rails between its lanes: one lane free will do)
+        let lanes = (self.exit_reach(i) / G) as i32;
+        if (-lanes..=lanes).all(|u| (-6..=2).any(|k| { let p = at(k as f32 * G, u as f32 * G); self.contact_at(p[0], p[1], BODY_R)[0] == crate::contact::WALL as f32 })) {
             return false;
         }
         let near: Vec<(P2, P2, f32)> = (0..self.map.roads.len())
@@ -146,7 +154,7 @@ impl World {
             self.grid.resolve(&mut q, BODY_R);
             dist2(p, q) < 0.02 * 0.02
         };
-        let mut seen: std::collections::HashSet<(i32, i32)> = (-4..=4).map(|u| (2, u)).filter(|&k| free(k)).collect();
+        let mut seen: std::collections::HashSet<(i32, i32)> = (-lanes.max(4)..=lanes.max(4)).map(|u| (2, u)).filter(|&k| free(k)).collect();
         let mut queue: std::collections::VecDeque<(i32, i32)> = seen.iter().copied().collect();
         while let Some(k) = queue.pop_front() {
             let p = at(k.0 as f32 * G, k.1 as f32 * G);
@@ -168,25 +176,40 @@ impl World {
         false
     }
 
+    /// How far to either side of a street stair's middle line its lanes lie (0 but for a planned
+    /// station's, which may be wide and railed: less the body's own width).
+    fn exit_reach(&self, i: usize) -> f32 {
+        let (Some(plans), path) = (&self.map.plans, &self.under.exit_paths[i]) else { return 0.0 };
+        plans.exits.iter().map(|&(_, p, k)| &plans.list[p].exits[k]).find(|x| x.path.last().is_some_and(|t| dist2([t[0], t[1]], path[0]) < 0.25)).map_or(0.0, |x| (x.w * 0.5 - BODY_R - 0.1).max(0.0))
+    }
+
     /// Does street stair `i` come down to its landing with no wall or gate line across it (a stair
     /// over a hall can end on the hall's own fare gates)?
     pub fn exit_lands(&self, i: usize) -> bool {
         let path = &self.under.exit_paths[i];
-        // (down the middle of its flights, at the height of the step)
+        // (down the middle of its flights, at the height of the step; a planned one's down any lane)
+        let lanes = (self.exit_reach(i) / 0.15) as i32;
         let mut y = 0.0;
-        path.windows(2).all(|w| {
+        path.windows(2).all(|w| (0..=2 * lanes).map(|k| (k + 1) / 2 * if k % 2 == 0 { 1 } else { -1 }).any(|lane| {
+            let l = dist2(w[0], w[1]).sqrt().max(1e-3);
+            let (ox, oz) = ((w[1][1] - w[0][1]) / l * lane as f32 * 0.15, (w[0][0] - w[1][0]) / l * lane as f32 * 0.15);
+            let from = y;
             let n = (dist2(w[0], w[1]).sqrt() / 0.1).ceil().max(1.0) as usize;
-            (0..=n).all(|k| {
+            let down = (0..=n).all(|k| {
                 let t = k as f32 / n as f32;
-                let p = [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t];
+                let p = [w[0][0] + (w[1][0] - w[0][0]) * t + ox, w[0][1] + (w[1][1] - w[0][1]) * t + oz];
                 let mut q = p;
                 if let Some(f) = self.under.floor(p, y).filter(|f| (f - y).abs() < 0.5) {
                     y = f;
                     self.under.grid(y).resolve(&mut q, BODY_R);
                 }
                 dist2(p, q) < 0.05 * 0.05
-            })
-        })
+            });
+            if !down {
+                y = from;
+            }
+            down
+        }))
     }
 
     /// Put the player on the floor at (x, z) under height `y`, on its level (out of a car on a

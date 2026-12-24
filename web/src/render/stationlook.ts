@@ -166,9 +166,10 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
           float t = stUp / stR.y;
           float hit = vRef.x + t * dot(stR.xz, vRef.yz);
           float nv = clamp(dot(stV3, stNn), 0.0, 1.0);
-          float fres = 0.05 + 0.95 * pow(1.0 - nv, 5.0);
+          // a dull face scatters the lamps it would mirror at a glancing look, and smears their edge
+          float fres = 0.05 + 0.95 * pow(1.0 - nv, 5.0) * smoothstep(0.62, 0.2, stRough);
           float reach = 1.0 - smoothstep(30.0, 80.0, t);
-          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * fres * reach * 0.8;
+          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t + 2.0 * (1.0 - nv), stRough) * fres * reach * 0.8;
         }
       }
     `;

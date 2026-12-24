@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { Builder } from './station';
 import { TEX, objTex } from './objtex';
 import { CEILS, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
-import { LINES, stationDef } from '../sim/stations';
+import { LINES, stationDef, stationShops } from '../sim/stations';
 import { boxAxis, boxToLocal, boxToWorld, doorLz, planModules, type BoxAxis, type BoxDoors } from '../sim/boxline';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lineBanded } from './stationfinish';
 import { withPool } from './stationlook';
@@ -52,6 +52,12 @@ export interface PlanFile {
   /** Its fare gates' pieces (Game.under_gate_pieces, those of this station). */
   pieces?: ArrayLike<number>;
   floors: { id: string; line: number; role: string; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
+  /** What a room is for: `trade`, `units` of a shop, `desk` of an office that is the information desk. */
+  rooms?: { floor: string; kind: string; door: P2; trade?: string; units?: number; desk?: boolean }[];
+  /** Its shops were gone through one by one: nothing is worked out here any more. */
+  shops_done?: boolean;
+  /** Machines that a map or a photograph shows: the middle of the back, the way they face. */
+  stands?: { floor: string; at: P2; yaw: number; what: 'vending' | 'locker' | 'atm' | 'photo' }[];
   /** Moving walkways: +1 from a to b. */
   moving?: { way: number }[];
 }
@@ -60,6 +66,12 @@ const pairs = (a: ArrayLike<number>, from: number, to: number) => {
   const out: P2[] = [];
   for (let i = from; i + 1 < to; i += 2) out.push([a[i], a[i + 1]]);
   return out;
+};
+
+/** The plans' trades as the shops one can build, with the names that go with them. */
+const TRADES: Record<string, [Shop['trade'], RegExp?]> = {
+  convenience: ['cvs'], bakery: ['food', /빵|제과|브레드/], cafe: ['food', /커피/], food: ['food', /^(?!.*(빵|제과|브레드|커피)).*$/], clothes: ['fashion'], cosmetics: ['beauty'],
+  accessory: ['misc', /시계|액세/], phone: ['misc', /폰/], flower: ['flower'], pharmacy: ['pharmacy'], print: ['print'], goods: ['misc'],
 };
 
 /** The floors' numbers from `i` on (the corners of the platform's axis follow them). */
@@ -294,7 +306,40 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     return v.legs[k];
   };
   /** Triangles of a floor or ceiling cut at the bends: convex pieces with their legs. */
+  /** The two lines across a falling floor where its fall begins and ends. */
+  const folds = (v: Lvl): P3[] => {
+    const g = plan.floors[v.f]?.grade;
+    if (!g) return [];
+    const [a, b] = g, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[0] - a[0]) / L, nz = (b[1] - a[1]) / L;
+    return [a, b].map((p): P3 => [nx, nz, p[0] * nx + p[1] * nz]);
+  };
+  // (walls bend there too, or their tops leave the ceiling between two corners)
+  for (const w of S.walls) {
+    const v = levels.get(w.f);
+    if (!v) continue;
+    for (const [nx, nz, d] of folds(v)) {
+      const R: typeof w.pts = [];
+      w.pts.forEach((q, i) => {
+        const p = w.pts[i - 1];
+        if (p) {
+          const D = p.x * nx + p.z * nz - d, E = q.x * nx + q.z * nz - d;
+          if (D * E < 0 && Math.min(Math.abs(D), Math.abs(E)) > 0.02) {
+            const t = D / (D - E), x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t, h = v.at(x, z);
+            const off = (o: 'y0' | 'y1') => h + (p[o] - v.at(p.x, p.z)) * (1 - t) + (q[o] - v.at(q.x, q.z)) * t;
+            R.push({ x, z, y0: off('y0'), y1: off('y1') });
+          }
+        }
+        R.push(q);
+      });
+      w.pts = R;
+    }
+  }
   const pieces = (v: Lvl, t: Float32Array): [P2[], Leg][] => {
+    let res = byLeg(v, t);
+    for (const [nx, nz, d] of folds(v)) res = res.flatMap(([P, l]) => split(P, nx, nz, d).filter((q) => q.length > 2).map((q): [P2[], Leg] => [q, l]));
+    return res;
+  };
+  const byLeg = (v: Lvl, t: Float32Array): [P2[], Leg][] => {
     const res: [P2[], Leg][] = [];
     for (let i = 0; i + 5 < t.length; i += 6) {
       let P: P2[] = [[t[i], t[i + 1]], [t[i + 2], t[i + 3]], [t[i + 4], t[i + 5]]];
@@ -519,6 +564,11 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       }
       clad(fin(lk.stair ?? lk.wall, ''), R, closed, Math.min(...P.map((p) => p.y0)), null);
       mould(skirt(), P, closed, 0.015, -0.2, 0.24);
+      // (its ends are finished with a jamb of the same cladding)
+      if (!closed) for (const [p, q] of [[R[0], R[1]], [R[R.length - 1], R[R.length - 2]]]) {
+        const L = Math.hypot(q.x - p.x, q.z - p.z) || 1, dx = (q.x - p.x) / L, dz = (q.z - p.z) / L, e = p === R[0] ? 1 : -1;
+        if (p.y1 - p.y0 > 0.4) fin(lk.stair ?? lk.wall, '').box(p.x + dx * 0.09 - dz * e * 0.065, (p.y0 + p.y1) / 2, p.z + dz * 0.09 + dx * e * 0.065, Math.atan2(dx, dz), 0.12, p.y1 - p.y0, 0.2, T);
+      }
       continue;
     }
     if (w.kind === 6) {
@@ -533,6 +583,9 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
           const [a, b] = [P[i - 1], P[i]], sa = alongOf(own, a.x, a.z), sb = alongOf(own, b.x, b.z), across = Math.abs(sa.s - sb.s) < 0.1, up = across ? own.clear : 0;
           const e = [a, b].map((p, k) => ({ ...p, y0: Math.min(p.y1 - 0.02, Math.max(p.y0, (k ? sb : sa).y + up)) }));
           clad(fin((levels.get(w.f) ?? [...levels.values()][0]).look.wall, ''), e, false, levels.get(w.f)?.y ?? 0, null);
+          // (and the pocket under the flight, over the ceiling below)
+          const lo = [a, b].map((p, k) => ({ ...p, y1: Math.min(p.y1, Math.max(p.y0, (k ? sb : sa).y - 0.02)) }));
+          if (lo.some((p) => p.y1 > p.y0 + 0.02)) clad(plaster(), lo, false, P[0].y0, null);
         }
         if (own) { mould(B.steel, P, closed, 0.012, Math.max(...P.map((p) => p.y1)) - 0.1, Math.max(...P.map((p) => p.y1)) - 0.005, true); continue; }
       }
@@ -562,7 +615,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     if (!full || w.kind === 4) continue;
     mould(skirt(), P, closed, 0.014, 0, 0.13);
     // the shadow gap under the ceiling
-    if (!v.form) mould(B.dark, P, closed, 0.012, v.clear - 0.05, v.clear + 0.001);
+    if (!v.form) mould(B.dark, P, closed, 0.012, v.clear - 0.05, v.clear + 0.03);
     // guards of folded steel on the corners that stand out into the way
     for (let i = closed ? 0 : 1; i < P.length - 1; i++) {
       const p = P[i], a = i ? P[i - 1] : P[P.length - 2], b = P[i + 1], la = Math.hypot(p.x - a.x, p.z - a.z), lb = Math.hypot(b.x - p.x, b.z - p.z);
@@ -650,9 +703,11 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     if (q.form & 32) continue;
     // its underside, and the sides one sees from the floor below
     {
-      const p = at(0, 0), r = at(0, run), d = 0.3;
-      boxAlong(plaster(), [p[0], a[1] - d, p[1]], [r[0], b[1] - d, r[1]], q.w, 0.24);
+      // (under escalators one clad soffit below their trusses)
+      const p = at(0, 0), r = at(0, run), d = q.strips.some((t) => t[2] === 2 || t[2] === 4) ? 0.98 / Math.cos(Math.atan2(rise, run)) : 0.3;
+      for (const k of d > 0.5 ? [0.3, d] : [d]) boxAlong(plaster(), [p[0], a[1] - k, p[1]], [r[0], b[1] - k, r[1]], q.w, 0.24);
     }
+    const deep = q.strips.some((t) => t[2] === 2 || t[2] === 4) ? 1.36 : 0.5;
     for (const e of [-1, 1]) {
       const [mx, mz] = at(e * (q.w / 2 + 0.05), run / 2), own = walled(q.stair, mx, mz), i = e * (q.w / 2);
       const kind = (e < 0 ? q.strips[0] : q.strips[q.strips.length - 1])?.[2];
@@ -662,22 +717,25 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         continue;
       }
       const s = (t: number, o = 0): P3 => { const [x, z] = at(i + e * o, run * t); return [x, a[1] + rise * t, z]; }, up = (p: P3, h: number): P3 => [p[0], p[1] + h, p[2]];
-      boxAlong(plaster(), up(s(0, 0.03), -0.12), up(s(1, 0.03), -0.12), 0.1, 0.5);
+      boxAlong(plaster(), up(s(0, 0.03), 0.13 - deep / 2), up(s(1, 0.03), 0.13 - deep / 2), 0.1, deep);
       if (kind === 1 || kind === 16) {
         rod(B.steel, up(s(0, -0.05), 1.0), up(s(1, -0.05), 1.0), 0.028);
         for (let k = 0, m = Math.max(1, Math.round(run / 1.2)); k <= m; k++) { const p = s(k / m, -0.05); B.steel.box(p[0], p[1] + 0.5, p[2], yaw, 0.04, 1.0, 0.04); }
         boxAlong(B.glass, up(s(0, -0.05), 0.55), up(s(1, -0.05), 0.55), 0.02, 0.66);
       }
-      // closed in below where nobody can stand
-      if (base.y <= a[1] + 0.05 && Math.abs(base.y - a[1]) < 0.05 && rise > 0.5) {
-        const lim = Math.min(run, (2.3 * run) / rise), p = s(0, 0.02), r: P3 = [...at(i + e * 0.02, lim) as P2, 0] as unknown as P3, y1 = a[1] + (rise * lim) / run - 0.35;
-        const [px, pz, rx, rz] = [p[0], p[2], r[0], r[1]], v1 = Math.max(0, y1 - a[1]) / 3.2;
-        const tri = e < 0 ? [[px, pz], [rx, rz]] : [[rx, rz], [px, pz]], hi = e < 0 ? [0.01, v1 * 3.2] : [v1 * 3.2, 0.01], L = lim / T;
+    }
+    // closed in below where nobody can stand
+    if (Math.abs(base.y - a[1]) < 0.05 && rise > 0.5) {
+      const lim = Math.min(run, (2.3 * run) / rise), y1 = a[1] + (rise * lim) / run - 0.35, v1 = Math.max(0, y1 - a[1]) / 3.2, L = lim / T;
+      for (const e of [-1, 1]) {
+        const i = e * (q.w / 2);
+        if (walled(q.stair, ...at(i + e * 0.05, lim * 0.5))) continue;
+        const [px, pz] = at(i + e * 0.02, 0), [rx, rz] = at(i + e * 0.02, lim), tri = e < 0 ? [[px, pz], [rx, rz]] : [[rx, rz], [px, pz]], hi = e < 0 ? [0.01, v1 * 3.2] : [v1 * 3.2, 0.01];
         wall.quad([tri[1][0], a[1], tri[1][1]], [tri[0][0], a[1], tri[0][1]], [tri[0][0], a[1] + hi[0], tri[0][1]], [tri[1][0], a[1] + hi[1], tri[1][1]], [-L, 0], [0, 0], [0, hi[0] / 3.2], [-L, hi[1] / 3.2]);
-        if (e > 0 && lim < run) {
-          const c0 = at(-q.w / 2, lim), c1 = at(q.w / 2, lim);
-          wall.quad([c1[0], a[1], c1[1]], [c0[0], a[1], c0[1]], [c0[0], y1, c0[1]], [c1[0], y1, c1[1]], [0, 0], [q.w / T, 0], [q.w / T, v1], [0, v1]);
-        }
+      }
+      if (lim < run) {
+        const c0 = at(-q.w / 2 - 0.02, lim), c1 = at(q.w / 2 + 0.02, lim);
+        wall.quad([c1[0], a[1], c1[1]], [c0[0], a[1], c0[1]], [c0[0], y1, c0[1]], [c1[0], y1, c1[1]], [0, 0], [q.w / T, 0], [q.w / T, v1], [0, v1]);
       }
     }
   }
@@ -764,8 +822,9 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
 
   // ---------------------------------------------------------------- lifts: glass shafts in steel frames
   K.mark?.('lifts');
-  for (const q of S.lifts) {
+  for (const l of S.lifts) {
     if (late()) yield;
+    const q = { ...l, ys: [...l.ys].sort((a, b) => a - b) };
     const R = 1.2, c = Math.cos(q.yaw), s = Math.sin(q.yaw), at = (u: number, w: number): P2 => [q.x + c * u + s * w, q.z - s * u + c * w];
     const tops = q.ys.map((y) => { const v = [...levels.values()].find((l) => Math.abs(l.y - y) < 0.3); return v ? v.y + v.clear : Math.min(y + 2.6, -0.3); }), y0 = q.y0, y1 = Math.max(...tops), h = y1 - y0;
     if (h < 0.5) continue;
@@ -790,6 +849,26 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       plane(face('lift', () => liftFace(), 0.4), 1.0, 0.3, sx, y + 2.38, sz, q.yaw);
       B.tactile.box(...xyz(at(0, R + 0.45), y + 0.006), q.yaw, 0.9, 0.012, 0.6, 0.6);
     });
+    // the shaft's own walls between a ceiling and the floor over it, and its head
+    for (const [k, y] of q.ys.entries()) {
+      const lo = tops[k], hi = k + 1 < q.ys.length ? q.ys[k + 1] : lo + 0.12;
+      for (const [nu, nw] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const [x, z] = at(nu * (R + 0.03), nw * (R + 0.03)), side = nu ? [0.14, 2 * R + 0.2] : [2 * R + 0.2, 0.14];
+        if (hi - lo > 0.05) B.tunnel.box(x, (lo + hi) / 2, z, q.yaw, side[0], hi - lo, side[1], 3);
+        // (past a floor it does not stop at: faced like that floor's walls)
+        for (const v of levels.values()) {
+          const [ox, oz] = at(nu * (R + 0.6), nw * (R + 0.6));
+          if (v.at(ox, oz) < lo - 0.6 || v.at(ox, oz) > hi - 0.6 || !inside(v, ox, oz)) continue;
+          const e = R + 0.13, c1 = at(nu * e - nw * e, nw * e + nu * e), c2 = at(nu * e + nw * e, nw * e - nu * e), out = (c2[1] - c1[1]) * (ox - x) - (c2[0] - c1[0]) * (oz - z) > 0;
+          const Q = (out ? [c1, c2] : [c2, c1]).map((p): Pt => { const f = v.at(p[0], p[1]); return { x: p[0], z: p[1], y0: f, y1: f + v.clear }; });
+          clad(fin(v.wall, v.color), Q, false, v.y, v);
+        }
+        // (where its glass looks at the bare ground)
+        if (nw < 1 && [0.6, 1.6, 3, 4.5].every((d) => !levelAt(...xyz(at(nu * (R + d), nw * (R + d)), y)))) B.tunnel.box(x, (y + lo) / 2, z, q.yaw, side[0], lo - y, side[1], 3);
+      }
+      if (k === q.ys.length - 1 || y + 2.6 > hi) B.tunnel.box(...xyz(at(0, 0), Math.max(lo, hi) + 0.03), q.yaw, 2 * R + 0.2, 0.06, 2 * R + 0.2, 3);
+    }
+    B.tunnel.box(...xyz(at(0, 0), y0 - 0.06), q.yaw, 2 * R + 0.2, 0.1, 2 * R + 0.2, 3);
     const y = q.ys[0];
     B.steel.box(...xyz(at(0, 0), y + 0.05), q.yaw, 1.9, 0.1, 1.9, 0.7);
     B.steel.box(...xyz(at(0, 0), y + 2.4), q.yaw, 1.9, 0.12, 1.9, 0.7);
@@ -852,7 +931,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
           B.glass.box(...xyz(m(e * 0.44), y + 1.12), yaw, 0.035, 2.2, 0.84);
         }
         B.steel.box(...xyz(a, y + 1.3), yaw, 0.12, 2.6, 0.12);
-        B.tactile.box(...xyz(m(0, 0.55), y + 0.006), yaw, 0.3, 0.012, 4.9, 0.6);
+        // (one unbroken line: its pieces meet in the mitre)
+        { const w = k * 5, Q = [at(0.4, k), at(0.7, k), at(0.7, k + 1), at(0.4, k + 1)]; B.tactile.quad(...([3, 2, 1, 0].map((i) => [Q[i][0], y + 0.008, Q[i][1]]) as [number[], number[], number[], number[]]), [0, (w + 5) / 0.6], [0.5, (w + 5) / 0.6], [0.5, w / 0.6], [0, w / 0.6], undefined, Array(4).fill([0, 1, 0])); }
         bar(bandB(lk.fascia), 0, k, y + 2.9, 0.2, 0.6);
         bar(B.steel, 0, k, y + 2.45, 0.1, 0.3);
         if (lk.stripe) bar(stripe(b.color), 0, k, y + 2.64, 0.215, 0.05);
@@ -866,29 +946,36 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       if (top > y + 3.25) {
         clad(fin(lk.upper, v.color), over, false, y, v);
         for (let k = 0; k < n; k++) bar(B.slab, 0, k, (y + 3.2 + top) / 2, 0.1, top - y - 3.2);
-        // (backs the seam between the straight pieces and the ceiling's curved edge)
-        for (let k = 0; k < n; k++) bar(B.slab, 0.1, k, top + 0.06, 0.7, 0.1);
+        // (the ceiling's edge goes on behind them: it ends on the platform's curve, they are straight)
+        for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.5, k), at(0.5, k + 1), at(-0.05, k + 1)]; lay(ceilB(v.ceil), Q, false, () => top + 0.006, (p) => { const l = legAt(v, p[0], p[1]) ?? v.legs[0]; return [0.5 + across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T]; }, null); }
       }
       // (the ends of the edge the modules do not fill: plain metal)
       if (Math.hypot(ends[0][0] - node[6][0], ends[0][1] - node[6][1]) > 0.05) for (const [q, r] of [[ends[0], at(0, 0)], [at(0, n), ends[1]]]) B.steel.box((q[0] + r[0]) / 2, y + 1.6, (q[1] + r[1]) / 2, Math.atan2(r[0] - q[0], r[1] - q[1]), 0.12, 3.2, Math.hypot(r[0] - q[0], r[1] - q[1]) + 0.05, 0.7);
+      // (`across2`: another platform stands over the tracks)
       // track bed, rails and sleepers; the tunnel wall across it wears the platform's cladding
-      const bw = p.side ? p.edge : 5.5;
-      for (let k = -6; k < n + 6; k++) {
+      const across2 = p.side && p.one === undefined, bw = across2 ? p.edge : 5.5;
+      // (beyond the ends it goes on for two cars, or to where another floor of the station lies across it)
+      const meets = (k: number) => { const a = at(-bw / 2, k), c = at(-bw / 2, k + 1); return [0.1, 0.5, 0.9].some((t) => [-0.35, 0, 0.35].some((e) => { const x = a[0] + (c[0] - a[0]) * t + dirx(k) * e * bw, z = a[1] + (c[1] - a[1]) * t + dirz(k) * e * bw; for (const l of levels.values()) if (!p.floors.includes(l.f) && l.at(x, z) < top + 0.2 && l.at(x, z) + l.clear > y - 1.2 && inside(l, x, z)) return true; return false; })); };
+      const dirx = (k: number) => { const a = at(-bw / 2, k), c = at(-bw / 2, k + 1); return (c[1] - a[1]) / Math.hypot(c[0] - a[0], c[1] - a[1]); }, dirz = (k: number) => { const a = at(-bw / 2, k), c = at(-bw / 2, k + 1); return -(c[0] - a[0]) / Math.hypot(c[0] - a[0], c[1] - a[1]); };
+      let k0 = -6, k1 = n + 6;
+      for (let k = -1; k >= -6; k--) if (meets(k)) { k0 = k + 1; break; }
+      for (let k = n; k < n + 6; k++) if (meets(k)) { k1 = k; break; }
+      for (let k = k0; k < k1; k++) {
         if (late()) yield;
         bar(B.bed, -bw / 2, k, y - 1.15, bw, 0.1, 3);
         for (const r of [-0.7175, 0.7175]) bar(B.rail, -1.85 + r, k, y - 0.98, 0.07, 0.15);
         const a = at(-1.85, k), c = at(-1.85, k + 1), yaw = Math.atan2(c[0] - a[0], c[1] - a[1]);
         for (let q = 0; q < 8; q++) B.bed.box(a[0] + ((c[0] - a[0]) * (q + 0.5)) / 8, y - 1.07, a[1] + ((c[1] - a[1]) * (q + 0.5)) / 8, yaw, 2.4, 0.08, 0.24, 3);
-        bar(B.tunnel, -bw / 2, k, top + 0.05, bw + 0.3, 0.1, 3);
-        if (!p.side) bar(B.tunnel, -5.6, k, y + 1.6, 0.3, 5.6, 3);
+        bar(B.tunnel, -bw / 2 - 0.02, k, top + 0.05, bw - 0.04, 0.1, 3);
+        if (!across2) bar(B.tunnel, -5.6, k, y + 1.6, 0.3, 5.6, 3);
         if (k < 0 || k >= n) bar(B.tunnel, -0.15, k, y + 1.6, 0.3, 5.6, 3);
-        if (!p.side && k >= 0 && k < n) {
+        if (!across2 && k >= 0 && k < n) {
           if (lk.belt && lk.belt !== 'capsule') bar(stripe(b.color), -5.42, k, y + BELT_Y, 0.036, BELT_H);
           if (k % 4 === 2) { const e = at(-5.39, k), f = at(-5.39, k + 1); plane(PF, 2.1, 0.62, (e[0] + f[0]) / 2, y + BELT_Y, (e[1] + f[1]) / 2, Math.atan2(f[1] - e[1], -(f[0] - e[0])), [0, 0.25, 1, 1]); }
         }
       }
-      if (!p.side) clad(fin(lk.pwall ?? lk.wall, v.color), Array.from({ length: n + 1 }, (_, k) => at(-5.43, k)).map(([x, z]) => ({ x, z, y0: y - 1.1, y1: top })), false, y, null);
-      for (const k of [-6, n + 6]) { const q = at(-bw / 2, k), r = at(-bw / 2, k < 0 ? k + 1 : k - 1); B.void.box(q[0], y + 1.6, q[1], Math.atan2(r[0] - q[0], r[1] - q[1]), bw + 0.1, 5.6, 0.1); }
+      if (!across2) clad(fin(lk.pwall ?? lk.wall, v.color), Array.from({ length: n + 1 }, (_, k) => at(-5.43, k)).map(([x, z]) => ({ x, z, y0: y - 1.1, y1: top })), false, y, null);
+      for (const k of [k0, k1]) { const q = at(-bw / 2, k), r = at(-bw / 2, k === k0 ? k + 1 : k - 1); B.void.box(q[0], y + 1.6, q[1], Math.atan2(r[0] - q[0], r[1] - q[1]), bw + 0.1, 5.6, 0.1); }
     }
     // name plates on the columns
     for (const q of S.columns) if (p.floors.includes(q.f)) for (const e of [-1, 1]) {
@@ -1031,6 +1118,20 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
 
   // ---------------------------------------------------------------- rooms and shops
   K.mark?.('rooms');
+  const doorSide = (r: Shape['rooms'][number]) => { let k = 0, bd = 1e9; for (let i = 0; i < r.poly.length; i++) { const d = segDist(r.door[0], r.door[1], r.poly[i], r.poly[(i + 1) % r.poly.length]); if (d < bd) { bd = d; k = i; } } return k; };
+  const frontOf = (r: Shape['rooms'][number]) => { const k = doorSide(r), a = r.poly[k], b = r.poly[(k + 1) % r.poly.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+  // Shops only where the map shows them. Of the offices the one nearest each line of gates is the
+  // information desk, the others are doors.
+  const lease = stationShops(def.name), front = S.rooms.reduce((q, r) => q + (r.kind === 3 ? frontOf(r) : 0), 0), desks = new Set<Shape['rooms'][number]>();
+  let units = 0;
+  const gates = S.gates.map((g) => { const x = (g.a[0] + g.b[0]) / 2, z = (g.a[1] + g.b[1]) / 2; return { x, z, f: levelAt(x, g.y, z)?.f }; });
+  for (const g of gates) {
+    let best: Shape['rooms'][number] | null = null, bd = 30;
+    for (const r of S.rooms) if (r.kind === 2 && r.f === g.f && frontOf(r) > 2.4) { const d = Math.hypot(r.door[0] - g.x, r.door[1] - g.z); if (d < bd) { bd = d; best = r; } }
+    if (best) desks.add(best);
+  }
+  const told = plan.rooms?.filter((q) => q.desk);
+  if (told?.length || plan.shops_done) { desks.clear(); for (const r of S.rooms) if (told?.some((q) => Math.hypot(q.door[0] - r.door[0], q.door[1] - r.door[1]) < 0.05)) desks.add(r); }
   for (const r of S.rooms) {
     if (late()) yield;
     const v = levels.get(r.f);
@@ -1045,9 +1146,16 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     const seed = Math.abs(Math.round(mx * 3 + mz * 7));
     const shop = (trade: Shop['trade'], nm: string, sub: string, x: number, z: number, w: number, d: number) => out.shops.push({ hall: 0, trade, name: nm, sub, x, z, y: v.at(mx, mz), nx: -n[0], nz: -n[1], yaw: Math.atan2(-n[0], -n[1]), w, d, clear: r.clear || v.clear });
     if (r.kind === 3) {
-      const trades = ['food', 'fashion', 'cvs', 'beauty', 'flower'] as const, tr = trades[seed % trades.length], [nm, sub] = NAMES[tr][seed % NAMES[tr].length];
-      shop(tr, nm, sub, mx, mz, L, Math.min(depth, 5));
-    } else if (r.kind === 2) shop('office', '고객안내센터', '', mx, mz, L, 0);
+      // (a row drawn as one room: as many units as the plan says or the lease register has for that length, else 7 m each)
+      const own = plan.rooms?.find((q) => q.kind === 'shop' && Math.hypot(q.door[0] - r.door[0], q.door[1] - r.door[1]) < 0.05);
+      const each = lease.length && front / lease.length >= 3.5 && front / lease.length <= 12 ? front / lease.length : 7, n1 = own?.units ?? (plan.shops_done ? 1 : Math.max(1, Math.round(L / each))), w = L / n1;
+      for (let i = 0; i < n1; i++) {
+        // (what it sells: from the plan, else from the register; else a shop of small goods)
+        const [tr, re] = own?.trade ? TRADES[own.trade] ?? ['misc'] : [lease.length && !plan.shops_done ? lease[units % lease.length][1] : 'misc'], N = re ? NAMES[tr].filter((q) => re.test(q[0] + q[1])) : NAMES[tr], [nm, sub] = (N.length ? N : NAMES[tr])[(seed + i * 3) % (N.length || NAMES[tr].length)], u = (i + 0.5) * w - L / 2;
+        units++;
+        shop(tr, nm, sub, mx + t[0] * u, mz + t[1] * u, w, Math.min(depth, 5));
+      }
+    } else if (desks.has(r)) shop('office', '고객안내센터', '', mx, mz, Math.min(L, 6), 0);
     else {
       // a doorway set back in the wall: dark beyond, a steel frame, the sign over it
       const w = r.kind === 1 ? 1.3 : 1.0, dx = r.door[0], dz = r.door[1], ox = n[0] * 0.012, oz = n[1] * 0.012;
@@ -1065,6 +1173,18 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
 
   // ---------------------------------------------------------------- along the walls and on the floors
   K.mark?.('fittings');
+  // the machines the plan names, nothing else
+  for (const q of plan.stands ?? []) {
+    const f = plan.floors.find((k) => k.id === q.floor), v = [...levels.values()].find((l) => f && Math.abs(l.y - (f as unknown as { y: number }).y) < 0.3 && inside(l, q.at[0] + Math.sin(q.yaw) * 0.5, q.at[1] + Math.cos(q.yaw) * 0.5));
+    if (!v) continue;
+    const [nx, nz] = [Math.sin(q.yaw), Math.cos(q.yaw)], [x, z] = q.at, y = v.at(x + nx * 0.5, z + nz * 0.5);
+    taken.push([v.f, x + nx * 0.5, z + nz * 0.5, q.what === 'locker' ? 1.7 : 1.1]);
+    if (q.what === 'vending' || q.what === 'locker') { out.shops.push({ hall: 0, trade: q.what, name: q.what === 'locker' ? '물품보관함' : '', sub: '', x, z, y, nx: -nx, nz: -nz, yaw: Math.atan2(-nx, -nz), w: q.what === 'locker' ? 3.4 : 2.3, d: 0, clear: v.clear }); continue; }
+    const w = q.what === 'atm' ? 0.75 : 1.5, h = q.what === 'atm' ? 1.7 : 2, d = q.what === 'atm' ? 0.7 : 0.8;
+    B.steel.box(x + (nx * d) / 2, y + h / 2, z + (nz * d) / 2, q.yaw, w, h, d, 0.7);
+    B.dark.box(x + nx * d, y + h * 0.7, z + nz * d, q.yaw, w * 0.7, h * 0.24, 0.02);
+    B.lamp.box(x + nx * d, y + h - 0.1, z + nz * d, q.yaw, w * 0.8, 0.12, 0.02);
+  }
   let ad = 3;
   for (const s of stretches) {
     if (late()) yield;
@@ -1084,13 +1204,6 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
           const [u0, v0, u1, v1, w, h, foot] = FITTINGS[q], [px, pz] = on(t + u, 0.02);
           B.dark.box(px, v.at(x, z) + foot + h / 2, pz, yaw, w, h, 0.04);
           plane(dyn('fittings', () => new THREE.MeshStandardMaterial({ map: fittingsTex(), roughness: 0.36, metalness: 0.25 })), w, h, px + n[0] * 0.022, v.at(x, z) + foot + h / 2, pz + n[1] * 0.022, yaw, [u0, v0, u1, v1]);
-        }
-      } else if (v.role === 0) {
-        // lockers or machines, where they are in nobody's way
-        const w = len / m > 4.5 && k % 2 ? 3.4 : 2.3, [cx, cz] = on(t, 0.75);
-        if (free(v, cx, cz, 0.7, 0.7)) {
-          out.shops.push({ hall: 0, trade: w > 3 ? 'locker' : 'vending', name: w > 3 ? '물품보관함' : '', sub: '', x: x, z: z, y: v.at(x, z), nx: -n[0], nz: -n[1], yaw: Math.atan2(-n[0], -n[1]), w, d: 0, clear: v.clear });
-          taken.push([v.f, cx, cz, w / 2]);
         }
       }
     }

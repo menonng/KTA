@@ -33,7 +33,7 @@ import { Ragdolls, RAG, useCarHalf } from './play/ragdoll';
 import { Provocations, type ProvokeKind } from './play/provoke';
 import { Buzz, postViral } from './phone/buzz';
 import { CAR_HL, CAR_HW, SEATS } from './render/traininterior';
-import { LINES } from './sim/stations';
+import { LINES, MAP_SHOPS, stationDef } from './sim/stations';
 import { Moves } from './play/moves';
 import { Audio } from './audio/audio';
 import { Phone } from './phone/phone';
@@ -258,11 +258,15 @@ async function boot() {
   const realP = params.has('nouses') ? Promise.resolve(null) : fetch(`data/${here.id}.realuse.json`).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[] }>) : null)).catch(() => null);
   const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
-  // The plans of the stations that have one, as one JSON text for the core (?noplans: without).
+  // The plans of the stations that have one, as one JSON text for the core (?noplans: without;
+  // one marked `ready: false` in the index keeps its generated station).
   const stationPlansP = params.has('noplans')
     ? Promise.resolve('')
     : fetch('data/stations/index.json')
-        .then((r) => (r.ok ? (r.json() as Promise<{ key: string }[]>) : []))
+        .then((r) => (r.ok ? (r.json() as Promise<{ key: string; name: string; ready?: boolean; shops?: number }[]>) : []))
+        // (only those someone has looked at: tools/world/stationplan/index.py --ready; ?allplans: every one)
+        .then((l) => (l.forEach((s) => s.shops !== undefined && MAP_SHOPS.set(stationDef(s.name).name, s.shops)), l))
+        .then((l) => l.filter((s) => s.ready || params.has('allplans')))
         .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).catch(() => null))))
         .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
         .catch(() => '');

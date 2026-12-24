@@ -215,6 +215,58 @@ impl Space {
     }
 }
 
+/// Which spaces come within a metre of each square of the map, in their order.
+#[derive(Default)]
+pub(crate) struct SpaceIndex {
+    /// How many spaces there were when it was made (with others now it is not used).
+    n: usize,
+    from: (i32, i32),
+    size: (i32, i32),
+    /// Where each square's list starts in `ids` (one more at the end).
+    start: Vec<u32>,
+    ids: Vec<u32>,
+}
+
+const INDEX_CELL: f32 = 32.0;
+
+impl SpaceIndex {
+    fn new(spaces: &[Space]) -> Self {
+        let boxes: Vec<[i32; 4]> = spaces
+            .iter()
+            .map(|s| {
+                let c = s.corners();
+                let k = |a: usize, max: bool| {
+                    let v = c.iter().map(|p| p[a]).fold(if max { f32::MIN } else { f32::MAX }, if max { f32::max } else { f32::min });
+                    ((v + if max { 1.0 } else { -1.0 }) / INDEX_CELL).floor() as i32
+                };
+                [k(0, false), k(1, false), k(0, true), k(1, true)]
+            })
+            .collect();
+        let Some(all) = boxes.iter().copied().reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]) else { return Self::default() };
+        let size = (all[2] - all[0] + 1, all[3] - all[1] + 1);
+        if size.0 as i64 * size.1 as i64 > 4_000_000 {
+            return Self::default();
+        }
+        let cells = |b: [i32; 4]| (b[1]..=b[3]).flat_map(move |z| (b[0]..=b[2]).map(move |x| ((z - all[1]) * size.0 + x - all[0]) as usize));
+        let mut start = vec![0u32; (size.0 * size.1) as usize + 1];
+        for b in &boxes {
+            cells(*b).for_each(|c| start[c + 1] += 1);
+        }
+        for i in 1..start.len() {
+            start[i] += start[i - 1];
+        }
+        let mut at = start.clone();
+        let mut ids = vec![0u32; *start.last().unwrap() as usize];
+        for (i, b) in boxes.iter().enumerate() {
+            cells(*b).for_each(|c| {
+                ids[at[c] as usize] = i as u32;
+                at[c] += 1;
+            });
+        }
+        SpaceIndex { n: spaces.len(), from: (all[0], all[1]), size, start, ids }
+    }
+}
+
 pub struct Underground {
     pub spaces: Vec<Space>,
     /// Wall pieces: x0, z0, x1, z1, floor y0, floor y1 (at each end), clear height, level.
@@ -234,6 +286,10 @@ pub struct Underground {
     /// Top of the first height bin (BIN_TOP, or higher over an elevated station's floors).
     bin_top: f32,
     empty: SegGrid,
+    /// Openings in the pavement that are longer than the flight they start (planned exits).
+    pub(crate) pits: Vec<Space>,
+    /// The spaces about each place (`here`).
+    index: SpaceIndex,
     /// Collision segments per level, their top heights and the height band each one blocks
     /// (bottom, top; kept to add furniture later).
     segs: [Vec<[P2; 2]>; 2],
@@ -390,6 +446,8 @@ impl Default for Underground {
             bin_grid: Vec::new(),
             bin_top: BIN_TOP,
             empty: SegGrid::from_segments(&[], &[], 12.0),
+            pits: Vec::new(),
+            index: SpaceIndex::default(),
             segs: [Vec::new(), Vec::new()],
             tops: [Vec::new(), Vec::new()],
             bands: [Vec::new(), Vec::new()],
@@ -3081,7 +3139,7 @@ impl Underground {
             return false;
         }
         let y = s.floor(p);
-        self.spaces.iter().enumerate().any(|(hi, h)| {
+        self.here(p).any(|(hi, h)| {
             // (a planned stair's landing, or its lower flight, less than a head under the floor its
             // upper flight ends on)
             if s.outline.is_some() && (h.kind == PLAT_STAIR || (h.kind == LANDING && !self.mids.contains(&hi))) && h.y0.max(h.y1) < y - 0.4 && h.y0.max(h.y1) > y - THROUGH_HEAD && h.contains(p, -0.01) {
@@ -3360,6 +3418,7 @@ impl Underground {
         self.segs = segs;
         self.bands = bands;
         self.rebuild_grids();
+        self.index = SpaceIndex::new(&self.spaces);
     }
 
     fn rebuild_grids(&mut self) {
@@ -3689,6 +3748,7 @@ impl Underground {
             self.room_segs.push([[w[0], w[1]], [w[2], w[3]]]);
             self.room_bands.push([w[4], w[5]]);
         }
+        self.index = SpaceIndex::new(&self.spaces);
         self.rebuild_grids();
     }
 
@@ -3731,7 +3791,7 @@ impl Underground {
     /// who then walks on through the flight and never climbs, or never goes down, it.)
     pub(crate) fn under_flight(&self, s: &Space, p: P2) -> bool {
         s.y0 == s.y1
-            && self.spaces.iter().any(|h| {
+            && self.here(p).any(|(_, h)| {
                 if !(h.kind == EXIT_STAIR || h.kind == CORRIDOR) || h.y0 == h.y1 || !h.contains(p, -0.01) {
                     return false;
                 }
@@ -3740,10 +3800,27 @@ impl Underground {
             })
     }
 
+    /// The spaces that may lie within a metre of p, in their order.
+    pub(crate) fn here(&self, p: P2) -> impl Iterator<Item = (usize, &Space)> + '_ {
+        let x = &self.index;
+        let (some, all) = if x.n != self.spaces.len() {
+            (&[][..], self.spaces.len())
+        } else {
+            let (i, j) = ((p[0] / INDEX_CELL).floor() as i32 - x.from.0, (p[1] / INDEX_CELL).floor() as i32 - x.from.1);
+            if i < 0 || j < 0 || i >= x.size.0 || j >= x.size.1 {
+                (&[][..], 0)
+            } else {
+                let c = (j * x.size.0 + i) as usize;
+                (&x.ids[x.start[c] as usize..x.start[c + 1] as usize], 0)
+            }
+        };
+        some.iter().map(|&i| i as usize).chain(0..all).map(|i| (i, &self.spaces[i]))
+    }
+
     /// Floor under p nearest to the walker's current height (None = no space here).
     pub fn floor(&self, p: P2, y: f32) -> Option<f32> {
         let mut best: Option<f32> = None;
-        for (i, s) in self.spaces.iter().enumerate() {
+        for (i, s) in self.here(p) {
             if !s.contains(p, 0.0) || self.in_hole(i, p) || self.under_flight(s, p) {
                 continue;
             }
@@ -3754,7 +3831,7 @@ impl Underground {
         }
         if best.is_none() && !self.shapes.is_empty() {
             // (a plan's pieces meet to the centimetre they were drawn to: no crack between them)
-            for (i, s) in self.spaces.iter().enumerate() {
+            for (i, s) in self.here(p) {
                 if self.planned(i) && s.contains(p, 0.04) && !self.in_hole(i, p) {
                     let f = s.floor(p);
                     if (f - y).abs() < 0.7 && best.map_or(true, |b| (f - y).abs() < (b - y).abs()) {
@@ -3769,7 +3846,7 @@ impl Underground {
     /// Ceiling above p at the walker's height (for the camera).
     pub fn ceiling(&self, p: P2, y: f32) -> f32 {
         let mut c = f32::MAX;
-        for (i, s) in self.spaces.iter().enumerate() {
+        for (i, s) in self.here(p) {
             if s.contains(p, 0.3) && !self.in_hole(i, p) {
                 let f = s.floor(p);
                 if (f - y).abs() < 1.5 {
@@ -4058,11 +4135,36 @@ fn cut_of(a: &Space, b: &Space) -> Option<(usize, f32, P2)> {
 impl Underground {
     /// Pairs of spaces open to each other at different heights (`cut_of`): each is a hole through
     /// the floor or ceiling of one of them, or a stair filling a passage.
+    ///
+    /// Of a planned station: a stair stands in the floors it joins and goes through others by a
+    /// well (`through`), and runs over or under another with a head's height; the box of a
+    /// platform's trains is its floor over again.
     pub fn cuts(&self) -> Vec<Cut> {
         let mut out = Vec::new();
+        let kin = self.cut_kin();
+        let trains: std::collections::HashSet<usize> = self.shapes.iter().flat_map(|b| b.plats.iter().copied()).collect();
+        let low = |s: &Space| Space { clear: s.clear.min(2.1), ..s.clone() };
         for (i, a) in self.spaces.iter().enumerate() {
             for (j, b) in self.spaces.iter().enumerate().skip(i + 1) {
-                if let Some((cells, shared, at)) = cut_of(a, b) {
+                let same = match (&kin[i], &kin[j]) {
+                    (Some(p), Some(q)) if p.0 == q.0 => Some((p, q)),
+                    _ => None,
+                };
+                let got = if let Some((p, q)) = same {
+                    if trains.contains(&i) || trains.contains(&j) || (p.1 > 0 && p.1 == q.1) || p.2.contains(&j) || q.2.contains(&i) {
+                        continue;
+                    }
+                    let Some(c) = (if p.1 > 0 || q.1 > 0 { cut_of(&if p.1 > 0 { low(a) } else { a.clone() }, &if q.1 > 0 { low(b) } else { b.clone() }) } else { cut_of(a, b) }) else { continue };
+                    // (its floor is cut away round a flight going through)
+                    let well = |s: &Space, f: &Space| s.y0 != s.y1 && s.y0.min(s.y1) < f.floor(c.2) && s.y0.max(s.y1) > f.floor(c.2);
+                    if (p.1 > 0 && q.1 == 0 && well(a, b)) || (q.1 > 0 && p.1 == 0 && well(b, a)) {
+                        continue;
+                    }
+                    Some(c)
+                } else {
+                    cut_of(a, b)
+                };
+                if let Some((cells, shared, at)) = got {
                     out.push(Cut { a: i, b: j, cells, shared, at });
                 }
             }

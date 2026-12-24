@@ -1,7 +1,7 @@
 // Builds every station hall of the map in Node (no browser, no GPU): errors, meshes (draw calls)
 // and vertices a hall, the collision boxes, and the longest build steps.
 //
-//   node tools/checks/stationhalls.mjs [ix,iz | all] [out.json | -] [folder of plans | none]      (cd web && npm ci first)
+//   node tools/checks/stationhalls.mjs [ix,iz[,tiles round it] | all] [out.json | -] [folder of plans | none]      (cd web && npm ci first)
 //
 // HALLS=0: the planned stations only. `failed` must be 0. out.json: every hall's figures and the boxes, to compare two versions.
 import fs from 'node:fs';

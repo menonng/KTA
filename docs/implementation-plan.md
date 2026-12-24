@@ -5509,3 +5509,5 @@ COMPLEXES=web/public/data/seoul.complexes.json PARKOBS=<obs.txt> cargo run --rel
 - 검사: `examples/realuse web/public/data seoul tools/world/realuse_known.tsv`(0이 아니면 실패, 이름난 건물 62곳도 한 줄씩 냄. `BEFORE=1`은 표를 읽지 않음), `signcheck`의 `forbidden`·`front`. 점검 도구는 표를 기본으로 읽습니다(`REAL=off`로 끔). 게임에서는 `?nouses`로 끕니다.
 - 근거 사진: Mapillary에서 법원·검찰청·경찰서·박물관·백화점·호텔 정면을 봤습니다(보기만 함). 소방서·역·병원·주차장은 쓸 만한 사진을 얻지 못해 외벽 비율이 추정입니다.
 - 한계: OSM에 쓰임새가 없는 건물은 모릅니다. 상가업소 원자료는 홍대와 중구 것만 있어, 다른 곳의 '실제 상점'은 타일에 이미 들어 있는 간판 자리로 봅니다.
+
+- 남은 것: 종로3가 5호선의 맞배 천장(지도에 승강장이 없음), 녹사평 원형 홀, 을지로3가·이촌·구파발·불광의 무늬 타일, 표에 없는 승강장 18곳(노선 기본 모습으로 지음)

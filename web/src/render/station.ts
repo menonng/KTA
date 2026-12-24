@@ -25,7 +25,7 @@ import { detail } from './detail';
 import { objTex, TEX } from './objtex';
 import { furnish, AREX, GJ } from './stationkit';
 import { paint, paintOrQueue } from './paintlater';
-import { LINES, LINE_LOOP, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
+import { LINES, LINE_LOOP, MAP_SHOPS, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { CEILS, VAULTED, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial, lineBanded, releaseMaps } from './stationfinish';
 import { adUv, beltFace, columnFace, exitFace, headerFace, pylonFace, transferFace, cornerFace, domeTex, floorFace, fittingsTex, FITTINGS, MURAL, muralStrip, muralTex, passBandFace, wallAds, wayFace, WALL_ADS, type BoardLine } from './stationsigns';
@@ -809,21 +809,21 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   if (late()) yield;
   // Shops: each box's units from the lease register (its own line's; lines with no box of their
   // own go to the station's first box), laid along the free hall walls: boxes built out from
-  // the wall into the hall, as in the photographs of the real ones. Boxes of the railway operators, which the
-  // register does not cover, get a composed pair (a convenience store and a snack counter).
+  // the wall into the hall, as in the photographs of the real ones. A station the register has nothing for,
+  // or whose official map was read and has no room for one (MAP_SHOPS), gets none, and never more than there.
   // (none in the short rooms behind a ground-level station's gates: they would stand before the lanes)
   const gateRooms = groundRows.flatMap((r) => r.gates.map((g) => ({ p: onMap(r, g[0], g[1]), y: r.yc })));
   const forShops = gateRooms.length ? spaces.filter((q) => q.kind !== CONCOURSE || !gateRooms.some((g) => Math.abs(q.y0 - g.y) < 0.1 && inRect(q, g.p[0], g.p[1], 0))) : spaces;
   const shopPlan = planShops(forShops, W, F, halls.map((h) => {
     const same = halls.filter((o) => o.def.name === h.def.name);
-    const data = stationShops(h.def.name);
+    const data = [...stationShops(h.def.name)];
     let list = data.filter(([n]) => n === h.ln.n);
+    if (MAP_SHOPS.get(h.def.name) === 0) data.length = list.length = 0;
     if (same[0] === h) list = list.concat(data.filter(([n]) => !same.some((o) => o.ln.n === n)));
     let seed = 2166136261;
     for (const ch of h.def.name + h.ln.no) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0;
     const R = rng(seed);
-    let units: ShopUnit[] = list.map(([, trade, area]) => ({ trade, area }));
-    if (!units.length) units = [{ trade: 'cvs', area: 30 }, { trade: 'food', area: 12 }];
+    const units: ShopUnit[] = list.slice(0, MAP_SHOPS.get(h.def.name) ?? list.length).map(([, trade, area]) => ({ trade, area }));
     // mix the trades along the hall
     for (let i = units.length - 1; i > 0; i--) {
       const j = Math.floor(R() * (i + 1));
@@ -1071,15 +1071,19 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     if (hl.pair) return [runDir(0, 31), runDir(1, 30)];
     const n = hl.ln.n, p = hl.plat;
     if (p.one !== undefined) {
-      // one track beside this platform: round Line 6's loop the way it is run, else as its own side
-      // runs, which is the other way where the platform is one half of an island (응암)
+      // one track beside this platform: round Line 6's loop the way it is run; of two such in one
+      // station (응암, 새절) each keeps to the right of the other's; else as its own side runs
       const seq = seqOf(n, hl.def.name), i = seq.indexOf(hl.def.name), loop = LINE_LOOP[n] ?? [];
       const to = loop.indexOf(hl.def.name) > 0 ? stationAt(seq[i - 1] ?? loop[0], n) : null;
       if (to) {
         const d = (to[0] - p.cx) * Math.sin(p.yaw) + (to[1] - p.cz) * Math.cos(p.yaw) >= 0 ? 1 : -1;
         return [d, d];
       }
-      const d = runDir(p.one, n) * (halls.some((h) => h !== hl && h.plat.one !== undefined && h.ln.n === n && h.def.name === hl.def.name) ? -1 : 1);
+      const mate = halls.find((h) => h !== hl && h.plat.one !== undefined && h.ln.n === n && h.def.name === hl.def.name);
+      if (!mate) return [runDir(p.one, n), runDir(p.one, n)];
+      const track = (h: Hall) => toWorld(h.plat, (h.plat.one === 0 ? 1 : -1) * ((h.plat.edge ?? h.plat.hx) + 1.5), 0);
+      const [ax, az] = track(hl), [bx, bz] = track(mate);
+      const d = (bz - az) * Math.sin(p.yaw) - (bx - ax) * Math.cos(p.yaw) <= 0 ? 1 : -1;
       return [d, d];
     }
     return [runDir(0, n), runDir(1, n)];
