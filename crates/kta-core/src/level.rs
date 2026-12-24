@@ -156,6 +156,27 @@ impl World {
         false
     }
 
+    /// Does street stair `i` come down to its landing with no wall or gate line across it (a stair
+    /// over a hall can end on the hall's own fare gates)?
+    pub fn exit_lands(&self, i: usize) -> bool {
+        let path = &self.under.exit_paths[i];
+        // (down the middle of its flights, at the height of the step)
+        let mut y = 0.0;
+        path.windows(2).all(|w| {
+            let n = (dist2(w[0], w[1]).sqrt() / 0.1).ceil().max(1.0) as usize;
+            (0..=n).all(|k| {
+                let t = k as f32 / n as f32;
+                let p = [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t];
+                let mut q = p;
+                if let Some(f) = self.under.floor(p, y).filter(|f| (f - y).abs() < 0.5) {
+                    y = f;
+                    self.under.grid(y).resolve(&mut q, BODY_R);
+                }
+                dist2(p, q) < 0.05 * 0.05
+            })
+        })
+    }
+
     /// Put the player on the floor at (x, z) under height `y`, on its level (out of a car on a
     /// deck, back on his feet in a station, a save made below). Returns the level.
     pub fn spawn_at(&mut self, x: f32, z: f32, y: f32) -> u8 {

@@ -1,4 +1,5 @@
-// Can one walk from every subway exit to the pavement (`World::exit_opens`)? Lists the exits that are
+// Can one walk from every subway exit to the pavement (`World::exit_opens`), and
+// down it to its landing (`exit_lands`)? Lists the exits that are
 // shut in and ends with 1 if there are any; `kta-datatool --patch-mouths` opens them. LIST=1 tells
 // what stands round each, LIST=x,z round the exit nearest to a place.
 //   cargo run --release -p kta-core --example exitwalk -- web/public/data/tiles seoul
@@ -25,14 +26,15 @@ fn main() {
     for (i, path) in w.under.exit_paths.iter().enumerate() {
         let o = path[0];
         let asked = want.is_some_and(|p| (p[0] - o[0]).hypot(p[1] - o[1]) < 15.0);
-        let opens = w.exit_opens(i);
+        let (mouth, foot) = (w.exit_opens(i), w.exit_lands(i));
+        let opens = mouth && foot;
         shut += !opens as u32;
         if opens && !asked {
             continue;
         }
         let l = (path[1][0] - o[0]).hypot(path[1][1] - o[1]);
         let d = [(path[1][0] - o[0]) / l, (path[1][1] - o[1]) / l];
-        println!("exit ({:.1}, {:.1}), in towards ({:.2}, {:.2}), to {:.1}: {}", o[0], o[1], d[0], d[1], w.under.exit_runs[i][4], if opens { "open" } else { "SHUT" });
+        println!("exit ({:.1}, {:.1}), in towards ({:.2}, {:.2}), to {:.1}: {}", o[0], o[1], d[0], d[1], w.under.exit_runs[i][4], if opens { "open" } else if mouth { "SHUT at its foot" } else { "SHUT" });
         if list.is_none() {
             continue;
         }

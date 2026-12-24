@@ -1,5 +1,5 @@
 //! `kta-datatool --patch-mouths <tiles_dir> <region> [--dry]`: every subway exit can be walked out of
-//! (`World::exit_opens`, examples/exitwalk).
+//! (`World::exit_opens` and `exit_lands`, examples/exitwalk).
 //!
 //! 1. The register and OSM have the canopies over subway stairs as buildings of their own. The game
 //!    builds each entrance itself, so an outline that is no more than the roof of one is taken out.
@@ -8,6 +8,8 @@
 //! 3. A tower is not notched from the pavement to its roof for a stair at its foot: the exit moves
 //!    before its wall where there is room a few steps off. So does an exit in a building too big to
 //!    cut (it opens inside a mall in reality), however far that is.
+//! 4. A stair over its own hall that would end on the fare gates (`World::exit_lands`) moves to the
+//!    nearest clear place it comes down free of them.
 //!
 //! Run it after the passes that add or cut buildings (`--patch-buildings`, `--patch-roadclear`,
 //! `--patch-passages`). Running it again changes nothing.
@@ -36,6 +38,8 @@ const HUGE: f32 = 5000.0;
 /// A building over this high (m) is cut only when the exit cannot move this far (m) out of it.
 const TOWER: f32 = 20.0;
 const STEPS: f32 = 12.0;
+/// Places tried for a stair that ends on its hall's gates, 3 m apart.
+const TRIES: usize = 40;
 /// The furthest an exit in a huge building moves (m).
 const FAR: f32 = 160.0;
 
@@ -138,7 +142,7 @@ pub fn patch_mouths(args: &[String]) {
         for i in shut {
             let m = &ms[i];
             let tower = tiles.iter().flat_map(|t| &t.2.buildings).any(|b| b.height > TOWER && dist2(b.pts[0], m.o) < 400.0 * 400.0 && [-1.0f32, 0.5, 2.5].iter().any(|&t| point_in_polygon(m.at(t, 0.0), &b.pts)));
-            if tower && move_out(&mut tiles, m, STEPS) {
+            if tower && move_out(&mut tiles, m, STEPS, 0) {
                 moved += 1;
                 continue;
             }
@@ -178,13 +182,31 @@ pub fn patch_mouths(args: &[String]) {
                 }
             }
             if !did {
-                moved += move_out(&mut tiles, m, FAR) as usize;
+                moved += move_out(&mut tiles, m, FAR, 0) as usize;
             }
         }
         eprintln!("round {}: {cut} cut, {moved} moved", round + 1);
     }
+    // 4. Stairs that end on their hall's gates.
     let w = world(&tiles, t);
-    let left: Vec<String> = mouths(&w).iter().enumerate().filter(|(i, _)| !w.exit_opens(*i)).map(|(_, m)| format!("({:.0}, {:.0})", m.o[0], m.o[1])).collect();
+    for (_, m) in mouths(&w).into_iter().enumerate().filter(|(i, _)| !w.exit_lands(*i)) {
+        let was = tiles.clone();
+        for skip in 1..TRIES {
+            tiles = was.clone();
+            if !move_out(&mut tiles, &m, STEPS * 2.0, skip) {
+                break;
+            }
+            let v = world(&tiles, t);
+            let bad = |w: &World| (0..w.under.exit_paths.len()).filter(|&i| !w.exit_lands(i) || !w.exit_opens(i)).count();
+            if v.under.exit_paths.len() == w.under.exit_paths.len() && bad(&v) < bad(&w) {
+                moved += 1;
+                break;
+            }
+            tiles = was.clone();
+        }
+    }
+    let w = world(&tiles, t);
+    let left: Vec<String> = mouths(&w).iter().enumerate().filter(|(i, _)| !w.exit_opens(*i) || !w.exit_lands(*i)).map(|(_, m)| format!("({:.0}, {:.0})", m.o[0], m.o[1])).collect();
     eprintln!("{gone} canopies taken out, {cut} buildings cut, {moved} exits moved; still shut: {} {}", left.len(), left.join(" "));
     if !args.iter().any(|a| a == "--dry") {
         write_tiles(dir, &man_path, &man_txt, &tiles, t);
@@ -192,8 +214,9 @@ pub fn patch_mouths(args: &[String]) {
 }
 
 /// The entrance of `m` to the nearest place, turned as it is, where it stands clear of every
-/// building, carriageway and other entrance with 3 m before its mouth.
-fn move_out(tiles: &mut Tiles, m: &Mouth, reach: f32) -> bool {
+/// building, carriageway and other entrance with 3 m before its mouth
+/// (`skip`: past so many such places, taken 3 m apart).
+fn move_out(tiles: &mut Tiles, m: &Mouth, reach: f32, skip: usize) -> bool {
     let mid = m.at(ENT_OPEN_LEN * 0.5, 0.0);
     let Some((ti, ei)) = tiles.iter().enumerate().flat_map(|(ti, t)| t.2.entrances.iter().enumerate().map(move |(ei, e)| (ti, ei, dist2([e.x, e.z], mid)))).filter(|e| e.2 < 36.0).min_by(|a, b| a.2.total_cmp(&b.2)).map(|e| (e.0, e.1)) else {
         eprintln!("  exit at ({:.0}, {:.0}): no entrance of the tiles there", m.o[0], m.o[1]);
@@ -230,7 +253,8 @@ fn move_out(tiles: &mut Tiles, m: &Mouth, reach: f32) -> bool {
     let n = reach as i32;
     let mut to: Vec<(f32, f32, f32)> = (-n..=n).flat_map(|i| (-n..=n).map(move |j| (i as f32, j as f32))).map(|(x, z)| (x.hypot(z), x, z)).filter(|c| c.0 <= reach).collect();
     to.sort_by(|a, b| a.0.total_cmp(&b.0));
-    match to.into_iter().find(|&(_, x, z)| clear(at[0] + x, at[1] + z)) {
+    let grid = |c: &(f32, f32, f32)| skip == 0 || (c.1.rem_euclid(3.0) == 0.0 && c.2.rem_euclid(3.0) == 0.0 && c.0 > 0.0);
+    match to.into_iter().filter(grid).filter(|&(_, x, z)| clear(at[0] + x, at[1] + z)).nth(skip) {
         Some((d, x, z)) => {
             eprintln!("  exit {} at ({:.1}, {:.1}) moved {d:.0} m to ({:.1}, {:.1})", e.exit_no, at[0], at[1], at[0] + x, at[1] + z);
             let o = &mut tiles[ti].2.entrances[ei];
