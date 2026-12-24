@@ -190,6 +190,10 @@ export class Walkin {
   private hourT = 0;
   private paneT = 0;
   private inside: Site | null = null;
+  /** Is the player in a shop's room? */
+  get entered() {
+    return !!this.inside;
+  }
   private atCounter: Site | null = null;
   private stars = 0;
   private forceAim = 0;

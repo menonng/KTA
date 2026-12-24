@@ -610,6 +610,7 @@ async function boot() {
   const moves = new Moves(game);
   const audio = new Audio();
   let lastStars = 0;
+  let streetSound: import('./audio/street').StreetAudio | null = null, streetAsked = false;
   people.heroPose = moves.pose;
   const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5), facility: (k, x, z) => fac.nearest(k, x, z), safe: (x, z) => fac.safeSpot(x, z) });
   // Falls are ragdolls (play/ragdoll.ts): nothing is made until someone goes down.
@@ -2029,6 +2030,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     /** What the weather does to the street (sim/weatherlife.ts): `state()`; `brake(kmh, grip?, type?)` stopping distance on this road (or a given grip). */
     handling: { spec: SPEC, knock: KNOCK, report: (types?: number[]) => handlingReport(CAR_HALF, types), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
+    /** The street's recordings: what plays how loud, horns, vehicles heard (audio/street.ts). */
+    streetSound: () => streetSound?.stats() ?? null,
     seasonLife: { raw: weatherLife, state: () => weatherLife.state(), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
     teleport: (x: number, z: number) => {
       game.spawn(x, z);
@@ -3144,6 +3147,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         under: (game.underground() && pv[1] < 0.5) || !!bm.inside,
         horn: !!c && input.held('KeyE'),
         heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
+      });
+      // The street's recordings (audio/street.ts): fetched once the sound runs and the effects are in.
+      if (audio.ctx && !streetAsked && audio.clip('eng_bus') && !params.has('nostreetsound')) {
+        streetAsked = true;
+        void import('./audio/street').then((m) => (streetSound = new m.StreetAudio(audio, { traffic, wall: (x, z, r) => game.contact_at(x, z, r)[0] === 1, weather: () => weatherLife.sound }))).catch((e) => console.warn('[street sound]', e));
+      }
+      streetSound?.update(dt, {
+        x: pv[0], y: pv[1], z: pv[2], cam: input.yaw + Math.PI, hour: hours, doy: climate.doyAt(climate.t), temp: climate.air.temp,
+        rain: climate.air.rate * (1 - climate.air.snowShare), roofed, under: (game.underground() && pv[1] < 0.5) || ride.inside || !!bm.inside,
+        car: !!c || !!busRide.bus, room: free.room(), crowd: cv, people: people.active,
       });
       const h = play.heli;
       let aim = null;
