@@ -20,7 +20,7 @@ fn main() {
     for p in &parts {
         out.extend(p);
     }
-    let w = World::new_on(&out, 20261127, 0, kta_core::terrain::Terrain::for_check(&a[1], &a[2])).unwrap();
+    let w = World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
     let want = list.as_ref().and_then(|s| s.split_once(',')).map(|(x, z)| [x.parse::<f32>().unwrap(), z.parse::<f32>().unwrap()]);
     let mut shut = 0;
     for (i, path) in w.under.exit_paths.iter().enumerate() {

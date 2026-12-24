@@ -221,6 +221,62 @@ function latticeTex() {
   });
 }
 
+/** A leaf of 근정전's doors: diamond lattice with a flower at every crossing over a painted foot; `low`: the lattice alone (the sashes over the doors). */
+function leafTex(low: boolean) {
+  const t = canvasTexture(low ? 128 : 192, low ? 96 : 384, (g) => {
+    const W = g.canvas.width, H = g.canvas.height, foot = low ? 0 : 118;
+    g.fillStyle = '#2f7560';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#c3b796';
+    g.fillRect(13, 13, W - 26, H - 26 - foot);
+    g.save();
+    g.beginPath();
+    g.rect(13, 13, W - 26, H - 26 - foot);
+    g.clip();
+    g.strokeStyle = '#35806a';
+    g.lineWidth = 5;
+    const d = low ? 17 : 24;
+    for (let k = -H; k < W + H; k += d) {
+      g.beginPath();
+      g.moveTo(k, 0);
+      g.lineTo(k + H, H);
+      g.moveTo(k + H, 0);
+      g.lineTo(k, H);
+      g.stroke();
+    }
+    for (let j = 0; j * (d / 2) < H; j++)
+      for (let i = 0; i * d < W + d; i++) {
+        g.fillStyle = (i + j) % 2 ? '#b5563c' : '#c99a45';
+        g.beginPath();
+        g.arc(i * d + (j % 2 ? d / 2 : 0), j * (d / 2), low ? 2.4 : 3.6, 0, 7);
+        g.fill();
+      }
+    g.restore();
+    if (!low) {
+      g.fillStyle = C.deep;
+      g.fillRect(13, H - foot, W - 26, foot - 14);
+      g.fillStyle = C.green;
+      g.fillRect(20, H - foot + 8, W - 40, foot - 30);
+      for (let k = 0; k < 6; k++) {
+        g.save();
+        g.translate(W / 2, H - foot / 2 - 6);
+        g.rotate((k * Math.PI) / 3);
+        g.fillStyle = k % 2 ? C.coral : C.white;
+        g.beginPath();
+        g.ellipse(20, 0, 16, 7, 0, 0, 7);
+        g.fill();
+        g.restore();
+      }
+    }
+    g.strokeStyle = 'rgba(16,30,24,0.7)';
+    g.lineWidth = 4;
+    g.strokeRect(2, 2, W - 4, H - 4);
+  });
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
 /**
  * The ceiling boards of a passage: clouds of five colours round the beast of that way. The
  * middle one is a pair of phoenixes, after the city's description of the gate; which of the
@@ -346,7 +402,7 @@ function ceilingTex(kind: string) {
 }
 
 /** Dressed granite: a fine speckle of grey, white and black grains, bush-hammered flat. 2.4 m a repeat. */
-function graniteTex(base: [number, number, number], stain: number) {
+export function graniteTex(base: [number, number, number], stain: number) {
   const t = canvasTexture(512, 512, (g) => {
     const rnd = rng(41);
     const im = g.createImageData(512, 512), d = im.data;
@@ -425,10 +481,13 @@ function stonesTex() {
   return t;
 }
 
-/** The material of one of the gate's own surfaces (null: not one of them), `lit` how strongly it is floodlit, `day` how much of that by day. */
-export function gwhMaterial(name: string): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number } | null {
+/** The material of one of the gate's own surfaces (null: not one of them; `glb`: for a model, whose texture coordinates run down the picture), `lit` how strongly it is floodlit, `day` how much of that by day. */
+export function gwhMaterial(name: string, glb = true): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number } | null {
   const vc = { vertexColors: true };
-  const pic = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.82, envMapIntensity: 0.6, vertexColors: true });
+  const pic = (map: THREE.Texture) => {
+    map.flipY = !glb;
+    return new THREE.MeshStandardMaterial({ map, roughness: 0.82, envMapIntensity: 0.6, vertexColors: true });
+  };
   switch (name) {
     case 'gwh_stone': // new granite, nearly white in the sun
       return { m: snowTop(pic(graniteTex([204, 202, 197], 0.05))), lit: 0.42 };
@@ -454,6 +513,9 @@ export function gwhMaterial(name: string): { m: THREE.MeshStandardMaterial; lit:
       return { m: pic(flowerTex()), lit: 0.4 };
     case 'gwh_lattice':
       return { m: pic(latticeTex()), lit: 0.4 };
+    case 'gwh_door':
+    case 'gwh_sash':
+      return { m: pic(leafTex(name === 'gwh_sash')), lit: 0.6, soft: true, day: 0.1 };
     case 'gwh_ceil_c':
     case 'gwh_ceil_e':
     case 'gwh_ceil_w':

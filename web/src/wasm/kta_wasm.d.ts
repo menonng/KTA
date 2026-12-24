@@ -5,6 +5,10 @@ export class Game {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Level floors people walk over (kta_core::World::add_decks): x0, z0 ... x3, z3, height each.
+     */
+    add_decks(flat: Float32Array | number[]): void;
+    /**
      * Static boxes added by the game (facility fronts, gates, fences): x, z, yaw, half
      * width, half depth, height each.
      */
@@ -145,6 +149,10 @@ export class Game {
      */
     downtown_grid(): Float32Array;
     /**
+     * Half the width of each entrance's opening in the pavement, in the order of `entrances`.
+     */
+    entrance_halves(): Float32Array;
+    /**
      * Flattened entrances: x, z, yaw, exit_no.
      */
     entrances(): Float32Array;
@@ -205,6 +213,7 @@ export class Game {
     lane_plan(): Float32Array;
     /**
      * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+     * Not those of the bridges over the river (`river_piers`).
      */
     level_piers(): Float32Array;
     /**
@@ -351,6 +360,15 @@ export class Game {
      * Circle pushed out of building walls: [x, z].
      */
     resolve_circle(x: number, z: number, r: number): Float32Array;
+    /**
+     * The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
+     * render/hanriver.ts builds them.
+     */
+    river_decks(): Uint32Array;
+    /**
+     * As `level_piers`, under the bridges across the Han (also where they would stand in the water).
+     */
+    river_piers(): Float32Array;
     /**
      * Mesh the carriageways and pavements of one streaming cell; describe it like roads_desc
      * (valid until the next call).
@@ -637,11 +655,32 @@ export class Game {
      */
     under_links(): Float32Array;
     /**
+     * Inside the fare gates of a planned station there: its floor's line; -1: not.
+     */
+    under_paid_at(x: number, y: number, z: number): number;
+    /**
+     * The planned station the point stands in (-1: none).
+     */
+    under_plan_at(x: number, y: number, z: number): number;
+    /**
      * A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
      * and the floor there nearest y (NaN: no station space).
      */
     under_point(x: number, z: number, y: number, r: number): Float32Array;
     under_rebuild_step(work: number): boolean;
+    /**
+     * The way on foot between two points of a planned station, x, y, z each: through the fare
+     * gates' lanes, round everything solid, along the belts. Empty where there is none.
+     */
+    under_route(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Float32Array;
+    /**
+     * Planned station k as chunks [type, n, ...n floats] (kta_core::station_shape::shape).
+     */
+    under_shape(k: number): Float32Array;
+    /**
+     * How many stations are laid from a plan of their real shape.
+     */
+    under_shapes(): number;
     /**
      * Whose each space is (same order as under_spaces), 7 floats each: line, the other line of a
      * transfer (0: none), use (0 the line's own box, 1 street exit, 2 transfer), form of a
@@ -659,6 +698,27 @@ export class Game {
      * the passage, 2 at a bend or flight), link number + 1.
      */
     under_transfer_signs(): Float32Array;
+    /**
+     * Look for the ways from (x, y, z) to each of `goals` (x, y, z, reach) in planned station k, or
+     * (`back`) from each of them to it (one search at a time; needs the grid); `seed` picks among a
+     * bank's lanes.
+     */
+    under_walk_ask(k: number, x: number, y: number, z: number, goals: Float32Array | number[], back: boolean, seed: number): boolean;
+    under_walk_drop(k: number): void;
+    /**
+     * Planned station k's walking grid, made a little at a time (`work` cells looked at): true
+     * once it is there.
+     */
+    under_walk_grid(k: number, work: number): boolean;
+    /**
+     * On with it for `work` places: nothing while they are looked for, then per goal the number of
+     * its way's points (0: there is none) and the points.
+     */
+    under_walk_step(work: number): Float32Array | undefined;
+    /**
+     * The space each piece of `under_walls` belongs to.
+     */
+    under_wall_of(): Uint32Array;
     /**
      * Station wall pieces: x0, z0, x1, z1, floor y0, floor y1, clear height, level.
      */
@@ -709,10 +769,24 @@ export class GameBoot {
     finish(): Game;
     constructor(data: Uint8Array | number[], seed: number, crowd: number);
     /**
+     * The grounds with no utility poles (`grounds` of the same file), before the first stage.
+     */
+    set_grounds(flat: Float32Array | number[]): void;
+    /**
      * The land's heights (as `Game::set_terrain`), before the first stage: the road decks are
      * laid straight over its dips.
      */
     set_land(head: Float32Array | number[], t: Float32Array | number[]): void;
+    /**
+     * The buildings' real uses (`flat` of data/<region>.realuse.json: x, z, class), before the
+     * first stage (kta_core::realuse). Returns how many buildings got one.
+     */
+    set_real_uses(flat: Float32Array | number[]): number;
+    /**
+     * The stations with a plan of their real shape (web/public/data/stations), as one JSON array,
+     * before the first stage. Returns what was wrong with those left out (empty: nothing).
+     */
+    set_stations(text: string): string;
     /**
      * The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
      * the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
@@ -757,6 +831,7 @@ export interface InitOutput {
     readonly car_nearest_slot: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly car_pick_slot: (a: number, b: number, c: number, d: number) => number;
     readonly car_slots: () => [number, number];
+    readonly game_add_decks: (a: number, b: number, c: number) => void;
     readonly game_add_obstacles: (a: number, b: number, c: number) => void;
     readonly game_add_under_bays: (a: number, b: number, c: number) => void;
     readonly game_add_under_boxes: (a: number, b: number, c: number) => void;
@@ -793,6 +868,7 @@ export interface InitOutput {
     readonly game_crowd_seated: (a: number) => [number, number];
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
     readonly game_downtown_grid: (a: number) => [number, number];
+    readonly game_entrance_halves: (a: number) => [number, number];
     readonly game_entrances: (a: number) => [number, number];
     readonly game_facade_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_floor_under: (a: number, b: number, c: number, d: number) => number;
@@ -844,6 +920,8 @@ export interface InitOutput {
     readonly game_rails: (a: number) => [number, number];
     readonly game_release_boot: (a: number) => void;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_river_decks: (a: number) => [number, number];
+    readonly game_river_piers: (a: number) => [number, number];
     readonly game_road_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_road_count: (a: number) => number;
     readonly game_road_ext: (a: number) => [number, number];
@@ -913,11 +991,21 @@ export interface InitOutput {
     readonly game_under_gate_pieces: (a: number) => [number, number];
     readonly game_under_link_paths: (a: number) => [number, number];
     readonly game_under_links: (a: number) => [number, number];
+    readonly game_under_paid_at: (a: number, b: number, c: number, d: number) => number;
+    readonly game_under_plan_at: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_under_rebuild_step: (a: number, b: number) => number;
+    readonly game_under_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly game_under_shape: (a: number, b: number) => [number, number];
+    readonly game_under_shapes: (a: number) => number;
     readonly game_under_space_tags: (a: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_transfer_signs: (a: number) => [number, number];
+    readonly game_under_walk_ask: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly game_under_walk_drop: (a: number, b: number) => void;
+    readonly game_under_walk_grid: (a: number, b: number, c: number) => number;
+    readonly game_under_walk_step: (a: number, b: number) => [number, number];
+    readonly game_under_wall_of: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
     readonly game_up_exits: (a: number) => [number, number];
@@ -928,7 +1016,10 @@ export interface InitOutput {
     readonly gameboot_done: (a: number) => number;
     readonly gameboot_finish: (a: number) => number;
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly gameboot_set_grounds: (a: number, b: number, c: number) => void;
     readonly gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly gameboot_set_real_uses: (a: number, b: number, c: number) => number;
+    readonly gameboot_set_stations: (a: number, b: number, c: number) => [number, number];
     readonly gameboot_set_streams: (a: number, b: number, c: number) => [number, number];
     readonly gameboot_stages: (a: number) => number;
     readonly gameboot_step: (a: number) => number;
@@ -937,6 +1028,7 @@ export interface InitOutput {
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_start: () => void;
 }
 

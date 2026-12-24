@@ -45,6 +45,23 @@ impl GameBoot {
         }
     }
 
+    /// The stations with a plan of their real shape (web/public/data/stations), as one JSON array,
+    /// before the first stage. Returns what was wrong with those left out (empty: nothing).
+    pub fn set_stations(&mut self, text: &str) -> String {
+        self.b.set_stations(text).join("; ")
+    }
+
+    /// The buildings' real uses (`flat` of data/<region>.realuse.json: x, z, class), before the
+    /// first stage (kta_core::realuse). Returns how many buildings got one.
+    pub fn set_real_uses(&mut self, flat: &[f32]) -> u32 {
+        self.b.set_real_uses(flat) as u32
+    }
+
+    /// The grounds with no utility poles (`grounds` of the same file), before the first stage.
+    pub fn set_grounds(&mut self, flat: &[f32]) {
+        self.b.set_grounds(flat)
+    }
+
     /// The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
     /// the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
     pub fn set_streams(&mut self, flat: &[f32]) -> Vec<u32> {
@@ -154,6 +171,11 @@ impl Game {
     /// The hillside zone's platforms, treads, paved lanes and humps (kta_core::hill::Hill::layout).
     pub fn hill_layout(&self) -> Vec<f32> {
         self.w.hill.as_ref().map(|h| h.layout()).unwrap_or_default()
+    }
+
+    /// Level floors people walk over (kta_core::World::add_decks): x0, z0 ... x3, z3, height each.
+    pub fn add_decks(&mut self, flat: &[f32]) {
+        self.w.add_decks(flat)
     }
 
     /// Height of the hillside's platform or tread over the street at (x, z) (0 elsewhere).
@@ -384,6 +406,60 @@ impl Game {
         self.w.under.walls.clone()
     }
 
+    /// The space each piece of `under_walls` belongs to.
+    pub fn under_wall_of(&self) -> Vec<u32> {
+        self.w.under.wall_of.clone()
+    }
+
+    /// How many stations are laid from a plan of their real shape.
+    pub fn under_shapes(&self) -> u32 {
+        self.w.under.shapes.len() as u32
+    }
+
+    /// Planned station k as chunks [type, n, ...n floats] (kta_core::station_shape::shape).
+    pub fn under_shape(&self, k: u32) -> Vec<f32> {
+        self.w.under.shape(&self.w.map, k as usize)
+    }
+
+    /// The way on foot between two points of a planned station, x, y, z each: through the fare
+    /// gates' lanes, round everything solid, along the belts. Empty where there is none.
+    pub fn under_route(&mut self, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32) -> Vec<f32> {
+        self.w.under.route([x0, y0, z0], [x1, y1, z1]).into_iter().flatten().collect()
+    }
+
+    /// The planned station the point stands in (-1: none).
+    pub fn under_plan_at(&self, x: f32, y: f32, z: f32) -> i32 {
+        self.w.under.plan_at([x, y, z]).map_or(-1, |k| k as i32)
+    }
+
+    /// Inside the fare gates of a planned station there: its floor's line; -1: not.
+    pub fn under_paid_at(&self, x: f32, y: f32, z: f32) -> i32 {
+        self.w.under.paid_at(&self.w.map, [x, y, z]).map_or(-1, |l| l as i32)
+    }
+
+    /// Planned station k's walking grid, made a little at a time (`work` cells looked at): true
+    /// once it is there.
+    pub fn under_walk_grid(&mut self, k: u32, work: u32) -> bool {
+        self.w.under.walk_grid(k as usize, work as usize)
+    }
+
+    pub fn under_walk_drop(&mut self, k: u32) {
+        self.w.under.walk_drop(k as usize)
+    }
+
+    /// Look for the ways from (x, y, z) to each of `goals` (x, y, z, reach) in planned station k, or
+    /// (`back`) from each of them to it (one search at a time; needs the grid); `seed` picks among a
+    /// bank's lanes.
+    pub fn under_walk_ask(&mut self, k: u32, x: f32, y: f32, z: f32, goals: &[f32], back: bool, seed: u32) -> bool {
+        self.w.under.walk_ask(k as usize, ([x, y, z], 0.0), goals.chunks_exact(4).map(|g| ([g[0], g[1], g[2]], g[3])).collect(), back, seed)
+    }
+
+    /// On with it for `work` places: nothing while they are looked for, then per goal the number of
+    /// its way's points (0: there is none) and the points.
+    pub fn under_walk_step(&mut self, work: u32) -> Option<Vec<f32>> {
+        self.w.under.walk_step(work as usize).map(|v| v.iter().flat_map(|w| std::iter::once(w.len() as f32).chain(w.iter().flatten().copied())).collect())
+    }
+
     /// Station features: kind, x, y, z, yaw, a, b (see kta_core::subway::F_*).
     pub fn under_features(&self) -> Vec<f32> {
         self.w.under.features.clone()
@@ -394,13 +470,14 @@ impl Game {
     /// the line, length across it, the paid side (+1 / -1 along the line's local z), the lane
     /// index for `set_gate_open` (-1 for fences and cabinets), and the gate line's index.
     pub fn under_gate_pieces(&self) -> Vec<f32> {
-        use kta_core::subway::{gate_pieces, F_GATES, GATE_CAB_L, GP_CABINET, GP_FENCE};
+        use kta_core::subway::{F_GATES, GATE_CAB_L, GP_CABINET, GP_FENCE};
         let mut v = Vec::new();
         let mut lane = 0.0f32;
-        for (li, f) in self.w.under.features.chunks(7).filter(|f| f[0] == F_GATES).enumerate() {
+        let lines = self.w.under.features.chunks(7).enumerate().filter(|(_, f)| f[0] == F_GATES);
+        for (li, (fi, f)) in lines.enumerate() {
             let (x, y, z, yaw, a, sgn) = (f[1], f[2], f[3], f[4], f[5], f[6]);
             let (sn, cs) = yaw.sin_cos();
-            for (u0, u1, k) in gate_pieces(a) {
+            for (u0, u1, k) in self.w.under.gate_line(fi, a) {
                 let u = (u0 + u1) * 0.5;
                 let l = if k == GP_FENCE { 0.05 } else { GATE_CAB_L };
                 let id = if k == GP_FENCE || k == GP_CABINET {
@@ -648,6 +725,11 @@ impl Game {
         self.w.map.up_exits.iter().flat_map(|u| [u.i as f32, u.yaw, u.y, u.turn]).collect()
     }
 
+    /// Half the width of each entrance's opening in the pavement, in the order of `entrances`.
+    pub fn entrance_halves(&self) -> Vec<f32> {
+        (0..self.w.map.entrances.len()).map(|i| self.w.map.exit_half(i)).collect()
+    }
+
     /// Flattened entrances: x, z, yaw, exit_no.
     pub fn entrances(&self) -> Vec<f32> {
         self.w.map.entrances.iter().flat_map(|e| [e.x, e.z, e.yaw, e.exit_no as f32]).collect()
@@ -743,8 +825,20 @@ impl Game {
     }
 
     /// Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+    /// Not those of the bridges over the river (`river_piers`).
     pub fn level_piers(&self) -> Vec<f32> {
-        self.w.levels.piers.iter().flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
+        self.w.levels.piers.iter().filter(|p| !p.river).flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
+    }
+
+    /// As `level_piers`, under the bridges across the Han (also where they would stand in the water).
+    pub fn river_piers(&self) -> Vec<f32> {
+        self.w.levels.piers.iter().filter(|p| p.river).flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
+    }
+
+    /// The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
+    /// render/hanriver.ts builds them.
+    pub fn river_decks(&self) -> Vec<u32> {
+        self.w.map.levels.as_ref().map_or_else(Vec::new, |l| (0..l.nr as u32).filter(|&i| l.deck[i as usize]).collect())
     }
 
     /// Surface and elevated railway tracks (kta_core::railway): per track kind, n, width, flags,

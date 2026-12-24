@@ -154,6 +154,9 @@ STATIONS.서울역.box = 4;
  * run along these between the boxes that are built; stations not described above take their
  * neighbours from here.
  */
+/** Loops with one track that trains go round one way, off the start of LINE_SEQ: from the station they leave the line at, in the order they are run. */
+export const LINE_LOOP: Record<number, string[]> = { 6: ['응암', '역촌', '불광', '독바위', '연신내', '구산'] };
+
 export const LINE_SEQ: Record<number, string[]> = {
   1: ['동대문', '종로5가', '종로3가', '종각', '시청', '서울역', '남영', '용산', '노량진', '대방', '신길', '영등포', '신도림', '구로'],
   // The circle, from its south-west round to the centre (towards the end: the inner circle's way).
@@ -188,7 +191,7 @@ export function seqOf(line: number, name: string): string[] {
 
 /** Romanised names of the stations that have no description above (the operators' own spellings). */
 const EN: Record<string, string> = {
-  당산: 'Dangsan', 영등포구청: 'Yeongdeungpo-gu Office', 문래: 'Mullae', 신도림: 'Sindorim', 구로디지털단지: 'Guro Digital Complex', 대림: 'Daerim', 도림천: 'Dorimcheon',
+  당산: 'Dangsan', 영등포구청: 'Yeongdeungpo-gu Office', 문래: 'Mullae', 신도림: 'Sindorim', 구로디지털단지: 'Guro Digital Complex', 신대방: 'Sindaebang', 대림: 'Daerim', 도림천: 'Dorimcheon',
   이대: 'Idae', 아현: 'Ahyeon', 충정로: 'Chungjeongno', 연신내: 'Yeonsinnae', 구파발: 'Gupabal', 녹번: 'Nokbeon', 불광: 'Bulgwang',
   신용산: 'Sinyongsan', 숙대입구: 'Sukdae-ipgu', 삼각지: 'Samgakji', 이촌: 'Ichon', 여의도: 'Yeouido', 신길: 'Singil', 영등포시장: 'Yeongdeungpo Market',
   양평: 'Yangpyeong', 여의나루: 'Yeouinaru', 마포: 'Mapo', 애오개: 'Aeogae', 공덕: 'Gongdeok', 응암: 'Eungam', 역촌: 'Yeokchon', 구산: 'Gusan', 증산: 'Jeungsan',
@@ -218,6 +221,9 @@ export function stationDef(name: string, line?: number): StationDef {
   if (SUBNAME[key]) def.sub = SUBNAME[key];
   return def;
 }
+
+/** How many shops the official map of a station shows, where it was read (data/stations/index.json `shops`). */
+export const MAP_SHOPS = new Map<string, number>();
 
 /** Shop units of a station from the lease register: [line, trade, area m²]. */
 export function stationShops(name: string): [number, ShopTrade, number][] {

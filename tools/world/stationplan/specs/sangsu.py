@@ -1,0 +1,68 @@
+# 상수, line 6 (map 2624 of the operator's site, 3402 px; the same drawing is dl/maps/m180.jpg)
+{
+"name": "상수", "lines": [6], "map": "2624", "img": "2624.jpg", "photos": 10,
+"frames": {
+ # s along the tracks to the east, 0 at the platform's middle; t to the south (towards the reader of the map). B2's plane
+ "M": {"px": [(508,2134),(2508,1670.8)], "cross": (1,1.07), "world": [(-400,1046.25),(-340,1049),(-226.4,1054.2),(-98,1059.3)], "s0": -122.1,
+       "S": [(597,-82),(1571,0),(2545,82)], "T": [(-100,-11.2),(0,0),(100,11.2)]},
+ "N": {"px": [(1977,1198),(2195,1147)], "cross": (1,1.07), "world": [(-227,1027.4),(-213.6,1027.6)], "S": [(1977,0),(2195,13.4)], "T": [(0,0),(130,16)]},
+ "Z": {"px": [(2340,1500),(2568,1450)], "cross": (1,1.07), "world": [(-223,1068.2),(-210,1068.8)], "S": [(2300,0),(2480,10)], "T": [(0,0),(130,16)]},
+},
+"floors": [
+ {"id":"6-B3","frame":"M","dv":255,"line":6,"role":"platform","y":-21.53,"clear":3.0,"outline":[(565,2310,-82,-5),(2480,1880,82,-5),(2590,1965,82,5),(628,2432,-82,5)],"paid":[[("m",-82,-5),("m",82,-5),("m",82,5),("m",-82,5)]]},
+ {"id":"6-B2","frame":"M","line":6,"role":"hall","y":-16.13,"clear":3.0,
+  "outline":[(1318,1833,-13.5,-9.8),(1510,1789,2.2,-9.8),(1535,1813,2.2,-7.1),(1650,1787,12,-7.1),(1628,1763,12,-9.8),(1683,1748,16.8,-9.8),(1710,1775,16.8,-6.9),(1775,1760,22.4,-6.9),(1810,1763,24.6,-6),(1988,1720,39.7,-6),(1954,1685,39.7,-9.8),(2150,1640,56,-9.8),
+   (2318,1822,56,9.3),(2107,1860,38.9,9.3),(2085,1835,38.9,5.8),(1945,1870,26.6,5.8),(1965,1904,26.6,9.3),(1480,2010,-13.5,9.3),(1424,1937,-13.5,1.2),(1293,1967,-24,1.2),(1260,1920,-24,-3.3),(1382,1895,-13.5,-3.3)],
+  "paid":[[("m",-13.5,-9.8),("m",2.2,-9.8),("m",2.2,-7.1),("m",12,-7.1),("m",12,-9.8),("m",16.8,-9.8),("m",16.8,-6.9),("m",17.2,-6.9),("m",17.2,9.3),("m",-13.5,9.3),("m",-13.5,1.2),("m",-24,1.2),("m",-24,-3.3),("m",-13.5,-3.3)]]},
+ {"id":"6-B1","frame":"M","dv":-287,"line":6,"role":"hall","y":-10.53,"clear":3.0,
+  "outline":[(1840,1410,31,-11.1),(2275,1310,67,-11.1),("m",67,5),(2720,1395,92.8,5),(2775,1455,92.8,11.5),(2469,1533,67,11.5),(2040,1625,31,11.5)]},
+ {"id":"6-N","frame":"N","line":6,"role":"passage","y":-4.53,"clear":2.7,"outline":[(1977,1198,0,0),(2195,1147,13.4,0),("w",-213.6,1042.4),("w",-216.6,1042.4),(2185,1200,10.4,4.4),(2062,1228,4.5,4.4),("w",-222.5,1043.2),("w",-227,1043.2)]},
+ {"id":"6-S","frame":"Z","line":6,"role":"passage","y":-6.63,"clear":2.8,"outline":[("w",-223,1068.1),("w",-223,1072.2),("w",-221.2,1074.5),("w",-221.2,1084.5),("w",-212.6,1084),("w",-213.7,1081.4),("w",-216.6,1079.6),("w",-216,1074.5),("w",-216,1068.1)]},
+],
+"platforms": [{"line":6,"form":"island","floors":["6-B3"],"axis":[("m",-80,0),("m",80,0)],"edge":5}],
+"stairs": [
+ {"from":"6-B3","to":"6-B2","a":(1310,2200,-23.4,-1.05),"b":(1400,1915,-13.4,-1.05),"w":3.6,"form":"up+down","land":0},
+ {"from":"6-B3","to":"6-B2","a":(1800,2105,17,0),"b":(1590,1885,3,0),"w":3.4,"form":"stair","land":2},
+ {"from":"6-B2","to":"6-B1","a":(2055,1770,40.5,-.5),"b":(2155,1460,51.5,-.5),"w":7.2,"form":"up+stair+down","land":1},
+ {"from":"6-B1","to":"6-N","a":(2167,1335,58.4,-11.1),"b":("w",-219.6,1031.8),"w":5.6,"form":"down+stair+up","land":1},
+ {"from":"6-B1","to":"6-S","a":("m",58.5,5.4),"b":("M",58.5,13.5),"w":4.8,"form":"up+down+stair","land":1},
+],
+"exits": [
+ {"no":"1","osm":3401440069,"floor":"6-N","foot":("w",-227,1041.6),"top":(-234.8,1041.6),"w":3.0,"form":"stair","land":0},
+ {"no":"2","osm":3401440070,"floor":"6-N","foot":("w",-213.6,1040.6),"top":(-205.8,1040.6),"w":3.0,"form":"stair","land":0},
+ {"no":"3","osm":3401440071,"floor":"6-S","foot":("w",-215.15,1080.5),"top":(-208.2,1068.3),"w":3.4,"form":"up+down","land":0},
+ {"no":"4","osm":3401440072,"floor":"6-S","foot":("w",-223,1070.4),"top":(-235.8,1070.4),"w":3.2,"form":"stair","land":1},
+],
+"gates": [{"floor":"6-B2","line":6,"a":(1740,1800,17.2,-4.2),"b":(1775,1838,17.2,-.2),"lanes":5,"into":("m",10,0)},
+ {"floor":"6-B2","line":6,"a":(1780,1852,17.2,1),"b":(1812,1888,17.2,5),"lanes":5,"into":("m",10,0)}],
+"lifts": [
+ {"at":(1517,1905,-4.8,.4),"on":"6-B2","floors":["6-B3","6-B2"]},
+ {"at":(2057,1385,47.6,-9),"on":"6-B1","floors":["6-B2","6-B1"]},
+ {"at":(2700,1440,88.5,8.9),"on":"6-B1","floors":["6-B1","street"]},
+],
+"rooms": [
+ {"floor":"6-B2","kind":"machine","poly":[(423,2040,-89.5,-9.8),("m",-13.6,-9.8),("m",-13.6,-3.4),("m",-24.1,-3.4),("m",-24.1,1.1),(1092,2012,-41.5,1.1),(1155,2090,-41.5,9.3),(593,2228,-89.5,9.3)],"door":("m",-13.6,-7)},
+ {"floor":"6-B2","kind":"office","poly":[(1092,2012,-41.5,1.3),(1424,1937,-13.6,1.3),(1480,2010,-13.6,9.3),(1155,2090,-41.5,9.3)],"door":("m",-13.6,6)},
+ {"floor":"6-B2","kind":"office","poly":[(1510,1789,2.3,-9.8),("m",11.9,-9.8),("m",11.9,-7.2),("m",2.3,-7.2)],"door":("m",7,-7.2)},
+ {"floor":"6-B2","kind":"office","poly":[("m",16.9,-9.8),("m",39.6,-9.8),("m",39.6,-6.1),("m",24.6,-6.1),("m",22.4,-7),("m",16.9,-7)],"door":("m",30,-6.1)},
+ {"floor":"6-B2","kind":"machine","poly":[("m",26.7,5.9),("m",38.8,5.9),("m",38.8,9.3),("m",26.7,9.3)],"door":("m",32,5.9)},
+ {"floor":"6-B2","kind":"machine","poly":[("m",56.1,-9.8),(2390,1585,75.5,-9.8),(2560,1770,75.5,9.3),("m",56.1,9.3)],"door":("m",56.1,0)},
+ {"floor":"6-B2","kind":"toilet","poly":[(2283,1833,52.8,9.4),(2560,1760,75.5,9.4),("m",75.5,18.6),(2365,1920,52.8,18.6)],"door":("m",54.4,9.4)},
+ {"floor":"6-B1","kind":"machine","poly":[("m",67.1,-11.1),(2355,1293,74.1,-11.1),(2490,1440,74.1,4.9),("m",67.1,4.9)],"door":("m",67.1,-3)},
+],
+"columns": [
+ {"floor":"6-B3","t":[0],"s":[-72,72],"step":8,"form":"round","size":1.2},
+ {"floor":"6-B2","t":[-4.6,5.2],"s":[-8,16],"step":8,"form":"round","size":1.0},
+ {"floor":"6-B1","t":[-6],"s":[36,60],"step":8,"form":"round","size":1.0},
+],
+"guess": [
+ "place along the track: hung on the stairs to exits 1 to 4, which hold the crossing; the platform's middle comes out 51 m west of OSM's stop (that stop stands in the crossing). The operator's distances agree: OSM's stop is 70 to 100 m too far from 합정 against its neighbours",
+ "OSM's two tracks lie 4.4 m apart here; the platform is an island 10 m wide after the photographs, along their middle",
+ "scale 11.9 px/m along (8 cars, 164 m), 8.9 px/m across",
+ "depths: B1, B2 and B3 from the game's depth table; the passage to exits 1 and 2 (-4.53) and the one to exits 3 and 4 (-6.63) by the escalators' rises on record (6.0 and 3.9 m)",
+ "the passages to the exits are fitted between the exits' feet: the map draws them wider",
+ "the long dark corridor to the street lift at the east end belongs to the closed part on the map; it is open here so that the lift can be reached",
+ "exit 3 climbs to the north-east along the corner building: direction read from the slant of its treads",
+ "photographs (10: 6 of the platform, 3 of exits, a sign): one row of round columns 1.2 m with blue tiles, flat ceiling; columns of the halls, all spacings, gate lanes, clear heights and uses of the closed rooms are assumed",
+],
+}

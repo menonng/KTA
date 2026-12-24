@@ -180,7 +180,7 @@ export class River {
 
   /** Is the rail between the land and (x, z)? (inside its line, not where a deck crosses) */
   private railAt(x: number, z: number) {
-    return this.d.han.sdf(x, z) < 0.75 && !this.d.han.onDeck(x, z, 0.4);
+    return this.d.han.sdf(x, z) < 0.75 && !this.d.han.onDeck(x, z, 0.4, undefined, 0);
   }
 
   /** Unit vector pointing up the field (towards the river); [0, 0] where it is flat. */
@@ -313,30 +313,33 @@ export class River {
     if (play.driving || play.state !== 'play' || game.underground() || pv[1] < -1) return false;
     const x = pv[0], z = pv[2], fx = Math.sin(pv[3]), fz = Math.cos(pv[3]);
     let tx = 0, tz = 0;
-    if (han.onDeck(x, z, 0)) {
+    // (a deck counts at the feet's height: one overhead has no edge here)
+    const on = (x: number, z: number, pad = 0) => han.onDeck(x, z, pad, undefined, pv[1]);
+    const deck = on(x, z);
+    if (deck) {
       // the edge within 1.6 m ahead, and the river field (not the park under an approach) beyond it
       let d = 0;
-      while (d < 1.6 && han.onDeck(x + fx * d, z + fz * d, 0)) d += 0.1;
+      while (d < 1.6 && on(x + fx * d, z + fz * d)) d += 0.1;
       if (d >= 1.6) return false;
       tx = x + fx * (d + 0.7);
       tz = z + fz * (d + 0.7);
-      if (han.onDeck(tx, tz, 0) || han.sdf(tx, tz) < 0.8) return false;
+      if (on(tx, tz) || han.sdf(tx, tz) < 0.8) return false;
     } else {
       const s = han.sdf(x, z);
-      if (s < -1.3 || s > 0.8 || han.onDeck(x, z, 0.4)) return false;
+      if (s < -1.3 || s > 0.8 || on(x, z, 0.4)) return false;
       const [gx, gz] = this.grad(x, z);
       if (fx * gx + fz * gz < 0.5) return false;
       // to just past the coping, on the slope
       const k = 1.6 - s;
       tx = x + gx * k;
       tz = z + gz * k;
-      if (han.onDeck(tx, tz, 0.4)) return false;
+      if (on(tx, tz, 0.4)) return false;
     }
     this.enter(pv, 0, 0);
     this.yaw = Math.atan2(tx - x, tz - z);
-    this.startClimb(tx, tz, Math.max(this.floorAt(tx, tz), Math.min(this.y, 0)), false, 0.7, true);
+    this.startClimb(tx, tz, Math.max(this.floorAt(tx, tz), deck ? this.y : Math.min(this.y, 0)), false, 0.7, true);
     this.d.moves.events.push('jump');
-    this.note(`vault ${han.onDeck(x, z, 0) ? 'parapet' : 'rail'}`);
+    this.note(`vault ${deck ? 'parapet' : 'rail'}`);
     return true;
   }
 
@@ -396,7 +399,7 @@ export class River {
       this.boats.update(dt, 0, pv[0], pv[2]);
       if (play.driving || play.state !== 'play' || rideBusy || game.underground()) return;
       if (pv[1] < -1) return;
-      if (han.sdf(pv[0], pv[2]) <= 0.8 || han.onDeck(pv[0], pv[2], 0.15)) return;
+      if (han.sdf(pv[0], pv[2]) <= 0.8 || han.onDeck(pv[0], pv[2], 0.15, undefined, pv[1])) return;
       this.enter(pv, Math.max(0, this.d.moves.lift), this.d.moves.act === 'air' ? this.d.moves.vy : 0);
     }
     // Moved by something else (a teleport, a respawn, a car taken): let go.
@@ -678,7 +681,7 @@ export class River {
     const c = play.car as unknown as Sink['car'] & { under?: boolean } | null;
     if (!this.sink) {
       if (!c || play.state !== 'play' || c.under) return;
-      if (han.sdf(c.x, c.z) < 1.0 || han.onDeck(c.x, c.z, 0)) return;
+      if (han.sdf(c.x, c.z) < 1.0 || han.onDeck(c.x, c.z, 0, undefined, c.y ?? 0)) return;
       const sp = c.v;
       this.sink = { car: c, x: c.x, z: c.z, vx: Math.sin(c.yaw) * sp, vz: Math.cos(c.yaw) * sp, y: c.y ?? 0, vy: 0, wet: -1 };
       addSwimClips((this.d.people as unknown as { hero: { kind: Parameters<typeof addSwimClips>[0] } }).hero.kind);

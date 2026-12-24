@@ -163,6 +163,9 @@ fn main() {
                             wide[((nq[0] - c[0]).abs() + (nq[1] - c[1]).abs() > 0.05) as usize] += 1;
                         }
                     }
+                    if moved && list && k != road::RESIDENTIAL {
+                        println!("blocked kind {k} way {ri} ({:.1}, {:.1}) lift {:.1} by {}", p[0], p[1], w.map.road_lift(ri, p), ["parked", "prop", "kit prop", "wall"][cause(p[0], p[1])]);
+                    }
                     if moved {
                         causes[new][cause(p[0], p[1])] += 1;
                         e.1 += 1;

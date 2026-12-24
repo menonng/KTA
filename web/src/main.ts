@@ -18,6 +18,7 @@ import { Occlusion } from './render/occlusion';
 import { installFarShadow } from './render/farshadow';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
+import type { PlanFile } from './render/stationshape';
 import { stationDump } from './render/stationdump';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
@@ -32,7 +33,7 @@ import { Ragdolls, RAG, useCarHalf } from './play/ragdoll';
 import { Provocations, type ProvokeKind } from './play/provoke';
 import { Buzz, postViral } from './phone/buzz';
 import { CAR_HL, CAR_HW, SEATS } from './render/traininterior';
-import { LINES } from './sim/stations';
+import { LINES, MAP_SHOPS, stationDef } from './sim/stations';
 import { Moves } from './play/moves';
 import { Audio } from './audio/audio';
 import { Phone } from './phone/phone';
@@ -86,6 +87,8 @@ import { installSpecularAA } from './render/specaa';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 import { Commuters } from './sim/commuters';
 import { Ride, RIDE_X, RIDE_Z } from './sim/metro';
+import { doorX, edgeOf } from './sim/platform';
+import { boxToWorld, boxYaw, doorLz } from './sim/boxline';
 import { ARRIVE, CLOSE0, LEAVE1, OPEN1 } from './render/subwaytrain';
 import { Delivery } from './phone/delivery';
 import { WeatherLife } from './sim/weatherlife';
@@ -100,6 +103,7 @@ import { serviceClock } from './render/vehicleModels';
 import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
 import { HanRiver } from './render/hanriver';
+import { riverDecks } from './render/riverdecks';
 import { Roadside } from './render/roadside';
 import { Overpass } from './render/overpass';
 import { LaneMarks } from './render/lanemarks';
@@ -251,8 +255,22 @@ async function boot() {
 
   // What changes buildings after loading (complexes, uses, campuses) and the surveyed facades: the
   // signs are settled for them before the first frame (the files are the ones those layers read).
+  // what the buildings really are, before anything reads their shops (kta_core::realuse)
+  const realP = params.has('nouses') ? Promise.resolve(null) : fetch(`data/${here.id}.realuse.json`).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[]; grounds?: number[] }>) : null)).catch(() => null);
   const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
+  // The plans of the stations that have one, as one JSON text for the core (?noplans: without;
+  // one marked `ready: false` in the index keeps its generated station).
+  const stationPlansP = params.has('noplans')
+    ? Promise.resolve('')
+    : fetch('data/stations/index.json')
+        .then((r) => (r.ok ? (r.json() as Promise<{ key: string; name: string; ready?: boolean; shops?: number }[]>) : []))
+        // (only those someone has looked at: tools/world/stationplan/index.py --ready; ?allplans: every one)
+        .then((l) => (l.forEach((s) => s.shops !== undefined && MAP_SHOPS.set(stationDef(s.name).name, s.shops)), l))
+        .then((l) => l.filter((s) => s.ready || params.has('allplans')))
+        .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).catch(() => null))))
+        .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
+        .catch(() => '');
   // the streams' channels (kta_core::channel, render/streams.ts; ?nostreams: as before them)
   const streamsP = params.has('nostreams') ? Promise.resolve(null) : fetch(`data/${here.id}.streams.json`).then((r) => (r.ok ? (r.json() as Promise<{ names: string[]; flat: number[] }>) : null)).catch(() => null);
   const [wasm, bin, atlas] = await Promise.all([
@@ -272,8 +290,14 @@ async function boot() {
     // (the road decks are laid over the land: kta_core::roadlevel lay_over_land)
     const land = await terrainP;
     if (land) gb.set_land(...terrainForCore(land));
+    // (stations with a plan of their real shape: kta_core::station_shape)
+    const plans = await stationPlansP;
+    const bad = plans && gb.set_stations(plans);
+    if (bad) console.warn('station plans left out:', bad);
     const s = await streamsP;
     if (s) gb.set_streams(new Float32Array(s.flat));
+    const u = await realP;
+    if (u) (gb.set_real_uses(new Float32Array(u.flat)), gb.set_grounds(new Float32Array(u.grounds ?? [])));
   }
   for (;;) {
     if (loadEl) loadEl.textContent = `${regionName} 짓는 중… ${gb.done()}/${gb.stages()}`;
@@ -321,7 +345,8 @@ async function boot() {
   // Building every hall takes seconds, so it runs a slice at a time once the game is up
   // (stationPump below); the street stairs open (holes, solid boxes, the core's underground) when
   // it is done. Until then the canopies stand over closed ground.
-  const stationBuild = startStation(game, scene);
+  const planText = await stationPlansP;
+  const stationBuild = startStation(game, scene, planText ? (JSON.parse(planText) as PlanFile[]) : []);
   const station = stationBuild.station;
   // Route finding (sim/navhook.ts), made with the full map; phone apps' waypoints are routed too.
   let navHook: ReturnType<typeof setupNav> | null = null;
@@ -477,7 +502,8 @@ async function boot() {
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
   await pause('차량');
-  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()));
+  const riverRoads = riverDecks(new Float32Array(game.road_levels()), game.river_decks(), new Float32Array(game.river_piers()));
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()), riverRoads);
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(markSurface(carLayer.group, 'cars'));
   const traffic = new Traffic(lanes);
@@ -867,10 +893,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const B = station.boxes[b];
     station.ensure(B.cx, B.cz);
     station.trainPhase(b, i, OPEN1 + 2);
-    const sd = i === 0 ? 1 : -1, edge = B.side ? 3.8 : B.hx, IN = B.side ? -1 : 1;
-    const lx = sd * (edge - IN * back), lz = B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5;
-    const c = Math.cos(B.yaw), n = Math.sin(B.yaw);
-    game.place_under(B.cx + lx * c + lz * n, B.cz - lx * n + lz * c, B.y0);
+    const sd = i === 0 ? 1 : -1, edge = edgeOf(B), IN = B.side ? -1 : 1;
+    const lx = sd * (edge - IN * back), lz = doorLz(B, doorX(B, i), B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5);
+    const yaw = boxYaw(B, lz), c = Math.cos(yaw), n = Math.sin(yaw);
+    game.place_under(...boxToWorld(B, lx, lz), B.y0);
     const ax = sd * IN;
     return { label: ride.label(b, i), fx: ax * c, fz: -ax * n };
   };
@@ -1194,7 +1220,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     .then(() => HanRiver.load(here.id))
     .then(async (h) => {
       if (!h) return;
-      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks());
+      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks(), riverRoads);
       if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
       han = h;
       void Promise.all([
@@ -2776,6 +2802,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
 
   let campus: import('./render/campus').Campuses | null = null;
+  let palace: import('./render/palace').Palace | null = null;
   void framesDrawn.then(async () => {
     // These go in one after another (each looks at what the one before changed), but their code and
     // data are asked for at once: waiting for them in turn kept the campuses off the map longest.
@@ -2820,6 +2847,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const at = campus.pins();
       pins.place = [...pins.place, ...at.map((q) => ({ x: q.x, z: q.z, k: 'university', name: q.name }))];
       setPins();
+    }
+    // 경복궁 behind its wall: halls, corridors, courts (render/palace.ts; ?nopalace: off).
+    const { Palace } = await import('./render/palace');
+    if (!params.has('nopalace')) palace = await Palace.load(here.id, { game, scene, climb: free.climb, compile: lms.onModel });
+    Object.assign(api, { palace });
+    if (palace) {
+      mapLayers.addYards([palace.doc.park.flat()], 'palace');
+      mapLayers.addYards(palace.outlines(), 'roofs');
+      mapLayers.labels.push(...palace.doc.names.map(([x, z, name]) => ({ name, x, z, r: 8 })));
     }
     // Parks and green areas all over the map (render/parks.ts).
     const { Parks } = await import('./render/parks');
@@ -3309,7 +3345,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     station.events.length = 0;
     audio.announce.update({ station, ride, px: wpx, py: wpy, pz: wpz });
     commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
-    commuters.update(dt, wpx, wpy, wpz);
+    // (not before the gate lines are known: a route made without them goes through the barriers)
+    if (gates.ready) commuters.update(dt, wpx, wpy, wpz);
     mark('commuters');
     // (down a black market's stair the light follows the depth: the street stays lit at the door)
     // (a train out over the street, from an elevated station: daylight)
@@ -3398,6 +3435,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     sub('sites.parks');
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);
+    palace?.update(px, pz, env.night.value);
     sub('sites.campus');
     lms.update(px, pz, env.night.value);
     mark('sites');
