@@ -255,10 +255,14 @@ pub fn patch_mouths(args: &[String]) {
                 for bi in (0..tiles[ti].2.buildings.len()).rev() {
                     let b = &tiles[ti].2.buildings[bi];
                     let area = signed_area(&b.pts).abs();
-                    if way.is_none() || area > HUGE || dist2(b.pts[0], m.o) > 150.0 * 150.0 {
+                    if way.is_none() || area > HUGE && !m.planned || dist2(b.pts[0], m.o) > 150.0 * 150.0 {
                         continue;
                     }
                     if let Some(Ok(pieces)) = roadclear_carve(b, &bands) {
+                        // (of a huge one no more than a corner)
+                        if area > HUGE && pieces.iter().map(|p| signed_area(&p.pts).abs()).sum::<f32>() < area * 0.98 {
+                            continue;
+                        }
                         let left: Vec<String> = pieces.iter().map(|p| format!("{:.0}", signed_area(&p.pts).abs())).collect();
                         eprintln!("  exit at ({:.0}, {:.0}): building of {area:.0} m2, {:.1} m high cut to {}", m.o[0], m.o[1], b.height, if left.is_empty() { "nothing".into() } else { left.join(" + ") });
                         cut += 1;
