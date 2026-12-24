@@ -2516,8 +2516,28 @@ impl Props {
             }
         };
         self.obstacles.iter().for_each(|(q, _)| file(&mut solid, q));
-        // The spots with their lots: (lot, road, place on the line, along, side).
-        let mut spots: Vec<(u32, u32, P2, P2, f32)> = Vec::new();
+        // The spots with their lots: (lot, road, place on the line, along, side), and the walls and
+        // solid things round each, as a stretch of `round` (looked up here, street by street: in the
+        // order of the lots every look would miss the cache).
+        let mut spots: Vec<(u32, u32, P2, P2, f32, (u32, u32))> = Vec::new();
+        let mut round: Vec<(P2, P2)> = Vec::new();
+        let ring = |v: &mut Vec<(P2, P2)>, (lo, hi): (P2, P2), pts: &[P2]| {
+            for k in 0..pts.len() {
+                let (a, b) = (pts[k], pts[(k + 1) % pts.len()]);
+                if a[0].max(b[0]) > lo[0] && a[0].min(b[0]) < hi[0] && a[1].max(b[1]) > lo[1] && a[1].min(b[1]) < hi[1] {
+                    v.push((a, b));
+                }
+            }
+        };
+        // A spot's car: type, half width and length, distance from the line, centre; what is looked
+        // at round it.
+        let car_at = |rng: &mut Rng, half: f32, p: P2, dir: P2, sd: f32| {
+            let ty = pick_car(rng, false);
+            let (hw, hl) = CAR_HALF[ty as usize];
+            let off = half - hw - 0.2;
+            let reach = hl + half + 4.0;
+            (ty, hw, hl, off, [p[0] + dir[1] * sd * off, p[1] - dir[0] * sd * off], ([p[0] - reach, p[1] - reach], [p[0] + reach, p[1] + reach]))
+        };
         for (ri, r) in m.roads.iter().enumerate() {
             let half = r.width * 0.5;
             if !matches!(r.kind & !ONEWAY, road::RESIDENTIAL | road::SERVICE) || half <= 2.2 {
@@ -2542,7 +2562,31 @@ impl Props {
                         }
                         let lot = Rng::new(place_key(p) ^ if sd > 0.0 { 0 } else { 0x5bd1_e995 }).0.wrapping_mul(0x2545_f491);
                         if (lot as f32 / u32::MAX as f32) < if sd == main_side { PARK_MAIN } else { PARK_OTHER } {
-                            spots.push((lot, ri as u32, p, dir, sd));
+                            let (_, _, hl, off0, q0, look) = car_at(&mut Rng::new(lot), half, p, dir, sd);
+                            // (nor in the lanes of a main road alongside: the traffic there does not see parked cars)
+                            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) {
+                                continue;
+                            }
+                            // Not at a bend of the street: there a car lined up with one leg stands across the
+                            // other (its nose and tail must keep to the kerb).
+                            let from_line = |t: P2| r.pts.windows(2).map(|s| crate::geom::dist2(t, closest_on_segment(t, s[0], s[1]).0)).fold(f32::MAX, f32::min).sqrt();
+                            if [-hl, hl].iter().any(|&a| (from_line([q0[0] + dir[0] * a, q0[1] + dir[1] * a]) - off0).abs() > 0.5) {
+                                continue;
+                            }
+                            let from = round.len() as u32;
+                            ix.bld_grid.near(p, &mut ctx.tmp, &mut ctx.seen);
+                            for &i in &ctx.tmp {
+                                let b = ix.bld_box[i as usize];
+                                if b[2] > look.0[0] && b[0] < look.1[0] && b[3] > look.0[1] && b[1] < look.1[1] {
+                                    ring(&mut round, look, &m.buildings[i as usize].pts);
+                                }
+                            }
+                            for x in cell(look.0[0])..=cell(look.1[0]) {
+                                for z in cell(look.0[1])..=cell(look.1[1]) {
+                                    solid.get(&(x, z)).into_iter().flatten().for_each(|q| ring(&mut round, look, q));
+                                }
+                            }
+                            spots.push((lot, ri as u32, p, dir, sd, (from, round.len() as u32)));
                         }
                     }
                     t += 6.2;
@@ -2553,48 +2597,19 @@ impl Props {
         spots.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.2[0].total_cmp(&b.2[0])).then(a.2[1].total_cmp(&b.2[1])));
         let (mut walls, mut edges, mut hit): (Vec<(P2, P2)>, Vec<[f32; 4]>, Vec<(f32, f32)>) = Default::default();
         let mut near: Vec<u32> = Vec::new();
-        for (lot, ri, p, dir, sd) in spots {
+        let mut cars: crate::geom::FastMap<(i32, i32), Vec<[P2; 4]>> = Default::default();
+        for (lot, ri, p, dir, sd, (from, to)) in spots {
             let r = &m.roads[ri as usize];
             let half = r.width * 0.5;
             let mut rng = Rng::new(lot);
-            let ty = pick_car(&mut rng, false);
-            let (hw, hl) = CAR_HALF[ty as usize];
+            let (ty, hw, hl, off0, q0, look) = car_at(&mut rng, half, p, dir, sd);
             let nrm = [dir[1] * sd, -dir[0] * sd];
-            let off0 = half - hw - 0.2;
-            let q0 = [p[0] + nrm[0] * off0, p[1] + nrm[1] * off0];
-            // (nor in the lanes of a main road alongside: the traffic there does not see parked cars)
-            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) {
-                continue;
-            }
-            // Not at a bend of the street: there a car lined up with one leg stands across the
-            // other (its nose and tail must keep to the kerb).
-            let from_line = |t: P2| r.pts.windows(2).map(|s| crate::geom::dist2(t, closest_on_segment(t, s[0], s[1]).0)).fold(f32::MAX, f32::min).sqrt();
-            if [-hl, hl].iter().any(|&a| (from_line([q0[0] + dir[0] * a, q0[1] + dir[1] * a]) - off0).abs() > 0.5) {
-                continue;
-            }
-            // Walls and solid things round it.
-            let reach = hl + half + 4.0;
-            let (lo, hi) = ([p[0] - reach, p[1] - reach], [p[0] + reach, p[1] + reach]);
-            let meets = |b: (P2, P2)| b.1[0] > lo[0] && b.0[0] < hi[0] && b.1[1] > lo[1] && b.0[1] < hi[1];
+            // what stands round it, with the cars parked by now
             walls.clear();
-            let ring = |v: &mut Vec<(P2, P2)>, pts: &[P2]| {
-                for k in 0..pts.len() {
-                    let (a, b) = (pts[k], pts[(k + 1) % pts.len()]);
-                    if meets(([a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])])) {
-                        v.push((a, b));
-                    }
-                }
-            };
-            ix.bld_grid.near(p, &mut ctx.tmp, &mut ctx.seen);
-            for &i in &ctx.tmp {
-                let b = ix.bld_box[i as usize];
-                if meets(([b[0], b[1]], [b[2], b[3]])) {
-                    ring(&mut walls, &m.buildings[i as usize].pts);
-                }
-            }
-            for x in cell(lo[0])..=cell(hi[0]) {
-                for z in cell(lo[1])..=cell(hi[1]) {
-                    solid.get(&(x, z)).into_iter().flatten().for_each(|q| ring(&mut walls, q));
+            walls.extend_from_slice(&round[from as usize..to as usize]);
+            for x in cell(look.0[0])..=cell(look.1[0]) {
+                for z in cell(look.0[1])..=cell(look.1[1]) {
+                    cars.get(&(x, z)).into_iter().flatten().for_each(|q| ring(&mut walls, look, q));
                 }
             }
             let across = [dir[1], -dir[0]];
@@ -2679,7 +2694,7 @@ impl Props {
                     self.parked.extend_from_slice(&[q[0], q[1], yaw, ty as f32, rng.range(0.0, 1000.0).floor()]);
                     self.obstacle(q, yaw, hw, hl, 1.4);
                 }
-                file(&mut solid, &car);
+                file(&mut cars, &car);
                 break;
             }
         }
