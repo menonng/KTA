@@ -146,7 +146,7 @@ const resume = (() => {
   } catch {
     /* fall through to the saved game */
   }
-  return saved ? ({ x: saved.x, z: saved.z, yaw: saved.yaw, hours: saved.hours, day: saved.day, money: saved.money, weather: saved.weather as Weather, climate: saved.climate } as Resume) : null;
+  return saved ? ({ x: saved.x, y: saved.y, z: saved.z, yaw: saved.yaw, hours: saved.hours, day: saved.day, money: saved.money, weather: saved.weather as Weather, climate: saved.climate } as Resume) : null;
 })();
 
 /**
@@ -1415,22 +1415,24 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   }
   // Written every few seconds and when the tab is hidden or closed. Underground, in a
   // chase or on the ground, the last quiet spot on the street is kept as the position.
-  const safe = { x: resumeHere?.x ?? NaN, z: resumeHere?.z ?? NaN, yaw: resumeHere?.yaw ?? 0 };
+  const safe: { x: number; y?: number; z: number; yaw: number } = { x: resumeHere?.x ?? NaN, y: resumeHere?.y, z: resumeHere?.z ?? NaN, yaw: resumeHere?.yaw ?? 0 };
   let saveT = 0;
   /** Where he last stood in the street (t 0: not yet). */
   const upAt = { x: 0, z: 0, t: 0 };
   /** The station he was in before the page was loaded anew, until it is built or he walks off. */
   let backDown = resumeHere?.down ? { ...resumeHere.down, fx: resumeHere.x, fz: resumeHere.z } : null;
+  let roofed = false, roofedT = 0;
   const saveNow = () => {
     if (BENCH || params.has('nosave')) return;
     const quiet = pv[1] > -0.3 && play.stars === 0 && play.state === 'play' && !bm.inside && !game.underground();
-    if (quiet || !Number.isFinite(safe.x)) Object.assign(safe, bm.inside ? { x: bm.inside.x + bm.inside.nx * 1.2, z: bm.inside.z + bm.inside.nz * 1.2, yaw: input.yaw } : { x: pv[0], z: pv[2], yaw: input.yaw });
+    if (quiet || !Number.isFinite(safe.x)) Object.assign(safe, bm.inside ? { x: bm.inside.x + bm.inside.nx * 1.2, z: bm.inside.z + bm.inside.nz * 1.2, y: undefined, yaw: input.yaw } : { x: pv[0], y: level.place === 'deck' ? pv[1] : undefined, z: pv[2], yaw: input.yaw });
     const a = play.arsenal;
     writeSave({
       v: 1,
       at: Date.now(),
       map: here.id,
       x: safe.x,
+      y: safe.y,
       z: safe.z,
       yaw: safe.yaw,
       hours,
@@ -3176,7 +3178,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     updateVeg(climate.doy);
     precip.setAir(climate.air.rate, climate.air.snowShare, climate.air.wind, climate.air.windTo);
     updateTopSnow(under);
-    weatherLife.update(dt, hours, { cover: game.underground() || ride.inside || bm.inside ? 1 : 0, car: !!play.car || !!busRide.bus, walk: play.car ? 0 : pv[4], night: env.night.value > 0.5 });
+    // (under a deck or a viaduct station: out of the rain, still hearing it)
+    if ((roofedT -= dt) < 0) (roofedT = 0.25), (roofed = level.covered);
+    weatherLife.update(dt, hours, { cover: game.underground() || ride.inside || bm.inside ? 1 : roofed ? 0.5 : 0, car: !!play.car || !!busRide.bus, walk: play.car ? 0 : pv[4], night: env.night.value > 0.5 });
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.
     if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0) {
@@ -3229,7 +3233,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     {
       // (drops on the lens by how hard it rains; snow does not wet it)
       const fall = climate.air.rate * (1 - climate.air.snowShare);
-      const raining = fall > 0.2 && !under && !inside && !riding && py > -1;
+      const raining = fall > 0.2 && !roofed && !under && !inside && !riding && py > -1;
       const hard = 0.35 + 0.65 * THREE.MathUtils.smoothstep(fall, 0.2, 6);
       const kmh = play.car ? Math.abs(play.car.v) * 3.6 : 0;
       const speedMix = Math.min(1, Math.max(0, (kmh - 20) / 100));
