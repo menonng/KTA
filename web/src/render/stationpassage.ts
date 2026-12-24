@@ -172,9 +172,9 @@ export function escalators(M: PassageMats, at: At, y: number, yaw: number, run: 
       }
     }
   }
-  for (const [v, yy] of [[-run / 2 - 0.6, y], [run / 2 + 0.6, y + rise]]) {
+  for (const [v, yy] of [[-run / 2 - 0.5, y], [run / 2 + 0.5, y + rise]]) {
     const [x, z] = at(0, v);
-    M.steel.box(x, yy + 0.006, z, yaw, 2.3, 0.012, 1.2, 0.7);
+    M.steel.box(x, yy + 0.011, z, yaw, 2.3, 0.022, 1.4, 0.7);
   }
 }
 

@@ -1258,9 +1258,12 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const ck = s.kind === PLAT_STAIR ? lk.ceil : pk?.ceil ?? (onPlat ? lk.pceil ?? lk.ceil : lk.ceil);
       const fm = floorOf(stair && fk === 'setts' ? 'granite' : fk, ck);
       const cm = ceilOf(ck);
-      const lift = s.kind === CORRIDOR ? 0.004 : 0; // overlaps at the concourse mouths
       // (two arms of a passage lie over each other at a bend: the first of them floors and roofs it)
       const si = spaces.indexOf(s), arms = s.pass && Math.abs(s.y1 - s.y0) < 0.01 ? spaces.filter((q, k) => k < si && q.pass && Math.abs(q.y1 - q.y0) < 0.01 && Math.abs(q.y0 - s.y0) < 0.05 && Math.hypot(q.cx - s.cx, q.cz - s.cz) < rad(q) + rad(s)) : [];
+      // (where only part of a cell is covered twice, the later arm lies a hair inside the first)
+      const hair = Math.min(3, arms.length) * 0.002, lift = s.kind === CORRIDOR ? 0.004 + hair : 0; // overlaps at the concourse mouths
+      // (the end of an arm reaches a little over the flight that goes down beside it: open there)
+      const down = s.pass && Math.abs(s.y1 - s.y0) < 0.01 ? spaces.filter((q) => q.pass && Math.abs(q.y1 - q.y0) > 0.1 && Math.abs(Math.max(q.y0, q.y1) - s.y0) < 0.1 && Math.hypot(q.cx - s.cx, q.cz - s.cz) < rad(q) + rad(s)) : [];
       const laid = (lx0: number, lz0: number, lx1: number, lz1: number) => arms.some((q) => [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]].every(([u, v]) => { const [x, z] = toWorld(s, u, v); return inRect(q, x, z, 0.01); }));
       if (stair) {
         // Steps of ~0.16 m rise; tread + dark nosing strip. Each tread sits on the collision ramp
@@ -1322,13 +1325,20 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           const [mx, mz] = toWorld(s, lx0 + dx / 2, lz0 + dz / 2);
           if (topHole(mx, mz, floorAt(s, lz0 + dz / 2))) continue;
           if (arms.length && laid(lx0, lz0, lx0 + dx, lz0 + dz)) continue;
-          const ya = floorAt(s, lz0) + lift, yb = floorAt(s, lz0 + dz) + lift;
-          const c = [toWorld(s, lx0, lz0), toWorld(s, lx0 + dx, lz0), toWorld(s, lx0 + dx, lz0 + dz), toWorld(s, lx0, lz0 + dz)];
-          const P = c.map(([x, z], k) => [x, k < 2 ? ya : yb, z]);
-          // joints run with the space, not with the map's north
-          const U = [[lx0, lz0], [lx0 + dx, lz0], [lx0 + dx, lz0 + dz], [lx0, lz0 + dz]].map(([a, b]) => [a / tile, b / tile]);
-          const R = c.map(([x, z]) => refOf(s, x, z));
-          fm.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
+          // (a cell across the edge of a flight in fifths)
+          const over = down.filter((q) => [[0, 0], [dx, 0], [dx, dz], [0, dz], [dx / 2, dz / 2]].some(([u, v]) => { const [x, z] = toWorld(s, lx0 + u, lz0 + v); return inRect(q, x, z, -0.02); }));
+          const m = over.length ? 5 : 1;
+          for (let g = 0; g < m * m; g++) {
+            const w = dx / m, d = dz / m, x0 = lx0 + (g % m) * w, z0 = lz0 + Math.floor(g / m) * d;
+            if (m > 1) { const [x, z] = toWorld(s, x0 + w / 2, z0 + d / 2); if (over.some((q) => inRect(q, x, z))) continue; }
+            const ya = floorAt(s, z0) + lift, yb = floorAt(s, z0 + d) + lift;
+            const c = [toWorld(s, x0, z0), toWorld(s, x0 + w, z0), toWorld(s, x0 + w, z0 + d), toWorld(s, x0, z0 + d)];
+            const P = c.map(([x, z], k) => [x, k < 2 ? ya : yb, z]);
+            // joints run with the space, not with the map's north
+            const U = [[x0, z0], [x0 + w, z0], [x0 + w, z0 + d], [x0, z0 + d]].map(([a, b]) => [a / tile, b / tile]);
+            const R = c.map(([x, z]) => refOf(s, x, z));
+            fm.quad(P[0], P[3], P[2], P[1], U[0], U[3], U[2], U[1], [R[0], R[3], R[2], R[1]]);
+          }
         }
         }
       }
@@ -1347,7 +1357,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         if (!stair && footOpen(mx, mz, s.y0, s.clear)) continue; // ceiling open to the wells rising out of the hall
         if (stairThrough(s, mx, mz)) continue;
         if (onPlat && sidePlat(s) && Math.abs(lx0 + dxc / 2) + dxc / 2 < edgeOf(s) + 0.02) continue; // over the tracks (a panel that reaches the platform's edge is kept: no gap over the doors): the tunnel soffit
-        let ya = floorAt(s, lz0) + s.clear, yb = floorAt(s, lz0 + dzc) + s.clear;
+        let ya = floorAt(s, lz0) + s.clear - 2 * hair, yb = floorAt(s, lz0 + dzc) + s.clear - 2 * hair;
         if (s.kind === EXIT_STAIR) {
           ya = Math.min(ya, ENT.SOFFIT);
           yb = Math.min(yb, ENT.SOFFIT);
@@ -2056,7 +2066,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         if (pk.guide) {
           const n = Math.max(1, Math.round((2 * q.hz) / 2.4)), dl = (2 * q.hz) / n, BG = pk.guide === 'stone' ? dynB('guideStone', () => new THREE.MeshStandardMaterial({ map: tactileLineTex(true), roughness: 0.6 })) : dynB('guide', () => new THREE.MeshStandardMaterial({ map: tactileLineTex(), roughness: 0.7 }));
           for (let k = 0; k < n; k++) {
-            const z0 = -q.hz + k * dl, c = [toWorld(q, mid - 0.15, z0 + dl), toWorld(q, mid + 0.15, z0 + dl), toWorld(q, mid + 0.15, z0), toWorld(q, mid - 0.15, z0)].map(([x, z]) => [x, y, z]);
+            const z0 = -q.hz + k * dl, [gx, gz] = toWorld(q, mid, z0 + dl / 2);
+            // (not out over the flight that goes down from the end of an arm)
+            if (spacesAt(gx, gz).some((f) => f.pass && Math.abs(f.y1 - f.y0) > 0.1 && inRect(f, gx, gz) && Math.abs(Math.max(f.y0, f.y1) - q.y0) < 0.1)) continue;
+            const c = [toWorld(q, mid - 0.15, z0 + dl), toWorld(q, mid + 0.15, z0 + dl), toWorld(q, mid + 0.15, z0), toWorld(q, mid - 0.15, z0)].map(([x, z]) => [x, y, z]);
             BG.quad(c[0], c[1], c[2], c[3], [0, (z0 + dl) / 0.6], [0.5, (z0 + dl) / 0.6], [0.5, z0 / 0.6], [0, z0 / 0.6]);
           }
         }
@@ -2138,7 +2151,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       for (let i = 0; i < TS.length; i += 8) {
         const [, y, , yaw, line, from, place] = TS.subarray(i, i + 7);
         // (at a bend the boards of the two ways would hang through each other: each comes a step nearer its reader)
-        const back = place === 2 ? 1.3 : 0, x = TS[i] - Math.sin(yaw) * back, z = TS[i + 2] - Math.cos(yaw) * back;
+        const back = place === 2 ? 1.9 : 0, x = TS[i] - Math.sin(yaw) * back, z = TS[i + 2] - Math.cos(yaw) * back;
         if (!may(only, x, z, 2)) continue;
         // (its face towards the walker, who comes along yaw)
         signMesh(xferTex([Math.round(line)]), 3.2, 0.45, x - Math.sin(yaw) * 0.025, y + 2.68, z - Math.cos(yaw) * 0.025, yaw + Math.PI, false);

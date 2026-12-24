@@ -85,8 +85,12 @@ async function boot() {
       else { e = at(v.e); t = at(v.t); }
       // (main.ts under the street, underK = 1)
       env.sun.intensity = 0; env.sky.visible = false;
+      if (v.up) { env.setTime(13); env.sky.visible = true; }
+      else {
       env.hemi.color.set(0xf4f7fa); env.hemi.groundColor.set(0x8a8c8e); env.hemi.intensity = 1.28;
       scene.environmentIntensity = 0.45;
+      }
+      if (v.up) scene.environmentIntensity = 1;
     }
     camera.fov = v.fov ?? 62; camera.updateProjectionMatrix();
     camera.position.set(e[0], e[1], e[2]); camera.lookAt(t[0], t[1], t[2]); camera.updateMatrixWorld();

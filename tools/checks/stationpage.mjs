@@ -4,7 +4,7 @@
 //   node tools/checks/stationpage.mjs <out folder> [views.json] [ix,iz]      (cd web && npm ci first)
 //
 // views.json: [{ n: name, s: station, l: line, w: 'platform' | 'concourse', e: [x, up, z], t: [...], fov }],
-// eye and target in the box's own axes; { street: 1 } looks at the station's nearest exit instead.
+// eye and target in the box's own axes; { at: [x, floor y, z, yaw] } instead of s, l, w: any place (passages); { street: 1 } looks at the station's nearest exit instead.
 // QUAL=ultra|high|..., AGAIN=1 (take pictures that are there already), PORT=5267.
 // Each line: draw calls, triangles, programs, textures, ms to build the halls in view.
 import http from 'node:http';
