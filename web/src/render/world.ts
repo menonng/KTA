@@ -1463,7 +1463,7 @@ bool rMid = rDist < 90.0 * (0.4 + 0.3 * float(KTA_Q));
 float rA = vRoad.x;
 float rX = vRoad.y;
 float rZ = vRoad.z;
-// kind + 16 one-way + 32 Hongdae Red Road edges (어울마당로) + 64 plain bus lane (종로) + 128 a
+// kind + 16 one-way + 32 Hongdae Red Road (어울마당로) + 64 plain bus lane (종로) + 128 a
 // median bus lane the street does not have, drawn as a general lane (kta_core::streets) + 256 the
 // core's lane plan paints this road (kta_core::lanes; render/lanemarks.ts lays it near the camera).
 float rMk = step(255.5, rZ);
@@ -1479,6 +1479,8 @@ float rOne = step(15.5, rZ);
 float rK = mod(rZ, 16.0);
 float rHw = vRoad.w;
 float rDt = kDowntown(vGP.xz);
+float rBa;
+int rBk = kBack(vGP.xz, rBa); // a back street with its own paving (render/streetstyle.ts)
 // Pixel footprint in road metres (along, across), taken here outside every branch. Joints, kerb
 // speckle, block colours and painted lines below are box-filtered by it, or fade to their mean
 // once smaller than a pixel: unfiltered they turn to crawling noise as the camera moves.
@@ -1674,10 +1676,15 @@ if (rK > 8.5 && rK < 9.5) {
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), inside * 0.5));
   }
   if (rRed > 0.5) {
-    // Hongdae Red Road: red anti-slip surfacing along both edges (마포구 2023).
-    float band = smoothstep(1.75, 1.6, rHw - abs(rX));
-    float grit = 0.85 + 0.25 * kN(rp * 19.0);
-    rc = mix(rc, vec3(0.5, 0.12, 0.1) * grit * (0.9 + 0.15 * kN(rp * 0.4)), band * 0.92);
+    // Hongdae Red Road (마포구 2023; photographs of 2024 and 2026): red anti-slip surfacing over the
+    // whole lane, the asphalt's own relief in it, thin in the wheel paths and rubbed through to
+    // the asphalt in spots and along cracks.
+    float lum = rMid ? dot(rc, vec3(0.333)) / max(dot(textureLod(tGroundA, vec3(0.5, 0.5, 0.0), 12.0).rgb, vec3(0.333)), 0.01) : 1.0;
+    vec3 red = vec3(0.285, 0.088, 0.082) * mix(1.0, clamp(lum, 0.3, 1.7), 0.6);
+    red *= (0.86 + 0.24 * kN(rp * 0.23 + 3.0)) * mix(1.0, 0.86 + 0.28 * kN(rp * 47.0), 1.0 - smoothstep(0.008, 0.03, rpF));
+    red = mix(red, vec3(dot(red, vec3(0.333))) * vec3(1.15, 0.97, 0.93), 0.14 * track);
+    float thin = smoothstep(0.7, 0.84, kN(rp * vec2(0.5, 1.4) + 17.0)) * (0.35 + 0.65 * smoothstep(0.35, 0.7, kN(rp * 9.0 + 2.0)));
+    rc = mix(rc, red, 0.96 - 0.6 * thin);
   }
 } else {
 #if KTA_RELIEF >= 2
@@ -1706,7 +1713,28 @@ if (rK > 8.5 && rK < 9.5) {
   gNt = texture(tGroundN, vec3(guv, gl)).xyz * 2.0 - 1.0;
 #endif
   rc *= (0.86 + 0.2 * kN(rp * 0.07 + 2.0)) * (0.93 + 0.12 * kN(rp * 0.6 + 8.0));
-  if (rDt > 0.0) {
+  if (rBk > 0) {
+    vec3 bn;
+    float bj;
+    rc = kBackPave(vGP.xz, rpF, rBk, rBa, bn, bj);
+    guv = vGP.xz; // (the bevels' normal is in world metres)
+    gNt = bn;
+#if KTA_RELIEF >= 1
+    rJoint = bj;
+    rH = -0.004 * bj;
+#endif
+    if (rRed > 0.5) {
+      // the walk's edge (홍대 축제거리): a yellow line before the shops, a slot drain inside it
+      float bE = rHw - abs(rX);
+      rc = mix(rc, vec3(0.62, 0.42, 0.07) * (0.8 + 0.25 * kN(rp * 5.0)), kBand(bE, 0.02, 0.12, rpW.y) * (0.7 + 0.3 * kN(vec2(rA * 1.7, rX * 9.0))));
+      float dr = kBand(bE, 0.2, 0.36, rpW.y);
+      vec3 ds = vec3(0.23, 0.225, 0.215) * (0.8 + 0.3 * kN(rp * 7.0));
+      ds = mix(ds, vec3(0.02), kPulse(rA / 0.03, 0.0, 0.42, rpW.x / 0.03) * kBand(bE, 0.235, 0.325, rpW.y));
+      ds *= 1.0 - 0.6 * kPulse(rA, 0.0, 0.008, rpW.x);
+      rc = mix(rc, ds, dr);
+      gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), dr));
+    }
+  } else if (rDt > 0.0) {
     // Downtown footways and pedestrian streets: granite slabs (or the avenue's pavement), not
     // brick pavers.
     int rSt = kStreet(vGP.xz);
@@ -1719,10 +1747,6 @@ if (rK > 8.5 && rK < 9.5) {
     lit.a *= 1.0 - smoothstep(0.006, 0.02, rpF);
     rc = mix(rc, lit.rgb, lit.a);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
-  }
-  if (rRed > 0.5) {
-    float band = smoothstep(1.75, 1.6, rHw - abs(rX));
-    rc = mix(rc, vec3(0.5, 0.12, 0.1) * (0.85 + 0.25 * kN(rp * 19.0)), band * 0.9);
   }
 }
 float wear = 0.75 + 0.25 * kN(vec2(rA * 0.8, rX * 3.0));
@@ -1802,6 +1826,13 @@ if (rDecal) {
       gc *= 1.0 - 0.3 * wear * exp(-pow((aEd - gW * 0.62) / (0.05 + rpW.y), 2.0));
       gc *= 1.0 - 0.4 * kBand(aEd, gW - 0.025, gW + 0.005, rpW.y);
       gc *= 1.0 - 0.45 * kPulse(rA + 0.01, 0.0, 0.016, rpW.x);
+      if (rRed > 0.5) {
+        // (레드로드: a granite kerb stone outside the gutter)
+        vec3 gk = kSpeck(vec3(0.36, 0.36, 0.35) * (0.9 + 0.14 * kH2(vec2(floor(rA), aSd + 5.0))), vec2(rA, rX), rpW);
+        gk *= 1.0 - 0.5 * kPulse(rA + 0.005, 0.0, 0.01, rpW.x);
+        gc = mix(gc, gk, kBand(aEd, -1.0, 0.16, rpW.y));
+        gc *= 1.0 - 0.4 * kBand(aEd, 0.15, 0.17, rpW.y);
+      }
       rc = mix(rc, gc, gut);
       gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gut * 0.7));
     }
@@ -1867,7 +1898,8 @@ if (rDecal) {
       }
     }
   }
-  if (rHw > 3.4) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.3, 0.45, rpW.y));
+  if (rRed > 0.5) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.52, 0.64, rpW.y) * kPulse(rA / 3.2, 0.0, 0.36, rpW.x / 3.2));
+  else if (rHw > 3.4) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.3, 0.45, rpW.y));
   float aa = rA + 17.0;
   float along = mod(aa, 140.0);
   if (rHw > 1.95 && along < 3.2) {
@@ -2225,7 +2257,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-14-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-road-tex-15-q' + Q.shader + reliefKey();
   return m;
 }
 
@@ -2271,6 +2303,19 @@ export function createGroundMaterial(tex: TextureSet) {
        rH *= 1.0 - smoothstep(0.02, 0.6, gRv.y);
 #endif
      }
+     float gBa;
+     int gBk = kBack(vGP.xz, gBa);
+     if (gBk > 0) {
+       vec3 bn;
+       float bj;
+       gc = kBackPave(vGP.xz, max(gpW.x, gpW.y), gBk, gBa, bn, bj);
+       guv = vGP.xz;
+       gNt = bn;
+#if KTA_RELIEF >= 1
+       rJoint = bj;
+       rH = -0.004 * bj;
+#endif
+     }
      float gDt = kDowntown(vGP.xz);
      if (gDt > 0.0) {
        // Downtown open ground (forecourts, plazas): granite slabs, or the avenue's pavement.
@@ -2291,7 +2336,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-11-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-ground-tex-12-q' + Q.shader + reliefKey();
   return m;
 }
 
