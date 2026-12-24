@@ -20,7 +20,7 @@ export const TONE = {
   /** Share of the way there the exposure goes, and its limits (EV). */
   follow: 0.5, evMin: -1.6, evMax: 1.3,
   /** Seconds to get used to a darker place (the picture brightens) and to a brighter one. */
-  brighten: 0.9, darken: 0.45,
+  brighten: 1.8, darken: 1.2,
   /** Weight of the meter at the picture's edge and on the sky (1 in the middle). */
   edge: 0.35, sky: 0.3,
   /** Local tone: EV held back per EV over the average, lifted per EV under it, and the limits. */
