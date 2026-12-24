@@ -697,11 +697,6 @@ impl Game {
         o
     }
 
-    /// Stations at ground level (kta_core::surface_station), for render/surfacestation.ts: JSON.
-    pub fn surface_stations(&self) -> String {
-        kta_core::surface_station::json(&self.w.map)
-    }
-
     /// Passages under buildings (kta_core::passage), for render/passages.ts: per passage [corners
     /// n, posts, height, soffit over the pad, pad, facade seed low bits], n x (x, z, edge kind), posts x (x, z).
     pub fn passages(&self) -> Vec<f32> {
@@ -825,8 +820,20 @@ impl Game {
     }
 
     /// Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+    /// Not those of the bridges over the river (`river_piers`).
     pub fn level_piers(&self) -> Vec<f32> {
-        self.w.levels.piers.iter().flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
+        self.w.levels.piers.iter().filter(|p| !p.river).flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
+    }
+
+    /// As `level_piers`, under the bridges across the Han (also where they would stand in the water).
+    pub fn river_piers(&self) -> Vec<f32> {
+        self.w.levels.piers.iter().filter(|p| p.river).flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
+    }
+
+    /// The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
+    /// render/hanriver.ts builds them.
+    pub fn river_decks(&self) -> Vec<u32> {
+        self.w.map.levels.as_ref().map_or_else(Vec::new, |l| (0..l.nr as u32).filter(|&i| l.deck[i as usize]).collect())
     }
 
     /// Surface and elevated railway tracks (kta_core::railway): per track kind, n, width, flags,
@@ -1020,6 +1027,17 @@ impl Game {
     /// No ground at street level here: over an open channel, off its decks.
     pub fn stream_void(&self, x: f32, z: f32) -> bool {
         self.w.map.streams.as_ref().is_some_and(|c| c.void([x, z]))
+    }
+
+    /// The trees on the floor of the wide valleys: x, z, height, kind (0 willow, 1 poplar), 0..1 each.
+    pub fn stream_trees(&self) -> Vec<f32> {
+        self.w.map.streams.iter().flat_map(|c| c.trees.iter().flatten().copied()).collect()
+    }
+
+    /// For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
+    pub fn stream_over(&self, xz: &[f32], pad: f32) -> Vec<u8> {
+        let c = self.w.map.streams.as_ref();
+        xz.chunks_exact(2).map(|p| c.is_some_and(|c| c.in_opening([p[0], p[1]], -pad)) as u8).collect()
     }
 
     /// Depth of the stream's water at (x, z) (0: dry, or no stream).

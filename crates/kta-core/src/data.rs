@@ -122,7 +122,7 @@ pub mod ext {
     /// 자동차전용도로 (motorroad=yes, or the named urban expressways and their ramps).
     pub const MOTORROAD: u8 = 8;
     pub const BRIDGE: u8 = 16;
-    /// Crosses or touches the Han: the river renderer holds its deck at street level.
+    /// Crosses or touches the Han (its bridges: crate::riverdeck).
     pub const RIVER: u8 = 32;
     /// A ramp (`*_link`) of a motorroad.
     pub const RAMP: u8 = 64;
@@ -368,6 +368,9 @@ pub struct MapData {
     /// The streams' channels (crate::channel), given before the World is built; never stored in
     /// tiles.
     pub streams: Option<std::sync::Arc<crate::channel::Channels>>,
+    /// A point in every building part of a station at ground level 
+    /// (crate::station_surface): no shop signs on them. Never stored in tiles.
+    pub bare: Vec<[f32; 2]>,
 }
 
 /// An exit whose stair climbs: entrance `i` of `MapData::entrances`, the way its flights run up
@@ -385,6 +388,11 @@ impl MapData {
     /// Height of road `i` over the ground near `p` (0 at grade or before the solve).
     pub fn road_lift(&self, i: usize, p: [f32; 2]) -> f32 {
         self.levels.as_ref().map_or(0.0, |l| l.height_on(i, p))
+    }
+
+    /// Height of the bridge across the Han over `p` (0: none; crate::riverdeck).
+    pub fn river_deck(&self, p: [f32; 2]) -> f32 {
+        self.levels.as_ref().and_then(|l| l.deck_at(p)).unwrap_or(0.0)
     }
 
     /// The profile (points, heights) of road `i` when it leaves the ground.
@@ -737,7 +745,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
     if !road_ext.is_empty() {
         road_ext.resize(roads.len(), RoadExt::default());
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, plans: None, up_exits: Vec::new(), islands: Vec::new(), grounds: Vec::new(), streams: None })
+    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, plans: None, up_exits: Vec::new(), islands: Vec::new(), grounds: Vec::new(), streams: None, bare: Vec::new() })
 }
 
 fn q(v: f32) -> i16 {

@@ -18,6 +18,7 @@ import type { ModelInst } from './models';
 import { buildPlazas } from './plazas';
 import { buildCheonggye, loadDowntown } from './cheonggye';
 import { buildDeoksu } from './deoksu';
+import { asmMaterial } from './assemblytex';
 import { buildGyeongbok, gwhMaterial, gwhPad, gwhSurfaces } from './gyeongbok';
 import { polySurface, type Surface } from '../play/climb';
 import { buildElevated } from './elevated';
@@ -70,6 +71,8 @@ function canDraw(text: string) {
   return [...text].every((ch) => ink(ch) !== missing);
 }
 
+const NONE: Surface[] = [];
+
 export class Landmarks {
   readonly group = new THREE.Group();
   readonly list: Landmark[] = [];
@@ -91,6 +94,7 @@ export class Landmarks {
   private plazas = new THREE.Group();
   trees: ModelInst[] = [];
   /** What one stands on at the landmarks (the terrace of 광화문), for play/climb.ts. */
+  private sets = new Map<bigint, Surface[]>();
   private surf: { x: number; z: number; r: number; s: Surface[] }[] = [];
   /** Landmarks standing at a height of their own rather than the lowest land under them. */
   private pads = new Map<string, number>();
@@ -207,7 +211,7 @@ export class Landmarks {
         break;
       }
       default: {
-        const own = gwhMaterial(name); // (광화문's paintings and stone: render/gyeongbok.ts)
+        const own = gwhMaterial(name) ?? asmMaterial(name); // (광화문's paintings and stone: render/gyeongbok.ts; 국회's: render/assemblytex.ts)
         if (own) {
           if (own.lit) this.floodlit(own.m, own.lit, own.soft, own.day);
           own.m.emissive.multiply(own.m.color); // (paint keeps its colour under the lamps)
@@ -374,16 +378,28 @@ export class Landmarks {
       // level with the middle of the land under its lowest step
       const f = ring(boxes[0]), pad = (terrainT(f[0], f[1]) + terrainT(f[2], f[3]) + terrainT(f[4], f[5]) + terrainT(f[6], f[7])) / 4;
       this.pads.set(l.id, pad);
-      s = boxes.map((b) => polySurface('prop', new Float32Array(ring(b)), b[4], { pad, ...(b[4] > 0.6 ? { solid: b[4] + 0.6 } : {}) }));
+      s = boxes.map((b) => polySurface('prop', new Float32Array(ring(b)), b[4], { pad, ...(b[4] > 0.6 && !b[5] ? { solid: b[4] + 0.6, stand: true } : {}) }));
     } else return;
     this.surf.push({ x: l.x, z: l.z, r: Math.max(...s.flatMap((q) => [Math.abs(q.x0 - l.x), Math.abs(q.x1 - l.x), Math.abs(q.z0 - l.z), Math.abs(q.z1 - l.z)])) + 25, s });
-    this.game.add_decks(new Float32Array(s.flatMap((q) => [...q.pts, q.pad! + q.top])));
+    // (not a deck a street passes under: the core would lift the people below onto it)
+    this.game.add_decks(new Float32Array(s.flatMap((q, i) => (boxes?.[i]?.[5] ? [] : [...q.pts, q.pad! + q.top]))));
   }
 
   /** Surfaces to stand on near (x, z) (a provider of play/climb.ts). */
   surfaces(x: number, z: number): readonly Surface[] {
-    for (const g of this.surf) if (Math.abs(x - g.x) < g.r && Math.abs(z - g.z) < g.r) return g.s;
-    return [];
+    // (neighbours reach over each other: all of those in reach, put together once for each set of them)
+    let key = 0n, n = 0, only: Surface[] = NONE;
+    for (let i = 0; i < this.surf.length; i++) {
+      const g = this.surf[i];
+      if (Math.abs(x - g.x) >= g.r || Math.abs(z - g.z) >= g.r) continue;
+      key |= 1n << BigInt(i);
+      n++;
+      only = g.s;
+    }
+    if (n < 2) return only;
+    let all = this.sets.get(key);
+    if (!all) this.sets.set(key, (all = this.surf.flatMap((g, i) => ((key >> BigInt(i)) & 1n ? g.s : []))));
+    return all;
   }
 
   /** Is a circle clear of carriageways (by 1 m) and of the map's walls and obstacles? */

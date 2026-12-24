@@ -213,6 +213,7 @@ export class Game {
     lane_plan(): Float32Array;
     /**
      * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+     * Not those of the bridges over the river (`river_piers`).
      */
     level_piers(): Float32Array;
     /**
@@ -359,6 +360,15 @@ export class Game {
      * Circle pushed out of building walls: [x, z].
      */
     resolve_circle(x: number, z: number, r: number): Float32Array;
+    /**
+     * The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
+     * render/hanriver.ts builds them.
+     */
+    river_decks(): Uint32Array;
+    /**
+     * As `level_piers`, under the bridges across the Han (also where they would stand in the water).
+     */
+    river_piers(): Float32Array;
     /**
      * Mesh the carriageways and pavements of one streaming cell; describe it like roads_desc
      * (valid until the next call).
@@ -548,6 +558,10 @@ export class Game {
      */
     stream_mask(x0: number, z0: number, n: number, cell: number, range: number, on: Uint32Array | number[]): Uint8Array;
     /**
+     * For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
+     */
+    stream_over(xz: Float32Array | number[], pad: number): Uint8Array;
+    /**
      * The streams' parapets: style (0 along an opening, 1 along a deck), points, then x, z each.
      */
     stream_parapets(): Float32Array;
@@ -560,6 +574,10 @@ export class Game {
      * heap bytes in use by the map's resident data (approximate).
      */
     stream_stats(): Float64Array;
+    /**
+     * The trees on the floor of the wide valleys: x, z, height, kind (0 willow, 1 poplar), 0..1 each.
+     */
+    stream_trees(): Float32Array;
     /**
      * No ground at street level here: over an open channel, off its decks.
      */
@@ -581,10 +599,6 @@ export class Game {
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] (valid until the next call).
      */
     strip_cell(cx: number, cz: number, spill: boolean): Uint32Array;
-    /**
-     * Stations at ground level (kta_core::surface_station), for render/surfacestation.ts: JSON.
-     */
-    surface_stations(): string;
     /**
      * Footprints near (x, z) that can be stood on (kta_core::climb): per surface [kind, tag,
      * top, n, x0, z0, ..].
@@ -910,6 +924,8 @@ export interface InitOutput {
     readonly game_rails: (a: number) => [number, number];
     readonly game_release_boot: (a: number) => void;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_river_decks: (a: number) => [number, number];
+    readonly game_river_piers: (a: number) => [number, number];
     readonly game_road_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_road_count: (a: number) => number;
     readonly game_road_ext: (a: number) => [number, number];
@@ -958,15 +974,16 @@ export interface InitOutput {
     readonly game_stream_columns: (a: number) => [number, number];
     readonly game_stream_heights: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_stream_mask: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly game_stream_over: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_stream_parapets: (a: number) => [number, number];
     readonly game_stream_sections: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_stream_stats: (a: number) => [number, number];
+    readonly game_stream_trees: (a: number) => [number, number];
     readonly game_stream_void: (a: number, b: number, c: number) => number;
     readonly game_stream_wade: (a: number, b: number, c: number) => number;
     readonly game_street_style_box: (a: number) => [number, number];
     readonly game_street_styles: (a: number) => [number, number];
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly game_surface_stations: (a: number) => [number, number];
     readonly game_surfaces_near: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
     readonly game_take_fall: (a: number) => number;

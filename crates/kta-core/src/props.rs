@@ -592,6 +592,10 @@ impl PtGrid {
     }
 }
 
+/// The forecourt of the National Assembly (its lawns, the way between them and the drives in front):
+/// no car is left at the kerb there, as photographs show.
+const FORECOURT: [P2; 4] = [[-878.2, 3125.8], [-720.8, 3002.4], [-883.2, 2795.5], [-1040.5, 2918.9]];
+
 /// Side (m) of a downtown cell (`Downtown`).
 pub const DT_CELL: f32 = 100.0;
 /// Cells either way that count towards a cell's share (5 x 5 cells: a 500 m square).
@@ -2302,11 +2306,15 @@ impl Props {
                         }
                         let inward = [-nrm[0], -nrm[1]];
                         self.cyl([q[0], 0.0, q[1]], 0.09, 8.2, 6, tx(0x4a4f55, tl::LAMPPOST));
-                        self.obstacle(q, yaw_of(inward), 0.1, 0.1, 8.0);
+                        // (on a bridge over the river it goes up with the deck, nothing of it below)
+                        let up = m.river_deck(q);
+                        if up < 1.0 {
+                            self.obstacle(q, yaw_of(inward), 0.1, 0.1, 8.0);
+                        }
                         self.bx([q[0] + inward[0] * 0.9, 8.05, q[1] + inward[1] * 0.9], yaw_of(inward), [0.08, 0.1, 1.8], tx(0x4a4f55, tl::LAMPPOST));
                         let hp = [q[0] + inward[0] * 1.75, q[1] + inward[1] * 1.75];
                         self.bx([hp[0], 7.9, hp[1]], yaw_of(inward), [0.32, 0.12, 0.62], glow(0xfff1d0));
-                        self.lamps.extend_from_slice(&[hp[0], hp[1], 7.9]);
+                        self.lamps.extend_from_slice(&[hp[0], hp[1], 7.9 + if up > 0.3 { up } else { 0.0 }]);
                     }
                 }
                 // Telecom / power cabinets on the pavement, facing the road.
@@ -2586,7 +2594,7 @@ impl Props {
                         if (lot as f32 / u32::MAX as f32) < if sd == main_side { PARK_MAIN } else { PARK_OTHER } {
                             let (_, _, hl, off0, q0, look) = car_at(&mut Rng::new(lot), half, p, dir, sd);
                             // (nor in the lanes of a main road alongside: the traffic there does not see parked cars)
-                            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) {
+                            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) || crate::geom::point_in_polygon(q0, &FORECOURT) {
                                 continue;
                             }
                             // Not at a bend of the street: there a car lined up with one leg stands across the

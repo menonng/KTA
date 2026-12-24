@@ -540,6 +540,7 @@ export class Game {
     }
     /**
      * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+     * Not those of the bridges over the river (`river_piers`).
      * @returns {Float32Array}
      */
     level_piers() {
@@ -909,6 +910,27 @@ export class Game {
      */
     resolve_circle(x, z, r) {
         const ret = wasm.game_resolve_circle(this.__wbg_ptr, x, z, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
+     * render/hanriver.ts builds them.
+     * @returns {Uint32Array}
+     */
+    river_decks() {
+        const ret = wasm.game_river_decks(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * As `level_piers`, under the bridges across the Han (also where they would stand in the water).
+     * @returns {Float32Array}
+     */
+    river_piers() {
+        const ret = wasm.game_river_piers(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
@@ -1450,6 +1472,21 @@ export class Game {
         return v7;
     }
     /**
+     * For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
+     * @param {Float32Array | number[]} xz
+     * @param {number} pad
+     * @returns {Uint8Array}
+     */
+    stream_over(xz, pad) {
+        const val2 = +pad;
+        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_stream_over(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v3;
+    }
+    /**
      * The streams' parapets: style (0 along an opening, 1 along a deck), points, then x, z each.
      * @returns {Float32Array}
      */
@@ -1481,6 +1518,16 @@ export class Game {
         const ret = wasm.game_stream_stats(this.__wbg_ptr);
         var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * The trees on the floor of the wide valleys: x, z, height, kind (0 willow, 1 poplar), 0..1 each.
+     * @returns {Float32Array}
+     */
+    stream_trees() {
+        const ret = wasm.game_stream_trees(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }
     /**
@@ -1536,22 +1583,6 @@ export class Game {
         var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
-    }
-    /**
-     * Stations at ground level (kta_core::surface_station), for render/surfacestation.ts: JSON.
-     * @returns {string}
-     */
-    surface_stations() {
-        let deferred1_0;
-        let deferred1_1;
-        try {
-            const ret = wasm.game_surface_stations(this.__wbg_ptr);
-            deferred1_0 = ret[0];
-            deferred1_1 = ret[1];
-            return getStringFromWasm0(ret[0], ret[1]);
-        } finally {
-            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-        }
     }
     /**
      * Footprints near (x, z) that can be stood on (kta_core::climb): per surface [kind, tag,

@@ -19,6 +19,7 @@ pub mod overroad;
 pub mod passage;
 pub mod realuse;
 pub mod roadclear;
+pub mod riverdeck;
 pub mod roadlevel;
 pub mod lanes;
 pub mod level;
@@ -37,12 +38,12 @@ pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
 pub mod station_shape;
+pub mod station_surface;
 pub mod storey;
 pub mod stream;
 pub mod streets;
 pub mod streetwall;
 pub mod subway;
-pub mod surface_station;
 pub mod terrain;
 pub mod groundfloor;
 pub mod hill;
@@ -265,8 +266,12 @@ impl WorldBoot {
         let s = prof::span("0 lift+settle");
         subway::strip_above_buildings(&mut map);
         subway::densify_above_tracks(&mut map);
-        let mut lifted = overroad::lift(&mut map);
-        lifted.extend(surface_station::settle(&mut map));
+        for (i, e) in riverdeck::untagged(&map) {
+            if let Some(x) = map.road_ext.get_mut(i) {
+                *x = e;
+            }
+        }
+        let lifted = overroad::lift(&mut map);
         streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
         subway::Underground::settle_against_halls(&mut map);
@@ -286,6 +291,7 @@ impl WorldBoot {
     /// Returns what was wrong with those that could not be read.
     pub fn set_stations(&mut self, text: &str) -> Vec<String> {
         let (list, bad) = station_shape::read_good(text);
+        self.lifted.extend(station_surface::settle(&mut self.map, &list));
         station_shape::set_plans(&mut self.map, list);
         bad
     }
@@ -524,7 +530,8 @@ impl World {
         if let Some(t) = terrain::Terrain::for_check(tiles_dir, region) {
             b.set_land(t);
         }
-        station_shape::lay_for_check(&mut b.map, tiles_dir);
+        let lifted = station_shape::lay_for_check(&mut b.map, tiles_dir);
+        b.lifted.extend(lifted);
         let f = std::path::Path::new(tiles_dir.trim_end_matches('/')).parent().unwrap_or(std::path::Path::new("")).join(format!("{region}.streams.json"));
         if std::env::var("REAL").as_deref() != Ok("off") {
             b.set_real_uses(&realuse::for_check(tiles_dir, region));
@@ -653,7 +660,7 @@ impl World {
                 let h = *self.pads.get(b as usize)?;
                 Some((h, h - t.at(p[0], p[1])))
             };
-            let mut c = self.props.cell(&self.map, k, &|p| self.ground_height(p) + self.hill_top(p), &pad);
+            let mut c = self.props.cell(&self.map, k, &|p| self.map.levels.as_ref().and_then(|l| l.deck_at(p)).filter(|&h| h > 0.3).unwrap_or_else(|| self.ground_height(p)) + self.hill_top(p), &pad);
             if let Some(ch) = &self.map.streams {
                 let out = |x: f32, z: f32| ch.at_landing([x, z], 1.6) || ch.in_opening([x, z], -0.3) && ch.deck_at([x, z], 0.0).is_none();
                 c.insts.retain(|q| !out(q[1], q[3]));
@@ -1615,7 +1622,14 @@ impl World {
                 }
             };
             // (up or down a path that leaves the street, from where it does)
-            let gy = self.level_y(p, *y, 0.5).unwrap_or(gy + self.hill_top(p));
+            // (nobody walks up onto a bridge over the river from the middle: put there, up there)
+            let gy = match self.level_y(p, *y, 0.5) {
+                Some(h) => h,
+                None => match self.crowd.road_of(i).filter(|&r| self.map.levels.as_ref().is_some_and(|l| l.deck[r])) {
+                    Some(r) => self.map.road_lift(r, p),
+                    None => gy + self.hill_top(p),
+                },
+            };
             *y += (gy - *y) * k;
         }
         self.ped_y = ped_y;

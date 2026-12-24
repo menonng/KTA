@@ -761,7 +761,8 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   // either side of the open end (photographs of exits 4 and 7, 2019 and 2024).
   const canopy = new Geo(), canopyGlass = new Geo(), posts = new Geo(), postFaces = new Geo();
   for (const en of ents) {
-    const { OPEN, HW, WALL, PARAPET } = ENT;
+    // (as wide as the opening: a planned station's exit has its own width)
+    const { OPEN, WALL, PARAPET } = ENT, HW = entranceHalf(en.x, en.z);
     const sn = Math.sin(en.yaw), cs = Math.cos(en.yaw);
     const W = (lx: number, y: number, lz: number): V3 => {
       const [u, v] = aqLocal(en.x + cs * lx + sn * lz, en.z - sn * lx + cs * lz);

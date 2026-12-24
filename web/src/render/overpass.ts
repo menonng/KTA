@@ -19,10 +19,12 @@ import { Geo, lineOf, sweep, JERSEY, barrierTexture, canvas, rng, tex, speckle }
 import { applyChannelMask, channelSource, setChannelHook } from './streetstyle';
 
 type Game = {
+  stream_heights(xz: Float32Array, stairs: boolean): Float32Array;
   road_levels(): Float32Array;
   road_count(): number;
   level_walls(): Float32Array;
   level_piers(): Float32Array;
+  river_decks(): Uint32Array;
   minimap_roads(): Float32Array;
   level_y(x: number, z: number, y: number, tol: number): number;
 };
@@ -45,6 +47,9 @@ const SINK = -0.19;
 const ROOT = 0.4;
 /** Tunnel clear height (m). */
 const TUNNEL_H = 5.2;
+/** Covered drives a landmark's own model builds (x, z, reach in metres): only the road is laid there,
+ * no lining (its roof came up through the National Assembly's front platform). */
+const OWN_COVER: [number, number, number][] = [[-952, 2869.8, 12]];
 /** Cut mask window: texels a side and metres a texel. */
 const MASK_N = 512;
 const MASK_CELL = 1.0;
@@ -255,6 +260,8 @@ export class Overpass {
       profs.push(p);
     }
     const profiled = new Set(profs.map((p) => p.wi));
+    // (the bridges over the Han: drawn whole by render/hanriver.ts)
+    const river = new Set(game.river_decks());
     // Every carriageway off the ground by cell, with its heights: what an edge runs beside.
     const RC = 24;
     const raised = new Map<number, number[]>();
@@ -378,7 +385,7 @@ export class Overpass {
       const pts = Array.from(walls.subarray(i + 3, i + 3 + n * 3));
       i += 3 + n * 3;
       // (a covered tunnel has its lining: nothing of it stands in the street above)
-      if (n < 2 || way >= nr) continue;
+      if (n < 2 || way >= nr || river.has(way)) continue;
       const L = lineOf(pts, side);
       const mid = Math.floor(n / 2);
       const c = cellOf(L.x[mid], L.z[mid]);
@@ -407,7 +414,7 @@ export class Overpass {
     // Slab undersides, cuttings and tunnels from the profiles.
     for (const p of profs) {
       const n = p.x.length;
-      if (n < 2) continue;
+      if (n < 2 || river.has(p.wi)) continue;
       const tunnel = p.wi >= nr;
       const tx: number[] = [], tz: number[] = [];
       for (let k = 0; k < n; k++) {
@@ -419,21 +426,29 @@ export class Overpass {
       const off = (k: number, o: number): [number, number] => [p.x[k] + tz[k] * o, p.z[k] - tx[k] * o];
       const W = p.half + WALL_OUT + 0.3;
       if (tunnel) {
+        // under a stream's channel the lining keeps a metre below the bed (nobody drives in there);
+        // a short piece wholly inside an opening is the channel itself: nothing of it is drawn
+        const bed = game.stream_heights(new Float32Array(p.x.flatMap((x, k) => [x, p.z[k]])), false);
+        const wet = p.x.map((_, k) => Number.isFinite(bed[k]));
+        const long = p.x.reduce((s, x, k) => (k ? s + Math.hypot(x - p.x[k - 1], p.z[k] - p.z[k - 1]) : 0), 0);
+        if (long < 80 && wet.filter(Boolean).length * 2 >= n) continue;
+        const Y = Array.from(p.y, (y, k) => (wet[k] ? Math.min(y, bed[k] - TUNNEL_H - 1) : y));
         this.stats.tunnels++;
         const c = cellOf(p.x[n >> 1], p.z[n >> 1]);
         const H = p.half + 0.6;
         const L = (o: number) => [Array.from({ length: n }, (_, k) => off(k, o)[0]), Array.from({ length: n }, (_, k) => off(k, o)[1])];
         const [lx, lz] = L(H), [rx, rz] = L(-H);
-        const floor = p.y.map((y) => y + 0.07), roof = p.y.map((y) => y + TUNNEL_H);
+        const floor = Y.map((y) => y + 0.07), roof = Y.map((y) => y + TUNNEL_H);
         // road (seen from above), walls and ceiling (seen from inside)
         strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1);
+        if (OWN_COVER.some(([x, z, r]) => p.x.some((q, k) => k > 0 && k < n - 1 && Math.hypot(q - x, p.z[k] - z) < r) || Math.hypot((p.x[0] + p.x[n - 1]) / 2 - x, (p.z[0] + p.z[n - 1]) / 2 - z) < r)) continue;
         strip(c.lining, lx, floor, lz, lx, roof, lz, (k) => [-tz[k], 0, tx[k]], 4, TUNNEL_H);
         strip(c.lining, rx, roof, rz, rx, floor, rz, (k) => [tz[k], 0, -tx[k]], 4, TUNNEL_H);
         strip(c.lining, lx, roof, lz, rx, roof, rz, () => [0, -1, 0], 4, 4);
         // portal headwalls above the mouths that are shallow enough to have an open approach
         for (const k of [0, n - 1]) {
-          const y = p.y[k];
-          if (y + TUNNEL_H > -0.3) continue;
+          const y = Y[k];
+          if (wet[k] || y + TUNNEL_H > -0.3) continue;
           const yaw = Math.atan2(tx[k], tz[k]);
           box(c.retain, p.x[k], (y + TUNNEL_H + 0.3) / 2, p.z[k], 2 * H + 1.2, -(y + TUNNEL_H) + 0.3, 0.8, yaw, 1.5);
         }

@@ -51,7 +51,10 @@ export interface PlanFile {
   name: string;
   /** Its fare gates' pieces (Game.under_gate_pieces, those of this station). */
   pieces?: ArrayLike<number>;
-  floors: { id: string; line: number; role: string; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
+  floors: { id: string; line: number; role: string; /** In the open: no ceiling, no walls. */ open?: boolean; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
+  /** (render/surfaceplan.ts) A hall whose roof is drawn there. */
+  surface?: { great?: { floor: string } };
+  stairs?: { from: string; to: string; path: P3[]; w: number }[];
   /** What a room is for: `trade`, `units` of a shop, `desk` of an office that is the information desk. */
   rooms?: { floor: string; kind: string; door: P2; trade?: string; units?: number; desk?: boolean }[];
   /** Its shops were gone through one by one: nothing is worked out here any more. */
@@ -255,7 +258,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   const levels = new Map<number, Lvl>();
   for (const [f, q] of S.floors) {
     const j = plan.floors[f];
-    const two = j?.lines ?? null;
+    const two = j?.lines ? ([j.lines[0], j.lines[1] ?? j.lines[0]] as [number, number]) : null; // a passage may lead to one line only
     const look = lookOf(name, q.line), pass = two ? passLook(name, two[0], two[1]) : null, plat = q.role === 1, c = S.ceils.find((k) => k.f === f);
     const v: Lvl = {
       f, line: q.line, role: q.role, y: q.y, clear: q.clear, tris: q.tris, look, pass, lines: two, legs: [],
@@ -421,7 +424,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
   for (const c of S.ceils) {
     const v = levels.get(c.f);
-    if (!v) continue;
+    if (!v || (plan.surface?.great && plan.floors[v.f]?.id === plan.surface.great.floor)) continue;
     const BC = ceilB(v.ceil);
     for (const [P0, l] of pieces(v, c.tris)) {
       if (late()) yield;
@@ -543,6 +546,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   const stretches: { v: Lvl; a: P2; b: P2; n: P2; len: number; used: [number, number][] }[] = [];
   const nearLift = (w: ShapeWall) => S.lifts.some((l) => w.pts.every((p) => Math.hypot(p.x - l.x, p.z - l.z) < 2));
   const mark = (line: number, other: number) => { const L = LINES[line]; return { color: L.color, badge: L.badge, to: line >= 30 ? L.ko : `${L.badge}호선`, en: `Line ${L.badge}`, ends: L.ends, other }; };
+  /** The flights whose head is an exit's street end. */
+  const toStreet = new Set(S.flights.filter((q) => S.exits.some((e) => Math.hypot(e.top[0] - q.b[0], e.top[1] - q.b[2]) < 1.5)).map((q) => q.stair));
   for (const w of S.walls) {
     if (late()) yield;
     const P = w.pts, last = P[P.length - 1], closed = Math.hypot(P[0].x - last.x, P[0].z - last.z) < 0.01;
@@ -554,11 +559,14 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       for (let i = 1; i < P.length; i++) {
         const [a, b] = [P[i - 1], P[i]], L = Math.hypot(b.x - a.x, b.z - a.z), nx = ((b.z - a.z) / (L || 1)) * 0.06, nz = (-(b.x - a.x) / (L || 1)) * 0.06;
         const well = wellRings.filter((r) => r.y > Math.min(a.y0, b.y0) - 0.1 && r.y < Math.max(a.y1, b.y1) && r.P.some((p) => Math.hypot(p[0] - a.x, p[1] - a.z) < 30));
-        const n = well.length ? Math.max(1, Math.ceil(L / 0.25)) : 1;
+        // (an exit's ends at the street: the entrance's own parapet and glass stand above it, render/entrance.ts)
+        const street = toStreet.has(w.f) && Math.max(a.y1, b.y1) > 0 && Math.min(a.y0, b.y0) < 0.3;
+        const n = well.length || street ? Math.max(1, Math.ceil(L / 0.25)) : 1;
         for (let k = i > 1 ? 1 : 0; k <= n; k++) {
           const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y0 = a.y0 + (b.y0 - a.y0) * t;
           let y1 = a.y1 + (b.y1 - a.y1) * t;
           for (const r of well) if (r.y < y1 && inRing(r.P, x + nx, z + nz)) y1 = Math.max(y0 - 0.21, r.y);
+          if (street) y1 = Math.min(y1, Math.max(y0 - 0.21, 0));
           R.push({ x, z, y0: y0 - 0.22, y1 });
         }
       }
@@ -881,7 +889,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   for (const c of S.columns) {
     if (late()) yield;
     const v = levels.get(c.f);
-    if (!v) continue;
+    // (a roof's posts in the open air: render/surfaceplan.ts)
+    if (!v || (plan.floors[c.f]?.open && c.size < 0.6)) continue;
     const cl: ColumnLook = v.role === 1 ? v.look.col : v.look.ccol ?? v.look.col, l = legAt(v, c.x, c.z);
     drawColumn({ fin: (f) => fin(f, v.color), stripe, B, seat: () => paint('seatBlue', 0x2a62a8, 0.35), cap: () => paint('capTile', 0x1d1b1a, 0.3, TEX.TILE) }, { ...cl, round: c.round, d: c.size, seat: cl.seat && c.round && v.role === 1 }, (x, z) => refOf(v, l, x, z), Math.atan2(l.dx, l.dz), c.x, c.z, c.y0, c.y1 - c.y0 + crownAt(v, c.x, c.z), cl.bands ? [v.color] : []);
   }
@@ -941,9 +950,11 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         if (lk.upads && v.clear > 3.9 && k % 2) plane(adsB(), 1.5, 0.75, ...xyz(m(0, 0.1), y + 3.72), inYaw, adUv(k + 1));
         bar(B.slab, -0.15, k, y - 0.55, 0.3, 1.1);
       }
+      // (a platform in the open, render/surfaceplan.ts: its tracks are the railway's, over it is the sky)
+      const sky = !!plan.floors[v.f]?.open;
       // the wall over the doors to the ceiling
       const over = Array.from({ length: n + 1 }, (_, k) => at(0.06, k)).map(([x, z]) => ({ x, z, y0: y + 3.2, y1: top }));
-      if (top > y + 3.25) {
+      if (top > y + 3.25 && !sky) {
         clad(fin(lk.upper, v.color), over, false, y, v);
         for (let k = 0; k < n; k++) bar(B.slab, 0, k, (y + 3.2 + top) / 2, 0.1, top - y - 3.2);
         // (the ceiling's edge goes on behind them: it ends on the platform's curve, they are straight)
@@ -951,6 +962,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       }
       // (the ends of the edge the modules do not fill: plain metal)
       if (Math.hypot(ends[0][0] - node[6][0], ends[0][1] - node[6][1]) > 0.05) for (const [q, r] of [[ends[0], at(0, 0)], [at(0, n), ends[1]]]) B.steel.box((q[0] + r[0]) / 2, y + 1.6, (q[1] + r[1]) / 2, Math.atan2(r[0] - q[0], r[1] - q[1]), 0.12, 3.2, Math.hypot(r[0] - q[0], r[1] - q[1]) + 0.05, 0.7);
+      if (sky) continue;
       // (`across2`: another platform stands over the tracks)
       // track bed, rails and sleepers; the tunnel wall across it wears the platform's cladding
       const across2 = p.side && p.one === undefined, bw = across2 ? p.edge : 5.5;

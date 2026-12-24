@@ -290,25 +290,27 @@ pub fn settle_land(m: &MapData, land: &mut crate::terrain::Terrain) -> (usize, f
             }
         }
     }
-    // The yards of the ground-level stations (crate::surface_station): one level under all their
+    // The yards of the ground-level stations (crate::station_surface): one level under all their
     // platforms, the middle one of the land there (the map's contours carry the footbridges' and
     // the station building's spot heights: 용산's yard rose 4 m from end to end).
-    for s in crate::surface_station::on_map(m) {
-        let (r, ax) = (s.yard(), [s.yaw.sin(), s.yaw.cos()]);
+    let yards = crate::station_surface::yards(m);
+    for (at, yaw, r) in yards {
+        let ax = [yaw.sin(), yaw.cos()];
+        let world = |u: f32, v: f32| [at[0] + ax[0] * u - ax[1] * v, at[1] + ax[1] * u + ax[0] * v];
         let mut h: Vec<f32> = Vec::new();
         for i in 0..=((r[1] - r[0]) / 10.0) as i32 {
             for j in 0..=((r[3] - r[2]) / 10.0) as i32 {
-                let p = s.world(r[0] + i as f32 * 10.0, r[2] + j as f32 * 10.0);
+                let p = world(r[0] + i as f32 * 10.0, r[2] + j as f32 * 10.0);
                 h.push(land.at(p[0], p[1]));
             }
         }
         h.sort_by(f32::total_cmp);
         let level = h[h.len() / 2];
         let far = (r[1] - r[0]).max(r[3] - r[2]) * 0.5 + 300.0;
-        let mid = s.world((r[0] + r[1]) * 0.5, (r[2] + r[3]) * 0.5);
+        let mid = world((r[0] + r[1]) * 0.5, (r[2] + r[3]) * 0.5);
         for j in range(mid[1] - far, mid[1] + far, was.z0, was.nz) {
             for i in range(mid[0] - far, mid[0] + far, was.x0, was.nx) {
-                let d = [was.x0 + i as f32 * was.step - s.at[0], was.z0 + j as f32 * was.step - s.at[1]];
+                let d = [was.x0 + i as f32 * was.step - at[0], was.z0 + j as f32 * was.step - at[1]];
                 let (u, v) = (d[0] * ax[0] + d[1] * ax[1], d[1] * ax[0] - d[0] * ax[1]);
                 // (a grid square past the edge, so that the ground between its points is level)
                 let g = was.step;

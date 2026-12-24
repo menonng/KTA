@@ -608,7 +608,7 @@ function drawCurtain(g: CanvasRenderingContext2D) {
 }
 
 /** Flags: 0 the national flag (태극기), 1-2 plain district flags with a wave mark, 3 a hotel flag. */
-function drawFlags(g: CanvasRenderingContext2D) {
+export function drawFlags(g: CanvasRenderingContext2D) {
   const W = 256, H = 170;
   const at = (k: number): [number, number] => [(k % 2) * W, Math.floor(k / 2) * H];
   // the national flag, after the statutory proportions (3:2; the circle half the height)
