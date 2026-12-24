@@ -17,6 +17,7 @@ import { TAXI_FARE, nearestLane, route } from '../sim/taxi';
 import { dongAt } from '../sim/dongs';
 import { Bubbles, JobLine, glow, kerbSpot, laneUnder, lanesAhead, paint, toLocal, toWorld, won, wrap, type KerbSpot } from './jobkit';
 import { records } from './jobrecords';
+import { level } from './level';
 
 export interface TaxiJobDeps {
   game: Game;
@@ -520,7 +521,7 @@ export class TaxiJob {
       }
     }
     // Stopped beside someone waiting: they come over.
-    const near = open.find((f) => (f.st === 'wait' || f.st === 'walk') && Math.hypot(f.w.x - c.x, f.w.z - c.z) < JOB.near);
+    const near = open.find((f) => (f.st === 'wait' || f.st === 'walk') && level.same(f.w.y, c.y) && Math.hypot(f.w.x - c.x, f.w.z - c.z) < JOB.near);
     if (near && Math.abs(c.v) < JOB.slow && !open.some((f) => f.st === 'come')) {
       if ((this.holdT += dt) > JOB.hold) {
         near.st = 'come';
@@ -578,7 +579,7 @@ export class TaxiJob {
       this.d.waypoint(null);
     }
     // Stopped: anywhere when angry, else at the place asked for.
-    const there = f.angry || (f.dest !== undefined && Math.hypot(c.x - f.dest.x, c.z - f.dest.z) < 13);
+    const there = f.angry || (f.dest !== undefined && level.same(c.y) && Math.hypot(c.x - f.dest.x, c.z - f.dest.z) < 13);
     if (there && v < JOB.slow) {
       if ((this.holdT += dt) > 0.6) {
         this.holdT = 0;

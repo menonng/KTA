@@ -56,7 +56,7 @@ import { loadRoomHQ, roomHQ } from './render/interiors-ultra';
 import { PropStreamer, buildStreetDetails, updateLampCones } from './render/props';
 import { Kit } from './render/kit';
 import { bakeMs } from './render/kit/tex';
-import { ModelLayer, MODEL, storefrontFurniture, type ModelInst } from './render/models';
+import { ModelLayer, MODEL, shutterPaint, storefrontFurniture, type ModelInst } from './render/models';
 import { CAR_HALF, CarLayer, Traffic, buildLanes, riders, type CarInst } from './render/traffic';
 import { twoWheelSpots } from './render/bikes';
 import { loadCarModels } from './render/cars';
@@ -97,6 +97,7 @@ import { BulletFx } from './render/bulletfx';
 import { clearSave, loadSave, writeSave } from './save';
 import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
+import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
 import { HanRiver } from './render/hanriver';
 import { Roadside } from './render/roadside';
@@ -147,7 +148,7 @@ const resume = (() => {
   } catch {
     /* fall through to the saved game */
   }
-  return saved ? ({ x: saved.x, z: saved.z, yaw: saved.yaw, hours: saved.hours, day: saved.day, money: saved.money, weather: saved.weather as Weather, climate: saved.climate } as Resume) : null;
+  return saved ? ({ x: saved.x, y: saved.y, z: saved.z, yaw: saved.yaw, hours: saved.hours, day: saved.day, money: saved.money, weather: saved.weather as Weather, climate: saved.climate } as Resume) : null;
 })();
 
 /**
@@ -259,6 +260,7 @@ async function boot() {
     loadRegion(here.id),
     fetch(`data/${here.signs ?? `${here.id}.signs.json`}`).then((r) => r.json() as Promise<SignAtlas>),
     font.load().then((f) => document.fonts.add(f)),
+    loadStopNames(here.id),
   ]);
   const tFetched = performance.now();
   const memory = wasm.memory as WebAssembly.Memory;
@@ -403,7 +405,7 @@ async function boot() {
   const hung = (g: SignInst) => wallBase(g.x - Math.sin(g.yaw) * 0.9, g.z - Math.cos(g.yaw) * 0.9, g.mount === 6 ? 1 : g.y, g.x, g.z) - terrainT(g.x, g.z);
   const shuttersOf = (): ModelInst[] => signs
     .filter((g) => g.mount === 6)
-    .map((g) => ({ m: MODEL.shutter, x: g.x, y: 0.1 + hung(g), z: g.z, yaw: g.yaw, sx: g.w / 1.08, sy: g.h / 2.4, sz: 1, level: g.w / 2 }));
+    .map((g) => ({ m: MODEL.shutter, x: g.x, y: 0.1 + hung(g), z: g.z, yaw: g.yaw, sx: g.w / 1.08, sy: g.h / 2.4, sz: 1, level: g.w / 2, color: shutterPaint(g.x, g.z) }));
   const cvs = signs
     .map((g, i) => ({ g, i }))
     .filter(({ g }) => g.mount === 0 && !g.vertical && g.y < 5 && /^(GG24|CUZ|SIX-TEN)/.test(atlas.signs[g.label]?.t ?? ''))
@@ -445,7 +447,7 @@ async function boot() {
       closed.map((s) => {
         const g = s.g, hgt = Math.min(3.2, g.y - g.h / 2 - 0.05), w = Math.min(g.w, 9);
         if (s.up !== s.up) s.up = hung(g); // (asked once: the core looks the building up)
-        return { m: MODEL.shutter, x: g.x, y: 0.05 + s.up, z: g.z, yaw: g.yaw, sx: w / 1.08, sy: hgt / 2.4, sz: 1, level: w / 2 };
+        return { m: MODEL.shutter, x: g.x, y: 0.05 + s.up, z: g.z, yaw: g.yaw, sx: w / 1.08, sy: hgt / 2.4, sz: 1, level: w / 2, color: shutterPaint(g.x, g.z) };
       }),
     );
     models.flush();
@@ -921,7 +923,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // out of at the next one (sim/busride.ts). busRide.onTap is the transit card's hook.
   const busStops = (() => {
     const a = game.stops();
-    return Array.from({ length: a.length / 4 }, (_, i) => ({ x: a[i * 4], z: a[i * 4 + 1], name: game.stop_name(i) }));
+    return Array.from({ length: a.length / 4 }, (_, i) => ({ x: a[i * 4], z: a[i * 4 + 1], name: stopName(game, i, a[i * 4], a[i * 4 + 1]) }));
   })();
   let busCardWarm = false;
   const busRide = new BusRide(scene, env.night, traffic, {
@@ -1437,22 +1439,24 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   }
   // Written every few seconds and when the tab is hidden or closed. Underground, in a
   // chase or on the ground, the last quiet spot on the street is kept as the position.
-  const safe = { x: resumeHere?.x ?? NaN, z: resumeHere?.z ?? NaN, yaw: resumeHere?.yaw ?? 0 };
+  const safe: { x: number; y?: number; z: number; yaw: number } = { x: resumeHere?.x ?? NaN, y: resumeHere?.y, z: resumeHere?.z ?? NaN, yaw: resumeHere?.yaw ?? 0 };
   let saveT = 0;
   /** Where he last stood in the street (t 0: not yet). */
   const upAt = { x: 0, z: 0, t: 0 };
   /** The station he was in before the page was loaded anew, until it is built or he walks off. */
   let backDown = resumeHere?.down ? { ...resumeHere.down, fx: resumeHere.x, fz: resumeHere.z } : null;
+  let roofed = false, roofedT = 0;
   const saveNow = () => {
     if (BENCH || params.has('nosave')) return;
     const quiet = pv[1] > -0.3 && play.stars === 0 && play.state === 'play' && !bm.inside && !game.underground();
-    if (quiet || !Number.isFinite(safe.x)) Object.assign(safe, bm.inside ? { x: bm.inside.x + bm.inside.nx * 1.2, z: bm.inside.z + bm.inside.nz * 1.2, yaw: input.yaw } : { x: pv[0], z: pv[2], yaw: input.yaw });
+    if (quiet || !Number.isFinite(safe.x)) Object.assign(safe, bm.inside ? { x: bm.inside.x + bm.inside.nx * 1.2, z: bm.inside.z + bm.inside.nz * 1.2, y: undefined, yaw: input.yaw } : { x: pv[0], y: level.place === 'deck' ? pv[1] : undefined, z: pv[2], yaw: input.yaw });
     const a = play.arsenal;
     writeSave({
       v: 1,
       at: Date.now(),
       map: here.id,
       x: safe.x,
+      y: safe.y,
       z: safe.z,
       yaw: safe.yaw,
       hours,
@@ -2234,7 +2238,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart, 5 bare island). */
     stops: () => {
       const a = game.stops();
-      return Array.from({ length: a.length / 4 }, (_, i) => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], game.stop_name(i)]);
+      return Array.from({ length: a.length / 4 }, (_, i) => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], stopName(game, i, a[i * 4], a[i * 4 + 1])]);
     },
     groundY: (x: number, z: number) => game.ground_y(x, z),
     /** Street crowd out, pedestrians drawn, moving cars, wanted cars, day of week. */
@@ -2853,6 +2857,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     aboveG = AboveGround.load(game, scene, lms.onModel);
     Object.assign(api, { above: aboveG });
   });
+  // Stations at ground level (render/surfacestation.ts): the concourse over the tracks, platforms' roofs, exits.
+  let surfaceSt: import('./render/surfacestation').SurfaceStations | null = null;
+  void framesDrawn.then(async () => {
+    if (game.surface_stations().length < 3) return;
+    const { SurfaceStations } = await import('./render/surfacestation');
+    surfaceSt = SurfaceStations.load(game, scene, lms.onModel);
+    Object.assign(api, { surfaceStations: surfaceSt });
+  });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
   function collectStats() {
@@ -3208,7 +3220,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     updateVeg(climate.doy);
     precip.setAir(climate.air.rate, climate.air.snowShare, climate.air.wind, climate.air.windTo);
     updateTopSnow(under);
-    weatherLife.update(dt, hours, { cover: game.underground() || ride.inside || bm.inside ? 1 : 0, car: !!play.car || !!busRide.bus, walk: play.car ? 0 : pv[4], night: env.night.value > 0.5 });
+    // (under a deck or a viaduct station: out of the rain, still hearing it)
+    if ((roofedT -= dt) < 0) (roofedT = 0.25), (roofed = level.covered);
+    weatherLife.update(dt, hours, { cover: game.underground() || ride.inside || bm.inside ? 1 : roofed ? 0.5 : 0, car: !!play.car || !!busRide.bus, walk: play.car ? 0 : pv[4], night: env.night.value > 0.5 });
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.
     if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0) {
@@ -3249,7 +3263,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     laneMarks?.update(px, pz, camera.fov, renderer.domElement.height);
     surfDecals?.update(px, pz);
     railway?.update(px, pz);
-    streams?.update(dt, px, pz);
+    streams?.update(dt, px, pz, elapsed);
     if (streams) {
       // over a parapet into a stream's bed, and wading there
       const fell = game.take_fall();
@@ -3284,7 +3298,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     {
       // (drops on the lens by how hard it rains; snow does not wet it)
       const fall = climate.air.rate * (1 - climate.air.snowShare);
-      const raining = fall > 0.2 && !under && !inside && !riding && py > -1;
+      const raining = fall > 0.2 && !roofed && !under && !inside && !riding && py > -1;
       const hard = 0.35 + 0.65 * THREE.MathUtils.smoothstep(fall, 0.2, 6);
       const kmh = play.car ? Math.abs(play.car.v) * 3.6 : 0;
       const speedMix = Math.min(1, Math.max(0, (kmh - 20) / 100));
@@ -3384,6 +3398,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     complexes?.update(dt, px, pz);
     sub('sites.complexes');
     aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);
+    surfaceSt?.update(rp ? rp.x : px, rp ? rp.z : pz);
     sub('sites.aboveground');
     fuel?.update(dt, px, pz);
     uses?.update(dt, px, pz, env.night.value);

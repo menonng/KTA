@@ -75,6 +75,8 @@ export interface NavDeps {
   entrances: readonly { x: number; z: number; no: number }[];
   /** The walk from platform to platform between two lines of a station (m; 0: not known). */
   transferWalk?: (name: string, a: number, b: number) => number;
+  /** The player is in a station (below or over the street): a way starts at its exit. */
+  inStation?: () => boolean;
 }
 
 const WALK_V = 1.3;
@@ -672,6 +674,9 @@ export class Nav {
     const t = this.dest;
     if (!t) return false;
     this.lastFind = performance.now();
+    const up = this.d.inStation?.() ? this.stationsNear(x, z, 400)[0] : undefined;
+    this.exitNo = up?.no ?? 0;
+    if (up) (x = up.ex), (z = up.ez);
     const m = this.mode;
     const cands: (NavRoute | null)[] = [];
     if (m === 'walk' || m === 'transit' || m === 'auto') cands.push(this.walkRoute(x, z, t.x, t.z));
@@ -711,6 +716,9 @@ export class Nav {
     this.say = straight ? '길을 찾지 못해 직선 방향으로 안내합니다' : note || this.instruction(0, 0, x, z, false);
     return !straight;
   }
+
+  /** The exit of the station he is in that the way starts from (0: none). */
+  exitNo = 0;
 
   setDest(x: number, z: number, label = '목적지') {
     this.dest = { x, z, label };

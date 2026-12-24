@@ -4,8 +4,8 @@
 //! the half width, along the car), the impact speed into whatever pushed them out, and what that
 //! was (`World::contact_at`). Traffic (moving cars) is not here: see the browser tests.
 //! Usage: drivecheck <tiles_dir> <region> [clutter=0.55] [csv_out]
-//! ORDER=back: the tiles read last to first. The parked cars stand elsewhere then (they are drawn
-//! by lot in the order of the roads): how much of a difference is the lot's.
+//! ORDER=back: the tiles read last to first. The parked cars stand in the same places then (their
+//! lot comes from the spot itself) and the driver's weaving comes from the road: a check of that.
 //! REF=<tiles dir of another commit>: the roads that one has not are also counted apart, so that
 //! crashes on roads added to the map are told from the ones on the roads both have.
 use kta_core::contact;

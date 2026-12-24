@@ -27,6 +27,7 @@
 import type { SignAtlas, SignInst } from './signs';
 import { padOf, terrainT } from './terrain';
 import { kHs, look, walls, type Look, type Wall } from './kit/facade';
+import { groundPlanAt, type GroundPlan } from './groundfloor';
 import { BLD_HEAD, storeyOf, storeysAt, storeyY } from './storey';
 
 /** A building as World::facade_cell lists it. */
@@ -41,6 +42,7 @@ export interface FillBld {
   style: number;
   ground: number;
   storey: number;
+  gf: GroundPlan;
   pts: Float32Array;
   /** Per wall: 1 a street-facing shop wall, 2 an apartment gable, 3 / 4 a street wall with no
    * shop on a main road / a back street (not apartment blocks, not use sites), 0 otherwise. */
@@ -135,6 +137,9 @@ export function inPoly(x: number, z: number, p: ArrayLike<number>) {
   }
   return c;
 }
+
+/** signs.ts MOUNT.decal. */
+const MOUNT_DECAL = 1;
 
 /** The buildings near a place (signBuildings). */
 export type Around = (x: number, z: number) => readonly FillBld[];
@@ -269,6 +274,8 @@ export function makeSignFill(atlas: SignAtlas) {
       // a wall that faces no street, or an apartment block's gable: nothing hangs there
       if (flag === 0) continue;
       if (flag === 2 || w.len < 1.2) continue;
+      // (a sticker for shop glass on a wall with none: there are doors and house windows there)
+      if (flag !== 1 && s.mount === MOUNT_DECAL) continue;
       if (s.vertical && s.mount === 0) standing.push(q);
       else if (s.mount === 0 && s.y >= 4.6) upper.push(q);
       else {
@@ -531,7 +538,7 @@ export function signBuildings(game: { ground_cell_size(): number; facade_cell(cx
     let o = 0, w = 0;
     while (o < d.length) {
       const n = d[o + 1], seed = d[o + 3];
-      const b: FillBld = { id: d[o], n, h: d[o + 2], seed, zone: Math.floor(seed / 8192), kind: d[o + 4], style: d[o + 5], levels: d[o + 6], ...storeysAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), road: new Uint8Array(n), site: 0, x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };
+      const b: FillBld = { id: d[o], n, h: d[o + 2], seed, zone: Math.floor(seed / 8192), kind: d[o + 4], style: d[o + 5], levels: d[o + 6], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), road: new Uint8Array(n), site: 0, x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };
       o += BLD_HEAD;
       for (let i = 0; i < n; i++) {
         const x = (b.pts[i * 2] = d[o]), z = (b.pts[i * 2 + 1] = d[o + 1]);
