@@ -9,7 +9,7 @@ import { kHc, kHs } from './kit/facade';
 const f = Math.fround;
 
 /** Heights and hashes the ground floor needs of a building (kit/facade.ts Look and Bld). */
-export interface GroundLook { floorH: number; groundH: number; colW: number; fH: number; winW: number }
+export interface GroundLook { floorH: number; groundH: number; colW: number; fH: number; winW: number; home: boolean }
 export interface GroundBld { seed: number; zone: number; kind: number; gf: GroundPlan }
 export interface GroundPlan {
   /** 0 none, 1, or 2: under a use site's own canopy (render/uses.ts). */
@@ -40,7 +40,7 @@ export const garageStep = (gf: GroundPlan) => (gf.garage === 1 ? 2 : gf.garage =
 export const garageWidth = (seed: number) => 2.4 + 0.4 * kHs(seed, 815);
 export const garageHeight = (seed: number) => 2.15 + 0.2 * kHs(seed, 819);
 /** Offices, public buildings, schools, campuses: ordinary tall windows and a lobby. */
-export const civic = (b: GroundBld) => b.zone === 3 || b.zone >= 5 || b.kind === 6 || b.kind === 3;
+export const civic = (b: GroundBld, lk: GroundLook) => (b.zone === 3 && !lk.home) || b.zone >= 5 || b.kind === 6 || b.kind === 3;
 /** The housing blocks with a glazed common entrance; the rest have a steel door. */
 export const glazedDoor = (b: GroundBld, lk: GroundLook) => b.zone <= 1 && b.kind <= 1 && lk.fH >= 6.5;
 
@@ -52,7 +52,7 @@ export function groundWin(b: GroundBld, lk: GroundLook, c: number, k: number): G
   const lob = c === 3 && isLobby(b.gf);
   const d = c === 3 ? fromDoor(b.gf, k) * lk.colW : 99;
   if (lob && Math.abs(d) < f(2.2)) return { w: 0.94, sill: 0.04, h: Math.min(lk.groundH - 0.45, 2.9) - 0.04, lobby: true };
-  if (civic(b)) {
+  if (civic(b, lk)) {
     if (h < f(street ? 0.85 : 0.6)) (wm = lk.winW * lk.colW), (sill = 0.9), (hm = 1.6);
   } else if (b.zone === 4 || b.kind === 7) {
     if (h < 0.5) (wm = 1.4), (sill = lk.groundH - 1.3), (hm = 0.7);

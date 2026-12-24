@@ -24,7 +24,7 @@
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { CAR_HALF, type CarInst } from '../render/traffic';
-import { kHs, look, walls, type Bld, type Wall } from '../render/kit/facade';
+import { homeWin, kHs, look, walls, type Bld, type Wall } from '../render/kit/facade';
 import { FACADE_ROWS } from '../render/facadetable';
 import { FACADE_GLASS, FACADE_GLASS_N, GlassDebris, GK, GS, PANEL_GLASS_N, breakableGlass, ensureCrackAtlas, panelUniforms, type PanelUniforms } from '../render/glassfx';
 import { BLD_HEAD, storeyOf, storeysAt, storeyY } from '../render/storey';
@@ -400,15 +400,23 @@ export class Glass {
         winH = 0.62;
       }
       const fx = gx - Math.floor(gx), fy = gy - Math.floor(gy);
-      if (Math.abs(fx - 0.5) > winW * 0.5 || fy < 0.3 || fy > 0.3 + winH || fH - v < 0.9) return null;
+      let wS = 0.3;
+      if (L.home && !stair) {
+        const g = homeWin(s, L, groundClass(b.gf, w.i, shop) === 1, Math.floor(gx));
+        if (!g || storeyY(L, Math.floor(gy)) + g.sill + g.h > fH - 0.9 + 1e-3) return null;
+        winW = g.w;
+        winH = g.h / floorH;
+        wS = g.sill / floorH;
+      }
+      if (Math.abs(fx - 0.5) > winW * 0.5 || fy < wS || fy > wS + winH || fH - v < 0.9) return null;
       if (L.crown === 3 && v > fH - floorH * 0.8) return null;
       cu = Math.floor(gx);
       cv = Math.floor(gy);
       const off = (stair ? 0.5 * floorH : 0) - (gr - floorH);
       u0 = (cu + 0.5 - winW * 0.5) * colW;
       u1 = (cu + 0.5 + winW * 0.5) * colW;
-      v0 = (cv + 0.3) * floorH - off;
-      v1 = (cv + 0.3 + winH) * floorH - off;
+      v0 = (cv + wS) * floorH - off;
+      v1 = (cv + wS + winH) * floorH - off;
       branch = 'p';
       kind = k === 7 || stair ? GK.WIRED : z < 1.5 || z === 4 || (z === 2 && fH <= 15) ? GK.ANNEALED : fH > 40 ? GK.LAMINATED : GK.TEMPERED;
     } else return null;
