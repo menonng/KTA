@@ -73,3 +73,16 @@ export function columnsOf(s: SurfaceRow): Column[] {
   }
   return out;
 }
+
+/** Whether an overhead line's mast at (x, z) would stand on a platform or in the building over the tracks. */
+export function noMast(rows: SurfaceRow[], x: number, z: number): boolean {
+  for (const s of rows) {
+    const dx = x - s.at[0], dz = z - s.at[1];
+    if (Math.abs(dx) > 400 || Math.abs(dz) > 400) continue;
+    const sn = Math.sin(s.yaw), c = Math.cos(s.yaw), u = dx * sn + dz * c, v = -dx * c + dz * sn;
+    const P = platformsOf(s);
+    if (P.some((p) => u > p.u0 - 0.5 && u < p.u1 + 0.5 && v > p.v0 - 0.3 && v < p.v1 + 0.3)) return true;
+    if (slabAt(s, u) && v > P[0].v0 && v < P[P.length - 1].v1) return true;
+  }
+  return false;
+}
