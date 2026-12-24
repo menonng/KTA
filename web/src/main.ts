@@ -3250,7 +3250,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     station.events.length = 0;
     audio.announce.update({ station, ride, px: wpx, py: wpy, pz: wpz });
     commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
-    commuters.update(dt, wpx, wpy, wpz);
+    // (not before the gate lines are known: a route made without them goes through the barriers)
+    if (gates.ready) commuters.update(dt, wpx, wpy, wpz);
     mark('commuters');
     // (down a black market's stair the light follows the depth: the street stays lit at the door)
     // (a train out over the street, from an elevated station: daylight)

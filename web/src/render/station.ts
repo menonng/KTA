@@ -1272,13 +1272,24 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const n = Math.max(2, Math.round(Math.abs(rise) / 0.16));
         const run = (2 * s.hz) / n;
         const h = Math.abs(rise) / n;
+        // (beside the escalators of a transfer flight, not through them: subway.rs lay_way, RIDE_HW)
+        let x0 = -s.hx, x1 = s.hx;
+        for (let i = 0; s.kind === CORRIDOR && i < F.length; i += 7) {
+          if (F[i] !== F_RIDE || Math.abs(F[i + 2] - Math.min(s.y0, s.y1)) > 0.5) continue;
+          const dx = F[i + 1] - s.cx, dz = F[i + 3] - s.cz, cy = Math.cos(s.yaw), sy = Math.sin(s.yaw);
+          const u = dx * cy - dz * sy, v = dx * sy + dz * cy;
+          if (Math.abs(u) > s.hx || Math.abs(v) > 1) continue;
+          if (u < 0) x0 = Math.max(x0, u + 1.19);
+          else x1 = Math.min(x1, u - 1.19);
+        }
+        const mx = (x0 + x1) / 2, wx = x1 - x0;
         for (let k = 0; k < n; k++) {
           const lz = -s.hz + (k + 0.5) * run;
           const yt = s.y0 + (rise * (k + 0.5)) / n;
-          const [x, z] = toWorld(s, 0, lz);
-          fm.box(x, yt - h / 2, z, s.yaw, s.hx * 2 - 0.02, h + 0.01, run + 0.01, tile);
-          const [nx, nz] = toWorld(s, 0, lz + (rise > 0 ? -run / 2 + 0.04 : run / 2 - 0.04));
-          B.nosing.box(nx, yt + 0.003, nz, s.yaw, s.hx * 2 - 0.1, 0.008, 0.05, 0.3);
+          const [x, z] = toWorld(s, mx, lz);
+          fm.box(x, yt - h / 2, z, s.yaw, wx - 0.02, h + 0.01, run + 0.01, tile);
+          const [nx, nz] = toWorld(s, mx, lz + (rise > 0 ? -run / 2 + 0.04 : run / 2 - 0.04));
+          B.nosing.box(nx, yt + 0.003, nz, s.yaw, wx - 0.1, 0.008, 0.05, 0.3);
         }
         // sloped soffit under the flight (seen from the platform below the concourse well; a
         // climbing street stair's is aboveground.ts', seen from the street)
@@ -1290,8 +1301,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           B.slab.extra.push(g);
         }
         // handrails along both sides
-        for (const sx of [-1, 1]) {
-          const a = toWorld(s, sx * (s.hx - 0.08), -s.hz), b = toWorld(s, sx * (s.hx - 0.08), s.hz);
+        for (const hx of [x0 + 0.08, x1 - 0.08]) {
+          const a = toWorld(s, hx, -s.hz), b = toWorld(s, hx, s.hz);
           const ya = s.y0 + 0.9, yb = s.y1 + 0.9;
           const len = Math.hypot(b[0] - a[0], b[1] - a[1], yb - ya);
           const g = new THREE.CylinderGeometry(0.025, 0.025, len, 8).toNonIndexed();
