@@ -112,7 +112,19 @@ fn main() {
             for d in &plats {
                 let hits: Vec<f32> = out.values().filter(|p| on(d, p)).map(|p| s.local([p[0], p[1]])[0]).collect();
                 let (lo, hi) = hits.iter().fold((f32::MAX, f32::MIN), |a, u| (a.0.min(*u), a.1.max(*u)));
-                let ok = !hits.is_empty() && lo < d[2] + 1.5 && hi > d[3] - 1.5;
+                // (what lies beneath a flight coming down on it cannot be stood on)
+                let (mut a, mut b) = (d[2], d[3]);
+                for w in s.flights.iter().filter(|w| (w.y - d[4]).abs() < 0.1 && w.v + 3.0 > d[1] - 0.6 && w.v - 3.0 < d[0] + 0.6) {
+                    let e = w.u + w.side * subway::flight_run(s.yc - w.y);
+                    let (p, q) = (w.u.min(e), w.u.max(e));
+                    if p < a + 0.5 && q > a {
+                        a = q;
+                    }
+                    if q > b - 0.5 && p < b {
+                        b = p;
+                    }
+                }
+                let ok = a >= b || (!hits.is_empty() && lo < a + 1.5 && hi > b - 1.5);
                 bad += !ok as usize;
                 if !ok || std::env::var_os("ALL").is_some() {
                     println!("    platform v {:.1}..{:.1} u {:.0}..{:.0} y {:.2}: {} places, u {lo:.0}..{hi:.0}{}", d[0], d[1], d[2], d[3], d[4], hits.len(), if ok { "" } else { "  <- NOT" });

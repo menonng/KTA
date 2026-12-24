@@ -36,20 +36,44 @@ pub struct Pair {
 /// A platform's floor beyond what the pairs' own boxes cover: v0, v1, u0, u1, floor.
 pub type Deck = [f32; 5];
 
-/// A flight from the concourse's long side down to a platform: the middle of the stair (v), the
-/// side of the concourse it leaves by (-1 / +1 along u), the platform's floor, half width, and
+/// A room of the concourse's floor: u0, u1, v0, v1, clear height, inside the gates or not, and
+/// whether it is a hall (gates, boards, shops) or a passage. Rooms that touch are open to each
+/// other along the edge they share.
+pub struct Room {
+    pub at: [f32; 4],
+    pub clear: f32,
+    pub paid: bool,
+    pub hall: bool,
+}
+const fn room(u0: f32, u1: f32, v0: f32, v1: f32, clear: f32, paid: bool, hall: bool) -> Room {
+    Room { at: [u0, u1, v0, v1], clear, paid, hall }
+}
+
+/// A line of fare gates: its middle, the way into the paid part (du, dv), its width.
+pub struct GateLine {
+    pub at: P2,
+    pub into: P2,
+    pub w: f32,
+}
+
+/// A flight from the concourse's floor down to a platform: its head (u, and v the middle of stair
+/// and escalator), the way it goes down (-1 / +1 along u), the platform's floor, half width, and
 /// whether an escalator stands beside it.
 pub struct Flight {
+    pub u: f32,
     pub v: f32,
     pub side: f32,
     pub y: f32,
     pub hw: f32,
     pub esc: bool,
 }
+const fn flight(u: f32, side: f32, v: f32, y: f32, hw: f32, esc: bool) -> Flight {
+    Flight { u, v, side, y, hw, esc }
+}
 
 /// A street exit: its number, the foot of its stair (u, v), the way the stair climbs (du, dv),
 /// half width, flights, the run of each and of the landings between; then the covered way from the
-/// stair's head (corner by corner, u, v) to the concourse's edge, half width `bridge`.
+/// stair's head (corner by corner, u, v) to the concourse or another exit's way, half width `bridge`.
 pub struct Exit {
     pub no: u8,
     pub foot: P2,
@@ -70,15 +94,22 @@ pub struct Surface {
     pub yaw: f32,
     pub pairs: &'static [Pair],
     pub decks: &'static [Deck],
-    /// Concourse: middle and half width along the tracks, its ends across them, floor, clear height.
-    pub hall_u: f32,
-    pub hall_hx: f32,
-    pub hall_v: [f32; 2],
+    /// Platforms that are no rectangle: outline (u, v) and floor. Walked as strips across the tracks.
+    pub outlines: &'static [(&'static [P2], f32)],
+    /// The concourse's floor and its rooms (the first is the great hall).
     pub yc: f32,
-    pub clear: f32,
-    /// The gate lines (v): the paid part lies between them. The card machines beside each.
-    pub gates: [f32; 2],
-    pub machines: [f32; 2],
+    pub rooms: &'static [Room],
+    pub gates: &'static [GateLine],
+    /// The platforms inside the gates (v0, v1).
+    pub paid_v: [f32; 2],
+    /// Card machines: middle (u, v) and the way they face (du, dv).
+    pub machines: &'static [(P2, P2)],
+    /// Lifts between the concourse and the platforms (u, v), solid shafts.
+    pub lifts: &'static [(P2, f32)],
+    /// The great hall's roof: glass over these v, a flat ceiling either side of them; its round
+    /// columns (u, v).
+    pub vault: [f32; 2],
+    pub columns: &'static [P2],
     pub flights: &'static [Flight],
     pub exits: &'static [Exit],
     /// Doors of the concourse that stay shut (they lead into the building over the station):
@@ -108,9 +139,13 @@ const BLEND: f32 = 90.0;
 pub const SURFACE: &[Surface] = &[
     // 용산. Platforms, their edges and heights, the exits, the way across at the third floor (u = 5)
     // with the wide stair down to the square and the footbridge west to exit 3: OpenStreetMap
-    // (ways 458500957.., 1471179697.., 406447428, 677040046; 2026-12-22). 3F concourse over the
-    // tracks: ko.wikipedia, namu.wiki. Screen doors only at the high platforms. ESTIMATED: the
-    // concourse's floor height and its width along the tracks, the platform stairs' places.
+    // (ways 458500957.., 1471179697.., 210309806, 406447428, 599424766, 677040046, 1482902071;
+    // 2026-12-22). The 3F concourse's plan (halls, paid wings, gates, three stairs and a lift to every
+    // platform, columns, the passage to exit 3): the operator's guide map of the concourse
+    // (station.kric.go.kr, looked at only), straightened and laid onto the building's OSM outline;
+    // it is a drawing, good to 2-3 m. Three stairs a platform also: namu.wiki's car door numbers.
+    // Screen doors only at the high platforms. ESTIMATED: the
+    // concourse's floor height, clear heights, stair widths, where the glass roof begins and ends.
     // The pass track between the 경의중앙 pair is laid onto its neighbour, and that pair stands
     // 2 m nearer together than it does (the game's side platforms are 7.6 m apart, these 11 m).
     Surface {
@@ -147,40 +182,83 @@ pub const SURFACE: &[Surface] = &[
             [66.9, 69.4, 20.0, 143.0, HIGH],
             [62.1, 69.4, -133.0, -61.0, HIGH],
             [62.1, 69.4, 143.0, 216.0, HIGH],
-            // 13·12, 10·9, 8·7: low platforms (일반·고속열차)
-            [-50.0, -38.9, -169.0, 257.0, LOW],
-            [-26.6, -17.7, -163.0, 257.0, LOW],
-            [-10.3, 0.7, -200.0, 219.0, LOW],
         ],
-        hall_u: 8.0,
-        hall_hx: 13.0,
-        hall_v: [-56.0, 81.5],
+        outlines: &[
+            // 13·12, 10·9, 8·7: low platforms (일반·고속열차), tapered at their ends
+            (&[[-169.5, -46.4], [-130.8, -48.9], [-64.9, -48.9], [5.6, -48.1], [77.3, -48.1], [150.3, -49.6], [212.3, -50.0], [256.9, -48.2], [257.6, -40.7], [-169.1, -38.6]], LOW),
+            (&[[-163.2, -22.6], [-151.8, -24.3], [-137.5, -26.0], [217.1, -28.2], [257.8, -27.6], [257.8, -18.3], [218.4, -19.4], [-131.4, -18.8], [-163.3, -17.9]], LOW),
+            (&[[-200.2, -7.8], [-172.3, -9.3], [-143.8, -9.4], [219.0, -10.6], [219.1, 0.0], [-200.3, -0.3]], LOW),
+        ],
         yc: 8.4,
-        clear: 11.0,
-        gates: [4.8, 73.0],
-        machines: [-14.0, 77.5],
+        rooms: &[
+            room(-40.0, 21.0, -49.5, 72.3, 11.0, false, true),
+            // the porch at the head of the steps to the square
+            room(-6.0, 21.0, 72.3, 81.5, 11.0, false, true),
+            // west: the way to the mainline platforms' stairs, then the paid wing behind the
+            // direct transfer gate, and its neck with the gates to the great hall
+            room(-65.0, -40.0, -19.4, -8.6, 4.2, false, false),
+            room(-86.0, -65.0, -48.4, 3.0, 4.2, false, true),
+            room(-83.0, -74.0, 3.0, 10.0, 4.2, true, true),
+            room(-86.0, -65.0, 10.0, 71.8, 4.2, true, true),
+            room(-65.0, -40.0, 35.0, 45.0, 4.2, true, true),
+            // east: the passage to exit 2, the mainline stairs, the paid wing and its neck
+            room(21.0, 65.6, 0.0, 9.6, 4.2, false, false),
+            room(38.0, 51.0, -45.8, 0.0, 4.2, false, true),
+            room(38.0, 51.0, 10.4, 71.8, 4.2, true, true),
+            room(21.0, 38.0, 32.0, 47.0, 4.2, true, true),
+            // behind the shops to the footbridge (exit 3)
+            room(21.0, 79.6, -49.5, -46.2, 3.2, false, false),
+        ],
+        gates: &[
+            GateLine { at: [-44.6, 40.0], into: [-1.0, 0.0], w: 10.0 },
+            GateLine { at: [25.6, 39.5], into: [1.0, 0.0], w: 15.0 },
+            GateLine { at: [-78.5, 6.6], into: [0.0, 1.0], w: 9.0 },
+        ],
+        paid_v: [8.4, 71.0],
+        machines: &[([-39.5, 50.0], [1.0, 0.0]), ([20.5, 27.0], [-1.0, 0.0])],
+        lifts: &[([-75.5, -43.0], LOW), ([-75.5, -22.3], LOW), ([-75.5, -5.0], LOW), ([-75.5, 14.5], HIGH), ([-75.5, 31.2], HIGH), ([-75.5, 48.6], HIGH), ([-75.5, 66.2], HIGH)],
+        vault: [-22.0, 47.0],
+        columns: &[[-24.0, -22.0], [-9.0, -22.0], [6.0, -22.0], [-24.0, 47.0], [-9.0, 47.0], [6.0, 47.0]],
         flights: &[
-            Flight { v: -45.0, side: -1.0, y: LOW, hw: 1.7, esc: true },
-            Flight { v: -22.2, side: -1.0, y: LOW, hw: 1.7, esc: true },
-            Flight { v: -22.2, side: 1.0, y: LOW, hw: 1.7, esc: false },
-            Flight { v: -5.0, side: -1.0, y: LOW, hw: 1.7, esc: true },
-            Flight { v: -5.0, side: 1.0, y: LOW, hw: 1.7, esc: false },
-            Flight { v: 12.4, side: -1.0, y: HIGH, hw: 1.7, esc: true },
-            Flight { v: 12.4, side: 1.0, y: HIGH, hw: 1.7, esc: false },
-            Flight { v: 31.4, side: -1.0, y: HIGH, hw: 1.7, esc: false },
-            Flight { v: 31.4, side: 1.0, y: HIGH, hw: 1.7, esc: false },
-            Flight { v: 48.3, side: -1.0, y: HIGH, hw: 1.7, esc: false },
-            Flight { v: 48.3, side: 1.0, y: HIGH, hw: 1.7, esc: true },
-            Flight { v: 67.6, side: -1.0, y: HIGH, hw: 1.4, esc: false },
-            Flight { v: 67.6, side: 1.0, y: HIGH, hw: 1.4, esc: false },
+            flight(-86.0, -1.0, -42.6, LOW, 1.7, false),
+            flight(-65.0, 1.0, -42.6, LOW, 1.7, true),
+            flight(51.0, 1.0, -42.6, LOW, 1.7, true),
+            flight(-86.0, -1.0, -22.2, LOW, 1.7, false),
+            flight(-65.0, 1.0, -22.8, LOW, 1.7, true),
+            flight(51.0, 1.0, -23.0, LOW, 1.7, true),
+            flight(-86.0, -1.0, -5.0, LOW, 1.7, false),
+            flight(-65.0, 1.0, -5.0, LOW, 1.7, true),
+            flight(51.0, 1.0, -5.2, LOW, 1.7, true),
+            flight(-86.0, -1.0, 14.4, HIGH, 1.7, false),
+            flight(-65.0, 1.0, 14.0, HIGH, 1.7, true),
+            flight(51.0, 1.0, 13.4, HIGH, 1.7, true),
+            flight(-86.0, -1.0, 31.2, HIGH, 1.7, false),
+            flight(-65.0, 1.0, 31.2, HIGH, 1.7, false),
+            flight(51.0, 1.0, 31.2, HIGH, 1.7, false),
+            flight(-86.0, -1.0, 49.2, HIGH, 1.7, false),
+            flight(-65.0, 1.0, 49.2, HIGH, 1.7, true),
+            flight(51.0, 1.0, 49.2, HIGH, 1.7, true),
+            flight(-86.0, -1.0, 66.6, HIGH, 1.7, false),
+            flight(-65.0, 1.0, 66.3, HIGH, 1.7, true),
+            flight(51.0, 1.0, 66.3, HIGH, 1.7, true),
         ],
         exits: &[
             Exit { no: 1, foot: [8.0, 110.5], dir: [0.0, -1.0], hw: 7.5, flights: 2, run: 12.0, landing: 5.0, way: &[], bridge: 0.0 },
-            Exit { no: 3, foot: [122.0, -203.0], dir: [-1.0, 0.0], hw: 1.7, flights: 2, run: 8.4, landing: 2.5, way: &[[99.5, -203.0], [99.5, -44.0], [21.0, -44.0]], bridge: 2.2 },
+            Exit { no: 3, foot: [120.67, -204.49], dir: [-0.829, 0.559], hw: 1.7, flights: 2, run: 7.6, landing: 2.5, way: &[[98.5, -189.1], [77.3, -47.9]], bridge: 1.8 },
+            // the footbridge's far end (서울드래곤시티 side), its bends as mapped
+            Exit { no: 3, foot: [166.56, -326.7], dir: [-0.54, 0.842], hw: 1.7, flights: 2, run: 7.6, landing: 2.5, way: &[[140.0, -285.1], [100.9, -257.0], [129.7, -215.4], [103.6, -198.0], [97.9, -188.0]], bridge: 1.6 },
         ],
-        shut: &[(2, 20.9, 77.5, std::f32::consts::FRAC_PI_2)],
+        shut: &[(2, 65.5, 4.8, std::f32::consts::FRAC_PI_2)],
         over: [100.0, 30.0],
-        parts: &[[-150.0, -21.0, -70.0, 72.0, 7.1], [37.0, 200.0, -70.0, 72.0, 7.1], [-90.0, 0.0, 72.0, 130.0, 0.0], [27.0, 200.0, 72.0, 130.0, 0.0]],
+        // (over the wings the building starts above their ceilings; the great hall is under its own roof)
+        parts: &[
+            [-150.0, -99.0, -70.0, 72.0, 7.1],
+            [-99.0, -40.2, -70.0, 72.0, 13.2],
+            [21.2, 66.0, -46.0, 72.0, 13.2],
+            [66.0, 200.0, -46.0, 72.0, 7.1],
+            [-90.0, 0.0, 72.0, 130.0, 0.0],
+            [21.2, 200.0, 72.0, 130.0, 0.0],
+        ],
         clear_away: &[[4.0, 108.0], [14.0, 76.0], [-123.0, 67.0]],
         walls: &[[-141.0, 195.0, -56.4], [-133.0, 216.0, 69.6]],
     },
@@ -216,11 +294,26 @@ impl Surface {
             v.push([p.v + SIDE_EDGE, p.v + SIDE_HALF_W, p.u - l, p.u + l, HIGH]);
         }
         v.extend_from_slice(self.decks);
+        for (o, y) in self.outlines {
+            let mut row: Vec<Deck> = Vec::new();
+            for d in strips(o, *y) {
+                // (a flight stands on one strip, foot to head: no edge between two under it)
+                let split = |w: &Flight| {
+                    let e = w.u + w.side * (flight_run(self.yc - w.y) + 1.0);
+                    w.v > d[0] && w.v < d[1] && d[2] > w.u.min(e) - 1.0 && d[2] < w.u.max(e) + 1.0
+                };
+                match row.last_mut() {
+                    Some(l) if self.flights.iter().any(split) => *l = [l[0].max(d[0]), l[1].min(d[1]), l[2], d[3], *y],
+                    _ => row.push(d),
+                }
+            }
+            v.extend(row);
+        }
         v
     }
     /// The ground under its platforms and concourse: u0, u1, v0, v1.
     pub fn yard(&self) -> [f32; 4] {
-        self.platforms().iter().fold([self.hall_u - self.hall_hx, self.hall_u + self.hall_hx, self.hall_v[0], self.hall_v[1]], |a, d| [a[0].min(d[2]), a[1].max(d[3]), a[2].min(d[0]), a[3].max(d[1])])
+        self.platforms().iter().fold(self.rooms[0].at, |a, d| [a[0].min(d[2]), a[1].max(d[3]), a[2].min(d[0]), a[3].max(d[1])])
     }
     /// p stands within m of a platform.
     fn on_platform(&self, p: P2, m: f32) -> bool {
@@ -232,8 +325,39 @@ impl Surface {
     }
     /// The middle of the concourse between its gates, and its frame's yaw (z across the tracks).
     fn hall_frame(&self) -> (P2, f32) {
-        (self.world(self.hall_u, (self.gates[0] + self.gates[1]) * 0.5), self.yaw - std::f32::consts::FRAC_PI_2)
+        let r = self.rooms[0].at;
+        (self.world((r[0] + r[1]) * 0.5, (r[2] + r[3]) * 0.5), self.yaw - std::f32::consts::FRAC_PI_2)
     }
+}
+
+/// An outline's strips across the tracks (v0, v1, u0, u1, floor), short where it tapers, so that no
+/// step of their edges is over 0.3 m.
+fn strips(o: &[P2], y: f32) -> Vec<Deck> {
+    let mut us: Vec<f32> = o.iter().map(|p| p[0]).collect();
+    us.sort_by(f32::total_cmp);
+    us.dedup_by(|a, b| *a - *b < 0.8);
+    let span = |u: f32| {
+        let mut r = [f32::MAX, f32::MIN];
+        for i in 0..o.len() {
+            let (a, b) = (o[i], o[(i + 1) % o.len()]);
+            if (a[0] - u) * (b[0] - u) <= 0.0 && a[0] != b[0] {
+                let v = a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0]);
+                r = [r[0].min(v), r[1].max(v)];
+            }
+        }
+        r
+    };
+    let mut out = Vec::new();
+    for w in us.windows(2) {
+        let (a, b) = (span(w[0] + 0.05), span(w[1] - 0.05));
+        let n = (((a[0] - b[0]).abs().max((a[1] - b[1]).abs()) / 0.3).ceil() as usize).max(1);
+        for k in 0..n {
+            let (u0, u1) = (w[0] + (w[1] - w[0]) * k as f32 / n as f32, w[0] + (w[1] - w[0]) * (k + 1) as f32 / n as f32);
+            let r = span((u0 + u1) * 0.5);
+            out.push([r[0], r[1], u0, u1, y]);
+        }
+    }
+    out
 }
 
 /// Half length of a line's platform box (`subway::above_hall`'s).
@@ -451,12 +575,12 @@ fn settle_buildings(m: &mut MapData, s: &Surface) -> Vec<Lifted> {
 /// are missing). Done again it changes nothing.
 pub fn settle_exits(m: &mut MapData) {
     for s in on_map(m) {
-        let (ends, reach) = (s.exits.iter().map(|x| s.world(x.foot[0], x.foot[1])).collect::<Vec<_>>(), s.hall_hx.max(80.0));
+        let (ends, r) = (s.exits.iter().map(|x| s.world(x.foot[0], x.foot[1])).collect::<Vec<_>>(), s.rooms[0].at);
         // the map's exits within the station's own ground: by the hall, or beside one of its own exits
         m.entrances.retain(|e| {
             let p = [e.x, e.z];
             let [u, v] = s.local(p);
-            let own = (u - s.hall_u).abs() < reach && v > s.hall_v[0] - 20.0 && v < s.hall_v[1] + 34.0;
+            let own = u > r[0] - 60.0 && u < r[1] + 60.0 && v > r[2] - 20.0 && v < r[3] + 43.0;
             !(own || ends.iter().any(|q| dist2(*q, p) < 20.0 * 20.0))
         });
         let (a, b) = s.axes();
@@ -488,9 +612,9 @@ impl Underground {
     pub(crate) fn surface_halls(&mut self, s: &'static Surface, name: u16) -> Vec<Hall> {
         let (c, hyaw) = s.hall_frame();
         let f = frame(c, hyaw);
-        let mid = (s.gates[0] + s.gates[1]) * 0.5;
-        let (z0, z1) = (s.hall_v[0] - mid, s.hall_v[1] - mid);
-        let gz = (s.gates[1] - s.gates[0]) * 0.5;
+        let r = s.rooms[0].at;
+        let (hx, z1) = ((r[1] - r[0]) * 0.5, (r[3] - r[2]) * 0.5);
+        let z0 = -z1;
         let mut halls = Vec::new();
         for (i, p) in s.pairs.iter().enumerate() {
             let pc = s.world(p.u, p.v);
@@ -500,15 +624,18 @@ impl Underground {
             // render/surfacestation.ts)
             self.features.extend_from_slice(&[F_ABOVE, pc[0], HIGH, pc[1], s.yaw, s.yc, 13.0]);
             if i == 0 {
-                self.spaces.push(Space { c: f.world([0.0, (z0 + z1) * 0.5]), yaw: hyaw, hx: s.hall_hx, hz: (z1 - z0) * 0.5, y0: s.yc, y1: s.yc, clear: s.clear, kind: CONCOURSE, level: 0, open_start: false });
+                for q in s.rooms {
+                    let [u0, u1, v0, v1] = q.at;
+                    self.spaces.push(Space { c: s.world((u0 + u1) * 0.5, (v0 + v1) * 0.5), yaw: hyaw, hx: (u1 - u0) * 0.5, hz: (v1 - v0) * 0.5, y0: s.yc, y1: s.yc, clear: q.clear, kind: if q.hall { CONCOURSE } else { CORRIDOR }, level: 0, open_start: false });
+                }
             }
             self.spaces.push(Space { c: pc, yaw: s.yaw, hx: SIDE_HALF_W, hz: half, y0: HIGH, y1: HIGH, clear: H_PLATFORM, kind: PLATFORM, level: 1, open_start: false });
             self.tag(SpaceTag { line: p.line, name: name + 1, ..SpaceTag::default() });
-            halls.push(Hall { f: f.clone(), hx: s.hall_hx, z0, z1, mouths: vec![f.world([0.0, z0]), f.world([0.0, z1])], y: s.yc, ty: s.yc, gz: [gz; 2], line: p.line, name, yp: HIGH, half, side: true, gy: s.yc, py: s.yc, gap: None });
+            halls.push(Hall { f: f.clone(), hx, z0, z1, mouths: vec![f.world([0.0, z0]), f.world([0.0, z1])], y: s.yc, ty: s.yc, gz: [1.0; 2], line: p.line, name, yp: HIGH, half, side: true, gy: s.yc, py: s.yc, gap: None });
         }
         // the platforms' further floors, whose they are: the nearest pair's
         let line_at = |v: f32| s.pairs.iter().min_by(|a, b| (a.v - v).abs().total_cmp(&(b.v - v).abs())).map_or(0, |p| p.line);
-        for d in s.decks {
+        for d in s.platforms().iter().skip(2 * s.pairs.len()) {
             let c = s.world((d[2] + d[3]) * 0.5, (d[0] + d[1]) * 0.5);
             self.spaces.push(Space { c, yaw: s.yaw, hx: (d[1] - d[0]) * 0.5, hz: (d[3] - d[2]) * 0.5, y0: d[4], y1: d[4], clear: H_PLATFORM, kind: DECK, level: 1, open_start: false });
             self.tag(SpaceTag { line: line_at((d[0] + d[1]) * 0.5), name: name + 1, ..SpaceTag::default() });
@@ -516,7 +643,7 @@ impl Underground {
         for w in s.flights {
             let rise = s.yc - w.y;
             let run = flight_run(rise);
-            let u = s.hall_u + w.side * (s.hall_hx + run * 0.5);
+            let u = w.u + w.side * run * 0.5;
             // up runs back towards the concourse
             let yaw = if w.side < 0.0 { s.yaw } else { s.yaw + std::f32::consts::PI };
             // (stair and escalator side by side about the middle)
@@ -529,11 +656,19 @@ impl Underground {
             }
             self.tag(SpaceTag { line: line_at(w.v), name: name + 1, ..SpaceTag::default() });
         }
-        for (k, sgn) in [(0usize, -1.0f32), (1, 1.0)] {
-            let gp = f.world([0.0, gz * sgn]);
-            self.features.extend_from_slice(&[F_GATES, gp[0], s.yc, gp[1], hyaw, s.hall_hx * 2.0, sgn]);
-            let mc = f.world([-s.hall_hx + 0.45, s.machines[k] - mid]);
-            self.features.extend_from_slice(&[F_MACHINES, mc[0], s.yc, mc[1], hyaw + std::f32::consts::FRAC_PI_2, 4.0, 0.0]);
+        let (a, b) = s.axes();
+        let turn = |d: P2| (a[0] * d[0] + b[0] * d[1]).atan2(a[1] * d[0] + b[1] * d[1]);
+        for g in s.gates {
+            // (the paid part lies towards -b along the line's local z: the first of a facing pair
+            // looks the other way, as a box's two lines do: play/gates.ts)
+            let gp = s.world(g.at[0], g.at[1]);
+            let along = g.into[0] + g.into[1] > 0.0;
+            let yaw = turn(if along { g.into } else { [-g.into[0], -g.into[1]] });
+            self.features.extend_from_slice(&[F_GATES, gp[0], s.yc, gp[1], yaw, g.w, if along { -1.0 } else { 1.0 }]);
+        }
+        for (p, d) in s.machines {
+            let mc = s.world(p[0], p[1]);
+            self.features.extend_from_slice(&[F_MACHINES, mc[0], s.yc, mc[1], turn(*d), 4.0, 0.0]);
         }
         for &(no, u, v, turn) in s.shut {
             let p = s.world(u, v);
@@ -553,7 +688,9 @@ impl Underground {
     /// on into the concourse.
     pub(crate) fn surface_exit(&mut self, s: &Surface, x: &Exit, line: u8, name: u16) {
         let (a, b) = s.axes();
-        let d = [a[0] * x.dir[0] + b[0] * x.dir[1], a[1] * x.dir[0] + b[1] * x.dir[1]];
+        // (exactly one long: the flights and landings must meet)
+        let k = 1.0 / x.dir[0].hypot(x.dir[1]);
+        let d = [(a[0] * x.dir[0] + b[0] * x.dir[1]) * k, (a[1] * x.dir[0] + b[1] * x.dir[1]) * k];
         let yaw = d[0].atan2(d[1]);
         let go = |p: P2, l: f32| [p[0] + d[0] * l, p[1] + d[1] * l];
         let foot = s.world(x.foot[0], x.foot[1]);
@@ -614,17 +751,21 @@ pub fn json(m: &MapData) -> String {
             .iter()
             .map(|s| {
                 format!(
-                    "{{\"name\":\"{}\",\"at\":{},\"yaw\":{},\"yc\":{},\"clear\":{},\"hall\":{},\"gates\":{},\"pairs\":{},\"decks\":{},\"flights\":{},\"exits\":{},\"shut\":{},\"walls\":{},\"parts\":{}}}",
+                    "{{\"name\":\"{}\",\"at\":{},\"yaw\":{},\"yc\":{},\"rooms\":{},\"gates\":{},\"paid\":{},\"lifts\":{},\"vault\":{},\"columns\":{},\"outlines\":{},\"pairs\":{},\"decks\":{},\"flights\":{},\"exits\":{},\"shut\":{},\"walls\":{},\"parts\":{}}}",
                     s.name,
                     nums(&s.at),
                     s.yaw,
                     s.yc,
-                    s.clear,
-                    nums(&[s.hall_u, s.hall_hx, s.hall_v[0], s.hall_v[1]]),
-                    nums(&s.gates),
+                    list(s.rooms.iter().map(|r| nums(&[r.at[0], r.at[1], r.at[2], r.at[3], r.clear, r.paid as u8 as f32, r.hall as u8 as f32])).collect()),
+                    list(s.gates.iter().map(|g| nums(&[g.at[0], g.at[1], g.into[0], g.into[1], g.w])).collect()),
+                    nums(&s.paid_v),
+                    list(s.lifts.iter().map(|l| nums(&[l.0[0], l.0[1], l.1])).collect()),
+                    nums(&s.vault),
+                    list(s.columns.iter().map(|c| nums(c)).collect()),
+                    list(s.outlines.iter().map(|(o, y)| format!("{{\"y\":{y},\"poly\":{}}}", list(o.iter().map(|p| nums(p)).collect()))).collect()),
                     list(s.pairs.iter().map(|p| nums(&[p.line as f32, p.u, p.v, platform_half(p.line)])).collect()),
                     list(s.decks.iter().map(|d| nums(d)).collect()),
-                    list(s.flights.iter().map(|w| nums(&[w.v, w.side, w.y, w.hw, w.esc as u8 as f32, flight_run(s.yc - w.y)])).collect()),
+                    list(s.flights.iter().map(|w| nums(&[w.u, w.v, w.side, w.y, w.hw, w.esc as u8 as f32, flight_run(s.yc - w.y)])).collect()),
                     list(
                         s.exits
                             .iter()
@@ -664,7 +805,8 @@ mod tests {
         for s in SURFACE {
             let plats = s.platforms();
             for w in s.flights {
-                let u = s.hall_u + w.side * (s.hall_hx + flight_run(s.yc - w.y) + 1.0);
+                let u = w.u + w.side * (flight_run(s.yc - w.y) + 1.0);
+                assert!(s.rooms.iter().any(|r| r.at[if w.side > 0.0 { 1 } else { 0 }] == w.u && w.v > r.at[2] && w.v < r.at[3]), "{}: no room at the head of the flight at u {} v {}", s.name, w.u, w.v);
                 assert!(plats.iter().any(|d| (d[4] - w.y).abs() < 0.01 && w.v > d[0] && w.v < d[1] && u > d[2] && u < d[3]), "{}: flight at v {} side {} ends on nothing", s.name, w.v, w.side);
             }
             for x in s.exits {
@@ -672,8 +814,9 @@ mod tests {
                 let l = x.flights as f32 * (x.run + x.landing) - x.landing;
                 let head = [x.foot[0] + x.dir[0] * l, x.foot[1] + x.dir[1] * l];
                 let end = x.way.last().copied().unwrap_or(head);
-                let (du, dv) = ((end[0] - s.hall_u).abs() - s.hall_hx, (s.hall_v[0] - end[1]).max(end[1] - s.hall_v[1]));
-                assert!(du < 0.05 && dv < 0.05 && du.max(dv) > -0.05, "{} exit {} does not meet the concourse: {du} {dv}", s.name, x.no);
+                let on = s.rooms.iter().any(|r| end[0] > r.at[0] - 0.05 && end[0] < r.at[1] + 0.05 && end[1] > r.at[2] - 0.05 && end[1] < r.at[3] + 0.05)
+                    || s.exits.iter().filter(|o| !std::ptr::eq(*o, x)).any(|o| o.way.windows(2).any(|w| dist2(crate::geom::closest_on_segment(end, w[0], w[1]).0, end) < o.bridge * o.bridge));
+                assert!(on, "{} exit {} does not meet the concourse", s.name, x.no);
             }
             let y = s.world(12.0, -34.0);
             let l = s.local(y);

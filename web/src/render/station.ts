@@ -655,6 +655,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
    * columns and what covers its platforms are render/surfacestation.ts'.
    */
   const grand = (q: { kind: number; clear: number }) => q.kind === CONCOURSE && q.clear > 6;
+  const groundRows = surfaceRows(game);
+  /** Its concourse's other rooms, passages, footbridges and landings: their walls and ceilings are drawn there too. */
+  const ours = (q: { kind: number; y0: number; cx: number; cz: number }) => (q.kind === CONCOURSE || q.kind === CORRIDOR) && q.y0 > 0.3 && groundRows.some((r) => Math.hypot(q.cx - r.at[0], q.cz - r.at[1]) < 420);
   /** Somewhere to stand on a platform: its middle, or the middle of one of two side platforms. */
   const standOn = (p: Rect & { y0: number }) => {
     const off = sidePlat(p) ? (edgeOf(p) + p.hx) / 2 - 0.6 : 0;
@@ -695,7 +698,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   // own go to the station's first box), laid along the free hall walls: boxes built out from
   // the wall into the hall, as in the photographs of the real ones. Boxes of the railway operators, which the
   // register does not cover, get a composed pair (a convenience store and a snack counter).
-  const shopPlan = planShops(spaces, W, F, halls.map((h) => {
+  // (none in the short rooms behind a ground-level station's gates: they would stand before the lanes)
+  const gateRooms = groundRows.flatMap((r) => r.gates.map((g) => ({ p: onMap(r, g[0], g[1]), y: r.yc })));
+  const forShops = gateRooms.length ? spaces.filter((q) => q.kind !== CONCOURSE || !gateRooms.some((g) => Math.abs(q.y0 - g.y) < 0.1 && inRect(q, g.p[0], g.p[1], 0))) : spaces;
+  const shopPlan = planShops(forShops, W, F, halls.map((h) => {
     const same = halls.filter((o) => o.def.name === h.def.name);
     const data = stationShops(h.def.name);
     let list = data.filter(([n]) => n === h.ln.n);
@@ -1327,8 +1333,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       // Ceiling (not over platform stairs: they open into the concourse well; nor over an
       // elevated platform or a climbing street stair: aboveground.ts roofs them).
       if (s.kind === PLAT_STAIR) continue;
-      if (aloft(s) && (s.kind === PLATFORM || s.kind === EXIT_STAIR || s.kind === DECK || grand(s))) continue;
-      if (aloft(s) && s.kind === CORRIDOR && s.hx > 5) continue; // the landing of a wide flight of front steps
+      if (aloft(s) && (s.kind === PLATFORM || s.kind === EXIT_STAIR || s.kind === DECK || ours(s))) continue;
       const zc0 = s.kind === EXIT_STAIR && s.open ? -s.hz + CANOPY : -s.hz;
       const nzc = Math.max(1, Math.ceil(s.hz - zc0)), dzc = (s.hz - zc0) / nzc;
       const nxc = Math.max(1, Math.ceil(2 * s.hx)), dxc = (2 * s.hx) / nxc;
@@ -1436,7 +1441,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         });
       }
       if (level === 1 && onPlatEdge(mx, mz)) continue;
-      if (sides.some((q) => q && grand(q))) continue;
+      if (sides.some((q) => q && ours(q))) continue;
       // Over the street the platform's outer walls and the climbing exits' sides are the shell's
       // (aboveground.ts: cladding, windows, glazed balustrades).
       if (f0 > -0.05 && f1 > -0.05 && Math.max(f0, f1) > 0.3 && (level === 1 || sides.some((q) => q && (q.kind === EXIT_STAIR || q.kind === PLATFORM)) || Math.abs(f1 - f0) > 0.01 || sides.every((q) => !q || q.y0 < topHall(hallAt(mx, mz).plat).y0 - 0.1))) continue;
@@ -1708,7 +1713,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     phase = P + 'columns';
     for (const s of concs) {
       if (late()) yield;
-      if (grand(s) || !may(only, s.cx, s.cz, rad(s) + 2)) continue;
+      if (ours(s) || !may(only, s.cx, s.cz, rad(s) + 2)) continue;
       const rows = s.hx > 9 ? [-5.5, 5.5] : [0];
       for (let lz = -s.hz + 8; lz < s.hz - 4; lz += 8) {
         for (const sx of rows) {
@@ -2082,8 +2087,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   // whole map); the walls before stay in use until the new grids are done.
   phase = 'boxes';
   // (the columns on the platforms of ground-level stations)
-  for (const row of surfaceRows(game)) for (const c of columnsOf(row)) {
-    station.solids.push(1, c.y1);
+  for (const row of groundRows) for (const c of columnsOf(row)) for (const lv of c.kind === 'round' || c.kind === 'desk' ? [0] : c.kind === 'lift' ? [0, 1] : [1]) {
+    station.solids.push(lv, lv ? Math.min(c.y1, row.yc - 1) : c.y1);
     for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) station.solids.push(...onMap(row, c.u + i * c.half, c.v + j * c.half));
   }
   if (station.solids.length) {

@@ -4,7 +4,7 @@
 //   cargo run --release -p kta-core --example stationcuts -- web/public/data/tiles seoul
 use kta_core::{data, subway};
 
-const KIND: [&str; 8] = ["hall", "passage", "street stair", "platform", "flight", "shop", "landing", "room"];
+const KIND: [&str; 9] = ["hall", "passage", "street stair", "platform", "flight", "shop", "landing", "room", "deck"];
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();

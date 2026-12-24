@@ -112,6 +112,17 @@ const LOOKS: Record<string, Partial<Look>> = {
     ceil: 'panel', floor: 'setts', pfloor: 'tile', arches: true, fascia: WHITE, stripe: true,
     src: '2호선: 승강장 붉은 벽돌 기둥과 회색 잔타일 바닥, 대합실 짙은 벽돌 벽과 아치 벽감, 부채꼴 사고석 바닥, 흰 격자 천장',
   },
+  // 지상역(kta-core surface_station.rs): 맞이방 양옆의 전철 타는곳
+  '용산|1': {
+    wall: 'granite', col: { round: false, d: 0.8, finish: 'enamel' }, ccol: { round: false, d: 0.9, finish: 'granite' },
+    ceil: 'panel', floor: 'granite', fascia: '#c9cdcd', stripe: true, frame: '#1f3f7a',
+    src: '전철 맞이방: 회색 화강석 큰 판 벽과 검은 걸레받이, 흰 판 천장에 매입등, 윤나는 회색 화강석 바닥, 파란 안내판. 승강장: 흰 네모 기둥, 회색 화강석 바닥, 회색 스크린도어(Flickr·위키미디어 2013~2026)',
+  },
+  '용산|30': {
+    wall: 'granite', col: { round: false, d: 0.8, finish: 'enamel' }, ccol: { round: false, d: 0.9, finish: 'granite' },
+    ceil: 'panel', floor: 'granite', fascia: '#c9cdcd', stripe: true, frame: '#1f3f7a',
+    src: '용산|1과 같은 맞이방과 승강장(Flickr·위키미디어 2013~2026)',
+  },
   '시청|1': {
     wall: 'granite', col: { round: true, d: 0.9, finish: 'tileWhite' },
     ceil: 'panel', floor: 'granite', fascia: '#5a2230', stripe: false, frame: '#1f3f7a',

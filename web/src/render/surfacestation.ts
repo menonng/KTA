@@ -8,8 +8,10 @@
 //   soffit with rows of fluorescent lamps, yellow blocks and a white line along the edges, screen
 //   doors on the electric ones, a low steel-tube fence on the edge no train uses, open edges on
 //   the low ones of the mainline trains; past the building steel posts carry a sheet roof;
-// - the concourse is one long hall: grey panels and a lit band over the shop fronts, windows
-//   above, a curved roof of white steel tube trusses with glass down the middle;
+// - the concourse (its plan: the operator's guide map, kta-core surface_station.rs): a great hall
+//   with grey panels and a lit band over the shop fronts, windows above, a glass roof on white steel
+//   tube trusses between two rows of round columns, a flat ceiling outside them; low tiled halls
+//   either side with the stairs, escalators and lifts to the platforms;
 // - the front: a wide flight of grey granite steps with benches of the same stone, round columns
 //   clad in grey stone, a mirror-like rippled metal ceiling over it, the name over the head of it;
 // - the west exit: a long covered footbridge on posts, its stair down to the street.
@@ -24,7 +26,7 @@ import { glass as glazing } from './weathering';
 import { dropTreeAfterUpload } from './lean';
 import { markSurface } from './viewcull';
 import { stationDef } from '../sim/stations';
-import { columnsOf, onMap, platformsOf, slabAt, surfaceRows, HIGH, type SurfaceRow } from './surfacecols';
+import { columnsOf, coverOf, edgesAt, HEAD, HIGH, legsOf, LIFT, onMap, onOpenWay, platformsOf, surfaceRows, underside, wellsOf, type SurfaceRow } from './surfacecols';
 
 const BUILD = 800, DROP = 1100, SLICE_MS = 4;
 /** Lower band of the concourse's walls (door heads, shop fronts); the ground over the rails' head. */
@@ -386,6 +388,75 @@ const boardTex = () => tex(2048, 608, 937, (g, r) => {
     g.fillText(line, x + 42, y + 216);
   });
 });
+/** Walls of the low halls, 4.8 m x their height: polished grey granite slabs 1.2 x 0.6 m, a black skirting. */
+const slabTex = () => tex(1024, 1024, 953, (g, r) => {
+  g.fillStyle = '#6f6c66';
+  g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 7; j++) {
+    const l = 158 + r() * 12;
+    g.fillStyle = `rgb(${l + 3},${l},${l - 7})`;
+    g.fillRect(i * 256 + 2, j * 146 + 2, 252, 142);
+  }
+  for (let i = 0; i < 26000; i++) {
+    const l = r();
+    g.fillStyle = l < 0.45 ? 'rgba(66,62,56,0.34)' : l < 0.85 ? 'rgba(226,222,212,0.34)' : 'rgba(128,112,92,0.35)';
+    g.fillRect(r() * 1024, r() * 1024, 1 + r() * 3, 1 + r() * 3);
+  }
+  // the lamps' reflection high on the polish
+  const gr = g.createLinearGradient(0, 0, 0, 420);
+  gr.addColorStop(0, 'rgba(255,252,244,0.2)');
+  gr.addColorStop(1, 'rgba(255,252,244,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 1024, 420);
+  g.fillStyle = '#1d1e1f';
+  g.fillRect(0, 994, 1024, 30);
+});
+/** Ceiling of the low halls, 3.6 x 3.6 m: white metal tiles 0.6 m square, a square lamp and a grille among them. */
+const tileCeilTex = () => tex(768, 768, 967, (g, r) => {
+  g.fillStyle = '#9a9c98';
+  g.fillRect(0, 0, 768, 768);
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+    const l = 212 + r() * 12;
+    g.fillStyle = `rgb(${l},${l},${l - 4})`;
+    g.fillRect(i * 128 + 2, j * 128 + 2, 124, 124);
+  }
+  g.fillStyle = '#6d716f';
+  g.fillRect(4 * 128 + 6, 4 * 128 + 6, 116, 116);
+  g.fillStyle = '#a9adaa';
+  for (let k = 0; k < 9; k++) g.fillRect(4 * 128 + 10, 4 * 128 + 12 + k * 12, 108, 5);
+  speck(g, r, 768, 768, 500, 'rgba(90,86,76,0.18)', 'rgba(255,255,255,0.2)');
+});
+/** Boards over the stair heads, a row a platform in the order of `v`: track numbers and where the trains go. */
+const TRACKS: Record<string, [string, string, string][]> = {
+  용산: [
+    ['12·13', '서울·행신', 'Seoul·Haengsin'], ['9·10', 'KTX 시발', 'KTX departures'], ['7·8', '대전·익산·광주송정', 'Daejeon·Iksan·Gwangju-Songjeong'],
+    ['6', '서울역·소요산', 'Seoul Stn·Soyosan'], ['4·5', '인천·신창', 'Incheon·Sinchang'], ['2·3', '문산·공덕 / 동인천(급행)', 'Munsan·Gongdeok / Dongincheon(Exp.)'], ['1', '이촌·용문', 'Ichon·Yongmun'],
+  ],
+};
+const trackTex = (name: string) => lazyCanvasTexture(1024, 1024, (g) => {
+  const rows = TRACKS[name] ?? [];
+  rows.forEach(([no, ko, en], i) => {
+    const y = i * 128;
+    g.fillStyle = '#1b3f94';
+    g.fillRect(0, y, 1024, 128);
+    g.fillStyle = '#e8ecf2';
+    g.fillRect(0, y + 122, 1024, 6);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 11;
+    g.beginPath();
+    g.moveTo(62, y + 22); g.lineTo(62, y + 96); g.moveTo(30, y + 64); g.lineTo(62, y + 98); g.lineTo(94, y + 64);
+    g.stroke();
+    g.fillStyle = '#ffffff';
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.font = `bold 84px ${SANS}`;
+    g.fillText(no, 132, y + 64);
+    g.font = `bold 50px ${SANS}`;
+    g.fillText(ko, 400, y + 44, 600);
+    g.font = `30px ${SANS}`;
+    g.fillText(en, 402, y + 94, 600);
+  });
+});
 /** The name over the head of the steps: steel letters on a grey panel, two languages. */
 const nameTex = (name: string, en: string) => lazyCanvasTexture(1024, 192, (g) => {
   const r = rng(919);
@@ -403,7 +474,7 @@ const nameTex = (name: string, en: string) => lazyCanvasTexture(1024, 192, (g) =
   g.fillText(en + ' Station', 512, 158);
 });
 
-const KEYS = ['soffit', 'column', 'lowfloor', 'edge', 'concrete', 'hall', 'band', 'tube', 'roofglass', 'sheet', 'granite', 'ripple', 'bridge', 'steel', 'head', 'lamp', 'glass', 'canopy', 'wire', 'front', 'board'] as const;
+const KEYS = ['soffit', 'column', 'lowfloor', 'edge', 'concrete', 'hall', 'band', 'tube', 'roofglass', 'sheet', 'granite', 'ripple', 'bridge', 'steel', 'head', 'lamp', 'glass', 'canopy', 'wire', 'front', 'board', 'slab', 'tileceil'] as const;
 type Key = (typeof KEYS)[number];
 const lit = (t: THREE.Texture, e: number, o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(e, e, e), ...o });
 // (what lies under a roof has a little of its own colour as glow: no light is placed there)
@@ -427,6 +498,8 @@ const MATS: Record<Key, () => THREE.Material> = {
   glass: () => glazing({ key: 'surface-station', tint: 0x60716f, dirt: 0.35 }),
   canopy: () => new THREE.MeshStandardMaterial({ map: roofGlassTex(), roughness: 0.3, transparent: true, opacity: 0.66, depthWrite: false, side: THREE.DoubleSide }),
   front: () => lit(frontTex(), 0.55, { roughness: 0.3 }),
+  slab: () => lit(slabTex(), 0.42, { roughness: 0.3, metalness: 0.05 }),
+  tileceil: () => lit(tileCeilTex(), 0.55, { roughness: 0.6 }),
   board: () => lit(boardTex(), 0.8, { roughness: 0.35 }),
   wire: () => new THREE.MeshStandardMaterial({ map: steelTex(), color: 0x6a645c, roughness: 0.5, metalness: 0.4 }),
 };
@@ -491,10 +564,16 @@ export class SurfaceStations {
     const g = new THREE.Group();
     g.name = `surface station ${s.name}`;
     const B = Object.fromEntries(KEYS.map((k) => [k, new Builder()])) as Record<Key, Builder>;
+    const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
     /** Box centred at (u, v) from y0 to y1, du along the tracks, dv across. */
     const box = (k: Key, u: number, v: number, y0: number, y1: number, du: number, dv: number, uv = 1) => {
       const [x, z] = onMap(s, u, v);
       B[k].box(x, (y0 + y1) / 2, z, s.yaw, dv, y1 - y0, du, uv);
+    };
+    /** The same turned to run along d (du, dv): `along` it, `across` it. */
+    const obox = (k: Key, u: number, v: number, d: number[], y0: number, y1: number, along: number, across: number, uv = 1) => {
+      const [x, z] = onMap(s, u, v);
+      B[k].box(x, (y0 + y1) / 2, z, Math.atan2(sn * d[0] - cs * d[1], cs * d[0] + sn * d[1]), across, y1 - y0, along, uv);
     };
     const P = (u: number, v: number, y: number) => {
       const [x, z] = onMap(s, u, v);
@@ -514,122 +593,199 @@ export class SurfaceStations {
     /** Level sheet (seen from both sides). */
     const sheet = (k: Key, u0: number, u1: number, v0: number, v1: number, y: number, m: number) =>
       quad(k, [[u0, v0, y], [u1, v0, y], [u1, v1, y], [u0, v1, y]], [[u0 / m, v0 / m], [u1 / m, v0 / m], [u1 / m, v1 / m], [u0 / m, v1 / m]], true);
-    const [hu, hx, hv0, hv1] = s.hall;
-    const { yc, clear } = s;
-    const plats = platformsOf(s);
+    /** A cylinder standing at (u, v), its texture m metres. */
+    const pillar = (k: Key, u: number, v: number, r: number, y0: number, y1: number, m: number) => {
+      const [x, z] = onMap(s, u, v), h = y1 - y0;
+      const c = new THREE.CylinderGeometry(r, r, h, 24, 1).toNonIndexed();
+      const t = c.getAttribute('uv') as THREE.BufferAttribute, n = Math.max(1, Math.round((2 * Math.PI * r) / m));
+      for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) * n, (t.getY(i) * h) / m);
+      c.translate(x, y0 + h / 2, z);
+      B[k].extra.push(c);
+    };
+    const tube = (a: number[], b: number[], r: number) => {
+      const p = new THREE.Vector3(...(P(a[0], a[1], a[2]) as [number, number, number])), q = new THREE.Vector3(...(P(b[0], b[1], b[2]) as [number, number, number]));
+      const d = q.clone().sub(p), l = d.length();
+      if (l < 0.05) return;
+      const c = new THREE.CylinderGeometry(r, r, l, 8, 1, true).toNonIndexed();
+      c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(l)));
+      c.translate((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2);
+      B.tube.extra.push(c);
+    };
+    const { yc } = s;
+    const plats = platformsOf(s), wells = wellsOf(s), [cu0, cu1] = coverOf(s);
     const low = (y: number) => y < HIGH - 0.1;
-    // the building's ends over the tracks either side of the concourse
     const over = s.parts.filter((p) => p[4] > 0);
-    const base = over[0]?.[4] ?? yc - 1.3;
-    const gap0 = Math.max(...over.filter((p) => p[1] <= hu).map((p) => p[1]), -1e9), gap1 = Math.min(...over.filter((p) => p[0] >= hu).map((p) => p[0]), 1e9);
+    const [hu0, hu1, hv0, hv1, clear] = s.rooms[0];
+    const y0 = underside(s), top = yc + clear;
+    // the rooms under the high roof (the great hall and its porch)
+    const great = s.rooms.filter((r) => r[4] > 6);
+    const inGreat = (u: number, v: number) => great.some((r) => u > r[0] && u < r[1] && v > r[2] && v < r[3]);
 
     // --- platforms: their sides, edge strips, what stands on their edges
     const faces = FACES[s.name] ?? {};
     const pairEdge = (v: number) => s.pairs.find((p) => Math.abs(Math.abs(v - p[2]) - 3.8) < 0.05);
     for (const p of plats) {
-      for (const [v, out] of [[p.v0, -1], [p.v1, 1]] as const) {
-        face('concrete', p.u0, v, p.u1, v, 0, p.y - 0.01, 4, 1.4);
-        const e = v - out * 1.2;
-        const L = (p.u1 - p.u0) / 3;
-        const kind: Face = faces[v.toFixed(1)] ?? (low(p.y) ? 'open' : 'doors');
-        if (kind !== 'wall') quad('edge', [[p.u0, v, p.y + 0.012], [p.u1, v, p.y + 0.012], [p.u1, e, p.y + 0.012], [p.u0, e, p.y + 0.012]], [[0, 0], [0, L], [1, L], [1, 0]], true);
-        // (the trains' own doors are station.ts')
-        const own = pairEdge(v);
-        const runs = own ? [[p.u0, own[1] - own[3]], [own[1] + own[3], p.u1]] : [[p.u0, p.u1]];
-        for (const [a, b] of runs) {
-          if (b - a < 1) continue;
-          const w = v - out * 0.22;
-          if (kind === 'fence') {
-            for (let u = a; u <= b; u += 2) box('steel', u, w, p.y, p.y + 1.15, 0.06, 0.06);
-            for (const h of [0.2, 0.52, 0.84, 1.13]) box('steel', (a + b) / 2, w, p.y + h, p.y + h + 0.045, b - a, 0.045);
-          } else if (kind === 'doors') {
-            box('glass', (a + b) / 2, w, p.y + 0.12, p.y + 2.2, b - a, 0.03);
-            box('steel', (a + b) / 2, w, p.y, p.y + 0.12, b - a, 0.12);
-            box('head', (a + b) / 2, w, p.y + 2.2, p.y + 2.65, b - a, 0.22, 4);
-            for (let u = a; u <= b; u += 2.5) box('steel', u, w, p.y + 0.1, p.y + 2.3, 0.09, 0.1);
+      if (p.poly) {
+        // an outline: its side all round, the warning strip along what runs with the tracks, the floor
+        const c = p.poly;
+        const area = c.reduce((a, q, i) => a + q[0] * c[(i + 1) % c.length][1] - c[(i + 1) % c.length][0] * q[1], 0);
+        c.forEach((a, i) => {
+          const b = c[(i + 1) % c.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          face('concrete', a[0], a[1], b[0], b[1], 0, p.y - 0.01, 4, 1.4);
+          if (Math.abs(b[0] - a[0]) < l * 0.8) {
+            // the end: a fence across it
+            const n = Math.ceil(l / 1.6), d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], sg = Math.sign(area) * 0.2;
+            const o = [a[0] - d[1] * sg, a[1] + d[0] * sg];
+            for (let k = 0; k <= n; k++) box('steel', o[0] + (d[0] * l * k) / n, o[1] + (d[1] * l * k) / n, p.y, p.y + 1.15, 0.05, 0.05);
+            for (const h of [0.6, 1.13]) obox('steel', o[0] + (d[0] * l) / 2, o[1] + (d[1] * l) / 2, d, p.y + h, p.y + h + 0.045, l, 0.045);
+            return;
           }
+          // (inwards: 1.2 m across the tracks)
+          const w = (edgesAt(p, (a[0] + b[0]) / 2)[0] + edgesAt(p, (a[0] + b[0]) / 2)[1]) / 2 > (a[1] + b[1]) / 2 ? 1.2 : -1.2;
+          quad('edge', [[a[0], a[1], p.y + 0.012], [b[0], b[1], p.y + 0.012], [b[0], b[1] + w, p.y + 0.012], [a[0], a[1] + w, p.y + 0.012]], [[0, 0], [0, l / 3], [1, l / 3], [1, 0]], true);
+        });
+        const us = [...new Set(c.map((q) => q[0]))].sort((a, b) => a - b);
+        for (let k = 0; k + 1 < us.length; k++) {
+          const [a0, a1] = edgesAt(p, us[k] + 0.02), [b0, b1] = edgesAt(p, us[k + 1] - 0.02), m = 6;
+          if (us[k + 1] - us[k] < 0.05) continue;
+          quad('lowfloor', [[us[k], a0 + 1.2, p.y + 0.008], [us[k + 1], b0 + 1.2, p.y + 0.008], [us[k + 1], b1 - 1.2, p.y + 0.008], [us[k], a1 - 1.2, p.y + 0.008]], [[us[k] / m, a0 / m], [us[k + 1] / m, b0 / m], [us[k + 1] / m, b1 / m], [us[k] / m, a1 / m]], true);
         }
         yield;
-      }
-      for (const u of [p.u0, p.u1]) {
-        face('concrete', u, p.v0, u, p.v1, 0, p.y - 0.01, 4, 1.4);
-        const o = u === p.u0 ? 0.2 : -0.2;
-        for (let v = p.v0 + 0.2; v < p.v1; v += 1.6) box('steel', u + o, v, p.y, p.y + 1.15, 0.05, 0.05);
-        for (const h of [0.6, 1.13]) box('steel', u + o, (p.v0 + p.v1) / 2, p.y + h, p.y + h + 0.045, 0.045, p.v1 - p.v0 - 0.3);
-      }
-      if (low(p.y)) sheet('lowfloor', p.u0, p.u1, p.v0 + 1.2, p.v1 - 1.2, p.y + 0.008, 6);
-      // a roof of its own past the building
-      const mid = (p.v0 + p.v1) / 2, w = (p.v1 - p.v0) / 2 + 0.3;
-      let a = p.u0 + 1;
-      for (let u = p.u0 + 1; u <= p.u1; u += 1) {
-        const covered = !!slabAt(s, u) || (u > gap0 && u < gap1);
-        if (covered || u + 1 > p.u1) {
-          if (u - a > 3) {
-            // butterfly sheet: low over the middle, up to the edges
-            const ym = p.y + 4.35, ye = p.y + 4.9;
-            for (const sg of [-1, 1]) quad('sheet', [[a, mid, ym], [u, mid, ym], [u, mid + sg * w, ye], [a, mid + sg * w, ye]], [[a / 4, 0], [u / 4, 0], [u / 4, w / 4], [a / 4, w / 4]], true);
-            box('steel', (a + u) / 2, mid, ym - 0.25, ym, u - a, 0.2);
-            for (const sg of [-1, 1]) {
-              box('steel', (a + u) / 2, mid + sg * w, ye - 0.16, ye + 0.1, u - a, 0.08);
-              box('lamp', (a + u) / 2, mid + sg * 1.6, ym - 0.02, ym + 0.05, u - a - 2, 0.12, 2);
+      } else {
+        for (const [v, out] of [[p.v0, -1], [p.v1, 1]] as const) {
+          face('concrete', p.u0, v, p.u1, v, 0, p.y - 0.01, 4, 1.4);
+          const e = v - out * 1.2;
+          const L = (p.u1 - p.u0) / 3;
+          const kind: Face = faces[v.toFixed(1)] ?? (low(p.y) ? 'open' : 'doors');
+          if (kind !== 'wall') quad('edge', [[p.u0, v, p.y + 0.012], [p.u1, v, p.y + 0.012], [p.u1, e, p.y + 0.012], [p.u0, e, p.y + 0.012]], [[0, 0], [0, L], [1, L], [1, 0]], true);
+          // (the trains' own doors are station.ts')
+          const own = pairEdge(v);
+          const runs = own ? [[p.u0, own[1] - own[3]], [own[1] + own[3], p.u1]] : [[p.u0, p.u1]];
+          for (const [a, b] of runs) {
+            if (b - a < 1) continue;
+            const w = v - out * 0.22;
+            if (kind === 'fence') {
+              for (let u = a; u <= b; u += 2) box('steel', u, w, p.y, p.y + 1.15, 0.06, 0.06);
+              for (const h of [0.2, 0.52, 0.84, 1.13]) box('steel', (a + b) / 2, w, p.y + h, p.y + h + 0.045, b - a, 0.045);
+            } else if (kind === 'doors') {
+              box('glass', (a + b) / 2, w, p.y + 0.12, p.y + 2.2, b - a, 0.03);
+              box('steel', (a + b) / 2, w, p.y, p.y + 0.12, b - a, 0.12);
+              box('head', (a + b) / 2, w, p.y + 2.2, p.y + 2.65, b - a, 0.22, 4);
+              for (let u = a; u <= b; u += 2.5) box('steel', u, w, p.y + 0.1, p.y + 2.3, 0.09, 0.1);
             }
           }
-          a = u + 1;
-          if (covered) a = u + 1;
+          yield;
+        }
+        for (const u of [p.u0, p.u1]) {
+          face('concrete', u, p.v0, u, p.v1, 0, p.y - 0.01, 4, 1.4);
+          const o = u === p.u0 ? 0.2 : -0.2;
+          for (let v = p.v0 + 0.2; v < p.v1; v += 1.6) box('steel', u + o, v, p.y, p.y + 1.15, 0.05, 0.05);
+          for (const h of [0.6, 1.13]) box('steel', u + o, (p.v0 + p.v1) / 2, p.y + h, p.y + h + 0.045, 0.045, p.v1 - p.v0 - 0.3);
+        }
+      }
+      // a roof of its own past the building: butterfly sheet, low over the middle, up to the edges
+      for (const [a, b] of [[p.u0 + 1, Math.min(cu0, p.u1)], [Math.max(cu1, p.u0), p.u1 - 1]]) {
+        const cuts = [a, ...(p.poly ?? []).map((q) => q[0]).filter((u) => u > a + 1 && u < b - 1).sort((x, y) => x - y), b];
+        const ym = p.y + 4.35, ye = p.y + 4.9;
+        for (let k = 0; k + 1 < cuts.length; k++) {
+          const [c, e] = [cuts[k], cuts[k + 1]];
+          if (e - c < 0.6) continue;
+          const [c0, c1] = edgesAt(p, c + 0.02), [e0, e1] = edgesAt(p, e - 0.02), cm = (c0 + c1) / 2, em = (e0 + e1) / 2, d = [e - c, em - cm], l = Math.hypot(d[0], d[1]);
+          d[0] /= l; d[1] /= l;
+          for (const [q, r] of [[c0 - 0.3, e0 - 0.3], [c1 + 0.3, e1 + 0.3]]) {
+            quad('sheet', [[c, cm, ym], [e, em, ym], [e, r, ye], [c, q, ye]], [[c / 4, 0], [e / 4, 0], [e / 4, 1], [c / 4, 1]], true);
+            const w = [e - c, r - q], wl = Math.hypot(w[0], w[1]);
+            obox('steel', (c + e) / 2, (q + r) / 2, [w[0] / wl, w[1] / wl], ye - 0.16, ye + 0.1, wl, 0.08);
+          }
+          obox('steel', (c + e) / 2, (cm + em) / 2, d, ym - 0.25, ym, l, 0.2);
+          for (const o of [-1.3, 1.3]) obox('lamp', (c + e) / 2, (cm + em) / 2 + o, d, ym - 0.02, ym + 0.05, l - 1, 0.12, 2);
         }
       }
       yield;
     }
-    for (const c of columnsOf(s)) box(c.slab ? 'column' : 'steel', c.u, c.v, c.y0, c.y1, c.half * 2, c.half * 2, c.slab ? 1.6 : 1);
+    for (const c of columnsOf(s)) {
+      if (c.kind === 'slab' || c.kind === 'post') box(c.kind === 'slab' ? 'column' : 'steel', c.u, c.v, c.y0, c.y1, c.half * 2, c.half * 2, c.kind === 'slab' ? 1.6 : 1);
+      else if (c.kind === 'desk') {
+        // the information desk: a round counter with a dark foot, a lit ring over it on four posts
+        const r = c.half / 0.89;
+        pillar('granite', c.u, c.v, r - 0.12, c.y0, c.y0 + 0.14, 1.2);
+        pillar('band', c.u, c.v, r, c.y0 + 0.14, c.y1, 3.3);
+        pillar('steel', c.u, c.v, r + 0.1, c.y1, c.y1 + 0.05, 1);
+        pillar('head', c.u, c.v, r + 0.15, c.y0 + 2.9, c.y0 + 3.5, 2);
+        pillar('lamp', c.u, c.v, r, c.y0 + 2.84, c.y0 + 2.9, 2);
+        for (const [i, j] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) box('steel', c.u + i * (r - 0.3), c.v + j * (r - 0.3), c.y1, c.y0 + 2.9, 0.1, 0.1);
+      } else if (c.kind === 'round') pillar('column', c.u, c.v, c.half, c.y0, c.y1, 1.6);
+      else {
+        // a lift: steel-framed shaft from the platform to the concourse's ceiling, glazed doors on both floors
+        for (const [a, b] of [[c.y0, y0], [yc, c.y1]]) {
+          box('band', c.u, c.v, a, b, 2 * LIFT[0], 2 * LIFT[1], 3);
+          for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box('steel', c.u + i * LIFT[0], c.v + j * LIFT[1], a, b, 0.12, 0.12);
+          for (const o of [-1, 1]) {
+            const u = c.u + o * (LIFT[0] + 0.03);
+            box('head', u, c.v, a, a + 2.35, 0.05, 1.5, 2);
+            for (const w of [-0.31, 0.31]) box('glass', u + o * 0.03, c.v + w, a + 0.08, a + 2.12, 0.03, 0.56);
+            box('head', u + o * 0.02, c.v, a + 2.4, a + 2.75, 0.06, 1.7, 2);
+          }
+        }
+      }
+    }
     yield;
 
-    // --- soffit and lamps over the platforms, under the building and the aisles beside the concourse
-    const y0 = base - 0.06;
-    const wells = s.flights.map(([v, side, , hw, esc, run]) => ({ v0: v - hw - (esc ? 1.3 : 0) - 0.12, v1: v + hw + (esc ? 1.25 : 0) + 0.12, u0: side < 0 ? hu - hx - Math.min(run, 9) : hu + hx, u1: side < 0 ? hu - hx : hu + hx + Math.min(run, 9), side }));
-    const ends = [...new Set([...over.flatMap((p) => [p[2], p[3]]), hv0, hv1])];
-    const vMin = Math.min(...plats.map((p) => p.v0), ...ends.filter((e) => e > -80)) - 1, vMax = Math.max(...plats.map((p) => p.v1)) + 2;
-    for (const p of over) {
-      const u0 = Math.max(p[0], -138), u1 = Math.min(p[1], 194);
-      sheet('soffit', u0, u1, vMin, vMax, y0, 6);
-    }
-    // beside the concourse: the soffit in strips round the stair wells
-    for (const side of [-1, 1]) {
-      const a = side < 0 ? gap0 : hu + hx, b = side < 0 ? hu - hx : gap1;
-      const mine = wells.filter((w) => w.side === side).sort((p, q) => p.v0 - q.v0);
-      let v = vMin;
-      for (const w of mine) {
-        sheet('soffit', a, b, v, w.v0, y0, 6);
-        sheet('soffit', side < 0 ? a : w.u1, side < 0 ? w.u0 : b, w.v0, w.v1, y0, 6);
-        v = w.v1;
-        // the well's walls up to the aisle's roof
-        const top = yc + BAND + 0.5;
-        for (const q of [w.v0, w.v1]) face('band', w.u0, q, w.u1, q, y0, top, 3, 3.3);
-        const far = side < 0 ? w.u0 : w.u1;
-        face('band', far, w.v0, far, w.v1, y0, top, 3, 3.3);
-        sheet('sheet', w.u0, w.u1, w.v0, w.v1, top, 4);
-        box('lamp', (w.u0 + w.u1) / 2, (w.v0 + w.v1) / 2, top - 0.12, top - 0.04, 5, 0.18, 2);
+    // --- soffit and lamps over the platforms, under the building and the concourse's slab, open at the wells
+    const vMin = Math.min(...plats.map((p) => p.v0)) - 0.6, vMax = Math.max(...plats.map((p) => p.v1)) + 2;
+    const cutsV = [...new Set([vMin, vMax, ...wells.flatMap((w) => [w.v0, w.v1])])].sort((a, b) => a - b);
+    for (let k = 0; k + 1 < cutsV.length; k++) {
+      const [a, b] = [cutsV[k], cutsV[k + 1]], m = (a + b) / 2;
+      let u = cu0;
+      for (const w of wells.filter((w) => w.v0 < m && w.v1 > m).sort((p, q) => p.u0 - q.u0)) {
+        if (w.u0 > u) sheet('soffit', u, w.u0, a, b, y0, 6);
+        u = Math.max(u, w.u1);
       }
-      sheet('soffit', a, b, v, vMax, y0, 6);
-      // the aisles' roofs and the ends of the block over the tracks
-      sheet('sheet', a, b, hv0, vMax, yc + BAND + 0.9, 4);
-      for (const q of [vMin, vMax]) face('sheet', a, q, b, q, y0, yc + BAND + 0.9, 4, 4);
-      yield;
+      if (u < cu1) sheet('soffit', u, cu1, a, b, y0, 6);
     }
-    // under the concourse itself
-    sheet('soffit', hu - hx, hu + hx, vMin, hv1, y0, 6);
-    for (const p of plats) for (const off of [-0.27, 0.27]) {
-      const v = (p.v0 + p.v1) / 2 + off * (p.v1 - p.v0);
-      for (let u = Math.max(p.u0, -136) + 3; u < Math.min(p.u1, 193) - 2; u += 6) {
-        if (wells.some((w) => u > w.u0 - 3 && u < w.u1 + 3 && v > w.v0 - 0.2 && v < w.v1 + 0.2)) continue;
-        box('lamp', u, v, y0 - 0.14, y0 - 0.05, 4.8, 0.2, 2);
+    for (const r of great.slice(1)) sheet('soffit', r[0], r[1], vMax, r[3], y0, 6);
+    yield;
+    for (const p of plats) for (const off of [-0.27, 0.27]) for (let u = Math.max(p.u0, cu0) + 3; u < Math.min(p.u1, cu1) - 2; u += 6) {
+      const [a, b] = edgesAt(p, u), v = (a + b) / 2 + off * (b - a);
+      if (wells.some((w) => u > w.u0 - 3 && u < w.u1 + 3 && v > w.v0 - 0.2 && v < w.v1 + 0.2)) continue;
+      box('lamp', u, v, y0 - 0.14, y0 - 0.05, 4.8, 0.2, 2);
+    }
+    // the wells: walls from the soffit up to the slope that follows the flight, HEAD over its steps
+    const boards = new Builder();
+    for (const w of wells) {
+      const far = w.side < 0 ? w.u0 : w.u1, h = yc + HEAD, l = w.u1 - w.u0;
+      const at = (v: number) => quad('band', [[w.u, v, y0], [far, v, y0], [far, v, y0 + 0.01], [w.u, v, h]], [[0, 0], [l / 3, 0], [l / 3, 0], [0, (h - y0) / 3.3]], true);
+      at(w.v0);
+      at(w.v1);
+      const sl = Math.hypot(l, h - y0) / 4;
+      quad('sheet', [[w.u, w.v0, h], [far, w.v0, y0], [far, w.v1, y0], [w.u, w.v1, h]], [[0, 0], [sl, 0], [sl, (w.v1 - w.v0) / 4], [0, (w.v1 - w.v0) / 4]], true);
+      // the lintel over its head, up to the hall's ceiling
+      const r = s.rooms.find((q) => q[w.side > 0 ? 1 : 0] === w.u && w.v > q[2] && w.v < q[3]);
+      if (r) face('band', w.u - w.side * 0.02, w.v0, w.u - w.side * 0.02, w.v1, h, yc + r[4], 3, 3.3);
+      const row = plats.findIndex((p) => w.v > p.v0 && w.v < p.v1);
+      if (r && row >= 0 && row < (TRACKS[s.name]?.length ?? 0)) {
+        // (left to right as seen from the hall: it hangs just before the lintel)
+        const u = w.u - w.side * 0.2, m = (w.v0 + w.v1) / 2, h0 = h + 0.1, h1 = h0 + 0.62, a = 1 - row / 8, b = a - 0.125, q = w.side * 2.48;
+        const [x0, z0] = onMap(s, u, m - q), [x1, z1] = onMap(s, u, m + q);
+        boards.quad([x0, h0, z0], [x1, h0, z1], [x1, h1, z1], [x0, h1, z0], [0, b], [1, b], [1, a], [0, a]);
+        box('steel', u + w.side * 0.06, m, h0 - 0.03, h1 + 0.03, 0.1, 5.04);
       }
+      const c = 0.35, m = w.u + (far - w.u) * c;
+      box('lamp', m, (w.v0 + w.v1) / 2, h + (y0 - h) * c - 0.2, h + (y0 - h) * c - 0.12, 0.22, w.v1 - w.v0 - 1.2, 2);
     }
+    yield;
     // outer walls: louvred sheet on a concrete foot
     for (const [u0, u1, v] of s.walls) {
       box('concrete', (u0 + u1) / 2, v, 0, 1.2, u1 - u0, 0.3, 4);
       box('steel', (u0 + u1) / 2, v, 1.2, 1.35, u1 - u0, 0.2);
       face('sheet', u0, v, u1, v, 1.35, 4.6, 4, 4);
       for (let u = u0; u <= u1; u += 6) box('steel', u, v, 0, 4.7, 0.2, 0.36);
+    }
+    // what closes the concourse's storey under the parts of the building that begin above it
+    const base = Math.min(...over.map((p) => p[4]));
+    for (const p of over) if (p[4] > base + 1) {
+      const v0 = Math.max(p[2], hv0), v1 = Math.min(p[3], hv1);
+      for (const v of [v0, v1]) face('sheet', p[0], v, p[1], v, y0, p[4] + 0.05, 4, 4);
     }
     // the wires over the trains' tracks (render/railway.ts draws every other track's)
     for (const [, u, v, l] of s.pairs) for (const o of [-1.95, 1.95]) {
@@ -639,130 +795,158 @@ export class SurfaceStations {
     }
     yield;
 
-    // --- the concourse: lower walls where the core has them, the band and windows above, the roof
+    // --- the great hall: lower walls where the core has them (shop fronts, stone at the ends of a
+    // run), and the outsides of the ways that stand in the open
     const W = this.game.under_walls();
-    const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
     const uv = (x: number, z: number) => {
       const dx = x - s.at[0], dz = z - s.at[1];
       return [dx * sn + dz * cs, -dx * cs + dz * sn];
     };
+    const legs = legsOf(s), rows = [s];
     for (let i = 0; i < W.length; i += 8) {
       if ((i & 0x3fff) === 0) yield;
-      if (Math.abs(W[i + 4] - yc) > 0.05 || Math.abs(W[i + 5] - yc) > 0.05 || Math.abs(W[i] - s.at[0]) > 400 || Math.abs(W[i + 1] - s.at[1]) > 400) continue;
-      const [a, b] = [uv(W[i], W[i + 1]), uv(W[i + 2], W[i + 3])];
-      const on = (q: number[]) => q[0] > hu - hx - 0.05 && q[0] < hu + hx + 0.05 && q[1] > hv0 - 0.05 && q[1] < hv1 + 0.05;
-      if (on(a) && on(b)) {
-        // shop fronts along the long side walls, as many 4 m bays as the run holds; stone for the rest
-        const sg = Math.abs(a[0] - (hu + hx)) < 0.05 ? 1 : -1;
-        const long = Math.abs(a[0] - b[0]) < 0.05 && Math.abs(Math.abs(a[0] - hu) - hx) < 0.05;
-        const v0 = Math.min(a[1], b[1]), v1 = Math.max(a[1], b[1]);
-        const n = long && !s.shut.some((d) => Math.abs(d[1] - hu) > hx - 1 && d[2] > v0 - 3 && d[2] < v1 + 3) ? Math.floor((v1 - v0 - 0.6) / 4) : 0;
-        if (!n) {
-          face('band', a[0], a[1], b[0], b[1], yc, yc + BAND, 3, 3.3);
-          continue;
-        }
-        const f0 = (v0 + v1) / 2 - n * 2, f1 = f0 + n * 4, u = a[0];
-        face('band', u, v0, u, f0, yc, yc + BAND, 3, 3.3);
-        face('band', u, f1, u, v1, yc, yc + BAND, 3, 3.3);
-        for (let k = 0; k < n; k++) {
-          const c = f0 + k * 4 + 2, i = ((Math.round(c / 4) * 7 + (sg > 0 ? 2 : 0)) % 4 + 4) % 4;
-          // (left to right as seen from the hall)
-          quad('front', [[u, c - sg * 2, yc], [u, c + sg * 2, yc], [u, c + sg * 2, yc + BAND], [u, c - sg * 2, yc + BAND]], [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]], true);
+      if (Math.abs(W[i + 4] - yc) > 0.05 || Math.abs(W[i + 5] - yc) > 0.05 || Math.abs(W[i] - s.at[0]) > 450 || Math.abs(W[i + 1] - s.at[1]) > 450) continue;
+      const a = uv(W[i], W[i + 1]), b = uv(W[i + 2], W[i + 3]), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l < 0.02) continue;
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      const n = inGreat(m[0] - d[1] * 0.1, m[1] + d[0] * 0.1) ? [-d[1], d[0]] : inGreat(m[0] + d[1] * 0.1, m[1] - d[0] * 0.1) ? [d[1], -d[0]] : null;
+      if (n) {
+        // as many 4 m shop fronts as the run holds, left to right as seen from the hall
+        const shut = s.shut.some((q) => Math.hypot(q[1] - m[0], q[2] - m[1]) < l / 2 + 3);
+        const k = shut || Math.abs(m[1] - hv1) > 0.2 && m[1] > hv1 ? 0 : Math.floor((l - 0.6) / 4);
+        const r = [n[1], -n[0]], o = (t: number): [number, number] => [m[0] + r[0] * t, m[1] + r[1] * t];
+        const seg = (t0: number, t1: number) => { const [p, q] = [o(t0), o(t1)]; face('band', p[0], p[1], q[0], q[1], yc, yc + BAND, 3, 3.3); };
+        if (!k) { seg(-l / 2, l / 2); continue; }
+        seg(-l / 2, -k * 2);
+        seg(k * 2, l / 2);
+        for (let j = 0; j < k; j++) {
+          const t = (j - k / 2) * 4, [p, q] = [o(t), o(t + 4)];
+          const c = (((Math.round((p[0] + p[1]) / 4) * 7 + (n[0] > 0.5 ? 0 : 2)) % 4) + 4) % 4;
+          quad('front', [[p[0], p[1], yc], [q[0], q[1], yc], [q[0], q[1], yc + BAND], [p[0], p[1], yc + BAND]], [[c / 4, 0], [(c + 1) / 4, 0], [(c + 1) / 4, 1], [c / 4, 1]], true);
         }
         continue;
       }
-      // the footbridges' walls (glazed both sides) and the edges of what is open to the street
       if (W[i + 7] !== 0) continue;
-      const bay = Math.abs(a[0] - hu) < hx + 12 && a[1] > hv0 && a[1] < hv1 && !s.exits.some((x) => x.way.some((w) => Math.abs(w[1] - a[1]) < 3));
-      if (bay) continue;
-      // (station.ts draws the inside: this face 0.14 m out from it, away from the leg's middle)
-      const [mu, mv] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], alongU = Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1]);
-      let o = 0;
-      for (const x of s.exits) x.way.forEach((w, k) => {
-        const q = k ? x.way[k - 1] : null;
-        if (!q) return;
-        const lu = Math.abs(w[0] - q[0]) > Math.abs(w[1] - q[1]);
-        const off = lu ? mv - w[1] : mu - w[0];
-        if (lu === alongU && Math.abs(Math.abs(off) - x.bridge) < 0.1) o = Math.sign(off) * 0.14;
-        if (lu !== alongU && !o) o = Math.sign(alongU ? mv - (w[1] + q[1]) / 2 : mu - (w[0] + q[0]) / 2) * 0.14;
-      });
-      const [du, dv] = alongU ? [0, o] : [o, 0];
-      face('bridge', a[0] + du, a[1] + dv, b[0] + du, b[1] + dv, yc - 0.4, yc + 3.4, 3, 3.8);
-    }
-    const top = yc + clear;
-    const seg = 10, rise = 3.2;
-    for (const sg of [-1, 1]) {
-      const u = hu + sg * hx;
-      face('hall', u, hv0, u, hv1, yc + BAND, top, 6, 6);
-      box('lamp', u - sg * 0.12, (hv0 + hv1) / 2, yc + BAND - 0.05, yc + BAND + 0.06, 0.16, hv1 - hv0 - 1, 2);
-      // light boxes over the shop fronts, two between columns
-      for (let v = hv0 + 4, k = 0; v + 8 < hv1; v += 8) for (const o of [2.2, 5.8]) {
-        const c = v + o, i = (k++ * 3 + (sg > 0 ? 1 : 0)) % 8, w = u - sg * 0.24, y = yc + BAND + 0.3;
-        const [a, b] = [(i % 4) / 4, 1 - Math.floor(i / 4) / 2];
-        quad('board', [[w, c - sg * 1.6, y], [w, c + sg * 1.6, y], [w, c + sg * 1.6, y + 1.9], [w, c - sg * 1.6, y + 1.9]], [[a, b - 0.5], [a + 0.25, b - 0.5], [a + 0.25, b], [a, b]], true);
-        box('steel', u - sg * 0.12, c, y - 0.05, y + 1.95, 0.2, 3.3);
+      if (!onOpenWay(rows, (W[i] + W[i + 2]) / 2, (W[i + 1] + W[i + 3]) / 2)) {
+        // the low halls and passages: granite up to their ceiling
+        const r = s.rooms.find((q) => q[4] < 6 && m[0] > q[0] - 0.1 && m[0] < q[1] + 0.1 && m[1] > q[2] - 0.1 && m[1] < q[3] + 0.1);
+if (!r) continue;
+        // (open where an escalator goes down beside its stair)
+        let runs = [[0, l]];
+        const e = Math.abs(d[1]) > 0.99 ? wells.filter((w) => w.esc && Math.abs(w.u - m[0]) < 0.1) : [];
+        for (const w of e) {
+          const q = [w.v + w.hw - 1.15, w.v1].map((v) => (v - a[1]) * d[1]).sort((x, y) => x - y);
+          runs = runs.flatMap(([x, y]) => [[x, Math.min(y, q[0])], [Math.max(x, q[1]), y]]).filter(([x, y]) => y - x > 0.02);
+        }
+        const h = r[4];
+        for (const [x, y] of runs) quad('slab', [[a[0] + d[0] * x, a[1] + d[1] * x, yc], [a[0] + d[0] * y, a[1] + d[1] * y, yc], [a[0] + d[0] * y, a[1] + d[1] * y, yc + h], [a[0] + d[0] * x, a[1] + d[1] * x, yc + h]], [[x / 4.8, 0], [y / 4.8, 0], [y / 4.8, 1], [x / 4.8, 1]], true);
+        continue;
       }
-      // round white columns along the walls
-      for (let v = hv0 + 4; v < hv1; v += 8) {
-        const [x, z] = onMap(s, u - sg * 0.1, v);
-        if (wells.some((w) => w.side === sg && v > w.v0 - 0.6 && v < w.v1 + 0.6) || s.exits.some((e) => e.way.length && sg > 0 && Math.abs(e.way[e.way.length - 1][1] - v) < e.bridge + 0.8)) continue;
-        const c = new THREE.CylinderGeometry(0.42, 0.42, clear, 16, 1).toNonIndexed();
-        c.translate(x, yc + clear / 2, z);
-        B.column.extra.push(c);
+      // a parapet of sheet, glass over it, a head under the roof, a post every 2 m
+      face('sheet', a[0], a[1], b[0], b[1], yc - 0.4, yc + 0.95, 4, 4);
+      face('sheet', a[0], a[1], b[0], b[1], yc + 2.75, yc + 3.4, 4, 4);
+      obox('glass', m[0], m[1], d, yc + 0.95, yc + 2.75, l, 0.03);
+      obox('steel', m[0], m[1], d, yc + 0.93, yc + 1.0, l, 0.12);
+      for (let t = 1; t < l; t += 2) obox('steel', a[0] + d[0] * t, a[1] + d[1] * t, d, yc, yc + 2.8, 0.08, 0.1);
+    }
+    yield;
+    // the low halls' ceilings: white tiles with rows of square lamps
+    for (const r of s.rooms) {
+      if (r[4] > 6 || (!r[6] && r[2] <= hv0)) continue;
+      const y = yc + r[4];
+      sheet('tileceil', r[0], r[1], r[2], r[3], y, 3.6);
+      const nu = Math.max(1, Math.round((r[1] - r[0]) / 3.6)), nv = Math.max(1, Math.round((r[3] - r[2]) / 3.6));
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) box('lamp', r[0] + ((i + 0.5) * (r[1] - r[0])) / nu, r[2] + ((j + 0.5) * (r[3] - r[2])) / nv, y - 0.05, y - 0.01, 0.58, 0.58, 2);
+    }
+    // the walls above the fronts, round the rooms under the high roof; the porch's front is glass
+    const rim: { a: number[]; b: number[]; n: number[]; open: boolean }[] = [];
+    const front = Math.max(...great.map((r) => r[3]));
+    for (const r of great) for (const [a, b, n] of [[[r[0], r[2]], [r[0], r[3]], [1, 0]], [[r[1], r[2]], [r[1], r[3]], [-1, 0]], [[r[0], r[2]], [r[1], r[2]], [0, 1]], [[r[0], r[3]], [r[1], r[3]], [0, -1]]] as [number[], number[], number[]][]) {
+      // (less what another of them opens onto)
+      const k = n[0] ? 1 : 0;
+      let run: number | null = null;
+      for (let t = a[k]; t <= b[k] + 0.25; t += 0.5) {
+        const p = [0, 0];
+        p[k] = Math.min(t + 0.25, b[k] - 0.01);
+        p[1 - k] = a[1 - k];
+        const wall = t < b[k] - 0.01 && !inGreat(p[0] - n[0] * 0.2, p[1] - n[1] * 0.2);
+        if (wall && run === null) run = t;
+        else if (!wall && run !== null) {
+          const p0 = [...a], p1 = [...a];
+          p0[k] = run;
+          p1[k] = Math.min(t, b[k]);
+          rim.push({ a: p0, b: p1, n, open: n[1] < 0 && Math.abs(a[1] - front) < 0.1 && great.length > 1 });
+          run = null;
+        }
       }
     }
-    // the roof: an arc in `seg` facets, glass over all but the outermost, trusses every 8 m
+    for (const { a, b, n, open } of rim) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (open) {
+        const h0 = yc + BAND + 0.4;
+        obox('tube', mid[0], mid[1], d, h0 - 0.4, h0, l, 0.3);
+        quad('roofglass', [[a[0], a[1], h0], [b[0], b[1], h0], [b[0], b[1], top], [a[0], a[1], top]], [[0, 0], [l / 2, 0], [l / 2, (top - h0) / 2], [0, (top - h0) / 2]]);
+        for (let t = 0; t <= l + 0.01; t += l / 9) obox('tube', a[0] + d[0] * t, a[1] + d[1] * t, d, h0, top, 0.14, 0.2);
+        for (const h of [2.6, 5.2]) obox('tube', mid[0], mid[1], d, h0 + h, h0 + h + 0.1, l, 0.14);
+        continue;
+      }
+      face('hall', a[0], a[1], b[0], b[1], yc + BAND, top, 6, 6);
+      obox('lamp', mid[0] + n[0] * 0.12, mid[1] + n[1] * 0.12, d, yc + BAND - 0.05, yc + BAND + 0.06, l - 1, 0.16, 2);
+      // light boxes over the shop fronts
+      const r = [n[1], -n[0]], c = Math.floor((l - 2) / 4);
+      if (l > 12) for (let k = 0; k < c; k++) {
+        const t = (k - (c - 1) / 2) * 4, p = [mid[0] + r[0] * t + n[0] * 0.24, mid[1] + r[1] * t + n[1] * 0.24], y = yc + BAND + 0.3;
+        const i = (k * 3 + (n[0] > 0 ? 1 : n[1] > 0 ? 4 : 0)) % 8, [ta, tb] = [(i % 4) / 4, 1 - Math.floor(i / 4) / 2];
+        const [p0, p1] = [[p[0] - r[0] * 1.6, p[1] - r[1] * 1.6], [p[0] + r[0] * 1.6, p[1] + r[1] * 1.6]];
+        quad('board', [[p0[0], p0[1], y], [p1[0], p1[1], y], [p1[0], p1[1], y + 1.9], [p0[0], p0[1], y + 1.9]], [[ta, tb - 0.5], [ta + 0.25, tb - 0.5], [ta + 0.25, tb], [ta, tb]], true);
+        obox('steel', p[0] - n[0] * 0.12, p[1] - n[1] * 0.12, d, y - 0.05, y + 1.95, 3.3, 0.2);
+      }
+    }
+    yield;
+    // the roof: a flat ceiling with lamps either side of the columns' two rows, between them glass on
+    // white tube trusses that span from row to row
+    const [va, vb] = s.vault, seg = 16, rise = 4.6, depth = 2.6;
+    for (const r of great) for (const [a, b] of [[r[2], Math.min(va, r[3])], [Math.max(vb, r[2]), r[3]]]) {
+      if (b - a < 0.5) continue;
+      sheet('soffit', r[0], r[1], a, b, top, 6);
+      sheet('sheet', r[0], r[1], a, b, top + 0.5, 4);
+      for (let v = a + 3; v < b - 1; v += 6) for (let u = r[0] + 4; u < r[1] - 3; u += 7.5) box('lamp', u, v, top - 0.1, top - 0.02, 4.8, 0.3, 2);
+    }
     const arc = (k: number, lift = 0): [number, number] => {
       const t = (k / seg) * 2 - 1;
-      return [hu + t * (hx + 0.3), top + rise * (1 - t * t) + lift];
+      return [va + (vb - va) * (k / seg), top + 0.7 + rise * (1 - t * t) + lift];
     };
     for (let k = 0; k < seg; k++) {
-      const [ua, ya] = arc(k), [ub, yb] = arc(k + 1);
-      const mid = k >= 1 && k < seg - 1;
-      const l = Math.hypot(ub - ua, yb - ya), m = mid ? 2 : 4;
-      quad(mid ? 'roofglass' : 'sheet', [[ua, hv0, ya], [ub, hv0, yb], [ub, hv1, yb], [ua, hv1, ya]], [[0, 0], [l / m, 0], [l / m, (hv1 - hv0) / m], [0, (hv1 - hv0) / m]], !mid);
+      const [v, a] = arc(k), [w, b] = arc(k + 1), l = Math.hypot(w - v, b - a) / 2;
+      quad('roofglass', [[hu0, v, a], [hu1, v, a], [hu1, w, b], [hu0, w, b]], [[0, 0], [(hu1 - hu0) / 2, 0], [(hu1 - hu0) / 2, l], [0, l]]);
+      // both ends, up to the arc
+      for (const u of [hu0, hu1]) {
+        quad('roofglass', [[u, v, top], [u, w, top], [u, w, b], [u, v, a]], [[v / 2, 0], [w / 2, 0], [w / 2, (b - top) / 2], [v / 2, (a - top) / 2]]);
+        box('tube', u, v, top, a, 0.2, 0.14);
+      }
     }
-    const tube = (a: number[], b: number[], r: number) => {
-      const p = new THREE.Vector3(...(P(a[0], a[1], a[2]) as [number, number, number])), q = new THREE.Vector3(...(P(b[0], b[1], b[2]) as [number, number, number]));
-      const d = q.clone().sub(p), l = d.length();
-      const c = new THREE.CylinderGeometry(r, r, l, 8, 1, true).toNonIndexed();
-      c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(l)));
-      c.translate((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2);
-      B.tube.extra.push(c);
-    };
-    for (let v = hv0 + 4; v < hv1; v += 8) {
+    // (lower chord: deepest in the middle, meeting the upper one at the columns)
+    const dip = (k: number) => depth * (1 - ((k / seg) * 2 - 1) ** 2) + 0.35;
+    const nt = Math.round((hu1 - hu0) / 7.6);
+    for (let i = 0; i <= nt; i++) {
+      const u = hu0 + 0.5 + ((hu1 - hu0 - 1) * i) / nt;
       for (let k = 0; k < seg; k++) {
-        const [ua, ya] = arc(k, -0.25), [ub, yb] = arc(k + 1, -0.25);
-        // the lower chord hangs deepest at the middle and meets the upper one at the walls
-        const dip = (q: number) => 1.5 * (1 - ((q / seg) * 2 - 1) ** 2);
-        const la = ya - dip(k) - 0.1, lb = yb - dip(k + 1) - 0.1;
-        tube([ua, v - 0.5, ya], [ub, v - 0.5, yb], 0.09);
-        tube([ua, v + 0.5, ya], [ub, v + 0.5, yb], 0.09);
-        tube([ua, v, la], [ub, v, lb], 0.12);
-        const [a, b] = k % 2 ? [ya, lb] : [la, yb];
-        for (const o of [-0.5, 0.5]) tube([ua, v + (k % 2 ? o : 0), a], [ub, v + (k % 2 ? 0 : o), b], 0.05);
+        const [v, a] = arc(k, -0.2), [w, b] = arc(k + 1, -0.2), la = a - dip(k), lb = b - dip(k + 1);
+        for (const o of [-0.7, 0.7]) tube([u + o, v, a], [u + o, w, b], 0.1);
+        tube([u, v, la], [u, w, lb], 0.15);
+        for (const o of [-0.7, 0.7]) k % 2 ? tube([u + o, v, a], [u, w, lb], 0.06) : tube([u, v, la], [u + o, w, b], 0.06);
       }
       yield;
     }
-    for (let k = 2; k <= seg - 2; k += 2) tube([arc(k)[0], hv0, arc(k)[1] - 0.2], [arc(k)[0], hv1, arc(k)[1] - 0.2], 0.07);
-    // both ends: glass between white mullions, up to the arc
-    for (const v of [hv0, hv1]) {
-      const y1 = yc + BAND + 0.4;
-      box('tube', hu, v, y1 - 0.4, y1, 2 * hx, 0.3, 1);
-      for (let k = 0; k < seg; k++) {
-        const [ua, ya] = arc(k), [ub, yb] = arc(k + 1);
-        quad('roofglass', [[ua, v, y1], [ub, v, y1], [ub, v, yb], [ua, v, ya]], [[ua / 2, 0], [ub / 2, 0], [ub / 2, (yb - y1) / 2], [ua / 2, (ya - y1) / 2]]);
-        box('tube', ua, v, y1, ya, 0.14, 0.2, 1);
-      }
-      for (const h of [2.6, 5.2, 7.8]) box('tube', hu, v, y1 + h, y1 + h + 0.1, 2 * hx, 0.14, 1);
-    }
-    // the slab's edge at both ends
-    for (const v of [hv0 - 0.15, hv1 + 0.02]) box('sheet', hu, v, y0, yc - 0.02, 2 * hx, 0.24, 4);
+    for (let k = 0; k <= seg; k += 2) tube([hu0, arc(k)[0], arc(k)[1] - 0.15], [hu1, arc(k)[0], arc(k)[1] - 0.15], 0.08);
+    for (const v of [va, vb]) box('tube', (hu0 + hu1) / 2, v, top - 0.5, top + 0.75, hu1 - hu0, 0.8);
+    // the slab's edges where the hall ends in the open
+    for (const { a, b, n } of rim) if (n[1]) box('sheet', (a[0] + b[0]) / 2, a[1] - n[1] * 0.13, y0, yc - 0.02, Math.abs(b[0] - a[0]), 0.24, 4);
     yield;
 
-    // --- the shut doors into the building beside
+    // --- the shut doors into the building beside, across the end of their passage
     for (const [, u, v] of s.shut) {
-      const sg = u > hu ? -1 : 1;
+      const r = s.rooms.find((q) => v > q[2] && v < q[3] && u > q[0] - 0.5 && u < q[1] + 0.5), sg = r && u > (r[0] + r[1]) / 2 ? -1 : 1;
       box('steel', u + sg * 0.06, v, yc, yc + 2.6, 0.12, 5.4);
       for (const o of [-1.95, -0.65, 0.65, 1.95]) box('glass', u + sg * 0.14, v + o, yc + 0.1, yc + 2.45, 0.05, 1.2);
       for (const o of [-1.4, -1.2, 1.2, 1.4]) box('tube', u + sg * 0.2, v + o, yc + 0.8, yc + 1.5, 0.05, 0.05);
@@ -774,11 +958,7 @@ export class SurfaceStations {
       const [du, dv] = e.dir;
       // along the climb (l) and across it (w), from the foot
       const at = (l: number, w: number): [number, number] => [e.foot[0] + du * l - dv * w, e.foot[1] + dv * l + du * w];
-      const ob = (k: Key, l: number, w: number, a: number, b: number, dl: number, dw: number, m = 1) => {
-        const [u, v] = at(l, w);
-        if (Math.abs(du) > 0.5) box(k, u, v, a, b, dl, dw, m);
-        else box(k, u, v, a, b, dw, dl, m);
-      };
+      const ob = (k: Key, l: number, w: number, a: number, b: number, dl: number, dw: number, m = 1) => obox(k, ...at(l, w), e.dir, a, b, dl, dw, m);
       const wide = e.hw > 4;
       const up = yc / e.flights;
       const len = e.flights * e.run + (e.flights - 1) * e.landing;
@@ -823,6 +1003,7 @@ export class SurfaceStations {
           for (const q of [-w, w]) {
             ob('glass', l1 + e.landing / 2, q, b + 0.1, b + 1.05, e.landing, 0.03);
             ob('steel', l1 + e.landing / 2, q, b + 1.05, b + 1.12, e.landing, 0.08);
+            if (!wide && q > 0) quad('canopy', [[...at(l1, -w), b + 2.8], [...at(l1 + e.landing, -w), b + 2.8], [...at(l1 + e.landing, w), b + 2.8], [...at(l1, w), b + 2.8]], [[0, 0], [1, 0], [1, 2], [0, 2]]);
             if (!wide) for (const o of [0.3, e.landing - 0.3]) ob('steel', l1 + o, q - Math.sign(q) * 0.3, 0, b - 0.4, 0.22, 0.22);
           }
         }
@@ -833,12 +1014,7 @@ export class SurfaceStations {
         ob('ripple', (l0 + len) / 2, 0, yt, yt + 0.12, len - l0, 2 * w, 4);
         ob('sheet', (l0 + len) / 2, 0, yt + 0.12, yt + 1.5, len - l0, 2 * w + 0.4, 4);
         for (const q of [-w + 0.7, w - 0.7]) for (const l of [4.5, 13.5, 22.5]) {
-          const [x, z] = onMap(s, ...at(l, q));
-          const c = new THREE.CylinderGeometry(0.62, 0.62, yt, 24, 1).toNonIndexed();
-          const t = c.getAttribute('uv') as THREE.BufferAttribute;
-          for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) * 3, (t.getY(i) * yt) / 1.2);
-          c.translate(x, yt / 2, z);
-          B.granite.extra.push(c);
+          pillar('granite', ...at(l, q), 0.62, 0, yt, 1.2);
         }
         for (let l = l0 + 2; l < len; l += 4) for (const q of [-4, 0, 4]) ob('lamp', l, q, yt - 0.05, yt + 0.01, 0.35, 0.35, 0.4);
         const nm = this.mat(`name|${s.name}`, () => lit(nameTex(s.name, def.en || s.name), 0.5, { roughness: 0.5 }));
@@ -850,29 +1026,33 @@ export class SurfaceStations {
         g.add(m);
         ob('steel', l0 - 0.12, 0, yt - 0.3, yt + 2.1, 0.2, 12.4);
       }
-      // the footbridge: slab, roof, lamps, posts clear of the tracks
-      let p = at(len, 0);
-      e.way.forEach((w, i) => {
-        const l = Math.hypot(w[0] - p[0], w[1] - p[1]) || 1, d = [(w[0] - p[0]) / l, (w[1] - p[1]) / l];
-        const h = e.bridge;
-        const a = i ? -h : 0, b = i + 1 < e.way.length ? h : 0;
-        const c = [(p[0] + w[0]) / 2 + (d[0] * (a + b)) / 2, (p[1] + w[1]) / 2 + (d[1] * (a + b)) / 2];
-        const L = l + b - a, along = Math.abs(d[0]) > 0.5;
-        const seg2 = (k: Key, y1: number, y2: number, width: number, m = 1, off = 0) => box(k, c[0] + (along ? 0 : off), c[1] + (along ? off : 0), y1, y2, along ? L : width, along ? width : L, m);
-        seg2('concrete', yc - 0.55, yc - 0.03, 2 * h + 0.2, 4);
-        seg2('sheet', yc + 3.35, yc + 3.6, 2 * h + 0.7, 4);
-        seg2('lamp', yc + 3.27, yc + 3.34, 0.18, 2);
-        for (let q = 12; q < l - 6; q += 22) {
-          const [u, v] = [p[0] + d[0] * q, p[1] + d[1] * q];
-          if (v > s.walls[0][2] - 9) continue; // the yard's tracks
-          for (const o of [-h + 0.5, h - 0.5]) box('concrete', along ? u : u + o, along ? v + o : v, 0, yc - 0.5, 0.6, 0.6, 4);
-          box('concrete', u, v, yc - 1.1, yc - 0.5, along ? 0.8 : 2 * h, along ? 2 * h : 0.8, 4);
-        }
-        p = [w[0], w[1]];
-      });
+      yield;
+    }
+    // the footbridges: slab, roof, lamps, posts clear of the tracks
+    for (const { a, b, h, stair } of legs) {
+      if (stair) continue;
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const part = (k: Key, y1: number, y2: number, width: number, m = 1) => obox(k, c[0], c[1], d, y1, y2, l + h, width, m);
+      part('concrete', yc - 0.55, yc - 0.03, 2 * h + 0.2, 4);
+      part('sheet', yc + 3.35, yc + 3.6, 2 * h + 0.7, 4);
+      part('lamp', yc + 3.27, yc + 3.34, 0.18, 2);
+      const n = Math.max(1, Math.round(l / 22));
+      for (let k = 0; k < n; k++) {
+        const q = (l * (k + 0.5)) / n, u = a[0] + d[0] * q, v = a[1] + d[1] * q;
+        if (v > s.walls[0][2] - 9) continue; // the yard's tracks
+        for (const o of [-h + 0.5, h - 0.5]) obox('concrete', u - d[1] * o, v + d[0] * o, d, 0, yc - 0.5, 0.6, 0.6, 4);
+        obox('concrete', u, v, d, yc - 1.1, yc - 0.5, 0.8, 2 * h, 4);
+      }
       yield;
     }
 
+    const bg = boards.geometry();
+    boards.free();
+    if (bg) {
+      const m = new THREE.Mesh(bg, this.mat(`tracks|${s.name}`, () => { const q = lit(trackTex(s.name), 0.75, { roughness: 0.4 }); q.side = THREE.DoubleSide; return q; }));
+      m.name = 'tracks';
+      g.add(m);
+    }
     // --- meshes
     for (const k of KEYS) {
       const geo = B[k].geometry();
