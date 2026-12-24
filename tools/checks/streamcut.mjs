@@ -48,6 +48,11 @@ await p.evaluate((only) => {
       S.group.visible = true;
       return a.some((v, i) => Math.abs(v - b[i]) > 3);
     },
+    // (between two sections: not under the eye, which would see the top of his head)
+    stand(q) {
+      const c = S.streams[q.k].c, a = q.i * 13;
+      __kta.teleport(c[a + 13], c[a + 14]);
+    },
     piece: (q) => S.pieces.find((o) => o.k === q.k && q.i >= o.a && q.i < o.b),
   };
 }, (process.env.ONLY ?? '').split(',').filter(Boolean).map(Number));
@@ -62,7 +67,7 @@ for (const k of ks) {
     const own = CUT.mid.filter((q) => q.k === k);
     const d = (q) => Math.hypot(q.x - at[0], q.z - at[1]);
     const q = at ? own.reduce((a, b) => (d(b) < d(a) ? b : a)) : own[own.length >> 1];
-    __kta.teleport(q.x, q.z);
+    CUT.stand(q);
     const S = __kta.streams, o = CUT.piece(q), t0 = performance.now();
     let f = 0, stands = -1, open = -1, all = -1, late = 0;
     const under = new Map();
@@ -96,7 +101,7 @@ if (!at) {
         const q = own[i];
         if (!last || Math.hypot(q.x - last.x, q.z - last.z) > 110) {
           last = q;
-          __kta.teleport(q.x, q.z);
+          CUT.stand(q);
           await S.buildNow(q.x, q.z);
           for (let j = 0; j < 3; j++) await new Promise(requestAnimationFrame);
           const reach = Math.max(...S.pieces.filter((p) => p.loft).map((p) => Math.hypot(p.x - q.x, p.z - q.z)));
