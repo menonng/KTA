@@ -1075,6 +1075,18 @@ impl Crowd {
     }
 
     /// Put agent `i` on a walkway point 25..200 m from `c` and out of sight. False if none found.
+    /// How many of the people who could be at `p` are, 0..1: by the shops and station exits within
+    /// some 25 m, and company standing there. A back lane has a fifth of a shopping street's.
+    fn pull(&self, p: P2) -> f32 {
+        if self.doors.is_empty() {
+            return 1.0;
+        }
+        let (cx, cz) = dcell(p);
+        let doors: usize = (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (cx + dx, cz + dz))).filter_map(|k| self.dgrid.get(&k)).map(|l| l.len()).sum();
+        let near = self.company_near(p, 35.0);
+        (0.2 + 0.045 * doors as f32 + if near { 0.4 } else { 0.0 }).min(1.0)
+    }
+
     fn respawn(&mut self, i: usize, c: P2) -> bool {
         if self.sgrid.is_empty() {
             return false;
@@ -1103,7 +1115,7 @@ impl Crowd {
             return true;
         }
         let mut fallback = None;
-        for _ in 0..32 {
+        for n in 0..32 {
             // a point in the ring (even over its area), then a walkway segment in its square
             let r = (25.0f32 * 25.0 + rng(&mut self.seed) * (UNSEEN * UNSEEN - 25.0 * 25.0)).sqrt();
             let th = rng(&mut self.seed) * std::f32::consts::TAU;
@@ -1118,6 +1130,10 @@ impl Crowd {
             let p = [pts[seg][0] + (pts[seg + 1][0] - pts[seg][0]) * t, pts[seg][1] + (pts[seg + 1][1] - pts[seg][1]) * t];
             let d = dist(p, c);
             if !(25.0..UNSEEN).contains(&d) {
+                continue;
+            }
+            // (more of them where the shops are; anywhere rather than nowhere)
+            if n < 22 && rng(&mut self.seed) > self.pull(p) {
                 continue;
             }
             // (nobody starts out on a roadway: a junction, a footway drawn along a street)
@@ -1954,6 +1970,24 @@ mod tests {
         }
         let near = (0..40).filter(|&i| c.out[i * 4] < PARKED && dist([c.out[i * 4], c.out[i * 4 + 1]], me) < UNSEEN).count();
         assert!(near >= 36, "only {near} of 40 near the player");
+    }
+
+    #[test]
+    fn more_people_where_the_shops_are() {
+        let road = |z: f32| crate::data::Road { pts: vec![[-300.0, z], [300.0, z]], kind: road::PEDESTRIAN, width: 6.0, name: 0 };
+        let m = MapData { roads: vec![road(0.0), road(120.0)], ..Default::default() };
+        let mut c = Crowd::new(&m, 80, 5);
+        c.set_doors((0..120).map(|k| Door { p: [k as f32 * 5.0 - 300.0, 5.0], kind: DOOR_SHOP }).collect());
+        let me = [0.0, 60.0];
+        c.set_view([900.0, 60.0], [1.0, 0.0]);
+        for a in c.agents.iter_mut() {
+            a.away = true;
+        }
+        for _ in 0..200 {
+            c.step(0.05, Some(me));
+        }
+        let on = |z: f32| (0..80).filter(|&i| (c.out[i * 4 + 1] - z).abs() < 20.0).count();
+        assert!(on(0.0) > 2 * on(120.0) && on(120.0) > 2, "{} by the shops, {} in the back lane", on(0.0), on(120.0));
     }
 
     #[test]

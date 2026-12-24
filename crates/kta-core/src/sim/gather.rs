@@ -361,6 +361,11 @@ impl Crowd {
         None
     }
 
+    /// Whether company stands (or would) within `r` m of `p`.
+    pub(super) fn company_near(&self, p: P2, r: f32) -> bool {
+        self.gather.spots.iter().any(|s| dist(s.p, p) < r)
+    }
+
     /// Who stands where (render: what they do there): agent, kind, place, company, 4 numbers each.
     pub fn gathered(&self) -> Vec<f32> {
         let mut v = Vec::new();
