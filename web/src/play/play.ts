@@ -196,7 +196,7 @@ export class Play {
   /** Riding a subway car (sheltered too, but a fist fight can still break out). */
   riding = false;
   /** Where the police last saw the player (they search there while the player is out of sight below ground). */
-  private lastSeen = { x: 0, y: 0, z: 0 };
+  private lastSeen = { x: 0, z: 0 };
   /** Where the helicopter's searchlight points. */
   heliAim = { x: 0, z: 0 };
   /** Tased: on the ground, unable to move, for this long (s). */
@@ -1270,7 +1270,7 @@ export class Play {
 
   /** The police are told where the player is (or is heading) while out of their sight. */
   tipOff(x: number, z: number) {
-    this.lastSeen = { x, y: 0, z };
+    this.lastSeen = { x, z };
     this.unseen = 0;
   }
 
@@ -1959,42 +1959,19 @@ export class Play {
   private spawnPolice(px: number, pz: number, near = false) {
     // A lane point in a ring round the player (out of sight, not too far to arrive); after a
     // fresh 112 call the nearest patrol is already close by.
-    // On his level: a chase along an elevated expressway starts on it, not in the street below
-    // (from the street when his has no lane near: a roof, a footbridge).
-    const spots: [number, number, number, number][] = [];
-    const onDeck: typeof spots = [];
+    const spots: [number, number, number][] = [];
     const r0 = near ? 30 : 55, r1 = near ? 75 : 120;
     for (const L of this.d.traffic.lanes) {
       if (L.busOnly || L.tunnel) continue;
       for (let i = 0; i + 3 < L.pts.length; i += 2) {
         const x = L.pts[i], z = L.pts[i + 1];
         const dd = Math.hypot(x - px, z - pz);
-        if (dd < r0 || dd > r1) continue;
-        const y = L.ys?.[i >> 1] ?? 0;
-        if (Math.abs(y) < 0.3) spots.push([x, z, Math.atan2(L.pts[i + 2] - x, L.pts[i + 3] - z), 0]);
-        else if (level.same(y, this.lastSeen.y)) onDeck.push([x, z, Math.atan2(L.pts[i + 2] - x, L.pts[i + 3] - z), y]);
+        if (dd > r0 && dd < r1) spots.push([x, z, Math.atan2(L.pts[i + 2] - x, L.pts[i + 3] - z)]);
       }
     }
-    const from = Math.abs(this.lastSeen.y) > 2.5 && onDeck.length ? onDeck : spots;
-    if (!from.length) return;
-    const [x, z, yaw, y] = from[Math.floor(Math.random() * from.length)];
-    this.police.push({ t: 0, x, y, z, yaw, color: POLICE_COLOR, route: 1, v: 6, steer: 0, stuck: 0, back: 0, seen: 0, seed: Math.random() });
-  }
-
-  /** What holds a police car: the walls of the street, or of the ramp or deck it is on. */
-  private holdPolice(p: Car) {
-    const last = this.lastAt.get(p) ?? [p.x, p.z];
-    const k = this.d.game.vehicle_deck(last[0], last[1], p.x, p.z, p.y ?? 0, CAR_HALF[p.t][0] * 0.95);
-    if (!(k[3] > 0)) {
-      if (p.y) Object.assign(p, { y: 0, pitch: 0 });
-      this.walls(p);
-      return;
-    }
-    const want = Math.hypot(p.x - last[0], p.z - last[1]), got = Math.hypot(k[0] - last[0], k[1] - last[1]);
-    if (got > 0.01) p.pitch = Math.max(-0.3, Math.min(0.3, Math.atan2((k[2] - (p.y ?? 0)) * Math.sign(p.v || 1), got)));
-    if (want - got > 0.02) p.v *= 1 - 0.85 * Math.min(1, (want - got) / want);
-    [p.x, p.z, p.y] = [k[0], k[1], k[2]];
-    this.lastAt.set(p, [p.x, p.z]);
+    if (!spots.length) return;
+    const [x, z, yaw] = spots[Math.floor(Math.random() * spots.length)];
+    this.police.push({ t: 0, x, z, yaw, color: POLICE_COLOR, route: 1, v: 6, steer: 0, stuck: 0, back: 0, seen: 0, seed: Math.random() });
   }
 
   private policeAI(p: Car, dt: number, tx: number, tz: number) {
@@ -2018,7 +1995,7 @@ export class Play {
       const th = p.v < vt - 0.5 ? 1 : p.v > vt + 0.5 ? -1 : 0;
       this.drive(p, dt, th, Math.max(-1, Math.min(1, err * 2)), vt === 0 && Math.abs(p.v) > 2);
     }
-    this.holdPolice(p);
+    this.walls(p);
     for (const o of [...this.d.traffic.cars]) this.bump(p, o);
     for (const o of this.wrecks) this.bump(p, o);
     for (const o of this.police) if (o !== p) this.bump(p, o);
@@ -2258,7 +2235,7 @@ export class Play {
     // Below ground (station, black market) the street police cannot see or reach the player:
     // they search where they last saw them, and the stars fade as usual.
     const hidden = this.d.game.underground() || this.sheltered || pv[1] < -2;
-    if (!hidden) this.lastSeen = { x: px, y: this.car ? (this.car.y ?? 0) : pv[1], z: pz };
+    if (!hidden) this.lastSeen = { x: px, z: pz };
     const qx = hidden ? this.lastSeen.x : px, qz = hidden ? this.lastSeen.z : pz;
     const wantN = this.stars;
     const rush = this.rushT > 0;
@@ -2271,7 +2248,7 @@ export class Play {
       if (p.crew) {
         // Officers out: the car waits where it stopped (it can still be pushed about).
         this.drive(p, dt, 0, 0, true);
-        this.holdPolice(p);
+        this.walls(p);
         p.crewT = (p.crewT ?? 0) + dt;
         if (far > 160) {
           // Left far behind: the crew is simply gone with the car.
@@ -2283,14 +2260,14 @@ export class Play {
       if (this.stars === 0 || i >= Math.max(wantN, 0) + 1) {
         // Off duty: drive away and vanish out of range.
         this.drive(p, dt, 0.6, 0, false);
-        this.holdPolice(p);
+        this.walls(p);
         if (far > 140) this.police.splice(i, 1);
         continue;
       }
       this.policeAI(p, dt, qx, qz);
-      if (!hidden && far < 70 && game.camera_clear(p.x, (p.y ?? 0) + 1.3, p.z, px, (c ? (c.y ?? 0) : pv[1]) + 1.3, pz) > 0.98) seen = true;
+      if (!hidden && far < 70 && game.camera_clear(p.x, 1.3, p.z, px, (c ? (c.y ?? 0) : pv[1]) + 1.3, pz) > 0.98) seen = true;
       // Stopped close to the player: the crew gets out (not again right after getting back in).
-      if (!hidden && Math.abs(p.v) < 1.5 && far < 16 && level.same(p.y, c ? (c.y ?? 0) : pv[1], 6) && (p.crewT ?? 99) > 6 && (!c || Math.abs(c.v) < 3)) this.crewOut(p);
+      if (!hidden && Math.abs(p.v) < 1.5 && far < 16 && (p.crewT ?? 99) > 6 && (!c || Math.abs(c.v) < 3)) this.crewOut(p);
     }
     if (this.officersStep(dt, px, pz, c, hidden)) seen = true;
     if (this.gearStep(dt, px, pz, !c, hidden)) seen = true;
@@ -2345,14 +2322,6 @@ export class Play {
   }
 
   // ------------------------------------------------------------------ officers on foot
-  /** Where a policeman at (x, z), feet at `y`, stands: [x, z, floor] on the deck or ramp he is on, else in the street. */
-  private footing(x: number, z: number, y: number): ArrayLike<number> {
-    const { game } = this.d;
-    if (Math.abs(game.level_y(x, z, y, 0.8)) > 0.2) return level.put(x, z, y);
-    const r = game.resolve_circle(x, z, 0.3);
-    return [r[0], r[1], game.ground_y(r[0], r[1])];
-  }
-
   private crewOut(p: Car) {
     const n = this.stars >= 2 ? 2 : 1;
     const [hw] = CAR_HALF[p.t];
@@ -2360,8 +2329,8 @@ export class Play {
       // Driver out of the left door, partner out of the right.
       const side = k === 0 ? 1 : -1;
       const [x, z] = world(p, side * (hw + 0.45), 0.25);
-      const r = this.footing(x, z, p.y ?? 0);
-      this.officers.push({ x: r[0], y: r[2], z: r[1], yaw: p.yaw + side * Math.PI / 2, v: 0, u: Math.random(), seed: (p.seed ?? 0.5) * 7 + k * 0.37, scale: 0.94 + 0.05 * k, car: p, side, home: false });
+      const r = this.d.game.resolve_circle(x, z, 0.3);
+      this.officers.push({ x: r[0], y: this.d.game.ground_y(r[0], r[1]), z: r[1], yaw: p.yaw + side * Math.PI / 2, v: 0, u: Math.random(), seed: (p.seed ?? 0.5) * 7 + k * 0.37, scale: 0.94 + 0.05 * k, car: p, side, home: false });
     }
     p.crew = n;
     p.v = 0;
@@ -2418,7 +2387,7 @@ export class Play {
       if (c) cars.push(c);
       for (const k of cars) {
         const [hw, hl] = CAR_HALF[k.t];
-        if (Math.abs(k.x - o.x) > hl + 1 || Math.abs(k.z - o.z) > hl + 1 || !level.same(k.y, o.y)) continue;
+        if (Math.abs(k.x - o.x) > hl + 1 || Math.abs(k.z - o.z) > hl + 1) continue;
         const [lx, lz] = local(k, o.x, o.z);
         const ex = hw + 0.3 - Math.abs(lx), ez = hl + 0.3 - Math.abs(lz);
         if (ex <= 0 || ez <= 0) continue;
@@ -2426,8 +2395,10 @@ export class Play {
         o.x = wx;
         o.z = wz;
       }
-      const r = this.footing(o.x, o.z, o.y);
-      [o.x, o.z, o.y] = [r[0], r[1], r[2]];
+      const r = game.resolve_circle(o.x, o.z, 0.3);
+      o.x = r[0];
+      o.z = r[1];
+      o.y = game.ground_y(o.x, o.z);
       if (!o.home && dist < 35) seen = true;
     }
     return seen;

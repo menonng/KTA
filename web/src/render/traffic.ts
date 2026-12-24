@@ -150,36 +150,9 @@ interface Mover {
   path?: number[];
   /** Stopping for people on a crossing. */
   yielding?: boolean;
-  /** Seconds the player has been in its way, horns sounded for that, and when the next one is due. */
-  heldUp?: number;
-  horns?: number;
-  hornAt?: number;
   /** Pull up with the car's middle at distance `s` of lane `lane` (a taxi at the kerb). */
   pull?: { lane: number; s: number };
 }
-
-/** A horn sounded: where, by what vehicle, and how (0 a tap, 1 two taps, 2 long, 3 twice as long). */
-export interface Honk {
-  x: number;
-  z: number;
-  y: number;
-  t: number;
-  /** Whose (its horn has its own pitch). */
-  seed: number;
-  kind: number;
-}
-
-/** Patience of a driver whose way the player blocks. Estimates, not measured. */
-const HONK = {
-  /** Seconds held up before the first tap; people on a crossing have the right of way. */
-  first: 1.3,
-  crossing: 5,
-  /** Seconds from each horn to the next: two taps, long, longer, then now and again. */
-  then: [2.6, 3.2, 4.5, 6.5],
-  /** Times slower: a bus driver; and once he has sounded it `tired` times. */
-  bus: 1.3,
-  tired: 7,
-};
 
 /** A moving car of the traffic simulation (buses carry their stop state). */
 export type TrafficCar = Mover;
@@ -389,8 +362,6 @@ export class Traffic {
   crossers: Float32Array | null = null;
   crosserCount = 0;
   private onBend = Array.from({ length: 12 }, () => ({ x: 0, z: 0, dx: 0, dz: 0 }));
-  /** Horns sounded since audio/street.ts last emptied this (it holds the last few). */
-  readonly honks: Honk[] = [];
   /** Debug: how often a car began to stop for people on a crossing. */
   yields = 0;
 
@@ -1071,70 +1042,10 @@ export class Traffic {
         c.stuck = 0;
       }
       c.ghost -= dt;
-      if (c.blockedBy === -2 || c.heldUp) this.horn(c, dt, i);
       (c as Mover & { roll?: number }).roll = (((c as Mover & { roll?: number }).roll ?? 0) + c.v * dt) % 1000;
       if (c.way) c.way.gone += c.v * dt;
       this.advance(c, c.v * dt, px, pz);
     }
-  }
-
-  /** A driver with the player in his way: brakes and waits (above), and sounds the horn, a tap first
-   * and longer each time. Not while something else holds him, nor at a player who only follows
-   * the traffic himself (a car driving on, or queueing behind another). */
-  private horn(c: Mover, dt: number, i: number) {
-    const was = this.was, calm = 0.75 + hh(i, 7) * 0.7;
-    const waits = c.held || (c.dwell ?? 0) > 0 || !!c.terminus || !!c.pull || c === this.rider || c.t === T.bicycle || c.t === T.ttareungi;
-    const slow = c.v < 2 && was.vx * was.vx + was.vz * was.vz < 9;
-    if (c.blockedBy !== -2 || waits || !slow || (this.playerBox[0] > 0.6 && this.queues())) {
-      // Stepped out right before it: a tap with the brakes.
-      if (c.blockedBy === -2 && !waits && !c.horns && this.playerBox[0] < 0.6 && c.v > 5 && (c as Mover & { gap: number }).gap < (c.v * c.v) / 12) this.sound(c, i, 1);
-      // Out of the way again: soon forgotten.
-      else if (c.blockedBy !== -2 || waits) c.heldUp = Math.max(0, (c.heldUp ?? 0) - dt * 2);
-      if (!c.heldUp) c.horns = c.hornAt = 0;
-      return;
-    }
-    c.heldUp = (c.heldUp ?? 0) + dt;
-    const n = c.horns ?? 0;
-    if (!n && !c.hornAt) c.hornAt = (c.yielding ? HONK.crossing : HONK.first) * calm * (c.t === T.bus ? HONK.bus : 1);
-    if (c.heldUp < c.hornAt!) return;
-    this.sound(c, i, Math.min(n, 3));
-  }
-
-  private sound(c: Mover, i: number, kind: number) {
-    const n = (c.horns = (c.horns ?? 0) + 1);
-    c.heldUp ??= 0;
-    c.heldUp = Math.max(c.heldUp, 0.01);
-    c.hornAt = c.heldUp + HONK.then[Math.min(n, 4) - 1] * (0.8 + hh(i, n) * 0.5) * (n > HONK.tired ? 2 : 1);
-    if (this.honks.length > 7) this.honks.shift();
-    this.honks.push({ x: c.x, z: c.z, y: c.y, t: c.t, seed: i, kind });
-  }
-
-  /** Is the player's car itself behind one that stands? */
-  private queues(): boolean {
-    const { x, z } = this.was, sn = Math.sin(this.playerYaw), cs = Math.cos(this.playerYaw);
-    return this.cars.some((o) => {
-      const dx = o.x - x, dz = o.z - z, on = dx * sn + dz * cs;
-      return on > 1 && on < 12 && Math.abs(dx * cs - dz * sn) < 1.8 && o.v < 1.5;
-    });
-  }
-
-  /** How far (m, at most `reach`) from a point to the middle of the nearest lane on the street; Infinity: none so near. */
-  laneNear(x: number, z: number, reach = 6): number {
-    const cx = Math.floor(x / SPAWN_CELL), cz = Math.floor(z / SPAWN_CELL);
-    let best = reach * reach;
-    const seen = new Set<number>();
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const id of this.cellPieces.get(cellKey(cx + i, cz + j)) ?? []) seen.add(this.pieceLane[id]);
-    for (const li of seen) {
-      const { pts: p, ys } = this.lanes[li];
-      for (let k = 0; k + 3 < p.length; k += 2) {
-        if (ys && Math.abs(ys[k >> 1]) > STREET) continue;
-        const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], rx = x - p[k], rz = z - p[k + 1];
-        const t = Math.max(0, Math.min(1, (rx * dx + rz * dz) / (dx * dx + dz * dz || 1)));
-        const d = (rx - dx * t) ** 2 + (rz - dz * t) ** 2;
-        if (d < best) best = d;
-      }
-    }
-    return best < reach * reach ? Math.sqrt(best) : Infinity;
   }
 
   /** Behind `o`, which comes into the same lane from another: a car's length and more by the time the

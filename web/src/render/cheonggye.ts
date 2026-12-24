@@ -22,7 +22,6 @@ import { SURFACE } from './surface';
 export interface DowntownData {
   cheonggye: { centre: number[][]; bridges: number[][]; stones: number[][]; steps: number[][] };
   deoksu: { wall: [number, number][]; gate: [number, number][] };
-  gyeongbok?: { walls: [number, number][][]; lawns: [number, number][][] };
 }
 
 let cached: Promise<DowntownData | null> | null = null;
@@ -193,11 +192,7 @@ export function buildCheonggye(d: DowntownData, group: THREE.Group): Channel {
     // long enough to span the channel where it crosses
     let best = S[0];
     for (const q of S) if (Math.hypot(q.x - cx, q.z - cz) < Math.hypot(best.x - cx, best.z - cz)) best = q;
-    // its railings stand over the channel only (the mapped line runs on into the streets either side)
-    const mx = best.x + (best.nx * (best.wl - best.wr)) / 2 - cx, mz = best.z + (best.nz * (best.wl - best.wr)) / 2 - cz;
-    const mid = mx * ux + mz * uz, half = Math.min((best.wl + best.wr) / 2 / Math.max(0.5, Math.abs(best.nx * ux + best.nz * uz)) + 0.4, Math.max(l, best.wl + best.wr + 2) / 2);
-    const rail = [mid - half, mid + half];
-    return { cx, cz, ux, uz, hl: Math.max(l, best.wl + best.wr + 2) / 2, hw: w / 2, rail };
+    return { cx, cz, ux, uz, hl: Math.max(l, best.wl + best.wr + 2) / 2, hw: w / 2 };
   });
   const onDeck = (x: number, z: number, pad: number) =>
     decks.some((b) => {
@@ -322,9 +317,9 @@ export function buildCheonggye(d: DowntownData, group: THREE.Group): Channel {
       for (const sd of [-1, 1]) {
         // along the deck's side, over the channel only
         const ox = -b.uz * b.hw * sd, oz = b.ux * b.hw * sd;
-        const a: [number, number, number] = [b.cx + ox + b.ux * b.rail[0], 0, b.cz + oz + b.uz * b.rail[0]];
-        const c: [number, number, number] = [b.cx + ox + b.ux * b.rail[1], 0, b.cz + oz + b.uz * b.rail[1]];
-        handrail(hand, [[a[0], Y.coping + RAIL_H, a[2]], [-b.uz, 0, b.ux], [c[0], Y.coping + RAIL_H, c[2]], [-b.uz, 0, b.ux]], [0, b.rail[1] - b.rail[0]]);
+        const a: [number, number, number] = [b.cx + ox - b.ux * b.hl, 0, b.cz + oz - b.uz * b.hl];
+        const c: [number, number, number] = [b.cx + ox + b.ux * b.hl, 0, b.cz + oz + b.uz * b.hl];
+        handrail(hand, [[a[0], Y.coping + RAIL_H, a[2]], [-b.uz, 0, b.ux], [c[0], Y.coping + RAIL_H, c[2]], [-b.uz, 0, b.ux]], [0, b.hl * 2]);
         railGeo.add(
           [
             [a[0], Y.coping + RAIL_H, a[2]],
@@ -332,10 +327,10 @@ export function buildCheonggye(d: DowntownData, group: THREE.Group): Channel {
             [c[0], Y.coping + RAIL_H, c[2]],
             [c[0], Y.coping, c[2]],
           ],
-          [0, 0, (b.rail[1] - b.rail[0]) / 0.12, (b.rail[1] - b.rail[0]) / 0.12],
+          [0, 0, (b.hl * 2) / 0.12, (b.hl * 2) / 0.12],
           [0, 1, 0, 1],
         );
-        out.obstacles.push((a[0] + c[0]) / 2, (a[2] + c[2]) / 2, Math.atan2(b.ux, b.uz), 0.1, (b.rail[1] - b.rail[0]) / 2, 1.3);
+        out.obstacles.push(b.cx + ox, b.cz + oz, Math.atan2(b.ux, b.uz), 0.1, b.hl, 1.3);
       }
     }
     if (deckGeo.length) {

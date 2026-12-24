@@ -2,7 +2,6 @@
 //! simulation. Compiled to WASM for the web client and tested natively.
 
 pub mod campus;
-pub mod channel;
 pub mod cellgrid;
 pub mod climb;
 pub mod complex;
@@ -17,9 +16,7 @@ pub mod marks;
 pub mod mesh;
 pub mod overroad;
 pub mod passage;
-pub mod realuse;
 pub mod roadclear;
-pub mod riverdeck;
 pub mod roadlevel;
 pub mod lanes;
 pub mod level;
@@ -37,15 +34,12 @@ pub mod station_linkplan;
 pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
-pub mod station_shape;
-pub mod station_surface;
 pub mod storey;
 pub mod stream;
 pub mod streets;
 pub mod streetwall;
 pub mod subway;
 pub mod terrain;
-pub mod groundfloor;
 pub mod hill;
 
 use data::MapData;
@@ -118,9 +112,6 @@ pub struct World {
     pub levels: Levelled,
     /// The player walks a road off the ground (a ramp, a deck, a cutting).
     pub on_level: bool,
-    /// Falling into a stream's channel: from what height, how fast; how far the last landing was.
-    fall: (f32, f32),
-    fell: f32,
     /// What the player drives set his height this frame (`carry_player`): the step leaves it.
     carried: bool,
     /// Low byte of every building's facade seed (crate::complex: an apartment block's carries its
@@ -144,8 +135,6 @@ pub struct World {
     foot_ix: geom::FastMap<(i32, i32), Vec<u32>>,
     /// The small steps of a hillside pilot zone (crate::hill, `set_hill`).
     pub hill: Option<hill::Hill>,
-    /// Terraces and steps of the landmarks (`add_decks`): corners, bounds, height (the land's scale).
-    decks: Vec<([geom::P2; 4], [f32; 4], f32)>,
     /// Buildings a hand-built landmark stands in for (crate::campus, `set_campus`): not meshed,
     /// no facade kit or props; their walls still collide. Empty until then.
     pub hidden: Vec<bool>,
@@ -262,16 +251,10 @@ impl WorldBoot {
     pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<WorldBoot, data::ParseError> {
         let s = prof::span("0 parse");
         let mut map = data::parse(bytes)?;
-        subway::learn_exit_signs(&mut map);
         drop(s);
         let s = prof::span("0 lift+settle");
         subway::strip_above_buildings(&mut map);
         subway::densify_above_tracks(&mut map);
-        for (i, e) in riverdeck::untagged(&map) {
-            if let Some(x) = map.road_ext.get_mut(i) {
-                *x = e;
-            }
-        }
         let lifted = overroad::lift(&mut map);
         streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
@@ -288,42 +271,6 @@ impl WorldBoot {
         self.map.land = Some(std::sync::Arc::new(t));
     }
 
-    /// The stations with a plan of their real shape (crate::station_shape), before the stages run.
-    /// Returns what was wrong with those that could not be read.
-    pub fn set_stations(&mut self, text: &str) -> Vec<String> {
-        let (list, bad) = station_shape::read_good(text);
-        self.lifted.extend(station_surface::settle(&mut self.map, &list));
-        station_shape::set_plans(&mut self.map, list);
-        bad
-    }
-
-    /// `set_stations` for the check programs (`station_shape::plans_for_check`).
-    pub fn plans_for_check(&mut self, tiles_dir: &str) {
-        station_shape::lay_for_check(&mut self.map, tiles_dir);
-    }
-
-    /// The buildings' real uses (crate::realuse, rows of x, z, class), before the stages run.
-    /// Returns how many buildings got one.
-    pub fn set_real_uses(&mut self, flat: &[f32]) -> usize {
-        realuse::apply(&mut self.map, flat)
-    }
-
-    /// The grounds, squares and forecourts with no utility poles (a corner count, then x, z of
-    /// each corner, one outline after the other), before the stages run.
-    pub fn set_grounds(&mut self, flat: &[f32]) {
-        self.map.grounds = realuse::outlines(flat);
-    }
-
-    /// The streams' channels (crate::channel), before the stages run and after `set_land`: what
-    /// stands in them at street level leaves the map first. Returns footways cut, trees and
-    /// buildings taken out.
-    pub fn set_streams(&mut self, flat: &[f32]) -> [usize; 3] {
-        let Some(c) = channel::Channels::new(flat, self.map.land.as_deref()) else { return [0; 3] };
-        let n = c.clear_map(&mut self.map);
-        self.map.streams = Some(std::sync::Arc::new(c));
-        n
-    }
-
     /// Stages done so far (0..=STAGES).
     pub fn stage(&self) -> u8 {
         self.stage
@@ -334,7 +281,6 @@ impl WorldBoot {
         match self.stage {
             0 => {
                 let s = prof::span("0 chunks+zones+styles");
-                subway::hang_exit_signs(&mut self.map);
                 self.chunk_plan = mesh::plan_chunks(&self.map, 96.0);
                 self.zones = mesh::zones(&self.map);
                 self.styles = facade::styles(&self.map, &self.zones);
@@ -357,7 +303,7 @@ impl WorldBoot {
                             self.styles[bi] = complex::apt_style(low >> 6);
                             low
                         } else {
-                            realuse::low_for(b, self.zones[bi], self.styles[bi], (b.seed & 0xff) as u8, false)
+                            (b.seed & 0xff) as u8
                         }
                     })
                     .collect();
@@ -373,19 +319,10 @@ impl WorldBoot {
                 let piers = lv.piers(&self.map);
                 let wall_boxes = lv.wall_boxes(&self.map, &walls);
                 drop(s);
-                // (the exits that open on a deck or in a cutting go through its wall; what the
-                // street has over a cutting's wall stays)
-                let walls = roadlevel::Levels::doors(walls, &self.map.road_doors());
                 self.map.levels = Some(std::sync::Arc::new(lv));
                 self.map.islands = lanes::islands(&self.map);
                 let s = prof::span("1 props");
                 let mut props = Props::new(&self.map);
-                if let Some(c) = &self.map.streams {
-                    props.obstacles.retain(|(q, _)| !c.at_landing(q[0], 1.6) && (!c.in_opening([(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5], -0.3) || c.deck_at(q[0], 0.0).is_some()));
-                    let cars = std::mem::take(&mut props.parked);
-                    props.parked = cars.chunks_exact(5).filter(|q| !c.in_opening([q[0], q[1]], -1.0) && !c.at_landing([q[0], q[1]], 3.0)).flatten().copied().collect();
-                    props.kit_obstacles.retain(|(q, ..)| !c.at_landing(q[0], 1.6) && (!c.in_opening([(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5], -0.3) || c.deck_at(q[0], 0.0).is_some()));
-                }
                 drop(s);
                 // Roadside barriers are solid like street furniture (tagged apart), and so are the
                 // retaining walls of low ramps and cuttings and the piers under the decks.
@@ -401,16 +338,6 @@ impl WorldBoot {
                 let rail = railway::Railway::new(&self.map);
                 props.obstacles.extend(rail.obstacles());
                 drop(s);
-                // The streams' walls, columns and parapets; the viaducts' piers go down to the bed.
-                if let Some(mut c) = self.map.streams.take().and_then(|c| std::sync::Arc::try_unwrap(c).ok()) {
-                    let mut p: Vec<(geom::P2, geom::P2, f32, f32)> = rail.pier_columns().into_iter().map(|(p, d)| (p, d, 0.9, 1.2)).collect();
-                    for q in &piers {
-                        let cols: &[f32] = if q.half > 7.0 { &[-0.5, 0.5] } else { &[0.0] };
-                        p.extend(cols.iter().map(|k| ([q.p[0] + q.dir[1] * q.half * k, q.p[1] - q.dir[0] * q.half * k], q.dir, 0.9, 0.9)));
-                    }
-                    props.obstacles.extend(c.build_solids(&p, &self.map));
-                    self.map.streams = Some(std::sync::Arc::new(c));
-                }
                 let s = prof::span("1 band grids+joints");
                 self.levels = Levelled { grids: roadlevel::Levels::band_grids(&walls), walls, piers, empty: Some(SegGrid::from_segments(&[], &[], 8.0)), joints: lanes::joints(&self.map), rail: Some(rail) };
                 drop(s);
@@ -434,10 +361,6 @@ impl WorldBoot {
             3 => {
                 // (the stations first: an elevated station's exit stairs stand on the street)
                 let under = subway::Underground::new(&self.map);
-                if let Some(mut c) = self.map.streams.take().and_then(std::sync::Arc::into_inner) {
-                    c.add_shafts(&under.spaces);
-                    self.map.streams = Some(std::sync::Arc::new(c));
-                }
                 let props = self.props.as_mut().unwrap();
                 props.obstacles.extend(under.street.iter().cloned());
                 self.grid = Some(SegGrid::with_obstacles(&self.map, 12.0, &props.obstacles));
@@ -505,14 +428,11 @@ impl WorldBoot {
             pad_ix: Default::default(),
             foot_ix: Default::default(),
             hill: None,
-            decks: Vec::new(),
             hidden: Vec::new(),
             campus_set: false,
             uses_set: false,
             used: Vec::new(),
             looks_rev: 0,
-            fall: (0.0, 0.0),
-            fell: 0.0,
             sign_site: Vec::new(),
             guide: guide::SITES.iter().map(|_| std::cell::OnceCell::new()).collect(),
         }
@@ -529,31 +449,6 @@ fn mean(pts: &[geom::P2]) -> geom::P2 {
 impl World {
     pub fn new(bytes: &[u8], seed: u32, crowd: usize) -> Result<World, data::ParseError> {
         World::new_with(bytes, seed, crowd, stream::BOOT_BYTES)
-    }
-
-    /// The World for the check programs in examples/, as the game builds it: on the land's heights
-    /// with the stations' plans (`station_shape::plans_for_check`) and with the streams' channels
-    /// (<region>.streams.json beside the tiles directory; `STREAMS=off` leaves them out, `REAL=off`
-    /// the buildings' real uses, `LAND` as `Terrain::for_check`).
-    pub fn for_check(bytes: &[u8], seed: u32, crowd: usize, tiles_dir: &str, region: &str) -> Result<World, data::ParseError> {
-        let mut b = WorldBoot::new(bytes, seed, crowd)?;
-        if let Some(t) = terrain::Terrain::for_check(tiles_dir, region) {
-            b.set_land(t);
-        }
-        let lifted = station_shape::lay_for_check(&mut b.map, tiles_dir);
-        b.lifted.extend(lifted);
-        let f = std::path::Path::new(tiles_dir.trim_end_matches('/')).parent().unwrap_or(std::path::Path::new("")).join(format!("{region}.streams.json"));
-        if std::env::var("REAL").as_deref() != Ok("off") {
-            b.set_real_uses(&realuse::for_check(tiles_dir, region));
-            b.set_grounds(&realuse::grounds_for_check(tiles_dir, region));
-        }
-        if std::env::var("STREAMS").as_deref() != Ok("off") {
-            if let Ok(s) = std::fs::read_to_string(&f) {
-                eprintln!("streams: {:?} taken out", b.set_streams(&channel::Channels::flat_from_json(&s)));
-            }
-        }
-        while !b.step() {}
-        Ok(b.finish())
     }
 
     /// `new` with the walking-surface cache held to `boot_bytes` while setting up.
@@ -583,48 +478,8 @@ impl World {
 
     /// Surface of the road off the ground under `p` nearest height `y` (within `tol`), if any:
     /// a ramp, deck, cutting or tunnel (crate::roadlevel).
-    /// The bed, a terrace or a stair of a stream counts too (crate::channel).
     pub fn level_y(&self, p: geom::P2, y: f32, tol: f32) -> Option<f32> {
-        let a = self.map.levels.as_ref().and_then(|l| l.surface(p, y - 0.07, tol)).map(|s| s.0 + 0.07);
-        let b = self.map.streams.as_ref().filter(|c| y < -0.5 || c.deck_at(p, 0.0).is_none()).and_then(|c| c.surface(p, y, tol, self.map.land.as_deref()));
-        match (a, b) {
-            (Some(a), Some(b)) => Some(if (a - y).abs() <= (b - y).abs() { a } else { b }),
-            (a, b) => a.or(b),
-        }
-    }
-
-    /// The channel under `p` when `y` is down in it, or nothing is between them: its height.
-    fn stream_bed(&self, p: geom::P2, y: f32) -> Option<f32> {
-        let c = self.map.streams.as_ref()?;
-        let b = c.bed(p, self.map.land.as_deref())?;
-        (y < -0.8 || c.void(p)).then_some(b)
-    }
-
-    /// The walls for whoever is off the ground at `p`, height `y`.
-    pub(crate) fn off_grid(&self, p: geom::P2, y: f32) -> &SegGrid {
-        if let Some(c) = &self.map.streams {
-            if y < 0.3 && c.at(p).is_some() {
-                // (unless on a road in a cutting there)
-                let road = self.map.levels.as_ref().is_some_and(|l| l.surface(p, y - 0.07, 0.5).is_some());
-                if let (Some(g), false) = (&c.low, road) {
-                    return g;
-                }
-            }
-        }
-        self.levels.grid(y)
-    }
-
-    /// Heights of the streams' channels at x, z pairs (NaN outside; `stairs`: along the walls too).
-    pub fn stream_heights(&self, xz: &[f32], stairs: bool) -> Vec<f32> {
-        let land = self.map.land.as_deref();
-        xz.chunks_exact(2)
-            .map(|p| self.map.streams.as_ref().and_then(|c| if stairs { c.bed([p[0], p[1]], land) } else { c.ground([p[0], p[1]], land) }).unwrap_or(f32::NAN))
-            .collect()
-    }
-
-    /// How far the player fell into a channel since the last call (m, 0: no landing).
-    pub fn take_fall(&mut self) -> f32 {
-        std::mem::take(&mut self.fell)
+        self.map.levels.as_ref()?.surface(p, y - 0.07, tol).map(|s| s.0 + 0.07)
     }
 
     /// A vehicle moving prev -> p at height `y` on a road off the ground (or driving onto one):
@@ -636,7 +491,7 @@ impl World {
         if !on && !entering {
             return [p[0], p[1], 0.0, 0.0];
         }
-        let g = self.off_grid(prev, y);
+        let g = self.levels.grid(y);
         let d = [p[0] - prev[0], p[1] - prev[1]];
         let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
         let n = if len < 12.0 { ((len / (r * 0.45)).ceil() as usize).clamp(1, 64) } else { 1 };
@@ -670,12 +525,7 @@ impl World {
                 let h = *self.pads.get(b as usize)?;
                 Some((h, h - t.at(p[0], p[1])))
             };
-            let mut c = self.props.cell(&self.map, k, &|p| self.map.levels.as_ref().and_then(|l| l.deck_at(p)).filter(|&h| h > 0.3).unwrap_or_else(|| self.ground_height(p)) + self.hill_top(p), &pad);
-            if let Some(ch) = &self.map.streams {
-                let out = |x: f32, z: f32| ch.at_landing([x, z], 1.6) || ch.in_opening([x, z], -0.3) && ch.deck_at([x, z], 0.0).is_none();
-                c.insts.retain(|q| !out(q[1], q[3]));
-                c.prims.retain(|q| !out(q.pos[0], q.pos[2]));
-            }
+            let c = self.props.cell(&self.map, k, &|p| self.ground_height(p) + self.hill_top(p), &pad);
             self.props.prim_count += c.prims.len();
             self.prop_cell = Some(c);
         }
@@ -759,10 +609,8 @@ impl World {
     /// The facade kit's view of the buildings of streaming cell (cx, cz) (render/kit/facade.ts):
     /// per building [index, corners, height, seed (zone in the top three bits, as the facade
     /// shader gets it), kind, roof style, levels, ground floor and storeys over it in mm
-    /// (crate::storey), then the ground floor's plan (crate::groundfloor): 1 when it has one
-    /// (2: under a use site's own canopy), the street walls (bits), the entrance's wall (-1 none)
-    /// and bay, the garage or lobby], then per corner x, z and 1 where the wall from it is a shop
-    /// front, 2 an apartment block's gable end, 3 a street wall with no shop front on
+    /// (crate::storey)], then per corner x, z and 1 where the wall from
+    /// it is a shop front, 2 an apartment block's gable end, 3 a street wall with no shop front on
     /// a main road and 4 one on a back street (crate::streetwall; not for apartment blocks and
     /// buildings a use site restyled), 0 otherwise. Gabled houses list their corners from the
     /// first eave, the order their walls are meshed in (`mesh::build_chunk`), so the walls run
@@ -804,12 +652,15 @@ impl World {
             let style = mesh::roof_style(b);
             let seed = facade::pack_low(self.lows[bi as usize], self.zones[bi as usize], self.styles[bi as usize]);
             let st = storey::storeys(b, self.zones[bi as usize], seed);
-            let k = if style == mesh::roof::GABLE { mesh::eave(&b.pts) } else { 0 };
-            let gf = groundfloor::plan(b, self.zones[bi as usize], seed, k, self.used.get(bi as usize).copied().unwrap_or(false));
             o.extend_from_slice(&[bi as f32, n as f32, b.height.max(3.0), seed as f32, b.kind as f32, style as f32, b.levels as f32, st[0] as f32, st[1] as f32]);
-            o.extend_from_slice(&[if !gf.on { 0.0 } else if self.used.get(bi as usize).copied().unwrap_or(false) { 2.0 } else { 1.0 }, gf.street as f32, gf.wall as f32, gf.bay as f32, gf.garage as f32]);
             // an apartment block's gable ends: 2 (no windows, no balconies; the number goes there)
             let gab = if b.kind == data::kind::APARTMENT && !b.shop { complex::gable_walls(b) } else { Vec::new() };
+            let k = if style == mesh::roof::GABLE && n == 4 {
+                let d = |i: usize, j: usize| (b.pts[i][0] - b.pts[j][0]).hypot(b.pts[i][1] - b.pts[j][1]);
+                if d(0, 1) >= d(1, 2) { 0 } else { 1 }
+            } else {
+                0
+            };
             let plain = !b.shop && b.kind != data::kind::APARTMENT && !self.used.get(bi as usize).copied().unwrap_or(false);
             for i in 0..n {
                 let j = (i + k) % n;
@@ -911,7 +762,7 @@ impl World {
             }
             p => p,
         };
-        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.lows, &self.used, plan, far);
+        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.lows, plan, far);
         // The storeys over a street, in the look of the building they belong to.
         let own = self.chunk_buf.pos.len() / 3;
         let mut over = Vec::with_capacity(plan.over.len());
@@ -922,8 +773,7 @@ impl World {
             }
             let seed = part.map_or(0, |b| facade::pack_low(self.lows[b], self.zones[b], self.styles[b]));
             over.push((self.chunk_buf.pos.len() / 3, pi));
-            let st = part.map_or([3300, 3300], |b| storey::storeys(&self.map.buildings[b], self.zones[b], seed));
-            self.chunk_buf.st = groundfloor::OFF.pack(st, groundfloor::NONE);
+            self.chunk_buf.st = part.map_or([3300, 3300], |b| storey::storeys(&self.map.buildings[b], self.zones[b], seed));
             let soffit = self.passage_soffit(pi as usize);
             passage::mesh(&mut self.chunk_buf, &self.map.passages[pi as usize], soffit, seed, far);
         }
@@ -1037,9 +887,8 @@ impl World {
 
     /// The plinths under buildings lifted clear of the land on their downhill side
     /// (`terrain::Terrain::pad`): per wall a -> b whose ground falls more than 0.15 m below the
-    /// pad, [ax, az, bx, bz, pad, y, plain] with y the plinth's foot in the building's own frame
-    /// (local y, lifted by the pad: the lowest ground along the wall minus 0.4 m) and `plain` 1 for
-    /// a building with no shop to look out of it (shopsense::own_use). The hillside pilot's
+    /// pad, [ax, az, bx, bz, pad, y] with y the plinth's foot in the building's own frame (local
+    /// y, lifted by the pad: the lowest ground along the wall minus 0.4 m). The hillside pilot's
     /// houses (crate::hill) stand on their own platforms and are left out.
     pub fn plinths(&self) -> Vec<f32> {
         let Some(t) = self.terrain.as_ref() else { return Vec::new() };
@@ -1056,7 +905,6 @@ impl World {
                 continue;
             }
             let n = b.pts.len();
-            let plain = if shopsense::own_use(b) || self.zones[bi] >= mesh::zone::PUBLIC { 1.0 } else { 0.0 };
             for i in 0..n {
                 let (a, c) = (b.pts[i], b.pts[(i + 1) % n]);
                 if (c[0] - a[0]).hypot(c[1] - a[1]) < 1e-3 {
@@ -1064,76 +912,9 @@ impl World {
                 }
                 let low = t.edge_low(a, c);
                 if pad - low > 0.15 {
-                    out.extend_from_slice(&[a[0], a[1], c[0], c[1], pad, low - pad - 0.4, plain]);
+                    out.extend_from_slice(&[a[0], a[1], c[0], c[1], pad, low - pad - 0.4]);
                 }
             }
-        }
-        out
-    }
-
-    /// The flights up to the glazed halls (groundfloor::LOBBY) whose ground falls below the pad:
-    /// [x, z, nx, nz, half, pad, steps, foot] each, with (x, z) the middle of the entrance on the
-    /// wall, n the way out, half the width to either side, steps `STEP_RISE` high and `STEP_RUN`
-    /// deep below a landing `STEP_LANDING` deep, and foot the lowest ground under them (local y).
-    /// None is laid into a carriageway or another building.
-    pub fn door_steps(&self) -> Vec<f32> {
-        const C: f32 = 32.0;
-        let Some(t) = self.terrain.as_ref() else { return Vec::new() };
-        let key = |v: f32| (v / C).floor() as i32;
-        let mut roads: geom::FastMap<(i32, i32), Vec<(geom::P2, geom::P2, f32)>> = Default::default();
-        for r in &self.map.roads {
-            for s in r.pts.windows(2) {
-                let w = r.width * 0.5 + 0.3;
-                for x in key(s[0][0].min(s[1][0]) - w)..=key(s[0][0].max(s[1][0]) + w) {
-                    for z in key(s[0][1].min(s[1][1]) - w)..=key(s[0][1].max(s[1][1]) + w) {
-                        roads.entry((x, z)).or_default().push((s[0], s[1], w));
-                    }
-                }
-            }
-        }
-        let free = |p: geom::P2| {
-            self.pad_at(p[0], p[1]).is_nan() && !roads.get(&(key(p[0]), key(p[1]))).is_some_and(|l| l.iter().any(|&(a, b, w)| geom::dist2(p, geom::closest_on_segment(p, a, b).0) < w * w))
-        };
-        let mut out = Vec::new();
-        for (bi, b) in self.map.buildings.iter().enumerate() {
-            let pad = self.pads.get(bi).copied().unwrap_or(0.0);
-            let n = b.pts.len();
-            if n < 3 || pad <= 0.15 || self.hidden.get(bi).copied().unwrap_or(false) || (self.zones[bi] < mesh::zone::OFFICE && b.kind != data::kind::PUBLIC) {
-                continue;
-            }
-            let (z, seed) = (self.zones[bi], facade::pack_low(self.lows[bi], self.zones[bi], self.styles[bi]));
-            let first = if mesh::roof_style(b) == mesh::roof::GABLE { mesh::eave(&b.pts) } else { 0 };
-            let g = groundfloor::plan(b, z, seed, first, self.used.get(bi).copied().unwrap_or(false));
-            if g.wall < 0 || g.garage != groundfloor::LOBBY {
-                continue;
-            }
-            let w = groundfloor::bay_width(storey::home(b, z, seed), z, seed);
-            let u0: f32 = (0..g.wall as usize).map(|i| geom::dist2(b.pts[(i + first) % n], b.pts[(i + first + 1) % n]).sqrt()).sum();
-            let j = (g.wall as usize + first) % n;
-            let (p, q) = (b.pts[j], b.pts[(j + 1) % n]);
-            let len = geom::dist2(p, q).sqrt();
-            let d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
-            // (outwards as the mesher's walls face)
-            let nn = if geom::signed_area(&b.pts) > 0.0 { [d[1], -d[0]] } else { [-d[1], d[0]] };
-            let at = (g.bay as f32 + 0.5) * w - u0;
-            let half = groundfloor::lobby_edge(z, b.height, w).min(at - 0.1).min(len - at - 0.1);
-            if half < 0.9 {
-                continue;
-            }
-            let on = |along: f32, off: f32| [p[0] + d[0] * (at + along) + nn[0] * off, p[1] + d[1] * (at + along) + nn[1] * off];
-            let low = |off: f32| [-half, 0.0, half].iter().map(|&a| on(a, off)).map(|c| t.at(c[0], c[1]) - pad).fold(f32::MAX, f32::min);
-            if low(0.3) > -0.15 {
-                continue;
-            }
-            use groundfloor::{STEP_LANDING, STEP_RISE, STEP_RUN};
-            let Some(k) = (1..=40).find(|&k| low(STEP_LANDING + k as f32 * STEP_RUN) >= -(k as f32 + 0.5) * STEP_RISE) else { continue };
-            let deep = STEP_LANDING + k as f32 * STEP_RUN;
-            if !(1..=(deep / 0.75).ceil() as i32).all(|i| [-1.0, -0.5, 0.0, 0.5, 1.0].iter().all(|a| free(on(a * half, (i as f32 * 0.75).min(deep))))) {
-                continue;
-            }
-            let foot = (0..=8).map(|i| low(deep * i as f32 / 8.0)).fold(f32::MAX, f32::min);
-            let c = on(0.0, 0.0);
-            out.extend_from_slice(&[c[0], c[1], nn[0], nn[1], half, pad, k as f32, foot - 0.3]);
         }
         out
     }
@@ -1189,26 +970,12 @@ impl World {
         self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|&bi| changed[bi as usize])).map(|(i, _)| i as u32).collect()
     }
 
-    /// Level floors people walk over (the terrace before a palace gate and its steps): flat, four
-    /// corners x z each, then the height of the top on the land's scale (`set_terrain`).
-    pub fn add_decks(&mut self, flat: &[f32]) {
-        for d in flat.chunks_exact(9) {
-            let q = [[d[0], d[1]], [d[2], d[3]], [d[4], d[5]], [d[6], d[7]]];
-            let b = q.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
-            self.decks.push((q, b, d[8]));
-        }
-    }
-
-    /// Height of the hillside's platforms and treads, and of the landmarks' terraces, over the
-    /// street at p (0 elsewhere).
+    /// Height of the hillside's platforms and treads over the street at p (0 elsewhere).
     pub fn hill_top(&self, p: geom::P2) -> f32 {
-        let hill = match (&self.hill, &self.terrain) {
+        match (&self.hill, &self.terrain) {
             (Some(h), Some(t)) if h.inside(p) => h.top(t, p),
             _ => 0.0,
-        };
-        let on = |(q, b, y): &([geom::P2; 4], [f32; 4], f32)| (p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3] && geom::point_in_polygon(p, q)).then_some(*y);
-        let Some(top) = self.decks.iter().filter_map(on).reduce(f32::max) else { return hill };
-        hill.max(top - self.terrain.as_ref().map_or(0.0, |t| t.at(p[0], p[1])))
+        }
     }
 
     /// Hand over the university campuses (flat, `campus::parse_flat`; the client loads them after
@@ -1311,7 +1078,6 @@ impl World {
                 if (fl >> 1) & 511 != 0 {
                     self.lows[i] = (((fl >> 1) & 511) - 1) as u8;
                 }
-                self.lows[i] = realuse::low_for(b, self.zones[i], self.styles[i], self.lows[i], true);
                 changed[i] = true;
                 self.used[i] = true;
                 break;
@@ -1386,7 +1152,7 @@ impl World {
         }
         // (walls under the feet of a player up on a roof or over a jump do not push him)
         if self.on_level {
-            self.off_grid(p, y).resolve(&mut p, R);
+            self.levels.grid(y).resolve(&mut p, R);
         } else {
             self.grid.resolve_above(&mut p, R, if self.player.lift > 0.05 { self.player.lift } else { f32::NEG_INFINITY });
         }
@@ -1414,7 +1180,7 @@ impl World {
             self.under.grid(self.player.state[1]).raycast(target, cam).min(self.under.raycast_gates(target, cam))
         } else if self.on_level && self.player.state[1] < -1.0 {
             // (down in a cutting or a tunnel: not the things on the street over it)
-            self.off_grid([self.player.state[0], self.player.state[2]], self.player.state[1]).raycast(target, cam)
+            self.levels.grid(self.player.state[1]).raycast(target, cam)
         } else {
             self.grid.raycast(target, cam)
         }
@@ -1422,14 +1188,6 @@ impl World {
 
     /// Put the player (or the car they drive) at a position without collision.
     pub fn place_player(&mut self, x: f32, z: f32, yaw: f32, speed: f32) {
-        if !self.driving && !self.underground {
-            // put down in a stream's channel: on its bed or terrace
-            if let Some(b) = self.map.streams.as_ref().filter(|c| c.void([x, z])).and_then(|c| c.bed([x, z], self.map.land.as_deref())) {
-                self.player.state[1] = b;
-                self.on_level = true;
-                self.fall = (0.0, 0.0);
-            }
-        }
         self.player.state[0] = x;
         self.player.state[2] = z;
         self.player.state[3] = yaw;
@@ -1500,7 +1258,7 @@ impl World {
             return self.resolve_circle(x, z, r);
         }
         let mut p = [x, z];
-        self.off_grid([x, z], y).resolve(&mut p, r);
+        self.levels.grid(y).resolve(&mut p, r);
         p
     }
 
@@ -1554,11 +1312,6 @@ impl World {
                 self.player.state[2] = p[1];
                 match self.under.floor(p, y) {
                     Some(f) => self.player.state[1] = f,
-                    None if self.under.at_road_door(p, y) && self.level_y(p, y, 0.6).is_some() => {
-                        // Out of an exit on to the deck or the underpass it opens on.
-                        self.underground = false;
-                        self.on_level = true;
-                    }
                     None if y.abs() < 0.6 => {
                         // Out of the open end of a street stair: back on the street.
                         self.underground = false;
@@ -1568,36 +1321,17 @@ impl World {
                         self.player.state[2] = q[1];
                     }
                     None => {
-                        // No floor there (the low corner under a flight, an edge no wall stands at): along
-                        // the edge instead, or not at all.
-                        let d = [p[0] - prev[0], p[1] - prev[1]];
-                        let to = [0.5f32, -0.5, 1.0, -1.0, 1.4, -1.4].iter().find_map(|a| {
-                            let (sn, cs) = a.sin_cos();
-                            let mut q = [prev[0] + (d[0] * cs - d[1] * sn) * cs, prev[1] + (d[0] * sn + d[1] * cs) * cs];
-                            self.under.grid(y).resolve(&mut q, crate::sim::BODY_R);
-                            self.under.resolve_gates(&mut q, crate::sim::BODY_R, y, clear);
-                            // (never back to where the step came from)
-                            let on = (q[0] - prev[0]) * d[0] + (q[1] - prev[1]) * d[1] > 0.0;
-                            self.under.floor(q, y).filter(|_| on).map(|f| (q, f))
-                        });
-                        let (q, f) = to.unwrap_or((prev, y));
-                        self.player.state[0] = q[0];
-                        self.player.state[1] = f;
-                        self.player.state[2] = q[1];
+                        self.player.state[0] = prev[0];
+                        self.player.state[2] = prev[1];
                     }
                 }
             } else if self.on_level {
                 // Up on a ramp or deck, or down in a cutting: its walls, nothing at street level.
                 let prev = [self.player.state[0], self.player.state[2]];
                 let y = self.player.state[1];
-                let g: *const SegGrid = self.off_grid(prev, y);
-                // (the grids are not touched by the player's step)
-                // (wading: slower the deeper the stream)
-                let wet = self.map.streams.as_ref().map_or(0.0, |c| c.wade(prev, self.map.land.as_deref()));
-                let slow = if wet > 0.08 && self.level_y(prev, y, 0.4).is_some() { 0.62 } else { 1.0 };
-                self.player.step(unsafe { &*g }, y, h * slow, bits, fwd);
+                self.player.step(self.levels.grid(y), y, h, bits, fwd);
                 let p = [self.player.state[0], self.player.state[2]];
-                if self.level_y(p, y, 1.0).is_none() && self.stream_bed(p, y).is_none() {
+                if self.level_y(p, y, 1.0).is_none() {
                     if y.abs() < 0.8 {
                         // Off the foot of the ramp: back on the street.
                         self.on_level = false;
@@ -1615,22 +1349,11 @@ impl World {
                 let p = [self.player.state[0], self.player.state[2]];
                 if self.floor < 0.5 && self.level_y(p, self.player.state[1], 0.45).is_some_and(|s| s.abs() > 0.14) {
                     self.on_level = true;
-                } else if self.floor < 0.5 && !self.on_level && self.map.streams.as_ref().is_some_and(|c| c.void(p)) {
-                    // Over a parapet: down into the channel.
-                    self.on_level = true;
                 }
             }
             // On to a street stair (or over an open one, where there is no street): in the station.
             if !self.underground && self.under_enabled && self.floor < 0.5 && self.player.state[1].abs() < 1.2 {
                 if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]], self.player.state[1]) {
-                    self.underground = true;
-                    self.on_level = false;
-                    self.player.state[1] = f;
-                }
-            }
-            // (or in at an exit that opens on the deck or underpass he walks on)
-            if self.on_level && self.under_enabled && self.floor < 0.5 {
-                if let Some(f) = self.under.road_entry([self.player.state[0], self.player.state[2]], self.player.state[1]) {
                     self.underground = true;
                     self.on_level = false;
                     self.player.state[1] = f;
@@ -1657,28 +1380,8 @@ impl World {
             self.player.state[1] += self.floor - self.floor_was;
             let p = [self.player.state[0], self.player.state[2]];
             let lv = if self.on_level { self.level_y(p, self.player.state[1] - self.floor, 1.0) } else { None };
-            let bed = if self.on_level && lv.is_none() { self.stream_bed(p, self.player.state[1]) } else { None };
-            if let Some(b) = bed {
-                // Falling into a channel.
-                let dt = dt.min(0.1);
-                if self.fall.1 <= 0.0 {
-                    self.fall = (self.player.state[1], 0.0);
-                }
-                self.fall.1 += 9.8 * dt;
-                self.player.state[1] = (self.player.state[1] - self.fall.1 * dt).max(b);
-                if self.player.state[1] - b < 0.02 {
-                    self.fell = self.fell.max(self.fall.0 - b);
-                    self.fall = (0.0, 0.0);
-                }
-            } else {
-                if self.fall.1 > 0.0 {
-                    // (within a step of the bed: down)
-                    self.fell = self.fell.max(self.fall.0 - lv.unwrap_or(self.player.state[1]));
-                    self.fall = (0.0, 0.0);
-                }
-                let gy = lv.unwrap_or_else(|| self.ground_height(p)) + self.floor;
-                self.player.state[1] += (gy - self.player.state[1]) * k;
-            }
+            let gy = lv.unwrap_or_else(|| self.ground_height(p)) + self.floor;
+            self.player.state[1] += (gy - self.player.state[1]) * k;
         }
         self.carried = false;
         self.floor_was = self.floor;
@@ -1695,13 +1398,6 @@ impl World {
                 continue;
             }
             let p = [st[i * 4], st[i * 4 + 1]];
-            // (on a stream's terrace: its walk is one of the crowd's own paths)
-            if self.crowd.low(i) {
-                if let Some(b) = self.map.streams.as_ref().and_then(|c| c.bed(p, self.map.land.as_deref())) {
-                    *y = if (*y - b).abs() > 1.0 { b } else { *y + (b - *y) * k };
-                    continue;
-                }
-            }
             let gy = match self.ground.peek(p) {
                 Some(h) => h,
                 None => {
@@ -1714,14 +1410,7 @@ impl World {
                 }
             };
             // (up or down a path that leaves the street, from where it does)
-            // (nobody walks up onto a bridge over the river from the middle: put there, up there)
-            let gy = match self.level_y(p, *y, 0.5) {
-                Some(h) => h,
-                None => match self.crowd.road_of(i).filter(|&r| self.map.levels.as_ref().is_some_and(|l| l.deck[r])) {
-                    Some(r) => self.map.road_lift(r, p),
-                    None => gy + self.hill_top(p),
-                },
-            };
+            let gy = self.level_y(p, *y, 0.5).unwrap_or(gy + self.hill_top(p));
             *y += (gy - *y) * k;
         }
         self.ped_y = ped_y;
