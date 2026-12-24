@@ -665,6 +665,11 @@ impl Game {
         self.w.map.up_exits.iter().flat_map(|u| [u.i as f32, u.yaw, u.y, u.turn]).collect()
     }
 
+    /// Half the width of each entrance's opening in the pavement, in the order of `entrances`.
+    pub fn entrance_halves(&self) -> Vec<f32> {
+        (0..self.w.map.entrances.len()).map(|i| self.w.map.exit_half(i)).collect()
+    }
+
     /// Flattened entrances: x, z, yaw, exit_no.
     pub fn entrances(&self) -> Vec<f32> {
         self.w.map.entrances.iter().flat_map(|e| [e.x, e.z, e.yaw, e.exit_no as f32]).collect()

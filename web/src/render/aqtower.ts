@@ -29,7 +29,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AQ, BOLLARDS, BOLLARD_R, COLUMNS, COLUMN_R, GROVE, H, LAWN_Y, P, PARK, PARK_BOLLARDS, PLANTERS, POST_X, POST_Z, SCULPTURES, TACTILE, aqLocal, ownCanopy, parkExitZones, parkRail } from './aqsite';
 import * as T from './aqtex';
-import { ENT } from './entrance';
+import { ENT, entranceHalf } from './entrance';
 import { glass as glazing } from './weathering';
 import { NIGHT_MIX } from './nightlight';
 import { dropAfterUpload } from './lean';
@@ -650,7 +650,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     return aqLocal(en.x + cs * lx + sn * lz, en.z - sn * lx + cs * lz);
   };
   const holes = ents.map((en) => {
-    const X = ENT.HW + ENT.WALL, Z0 = -ENT.OPEN / 2, Z1 = ENT.OPEN / 2 + ENT.WALL;
+    const X = entranceHalf(en.x, en.z) + ENT.WALL, Z0 = -ENT.OPEN / 2, Z1 = ENT.OPEN / 2 + ENT.WALL;
     return [entLocal(en, -X, Z0), entLocal(en, X, Z0), entLocal(en, X, Z1), entLocal(en, -X, Z1)];
   });
   const inPoly = (p: V2, poly: V2[]) => {
