@@ -66,7 +66,8 @@ async function fonts(d: Design, faces: Face[]) {
   await Promise.all([...want].map(get));
 }
 
-const pair = typeof OffscreenCanvas === 'undefined' ? null : [new OffscreenCanvas(8, 8), new OffscreenCanvas(8, 8)];
+// (as large as the largest slot and never another size: see paintSign)
+const pair = typeof OffscreenCanvas === 'undefined' ? null : Object.assign([new OffscreenCanvas(1024, 512), new OffscreenCanvas(1024, 512)], { keep: true });
 
 async function paint(q: Ask): Promise<Painted | null> {
   const { reqs, from, faces } = await load();

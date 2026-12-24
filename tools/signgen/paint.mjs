@@ -48,7 +48,7 @@ function prng(seed) {
   return () => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
 
-const mctx = (typeof OffscreenCanvas === 'undefined' ? globalThis.document?.createElement('canvas') : new OffscreenCanvas(8, 8))?.getContext('2d');
+const mctx = (typeof OffscreenCanvas === 'undefined' ? globalThis.document?.createElement('canvas') : new OffscreenCanvas(8, 8))?.getContext('2d', { willReadFrequently: true });
 // Ink metrics of `text` at 100px.
 function ink(spec, text, spacing = 0) {
   mctx.font = fontStr(spec, 100);
@@ -1329,20 +1329,32 @@ export function encodeSign(cctx, gctx, W, H) {
 
 export const PAINT = { vflex: paintV, stack: paintStack, board: paintBoard, banner: paintBanner, exit: paintExit, decal: paintDecal, stand: paintStand, awning: paintAwning, disc: paintDisc, band: paintBand, cross: paintCross };
 
-/** One sign painted at `scale` times its nominal density: its size in pixels and its RGBA. */
+/** One sign painted at `scale` times its nominal density: its size in pixels and its RGBA.
+ * `canvas.keep`: canvases already as large as any sign, used as they are. (The first stroke after a
+ * canvas changes size waits for the browser's graphics process, a frame of the game each time.) */
 export function paintSign(d, scale, canvas) {
   d._scale = scale;
   const { W, H } = sizeOf(d);
   const [cv, gv] = canvas;
-  cv.width = gv.width = W;
-  cv.height = gv.height = H;
+  if (!canvas.keep) {
+    cv.width = gv.width = W;
+    cv.height = gv.height = H;
+  }
   const ctx = cv.getContext('2d', { willReadFrequently: true });
   const g = gv.getContext('2d', { willReadFrequently: true });
+  for (const c of canvas.keep ? [ctx, g] : []) {
+    c.save();
+    c.beginPath();
+    c.rect(0, 0, W, H);
+    c.clip();
+  }
   ctx.clearRect(0, 0, W, H);
   g.fillStyle = d.glow === 'face' ? '#ffffff' : '#000000';
   g.fillRect(0, 0, W, H);
   (PAINT[d.style] || paintH)(d, ctx, g, W, H);
-  return { W, H, img: encodeSign(ctx, g, W, H) };
+  const img = encodeSign(ctx, g, W, H);
+  if (canvas.keep) ctx.restore(), g.restore();
+  return { W, H, img };
 }
 
 /** The letters each font has to have for these designs: font spec (or 'EMOJI') -> text. */
