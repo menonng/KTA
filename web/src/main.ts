@@ -102,7 +102,7 @@ import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
-import { HanRiver } from './render/hanriver';
+import { bankFloor, HanRiver } from './render/hanriver';
 import { riverDecks } from './render/riverdecks';
 import { Roadside } from './render/roadside';
 import { Overpass } from './render/overpass';
@@ -1178,6 +1178,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       s.redraw = op.attach(s);
       scene.add(s.group);
       streams = s;
+      meetHan();
       Object.assign((window as unknown as { __kta: object }).__kta, { streams: s });
     });
     mapLayers.setTracks(game.rail_tracks());
@@ -1216,14 +1217,23 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   /** In a stream's channel (its bed is under the street, but in the open). */
   const streamAt = (x: number, z: number) => !Number.isNaN(game.stream_heights(new Float32Array([x, z]), false)[0]);
   let han: HanRiver | null = null;
+  /** Streams and river are both there: 안양천 opens into it (render/mouth.ts). */
+  function meetHan() {
+    const h = han, s = streams;
+    if (!h || !s) return;
+    s.onMouth = (open) => h.openMouths(open);
+    s.setRiver({ sdf: (x, z) => h.sdf(x, z), floor: (x, z) => bankFloor(h.sdf(x, z)) });
+  }
   let river: import('./play/swim').River | null = null;
   void framesDrawn
     .then(() => HanRiver.load(here.id))
     .then(async (h) => {
       if (!h) return;
+      h.streamAt = (x, z) => game.stream_heights(new Float32Array([x, z]), false)[0];
       await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks(), riverRoads);
       if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
       han = h;
+      meetHan();
       void Promise.all([
         fetch(`data/${here.id}.riversdf.png`).then((r) => r.blob()).then((b) => createImageBitmap(b)),
         fetch(`data/${here.id}.riverbank.json`).then((r) => r.json() as Promise<{ box: number[] }>),
