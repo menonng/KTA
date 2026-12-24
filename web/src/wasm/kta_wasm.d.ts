@@ -604,6 +604,19 @@ export class Game {
     under_point(x: number, z: number, y: number, r: number): Float32Array;
     under_rebuild_step(work: number): boolean;
     /**
+     * The way on foot between two points of a planned station, x, y, z each: through the fare
+     * gates' lanes, round everything solid, along the belts. Empty where there is none.
+     */
+    under_route(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Float32Array;
+    /**
+     * Planned station k as chunks [type, n, ...n floats] (kta_core::station_shape::shape).
+     */
+    under_shape(k: number): Float32Array;
+    /**
+     * How many stations are laid from a plan of their real shape.
+     */
+    under_shapes(): number;
+    /**
      * Whose each space is (same order as under_spaces), 7 floats each: line, the other line of a
      * transfer (0: none), use (0 the line's own box, 1 street exit, 2 transfer), form of a
      * transfer piece (0 flat, 1 ramp, 2 stair, 3 flat with a moving walkway, 4 platforms that
@@ -620,6 +633,10 @@ export class Game {
      * the passage, 2 at a bend or flight), link number + 1.
      */
     under_transfer_signs(): Float32Array;
+    /**
+     * The space each piece of `under_walls` belongs to.
+     */
+    under_wall_of(): Uint32Array;
     /**
      * Station wall pieces: x0, z0, x1, z1, floor y0, floor y1, clear height, level.
      */
@@ -674,6 +691,11 @@ export class GameBoot {
      * laid straight over its dips.
      */
     set_land(head: Float32Array | number[], t: Float32Array | number[]): void;
+    /**
+     * The stations with a plan of their real shape (web/public/data/stations), as one JSON array,
+     * before the first stage. Returns what was wrong with those left out (empty: nothing).
+     */
+    set_stations(text: string): string;
     stages(): number;
     /**
      * Runs the next stage; true once all are done.
@@ -862,9 +884,13 @@ export interface InitOutput {
     readonly game_under_links: (a: number) => [number, number];
     readonly game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_under_rebuild_step: (a: number, b: number) => number;
+    readonly game_under_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly game_under_shape: (a: number, b: number) => [number, number];
+    readonly game_under_shapes: (a: number) => number;
     readonly game_under_space_tags: (a: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_transfer_signs: (a: number) => [number, number];
+    readonly game_under_wall_of: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
     readonly game_up_exits: (a: number) => [number, number];
@@ -876,6 +902,7 @@ export interface InitOutput {
     readonly gameboot_finish: (a: number) => number;
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly gameboot_set_stations: (a: number, b: number, c: number) => [number, number];
     readonly gameboot_stages: (a: number) => number;
     readonly gameboot_step: (a: number) => number;
     readonly resist_role: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;
@@ -883,6 +910,7 @@ export interface InitOutput {
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_start: () => void;
 }
 

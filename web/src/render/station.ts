@@ -2663,7 +2663,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
 
   // Stations in their real shape (render/stationshape.ts), built and let go as the halls are: the
   // plan's floors, not a hall's, say how near they are.
-  interface Planned { S: ReturnType<typeof readShape>; plan: PlanFile; box: [number, number, number, number]; color: string; g: THREE.Group | null; gen: Generator<void, THREE.Group, void> | null; ms: number; worst: number; slices: number }
+  interface Planned { S: ReturnType<typeof readShape>; plan: PlanFile; box: [number, number, number, number]; color: string; g: THREE.Group | null; gen: Generator<void, THREE.Group, void> | null; /** Built, its programs compiling. */ wait?: boolean; ms: number; worst: number; slices: number }
   const planned: Planned[] = [];
   /** Side of the cells a planned station's meshes are parted into (so that a view draws what is near it). */
   const PLAN_CELL = 64;
@@ -2765,7 +2765,12 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const c = planner.under_shape!(k), name = stationDef(game.map_name(c[2])).name, plan = plansOf.find((p) => stationDef(p.name).name === name);
     if (plan) station.addPlan(c, plan);
   }
-  const plans = (street: boolean, px: number, pz: number, reach: number) => {
+  /** The trains of a planned station's platforms: their cars stand only while it is built. */
+  const trainsAt = (P: Planned, on: boolean) => {
+    const mine = stationDef(P.plan.name).name;
+    plats.forEach((q, h) => { if (q.plan && halls[h].def.name === mine) on ? trains[h].show() : trains[h].drop(); });
+  };
+  const plans = (street: boolean, px: number, pz: number, reach: number, now = 0) => {
     for (const P of planned) {
       const d = Math.hypot(Math.max(P.box[0] - px, 0, px - P.box[2]), Math.max(P.box[1] - pz, 0, pz - P.box[3]));
       const far = street ? reach + AHEAD : SHOW;
@@ -2775,11 +2780,17 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           P.g.removeFromParent();
           disposeTree(P.g);
           P.g = null;
+          trainsAt(P, false);
         }
         continue;
       }
-      if (d >= far) continue;
-      const force = opened && d < (street ? 20 : MUST), was = sliceEnd;
+      if (d >= far) {
+        // (left behind half built)
+        if (P.gen && d > far + DROP) { P.gen.return(undefined as never); P.gen = null; }
+        continue;
+      }
+      const force = now ? d < now : opened && d < (street ? 20 : MUST), was = sliceEnd;
+      if (P.wait) continue;
       if (!P.gen) {
         P.gen = planRun(P);
         P.ms = P.worst = P.slices = 0;
@@ -2793,9 +2804,18 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         P.slices++;
         if (!r.done) continue;
         P.gen = null;
-        P.g = r.value;
-        dropTreeAfterUpload(P.g);
-        group.add(P.g);
+        const g = r.value, on = () => {
+          P.wait = false;
+          P.g = g;
+          dropTreeAfterUpload(g);
+          group.add(g);
+          trainsAt(P, true);
+        };
+        // (its programs compiled before it is shown, as a hall's)
+        if (station.compile && opened && !force) {
+          P.wait = true;
+          station.compile(g).catch(() => undefined).then(on);
+        } else on();
       } while (P.gen && !late());
       sliceEnd = was;
     }
@@ -2939,6 +2959,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     },
   };
   station.ensure = (x, z, r = MUST) => {
+    plans(false, x, z, 0, r);
     for (let h = 0; h < halls.length; h++) {
       if (built[h] || plats[h].plan || Math.hypot(plats[h].cx - x, plats[h].cz - z) >= r) continue;
       wantedAt[h] = performance.now();

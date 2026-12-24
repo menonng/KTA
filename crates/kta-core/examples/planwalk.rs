@@ -26,8 +26,11 @@ fn walk(u: &subway::Underground, way: &[[f32; 3]]) -> Result<f32, [f32; 3]> {
                 if idle > 60 {
                     if std::env::var_os("WHERE").is_some() {
                         println!("    making for {w:?}; floor {:?}; walls near:", u.floor(p, y));
-                        for (q, i) in u.near_walls(p, 0.8) {
-                            println!("      {q:.2?} space {i} kind {} form {}", u.spaces[i].kind, u.tags[i].form);
+                        let mut t = [p[0] + d[0] / l * 0.05, p[1] + d[1] / l * 0.05];
+                        u.grid(y).resolve(&mut t, 0.25);
+                        println!("      a step from {p:.3?} ends at {t:.3?}, floor there {:?}", u.floor(t, y));
+                        for (q, b, d) in u.solids_near(p, y, 0.6) {
+                            println!("      {q:.2?} band {b:.2?} at {d:.3}");
                         }
                     }
                     return Err([p[0], y, p[1]]);
@@ -67,7 +70,7 @@ fn main() {
         let mut m = data::MapData::default();
         for p in &plans {
             for q in &p.platforms {
-                m.stations.push(data::Station { x: (q.a[0] + q.b[0]) * 0.5, z: (q.a[1] + q.b[1]) * 0.5, yaw: (q.b[0] - q.a[0]).atan2(q.b[1] - q.a[1]), line: q.line, name: m.names.len() as u16 });
+                m.stations.push(data::Station { x: q.at(0.0).0[0], z: q.at(0.0).0[1], yaw: q.at(0.0).1, line: q.line, name: m.names.len() as u16 });
             }
             m.names.push(p.name.clone());
         }
@@ -98,10 +101,12 @@ fn main() {
     let list = m.plans.clone().unwrap();
     let mut bad = 0;
     let mut n = 0;
+    let mut told: std::collections::HashMap<(String, String), usize> = Default::default();
     for (k, b) in u.shapes.iter().enumerate() {
         let plan = &list.list[b.plan];
         let t = std::time::Instant::now();
         let nav = u.nav_of(k).unwrap();
+        let t0 = std::time::Instant::now();
         let tn = t.elapsed().as_secs_f32() * 1000.0;
         let t = std::time::Instant::now();
         let sh = u.shape(&m, k);
@@ -119,40 +124,59 @@ fn main() {
             let (t, b) = (x.path[e - 1], x.path[e - 2]);
             let l = (b[0] - t[0]).hypot(b[1] - t[1]);
             let s = 0.6 / l;
-            ends.push((format!("exit {}-{}", x.no.0, x.no.1), 255, vec![[t[0] + (b[0] - t[0]) * s, t[2] + (b[2] - t[2]) * s, t[1] + (b[1] - t[1]) * s]]));
+            ends.push((if x.no.1 > 0 { format!("exit {}-{}", x.no.0, x.no.1) } else { format!("exit {}", x.no.0) }, 255, vec![[t[0] + (b[0] - t[0]) * s, t[2] + (b[2] - t[2]) * s, t[1] + (b[1] - t[1]) * s]]));
         }
         for (q, &i) in plan.platforms.iter().zip(&b.plats) {
             let s = &u.spaces[i];
             for side in [-1.0f32, 1.0] {
                 let x = side * if q.side { q.edge + 0.9 } else { q.edge - 0.9 };
-                let v = [-0.8f32, 0.0, 0.8].iter().map(|z| s.world([x, z * s.hz])).map(|p| [p[0], s.y0, p[1]]).collect();
+                let v = [-0.8f32, 0.0, 0.8].iter().map(|z| q.at(z * s.hz)).map(|(c, yaw)| subway::frame(c, yaw).world([x, 0.0])).map(|p| [p[0], s.y0, p[1]]).collect();
                 ends.push((format!("line {} side {}", q.line, if side < 0.0 { "a" } else { "b" }), q.line, v));
             }
         }
         for a in &ends {
             for b in &ends {
-                if std::ptr::eq(a, b) || (a.1 == 255 && b.1 == 255) {
+                if std::ptr::eq(a, b) || (a.1 == 255 && b.1 == 255) || (a.1 == b.1 && a.1 < 255 && std::env::var_os("SAME").is_none()) {
                     continue;
                 }
-                // (from the middle to every point, and back from every point)
-                for (p, q) in a.2.iter().flat_map(|p| b.2.iter().map(move |q| (*p, *q))) {
+                for i in 0..3 {
+                    // (end to end, middle to middle; the exits have one point)
+                    let (p, q) = (a.2[i.min(a.2.len() - 1)], b.2[i.min(b.2.len() - 1)]);
                     n += 1;
-                    let r = u.way(&nav, p, q);
+                    // (the mouth of an exit is as wide as its stair)
+                    let reach = |e: u8| if e == 255 { 1.4 } else { 0.0 };
+                    let r = u.way(&nav, p, q, reach(a.1), reach(b.1));
                     let what = match &r {
-                        None => Some("no way".to_string()),
+                        None => Some(match u.way_end(&nav, p, q, reach(a.1)) {
+                            Some(e) => {
+                                if std::env::var_os("WHERE").is_some() {
+                                    println!("    making for {q:?}");
+                                    for (q, b, d) in u.solids_near([e[0], e[2]], e[1], 2.0) {
+                                        println!("      {q:.2?} band {b:.2?} at {d:.3}");
+                                    }
+                                }
+                                format!("no way past {:.1}, {:.1}, {:.1}", e[0], e[1], e[2])
+                            }
+                            None => "no way: nowhere to stand at the start".to_string(),
+                        }),
                         Some(w) => {
-                            let mut v = vec![p];
-                            v.extend(w);
-                            walk(&u, &v).err().map(|e| format!("sticks at {:.1}, {:.1}, {:.1}", e[0], e[1], e[2]))
+                            walk(&u, w).err().map(|e| format!("sticks at {:.1}, {:.1}, {:.1}", e[0], e[1], e[2]))
                         }
                     };
                     if let Some(w) = what {
                         bad += 1;
+                        let c = w.chars().filter(|c| !c.is_ascii_digit()).collect::<String>() + &a.0;
+                        let k = told.entry((c, w.clone())).or_insert(0);
+                        *k += 1;
+                        if *k > 1 {
+                            continue;
+                        }
                         println!("  {} -> {} ({:.0}, {:.0}, {:.0} to {:.0}, {:.0}, {:.0}): {w}", a.0, b.0, p[0], p[1], p[2], q[0], q[1], q[2]);
                     }
                 }
             }
         }
+        println!("  walked in {:.0} s", t0.elapsed().as_secs_f32());
         // the triangles face up, and cover the floors
         let mut i = 0;
         while i < sh.len() {

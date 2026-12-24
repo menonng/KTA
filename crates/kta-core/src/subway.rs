@@ -200,6 +200,9 @@ impl Space {
         l[0].abs() <= self.hx + margin && l[1].abs() <= self.hz + margin && self.outline.as_ref().map_or(true, |o| o.contains(p, margin))
     }
     pub fn floor(&self, p: P2) -> f32 {
+        if let Some(g) = self.outline.as_ref().and_then(|o| o.grade.as_ref()) {
+            return crate::station_shape::graded(g, p);
+        }
         let l = self.local(p);
         let t = ((l[1] + self.hz) / (2.0 * self.hz)).clamp(0.0, 1.0);
         self.y0 + (self.y1 - self.y0) * t
@@ -258,9 +261,10 @@ pub struct Underground {
     /// rides and round their columns (segment, height band), the lanes of their gate lines (by the
     /// feature's number), and the space each wall belongs to.
     pub shapes: Vec<crate::station_shape::Built>,
+    pub(crate) navs: Vec<Option<crate::station_shape::Nav>>,
     pub(crate) guards: Vec<([P2; 2], [f32; 2])>,
     pub(crate) gate_lanes: Vec<(usize, usize)>,
-    pub(crate) wall_of: Vec<u32>,
+    pub wall_of: Vec<u32>,
     /// Whose each feature and belt is, while the stations are laid.
     pub(crate) feature_tags: Vec<SpaceTag>,
     pub(crate) belt_tags: Vec<SpaceTag>,
@@ -396,6 +400,7 @@ impl Default for Underground {
             links: Vec::new(),
             rebuild: None,
             shapes: Vec::new(),
+            navs: Vec::new(),
             guards: Vec::new(),
             gate_lanes: Vec::new(),
             wall_of: Vec::new(),
@@ -681,6 +686,10 @@ fn box_route(m: &MapData, st: &crate::data::Station) -> Route {
     route_for(name, box_line(m, st), box_form(m, st).0)
 }
 
+/// Head room under a floor that a planned flight goes through on its way up: the floor is open
+/// from where the treads are nearer to it than this.
+pub(crate) const THROUGH_HEAD: f32 = 2.4;
+
 /// How far below the floor at its top a platform flight opens into that floor (see WELL_RISE).
 pub fn well_depth(s: &Space) -> f32 {
     if (s.y1 - s.y0).abs() <= WELL_RISE {
@@ -801,7 +810,7 @@ fn box_mouths(f: &Space, hx: f32, bp: &BoxPlan) -> Vec<P2> {
 }
 
 /// Station frame: a zero-size space used for its local/world transforms.
-pub(crate) fn frame(c: P2, yaw: f32) -> Space {
+pub fn frame(c: P2, yaw: f32) -> Space {
     Space { c, yaw, hx: 0.0, hz: 0.0, y0: 0.0, y1: 0.0, clear: 0.0, kind: 255, level: 0, open_start: false, outline: None }
 }
 
@@ -1684,8 +1693,14 @@ impl Underground {
                 halls.push(h);
                 f
             } else {
-                let (pyp, mut pside, _) = box_form(m, p);
-                let proute = box_route(m, p);
+                let (mut pyp, mut pside, _) = box_form(m, p);
+                let mut proute = box_route(m, p);
+                // (홍대입구's Line 30 has a platform and no hall of its own in the interchange table:
+                // where a light map leaves out the lines it shares one with, its line's usual box)
+                if proute.levels.len() < 2 {
+                    pyp = platform_y(pline);
+                    proute = route_for("", pline, pyp);
+                }
                 // (the station's drawing, where there is one, places and lays out the box)
                 let mut pbp = BoxPlan::generic(PLATFORM_HALF_LEN);
                 let mut pc = pc;
@@ -2976,6 +2991,10 @@ impl Underground {
             if (h.y1 - y).abs() < 0.4 {
                 return f < y - 0.3 && f > y - well;
             }
+            // (a planned flight may go on through a floor between its two)
+            if s.outline.is_some() && h.y0 < y - 0.4 && h.y1 > y + 0.4 {
+                return f < y + s.clear && f > y - THROUGH_HEAD;
+            }
             (h.y0 - y).abs() < 0.4 && (well.is_infinite() || f < y + s.clear)
         })
     }
@@ -3016,6 +3035,10 @@ impl Underground {
             }
             // (a well's whole flight stands in the hall at its foot, as a one-storey stair on
             // its platform; a tunnel only up to that hall's ceiling)
+            // (a planned flight may go on through a floor between its two)
+            if s.outline.is_some() && h.y0 < y - 0.4 && h.y1 > y + 0.4 {
+                return f < y + s.clear && f > y - THROUGH_HEAD;
+            }
             (h.y0 - y).abs() < 0.4 && (well.is_infinite() || f < y + s.clear)
         })
     }
@@ -3251,7 +3274,8 @@ impl Underground {
         }
         // Screen doors along both platform edges (the platform space edge already walls them).
         // Side platforms: the screen doors stand inside the space, either side of the tracks.
-        for sp in self.spaces.iter().filter(|s| s.kind == PLATFORM && s.hx > 7.0) {
+        // (a planned station's are the edges of its floors)
+        for sp in self.spaces.iter().filter(|s| s.kind == PLATFORM && s.hx > 7.0 && s.outline.is_none()) {
             for sx in [-SIDE_EDGE, SIDE_EDGE] {
                 segs[1].push([sp.world([sx, -sp.hz]), sp.world([sx, sp.hz])]);
                 bands[1].push([sp.y0 - 0.05, sp.y0 + sp.clear]);
@@ -3659,6 +3683,17 @@ impl Underground {
             let f = s.floor(p);
             if (f - y).abs() < 0.7 && best.map_or(true, |b| (f - y).abs() < (b - y).abs()) {
                 best = Some(f);
+            }
+        }
+        if best.is_none() && !self.shapes.is_empty() {
+            // (a plan's pieces meet to the centimetre they were drawn to: no crack between them)
+            for (i, s) in self.spaces.iter().enumerate() {
+                if self.planned(i) && s.contains(p, 0.04) && !self.in_hole(i, p) {
+                    let f = s.floor(p);
+                    if (f - y).abs() < 0.7 && best.map_or(true, |b| (f - y).abs() < (b - y).abs()) {
+                        best = Some(f);
+                    }
+                }
             }
         }
         best

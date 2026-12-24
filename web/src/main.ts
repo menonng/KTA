@@ -17,6 +17,7 @@ import { Occlusion } from './render/occlusion';
 import { installFarShadow } from './render/farshadow';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
+import type { PlanFile } from './render/stationshape';
 import { stationDump } from './render/stationdump';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
@@ -251,6 +252,14 @@ async function boot() {
   // signs are settled for them before the first frame (the files are the ones those layers read).
   const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
+  // The plans of the stations that have one, as one JSON text for the core (?noplans: without).
+  const stationPlansP = params.has('noplans')
+    ? Promise.resolve('')
+    : fetch('data/stations/index.json')
+        .then((r) => (r.ok ? (r.json() as Promise<{ key: string }[]>) : []))
+        .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).catch(() => null))))
+        .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
+        .catch(() => '');
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
     loadRegion(here.id),
@@ -267,6 +276,10 @@ async function boot() {
     // (the road decks are laid over the land: kta_core::roadlevel lay_over_land)
     const land = await terrainP;
     if (land) gb.set_land(...terrainForCore(land));
+    // (stations with a plan of their real shape: kta_core::station_shape)
+    const plans = await stationPlansP;
+    const bad = plans && gb.set_stations(plans);
+    if (bad) console.warn('station plans left out:', bad);
   }
   for (;;) {
     if (loadEl) loadEl.textContent = `${regionName} 짓는 중… ${gb.done()}/${gb.stages()}`;
@@ -314,7 +327,8 @@ async function boot() {
   // Building every hall takes seconds, so it runs a slice at a time once the game is up
   // (stationPump below); the street stairs open (holes, solid boxes, the core's underground) when
   // it is done. Until then the canopies stand over closed ground.
-  const stationBuild = startStation(game, scene);
+  const planText = await stationPlansP;
+  const stationBuild = startStation(game, scene, planText ? (JSON.parse(planText) as PlanFile[]) : []);
   const station = stationBuild.station;
   // Route finding (sim/navhook.ts), made with the full map; phone apps' waypoints are routed too.
   let navHook: ReturnType<typeof setupNav> | null = null;
