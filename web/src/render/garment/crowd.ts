@@ -127,6 +127,7 @@ export class CrowdWardrobe {
         const d = await this.dressKind(layer, set0);
         this.ms.bodies.push(Math.round(performance.now() - t1));
         if (d) this.ready.set(k, d);
+        (this.people.dressed ??= new Set()).add(k);
       } catch (e) {
         console.warn('[clothes] crowd body', layer.kind.variant, e);
       }

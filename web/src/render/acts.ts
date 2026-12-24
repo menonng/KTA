@@ -45,18 +45,20 @@ export const ACT = {
   shopping: 19,
   /** Earphones in, hands free. */
   buds: 20,
+  /** Applauding (listeners round a street singer). */
+  clap: 21,
 } as const;
 export type ActCode = (typeof ACT)[keyof typeof ACT];
 
 /** Upper-body clip per act (null: the walk's own arms). */
-export const ACT_CLIP: (string | null)[] = [null, 'text1', 'text', 'call', 'carry', 'umb', 'talk', 'strap', 'pole', 'doze', 'read', 'bag', 'smoke', 'grab', 'press', 'guard', 'box', 'packs', 'phone', null, null];
+export const ACT_CLIP: (string | null)[] = [null, 'text1', 'text', 'call', 'carry', 'umb', 'talk', 'strap', 'pole', 'doze', 'read', 'bag', 'smoke', 'grab', 'press', 'guard', 'box', 'packs', 'phone', null, null, 'clap'];
 
 /** Thing in the hands per act (render/carried.ts). */
-export type Prop = 'phone' | 'phone1' | 'ear' | 'cup' | 'umb' | 'book' | 'cig' | 'box' | 'bag' | 'buds' | 'pack' | null;
-export const ACT_PROP: Prop[] = [null, 'phone1', 'phone', 'ear', 'cup', 'umb', null, null, null, null, 'book', null, 'cig', null, null, null, 'box', 'pack', 'phone', 'bag', 'buds'];
+export type Prop = 'phone' | 'phone1' | 'ear' | 'cup' | 'umb' | 'book' | 'cig' | 'box' | 'bag' | 'buds' | 'pack' | 'mic' | null;
+export const ACT_PROP: Prop[] = [null, 'phone1', 'phone', 'ear', 'cup', 'umb', null, null, null, null, 'book', null, 'cig', null, null, null, 'box', 'pack', 'phone', 'bag', 'buds', null];
 
 /** Names for tallies and the debug panel. */
-export const ACT_NAME: string[] = ['none', 'phone (one hand)', 'phone', 'phone call', 'coffee', 'umbrella', 'talking', 'strap', 'pole', 'dozing', 'reading', 'bag strap', 'smoking', 'grab', 'pin down', 'guard', 'parcel', 'backpack', 'photo', 'shopping bag', 'earphones'];
+export const ACT_NAME: string[] = ['none', 'phone (one hand)', 'phone', 'phone call', 'coffee', 'umbrella', 'talking', 'strap', 'pole', 'dozing', 'reading', 'bag strap', 'smoking', 'grab', 'pin down', 'guard', 'parcel', 'backpack', 'photo', 'shopping bag', 'earphones', 'applause'];
 
 /**
  * Riders (vehicle and train occupants) carry their act and a glance in the pose number:
