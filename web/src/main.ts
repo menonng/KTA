@@ -2744,6 +2744,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     get signHd() {
       return signHd;
     }, // .info
+    signHdSettle: () => signHd?.settle((r) => signLayer.near(camera.position.x, camera.position.y, camera.position.z, r)),
     signLayer, // .fill, .cover(x, z, r): upper-floor and rooftop signs (render/signfill.ts)
   };
   Object.assign(api, { scene, game, bm, guard, play, shop, fac });

@@ -169,4 +169,15 @@ export class SignHd {
     });
     this.info.pending = this.asked.size;
   }
+
+  /** Paint and put up everything that is near now, without waiting for frames (debug: pictures). */
+  async settle(near: (range: number) => NearSign[]) {
+    for (let k = 0; this.worker && k < 2000; k++) {
+      this.last = -1e9;
+      this.update(performance.now(), near);
+      if (!this.asked.size && !this.done.length) break;
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    return this.info;
+  }
 }

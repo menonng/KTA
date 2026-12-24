@@ -340,6 +340,11 @@ interface Item {
   surf: Surface | null;
 }
 
+/** Pavement left to walk on between a stand and the carriageway (m): the painted guide line, whose
+ * far edge is 0.75 m from the kerb, and room to pass. */
+const WALK = 1.65;
+const dotKey = (x: number, z: number) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
+
 export class Frontage {
   readonly group = new THREE.Group();
   private layer: KitLayer;
@@ -356,6 +361,11 @@ export class Frontage {
   stats = { shops: 0, items: 0, buildMs: 0, maxSliceMs: 0, over4ms: 0, byPart: {} as Record<string, number> };
 
   constructor(private game: Game, scene: THREE.Scene, shops: readonly FrontShop[], climb: Climb | null, o: { ring: number; px: number; shadows: boolean; density: number }) {
+    const tp = game.tactile();
+    for (let i = 0; i < tp.length; i += 7) {
+      const x = tp[i], z = tp[i + 2], q: [number, number, number] = [x, z, Math.max(tp[i + 4], tp[i + 5]) / 2];
+      for (const k of new Set([-2.5, 2.5].flatMap((a) => [-2.5, 2.5].map((b) => dotKey(x + a, z + b))))) (this.dots.get(k) ?? this.dots.set(k, []).get(k)!).push(q);
+    }
     this.ring = o.ring;
     this.density = o.density;
     this.bake = startFrontageTexture(o.px);
@@ -473,18 +483,22 @@ export class Frontage {
     return out;
   }
   /** Out of the lanes: an alley keeps the band its traffic drives, a pedestrian street 4 m of its
-   * middle, every other road all of its width. */
+   * middle, every other road all of its width and WALK of
+   * its pavement; nothing on tactile paving. */
   private clear(x: number, z: number) {
     for (const [kind, half, ax, az, bx, bz] of this.segs) {
       if (kind === 7) continue; // (a path: people walk round)
       const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
       const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
       const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
-      const keep = kind === 4 || kind === 5 ? Math.max(half - 1.0, Math.min(half, 1.8) + 0.2, 1.45) : kind === 6 ? Math.max(half - 2, Math.min(half, 2)) : half + 0.35;
+      const keep = kind === 4 || kind === 5 ? Math.max(half - 1.0, Math.min(half, 1.8) + 0.2, 1.45) : kind === 6 ? Math.max(half - 2, Math.min(half, 2)) : half + WALK;
       if (d < keep) return false;
     }
+    for (const t of this.dots.get(dotKey(x, z)) ?? []) if (Math.hypot(t[0] - x, t[1] - z) < t[2] + 0.5) return false;
     return true;
   }
+  /** The tactile paving's pieces by 8 m squares: x, z, half its longer side. */
+  private dots = new Map<number, [number, number, number][]>();
   private free(x: number, z: number, r: number) {
     return this.game.contact_at(x, z, r)[0] === 0;
   }

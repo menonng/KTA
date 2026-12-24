@@ -2,7 +2,7 @@
 // out like the kitbash texture (render/kit/tex.ts), so the stands draw with the kit's own shader
 // and program: RGB albedo (sRGB), A roughness, A under 0.04 cut out. Painted a layer at a time
 // after the first frames; nothing is downloaded. The words are plain nouns, dishes and prices of
-// no real shop (docs/brand-bible.md 3.16).
+// no real shop (docs/brand-bible.md 3.17).
 
 import * as THREE from 'three';
 
