@@ -291,6 +291,8 @@ function put(p: Plan, t: number, x: number, y: number, z: number, yaw: number, p
   a.push(x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, lo);
 }
 
+/** Height of a step before a shop door (m), about. */
+const STEP_RISE = 0.165;
 /** The makes of shop-front joinery: share (running total), layer, tint, how many have small panes
  * and plants on the sill. After the photographs of 어울마당로 and its side streets: dark steel first. */
 const FRONTS: { to: number; layer: number; c: [number, number, number]; panes: number; plants: number }[] = [
@@ -759,6 +761,14 @@ export class FacadeKit {
           }
           put(p, T.FRONT, x, 0, z, yawOf(w), 0, 0, k <= k1 ? lk.mw : 0.1, 0, glow, mask, M.c[0] * t, M.c[1] * t, M.c[2] * t, M.layer - L.PAINT);
           if (own) put(p, T.FRONT, x, 0, z, yawOf(w), 0, 0, lk.mw, 0, 0, own | FRONT_BIT, 0.74, 0.76, 0.7, 0);
+          if (own & 512 && terrainOn()) {
+            // where the building's level leaves the door over the pavement: granite steps down to it
+            const [dx, dz] = at(w, u + lk.mw / 2);
+            const drop = padOf(b.pts) - terrainT(dx + w.nx * 0.6, dz + w.nz * 0.6);
+            const n = Math.round(drop / STEP_RISE), out = (i: number) => 0.32 + 0.28 * i;
+            if (n >= 1 && n <= 5 && pave(dx + w.nx * (out(n - 1) + 0.1), dz + w.nz * (out(n - 1) + 0.1)))
+              for (let i = 0; i < n; i++) put(p, T.SLAB, dx, -drop - 0.03, dz, yawOf(w), 0, 0, lk.mw + 0.1 + 0.2 * i, drop + 0.03 - (i * drop) / n - 0.012, out(i), 0, 1.25, 1.24, 1.2, L.GRANITE - L.RENDER);
+          }
         }
         yield;
       }
