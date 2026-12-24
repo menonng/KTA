@@ -282,6 +282,8 @@ pub struct Underground {
     /// The walking line of each street stair (same order as `exit_runs`): from the open end
     /// through each turn to the end of the last landing.
     pub exit_paths: Vec<Vec<[f32; 2]>>,
+    /// The exits that open on a road off the ground (planned stations' alone).
+    pub road_doors: Vec<crate::station_shape::RoadDoor>,
     /// Collision by the walker's height (BIN_TOP downwards in BIN steps, `bin_grid` picks the
     /// grid of each bin): a street stair that runs over or down into a passage or hall, or a
     /// floor of a deep station's stack, only meets the walls at its height.
@@ -449,6 +451,7 @@ impl Default for Underground {
             features: Vec::new(),
             exit_runs: Vec::new(),
             exit_paths: Vec::new(),
+            road_doors: Vec::new(),
             grids: Vec::new(),
             bin_grid: Vec::new(),
             bin_top: BIN_TOP,
@@ -870,12 +873,19 @@ pub fn hang_exit_signs(m: &mut MapData) {
     if m.exit_labels.is_empty() {
         return;
     }
+    // (an exit on to a road off the ground: on the front of its doorway)
+    let doors: Vec<(usize, P2, P2, f32)> = m.plans.iter().flat_map(|p| p.exits.iter().map(move |&(i, q, k)| (i, &p.list[q].exits[k]))).filter_map(|(i, x)| x.door().map(|d| (i, d.0, d.1, d.3))).collect();
     let MapData { signs, exit_labels, entrances, .. } = m;
     signs.retain(|s| !exit_labels.iter().any(|q| q.1 == s.label));
-    for e in entrances.iter() {
+    for (i, e) in entrances.iter().enumerate() {
         if let Some(&(_, label)) = exit_labels.iter().find(|q| q.0 == e.exit_no) {
-            let (p, yaw) = exit_sign_at(e);
-            signs.push(crate::data::Sign { x: p[0], y: 3.06, z: p[1], yaw, w: 1.9, h: 0.6, label, vertical: false, mount: 0 });
+            let (mut p, yaw) = exit_sign_at(e);
+            let mut y = 3.06;
+            if let Some(d) = doors.iter().find(|d| d.0 == i) {
+                p = [d.1[0] + d.2[0] * 0.1, d.1[1] + d.2[1] * 0.1];
+                y = d.3 + 3.15;
+            }
+            signs.push(crate::data::Sign { x: p[0], y, z: p[1], yaw, w: 1.9, h: 0.6, label, vertical: false, mount: 0 });
         }
     }
 }

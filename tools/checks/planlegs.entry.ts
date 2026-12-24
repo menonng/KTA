@@ -62,6 +62,7 @@ export function run(web: string, tc = '', out_ = '', plans_ = '') {
       const t = e.path[e.path.length - 1], b = e.path[e.path.length - 2], l = Math.hypot(b[0] - t[0], b[1] - t[1]), ex = (b[0] - t[0]) / l, ez = (b[1] - t[1]) / l, at: P3[] = [];
       for (const n of [Math.max(1, String(e.form ?? '').split('+').length)]) for (let k = 0; k < n; k++) { const s = e.w * ((k + 0.5) / n - 0.5); at.push([t[0] - ez * s + ex * 0.6, t[2] + ((b[2] - t[2]) * 0.6) / l, t[1] + ex * s + ez * 0.6]); }
       return { n: `exit ${e.no}`, at, street: (q: P3): P3 => {
+        if (e.road) return [q[0] - ex * 2.4, t[2], q[2] - ez * 2.4];
         // straight out, or turned to the side where something stands in that line
         const free = (x: number, z: number) => { const a = Math.fround(x), b = Math.fround(z), r = game.resolve_circle(a, b, 0.35); return Math.hypot(r[0] - a, r[1] - b) < 0.01; };
         for (const t of [0, 0.45, -0.45, 0.9, -0.9]) {
@@ -81,9 +82,9 @@ export function run(web: string, tc = '', out_ = '', plans_ = '') {
       if (!f) { none++; bad.push([n, 'no way', A.at.length, B.at.length, A.at[0], B.at[0]]); return false; }
       // (a place taken by eye may lie in a wall or just off the floor: the way starts and ends at the walkable spot nearest to it)
       if (f.w.length > 1) { f.w.pop(); f.b = f.w[f.w.length - 1]; }
-      if (A.street) { const s = A.street(f.w[0]); game.spawn(s[0], s[2]); } else game.place_under(f.w[0][0], f.w[0][2], f.w[0][1]);
+      if (A.street) { const s = A.street(f.w[0]); if (s[1]) game.spawn_at(s[0], s[2], s[1]); else game.spawn(s[0], s[2]); } else game.place_under(f.w[0][0], f.w[0][2], f.w[0][1]);
       if (B.street) f.w.push(B.street(f.b));
-      const r: any = walk(f.w), end = B.street ? 0 : f.b[1];
+      const r: any = walk(f.w), end = f.w[f.w.length - 1][1];
       m += r.m;
       if (r.stuck || Math.abs(r.y - end) > 0.7) { stuck++; bad.push([n, 'stuck', r.stuck ?? `ends at ${r.y}`, r.to ?? '', Math.round(r.m)]); }
       if (r.jumps.length) { jump++; bad.push([n, 'jump', r.jumps.slice(0, 3)]); }

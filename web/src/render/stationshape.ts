@@ -55,6 +55,8 @@ export interface PlanFile {
   /** (render/surfaceplan.ts) A hall whose roof is drawn there. */
   surface?: { great?: { floor: string } };
   stairs?: { from: string; to: string; path: P3[]; w: number }[];
+  /** `road`: opens on a road off the ground (a deck, an underpass), not on the street. */
+  exits?: { no: string | number; path: P3[]; w: number; road?: boolean }[];
   /** What a room is for: `trade`, `units` of a shop, `desk` of an office that is the information desk. */
   rooms?: { floor: string; kind: string; door: P2; trade?: string; units?: number; desk?: boolean }[];
   /** Its shops were gone through one by one: nothing is worked out here any more. */

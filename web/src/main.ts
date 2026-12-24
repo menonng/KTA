@@ -385,7 +385,7 @@ async function boot() {
     }
     return false;
   };
-  const placeCull = new PlaceCull(scene, renderer, () => station.holes, () => (stationReady ? station.group : null));
+  const placeCull = new PlaceCull(scene, renderer, () => (station.doors.length ? [...station.holes, ...station.doors] : station.holes), () => (stationReady ? station.group : null));
   if (params.has('nocull')) placeCull.enabled = false;
   markSurface(env.sky);
   let underK = 0; // 0 street light .. 1 station light (eased)

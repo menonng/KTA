@@ -38,6 +38,30 @@ impl Underground {
         near.or(hole).or_else(|| self.pit_floor(p).filter(|f| *f < y))
     }
 
+    /// The floor of an exit that opens on a road off the ground, for a walker at `p` on that road
+    /// with his feet at `y`.
+    pub fn road_entry(&self, p: P2, y: f32) -> Option<f32> {
+        self.road_doors.iter().find_map(|d| {
+            let s = &self.spaces[d.space];
+            let f = s.floor(p);
+            ((f - y).abs() < STEP_ON && s.contains(p, 0.0)).then_some(f)
+        })
+    }
+
+    /// `p`, at height `y`, is just outside the open end of such an exit.
+    pub fn at_road_door(&self, p: P2, y: f32) -> bool {
+        self.road_doors.iter().any(|d| {
+            let q = [p[0] - d.at[0], p[1] - d.at[1]];
+            let (t, u) = (q[0] * d.out[0] + q[1] * d.out[1], q[1] * d.out[0] - q[0] * d.out[1]);
+            (y - d.y).abs() < STEP_ON && t > -0.1 && t < 1.5 && u.abs() < d.half + 0.3
+        })
+    }
+
+    /// The height street stair `i` opens at: 0, but for one on to a road off the ground.
+    pub fn exit_level(&self, i: usize) -> f32 {
+        self.road_doors.iter().find(|d| d.exit == i).map_or(0.0, |d| d.y)
+    }
+
     /// The floor under an opening in the pavement beyond the flight it starts (`pits`).
     fn pit_floor(&self, p: P2) -> Option<f32> {
         self.pits.iter().any(|h| h.contains(p, 0.0)).then(|| self.here(p).filter(|(_, s)| matches!(s.kind, EXIT_STAIR | crate::subway::CORRIDOR) && s.contains(p, 0.0)).map(|(_, s)| s.floor(p)).filter(|f| *f < 0.0).fold(None, |m: Option<f32>, f| Some(m.map_or(f, |m| m.max(f))))).flatten()
@@ -133,6 +157,33 @@ impl World {
         let d = [(path[1][0] - o[0]) / l, (path[1][1] - o[1]) / l];
         // (t: in from the open end, u: across it)
         let at = |t: f32, u: f32| [o[0] + d[0] * t + d[1] * u, o[1] + d[1] * t - d[0] * u];
+        if let Some(d) = self.under.road_doors.iter().find(|d| d.exit == i) {
+            // (on to a road off the ground: from the door along that road, between its walls)
+            let free = |k: (i32, i32), y: f32| {
+                let p = at(k.0 as f32 * G, k.1 as f32 * G);
+                let f = self.level_y(p, y, 0.6).or_else(|| self.under.floor(p, y).filter(|_| k.0 >= -4))?;
+                let mut q = p;
+                self.off_grid(p, y).resolve(&mut q, BODY_R);
+                (dist2(p, q) < 0.02 * 0.02).then_some(f)
+            };
+            let mut seen: std::collections::HashSet<(i32, i32)> = [(2, 0)].into();
+            let mut queue: std::collections::VecDeque<((i32, i32), f32)> = [((2, 0), d.y)].into();
+            while let Some((k, y)) = queue.pop_front() {
+                if dist2(at(k.0 as f32 * G, k.1 as f32 * G), o) > 12.0 * 12.0 {
+                    return true;
+                }
+                for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let n = (k.0 + a, k.1 + b);
+                    if !seen.contains(&n) {
+                        if let Some(f) = free(n, y) {
+                            seen.insert(n);
+                            queue.push_back((n, f));
+                        }
+                    }
+                }
+            }
+            return false;
+        }
         // (a planned exit may have rails between its lanes: one lane free will do)
         let lanes = (self.exit_reach(i) / G) as i32;
         if (-lanes..=lanes).all(|u| (-6..=2).any(|k| { let p = at(k as f32 * G, u as f32 * G); self.contact_at(p[0], p[1], BODY_R)[0] == crate::contact::WALL as f32 })) {
@@ -258,7 +309,7 @@ impl World {
         let path = &self.under.exit_paths[i];
         // (down the middle of its flights, at the height of the step; a planned one's down any lane)
         let lanes = (self.exit_reach(i) / 0.15) as i32;
-        let mut y = 0.0;
+        let mut y = self.under.exit_level(i);
         path.windows(2).all(|w| (0..=2 * lanes).map(|k| (k + 1) / 2 * if k % 2 == 0 { 1 } else { -1 }).any(|lane| {
             let l = dist2(w[0], w[1]).sqrt().max(1e-3);
             let (ox, oz) = ((w[1][1] - w[0][1]) / l * lane as f32 * 0.15, (w[0][0] - w[1][0]) / l * lane as f32 * 0.15);

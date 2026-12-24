@@ -373,6 +373,9 @@ impl WorldBoot {
                 let piers = lv.piers(&self.map);
                 let wall_boxes = lv.wall_boxes(&self.map, &walls);
                 drop(s);
+                // (the exits that open on a deck or in a cutting go through its wall; what the
+                // street has over a cutting's wall stays)
+                let walls = roadlevel::Levels::doors(walls, &self.map.road_doors());
                 self.map.levels = Some(std::sync::Arc::new(lv));
                 self.map.islands = lanes::islands(&self.map);
                 let s = prof::span("1 props");
@@ -1551,6 +1554,11 @@ impl World {
                 self.player.state[2] = p[1];
                 match self.under.floor(p, y) {
                     Some(f) => self.player.state[1] = f,
+                    None if self.under.at_road_door(p, y) && self.level_y(p, y, 0.6).is_some() => {
+                        // Out of an exit on to the deck or the underpass it opens on.
+                        self.underground = false;
+                        self.on_level = true;
+                    }
                     None if y.abs() < 0.6 => {
                         // Out of the open end of a street stair: back on the street.
                         self.underground = false;
@@ -1615,6 +1623,14 @@ impl World {
             // On to a street stair (or over an open one, where there is no street): in the station.
             if !self.underground && self.under_enabled && self.floor < 0.5 && self.player.state[1].abs() < 1.2 {
                 if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]], self.player.state[1]) {
+                    self.underground = true;
+                    self.on_level = false;
+                    self.player.state[1] = f;
+                }
+            }
+            // (or in at an exit that opens on the deck or underpass he walks on)
+            if self.on_level && self.under_enabled && self.floor < 0.5 {
+                if let Some(f) = self.under.road_entry([self.player.state[0], self.player.state[2]], self.player.state[1]) {
                     self.underground = true;
                     self.on_level = false;
                     self.player.state[1] = f;

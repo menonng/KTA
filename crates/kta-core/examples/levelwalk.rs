@@ -88,7 +88,9 @@ fn main() {
     let mut over = Tally::new("on the street over a covered flight");
     let mut below = Tally::new("on the street under a raised flight");
     for (i, (r, path)) in runs.iter().enumerate() {
-        let up = r[4] > 0.0;
+        // (an exit may open on a deck or in an underpass: the height of its open end)
+        let lvl = w.under.exit_level(i);
+        let up = r[4] > 0.0 || lvl != 0.0;
         if !up && i % nth != 0 {
             continue;
         }
@@ -110,7 +112,7 @@ fn main() {
             let l = (e[0] - b[0]).hypot(e[1] - b[1]).max(1e-3);
             let foot = [e[0] + (e[0] - b[0]) / l * 1.2, r[4], e[1] + (e[1] - b[1]) / l * 1.2];
             let head = at(0.4);
-            let y = w.under.stair_entry(head, 0.0).unwrap_or(0.0);
+            let y = w.under.stair_entry(head, lvl).unwrap_or(lvl);
             // (rides up alone: the way back is what there is)
             let mut way = w.under.route_near([head[0], y, head[1]], foot, w.map.exit_half_at(r));
             if way.is_empty() {
@@ -135,7 +137,11 @@ fn main() {
         let mut back = down.clone();
         back.reverse();
         for (dt, lift, t) in [(1.0 / 60.0, 0.0, &mut steady), (0.25, 0.0, &mut spike), (1.0 / 60.0, 0.6, &mut jump)] {
-            w.spawn(down[0][0], down[0][1]);
+            if lvl == 0.0 {
+                w.spawn(down[0][0], down[0][1]);
+            } else {
+                w.spawn_at(down[0][0], down[0][1], lvl);
+            }
             w.player.state[4] = 0.0;
             let (mut flips, mut was, mut off) = (0, false, 0.0f32);
             let mut see = |w: &World| {
@@ -145,7 +151,7 @@ fn main() {
                 }
                 let s = &w.player.state;
                 let p = [s[0], s[2]];
-                let want = if w.underground { w.under.floor(p, s[1]).unwrap_or(f32::NAN) } else { w.ground_height(p) };
+                let want = if w.underground { w.under.floor(p, s[1]).unwrap_or(f32::NAN) } else if lvl != 0.0 { w.level_y(p, s[1], 1.0).unwrap_or(f32::NAN) } else { w.ground_height(p) };
                 let e = (want - s[1]).abs();
                 off = off.max(if e.is_nan() { 9.0 } else { e });
             };
@@ -161,7 +167,7 @@ fn main() {
                 shut.push(format!("({:.0}, {:.0}) {}: kind:depth from 1.5 m out to 0.6 m in {}", r[0], r[1], t.name, way.join(" ")));
                 continue;
             }
-            let ok = got && under && (y0 - r[4]).abs() < 0.1 && home && !w.underground && y1.abs() < 0.4 && flips == 2 && off < TOL;
+            let ok = got && under && (y0 - r[4]).abs() < 0.1 && home && !w.underground && (y1 - lvl).abs() < 0.4 && flips == 2 && off < TOL;
             t.add(ok, || format!("exit ({:.0}, {:.0}) to {:.1}: down {got} y {y0:.2} under {under}, back {home} y {y1:.2} under {}, level changes {flips}, furthest off the floor {off:.2}", r[0], r[1], r[4], w.underground));
         }
         if !up {
