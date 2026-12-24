@@ -471,13 +471,16 @@ export class Overpass {
       const off = (k: number, o: number): [number, number] => [p.x[k] + tz[k] * o, p.z[k] - tx[k] * o];
       const W = p.half + WALL_OUT + 0.3;
       if (tunnel) {
-        // under a stream's channel the lining keeps a metre below the bed (nobody drives in there);
-        // a short piece wholly inside an opening is the channel itself: nothing of it is drawn
+        // (the core takes it down below the streams' beds.) Where it comes out over a channel it is a
+        // bridge: a slab, with no walls and no roof
         const bed = game.stream_heights(new Float32Array(p.x.flatMap((x, k) => [x, p.z[k]])), false);
-        const wet = p.x.map((_, k) => Number.isFinite(bed[k]));
-        const long = p.x.reduce((s, x, k) => (k ? s + Math.hypot(x - p.x[k - 1], p.z[k] - p.z[k - 1]) : 0), 0);
-        if (long < 80 && wet.filter(Boolean).length * 2 >= n) continue;
-        const Y = Array.from(p.y, (y, k) => (wet[k] ? Math.min(y, bed[k] - TUNNEL_H - 1) : y));
+        const wet = p.x.map((_, k) => Number.isFinite(bed[k])), Y = p.y;
+        const bridge = wet.map(() => false);
+        for (let a = 0, b = 0; a < n; a = ++b) {
+          while (b < n && wet[b]) b++;
+          const mid = (a + b) >> 1;
+          if (b > a && Y[mid] > bed[mid] + 0.5) bridge.fill(true, a, b);
+        }
         this.stats.tunnels++;
         const c = cellOf(p.x[n >> 1], p.z[n >> 1]);
         const H = p.half + 0.6;
@@ -485,13 +488,13 @@ export class Overpass {
         const [lx, lz] = L(H), [rx, rz] = L(-H);
         // (floors and roofs that overlap lie a few millimetres apart, or they would flicker)
         const ply = (plyOf.get(p.wi) ?? 0) * 0.006;
-        const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y) => y + TUNNEL_H - ply);
+        const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y, k) => (wet[k] && !bridge[k] ? Math.min(y + TUNNEL_H, bed[k] - 0.3) : y + TUNNEL_H) - ply);
         // road (seen from above), walls and ceiling (seen from inside)
         strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1, undefined, true);
         if (OWN_COVER.some(([x, z, r]) => p.x.some((q, k) => k > 0 && k < n - 1 && Math.hypot(q - x, p.z[k] - z) < r) || Math.hypot((p.x[0] + p.x[n - 1]) / 2 - x, (p.z[0] + p.z[n - 1]) / 2 - z) < r)) continue;
         for (const [wx, wz, sd] of [[lx, lz, -1], [rx, rz, 1]] as const) {
           // (the piece that crosses into the other stays, or a slit would open at the corner)
-          const gone = wx.map((x, k) => inBore(p, x, wz[k], Y[k]));
+          const gone = wx.map((x, k) => bridge[k] || inBore(p, x, wz[k], Y[k]));
           for (let a = 0; a + 1 < n; a++) {
             let b = a;
             while (b + 1 < n && !(gone[b] && gone[b + 1])) b++;
@@ -501,8 +504,23 @@ export class Overpass {
             a = b;
           }
         }
-        // (the tiles between the dado and the lamps)
-        strip(c.lining, lx, roof, lz, rx, roof, rz, () => [0, -1, 0], 4, 4, [0.3, 0.92]);
+        for (let a = 0; a + 1 < n; a++) {
+          const open = bridge[a] && bridge[a + 1];
+          let b = a + 1;
+          while (b + 1 < n && (bridge[b] && bridge[b + 1]) === open) b++;
+          const cut = (l: number[]) => l.slice(a, b + 1);
+          // (the tiles between the dado and the lamps)
+          if (!open) strip(c.lining, cut(lx), cut(roof), cut(lz), cut(rx), cut(roof), cut(rz), () => [0, -1, 0], 4, 4, [0.3, 0.92]);
+          else {
+            const low = cut(floor).map((y) => y - 0.9), top = cut(floor).map((y) => y + 1);
+            strip(c.deck, cut(lx), low, cut(lz), cut(rx), low, cut(rz), () => [0, -1, 0], 4, 4);
+            for (const [wx, wz, sd] of [[lx, lz, -1], [rx, rz, 1]] as const) {
+              strip(c.parapet, cut(wx), low, cut(wz), cut(wx), top, cut(wz), (k) => [-sd * tz[a + k], 0, sd * tx[a + k]], 4, 1.9);
+              strip(c.parapet, cut(wx), cut(floor), cut(wz), cut(wx), top, cut(wz), (k) => [sd * tz[a + k], 0, -sd * tx[a + k]], 4, 1);
+            }
+          }
+          a = b - 1;
+        }
         // deep in the ground each end has jambs beside it: ways that meet there at an angle, or a
         // narrow one and a wide one, would leave a slit between their walls
         for (const [k, dir] of [[0, -1], [n - 1, 1]] as const) {

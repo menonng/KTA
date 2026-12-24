@@ -2729,7 +2729,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       return { x: L.pts[i], z: L.pts[i + 1], yaw: Math.atan2(L.pts[i + 2] - L.pts[i], L.pts[i + 3] - L.pts[i + 1]) };
     },
     parkedSpots: () => carLayer.parkedCars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t })),
-    movingCars: () => traffic.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t, v: c.v })),
+    movingCars: () => traffic.cars.map((c) => ({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, t: c.t, v: c.v, lane: c.lane })),
     signList: () => signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw, v: g.vertical, st: atlas.signs[g.label]?.st })),
     signLayer, // .fill, .cover(x, z, r): upper-floor and rooftop signs (render/signfill.ts)
   };

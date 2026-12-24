@@ -247,6 +247,44 @@ fn hold(p: &[P2], g: &mut [f32], fix: &[(usize, f32)]) {
     }
 }
 
+/// A road tunnel's height inside, and what lies between its ceiling and a stream's bed (m).
+const TUNNEL_CLEAR: f32 = 6.2;
+/// The steepest it goes down to pass under a bed near its mouth.
+const TUNNEL_DIVE: f32 = 0.16;
+
+/// Takes a tunnel's profile down under the channels it passes below, at the ramps' grade where
+/// there is room and at `TUNNEL_DIVE` where not; its ends stay. Where it is over the bed (it comes
+/// out on a bridge there) it is left as it is, and so are short ones.
+fn under_streams(p: &[P2], g: &mut [f32], c: &crate::channel::Channels, land: Option<&crate::terrain::Terrain>) {
+    let mut s = vec![0.0f32; p.len()];
+    for i in 1..p.len() {
+        s[i] = s[i - 1] + dist2(p[i - 1], p[i]).sqrt();
+    }
+    let long = *s.last().unwrap_or(&0.0);
+    let n = p.len();
+    let mut cap: Vec<f32> = p.iter().map(|&q| c.ground(q, land).map_or(f32::MAX, |b| b - TUNNEL_CLEAR)).collect();
+    if long < 80.0 || !cap.iter().zip(g.iter()).any(|(c, g)| c < g) {
+        return;
+    }
+    for run in [(0..n).collect::<Vec<_>>(), (0..n).rev().collect()] {
+        let run: Vec<usize> = run.into_iter().take_while(|&i| cap[i] < f32::MAX).collect();
+        if run.get(run.len() / 2).is_some_and(|&i| g[i] > cap[i] + TUNNEL_CLEAR + 0.5) {
+            run.iter().for_each(|&i| cap[i] = f32::MAX);
+        }
+    }
+    let ends = (g[0], g[n - 1]);
+    for i in 1..n {
+        cap[i] = cap[i].min(cap[i - 1] + GRADE * (s[i] - s[i - 1]));
+    }
+    for i in (0..n - 1).rev() {
+        cap[i] = cap[i].min(cap[i + 1] + GRADE * (s[i + 1] - s[i]));
+    }
+    for i in 0..n {
+        let least = (ends.0 - TUNNEL_DIVE * s[i]).max(ends.1 - TUNNEL_DIVE * (long - s[i]));
+        g[i] = g[i].min(cap[i].max(least));
+    }
+}
+
 /// One way's smoothed profile on its way into `Levels::prof`.
 struct Smooth {
     wi: usize,
@@ -485,6 +523,11 @@ impl Levels {
             Some(l) if self.deck[wi] && h > 0.0 => ((l.at(c[0], c[1]) - l.at(p[0], p[1])) * (h / LEAN_IN).min(1.0)).max(-h),
             _ => 0.0,
         }
+    }
+
+    /// Way `wi` is one `lean` keeps level across.
+    pub fn level_across(&self, wi: usize) -> bool {
+        self.land.is_some() && self.deck[wi]
     }
 
     /// The walls along the edges of the roads off the ground, cut where the edge meets another
@@ -1791,6 +1834,12 @@ impl Levels {
                 lv.stats[1] += 1;
             }
             smooth.push(Smooth { wi, p: p2, g: h2, nodes: Vec::new() });
+        }
+        // The tunnels keep clear of the streams' beds.
+        if let Some(c) = &m.streams {
+            for w in smooth.iter_mut().filter(|w| w.wi >= nr) {
+                under_streams(&w.p, &mut w.g, c, m.land.as_deref());
+            }
         }
         // ends only one way has (of any kind)
         let mut uses: FastMap<(i32, i32), u32> = FastMap::default();
