@@ -429,7 +429,7 @@ const tileCeilTex = () => tex(768, 768, 967, (g, r) => {
 /** Boards over the stair heads, a row a platform in the order of `v`: track numbers and where the trains go. */
 const TRACKS: Record<string, [string, string, string][]> = {
   용산: [
-    ['12·13', '서울·행신', 'Seoul·Haengsin'], ['9·10', 'KTX 시발', 'KTX departures'], ['7·8', '대전·익산·광주송정', 'Daejeon·Iksan·Gwangju-Songjeong'],
+    ['12·13', '서울·행신', 'Seoul·Haengsin'], ['9·10', '고속열차 시발', 'High-speed departures'], ['7·8', '대전·익산·광주송정', 'Daejeon·Iksan·Gwangju-Songjeong'],
     ['6', '서울역·소요산', 'Seoul Stn·Soyosan'], ['4·5', '인천·신창', 'Incheon·Sinchang'], ['2·3', '문산·공덕 / 동인천(급행)', 'Munsan·Gongdeok / Dongincheon(Exp.)'], ['1', '이촌·용문', 'Ichon·Yongmun'],
   ],
 };
