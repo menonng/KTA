@@ -366,6 +366,16 @@ export class Game {
         return v1;
     }
     /**
+     * Half the width of each entrance's opening in the pavement, in the order of `entrances`.
+     * @returns {Float32Array}
+     */
+    entrance_halves() {
+        const ret = wasm.game_entrance_halves(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Flattened entrances: x, z, yaw, exit_no.
      * @returns {Float32Array}
      */

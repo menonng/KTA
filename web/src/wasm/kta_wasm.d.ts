@@ -145,6 +145,10 @@ export class Game {
      */
     downtown_grid(): Float32Array;
     /**
+     * Half the width of each entrance's opening in the pavement, in the order of `entrances`.
+     */
+    entrance_halves(): Float32Array;
+    /**
      * Flattened entrances: x, z, yaw, exit_no.
      */
     entrances(): Float32Array;
@@ -771,6 +775,7 @@ export interface InitOutput {
     readonly game_crowd_seated: (a: number) => [number, number];
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
     readonly game_downtown_grid: (a: number) => [number, number];
+    readonly game_entrance_halves: (a: number) => [number, number];
     readonly game_entrances: (a: number) => [number, number];
     readonly game_facade_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_floor_under: (a: number, b: number, c: number, d: number) => number;

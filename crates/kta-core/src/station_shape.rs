@@ -761,6 +761,13 @@ pub struct Plans {
     pub exits: Vec<(usize, usize, usize)>,
 }
 
+impl MapData {
+    /// Half the width of entrance i's opening in the pavement: its plan's, or the usual one.
+    pub fn exit_half(&self, i: usize) -> f32 {
+        self.plans.as_ref().and_then(|p| p.exits.iter().find(|x| x.0 == i).map(|&(_, p1, k)| p.list[p1].exits[k].w * 0.5)).unwrap_or(ENT_HALF_W)
+    }
+}
+
 impl Plans {
     /// The ground plan of map entrance i's stair, where it is a planned elevated station's:
     /// middle, yaw, half sizes of each flight and landing.
@@ -965,16 +972,27 @@ fn hull(mut p: Vec<P2>) -> Vec<P2> {
 }
 
 /// How far an end of a stair reaches into the floor it joins: the plan's mouths and edges meet to
-/// within 0.25 m, not always square to each other.
+/// within 0.25 m, not always square to each other (a slanting edge is followed as far as
+/// APRON_MAX).
 const APRON: f32 = 0.35;
+const APRON_MAX: f32 = 1.2;
 
 /// The aprons at the ends of a path (an exit's street end has none).
-fn aprons(u: &mut Underground, path: &[[f32; 3]], w: f32, exit: bool, clear: f32) -> Vec<usize> {
+fn aprons(u: &mut Underground, path: &[[f32; 3]], w: f32, exit: bool, clear: f32, floors: [&[P2]; 2]) -> Vec<usize> {
     let n = path.len();
     let mut v = Vec::new();
-    for (e, i) in [(path[0], path[1]), (path[n - 1], path[n - 2])].into_iter().take(if exit { 1 } else { 2 }) {
+    for (k, (e, i)) in [(path[0], path[1]), (path[n - 1], path[n - 2])].into_iter().take(if exit { 1 } else { 2 }).enumerate() {
         let l = (e[0] - i[0]).hypot(e[1] - i[1]).max(1e-3);
-        let o = [e[0] + (e[0] - i[0]) / l * APRON, e[1] + (e[1] - i[1]) / l * APRON];
+        let d = [(e[0] - i[0]) / l, (e[1] - i[1]) / l];
+        let far = (-4..=4)
+            .filter_map(|j| {
+                let side = j as f32 / 4.0 * (w * 0.5 - 0.02);
+                let at = |t: f32| [e[0] + d[0] * t - d[1] * side, e[1] + d[1] * t + d[0] * side];
+                (0..=(APRON_MAX / 0.05) as usize).map(|t| t as f32 * 0.05).find(|&t| in_ring(floors[k], at(t)))
+            })
+            .fold(0.0f32, f32::max);
+        let far = (far + 0.1).max(APRON);
+        let o = [e[0] + d[0] * far, e[1] + d[1] * far];
         v.push(u.spaces.len());
         let mut s = rect_between([e[0], e[1]], o, w * 0.5, e[2], if exit { CORRIDOR } else { LANDING }, if exit { 0 } else { LEVEL_LANDING }, 0.0);
         s.clear = clear;
@@ -1042,12 +1060,13 @@ fn lay_path(u: &mut Underground, stair: usize, path: &[[f32; 3]], w: f32, form: 
         let (ya, yb) = (path[i][2], path[i + 1][2]);
         if t1 - t0 > 0.03 {
             let level = (yb - ya).abs() < 0.02;
-            // the top flight's upper part lies under the opening in the pavement, no wider than it
+            // the top flight's upper part lies under the opening in the pavement (as wide as it is:
+            // `MapData::exit_half`)
             let mut parts = vec![(t0, t1, w, false)];
             // (an elevated station's comes down on to the pavement, through no opening)
             if exit && i == n - 2 && !level && yb > ya {
                 let cut = t1 - ENT_OPEN_LEN;
-                parts = if cut > t0 + 0.3 { vec![(t0, cut, w, false), (cut, t1, w.min(ENT_HALF_W * 2.0), true)] } else { vec![(t0, t1, w.min(ENT_HALF_W * 2.0), true)] };
+                parts = if cut > t0 + 0.3 { vec![(t0, cut, w, false), (cut, t1, w, true)] } else { vec![(t0, t1, w, true)] };
             }
             for (p0, p1, w, open) in parts {
                 let y = |t: f32| ya + (yb - ya) * (t - t0) / (t1 - t0);
@@ -1256,6 +1275,9 @@ impl Underground {
             b.floors.push(self.spaces.len());
             let mut o = Outline::new(vec![ring], cuts);
             o.grade = f.grade;
+            if kind == LANDING {
+                self.mids.push(self.spaces.len());
+            }
             self.spaces.push(sheet(Arc::new(o), yaw, f.y, f.clear, kind, if kind == LANDING { LEVEL_LANDING } else { 0 }));
             self.tag(tag(f.line, USE_BOX));
         }
@@ -1276,16 +1298,19 @@ impl Underground {
             let to = plan.floors[floor_of(&s.to)].line;
             let p = lay_path(self, k, &s.path, s.w, &s.form, false, &|p, y| clear_under(plan, p, y));
             b.pieces.extend(p);
-            b.aprons.extend(aprons(self, &s.path, s.w, false, 2.4));
+            b.aprons.extend(aprons(self, &s.path, s.w, false, 2.4, [&plan.floors[floor_of(&s.from)].outline, &plan.floors[floor_of(&s.to)].outline]));
             self.tag(SpaceTag { to: if to != line { to } else { 0 }, ..tag(line, USE_BOX) });
         }
         // the floors a flight goes through on its way: a railing round the opening
-        for f in &plan.floors {
+        // (where the floor goes on beyond its edge, not between two parts of one opening)
+        for (n, f) in plan.floors.iter().enumerate() {
             let open: Vec<Vec<P2>> = b.pieces.iter().filter_map(|p| self.through(p, f)).collect();
             for w in open {
                 let y = f.y_at(w[0]);
                 for (p, q) in ring_edges(&w) {
-                    self.guards.push(([p, q], [y - 0.05, y + 1.1]));
+                    if let Some((p, q)) = self.well_edge(b.floors[n], &w, p, q) {
+                        self.guards.push(([p, q], [y - 0.05, y + 1.1]));
+                    }
                 }
             }
         }
@@ -1356,7 +1381,7 @@ impl Underground {
                 self.street.push(([s.world([-w, l0]), s.world([w, l0]), s.world([w, s.hz]), s.world([-w, s.hz])], s.y0.max(s.y1) + 1.1));
             }
         }
-        let ap = aprons(self, &x.path, x.w, true, 2.4);
+        let ap = aprons(self, &x.path, x.w, true, 2.4, [&f.outline, &f.outline]);
         let Some(b) = self.shapes.iter_mut().find(|b| b.plan == p) else { return false };
         b.pieces.extend(v);
         b.aprons.extend(ap);
@@ -1538,6 +1563,12 @@ pub fn triangles(edges: &[(P2, P2)], within: &dyn Fn(P2) -> bool) -> Vec<[P2; 3]
             }
         }
     }
+    // (a sliver may turn over as it is rounded)
+    for t in out.iter_mut() {
+        if (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[2][0] - t[0][0]) * (t[1][1] - t[0][1]) > 0.0 {
+            t.swap(1, 2);
+        }
+    }
     out.retain(|t| ((t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[2][0] - t[0][0]) * (t[1][1] - t[0][1])).abs() > 1e-6);
     out
 }
@@ -1552,6 +1583,30 @@ fn part(s: &Space, a: f32, b: f32) -> Vec<P2> {
 }
 
 impl Underground {
+    /// The part of edge p-q of the opening `w` in floor space `i` beyond which the floor goes on:
+    /// where a railing belongs.
+    fn well_edge(&self, i: usize, w: &[P2], p: P2, q: P2) -> Option<(P2, P2)> {
+        let l = dist2(p, q).sqrt();
+        if l < 0.05 {
+            return None;
+        }
+        let mut n = [(q[1] - p[1]) / l * 0.15, (p[0] - q[0]) / l * 0.15];
+        if in_ring(w, [(p[0] + q[0]) * 0.5 + n[0], (p[1] + q[1]) * 0.5 + n[1]]) {
+            n = [-n[0], -n[1]];
+        }
+        let k = (l / 0.25).ceil() as usize;
+        let at = |t: f32| [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+        let on: Vec<usize> = (0..k)
+            .filter(|&j| {
+                let c = at((j as f32 + 0.5) / k as f32);
+                let o = [c[0] + n[0], c[1] + n[1]];
+                self.spaces[i].contains(o, 0.0) && !self.in_hole(i, o)
+            })
+            .collect();
+        let (a, b) = (*on.first()?, *on.last()? + 1);
+        Some((at(a as f32 / k as f32), at(b as f32 / k as f32)))
+    }
+
     /// The part of a flight that opens the floor at its top (its whole length for a well).
     fn well_of(&self, i: usize) -> Option<Vec<P2>> {
         let s = &self.spaces[i];
@@ -1566,7 +1621,15 @@ impl Underground {
     fn through(&self, p: &Piece, f: &Floor) -> Option<Vec<P2>> {
         let m = [(p.a[0] + p.b[0]) * 0.5, (p.a[1] + p.b[1]) * 0.5];
         let y = f.y_at(m);
-        if p.stair >= 1000 || p.corner.is_some() || p.a[2] >= y - 0.4 || p.b[2] <= y + 0.4 {
+        if p.stair >= 1000 || p.a[2] >= y - 0.4 {
+            return None;
+        }
+        // (a landing or a lower flight less than a head under the floor the stair ends on)
+        let near = p.b[2] < y - 0.4 && p.b[2] > y - THROUGH_HEAD;
+        if let Some(c) = &p.corner {
+            return near.then(|| c.clone()).filter(|w| hits(w, &f.outline));
+        }
+        if !near && p.b[2] <= y + 0.4 {
             return None;
         }
         self.rising(p.space, y - THROUGH_HEAD, y + f.clear).filter(|w| hits(w, &f.outline))
@@ -1838,22 +1901,42 @@ impl Underground {
                 }
             }
             for (wi, w) in wells[n].iter().enumerate() {
-                // the balustrade: three sides, the top end is the way on to the stair
-                let ends = [w[3], w[0], w[1], w[2]];
-                let v = |q: P2| [q[0], q[1], f.y_at(q), f.y_at(q) + 1.1];
+                // the balustrade along the sides where the floor goes on; not at the top end, the
+                // way on to the stair, nor where one part of an opening meets the next
                 // (people stand outside the well)
-                let r = turned(ends.to_vec(), false);
-                let first = r.iter().position(|q| dist2(*q, w[2]) < 1e-6 || dist2(*q, w[3]) < 1e-6).unwrap_or(0);
-                let at = |i: usize| r[(first + i) % 4];
-                let start = if (dist2(at(1), w[2]) < 1e-6) || (dist2(at(1), w[3]) < 1e-6) { 1 } else { 0 };
-                // (all four where the flight only goes through)
-                let sides = if wi >= on_through[n] { 5 } else { 4 };
-                runs.push((n as f32, 2.0, (0..sides).map(|i| v(at(start + i))).collect()));
+                let r = turned(w.clone(), false);
+                let top = |a: P2, z: P2| wi < on_through[n] && [w[2], w[3]].iter().all(|q| dist2(*q, a) < 1e-6 || dist2(*q, z) < 1e-6);
+                let m = r.len();
+                let first = (0..m).find(|&i| top(r[i], r[(i + 1) % m])).map_or(0, |i| i + 1);
+                let mut run: Vec<P2> = Vec::new();
+                let mut rails: Vec<Vec<P2>> = Vec::new();
+                for i in first..first + m {
+                    let (a, z) = (r[i % m], r[(i + 1) % m]);
+                    let e = if top(a, z) { None } else { self.well_edge(b.floors[n], w, a, z) };
+                    match e {
+                        Some((c, d)) if run.last().is_some_and(|l| dist2(*l, c) < 1e-4) => run.push(d),
+                        e => {
+                            rails.push(std::mem::take(&mut run));
+                            run.extend(e.iter().flat_map(|e| [e.0, e.1]));
+                        }
+                    }
+                }
+                rails.push(run);
+                for q in rails.into_iter().filter(|q| q.len() > 1) {
+                    runs.push((n as f32, 2.0, q.iter().map(|q| [q[0], q[1], f.y_at(*q), f.y_at(*q) + 1.1]).collect()));
+                }
                 // its lining, from the ceiling under the floor up to the floor
                 let c = [(w[0][0] + w[2][0]) * 0.5, (w[0][1] + w[2][1]) * 0.5];
                 let low = plan.floors.iter().filter(|g| g.y < f.y - 1.0 && in_ring(&g.outline, c)).map(|g| g.y + g.clear).filter(|y| *y < f.y).fold(f.y - 0.6, f32::min);
                 let r = turned(w.clone(), true);
-                runs.push((n as f32, 6.0, (0..5).map(|i| [r[i % 4][0], r[i % 4][1], low, f.y_at(r[i % 4])]).collect()));
+                for (a, z) in ring_edges(&r) {
+                    let l = dist2(a, z).sqrt().max(1e-3);
+                    let out = [(a[0] + z[0]) * 0.5 + (z[1] - a[1]) / l * 0.15, (a[1] + z[1]) * 0.5 - (z[0] - a[0]) / l * 0.15];
+                    let out = if in_ring(&r, out) { [a[0] + z[0] - out[0], a[1] + z[1] - out[1]] } else { out };
+                    if !wells[n].iter().any(|q| in_ring(q, out)) {
+                        add(&mut runs, n as f32, 6.0, [a[0], a[1], low, f.y_at(a)], [z[0], z[1], low, f.y_at(z)]);
+                    }
+                }
             }
             for (_, p, q) in b.fences.iter().filter(|x| x.0 == n) {
                 let v = |q: P2| [q[0], q[1], f.y_at(q), f.y_at(q) + GATE_FENCE_H];

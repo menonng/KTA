@@ -264,6 +264,8 @@ pub struct Underground {
     pub(crate) navs: Vec<Option<crate::station_shape::Nav>>,
     pub(crate) guards: Vec<([P2; 2], [f32; 2])>,
     pub(crate) gate_lanes: Vec<(usize, usize)>,
+    /// Planned stations' floors between two storeys (their kind is a stair landing's).
+    pub(crate) mids: Vec<usize>,
     pub wall_of: Vec<u32>,
     /// Whose each feature and belt is, while the stations are laid.
     pub(crate) feature_tags: Vec<SpaceTag>,
@@ -403,6 +405,7 @@ impl Default for Underground {
             navs: Vec::new(),
             guards: Vec::new(),
             gate_lanes: Vec::new(),
+            mids: Vec::new(),
             wall_of: Vec::new(),
             feature_tags: Vec::new(),
             belt_tags: Vec::new(),
@@ -2982,7 +2985,12 @@ impl Underground {
             return false;
         }
         let y = s.floor(p);
-        near[i].iter().map(|&j| &self.spaces[j]).any(|h| {
+        near[i].iter().map(|&j| (j, &self.spaces[j])).any(|(hi, h)| {
+            // (a planned stair's landing, or its lower flight, less than a head under the floor its
+            // upper flight ends on)
+            if s.outline.is_some() && (h.kind == PLAT_STAIR || (h.kind == LANDING && !self.mids.contains(&hi))) && h.y0.max(h.y1) < y - 0.4 && h.y0.max(h.y1) > y - THROUGH_HEAD && h.contains(p, -0.01) {
+                return h.floor(p) > y - THROUGH_HEAD;
+            }
             if h.kind != PLAT_STAIR || !h.contains(p, -0.01) {
                 return false;
             }
@@ -3033,13 +3041,18 @@ impl Underground {
     /// A platform flight opens a hole in the floor at its top (all along a well, the last
     /// WELL_HEAD of rise of a tunnel), and where it stands in the hall at its foot there is no
     /// floor under it to walk.
-    fn in_hole(&self, i: usize, p: P2) -> bool {
+    pub(crate) fn in_hole(&self, i: usize, p: P2) -> bool {
         let s = &self.spaces[i];
         if s.kind != CONCOURSE && s.kind != CORRIDOR && s.kind != PLATFORM && s.kind != LANDING {
             return false;
         }
         let y = s.floor(p);
-        self.spaces.iter().any(|h| {
+        self.spaces.iter().enumerate().any(|(hi, h)| {
+            // (a planned stair's landing, or its lower flight, less than a head under the floor its
+            // upper flight ends on)
+            if s.outline.is_some() && (h.kind == PLAT_STAIR || (h.kind == LANDING && !self.mids.contains(&hi))) && h.y0.max(h.y1) < y - 0.4 && h.y0.max(h.y1) > y - THROUGH_HEAD && h.contains(p, -0.01) {
+                return h.floor(p) > y - THROUGH_HEAD;
+            }
             if h.kind != PLAT_STAIR || !h.contains(p, -0.01) {
                 return false;
             }
@@ -3207,7 +3220,7 @@ impl Underground {
             let lz = s.hz - 2.0 * s.hz * t;
             // (a planned flight up to a landing has no floor over its foot, and no opening in one)
             let beyond = s.world([0.0, lz - 0.2]);
-            if self.planned(i) && !self.spaces.iter().enumerate().any(|(k, f)| k != i && self.planned(k) && f.contains(beyond, 0.0) && (f.floor(beyond) - s.y1).abs() < 0.4) {
+            if self.planned(i) && !self.spaces.iter().enumerate().any(|(k, f)| k != i && self.planned(k) && f.contains(beyond, 0.0) && (-0.15..0.4).contains(&(f.floor(beyond) - s.y1)) && !self.in_hole(k, beyond)) {
                 continue;
             }
             segs[1].push([s.world([-s.hx, lz]), s.world([s.hx, lz])]);
