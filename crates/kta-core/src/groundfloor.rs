@@ -67,6 +67,20 @@ pub fn bay_width(home: bool, z: u8, seed: u16) -> f32 {
     }
 }
 
+/// How far a lobby's glazing reaches to either side of the entrance's middle (m), with bays `w`
+/// wide in a building `h` tall (render/groundfloor.ts lobbyEdge, world.ts `fBigL`).
+pub fn lobby_edge(z: u8, h: f32, w: f32) -> f32 {
+    if z == zone::PUBLIC && h > 7.0 {
+        ((if h > 20.0 { 2.2 } else { 1.2 } * w).max(3.4) / w).floor() * w + 0.5 * w
+    } else {
+        2.2
+    }
+}
+/// The steps up to a lobby over falling ground (World::door_steps, render/plinths.ts).
+pub const STEP_RISE: f32 = 0.15;
+pub const STEP_RUN: f32 = 0.32;
+pub const STEP_LANDING: f32 = 1.6;
+
 /// Half the width of a shutter with its guides, and what an entrance takes to either side (m).
 const SHUTTER: f32 = 1.65;
 const DOOR_ROOM: f32 = 1.05;
