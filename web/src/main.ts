@@ -2679,6 +2679,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     gather: () => gather.state(),
     /** The crowd's renderer (bodies, layers), for tools. */
     crowd: () => people,
+    /** Let `sec` seconds of the street go by at once, the player standing still (for pictures). */
+    crowdRun: (sec: number) => {
+      for (let t = 0; t < sec; t += 0.05) {
+        game.step(0.05, 0, 0, 1);
+        const p = playerView();
+        gather.update(0.05, p[0], p[2]);
+        people.spread(crowdView());
+      }
+    },
     /** Bodies and faces among those within r m (render/humans.ts `spread`). */
     likeness: (x: number, z: number, r?: number) => people.likeness(crowdView(), x, z, r),
     regard,
