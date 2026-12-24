@@ -142,9 +142,11 @@ pub fn for_check(tiles_dir: &str, region: &str) -> Vec<f32> {
 /// neighbourhood. Seen in street photographs: courts and prosecution (pale stone, punched windows and
 /// fins), a police headquarters (granite base, glass over it), museums (large pale slabs), department
 /// stores (stone, hardly a window), hotels (tile grids over a plain podium). The rest is assumed.
-pub fn style(c: u8, h: f32) -> Option<&'static [(u8, f32)]> {
+pub fn style(c: u8, h: f32, area: f32) -> Option<&'static [(u8, f32)]> {
     use crate::facade::{fen::*, mat::*, tint, ty};
     const CIVIC: &[(u8, f32)] = &[(ty(GRANITE, PUNCH), 3.0), (ty(GRANITE, FINS), 1.6), (ty(TILE, PUNCH), 1.0), (ty(RED_BRICK, PUNCH), 0.8), (ty(GRANITE, RIBBON), 0.8), (ty(METAL, RIBBON), 0.5)];
+    // (the big offices of state and museums are pale stone: no brick)
+    const STATE: &[(u8, f32)] = &[(ty(GRANITE, PUNCH), 3.0), (ty(GRANITE, FINS), 2.4), (ty(GRANITE, RIBBON), 0.8)];
     const POLICE: &[(u8, f32)] = &[(ty(GRANITE, PUNCH), 2.0), (ty(TILE, PUNCH), 1.6), (ty(RENDER, PUNCH), 1.0), (ty(METAL, PUNCH), 1.0), (ty(RED_BRICK, PUNCH), 0.6), (ty(tint::BLUE_GREEN, CURTAIN), 0.5)];
     const FIRE: &[(u8, f32)] = &[(ty(RED_BRICK, PUNCH), 2.0), (ty(TILE, PUNCH), 1.2), (ty(GRANITE, PUNCH), 1.0), (ty(METAL, PUNCH), 0.8)];
     const ARMY: &[(u8, f32)] = &[(ty(RENDER, PUNCH), 3.0), (ty(RED_BRICK, PUNCH), 2.0), (ty(CONCRETE, PUNCH), 1.0)];
@@ -157,6 +159,7 @@ pub fn style(c: u8, h: f32) -> Option<&'static [(u8, f32)]> {
     const STORE: &[(u8, f32)] = &[(ty(GRANITE, FINS), 3.0), (ty(METAL, FINS), 1.0), (ty(GRANITE, PUNCH), 1.2), (ty(METAL, RIBBON), 0.4)];
     const HOTEL: &[(u8, f32)] = &[(ty(GRANITE, PUNCH), 1.6), (ty(TILE, PUNCH), 1.6), (ty(RENDER, PUNCH), 1.0), (ty(METAL, PUNCH), 0.8), (ty(GRANITE, RIBBON), 0.6)];
     Some(match c {
+        class::CIVIC | class::COURT | class::LIBRARY | class::CULTURE if h < 60.0 && area > 1200.0 => STATE,
         class::CIVIC | class::COURT | class::EMBASSY | class::LIBRARY if h < 45.0 => CIVIC,
         class::POLICE => POLICE,
         class::FIRE => FIRE,
