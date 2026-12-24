@@ -1,4 +1,4 @@
-// Bus stops named after places whose names the game made up (docs/brand-bible.md 3.14): writes
+// Bus stops named after places whose names the game made up (docs/brand-bible.md 3.15): writes
 // web/public/data/seoul.stops.json, [x, z, name] for every stop that must not show the map's own
 // name (client: sim/stopnames.ts). A stop takes the name the place has in the game: the apartment
 // complex, hospital, school, church or campus next to it. Districts, roads, stations, public

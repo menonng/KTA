@@ -416,6 +416,8 @@ pub struct Crowd {
     pub out: Vec<f32>,
     agents: Vec<Agent>,
     paths: Vec<Vec<P2>>,
+    /// Paths from here on lie on the streams' terraces (crate::channel).
+    low_from: usize,
     widths: Vec<f32>,
     /// One-way halves of a dual carriageway: the pavement is on the right only (the left is
     /// the median or the bus lanes).
@@ -635,6 +637,13 @@ impl Crowd {
             right_only.push(if main && !(l && rt) { if rt { -1i8 } else { 1 } } else { 0 });
             kinds.push(base);
         }
+        let low_from = paths.len();
+        for (p, w) in m.streams.iter().flat_map(|c| c.walks()) {
+            paths.push(p);
+            widths.push(w);
+            right_only.push(0);
+            kinds.push(road::FOOTWAY);
+        }
         let mut s = seed | 1;
         let mut agents: Vec<Agent> = Vec::new();
         if !paths.is_empty() {
@@ -786,6 +795,7 @@ impl Crowd {
             out,
             agents,
             paths,
+            low_from,
             widths,
             right_only,
             seed: s,
@@ -805,6 +815,11 @@ impl Crowd {
         };
         c.step(0.0, None);
         c
+    }
+
+    /// Is agent `i` down on a stream's terrace?
+    pub fn low(&self, i: usize) -> bool {
+        self.agents.get(i).is_some_and(|a| a.path >= self.low_from)
     }
 
     pub fn len(&self) -> usize {

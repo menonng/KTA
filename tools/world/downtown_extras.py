@@ -15,6 +15,8 @@ shows the OSM credit):
   cheonggye.steps   [x0, z0, x1, z1] the stairs down from the street (highway=steps).
   deoksu.wall       [[x, z], ...] the palace wall (way 26658458, barrier=wall), open at 대한문.
 
+Run tools/world/palace_wall.py on the result again: it adds 경복궁's wall (key gyeongbok).
+
 Inputs (Overpass API JSON, `out geom tags`; not committed):
   1. features within 30 m of the 청계천 centreline (highway, barrier, man_made, natural, leisure)
   2. 덕수궁 and 대한문 (historic=castle / city_gate)

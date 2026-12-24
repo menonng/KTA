@@ -40,3 +40,12 @@ export function paintPartsOrQueue(t: THREE.CanvasTexture, parts: ((g: CanvasRend
     q.push(f);
   });
 }
+
+/** Steps of work that make a face without a canvas (byte textures): now, or one at a time from the queue. */
+export function runStepsOrQueue(steps: (() => void)[], label: string) {
+  const q = paint.queue;
+  for (const p of steps) {
+    if (!q) p();
+    else q.push(Object.assign(() => p(), { label }));
+  }
+}

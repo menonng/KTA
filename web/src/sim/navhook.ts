@@ -23,7 +23,8 @@ export interface NavHookDeps extends NavDeps {
 }
 
 export function setupNav(d: NavHookDeps) {
-  const nav = new Nav(d);
+  const inStation = () => level.place === 'station' || level.place === 'aloft';
+  const nav = new Nav({ ...d, inStation });
   const marks = new NavMarks();
   d.scene.add(marks.group);
   const bar = document.createElement('div');
@@ -130,7 +131,9 @@ export function setupNav(d: NavHookDeps) {
       const show = !!nav.dest && !mapOpen && (!nav.arrived || false);
       bar.classList.toggle('on', show);
       if (show) {
-        if (shownSay !== nav.say) say.textContent = shownSay = nav.say;
+        // (in a station, before the way begins: out by which exit)
+        const text = nav.exitNo && inStation() && nav.at === 0 && leg?.kind !== 'metro' ? `${nav.exitNo}번 출구로 나갑니다 · ${nav.say}` : nav.say;
+        if (shownSay !== text) say.textContent = shownSay = text;
         if (shownSum !== nav.sum) sum.textContent = shownSum = nav.sum;
       }
       if (nav.arrived && nav.dest) {

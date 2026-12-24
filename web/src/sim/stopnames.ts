@@ -1,6 +1,6 @@
 // Bus stop names as the game shows them. Most are the map's own; a stop named after a place whose
 // name the game made up (an apartment complex, a hospital, a school, a shop) has the made-up one
-// (data/<region>.stops.json, tools/world/stop_names.mjs, docs/brand-bible.md 3.14).
+// (data/<region>.stops.json, tools/world/stop_names.mjs, docs/brand-bible.md 3.15).
 
 const own = new Map<string, string>();
 const key = (x: number, z: number) => `${Math.round(x)},${Math.round(z)}`;

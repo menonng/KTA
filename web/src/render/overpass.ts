@@ -235,6 +235,8 @@ export class Overpass {
   private cuts: number[] = [];
   private maskAt: [number, number] | null = null;
   private maskData = new Uint8Array(MASK_N * MASK_N);
+  /** The streams' openings (render/streams.ts): drawn into the mask, and into a far window. */
+  private streams: { active: boolean; maskInto(d: Uint8Array, x0: number, z0: number, n: number, cell: number): void } | null = null;
 
   build(game: Game, scene: THREE.Scene) {
     const lv = game.road_levels();
@@ -580,9 +582,16 @@ export class Overpass {
     }
   }
 
+  /** Let the streams cut the street too; returns the call that draws the mask again. */
+  attach(s: NonNullable<Overpass['streams']>) {
+    this.streams = s;
+    setChannelHook(() => this.redrawMask());
+    return () => this.redrawMask();
+  }
+
   /** Keep the cut-mask window around the camera (call each frame; cheap unless it moved 128 m). */
   focus(x: number, z: number) {
-    if (!this.cuts.length) return;
+    if (!this.cuts.length && !this.streams) return;
     if (this.maskAt && Math.hypot(x - this.maskAt[0], z - this.maskAt[1]) < 128) return;
     this.maskAt = [x, z];
     this.redrawMask();
@@ -619,7 +628,13 @@ export class Overpass {
           if (Math.abs(dx * ux + dz * uz) <= hl + 0.3 && Math.abs(-dx * uz + dz * ux) <= hw) d[j * N + i] = 255;
         }
     }
-    applyChannelMask(d.slice(), N, N, x0, z0, C);
+    const s = this.streams;
+    if (s?.active) {
+      s.maskInto(d, x0, z0, N, C);
+      const F = 4, far = { data: new Uint8Array(N * N), x0: Math.round(this.maskAt[0] - (N * F) / 2), z0: Math.round(this.maskAt[1] - (N * F) / 2), cell: F };
+      s.maskInto(far.data, far.x0, far.z0, N, F);
+      applyChannelMask(d, N, N, x0, z0, C, far);
+    } else applyChannelMask(d.slice(), N, N, x0, z0, C);
     this.stats.maskMs = performance.now() - t0;
   }
 

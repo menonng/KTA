@@ -74,7 +74,7 @@ fn main() {
         out.extend(p);
     }
     let nth: usize = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(6);
-    let mut w = World::new_on(&out, 20261127, 0, kta_core::terrain::Terrain::for_check(&a[1], &a[2])).unwrap();
+    let mut w = World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
     w.under_enabled = true;
 
     let runs: Vec<([f32; 6], Vec<[f32; 2]>)> = w.under.exit_runs.iter().map(|r| [r[0], r[1], r[2], r[3], r[4], r[5]]).zip(w.under.exit_paths.iter().cloned()).collect();

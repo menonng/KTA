@@ -1380,6 +1380,80 @@ export class Game {
         return v1;
     }
     /**
+     * Columns in the channels: x, z, yaw, half x, half z, top y, kind (0 under an overhanging
+     * street, 1 a road deck, 2 a footbridge, 3 a railway, 4 the foot of a viaduct pier or a wall of a
+     * station's shaft, 5 that shaft's lid).
+     * @returns {Float32Array}
+     */
+    stream_columns() {
+        const ret = wasm.game_stream_columns(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Heights of the streams' beds, terraces and slopes at points x, z .. (NaN outside every
+     * channel); the stairs along the walls count when `stairs`.
+     * @param {Float32Array | number[]} xz
+     * @param {boolean} stairs
+     * @returns {Float32Array}
+     */
+    stream_heights(xz, stairs) {
+        const val2 = +stairs;
+        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_stream_heights(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v3;
+    }
+    /**
+     * The openings of the segments in `on` as a cut mask (kta_core::channel `mask`).
+     * @param {number} x0
+     * @param {number} z0
+     * @param {number} n
+     * @param {number} cell
+     * @param {number} range
+     * @param {Uint32Array | number[]} on
+     * @returns {Uint8Array}
+     */
+    stream_mask(x0, z0, n, cell, range, on) {
+        const val2 = +x0;
+        const val3 = +z0;
+        const val4 = +n;
+        const val5 = +cell;
+        const val6 = +range;
+        const ptr0 = passArray32ToWasm0(on, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_stream_mask(this.__wbg_ptr, val2, val3, val4, val5, val6, ptr0, len0);
+        var v7 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v7;
+    }
+    /**
+     * The streams' parapets: style (0 along an opening, 1 along a deck), points, then x, z each.
+     * @returns {Float32Array}
+     */
+    stream_parapets() {
+        const ret = wasm.game_stream_parapets(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Sections a..=b of stream `k`, 45 numbers each (kta_core::channel `sections`).
+     * @param {number} k
+     * @param {number} a
+     * @param {number} b
+     * @returns {Float32Array}
+     */
+    stream_sections(k, a, b) {
+        const ret = wasm.game_stream_sections(this.__wbg_ptr, k, a, b);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Streaming statistics: walking-surface cells held, their bytes, cells built so far, WASM
      * heap bytes in use by the map's resident data (approximate).
      * @returns {Float64Array}
@@ -1389,6 +1463,26 @@ export class Game {
         var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
         return v1;
+    }
+    /**
+     * No ground at street level here: over an open channel, off its decks.
+     * @param {number} x
+     * @param {number} z
+     * @returns {boolean}
+     */
+    stream_void(x, z) {
+        const ret = wasm.game_stream_void(this.__wbg_ptr, x, z);
+        return ret !== 0;
+    }
+    /**
+     * Depth of the stream's water at (x, z) (0: dry, or no stream).
+     * @param {number} x
+     * @param {number} z
+     * @returns {number}
+     */
+    stream_wade(x, z) {
+        const ret = wasm.game_stream_wade(this.__wbg_ptr, x, z);
+        return ret;
     }
     /**
      * Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
@@ -1448,6 +1542,14 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * How far the player fell into a channel since the last call (m, 0: no landing).
+     * @returns {number}
+     */
+    take_fall() {
+        const ret = wasm.game_take_fall(this.__wbg_ptr);
+        return ret;
     }
     /**
      * Overhead wire spans, handed over once (the core keeps none afterwards): ax, ay, az, bx,
@@ -1766,6 +1868,20 @@ export class GameBoot {
         wasm.gameboot_set_land(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
+     * The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
+     * the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
+     * @param {Float32Array | number[]} flat
+     * @returns {Uint32Array}
+     */
+    set_streams(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameboot_set_streams(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
      * @returns {number}
      */
     stages() {
@@ -1952,6 +2068,13 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArray32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passArray8ToWasm0(arg, malloc) {
