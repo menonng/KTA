@@ -3626,6 +3626,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     post.cut((riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0));
 
+    // (stations and cellars keep the grade they were lit for)
+    env.grade.tone *= 1 - underK;
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);
     post.atmo.falloff = env.fog.falloff;
