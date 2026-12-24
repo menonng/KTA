@@ -296,6 +296,12 @@ impl WorldBoot {
         realuse::apply(&mut self.map, flat)
     }
 
+    /// The grounds, squares and forecourts with no utility poles (a corner count, then x, z of
+    /// each corner, one outline after the other), before the stages run.
+    pub fn set_grounds(&mut self, flat: &[f32]) {
+        self.map.grounds = realuse::outlines(flat);
+    }
+
     /// The streams' channels (crate::channel), before the stages run and after `set_land`: what
     /// stands in them at street level leaves the map first. Returns footways cut, trees and
     /// buildings taken out.
@@ -520,6 +526,7 @@ impl World {
         let f = std::path::Path::new(tiles_dir.trim_end_matches('/')).parent().unwrap_or(std::path::Path::new("")).join(format!("{region}.streams.json"));
         if std::env::var("REAL").as_deref() != Ok("off") {
             b.set_real_uses(&realuse::for_check(tiles_dir, region));
+            b.set_grounds(&realuse::grounds_for_check(tiles_dir, region));
         }
         if std::env::var("STREAMS").as_deref() != Ok("off") {
             if let Ok(s) = std::fs::read_to_string(&f) {

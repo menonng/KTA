@@ -129,11 +129,65 @@ pub fn apply(m: &mut MapData, flat: &[f32]) -> usize {
     n
 }
 
+/// Outlines from a flat list: a corner count, then x, z of each corner, one after the other.
+pub fn outlines(flat: &[f32]) -> Vec<Vec<P2>> {
+    let (mut out, mut i) = (Vec::new(), 0);
+    while i < flat.len() {
+        let n = flat[i] as usize;
+        let Some(v) = flat.get(i + 1..i + 1 + n * 2) else { break };
+        if n >= 3 {
+            out.push(v.chunks_exact(2).map(|p| [p[0], p[1]]).collect());
+        }
+        i += 1 + n * 2;
+    }
+    out
+}
+
+/// Which of a set of outlines hold a point, by 64 m cell.
+#[derive(Default)]
+pub struct Areas {
+    list: Vec<Vec<P2>>,
+    cells: FastMap<(i32, i32), Vec<u32>>,
+}
+
+impl Areas {
+    pub fn new(list: &[Vec<P2>]) -> Areas {
+        let c = |v: f32| (v / 64.0).floor() as i32;
+        let mut cells: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
+        for (i, g) in list.iter().enumerate() {
+            let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+            for p in g {
+                lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+                hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+            }
+            for x in c(lo[0])..=c(hi[0]) {
+                for z in c(lo[1])..=c(hi[1]) {
+                    cells.entry((x, z)).or_default().push(i as u32);
+                }
+            }
+        }
+        Areas { list: list.to_vec(), cells }
+    }
+
+    pub fn holds(&self, p: P2) -> bool {
+        self.cells.get(&((p[0] / 64.0).floor() as i32, (p[1] / 64.0).floor() as i32)).is_some_and(|v| v.iter().any(|&i| point_in_polygon(p, &self.list[i as usize])))
+    }
+}
+
 /// The rows for the check programs in examples/: <region>.realuse.json beside the tiles directory.
 pub fn for_check(tiles_dir: &str, region: &str) -> Vec<f32> {
+    read_check(tiles_dir, region, "flat")
+}
+
+/// Its grounds without utility poles (`outlines`).
+pub fn grounds_for_check(tiles_dir: &str, region: &str) -> Vec<f32> {
+    read_check(tiles_dir, region, "grounds")
+}
+
+fn read_check(tiles_dir: &str, region: &str, key: &str) -> Vec<f32> {
     let p = std::path::Path::new(tiles_dir.trim_end_matches('/')).parent().unwrap_or(std::path::Path::new("")).join(format!("{region}.realuse.json"));
     let Ok(s) = std::fs::read_to_string(&p) else { return Vec::new() };
-    let Some(i) = s.find("\"flat\"") else { return Vec::new() };
+    let Some(i) = s.find(&format!("\"{key}\"")) else { return Vec::new() };
     let (Some(a), Some(b)) = (s[i..].find('['), s[i..].find(']')) else { return Vec::new() };
     s[i + a + 1..i + b].split(',').filter_map(|v| v.trim().parse().ok()).collect()
 }

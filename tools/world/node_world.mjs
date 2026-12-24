@@ -45,7 +45,11 @@ const land = await loadTerrain(`data:application/octet-stream;base64,${fs.readFi
 if (land) gb.set_land(...terrainForCore(land));
 else console.warn('no terrain: decks as on flat land');
 const real = path.join(data, 'seoul.realuse.json');
-if (fs.existsSync(real)) gb.set_real_uses(new Float32Array(JSON.parse(fs.readFileSync(real, 'utf8')).flat));
+if (fs.existsSync(real)) {
+  const u = JSON.parse(fs.readFileSync(real, 'utf8'));
+  gb.set_real_uses(new Float32Array(u.flat));
+  gb.set_grounds(new Float32Array(u.grounds));
+}
 while (!gb.step());
 export const game = gb.finish();
 export const L = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()));

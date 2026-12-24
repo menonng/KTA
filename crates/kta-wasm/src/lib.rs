@@ -57,6 +57,11 @@ impl GameBoot {
         self.b.set_real_uses(flat) as u32
     }
 
+    /// The grounds with no utility poles (`grounds` of the same file), before the first stage.
+    pub fn set_grounds(&mut self, flat: &[f32]) {
+        self.b.set_grounds(flat)
+    }
+
     /// The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
     /// the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
     pub fn set_streams(&mut self, flat: &[f32]) -> Vec<u32> {
