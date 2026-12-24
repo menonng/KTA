@@ -24,7 +24,7 @@ import { furnish, AREX, GJ } from './stationkit';
 import { paint, paintOrQueue } from './paintlater';
 import { LINES, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { CEILS, VAULTED, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
-import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial, lineBanded } from './stationfinish';
+import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial, lineBanded, releaseMaps } from './stationfinish';
 import { adUv, beltFace, columnFace, exitFace, headerFace, pylonFace, transferFace, cornerFace, domeTex, floorFace, fittingsTex, FITTINGS, MURAL, muralStrip, muralTex, passBandFace, wallAds, wayFace, WALL_ADS, type BoardLine } from './stationsigns';
 import { contactStripMaterial, contactPadMaterial, withPool } from './stationlook';
 import { buildFareGates, readPieces, type FareGatesView } from './faregates';
@@ -214,16 +214,21 @@ function unitBox() {
 }
 
 /** A growable list of floats (the builders write millions of these: no JS arrays of numbers). */
+/** Arrays a grown buffer left behind, by length: the next buffer grows into them (outgrown ones only, nobody else holds them). */
+const spare = new Map<number, Float32Array[]>();
 class FloatBuf {
-  a = new Float32Array(1024);
+  a = spare.get(1024)?.pop() ?? new Float32Array(1024);
   n = 0;
   room(k: number) {
     if (this.n + k <= this.a.length) return;
     let len = this.a.length * 2;
     while (len < this.n + k) len *= 2;
-    const b = new Float32Array(len);
-    b.set(this.a.subarray(0, this.n));
+    const b = spare.get(len)?.pop() ?? new Float32Array(len), old = this.a;
+    b.set(this.n === old.length ? old : old.subarray(0, this.n));
     this.a = b;
+    const v = spare.get(old.length);
+    if (!v) spare.set(old.length, [old]);
+    else if (v.length < 12) v.push(old);
   }
   /** The floats written (a view: whoever keeps it as it is trims it, see `trim`). */
   take() {
@@ -709,7 +714,14 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   };
   const concs = spaces.filter((s) => s.kind === CONCOURSE);
   const plat = plats[0], conc = concs[0];
-  const nearest = <T extends Rect>(list: T[], x: number, z: number) => list.reduce((a, b) => (Math.hypot(b.cx - x, b.cz - z) < Math.hypot(a.cx - x, a.cz - z) ? b : a));
+  const nearest = <T extends Rect>(list: T[], x: number, z: number) => {
+    let best = list[0], bd = Infinity;
+    for (const q of list) {
+      const d = (q.cx - x) ** 2 + (q.cz - z) ** 2;
+      if (d < bd) { bd = d; best = q; }
+    }
+    return best;
+  };
   // Each platform's station (F_STATION nearest its centre): name, line, finish.
   const feats: { x: number; z: number; line: number; name: number }[] = [];
   for (let i = 0; i < F.length; i += 7) if (F[i] === F_STATION) feats.push({ x: F[i + 1], z: F[i + 3], line: F[i + 5], name: F[i + 6] });
@@ -848,8 +860,6 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     if (v) v.push(h);
     else platCells.set(k, [h]);
   });
-  /** Squared distance to the box `ownerOf` last returned. */
-  let nearD2 = Infinity;
   /** The box whose platform centre is nearest (x, z): rings of PC-sized cells outwards. */
   const ownerOf = (x: number, z: number) => {
     let best = -1, bd = Infinity;
@@ -876,8 +886,20 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         if (d < bd) { bd = d; best = h; }
       });
     }
-    nearD2 = bd;
     return best;
+  };
+  /** The other platforms from the nearest to platform h outwards. */
+  const others: { h: number; x: number; z: number; d: number }[][] = [];
+  const around = (h: number) => (others[h] ??= plats.map((p, k) => ({ h: k, x: p.cx, z: p.cz, d: Math.hypot(p.cx - plats[h].cx, p.cz - plats[h].cz) })).filter((o) => o.h !== h).sort((a, b) => a.d - b.d));
+  /** `ownerOf(x, z) === only`: a platform more than twice as far from `only` as the point is cannot be nearer. */
+  const owned = (only: number, x: number, z: number) => {
+    const p = plats[only], dx = p.cx - x, dz = p.cz - z, d2 = dx * dx + dz * dz, reach = 2 * Math.sqrt(d2) + 0.01;
+    const O = around(only);
+    for (let i = 0; i < O.length && O[i].d <= reach; i++) {
+      const o = O[i], ex = o.x - x, ez = o.z - z, e2 = ex * ex + ez * ez;
+      if (e2 < d2 || (e2 === d2 && o.h < only)) return false;
+    }
+    return true;
   };
   /**
    * Could anything within r of (x, z) belong to box `only` (a point there nearer its platform
@@ -887,9 +909,15 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     if (only < 0) return true;
     const p = plats[only];
     const dh = Math.hypot(p.cx - x, p.cz - z);
-    if (dh <= r) return true;
-    ownerOf(x, z);
-    return dh - r <= Math.sqrt(nearD2) + r + 0.01;
+    if (dh <= 2 * r) return true;
+    // (nearest platform at least dh - 2r - 1 cm away)
+    const lim = dh - 2 * r - 0.01, l2 = lim * lim;
+    if (lim <= 0) return true;
+    for (const o of around(only)) {
+      if (o.d > 2 * dh) break;
+      if ((o.x - x) ** 2 + (o.z - z) ** 2 < l2) return false;
+    }
+    return true;
   };
   const rad = (s: { hx: number; hz: number }) => Math.hypot(s.hx, s.hz);
 
@@ -1439,7 +1467,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           const [mx, mz] = toWorld(s, lx0 + dx / 2, lz0 + dz / 2);
           if (topHole(mx, mz, floorAt(s, lz0 + dz / 2))) continue;
           // joints run with the space, not with the map's north
-          for (const P of parts(lx0, lz0, dx, dz, true)) lay(fm, P, true, (lz) => floorAt(s, lz) + lift, (a, b) => [a / tile, b / tile]);
+          if (!arms.length && !down.length) {
+            const ya = floorAt(s, lz0) + lift, yb = floorAt(s, lz0 + dz) + lift, a = toWorld(s, lx0, lz0), b = toWorld(s, lx0 + dx, lz0), c = toWorld(s, lx0 + dx, lz0 + dz), d = toWorld(s, lx0, lz0 + dz);
+            fm.quad([a[0], ya, a[1]], [d[0], yb, d[1]], [c[0], yb, c[1]], [b[0], ya, b[1]], [lx0 / tile, lz0 / tile], [lx0 / tile, (lz0 + dz) / tile], [(lx0 + dx) / tile, (lz0 + dz) / tile], [(lx0 + dx) / tile, lz0 / tile], [refOf(s, a[0], a[1]), refOf(s, d[0], d[1]), refOf(s, c[0], c[1]), refOf(s, b[0], b[1])]);
+          } else for (const P of parts(lx0, lz0, dx, dz, true)) lay(fm, P, true, (lz) => floorAt(s, lz) + lift, (a, b) => [a / tile, b / tile]);
         }
         }
       }
@@ -1519,7 +1550,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           continue;
         }
         // ceiling uv: light lines run along the space's long axis
-        for (const P of parts(lx0, lz0, dxc, dzc, false)) lay(cb, P, false, (lz) => ya + ((yb - ya) * (lz - lz0)) / dzc, (a, b) => (s.hz >= s.hx ? [a / tile + 0.5, b / tile] : [b / tile + 0.5, a / tile]));
+        if (!arms.length) {
+          const a = toWorld(s, lx0, lz0), b = toWorld(s, lx0 + dxc, lz0), c = toWorld(s, lx0 + dxc, lz0 + dzc), d = toWorld(s, lx0, lz0 + dzc), x1 = lx0 + dxc, z1 = lz0 + dzc;
+          const uv = (p: number, q: number) => (s.hz >= s.hx ? [p / tile + 0.5, q / tile] : [q / tile + 0.5, p / tile]);
+          cb.quad([a[0], ya, a[1]], [b[0], ya, b[1]], [c[0], yb, c[1]], [d[0], yb, d[1]], uv(lx0, lz0), uv(x1, lz0), uv(x1, z1), uv(lx0, z1));
+        } else for (const P of parts(lx0, lz0, dxc, dzc, false)) lay(cb, P, false, (lz) => ya + ((yb - ya) * (lz - lz0)) / dzc, (a, b) => (s.hz >= s.hx ? [a / tile + 0.5, b / tile] : [b / tile + 0.5, a / tile]));
       }
       // Open ceiling: fluorescent lines hung under the slab every 2.4 m, a duct and pipes above them.
       if (ck === 'open' && !stair) {
@@ -2192,7 +2227,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const off = twoSided ? 0.02 : 0;
         for (const f of flips) {
           const px = x + Math.sin(yaw + f) * off, pz = z + Math.cos(yaw + f) * off;
-          if (ownerOf(px, pz) !== only) continue;
+          if (!owned(only, px, pz)) continue;
           plane(faceB(typeof tex === 'function' ? queued(paints, tex) : tex), w, h, px, y, pz, yaw + f, undefined, bow);
         }
         if (twoSided) B.dark.box(x, y, z, yaw, w + 0.04, h + 0.04, 0.027);
@@ -2407,7 +2442,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         const own = new Uint8Array(nt);
         for (let t = 0, o = 0; t < nt; t++, o += 9) {
           if ((t & 2047) === 2047 && late()) yield;
-          if (ownerOf((a[o] + a[o + 3] + a[o + 6]) / 3, (a[o + 2] + a[o + 5] + a[o + 8]) / 3) === only) {
+          if (owned(only, (a[o] + a[o + 3] + a[o + 6]) / 3, (a[o + 2] + a[o + 5] + a[o + 8]) / 3)) {
             own[t] = 1;
             n++;
           }
@@ -2613,8 +2648,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const s = mat as THREE.MeshStandardMaterial;
       // (shared sheets, and the photographs bmtex.ts keeps, stay)
       if (!s.normalMap?.userData.piece) continue;
-      s.map?.dispose();
-      s.normalMap.dispose();
+      releaseMaps(s);
       s.dispose();
       dynMats.delete(k);
     }

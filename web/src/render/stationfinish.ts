@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { bmMaterial, type BmTexId } from './bmtex';
 import { stationCeiling, stationSurface } from './stationlook';
-import { pieceTex, type PieceSpec } from './stationtiles';
+import { pieceTex, type PieceSpec, type PieceTex } from './stationtiles';
 import { CEILS, FLOORS, WALLS, type CeilKind, type CeilSpec, type Finish, type FloorKind } from '../sim/stationlooks';
 
 /**
@@ -139,10 +139,29 @@ const SPECIAL: Partial<Record<Finish, (band: string) => PieceSpec>> = {
   steel: () => ({ w: 1.2, h: 1.2, tone: '#a9aeb2', joint: '#3f4448', jw: 7, vary: 0.02, grain: 'ribs', rough: 0.26, metal: 0.85, bevel: 3, tilt: 0.002 }),
 };
 
+const pieces = new Map<string, { t: PieceTex; users: number }>();
+/** Lets go of a piece material's maps: they leave the GPU with their last user. */
+export function releaseMaps(m: THREE.MeshStandardMaterial) {
+  const k = m.map?.userData.key as string | undefined, e = k ? pieces.get(k) : undefined;
+  if (e && --e.users > 0) return;
+  if (k) pieces.delete(k);
+  m.map?.dispose();
+  m.normalMap?.dispose();
+}
+
 /** A standard material over the two maps of a piece finish; u spans 2.4 m and v `vm` m of its geometry. */
-function pieceMaterial(p: PieceSpec, spanU: number, spanV: number, vm: number, seed: number) {
-  const t = pieceTex(p, spanU, spanV, seed);
-  for (const q of [t.map, t.relief]) q.repeat.set(2.4 / t.pu, vm / t.pv);
+function pieceMaterial(p: PieceSpec, spanU: number, spanV: number, vm: number, seed: number, band = '') {
+  // (the same floor under two kinds of light is two materials and one pair of maps)
+  const key = `${seed}|${band}|${JSON.stringify(p)}|${spanU}|${spanV}|${vm}`;
+  let e = pieces.get(key);
+  if (!e) {
+    e = { t: pieceTex(p, spanU, spanV, seed), users: 0 };
+    for (const q of [e.t.map, e.t.relief]) q.repeat.set(2.4 / e.t.pu, vm / e.t.pv);
+    e.t.map.userData.key = key;
+    pieces.set(key, e);
+  }
+  e.users++;
+  const t = e.t;
   const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.relief, roughness: p.rough, metalness: p.metal ?? 0 });
   return { m, t };
 }
@@ -180,7 +199,7 @@ export function finishMaterial(kind: Finish, band: string): THREE.MeshStandardMa
   const s: PieceSpec = SPECIAL[kind]?.(band) ?? WALLS[kind as keyof typeof WALLS];
   // courses of their own colour stand once in the height of a hall; the wave runs 4.8 m
   const tall = !!(s.rows || s.paint);
-  const { m, t } = pieceMaterial(s, ROUND[kind] ?? (s.mix || s.paint ? Math.max(2.4, 8 * s.w) : 1.2), tall ? 4.6 : 1.2, 3.2, seedOf(kind));
+  const { m, t } = pieceMaterial(s, ROUND[kind] ?? (s.mix || s.paint ? Math.max(2.4, 8 * s.w) : 1.2), tall ? 4.6 : 1.2, 3.2, seedOf(kind), band);
   return stationSurface(m, 'wall', { vm: t.pv, rough: s.rough, relief: true, slab: s.bond ? 0 : 1, cells: [t.nx, t.ny] });
 }
 

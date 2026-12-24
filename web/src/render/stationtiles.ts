@@ -60,15 +60,19 @@ const hash = (x: number, y: number, s: number) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-/** Value noise that repeats every `p` cells both ways. */
-const noise = (x: number, y: number, px: number, py: number, s: number) => {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  let fx = x - xi, fy = y - yi;
-  fx = fx * fx * (3 - 2 * fx);
+/**
+ * Value noise that repeats every `px` cells across and `py` up, one row of it at height `y`: `row` holds the
+ * lattice values there, `at` reads between them. (The hash is taken once a cell, not four times a texel.)
+ */
+const noiseRow = (y: number, px: number, py: number, s: number, row: Float64Array) => {
+  const yi = Math.floor(y), y0 = ((yi % py) + py) % py, y1 = (y0 + 1) % py;
+  let fy = y - yi;
   fy = fy * fy * (3 - 2 * fy);
-  const x0 = ((xi % px) + px) % px, y0 = ((yi % py) + py) % py, x1 = (x0 + 1) % px, y1 = (y0 + 1) % py;
-  const a = hash(x0, y0, s), b = hash(x1, y0, s), c = hash(x0, y1, s), d = hash(x1, y1, s);
-  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  for (let x = 0; x < px; x++) { const a = hash(x, y0, s); row[x] = a + (hash(x, y1, s) - a) * fy; }
+};
+const at = (row: Float64Array, px: number, x: number) => {
+  const xi = Math.floor(x), x0 = ((xi % px) + px) % px, fx = x - xi, a = row[x0];
+  return a + (row[x0 + 1 === px ? 0 : x0 + 1] - a) * fx * fx * (3 - 2 * fx);
 };
 
 export interface PieceTex {
@@ -131,59 +135,90 @@ export function pieceTex(p: PieceSpec, spanU = 1.2, spanV = 1.2, seed = 1): Piec
   const jx = Math.max(p.jw / 2000, mx * 0.55), jy = Math.max((p.upright ? 8 : p.jw) / 2000, my * 0.55);
   const bev = Math.max(0.001, (p.bevel ?? 2) / 1000), bx = Math.max(bev, mx * 1.2), by = Math.max(bev, my * 1.2);
   const steps: (() => void)[] = [];
+  // what differs piece by piece, worked out once a course: colour, shade and tilt
+  const R0 = new Float64Array(nx), G0 = new Float64Array(nx), B0 = new Float64Array(nx), K0 = new Float64Array(nx), X0 = new Float64Array(nx), Y0 = new Float64Array(nx), PR = new Uint8Array(nx);
+  let course = -1;
+  const layCourse = (j: number) => {
+    course = j;
+    let rowTone: readonly [number, number, number] | null = null;
+    for (const [a, b, c] of rows) if (j >= a && j <= b) rowTone = c;
+    for (let i = 0; i < nx; i++) {
+      const q0 = p.paint?.(i, j);
+      let c: readonly [number, number, number] = rowTone ?? tone;
+      if (q0) c = lin(q0);
+      else if (other && !rowTone && ((Math.floor(i / p.check![0]) + Math.floor(j / p.check![1])) & 1)) c = other;
+      else if (!rowTone && mix.length) {
+        let q = hash(i, j, seed + 29);
+        for (const [s, m] of mix) {
+          if (q < s) { c = m; break; }
+          q -= s;
+        }
+      }
+      R0[i] = c[0]; G0[i] = c[1]; B0[i] = c[2];
+      K0[i] = 1 + (hash(i, j, seed) - 0.5) * 2 * vary;
+      X0[i] = (hash(i, j, seed + 7) - 0.5) * 2 * tilt;
+      Y0[i] = (hash(i, j, seed + 13) - 0.5) * 2 * tilt;
+      PR[i] = ink && q0 ? 1 : 0;
+    }
+  };
+  // the grain's own cells: [across, up, seed]
+  const W5 = Math.round(W / 5), H5 = Math.round(H / 5), W3 = Math.round(W / 3), H3 = Math.round(H / 3);
+  const cells: [number, number, number][] = grain === 'granite' || grain === 'terrazzo' ? [[W5, H5, seed + 43]]
+    : grain === 'slate' ? [[1024, 1024, seed + 59], [W3, H3, seed + 61]] : grain === 'brush' ? [[6, H, seed + 71]]
+    : grain === 'glaze' ? [[nx * 3, ny * 3, seed + 73]] : grain === 'enamel' ? [[nx * 2, ny * 2, seed + 83]] : grain === 'ribs' ? [] : [[24, 24, seed + 97]];
+  const scaleV = grain === 'granite' || grain === 'terrazzo' ? [H / 5] : grain === 'slate' ? [90, H / 3] : cells.map((c) => c[1]);
+  const NR = cells.map((c) => new Float64Array(c[0])), [n0, n1] = NR, [c0, c1] = cells.map((c) => c[0]);
+  const J0 = joint[0], J1 = joint[1], J2 = joint[2], AD = A.data, RD = R.data;
+  const byte = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
   // (a step of about 1-2 ms)
   const CH = Math.max(2, 3072 / W);
   for (let y0 = 0; y0 < H; y0 += CH) {
     steps.push(() => {
       for (let y = y0; y < Math.min(H, y0 + CH); y++) {
-        const vm = (y + 0.5) * my;
+        const vm = (y + 0.5) * my, V = vm / pv;
         const j = Math.min(ny - 1, Math.floor(vm / p.h));
+        if (j !== course) layCourse(j);
         const dv = vm - j * p.h, ey0 = Math.min(dv, p.h - dv);
         const off = bonded ? ((j * p.bond!) % 1) * p.w : 0;
-        const row = p.paint ? Array.from({ length: nx }, (_, i) => { const q = p.paint!(i, j); return q ? lin(q) : null; }) : null;
-        let rowTone: readonly [number, number, number] | null = null;
-        for (const [a, b, c] of rows) if (j >= a && j <= b) rowTone = c;
+        for (let k = 0; k < cells.length; k++) noiseRow(V * scaleV[k], cells[k][0], cells[k][1], cells[k][2], NR[k]);
+        const brush = grain === 'brush' ? hash(0, y * 3 + j, seed + 67) * 0.6 : 0;
         for (let x = 0; x < W; x++) {
           const um = (x + 0.5) * mx + off;
           const iu = Math.floor(um / p.w), i = iu % nx;
-          const du = um - iu * p.w, printed = !!ink && !!row?.[i];
+          const du = um - iu * p.w, printed = PR[i] === 1;
           // (a printed tile has no joints inside)
           const ex = printed ? (i & 1 ? p.w - du : du) : Math.min(du, p.w - du), ey = printed ? (j & 1 ? p.h - dv : dv) : ey0;
           const o = (y * W + x) * 4;
-          const h0 = hash(i, j, seed), h1 = hash(i, j, seed + 7), h2 = hash(i, j, seed + 13);
-          let c: readonly [number, number, number] = rowTone ?? tone;
-          if (row?.[i]) c = row[i]!;
-          else if (other && !rowTone && ((Math.floor(i / p.check![0]) + Math.floor(j / p.check![1])) & 1)) c = other;
-          else if (!rowTone) {
-            let q = hash(i, j, seed + 29);
-            for (const [s, m] of mix) {
-              if (q < s) { c = m; break; }
-              q -= s;
-            }
-          }
-          let k = 1 + (h0 - 0.5) * 2 * vary;
-          let nX = (h1 - 0.5) * 2 * tilt, nY = (h2 - 0.5) * 2 * tilt, rg = 0;
+          let c0r = R0[i], c0g = G0[i], c0b = B0[i], k = K0[i], nX = X0[i], nY = Y0[i], rg = 0;
           if (printed) {
             const q = p.decor!.draw(((i & 1) + du / p.w) / 2, ((j & 1) + dv / p.h) / 2);
-            c = [c[0] + (ink![0] - c[0]) * q, c[1] + (ink![1] - c[1]) * q, c[2] + (ink![2] - c[2]) * q];
+            c0r += (ink![0] - c0r) * q;
+            c0g += (ink![1] - c0g) * q;
+            c0b += (ink![2] - c0b) * q;
           }
-          let r = c[0], g = c[1], b = c[2];
-          const U = um / pu, V = vm / pv;
-          if (grain === 'granite' || grain === 'terrazzo') {
+          const U = um / pu;
+          if (grain === 'glaze') {
+            // glaze pools a shade deeper towards the edges of a tile and ripples
+            k *= 1 + (Math.min(ex, ey, 0.02) / 0.02 - 0.7) * 0.05 * amt;
+            rg += (at(n0, c0, U * c0) - 0.5) * 0.06 * amt;
+          } else if (grain === 'enamel') {
+            // (no ripple in its normal: under two levels of a byte, a mirror shows it as contour lines)
+            k *= 1 + (at(n0, c0, U * c0) - 0.5) * 0.015;
+          } else if (grain === 'granite' || grain === 'terrazzo') {
             // crystals of two sizes; terrazzo's chips are larger and rounder
             const big = grain === 'terrazzo' ? 3 : 1;
-            const f = hash(x / big, y / big, seed + 41 + (big > 1 ? 1 : 0)), m = noise(U * W / 5, V * H / 5, Math.round(W / 5), Math.round(H / 5), seed + 43);
+            const f = hash(x / big, y / big, seed + 41 + (big > 1 ? 1 : 0)), m = at(n0, c0, (U * W) / 5);
             const s = f < 0.2 ? -0.3 * (0.4 + f * 3) : f > 0.86 ? 0.16 : (f - 0.5) * 0.1;
             k *= 1 + (s + (m - 0.5) * 0.14) * amt;
             rg += (m - 0.5) * 0.08;
           } else if (grain === 'slate') {
-            const a = noise(U * 14 + i * 3.1, V * 90, 1024, 1024, seed + 59), d = noise(U * W / 3, V * H / 3, Math.round(W / 3), Math.round(H / 3), seed + 61);
+            const a = at(n0, c0, U * 14 + i * 3.1), d = at(n1, c1, (U * W) / 3);
             k *= 1 + ((a - 0.5) * 0.22 + (d - 0.5) * 0.18) * amt;
             nX += (d - 0.5) * 0.02 * amt;
             nY += (a - 0.5) * 0.025 * amt;
             rg += (a - 0.5) * 0.14;
           } else if (grain === 'brush') {
-            const a = hash(0, y * 3 + j, seed + 67) * 0.6 + noise(U * 6, V * H, 6, H, seed + 71) * 0.4;
+            const a = brush + at(n0, c0, U * 6) * 0.4;
             k *= 1 + (a - 0.5) * 0.16 * amt;
             nY += (a - 0.5) * 0.05 * amt;
             rg += (a - 0.5) * 0.1;
@@ -192,42 +227,30 @@ export function pieceTex(p: PieceSpec, spanU = 1.2, spanV = 1.2, seed = 1): Piec
             const q = ((um * 20) % 1) * Math.PI * 2;
             nX += Math.cos(q) * 0.42 * amt;
             k *= 1 + Math.sin(q) * 0.12 * amt;
-          } else if (grain === 'glaze') {
-            // glaze pools a shade deeper towards the edges of a tile and ripples
-            const a = noise(U * nx * 3, V * ny * 3, nx * 3, ny * 3, seed + 73);
-            k *= 1 + (Math.min(ex, ey, 0.02) / 0.02 - 0.7) * 0.05 * amt;
-            rg += (a - 0.5) * 0.06 * amt;
-          } else if (grain === 'enamel') {
-            // (no ripple in its normal: under two levels of a byte, a mirror shows it as contour lines)
-            k *= 1 + (noise(U * nx * 2, V * ny * 2, nx * 2, ny * 2, seed + 83) - 0.5) * 0.015;
-          } else {
-            const f = hash(x, y, seed + 89), a = noise(U * 24, V * 24, 24, 24, seed + 97);
-            k *= 1 + ((f - 0.5) * 0.07 + (a - 0.5) * 0.06) * amt;
-          }
+          } else k *= 1 + ((hash(x, y, seed + 89) - 0.5) * 0.07 + (at(n0, c0, U * 24) - 0.5) * 0.06) * amt;
+          let r = c0r * k, g = c0g * k, b = c0b * k;
           // the edge turns down into the joint
-          const ju = jx - ex, jv = jy - ey;
-          if (ex < jx + bx) nX += (du < p.w / 2 ? -1 : 1) * 0.55 * (1 - Math.max(0, ex - jx) / bx) * (ju > 0 ? 0.3 : 1);
-          if (ey < jy + by) nY += (dv < p.h / 2 ? -1 : 1) * 0.55 * (1 - Math.max(0, ey - jy) / by) * (jv > 0 ? 0.3 : 1);
-          const J = Math.min(1, Math.max(0, Math.max(ju / mx, jv / my) + 0.5));
-          if (J > 0) {
-            const q = 0.9 + 0.2 * hash(x, y, seed + 101);
-            r = (1 - J) * c[0] * k + J * joint[0] * q;
-            g = (1 - J) * c[1] * k + J * joint[1] * q;
-            b = (1 - J) * c[2] * k + J * joint[2] * q;
-            rg += 0.45 * J;
-          } else {
-            r *= k;
-            g *= k;
-            b *= k;
+          if (ex < jx + bx || ey < jy + by) {
+            const ju = jx - ex, jv = jy - ey;
+            if (ex < jx + bx) nX += (du < p.w / 2 ? -1 : 1) * 0.55 * (1 - Math.max(0, ex - jx) / bx) * (ju > 0 ? 0.3 : 1);
+            if (ey < jy + by) nY += (dv < p.h / 2 ? -1 : 1) * 0.55 * (1 - Math.max(0, ey - jy) / by) * (jv > 0 ? 0.3 : 1);
+            const J = Math.min(1, Math.max(0, Math.max(ju / mx, jv / my) + 0.5));
+            if (J > 0) {
+              const q = 0.9 + 0.2 * hash(x, y, seed + 101);
+              r = (1 - J) * r + J * J0 * q;
+              g = (1 - J) * g + J * J1 * q;
+              b = (1 - J) * b + J * J2 * q;
+              rg += 0.45 * J;
+            }
           }
-          A.data[o] = Math.max(0, Math.min(255, r));
-          A.data[o + 1] = Math.max(0, Math.min(255, g));
-          A.data[o + 2] = Math.max(0, Math.min(255, b));
-          A.data[o + 3] = 255;
-          R.data[o] = Math.max(0, Math.min(255, 128 + 127 * nX));
-          R.data[o + 1] = Math.max(0, Math.min(255, 128 + 127 * nY));
-          R.data[o + 2] = Math.max(0, Math.min(255, 128 + 127 * rg));
-          R.data[o + 3] = 255;
+          AD[o] = byte(r);
+          AD[o + 1] = byte(g);
+          AD[o + 2] = byte(b);
+          AD[o + 3] = 255;
+          RD[o] = byte(128 + 127 * nX);
+          RD[o + 1] = byte(128 + 127 * nY);
+          RD[o + 2] = byte(128 + 127 * rg);
+          RD[o + 3] = 255;
         }
       }
     });
