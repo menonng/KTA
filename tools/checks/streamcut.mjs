@@ -31,7 +31,7 @@ await p.evaluate((only) => {
     for (let i = 0; i + 1 < st.n; i++) {
       const c = st.c, a = i * 13;
       const x = (c[a] + c[a + 13]) / 2, z = (c[a + 1] + c[a + 14]) / 2;
-      if (S.game.stream_void(x, z) && roads(x, z, 60).roads.length) mid.push({ k, i, x, z });
+      if (S.game.stream_void(x, z) && roads(x, z, 150).roads.length) mid.push({ k, i, x, z });
     }
   });
   const look = (q) => {
@@ -42,11 +42,17 @@ await p.evaluate((only) => {
   window.CUT = {
     mid,
     open(q) {
-      const a = look(q);
-      S.group.visible = false;
-      const b = look(q);
-      S.group.visible = true;
-      return a.some((v, i) => Math.abs(v - b[i]) > 3);
+      const differs = (q) => {
+        const a = look(q);
+        S.group.visible = false;
+        const b = look(q);
+        S.group.visible = true;
+        return a.some((v, i) => Math.abs(v - b[i]) > 3);
+      };
+      if (differs(q)) return true;
+      // (a viaduct's pier may stand just there: then 4 m to both sides of it)
+      const c = S.streams[q.k].c, a = q.i * 13;
+      return [-4, 4].every((d) => differs({ x: q.x + c[a + 2] * d, z: q.z + c[a + 3] * d }));
     },
     // (between two sections: not under the eye, which would see the top of his head)
     stand(q) {
