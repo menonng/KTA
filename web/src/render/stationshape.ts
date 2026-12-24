@@ -51,7 +51,10 @@ export interface PlanFile {
   name: string;
   /** Its fare gates' pieces (Game.under_gate_pieces, those of this station). */
   pieces?: ArrayLike<number>;
-  floors: { id: string; line: number; role: string; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
+  floors: { id: string; line: number; role: string; /** In the open: no ceiling, no walls. */ open?: boolean; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
+  /** (render/surfaceplan.ts) A hall whose roof is drawn there. */
+  surface?: { great?: { floor: string } };
+  stairs?: { from: string; to: string; path: P3[]; w: number }[];
   /** What a room is for: `trade`, `units` of a shop, `desk` of an office that is the information desk. */
   rooms?: { floor: string; kind: string; door: P2; trade?: string; units?: number; desk?: boolean }[];
   /** Its shops were gone through one by one: nothing is worked out here any more. */
@@ -373,6 +376,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
   if (late()) yield;
   const crownAt = (v: Lvl, x: number, z: number) => { if (!v.form) return 0; const l = legAt(v, x, z); return crown(v.form, v.rise, l.W, across(l, x, z))[0]; };
+  /** Whether a floor goes on at height y beside a well (or another well opens it there). */
+  const floorBy = (x: number, y: number, z: number) => [...levels.values()].some((v) => Math.abs(v.at(x, z) - y) < 0.35 && inside(v, x, z)) || wellRings.some((r) => Math.abs(r.y - y) < 0.35 && inRing(r.P, x, z));
   const wellRings = S.walls.filter((w) => w.kind === 6).map((w) => ({ y: Math.max(...w.pts.map((p) => p.y1)), P: w.pts.map((p): P2 => [p.x, p.z]) }));
   const inRing = (P: P2[], x: number, z: number) => {
     let c = false;
@@ -421,7 +426,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
   for (const c of S.ceils) {
     const v = levels.get(c.f);
-    if (!v) continue;
+    if (!v || (plan.surface?.great && plan.floors[v.f]?.id === plan.surface.great.floor)) continue;
     const BC = ceilB(v.ceil);
     for (const [P0, l] of pieces(v, c.tris)) {
       if (late()) yield;
@@ -562,7 +567,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         for (let k = i > 1 ? 1 : 0; k <= n; k++) {
           const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y0 = a.y0 + (b.y0 - a.y0) * t;
           let y1 = a.y1 + (b.y1 - a.y1) * t;
-          for (const r of well) if (r.y < y1 && inRing(r.P, x + nx, z + nz)) y1 = Math.max(y0 - 0.21, r.y);
+          for (const r of well) if (r.y < y1 && inRing(r.P, x + nx, z + nz) && floorBy(x - nx * 3, r.y, z - nz * 3)) y1 = Math.max(y0 - 0.21, r.y);
           if (street) y1 = Math.min(y1, Math.max(y0 - 0.21, 0));
           R.push({ x, z, y0: y0 - 0.22, y1 });
         }
@@ -585,7 +590,9 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       if (P[0].y1 - P[0].y0 > 1.2) {
         const own = S.flights.find((q) => P.every((p) => alongOf(q, p.x, p.z).off < q.w / 2 + 0.3) && Math.abs(q.b[1] - P[0].y1) < 0.6);
         if (own) for (let i = 1; i < P.length; i++) {
-          const [a, b] = [P[i - 1], P[i]], sa = alongOf(own, a.x, a.z), sb = alongOf(own, b.x, b.z), across = Math.abs(sa.s - sb.s) < 0.1, up = across ? own.clear : 0;
+          const [a, b] = [P[i - 1], P[i]], sa = alongOf(own, a.x, a.z), sb = alongOf(own, b.x, b.z), across = Math.abs(sa.s - sb.s) < 0.1, up = across ? own.clear : 0, len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+          // (where no floor goes on beside the opening, the flight's own walls stand up to its ceiling)
+          if (!across && !floorBy((a.x + b.x) / 2 - ((b.z - a.z) / len) * 0.2, P[0].y1, (a.z + b.z) / 2 + ((b.x - a.x) / len) * 0.2) && !floorBy((a.x + b.x) / 2 + ((b.z - a.z) / len) * 0.2, P[0].y1, (a.z + b.z) / 2 - ((b.x - a.x) / len) * 0.2)) continue;
           const e = [a, b].map((p, k) => ({ ...p, y0: Math.min(p.y1 - 0.02, Math.max(p.y0, (k ? sb : sa).y + up)) }));
           clad(fin((levels.get(w.f) ?? [...levels.values()][0]).look.wall, ''), e, false, levels.get(w.f)?.y ?? 0, null);
           // (and the pocket under the flight, over the ceiling below)
@@ -619,6 +626,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     const full = P.every((p) => Math.abs(p.y0 - v.at(p.x, p.z)) < 0.05);
     if (!full || w.kind === 4) continue;
     mould(skirt(), P, closed, 0.014, 0, 0.13);
+    if (!P.every((p) => p.y1 > v.at(p.x, p.z) + v.clear - 0.15)) continue; // (under a flight)
     // the shadow gap under the ceiling
     if (!v.form) mould(B.dark, P, closed, 0.012, v.clear - 0.05, v.clear + 0.03);
     // guards of folded steel on the corners that stand out into the way
@@ -796,13 +804,15 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     for (const q of fl) {
       if (late()) yield;
       const run = Math.hypot(q.b[0] - q.a[0], q.b[2] - q.a[2]), dx = (q.b[0] - q.a[0]) / run, dz = (q.b[2] - q.a[2]) / run, n = Math.ceil(run / 0.5);
-      const from = [...levels.values()].filter((l) => l.y + l.clear > q.a[1] && l.y + l.clear < q.b[1] + 2.4 && l.y <= q.a[1] + 0.3 && q.b[1] > l.y + 0.5 && inRingOf(l, (q.a[0] + q.b[0]) / 2, (q.a[2] + q.b[2]) / 2)).sort((p, r) => r.y - p.y)[0];
+      const from = [...levels.values()].filter((l) => l.y + l.clear > q.a[1] && l.y + l.clear < q.b[1] + 2.4 && l.y <= q.a[1] + 0.3 && q.b[1] > l.y + 0.5 && [run / 2, Math.min(1, run / 2), Math.min(2.5, run / 2)].some((s) => inRingOf(l, q.a[0] + dx * s, q.a[2] + dz * s))).sort((p, r) => r.y - p.y)[0];
       if (run < 0.5 || !from) continue;
       const T0 = from.y + from.clear, W: Pt[][] = [[], []], pt = (u: number, s: number): P2 => [q.a[0] - dz * u + dx * s, q.a[2] + dx * u + dz * s];
-      let foot = -1;
-      for (let k = 0; k <= n; k++) {
+      let foot = -1, out = false;
+      for (let k = 0; k <= n && !out; k++) {
         const s = Math.min(run - 0.02, Math.max(0.02, (run * k) / n)), [mx, mz] = pt(0, s), h = high(mx, mz), y = q.a[1] + ((q.b[1] - q.a[1]) * s) / run;
         if (h === null || h < T0 + 0.02 || y + 1 > T0) continue;
+        // (beyond that floor's wall it has walls of its own)
+        out = foot >= 0 && !inRingOf(from, mx, mz);
         if (foot < 0) foot = s;
         // (the open side of either face is over the flight: left along the points)
         const r = pt(q.w / 2, s), l = pt(-q.w / 2, s);
@@ -886,7 +896,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   for (const c of S.columns) {
     if (late()) yield;
     const v = levels.get(c.f);
-    if (!v) continue;
+    // (a roof's posts in the open air: render/surfaceplan.ts)
+    if (!v || (plan.floors[c.f]?.open && c.size < 0.6)) continue;
     const cl: ColumnLook = v.role === 1 ? v.look.col : v.look.ccol ?? v.look.col, l = legAt(v, c.x, c.z);
     drawColumn({ fin: (f) => fin(f, v.color), stripe, B, seat: () => paint('seatBlue', 0x2a62a8, 0.35), cap: () => paint('capTile', 0x1d1b1a, 0.3, TEX.TILE) }, { ...cl, round: c.round, d: c.size, seat: cl.seat && c.round && v.role === 1 }, (x, z) => refOf(v, l, x, z), Math.atan2(l.dx, l.dz), c.x, c.z, c.y0, c.y1 - c.y0 + crownAt(v, c.x, c.z), cl.bands ? [v.color] : []);
   }
@@ -946,16 +957,20 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         if (lk.upads && v.clear > 3.9 && k % 2) plane(adsB(), 1.5, 0.75, ...xyz(m(0, 0.1), y + 3.72), inYaw, adUv(k + 1));
         bar(B.slab, -0.15, k, y - 0.55, 0.3, 1.1);
       }
+      // (a platform in the open, render/surfaceplan.ts: its tracks are the railway's, over it is the sky)
+      const sky = !!plan.floors[v.f]?.open;
       // the wall over the doors to the ceiling
       const over = Array.from({ length: n + 1 }, (_, k) => at(0.06, k)).map(([x, z]) => ({ x, z, y0: y + 3.2, y1: top }));
-      if (top > y + 3.25) {
+      if (top > y + 3.25 && !sky) {
         clad(fin(lk.upper, v.color), over, false, y, v);
         for (let k = 0; k < n; k++) bar(B.slab, 0, k, (y + 3.2 + top) / 2, 0.1, top - y - 3.2);
-        // (the ceiling's edge goes on behind them: it ends on the platform's curve, they are straight)
-        for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.5, k), at(0.5, k + 1), at(-0.05, k + 1)]; lay(ceilB(v.ceil), Q, false, () => top + 0.006, (p) => { const l = legAt(v, p[0], p[1]) ?? v.legs[0]; return [0.5 + across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T]; }, null); }
       }
+      // (the ceiling's edge goes on behind them, and the floor's: they end on the platform's curve, the doors are straight)
+for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1), at(-0.05, k + 1)]; lay(ceilB(v.ceil), Q, false, () => top + 0.006, (p) => { const l = legAt(v, p[0], p[1]) ?? v.legs[0]; return [0.5 + across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T]; }, null); }
+      for (let k = 0; k < n; k++) { const l = legAt(v, ...at(0.3, k)) ?? v.legs[0]; lay(floorB(v.floor, v.ceil), [at(0, k), at(0.9, k), at(0.9, k + 1), at(0, k + 1)], true, () => y - 0.004, (p) => [across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T], (p) => refOf(v, l, p[0], p[1])); }
       // (the ends of the edge the modules do not fill: plain metal)
       if (Math.hypot(ends[0][0] - node[6][0], ends[0][1] - node[6][1]) > 0.05) for (const [q, r] of [[ends[0], at(0, 0)], [at(0, n), ends[1]]]) B.steel.box((q[0] + r[0]) / 2, y + 1.6, (q[1] + r[1]) / 2, Math.atan2(r[0] - q[0], r[1] - q[1]), 0.12, 3.2, Math.hypot(r[0] - q[0], r[1] - q[1]) + 0.05, 0.7);
+      if (sky) continue;
       // (`across2`: another platform stands over the tracks)
       // track bed, rails and sleepers; the tunnel wall across it wears the platform's cladding
       const across2 = p.side && p.one === undefined, bw = across2 ? p.edge : 5.5;

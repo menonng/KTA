@@ -1,6 +1,6 @@
 # 이태원, line 6 (map 2631 of the operator's site; the same drawing is dl/maps/m188.jpg)
 {
-"name": "이태원", "lines": [6], "map": "2631", "img": "2631.jpg", "photos": 12,
+"name": "이태원", "lines": [6], "map": "data.go.kr 15004974 21.-6호선-이태원역.jpg", "img": "2631.jpg", "photos": 12,
 "frames": {
  # s to the east, 0 at the platform's middle; t to the south (towards the reader). B5's plane
  "M": {"px": [(869,2472),(2408,2303)], "cross": (.59,1), "world": [(5950,2530.1),(6079.5,2519.7),(6213,2510.5),(6324,2502.5)], "s0": -166.5,

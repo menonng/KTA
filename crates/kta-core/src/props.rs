@@ -592,6 +592,10 @@ impl PtGrid {
     }
 }
 
+/// The forecourt of the National Assembly (its lawns, the way between them and the drives in front):
+/// no car is left at the kerb there, as photographs show.
+const FORECOURT: [P2; 4] = [[-878.2, 3125.8], [-720.8, 3002.4], [-883.2, 2795.5], [-1040.5, 2918.9]];
+
 /// Side (m) of a downtown cell (`Downtown`).
 pub const DT_CELL: f32 = 100.0;
 /// Cells either way that count towards a cell's share (5 x 5 cells: a 500 m square).
@@ -2590,7 +2594,7 @@ impl Props {
                         if (lot as f32 / u32::MAX as f32) < if sd == main_side { PARK_MAIN } else { PARK_OTHER } {
                             let (_, _, hl, off0, q0, look) = car_at(&mut Rng::new(lot), half, p, dir, sd);
                             // (nor in the lanes of a main road alongside: the traffic there does not see parked cars)
-                            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) {
+                            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) || crate::geom::point_in_polygon(q0, &FORECOURT) {
                                 continue;
                             }
                             // Not at a bend of the street: there a car lined up with one leg stands across the

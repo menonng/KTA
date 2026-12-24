@@ -38,12 +38,12 @@ pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
 pub mod station_shape;
+pub mod station_surface;
 pub mod storey;
 pub mod stream;
 pub mod streets;
 pub mod streetwall;
 pub mod subway;
-pub mod surface_station;
 pub mod terrain;
 pub mod groundfloor;
 pub mod hill;
@@ -262,6 +262,7 @@ impl WorldBoot {
     pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<WorldBoot, data::ParseError> {
         let s = prof::span("0 parse");
         let mut map = data::parse(bytes)?;
+        subway::learn_exit_signs(&mut map);
         drop(s);
         let s = prof::span("0 lift+settle");
         subway::strip_above_buildings(&mut map);
@@ -271,8 +272,7 @@ impl WorldBoot {
                 *x = e;
             }
         }
-        let mut lifted = overroad::lift(&mut map);
-        lifted.extend(surface_station::settle(&mut map));
+        let lifted = overroad::lift(&mut map);
         streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
         subway::Underground::settle_against_halls(&mut map);
@@ -292,8 +292,14 @@ impl WorldBoot {
     /// Returns what was wrong with those that could not be read.
     pub fn set_stations(&mut self, text: &str) -> Vec<String> {
         let (list, bad) = station_shape::read_good(text);
+        self.lifted.extend(station_surface::settle(&mut self.map, &list));
         station_shape::set_plans(&mut self.map, list);
         bad
+    }
+
+    /// `set_stations` for the check programs (`station_shape::plans_for_check`).
+    pub fn plans_for_check(&mut self, tiles_dir: &str) {
+        station_shape::lay_for_check(&mut self.map, tiles_dir);
     }
 
     /// The buildings' real uses (crate::realuse, rows of x, z, class), before the stages run.
@@ -328,6 +334,7 @@ impl WorldBoot {
         match self.stage {
             0 => {
                 let s = prof::span("0 chunks+zones+styles");
+                subway::hang_exit_signs(&mut self.map);
                 self.chunk_plan = mesh::plan_chunks(&self.map, 96.0);
                 self.zones = mesh::zones(&self.map);
                 self.styles = facade::styles(&self.map, &self.zones);
@@ -530,7 +537,8 @@ impl World {
         if let Some(t) = terrain::Terrain::for_check(tiles_dir, region) {
             b.set_land(t);
         }
-        station_shape::lay_for_check(&mut b.map, tiles_dir);
+        let lifted = station_shape::lay_for_check(&mut b.map, tiles_dir);
+        b.lifted.extend(lifted);
         let f = std::path::Path::new(tiles_dir.trim_end_matches('/')).parent().unwrap_or(std::path::Path::new("")).join(format!("{region}.streams.json"));
         if std::env::var("REAL").as_deref() != Ok("off") {
             b.set_real_uses(&realuse::for_check(tiles_dir, region));

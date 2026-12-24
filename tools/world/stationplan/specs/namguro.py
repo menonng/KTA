@@ -1,6 +1,6 @@
 # 남구로, line 7 (the operator's map station_2747.jpg, 3402 px, saved as dl/maps/m745.jpg)
 {
-"name": "남구로", "lines": [7], "map": "m745", "img": "m745.jpg", "photos": 6,
+"name": "남구로", "lines": [7], "map": "data.go.kr 15004974 76.-7호선-남구로역(25.12.).jpg", "img": "m745.jpg", "photos": 6,
 "frames": {
  # s to the south-west (가산디지털단지) between the two tracks, 0 at their bend by exit 6's hall, the platforms from 22 to 182; t to the north-west (towards the reader)
  "P": {"px": [(1110,2500),(2165,2360)], "cross": (.62,1), "world": [(-3256.6,7709),(-3278.2,7735.6),(-3298.7,7764.3),(-3423.9,7950.3),(-3453.8,7994.5),(-3463.6,8016),(-3471.5,8037.9),(-3478.6,8060.9)], "s0": -69.6,

@@ -1,6 +1,6 @@
 # 여의도 (lines 5 and 9), from map m135 of 서울교통공사
 {
-"name": "여의도", "lines": [5, 9], "map": "135", "img": "m135.jpg", "photos": 15,
+"name": "여의도", "lines": [5, 9], "map": "OA-11984 5호선/526 여의도(2차수정)-01.jpg", "img": "m135.jpg", "photos": 15,
 "frames": {
  # line 5, heading north-east, t > 0 = south-east. Line 9 crosses at s -8 at a right angle, its track along t. Origin: the middle lines of OSM's track pairs meet at s -8, t 0
  "L5": {"px": [(695.5,2263.8),(2170.4,2454.5)], "cross": (-9.3,4.95), "world": [(-183.7,3997.7),(37.8,3826.3)], "s0": -100, "S": [(695.5,-110.8),(2170.4,65)], "T": [(-93,-10),(93,10)]},

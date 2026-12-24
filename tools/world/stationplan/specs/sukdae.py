@@ -1,6 +1,6 @@
 # 숙대입구 (map m109, 3376 px). Seen from the west: left in the picture is north (서울역), front is west
 {
-"name": "숙대입구", "lines": [4], "map": "0427", "img": "m109.jpg", "photos": 5,
+"name": "숙대입구", "lines": [4], "map": "OA-11984 4호선/427 숙대입구.jpg", "img": "m109.jpg", "photos": 5,
 "frames": {
  # STATION_PLAN's centre and axis: s grows to the south (삼각지), t to the west
  "P": {"px": [(600,2187),(2700,1793)], "cross": (1,.5), "world": [(4119.1,1413.7),(4138.12,1511.87)],

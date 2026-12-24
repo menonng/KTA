@@ -1,6 +1,6 @@
 # 녹번 line 3 (operator's map station_0313, seen from the south-west: left is north-west, 불광; the front side is t+)
 {
-"name": "녹번", "lines": [3], "map": "0313", "img": "s0313.jpg", "photos": 7,
+"name": "녹번", "lines": [3], "map": "data.go.kr 15004974 323 녹번.jpg", "img": "s0313.jpg", "photos": 7,
 "frames": {
  "P": {"px": [(2180,2078.5),(3180,1880.5)], "cross": (1,.49), "world": [(907.8,-4827.1),(948.4,-4735.7)],
        "S": [(722,-100.7),(1307,-73.5),(1930,-41.4),(2797,32.8),(3300,64.9),(3871,100.7)], "T": [(-190,-6.9),(190,6.9)]},

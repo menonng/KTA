@@ -109,6 +109,7 @@ import { Overpass } from './render/overpass';
 import { LaneMarks } from './render/lanemarks';
 import { RELIEF, loadReliefHeights } from './render/relief';
 import { Railway } from './render/railway';
+import { setPlanRings } from './render/surfacecols';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
 import { StreetLife } from './sim/streetlife';
@@ -291,8 +292,8 @@ async function boot() {
     const land = await terrainP;
     if (land) gb.set_land(...terrainForCore(land));
     // (stations with a plan of their real shape: kta_core::station_shape)
-    const plans = await stationPlansP;
-    const bad = plans && gb.set_stations(plans);
+    const plans = await stationPlansP, bad = plans && gb.set_stations(plans);
+    if (plans.includes('"surface"')) setPlanRings(JSON.parse(plans));
     if (bad) console.warn('station plans left out:', bad);
     const s = await streamsP;
     if (s) gb.set_streams(new Float32Array(s.flat));
@@ -1172,7 +1173,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     void streamsP.then(async (d) => {
       if (!d) return;
       const { Streams } = await import('./render/streams');
-      const s = new Streams(game, d.flat, d.names, (o) => lms.onModel?.(o as THREE.Group));
+      const s = new Streams(game, d.flat, d.names, { uTop: env.uniforms.uTop, uHorizon: env.uniforms.uHorizon }, (o) => lms.onModel?.(o as THREE.Group));
       mapLayers.addStreams(s.waterLines());
       s.redraw = op.attach(s);
       scene.add(s.group);
@@ -2803,6 +2804,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   let campus: import('./render/campus').Campuses | null = null;
   let palace: import('./render/palace').Palace | null = null;
+  let assembly: import('./render/assembly').AssemblyGrounds | null = null;
   void framesDrawn.then(async () => {
     // These go in one after another (each looks at what the one before changed), but their code and
     // data are asked for at once: waiting for them in turn kept the campuses off the map longest.
@@ -2857,6 +2859,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       mapLayers.addYards(palace.outlines(), 'roofs');
       mapLayers.labels.push(...palace.doc.names.map(([x, z, name]) => ({ name, x, z, r: 8 })));
     }
+    // the National Assembly's wall, walks, fountain and lions (render/assembly.ts; ?noassembly: off).
+    const { AssemblyGrounds } = await import('./render/assembly');
+    if (!params.has('noassembly')) assembly = await AssemblyGrounds.load(here.id, { game, scene, compile: lms.onModel });
+    if (assembly) free.bikes.keepOff.push((x, z) => assembly!.forecourt(x, z));
+    Object.assign(api, { assembly });
     // Parks and green areas all over the map (render/parks.ts).
     const { Parks } = await import('./render/parks');
     parks = await Parks.load(here.id, { game, scene, models, compile: lms.onModel });
@@ -2883,13 +2890,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     aboveG = AboveGround.load(game, scene, lms.onModel);
     Object.assign(api, { above: aboveG });
   });
-  // Stations at ground level (render/surfacestation.ts): the concourse over the tracks, platforms' roofs, exits.
-  let surfaceSt: import('./render/surfacestation').SurfaceStations | null = null;
+  // Planned stations at ground level: what stands in the open round their platforms (render/surfaceplan.ts).
+  let surfacePl: import('./render/surfaceplan').SurfacePlans | null = null;
   void framesDrawn.then(async () => {
-    if (game.surface_stations().length < 3) return;
-    const { SurfaceStations } = await import('./render/surfacestation');
-    surfaceSt = SurfaceStations.load(game, scene, lms.onModel);
-    Object.assign(api, { surfaceStations: surfaceSt });
+    const text = await stationPlansP;
+    if (!text.includes('"surface"')) return;
+    const { SurfacePlans } = await import('./render/surfaceplan');
+    surfacePl = new SurfacePlans(JSON.parse(text) as unknown[], scene, game);
+    Object.assign(api, { surfacePlans: surfacePl });
   });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
@@ -3425,7 +3433,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     complexes?.update(dt, px, pz);
     sub('sites.complexes');
     aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);
-    surfaceSt?.update(rp ? rp.x : px, rp ? rp.z : pz);
+    surfacePl?.update(rp ? rp.x : px, rp ? rp.z : pz);
     sub('sites.aboveground');
     fuel?.update(dt, px, pz);
     uses?.update(dt, px, pz, env.night.value);
@@ -3436,6 +3444,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);
     palace?.update(px, pz, env.night.value);
+    assembly?.update(px, pz, env.night.value);
     sub('sites.campus');
     lms.update(px, pz, env.night.value);
     mark('sites');

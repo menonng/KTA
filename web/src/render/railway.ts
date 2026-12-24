@@ -1,4 +1,4 @@
-import { noMast, surfaceRows, type SurfaceRow } from './surfacecols';
+import { noMast } from './surfacecols';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { Geo, canvas, lineOf, rng, speckle, type Line } from './roadside';
@@ -384,7 +384,6 @@ export class Railway {
   private job: Generator<void, void, void> | null = null;
   stats = { tracks: 0, km: 0, fenceKm: 0, piers: 0, crossings: 0, cells: 0, built: 0, buildMs: 0 };
 
-  private stops: SurfaceRow[] = [];
   build(game: Game, scene: THREE.Scene) {
     const q = new Float32Array(2);
     this.bedAt = (x, z) => {
@@ -392,7 +391,6 @@ export class Railway {
       q[1] = z;
       return game.stream_heights(q, false)[0] || 0; // (NaN: no stream)
     };
-    this.stops = surfaceRows(game);
     const t = game.rail_tracks();
     const f = game.rail_fences();
     const p = game.rail_piers();
@@ -654,7 +652,7 @@ export class Railway {
           const yaw = Math.atan2(L.nx[i], L.nz[i]);
           const bx = L.x[i] + L.nx[i] * mo, bz = L.z[i] + L.nz[i] * mo;
           // (a station at ground level: its own roof and columns carry the wires)
-          if (noMast(this.stops, bx, bz)) continue;
+          if (noMast(bx, bz)) continue;
           const dy = level(L, i, mo);
           put(masts, bx, top[i] + 3.6 + dy, bz, yaw, 0.3, 7.2, 0.25);
           const span = off + (nt - 1) * SPACING * 0.5 + 1.0;
