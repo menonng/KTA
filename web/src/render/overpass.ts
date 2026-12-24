@@ -47,6 +47,9 @@ const SINK = -0.19;
 const ROOT = 0.4;
 /** Tunnel clear height (m). */
 const TUNNEL_H = 5.2;
+/** Covered drives a landmark's own model builds (x, z, reach in metres): only the road is laid there,
+ * no lining (its roof came up through the National Assembly's front platform). */
+const OWN_COVER: [number, number, number][] = [[-952, 2869.8, 12]];
 /** Cut mask window: texels a side and metres a texel. */
 const MASK_N = 512;
 const MASK_CELL = 1.0;
@@ -438,6 +441,7 @@ export class Overpass {
         const floor = Y.map((y) => y + 0.07), roof = Y.map((y) => y + TUNNEL_H);
         // road (seen from above), walls and ceiling (seen from inside)
         strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1);
+        if (OWN_COVER.some(([x, z, r]) => p.x.some((q, k) => k > 0 && k < n - 1 && Math.hypot(q - x, p.z[k] - z) < r) || Math.hypot((p.x[0] + p.x[n - 1]) / 2 - x, (p.z[0] + p.z[n - 1]) / 2 - z) < r)) continue;
         strip(c.lining, lx, floor, lz, lx, roof, lz, (k) => [-tz[k], 0, tx[k]], 4, TUNNEL_H);
         strip(c.lining, rx, roof, rz, rx, floor, rz, (k) => [tz[k], 0, -tx[k]], 4, TUNNEL_H);
         strip(c.lining, lx, roof, lz, rx, roof, rz, () => [0, -1, 0], 4, 4);

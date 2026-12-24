@@ -50,6 +50,8 @@ export class AlleyBikes {
   private mine: { c: CarInst; key: string }[] = [];
   private keys = new Set<string>();
   private at = [Infinity, Infinity];
+  /** Ground where none is left (a layer's own: render/assembly.ts). */
+  keepOff: ((x: number, z: number) => boolean)[] = [];
   stats = { placed: 0, removed: 0, tried: 0, sourced: 0 };
 
   constructor(private game: Game, private cars: ParkedLayer) {}
@@ -147,6 +149,7 @@ export class AlleyBikes {
       if (this.mine.length >= MAX) break;
       if (this.keys.has(s.key)) continue;
       this.stats.tried++;
+      if (this.keepOff.some((f) => f(s.x, s.z))) continue;
       // (not on a path or street a bridge carries: they stand on the ground)
       if (!Number.isNaN(this.game.level_y(s.x, s.z, 8, 7.7))) continue;
       const q = this.game.resolve_circle(s.x, s.z, 0.55);
