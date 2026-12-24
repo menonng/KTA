@@ -29,6 +29,8 @@ const BUILD = Q.id === 'low' ? 420 : 860;
 const DROP = BUILD + 120;
 const NEAR = Q.id === 'low' ? 110 : Q.id === 'ultra' ? 260 : 190;
 const FAR = NEAR + 40;
+/** Channels this much further off (m) come before the plants and rails of a near one. */
+const LOOK = 350;
 /** Rows of the loft between two sections. */
 const ROWS = 3;
 const SEC = 45;
@@ -504,6 +506,7 @@ export class Streams {
     w.receiveShadow = true;
     w.renderOrder = 1;
     grp.add(m, w);
+    grp.visible = false; // (until the street is open: `update`)
     this.finish(grp);
     p.loft = grp;
     this.stats.built++;
@@ -648,6 +651,7 @@ export class Streams {
       grp.add(m);
     }
     yield;
+    grp.visible = !!p.loft?.visible;
     this.finish(grp);
     p.near = grp;
     this.stats.near++;
@@ -791,7 +795,9 @@ export class Streams {
     });
   }
 
-  update(dt: number, x: number, z: number, ms = dt > 0.1 ? dt * 50 : STEP_MS) { // (a twentieth of a frame under 10 fps)
+  /** `frame`: ms since the last frame as it was (`dt` is capped by the game): under 10 fps a
+   * twentieth of it goes into building. `ms`: this many ms instead. */
+  update(dt: number, x: number, z: number, frame = 0, ms = frame > 100 ? Math.min(50, frame / 20) : STEP_MS) {
     if (this.ready) {
       const n = this.water.normalMap!;
       n.offset.y = (n.offset.y - dt * 0.055) % 1;
@@ -807,11 +813,19 @@ export class Streams {
     this.waiting = false;
     if (dt > 0) this.stats.stepMax = Math.max(this.stats.stepMax, performance.now() - t0);
     // the street opens (and closes) over what was built (or is to go), a batch at a time
-    if (this.dirty && (!this.job || this.batch > 11)) {
+    // (as they come, but the mask not more than every fifth of a second; till then they are not shown:
+    // a channel never stands under a closed street)
+    if (this.dirty && (t0 - this.since > 200 || !this.job) && (this.batch > 0 || this.doomed.length > 0)) {
+      this.since = t0;
       this.dirty = false;
       this.batch = 0;
       const on: number[] = [];
-      for (const p of this.pieces) if (p.loft && !this.doomed.includes(p)) for (let i = p.a; i < p.b; i++) on.push((p.k << 16) | i);
+      for (const p of this.pieces) {
+        if (!p.loft || this.doomed.includes(p)) continue;
+        for (let i = p.a; i < p.b; i++) on.push((p.k << 16) | i);
+        p.loft.visible = true;
+        if (p.near) p.near.visible = true;
+      }
       this.on = Uint32Array.from(on);
       this.redraw?.();
       for (const p of this.doomed) {
@@ -824,7 +838,9 @@ export class Streams {
       this.doomed = [];
     }
   }
+  /** Channels built since the street was last opened, and when that was. */
   private batch = 0;
+  private since = -1e9;
   private waiting = false;
 
   /** Starts the next thing to build (nearest first); false when there is none. */
@@ -845,19 +861,22 @@ export class Streams {
         this.stats.near--;
       }
       if (!p.loft && d < BUILD && d < bd) [best, bd, near] = [p, d, false];
-      else if (p.loft && !p.near && d < NEAR && d < bd) [best, bd, near] = [p, d, true];
+      // (the channels first, as far as one looks along them; what grows in them after)
+      else if (p.loft && !p.near && d < NEAR && d + LOOK < bd) [best, bd, near] = [p, d + LOOK, true];
     }
     if (!best) return false;
     if (!this.ready) {
       this.job = this.prepare();
       return true;
     }
-    if (!near) {
-      this.dirty = true;
-      this.batch++;
-    }
-    this.job = near ? this.close(best) : this.loft(best);
+    this.job = near ? this.close(best) : this.open(best);
     return true;
+  }
+
+  private *open(p: Piece): Generator<void, void> {
+    yield* this.loft(p);
+    this.dirty = true;
+    this.batch++;
   }
 
   /** Materials and textures, the first time a stream is near. */
@@ -899,11 +918,11 @@ export class Streams {
   /** Debug and shots: builds all there is to build round a place now. */
   async buildNow(x: number, z: number) {
     for (let i = 0; i < 4000; i++) {
-      this.update(0, x, z, 40);
+      this.update(0, x, z, 0, 40);
       if (!this.job && !this.dirty && this.ready && !this.next(x, z)) break;
       if (!this.ready) await new Promise((r) => setTimeout(r, 25));
     }
-    this.update(0, x, z, 0);
+    this.update(0, x, z, 0, 0);
     return { ...this.stats };
   }
 }

@@ -3243,7 +3243,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     laneMarks?.update(px, pz, camera.fov, renderer.domElement.height);
     surfDecals?.update(px, pz);
     railway?.update(px, pz);
-    streams?.update(dt, px, pz);
+    streams?.update(dt, px, pz, elapsed);
     if (streams) {
       // over a parapet into a stream's bed, and wading there
       const fell = game.take_fall();
