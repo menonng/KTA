@@ -80,6 +80,13 @@ fn main() {
                 println!("  land v {v:>5}: {}", (-5..=5).map(|k| { let p = s.world(k as f32 * 50.0, v); format!("{:6.2}", l.at(p[0], p[1])) }).collect::<String>());
             }
         }
+        // signs hung over the exits' own stairs (what is left of the walls that went)
+        for g in &m.signs {
+            let l = s.local([g.x, g.z]);
+            if s.exits.iter().any(|x| { let d = [l[0] - x.foot[0], l[1] - x.foot[1]]; let (a, b) = (d[0] * x.dir[0] + d[1] * x.dir[1], (d[0] * x.dir[1] - d[1] * x.dir[0]).abs()); a > -4.0 && a < 32.0 && b < x.hw + 8.0 }) {
+                println!("  sign at u {:.1} v {:.1} y {:.1} w {:.1} h {:.1}", l[0], l[1], g.y, g.w, g.h);
+            }
+        }
         for t in &m.tracks {
             for w in t.pts.windows(2) {
                 let (p, q) = (s.local(w[0]), s.local(w[1]));

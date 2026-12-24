@@ -420,6 +420,19 @@ fn settle_buildings(m: &mut MapData, s: &Surface) -> Vec<Lifted> {
         !out
     });
     m.buildings.extend(kept.iter().cloned());
+    // signs hung where an exit's stair now stands, or its columns
+    m.signs.retain(|g| {
+        let p = [g.x, g.z];
+        dist2(p, s.at) > 400.0 * 400.0 || {
+            let l = s.local(p);
+            !s.exits.iter().any(|x| {
+                let d = [l[0] - x.foot[0], l[1] - x.foot[1]];
+                let len = x.flights as f32 * (x.run + x.landing);
+                let (a, w) = (d[0] * x.dir[0] + d[1] * x.dir[1], (d[0] * x.dir[1] - d[1] * x.dir[0]).abs());
+                a > -3.0 && a < len && w < x.hw + 3.0
+            })
+        }
+    });
     // the signs of the walls that went
     if !gone.is_empty() {
         let stays: Vec<Vec<P2>> = m.buildings.iter().filter(|b| b.pts.len() > 2 && dist2(b.pts[0], s.at) < 400.0 * 400.0).map(|b| b.pts.clone()).collect();

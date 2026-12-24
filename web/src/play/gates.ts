@@ -20,6 +20,7 @@
 //
 // Card machines (F_MACHINES, beside each gate line on the unpaid side): E in front of one opens
 // the top-up panel; number keys put ₩1,000 / 5,000 / 10,000 / 50,000 of cash on the card.
+import { surfaceRows } from '../render/surfacecols';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Station } from '../render/station';
 import type { Commuters } from '../sim/commuters';
@@ -45,6 +46,8 @@ interface Line {
   pair: number;
   station: string;
   line: string;
+  /** Of a station at ground level (kta-core surface_station.rs). */
+  ground: boolean;
   lanes: Lane[];
 }
 
@@ -135,8 +138,9 @@ export class Gates {
     const F = game.under_features();
     const lines: Line[] = [];
     const machines: Machine[] = [];
+    const ground = surfaceRows(game);
     for (let i = 0; i + 6 < F.length; i += 7) {
-      if (F[i] === F_GATES) lines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], a: F[i + 5], paid: -(F[i + 6] || 1), pair: -1, station: '', line: '', lanes: [] });
+      if (F[i] === F_GATES) lines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], a: F[i + 5], paid: -(F[i + 6] || 1), pair: -1, station: '', line: '', ground: ground.some((s) => Math.hypot(F[i + 1] - s.at[0], F[i + 3] - s.at[1]) < 120), lanes: [] });
       else if (F[i] === F_MACHINES) machines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], n: Math.round(F[i + 5]) });
     }
     // a box's two lines are pushed one after the other (subway.rs gates())
@@ -211,6 +215,10 @@ export class Gates {
       if (Math.abs(y - L.y) < 1.2) {
         // on the gate floor: between the two lines
         if (v * L.paid > 0 && vp * P.paid > 0 && Math.abs(u) < L.a / 2 + 1.5) return L;
+      } else if (L.ground && y < L.y - 1.2) {
+        // a ground-level station: the platforms between the lines, whole; not the street steps or
+        // the mainline platforms outside them
+        if (y > 1 && v * L.paid > 0 && vp * P.paid > 0 && Math.abs(u) < 240) return L;
       } else if (y < L.y - 1.2) {
         // below it (landings, the platform), within the box's footprint
         const span = Math.hypot(P.x - L.x, P.z - L.z);

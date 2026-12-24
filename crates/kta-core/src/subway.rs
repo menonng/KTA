@@ -2915,7 +2915,7 @@ impl Underground {
     /// `in_hole`, looking only at the spaces near space i (a flight holding p overlaps it).
     fn in_hole_near(&self, near: &[Vec<usize>], i: usize, p: P2) -> bool {
         let s = &self.spaces[i];
-        if s.kind != CONCOURSE && s.kind != CORRIDOR && s.kind != PLATFORM && s.kind != LANDING {
+        if s.kind != CONCOURSE && s.kind != CORRIDOR && s.kind != PLATFORM && s.kind != LANDING && s.kind != DECK {
             return false;
         }
         let y = s.floor(p);
@@ -2953,7 +2953,7 @@ impl Underground {
     /// floor under it to walk.
     fn in_hole(&self, i: usize, p: P2) -> bool {
         let s = &self.spaces[i];
-        if s.kind != CONCOURSE && s.kind != CORRIDOR && s.kind != PLATFORM && s.kind != LANDING {
+        if s.kind != CONCOURSE && s.kind != CORRIDOR && s.kind != PLATFORM && s.kind != LANDING && s.kind != DECK {
             return false;
         }
         let y = s.floor(p);
