@@ -608,7 +608,8 @@ impl Levels {
                 }
             }
         }
-        h.abs() < 1.5 && self.at_grade(m, ground, q, 0.3, own)
+        // (a road sinking beside a street that stays up is walled off from EDGE down, like any cutting)
+        h > 0.0 && h < 1.5 && self.at_grade(m, ground, q, 0.3, own)
     }
 
     /// Is a carriageway lower than `top` at `q` (its half width plus `pad`), other than way `own`?
