@@ -18,6 +18,15 @@ export class Game {
         wasm.__wbg_game_free(ptr, 0);
     }
     /**
+     * Level floors people walk over (kta_core::World::add_decks): x0, z0 ... x3, z3, height each.
+     * @param {Float32Array | number[]} flat
+     */
+    add_decks(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_add_decks(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Static boxes added by the game (facility fronts, gates, fences): x, z, yaw, half
      * width, half depth, height each.
      * @param {Float32Array | number[]} b

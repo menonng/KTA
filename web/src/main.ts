@@ -2772,6 +2772,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
 
   let campus: import('./render/campus').Campuses | null = null;
+  let palace: import('./render/palace').Palace | null = null;
   void framesDrawn.then(async () => {
     // These go in one after another (each looks at what the one before changed), but their code and
     // data are asked for at once: waiting for them in turn kept the campuses off the map longest.
@@ -2816,6 +2817,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const at = campus.pins();
       pins.place = [...pins.place, ...at.map((q) => ({ x: q.x, z: q.z, k: 'university', name: q.name }))];
       setPins();
+    }
+    // 경복궁 behind its wall: halls, corridors, courts (render/palace.ts; ?nopalace: off).
+    const { Palace } = await import('./render/palace');
+    if (!params.has('nopalace')) palace = await Palace.load(here.id, { game, scene, climb: free.climb, compile: lms.onModel });
+    Object.assign(api, { palace });
+    if (palace) {
+      mapLayers.addYards([palace.doc.park.flat()], 'palace');
+      mapLayers.addYards(palace.outlines(), 'roofs');
+      mapLayers.labels.push(...palace.doc.names.map(([x, z, name]) => ({ name, x, z, r: 8 })));
     }
     // Parks and green areas all over the map (render/parks.ts).
     const { Parks } = await import('./render/parks');
@@ -3383,6 +3393,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     sub('sites.parks');
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);
+    palace?.update(px, pz, env.night.value);
     sub('sites.campus');
     lms.update(px, pz, env.night.value);
     mark('sites');

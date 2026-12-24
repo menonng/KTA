@@ -5,6 +5,10 @@ export class Game {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Level floors people walk over (kta_core::World::add_decks): x0, z0 ... x3, z3, height each.
+     */
+    add_decks(flat: Float32Array | number[]): void;
+    /**
      * Static boxes added by the game (facility fronts, gates, fences): x, z, yaw, half
      * width, half depth, height each.
      */
@@ -753,6 +757,7 @@ export interface InitOutput {
     readonly car_nearest_slot: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly car_pick_slot: (a: number, b: number, c: number, d: number) => number;
     readonly car_slots: () => [number, number];
+    readonly game_add_decks: (a: number, b: number, c: number) => void;
     readonly game_add_obstacles: (a: number, b: number, c: number) => void;
     readonly game_add_under_bays: (a: number, b: number, c: number) => void;
     readonly game_add_under_boxes: (a: number, b: number, c: number) => void;

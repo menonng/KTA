@@ -156,6 +156,11 @@ impl Game {
         self.w.hill.as_ref().map(|h| h.layout()).unwrap_or_default()
     }
 
+    /// Level floors people walk over (kta_core::World::add_decks): x0, z0 ... x3, z3, height each.
+    pub fn add_decks(&mut self, flat: &[f32]) {
+        self.w.add_decks(flat)
+    }
+
     /// Height of the hillside's platform or tread over the street at (x, z) (0 elsewhere).
     pub fn hill_top(&self, x: f32, z: f32) -> f32 {
         self.w.hill_top([x, z])

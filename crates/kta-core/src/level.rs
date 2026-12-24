@@ -182,6 +182,21 @@ mod tests {
     }
 
     #[test]
+    fn people_stand_on_the_terraces_added_to_the_world() {
+        let mut w = world();
+        // two steps: 40 x 20 m at 1 m, 20 x 10 m on it at 2.5 m (the second turned by 45 degrees)
+        w.add_decks(&[80.0, 60.0, 120.0, 60.0, 120.0, 80.0, 80.0, 80.0, 1.0]);
+        w.add_decks(&[100.0, 63.0, 107.0, 70.0, 100.0, 77.0, 93.0, 70.0, 2.5]);
+        assert_eq!(w.hill_top([82.0, 61.0]), 1.0);
+        assert_eq!(w.hill_top([100.0, 70.0]), 2.5, "the upper step wins");
+        assert_eq!(w.hill_top([94.0, 64.5]), 1.0, "in the upper step's box but not on it");
+        assert_eq!(w.hill_top([70.0, 70.0]), 0.0);
+        // on land half a metre up the tops count from the street under them
+        w.set_terrain(crate::terrain::Terrain { x0: -500.0, z0: -500.0, step: 100.0, nx: 11, nz: 11, t: vec![0.5; 121] });
+        assert_eq!(w.hill_top([82.0, 61.0]), 0.5);
+    }
+
+    #[test]
     fn a_driver_is_at_the_height_of_his_car_and_gets_out_there() {
         let mut w = world();
         let h = w.floor_under([0.0, 0.0], 30.0).0;
