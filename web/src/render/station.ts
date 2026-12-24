@@ -2668,7 +2668,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       phase = 'plan meshes';
       const g = new THREE.Group();
       g.name = `station ${P.plan.name}`;
-      const place = function* (b: Builder, mat: THREE.Material, order = 0) {
+      const place = function* (b: Builder, mat: THREE.Material, name: string, order = 0) {
         // triangles sorted into cells, one mesh each
         const parts = b.parts(), cells = new Map<number, number[][]>();
         for (let k = 0; k < parts.length; k++) {
@@ -2698,14 +2698,15 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           }
           geo.computeBoundingSphere();
           const m = new THREE.Mesh(geo, mat);
+          m.name = name;
           m.matrixAutoUpdate = false;
           if (order) m.renderOrder = order;
           g.add(m);
         }
         b.free();
       };
-      for (const k of Object.keys(B) as MatKey[]) yield* place(B[k], M[k], k === 'glass' ? 3 : 0);
-      for (const [k, b] of own) yield* place(b, dynMats.get(k)!);
+      for (const k of Object.keys(B) as MatKey[]) yield* place(B[k], M[k], k, k === 'glass' ? 3 : 0);
+      for (const [k, b] of own) yield* place(b, dynMats.get(k)!, k);
       for (const m of shops.meshes.get(0) ?? []) g.add(m);
       const gates: { view: FareGatesView | null } = { view: null };
       const mine = P.plan.pieces ? readPieces(P.plan.pieces) : [];

@@ -441,12 +441,15 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     if (w.kind === 7) {
       // the side of a flight in its own tunnel: level courses, a stone skirting that climbs with the steps
       const lk = lookOf(name, [...levels.values()][0]?.line ?? 2);
-      clad(fin(lk.stair ?? lk.wall, ''), P, closed, Math.min(...P.map((p) => p.y0)), null);
-      mould(skirt(), P, closed, 0.015, 0.02, 0.3);
+      clad(fin(lk.stair ?? lk.wall, ''), P.map((p) => ({ ...p, y0: p.y0 - 0.22 })), closed, Math.min(...P.map((p) => p.y0)), null);
+      mould(skirt(), P, closed, 0.015, -0.2, 0.24);
       continue;
     }
     if (w.kind === 6) {
-      clad(plaster(), P, closed, P[0].y0, null);
+      // (under a vault or a gable it reaches up to where that is cut)
+      const low = [...levels.values()].find((q) => q.form && Math.abs(q.y + q.clear - P[0].y0) < 0.05), R: Pt[] = [];
+      if (low) for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.6)); for (let k = i > 1 ? 1 : 0; k <= n; k++) { const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n; R.push({ x, z, y0: Math.min(a.y0 + crownAt(low, x, z), a.y1 - 0.02), y1: a.y1 }); } }
+      clad(plaster(), low ? R : P, closed, P[0].y0, null);
       const top = Math.max(...P.map((p) => p.y1));
       mould(B.steel, P, closed, 0.012, top - 0.1, top - 0.005, true);
       continue;
@@ -571,11 +574,11 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       if (base.y <= a[1] + 0.05 && Math.abs(base.y - a[1]) < 0.05 && rise > 0.5) {
         const lim = Math.min(run, (2.3 * run) / rise), p = s(0, 0.02), r: P3 = [...at(i + e * 0.02, lim) as P2, 0] as unknown as P3, y1 = a[1] + (rise * lim) / run - 0.35;
         const [px, pz, rx, rz] = [p[0], p[2], r[0], r[1]], v1 = Math.max(0, y1 - a[1]) / 3.2;
-        const tri = e > 0 ? [[px, pz], [rx, rz]] : [[rx, rz], [px, pz]], hi = e > 0 ? [0.01, v1 * 3.2] : [v1 * 3.2, 0.01], L = lim / T;
+        const tri = e < 0 ? [[px, pz], [rx, rz]] : [[rx, rz], [px, pz]], hi = e < 0 ? [0.01, v1 * 3.2] : [v1 * 3.2, 0.01], L = lim / T;
         wall.quad([tri[1][0], a[1], tri[1][1]], [tri[0][0], a[1], tri[0][1]], [tri[0][0], a[1] + hi[0], tri[0][1]], [tri[1][0], a[1] + hi[1], tri[1][1]], [-L, 0], [0, 0], [0, hi[0] / 3.2], [-L, hi[1] / 3.2]);
         if (e > 0 && lim < run) {
           const c0 = at(-q.w / 2, lim), c1 = at(q.w / 2, lim);
-          wall.quad([c0[0], a[1], c0[1]], [c1[0], a[1], c1[1]], [c1[0], y1, c1[1]], [c0[0], y1, c0[1]], [0, 0], [q.w / T, 0], [q.w / T, v1], [0, v1]);
+          wall.quad([c1[0], a[1], c1[1]], [c0[0], a[1], c0[1]], [c0[0], y1, c0[1]], [c1[0], y1, c1[1]], [0, 0], [q.w / T, 0], [q.w / T, v1], [0, v1]);
         }
       }
     }
