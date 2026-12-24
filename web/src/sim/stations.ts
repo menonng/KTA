@@ -184,7 +184,7 @@ export const LINE_BRANCH: Record<number, string[][]> = {
 /** The run of `line` that station `name` is on: the main one, else a branch (else the main one). */
 export function seqOf(line: number, name: string): string[] {
   const main = LINE_SEQ[line] ?? [];
-  const on = (q: string[]) => q.includes(name) || q.includes(name.replace(/역$/, ''));
+  const key = name.replace(/역$/, ''), on = (q: string[]) => q.some((s) => s === key || s === `${key}역`);
   if (on(main)) return main;
   return (LINE_BRANCH[line] ?? []).find(on) ?? main;
 }
@@ -197,7 +197,7 @@ const EN: Record<string, string> = {
   양평: 'Yangpyeong', 여의나루: 'Yeouinaru', 마포: 'Mapo', 애오개: 'Aeogae', 공덕: 'Gongdeok', 응암: 'Eungam', 역촌: 'Yeokchon', 구산: 'Gusan', 증산: 'Jeungsan',
   새절: 'Saejeol', 월드컵경기장: 'World Cup Stadium', 디지털미디어시티: 'Digital Media City', 마포구청: 'Mapo-gu Office', 대흥: 'Daeheung', 효창공원앞: 'Hyochang Park',
   녹사평: 'Noksapyeong', 한강진: 'Hangangjin', 이태원: 'Itaewon', 버티고개: 'Beotigogae', 보라매: 'Boramae', 신풍: 'Sinpung', 국회의사당: 'National Assembly',
-  선유도: 'Seonyudo', 신목동: 'Sinmokdong', 샛강: 'Saetgang', 대방: 'Daebang', 영등포: 'Yeongdeungpo', 용산: 'Yongsan', 서빙고: 'Seobinggo',
+  선유도: 'Seonyudo', 신목동: 'Sinmokdong', 샛강: 'Saetgang', 대방: 'Daebang', 영등포: 'Yeongdeungpo', 용산: 'Yongsan', 서빙고: 'Seobinggo', 서울: 'Seoul Station', 한남: 'Hannam', 수색: 'Susaek', 남영: 'Namyeong', 노량진: 'Noryangjin',
   서울지방병무청: 'Seoul Regional Military Manpower Office', 신촌: 'Sinchon', 서울역: 'Seoul Station', 홍대입구: 'Hongdae-ipgu', 합정: 'Hapjeong', 시청: 'City Hall',
 };
 
@@ -216,7 +216,7 @@ export function stationDef(name: string, line?: number): StationDef {
   if (known && (line === undefined || !LINES[line] || line === known.box || known.lines.some((l) => l.n === line))) return SUBNAME[known.name] && !known.sub ? { ...known, sub: SUBNAME[known.name] } : known;
   const n = line !== undefined && LINES[line] ? line : 2;
   const seq = seqOf(n, key);
-  const i = seq.indexOf(key);
+  const i = seq.findIndex((s) => s === key || s === `${key}역`);
   const def = S(key || '역', EN[key] ?? '', '', WALL_OF[n] ?? 'enamel', [{ n, no: '', prev: i > 0 ? seq[i - 1] : '', next: i >= 0 && i + 1 < seq.length ? seq[i + 1] : '' }], ['', '', '', ''], '');
   if (SUBNAME[key]) def.sub = SUBNAME[key];
   return def;

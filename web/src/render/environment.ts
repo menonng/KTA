@@ -159,6 +159,7 @@ export class Environment {
     contrast: 1,
     saturation: 1,
     vignette: 0.35,
+    tone: 1,
     bloom: 0.3,
   };
   /** Facade reflection colours (zenith / horizon). */
@@ -477,6 +478,7 @@ export class Environment {
     g.contrast = L(DAY.contrast, 1.06, night) * (1 - overcast * 0.04);
     g.saturation = L(L(DAY.sat, DAY.sat - 0.02, gold), 1.04, night) * look.sat;
     g.vignette = L(0.26, 0.4, night);
+    g.tone = 1 - night;
     g.bloom = L(L(0.06, 0.18, gold), 0.72, night) * (1 + 0.25 * Math.max(n.fall * (1 - n.snow), n.fog));
     // While snow falls by day: bluer and softer (lower contrast and colour), the lit signs and
     // windows glowing a little more against the grey (the bloom).

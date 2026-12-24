@@ -1,0 +1,62 @@
+# 선유도 (line 9): no free station map; laid out from OpenStreetMap, the walkway network of OA-21213, tables and photographs
+{
+"name":"선유도","lines":[9],"map":"-","img":"none.png","photos":7,
+"also":"no map: OpenStreetMap (tracks, exits, stops); Seoul open data OA-21213 (walkways under the ground, 2020); data.go.kr 15041160 (floors), 15041262 (toilets), 15041522 (six cars), 15176838 (number of lifts and escalators); Korean Wikipedia (two side platforms, four tracks); photographs",
+"frames":{
+ # middle between OSM's two (outer) tracks, heading south-east (towards 당산), t > 0 = south-west; s 0 = OSM's stops
+ "L9":{"px":[(0,300),(400,300)],"cross":(1,0.6),"world":[(-2890.8,2082.4),(-2856.6,2103.3),(-2822.4,2123.8),(-2788.1,2144.3),(-2754.1,2165.8),(-2720.2,2186.9),(-2686.3,2208.0)],"s0":-120.1,"S":[(0,-200),(400,200)],"T":[(-100,-100),(100,100)]},
+},
+"floors":[
+ {"id":"9-H","frame":"L9","line":9,"role":"hall","y":-6.5,"clear":2.9,
+  "outline":[("m",-50,-14),("m",-45,-14),("m",-45,-6.3),("m",-17,-6.3),("m",-17,-11.6),("m",-9.2,-11.6),("m",-9.2,-21.8),("m",-2.6,-21.8),("m",-2.6,-6.3),("m",17.2,-6.3),("m",17.2,-10.6),("m",23.2,-10.6),("m",23.2,-6.3),("m",52,-6.3),("m",52,-14),("m",57,-14),
+             ("m",57,14),("m",52,14),("m",52,9.3),("m",26.5,9.3),("m",26.5,15.4),("m",19.5,15.4),("m",19.5,9.3),("m",-1.2,9.3),("m",-1.2,17.6),("m",-19.6,17.6),("m",-19.6,9.3),("m",-45,9.3),("m",-45,14),("m",-50,14)],
+  "paid":[[("m",-50,-14),("m",-22,-14),("m",-22,14),("m",-50,14)],[("m",29,-14),("m",57,-14),("m",57,14),("m",29,14)]]},
+ {"id":"9-MW","frame":"L9","line":9,"role":"passage","y":-12.0,"clear":2.9,"outline":[("m",-50,-16.5),("m",-28,-16.5),("m",-28,16.5),("m",-50,16.5)],"paid":[[("m",-50,-16.5),("m",-28,-16.5),("m",-28,16.5),("m",-50,16.5)]]},
+ {"id":"9-ME","frame":"L9","line":9,"role":"passage","y":-12.0,"clear":2.9,"outline":[("m",35,-16.5),("m",57,-16.5),("m",57,16.5),("m",35,16.5)],"paid":[[("m",35,-16.5),("m",57,-16.5),("m",57,16.5),("m",35,16.5)]]},
+ {"id":"9-S","frame":"L9","line":9,"role":"platform","y":-18.0,"clear":3.2,
+  "outline":[("m",-82.5,7.6),("m",82.5,7.6),("m",82.5,12.4),("m",57,12.4),("m",57,16.5),("m",30,16.5),("m",30,12.4),("m",-23,12.4),("m",-23,16.5),("m",-50,16.5),("m",-50,12.4),("m",-82.5,12.4)],
+  "paid":[[("m",-82.5,7.6),("m",82.5,7.6),("m",82.5,16.5),("m",-82.5,16.5)]]},
+ {"id":"9-N","frame":"L9","line":9,"role":"platform","y":-18.0,"clear":3.2,
+  "outline":[("m",-82.5,-7.6),("m",-82.5,-12.4),("m",-50,-12.4),("m",-50,-16.5),("m",-23,-16.5),("m",-23,-12.4),("m",30,-12.4),("m",30,-16.5),("m",57,-16.5),("m",57,-12.4),("m",82.5,-12.4),("m",82.5,-7.6)],
+  "paid":[[("m",-82.5,-7.6),("m",-82.5,-16.5),("m",82.5,-16.5),("m",82.5,-7.6)]]},
+],
+"platforms":[{"line":9,"form":"side","floors":["9-S","9-N"],"axis":[("m",-78,0),("m",-52,0),("m",-26,0),("m",0,0),("m",26,0),("m",52,0),("m",78,0)],"edge":7.6}],
+"stairs":[
+ {"from":"9-MW","to":"9-H","a":("m",-38.7,1.5),"b":("m",-28.2,1.5),"w":5.2,"form":"up+stair+down","land":0},
+ {"from":"9-ME","to":"9-H","a":("m",45.7,1.5),"b":("m",35.2,1.5),"w":5.2,"form":"up+stair+down","land":0},
+ {"from":"9-S","to":"9-MW","a":("m",-29.6,14.3),"b":("m",-40.2,14.3),"w":3.6,"form":"up+stair","land":0},
+ {"from":"9-N","to":"9-MW","a":("m",-29.6,-14.3),"b":("m",-40.2,-14.3),"w":3.6,"form":"stair+up","land":0},
+ {"from":"9-S","to":"9-ME","a":("m",36.6,14.3),"b":("m",47.2,14.3),"w":3.6,"form":"stair+up","land":0},
+ {"from":"9-N","to":"9-ME","a":("m",36.6,-14.3),"b":("m",47.2,-14.3),"w":3.6,"form":"up+stair","land":0},
+],
+"exits":[
+ {"no":"1","osm":3396415957,"floor":"9-H","foot":("m",-17,-9.1),"top":(-2808.7,2121.4),"w":4,"form":"stair","land":1},
+ {"no":"2","osm":3396415959,"floor":"9-H","foot":("m",-5.9,-21.8),"top":(-2775.4,2111.9),"w":5,"form":"up+stair+down","land":1},
+ {"no":"3","osm":3396415964,"floor":"9-H","foot":("m",14.3,-6.3),"top":(-2765.8,2136.1),"w":4,"form":"stair","land":1},
+ {"no":"4","osm":3396415963,"floor":"9-H","foot":("m",23.2,-7.8),"top":(-2753.5,2157.0),"w":3,"form":"stair","land":1},
+ {"no":"5","osm":3396415962,"floor":"9-H","foot":("m",26.5,12.5),"top":(-2761.6,2175.8),"w":4,"form":"stair","land":1},
+ {"no":"6","osm":3396415961,"floor":"9-H","foot":("m",15.6,9.3),"top":(-2786.4,2171.3),"w":4,"form":"stair","land":1},
+ {"no":"7","osm":3396415960,"floor":"9-H","foot":("m",-4.5,17.6),"top":(-2807.3,2168.1),"w":5,"form":"up+stair+down","land":1},
+ {"no":"8","osm":3396415958,"floor":"9-H","foot":("m",-19.6,14.4),"top":(-2823.0,2140.2),"w":4,"form":"stair","land":1},
+],
+"gates":[
+ {"floor":"9-H","line":9,"a":("m",-22,-4.2),"b":("m",-22,7.2),"lanes":10,"into":("m",-24,1.5)},
+ {"floor":"9-H","line":9,"a":("m",29,-4.2),"b":("m",29,7.2),"lanes":10,"into":("m",31,1.5)},
+],
+"lifts":[
+ {"at":("m",-47.4,11.8),"on":"9-S","floors":["9-S","9-MW","9-H"]},
+ {"at":("m",-47.4,-11.8),"on":"9-N","floors":["9-N","9-MW","9-H"]},
+ {"at":("m",-12.4,-10),"on":"9-H","floors":["9-H","street"]},
+],
+"rooms":[{"floor":"9-H","kind":"toilet","poly":[("m",-1.2,9.3),("m",9,9.3),("m",9,15.5),("m",-1.2,15.5)],"door":("m",4,9.3)}],
+"columns":[{"floor":"9-S","t":[10.4],"s":[-76,78],"step":8.6,"form":"round","size":1.1},{"floor":"9-N","t":[-10.4],"s":[-76,78],"step":8.6,"form":"round","size":1.1},{"floor":"9-H","t":[-3.6,6.6],"s":[-42,52],"step":8.6,"form":"round","size":0.9}],
+"guess":[
+ "no free map of this station exists: what no source shows is laid out by rule, as listed here",
+ "from sources: the public part of the hall between s -25 and 30 and the ways to exits 1-8 (OA-21213), exits and tracks (OSM), hall on B1, a linking passage on B2, platforms on B3 (15041160, 15041262), two side platforms with four tracks between (Wikipedia; OSM's outer tracks are 11.7 m apart), toilet outside the gates towards exit 7 (15041262), stairs without escalators at exits 1 and 5 and escalators at exit 2, round columns near the doors with the stairs in a recess behind them, a glass lift on the pavement behind exit 1 (photographs)",
+ "heights: none published; the platform at 18 m is the estimate of the game's depth table for this line's three-storey stations, the hall 6.5 m and the passage 12 m divide it by rule",
+ "both ends of the hall inside the gates, the two linking passages, all six inner flights and the number of gate lanes are by rule",
+ "exits: tops from OSM; the stairs run along their street, length by rule; form of exits 3, 4, 6 and 8 as exits 1 and 5, exit 7 as exit 2",
+ "lifts: the register has four; two to the platforms (places by rule) and the one of the photograph are set, the fourth's place is not known and it is left out",
+ "platforms 165 m by rule for eight cars (six run), their edges 1.7 m from the middle of the outer tracks",
+],
+}

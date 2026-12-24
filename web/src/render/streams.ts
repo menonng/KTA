@@ -41,7 +41,7 @@ const SEC = 45;
 const SLAB = -0.9;
 const DECK = -1.0;
 
-interface Stream { form: number; n: number; c: Float32Array; s: Float32Array; path: number }
+interface Stream { form: number; n: number; c: Float32Array; s: Float32Array; path: number; bank: number }
 interface Deck { stream: number; kind: number; l: number; r: number; pts: number[] }
 interface Stair { stream: number; s: number; side: number; dir: number }
 /** A planted strip outside the parapet: from s0 along the stream, its width every 3 m. */
@@ -251,7 +251,7 @@ export class Streams {
       for (let i = 0; i < n * 13; i++) c[i] = f[at + i];
       for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(c[i * 13] - c[i * 13 - 13], c[i * 13 + 1] - c[i * 13 - 12]);
       at += n * 13;
-      this.streams.push({ form, n, c, s, path: names[k] === '도림천' ? L.PATH_A : names[k] === '불광천' ? L.PATH_C : L.PATH_B });
+      this.streams.push({ form, n, c, s, path: names[k] === '도림천' ? L.PATH_A : names[k] === '불광천' || names[k] === '창릉천' ? L.PATH_C : L.PATH_B, bank: names[k] === '구파발천' ? L.BLOCK : L.GRASS }); // (구파발천's banks: planted block walls)
     }
     const nd = f[at++];
     for (let i = 0; i < nd; i++) {
@@ -494,7 +494,7 @@ export class Streams {
     }
     const lay = st.form === 0
       ? [L.BED, L.BED, L.GRASS, L.STONE, L.GRASS, -1, L.GRASS, L.BLOCK, L.WALL]
-      : [L.BED, L.STONE, L.GRASS, L.STONE, L.GRASS, -1, L.GRASS, L.BLOCK, L.GRASS];
+      : [L.BED, L.STONE, L.GRASS, L.STONE, L.GRASS, -1, L.GRASS, L.BLOCK, st.bank];
     for (let i = 0; i + 1 < rows.length; i++) {
       const a = rows[i], b = rows[i + 1];
       for (let k = 0; k < 2; k++) {

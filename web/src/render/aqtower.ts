@@ -836,9 +836,9 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   const cm = add(canopy.geometry(), M.steel, true);
   const cg = add(canopyGlass.geometry(), M.glass, false);
   if (cg) cg.renderOrder = 2;
-  add(posts.geometry(), M.post, true);
-  add(postFaces.geometry(), M.postFace, false);
-  void cm;
+  const cp = add(posts.geometry(), M.post, true), cf = add(postFaces.geometry(), M.postFace, false);
+  // (they stand at their stairs, which follow the land: the tower's one height sank them 4 m at exit 4)
+  for (const m of [cm, cg, cp, cf]) if (m) m.userData.onLand = true;
   await idle();
   // Far: the masses alone, on the same materials (no new programs), for the skyline.
   const far = new THREE.Group();

@@ -95,7 +95,7 @@ P["surface"] = {
         {"poly": R((-40.3, -61.7), (-36.9, -69.1), (-20.0, -69.7), (-20.0, -34.0), (-46.0, -34.0)), "under": 0, "top": 0}, {"poly": R((-3.0, -69.7), (78.3, -68.6), (81.9, -63.8), (82.2, -34.0), (-3.0, -34.0)), "under": 0, "top": 0}]},
     "canopy": [{"floor": "1", "poly": B(-128.0, -47.0, -30.9, -22.0), "y": 5.8}, {"floor": "23", "poly": B(-128.0, -47.0, -14.3, -5.5), "y": 5.8}, {"floor": "45", "poly": B(-128.0, -47.0, 3.3, 11.0), "y": 5.8},
                {"floor": "K-67", "poly": R((-340.0, 23.8), (-60.0, 20.0), (-60.0, 27.6), (-340.0, 31.0)), "y": 5.4}, {"floor": "K-89", "poly": R((-340.0, 39.6), (-70.0, 35.8), (-70.0, 44.8), (-340.0, 46.2)), "y": 5.4}],
-    "walls": [[A(-136.0, -31.2), A(-46.0, -31.2)]], "clear": [], "station": A(1.5, 0)}
+    "walls": [[A(-136.0, -31.2), A(-46.0, -31.2)]], "clear": [[-1558.0, 4678.5]], "station": A(1.5, 0)}
 
 P["guess"] = [
     "no map of this station was used; every place that the notes below do not name comes from OpenStreetMap",
@@ -108,5 +108,6 @@ P["guess"] = [
     "exit 3 has two flights side by side, down to B1 and up to 3F, as its four escalators do in the tables",
     "game trains stop between platforms 1 and 2; platforms 3, 4 and 5 are walked but have none",
     "roofs: photographs show trussed roofs on round posts west of the building; how far they reach and the posts' spacing of 10 m are judged from them. The brick wall behind platform 1 from a photograph",
-    "building: the department store before the tracks stands on the ground, but for a passage 17 m wide to exit 3, whose place is by rule; over the tracks it stands above 3F"]
+    "building: the department store before the tracks stands on the ground, but for a passage 17 m wide to exit 3, whose place is by rule; over the tracks it stands above 3F",
+    "a strip of 18 x 5 m before exits 1 and 2, in the map a tower of 24 m (the building's height by default), is taken for the roof over the way in and left out"]
 write(P, sys.argv[1])

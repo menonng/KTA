@@ -1,6 +1,6 @@
 # 회현 (map m107, 3376 px). Seen from the north-west pavement: left in the picture is east (명동), front is north
 {
-"name": "회현", "lines": [4], "map": "0425", "img": "m107.jpg", "photos": 15,
+"name": "회현", "lines": [4], "map": "OA-11984 4호선/425 회현.jpg", "img": "m107.jpg", "photos": 15,
 "frames": {
  # STATION_PLAN's centre and axis: s grows to the east (명동), t to the south
  "P": {"px": [(757,2547),(2815,2083)], "cross": (1,.52), "world": [(4669.7,-140.9),(4741.84,-210.15)],

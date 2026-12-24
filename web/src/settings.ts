@@ -83,6 +83,8 @@ export interface QualitySpec {
    * off with distance and differ in colour, shop light tinted per bay — instead of an even lift.
    */
   nightLight: boolean;
+  /** Daytime exposure by a weighted meter, local tone and a soft white end (render/tonecurve.ts); the night keeps its own. */
+  tone: boolean;
   /** 높음·최상 (render/headbeams.ts): low-beam headlamps as real lights (cut-off, falloff, lit walls). */
   beams: boolean;
   /**
@@ -112,28 +114,28 @@ export const QUALITY: Record<QualityId, QualitySpec> = {
     pixelRatio: 1, supersample: 1, scale: 0.6, minScale: 0.5, shadow: 0, shadowEvery: 2, ao: false, aoFull: false, ssrSteps: 0, bloom: 0, msaa: 0, fxaa: false,
     lensDrops: false, shafts: false, texSkip: 3, aniso: 1, shader: 0, ibl: 0.35, crowd: 60, traffic: 0.5, particles: 0.3, far: 420, fog: 2.6, lod: 0.45, kit: 0, clutter: 0,
     minLod: 2, animFps: 10, gaze: false, lean: false, retro: 1,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: false, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0,
   },
   basic: {
     id: 'basic', label: '기본', note: '2000년대 중반 오픈월드 느낌 · 평면 창문, 흐린 텍스처, 그림자 대신 발밑 음영',
     pixelRatio: 1, supersample: 1, scale: 0.8, minScale: 0.6, shadow: 0, shadowEvery: 2, ao: false, aoFull: false, ssrSteps: 0, bloom: 0.5, msaa: 0, fxaa: true,
     lensDrops: false, shafts: false, texSkip: 2, aniso: 2, shader: 1, ibl: 0.5, crowd: 100, traffic: 0.75, particles: 0.5, far: 700, fog: 1.8, lod: 0.7, kit: 0, clutter: 0,
     minLod: 1, animFps: 15, gaze: false, lean: false, retro: 0.6,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: false, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0,
   },
   high: {
     id: 'high', label: '높음', note: '권장 · 실내가 보이는 창, 그림자, 주변광 차폐, 젖은 노면 반사',
     pixelRatio: 1, supersample: 1, scale: 1, minScale: 0.6, shadow: 2048, shadowEvery: 2, ao: true, aoFull: false, ssrSteps: 18, bloom: 1, msaa: 4, fxaa: true,
     lensDrops: true, shafts: false, texSkip: 0, aniso: 4, shader: 2, ibl: 1, crowd: 160, traffic: 1, particles: 1, far: 1600, fog: 1, lod: 1, kit: 60, clutter: 0.55,
     minLod: 0, animFps: 0, gaze: true, lean: true, retro: 0,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, nightLight: true, beams: true, relief: 2, hdTex: true, interiors: 0,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: true, nightLight: true, beams: true, relief: 2, hdTex: true, interiors: 0,
   },
   ultra: {
     id: 'ultra', label: '최상', note: '고사양 그래픽카드용 · 고해상도 렌더, TAA, 부드러운 4K 그림자, 지평선 AO, 볼류메트릭 빛, 먼 거리까지 세밀',
     pixelRatio: 2, supersample: 1.25, scale: 1, minScale: 0.75, shadow: 4096, shadowEvery: 1, ao: true, aoFull: true, ssrSteps: 32, bloom: 1, msaa: 4, fxaa: true,
     lensDrops: true, shafts: true, texSkip: 0, aniso: 16, shader: 2, ibl: 1, crowd: 240, traffic: 1.3, particles: 1.6, far: 2200, fog: 1, lod: 1.8, kit: 90, clutter: 1,
     minLod: 0, animFps: 0, gaze: true, lean: true, retro: 0,
-    taa: true, gtao: true, contact: true, pcss: true, volSteps: 16, film: true, shadowBox: 52, farShadow: 260, nightLight: true, beams: true, relief: 3, hdTex: true, interiors: 1,
+    taa: true, gtao: true, contact: true, pcss: true, volSteps: 16, film: true, shadowBox: 52, farShadow: 260, tone: true, nightLight: true, beams: true, relief: 3, hdTex: true, interiors: 1,
   },
 };
 export const QUALITY_ORDER: QualityId[] = ['low', 'basic', 'high', 'ultra'];
@@ -173,6 +175,7 @@ export const CUSTOM: CustomField[] = [
   { key: 'volSteps', group: '그림자 · 빛', label: '볼류메트릭 빛', note: '해 그림자가 있을 때', choices: [[0, '끔'], [8, '낮게'], [16, '높게'], [24, '아주 높게']] },
   { key: 'shafts', group: '그림자 · 빛', label: '해 쪽 빛줄기', choices: onOff },
   { key: 'bloom', group: '그림자 · 빛', label: '빛 번짐 (블룸)', choices: [0, 0.5, 1].map((v) => [v, v ? pct(v) : '끔']) },
+  { key: 'tone', group: '그림자 · 빛', label: '낮 노출과 그늘 톤', note: '그늘은 살리고 밝은 곳은 눌러 보여 줍니다 (블룸이 켜져 있을 때)', choices: onOff },
   { key: 'nightLight', group: '그림자 · 빛', label: '자연스러운 밤 조명', choices: onOff },
   { key: 'beams', group: '그림자 · 빛', label: '전조등 실광원', choices: onOff },
   { key: 'texSkip', group: '표면 · 텍스처', label: '텍스처 해상도', choices: [[0, '원본'], [1, '1/2'], [2, '1/4'], [3, '1/8']] },

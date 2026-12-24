@@ -24,6 +24,8 @@ fn main() {
     if let Some(t) = kta_core::terrain::Terrain::for_check(&a[1], &a[2]) {
         b.set_land(t);
     }
+    // (the stations' plans: PLANS, PLANS_ALL as station_shape::plans_for_check)
+    b.plans_for_check(&a[1]);
     let mut st = vec![("parse", t.elapsed().as_secs_f64() * 1e3)];
     if let Ok(p) = std::env::var("LAND") {
         b.set_land(kta_core::terrain::Terrain::from_bin(&std::fs::read(p).unwrap()).unwrap());

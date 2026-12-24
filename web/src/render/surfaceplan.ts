@@ -407,6 +407,7 @@ export class SurfacePlans {
       }
       yield;
       if (!q.hall) continue;
+      const turn = q.poly.reduce((s, r, k) => s + r[0] * q.poly[(k + 1) % q.poly.length][1] - q.poly[(k + 1) % q.poly.length][0] * r[1], 0) > 0 ? 1 : -1;
       q.poly.forEach((a, i) => {
         const b = q.poly[(i + 1) % q.poly.length], m: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         // a hall on the platforms' own level: walls from the ground, open to a platform and at the exits
@@ -416,10 +417,11 @@ export class SurfacePlans {
             return [-0.6, 0.6].some((o) => decks.some((f) => inPoly(f.outline, c[0] + nx * o, c[1] + nz * o)))
               || p.exits.some((x) => { const e = x.path[0]; return Math.hypot(e[0] - c[0], e[1] - c[1]) < Math.hypot(x.w / 2, 0.8); });
           };
+          const out = (k: number): P2 => { const c = at(k); return [c[0] + ((b[1] - a[1]) / l) * 0.16 * turn, c[1] - ((b[0] - a[0]) / l) * 0.16 * turn]; };
           for (let k = 0, s = -1; k <= n; k++) {
             const shut = k < n && !gap(k);
             if (shut && s < 0) s = k;
-            if (!shut && s >= 0) { face('outer', at(s), at(k), 0, q.under + 0.05, 6, 5.7); s = -1; }
+            if (!shut && s >= 0) { face('outer', out(s), out(k), 0, q.under + 0.05, 6, 5.7); s = -1; }
           }
           return;
         }
@@ -436,10 +438,27 @@ export class SurfacePlans {
           if (way) wayE.add(i);
           if (both) return;
         }
-        if (!near || way) return;
-        // (nothing where the block stands against the great hall: that side of it is the hall's own wall)
-        const n = Math.max(1, Math.ceil(l)), at = (k: number): P2 => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
-        const free = (k: number) => { const c = at(k + 0.5); return q === own[0] || !gf || ![-1, 1].some((o) => inPoly(gf.outline, c[0] - ((b[1] - a[1]) / l) * o, c[1] + ((b[0] - a[0]) / l) * o)); };
+        // (round the great hall's blocks the walls stand only where a hall is behind them)
+        if (q === own[0] ? way || !near : gf && !near) return;
+        const n = Math.max(1, Math.ceil(l / 0.5));
+        // (a hand's breadth outside the hall's own wall, which has the same line)
+        const off = gf ? 0 : 0.16 * turn, at = (k: number): P2 => { const u = k / n + (gf ? 0 : k === 0 ? -0.16 / l : k === n ? 0.16 / l : 0); return [a[0] + (b[0] - a[0]) * u + ((b[1] - a[1]) / l) * off, a[1] + (b[1] - a[1]) * u - ((b[0] - a[0]) / l) * off]; };
+        // where the exits' ways cross this wall: [along it, half the opening]
+        const gaps: P2[] = [];
+        for (const x of p.exits) for (let k = 1; k < x.path.length; k++) {
+          const [r, t] = [x.path[k - 1], x.path[k]], side = (v: number[]) => ((v[0] - a[0]) * (b[1] - a[1]) - (v[1] - a[1]) * (b[0] - a[0])) / l, [c, d] = [side(r), side(t)];
+          if (c * d > 0 || c === d || Math.max(r[2], t[2]) < q.hall! - 1) continue;
+          const f = c / (c - d), v = [r[0] + (t[0] - r[0]) * f, r[1] + (t[1] - r[1]) * f];
+          gaps.push([((v[0] - a[0]) * (b[0] - a[0]) + (v[1] - a[1]) * (b[1] - a[1])) / l, x.w / 2 + 0.4]);
+        }
+        const free = (k: number) => {
+          const c = at(k + 0.5), u = ((k + 0.5) * l) / n, on = (f: { outline: P2[] }, o: number) => inPoly(f.outline, c[0] - ((b[1] - a[1]) / l) * o, c[1] + ((b[0] - a[0]) / l) * o);
+          if (gaps.some((g) => Math.abs(u - g[0]) < g[1])) return false;
+          // (nothing across a hall that goes on through the joint of two blocks, nor where the block stands
+          // against the great hall: that side of it is the hall's own wall)
+          if (hall.some((f) => on(f, -0.7)) && hall.some((f) => on(f, 0.7))) return false;
+          return q === own[0] || !gf || ![-1, 1].some((o) => on(gf, o));
+        };
         for (let k = 0, s = -1; k <= n; k++) {
           const shut = k < n && free(k);
           if (shut && s < 0) s = k;

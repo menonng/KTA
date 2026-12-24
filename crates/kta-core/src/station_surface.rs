@@ -14,7 +14,7 @@
 //! `settle` does that to the map, before anything is built from it.
 
 use crate::data::{Building, MapData, Way};
-use crate::geom::{closest_on_segment, dist2, point_in_polygon, P2};
+use crate::geom::{closest_on_segment, dist2, point_in_polygon, signed_area, P2};
 use crate::overroad::Lifted;
 use crate::station_shape::{Plan, Plat, J};
 use crate::subway::{depth_key, frame};
@@ -213,24 +213,33 @@ fn in_the_way(plan: &Plan, r: &[P2]) -> bool {
     corner || deck * 4 > all || hall * 10 > all
 }
 
+/// The outline the way round the tiles have theirs (else the walls face inwards).
+fn wound(p: &[P2]) -> Vec<P2> {
+    let mut q = p.to_vec();
+    if signed_area(p) < 0.0 {
+        q.reverse();
+    }
+    q
+}
+
 /// The station's building in its parts, and what stands where the platforms are gone.
 fn settle_buildings(m: &mut MapData, plan: &Plan, b: &Block) -> Vec<Lifted> {
     let mut lifted = Vec::new();
     let mut gone: Vec<Vec<P2>> = Vec::new();
     let mut kept: Vec<Building> = Vec::new();
-    if let Some(i) = b.at.and_then(|c| m.buildings.iter().position(|q| q.pts.len() > 2 && point_in_polygon(c, &q.pts))) {
-        if !b.parts.is_empty() {
-            let old = m.buildings.remove(i);
-            for p in &b.parts {
-                let height = if p.top > 0.0 { p.top } else { old.height };
-                if p.under > 0.0 {
-                    lifted.push(Lifted { pts: p.poly.clone(), height, base: p.under, piers: Vec::new() });
-                } else {
-                    kept.push(Building { pts: p.poly.clone(), height, levels: if p.top > 0.0 { (height / 4.5).max(1.0) as u8 } else { old.levels }, shop: false, ..old.clone() });
-                }
+    if !b.parts.is_empty() {
+        // (where the map has no building for it the parts stand all the same)
+        let old = b.at.and_then(|c| m.buildings.iter().position(|q| q.pts.len() > 2 && point_in_polygon(c, &q.pts))).map(|i| m.buildings.remove(i));
+        let was = old.clone().unwrap_or(Building { height: 12.0, levels: 2, ..Default::default() });
+        for p in &b.parts {
+            let height = if p.top > 0.0 { p.top } else { was.height };
+            if p.under > 0.0 {
+                lifted.push(Lifted { pts: p.poly.clone(), height, base: p.under, piers: Vec::new() });
+            } else {
+                kept.push(Building { pts: wound(&p.poly), height, levels: if p.top > 0.0 { (height / 4.5).max(1.0) as u8 } else { was.levels }, shop: false, ..was.clone() });
             }
-            gone.push(old.pts);
         }
+        gone.extend(old.map(|q| q.pts));
     }
     let on_deck = |p: P2| plan.floors.iter().any(|f| f.open && point_in_polygon(p, &f.outline));
     m.buildings.retain(|q| {

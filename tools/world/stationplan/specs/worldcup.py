@@ -1,6 +1,6 @@
 # 월드컵경기장, line 6 (map 2620 of the operator's site, 3402 px; the same drawing is dl/maps/m176.jpg)
 {
-"name": "월드컵경기장", "lines": [6], "map": "2620", "img": "2620.jpg", "photos": 13,
+"name": "월드컵경기장", "lines": [6], "map": "data.go.kr 15004974 10.-6호선-월드컵경기장역.jpg", "img": "2620.jpg", "photos": 13,
 "frames": {
  # s along the tracks to the north, 0 at the platforms' middle; t to the east (towards the reader). B2's plane; the drawing bends with the line
  "M": {"px": [(700,2160),(1113,2028),(1400,1940),(1647,1880),(1802,1845),(2118,1783),(3050,1582)], "cross": (1,1.08),

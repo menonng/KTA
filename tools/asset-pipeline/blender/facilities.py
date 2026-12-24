@@ -48,8 +48,9 @@ def reset():
     MATS.clear()
 
 
-def finish_mesh(ob, m, chamfer=0.03):
-    """Apply transforms, chamfer the hard edges, box-project UVs in metres, set the material."""
+def finish_mesh(ob, m, chamfer=0.03, wound=False):
+    """Apply transforms, chamfer the hard edges, box-project UVs in metres, set the material.
+    `wound`: the faces already look the right way (open sheets, which a guess could turn)."""
     me = ob.data
     me.transform(ob.matrix_world)
     ob.matrix_world = Matrix.Identity(4)
@@ -59,7 +60,10 @@ def finish_mesh(ob, m, chamfer=0.03):
         edges = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(50)]
         if edges:
             bmesh.ops.bevel(bm, geom=edges, offset=chamfer, segments=1, affect='EDGES', profile=0.5)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if wound:
+        bm.normal_update()
+    else:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     uv = bm.loops.layers.uv.verify()
     t = TILE.get(m, 1.0)
     for f in bm.faces:

@@ -11,6 +11,7 @@ import { Q } from '../settings';
 import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
 import { frameNoise } from './ultramat';
 import { lampStrength, nearestLamps } from './lampgrid';
+import { TONE_ON, meterGlsl, toneGlsl, wideFs } from './tonecurve';
 
 export interface Grade {
   exposure: number;
@@ -21,6 +22,8 @@ export interface Grade {
   saturation: number;
   vignette: number;
   bloom: number;
+  /** Daylight share of the picture: how much of it goes through render/tonecurve.ts (0 by night). */
+  tone: number;
 }
 
 const vs = /* glsl */ `
@@ -260,6 +263,7 @@ float lensHeight(vec2 p) {
 }
 vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 /*ULTRA_DECL*/
+/*TONE_DECL*/
 void main() {
   vec2 uv = vUv;
   float glint = 0.0;
@@ -388,6 +392,11 @@ void main() {
   }
 #endif
   c *= 1.0 + glint;
+#ifdef TONE
+  // By day: metered, local and rolled off (render/tonecurve.ts). By night the lines below, alone.
+  vec3 day = vec3(0.0);
+  if (uTone > 0.0) day = tonePicture(c, uv, texture2D(tAdapt, vec2(0.5)).g);
+#endif
   // Eye adaptation: partial correction towards a mid-grey key from the adapted average luminance.
   float adapted = max(texture2D(tAdapt, vec2(0.5)).r, 1e-4);
   float autoExp = clamp(pow(uKey / adapted, 0.5), 0.75, 1.2);
@@ -403,8 +412,12 @@ void main() {
   float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = clamp(mix(vec3(g), c, uSat), 0.0, 1.0);
   vec2 d = vUv - 0.5;
-  c *= 1.0 - uVignette * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+  float vig = 1.0 - uVignette * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+  c *= vig;
   c = toSRGB(c);
+#ifdef TONE
+  if (uTone > 0.0) c = mix(c, toneContrast(toSRGB(day * vig)), uTone);
+#endif
   // Tiny dither against banding in the night sky.
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   gl_FragColor = vec4(c, 1.0);
@@ -436,6 +449,9 @@ uniform sampler2D tLum;
 uniform sampler2D tPrev;
 uniform vec2 uSize;
 uniform float uDt;
+#ifdef TONE
+${meterGlsl}
+#endif
 void main() {
   float s = 0.0;
   for (int y = 0; y < 18; y++) for (int x = 0; x < 32; x++) {
@@ -447,6 +463,9 @@ void main() {
   if (bad(prev) || !(prev > 0.0 && prev < 1e4)) prev = target;
   float rate = target > prev ? 1.6 : 0.8;
   gl_FragColor = vec4(prev + (target - prev) * (1.0 - exp(-uDt * rate)), 0.0, 0.0, 1.0);
+#ifdef TONE
+  gl_FragColor.g = meterEase(texture2D(tPrev, vec2(0.5)).g);
+#endif
 }`;
 
 export class Post {
@@ -473,6 +492,12 @@ export class Post {
   private lum!: THREE.WebGLRenderTarget;
   private adapt: THREE.WebGLRenderTarget[] = [];
   private adaptIdx = 0;
+  /** The surroundings of each pixel for the day's tone: 1/8 of the scene, then 1/32 (render/tonecurve.ts). */
+  private wideMat: THREE.ShaderMaterial | null = null;
+  private wide: THREE.WebGLRenderTarget[] = [];
+  /** The meter jumps to the new place at once (teleport, a cut) instead of easing. */
+  private toneCut = true;
+  private toneCam = new THREE.Vector3();
   private lastT = 0;
   /** Atmosphere inputs (set by main from the Environment). */
   /** Water on the lens (main.ts drives it from rain, shelter and speed). */
@@ -510,6 +535,10 @@ export class Post {
       for (const t of this.down) { b += src + t.width * t.height * c; src = t.width * t.height * c; }
       for (const t of this.up) b += t.width * t.height * c * 3;
       out.push({ pass: 'bloom', MB: MB(b + n * c) });
+    }
+    if (TONE_ON) {
+      const [a, b] = this.wide.map((t) => t.width * t.height * 4);
+      out.push({ pass: 'tone', MB: MB(n * c + a + a + b) });
     }
     const aoIn = Q.ao ? this.aoBlur.width * this.aoBlur.height * (ULTRA.contact ? 2 : 1) : 0;
     const bloomIn = Q.bloom > 0 ? this.up[0].width * this.up[0].height * c : 0;
@@ -559,12 +588,13 @@ export class Post {
   private hadMover = false;
   /** Drop the TAA history (a camera cut: teleport, entering or leaving a room drawn elsewhere). */
   resetHistory() {
+    this.toneCut = true;
     this.historyCut = true;
   }
   private cutKey = -1;
   /** Drop the history whenever `key` (what kind of place the camera is in) changes. */
   cut(key: number) {
-    if (key !== this.cutKey) this.historyCut = true;
+    if (key !== this.cutKey) this.historyCut = this.toneCut = true;
     this.cutKey = key;
   }
   private projSave = new THREE.Matrix4();
@@ -593,7 +623,7 @@ export class Post {
     });
     this.compMat = new THREE.ShaderMaterial({
       vertexShader: vs,
-      fragmentShader: compFs.replace('/*ULTRA_DECL*/', ULTRA.vol ? volGlsl : ''),
+      fragmentShader: compFs.replace('/*ULTRA_DECL*/', ULTRA.vol ? volGlsl : '').replace('/*TONE_DECL*/', TONE_ON ? toneGlsl : ''),
       uniforms: {
         tScene: { value: null },
         tBloom: { value: null },
@@ -616,6 +646,7 @@ export class Post {
         SSR_GROW: Q.ssrSteps > 24 ? '1.15' : '1.28',
         USE_FXAA: Q.fxaa && !ULTRA.taa ? 1 : 0,
         ...(Q.shafts ? { SHAFTS: 1 } : {}),
+        ...(TONE_ON ? { TONE: 1 } : {}),
         ...(Q.ssrSteps > 24 ? { SSR_REFINE: 1 } : {}),
         ...(ULTRA.contact ? { CONTACT: 1 } : {}),
         ...(ULTRA.vol ? { VOL_STEPS: ULTRA.vol, ...(renderer.shadowMap.type === THREE.BasicShadowMap ? {} : { VOL_SHADOW_CMP: 1 }), ...(FAR_ON ? { VOL_FAR: 1 } : {}) } : {}),
@@ -708,6 +739,12 @@ export class Post {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     this.lumMat = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: lumFs, uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false });
     this.adaptMat = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: adaptFs, uniforms: { tLum: { value: null }, tPrev: { value: null }, uSize: { value: new THREE.Vector2(32, 18) }, uDt: { value: 0.016 } }, depthTest: false, depthWrite: false });
+    if (TONE_ON) {
+      this.wideMat = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: BAD + wideFs, uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 1 } }, depthTest: false, depthWrite: false });
+      this.adaptMat.defines = { TONE: 1 };
+      Object.assign(this.adaptMat.uniforms, { tWide: { value: null }, tDepth: { value: null }, uToneDt: { value: 0 } });
+      Object.assign(cu, { tWide: { value: null }, uWideSize: { value: new THREE.Vector2(1, 1) }, uTone: { value: 0 } });
+    }
     const small = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.lum = small(32, 18);
     this.adapt = [small(1, 1), small(1, 1)];
@@ -771,6 +808,8 @@ export class Post {
     const lv = Q.bloom >= 1 ? [4, 8, 16, 32] : [4, 8, 16];
     this.down = lv.map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
     this.up = lv.slice(0, -1).map((d) => mk(Math.ceil(w / d), Math.ceil(h / d), false));
+    this.wide.forEach((t) => t.dispose());
+    this.wide = !TONE_ON ? [] : [8, 32].map((d) => new THREE.WebGLRenderTarget(Math.ceil(w / d), Math.ceil(h / d), { type: THREE.HalfFloatType, format: THREE.RGFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }));
     this.ldr?.dispose();
     this.hist.forEach((t) => t.dispose());
     this.ldr = null;
@@ -923,6 +962,25 @@ export class Post {
     this.adaptMat.uniforms.tLum.value = this.lum.texture;
     this.adaptMat.uniforms.tPrev.value = prev.texture;
     this.adaptMat.uniforms.uDt.value = dt;
+    const camAt = this.sunP.setFromMatrixPosition(cam.matrixWorld);
+    if (this.wideMat && g.tone > 0) {
+      const wu = this.wideMat.uniforms;
+      // (sixteen bilinear lookups two pixels apart: every pixel of the 8 x 8 counts)
+      wu.tSrc.value = this.scene.texture;
+      wu.uTexel.value.set(2 / this.scene.width, 2 / this.scene.height);
+      wu.uFirst.value = 1;
+      this.pass(this.wideMat, this.wide[0]);
+      wu.tSrc.value = this.wide[0].texture;
+      wu.uTexel.value.set(1.5 / this.wide[0].width, 1.5 / this.wide[0].height);
+      wu.uFirst.value = 0;
+      this.pass(this.wideMat, this.wide[1]);
+      const au = this.adaptMat.uniforms;
+      au.tWide.value = this.wide[1].texture;
+      au.tDepth.value = this.scene.depthTexture;
+      au.uToneDt.value = this.toneCut || camAt.distanceToSquared(this.toneCam) > 100 ? 100 : dt;
+      this.toneCut = false;
+    } else this.toneCut = true;
+    this.toneCam.copy(camAt);
     this.pass(this.adaptMat, next);
     this.adaptIdx = 1 - this.adaptIdx;
     T.end();
@@ -960,6 +1018,11 @@ export class Post {
     u.uSat.value = g.saturation;
     u.uVignette.value = g.vignette;
     u.uBloom.value = g.bloom * Q.bloom;
+    if (this.wideMat) {
+      u.tWide.value = this.wide[1].texture;
+      u.uWideSize.value.set(this.wide[1].width, this.wide[1].height);
+      u.uTone.value = g.tone;
+    }
     if (Q.shafts) {
       // Sun on screen (in front of the camera only); the shafts fade as it leaves the view.
       const sp = this.sunP.copy(this.sun.dir).multiplyScalar(1000).add(u.uCamPos.value).project(cam);

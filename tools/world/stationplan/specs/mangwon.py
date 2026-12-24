@@ -1,6 +1,6 @@
 # 망원, line 6 (map 2622 of the operator's site, 3402 px; the same drawing is dl/maps/m178.jpg)
 {
-"name": "망원", "lines": [6], "map": "2622", "img": "2622.jpg", "photos": 9,
+"name": "망원", "lines": [6], "map": "data.go.kr 15004974 12.-6호선-망원역.jpg", "img": "2622.jpg", "photos": 9,
 "frames": {
  # s along the tracks to the north-west, 0 at the platforms' middle; t to the north-east (towards the reader). B1's plane
  "M": {"px": [(512,1950),(2843,1396)], "cross": (1,1.04), "world": [(-1217.65,338.15),(-1353.7,143.65),(-1427.5,40)], "s0": -223.9,

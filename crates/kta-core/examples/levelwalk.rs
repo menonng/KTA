@@ -38,8 +38,9 @@ fn walk(w: &mut World, path: &[[f32; 2]], dt: f32, lift: f32, mut each: impl FnM
         let p = [w.player.state[0], w.player.state[2]];
         let d = [path[i][0] - p[0], path[i][1] - p[1]];
         let l = d[0].hypot(d[1]);
-        // (a long frame carries a walker past the point: a wider catch)
-        if l < 0.35 + dt * 3.0 {
+        // (a long frame carries a walker past the point: a wider catch, but no wider than a step,
+        // or he turns before the corner he is to go round)
+        if l < (0.35 + dt * 1.4).max(0.4) {
             i += 1;
             best = (f32::MAX, n);
             if i == path.len() {
@@ -124,8 +125,12 @@ fn main() {
             let into = (way[0][0] - path[0][0]) * d[0] + (way[0][2] - path[0][1]) * d[1];
             down = vec![[way[0][0] - d[0] * (into + 1.5), way[0][2] - d[1] * (into + 1.5)]];
             down.extend(way.iter().map(|p| [p[0], p[2]]));
-            // (the search ends within reach of it, maybe still on the flight)
-            down.push([foot[0], foot[2]]);
+            // (the search ends within reach of it, maybe still on the flight: on to the floor in the
+            // lane it came by, since the middle may lie behind the rail between two lanes)
+            let f = [(e[0] - b[0]) / l, (e[1] - b[1]) / l];
+            let q = down[down.len() - 1];
+            let left = ((foot[0] - q[0]) * f[0] + (foot[2] - q[1]) * f[1]).max(0.0);
+            down.push([q[0] + f[0] * left, q[1] + f[1] * left]);
         }
         let mut back = down.clone();
         back.reverse();

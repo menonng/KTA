@@ -1,6 +1,6 @@
 # 신풍, line 7 (the operator's map station_2745.jpg, 3402 px, saved as dl/maps/m743.jpg)
 {
-"name": "신풍", "lines": [7], "map": "m743", "img": "m743.jpg", "photos": 7,
+"name": "신풍", "lines": [7], "map": "data.go.kr 15004974 74.-7호선-신풍역.jpg", "img": "m743.jpg", "photos": 7,
 "frames": {
  # s to the east between the two tracks, 0 at the platforms' middle of the survey drawing; t to the south. S goes piece by piece because the drawing is in perspective
  "P": {"px": [(612,2268),(2580,1977)], "cross": (.6,1), "world": [(-1530,6318.8),(-1461,6321),(-1406,6322.4),(-1330,6324.5),(-1240,6327)], "s0": -124.1,
