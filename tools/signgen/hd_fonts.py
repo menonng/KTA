@@ -95,3 +95,36 @@ for i, ((fam, w), files) in enumerate(sorted(want.items())):
     index.append({"family": fam, "weight": w, "file": name, "parts": parts})
 json.dump(index, open(os.path.join(out, "fonts.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 print(f"{len(index)} faces, {total / 1024:.0f} KB; {len(missing)} letters in no font: {''.join(sorted(missing))!r}")
+
+# The licences ask for their text and the copyright notices to go with the fonts: in one file next
+# to the game's other licences (<public>/licenses), from the packages the fonts came in.
+lic, notes = {}, []
+for fam in sorted({x["family"] for x in index}):
+    d = os.path.join(src, fam.lower().replace(" ", "-"))
+    t = open(os.path.join(d, "LICENSE"), encoding="utf-8").read().replace("\r", "")
+    apache = "Apache License" in t[:3000]
+    kind = "Apache License 2.0" if apache else "SIL Open Font License 1.1"
+    if apache:
+        note = [x.strip() for x in t.split("\n") if re.match(r"\s*Copyright (\(c\) )?\d{4}", x)]
+        body = t
+    else:
+        head = t[: t.index("This Font Software is licensed")]
+        note = [x.strip() for x in head.split("\n") if x.strip()]
+        body = t[re.search(r"-{5,}\s*\nSIL OPEN FONT LICENSE", t).start() :]
+    # (the notice in the font itself, where the package has only the publisher's name)
+    if not any("opyright" in x for x in note):
+        files = sorted(x for x in os.listdir(os.path.join(d, "files")) if x.endswith(".woff2"))
+        for x in files[:1]:
+            n = TTFont(os.path.join(d, "files", x))["name"].getDebugName(0)
+            note += [n] if n else []
+    if not note:
+        sys.exit(f"no copyright notice for {fam}")
+    lic.setdefault(kind, body)
+    notes += [f"{fam} ({kind})"] + ["    " + x for x in note]
+text = ["Fonts of the shop signs (data/signhd)", "",
+        "Subsets of the open fonts below: cut down to the letters the signs use, and with the names", "inside the fonts taken out. From the @fontsource packages.", ""] + notes
+for kind, body in lic.items():
+    text += ["", "=" * 72, kind, "=" * 72, "", body.strip()]
+d = os.path.join(out, "..", "..", "licenses")
+os.makedirs(d, exist_ok=True)
+open(os.path.join(d, "signhd-fonts-LICENSE.txt"), "w", encoding="utf-8").write("\n".join(text) + "\n")
