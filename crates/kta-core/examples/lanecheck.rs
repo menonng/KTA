@@ -25,7 +25,7 @@ fn main() {
         out.extend(p);
     }
     let r: f32 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0.9);
-    let mut w = kta_core::World::new_on(&out, 20261127, 0, kta_core::terrain::Terrain::for_check(&a[1], &a[2])).unwrap();
+    let mut w = kta_core::World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
     let n0 = w.props.obstacles.len();
     let mut shown = 0;
     if let Ok(p) = std::env::var("COMPLEXES") {

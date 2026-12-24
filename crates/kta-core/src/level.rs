@@ -10,7 +10,7 @@ use crate::World;
 pub const STREET: u8 = 0;
 /// A station, a passage, a street stair, an elevated station, a room under a building.
 pub const STATION: u8 = 1;
-/// A ramp, a deck, a cutting, a tunnel (crate::roadlevel).
+/// A ramp, a deck, a cutting, a tunnel (crate::roadlevel), a stream's bed or banks (crate::channel).
 pub const DECK: u8 = 2;
 
 /// A floor this far over the feet is still stepped on to (m).
@@ -66,6 +66,13 @@ impl World {
                 }
             }
         }
+        if let Some(c) = &self.map.streams {
+            // a stream's channel: its bed, and no street where it is open
+            if let Some(b) = c.bed(p, self.map.land.as_deref()).filter(|b| *b < -0.14 && !self.in_shaft(p, *b)) {
+                put(b, DECK);
+            }
+            hole |= c.void(p);
+        }
         if !hole {
             put(self.ground_height(p), STREET);
         }
@@ -80,6 +87,11 @@ impl World {
         best.or(above).unwrap_or((0.0, STREET))
     }
 
+    /// Inside a station's shaft or room that passes height `y` at `p` (a stream's bed is not there).
+    fn in_shaft(&self, p: P2, y: f32) -> bool {
+        self.under_enabled && self.under.spaces.iter().any(|s| s.contains(p, 0.0) && s.floor(p) < y + 0.6 && y < s.floor(p) + s.clear)
+    }
+
     /// Where a body of radius `r` whose feet are at `y` stands: pushed out of the walls of its own
     /// level, the floor there and the level: (x, z, floor, level).
     pub fn stand(&self, p: P2, y: f32, r: f32) -> (P2, f32, u8) {
@@ -89,7 +101,7 @@ impl World {
         let mut q = p;
         match k {
             STATION => self.under.grid(at).resolve(&mut q, r.min(0.95)),
-            DECK => self.levels.grid(at).resolve(&mut q, r),
+            DECK => self.off_grid(p, at).resolve(&mut q, r),
             _ => self.grid.resolve(&mut q, r),
         }
         if q == p {

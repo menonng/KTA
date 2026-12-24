@@ -83,7 +83,7 @@ fn main() {
         out.extend(p);
     }
     let clutter: f32 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0.55);
-    let mut w = kta_core::World::new_on(&out, 20261127, 0, kta_core::terrain::Terrain::for_check(&a[1], &a[2])).unwrap();
+    let mut w = kta_core::World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
     if let Ok(p) = std::env::var("COMPLEXES") {
         eprintln!("complexes laid out: {}", kta_core::complex::load_all(&mut w, &p));
     }
