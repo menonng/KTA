@@ -107,8 +107,11 @@ fn main() {
             if c.void(p) {
                 n += 1;
                 let (f, l) = w.floor_under(p, 0.0);
-                if f > -1.5 || l == kta_core::level::STREET {
+                // (the shallow brooks lie less than 1.5 m down)
+                let bed = c.bed(p, w.map.land.as_deref()).unwrap_or(-9.0);
+                if f > (bed + 0.4).max(-1.5) || l == kta_core::level::STREET {
                     wrong += 1;
+                    println!("  level {l} floor {f:.1} bed {bed:.1} at {p:.1?} stream {k} s {s:.0}");
                 }
             }
             s += 7.0;
