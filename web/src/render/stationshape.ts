@@ -117,6 +117,8 @@ export interface ShapeHost {
   late(): boolean;
   /** Which way along +z the trains at the platform's side (+1, -1) run, and whether +z is towards the next station. */
   runs?(line: number, side: number): number;
+  /** Names the part being drawn (the build steps are timed by it). */
+  mark?(part: string): void;
   zNext?(line: number): number;
 }
 /** What the caller builds with its own machinery. */
@@ -171,6 +173,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   const name = plan.name, def = stationDef(name);
 
   // ---------------------------------------------------------------- materials (keys shared with station.ts)
+  K.mark?.('mats');
   const fin = (f: Finish, color: string) => { const band = lineBanded(f) ? color : ''; return dyn(`fin|${f}|${band}`, () => finishMaterial(f, band), true); };
   const floorB = (k: FloorKind, ck: CeilKind) => { const { sheen, pool } = CEILS[ck]; return dyn(`floor|${k}|${sheen}|${pool}`, () => withPool(pool, () => floorMaterial(k, sheen)), true); };
   const ceilB = (k: CeilKind) => dyn(`ceil|${k}`, () => ceilMaterial(k));
@@ -214,6 +217,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   };
 
   // ---------------------------------------------------------------- floors: looks and legs
+  K.mark?.('legs');
   const across = (l: Leg, x: number, z: number) => (x - l.ox) * l.dz - (z - l.oz) * l.dx;
   const along = (l: Leg, x: number, z: number) => (x - l.ox) * l.dx + (z - l.oz) * l.dz;
   const refOf = (v: Lvl, l: Leg, x: number, z: number) => [across(l, x, z), l.dz, -l.dx, v.clear];
@@ -316,11 +320,24 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     const ex = q.b[0] - q.a[0], ez = q.b[2] - q.a[2], L = Math.hypot(ex, ez) || 1, s = ((x - q.a[0]) * ex + (z - q.a[2]) * ez) / L;
     return { s, y: q.a[1] + ((q.b[1] - q.a[1]) * Math.min(L, Math.max(0, s))) / L, off: Math.abs(((x - q.a[0]) * ez - (z - q.a[2]) * ex) / L) };
   };
+  /** A floor's triangles by 6 m cells. */
+  const bins = new Map<Lvl, Map<number, number[]>>();
+  const cellsOf = (v: Lvl) => {
+    let m = bins.get(v);
+    if (m) return m;
+    bins.set(v, (m = new Map()));
+    const t = v.tris;
+    for (let i = 0; i + 5 < t.length; i += 6) {
+      const x0 = Math.floor((Math.min(t[i], t[i + 2], t[i + 4]) - 0.01) / 6), x1 = Math.floor((Math.max(t[i], t[i + 2], t[i + 4]) + 0.01) / 6), z0 = Math.floor((Math.min(t[i + 1], t[i + 3], t[i + 5]) - 0.01) / 6), z1 = Math.floor((Math.max(t[i + 1], t[i + 3], t[i + 5]) + 0.01) / 6);
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * 8192 + z, c = m.get(k); if (c) c.push(i); else m.set(k, [i]); }
+    }
+    return m;
+  };
   /** Whether a place lies on a floor (its wells, rooms, columns' shafts and holes are not floor). */
   const inside = (v: Lvl, x: number, z: number) => {
     const t = v.tris;
-    for (let i = 0; i + 5 < t.length; i += 6) {
-      const [ax, az, bx, bz, cx, cz] = [t[i], t[i + 1], t[i + 2], t[i + 3], t[i + 4], t[i + 5]];
+    for (const i of cellsOf(v).get(Math.floor(x / 6) * 8192 + Math.floor(z / 6)) ?? []) {
+      const ax = t[i], az = t[i + 1], bx = t[i + 2], bz = t[i + 3], cx = t[i + 4], cz = t[i + 5];
       const p = (bx - ax) * (z - az) - (bz - az) * (x - ax), q = (cx - bx) * (z - bz) - (cz - bz) * (x - bx), r = (ax - cx) * (z - cz) - (az - cz) * (x - cx);
       if ((p >= -1e-4 && q >= -1e-4 && r >= -1e-4) || (p <= 1e-4 && q <= 1e-4 && r <= 1e-4)) return true;
     }
@@ -330,6 +347,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   const levelAt = (x: number, y: number, z: number) => { for (const v of levels.values()) if (Math.abs(v.at(x, z) - y) < 0.35 && inside(v, x, z)) return v; return null; };
 
   // ---------------------------------------------------------------- floors and ceilings
+  K.mark?.('floors');
   for (const v of levels.values()) {
     const BF = floorB(v.floor, v.ceil);
     for (const [P, l] of cut.get(v.f)!) {
@@ -407,6 +425,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
 
   // ---------------------------------------------------------------- walls
+  K.mark?.('walls');
   type Pt = ShapeWall['pts'][number];
   /** The run moved `off` into the room, mitred at its corners. */
   const inset = (P: Pt[], closed: boolean, off: number): P2[] => P.map((p, i) => {
@@ -549,6 +568,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
 
   // ---------------------------------------------------------------- flights
+  K.mark?.('flights');
   /** Whether a wall of its own runs along this side of a flight. */
   const walled = (stair: number, x: number, z: number) => S.walls.some((w) => {
     if (w.kind !== 7 && w.kind !== 0 && w.kind !== 5) return false;
@@ -701,6 +721,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
 
   // ---------------------------------------------------------------- lifts: glass shafts in steel frames
+  K.mark?.('lifts');
   for (const q of S.lifts) {
     if (late()) yield;
     const R = 1.2, c = Math.cos(q.yaw), s = Math.sin(q.yaw), at = (u: number, w: number): P2 => [q.x + c * u + s * w, q.z - s * u + c * w];
@@ -735,6 +756,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
 
   // ---------------------------------------------------------------- columns
+  K.mark?.('columns');
   for (const c of S.columns) {
     if (late()) yield;
     const v = levels.get(c.f);
@@ -744,6 +766,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
 
   // ---------------------------------------------------------------- platforms: doors, track, walls across it
+  K.mark?.('platforms');
   const board = (line: number): BoardLine => {
     const l = def.lines.find((q) => q.n === line) ?? def.lines[0], L = LINES[line] ?? LINES[l.n], en = (n: string) => (n ? stationDef(n).en : '');
     return { color: L.color, badge: L.badge, no: l.no, name: def.name, sub: def.sub, en: def.en, hanja: def.hanja, prev: l.prev, prevEn: en(l.prev), next: l.next, nextEn: en(l.next) };
@@ -840,6 +863,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
 
   // ---------------------------------------------------------------- the ways people walk, kept clear
+  K.mark?.('ways');
   const ends = new Map<number, P2[]>(), addEnd = (x: number, y: number, z: number) => { const v = levelAt(x, y, z); if (v) (ends.get(v.f) ?? ends.set(v.f, []).get(v.f)!).push([x, z]); };
   const byStair = new Map<number, ShapeFlight[]>();
   for (const q of S.flights) (byStair.get(q.stair) ?? byStair.set(q.stair, []).get(q.stair)!).push(q);
@@ -922,6 +946,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
 
   // ---------------------------------------------------------------- hanging boards
+  K.mark?.('boards');
   const hang = (key: string, make: () => THREE.Texture, w: number, h: number, x: number, z: number, yaw: number, v: Lvl, two?: { key: string; make: () => THREE.Texture }) => {
     const fy = v.at(x, z), y = fy + Math.min(2.62 + h / 2, v.clear - h / 2 - 0.08), top = fy + v.clear + crownAt(v, x, z), s = Math.sin(yaw), c = Math.cos(yaw);
     B.dark.box(x, y, z, yaw, w + 0.06, h + 0.06, 0.14);
@@ -968,6 +993,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
 
   // ---------------------------------------------------------------- rooms and shops
+  K.mark?.('rooms');
   for (const r of S.rooms) {
     if (late()) yield;
     const v = levels.get(r.f);
@@ -1001,6 +1027,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
 
   // ---------------------------------------------------------------- along the walls and on the floors
+  K.mark?.('fittings');
   let ad = 3;
   for (const s of stretches) {
     if (late()) yield;

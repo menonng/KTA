@@ -2670,6 +2670,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   function* planRun(P: Planned): Generator<void, THREE.Group, void> {
     const paints: (() => void)[] = [], own = new Map<string, Builder>();
     try {
+      phase = 'plan start';
       const M = queued(paints, getMats), B = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as Record<MatKey, Builder>;
       const dyn = (key: string, make: () => THREE.Material, withRef = false) => {
         let b = own.get(key);
@@ -2686,8 +2687,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         return b;
       };
       const out: ShapeOut = { shops: [] };
+      if (late()) yield;
       phase = 'plan draw';
-      yield* drawShape(P.S, P.plan, { B, dyn, tex: (f) => queued(paints, f), late }, out);
+      yield* drawShape(P.S, P.plan, { B, dyn, tex: (f) => queued(paints, f), late, mark: (k) => { phase = `plan ${k}`; } }, out);
       phase = 'plan shops';
       const shops = yield* buildShopsSteps(out.shops, { steel: M.steel, dark: M.dark, glass: M.glass, solid: () => undefined }, { only: 0, paints, rngAt: out.shops.map((_, i) => 7331 + i * 977) }, late);
       phase = 'plan paint';
@@ -2785,7 +2787,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       if (force) sliceEnd = Infinity;
       else if (sliceEnd === Infinity) sliceEnd = performance.now() + BUDGET;
       do {
-        const t = performance.now(), r = P.gen.next(), ms = performance.now() - t;
+        const t = performance.now(), r: IteratorResult<void, THREE.Group> = timedNext(P.gen), ms = performance.now() - t;
         P.ms += ms;
         P.worst = Math.max(P.worst, ms);
         P.slices++;
