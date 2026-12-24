@@ -18,7 +18,6 @@ import { Occlusion } from './render/occlusion';
 import { installFarShadow } from './render/farshadow';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
-import type { PlanFile } from './render/stationshape';
 import { stationDump } from './render/stationdump';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
@@ -33,7 +32,7 @@ import { Ragdolls, RAG, useCarHalf } from './play/ragdoll';
 import { Provocations, type ProvokeKind } from './play/provoke';
 import { Buzz, postViral } from './phone/buzz';
 import { CAR_HL, CAR_HW, SEATS } from './render/traininterior';
-import { LINES, MAP_SHOPS, stationDef } from './sim/stations';
+import { LINES } from './sim/stations';
 import { Moves } from './play/moves';
 import { Audio } from './audio/audio';
 import { Phone } from './phone/phone';
@@ -87,8 +86,6 @@ import { installSpecularAA } from './render/specaa';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 import { Commuters } from './sim/commuters';
 import { Ride, RIDE_X, RIDE_Z } from './sim/metro';
-import { doorX, edgeOf } from './sim/platform';
-import { boxToWorld, boxYaw, doorLz } from './sim/boxline';
 import { ARRIVE, CLOSE0, LEAVE1, OPEN1 } from './render/subwaytrain';
 import { Delivery } from './phone/delivery';
 import { WeatherLife } from './sim/weatherlife';
@@ -102,14 +99,12 @@ import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
-import { bankFloor, HanRiver } from './render/hanriver';
-import { riverDecks } from './render/riverdecks';
+import { HanRiver } from './render/hanriver';
 import { Roadside } from './render/roadside';
 import { Overpass } from './render/overpass';
 import { LaneMarks } from './render/lanemarks';
 import { RELIEF, loadReliefHeights } from './render/relief';
 import { Railway } from './render/railway';
-import { setPlanRings } from './render/surfacecols';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
 import { StreetLife } from './sim/streetlife';
@@ -256,22 +251,8 @@ async function boot() {
 
   // What changes buildings after loading (complexes, uses, campuses) and the surveyed facades: the
   // signs are settled for them before the first frame (the files are the ones those layers read).
-  // what the buildings really are, before anything reads their shops (kta_core::realuse)
-  const realP = params.has('nouses') ? Promise.resolve(null) : fetch(`data/${here.id}.realuse.json`).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[]; grounds?: number[] }>) : null)).catch(() => null);
   const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
-  // The plans of the stations that have one, as one JSON text for the core (?noplans: without;
-  // one marked `ready: false` in the index keeps its generated station).
-  const stationPlansP = params.has('noplans')
-    ? Promise.resolve('')
-    : fetch('data/stations/index.json')
-        .then((r) => (r.ok ? (r.json() as Promise<{ key: string; name: string; ready?: boolean; shops?: number }[]>) : []))
-        // (only those someone has looked at: tools/world/stationplan/index.py --ready; ?allplans: every one)
-        .then((l) => (l.forEach((s) => s.shops !== undefined && MAP_SHOPS.set(stationDef(s.name).name, s.shops)), l))
-        .then((l) => l.filter((s) => s.ready || params.has('allplans')))
-        .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).catch(() => null))))
-        .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
-        .catch(() => '');
   // the streams' channels (kta_core::channel, render/streams.ts; ?nostreams: as before them)
   const streamsP = params.has('nostreams') ? Promise.resolve(null) : fetch(`data/${here.id}.streams.json`).then((r) => (r.ok ? (r.json() as Promise<{ names: string[]; flat: number[] }>) : null)).catch(() => null);
   const [wasm, bin, atlas] = await Promise.all([
@@ -291,14 +272,8 @@ async function boot() {
     // (the road decks are laid over the land: kta_core::roadlevel lay_over_land)
     const land = await terrainP;
     if (land) gb.set_land(...terrainForCore(land));
-    // (stations with a plan of their real shape: kta_core::station_shape)
-    const plans = await stationPlansP, bad = plans && gb.set_stations(plans);
-    if (plans.includes('"surface"')) setPlanRings(JSON.parse(plans));
-    if (bad) console.warn('station plans left out:', bad);
     const s = await streamsP;
     if (s) gb.set_streams(new Float32Array(s.flat));
-    const u = await realP;
-    if (u) (gb.set_real_uses(new Float32Array(u.flat)), gb.set_grounds(new Float32Array(u.grounds ?? [])));
   }
   for (;;) {
     if (loadEl) loadEl.textContent = `${regionName} 짓는 중… ${gb.done()}/${gb.stages()}`;
@@ -346,8 +321,7 @@ async function boot() {
   // Building every hall takes seconds, so it runs a slice at a time once the game is up
   // (stationPump below); the street stairs open (holes, solid boxes, the core's underground) when
   // it is done. Until then the canopies stand over closed ground.
-  const planText = await stationPlansP;
-  const stationBuild = startStation(game, scene, planText ? (JSON.parse(planText) as PlanFile[]) : []);
+  const stationBuild = startStation(game, scene);
   const station = stationBuild.station;
   // Route finding (sim/navhook.ts), made with the full map; phone apps' waypoints are routed too.
   let navHook: ReturnType<typeof setupNav> | null = null;
@@ -385,7 +359,7 @@ async function boot() {
     }
     return false;
   };
-  const placeCull = new PlaceCull(scene, renderer, () => (station.doors.length ? [...station.holes, ...station.doors] : station.holes), () => (stationReady ? station.group : null));
+  const placeCull = new PlaceCull(scene, renderer, () => station.holes, () => (stationReady ? station.group : null));
   if (params.has('nocull')) placeCull.enabled = false;
   markSurface(env.sky);
   let underK = 0; // 0 street light .. 1 station light (eased)
@@ -503,8 +477,7 @@ async function boot() {
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
   await pause('차량');
-  const riverRoads = riverDecks(new Float32Array(game.road_levels()), game.river_decks(), new Float32Array(game.river_piers()));
-  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()), riverRoads);
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()));
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(markSurface(carLayer.group, 'cars'));
   const traffic = new Traffic(lanes);
@@ -610,7 +583,6 @@ async function boot() {
   const moves = new Moves(game);
   const audio = new Audio();
   let lastStars = 0;
-  let streetSound: import('./audio/street').StreetAudio | null = null, streetAsked = false;
   people.heroPose = moves.pose;
   const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5), facility: (k, x, z) => fac.nearest(k, x, z), safe: (x, z) => fac.safeSpot(x, z) });
   // Falls are ragdolls (play/ragdoll.ts): nothing is made until someone goes down.
@@ -895,10 +867,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const B = station.boxes[b];
     station.ensure(B.cx, B.cz);
     station.trainPhase(b, i, OPEN1 + 2);
-    const sd = i === 0 ? 1 : -1, edge = edgeOf(B), IN = B.side ? -1 : 1;
-    const lx = sd * (edge - IN * back), lz = doorLz(B, doorX(B, i), B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5);
-    const yaw = boxYaw(B, lz), c = Math.cos(yaw), n = Math.sin(yaw);
-    game.place_under(...boxToWorld(B, lx, lz), B.y0);
+    const sd = i === 0 ? 1 : -1, edge = B.side ? 3.8 : B.hx, IN = B.side ? -1 : 1;
+    const lx = sd * (edge - IN * back), lz = B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5;
+    const c = Math.cos(B.yaw), n = Math.sin(B.yaw);
+    game.place_under(B.cx + lx * c + lz * n, B.cz - lx * n + lz * c, B.y0);
     const ax = sd * IN;
     return { label: ride.label(b, i), fx: ax * c, fz: -ax * n };
   };
@@ -1174,12 +1146,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     void streamsP.then(async (d) => {
       if (!d) return;
       const { Streams } = await import('./render/streams');
-      const s = new Streams(game, d.flat, d.names, { uTop: env.uniforms.uTop, uHorizon: env.uniforms.uHorizon }, (o) => lms.onModel?.(o as THREE.Group));
+      const s = new Streams(game, d.flat, d.names, (o) => lms.onModel?.(o as THREE.Group));
       mapLayers.addStreams(s.waterLines());
       s.redraw = op.attach(s);
       scene.add(s.group);
       streams = s;
-      meetHan();
       Object.assign((window as unknown as { __kta: object }).__kta, { streams: s });
     });
     mapLayers.setTracks(game.rail_tracks());
@@ -1218,23 +1189,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   /** In a stream's channel (its bed is under the street, but in the open). */
   const streamAt = (x: number, z: number) => !Number.isNaN(game.stream_heights(new Float32Array([x, z]), false)[0]);
   let han: HanRiver | null = null;
-  /** Streams and river are both there: 안양천 opens into it (render/mouth.ts). */
-  function meetHan() {
-    const h = han, s = streams;
-    if (!h || !s) return;
-    s.onMouth = (open) => h.openMouths(open);
-    s.setRiver({ sdf: (x, z) => h.sdf(x, z), floor: (x, z) => bankFloor(h.sdf(x, z)) });
-  }
   let river: import('./play/swim').River | null = null;
   void framesDrawn
     .then(() => HanRiver.load(here.id))
     .then(async (h) => {
       if (!h) return;
-      h.streamAt = (x, z) => game.stream_heights(new Float32Array([x, z]), false)[0];
-      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks(), riverRoads);
+      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks());
       if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
       han = h;
-      meetHan();
       void Promise.all([
         fetch(`data/${here.id}.riversdf.png`).then((r) => r.blob()).then((b) => createImageBitmap(b)),
         fetch(`data/${here.id}.riverbank.json`).then((r) => r.json() as Promise<{ box: number[] }>),
@@ -2030,8 +1992,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     /** What the weather does to the street (sim/weatherlife.ts): `state()`; `brake(kmh, grip?, type?)` stopping distance on this road (or a given grip). */
     handling: { spec: SPEC, knock: KNOCK, report: (types?: number[]) => handlingReport(CAR_HALF, types), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
-    /** The street's recordings: what plays how loud, horns, vehicles heard (audio/street.ts). */
-    streetSound: () => streetSound?.stats() ?? null,
     seasonLife: { raw: weatherLife, state: () => weatherLife.state(), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
     teleport: (x: number, z: number) => {
       game.spawn(x, z);
@@ -2816,8 +2776,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
 
   let campus: import('./render/campus').Campuses | null = null;
-  let palace: import('./render/palace').Palace | null = null;
-  let assembly: import('./render/assembly').AssemblyGrounds | null = null;
   void framesDrawn.then(async () => {
     // These go in one after another (each looks at what the one before changed), but their code and
     // data are asked for at once: waiting for them in turn kept the campuses off the map longest.
@@ -2863,20 +2821,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       pins.place = [...pins.place, ...at.map((q) => ({ x: q.x, z: q.z, k: 'university', name: q.name }))];
       setPins();
     }
-    // 경복궁 behind its wall: halls, corridors, courts (render/palace.ts; ?nopalace: off).
-    const { Palace } = await import('./render/palace');
-    if (!params.has('nopalace')) palace = await Palace.load(here.id, { game, scene, climb: free.climb, compile: lms.onModel });
-    Object.assign(api, { palace });
-    if (palace) {
-      mapLayers.addYards([palace.doc.park.flat()], 'palace');
-      mapLayers.addYards(palace.outlines(), 'roofs');
-      mapLayers.labels.push(...palace.doc.names.map(([x, z, name]) => ({ name, x, z, r: 8 })));
-    }
-    // the National Assembly's wall, walks, fountain and lions (render/assembly.ts; ?noassembly: off).
-    const { AssemblyGrounds } = await import('./render/assembly');
-    if (!params.has('noassembly')) assembly = await AssemblyGrounds.load(here.id, { game, scene, compile: lms.onModel });
-    if (assembly) free.bikes.keepOff.push((x, z) => assembly!.forecourt(x, z));
-    Object.assign(api, { assembly });
     // Parks and green areas all over the map (render/parks.ts).
     const { Parks } = await import('./render/parks');
     parks = await Parks.load(here.id, { game, scene, models, compile: lms.onModel });
@@ -2903,14 +2847,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     aboveG = AboveGround.load(game, scene, lms.onModel);
     Object.assign(api, { above: aboveG });
   });
-  // Planned stations at ground level: what stands in the open round their platforms (render/surfaceplan.ts).
-  let surfacePl: import('./render/surfaceplan').SurfacePlans | null = null;
+  // Stations at ground level (render/surfacestation.ts): the concourse over the tracks, platforms' roofs, exits.
+  let surfaceSt: import('./render/surfacestation').SurfaceStations | null = null;
   void framesDrawn.then(async () => {
-    const text = await stationPlansP;
-    if (!text.includes('"surface"')) return;
-    const { SurfacePlans } = await import('./render/surfaceplan');
-    surfacePl = new SurfacePlans(JSON.parse(text) as unknown[], scene, game);
-    Object.assign(api, { surfacePlans: surfacePl });
+    if (game.surface_stations().length < 3) return;
+    const { SurfaceStations } = await import('./render/surfacestation');
+    surfaceSt = SurfaceStations.load(game, scene, lms.onModel);
+    Object.assign(api, { surfaceStations: surfaceSt });
   });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
@@ -3148,16 +3091,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         horn: !!c && input.held('KeyE'),
         heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
       });
-      // The street's recordings (audio/street.ts): fetched once the sound runs and the effects are in.
-      if (audio.ctx && !streetAsked && audio.clip('eng_bus') && !params.has('nostreetsound')) {
-        streetAsked = true;
-        void import('./audio/street').then((m) => (streetSound = new m.StreetAudio(audio, { traffic, wall: (x, z, r) => game.contact_at(x, z, r)[0] === 1, weather: () => weatherLife.sound }))).catch((e) => console.warn('[street sound]', e));
-      }
-      streetSound?.update(dt, {
-        x: pv[0], y: pv[1], z: pv[2], cam: input.yaw + Math.PI, hour: hours, doy: climate.doyAt(climate.t), temp: climate.air.temp,
-        rain: climate.air.rate * (1 - climate.air.snowShare), roofed, under: (game.underground() && pv[1] < 0.5) || ride.inside || !!bm.inside,
-        car: !!c || !!busRide.bus, room: free.room(), crowd: cv, people: people.active,
-      });
       const h = play.heli;
       let aim = null;
       if (h) {
@@ -3376,8 +3309,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     station.events.length = 0;
     audio.announce.update({ station, ride, px: wpx, py: wpy, pz: wpz });
     commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
-    // (not before the gate lines are known: a route made without them goes through the barriers)
-    if (gates.ready) commuters.update(dt, wpx, wpy, wpz);
+    commuters.update(dt, wpx, wpy, wpz);
     mark('commuters');
     // (down a black market's stair the light follows the depth: the street stays lit at the door)
     // (a train out over the street, from an elevated station: daylight)
@@ -3456,7 +3388,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     complexes?.update(dt, px, pz);
     sub('sites.complexes');
     aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);
-    surfacePl?.update(rp ? rp.x : px, rp ? rp.z : pz);
+    surfaceSt?.update(rp ? rp.x : px, rp ? rp.z : pz);
     sub('sites.aboveground');
     fuel?.update(dt, px, pz);
     uses?.update(dt, px, pz, env.night.value);
@@ -3466,8 +3398,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     sub('sites.parks');
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);
-    palace?.update(px, pz, env.night.value);
-    assembly?.update(px, pz, env.night.value);
     sub('sites.campus');
     lms.update(px, pz, env.night.value);
     mark('sites');
@@ -3658,8 +3588,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     post.cut((riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0));
 
-    // (stations and cellars keep the grade they were lit for)
-    env.grade.tone *= 1 - underK;
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);
     post.atmo.falloff = env.fog.falloff;

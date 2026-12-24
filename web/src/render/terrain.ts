@@ -7,8 +7,7 @@
 //   W = Tu(x, z)           deep underground: T smoothed over ~150 m, but not above T smoothed
 //                          over ~40 m (nor 0.5 m above T): a platform under a ridge stays level
 //                          instead of following the street; under a hollow (where streets and
-//                          lines run) it follows the street, smoothed; over the Han it is set so
-//                          that the water stays level under a lifted deck
+//                          lines run) it follows the street, smoothed; the river's bed stays put
 //   W = T - (T - Tu) u     in between, u = (-2 - y) / L clamped to 0..1, L = max(8, T - Tu):
 //                          the band of the stairs down. As Tu <= T (+0.5), y + W stretches there
 //                          (d/dy = 1 + (T - Tu) / L, 2 at most) and never folds or squeezes a
@@ -293,8 +292,6 @@ export interface TerrainData {
   base: number;
   /** T per point, row z (m). */
   t: Float32Array;
-  /** One bit per point: over the Han or on its bank (the file's 'RIVR' block), if it has one. */
-  river?: Uint8Array;
 }
 
 /** Fetch and decode data/<region>.terrain.bin (null without one: the world stays flat). */
@@ -312,9 +309,7 @@ export async function loadTerrain(url: string): Promise<TerrainData | null> {
     const q = new Uint16Array(buf, 36, nx * nz);
     const t = new Float32Array(nx * nz);
     for (let i = 0; i < t.length; i++) t[i] = q[i] * unit;
-    const tail = 36 + t.length * 2, bits = (t.length + 7) >> 3;
-    const river = buf.byteLength >= tail + 4 + bits && dv.getUint32(tail, true) === 0x52564952 ? new Uint8Array(buf, tail + 4, bits) : undefined; // 'RIVR'
-    return { x0, z0, step, nx, nz, base, t, river };
+    return { x0, z0, step, nx, nz, base, t };
   } catch {
     return null;
   }
@@ -350,9 +345,6 @@ const TU_R = 7;
 /** ...and of the street's own field it may not rise above: two passes of this radius (~40 m). */
 const TU_NEAR = 2;
 
-/** The Han's surface (render/hanriver.ts Y_WATER). */
-const RIVER_Y = -8.5;
-
 /** Put a height field in use (the texture, the CPU copy, the culling blocks). */
 export function setTerrain(d: TerrainData) {
   X0 = d.x0;
@@ -369,9 +361,6 @@ export function setTerrain(d: TerrainData) {
   const near = new Float32Array(d.t);
   for (let p = 0; p < 2; p++) boxBlur(near, NX, NZ, TU_NEAR);
   for (let k = 0; k < n; k++) tu[k] = Math.min(tu[k], near[k], d.t[k] + 0.5);
-  // Over the Han the land under a bridge is lifted to carry its deck (tools/world/river_banks.py);
-  // the water, RIVER_Y below, stays level: Tu is what makes W 0 there (exact while T <= 6.5 m).
-  if (d.river) for (let k = 0; k < n; k++) if (d.river[k >> 3] & (1 << (k & 7))) tu[k] = -d.t[k] * (8 / (-2 - RIVER_Y) - 1);
   F = new Float32Array(n * 4);
   const t = d.t;
   for (let j = 0; j < NZ; j++)
@@ -1112,8 +1101,7 @@ export function splitScene(root: THREE.Object3D) {
 /**
  * A rigid model (a landmark) lifted by one height for all of it: the lowest T under the corners
  * of its box, `parent` the group it is going into (placed already). Its plain meshes take a
- * `ktaPad`; instanced ones bend with the land, as do those with `userData.onLand` (what stands at
- * places of its own on the pavement). `at`: this height instead. Returns the pad.
+ * `ktaPad`; instanced ones bend with the land. `at`: this height instead. Returns the pad.
  */
 export function padTree(root: THREE.Object3D, parent: THREE.Object3D, at?: number) {
   if (!on) return 0;
@@ -1132,7 +1120,7 @@ export function padTree(root: THREE.Object3D, parent: THREE.Object3D, at?: numbe
   const pad = at ?? Math.min(terrainT(box.min.x, box.min.z), terrainT(box.max.x, box.min.z), terrainT(box.min.x, box.max.z), terrainT(box.max.x, box.max.z), terrainT((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2));
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || mesh.userData.onLand || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh || !mesh.geometry?.getAttribute('position')) return;
+    if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh || !mesh.geometry?.getAttribute('position')) return;
     padGeometry(mesh.geometry, pad);
   });
   return pad;

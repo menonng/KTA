@@ -3,9 +3,6 @@
 // open holes (over the parapet, stations opened late), stands on the street over covered flights and
 // under raised ones, and drives up on to decks. Exits 1 when any of them is judged wrong:
 // cargo run --release -p kta-core --example levelwalk -- web/public/data/tiles seoul [every nth exit]
-// PART=k/n does only every nth of those exits, from the k-th (the other tests with part 0); SAY=all
-// names every fault, not the first six of a kind.
-// AT=x,z does the exit there alone, and says the way taken and where it stopped.
 use kta_core::sim::input;
 use kta_core::{subway, World};
 
@@ -26,7 +23,7 @@ impl Tally {
         self.all += 1;
         if !ok {
             self.bad += 1;
-            if self.bad <= 6 || std::env::var_os("SAY").is_some() {
+            if self.bad <= 6 {
                 println!("  {}: {}", self.name, what());
             }
         }
@@ -41,9 +38,8 @@ fn walk(w: &mut World, path: &[[f32; 2]], dt: f32, lift: f32, mut each: impl FnM
         let p = [w.player.state[0], w.player.state[2]];
         let d = [path[i][0] - p[0], path[i][1] - p[1]];
         let l = d[0].hypot(d[1]);
-        // (a long frame carries a walker past the point: a wider catch, but no wider than a step,
-        // or he turns before the corner he is to go round)
-        if l < (0.35 + dt * 1.4).max(0.4) {
+        // (a long frame carries a walker past the point: a wider catch)
+        if l < 0.35 + dt * 3.0 {
             i += 1;
             best = (f32::MAX, n);
             if i == path.len() {
@@ -78,8 +74,6 @@ fn main() {
         out.extend(p);
     }
     let nth: usize = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(6);
-    let part: (usize, usize) = std::env::var("PART").ok().and_then(|s| s.split_once('/').map(|(k, n)| (k.parse().unwrap(), n.parse().unwrap()))).unwrap_or((0, 1));
-    let at_: Option<[f32; 2]> = std::env::var("AT").ok().and_then(|s| s.split_once(',').map(|(x, z)| [x.parse().unwrap(), z.parse().unwrap()]));
     let mut w = World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
     w.under_enabled = true;
 
@@ -93,10 +87,8 @@ fn main() {
     let mut over = Tally::new("on the street over a covered flight");
     let mut below = Tally::new("on the street under a raised flight");
     for (i, (r, path)) in runs.iter().enumerate() {
-        // (an exit may open on a deck or in an underpass: the height of its open end)
-        let lvl = w.under.exit_level(i);
-        let up = r[4] > 0.0 || lvl != 0.0;
-        if !up && i % nth != 0 || i % part.1 != part.0 || at_.is_some_and(|p| (p[0] - r[0]).hypot(p[1] - r[1]) > 1.5) {
+        let up = r[4] > 0.0;
+        if !up && i % nth != 0 {
             continue;
         }
         let d = [path[1][0] - path[0][0], path[1][1] - path[0][1]];
@@ -110,55 +102,10 @@ fn main() {
         let (e, b) = (down[down.len() - 1], down[down.len() - 2]);
         let l = (e[0] - b[0]).hypot(e[1] - b[1]).max(1e-3);
         *down.last_mut().unwrap() = [e[0] + (b[0] - e[0]) / l * 0.4, e[1] + (b[1] - e[1]) / l * 0.4];
-        // (a planned station's: the way the game's own search takes between its rails, on to the
-        // floor it joins)
-        let own = w.under.exit_planned(i);
-        let mut foot_of = None;
-        if own {
-            let l = (e[0] - b[0]).hypot(e[1] - b[1]).max(1e-3);
-            // (as far beyond its end as one can stand, up to 1.2 m: a passage may turn there)
-            let stands = |w: &World, p: [f32; 2]| {
-                let mut q = p;
-                w.under.grid(r[4]).resolve(&mut q, kta_core::sim::BODY_R);
-                (q[0] - p[0]).hypot(q[1] - p[1]) < 0.02 && w.under.floor(p, r[4]).is_some_and(|f| (f - r[4]).abs() < 0.05)
-            };
-            let on = (0..=12).rev().map(|k| k as f32 * 0.1).find(|k| stands(&w, [e[0] + (e[0] - b[0]) / l * k, e[1] + (e[1] - b[1]) / l * k])).unwrap_or(0.0);
-            let foot = [e[0] + (e[0] - b[0]) / l * on, r[4], e[1] + (e[1] - b[1]) / l * on];
-            foot_of = Some(foot);
-            let head = at(0.4);
-            let y = w.under.stair_entry(head, lvl).unwrap_or(lvl);
-            // (rides up alone: the way back is what there is)
-            let mut way = w.under.route_near([head[0], y, head[1]], foot, w.map.exit_half_at(r));
-            if way.is_empty() {
-                way = w.under.route_near(foot, [head[0], y, head[1]], w.map.exit_half_at(r));
-                way.reverse();
-            }
-            if way.is_empty() {
-                shut.push(format!("({:.0}, {:.0}): no way between its street end and the floor it joins", r[0], r[1]));
-                continue;
-            }
-            // (straight out of the lane it starts in)
-            let into = (way[0][0] - path[0][0]) * d[0] + (way[0][2] - path[0][1]) * d[1];
-            down = vec![[way[0][0] - d[0] * (into + 1.5), way[0][2] - d[1] * (into + 1.5)]];
-            down.extend(way.iter().map(|p| [p[0], p[2]]));
-            // (the search ends within reach of it, maybe still on the flight: on to the floor in the
-            // lane it came by, since the middle may lie behind the rail between two lanes)
-            let f = [(e[0] - b[0]) / l, (e[1] - b[1]) / l];
-            let q = down[down.len() - 1];
-            let mut left = ((foot[0] - q[0]) * f[0] + (foot[2] - q[1]) * f[1]).max(0.0);
-            while left > 0.0 && !stands(&w, [q[0] + f[0] * left, q[1] + f[1] * left]) {
-                left = (left - 0.1).max(0.0);
-            }
-            down.push([q[0] + f[0] * left, q[1] + f[1] * left]);
-        }
         let mut back = down.clone();
         back.reverse();
         for (dt, lift, t) in [(1.0 / 60.0, 0.0, &mut steady), (0.25, 0.0, &mut spike), (1.0 / 60.0, 0.6, &mut jump)] {
-            if lvl == 0.0 {
-                w.spawn(down[0][0], down[0][1]);
-            } else {
-                w.spawn_at(down[0][0], down[0][1], lvl);
-            }
+            w.spawn(down[0][0], down[0][1]);
             w.player.state[4] = 0.0;
             let (mut flips, mut was, mut off) = (0, false, 0.0f32);
             let mut see = |w: &World| {
@@ -168,34 +115,13 @@ fn main() {
                 }
                 let s = &w.player.state;
                 let p = [s[0], s[2]];
-                let want = if w.underground { w.under.floor(p, s[1]).unwrap_or(f32::NAN) } else if lvl != 0.0 { w.level_y(p, s[1], 1.0).unwrap_or(f32::NAN) } else { w.ground_height(p) };
+                let want = if w.underground { w.under.floor(p, s[1]).unwrap_or(f32::NAN) } else { w.ground_height(p) };
                 let e = (want - s[1]).abs();
                 off = off.max(if e.is_nan() { 9.0 } else { e });
             };
-            let mut got = walk(&mut w, &down, dt, lift, &mut see);
-            // (a jump may take him over a rail into the next lane: he lands and finds his way from there)
-            if let Some(foot) = foot_of.filter(|_| !got && lift > 0.0 && w.underground) {
-                w.player.lift = 0.0;
-                w.player.air = false;
-                w.step(dt, 0, d);
-                let p = [w.player.state[0], w.player.state[1], w.player.state[2]];
-                let way: Vec<[f32; 2]> = std::iter::once([p[0], p[2]]).chain(w.under.route_near(p, foot, 0.35).iter().map(|p| [p[0], p[2]])).collect();
-                got = way.len() > 1 && walk(&mut w, &way, dt, 0.0, &mut see);
-            }
+            let got = walk(&mut w, &down, dt, lift, &mut see);
             let y0 = w.player.state[1];
             let under = w.underground;
-            if at_.is_some() {
-                let p = [w.player.state[0], w.player.state[2]];
-                println!("{} way {down:.1?}\n  from the street at {:.2}, got {got}, stopped at {p:.2?} y {y0:.2}", t.name, w.ground_height(down[0]));
-                for g in w.under.grid(y0).segs.iter().filter(|g| { let q = kta_core::geom::closest_on_segment(p, g[0], g[1]).0; (q[0] - p[0]).hypot(q[1] - p[1]) < 0.5 }) {
-                    println!("    wall {:.2?} to {:.2?}", g[0], g[1]);
-                }
-                let l = (down[1][0] - down[0][0]).hypot(down[1][1] - down[0][1]);
-                let f = [(down[1][0] - down[0][0]) / l, (down[1][1] - down[0][1]) / l];
-                let row: Vec<String> = (0..16).map(|k| [down[0][0] + f[0] * k as f32 * 0.3, down[0][1] + f[1] * k as f32 * 0.3]).map(|q| format!("{:.2} st {:.1?} bed {:.1?}{}", w.ground_height(q), w.under.floor(q, 0.0), w.map.streams.as_ref().and_then(|c| c.bed(q, w.map.land.as_deref())), if w.map.streams.as_ref().is_some_and(|c| c.void(q)) { " void" } else { "" })).collect();
-                println!("    ground, stair and stream bed each 0.3 m of it: {}", row.join(" | "));
-                println!("    of the street: {:?}", w.contact_at(p[0], p[1], 0.35));
-            }
             let home = got && walk(&mut w, &back, dt, 0.0, &mut see);
             let y1 = w.player.state[1];
             if !got && flips == 0 {
@@ -205,7 +131,7 @@ fn main() {
                 shut.push(format!("({:.0}, {:.0}) {}: kind:depth from 1.5 m out to 0.6 m in {}", r[0], r[1], t.name, way.join(" ")));
                 continue;
             }
-            let ok = got && under && (y0 - r[4]).abs() < 0.1 && home && !w.underground && (y1 - lvl).abs() < 0.4 && flips == 2 && off < TOL;
+            let ok = got && under && (y0 - r[4]).abs() < 0.1 && home && !w.underground && y1.abs() < 0.4 && flips == 2 && off < TOL;
             t.add(ok, || format!("exit ({:.0}, {:.0}) to {:.1}: down {got} y {y0:.2} under {under}, back {home} y {y1:.2} under {}, level changes {flips}, furthest off the floor {off:.2}", r[0], r[1], r[4], w.underground));
         }
         if !up {
@@ -225,7 +151,7 @@ fn main() {
                     let s = &w.player.state;
                     // (a wall may have moved him along the flight: the floor where he is now)
                     let f = w.under.floor([s[0], s[2]], s[1]);
-                    tally.add(w.underground && (s[1] < -0.4 || own && s[1] < -0.02) && f.is_some_and(|f| (f - s[1]).abs() < 0.1),|| format!("exit ({:.0}, {:.0}) {t} m in: under {} y {:.2}, stair {f:?}", r[0], r[1], w.underground, s[1]));
+                    tally.add(w.underground && s[1] < -0.4 && f.is_some_and(|f| (f - s[1]).abs() < 0.1),|| format!("exit ({:.0}, {:.0}) {t} m in: under {} y {:.2}, stair {f:?}", r[0], r[1], w.underground, s[1]));
                 }
             }
             for t in [subway::ENT_OPEN_LEN + 1.0, subway::ENT_OPEN_LEN + 3.0] {
@@ -239,7 +165,7 @@ fn main() {
         }
     }
     let raised: Vec<subway::Space> = w.under.spaces.iter().filter(|s| s.kind == subway::EXIT_STAIR && s.y0.max(s.y1) > 2.8).cloned().collect();
-    for s in raised.iter().filter(|_| part.0 == 0) {
+    for s in &raised {
         for k in [-0.8f32, -0.4, 0.0, 0.4, 0.8] {
             let p = s.world([0.0, s.hz * k]);
             // (a switchback's upper flight over the foot of its first one: that foot is stepped on)
@@ -264,7 +190,7 @@ fn main() {
     let mut belts = Tally::new("escalators, walkways and shafts of transfers");
     let mut asked = Tally::new("what stands there is on the station's level");
     let feats: Vec<[f32; 7]> = w.under.features.chunks(7).map(|f| [f[0], f[1], f[2], f[3], f[4], f[5], f[6]]).filter(|f| f[0] == subway::F_RIDE || f[0] == subway::F_WALKWAY).collect();
-    for f in feats.iter().filter(|_| part.0 == 0) {
+    for f in &feats {
         let (rise, hw) = if f[0] == subway::F_RIDE { (f[6], subway::RIDE_HW) } else { (0.0, f[6] * 0.5) };
         let (s, c) = f[4].sin_cos();
         let at = |u: f32, v: f32| [f[1] + u * c + v * s, f[3] - u * s + v * c];
@@ -318,7 +244,7 @@ fn main() {
         })
         .step_by(12)
         .collect();
-    for (wi, p, q, h) in decks.into_iter().filter(|_| part.0 == 0) {
+    for (wi, p, q, h) in decks {
         let l = (q[0] - p[0]).hypot(q[1] - p[1]).max(1e-3);
         let d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
         w.driving = true;

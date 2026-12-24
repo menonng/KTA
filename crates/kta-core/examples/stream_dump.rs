@@ -2,7 +2,6 @@
 //! width, pavements, flags, layer, whether they leave the ground), railway tracks, buildings and
 //! subway entrances with a corner within r of a point of the lines.
 //! stream_dump <tiles_dir> <region> <points.txt: "x z" a line, spaced under r> [r=160]
-//! with PLANS=web/public/data/stations PLANS_ALL=1 (every planned station's exits as well)
 use kta_core::{data, roadside};
 use std::collections::HashSet;
 
@@ -71,14 +70,7 @@ fn main() {
         o.push(format!("[{:.1},{:.1},{}]", e.x, e.z, e.exit_no));
     }
     // the station exits' flights: mouth first, and whether they climb
-    // (of the stations as generated and, with PLANS=<folder>, of the planned ones as well: a station's
-    // plan is switched on later, and a stream suits both)
-    let runs = |w: &kta_core::World| -> Vec<String> { w.under.exit_runs.iter().zip(&w.under.exit_paths).filter(|(_, p)| hit(p)).map(|(r, p)| format!("{{\"up\":{},\"pts\":[{}]}}", (r[4] > 0.0) as u8, pts(p))).collect() };
-    let mut exits = runs(&w);
-    if std::env::var("PLANS").is_ok_and(|p| p != "off") {
-        let more = runs(&kta_core::World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap());
-        exits.extend(more.into_iter().filter(|e| !exits.contains(e)).collect::<Vec<_>>());
-    }
+    let exits: Vec<String> = w.under.exit_runs.iter().zip(&w.under.exit_paths).filter(|(_, p)| hit(p)).map(|(r, p)| format!("{{\"up\":{},\"pts\":[{}]}}", (r[4] > 0.0) as u8, pts(p))).collect();
     println!("\"exits\":[{}],", exits.join(","));
     let rail = w.levels.rail.as_ref().unwrap();
     let piers: Vec<String> = rail.pier_columns().iter().map(|c| c.0).chain(w.levels.piers.iter().map(|p| p.p)).filter(|p| hit(&[*p])).map(|p| format!("[{:.1},{:.1}]", p[0], p[1])).collect();

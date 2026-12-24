@@ -19,7 +19,6 @@ fn main() {
         blob.extend(p);
     }
     let mut m = kta_core::data::parse(&blob).unwrap();
-    kta_core::realuse::apply(&mut m, &kta_core::realuse::for_check(&a[1], &a[2]));
     let zones = kta_core::mesh::zones(&m);
     kta_core::shopsense::tame(&mut m, &zones);
     let styles = kta_core::facade::styles(&m, &zones);

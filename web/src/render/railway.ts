@@ -1,4 +1,4 @@
-import { noMast } from './surfacecols';
+import { noMast, surfaceRows, type SurfaceRow } from './surfacecols';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { Geo, canvas, lineOf, rng, speckle, type Line } from './roadside';
@@ -351,7 +351,7 @@ function strip(G: Geo, L: Line, e0: (i: number) => [number, number], e1: (i: num
     const nx = L.nx[i], nz = L.nz[i];
     const a = G.vert(L.x[i] + nx * o0, y0 + (flat ? level(L, i, o0) : 0), L.z[i] + nz * o0, nx * no, ny, nz * no, L.s[i] / uLen, 0);
     G.vert(L.x[i] + nx * o1, y1 + (flat ? level(L, i, o1) : 0), L.z[i] + nz * o1, nx * no, ny, nz * no, L.s[i] / uLen, dl / vLen);
-    if (prev >= 0) G.quad(prev, prev + 1, a, a + 1);
+    if (prev >= 0) G.idx.push(prev, prev + 1, a, a, prev + 1, a + 1);
     prev = a;
   }
 }
@@ -384,6 +384,7 @@ export class Railway {
   private job: Generator<void, void, void> | null = null;
   stats = { tracks: 0, km: 0, fenceKm: 0, piers: 0, crossings: 0, cells: 0, built: 0, buildMs: 0 };
 
+  private stops: SurfaceRow[] = [];
   build(game: Game, scene: THREE.Scene) {
     const q = new Float32Array(2);
     this.bedAt = (x, z) => {
@@ -391,6 +392,7 @@ export class Railway {
       q[1] = z;
       return game.stream_heights(q, false)[0] || 0; // (NaN: no stream)
     };
+    this.stops = surfaceRows(game);
     const t = game.rail_tracks();
     const f = game.rail_fences();
     const p = game.rail_piers();
@@ -426,16 +428,6 @@ export class Railway {
       const spans = Array.from(t.subarray(i + 6 + np * 4, i + 6 + np * 4 + ns * 3));
       i += 6 + np * 4 + ns * 3;
       this.stats.tracks++;
-      // (where each track's middle line runs, every 1.5 m: no other track's mast stands on it)
-      for (let k = 3; k < pts.length; k += 3) {
-        const l = Math.hypot(pts[k] - pts[k - 3], pts[k + 2] - pts[k - 1]), m = Math.max(1, Math.ceil(l / 1.5));
-        for (let q = 0; q <= m; q++) {
-          const x = pts[k - 3] + ((pts[k] - pts[k - 3]) * q) / m, z = pts[k - 1] + ((pts[k + 2] - pts[k - 1]) * q) / m, c = `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
-          const o = this.middles.get(c);
-          if (o) o.push(x, z);
-          else this.middles.set(c, [x, z]);
-        }
-      }
       // cut into pieces by cell (each piece keeps its distance along the whole track); left out
       // over an elevated station, whose track bed and rails are the station's (station.ts)
       let s = 0;
@@ -552,17 +544,6 @@ export class Railway {
     return this.mats;
   }
 
-  private middles = new Map<string, number[]>();
-  /** Is (x, z) between the rails of a track (within 1.4 m of its middle line)? */
-  private onTrack(x: number, z: number): boolean {
-    const a = Math.floor(x / 4), b = Math.floor(z / 4);
-    for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
-      const o = this.middles.get(`${a + i},${b + k}`);
-      if (o) for (let q = 0; q < o.length; q += 2) if (Math.hypot(o[q] - x, o[q + 1] - z) < 1.4) return true;
-    }
-    return false;
-  }
-
   private *buildCell(cx: number, cz: number, c: Cell): Generator<void, void, void> {
     const fresh = !this.mats;
     const M = this.materials();
@@ -668,14 +649,12 @@ export class Railway {
           if (L.s[i] < next) continue;
           next += MAST_STEP;
           if (nbL(i) && nbR(i)) continue;
-          let sd = nbR(i) ? 1 : -1;
-          // (a mast that would stand in the next track goes to the other side, or is left out)
-          if (this.onTrack(L.x[i] + L.nx[i] * sd * off, L.z[i] + L.nz[i] * sd * off)) sd = -sd;
+          const sd = nbR(i) ? 1 : -1;
           const mo = sd * off;
           const yaw = Math.atan2(L.nx[i], L.nz[i]);
           const bx = L.x[i] + L.nx[i] * mo, bz = L.z[i] + L.nz[i] * mo;
           // (a station at ground level: its own roof and columns carry the wires)
-          if (noMast(bx, bz) || this.onTrack(bx, bz)) continue;
+          if (noMast(this.stops, bx, bz)) continue;
           const dy = level(L, i, mo);
           put(masts, bx, top[i] + 3.6 + dy, bz, yaw, 0.3, 7.2, 0.25);
           const span = off + (nt - 1) * SPACING * 0.5 + 1.0;

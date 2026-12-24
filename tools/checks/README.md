@@ -7,7 +7,6 @@ cd web && npm run build && npx vite preview --host 127.0.0.1 --port 5184
 node tools/checks/progs.mjs 5184 ultra 2,-1                 # 첫 화면 셰이더 프로그램 수 (낮음 110·높음 130·최상 133)
 node tools/checks/shot.mjs 5184 after ultra                 # 같은 장면 밝기 재기와 사진 (T=21 밤, VARS로 비교)
 node tools/checks/streetsim.mjs 5                          # 브라우저 없이 행인·신호·차를 같이 돌려 건넌 때와 차와 닿은 횟수 세기
-node tools/checks/horn.mjs                                 # 브라우저 없이 차와 버스 앞을 막아 서서 멈추는지, 경적이 짧게에서 길게 울리는지, 비켜 주면 다시 가는지 보기 (끝줄 ok여야 함)
 node tools/checks/lanes.mjs links                          # 브라우저 없이 차로 연결 검사: 막다른 차로·높이 튐·잘못된 차로에서 돌기 (0이어야 함). drive·fast는 달려 보고 겹침·속도, cost는 계산 시간
 node --expose-gc tools/checks/lanesame.mjs merge 3000                          # 브라우저 없이, 주어진 git 판과 지금의 차로 망·교통을 나란히 돌려 차로는 바이트, 차는 걸음마다 같은지 보고 계산 시간을 견줌
 node tools/checks/samepicture.mjs 5184 ultra 0,0 '[["street",0,0,0.6]]' 13,21   # 절약 스위치(render/savings.ts)를 켜고 끈 같은 프레임을 화소마다 견줌 (0이어야 함). ROUND=12는 한 자리에서 열두 방향
@@ -26,7 +25,6 @@ node tools/checks/signcheck.mjs 0,0,1                       # 간판이 달 수 
 
 node tools/checks/slopecheck.mjs 2,-1,1                      # 비탈에서 벽에 붙은 간판·셔터·외벽 부품이 벽을 따르는지 (브라우저 없이 5초, 고친 뒤 모두 >0.3 m가 1.2 % 이하)
 node tools/checks/streamcut.mjs 5173 -3,7                     # 하천 위 거리가 구간마다 열려 있는지 화면 픽셀로 봄 (가까이 1 m 창·멀리 4 m 창, 이동 직후 몇 프레임 만에 열리는지. 끝줄 ok여야 함. -1,-2는 불광천·홍제천, -4,2는 안양천)
-node tools/checks/streamsteps.mjs                             # 하천을 짓는 한 걸음마다 걸리는 시간 (브라우저 없이. 3 ms 넘는 걸음 수로 끝남, 기계가 바쁘면 몇 개가 넘을 수 있음. 한강에 맞춰 자르는 걸음은 재지 않음)
 ```
 
 - `KTA_GPU=1`이면 진짜 그래픽 카드로 창을 띄워 그립니다(내 PC). 없으면 소프트웨어 렌더러입니다.

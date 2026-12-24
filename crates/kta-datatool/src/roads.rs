@@ -764,7 +764,7 @@ pub fn patch_roadgaps(args: &[String]) {
             }
             let pts: Vec<P2> = ids.iter().map(|r| nodes[r]).collect();
             let w = OsmWay { id: n.attribute("id").and_then(|v| v.parse().ok()).unwrap_or(0), tags, pts };
-            if ids.len() >= 2 && !OWN_WAYS.iter().any(|o| o.0 == w.id) && !w.tunnel() && w.tag("area") != "yes" && road_kind(w.tag("highway")) != 0 {
+            if ids.len() >= 2 && !w.tunnel() && w.tag("area") != "yes" && road_kind(w.tag("highway")) != 0 {
                 ways.push(w);
                 refs.push(ids);
             }
@@ -1203,54 +1203,6 @@ pub fn patch_roadjoins(args: &[String]) {
     let (man_path, man_txt, t, mut tiles) = read_tiles(dir, &args[3]);
     let n = join_ends(&mut tiles, true);
     eprintln!("{n} road ends on another road's line joined to it");
-    if !args.iter().any(|a| a == "--dry") {
-        write_tiles(dir, &man_path, &man_txt, &tiles, t);
-    }
-}
-
-/// Ways that a hand-built site draws itself, so they are not streets of the map: (way, a point on
-/// it). The driving ramps before 국회의사당 and the bridge between them are part of its model.
-const OWN_WAYS: [(i64, P2); 3] = [(639689392, [-998.6, 2895.6]), (639689395, [-957.5, 2863.0]), (639689397, [-916.0, 2830.5])];
-/// Streets a hand-built site leaves open where OSM has a tunnel (points, width; one way): under
-/// that bridge.
-const OWN_LINKS: [(&[P2], f32); 1] = [(&[[-933.0, 2855.0], [-970.0, 2885.0]], 3.0)];
-
-/// `kta-datatool --patch-ownways <tiles_dir> <region>`: takes `OWN_WAYS` out of the tiles and joins
-/// the streets of `OWN_LINKS`. Running it again changes nothing.
-pub fn patch_ownways(args: &[String]) {
-    let dir = std::path::Path::new(&args[2]);
-    let (man_path, man_txt, t, mut tiles) = read_tiles(dir, &args[3]);
-    let (mut out, mut add) = (0, 0);
-    for (_, _, m) in tiles.iter_mut() {
-        m.road_ext.resize(m.roads.len(), RoadExt::default());
-        let keep: Vec<bool> = m
-            .roads
-            .iter()
-            .map(|r| r.kind & !ONEWAY == road::SERVICE && r.pts.len() == 2)
-            .zip(&m.roads)
-            .map(|(service, r)| !(service && OWN_WAYS.iter().any(|w| dist2(closest_on_segment(w.1, r.pts[0], r.pts[1]).0, w.1) < 1.0)))
-            .collect();
-        out += keep.iter().filter(|k| !**k).count();
-        let mut k = keep.iter();
-        m.roads.retain(|_| *k.next().unwrap());
-        let mut k = keep.iter();
-        m.road_ext.retain(|_| *k.next().unwrap());
-    }
-    for (pts, width) in OWN_LINKS {
-        // its ends are the ends of the streets there
-        let end = |p: P2| tiles.iter().flat_map(|t| t.2.roads.iter()).flat_map(|r| [r.pts[0], *r.pts.last().unwrap()]).filter(|q| dist2(*q, p) < 4.0).min_by(|a, b| dist2(*a, p).total_cmp(&dist2(*b, p))).unwrap_or(p);
-        let pts: Vec<P2> = pts.iter().map(|&p| end(p)).collect();
-        if tiles.iter().any(|t| t.2.roads.iter().any(|r| r.pts.len() == 2 && dist2(r.pts[0], pts[0]) < 0.1 && dist2(r.pts[1], pts[1]) < 0.1)) {
-            continue;
-        }
-        let at = ((pts[0][0] / t).floor() as i32, (pts[0][1] / t).floor() as i32);
-        if let Some(q) = tiles.iter_mut().find(|q| q.0 == at) {
-            q.2.roads.push(data::Road { pts, kind: road::SERVICE | ONEWAY, width, name: 0 });
-            q.2.road_ext.push(RoadExt { flags: ext::KNOWN, ..RoadExt::default() });
-            add += 1;
-        }
-    }
-    eprintln!("{out} streets out that a hand-built site draws itself, {add} joined under one");
     if !args.iter().any(|a| a == "--dry") {
         write_tiles(dir, &man_path, &man_txt, &tiles, t);
     }

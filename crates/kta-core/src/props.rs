@@ -15,7 +15,7 @@ use crate::cellgrid::CellGrid;
 use crate::data::{kind, road, MapData, ONEWAY};
 use crate::geom::{centroid, closest_on_segment, point_in_polygon, signed_area, FastMap, P2};
 use std::collections::{HashMap, HashSet};
-use crate::subway::{ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
+use crate::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
 pub const CELL: f32 = 128.0;
 
 pub type Key = (i32, i32);
@@ -592,10 +592,6 @@ impl PtGrid {
     }
 }
 
-/// The forecourt of the National Assembly (its lawns, the way between them and the drives in front):
-/// no car is left at the kerb there, as photographs show.
-const FORECOURT: [P2; 4] = [[-878.2, 3125.8], [-720.8, 3002.4], [-883.2, 2795.5], [-1040.5, 2918.9]];
-
 /// Side (m) of a downtown cell (`Downtown`).
 pub const DT_CELL: f32 = 100.0;
 /// Cells either way that count towards a cell's share (5 x 5 cells: a 500 m square).
@@ -748,8 +744,6 @@ pub struct PropIndex {
     /// Bus stops.
     stops: PtGrid,
     pub downtown: Downtown,
-    /// Where no utility pole stands (`MapData::grounds`).
-    pub grounds: crate::realuse::Areas,
     /// The style of the named avenue nearest each spot (crate::streets).
     pub streets: crate::streets::StreetStyles,
 }
@@ -808,7 +802,7 @@ impl PropIndex {
                 }
             }
         }
-        PropIndex { road_grid, road_segs, bld_grid, bld_box, over, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), grounds: crate::realuse::Areas::new(&m.grounds), streets: crate::streets::StreetStyles::new(m) }
+        PropIndex { road_grid, road_segs, bld_grid, bld_box, over, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), streets: crate::streets::StreetStyles::new(m) }
     }
 
     /// Approximate bytes held.
@@ -1178,9 +1172,8 @@ impl EntCells {
         let mut ent_cells: FastMap<(i32, i32), Vec<(P2, f32, f32, f32)>> = FastMap::default();
         for (i, e) in m.entrances.iter().enumerate() {
             let rects: Vec<(P2, f32, f32, f32)> = match m.up_exits.iter().find(|u| u.i == i) {
-                Some(_) if m.plans.as_ref().is_some_and(|p| p.up_rects(i).is_some()) => m.plans.as_ref().unwrap().up_rects(i).unwrap(),
                 Some(u) => crate::subway::up_footprint(e, u.yaw, u.y, u.turn).iter().map(|s| (s.c, s.yaw, s.hx - ENT_WALL, s.hz - ENT_WALL)).collect(),
-                None => vec![([e.x, e.z], e.yaw, m.exit_half(i), ENT_OPEN_LEN * 0.5)],
+                None => vec![([e.x, e.z], e.yaw, ENT_HALF_W, ENT_OPEN_LEN * 0.5)],
             };
             for r in rects {
                 let c = r.0;
@@ -1345,13 +1338,13 @@ impl Props {
             let (sn, cs) = e.yaw.sin_cos();
             let ax = [cs, -sn];
             let az = [sn, cs];
-            let (hz, hw) = (ENT_OPEN_LEN * 0.5, m.exit_half(i));
+            let hz = ENT_OPEN_LEN * 0.5;
             for sx in [-1.0f32, 1.0] {
-                let o = sx * (hw + ENT_WALL * 0.5);
+                let o = sx * (ENT_HALF_W + ENT_WALL * 0.5);
                 p.obstacle([e.x + ax[0] * o, e.z + ax[1] * o], e.yaw, ENT_WALL * 0.5, hz, ENT_PARAPET);
             }
             let o = hz + ENT_WALL * 0.5;
-            p.obstacle([e.x + az[0] * o, e.z + az[1] * o], e.yaw, hw + ENT_WALL, ENT_WALL * 0.5, ENT_PARAPET);
+            p.obstacle([e.x + az[0] * o, e.z + az[1] * o], e.yaw, ENT_HALF_W + ENT_WALL, ENT_WALL * 0.5, ENT_PARAPET);
         }
         p.ix = ix;
         p.ents = ents;
@@ -2306,15 +2299,11 @@ impl Props {
                         }
                         let inward = [-nrm[0], -nrm[1]];
                         self.cyl([q[0], 0.0, q[1]], 0.09, 8.2, 6, tx(0x4a4f55, tl::LAMPPOST));
-                        // (on a bridge over the river it goes up with the deck, nothing of it below)
-                        let up = m.river_deck(q);
-                        if up < 1.0 {
-                            self.obstacle(q, yaw_of(inward), 0.1, 0.1, 8.0);
-                        }
+                        self.obstacle(q, yaw_of(inward), 0.1, 0.1, 8.0);
                         self.bx([q[0] + inward[0] * 0.9, 8.05, q[1] + inward[1] * 0.9], yaw_of(inward), [0.08, 0.1, 1.8], tx(0x4a4f55, tl::LAMPPOST));
                         let hp = [q[0] + inward[0] * 1.75, q[1] + inward[1] * 1.75];
                         self.bx([hp[0], 7.9, hp[1]], yaw_of(inward), [0.32, 0.12, 0.62], glow(0xfff1d0));
-                        self.lamps.extend_from_slice(&[hp[0], hp[1], 7.9 + if up > 0.3 { up } else { 0.0 }]);
+                        self.lamps.extend_from_slice(&[hp[0], hp[1], 7.9]);
                     }
                 }
                 // Telecom / power cabinets on the pavement, facing the road.
@@ -2365,7 +2354,6 @@ impl Props {
                 let mut poles: Vec<(P2, P2)> = Vec::new();
                 walk(27.0, 5.0, &mut |p, dir| poles.push((p, dir)));
                 let mut placed: Vec<(P2, P2, f32)> = Vec::new();
-                let mut bare = 0u32;
                 for &(p, dir) in &poles {
                     let mut ok = None;
                     for sd in [side, -side] {
@@ -2384,20 +2372,6 @@ impl Props {
                             // and equipment draws below), so its parked cars stay where they were.
                             rng.f();
                             rng.f();
-                            continue;
-                        }
-                        if ix.grounds.holds(q) {
-                            // Nor on the grounds of a public body, a campus, a palace, a park, or
-                            // on a square: a lamp post stands where every other pole would.
-                            rng.f();
-                            rng.f();
-                            bare += 1;
-                            if bare % 2 == 1 {
-                                self.cyl([q[0], 0.0, q[1]], 0.07, 4.2, 6, tx(0x2f3438, tl::LAMPPOST));
-                                self.obstacle(q, 0.0, 0.08, 0.08, 4.0);
-                                self.ico([q[0], 4.4, q[1]], 0.0, [0.5, 0.5, 0.5], glow(0xffe2b0));
-                                self.lamps.extend_from_slice(&[q[0], q[1], 4.4]);
-                            }
                             continue;
                         }
                         // A cabinet at the foot of some poles.
@@ -2454,15 +2428,11 @@ impl Props {
                         placed.push((q, across, top));
                     }
                 }
-                // (a span over such grounds, by its middle line and both arms)
-                let over = |a: P2, b: P2, aa: P2| {
-                    [0.25, 0.5, 0.75].iter().any(|t| [-0.75, 0.0, 0.2, -0.25, 0.75].iter().any(|l| ix.grounds.holds([a[0] + (b[0] - a[0]) * t + aa[0] * l, a[1] + (b[1] - a[1]) * t + aa[1] * l])))
-                };
                 for w in placed.windows(2) {
                     let (a, aa, ta) = w[0];
                     let (b, _, tb) = w[1];
                     let span = crate::geom::dist2(a, b).sqrt();
-                    if span > 45.0 || over(a, b, aa) {
+                    if span > 45.0 {
                         continue;
                     }
                     // 22.9 kV conductors on the insulators of each pole's arm (0.25 m under its
@@ -2514,7 +2484,7 @@ impl Props {
                 // Service drops to nearby buildings.
                 for &(q, _, _) in &placed {
                     if rng.f() < 0.55 {
-                        if let Some((wp, wn)) = ctx.wall_near(q, 14.0).filter(|(wp, _)| ![1.0, 0.5].iter().any(|t| ix.grounds.holds([q[0] + (wp[0] - q[0]) * t, q[1] + (wp[1] - q[1]) * t]))) {
+                        if let Some((wp, wn)) = ctx.wall_near(q, 14.0) {
                             let pa = [q[0], LV_LINE_Y, q[1]];
                             let pb = [wp[0] + wn[0] * 0.05, 6.2, wp[1] + wn[1] * 0.05];
                             self.wire(pa, pb, 0.5, 6);
@@ -2594,7 +2564,7 @@ impl Props {
                         if (lot as f32 / u32::MAX as f32) < if sd == main_side { PARK_MAIN } else { PARK_OTHER } {
                             let (_, _, hl, off0, q0, look) = car_at(&mut Rng::new(lot), half, p, dir, sd);
                             // (nor in the lanes of a main road alongside: the traffic there does not see parked cars)
-                            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) || crate::geom::point_in_polygon(q0, &FORECOURT) {
+                            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) {
                                 continue;
                             }
                             // Not at a bend of the street: there a car lined up with one leg stands across the
@@ -3530,7 +3500,6 @@ mod tests {
                     seed: (seed >> 4) as u16,
                     shop: seed % 5 < 2,
                     grounds: 0,
-                    real: 0,
                 });
             }
         }

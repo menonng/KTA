@@ -1,0 +1,7 @@
+이촌, 경의중앙 half joined to the line 4 plan (key ichon)
+FORM two SIDE platforms, two tracks between them, no passing tracks. South = No. 1 (용산), north = No. 2 (서빙고). OSM has the numbers the wrong way round.
+OSM platforms 405493980 (north), 405493981 (south), tracks 405575390 and 405486067, free passage 1469006169, exit 4 node 3403175978. No station building over ground.
+MAPS KRIC KR_K4_0477 (station.kric.go.kr) and Seoul Metro m112: free passage and paid passage under the tracks, an escalator + a stair to each platform, three lifts; lift list: doors 4-1 (to 용산) and 5-4 (to 서빙고), third one beside exit 4.
+PHOTOGRAPHS 14 looked at, 6 of them of this half (S/surface-research/photos/ichon c00-c03, S/stationlook/ref3/이촌 02 03; rest line 4). Fewer than ten for this half: no more were found.
+LOOK roof: pale green steel, lean-to on one row of posts, strip lamps; posts: pale green square steel with a yellow band, at the back; back: open railing and fence, trees and flats behind; floor: light grey tiles, yellow tactile strip; screen doors: YES, white/grey, half open above, green line stripe; signs: blue KORAIL board, white letters, yellow arrow; exit 4: wide brick mouth, blue sign band, under a street market. A long glazed roof is seen from the street on the north side.
+ESTIMATED all heights; canopy 4.6 m and its ends; hall and passage floor -3.2 m; flight widths; post spacing 10 m; gate lanes.

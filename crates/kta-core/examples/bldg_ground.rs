@@ -168,7 +168,7 @@ fn main() {
         w.set_terrain(Terrain::from_bin(&std::fs::read(f).unwrap()).unwrap());
         let pl = w.plinths();
         let (mut area, mut walls, mut tallest) = (0.0f32, 0, 0.0f32);
-        for q in pl.chunks(7) {
+        for q in pl.chunks(6) {
             let l = (q[2] - q[0]).hypot(q[3] - q[1]);
             walls += 1;
             area += l * -q[5];

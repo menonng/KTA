@@ -20,19 +20,8 @@ use crate::complex;
 use crate::data::{grounds, kind, Building, MapData, Sign};
 use crate::geom::{point_in_polygon, FastMap, P2};
 use crate::mesh::zone;
-use crate::realuse::{self, class};
 
 const C: f32 = 24.0;
-
-/// The share of its street front the map's own shops must take for a public building, a car park or
-/// a hotel to keep them.
-const MAPPED_FRONT: f32 = 1.0 / 3.0;
-
-/// A building of a use of its own, no place of trade: public, a station, a works or a warehouse.
-/// It never has a made-up shop.
-pub fn own_use(b: &Building) -> bool {
-    matches!(b.kind, kind::PUBLIC | kind::TRANSPORT | kind::INDUSTRIAL) || (b.real != class::NONE && !realuse::trade(b.real))
-}
 
 /// A fixed draw 0..1 for a building: the same on every map cut (its first corner and seed).
 fn draw(b: &Building, salt: u32) -> f32 {
@@ -62,7 +51,7 @@ fn keep_share(k: u8, z: u8, main: bool) -> f32 {
 
 /// The wall of `b` a sign hangs on (or stands before): its index, the sign's place along it (m)
 /// and the wall's length.
-pub fn wall_of(s: &Sign, b: &Building) -> Option<(usize, f32, f32)> {
+fn wall_of(s: &Sign, b: &Building) -> Option<(usize, f32, f32)> {
     let (sn, cs) = s.yaw.sin_cos();
     let across = (s.vertical || s.mount == 4 || s.mount == 3) && s.mount != 5;
     let nrm = if across { [cs, -sn] } else { [sn, cs] };
@@ -157,7 +146,7 @@ fn drop_on(m: &mut MapData, list: &[(u32, Leave)]) -> usize {
 pub fn tame(m: &mut MapData, zones: &[u8]) -> (usize, usize) {
     // the shop buildings of doubtful standing, on a grid
     let mut cells: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
-    let doubtful = |b: &Building| b.pts.len() >= 3 && (b.shop || b.grounds != grounds::NONE || (b.real != class::NONE && !realuse::trade(b.real))) && (b.real == class::HOTEL || !matches!(b.kind, kind::COMMERCIAL | kind::OFFICE | kind::APARTMENT));
+    let doubtful = |b: &Building| b.pts.len() >= 3 && (b.shop || b.grounds != grounds::NONE) && !matches!(b.kind, kind::COMMERCIAL | kind::OFFICE | kind::APARTMENT | kind::INDUSTRIAL);
     for (bi, b) in m.buildings.iter().enumerate() {
         if doubtful(b) {
             cells_of(b, 1.5, |c| cells.entry(c).or_default().push(bi as u32));
@@ -168,7 +157,6 @@ pub fn tame(m: &mut MapData, zones: &[u8]) -> (usize, usize) {
     }
     // whose each sign is, and those with a shop the map has
     let mut mapped = vec![false; m.buildings.len()];
-    let mut width = vec![0.0f32; m.buildings.len()];
     let mut whose: Vec<(u32, bool)> = Vec::with_capacity(m.signs.len());
     for s in &m.signs {
         let mut on = (u32::MAX, false);
@@ -177,7 +165,6 @@ pub fn tame(m: &mut MapData, zones: &[u8]) -> (usize, usize) {
                 // (what stands at a made-up front's door goes with it: only fascias stay)
                 let real = s.mount == 0 && !s.vertical && s.y <= 4.6 && s.h >= 0.5 && !made_up(s, along, len);
                 mapped[bi as usize] |= real;
-                width[bi as usize] += if real { s.w } else { 0.0 };
                 on = (bi, real);
                 break;
             }
@@ -194,12 +181,8 @@ pub fn tame(m: &mut MapData, zones: &[u8]) -> (usize, usize) {
         }
         let leave = if b.grounds != grounds::NONE {
             Some(Leave::Nothing)
-        } else if own_use(b) || b.real == class::HOTEL {
-            // (a café in a hospital's corner is inside: the whole street front is a row of shops
-            // only where the map's own shops line a third of it)
-            let n = b.pts.len();
-            let front: f32 = (0..n).filter(|&i| b.street.get(i).copied().unwrap_or(false)).map(|i| crate::geom::dist2(b.pts[i], b.pts[(i + 1) % n]).sqrt()).sum();
-            Some(if mapped[bi] && !realuse::shut(b.real) && width[bi] >= front * MAPPED_FRONT { Leave::Mapped } else { Leave::Nothing })
+        } else if b.kind == kind::PUBLIC || b.kind == kind::TRANSPORT {
+            Some(if mapped[bi] { Leave::Mapped } else { Leave::Nothing })
         } else if mapped[bi] {
             None
         } else {
@@ -272,19 +255,7 @@ pub mod site {
 /// The buildings the overlays change after loading (the flat lists of World::set_complexes,
 /// set_uses and set_campus), as `site` values, and their signs taken off the map.
 pub fn sites(m: &mut MapData, complexes: &[f32], uses: &[f32], campus: &[f32]) -> Vec<u8> {
-    // public buildings, stations, works: nothing but the shops the map has on their ground floor;
-    // a hotel or a department store has its own name on the wall, not its tenants' boards
-    let mut out: Vec<u8> = m
-        .buildings
-        .iter()
-        .map(|b| match b.real {
-            class::HOTEL | class::STORE if b.shop => site::GROUND,
-            class::HOTEL => site::BARE,
-            _ if own_use(b) && b.shop => site::GROUND,
-            _ if own_use(b) => site::BARE,
-            _ => site::FREE,
-        })
-        .collect();
+    let mut out = vec![site::FREE; m.buildings.len()];
     let list = complex::parse_flat(complexes);
     let ix = complex::index_for(m, &list);
     for c in &list {
@@ -337,12 +308,6 @@ pub fn sites(m: &mut MapData, complexes: &[f32], uses: &[f32], campus: &[f32]) -
             out[bi as usize] = site::BARE;
         }
     }
-    // the walls of a station at ground level
-    for (i, b) in m.buildings.iter().enumerate() {
-        if b.pts.len() > 2 && m.bare.iter().any(|p| crate::geom::dist2(*p, b.pts[0]) < 500.0 * 500.0 && point_in_polygon(*p, &b.pts)) {
-            out[i] = site::BARE;
-        }
-    }
     let list: Vec<(u32, Leave)> = out.iter().enumerate().filter(|(_, &v)| v != site::FREE).map(|(i, &v)| (i as u32, if v == site::BARE { Leave::Nothing } else { Leave::Ground })).collect();
     drop_on(m, &list);
     out
@@ -373,20 +338,14 @@ mod tests {
         // a house with a shop of the map's, off the bays
         m.buildings.push(house(5000.0, kind::RESIDENTIAL, 7));
         m.signs.push(fascia(5004.6, 8.4));
-        // a public building whose mapped shop takes over a third of its front, with one made-up
-        // bay; a second one with a kiosk in a corner; a police station (no shop, whatever is in it)
+        // a government office: one mapped shop and one made-up bay
         m.buildings.push(house(5100.0, kind::PUBLIC, 7));
-        m.signs.push(fascia(5102.6, 4.4));
+        m.signs.push(fascia(5102.6, 3.4));
         m.signs.push(fascia(5109.0, 5.55));
-        m.buildings.push(house(5200.0, kind::PUBLIC, 7));
-        m.signs.push(fascia(5202.6, 2.4));
-        m.buildings.push(Building { real: class::POLICE, ..house(5300.0, kind::PUBLIC, 7) });
-        m.signs.push(fascia(5302.6, 8.4));
         let z = vec![zone::RESIDENTIAL; m.buildings.len()];
         let (n, gone) = tame(&mut m, &z);
-        assert!(!m.buildings[202].shop && !m.buildings[203].shop && !m.signs.iter().any(|s| s.x > 5200.0));
-        assert!(n > 172 && n < 200, "{n} of 200 lose their shops");
-        assert_eq!(gone, (n - 2) * 2 + 3);
+        assert!(n > 170 && n < 198, "{n} of 200 lose their shops");
+        assert_eq!(gone, n * 2 + 1);
         assert!(m.buildings[200].shop && m.signs.iter().any(|s| s.x == 5004.6));
         assert!(m.signs.iter().any(|s| s.x == 5102.6) && !m.signs.iter().any(|s| s.x == 5109.0));
     }

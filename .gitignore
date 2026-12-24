@@ -32,4 +32,3 @@ __pycache__/
 # 서쪽 확장(영등포·용산·은평) 원자료와 그 파생물: tools/world/fetch_extent.py, docs/implementation-plan.md 3.4.4
 /data-src/osm/world.osm
 /data-src/osm/world_subway.json
-/data-src/station-maps/

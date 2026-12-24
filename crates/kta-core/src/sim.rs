@@ -416,8 +416,6 @@ pub struct Crowd {
     pub out: Vec<f32>,
     agents: Vec<Agent>,
     paths: Vec<Vec<P2>>,
-    /// The map's road each path is.
-    roads: Vec<u32>,
     /// Paths from here on lie on the streams' terraces (crate::channel).
     low_from: usize,
     widths: Vec<f32>,
@@ -615,7 +613,6 @@ fn scell(p: P2) -> (i32, i32) {
 impl Crowd {
     pub fn new(m: &MapData, count: usize, seed: u32) -> Crowd {
         let mut paths = Vec::new();
-        let mut path_roads = Vec::new();
         let mut widths = Vec::new();
         // Which pavement a main-road path has: 0 both, -1 the right only, 1 the left only.
         let mut right_only = Vec::new();
@@ -636,7 +633,6 @@ impl Crowd {
                 continue;
             }
             paths.push(r.pts.clone());
-            path_roads.push(ri as u32);
             widths.push(if main { r.width * 0.5 + 1.5 } else { (r.width * 0.5 - 0.6).max(0.0) });
             right_only.push(if main && !(l && rt) { if rt { -1i8 } else { 1 } } else { 0 });
             kinds.push(base);
@@ -799,7 +795,6 @@ impl Crowd {
             out,
             agents,
             paths,
-            roads: path_roads,
             low_from,
             widths,
             right_only,
@@ -882,11 +877,6 @@ impl Crowd {
         // (they meet out of sight)
         a.away = true;
         true
-    }
-
-    /// The road agent `i` walks along.
-    pub fn road_of(&self, i: usize) -> Option<usize> {
-        self.agents.get(i).and_then(|a| self.roads.get(a.path)).map(|&r| r as usize)
     }
 
     /// Agent `i` leaves the street for `secs` seconds (game code draws and moves the person

@@ -19,12 +19,10 @@ import { Geo, lineOf, sweep, JERSEY, barrierTexture, canvas, rng, tex, speckle }
 import { applyChannelMask, channelSource, setChannelHook } from './streetstyle';
 
 type Game = {
-  stream_heights(xz: Float32Array, stairs: boolean): Float32Array;
   road_levels(): Float32Array;
   road_count(): number;
   level_walls(): Float32Array;
   level_piers(): Float32Array;
-  river_decks(): Uint32Array;
   minimap_roads(): Float32Array;
   level_y(x: number, z: number, y: number, tol: number): number;
 };
@@ -47,9 +45,6 @@ const SINK = -0.19;
 const ROOT = 0.4;
 /** Tunnel clear height (m). */
 const TUNNEL_H = 5.2;
-/** Covered drives a landmark's own model builds (x, z, reach in metres): only the road is laid there,
- * no lining (its roof came up through the National Assembly's front platform). */
-const OWN_COVER: [number, number, number][] = [[-952, 2869.8, 12]];
 /** Cut mask window: texels a side and metres a texel. */
 const MASK_N = 512;
 const MASK_CELL = 1.0;
@@ -196,7 +191,7 @@ function strip(G: Geo, ax: number[], ay: number[], az: number[], bx: number[], b
     const [nx, ny, nz] = n(i);
     const a = G.vert(ax[i], ay[i], az[i], nx, ny, nz, s / uLen, ay[i] / vLen);
     G.vert(bx[i], by[i], bz[i], nx, ny, nz, s / uLen, by[i] / vLen);
-    if (prev >= 0) G.quad(prev, prev + 1, a, a + 1);
+    if (prev >= 0) G.idx.push(prev, prev + 1, a, a, prev + 1, a + 1);
     prev = a;
   }
 }
@@ -260,8 +255,6 @@ export class Overpass {
       profs.push(p);
     }
     const profiled = new Set(profs.map((p) => p.wi));
-    // (the bridges over the Han: drawn whole by render/hanriver.ts)
-    const river = new Set(game.river_decks());
     // Every carriageway off the ground by cell, with its heights: what an edge runs beside.
     const RC = 24;
     const raised = new Map<number, number[]>();
@@ -385,7 +378,7 @@ export class Overpass {
       const pts = Array.from(walls.subarray(i + 3, i + 3 + n * 3));
       i += 3 + n * 3;
       // (a covered tunnel has its lining: nothing of it stands in the street above)
-      if (n < 2 || way >= nr || river.has(way)) continue;
+      if (n < 2 || way >= nr) continue;
       const L = lineOf(pts, side);
       const mid = Math.floor(n / 2);
       const c = cellOf(L.x[mid], L.z[mid]);
@@ -411,52 +404,10 @@ export class Overpass {
       }
     }
 
-    // Where tunnels run into each other they are one hall: no lining of one stands across the other
-    // (the core has no wall there either). Their segments by 32 m cell.
-    const bores = new Map<string, [Prof, number][]>();
-    for (const p of profs) {
-      if (p.wi < nr) continue;
-      for (let k = 0; k + 1 < p.x.length; k++) {
-        const r = p.half + 1, lo = (a: number, b: number) => Math.floor((Math.min(a, b) - r) / 32), hi = (a: number, b: number) => Math.floor((Math.max(a, b) + r) / 32);
-        for (let i = lo(p.x[k], p.x[k + 1]); i <= hi(p.x[k], p.x[k + 1]); i++)
-          for (let j = lo(p.z[k], p.z[k + 1]); j <= hi(p.z[k], p.z[k + 1]); j++) {
-            const l = bores.get(`${i},${j}`);
-            if (l) l.push([p, k]);
-            else bores.set(`${i},${j}`, [[p, k]]);
-          }
-      }
-    }
-    // (each tunnel's place in the order of floors and roofs: one none of its neighbours has)
-    const beds = new Map<number, Set<number>>(), plyOf = new Map<number, number>();
-    for (const l of bores.values()) {
-      const ids = new Set(l.map(([p]) => p.wi));
-      for (const i of ids) {
-        const b = beds.get(i) ?? new Set<number>();
-        ids.forEach((j) => b.add(j));
-        beds.set(i, b);
-      }
-    }
-    for (const [i, near] of beds) {
-      const used = new Set([...near].map((j) => plyOf.get(j)));
-      let k = 0;
-      while (used.has(k)) k++;
-      plyOf.set(i, k);
-    }
-    const inBore = (p: Prof, x: number, z: number, y: number) => {
-      for (const [o, k] of bores.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) ?? []) {
-        if (o === p) continue;
-        const vx = o.x[k + 1] - o.x[k], vz = o.z[k + 1] - o.z[k], l2 = vx * vx + vz * vz;
-        const t = ((x - o.x[k]) * vx + (z - o.z[k]) * vz) / (l2 || 1);
-        if (l2 < 1e-4 || t < 0 || t > 1 || Math.abs(o.y[k] + (o.y[k + 1] - o.y[k]) * t - y) > 4) continue;
-        if (Math.hypot(x - o.x[k] - vx * t, z - o.z[k] - vz * t) < o.half + 0.4) return true;
-      }
-      return false;
-    };
-
     // Slab undersides, cuttings and tunnels from the profiles.
     for (const p of profs) {
       const n = p.x.length;
-      if (n < 2 || river.has(p.wi)) continue;
+      if (n < 2) continue;
       const tunnel = p.wi >= nr;
       const tx: number[] = [], tz: number[] = [];
       for (let k = 0; k < n; k++) {
@@ -468,38 +419,21 @@ export class Overpass {
       const off = (k: number, o: number): [number, number] => [p.x[k] + tz[k] * o, p.z[k] - tx[k] * o];
       const W = p.half + WALL_OUT + 0.3;
       if (tunnel) {
-        // under a stream's channel the lining keeps a metre below the bed (nobody drives in there);
-        // a short piece wholly inside an opening is the channel itself: nothing of it is drawn
-        const bed = game.stream_heights(new Float32Array(p.x.flatMap((x, k) => [x, p.z[k]])), false);
-        const wet = p.x.map((_, k) => Number.isFinite(bed[k]));
-        const long = p.x.reduce((s, x, k) => (k ? s + Math.hypot(x - p.x[k - 1], p.z[k] - p.z[k - 1]) : 0), 0);
-        if (long < 80 && wet.filter(Boolean).length * 2 >= n) continue;
-        const Y = Array.from(p.y, (y, k) => (wet[k] ? Math.min(y, bed[k] - TUNNEL_H - 1) : y));
         this.stats.tunnels++;
         const c = cellOf(p.x[n >> 1], p.z[n >> 1]);
         const H = p.half + 0.6;
         const L = (o: number) => [Array.from({ length: n }, (_, k) => off(k, o)[0]), Array.from({ length: n }, (_, k) => off(k, o)[1])];
         const [lx, lz] = L(H), [rx, rz] = L(-H);
-        // (floors and roofs that overlap lie a few millimetres apart, or they would flicker)
-        const ply = (plyOf.get(p.wi) ?? 0) * 0.006;
-        const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y) => y + TUNNEL_H - ply);
+        const floor = p.y.map((y) => y + 0.07), roof = p.y.map((y) => y + TUNNEL_H);
         // road (seen from above), walls and ceiling (seen from inside)
         strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1);
-        if (OWN_COVER.some(([x, z, r]) => p.x.some((q, k) => k > 0 && k < n - 1 && Math.hypot(q - x, p.z[k] - z) < r) || Math.hypot((p.x[0] + p.x[n - 1]) / 2 - x, (p.z[0] + p.z[n - 1]) / 2 - z) < r)) continue;
-        for (const [wx, wz, sd] of [[lx, lz, -1], [rx, rz, 1]] as const)
-          for (let a = 0; a + 1 < n; a++) {
-            let b = a;
-            while (b + 1 < n && !inBore(p, (wx[b] + wx[b + 1]) / 2, (wz[b] + wz[b + 1]) / 2, (Y[b] + Y[b + 1]) / 2)) b++;
-            if (b === a) continue;
-            const cut = (l: number[]) => l.slice(a, b + 1);
-            strip(c.lining, cut(wx), cut(floor), cut(wz), cut(wx), cut(roof), cut(wz), (k) => [sd * tz[a + k], 0, -sd * tx[a + k]], 4, TUNNEL_H);
-            a = b;
-          }
+        strip(c.lining, lx, floor, lz, lx, roof, lz, (k) => [-tz[k], 0, tx[k]], 4, TUNNEL_H);
+        strip(c.lining, rx, roof, rz, rx, floor, rz, (k) => [tz[k], 0, -tx[k]], 4, TUNNEL_H);
         strip(c.lining, lx, roof, lz, rx, roof, rz, () => [0, -1, 0], 4, 4);
         // portal headwalls above the mouths that are shallow enough to have an open approach
         for (const k of [0, n - 1]) {
-          const y = Y[k];
-          if (wet[k] || y + TUNNEL_H > -0.3) continue;
+          const y = p.y[k];
+          if (y + TUNNEL_H > -0.3) continue;
           const yaw = Math.atan2(tx[k], tz[k]);
           box(c.retain, p.x[k], (y + TUNNEL_H + 0.3) / 2, p.z[k], 2 * H + 1.2, -(y + TUNNEL_H) + 0.3, 0.8, yaw, 1.5);
         }
@@ -657,8 +591,7 @@ export class Overpass {
       }
       if (s === 2) {
         const [ax, az] = off(k, W), [bx, bz] = off(k, -W), [cx, cz] = off(k + 1, W), [dx, dz] = off(k + 1, -W);
-        // (as the tunnels' roofs: neighbouring decks' slabs overlap)
-        const ply = (p.wi % 5) * 0.006, y0 = h0 - SOFF(h0) + ply, y1 = h1 - SOFF(h1) + ply;
+        const y0 = h0 - SOFF(h0), y1 = h1 - SOFF(h1);
         strip(c.deck, [ax, cx], [y0, y1], [az, cz], [bx, dx], [y0, y1], [bz, dz], () => [0, -1, 0], 4, 4);
         this.stats.decks++;
       }

@@ -1,0 +1,8 @@
+서빙고 (key seobinggo)
+FORM two ISLANDS, four tracks: | [3·1] | | [2·4] |. Trains stop on the INNER pair only (1 용문, 2 용산); the outer faces 3 and 4 are passing tracks with a low railing, no doors there. So platforms[0] is 'side' about the inner pair.
+OSM platforms 416550385 (north), 416550386 (south); inner tracks 405575390, 405486067; outer 309507057, 405489305; building 416550381 (over the tracks); 416550388 is the railway's office block beside it (5 floors): leave it; entrances 3406517417 (1), 3406517418 (2). Four yard tracks south of platform 2 stay; the passage to exit 2 crosses them.
+MAP KRIC KR_K4_0292: concourse 2F, a stair and a lift to each platform, all at the 한남 end, lift beside exit 1, toilets at street level by platform 1 (not drawn in the plan). Stairs only, no escalators; stair lifts.
+PHOTOGRAPHS 12 looked at (S/stationlook/ref3/서빙고 00-11; three more in surface-research are the same pictures).
+LOOK platform roof: green steel beams, grey corrugated deck, butterfly/flat; posts: one row, round, silver with a blue band; floor: light grey square tiles, yellow and red strips; benches wood; inner edge screen doors YES (white frames, turquoise stripe), outer edge steel railings; building: off-white concrete frame, mint-green bands (older photographs) or grey (2024), dark glazing, hipped grey roof, red brick ground floor; outdoor stairs covered, white parapets; exit 1 a glass lift tower; hall: white walls, grey polished floor, square ceiling lamps, 4 gates; passage: wood-coloured lower wall, black window frames, steel fence between paid and free.
+SHOPS none: map and photograph 11 show only a ticket window.
+ESTIMATED heights, canopies, stair widths, columns.

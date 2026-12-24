@@ -101,13 +101,12 @@ function newel(M: PassageMats, side: BuilderLike, at: At, yaw: number, u: number
   side.extra.push(d.rotateZ(Math.PI / 2).rotateY(turn).translate(x, y, z));
 }
 
-/** Moving walkways `a` long, sides of glass, or of steel (`solid`): a pair side by side, or one at each wall of a passage `b` wide; or `lanes`: each belt's middle across and its way (+1: towards +z). */
-export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: number, solid: boolean, b = 3, lanes?: [number, number][]) {
-  // (of a pair the belt on local x < 0 runs towards +z)
-  const L = a / 2, off = Math.max(1.5, b / 2) - 0.75, belts = lanes ?? [[-off, 1], [off, -1]];
-  const rails = belts.flatMap(([m]) => [m - 0.75, m + 0.75]).filter((u, i, r) => r.findIndex((q) => Math.abs(q - u) < 0.02) === i);
-  for (const [mid, way] of belts) {
-    const u0 = mid - 0.52, u1 = u0 + 1.04, V = (v: number) => (way * v) / PALLET, Y = y + 0.03;
+/** A pair of moving walkways, belts either side of the middle: `a` long, the pair 3 m wide; sides of glass, or of steel (`solid`). */
+export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: number, solid: boolean) {
+  const L = a / 2;
+  for (const e of [-1, 1]) {
+    // (the belt left of the middle, on local x < 0, runs towards +z)
+    const u0 = e * 0.75 - 0.52, u1 = u0 + 1.04, V = (v: number) => (-e * v) / PALLET, Y = y + 0.03;
     const p = (u: number, v: number) => { const [x, z] = at(u, v); return [x, Y, z]; };
     const n = Math.ceil(a / 8);
     for (let i = 0; i < n; i++) {
@@ -115,14 +114,14 @@ export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: numbe
       M.pallet.quad(p(u0, v1), p(u1, v1), p(u1, v0), p(u0, v0), [0, V(v1)], [1, V(v1)], [1, V(v0)], [0, V(v0)]);
     }
     for (const w of [-1, 1]) {
-      const [x, z] = at(mid, w * (L + 0.5));
+      const [x, z] = at(e * 0.75, w * (L + 0.5));
       M.steel.box(x, y + 0.018, z, yaw, 1.3, 0.036, 1.02, 0.7);
       // the comb: yellow teeth where the belt goes under the plate
-      const [cx, cz] = at(mid, w * (L - 0.04));
+      const [cx, cz] = at(e * 0.75, w * (L - 0.04));
       M.tread.box(cx, y + 0.036, cz, yaw, 1.04, 0.012, 0.12, 6);
     }
   }
-  for (const u of rails) {
+  for (const u of [-1.5, 0, 1.5]) {
     const [x, z] = at(u, 0), R = 0.33, yc = y + 0.62;
     // skirting and deck, panel, handrail; round ends
     M.steel.box(x, y + 0.13, z, yaw, 0.36, 0.26, a + 0.5, 0.7);
@@ -138,16 +137,15 @@ export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: numbe
   }
 }
 
-/** Escalators, `run` along yaw, climbing `rise`, about at(0, 0), low floor y: `lanes` are the middles across and whether each climbs (a pair by default). */
-export function escalators(M: PassageMats, at: At, y: number, yaw: number, run: number, rise: number, solid: boolean, lanes: [number, boolean][] = [[-0.6, true], [0.6, false]]) {
+/** A pair of escalators: `run` along yaw, climbing `rise`; centred on at(0, 0), low floor y. */
+export function escalators(M: PassageMats, at: At, y: number, yaw: number, run: number, rise: number, solid: boolean) {
   const slope = Math.atan2(rise, run), lenS = Math.hypot(run, rise), n = Math.max(2, Math.round(run / 0.4)), d = run / n, h = rise / n;
   const lean = (BF: BuilderLike, w: number, hgt: number, u: number, up: number, len = lenS) => {
     const [x, z] = at(u, 0);
     BF.extra.push(new THREE.BoxGeometry(w, hgt, len).toNonIndexed().rotateX(-slope).rotateY(yaw).translate(x, y + rise / 2 + up, z));
   };
-  for (const [mid, climbs] of lanes) {
-    const e = climbs ? -1 : 1;
-    const u0 = mid - 0.48, u1 = u0 + 0.96;
+  for (const e of [-1, 1]) {
+    const u0 = e * 0.6 - 0.48, u1 = u0 + 0.96;
     const p = (u: number, v: number, yy: number) => { const [x, z] = at(u, v); return [x, yy, z]; };
     // (the lane on local x < 0 climbs; one step more than the flight has, coming out from under
     // the plate at one end as the last goes under the other)
@@ -158,9 +156,9 @@ export function escalators(M: PassageMats, at: At, y: number, yaw: number, run: 
       M.tread.quad(p(u1, v0, yt - h), p(u0, v0, yt - h), p(u0, v0, yt), p(u1, v0, yt), [1, 0.05], [0, 0.05], [0, 0.9], [1, 0.9], R);
     }
     // The truss under the steps, clad in stainless: from the platform below one sees its soffit.
-    lean(M.steel, 1.16, 0.7, mid, -0.56 / Math.cos(slope));
+    lean(M.steel, 1.16, 0.7, e * 0.6, -0.56 / Math.cos(slope));
     for (const s of [-0.55, 0.55]) {
-      const u = mid + s;
+      const u = e * 0.6 + s;
       lean(M.steel, 0.09, 0.34, u, 0.1);
       lean(solid ? M.steel : M.glass, solid ? 0.08 : 0.03, 0.72, u, 0.58);
       lean(M.rubber, 0.08, 0.06, u, 0.98);
@@ -175,8 +173,8 @@ export function escalators(M: PassageMats, at: At, y: number, yaw: number, run: 
     }
   }
   for (const [v, yy] of [[-run / 2 - 0.5, y], [run / 2 + 0.5, y + rise]]) {
-    const us = lanes.map((l) => l[0]), lo = Math.min(...us), hi = Math.max(...us), [x, z] = at((lo + hi) / 2, v);
-    M.steel.box(x, yy + 0.011, z, yaw, hi - lo + 1.1, 0.022, 1.4, 0.7);
+    const [x, z] = at(0, v);
+    M.steel.box(x, yy + 0.011, z, yaw, 2.3, 0.022, 1.4, 0.7);
   }
 }
 

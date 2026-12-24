@@ -7,16 +7,7 @@
 import * as THREE from 'three';
 import { lazyCanvasTexture } from './bmtex';
 import { rng } from './station';
-
-/** A station's frame: its origin, the way u runs (v to the left of it seen from above). */
-interface Frame { name: string; at: number[]; yaw: number }
-const onMap = (s: Frame, u: number, v: number): [number, number] => {
-  const sn = Math.sin(s.yaw), c = Math.cos(s.yaw);
-  return [s.at[0] + sn * u - c * v, s.at[1] + c * u + sn * v];
-};
-/** Frames the drums below are measured in, for a station built from a plan. */
-const FRAMES: Frame[] = [{ name: '용산', at: [3414, 3057], yaw: 2.3066434 }];
-export const drumFrame = (name: string) => FRAMES.find((f) => f.name === name);
+import { onMap, type SurfaceRow } from './surfacecols';
 
 interface Drum {
   /** Middle in the station's frame, radius of the glass, of the canopy, of the core under it. */
@@ -35,7 +26,7 @@ const DRUMS: Record<string, Drum> = {
   용산: { u: 43.4, v: 101.5, r: 22.2, skirt: 28.2, y0: 20.2, y1: 48.5, storeys: 5, arc: [-42, 128], legs: [-28, 2, 30, 58, 100, 126], legR: 19, tower: [78, 25.6, 2.9, 31], sign: 62 },
 };
 /** Whether the station has one, and the solid boxes of its legs (x, z, yaw, half sizes, height each). */
-export function drumBoxes(s: Frame): number[] {
+export function drumBoxes(s: SurfaceRow): number[] {
   const d = DRUMS[s.name];
   if (!d) return [];
   const out: number[] = [];
@@ -202,7 +193,7 @@ const nameTex = (ko: string, en: string) => lazyCanvasTexture(1024, 300, (g: Ctx
 });
 
 /** Surface between two rings (radius, height) over directions a0..a1 (degrees), texture m x m metres; `tilt` lifts one side. */
-function band(d: Drum, s: Frame, r0: number, y0: number, r1: number, y1: number, a0: number, a1: number, m: [number, number], out: Mesher, tilt = 0, unit = false) {
+function band(d: Drum, s: SurfaceRow, r0: number, y0: number, r1: number, y1: number, a0: number, a1: number, m: [number, number], out: Mesher, tilt = 0, unit = false) {
   const n = Math.max(3, Math.ceil((a1 - a0) / 3.75));
   const L = Math.hypot(r1 - r0, y1 - y0);
   for (let i = 0; i <= n; i++) {
@@ -222,7 +213,7 @@ function band(d: Drum, s: Frame, r0: number, y0: number, r1: number, y1: number,
 interface Mesher { pos: number[]; uv: number[]; ix: number[] }
 
 /** Build it into the station's group, a part at a time. */
-export function* buildDrum(s: Frame, en: string, g: THREE.Group, mat: (key: string, make: () => THREE.Material) => THREE.Material): Generator<void, void, void> {
+export function* buildDrum(s: SurfaceRow, en: string, g: THREE.Group, mat: (key: string, make: () => THREE.Material) => THREE.Material): Generator<void, void, void> {
   const d = DRUMS[s.name];
   if (!d) return;
   const M: Record<string, Mesher> = {};

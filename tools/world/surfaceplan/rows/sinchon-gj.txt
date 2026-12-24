@@ -1,0 +1,10 @@
+신촌 (경의중앙, key sinchon-gj)
+FORM one ISLAND, two tracks used (one each side), passing tracks outside them, never used by stopping trains. North face = No. 2 (서울역), south face = No. 1 (문산). OSM has the numbers the wrong way round. No other platform.
+OSM platform 540936008 + 624089664, tracks 405594538 / 1471545534 (north), 405594535 / 405594539 (south), outer 405594541, 405594542, 405594545; building 230178502; entrances 5021801267 (1), 5021801268 (2), lifts 13683819520, 13683819524.
+MAP KRIC KR_K4_0376: concourse 2F, platform 1F, escalator pair + stair + lift in the paid area. Lift list: lift 3 at door 1-1 of trains to 서울역; one each beside exits 1 and 2; a fourth in the staff car park.
+USE 4-car trains stop on the western part; east end little used. 61 m foot tunnel under the tracks at u -61 (OSM 1471867073) is not part of the station and not in the plan.
+PHOTOGRAPHS 19 different ones looked at (S/surface-research/photos/sinchon c00-c07, S/stationlook/ref3/신촌30 00-11; one repeats).
+SHOPS none: the KRIC map shows closed rooms without names and no photograph shows a shop inside the station; they are kind machine (closed).
+LOOK front: white panel tower with blue 신촌역 letters, green glass curtain wall, big white shopping block (upper floors) to the west; exit 1: wide stair, escalator each side, flat white canopy on round posts, blue band sign; the 1920 station house (cream walls, green tiled roof, brown windows) stands just east of exit 1: keep it if the map has it; platform under the building: dark, grey slab with ducts, one middle row of square white-tiled posts, strip lamps, grey tiles, yellow tactile strips, screen doors YES (full height, silver frames, both faces; older photographs show railings); open west end: curved green metal roof on green round posts; hall: polished beige stone floor with dark tiles, white panel ceiling, tall windows, grey gates, blue hanging signs; signs: blue KORAIL board.
+building.under 7.6 = the concourse floor's underside, so that the flights stay free; 11.6 over the stair of exit 1.
+ESTIMATED all heights; canopy; walls beside the tracks under the building; rooms' use.
