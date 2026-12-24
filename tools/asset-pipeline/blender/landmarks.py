@@ -1392,7 +1392,9 @@ def station_old():
 # ---------------------------------------------------------------- 한국은행 옛 본관 (1912)
 def bok():
     reset()
-    R_ = rect(-27, -18, 33, 30)
+    R_ = rect(-24, -18, 30, 30)  # (the mapped outline, 54 m along the street: OSM way 348489095)
+    # seoul.landmarks.json sets it 9.5 m south-west of its mapped place, along the front: the map's
+    # 24 m wide 소공로 would otherwise run through the east end.
     Bs = dict(h=2.4, s=0.8, w=1.0, ww=1.3, m='stone_block_wall')
     F1 = dict(h=5.6, s=1.1, w=3.5, ww=1.6, arch=True)
     F2 = dict(h=5.0, s=1.0, w=2.9, ww=1.6)
@@ -1411,10 +1413,10 @@ def bok():
         n = int(math.hypot(x1 - x0, y1 - y0) / 0.9)
         for k in range(n + 1):
             box((0.2, 0.2, 0.7), (x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, top + 1.1), 'granite_tile', 0)
-    gable_roof(-27, 33, -18, 30, top + 0.3, 5.2, 'copper', hip=16.0, over=-1.6)
+    gable_roof(-24, 30, -18, 30, top + 0.3, 5.2, 'copper', hip=16.0, over=-1.6)
     # End pavilions and the centre bay stand forward and carry pediments.
     cx = 3.0
-    for x0, x1, out in ((-27.0, -17.0, 1.2), (23.0, 33.0, 1.2), (cx - 7.5, cx + 7.5, 1.8)):
+    for x0, x1, out in ((-24.0, -14.0, 1.2), (20.0, 30.0, 1.2), (cx - 7.5, cx + 7.5, 1.8)):
         r_ = rect(x0, -18 - out, x1, -17)
         walls(r_, 0, [Bs, F1, F2], (x1 - x0) / 3, 'granite_wall', body='brushed_concrete', skip=(2,))
         courses(r_)
@@ -1424,8 +1426,8 @@ def bok():
         prism([(x0 + 1.4, top + 0.95), (x1 - 1.4, top + 0.95), (xm, top + 0.25 + rise)], -18 - out - 0.52, -18 - out - 0.4, 'granite_tile')
         gable_roof(x0, x1, -18 - out, -8, top + 0.6, rise, 'copper', along='y', over=0.3)
     # Round corner turrets with copper domes.
-    for tx in (-27.6, 33.6):
-        ty = -17.0
+    for tx in (-26.2, 32.2):  # (behind the front, round the ends of the side walls)
+        ty = -11.2
         cyl(3.9, top, (tx, ty, top / 2), 'granite_wall', 28)
         for zz, hh, oo in ((2.4, 0.3, 0.2), (8.0, 0.32, 0.2), (top, 0.6, 0.45)):
             cyl(3.9 + oo, hh, (tx, ty, zz + hh / 2), 'granite_tile', 28)
