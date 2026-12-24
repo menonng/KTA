@@ -157,9 +157,15 @@ impl Game {
     }
 
     /// The plinths under buildings lifted on their downhill side (kta_core::World::plinths):
-    /// ax, az, bx, bz, pad, foot per wall. Call after `set_hill` (its houses are left out).
+    /// ax, az, bx, bz, pad, foot, plain per wall. Call after `set_hill` (its houses are left out).
     pub fn plinths(&self) -> Vec<f32> {
         self.w.plinths()
+    }
+
+    /// The steps up to entrance halls over falling ground (kta_core::World::door_steps): x, z, nx,
+    /// nz, half, pad, steps, foot each.
+    pub fn door_steps(&self) -> Vec<f32> {
+        self.w.door_steps()
     }
 
     /// Lay out a hillside zone's small steps (kta_core::hill; the `flat` of <region>.hillside.json)

@@ -364,6 +364,17 @@ export class Game {
         wasm.game_crowd_set_doors(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * The steps up to entrance halls over falling ground (kta_core::World::door_steps): x, z, nx,
+     * nz, half, pad, steps, foot each.
+     * @returns {Float32Array}
+     */
+    door_steps() {
+        const ret = wasm.game_door_steps(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Downtown office share per 100 m cell (kta_core::props::Downtown::raster): x0, z0, cell,
      * width, height, then the shares row by row. 0.3 and up is downtown.
      * @returns {Float32Array}
@@ -790,7 +801,7 @@ export class Game {
     }
     /**
      * The plinths under buildings lifted on their downhill side (kta_core::World::plinths):
-     * ax, az, bx, bz, pad, foot per wall. Call after `set_hill` (its houses are left out).
+     * ax, az, bx, bz, pad, foot, plain per wall. Call after `set_hill` (its houses are left out).
      * @returns {Float32Array}
      */
     plinths() {
