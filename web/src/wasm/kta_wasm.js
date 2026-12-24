@@ -103,6 +103,17 @@ export class Game {
         return ret;
     }
     /**
+     * The player carried by what he drives, at its height (instead of place_player).
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} yaw
+     * @param {number} speed
+     */
+    carry_player(x, z, y, yaw, speed) {
+        wasm.game_carry_player(this.__wbg_ptr, x, z, y, yaw, speed);
+    }
+    /**
      * Bounding sphere of chunk `i` (cx, cy, cz, r): known without meshing it.
      * @param {number} i
      * @returns {Float32Array}
@@ -375,6 +386,17 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * The floor something at height y over (x, z) stands on or lands on.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @returns {number}
+     */
+    floor_under(x, z, y) {
+        const ret = wasm.game_floor_under(this.__wbg_ptr, x, z, y);
+        return ret;
     }
     free_meshes() {
         wasm.game_free_meshes(this.__wbg_ptr);
@@ -728,6 +750,14 @@ export class Game {
      */
     player_boost() {
         const ret = wasm.game_player_boost(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * The level the player is on (see spawn_at).
+     * @returns {number}
+     */
+    player_level() {
+        const ret = wasm.game_player_level(this.__wbg_ptr);
         return ret;
     }
     /**
@@ -1269,12 +1299,38 @@ export class Game {
         wasm.game_spawn(this.__wbg_ptr, x, z);
     }
     /**
+     * Put the player on the floor under height `y` at (x, z), on its level (kta_core::level): 0 the
+     * street, 1 a station, 2 a road off the ground. Returns the level.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @returns {number}
+     */
+    spawn_at(x, z, y) {
+        const ret = wasm.game_spawn_at(this.__wbg_ptr, x, z, y);
+        return ret;
+    }
+    /**
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] for night light spill.
      * @returns {Uint32Array}
      */
     spill_desc() {
         const ret = wasm.game_spill_desc(this.__wbg_ptr);
         var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * A body of radius r with its feet at y: [x, z, floor, level], out of its own level's walls.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    stand(x, z, y, r) {
+        const ret = wasm.game_stand(this.__wbg_ptr, x, z, y, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }

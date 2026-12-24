@@ -79,6 +79,23 @@ fn main() {
         }
     }
     println!("underground rooms reaching into a bed: {:?}", hit.iter().map(|((k, s), y)| format!("{} s {} floor {y:.1} at {:.0?}", k, s * 40, c.point(*k, *s as f32 * 40.0, 0.0))).collect::<Vec<_>>());
+    // the level under an opening is the bed (kta_core::level), never the street
+    let (mut n, mut wrong) = (0, 0);
+    for (k, st) in c.streams.iter().enumerate() {
+        let mut s = 3.0;
+        while s < *st.s.last().unwrap() {
+            let p = c.point(k, s, 1.0);
+            if c.void(p) {
+                n += 1;
+                let (f, l) = w.floor_under(p, 0.0);
+                if f > -1.5 || l == kta_core::level::STREET {
+                    wrong += 1;
+                }
+            }
+            s += 7.0;
+        }
+    }
+    println!("levels asked over the openings {n}, wrong {wrong}");
     // down every stair and up again
     let (mut ok, mut stuck) = (0, Vec::new());
     for (i, q) in c.stairs.iter().enumerate() {

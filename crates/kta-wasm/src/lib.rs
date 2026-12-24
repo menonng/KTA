@@ -550,6 +550,7 @@ impl Game {
         match self.w.under.floor([x, z], y) {
             Some(f) => {
                 self.w.underground = true;
+                self.w.on_level = false;
                 self.w.player.state[0] = x;
                 self.w.player.state[1] = f;
                 self.w.player.state[2] = z;
@@ -804,6 +805,33 @@ impl Game {
 
     pub fn spawn(&mut self, x: f32, z: f32) {
         self.w.spawn(x, z);
+    }
+
+    /// Put the player on the floor under height `y` at (x, z), on its level (kta_core::level): 0 the
+    /// street, 1 a station, 2 a road off the ground. Returns the level.
+    pub fn spawn_at(&mut self, x: f32, z: f32, y: f32) -> u8 {
+        self.w.spawn_at(x, z, y)
+    }
+
+    /// The level the player is on (see spawn_at).
+    pub fn player_level(&self) -> u8 {
+        self.w.player_level()
+    }
+
+    /// The player carried by what he drives, at its height (instead of place_player).
+    pub fn carry_player(&mut self, x: f32, z: f32, y: f32, yaw: f32, speed: f32) {
+        self.w.carry_player(x, z, y, yaw, speed);
+    }
+
+    /// A body of radius r with its feet at y: [x, z, floor, level], out of its own level's walls.
+    pub fn stand(&self, x: f32, z: f32, y: f32, r: f32) -> Vec<f32> {
+        let (p, f, k) = self.w.stand([x, z], y, r);
+        vec![p[0], p[1], f, k as f32]
+    }
+
+    /// The floor something at height y over (x, z) stands on or lands on.
+    pub fn floor_under(&self, x: f32, z: f32, y: f32) -> f32 {
+        self.w.floor_under([x, z], y).0
     }
 
     /// Driving: the core stops moving the player itself (see place_player).
