@@ -2137,15 +2137,26 @@ def name_board(text_w, h, y, z, tilt=-12):
     anchor('plaque', (0, y - 0.075, z - 0.015), text_w, h, rot=rot)
 
 
-def flight(b, R, x0, x1, y_top, z0, z1, out, n, depth=0.34, slab=None):
-    """Stone steps down from z1 at y_top (model y) to z0, going out (-1: to the front, +1: back)."""
+def flight(b, R, x0, x1, y_top, z0, z1, out, n, depth=0.34, slab=None, tread=None):
+    """Stone steps down from z1 at y_top (model y) to z0, going out (-1: to the front, +1: back).
+    `tread`: a batch of its own for the treads, whose material gives them the tone of the risers where they
+    are thinner than a pixel (landmarks.ts `floodlit`); the steps are then sheets without joints."""
     rise = (z1 - z0) / n
     for k in range(n - 1):
         top, ya, yb = z1 - rise * (k + 1), y_top + out * depth * k, y_top + out * depth * (k + 1)
         m = max(1, round((x1 - x0) / 1.6))
         for q in range(m):
             w = (x1 - x0) / m
-            b.box((w - 0.008, depth + 0.03, top - z0 + 0.4), (x0 + (q + 0.5) * w, (ya + yb) / 2, (top + z0 - 0.4) / 2), tint=-0.05 - 0.12 * R())
+            t = -0.05 - 0.12 * R()
+            if tread is None:
+                b.box((w - 0.008, depth + 0.03, top - z0 + 0.4), (x0 + (q + 0.5) * w, (ya + yb) / 2, (top + z0 - 0.4) / 2), tint=t)
+                continue
+            xa, xb, u, v = x0 + q * w, x0 + (q + 1) * w, min(ya, yb), max(ya, yb)
+            tread.faces([(xa, u, top), (xb, u, top), (xb, v, top), (xa, v, top)], [(0, 1, 2, 3)], t)
+            lo = top - rise - (0.4 if k == n - 2 else 0.0)
+            for y_, z_ in ((yb, top),) + (((ya, z1),) if k == 0 else ()):
+                f = [(xa, y_, lo if y_ == yb else top), (xb, y_, lo if y_ == yb else top), (xb, y_, z_), (xa, y_, z_)]
+                b.faces(f, [(0, 1, 2, 3) if out < 0 else (3, 2, 1, 0)], t)
         stand(x0, x1, min(ya, yb), max(ya, yb), top)
     ye = y_top + out * depth * (n - 1)
     for x in (x0 - 0.2, x1 + 0.2):  # the cheeks
@@ -3376,6 +3387,7 @@ def sejong():
     1978 against the mapped fronts, the stage tower the register's. The flying figures of the
     corner blocks are an artist's work and are left out."""
     reset()
+    tr = Bat('sj_tread', 0, True)
     st, cc, dk, gl, sc, rb = Bat('sj_stone', 0, True), Bat('sj_conc', 0.02), Bat('paint_dark'), Bat('sj_glass'), Bat('asm_screen'), Bat('sj_conc')
     R = _rng(1978)
     TOP, DECK, BASE, DEEP = 19.0, 5.6, 1.2, 2.5
@@ -3475,7 +3487,7 @@ def sejong():
         stone(*(((-27.6, 0.02), (-27.6, 6.2)) if sx < 0 else ((27.6, 6.2), (27.6, 0.02))), 4.4, TOP, solid=False)
     st.box((55.2, 7.4, BASE + DEEP), (0, 3.2, (BASE - DEEP) / 2 - 0.01), (0, 0, 0), -0.2)
     stand(-27.6, 27.6, -0.5, 6.2, BASE)
-    flight(st, R, -27.2, 27.2, -0.5, 0.0, BASE, -1, 7, 0.36)
+    flight(st, R, -27.2, 27.2, -0.5, 0.0, BASE, -1, 7, 0.36, tread=tr)
     for i in range(6):
         col(-19.65 + 7.86 * i, 1.9, BASE, TOP, 1.12)
     recess((-27.6, 6.2), (27.6, 6.2), BASE, TOP, 7, door=3.9)
@@ -3526,7 +3538,7 @@ def sejong():
     collider((WX0 + WX1) / 2, 46.6, (WX1 - WX0) / 2, 0.6, 15.0)
     st.box((-WX0 - 36.0, 25.6, DECK + DEEP), ((WX0 - 36.0) / 2, 33.6, (DECK - DEEP) / 2), (0, 0, 0), -0.18)
     stand(WX0, -36.5, 20.8, 46.0, DECK)
-    flight(st, R, -63.6, -37.4, 20.8, 0.0, DECK, -1, 34, 0.36)
+    flight(st, R, -63.6, -37.4, 20.8, 0.0, DECK, -1, 34, 0.36, tread=tr)
     # the broad cheek beside the stair, by the smaller hall
     stone((-70.4, 9.8), (-64.1, 9.8), -0.5, 7.0)
     stone((-64.1, 9.8), (-64.1, 21.0), -0.5, 7.0)
@@ -3566,9 +3578,9 @@ def sejong():
     for a, b in zip(P, P[1:] + P[:1]):
         stone(a, b, 15.8, 31.0, solid=False, w=3.6, h=2.2)
     slab(P, 30.4, 30.5, 'sj_roof')
-    for b in (st, cc, dk, gl, sc, rb, br):
+    for b in (st, tr, cc, dk, gl, sc, rb, br):
         b.done()
-    F = {'sj_stone': 0.5, 'sj_conc': 0.5, 'sj_soffit': 0.35, 'sj_brick': 0.5, 'sj_glass': 0.6, 'asm_screen': 0.5, 'sj_roof': 0.65}
+    F = {'sj_stone': 0.5, 'sj_tread': 0.5, 'sj_conc': 0.5, 'sj_soffit': 0.35, 'sj_brick': 0.5, 'sj_glass': 0.6, 'asm_screen': 0.5, 'sj_roof': 0.65}
     export('sejong', split=9.0, level=-0.05, floor=lambda f, m: F.get(m), keep=tuple(F))
 
 
@@ -3867,7 +3879,7 @@ def jongno():
     export('jongno', split=16.0, level=-0.05, floor=lambda f, m: F.get(m), keep=tuple(F))
 
 
-BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak, 'assembly': assembly, 'sotonggwan': sotonggwan, 'nalibrary': nalibrary, 'assemblymembers': assemblymembers, 'assemblymuseum': assemblymuseum, 'sejong': sejong, 'kyobo': kyobo}
+BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak, 'assembly': assembly, 'sotonggwan': sotonggwan, 'nalibrary': nalibrary, 'assemblymembers': assemblymembers, 'assemblymuseum': assemblymuseum, 'sejong': sejong, 'kyobo': kyobo, 'jongno': jongno}
 
 if __name__ == '__main__':
     for name, f in BUILD.items():

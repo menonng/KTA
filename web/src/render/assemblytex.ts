@@ -417,7 +417,7 @@ const boardTex = () => {
 };
 
 /** Null: not one of these. `lit`: how strongly the floodlights take it at night. */
-export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number } | null {
+export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number; tread?: number } | null {
   const pic = (map: THREE.Texture, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map, roughness: 0.8, envMapIntensity: 0.6, vertexColors: true, ...o });
   const stone = (c: [number, number, number]) => {
     const t = graniteTex(c, 0.09);
@@ -447,6 +447,8 @@ export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit:
       return { m: snowTop(laid(castTex(), 4, { roughness: 0.88 })), lit: 0.4, soft: true };
     case 'sj_stone':
       return { m: snowTop(stone([224, 225, 221])), lit: 0.8, soft: true, day: 0.05 };
+    case 'sj_tread':
+      return { m: snowTop(stone([224, 225, 221])), lit: 0.8, soft: true, day: 0.05, tread: 0.36 };
     case 'sj_roof': {
       const m = snowTop(laid(castTex(), 6, { roughness: 0.92 }));
       m.color.setHex(0xd6dad8);
