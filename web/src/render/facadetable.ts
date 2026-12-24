@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
+import { BLD_HEAD } from './storey';
 
 const MAT: Record<string, number> = { render: 0, brick: 1, red_brick: 1, dark_brick: 2, buff_brick: 2, tile: 3, mosaic: 4, concrete: 5, metal: 6, granite: 7 };
 const TINT: Record<string, number> = { blue_green: 0, grey: 1, silver: 2, bronze: 3, green: 4, dark_blue: 5, clear: 6, gold: 7 };
@@ -128,7 +129,7 @@ export async function loadFacadeTable(game: Game, region: string, toXZ: (lat: nu
     const d = game.facade_cell(cx, cz);
     for (let o = 0; o < d.length; ) {
       const id = d[o], n = d[o + 1];
-      o += 7;
+      o += BLD_HEAD;
       const pts: number[] = [];
       for (let i = 0; i < n; i++, o += 3) pts.push(d[o], d[o + 1]);
       v.push({ id, pts });

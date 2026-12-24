@@ -17,6 +17,7 @@ import { Occlusion } from './render/occlusion';
 import { installFarShadow } from './render/farshadow';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
+import type { PlanFile } from './render/stationshape';
 import { stationDump } from './render/stationdump';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
@@ -329,7 +330,8 @@ async function boot() {
   // Building every hall takes seconds, so it runs a slice at a time once the game is up
   // (stationPump below); the street stairs open (holes, solid boxes, the core's underground) when
   // it is done. Until then the canopies stand over closed ground.
-  const stationBuild = startStation(game, scene);
+  const planText = await stationPlansP;
+  const stationBuild = startStation(game, scene, planText ? (JSON.parse(planText) as PlanFile[]) : []);
   const station = stationBuild.station;
   // Route finding (sim/navhook.ts), made with the full map; phone apps' waypoints are routed too.
   let navHook: ReturnType<typeof setupNav> | null = null;
@@ -2758,7 +2760,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const plinthsIn = framesDrawn.then(async () => {
     if (!terrainOn()) return null;
     const { Plinths } = await import('./render/plinths');
-    const p = Plinths.load(game, scene);
+    const p = Plinths.load(game, scene, lms.onModel);
     plinths = p;
     Object.assign(api, { plinths: p });
     return p;

@@ -105,6 +105,7 @@ impl Game {
             ptr(&c.idx), c.idx.len() as u32,
             c.buildings,
             ptr(&c.pad), c.pad.len() as u32,
+            ptr(&c.storey), c.storey.len() as u32,
         ]
     }
 
