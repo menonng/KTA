@@ -1558,7 +1558,7 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
   const bS = specOf(bodyS), hS = specOf(headS);
   put(normal, bodyN, 0, P, W, S, (c, x, y) => [c[0], c[1], bS(x, y, W, S), 255]);
   put(normal, headN, 0, P + S, W / 2, S / 2, (c, x, y) => [c[0], c[1], hS(x, y, W / 2, S / 2), 255]);
-  put(normal, blankImg(4, 4, [128, 128, 40, 255]), W / 2, P + S, W / 2, S / 2, (c) => c);
+  put(normal, blankImg(T, T / 2, [128, 128, 40, 255]), W / 2, P + S, W / 2, S / 2, (c) => c);
   if (P && spec.padding && !spec.legs) {
     const { C, N } = paintCoat(W, P, spec.padding.colour, spec._coat);
     colour.set(C, 0);
@@ -1680,6 +1680,7 @@ for (const [name, spec] of Object.entries(SET === 'b' ? SECOND : VARIANTS)) {
   if (process.env.DUMP) {
     writeFileSync(join(process.env.DUMP, name + '.json'), JSON.stringify({ W: b.W, H: b.H, p: b.verts.map((v) => v.p), n: b.verts.map((v) => v.n), uv: b.verts.map((v) => v.auv), tris: b.tris }));
     writeFileSync(join(process.env.DUMP, name + '.rgba'), b.colour);
+    writeFileSync(join(process.env.DUMP, name + '_n.rgba'), b.normal);
     continue;
   }
   const lods = [b.tris, lod(b.verts, b.tris, 0.3), lod(b.verts, b.tris, 0.1)];

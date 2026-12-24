@@ -411,7 +411,8 @@ vGrey = kGq / ${GREY_LEVELS.toFixed(1)} * (kScalp ? 1.0 : 0.0);
 // Not greying (under forty): the scalp hair and the face's skin, for the young look (GREY_FS).
 float kYoung = kGq < 0.5 ? 1.0 : 0.0;
 vHair = kYoung * (kScalp ? 1.0 : 0.0);
-vFace = kYoung * (kHead > 0.5 && kRel.z > 0.015 && kRel.y > -0.03 && kRel.y < 0.16 ? 1.0 : 0.0);
+// (0.7 on the forehead above that: tall heads end their face well over the brow)
+vFace = kYoung * (kHead > 0.5 && kRel.z > 0.015 && kRel.y > -0.03 && kRel.y < 0.24 ? (kRel.y < 0.16 ? 1.0 : 0.7) : 0.0);
 #ifdef KTA_UPPER
 // Under clothes: hidden (the cloth mesh is drawn over it), or far off painted in the colour of the
 // outermost piece over it. Interpolated, so the edge runs where the cloth mesh is cut.
@@ -444,11 +445,14 @@ if (uYouth > 0.5 && vHair + vFace > 0.0) {
     float kb = fract(vShade * 37.0) < 0.22 ? 1.0 : 0.0;
     vec3 kd = mix(vec3(0.035, 0.03, 0.028), vec3(0.11, 0.065, 0.04), kb);
     diffuseColor.rgb = kd * (0.55 + kl * 2.2);
-  } else if (vFace > 0.5 && kc.r > kc.g && kc.g > kc.b * 0.9 && kc.r - kc.b > 0.04 && kl > 0.05) {
-    float kt = max(kl, 0.4);
+  } else if (vFace > 0.0 && kc.r > kc.g && kc.g > kc.b * 0.9 && kc.r - kc.b > 0.04 && kl > 0.05) {
+    // (fading out down the neck and round the sides; on the forehead only skin, not brown hair)
+    float ku = clamp((1.0 - vFace) / 0.3, 0.0, 1.0);
+    float kw = smoothstep(0.1, 0.65, vFace) * mix(1.0, smoothstep(0.08, 0.15, kl), ku);
+    float kt = mix(kl, max(kl, 0.4), kw);
     vec3 kn = kc * mix(1.0, kt / kl, 0.6);
     // Red-shaded lids and creases: towards the skin's own hue.
-    kn = mix(kn, vec3(kt) * vec3(1.18, 0.98, 0.84), 0.25 * clamp((kc.r - kc.g) * 4.0 - 0.4, 0.0, 1.0));
+    kn = mix(kn, vec3(kt) * vec3(1.18, 0.98, 0.84), 0.25 * kw * clamp((kc.r - kc.g) * 4.0 - 0.4, 0.0, 1.0));
     diffuseColor.rgb = kn;
   }
 }
@@ -552,9 +556,12 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
       .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + CLOTH_FS + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
       // Specular map (normal atlas blue) -> roughness.
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);')
+      // Hair cards: their quarter of the shipped normal atlases is blank (0, not the flat 0.5),
+      // which turned the strands into grey plates. Blank reads as flat.
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('#if defined( USE_PACKED_NORMALMAP )', 'if (mapN.x + mapN.y < -1.5) mapN.xy = vec2(0.0);\n#if defined( USE_PACKED_NORMALMAP )'));
   };
-  mat.customProgramCacheKey = () => (upper ? 'kta-person-4u' : 'kta-person-4');
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-5u' : 'kta-person-5');
   return mat;
 }
 

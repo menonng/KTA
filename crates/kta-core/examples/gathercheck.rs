@@ -16,6 +16,30 @@ fn main() {
     let (x, z, yaw, r, crowd) = (f(3, 0.0), f(4, 0.0), f(5, 0.0), f(6, 3.0), f(7, 320.0) as usize);
     let mut w = kta_core::World::new(&out, 20261127, crowd).unwrap();
     w.release_boot();
+    // GATHER=<file>: the client's own places (a line of places, a line of circles), the player
+    // jumping there from 70 m off after half a minute; how many stand at each company by the time.
+    if let Ok(p) = std::env::var("GATHER") {
+        let t = std::fs::read_to_string(p).unwrap();
+        let l: Vec<Vec<f32>> = t.lines().map(|l| l.split(',').filter_map(|v| v.parse().ok()).collect()).collect();
+        w.crowd.set_active(crowd * 6 / 10);
+        w.crowd.set_gather(&l[0], &l[1]);
+        w.spawn(x - 60.0, z - 30.0);
+        for n in 0..(100.0 / 0.05) as usize {
+            if n == 600 {
+                w.spawn(x + 6.0, z + 6.0);
+                println!("-- there");
+            }
+            w.step(0.05, 0, [-0.7, -0.7]);
+            w.crowd.set_view([x + 6.0, z + 6.0], if n < 600 { [0.7, 0.7] } else { [-0.7, -0.7] });
+            if n % 100 == 0 {
+                let mut c = [0; 8];
+                w.crowd.gathered().chunks_exact(4).for_each(|q| c[q[3] as usize] += 1);
+                let near = (0..crowd).filter(|&i| (w.crowd.out[i * 4] - x).hypot(w.crowd.out[i * 4 + 1] - z) < 30.0).count();
+                println!("{:3} s: {:?}, {near} people within 30 m", n / 20, &c[..5]);
+            }
+        }
+        return;
+    }
     // The ring as sim/gather.ts lays it out (without its gaps).
     let (sx, sz) = (x - yaw.sin() * 1.5, z - yaw.cos() * 1.5);
     let mut s = Vec::new();
