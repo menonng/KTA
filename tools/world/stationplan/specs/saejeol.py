@@ -1,6 +1,6 @@
 # 새절, line 6 (map 2617 of the operator's site)
 {
-"name": "새절", "lines": [6], "map": "2617", "img": "2617.jpg", "photos": 15,
+"name": "새절", "lines": [6], "map": "data.go.kr 15004974 7.-6호선-새절역.jpg", "img": "2617.jpg", "photos": 15,
 "frames": {
  # s to the south (증산), 0 at the platforms' middle; t to the west (towards the reader), 0 halfway between the two outer tracks (9.7 m each way). Both platforms have their track on their western side; a third track runs between them
  "P": {"px": [(400,2424),(2926,1667)], "cross": (.9,1), "world": [(-1017.2,-3900),(-1024.1,-3866),(-1037.1,-3800),(-1056.1,-3700),(-1070,-3620)], "s0": -163.1,

@@ -170,6 +170,9 @@ fn main() {
     let (all, all_gates) = (u.spaces.clone(), shut);
     // the interchanges: boxes of one name within 600 m
     let boxes: Vec<(String, u8, [f32; 2], f32)> = u.features.chunks(7).filter(|f| f[0] == subway::F_STATION).map(|f| (subway::depth_key(&m.names[f[6] as usize]), f[5] as u8, [f[1], f[3]], f[2])).collect();
+    if std::env::var_os("BOXES").is_some() {
+        boxes.iter().for_each(|b| println!("box {b:?}"));
+    }
     let middles = std::env::var_os("MIDDLE").is_some();
     let (mut out, mut ways) = (String::new(), String::new());
     let (mut pairs, mut bad, mut outside, mut shut_out) = (0, 0, 0, 0);

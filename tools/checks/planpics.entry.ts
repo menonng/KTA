@@ -93,8 +93,16 @@ function views(plan: any): View[] {
     R.push({ n: `top-${f.id}`, top: { c: [(x0 + x1) / 2, (z0 + z1) / 2], h: Math.max((z1 - z0) * 1.12, ((x1 - x0) * 1.12 * H) / W), lo: f.y - 1.5, hi: f.y + 2.2, outline: [f.outline, ...(f.holes ?? [])] } });
   }
   for (const [i, p] of plan.platforms.entries()) {
-    const y = yOf.get(p.floors[0]) as number, a = p.axis[0], b = p.axis[p.axis.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, u = p.form === 'side' ? 0 : p.edge * 0.62;
-    for (const e of [1, -1]) { const m = [(a[0] + b[0]) / 2 - dx * e * L * 0.18 + dz * u * e, (a[1] + b[1]) / 2 - dz * e * L * 0.18 - dx * u * e]; R.push({ n: `plat-${i}-${p.line}${e > 0 ? 'a' : 'b'}`, e: [m[0], y + 1.65, m[1]], t: [m[0] + dx * e * 20, y + 1.7, m[1] + dz * e * 20] }); }
+    // (along the axis itself, which may be a curve; a side platform's axis is the middle between its tracks)
+    const y = yOf.get(p.floors[0]) as number, len = p.axis.slice(1).map((q: P2, k: number) => Math.hypot(q[0] - p.axis[k][0], q[1] - p.axis[k][1])), L = len.reduce((q: number, v: number) => q + v, 0), u = p.form === 'side' ? p.edge + 2 : p.edge * 0.62;
+    const at = (m: number, side: number): P2 => {
+      let k = 0;
+      while (k < len.length - 1 && m > len[k]) m -= len[k++];
+      const [a, b] = [p.axis[k], p.axis[k + 1]], dx = (b[0] - a[0]) / len[k], dz = (b[1] - a[1]) / len[k];
+      return [a[0] + dx * m + dz * side, a[1] + dz * m - dx * side];
+    };
+    const on = (q: P2) => plan.floors.some((f: any) => p.floors.includes(f.id) && f.outline.reduce((c: boolean, v: P2, k: number) => { const w = f.outline[(k + 1) % f.outline.length]; return (v[1] > q[1]) !== (w[1] > q[1]) && q[0] < ((w[0] - v[0]) * (q[1] - v[1])) / (w[1] - v[1]) + v[0] ? !c : c; }, false));
+    for (const e of [1, -1]) { const m = L * (0.5 - e * 0.18), s = on(at(m, u * e)) ? e : -e, a = at(m, u * s), b = at(m + e * 14, u * s); R.push({ n: `plat-${i}-${p.line}${e > 0 ? 'a' : 'b'}`, e: [a[0], y + 1.65, a[1]], t: [b[0], y + 1.55, b[1]] }); }
   }
   for (const [i, g] of plan.gates.entries()) {
     const y = (yOf.get(g.floor) as number) + 1.65, m = [(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2], L = Math.hypot(g.into[0] - m[0], g.into[1] - m[1]) || 1, nx = (g.into[0] - m[0]) / L, nz = (g.into[1] - m[1]) / L;
@@ -115,6 +123,7 @@ export function run(web: string, tc: string, out: string, plans_ = '') {
   const { st } = boot(web, tc, plans_);
   for (const { key } of JSON.parse(readFileSync(`${D}/index.json`, 'utf8'))) {
     if (only && !only.split(',').includes(key)) continue;
+    if (process.env.VIEWS) { writeFileSync(`${process.env.VIEWS}/${key}.json`, JSON.stringify(views(JSON.parse(readFileSync(`${D}/${key}.json`, 'utf8'))).filter((v) => !v.top).map((v) => ({ ...v, n: `${key}-${v.n}`, world: 1 })))); continue; }
     const plan = JSON.parse(readFileSync(`${D}/${key}.json`, 'utf8')), P = st.planStats().find((q: any) => q.name === plan.name);
     if (!P) { console.log(key, 'not drawn'); continue; }
     st.ensure(P.x, P.z, 1);

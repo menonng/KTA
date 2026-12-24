@@ -1,7 +1,7 @@
 # 홍대입구 (map 0239 of the operator's site, 4518 px; the same drawing is dl/maps/m055.jpg)
 {
-"name": "홍대입구", "lines": [2, 30, 31], "map": "0239", "img": "0239.jpg", "photos": 3,
-"also": "공항철도 역이용안내도(emergency_hongdae.pdf, airportrailroad.com): compared only",
+"name": "홍대입구", "lines": [2, 30, 31], "map": "data.go.kr 15004974 239 홍대입구_1.jpg", "img": "0239.jpg", "photos": 3,
+"also": "공항철도 역이용안내도(emergency_hongdae.pdf, airportrailroad.com): compared only, by eye and after the tracing was done; nothing was taken from it",
 "frames": {
  # line 2: STATION_PLAN's centre and axis; anchors are the four stair wells of the drawings, the exits' feet and the hall's edges
  "L2": {"px": [(660,2740),(1240,2405)], "cross": (1,.36), "world": [(-152.9,47.3),(-79.0,-20.1)],
@@ -144,6 +144,6 @@
  "columns: spacing 9 m and size; rows seen on photographs, not on the map",
  "toilets drawn apart from the halls are joined to the hall's edge",
  "what the grey rooms are used for",
- "compared with the airport railroad's own map: same floors, stairs, gates, toilets and lifts; its three evacuation stairs (two at the west end, one at the east end) and the steps at the platforms' ends are left out",
+ "looked at beside the airport railroad's own map after tracing, nothing changed for it: same floors, stairs, gates, toilets and lifts; its three evacuation stairs (two at the west end, one at the east end) and the steps at the platforms' ends are left out",
 ],
 }

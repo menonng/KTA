@@ -355,6 +355,8 @@ pub struct MapData {
     /// Street exits of elevated stations, whose stairs climb from the pavement to the concourse
     /// over the road (crate::subway, `Underground::settle_against_halls`); never stored in tiles.
     pub up_exits: Vec<UpExit>,
+    /// Exit number -> label of the sign over an exit (`subway::learn_exit_signs`); never stored in tiles.
+    pub exit_labels: Vec<(u8, u16)>,
     /// The land's heights, where the screen has them (crate::terrain): the decks are laid straight
     /// over its dips. None: a flat map. Never stored in tiles.
     pub land: Option<std::sync::Arc<crate::terrain::Terrain>>,
@@ -745,7 +747,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
     if !road_ext.is_empty() {
         road_ext.resize(roads.len(), RoadExt::default());
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, plans: None, up_exits: Vec::new(), islands: Vec::new(), grounds: Vec::new(), streams: None, bare: Vec::new() })
+    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, plans: None, exit_labels: Vec::new(), up_exits: Vec::new(), islands: Vec::new(), grounds: Vec::new(), streams: None, bare: Vec::new() })
 }
 
 fn q(v: f32) -> i16 {

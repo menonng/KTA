@@ -1,6 +1,6 @@
 # 애오개, line 5 (map 2531 of the operator's site, 4600 px; the same drawing is dl/maps/m139.jpg)
 {
-"name": "애오개", "lines": [5], "map": "2531", "img": "2531.jpg", "photos": 12,
+"name": "애오개", "lines": [5], "map": "data.go.kr 15004974 530 애오개.jpg", "img": "2531.jpg", "photos": 12,
 "frames": {
  # s along the tracks to the north-east, 0 beside OSM's stop; t to the south-east (towards the reader of the map). B1's plane
  "M": {"px": [(1708,2349),(3148,2522)], "cross": (-1,.64), "world": [(2731.7,481.8),(2814.2,277.8)], "s0": -60,

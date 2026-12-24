@@ -1,6 +1,6 @@
 # 효창공원앞, lines 6 and 경의중앙 (30) (map 2628 of the operator's site, 3402 px; the same drawing is dl/maps/m184.jpg)
 {
-"name": "효창공원앞", "lines": [6, 30], "map": "2628", "img": "2628.jpg", "photos": 15,
+"name": "효창공원앞", "lines": [6, 30], "map": "data.go.kr 15004974 18.-6호선-효창공원앞역.jpg", "img": "2628.jpg", "photos": 15,
 "frames": {
  # line 6: s to the east, 0 at the platform's middle; t to the south (towards the reader). B3's plane
  "M": {"px": [(628,2501),(1043,2354),(1343,2251),(1603,2128)], "cross": (1,.83),
