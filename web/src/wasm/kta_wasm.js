@@ -1558,6 +1558,28 @@ export class Game {
         return v1;
     }
     /**
+     * Inside the fare gates of a planned station there: its floor's line; -1: not.
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @returns {number}
+     */
+    under_paid_at(x, y, z) {
+        const ret = wasm.game_under_paid_at(this.__wbg_ptr, x, y, z);
+        return ret;
+    }
+    /**
+     * The planned station the point stands in (-1: none).
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @returns {number}
+     */
+    under_plan_at(x, y, z) {
+        const ret = wasm.game_under_plan_at(this.__wbg_ptr, x, y, z);
+        return ret;
+    }
+    /**
      * A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
      * and the floor there nearest y (NaN: no station space).
      * @param {number} x
@@ -1649,6 +1671,63 @@ export class Game {
         const ret = wasm.game_under_transfer_signs(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Look for the ways from (x, y, z) to each of `goals` (x, y, z, reach) in planned station k, or
+     * (`back`) from each of them to it (one search at a time; needs the grid); `seed` picks among a
+     * bank's lanes.
+     * @param {number} k
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {Float32Array | number[]} goals
+     * @param {boolean} back
+     * @param {number} seed
+     * @returns {boolean}
+     */
+    under_walk_ask(k, x, y, z, goals, back, seed) {
+        const val2 = +k;
+        const val3 = +x;
+        const val4 = +y;
+        const val5 = +z;
+        const val6 = +back;
+        const val7 = +seed;
+        const ptr0 = passArrayF32ToWasm0(goals, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_under_walk_ask(this.__wbg_ptr, val2, val3, val4, val5, ptr0, len0, val6, val7);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} k
+     */
+    under_walk_drop(k) {
+        wasm.game_under_walk_drop(this.__wbg_ptr, k);
+    }
+    /**
+     * Planned station k's walking grid, made a little at a time (`work` cells looked at): true
+     * once it is there.
+     * @param {number} k
+     * @param {number} work
+     * @returns {boolean}
+     */
+    under_walk_grid(k, work) {
+        const ret = wasm.game_under_walk_grid(this.__wbg_ptr, k, work);
+        return ret !== 0;
+    }
+    /**
+     * On with it for `work` places: nothing while they are looked for, then per goal the number of
+     * its way's points (0: there is none) and the points.
+     * @param {number} work
+     * @returns {Float32Array | undefined}
+     */
+    under_walk_step(work) {
+        const ret = wasm.game_under_walk_step(this.__wbg_ptr, work);
+        let v1;
+        if (ret[0] !== 0) {
+            v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        }
         return v1;
     }
     /**

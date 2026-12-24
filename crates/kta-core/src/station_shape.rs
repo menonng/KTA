@@ -1982,6 +1982,8 @@ pub struct Nav {
     room: Vec<f32>,
     /// Fare gate lanes: the nodes either side of the flaps and the points to walk by.
     lanes: Vec<(u32, u32, [f32; 3], [f32; 3])>,
+    /// The nodes of `lanes`.
+    mouths: std::collections::HashSet<u32>,
 }
 
 impl Nav {
@@ -2026,8 +2028,9 @@ impl Nav {
         v
     }
 
-    /// The nodes one step from i (and how far), not against a belt.
-    fn steps(&self, i: usize, f: &mut dyn FnMut(usize, f32)) {
+    /// The nodes one step from i (and how far), not against a belt; `back`: those i is a step from.
+    fn steps(&self, i: usize, back: bool, f: &mut dyn FnMut(usize, f32)) {
+        let way = if back { -1.0 } else { 1.0 };
         let c = self.cell[i] as usize;
         let (cx, cz) = ((c % self.w) as i64, (c / self.w) as i64);
         for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
@@ -2040,7 +2043,7 @@ impl Nav {
                 if (self.y[j] - self.y[i]).abs() > 0.36 {
                     continue;
                 }
-                let against = |b: P2| b[0] * (dx as f32) + b[1] * (dz as f32) < -1e-3;
+                let against = |b: P2| (b[0] * (dx as f32) + b[1] * (dz as f32)) * way < -1e-3;
                 if against(self.drift[i]) || against(self.drift[j]) {
                     continue;
                 }
@@ -2051,6 +2054,11 @@ impl Nav {
 
     /// The straight line from node a to node b keeps to the floor.
     fn sees(&self, a: usize, b: usize) -> bool {
+        self.along(a, b, &mut |_, _| {})
+    }
+
+    /// The same, telling the floor's height at each part (0..1) of the line.
+    fn along(&self, a: usize, b: usize, f: &mut dyn FnMut(f32, f32)) -> bool {
         let (p, q) = (self.at(a), self.at(b));
         let l = dist2(p, q).sqrt();
         let n = (l / (CELL * 0.5)).ceil() as usize;
@@ -2065,8 +2073,244 @@ impl Nav {
                 return false;
             }
             y = self.y[i];
+            f(t, y);
         }
         (y - self.y[b]).abs() < 0.2
+    }
+
+    /// The line from node a to node b (a itself left out), with a point wherever the floor's slope
+    /// changes: the head and foot of the flights it crosses.
+    fn rise(&self, a: usize, b: usize, out: &mut Vec<[f32; 3]>) {
+        let (p, q) = (self.at(a), self.at(b));
+        let mut v = vec![(0.0, self.y[a])];
+        self.along(a, b, &mut |t, y| v.push((t, y)));
+        v.push((1.0, self.y[b]));
+        let mut keep = vec![v.len() - 1];
+        let mut todo = vec![(0, v.len() - 1)];
+        while let Some((i, j)) = todo.pop() {
+            let off = |k: usize| (v[k].1 - v[i].1 - (v[j].1 - v[i].1) * (v[k].0 - v[i].0) / (v[j].0 - v[i].0).max(1e-6)).abs();
+            let Some(k) = (i + 1..j).max_by(|a, b| off(*a).total_cmp(&off(*b))).filter(|k| off(*k) > 0.15) else { continue };
+            keep.push(k);
+            todo.extend([(i, k), (k, j)]);
+        }
+        keep.sort_unstable();
+        out.extend(keep.iter().map(|k| [p[0] + (q[0] - p[0]) * v[*k].0, v[*k].1, p[1] + (q[1] - p[1]) * v[*k].0]));
+    }
+}
+
+fn bounds(s: &Space) -> [f32; 4] {
+    s.corners().iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])])
+}
+
+/// A walking grid being made, a little at a time.
+struct NavMaking {
+    /// The station's own spaces alone.
+    mini: Underground,
+    bb: [f32; 4],
+    walls: Vec<(P2, P2, [f32; 2])>,
+    /// Cell and height of every place found so far.
+    nodes: Vec<(u32, f32)>,
+    /// What is being done (0 floors, 1 their order, 2 walls, 3 belts), at which space or wall or
+    /// node, and in which row of it.
+    part: u8,
+    at: usize,
+    row: usize,
+    nav: Nav,
+}
+
+impl NavMaking {
+    /// On with it for about `work` cells looked at; true when it is done.
+    fn step(&mut self, u: &Underground, work: usize) -> bool {
+        let (x0, z0, w, h) = (self.nav.x0, self.nav.z0, self.nav.w, self.nav.h);
+        let mid = |c: usize| [x0 + ((c % w) as f32 + 0.5) * CELL, z0 + ((c / w) as f32 + 0.5) * CELL];
+        let range = |q: [f32; 4]| {
+            let f = |v: f32, o: f32, n: usize| (((v - o) / CELL).floor().max(0.0) as usize).min(n - 1);
+            (f(q[0], x0, w), f(q[2], x0, w), f(q[1], z0, h), f(q[3], z0, h))
+        };
+        let index = |nodes: &[(u32, f32)]| {
+            let mut first = vec![0u32; w * h + 1];
+            for n in nodes {
+                first[n.0 as usize + 1] += 1;
+            }
+            for i in 0..w * h {
+                first[i + 1] += first[i];
+            }
+            first
+        };
+        let mut done = 0;
+        // every floor at every cell: as a walker standing there would find it
+        let mut on: Vec<bool> = Vec::new();
+        let mut xs: Vec<f32> = Vec::new();
+        while self.part == 0 {
+            if done >= work {
+                return false;
+            }
+            let Some(s) = self.mini.spaces.get(self.at) else {
+                (self.part, self.at) = (1, 0);
+                break;
+            };
+            let (a, b, c, d) = range(bounds(s));
+            let z = c + self.row;
+            if z > d {
+                (self.at, self.row) = (self.at + 1, 0);
+                continue;
+            }
+            self.row += 1;
+            done += 8 + (b - a) / 8;
+            on.clear();
+            on.resize(b + 1 - a, s.outline.is_none());
+            if let Some(o) = &s.outline {
+                // (the row across the rings: what `Outline::inside` would say at each of its cells)
+                let pz = mid(z * w)[1];
+                for (rings, set) in [(&o.outer, true), (&o.cuts, false)] {
+                    for r in rings {
+                        xs.clear();
+                        for i in 0..r.len() {
+                            let (p, q) = (r[i], r[(i + 1) % r.len()]);
+                            if (p[1] > pz) != (q[1] > pz) {
+                                xs.push((q[0] - p[0]) * (pz - p[1]) / (q[1] - p[1]) + p[0]);
+                            }
+                        }
+                        xs.sort_by(f32::total_cmp);
+                        for v in xs.chunks_exact(2) {
+                            let f = |v: f32| (((v - x0) / CELL - 0.5).ceil().max(a as f32) as usize).min(b + 1) - a;
+                            on[f(v[0])..f(v[1]).max(f(v[0]))].fill(set);
+                        }
+                    }
+                }
+            }
+            for x in a..=b {
+                if !on[x - a] {
+                    continue;
+                }
+                let k = z * w + x;
+                let p = mid(k);
+                if s.outline.is_none() && !s.contains(p, 0.0) {
+                    continue;
+                }
+                done += 1;
+                if !self.mini.in_hole(self.at, p) && !self.mini.under_flight(s, p) {
+                    self.nodes.push((k as u32, s.floor(p)));
+                }
+            }
+        }
+        // (in their cells' order, the few of a cell by height; a pass over all of them at a time)
+        while self.part == 1 {
+            match self.at {
+                0 => self.nav.first = index(&self.nodes),
+                1 => {
+                    let mut to = self.nav.first.clone();
+                    let mut v = vec![(0, 0.0); self.nodes.len()];
+                    for n in &self.nodes {
+                        let i = &mut to[n.0 as usize];
+                        v[*i as usize] = *n;
+                        *i += 1;
+                    }
+                    self.nodes = v;
+                }
+                2 => {
+                    for v in self.nodes.chunk_by_mut(|a, b| a.0 == b.0) {
+                        if v.len() > 1 {
+                            v.sort_by(|a, b| a.1.total_cmp(&b.1));
+                        }
+                    }
+                    self.nodes.dedup_by(|a, b| a.0 == b.0 && (a.1 - b.1).abs() < 0.3);
+                }
+                _ => {
+                    self.nav.first = index(&self.nodes);
+                    self.nav.room = vec![SIGHT; self.nodes.len()];
+                    self.part = 2;
+                }
+            }
+            self.at = if self.part == 2 { 0 } else { self.at + 1 };
+            if work < usize::MAX {
+                return false;
+            }
+        }
+        // less those too near a wall, column, cabinet or rail
+        while self.part == 2 {
+            if done >= work {
+                return false;
+            }
+            let Some(&(a, b, band)) = self.walls.get(self.at) else {
+                let mut it = self.nav.room.iter();
+                self.nodes.retain(|_| *it.next().unwrap() >= CLEAR);
+                self.nav.room.retain(|d| *d >= CLEAR);
+                self.nav.first = index(&self.nodes);
+                self.nav.cell = self.nodes.iter().map(|n| n.0).collect();
+                self.nav.y = self.nodes.iter().map(|n| n.1).collect();
+                self.nav.drift = vec![[0.0; 2]; self.nodes.len()];
+                (self.part, self.at) = (3, 0);
+                break;
+            };
+            self.at += 1;
+            let (xa, xb, za, zb) = range([a[0].min(b[0]) - SIGHT, a[1].min(b[1]) - SIGHT, a[0].max(b[0]) + SIGHT, a[1].max(b[1]) + SIGHT]);
+            let (d, l) = ([b[0] - a[0], b[1] - a[1]], dist2(a, b).sqrt().max(1e-6));
+            for z in za..=zb {
+                // (of a long slanting wall's box only the cells beside it)
+                let (mut lo, mut hi) = (xa, xb);
+                if d[1].abs() > 0.05 * l {
+                    let m = a[0] + d[0] * (mid(z * w)[1] - a[1]) / d[1];
+                    let reach = SIGHT * l / d[1].abs() + CELL;
+                    lo = lo.max(((m - reach - x0) / CELL).floor().max(0.0) as usize);
+                    hi = hi.min(((m + reach - x0) / CELL).ceil().max(0.0) as usize);
+                }
+                done += 1;
+                for x in lo..=hi {
+                    let c = z * w + x;
+                    if self.nav.first[c] == self.nav.first[c + 1] {
+                        continue;
+                    }
+                    done += 1;
+                    let p = mid(c);
+                    let d = dist2(p, closest_on_segment(p, a, b).0).sqrt();
+                    if d >= SIGHT {
+                        continue;
+                    }
+                    for i in self.nav.first[c] as usize..self.nav.first[c + 1] as usize {
+                        let body = u.bin_of(self.nodes[i].1);
+                        if band[0] < body[1] && band[1] > body[0] {
+                            self.nav.room[i] = self.nav.room[i].min(d);
+                        }
+                    }
+                }
+            }
+        }
+        while self.part == 3 {
+            if done >= work {
+                return false;
+            }
+            let Some(q) = self.mini.belts.get(self.at) else { break };
+            self.at += 1;
+            // (the first belt there carries, as `carry` has it)
+            let (s, c) = q.yaw.sin_cos();
+            let (ex, ez) = (c.abs() * q.hx + s.abs() * q.hz, s.abs() * q.hx + c.abs() * q.hz);
+            let (xa, xb, za, zb) = range([q.c[0] - ex, q.c[1] - ez, q.c[0] + ex, q.c[1] + ez]);
+            for z in za..=zb {
+                for i in self.nav.first[z * w + xa] as usize..self.nav.first[z * w + xb + 1] as usize {
+                    done += 1;
+                    if self.nav.drift[i] == [0.0; 2] {
+                        self.nav.drift[i] = self.mini.carry(mid(self.nodes[i].0 as usize), self.nodes[i].1).unwrap_or([0.0; 2]);
+                    }
+                }
+            }
+        }
+        for g in &u.gates {
+            let c = [(g.a[0] + g.b[0]) * 0.5, (g.a[1] + g.b[1]) * 0.5];
+            if c[0] < self.bb[0] || c[0] > self.bb[2] || c[1] < self.bb[1] || c[1] > self.bb[3] {
+                continue;
+            }
+            let l = dist2(g.a, g.b).sqrt().max(1e-3);
+            let v = [-(g.b[1] - g.a[1]) / l, (g.b[0] - g.a[0]) / l];
+            let side = |s: f32| [c[0] + v[0] * s, c[1] + v[1] * s];
+            let (p, q) = (side(-1.15), side(1.15));
+            if let (Some(i), Some(j)) = (self.nav.near(p, g.y, 0.2, 0.6), self.nav.near(q, g.y, 0.2, 0.6)) {
+                self.nav.mouths.extend([i as u32, j as u32]);
+                self.nav.lanes.push((i as u32, j as u32, [p[0], g.y, p[1]], [q[0], g.y, q[1]]));
+            }
+        }
+        self.part = 4;
+        true
     }
 }
 
@@ -2091,98 +2335,24 @@ impl Underground {
 
     /// The walking grid of planned station k.
     pub fn nav_of(&self, k: usize) -> Option<Nav> {
+        let mut m = self.nav_making(k)?;
+        while !m.step(self, usize::MAX) {}
+        Some(m.nav)
+    }
+
+    /// The same, to be made in steps.
+    fn nav_making(&self, k: usize) -> Option<NavMaking> {
         let b = self.shapes.get(k)?;
         // (only the station's own pieces: asking the whole city's at every cell takes seconds)
         let ids = b.floors.iter().chain(&b.aprons).copied().chain(b.pieces.iter().map(|p| p.space));
         let mut mini = Underground::default();
         mini.spaces = ids.map(|i| self.spaces[i].clone()).collect();
-        let own: Vec<usize> = (0..mini.spaces.len()).collect();
-        let bounds = |s: &Space| s.corners().iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
-        let bb = own.iter().map(|&i| bounds(&mini.spaces[i])).fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
-        let (w, h) = (((bb[2] - bb[0]) / CELL).ceil() as usize + 1, ((bb[3] - bb[1]) / CELL).ceil() as usize + 1);
-        let (x0, z0) = (bb[0], bb[1]);
-        let at = |c: usize| [x0 + ((c % w) as f32 + 0.5) * CELL, z0 + ((c / w) as f32 + 0.5) * CELL];
-        let range = |q: [f32; 4]| {
-            let f = |v: f32, o: f32, n: usize| (((v - o) / CELL).floor().max(0.0) as usize).min(n - 1);
-            (f(q[0], x0, w), f(q[2], x0, w), f(q[1], z0, h), f(q[3], z0, h))
-        };
-        // every floor at every cell: as a walker standing there would find it
-        let mut nodes: Vec<(u32, f32)> = Vec::new();
-        for &i in &own {
-            let s = &mini.spaces[i];
-            let (a, b, c, d) = range(bounds(s));
-            for z in c..=d {
-                for x in a..=b {
-                    let k = z * w + x;
-                    let p = at(k);
-                    if s.contains(p, 0.0) {
-                        let y = s.floor(p);
-                        if mini.floor(p, y).is_some_and(|f| (f - y).abs() < 0.02) {
-                            nodes.push((k as u32, y));
-                        }
-                    }
-                }
-            }
-        }
-        nodes.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-        nodes.dedup_by(|a, b| a.0 == b.0 && (a.1 - b.1).abs() < 0.3);
-        // less those too near a wall, column, cabinet or rail
-        let index = |nodes: &[(u32, f32)]| {
-            let mut first = vec![0u32; w * h + 1];
-            for n in nodes {
-                first[n.0 as usize + 1] += 1;
-            }
-            for i in 0..w * h {
-                first[i + 1] += first[i];
-            }
-            first
-        };
-        let first = index(&nodes);
-        let mut room = vec![SIGHT; nodes.len()];
-        self.solid_in(bb, &mut |a, b, band| {
-            let q = [a[0].min(b[0]) - SIGHT, a[1].min(b[1]) - SIGHT, a[0].max(b[0]) + SIGHT, a[1].max(b[1]) + SIGHT];
-            let (xa, xb, za, zb) = range(q);
-            for z in za..=zb {
-                for x in xa..=xb {
-                    let c = z * w + x;
-                    let p = at(c);
-                    if first[c] == first[c + 1] {
-                        continue;
-                    }
-                    let d = dist2(p, closest_on_segment(p, a, b).0).sqrt();
-                    if d >= SIGHT {
-                        continue;
-                    }
-                    for i in first[c] as usize..first[c + 1] as usize {
-                        let body = self.bin_of(nodes[i].1);
-                        if band[0] < body[1] && band[1] > body[0] {
-                            room[i] = room[i].min(d);
-                        }
-                    }
-                }
-            }
-        });
-        let mut it = room.iter();
-        nodes.retain(|_| *it.next().unwrap() >= CLEAR);
-        room.retain(|d| *d >= CLEAR);
-        let first = index(&nodes);
+        let bb = mini.spaces.iter().map(bounds).fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
         mini.belts = self.belts.iter().filter(|q| q.c[0] > bb[0] && q.c[0] < bb[2] && q.c[1] > bb[1] && q.c[1] < bb[3]).cloned().collect();
-        let drift = nodes.iter().map(|n| mini.carry(at(n.0 as usize), n.1).unwrap_or([0.0; 2])).collect();
-        let mut nav = Nav { x0, z0, w, h, first, cell: nodes.iter().map(|n| n.0).collect(), y: nodes.iter().map(|n| n.1).collect(), drift, room, lanes: Vec::new() };
-        for g in &self.gates {
-            let c = [(g.a[0] + g.b[0]) * 0.5, (g.a[1] + g.b[1]) * 0.5];
-            if c[0] < bb[0] || c[0] > bb[2] || c[1] < bb[1] || c[1] > bb[3] {
-                continue;
-            }
-            let l = dist2(g.a, g.b).sqrt().max(1e-3);
-            let v = [-(g.b[1] - g.a[1]) / l, (g.b[0] - g.a[0]) / l];
-            let side = |s: f32| [c[0] + v[0] * s, c[1] + v[1] * s];
-            let (p, q) = (side(-1.15), side(1.15));
-            if let (Some(i), Some(j)) = (nav.near(p, g.y, 0.2, 0.6), nav.near(q, g.y, 0.2, 0.6)) {
-                nav.lanes.push((i as u32, j as u32, [p[0], g.y, p[1]], [q[0], g.y, q[1]]));
-            }
-        }
-        Some(nav)
+        let mut walls = Vec::new();
+        self.solid_in(bb, &mut |a, b, band| walls.push((a, b, band)));
+        let (w, h) = (((bb[2] - bb[0]) / CELL).ceil() as usize + 1, ((bb[3] - bb[1]) / CELL).ceil() as usize + 1);
+        Some(NavMaking { mini, bb, walls, nodes: Vec::new(), part: 0, at: 0, row: 0, nav: Nav { x0: bb[0], z0: bb[1], w, h, first: Vec::new(), cell: Vec::new(), y: Vec::new(), drift: Vec::new(), room: Vec::new(), lanes: Vec::new(), mouths: Default::default() } })
     }
 
     /// The place nearest to b (counted 10 m a storey) that can be walked to from a (for the checks).
@@ -2205,7 +2375,7 @@ impl Underground {
                     todo.push(t);
                 }
             };
-            nav.steps(c, &mut |t, _| go(t));
+            nav.steps(c, false, &mut |t, _| go(t));
             for l in &nav.lanes {
                 if l.0 as usize == c {
                     go(l.1 as usize);
@@ -2233,120 +2403,246 @@ impl Underground {
     /// gates, round everything solid, with the belts. None: there is none.
     /// `ra`, `rb`: how far round a and b it may start and end (0: just there).
     pub fn way(&self, nav: &Nav, a: [f32; 3], b: [f32; 3], ra: f32, rb: f32) -> Option<Vec<[f32; 3]>> {
-        let starts = nav.spot(a, ra);
-        let mut ends = vec![false; nav.cell.len()];
-        for i in nav.spot(b, rb) {
-            ends[i] = true;
-        }
-        let goal = [b[0], b[2]];
+        let mut w = Walk::new(nav, (a, ra), vec![(b, rb)], false, 0);
+        while !w.step(nav, 1 << 30) {}
+        w.out.pop().filter(|w| !w.is_empty())
+    }
+}
+
+/// Ways being looked for, a little at a time: from one place to one or more others, or (`back`) from
+/// each of those to it.
+struct Walk {
+    a: ([f32; 3], f32),
+    /// The places and how far round each a way may end (0: just there).
+    goals: Vec<([f32; 3], f32)>,
+    back: bool,
+    /// Spreads people over a bank's lanes: what each costs differs by it (0: all the same).
+    seed: u32,
+    /// The nodes that end a way, and whose.
+    ends: std::collections::HashMap<u32, Vec<usize>>,
+    end: Vec<bool>,
+    dist: Vec<f32>,
+    from: Vec<u32>,
+    done: Vec<bool>,
+    /// The lane taken to come to a node.
+    by: std::collections::HashMap<u32, usize>,
+    heap: std::collections::BinaryHeap<(std::cmp::Reverse<u64>, u32)>,
+    /// The ways found (empty: none yet, or none).
+    out: Vec<Vec<[f32; 3]>>,
+}
+
+impl Walk {
+    fn new(nav: &Nav, a: ([f32; 3], f32), goals: Vec<([f32; 3], f32)>, back: bool, seed: u32) -> Walk {
         let n = nav.cell.len();
-        let mut dist = vec![f32::MAX; n];
-        let mut from = vec![u32::MAX; n];
-        // (a lane taken to come here)
-        let mut by: std::collections::HashMap<u32, usize> = Default::default();
-        let mut heap = std::collections::BinaryHeap::new();
-        let key = |d: f32| std::cmp::Reverse((d * 1000.0) as u64);
-        for i in &starts {
-            dist[*i] = 0.0;
-            heap.push((key((dist2(nav.at(*i), goal).sqrt() - rb).max(0.0)), *i as u32));
+        let mut w = Walk { a, out: vec![Vec::new(); goals.len()], goals, back, seed, ends: Default::default(), end: vec![false; n], dist: vec![f32::MAX; n], from: vec![u32::MAX; n], done: vec![false; n], by: Default::default(), heap: Default::default() };
+        for (g, (b, r)) in w.goals.iter().enumerate() {
+            for i in nav.spot(*b, *r) {
+                w.end[i] = true;
+                w.ends.entry(i as u32).or_default().push(g);
+            }
         }
-        let mut found = None;
-        let mut done = vec![false; n];
-        while let Some((_, c)) = heap.pop() {
+        for i in nav.spot(a.0, a.1) {
+            w.dist[i] = 0.0;
+            w.heap.push((w.key(nav, i, 0.0), i as u32));
+        }
+        w
+    }
+
+    /// The least it can still come to through node i, d into the way (to one goal; to many: d).
+    fn key(&self, nav: &Nav, i: usize, d: f32) -> std::cmp::Reverse<u64> {
+        let ahead = match self.goals[..] {
+            [(b, r)] => (dist2(nav.at(i), [b[0], b[2]]).sqrt() - r).max(0.0),
+            _ => 0.0,
+        };
+        std::cmp::Reverse(((d + ahead) * 1000.0) as u64)
+    }
+
+    /// On for `work` nodes; true when it is decided.
+    fn step(&mut self, nav: &Nav, work: usize) -> bool {
+        let mut n = 0;
+        let mut next: Vec<(usize, f32, Option<usize>)> = Vec::with_capacity(12);
+        while let Some((_, c)) = self.heap.pop() {
             let c = c as usize;
-            if std::mem::replace(&mut done[c], true) {
+            if std::mem::replace(&mut self.done[c], true) {
                 continue;
             }
-            if ends[c] {
-                found = Some(c);
-                break;
-            }
-            let mut go = |t: usize, l: f32, lane: Option<usize>| {
-                let d = dist[c] + l;
-                if d < dist[t] - 1e-5 {
-                    dist[t] = d;
-                    from[t] = c as u32;
-                    match lane {
-                        Some(k) => {
-                            by.insert(t as u32, k);
-                        }
-                        None => {
-                            by.remove(&(t as u32));
-                        }
+            if self.end[c] {
+                for g in self.ends[&(c as u32)].clone() {
+                    if self.out[g].is_empty() {
+                        self.out[g] = self.walked(nav, c, g);
+                        n += work / 4; // (a way drawn straight takes as long as many steps)
                     }
-                    heap.push((key(d + (dist2(nav.at(t), goal).sqrt() - rb).max(0.0)), t as u32));
                 }
-            };
-            nav.steps(c, &mut |t, l| go(t, l, None));
-            for (k, l) in nav.lanes.iter().enumerate() {
-                if l.0 as usize == c {
-                    go(l.1 as usize, 2.5, Some(k));
-                } else if l.1 as usize == c {
-                    go(l.0 as usize, 2.5, Some(k));
+                if self.out.iter().all(|w| !w.is_empty()) {
+                    return true;
                 }
+            }
+            next.clear();
+            nav.steps(c, self.back, &mut |t, l| next.push((t, l, None)));
+            if nav.mouths.contains(&(c as u32)) {
+                for (k, l) in nav.lanes.iter().enumerate() {
+                    let more = if self.seed == 0 { 0.0 } else { ((k as u32 + 1).wrapping_mul(self.seed).wrapping_mul(2_654_435_761) >> 24) as f32 / 255.0 * 5.0 };
+                    if l.0 as usize == c {
+                        next.push((l.1 as usize, 2.5 + more, Some(k)));
+                    } else if l.1 as usize == c {
+                        next.push((l.0 as usize, 2.5 + more, Some(k)));
+                    }
+                }
+            }
+            for &(t, l, lane) in &next {
+                let d = self.dist[c] + l;
+                if d < self.dist[t] - 1e-5 {
+                    self.dist[t] = d;
+                    self.from[t] = c as u32;
+                    if let Some(k) = lane {
+                        self.by.insert(t as u32, k);
+                    } else if nav.mouths.contains(&(t as u32)) {
+                        self.by.remove(&(t as u32));
+                    }
+                    self.heap.push((self.key(nav, t, d), t as u32));
+                }
+            }
+            n += 1;
+            if n >= work {
+                return false;
             }
         }
-        let j = found?;
-        // back to the start, in stretches between the gates, each pulled straight
+        true
+    }
+
+    /// The way between the start and node j of goal g as it is walked, in stretches between the
+    /// gates, each pulled straight.
+    fn walked(&self, nav: &Nav, j: usize, g: usize) -> Vec<[f32; 3]> {
+        let mut nodes = vec![j];
+        while self.from[nodes[nodes.len() - 1]] != u32::MAX {
+            nodes.push(self.from[nodes[nodes.len() - 1]] as usize);
+        }
+        if !self.back {
+            nodes.reverse();
+        }
+        // (the lane between two that follow each other: noted at the one found later)
+        let lane = |p: usize, q: usize| self.by.get(&(if self.back { p } else { q } as u32)).map(|k| &nav.lanes[*k]);
         let mut out: Vec<[f32; 3]> = Vec::new();
-        let mut run: Vec<usize> = vec![j];
-        let mut c = j;
-        let pull = |run: &[usize], out: &mut Vec<[f32; 3]>| {
+        let mut at = 0;
+        while at < nodes.len() {
+            let mut to = at;
+            while to + 1 < nodes.len() && lane(nodes[to], nodes[to + 1]).is_none() {
+                to += 1;
+            }
+            let run = &nodes[at..=to];
             let mut k = 0;
-            let pt = |i: usize| [nav.at(i)[0], nav.y[i], nav.at(i)[1]];
-            out.push(pt(run[0]));
+            out.push([nav.at(run[0])[0], nav.y[run[0]], nav.at(run[0])[1]]);
             while k + 1 < run.len() {
                 let mut step = 1;
                 // (doubling, then halving: the farthest node in sight)
                 let mut top = 2;
-                while k + top < run.len() && nav.sees(run[k + top], run[k]) {
+                while k + top < run.len() && nav.sees(run[k], run[k + top]) {
                     step = top;
                     top *= 2;
                 }
                 let mut hi = (k + top).min(run.len()) - k;
                 while hi - step > 1 {
                     let m = (step + hi) / 2;
-                    if k + m < run.len() && nav.sees(run[k + m], run[k]) { step = m } else { hi = m }
+                    if k + m < run.len() && nav.sees(run[k], run[k + m]) { step = m } else { hi = m }
                 }
+                nav.rise(run[k], run[k + step], &mut out);
                 k += step;
-                out.push(pt(run[k]));
             }
-        };
-        while from[c] != u32::MAX {
-            let p = from[c] as usize;
-            if let Some(&k) = by.get(&(c as u32)) {
-                pull(&run, &mut out);
-                let l = nav.lanes[k];
-                out.extend(if l.1 as usize == c { [l.3, l.2] } else { [l.2, l.3] });
-                run = vec![p];
-            } else {
-                run.push(p);
+            if to + 1 < nodes.len() {
+                let l = lane(nodes[to], nodes[to + 1]).unwrap();
+                out.extend(if l.0 as usize == nodes[to] { [l.2, l.3] } else { [l.3, l.2] });
             }
-            c = p;
+            at = to + 1;
         }
-        pull(&run, &mut out);
-        out.reverse();
-        if rb <= 0.0 {
-            out.push(b);
+        let (last, r) = if self.back { self.a } else { self.goals[g] };
+        if r <= 0.0 {
+            out.push(last);
         }
-        Some(out)
+        out
     }
 }
 
+/// The people's ways through the planned stations: the grids made so far, the one being made, and
+/// the way being looked for.
+#[derive(Default)]
+pub struct Walks {
+    navs: Vec<Option<Nav>>,
+    making: Option<(usize, Box<NavMaking>)>,
+    walk: Option<(usize, Walk)>,
+}
+
 impl Underground {
-    /// The way on foot between two points (x, y, z) of a planned station (`way`); empty where
-    /// neither stands in one or there is none. Its walking grid is made the first time.
-    pub fn route(&mut self, a: [f32; 3], b: [f32; 3]) -> Vec<[f32; 3]> {
-        let on = |b: &Built, p: [f32; 3]| b.floors.iter().copied().chain(b.pieces.iter().map(|q| q.space)).any(|i| self.spaces[i].contains([p[0], p[2]], 0.3) && (self.spaces[i].floor([p[0], p[2]]) - p[1]).abs() < 1.0);
-        let Some(k) = self.shapes.iter().position(|s| on(s, a) && on(s, b)) else { return Vec::new() };
-        self.navs.resize_with(self.shapes.len(), || None);
-        if self.navs[k].is_none() {
-            self.navs[k] = self.nav_of(k);
+    /// Which planned station the point (x, y, z) stands in.
+    pub fn plan_at(&self, p: [f32; 3]) -> Option<usize> {
+        let on = |b: &Built| b.floors.iter().copied().chain(b.pieces.iter().map(|q| q.space)).any(|i| self.spaces[i].contains([p[0], p[2]], 0.3) && (self.spaces[i].floor([p[0], p[2]]) - p[1]).abs() < 1.0);
+        self.shapes.iter().position(on)
+    }
+
+    /// Inside the fare gates of a planned station at (x, y, z): the line of that floor.
+    pub fn paid_at(&self, m: &MapData, p: [f32; 3]) -> Option<u8> {
+        let q = [p[0], p[2]];
+        let b = &self.shapes[self.plan_at(p)?];
+        let plan = &m.plans.as_ref()?.list[b.plan];
+        let f = b.floors.iter().zip(&plan.floors).find(|(i, _)| self.spaces[**i].contains(q, 0.0) && (self.spaces[**i].floor(q) - p[1]).abs() < 1.0)?.1;
+        (f.role == FloorRole::Platform || f.paid.iter().any(|r| in_ring(r, q))).then_some(f.line)
+    }
+
+    /// On with the walking grid of planned station k for about `work` cells; true once it is there.
+    pub fn walk_grid(&mut self, k: usize, work: usize) -> bool {
+        self.walks.navs.resize_with(self.shapes.len(), || None);
+        if self.walks.navs.get(k).map_or(true, |n| n.is_some()) {
+            return true;
         }
-        let nav = self.navs[k].take().unwrap();
-        let w = self.way(&nav, a, b, 0.0, 0.0).unwrap_or_default();
-        self.navs[k] = Some(nav);
-        w
+        let mut m = match self.walks.making.take() {
+            Some((i, m)) if i == k => m,
+            _ => match self.nav_making(k) {
+                Some(m) => Box::new(m),
+                None => return true,
+            },
+        };
+        if m.step(self, work) {
+            self.walks.navs[k] = Some(m.nav);
+            return true;
+        }
+        self.walks.making = Some((k, m));
+        false
+    }
+
+    /// Let the grid of planned station k go (nobody walks there any more).
+    pub fn walk_drop(&mut self, k: usize) {
+        if let Some(n) = self.walks.navs.get_mut(k) {
+            *n = None;
+        }
+        self.walks.walk.take_if(|w| w.0 == k);
+        self.walks.making.take_if(|m| m.0 == k);
+    }
+
+    /// Look for the ways on foot from a (x, y, z) to each of `goals` in planned station k, whose grid
+    /// is there, or (`back`) from each of them to a. With each place goes how far round it one may
+    /// start or end (the width of an exit, whose rides each go one way; 0: just there); `seed`:
+    /// which of a bank's lanes suit this person.
+    pub fn walk_ask(&mut self, k: usize, a: ([f32; 3], f32), goals: Vec<([f32; 3], f32)>, back: bool, seed: u32) -> bool {
+        self.walks.walk = self.walks.navs.get(k).and_then(|n| n.as_ref()).map(|n| (k, Walk::new(n, a, goals, back, seed)));
+        self.walks.walk.is_some()
+    }
+
+    /// On with it for `work` places; Some once it is decided: a way per goal (empty: there is none).
+    pub fn walk_step(&mut self, work: usize) -> Option<Vec<Vec<[f32; 3]>>> {
+        let Some((k, w)) = self.walks.walk.as_mut() else { return Some(Vec::new()) };
+        let done = match self.walks.navs.get(*k).and_then(|n| n.as_ref()) {
+            Some(n) => w.step(n, work),
+            None => true,
+        };
+        done.then(|| self.walks.walk.take().map_or(Vec::new(), |w| w.1.out))
+    }
+
+    /// The way on foot between two points (x, y, z) of a planned station, all at once; empty where
+    /// neither stands in one or there is none.
+    pub fn route(&mut self, a: [f32; 3], b: [f32; 3]) -> Vec<[f32; 3]> {
+        let Some(k) = self.plan_at(a).filter(|k| self.plan_at(b) == Some(*k)) else { return Vec::new() };
+        self.walk_grid(k, usize::MAX);
+        self.walk_ask(k, (a, 0.0), vec![(b, 0.0)], false, 0);
+        self.walk_step(1 << 30).and_then(|mut w| w.pop()).unwrap_or_default()
     }
 }
 

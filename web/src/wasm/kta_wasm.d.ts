@@ -602,6 +602,14 @@ export class Game {
      */
     under_links(): Float32Array;
     /**
+     * Inside the fare gates of a planned station there: its floor's line; -1: not.
+     */
+    under_paid_at(x: number, y: number, z: number): number;
+    /**
+     * The planned station the point stands in (-1: none).
+     */
+    under_plan_at(x: number, y: number, z: number): number;
+    /**
      * A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
      * and the floor there nearest y (NaN: no station space).
      */
@@ -637,6 +645,23 @@ export class Game {
      * the passage, 2 at a bend or flight), link number + 1.
      */
     under_transfer_signs(): Float32Array;
+    /**
+     * Look for the ways from (x, y, z) to each of `goals` (x, y, z, reach) in planned station k, or
+     * (`back`) from each of them to it (one search at a time; needs the grid); `seed` picks among a
+     * bank's lanes.
+     */
+    under_walk_ask(k: number, x: number, y: number, z: number, goals: Float32Array | number[], back: boolean, seed: number): boolean;
+    under_walk_drop(k: number): void;
+    /**
+     * Planned station k's walking grid, made a little at a time (`work` cells looked at): true
+     * once it is there.
+     */
+    under_walk_grid(k: number, work: number): boolean;
+    /**
+     * On with it for `work` places: nothing while they are looked for, then per goal the number of
+     * its way's points (0: there is none) and the points.
+     */
+    under_walk_step(work: number): Float32Array | undefined;
     /**
      * The space each piece of `under_walls` belongs to.
      */
@@ -887,6 +912,8 @@ export interface InitOutput {
     readonly game_under_gate_pieces: (a: number) => [number, number];
     readonly game_under_link_paths: (a: number) => [number, number];
     readonly game_under_links: (a: number) => [number, number];
+    readonly game_under_paid_at: (a: number, b: number, c: number, d: number) => number;
+    readonly game_under_plan_at: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_under_rebuild_step: (a: number, b: number) => number;
     readonly game_under_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
@@ -895,6 +922,10 @@ export interface InitOutput {
     readonly game_under_space_tags: (a: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];
     readonly game_under_transfer_signs: (a: number) => [number, number];
+    readonly game_under_walk_ask: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly game_under_walk_drop: (a: number, b: number) => void;
+    readonly game_under_walk_grid: (a: number, b: number, c: number) => number;
+    readonly game_under_walk_step: (a: number, b: number) => [number, number];
     readonly game_under_wall_of: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;

@@ -261,7 +261,7 @@ pub struct Underground {
     /// rides and round their columns (segment, height band), the lanes of their gate lines (by the
     /// feature's number), and the space each wall belongs to.
     pub shapes: Vec<crate::station_shape::Built>,
-    pub(crate) navs: Vec<Option<crate::station_shape::Nav>>,
+    pub(crate) walks: crate::station_shape::Walks,
     pub(crate) guards: Vec<([P2; 2], [f32; 2])>,
     pub(crate) gate_lanes: Vec<(usize, usize)>,
     /// Planned stations' floors between two storeys (their kind is a stair landing's).
@@ -402,7 +402,7 @@ impl Default for Underground {
             links: Vec::new(),
             rebuild: None,
             shapes: Vec::new(),
-            navs: Vec::new(),
+            walks: Default::default(),
             guards: Vec::new(),
             gate_lanes: Vec::new(),
             mids: Vec::new(),
@@ -3695,7 +3695,7 @@ impl Underground {
     /// into its concourse; the flight's own side walls close the opening off). The way there is
     /// the flight. (Left in, the flat floor is always the nearer one to a walker standing on it,
     /// who then walks on through the flight and never climbs, or never goes down, it.)
-    fn under_flight(&self, s: &Space, p: P2) -> bool {
+    pub(crate) fn under_flight(&self, s: &Space, p: P2) -> bool {
         s.y0 == s.y1
             && self.spaces.iter().any(|h| {
                 if !(h.kind == EXIT_STAIR || h.kind == CORRIDOR) || h.y0 == h.y1 || !h.contains(p, -0.01) {

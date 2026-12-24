@@ -450,6 +450,8 @@ export interface Station {
   lazy?: () => LazyStats;
   /** A station drawn in its real shape: the core's chunks for it, and its plan file. */
   addPlan(shape: Shape, plan: PlanFile): void;
+  /** The stations laid from a plan, in the core's order (Game.under_shape). */
+  shapes: Shape[];
   planStats(): object[];
 }
 
@@ -553,7 +555,7 @@ export function startStation(game: Game, scene: THREE.Scene, plans: PlanFile[] =
   const station: Station = {
     group: new THREE.Group(), stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
     boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
-    hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {}, addPlan: () => {}, planStats: () => [],
+    hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {}, addPlan: () => {}, shapes: [], planStats: () => [],
   };
   station.group.name = 'station';
   const ctl: { lazy?: LazyCtl; over: number; busy: number } = { over: 0, busy: 0 };
@@ -727,7 +729,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   }
 
   const plats = spaces.filter((s) => s.kind === PLATFORM);
-  const shapes: Shape[] = [];
+  const shapes = station.shapes;
   for (let k = 0, n = planner.under_shapes?.() ?? 0; k < n; k++) {
     if (late()) yield;
     const S = readShape(planner.under_shape!(k));

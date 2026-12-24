@@ -25,6 +25,7 @@
 // the top-up panel; number keys put ₩1,000 / 5,000 / 10,000 / 50,000 of cash on the card.
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Station } from '../render/station';
+import { stationDef } from '../sim/stations';
 import type { Commuters } from '../sim/commuters';
 import { FLAPS_IDLE_OPEN, laneDirs, readPieces, type GatePiece } from '../render/faregates';
 import { FARE, type TapAt, type TCard } from './tcard';
@@ -48,6 +49,8 @@ interface Line {
   transfer: boolean;
   /** The other line of its box (-1: none). */
   pair: number;
+  /** Of a station from a plan (its number in the core, -1: none): its paid ground is what the plan says. */
+  plan: number;
   station: string;
   line: string;
   lanes: Lane[];
@@ -141,11 +144,20 @@ export class Gates {
     const lines: Line[] = [];
     const machines: Machine[] = [];
     for (let i = 0; i + 6 < F.length; i += 7) {
-      if (F[i] === F_GATES) lines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], a: F[i + 5], paid: -Math.sign(F[i + 6] || 1), transfer: Math.abs(F[i + 6]) > 1.5, pair: -1, station: '', line: '', lanes: [] });
+      if (F[i] === F_GATES) lines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], a: F[i + 5], paid: -Math.sign(F[i + 6] || 1), transfer: Math.abs(F[i + 6]) > 1.5, pair: -1, plan: -1, station: '', line: '', lanes: [] });
       else if (F[i] === F_MACHINES) machines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], n: Math.round(F[i + 5]) });
     }
+    // the lines of the stations from a plan: whose they are, the plan says
+    const named = (k: number) => stationDef(game.map_name(station.shapes[k].name)).name;
+    station.shapes.forEach((S, k) => {
+      for (const g of S.gates) {
+        const x = (g.a[0] + g.b[0]) / 2, z = (g.a[1] + g.b[1]) / 2;
+        const L = lines.find((l) => l.plan < 0 && Math.abs(l.y - g.y) < 0.2 && Math.hypot(l.x - x, l.z - z) < 0.1);
+        if (L) Object.assign(L, { plan: k, station: named(k), line: String(g.line) });
+      }
+    });
     // a box's two lines are pushed one after the other (subway.rs gates())
-    const boxed = lines.map((_, k) => k).filter((k) => !lines[k].transfer);
+    const boxed = lines.map((_, k) => k).filter((k) => !lines[k].transfer && lines[k].plan < 0);
     for (let j = 0; j + 1 < boxed.length; j += 2) {
       const k = boxed[j], A = lines[k], k1 = boxed[j + 1], B = lines[k1];
       if (Math.abs(A.y - B.y) < 0.05 && Math.abs(Math.sin(A.yaw - B.yaw)) < 0.01 && A.paid !== B.paid) {
@@ -166,6 +178,7 @@ export class Gates {
       return null;
     };
     for (const L of lines) {
+      if (L.plan >= 0) continue;
       const P = L.pair >= 0 ? lines[L.pair] : L;
       const cx = (L.x + P.x) / 2, cz = (L.z + P.z) / 2;
       const line = boxLine(L.x, L.y, L.z);
@@ -204,6 +217,7 @@ export class Gates {
     this.lines = lines;
     this.lanes = lanes;
     this.machines = machines;
+    this.d.commuters.setPlans(station.shapes, game);
     this.d.commuters.gateLines = lines.map((l) => ({ x: l.x, y: l.y, z: l.z, yaw: l.yaw, a: l.a, paid: l.paid, lanes: l.lanes.map((q) => ({ u: q.u, dirs: q.dirs })) }));
   }
 
@@ -217,7 +231,15 @@ export class Gates {
   }
 
   /** Is (x, y, z) inside a box's paid area? Returns the line it belongs to, or null. */
-  paidLine(x: number, y: number, z: number): Line | null {
+  paidLine(x: number, y: number, z: number): { station: string; line: string } | null {
+    if (this.nearLines.some((k) => this.lines[k].plan >= 0)) {
+      const n = this.d.game.under_paid_at(x, y, z), k = n < 0 ? -1 : this.d.game.under_plan_at(x, y, z);
+      if (k >= 0) {
+        // (the platform's own line, which a gate line of the station need not have)
+        const L = this.nearLines.map((i) => this.lines[i]).find((l) => l.plan === k);
+        if (L) return { station: L.station, line: String(n) };
+      }
+    }
     for (const k of this.nearLines) {
       const L = this.lines[k];
       if (L.pair < 0) continue;

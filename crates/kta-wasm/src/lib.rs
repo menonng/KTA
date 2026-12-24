@@ -405,6 +405,39 @@ impl Game {
         self.w.under.route([x0, y0, z0], [x1, y1, z1]).into_iter().flatten().collect()
     }
 
+    /// The planned station the point stands in (-1: none).
+    pub fn under_plan_at(&self, x: f32, y: f32, z: f32) -> i32 {
+        self.w.under.plan_at([x, y, z]).map_or(-1, |k| k as i32)
+    }
+
+    /// Inside the fare gates of a planned station there: its floor's line; -1: not.
+    pub fn under_paid_at(&self, x: f32, y: f32, z: f32) -> i32 {
+        self.w.under.paid_at(&self.w.map, [x, y, z]).map_or(-1, |l| l as i32)
+    }
+
+    /// Planned station k's walking grid, made a little at a time (`work` cells looked at): true
+    /// once it is there.
+    pub fn under_walk_grid(&mut self, k: u32, work: u32) -> bool {
+        self.w.under.walk_grid(k as usize, work as usize)
+    }
+
+    pub fn under_walk_drop(&mut self, k: u32) {
+        self.w.under.walk_drop(k as usize)
+    }
+
+    /// Look for the ways from (x, y, z) to each of `goals` (x, y, z, reach) in planned station k, or
+    /// (`back`) from each of them to it (one search at a time; needs the grid); `seed` picks among a
+    /// bank's lanes.
+    pub fn under_walk_ask(&mut self, k: u32, x: f32, y: f32, z: f32, goals: &[f32], back: bool, seed: u32) -> bool {
+        self.w.under.walk_ask(k as usize, ([x, y, z], 0.0), goals.chunks_exact(4).map(|g| ([g[0], g[1], g[2]], g[3])).collect(), back, seed)
+    }
+
+    /// On with it for `work` places: nothing while they are looked for, then per goal the number of
+    /// its way's points (0: there is none) and the points.
+    pub fn under_walk_step(&mut self, work: u32) -> Option<Vec<f32>> {
+        self.w.under.walk_step(work as usize).map(|v| v.iter().flat_map(|w| std::iter::once(w.len() as f32).chain(w.iter().flatten().copied())).collect())
+    }
+
     /// Station features: kind, x, y, z, yaw, a, b (see kta_core::subway::F_*).
     pub fn under_features(&self) -> Vec<f32> {
         self.w.under.features.clone()
