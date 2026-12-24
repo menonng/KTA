@@ -2399,7 +2399,7 @@ impl Props {
                     if ctx.in_building(q, 0.5) || ctx.out_of_carriageway(q, 0.3).is_some() {
                         continue;
                     }
-                    if crate::streets::back_street(m, ri).is_some() {
+                    if ix.streets.back_at(q).is_some() {
                         self.back_lamp(q, [-nrm[0], -nrm[1]]);
                         continue;
                     }

@@ -6,6 +6,7 @@
 // views.json: [{ name, eye: [x, up, z], to: [x, up, z], h: hour (13), fov (60) }] or { views: [...] }, in map
 // metres; HOURS=13,21 takes each view at these hours. The light map round tile ix,iz (default 0,0).
 // QUAL=ultra|high|..., AGAIN=1 (take pictures that are there already), ONLY=name,.., X=&nostreetset, PORT=5268.
+// BOXES=<file>: the solid boxes of render/streetset.ts on the way, for PARKOBS=<file> examples/lanecheck.
 // Each line: draw calls, triangles, programs, textures, ms, what render/streetset.ts put there.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -46,6 +47,7 @@ try {
   await page.waitForFunction(() => window.ready || window.err, null, { timeout: 250000, polling: 300 });
   const err = await page.evaluate(() => window.err); if (err) throw new Error(err);
   say('ready', JSON.stringify(await page.evaluate(() => window.T)));
+  const boxes = new Set();
   for (const v of views) {
     if (fs.existsSync(`${OUT}/${v.n}.jpg`) && !process.env.AGAIN) continue;
     const { n, ...q } = v;
@@ -53,5 +55,7 @@ try {
     if (!r) { say(n, 'none'); continue; }
     fs.writeFileSync(`${OUT}/${n}.jpg`, Buffer.from(r.url.split(',')[1], 'base64')); delete r.url;
     say(n, JSON.stringify(r));
+    if (process.env.BOXES) for (const l of (await page.evaluate(() => window.set?.boxes() ?? '')).split('\n')) if (l) boxes.add(l);
   }
+  if (process.env.BOXES) fs.writeFileSync(process.env.BOXES, [...boxes].join('\n'));
 } finally { await b.close(); srv.close(); fs.rmSync(tmp, { recursive: true, force: true }); }

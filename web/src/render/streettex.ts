@@ -84,7 +84,7 @@ function leaves(g: CanvasRenderingContext2D, r: () => number, n: number, hue: nu
   for (let i = 0; i < n; i++) {
     const t = i / n;
     const x = r() * N, y = r() * N, a = r() * 6.28, s = 3.2 + r() * 3.4;
-    g.fillStyle = `hsl(${hue + (r() - 0.5) * 26},${26 + r() * 20}%,${l0 + (l1 - l0) * (0.4 * t + 0.6 * r())}%)`;
+    g.fillStyle = `hsl(${hue + (r() - 0.5) * 26},${14 + r() * 14}%,${l0 + (l1 - l0) * (0.4 * t + 0.6 * r())}%)`;
     for (const ox of [-N, 0, N])
       for (const oy of [-N, 0, N]) {
         if (x + ox < -8 || x + ox > N + 8 || y + oy < -8 || y + oy > N + 8) continue;
@@ -99,7 +99,7 @@ const PAINTERS: Painter[] = [
   // RED: u once round; the lettering twice, back and front
   (g, rough) => {
     const r = rng(11);
-    g.fillStyle = '#a3161c';
+    g.fillStyle = '#861a1e';
     g.fillRect(0, 0, N, N);
     dirt(g, r, 18, '40,6,8', 0.35, 50);
     for (const cx of [N * 0.25, N * 0.75]) {
@@ -119,7 +119,7 @@ const PAINTERS: Painter[] = [
     dirt(g, r, 14, '30,26,22', 0.4, 40);
     const gr = g.createLinearGradient(0, 200, 0, N);
     gr.addColorStop(0, 'rgba(40,34,28,0)');
-    gr.addColorStop(1, 'rgba(40,34,28,0.6)');
+    gr.addColorStop(1, 'rgba(40,34,28,0.3)');
     g.fillStyle = gr;
     g.fillRect(0, 200, N, 56);
     rough(0.42);
@@ -199,7 +199,7 @@ const PAINTERS: Painter[] = [
   // DRUM: u once round, a heart, a smile and a ring drawn on it by hand
   (g, rough) => {
     const r = rng(17);
-    g.fillStyle = '#cfcdc6';
+    g.fillStyle = '#d6d4ce';
     g.fillRect(0, 0, N, N);
     g.lineWidth = 5;
     g.lineCap = 'round';
@@ -219,7 +219,7 @@ const PAINTERS: Painter[] = [
     text(g, '담배꽁초 수거함', 52, 164, 14, '#3b3836', { weight: 700 });
     text(g, '담배꽁초 수거함', 180, 164, 14, '#3b3836', { weight: 700 });
     text(g, '꽁초는 여기에', 118, 190, 12, '#6d6964', { weight: 600 });
-    dirt(g, r, 20, '96,82,64', 0.35, 36);
+    dirt(g, r, 16, '96,88,78', 0.2, 36);
     for (let i = 0; i < 26; i++) {
       const x = r() * N, l = 20 + r() * 90;
       const gr = g.createLinearGradient(0, 0, 0, l);
@@ -323,7 +323,7 @@ const PAINTERS: Painter[] = [
   // POT: red glazed, u once round, a pale speckled pebble shape on two sides
   (g, rough) => {
     const r = rng(22);
-    g.fillStyle = '#96161a';
+    g.fillStyle = '#7d1b1d';
     g.fillRect(0, 0, N, N);
     for (const cx of [64, 192]) {
       g.save();
@@ -362,7 +362,7 @@ const PAINTERS: Painter[] = [
       const x = 128 + Math.cos(a0) * d, y = 128 + Math.sin(a0) * d;
       for (let k = 0; k < 40; k++) {
         const a = r() * 6.28, l = 14 + r() * 20;
-        g.strokeStyle = `hsl(${92 + r() * 22},${24 + r() * 16}%,${13 + r() * 19}%)`;
+        g.strokeStyle = `hsl(${78 + r() * 26},${14 + r() * 14}%,${12 + r() * 16}%)`;
         g.lineWidth = 1.5 + r() * 1.3;
         g.beginPath();
         g.moveTo(x, y);
@@ -519,10 +519,11 @@ const PAINTERS: Painter[] = [
       g.lineTo(x0 + lean, N - h);
       g.stroke();
       for (let k = 0; k < 26; k++) {
-        const f = 0.1 + 0.9 * (k / 26);
-        g.fillStyle = `hsl(${84 + r() * 18},${28 + r() * 18}%,${15 + r() * 19}%)`;
+        const f = 1 - Math.pow(r(), 0.6) * 0.95; // (thinner towards the tips)
+        if (r() < f * 0.5) continue;
+        g.fillStyle = `hsl(${78 + r() * 20},${15 + r() * 13}%,${14 + r() * 17}%)`;
         g.beginPath();
-        g.ellipse(x0 + lean * f + (r() - 0.5) * 22, N - h * f + (r() - 0.5) * 8, 11, 6, r() * 6.28, 0, 6.29);
+        g.ellipse(x0 + lean * f + (r() - 0.5) * 24, N - h * f + (r() - 0.5) * 8, 9, 5, r() * 6.28, 0, 6.29);
         g.fill();
       }
     }

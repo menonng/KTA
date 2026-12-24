@@ -37,7 +37,7 @@ function bollard(lod: number) {
   const k = new KB().s({ layer: SL.RED, mode: 1, ao: 1 });
   const seg = lod === 0 ? 18 : 9;
   // (u runs against the angle, so the lettering reads from outside)
-  k.cyl([0, 0, 0], 0.115, 0.115, 0.72, seg, { caps: 0, uRep: -1, v0: 1, v1: 0.1, ao0: 0.7 });
+  k.cyl([0, 0, 0], 0.115, 0.115, 0.72, seg, { caps: 0, uRep: -1, v0: 1, v1: 0.1, ao0: 0.85 });
   const ring: [number, number][] = [[0.115, 0.72], [0.108, 0.757], [0.085, 0.785], [0.045, 0.8], [0, 0.803]];
   const n = lod === 0 ? 5 : 3;
   for (let i = 0; i + 1 < n; i++) {
@@ -92,6 +92,7 @@ function hedge(lod: number) {
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
   for (let i = 0; i <= nx; i++) {
     ids.push([]);
+    let arc = 0, was = at(i, 0);
     for (let j = 0; j <= na; j++) {
       const p = at(i, j);
       A.set(...at(Math.min(nx, i + 1), j)).sub(B.set(...at(Math.max(0, i - 1), j)));
@@ -100,17 +101,19 @@ function hedge(lod: number) {
       if (A.y < 0 && j > 0 && j < na) A.negate();
       if (!Number.isFinite(A.x) || A.lengthSq() < 0.5) A.set(0, 1, 0);
       const low = Math.sin((j / na) * Math.PI);
-      ids[i].push(k.v(p, [A.x, A.y, A.z], [p[0] * 1.6, (j / na) * 1.9], [0, 0, 0], 0.5 + 0.5 * Math.pow(low, 0.6)));
+      if (j > 0) arc += Math.hypot(p[1] - was[1], p[2] - was[2]);
+      was = p;
+      ids[i].push(k.v(p, [A.x, A.y, A.z], [p[0] * 1.6, arc * 1.6], [0, 0, 0], 0.5 + 0.5 * Math.pow(low, 0.6)));
     }
   }
   for (let i = 0; i < nx; i++) for (let j = 0; j < na; j++) k.quad(ids[i][j], ids[i + 1][j], ids[i + 1][j + 1], ids[i][j + 1]);
   // sprigs that break the outline
   if (lod === 0) {
     k.s({ layer: SL.SPRIG, mode: 1 });
-    for (let q = 0; q < 14; q++) {
-      const x = -1.05 + q * 0.16, z = 0.22 * Math.sin(q * 2.4), y = H + 0.36 + 0.03 * Math.sin(q * 1.7), a = q * 1.1;
-      const dx = Math.cos(a) * 0.16, dz = Math.sin(a) * 0.16, u = (q % 4) * 0.25;
-      k.plane([[x - dx, y, z - dz], [x + dx, y, z + dz], [x + dx, y + 0.28, z + dz], [x - dx, y + 0.28, z - dz]], [0, 1, 0], [[u, 1], [u + 0.3, 1], [u + 0.3, 0.3], [u, 0.3]], true);
+    for (let q = 0; q < 26; q++) {
+      const x = -1.04 + q * 0.083, z = 0.24 * Math.sin(q * 2.4), y = H + 0.4 + 0.04 * Math.sin(q * 1.7) - 0.3 * z * z, a = q * 1.1;
+      const dx = Math.cos(a) * 0.12, dz = Math.sin(a) * 0.12, u = (q % 4) * 0.25;
+      card(k, [[x - dx, y, z - dz], [x + dx, y, z + dz], [x + dx, y + 0.24, z + dz], [x - dx, y + 0.24, z - dz]], [[u, 1], [u + 0.3, 1], [u + 0.3, 0.25], [u, 0.25]]);
     }
   }
   return k.build();
@@ -127,6 +130,13 @@ function drum(lod: number) {
     for (let i = 0; i < 6; i++) k.at([Math.cos(i * 1.047) * 0.11, 0.8805, Math.sin(i * 1.047) * 0.11]).disc([0, 0, 0], 0.028, 7, 1).pop();
   }
   return k.build();
+}
+
+/** A two-sided card of foliage, lit from above on both sides. */
+function card(k: KB, p: V3[], uv: [number, number][]) {
+  const a = p.map((q, i) => k.v(q, [0, 1, 0], uv[i]));
+  k.quad(a[0], a[1], a[2], a[3]);
+  k.quad(a[3], a[2], a[1], a[0]);
 }
 
 /** The street map board: a red steel frame on two posts, the face on both sides, a cream strip below. */
@@ -187,8 +197,8 @@ function pine(lod: number) {
   for (const [x, y, z] of tips)
     for (const [dy, s] of (lod === 0 ? [[-0.1, 0.62], [0.06, 0.6], [0.2, 0.44]] : [[0.05, 0.7]]) as [number, number][]) {
       const a = q * 1.9, c = Math.cos(a) * s, d = Math.sin(a) * s, t = 0.16 * Math.sin(q * 2.7);
-      k.plane([[x - c + d, y + dy - t, z - d - c], [x + c + d, y + dy + t, z + d - c], [x + c - d, y + dy + t, z + d + c], [x - c - d, y + dy - t, z - d + c]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], true);
-      if (lod === 0) k.plane([[x - c, y - 0.26, z - d], [x + c, y - 0.26, z + d], [x + c, y + 0.32, z + d], [x - c, y + 0.32, z - d]], [0, 1, 0], [[0, 0.8], [1, 0.8], [1, 0.2], [0, 0.2]], true);
+      card(k, [[x - c + d, y + dy - t, z - d - c], [x + c + d, y + dy + t, z + d - c], [x + c - d, y + dy + t, z + d + c], [x - c - d, y + dy - t, z - d + c]], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+      if (lod === 0) card(k, [[x - c, y - 0.26, z - d], [x + c, y - 0.26, z + d], [x + c, y + 0.32, z + d], [x - c, y + 0.32, z - d]], [[0, 0.8], [1, 0.8], [1, 0.2], [0, 0.2]]);
       q++;
     }
   return k.build();

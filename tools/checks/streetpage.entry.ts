@@ -15,6 +15,7 @@ import { SurfaceDecals } from '../../web/src/render/surfacedecals';
 import { PropStreamer, buildStreetDetails } from '../../web/src/render/props';
 import { ModelLayer } from '../../web/src/render/models';
 import { Kit } from '../../web/src/render/kit';
+import { updateVeg } from '../../web/src/render/seasonveg';
 import { StreetSet } from '../../web/src/render/streetset';
 import { installSpecularAA } from '../../web/src/render/specaa';
 import { installShadowLookups, installUltraMaterials } from '../../web/src/render/ultramat';
@@ -112,6 +113,7 @@ async function boot() {
   w.game = game; w.set = set; w.scene = scene;
   w.view = async (v: any) => {
     const t0 = performance.now(), [ex, ey, ez] = v.eye, [ax, ay, az] = v.to;
+    updateVeg(332); // (28 November, the date the pictures are compared at)
     env.setTime(v.h ?? 13);
     env.snap();
     models.setNight(env.night.value);

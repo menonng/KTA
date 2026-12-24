@@ -208,7 +208,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 상점 없는 길가 벽과 간선(2026-12-19, 문서 (75), 코어 `streetwall.rs`): `facade_cell` 벽 값 3(상점 없는 길가 벽, 간선)·4(이면도로), `wall_roads`(벽마다 보는 길, 상점 벽 포함), `looks_rev`(쓰임새·단지·캠퍼스가 건물을 바꾸면 늘어남, 간판 층이 다시 읽음). 간판 채우기는 상점 없는 벽에 구역·건물 종류 계수로(주거 골목·공공·아파트 0), 간선 벽은 따로 된 층 확률표·두 줄 간판판·유리 글자 겹치기로 답니다. 끄기 `?nosignwide`, 디버그 `__kta.signLayer.cover(x, z, r, 'all')`, 검사 `signcover WALLS=main|minor|shopmain`, `COUNT=1`. 간선 상가 벽 2~4층 덮임 17~30 %(사진 40 %에 못 미침)
 - 버스 정류장 이름도 가상 이름을 씁니다(`docs/brand-bible.md` 3.15). 타일·단지·시설·쓰임새 자료를 다시 만들면 `node tools/world/stop_names.mjs`를 돌리고 `CHECK=1`로 확인합니다. 화면에서는 `game.stop_name` 대신 `sim/stopnames.ts`의 `stopName`을 씁니다
 - 간판 자리(2026-12-23, 문서 (101)): 위 두 줄의 '로딩 뒤 연결'과 `looks_rev`로 다시 읽기, `?nosignwide`는 이제 없습니다. 코어 `shopsense.rs`가 부팅 때 지어낸 상점을 줄이고, `World::settle_signs`가 쓰임새·단지·캠퍼스 몫을 첫 프레임 전에 정하며, `render/signfill.ts`가 건물마다 간판을 통째로 계획합니다. **건물을 바꾸는 층을 새로 더하면 `settle_signs`에도 넣습니다**(그러지 않으면 간판이 눈앞에서 바뀌거나 잘못 남습니다). 고치면 `node tools/checks/signcheck.mjs 0,0,1`이 모두 ok인지 봅니다
-- 홍대 레드로드(적갈색 노면·붉은 볼라드), 연남동 숲길의 남은 레일, 망원시장 아치 지붕
+- 이면도로에 자기 포장·거리 시설을 주려면 코어 `streets.rs` `BACK_STREETS`와 `render/streetset.ts`의 `SETS`·`SITES`에 줄을 더합니다(2026-12-24, 문서 (116), 지금은 어울마당로). 가로수가 역 출구를 막지 않는지는 `examples/exittrees`(0이어야 함), 화면은 `tools/checks/streetpage.mjs`로 봅니다
+- 연남동 숲길의 남은 레일, 망원시장 아치 지붕
 - 참고 사진은 Mapillary 공식 API와 웹에서 찾은 사진만 봅니다. 구글 스트리트뷰·카카오 로드뷰·네이버 거리뷰는 약관 때문에 쓰지 않습니다
 
 ### 길찾기 (2026-12-19, `web/src/sim/nav.ts`·`navhook.ts`, `render/navmarks.ts`, 문서 (81))

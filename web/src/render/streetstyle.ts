@@ -345,31 +345,34 @@ vec3 kBackPave(vec2 w, float pw, int bk, float ang, out vec3 n, out float jt) {
   float h2 = kH2(bi * 1.71 + 5.0);
   vec3 c;
   if (bk == 2) {
-    c = vec3(0.4, 0.255, 0.15) * (0.84 + 0.3 * h);
+    c = vec3(0.31, 0.2, 0.128) * (0.84 + 0.3 * h);
+    // (laid block by block: a disc's edge steps along the joints)
+    vec2 pc = (bi + 0.5) * sz;
+    vec2 wc = mix(w, vec2(pc.x * cA - pc.y * sA, pc.x * sA + pc.y * cA), bF);
     // discs of violet and brick-red blocks, up to 4.5 m across the walk, one to a 13 m cell
     vec2 g = floor(w / 13.0);
     vec2 o = (vec2(kH2(g + 3.0), kH2(g + 9.0)) - 0.5) * 5.0;
     float r = 2.6 + 2.2 * kH2(g + 21.0);
     float k = kH2(g + 31.0);
-    float disc = (1.0 - smoothstep(r - 0.5 * pw, r + 0.5 * pw + 0.004, length(w - (g + 0.5) * 13.0 - o))) * step(k, 0.72);
-    c = mix(c, (k < 0.4 ? vec3(0.16, 0.125, 0.2) : vec3(0.36, 0.14, 0.085)) * (0.8 + 0.4 * h), disc * 0.93);
+    float disc = (1.0 - smoothstep(r - 0.5 * pw, r + 0.5 * pw + 0.004, length(wc - (g + 0.5) * 13.0 - o))) * step(k, 0.72);
+    c = mix(c, (k < 0.4 ? vec3(0.135, 0.11, 0.165) : vec3(0.24, 0.105, 0.075)) * (0.8 + 0.4 * h), disc * 0.93);
   } else {
-    c = vec3(0.315, 0.155, 0.13) * (0.8 + 0.4 * h);
-    c = mix(c, mix(vec3(0.33, 0.158, 0.133), vec3(0.4, 0.25, 0.215), bF), step(h2, 0.16) * bF);
-    c = mix(c, vec3(0.2, 0.1, 0.09), step(0.93, h2) * bF * 0.7);
+    c = vec3(0.225, 0.13, 0.112) * (0.8 + 0.4 * h);
+    c = mix(c, mix(vec3(0.235, 0.135, 0.117), vec3(0.285, 0.2, 0.175), bF), step(h2, 0.16) * bF);
+    c = mix(c, vec3(0.145, 0.082, 0.073), step(0.93, h2) * bF * 0.7);
     // whole panels: a few laid in grey, a few painted mint (worn on the blocks' high middles)
     vec2 g = floor(p / vec2(2.7, 1.8));
     float k = kH2(g + 47.0);
     float side = kN(w * 0.045 + 7.0); // (they come in runs along the street)
-    if (k > 0.86) c = mix(c, vec3(0.25, 0.245, 0.24) * (0.82 + 0.36 * h), 0.95);
-    else if (side > 0.56 && k < 0.3) c = mix(c, vec3(0.17, 0.375, 0.32) * (0.85 + 0.2 * h), 0.62 + 0.3 * kN(p * 2.3 + 9.0));
+    if (k > 0.88) c = mix(c, vec3(0.2, 0.195, 0.19) * (0.82 + 0.36 * h), 0.95);
+    else if (side > 0.6 && k < 0.2) c = mix(c, vec3(0.135, 0.235, 0.205) * (0.85 + 0.2 * h), 0.62 + 0.3 * kN(p * 2.3 + 9.0));
   }
   // concrete grain, and the pits the wear opens in it
   float gF = 1.0 - smoothstep(0.0015, 0.006, pw);
   c *= mix(1.0, 0.8 + 0.4 * kH2(floor(p * 300.0)), gF);
   c *= 1.0 - 0.5 * step(0.94, kH2(floor(p * 130.0) + 3.0)) * gF;
   // trodden dirt: broad, and darker towards the joints
-  c *= (0.84 + 0.24 * kN(w * 0.11 + 5.0)) * (0.9 + 0.16 * kN(w * 0.9 + 1.0));
+  c *= (0.74 + 0.4 * kN(w * 0.11 + 5.0)) * (0.86 + 0.24 * kN(w * 0.9 + 1.0));
   c *= mix(1.0, 0.86 + 0.14 * smoothstep(0.004, 0.03, e), bF);
   // chewing gum trodden flat: dark spots of 2 to 4 cm, thick where people stand
   vec2 gc = floor(w / 0.42);

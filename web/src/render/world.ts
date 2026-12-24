@@ -1680,7 +1680,7 @@ if (rK > 8.5 && rK < 9.5) {
     // whole lane, the asphalt's own relief in it, thin in the wheel paths and rubbed through to
     // the asphalt in spots and along cracks.
     float lum = rMid ? dot(rc, vec3(0.333)) / max(dot(textureLod(tGroundA, vec3(0.5, 0.5, 0.0), 12.0).rgb, vec3(0.333)), 0.01) : 1.0;
-    vec3 red = vec3(0.285, 0.088, 0.082) * mix(1.0, clamp(lum, 0.3, 1.7), 0.6);
+    vec3 red = vec3(0.17, 0.066, 0.062) * mix(1.0, clamp(lum, 0.3, 1.7), 0.6);
     red *= (0.86 + 0.24 * kN(rp * 0.23 + 3.0)) * mix(1.0, 0.86 + 0.28 * kN(rp * 47.0), 1.0 - smoothstep(0.008, 0.03, rpF));
     red = mix(red, vec3(dot(red, vec3(0.333))) * vec3(1.15, 0.97, 0.93), 0.14 * track);
     float thin = smoothstep(0.7, 0.84, kN(rp * vec2(0.5, 1.4) + 17.0)) * (0.35 + 0.65 * smoothstep(0.35, 0.7, kN(rp * 9.0 + 2.0)));
