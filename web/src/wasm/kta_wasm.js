@@ -521,6 +521,7 @@ export class Game {
     }
     /**
      * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+     * Not those of the bridges over the river (`river_piers`).
      * @returns {Float32Array}
      */
     level_piers() {
@@ -890,6 +891,27 @@ export class Game {
      */
     resolve_circle(x, z, r) {
         const ret = wasm.game_resolve_circle(this.__wbg_ptr, x, z, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
+     * render/hanriver.ts builds them.
+     * @returns {Uint32Array}
+     */
+    river_decks() {
+        const ret = wasm.game_river_decks(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * As `level_piers`, under the bridges across the Han (also where they would stand in the water).
+     * @returns {Float32Array}
+     */
+    river_piers() {
+        const ret = wasm.game_river_piers(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
