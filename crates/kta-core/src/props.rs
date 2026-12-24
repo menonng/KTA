@@ -1099,6 +1099,7 @@ impl EntCells {
         let mut ent_cells: FastMap<(i32, i32), Vec<(P2, f32, f32, f32)>> = FastMap::default();
         for (i, e) in m.entrances.iter().enumerate() {
             let rects: Vec<(P2, f32, f32, f32)> = match m.up_exits.iter().find(|u| u.i == i) {
+                Some(_) if m.plans.as_ref().is_some_and(|p| p.up_rects(i).is_some()) => m.plans.as_ref().unwrap().up_rects(i).unwrap(),
                 Some(u) => crate::subway::up_footprint(e, u.yaw, u.y, u.turn).iter().map(|s| (s.c, s.yaw, s.hx - ENT_WALL, s.hz - ENT_WALL)).collect(),
                 None => vec![([e.x, e.z], e.yaw, ENT_HALF_W, ENT_OPEN_LEN * 0.5)],
             };

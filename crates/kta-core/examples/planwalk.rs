@@ -36,7 +36,7 @@ fn walk(u: &subway::Underground, way: &[[f32; 3]]) -> Result<f32, [f32; 3]> {
                     return Err([p[0], y, p[1]]);
                 }
             }
-            let s = 0.05f32.min(l);
+            let s = 0.08f32.min(l);
             let old = p;
             p = [p[0] + d[0] / l * s, p[1] + d[1] / l * s];
             u.grid(y).resolve(&mut p, 0.25);
@@ -98,8 +98,13 @@ fn main() {
     let t = std::time::Instant::now();
     let u = subway::Underground::new(&m);
     println!("underground laid in {:.2} s", t.elapsed().as_secs_f32());
-    let list = m.plans.clone().unwrap();
+    let Some(list) = m.plans.clone() else {
+        println!("none of these stations is on the map");
+        return;
+    };
     let mut bad = 0;
+    // QUICK=1: only whether there is a way, not walked
+    let quick = std::env::var_os("QUICK").is_some();
     let mut n = 0;
     let mut told: std::collections::HashMap<(String, String), usize> = Default::default();
     for (k, b) in u.shapes.iter().enumerate() {
@@ -139,7 +144,7 @@ fn main() {
                 if std::ptr::eq(a, b) || (a.1 == 255 && b.1 == 255) || (a.1 == b.1 && a.1 < 255 && std::env::var_os("SAME").is_none()) {
                     continue;
                 }
-                for i in 0..3 {
+                for i in if quick { 1..2 } else { 0..3 } {
                     // (end to end, middle to middle; the exits have one point)
                     let (p, q) = (a.2[i.min(a.2.len() - 1)], b.2[i.min(b.2.len() - 1)]);
                     n += 1;
@@ -160,6 +165,9 @@ fn main() {
                             None => "no way: nowhere to stand at the start".to_string(),
                         }),
                         Some(w) => {
+                            if quick {
+                                continue;
+                            }
                             walk(&u, w).err().map(|e| format!("sticks at {:.1}, {:.1}, {:.1}", e[0], e[1], e[2]))
                         }
                     };

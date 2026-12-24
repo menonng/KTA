@@ -485,6 +485,9 @@ impl Plat {
     }
 }
 
+/// The widest a platform reaches from its axis to its doors (이대's island: 11 m).
+const EDGE_MAX: f32 = 13.0;
+
 /// The middle line of a long flat ring between its two long sides.
 fn long_way(r: &[P2]) -> (P2, f32, f32, f32) {
     // the direction of its longest reach; middle, yaw, half width, half length
@@ -564,7 +567,7 @@ fn platforms_of(floors: &[Floor]) -> Vec<Plat> {
         } else if own.len() == 1 {
             let (c, yaw, hx, hz) = long_way(&f.outline);
             let fr = frame(c, yaw);
-            out.push(Plat { line: f.line, side: false, floors: ids, axis: vec![fr.world([0.0, -hz]), fr.world([0.0, hz])], edge: hx.min(7.0) });
+            out.push(Plat { line: f.line, side: false, floors: ids, axis: vec![fr.world([0.0, -hz]), fr.world([0.0, hz])], edge: hx.min(EDGE_MAX) });
         }
     }
     out
@@ -681,10 +684,11 @@ fn plan_of(j: &J) -> Result<Plan, String> {
             known(f, "platform")?;
         }
         let side = q.text("form") == "side";
-        if floors.len() != if side { 2 } else { 1 } {
-            return Err(at("platform", "one floor for an island, two for sides".into()));
+        // (one side alone where a line has a single track)
+        if floors.is_empty() || (side && floors.len() > 2) {
+            return Err(at("platform", "its floors are needed: an island's, or one or two sides".into()));
         }
-        p.platforms.push(Plat { line: line(q), side, floors, axis: ax, edge: if side { SIDE_EDGE } else { q.f("edge", PLATFORM_HALF_W).min(7.0) } });
+        p.platforms.push(Plat { line: line(q), side, floors, axis: ax, edge: q.f("edge", if side { SIDE_EDGE } else { PLATFORM_HALF_W }).clamp(1.5, EDGE_MAX) });
     }
     if p.platforms.is_empty() {
         p.platforms = platforms_of(&p.floors);
@@ -706,6 +710,11 @@ fn plan_of(j: &J) -> Result<Plan, String> {
         let path = x.get("path").points().map_err(|e| at(&what, e))?;
         if path.len() < 2 {
             return Err(at(&what, "a path of two points or more is needed".into()));
+        }
+        // (kept from the floor's end to the street's: an elevated station's is its lower one)
+        let mut path: Vec<[f32; 3]> = path;
+        if path[0][2].abs() < path[path.len() - 1][2].abs() {
+            path.reverse();
         }
         let mut q = no.split('-').map(|n| n.trim().parse().unwrap_or(0));
         p.exits.push(Exit { no: (q.next().unwrap_or(0), q.next().unwrap_or(0)), osm: x.f("osm", 0.0), floor: known(x.text("floor"), &what)?, path, w: x.f("w", 3.0), form: Form::read(x.text("form")) });
@@ -750,6 +759,25 @@ pub struct Plans {
     pub list: Vec<Plan>,
     /// Map entrance, plan, exit.
     pub exits: Vec<(usize, usize, usize)>,
+}
+
+impl Plans {
+    /// The ground plan of map entrance i's stair, where it is a planned elevated station's:
+    /// middle, yaw, half sizes of each flight and landing.
+    pub fn up_rects(&self, i: usize) -> Option<Vec<(P2, f32, f32, f32)>> {
+        let &(_, p, k) = self.exits.iter().find(|x| x.0 == i)?;
+        let x = &self.list[p].exits[k];
+        Some(
+            x.path
+                .windows(2)
+                .filter(|w| w[0][2].min(w[1][2]) < 3.0)
+                .map(|w| {
+                    let s = rect_between([w[0][0], w[0][1]], [w[1][0], w[1][1]], x.w * 0.5, 0.0, CORRIDOR, 0, 0.3);
+                    (s.c, s.yaw, s.hx, s.hz)
+                })
+                .collect(),
+        )
+    }
 }
 
 /// How far a plan's exit may stand from the map entrance of its number, and how far round a
@@ -837,10 +865,28 @@ pub fn set_plans(m: &mut MapData, mut list: Vec<Plan>) -> (usize, usize, usize) 
     for x in exits.iter_mut() {
         x.0 = to[x.0];
     }
+    let own: Vec<usize> = exits.iter().map(|x| x.0).collect();
+    m.up_exits.retain(|x| !own.contains(&x.i));
     for (p, k) in open {
         exits.push((m.entrances.len(), p, k));
         m.entrances.push(place(&list[p].exits[k]));
         added += 1;
+    }
+    // elevated stations: their exits climb, and no map building stands where their floors are
+    for &(i, p, k) in &exits {
+        let y = list[p].exits[k].path[0][2];
+        if y > 0.0 {
+            m.up_exits.push(crate::data::UpExit { i, yaw: m.entrances[i].yaw, y, turn: 0.0 });
+        }
+    }
+    let high: Vec<&Vec<P2>> = list.iter().flat_map(|q| &q.floors).filter(|f| f.y > 1.0).map(|f| &f.outline).collect();
+    if !high.is_empty() {
+        m.buildings.retain(|b| {
+            let n = b.pts.len().max(1) as f32;
+            let on = |p: P2| high.iter().any(|r| in_ring(r, p));
+            let mid = [b.pts.iter().map(|p| p[0]).sum::<f32>() / n, b.pts.iter().map(|p| p[1]).sum::<f32>() / n];
+            !(on(mid) && b.pts.iter().filter(|p| on(**p)).count() as f32 >= n * 0.4)
+        });
     }
     m.plans = Some(Arc::new(Plans { list, exits }));
     (moved, added, n - k)
@@ -973,7 +1019,8 @@ fn lay_path(u: &mut Underground, stair: usize, path: &[[f32; 3]], w: f32, form: 
             let level = (yb - ya).abs() < 0.02;
             // the top flight's upper part lies under the opening in the pavement, no wider than it
             let mut parts = vec![(t0, t1, w, false)];
-            if exit && i == n - 2 && !level {
+            // (an elevated station's comes down on to the pavement, through no opening)
+            if exit && i == n - 2 && !level && yb > ya {
                 let cut = t1 - ENT_OPEN_LEN;
                 parts = if cut > t0 + 0.3 { vec![(t0, cut, w, false), (cut, t1, w.min(ENT_HALF_W * 2.0), true)] } else { vec![(t0, t1, w.min(ENT_HALF_W * 2.0), true)] };
             }
@@ -983,11 +1030,11 @@ fn lay_path(u: &mut Underground, stair: usize, path: &[[f32; 3]], w: f32, form: 
                 let (y0, y1) = if level { (ya, ya) } else { (y(p0), y(p1)) };
                 // rising along local z, or for a street stair down from its open end
                 let up = y1 >= y0;
-                let flip = !level && (up == (slope == EXIT_STAIR));
+                let flip = !level && (slope == EXIT_STAIR || !up);
                 let mut sp = if flip { rect_between(b, a, w * 0.5, y1, slope, 0, 0.0) } else { rect_between(a, b, w * 0.5, y0, if level { flat } else { slope }, 0, 0.0) };
                 sp.y1 = if flip { y0 } else { y1 };
                 sp.level = if sp.kind == PLAT_STAIR { 1 } else if sp.kind == LANDING { LEVEL_LANDING } else { 0 };
-                sp.open_start = open;
+                sp.open_start = open || (exit && i == n - 2 && !level);
                 let mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
                 sp.clear = if level { clear_at(mid, y0) } else { PIECE_CLEAR };
                 let mut bits = level as u32 * 32 + form.ramp as u32 * 16 + form.walkway as u32 * 8;
@@ -1188,10 +1235,10 @@ impl Underground {
         for (q, (fr, hz)) in plan.platforms.iter().zip(&frames) {
             let own: Vec<Arc<Outline>> = q.floors.iter().map(|id| self.spaces[b.floors[floor_of(id)]].outline.clone().unwrap()).collect();
             let fl = &plan.floors[floor_of(&q.floors[0])];
-            let hx = if q.side { own.iter().flat_map(|o| o.outer.iter().flatten()).map(|p| q.local(*p)[0].abs()).fold(SIDE_EDGE + 3.3, f32::max) } else { q.edge };
+            let hx = if q.side { own.iter().flat_map(|o| o.outer.iter().flatten()).map(|p| q.local(*p)[0].abs()).fold((q.edge + 1.0).max(7.1), f32::max) } else { q.edge };
             let o = Outline::new(own.iter().flat_map(|o| o.outer.clone()).collect(), own.iter().flat_map(|o| o.cuts.clone()).collect());
             b.plats.push(self.spaces.len());
-            self.spaces.push(Space { hx, hz: *hz, y0: fl.y, y1: fl.y, clear: fl.clear, kind: PLATFORM, level: 1, open_start: false, outline: Some(Arc::new(o)), ..fr.clone() });
+            self.spaces.push(Space { hx, hz: *hz, y0: fl.y, y1: fl.y, clear: fl.clear, kind: PLATFORM, level: 1, open_start: !q.side, outline: Some(Arc::new(o)), ..fr.clone() });
             self.features.extend_from_slice(&[F_STATION, fr.c[0], fl.y, fr.c[1], fr.yaw, q.line as f32, name as f32]);
             self.tag(tag(q.line, USE_BOX));
         }
@@ -1267,6 +1314,19 @@ impl Underground {
         let x = &plan.exits[k];
         let f = plan.floors.iter().find(|f| f.id == x.floor).unwrap();
         let v = lay_path(self, 1000 + k, &x.path, x.w, &x.form, true, &|_, _| 2.8);
+        if f.y_at([x.path[0][0], x.path[0][1]]) > 0.0 {
+            // on the street the flights and landings lower than a head are solid (the first metre
+            // is where one steps on)
+            for q in &v {
+                let s = &self.spaces[q.space];
+                if s.y0.min(s.y1) > 2.6 {
+                    continue;
+                }
+                let l0 = if s.open_start { 1.0 - s.hz } else { -s.hz };
+                let w = s.hx + ENT_WALL;
+                self.street.push(([s.world([-w, l0]), s.world([w, l0]), s.world([w, s.hz]), s.world([-w, s.hz])], s.y0.max(s.y1) + 1.1));
+            }
+        }
         let ap = aprons(self, &x.path, x.w, true, 2.4);
         let Some(b) = self.shapes.iter_mut().find(|b| b.plan == p) else { return false };
         b.pieces.extend(v);
