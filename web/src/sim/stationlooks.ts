@@ -52,7 +52,7 @@ export const WALLS = {
   /** 삼각지 Line 6: turquoise blue. */
   tileBlue: { w: 0.095, h: 0.2, tone: '#4f9fbd', joint: '#22455a', jw: 6, vary: 0.11, grain: 'glaze', rough: 0.17, bevel: 4, tilt: 0.008 },
   /** 충정로 Line 2, 아현: grey upright tiles of several batches. */
-  tileGrey: { w: 0.095, h: 0.2, tone: '#8d8884', joint: '#4b4745', jw: 6, vary: 0.2, grain: 'glaze', rough: 0.3, bevel: 4, tilt: 0.01 },
+  tileGrey: { w: 0.095, h: 0.2, tone: '#978f86', joint: '#4b4745', jw: 6, vary: 0.13, rows: [[2, 4, '#5f5c5b'], [12, 13, '#5f5c5b']], grain: 'glaze', rough: 0.3, bevel: 4, tilt: 0.01 },
   /** 종로3가 Line 1, 을지로3가 Line 2: long straw-coloured tiles in running bond. */
   tileStraw: { w: 0.22, h: 0.065, tone: '#c9b586', joint: '#4a3d28', jw: 7, bond: 0.5, vary: 0.09, grain: 'glaze', rough: 0.3, bevel: 4, tilt: 0.012 },
   /** 종각: the same laid pale blue. */
@@ -72,7 +72,17 @@ export const WALLS = {
   brickDeep: { w: 0.2, h: 0.075, tone: '#4d2923', joint: '#2b211d', jw: 9, bond: 0.5, vary: 0.2, grain: 'matt', amount: 1.6, rough: 0.62, bevel: 4, tilt: 0.02, mix: [[0.2, '#3d211e'], [0.12, '#5d342a']] },
   /** 을지로3가's passage: blue and white by turns. */
   tileNavyCheck: { w: 0.15, h: 0.15, tone: '#e6e7e4', joint: '#3a4046', jw: 6, vary: 0.05, grain: 'glaze', rough: 0.2, bevel: 5, tilt: 0.009, check: [1, 1, '#2f5c93'] },
+  /** 연신내 Line 3 across the tracks: cream tiles upright, single brown ones strewn in. */
+  tileFleck: { w: 0.1, h: 0.2, tone: '#dbd4c5', joint: '#6b6253', jw: 6, vary: 0.05, grain: 'glaze', rough: 0.22, bevel: 5, tilt: 0.009, mix: [[0.05, '#96593a'], [0.05, '#b98a68']] },
+  /** 도림천: white squares with double rows of pale green. */
+  tileMeadow: { w: 0.2, h: 0.2, tone: '#e2e2da', joint: '#3a3e38', jw: 7, vary: 0.04, grain: 'glaze', rough: 0.2, bevel: 5, tilt: 0.008, rows: [[2, 3, '#b4cd9b'], [12, 13, '#b4cd9b']] },
+  /** 충정로 Line 5's side walls: yellow-green squares, black joints. */
+  tileLime: { w: 0.2, h: 0.2, tone: '#b3b878', joint: '#2e3020', jw: 7, vary: 0.05, grain: 'glaze', rough: 0.2, bevel: 5, tilt: 0.008 },
   // ---- enamelled and painted metal
+  /** 종로3가 Line 5 across the tracks: broad pear-green plates. */
+  enamelPear: { w: 1.2, h: 1.1, tone: '#a9aa58', joint: '#33341d', jw: 9, vary: 0.02, grain: 'enamel', rough: 0.22, bevel: 8, tilt: 0.003 },
+  /** 공덕 Line 5 across the tracks: yellow planks. */
+  plankYellow: { w: 2.4, h: 0.4, tone: '#c9b23c', joint: '#3d3512', jw: 10, vary: 0.03, grain: 'enamel', rough: 0.24, bevel: 14, tilt: 0.004 },
   /** 녹사평's platform: warm grey panels over a coral foot. */
   enamelCoral: { w: 1.2, h: 1.1, tone: '#c9c3ba', joint: '#3a3632', jw: 10, vary: 0.015, grain: 'enamel', rough: 0.2, bevel: 8, tilt: 0.003, rows: [[0, 0, '#c4625c']] },
   /** 삼각지's walkway passages: grey enamel plates set upright. */
@@ -299,27 +309,27 @@ const BASE: Record<number, Look> = {
 const LOOKS: Record<string, Partial<Look>> = {
   // ---------------------------------------------------------------- Line 1
   '서울역|1': { wall: 'stonePale', pwall: 'stonePale', col: round(0.9, 'tileColumn'), floor: 'beige', fascia: WHITE, stripe: true, upper: 'panelWine', src: '흰 세로 타일 원기둥, 설비가 드러난 어두운 천장과 매단 형광등, 베이지 테라초 바닥, 스크린도어 위 자주색 판, 베이지 석재 벽' },
-  '시청|1': { wall: 'granite', pwall: 'tileStraw', col: round(0.9, 'tileColumn'), pceil: 'panel', floor: 'granite', upper: 'panelWine', src: '사진 6장: 검은 줄눈 흰 세로 타일 원기둥(스테인리스 굽), 흰 격자 천장과 매입등, 회색 화강석 바닥, 통로의 큰 화강석 막힌줄눈 벽, 흰 머리띠 위 자주색 판, 옛 승강장 벽의 밀짚색 긴 타일과 남색 띠' },
+  '시청|1': { wall: 'granite', pwall: 'tileStraw', col: round(0.9, 'tileColumn'), pceil: 'panel', floor: 'granite', upper: 'panelWine', src: '사진 11장: 검은 줄눈 흰 세로 타일 원기둥(스테인리스 굽), 흰 격자 천장과 매입등, 회색 화강석 바닥, 통로의 큰 화강석 막힌줄눈 벽, 흰 머리띠 위 자주색 판, 옛 승강장 벽의 밀짚색 긴 타일과 남색 띠' },
   '종각|1': { pwall: 'tileIce', col: square(0.8, 'stoneBeige'), src: '사진 8장: 옅은 하늘색 긴 타일 막힌줄눈 벽과 남색 띠·둥근 역명판, 베이지 석재 사각 기둥, 어두운 천장과 매단 형광등 줄, 연회색 바닥' },
-  '종로3가|1': { pwall: 'tileStraw', floor: 'beige', upper: 'panelWine', src: '사진 6장: 밀짚색 긴 타일 막힌줄눈 벽, 남색 띠와 둥근 역명판(130), 배관이 드러난 천장과 매단 형광등, 베이지 바닥, 머리띠 위 자주색 판' },
+  '종로3가|1': { pwall: 'tileStraw', col: square(0.9, 'enamel'), floor: 'beige', upper: 'panelWine', src: '사진 13장: 흰 법랑 판 사각 기둥, 밀짚색 긴 타일 막힌줄눈 벽, 남색 띠와 둥근 역명판(130), 배관이 드러난 천장과 매단 형광등, 베이지 바닥, 머리띠 위 자주색 판' },
   // ---------------------------------------------------------------- Line 2
-  '홍대입구|2': { wall: 'gres', pwall: 'tile20', col: round(1.1, 'enamel'), ceil: 'panelLong', floor: 'terrazzo', upper: 'panelWine', upads: true, bench: 'steel', src: '사진과 환승 조사: 베이지 테라초 40 cm 타일, 크림빛 흰 금속 천장, 검은 굽의 굵은 흰 법랑 원기둥, 흰 머리띠와 그 위 자주색 판, 기울인 광고 상자' },
-  '합정|2': { wall: 'tileUp', col: square(0.7, 'enamel'), ccol: round(1.0, 'enamelLime'), ceil: 'beige', floor: 'terrazzo', src: '사진 9장: 크림색 세로 타일과 검은 줄눈, 초록 띠 위 주황 띠, 둥근 역명판, 모서리 둥근 흰 법랑 사각 기둥, 베이지 금속 천장, 점박이 테라초 바닥, 대합실 연두 법랑 원기둥' },
+  '홍대입구|2': { wall: 'gres', pwall: 'tile20', col: round(1.1, 'enamel'), ceil: 'beige', floor: 'terrazzo', upper: 'panelWine', upads: true, bench: 'steel', src: '사진 14장과 환승 조사: 베이지 테라초 40 cm 타일, 크림빛 금속 천장, 검은 굽의 굵은 흰 법랑 원기둥, 흰 머리띠와 그 위 자주색 판, 기울인 광고 상자' },
+  '합정|2': { wall: 'tileUp', col: square(0.7, 'enamel'), ccol: round(1.0, 'enamelLime'), ceil: 'beige', floor: 'terrazzo', src: '사진 14장: 크림색 세로 타일과 검은 줄눈, 초록 띠 위 주황 띠, 둥근 역명판, 모서리 둥근 흰 법랑 사각 기둥, 베이지 금속 천장, 점박이 테라초 바닥, 대합실 연두 법랑 원기둥' },
   '신촌|2': { wall: 'tile20', col: round(1.0, 'steel'), ceil: 'panel', floor: 'granite', upper: 'panelWhite', src: '사진 9장: 검은 줄눈 흰 정사각 타일(20 cm), 초록 띠와 둥근 역명판(240), 세로 골 스테인리스 원기둥, 흰 천장과 이어진 형광등, 연회색 바닥, 나무 의자' },
   '이대|2': { wall: 'enamelMix', col: round(0.9, 'enamel'), ceil: 'panelLong', floor: 'graniteGrey', upads: true, src: '사진 10장: 천장으로 휘어 오르는 흰 법랑 판(사이사이 분홍·연두·하늘색), 초록 띠와 둥근 역명판, 광택 있는 회색 화강석 바닥, 나무 의자, 머리띠 위 기울인 광고 상자' },
   '아현|2': { wall: 'tileBrick', col: square(0.8, 'tileBrick'), ceil: 'slat', pceil: 'open', floor: 'tileSmall', src: '사진 12장: 연노랑 벽돌꼴 타일(20x10 cm) 막힌줄눈 벽과 기둥, 짙은 줄눈, 초록 띠와 둥근 역명판(242), 어두운 천장과 매단 형광등 줄, 잔 타일 바닥' },
-  '충정로|2': { wall: 'tileGrey', col: round(1.1, 'tileGrey', { bands: true }), ceil: 'slat', floor: 'tileSmall', src: '사진 7장: 회색 세로 타일 벽과 원기둥(보라 환승 띠), 금속 살 천장, 잔 타일 바닥, 초록 띠, 등받이 나무 의자' },
-  '시청|2': { wall: 'brickDark', pwall: 'brickRed', col: square(0.9, 'brickRed'), ccol: square(1.0, 'brickDark'), ceil: 'panel', floor: 'setts', pfloor: 'tile', arches: true, src: '사진 7장: 승강장 붉은 벽돌 기둥과 벽, 회색 잔타일 바닥, 대합실 짙은 벽돌 벽과 아치 벽감, 부채꼴 사고석 바닥, 흰 격자 천장, 초록 테 역명판' },
+  '충정로|2': { wall: 'tileGrey', col: round(1.1, 'tileGrey', { bands: true }), ceil: 'slat', floor: 'tileSmall', src: '사진 16장: 회색 세로 타일 벽과 원기둥, 짙은 회색 단 두 줄(보라 환승 띠), 금속 살 천장, 잔 타일 바닥, 초록 띠, 등받이 나무 의자' },
+  '시청|2': { wall: 'brickDark', pwall: 'brickRed', col: square(0.9, 'brickRed'), ccol: square(1.0, 'brickDark'), ceil: 'panel', floor: 'setts', pfloor: 'tile', arches: true, src: '사진 17장: 승강장 붉은 벽돌 기둥과 벽, 회색 잔타일 바닥, 대합실 짙은 벽돌 벽과 아치 벽감, 부채꼴 사고석 바닥, 흰 격자 천장, 초록 테 역명판' },
   '을지로입구|2': { wall: 'tileBand', col: square(0.7, 'tileBand'), ccol: round(0.9, 'steel'), ceil: 'panel', floor: 'tileBeige', src: '사진 13장: 흰 정사각 타일 벽과 초록 색조 타일 띠·사선 무늬, 초록 띠와 둥근 역명판(202), 베이지 타일 바닥, 흰 격자 천장, 대합실 스테인리스 원기둥, 나무 의자' },
   '을지로3가|2': { wall: 'tileStraw', pwall: 'tileTerrace', col: square(0.8, 'tileCheck'), ceil: 'panelLong', floor: 'granite', upads: true, src: '사진 9장: 밀짚색 긴 타일 벽에 청록·연어색 타일이 비탈지게 섞인 무늬, 초록 띠 위 주황 띠, 둥근 역명판(203), 연회색 바닥, 흰 머리띠와 이어진 형광등' },
   '문래|2': { wall: 'enamel', pwall: 'enamelCream', col: round(1.0, 'enamel'), ceil: 'panelLong', floor: 'granite', upads: true, src: '사진 15장: 큰 흰 법랑 판 벽(회색 걸레받이), 초록 띠와 둥근 역명판(235), 이어진 형광등 줄, 광택 있는 밝은 화강석 바닥, 흰 머리띠의 초록 줄' },
   '영등포구청|2': { wall: 'tileLeaf', pwall: 'tileNavy', col: square(0.8, 'tileNavy'), ccol: round(1.0, 'tileColumn'), ceil: 'panel', floor: 'plankMix', src: '사진 15장: 짙은 남색 육각 잔타일 벽(사이사이 흰 기둥 폭), 초록 띠 위 보라 띠와 둥근 역명판(236), 회색·베이지 사선 무늬 바닥, 흰 천장, 통로 연두빛 정사각 타일, 흰 타일 원기둥' },
-  '신도림|2': { wall: 'tileSmall', pwall: 'tileSmall', col: round(1.1, 'tileColumn'), ceil: 'panel', floor: 'plankMix', board: 'line', src: '사진 9장(2호선): 흰 벽돌꼴 타일 벽의 짙은 줄눈, 초록 띠 위 파랑 띠와 둥근 역명판(234), 굵은 흰 세로 타일 원기둥, 회색 사선 무늬 바닥, 흰 천장의 매입등, 초록 기둥 역명판' },
+  '신도림|2': { wall: 'tileSmall', pwall: 'tileSmall', col: round(1.1, 'tileColumn'), ceil: 'panel', floor: 'plankMix', board: 'line', src: '사진 15장(2호선): 흰 벽돌꼴 타일 벽의 짙은 줄눈, 초록 띠 위 파랑 띠와 둥근 역명판(234), 굵은 흰 세로 타일 원기둥, 회색 사선 무늬 바닥, 흰 천장의 매입등, 초록 기둥 역명판' },
   // ---------------------------------------------------------------- Line 3
-  '종로3가|3': { wall: 'brickDark', pwall: 'brickRed', col: square(0.9, 'enamel'), ceil: 'panelLong', floor: 'graniteGrey', src: '사진 5장: 흰 법랑 판을 두른 사각 기둥, 흰 천장의 두 줄 형광등과 주황 줄, 회색 바닥의 짙은 띠, 흰 머리띠의 주황 줄, 선로 건너 붉은 벽돌 벽의 주황 테 역명판. 환승 조사: 대합실 쪽은 더 짙은 벽돌' },
+  '종로3가|3': { wall: 'brickDark', pwall: 'brickRed', col: square(0.9, 'enamel'), ceil: 'panelLong', floor: 'graniteGrey', src: '사진 10장: 흰 법랑 판을 두른 사각 기둥, 흰 천장의 두 줄 형광등과 주황 줄, 회색 바닥의 짙은 띠, 흰 머리띠의 주황 줄, 선로 건너 붉은 벽돌 벽의 주황 테 역명판. 환승 조사: 대합실 쪽은 더 짙은 벽돌' },
   '을지로3가|3': { wall: 'tileBlocks', pwall: 'tileBlocks', col: round(0.9, 'tileCheck'), ceil: 'panelLong', floor: 'plankMix', src: '사진 9장: 파란 타일이 짧게 이어지는 흰 타일 벽, 흰색과 밤색 타일을 바둑처럼 쌓은 원기둥, 흰 금속 천장과 이어진 형광등, 회색·베이지 돌을 섞은 바닥, 흰 머리띠의 주황 줄' },
   '불광|3': { wall: 'tile20', pwall: 'tileRosette', col: round(0.9, 'enamelMustard'), ceil: 'panelLong', floor: 'plankMix', src: '사진 15장: 흰 정사각 타일 벽에 계단처럼 내려가는 꽃무늬 타일(주황·밀짚색), 주황 띠와 둥근 역명판(322), 회색 돌을 섞은 바닥, 흰 머리띠의 주황 줄' },
-  '연신내|3': { wall: 'tileUp', pwall: 'tileStraw', col: round(1.3, 'enamel', { bands: true }), ceil: 'panelLong', floor: 'granite', src: '사진 15장: 굵은 흰 법랑 원기둥의 주황 환승 띠, 흰 천장과 이어진 형광등, 밝은 바닥, 주황 테 흰 역명판(321)' },
+  '연신내|3': { wall: 'tileUp', pwall: 'tileFleck', col: round(1.3, 'enamel', { bands: true, seat: true }), ceil: 'panelLong', floor: 'granite', src: '사진 22장: 선로 건너 크림색 타일 벽에 흩어진 갈색 타일, 굵은 흰 법랑 원기둥(둥근 의자)의 주황 환승 띠, 흰 천장과 이어진 형광등, 밝은 바닥, 주황 테 흰 역명판(321)' },
   '녹번|3': { wall: 'tileUp', pwall: 'tileStraw', col: round(1.0, 'tileUp'), ceil: 'panelLong', floor: 'plankMix', src: '사진 9장: 크림색 세로 타일 굵은 원기둥(짙은 줄눈), 밀짚색과 갈색 긴 타일 벽, 주황 띠와 둥근 역명판(323), 회색 돌을 섞은 바닥' },
   '구파발|3': { wall: 'tileUp', pwall: 'tileChevron', col: round(0.9, 'tileRust'), ceil: 'slat', floor: 'granite', src: '사진 15장: 적갈색 세로 타일 원기둥, 어두운 금속 살 천장, 크림색·적갈색 긴 타일의 갈매기 무늬 벽, 밝은 바닥, 주황 테 역명판(320)' },
   // ---------------------------------------------------------------- Line 4
@@ -332,10 +342,10 @@ const LOOKS: Record<string, Partial<Look>> = {
   '이촌|4': { wall: 'tileSmall', pwall: 'mosaicFrame', col: square(0.7, 'enamel'), ceil: 'slat', floor: 'granite', src: '사진 15장: 적갈색 잔타일에 검은 굽은 테를 두른 벽, 하늘색 띠와 둥근 역명판(430), 금속 살 천장과 매단 등, 밝은 바닥' },
   // ---------------------------------------------------------------- Line 5
   '광화문|5': { wall: 'stoneBeige', pwall: 'enamelTeal', col: round(1.4, 'enamel'), ccol: round(1.0, 'enamel'), ceil: 'panel', pceil: 'jade', floor: 'pink', src: '사진 12장: 굵은 흰 법랑 원기둥, 승강장 옥색 금속 천장과 이어진 형광등 줄, 분홍빛 화강석 바닥, 흰 머리띠의 보라 줄, 보라 역명판, 선로 건너 청록 휜 금속 판 벽, 대합실 베이지 석재' },
-  '종로3가|5': { wall: 'tileColumn', pwall: 'tileColumn', col: round(1.1, 'tileColumn', { bands: [1, 3] }), ceil: 'cream', pceil: 'gable', floor: 'pink', src: '사진 4장과 환승 조사: 맞배지붕처럼 솟은 크림색 판 천장과 비탈마다 놓인 형광등, 흰 작은 타일 원기둥 위 남색·주황 환승 띠, 분홍빛 화강석 바닥, 흰 머리띠의 보라 줄, 가운데 긴 나무 의자' },
+  '종로3가|5': { wall: 'tileColumn', pwall: 'enamelPear', col: round(1.1, 'tileColumn', { bands: [1, 3] }), ceil: 'cream', pceil: 'gable', floor: 'pink', src: '사진 9장과 환승 조사: 선로 건너 연두 판 벽, 맞배지붕처럼 솟은 크림색 판 천장과 비탈마다 놓인 형광등, 흰 작은 타일 원기둥 위 남색·주황 환승 띠, 분홍빛 화강석 바닥, 흰 머리띠의 보라 줄, 가운데 긴 나무 의자' },
   '서대문|5': { col: round(1.2, 'tileColumn'), pwall: 'plankGrey', src: '사진 4장: 검은 줄눈의 흰 세로 타일 원기둥, 크림색 금속 천장, 분홍 화강석 바닥, 선로 건너 회색 가로 판 벽과 보라 띠, 나무 의자' },
-  '충정로|5': { wall: 'tileUp', pwall: 'plankLime', col: round(1.1, 'tileColumn', { bands: true }), ceil: 'lime', floor: 'pink', src: '사진 6장: 흰 세로 타일 원기둥의 초록 환승 띠, 연두빛 천장 판과 선로 건너 연두 가로 판 벽, 보라 띠와 빗금 날개 역명판(531), 분홍 화강석 바닥' },
-  '공덕|5': { wall: 'tileCream20', pwall: 'plankLime', col: round(1.1, 'tileColumn', { bands: true }), ceil: 'lime', floor: 'graniteGrey', border: true, src: '사진 8장: 흰 세로 타일 원기둥의 주황 환승 띠, 연두빛 천장, 선로 건너 노란 연두 가로 판 벽, 회색 바닥의 짙은 테두리 돌, 보라 역명판, 나무 의자' },
+  '충정로|5': { wall: 'tileLime', pwall: 'plankLime', col: round(1.1, 'tileColumn', { bands: true }), ceil: 'lime', floor: 'pink', src: '사진 11장: 계단 둘레 연두 정사각 타일 벽, 흰 세로 타일 원기둥의 초록 환승 띠, 연두빛 천장 판과 선로 건너 연두 가로 판 벽, 보라 띠와 빗금 날개 역명판(531), 분홍 화강석 바닥' },
+  '공덕|5': { wall: 'tileCream20', pwall: 'plankYellow', col: round(1.1, 'tileColumn', { bands: true }), ccol: round(1.0, 'tileYellow'), ceil: 'lime', floor: 'graniteGrey', border: true, src: '사진 11장: 대합실 노란 세로 타일 원기둥, 흰 세로 타일 원기둥의 주황 환승 띠, 연두빛 천장, 선로 건너 노란 가로 판 벽, 회색 바닥의 짙은 테두리 돌, 보라 역명판, 나무 의자' },
   '영등포시장|5': { wall: 'gres', pwall: 'stoneBeige', col: round(1.1, 'coatedGrey'), ceil: 'beige', floor: 'plankMix', belt: undefined, board: 'line', src: '사진 14장: 베이지 큰 판 벽과 짙은 세로 판, 아래는 회색 화강석과 스테인리스 손잡이(손잡이는 싣지 않음), 띠 대신 불 켜진 보라 역명판(524), 베이지 천장과 두 줄 형광등' },
   '양평|5': { wall: 'tileMint', pwall: 'tileMint', col: round(1.0, 'tileColumn'), ceil: 'panelLong', floor: 'graniteGrey', src: '사진 7장: 옅은 청회색 정사각 타일 벽과 짙은 줄눈, 보라 띠와 빗금 날개 역명판(522), 흰 세로 타일 원기둥, 회색 바닥, 나무 의자' },
   '여의나루|5': { wall: 'tileMint', pwall: 'tileMint', col: round(1.3, 'tileColumn'), ceil: 'cream', floor: 'granite', border: true, src: '사진 15장: 옅은 청록 정사각 타일 벽과 검은 줄눈, 굵은 흰 세로 타일 원기둥, 살굿빛 천장, 밝은 화강석 바닥의 검은 띠, 보라 역명판(527)' },
@@ -345,7 +355,7 @@ const LOOKS: Record<string, Partial<Look>> = {
   '애오개|5': { wall: 'tile20', pwall: 'enamelCream', col: round(1.0, 'enamelCream'), ceil: 'cream', floor: 'granite', src: '사진 12장: 천장으로 휘어 오르는 크림색 큰 판 벽, 보라 띠와 빗금 날개 역명판(530), 크림색 천장과 이어진 형광등, 밝은 화강석 바닥, 갈색 나무 의자, 계단 쪽 흰 정사각 타일' },
   '여의도|5': { wall: 'tileColumn', pwall: 'enamelRib', col: round(1.2, 'enamel'), ccol: round(1.0, 'tileColumn'), ceil: 'cream', floor: 'granite', border: true, src: '사진 10장: 흰 세로 타일 기둥과 벽, 흰 판 사이 붉은 세로 골의 승강장 벽, 보라 띠와 날개 역명판(526), 살굿빛 금속 천장, 회색 화강석 바닥과 짙은 띠' },
   // ---------------------------------------------------------------- Line 6
-  '합정|6': { wall: 'enamel', pwall: 'enamelCream', col: round(1.0, 'enamelLime'), ceil: 'beige', pceil: 'bore', floor: 'graniteGrey', src: '사진 8장: 큰 크림색 판의 둥근 천장, 아래는 흰 판 벽, 주황 띠와 초록 띠, 주황 날개 역명판(622), 반짝이는 연두 법랑 원기둥, 짙은 머리띠와 금속판, 나무 의자' },
+  '합정|6': { wall: 'enamel', pwall: 'enamelCream', col: round(1.0, 'enamelLime'), ceil: 'beige', pceil: 'bore', floor: 'graniteGrey', src: '사진 16장: 큰 크림색 판의 둥근 천장, 아래는 흰 판 벽, 주황 띠와 초록 띠, 주황 날개 역명판(622), 반짝이는 연두 법랑 원기둥, 짙은 머리띠와 금속판, 나무 의자' },
   '상수|6': { wall: 'gres', pwall: 'plankGrey', col: round(1.0, 'tileSky'), ceil: 'beige', floor: 'graniteGrey', border: true, src: '사진 7장: 옅은 청회색 세로 타일 원기둥(스테인리스 굽)과 검은 바닥 테두리, 베이지 격자 천장, 점박이 회색 바닥, 회색 판 벽의 갈색 띠, 주황 역명판(623), 짙은 머리띠' },
   '망원|6': { wall: 'tileCream', pwall: 'tileCream', floor: 'granite', src: '사진 4장: 띠 위는 흰 타일, 아래는 크림 타일(가로 20 cm)과 검은 줄눈, 주황 띠와 빗금 날개 역명판(621), 살굿빛 천장, 베이지 회색 바닥, 갈색 나무 의자' },
   '광흥창|6': { wall: 'enamelCream', pwall: 'enamelCream', col: round(1.0, 'enamelMustard'), ceil: 'beige', pceil: 'bore', floor: 'beige', border: true, src: '사진 9장: 둥근 터널을 두른 흰 큰 판, 주황 띠와 빗금 날개 역명판(624), 점박이 베이지 바닥과 기둥 둘레 검은 돌, 짙은 머리띠, 나무 의자' },
@@ -359,7 +369,7 @@ const LOOKS: Record<string, Partial<Look>> = {
   '연신내|6': { wall: 'enamelCream', pwall: 'enamelCream', ceil: 'panel', floor: 'granite', src: '사진 5장: 천장으로 휘는 회백색 큰 판 벽, 주황 두 줄 띠와 날개 역명판(614), 매입등 줄, 밝은 바닥, 짙은 머리띠, 나무 의자' },
   '효창공원앞|6': { wall: 'tileUp', pwall: 'tileCream', col: round(1.1, 'tileGreen'), ceil: 'beige', floor: 'granite', src: '사진 15장: 연두 세로 타일 원기둥, 베이지 금속 천장과 어긋난 짧은 등, 밝은 화강석 바닥, 주황 역명판(627), 짙은 머리띠와 금속판, 나무 의자' },
   '월드컵경기장|6': { wall: 'enamel', pwall: 'enamelCream', col: round(1.2, 'enamelRed'), ccol: round(1.2, 'enamel'), ceil: 'panel', floor: 'granite', src: '사진 15장: 굵은 붉은 법랑 원기둥, 흰 천장의 짧은 등, 광택 있는 밝은 화강석 바닥, 크림색 큰 판 벽의 주황 띠와 날개 역명판(619), 짙은 머리띠(원형 광장은 짓지 못함)' },
-  '디지털미디어시티|6': { wall: 'enamel', pwall: 'enamel', src: '사진 1장: 흰 큰 판 벽의 주황 띠와 그 위 청록·파랑 환승 띠, 날개 역명판(618)' },
+  '디지털미디어시티|6': { wall: 'enamel', pwall: 'enamel', ceil: 'panelLong', floor: 'graniteGrey', src: '사진 9장: 흰 큰 판 벽의 주황 띠와 그 위 청록·파랑 환승 띠, 날개 역명판(618), 흰 판 천장에 두 개씩 놓인 형광등, 거울처럼 비치는 회색 화강석 바닥, 짙은 머리띠와 금속판, 나무 의자' },
   '삼각지|6': { wall: 'tileCream20', pwall: 'tileCream20', col: round(1.0, 'tileBlue', { bands: true }), ceil: 'cream', floor: 'granite', border: true, src: '사진 7장: 청록 세로 타일 원기둥의 환승 띠, 베이지 천장, 회색 화강석 바닥의 짙은 띠, 흰 타일 벽의 주황 띠와 날개 역명판, 주황 역명판(628), 짙은 머리띠' },
   '녹사평|6': { wall: 'enamelCream', pwall: 'enamelCoral', col: round(0.9, 'tilePink'), ceil: 'barrel', pceil: 'cream', floor: 'graniteGrey', src: '사진 15장: 분홍 세로 타일 원기둥, 흰 천장의 짧은 매입등, 아래가 산호색인 회색 판 벽의 주황 띠와 날개 역명판(629), 광택 있는 회색 바닥, 위층 대합실의 넓은 둥근 천장과 짧은 등, 유리 돔(깊은 원형 홀과 엇갈린 에스컬레이터는 코어 배치에 없어 돔만 지음)' },
   '이태원|6': { wall: 'tileColumn', pwall: 'enamelCream', col: round(1.2, 'tileColumn'), ceil: 'beige', floor: 'granite', border: true, src: '사진 12장: 흰 세로 타일 굵은 원기둥(스테인리스 굽), 베이지 천장, 밝은 화강석 바닥의 짙은 띠, 크림색 판 벽의 주황 띠와 날개 역명판(630), 주황 역명판, 나무 의자' },
@@ -371,21 +381,71 @@ const LOOKS: Record<string, Partial<Look>> = {
   '신풍|7': { wall: 'tile20', pwall: 'tile20', col: square(0.8, 'tileColumn'), ceil: 'beige', floor: 'granite', src: '사진 4장: 흰 정사각 타일 벽, 올리브 띠와 날개 역명판(743), 베이지 천장, 광택 있는 밝은 바닥, 나무 의자' },
   // ---------------------------------------------------------------- Line 9 and the railways
   '여의도|9': { col: round(1.1, 'coated'), upads: true, src: '사진 8장: 큰 흰 판 벽(검은 줄눈)에 바로 적은 역명(915), 흰 판을 두른 굵은 원기둥, 흰 천장, 머리띠 위 여러 줄의 긴 조명, 짙은 머리띠, 연회색 화강석 바닥' },
-  '당산|9': { floor: 'granite', src: '환승 조사: 옅은 회색 판 벽, 광택 있는 흰 바닥, 홈 있는 흰 천장, 짙은 유리 문' },
+  '당산|9': { floor: 'granite', src: '사진 1장과 환승 조사: 옅은 회색 판 벽, 광택 있는 흰 바닥, 홈 있는 흰 천장, 짙은 유리 문' },
   '선유도|9': { wall: 'gres', src: '사진 7장: 옅은 회색 큰 판 벽(짙은 줄눈)에 바로 적은 역명(912), 흰 판 굵은 원기둥, 흰 천장, 짙은 머리띠, 광택 있는 바닥, 진입구의 판 두른 문' },
   '국회의사당|9': { wall: 'gres', col: round(1.1, 'coated'), src: '사진 9장: 큰 흰 판(짙은 줄눈)에 바로 적은 역명(914), 흰 판 원기둥, 흰 천장과 긴 등, 짙은 머리띠, 광택 있는 밝은 화강석 바닥' },
   '샛강|9': { wall: 'gres', col: round(1.1, 'coated'), src: '사진 7장: 옅은 회색 큰 판 벽에 적은 역명, 흰 천장과 긴 등, 짙은 머리띠 위 여러 줄 조명, 광택 있는 바닥' },
   '샛강|0': { src: '사진 8장: 큰 흰 판 벽과 벽에 바로 적은 역명, 흰 판 천장의 긴 등, 회색 화강석 바닥, 흰 문틀의 낮은 문' },
   '보라매|0': { src: '사진 4장: 큰 흰 판 벽에 바로 적은 역명, 흰 천장의 긴 등, 밝은 바닥, 흰 문틀' },
-  '홍대입구|31': { src: '사진 8장과 환승 조사: 짙은 회색 큰 석재 판(120x60), 짙은 회색 널돌 바닥, 옅은 회색 금속 천장과 어긋난 짧은 등, 문 위 이어진 조명, 청록 캡슐 역명판(K314)과 회녹색 세로 역명판, 나무 의자' },
-  '공덕|31': { wall: 'slateStripe', pwall: 'slate', src: '사진 4장: 짙은 회색과 회색 세로 줄무늬 통로 벽, 짙은 돌 바닥, 옅은 회색 굵은 원기둥, 흰 천장의 짧은 등, 문 위 이어진 조명' },
-  '공덕|30': { wall: 'slateStripe', pwall: 'slate', src: '공항철도 쪽 사진을 따름' },
+  '홍대입구|31': { src: '사진 14장과 환승 조사: 짙은 회색 큰 석재 판(120x60), 짙은 회색 널돌 바닥, 옅은 회색 금속 천장과 어긋난 짧은 등, 문 위 이어진 조명, 청록 캡슐 역명판(K314)과 회녹색 세로 역명판, 나무 의자' },
+  '공덕|31': { wall: 'slateStripe', pwall: 'slate', src: '사진 10장: 세로 잔골을 낸 짙은 회색과 회색 세로 줄무늬 통로 벽, 짙은 돌 바닥, 옅은 회색 굵은 원기둥, 흰 천장의 짧은 등, 문 위 이어진 조명' },
+  '공덕|30': { wall: 'slateStripe', pwall: 'slateStripe', src: '사진 12장: 짙은 회색과 옅은 회색 세로 줄무늬 벽, 청록 캡슐 역명판(K312), 짙은 돌 바닥, 옅은 회색 굵은 원기둥, 어두운 머리띠의 청록 줄, 나무 의자' },
   '서강대|30': { wall: 'granite', pwall: 'granite', src: '사진 10장: 점박이 회색 화강석 판 벽(60x90 cm), 짙은 회색 널돌 바닥, 흰 천장의 짧은 등, 청록 캡슐 역명판(K313), 짙은 문틀' },
   '가좌|30': { wall: 'granite', pwall: 'granite', src: '사진 3장(지하): 회색 화강석 판 벽, 짙은 회색 널돌 바닥, 청록 캡슐 역명판(K315)' },
   '효창공원앞|30': { wall: 'slateStripe', pwall: 'granite', col: round(1.0, 'coatedGrey'), src: '사진 15장: 짙고 옅은 회색 화강석 세로 줄 벽, 짙은 회색 널돌 바닥, 흰 격자 천장의 짧은 등, 짙은 머리띠의 청록 줄, 청록 캡슐 역명판(K311)' },
-  '디지털미디어시티|31': { wall: 'granite', pwall: 'slate', src: '사진 14장: 짙은 회색 널돌 바닥, 옅은 회색 굵은 원기둥, 회색 석재 벽, 흰 천장의 정사각 등, 문 위 이어진 조명, 짙은 회색 역명판(A04)' },
+  '디지털미디어시티|31': { wall: 'granite', pwall: 'slate', src: '사진 17장: 짙은 회색 널돌 바닥, 옅은 회색 굵은 원기둥, 회색 석재 벽, 흰 천장의 정사각 등, 문 위 이어진 조명, 짙은 회색 역명판(A04)' },
   '서울역|31': { floor: 'slate', src: '사진 1장: 짙은 회색 바닥, 회색 판 천장과 이어진 조명, 흰 원기둥' },
+  // ---------------------------------------------------------------- the halls nobody had looked at yet
+  '도림천|2': { wall: 'tileMeadow', pwall: 'tileMeadow', col: round(1.0, 'tileColumn'), ceil: 'slat', pceil: 'slat', floor: 'graniteGrey', src: '사진 5장: 흰 정사각 타일 벽의 연두 타일 두 줄(위아래), 초록 띠와 둥근 역명판(234-1), 흰 타일 원기둥, 금속 살 천장, 윤나는 회색 바닥' },
+  '증산|6': { wall: 'tile20', pwall: 'tile20', col: square(0.8, 'tileGreen'), ceil: 'beige', floor: 'beige', src: '사진 5장: 흰 정사각 타일 벽과 짙은 줄눈, 주황 띠와 날개 역명판(617), 선로 사이 초록 잔타일 사각 기둥, 베이지 천장, 밝은 바닥, 짙은 머리띠, 나무 의자' },
+  '신목동|9': { wall: 'gres', src: '사진 2장: 옅은 회색 큰 판 벽에 바로 적은 역명(911), 흰 천장의 짧은 등, 윤나는 밝은 바닥, 짙은 머리띠' },
+  '서울지방병무청|0': { src: '사진 없음: 신림선의 보라매·샛강을 따름' },
+  // over or on the street: their roofs are in CANOPIES below
+  '당산|2': { wall: 'tileBlue', pwall: 'tileBlue', col: square(0.4, 'panelWhite'), floor: 'tile', src: '사진 5장: 하늘색·청록 긴 타일 허리벽과 그 위 이어진 창, 초록 철골 기둥, 가운데 채광창이 난 골판 지붕, 회색 타일 바닥의 짙은 마름모 점, 흰 머리띠의 초록 줄, 나무 의자' },
+  '구로디지털단지|2': { wall: 'tileMint', pwall: 'tileSky', col: square(0.4, 'panelWhite'), ccol: square(0.8, 'tileUp'), floor: 'granite', src: '사진 9장: 하늘색 타일 허리벽과 이어진 창, 초록 철골 기둥, 어두운 골판 지붕의 채광창, 밝은 바닥, 대합실 금속 살 천장과 크림색 타일 기둥' },
+  '대림|2': { wall: 'tileUp', pwall: 'tileUp', col: square(0.4, 'panelWhite'), floor: 'granite', src: '사진 1장: 가운데 채광창이 난 철골 지붕, 밝은 바닥' },
+  '용산|1': { wall: 'tile20', pwall: 'gres', col: square(1.1, 'panelWhite'), ceil: 'panel', pceil: 'open', floor: 'graniteGrey', src: '사진 6장(승강장): 굵은 흰 네모 기둥과 콘크리트 판 밑에 매단 형광등 줄, 윤나는 회색 화강석 바닥, 은색 낮은 스크린도어, 스테인리스 난간' },
+  '용산|30': { wall: 'tile20', pwall: 'gres', col: square(1.1, 'panelWhite'), ceil: 'panel', pceil: 'open', floor: 'graniteGrey', src: '같은 역 1호선 승강장 사진을 따름' },
+  '영등포|1': { wall: 'tileUp', pwall: 'brickRed', col: round(0.6, 'coatedGrey'), ccol: round(1.1, 'tileYellow'), ceil: 'panel', floor: 'graniteGrey', src: '사진 7장: 청록 원기둥의 빨강·주황 띠, 초록 철골과 황갈색 골판 지붕, 뒤쪽 붉은 벽돌 벽, 회색 바닥. 대합실은 노란 타일 원기둥과 마름모 무늬 벽, 흰 천장' },
+  '대방|1': { wall: 'gres', pwall: 'gres', col: square(0.5, 'coatedGrey'), ccol: round(1.1, 'tileColumn'), ceil: 'panel', floor: 'granite', src: '사진 8장: 청록 철골 기둥과 파란 골판 지붕, 어두운 회색 벽돌꼴 바닥, 은색 스크린도어. 대합실은 하늘색 띠를 두른 흰 타일 원기둥' },
+  '신길|1': { wall: 'tile20', pwall: 'gres', col: square(0.5, 'coatedGrey'), ccol: round(1.1, 'tileUp'), ceil: 'panel', floor: 'granite', src: '사진 7장: 청록 네모 기둥(노랑·검정 띠), 회녹색 철골과 파란 지붕판, 밝은 회색 타일 바닥' },
+  '신도림|1': { wall: 'gres', pwall: 'gres', col: round(0.5, 'coatedGrey'), ceil: 'white', floor: 'graniteGrey', src: '사진 9장: 하늘색 원기둥, 청록 입체 트러스와 골판 지붕, 파란 역명판(140), 회색 타일 바닥, 스테인리스 난간' },
+  '서빙고|30': { wall: 'gres', pwall: 'gres', col: round(0.6, 'coatedGrey'), ceil: 'white', floor: 'tile', src: '사진 9장: 은색 원기둥의 파란 띠, 양쪽으로 벌어진 초록 철골과 회색 골판 지붕, 회색 타일 바닥, 은색 스크린도어의 초록 줄, 대합실 흰 벽과 나무색 아래 벽, 윤나는 바닥' },
+  '이촌|30': { wall: 'tileSmall', pwall: 'gres', col: round(0.6, 'coatedGrey'), ceil: 'slat', floor: 'tile', src: '사진 6장: 은색 원기둥의 파란 띠, 짙은 초록 골판 지붕, 회색 타일 바닥, 스테인리스 난간, 은색 스크린도어의 초록 줄' },
+  '신촌|30': { wall: 'gres', pwall: 'gres', col: square(0.9, 'panelWhite'), ceil: 'white', pceil: 'open', floor: 'graniteGrey', src: '사진 7장(승강장·대합실): 건물 밑 승강장의 흰 네모 기둥과 매단 형광등, 회색 바닥, 은색 스크린도어의 청록 줄, 바깥쪽은 초록 철골의 물결 지붕, 대합실 베이지 바닥' },
+  '디지털미디어시티|30': { wall: 'granite', pwall: 'gres', col: round(0.8, 'coated'), ceil: 'white', floor: 'graniteGrey', src: '사진 5장: 흰 굵은 원기둥, 갈색 회색 철골 지붕, 회색 바닥, 은색 스크린도어의 청록 줄, 회색 방음벽, 나무 의자' },
+  '서울|30': { wall: 'gres', pwall: 'gres', ceil: 'white', floor: 'granite', src: '사진 없음(승강장): 같은 노선의 지상역을 따름' },
 };
+
+/** Paint of a platform roof in the open air, by its photographs (colours read by eye). */
+export interface CanopyLook {
+  /** Posts: round or square, side in m, paint; rings of other colours, [height, width, colour]. */
+  post: { round: boolean; d: number; color: string; rings?: [number, number, string][] };
+  /** Beams and trusses, the underside of the roof sheet, the edge board. */
+  steel: string;
+  roof: string;
+  edge: string;
+  /** A strip of skylight along the middle. */
+  skylight?: boolean;
+  /** A truss of tubes (true) or plain beams spreading from the posts. */
+  truss?: boolean;
+}
+const CANOPIES: Record<string, CanopyLook> = {
+  '신도림|1': { post: { round: true, d: 0.45, color: '#5fa9b5', rings: [[2.1, 0.25, '#b5473a'], [2.35, 0.12, '#d2a640']] }, steel: '#3f8f98', roof: '#6f9196', edge: '#2f62a0', truss: true },
+  '영등포|1': { post: { round: true, d: 0.5, color: '#4f9484', rings: [[1.9, 0.25, '#b34a36'], [2.15, 0.2, '#cf8a3a']] }, steel: '#4a7f66', roof: '#a58d5f', edge: '#6b6a5c', skylight: true, truss: true },
+  '신길|1': { post: { round: false, d: 0.4, color: '#3f9c98', rings: [[1.2, 0.5, '#d3b03a']] }, steel: '#7c8b80', roof: '#2f5f8f', edge: '#7c8b80' },
+  '대방|1': { post: { round: false, d: 0.4, color: '#4d9295' }, steel: '#8b8f8c', roof: '#2d6187', edge: '#3a83b0' },
+  '서빙고|30': { post: { round: true, d: 0.6, color: '#b9bdbf', rings: [[1.7, 0.45, '#2f6aa8']] }, steel: '#2f7a55', roof: '#8d9390', edge: '#2f7a55' },
+  '이촌|30': { post: { round: true, d: 0.6, color: '#b9bdbf', rings: [[1.7, 0.4, '#2f6aa8']] }, steel: '#2c5a45', roof: '#2a4c3d', edge: '#7d8684' },
+  '신촌|30': { post: { round: true, d: 0.35, color: '#3d8c5c' }, steel: '#3d8c5c', roof: '#5d7f70', edge: '#39424a' },
+  '디지털미디어시티|30': { post: { round: true, d: 0.8, color: '#dcdcd6' }, steel: '#8b8478', roof: '#a39d92', edge: '#77736b' },
+  '당산|2': { post: { round: false, d: 0.35, color: '#5b8f78' }, steel: '#3e4644', roof: '#5a5f5c', edge: '#5b8f78', skylight: true },
+  '구로디지털단지|2': { post: { round: false, d: 0.35, color: '#2f7f63' }, steel: '#333b3b', roof: '#4a504f', edge: '#2f7f63', skylight: true },
+  '대림|2': { post: { round: false, d: 0.35, color: '#7d8a86' }, steel: '#4d5654', roof: '#6b716e', edge: '#7d8a86', skylight: true },
+};
+/** The roof over a station's open-air platform (undefined: none was seen in a photograph). */
+export const canopyOf = (station: string, line: number): CanopyLook | undefined => CANOPIES[`${station}|${line}`];
+
 
 /** A box's look; `line`: 1-9, 0 (신림선), 30 (경의중앙선), 31 (공항철도). */
 export function lookOf(station: string, line: number): Look {
