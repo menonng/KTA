@@ -83,7 +83,7 @@ export function readShape(C: Float32Array): Shape {
       case 8: S.lifts.push({ x: d[0], z: d[1], yaw: d[2], y0: d[3], y1: d[4], ys: [...d.subarray(5)] }); break;
       case 9: S.rooms.push({ f: d[0], kind: d[1], door: [d[2], d[3]], clear: d[4], poly: pairs(d, 5, n) }); break;
       case 10: S.columns.push({ f: d[0], x: d[1], z: d[2], round: d[3] === 0, size: d[4], y0: d[5], y1: d[6] }); break;
-      case 11: S.platforms.push({ line: d[0], side: d[1] === 1, cx: d[2], cz: d[3], yaw: d[4], half: d[5], edge: d[6], y: d[7], floors: [...d.subarray(8)] }); break;
+      case 11: S.platforms.push({ line: d[0], side: d[1] === 1, cx: d[2], cz: d[3], yaw: d[4], half: d[5], edge: d[6], y: d[7], floors: whole(d, 8, S.nf) }); break;
       case 12: S.exits.push({ no: d[0], sub: d[1], top: [d[2], d[3]], yaw: d[4], foot: [d[5], d[7], d[6]] }); break;
       case 14: S.covers.push({ stair: d[0], tris: d.subarray(1) }); break;
     }

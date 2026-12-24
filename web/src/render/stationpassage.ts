@@ -102,11 +102,12 @@ function newel(M: PassageMats, side: BuilderLike, at: At, yaw: number, u: number
 }
 
 /** A pair of moving walkways, belts either side of the middle: `a` long, the pair 3 m wide; sides of glass, or of steel (`solid`). */
-export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: number, solid: boolean) {
-  const L = a / 2;
+export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: number, solid: boolean, b = 3) {
+  // (side by side, or one at each wall of a passage `b` wide)
+  const L = a / 2, out = Math.max(0, b / 2 - 1.5);
   for (const e of [-1, 1]) {
     // (the belt left of the middle, on local x < 0, runs towards +z)
-    const u0 = e * 0.75 - 0.52, u1 = u0 + 1.04, V = (v: number) => (-e * v) / PALLET, Y = y + 0.03;
+    const mid = e * (0.75 + out), u0 = mid - 0.52, u1 = u0 + 1.04, V = (v: number) => (-e * v) / PALLET, Y = y + 0.03;
     const p = (u: number, v: number) => { const [x, z] = at(u, v); return [x, Y, z]; };
     const n = Math.ceil(a / 8);
     for (let i = 0; i < n; i++) {
@@ -114,14 +115,14 @@ export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: numbe
       M.pallet.quad(p(u0, v1), p(u1, v1), p(u1, v0), p(u0, v0), [0, V(v1)], [1, V(v1)], [1, V(v0)], [0, V(v0)]);
     }
     for (const w of [-1, 1]) {
-      const [x, z] = at(e * 0.75, w * (L + 0.5));
+      const [x, z] = at(mid, w * (L + 0.5));
       M.steel.box(x, y + 0.018, z, yaw, 1.3, 0.036, 1.02, 0.7);
       // the comb: yellow teeth where the belt goes under the plate
-      const [cx, cz] = at(e * 0.75, w * (L - 0.04));
+      const [cx, cz] = at(mid, w * (L - 0.04));
       M.tread.box(cx, y + 0.036, cz, yaw, 1.04, 0.012, 0.12, 6);
     }
   }
-  for (const u of [-1.5, 0, 1.5]) {
+  for (const u of out > 0.01 ? [-b / 2, 1.5 - b / 2, b / 2 - 1.5, b / 2] : [-1.5, 0, 1.5]) {
     const [x, z] = at(u, 0), R = 0.33, yc = y + 0.62;
     // skirting and deck, panel, handrail; round ends
     M.steel.box(x, y + 0.13, z, yaw, 0.36, 0.26, a + 0.5, 0.7);

@@ -831,10 +831,16 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const q = spacesAt(fx, fz).find((o) => (o.kind === PLATFORM || o.kind === LANDING) && Math.abs(o.y0 - w.y0) < 0.4 && inRect(o, fx, fz, 0.05));
     return w.y0 + (q ? q.clear : H_PLATFORM);
   };
-  /** Top of the flight whose side wall passes (x, z): its walls stop at the floor it climbs to. */
-  const stairTop = (x: number, z: number) => {
+  /**
+   * Top of the wall (else `top`) that passes (x, z) beside a platform flight: it stops at the floor
+   * the flight climbs to, and beside an open well it goes all the way up there, so the well is lined
+   * with one wall from the steps to the balustrade.
+   */
+  const stairTop = (x: number, z: number, top: number) => {
     const q = spacesAt(x, z).find((o) => o.kind === PLAT_STAIR && inRect(o, x, z, 0.05));
-    return q ? Math.max(q.y0, q.y1) : Infinity;
+    if (!q) return top;
+    const up = Math.max(q.y0, q.y1);
+    return headOf(q.y1 - q.y0) === Infinity ? up : Math.min(top, up);
   };
   // A street stair (or a transfer ramp rising out of a hall) that comes down through a passage
   // or hall (crosses it below its slab): the flat space has no ceiling over the flight (matches
@@ -964,7 +970,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     });
   const wallTop = (x: number, z: number, floor: number, clear: number, level: number) => {
     let top = floor + clear;
-    if (level === 1) top = Math.min(top, stairTop(x, z)); // platform stairs: the well's balustrade takes over above
+    if (level === 1) top = stairTop(x, z, top); // platform stairs: the well's balustrade takes over above
     if (level === 0 && top > ENT.SOFFIT && floor < 0) top = holesAt(x, z).some((h) => inRect(h, x, z, 0.02)) ? 0 : ENT.SOFFIT;
     return Math.max(top, floor + 0.05);
   };
@@ -1426,6 +1432,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           treads.splice(0, 1, [-s.hx + 0.01, u - 1.17], [u + 1.17, s.hx - 0.01]);
         }
         for (let i = treads.length; i--;) if (treads[i][1] - treads[i][0] < 0.12) treads.splice(i, 1);
+        const x0 = treads[0]?.[0] ?? -s.hx, x1 = treads[treads.length - 1]?.[1] ?? s.hx;
         for (let k = 0; k < n; k++) {
           const lz = -s.hz + (k + 0.5) * run;
           const yt = s.y0 + (rise * (k + 0.5)) / n;
@@ -1446,8 +1453,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           plaster().extra.push(g);
         }
         // handrails along both sides
-        for (const sx of [-1, 1]) {
-          const a = toWorld(s, sx * (s.hx - 0.08), -s.hz), b = toWorld(s, sx * (s.hx - 0.08), s.hz);
+        for (const hx of [x0 + 0.08, x1 - 0.08]) {
+          const a = toWorld(s, hx, -s.hz), b = toWorld(s, hx, s.hz);
           const ya = s.y0 + 0.9, yb = s.y1 + 0.9;
           const len = Math.hypot(b[0] - a[0], b[1] - a[1], yb - ya);
           const g = new THREE.CylinderGeometry(0.025, 0.025, len, 8).toNonIndexed();
@@ -1987,14 +1994,20 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       if (w.head !== Infinity || !may(only, w.cx, w.cz, rad(w) + 2)) continue;
       const c = [toWorld(w, -w.hx, -w.hz), toWorld(w, w.hx, -w.hz), toWorld(w, w.hx, w.hz), toWorld(w, -w.hx, w.hz)];
       const yb = vis ? footCeil(w) : 0, yt = w.y1;
+      // (the shaft's own faces stand just behind the wall lining a stair, clear of its plane: the
+      // stair's outside it, the escalator's inside its own half)
+      const out = w.esc ? -0.015 : 0.015;
+      const shaft = [toWorld(w, -w.hx - out, -w.hz - 0.015), toWorld(w, w.hx + out, -w.hz - 0.015), toWorld(w, w.hx + out, w.hz + 0.015), toWorld(w, -w.hx - out, w.hz + 0.015)];
       for (let e = 0; e < 4; e++) {
-        const a = c[e], b = c[(e + 1) % 4];
+        let a = shaft[e], b = shaft[(e + 1) % 4];
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
         plaster().quad([a[0], yb, a[1]], [b[0], yb, b[1]], [b[0], yt, b[1]], [a[0], yt, a[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
         plaster().quad([b[0], yb, b[1]], [a[0], yb, a[1]], [a[0], yt, a[1]], [b[0], yt, b[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
         // balustrade on the concourse: sides and the low end (e = 0 is the -z end... both ends get one
         // except where the stair arrives: the high end, +z for these rectangles)
         if (e === 2) continue;
+        a = c[e];
+        b = c[(e + 1) % 4];
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
         const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
         B.glass.box(mx, yt + 0.55, mz, yaw, 0.02, 1.1, len);
@@ -2313,7 +2326,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
           signMesh(() => exitBoard(Math.round(a)), 1.2, 0.6, x, y, z, yaw);
         } else if (kind === F_WALKWAY) {
           if (!may(only, x, z, a / 2 + 2)) continue;
-          walkway(fittings(), at, y, yaw, a, steelSides(x, z));
+          walkway(fittings(), at, y, yaw, a, steelSides(x, z), b);
         } else if (kind === F_PORTAL) {
           // The shaft from an elevated concourse, where it stands over the street: panels either
           // side from the ground up past the flight's roof, and the roof.

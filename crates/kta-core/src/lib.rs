@@ -34,6 +34,7 @@ pub mod station_linkplan;
 pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
+pub mod station_shape;
 pub mod storey;
 pub mod stream;
 pub mod streets;
@@ -269,6 +270,12 @@ impl WorldBoot {
     /// The land's heights, before the stages run: the road decks are laid over them.
     pub fn set_land(&mut self, t: terrain::Terrain) {
         self.map.land = Some(std::sync::Arc::new(t));
+    }
+
+    /// The stations with a plan of their real shape (crate::station_shape), before the stages run.
+    /// Returns the map entrances moved on to their exits, added and taken away.
+    pub fn set_stations(&mut self, text: &str) -> Result<(usize, usize, usize), String> {
+        Ok(station_shape::set_plans(&mut self.map, station_shape::read(text)?))
     }
 
     /// Stages done so far (0..=STAGES).

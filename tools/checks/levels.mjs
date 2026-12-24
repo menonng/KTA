@@ -127,6 +127,7 @@ const scenes = {
   walk: async () => {
     const k = window.__kta, T = window.T, C = k.commuters, out = [];
     k.stationNow();
+    await T.frames(2); // (the gate lines are known from the next frame on)
     let best = null;
     for (const [p, own] of C.byPlat) for (const s of own) {
       const [sx, sz] = C.streetTop(s), P = C.sp[p];
@@ -152,6 +153,7 @@ const scenes = {
   transfer: async () => {
     const k = window.__kta, T = window.T, C = k.commuters;
     k.stationNow();
+    await T.frames(2); // (the gate lines are known from the next frame on)
     let best = null;
     for (const a of C.plats) for (const b of C.plats) {
       const A = C.sp[a], B = C.sp[b];
