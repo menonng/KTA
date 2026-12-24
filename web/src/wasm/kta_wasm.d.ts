@@ -764,6 +764,11 @@ export class GameBoot {
      */
     set_land(head: Float32Array | number[], t: Float32Array | number[]): void;
     /**
+     * The buildings' real uses (`flat` of data/<region>.realuse.json: x, z, class), before the
+     * first stage (kta_core::realuse). Returns how many buildings got one.
+     */
+    set_real_uses(flat: Float32Array | number[]): number;
+    /**
      * The stations with a plan of their real shape (web/public/data/stations), as one JSON array,
      * before the first stage. Returns what was wrong with those left out (empty: nothing).
      */
@@ -996,6 +1001,7 @@ export interface InitOutput {
     readonly gameboot_finish: (a: number) => number;
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly gameboot_set_real_uses: (a: number, b: number, c: number) => number;
     readonly gameboot_set_stations: (a: number, b: number, c: number) => [number, number];
     readonly gameboot_set_streams: (a: number, b: number, c: number) => [number, number];
     readonly gameboot_stages: (a: number) => number;

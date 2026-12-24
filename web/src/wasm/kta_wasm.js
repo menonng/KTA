@@ -2028,6 +2028,18 @@ export class GameBoot {
         wasm.gameboot_set_land(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
+     * The buildings' real uses (`flat` of data/<region>.realuse.json: x, z, class), before the
+     * first stage (kta_core::realuse). Returns how many buildings got one.
+     * @param {Float32Array | number[]} flat
+     * @returns {number}
+     */
+    set_real_uses(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameboot_set_real_uses(this.__wbg_ptr, ptr0, len0);
+        return ret >>> 0;
+    }
+    /**
      * The stations with a plan of their real shape (web/public/data/stations), as one JSON array,
      * before the first stage. Returns what was wrong with those left out (empty: nothing).
      * @param {string} text

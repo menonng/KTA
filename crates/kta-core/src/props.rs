@@ -3501,6 +3501,7 @@ mod tests {
                     seed: (seed >> 4) as u16,
                     shop: seed % 5 < 2,
                     grounds: 0,
+                    real: 0,
                 });
             }
         }

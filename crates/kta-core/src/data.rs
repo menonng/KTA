@@ -46,6 +46,8 @@ pub struct Building {
     /// Inside the grounds of a school (`grounds::SCHOOL`) or a university campus
     /// (`grounds::CAMPUS`): drawn in their own facade styles.
     pub grounds: u8,
+    /// Its real use where the map knows it (crate::realuse::class); not in the tiles.
+    pub real: u8,
 }
 
 /// The storeys of a building over a street that runs through it at ground level (건물 통로): the
@@ -611,7 +613,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
         for _ in 0..n {
             pts.push(r.pt()?);
         }
-        let b = Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07 };
+        let b = Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07, real: 0 };
         match clear {
             Some(clear) => passages.push(Passage { b, clear }),
             None => buildings.push(b),
@@ -910,6 +912,7 @@ mod tests {
                 shop: true,
                 street: vec![true, false, true],
                 grounds: grounds::CAMPUS,
+                real: 0,
             }],
             roads: vec![Road { pts: vec![[0.0, 0.0], [5.0, 5.0]], kind: 1, width: 20.0, name: 1 }],
             entrances: vec![Entrance { x: 1.0, z: 2.0, yaw: 1.0, exit_no: 9 }],
