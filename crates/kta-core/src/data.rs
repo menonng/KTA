@@ -46,6 +46,8 @@ pub struct Building {
     /// Inside the grounds of a school (`grounds::SCHOOL`) or a university campus
     /// (`grounds::CAMPUS`): drawn in their own facade styles.
     pub grounds: u8,
+    /// Its real use where the map knows it (crate::realuse::class); not in the tiles.
+    pub real: u8,
 }
 
 /// The storeys of a building over a street that runs through it at ground level (건물 통로): the
@@ -356,6 +358,8 @@ pub struct MapData {
     /// The land's heights, where the screen has them (crate::terrain): the decks are laid straight
     /// over its dips. None: a flat map. Never stored in tiles.
     pub land: Option<std::sync::Arc<crate::terrain::Terrain>>,
+    /// The stations with a plan of their real shape, and their exits (crate::station_shape).
+    pub plans: Option<std::sync::Arc<crate::station_shape::Plans>>,
     /// Outlines of the islands inside the roundabouts (crate::lanes::islands), found once the map
     /// is whole; never stored in tiles.
     pub islands: Vec<Vec<[f32; 2]>>,
@@ -614,7 +618,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
         for _ in 0..n {
             pts.push(r.pt()?);
         }
-        let b = Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07 };
+        let b = Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07, real: 0 };
         match clear {
             Some(clear) => passages.push(Passage { b, clear }),
             None => buildings.push(b),
@@ -736,7 +740,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
     if !road_ext.is_empty() {
         road_ext.resize(roads.len(), RoadExt::default());
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, up_exits: Vec::new(), islands: Vec::new(), streams: None })
+    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, plans: None, up_exits: Vec::new(), islands: Vec::new(), streams: None })
 }
 
 fn q(v: f32) -> i16 {
@@ -913,6 +917,7 @@ mod tests {
                 shop: true,
                 street: vec![true, false, true],
                 grounds: grounds::CAMPUS,
+                real: 0,
             }],
             roads: vec![Road { pts: vec![[0.0, 0.0], [5.0, 5.0]], kind: 1, width: 20.0, name: 1 }],
             entrances: vec![Entrance { x: 1.0, z: 2.0, yaw: 1.0, exit_no: 9 }],

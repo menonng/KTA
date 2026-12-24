@@ -203,7 +203,8 @@ def export(name, extra=(), split=1.1, ground=120, samples=48, cull=0.0, level=-0
         # Not the glass: a pane runs behind a whole wall, so a triangle of it can have all three
         # corners behind piers and still show in the window between them.
         keep = {i for i, s in enumerate(me.materials) if s.name in ('glass', 'giwa', *keep)}  # roof: its vertices lie under the tile ribs
-        dead = [f for f in bm.faces if f.material_index not in keep and all(max(l[lay][0], l[lay][1], l[lay][2]) <= cull for l in f.loops)]
+        shown = bm.faces.layers.int.get('shown')  # faces marked to stay whatever the bake says (the boards under an eave)
+        dead = [f for f in bm.faces if f.material_index not in keep and not (shown and f[shown]) and all(max(l[lay][0], l[lay][1], l[lay][2]) <= cull for l in f.loops)]
         bmesh.ops.delete(bm, geom=dead, context='FACES')
         bm.to_mesh(me)
         bm.free()

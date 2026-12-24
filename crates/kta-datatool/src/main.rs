@@ -1151,6 +1151,13 @@ const LANDMARKS: &[Landmark] = &[
     Landmark { region: "junggu", id: "cathedral", name: "명동성당", lat: 37.563177, lon: 126.987392, bearing: 331.0, clear: [-18.0, -43.0, 16.0, 18.0] },
     Landmark { region: "junggu", id: "daehanmun", name: "대한문", lat: 37.56504, lon: 126.976551, bearing: 105.0, clear: [-12.0, -8.0, 12.0, 8.0] },
     Landmark { region: "seoul", id: "gwanghwamun", name: "광화문", lat: 37.575927, lon: 126.976817, bearing: 181.5, clear: [-26.0, -54.0, 26.0, 8.0] },
+    Landmark { region: "seoul", id: "geunjeongjeon", name: "근정전", lat: 37.578544, lon: 126.976991, bearing: 182.3, clear: [-28.0, -38.0, 28.0, 21.0] },
+    Landmark { region: "seoul", id: "geunjeongmun", name: "근정문", lat: 37.577728, lon: 126.976945, bearing: 182.3, clear: [-12.0, -9.0, 12.0, 9.0] },
+    Landmark { region: "seoul", id: "heungnyemun", name: "흥례문", lat: 37.576953, lon: 126.976904, bearing: 182.0, clear: [-12.0, -9.0, 12.0, 9.0] },
+    Landmark { region: "seoul", id: "geonchunmun", name: "건춘문", lat: 37.578135, lon: 126.979344, bearing: 93.3, clear: [-11.0, -5.0, 11.0, 5.0] },
+    Landmark { region: "seoul", id: "yeongchumun", name: "영추문", lat: 37.578759, lon: 126.974046, bearing: 265.6, clear: [-11.0, -5.0, 11.0, 5.0] },
+    Landmark { region: "seoul", id: "sinmumun", name: "신무문", lat: 37.583537, lon: 126.975520, bearing: 348.3, clear: [-11.0, -5.0, 11.0, 5.0] },
+    Landmark { region: "seoul", id: "dongsipjagak", name: "동십자각", lat: 37.576110, lon: 126.979424, bearing: 168.7, clear: [-9.0, -6.0, 6.0, 6.0] },
 ];
 
 /// Landmarks of the western areas not modelled yet (hooks): area, id, name, approximate centre.

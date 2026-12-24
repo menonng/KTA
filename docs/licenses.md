@@ -5,6 +5,7 @@
 | 지도 데이터 (`data-src/osm/hongdae.osm`, 중구는 `tools/world/fetch_region.py`로 받는 `junggu.osm`, `web/public/data/*`) | © OpenStreetMap contributors | ODbL 1.0 | 게임 화면에 출처 표기(HUD 오른쪽 아래), 가공한 데이터베이스를 배포하면 ODbL로 공개 |
 | 건물 윤곽·높이·층수 (`data-src/gis/hongdae_buildings.tsv`, `junggu_buildings.tsv`, 지도 범위로 자른 것) | 국토교통부 GIS건물통합정보 (AL_D010_11, 2026-11-09 기준) | 공공데이터포털 표기: 이용허락범위 제한 없음 | 출처 표기 유지. 원본 SHP(140MB)는 저장소에 넣지 않음 |
 | 건물 보정표 (`tools/world/mapcheck/seoul.buildings.json`: 넣을 건물 윤곽·높이, 뺄 건물 자리, 고칠 높이. 이 표로 고친 지도 타일도 해당) | © OpenStreetMap contributors. Overture Maps 2026-12-16.0 배포본(OSM 2026-11-29 시점)에서 OSM 출처 행만 골라 씀. 뺄 건물은 OSM 공사장·주거지 구역과 아래 Sentinel-2 사진으로 판정. 캠퍼스 14동과 교육청의 층수는 학교 누리집·서울시 고시·보도에서 확인한 사실 | ODbL 1.0 | OSM 출처 표기에 포함. 가공한 데이터베이스는 ODbL로 공개(파일 안 `_doc`). 받은 원본은 저장소에 넣지 않음 |
+| 건물 쓰임새 표 (`web/public/data/seoul.realuse.json`, `tools/world/realuse.py`, `tools/world/realuse_known.tsv`) | © OpenStreetMap contributors: 건물·부지의 쓰임새 태그와 이름으로 정한 분류와 건물 안의 점 하나 | ODbL 1.0 | OSM 출처 표기에 포함. 가공한 JSON은 ODbL로 공개(파일 안 `note`). 받은 원본은 저장소에 넣지 않음 |
 | 빈터 바닥 자료 (`web/public/data/seoul.plains.json`, `tools/world/mapcheck/`) | © OpenStreetMap contributors(토지 이용·주차장·운동장·연못·공사장) + Copernicus Sentinel-2 L2A(2018~2026년 장면, AWS `sentinel-cogs`)로 잔디·나무·맨땅·포장을 나눈 것 | ODbL 1.0, Copernicus 자료는 무료·자유 이용(출처표시) | OSM 출처 표기에 포함. "Contains modified Copernicus Sentinel data 2018–2026" 표기(파일 안 `_doc`과 이 줄). 원본 영상은 저장소에 넣지 않음 |
 | 건물 대조에만 쓴 자료 (게임에 넣지 않음) | East Asian Buildings / CLSM 건물 윤곽(Overture 배포본, 2020년 무렵 영상) | CC BY 4.0 | 있음·없음 대조에만 쓰고 윤곽·높이는 게임 자료에 넣지 않음 |
 | 가로수 위치·수종 (지도 바이너리에 그루별로 들어감) | 서울특별시 「서울시 가로수 위치정보」 2026 (data.seoul.go.kr OA-23040) | 공공누리 제4유형: 출처표시 + 상업적 이용금지 + 변경금지 | 출처 표기 유지. 원본 XLSX와 추출본은 저장소에 넣지 않음(`tools/asset-pipeline/fetch_trees.sh`). 상업적으로 배포하려면 이 데이터를 대체해야 함 |
@@ -15,11 +16,13 @@
 | 서울광장·광화문광장 윤곽 좌표 (`web/src/render/plazas.ts`) | OpenStreetMap 웨이(서울광장 둘레 보도, 광화문광장 화단·잔디(육조마당 1293019248 등), 바닥분수 259850108)를 월드 좌표로 바꿔 코드에 적음 | ODbL 1.0 | OSM 출처 표기에 포함. 받은 원본 OSM은 저장소에 넣지 않음. 목재 길·소나무 간격·역사물길 위치는 공개 설명을 보고 추정함 |
 | 청계천 물길·덕수궁 담 (`web/public/data/seoul.downtown.json`, `tools/world/downtown_extras.py`), 광화문광장 바닥 윤곽(`plazas.ts` `GWH_PLAZA`) | OpenStreetMap: Overpass API(maps.mail.ru 미러, 2026-12-09)로 받은 청계천 waterway·옹벽·다리·징검다리·계단, 덕수궁 담(way 26658458)·대한문(way 377289797), 광화문광장(way 759569676) | ODbL 1.0 | OSM 출처 표기에 포함. 가공한 JSON은 ODbL로 공개(파일 안 `_source`). 받은 원본 Overpass JSON은 저장소에 넣지 않음. 물길 폭은 옹벽·보도·청계천로에서 추정, 광화문광장 서쪽 경계는 화단 줄로 추정 |
 | 경복궁 궁장과 광화문 앞 잔디 윤곽 (`web/public/data/seoul.downtown.json`의 `gyeongbok`, `tools/world/palace_wall.py`) | OpenStreetMap: 경복궁(relation 5501517)의 바깥 담 웨이, 잔디(way 1215911455·1215911456) | ODbL 1.0 | OSM 출처 표기에 포함. 받은 원본 OSM은 저장소에 넣지 않음 |
+| 경복궁 안 전각·행각·마당·연못·나무 (`web/public/data/seoul.palace.json`, `tools/world/palace_halls.py`, `web/src/render/palace.ts`) | OpenStreetMap: 경복궁(relation 5501517) 안의 건물·담·잔디·모래·물·나무 | ODbL 1.0 | OSM 출처 표기에 포함(파일 안 `_source`). 지붕 윤곽은 OSM 그대로, 높이·칸·처마 깊이는 규칙으로 정한 추정. 텍스처는 캔버스로 직접 그림. 받은 원본 OSM은 저장소에 넣지 않음 |
 | 한강 물길과 섬 윤곽 (`web/public/data/seoul.river.json`, `tools/world/river.py`) | OpenStreetMap relation 152336(한강 multipolygon)을 공식 API(`api.openstreetmap.org/api/0.6/relation/152336/full`, 2026-12-09)로 받아 지도 범위로 자르고 3 m 간격으로 솎은 것. 원본 XML은 커밋하지 않습니다 | ODbL 1.0 | © OpenStreetMap contributors |
 | 한강 둔치선·수심 거리장·한강공원 영역 (`web/public/data/seoul.riverbank.json`, `seoul.riversdf.png`, `tools/world/river_geo.py`) | 위 `seoul.river.json`(relation 152336)을 2 m 격자로 그려 열림·닫힘 연산으로 다듬고 윤곽을 뽑은 것, 그리고 한강공원 10곳(OpenStreetMap leisure=park: relation 7550666·8549518, way 299177417·330666503·416763235·418249072·474183720·769712608·815751336·981963451)을 OSM 공식 API로 받아 4 m 격자에 칠한 것. 받은 원본 OSM은 커밋하지 않습니다 | ODbL 1.0 | © OpenStreetMap contributors. 가공한 JSON·PNG는 ODbL로 공개(파일 안 `_doc`) |
 | 지형 고도 (`web/public/data/seoul.terrain.bin`, `tools/world/contour_dem.py`, `tools/world/terrain_geo.py`) | 국토지리정보원 1:5,000 수치지형도의 등고선(N3L_F001)과 표고점(N3P_F002). 사용자가 2026-12-17에 파일로 제공(새 판 FMTA 'R21…', 옛 판 '2015001' 두 벌) | **확인 필요.** 내려받을 때 보인 이용 조건을 보지 못했습니다. 국토지리정보원 수치지도는 보통 공공누리로 공개되지만 유형(출처표시만인지, 변경금지·상업적 이용금지가 붙는지)은 확인하지 않았습니다 | 등고선 꼭짓점·표고점을 장력 스플라인으로 5 m 격자에 보간해 10 m로 줄이고(원본 좌표 EPSG:5174를 WGS 84로 바꿔 게임 지역 좌표로 옮김), 등고선과 9 m 넘게 어긋나는 표고점 446개를 빼고, 20 m로 줄여 기준 높이 9.6 m를 빼고 0 아래를 자르고, 한강 물과 한강공원은 0으로 두고 강변 도로·다리·둑의 높이를 다시 맞춰(`tools/world/river_banks.py`) **수정함**. 파생 격자(1.57 MB)만 저장소에 넣고, 원본 SHP와 10 m 격자(f32)는 넣지 않습니다. 게임 화면 출처 표기에 '지형 국토지리정보원 수치지형도(수정함)'을 둡니다. 공공누리 유형이 변경금지(제3·4유형)로 확인되면 파생 격자를 배포할 수 없으니 다시 판단해야 합니다 |
 | 지형 고도의 빈 곳 채움 (위 격자 가운데 등고선 자료가 닿지 않는 곳: 한강 물 위, 서울 밖 북서쪽 일부. 지도 타일 안에서는 0.6 %) | GEDTM30 v1.2 (Global Ensemble Digital Terrain Model 30 m, OpenGeoHub Foundation, Ho 외 2025, PeerJ 13:e19673, https://doi.org/10.5281/zenodo.14900180) | CC BY 4.0 | 서울 서북부 창을 10 m 격자로 보간하고, 표고점과의 중앙값 차(-1.69 m)만큼 옮겨 자료에서 200~400 m 떨어진 곳부터 섞고, 강변 160 m 안에서는 되살린 땅과의 중앙값 차만큼 옮겨 약한 참고값으로만 써서(`tools/world/river_banks_fill.py`) **수정함**. 원본 GeoTIFF와 10 m 보간본은 넣지 않습니다. 게임 화면 출처 표기에 'GEDTM30 CC BY 4.0(수정함)'과 DOI 링크를 둡니다 |
 | 역 배치 표 (`crates/kta-core/src/station_plan.rs`, 생성 도구 `tools/world/flrpln_layout.py`) | 서울교통공사 공식 역사 도면(2D 평면도 SHP·3D 층별 GLB, 서울교통공사 도면 뷰어). 사용자가 2026-12-17에 1~5·7·8호선 역 ZIP으로 받아 제공 | **확인 필요.** 뷰어와 내려받기 화면의 이용 조건(공공누리 유형 등)을 확인하지 못했습니다 | 도면 자체(SHP·GLB)는 저장소에 넣지 않고 스크래치패드에만 둡니다. 저장소에는 도면에서 잰 수치만 넣습니다: 역마다 승강장 중심·축·길이, 승강장 형식(섬식·상대식), 스크린도어 간격, 대합실이 승강장 축을 따라 뻗은 범위, 승강장 계단의 위치·길이·오르는 방향(34역, 8.5 KB). 게임 안의 역 공간은 이 수치로 놓은 직사각형일 뿐 도면의 모양을 옮기지 않습니다. 이용 조건이 변경금지·2차 저작 금지로 확인되면 이 표를 빼고 생성기로 되돌려야 합니다(`STATION_PLAN`을 비우면 예전과 같습니다) |
+| 역 평면 자료 (`web/public/data/stations/*.json`, 읽은 값 `tools/world/stationplan/specs/`) | 서울교통공사·9호선·신림선·공항철도의 역 안내도에서 사람이 읽은 점, OpenStreetMap, 서울교통공사 공개 자료의 수치. 자료마다 나눈 표는 아래 '역 평면 자료의 출처' | 자료마다 다름(아래 표). **9호선·신림선·공항철도 안내도와 역사 도면은 확인 필요** | 안내도·도면·사진은 저장소에 넣지 않고 텍스처로도 쓰지 않음. OSM에서 온 부분이 있어 가공한 자료는 ODbL로 공개 |
 | 한강 다리·둔치·밤섬 모습 참고 (`web/src/render/hanriver.ts`, `hantex.ts`) | Wikimedia Commons 사진 19장(마포대교·양화대교·한강철교·한강대교·원효대교 야경·서강대교와 그 아래 구조·당산철교·밤섬·여의도 한강공원·얼어붙은 한강 등)과 Structurae의 당산철교 구조 형식 설명 | 사진마다 CC BY / CC BY-SA 등 | 사진은 보기만 하고 구조 형식·색 계열·둔치 단면만 참고함. 사진을 텍스처로 쓰거나 저장소에 넣지 않음(스크래치패드에만 둠). 물·호안·강철·난간·자갈·버드나무 텍스처는 모두 코드로 그린 절차적 텍스처(`hantex.ts`) |
 | 종로·시청 거리 모습 참고 (보도 포장·가로수·볼라드·청계천 단면·덕수궁 담·중앙버스차로·정류장, `crates/kta-core/src/streets.rs`, `web/src/render/streetstyle.ts`·`cheonggye.ts`·`deoksu.ts`·`plazas.ts`) | Mapillary 거리 사진(공식 API) 약 100장. 작성자: alt9800, filipb, ruslan_fat, motov, mapconcierge, lisbethw1130, hcyen, zuraimi, AmarTT, kilburn, scangiano, xma, shogohirasawa | CC BY-SA 4.0 | 사진은 보기만 하고 구조 정보(포장 무늬·배치·높이·색 계열)만 참고함. 사진·텍스처를 저장소나 게임에 넣지 않음(스크래치패드에만 둠). 작성자 표기 유지 |
 | 건물 외벽 유형·건물별 외벽 지정 (`crates/kta-core/src/facade.rs`, `web/src/render/world.ts` FACADE, `web/src/render/facadetable.ts`, `web/public/data/seoul.facades.json`) | Mapillary 거리 사진(공식 API) 약 250장(종로·시청 약 100장 + 큰길가 건물·홍대·합정·신촌·마포 약 145장). 작성자: alt9800, filipb, ruslan_fat, motov, mapconcierge, lisbethw1130, hcyen, zuraimi, AmarTT, kilburn, scangiano, xma, shogohirasawa, monotaxism, laye, eneerhut, Jerry_kr | CC BY-SA 4.0 | 사진은 보기만 하고 외벽 재질·색 계열·창 배열·층 구성만 참고함. 사진을 텍스처로 쓰거나 저장소에 넣지 않음(스크래치패드에만 둠). 표에는 위치·OSM way id·사진 id만 적고 건물 이름은 적지 않음. 작성자 표기 유지 |
@@ -43,6 +46,7 @@
 | 보트·오리 보트·부잔교 모델과 텍스처 (`web/src/render/boats.ts`), 수영 동작 (`render/swimclips.ts`), 물보라 (`render/splash.ts`), 선로 출입문 표지 (`play/track.ts` `doorTex`), 물·덜컹 소리 (`audio/water.ts`) | 직접 제작(코드로 만든 형상·캔버스 텍스처·합성 소리) | 프로젝트 자체 | — |
 | 중구 랜드마크 모델 (`web/public/models/lm_*.glb`, `lm_*.json`) | 직접 제작(Blender, `tools/asset-pipeline/blender/landmarks.py`): 숭례문, 대한문, 옛 서울시청사, 옛 서울역사, 한국은행 옛 본관, 명동성당, 신청사. 크기와 방향은 OpenStreetMap 윤곽, 높이는 공개된 수치를 따랐고 사진을 본뜨지 않았습니다. **신청사는 최근 건축물(건축저작물)이므로 실제 형태를 따르지 않은 단순한 유리 건물**이고, 나머지는 1898~1926년 준공 건물과 조선 시대 문입니다 | 프로젝트 자체 (위치: © OpenStreetMap contributors, ODbL) | — |
 | 광화문 모델 (`web/public/models/lm_gwanghwamun.*`)과 그 텍스처·궁장·월대 디딤면 (`web/src/render/gyeongbok.ts`) | 직접 제작(Blender `landmarks.py` `gwanghwamun`, 캔버스 텍스처). 칸 치수는 한국민족문화대백과와 복원 논문의 수치, 홍예·돌 켜·여장·처마 높이는 서울시 '내 손안에 서울' 사진(공공누리)을 보고 잰 값입니다. 사진은 보기만 했고 저장소에 넣거나 텍스처로 쓰지 않았습니다. 천장 그림·돌짐승은 직접 그린 단순한 모양입니다 | 프로젝트 자체 (위치: © OpenStreetMap contributors, ODbL) | — |
+| 근정전·근정문(흥례문)·건춘문(영추문·신무문)·동십자각 모델 (`web/public/models/lm_geunjeongjeon.*` 등 네 벌) | 직접 제작(Blender `landmarks.py`). 칸 수와 형식은 한국민족문화대백과(E0002442·E0002441·E0002437·E0036942·E0016613), 자리와 지붕 윤곽은 OpenStreetMap, 높이·칸 폭은 서울시 '내 손안에 서울' 사진(2004308·2000596·1503917, 공공누리)을 보고 잰 값과 추정 | 자체 제작(윤곽 ODbL 1.0) | 사진은 보기만 했고 저장소에 넣거나 텍스처로 쓰지 않음. 월대의 십이지·사신 조각은 넣지 않음 |
 | 공공시설·대학 정문 모델 (`web/public/models/fac_*.glb`) | 직접 제작(Blender, `tools/asset-pipeline/blender/facilities.py`). 글자는 Pretendard(OFL 1.1)를 입체로 바꾼 것이며 폰트 파일은 넣지 않습니다. 대학은 가상의 '홍예대학교'입니다 | 프로젝트 자체 | — |
 | 대사 음성 (`web/public/audio/voice/*.mp3`) | Chatterbox Multilingual (Resemble AI)로 합성. 음색 기준 음성은 Supertonic-3(Supertone Inc.)로 만든 합성 낭독문이며 실제 사람의 목소리를 본뜨지 않습니다. 검수에 faster-whisper 사용(`tools/voice/gen2.py`) | Chatterbox MIT · Supertonic-3 모델 BigScience Open RAIL-M · faster-whisper MIT | 기계 합성임을 표기: 게임 화면 하단, `web/public/audio/CREDITS.md` |
 | 지하철 안내방송 음성 (`web/public/audio/announce/ko_*`, `en_*`, `zh_*`, `ja_*`) | 2026-12-10부터 한국어(`ko_*`, `ko9_*`)·일본어(`ja_*`)는 MeloTTS(MyShell.ai) 한국어·일본어 모델의 내장 합성 음성, 중국어(`zh_*`)는 Kokoro-82M v1.1-zh(hexgrad)의 기본 여성 음성(sherpa-onnx 변환본)이 대본을 직접 읽습니다(`tools/voice/announce_direct.py`, 설정 `announce_voices.json`의 `direct`, 검수 기록 `announce_report_direct.tsv`). 음성 복제를 쓰지 않으며 실제 성우·사람의 녹음이나 실제 안내방송 음원을 입력으로 쓰지 않습니다. 영어(`en_*`)는 Chatterbox Multilingual(Resemble AI)로 합성했고, 음색 기준은 Supertonic-3(Supertone Inc.)로 만든 합성 낭독문(도서관 안내문)입니다(`tools/voice/announce_gen.py`). 이전 판의 한국어 Supertonic-3 직접 낭독 도구(`announce_ko_direct.py`)는 기록으로 남깁니다. 검수에 faster-whisper, 중국어·일본어 대조에 pypinyin·pykakasi, 측정에 SpeechBrain VoxLingua107 언어 판별 모델 사용(배포하지 않음) | MeloTTS 코드·모델 MIT · Kokoro-82M v1.1-zh 모델 Apache-2.0 · sherpa-onnx Apache-2.0 · Chatterbox 코드·모델 MIT · Supertonic-3 모델 BigScience Open RAIL-M(패키지 MIT) · faster-whisper MIT · SpeechBrain·VoxLingua107 ECAPA 모델 Apache-2.0 · pypinyin MIT · pykakasi GPL-3.0(생성 도구 안에서만 쓰고 배포하지 않음; 결과 음성에는 영향 없음) | 기계 합성임을 표기: 게임 화면 하단, `web/public/audio/CREDITS.md` |
@@ -73,3 +77,39 @@
 | 애겸타워(홍대입구 4·5번 출구 복합 타워) 모형과 텍스처 (`web/src/render/aqtower.ts`, `aqtex.ts`, `aqsite.ts`) | 직접 만듦(코드로 짓는 모형, 커튼월·패널·석재·포장·간판 등 캔버스 절차 텍스처). 모양은 OpenStreetMap 윤곽(ODbL, way 618134177·1322110844·618132892·1322110843·1322110846)과 Panoramax 사진 1장(item 45f7af65…, CC BY-SA 4.0, Tehdastehdas)·Wikimedia Commons 출구·숲길 사진을 보고 따름. 북서 정면·이웃 건물 외벽 세부(오피스텔 루버·벽돌 코어·광고판, 영화관 간판)·경의선숲길 들머리(OSM way 477482749·605263243·605275470, ODbL)는 사용자가 2026-12-11에 준 현장 사진 11장을 보고 맞춤 | 자체 제작(윤곽 자료는 ODbL) | 사진은 보기만 하고 텍스처로 쓰거나 저장소에 넣지 않음(스크래치패드에만 둠). 간판은 `docs/brand-bible.md` §3.5의 가상 이름(애겸타워, AQ&홍대, 위크데이 인 익스프레스, 뭐신사 테라스)만 씀 |
 
 에셋을 추가할 때마다 이 표에 출처와 라이선스를 기록합니다. 무료 도구만 사용하는 결정(계획서 6.5)에 따라 CC0·오픈소스를 우선하고, CC BY는 출처 표기 파일을 함께 둘 때만 추가합니다.
+
+## 역 평면 자료의 출처
+
+`web/public/data/stations/*.json`에 들어간 수치가 어디에서 왔는지 자료마다 적습니다(2026-12-24 확인). '확인함'은 그 자료를 내려받는 쪽의 이용 허락 표시를 직접 읽었다는 뜻입니다.
+
+| 자료 | 무엇을 읽었나 | 쓰는 역 | 이용 조건 | 확인 |
+|---|---|---|---|---|
+| 서울교통공사 역 이용 안내도 (서울 열린데이터광장 OA-11984) | 층·통로·계단·개찰구·출구의 모양 | 1~8호선 역과 그 환승역 대부분 | '공공누리 0유형 : 자유이용 (출처미표기)', 같은 쪽의 다른 표기 '이용제한없음 : 자유이용' | 확인함 |
+| 같은 도안의 큰 그림 (서울교통공사 누리집 seoulmetro.co.kr) | 위와 같음. 작은 글자와 선이 더 잘 보여서 씀 | 홍대입구·합정·신촌·충정로·명동·구파발·녹번과 5·6호선 역 대부분 | 누리집 쪽의 이용 조건은 읽지 못했음(접속이 끊김). 도안은 OA-11984와 같음 | **확인 필요** |
+| 서울교통공사 역사 도면 (2D SHP·3D GLB, 사용자 제공) | '역 배치 표'의 승강장 중심·축·길이, 계단 자리 | `STATION_PLAN`에 있는 역 | 위 '역 배치 표' 줄 | **확인 필요** |
+| 서울교통공사 역사심도정보 (2024-03-31 기준) | 승강장 깊이 | 1~8호선 역 | 공공누리 제1유형: 출처표시(`tools/world/station_depth.py`를 만들 때 적은 것이고 이번에 다시 보지 않음) | 전에 확인 |
+| 서울교통공사 엘리베이터·에스컬레이터 길이·높이 (OA-12514) | 층 사이 높이 | 1~8호선 역 | '이용허락범위 제한 없음' | 확인함 |
+| 서울교통공사 지하상가임대정보 (OA-12927, 2025-12-31 기준) | 역별 점포 수·면적·업종(`tools/world/stationplan/shops.tsv`, `docs/reference/station-shops.md`) | 1~8호선 역 | '이용허락범위 제한 없음' | 확인함 |
+| 서울교통공사 환승역거리 소요시간 (OA-13290) | 환승 거리(맞춰 보기만 함) | 환승역 | '이용허락범위 제한 없음' | 확인함 |
+| 서울교통공사 역간거리 (OA-12034) | 역 사이 거리(맞춰 보기만 함) | 5호선 몇 역 | '이용허락범위 제한 없음' | 확인함 |
+| 서울시메트로9호선 역 안내도 (metro9.co.kr 역정보) | 층·통로·계단·개찰구·출구의 모양 | 신목동·선유도·당산(9호선 층)·국회의사당·샛강 | 허락 표시가 없고 쪽 아래에 'All RIGHTS RESERVED' | **확인 필요**(운영사 허락이 없으면 자유 이용이 아님) |
+| 공항철도 역이용안내도 (airportrailroad.com PDF) | 공항철도 층의 모양 | 서울·공덕·디지털미디어시티. 홍대입구는 맞춰 보기만 함 | 허락 표시가 없고 쪽 아래에 'All rights reserved'. 누리집 이용약관에는 안내도를 써도 된다는 조항이 없음 | **확인 필요**(운영사 허락이 없으면 자유 이용이 아님) |
+| 신림선 역 이용 안내도 (sillimlrt.com) | 신림선 층의 모양 | 샛강·대방·서울지방병무청·보라매 | 허락 표시가 없고 쪽 아래에 'All rights reserved' | **확인 필요**(운영사 허락이 없으면 자유 이용이 아님) |
+| 철도산업정보센터(KRIC) 역 안내도 (station.kric.go.kr) | 경의중앙선 지상역의 맞이방·계단·승강기·개찰구 배치(아래 목록) | 이촌(경의중앙선)·신촌(경의중앙선)·디지털미디어시티(경의중앙선)·가좌·서빙고·한남·수색 | **자유 이용이 아님.** 안내도 쪽에는 'All rights reserved'만 있고 공공누리 표시가 없음. KRIC 이용약관 제17조는 사전 승낙 없이 얻은 정보를 복제·배포 등으로 영리 목적에 쓰지 못하게 하고, 다른 조항은 가공해 상업적으로 쓰는 것도 막음(kric.go.kr 이용약관, data.kric.go.kr 포털이용약관 제12조 뒤 회원 의무) | 확인함(2026-12-24). **승낙을 받거나 빼야 함** |
+| OpenStreetMap | 출구·선로·승강장의 자리, 서강대역의 모양 | 모든 역 | ODbL 1.0 | 확인함 |
+| 나무위키 미러 (namu.moe), 역 내부 사진 | 층수와 승강장 형식 확인, 사진은 보기만 함 | 서강대와 9호선·신림선 역 | 글·사진을 옮기지 않음 | 해당 없음 |
+
+- 저장소에 있는 것은 그림에서 읽어 미터로 바꾼 점과 수치뿐이고, 어디까지가 추정인지는 파일마다 `guess`에 적습니다
+- '확인 필요' 자료를 쓸 수 없다고 밝혀지면 그 역의 JSON을 지우고 `tools/world/stationplan/index.py`를 다시 돌립니다. 그 역은 예전 생성기의 모양으로 돌아갑니다
+
+### KRIC 안내도에 기대는 부분
+
+`fin/surface-rows`의 `tools/world/surfaceplan/rows/<key>.json` 일곱 개(`ichon`은 30호선 층만, `dmc`는 30호선 층과 BR 층에서 오르는 계단만)입니다. 광고를 넣을 계획이 있어 영리 목적으로 볼 수 있으므로, 배포하기 전에 KRIC의 승낙을 받거나 아래 항목을 다른 근거로 바꿉니다.
+
+| 항목 | 근거 | KRIC 안내도를 빼면 |
+|---|---|---|
+| 승강장·선로·역사 윤곽·출구 자리 | OpenStreetMap | 그대로 씁니다 |
+| 맞이방의 층, 계단이 승강장의 어느 쪽에 있는지, 에스컬레이터 | KRIC 안내도 | 다시 찾아야 합니다 |
+| 승강기 자리, 개찰구 줄, 유료 구역 | KRIC 안내도 | 다시 찾아야 합니다 |
+| 사무실·화장실·닫힌 방 | KRIC 안내도와 추정 | 추정으로 둡니다 |
+| 높이·지붕·기둥 | 추정과 사진 | 그대로 씁니다 |

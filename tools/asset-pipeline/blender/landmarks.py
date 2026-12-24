@@ -38,6 +38,7 @@ K.PREFIX = 'lm_'
 OUT = K.OUT
 PI = math.pi
 COLLIDERS = []
+SURFACES = []  # levels to stand on (`stand`)
 
 
 # ---------------------------------------------------------------- primitives (no bpy.ops: fast)
@@ -217,8 +218,12 @@ def collider(x, y, hx, hy, h, yaw=0.0):
 
 def export(name, split=2.2, **kw):
     K.export(name, split=split, ground=400, samples=32, cull=0.012, **kw)
-    json.dump({'colliders': COLLIDERS}, open(f'{OUT}/lm_{name}.json', 'w'))
+    side = {'colliders': COLLIDERS}
+    if SURFACES:
+        side['surfaces'] = SURFACES
+    json.dump(side, open(f'{OUT}/lm_{name}.json', 'w'))
     COLLIDERS.clear()
+    SURFACES.clear()
 
 
 # ---------------------------------------------------------------- walls with real window depth
@@ -546,16 +551,18 @@ class KRoof:
     """우진각 지붕 centred on the origin: eave half-sizes a (x) and b (y), ridge half-length r,
     rise H from z0. The slope is concave (steep at the ridge, shallow at the eaves) and the
     eaves rise towards the corners. tmax < 1 stops short of the ridge (a skirt roof round an
-    upper storey)."""
+    upper storey). tg < 1 makes it a hip-and-gable roof (팔작지붕): the ends slope up to tg only,
+    over them the front and back go on straight between gables that stand r from the middle.
+    bow: how much of the rise is even (1: a flat slope)."""
 
-    def __init__(self, a, b, r, H, z0, lift=0.75, tmax=1.0):
-        self.a, self.b, self.r, self.H, self.z0, self.lift, self.tmax = a, b, r, H, z0, lift, tmax
+    def __init__(self, a, b, r, H, z0, lift=0.75, tmax=1.0, tg=1.0, bow=0.42):
+        self.a, self.b, self.r, self.H, self.z0, self.lift, self.tmax, self.tg, self.bow = a, b, r, H, z0, lift, tmax, tg, bow
 
     def zt(self, t):
-        return self.H * (0.42 * t + 0.58 * t ** 2.3)
+        return self.H * (self.bow * t + (1 - self.bow) * t ** 2.3)
 
     def ax(self, t):
-        return self.a + (self.r - self.a) * t
+        return self.a + (self.r - self.a) * min(1.0, t / self.tg)
 
     def by(self, t):
         return self.b * (1 - t)
@@ -576,7 +583,9 @@ class KRoof:
     def z_at(self, x, y):
         """Height of the roof surface over a point of the plan."""
         ty = 1 - abs(y) / self.b
-        tx = (self.a - abs(x)) / (self.a - self.r) if self.a > self.r else 1.0
+        tx = (self.a - abs(x)) / (self.a - self.r) * self.tg if self.a > self.r else 1.0
+        if self.tg < 1 and abs(x) <= self.r:
+            tx = 1.0
         t = max(0.0, min(ty, tx, self.tmax))
         xi = x / max(self.ax(t), 1e-3) if ty <= tx else y / max(self.by(t), 1e-3)
         return self.z0 + self.zt(t) + self.lf(t, max(-1, min(1, xi)))
@@ -589,7 +598,7 @@ class KRoof:
         for face in range(4):
             base = len(verts)
             for j in range(NT + 1):
-                t = tmax * j / NT
+                t = (tmax if face % 2 == 0 else min(tmax, self.tg)) * j / NT
                 for i in range(NC + 1):
                     verts.append(P(face, -1 + 2 * i / NC, t))
             for j in range(NT):
@@ -624,7 +633,7 @@ class KRoof:
         nx = int((2 * a - 0.4) / rows)
         for i in range(nx + 1):
             x0 = -a + 0.2 + i * (2 * a - 0.4) / nx
-            tm = min(tmax, 1.0 if abs(x0) <= r else (a - abs(x0)) / (a - r))
+            tm = min(tmax, 1.0 if abs(x0) <= r else (a - abs(x0)) / (a - r) * self.tg)
             if tm < 0.03:
                 continue
             for sgn in (-1, 1):
@@ -632,12 +641,12 @@ class KRoof:
                 for j in range(NS + 1):
                     t = -0.012 + (tm + 0.012) * j / NS
                     tt = max(t, 0.0)
-                    pts.append((x0, sgn * b * (1 - t), z0 + zt(tt) + lf(tt, x0 / ax(tt)) + 0.004))
+                    pts.append((x0, sgn * b * (1 - t), z0 + zt(tt) + lf(tt, x0 / max(ax(tt), 1e-3)) + 0.004))
                 rib(pts if sgn < 0 else pts, 'x')
         ny = int((2 * b - 0.4) / rows)
         for i in range(ny + 1):
             y0 = -b + 0.2 + i * (2 * b - 0.4) / ny
-            tm = min(tmax, 1 - abs(y0) / b)
+            tm = min(tmax, self.tg, 1 - abs(y0) / b)
             if tm < 0.03:
                 continue
             for sgn in (-1, 1):
@@ -645,7 +654,7 @@ class KRoof:
                 for j in range(NS + 1):
                     t = -0.012 + (tm + 0.012) * j / NS
                     tt = max(t, 0.0)
-                    pts.append((sgn * (a + (r - a) * t), y0, z0 + zt(tt) + lf(tt, y0 / max(by(tt), 1e-3)) + 0.004))
+                    pts.append((sgn * (a + (r - a) * t / self.tg), y0, z0 + zt(tt) + lf(tt, y0 / max(by(tt), 1e-3)) + 0.004))
                 rib(pts, 'y')
         # UVs: along the eave and up the slope, in tile repeats of 2 m.
         poly_mesh(verts, faces, m, 0, uvs=lambda c: ((c.x + c.y) / 2.0, (c.z * 1.4 + abs(c.y) * 0.5 + abs(c.x) * 0.5) / 2.0))
@@ -655,7 +664,7 @@ class KRoof:
         white, dark = Bat('paint_white', 0.03), Bat('giwa', 0.012)
         for sx in (-1, 1):
             for sy in (-1, 1):
-                ts = [tmax * k / 10 for k in range(11)]
+                ts = [min(tmax, self.tg) * k / 10 for k in range(11)]
                 pts = [(sx * ax(t), sy * by(t), z0 + zt(t) + lf(t, 1)) for t in ts]
                 for k in range(10):
                     p0, p1 = Vector(pts[k]), Vector(pts[k + 1])
@@ -683,7 +692,34 @@ class KRoof:
                     c = Vector((sx * ax(t), sy * by(t), z0 + zt(t) + lf(t, 1) + 0.5))
                     dark.beam(c, c + Vector((0, 0, 0.42)) - d * 0.3, 0.24, 0.22)
                     dark.beam(c + Vector((0, 0, 0.4)) - d * 0.3, c + Vector((0, 0, 0.62)) - d * 0.05, 0.14, 0.12)
-        if tmax >= 1:
+        if self.tg < 1:
+            # The gables: boards set back under the ends of the main slopes, the barge boards along
+            # them, and the ridges (내림마루) that come down their edges.
+            red, grn = Bat('wood_red', 0.01), Bat('wood_green')
+            for sx in (-1, 1):
+                yb_ = by(self.tg)
+                pts = [(yb_ * (1 - k / 8), z0 + zt(self.tg + (1 - self.tg) * k / 8)) for k in range(9)]
+                xg = sx * (r - 0.55)
+                n = max(6, int(2 * yb_ / 0.42))
+                for k in range(n):  # upright boards
+                    y_ = -yb_ + (k + 0.5) * 2 * yb_ / n
+                    zz_ = self.z_at(0, y_)
+                    red.box((0.08, 2 * yb_ / n - 0.03, max(0.05, zz_ - pts[0][1])), (xg - sx * 0.03 * (k % 2), y_, (zz_ + pts[0][1]) / 2 - 0.1), tint=-0.08 * (k % 2))
+                dark.box((0.62, 2 * yb_ + 0.3, 0.1), (sx * (r - 0.28), 0, pts[0][1] + 0.02))
+                white.box((0.3, 2 * yb_ + 0.2, 0.3), (sx * (r - 0.1), 0, pts[0][1] + 0.12))
+                for sy in (-1, 1):
+                    for (y0_, z0_), (y1_, z1_) in zip(pts, pts[1:]):
+                        grn.beam((sx * (r + 0.02), sy * y0_, z0_ - 0.2), (sx * (r + 0.02), sy * y1_, z1_ - 0.2), 0.1, 0.42)
+                        white.beam((sx * (r - 0.12), sy * y0_, z0_ + 0.2), (sx * (r - 0.12), sy * y1_, z1_ + 0.2), 0.4, 0.46)
+                        dark.beam((sx * (r - 0.12), sy * y0_, z0_ + 0.47), (sx * (r - 0.12), sy * y1_, z1_ + 0.47), 0.28, 0.1)
+                    q = Vector((sx * (r - 0.12), sy * pts[0][0], pts[0][1] + 0.3))
+                    dark.beam(q, q + Vector((0, sy * 0.4, 0.55)), 0.26, 0.26)
+            red.done()
+            grn.done()
+        if tmax >= 1 and r < 0.2:  # 절병통: the pots on the point of a pyramid roof
+            for zz_, h_, r_, r2_ in ((-0.1, 0.4, 0.42, 0.34), (0.3, 0.16, 0.2, 0.4), (0.46, 0.22, 0.42, 0.26), (0.68, 0.14, 0.18, 0.3), (0.82, 0.18, 0.3, 0.14), (1.0, 0.55, 0.1, 0.02)):
+                dark.rod((0, 0, z0 + H + zz_), (0, 0, z0 + H + zz_ + h_), r_, 12, r2=r2_)
+        elif tmax >= 1:
             top = z0 + H
             white.box((2 * r + 0.3, 0.46, 0.86), (0, 0, top + 0.38))
             dark.box((2 * r + 0.36, 0.36, 0.1), (0, 0, top + 0.86))
@@ -1591,6 +1627,109 @@ def beast():
     return p
 
 
+# (shared by the gates and halls of 경복궁)
+def gate_face(p0, p1, z1, seed, arches=(), ST='gwh_stone', ring=0.74, dark=0.0):
+    """Dressed granite: three tall courses to the springing of the arches, then thin ones."""
+    b = Bat(ST, 0.012)
+    (x0, y0), (x1, y1) = p0, p1
+    L = math.hypot(x1 - x0, y1 - y0)
+    tx, ty = (x1 - x0) / L, (y1 - y0) / L
+    nx, ny, yaw = ty, -tx, math.atan2(ty, tx)
+    r = _rng(seed)
+    z = -0.5
+    hs = [1.36, 0.9, 0.86]
+    n = round((z1 - 2.62) / 0.43)
+    hs += [(z1 - 2.62) / n] * n
+    for k, h in enumerate(hs):
+        s = -r() * 1.1
+        while s < L - 1e-3:
+            l = (1.0 + 0.9 * r()) if k < 3 else (1.3 + 1.3 * r())
+            a, e = max(s, 0.0), min(s + l, L)
+            if L - e < 0.5:
+                e = L
+            s = e if e == L else s + l
+            if e - a < 0.12:
+                continue
+            c, pro = (a + e) / 2, 0.012 * r()
+            # new stone, a few of the old ones among the big blocks at the foot
+            tint = -0.03 - 0.07 * r() if k > 2 or r() < 0.6 else -0.12 - 0.12 * r()
+            tint -= dark * r() if dark else 0
+            b.box((e - a - 0.008, 0.4 + pro, h - 0.008), (x0 + tx * c + nx * (pro - 0.2), y0 + ty * c + ny * (pro - 0.2), z + h / 2), (0, 0, yaw), tint)
+        z += h
+    ob = b.done()
+    for cx, rr, top in arches:
+        sp = top - rr
+        o = rr + ring
+        K.cut(ob, prism([(cx - o, -1)] + [(x, zz) for x, zz in reversed(arc(cx, sp, o, 0, PI, 24))] + [(cx + o, -1)], y0 - 1, y0 + 1, ST, 0))
+
+
+def head_beams(xs_, y, zz, h, axis='x'):
+    """The painted head beam (창방), one length to a bay: the picture runs from post to post."""
+    for sgn in (-1, 1):
+        for a, b_ in zip(xs_, xs_[1:]):
+            if axis == 'x':
+                p0, p1 = ((a, sgn * (y + 0.17)), (b_, sgn * (y + 0.17))) if sgn < 0 else ((b_, sgn * (y + 0.17)), (a, sgn * (y + 0.17)))
+            else:
+                p0, p1 = ((sgn * (y + 0.17), a), (sgn * (y + 0.17), b_)) if sgn > 0 else ((sgn * (y + 0.17), b_), (sgn * (y + 0.17), a))
+            quad([(*p0, zz), (*p1, zz), (*p1, zz + h), (*p0, zz + h)], 'gwh_beam')
+        c = (0, sgn * y, zz + h / 2) if axis == 'x' else (sgn * y, 0, zz + h / 2)
+        L = xs_[-1] - xs_[0]
+        box((L + 0.6, 0.32, h) if axis == 'x' else (0.32, L + 0.6, h), c, 'wood_green', 0.02)
+
+
+def stone_rail(st, ol, R, p0, p1, z=0.0, shared=(False, False)):
+    """Posts with lotus-bud heads, an eight-sided rail on small balusters, standing at height z;
+    shared: that end's post belongs to another run (a corner)."""
+    P0, P1 = Vector((*p0, z)), Vector((*p1, z))
+    n = max(1, round((P1 - P0).length / 2.3))
+    u = (P1 - P0).normalized()
+    yaw = math.atan2(u.y, u.x)
+    for k in range(n + 1):
+        c = P0 + (P1 - P0) * k / n
+        q = ol if R() < 0.3 else st
+        tt = -0.03 - 0.12 * R()
+        if not (k == 0 and shared[0] or k == n and shared[1]):
+            q.box((0.34, 0.34, 1.0), c + Vector((0, 0, 0.48)), (0, 0, yaw), tt)
+            q.rod(c + Vector((0, 0, 0.98)), c + Vector((0, 0, 1.08)), 0.22, 8, tt, r2=0.15)
+            q.ball(0.17, c + Vector((0, 0, 1.2)), tt, (1, 1, 0.95), 8)
+            q.rod(c + Vector((0, 0, 1.3)), c + Vector((0, 0, 1.5)), 0.13, 8, tt, r2=0.02)
+        if k < n:
+            e = P0 + (P1 - P0) * (k + 1) / n
+            q = ol if R() < 0.3 else st
+            tt = -0.03 - 0.12 * R()
+            a_, z_ = u * 0.165, Vector((0, 0, 1))  # (not into the posts: buried ends are culled, and the bar with them)
+            q.rod(c + a_ + z_ * 0.78, e - a_ + z_ * 0.78, 0.12, 8, tt)
+            q.beam(c + a_ - z_ * 0.04, e - a_ - z_ * 0.04, 0.32, 0.5, tt)
+            m_ = (c + e) / 2
+            for w_, z0_, z1_ in ((0.78, 0.2, 0.36), (0.6, 0.36, 0.56), (0.74, 0.56, 0.68)):  # the vase-shaped slab
+                q.box((w_, 0.2, z1_ - z0_), m_ + Vector((0, 0, (z0_ + z1_) / 2)), (0, 0, yaw), tt)
+    c, h = (P0 + P1) / 2, (P1 - P0).length / 2
+    collider(c.x, c.y, h, 0.17, z + 1.2, yaw)
+
+
+def under_boards(rf, ux, uy):
+    """The boards over the rafters of roof rf, but not over the inside of the walls (ux, uy): the
+    roof's own surface a hand lower, out to the board under the edge of the tiles, so neither sky
+    nor sun comes through between the fans at the corners."""
+    nu, nv = 30, 12
+    vs, fs = [], []
+    for face in range(4):
+        base, tm = len(vs), rf.tmax if face % 2 == 0 else min(rf.tmax, rf.tg)
+        for j in range(nv + 1):
+            for i in range(nu + 1):
+                x, y, z = rf.P(face, i / nu * 2 - 1, tm * j / nv)
+                vs.append((x, y, z - 0.07))
+        for j in range(nv):
+            for i in range(nu):
+                q = base + j * (nu + 1) + i
+                r = (q, q + nu + 1, q + nu + 2, q + 1)
+                if not all(abs(vs[k][0]) < ux and abs(vs[k][1]) < uy for k in r):
+                    fs.append(r)
+    ob = poly_mesh(vs, fs, 'wood_green')
+    at = ob.data.attributes.new('shown', 'INT', 'FACE')  # (seen as slivers only: no corner of a board is lit)
+    at.data.foreach_set('value', [1] * len(ob.data.polygons))
+
+
 def gwanghwamun():
     """Sizes: bays 27 and 25 + 25 cheok across, 10 + 10 deep (encykorea; 0.294 m a cheok by the
     1968 survey paper), 7 m of base and 13 m of pavilion (press, 2008), roof 30.9 x 12.9 m (OSM),
@@ -1606,38 +1745,7 @@ def gwanghwamun():
     ring, wall = 0.74, 1.0
     R = _rng(131)
 
-    def face(p0, p1, z1, seed, arches=()):
-        """Dressed granite: three tall courses to the springing of the arches, then thin ones."""
-        b = Bat(ST, 0.012)
-        (x0, y0), (x1, y1) = p0, p1
-        L = math.hypot(x1 - x0, y1 - y0)
-        tx, ty = (x1 - x0) / L, (y1 - y0) / L
-        nx, ny, yaw = ty, -tx, math.atan2(ty, tx)
-        r = _rng(seed)
-        z = -0.5
-        hs = [1.36, 0.9, 0.86]
-        n = round((z1 - 2.62) / 0.43)
-        hs += [(z1 - 2.62) / n] * n
-        for k, h in enumerate(hs):
-            s = -r() * 1.1
-            while s < L - 1e-3:
-                l = (1.0 + 0.9 * r()) if k < 3 else (1.3 + 1.3 * r())
-                a, e = max(s, 0.0), min(s + l, L)
-                if L - e < 0.5:
-                    e = L
-                s = e if e == L else s + l
-                if e - a < 0.12:
-                    continue
-                c, pro = (a + e) / 2, 0.012 * r()
-                # new stone, a few of the old ones among the big blocks at the foot
-                tint = -0.03 - 0.07 * r() if k > 2 or r() < 0.6 else -0.12 - 0.12 * r()
-                b.box((e - a - 0.008, 0.4 + pro, h - 0.008), (x0 + tx * c + nx * (pro - 0.2), y0 + ty * c + ny * (pro - 0.2), z + h / 2), (0, 0, yaw), tint)
-            z += h
-        ob = b.done()
-        for cx, rr, top in arches:
-            sp = top - rr
-            o = rr + ring
-            K.cut(ob, prism([(cx - o, -1)] + [(x, zz) for x, zz in reversed(arc(cx, sp, o, 0, PI, 24))] + [(cx + o, -1)], y0 - 1, y0 + 1, ST, 0))
+    face = gate_face
 
     with Group() as g:
         hw = W / 2 - SW
@@ -1773,18 +1881,7 @@ def gwanghwamun():
     ys = [-10 * ch, 0, 10 * ch]
     z, ph = H - 0.1, 1.75
 
-    def beams(xs_, y, zz, h, axis='x'):
-        """The painted head beam (창방), one length to a bay: the picture runs from post to post."""
-        for sgn in (-1, 1):
-            for a, b_ in zip(xs_, xs_[1:]):
-                if axis == 'x':
-                    p0, p1 = ((a, sgn * (y + 0.17)), (b_, sgn * (y + 0.17))) if sgn < 0 else ((b_, sgn * (y + 0.17)), (a, sgn * (y + 0.17)))
-                else:
-                    p0, p1 = ((sgn * (y + 0.17), a), (sgn * (y + 0.17), b_)) if sgn > 0 else ((sgn * (y + 0.17), b_), (sgn * (y + 0.17), a))
-                quad([(*p0, zz), (*p1, zz), (*p1, zz + h), (*p0, zz + h)], 'gwh_beam')
-            c = (0, sgn * y, zz + h / 2) if axis == 'x' else (sgn * y, 0, zz + h / 2)
-            L = xs_[-1] - xs_[0]
-            box((L + 0.6, 0.32, h) if axis == 'x' else (0.32, L + 0.6, h), c, 'wood_green', 0.02)
+    beams = head_beams
 
     for x in xs:
         for y in ys:
@@ -1866,22 +1963,8 @@ def gwanghwamun():
                 wh.beam(q[1] + Vector((0, 0, 0.36)), q[2] + Vector((0, 0, 0.3)), 0.37, 0.62)
     wh.done()
     # The boards over the rafters, seen from below: no sky between the fans at the corners.
-    for rf, cx_, cy_ in ((roof1, a1, b1), (roof2, 14.35, 5.35)):
-        nu, nv = 40, 16
-        vs = []
-        for j in range(nv + 1):
-            for i in range(nu + 1):
-                x, y = (i / nu * 2 - 1) * cx_ * 0.975, (j / nv * 2 - 1) * cy_ * 0.95
-                vs.append((x, y, rf.z_at(x, y) - 0.07))
-        fs = []
-        for j in range(nv):
-            for i in range(nu):
-                q = j * (nu + 1) + i
-                m_ = [vs[q], vs[q + 1], vs[q + nu + 2], vs[q + nu + 1]]
-                if all(abs(v[0]) < ux and abs(v[1]) < uy for v in m_):
-                    continue
-                fs.append((q, q + nu + 1, q + nu + 2, q + 1))
-        poly_mesh(vs, fs, 'wood_green')
+    for rf in (roof1, roof2):
+        under_boards(rf, ux, uy)
     # The name board: gold on black in a painted frame, leaning out under the upper eave.
     rot = (math.radians(-12), 0, 0)
     yb, zb = -uy - 1.45, z2 + ph2 + 0.32
@@ -1931,30 +2014,8 @@ def gwanghwamun():
     st, ol = Bat(ST, 0.012), Bat('gwh_old', 0.012)
 
     def rail(p0, p1):
-        P0, P1 = Vector((*p0, 0)), Vector((*p1, 0))
-        n = max(1, round((P1 - P0).length / 2.3))
-        u = (P1 - P0).normalized()
-        yaw = math.atan2(u.y, u.x)
-        for k in range(n + 1):
-            c = P0 + (P1 - P0) * k / n
-            q = ol if R() < 0.3 else st
-            tt = -0.03 - 0.12 * R()
-            q.box((0.34, 0.34, 1.0), c + Vector((0, 0, 0.48)), (0, 0, yaw), tt)
-            q.rod(c + Vector((0, 0, 0.98)), c + Vector((0, 0, 1.08)), 0.22, 8, tt, r2=0.15)
-            q.ball(0.17, c + Vector((0, 0, 1.2)), tt, (1, 1, 0.95), 8)
-            q.rod(c + Vector((0, 0, 1.3)), c + Vector((0, 0, 1.5)), 0.13, 8, tt, r2=0.02)
-            if k < n:
-                e = P0 + (P1 - P0) * (k + 1) / n
-                q = ol if R() < 0.3 else st
-                tt = -0.03 - 0.12 * R()
-                a_, z_ = u * 0.165, Vector((0, 0, 1))  # (not into the posts: buried ends are culled, and the bar with them)
-                q.rod(c + a_ + z_ * 0.78, e - a_ + z_ * 0.78, 0.12, 8, tt)
-                q.beam(c + a_ - z_ * 0.04, e - a_ - z_ * 0.04, 0.32, 0.5, tt)
-                m_ = (c + e) / 2
-                for w_, z0_, z1_ in ((0.78, 0.2, 0.36), (0.6, 0.36, 0.56), (0.74, 0.56, 0.68)):  # the vase-shaped slab
-                    q.box((w_, 0.2, z1_ - z0_), m_ + Vector((0, 0, (z0_ + z1_) / 2)), (0, 0, yaw), tt)
-        c, h = (P0 + P1) / 2, (P1 - P0).length / 2
-        collider(c.x, c.y, h, 0.17, 1.2, yaw)
+        stone_rail(st, ol, R, p0, p1)
+
     for sx in (-1, 1):
         xr = sx * (hw2 - 0.24)
         rail((xr, y0 - 1.9), (xr, y1 + 0.25))
@@ -1986,10 +2047,477 @@ def gwanghwamun():
         return least.get(m)
     for m in ('wood_green', 'wood_red'):  # painted timber of its own: fresher than the older gates'
         bpy.data.materials[m].name = m.replace('wood', 'gwh')
-    export('gwanghwamun', split=1.8, level=-0.45, floor=floor, keep=('brick_dark', 'gwh_beam', 'gwh_wall', 'gwh_flower', 'gwh_lattice'))
+    export('gwanghwamun', split=1.8, level=-0.45, floor=floor, keep=('brick_dark', 'gwh_beam', 'gwh_wall', 'gwh_flower', 'gwh_lattice', 'wood_dark'))  # (the dark timber: sky showed between the shutters without it)
 
 
-BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun}
+# ---------------------------------------------------------------- 경복궁, behind 광화문
+def stand(x0, x1, y0, y1, top):
+    """A level one walks on (model metres), into the sidecar with the colliders."""
+    SURFACES.append([round(v, 3) for v in (x0, x1, y0, y1, top)])
+
+
+PAL_LEAST = {'giwa': 0.72, 'gwh_green': 0.6, 'wood_coral': 0.7, 'gwh_red': 0.5, 'gwh_beam': 0.8, 'gwh_wall': 0.75, 'gwh_door': 0.8, 'gwh_sash': 0.8, 'brick_dark': 0.75, 'gwh_floor': 0.35, 'gwh_stone': 0.45, 'gwh_old': 0.4}
+
+
+def pal_export(name, **kw):
+    for m in ('wood_green', 'wood_red'):
+        if m in bpy.data.materials:
+            bpy.data.materials[m].name = m.replace('wood', 'gwh')
+    export(name, split=2.0, floor=lambda f, m: PAL_LEAST.get(m), keep=('brick_dark', 'gwh_beam', 'gwh_wall', 'gwh_door', 'gwh_sash', 'wood_dark', 'paint_dark'), **kw)
+
+
+def sagged(roof, amount, figures=7, rows=0.31):
+    """Build a roof whose top ridge sags: its ends stand `amount` over its middle."""
+    with Group() as g:
+        roof.build(rows, figures=figures)
+    for o in g.obs:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        long = [e for e in bm.edges if abs(e.verts[0].co.x - e.verts[1].co.x) > 3]
+        bmesh.ops.subdivide_edges(bm, edges=long, cuts=11, use_grid_fill=True)
+        bm.to_mesh(o.data)
+        bm.free()
+        for v in o.data.vertices:
+            k = max(0.0, min(1.0, (v.co.z - roof.z0) / roof.H))
+            v.co.z += amount * k * min(1.0, abs(v.co.x) / roof.r) ** 2
+
+
+def hip_ends(*roofs):
+    """The flared plaster ends of the hip ridges, over each corner."""
+    wh = Bat('paint_white', 0.03)
+    for rf in roofs:
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                q = [Vector((sx * rf.ax(t), sy * rf.by(t), rf.z0 + rf.zt(t) + rf.lf(t, 1))) for t in (0.0, 0.08 * rf.tg, 0.2 * rf.tg)]
+                wh.beam(q[0] + Vector((0, 0, 0.42)), q[1] + Vector((0, 0, 0.36)), 0.38, 0.82)
+                wh.beam(q[1] + Vector((0, 0, 0.36)), q[2] + Vector((0, 0, 0.3)), 0.37, 0.62)
+    wh.done()
+
+
+def posts(xs, ys, z, h, r=0.27, foot=0.4, ring=True):
+    """Red posts on round stone feet; ring: only along the outline."""
+    for i, x in enumerate(xs):
+        for j, y in enumerate(ys):
+            if ring and 0 < i < len(xs) - 1 and 0 < j < len(ys) - 1:
+                continue
+            cyl(r, h, (x, y, z + h / 2), 'wood_red', 16, r2=r * 0.9)
+            cyl(foot, 0.2, (x, y, z + 0.06), 'gwh_old', 16, r2=foot * 0.85)
+
+
+def panels(xs, y, z0, z1, m, n, axis='x', frame=0.14):
+    """Between the posts at xs on both long walls: n leaves of picture m a bay in red frames."""
+    red = Bat('wood_red', 0.012)
+    P = (lambda u, v, z: (u, v, z)) if axis == 'x' else (lambda u, v, z: (v, u, z))
+    S = (lambda a, b, c: (a, b, c)) if axis == 'x' else (lambda a, b, c: (b, a, c))
+    for sgn in (-1, 1):
+        for a, b in zip(xs, xs[1:]):
+            a_, b_ = a + 0.3, b - 0.3
+            k = n(b - a) if callable(n) else n
+            for zz in (z0 - frame / 2, z1 + frame / 2):
+                red.box(S(b_ - a_, 0.2, frame), P((a_ + b_) / 2, sgn * y, zz), tint=-0.05)
+            for q in range(k + 1):
+                red.box(S(0.09, 0.16, z1 - z0), P(a_ + (b_ - a_) * q / k, sgn * y, (z0 + z1) / 2), tint=-0.08)
+            c = [(a_, z0), (b_, z0), (b_, z1), (a_, z1)]
+            if (sgn < 0) != (axis == 'x'):
+                c = [c[1], c[0], c[3], c[2]]
+            quad([P(u, sgn * (y + 0.03), z) for u, z in c], m, (k, 1))
+    red.done()
+
+
+def name_board(text_w, h, y, z, tilt=-12):
+    rot = (math.radians(tilt), 0, 0)
+    box((text_w + 0.1, 0.12, h + 0.08), (0, y, z), 'wood_dark', 0.02, rot=rot)
+    for sz in (-1, 1):
+        box((text_w + 0.3, 0.2, 0.12), (0, y - 0.03 - sz * 0.13 * h / 1.24, z + sz * (h / 2 + 0.06)), 'wood_coral', 0.02, rot=rot)
+    for sx in (-1, 1):
+        box((0.12, 0.2, h + 0.22), (sx * (text_w / 2 + 0.1), y - 0.03, z), 'wood_coral', 0.02, rot=rot)
+    anchor('plaque', (0, y - 0.075, z - 0.015), text_w, h, rot=rot)
+
+
+def flight(b, R, x0, x1, y_top, z0, z1, out, n, depth=0.34, slab=None):
+    """Stone steps down from z1 at y_top (model y) to z0, going out (-1: to the front, +1: back)."""
+    rise = (z1 - z0) / n
+    for k in range(n - 1):
+        top, ya, yb = z1 - rise * (k + 1), y_top + out * depth * k, y_top + out * depth * (k + 1)
+        m = max(1, round((x1 - x0) / 1.6))
+        for q in range(m):
+            w = (x1 - x0) / m
+            b.box((w - 0.008, depth + 0.03, top - z0 + 0.4), (x0 + (q + 0.5) * w, (ya + yb) / 2, (top + z0 - 0.4) / 2), tint=-0.05 - 0.12 * R())
+        stand(x0, x1, min(ya, yb), max(ya, yb), top)
+    ye = y_top + out * depth * (n - 1)
+    for x in (x0 - 0.2, x1 + 0.2):  # the cheeks
+        q = [(x - 0.2, yy, zz) for yy, zz in ((y_top, z1 + 0.06), (ye + out * 0.25, z0 + 0.16), (ye + out * 0.25, z0 - 0.4), (y_top, z0 - 0.4))]
+        q += [(x_ + 0.4, yy, zz) for x_, yy, zz in q]
+        f = [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (3, 7, 4, 0)]
+        b.faces(q, f if out < 0 else [t[::-1] for t in f], -0.08)
+
+
+def geunjeongjeon():
+    """근정전 (1867). Plan 30 x 21 m, five bays by five, 22.5 m over its terraces of 2.72 m
+    (encykorea, press); eaves 38 x 28.5 m and the terraces' edges from OpenStreetMap; heights,
+    bays, gable and eave curve measured on the city's photograph of the side (2004308) against the
+    21 m of plan; the middle bays of the front and the depth of the storeys' details are estimates."""
+    reset()
+    R = _rng(211)
+    ST = 'gwh_stone'
+    T1, T2 = 1.36, 2.72
+    F = T2 + 0.28
+    # The two terraces (하월대, 상월대): x half-width, front, back; stairs: side, centre, half-width.
+    tiers = [(27.2, -36.8, 19.3, 0.0, T1), (23.2, -31.0, 15.3, T1, T2)]
+    st, ol = Bat(ST, 0.012), Bat('gwh_old', 0.014)
+    side_y = (-14.6, 1.0)  # (OSM: two flights on each long side)
+    for hx, yf, yb, z0, z1 in tiers:
+        box((2 * hx - 0.9, yb - yf - 0.9, z1 - z0 + (0.6 if z0 == 0 else 0)), (0, (yf + yb) / 2, (z0 + z1 - (0.6 if z0 == 0 else 0)) / 2 - 0.02), 'gwh_floor', 0)
+        stand(-hx, hx, yf, yb, z1)
+        for (ax, ay), (bx, by_) in (((-hx, yf), (hx, yf)), ((hx, yf), (hx, yb)), ((hx, yb), (-hx, yb)), ((-hx, yb), (-hx, yf))):
+            L = math.hypot(bx - ax, by_ - ay)
+            tx, ty = (bx - ax) / L, (by_ - ay) / L
+            nx, ny, yaw = ty, -tx, math.atan2(ty, tx)
+            for zc, hh, dep, ln in ((z0 + 0.12 - (0.2 if z0 == 0 else 0), 0.24 + (0.4 if z0 == 0 else 0), 0.62, 1.9), (z0 + 0.5, 0.5, 0.5, 1.5), (z0 + 0.95, 0.38, 0.5, 1.7), (z1 - 0.11, 0.24, 0.7, 2.1)):
+                n = round(L / ln)
+                for k in range(n):
+                    s = (k + 0.5) * L / n
+                    ol.box((L / n - 0.01, dep, hh - 0.01), (ax + tx * s - nx * (0.4 - (dep - 0.5) / 2), ay + ty * s - ny * (0.4 - (dep - 0.5) / 2), zc), (0, 0, yaw), 0.08 - 0.16 * R())
+        gaps = [('f', 0, 5.4), ('b', 0, 2.3), ('l', side_y[0], 2.0), ('l', side_y[1], 2.0), ('r', side_y[0], 2.0), ('r', side_y[1], 2.0)]
+        for side, c, w in gaps:
+            if side in 'fb':
+                flight(ol, R, c - w + 0.4, c + w - 0.4, yf if side == 'f' else yb, z0, z1, -1 if side == 'f' else 1, 8)
+            else:
+                # (built facing the front, then turned: the flights on the long sides)
+                sg = 1 if side == 'r' else -1
+                n0 = len(SURFACES)
+                q = Bat('gwh_old', 0.014)
+                flight(q, R, -w + 0.4, w - 0.4, 0, z0, z1, -1, 8)
+                o = q.done()
+                o.data.transform(Matrix.Translation((sg * hx, c, 0)) @ Matrix.Rotation(sg * PI / 2, 4, 'Z'))
+                for k in range(n0, len(SURFACES)):
+                    a0, a1, b0, b1, top = SURFACES[k]
+                    SURFACES[k] = [*sorted((round(sg * (hx - b1), 3), round(sg * (hx - b0), 3))), round(c + a0, 3), round(c + a1, 3), top]
+        e = 0.3
+        for x0, x1 in ((-hx + e, -5.4), (5.4, hx - e)):
+            stone_rail(st, ol, R, (x0, yf + e), (x1, yf + e), z1)
+        for x0, x1 in ((-hx + e, -2.3), (2.3, hx - e)):
+            stone_rail(st, ol, R, (x0, yb - e), (x1, yb - e), z1)
+        cuts = [yf + e, side_y[0] - 2.0, side_y[0] + 2.0, side_y[1] - 2.0, side_y[1] + 2.0, yb - e]
+        for sx in (-1, 1):
+            for k in (0, 2, 4):
+                stone_rail(st, ol, R, (sx * (hx - e), cuts[k]), (sx * (hx - e), cuts[k + 1]), z1, (k == 0, k == 4))
+    # the carved slab (답도) between the lanes of the royal stair: a plain slab here
+    for (hx, yf, yb, z0, z1) in tiers:
+        ol.faces([(x, y, z) for x in (-1.1, 1.1) for y, z in ((yf + 0.2, z1 + 0.1), (yf - 2.5, z0 + 0.24), (yf - 2.5, z0 - 0.3), (yf + 0.2, z0 - 0.3))], [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (3, 7, 4, 0)], -0.1)
+    st.done()
+    ol.done()
+
+    xs = [-15.05, -9.6, -3.35, 3.35, 9.6, 15.05]
+    ys = [-10.55, -5.25, -1.75, 1.75, 5.25, 10.55]
+    hx, hy = xs[-1], ys[-1]
+    b = Bat('gwh_old', 0.02)
+    for (x, y, w, d) in ((0, -hy - 0.55, 2 * hx + 2.3, 1.2), (0, hy + 0.55, 2 * hx + 2.3, 1.2), (-hx - 0.55, 0, 1.2, 2 * hy), (hx + 0.55, 0, 1.2, 2 * hy)):
+        n = round(max(w, d) / 2)
+        for k in range(n):
+            u = -max(w, d) / 2 + (k + 0.5) * max(w, d) / n
+            b.box((w / n - 0.01, d, 0.56) if w > d else (w, d / n - 0.01, 0.56), (x + (u if w > d else 0), y + (0 if w > d else u), F - 0.28), tint=-0.1 * R())
+    b.done()
+    stand(-hx - 1.15, hx + 1.15, -hy - 1.15, hy + 1.15, F)
+    ph = 4.75
+    posts(xs, ys, F, ph + 0.1, 0.34, 0.52)
+    nl = lambda w: 4 if w > 5.5 else 3 if w > 4 else 2
+    for lo, hi, m in ((0.32, 3.05, 'gwh_door'), (3.24, 4.2, 'gwh_sash')):
+        panels(xs, hy, F + lo, F + hi, m, nl)
+        panels(ys, hx, F + lo, F + hi, m, nl, 'y')
+    box((2 * hx - 0.5, 2 * hy - 0.5, 9.4), (0, 0, F + 4.7), 'wood_dark', 0)
+    # the lower roof runs up to the wall of the upper storey
+    ux, uy = 13.65, 9.13
+    a1, b1 = 19.0, 14.25
+    t1 = 1 - uy / b1
+    roof1 = KRoof(a1, b1, a1 - (a1 - ux) / t1, 1, F + 6.0, lift=1.6, tmax=t1, bow=0.85)
+    roof1.H = 3.9 / roof1.zt(t1)
+    roof1.build(0.36, figures=7)
+    o1 = dapo(roof1, F + ph, hx, hy, tiers=3, step=0.45, spacing=1.7, trim='wood_coral', painted=True)
+    head_beams(xs, hy, F + ph - 0.36, 0.72)
+    head_beams(ys, hx, F + ph - 0.36, 0.72, 'y')
+    eaves(roof1, hx, hy, o1, spacing=0.38, tip='wood_coral')
+    under_boards(roof1, ux, uy)
+    z2, ph2 = F + 9.85, 1.45
+    xs2, ys2 = [-ux, *xs[1:-1], ux], [-uy, *ys[1:-1], uy]
+    posts(xs2, ys2, z2 - 0.4, ph2 + 0.4, 0.27, 0.27)
+    nu = lambda w: 3 if w > 5.5 else 2
+    panels(xs2, uy, z2 + 0.24, z2 + 1.02, 'gwh_sash', nu)
+    panels(ys2, ux, z2 + 0.24, z2 + 1.02, 'gwh_sash', nu, 'y')
+    box((2 * ux - 0.5, 2 * uy - 0.5, 5.2), (0, 0, z2 + 2.2), 'wood_dark', 0)
+    roof2 = KRoof(17.4, 12.9, 12.2, 8.15, F + 12.35, lift=2.0, tg=0.49, bow=0.86)
+    sagged(roof2, 0.55, 7, 0.36)
+    o2 = dapo(roof2, z2 + ph2, ux, uy, tiers=3, step=0.45, spacing=1.7, trim='wood_coral', painted=True)
+    head_beams(xs2, uy, z2 + ph2 - 0.4, 0.72)
+    head_beams(ys2, ux, z2 + ph2 - 0.4, 0.72, 'y')
+    eaves(roof2, ux, uy, o2, spacing=0.38, tip='wood_coral')
+    under_boards(roof2, ux, uy)
+    hip_ends(roof1, roof2)
+    name_board(4.0, 1.5, -uy - 1.9, z2 + ph2 + 0.75)
+    collider(0, 0, hx + 0.35, hy + 0.35, 24)
+    # incense burners (정) at the front corners of the upper terrace
+    for sx in (-1, 1):
+        cyl(0.42, 0.55, (sx * 17.5, -13.2, F + 0.95), 'copper', 18, r2=0.56)
+        cyl(0.6, 0.08, (sx * 17.5, -13.2, F + 1.24), 'copper', 18)
+        for k in range(3):
+            a = k * 2 * PI / 3
+            cyl(0.08, 0.72, (sx * 17.5 + 0.36 * math.cos(a), -13.2 + 0.36 * math.sin(a), F + 0.36), 'copper', 8)
+        box((1.3, 1.3, 0.3), (sx * 17.5, -13.2, T2 + 0.15), 'gwh_old', 0.03)
+        collider(sx * 17.5, -13.2, 0.6, 0.6, 4.3)
+    pal_export('geunjeongjeon')
+
+
+def geunjeongmun():
+    """근정문, and 흥례문 after the same form: three bays by two on a low stone base, two tiled
+    storeys (encykorea). Eaves 21.4 x 14 m (OpenStreetMap, both gates within half a metre); the
+    bays and heights measured on the city's photograph of the front (2004308) against that width;
+    the depth of the bays and the upper storey's plan are estimates."""
+    reset()
+    R = _rng(223)
+    F = 0.95
+    bx, by_ = 9.0, 5.4
+    xs, ys = [-7.3, -2.7, 2.7, 7.3], [-3.7, 0, 3.7]
+    hx, hy = xs[-1], ys[-1]
+    b = Bat('gwh_old', 0.016)
+    for sy in (-1, 1):
+        for z0, z1 in ((-0.4, 0.3), (0.3, 0.68), (0.68, F)):
+            n = 10
+            for k in range(n):
+                b.box((2 * bx / n - 0.01, 0.6, z1 - z0 - 0.01), (-bx + (k + 0.5) * 2 * bx / n, sy * (by_ - 0.3 + (0.05 if z1 == F else 0)), (z0 + z1) / 2), tint=-0.14 * R())
+        for x0, x1 in ((-6.9, -3.1), (-2.3, 2.3), (3.1, 6.9)):  # three flights (encykorea)
+            flight(b, R, x0, x1, sy * by_, 0, F, sy, 6)
+    for sx in (-1, 1):
+        for k in range(5):
+            b.box((0.6, 2 * by_ / 5 - 0.01, F + 0.4), (sx * (bx - 0.3), -by_ + (k + 0.5) * 2 * by_ / 5, F / 2 - 0.2), tint=-0.14 * R())
+    b.done()
+    box((2 * bx - 1, 2 * by_ - 1, F + 0.3), (0, 0, F / 2 - 0.16), 'gwh_floor', 0)
+    stand(-bx, bx, -by_, by_, F)
+    ph = 4.55
+    posts(xs, ys, F, ph + 0.1, 0.3, 0.46, ring=False)
+    red = Bat('wood_red', 0.012)
+    for sx in (-1, 1):  # the ends: boarded walls in frames
+        for a, c in zip(ys, ys[1:]):
+            red.box((0.1, c - a - 0.5, 4.1), (sx * hx, (a + c) / 2, F + 2.05), tint=-0.05)
+            for z in (0.12, 1.4, 2.8, 4.1):
+                red.box((0.22, c - a - 0.5, 0.18), (sx * hx, (a + c) / 2, F + z), tint=-0.14)
+        collider(sx * hx, 0, 0.3, hy + 0.3, 6.5)
+        for y in ys:
+            collider(sx * 2.7, y, 0.32, 0.32, 6.5)
+    iron = Bat('paint_dark')
+    for a, c in zip(xs, xs[1:]):  # the doors on the middle posts, open; the arrow rail over them
+        red.box((c - a - 0.5, 0.24, 0.24), ((a + c) / 2, 0, F + 3.5), tint=-0.1)
+        red.box((c - a - 0.5, 0.2, 0.18), ((a + c) / 2, 0, F + 4.35), tint=-0.1)
+        n = int((c - a) / 0.26)
+        for k in range(n):
+            red.rod((a + 0.35 + (c - a - 0.7) * k / (n - 1), 0, F + 3.5), (a + 0.35 + (c - a - 0.7) * k / (n - 1), 0, F + 4.4), 0.03, 6)
+        lw = (c - a - 0.6) / 2
+        for sx, x in ((-1, a + 0.36), (1, c - 0.36)):
+            red.box((0.09, lw, 3.3), (x, lw / 2 + 0.12, F + 1.72), tint=-0.04)
+            for z in (0.25, 1.2, 2.2, 3.15):
+                red.box((0.14, lw, 0.14), (x, lw / 2 + 0.12, F + z), tint=-0.14)
+            for z in (0.7, 1.7, 2.7):
+                for q in range(6):
+                    iron.ball(0.035, (x + (0.05 if sx < 0 else -0.05), 0.12 + (q + 0.5) * lw / 6, F + z), n=6)
+    red.done()
+    iron.done()
+    ux, uy = 6.45, 2.85
+    t1 = 1 - uy / 7.0
+    roof1 = KRoof(10.7, 7.0, 10.7 - (10.7 - ux) / t1, 1, F + 5.9, lift=1.2, tmax=t1, bow=0.8)
+    roof1.H = 2.4 / roof1.zt(t1)
+    roof1.build(0.34, figures=5)
+    o1 = dapo(roof1, F + ph, hx, hy, tiers=3, step=0.36, spacing=1.17, trim='wood_coral', painted=True)
+    head_beams(xs, hy, F + ph - 0.36, 0.72)
+    head_beams(ys, hx, F + ph - 0.36, 0.72, 'y')
+    eaves(roof1, hx, hy, o1, spacing=0.36, tip='wood_coral')
+    under_boards(roof1, ux, uy)
+    # the boarded ceiling, painted, and dark timber over it
+    box((2 * hx - 0.4, 2 * hy - 0.4, 0.1), (0, 0, F + ph + 0.42), 'wood_green', 0)
+    box((2 * hx - 0.5, 2 * hy - 0.5, 2.4), (0, 0, F + ph + 1.7), 'wood_dark', 0)
+    z2, ph2 = F + 8.25, 0.98
+    xs2 = [-ux, -2.6, 2.6, ux]
+    posts(xs2, [-uy, uy], z2 - 0.4, ph2 + 0.4, 0.22, 0.22, ring=False)
+    panels(xs2, uy, z2 + 0.12, z2 + 0.6, 'gwh_sash', lambda w: 4 if w > 4.5 else 3)
+    panels([-uy, 0, uy], ux, z2 + 0.12, z2 + 0.6, 'gwh_sash', 2, 'y')
+    box((2 * ux - 0.4, 2 * uy - 0.4, 3.0), (0, 0, z2 + 1.3), 'wood_dark', 0)
+    roof2 = KRoof(10.3, 6.2, 4.1, 4.0, F + 10.2, lift=1.35, bow=0.66)
+    sagged(roof2, 0.4, 5, 0.34)
+    o2 = dapo(roof2, z2 + ph2, ux, uy, tiers=3, step=0.36, spacing=1.35, trim='wood_coral', painted=True)
+    head_beams(xs2, uy, z2 + ph2 - 0.36, 0.66)
+    head_beams([-uy, uy], ux, z2 + ph2 - 0.36, 0.66, 'y')
+    eaves(roof2, ux, uy, o2, spacing=0.36, tip='wood_coral')
+    under_boards(roof2, ux, uy)
+    hip_ends(roof1, roof2)
+    name_board(2.9, 0.95, -uy - 1.55, z2 + ph2 + 0.62)
+    pal_export('geunjeongmun')
+
+
+def geonchunmun():
+    """건춘문, and 영추문 and 신무문 after the same form: a stone base with one arch and a pavilion
+    of three bays by two under one hipped roof (encykorea). Length and eaves from OpenStreetMap
+    (15 m between the ends of the wall, eaves 14.3 x 10 m); heights measured on the city's
+    photograph (1503917) against that length; the depth of the base is an estimate."""
+    reset()
+    H, hl, D, SW, SH = 6.35, 7.5, 6.8, 2.6, 0.62
+    rr, top = 1.6, 4.2
+    sp = top - rr
+    ST = 'gwh_old'
+    R = _rng(241)
+    with Group() as g:
+        for sy in (-1, 1):
+            y = sy * D / 2
+            gate_face(*(((-hl, y), (hl, y)) if sy < 0 else ((hl, y), (-hl, y))), H, 61 + sy, [(0.0, rr, top)], ST, 0.75, 0.2)
+            for sx in (-1, 1):
+                q = sorted((sx * hl, sx * (hl + SW)))
+                gate_face(*(((q[0], y * 0.62), (q[1], y * 0.62)) if sy < 0 else ((q[1], y * 0.62), (q[0], y * 0.62))), H - SH, 67 + sx + 3 * sy, (), ST, 0.75, 0.2)
+        for sx in (-1, 1):
+            x = sx * hl
+            gate_face(*(((x, -D / 2), (x, D / 2)) if sx > 0 else ((x, D / 2), (x, -D / 2))), H, 71 + sx, (), ST, 0.75, 0.2)
+            box((hl - rr - 0.5, D - 0.7, H), (sx * (hl + rr - 0.1) / 2, 0, H / 2 - 0.3), ST, 0)
+            box((SW, D * 0.62 - 0.7, H - SH), (sx * (hl + SW / 2 - 0.1), 0, (H - SH) / 2 - 0.3), ST, 0)
+            box((SW + 0.1, D * 0.62, 0.3), (sx * (hl + SW / 2), 0, H - SH - 0.1), ST, 0.02)
+        box((2 * hl - 0.4, D - 0.5, 0.8), (0, 0, H - 0.42), ST, 0)
+        w = Bat(ST, 0.012)
+        for sy in (-1, 1):
+            ya, yb = sorted((sy * (D / 2 - 0.36), sy * (D / 2 - 1.0)))
+            arch_fill(0, sp, rr, H - 0.6, ya, yb, ST, half_w=rr + 0.35)
+            for sx in (-1, 1):
+                box((0.35, yb - ya, sp + 0.5), (sx * (rr + 0.175), (ya + yb) / 2, (sp - 0.5) / 2), ST, 0.01)
+            y0, y1 = sorted((sy * (D / 2 + 0.04), sy * (D / 2 - 0.6)))
+            n = 15
+            for k in range(n):
+                a0, a1 = PI * k / n + 0.006, PI * (k + 1) / n - 0.006
+                pts = arc(0, sp, rr + 0.75, a0, a1, 3) + arc(0, sp, rr, a1, a0, 3)
+                nn = len(pts)
+                w.faces([(x, y0, z) for x, z in pts] + [(x, y1, z) for x, z in pts], [tuple(range(nn)), tuple(range(2 * nn - 1, nn - 1, -1))] + [(q, (q + 1) % nn, nn + (q + 1) % nn, nn + q) for q in range(nn)], -0.05 - 0.2 * R())
+            for sx in (-1, 1):
+                for z0, z1 in ((-0.5, 0.9), (0.9, 1.8), (1.8, sp)):
+                    w.box((0.74, 0.64, z1 - z0 - 0.01), (sx * (rr + 0.375), (y0 + y1) / 2, (z0 + z1) / 2), tint=-0.05 - 0.2 * R())
+        w.done()
+        box((2 * rr + 0.7, D + 0.1, 0.5), (0, 0, -0.235), 'gwh_floor', 0)
+        quad([(rr + 0.4, -D / 2 + 1, top + 0.35), (-rr - 0.4, -D / 2 + 1, top + 0.35), (-rr - 0.4, D / 2 - 1, top + 0.35), (rr + 0.4, D / 2 - 1, top + 0.35)], 'gwh_ceil_c')
+    for ob in g.obs:
+        for v in ob.data.vertices:
+            v.co.y *= 1 - 0.02 * max(0.0, min(v.co.z / H, 1))
+    red, iron = Bat('wood_red', 0.01), Bat('paint_dark')
+    for sx in (-1, 1):  # the leaves, open against the walls of the passage
+        x, lw, lh = sx * (rr + 0.2), rr + 0.1, top + 0.15
+        red.box((0.12, lw, lh), (x, -D / 2 + 1.1 + lw / 2, lh / 2), tint=-0.05)
+        for z in [0.35 + k * (lh - 0.6) / 6 for k in range(7)]:
+            iron.box((0.15, lw, 0.06), (x, -D / 2 + 1.1 + lw / 2, z))
+    red.done()
+    iron.done()
+    b = Bat(ST, 0.02)
+    for sx in (-1, 1):  # spouts
+        b.box((0.34, 0.6, 0.34), (sx * 3.4, -D / 2 - 0.2, H - 0.95), tint=-0.1)
+    b.done()
+    for sy in (-1, 1):  # the brick parapet
+        box((2 * hl - 0.1, 0.36, 0.86), (0, sy * (D / 2 - 0.3), H + 0.42), 'brick_dark', 0.01)
+        box((2 * hl, 0.52, 0.09), (0, sy * (D / 2 - 0.3), H + 0.89), 'gwh_old', 0.02)
+        box((2 * hl, 0.3, 0.1), (0, sy * (D / 2 - 0.3), H + 0.98), 'giwa', 0.03)
+        for sx in (-1, 1):
+            box((SW, 0.3, 0.6), (sx * (hl + SW / 2), sy * (D * 0.31 - 0.25), H - SH + 0.3), 'brick_dark', 0.01)
+            box((SW + 0.05, 0.46, 0.1), (sx * (hl + SW / 2), sy * (D * 0.31 - 0.25), H - SH + 0.65), 'giwa', 0.02)
+    for sx in (-1, 1):
+        box((0.36, D - 0.9, 0.86), (sx * (hl - 0.2), 0, H + 0.42), 'brick_dark', 0.01)
+        box((0.52, D - 0.9, 0.09), (sx * (hl - 0.2), 0, H + 0.89), 'gwh_old', 0.02)
+        collider(sx * (rr + hl) / 2, 0, (hl - rr) / 2, D / 2, 14)
+        collider(sx * (hl + SW / 2), 0, SW / 2, D * 0.31, 7)
+    xs, ys = [-4.75, -1.65, 1.65, 4.75], [-2.35, 0, 2.35]
+    hx, hy, ph = xs[-1], ys[-1], 2.05
+    posts(xs, ys, H, ph + 0.1, 0.22, 0.34, ring=False)
+    roof = KRoof(7.15, 5.0, 2.9, 2.9, H + 2.55, lift=0.95, bow=0.6)
+    sagged(roof, 0.35, 6)
+    out = dapo(roof, H + ph, hx, hy, tiers=1, step=0.5, spacing=1.55, trim='wood_coral', painted=True)
+    head_beams(xs, hy, H + ph - 0.3, 0.6)
+    head_beams(ys, hx, H + ph - 0.3, 0.6, 'y')
+    eaves(roof, hx, hy, out, tip='wood_coral')
+    under_boards(roof, 0.1, 0.1)
+    hip_ends(roof)
+    box((2 * hx - 0.3, 2 * hy - 0.3, 0.1), (0, 0, H + ph + 0.35), 'wood_green', 0)
+    name_board(2.3, 0.86, -hy - 0.95, H + ph + 0.25)
+    pal_export('geonchunmun')
+
+
+def dongsipjagak():
+    """동십자각: the south-eastern watch tower of the palace wall, alone among the roads since the
+    wall was moved: three bays by three under a pyramid roof (encykorea). Eaves 9.8 m square
+    (OpenStreetMap); the rest measured on two city photographs (1503917) against that."""
+    reset()
+    ST = 'gwh_old'
+    R = _rng(251)
+    B, H = 4.5, 4.95
+    with Group() as g:
+        for k, ((ax, ay), (bx, by_)) in enumerate((((-B, -B), (B, -B)), ((B, -B), (B, B)), ((B, B), (-B, B)), ((-B, B), (-B, -B)))):
+            gate_face((ax, ay), (bx, by_), H - 0.55, 81 + k, (), ST, 0.75, 0.16)
+        box((2 * B - 0.7, 2 * B - 0.7, H), (0, 0, H / 2 - 0.3), ST, 0)
+    for ob in g.obs:
+        for v in ob.data.vertices:
+            k = 1 - 0.02 * max(0.0, min(v.co.z / H, 1))
+            v.co.x *= k
+            v.co.y *= k
+    b = Bat(ST, 0.02)
+    e = B * 0.98
+    for z0, z1, o in ((H - 0.55, H - 0.25, 0.14), (H - 0.25, H + 0.1, 0.0)):  # the moulded course and the one over it
+        for a in range(4):
+            c_, s_ = [(0, -1), (1, 0), (0, 1), (-1, 0)][a]
+            n = 5
+            for k in range(n):
+                u = -e - o + (k + 0.5) * 2 * (e + o) / n
+                b.box((2 * (e + o) / n - 0.01, 0.6, z1 - z0) if a % 2 == 0 else (0.6, 2 * (e + o) / n - 0.01, z1 - z0), (c_ * (e + o - 0.3) + (u if a % 2 == 0 else 0), s_ * (e + o - 0.3) + (0 if a % 2 == 0 else u), (z0 + z1) / 2), tint=-0.12 * R())
+    for a in range(4):  # parapet: pierced brick between corner posts under a stone rail
+        c_, s_ = [(0, -1), (1, 0), (0, 1), (-1, 0)][a]
+        d = e - 0.22
+        sz = (2 * d, 0.3, 0.95) if a % 2 == 0 else (0.3, 2 * d, 0.95)
+        box(sz, (c_ * d, s_ * d, H + 0.57), 'brick_dark', 0.01)
+        sz = (2 * d + 0.4, 0.44, 0.14) if a % 2 == 0 else (0.44, 2 * d + 0.4, 0.14)
+        box(sz, (c_ * d, s_ * d, H + 1.1), ST, 0.02)
+        nx, ny = c_, s_
+        for sg in (-1, 1):
+            b.box((0.42, 0.42, 1.15), ((d if sg > 0 else -d), (d if a < 2 else -d), H + 0.6), tint=-0.05)
+        for u in (-1.5, 1.5)[:1 if a == 3 else 2]:
+            b.box((0.36, 0.36, 0.3), (c_ * (e + 0.12) + (u if a % 2 == 0 else 0), s_ * (e + 0.12) + (0 if a % 2 == 0 else u), H - 0.05), tint=-0.1)
+        dk = Bat('paint_dark')  # the pierced crosses
+        for k in range(12):
+            for j in range(3):
+                u = -d + 0.6 + (k + (j % 2) * 0.5) * (2 * d - 1.4) / 11.5
+                for w_, h_ in ((0.2, 0.07), (0.07, 0.2)):
+                    q = [(-w_ / 2, -h_ / 2), (w_ / 2, -h_ / 2), (w_ / 2, h_ / 2), (-w_ / 2, h_ / 2)]
+                    tx, ty = -ny, nx
+                    dk.faces([(nx * (d + 0.18) + tx * (u + p), ny * (d + 0.18) + ty * (u + p), H + 0.34 + 0.24 * j + z) for p, z in q], [(0, 1, 2, 3)])
+        dk.done()
+    # what is left of the wall that ran west, with the stair door in it
+    for q in (0,):
+        gate_face((-B - 2.7, 0.1), (-B + 0.2, 0.1), 4.1, 91, (), ST, 0.75, 0.16)
+        gate_face((-B - 2.7, 3.5), (-B - 2.7, 0.1), 4.1, 92, (), ST, 0.75, 0.16)
+        gate_face((-B + 0.2, 3.5), (-B - 2.7, 3.5), 4.1, 93, (), ST, 0.75, 0.16)
+        box((2.9, 2.9, 4.0), (-B - 1.2, 1.8, 2.0), ST, 0)
+    b.box((0.5, 1.7, 2.3), (-B + 0.12, 1.8, H + 0.35), tint=-0.05)
+    b.done()
+    box((0.1, 0.95, 1.75), (-B - 0.16, 1.8, H + 0.1), 'wood_red', 0.02)
+    collider(0, 0, B, B, 12)
+    collider(-B - 1.35, 1.8, 1.35, 1.75, 4.2)
+    box((2 * B - 0.8, 2 * B - 0.8, 0.12), (0, 0, H + 0.08), 'granite_tile', 0)
+    p3 = [-2.75, -1.35, 1.35, 2.75]
+    F, ph = H + 0.1, 2.35
+    posts(p3, p3, F, ph + 0.1, 0.2, 0.3)
+    roof = KRoof(4.95, 4.95, 0.0, 2.25, F + 3.15, lift=0.9, bow=0.55)
+    roof.build(figures=5)
+    out = dapo(roof, F + ph, 2.75, 2.75, tiers=1, step=0.45, spacing=1.4, trim='wood_coral', painted=True)
+    head_beams(p3, 2.75, F + ph - 0.3, 0.6)
+    head_beams(p3, 2.75, F + ph - 0.3, 0.6, 'y')
+    eaves(roof, 2.75, 2.75, out, tip='wood_coral')
+    under_boards(roof, 0.1, 0.1)
+    hip_ends(roof)
+    box((5.2, 5.2, 0.1), (0, 0, F + ph + 0.35), 'wood_green', 0)
+    red = Bat('wood_red', 0.01)
+    for sx in (-1, 1):  # a low rail between the posts
+        red.box((5.3, 0.1, 0.12), (0, sx * 2.75, F + 0.6))
+        red.box((0.1, 5.3, 0.12), (sx * 2.75, 0, F + 0.6))
+    red.done()
+    pal_export('dongsipjagak')
+
+
+BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak}
 
 if __name__ == '__main__':
     for name, f in BUILD.items():

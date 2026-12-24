@@ -91,13 +91,14 @@ export class MapLayers {
     c.drawImage(k.im, k.box[0], k.box[1], k.box[2] - k.box[0], k.box[3] - k.box[1]);
   }
 
-  /** Grounds with an edge: school and university lots, apartment complexes. */
-  addYards(rings: ArrayLike<number>[], kind: 'campus' | 'homes') {
+  /** Grounds with an edge: school and university lots, apartment complexes, the palace and its roofs. */
+  addYards(rings: ArrayLike<number>[], kind: 'campus' | 'homes' | 'palace' | 'roofs') {
+    const color = { campus: '#443b35', homes: '#353a45', palace: '#3e3a31', roofs: '#5b5f68' }[kind];
     for (const r of rings) {
       if (r.length < 6) continue;
       const s = lineOf(r, 0, r.length >> 1);
       s.path.closePath();
-      this.yards.push({ ...s, color: kind === 'campus' ? '#443b35' : '#353a45' });
+      this.yards.push({ ...s, color });
     }
     this.onChange();
   }

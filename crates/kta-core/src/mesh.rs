@@ -215,6 +215,13 @@ pub fn zones(m: &MapData) -> Vec<u8> {
             if b.kind == kind::APARTMENT {
                 return zone::RESIDENTIAL;
             }
+            // offices, hotels and big stores by the map's word, whatever stands round them
+            match b.real {
+                crate::realuse::class::OFFICE | crate::realuse::class::HOTEL if b.height >= 12.0 => return zone::OFFICE,
+                crate::realuse::class::OFFICE | crate::realuse::class::HOTEL => return zone::MIXED,
+                crate::realuse::class::MARKET | crate::realuse::class::STORE | crate::realuse::class::SHOPS => return zone::COMMERCIAL,
+                _ => {}
+            }
             let mut t = [0.0f32; 7];
             for dx in -1..=1 {
                 for dz in -1..=1 {
