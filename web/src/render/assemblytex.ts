@@ -142,6 +142,93 @@ const roofTex = () =>
     }
   });
 
+/** 1.6 m of the beige stone of 국회소통관: panels 0.8 by 0.4 m, fine-grained, a little different each. */
+const beigeTex = () =>
+  wrap(256, 256, (g) => {
+    speckle(g, 256, 256, [208, 188, 164], 0.1, 51);
+    const r = rng(53);
+    for (let j = 0; j < 4; j++)
+      for (let i = 0; i < 2; i++) {
+        g.fillStyle = `rgba(${r() < 0.5 ? '150,122,96' : '236,220,200'},${0.04 + r() * 0.1})`;
+        g.fillRect(i * 128, j * 64, 128, 64);
+        g.fillStyle = 'rgba(92,74,58,0.55)';
+        g.fillRect(i * 128, j * 64, 1.2, 64);
+      }
+    for (let j = 0; j < 4; j++) g.fillRect(0, j * 64, 256, 1.2);
+  });
+
+/** 0.8 m of the fired clay of the window fins: extruded grooves, uneven burning. */
+const terraTex = () =>
+  wrap(256, 256, (g) => {
+    speckle(g, 256, 256, [158, 86, 56], 0.14, 61);
+    const r = rng(63);
+    for (let i = 0; i < 16; i++) {
+      g.fillStyle = 'rgba(84,38,24,0.45)';
+      g.fillRect(i * 16, 0, 2.5, 256);
+      g.fillStyle = 'rgba(206,132,96,0.28)';
+      g.fillRect(i * 16 + 2.5, 0, 2, 256);
+    }
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle = `rgba(${r() < 0.5 ? '104,48,30' : '190,116,80'},0.12)`;
+      g.fillRect(0, r() * 256, 256, 8 + r() * 26);
+    }
+  });
+
+/** 3.2 m of the bronze-painted soffit under the lapping storeys: metal strips 0.2 m wide, a dark gap between. */
+const bronzeTex = () =>
+  wrap(256, 256, (g) => {
+    speckle(g, 256, 256, [92, 76, 62], 0.06, 71);
+    const r = rng(73);
+    for (let i = 0; i < 16; i++) {
+      g.fillStyle = `rgba(${r() < 0.5 ? '60,48,38' : '130,110,90'},${0.06 + r() * 0.12})`;
+      g.fillRect(i * 16, 0, 16, 256);
+      g.fillStyle = '#2b221b';
+      g.fillRect(i * 16, 0, 1.6, 256);
+    }
+  });
+
+/** 7 m of the planted roof: stonecrop, moss and dry patches, beds of red leaf set out in a grid. */
+const sedumTex = () =>
+  wrap(512, 512, (g) => {
+    speckle(g, 512, 512, [116, 122, 62], 0.3, 81);
+    const r = rng(83);
+    for (let i = 0; i < 900; i++) {
+      const x = r() * 512, y = r() * 512, q = r();
+      g.fillStyle = q < 0.4 ? 'rgba(78,96,40,0.35)' : q < 0.75 ? 'rgba(152,150,82,0.3)' : 'rgba(170,140,90,0.25)';
+      g.beginPath();
+      g.arc(x, y, 2 + r() * 9, 0, 7);
+      g.fill();
+    }
+    for (const [x, y] of [[60, 60], [316, 60], [60, 316], [316, 316]])
+      for (let i = 0; i < 260; i++) {
+        g.fillStyle = r() < 0.5 ? 'rgba(112,48,34,0.5)' : 'rgba(142,72,46,0.45)';
+        g.beginPath();
+        g.arc(x + r() * 136, y + r() * 136, 3 + r() * 7, 0, 7);
+        g.fill();
+      }
+  });
+
+/** 2 m of solar panels: dark cells in a silver frame. */
+const pvTex = () =>
+  wrap(256, 256, (g) => {
+    g.fillStyle = '#141b2c';
+    g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = 'rgba(126,142,170,0.5)';
+    g.lineWidth = 1;
+    for (let k = 0; k <= 12; k++) {
+      g.beginPath();
+      g.moveTo(k * 21.33, 0);
+      g.lineTo(k * 21.33, 256);
+      g.moveTo(0, k * 21.33);
+      g.lineTo(256, k * 21.33);
+      g.stroke();
+    }
+    g.strokeStyle = '#aeb4bb';
+    g.lineWidth = 5;
+    g.strokeRect(0, 0, 128, 256);
+    g.strokeRect(128, 0, 128, 256);
+  });
+
 /** Null: not one of these. `lit`: how strongly the floodlights take it at night. */
 export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number } | null {
   const pic = (map: THREE.Texture, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map, roughness: 0.8, envMapIntensity: 0.6, vertexColors: true, ...o });
@@ -150,11 +237,23 @@ export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit:
     t.repeat.set(0.6, 0.6);
     return pic(t);
   };
+  /** Laid by the metre: one picture is `size` metres. */
+  const laid = (t: THREE.Texture, size: number, o?: THREE.MeshStandardMaterialParameters) => (t.repeat.set(1 / size, 1 / size), pic(t, o));
   switch (name) {
+    case 'asm_beige':
+      return { m: snowTop(laid(beigeTex(), 1.6)), lit: 0.35, soft: true, day: 0.03 };
+    case 'asm_terra':
+      return { m: laid(terraTex(), 0.8, { roughness: 0.75 }), lit: 0.4, soft: true };
+    case 'asm_bronze':
+      return { m: laid(bronzeTex(), 3.2, { metalness: 0.4, roughness: 0.5 }), lit: 0.35, soft: true };
+    case 'asm_sedum':
+      return { m: snowTop(laid(sedumTex(), 7, { roughness: 0.95 })), lit: 0.05, soft: true };
+    case 'asm_pv':
+      return { m: snowTop(laid(pvTex(), 2, { roughness: 0.25, metalness: 0.2 })), lit: 0.03, soft: true };
     case 'asm_stone':
-      return { m: snowTop(stone([202, 194, 181])), lit: 0.95, soft: true, day: 0.04 };
+      return { m: snowTop(stone([210, 206, 198])), lit: 0.95, soft: true, day: 0.04 };
     case 'asm_panel':
-      return { m: snowTop(stone([208, 202, 194])), lit: 0.8, soft: true, day: 0.05 };
+      return { m: snowTop(stone([213, 209, 202])), lit: 0.8, soft: true, day: 0.05 };
     case 'asm_fascia':
       return { m: pic(fasciaTex()), lit: 0.75, soft: true };
     case 'asm_screen':

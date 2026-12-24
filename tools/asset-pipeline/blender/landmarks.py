@@ -2159,6 +2159,7 @@ def geunjeongjeon():
     bays, gable and eave curve measured on the city's photograph of the side (2004308) against the
     21 m of plan; the middle bays of the front and the depth of the storeys' details are estimates."""
     reset()
+    stand(-5.0, 5.0, -41.0, -39.3, 0.02)  # (the first sets the height of the whole: the court before its steps)
     R = _rng(211)
     ST = 'gwh_stone'
     T1, T2 = 1.36, 2.72
@@ -2798,18 +2799,281 @@ def assembly():
         collider(x, 76.2, 0.45, 0.45, 4.2)
     n = 42  # the steps down from the porch
     for k in range(n):
-        y0, zt = 79.5 + 0.36 * k, -0.155 * (k + 1)
-        sb.box((24.0, 0.37, 0.8), (7.5, y0 + 0.18, zt - 0.4), tint=-0.05 - 0.1 * R())
-        stand(-4.5, 19.5, y0, y0 + 0.36, zt)
+        y0, zt = 79.5 + 0.3 * k, -0.155 * (k + 1)
+        sb.box((24.0, 0.31, 0.8), (7.5, y0 + 0.15, zt - 0.4), tint=-0.05 - 0.1 * R())
+        stand(-4.5, 19.5, y0, y0 + 0.3, zt)
     for x in (-4.9, 19.9):
-        sb.beam((x, 79.5, -0.1), (x, 79.5 + 0.36 * n, -0.1 - 0.155 * n), 0.7, 1.0, -0.1)
-        collider(x, 79.5 + 0.18 * n, 0.35, 0.18 * n, 1.0)
+        sb.beam((x, 79.5, -0.1), (x, 79.5 + 0.3 * n, -0.1 - 0.155 * n), 0.7, 1.0, -0.1)
+        collider(x, 79.5 + 0.15 * n, 0.35, 0.15 * n, 1.0)
     for b in (st, dk, gl, sb):
         b.done()
     export('assembly', split=5.2, level=-DEEP - 0.05, floor=lambda f, m: {'asm_stone': 0.5, 'asm_panel': 0.55, 'asm_screen': 0.7, 'asm_copper': 0.75, 'asm_pave': 0.55}.get(m), keep=('asm_pave', 'asm_roof', 'asm_screen', 'asm_copper', 'asm_panel'))
 
 
-BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak, 'assembly': assembly}
+# ---------------------------------------------------------------- 국회소통관 (2020)
+def sotonggwan():
+    """Four storeys about a court. The top one is a square; every one below swings its two long
+    sides out along the south street and in at the north, so the storeys lap over each other
+    there and leave terraces at the south. Model x along the south street, y northwards; 0 is
+    the ground at the entrance (east side)."""
+    reset()
+    H, Z0, N = 4.36, 0.3, 4
+    U, V = 54.0, 38.0
+    top = [(17.3, 0.0), (90.9, 0.0), (90.9, 77.6), (17.3, 77.6)]
+    low = [(0.0, 0.0), (107.7, 0.0), (77.0, 77.6), (25.0, 77.6)]
+    mix = lambda k: [(a[0] + (b[0] - a[0]) * k / 3 - U, a[1] - V) for a, b in zip(low, top)]
+    court = [(39.7 - U, 27.6 - V), (63.5 - U, 27.6 - V), (63.5 - U, 52.0 - V), (39.7 - U, 52.0 - V)]
+    BAY = [3.5, 2.3, 1.25, 1.25]
+    R = _rng(2020)
+    be, te, gl, dk = Bat('asm_beige'), Bat('asm_terra'), Bat('glass'), Bat('paint_dark')
+
+    def inset(q, d):
+        """Pull a convex outline (counter-clockwise) in by d."""
+        out = []
+        n = len(q)
+        L = []
+        for i in range(n):
+            (x0, y0), (x1, y1) = q[i], q[(i + 1) % n]
+            l = math.hypot(x1 - x0, y1 - y0)
+            nx, ny = -(y1 - y0) / l, (x1 - x0) / l
+            L.append((nx, ny, nx * x0 + ny * y0 + d))
+        for i in range(n):
+            (a, b, c), (d_, e, f) = L[i - 1], L[i]
+            t = a * e - b * d_
+            out.append(((c * e - b * f) / t, (a * f - c * d_) / t))
+        return out
+
+    def ring_slab(q, z0, z1, m):
+        for i in range(4):
+            j = (i + 1) % 4
+            slab([q[i], q[j], court[j], court[i]], z0, z1, m)
+
+    def edge(q, i, z, bay, door=None):
+        """One side of a storey: sill band, windows between terracotta fins, head band."""
+        (x0, y0), (x1, y1) = q[i], q[(i + 1) % 4]
+        L = math.hypot(x1 - x0, y1 - y0)
+        tx, ty = (x1 - x0) / L, (y1 - y0) / L
+        nx, ny = ty, -tx
+        yaw = math.atan2(ty, tx)
+        at = lambda s, o, h: (x0 + tx * s + nx * o, y0 + ty * s + ny * o, z + h)
+        n = max(1, round(L / bay))
+        w = L / n
+        c = L / 2
+        m = max(1, round(L / 3.6))
+        for k in range(m):  # (panels of 3.6 m)
+            l, s = L / m, L * (k + 0.5) / m
+            be.box((l - 0.015, 0.5, 0.72), at(s, -0.25, 0.36), (0, 0, yaw), -0.05 * R())
+            be.box((l, 0.3, 0.14), at(s, -0.45, 0.79), (0, 0, yaw), -0.25)
+            be.box((l - 0.015, 0.56, 0.6), at(s, -0.22, H - 0.36), (0, 0, yaw), -0.05 * R())
+        gl.quad([at(e, -0.72, h) for e, h in ((0.6, 0.86), (L - 0.6, 0.86), (L - 0.6, H - 0.7), (0.6, H - 0.7))]) if hasattr(gl, 'quad') else gl.box((L - 1.2, 0.06, H - 1.6), at(c, -0.72, 0.86 + (H - 1.6) / 2), (0, 0, yaw))
+        for k in range(n + 1):
+            s = min(max(k * w, 0.13), L - 0.13)
+            if door and door[0] < s < door[1]:
+                continue
+            h = H - 1.52
+            be.box((0.26, 0.2, h), at(s, -0.12, 0.86 + h / 2), (0, 0, yaw), -0.02 - 0.05 * R())
+            te.box((0.2, 0.5, h), at(s, -0.46, 0.86 + h / 2), (0, 0, yaw), -0.1 * R())
+        dk.box((L - 1.2, 0.08, 0.06), at(c, -0.66, 2.0), (0, 0, yaw))
+
+    # the base under it all, as deep as the land falls to the south and the river
+    g0 = mix(0)
+    slab(inset(g0, 0.25), -7.0, Z0, 'asm_stone')
+    slab(inset(g0, 0.1), Z0 - 0.45, Z0, 'asm_beige')
+    for k in range(N):
+        q, z = mix(k), Z0 + H * k
+        for i in range(4):
+            edge(q, i, z, BAY[k])
+        ring_slab(inset(q, 0.3), z + H - 0.35, z + H - 0.04, 'asm_pave' if k < 3 else 'asm_sedum')
+        if k:
+            ring_slab(inset(q, 0.12), z - 0.12, z + 0.05, 'asm_bronze')
+        for i in range(4):  # the court: glass from floor to ceiling
+            (x0, y0), (x1, y1) = court[(i + 1) % 4], court[i]
+            L = math.hypot(x1 - x0, y1 - y0)
+            yaw = math.atan2(y1 - y0, x1 - x0)
+            nx, ny = (y1 - y0) / L, -(x1 - x0) / L
+            gl.box((L, 0.08, H - 0.5), ((x0 + x1) / 2, (y0 + y1) / 2, z + H / 2 - 0.1), (0, 0, yaw))
+            be.box((L, 0.25, 0.5), ((x0 + x1) / 2 + nx * 0.05, (y0 + y1) / 2 + ny * 0.05, z + H - 0.25), (0, 0, yaw), -0.04)
+            for j in range(17):
+                u = j / 16
+                dk.box((0.07, 0.16, H - 0.5), (x0 + (x1 - x0) * u + nx * 0.06, y0 + (y1 - y0) * u + ny * 0.06, z + H / 2 - 0.1), (0, 0, yaw))
+    slab(court, 0.1, 0.5, 'asm_sedum')
+    # terraces: rails along the south ends of the lower storeys
+    for k in range(N - 1):
+        q, z = inset(mix(k), 0.4), Z0 + H * (k + 1)
+        for i in (1, 3):
+            (x0, y0), (x1, y1) = q[i], q[(i + 1) % 4]
+            a, b = (0.0, 0.4) if i == 1 else (0.6, 1.0)
+            p0, p1 = [(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u) for u in (a, b)]
+            L = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+            yaw = math.atan2(p1[1] - p0[1], p1[0] - p0[0])
+            for h in (0.3, 0.65, 1.0):
+                dk.beam((*p0, z + h), (*p1, z + h), 0.04, 0.04)
+            for j in range(round(L / 1.5) + 1):
+                u = j / round(L / 1.5)
+                dk.box((0.04, 0.04, 1.0), (p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u, z + 0.5))
+    # ---- the roof: a coping, the plant screen round the court and its solar panels
+    zt = Z0 + H * N
+    q = mix(3)
+    for i in range(4):
+        (x0, y0), (x1, y1) = q[i], q[(i + 1) % 4]
+        be.beam((x0, y0, zt + 0.12), (x1, y1, zt + 0.12), 0.7, 0.35, -0.03)
+    cx, cy = 51.6 - U, 39.8 - V
+    out = [(cx - 21.5, cy - 21.5), (cx + 21.5, cy - 21.5), (cx + 21.5, cy + 21.5), (cx - 21.5, cy + 21.5)]
+    ring_slab([(x * 1.0 + (1.6 if x > cx else -1.6), y + (1.6 if y > cy else -1.6)) for x, y in out], zt, zt + 0.12, 'asm_pave')
+    ring_slab(out, zt + 2.7, zt + 3.05, 'asm_beige')
+    ring_slab(inset(out, 1.1), zt, zt + 2.7, 'paint_dark')
+    for i in range(4):
+        (x0, y0), (x1, y1) = out[i], out[(i + 1) % 4]
+        for j in range(30):
+            u = (j + 0.5) / 30
+            te.box((0.2, 0.5, 2.7) if i % 2 == 0 else (0.5, 0.2, 2.7), (x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, zt + 1.35), tint=-0.1 * R())
+    for s in (-1, 1):
+        box((29, 6.6, 0.12), (cx, cy + s * 17.0, zt + 3.35), 'asm_pv', 0, (s * 0.07, 0, 0))
+        box((6.6, 25, 0.12), (cx + s * 17.0, cy, zt + 3.35), 'asm_pv', 0, (0, -s * 0.07, 0))
+    # ---- the entrance under the east side: a glazed porch in a white frame
+    (x0, y0), (x1, y1) = g0[1], g0[2]
+    L = math.hypot(x1 - x0, y1 - y0)
+    yaw = math.atan2(y1 - y0, x1 - x0)
+    P = lambda s, o, h: (x0 + (x1 - x0) * s / L + (y1 - y0) / L * o, y0 + (y1 - y0) * s / L - (x1 - x0) / L * o, h)
+    wh = Bat('asm_panel')
+    wh.box((13.0, 6.4, 0.55), P(40, 2.6, 3.65), (0, 0, yaw))
+    for e in (-6.3, 6.3):
+        wh.box((0.45, 6.0, 3.4), P(40 + e, 2.5, 1.7), (0, 0, yaw), -0.03)
+    wh.box((13.0, 6.4, 0.3), P(40, 2.6, 0.0), (0, 0, yaw), -0.1)
+    gl.box((12.2, 0.06, 3.2), P(40, 4.6, 1.75), (0, 0, yaw))
+    for k in range(9):
+        dk.box((0.08, 0.14, 3.2), P(40 - 6.1 + 12.2 * k / 8, 4.66, 1.75), (0, 0, yaw))
+    dk.box((12.2, 0.14, 0.14), P(40, 4.66, 2.6), (0, 0, yaw))
+    wh.done()
+    for k in range(5):
+        box((0.6, 0.6, 0.04), P(35 + 2.5 * k, 2.6, 3.36), 'emit_warm', 0, (0, 0, yaw))
+    # ---- collision: its four sides, the porch
+    stand(41.0, 52.0, -8.0, 6.0, 0.02)
+    for i in range(4):
+        (a0, b0), (a1, b1) = g0[i], g0[(i + 1) % 4]
+        l = math.hypot(a1 - a0, b1 - b0)
+        nx, ny = (b1 - b0) / l, -(a1 - a0) / l
+        collider((a0 + a1) / 2 - nx * 0.5, (b0 + b1) / 2 - ny * 0.5, l / 2, 0.5, 18.5, math.atan2(b1 - b0, a1 - a0))
+    c = P(40, 2.4, 0)
+    collider(c[0], c[1], 6.5, 2.5, 4.0, yaw)
+    for b in (be, te, gl, dk):
+        b.done()
+    export('sotonggwan', split=9.0, level=-7.05, floor=lambda f, m: {'asm_beige': 0.55, 'asm_terra': 0.55, 'asm_sedum': 0.7, 'asm_bronze': 0.45, 'asm_stone': 0.5, 'asm_pave': 0.55, 'asm_panel': 0.6}.get(m), keep=('asm_beige', 'asm_terra', 'asm_sedum', 'asm_bronze', 'asm_pv', 'asm_pave', 'asm_panel'))
+
+
+# ---------------------------------------------------------------- 국회도서관 (1987)
+def nalibrary():
+    """Granite block with blank corners; in the middle of every side a tall opening of glass behind
+    slim stone fins, like books on a shelf. Over it a wide flat roof standing clear on a dark band."""
+    reset()
+    HX, HY, TOP, F = 42.3, 32.2, 23.4, 2.2
+    st, dk, gl = Bat('asm_stone'), Bat('paint_dark'), Bat('glass')
+    R = _rng(1987)
+    # (levelled to the road before its steps; the terrace it stands on)
+    stand(-16.0, 16.0, -53.5, -51.0, 0.02)
+    slab(rect(-HX - 7, -HY - 9.5, HX + 7, HY + 2.3), -5.0, F - 0.1, 'asm_stone')
+    slab(rect(-HX - 7, -HY - 9.5, HX + 7, HY + 2.3), F - 0.1, F, 'asm_pave')
+    stand(-HX - 7, HX + 7, -HY - 9.5, HY + 2.3, F)
+
+    def face(L, n, bay, mid=False):
+        """One side along +X centred on 0, looking to -Y; the opening has n bays."""
+        w = n * bay / 2
+        for s in (-1, 1):
+            a, b = w, L / 2
+            m = max(1, round((b - a) / 3.2))
+            for i in range(m):
+                for k in range(9):  # panels of the blank wall
+                    st.box(((b - a) / m - 0.02, 0.5, TOP / 9 - 0.02), (s * (a + (b - a) * (i + 0.5) / m), -0.25, F + TOP * (k + 0.5) / 9), tint=-0.05 * R())
+        st.box((2 * w, 1.6, 2.3), (0, 0.3, F + TOP - 1.15), tint=-0.02)
+        for i in range(n + 1):
+            x = -w + i * bay
+            e = 0.45 if i in (0, n) else 0
+            for k in range(4):
+                z0, z1 = F + (TOP - 2.3) * k / 4, F + (TOP - 2.3) * (k + 1) / 4
+                st.box((1.0 if not e else 0.5, 2.2, z1 - z0 - 0.02), (x + (0.25 if i == 0 else -0.25 if i == n else 0), 0.6, (z0 + z1) / 2), tint=-0.02 - 0.05 * R())
+        gl.box((2 * w, 0.06, TOP - 2.3), (0, 1.9, F + (TOP - 2.3) / 2))
+        for k in range(1, 5):  # floors behind the glass
+            dk.box((2 * w, 0.3, 0.75), (0, 1.78, F + (TOP - 2.3) * k / 5 + 0.2))
+        for i in range(n):
+            x = -w + (i + 0.5) * bay
+            for e in (-0.75, 0.75):
+                dk.box((0.07, 0.14, TOP - 2.3), (x + e, 1.8, F + (TOP - 2.3) / 2))
+            for k in range(10):
+                dk.box((bay - 1.0, 0.1, 0.07), (x, 1.8, F + (TOP - 2.3) * (k + 0.5) / 10))
+        if mid:  # doors in the three middle bays, under a thin glass awning
+            for i in (-1, 0, 1):
+                dk.box((2.9, 0.4, 0.3), (i * bay, 1.6, F + 3.0))
+                for e in (-1.4, 0, 1.4):
+                    dk.box((0.12, 0.4, 2.9), (i * bay + e, 1.6, F + 1.45))
+                box((0.4, 0.08, 0.5), (i * bay - 0.3, 1.36, F + 1.15), 'letters', 0.02)
+
+    def turned(a, t, *q, **kw):
+        nonlocal st, dk, gl
+        old = st, dk, gl
+        st, dk, gl = Bat('asm_stone'), Bat('paint_dark'), Bat('glass')
+        with Group() as g:
+            face(*q, **kw)
+            for b in (st, dk, gl):
+                b.done()
+        g.move(a, t)
+        st, dk, gl = old
+
+    turned(0, (0, -HY, 0), 2 * HX, 13, 4.05, mid=True)
+    turned(PI, (0, HY, 0), 2 * HX, 13, 4.05)
+    turned(PI / 2, (HX, 0, 0), 2 * HY, 9, 4.05)
+    turned(-PI / 2, (-HX, 0, 0), 2 * HY, 9, 4.05)
+    slab(rect(-HX + 0.6, -HY + 0.6, HX - 0.6, HY - 0.6), F + TOP - 0.3, F + TOP, 'asm_stone')
+    # ---- the roof: a dark band, the slab leaning out over it in panels, a green-coated top
+    Z = F + TOP
+    slab(rect(-HX + 3, -HY + 3, HX - 3, HY - 3), Z, Z + 1.5, 'paint_dark')
+    a, b = 1.2, 3.0
+    vs = [(x * (HX + e), y * (HY + e), z) for e, z in ((-3.0, Z + 1.3), (a, Z + 1.3), (b, Z + 2.5)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    poly_mesh(vs, [(q * 4 + (i + 1) % 4, q * 4 + i, q * 4 + 4 + i, q * 4 + 4 + (i + 1) % 4) for q in (0, 1) for i in range(4)], 'asm_bronze')
+    for i, (L, h) in enumerate(((HX, HY), (HY, HX), (HX, HY), (HY, HX))):
+        with Group() as g:
+            b2 = Bat('asm_panel')
+            m = round(2 * (L + b) / 3)
+            for k in range(m):
+                w = 2 * (L + b) / m
+                for j in (0, 1):
+                    b2.box((w - 0.02, 0.4, 1.09), (-L - b + (k + 0.5) * w, 0.2, Z + 3.05 + 1.1 * j), tint=-0.04 * R())
+            b2.done()
+        g.move(i * PI / 2, [(0, -h - b, 0), (h + b, 0, 0), (0, h + b, 0), (-h - b, 0, 0)][i])
+    slab(rect(-HX - b + 0.3, -HY - b + 0.3, HX + b - 0.3, HY + b - 0.3), Z + 2.4, Z + 4.1, 'asm_roof')
+    slab(rect(-27, -15, 27, 21), Z + 4.0, Z + 7.0, 'asm_panel')
+    slab(rect(-28, -16, 28, 22), Z + 6.9, Z + 7.4, 'asm_panel')
+    slab(rect(-14, 4, 30, 18), Z + 7.3, Z + 10.0, 'asm_panel')
+    for i in range(18):  # the row of solar panels toward the lawn
+        box((2.7, 3.4, 0.1), (-25.5 + 3 * i, -18.6, Z + 5.4), 'asm_pv', 0, (0.55, 0, 0))
+    for x in range(-24, 27, 6):
+        dk.beam((x, -17.4, Z + 4.1), (x, -17.4, Z + 6.0), 0.1, 0.1)
+    # ---- the steps between two stone cheeks
+    sb = Bat('asm_pave')
+    n, y0, d = 15, -HY - 9.5, 0.6
+    for k in range(n):
+        zt, w = F - F / n * (k + 1), 15.0 + 4.0 * k / n
+        if k < n - 1:
+            for q in range(12):
+                sb.box((2 * w / 12 - 0.01, d + 0.02, 0.6), (-w + (q + 0.5) * w / 6, y0 - d * (k + 0.5), zt - 0.3), tint=-0.05 - 0.1 * R())
+            stand(-w, w, y0 - d * (k + 1), y0 - d * k, zt)
+    for s in (-1, 1):
+        st.beam((s * 15.3, y0, F + 0.35), (s * 19.4, y0 - d * n, 0.75), 0.5, 1.5, -0.03)
+        st.box((HX + 7 - 19.2, 0.5, 1.5), (s * (HX + 7 + 19.2) / 2, y0 - d * n, 0.4), tint=-0.03)
+        slab([(s * 15.5, y0), (s * (HX + 7), y0), (s * (HX + 7), y0 - d * n), (s * 19.5, y0 - d * n)][::s], -1.0, 1.05, 'asm_sedum')
+        collider(s * 17.3, y0 - d * n / 2, 0.3, d * n / 2 + 0.3, 2.9, -s * math.atan2(4.1, d * n))
+        collider(s * (HX + 7 + 19.2) / 2, y0 - d * n / 2, (HX + 7 - 19.2) / 2, d * n / 2, 1.2)
+        collider(s * (HX + 7 + 15.5) / 2, y0, (HX + 7 - 15.5) / 2, 0.2, F + 0.9)
+        st.box((HX + 7 - 15.5, 0.35, 0.85), (s * (HX + 7 + 15.5) / 2, y0, F + 0.42), tint=-0.05)
+    for x, y, hx, hy in ((HX + 7, -3.6, 0.2, HY + 5.9), (-HX - 7, -3.6, 0.2, HY + 5.9), (0, HY + 2.3, HX + 7, 0.2)):
+        st.box((2 * hx + 0.15, 2 * hy + 0.15, 0.85), (x, y, F + 0.42), tint=-0.05)
+        collider(x, y, hx, hy, F + 0.9)
+    collider(0, 0, HX + 0.4, HY + 0.4, 30)
+    for b in (st, dk, gl, sb):
+        b.done()
+    export('nalibrary', split=6.5, level=-5.05, floor=lambda f, m: {'asm_stone': 0.5, 'asm_panel': 0.6, 'asm_roof': 0.6, 'asm_bronze': 0.35, 'asm_pave': 0.55, 'asm_sedum': 0.6}.get(m), keep=('asm_panel', 'asm_roof', 'asm_bronze', 'asm_pv', 'asm_pave', 'asm_sedum'))
+
+
+BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak, 'assembly': assembly, 'sotonggwan': sotonggwan, 'nalibrary': nalibrary}
 
 if __name__ == '__main__':
     for name, f in BUILD.items():
