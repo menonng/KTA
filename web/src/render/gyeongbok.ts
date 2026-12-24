@@ -402,7 +402,7 @@ function ceilingTex(kind: string) {
 }
 
 /** Dressed granite: a fine speckle of grey, white and black grains, bush-hammered flat. 2.4 m a repeat. */
-function graniteTex(base: [number, number, number], stain: number) {
+export function graniteTex(base: [number, number, number], stain: number) {
   const t = canvasTexture(512, 512, (g) => {
     const rnd = rng(41);
     const im = g.createImageData(512, 512), d = im.data;

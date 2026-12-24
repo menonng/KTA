@@ -2051,9 +2051,10 @@ def gwanghwamun():
 
 
 # ---------------------------------------------------------------- 경복궁, behind 광화문
-def stand(x0, x1, y0, y1, top):
-    """A level one walks on (model metres), into the sidecar with the colliders."""
-    SURFACES.append([round(v, 3) for v in (x0, x1, y0, y1, top)])
+def stand(x0, x1, y0, y1, top, open_=False):
+    """A level one walks on (model metres), into the sidecar with the colliders; `open_`: a deck
+    one also passes under."""
+    SURFACES.append([round(v, 3) for v in (x0, x1, y0, y1, top)] + ([1] if open_ else []))
 
 
 PAL_LEAST = {'giwa': 0.72, 'gwh_green': 0.6, 'wood_coral': 0.7, 'gwh_red': 0.5, 'gwh_beam': 0.8, 'gwh_wall': 0.75, 'gwh_door': 0.8, 'gwh_sash': 0.8, 'brick_dark': 0.75, 'gwh_floor': 0.35, 'gwh_stone': 0.45, 'gwh_old': 0.4}
@@ -2517,7 +2518,298 @@ def dongsipjagak():
     pal_export('dongsipjagak')
 
 
-BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak}
+# ---------------------------------------------------------------- 국회의사당 본관 (1975)
+# Plan from OpenStreetMap: podium 164 x 123 m and 5 m high, block 135.4 x 94.2 m, 24 columns
+# (8 along the front and the back, 4 more on each side), roof edge 155.5 x 114 m, dome springing
+# 66 m across. Heights: columns 32.5 m, roof 43 m (OSM), dome shell 20 m (National Archives; the
+# photographs give the same).
+# Storeys, windows, screen, soffit and the drum under the dome: photographs, look only.
+def assembly():
+    reset()
+    HX, HY, F = 67.7, 47.1, 5.0            # the block, the podium's floor
+    CX, CY = 72.4, 51.2                    # column lines
+    CT = F + 32.5                          # soffit at the columns
+    PX, PY = 82.0, 61.5
+    st, dk, gl = Bat('asm_stone', 0.0), Bat('paint_dark', 0.0), Bat('glass')
+    R = _rng(75)
+    # (the first level sets the height of the whole: the forecourt before the great stairs. The land
+    # falls away behind and to the right, so the base goes on down there)
+    DEEP = 7.0
+    stand(-23.4, 23.4, -99.0, -96.5, 0.02)
+    slab(rect(-PX, -PY, PX, PY), -DEEP, 0.0, 'asm_stone')
+    slab(rect(-13.5, PY - 0.5, 28.5, 79.5), -DEEP, 0.0, 'asm_pave')
+    stand(-13.5, 28.5, PY, 79.5, 0.0)
+    # ---- podium: panels of granite with a base course, a coping, windows of the ground floor
+    slab(rect(-PX, -PY, PX, PY), 0, F - 0.12, 'asm_stone')
+    slab(rect(-PX, -PY, PX, PY), F - 0.12, F, 'asm_pave')
+    stand(-PX, PX, -PY, PY, F)
+    def side(p0, p1, gaps):
+        """The podium wall from p0 to p1 (outside on the right hand side going along it): windows, coping, parapet."""
+        (x0, y0), (x1, y1) = p0, p1
+        L = math.hypot(x1 - x0, y1 - y0)
+        tx, ty = (x1 - x0) / L, (y1 - y0) / L
+        nx, ny = ty, -tx
+        yaw = math.atan2(ty, tx)
+        n = round(L / 2.58)
+        w = L / n
+        free = lambda a, b: all(b <= g0 or a >= g1 for g0, g1 in gaps)
+        for i in range(n):
+            a, b = i * w, (i + 1) * w
+            if not free(a, b):
+                continue
+            c = (a + b) / 2
+            at = lambda o, z, s=c: (x0 + tx * s + nx * o, y0 + ty * s + ny * o, z)
+            st.box((w - 0.012, 0.16, 0.9), at(0.06, 0.45), (0, 0, yaw), -0.16)
+            st.box((w - 0.012, 0.5, 0.35), at(0.1, F - 0.17), (0, 0, yaw), -0.04)
+            st.box((w - 0.012, 0.3, 0.75), at(-0.35, F + 0.375), (0, 0, yaw), -0.02 - 0.05 * R())
+            st.box((w - 0.012, 0.42, 0.12), at(-0.35, F + 0.81), (0, 0, yaw), -0.1)
+            if 3 < i < n - 4:
+                gl.box((1.7, 0.06, 2.0), at(0.03, 2.75), (0, 0, yaw))
+                for e in (-1, 1):
+                    st.box((0.16, 0.18, 2.3), at(0.07, 2.75, c + e * 0.93), (0, 0, yaw), -0.06)
+                    dk.box((0.06, 0.09, 2.0), at(0.05, 2.75, c + e * 0.42), (0, 0, yaw))
+                st.box((2.1, 0.24, 0.16), at(0.09, 1.68), (0, 0, yaw), -0.1)
+                st.box((2.1, 0.2, 0.16), at(0.08, 3.83), (0, 0, yaw), -0.06)
+        s = 0.0
+        for a, b in sorted(gaps) + [(L, L)]:
+            if a - s > 0.5:
+                collider(x0 + tx * (s + a) / 2 - nx * 0.35, y0 + ty * (s + a) / 2 - ny * 0.35, (a - s) / 2, 0.2, F + 0.95, yaw)
+            s = b
+    side((-PX, -PY), (PX, -PY), [(PX - 81.2, PX + 81.2)])
+    side((PX, -PY), (PX, PY), [(PY - 12.4, PY + 12.4)])
+    side((PX, PY), (-PX, PY), [(PX - 27.0, PX + 12.4)])
+    side((-PX, PY), (-PX, -PY), [(PY - 12.4, PY + 12.4)])
+    # ---- the block: six storeys of windows between piers, eight to the space between columns
+    slab(rect(-HX, -HY, HX, HY), F, 42.5, 'asm_stone')
+    SH = (CT + 1.2 - F) / 6
+    def face(L, centre=None):
+        """One face along +X centred on 0, looking to -Y; `centre`: half width of the part left open."""
+        n = round(L / 2.58)
+        w = L / n
+        for i in range(n + 1):
+            x = -L / 2 + i * w
+            if centre and abs(x) < centre - 0.6:
+                continue
+            for k in range(6):  # a pier: one stone panel a storey
+                st.box((0.86, 0.55, SH - 0.015), (x, -0.275, F + (k + 0.5) * SH), tint=-0.015 - 0.05 * R())
+        for i in range(n):
+            x = -L / 2 + (i + 0.5) * w
+            if centre and abs(x) < centre:
+                continue
+            for k in range(6):
+                z = F + k * SH
+                st.box((w - 0.86, 0.42, 1.15), (x, -0.21, z + 0.575), tint=-0.03 - 0.05 * R())
+                st.box((w - 0.86, 0.42, SH - 4.15), (x, -0.21, z + (4.15 + SH) / 2), tint=-0.03 - 0.05 * R())
+                st.box((w - 0.8, 0.5, 0.1), (x, -0.27, z + 1.18), tint=-0.12)
+                gl.box((w - 0.86, 0.05, 3.0), (x, -0.06, z + 2.65))
+                dk.box((w - 0.86, 0.08, 0.09), (x, -0.1, z + 2.05))
+                dk.box((0.07, 0.08, 3.0), (x - w / 2 + 0.47, -0.1, z + 2.65))
+                dk.box((0.07, 0.08, 3.0), (x + w / 2 - 0.47, -0.1, z + 2.65))
+                dk.box((w - 0.86, 0.08, 0.08), (x, -0.1, z + 4.1))
+        return n
+    def turned(L, a, t, **kw):
+        nonlocal st, dk, gl
+        keep_ = st, dk, gl
+        st, dk, gl = Bat('asm_stone'), Bat('paint_dark'), Bat('glass')
+        with Group() as g:
+            face(L, **kw)
+            for b in (st, dk, gl):
+                b.done()
+        g.move(a, t)
+        st, dk, gl = keep_
+    turned(2 * HX, 0, (0, -HY, 0), centre=8.6)
+    turned(2 * HX, PI, (0, HY, 0), centre=8.6)
+    turned(2 * HY, PI / 2, (HX, 0, 0))
+    turned(2 * HY, -PI / 2, (-HX, 0, 0))
+    # the middle bay, front and back: a bronze screen over a glazed entrance
+    for s in (-1, 1):
+        y = s * HY
+        q = [(-s * -8.6, y + s * 0.35, F + 11.6), (-s * 8.6, y + s * 0.35, F + 11.6), (-s * 8.6, y + s * 0.35, F + 30.6), (-s * -8.6, y + s * 0.35, F + 30.6)]
+        quad(q, 'asm_screen', (17.2 / 4, 19 / 4))
+        st.box((17.6, 0.62, 2.2), (0, y + s * 0.31, F + 10.4), tint=-0.02)
+        st.box((17.6, 0.5, CT + 1.2 - F - 30.6), (0, y + s * 0.25, (F + 30.6 + CT + 1.2) / 2), tint=-0.05)
+        for x in (-8.7, 8.7):
+            st.box((0.5, 0.9, CT + 1.2 - F), (x, y + s * 0.45, (F + CT + 1.2) / 2), tint=-0.03)
+        gl.box((17.0, 0.05, 9.2), (0, y + s * 0.12, F + 4.65))
+        for k in range(6):
+            dk.box((0.34 if k in (0, 5) else 0.26, 0.4, 9.3), (-8.5 + 3.4 * k, y + s * 0.25, F + 4.65))
+        for z in (0.12, 3.3, 6.4, 9.2):
+            dk.box((17.0, 0.3, 0.2), (0, y + s * 0.22, F + z))
+        for k in (1, 2, 3):  # doors
+            for e in (-0.06, 0.06):
+                dk.box((0.07, 0.34, 3.2), (-8.5 + 3.4 * (k + 0.5) + e, y + s * 0.25, F + 1.65))
+            box((0.5, 0.08, 0.5), (-8.5 + 3.4 * (k + 0.5) - 0.6, y + s * 0.42, F + 1.15), 'letters', 0.02)
+    collider(0, 0, HX + 0.5, HY + 0.5, 43)
+    # ---- 24 columns: eight-sided, tapered, in eleven drums, with a dark neck under the soffit
+    fr = [CX * (-1 + 2 * k / 7) for k in range(8)]
+    pos = [(x, y) for x in fr for y in (-CY, CY)] + [(x, CY * (-1 + 2 * k / 5)) for x in (-CX, CX) for k in range(1, 5)]
+    N = 11
+    co, r0, r1 = Bat('asm_stone'), 1.78, 1.42
+    for x, y in pos:
+        for k in range(N):
+            za, zb = F + 32.0 * k / N, F + 32.0 * (k + 1) / N
+            ra, rb = r0 + (r1 - r0) * k / N, r0 + (r1 - r0) * (k + 1) / N
+            p = [(math.cos(PI / 8 + PI / 4 * j), math.sin(PI / 8 + PI / 4 * j)) for j in range(8)]
+            V = []
+            for z, r in ((za, ra - 0.03), (za + 0.03, ra), (zb - 0.03, rb), (zb, rb - 0.03)):
+                r /= math.cos(PI / 8)
+                V += [(x + r * a, y + r * b, z) for a, b in p]
+            t = -0.02 - 0.09 * R()
+            co.faces(V, [(8 * m + j, 8 * m + (j + 1) % 8, 8 * m + 8 + (j + 1) % 8, 8 * m + 8 + j) for m in range(3) for j in range(8)], t)
+        co.faces([(x + r1 * a, y + r1 * b, F + 32.0) for a, b in p], [tuple(range(8))])
+        dk.rod((x, y, F + 31.9), (x, y, CT + 0.6), 1.05, 8)
+        collider(x, y, 1.6, 1.6, F + 32)
+    co.done()
+    def quads_uv(vs, fs, m, uv):
+        me = bpy.data.meshes.new('m')
+        me.from_pydata(vs, [], fs)
+        l_ = me.uv_layers.new(name='UVMap')
+        for lp in me.loops:
+            l_.data[lp.index].uv = uv[lp.vertex_index]
+        me.materials.append(mat(m))
+        ob = bpy.data.objects.new('m', me)
+        bpy.context.scene.collection.objects.link(ob)
+        return ob
+    # ---- the roof: a soffit rising outwards with its ribs, two bands of panels leaning out, a lip
+    def ring(prof, m, seg=2.4):
+        """Profile [(out from the column lines, z)...] swept round the roof, facing out and down;
+        its picture is one panel, `seg` metres long and as high as the band."""
+        V, F_, U = [], [], []
+        for (ox, oy, ex, ey) in ((-1, -1, 1, -1), (1, -1, 1, 1), (1, 1, -1, 1), (-1, 1, -1, -1)):
+            for (o0, z0), (o1, z1) in zip(prof, prof[1:]):
+                P = [(ox * (CX + o0), oy * (CY + o0), z0), (ex * (CX + o0), ey * (CY + o0), z0), (ex * (CX + o1), ey * (CY + o1), z1), (ox * (CX + o1), oy * (CY + o1), z1)]
+                n = max(1, round(math.dist(P[0], P[1]) / seg))
+                F_.append(tuple(range(len(V), len(V) + 4)))
+                V += P
+                U += [(0, 0), (n, 0), (n, 1), (0, 1)]
+        quads_uv(V, F_, m, U)
+    slab(rect(-CX - 0.4, -CY - 0.4, CX + 0.4, CY + 0.4), CT + 0.45, CT + 0.6, 'asm_panel')
+    ring([(0.4, CT + 0.45), (4.6, CT + 1.9)], 'asm_panel')
+    ring([(4.6, CT + 1.9), (4.9, CT + 1.75)], 'asm_panel')
+    ring([(4.9, CT + 1.75), (5.3, CT + 3.55)], 'asm_fascia')
+    ring([(5.3, CT + 3.55), (4.95, CT + 3.62), (4.95, CT + 3.8), (5.35, CT + 3.86)], 'paint_dark')
+    ring([(5.35, CT + 3.86), (5.75, CT + 5.7)], 'asm_fascia')
+    ring([(5.75, CT + 5.7), (6.15, CT + 5.78), (6.2, CT + 6.15), (5.6, CT + 6.2), (5.4, CT + 5.4), (4.6, CT + 5.4)], 'asm_panel')
+    slab(rect(-CX - 4.8, -CY - 4.8, CX + 4.8, CY + 4.8), CT + 5.2, CT + 5.4, 'asm_roof')
+    rb = Bat('asm_panel')
+    for s in (-1, 1):  # ribs of the soffit, from the wall to its edge
+        for x in fr + [(a + b) / 2 for a, b in zip(fr, fr[1:])]:
+            rb.beam((x, s * HY, CT + 0.3), (x, s * (CY + 0.4), CT + 0.3), 0.4, 0.5, -0.06)
+            rb.beam((x, s * (CY + 0.4), CT + 0.3), (x * 1.01, s * (CY + 4.6), CT + 1.75), 0.4, 0.5, -0.06)
+        for k in range(11):
+            y = CY * (-1 + 2 * k / 10)
+            rb.beam((s * HX, y, CT + 0.3), (s * (CX + 0.4), y, CT + 0.3), 0.4, 0.5, -0.06)
+            rb.beam((s * (CX + 0.4), y, CT + 0.3), (s * (CX + 4.6), y * 1.01, CT + 1.75), 0.4, 0.5, -0.06)
+    rb.done()
+    # ---- the drum (a white skirt with a row of openings) and the copper dome on sixteen ribs
+    T = CT + 5.4
+    M = 64
+    def turn(prof, m, uv=None, n=M):
+        vs = [(r * math.cos(2 * PI * j / n), r * math.sin(2 * PI * j / n), z) for r, z in prof for j in range(n + 1)]
+        fs = [(i * (n + 1) + j, i * (n + 1) + j + 1, (i + 1) * (n + 1) + j + 1, (i + 1) * (n + 1) + j) for i in range(len(prof) - 1) for j in range(n)]
+        if not uv:
+            return poly_mesh(vs, fs, m)
+        return quads_uv(vs, fs, m, uv)
+    turn([(33.2, T - 0.2), (33.0, T + 0.5), (31.9, T + 2.0), (31.6, T + 2.1)], 'asm_panel')
+    turn([(31.6, T + 1.9), (31.6, T + 3.6)], 'paint_dark')
+    for j in range(M):
+        a = 2 * PI * (j + 0.5) / M
+        st.box((1.5, 0.5, 1.6), (31.75 * math.cos(a), 31.75 * math.sin(a), T + 2.85), (0, 0, a + PI / 2), -0.04)
+    turn([(31.5, T + 3.5), (32.3, T + 3.55), (32.4, T + 4.1), (31.4, T + 4.3)], 'asm_panel')
+    zb, H, RD, prof, uv, arcl = T + 4.2, 20.0, 31.6, [], [], 0.0
+    K = 18
+    for i in range(K + 1):
+        r = RD * math.cos(PI / 2 * i / K) if i < K else 0.05
+        prof.append((r, zb + H * (1 - (r / RD) ** 2) ** 0.56))
+    for i, (r, z) in enumerate(prof):
+        arcl += math.dist(prof[i], prof[i - 1]) if i else 0
+        uv += [(j * 2 * PI * RD / M / 3.1, arcl / 4.0) for j in range(M + 1)]
+    turn(prof, 'asm_copper', uv)
+    cb = Bat('asm_rib')
+    for j in range(16):
+        a = 2 * PI * (j + 0.5) / 16
+        p = [((r + 0.03) * math.cos(a), (r + 0.03) * math.sin(a), z + 0.06) for r, z in prof[:-1]]
+        for q0, q1 in zip(p, p[1:]):
+            cb.beam(q0, q1, 0.3, 0.16)
+    cb.rod((0, 0, zb + H - 0.1), (0, 0, zb + H + 0.5), 1.5, 16, r2=1.2)
+    cb.rod((0, 0, zb + H + 0.4), (0, 0, zb + H + 3.0), 0.07, 6)
+    cb.done()
+    # ---- the front: driving ramps up both sides, the platform, the great stairs
+    sb = Bat('asm_pave')
+    for s in (-1, 1):
+        x0, x1 = s * 81.3, s * 31.0
+        q = [(x0, -61.4, 0.02), (x1, -61.4, F), (x1, -73.5, F), (x0, -73.5, 0.02)]
+        f = [(0, 1, 2, 3)] if s < 0 else [(3, 2, 1, 0)]
+        poly_mesh(q + [(x, y, -0.4) for x, y, z in q], f + ([(4, 7, 6, 5), (0, 3, 7, 4), (3, 2, 6, 7), (2, 1, 5, 6), (1, 0, 4, 5)]), 'asm_pave')
+        n = 40
+        for k in range(n):
+            a, b = x0 + (x1 - x0) * k / n, x0 + (x1 - x0) * (k + 1) / n
+            stand(min(a, b), max(a, b), -73.5, -61.4, F * (k + 0.5) / n)
+        for h, w, t in ((0.4, 0.35, -0.05), (0.86, 0.45, -0.12)):  # the parapet and its coping
+            st.beam((x0, -73.35, 0.02 + h), (x1, -73.35, F + h), w, 0.8 if h < 0.5 else 0.12, t)
+        collider((x0 + x1) / 2, -73.4, abs(x0 - x1) / 2, 0.18, 3.0)
+    # (the drive runs through under the platform: 9.3 m wide, 3.4 m high)
+    slab(rect(-31.0, -73.55, 31.0, -61.4), 0, F, 'asm_pave')
+    slab(rect(-31.0, -83.0, 31.0, -73.5), 3.4, F, 'asm_pave')
+    slab(rect(-31.0, -83.4, 31.0, -82.9), 0, F, 'asm_stone')
+    stand(-31.0, 31.0, -73.55, -61.4, F)
+    stand(-31.0, 31.0, -83.0, -73.55, F, True)
+    for k in range(7):
+        box((0.5, 0.3, 0.06), (-24 + 8 * k, -78.2, 3.37), 'emit_warm', 0)
+    flight(sb, R, -23.4, 23.4, -82.9, 0.0, F, -1, 30, 0.45)
+    for s in (-1, 1):
+        xa, xb = s * 23.7, s * 31.0
+        x = (xa + xb) / 2
+        st.box((abs(xb - xa), 13.4, 1.5), (x, -89.6, 0.75), tint=-0.04)      # the low blocks either side of the steps
+        st.box((abs(xb - xa) + 0.3, 13.7, 0.25), (x, -89.6, 1.6), tint=-0.1)
+        collider(x, -89.6, abs(xb - xa) / 2, 6.7, 1.7)
+        st.box((abs(xb - xa), 0.35, 0.9), (x, -82.7, F + 0.45), tint=-0.03)
+        collider(x, -82.7, abs(xb - xa) / 2, 0.2, F + 0.95)
+    for x in (-7.8, 7.8):  # handrails down the steps
+        dk.beam((x, -82.6, F + 0.9), (x, -95.6, 1.05), 0.06, 0.06)
+        for k in range(8):
+            u = k / 7
+            dk.rod((x, -82.6 - 13 * u, (F - 0.1) * (1 - u)), (x, -82.6 - 13 * u, F + 0.9 - (F - 0.15) * u), 0.03, 6)
+    # ---- steps at both ends, the visitors' porch at the back
+    for s in (-1, 1):
+        with Group() as g:
+            b2 = Bat('asm_pave')
+            n = 30
+            for k in range(n + 26):
+                zt = F - F / n * (k + 1)
+                for q in range(15):
+                    b2.box((24.8 / 15 - 0.01, 0.55, 0.9), (-12.4 + (q + 0.5) * 24.8 / 15, -0.53 * (k + 0.5), zt - 0.45), tint=-0.05 - 0.12 * R())
+                xa = PX + 0.53 * k
+                stand(min(s * xa, s * (xa + 0.53)), max(s * xa, s * (xa + 0.53)), -12.4, 12.4, zt)
+            b2.done()
+        g.move(s * PI / 2, (s * PX, 0, 0))
+        for y in (-12.8, 12.8):
+            for x0, top in ((0.0, 5.4), (8.1, 2.7), (16.2, 0.1), (23.4, -2.2)):  # the cheeks go down with them
+                w = min(8.1, 29.7 - x0)
+                st.box((w - 0.01, 0.7, top + DEEP), (s * (PX + x0 + w / 2), y, (top - DEEP) / 2), tint=-0.06)
+                st.box((w - 0.01, 0.84, 0.14), (s * (PX + x0 + w / 2), y, top + 0.07), tint=-0.12)
+            collider(s * (PX + 14.8), y, 14.8, 0.35, 3.0)
+    box((39.4, 12.4, 0.7), (7.3, 71.6, 4.55), 'asm_panel', 0.05)
+    box((39.0, 0.1, 3.9), (7.3, 61.75, 2.1), 'glass', 0)
+    for k in range(9):
+        dk.box((0.16, 0.2, 4.1), (-12.2 + 39 * k / 8, 61.85, 2.1))
+    for x in (-10.5, 1.4, 13.2, 25.1):
+        cyl(0.42, 4.2, (x, 76.2, 2.1), 'asm_stone', 16)
+        collider(x, 76.2, 0.45, 0.45, 4.2)
+    n = 42  # the steps down from the porch
+    for k in range(n):
+        y0, zt = 79.5 + 0.36 * k, -0.155 * (k + 1)
+        sb.box((24.0, 0.37, 0.8), (7.5, y0 + 0.18, zt - 0.4), tint=-0.05 - 0.1 * R())
+        stand(-4.5, 19.5, y0, y0 + 0.36, zt)
+    for x in (-4.9, 19.9):
+        sb.beam((x, 79.5, -0.1), (x, 79.5 + 0.36 * n, -0.1 - 0.155 * n), 0.7, 1.0, -0.1)
+        collider(x, 79.5 + 0.18 * n, 0.35, 0.18 * n, 1.0)
+    for b in (st, dk, gl, sb):
+        b.done()
+    export('assembly', split=5.2, level=-DEEP - 0.05, floor=lambda f, m: {'asm_stone': 0.5, 'asm_panel': 0.55, 'asm_screen': 0.7, 'asm_copper': 0.75, 'asm_pave': 0.55}.get(m), keep=('asm_pave', 'asm_roof', 'asm_screen', 'asm_copper', 'asm_panel'))
+
+
+BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak, 'assembly': assembly}
 
 if __name__ == '__main__':
     for name, f in BUILD.items():
