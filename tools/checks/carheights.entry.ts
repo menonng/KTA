@@ -87,20 +87,24 @@ export async function run(web: string) {
     const k = key(at[i * 6], at[i * 6 + 1]);
     if (!want.has(k)) want.set(k, []);
   }
-  const tri: number[] = [];
+  const tri: number[] = [], low: number[] = [];
+  const under0 = new Map<number, number[]>();
   const add = (pos: ArrayLike<number>, idx: ArrayLike<number> | null, m: number) => {
     for (let i = 0; i < m; i += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => (idx ? idx[i + k] : i + k) * 3);
       const x0 = pos[a], z0 = pos[a + 2], ux = pos[b] - x0, uz = pos[b + 2] - z0, vx = pos[c] - x0, vz = pos[c + 2] - z0;
       // (facing up)
       const up = uz * vx - ux * vz;
-      if (up < 1e-4) continue;
+      const down = up < -1e-4;
+      if (up < 1e-4 && !down) continue;
       const lx = Math.min(x0, pos[b], pos[c]), hx = Math.max(x0, pos[b], pos[c]), lz = Math.min(z0, pos[b + 2], pos[c + 2]), hz = Math.max(z0, pos[b + 2], pos[c + 2]);
       let t = -1;
       for (let x = Math.floor(lx / C); x <= Math.floor(hx / C); x++) for (let z = Math.floor(lz / C); z <= Math.floor(hz / C); z++) {
-        const l = want.get(x * 100003 + z);
-        if (!l) continue;
-        if (t < 0) (t = tri.length), tri.push(x0, pos[a + 1], z0, pos[b], pos[b + 1], pos[b + 2], pos[c], pos[c + 1], pos[c + 2]);
+        const q = x * 100003 + z;
+        if (!want.has(q)) continue;
+        if (down && !under0.has(q)) under0.set(q, []);
+        const l = (down ? under0 : want).get(q)!, into = down ? low : tri;
+        if (t < 0) (t = into.length), into.push(x0, pos[a + 1], z0, pos[b], pos[b + 1], pos[b + 2], pos[c], pos[c + 1], pos[c + 2]);
         l.push(t);
       }
     }
@@ -121,9 +125,10 @@ export async function run(web: string) {
 
   // ---- compare
   /** The drawn surface nearest height `y` at (x, z). */
-  const under = (x: number, z: number, y: number) => {
+  const under = (x: number, z: number, y: number, index = want, tri_ = tri) => {
+    const tri = tri_;
     let best = NaN;
-    for (const t of want.get(key(x, z)) ?? []) {
+    for (const t of index.get(key(x, z)) ?? []) {
       const ux = tri[t + 3] - tri[t], uz = tri[t + 5] - tri[t + 2], vx = tri[t + 6] - tri[t], vz = tri[t + 8] - tri[t + 2], d = ux * vz - uz * vx, px = x - tri[t], pz = z - tri[t + 2];
       const a = (px * vz - pz * vx) / d, b = (ux * pz - uz * px) / d;
       if (a < -0.02 || b < -0.02 || a + b > 1.02) continue;
@@ -182,8 +187,21 @@ export async function run(web: string) {
       console.log(`  ${WHAT[w]} ${w < 2 ? lanes[id].way : id} ${x.toFixed(0)}, ${z.toFixed(0)} (${s.toFixed(0)}) car ${y.toFixed(2)} surface ${h.toFixed(2)} bed ${beds[i].toFixed(1)}`);
     }
   }
+  // Over an open channel a road off the ground has an underside, or the cars show through it.
+  let bare = 0;
+  const holes = new Map<number, string>();
+  for (const i of look) {
+    const [x, z, y, w, id] = at.slice(i * 6, i * 6 + 5);
+    if (Number.isNaN(beds[i]) || y < beds[i] + 1.5 || w === 2 || !lanes[id].ys || river.ways.has(lanes[id].way)) continue;
+    const u = under(x, z, y - 0.8, under0, low);
+    if (u < y && u > y - 2.5) continue;
+    bare++;
+    if (!holes.has(lanes[id].way)) holes.set(lanes[id].way, `no underside: way ${lanes[id].way} at ${x.toFixed(1)}, ${z.toFixed(1)}, car ${y.toFixed(2)}, nearest ${u.toFixed(2)}`);
+  }
+  for (const l of holes.values()) console.log(l);
+  console.log(`${bare} points over an open channel with no underside (${holes.size} ways)`);
   const list = [...seen.values()].sort((a, b) => b.worst - a.worst);
   for (const e of list.slice(0, +(process.env.LIST ?? 40))) console.log(`${e.line}  [${e.n}]`);
   console.log(`${lanes.length} lanes; off the surface by over ${OFF} m: lanes ${bad[0]} of ${all[0]}, ways on ${bad[1]} of ${all[1]}, parked ${bad[2]} of ${all[2]} looked at (${list.length} places)`);
-  process.exit(bad.some((b) => b) ? 1 : 0);
+  process.exit(bare || bad.some((b) => b) ? 1 : 0);
 }

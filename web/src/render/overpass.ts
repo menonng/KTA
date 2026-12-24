@@ -20,6 +20,7 @@ import { applyChannelMask, channelSource, setChannelHook } from './streetstyle';
 
 type Game = {
   stream_heights(xz: Float32Array, stairs: boolean): Float32Array;
+  stream_void(x: number, z: number): boolean;
   road_levels(): Float32Array;
   road_count(): number;
   level_walls(): Float32Array;
@@ -541,7 +542,7 @@ export class Overpass {
         }
         continue;
       }
-      this.flanks(p, off, W, cellOf, (wi, x, z, y, tol) => beside(wi, x, z, y, tol) || (Math.abs(y) < tol && atGrade(x, z)), under, (x, z) => (uses.get(vkey(x, z)) ?? 0) < 2, (wi, x, z, y) => beside(wi, x, z, y, 0.6));
+      this.flanks(p, off, W, cellOf, (wi, x, z, y, tol) => beside(wi, x, z, y, tol) || (Math.abs(y) < tol && atGrade(x, z)), under, (x, z) => (uses.get(vkey(x, z)) ?? 0) < 2, (wi, x, z, y) => beside(wi, x, z, y, 0.6), (x, z) => game.stream_void(x, z));
       // cuttings: the ground cut away over the open part, a slab under a street crossing over
       for (let k = 0; k + 1 < n; k++) {
         const L = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]);
@@ -614,14 +615,19 @@ export class Overpass {
     under: (wi: number, x: number, z: number, y: number, ux: number, uz: number) => boolean,
     loose: (x: number, z: number) => boolean,
     sunk: (wi: number, x: number, z: number, y: number) => boolean,
+    water: (x: number, z: number) => boolean,
   ) {
     const n = p.x.length;
-    const SOFF = (y: number) => Math.min(DECK_T, y - 0.5);
+    // (over an open channel nothing is under a low ramp either: a slab there too, or it is a hollow
+    // box, and whoever is down there sees the cars through it)
+    const wet = p.x.map((_, k) => [0, W, -W].some((o) => water(...off(k, o))));
+    const SOFF = (k: number) => (wet[k] ? DECK_T : Math.min(DECK_T, p.y[k] - 0.5));
     // 0 at grade, 1 embankment, 2 open deck, -1 sunk
     const state: number[] = [];
     for (let k = 0; k + 1 < n; k++) {
       const y = (p.y[k] + p.y[k + 1]) / 2;
       let s = y >= OPEN ? 2 : y > 0.05 ? 1 : y < -0.03 ? -1 : 0;
+      if (y > -1 && (wet[k] || wet[k + 1])) s = 2;
       if (s === 1 && y > 2.2) {
         const l = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]) || 1;
         const ux = (p.x[k + 1] - p.x[k]) / l, uz = (p.z[k + 1] - p.z[k]) / l;
@@ -669,7 +675,7 @@ export class Overpass {
           G.idx.push(i0, i1, i2, i0, i2, i3);
         };
         if (s > 0) {
-          face(s === 2 ? c.deck : c.retain, W, h0 + 0.03, h1 + 0.03, s === 2 ? h0 - SOFF(h0) : -ROOT, s === 2 ? h1 - SOFF(h1) : -ROOT, 1);
+          face(s === 2 ? c.deck : c.retain, W, h0 + 0.03, h1 + 0.03, s === 2 ? h0 - SOFF(k) : -ROOT, s === 2 ? h1 - SOFF(k + 1) : -ROOT, 1);
           // the shoulder out to the face, unless another carriageway carries on there
           const [m0, m1] = pair(p.half + 0.4);
           if (!beside(p.wi, (m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2, (h0 + h1) / 2, 0.6)) {
@@ -694,21 +700,21 @@ export class Overpass {
       if (s === 2) {
         const [ax, az] = off(k, W), [bx, bz] = off(k, -W), [cx, cz] = off(k + 1, W), [dx, dz] = off(k + 1, -W);
         // (as the tunnels' roofs: neighbouring decks' slabs overlap)
-        const ply = (p.wi % 5) * 0.006, y0 = h0 - SOFF(h0) + ply, y1 = h1 - SOFF(h1) + ply;
+        const ply = (p.wi % 5) * 0.006, y0 = h0 - SOFF(k) + ply, y1 = h1 - SOFF(k + 1) + ply;
         strip(c.deck, [ax, cx], [y0, y1], [az, cz], [bx, dx], [y0, y1], [bz, dz], () => [0, -1, 0], 4, 4);
         this.stats.decks++;
       }
       // the abutment where the open deck meets its embankment
       const nx = state[k + 1];
-      if (s === 2 && nx === 1) across(k + 1, h1 - SOFF(h1), -ROOT, -1);
-      else if (s === 1 && nx === 2) across(k + 1, h1 - SOFF(h1), -ROOT, 1);
+      if (s === 2 && nx === 1) across(k + 1, h1 - SOFF(k + 1), -ROOT, -1);
+      else if (s === 1 && nx === 2) across(k + 1, h1 - SOFF(k + 1), -ROOT, 1);
     }
     // ends the map leaves loose
     for (const [k, dir] of [[0, -1], [n - 1, 1]] as const) {
       const y = p.y[k];
       if (y < 0.3 || !loose(p.x[k], p.z[k])) continue;
       const open = state[k ? n - 2 : 0] === 2;
-      across(k, y + 0.03, open ? y - SOFF(y) : -ROOT, dir);
+      across(k, y + 0.03, open ? y - SOFF(k) : -ROOT, dir);
       this.stats.ends++;
     }
   }
