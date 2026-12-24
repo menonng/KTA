@@ -237,6 +237,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 남은 것: 골목 주차 차량 충돌 0.091/km(2026-12-24)
 - 건물 밑으로 지나는 길(2026-12-23, 문서 (99), 코어 `passage.rs`, `render/passages.ts`, 데이터 도구 `--patch-passages`): 타일의 `passages` 42곳이 길 위 3.8 m(낙원상가 4.6 m) 위에 위층을 덮고, 통로 양쪽 부분과 받침 하나를 같이 씁니다. 다른 막힌 길은 윤곽을 자르거나 진입로를 벽 앞에서 끝냈습니다. 검사 `examples/passages`(low 0), `lanecheck`의 service 줄(막힌 단면 0이어야 함), `spans`. 끄기 `?nopassages`, 디버그 `__kta.passages`.
 - 골목 주차(2026-12-24, 문서 (108), 코어 `props.rs` `place_parking`)는 자리마다 그 자리 좌표로 제비를 뽑고(`place_key`), 벽·전주·다른 차와 함께 2.8 m(`PASS_LANE`)를 남기지 못하면 벽 쪽으로 붙이거나 비웁니다. 대수는 `PARK_MAIN`·`PARK_OTHER`로 조절합니다. **거리에 새 물체를 놓을 때 도로·건물 번호로 난수를 뽑지 않습니다**(`road_key`·`place_key`를 씁니다). `lanecheck`를 그냥 돌린 결과와 `ORDER=back`의 결과가 같아야 합니다
+- 타일이 바뀐 가지를 병합하면 `git diff`로 고치려던 타일만 바뀌었는지 봅니다. 다른 가지가 옛 자료로 패치를 다시 돌리면 홍대입구 출구처럼 되돌아갑니다(2026-12-24)
 - 역 출구가 벽에 막혔는지는 `examples/exitwalk`(막힌 곳 0이어야 함)로 봅니다. 타일의 건물을 고치면 `--patch-buildings` → `--patch-roadclear` → `--patch-passages` 뒤에 `kta-datatool --patch-mouths <타일 폴더> seoul`을 돌립니다(두 번째 실행은 0개)
 - **코어 좌표는 32비트 실수입니다.** `resolve_circle` 같은 코어 호출의 결과를 입력과 비교할 때는 `Math.fround(x)`와 비교합니다. 그냥 비교하면 원점에서 2 km 넘게 떨어진 곳에서 왕복 오차(0.1~1 mm)가 '벽에 밀림'으로 읽혀, 빈 공간에서 차가 계속 부딪혔습니다(2026-12-19 고침, 문서 (78))
 - `geom::closest_on_segment`의 두 번째 값은 거리가 아니라 선분 위 위치(0~1)입니다. 거리는 돌려받은 점으로 따로 잽니다
@@ -261,7 +262,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 하천 (2026-12-23, 코어 `channel.rs`, `web/src/render/streams.ts`, `web/public/data/seoul.streams.json`, 문서 (102))
 - 도림천·불광천·홍제천·안양천 17.8 km가 거리보다 낮게 파여 있고 산책로와 계단으로 걸어 내려갑니다. **타일이나 역 출구를 바꾸면 `examples/stream_dump` → `tools/world/streams_geo.py` → `examples/streamcheck <타일 폴더> seoul web/public/data/seoul.streams.json`(물길 안 건물 0) → `examples/levelwalk`를 다시 돌립니다.** 검사 도구는 하천을 기본으로 불러옵니다(`STREAMS=off`로 끔). 끄기 `?nostreams`, 디버그 `__kta.streams.stats/buildNow`
-- 남은 것: 샛강·구파발천·창릉천·난지천·안양천 하구, 다시 오르지 못하는 계단 1곳(-3581, 4827), 신도림역 임시 상자가 물길 바닥에 닿는 곳. 홍제천·불광천은 브라우저 화면으로 보지 못했습니다
+- 샛강·구파발천·창릉천·난지천은 2026-12-24에 넣었습니다. 남은 것: 안양천 하구, 다시 오르지 못하는 계단 1곳(-3581, 4827), 신도림역 임시 상자가 물길 바닥에 닿는 곳. 홍제천·불광천은 브라우저 화면으로 보지 못했습니다
 
 ### 깨지는 유리 (2026-12-10 반영분의 나머지, `web/src/play/glass.ts` `KINDS`, `render/world.ts`의 `// [glass damage]`, `audio/glass.ts`, `tools/sfx/glass.py`)
 - 유리 다섯 종류(일반 판유리·강화·접합·망입·방범 접합)가 표 하나로 강도와 깨지는 모양을 정합니다. 건물 창·상점 정면, 스크린도어, 열차 옆 창, 차 유리에 적용됐습니다. 디버그: `__kta.glass.hit/probe/samples/blast/carShot/carCrash/stats/repairAll`
@@ -275,6 +276,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 밤 풍경·최상 화질 (2026-12-10 반영분의 나머지, `web/src/render/nightlight.ts`, `carlights.ts`, `post-ultra.ts`, `settings.ts`의 `CUSTOM`·`guessGpu`)
 - 밤에는 창(시각별 켜짐 비율 `uNightMix`)·간판·점포 앞·가로등·차 전조등이 빛을 냅니다. 하늘과 주변광은 더 올리지 않았습니다. 창 켜짐 비율은 실측이 아닌 추정입니다
+- 높음·최상의 낮 노출과 그늘 톤은 `render/tonecurve.ts`의 `TONE` 표 하나에서 나옵니다(2026-12-24, 문서 (105)). 끄기 `?qo=tone:false`
 - 고사양 카드(RX 9070 XT 등)는 자동으로 최상을 고릅니다. 화면이 이상하면 설정 화면의 '항목별 설정'이나 `?qo=taa:false,gtao:false`로 하나씩 꺼서 범인을 찾습니다(`?quality`가 주소에 있으면 사용자 지정은 적용되지 않습니다)
 - 그래픽 설정(2026-12-19, 문서 (79)): 네 단계는 프리셋이고, 설정 화면 '항목별 설정'에서 `QualitySpec` 필드 43개를 하나씩 정합니다(`settings.ts` `CUSTOM` 표: 묶음·이름·고를 값, 저장은 `settings.custom`, 옛 `techOff`는 읽을 때 옮김). 적용하면 다시 불러오고 `Q`에 덮어씁니다(`customized`). 컨텍스트를 잃어 한 단계 내린 시작에서는 쓰지 않습니다. **새 품질 필드를 만들면 `CUSTOM`에 한 줄 더합니다.** 디버그 `__kta.Q`
 - 최상 창 너머 실내(2026-12-19, 문서 (80)): `render/interiors-ultra.ts`가 외벽 `kRoom`을 구운 방 24종(`tools/interiors`, `web/public/textures/interiors`, 8.6 MiB, GPU 16 MB, 첫 프레임 뒤 받음)의 깊이 따라가기로 바꿉니다. 품질 필드 `interiors`(최상만 1, `#define KTA_INTERIOR`, 0이면 예전 그대로), 끄기 `?qo=interiors:0`, 디버그 `__kta.roomHQ()`. 방을 더하면 `rooms.js` 순서와 `ROOM_IDS`를 함께 고치고 `node tools/interiors/bake.mjs <작업 폴더> --samples 64`로 다시 굽습니다(포트 5196 정적 서버). 간판 지도 바이트는 아래 세 비트가 계획 번호, 위 비트가 세부 업종입니다(`planOf`). 남은 것: 가게 유리를 가까이 비스듬히 보면 가구가 끌림, 사람 없음
