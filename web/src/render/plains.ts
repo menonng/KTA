@@ -16,6 +16,7 @@ import { CAR_TYPES, paintFor } from './cars';
 import { Acc, noise, tileUV } from './complexes';
 import { sharedMat } from './grounds';
 import { decodeGround, PLAIN_CELL as CELL, PLAIN_N as N } from './parkground';
+import { clearOverStream, overStream } from './streamclear';
 import { forestTrees, groundMesh, parkGround, tileFilter, woods, type GroundOpt } from './parks';
 import { vegGround } from './seasonveg';
 import { snowTop } from './topsnow';
@@ -273,6 +274,8 @@ export class Plains {
     group.name = `surface:plain${b.bi},${b.bj}`;
     group.matrixAutoUpdate = false;
     yield;
+    // (the streams' channels are open: nothing lies or stands over them)
+    const wet = yield* clearOverStream(this.d.game, cls, N, CELL, b.x0, b.z0);
     if (cls.some((c) => c > 0)) group.add(groundMesh(cls, b.x0, b.z0, ground()));
     yield;
     const at = (x: number, z: number) => {
@@ -286,7 +289,7 @@ export class Plains {
     const obj = new Acc(), line = new Acc(), solid: number[] = [], cars: CarInst[] = [];
     let n = 0;
     for (let k = 0; k < b.o.length; k += LEN[b.o[k]] ?? 6) {
-      this.item(b.o.slice(k, k + 6), obj, line, solid, cars);
+      if (!wet || !overStream(this.d.game, [b.o[k + 1], b.o[k + 2]])[0]) this.item(b.o.slice(k, k + 6), obj, line, solid, cars);
       if (++n % 24 === 0) yield;
     }
     for (let k = 0; k < trees.length; k += 4) solid.push(trees[k], trees[k + 1], 0, 0.2, 0.2, 3);

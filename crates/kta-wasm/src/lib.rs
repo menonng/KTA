@@ -1029,6 +1029,17 @@ impl Game {
         self.w.map.streams.as_ref().is_some_and(|c| c.void([x, z]))
     }
 
+    /// The trees on the floor of the wide valleys: x, z, height, kind (0 willow, 1 poplar), 0..1 each.
+    pub fn stream_trees(&self) -> Vec<f32> {
+        self.w.map.streams.iter().flat_map(|c| c.trees.iter().flatten().copied()).collect()
+    }
+
+    /// For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
+    pub fn stream_over(&self, xz: &[f32], pad: f32) -> Vec<u8> {
+        let c = self.w.map.streams.as_ref();
+        xz.chunks_exact(2).map(|p| c.is_some_and(|c| c.in_opening([p[0], p[1]], -pad)) as u8).collect()
+    }
+
     /// Depth of the stream's water at (x, z) (0: dry, or no stream).
     pub fn stream_wade(&self, x: f32, z: f32) -> f32 {
         self.w.map.streams.as_ref().map_or(0.0, |c| c.wade([x, z], self.w.map.land.as_deref()))

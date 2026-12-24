@@ -1173,7 +1173,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     void streamsP.then(async (d) => {
       if (!d) return;
       const { Streams } = await import('./render/streams');
-      const s = new Streams(game, d.flat, d.names, (o) => lms.onModel?.(o as THREE.Group));
+      const s = new Streams(game, d.flat, d.names, { uTop: env.uniforms.uTop, uHorizon: env.uniforms.uHorizon }, (o) => lms.onModel?.(o as THREE.Group));
       mapLayers.addStreams(s.waterLines());
       s.redraw = op.attach(s);
       scene.add(s.group);
