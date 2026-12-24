@@ -5,6 +5,8 @@
 //
 // views.json: [{ n: name, s: station, l: line, w: 'platform' | 'concourse', e: [x, up, z], t: [...], fov }],
 // eye and target in the box's own axes; { at: [x, floor y, z, yaw] } instead of s, l, w: any place (passages); { street: 1 } looks at the station's nearest exit instead.
+// { world: 1 }: eye and target as they are, in map metres. PLANS=hongik,…: these stations in their planned shape
+// (planpics.entry.ts with VIEWS=<folder> writes the views it takes itself as <folder>/<key>.json, to use here).
 // QUAL=ultra|high|..., AGAIN=1 (take pictures that are there already), PORT=5267.
 // Each line: draw calls, triangles, programs, textures, ms to build the halls in view.
 import http from 'node:http';
@@ -41,7 +43,7 @@ try {
   const page = await b.newPage({ viewport: { width: 1600, height: 900 } });
   page.on('pageerror', (e) => say('ERR', String(e).slice(0, 500)));
   page.on('console', (m) => { if (m.type() === 'error') say('CON', m.text().slice(0, 700)); });
-  await page.goto(`http://127.0.0.1:${port}/?quality=${process.env.QUAL ?? 'ultra'}&tc=${TC ?? ''}`);
+  await page.goto(`http://127.0.0.1:${port}/?quality=${process.env.QUAL ?? 'ultra'}&tc=${TC ?? ''}&plans=${process.env.PLANS ?? ''}`);
   await page.waitForFunction(() => window.ready || window.err, null, { timeout: 250000, polling: 300 });
   const err = await page.evaluate(() => window.err); if (err) throw new Error(err);
   say('ready', JSON.stringify(await page.evaluate(() => window.T)));

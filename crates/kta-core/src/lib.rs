@@ -262,6 +262,7 @@ impl WorldBoot {
     pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<WorldBoot, data::ParseError> {
         let s = prof::span("0 parse");
         let mut map = data::parse(bytes)?;
+        subway::learn_exit_signs(&mut map);
         drop(s);
         let s = prof::span("0 lift+settle");
         subway::strip_above_buildings(&mut map);
@@ -333,6 +334,7 @@ impl WorldBoot {
         match self.stage {
             0 => {
                 let s = prof::span("0 chunks+zones+styles");
+                subway::hang_exit_signs(&mut self.map);
                 self.chunk_plan = mesh::plan_chunks(&self.map, 96.0);
                 self.zones = mesh::zones(&self.map);
                 self.styles = facade::styles(&self.map, &self.zones);

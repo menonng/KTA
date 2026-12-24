@@ -1916,6 +1916,24 @@ impl Underground {
                 put(14.0, &v);
             }
         }
+        // (and over the slanting ends between a stair's foot or head and the floor it does not
+        // meet squarely, level with that floor's)
+        for (own, floors) in &b.runs {
+            let Some(stair) = b.pieces.iter().find(|p| own.contains(&p.space)).map(|p| p.stair) else { continue };
+            for &i in own.iter().filter(|i| b.aprons.contains(i)) {
+                let s = &self.spaces[i];
+                let Some(f) = plan.floors.iter().enumerate().filter(|(n, _)| floors.contains(&b.floors[*n])).map(|(_, f)| f).min_by(|p, q| (p.y_at(s.c) - s.y0).abs().total_cmp(&(q.y_at(s.c) - s.y0).abs())) else { continue };
+                let q = s.corners();
+                if q.iter().all(|p| in_ring(&f.outline, *p)) {
+                    continue;
+                }
+                let mut v = vec![stair as f32];
+                for k in [0, 1, 2, 0, 2, 3] {
+                    v.extend_from_slice(&[q[k][0], f.y_at(q[k]) + f.clear + 0.01, q[k][1]]);
+                }
+                put(14.0, &v);
+            }
+        }
         out
     }
 
@@ -2000,6 +2018,38 @@ impl Underground {
                 }
             }
         }
+        // the sides of the ways from a floor's edge to the foot or head of a stair that does not
+        // start square on it
+        for (w, &i) in self.walls.chunks(8).zip(&self.wall_of) {
+            let i = i as usize;
+            let Some(n) = b.runs.iter().filter(|_| b.aprons.contains(&i)).find(|r| r.0.contains(&i)).and_then(|r| r.1.iter().filter_map(|f| owner.get(f)).min_by(|p, q| { let d = |n: usize| (plan.floors[n].y_at(self.spaces[i].c) - self.spaces[i].y0).abs(); d(**p).total_cmp(&d(**q)) })) else { continue };
+            let (f, s) = (&plan.floors[*n], &self.spaces[i]);
+            let (a, z) = ([w[0], w[1]], [w[2], w[3]]);
+            let l = dist2(a, z).sqrt().max(1e-3);
+            let mid = [(a[0] + z[0]) * 0.5, (a[1] + z[1]) * 0.5];
+            let left = [(z[1] - a[1]) / l, -(z[0] - a[0]) / l];
+            let own = (s.c[0] - mid[0]) * left[0] + (s.c[1] - mid[1]) * left[1] > 0.0;
+            let (a, z, out) = if own { (a, z, [-left[0], -left[1]]) } else { (z, a, left) };
+            let k = (l / 0.05).ceil().max(1.0) as usize;
+            let g = |t: usize| [a[0] + (z[0] - a[0]) * t as f32 / k as f32, a[1] + (z[1] - a[1]) * t as f32 / k as f32];
+            for j in 0..k {
+                let (c, e) = (g(j), g(j + 1));
+                let m = [(c[0] + e[0]) * 0.5, (c[1] + e[1]) * 0.5];
+                let inner = [m[0] - out[0] * 0.05, m[1] - out[1] * 0.05];
+                if open_air([m[0] + out[0] * 0.05, m[1] + out[1] * 0.05], s.floor(m) + 1.2) || open_air(inner, s.floor(m) + 1.2) {
+                    continue;
+                }
+                let v = |q: P2| [q[0], q[1], s.floor(q), s.floor(q) + f.clear.max(s.clear)];
+                add(&mut runs, *n as f32, 1.0, v(c), v(e));
+            }
+        }
+        // (under the flights that leave over a walker's head)
+        for (i, a, z, ya, yz) in &self.under_walls {
+            if let Some(&n) = owner.get(i) {
+                let f = &plan.floors[n];
+                add(&mut runs, n as f32, 0.0, [a[0], a[1], f.y_at(*a), *ya], [z[0], z[1], f.y_at(*z), *yz]);
+            }
+        }
         for (n, f) in plan.floors.iter().enumerate() {
             let o = self.spaces[b.floors[n]].outline.clone().unwrap();
             // lintels: over each opening, down to the ceiling of what opens there
@@ -2013,6 +2063,23 @@ impl Underground {
                         continue;
                     }
                     let q = [q[0] + out[0] * 0.06, q[1] + out[1] * 0.06];
+                    // (over the foot of a flight, up to where its own ceiling is no lower)
+                    let foot = b.pieces.iter().map(|p| &self.spaces[p.space]).filter(|s| s.y0 != s.y1 && s.contains(q, 0.3) && (s.floor(q) > f.y_at(q) - 0.4 || (s.floor(q) > f.y_at(q) - 2.4 && (s.y0.max(s.y1) - f.y_at(q)).abs() < 0.3)) && s.floor(q) < f.y_at(q) + f.clear).min_by(|s, t| s.floor(q).total_cmp(&t.floor(q)));
+                    if let Some(s) = foot {
+                        let (c, e) = (g(j as f32 / k as f32), g((j + 1) as f32 / k as f32));
+                        let (tc, te) = (f.y_at(c) + f.clear, f.y_at(e) + f.clear);
+                        // (a hand down behind the flight's own wall, which its foot cuts short)
+                        let (wc, we) = ((s.floor(c) + s.clear - 0.3).min(tc), (s.floor(e) + s.clear - 0.3).min(te));
+                        // (or its ceiling is the higher one: the step between them, seen from the flight)
+                        let (hc, he) = (s.floor(c) + s.clear, s.floor(e) + s.clear);
+                        if (s.floor(q) - f.y_at(q)).abs() < 0.4 && hc.min(he) > tc.max(te) + 0.02 {
+                            add(&mut runs, n as f32, 1.0, [e[0], e[1], te, he], [c[0], c[1], tc, hc]);
+                        }
+                        if wc < tc - 0.01 || we < te - 0.01 {
+                            add(&mut runs, n as f32, 1.0, [c[0], c[1], wc, tc], [e[0], e[1], we, te]);
+                        }
+                        continue;
+                    }
                     let way = b.floors.iter().copied().chain(b.pieces.iter().map(|p| p.space)).filter(|&i| i != b.floors[n]).map(|i| &self.spaces[i]).filter(|s| s.contains(q, 0.0) && (s.floor(q) - f.y_at(q)).abs() < 0.4).map(|s| s.floor(q) + s.clear).fold(f32::MIN, f32::max);
                     let top = |p: P2| f.y_at(p) + f.clear;
                     if way > f32::MIN && way < top(q) - 0.05 {
@@ -2048,7 +2115,9 @@ impl Underground {
                 }
                 // its lining, from the ceiling under the floor up to the floor
                 let c = [(w[0][0] + w[2][0]) * 0.5, (w[0][1] + w[2][1]) * 0.5];
-                let low = plan.floors.iter().filter(|g| g.y < f.y - 1.0 && in_ring(&g.outline, c)).map(|g| g.y + g.clear).filter(|y| *y < f.y).fold(f.y - 0.6, f32::min);
+                // (a flight's foot may stand on a floor whose edge lies short of the opening's middle)
+                let ends = [c, [(w[0][0] + w[1][0]) * 0.5, (w[0][1] + w[1][1]) * 0.5], [(w[2][0] + w[3][0]) * 0.5, (w[2][1] + w[3][1]) * 0.5]];
+                let low = plan.floors.iter().filter(|g| g.y < f.y - 1.0 && ends.iter().any(|c| in_ring(&g.outline, *c))).map(|g| g.y + g.clear).filter(|y| *y < f.y).fold(f.y - 0.6, f32::min);
                 let r = turned(w.clone(), true);
                 for (a, z) in ring_edges(&r) {
                     let l = dist2(a, z).sqrt().max(1e-3);

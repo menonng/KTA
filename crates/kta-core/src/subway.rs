@@ -323,6 +323,9 @@ pub struct Underground {
     /// Planned stations' floors between two storeys (their kind is a stair landing's).
     pub(crate) mids: Vec<usize>,
     pub wall_of: Vec<u32>,
+    /// Planned stations' walls under a flight that leaves a floor over their heads: its space, the
+    /// two ends and the flight's underside there.
+    pub under_walls: Vec<(usize, P2, P2, f32, f32)>,
     /// Whose each feature and belt is, while the stations are laid.
     pub(crate) feature_tags: Vec<SpaceTag>,
     pub(crate) belt_tags: Vec<SpaceTag>,
@@ -465,6 +468,7 @@ impl Default for Underground {
             gate_lanes: Vec::new(),
             mids: Vec::new(),
             wall_of: Vec::new(),
+            under_walls: Vec::new(),
             feature_tags: Vec::new(),
             belt_tags: Vec::new(),
         }
@@ -830,6 +834,43 @@ pub fn rects_overlap(a: &Space, b: &Space) -> bool {
         }
     }
     true
+}
+
+/// Where the sign of an exit's number hangs: on the canopy's front fascia, facing who comes along
+/// the pavement (kta-datatool writes them so; web/src/render/entrance.ts has the fascia).
+fn exit_sign_at(e: &Entrance) -> (P2, f32) {
+    let o = ENT_OPEN_LEN * 0.5 + 0.9;
+    ([e.x - e.yaw.sin() * o, e.z - e.yaw.cos() * o], e.yaw + std::f32::consts::PI)
+}
+
+/// Which sign belongs to which exit number, while the exits still stand where the tiles have them.
+pub fn learn_exit_signs(m: &mut MapData) {
+    let mut out: Vec<(u8, u16)> = Vec::new();
+    for e in m.entrances.iter().filter(|e| e.exit_no > 0) {
+        let (p, _) = exit_sign_at(e);
+        for s in m.signs.iter().filter(|s| s.mount == 0 && !s.vertical && (s.y - 3.06).abs() < 0.05 && dist2([s.x, s.z], p) < 0.09) {
+            if !out.contains(&(e.exit_no, s.label)) {
+                out.push((e.exit_no, s.label));
+            }
+        }
+    }
+    m.exit_labels = out;
+}
+
+/// The exit signs hung anew over the exits as they stand now: turned from a neighbour, or moved to
+/// where a station's plan has them (their signs stayed behind and showed their backs).
+pub fn hang_exit_signs(m: &mut MapData) {
+    if m.exit_labels.is_empty() {
+        return;
+    }
+    let MapData { signs, exit_labels, entrances, .. } = m;
+    signs.retain(|s| !exit_labels.iter().any(|q| q.1 == s.label));
+    for e in entrances.iter() {
+        if let Some(&(_, label)) = exit_labels.iter().find(|q| q.0 == e.exit_no) {
+            let (p, yaw) = exit_sign_at(e);
+            signs.push(crate::data::Sign { x: p[0], y: 3.06, z: p[1], yaw, w: 1.9, h: 0.6, label, vertical: false, mount: 0 });
+        }
+    }
 }
 
 /// The map gives where each exit stands; which way its stair runs is estimated from the street.
@@ -3278,6 +3319,38 @@ impl Underground {
         }
         wall_of.resize(walls.len() / 8, self.spaces.len().wrapping_sub(1) as u32);
         self.wall_of = wall_of;
+        // where a planned flight goes out through a floor's wall well over that floor, the wall
+        // goes on under it (it was open down to the floor, a way into the ground)
+        let mut under = Vec::new();
+        for i in (0..self.spaces.len()).filter(|&i| self.planned(i)) {
+            let s = &self.spaces[i];
+            let Some(o) = s.outline.as_deref().filter(|_| s.kind != PLATFORM && s.kind != PLAT_STAIR && s.kind != EXIT_STAIR) else { continue };
+            for (a, b, out) in &o.edges {
+                let n = (dist2(*a, *b).sqrt() / 0.25).ceil().max(1.0) as usize;
+                let at = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+                for k in 0..n {
+                    let (c, m, d) = (at(k as f32 / n as f32), at((k as f32 + 0.5) / n as f32), at((k + 1) as f32 / n as f32));
+                    let y = s.floor(m);
+                    if !o.inside([m[0] - out[0] * 0.05, m[1] - out[1] * 0.05]) {
+                        continue;
+                    }
+                    // (the flight's underside at q: the lowest over the floor by a step or more)
+                    let over = |q: P2| near[i].iter().filter(|&&j| self.planned(j)).map(|&j| &self.spaces[j]).filter(|t| matches!(t.kind, PLAT_STAIR | EXIT_STAIR | LANDING) && t.contains(q, 0.05)).map(|t| t.floor(q) - 0.2).filter(|f| *f > y + 0.3 && *f < y + s.clear).fold(f32::MAX, f32::min);
+                    let q = [m[0] + out[0] * 0.05, m[1] + out[1] * 0.05];
+                    let f = over(q);
+                    if f == f32::MAX || self.joined_near(&near, i, q, y) || !self.stair_through_near(&near, i, q) {
+                        continue;
+                    }
+                    let end = |p: P2| Some(over([p[0] + out[0] * 0.05, p[1] + out[1] * 0.05])).filter(|v| *v < f32::MAX).unwrap_or(f);
+                    let (fc, fd) = (end(c), end(d));
+                    let lv = (s.level as usize).min(1);
+                    segs[lv].push([c, d]);
+                    bands[lv].push([y - 0.05, fc.min(fd)]);
+                    under.push((i, c, d, fc, fd));
+                }
+            }
+        }
+        self.under_walls = under;
         if std::env::var_os("KTA_DEBUG_SLOTS").is_some() {
             eprintln!("slots closed {slots}, walls {}", walls.len() / 8);
         }
