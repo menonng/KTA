@@ -97,6 +97,7 @@ import { BulletFx } from './render/bulletfx';
 import { clearSave, loadSave, writeSave } from './save';
 import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
+import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
 import { HanRiver } from './render/hanriver';
 import { riverDecks } from './render/riverdecks';
@@ -260,6 +261,7 @@ async function boot() {
     loadRegion(here.id),
     fetch(`data/${here.signs ?? `${here.id}.signs.json`}`).then((r) => r.json() as Promise<SignAtlas>),
     font.load().then((f) => document.fonts.add(f)),
+    loadStopNames(here.id),
   ]);
   const tFetched = performance.now();
   const memory = wasm.memory as WebAssembly.Memory;
@@ -923,7 +925,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // out of at the next one (sim/busride.ts). busRide.onTap is the transit card's hook.
   const busStops = (() => {
     const a = game.stops();
-    return Array.from({ length: a.length / 4 }, (_, i) => ({ x: a[i * 4], z: a[i * 4 + 1], name: game.stop_name(i) }));
+    return Array.from({ length: a.length / 4 }, (_, i) => ({ x: a[i * 4], z: a[i * 4 + 1], name: stopName(game, i, a[i * 4], a[i * 4 + 1]) }));
   })();
   let busCardWarm = false;
   const busRide = new BusRide(scene, env.night, traffic, {
@@ -2238,7 +2240,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart, 5 bare island). */
     stops: () => {
       const a = game.stops();
-      return Array.from({ length: a.length / 4 }, (_, i) => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], game.stop_name(i)]);
+      return Array.from({ length: a.length / 4 }, (_, i) => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], stopName(game, i, a[i * 4], a[i * 4 + 1])]);
     },
     groundY: (x: number, z: number) => game.ground_y(x, z),
     /** Street crowd out, pedestrians drawn, moving cars, wanted cars, day of week. */
@@ -2847,6 +2849,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     aboveG = AboveGround.load(game, scene, lms.onModel);
     Object.assign(api, { above: aboveG });
   });
+  // Stations at ground level (render/surfacestation.ts): the concourse over the tracks, platforms' roofs, exits.
+  let surfaceSt: import('./render/surfacestation').SurfaceStations | null = null;
+  void framesDrawn.then(async () => {
+    if (game.surface_stations().length < 3) return;
+    const { SurfaceStations } = await import('./render/surfacestation');
+    surfaceSt = SurfaceStations.load(game, scene, lms.onModel);
+    Object.assign(api, { surfaceStations: surfaceSt });
+  });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
   function collectStats() {
@@ -3380,6 +3390,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     complexes?.update(dt, px, pz);
     sub('sites.complexes');
     aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);
+    surfaceSt?.update(rp ? rp.x : px, rp ? rp.z : pz);
     sub('sites.aboveground');
     fuel?.update(dt, px, pz);
     uses?.update(dt, px, pz, env.night.value);

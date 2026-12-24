@@ -229,7 +229,11 @@ fn main() {
                     }
                 } else {
                     let q = w.resolve_circle(p[0], p[1], r);
-                    by_other += ((q[0] - p[0]).abs() + (q[1] - p[1]).abs() > 0.05) as usize;
+                    let stopped = (q[0] - p[0]).abs() + (q[1] - p[1]).abs() > 0.05;
+                    by_other += stopped as usize;
+                    if stopped && list {
+                        println!("stopped service way ({:.1}, {:.1}) width {:.1} by {} pushed {:?}", p[0], p[1], rd.width, ["parked", "props", "kit props", "walls or other"][cause(p[0], p[1])], [q[0] - p[0], q[1] - p[1]]);
+                    }
                 }
             }
         }

@@ -574,6 +574,10 @@ export class Game {
      */
     strip_cell(cx: number, cz: number, spill: boolean): Uint32Array;
     /**
+     * Stations at ground level (kta_core::surface_station), for render/surfacestation.ts: JSON.
+     */
+    surface_stations(): string;
+    /**
      * Footprints near (x, z) that can be stood on (kta_core::climb): per surface [kind, tag,
      * top, n, x0, z0, ..].
      */
@@ -896,6 +900,7 @@ export interface InitOutput {
     readonly game_street_style_box: (a: number) => [number, number];
     readonly game_street_styles: (a: number) => [number, number];
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_surface_stations: (a: number) => [number, number];
     readonly game_surfaces_near: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
     readonly game_take_fall: (a: number) => number;
