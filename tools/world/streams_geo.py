@@ -53,6 +53,7 @@ STREAMS = [
          axis=22, reach=175, taper=6, rows=SAETGANG, sides=(1,)),  # (올림픽대로 along the south: no way down from it),
     dict(name='구파발천', ways=[545602109], form=1, low=4.0, berm=0.55, water=2.6, groove=0.25, tab=GUPABAL),
     dict(name='창릉천', ways=[461454926], form=1, low=20.0, berm=1.6, water=11.0, groove=0.4, tab=CHANGNEUNG, end=4900),
+    dict(name='난지천', ways=[877766253, 877766252, 877766255, 877766254, 877758838, 877758837, 463302687], form=1, low=3.0, berm=0.45, water=2.0, groove=0.2, tab=NANJI, end=380),
 ]
 # 도림천 river plan (서울특별시 2002) read off its tables: metres from the mouth -> bank EL, bed EL, top width
 DORIM = [(2600, 14.9, 7.57, 64), (2910, 15.2, 8.21, 64), (3150, 15.3, 8.7, 64.3), (3300, 15.5, 8.6, 63), (3450, 15.8, 8.7, 61), (3700, 16.2, 9.31, 60), (3900, 16.6, 9.58, 62), (4000, 16.8, 9.8, 64.7), (4250, 17.2, 10.3, 71)]

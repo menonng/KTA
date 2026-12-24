@@ -592,7 +592,7 @@ impl Channels {
         m
     }
 
-    fn open_at(&self, stream: usize, s: f32, side: usize) -> (f32, f32) {
+    pub fn open_at(&self, stream: usize, s: f32, side: usize) -> (f32, f32) {
         let st = &self.streams[stream];
         let i = st.s.partition_point(|&v| v <= s).clamp(1, st.s.len() - 1) - 1;
         let t = ((s - st.s[i]) / (st.s[i + 1] - st.s[i]).max(1e-3)).clamp(0.0, 1.0);
@@ -733,6 +733,23 @@ impl Channels {
         }
     }
 
+    /// Is the parapet of stream `k` open between its points `i` and `i + 1` of `n` (1.5 m apart)?
+    fn wade_in(&self, k: usize, i: usize, n: usize) -> bool {
+        let st = &self.streams[k];
+        st.form == 1 && i % 24 == 12 && st.secs[i * (st.secs.len() - 1) / n.max(1)].depth < 2.0
+    }
+
+    /// Those ways into a shallow brook: stream, distance along it.
+    pub fn wade_ins(&self) -> Vec<(usize, f32)> {
+        let mut out = Vec::new();
+        for (k, st) in self.streams.iter().enumerate() {
+            let total = st.s[st.s.len() - 1];
+            let n = (total / 1.5).ceil() as usize;
+            out.extend((0..n).filter(|&i| self.wade_in(k, i, n)).map(|i| (k, total * (i as f32 + 0.5) / n as f32)));
+        }
+        out
+    }
+
     /// Everything solid: fills `columns`, `feet`, `parapets` and `low`, returns the street's part
     /// (parapets, stair rails) as obstacle boxes. `piers`: viaduct piers (centre, direction, half
     /// along, half across) that may stand in the bed.
@@ -803,6 +820,10 @@ impl Channels {
                         cur.clear();
                     } else {
                         cur.push(p);
+                        // (a shallow brook in a park: a way in for people every 36 m, too narrow for a car)
+                        if self.wade_in(k, i, n) && cur.len() > 1 {
+                            parapets.push((0, std::mem::take(&mut cur)));
+                        }
                     }
                 }
                 if cur.len() > 1 {
