@@ -2799,8 +2799,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         if (P.gen && d > far + DROP) { P.gen.return(undefined as never); P.gen = null; }
         continue;
       }
-      // (from the street only at the foot of one of its exits: standing over it, it is built in slices)
-      const force = now ? d < now : opened && (street ? P.holes.some((h) => (h.cx - px) ** 2 + (h.cz - pz) ** 2 < 144) : d < MUST), was = sliceEnd;
+      // (from the street only on one of its exit stairs: standing over it, it is built in slices)
+      const force = now ? d < now : opened && (street ? P.holes.some((h) => (h.cx - px) ** 2 + (h.cz - pz) ** 2 < 9) : d < MUST), was = sliceEnd;
       if (P.wait) continue;
       if (!P.gen) {
         P.gen = planRun(P);
@@ -2808,27 +2808,38 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       }
       if (force) sliceEnd = Infinity;
       else if (sliceEnd === Infinity) sliceEnd = performance.now() + BUDGET;
-      do {
-        const t = performance.now(), r: IteratorResult<void, THREE.Group> = timedNext(P.gen), ms = performance.now() - t;
-        P.ms += ms;
-        P.worst = Math.max(P.worst, ms);
-        P.slices++;
-        if (!r.done) continue;
-        P.gen = null;
-        const g = r.value, on = () => {
-          P.wait = false;
-          P.g = g;
-          dropTreeAfterUpload(g);
-          group.add(g);
-          trainsAt(P, true);
-        };
-        // (its programs compiled before it is shown, as a hall's)
-        if (station.compile && opened && !force) {
-          P.wait = true;
-          station.compile(g).catch(() => undefined).then(on);
-        } else on();
-      } while (P.gen && !late());
+      grow(P, force);
       sliceEnd = was;
+    }
+  };
+  /** The planned stations asked for, on until the slice ends (the start-up, before the station opens). */
+  const advance = () => {
+    for (const P of planned) if (P.gen && !late()) grow(P, sliceEnd === Infinity);
+  };
+  /** Build on a planned station until the slice ends or it stands. */
+  const grow = (P: Planned, force: boolean) => {
+    while (P.gen) {
+      const t = performance.now(), r: IteratorResult<void, THREE.Group> = timedNext(P.gen), ms = performance.now() - t;
+      P.ms += ms;
+      P.worst = Math.max(P.worst, ms);
+      P.slices++;
+      if (!r.done) {
+        if (late()) break;
+        continue;
+      }
+      P.gen = null;
+      const g = r.value, on = () => {
+        P.wait = false;
+        P.g = g;
+        dropTreeAfterUpload(g);
+        group.add(g);
+        trainsAt(P, true);
+      };
+      // (its programs compiled before it is shown, as a hall's)
+      if (station.compile && opened && !force) {
+        P.wait = true;
+        station.compile(g).catch(() => undefined).then(on);
+      } else on();
     }
   };
 
@@ -2962,8 +2973,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     }
   };
   ctl.lazy = {
-    pump,
-    pending: () => jobs.size > 0,
+    pump: () => {
+      pump();
+      if (!late()) advance();
+    },
+    pending: () => jobs.size > 0 || planned.some((P) => !!P.gen || !!P.wait),
     seen: () => seen,
     open: () => {
       opened = true;
