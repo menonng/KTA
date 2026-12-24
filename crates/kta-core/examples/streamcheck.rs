@@ -107,8 +107,11 @@ fn main() {
             if c.void(p) {
                 n += 1;
                 let (f, l) = w.floor_under(p, 0.0);
-                if f > -1.5 || l == kta_core::level::STREET {
+                // (the shallow brooks lie less than 1.5 m down)
+                let bed = c.bed(p, w.map.land.as_deref()).unwrap_or(-9.0);
+                if f > (bed + 0.4).max(-1.5) || l == kta_core::level::STREET {
                     wrong += 1;
+                    println!("  level {l} floor {f:.1} bed {bed:.1} at {p:.1?} stream {k} s {s:.0}");
                 }
             }
             s += 7.0;
@@ -186,6 +189,34 @@ fn main() {
         }
     }
     println!("stairs walked down and up {ok}, stuck {} {:?}", stuck.len(), stuck);
+    // the shallow brooks: in on one side, through the water and out on the other
+    let (mut ok, mut bad) = (0, Vec::new());
+    for (k, s) in c.wade_ins() {
+        let o = [c.open_at(k, s, 0).0, c.open_at(k, s, 1).0];
+        if o[0] < 1.0 || o[1] < 1.0 {
+            continue;
+        }
+        let (a, b) = (c.point(k, s, -o[0] - 1.6), c.point(k, s, o[1] + 1.6));
+        w.place_player(a[0], a[1], 0.0, 0.0);
+        w.on_level = false;
+        let mut low = 0.0f32;
+        for _ in 0..1500 {
+            let d = [b[0] - w.player.state[0], b[1] - w.player.state[2]];
+            let l = d[0].hypot(d[1]);
+            if l < 0.4 {
+                break;
+            }
+            w.step(1.0 / 60.0, input::FWD, [d[0] / l, d[1] / l]);
+            low = low.min(w.player.state[1]);
+        }
+        let q = [w.player.state[0], w.player.state[1], w.player.state[2]];
+        if (q[0] - b[0]).hypot(q[2] - b[1]) < 0.5 && q[1] > -0.2 && low < -0.7 {
+            ok += 1;
+        } else {
+            bad.push(format!("stream {k} s {s:.0} from {a:.1?} to {b:.1?}: at {q:.1?}, low {low:.1}, by {:.1?}", w.props.obstacles.iter().filter(|(o, _)| (o[0][0] - q[0]).hypot(o[0][1] - q[2]) < 2.5).collect::<Vec<_>>()));
+        }
+    }
+    println!("shallow brooks waded across {ok}, stuck {} {bad:?}", bad.len());
     // over the parapet: a fall ends on the bed
     let p = c.point(0, c.streams[0].s.last().unwrap() * 0.45, 0.0);
     w.place_player(p[0], p[1], 0.0, 0.0);
