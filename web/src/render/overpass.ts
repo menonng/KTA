@@ -23,6 +23,7 @@ type Game = {
   road_count(): number;
   level_walls(): Float32Array;
   level_piers(): Float32Array;
+  river_decks(): Uint32Array;
   minimap_roads(): Float32Array;
   level_y(x: number, z: number, y: number, tol: number): number;
 };
@@ -253,6 +254,8 @@ export class Overpass {
       profs.push(p);
     }
     const profiled = new Set(profs.map((p) => p.wi));
+    // (the bridges over the Han: drawn whole by render/hanriver.ts)
+    const river = new Set(game.river_decks());
     // Every carriageway off the ground by cell, with its heights: what an edge runs beside.
     const RC = 24;
     const raised = new Map<number, number[]>();
@@ -366,7 +369,7 @@ export class Overpass {
       const pts = Array.from(walls.subarray(i + 3, i + 3 + n * 3));
       i += 3 + n * 3;
       // (a covered tunnel has its lining: nothing of it stands in the street above)
-      if (n < 2 || way >= nr) continue;
+      if (n < 2 || way >= nr || river.has(way)) continue;
       const L = lineOf(pts, side);
       const mid = Math.floor(n / 2);
       const c = cellOf(L.x[mid], L.z[mid]);
@@ -388,7 +391,7 @@ export class Overpass {
     // Slab undersides, cuttings and tunnels from the profiles.
     for (const p of profs) {
       const n = p.x.length;
-      if (n < 2) continue;
+      if (n < 2 || river.has(p.wi)) continue;
       const tunnel = p.wi >= nr;
       const tx: number[] = [], tz: number[] = [];
       for (let k = 0; k < n; k++) {

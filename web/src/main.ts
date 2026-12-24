@@ -98,6 +98,7 @@ import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { Landmarks } from './render/landmarks';
 import { HanRiver } from './render/hanriver';
+import { riverDecks } from './render/riverdecks';
 import { Roadside } from './render/roadside';
 import { Overpass } from './render/overpass';
 import { LaneMarks } from './render/lanemarks';
@@ -470,7 +471,8 @@ async function boot() {
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
   await pause('차량');
-  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()));
+  const riverRoads = riverDecks(new Float32Array(game.road_levels()), game.river_decks(), new Float32Array(game.river_piers()));
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()), riverRoads);
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(markSurface(carLayer.group, 'cars'));
   const traffic = new Traffic(lanes);
@@ -1170,7 +1172,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     .then(() => HanRiver.load(here.id))
     .then(async (h) => {
       if (!h) return;
-      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks());
+      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks(), riverRoads);
       if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
       han = h;
       void Promise.all([

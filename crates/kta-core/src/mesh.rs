@@ -516,8 +516,9 @@ pub(crate) fn road_y(kind: u8) -> f32 {
 }
 
 /// Ribbon between two signed offsets along the left normal (left > right).
-/// `lift`: per point height over `y` (a road off the ground, crate::roadlevel), or empty.
-fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], left: f32, right: f32, y0: f32, kind_attr: f32, half: f32) {
+/// `lift`: per point height over `y` (a road off the ground, crate::roadlevel), or empty. `lean`:
+/// what an edge point is higher than its middle point at that height (Levels::lean).
+fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], lean: &dyn Fn(P2, P2, f32) -> f32, left: f32, right: f32, y0: f32, kind_attr: f32, half: f32) {
     let n = pts.len();
     if n < 2 {
         return;
@@ -542,10 +543,11 @@ fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], left: f32, right: f32, y0:
         let p = pts[i];
         let y = y0 + lift.get(i).copied().unwrap_or(0.0);
         let mut row = |nrm: P2, k: f32| {
-            rb.pos.extend_from_slice(&[p[0] + nrm[0] * left * k, y, p[1] + nrm[1] * left * k]);
-            rb.attr.extend_from_slice(&[along, left, kind_attr, half]);
-            rb.pos.extend_from_slice(&[p[0] + nrm[0] * right * k, y, p[1] + nrm[1] * right * k]);
-            rb.attr.extend_from_slice(&[along, right, kind_attr, half]);
+            for o in [left, right] {
+                let e = [p[0] + nrm[0] * o * k, p[1] + nrm[1] * o * k];
+                rb.pos.extend_from_slice(&[e[0], y + lean(p, e, y - y0), e[1]]);
+                rb.attr.extend_from_slice(&[along, o, kind_attr, half]);
+            }
             rb.nrm.extend_from_slice(&[0, 127, 0, 0, 127, 0]);
         };
         if let (Some(a), Some(b)) = (t_in, t_out) {
@@ -943,10 +945,11 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     let kind_attr = base as f32 + if oneway { 16.0 } else { 0.0 } + if red { 32.0 } else { 0.0 } + if plain { 64.0 } else { 0.0 } + if general { 128.0 } else { 0.0 } + if crate::lanes::marked(base) { 256.0 } else { 0.0 };
     // Off the ground (ramps, flyovers, underpasses): the solved profile, crossing points included.
     let (pts, lift) = m.road_profile(i).unwrap_or((&r.pts, &[]));
-    ribbon(rb, pts, lift, h, -h, road_y(base) + eps, kind_attr, h);
+    let lean = |c: P2, p: P2, h: f32| m.levels.as_ref().map_or(0.0, |l| l.lean(i, c, p, h));
+    ribbon(rb, pts, lift, &lean, h, -h, road_y(base) + eps, kind_attr, h);
     if base == road::BUS {
         // the seam to the lane beside it (the map's widths leave a hand's breadth of bare ground)
-        ribbon(rb, pts, lift, h + 0.4, -h - 0.4, road_y(road::SERVICE) + 0.002, road::SERVICE as f32, 0.0);
+        ribbon(rb, pts, lift, &lean, h + 0.4, -h - 0.4, road_y(road::SERVICE) + 0.002, road::SERVICE as f32, 0.0);
     }
     if oneway {
         median_fill(rb, m, i, near, road_y(base) + eps, kind_attr);

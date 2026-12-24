@@ -213,7 +213,7 @@ impl<'a> Walk<'a> {
         let (n0, n1) = (self.mitre(k, true), self.mitre(k + 1, false));
         let n = [n0[0] + (n1[0] - n0[0]) * u, n0[1] + (n1[1] - n0[1]) * u];
         let p = [c[0] + n[0] * o, c[1] + n[1] * o];
-        (p, t, crate::mesh::road_y(self.m.roads[self.i].kind & !ONEWAY) + 0.012 + self.m.road_lift(self.i, c))
+        (p, t, crate::mesh::road_y(self.m.roads[self.i].kind & !ONEWAY) + 0.012 + self.m.road_lift(self.i, if self.m.levels.as_ref().is_some_and(|l| l.deck[self.i]) { p } else { c }))
     }
 }
 
