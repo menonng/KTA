@@ -1,0 +1,24 @@
+- Overpass piers: texture repeats as stacked blocks with a dark gradient each (road-ends/now_a1.jpg)
+- Dark unfogged blocks floating on the horizon (slope-attachments/b_pilotroofs.jpg)
+- Big bare paved ground beside avenues with a sidewalk on one side only (road-ends/now_a1.jpg)
+- Station floors/ceilings of two joined spaces overlap (station-overlaps/ultra-aeogae-foot.jpg); 공덕 transfer stair 1 m behind the gates
+- Shop signs over plain lower-storey windows on slopes (3223,-851); facilities.ts fronts bend with the land
+- slopecheck outliers (1392,638) (3090,121) (3036,-989)
+- Train path 10-15 % into tunnels before 합정, 영등포구청; viaduct ends mid-air (-2885,5857)
+- 88 subway exits overlap a carriageway (entroad); 45 carriageways laid twice; steep paths without treads
+- 내부순환로 (-1735,-751) wrongly anchored piece
+- People walk through bollards at crossings; bodies in b_wait.jpg stand mid-stride
+- Traffic.update 3x dearer after 1A (130-185 us/step), buildLanes 340-640 ms at boot: optimise with same results
+- 7-15 car overlaps per 2 min at junctions; 13 dead busways; ramps at grade near (1250,1964)
+- Junctions left: lines in neighbour lanes 1240, pavement in lane 133, turning paths over pavement 130, map crossings unpainted 638; geom::signed_area f32 weakness for buildings
+- Seodaemun/Chungjeongno junction (3240,-243) still messy after junctions: brick patches, stepped pavement edges, kinked bus lane lines
+- Map screen showed (2026-12-23): wide short stubs of road off Mallijae-ro near Gongdeok (light map tc=1,0, just east of the station): look at the tiles, probably gap pieces with the main road's width.
+- North edge: parks cover Gyeongbokgung/Inwangsan but no roads or buildings there (map ends at Yulgok-ro). Han simplified river does not meet the surveyed one at the east edge of the map.
+- Streams, when merged: hand their water to web/src/hud/maplayers.ts addStreams.
+
+- 지도 가장자리 밖 역: 신대방·오목교·남구로는 평면만 있음(ready false). 지도를 넓힐 때 함께(도로·건물·땅·하천·보행교).
+
+- 경복궁 둘레 사직로·율곡로·삼청로·효자로가 도로 자료에 없음(문이 빈 포장 위에 섬): 도로 받아 --patch-roads 계열로 채우기. 경회루·향원정 다리, 영제교, 월대 조각.
+- [사용자 관심 12-24, sweetroam.com] 이번 배포 뒤: (1) 홍대입구 일대 약 1 km를 눈높이에서 끝까지 다듬기(간판·바닥·그림자·행인) (2) Rocketbox 행인 종류 15 -> 더 (3) 합성 소리를 CC0 실제 녹음으로(Freesound CC0만, licenses.md) (4) 실시간 서울 날씨(MET Norway, CC BY 4.0) 고르기, 길 막으면 버스 경적. 코드·자산은 가져오지 않음.
+- 관공서 현관 돌계단 1,302곳(최고 6.0 m)은 보이기만 함(걸으면 통과): climb.ts 표면으로 단단하게. 주민센터 이름판 없음.
+- 올림픽대로 서쪽 방향 차도(안양천 하구): (-4201, 474)에서 (-4267, 440)까지 4.2 m -> 0으로 내려오다 물 위 허공에서 끊김. 이어지는 길이 타일에 없음. OSM 도로를 받아 --patch-roadgaps, 그 뒤 --patch-roadjoins·--patch-exits와 levelspots, 하천은 stream_dump -> streams_geo.py -> streamcheck.
