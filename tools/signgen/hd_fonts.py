@@ -66,6 +66,12 @@ for spec, n in need.items():
         else:
             missing.add(ch)
 
+# (a piece with a space and nothing drawn is refused by browsers)
+for files in want.values():
+    for path in [p for p, cps in files.items() if cps == {32}]:
+        del files[path]
+want = {k: v for k, v in want.items() if v}
+
 os.makedirs(out, exist_ok=True)
 index, total = [], 0
 for i, ((fam, w), files) in enumerate(sorted(want.items())):
