@@ -687,6 +687,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     }
   }
   const DOWNN = [0, -1, 0];
+  /** Whether a floor's ceiling could lie over a place (its triangles, wells and all, by their bounds within 8 m). */
+  const inRingOf = (v: Lvl, x: number, z: number) => { for (let k = 0; k < 9; k++) if (inside(v, x + ((k % 3) - 1) * 4, z + (Math.floor(k / 3) - 1) * 4)) return true; return false; };
   for (const c of S.covers) {
     const fl = S.flights.filter((q) => q.stair === c.stair), v = [...levels.values()].find((q) => q.role === 0) ?? [...levels.values()][0], BC = ceilB(v.ceil), t = c.tris;
     for (let i = 0; i + 8 < t.length; i += 9) {
@@ -712,7 +714,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     for (const q of fl) {
       if (late()) yield;
       const run = Math.hypot(q.b[0] - q.a[0], q.b[2] - q.a[2]), dx = (q.b[0] - q.a[0]) / run, dz = (q.b[2] - q.a[2]) / run, n = Math.ceil(run / 0.5);
-      const from = [...levels.values()].filter((l) => l.y < q.b[1] - 1 && l.y + l.clear > q.a[1] && l.y + l.clear < q.b[1] + 0.5 && l.y <= q.a[1] + 0.3).sort((p, r) => r.y - p.y)[0];
+      const from = [...levels.values()].filter((l) => l.y + l.clear > q.a[1] && l.y + l.clear < q.b[1] + 2.4 && l.y <= q.a[1] + 0.3 && q.b[1] > l.y + 0.5 && inRingOf(l, (q.a[0] + q.b[0]) / 2, (q.a[2] + q.b[2]) / 2)).sort((p, r) => r.y - p.y)[0];
       if (run < 0.5 || !from) continue;
       const T0 = from.y + from.clear, W: Pt[][] = [[], []], pt = (u: number, s: number): P2 => [q.a[0] - dz * u + dx * s, q.a[2] + dx * u + dz * s];
       let foot = -1;
@@ -727,7 +729,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       }
       const M2 = plaster();
       // (the opening begins a little before the higher ceiling does: a level lid between)
-      const s0 = Math.max(0, ((T0 - 2.4 - q.a[1]) * run) / (q.b[1] - q.a[1]));
+      const up = q.b[1] - q.a[1], s0 = up < 0.05 ? 0 : Math.max(0, ((T0 - 2.4 - q.a[1]) * run) / up);
       if (foot > s0 + 0.02) {
         const r = pt(q.w / 2, s0), l = pt(-q.w / 2, s0), h = W[0][0].y1, r1 = W[0][0], l1 = W[1][W[1].length - 1];
         const V = [[l[0], h, l[1]], [l1.x, h, l1.z], [r1.x, h, r1.z], [r[0], h, r[1]]], U = V.map((_, k) => [k > 1 ? q.w / T : 0, k % 3 ? (foot - s0) / T : 0]);
@@ -737,7 +739,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         W[1].push({ x: l[0], z: l[1], y0: T0, y1: h });
       }
       for (const w of W) if (w.length > 1) clad(M2, w, false, T0, null);
-      if (foot >= 0) { const r = W[0][0], l = W[1][W[1].length - 1]; clad(M2, [l, r], false, T0, null); }
+      if (foot >= 0 && s0 > 0) { const r = W[0][0], l = W[1][W[1].length - 1]; clad(M2, [l, r], false, T0, null); }
     }
   }
 
