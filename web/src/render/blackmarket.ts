@@ -31,6 +31,7 @@ import type { Walker } from './humans';
 import { DONGS } from '../sim/dongs';
 import { bmMaterial, canvasTexture } from './bmtex';
 import { weaponModel } from './handgun';
+import { BLD_HEAD } from './storey';
 
 export interface MarketSite {
   dong: string;
@@ -194,7 +195,7 @@ export function* siteSearch(game: Game, buildings: Float32Array, lanes: Lane[], 
     const d = game.facade_cell(cx, cz);
     for (let o = 0; o < d.length; ) {
       const n = d[o + 1];
-      o += 7;
+      o += BLD_HEAD;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         // (1 a shop front; 2 an apartment block's gable end)

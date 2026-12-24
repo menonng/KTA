@@ -1035,8 +1035,11 @@ THREE.Object3D.prototype.add = function (this: THREE.Object3D, ...objs: THREE.Ob
   return origAdd.apply(this, objs);
 };
 
+/** Vertices already in place in the world: no turn, no scale, no shift along the ground. (A lift is
+ * fine: the yards of schools and hospitals lie a centimetre up by their position, and were left as
+ * triangles 100 m long, metres over the land under them.) */
 function identityLike(e: number[]) {
-  return Math.abs(e[0] - 1) < 1e-6 && Math.abs(e[5] - 1) < 1e-6 && Math.abs(e[10] - 1) < 1e-6 && Math.abs(e[1]) + Math.abs(e[2]) + Math.abs(e[4]) + Math.abs(e[6]) + Math.abs(e[8]) + Math.abs(e[9]) < 1e-6 && Math.abs(e[12]) + Math.abs(e[13]) + Math.abs(e[14]) < 1e-3;
+  return Math.abs(e[0] - 1) < 1e-6 && Math.abs(e[5] - 1) < 1e-6 && Math.abs(e[10] - 1) < 1e-6 && Math.abs(e[1]) + Math.abs(e[2]) + Math.abs(e[4]) + Math.abs(e[6]) + Math.abs(e[8]) + Math.abs(e[9]) < 1e-6 && Math.abs(e[12]) + Math.abs(e[14]) < 1e-3 && Math.abs(e[13]) < 0.5;
 }
 
 const bbW = new THREE.Box3();

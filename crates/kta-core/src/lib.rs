@@ -34,6 +34,7 @@ pub mod station_linkplan;
 pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
+pub mod storey;
 pub mod stream;
 pub mod streets;
 pub mod streetwall;
@@ -607,7 +608,8 @@ impl World {
 
     /// The facade kit's view of the buildings of streaming cell (cx, cz) (render/kit/facade.ts):
     /// per building [index, corners, height, seed (zone in the top three bits, as the facade
-    /// shader gets it), kind, roof style, levels], then per corner x, z and 1 where the wall from
+    /// shader gets it), kind, roof style, levels, ground floor and storeys over it in mm
+    /// (crate::storey)], then per corner x, z and 1 where the wall from
     /// it is a shop front, 2 an apartment block's gable end, 3 a street wall with no shop front on
     /// a main road and 4 one on a back street (crate::streetwall; not for apartment blocks and
     /// buildings a use site restyled), 0 otherwise. Gabled houses list their corners from the
@@ -649,7 +651,8 @@ impl World {
             }
             let style = mesh::roof_style(b);
             let seed = facade::pack_low(self.lows[bi as usize], self.zones[bi as usize], self.styles[bi as usize]);
-            o.extend_from_slice(&[bi as f32, n as f32, b.height.max(3.0), seed as f32, b.kind as f32, style as f32, b.levels as f32]);
+            let st = storey::storeys(b, self.zones[bi as usize], seed);
+            o.extend_from_slice(&[bi as f32, n as f32, b.height.max(3.0), seed as f32, b.kind as f32, style as f32, b.levels as f32, st[0] as f32, st[1] as f32]);
             // an apartment block's gable ends: 2 (no windows, no balconies; the number goes there)
             let gab = if b.kind == data::kind::APARTMENT && !b.shop { complex::gable_walls(b) } else { Vec::new() };
             let k = if style == mesh::roof::GABLE && n == 4 {
@@ -770,6 +773,7 @@ impl World {
             }
             let seed = part.map_or(0, |b| facade::pack_low(self.lows[b], self.zones[b], self.styles[b]));
             over.push((self.chunk_buf.pos.len() / 3, pi));
+            self.chunk_buf.st = part.map_or([3300, 3300], |b| storey::storeys(&self.map.buildings[b], self.zones[b], seed));
             let soffit = self.passage_soffit(pi as usize);
             passage::mesh(&mut self.chunk_buf, &self.map.passages[pi as usize], soffit, seed, far);
         }
