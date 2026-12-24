@@ -762,9 +762,18 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const hallAt = (x: number, z: number) => halls[platIndex.get(nearest(plats, x, z))!];
   /** A box's top hall (its halls stack under one another; the street exits land on the top one). */
   const topHall = (p: Rect) => allConcs.filter((q) => inRect(q, p.cx, p.cz, 0)).sort((a, b) => b.y0 - a.y0)[0] ?? nearest(allConcs, p.cx, p.cz);
+  /** The place on a planned station's floor nearest a point (a hall's middle may lie outside its outline, or in a wall). */
+  const standing = (p: { x: number; z: number; yaw: number; y: number }) => {
+    for (let k = 0; k < 900; k++) {
+      const a = k * 2.399963, d = 0.9 * Math.sqrt(k), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, [u, v, f] = game.under_point(x, z, p.y + 0.3, 0.9);
+      if (Math.abs(f - p.y) < 0.3 && Math.hypot(u - x, v - z) < 0.01) return { ...p, x, z };
+    }
+    return p;
+  };
   station.stops = halls.map((h) => {
     const c = topHall(h.plat);
-    return { name: h.def.name, line: h.ln.n, platform: standOn(h.plat), concourse: { x: c.cx, z: c.cz, yaw: c.yaw, y: c.y0 } };
+    const p = standOn(h.plat), q = { x: c.cx, z: c.cz, yaw: c.yaw, y: c.y0 };
+    return { name: h.def.name, line: h.ln.n, platform: h.plat.plan ? standing(p) : p, concourse: c.plan ? standing(q) : q };
   });
   if (late()) yield;
   // Shops: each box's units from the lease register (its own line's; lines with no box of their
@@ -2663,7 +2672,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
 
   // Stations in their real shape (render/stationshape.ts), built and let go as the halls are: the
   // plan's floors, not a hall's, say how near they are.
-  interface Planned { S: ReturnType<typeof readShape>; plan: PlanFile; box: [number, number, number, number]; color: string; g: THREE.Group | null; gen: Generator<void, THREE.Group, void> | null; /** Built, its programs compiling. */ wait?: boolean; ms: number; worst: number; slices: number }
+  interface Planned { /** The openings of its street exits. */ holes: Rect[]; S: ReturnType<typeof readShape>; plan: PlanFile; box: [number, number, number, number]; color: string; g: THREE.Group | null; gen: Generator<void, THREE.Group, void> | null; /** Built, its programs compiling. */ wait?: boolean; ms: number; worst: number; slices: number }
   const planned: Planned[] = [];
   /** Side of the cells a planned station's meshes are parted into (so that a view draws what is near it). */
   const PLAN_CELL = 64;
@@ -2757,9 +2766,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       box[2] = Math.max(box[2], q.tris[i]);
       box[3] = Math.max(box[3], q.tris[i + 1]);
     }
-    planned.push({ S, plan, box, color: LINES[S.platforms[0]?.line ?? 2].color, g: null, gen: null, ms: 0, worst: 0, slices: 0 });
+    const holes = station.holes.filter((h) => h.cx > box[0] - 30 && h.cx < box[2] + 30 && h.cz > box[1] - 30 && h.cz < box[3] + 30);
+    planned.push({ S, plan, box, holes, color: LINES[S.platforms[0]?.line ?? 2].color, g: null, gen: null, ms: 0, worst: 0, slices: 0 });
   };
-  station.planStats = () => planned.map((p) => ({ name: p.plan.name, built: !!p.g, ms: Math.round(p.ms), worst: Math.round(p.worst * 10) / 10, slices: p.slices, ...(p.g ? meshStats(p.g) : {}) }));
+  station.planStats = () => planned.map((p) => ({ name: p.plan.name, x: (p.box[0] + p.box[2]) / 2, z: (p.box[1] + p.box[3]) / 2, built: !!p.g, ms: Math.round(p.ms), worst: Math.round(p.worst * 10) / 10, slices: p.slices, ...(p.g ? meshStats(p.g) : {}) }));
   for (let k = 0, n = planner.under_shapes?.() ?? 0; k < n; k++) {
     if (late()) yield;
     const c = planner.under_shape!(k), name = stationDef(game.map_name(c[2])).name, plan = plansOf.find((p) => stationDef(p.name).name === name);
@@ -2789,7 +2799,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         if (P.gen && d > far + DROP) { P.gen.return(undefined as never); P.gen = null; }
         continue;
       }
-      const force = now ? d < now : opened && d < (street ? 20 : MUST), was = sliceEnd;
+      // (from the street only at the foot of one of its exits: standing over it, it is built in slices)
+      const force = now ? d < now : opened && (street ? P.holes.some((h) => (h.cx - px) ** 2 + (h.cz - pz) ** 2 < 144) : d < MUST), was = sliceEnd;
       if (P.wait) continue;
       if (!P.gen) {
         P.gen = planRun(P);
@@ -2979,6 +2990,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     dataOver: Math.round(ctl.over * 10) / 10,
     dataBusy: Math.round(ctl.busy),
     steps: { ...stepMax },
+    plans: station.planStats(),
     built: built.flatMap((b, h) => (b ? [h] : [])),
     building: [...jobs.keys()],
     compiling: [...compiling.keys()],
