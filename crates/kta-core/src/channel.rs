@@ -1018,8 +1018,17 @@ impl Channels {
                         if hash(i, j, 3) > 1.25 - 1.5 * (n - 0.3).max(0.0) * ((d - low) / 25.0).clamp(0.3, 1.0) || n > 0.8 && d > low + 8.0 || !clear(p) {
                             continue;
                         }
+                        // (old ones and young ones; in places only low willow scrub, some of it left out)
                         let e = hash(i, j, 4);
-                        out.push([p[0], p[1], 7.0 + 5.5 * e, 0.0, hash(i, j, 6)]);
+                        let tall = if noise(p, 23.0, 7) > 0.6 {
+                            if hash(i, j, 10) < 0.35 {
+                                continue;
+                            }
+                            2.6 + 1.8 * e
+                        } else {
+                            5.5 + 8.5 * e.powf(1.6)
+                        };
+                        out.push([p[0], p[1], tall, 0.0, hash(i, j, 6)]);
                     }
                 }
             }
