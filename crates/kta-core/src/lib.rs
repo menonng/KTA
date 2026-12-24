@@ -1565,6 +1565,7 @@ impl World {
         }
         self.crowd.step(dt.min(0.25), Some(pp));
         self.crowd.seat_people(&self.grid);
+        self.crowd.gather_people(&self.grid);
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
         if !self.underground && !self.carried {

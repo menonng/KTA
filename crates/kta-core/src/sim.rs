@@ -7,6 +7,7 @@ use crate::geom::{closest_on_segment, FastMap, P2};
 
 pub mod aside;
 pub mod bench;
+pub mod gather;
 pub mod cross;
 
 pub struct SegGrid {
@@ -468,6 +469,8 @@ pub struct Crowd {
     pub tally: cross::Tally,
     /// Places to sit and who is on the way to one (sim/bench.rs); how likely people are to sit
     /// down (0 in the rain, 1 on a mild day); who can (a body without a seated pose cannot).
+    /// Places to stand with others for a while and who does (sim/gather.rs).
+    gather: gather::Gather,
     seats: Vec<bench::Seat>,
     seat_grid: FastMap<(i32, i32), Vec<u32>>,
     rests: Vec<bench::Rest>,
@@ -782,6 +785,7 @@ impl Crowd {
             users: vec![0.0; cross::MAX_USERS * cross::USER],
             nusers: 0,
             tally: cross::Tally::default(),
+            gather: gather::Gather::default(),
             seats: Vec::new(),
             seat_grid: FastMap::default(),
             rests: vec![bench::Rest::NONE; agents.len()],
@@ -1087,6 +1091,9 @@ impl Crowd {
             if self.agents[i].child {
                 return false;
             }
+        }
+        if self.begin_at_place(i, c) {
+            return true;
         }
         let mut fallback = None;
         for _ in 0..32 {
@@ -1425,7 +1432,7 @@ impl Crowd {
                 };
                 faced = Some((pos, yaw));
             }
-            let was_trip = a.mode == cross::TRIP || a.mode == bench::REST;
+            let was_trip = matches!(a.mode, cross::TRIP | bench::REST | gather::GATHER);
             let together = on_trip.is_some();
             let (mut pos, yaw, moving) = match (on_trip, faced) {
                 (Some(t), _) => t,
@@ -1463,7 +1470,7 @@ impl Crowd {
         self.resting = 0;
         for i in 0..self.agents.len() {
             let a = &self.agents[i];
-            let mut b = if a.mode == STAND { a.why.max(STAND_PLAIN) } else if a.mode == cross::TRIP { self.trip_info(i) } else if a.mode == bench::REST { self.rest_info(i) } else { 0 };
+            let mut b = if a.mode == STAND { a.why.max(STAND_PLAIN) } else if a.mode == cross::TRIP { self.trip_info(i) } else if a.mode == bench::REST { self.rest_info(i) } else if a.mode == gather::GATHER { self.stay_info(i) } else { 0 };
             if a.lead != NO_LEAD && a.lead as usize != i {
                 let la = &self.agents[a.lead as usize];
                 if la.mode == a.mode && la.path == a.path && la.seg == a.seg {
@@ -1659,6 +1666,7 @@ impl Crowd {
             }
             cross::TRIP => self.trip(a, i, dt, player),
             bench::REST => self.rest(a, i, dt),
+            gather::GATHER => self.stay(a, i, dt),
             _ => self.walk(a, i, dt, player),
         }
     }
@@ -1678,6 +1686,10 @@ impl Crowd {
             let alley = matches!(kind, road::SERVICE | road::FOOTWAY) || self.widths[a.path] < 1.5;
             let runner = self.jogging(a);
             a.why = 0;
+            // Something going on nearby: every other passer-by stops for it, if there is a place.
+            if !runner && !a.child && rng(&mut self.seed) < 0.5 && self.look_for_place(i, p, player) {
+                return (p, yaw, true);
+            }
             let shop = if runner || r >= 0.05 { None } else { self.shop_near(p, 6.0) };
             if let Some(d) = shop {
                 // A shop window: stop and look in.
@@ -1721,24 +1733,27 @@ impl Crowd {
         let len = (d[0] * d[0] + d[1] * d[1]).sqrt().max(0.01);
         // Give way to the player: sidestep when they are in the way ahead, stop if too close.
         let mut go = 1.0;
+        let fw = [d[0] / len * a.dir, d[1] / len * a.dir];
+        let n = [d[1] / len, -d[0] / len];
+        let b = [p0[0] + d[0] * a.t + n[0] * a.lateral, p0[1] + d[1] * a.t + n[1] * a.lateral];
+        let mut want = 0.0;
         if let Some(pl) = player.filter(|_| !self.player_off) {
-            let fw = [d[0] / len * a.dir, d[1] / len * a.dir];
-            let n = [d[1] / len, -d[0] / len];
-            let b = [p0[0] + d[0] * a.t + n[0] * a.lateral, p0[1] + d[1] * a.t + n[1] * a.lateral];
             let v = [pl[0] - b[0], pl[1] - b[1]];
             let along = v[0] * fw[0] + v[1] * fw[1];
             let lat = v[0] * n[0] + v[1] * n[1];
-            let mut want = 0.0;
             if (-0.4..2.6).contains(&along) && (lat - a.dodge).abs() < 1.0 {
                 want = if lat > 0.0 { lat - 1.0 } else { lat + 1.0 };
                 want = want.clamp(-1.3, 1.3);
             }
-            a.dodge += (want - a.dodge) * (dt * 3.0).min(1.0);
             let gap = ((along).powi(2) + (lat - a.dodge).powi(2)).sqrt();
             if (0.0..0.75).contains(&along) && gap < 0.7 {
                 go = 0.0;
             }
         }
+        // Round a company standing in the way: early and at a walk's sideways pace.
+        let round = self.round_company(b, fw, n, a.lateral, self.widths[a.path]);
+        let step = (round.unwrap_or(want) - a.dodge) * (dt * 3.0).min(1.0);
+        a.dodge += if round.is_some() || a.dodge.abs() > 1.35 { step.clamp(-dt, dt) } else { step };
         // Frightened: a run (about 4 m/s), not stopping for anyone. Runners: a jog (about 2.6 m/s).
         let pace = if a.panic > 0.0 {
             a.panic -= dt;
