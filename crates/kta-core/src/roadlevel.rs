@@ -1275,7 +1275,31 @@ impl Levels {
             }
         };
         // (in the riverside parks: the bridge gets its height over the land below, crate::riverdeck)
+        // Where that is known beforehand to be enough above a small street on the levee, the street
+        // needs no underpass either.
+        let small = |wi: u32| (wi as usize) < nr && !matches!(ways[wi as usize].kind, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK);
+        let river = |wi: u32| (wi as usize) < nr && crate::riverdeck::crosses(ways[wi as usize].flags);
+        let mut clear: std::collections::HashSet<(u32, u32, u32, u32)> = Default::default();
+        if let Some(land) = m.land.as_ref().filter(|_| xs.iter().any(|x| river(x.0) && small(x.3) || river(x.3) && small(x.0))) {
+            let lines: Vec<crate::riverdeck::Line> = ways.iter().enumerate().filter(|(_, w)| !w.tunnel).map(|(wi, w)| crate::riverdeck::Line { wi, pts: w.pts, half: w.half, kind: w.kind, flags: w.flags }).collect();
+            let decks = crate::riverdeck::lay(&lines, &[], land, &crate::riverdeck::Before { node: &|_| None, on: &|_, _| 0.0, crossed: &[] });
+            let of: FastMap<usize, usize> = decks.iter().enumerate().map(|(i, d)| (d.wi, i)).collect();
+            for x in &xs {
+                let (up, low) = if river(x.0) { (x.0, x.3) } else { (x.3, x.0) };
+                let Some(d) = of.get(&(up as usize)).map(|&i| &decks[i]).filter(|_| river(up) && small(low) && layer_of(up) > layer_of(low)) else { continue };
+                let (w, i) = (&ways[x.0 as usize], x.1 as usize);
+                let c = [w.pts[i][0] + (w.pts[i + 1][0] - w.pts[i][0]) * x.2, w.pts[i][1] + (w.pts[i + 1][1] - w.pts[i][1]) * x.2];
+                let at = d.p.iter().zip(&d.y).min_by(|a, b| dist2(*a.0, c).total_cmp(&dist2(*b.0, c)));
+                // (with something to spare: the real one is held down where main roads meet it)
+                if at.is_some_and(|(_, &y)| y > x.6 + 0.8) {
+                    clear.insert((x.0, x.1, x.3, x.4));
+                }
+            }
+        }
         let under_bridge = |x: &(u32, u32, f32, u32, u32, f32, f32), upper: u32| -> bool {
+            if clear.contains(&(x.0, x.1, x.3, x.4)) {
+                return true;
+            }
             let w = &ways[x.0 as usize];
             let (a, b) = (w.pts[x.1 as usize], w.pts[x.1 as usize + 1]);
             (upper as usize) < nr && crate::riverdeck::crosses(ways[upper as usize].flags) && m.land.as_ref().is_some_and(|l| l.at(a[0] + (b[0] - a[0]) * x.2, a[1] + (b[1] - a[1]) * x.2) < crate::riverdeck::PARK)
