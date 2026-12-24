@@ -35,6 +35,8 @@ import { escalators, palletMaterial, postMaterial, runBelts, shaft, treadMateria
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4, SHOP = 5, LANDING = 6;
 const F_STATION = 0, F_GATES = 1, F_MACHINES = 2, F_EXIT_SIGN = 3, F_ESCALATOR = 4, F_SHUTTER = 5;
 // transfers (kta-core station_links.rs): escalators and moving walkways one rides, and a shaft's opening in the street
+/** Tag of a planned station's spaces (kta-core station_shape.rs). */
+const FORM_PLAN = 9;
 const F_RIDE = 8, F_WALKWAY = 9, F_PORTAL = 10;
 /** Transfer passage half width (subway.rs TRANSFER_HALF_W). */
 // (each box's halls stand at its own levels: every height comes from the core's spaces)
@@ -63,6 +65,8 @@ interface Space {
   kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number;
   y0: number; y1: number; clear: number; level: number; open: boolean;
   /** A transfer's space (Game.under_space_tags): its look, and the unit way from line a's side to line b's. */
+  /** Part of a station with a plan of its real shape: drawn by stationshape.ts. */
+  plan?: boolean;
   pass?: { look: PassLook; a: number; b: number; link: number; dx: number; dz: number };
 }
 
@@ -534,7 +538,8 @@ interface LazyCtl {
  * The halls' meshes are not part of it: after the data run, the halls near the player (asked for
  * by `update`) are built before `step` says done, and every other one when the player comes near.
  */
-export function startStation(game: Game, scene: THREE.Scene): { station: Station; step(ms: number): boolean; slowest: number } {
+/** `plans`: the files of the stations with a plan of their real shape (public/data/stations), those the core was given. */
+export function startStation(game: Game, scene: THREE.Scene, plans: PlanFile[] = []): { station: Station; step(ms: number): boolean; slowest: number } {
   const station: Station = {
     group: new THREE.Group(), stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
     boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
@@ -542,7 +547,7 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
   };
   station.group.name = 'station';
   const ctl: { lazy?: LazyCtl; over: number; busy: number } = { over: 0, busy: 0 };
-  const gen = stationSteps(game, scene, station, ctl);
+  const gen = stationSteps(game, scene, station, ctl, plans);
   let dataDone = false;
   let done = false;
   return {
@@ -665,18 +670,26 @@ interface RunOut {
   shops: ShopSet;
 }
 
-function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { lazy?: LazyCtl; over: number; busy: number }): Generator<void, void, void> {
-  const spaces: Space[] = [];
+function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { lazy?: LazyCtl; over: number; busy: number }, plansOf: PlanFile[]): Generator<void, void, void> {
+  // (`all`: every space of the core's; `spaces`: those drawn here. Of a station with a plan of its
+  // real shape, render/stationshape.ts, only the platforms stay in it, for the stops and the trains)
+  const all: Space[] = [], spaces: Space[] = [];
   const readSpaces = () => {
-    const S = game.under_spaces();
-    for (let i = spaces.length * 11; i < S.length; i += 11) {
-      spaces.push({ kind: S[i], cx: S[i + 1], cz: S[i + 2], yaw: S[i + 3], hx: S[i + 4], hz: S[i + 5], y0: S[i + 6], y1: S[i + 7], clear: S[i + 8], level: S[i + 9], open: S[i + 10] > 0.5 });
+    const S = game.under_spaces(), T = game.under_space_tags();
+    for (let i = all.length * 11; i < S.length; i += 11) {
+      const plan = T[(i / 11) * 7 + 3] === FORM_PLAN;
+      all.push({ kind: S[i], cx: S[i + 1], cz: S[i + 2], yaw: S[i + 3], hx: S[i + 4], hz: S[i + 5], y0: S[i + 6], y1: S[i + 7], clear: S[i + 8], level: S[i + 9], open: S[i + 10] > 0.5, plan });
+      if (!plan || S[i] === PLATFORM) spaces.push(all[all.length - 1]);
     }
   };
   phase = 'prelude';
   readSpaces();
   if (late()) yield;
   let W = game.under_walls();
+  // (the calls for planned stations are new in the core: without them there are none)
+  const planner = game as Game & { under_wall_of?(): Uint32Array; under_shapes?(): number; under_shape?(k: number): Float32Array };
+  let wallOf = planner.under_wall_of?.();
+  const ofPlan = (w: number) => !!(wallOf && all[wallOf[w]]?.plan);
   const F = game.under_features();
   if (late()) yield;
   const group = station.group;
@@ -688,8 +701,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const first: number[] = [];
     for (let i = 0, o = 0; i < L.length; i += 8) { first.push(o); o += L[i + 7]; }
     for (let i = 0; i * 7 < T.length; i++) {
-      const [line, other, use, , , link, name] = T.subarray(i * 7, i * 7 + 7), s = spaces[i];
-      if (use !== 2 || !link || !name || !s) continue;
+      const [line, other, use, , , link, name] = T.subarray(i * 7, i * 7 + 7), s = all[i];
+      if (s?.plan || use !== 2 || !link || !name || !s) continue;
       const k = link - 1, n = L[k * 8 + 7], a = L[k * 8 + 1], b = L[k * 8 + 2];
       let best = Infinity, dx = 0, dz = 1;
       for (let j = first[k]; j + 1 < first[k] + n; j++) {
@@ -716,8 +729,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const off = sidePlat(p) ? (edgeOf(p) + p.hx) / 2 - 0.6 : 0;
     return { x: p.cx + Math.cos(p.yaw) * off, z: p.cz - Math.sin(p.yaw) * off, yaw: p.yaw, y: p.y0 };
   };
-  const concs = spaces.filter((s) => s.kind === CONCOURSE);
-  const plat = plats[0], conc = concs[0];
+  const concs = spaces.filter((s) => s.kind === CONCOURSE), allConcs = all.filter((s) => s.kind === CONCOURSE);
+  const plat = plats[0], conc = allConcs[0];
   const nearest = <T extends Rect>(list: T[], x: number, z: number) => {
     let best = list[0], bd = Infinity;
     for (const q of list) {
@@ -748,7 +761,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const platIndex = new Map(plats.map((p, i) => [p, i] as [Space, number]));
   const hallAt = (x: number, z: number) => halls[platIndex.get(nearest(plats, x, z))!];
   /** A box's top hall (its halls stack under one another; the street exits land on the top one). */
-  const topHall = (p: Rect) => concs.filter((q) => inRect(q, p.cx, p.cz, 0)).sort((a, b) => b.y0 - a.y0)[0] ?? nearest(concs, p.cx, p.cz);
+  const topHall = (p: Rect) => allConcs.filter((q) => inRect(q, p.cx, p.cz, 0)).sort((a, b) => b.y0 - a.y0)[0] ?? nearest(allConcs, p.cx, p.cz);
   station.stops = halls.map((h) => {
     const c = topHall(h.plat);
     return { name: h.def.name, line: h.ln.n, platform: standOn(h.plat), concourse: { x: c.cx, z: c.cz, yaw: c.yaw, y: c.y0 } };
@@ -773,7 +786,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const j = Math.floor(R() * (i + 1));
       [units[i], units[j]] = [units[j], units[i]];
     }
-    return { x: h.plat.cx, z: h.plat.cz, seed, units: [{ trade: 'vending', area: 0 }, ...units, { trade: 'locker', area: 0 }] };
+    return { x: h.plat.cx, z: h.plat.cz, seed, units: h.plat.plan ? [] : [{ trade: 'vending', area: 0 }, ...units, { trade: 'locker', area: 0 }] };
   }));
   station.platform = standOn(plat);
   station.concourse = { x: conc.cx, z: conc.cz, yaw: conc.yaw, y: conc.y0 };
@@ -790,7 +803,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   // Street stair openings: the stair from its open end to the portal (entrance.ts walls it);
   // a deep exit's further flights are underground.
   const CANOPY = ENT.OPEN;
-  for (const s of spaces.filter((q) => q.kind === EXIT_STAIR && q.open && !aloft(q))) {
+  for (const s of all.filter((q) => q.kind === EXIT_STAIR && q.open && !aloft(q))) {
     const [x, z] = toWorld(s, 0, -s.hz + CANOPY / 2);
     station.holes.push({ cx: x, cz: z, yaw: s.yaw, hx: s.hx + 0.02, hz: CANOPY / 2 });
   }
@@ -1366,6 +1379,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     phase = P + 'floors';
     if (vis) for (const s of spaces) {
       if (late()) yield;
+      if (s.plan) continue;
       if (s.kind === SHOP) continue; // floor, ceiling and walls of a bay are the shop's own (stationshops.ts)
       if (!may(only, s.cx, s.cz, rad(s) + 2)) continue;
       // (a transfer passage steeper than 1:4 is a stair: subway.rs TRANSFER_STAIR)
@@ -1828,6 +1842,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     };
     if (vis) for (let i = 0; i < W.length; i += 8) {
       if (late()) yield;
+      if (ofPlan(i / 8)) continue;
       const [x0, z0, x1, z1, f0, f1, clear, level] = [W[i], W[i + 1], W[i + 2], W[i + 3], W[i + 4], W[i + 5], W[i + 6], W[i + 7]];
       const len = Math.hypot(x1 - x0, z1 - z0);
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
@@ -2035,6 +2050,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     for (const [pi, s] of plats.entries()) {
       if (late()) yield;
       if (!vis) nameColStart[pi] = nameCols.length;
+      if (s.plan) continue;
       // (the track bed and the tunnel run 30 m past the platform ends, the tunnel walls 5.6 m out)
       if (!may(only, s.cx, s.cz, Math.hypot(s.hx + 7, s.hz + 32))) continue;
       let gi = nameColStart[pi];
@@ -2407,6 +2423,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     let kit: ReturnType<typeof furnish> | null = null;
     for (const [pi, p] of plats.entries()) {
       if (late()) yield;
+      if (p.plan) continue;
       const hl = halls[pi];
       const c = topHall(p);
       const stairs = stairsOf.get(p) ?? [];
@@ -2741,6 +2758,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     planned.push({ S, plan, box, color: LINES[S.platforms[0]?.line ?? 2].color, g: null, gen: null, ms: 0, worst: 0, slices: 0 });
   };
   station.planStats = () => planned.map((p) => ({ name: p.plan.name, built: !!p.g, ms: Math.round(p.ms), worst: Math.round(p.worst * 10) / 10, slices: p.slices, ...(p.g ? meshStats(p.g) : {}) }));
+  for (let k = 0, n = planner.under_shapes?.() ?? 0; k < n; k++) {
+    if (late()) yield;
+    const c = planner.under_shape!(k), name = stationDef(game.map_name(c[2])).name, plan = plansOf.find((p) => stationDef(p.name).name === name);
+    if (plan) station.addPlan(c, plan);
+  }
   const plans = (street: boolean, px: number, pz: number, reach: number) => {
     for (const P of planned) {
       const d = Math.hypot(Math.max(P.box[0] - px, 0, px - P.box[2]), Math.max(P.box[1] - pz, 0, pz - P.box[3]));
@@ -2860,6 +2882,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     seen = true;
     const now = performance.now();
     for (let h = 0; h < halls.length; h++) {
+      if (plats[h].plan) continue;
       let d = Infinity;
       // (an elevated hall is seen from the street like a building: by its distance)
       const look = street && !high[h];
@@ -2915,7 +2938,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   };
   station.ensure = (x, z, r = MUST) => {
     for (let h = 0; h < halls.length; h++) {
-      if (built[h] || Math.hypot(plats[h].cx - x, plats[h].cz - z) >= r) continue;
+      if (built[h] || plats[h].plan || Math.hypot(plats[h].cx - x, plats[h].cz - z) >= r) continue;
       wantedAt[h] = performance.now();
       const c = compiling.get(h);
       if (c) compiling.delete(h);
