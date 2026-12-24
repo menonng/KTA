@@ -57,6 +57,11 @@ impl GameBoot {
         self.b.set_real_uses(flat) as u32
     }
 
+    /// The grounds with no utility poles (`grounds` of the same file), before the first stage.
+    pub fn set_grounds(&mut self, flat: &[f32]) {
+        self.b.set_grounds(flat)
+    }
+
     /// The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
     /// the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
     pub fn set_streams(&mut self, flat: &[f32]) -> Vec<u32> {
@@ -820,8 +825,20 @@ impl Game {
     }
 
     /// Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+    /// Not those of the bridges over the river (`river_piers`).
     pub fn level_piers(&self) -> Vec<f32> {
-        self.w.levels.piers.iter().flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
+        self.w.levels.piers.iter().filter(|p| !p.river).flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
+    }
+
+    /// As `level_piers`, under the bridges across the Han (also where they would stand in the water).
+    pub fn river_piers(&self) -> Vec<f32> {
+        self.w.levels.piers.iter().filter(|p| p.river).flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
+    }
+
+    /// The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
+    /// render/hanriver.ts builds them.
+    pub fn river_decks(&self) -> Vec<u32> {
+        self.w.map.levels.as_ref().map_or_else(Vec::new, |l| (0..l.nr as u32).filter(|&i| l.deck[i as usize]).collect())
     }
 
     /// Surface and elevated railway tracks (kta_core::railway): per track kind, n, width, flags,

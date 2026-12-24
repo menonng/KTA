@@ -277,7 +277,7 @@ function litterCanvas(g: CanvasRenderingContext2D) {
  * Late-November lawn: dormant zoysia (잔디) gone straw-coloured, short blades in tufts, a little
  * green left low down and bare patches where people walk (the forest trail's winter photos).
  */
-function lawnCanvas(g: CanvasRenderingContext2D) {
+export function lawnCanvas(g: CanvasRenderingContext2D) {
   noise(g, 0, 0, 256, 256, [168, 146, 98], 26, 81, 900);
   const r = rnd(82);
   for (let k = 0; k < 9; k++) {

@@ -9,6 +9,8 @@ import type { Game } from '../wasm/kta_wasm.js';
 import { canvasTexture } from './bmtex';
 import { dropAfterUpload } from './lean';
 import { Bag, Buf, cutByGrid } from './palace';
+import { lawnCanvas } from './parks';
+import { vegGround } from './seasonveg';
 import { snowTop } from './topsnow';
 import { drawFlags } from './uses';
 
@@ -16,7 +18,7 @@ const CELL = 150, BUILD = 620, DROP = 900, MS = 1.5;
 type V3 = [number, number, number];
 type P2 = [number, number];
 type G = CanvasRenderingContext2D;
-type Mat = 'granite' | 'lattice' | 'metal' | 'walk' | 'edge' | 'hedge' | 'water' | 'lion' | 'flag' | 'glass';
+type Mat = 'granite' | 'lattice' | 'metal' | 'walk' | 'edge' | 'hedge' | 'water' | 'lion' | 'flag' | 'glass' | 'lawn' | 'kerb';
 interface Doc {
   /** Centre and turn of the hall: the frame of the walks (x right, y back, as its model). */
   hall: [number, number, number];
@@ -25,6 +27,7 @@ interface Doc {
   /** x, z, along the wall, half width. */
   gates: [number, number, number, number, number][];
   fountain: [number, number, number];
+  lawns: P2[][];
   lions: P2[];
   flags: P2[];
 }
@@ -263,6 +266,14 @@ class Mats {
       case 'lattice': return pic(latticeTex(), { alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6 });
       case 'metal': return snowTop(pic(metalTex(), { roughness: 0.55 }));
       case 'walk': return snowTop(pic(walkTex(), off(1)));
+      case 'lawn': {
+        // (laid over the park layer's, whose metre-wide cells leave stepped edges)
+        const t = pic(wrap(canvasTexture(256, 256, lawnCanvas)), { roughness: 1, ...off(4) });
+        t.color.setRGB(0.84, 0.88, 0.96);
+        vegGround(t, 0.8, 0.2);
+        return t;
+      }
+      case 'kerb': return snowTop(pic(lionTex()));
       case 'edge': return snowTop(pic(edgeTex(), off(4)));
       case 'hedge': return snowTop(pic(hedgeTex(), { roughness: 1 }));
       case 'water': return pic(waterTex(), { roughness: 0.1, envMapIntensity: 1.1 });
@@ -476,6 +487,21 @@ export class AssemblyGrounds {
     yield;
     for (const x of [-8.2, -3.6, 3.2, 8.2]) for (const [y0, y1] of [[-312, -244], [-201, -132]]) flat('edge', rect(x - 0.22, x + 0.22, y0, y1), 0.075, 1);
     yield;
+    // ---- the lawns by their true edges, a pale kerb round each
+    for (const ring of this.doc.lawns) {
+      flat('lawn', ring, 0.07, 3);
+      ring.forEach((a, i) => {
+        const c = ring[(i + 1) % ring.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.max(1, Math.ceil(L / 4));
+        if (L < 0.1) return;
+        const ux = (c[0] - a[0]) / L, uz = (c[1] - a[1]) / L;
+        for (let k = 0; k < n; k++) {
+          const s = ((k + 0.5) * L) / n, x = a[0] + ux * s, z = a[1] + uz * s, b = cell(x, z);
+          b.frame(x, z, ux, uz, null);
+          b.box('kerb', 0, 0, L / n / 2, 0.09, -0.15, 0.15, 1);
+        }
+      });
+      yield;
+    }
     // ---- hedges: rounded, in short lengths that follow the land
     const yaw = this.doc.hall[2];
     for (const [x0, x1, y0, y1] of this.hedges) {
@@ -575,6 +601,12 @@ export class AssemblyGrounds {
     }
   }
 
+  /** The lawns, the way between them and the drives before the hall: nobody leaves a bike there. */
+  forecourt(x: number, z: number) {
+    const [X, Z, t] = this.doc.hall, c = Math.cos(t), s = Math.sin(t), u = (x - X) * c - (z - Z) * s, v = -((x - X) * s + (z - Z) * c);
+    return Math.abs(u) < 100 && v > -325 && v < -62;
+  }
+
   private inside(x: number, z: number) {
     const r = this.doc.ring;
     let c = false;
@@ -587,7 +619,7 @@ export class AssemblyGrounds {
     for (const [n, a, s] of [['position', b.p, 3], ['normal', b.n, 3], ['uv', b.t, 2], ['color', b.c, 3], ['ktaPad', b.pad, 2]] as [string, number[], number][]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s));
     g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, this.mats.get(m));
-    mesh.castShadow = m !== 'walk' && m !== 'edge' && m !== 'water';
+    mesh.castShadow = m !== 'walk' && m !== 'lawn' && m !== 'kerb' && m !== 'edge' && m !== 'water';
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     this.stats.tris += b.p.length / 9;

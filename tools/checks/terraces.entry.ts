@@ -37,7 +37,7 @@ const LEGS: Leg[] = [
   { id: 'gwanghwamun', name: 'through the middle arch', way: [[0, -30], [0, 12]], top: null },
   { id: 'assembly', name: 'front steps', way: [[5, -101], [5, -60]], top: 5 },
   { id: 'assembly', name: 'side steps', way: [[112, 3], [78, 3]], top: 5 },
-  { id: 'assembly', name: 'back steps', way: [[7, 97], [7, 72]], top: 0 },
+  { id: 'assembly', name: 'to the back door', way: [[7, 97], [7, 72]], top: 0 },
   { id: 'assembly', name: 'the street under the front', way: [[60, -78], [-60, -78]], top: null },
   { id: 'assembly', name: 'in at the gate, up the walk, round the fountain, up the steps', way: [[-38, -400], [-38, -330], [-6, -318], [-6, -245], [-14, -222], [-6, -198], [-6, -112], [-5, -101], [-5, -60]], top: 5 },
   { id: 'nalibrary', name: 'front steps', way: [[3, -54], [3, -38]], top: 2.2 },
@@ -129,7 +129,7 @@ export async function run(web: string, tc = '4,-3') {
       if (steps % 40 === 0) seen.push(+climb.floor.toFixed(2));
     }
     const v = pv(), end = climb.floor, ground = terrainT(v[0], v[2]);
-    const pad = (lms as any).pads.get(l.id) as number, want = leg.top === null ? 0 : leg.top === Infinity ? null : leg.top + pad - ground;
+    const pad = (lms as any).pads.get(l.id) as number, want = leg.top === null ? 0 : leg.top === Infinity ? null : Math.max(0, leg.top + pad - ground);
     if (!bad && want !== null && Math.abs(end - want) > 0.25) bad = `ends at ${end.toFixed(2)}, wanted ${want.toFixed(2)}`;
     if (!bad && want === null && end < 0.1) bad = `ends at ${end.toFixed(2)}, wanted to be up on it`;
     if (!bad && jump > 0.5) bad = `a jump of ${jump.toFixed(2)} m`;

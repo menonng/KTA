@@ -13,6 +13,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 GROUNDS, FOUNTAIN = 682333229, 875688435
+LAWNS = [387213777, 387213778, 387213779, 387213780, 387213781, 387213782, 387213783]
 GATES = [(-989.6, 2646.6), (-664.4, 2700.3), (-637.4, 3006.7), (-1204.4, 2813.3), (-753.4, 3072.0), (-812.0, 3119.0)]  # barrier=gate / entrance nodes
 
 
@@ -20,7 +21,7 @@ def main(ways, site, out):
     P = {}
     for l in open(ways, encoding='utf8'):
         m = re.match(r'(\d+) \{', l)
-        if m and int(m[1]) in (GROUNDS, FOUNTAIN):
+        if m and int(m[1]) in (GROUNDS, FOUNTAIN, *LAWNS):
             P[int(m[1])] = [tuple(map(float, q)) for q in re.findall(r'\((-?[\d.]+), (-?[\d.]+)\)', l)]
     grounds = Polygon(P[GROUNDS]).buffer(0)
     roads = [(r['k'] & 127, r['w'], LineString([p[:2] for p in r['pts']])) for r in json.load(open(site))['roads'] if len(r['pts']) > 1]
@@ -54,6 +55,7 @@ def main(ways, site, out):
         'fence': fence,
         'gates': [[round(v, 3) for v in g] for g in gates],
         'fountain': [round(f.centroid.x, 1), round(f.centroid.y, 1), round((f.area / 3.1416) ** 0.5, 1)],
+        'lawns': [r1(Polygon(P[i]).simplify(0.1).exterior.coords)[:-1] for i in LAWNS],
         'lions': [[-828.2, 3055.3], [-800.5, 3035.3]],
         'flags': [[-928.6, 2929.7], [-897.8, 2906.1]],
     }

@@ -213,6 +213,7 @@ export class Game {
     lane_plan(): Float32Array;
     /**
      * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+     * Not those of the bridges over the river (`river_piers`).
      */
     level_piers(): Float32Array;
     /**
@@ -359,6 +360,15 @@ export class Game {
      * Circle pushed out of building walls: [x, z].
      */
     resolve_circle(x: number, z: number, r: number): Float32Array;
+    /**
+     * The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
+     * render/hanriver.ts builds them.
+     */
+    river_decks(): Uint32Array;
+    /**
+     * As `level_piers`, under the bridges across the Han (also where they would stand in the water).
+     */
+    river_piers(): Float32Array;
     /**
      * Mesh the carriageways and pavements of one streaming cell; describe it like roads_desc
      * (valid until the next call).
@@ -759,6 +769,10 @@ export class GameBoot {
     finish(): Game;
     constructor(data: Uint8Array | number[], seed: number, crowd: number);
     /**
+     * The grounds with no utility poles (`grounds` of the same file), before the first stage.
+     */
+    set_grounds(flat: Float32Array | number[]): void;
+    /**
      * The land's heights (as `Game::set_terrain`), before the first stage: the road decks are
      * laid straight over its dips.
      */
@@ -906,6 +920,8 @@ export interface InitOutput {
     readonly game_rails: (a: number) => [number, number];
     readonly game_release_boot: (a: number) => void;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_river_decks: (a: number) => [number, number];
+    readonly game_river_piers: (a: number) => [number, number];
     readonly game_road_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_road_count: (a: number) => number;
     readonly game_road_ext: (a: number) => [number, number];
@@ -1000,6 +1016,7 @@ export interface InitOutput {
     readonly gameboot_done: (a: number) => number;
     readonly gameboot_finish: (a: number) => number;
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly gameboot_set_grounds: (a: number, b: number, c: number) => void;
     readonly gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly gameboot_set_real_uses: (a: number, b: number, c: number) => number;
     readonly gameboot_set_stations: (a: number, b: number, c: number) => [number, number];

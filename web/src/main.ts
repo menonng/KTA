@@ -103,6 +103,7 @@ import { serviceClock } from './render/vehicleModels';
 import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
 import { HanRiver } from './render/hanriver';
+import { riverDecks } from './render/riverdecks';
 import { Roadside } from './render/roadside';
 import { Overpass } from './render/overpass';
 import { LaneMarks } from './render/lanemarks';
@@ -255,7 +256,7 @@ async function boot() {
   // What changes buildings after loading (complexes, uses, campuses) and the surveyed facades: the
   // signs are settled for them before the first frame (the files are the ones those layers read).
   // what the buildings really are, before anything reads their shops (kta_core::realuse)
-  const realP = params.has('nouses') ? Promise.resolve(null) : fetch(`data/${here.id}.realuse.json`).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[] }>) : null)).catch(() => null);
+  const realP = params.has('nouses') ? Promise.resolve(null) : fetch(`data/${here.id}.realuse.json`).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[]; grounds?: number[] }>) : null)).catch(() => null);
   const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
   // The plans of the stations that have one, as one JSON text for the core (?noplans: without;
@@ -296,7 +297,7 @@ async function boot() {
     const s = await streamsP;
     if (s) gb.set_streams(new Float32Array(s.flat));
     const u = await realP;
-    if (u) gb.set_real_uses(new Float32Array(u.flat));
+    if (u) (gb.set_real_uses(new Float32Array(u.flat)), gb.set_grounds(new Float32Array(u.grounds ?? [])));
   }
   for (;;) {
     if (loadEl) loadEl.textContent = `${regionName} 짓는 중… ${gb.done()}/${gb.stages()}`;
@@ -501,7 +502,8 @@ async function boot() {
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
   await pause('차량');
-  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()));
+  const riverRoads = riverDecks(new Float32Array(game.road_levels()), game.river_decks(), new Float32Array(game.river_piers()));
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()), riverRoads);
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(markSurface(carLayer.group, 'cars'));
   const traffic = new Traffic(lanes);
@@ -1218,7 +1220,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     .then(() => HanRiver.load(here.id))
     .then(async (h) => {
       if (!h) return;
-      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks());
+      await h.build(scene, mmData.roads, game.rails(), mmData.buildings, game.lamps(), env.night, game.rail_tracks(), riverRoads);
       if (h.obstacles.length) game.add_obstacles(new Float32Array(h.obstacles));
       han = h;
       void Promise.all([
@@ -2859,6 +2861,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // the National Assembly's wall, walks, fountain and lions (render/assembly.ts; ?noassembly: off).
     const { AssemblyGrounds } = await import('./render/assembly');
     if (!params.has('noassembly')) assembly = await AssemblyGrounds.load(here.id, { game, scene, compile: lms.onModel });
+    if (assembly) free.bikes.keepOff.push((x, z) => assembly!.forecourt(x, z));
     Object.assign(api, { assembly });
     // Parks and green areas all over the map (render/parks.ts).
     const { Parks } = await import('./render/parks');
