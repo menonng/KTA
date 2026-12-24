@@ -27,14 +27,9 @@ fn main() {
     println!("set_terrain {:.0} ms", t0.elapsed().as_secs_f64() * 1e3);
     {
         let pl = w.plinths();
-        let hs: Vec<f32> = pl.chunks(7).map(|q| -q[5] - 0.4).collect();
+        let hs: Vec<f32> = pl.chunks(6).map(|q| -q[5] - 0.4).collect();
         let c = |k: f32| hs.iter().filter(|&&h| h > k).count();
         println!("plinth walls {}, > 1 m {}, > 2 m {}, > 3 m {}, > 6 m {}, tallest {:.1} m", hs.len(), c(1.0), c(2.0), c(3.0), c(6.0), hs.iter().copied().fold(0.0, f32::max));
-    }
-    {
-        // steps up to entrance halls (World::door_steps)
-        let d = w.door_steps();
-        println!("entrance steps: {} flights, tallest {:.1} m", d.len() / 8, d.chunks(8).map(|q| q[6] * kta_core::groundfloor::STEP_RISE).fold(0.0, f32::max));
     }
     let m = &w.map;
 

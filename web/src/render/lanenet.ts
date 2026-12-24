@@ -11,7 +11,6 @@
 //
 // Tunnels are roads whose both ends join others. Where the map ends, lanes turn back where there
 // is a lane to turn back on.
-import { leanAt, type RiverDecks } from './riverdecks';
 
 const KIND_PRIMARY = 1;
 const KIND_SECONDARY = 2;
@@ -370,10 +369,9 @@ const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
 /**
  * All from the core: `roads` (minimap_roads), `plan` (lane_plan), `ext` (road_ext, four bytes a
  * road), `levels` (road_levels), `tunnels`. The last three may be missing: every road is then
- * taken for a street at grade, and tunnels carry no traffic. `river`: the bridges over the Han,
- * level across.
+ * taken for a street at grade, and tunnels carry no traffic.
  */
-export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8Array, levels?: Float32Array, tunnels?: Float32Array, river?: RiverDecks): Lane[] {
+export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8Array, levels?: Float32Array, tunnels?: Float32Array): Lane[] {
   const lanes: Lane[] = [];
   const ways = readWays(roads, plan, levels, tunnels, ext);
   const driven = ways.map((w) => (w.kind === KIND_PRIMARY || w.kind === KIND_SECONDARY || w.kind === KIND_TERTIARY || w.kind === KIND_LINK) && w.pts.length >= 4);
@@ -523,7 +521,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
         bends(L);
         if (e.ys) {
           L.ys = new Float32Array(L.cum.length);
-          for (let i = 0; i < L.ys.length; i++) L.ys[i] = heightOn(e.pts, e.ys, p[i * 2], p[i * 2 + 1], river?.ways.has(e.way)) + ROAD_TOP;
+          for (let i = 0; i < L.ys.length; i++) L.ys[i] = heightOn(e.pts, e.ys, p[i * 2], p[i * 2 + 1]) + ROAD_TOP;
         }
         lanes.push(L);
       });
@@ -826,16 +824,16 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
 /** Height of the road at a lane's start or end. */
 const heightAt = (L: Lane, end: boolean) => (L.ys ? L.ys[end ? L.ys.length - 1 : 0] : 0);
 
-/** Height of a line with heights where it passes closest to (x, z) (`flat`: of a deck level across). */
-function heightOn(p: number[], ys: number[], x: number, z: number, flat = false): number {
-  let bd = 1e18, y = 0, cx = x, cz = z;
+/** Height of a line with heights where it passes closest to (x, z). */
+function heightOn(p: number[], ys: number[], x: number, z: number): number {
+  let bd = 1e18, y = 0;
   for (let i = 0; i + 3 < p.length; i += 2) {
     const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz || 1;
     const t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l2));
     const d = (p[i] + dx * t - x) ** 2 + (p[i + 1] + dz * t - z) ** 2;
-    if (d < bd) (bd = d), (y = ys[i >> 1] + (ys[(i >> 1) + 1] - ys[i >> 1]) * t), (cx = p[i] + dx * t), (cz = p[i + 1] + dz * t);
+    if (d < bd) (bd = d), (y = ys[i >> 1] + (ys[(i >> 1) + 1] - ys[i >> 1]) * t);
   }
-  return flat ? y + leanAt(cx, cz, x, z, y) : y;
+  return y;
 }
 
 /** The point `s` metres along a lane, its direction, the height of the road there and the next point of the line. */

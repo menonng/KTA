@@ -15,7 +15,7 @@ use crate::cellgrid::CellGrid;
 use crate::data::{kind, road, MapData, ONEWAY};
 use crate::geom::{centroid, closest_on_segment, point_in_polygon, signed_area, FastMap, P2};
 use std::collections::{HashMap, HashSet};
-use crate::subway::{ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
+use crate::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
 pub const CELL: f32 = 128.0;
 
 pub type Key = (i32, i32);
@@ -449,63 +449,10 @@ pub const TACTILE_LINES: f32 = 1.0;
 
 /// Vehicle types (matches web/src/render/cars.ts CAR_TYPES) and their
 /// footprint half-extents (width, length) in meters.
-/// Width (m) a car parked in an alley leaves to drive past it, between it and whatever stands
-/// across from it (walls, poles, other parked cars).
-pub const PASS_LANE: f32 = 2.8;
-
-/// How many of an alley's spots (6.2 m apart) get a car if there is room: on its parking side,
-/// and on the other of a wide one.
-const PARK_MAIN: f32 = 0.47;
-const PARK_OTHER: f32 = 0.2;
+/// Width (m) a car parked in an alley leaves to drive past it, wall to wall or car to car.
+pub const PASS_LANE: f32 = 3.0;
 
 pub const CAR_HALF: [(f32, f32); 10] = [(0.93, 2.42), (0.81, 1.82), (0.95, 2.34), (0.93, 2.42), (0.88, 2.56), (1.26, 5.5), (0.94, 2.5), (0.9, 2.12), (0.99, 2.58), (0.8, 1.8)];
-
-/// A number that hangs on a place alone (to half a metre): what is drawn by lot from it stays the
-/// same whatever changes elsewhere on the map, and in whatever order its tiles are read.
-fn place_key(p: P2) -> u32 {
-    ((p[0] * 2.0).round() as i32 as u32).wrapping_mul(0x9e37_79b1) ^ ((p[1] * 2.0).round() as i32 as u32).wrapping_mul(0x85eb_ca77).rotate_left(15)
-}
-
-/// The same for a road: its ends and kind.
-fn road_key(r: &crate::data::Road) -> u32 {
-    let e = |p: Option<&P2>| p.map_or(0, |p| place_key(*p));
-    e(r.pts.first()) ^ e(r.pts.last()).rotate_left(11) ^ (r.kind as u32) << 24
-}
-
-/// Does some lane PASS_LANE wide lie clear of all `edges` within `half` of a street's line, over
-/// the stretch a0..a1 along it? Edges: (across, along) of both ends. Returns its middle.
-fn lane_past(edges: &[[f32; 4]], half: f32, a0: f32, a1: f32, hit: &mut Vec<(f32, f32)>) -> Option<f32> {
-    hit.clear();
-    for e in edges {
-        let (mut p, mut q) = ([e[0], e[1]], [e[2], e[3]]);
-        if p[1] > q[1] {
-            std::mem::swap(&mut p, &mut q);
-        }
-        if q[1] < a0 || p[1] > a1 {
-            continue;
-        }
-        let u = |a: f32| if q[1] - p[1] < 1e-4 { p[0] } else { p[0] + (q[0] - p[0]) * (a - p[1]) / (q[1] - p[1]) };
-        let (u0, u1) = if q[1] - p[1] < 1e-4 { (p[0], q[0]) } else { (u(p[1].max(a0)), u(q[1].min(a1))) };
-        if u0.max(u1) > -half && u0.min(u1) < half {
-            hit.push((u0.min(u1), u0.max(u1)));
-        }
-    }
-    hit.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-    // the gap nearest the middle of the street
-    let mut best: Option<f32> = None;
-    let mut from = -half;
-    for &(a, b) in hit.iter().chain([&(half, half)]) {
-        if a - from >= PASS_LANE {
-            // (not `clamp`: rounding may put the two ends of a gap that just fits the wrong way round)
-            let mid = 0f32.max(from + PASS_LANE * 0.5).min(a - PASS_LANE * 0.5);
-            if best.map_or(true, |b| mid.abs() < b.abs()) {
-                best = Some(mid);
-            }
-        }
-        from = from.max(b);
-    }
-    best
-}
 
 fn pick_car(rng: &mut Rng, main: bool) -> u8 {
     let r = rng.f();
@@ -591,10 +538,6 @@ impl PtGrid {
         self.pts.len() * 12 + self.map.capacity() * 17
     }
 }
-
-/// The forecourt of the National Assembly (its lawns, the way between them and the drives in front):
-/// no car is left at the kerb there, as photographs show.
-const FORECOURT: [P2; 4] = [[-878.2, 3125.8], [-720.8, 3002.4], [-883.2, 2795.5], [-1040.5, 2918.9]];
 
 /// Side (m) of a downtown cell (`Downtown`).
 pub const DT_CELL: f32 = 100.0;
@@ -748,8 +691,6 @@ pub struct PropIndex {
     /// Bus stops.
     stops: PtGrid,
     pub downtown: Downtown,
-    /// Where no utility pole stands (`MapData::grounds`).
-    pub grounds: crate::realuse::Areas,
     /// The style of the named avenue nearest each spot (crate::streets).
     pub streets: crate::streets::StreetStyles,
 }
@@ -808,7 +749,7 @@ impl PropIndex {
                 }
             }
         }
-        PropIndex { road_grid, road_segs, bld_grid, bld_box, over, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), grounds: crate::realuse::Areas::new(&m.grounds), streets: crate::streets::StreetStyles::new(m) }
+        PropIndex { road_grid, road_segs, bld_grid, bld_box, over, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), streets: crate::streets::StreetStyles::new(m) }
     }
 
     /// Approximate bytes held.
@@ -842,7 +783,7 @@ pub struct Props {
     /// Model instances per cell: model, x, y, z, yaw, sx, sy, sz.
     insts: HashMap<Key, Vec<[f32; 8]>>,
     /// Instances decided once for the whole map, per cell, not yet raised onto the walking
-    /// surface: the parked cars under covers and the alley clutter (it keeps clear of everything placed before it in map order, so
+    /// surface: the alley clutter (it keeps clear of everything placed before it in map order, so
     /// a cell cannot redo it alone) and the crossing parasols (they need the walking surface).
     fixed: HashMap<Key, Vec<[f32; 8]>>,
     /// Cells something may stand in (a map-wide run does not place the building props, so every
@@ -863,8 +804,6 @@ pub struct Props {
     pub wire_spans: Vec<f32>,
     /// Parked vehicles: x, z, yaw, type (see CAR_HALF), paint seed.
     pub parked: Vec<f32>,
-    /// The lanes left open beside the parked cars (points along them), for the clutter to keep to.
-    kept: Vec<P2>,
     /// Buildings whose own props (roof tanks, wall units ..) are not placed: a hand-built landmark
     /// stands in their place (crate::campus).
     pub bare: HashSet<u32>,
@@ -1144,24 +1083,6 @@ fn pick(only: Option<&[u32]>, n: usize) -> Vec<u32> {
     only.map_or_else(|| (0..n as u32).collect(), |v| v.to_vec())
 }
 
-/// Does the segment a-b reach into the box |x| < h.x, |z| < h.z?
-fn crosses(a: P2, b: P2, h: P2) -> bool {
-    let (mut t0, mut t1) = (0.0f32, 1.0f32);
-    for k in 0..2 {
-        let d = b[k] - a[k];
-        if d.abs() < 1e-6 {
-            if a[k].abs() >= h[k] {
-                return false;
-            }
-            continue;
-        }
-        let (u, v) = ((-h[k] - a[k]) / d, (h[k] - a[k]) / d);
-        t0 = t0.max(u.min(v));
-        t1 = t1.min(u.max(v));
-    }
-    t0 < t1
-}
-
 fn yaw_of(n: P2) -> f32 {
     n[0].atan2(n[1])
 }
@@ -1178,9 +1099,8 @@ impl EntCells {
         let mut ent_cells: FastMap<(i32, i32), Vec<(P2, f32, f32, f32)>> = FastMap::default();
         for (i, e) in m.entrances.iter().enumerate() {
             let rects: Vec<(P2, f32, f32, f32)> = match m.up_exits.iter().find(|u| u.i == i) {
-                Some(_) if m.plans.as_ref().is_some_and(|p| p.up_rects(i).is_some()) => m.plans.as_ref().unwrap().up_rects(i).unwrap(),
                 Some(u) => crate::subway::up_footprint(e, u.yaw, u.y, u.turn).iter().map(|s| (s.c, s.yaw, s.hx - ENT_WALL, s.hz - ENT_WALL)).collect(),
-                None => vec![([e.x, e.z], e.yaw, m.exit_half(i), ENT_OPEN_LEN * 0.5)],
+                None => vec![([e.x, e.z], e.yaw, ENT_HALF_W, ENT_OPEN_LEN * 0.5)],
             };
             for r in rects {
                 let c = r.0;
@@ -1264,7 +1184,6 @@ impl Props {
             obstacles: Vec::new(),
             kit_obstacles: Vec::new(),
             parked: Vec::new(),
-            kept: Vec::new(),
             bare: HashSet::new(),
         }
     }
@@ -1298,9 +1217,6 @@ impl Props {
             let s = crate::prof::span("props trees+stops");
             p.place_trees(&mut ctx, None);
             p.place_stops(&mut ctx, None);
-            drop(s);
-            let s = crate::prof::span("props parking");
-            p.place_parking(&mut ctx);
             drop(s);
             let s = crate::prof::span("props clutter");
             p.place_clutter(&mut ctx);
@@ -1345,13 +1261,13 @@ impl Props {
             let (sn, cs) = e.yaw.sin_cos();
             let ax = [cs, -sn];
             let az = [sn, cs];
-            let (hz, hw) = (ENT_OPEN_LEN * 0.5, m.exit_half(i));
+            let hz = ENT_OPEN_LEN * 0.5;
             for sx in [-1.0f32, 1.0] {
-                let o = sx * (hw + ENT_WALL * 0.5);
+                let o = sx * (ENT_HALF_W + ENT_WALL * 0.5);
                 p.obstacle([e.x + ax[0] * o, e.z + ax[1] * o], e.yaw, ENT_WALL * 0.5, hz, ENT_PARAPET);
             }
             let o = hz + ENT_WALL * 0.5;
-            p.obstacle([e.x + az[0] * o, e.z + az[1] * o], e.yaw, hw + ENT_WALL, ENT_WALL * 0.5, ENT_PARAPET);
+            p.obstacle([e.x + az[0] * o, e.z + az[1] * o], e.yaw, ENT_HALF_W + ENT_WALL, ENT_WALL * 0.5, ENT_PARAPET);
         }
         p.ix = ix;
         p.ents = ents;
@@ -2167,7 +2083,7 @@ impl Props {
         }
     }
 
-    /// One road's furniture: lamps, cabinets, manholes, poles and wires. All of it
+    /// One road's furniture: lamps, cabinets, manholes, poles and wires, parked cars. All of it
     /// comes from the road's own random stream and the map-wide index, so a cell build that runs
     /// the road again places the same.
     fn place_road(&mut self, ctx: &mut Ctx, ri: usize) {
@@ -2179,7 +2095,7 @@ impl Props {
             let base = r.kind & !ONEWAY;
             let oneway = r.kind & ONEWAY != 0;
             let half = r.width * 0.5;
-            let mut rng = Rng::new(road_key(r));
+            let mut rng = Rng::new(ri as u32 * 1013 + 17);
             let major = matches!(base, road::PRIMARY | road::SECONDARY | road::TERTIARY);
             let alley = matches!(base, road::RESIDENTIAL | road::SERVICE);
             // Walk the polyline emitting points every `step` meters.
@@ -2306,15 +2222,11 @@ impl Props {
                         }
                         let inward = [-nrm[0], -nrm[1]];
                         self.cyl([q[0], 0.0, q[1]], 0.09, 8.2, 6, tx(0x4a4f55, tl::LAMPPOST));
-                        // (on a bridge over the river it goes up with the deck, nothing of it below)
-                        let up = m.river_deck(q);
-                        if up < 1.0 {
-                            self.obstacle(q, yaw_of(inward), 0.1, 0.1, 8.0);
-                        }
+                        self.obstacle(q, yaw_of(inward), 0.1, 0.1, 8.0);
                         self.bx([q[0] + inward[0] * 0.9, 8.05, q[1] + inward[1] * 0.9], yaw_of(inward), [0.08, 0.1, 1.8], tx(0x4a4f55, tl::LAMPPOST));
                         let hp = [q[0] + inward[0] * 1.75, q[1] + inward[1] * 1.75];
                         self.bx([hp[0], 7.9, hp[1]], yaw_of(inward), [0.32, 0.12, 0.62], glow(0xfff1d0));
-                        self.lamps.extend_from_slice(&[hp[0], hp[1], 7.9 + if up > 0.3 { up } else { 0.0 }]);
+                        self.lamps.extend_from_slice(&[hp[0], hp[1], 7.9]);
                     }
                 }
                 // Telecom / power cabinets on the pavement, facing the road.
@@ -2365,7 +2277,6 @@ impl Props {
                 let mut poles: Vec<(P2, P2)> = Vec::new();
                 walk(27.0, 5.0, &mut |p, dir| poles.push((p, dir)));
                 let mut placed: Vec<(P2, P2, f32)> = Vec::new();
-                let mut bare = 0u32;
                 for &(p, dir) in &poles {
                     let mut ok = None;
                     for sd in [side, -side] {
@@ -2384,20 +2295,6 @@ impl Props {
                             // and equipment draws below), so its parked cars stay where they were.
                             rng.f();
                             rng.f();
-                            continue;
-                        }
-                        if ix.grounds.holds(q) {
-                            // Nor on the grounds of a public body, a campus, a palace, a park, or
-                            // on a square: a lamp post stands where every other pole would.
-                            rng.f();
-                            rng.f();
-                            bare += 1;
-                            if bare % 2 == 1 {
-                                self.cyl([q[0], 0.0, q[1]], 0.07, 4.2, 6, tx(0x2f3438, tl::LAMPPOST));
-                                self.obstacle(q, 0.0, 0.08, 0.08, 4.0);
-                                self.ico([q[0], 4.4, q[1]], 0.0, [0.5, 0.5, 0.5], glow(0xffe2b0));
-                                self.lamps.extend_from_slice(&[q[0], q[1], 4.4]);
-                            }
                             continue;
                         }
                         // A cabinet at the foot of some poles.
@@ -2454,15 +2351,11 @@ impl Props {
                         placed.push((q, across, top));
                     }
                 }
-                // (a span over such grounds, by its middle line and both arms)
-                let over = |a: P2, b: P2, aa: P2| {
-                    [0.25, 0.5, 0.75].iter().any(|t| [-0.75, 0.0, 0.2, -0.25, 0.75].iter().any(|l| ix.grounds.holds([a[0] + (b[0] - a[0]) * t + aa[0] * l, a[1] + (b[1] - a[1]) * t + aa[1] * l])))
-                };
                 for w in placed.windows(2) {
                     let (a, aa, ta) = w[0];
                     let (b, _, tb) = w[1];
                     let span = crate::geom::dist2(a, b).sqrt();
-                    if span > 45.0 || over(a, b, aa) {
+                    if span > 45.0 {
                         continue;
                     }
                     // 22.9 kV conductors on the insulators of each pole's arm (0.25 m under its
@@ -2478,6 +2371,76 @@ impl Props {
                         let pa = [a[0] + aa[0] * lat, ha, a[1] + aa[1] * lat];
                         let pb = [b[0] + aa[0] * lat, hb, b[1] + aa[1] * lat];
                         self.wire(pa, pb, sag + span * 0.008, 8);
+                    }
+                }
+                // Cars parked along alleys (one or both kerbs); a few under covers.
+                if alley && half > 2.2 {
+                    let mut spots = Vec::new();
+                    walk(6.2, 4.0, &mut |p, dir| spots.push((p, dir)));
+                    // Both kerbs only where two parked cars still leave a 3 m lane between them
+                    // (one kerb is the rule in Seoul's back streets).
+                    let both = half > 3.7;
+                    let main_side = if rng.f() < 0.5 { 1.0 } else { -1.0 };
+                    // Cars placed on this street so far: centre, along, half width, half length.
+                    let mut here: Vec<(P2, P2, f32, f32)> = Vec::new();
+                    for &(p, dir) in &spots {
+                        for sd in [main_side, -main_side] {
+                            if sd != main_side && !both {
+                                continue;
+                            }
+                            let chance = if sd == main_side { 0.5 } else { 0.22 };
+                            if rng.f() > chance {
+                                continue;
+                            }
+                            let ty = pick_car(&mut rng, false);
+                            let (hw, hl) = CAR_HALF[ty as usize];
+                            let nrm = [dir[1] * sd, -dir[0] * sd];
+                            let off = half - hw - 0.2;
+                            let q = [p[0] + nrm[0] * off, p[1] + nrm[1] * off];
+                            // (nor in the lanes of a main road alongside: the traffic there does
+                            // not see parked cars)
+                            if ctx.in_building(q, hw + 0.4) || near_junction(q, half + 6.5) || ctx.in_lane(q, hl + 0.2, true) {
+                                continue;
+                            }
+                            // Not at a bend of the street: there a car lined up with one leg
+                            // stands across the other (its nose and tail must keep to the kerb).
+                            let from_line = |t: P2| r.pts.windows(2).map(|s| crate::geom::dist2(t, closest_on_segment(t, s[0], s[1]).0)).fold(f32::MAX, f32::min).sqrt();
+                            if [-hl, hl].iter().any(|&a| (from_line([q[0] + dir[0] * a, q[1] + dir[1] * a]) - off).abs() > 0.5) {
+                                continue;
+                            }
+                            // Room left to drive past it: a 3 m lane beside it (a car and a hand's
+                            // breadth each side), clear of walls and of the cars already parked
+                            // here, at its nose, middle and tail (streets drawn 6 m wide are often
+                            // narrower between the houses).
+                            let inner = off - hw;
+                            let mut open = true;
+                            'lane: for a in [-hl, 0.0, hl] {
+                                for k in 0..8 {
+                                    let u = inner - 0.2 - k as f32 * (PASS_LANE - 0.2) / 7.0;
+                                    let t = [p[0] + nrm[0] * u + dir[0] * a, p[1] + nrm[1] * u + dir[1] * a];
+                                    let car = here.iter().any(|&(c, d, w, l)| {
+                                        let (x, z) = (t[0] - c[0], t[1] - c[1]);
+                                        (x * d[0] + z * d[1]).abs() < l + 0.1 && (x * d[1] - z * d[0]).abs() < w + 0.1
+                                    });
+                                    if car || ctx.in_building(t, 0.0) {
+                                        open = false;
+                                        break 'lane;
+                                    }
+                                }
+                            }
+                            if !open {
+                                continue;
+                            }
+                            here.push((q, dir, hw, hl));
+                            let yaw = yaw_of(dir) + if rng.f() < 0.5 { std::f32::consts::PI } else { 0.0 };
+                            if rng.f() < 0.12 {
+                                self.inst(M_COVEREDCAR, [q[0], 0.0, q[1]], yaw, [1.0, 1.0, 1.0]);
+                                self.obstacle(q, yaw, 0.86, 2.1, 1.4);
+                            } else {
+                                self.parked.extend_from_slice(&[q[0], q[1], yaw, ty as f32, rng.range(0.0, 1000.0).floor()]);
+                                self.obstacle(q, yaw, hw, hl, 1.4);
+                            }
+                        }
                     }
                 }
                 // Occasional kerbside stops on two-way main streets (taxis, delivery trucks).
@@ -2514,218 +2477,13 @@ impl Props {
                 // Service drops to nearby buildings.
                 for &(q, _, _) in &placed {
                     if rng.f() < 0.55 {
-                        if let Some((wp, wn)) = ctx.wall_near(q, 14.0).filter(|(wp, _)| ![1.0, 0.5].iter().any(|t| ix.grounds.holds([q[0] + (wp[0] - q[0]) * t, q[1] + (wp[1] - q[1]) * t]))) {
+                        if let Some((wp, wn)) = ctx.wall_near(q, 14.0) {
                             let pa = [q[0], LV_LINE_Y, q[1]];
                             let pb = [wp[0] + wn[0] * 0.05, 6.2, wp[1] + wn[1] * 0.05];
                             self.wire(pa, pb, 0.5, 6);
                         }
                     }
                 }
-            }
-        }
-    }
-
-    /// Cars parked along the alleys (one or both kerbs), a few under covers. Whether a car stands
-    /// at a spot, and which, is drawn from the spot's own place; the spots are then filled in the
-    /// order of their lots, and one where the car would leave less than PASS_LANE to drive past
-    /// it, with what stands there already, stays empty (or the car moves up to the wall).
-    /// Runs once for the whole map, after everything else solid on the streets but the clutter.
-    fn place_parking(&mut self, ctx: &mut Ctx) {
-        let m = ctx.m;
-        let ix = ctx.ix;
-        // Solid footprints by 8 m cell.
-        const G: f32 = 8.0;
-        let cell = |v: f32| (v / G).floor() as i32;
-        let mut solid: crate::geom::FastMap<(i32, i32), Vec<[P2; 4]>> = Default::default();
-        let file = |g: &mut crate::geom::FastMap<(i32, i32), Vec<[P2; 4]>>, q: &[P2; 4]| {
-            let (lo, hi) = bbox(q);
-            for x in cell(lo[0])..=cell(hi[0]) {
-                for z in cell(lo[1])..=cell(hi[1]) {
-                    g.entry((x, z)).or_default().push(*q);
-                }
-            }
-        };
-        self.obstacles.iter().for_each(|(q, _)| file(&mut solid, q));
-        // The spots with their lots: (lot, road, place on the line, along, side), and the walls and
-        // solid things round each, as a stretch of `round` (looked up here, street by street: in the
-        // order of the lots every look would miss the cache).
-        let mut spots: Vec<(u32, u32, P2, P2, f32, (u32, u32))> = Vec::new();
-        let mut round: Vec<(P2, P2)> = Vec::new();
-        let ring = |v: &mut Vec<(P2, P2)>, (lo, hi): (P2, P2), pts: &[P2]| {
-            for k in 0..pts.len() {
-                let (a, b) = (pts[k], pts[(k + 1) % pts.len()]);
-                if a[0].max(b[0]) > lo[0] && a[0].min(b[0]) < hi[0] && a[1].max(b[1]) > lo[1] && a[1].min(b[1]) < hi[1] {
-                    v.push((a, b));
-                }
-            }
-        };
-        // A spot's car: type, half width and length, distance from the line, centre; what is looked
-        // at round it.
-        let car_at = |rng: &mut Rng, half: f32, p: P2, dir: P2, sd: f32| {
-            let ty = pick_car(rng, false);
-            let (hw, hl) = CAR_HALF[ty as usize];
-            let off = half - hw - 0.2;
-            let reach = hl + half + 4.0;
-            (ty, hw, hl, off, [p[0] + dir[1] * sd * off, p[1] - dir[0] * sd * off], ([p[0] - reach, p[1] - reach], [p[0] + reach, p[1] + reach]))
-        };
-        for (ri, r) in m.roads.iter().enumerate() {
-            let half = r.width * 0.5;
-            if !matches!(r.kind & !ONEWAY, road::RESIDENTIAL | road::SERVICE) || half <= 2.2 {
-                continue;
-            }
-            // Both kerbs only on wide ones (one kerb is the rule in Seoul's back streets).
-            let both = half > 3.7;
-            let main_side = if road_key(r).wrapping_mul(0x9e37_79b1) >> 31 == 0 { 1.0 } else { -1.0 };
-            let mut carry = 4.0;
-            for s in r.pts.windows(2) {
-                let len = crate::geom::dist2(s[0], s[1]).sqrt();
-                if len < 1e-3 {
-                    continue;
-                }
-                let dir = [(s[1][0] - s[0][0]) / len, (s[1][1] - s[0][1]) / len];
-                let mut t = carry;
-                while t < len {
-                    let p = [s[0][0] + dir[0] * t, s[0][1] + dir[1] * t];
-                    for sd in [main_side, -main_side] {
-                        if sd != main_side && !both {
-                            continue;
-                        }
-                        let lot = Rng::new(place_key(p) ^ if sd > 0.0 { 0 } else { 0x5bd1_e995 }).0.wrapping_mul(0x2545_f491);
-                        if (lot as f32 / u32::MAX as f32) < if sd == main_side { PARK_MAIN } else { PARK_OTHER } {
-                            let (_, _, hl, off0, q0, look) = car_at(&mut Rng::new(lot), half, p, dir, sd);
-                            // (nor in the lanes of a main road alongside: the traffic there does not see parked cars)
-                            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) || crate::geom::point_in_polygon(q0, &FORECOURT) {
-                                continue;
-                            }
-                            // Not at a bend of the street: there a car lined up with one leg stands across the
-                            // other (its nose and tail must keep to the kerb).
-                            let from_line = |t: P2| r.pts.windows(2).map(|s| crate::geom::dist2(t, closest_on_segment(t, s[0], s[1]).0)).fold(f32::MAX, f32::min).sqrt();
-                            if [-hl, hl].iter().any(|&a| (from_line([q0[0] + dir[0] * a, q0[1] + dir[1] * a]) - off0).abs() > 0.5) {
-                                continue;
-                            }
-                            let from = round.len() as u32;
-                            ix.bld_grid.near(p, &mut ctx.tmp, &mut ctx.seen);
-                            for &i in &ctx.tmp {
-                                let b = ix.bld_box[i as usize];
-                                if b[2] > look.0[0] && b[0] < look.1[0] && b[3] > look.0[1] && b[1] < look.1[1] {
-                                    ring(&mut round, look, &m.buildings[i as usize].pts);
-                                }
-                            }
-                            for x in cell(look.0[0])..=cell(look.1[0]) {
-                                for z in cell(look.0[1])..=cell(look.1[1]) {
-                                    solid.get(&(x, z)).into_iter().flatten().for_each(|q| ring(&mut round, look, q));
-                                }
-                            }
-                            spots.push((lot, ri as u32, p, dir, sd, (from, round.len() as u32)));
-                        }
-                    }
-                    t += 6.2;
-                }
-                carry = t - len;
-            }
-        }
-        spots.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.2[0].total_cmp(&b.2[0])).then(a.2[1].total_cmp(&b.2[1])));
-        let (mut walls, mut edges, mut hit): (Vec<(P2, P2)>, Vec<[f32; 4]>, Vec<(f32, f32)>) = Default::default();
-        let mut near: Vec<u32> = Vec::new();
-        let mut cars: crate::geom::FastMap<(i32, i32), Vec<[P2; 4]>> = Default::default();
-        for (lot, ri, p, dir, sd, (from, to)) in spots {
-            let r = &m.roads[ri as usize];
-            let half = r.width * 0.5;
-            let mut rng = Rng::new(lot);
-            let (ty, hw, hl, off0, q0, look) = car_at(&mut rng, half, p, dir, sd);
-            let nrm = [dir[1] * sd, -dir[0] * sd];
-            // what stands round it, with the cars parked by now
-            walls.clear();
-            walls.extend_from_slice(&round[from as usize..to as usize]);
-            for x in cell(look.0[0])..=cell(look.1[0]) {
-                for z in cell(look.0[1])..=cell(look.1[1]) {
-                    cars.get(&(x, z)).into_iter().flatten().for_each(|q| ring(&mut walls, look, q));
-                }
-            }
-            let across = [dir[1], -dir[0]];
-            let local = |c: P2, u: P2, v: P2, t: P2| [(t[0] - c[0]) * v[0] + (t[1] - c[1]) * v[1], (t[0] - c[0]) * u[0] + (t[1] - c[1]) * u[1]];
-            edges.clear();
-            edges.extend(walls.iter().map(|w| { let (a, b) = (local(p, dir, across, w.0), local(p, dir, across, w.1)); [a[0], a[1], b[0], b[1]] }));
-            // Other streets a car here may reach into, and other legs of this one at a bend.
-            near.clear();
-            near.extend(ctx.road_cands(q0, 1.0).iter().copied().filter(|&i| {
-                let s = ix.road_segs[i as usize];
-                let l = crate::geom::dist2(s.a, s.b).sqrt().max(1e-3);
-                let turned = (((s.b[0] - s.a[0]) * dir[0] + (s.b[1] - s.a[1]) * dir[1]) / l).abs() < 0.95;
-                (s.road != ri || turned) && !matches!(s.kind & !ONEWAY, road::FOOTWAY | road::PEDESTRIAN) && crate::geom::dist2(q0, closest_on_segment(q0, s.a, s.b).0).sqrt() < s.half + hl
-            }));
-            let walls_n = edges.len();
-            for push in [0.0, 0.2, 0.4] {
-                let off = off0 + push;
-                let q = [p[0] + nrm[0] * off, p[1] + nrm[1] * off];
-                if ctx.in_building(q, hw + if push > 0.0 { 0.2 } else { 0.4 }) {
-                    break;
-                }
-                // its own place clear
-                edges.truncate(walls_n);
-                let (u0, u1) = (off * sd - hw, off * sd + hw);
-                let inside = |e: &[f32; 4]| {
-                    let (c, h) = ([(u0 + u1) * 0.5, 0.0], [hw + 0.1, hl + 0.25]);
-                    crosses([e[0] - c[0], e[1]], [e[2] - c[0], e[3]], h)
-                };
-                if edges.iter().any(inside) {
-                    continue;
-                }
-                edges.extend_from_slice(&[[u0, -hl, u0, hl], [u1, -hl, u1, hl], [u0, -hl, u1, -hl], [u0, hl, u1, hl]]);
-                // one straight lane past it, or a lane a car's length at a time (round a pole here
-                // and a wall there)
-                let lim = half + 0.2;
-                let ends = hl + 1.5;
-                let mut lanes = [None; 4];
-                if let Some(u) = lane_past(&edges, lim, -ends, ends, &mut hit) {
-                    lanes = [Some(u); 4];
-                } else {
-                    let k = 2.0 * (ends - 1.6) / 3.0;
-                    for (i, l) in lanes.iter_mut().enumerate() {
-                        let a = -ends + 1.6 + k * i as f32;
-                        *l = lane_past(&edges, lim, a - 1.6, a + 1.6, &mut hit);
-                    }
-                }
-                let at = |i: usize, u: f32| { let a = (i as f32 / 1.5 - 1.0) * hl; [p[0] + dir[0] * a + across[0] * u, p[1] + dir[1] * a + across[1] * u] };
-                if lanes.iter().enumerate().any(|(i, l)| l.map_or(true, |u| ctx.in_building(at(i, u), 0.0))) || lanes.windows(2).any(|w| (w[0].unwrap() - w[1].unwrap()).abs() > 1.0) {
-                    continue;
-                }
-                let yaw = yaw_of(dir);
-                let quad = |hw: f32, hl: f32| [[-1.0f32, -1.0f32], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[i, j]| [q[0] + across[0] * hw * i + dir[0] * hl * j, q[1] + across[1] * hw * i + dir[1] * hl * j]);
-                let car = quad(hw, hl);
-                // nor does it close another street it stands at
-                let shuts = near.iter().any(|&i| {
-                    let s = ix.road_segs[i as usize];
-                    let len = crate::geom::dist2(s.a, s.b).sqrt();
-                    if len < 0.01 {
-                        return false;
-                    }
-                    let u = [(s.b[0] - s.a[0]) / len, (s.b[1] - s.a[1]) / len];
-                    let v = [u[1], -u[0]];
-                    let mut e: Vec<[f32; 4]> = Vec::with_capacity(walls.len() + 4);
-                    let put = |e: &mut Vec<[f32; 4]>, a: P2, b: P2| { let (a, b) = (local(s.a, u, v, a), local(s.a, u, v, b)); e.push([a[0], a[1], b[0], b[1]]) };
-                    walls.iter().for_each(|w| put(&mut e, w.0, w.1));
-                    (0..4).for_each(|k| put(&mut e, car[k], car[(k + 1) % 4]));
-                    // (where the car itself stands along it, from its first corner to its last)
-                    let c = car.map(|p| local(s.a, u, v, p)[1]);
-                    let (c0, c1) = (c.iter().copied().fold(f32::MAX, f32::min).max(0.0), c.iter().copied().fold(f32::MIN, f32::max).min(len));
-                    let n = ((c1 - c0) / 1.5).ceil().max(1.0) as i32;
-                    c1 > c0 && (0..=n).any(|k| { let a = c0 + (c1 - c0) * k as f32 / n as f32; lane_past(&e, s.half.max(1.6), a - 1.2, a + 1.2, &mut hit).is_none() })
-                });
-                if shuts {
-                    continue;
-                }
-                lanes.iter().enumerate().for_each(|(i, u)| self.kept.push(at(i, u.unwrap())));
-                let yaw = yaw + if rng.f() < 0.5 { std::f32::consts::PI } else { 0.0 };
-                if rng.f() < 0.12 {
-                    self.fixed_inst(M_COVEREDCAR, [q[0], 0.0, q[1]], yaw, [1.0, 1.0, 1.0]);
-                    self.obstacle(q, yaw, 0.86, 2.1, 1.4);
-                } else {
-                    self.parked.extend_from_slice(&[q[0], q[1], yaw, ty as f32, rng.range(0.0, 1000.0).floor()]);
-                    self.obstacle(q, yaw, hw, hl, 1.4);
-                }
-                file(&mut cars, &car);
-                break;
             }
         }
     }
@@ -3065,9 +2823,6 @@ impl Props {
                 mark(&mut taken, c, r);
             }
         }
-        for q in std::mem::take(&mut self.kept) {
-            mark(&mut taken, q, 1.2);
-        }
         let alleyish = |k: u8| matches!(k & !ONEWAY, road::RESIDENTIAL | road::SERVICE | road::FOOTWAY | road::PEDESTRIAN);
         let major = |k: u8| matches!(k & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK | road::BUS);
 
@@ -3133,13 +2888,13 @@ impl Props {
         }
 
         // Fire hydrants on the pavements of the through streets, one every 150 m or so.
-        for r in &m.roads {
+        for (ri, r) in m.roads.iter().enumerate() {
             let base = r.kind & !ONEWAY;
             if !matches!(base, road::SECONDARY | road::TERTIARY | road::RESIDENTIAL) {
                 continue;
             }
             let half = r.width * 0.5;
-            let mut rng = Rng::new(road_key(r) ^ 0x5bd1e995);
+            let mut rng = Rng::new((ri as u32).wrapping_mul(2654435761) ^ 0x5bd1e995);
             let mut carry = 40.0 + rng.f() * 80.0;
             for s in r.pts.windows(2) {
                 let d = [s[1][0] - s[0][0], s[1][1] - s[0][1]];
@@ -3168,12 +2923,12 @@ impl Props {
         }
 
         // Against the walls of the alleys.
-        for b in &m.buildings {
+        for (bi, b) in m.buildings.iter().enumerate() {
             let n = b.pts.len();
             if n < 3 {
                 continue;
             }
-            let mut rng = Rng::new((b.seed as u32).wrapping_mul(92821) ^ place_key(b.pts[0]) ^ 0x2545f491);
+            let mut rng = Rng::new((b.seed as u32).wrapping_mul(92821) ^ (bi as u32).wrapping_mul(7919) ^ 0x2545f491);
             let housing = kind::housing(b.kind) || b.kind == kind::OTHER;
             let density = if housing && !b.shop { 1.0 } else if housing { 0.7 } else if b.shop { 0.55 } else { 0.35 };
             for e in 0..n {
@@ -3530,7 +3285,6 @@ mod tests {
                     seed: (seed >> 4) as u16,
                     shop: seed % 5 < 2,
                     grounds: 0,
-                    real: 0,
                 });
             }
         }

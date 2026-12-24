@@ -36,38 +36,13 @@ fn main() {
     let mut m = map.unwrap();
     subway::settle_entrances(&mut m.entrances);
     println!("turned off the gates: {}", subway::Underground::settle_against_halls(&mut m));
-    kta_core::station_shape::lay_for_check(&mut m, &a[1]);
     let mut u = subway::Underground::new(&m);
     // (elevated stations: their exits climb to the concourse over the road)
     let above: Vec<(f32, f32, f32, f32)> = u.features.chunks(7).filter(|f| f[0] == subway::F_ABOVE).map(|f| (f[1], f[3], f[2], f[5])).collect();
     println!("elevated stations {}: {:?}, exits climbing to them {}", above.len(), above, m.up_exits.len());
     u.add_bays(&[]);
     let (mut bad, mut all) = (0, 0);
-    // (a planned station's flights, street ones too: from end to end down any lane between their
-    // rails; the ways on from them are examples/planwalk's)
-    let (mut pbad, mut pall) = (0, 0);
-    for (i, st) in u.spaces.clone().iter().enumerate().filter(|(i, s)| u.planned(*i) && s.y0 != s.y1 && s.outline.is_none() && s.hz > 0.4) {
-        for dir in [-1.0f32, 1.0] {
-            pall += 1;
-            let n = ((2.0 * st.hz - 0.2) / 0.05).floor() as usize;
-            let (d, o) = (st.world([0.0, 1.0]), st.world([0.0, 0.0]));
-            let step = [(d[0] - o[0]) * 0.05 * dir, (d[1] - o[1]) * 0.05 * dir];
-            let lanes = ((st.hx - 0.3).max(0.0) / 0.15) as i32;
-            let ok = (-lanes..=lanes).any(|k| {
-                let a = st.world([k as f32 * 0.15, -dir * (st.hz - 0.1)]);
-                let (p, y) = walk(&u, a, st.floor(a), step, n);
-                let e = st.world([k as f32 * 0.15, dir * (st.hz - 0.1)]);
-                // (a long walk in f32 steps drifts: a tolerance by length, as for the ramps below)
-                (p[0] - e[0]).hypot(p[1] - e[1]) < 0.12 + st.hz * 0.02 && (y - st.floor(e)).abs() < 0.12 + st.hz * 0.01
-            });
-            if !ok {
-                pbad += 1;
-                println!("planned flight {i} ({:.1}, {:.1}) y {:.1}..{:.1} hx {:.1} hz {:.1} dir {dir}: no lane through", st.c[0], st.c[1], st.y0, st.y1, st.hx, st.hz);
-            }
-        }
-    }
-    println!("planned stations' flights {pall}, stuck {pbad}");
-    for (_, st) in u.spaces.clone().iter().enumerate().filter(|(i, s)| s.kind == subway::PLAT_STAIR && !u.planned(*i)) {
+    for st in u.spaces.clone().iter().filter(|s| s.kind == subway::PLAT_STAIR) {
         let d = st.world([0.0, 1.0]);
         let o = st.world([0.0, 0.0]);
         for dir in [-1.0f32, 1.0] {
@@ -90,7 +65,7 @@ fn main() {
     // Deep stations' stacks: from the foot of each flight that lands on an intermediate floor,
     // across its landing to the top of the next flight down, and down that one.
     let (mut tbad, mut tall) = (0, 0);
-    let flights: Vec<subway::Space> = u.spaces.iter().enumerate().filter(|(i, s)| s.kind == subway::PLAT_STAIR && !u.planned(*i)).map(|(_, s)| s.clone()).collect();
+    let flights: Vec<subway::Space> = u.spaces.iter().filter(|s| s.kind == subway::PLAT_STAIR).cloned().collect();
     for s in &flights {
         let on_landing = u.spaces.iter().any(|l| l.kind == subway::LANDING && (l.y0 - s.y0).abs() < 0.01 && l.contains(s.c, 0.0));
         if !on_landing {
@@ -124,9 +99,7 @@ fn main() {
     // Street stairs: from the open end down every flight and landing to the end of the landing at
     // the foot of the last flight, on the floor of the hall it serves.
     let (mut sbad, mut sall) = (0, 0);
-    let own: Vec<bool> = (0..u.exit_runs.len()).map(|i| u.exit_planned(i)).collect();
-    println!("street stairs of planned stations {} (their ways are examples/planwalk's)", own.iter().filter(|o| **o).count());
-    for (r, path) in u.exit_runs.clone().iter().zip(u.exit_paths.clone()).zip(&own).filter(|x| !x.1).map(|x| x.0) {
+    for (r, path) in u.exit_runs.clone().iter().zip(u.exit_paths.clone()) {
         sall += 1;
         let a = [r[0], r[1]];
         // along each leg of the walking line (the last one stops 0.4 short of the landing's end)
@@ -158,7 +131,7 @@ fn main() {
     // street end): on a flight that stands on a floor the walker has to be taken up it, not on
     // along the floor through it.
     let mut ubad = 0;
-    for (r, path) in u.exit_runs.iter().zip(&u.exit_paths).zip(&own).filter(|x| !x.1).map(|x| x.0) {
+    for (r, path) in u.exit_runs.iter().zip(&u.exit_paths) {
         let n = path.len();
         let (e, f) = (path[n - 1], path[n - 2]);
         let l = (e[0] - f[0]).hypot(e[1] - f[1]);
@@ -177,7 +150,7 @@ fn main() {
 
     // Transfer ramps: walked end to end both ways.
     let (mut rbad, mut rall) = (0, 0);
-    for (_, s) in u.spaces.clone().iter().enumerate().filter(|(i, s)| s.kind == subway::CORRIDOR && s.y0 != s.y1 && !u.planned(*i)) {
+    for s in u.spaces.clone().iter().filter(|s| s.kind == subway::CORRIDOR && s.y0 != s.y1) {
         for dir in [-1.0f32, 1.0] {
             rall += 1;
             let (from, to) = (s.world([0.0, -dir * (s.hz - 0.3)]), s.world([0.0, dir * (s.hz - 0.3)]));
@@ -202,7 +175,7 @@ fn main() {
     let key = |p: [f32; 2], y: f32| ((p[0] / g).round() as i64, (p[1] / g).round() as i64, yk(y));
     let mut nodes: std::collections::HashMap<(i64, i64, i64), usize> = std::collections::HashMap::new();
     let mut pts: Vec<([f32; 2], f32)> = Vec::new();
-    for (_, s) in u.spaces.iter().enumerate().filter(|(i, s)| s.level == 0 && s.y0 == s.y1 && !u.planned(*i)) {
+    for s in u.spaces.iter().filter(|s| s.level == 0 && s.y0 == s.y1) {
         let y = s.y0;
         let r = s.hx.max(s.hz) * 1.5;
         let (x0, x1, z0, z1) = (((s.c[0] - r) / g) as i64, ((s.c[0] + r) / g) as i64, ((s.c[1] - r) / g) as i64, ((s.c[1] + r) / g) as i64);
@@ -260,7 +233,7 @@ fn main() {
     };
     let mut hall_root = std::collections::HashSet::new();
     // (both ends and the middle of each hall: the gate lines between are not lattice-walkable)
-    for (_, s) in u.spaces.iter().enumerate().filter(|(i, s)| s.kind == subway::CONCOURSE && !u.planned(*i)) {
+    for s in u.spaces.iter().filter(|s| s.kind == subway::CONCOURSE) {
         for end in [-1.0f32, 0.0, 1.0] {
             for o in near(&nodes, s.world([0.0, end * (s.hz - 4.0)]), s.y0, 4) {
                 hall_root.insert(find(&mut parent, o));
@@ -268,7 +241,7 @@ fn main() {
         }
     }
     let (mut lost, mut checked) = (0, 0);
-    for (r, _) in u.exit_runs.iter().zip(&own).filter(|(r, o)| r[5] == 0.0 && !**o) {
+    for r in u.exit_runs.iter().filter(|r| r[5] == 0.0) {
         checked += 1;
         let land = [r[2], r[3]];
         let nb = near(&nodes, land, r[4], 3);
@@ -298,7 +271,7 @@ fn main() {
     println!("lattice {n}, landings checked {checked}, cut off {lost}");
     // the halls' ends of the platform flights (a hall-to-hall flight or the first of a stack)
     let (mut fbad, mut fall) = (0, 0);
-    for (_, st) in u.spaces.iter().enumerate().filter(|(i, s)| s.kind == subway::PLAT_STAIR && !u.planned(*i)) {
+    for st in u.spaces.iter().filter(|s| s.kind == subway::PLAT_STAIR) {
         for (end, y) in [(1.0f32, st.y1), (-1.0, st.y0)] {
             let p = st.world([0.0, end * (st.hz + 1.0)]);
             let on_hall = u.spaces.iter().any(|h| h.kind == subway::CONCOURSE && (h.y0 - y).abs() < 0.01 && h.contains(p, 0.0));
