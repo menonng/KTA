@@ -253,8 +253,171 @@ const tealTex = () =>
       }
   });
 
+/** 세종문화회관's cast concrete, 4 m of it: board marks, the joints of the pours, half a century of rain. */
+const castTex = () =>
+  wrap(512, 512, (g) => {
+    speckle(g, 512, 512, [164, 164, 156], 0.14, 23);
+    const r = rng(41);
+    for (let x = 0; x < 512; x += 16) {
+      const k = r();
+      g.fillStyle = k < 0.5 ? `rgba(60,62,54,${0.05 + k * 0.14})` : `rgba(214,212,198,${(k - 0.5) * 0.2})`;
+      g.fillRect(x, 0, 16, 512);
+      g.fillStyle = 'rgba(44,45,40,0.32)';
+      g.fillRect(x, 0, 1, 512);
+    }
+    for (let i = 0; i < 60; i++) {
+      const x = r() * 512, w = 4 + r() * 26, l = 90 + r() * 400, q = g.createLinearGradient(0, 0, 0, l);
+      q.addColorStop(0, `rgba(52,56,46,${0.05 + r() * 0.12})`);
+      q.addColorStop(1, 'rgba(52,56,46,0)');
+      g.fillStyle = q;
+      g.fillRect(x, 0, w, l);
+    }
+    g.fillStyle = 'rgba(38,39,35,0.6)';
+    g.fillRect(0, 0, 512, 3);
+    g.fillRect(0, 256, 512, 2);
+    g.fillRect(0, 0, 3, 512);
+  });
+
+/** Its underside, out of the rain: the same boards, browner, in coffers of 2 m. */
+const soffitTex = () =>
+  wrap(256, 256, (g) => {
+    speckle(g, 256, 256, [104, 98, 86], 0.14, 29);
+    const r = rng(77);
+    for (let x = 0; x < 256; x += 16) {
+      g.fillStyle = `rgba(30,28,24,${r() * 0.16})`;
+      g.fillRect(x, 0, 16, 256);
+      g.fillStyle = 'rgba(26,25,22,0.3)';
+      g.fillRect(x, 0, 1, 256);
+    }
+    g.strokeStyle = 'rgba(22,21,18,0.7)';
+    g.lineWidth = 6;
+    g.strokeRect(0, 0, 256, 256);
+  });
+
+/** The brown brick over its doors, 1.6 m: laid open on the diagonal, so a lattice of dark holes. */
+const openBrickTex = () =>
+  wrap(512, 512, (g) => {
+    g.fillStyle = '#2a1a13';
+    g.fillRect(0, 0, 512, 512);
+    const r = rng(53), n = 16, s = 512 / n;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const k = 0.8 + r() * 0.4;
+        if ((i + j) % 2) continue;
+        g.fillStyle = `rgb(${138 * k},${88 * k},${64 * k})`;
+        g.fillRect(i * s - 4, j * s + 2, s + 8, s - 4);
+        g.fillStyle = 'rgba(214,170,140,0.16)';
+        g.fillRect(i * s - 4, j * s + 2, s + 8, 3);
+      }
+  });
+
+/** Its bronze tinted glass, 3 m: tall panes, a lit ceiling here and there far inside. */
+const tintTex = () =>
+  wrap(256, 256, (g) => {
+    const r = rng(97);
+    for (let i = 0; i < 4; i++) {
+      const k = 0.8 + r() * 0.4, q = g.createLinearGradient(i * 64, 0, i * 64 + 40, 256);
+      q.addColorStop(0, `rgb(${46 * k},${48 * k},${46 * k})`);
+      q.addColorStop(0.6, `rgb(${22 * k},${24 * k},${24 * k})`);
+      q.addColorStop(1, `rgb(${34 * k},${30 * k},${25 * k})`);
+      g.fillStyle = q;
+      g.fillRect(i * 64, 0, 64, 256);
+      g.fillStyle = 'rgba(236,196,130,0.3)';
+      for (let d = 0; d < 3; d++) g.fillRect(i * 64 + 8 + r() * 44, 20 + r() * 70, 6, 2);
+      g.fillStyle = 'rgba(8,8,8,0.8)';
+      g.fillRect(i * 64, 0, 2, 256);
+    }
+  });
+
+/** 생명보험빌딩's tan tile, 2 m: rows of 50 by 25 cm, no two quite the same brown. */
+const tanTex = () =>
+  wrap(256, 256, (g) => {
+    const r = rng(113);
+    g.fillStyle = '#a58f76';
+    g.fillRect(0, 0, 256, 256);
+    for (let j = 0; j < 8; j++)
+      for (let i = 0; i < 4; i++) {
+        const k = 0.9 + r() * 0.18;
+        g.fillStyle = `rgb(${222 * k},${200 * k},${172 * k})`;
+        g.fillRect(i * 64 + 1, j * 32 + 1, 62, 30);
+        g.fillStyle = `rgba(90,60,40,${r() * 0.12})`;
+        g.fillRect(i * 64 + 1 + r() * 30, j * 32 + 1, 8 + r() * 24, 30);
+      }
+  });
+
+/** Window glass of a tower, `n` panes of 1.5 m: `top` (the sky in it) down to `foot`; `lit` of them with the lamps on. */
+const paneTex = (seed: number, top: number[], foot: number[], lit: number) =>
+  wrap(512, 512, (g) => {
+    const r = rng(seed), n = 8, s = 512 / n;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const k = 0.86 + r() * 0.28, x = i * s, y = j * s, q = g.createLinearGradient(x, y, x + s * 0.3, y + s);
+        q.addColorStop(0, `rgb(${top.map((c) => c * k).join()})`);
+        q.addColorStop(1, `rgb(${foot.map((c) => c * k).join()})`);
+        g.fillStyle = q;
+        g.fillRect(x, y, s, s);
+        if (r() < lit) {
+          g.fillStyle = 'rgba(232,226,204,0.45)';
+          g.fillRect(x + 6, y + 6 + r() * 10, s - 12, 5);
+        }
+        if (r() < 0.2) {
+          g.fillStyle = 'rgba(206,210,204,0.28)';
+          g.fillRect(x + 2, y + 2, s - 4, s * (0.2 + r() * 0.5));
+        }
+        g.fillStyle = 'rgba(12,20,24,0.55)';
+        g.fillRect(x, y, 1.5, s);
+      }
+  });
+
+/** Painted steel in plates of 3 m: seams, bolts, thin runs of rain. */
+const plateTex = (base: number[], seed: number) =>
+  wrap(256, 256, (g) => {
+    speckle(g, 256, 256, base, 0.05, seed);
+    const r = rng(seed + 1);
+    for (let i = 0; i < 18; i++) {
+      const l = 40 + r() * 180, q = g.createLinearGradient(0, 0, 0, l);
+      q.addColorStop(0, `rgba(70,72,70,${0.05 + r() * 0.1})`);
+      q.addColorStop(1, 'rgba(70,72,70,0)');
+      g.fillStyle = q;
+      g.fillRect(r() * 256, 0, 2 + r() * 8, l);
+    }
+    g.fillStyle = 'rgba(40,44,46,0.45)';
+    g.fillRect(0, 0, 256, 2);
+    g.fillRect(0, 0, 2, 256);
+    for (let i = 0; i < 16; i++) g.fillRect(i * 16 + 7, 7, 3, 3);
+  });
+
+/** The board on 생명보험빌딩: two lines of our own. */
+const boardTex = () => {
+  const t = canvasTexture(1024, 460, (g) => {
+    g.fillStyle = '#e9e4d3';
+    g.fillRect(0, 0, 1024, 460);
+    g.fillStyle = '#a9bfa6';
+    g.beginPath();
+    g.moveTo(0, 460);
+    g.lineTo(0, 392);
+    g.bezierCurveTo(260, 330, 420, 430, 640, 382);
+    g.bezierCurveTo(800, 350, 900, 372, 1024, 340);
+    g.lineTo(1024, 460);
+    g.fill();
+    g.strokeStyle = '#efe9d6';
+    g.lineWidth = 9;
+    g.beginPath();
+    g.moveTo(700, 460);
+    g.bezierCurveTo(740, 420, 820, 420, 860, 362);
+    g.stroke();
+    g.fillStyle = '#33403a';
+    g.textAlign = 'center';
+    g.font = '600 92px "Nanum Pen Script", "Noto Serif KR", "Nanum Myeongjo", serif';
+    g.fillText('천천히 걸은 골목이', 512, 150);
+    g.fillText('나의 지도가 됩니다', 512, 278);
+  });
+  t.flipY = false;
+  return t;
+};
+
 /** Null: not one of these. `lit`: how strongly the floodlights take it at night. */
-export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number } | null {
+export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number; tread?: number } | null {
   const pic = (map: THREE.Texture, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map, roughness: 0.8, envMapIntensity: 0.6, vertexColors: true, ...o });
   const stone = (c: [number, number, number]) => {
     const t = graniteTex(c, 0.09);
@@ -264,6 +427,39 @@ export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit:
   /** Laid by the metre: one picture is `size` metres. */
   const laid = (t: THREE.Texture, size: number, o?: THREE.MeshStandardMaterialParameters) => (t.repeat.set(1 / size, 1 / size), pic(t, o));
   switch (name) {
+    case 'ky_tile':
+      return { m: snowTop(laid(tanTex(), 2, { roughness: 0.6 })), lit: 0.12, soft: true };
+    case 'ky_glass':
+      return { m: laid(paneTex(127, [132, 158, 176], [78, 98, 114], 0.4), 12, { roughness: 0.1, metalness: 0.3, envMapIntensity: 1 }), lit: 0.75, soft: true };
+    case 'ky_brown':
+      return { m: laid(plateTex([112, 94, 82], 131), 3, { roughness: 0.6 }), lit: 0.4, soft: true, day: 0.04 };
+    case 'ky_board':
+      return { m: pic(boardTex(), { roughness: 0.85 }), lit: 0.8, soft: true, day: 0.05 };
+    case 'jt_glass':
+      return { m: laid(paneTex(137, [190, 216, 206], [112, 146, 138], 0.4), 12, { roughness: 0.1, metalness: 0.25, envMapIntensity: 1 }), lit: 0.7, soft: true };
+    case 'jt_steel':
+      return { m: snowTop(laid(plateTex([206, 210, 210], 139), 3, { roughness: 0.45, metalness: 0.15 })), lit: 0.5, soft: true };
+    case 'jt_under':
+      return { m: laid(plateTex([98, 104, 108], 149), 3, { roughness: 0.7 }), lit: 0.8, soft: true, day: 0.04 };
+    case 'jt_roof':
+      return { m: snowTop(laid(plateTex([168, 176, 176], 151), 3, { roughness: 0.55, metalness: 0.15 })), lit: 0.05, soft: true };
+    case 'sj_conc':
+      return { m: snowTop(laid(castTex(), 4, { roughness: 0.88 })), lit: 0.4, soft: true };
+    case 'sj_stone':
+      return { m: snowTop(stone([224, 225, 221])), lit: 0.8, soft: true, day: 0.05 };
+    case 'sj_tread':
+      return { m: snowTop(stone([224, 225, 221])), lit: 0.8, soft: true, day: 0.05, tread: 0.36 };
+    case 'sj_roof': {
+      const m = snowTop(laid(castTex(), 6, { roughness: 0.92 }));
+      m.color.setHex(0xd6dad8);
+      return { m, lit: 0.08, soft: true };
+    }
+    case 'sj_soffit':
+      return { m: laid(soffitTex(), 2, { roughness: 0.9 }), lit: 0.55, soft: true, day: 0.05 };
+    case 'sj_brick':
+      return { m: laid(openBrickTex(), 1.6, { roughness: 0.82 }), lit: 0.6, soft: true, day: 0.07 };
+    case 'sj_glass':
+      return { m: laid(tintTex(), 3, { roughness: 0.14, metalness: 0.25, envMapIntensity: 1 }), lit: 0.6, soft: true, day: 0.05 };
     case 'asm_beige':
       return { m: snowTop(laid(beigeTex(), 1.6)), lit: 0.35, soft: true, day: 0.03 };
     case 'asm_terra':

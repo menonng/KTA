@@ -3,12 +3,14 @@
 //
 //   ENTRY=terraces.entry.ts node tools/checks/stationhalls.mjs 4,-3      (경복궁)
 //   ENTRY=terraces.entry.ts node tools/checks/stationhalls.mjs -1,2      (국회의사당)
+// OBS=<file>: writes the boxes the landmarks and grounds put in the way (PARKOBS of lanecheck).
 //
 // Each leg goes through points given in a landmark's own metres (x right, y back) and names the
 // height over the ground expected at its end; `faults` must be 0.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { GameBoot, initSync } from '../../web/src/wasm/kta_wasm.js';
 import { Landmarks } from '../../web/src/render/landmarks';
+import { AssemblyGrounds } from '../../web/src/render/assembly';
 import { Palace } from '../../web/src/render/palace';
 import { loadTerrain, setTerrain, terrainForCore, terrainT } from '../../web/src/render/terrain';
 import { Climb } from '../../web/src/play/climb';
@@ -33,10 +35,16 @@ const LEGS: Leg[] = [
   { id: 'heungnyemun', name: 'and out', way: [[0, 0], [0, 22]], top: null },
   { id: 'gwanghwamun', name: 'up the way from the street', way: [[0, -62], [0, -30]], top: Infinity },
   { id: 'gwanghwamun', name: 'through the middle arch', way: [[0, -30], [0, 12]], top: null },
+  { id: 'sejong', name: 'up to the six columns', way: [[0, -8], [0, 4]], top: 1.2 },
+  { id: 'sejong', name: 'the broad stair, the deck, along the side columns', way: [[-50, 3], [-50, 30], [-39, 30], [-34, 30]], top: 5.6 },
+  { id: 'sejong', name: 'along the front of the smaller hall', way: [[-104, -5], [-60, -5]], top: null },
+  { id: 'kyobo', name: 'into the loggia, under the board', way: [[-15.5, -8], [-15.5, 5.5]], top: null },
+  { id: 'jongno', name: 'up to the door', way: [[-32, -16], [-24, -9]], top: null },
   { id: 'assembly', name: 'front steps', way: [[5, -101], [5, -60]], top: 5 },
   { id: 'assembly', name: 'side steps', way: [[112, 3], [78, 3]], top: 5 },
-  { id: 'assembly', name: 'back steps', way: [[7, 97], [7, 72]], top: 0 },
+  { id: 'assembly', name: 'to the back door', way: [[7, 97], [7, 72]], top: 0 },
   { id: 'assembly', name: 'the street under the front', way: [[60, -78], [-60, -78]], top: null },
+  { id: 'assembly', name: 'in at the gate, up the walk, round the fountain, up the steps', way: [[-38, -400], [-38, -330], [-6, -318], [-6, -245], [-14, -222], [-6, -198], [-6, -112], [-5, -101], [-5, -60]], top: 5 },
   { id: 'nalibrary', name: 'front steps', way: [[3, -54], [3, -38]], top: 2.2 },
 ];
 
@@ -62,12 +70,16 @@ export async function run(web: string, tc = '4,-3') {
   const game = gb.finish();
   setTerrain(land);
   game.set_terrain(...terrainForCore(land));
+  const boxes: number[] = [], add = game.add_obstacles.bind(game);
+  game.add_obstacles = (b: Float32Array) => (boxes.push(...b), add(b));
   const lms = new Landmarks(game);
   const list = await lms.load('seoul');
   const moves: any = { act: 'none', lift: 0, vy: 0, base: 0, pass: 0, gate: 0, ext: null };
   const climb = new Climb(game, moves, { free: () => true, cars: () => [], hurt: () => {}, kill: () => {}, shift: () => {}, event: () => {} }, new Float32Array(0));
   climb.providers.push((x, z) => lms.surfaces(x, z));
   if (!process.env.NOPALACE) await Palace.load('seoul', { game, scene: new THREE.Scene(), climb });
+  await AssemblyGrounds.load('seoul', { game, scene: new THREE.Scene() });
+  if (process.env.OBS) writeFileSync(process.env.OBS, boxes.map((v) => v.toFixed(3)).join(' '));
   const pv = () => new Float32Array(wasm.memory.buffer, game.player_ptr(), 5);
   let faults = 0, legs = 0;
   if (process.env.LINE) {
@@ -122,7 +134,7 @@ export async function run(web: string, tc = '4,-3') {
       if (steps % 40 === 0) seen.push(+climb.floor.toFixed(2));
     }
     const v = pv(), end = climb.floor, ground = terrainT(v[0], v[2]);
-    const pad = (lms as any).pads.get(l.id) as number, want = leg.top === null ? 0 : leg.top === Infinity ? null : leg.top + pad - ground;
+    const pad = (lms as any).pads.get(l.id) as number, want = leg.top === null ? 0 : leg.top === Infinity ? null : Math.max(0, leg.top + pad - ground);
     if (!bad && want !== null && Math.abs(end - want) > 0.25) bad = `ends at ${end.toFixed(2)}, wanted ${want.toFixed(2)}`;
     if (!bad && want === null && end < 0.1) bad = `ends at ${end.toFixed(2)}, wanted to be up on it`;
     if (!bad && jump > 0.5) bad = `a jump of ${jump.toFixed(2)} m`;

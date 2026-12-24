@@ -1,6 +1,6 @@
 # 상수, line 6 (map 2624 of the operator's site, 3402 px; the same drawing is dl/maps/m180.jpg)
 {
-"name": "상수", "lines": [6], "map": "2624", "img": "2624.jpg", "photos": 10,
+"name": "상수", "lines": [6], "map": "data.go.kr 15004974 14.-6호선-상수역.jpg", "img": "2624.jpg", "photos": 10,
 "frames": {
  # s along the tracks to the east, 0 at the platform's middle; t to the south (towards the reader of the map). B2's plane
  "M": {"px": [(508,2134),(2508,1670.8)], "cross": (1,1.07), "world": [(-400,1046.25),(-340,1049),(-226.4,1054.2),(-98,1059.3)], "s0": -122.1,

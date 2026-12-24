@@ -1,6 +1,6 @@
 # 응암, line 6 (map 2611 of the operator's site; the same drawing is dl/maps/m175.jpg)
 {
-"name": "응암", "lines": [6], "map": "2611", "img": "2611.jpg", "photos": 14,
+"name": "응암", "lines": [6], "map": "data.go.kr 15004974 1.-6호선-응암역.jpg", "img": "2611.jpg", "photos": 14,
 "frames": {
  # s to the north along the western track, 0 at the platform's middle; t to the east (towards the reader), 0 on OSM's western track. B2's plane
  "M": {"px": [(670,2340),(2540,2117)], "cross": (1.43,1), "world": [(-909,-4407),(-905,-4426),(-896,-4490),(-891,-4512),(-884,-4550),(-824,-4805)], "s0": -167,

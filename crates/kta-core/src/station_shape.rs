@@ -249,13 +249,13 @@ impl J {
         r.ws();
         if r.i < s.len() { r.err("more after the end") } else { Ok(v) }
     }
-    fn get(&self, k: &str) -> &J {
+    pub(crate) fn get(&self, k: &str) -> &J {
         match self {
             J::Obj(v) => v.iter().find(|(n, _)| n == k).map_or(&J::Null, |x| &x.1),
             _ => &J::Null,
         }
     }
-    fn list(&self, k: &str) -> &[J] {
+    pub(crate) fn list(&self, k: &str) -> &[J] {
         match self.get(k) {
             J::Arr(v) => v,
             _ => &[],
@@ -267,7 +267,7 @@ impl J {
             _ => None,
         }
     }
-    fn f(&self, k: &str, or: f32) -> f32 {
+    pub(crate) fn f(&self, k: &str, or: f32) -> f32 {
         self.get(k).num().unwrap_or(or)
     }
     fn text(&self, k: &str) -> &str {
@@ -276,7 +276,7 @@ impl J {
             _ => "",
         }
     }
-    fn point<const N: usize>(&self) -> Option<[f32; N]> {
+    pub(crate) fn point<const N: usize>(&self) -> Option<[f32; N]> {
         let J::Arr(v) = self else { return None };
         let mut o = [0.0; N];
         for (k, x) in o.iter_mut().enumerate() {
@@ -284,7 +284,7 @@ impl J {
         }
         Some(o)
     }
-    fn points<const N: usize>(&self) -> Result<Vec<[f32; N]>, String> {
+    pub(crate) fn points<const N: usize>(&self) -> Result<Vec<[f32; N]>, String> {
         match self {
             J::Arr(v) => v.iter().map(|p| p.point().ok_or(format!("a point of {N} numbers expected"))).collect(),
             _ => Ok(Vec::new()),
@@ -318,6 +318,8 @@ pub struct Floor {
     pub grade: Option<[[f32; 3]; 2]>,
     /// Ceiling: 0 flat, 1 vault, 2 gable, 3 well, and how much higher its middle is.
     pub ceil: (u8, f32),
+    /// In the open: no ceiling, no walls (crate::station_surface).
+    pub open: bool,
 }
 
 /// What a stair is across: its parts side by side, from the left going up.
@@ -342,6 +344,11 @@ impl Form {
             }
         }
         f
+    }
+
+    /// Whether there are steps in it (not only escalators or a ramp).
+    pub fn has_stair(&self) -> bool {
+        !self.ramp && (self.parts.is_empty() || self.parts.contains(&0))
     }
 
     /// Where each part lies across a flight w wide, + to the right going up: from, to, part.
@@ -393,6 +400,31 @@ pub struct Exit {
     pub path: Vec<[f32; 3]>,
     pub w: f32,
     pub form: Form,
+    /// It opens on a road off the ground (the deck beside the hall, the pavement of an underpass)
+    /// at the height its path ends at, not on the street.
+    pub road: bool,
+}
+
+impl Exit {
+    /// The open end of one that opens on a road off the ground: middle, way out, half width, height.
+    pub fn door(&self) -> Option<(P2, P2, f32, f32)> {
+        let n = self.path.len();
+        let (t, i) = (self.path[n - 1], self.path[n - 2]);
+        let l = (t[0] - i[0]).hypot(t[1] - i[1]).max(1e-3);
+        self.road.then(|| ([t[0], t[1]], [(t[0] - i[0]) / l, (t[1] - i[1]) / l], self.w * 0.5, t[2]))
+    }
+}
+
+/// Where a planned exit opens on a road off the ground: the middle of its open end, the way out,
+/// half its width, its height, its last space and the exit's place in `exit_paths`.
+#[derive(Clone, Copy, Debug)]
+pub struct RoadDoor {
+    pub at: P2,
+    pub out: P2,
+    pub half: f32,
+    pub y: f32,
+    pub space: usize,
+    pub exit: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -587,6 +619,8 @@ pub struct Plan {
     pub rooms: Vec<RoomBlock>,
     pub columns: Vec<Column>,
     pub moving: Vec<Moving>,
+    /// What the city gives way with round a station at street level (crate::station_surface).
+    pub surface: Option<crate::station_surface::Block>,
 }
 
 /// A moving walkway on a floor, running from a to b.
@@ -634,10 +668,20 @@ pub fn read_good(text: &str) -> (Vec<Plan>, Vec<String>) {
 
 /// The plans for the check programs in examples/, as the game loads them: those of index.json in the
 /// `stations` directory beside the tiles that are ready (`PLANS=<folder>` another one, `PLANS=off`
-/// none, `PLANS_ALL=1` those not ready too).
+/// none, `PLANS=<file.json>,<file.json>` these alone, ready or not, `PLANS_ALL=1` those not ready too).
 pub fn plans_for_check(tiles_dir: &str) -> Vec<Plan> {
     let dir = match std::env::var("PLANS").as_deref() {
         Ok("off") => return Vec::new(),
+        Ok(d) if d.ends_with(".json") => {
+            let mut out = Vec::new();
+            for f in d.split(',') {
+                let (good, bad) = read_good(&std::fs::read_to_string(f).expect(f));
+                assert!(bad.is_empty(), "{f}: {bad:?}");
+                out.extend(good);
+            }
+            eprintln!("station plans: {}", out.len());
+            return out;
+        }
         Ok(d) => std::path::PathBuf::from(d),
         _ => std::path::Path::new(tiles_dir.trim_end_matches('/')).with_file_name("stations"),
     };
@@ -657,24 +701,27 @@ pub fn plans_for_check(tiles_dir: &str) -> Vec<Plan> {
 }
 
 /// `plans_for_check` laid into a map whose entrances are settled.
-pub fn lay_for_check(m: &mut MapData, tiles_dir: &str) {
+pub fn lay_for_check(m: &mut MapData, tiles_dir: &str) -> Vec<crate::overroad::Lifted> {
     let list = plans_for_check(tiles_dir);
-    if !list.is_empty() {
-        eprintln!("entrances moved, added, taken away: {:?}", set_plans(m, list));
+    if list.is_empty() {
+        return Vec::new();
     }
+    let lifted = crate::station_surface::settle(m, &list);
+    eprintln!("entrances moved, added, taken away: {:?}", set_plans(m, list));
+    lifted
 }
 
 fn plan_of(j: &J) -> Result<Plan, String> {
     let name = j.text("name").to_string();
     let at = |what: &str, e: String| format!("{name} {what}: {e}");
     let line = |v: &J| v.f("line", 0.0) as u8;
-    let mut p = Plan { name: name.clone(), lines: j.list("lines").iter().filter_map(|v| v.num()).map(|v| v as u8).collect(), floors: vec![], platforms: vec![], stairs: vec![], exits: vec![], gates: vec![], lifts: vec![], rooms: vec![], columns: vec![], moving: vec![] };
+    let mut p = Plan { name: name.clone(), lines: j.list("lines").iter().filter_map(|v| v.num()).map(|v| v as u8).collect(), floors: vec![], platforms: vec![], stairs: vec![], exits: vec![], gates: vec![], lifts: vec![], rooms: vec![], columns: vec![], moving: vec![], surface: None };
     if p.name.is_empty() || p.lines.is_empty() {
         return Err(at("", "name and lines are needed".into()));
     }
     for f in j.list("floors") {
         let id = f.text("id").to_string();
-        let mut o = Floor { line: line(f), role: role(f.text("role")), y: f.f("y", f32::NAN), clear: f.f("clear", 3.0), outline: f.get("outline").points().map_err(|e| at(&id, e))?, holes: f.rings("holes").map_err(|e| at(&id, e))?, paid: f.rings("paid").map_err(|e| at(&id, e))?, rail: f.rings("rail").map_err(|e| at(&id, e))?, grade: None, ceil: (0, 0.0), id: id.clone() };
+        let mut o = Floor { line: line(f), role: role(f.text("role")), y: f.f("y", f32::NAN), clear: f.f("clear", 3.0), outline: f.get("outline").points().map_err(|e| at(&id, e))?, holes: f.rings("holes").map_err(|e| at(&id, e))?, paid: f.rings("paid").map_err(|e| at(&id, e))?, rail: f.rings("rail").map_err(|e| at(&id, e))?, grade: None, ceil: (0, 0.0), open: matches!(f.get("open"), J::Bool(true)), id: id.clone() };
         let g: Vec<[f32; 3]> = f.get("grade").points().map_err(|e| at(&id, e))?;
         if g.len() == 2 && dist2([g[0][0], g[0][1]], [g[1][0], g[1][1]]) > 0.01 {
             o.grade = Some([g[0], g[1]]);
@@ -725,6 +772,7 @@ fn plan_of(j: &J) -> Result<Plan, String> {
     if p.platforms.is_empty() {
         p.platforms = platforms_of(&p.floors);
     }
+    p.surface = crate::station_surface::read(j, p.platforms.len()).map_err(|e| at("", e))?;
     for (k, s) in j.list("stairs").iter().enumerate() {
         let what = format!("stair {k}");
         let path = s.get("path").points().map_err(|e| at(&what, e))?;
@@ -745,11 +793,12 @@ fn plan_of(j: &J) -> Result<Plan, String> {
         }
         // (kept from the floor's end to the street's: an elevated station's is its lower one)
         let mut path: Vec<[f32; 3]> = path;
-        if path[0][2].abs() < path[path.len() - 1][2].abs() {
+        let road = matches!(x.get("road"), J::Bool(true));
+        if !road && path[0][2].abs() < path[path.len() - 1][2].abs() {
             path.reverse();
         }
         let mut q = no.split('-').map(|n| n.trim().parse().unwrap_or(0));
-        p.exits.push(Exit { no: (q.next().unwrap_or(0), q.next().unwrap_or(0)), osm: x.f("osm", 0.0), floor: known(x.text("floor"), &what)?, path, w: x.f("w", 3.0), form: Form::read(x.text("form")) });
+        p.exits.push(Exit { no: (q.next().unwrap_or(0), q.next().unwrap_or(0)), osm: x.f("osm", 0.0), floor: known(x.text("floor"), &what)?, path, w: x.f("w", 3.0), form: Form::read(x.text("form")), road });
     }
     let pt = |v: &J, k: &str, what: &str| v.get(k).point::<2>().ok_or(at(what, format!("'{k}' is a point")));
     for g in j.list("gates") {
@@ -799,6 +848,16 @@ impl MapData {
         self.plans.as_ref().and_then(|p| p.exits.iter().map(|&(_, q, k)| &p.list[q].exits[k]).find(|x| x.path.last().is_some_and(|t| dist2([t[0], t[1]], [r[0], r[1]]) < 0.1)).map(|x| x.w * 0.5)).unwrap_or(ENT_HALF_W)
     }
 
+    /// The open ends of the planned exits on to roads off the ground: middle, way out, half width, height.
+    pub fn road_doors(&self) -> Vec<(P2, P2, f32, f32)> {
+        let Some(p) = &self.plans else { return vec![] };
+        p.exits
+            .iter()
+            .map(|&(_, q, k)| &p.list[q].exits[k])
+            .filter_map(Exit::door)
+            .collect()
+    }
+
     /// Half the width of entrance i's opening in the pavement: its plan's, or the usual one.
     pub fn exit_half(&self, i: usize) -> f32 {
         self.plans.as_ref().and_then(|p| p.exits.iter().find(|x| x.0 == i).map(|&(_, p1, k)| p.list[p1].exits[k].w * 0.5)).unwrap_or(ENT_HALF_W)
@@ -811,6 +870,9 @@ impl Plans {
     pub fn up_rects(&self, i: usize) -> Option<Vec<(P2, f32, f32, f32)>> {
         let &(_, p, k) = self.exits.iter().find(|x| x.0 == i)?;
         let x = &self.list[p].exits[k];
+        if x.road {
+            return Some(vec![]); // (nothing of it stands on the street)
+        }
         Some(
             x.path
                 .windows(2)
@@ -923,17 +985,42 @@ pub fn set_plans(m: &mut MapData, mut list: Vec<Plan>) -> (usize, usize, usize) 
     // elevated stations: their exits climb, and no map building stands where their floors are
     for &(i, p, k) in &exits {
         let y = list[p].exits[k].path[0][2];
-        if y > 0.0 {
+        if y > 0.0 || list[p].exits[k].road {
             m.up_exits.push(crate::data::UpExit { i, yaw: m.entrances[i].yaw, y, turn: 0.0 });
         }
     }
-    let high: Vec<&Vec<P2>> = list.iter().flat_map(|q| &q.floors).filter(|f| f.y > 1.0).map(|f| &f.outline).collect();
+    // (nor where their stairs come down: the map has those covered stairs as buildings too)
+    let mut high: Vec<Vec<P2>> = list.iter().flat_map(|q| &q.floors).filter(|f| f.y > 1.0).map(|f| f.outline.clone()).collect();
+    for x in list.iter().flat_map(|q| &q.exits).filter(|x| x.path[0][2] > 1.0) {
+        for w in x.path.windows(2) {
+            let r = rect_between([w[0][0], w[0][1]], [w[1][0], w[1][1]], x.w * 0.5 + 1.0, 0.0, EXIT_STAIR, 0, 0.0);
+            high.push(r.corners().to_vec());
+        }
+    }
     if !high.is_empty() {
+        let boxed: Vec<([f32; 4], Vec<P2>)> = high.into_iter().map(|r| (r.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]), r)).collect();
         m.buildings.retain(|b| {
-            let n = b.pts.len().max(1) as f32;
-            let on = |p: P2| high.iter().any(|r| in_ring(r, p));
-            let mid = [b.pts.iter().map(|p| p[0]).sum::<f32>() / n, b.pts.iter().map(|p| p[1]).sum::<f32>() / n];
-            !(on(mid) && b.pts.iter().filter(|p| on(**p)).count() as f32 >= n * 0.4)
+            let bb = b.pts.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
+            let near: Vec<&Vec<P2>> = boxed.iter().filter(|(r, _)| r[0] < bb[2] && bb[0] < r[2] && r[1] < bb[3] && bb[1] < r[3]).map(|r| &r.1).collect();
+            if near.is_empty() || b.pts.len() < 3 {
+                return true;
+            }
+            let (mut all, mut on) = (0, 0);
+            let step = ((bb[2] - bb[0]).max(bb[3] - bb[1]) / 40.0).max(0.5);
+            for i in 0..((bb[2] - bb[0]) / step) as usize + 1 {
+                for j in 0..((bb[3] - bb[1]) / step) as usize + 1 {
+                    let p = [bb[0] + (i as f32 + 0.5) * step, bb[1] + (j as f32 + 0.5) * step];
+                    if in_ring(&b.pts, p) {
+                        all += 1;
+                        on += near.iter().any(|r| in_ring(r, p)) as u32;
+                    }
+                }
+            }
+            let out = on as f32 >= all as f32 * 0.4;
+            if std::env::var_os("KTA_DEBUG_SLOTS").is_some() {
+                eprintln!("building at {:.0?}, {:.1} m high: {:.2} of it under a planned station{}", b.pts[0], b.height, on as f32 / all.max(1) as f32, if out { ", taken out" } else { "" });
+            }
+            !out
         });
     }
     m.plans = Some(Arc::new(Plans { list, exits }));
@@ -1103,7 +1190,7 @@ fn lay_path(u: &mut Underground, stair: usize, path: &[[f32; 3]], w: f32, form: 
             // `MapData::exit_half`)
             let mut parts = vec![(t0, t1, w, false)];
             // (an elevated station's comes down on to the pavement, through no opening)
-            if exit && i == n - 2 && !level && yb > ya {
+            if exit && i == n - 2 && !level && yb > ya && yb.abs() < 0.3 {
                 let cut = t1 - ENT_OPEN_LEN;
                 parts = if cut > t0 + 0.3 { vec![(t0, cut, w, false), (cut, t1, w, true)] } else { vec![(t0, t1, w, true)] };
             }
@@ -1113,12 +1200,14 @@ fn lay_path(u: &mut Underground, stair: usize, path: &[[f32; 3]], w: f32, form: 
                 let (y0, y1) = if level { (ya, ya) } else { (y(p0), y(p1)) };
                 // rising along local z, or for a street stair down from its open end
                 let up = y1 >= y0;
-                let flip = !level && (slope == EXIT_STAIR || !up);
+                // (level on to a road off the ground: open at its start as well)
+                let door = exit && i == n - 2 && level && yb.abs() > 0.3;
+                let flip = door || !level && (slope == EXIT_STAIR || !up);
                 let mut sp = if flip { rect_between(b, a, w * 0.5, y1, slope, 0, 0.0) } else { rect_between(a, b, w * 0.5, y0, if level { flat } else { slope }, 0, 0.0) };
                 sp.y1 = if flip { y0 } else { y1 };
                 sp.level = if sp.kind == PLAT_STAIR { 1 } else if sp.kind == LANDING { LEVEL_LANDING } else { 0 };
                 // (the rest of a top flight cut at the opening's end runs under the pavement)
-                sp.open_start = open || (exit && i == n - 2 && !level && yb <= ya);
+                sp.open_start = open || door || (exit && i == n - 2 && !level && (yb <= ya || yb.abs() > 0.3));
                 let mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
                 sp.clear = if level { clear_at(mid, y0) } else { PIECE_CLEAR };
                 let mut bits = level as u32 * 32 + form.ramp as u32 * 16 + form.walkway as u32 * 8;
@@ -1279,8 +1368,9 @@ impl Underground {
         let Some(plans) = m.plans.clone() else { return };
         // (all the generated parts go before the first plan is laid: what is laid keeps the numbers
         // of its spaces)
+        let key: std::collections::HashMap<u16, String> = self.tags.iter().chain(&self.feature_tags).chain(&self.belt_tags).filter(|t| t.name > 0).map(|t| t.name - 1).chain(self.links.iter().map(|l| l.name)).collect::<std::collections::HashSet<_>>().into_iter().map(|n| (n, depth_key(m.name(n)).to_string())).collect();
         for plan in &plans.list {
-            self.drop_generated(m, plan);
+            self.drop_generated(&key, plan);
         }
         for (pi, plan) in plans.list.iter().enumerate() {
             let names: Vec<u16> = m.stations.iter().filter(|s| plan.lines.contains(&s.line) && depth_key(m.name(s.name)) == plan.name).map(|s| s.name).collect();
@@ -1360,6 +1450,19 @@ impl Underground {
             b.aprons.extend(ap);
             self.tag(SpaceTag { to: if to != line { to } else { 0 }, ..tag(line, USE_BOX) });
         }
+        // (what stands about this station, for the questions below)
+        let first = b.floors[0];
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for p in self.spaces[first..].iter().flat_map(|s| s.corners()) {
+            for k in 0..2 {
+                (lo[k], hi[k]) = (lo[k].min(p[k]), hi[k].max(p[k]));
+            }
+        }
+        let about = |s: &Space| {
+            let r = s.hx.hypot(s.hz) + 1.5;
+            (0..2).all(|k| s.c[k] + r > lo[k] && s.c[k] - r < hi[k])
+        };
+        self.index = SpaceIndex::of(&self.spaces, self.spaces.iter().enumerate().filter(|(_, s)| about(s)));
         // the floors a flight goes through on its way: a railing round the opening
         // (where the floor goes on beyond its edge, not between two parts of one opening)
         for (n, f) in plan.floors.iter().enumerate() {
@@ -1427,7 +1530,7 @@ impl Underground {
         let x = &plan.exits[k];
         let f = plan.floors.iter().find(|f| f.id == x.floor).unwrap();
         let v = lay_path(self, 1000 + k, &x.path, x.w, &x.form, true, &|_, _| 2.8);
-        if f.y_at([x.path[0][0], x.path[0][1]]) > 0.0 {
+        if f.y_at([x.path[0][0], x.path[0][1]]) > 0.0 && !x.road {
             // on the street the flights and landings lower than a head are solid (the first metre
             // is where one steps on)
             for q in &v {
@@ -1446,6 +1549,7 @@ impl Underground {
             let pit = Space { c: s.world([0.0, ENT_OPEN_LEN * 0.5 - s.hz]), hz: ENT_OPEN_LEN * 0.5, ..s.clone() };
             self.pits.push(pit);
         }
+        let last = v.iter().rev().find(|q| q.corner.is_none()).map_or(0, |q| q.space);
         let Some(b) = self.shapes.iter_mut().find(|b| b.plan == p) else { return false };
         let on = b.floors[plan.floors.iter().position(|f| f.id == x.floor).unwrap()];
         b.runs.push((v.iter().map(|p| p.space).chain(ap.iter().copied()).collect(), vec![on]));
@@ -1456,6 +1560,9 @@ impl Underground {
         let (t, e) = (x.path[x.path.len() - 1], x.path[0]);
         self.exit_paths.push(x.path.iter().rev().map(|q| [q[0], q[1]]).collect());
         self.exit_runs.push([t[0], t[1], e[0], e[1], e[2], 0.0]);
+        if let Some((at, out, half, y)) = x.door() {
+            self.road_doors.push(RoadDoor { at, out, half, y, space: last, exit: self.exit_paths.len() - 1 });
+        }
         true
     }
 
@@ -1465,8 +1572,8 @@ impl Underground {
     }
 
     /// Take away what the generator made for the plan's lines at its station.
-    fn drop_generated(&mut self, m: &MapData, plan: &Plan) {
-        let of = |t: &SpaceTag| t.name > 0 && t.form != FORM_PLAN && depth_key(m.name(t.name - 1)) == plan.name && (plan.lines.contains(&t.line) || (t.usage == USE_TRANSFER && plan.lines.contains(&t.to)));
+    fn drop_generated(&mut self, key: &std::collections::HashMap<u16, String>, plan: &Plan) {
+        let of = |t: &SpaceTag| t.name > 0 && t.form != FORM_PLAN && key[&(t.name - 1)] == plan.name && (plan.lines.contains(&t.line) || (t.usage == USE_TRANSFER && plan.lines.contains(&t.to)));
         let drop: Vec<bool> = self.tags.iter().map(of).collect();
         let fdrop: Vec<bool> = self.feature_tags.iter().map(of).collect();
         let bdrop: Vec<bool> = self.belt_tags.iter().map(of).collect();
@@ -1494,7 +1601,7 @@ impl Underground {
         let mut k = keep(bdrop);
         self.belt_tags.retain(|_| k());
         // the links and their signs
-        let gone: Vec<bool> = self.links.iter().map(|l| depth_key(m.name(l.name)) == plan.name && (plan.lines.contains(&l.a) || plan.lines.contains(&l.b))).collect();
+        let gone: Vec<bool> = self.links.iter().map(|l| key[&l.name] == plan.name && (plan.lines.contains(&l.a) || plan.lines.contains(&l.b))).collect();
         let to: Vec<u16> = gone.iter().scan(0u16, |n, g| { *n += !g as u16; Some(if *g { u16::MAX } else { *n - 1 }) }).collect();
         self.signs.retain_mut(|s| {
             if let Some(&t) = to.get(s.link as usize) {
@@ -1679,7 +1786,7 @@ impl Underground {
         if s.kind != PLAT_STAIR {
             return None;
         }
-        let t = (well_depth(s) / (s.y1 - s.y0).abs().max(1e-3)).min(1.0);
+        let t = (self.flight_well(i, s) / (s.y1 - s.y0).abs().max(1e-3)).min(1.0);
         Some(part(s, s.hz - 2.0 * s.hz * t, s.hz))
     }
 
@@ -1758,7 +1865,10 @@ impl Underground {
             let through: Vec<Vec<P2>> = b.pieces.iter().filter(|p| p.a[2] < top && p.b[2] > top - 2.4 && p.a[2] > f.y - 0.5).filter_map(|p| p.corner.clone().or_else(|| self.rising(p.space, top - 2.4, top + 0.3))).filter(|w| hits(w, &f.outline)).collect();
             let mut v = vec![n as f32, f.ceil.0 as f32, f.ceil.1, top];
             v.extend(shape_with(&through).iter().flat_map(|t| flat(t)));
-            put(3.0, &v);
+            // (none in the open: crate::station_surface)
+            if !f.open {
+                put(3.0, &v);
+            }
         }
         self.wall_chunks(b, plan, &wells, &on_through, &mut put);
         for (n, p) in b.pieces.iter().enumerate() {
@@ -1865,6 +1975,24 @@ impl Underground {
                 put(14.0, &v);
             }
         }
+        // (and over the slanting ends between a stair's foot or head and the floor it does not
+        // meet squarely, level with that floor's)
+        for (own, floors) in &b.runs {
+            let Some(stair) = b.pieces.iter().find(|p| own.contains(&p.space)).map(|p| p.stair) else { continue };
+            for &i in own.iter().filter(|i| b.aprons.contains(i)) {
+                let s = &self.spaces[i];
+                let Some(f) = plan.floors.iter().enumerate().filter(|(n, _)| floors.contains(&b.floors[*n])).map(|(_, f)| f).min_by(|p, q| (p.y_at(s.c) - s.y0).abs().total_cmp(&(q.y_at(s.c) - s.y0).abs())) else { continue };
+                let q = s.corners();
+                if q.iter().all(|p| in_ring(&f.outline, *p)) {
+                    continue;
+                }
+                let mut v = vec![stair as f32];
+                for k in [0, 1, 2, 0, 2, 3] {
+                    v.extend_from_slice(&[q[k][0], f.y_at(q[k]) + f.clear + 0.01, q[k][1]]);
+                }
+                put(14.0, &v);
+            }
+        }
         out
     }
 
@@ -1923,6 +2051,10 @@ impl Underground {
                         kind = 3.0;
                     }
                 }
+                // (a platform in the open has its edge, no wall)
+                if f.open && kind == 0.0 {
+                    continue;
+                }
                 let (ya, yz) = (f.y_at(a), f.y_at(z));
                 add(&mut runs, n as f32, kind, [a[0], a[1], ya, ya + f.clear], [z[0], z[1], yz, yz + f.clear]);
             } else if let Some(p) = piece.get(&i) {
@@ -1936,19 +2068,57 @@ impl Underground {
                 let n = l.ceil().max(1.0) as usize;
                 for k in 0..n {
                     let g = |t: f32| [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t];
-                    let (c, d, e) = (g(k as f32 / n as f32), g((k as f32 + 0.5) / n as f32), g((k + 1) as f32 / n as f32));
-                    if open_air([d[0] + out[0] * 0.1, d[1] + out[1] * 0.1], s.floor(d) + 1.2) {
-                        continue;
-                    }
+                    let in_hall = |t: f32| {
+                        let d = g(t);
+                        open_air([d[0] + out[0] * 0.1, d[1] + out[1] * 0.1], s.floor(d) + 1.2)
+                    };
                     let v = |q: P2| [q[0], q[1], s.floor(q), s.floor(q) + s.clear];
-                    add(&mut runs, p.stair as f32, 7.0, v(c), v(e));
+                    // (a piece across the edge of a hall it meets at a slant: by tenths)
+                    let open: [bool; 10] = std::array::from_fn(|j| in_hall((k as f32 + (j as f32 + 0.5) / 10.0) / n as f32));
+                    let m = if open.iter().all(|o| *o == open[0]) { 1 } else { 10 };
+                    for j in (0..m).filter(|j| !open[*j]) {
+                        let at = |j: usize| g((k as f32 + j as f32 / m as f32) / n as f32);
+                        add(&mut runs, p.stair as f32, 7.0, v(at(j)), v(at(j + 1)));
+                    }
                 }
+            }
+        }
+        // the sides of the ways from a floor's edge to the foot or head of a stair that does not
+        // start square on it
+        for (w, &i) in self.walls.chunks(8).zip(&self.wall_of) {
+            let i = i as usize;
+            let Some(n) = b.runs.iter().filter(|_| b.aprons.contains(&i)).find(|r| r.0.contains(&i)).and_then(|r| r.1.iter().filter_map(|f| owner.get(f)).min_by(|p, q| { let d = |n: usize| (plan.floors[n].y_at(self.spaces[i].c) - self.spaces[i].y0).abs(); d(**p).total_cmp(&d(**q)) })) else { continue };
+            let (f, s) = (&plan.floors[*n], &self.spaces[i]);
+            let (a, z) = ([w[0], w[1]], [w[2], w[3]]);
+            let l = dist2(a, z).sqrt().max(1e-3);
+            let mid = [(a[0] + z[0]) * 0.5, (a[1] + z[1]) * 0.5];
+            let left = [(z[1] - a[1]) / l, -(z[0] - a[0]) / l];
+            let own = (s.c[0] - mid[0]) * left[0] + (s.c[1] - mid[1]) * left[1] > 0.0;
+            let (a, z, out) = if own { (a, z, [-left[0], -left[1]]) } else { (z, a, left) };
+            let k = (l / 0.05).ceil().max(1.0) as usize;
+            let g = |t: usize| [a[0] + (z[0] - a[0]) * t as f32 / k as f32, a[1] + (z[1] - a[1]) * t as f32 / k as f32];
+            for j in 0..k {
+                let (c, e) = (g(j), g(j + 1));
+                let m = [(c[0] + e[0]) * 0.5, (c[1] + e[1]) * 0.5];
+                let inner = [m[0] - out[0] * 0.05, m[1] - out[1] * 0.05];
+                if open_air([m[0] + out[0] * 0.05, m[1] + out[1] * 0.05], s.floor(m) + 1.2) || open_air(inner, s.floor(m) + 1.2) {
+                    continue;
+                }
+                let v = |q: P2| [q[0], q[1], s.floor(q), s.floor(q) + f.clear.max(s.clear)];
+                add(&mut runs, *n as f32, 1.0, v(c), v(e));
+            }
+        }
+        // (under the flights that leave over a walker's head)
+        for (i, a, z, ya, yz) in &self.under_walls {
+            if let Some(&n) = owner.get(i) {
+                let f = &plan.floors[n];
+                add(&mut runs, n as f32, 0.0, [a[0], a[1], f.y_at(*a), *ya], [z[0], z[1], f.y_at(*z), *yz]);
             }
         }
         for (n, f) in plan.floors.iter().enumerate() {
             let o = self.spaces[b.floors[n]].outline.clone().unwrap();
             // lintels: over each opening, down to the ceiling of what opens there
-            for (a, z, out) in &o.edges {
+            for (a, z, out) in o.edges.iter().filter(|_| !f.open) {
                 let l = dist2(*a, *z).sqrt();
                 let k = (l / 0.25).ceil().max(1.0) as usize;
                 let g = |t: f32| [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t];
@@ -1958,6 +2128,23 @@ impl Underground {
                         continue;
                     }
                     let q = [q[0] + out[0] * 0.06, q[1] + out[1] * 0.06];
+                    // (over the foot of a flight, up to where its own ceiling is no lower)
+                    let foot = b.pieces.iter().map(|p| &self.spaces[p.space]).filter(|s| s.y0 != s.y1 && s.contains(q, 0.3) && (s.floor(q) > f.y_at(q) - 0.4 || (s.floor(q) > f.y_at(q) - 2.4 && (s.y0.max(s.y1) - f.y_at(q)).abs() < 0.3)) && s.floor(q) < f.y_at(q) + f.clear).min_by(|s, t| s.floor(q).total_cmp(&t.floor(q)));
+                    if let Some(s) = foot {
+                        let (c, e) = (g(j as f32 / k as f32), g((j + 1) as f32 / k as f32));
+                        let (tc, te) = (f.y_at(c) + f.clear, f.y_at(e) + f.clear);
+                        // (a hand down behind the flight's own wall, which its foot cuts short)
+                        let (wc, we) = ((s.floor(c) + s.clear - 0.3).min(tc), (s.floor(e) + s.clear - 0.3).min(te));
+                        // (or its ceiling is the higher one: the step between them, seen from the flight)
+                        let (hc, he) = (s.floor(c) + s.clear, s.floor(e) + s.clear);
+                        if (s.floor(q) - f.y_at(q)).abs() < 0.4 && hc.min(he) > tc.max(te) + 0.02 {
+                            add(&mut runs, n as f32, 1.0, [e[0], e[1], te, he], [c[0], c[1], tc, hc]);
+                        }
+                        if wc < tc - 0.01 || we < te - 0.01 {
+                            add(&mut runs, n as f32, 1.0, [c[0], c[1], wc, tc], [e[0], e[1], we, te]);
+                        }
+                        continue;
+                    }
                     let way = b.floors.iter().copied().chain(b.pieces.iter().map(|p| p.space)).filter(|&i| i != b.floors[n]).map(|i| &self.spaces[i]).filter(|s| s.contains(q, 0.0) && (s.floor(q) - f.y_at(q)).abs() < 0.4).map(|s| s.floor(q) + s.clear).fold(f32::MIN, f32::max);
                     let top = |p: P2| f.y_at(p) + f.clear;
                     if way > f32::MIN && way < top(q) - 0.05 {
@@ -1993,7 +2180,9 @@ impl Underground {
                 }
                 // its lining, from the ceiling under the floor up to the floor
                 let c = [(w[0][0] + w[2][0]) * 0.5, (w[0][1] + w[2][1]) * 0.5];
-                let low = plan.floors.iter().filter(|g| g.y < f.y - 1.0 && in_ring(&g.outline, c)).map(|g| g.y + g.clear).filter(|y| *y < f.y).fold(f.y - 0.6, f32::min);
+                // (a flight's foot may stand on a floor whose edge lies short of the opening's middle)
+                let ends = [c, [(w[0][0] + w[1][0]) * 0.5, (w[0][1] + w[1][1]) * 0.5], [(w[2][0] + w[3][0]) * 0.5, (w[2][1] + w[3][1]) * 0.5]];
+                let low = plan.floors.iter().filter(|g| g.y < f.y - 1.0 && ends.iter().any(|c| in_ring(&g.outline, *c))).map(|g| g.y + g.clear).filter(|y| *y < f.y).fold(f.y - 0.6, f32::min);
                 let r = turned(w.clone(), true);
                 for (a, z) in ring_edges(&r) {
                     let l = dist2(a, z).sqrt().max(1e-3);

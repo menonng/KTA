@@ -1,6 +1,6 @@
 # 증산, line 6 (map 2618 of the operator's site)
 {
-"name": "증산", "lines": [6], "map": "2618", "img": "2618.jpg", "photos": 5,
+"name": "증산", "lines": [6], "map": "data.go.kr 15004974 8.-6호선-증산역.jpg", "img": "2618.jpg", "photos": 5,
 "frames": {
  # s to the north-east (새절) between the two tracks, 0 at the platforms' middle; t to the south-east (towards the reader)
  "P": {"px": [(527,2331),(2917,1837)], "cross": (1,1), "world": [(-1479.8,-2847.5),(-1323,-3029.1)], "s0": -120, "S": [(527,-82),(2917,82)], "T": [(-72,-12.4),(0,0),(72,12.4)]},

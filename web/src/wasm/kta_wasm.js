@@ -364,6 +364,17 @@ export class Game {
         wasm.game_crowd_set_doors(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * The steps up to entrance halls over falling ground (kta_core::World::door_steps): x, z, nx,
+     * nz, half, pad, steps, foot each.
+     * @returns {Float32Array}
+     */
+    door_steps() {
+        const ret = wasm.game_door_steps(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Downtown office share per 100 m cell (kta_core::props::Downtown::raster): x0, z0, cell,
      * width, height, then the shares row by row. 0.3 and up is downtown.
      * @returns {Float32Array}
@@ -790,7 +801,7 @@ export class Game {
     }
     /**
      * The plinths under buildings lifted on their downhill side (kta_core::World::plinths):
-     * ax, az, bx, bz, pad, foot per wall. Call after `set_hill` (its houses are left out).
+     * ax, az, bx, bz, pad, foot, plain per wall. Call after `set_hill` (its houses are left out).
      * @returns {Float32Array}
      */
     plinths() {
@@ -1472,6 +1483,21 @@ export class Game {
         return v7;
     }
     /**
+     * For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
+     * @param {Float32Array | number[]} xz
+     * @param {number} pad
+     * @returns {Uint8Array}
+     */
+    stream_over(xz, pad) {
+        const val2 = +pad;
+        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_stream_over(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v3;
+    }
+    /**
      * The streams' parapets: style (0 along an opening, 1 along a deck), points, then x, z each.
      * @returns {Float32Array}
      */
@@ -1503,6 +1529,16 @@ export class Game {
         const ret = wasm.game_stream_stats(this.__wbg_ptr);
         var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * The trees on the floor of the wide valleys: x, z, height, kind (0 willow, 1 poplar), 0..1 each.
+     * @returns {Float32Array}
+     */
+    stream_trees() {
+        const ret = wasm.game_stream_trees(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }
     /**
@@ -1558,22 +1594,6 @@ export class Game {
         var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
-    }
-    /**
-     * Stations at ground level (kta_core::surface_station), for render/surfacestation.ts: JSON.
-     * @returns {string}
-     */
-    surface_stations() {
-        let deferred1_0;
-        let deferred1_1;
-        try {
-            const ret = wasm.game_surface_stations(this.__wbg_ptr);
-            deferred1_0 = ret[0];
-            deferred1_1 = ret[1];
-            return getStringFromWasm0(ret[0], ret[1]);
-        } finally {
-            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-        }
     }
     /**
      * Footprints near (x, z) that can be stood on (kta_core::climb): per surface [kind, tag,

@@ -208,7 +208,8 @@ export class Facilities {
         m = new THREE.MeshStandardMaterial({ color: 0xc8ad74, metalness: 0.85, roughness: 0.38, vertexColors: true });
         break;
       case 'glass':
-        m = new THREE.MeshStandardMaterial({ color: 0x1c2b31, metalness: 0.7, roughness: 0.08, envMapIntensity: 1.4 });
+        // (a lit hall behind tinted panes: a near-black metal reflected nothing and read as a hole)
+        m = new THREE.MeshStandardMaterial({ color: 0x7d9198, metalness: 0.5, roughness: 0.1, envMapIntensity: 1.3, emissive: 0xd8cfbb, emissiveIntensity: 0.1 });
         break;
       case 'emit_warm':
         m = glow(0xffc27a, 0.25, 3.2);

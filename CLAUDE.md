@@ -138,7 +138,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
   - 도로 위에 선 일반 건물(버스 차로 위 등 3동)은 기둥 위로 올립니다(`crates/kta-core/src/overroad.rs`, `web/src/render/elevated.ts`). 당산 역사 윤곽은 이제 지우고 역 공간으로 짓습니다(`strip_above_buildings`).
 - **역 생김새는 사진을 본 표에서 나옵니다**(2026-12-23, `web/src/sim/stationlooks.ts` `WALLS`·`FLOORS`·`CEILS`·`BASE`·`LOOKS`, 재료 `render/stationtiles.ts`, 표지 `render/stationsigns.ts`, 문서 '역 생김새'). 역을 고칠 때는 사진을 먼저 보고 `LOOKS`의 `역명|노선` 줄과 `src`를 함께 고칩니다. 환승 통로는 `PASSAGES`의 `역명|선-선` 줄입니다(`render/stationpassage.ts`가 에스컬레이터·무빙워크). 검사는 `tools/checks/stationhalls.mjs`(모든 역을 브라우저 없이 짓기)와 `tools/checks/stationpage.mjs`(역만 있는 가벼운 화면, 한 장에 약 12초)로 합니다
 
-- 지상역(2026-12-24, 코어 `surface_station.rs` `SURFACE`, 화면 `render/surfacestation.ts`): 용산만 지었습니다. 새 역은 표에 한 줄을 더하고 `examples/surface_look`이 0인지 봅니다. 남은 역 목록과 추정값은 `docs/implementation-plan.md` 끝의 '지상역 새 형식'에 있습니다
+- **역의 실제 구조는 `web/public/data/stations/<역>.json` 평면에서 나옵니다**(2026-12-24, 코어 `station_plan` 계열, 화면 `render/stationshape.ts`·`surfaceplan.ts`, 문서 (113)): 지하역과 지상역이 같은 형식입니다. 명세는 `tools/world/stationplan/specs`·`free`, 목록은 `index.json`이고 **`ready`가 참인 역만 게임에 나옵니다**(`?allplans`로 모두). 켜기 전에 `PLANS=<파일>,…`를 붙인 `examples/planwalk`·`stairwalk`·`stationcuts`·`exitwalk`가 0이어야 하고 화면으로 봅니다. 자유롭게 쓸 수 없는 안내도(KRIC·9호선·신림선·공항철도 안내도)로 그린 평면은 이력에도 올리지 않습니다: 푸시 전에 `python3 tools/world/stationplan/withdrawn.py`가 0이어야 합니다
 - 9호선 실측 깊이 찾기
 - 대합실이 나뉜 역(광화문·명동) 나누기. 신촌(2호선)은 공식 역 안내도에서 대합실이 하나입니다(2026-12-23 조사)
 - 엘리베이터 칸과 이대 경사형 엘리베이터
@@ -204,6 +204,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - **셰이더와 키트가 맞춰야 하는 판정은 정수 해시 `kHs`/`kHc`로 합니다**(2026-12-18, `world.ts` HASH, `kit/facade.ts`, `play/glass.ts`). 칸 폭·층고·창 크기·필로티와 기둥 간격·계단 칸·방범창·포디움·크라운·상점 칸·실외기가 그렇습니다. 부동소수 `kH1(seed * x)`는 GPU마다 값이 달라(실제 외벽 셰이더에서 키트 기둥과 셰이더 기둥이 어긋나는 것을 화면으로 봤습니다) 쓰지 않습니다. 새 판정을 더하면 셰이더와 `look()`에 같은 소금(salt) 번호로 넣고, 문턱 비교는 JS에서 `Math.fround(문턱)`과 합니다
 - 위층 세입자 간판·옥상 틀 간판·두 번째 외장(2026-12-18, 문서 (74)): 지도 간판은 상가 벽 2~4층의 3.3 %만 덮어(`examples/signcover.rs`), 간판 칸을 지을 때 코어 건물(`facade_cell`)로 층마다 간판판·유리 시트 글자·창 덮는 큰 판과 일부 옥상의 임대·광고 틀 간판을 더합니다(`render/signfill.ts`, 로딩 뒤 연결, 끄기 `?nosignfill`, 디버그 `__kta.signLayer.cover(x, z, r)`·`.fill`). 외벽 셰이더는 일부 3층 이상 건물에 석재 기단·모서리 세로 띠를 다른 재료로 칠합니다(`world.ts` `fMatW`, 소금 401~411, 표면만 바꾸고 창·칸은 `fMat` 그대로, 끄기 `?nofacmix`). 남은 것: 낡은 지도 자료(을지로 3가 재개발 탑 없음), 커튼월 반사, 띠가 길가 모서리인지 고르지 못함
 - **건물의 실제 쓰임새는 `web/public/data/seoul.realuse.json` 한 곳에서 나옵니다**(2026-12-24, 문서 (114), 코어 `realuse.rs`): 부팅 맨 앞에서 읽어 건물 종류를 바로잡고, 정부·역·학교 같은 건물에는 상점을 두지 않습니다(`shopsense::own_use`). 상점이 잘못 붙은 건물이 보이면 그 건물만 고치지 말고 `tools/world/realuse.py`의 규칙을 고칩니다. **타일의 건물을 고치면 이 도구를 다시 돌리고**, `examples/realuse web/public/data seoul tools/world/realuse_known.tsv`가 0으로 끝나는지 봅니다
+- **공공 건물의 창 모양은 코어 `realuse.rs` `forms`가 정합니다**(2026-12-24, 문서 (116)): 셰이더 `fForm`·키트·`play/glass.ts`가 같은 해시(소금 837·839)를 쓰니 함께 고칩니다. 정면은 `fronts`가 도로 쪽 긴 벽으로 정합니다
 - **전주를 세우지 않는 부지**(국회·관공서·학교·병원·궁궐·공원·광장·역 앞)도 같은 파일의 `grounds`입니다(2026-12-24, 문서 (115), 코어 `realuse::Areas`). 검사 `examples/poles`(0이어야 함)
 - 상점 없는 길가 벽과 간선(2026-12-19, 문서 (75), 코어 `streetwall.rs`): `facade_cell` 벽 값 3(상점 없는 길가 벽, 간선)·4(이면도로), `wall_roads`(벽마다 보는 길, 상점 벽 포함), `looks_rev`(쓰임새·단지·캠퍼스가 건물을 바꾸면 늘어남, 간판 층이 다시 읽음). 간판 채우기는 상점 없는 벽에 구역·건물 종류 계수로(주거 골목·공공·아파트 0), 간선 벽은 따로 된 층 확률표·두 줄 간판판·유리 글자 겹치기로 답니다. 끄기 `?nosignwide`, 디버그 `__kta.signLayer.cover(x, z, r, 'all')`, 검사 `signcover WALLS=main|minor|shopmain`, `COUNT=1`. 간선 상가 벽 2~4층 덮임 17~30 %(사진 40 %에 못 미침)
 - 버스 정류장 이름도 가상 이름을 씁니다(`docs/brand-bible.md` 3.15). 타일·단지·시설·쓰임새 자료를 다시 만들면 `node tools/world/stop_names.mjs`를 돌리고 `CHECK=1`로 확인합니다. 화면에서는 `game.stop_name` 대신 `sim/stopnames.ts`의 `stopName`을 씁니다
@@ -237,6 +238,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 남은 것: 골목 주차 차량 충돌 0.091/km(2026-12-24)
 - 건물 밑으로 지나는 길(2026-12-23, 문서 (99), 코어 `passage.rs`, `render/passages.ts`, 데이터 도구 `--patch-passages`): 타일의 `passages` 42곳이 길 위 3.8 m(낙원상가 4.6 m) 위에 위층을 덮고, 통로 양쪽 부분과 받침 하나를 같이 씁니다. 다른 막힌 길은 윤곽을 자르거나 진입로를 벽 앞에서 끝냈습니다. 검사 `examples/passages`(low 0), `lanecheck`의 service 줄(막힌 단면 0이어야 함), `spans`. 끄기 `?nopassages`, 디버그 `__kta.passages`.
 - 골목 주차(2026-12-24, 문서 (108), 코어 `props.rs` `place_parking`)는 자리마다 그 자리 좌표로 제비를 뽑고(`place_key`), 벽·전주·다른 차와 함께 2.8 m(`PASS_LANE`)를 남기지 못하면 벽 쪽으로 붙이거나 비웁니다. 대수는 `PARK_MAIN`·`PARK_OTHER`로 조절합니다. **거리에 새 물체를 놓을 때 도로·건물 번호로 난수를 뽑지 않습니다**(`road_key`·`place_key`를 씁니다). `lanecheck`를 그냥 돌린 결과와 `ORDER=back`의 결과가 같아야 합니다
+- 타일이 바뀐 가지를 병합하면 `git diff`로 고치려던 타일만 바뀌었는지 봅니다. 다른 가지가 옛 자료로 패치를 다시 돌리면 홍대입구 출구처럼 되돌아갑니다(2026-12-24)
 - 역 출구가 벽에 막혔는지는 `examples/exitwalk`(막힌 곳 0이어야 함)로 봅니다. 타일의 건물을 고치면 `--patch-buildings` → `--patch-roadclear` → `--patch-passages` 뒤에 `kta-datatool --patch-mouths <타일 폴더> seoul`을 돌립니다(두 번째 실행은 0개)
 - **코어 좌표는 32비트 실수입니다.** `resolve_circle` 같은 코어 호출의 결과를 입력과 비교할 때는 `Math.fround(x)`와 비교합니다. 그냥 비교하면 원점에서 2 km 넘게 떨어진 곳에서 왕복 오차(0.1~1 mm)가 '벽에 밀림'으로 읽혀, 빈 공간에서 차가 계속 부딪혔습니다(2026-12-19 고침, 문서 (78))
 - `geom::closest_on_segment`의 두 번째 값은 거리가 아니라 선분 위 위치(0~1)입니다. 거리는 돌려받은 점으로 따로 잽니다
@@ -261,7 +263,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 하천 (2026-12-23, 코어 `channel.rs`, `web/src/render/streams.ts`, `web/public/data/seoul.streams.json`, 문서 (102))
 - 도림천·불광천·홍제천·안양천 17.8 km가 거리보다 낮게 파여 있고 산책로와 계단으로 걸어 내려갑니다. **타일이나 역 출구를 바꾸면 `examples/stream_dump` → `tools/world/streams_geo.py` → `examples/streamcheck <타일 폴더> seoul web/public/data/seoul.streams.json`(물길 안 건물 0) → `examples/levelwalk`를 다시 돌립니다.** 검사 도구는 하천을 기본으로 불러옵니다(`STREAMS=off`로 끔). 끄기 `?nostreams`, 디버그 `__kta.streams.stats/buildNow`
-- 남은 것: 샛강·구파발천·창릉천·난지천·안양천 하구, 다시 오르지 못하는 계단 1곳(-3581, 4827), 신도림역 임시 상자가 물길 바닥에 닿는 곳. 홍제천·불광천은 브라우저 화면으로 보지 못했습니다
+- 샛강·구파발천·창릉천·난지천은 2026-12-24에 넣었습니다. 남은 것: 안양천 하구, 다시 오르지 못하는 계단 1곳(-3581, 4827), 신도림역 임시 상자가 물길 바닥에 닿는 곳. 홍제천·불광천은 브라우저 화면으로 보지 못했습니다
 
 ### 깨지는 유리 (2026-12-10 반영분의 나머지, `web/src/play/glass.ts` `KINDS`, `render/world.ts`의 `// [glass damage]`, `audio/glass.ts`, `tools/sfx/glass.py`)
 - 유리 다섯 종류(일반 판유리·강화·접합·망입·방범 접합)가 표 하나로 강도와 깨지는 모양을 정합니다. 건물 창·상점 정면, 스크린도어, 열차 옆 창, 차 유리에 적용됐습니다. 디버그: `__kta.glass.hit/probe/samples/blast/carShot/carCrash/stats/repairAll`
@@ -275,6 +277,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 밤 풍경·최상 화질 (2026-12-10 반영분의 나머지, `web/src/render/nightlight.ts`, `carlights.ts`, `post-ultra.ts`, `settings.ts`의 `CUSTOM`·`guessGpu`)
 - 밤에는 창(시각별 켜짐 비율 `uNightMix`)·간판·점포 앞·가로등·차 전조등이 빛을 냅니다. 하늘과 주변광은 더 올리지 않았습니다. 창 켜짐 비율은 실측이 아닌 추정입니다
+- 높음·최상의 낮 노출과 그늘 톤은 `render/tonecurve.ts`의 `TONE` 표 하나에서 나옵니다(2026-12-24, 문서 (105)). 끄기 `?qo=tone:false`
 - 고사양 카드(RX 9070 XT 등)는 자동으로 최상을 고릅니다. 화면이 이상하면 설정 화면의 '항목별 설정'이나 `?qo=taa:false,gtao:false`로 하나씩 꺼서 범인을 찾습니다(`?quality`가 주소에 있으면 사용자 지정은 적용되지 않습니다)
 - 그래픽 설정(2026-12-19, 문서 (79)): 네 단계는 프리셋이고, 설정 화면 '항목별 설정'에서 `QualitySpec` 필드 43개를 하나씩 정합니다(`settings.ts` `CUSTOM` 표: 묶음·이름·고를 값, 저장은 `settings.custom`, 옛 `techOff`는 읽을 때 옮김). 적용하면 다시 불러오고 `Q`에 덮어씁니다(`customized`). 컨텍스트를 잃어 한 단계 내린 시작에서는 쓰지 않습니다. **새 품질 필드를 만들면 `CUSTOM`에 한 줄 더합니다.** 디버그 `__kta.Q`
 - 최상 창 너머 실내(2026-12-19, 문서 (80)): `render/interiors-ultra.ts`가 외벽 `kRoom`을 구운 방 24종(`tools/interiors`, `web/public/textures/interiors`, 8.6 MiB, GPU 16 MB, 첫 프레임 뒤 받음)의 깊이 따라가기로 바꿉니다. 품질 필드 `interiors`(최상만 1, `#define KTA_INTERIOR`, 0이면 예전 그대로), 끄기 `?qo=interiors:0`, 디버그 `__kta.roomHQ()`. 방을 더하면 `rooms.js` 순서와 `ROOM_IDS`를 함께 고치고 `node tools/interiors/bake.mjs <작업 폴더> --samples 64`로 다시 굽습니다(포트 5196 정적 서버). 간판 지도 바이트는 아래 세 비트가 계획 번호, 위 비트가 세부 업종입니다(`planOf`). 남은 것: 가게 유리를 가까이 비스듬히 보면 가구가 끌림, 사람 없음

@@ -42,10 +42,13 @@ async function boot() {
   let o = head;
   parts.forEach((b, i) => { dv.setUint32(8 + 4 * i, b.byteLength, true); out.set(new Uint8Array(b), o); o += b.byteLength; });
   const gb = new GameBoot(out, 20261127, 0);
+  // PLANS=key,...: these stations in their planned shape
+  const keys = (p.get('plans') ?? '').split(',').filter(Boolean), texts = await Promise.all(keys.map((k) => fetch(`data/stations/${k}.json`).then((r) => r.text())));
+  if (texts.length) { const no = gb.set_stations(`[${texts.join(',')}]`); if (no) console.error('left out by the core: ' + no); }
   while (!gb.step());
   const game = gb.finish();
   mark('core');
-  const sb = startStation(game, scene), st = sb.station;
+  const sb = startStation(game, scene, texts.map((t) => JSON.parse(t))), st = sb.station;
   sb.step(Infinity);
   if (!st.group.parent) scene.add(st.group);
   mark('data');
@@ -64,8 +67,8 @@ async function boot() {
   let ent = false;
   w.view = async (v: any) => {
     const t0 = performance.now();
-    const s: any = v.street || v.at ? null : st.stops.find((q: any) => q.name === v.s && q.line === v.l);
-    if (!v.street && !v.at && !s) return null;
+    const s: any = v.street || v.at || v.world ? null : st.stops.find((q: any) => q.name === v.s && q.line === v.l);
+    if (!v.street && !v.at && !v.world && !s) return null;
     let e, t;
     if (v.street) {
       if (!ent) { ent = true; buildEntrances(game, scene, env.night); }
@@ -79,7 +82,7 @@ async function boot() {
       env.setTime(13); env.sky.visible = true; scene.environmentIntensity = 1;
     } else {
       // (v.at: a place on the map, [x, floor y, z, yaw], for the passages)
-      const f = v.at ? { x: v.at[0], y: v.at[1], z: v.at[2], yaw: v.at[3] } : s[v.w ?? 'platform'], c = Math.cos(f.yaw), n = Math.sin(f.yaw);
+      const f = v.world ? { x: 0, y: 0, z: 0, yaw: 0 } : v.at ? { x: v.at[0], y: v.at[1], z: v.at[2], yaw: v.at[3] } : s[v.w ?? 'platform'], c = Math.cos(f.yaw), n = Math.sin(f.yaw);
       const at = (a: number[]) => [f.x + c * a[0] + n * a[2], f.y + a[1], f.z - n * a[0] + c * a[2]];
       if (s?.side && (v.w ?? 'platform') === 'platform') { const X = s.hx; e = at([X - 2.0, 1.65, v.e[2]]); t = at([X - 1.3 - (v.look ?? 1), 1.55, v.t[2]]); }
       else { e = at(v.e); t = at(v.t); }

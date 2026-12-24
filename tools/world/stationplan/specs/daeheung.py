@@ -1,6 +1,6 @@
 # 대흥, line 6 (map 2626 of the operator's site, 3770 px; the same drawing is dl/maps/m182.jpg)
 {
-"name": "대흥", "lines": [6], "map": "2626", "img": "2626.jpg", "photos": 9,
+"name": "대흥", "lines": [6], "map": "data.go.kr 15004974 16.-6호선-대흥역.jpg", "img": "2626.jpg", "photos": 9,
 "frames": {
  # s along the tracks to the south-east, 0 at the platform's middle; t to the south-west (towards the reader). B2's plane
  "M": {"px": [(737.5,1808.5),(3077.5,2098.7)], "cross": (-1,.585), "world": [(1336.3,978.2),(1486.85,1060.1),(1620,1132.5)], "s0": -199.4,

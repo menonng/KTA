@@ -62,6 +62,13 @@ export const GWH_PLAZA: Pt[] = [
 /** 역사물길: 212 m from the 삼군부 site (north-west) south to the 한글분수 (ESTIMATE of its line). */
 const GWH_CHANNEL: [Pt, Pt] = [[4492.0, -1900], [4492.0, -1688]];
 
+/** Planted beds before 생명보험빌딩 (pines) and 종각타워 (a lawn with ginkgoes), as the street photographs show
+ *  them; their exact lines are ESTIMATES. */
+const COURTS: { bed: Pt[]; tree: 'pine' | 'ginkgo' }[] = [
+  { bed: [[4596.5, -1500], [4601, -1500], [4601, -1472], [4596.5, -1472]], tree: 'pine' },
+  { bed: [[5106, -1466], [5117, -1456], [5113, -1451], [5101, -1461]], tree: 'ginkgo' },
+];
+
 const TURF: [number, number, number] = [0.8, 1.55, 1.5];
 
 const hash = (x: number, z: number, s: number) => {
@@ -301,6 +308,15 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
     water.rotation.y = yaw;
     group.add(water);
     pipeFence(group, out.obstacles, crossings);
+    for (const c of COURTS) {
+      group.add(bed(c.bed, kerb, turf, 0.4));
+      const p = flat([], c.bed), o = obb(p);
+      out.obstacles.push(o.cx, o.cz, Math.atan2(o.ux, o.uz), o.hw, o.hl, 0.4);
+      for (let u = -o.hl + 2; u <= o.hl - 2 + 1e-3; u += 4.8) {
+        const v = (hash(u, o.cx, 5) - 0.5) * (o.hw - 1.2), x = o.cx + o.ux * u - o.uz * v, z = o.cz + o.uz * u + o.ux * v;
+        if (inPoly(x, z, p)) tree(TREE[c.tree], x, z, 0.4, 0.95 + 0.3 * hash(x, z, 8));
+      }
+    }
   }
   return out;
 }

@@ -1,6 +1,6 @@
 # 이태원, line 6 (map 2631 of the operator's site; the same drawing is dl/maps/m188.jpg)
 {
-"name": "이태원", "lines": [6], "map": "2631", "img": "2631.jpg", "photos": 12,
+"name": "이태원", "lines": [6], "map": "data.go.kr 15004974 21.-6호선-이태원역.jpg", "img": "2631.jpg", "photos": 12,
 "frames": {
  # s to the east, 0 at the platform's middle; t to the south (towards the reader). B5's plane
  "M": {"px": [(869,2472),(2408,2303)], "cross": (.59,1), "world": [(5950,2530.1),(6079.5,2519.7),(6213,2510.5),(6324,2502.5)], "s0": -166.5,
@@ -21,7 +21,7 @@
   "outline":[("m",-12,-6),(1770,2085,19.6,-6),(1860,2210,19.6,7.4),("m",-12,7.4)],
   "paid":[[("m",-12,-6),("m",19.6,-6),("m",19.6,7.4),("m",-12,7.4)]]},
  {"id":"6-B1","frame":"M1","dv":-615,"line":6,"role":"hall","y":-14.03,"clear":3.2,
-  "outline":[(895,1777,-66.6,-6.2),("m",-65.8,-6.2),("m",-65.8,-8.8),("m",-62.2,-8.8),("m",-62.2,-6.2),(963,1775,-60,-6),("m",-60,-3.9),("m",-41,-3.9),("m",-41,-6),(1240,1743,-31.4,-6),("m",-31.4,-2),(1380,1765,-17.4,-2),(1420,1797,-17.4,1.6),("m",-31.4,1.6),(1297,1857,-31.4,6.7),(1155,1862,-45.5,5.6),(1152,1853,-45.5,4.2),(1010,1862,-60.2,3.8),(1000,1868,-61.2,5),("m",-66.2,5),(902,1855,-66.6,2.2)],
+  "outline":[(895,1777,-66.6,-6.2),("m",-65.8,-6.2),("w",6049.43,2509.47),("w",6053.02,2509.19),("m",-62.2,-6.2),(963,1775,-60,-6),("m",-60,-3.9),("m",-41,-3.9),("m",-41,-6),(1240,1743,-31.4,-6),("m",-31.4,-2),(1380,1765,-17.4,-2),(1420,1797,-17.4,1.6),("m",-31.4,1.6),(1297,1857,-31.4,6.7),(1155,1862,-45.5,5.6),(1152,1853,-45.5,4.2),(1010,1862,-60.2,3.8),(1000,1868,-61.2,5),("m",-66.2,5),(902,1855,-66.6,2.2)],
   "paid":[[("m",-41,-3.9),("m",-41,-6),("m",-31.4,-6),("m",-31.4,-2),("m",-17.4,-2),("m",-17.4,1.6),("m",-31.4,1.6),("m",-31.4,6.7),(1200,1853,-40.4,6.2),(1192,1825,-39.9,1.9),(1155,1775,-40.8,-3.9)]]},
  {"id":"6-M","frame":"MM","dv":-790,"line":6,"role":"passage","y":-9.03,"clear":2.8,
   "outline":[(635,1614,-86.5,-5.8),(742,1617,-78.8,-5.6),(787,1615,-73,-5.6),(790,1625,-73,-2.6),(760,1638,-77.6,-2.6),("m",-77.6,3.3),(742,1692,-79.8,3.3),(745,1708,-79.8,7.2),(810,1705,-74.7,7.2),(812,1715,-74.7,10.2),(702,1723,-80.4,10.2),(645,1735,-83,9.6),(660,1720,-83,6.4),(645,1625,-86.5,-2.7)]},
@@ -43,7 +43,7 @@
 "gates": [{"floor":"6-B1","line":6,"a":(1155,1775,-40.8,-3.8),"b":(1192,1825,-39.9,1.9),"lanes":6,"into":("m",-37,-3)}],
 "lifts": [
  {"at":(1245,1806,-36.3,.6),"on":"6-B1","floors":["6-B5","6-B1"]},
- {"at":(912,1784,-64,-7.4),"on":"6-B1","floors":["6-B1","street"]},
+ {"at":("w",6051.3,2510.7),"turn":1.6509,"on":"6-B1","floors":["6-B1","street"]},
 ],
 "rooms": [
  {"floor":"6-B4","kind":"machine","poly":[(1198,2147,-43.5,-6),("m",-12.1,-6),("m",-12.1,-2.7),(1405,2158,-22.5,-2.7),(1430,2212,-22.5,2.7),("m",-12.1,2.7),("m",-12.1,7.4),(1250,2273,-43.5,7.4)],"door":("m",-12.1,-4)},
@@ -62,7 +62,7 @@
  "the map draws its flights about 1.4 times too long; B1 is therefore 8 m and the exits' landing 14 m nearer to the platform's middle than drawn",
  "exits' mouths: stairs of 9.03 m rise do not fit between OSM's points for exits 1-2 and 3-4 (42 and 36 m apart), so each mouth stands up to 2.7 m further out",
  "B2 and B3, closed service floors which the long flight passes, are left out",
- "the street lift's shaft is moved 2 m north, out of the way of exit 2's stair; no lift is mapped by OSM",
+ "the street lift's bay in B1 is lengthened 3.8 m to the south, its shaft beyond exit 2's stair and on the pavement; no lift is mapped by OSM",
  "B4 -27.63 and the exits' landing -9.03 from the operator's rises (13.6 and 5.0 m)",
  "photographs show platform and shop only: hall widths follow the map with the platform 10.6 m wide; clear heights, column size 1.4 m and spacing 8 m are assumed",
 ],

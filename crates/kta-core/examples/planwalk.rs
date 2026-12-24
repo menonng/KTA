@@ -1,6 +1,7 @@
 // Walks every planned station (crate::station_shape) with the game's own rules, as a person does: from
 // every exit through the gates to every platform and back, and between all its lines. Prints each way
-// that is not there or on which the walker sticks; exits 1 when any is:
+// that is not there or on which the walker sticks, and stairs that run through a lift's shaft; exits 1
+// when there is any:
 // cargo run --release -p kta-core --example planwalk -- web/public/data/tiles seoul web/public/data/stations/*.json
 // (test: a made-up station on an empty map: planwalk -- test - crates/kta-core/tests/data/station_l.json)
 use kta_core::{data, station_shape as shape, subway};
@@ -27,7 +28,7 @@ fn walk(u: &subway::Underground, way: &[[f32; 3]]) -> Result<f32, [f32; 3]> {
                     if std::env::var_os("WHERE").is_some() {
                         println!("    making for {w:?}; floor {:?}; walls near:", u.floor(p, y));
                         let mut t = [p[0] + d[0] / l * 0.05, p[1] + d[1] / l * 0.05];
-                        u.grid(y).resolve(&mut t, 0.25);
+                        u.grid(y).resolve(&mut t, kta_core::sim::BODY_R);
                         println!("      a step from {p:.3?} ends at {t:.3?}, floor there {:?}", u.floor(t, y));
                         for (q, b, d) in u.solids_near(p, y, 0.6) {
                             println!("      {q:.2?} band {b:.2?} at {d:.3}");
@@ -39,7 +40,7 @@ fn walk(u: &subway::Underground, way: &[[f32; 3]]) -> Result<f32, [f32; 3]> {
             let s = 0.08f32.min(l);
             let old = p;
             p = [p[0] + d[0] / l * s, p[1] + d[1] / l * s];
-            u.grid(y).resolve(&mut p, 0.25);
+            u.grid(y).resolve(&mut p, kta_core::sim::BODY_R);
             match u.floor(p, y) {
                 Some(f) => y = f,
                 None => p = old,
@@ -49,6 +50,38 @@ fn walk(u: &subway::Underground, way: &[[f32; 3]]) -> Result<f32, [f32; 3]> {
     }
     let e = way[way.len() - 1];
     if (y - e[1]).abs() > 0.3 { Err([p[0], y, p[1]]) } else { Ok(m) }
+}
+
+/// Stairs and exits that run through a lift's shaft (2.4 m square) between its lowest and highest floor.
+fn in_shafts(plan: &shape::Plan) -> Vec<String> {
+    let mut v = Vec::new();
+    for l in &plan.lifts {
+        let ys: Vec<f32> = l.floors.iter().map(|id| plan.floors.iter().find(|f| f.id == *id).map_or(0.0, |f| f.y)).collect();
+        let (lo, hi) = (ys.iter().copied().fold(f32::MAX, f32::min), ys.iter().copied().fold(f32::MIN, f32::max));
+        let ways = plan.stairs.iter().map(|s| (format!("the stair {} - {}", s.from, s.to), &s.path, s.w)).chain(plan.exits.iter().map(|e| (format!("exit {:?}", e.no), &e.path, e.w)));
+        for (name, path, w) in ways {
+            // the shaft's square by 0.2 m cells
+            let mut area = 0.0;
+            for i in 0..144 {
+                let (a, b) = ((i % 12) as f32 * 0.2 - 1.1, (i / 12) as f32 * 0.2 - 1.1);
+                let (s, c) = l.yaw.sin_cos();
+                let q = [l.at[0] + c * a + s * b, l.at[1] - s * a + c * b];
+                let hit = path.windows(2).any(|p| {
+                    let d = [p[1][0] - p[0][0], p[1][1] - p[0][1]];
+                    let m = d[0].hypot(d[1]).max(1e-3);
+                    let r = [q[0] - p[0][0], q[1] - p[0][1]];
+                    let (t, u) = ((r[0] * d[0] + r[1] * d[1]) / m, (r[0] * d[1] - r[1] * d[0]) / m);
+                    let y = p[0][2] + (p[1][2] - p[0][2]) * t / m;
+                    (0.0..=m).contains(&t) && u.abs() < w * 0.5 && y + 2.1 > lo && y < hi + 2.4
+                });
+                area += hit as u8 as f32 * 0.04;
+            }
+            if area > 0.1 {
+                v.push(format!("{name} runs through the lift at {:.1}, {:.1} ({}): {area:.1} m2", l.at[0], l.at[1], l.floors.join(" - ")));
+            }
+        }
+    }
+    v
 }
 
 fn main() {
@@ -93,6 +126,8 @@ fn main() {
         subway::Underground::settle_against_halls(&mut m);
         m
     };
+    // (as the game does: the tracks, and a station the tiles leave out)
+    kta_core::station_surface::settle(&mut m, &plans);
     let (moved, added, gone) = shape::set_plans(&mut m, plans);
     println!("map entrances moved on to the plans' exits {moved}, added {added}, taken away {gone}");
     let t = std::time::Instant::now();
@@ -109,6 +144,10 @@ fn main() {
     let mut told: std::collections::HashMap<(String, String), usize> = Default::default();
     for (k, b) in u.shapes.iter().enumerate() {
         let plan = &list.list[b.plan];
+        for q in in_shafts(plan) {
+            println!("  {}: {q}", plan.name);
+            bad += 1;
+        }
         let t = std::time::Instant::now();
         let nav = u.nav_of(k).unwrap();
         let t0 = std::time::Instant::now();
@@ -128,7 +167,6 @@ fn main() {
             let e = x.path.len();
             let (t, b) = (x.path[e - 1], x.path[e - 2]);
             let l = (b[0] - t[0]).hypot(b[1] - t[1]);
-            let s = 0.6 / l;
             let (ex, ez) = ((b[0] - t[0]) / l, (b[1] - t[1]) / l);
             // (one place in each lane, where rides and rails part the flight)
             let lanes = x.form.parts.len().max(1);

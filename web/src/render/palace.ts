@@ -436,7 +436,7 @@ class Mats {
 
 // ---------------------------------------------------------------- geometry
 
-class Buf {
+export class Buf {
   p: number[] = [];
   n: number[] = [];
   t: number[] = [];
@@ -445,14 +445,14 @@ class Buf {
 }
 
 /** Triangles by material in one building's frame: x along its length, z across, y over its ground. */
-class Bag {
-  readonly b = new Map<Mat, Buf>();
+export class Bag<M extends string = Mat> {
+  readonly b = new Map<M, Buf>();
   private o = [0, 0, 1, 0, 0, 0];
   /** Origin (x, z), axis and pad (null: bends with the land). */
   frame(x: number, z: number, ux: number, uz: number, pad: number | null) {
     this.o = [x, z, ux, uz, pad ?? 0, pad === null ? 0 : PAD_ON];
   }
-  tri(m: Mat, A: V3, B: V3, C: V3, ua: number[], ub: number[], uc: number[], k = 1, N?: V3[]) {
+  tri(m: M, A: V3, B: V3, C: V3, ua: number[], ub: number[], uc: number[], k = 1, N?: V3[]) {
     let b = this.b.get(m);
     if (!b) this.b.set(m, (b = new Buf()));
     const [ox, oz, ux, uz, pad, on] = this.o;
@@ -470,12 +470,12 @@ class Bag {
     });
   }
   /** Corners in turn, seen anticlockwise. */
-  quad(m: Mat, A: V3, B: V3, C: V3, D: V3, ua: number[], ub: number[], uc: number[], ud: number[], k = 1, N?: V3[]) {
+  quad(m: M, A: V3, B: V3, C: V3, D: V3, ua: number[], ub: number[], uc: number[], ud: number[], k = 1, N?: V3[]) {
     this.tri(m, A, B, C, ua, ub, uc, k, N && [N[0], N[1], N[2]]);
     this.tri(m, A, C, D, ua, uc, ud, k, N && [N[0], N[2], N[3]]);
   }
   /** An upright face from (x0, z0) to (x1, z1), its outside on the right of that run; texture n times along, once up (or `tile` m). */
-  face(m: Mat, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, n = 1, tile = 0, k = 1) {
+  face(m: M, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, n = 1, tile = 0, k = 1) {
     const L = Math.hypot(x1 - x0, z1 - z0), u = tile ? L / tile : n, v0 = tile ? y0 / tile : 0, v1 = tile ? y1 / tile : 1;
     if (!this.o[5] && L > 7) {
       // (what bends with the land bends in short lengths)
@@ -489,7 +489,7 @@ class Bag {
     this.quad(m, [x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], [0, v0], [u, v0], [u, v1], [0, v1], k);
   }
   /** Four faces round a box, and its top. */
-  box(m: Mat, x: number, z: number, hx: number, hz: number, y0: number, y1: number, tile = 2.4, k = 1, top: Mat | null = m) {
+  box(m: M, x: number, z: number, hx: number, hz: number, y0: number, y1: number, tile = 2.4, k = 1, top: M | null = m) {
     this.face(m, x - hx, z + hz, x + hx, z + hz, y0, y1, 1, tile, k);
     this.face(m, x + hx, z + hz, x + hx, z - hz, y0, y1, 1, tile, k);
     this.face(m, x + hx, z - hz, x - hx, z - hz, y0, y1, 1, tile, k);
@@ -503,15 +503,15 @@ class Bag {
     } else if (top) this.quad(top, [x - hx, y1, z + hz], [x + hx, y1, z + hz], [x + hx, y1, z - hz], [x - hx, y1, z - hz], [0, 0], [(2 * hx) / tile, 0], [(2 * hx) / tile, (2 * hz) / tile], [0, (2 * hz) / tile], k);
   }
   /** A bar from p to q, w wide and h high over that line. */
-  bar(m: Mat, p: V3, q: V3, w: number, h: number, k = 1) {
+  bar(m: M, p: V3, q: V3, w: number, h: number, k = 1) {
     const dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz) || 1, sx = (-dz / l) * (w / 2), sz = (dx / l) * (w / 2), L = Math.hypot(l, q[1] - p[1]);
     const c = (o: V3, s: number, y: number): V3 => [o[0] + sx * s, o[1] + y, o[2] + sz * s];
     this.quad(m, c(p, 1, 0), c(q, 1, 0), c(q, 1, h), c(p, 1, h), [0, 0], [L, 0], [L, h], [0, h], k);
     this.quad(m, c(q, -1, 0), c(p, -1, 0), c(p, -1, h), c(q, -1, h), [0, 0], [L, 0], [L, h], [0, h], k);
-    this.quad('tile', c(p, 1, h), c(q, 1, h), c(q, -1, h), c(p, -1, h), [0, 0.1], [L / 1.2, 0.1], [L / 1.2, 0.15], [0, 0.15]);
+    this.quad('tile' as M, c(p, 1, h), c(q, 1, h), c(q, -1, h), c(p, -1, h), [0, 0.1], [L / 1.2, 0.1], [L / 1.2, 0.15], [0, 0.15]);
     for (const [o, s] of [[p, -1], [q, 1]] as const) this.quad(m, c(o, s, 0), c(o, -s, 0), c(o, -s, h), c(o, s, h), [0, 0], [w, 0], [w, h], [0, h], k * 0.9);
   }
-  post(x: number, z: number, y0: number, y1: number, r: number, m: Mat = 'red', n = 8) {
+  post(x: number, z: number, y0: number, y1: number, r: number, m: M = 'red' as M, n = 8) {
     for (let i = 0; i < n; i++) {
       const a = (-i / n) * Math.PI * 2, b = (-(i + 1) / n) * Math.PI * 2;
       const na: V3 = [Math.cos(a), 0, Math.sin(a)], nb: V3 = [Math.cos(b), 0, Math.sin(b)];
@@ -523,7 +523,7 @@ class Bag {
 
 /** A convex piece of ground (x, z) cut into the same half squares as the open ground near the camera (terrainground.ts, 8 m). */
 const GRID = 8;
-function* cutByGrid(poly: number[][]): Generator<number[][]> {
+export function* cutByGrid(poly: number[][]): Generator<number[][]> {
   const clip = (p: number[][], f: (q: number[]) => number) => {
     const out: number[][] = [];
     p.forEach((a, i) => {

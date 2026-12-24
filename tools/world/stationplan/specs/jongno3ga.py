@@ -1,6 +1,6 @@
 # 종로3가 (map m007 of the operator's site, 3376 px; m069 and m143 are the maps in the line 3 and line 5 halls)
 {
-"name": "종로3가", "lines": [1, 3, 5], "map": "130", "img": "m007.jpg", "photos": 9,
+"name": "종로3가", "lines": [1, 3, 5], "map": "OA-11984 1호선/130 종로3가.jpg", "img": "m007.jpg", "photos": 9,
 "frames": {
  # line 1: STATION_PLAN's centre and axis; px = middle of the tracks (B2); anchors = feet of the eight stairs
  "L1": {"px": [(2130,2112),(2480,1893),(2830,1690)], "cross": (1,.43), "world": [(5758.8,-1445.7),(5998.4,-1459.9)], "s0": -120,
@@ -108,7 +108,7 @@
  {"no":"5","osm":3403195792,"floor":"5W-B1","foot":("w",5621.0,-1677.8),"top":(5594.9,-1677.9),"w":3.0,"form":"stair","land":2},
  {"no":"6","osm":3361170993,"floor":"5E-B1","foot":("w",5799.5,-1695.6),"top":(5782.0,-1694.4),"w":3.0,"form":"stair","land":1},
  {"no":"7","osm":3361170794,"floor":"5E-B1","foot":("w",5833.0,-1693.6),"turn":[(("w",5839.4,-1693.8),-5.2),(("w",5840.7,-1693.8),-5.2),(("w",5846.5,-1694),-2.2),(("w",5848.4,-1694),-2.2),(("w",5848.4,-1697.6),-2.2),(("w",5845.0,-1697.8),-2.2)],"top":(5839.6,-1698.6),"w":3.0,"form":"stair"},
- {"no":"8","osm":3361170793,"floor":"5E-B1","foot":("w",5830.0,-1680.5),"top":(5847.4,-1679.2),"w":3.0,"form":"stair","land":2},
+ {"no":"8","osm":3361170793,"floor":"5E-B1","foot":("w",5835.5,-1688.3),"turn":[(("w",5845.7,-1688.3),-3.6),(("w",5847.4,-1688.3),-3.6),(("w",5847.4,-1686.6),-3.6)],"top":(5847.4,-1679.2),"w":3.0,"form":"stair"},
  {"no":"9","osm":3403195781,"floor":"3S-B1","foot":("w",5869.4,-1532.6),"top":(5884.3,-1534.2),"w":3.0,"form":"stair","land":1},
  {"no":"10","osm":3403195783,"floor":"1-B1","foot":("w",5917.5,-1474.6),"top":(5903.5,-1473.8),"w":3.0,"form":"stair","land":1},
  {"no":"11","osm":3403195784,"floor":"1-B1","foot":("w",5930.8,-1475.4),"top":(5944.9,-1476.2),"w":3.0,"form":"stair","land":1},
@@ -131,7 +131,7 @@
 "lifts": [
  {"at":("m",8,-9),"on":"1-B1","floors":["1-N","1-B1"]},
  {"at":(2600,1665,14,9.5),"on":"1-B1","floors":["1-S","1-B1"]},
- {"at":(2740,1585,62,9.8),"on":"1-B1","floors":["1-B1","street"]},
+ {"at":("w",5941.06,-1449.18),"turn":1.63,"on":"1-B1","floors":["1-B1","street"]},
  {"at":(2180,1555,103,-7),"on":"3S-B1","floors":["3S-B1","street"]},
  {"at":("m",-16,0),"on":"3-B4","floors":["3-B4","3-B3","3-B2"]},
  {"at":("m",-41,-5.1),"on":"3-B3","floors":["3-B3","5E-B1","street"]},
@@ -165,6 +165,7 @@
 ],
 "moving": [{"floor":"3-B3","a":("m",-42,5.6),"b":("m",104,5.6),"w":1.4,"way":1},{"floor":"3-B3","a":("m",-26,-5.6),"b":("m",104,-5.6),"w":1.4,"way":-1}],
 "guess": [
+ "exit 8: its foot beside exit 7's in the hall's east wall, as the map draws the two; its bend on the way up is chosen to end at the OSM entrance",
  "line 3 stands as the operator's drawing has it (STATION_PLAN); the published walks (3-5 117 m, 1-3 118 m) agree. The map draws its south end nearer to line 1 than it is and leaves out how far its north end reaches under line 5's hall",
  "y of line 3's B3 (-16.3), of the east halls of line 5 (B1 -8.7, B3 -17.6, B4 -23.9): published figures (9.70, 20.70, 25.67) are taken for the west halls; the map draws line 3's and line 5's B3 as one level floor, so the 1.3 m between them is a slope in the passage",
  "line 3's south B1 0.64 m lower than line 1's hall, line 3's B2 0.8 m lower than line 1's platform: the map shows a few steps at both places",

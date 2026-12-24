@@ -109,6 +109,7 @@ import { Overpass } from './render/overpass';
 import { LaneMarks } from './render/lanemarks';
 import { RELIEF, loadReliefHeights } from './render/relief';
 import { Railway } from './render/railway';
+import { setPlanRings } from './render/surfacecols';
 import { setDongRegion } from './sim/dongs';
 import { Shopping } from './play/shopping';
 import { StreetLife } from './sim/streetlife';
@@ -291,8 +292,8 @@ async function boot() {
     const land = await terrainP;
     if (land) gb.set_land(...terrainForCore(land));
     // (stations with a plan of their real shape: kta_core::station_shape)
-    const plans = await stationPlansP;
-    const bad = plans && gb.set_stations(plans);
+    const plans = await stationPlansP, bad = plans && gb.set_stations(plans);
+    if (plans.includes('"surface"')) setPlanRings(JSON.parse(plans));
     if (bad) console.warn('station plans left out:', bad);
     const s = await streamsP;
     if (s) gb.set_streams(new Float32Array(s.flat));
@@ -384,7 +385,7 @@ async function boot() {
     }
     return false;
   };
-  const placeCull = new PlaceCull(scene, renderer, () => station.holes, () => (stationReady ? station.group : null));
+  const placeCull = new PlaceCull(scene, renderer, () => (station.doors.length ? [...station.holes, ...station.doors] : station.holes), () => (stationReady ? station.group : null));
   if (params.has('nocull')) placeCull.enabled = false;
   markSurface(env.sky);
   let underK = 0; // 0 street light .. 1 station light (eased)
@@ -609,6 +610,7 @@ async function boot() {
   const moves = new Moves(game);
   const audio = new Audio();
   let lastStars = 0;
+  let streetSound: import('./audio/street').StreetAudio | null = null, streetAsked = false;
   people.heroPose = moves.pose;
   const play = new Play({ game, traffic, cars: carLayer, people, hud, scene, canvas: renderer.domElement, hospital: near(3, 5), station: near(7, 5), facility: (k, x, z) => fac.nearest(k, x, z), safe: (x, z) => fac.safeSpot(x, z) });
   // Falls are ragdolls (play/ragdoll.ts): nothing is made until someone goes down.
@@ -2028,6 +2030,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     /** What the weather does to the street (sim/weatherlife.ts): `state()`; `brake(kmh, grip?, type?)` stopping distance on this road (or a given grip). */
     handling: { spec: SPEC, knock: KNOCK, report: (types?: number[]) => handlingReport(CAR_HALF, types), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
+    /** The street's recordings: what plays how loud, horns, vehicles heard (audio/street.ts). */
+    streetSound: () => streetSound?.stats() ?? null,
     seasonLife: { raw: weatherLife, state: () => weatherLife.state(), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
     teleport: (x: number, z: number) => {
       game.spawn(x, z);
@@ -2813,6 +2817,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   let campus: import('./render/campus').Campuses | null = null;
   let palace: import('./render/palace').Palace | null = null;
+  let assembly: import('./render/assembly').AssemblyGrounds | null = null;
   void framesDrawn.then(async () => {
     // These go in one after another (each looks at what the one before changed), but their code and
     // data are asked for at once: waiting for them in turn kept the campuses off the map longest.
@@ -2867,6 +2872,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       mapLayers.addYards(palace.outlines(), 'roofs');
       mapLayers.labels.push(...palace.doc.names.map(([x, z, name]) => ({ name, x, z, r: 8 })));
     }
+    // the National Assembly's wall, walks, fountain and lions (render/assembly.ts; ?noassembly: off).
+    const { AssemblyGrounds } = await import('./render/assembly');
+    if (!params.has('noassembly')) assembly = await AssemblyGrounds.load(here.id, { game, scene, compile: lms.onModel });
+    if (assembly) free.bikes.keepOff.push((x, z) => assembly!.forecourt(x, z));
+    Object.assign(api, { assembly });
     // Parks and green areas all over the map (render/parks.ts).
     const { Parks } = await import('./render/parks');
     parks = await Parks.load(here.id, { game, scene, models, compile: lms.onModel });
@@ -2893,13 +2903,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     aboveG = AboveGround.load(game, scene, lms.onModel);
     Object.assign(api, { above: aboveG });
   });
-  // Stations at ground level (render/surfacestation.ts): the concourse over the tracks, platforms' roofs, exits.
-  let surfaceSt: import('./render/surfacestation').SurfaceStations | null = null;
+  // Planned stations at ground level: what stands in the open round their platforms (render/surfaceplan.ts).
+  let surfacePl: import('./render/surfaceplan').SurfacePlans | null = null;
   void framesDrawn.then(async () => {
-    if (game.surface_stations().length < 3) return;
-    const { SurfaceStations } = await import('./render/surfacestation');
-    surfaceSt = SurfaceStations.load(game, scene, lms.onModel);
-    Object.assign(api, { surfaceStations: surfaceSt });
+    const text = await stationPlansP;
+    if (!text.includes('"surface"')) return;
+    const { SurfacePlans } = await import('./render/surfaceplan');
+    surfacePl = new SurfacePlans(JSON.parse(text) as unknown[], scene, game);
+    Object.assign(api, { surfacePlans: surfacePl });
   });
   Object.assign(api, { track: { drop: async () => (await loadTrack()).drop(pv), state: () => track?.state() ?? null, hike: (m: number, side?: number) => track?.hike(m, pv, side), hikeTo: (s: number) => track?.hikeTo(s, pv), train: (dir: 1 | -1, dist?: number) => track?.spawnTrain(dir, undefined, undefined, dist) ?? null, breakPane: async () => (await loadTrack()).breakPane(pv), boxes: () => station.boxes, track: () => track, cam: () => camera.position.toArray() } });
 
@@ -3136,6 +3147,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         under: (game.underground() && pv[1] < 0.5) || !!bm.inside,
         horn: !!c && input.held('KeyE'),
         heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
+      });
+      // The street's recordings (audio/street.ts): fetched once the sound runs and the effects are in.
+      if (audio.ctx && !streetAsked && audio.clip('eng_bus') && !params.has('nostreetsound')) {
+        streetAsked = true;
+        void import('./audio/street').then((m) => (streetSound = new m.StreetAudio(audio, { traffic, wall: (x, z, r) => game.contact_at(x, z, r)[0] === 1, weather: () => weatherLife.sound }))).catch((e) => console.warn('[street sound]', e));
+      }
+      streetSound?.update(dt, {
+        x: pv[0], y: pv[1], z: pv[2], cam: input.yaw + Math.PI, hour: hours, doy: climate.doyAt(climate.t), temp: climate.air.temp,
+        rain: climate.air.rate * (1 - climate.air.snowShare), roofed, under: (game.underground() && pv[1] < 0.5) || ride.inside || !!bm.inside,
+        car: !!c || !!busRide.bus, room: free.room(), crowd: cv, people: people.active,
       });
       const h = play.heli;
       let aim = null;
@@ -3435,7 +3456,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     complexes?.update(dt, px, pz);
     sub('sites.complexes');
     aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);
-    surfaceSt?.update(rp ? rp.x : px, rp ? rp.z : pz);
+    surfacePl?.update(rp ? rp.x : px, rp ? rp.z : pz);
     sub('sites.aboveground');
     fuel?.update(dt, px, pz);
     uses?.update(dt, px, pz, env.night.value);
@@ -3446,6 +3467,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);
     palace?.update(px, pz, env.night.value);
+    assembly?.update(px, pz, env.night.value);
     sub('sites.campus');
     lms.update(px, pz, env.night.value);
     mark('sites');
@@ -3636,6 +3658,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     post.cut((riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0));
 
+    // (stations and cellars keep the grade they were lit for)
+    env.grade.tone *= 1 - underK;
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);
     post.atmo.falloff = env.fog.falloff;

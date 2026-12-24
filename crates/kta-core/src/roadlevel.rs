@@ -576,7 +576,64 @@ impl Levels {
                 }
             }
         }
+        self.close_joints(m, &mut out);
         out
+    }
+
+    /// Where a road off the ground changes its width between two of its pieces, each piece's wall
+    /// stops short at the other's rounded end: the two ends are joined, if nothing else meets there.
+    fn close_joints(&self, m: &MapData, out: &mut [Wall]) {
+        const REACH: f32 = 6.0;
+        let key = |p: P2| ((p[0] * 10.0).round() as i32, (p[1] * 10.0).round() as i32);
+        // the ends of the walls near the end of their own piece: wall, at its start, the joint
+        let mut at: FastMap<(i32, i32), Vec<(usize, bool)>> = FastMap::default();
+        for (i, w) in out.iter().enumerate().filter(|(_, w)| !w.end && (w.way as usize) < self.nr) {
+            let r = &m.roads[w.way as usize].pts;
+            for (start, q) in [(true, w.pts[0]), (false, w.pts[w.pts.len() - 1])] {
+                for e in [r[0], r[r.len() - 1]] {
+                    if dist2(q, e).sqrt() < self.half[w.way as usize] + REACH {
+                        at.entry(key(e)).or_default().push((i, start));
+                    }
+                }
+            }
+        }
+        at.retain(|_, v| v.len() > 1);
+        let mut meet: FastMap<(i32, i32), u32> = FastMap::default();
+        for r in &m.roads {
+            for (i, p) in r.pts.iter().enumerate() {
+                if at.contains_key(&key(*p)) {
+                    // (a point inside a piece is two arms)
+                    *meet.entry(key(*p)).or_default() += if i == 0 || i + 1 == r.pts.len() { 1 } else { 2 };
+                }
+            }
+        }
+        let mut joints: Vec<_> = at.into_iter().filter(|(k, _)| meet.get(k) == Some(&2)).collect();
+        joints.sort_by_key(|j| j.0);
+        for (_, v) in joints {
+            for (n, &(i, si)) in v.iter().enumerate() {
+                for &(j, sj) in &v[n + 1..] {
+                    let end = |w: &Wall, s: bool| if s { (w.pts[0], w.ys[0]) } else { (w.pts[w.pts.len() - 1], w.ys[w.ys.len() - 1]) };
+                    let ((a, ya), (b, yb)) = (end(&out[i], si), end(&out[j], sj));
+                    // (one side of the road goes on as the same side, or as the other where the pieces are drawn head to head)
+                    let same = (out[i].side == out[j].side) == (si != sj);
+                    let d = dist2(a, b).sqrt();
+                    if out[i].way == out[j].way || !same || d > REACH || d < 0.05 || (ya - yb).abs() > 1.0 {
+                        continue;
+                    }
+                    // (never across the carriageway)
+                    let c = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+                    let ways = [out[i].way as usize, out[j].way as usize];
+                    let clear = self.half[ways[0]].min(self.half[ways[1]]);
+                    if ways.iter().any(|&w| m.roads[w].pts.windows(2).any(|s| dist2(closest_on_segment(c, s[0], s[1]).0, c) < clear * clear)) {
+                        continue;
+                    }
+                    let w = &mut out[i];
+                    let k = if si { 0 } else { w.pts.len() };
+                    w.pts.insert(k, b);
+                    w.ys.insert(k, yb);
+                }
+            }
+        }
     }
 
     /// Is point `q` on a carriageway off the ground other than `own`, at height `h`?
@@ -773,6 +830,67 @@ impl Levels {
             }
         }
         o
+    }
+
+    /// The walls with the doors in them that stations open through: middle of the opening, the way
+    /// out on to the road, half width, height.
+    pub fn doors(walls: Vec<Wall>, doors: &[(P2, P2, f32, f32)]) -> Vec<Wall> {
+        const DEEP: f32 = 1.6;
+        let mut walls = walls;
+        for &(c, d, half, y) in doors {
+            let mut out = Vec::with_capacity(walls.len() + 1);
+            for w in walls {
+                let near = w.pts.iter().zip(&w.ys).any(|(p, h)| dist2(*p, c) < (half + 6.0) * (half + 6.0) && (h - y).abs() < 1.5);
+                if !near {
+                    out.push(w);
+                    continue;
+                }
+                let mut run: Vec<(P2, f32)> = Vec::new();
+                let flush = |run: &mut Vec<(P2, f32)>, out: &mut Vec<Wall>| {
+                    if run.len() >= 2 {
+                        out.push(Wall { pts: run.iter().map(|q| q.0).collect(), ys: run.iter().map(|q| q.1).collect(), ..w.clone() });
+                    }
+                    run.clear();
+                };
+                for i in 0..w.pts.len() - 1 {
+                    let (a, b, ha, hb) = (w.pts[i], w.pts[i + 1], w.ys[i], w.ys[i + 1]);
+                    // the part of the piece inside the door's box (across it, and along the way out)
+                    let (mut t0, mut t1) = (0.0f32, 1.0f32);
+                    for (n, r) in [([-d[1], d[0]], half), (d, DEEP)] {
+                        let u = (a[0] - c[0]) * n[0] + (a[1] - c[1]) * n[1];
+                        let v = (b[0] - c[0]) * n[0] + (b[1] - c[1]) * n[1];
+                        if (v - u).abs() < 1e-5 {
+                            if u.abs() > r {
+                                t1 = -1.0;
+                            }
+                            continue;
+                        }
+                        let (p, q) = ((-r - u) / (v - u), (r - u) / (v - u));
+                        t0 = t0.max(p.min(q));
+                        t1 = t1.min(p.max(q));
+                    }
+                    let at = |t: f32| ([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ha + (hb - ha) * t);
+                    if run.is_empty() && !(t0 <= 0.0 && t1 > t0) {
+                        run.push((a, ha));
+                    }
+                    if t1 > t0 {
+                        if t0 > 0.0 {
+                            run.push(at(t0));
+                        }
+                        flush(&mut run, &mut out);
+                        if t1 < 1.0 {
+                            run.push(at(t1));
+                            run.push((b, hb));
+                        }
+                    } else {
+                        run.push((b, hb));
+                    }
+                }
+                flush(&mut run, &mut out);
+            }
+            walls = out;
+        }
+        walls
     }
 
     /// Collision grids for whoever is on a road off the ground, by height band: the walls whose
@@ -1805,6 +1923,17 @@ mod tests {
 
     fn flat(kind: u8, w: f32, pts: Vec<P2>) -> Road {
         Road { pts, kind, width: w, name: 0 }
+    }
+
+    #[test]
+    fn a_door_opens_the_wall_it_stands_in_and_no_other() {
+        let wall = |z: f32, y: f32| Wall { way: 1, side: 1.0, pts: (0..11).map(|i| [i as f32 * 2.0, z]).collect(), ys: vec![y; 11], end: false };
+        // (the far side of the road, and a deck over it, keep theirs)
+        let out = Levels::doors(vec![wall(0.0, -5.0), wall(-14.0, -5.0), wall(0.0, 3.0)], &[([9.0, 0.3], [0.0, -1.0], 1.8, -5.0)]);
+        assert_eq!(out.len(), 4);
+        assert!((out[0].pts.last().unwrap()[0] - 7.2).abs() < 1e-3 && (out[1].pts[0][0] - 10.8).abs() < 1e-3, "{:?}", out);
+        assert!(out[..2].iter().all(|w| w.pts.len() == w.ys.len() && w.pts.len() > 1));
+        assert_eq!((out[2].pts.len(), out[3].pts.len()), (11, 11));
     }
 
     #[test]

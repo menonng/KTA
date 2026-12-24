@@ -1,6 +1,6 @@
 # 이촌 line 4 and the passages to 경의중앙선 (map m112, seen from the south: left is west, 신용산; the front is t+)
 {
-"name": "이촌", "lines": [4], "map": "4호선/430 이촌", "img": "m112.jpg", "photos": 22,
+"name": "이촌", "lines": [4], "map": "OA-11984 4호선/430 이촌.jpg", "img": "m112.jpg", "photos": 22,
 "frames": {
  "P": {"px": [(595,2310),(2857,1972)], "cross": (1,.585), "world": [(4328.5,3862.3),(4422.6,3896.0)],
        "S": [(595,-97.5),(2857,97.5)], "T": [(-137,-9.6),(137,9.6)]},

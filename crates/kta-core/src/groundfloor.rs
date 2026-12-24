@@ -42,7 +42,7 @@ pub fn garage_step(g: u8) -> i32 {
 /// The lobby podium of the office towers and the big blocks (world.ts podK, kit look()): the whole
 /// ground floor is its glazing.
 fn podium(b: &Building, z: u8, fen: u16) -> bool {
-    (z == zone::OFFICE || b.kind == 6 || fen >= 2) && b.height >= 20.25 && z < zone::SCHOOL
+    (z == zone::OFFICE || b.kind == 6 || fen >= if z == zone::PUBLIC { 3 } else { 2 }) && b.height >= 20.25 && z < zone::SCHOOL
 }
 
 /// The bay width of the shader (world.ts colW; not for apartment blocks). `home`: storey::home.
@@ -60,10 +60,26 @@ pub fn bay_width(home: bool, z: u8, seed: u16) -> f32 {
         1.25 + r * 0.75
     } else if fen == 1 {
         1.3 + r * 0.6
+    } else if z == zone::PUBLIC && fen == 0 {
+        2.8 + r * 0.9
     } else {
         2.2 + r * 1.8
     }
 }
+
+/// How far a lobby's glazing reaches to either side of the entrance's middle (m), with bays `w`
+/// wide in a building `h` tall (render/groundfloor.ts lobbyEdge, world.ts `fBigL`).
+pub fn lobby_edge(z: u8, h: f32, w: f32) -> f32 {
+    if z == zone::PUBLIC && h > 7.0 {
+        ((if h > 20.0 { 2.2 } else { 1.2 } * w).max(3.4) / w).floor() * w + 0.5 * w
+    } else {
+        2.2
+    }
+}
+/// The steps up to a lobby over falling ground (World::door_steps, render/plinths.ts).
+pub const STEP_RISE: f32 = 0.15;
+pub const STEP_RUN: f32 = 0.32;
+pub const STEP_LANDING: f32 = 1.6;
 
 /// Half the width of a shutter with its guides, and what an entrance takes to either side (m).
 const SHUTTER: f32 = 1.65;

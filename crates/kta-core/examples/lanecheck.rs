@@ -209,7 +209,9 @@ fn main() {
     // Service ways (alleys behind blocks, car parks, driveways), driven down their middle: what
     // stops a car there, and the cross-sections with no way through beside it either.
     let (mut n, mut by_wall, mut by_other, mut shut, mut at) = (0usize, 0usize, 0usize, 0usize, Vec::new());
-    for rd in w.map.roads.iter().filter(|r| r.kind & 0x7f == road::SERVICE) {
+    // (of by_other: a way on a deck or in a cutting, which what stands on the street does not stop)
+    let mut off_level = 0usize;
+    for (ri, rd) in w.map.roads.iter().enumerate().filter(|(_, r)| r.kind & 0x7f == road::SERVICE) {
         for s in rd.pts.windows(2) {
             let (dx, dz) = (s[1][0] - s[0][0], s[1][1] - s[0][1]);
             let len = (dx * dx + dz * dz).sqrt();
@@ -231,6 +233,10 @@ fn main() {
                     let q = w.resolve_circle(p[0], p[1], r);
                     let stopped = (q[0] - p[0]).abs() + (q[1] - p[1]).abs() > 0.05;
                     by_other += stopped as usize;
+                    if stopped {
+                        let m = w.resolve_circle_at(p[0], p[1], w.map.road_lift(ri, p), r);
+                        off_level += ((m[0] - p[0]).abs() + (m[1] - p[1]).abs() <= 0.05) as usize;
+                    }
                     if stopped && list {
                         println!("stopped service way ({:.1}, {:.1}) width {:.1} by {} pushed {:?}", p[0], p[1], rd.width, ["parked", "props", "kit props", "walls or other"][cause(p[0], p[1])], [q[0] - p[0], q[1] - p[1]]);
                     }
@@ -238,7 +244,7 @@ fn main() {
             }
         }
     }
-    println!("service ways: {n} samples on the centre line, {by_wall} against a building, {by_other} by something else; shut by a building right across: {shut}");
+    println!("service ways: {n} samples on the centre line, {by_wall} against a building, {by_other} by something else at street level ({} on the way's own level); shut by a building right across: {shut}", by_other - off_level);
     for p in at.iter().step_by((at.len() / 10).max(1)) {
         println!("  shut at ({:.0}, {:.0})", p[0], p[1]);
     }

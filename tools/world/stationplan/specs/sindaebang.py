@@ -1,7 +1,7 @@
 # 신대방 (line 2, on a viaduct over the stream; the operator's map station_0231.jpg, seen from the north).
 # s runs west to 구로디지털단지 along the middle of the two tracks (OSM), t to its right (north).
 {
-"name": "신대방", "lines": [2], "map": "station_0231.jpg (seoulmetro.co.kr)", "img": "m231.jpg", "photos": 1,
+"name": "신대방", "lines": [2], "map": "data.go.kr 15004974 231 신대방_1.jpg", "img": "m231.jpg", "photos": 1,
 "frames": {
  "F3": {"px": [(1228,2777),(3899,1695)], "cross": (1,.271), "s0": -249.75, "world": [(-879.05,7555.75),(-1065.9,7704.75),(-1110.2,7740.05),(-1164.7,7775.95),(-1257.5,7824.15)],
        "S": [(1190,-107.5),(1709,-71.1),(1798,-62),(2192,-31),(2271,-24.2),(3193,48.2),(3266,55),(3657,85.3),(3750,93.6),(3941,107.5)],

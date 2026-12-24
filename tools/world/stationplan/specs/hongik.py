@@ -1,7 +1,7 @@
 # 홍대입구 (map 0239 of the operator's site, 4518 px; the same drawing is dl/maps/m055.jpg)
 {
-"name": "홍대입구", "lines": [2, 30, 31], "map": "0239", "img": "0239.jpg", "photos": 3,
-"also": "공항철도 역이용안내도(emergency_hongdae.pdf, airportrailroad.com): compared only",
+"name": "홍대입구", "lines": [2, 30, 31], "map": "data.go.kr 15004974 239 홍대입구_1.jpg", "img": "0239.jpg", "photos": 3,
+"also": "공항철도 역이용안내도(emergency_hongdae.pdf, airportrailroad.com): compared only, by eye and after the tracing was done; nothing was taken from it",
 "frames": {
  # line 2: STATION_PLAN's centre and axis; anchors are the four stair wells of the drawings, the exits' feet and the hall's edges
  "L2": {"px": [(660,2740),(1240,2405)], "cross": (1,.36), "world": [(-152.9,47.3),(-79.0,-20.1)],
@@ -30,7 +30,7 @@
  {"id":"2-PT","frame":"PS","lines":[2,31],"spine":[("m",54,0),("AR",150,1.5)],"line":2,"role":"passage","y":-13.3,"clear":2.7,"grade":[[("m",60.2,0),-13.3],[("m",82,0),-14.7]],
   "outline":[("m",54,-4.8),("AR",150,-4.6),("AR",150,7.5),("m",54,4.8)],"paid":[[("m",54,-4.8),("AR",150,-4.6),("AR",150,7.5),("m",54,4.8)]]},
  {"id":"N1","frame":"AR","lines":[2,31],"spine":[("w",-5.67,-127.46),("w",3.6,-126.8),("m",158,12)],"dv":-58,"line":2,"role":"passage","y":-7.56,"clear":2.8,"grade":[[("m",106,12),-7.56],[("m",158,12),-10.7]],
-  "outline":[(1980,1962,103.5,8.5),(2040,1938,103.5,3.9),(2115,1965,113,3.9),("m",113,8.5),("m",158,8.5),("m",158,15.5),(1865,1955,79.68,15.5),("m",72.61,15.5),("w",-5.4,-124.2),("w",-7.78,-126.21),("w",-4.26,-129.47),("w",3.31,-132.65)]},
+  "outline":[(1980,1962,103.5,8.5),(2040,1938,103.5,3.9),(2115,1965,113,3.9),("m",113,8.5),("m",158,8.5),("m",158,15.5),("w",40.39,-72.11),("w",27.66,-87.42),("w",15.35,-103.36),("w",3.58,-119.78),("w",-0.4,-125.62),("w",-5.4,-124.2),("w",-7.78,-126.21),("w",-4.26,-129.47),("w",3.31,-132.65),("w",7.41,-126.64),("w",12.71,-119.07)]},
  {"id":"A-B2","frame":"AR","line":31,"role":"hall","y":-14.7,"clear":3.1,
   "outline":[("m",150,-13.5),("m",193.5,-13.5),("m",193.5,-20.5),("m",186,-20.5),("m",186,-31),(2715,2155,197.6,-31),("m",197.6,-26.4),("m",199.5,-26.4),("m",199.5,-13.5),
    (4025,2698,391.3,-13.5),(3890,2765,391.3,13.5),(3178,2513,271.3,13.5),(3123,2545,271.3,21.2),(3050,2515,262,21.2),(3105,2487,262,13.5),(2590,2272,207,13.5),(2590,2290,207,15),("m",158,15),
@@ -144,6 +144,6 @@
  "columns: spacing 9 m and size; rows seen on photographs, not on the map",
  "toilets drawn apart from the halls are joined to the hall's edge",
  "what the grey rooms are used for",
- "compared with the airport railroad's own map: same floors, stairs, gates, toilets and lifts; its three evacuation stairs (two at the west end, one at the east end) and the steps at the platforms' ends are left out",
+ "looked at beside the airport railroad's own map after tracing, nothing changed for it: same floors, stairs, gates, toilets and lifts; its three evacuation stairs (two at the west end, one at the east end) and the steps at the platforms' ends are left out",
 ],
 }

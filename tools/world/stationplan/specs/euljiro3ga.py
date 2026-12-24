@@ -1,6 +1,6 @@
 # 을지로3가 (2, 3; map m014 of the operator's site, 3376 px, seen from the north-east). L2: s runs west, t north; L3: s runs north, t east
 {
-"name": "을지로3가", "lines": [2,3], "map": "m014", "img": "m014.jpg", "photos": 12,
+"name": "을지로3가", "lines": [2,3], "map": "OA-11984 2호선/203 을지로3가(2).jpg", "img": "m014.jpg", "photos": 12,
 "frames": {
  "L2": {"px": [(1870,1558),(2960,1316)], "cross": (1,.57), "s0": -120, "world": [(5860.4,-994.9),(5620.6,-983.5)],
         "S": [(1551,-170),(2038,-57.8),(2148,-47.8),(2621,47.1),(2702,57.5),(2748,63.7),(2778,85),(2985,123)],
@@ -73,7 +73,7 @@
  # line 3: platform to B2, wells of STATION_PLAN; the inner two have an escalator beside the steps
  {"from":"3-P","to":"3-B2S","a":(875,1795,-65.55,0),"b":("B",-55.05,0),"w":3.0,"form":"stair","land":1},
  {"from":"3-P","to":"3-B2S","a":(1156,1960,-23.4,-.1),"b":("B",-36.6,-.1),"w":3.4,"form":"stair+up","land":0},
- {"from":"3-P","to":"3-B2N","a":(1593,2181,33.3,-.1),"b":("B",46.5,-.1),"w":3.4,"form":"stair+up","land":0},
+ {"from":"3-P","to":"3-B2N","a":(1593,2181,33.3,-.35),"b":("B",46.5,-.35),"w":2.9,"form":"stair+up","land":0},
  {"from":"3-P","to":"3-B2N","a":(1897,2305,70.75,0),"b":("B",60.25,0),"w":3.0,"form":"stair","land":1},
  # B2 to B1, beside and beyond them
  {"from":"3-B2S","to":"3-B1","a":(922,1593,-55,2.3),"b":("S",-43.8,2.3),"w":2.8,"form":"stair","land":1},

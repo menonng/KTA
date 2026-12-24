@@ -1,6 +1,6 @@
 # 충정로 (lines 2 and 5; map 0243 of the operator's site, with line 5's own map 2532 beside it)
 {
-"name": "충정로", "lines": [2,5], "map": "0243", "img": "0243.jpg", "photos": 14,
+"name": "충정로", "lines": [2,5], "map": "data.go.kr 15004974 243 충정로역_1.jpg", "img": "0243.jpg", "photos": 14,
 "frames": {
  "L2": {"px": [(2700,2836),(3665,2613)], "cross": (1,.463), "s0": -140,
         "world": [(3312.0,-181.8),(3539.0,-345.4)],

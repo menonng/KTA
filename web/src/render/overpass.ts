@@ -47,6 +47,9 @@ const SINK = -0.19;
 const ROOT = 0.4;
 /** Tunnel clear height (m). */
 const TUNNEL_H = 5.2;
+/** Covered drives a landmark's own model builds (x, z, reach in metres): only the road is laid there,
+ * no lining (its roof came up through the National Assembly's front platform). */
+const OWN_COVER: [number, number, number][] = [[-952, 2869.8, 12]];
 /** Cut mask window: texels a side and metres a texel. */
 const MASK_N = 512;
 const MASK_CELL = 1.0;
@@ -485,6 +488,7 @@ export class Overpass {
         const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y) => y + TUNNEL_H - ply);
         // road (seen from above), walls and ceiling (seen from inside)
         strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1, undefined, true);
+        if (OWN_COVER.some(([x, z, r]) => p.x.some((q, k) => k > 0 && k < n - 1 && Math.hypot(q - x, p.z[k] - z) < r) || Math.hypot((p.x[0] + p.x[n - 1]) / 2 - x, (p.z[0] + p.z[n - 1]) / 2 - z) < r)) continue;
         for (const [wx, wz, sd] of [[lx, lz, -1], [rx, rz, 1]] as const) {
           // (the piece that crosses into the other stays, or a slit would open at the corner)
           const gone = wx.map((x, k) => inBore(p, x, wz[k], Y[k]));
