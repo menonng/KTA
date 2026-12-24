@@ -61,6 +61,7 @@ export function setStreetStyles(game: Game) {
   STREET.uStBox.value.set(x0, z0, 1 / cell, h ? 1 : 0);
   STREET.uBkBox.value.set(bx0, bz0, 1 / cell, bh ? 1 : 0);
   STREET.uBkWin.value.set(bw, bh, h);
+  backWin = bh ? { x0: bx0, z0: bz0, cell, w: bw, h: bh, row: h } : null;
 }
 
 /** Style at (x, z). */
@@ -69,6 +70,18 @@ export function styleAt(x: number, z: number) {
   if (!r) return ST.NONE;
   const i = Math.floor((x - r.x0) / r.cell), j = Math.floor((z - r.z0) / r.cell);
   return i >= 0 && j >= 0 && i < r.w && j < r.h ? r.s[j * r.w + i] : ST.NONE;
+}
+
+let backWin: { x0: number; z0: number; cell: number; w: number; h: number; row: number } | null = null;
+
+/** The back street paving at (x, z): which (kta_core::streets BACK_*) and its courses' angle. */
+export function backAt(x: number, z: number): { style: number; ang: number } | null {
+  const b = backWin, r = raster;
+  if (!b || !r) return null;
+  const i = Math.floor((x - b.x0) / b.cell), j = Math.floor((z - b.z0) / b.cell);
+  if (i < 0 || j < 0 || i >= b.w || j >= b.h) return null;
+  const c = r.s[(b.row + j) * r.w + i];
+  return c & 128 ? { style: (c >> 5) & 3, ang: ((c & 31) * Math.PI) / 64 } : null;
 }
 
 /**

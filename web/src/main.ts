@@ -1208,6 +1208,18 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         alley = await m.AlleyProps.load({ game, scene, kitLayer: kit.layer, season: () => climate.season, compile: lms.onModel });
         Object.assign((window as unknown as { __kta: object }).__kta, { alley: { stats: () => alley!.info(), flush: () => alley!.flush(camera.position), boxes: () => alley!.boxes(), buildAround: (x: number, z: number, r: number) => alley!.buildAround(x, z, r) } });
       });
+  // The furniture of the paved back streets (render/streetset.ts: 레드로드; ?nostreetset: off): 8.5 s
+  // in; it draws with the kit's program.
+  let streetSet: import('./render/streetset').StreetSet | null = null;
+  if (kit && Q.kit > 0 && !params.has('nostreetset'))
+    void framesDrawn
+      .then(() => new Promise((r) => setTimeout(r, 8500)))
+      .then(() => import('./render/streetset'))
+      .then((m) => {
+        const s = (streetSet = new m.StreetSet(game, scene));
+        free.climb.providers.push((x, z) => s.surfaces(x, z));
+        Object.assign((window as unknown as { __kta: object }).__kta, { streetSet: { stats: () => s.info(), flush: () => s.flush(camera.position), boxes: () => s.boxes() } });
+      });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
   let railway: Railway | null = null;
@@ -2095,6 +2107,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       world.stream.update(ex, ez, Infinity);
       props.update(ex, ez, 0, true);
       kit?.flush(camera.position);
+      streetSet?.flush(camera.position);
       station.showAll = (ey < 0 && !streamAt(ex, ez)) || (ty < 0 && !streamAt(tx, tz));
       station.update(0, false, tx, tz);
       renderer.shadowMap.needsUpdate = true;
@@ -3555,6 +3568,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     kit?.alley.setHour(hours);
     kit?.update(camera.position, dt);
     alley?.update(camera.position);
+    streetSet?.update(camera.position);
     mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
     if (under && !riding) {

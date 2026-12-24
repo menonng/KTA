@@ -1,0 +1,656 @@
+// The street furniture of back streets with a paving of their own (kta_core::streets BACK_STREETS:
+// 레드로드 and its walking part). Photographs of 2024 to 2026 (looked at only; docs, 홍대 바닥) show,
+// along the kerbs: rows of stainless hoops, long dark-stone planters of clipped hedge, red
+// lettered bollards, white drums for cigarette ends, a street map board and finger posts; round
+// the square of 걷고싶은거리 a small stage with a crescent of timber steps, silver pebble seats
+// and pines in big red pots; and litter where people stand.
+//
+// Which piece stands where comes from two tables: SETS, what a kind of back street has along it,
+// drawn from hashes of the places (another street gets its furniture by its name in the core's
+// BACK_STREETS and a row here), and SITES, the pieces that stand at one known place.
+//
+// Drawn with the kitbash shader (render/kit/layer.ts) from its own array texture
+// (render/streettex.ts): no new program. Placed near the player like render/alleyprops.ts: cells
+// of 48 m, worked out once, solid from then on (Game.add_obstacles). A piece stands only where
+// the core has nothing, outside every lane and walkers' band, off the way out of a subway exit,
+// and with a way past it on the wall's side. `?nostreetset` turns it off.
+import * as THREE from 'three';
+import type { Game } from '../wasm/kta_wasm';
+import { Q } from '../settings';
+import { polySurface, type Surface } from '../play/climb';
+import { KB } from './kit/mesh';
+import { KitLayer, STRIDE, type PartType } from './kit/layer';
+import { startStreetTexture, SL } from './streettex';
+import { backAt } from './streetstyle';
+
+type V3 = [number, number, number];
+const CELL = 48;
+const frac = (x: number) => x - Math.floor(x);
+const hash = (x: number, z: number, s: number) => frac(Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233 + s * 37.719) * 43758.5453);
+
+const P = { BOLLARD: 0, RACK: 1, HEDGE: 2, DRUM: 3, BOARD: 4, FINGER: 5, PINE: 6, PEBBLE: 7, BENCH: 8, STAGE: 9, LITTER: 10 } as const;
+const TYPES = Object.keys(P).length;
+
+// --- parts (local frame: +x along the street, +z towards its middle) -----------------------------
+
+function bollard(lod: number) {
+  const k = new KB().s({ layer: SL.RED, mode: 1, ao: 1 });
+  const seg = lod === 0 ? 18 : 9;
+  // (u runs against the angle, so the lettering reads from outside)
+  k.cyl([0, 0, 0], 0.115, 0.115, 0.72, seg, { caps: 0, uRep: -1, v0: 1, v1: 0.1, ao0: 0.7 });
+  const ring: [number, number][] = [[0.115, 0.72], [0.108, 0.757], [0.085, 0.785], [0.045, 0.8], [0, 0.803]];
+  const n = lod === 0 ? 5 : 3;
+  for (let i = 0; i + 1 < n; i++) {
+    const [r0, y0] = ring[lod === 0 ? i : i * 2], [r1, y1] = ring[lod === 0 ? i + 1 : i * 2 + 2];
+    k.cyl([0, y0, 0], r0, r1, y1 - y0, seg, { caps: 0, uRep: -1, v0: 0.1 - 0.02 * i, v1: 0.08 - 0.02 * i });
+  }
+  return k.build();
+}
+
+/** A hoop to chain a bicycle to, across the kerb line. */
+function rack(lod: number) {
+  const k = new KB().s({ layer: SL.STEEL, mode: 1, ao: 1 });
+  const w = 0.31, h = 0.74, r = 0.13, n = lod === 0 ? 5 : 2;
+  const path: V3[] = [[0, 0, -w]];
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 0.5;
+    path.push([0, h - r + Math.sin(a) * r, -w + r - Math.cos(a) * r]);
+  }
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 0.5;
+    path.push([0, h - r + Math.cos(a) * r, w - r + Math.sin(a) * r]);
+  }
+  path.push([0, 0, w]);
+  k.tube(path, 0.026, lod === 0 ? 8 : 4);
+  if (lod === 0) for (const z of [-w, w]) k.cyl([0, 0, z], 0.06, 0.06, 0.012, 10, { caps: 2, uRep: 1 });
+  return k.build();
+}
+
+/** A planter 2.4 m long: dark stone walls with a granite coping, a clipped hedge that swells over it. */
+function hedge(lod: number) {
+  const k = new KB();
+  const L = 1.2, W = 0.36, H = 0.4;
+  k.s({ layer: SL.STONE, mode: 0, ao: 1 }).box([-L, 0, -W], [L, H, W], { skip: 'yY', aoBottom: 0.6 });
+  k.s({ layer: SL.GRANITE });
+  for (const s of [-1, 1]) {
+    k.box([-L - 0.015, H, s > 0 ? W - 0.11 : -W - 0.015], [L + 0.015, H + 0.05, s > 0 ? W + 0.015 : -W + 0.11], { skip: 'y' });
+    k.box([s > 0 ? L - 0.11 : -L - 0.015, H, -W + 0.11], [s > 0 ? L + 0.015 : -L + 0.11, H + 0.05, W - 0.11], { skip: 'yzZ' });
+  }
+  k.s({ layer: SL.SOIL }).plane([[-L + 0.1, H + 0.01, W - 0.1], [L - 0.1, H + 0.01, W - 0.1], [L - 0.1, H + 0.01, -W + 0.1], [-L + 0.1, H + 0.01, -W + 0.1]], [0, 1, 0], [[0, 0], [2, 0], [2, 0.6], [0, 0.6]]);
+  // the hedge: a rounded section along x, its size uneven, the ends drawn in
+  const nx = lod === 0 ? 20 : 8, na = lod === 0 ? 10 : 6;
+  const at = (i: number, j: number): V3 => {
+    const u = i / nx, a = (j / na) * Math.PI;
+    const end = Math.pow(Math.max(0, 1 - Math.abs(u * 2 - 1) ** 7), 0.5);
+    const b = 1 + 0.09 * Math.sin(i * 1.9 + j * 0.8) + 0.07 * Math.sin(i * 0.83 - j * 2.1);
+    const c = Math.cos(a), s = Math.sin(a);
+    const rz = 0.35 * end * b, ry = 0.54 * (0.35 + 0.65 * end) * (0.94 + 0.09 * Math.sin(i * 0.7 + 1));
+    return [-1.13 + 2.26 * u, H + 0.02 + Math.pow(s, 0.45) * ry, Math.sign(c) * Math.pow(Math.abs(c), 0.45) * rz];
+  };
+  k.s({ layer: SL.LEAF, mode: 1 });
+  const ids: number[][] = [];
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  for (let i = 0; i <= nx; i++) {
+    ids.push([]);
+    for (let j = 0; j <= na; j++) {
+      const p = at(i, j);
+      A.set(...at(Math.min(nx, i + 1), j)).sub(B.set(...at(Math.max(0, i - 1), j)));
+      C.set(...at(i, Math.min(na, j + 1))).sub(B.set(...at(i, Math.max(0, j - 1))));
+      A.cross(C).normalize().negate();
+      if (A.y < 0 && j > 0 && j < na) A.negate();
+      if (!Number.isFinite(A.x) || A.lengthSq() < 0.5) A.set(0, 1, 0);
+      const low = Math.sin((j / na) * Math.PI);
+      ids[i].push(k.v(p, [A.x, A.y, A.z], [p[0] * 1.6, (j / na) * 1.9], [0, 0, 0], 0.5 + 0.5 * Math.pow(low, 0.6)));
+    }
+  }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < na; j++) k.quad(ids[i][j], ids[i + 1][j], ids[i + 1][j + 1], ids[i][j + 1]);
+  // sprigs that break the outline
+  if (lod === 0) {
+    k.s({ layer: SL.SPRIG, mode: 1 });
+    for (let q = 0; q < 14; q++) {
+      const x = -1.05 + q * 0.16, z = 0.22 * Math.sin(q * 2.4), y = H + 0.36 + 0.03 * Math.sin(q * 1.7), a = q * 1.1;
+      const dx = Math.cos(a) * 0.16, dz = Math.sin(a) * 0.16, u = (q % 4) * 0.25;
+      k.plane([[x - dx, y, z - dz], [x + dx, y, z + dz], [x + dx, y + 0.28, z + dz], [x - dx, y + 0.28, z - dz]], [0, 1, 0], [[u, 1], [u + 0.3, 1], [u + 0.3, 0.3], [u, 0.3]], true);
+    }
+  }
+  return k.build();
+}
+
+function drum(lod: number) {
+  const k = new KB();
+  const seg = lod === 0 ? 20 : 10;
+  k.s({ layer: SL.DRUM, mode: 1, ao: 1 }).cyl([0, 0, 0], 0.21, 0.21, 0.86, seg, { caps: 0, uRep: -1, v0: 1, v1: 0, ao0: 0.65 });
+  k.s({ layer: SL.STEEL }).cyl([0, 0.86, 0], 0.22, 0.22, 0.05, seg, { caps: 0, uRep: 2 });
+  k.s({ mode: 0 }).disc([0, 0.88, 0], 0.215, seg, 1);
+  if (lod === 0) {
+    k.s({ layer: SL.IRON, ao: 0.35 });
+    for (let i = 0; i < 6; i++) k.at([Math.cos(i * 1.047) * 0.11, 0.8805, Math.sin(i * 1.047) * 0.11]).disc([0, 0, 0], 0.028, 7, 1).pop();
+  }
+  return k.build();
+}
+
+/** The street map board: a red steel frame on two posts, the face on both sides, a cream strip below. */
+function board() {
+  const k = new KB().s({ layer: SL.POT, mode: 0, ao: 1 });
+  k.s({ layer: SL.RED, mode: 1 });
+  const post = (x: number) => k.at([x, 0, 0]).cyl([0, 0, 0], 0.035, 0.035, 1.95, 8, { caps: 2, uRep: 0.05, v0: 0.03, v1: 0.04 }).pop();
+  post(-0.93);
+  post(0.93);
+  for (const y of [0.32, 0.72, 1.86]) k.at([-0.93, y, 0], 0, 0, -Math.PI / 2).cyl([0, 0, 0], 0.024, 0.024, 1.86, 6, { caps: 0, uRep: 0.05, v0: 0.03, v1: 0.04 }).pop();
+  k.s({ layer: SL.IRON, mode: 0 }).box([-0.9, 0.76, -0.018], [0.9, 1.83, 0.018], { skip: 'zZ' });
+  k.s({ layer: SL.BOARD, mode: 1 });
+  const y0 = 0.76, y1 = 1.83, x = 0.9, z = 0.019;
+  k.plane([[-x, y0, z], [x, y0, z], [x, y1, z], [-x, y1, z]], [0, 0, 1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+  k.plane([[x, y0, -z], [-x, y0, -z], [-x, y1, -z], [x, y1, -z]], [0, 0, -1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+  return k.build();
+}
+
+function finger(lod: number) {
+  const k = new KB().s({ layer: SL.IRON, mode: 0, ao: 1 });
+  k.s({ mode: 1 }).cyl([0, 0, 0], 0.055, 0.055, 2.9, lod === 0 ? 10 : 6, { caps: 2, uRep: 0.4 });
+  k.cyl([0, 0, 0], 0.09, 0.07, 0.25, lod === 0 ? 10 : 6, { caps: 0, uRep: 0.5 });
+  for (let i = 0; i < 6; i++) {
+    const y = 2.62 - Math.floor(i / 2) * 0.24, yaw = [0, Math.PI, 0.35, Math.PI + 0.2, -0.5, Math.PI - 0.45][i];
+    k.at([0, y, 0], yaw);
+    const v0 = i / 6 + 0.004, v1 = (i + 1) / 6 - 0.004;
+    k.s({ layer: SL.IRON, mode: 0 }).box([0.06, -0.09, -0.012], [0.92, 0.09, 0.012], { skip: 'zZ' });
+    k.s({ layer: SL.FINGER, mode: 1 });
+    k.plane([[0.06, -0.09, 0.013], [0.92, -0.09, 0.013], [0.92, 0.09, 0.013], [0.06, 0.09, 0.013]], [0, 0, 1], [[0, v1], [1, v1], [1, v0], [0, v0]]);
+    // (its back reads the other way: the plain strip at the blade's root)
+    k.plane([[0.92, -0.09, -0.013], [0.06, -0.09, -0.013], [0.06, 0.09, -0.013], [0.92, 0.09, -0.013]], [0, 0, -1], [[0, v1], [0.05, v1], [0.05, v0], [0, v0]]);
+    k.pop();
+  }
+  return k.build();
+}
+
+/** A pine trained flat and wide in a big red pot. */
+function pine(lod: number) {
+  const k = new KB();
+  const seg = lod === 0 ? 22 : 10;
+  k.s({ layer: SL.POT, mode: 1, ao: 1 }).cyl([0, 0, 0], 0.4, 0.55, 0.92, seg, { caps: 0, uRep: -1, v0: 1, v1: 0.1, ao0: 0.65 });
+  k.cyl([0, 0.92, 0], 0.585, 0.585, 0.1, seg, { caps: 0, uRep: -1, v0: 0.08, v1: 0.01 });
+  k.cyl([0, 0.9, 0], 0.51, 0.51, 0.12, seg, { caps: 0, uRep: 1, v0: 0.05, v1: 0.02 });
+  k.s({ layer: SL.SOIL, mode: 0 }).disc([0, 0.94, 0], 0.52, seg, 1);
+  k.s({ layer: SL.BARK, mode: 1 });
+  const tips: V3[] = [];
+  const nb = 5;
+  for (let i = 0; i < nb; i++) {
+    const a = i * 1.257 + 0.4, r = 0.62 + 0.2 * Math.sin(i * 2.3), y = 2.0 + 0.24 * Math.sin(i * 1.7);
+    const mid: V3 = [Math.cos(a) * r * 0.4, 1.45 + 0.08 * i, Math.sin(a) * r * 0.4];
+    const end: V3 = [Math.cos(a) * r, y, Math.sin(a) * r];
+    k.tube([[0.03 * Math.cos(a), 0.92, 0.03 * Math.sin(a)], mid, end], 0.04 - 0.002 * i, lod === 0 ? 6 : 4);
+    tips.push(end);
+  }
+  tips.push([0, 2.35, 0]);
+  k.s({ layer: SL.NEEDLE, mode: 1 });
+  let q = 0;
+  for (const [x, y, z] of tips)
+    for (const [dy, s] of (lod === 0 ? [[-0.1, 0.62], [0.06, 0.6], [0.2, 0.44]] : [[0.05, 0.7]]) as [number, number][]) {
+      const a = q * 1.9, c = Math.cos(a) * s, d = Math.sin(a) * s, t = 0.16 * Math.sin(q * 2.7);
+      k.plane([[x - c + d, y + dy - t, z - d - c], [x + c + d, y + dy + t, z + d - c], [x + c - d, y + dy + t, z + d + c], [x - c - d, y + dy - t, z - d + c]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], true);
+      if (lod === 0) k.plane([[x - c, y - 0.26, z - d], [x + c, y - 0.26, z + d], [x + c, y + 0.32, z + d], [x - c, y + 0.32, z - d]], [0, 1, 0], [[0, 0.8], [1, 0.8], [1, 0.2], [0, 0.2]], true);
+      q++;
+    }
+  return k.build();
+}
+
+function pebble(lod: number) {
+  const k = new KB().s({ layer: SL.PEBBLE, mode: 0, ao: 1 });
+  k.push(new THREE.Matrix4().makeScale(0.68, 0.235, 0.36));
+  const n = lod === 0 ? 9 : 5, prof: [number, number][] = [];
+  for (let i = 0; i <= n; i++) {
+    const a = -1.25 + (i / n) * (Math.PI / 2 + 1.25);
+    prof.push([Math.max(0, Math.cos(a)), Math.sin(a) + 0.95]);
+  }
+  k.lathe([0, 0, 0], prof, lod === 0 ? 24 : 12, {});
+  k.pop();
+  return k.build();
+}
+
+/** A brown steel box seat with a slatted top (1.8 m). */
+function bench() {
+  const k = new KB().s({ layer: SL.TIMBER, mode: 0, ao: 1 });
+  k.box([-0.9, 0.37, -0.23], [0.9, 0.44, 0.23]);
+  k.s({ layer: SL.IRON }).box([-0.86, 0, -0.18], [0.86, 0.37, 0.18], { skip: 'yY', aoBottom: 0.55 });
+  return k.build();
+}
+
+/** The stage's crescent: tiers rising away from the floor, parts of rings round (0, z = STAGE.c). */
+export const STAGE = { c: 11, r0: 12.4, step: 0.46, rise: 0.18, tiers: 3, half: 0.41, back: 0.3 };
+const stagePt = (r: number, a: number): [number, number] => [Math.sin(a) * r, STAGE.c - Math.cos(a) * r];
+function stage(lod: number) {
+  const k = new KB();
+  const n = lod === 0 ? 28 : 12, S = STAGE;
+  // the floor: blocks' own granite rim, the cream lens on it
+  k.s({ layer: SL.LENS, mode: 1, ao: 1 });
+  for (let i = 0; i < 8; i++)
+    for (let j = 0; j < 4; j++) {
+      const x0 = -4 + i, x1 = x0 + 1, z0 = -0.75 + j * 0.8, z1 = z0 + 0.8;
+      k.plane([[x0, 0.03, z1], [x1, 0.03, z1], [x1, 0.03, z0], [x0, 0.03, z0]], [0, 1, 0], [[i / 8, (j + 1) / 4], [(i + 1) / 8, (j + 1) / 4], [(i + 1) / 8, j / 4], [i / 8, j / 4]]);
+    }
+  const band = (r0: number, r1: number, y0: number, y1: number, ends = true) => {
+    for (let i = 0; i < n; i++) {
+      const a = -S.half + (2 * S.half * i) / n, b = -S.half + (2 * S.half * (i + 1)) / n;
+      const [ax, az] = stagePt(r0, a), [bx, bz] = stagePt(r0, b), [cx, cz] = stagePt(r1, b), [dx, dz] = stagePt(r1, a);
+      const m = (a + b) / 2, u0 = a * r0, u1 = b * r0;
+      // tread (boards along the arc), riser towards the floor
+      k.plane([[ax, y1, az], [bx, y1, bz], [cx, y1, cz], [dx, y1, dz]], [0, 1, 0], [[u0, 0], [u1, 0], [u1, r1 - r0], [u0, r1 - r0]]);
+      k.plane([[ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az]], [-Math.sin(m), 0, Math.cos(m)], [[u0, y1 - y0], [u1, y1 - y0], [u1, 0], [u0, 0]]);
+    }
+    if (ends)
+      for (const s of [-1, 1]) {
+        const [ax, az] = stagePt(r0, s * S.half), [bx, bz] = stagePt(r1, s * S.half);
+        const p: V3[] = s < 0 ? [[bx, y0, bz], [ax, y0, az], [ax, y1, az], [bx, y1, bz]] : [[ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az]];
+        k.plane(p, [s * Math.cos(S.half), 0, Math.sin(S.half)], [[0, y1 - y0], [r1 - r0, y1 - y0], [r1 - r0, 0], [0, 0]]);
+      }
+  };
+  k.s({ layer: SL.GRANITE });
+  band(S.r0 - 0.28, S.r0, 0, 0.04, false);
+  k.s({ layer: SL.TIMBER });
+  for (let t = 0; t < S.tiers; t++) {
+    k.s({ ao: 0.92 });
+    band(S.r0 + t * S.step, S.r0 + (t + 1) * S.step, t * S.rise, (t + 1) * S.rise);
+    // (ends: down to the ground under the upper tiers)
+    if (t > 0)
+      for (const s of [-1, 1]) {
+        const [ax, az] = stagePt(S.r0 + t * S.step, s * S.half), [bx, bz] = stagePt(S.r0 + (t + 1) * S.step, s * S.half);
+        const p: V3[] = s < 0 ? [[bx, 0, bz], [ax, 0, az], [ax, t * S.rise, az], [bx, t * S.rise, bz]] : [[ax, 0, az], [bx, 0, bz], [bx, t * S.rise, bz], [ax, t * S.rise, az]];
+        k.plane(p, [s * Math.cos(S.half), 0, Math.sin(S.half)], [[0, t * S.rise], [S.step, t * S.rise], [S.step, 0], [0, 0]]);
+      }
+  }
+  // the granite wall behind, and a railing on it
+  k.s({ layer: SL.GRANITE, ao: 1 });
+  const rb = S.r0 + S.tiers * S.step, top = S.tiers * S.rise;
+  band(rb, rb + S.back, top - 0.02, top + 0.02);
+  for (let i = 0; i < n; i++) {
+    const a = -S.half + (2 * S.half * i) / n, b = -S.half + (2 * S.half * (i + 1)) / n;
+    const [ax, az] = stagePt(rb + S.back, a), [bx, bz] = stagePt(rb + S.back, b), m = (a + b) / 2;
+    k.plane([[bx, 0, bz], [ax, 0, az], [ax, top + 0.02, az], [bx, top + 0.02, bz]], [Math.sin(m), 0, -Math.cos(m)], [[b * rb, top], [a * rb, top], [a * rb, 0], [b * rb, 0]]);
+  }
+  k.s({ layer: SL.IRON, mode: 1 });
+  const rr = rb + S.back * 0.5, np = 7;
+  for (let i = 0; i < np; i++) {
+    const [x, z] = stagePt(rr, -S.half + (2 * S.half * i) / (np - 1));
+    k.cyl([x, top, z], 0.022, 0.022, 0.92, lod === 0 ? 6 : 4, { caps: 0, uRep: 0.2 });
+  }
+  for (const y of lod === 0 ? [0.3, 0.6, 0.92] : [0.45, 0.92]) {
+    const path: V3[] = [];
+    for (let i = 0; i <= n; i++) {
+      const [x, z] = stagePt(rr, -S.half + (2 * S.half * i) / n);
+      path.push([x, top + y, z]);
+    }
+    k.tube(path, y > 0.9 ? 0.024 : 0.013, lod === 0 ? 5 : 3);
+  }
+  return k.build();
+}
+
+/** Flat things on the paving, parts 1 to 16, one tile of the LITTER layer each. */
+function litter() {
+  const k = new KB().s({ layer: SL.LITTER, mode: 1, ao: 1 });
+  const size = [0.24, 0.24, 0.24, 0.24, 0.17, 0.17, 0.25, 0.25, 0.25, 0.17, 0.11, 0.22, 0.3, 0.3, 0.3, 0.3];
+  for (let q = 0; q < 16; q++) {
+    const u = (q % 4) / 4, v = Math.floor(q / 4) / 4, s = size[q] / 2;
+    k.s({ part: q + 1 }).plane([[-s, 0, s], [s, 0, s], [s, 0, -s], [-s, 0, -s]], [0, 1, 0], [[u + 0.01, v + 0.24], [u + 0.24, v + 0.24], [u + 0.24, v + 0.01], [u + 0.01, v + 0.01]]);
+  }
+  return k.build();
+}
+
+function partTypes(ring: number): PartType[] {
+  const near = Math.min(28, ring * 0.35), far = ring * 1.3;
+  const two = (name: string, f: (l: number) => THREE.BufferGeometry, end = far, shadow = 0): PartType => ({ name, lods: [{ geom: f(0), far: near }, { geom: f(1), far: end }], shadow, fadeOut: 8 });
+  return [
+    two('sbollard', bollard),
+    two('srack', rack),
+    two('shedge', hedge, far * 1.3, 1),
+    two('sdrum', drum),
+    { name: 'sboard', lods: [{ geom: board(), far }], shadow: 0, fadeOut: 8 },
+    two('sfinger', finger),
+    two('spine', pine, far * 1.3, 1),
+    two('spebble', pebble),
+    { name: 'sbench', lods: [{ geom: bench(), far }], shadow: 0, fadeOut: 8 },
+    two('sstage', stage, far * 1.3, 1),
+    { name: 'slitter', lods: [{ geom: litter(), far: Math.min(36, ring * 0.45) }], shadow: -1, fadeOut: 8 },
+  ];
+}
+
+// --- where ---------------------------------------------------------------------------------------
+
+/** What stands along a kind of back street (kta_core::streets BACK_*): the share of its 12 m bays,
+ * on each side, that hold each row; one drum, map board and finger post to so many metres. */
+interface SetRow {
+  racks: number;
+  hedge: number;
+  bollards: number;
+  bench: number;
+  /** metres of one side per piece */
+  drum: number;
+  board: number;
+  finger: number;
+  /** pieces of litter to 12 m of one side */
+  litter: number;
+}
+const SETS: SetRow[] = [
+  // 레드로드: beside the red lane (115 drums on 2 km: one to about 35 m of a side)
+  { racks: 0.24, hedge: 0.3, bollards: 0.26, bench: 0.06, drum: 40, board: 180, finger: 150, litter: 3 },
+  // the walking part: kept open for the crowd
+  { racks: 0, hedge: 0.05, bollards: 0.06, bench: 0.12, drum: 55, board: 200, finger: 160, litter: 4 },
+];
+
+/** Pieces that stand at one place: type, x, z, yaw (local +x along the street). */
+const SITES: [keyof typeof P, number, number, number][] = [
+  // the square of 걷고싶은거리, between the lane and the northern walk
+  ['STAGE', -72.3, 136.2, 0.4],
+  ['PINE', -80.4, 141.2, 0],
+  ['PINE', -63.6, 131.6, 0],
+  ['PEBBLE', -78.6, 138.0, 0.9],
+  ['PEBBLE', -77.4, 136.4, 0.5],
+  ['PEBBLE', -66.0, 131.4, 0.1],
+  ['PINE', -120.5, 166.6, 0],
+  ['PEBBLE', -122.9, 168.0, 0.7],
+  ['PEBBLE', -124.6, 169.4, 0.55],
+];
+
+/** Half sizes (along, across) and height of the solid pieces; how far from the kerb their middle stands. */
+const SIZE: Record<number, { hx: number; hz: number; h: number; off: number; name: keyof SetRow | '' }> = {
+  [P.BOLLARD]: { hx: 0.12, hz: 0.12, h: 0.8, off: 0.38, name: 'bollards' },
+  [P.RACK]: { hx: 0.04, hz: 0.34, h: 0.74, off: 0.62, name: 'racks' },
+  [P.HEDGE]: { hx: 1.21, hz: 0.37, h: 0.92, off: 0.72, name: 'hedge' },
+  [P.DRUM]: { hx: 0.21, hz: 0.21, h: 0.9, off: 0.55, name: 'drum' },
+  [P.BOARD]: { hx: 0.96, hz: 0.06, h: 1.9, off: 0.6, name: 'board' },
+  [P.FINGER]: { hx: 0.08, hz: 0.08, h: 2.9, off: 0.45, name: 'finger' },
+  [P.PINE]: { hx: 0.5, hz: 0.5, h: 1.6, off: 0.8, name: '' },
+  [P.PEBBLE]: { hx: 0.62, hz: 0.32, h: 0.45, off: 0.6, name: '' },
+  [P.BENCH]: { hx: 0.9, hz: 0.23, h: 0.44, off: 0.62, name: 'bench' },
+};
+
+interface Road {
+  kind: number;
+  half: number;
+  pts: Float32Array;
+}
+interface Cell {
+  recs: number[][];
+  boxes: number[];
+  surf: Surface[];
+}
+
+export class StreetSet {
+  readonly group = new THREE.Group();
+  private layer: KitLayer;
+  private bake = startStreetTexture();
+  private ring: number;
+  private done = new Map<string, Cell>();
+  private shown = new Set<string>();
+  private queue: string[] = [];
+  private work: Generator<void, void, void> | null = null;
+  private workKey = '';
+  private at: [number, number] = [Infinity, Infinity];
+  private dirty = false;
+  private ents: Float32Array;
+  stats = { cells: 0, built: 0, maxSliceMs: 0, pieces: 0, refused: 0, boxes: 0 };
+
+  constructor(private game: Game, scene: THREE.Scene) {
+    this.ring = Math.max(60, Q.kit) * 1.2;
+    this.ents = game.entrances();
+    this.layer = new KitLayer(partTypes(this.ring), this.bake.tex, Q.shadow > 0);
+    this.group.name = 'surface:streetset';
+    this.group.add(this.layer.group);
+    scene.add(this.group);
+  }
+
+  /** The steps of the stage, for play/climb.ts. */
+  surfaces(x: number, z: number): readonly Surface[] {
+    const out: Surface[] = [];
+    for (const k of this.shown)
+      for (const s of this.done.get(k)?.surf ?? []) if (x > s.x0 - 40 && x < s.x1 + 40 && z > s.z0 - 40 && z < s.z1 + 40) out.push(s);
+    return out;
+  }
+
+  update(cam: THREE.Vector3) {
+    if (!this.bake.step(1.2)) return;
+    if (Math.hypot(cam.x - this.at[0], cam.z - this.at[1]) > 12) this.plan(cam.x, cam.z);
+    const t0 = performance.now();
+    while (performance.now() - t0 < 1.5 && this.next()) {
+      const s = performance.now();
+      this.slice();
+      this.stats.maxSliceMs = Math.max(this.stats.maxSliceMs, +(performance.now() - s).toFixed(2));
+    }
+    if (this.dirty) this.commit();
+    this.layer.update(cam, 2);
+  }
+
+  /** Everything near the camera at once (teleport, debug). */
+  flush(cam: THREE.Vector3) {
+    this.bake.step(Infinity);
+    this.plan(cam.x, cam.z);
+    while (this.next()) this.slice();
+    this.commit();
+    this.layer.flush(cam);
+  }
+
+  private next() {
+    while (!this.work) {
+      const key = this.queue.shift();
+      if (key === undefined) return false;
+      if (this.done.has(key)) continue;
+      this.workKey = key;
+      const [cx, cz] = key.split(',').map(Number);
+      this.work = this.build(key, cx, cz);
+    }
+    return true;
+  }
+  private slice() {
+    if (!this.work!.next().done) return;
+    this.work = null;
+    this.stats.built++;
+    if (this.shown.has(this.workKey)) this.dirty = true;
+  }
+
+  private plan(px: number, pz: number) {
+    this.at = [px, pz];
+    const R = this.ring + 40, want = new Set<string>(), list: [number, string][] = [];
+    for (let cx = Math.floor((px - R) / CELL); cx <= Math.floor((px + R) / CELL); cx++)
+      for (let cz = Math.floor((pz - R) / CELL); cz <= Math.floor((pz + R) / CELL); cz++) {
+        const d = Math.hypot(Math.max(0, Math.abs((cx + 0.5) * CELL - px) - CELL / 2), Math.max(0, Math.abs((cz + 0.5) * CELL - pz) - CELL / 2));
+        if (d > R) continue;
+        const key = `${cx},${cz}`;
+        want.add(key);
+        if (!this.done.has(key)) list.push([d, key]);
+      }
+    this.queue = list.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    if (want.size !== this.shown.size || [...want].some((k) => !this.shown.has(k))) this.dirty = true;
+    this.shown = want;
+    this.stats.cells = want.size;
+  }
+
+  private commit() {
+    this.dirty = false;
+    const all: number[][] = Array.from({ length: TYPES }, () => []);
+    for (const key of this.shown) this.done.get(key)?.recs.forEach((r, t) => {
+      for (const v of r) all[t].push(v);
+    });
+    all.forEach((a, t) => this.layer.set(t, new Float32Array(a), a.length / STRIDE));
+  }
+
+  /** Is (x, z) in the way out of a subway exit, or on its stair? */
+  private atExit(x: number, z: number, r: number) {
+    const e = this.ents;
+    for (let i = 0; i + 3 < e.length; i += 4) {
+      const dx = x - e[i], dz = z - e[i + 1];
+      if (Math.abs(dx) + Math.abs(dz) > 14) continue;
+      const s = Math.sin(e[i + 2]), c = Math.cos(e[i + 2]);
+      if (Math.abs(dx * c - dz * s) < 2.1 + r && dx * s + dz * c > -8.2 - r && dx * s + dz * c < 4 + r) return true;
+    }
+    return false;
+  }
+
+  private *build(key: string, cx: number, cz: number): Generator<void, void, void> {
+    const out: Cell = { recs: Array.from({ length: TYPES }, () => []), boxes: [], surf: [] };
+    const mine = (x: number, z: number) => Math.floor(x / CELL) === cx && Math.floor(z / CELL) === cz;
+    // (nothing for a cell without such a paving: probed on a 6 m grid)
+    let any = SITES.some(([, x, z]) => mine(x, z));
+    for (let i = 0; i < 64 && !any; i++) any = !!backAt((cx + ((i & 7) + 0.5) / 8) * CELL, (cz + ((i >> 3) + 0.5) / 8) * CELL);
+    if (!any) {
+      this.done.set(key, out);
+      return;
+    }
+    const game = this.game;
+    const roads: Road[] = [];
+    const a = game.roads_near((cx + 0.5) * CELL, (cz + 0.5) * CELL, 170);
+    for (let i = 0; i < a.length; ) {
+      const n = a[i + 2];
+      roads.push({ kind: a[i] & 15, half: a[i + 1] / 2, pts: a.slice(i + 3, i + 3 + n * 2) });
+      i += 3 + n * 2;
+    }
+    yield;
+    const placed: [number, number, number][] = [];
+    const lane = (x: number, z: number) => {
+      // metres outside the nearest road's own band: a lane to its edge, a walk to where its walkers go
+      let d = Infinity;
+      for (const r of roads) {
+        if (r.kind === 9) continue;
+        const band = r.kind === 6 ? r.half - 0.6 : r.half;
+        const p = r.pts;
+        for (let i = 0; i + 3 < p.length; i += 2) {
+          const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz;
+          const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l2)) : 0;
+          d = Math.min(d, Math.hypot(p[i] + dx * t - x, p[i + 1] + dz * t - z) - band);
+        }
+      }
+      return d;
+    };
+    /** Is there room for a piece, and a way past it (on the side `n` away from the street)? */
+    const fits = (t: number, x: number, z: number, yaw: number, n?: [number, number]) => {
+      const { hx, hz } = SIZE[t], ux = Math.cos(yaw), uz = -Math.sin(yaw), vx = Math.sin(yaw), vz = Math.cos(yaw);
+      const r = Math.min(hx, hz), steps = Math.max(1, Math.ceil(Math.max(hx, hz) / 0.4));
+      if (this.atExit(x, z, Math.max(hx, hz))) return false;
+      for (let q = -steps; q <= steps; q++) {
+        const f = q / steps, ox = hx > hz ? ux * (hx - r) * f : vx * (hz - r) * f, oz = hx > hz ? uz * (hx - r) * f : vz * (hz - r) * f;
+        const px = x + ox, pz = z + oz;
+        if (lane(px, pz) < r + 0.12) return false;
+        if (game.contact_at(px, pz, r + 0.12)[0] !== 0) return false;
+        // (0.9 m to walk behind it, unless it stands right against a wall)
+        if (n && game.contact_at(px + n[0] * (hz + 0.5), pz + n[1] * (hz + 0.5), 0.42)[0] !== 0) return false;
+      }
+      return !placed.some(([bx, bz, br]) => Math.hypot(bx - x, bz - z) < br + Math.max(hx, hz) + 0.15);
+    };
+    const rec = (t: number, x: number, z: number, yaw: number, parts = 0, tint = 1, up = 0) => out.recs[t].push(x, game.ground_y(x, z) + up, z, yaw, 0, 0, 0, 0, 0, parts, tint, tint, tint, 0);
+    const put = (t: number, x: number, z: number, yaw: number) => {
+      const s = SIZE[t];
+      rec(t, x, z, yaw, 0, 0.92 + 0.12 * hash(x * 3, z * 3, 3));
+      out.boxes.push(x, z, yaw, s.hx, s.hz, s.h);
+      placed.push([x, z, Math.max(s.hx, s.hz)]);
+      this.stats.pieces++;
+    };
+    // the pieces that stand at one place
+    for (const [name, x, z, yaw] of SITES) {
+      if (!mine(x, z)) continue;
+      if (name === 'STAGE') this.stageAt(out, x, z, yaw, placed, rec);
+      else if (fits(P[name], x, z, yaw)) put(P[name], x, z, yaw);
+      else this.stats.refused++;
+    }
+    yield;
+    // along the streets: a row in each 12 m bay of either side
+    for (const r of roads) {
+      if (r.kind !== 4 && r.kind !== 6) continue;
+      const p = r.pts;
+      let s0 = 0;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], len = Math.hypot(dx, dz);
+        if (len < 0.01) continue;
+        const ux = dx / len, uz = dz / len, start = s0;
+        s0 += len;
+        const b = backAt(p[i] + dx / 2, p[i + 1] + dz / 2);
+        // (a side street in the paving's reach runs across its courses)
+        if (!b || !SETS[b.style]) continue;
+        const turn = Math.abs(((Math.atan2(uz, ux) - b.ang + 9 * Math.PI + Math.PI / 4) % (Math.PI / 2)) - Math.PI / 4);
+        if (turn > 0.2) continue;
+        const set = SETS[b.style];
+        for (let bay = Math.ceil((start - 6) / 12); bay * 12 + 6 < start + len; bay++) {
+          const m = bay * 12 + 6 - start;
+          if (m < 0) continue;
+          const mx = p[i] + ux * m, mz = p[i + 1] + uz * m;
+          if (Math.hypot(mx - (cx + 0.5) * CELL, mz - (cz + 0.5) * CELL) > CELL) continue;
+          for (const sd of [1, -1]) {
+            const nx = -uz * sd, nz = ux * sd; // away from the street's middle
+            // the piece's frame: +z back towards the street, +x along it
+            const yaw = Math.atan2(-nx, -nz);
+            const h = hash(mx + nx * 5, mz + nz * 5, 21);
+            const spot = (t: number, along: number): [number, number] => {
+              const o = r.half + SIZE[t].off - (r.kind === 6 ? 0.25 : 0);
+              return [mx + ux * along + nx * o, mz + uz * along + nz * o];
+            };
+            const row = (t: number, alongs: number[]) => {
+              for (const al of alongs) {
+                if (m + al < -0.5 || m + al > len + 0.5) continue;
+                const [x, z] = spot(t, al);
+                if (!mine(x, z)) continue;
+                if (fits(t, x, z, yaw, [nx, nz])) put(t, x, z, yaw);
+                else this.stats.refused++;
+              }
+            };
+            let e = set.racks;
+            if (h < e) row(P.RACK, h < e * 0.5 ? [-1.8, -0.9, 0, 0.9, 1.8] : [-1.35, -0.45, 0.45, 1.35]);
+            else if (h < (e += set.hedge)) row(P.HEDGE, h < e - set.hedge * 0.45 ? [-3.7, -1.25, 1.2] : [-1.22, 1.23]);
+            else if (h < (e += set.bollards)) row(P.BOLLARD, [-3.9, -2.1, -0.3, 1.5, 3.3]);
+            else if (h < (e += set.bench)) row(P.BENCH, [0]);
+            // singles, in the gap at the bay's end
+            const g = hash(mx + nx * 5, mz + nz * 5, 22);
+            let f = 12 / set.drum;
+            if (g < f) row(P.DRUM, [5.0]);
+            else if (g < (f += 12 / set.board)) row(P.BOARD, [5.0]);
+            else if (g < (f += 12 / set.finger)) row(P.FINGER, [5.0]);
+            // litter: thick at the kerb and the walls, thickest round a drum
+            const nl = Math.floor(set.litter * (0.4 + 1.2 * hash(mx, mz, 23 + sd)) + (g < 12 / set.drum ? 4 : 0));
+            for (let q = 0; q < nl; q++) {
+              const h1 = frac(hash(mx, mz, 31 + q * 3 + sd) * 7.13), h2 = hash(mx, mz, 32 + q * 3 + sd), h3 = hash(mx, mz, 33 + q * 3 + sd);
+              const al = g < 12 / set.drum && q < 4 ? 5 + (h1 - 0.5) * 2.4 : (h1 - 0.5) * 12;
+              const o = r.half + 0.15 + h2 * h2 * 2.6;
+              const x = mx + ux * al + nx * o, z = mz + uz * al + nz * o;
+              if (!mine(x, z) || game.contact_at(x, z, 0.1)[0] !== 0) continue;
+              // (cigarette ends and leaves most of all)
+              const k = h3 < 0.42 ? Math.floor(h3 * 9.5) : h3 < 0.7 ? 12 + Math.floor((h3 - 0.42) * 14.2) : 4 + Math.floor((h3 - 0.7) * 26.6);
+              rec(P.LITTER, x, z, h2 * 40, 1 << Math.min(15, k), 0.9, 0.012);
+            }
+          }
+        }
+        yield;
+      }
+    }
+    if (out.boxes.length) game.add_obstacles(new Float32Array(out.boxes));
+    this.stats.boxes += out.boxes.length / 6;
+    this.done.set(key, out);
+  }
+
+  private stageAt(out: Cell, x: number, z: number, yaw: number, placed: [number, number, number][], rec: (t: number, x: number, z: number, yaw: number) => void) {
+    const S = STAGE, c = Math.cos(yaw), s = Math.sin(yaw);
+    const W = (lx: number, lz: number): [number, number] => [x + c * lx + s * lz, z - s * lx + c * lz];
+    rec(P.STAGE, x, z, yaw);
+    placed.push([x, z, 3], [...W(-3.4, -0.6), 2.4], [...W(3.4, -0.6), 2.4]);
+    const n = 10;
+    for (let t = 0; t < S.tiers; t++) {
+      const pts: number[] = [];
+      for (let i = 0; i <= n; i++) pts.push(...W(...stagePt(S.r0 + t * S.step, -S.half + (2 * S.half * i) / n)));
+      for (let i = n; i >= 0; i--) pts.push(...W(...stagePt(S.r0 + S.tiers * S.step + S.back, -S.half + (2 * S.half * i) / n)));
+      out.surf.push(polySurface('prop', new Float32Array(pts), (t + 1) * S.rise));
+    }
+    // the wall and railing behind it are solid
+    const rr = S.r0 + S.tiers * S.step + S.back * 0.5, nb = 6;
+    for (let i = 0; i < nb; i++) {
+      const a = -S.half + (2 * S.half * (i + 0.5)) / nb;
+      const [bx, bz] = W(...stagePt(rr, a));
+      out.boxes.push(bx, bz, yaw - a, (S.half * rr) / nb, 0.1, 1.46);
+    }
+    this.stats.pieces++;
+  }
+
+  /** The solid boxes placed so far (x z yaw hw hd h per line), for the core's lane checks. */
+  boxes(): string {
+    const lines: string[] = [];
+    for (const c of this.done.values()) for (let i = 0; i < c.boxes.length; i += 6) lines.push(c.boxes.slice(i, i + 6).map((v) => v.toFixed(3)).join(' '));
+    return lines.join('\n');
+  }
+  info() {
+    return { ...this.stats, tris: this.layer.tris, counts: Object.fromEntries(Object.entries(P).map(([k, t]) => [k, this.layer.count(t)])) };
+  }
+}
