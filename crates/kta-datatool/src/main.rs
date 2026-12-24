@@ -1158,6 +1158,11 @@ const LANDMARKS: &[Landmark] = &[
     Landmark { region: "seoul", id: "yeongchumun", name: "영추문", lat: 37.578759, lon: 126.974046, bearing: 265.6, clear: [-11.0, -5.0, 11.0, 5.0] },
     Landmark { region: "seoul", id: "sinmumun", name: "신무문", lat: 37.583537, lon: 126.975520, bearing: 348.3, clear: [-11.0, -5.0, 11.0, 5.0] },
     Landmark { region: "seoul", id: "dongsipjagak", name: "동십자각", lat: 37.576110, lon: 126.979424, bearing: 168.7, clear: [-9.0, -6.0, 6.0, 6.0] },
+    Landmark { region: "seoul", id: "assembly", name: "국회의사당", lat: 37.531895, lon: 126.914156, bearing: 141.9, clear: [-99.0, -97.0, 99.0, 78.0] },
+    Landmark { region: "seoul", id: "assemblymuseum", name: "국회박물관", lat: 37.531862, lon: 126.919087, bearing: 232.1, clear: [-76.0, -26.0, 22.0, 38.0] },
+    Landmark { region: "seoul", id: "assemblymembers", name: "국회의원회관", lat: 37.529122, lon: 126.913705, bearing: 141.9, clear: [-65.0, -82.0, 97.0, 72.0] },
+    Landmark { region: "seoul", id: "nalibrary", name: "국회도서관", lat: 37.531224, lon: 126.917165, bearing: 232.1, clear: [-50.0, -52.0, 50.0, 36.0] },
+    Landmark { region: "seoul", id: "sotonggwan", name: "국회소통관", lat: 37.530315, lon: 126.912839, bearing: 142.1, clear: [-56.0, -40.0, 56.0, 40.0] },
 ];
 
 /// Landmarks of the western areas not modelled yet (hooks): area, id, name, approximate centre.
@@ -1166,7 +1171,6 @@ const LANDMARKS: &[Landmark] = &[
 #[allow(dead_code)]
 const LANDMARK_HOOKS: &[(&str, &str, &str, f64, f64)] = &[
     ("yeouido", "tower63", "63빌딩", 37.5198, 126.9403),
-    ("yeouido", "assembly", "국회의사당", 37.5318, 126.9140),
     ("yeouido", "ifc", "IFC서울", 37.5251, 126.9255),
     ("yeouido", "parc1", "파크원", 37.5264, 126.9284),
     ("yeouido", "yeouido_park", "여의도공원", 37.5262, 126.9227),
@@ -1283,6 +1287,9 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--patch-mouths") && args.len() >= 4 {
         return mouths::patch_mouths(&args);
+    }
+    if args.get(1).map(String::as_str) == Some("--patch-ownways") && args.len() >= 4 {
+        return roads::patch_ownways(&args);
     }
     if args.get(1).map(String::as_str) == Some("--patch-exits")&& args.len() >= 5 {
         return roads::patch_exits(&args);
