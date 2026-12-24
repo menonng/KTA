@@ -59,17 +59,18 @@ const LINE_L = 'vec3(2.1, 2.06, 1.96)';
 export interface SurfaceOpts {
   /** Walls: metres of height per unit of the map's v (3.2 for the panel textures; the photo's size otherwise). */
   vm?: number;
-  /** Walls: paint a polished stone dado up to 0.9 m and a band of the line's colour above it. */
-  dado?: string;
-  band?: string;
   /** Walls: base roughness of the finish (enamel 0.2). Floors: roughness where nobody walks (polished stone 0.13). */
   rough?: number;
   /** Floors: how much of the ceiling lights the finish mirrors (polished stone 1, setts near 0). */
   sheen?: number;
   /** How unevenly the hall's lamps light this finish (1; 0 = even light). */
   pool?: number;
-  /** Floors: shade difference between 60 cm slabs (1; 0 for finishes whose photo has its own joints). */
+  /** Shade difference between slabs or tiles, on top of the texture's own (floors 1, walls 0). */
   slab?: number;
+  /** Slabs or tiles across and along the texture (4 x 4). */
+  cells?: [number, number];
+  /** The material's normal map is a relief map (render/stationtiles.ts): normal in x and y, added roughness in blue. */
+  relief?: boolean;
 }
 
 let poolNow = 1;
@@ -86,21 +87,12 @@ export function withPool<T>(pool: number, make: () => T): T {
 }
 
 export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind: 'floor' | 'wall', o: SurfaceOpts = {}): M {
-  const f = (v: number) => v.toFixed(4);
-  const vec = (hex: string) => {
-    const c = new THREE.Color(hex);
-    return `vec3(${f(c.r)}, ${f(c.g)}, ${f(c.b)})`;
-  };
-  const VM = f(o.vm ?? 3.2), ROUGH = f(o.rough ?? 0.2);
-  const FR = f(o.rough ?? 0.13), SHEEN = f(o.sheen ?? 1), SLAB = f(o.slab ?? 1), POOL = f(o.pool ?? poolNow);
-  const dado = o.dado && o.band ? /* glsl */ `
-      float stD = stHas * (1.0 - smoothstep(0.88, 0.9, stV));
-      diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(o.dado)} * (0.86 + 0.28 * stN(vStP.xz * 23.0 + vStP.y * 31.0)), stD);
-      float stBd = stHas * smoothstep(0.9, 0.905, stV) * (1.0 - smoothstep(0.975, 0.98, stV));
-      diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(o.band)}, stBd);
-      float stPolish = max(stD, stBd);
-  ` : 'float stPolish = 0.0;';
+  // (numbers go in as uniforms: every finish of a kind shares one program)
+  const uStA = { value: new THREE.Vector4(o.vm ?? 3.2, o.rough ?? (kind === 'floor' ? 0.13 : 0.2), o.sheen ?? 1, o.slab ?? (kind === 'floor' ? 1 : 0)) };
+  const uStB = { value: new THREE.Vector4(o.pool ?? poolNow, o.cells?.[0] ?? 4, o.cells?.[1] ?? 4, 0) };
   m.onBeforeCompile = (s) => {
+    s.uniforms.uStA = uStA;
+    s.uniforms.uStB = uStB;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aRef;\nvarying vec4 vRef;\nvarying vec3 vStP;\nvarying vec3 vStN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRef = aRef;\nvStP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvStN = normalize(mat3(modelMatrix) * objectNormal);');
@@ -108,23 +100,22 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
       // foot traffic dulls the polish in broad lanes; each slab took the polish a little differently
       float stBig = stN(vStP.xz * 0.21) * 0.62 + stN(vStP.xz * 0.83 + 17.0) * 0.38;
       float stDull = smoothstep(0.38, 0.72, stBig);
-      float stTile = stH(floor(vMapUv * 4.0 + 0.001));
+      float stTile = stH(floor(vMapUv * uStB.yz + 0.001));
       float stFine = stN(vStP.xz * 11.0);
-      diffuseColor.rgb *= (1.0 - 0.1 * stDull) * (1.0 + 0.09 * ${SLAB} * (stTile - 0.5)) * (0.97 + 0.06 * stFine);
+      diffuseColor.rgb *= (1.0 - 0.1 * stDull) * (1.0 + 0.09 * uStA.w * (stTile - 0.5)) * (0.97 + 0.06 * stFine);
       // faint grey film of trodden dust in the lanes
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333))) * 0.93, 0.25 * stDull);
-      float stRough = clamp(mix(${FR}, ${FR} + 0.33, stDull) + (stTile - 0.5) * 0.1 * ${SLAB} + (stFine - 0.5) * 0.06, 0.06, 1.0);
+      float stRough = clamp(mix(uStA.y, uStA.y + 0.33, stDull) + (stTile - 0.5) * 0.1 * uStA.w + (stFine - 0.5) * 0.06, 0.06, 1.0);
       {
         float stAlong = dot(vStP.xz, vec2(-vRef.z, vRef.y));
         // no lamps overhead (a stair, a shaft): only what spills in
-        float stL = vRef.w > 0.5 ? stLit(vRef.x, stAlong, vRef.w, ${POOL}, vStP.xz) : mix(1.0, 0.55, ${POOL});
+        float stL = vRef.w > 0.5 ? stLit(vRef.x, stAlong, vRef.w, uStB.x, vStP.xz) : mix(1.0, 0.55, uStB.x);
         diffuseColor.rgb *= stL;
       }
     `;
     const wall = /* glsl */ `
-      float stV = vMapUv.y * ${VM}; // metres above the floor (walls with a reference only)
+      float stV = vMapUv.y * uStA.x; // metres above the floor (walls with a reference only)
       float stHas = step(0.5, vRef.w);
-      ${dado}
       float stRun = stN(vec2(vMapUv.x * 46.0, vMapUv.y * 1.3));
       float stBlot = stN(vMapUv * vec2(5.0, 4.0) + 3.0);
       // dust washed down the panels, scuffs along the dado, dirt where the mop stops
@@ -132,13 +123,15 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
       stDirt += stHas * 0.22 * smoothstep(0.32, 0.0, stV) * (0.5 + 0.5 * stBlot);
       stDirt += stHas * 0.1 * smoothstep(0.16, 0.0, abs(stV - 0.55)) * smoothstep(0.4, 0.8, stN(vec2(vMapUv.x * 9.0, 2.0)));
       diffuseColor.rgb *= 1.0 - stDirt;
+      // no two pieces of a wall are the same shade, however often the texture comes round
+      diffuseColor.rgb *= 1.0 + 0.05 * uStA.w * (stH(floor(vMapUv * uStB.yz + 0.001)) - 0.5);
       // contact shade at the floor and under the ceiling
       float stTop = max(0.0, vRef.w - stV);
       diffuseColor.rgb *= mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 0.5, stV)) * mix(0.8, 1.0, smoothstep(0.0, 0.6, stTop)), stHas);
-      float stRough = clamp(mix(${ROUGH}, 0.22, stPolish) + 0.5 * stDirt * 4.0 + (stBlot - 0.5) * 0.1, 0.1, 1.0);
+      float stRough = clamp(uStA.y + 0.5 * stDirt * 4.0 + (stBlot - 0.5) * 0.1, 0.1, 1.0);
       {
         float stAlong = dot(vStP.xz, vec2(-vRef.z, vRef.y));
-        float stL = vRef.w > 0.5 ? stLit(vRef.x, stAlong, max(stTop, 0.0) + 0.35, ${POOL}, vStP.xz) : mix(1.0, 0.55, ${POOL});
+        float stL = vRef.w > 0.5 ? stLit(vRef.x, stAlong, max(stTop, 0.0) + 0.35, uStB.x, vStP.xz) : mix(1.0, 0.55, uStB.x);
         diffuseColor.rgb *= stL;
       }
     `;
@@ -150,25 +143,25 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
           // No floor is one flat mirror: every slab lies a shade out of level, so the image of a
           // light line steps sideways at each joint, and the polish itself is faintly wavy. The
           // stone scatters as well as mirrors, so the line arrives as a soft streak, never an edge.
-          vec2 stSl = floor(vMapUv * 4.0 + 0.001);
+          vec2 stSl = floor(vMapUv * uStB.yz + 0.001);
           float stTilt = (stH(stSl + 7.3) - 0.5) * 0.02 + (stN(vStP.xz * 1.9) - 0.5) * 0.016 + (stN(vStP.xz * 9.0) - 0.5) * 0.006;
           float hit = vRef.x - t * dot(stV3.xz, vRef.yz) + t * stTilt;
-          vec2 stJ = abs(fract(vMapUv * 4.0) - 0.5);
+          vec2 stJ = abs(fract(vMapUv * uStB.yz) - 0.5);
           float stJoint = smoothstep(0.5, 0.485, max(stJ.x, stJ.y));
           stRough = max(stRough, 0.2) + 0.1 * stH(stSl + 3.1);
           float fres = (0.04 + 0.96 * pow(1.0 - stV3.y, 5.0)) * 0.55 * stJoint;
           // a ray that travels far has left the hall's lit stretch: fade the sheen out
           float reach = 1.0 - smoothstep(40.0, 110.0, t);
-          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * fres * reach * 0.75 * ${SHEEN} * (1.0 - 0.7 * stDull);
+          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * fres * reach * 0.75 * uStA.z * (1.0 - 0.7 * stDull);
         }
       }
     `;
     const reflWall = /* glsl */ `
       {
         vec3 stV3 = normalize(ktaCam - vStP);
-        vec3 stNn = normalize(vStN) * (gl_FrontFacing ? 1.0 : -1.0);
+        ${o.relief ? '// each tile throws the light its own way\n        vec3 stNn = inverseTransformDirection(normal, viewMatrix);' : 'vec3 stNn = normalize(vStN) * (gl_FrontFacing ? 1.0 : -1.0);'}
         vec3 stR = reflect(-stV3, stNn);
-        float stUp = max(0.0, vRef.w - vMapUv.y * ${VM});
+        float stUp = max(0.0, vRef.w - vMapUv.y * uStA.x);
         if (vRef.w > 0.5 && stR.y > 0.01 && stUp > 0.0) {
           float t = stUp / stR.y;
           float hit = vRef.x + t * dot(stR.xz, vRef.yz);
@@ -179,13 +172,73 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
         }
       }
     `;
+    if (o.relief) {
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */ `
+        vec3 mapN;
+        mapN.xy = (stPk.xy - 0.502) * 2.0 * normalScale;
+        mapN.z = sqrt(max(0.02, 1.0 - dot(mapN.xy, mapN.xy)));
+        normal = normalize(tbn * mapN);
+      `);
+    }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + COMMON + LIGHT)
+      .replace('#include <common>', '#include <common>\nuniform vec4 uStA;\nuniform vec4 uStB;\n' + COMMON + LIGHT)
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + (kind === 'floor' ? floor : wall))
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = stRough;')
+      .replace('#include <roughnessmap_fragment>', o.relief
+        ? 'vec4 stPk = texture2D(normalMap, vNormalMapUv);\nstRough = clamp(stRough + (stPk.b - 0.502) * 2.0, 0.06, 1.0);\nfloat roughnessFactor = stRough;'
+        : '#include <roughnessmap_fragment>\nroughnessFactor = stRough;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (kind === 'floor' ? reflFloor : reflWall));
   };
-  m.customProgramCacheKey = () => `station-${kind}-${VM}-${ROUGH}-${SHEEN}-${SLAB}-${POOL}-${o.dado ?? ''}-${o.band ?? ''}`;
+  m.customProgramCacheKey = () => `station-${kind}-${o.relief ? 'r' : 'p'}`;
+  return m;
+}
+
+/** Lamps of a ceiling (sim/stationlooks.ts CeilSpec): the trays' relief, and the fittings drawn in the shader. */
+export interface CeilOpts { pu: number; pv: number; lamp?: [number, number, number, number]; frame?: string; rough: number }
+/**
+ * A ceiling: trays from a relief map, and the lamp rows every 2.4 m (where stationSurface mirrors
+ * them) drawn from the uv in metres, so a fitting has a clean edge however small the texture is.
+ * One program for every ceiling.
+ */
+export function stationCeiling<M extends THREE.MeshStandardMaterial>(m: M, o: CeilOpts): M {
+  const uCeM = { value: new THREE.Vector4(o.pu, o.pv, o.rough, 0) };
+  const uCeL = { value: new THREE.Vector4(...(o.lamp ?? [0, 0, 1, 0])) };
+  const uCeF = { value: new THREE.Color(o.frame ?? '#888888') };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uCeM, uCeL, uCeF });
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec4 uCeM;\nuniform vec4 uCeL;\nuniform vec3 uCeF;')
+      .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+        vec2 ceP = vMapUv * uCeM.xy;
+        // from the lamp row's middle, and from the middle of the nearest fitting along it
+        vec2 ceD = vec2(abs(fract(ceP.x / 2.4) - 0.5) * 2.4, abs(fract(ceP.y / uCeL.z + 0.5) - 0.5) * uCeL.z);
+        vec2 ceW = max(fwidth(ceP), vec2(0.001));
+        float ceEnd = uCeL.y >= uCeL.z - 0.01 ? 1.0 : 0.0;
+        vec2 ceHalf = uCeL.xy * 0.5;
+        float ceOn = step(0.001, uCeL.w);
+        // the diffuser, and the painted rim round it
+        vec2 ceIn = 1.0 - smoothstep(ceHalf - 0.5 * ceW, ceHalf + 0.5 * ceW, ceD);
+        vec2 ceRim = 1.0 - smoothstep(ceHalf + 0.035 - 0.5 * ceW, ceHalf + 0.035 + 0.5 * ceW, ceD);
+        float ceLamp = ceIn.x * max(ceIn.y, ceEnd) * ceOn, ceFit = ceRim.x * max(ceRim.y, ceEnd) * ceOn;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uCeF, ceFit);
+        // each fitting has aged its own way
+        float ceAge = fract(sin(dot(vec2(floor(ceP.x / 2.4), floor(ceP.y / uCeL.z + 0.5)), vec2(12.99, 78.23))) * 43758.5);
+      `)
+      .replace('#include <roughnessmap_fragment>', 'vec4 cePk = texture2D(normalMap, vNormalMapUv);\nfloat roughnessFactor = clamp(uCeM.z + (cePk.b - 0.502) * 2.0, 0.06, 1.0);')
+      .replace('#include <normal_fragment_maps>', /* glsl */ `
+        vec3 mapN;
+        mapN.xy = (cePk.xy - 0.502) * 2.0 * normalScale * (1.0 - ceFit);
+        mapN.z = sqrt(max(0.02, 1.0 - dot(mapN.xy, mapN.xy)));
+        normal = normalize(tbn * mapN);
+      `)
+      .replace('#include <emissivemap_fragment>', /* glsl */ `
+        // tubes behind the diffuser: brighter along its middle; beside it the tray catches the spill
+        float ceTube = 0.82 + 0.18 * cos(clamp(ceD.x / max(ceHalf.x, 0.01), 0.0, 1.0) * 3.14159);
+        float ceSpill = ceOn * (exp(-max(ceD.x - ceHalf.x, 0.0) * 5.0) * 0.18 + exp(-max(ceD.x - ceHalf.x, 0.0) * 1.1) * 0.3);
+        totalEmissiveRadiance = vec3(1.0, 0.98, 0.94) * uCeL.w * ceLamp * ceTube * mix(0.82, 1.08, ceAge)
+          + totalEmissiveRadiance * diffuseColor.rgb + diffuseColor.rgb * ceSpill * (1.0 - ceFit);
+      `);
+  };
+  m.customProgramCacheKey = () => 'station-ceil';
   return m;
 }
 

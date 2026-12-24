@@ -447,6 +447,8 @@ export interface KitCtx {
   yConcourse: number;
   steel: BuilderLike;
   dark: BuilderLike;
+  /** Slats of the benches (default: the steel). */
+  slats?: BuilderLike;
   /** Make a box solid: space, level (0 concourse, 1 platform), centre, half sizes, top height. */
   solid?: (s: Rect, level: number, lx: number, lz: number, hx: number, hz: number, top: number) => void;
   /** The station and the line of this platform; `pair` = the AREX / Gyeongui-Jungang hall (one line per track). */
@@ -566,7 +568,7 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
   const ads = face(() => ADS.map((_, i) => lit(adTex(i), 0.9)), [NOMAT]);
   const route = face(() => lit(arex ? stripMapTex(def.name) : ln.n === 2 ? routeMapTex(def.name) : lineStripTex(L, def.name), 0.75), NOMAT);
   const area = face(() => lit(areaMapTex(def, LC), 0.75), NOMAT);
-  const frame = steel;
+  const frame = steel, slats = k.slats ?? steel;
   let adN = 0;
   // A lightbox: steel frame box and the glowing print just in front of it, facing `yaw`.
   const lightbox = (mat: THREE.Material, w: number, h: number, x: number, y: number, z: number, yaw: number) => {
@@ -625,13 +627,6 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
     const ncar = Math.floor(len / 20);
     const atlas = face(() => lit(doorNumberAtlas(), 0.6), NOMAT);
     const mark = face(() => new THREE.MeshStandardMaterial({ map: boardMarkTex(), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }), NOMAT);
-    // Which way each track runs comes from the line's running side (toNext: track 0 runs towards
-    // the next station); the pair hall has AREX on one side, Gyeongui-Jungang on the other.
-    const D = directions(def, ln);
-    const dirs = (arex
-      ? [['디지털미디어시티 · 인천공항', "공항철도  AREX  ·  Incheon Int'l Airport"], ['서강대 · 용산', '경의중앙선  Gyeongui-Jungang  ·  Seogangdae · Yongsan']]
-      : toNext[0] ? [D[1], D[0]] : [D[0], D[1]]
-    ).map(([a, b]) => face(() => lit(directionTex(a, b), 0.7), NOMAT));
     for (const side of [-1, 1]) {
       const ex = side * edgeOf(s), IN = inOf(s);
       const face = s.yaw + (side * IN > 0 ? -Math.PI / 2 : Math.PI / 2); // towards the platform
@@ -651,11 +646,6 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
             P.add(mark, 0.5, 0.7, mx, yP + 0.012, mz, face + Math.PI, { flat: true });
           }
         }
-      }
-      // Direction boards on the header between the name boards.
-      for (let lz = -s.hz + 20; lz < s.hz - 2; lz += 20) {
-        const [dx, dz] = toWorld(s, ex - side * IN * 0.112, lz);
-        P.add(dirs[side > 0 ? 0 : 1], 2.1, 0.35, dx, yP + 3.25, dz, face);
       }
     }
     // Arrival indicators hanging over each platform edge, two-sided, along the platform.
@@ -680,14 +670,14 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
           const inw = s.yaw + (sx > 0 ? -Math.PI / 2 : Math.PI / 2);
           if (nearWell(s, lz, 1.5)) continue;
           const [ox, oz] = toWorld(s, sx * (s.hx - 0.03), lz);
-          if ((Math.round((lz + s.hz) / 10) & 1) === 0) lightbox(ads[adN++ % ads.length], 1.6, 1.1, ox, yP + 1.7, oz, inw);
-          else lightbox(route, 1.2, 0.76, ox, yP + 1.6, oz, inw);
+          if ((Math.round((lz + s.hz) / 10) & 1) === 0) lightbox(ads[adN++ % ads.length], 0.62, 1.0, ox, yP + 1.45, oz, inw);
+          else lightbox(route, 1.2, 0.76, ox, yP + 1.5, oz, inw);
           if (nearWell(s, lz + 5, 2.5) || lz + 5 > s.hz - 4) continue;
           const bxl = sx * (s.hx - 0.3);
           k.solid?.(s, 1, bxl, lz + 5, 0.26, 0.97, yP + 0.85);
           for (let j = 0; j < 4; j++) {
             const [bx, bz] = toWorld(s, bxl - sx * (j * 0.11 - 0.16), lz + 5);
-            steel.box(bx, yP + 0.44, bz, inw, 1.9, 0.03, 0.09);
+            slats.box(bx, yP + 0.44, bz, inw, 1.9, 0.03, 0.09);
           }
           for (const e of [-0.8, 0.8]) {
             const [lx, lzz] = toWorld(s, bxl, lz + 5 + e);
@@ -710,11 +700,11 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
         // Stainless seat of four slats, a low two-rail back, two dark cast legs.
         for (let j = 0; j < 4; j++) {
           const [bx, bz] = toWorld(s, sx * (0.38 + j * 0.11), lz + 5);
-          steel.box(bx, yP + 0.44, bz, face, 1.9, 0.03, 0.09);
+          slats.box(bx, yP + 0.44, bz, face, 1.9, 0.03, 0.09);
         }
         for (const ry of [0.62, 0.78]) {
           const [kx, kz] = toWorld(s, sx * 0.33, lz + 5);
-          steel.box(kx, yP + ry, kz, face, 1.9, 0.05, 0.03);
+          slats.box(kx, yP + ry, kz, face, 1.9, 0.05, 0.03);
         }
         for (const e of [-0.8, 0.8]) {
           const [lx, lzz] = toWorld(s, sx * 0.52, lz + 5 + e);
