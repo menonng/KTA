@@ -45,9 +45,12 @@ fn podium(b: &Building, z: u8, fen: u16) -> bool {
     (z == zone::OFFICE || b.kind == 6 || fen >= 2) && b.height >= 20.25 && z < zone::SCHOOL
 }
 
-/// The bay width of the shader (world.ts colW; not for apartment blocks).
-pub fn bay_width(z: u8, seed: u16) -> f32 {
+/// The bay width of the shader (world.ts colW; not for apartment blocks). `home`: storey::home.
+pub fn bay_width(home: bool, z: u8, seed: u16) -> f32 {
     let r = khs(seed as u32, 21);
+    if home {
+        return 2.7 + r * 0.7;
+    }
     let fen = (seed >> 8 & 31) / 8;
     if z == zone::CAMPUS {
         2.8 + r * 1.4
@@ -77,11 +80,12 @@ pub fn plan(b: &Building, z: u8, seed: u16, first: usize, dressed: bool) -> Grou
     }
     let s = seed as u32;
     let mut g = Ground { on: true, ..OFF };
-    let w = bay_width(z, seed);
+    let home = crate::storey::home(b, z, seed);
+    let w = bay_width(home, z, seed);
     // walls: number, facade u at both ends
     let mut u = 0.0f32;
     let mut best: Option<(usize, f32, f32, f32)> = None;
-    let lobby = dressed || z == zone::OFFICE || z >= zone::PUBLIC || b.kind == 6 || b.kind == kind::PUBLIC;
+    let lobby = dressed || (z == zone::OFFICE && !home) || z >= zone::PUBLIC || b.kind == 6 || b.kind == kind::PUBLIC;
     let stair = !lobby && z <= zone::COMMERCIAL && b.height <= 24.0 && b.kind <= 4 && fen == 0 && khs(s, 217) <= 0.7;
     for i in 0..n {
         let j = (i + first) % n;
@@ -177,7 +181,7 @@ mod tests {
             for d in [3.4f32, 9.0, 30.0] {
                 let b = house(12.0, d);
                 let g = plan(&b, zone::RESIDENTIAL, low, 0, false);
-                let w = bay_width(zone::RESIDENTIAL, low);
+                let w = bay_width(true, zone::RESIDENTIAL, low);
                 let k = (g.bay as f32 + 0.5) * w;
                 let (u0, u1) = [(0.0, 12.0), (12.0, 12.0 + d), (12.0 + d, 24.0 + d), (24.0 + d, 24.0 + 2.0 * d)][g.wall as usize];
                 assert!(k - 0.94 > u0 && k + 0.94 < u1);
