@@ -71,6 +71,8 @@ function canDraw(text: string) {
   return [...text].every((ch) => ink(ch) !== missing);
 }
 
+const NONE: Surface[] = [];
+
 export class Landmarks {
   readonly group = new THREE.Group();
   readonly list: Landmark[] = [];
@@ -92,6 +94,7 @@ export class Landmarks {
   private plazas = new THREE.Group();
   trees: ModelInst[] = [];
   /** What one stands on at the landmarks (the terrace of 광화문), for play/climb.ts. */
+  private sets = new Map<bigint, Surface[]>();
   private surf: { x: number; z: number; r: number; s: Surface[] }[] = [];
   /** Landmarks standing at a height of their own rather than the lowest land under them. */
   private pads = new Map<string, number>();
@@ -384,8 +387,19 @@ export class Landmarks {
 
   /** Surfaces to stand on near (x, z) (a provider of play/climb.ts). */
   surfaces(x: number, z: number): readonly Surface[] {
-    for (const g of this.surf) if (Math.abs(x - g.x) < g.r && Math.abs(z - g.z) < g.r) return g.s;
-    return [];
+    // (neighbours reach over each other: all of those in reach, put together once for each set of them)
+    let key = 0n, n = 0, only: Surface[] = NONE;
+    for (let i = 0; i < this.surf.length; i++) {
+      const g = this.surf[i];
+      if (Math.abs(x - g.x) >= g.r || Math.abs(z - g.z) >= g.r) continue;
+      key |= 1n << BigInt(i);
+      n++;
+      only = g.s;
+    }
+    if (n < 2) return only;
+    let all = this.sets.get(key);
+    if (!all) this.sets.set(key, (all = this.surf.flatMap((g, i) => ((key >> BigInt(i)) & 1n ? g.s : []))));
+    return all;
   }
 
   /** Is a circle clear of carriageways (by 1 m) and of the map's walls and obstacles? */
