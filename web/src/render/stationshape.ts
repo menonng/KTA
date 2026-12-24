@@ -55,6 +55,8 @@ export interface PlanFile {
   /** (render/surfaceplan.ts) A hall whose roof is drawn there. */
   surface?: { great?: { floor: string } };
   stairs?: { from: string; to: string; path: P3[]; w: number }[];
+  /** `road`: opens on a road off the ground (a deck, an underpass), not on the street. */
+  exits?: { no: string | number; path: P3[]; w: number; road?: boolean }[];
   /** What a room is for: `trade`, `units` of a shop, `desk` of an office that is the information desk. */
   rooms?: { floor: string; kind: string; door: P2; trade?: string; units?: number; desk?: boolean }[];
   /** Its shops were gone through one by one: nothing is worked out here any more. */
@@ -557,31 +559,38 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       // the side of a flight in its own tunnel: level courses, a stone skirting that climbs with the steps
       const lk = lookOf(name, [...levels.values()][0]?.line ?? 2);
       // (in a well it ends at the floor above, where the balustrade stands)
-      const R: Pt[] = [];
+      const R: (Pt & { open?: boolean })[] = [];
       for (let i = 1; i < P.length; i++) {
         const [a, b] = [P[i - 1], P[i]], L = Math.hypot(b.x - a.x, b.z - a.z), nx = ((b.z - a.z) / (L || 1)) * 0.06, nz = (-(b.x - a.x) / (L || 1)) * 0.06;
         const well = wellRings.filter((r) => r.y > Math.min(a.y0, b.y0) - 0.1 && r.y < Math.max(a.y1, b.y1) && r.P.some((p) => Math.hypot(p[0] - a.x, p[1] - a.z) < 30));
         // (an exit's ends at the street: the entrance's own parapet and glass stand above it, render/entrance.ts)
         const street = toStreet.has(w.f) && Math.max(a.y1, b.y1) > 0 && Math.min(a.y0, b.y0) < 0.3;
-        const n = well.length || street ? Math.max(1, Math.ceil(L / 0.25)) : 1;
+        const n = well.length || street || L > 0.6 ? Math.max(1, Math.ceil(L / 0.25)) : 1;
         for (let k = i > 1 ? 1 : 0; k <= n; k++) {
           const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y0 = a.y0 + (b.y0 - a.y0) * t;
           let y1 = a.y1 + (b.y1 - a.y1) * t;
           for (const r of well) if (r.y < y1 && inRing(r.P, x + nx, z + nz) && floorBy(x - nx * 3, r.y, z - nz * 3)) y1 = Math.max(y0 - 0.21, r.y);
           if (street) y1 = Math.min(y1, Math.max(y0 - 0.21, 0));
-          R.push({ x, z, y0: y0 - 0.22, y1 });
+          // (beside a stair that comes up out of a hall it begins at that hall's ceiling)
+          let lid = -1e9;
+          const m = L > 0.6 ? Math.max(0.3 / L, Math.min(1 - 0.3 / L, t)) : 0.5, ox = a.x + (b.x - a.x) * m - nx * 1.7, oz = a.z + (b.z - a.z) * m - nz * 1.7; // (as far out as the core looks)
+          for (const v of levels.values()) { const o = v.at(ox, oz), c = o + v.clear + crownAt(v, x, z); if (o < y0 + 0.1 && c > y0 && c < y1 && inside(v, ox, oz)) lid = Math.max(lid, c); }
+          R.push({ x, z, y0: Math.max(y0 - 0.22, lid), y1, open: lid > y0 });
         }
       }
       clad(fin(lk.stair ?? lk.wall, ''), R, closed, Math.min(...P.map((p) => p.y0)), null);
-      mould(skirt(), P, closed, 0.015, -0.2, 0.24);
+      if (!R.some((p) => p.open)) mould(skirt(), P, closed, 0.015, -0.2, 0.24);
+      else for (let i = 1; i < R.length; i++) if (!R[i - 1].open && !R[i].open) mould(skirt(), [R[i - 1], R[i]].map((p) => ({ ...p, y0: p.y0 + 0.22 })), false, 0.015, -0.2, 0.24);
       // (its ends are finished with a jamb of the same cladding)
       if (!closed) for (const [p, q] of [[R[0], R[1]], [R[R.length - 1], R[R.length - 2]]]) {
         const L = Math.hypot(q.x - p.x, q.z - p.z) || 1, dx = (q.x - p.x) / L, dz = (q.z - p.z) / L, e = p === R[0] ? 1 : -1;
-        if (p.y1 - p.y0 > 0.4) fin(lk.stair ?? lk.wall, '').box(p.x + dx * 0.09 - dz * e * 0.065, (p.y0 + p.y1) / 2, p.z + dz * 0.09 + dx * e * 0.065, Math.atan2(dx, dz), 0.12, p.y1 - p.y0, 0.2, T);
+        if (!p.open && p.y1 - p.y0 > 0.4 && q.y1 - q.y0 > 0.4) fin(lk.stair ?? lk.wall, '').box(p.x + dx * 0.05 - dz * e * 0.065, (p.y0 + p.y1) / 2, p.z + dz * 0.05 + dx * e * 0.065, Math.atan2(dx, dz), 0.12, p.y1 - p.y0, 0.3, T);
       }
       continue;
     }
     if (w.kind === 6) {
+      // (a sloping floor may lie below the ceiling the flight comes from: only the floor's own edge there)
+      if (P.every((p) => p.y1 < p.y0 + 0.02)) { clad(skirt(), P.map((p) => ({ ...p, y0: p.y1 - 0.25 })), closed, P[0].y1, null); continue; }
       // (under a vault or a gable it reaches up to where that is cut)
       const low = [...levels.values()].find((q) => q.form && Math.abs(q.y + q.clear - P[0].y0) < 0.05), R: Pt[] = [];
       if (low) for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.6)); for (let k = i > 1 ? 1 : 0; k <= n; k++) { const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n; R.push({ x, z, y0: Math.min(a.y0 + crownAt(low, x, z), a.y1 - 0.02), y1: a.y1 }); } }
@@ -589,19 +598,26 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       // ceiling, or over its treads at the sides, is there)
       if (P[0].y1 - P[0].y0 > 1.2) {
         const own = S.flights.find((q) => P.every((p) => alongOf(q, p.x, p.z).off < q.w / 2 + 0.3) && Math.abs(q.b[1] - P[0].y1) < 0.6);
-        if (own) for (let i = 1; i < P.length; i++) {
-          const [a, b] = [P[i - 1], P[i]], sa = alongOf(own, a.x, a.z), sb = alongOf(own, b.x, b.z), across = Math.abs(sa.s - sb.s) < 0.1, up = across ? own.clear : 0, len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const O = own && low ? R : P;
+        if (own) for (let i = 1; i < O.length; i++) {
+          const [a, b] = [O[i - 1], O[i]], sa = alongOf(own, a.x, a.z), sb = alongOf(own, b.x, b.z), across = Math.abs(sa.s - sb.s) < 0.1, up = across ? own.clear : 0, len = Math.hypot(b.x - a.x, b.z - a.z);
+          if (len < 0.01) continue;
           // (where no floor goes on beside the opening, the flight's own walls stand up to its ceiling)
           if (!across && !floorBy((a.x + b.x) / 2 - ((b.z - a.z) / len) * 0.2, P[0].y1, (a.z + b.z) / 2 + ((b.x - a.x) / len) * 0.2) && !floorBy((a.x + b.x) / 2 + ((b.z - a.z) / len) * 0.2, P[0].y1, (a.z + b.z) / 2 - ((b.x - a.x) / len) * 0.2)) continue;
-          const e = [a, b].map((p, k) => ({ ...p, y0: Math.min(p.y1 - 0.02, Math.max(p.y0, (k ? sb : sa).y + up)) }));
+          // (a finger behind the flight's own side walls, where those stand)
+          const cx = (own.a[0] + own.b[0]) / 2 - a.x, cz = (own.a[2] + own.b[2]) / 2 - a.z, sg = (cx * (b.z - a.z) - cz * (b.x - a.x)) / len > 0 ? -0.02 : 0.02, bx = across ? 0 : ((b.z - a.z) / len) * sg, bz = across ? 0 : (-(b.x - a.x) / len) * sg;
+          const back = (p: Pt, k: number): Pt => { const o = across ? 0 : (k ? 0.05 : -0.05) / len; return { ...p, x: p.x + bx + (b.x - a.x) * o, z: p.z + bz + (b.z - a.z) * o }; };
+          const e = [a, b].map((p, k) => ({ ...back(p, k), y0: Math.min(p.y1 - 0.02, Math.max(p.y0, (k ? sb : sa).y + up)) }));
           clad(fin((levels.get(w.f) ?? [...levels.values()][0]).look.wall, ''), e, false, levels.get(w.f)?.y ?? 0, null);
           // (and the pocket under the flight, over the ceiling below)
-          const lo = [a, b].map((p, k) => ({ ...p, y1: Math.min(p.y1, Math.max(p.y0, (k ? sb : sa).y - 0.02)) }));
+          const lo = [a, b].map((p, k) => ({ ...back(p, k), y1: Math.min(p.y1, Math.max(p.y0, (k ? sb : sa).y - 0.02)) }));
           if (lo.some((p) => p.y1 > p.y0 + 0.02)) clad(plaster(), lo, false, P[0].y0, null);
         }
         if (own) { mould(B.steel, P, closed, 0.012, Math.max(...P.map((p) => p.y1)) - 0.1, Math.max(...P.map((p) => p.y1)) - 0.005, true); continue; }
       }
-      clad(plaster(), low ? R : P, closed, P[0].y0, null);
+      // (a finger behind the flights' own side walls, as above)
+      const o = low ? R : P, gx = o.reduce((q, p) => q + p.x, 0) / o.length, gz = o.reduce((q, p) => q + p.z, 0) / o.length;
+      clad(plaster(), o.map((p) => { const d = Math.hypot(p.x - gx, p.z - gz) || 1; return { ...p, x: p.x + ((p.x - gx) / d) * 0.03, z: p.z + ((p.z - gz) / d) * 0.03 }; }), closed, P[0].y0, null);
       const top = Math.max(...P.map((p) => p.y1));
       mould(B.steel, P, closed, 0.012, top - 0.1, top - 0.005, true);
       continue;
@@ -777,6 +793,16 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     }
   }
   const DOWNN = [0, -1, 0];
+  /** Whether a stair's own clad side wall stands along a stretch, as high as it. */
+  const sides = S.walls.filter((w) => w.kind === 7);
+  const tiled = (stair: number, a: Pt, b: Pt) => {
+    const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, top = (a.y1 + b.y1) / 2;
+    return sides.some((w) => w.f === stair && w.pts.some((q, i) => {
+      if (!i) return false;
+      const o = w.pts[i - 1], L2 = (q.x - o.x) ** 2 + (q.z - o.z) ** 2 || 1, t = ((x - o.x) * (q.x - o.x) + (z - o.z) * (q.z - o.z)) / L2;
+      return t > -0.02 && t < 1.02 && Math.hypot(x - o.x - (q.x - o.x) * t, z - o.z - (q.z - o.z) * t) < 0.2 && o.y1 + (q.y1 - o.y1) * t > top - 0.15;
+    }));
+  };
   /** Whether a floor's ceiling could lie over a place (its triangles, wells and all, by their bounds within 8 m). */
   const inRingOf = (v: Lvl, x: number, z: number) => { for (let k = 0; k < 9; k++) if (inside(v, x + ((k % 3) - 1) * 4, z + (Math.floor(k / 3) - 1) * 4)) return true; return false; };
   const within = (p: P2[], x: number, z: number) => {
@@ -825,9 +851,12 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     for (const q of fl) {
       if (late()) yield;
       const run = Math.hypot(q.b[0] - q.a[0], q.b[2] - q.a[2]), dx = (q.b[0] - q.a[0]) / run, dz = (q.b[2] - q.a[2]) / run, n = Math.ceil(run / 0.5);
-      const from = [...levels.values()].filter((l) => l.y + l.clear > q.a[1] && l.y + l.clear < q.b[1] + 2.4 && l.y <= q.a[1] + 0.3 && q.b[1] > l.y + 0.5 && [run / 2, Math.min(1, run / 2), Math.min(2.5, run / 2)].some((s) => inRingOf(l, q.a[0] + dx * s, q.a[2] + dz * s))).sort((p, r) => r.y - p.y)[0];
+      const lie = (l: Lvl) => l.at(q.a[0], q.a[2]); // (a sloping hall: as high as it lies at the foot)
+      const from = [...levels.values()].filter((l) => lie(l) + l.clear > q.a[1] && lie(l) + l.clear < q.b[1] + 2.4 && lie(l) <= q.a[1] + 0.3 && q.b[1] > lie(l) + 0.5 && [run / 2, Math.min(1, run / 2), Math.min(2.5, run / 2)].some((s) => inRingOf(l, q.a[0] + dx * s, q.a[2] + dz * s))).sort((p, r) => lie(r) - lie(p))[0];
       if (run < 0.5 || !from) continue;
-      const T0 = from.y + from.clear, W: Pt[][] = [[], []], pt = (u: number, s: number): P2 => [q.a[0] - dz * u + dx * s, q.a[2] + dx * u + dz * s];
+      const T0 = lie(from) + from.clear, W: Pt[][] = [[], []], pt = (u: number, s: number): P2 => [q.a[0] - dz * u + dx * s, q.a[2] + dx * u + dz * s];
+      // (from the ceiling below, along its vault)
+      const under = (p: P2, h: number) => Math.min(h, T0 + crownAt(from, p[0], p[1]));
       let foot = -1, out = false;
       for (let k = 0; k <= n && !out; k++) {
         const s = Math.min(run - 0.02, Math.max(0.02, (run * k) / n)), [mx, mz] = pt(0, s), h = high(mx, mz), y = q.a[1] + ((q.b[1] - q.a[1]) * s) / run;
@@ -837,8 +866,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         if (foot < 0) foot = s;
         // (the open side of either face is over the flight: left along the points)
         const r = pt(q.w / 2, s), l = pt(-q.w / 2, s);
-        W[0].push({ x: r[0], z: r[1], y0: T0, y1: h });
-        W[1].unshift({ x: l[0], z: l[1], y0: T0, y1: h });
+        W[0].push({ x: r[0], z: r[1], y0: under(r, h), y1: h });
+        W[1].unshift({ x: l[0], z: l[1], y0: under(l, h), y1: h });
       }
       const M2 = plaster();
       // (the opening begins a little before the higher ceiling does: a level lid between)
@@ -848,10 +877,15 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         const V = [[l[0], h, l[1]], [l1.x, h, l1.z], [r1.x, h, r1.z], [r[0], h, r[1]]], U = V.map((_, k) => [k > 1 ? q.w / T : 0, k % 3 ? (foot - s0) / T : 0]);
         BC.quad(V[0], V[1], V[2], V[3], U[0], U[1], U[2], U[3], undefined, [DOWNN, DOWNN, DOWNN, DOWNN]);
         BC.quad(V[3], V[2], V[1], V[0], U[3], U[2], U[1], U[0], undefined, [DOWNN, DOWNN, DOWNN, DOWNN]);
-        W[0].unshift({ x: r[0], z: r[1], y0: T0, y1: h });
-        W[1].push({ x: l[0], z: l[1], y0: T0, y1: h });
+        W[0].unshift({ x: r[0], z: r[1], y0: under(r, h), y1: h });
+        W[1].push({ x: l[0], z: l[1], y0: under(l, h), y1: h });
       }
-      for (const w of W) if (w.length > 1) clad(M2, w, false, T0, null);
+      // (none where the flight's own clad wall stands already: two faces in one place tear)
+      for (const w0 of W) for (let i = 1, on: Pt[] = [], w = w0.flatMap((p, k): Pt[] => k ? [0.25, 0.5, 0.75, 1].map((t) => { const o = w0[k - 1], m = (a: number, b: number) => a + (b - a) * t; return { x: m(o.x, p.x), z: m(o.z, p.z), y0: m(o.y0, p.y0), y1: m(o.y1, p.y1) }; }) : [p]); i <= w.length; i++) {
+        const free = i < w.length && w[i - 1].y1 - w[i - 1].y0 + w[i].y1 - w[i].y0 > 0.02 && !tiled(q.stair, w[i - 1], w[i]);
+        if (free) { if (!on.length) on.push(w[i - 1]); on.push(w[i]); }
+        else if (on.length) { clad(M2, on, false, T0, null); on = []; }
+      }
       if (foot >= 0 && s0 > 0) { const r = W[0][0], l = W[1][W[1].length - 1]; clad(M2, [l, r], false, T0, null); }
     }
   }

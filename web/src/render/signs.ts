@@ -14,6 +14,7 @@ import { ktx2Loader } from './ktx2';
 import type { SignHd } from './signhd';
 import { kHs } from './kit/facade';
 import { HD_VERTEX, type NearSign } from './signhdglsl';
+import { NIGHT_GLOW } from './nightlook';
 import { Q } from '../settings';
 import { coverOf, makeSignFill, signBuildings, type CoverWalls, type FillBld, type FillSign, type SurveyedLook } from './signfill';
 
@@ -160,7 +161,9 @@ const LABEL = 64, LIGHT = 4194304;
  * of its own. From the place alone, so a sign keeps it. */
 const TUBE_P: Record<string, number> = { flex: 0.3, galva: 0.26, vflex: 0.3 };
 const LAMP_P = 0.6;
-const lightOf = (s: FillSign, m: SignMeta): 0 | 1 | 2 => {
+const lightOf = (s: FillSign, m: SignMeta): 0 | 1 | 2 | 3 | 4 => {
+  if (m.st === 'neon') return 4;
+  if (m.g === 'letters') return 3;
   if (s.mount !== MOUNT.wall || !m.box || s.fill === 2) return 0;
   const h = kHs((Math.imul(Math.round(s.x * 4), 73856093) ^ Math.imul(Math.round(s.z * 4), 19349663) ^ Math.round(s.y * 8)) >>> 0, 851);
   if (m.st === 'galva' && m.g === 'none' && !s.vertical) return h < LAMP_P ? 2 : 0;
@@ -221,23 +224,24 @@ function signMaterial(night: { value: number }, atlasSize: number) {
         // (the tubes in a light box stop short of its frame: the light falls off towards the edge)
         vec2 rim = vec2(vInfo.y * 0.5 - abs(xm), vInfo.z * (0.5 - abs(vSUv.y - 0.5)));
         vec3 sEm = sCol * em * mix(0.62, 1.0, smoothstep(0.0, 0.2 * vInfo.z, rim.y)) * mix(0.75, 1.0, smoothstep(0.0, 0.35, rim.x));
-        if (vLit > 1.5) {
+        if (vLit > 2.5) sEm *= ${(NIGHT_GLOW.letter / NIGHT_GLOW.board).toFixed(3)} * (vLit > 3.5 ? 2.0 : 1.0); // open letters; neon
+        else if (vLit > 1.5) {
           // lamps on arms over the panel: a pool of warm light under each, fading down the face
           float n = max(1.0, floor(vInfo.y / ${LAMP_STEP.toFixed(1)}));
           float pool = 0.55 + 0.45 * cos(6.2832 * (vSUv.x * n - 0.5));
-          sEm += sCol * vec3(1.0, 0.8, 0.56) * uNight * (0.2 + 0.8 * vSUv.y * vSUv.y) * pool * 0.55;
+          sEm += sCol * vec3(1.0, 0.8, 0.56) * uNight * (0.2 + 0.8 * vSUv.y * vSUv.y) * pool * 0.9;
         } else if (vLit > 0.5) {
           // the tube round the edge: opal by day, lit at night
           float e2 = min(rim.x, rim.y) - 0.045, aa = max(fwidth(e2), 0.002);
           float tube = 1.0 - smoothstep(0.011 - aa * 0.5, 0.011 + aa, abs(e2));
           vec3 tc = vSeed - 3.0 * floor(vSeed / 3.0) < 1.5 ? vec3(1.0, 0.78, 0.5) : vec3(0.82, 0.92, 1.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78), tube * 0.8);
-          sEm = mix(sEm, tc * 1.5, tube) + tc * uNight * 0.1 * exp(-abs(e2) * 14.0);
+          sEm = mix(sEm, tc * ${(NIGHT_GLOW.tube / NIGHT_GLOW.board).toFixed(3)}, tube) + tc * uNight * 0.1 * exp(-abs(e2) * 14.0);
         }`,
       )
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEm * mix(0.3, 2.4, uNight); // (night: lit signs are what lights a Seoul street)');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEm * mix(0.3, ' + NIGHT_GLOW.board.toFixed(3) + ', uNight);');
   };
-  m.customProgramCacheKey = () => `kta-signs-7${hd ? 'h' : ''}`;
+  m.customProgramCacheKey = () => `kta-signs-8${hd ? 'h' : ''}`;
   return { m, tSigns, tHd, tHdAt };
 }
 

@@ -45,5 +45,11 @@ for f in PLAT:
 hall = [(-175, 1.5), (-172.7, 13.6), (-171.6, 19.2), (-169, 31), (-158.5, 40.5), (-154.4, 39.6), (-148.6, 38.4), (-130, 34.5), (-122.8, 20.8), (-125.5, 0), (-126.5, -10.8), (-138.2, -10.5), (-148, -7), (-166.5, -.8)]
 p['surface'] = {'building': {'at': w(-150, 15), 'parts': [{'poly': ccw(hall), 'under': 10.6, 'top': 12.4, 'hall': 6.1}]}, 'canopy': canopy,
                 'tracks': [{'line': 1, 'platform': next(i for i, q in enumerate(p['platforms']) if q['line'] == 1), 'map': [w(75, -10.1), w(73.5, 7.0)], 'drop': []}], 'clear': [], 'walls': []}
-p['guess'] = [g.replace("line 1's platforms 1.1 m over the street as at 신도림", "line 1's platforms 1.365 m over the rails") for g in p['guess']] + ["roof of the hall over line 1: 12.4 m; the platforms' roofs: whole length"]
+# exit 2 opens on 영등포로, which passes the hall's west end on its deck (really about level with the hall; here that deck
+# stands 3 m over the tracks' ground, so a stair goes down to it)
+for x in p['exits']:
+    if x['no'] == '2':
+        x.update(path=[[-749.5, 4459.5, 7.0], [-756.4, 4462.15, 2.97], [-757.7, 4462.65, 2.97]], w=4, form='stair', road=True, moved='on to the deck of 영등포로 beside the hall')
+G = ["roof of the hall over line 1: 12.4 m; the platforms' roofs: whole length", "exit 2's stair down to the deck of 영등포로: really all but level"]
+p['guess'] = [g.replace("line 1's platforms 1.1 m over the street as at 신도림", "line 1's platforms 1.365 m over the rails") for g in p['guess'] if g not in G] + G 
 json.dump(p, open(sys.argv[2], 'w'), ensure_ascii=False, separators=(',', ':'))

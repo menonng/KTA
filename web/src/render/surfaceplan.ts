@@ -33,7 +33,7 @@ export interface SurfacePlan {
   name: string;
   floors: { id: string; line: number; y: number; role: string; clear: number; open?: boolean; outline: P2[]; axis?: P2; grade?: [[number, number, number], [number, number, number]] }[];
   stairs: { from: string; to: string; path: [number, number, number][]; w: number }[];
-  exits: { no: string; path: [number, number, number][]; w: number }[];
+  exits: { no: string; path: [number, number, number][]; w: number; /** Opens on a road off the ground. */ road?: boolean }[];
   columns: { floor: string; at: P2; size: number }[];
   platforms: { floors: string[]; axis: P2[]; edge: number }[];
   surface: SurfaceBlock;
@@ -164,6 +164,9 @@ export class SurfacePlans {
   private jobs = new Map<Site, Generator<void, THREE.Group, void>>();
   stats = { built: 0, dropped: 0, ms: 0 };
 
+  /** The loose ends of the cuttings' walls at the doorways into them, by station: x, z. */
+  private jambs = new Map<string, P2[]>();
+
   constructor(plans: unknown[], scene: THREE.Scene, game: Game) {
     this.group.matrixAutoUpdate = false;
     for (const p of plans as SurfacePlan[]) {
@@ -179,7 +182,20 @@ export class SurfacePlans {
       }
       if (solid.length) game.add_obstacles(new Float32Array(solid));
     }
+    this.findJambs(game);
     scene.add(this.group);
+  }
+
+  /** The two ends of the cutting's wall beside each doorway into it (the core leaves the wall out there). */
+  private findJambs(game: Game) {
+    const doors = this.sites.flatMap((s) => s.plan.exits.filter((x) => x.road && x.path[x.path.length - 1][2] < -1).map((x) => ({ key: `${s.plan.name}|${x.no}`, t: x.path[x.path.length - 1], w: x.w })));
+    if (!doors.length) return;
+    const W = game.level_walls(), ends = doors.map(() => [] as { p: P2; d: number }[]);
+    for (let i = 0; i < W.length; i += 3 + W[i + 2] * 3) for (const o of [i + 3, i + W[i + 2] * 3]) doors.forEach((q, k) => {
+      const d = Math.hypot(W[o] - q.t[0], W[o + 2] - q.t[1]);
+      if (d < q.w / 2 + 2.5 && Math.abs(W[o + 1] - q.t[2]) < 1.5) ends[k].push({ p: [W[o], W[o + 2]], d });
+    });
+    doors.forEach((q, k) => { if (ends[k].length > 1) this.jambs.set(q.key, ends[k].sort((a, b) => a.d - b.d).slice(0, 2).map((e) => e.p)); });
   }
 
   update(x: number, z: number, budget = SLICE_MS) {
@@ -466,6 +482,26 @@ export class SurfacePlans {
         }
       });
       yield;
+    }
+
+    // --- doorways into an underpass: a concrete frame standing out of the cutting's wall, that
+    // wall closed over it, and the barrier along the street above
+    for (const x of p.exits) {
+      const J = this.jambs.get(`${p.name}|${x.no}`), n = x.path.length;
+      if (!x.road || !J) continue;
+      const t = x.path[n - 1], q = x.path[n - 2], l = Math.hypot(t[0] - q[0], t[1] - q[1]), d = [(t[0] - q[0]) / l, (t[1] - q[1]) / l], y = t[2];
+      const at = (s: number, u: number): P2 => [t[0] + d[0] * s - d[1] * u, t[1] + d[1] * s + d[0] * u], h = x.w / 2, H = h + 0.3, D = Math.min(l, 2.6), top = y + 3.5, low = y + 2.8;
+      for (const s of [-1, 1]) {
+        face('concrete', at(-D, s * H), at(0.05, s * H), y - 0.2, top, 4, 4);
+        face('concrete', at(0.05, s * h), at(0.05, s * H), y - 0.2, top, 4, 4);
+        face('concrete', at(0.05, s * h), at(-0.25, s * h), y - 0.05, low, 4, 4);
+      }
+      face('concrete', at(0.05, -h), at(0.05, h), low, top, 4, 4);
+      const lid = (k: Key, v: number, a: number, b: number) => { const r = [at(a, -H), at(b, -H), at(b, H), at(a, H)]; quad(k, r.map((c) => [c[0], v, c[1]]), [[0, 0], [(b - a) / 4, 0], [(b - a) / 4, H / 2], [0, H / 2]]); };
+      lid('concrete', top, -D, 0.05);
+      lid('concrete', low, -0.25, 0.05);
+      face('concrete', J[0], J[1], low, 0.02, 4, 4);
+      bar('concrete', [J[0][0] - d[0] * 0.3, 0.4, J[0][1] - d[1] * 0.3], [J[1][0] - d[0] * 0.3, 0.4, J[1][1] - d[1] * 0.3], 0.3, 0.82);
     }
 
     // --- passages in the air, outside the blocks: seen from the street

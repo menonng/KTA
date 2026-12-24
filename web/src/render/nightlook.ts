@@ -72,6 +72,15 @@ export const SPILL_NATURAL = /* glsl */ `
         gl_FragColor = vec4(vA * vA * uNight * acc, 1.0);
 `;
 
+/** What the lit things of a street give off at night (scene light of a white surface). The night's
+ * exposure is about 2.2 and its curve shows 0.3 as 200 of 255, 0.45 as 225, 1 as 243 with a glow
+ * round it (post.ts: the bloom starts at 0.5 to 1). So boards, rooms and shops stay under that, with their letters
+ * and goods to be read; only bare tubes, neon and lamps go over it. Low and basic keep the older,
+ * brighter values, which were set for their own picture. */
+export const NIGHT_GLOW = NATURAL_NIGHT
+  ? { board: 0.42, letter: 0.8, tube: 1.7, shop: 0.46, shut: 0.055, home: 0.4, office: 0.32, city: 0.14 }
+  : { board: 2.4, letter: 2.4, tube: 3.6, shop: 1.25, shut: 0.12, home: 0.85, office: 0.62, city: 0.5 };
+
 /** GLSL: colour of a lamp kind (natural night lamp grid). */
 export const LAMP_COLOUR_GLSL = /* glsl */ `
   vec3 ktaLampCol(float kind) {
