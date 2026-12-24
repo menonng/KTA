@@ -15,7 +15,7 @@ use crate::cellgrid::CellGrid;
 use crate::data::{kind, road, MapData, ONEWAY};
 use crate::geom::{centroid, closest_on_segment, point_in_polygon, signed_area, FastMap, P2};
 use std::collections::{HashMap, HashSet};
-use crate::subway::{ENT_HALF_W, ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
+use crate::subway::{ENT_OPEN_LEN, ENT_PARAPET, ENT_WALL};
 pub const CELL: f32 = 128.0;
 
 pub type Key = (i32, i32);
@@ -1172,8 +1172,9 @@ impl EntCells {
         let mut ent_cells: FastMap<(i32, i32), Vec<(P2, f32, f32, f32)>> = FastMap::default();
         for (i, e) in m.entrances.iter().enumerate() {
             let rects: Vec<(P2, f32, f32, f32)> = match m.up_exits.iter().find(|u| u.i == i) {
+                Some(_) if m.plans.as_ref().is_some_and(|p| p.up_rects(i).is_some()) => m.plans.as_ref().unwrap().up_rects(i).unwrap(),
                 Some(u) => crate::subway::up_footprint(e, u.yaw, u.y, u.turn).iter().map(|s| (s.c, s.yaw, s.hx - ENT_WALL, s.hz - ENT_WALL)).collect(),
-                None => vec![([e.x, e.z], e.yaw, ENT_HALF_W, ENT_OPEN_LEN * 0.5)],
+                None => vec![([e.x, e.z], e.yaw, m.exit_half(i), ENT_OPEN_LEN * 0.5)],
             };
             for r in rects {
                 let c = r.0;
@@ -1338,13 +1339,13 @@ impl Props {
             let (sn, cs) = e.yaw.sin_cos();
             let ax = [cs, -sn];
             let az = [sn, cs];
-            let hz = ENT_OPEN_LEN * 0.5;
+            let (hz, hw) = (ENT_OPEN_LEN * 0.5, m.exit_half(i));
             for sx in [-1.0f32, 1.0] {
-                let o = sx * (ENT_HALF_W + ENT_WALL * 0.5);
+                let o = sx * (hw + ENT_WALL * 0.5);
                 p.obstacle([e.x + ax[0] * o, e.z + ax[1] * o], e.yaw, ENT_WALL * 0.5, hz, ENT_PARAPET);
             }
             let o = hz + ENT_WALL * 0.5;
-            p.obstacle([e.x + az[0] * o, e.z + az[1] * o], e.yaw, ENT_HALF_W + ENT_WALL, ENT_WALL * 0.5, ENT_PARAPET);
+            p.obstacle([e.x + az[0] * o, e.z + az[1] * o], e.yaw, hw + ENT_WALL, ENT_WALL * 0.5, ENT_PARAPET);
         }
         p.ix = ix;
         p.ents = ents;

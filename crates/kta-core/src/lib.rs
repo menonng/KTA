@@ -36,6 +36,7 @@ pub mod station_linkplan;
 pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
+pub mod station_shape;
 pub mod storey;
 pub mod stream;
 pub mod streets;
@@ -142,6 +143,8 @@ pub struct World {
     foot_ix: geom::FastMap<(i32, i32), Vec<u32>>,
     /// The small steps of a hillside pilot zone (crate::hill, `set_hill`).
     pub hill: Option<hill::Hill>,
+    /// Terraces and steps of the landmarks (`add_decks`): corners, bounds, height (the land's scale).
+    decks: Vec<([geom::P2; 4], [f32; 4], f32)>,
     /// Buildings a hand-built landmark stands in for (crate::campus, `set_campus`): not meshed,
     /// no facade kit or props; their walls still collide. Empty until then.
     pub hidden: Vec<bool>,
@@ -277,6 +280,14 @@ impl WorldBoot {
     /// The land's heights, before the stages run: the road decks are laid over them.
     pub fn set_land(&mut self, t: terrain::Terrain) {
         self.map.land = Some(std::sync::Arc::new(t));
+    }
+
+    /// The stations with a plan of their real shape (crate::station_shape), before the stages run.
+    /// Returns what was wrong with those that could not be read.
+    pub fn set_stations(&mut self, text: &str) -> Vec<String> {
+        let (list, bad) = station_shape::read_good(text);
+        station_shape::set_plans(&mut self.map, list);
+        bad
     }
 
     /// The buildings' real uses (crate::realuse, rows of x, z, class), before the stages run.
@@ -472,6 +483,7 @@ impl WorldBoot {
             pad_ix: Default::default(),
             foot_ix: Default::default(),
             hill: None,
+            decks: Vec::new(),
             hidden: Vec::new(),
             campus_set: false,
             uses_set: false,
@@ -1082,12 +1094,26 @@ impl World {
         self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|&bi| changed[bi as usize])).map(|(i, _)| i as u32).collect()
     }
 
-    /// Height of the hillside's platforms and treads over the street at p (0 elsewhere).
+    /// Level floors people walk over (the terrace before a palace gate and its steps): flat, four
+    /// corners x z each, then the height of the top on the land's scale (`set_terrain`).
+    pub fn add_decks(&mut self, flat: &[f32]) {
+        for d in flat.chunks_exact(9) {
+            let q = [[d[0], d[1]], [d[2], d[3]], [d[4], d[5]], [d[6], d[7]]];
+            let b = q.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
+            self.decks.push((q, b, d[8]));
+        }
+    }
+
+    /// Height of the hillside's platforms and treads, and of the landmarks' terraces, over the
+    /// street at p (0 elsewhere).
     pub fn hill_top(&self, p: geom::P2) -> f32 {
-        match (&self.hill, &self.terrain) {
+        let hill = match (&self.hill, &self.terrain) {
             (Some(h), Some(t)) if h.inside(p) => h.top(t, p),
             _ => 0.0,
-        }
+        };
+        let on = |(q, b, y): &([geom::P2; 4], [f32; 4], f32)| (p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3] && geom::point_in_polygon(p, q)).then_some(*y);
+        let Some(top) = self.decks.iter().filter_map(on).reduce(f32::max) else { return hill };
+        hill.max(top - self.terrain.as_ref().map_or(0.0, |t| t.at(p[0], p[1])))
     }
 
     /// Hand over the university campuses (flat, `campus::parse_flat`; the client loads them after

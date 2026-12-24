@@ -3,10 +3,11 @@
 // opposite a screen door, both sets of doors open together, it waits, closes, and pulls out.
 // The screen-door leaves are animated here too. Every surface has its own painted texture.
 import * as THREE from 'three';
-import { edgeOf, inOf } from '../sim/platform';
+import { doorX, edgeOf, inOf } from '../sim/platform';
+import { BOGIE, chordAt, planModules, type BoxAxis } from '../sim/boxline';
 
 type ToWorld = (s: { cx: number; cz: number; yaw: number }, lx: number, lz: number) => [number, number];
-interface Plat { cx: number; cz: number; yaw: number; hx: number; hz: number }
+interface Plat { cx: number; cz: number; yaw: number; hx: number; hz: number; side?: boolean; edge?: number; one?: number; axis?: BoxAxis | null }
 
 const CAR = 20; // slot per car on the platform (19.5 m body + gangway)
 export const BODY_L = 19.5, BODY_W = 3.12, BODY_H = 3.25;
@@ -329,6 +330,8 @@ export class Trains {
   hide: [number, number, number] = [-1, -1, -1];
   readonly ncar: number;
   readonly stopZ: number;
+  /** Where the first car's screen doors begin (local z). */
+  private readonly door0: number;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private v = new THREE.Vector3();
@@ -348,7 +351,10 @@ export class Trains {
   ) {
     this.group.name = 'trains';
     this.ncar = Math.floor((2 * plat.hz) / CAR);
-    this.stopZ = -plat.hz + this.ncar * CAR * 0.5;
+    // (a station from a plan has its screen doors spaced from the middle of the platform's edge)
+    const mods = plat.edge === undefined ? null : planModules(plat.hz, this.ncar);
+    this.stopZ = mods ? mods.stop : -plat.hz + this.ncar * CAR * 0.5;
+    this.door0 = this.stopZ - this.ncar * CAR * 0.5;
     if (visual) this.show();
   }
 
@@ -396,6 +402,8 @@ export class Trains {
 
   /** Train position along the platform (local z of its centre) and door opening for track i. */
   state(i: number): { z: number | null; door: number } {
+    // (a side without a platform has no train of this station)
+    if (this.plat.one !== undefined && this.plat.one !== i) return { z: null, door: 0 };
     const dir = this.run[i];
     const t = (this.t + i * T * 0.5) % T;
     if (t < ARRIVE) {
@@ -413,9 +421,19 @@ export class Trains {
     return { z: null, door: 0 };
   }
 
-  private put(im: THREE.InstancedMesh | null, n: number, lx: number, y: number, lz: number, yawOff = 0) {
+  /** Instance n of `im` at local (lx, y, s0 + ds): on a curve ds goes straight along the car (or, with `half`, the screen-door module) whose middle is at s0 along the doors of track i's side. */
+  private put(im: THREE.InstancedMesh | null, n: number, i: number, lx: number, y: number, s0: number, ds = 0, yawOff = 0, half = BOGIE) {
     if (!im) return;
     const p = this.plat;
+    if (p.axis) {
+      const tx = half === BOGIE ? (i === 0 ? 1 : -1) * this.track : lx, [x, z, yaw] = chordAt(p, tx, doorX(p, i), s0, half), c = Math.cos(yaw), n0 = Math.sin(yaw);
+      this.v.set(x + n0 * ds + c * (lx - tx), y, z + c * ds - n0 * (lx - tx));
+      this.q.setFromAxisAngle(this.up, yaw + yawOff);
+      this.m.compose(this.v, this.q, this.sc);
+      im.setMatrixAt(n, this.m);
+      return;
+    }
+    const lz = s0 + ds;
     const [x, z] = this.toWorld(p, lx, lz);
     this.v.set(x, y, z);
     this.q.setFromAxisAngle(this.up, p.yaw + yawOff);
@@ -434,6 +452,10 @@ export class Trains {
       // Events at the timeline marks (this frame crossed them).
       const a = (prev + i * T * 0.5) % T, b = (this.t + i * T * 0.5) % T;
       const crossed = (m: number) => (a <= b ? a < m && b >= m : a < m || b >= m);
+      if (p.one !== undefined && p.one !== i) {
+        this.arriving[i] = false;
+        continue;
+      }
       if (crossed(0.001)) this.events.push({ k: 'trainIn', i });
       if (crossed(OPEN0)) this.events.push({ k: 'doorOpen', i });
       if (crossed(CLOSE0)) this.events.push({ k: 'doorClose', i });
@@ -446,27 +468,26 @@ export class Trains {
       if (st.z !== null) {
         for (let c = 0; c < this.ncar; c++) {
           const cz = st.z - this.ncar * CAR * 0.5 + (c + 0.5) * CAR;
-          if (i !== this.hide[0] || (c !== this.hide[1] && c !== this.hide[2])) this.put(this.bodies, nb++, tx, yBody, cz);
-          for (const e of [-6.8, 6.8]) this.put(this.bogies, ng++, tx, this.yP - 0.72, cz + e);
+          if (i !== this.hide[0] || (c !== this.hide[1] && c !== this.hide[2])) this.put(this.bodies, nb++, i, tx, yBody, cz);
+          for (const e of [-6.8, 6.8]) this.put(this.bogies, ng++, i, tx, this.yP - 0.72, cz, e);
           // Platform-side door leaves of this car, sliding apart.
           const fx = tx - side * inOf(p) * (BODY_W / 2 + 0.025);
           for (const d of [-7.5, -2.5, 2.5, 7.5]) {
             for (const s of [-1, 1]) {
-              this.put(this.leaves, nl++, fx, this.yP + DOOR_H / 2 + 0.03, cz + d + s * (DOOR_W / 4 + st.door * (DOOR_W / 2 - 0.02)), side > 0 ? 0 : Math.PI);
+              this.put(this.leaves, nl++, i, fx, this.yP + DOOR_H / 2 + 0.03, cz, d + s * (DOOR_W / 4 + st.door * (DOOR_W / 2 - 0.02)), side > 0 ? 0 : Math.PI);
             }
           }
         }
         for (const e of [-1, 1]) {
-          const ez = st.z + e * (this.ncar * CAR * 0.5 - 0.1);
-          this.put(this.cabs, nc++, tx, yBody, ez, e > 0 ? 0 : Math.PI);
+          this.put(this.cabs, nc++, i, tx, yBody, st.z + e * (this.ncar - 1) * CAR * 0.5, e * (CAR * 0.5 - 0.1), e > 0 ? 0 : Math.PI);
         }
       }
       // Screen doors on this side: open with the train's doors (closed when no train).
       for (let c = 0; c < this.ncar; c++) {
         for (let d = 0; d < 4; d++) {
-          const lz = -p.hz + c * CAR + (d + 0.5) * (CAR / 4);
+          const lz = this.door0 + c * CAR + (d + 0.5) * (CAR / 4);
           for (const s of [-1, 1]) {
-            this.put(this.psd, np++, side * (edgeOf(p) - inOf(p) * 0.06), this.yP + 1.07, lz + s * (0.46 + st.door * 0.88));
+            this.put(this.psd, np++, i, side * (edgeOf(p) - inOf(p) * 0.06), this.yP + 1.07, lz, s * (0.46 + st.door * 0.88), 0, 2.5);
           }
         }
       }
