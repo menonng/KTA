@@ -302,6 +302,90 @@ const lampTex = () => tex(64, 128, 911, (g) => {
   g.fillStyle = '#fdfcf6';
   g.fillRect(8, 0, 48, 128);
 });
+const SANS = '"Pretendard", "Noto Sans KR", sans-serif';
+/** Shop fronts along the concourse, four of 4 x 3.3 m: fascia with the name, lit shelves behind glass (docs/brand-bible.md). */
+const frontTex = () => tex(2048, 422, 929, (g, r) => {
+  const shops: [string, string, string, string][] = [['기가커피', '#f2c230', '#3a2418', '#8a6a48'], ['버거퀸', '#5a3a26', '#f4e6cc', '#b08050'], ['GG24', '#1f7f9c', '#ffffff', '#d8dcd8'], ['CUZ', '#6d4f94', '#ffffff', '#d9d6de']];
+  shops.forEach(([name, bg, ink, shelf], i) => {
+    const x = i * 512;
+    g.fillStyle = '#2f3335';
+    g.fillRect(x, 0, 512, 422);
+    g.fillStyle = bg;
+    g.fillRect(x + 10, 12, 492, 84);
+    g.fillStyle = ink;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `bold 54px ${SANS}`;
+    g.fillText(name, x + 256, 56);
+    // inside: warm light from above, a back wall of shelves, a counter
+    const gr = g.createLinearGradient(0, 104, 0, 410);
+    gr.addColorStop(0, '#fbf1da');
+    gr.addColorStop(0.5, '#c9b48e');
+    gr.addColorStop(1, '#5e5244');
+    g.fillStyle = gr;
+    g.fillRect(x + 10, 104, 492, 306);
+    for (let q = 0; q < 4; q++) {
+      const y = 170 + q * 44;
+      g.fillStyle = shelf;
+      g.fillRect(x + 40, y, 432, 5);
+      for (let u = x + 44; u < x + 466;) {
+        const w = 6 + r() * 16, h = 14 + r() * 20;
+        g.fillStyle = `hsl(${20 + r() * 190} ${25 + r() * 30}% ${38 + r() * 38}%)`;
+        g.fillRect(u, y - h, w, h);
+        u += w + 2 + r() * 6;
+      }
+    }
+    g.fillStyle = shelf;
+    g.fillRect(x + 90, 322, 250, 88);
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.fillRect(x + 90, 322, 250, 6);
+    // glazing: mullions, a faint reflection, the open door
+    g.fillStyle = 'rgba(225,238,244,0.16)';
+    g.beginPath();
+    g.moveTo(x + 60, 410); g.lineTo(x + 210, 104); g.lineTo(x + 290, 104); g.lineTo(x + 140, 410);
+    g.fill();
+    g.fillStyle = '#24282a';
+    for (const u of [2, 128, 254, 380, 500]) g.fillRect(x + u, 98, 9, 324);
+    g.fillRect(x, 406, 512, 16);
+  });
+});
+/** Light boxes in a row over the shop fronts, eight of 3.2 x 1.9 m: the city's own (fictional) advertisers. */
+const boardTex = () => tex(2048, 608, 937, (g, r) => {
+  const ads: [string, string, string, string, string][] = [
+    ['웅성', '우리 동네 지금', '#2a6f97', '#8fd0e0', '#ffffff'], ['기가커피', '큰 잔이 기본입니다', '#e9b92c', '#f7e3a0', '#3a2418'],
+    ['하늘기별', '내일 날씨, 미리 한 줄', '#6fa9cf', '#dcebf3', '#17384c'], ['버거퀸', '새로 나온 두 겹', '#6b3f24', '#d59a58', '#fff3df'],
+    ['티마니', '찍고 갈아타기', '#1f8a78', '#b8e2d6', '#ffffff'], ['하늘결', '가을 산, 가벼운 옷', '#7a4b2c', '#d7a86a', '#ffffff'],
+    ['SQ에너지', '가까운 주유소', '#a83226', '#e8a58c', '#ffffff'], ['GG24', '새벽에도 따뜻하게', '#1b6e88', '#a9dbe6', '#ffffff'],
+  ];
+  ads.forEach(([name, line, a, b, ink], i) => {
+    const x = (i % 4) * 512, y = Math.floor(i / 4) * 304;
+    g.fillStyle = '#23272a';
+    g.fillRect(x, y, 512, 304);
+    g.save();
+    g.beginPath();
+    g.rect(x + 12, y + 12, 488, 280);
+    g.clip();
+    const gr = g.createLinearGradient(x, y, x + 512, y + 304);
+    gr.addColorStop(0, a);
+    gr.addColorStop(1, b);
+    g.fillStyle = gr;
+    g.fillRect(x, y, 512, 304);
+    for (let k = 0; k < 7; k++) {
+      g.fillStyle = `rgba(255,255,255,${0.05 + r() * 0.1})`;
+      g.beginPath();
+      g.arc(x + 280 + r() * 240, y + r() * 304, 20 + r() * 90, 0, 7);
+      g.fill();
+    }
+    g.restore();
+    g.fillStyle = ink;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.font = `bold 84px ${SANS}`;
+    g.fillText(name, x + 40, y + 128);
+    g.font = `36px ${SANS}`;
+    g.fillText(line, x + 42, y + 216);
+  });
+});
 /** The name over the head of the steps: steel letters on a grey panel, two languages. */
 const nameTex = (name: string, en: string) => lazyCanvasTexture(1024, 192, (g) => {
   const r = rng(919);
@@ -319,7 +403,7 @@ const nameTex = (name: string, en: string) => lazyCanvasTexture(1024, 192, (g) =
   g.fillText(en + ' Station', 512, 158);
 });
 
-const KEYS = ['soffit', 'column', 'lowfloor', 'edge', 'concrete', 'hall', 'band', 'tube', 'roofglass', 'sheet', 'granite', 'ripple', 'bridge', 'steel', 'head', 'lamp', 'glass', 'canopy', 'wire'] as const;
+const KEYS = ['soffit', 'column', 'lowfloor', 'edge', 'concrete', 'hall', 'band', 'tube', 'roofglass', 'sheet', 'granite', 'ripple', 'bridge', 'steel', 'head', 'lamp', 'glass', 'canopy', 'wire', 'front', 'board'] as const;
 type Key = (typeof KEYS)[number];
 const lit = (t: THREE.Texture, e: number, o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(e, e, e), ...o });
 // (what lies under a roof has a little of its own colour as glow: no light is placed there)
@@ -342,6 +426,8 @@ const MATS: Record<Key, () => THREE.Material> = {
   lamp: () => lit(lampTex(), 0.95, { roughness: 0.4 }),
   glass: () => glazing({ key: 'surface-station', tint: 0x60716f, dirt: 0.35 }),
   canopy: () => new THREE.MeshStandardMaterial({ map: roofGlassTex(), roughness: 0.3, transparent: true, opacity: 0.66, depthWrite: false, side: THREE.DoubleSide }),
+  front: () => lit(frontTex(), 0.55, { roughness: 0.3 }),
+  board: () => lit(boardTex(), 0.8, { roughness: 0.35 }),
   wire: () => new THREE.MeshStandardMaterial({ map: steelTex(), color: 0x6a645c, roughness: 0.5, metalness: 0.4 }),
 };
 
@@ -566,7 +652,23 @@ export class SurfaceStations {
       const [a, b] = [uv(W[i], W[i + 1]), uv(W[i + 2], W[i + 3])];
       const on = (q: number[]) => q[0] > hu - hx - 0.05 && q[0] < hu + hx + 0.05 && q[1] > hv0 - 0.05 && q[1] < hv1 + 0.05;
       if (on(a) && on(b)) {
-        face('band', a[0], a[1], b[0], b[1], yc, yc + BAND, 3, 3.3);
+        // shop fronts along the long side walls, as many 4 m bays as the run holds; stone for the rest
+        const sg = Math.abs(a[0] - (hu + hx)) < 0.05 ? 1 : -1;
+        const long = Math.abs(a[0] - b[0]) < 0.05 && Math.abs(Math.abs(a[0] - hu) - hx) < 0.05;
+        const v0 = Math.min(a[1], b[1]), v1 = Math.max(a[1], b[1]);
+        const n = long && !s.shut.some((d) => Math.abs(d[1] - hu) > hx - 1 && d[2] > v0 - 3 && d[2] < v1 + 3) ? Math.floor((v1 - v0 - 0.6) / 4) : 0;
+        if (!n) {
+          face('band', a[0], a[1], b[0], b[1], yc, yc + BAND, 3, 3.3);
+          continue;
+        }
+        const f0 = (v0 + v1) / 2 - n * 2, f1 = f0 + n * 4, u = a[0];
+        face('band', u, v0, u, f0, yc, yc + BAND, 3, 3.3);
+        face('band', u, f1, u, v1, yc, yc + BAND, 3, 3.3);
+        for (let k = 0; k < n; k++) {
+          const c = f0 + k * 4 + 2, i = ((Math.round(c / 4) * 7 + (sg > 0 ? 2 : 0)) % 4 + 4) % 4;
+          // (left to right as seen from the hall)
+          quad('front', [[u, c - sg * 2, yc], [u, c + sg * 2, yc], [u, c + sg * 2, yc + BAND], [u, c - sg * 2, yc + BAND]], [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]], true);
+        }
         continue;
       }
       // the footbridges' walls (glazed both sides) and the edges of what is open to the street
@@ -593,6 +695,13 @@ export class SurfaceStations {
       const u = hu + sg * hx;
       face('hall', u, hv0, u, hv1, yc + BAND, top, 6, 6);
       box('lamp', u - sg * 0.12, (hv0 + hv1) / 2, yc + BAND - 0.05, yc + BAND + 0.06, 0.16, hv1 - hv0 - 1, 2);
+      // light boxes over the shop fronts, two between columns
+      for (let v = hv0 + 4, k = 0; v + 8 < hv1; v += 8) for (const o of [2.2, 5.8]) {
+        const c = v + o, i = (k++ * 3 + (sg > 0 ? 1 : 0)) % 8, w = u - sg * 0.24, y = yc + BAND + 0.3;
+        const [a, b] = [(i % 4) / 4, 1 - Math.floor(i / 4) / 2];
+        quad('board', [[w, c - sg * 1.6, y], [w, c + sg * 1.6, y], [w, c + sg * 1.6, y + 1.9], [w, c - sg * 1.6, y + 1.9]], [[a, b - 0.5], [a + 0.25, b - 0.5], [a + 0.25, b], [a, b]], true);
+        box('steel', u - sg * 0.12, c, y - 0.05, y + 1.95, 0.2, 3.3);
+      }
       // round white columns along the walls
       for (let v = hv0 + 4; v < hv1; v += 8) {
         const [x, z] = onMap(s, u - sg * 0.1, v);
@@ -602,14 +711,14 @@ export class SurfaceStations {
         B.column.extra.push(c);
       }
     }
-    // the roof: an arc in `seg` facets, glass over the middle six, trusses every 8 m
+    // the roof: an arc in `seg` facets, glass over all but the outermost, trusses every 8 m
     const arc = (k: number, lift = 0): [number, number] => {
       const t = (k / seg) * 2 - 1;
       return [hu + t * (hx + 0.3), top + rise * (1 - t * t) + lift];
     };
     for (let k = 0; k < seg; k++) {
       const [ua, ya] = arc(k), [ub, yb] = arc(k + 1);
-      const mid = k >= 2 && k < seg - 2;
+      const mid = k >= 1 && k < seg - 1;
       const l = Math.hypot(ub - ua, yb - ya), m = mid ? 2 : 4;
       quad(mid ? 'roofglass' : 'sheet', [[ua, hv0, ya], [ub, hv0, yb], [ub, hv1, yb], [ua, hv1, ya]], [[0, 0], [l / m, 0], [l / m, (hv1 - hv0) / m], [0, (hv1 - hv0) / m]], !mid);
     }

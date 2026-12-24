@@ -618,6 +618,14 @@ pub fn route_for(name: &str, line: u8, yp: f32) -> Route {
             confidence: "low",
         };
     }
+    if let Some(r) = crate::surface_station::SURFACE.iter().find(|r| r.name == name && r.pairs.iter().any(|p| p.line == line)) {
+        return Route {
+            levels: vec![Level { y: r.yc, floor: 0, role: Role::Gate, inferred: true }, Level { y: yp, floor: 0, role: Role::Platform, inferred: false }],
+            transfer: 0,
+            source: "at ground level (surface_station.rs; the concourse's height estimated)",
+            confidence: "medium",
+        };
+    }
     let role = |c: u8| match c {
         0 => Role::Entry,
         1 => Role::Hall,
