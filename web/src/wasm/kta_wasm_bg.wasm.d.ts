@@ -153,7 +153,6 @@ export const game_stream_wade: (a: number, b: number, c: number) => number;
 export const game_street_style_box: (a: number) => [number, number];
 export const game_street_styles: (a: number) => [number, number];
 export const game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
-export const game_surface_stations: (a: number) => [number, number];
 export const game_surfaces_near: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const game_tactile: (a: number) => [number, number];
 export const game_take_fall: (a: number) => number;
