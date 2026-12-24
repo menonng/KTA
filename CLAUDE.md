@@ -249,6 +249,10 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 마포대교 남단 보도 경사로 (790, 3121)는 물 위에서 끊긴 토막으로 보입니다. 밤에 가로등이 물에 비친 빛줄기가 높은 데서 보면 물 위에 선 막대처럼 보입니다. 둔치 정점이 약 30만 개라 줄여야 합니다
 - 차를 몰아 다리를 건너는 시험과 전체 지도 시험은 하지 못했습니다(장애물 검사로 대신)
 
+### 하천 (2026-12-23, 코어 `channel.rs`, `web/src/render/streams.ts`, `web/public/data/seoul.streams.json`, 문서 (102))
+- 도림천·불광천·홍제천·안양천 17.8 km가 거리보다 낮게 파여 있고 산책로와 계단으로 걸어 내려갑니다. **타일이나 역 출구를 바꾸면 `examples/stream_dump` → `tools/world/streams_geo.py` → `examples/streamcheck <타일 폴더> seoul web/public/data/seoul.streams.json`(물길 안 건물 0) → `examples/levelwalk`를 다시 돌립니다.** 검사 도구는 하천을 기본으로 불러옵니다(`STREAMS=off`로 끔). 끄기 `?nostreams`, 디버그 `__kta.streams.stats/buildNow`
+- 남은 것: 샛강·구파발천·창릉천·난지천·안양천 하구, 다시 오르지 못하는 계단 1곳(-3581, 4827), 신도림역 임시 상자가 물길 바닥에 닿는 곳. 홍제천·불광천은 브라우저 화면으로 보지 못했습니다
+
 ### 깨지는 유리 (2026-12-10 반영분의 나머지, `web/src/play/glass.ts` `KINDS`, `render/world.ts`의 `// [glass damage]`, `audio/glass.ts`, `tools/sfx/glass.py`)
 - 유리 다섯 종류(일반 판유리·강화·접합·망입·방범 접합)가 표 하나로 강도와 깨지는 모양을 정합니다. 건물 창·상점 정면, 스크린도어, 열차 옆 창, 차 유리에 적용됐습니다. 디버그: `__kta.glass.hit/probe/samples/blast/carShot/carCrash/stats/repairAll`
 - 아직 안 깨지는 유리: 버스 정류장 지붕·스마트 쉼터, 역 안 점포·편의점 유리, 에스컬레이터 옆 유리, 근경 키트 창. 역 점포 유리는 판 등록만 하면 됩니다
