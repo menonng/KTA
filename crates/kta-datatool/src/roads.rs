@@ -1066,10 +1066,10 @@ pub fn patch_roadgaps(args: &[String]) {
     write_tiles(dir, &man_path, &man_txt, &tiles, t);
 }
 
-type Tiles = Vec<((i32, i32), String, MapData)>;
+pub type Tiles = Vec<((i32, i32), String, MapData)>;
 
 /// The tiles as they are on disk (each must read back byte for byte), the manifest and its text.
-fn read_tiles(dir: &std::path::Path, region: &str) -> (std::path::PathBuf, String, f32, Tiles) {
+pub fn read_tiles(dir: &std::path::Path, region: &str) -> (std::path::PathBuf, String, f32, Tiles) {
     let man_path = dir.parent().unwrap().join(format!("{region}.tiles.json"));
     let man_txt = std::fs::read_to_string(&man_path).expect("tiles manifest");
     let man: serde_json::Value = serde_json::from_str(&man_txt).unwrap();
@@ -1087,7 +1087,7 @@ fn read_tiles(dir: &std::path::Path, region: &str) -> (std::path::PathBuf, Strin
 }
 
 /// Writes the tiles that changed and their sizes in the manifest.
-fn write_tiles(dir: &std::path::Path, man_path: &std::path::Path, man_txt: &str, tiles: &Tiles, t: f32) {
+pub fn write_tiles(dir: &std::path::Path, man_path: &std::path::Path, man_txt: &str, tiles: &Tiles, t: f32) {
     let mut man_out = man_txt.to_string();
     let mut written = Vec::new();
     for ((ix, iz), f, m) in tiles {

@@ -2,7 +2,8 @@
 //! road off the ground. At one (x, z) there can be several floors; every question here takes the
 //! height as well, and answers for whoever is there, not for where the player happens to be.
 //! The game asks these through web/src/play/level.ts.
-use crate::geom::P2;
+use crate::geom::{closest_on_segment, dist2, point_in_polygon, P2};
+use crate::sim::BODY_R;
 use crate::subway::{Underground, ENT_OPEN_LEN, EXIT_STAIR};
 use crate::World;
 
@@ -98,6 +99,61 @@ impl World {
         let (g, n) = self.floor_under(q, f);
         // Pushed on to nothing at that height: left where it was.
         if (g - f).abs() > 1.0 { (p, f, k) } else { (q, g, n) }
+    }
+
+    /// Can one walk from the open end of street stair `i` (`Underground::exit_paths`) to the pavement:
+    /// no building's wall in its mouth, and from a step inside it a way as wide as a walker, past
+    /// everything that stands in the street, to a street's side 12 m off (or 60 m off anywhere), out of doors?
+    pub fn exit_opens(&self, i: usize) -> bool {
+        use crate::data::{road, ONEWAY};
+        const G: f32 = 0.15;
+        const FAR: f32 = 60.0;
+        let path = &self.under.exit_paths[i];
+        let o = path[0];
+        let l = dist2(o, path[1]).sqrt().max(1e-3);
+        let d = [(path[1][0] - o[0]) / l, (path[1][1] - o[1]) / l];
+        // (t: in from the open end, u: across it)
+        let at = |t: f32, u: f32| [o[0] + d[0] * t + d[1] * u, o[1] + d[1] * t - d[0] * u];
+        if (-6..=2).any(|k| { let p = at(k as f32 * G, 0.0); self.contact_at(p[0], p[1], BODY_R)[0] == crate::contact::WALL as f32 }) {
+            return false;
+        }
+        let near: Vec<(P2, P2, f32)> = (0..self.map.roads.len())
+            .filter(|&r| self.map.ext(r).layer == 0)
+            .flat_map(|r| {
+                let q = &self.map.roads[r];
+                let half = if matches!(q.kind & !ONEWAY, road::PEDESTRIAN | road::FOOTWAY) { 1.0 } else { q.width * 0.5 + 3.0 };
+                q.pts.windows(2).map(move |s| (s[0], s[1], half))
+            })
+            .filter(|s| dist2(closest_on_segment(o, s.0, s.1).0, o) < (FAR + 20.0) * (FAR + 20.0))
+            .collect();
+        let blocks: Vec<&[P2]> = self.map.buildings.iter().filter(|b| b.pts.iter().any(|&q| dist2(q, o) < 400.0 * 400.0)).map(|b| b.pts.as_slice()).collect();
+        let outdoors = |p: P2| !blocks.iter().any(|b| point_in_polygon(p, b));
+        let free = |k: (i32, i32)| {
+            let p = at(k.0 as f32 * G, k.1 as f32 * G);
+            let mut q = p;
+            self.grid.resolve(&mut q, BODY_R);
+            dist2(p, q) < 0.02 * 0.02
+        };
+        let mut seen: std::collections::HashSet<(i32, i32)> = (-4..=4).map(|u| (2, u)).filter(|&k| free(k)).collect();
+        let mut queue: std::collections::VecDeque<(i32, i32)> = seen.iter().copied().collect();
+        while let Some(k) = queue.pop_front() {
+            let p = at(k.0 as f32 * G, k.1 as f32 * G);
+            let far = dist2(p, o).sqrt();
+            if (far > FAR || far > 12.0 && near.iter().any(|s| dist2(closest_on_segment(p, s.0, s.1).0, p) < s.2 * s.2)) && outdoors(p) {
+                return true;
+            }
+            if far > FAR + 5.0 {
+                continue;
+            }
+            for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let n = (k.0 + a, k.1 + b);
+                if !seen.contains(&n) && free(n) {
+                    seen.insert(n);
+                    queue.push_back(n);
+                }
+            }
+        }
+        false
     }
 
     /// Put the player on the floor at (x, z) under height `y`, on its level (out of a car on a
