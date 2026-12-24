@@ -322,10 +322,10 @@ export class StreetAudio {
     let p = 0;
     if (Math.abs(h.y) < 3) for (let i = 0, k = 0; i < h.people && k + 1 < h.crowd.length; i++, k += 4) {
       const dx = h.crowd[k] - h.x, dz = h.crowd[k + 1] - h.z, q = dx * dx + dz * dz;
-      if (q < 1600) p += 1 / (1 + q / 100);
+      if (q < 3600) p += 1 / (1 + q / 225);
     }
     // (two passers-by are not a crowd)
-    this.crowdK += (sstep(0.8, 12, p) ** 0.7 - this.crowdK) * 0.2;
+    this.crowdK += (sstep(0.5, 8, p) ** 0.7 - this.crowdK) * 0.2;
     this.byWall = !h.under && h.rain > 0.2 && (h.roofed || this.d.wall(h.x, h.z, 2.4));
   }
 
