@@ -67,14 +67,23 @@ export interface FacadeRow {
   flags: number;
 }
 
+// The parameter rows lie in the raster's own texture, under its last line, 20 bytes a row and as
+// many rows a line as fit: the façade program reads as many textures as WebGL2 promises (16,
+// tools/checks/samplers.mjs), so a table does not get one of its own.
+export const ROW_BYTES = 20;
+/** Texel `i` (four bytes) of a surveyed building's row. */
+export const FAC_PAR = /* glsl */ `
+vec4 facPar(int row, int i) {
+  int n = int(uFacRect.w + 0.5), across = n / ${ROW_BYTES};
+  ivec2 p = ivec2((row % across) * ${ROW_BYTES} + i * 4, n + row / across);
+  return vec4(texelFetch(uFacIdx, p, 0).r, texelFetch(uFacIdx, p + ivec2(1, 0), 0).r, texelFetch(uFacIdx, p + ivec2(2, 0), 0).r, texelFetch(uFacIdx, p + ivec2(3, 0), 0).r);
+}`;
 export const FACADE_TABLE = {
   uFacIdx: { value: new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat) as THREE.Texture },
-  uFacPar: { value: new THREE.DataTexture(new Uint8Array(20), 5, 1, THREE.RGBAFormat) as THREE.Texture },
   /** x0, z0 of the raster, cell (m), cells per side (0: no table). */
   uFacRect: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
 FACADE_TABLE.uFacIdx.value.needsUpdate = true;
-FACADE_TABLE.uFacPar.value.needsUpdate = true;
 
 /** Surveyed rows by building index (the core's, as facade_cell lists it). */
 export const FACADE_ROWS = new Map<number, FacadeRow>();
@@ -208,8 +217,8 @@ export async function loadFacadeTable(game: Game, region: string, toXZ: (lat: nu
   }
   // Parameter rows (4 texels each): type, podium, crown, 1 | colour | bay, storey, window w, h |
   // accent, podium storeys | podium stone, flags (1 caps, 2 no spandrel).
-  const W = 5;
-  const par = new Uint8Array(W * 4 * 256);
+  const W = ROW_BYTES / 4, across = Math.floor(n / ROW_BYTES);
+  const par = new Uint8Array(ROW_BYTES * 256);
   for (const h of hits) {
     const e = h.e;
     const fen = FEN[e.win ?? 'punch'] ?? 0;
@@ -224,14 +233,13 @@ export async function loadFacadeTable(game: Game, region: string, toXZ: (lat: nu
     par.set([...(a ?? [0, 0, 0]), e.podiumStoreys ? Math.min(4, e.podiumStoreys) : 0], o + 12);
     par.set([...(hex(e.base) ?? [0, 0, 0]), (e.caps ? 1 : 0) | (e.noSpandrel ? 2 : 0)], o + 16);
   }
-  const ti = new THREE.DataTexture(idx, n, n, THREE.RedFormat);
+  const lines = Math.ceil((hits.length + 1) / across), all = new Uint8Array(n * (n + lines));
+  all.set(idx);
+  for (let r = 0; r <= hits.length; r++) all.set(par.subarray(r * ROW_BYTES, (r + 1) * ROW_BYTES), n * (n + Math.floor(r / across)) + (r % across) * ROW_BYTES);
+  const ti = new THREE.DataTexture(all, n, n + lines, THREE.RedFormat);
   ti.needsUpdate = true;
-  const tp = new THREE.DataTexture(par, W, 256, THREE.RGBAFormat);
-  tp.needsUpdate = true;
   FACADE_TABLE.uFacIdx.value.dispose();
-  FACADE_TABLE.uFacPar.value.dispose();
   FACADE_TABLE.uFacIdx.value = ti;
-  FACADE_TABLE.uFacPar.value = tp;
   FACADE_TABLE.uFacRect.value.set(x0, z0, cell, n);
   onReady?.();
   console.info(`facade table: ${hits.length} of ${list.length} rows matched (${n}x${n} raster, ${cell} m)`);

@@ -72,6 +72,7 @@ import { SURFACE } from './render/surface';
 import { updateVeg, vegState } from './render/seasonveg';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
 import { installLampLighting, updateLampGrid } from './render/lampgrid';
+import { SKY_ON, SKY_U, SkyField, installSkyField } from './render/skyfield';
 import { updateNightMix } from './render/nightlight';
 import { carLightsFor } from './render/carlights';
 import { fromLatLon, loadWorld, pickRegion, regionAt, routesFrom, toLatLon } from './world/world';
@@ -214,6 +215,7 @@ async function boot() {
   const resumeHere = resumeAt && (Math.abs(resumeAt.x) > 8000 || Math.abs(resumeAt.z) > 8000) ? null : resumeAt;
   // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
   installLampLighting(Q.shader >= 1);
+  installSkyField(); // 높음·최상: the sky seen from each spot, by day (render/skyfield.ts)
   installHeadBeams(Q.beams); // 높음·최상: low beams as real lights (render/headbeams.ts)
   // Renderer.
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -1944,6 +1946,19 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     else if (!stationTick(ms) && !stationOpening) setTimeout(stationPump, 0);
   };
   setTimeout(stationPump, 0);
+  // Daylight by place: the city goes to its worker a piece at a time once the game is up.
+  const skyField = SKY_ON ? new SkyField(game, renderer, scene) : null;
+  if (skyField) {
+    const it = skyField.load();
+    const pump = () => {
+      for (const end = performance.now() + Math.max(3, lastFrameMs * 0.1); ; ) {
+        if (it.next().done) return;
+        if (performance.now() > end) break;
+      }
+      setTimeout(pump, 10);
+    };
+    setTimeout(pump, 1500);
+  }
   // The tier was picked from the graphics card: say so once per tier, with where to change it.
   if (autoQuality && Q.id !== 'high') {
     const why = autoQuality.why;
@@ -1958,6 +1973,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   }
 
   const api = {
+    /** Debug: the street light grid (render/skyfield.ts): state(), settle(), off. */
+    sky: skyField,
+    skyU: SKY_U,
     scene,
     /** Work left out for the same picture, each with its switch (render/savings.ts). */
     saving: SAVING,
@@ -3276,6 +3294,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     env.setTime(hours);
     updateNightMix(hours); // lit windows and open shops by the hour (render/nightlight.ts)
     env.follow(px, pz);
+    skyField?.update(dt, px, pz, env, !riding && !bm.inside);
     mark('env');
     play.sheltered = riding;
     play.inMarket = !!bm.inside;

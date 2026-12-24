@@ -157,13 +157,18 @@ type OBC = (shader: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRend
 // gets that wrapper, which calls the old function, not itself.
 const inner = new WeakMap<THREE.Material, OBC>();
 const outer = new WeakMap<OBC, OBC>();
+/** Other uniforms every material is to have (render/skyfield.ts): called as its program is made. */
+export const materialUniforms: ((m: THREE.Material, uniforms: Record<string, THREE.IUniform>) => void)[] = [];
 const NOOP: OBC = THREE.Material.prototype.onBeforeCompile as OBC;
 function wrap(fn: OBC): OBC {
   let w = outer.get(fn);
   if (!w) {
     w = function (this: unknown, shader, r) {
       const p = shader as unknown as { uniforms: Record<string, THREE.IUniform>; index0AttributeName?: string; morphTargets?: boolean };
-      if (p.uniforms) Object.assign(p.uniforms, TERRAIN_U);
+      if (p.uniforms) {
+        Object.assign(p.uniforms, TERRAIN_U);
+        for (const f of materialUniforms) f(this as THREE.Material, p.uniforms);
+      }
       if (p.index0AttributeName === undefined && !p.morphTargets) p.index0AttributeName = 'position';
       fn.call(this, shader, r);
     };
@@ -415,6 +420,14 @@ export function setTerrain(d: TerrainData) {
   on = true;
   fieldNo++;
   // The core gets the same field (building pads, roofs): see main.ts.
+}
+
+/** The field for the light grid's worker (T per point; null on flat land). */
+export function terrainForSky() {
+  if (!on) return null;
+  const t = new Float32Array(NX * NZ);
+  for (let k = 0; k < t.length; k++) t[k] = F[k * 4];
+  return { x0: X0, z0: Z0, step: STEP, nx: NX, nz: NZ, t };
 }
 
 /** The field as the core takes it: [x0, z0, step, nx, nz] and T per point. */

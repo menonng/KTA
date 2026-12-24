@@ -8,6 +8,7 @@ import { GpuTimer } from './gputimer';
 import { FAR_ON, farMatrix } from './farshadow';
 import { SAVING } from './savings';
 import { Q } from '../settings';
+import { SKY_U } from './skyfield';
 import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
 import { frameNoise } from './ultramat';
 import { lampStrength, nearestLamps } from './lampgrid';
@@ -669,7 +670,7 @@ export class Post {
       fragmentShader: ULTRA.gtao ? gtaoFs : aoFs,
       uniforms: {
         tDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uProjInv: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uKernel: { value: kernel }, uRadius: { value: ULTRA.gtao ? 1.0 : 0.75 },
-        uFrame: { value: 0 }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uContact: { value: 0 },
+        uFrame: { value: 0 }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uContact: { value: 0 }, uFarGap: { value: 2.5 },
       },
       depthTest: false,
       depthWrite: false,
@@ -918,6 +919,7 @@ export class Post {
       au.uTexel.value.set(1 / this.scene.width, 1 / this.scene.height);
       if (ULTRA.gtao) {
         au.uFrame.value = this.frameNo;
+        au.uFarGap.value = 2.5 - SKY_U.ktaSkyF.value.z; // (by day the light grid has the wide gaps: render/skyfield.ts)
         au.uContact.value = ULTRA.contact && sunK > 0.02 ? 1 : 0;
         if (sun) au.uSunV.value.subVectors(sun.position, sun.target.position).normalize().transformDirection(cam.matrixWorldInverse);
         const bu = this.aoBlurMat.uniforms;

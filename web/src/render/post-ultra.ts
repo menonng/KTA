@@ -220,6 +220,7 @@ uniform mat4 uProj;
 uniform mat4 uProjInv;
 uniform vec2 uTexel;
 uniform float uRadius;
+uniform float uFarGap; // how much wider the search gets with distance (the street light grid takes the wide gaps)
 uniform float uFrame;
 uniform vec3 uSunV;
 uniform float uContact;
@@ -247,7 +248,7 @@ void main() {
   vec3 dy = abs(pu.z - p.z) < abs(p.z - pd.z) ? pu - p : p - pd;
   vec3 n = normalize(cross(dx, dy));
   vec3 V = normalize(-p);
-  float rad = uRadius * clamp(-p.z / 6.0, 0.6, 2.5);
+  float rad = uRadius * clamp(-p.z / 6.0, 0.6, uFarGap);
   vec2 sr = vec2(uProj[0][0], uProj[1][1]) * rad / -p.z * 0.5;
   // Rotation from a 4x4 interleaved pattern (the blur averages it) turned a little every frame (TAA averages that).
   vec2 cell4 = mod(floor(gl_FragCoord.xy), 4.0);

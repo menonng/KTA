@@ -11,7 +11,7 @@ import { RIVER, RIVER_LIB } from './riverground';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { TextureSet } from './textures';
-import { FACADE_TABLE } from './facadetable';
+import { FAC_PAR, FACADE_TABLE } from './facadetable';
 import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
 import { NATURAL_NIGHT, SPILL_NATURAL } from './nightlook';
@@ -377,11 +377,11 @@ if (uFacRect.w > 0.0) {
   if (tq.x >= 0.0 && tq.y >= 0.0 && tq.x < uFacRect.w && tq.y < uFacRect.w) {
     int row = int(texelFetch(uFacIdx, ivec2(tq), 0).r * 255.0 + 0.5);
     if (row > 0) {
-      fP0 = texelFetch(uFacPar, ivec2(0, row), 0);
-      fP1 = texelFetch(uFacPar, ivec2(1, row), 0);
-      fP2 = texelFetch(uFacPar, ivec2(2, row), 0);
-      fP3 = texelFetch(uFacPar, ivec2(3, row), 0);
-      fP4 = texelFetch(uFacPar, ivec2(4, row), 0);
+      fP0 = facPar(row, 0);
+      fP1 = facPar(row, 1);
+      fP2 = facPar(row, 2);
+      fP3 = facPar(row, 3);
+      fP4 = facPar(row, 4);
       fType = floor(fP0.r * 255.0 + 0.5);
     }
   }
@@ -2063,7 +2063,6 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.uniforms.uSnow = SURFACE.uSnow;
     s.uniforms.uKitRing = KIT_RING;
     s.uniforms.uFacIdx = FACADE_TABLE.uFacIdx;
-    s.uniforms.uFacPar = FACADE_TABLE.uFacPar;
     s.uniforms.uFacRect = FACADE_TABLE.uFacRect;
     Object.assign(s.uniforms, FACADE_GLASS); // breakable glass (render/glassfx.ts)
     Object.assign(s.uniforms, OPENINGS); // fronts of the shops one walks into (render/openings.ts)
@@ -2076,7 +2075,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform vec4 uFacRect;\n${FAC_PAR}\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad, vWN)) discard;\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
