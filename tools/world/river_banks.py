@@ -16,6 +16,11 @@ Only points inside the zone itself hold nothing. They are made anew:
                  the zone; a road across the water runs straight from bank to bank; where neither
                  reaches, GEDTM30 (CC BY 4.0), moved by its median offset from the recovered shore,
                  counts a little. The ring road of 여의도 has a level of its own (LEVEE).
+  steep places   a main road or ramp on the ground within EASE_IN m of the river that would climb more
+                 than EASE (a lesser street: than the contours say, EASE_3 at most) gets the nearest
+                 profile that does not, and the land beside it is drawn to it. Where a hill's contours
+                 run on over the carriageway at its foot, the road takes the level of its lower side:
+                 it stands in a cut.
   the bank       between a raised road and the park or the water the land falls within one or two
                  grid cells: on the river's side of the road.
 
@@ -64,6 +69,8 @@ RAMP = 0.08  # down from a levee road into a park
 BESIDE = 10.0  # roads with no more than this between them lie on one level (m)
 LEVEL_NEAR, LEVEL_FAR = 100.0, 150.0  # roads level the land up to here from the zone, and not at all from there (m)
 RIVER_REACH = 12.0
+EASE, EASE_3 = 0.055, 0.08
+EASE_IN = 260.0
 WATER_TOP = 6.4  # no higher over the water: above it the water could not be kept level (m)
 # Roads that make the land: motorway .. tertiary and ramps. Smaller ones in a park lie in the park.
 MAKES_LAND = {1, 2, 3, 8}
@@ -72,7 +79,7 @@ PAVEMENT = {1: 4.0, 2: 3.2, 3: 2.6, 8: 0.7}
 # 윤중제: 15.5 m (서울신문 2013-10-25) or 16 m (서울미래유산 2016-10-26); the recovered land gives
 # 15.1-16.9 m, median 15.6, along it. Metres above the sea.
 LEVEE = {'여의동로': 15.7, '여의서로': 15.7}
-WEIGHT = dict(road=3.0, land=1.0, zero=1.0, fill=0.05, smooth=0.12)
+WEIGHT = dict(road=3.0, across=3.0, land=1.0, zero=1.0, fill=0.05, smooth=0.12)
 
 
 class Grid:
@@ -106,6 +113,119 @@ def dense(p, step):
             out.append(a + (b - a) * k / n)
             own.append(k == n)
     return np.array(out), np.array(own)
+
+
+def ease(g, t, land, d, doc):
+    """The steep places of the main roads, on the finished field t (changed in place)."""
+    ids, px, pz, half, lim, edges, runs = {}, [], [], [], [], [], []
+    for r in doc['roads']:
+        if r['k'] not in MAKES_LAND:
+            continue
+        q, own = dense(r['p'], STEP_ROAD)
+        if len(q) < 2 or g.at(d, q[:, 0], q[:, 1]).min() > EASE_IN + 100:
+            continue
+        # on the ground: not where a deck or a dip has a height of its own; a river bridge counts
+        # as far as the land carries it
+        o = [0]
+        for a, b in zip(r['p'][:-1], r['p'][1:]):
+            o += [o[-1] + max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / STEP_ROAD))]
+        y = np.interp(np.arange(len(q)), o, np.abs(r['y']))
+        z = g.at(t, q[:, 0], q[:, 1])
+        ok = (y < 0.3) & (g.at(d, q[:, 0], q[:, 1]) > 0)
+        if r['f'] & (RIVER | BRIDGE | MOTORROAD) == RIVER | BRIDGE:
+            ok &= z > 1.0
+        u = np.gradient(q, axis=0)
+        u /= np.hypot(u[:, 0], u[:, 1])[:, None] + 1e-9
+        h = r['w'] / 2 + PAVEMENT[r['k']]
+        ll = np.where(np.isfinite(land), land, 0.0)
+        zl = g.at(ll, q[:, 0], q[:, 1])
+        n = []
+        for i in range(len(q)):
+            if not ok[i]:
+                n.append(-1)
+                continue
+            kk = (round(q[i, 0] * 4), round(q[i, 1] * 4)) if own[i] else None
+            if kk is None or kk not in ids:
+                e = 15.0 * np.array([-u[i, 1], u[i, 0]])
+                s1, s0 = float(g.at(t, *(q[i] + e))), float(g.at(t, *(q[i] - e)))
+                b = min(s0, s1) if abs(s1 - s0) > 0.12 * 30 else float(z[i])
+                j0, j1 = max(0, i - 1), min(len(q) - 1, i + 1)
+                gl = abs(zl[j1] - zl[j0]) / max(1.0, np.hypot(*(q[j1] - q[j0])))
+                px.append(q[i, 0]), pz.append(q[i, 1]), half.append(h)
+                lim.append((b, float(np.clip(gl, EASE, EASE_3)) if r['k'] == 3 else EASE))
+                if kk is not None:
+                    ids[kk] = len(px) - 1
+                n.append(len(px) - 1)
+            else:
+                n.append(ids[kk])
+                half[ids[kk]] = max(half[ids[kk]], h)
+        for i in range(1, len(n)):
+            if n[i] >= 0 and n[i - 1] >= 0 and n[i] != n[i - 1]:
+                edges.append((n[i - 1], n[i], float(np.hypot(*(q[i] - q[i - 1])))))
+        runs.append((n, u, h, r))
+    b = np.array([v[0] for v in lim])
+    # (and carriageways side by side on one level)
+    P, hh = np.stack([px, pz], 1), np.array(half)
+    lt = np.array([v[1] for v in lim])
+    e = [(i, j, max(lt[i], lt[j]) * l) for i, j, l in edges]
+    for i, j in cKDTree(P).query_pairs(BESIDE + 2 * hh.max(), output_type='ndarray'):
+        l = float(np.hypot(*(P[i] - P[j])))
+        if l < hh[i] + hh[j] + BESIDE:
+            e.append((i, j, 0.03 * l))
+    ei, ej, el = np.array([v[0] for v in e]), np.array([v[1] for v in e]), np.array([v[2] for v in e])
+    # The nearest profile: whatever climbs too much gives way at both ends, again and again; the land
+    # further inland is as it was, so nothing of a hill is carried away from the river.
+    # (a little further where the road lies in the side of a hill, 공항대로 under 용왕산)
+    z0, dd = g.at(t, P[:, 0], P[:, 1]), g.at(d, P[:, 0], P[:, 1])
+    free = (dd < EASE_IN) | (dd < EASE_IN + 100) & (b < z0 - 0.5)
+    level = np.where(free, b, z0)
+    ni, nj = free[ei].astype(float), free[ej].astype(float)
+    share = np.maximum(ni + nj, 1)
+    for _ in range(4000):
+        dz = level[ej] - level[ei]
+        over = np.sign(dz) * np.maximum(np.abs(dz) - el, 0)
+        if (np.abs(over) * np.minimum(ni + nj, 1)).max() < 0.02:
+            break
+        hit = over != 0
+        m = np.bincount(ei[hit], (over * ni / share)[hit], len(b)) - np.bincount(ej[hit], (over * nj / share)[hit], len(b))
+        c = np.bincount(ei[hit], minlength=len(b)) + np.bincount(ej[hit], minlength=len(b))
+        level += 1.5 * m / np.maximum(c, 1)
+    now = g.at(t, np.array(px), np.array(pz))
+    off = np.abs(level - now) > 0.15
+    # with some of the road before and after
+    for _ in range(3):
+        o2 = off.copy()
+        for i, j, _l in edges:
+            o2[i] |= off[j]
+            o2[j] |= off[i]
+        off = o2
+    sx, sz, sv, so = [], [], [], []
+    for n, u, h, r in runs:
+        for i, k in enumerate(n):
+            if k >= 0:
+                for o in np.linspace(-h, h, max(3, 2 * math.ceil(h / 5) + 1)):
+                    sx.append(px[k] - u[i, 1] * o), sz.append(pz[k] + u[i, 0] * o), sv.append(level[k] if off[k] else now[k]), so.append(off[k])
+    if not any(so):
+        return
+    sx, sz, sv, so = np.array(sx), np.array(sz), np.array(sv), np.array(so)
+    X, Z = np.meshgrid(g.x0 + np.arange(g.nx) * g.step, g.z0 + np.arange(g.nz) * g.step)
+    near = cKDTree(np.stack([sx, sz], 1)[so]).query(np.stack([X.ravel(), Z.ravel()], 1), distance_upper_bound=26.0)[0]
+    free = np.nonzero(np.isfinite(near))[0]
+    num = np.full(g.nx * g.nz, -1)
+    num[free] = np.arange(len(free))
+    k, w = g.cell(sx, sz)
+    f = num[k]
+    k, w, sv = (q[(f >= 0).any(1)] for q in (k, w, sv))
+    f = num[k]
+    v = sv - np.where(f < 0, t.ravel()[k] * w, 0).sum(-1)
+    row = np.repeat(np.arange(len(sv))[:, None], 4, 1)
+    A = sparse.coo_matrix((w[f >= 0], (row[f >= 0], f[f >= 0])), (len(sv), len(free))).tocsr()
+    was = t.ravel()[free]
+    hold = 0.02
+    new = spsolve((A.T @ A + hold * sparse.identity(len(free))).tocsc(), A.T @ v + hold * was)
+    t.ravel()[free] = np.maximum(new, 0.0)
+    m = np.abs(new - was)
+    print(f'steep places eased: {off.sum()} road points, {(m > 0.3).sum()} grid points by more than 0.3 m, at most {m.max():.1f} m')
 
 
 def main():
@@ -348,6 +468,29 @@ def main():
     keep = near > 0.01
     rows_of(k[keep], w[keep], sv[keep], (WEIGHT['road'] / cnt[inv] * near)[keep])
 
+    # Under a bridge the land may fall along it, not across: the screen bends the deck with the land,
+    # and one edge of it would hang lower than the other.
+    ax, az, bx_, bz_, aw = [], [], [], [], []
+    for r in doc['roads']:
+        if r['k'] not in MAKES_LAND or not r['f'] & BRIDGE:
+            continue
+        q, _ = dense(r['p'], STEP_ROAD)
+        near = np.clip((LEVEL_FAR - g.at(d, q[:, 0], q[:, 1])) / (LEVEL_FAR - LEVEL_NEAR), 0, 1)
+        if near.max() <= 0.01 or len(q) < 2:
+            continue
+        t = np.gradient(q, axis=0)
+        t /= np.hypot(t[:, 0], t[:, 1])[:, None] + 1e-9
+        nrm = np.stack([-t[:, 1], t[:, 0]], 1)
+        half = r['w'] / 2 + PAVEMENT[r['k']] * bool(r['f'] & RIVER)
+        for o in (-half, -half / 2, half / 2, half):
+            e = q + nrm * o
+            ax.append(q[:, 0]), az.append(q[:, 1]), bx_.append(e[:, 0]), bz_.append(e[:, 1]), aw.append(near)
+    aw = np.concatenate(aw)
+    keep = aw > 0.01
+    k0, w0 = g.cell(np.concatenate(ax)[keep], np.concatenate(az)[keep])
+    k1, w1 = g.cell(np.concatenate(bx_)[keep], np.concatenate(bz_)[keep])
+    rows_of(np.concatenate([k0, k1], 1), np.concatenate([w0, -w1], 1), np.zeros(keep.sum()), WEIGHT['across'] * aw[keep])
+
     corridor = ndimage.binary_closing(corridor, iterations=2) | corridor
     room = ndimage.distance_transform_edt(~corridor) * c
     j4, i4 = np.nonzero(zone4 & (room > CLEAR))
@@ -374,6 +517,7 @@ def main():
     sol = spsolve((A.T @ A + 1e-6 * sparse.identity(m)).tocsc(), A.T @ b)
     t = np.where(np.isfinite(land), land, 0.0)
     t[free] = np.maximum(sol, 0.0)
+    ease(g, t, land, d, doc)
 
     q = np.clip(np.round(t / g.unit), 0, 65535).astype('<u2')
     river = sdf(X, Z) > -RIVER_REACH

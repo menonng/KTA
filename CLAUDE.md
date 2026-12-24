@@ -242,7 +242,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 
 ### 한강 (2026-12-10 반영분의 나머지, `web/src/render/hanriver.ts`, `hantex.ts`, `riverground.ts`, `tools/world/river_geo.py`, `web/public/data/seoul.river*.{json,png}`)
 - 물길(물 높이 -8.5 m)·둔치·한강공원 잔디·섬·다리(도로 다리, 당산철교, 한강철교)가 첫 화면 뒤에 지어집니다. 걸어서 물 위에 있게 되면 가장 가까운 둔치로 옮겨집니다. 다리는 건널 수 있습니다
-- 높이가 실제와 다릅니다. 코어 땅 높이가 하나라 공원이 거리 높이에 있고 상판 밑 여유가 약 6 m입니다(실제 10 m 넘음). 물가 계단은 보이기만 합니다
+- 강을 건너는 도로 다리는 한강공원 위에서 둑이 아니라 교각으로 섭니다(2026-12-24, 코어 `riverdeck.rs`, 화면 `render/riverdecks.ts`·`hanriver.ts`, 문서 (103)). 땅은 공원 높이 그대로이고 상판 높이는 코어가 정하며(`Levels`, 상판은 옆으로 수평), 그 다리에서 이어지는 접속 고가·램프도 함께 풉니다. **강 다리의 상판은 `overpass.ts`가 아니라 `hanriver.ts`가 그립니다.** 그 위에 서는 것은 `onDeck(x, z, pad, except, at)`에 발 높이를 줍니다. 교각은 `river_piers()`, 다리 목록은 `river_decks()`입니다. 검사 `LAND=web/public/data/seoul.terrain.bin examples/riverdecks`(어긋난 이음매와 모자란 여유가 0이어야 함). 물가 계단은 보이기만 합니다
 - 짓지 않은 것: 서강·양화·한강·동작대교의 아치, 잠수교와 분수, 한강철교의 나머지 선로 3개, 샛강의 물. 수영·보트·차가 물에 빠지는 처리는 2026-12-11에 들어왔습니다(아래 '자유도 A')
 - 마포대교 남단 보도 경사로 (790, 3121)는 물 위에서 끊긴 토막으로 보입니다. 밤에 가로등이 물에 비친 빛줄기가 높은 데서 보면 물 위에 선 막대처럼 보입니다. 둔치 정점이 약 30만 개라 줄여야 합니다
 - 차를 몰아 다리를 건너는 시험과 전체 지도 시험은 하지 못했습니다(장애물 검사로 대신)
@@ -397,7 +397,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 긴 변(xz 8 m 넘고 T가 직선에서 2 cm 넘게 벗어나는 변)은 장면에 더해질 때 자동으로 나눕니다(`Object3D.add` 훅, 첫 40프레임 뒤에는 프레임당 6 ms). 움직이는 것·인스턴스·스킨·받침 메시는 나누지 않으니, 크고 평평한 것을 행렬로 옮겨 그리면 직접 `splitLong`을 부릅니다
 - 높이 자료는 국토지리정보원 1:5,000 수치지형도의 등고선(N3L_F001)·표고점(N3P_F002)입니다(2026-12-17 사용자 제공, 새 판 R21과 옛 판 2015001 두 벌, 문서 (57)). 등고선이 닿지 않는 한강 물 위와 서울 밖 일부만 GEDTM30(CC BY 4.0)으로 채웁니다. 공공누리 유형은 확인하지 못했습니다(`docs/licenses.md`)
 - 다시 만들기(원자료 SHP·10 m 격자는 커밋 금지): `python3 -I tools/world/contour_dem.py <출력 접두어> --like <GEDTM30 10 m json> --new <새 판 폴더> --old <옛 판 폴더> --fill <GEDTM30 접두어>`(약 11분, scipy·pyshp·pyproj 필요) → `python3 -I tools/world/terrain_geo.py web/public/data seoul <출력 접두어>`(기준 높이 기본 9.6 m). 원본 좌표는 EPSG:5174(Bessel)이고 PROJ로 WGS 84로 옮깁니다. 끄기 `?flat`, 디버그 `__kta.terrain.T/W/slope/split/near/hide`
-- 한강 가(2026-12-23, `tools/world/river_banks.py`, 문서 (103)): 강에서 220 m 안을 0으로 누르던 것을 되돌렸습니다. 0은 물과 한강공원뿐이고, 강변북로·올림픽대로·여의도 윤중로(해발 15.7 m)와 다리가 땅을 정합니다. **`terrain_geo.py`는 이제 `--out <land.bin>`으로 내고, 위의 `--patch-railland`(land.bin에) → `examples/landways` → `river_banks.py lay` 순서로 `seoul.terrain.bin`을 만듭니다**(`lay` 뒤에 `--patch-railland`를 돌리면 다리 끝이 깎입니다). 강변의 도로·타일·`seoul.riversdf.png`를 바꾸면 `landways`와 `lay`를 다시 돌립니다. `terrain.bin` 끝의 'RIVR' 비트는 들어 올린 다리 밑에서 물을 제 높이에 두는 표시이고 코어는 읽지 않습니다. 다리 길의 T는 6.4 m를 넘기지 않습니다(물 높이를 되돌릴 수 있는 한도 6.5 m)
+- 한강 가(2026-12-23, `tools/world/river_banks.py`, 문서 (103)): 강에서 220 m 안을 0으로 누르던 것을 되돌렸습니다. 0은 물과 한강공원뿐이고, 강변북로·올림픽대로·여의도 윤중로(해발 15.7 m)와 다리가 땅을 정합니다. **`terrain_geo.py`는 이제 `--out <land.bin>`으로 내고, 위의 `--patch-railland`(land.bin에) → `examples/landways` → `river_banks.py lay` 순서로 `seoul.terrain.bin`을 만듭니다**(`lay` 뒤에 `--patch-railland`를 돌리면 다리 끝이 깎입니다). 강변의 도로·타일·`seoul.riversdf.png`를 바꾸면 `landways`와 `lay`를 다시 돌립니다. `lay`는 강 가까운 간선의 가파른 곳도 고릅니다(`ease`, 간선 5.5 %·3차로급 8 %까지). `terrain.bin` 끝의 'RIVR' 비트는 들어 올린 다리 밑에서 물을 제 높이에 두는 표시이고 코어는 읽지 않습니다. 다리 길의 T는 6.4 m를 넘기지 않습니다(물 높이를 되돌릴 수 있는 한도 6.5 m)
 - 한계: 물리가 평평해서 축대·절벽 같은 끊긴 높이가 없고 계단길은 경사로로 걸립니다. 비탈에서 건물 오르막 뒤쪽은 최대 1 m쯤 땅에 묻히고 큰 건물 밑 기초 벽은 20 m를 넘기도 합니다. 움푹한 길 밑의 역은 길을 따라 기웁니다. 언덕 위 대합실은 띠 안에서 최대 2배까지 높아질 수 있습니다. 실제 GPU 프레임 시간은 재지 못했습니다
 
 ### 북아현동 시범 구역 (2026-12-17, 코어 `hill.rs`, `web/src/render/hillside.ts`·`hilltex.ts`, `web/public/data/seoul.hillside.json`, `tools/compare/`, 문서 (52))
