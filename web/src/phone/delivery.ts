@@ -10,6 +10,7 @@ import type { Game } from '../wasm/kta_wasm';
 import type { Lane } from '../render/traffic';
 import type { PhoneApp } from './phone';
 import { dongAt } from '../sim/dongs';
+import { level } from '../play/level';
 
 export interface DeliveryShop { x: number; z: number; yaw: number; name: string; cat: string }
 
@@ -254,7 +255,7 @@ export class Delivery implements PhoneApp {
     this.marker.visible = true;
     this.marker.position.set(tx, this.d.game.ground_y(tx, tz), tz);
     this.marker.children[1].scale.setScalar(1 + 0.08 * Math.sin(this.clock * 4));
-    const near = py > -2 && Math.hypot(px - tx, pz - tz) < 2.6;
+    const near = level.same(py, 0) && level.street && Math.hypot(px - tx, pz - tz) < 2.6;
     if (j.stage === 'pickup') {
       this.line.textContent = `달려요 · ${j.o.shop} 픽업 ${Math.round(Math.hypot(px - tx, pz - tz))}m`;
       if (near) {

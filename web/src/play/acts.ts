@@ -13,6 +13,7 @@ import type { Game } from '../wasm/kta_wasm.js';
 import type { Play } from './play';
 import type { Glass } from './glass';
 import type { Climb } from './climb';
+import { level } from './level';
 import type { Throws, Pickups } from './throw';
 import type { Grab } from './grab';
 import type { Sit } from './sit';
@@ -195,7 +196,7 @@ export function acts(d: ActsDeps) {
         return true;
       }
       if (grab?.near(pv)) return true;
-      if (!game.underground() && taxi?.hail(pv[0], pv[2])) return true;
+      if (level.street && taxi?.hail(pv[0], pv[2])) return true;
       return false;
     },
     /** Left click (true: taken): throw, shove the one held, nothing from the back seat. */

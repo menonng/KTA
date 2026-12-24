@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Play } from './play';
+import { level } from './level';
 import { CAR_HALF, type CarInst, type Traffic } from '../render/traffic';
 import { JobLine, glow, paint, toLocal, won, wrap } from './jobkit';
 import { records } from './jobrecords';
@@ -470,7 +471,7 @@ export class Races {
       }
     }
     const l = this.near;
-    if (!l || pv[1] < -2 || this.quiet) {
+    if (!l || !level.same(pv[1], 0, 4) || this.quiet) {
       if (this.startArch) this.startArch.group.visible = false;
       if (this.at) this.leaveStart();
       return;
