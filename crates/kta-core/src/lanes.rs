@@ -423,7 +423,18 @@ fn line(o: &mut Out, w: &Walk, off: f32, s0: f32, s1: f32, width: f32, l1: f32, 
     let mut s = s0;
     while s < s1 - 0.2 {
         let solid = l2 <= 0.0 || s >= solid_from;
-        let len = if solid { (s1 - s).min(4.0) } else { l1.min(s1 - s) };
+        let mut len = if solid { (s1 - s).min(4.0) } else { l1.min(s1 - s) };
+        if solid {
+            // (at a gentle bend only a short piece across the corner: a long one cuts it, off the
+            // asphalt; round a sharp one the offset line does not follow on)
+            let k = w.cum.partition_point(|&c| c <= s + 0.45);
+            if k + 1 < w.cum.len() && w.cum[k] < s + len {
+                let ((_, a), (_, b)) = (w.at(w.cum[k] - 0.05), w.at(w.cum[k] + 0.05));
+                if (0.08..0.42).contains(&(a[0] * b[1] - a[1] * b[0]).abs()) && a[0] * b[0] + a[1] * b[1] > 0.0 {
+                    len = if w.cum[k] - 0.5 - s > 0.3 { w.cum[k] - 0.5 - s } else { (w.cum[k] + 0.5 - s).min(len) };
+                }
+            }
+        }
         // laid between its two ends, so it turns with a bend instead of stepping at the vertex
         let (mut a, t, y0) = w.off(s, off);
         let (mut b, u, y1) = w.off(s + len, off);
@@ -538,7 +549,9 @@ fn cuts(m: &MapData, net: &Net, i: usize, w: &Walk, cross: &Crossings) -> Vec<Cu
             }
             // inside one signalised junction: nothing between its vertices
             let next = if ahead { forks.get(q + 1) } else { q.checked_sub(1).map(|q| &forks[q]) };
-            if let Some(n) = next.filter(|n| (n.1 - s).abs() < 45.0 && site.is_some() && n.2 == site) {
+            // (nor between the two carriageways of a street this one runs onto behind a crossing)
+            let twin = |n: &&(usize, f32, Option<f32>)| (n.1 - s).abs() < 16.0 && done.contains(&(n.0, ahead));
+            if let Some(n) = next.filter(|n| (n.1 - s).abs() < 45.0 && site.is_some() && n.2 == site || twin(n)) {
                 out.push(Cut { a: s.min(n.1), b: s.max(n.1), stop: [None, None] });
                 continue;
             }
