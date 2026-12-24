@@ -17,7 +17,8 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { Q } from '../settings';
 import { SURFACE } from './surface';
-import { rippleTexture } from './hantex';
+import { rippleSteps } from './hantex';
+import type { SkyUniforms } from './world';
 import { VEG, VEG_HEAD, WORLD_VARYING, vegGround } from './seasonveg';
 import { L, LAYERS, RELIEF, TILE } from './streampaint';
 import { cardWood, nearWood, woodKit, type WoodTree } from './streamtrees';
@@ -138,8 +139,53 @@ class Buf {
   }
 }
 
-/** Cards and flat sheets: position, normal, uv. */
+/** The brook's surface: ripples of two sizes drifting with the flow (uv: across and along, 5 m a
+ *  tile), the sky and the banks mirrored in it the more the flatter one looks, and the bed through
+ *  it from above. The vertex colour is how much sky is over the water (little under a bridge). */
+function waterMaterial(ripple: THREE.Texture, sky: SkyUniforms) {
+  const m = new THREE.MeshStandardMaterial({ color: 0x4a4b36, roughness: 0.09, metalness: 0, normalMap: ripple, transparent: true, opacity: 0.8, vertexColors: true });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTime = SURFACE.uTime;
+    s.uniforms.uTop = sky.uTop;
+    s.uniforms.uHorizon = sky.uHorizon;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nvarying vec3 vWW;')
+      .replace(
+        '#include <normal_fragment_maps>',
+        `vec2 kQ = vNormalMapUv;
+        // (a wide slow sample bends the crests' lines and lays ruffled and slick lanes along the flow)
+        vec2 kLane = texture2D(normalMap, kQ * vec2(0.17, 0.05) + uTime * vec2(0.001, -0.004)).xy * 2.0 - 1.0;
+        vec2 kG = (texture2D(normalMap, kQ * vec2(0.8, 0.5) + kLane * 0.12 + uTime * vec2(0.003, -0.024)).xy * 2.0 - 1.0) * 0.5
+          + (texture2D(normalMap, kQ * vec2(2.1, 1.5) + kLane * 0.2 + uTime * vec2(-0.004, -0.061)).xy * 2.0 - 1.0) * 0.4;
+        kG *= clamp(0.55 + 3.0 * kLane.x, 0.15, 1.1);
+        normal = normalize(tbn * vec3(kG * 0.42, 1.0));`,
+      )
+      // (the room's own mirror image is given below: the sky's map has the dark ground in it)
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= 0.0;\n#endif')
+      .replace(
+        '#include <opaque_fragment>',
+        `{
+          vec3 kV = normalize(ktaCam - vWW), kN = inverseTransformDirection(normal, viewMatrix);
+          float kF = 0.03 + 0.97 * pow(1.0 - clamp(dot(kN, kV), 0.0, 1.0), 4.0);
+          float kUp = abs(reflect(-kV, kN).y);
+          vec3 kSky = mix(uHorizon, uTop, pow(kUp, 0.55));
+          // the reeds and trees of the far bank stand in the lowest rays, broken up by the ripples
+          float kBank = 0.7 * (1.0 - smoothstep(0.06, 0.3, kUp + kLane.y * 0.35));
+          kSky = mix(kSky, uHorizon * vec3(0.32, 0.31, 0.17), kBank);
+          outgoingLight = mix(outgoingLight, kSky * 0.72 * vColor.r, kF);
+          diffuseColor.a = mix(diffuseColor.a, 1.0, kF);
+        }
+        #include <opaque_fragment>`,
+      );
+  };
+  m.customProgramCacheKey = () => 'stream-water';
+  return m;
+}
+
+/** Cards and flat sheets: position, normal, uv (and a colour a vertex, where one is given). */
 class Sheet {
+  col: number[] = [];
   pos: number[] = [];
   nrm: number[] = [];
   uv: number[] = [];
@@ -153,7 +199,8 @@ class Sheet {
   }
   *build(): Generator<void, THREE.BufferGeometry> {
     const g = new THREE.BufferGeometry();
-    for (const [n, a, k] of [['position', this.pos, 3], ['normal', this.nrm, 3], ['uv', this.uv, 2]] as [string, number[], number][]) {
+    for (const [n, a, k] of [['position', this.pos, 3], ['normal', this.nrm, 3], ['uv', this.uv, 2], ['color', this.col, 3]] as [string, number[], number][]) {
+      if (!a.length) continue;
       g.setAttribute(n, new THREE.Float32BufferAttribute(a, k));
       yield;
     }
@@ -186,7 +233,7 @@ export class Streams {
   private ready = false;
   private railCols: number[] = [];
 
-  constructor(private game: Game, flat: number[], names: string[], private compile?: (o: THREE.Object3D) => unknown) {
+  constructor(private game: Game, flat: number[], names: string[], private sky: SkyUniforms, private compile?: (o: THREE.Object3D) => unknown) {
     this.group.name = 'streams';
     this.parse(flat, names);
   }
@@ -315,7 +362,7 @@ export class Streams {
 
   // ---------- materials ----------
 
-  private materials() {
+  private *materials(): Generator<void, void> {
     const solid = (this.solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }));
     solid.envMapIntensity = 0.35;
     const uni = { tStream: { value: null as THREE.Texture | null } };
@@ -370,12 +417,12 @@ export class Streams {
     };
     solid.customProgramCacheKey = () => 'stream-solid';
 
-    const ripple = rippleTexture().clone();
-    ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping;
-    ripple.needsUpdate = true;
-    this.water = new THREE.MeshStandardMaterial({ color: 0x3c3f30, roughness: 0.09, metalness: 0, normalMap: ripple, normalScale: new THREE.Vector2(0.4, 0.4), transparent: true, opacity: 0.8 });
-    this.water.envMapIntensity = 1;
-    this.plants = new THREE.MeshStandardMaterial({ map: plantTexture(), alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.95 });
+    yield;
+    const ripple = yield* rippleSteps();
+    yield;
+    this.water = waterMaterial(ripple, this.sky);
+    yield;
+    this.plants = new THREE.MeshStandardMaterial({ map: yield* plantTexture(), alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.95 });
     this.plants.envMapIntensity = 0.3;
     vegGround(this.plants, 0.95, 0.2);
     // lit from the sky whichever side is seen (a turned back face would be black in the sun)
@@ -385,7 +432,8 @@ export class Streams {
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     };
     this.plants.customProgramCacheKey = () => 'stream-plants';
-    this.rail = new THREE.MeshStandardMaterial({ map: balusterTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.25 });
+    yield;
+    this.rail = new THREE.MeshStandardMaterial({ map: yield* balusterTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.25 });
     this.rail.envMapIntensity = 0.5;
   }
 
@@ -399,11 +447,11 @@ export class Streams {
     yield;
     // rows across: per side 8 profile points and the walk's two edges set into the terrace
     const N = 10;
-    const rows: { s: number; d: Float32Array[]; y: Float32Array[]; x: Float32Array[]; z: Float32Array[]; ao: Float32Array[]; o: number[]; walk: boolean[]; wy: [number, number]; wc: number; c: number[] }[] = [];
+    const rows: { s: number; d: Float32Array[]; y: Float32Array[]; x: Float32Array[]; z: Float32Array[]; ao: Float32Array[]; o: number[]; walk: boolean[]; wy: [number, number]; wc: number; c: number[]; sky: number }[] = [];
     for (let i = 0; i <= ns * ROWS; i++) {
       const a = Math.min(ns - 1, Math.floor(i / ROWS)), t = i / ROWS - a, A = a * SEC, Z = A + SEC;
       const v = (q: number) => mix(sec[A + q], sec[Z + q], t);
-      const row = { s: mix(st.s[p.a + a], st.s[p.a + a + 1], t), d: [] as Float32Array[], y: [] as Float32Array[], x: [] as Float32Array[], z: [] as Float32Array[], ao: [] as Float32Array[], o: [v(4), v(5)], walk: [] as boolean[], wy: [0, 0] as [number, number], wc: v(8), c: [v(0), v(1), v(2), v(3)] };
+      const row = { s: mix(st.s[p.a + a], st.s[p.a + a + 1], t), d: [] as Float32Array[], y: [] as Float32Array[], x: [] as Float32Array[], z: [] as Float32Array[], ao: [] as Float32Array[], o: [v(4), v(5)], walk: [] as boolean[], wy: [0, 0] as [number, number], wc: v(8), c: [v(0), v(1), v(2), v(3)], sky: g.stream_void(v(0), v(1)) ? 1 : 0.2 };
       for (let k = 0; k < 2; k++) {
         const q = 9 + k * 18, sg = k ? 1 : -1;
         const d = new Float32Array(N), y = new Float32Array(N), x = new Float32Array(N), z = new Float32Array(N), ao = new Float32Array(N);
@@ -489,6 +537,7 @@ export class Streams {
         const u = [0, a.s / T, 0, b.s / T, (db * sg) / T, b.s / T, (da * sg) / T, a.s / T];
         if (!k) W.quad(w, u, [0, 1, 0]);
         else W.quad([...w.slice(9), ...w.slice(6, 9), ...w.slice(3, 6), ...w.slice(0, 3)], [...u.slice(6), ...u.slice(4, 6), ...u.slice(2, 4), ...u.slice(0, 2)], [0, 1, 0]);
+        for (const r of [a, b, b, a]) W.col.push(r.sky, r.sky, r.sky);
       }
       if (i % 2) yield;
     }
@@ -682,6 +731,7 @@ export class Streams {
           if (dd < d3 + 0.3) c = clump < 0.16 ? (h < 0.4 ? 3 : -1) : clump < 0.62 ? (h < 0.92 ? 0 : 1) : h < 0.6 ? 1 : 3;
           else if (dd < d4) c = h < 0.4 ? 3 : h < 0.55 ? 1 : -1;
           else if (!onWalk && dd < d5) c = h < 0.2 ? 3 : h < 0.25 ? 2 : -1;
+          else if (!onWalk && st.form === 2 && clump < 0.34) c = h < 0.5 ? 0 : h < 0.62 ? 1 : -1; // (reed in the glades)
           else if (!onWalk) c = h < 0.16 ? 3 : h < 0.22 ? 2 : -1;
           if (c < 0) continue;
           const a = this.at(p.k, sm + (H(i, Math.round(d * 7), 19) - 0.5) * wide, dd * sg);
@@ -879,9 +929,6 @@ export class Streams {
    * twentieth of it goes into building. `ms`: this many ms instead. */
   update(dt: number, x: number, z: number, frame = 0, ms = frame > 100 ? Math.min(50, frame / 20) : STEP_MS) {
     if (this.ready) {
-      const n = this.water.normalMap!;
-      n.offset.y = (n.offset.y - dt * 0.055) % 1;
-      n.offset.x = (n.offset.x + dt * 0.006) % 1;
       this.water.roughness = 0.09 + 0.2 * SURFACE.uRain.value;
     }
     const t0 = performance.now();
@@ -963,7 +1010,7 @@ export class Streams {
 
   /** Materials and textures, the first time a stream is near. */
   private *prepare(): Generator<void, void> {
-    this.materials();
+    yield* this.materials();
     yield;
     this.tex = streamArray(Q.id === 'low' ? 128 : 512);
     for (;;) {
@@ -980,22 +1027,25 @@ export class Streams {
     if (wood) yield* woodKit();
     // programs ready before anything is shown
     if (this.compile) {
-      const g = new THREE.Group(), geo = new Buf();
+      const all: THREE.Object3D[] = [], geo = new Buf();
       geo.quad([0, 0, 0, 1, 0, 0, 1, 0, -1, 0, 0, -1], [0, 0, 1, 0, 1, 1, 0, 1], 0);
       const b = yield* geo.build();
       for (const m of [this.solid, this.water, this.plants, this.rail]) {
         const o = new THREE.Mesh(b, m);
         o.receiveShadow = true;
         o.castShadow = m === this.solid;
-        g.add(o);
+        all.push(o);
       }
       const t: WoodTree[] = wood ? [{ x: 0, y: 0, z: 0, h: 1, kind: 0, r: 0 }, { x: 0, y: 0, z: 0, h: 1, kind: 1, r: 0 }] : [];
-      for (const o of [...nearWood(t), cardWood(t, false)]) if (o) g.add(o);
-      let done = false;
-      void Promise.resolve(this.compile(g)).then(() => (done = true), () => (done = true));
-      while (!done) {
-        this.waiting = true; // (without holding the frame)
-        yield;
+      for (const o of [...nearWood(t), cardWood(t, false)]) if (o) all.push(o);
+      // (one at a time: each is four programs' sources handed to the driver)
+      for (const o of all) {
+        let done = false;
+        void Promise.resolve(this.compile(o)).then(() => (done = true), () => (done = true));
+        while (!done) {
+          this.waiting = true; // (without holding the frame)
+          yield;
+        }
       }
     }
     this.ready = true;

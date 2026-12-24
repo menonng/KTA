@@ -5,38 +5,9 @@
 // only, docs/licenses.md); every texture is painted here.
 import * as THREE from 'three';
 import { vegTint, willowTint } from './seasonveg';
+import { card } from './streamtex';
 
 export interface WoodTree { x: number; y: number; z: number; h: number; kind: number; r: number }
-
-/** A card texture painted a batch of strokes and read back a band of rows a step (colour `bg` under
- *  the clear parts, else the mips grow dark rims). */
-function* card(w: number, h: number, bg: [number, number, number], draw: (g: CanvasRenderingContext2D) => Generator<void>): Generator<void, THREE.DataTexture> {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d', { willReadFrequently: true })!;
-  yield* draw(g);
-  const d = new Uint8Array(w * h * 4), B = 16;
-  for (let y0 = 0; y0 < h; y0 += B) {
-    const s = g.getImageData(0, y0, w, B).data;
-    for (let y = 0; y < B; y++)
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4, j = ((h - 1 - y0 - y) * w + x) * 4, a = s[i + 3] / 255; // (bottom row first)
-        for (let k = 0; k < 3; k++) d[j + k] = s[i + k] * a + bg[k] * (1 - a);
-        d[j + 3] = s[i + 3];
-      }
-    yield;
-  }
-  c.width = c.height = 0;
-  const t = new THREE.DataTexture(d, w, h);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 4;
-  t.needsUpdate = true;
-  return t;
-}
 
 const rng = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -67,7 +38,7 @@ function curtainTexture() {
     const r = rng(77);
     for (let c = 0; c < 2; c++)
       for (let i = 0; i < 92; i++) {
-        const u = r(), x = c * 512 + 26 + u * 460, top = r() * r() * 420;
+        const u = r(), x = c * 512 + 26 + u * 460, ds = Math.abs(((u * 3.7 + c * 0.4) % 1) - 0.5), top = 24 + 150 * ds + 70 * Math.abs(u - 0.5) + r() * r() * 330; // (tufts: no straight upper edge)
         strand(g, r, x, top, (H - top - 6) * (0.42 + 0.58 * r()) * (0.72 + 0.28 * Math.sin(u * Math.PI)), (r() - 0.5) * 36, 13);
         if (i % 3 === 2) yield;
       }
@@ -127,6 +98,7 @@ function* barkTexture(): Generator<void, THREE.DataTexture> {
         g.quadraticCurveTo(x + dx + (r() - 0.5) * 8, y + dy + len / 2, x + dx, y + dy + len);
         g.stroke();
       }
+      if (i % 60 === 59) yield;
     }
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -173,7 +145,7 @@ function curtainGeometry() {
     const len = 2.8 + 2.7 * f + r() * 1.1, face = a + (r() - 0.5) * 1.5, w = 1.2 + r() * 0.5, c = r() < 0.5 ? 0 : 0.5;
     const tx = -Math.sin(face) * w, tz = Math.cos(face) * w, ox = Math.cos(a), oz = Math.sin(a);
     // from inside the crown over its edge, then down
-    const line: [number, number, number][] = [[rad * 0.75, top + 0.15, 1], [rad + 0.45, top - 0.55, 0.86], [rad + 0.75, top - 0.55 - len * 0.45, 0.45], [rad + 0.55, Math.max(0.9, top - 0.55 - len), 0]];
+    const line: [number, number, number][] = [[rad * 0.7, top + 0.15, 1], [rad + 0.15, top - 0.02, 0.92], [rad + 0.55, top - 0.62, 0.84], [rad + 0.75, top - 0.55 - len * 0.45, 0.45], [rad + 0.55, Math.max(0.9, top - 0.55 - len), 0]];
     const b = pos.length / 3;
     line.forEach(([d, y, v]) => {
       for (const s of [-1, 1]) {
@@ -183,7 +155,7 @@ function curtainGeometry() {
         uv.push(c + (s < 0 ? 0.01 : 0.49), v);
       }
     });
-    for (let k = 0; k < 3; k++) idx.push(b + k * 2, b + k * 2 + 1, b + k * 2 + 3, b + k * 2, b + k * 2 + 3, b + k * 2 + 2);
+    for (let k = 0; k + 1 < line.length; k++) idx.push(b + k * 2, b + k * 2 + 1, b + k * 2 + 3, b + k * 2, b + k * 2 + 3, b + k * 2 + 2);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
