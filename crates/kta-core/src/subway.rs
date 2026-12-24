@@ -1684,8 +1684,14 @@ impl Underground {
                 halls.push(h);
                 f
             } else {
-                let (pyp, mut pside, _) = box_form(m, p);
-                let proute = box_route(m, p);
+                let (mut pyp, mut pside, _) = box_form(m, p);
+                let mut proute = box_route(m, p);
+                // (홍대입구's Line 30 has a platform and no hall of its own in the interchange table:
+                // where a light map leaves out the lines it shares one with, its line's usual box)
+                if proute.levels.len() < 2 {
+                    pyp = platform_y(pline);
+                    proute = route_for("", pline, pyp);
+                }
                 // (the station's drawing, where there is one, places and lays out the box)
                 let mut pbp = BoxPlan::generic(PLATFORM_HALF_LEN);
                 let mut pc = pc;
