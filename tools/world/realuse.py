@@ -3,7 +3,8 @@
 
 Joins the uses of the open map (building, amenity, office, government, railway, tourism, historic,
 military, power ..., names of public bodies, and the grounds they stand in) to the game's buildings
-and writes one row for each: a point inside the building and its class (kta_core::realuse::class).
+and writes one row for each: a point inside the building and its class (kta_core::realuse::class). `grounds`: the outlines of the grounds, squares and
+forecourts where no utility pole stands (corner count, then x, z of each).
 
     DUMP=<buildings.jsonl> BEFORE=1 cargo run --release -p kta-core --example realuse -- web/public/data seoul
     python3 -I tools/world/realuse.py <folder of .osm chunks> <buildings.jsonl> web/public/data/seoul.realuse.json [names.tsv]
@@ -21,7 +22,7 @@ LA, LO = 37.5572933, 126.9254895
 KX, KZ = 111320 * math.cos(math.radians(LA)), 110574
 CIVIC, COURT, POLICE, FIRE, MILITARY, EMBASSY, STATION, CULTURE, LIBRARY, SCHOOL, UNIVERSITY, HOSPITAL, RELIGIOUS, HISTORIC, SPORTS, UTILITY, INDUSTRY, PARKING, HOMES, OTHER = range(1, 21)
 MARKET, STORE, HOTEL, OFFICE, SHOPS = range(30, 35)
-MAIN = ('building', 'amenity', 'office', 'government', 'railway', 'public_transport', 'tourism', 'leisure', 'landuse', 'historic', 'military', 'man_made', 'power', 'shop', 'diplomatic', 'healthcare')
+MAIN = ('building', 'amenity', 'office', 'government', 'railway', 'public_transport', 'tourism', 'leisure', 'landuse', 'historic', 'military', 'man_made', 'power', 'shop', 'diplomatic', 'healthcare', 'place')
 
 # Grounds the open map outlines without saying whose they are.
 GROUNDS = {682333229: CIVIC}  # the National Assembly's walls (landuse=commercial there)
@@ -139,7 +140,7 @@ def read(folder):
         c = cur[0]
         if not c or n not in ('node', 'way', 'relation'):
             return
-        k = any(q in c[2] for q in MAIN)
+        k = any(q in c[2] for q in MAIN) or c[2].get('highway') == 'pedestrian'
         if n == 'node' and k:
             P[c[1]] = c[2]
         elif n == 'way':
@@ -184,6 +185,10 @@ def main():
         if i not in got or v[:2] < got[i][:2]:
             got[i] = v
 
+    # Districts laid out with their lines underground: the avenues of 상암 DMC, as photographed
+    # (Mapillary, 14 panoramas, none with a utility pole).
+    lots = [shapely.box(-3620, -2720, -2680, -2130)]
+    # and the grounds, squares and forecourts
     for kind, oid, g, t in read(folder):
         ref = f'{kind}{oid}'
         if kind == 'n':
@@ -198,8 +203,14 @@ def main():
             g = g.buffer(0)
         if g.is_empty or g.area < 6:
             continue
+        if t.get('place') == 'square' or t.get('highway') == 'pedestrian':
+            if t.get('area') == 'yes' or t.get('place') == 'square' or kind == 'r':
+                lots.append(g)
+            continue
         c = own(t)
         built = 'building' in t and t['building'] not in ('roof', 'construction', 'no', 'bridge', 'shelter')
+        if built and (c == STATION and g.area > 300 or c in (CIVIC, COURT, POLICE) and g.area > 1500):
+            lots.append(g.buffer(25 if c == STATION else 15, join_style='mitre'))  # its forecourt
         if built and c:
             for i in tree.query(g, predicate='intersects'):
                 a = geo[i].area
@@ -209,10 +220,18 @@ def main():
                 if cut > 0.6 * a or (cut > 0.4 * a and cut > 0.7 * g.area):
                     offer(i, 0, g.area, c, t, ref)
         elif not built and (c := grounds(oid if kind == 'w' else -1, t)):
+            if c < MARKET and (c != RELIGIOUS or g.area > 3000):
+                lots.append(g)
             for i in tree.query(g, predicate='intersects'):
                 if geo[i].area and geo[i].intersection(g).area > 0.7 * geo[i].area:
                     offer(i, 1 if c not in (OTHER, STATION) else 2, g.area, c, t, ref)
 
+    ground = []
+    x0, z0, x1, z1 = shapely.total_bounds(geo)
+    for g in getattr(unary_union(lots).buffer(0.5).buffer(-0.5), 'geoms', ()):
+        g = Polygon(g.exterior).simplify(1.5)
+        if g.area > 150 and g.intersects(shapely.box(x0, z0, x1, z1)):
+            ground += [len(g.exterior.coords) - 1] + [round(v, 1) for q in g.exterior.coords[:-1] for v in q]
     rows, names, n = [], [], Counter()
     for i, (rank, _, c, name, ref) in sorted(got.items()):
         b = blds[i]
@@ -235,7 +254,7 @@ def main():
         n[c] += 1
         names.append((c, name, ref, rank, round(p.x), round(p.y), k, lv, round(geo[i].area)))
     with open(out, 'w') as f:
-        json.dump({'note': 'kta_core::realuse; tools/world/realuse.py; (c) OpenStreetMap contributors, ODbL', 'flat': rows}, f, separators=(',', ':'))
+        json.dump({'note': 'kta_core::realuse; tools/world/realuse.py; (c) OpenStreetMap contributors, ODbL', 'flat': rows, 'grounds': ground}, f, separators=(',', ':'))
     if len(sys.argv) > 4:
         with open(sys.argv[4], 'w') as f:
             for r in sorted(names, key=str):

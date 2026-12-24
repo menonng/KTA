@@ -255,7 +255,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   const levels = new Map<number, Lvl>();
   for (const [f, q] of S.floors) {
     const j = plan.floors[f];
-    const two = j?.lines ?? null;
+    const two = j?.lines ? ([j.lines[0], j.lines[1] ?? j.lines[0]] as [number, number]) : null; // a passage may lead to one line only
     const look = lookOf(name, q.line), pass = two ? passLook(name, two[0], two[1]) : null, plat = q.role === 1, c = S.ceils.find((k) => k.f === f);
     const v: Lvl = {
       f, line: q.line, role: q.role, y: q.y, clear: q.clear, tris: q.tris, look, pass, lines: two, legs: [],

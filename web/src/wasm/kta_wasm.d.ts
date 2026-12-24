@@ -759,6 +759,10 @@ export class GameBoot {
     finish(): Game;
     constructor(data: Uint8Array | number[], seed: number, crowd: number);
     /**
+     * The grounds with no utility poles (`grounds` of the same file), before the first stage.
+     */
+    set_grounds(flat: Float32Array | number[]): void;
+    /**
      * The land's heights (as `Game::set_terrain`), before the first stage: the road decks are
      * laid straight over its dips.
      */
@@ -1000,6 +1004,7 @@ export interface InitOutput {
     readonly gameboot_done: (a: number) => number;
     readonly gameboot_finish: (a: number) => number;
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly gameboot_set_grounds: (a: number, b: number, c: number) => void;
     readonly gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly gameboot_set_real_uses: (a: number, b: number, c: number) => number;
     readonly gameboot_set_stations: (a: number, b: number, c: number) => [number, number];

@@ -198,7 +198,7 @@ pub fn style_of(b: &Building, z: u8, on_avenue: bool, area: f32) -> u8 {
             _ => pick(r, &[(ty(TILE, PUNCH), 2.6), (ty(RENDER, PUNCH), 2.2), (ty(RED_BRICK, PUNCH), 2.0), (ty(DARK_BRICK, PUNCH), 1.2), (ty(MOSAIC, PUNCH), 0.6), (ty(GRANITE, PUNCH), 0.5), (ty(CONCRETE, PUNCH), 0.5)]),
         };
     }
-    if let Some(w) = crate::realuse::style(b.real, h) {
+    if let Some(w) = crate::realuse::style(b.real, h, area) {
         return pick(r, w);
     }
     match z {

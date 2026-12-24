@@ -2008,6 +2008,15 @@ export class GameBoot {
         return this;
     }
     /**
+     * The grounds with no utility poles (`grounds` of the same file), before the first stage.
+     * @param {Float32Array | number[]} flat
+     */
+    set_grounds(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.gameboot_set_grounds(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * The land's heights (as `Game::set_terrain`), before the first stage: the road decks are
      * laid straight over its dips.
      * @param {Float32Array | number[]} head
