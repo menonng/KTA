@@ -26,6 +26,17 @@ pub struct Outline {
     pub cuts: Vec<Vec<P2>>,
     /// Every edge, going along with the inside on the left, and the way out across it.
     pub edges: Vec<(P2, P2, P2)>,
+    /// A sloping floor: its height runs from the first point's to the second's along the line
+    /// between them and stays level beyond.
+    pub grade: Option<[[f32; 3]; 2]>,
+}
+
+/// The height of a graded floor at p.
+pub fn graded(g: &[[f32; 3]; 2], p: P2) -> f32 {
+    let (a, b) = (g[0], g[1]);
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let t = ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]).max(1e-6);
+    a[2] + (b[2] - a[2]) * t.clamp(0.0, 1.0)
 }
 
 /// p is inside ring r.
@@ -67,7 +78,7 @@ impl Outline {
                 }
             }
         }
-        Outline { outer, cuts, edges }
+        Outline { outer, cuts, edges, grade: None }
     }
 
     pub fn inside(&self, p: P2) -> bool {
@@ -96,7 +107,9 @@ fn sheet(o: Arc<Outline>, yaw: f32, y: f32, clear: f32, kind: u8, level: u8) -> 
             hi[k] = hi[k].max(l[k]);
         }
     }
-    Space { c: f.world([(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5]), yaw, hx: (hi[0] - lo[0]) * 0.5, hz: (hi[1] - lo[1]) * 0.5, y0: y, y1: y, clear, kind, level, open_start: false, outline: Some(o) }
+    // (a sloping floor's heights are its outline's; these are their range)
+    let (y0, y1) = o.grade.map_or((y, y), |g| (g[0][2].min(g[1][2]), g[0][2].max(g[1][2])));
+    Space { c: f.world([(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5]), yaw, hx: (hi[0] - lo[0]) * 0.5, hz: (hi[1] - lo[1]) * 0.5, y0, y1, clear, kind, level, open_start: false, outline: Some(o) }
 }
 
 // ------------------------------------------------------------------ reading a plan
@@ -300,16 +313,18 @@ pub struct Floor {
     pub outline: Vec<P2>,
     pub holes: Vec<Vec<P2>>,
     pub paid: Vec<Vec<P2>>,
+    /// Stretches of the outline that are a balustrade one sees over.
+    pub rail: Vec<Vec<P2>>,
+    pub grade: Option<[[f32; 3]; 2]>,
     /// Ceiling: 0 flat, 1 vault, 2 gable, 3 well, and how much higher its middle is.
     pub ceil: (u8, f32),
 }
 
-/// What a stair is across: its rides (in order from the right going up) and the stair beside them.
+/// What a stair is across: its parts side by side, from the left going up.
 #[derive(Clone, Debug, Default)]
 pub struct Form {
-    pub stair: bool,
-    /// Escalators: +1 up, -1 down.
-    pub rides: Vec<i8>,
+    /// 0 stair, +1 escalator up, -1 escalator down.
+    pub parts: Vec<i8>,
     pub walkway: bool,
     pub ramp: bool,
 }
@@ -319,14 +334,43 @@ impl Form {
         let mut f = Form::default();
         for p in s.split('+') {
             match p.trim() {
-                "up" => f.rides.push(1),
-                "down" => f.rides.push(-1),
+                "up" => f.parts.push(1),
+                "down" => f.parts.push(-1),
                 "walk" => f.walkway = true,
                 "ramp" => f.ramp = true,
-                _ => f.stair = true,
+                _ => f.parts.push(0),
             }
         }
         f
+    }
+
+    /// Where each part lies across a flight w wide, + to the right going up: from, to, part.
+    fn across(&self, w: f32) -> Vec<(f32, f32, i8)> {
+        let rides = self.parts.iter().filter(|p| **p != 0).count() as f32;
+        let stairs = self.parts.len() as f32 - rides;
+        let (rw, sw) = if rides == 0.0 {
+            (0.0, w / stairs.max(1.0))
+        } else if stairs == 0.0 {
+            (w / rides, 0.0)
+        } else {
+            let rw = RIDE_W.min((w - 0.9 * stairs).max(0.8) / rides);
+            (rw, (w - rw * rides) / stairs)
+        };
+        let mut at = -w * 0.5;
+        self.parts
+            .iter()
+            .map(|p| {
+                let a = at;
+                at += if *p == 0 { sw } else { rw };
+                (a, at, *p)
+            })
+            .collect()
+    }
+}
+
+impl Floor {
+    pub fn y_at(&self, p: P2) -> f32 {
+        self.grade.as_ref().map_or(self.y, |g| graded(g, p))
     }
 }
 
@@ -391,9 +435,139 @@ pub struct Plat {
     pub line: u8,
     pub side: bool,
     pub floors: Vec<String>,
-    pub a: P2,
-    pub b: P2,
+    /// The middle between the tracks (sides) or of the island, running roughly east.
+    pub axis: Vec<P2>,
     pub edge: f32,
+}
+
+impl Plat {
+    pub fn len(&self) -> f32 {
+        self.axis.windows(2).map(|w| dist2(w[0], w[1]).sqrt()).sum()
+    }
+
+    /// The point z metres along the axis from its middle, and the way it runs there.
+    pub fn at(&self, z: f32) -> (P2, f32) {
+        let mut t = z + self.len() * 0.5;
+        let n = self.axis.len();
+        for i in 0..n - 1 {
+            let (a, b) = (self.axis[i], self.axis[i + 1]);
+            let l = dist2(a, b).sqrt().max(1e-6);
+            if t <= l || i == n - 2 {
+                let d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+                return ([a[0] + d[0] * t, a[1] + d[1] * t], d[0].atan2(d[1]));
+            }
+            t -= l;
+        }
+        unreachable!()
+    }
+
+    /// p by the axis: + right of it as the station's frame has it (local x), and along it from
+    /// its middle.
+    pub fn local(&self, p: P2) -> [f32; 2] {
+        let mut best = (f32::MAX, [0.0, 0.0]);
+        let mut s = -self.len() * 0.5;
+        let n = self.axis.len();
+        for i in 0..n - 1 {
+            let (a, b) = (self.axis[i], self.axis[i + 1]);
+            let l = dist2(a, b).sqrt().max(1e-6);
+            let d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+            let w = [p[0] - a[0], p[1] - a[1]];
+            // (the ends run on straight)
+            let t = (w[0] * d[0] + w[1] * d[1]).clamp(if i == 0 { f32::MIN } else { 0.0 }, if i == n - 2 { f32::MAX } else { l });
+            let c = [w[0] - d[0] * t, w[1] - d[1] * t];
+            let q = c[0].hypot(c[1]);
+            if q < best.0 {
+                best = (q, [q * (c[0] * d[1] - c[1] * d[0]).signum(), s + t]);
+            }
+            s += l;
+        }
+        best.1
+    }
+}
+
+/// The middle line of a long flat ring between its two long sides.
+fn long_way(r: &[P2]) -> (P2, f32, f32, f32) {
+    // the direction of its longest reach; middle, yaw, half width, half length
+    let mut far = (0.0, r[0], r[1]);
+    for a in r {
+        for b in r {
+            let d = dist2(*a, *b);
+            if d > far.0 {
+                far = (d, *a, *b);
+            }
+        }
+    }
+    // (the longest edge within 15 degrees of it: a diagonal is not the way the platform runs)
+    let d0 = [far.2[0] - far.1[0], far.2[1] - far.1[1]];
+    let e = (0..r.len())
+        .map(|i| (r[i], r[(i + 1) % r.len()]))
+        .filter(|(a, b)| ((b[0] - a[0]) * d0[0] + (b[1] - a[1]) * d0[1]).abs() > 0.96 * (dist2(*a, *b) * far.0).sqrt())
+        .max_by(|a, b| dist2(a.0, a.1).total_cmp(&dist2(b.0, b.1)))
+        .unwrap_or((far.1, far.2));
+    let mut yaw = (e.1[0] - e.0[0]).atan2(e.1[1] - e.0[1]);
+    if yaw.sin() < 0.0 {
+        yaw += std::f32::consts::PI;
+    }
+    let f = frame([0.0, 0.0], yaw);
+    let l: Vec<P2> = r.iter().map(|p| f.local(*p)).collect();
+    let span = |k: usize| (l.iter().map(|p| p[k]).fold(f32::MAX, f32::min), l.iter().map(|p| p[k]).fold(f32::MIN, f32::max));
+    let ((x0, x1), (z0, z1)) = (span(0), span(1));
+    (f.world([(x0 + x1) * 0.5, (z0 + z1) * 0.5]), yaw, (x1 - x0) * 0.5, (z1 - z0) * 0.5)
+}
+
+/// The platforms of a plan that does not list them: a line's one platform floor is an island, two
+/// are a pair of sides with the tracks between.
+fn platforms_of(floors: &[Floor]) -> Vec<Plat> {
+    let mut out: Vec<Plat> = Vec::new();
+    let pf: Vec<&Floor> = floors.iter().filter(|f| f.role == FloorRole::Platform).collect();
+    for f in &pf {
+        if out.iter().any(|q| q.line == f.line) {
+            continue;
+        }
+        let own: Vec<&&Floor> = pf.iter().filter(|g| g.line == f.line).collect();
+        let ids = own.iter().map(|g| g.id.clone()).collect();
+        if own.len() == 2 {
+            let (a, b) = (&own[0].outline, &own[1].outline);
+            // the edge of a towards b: from every corner of it the nearest point of b
+            let near = |p: P2, r: &[P2]| ring_edges(r).map(|(u, v)| closest_on_segment(p, u, v).0).min_by(|x, y| dist2(p, *x).total_cmp(&dist2(p, *y))).unwrap();
+            let mut mid: Vec<P2> = Vec::new();
+            for (r, o) in [(a, b), (b, a)] {
+                for p in r.iter() {
+                    let q = near(*p, o);
+                    let m = [(p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5];
+                    // (a corner of the outer edge sees b through its own platform)
+                    let clear = (1..8).all(|k| !in_ring(r, [p[0] + (q[0] - p[0]) * k as f32 / 8.0, p[1] + (q[1] - p[1]) * k as f32 / 8.0]));
+                    if clear {
+                        mid.push(m);
+                    }
+                }
+            }
+            let (_, yaw, _, _) = long_way(a);
+            let fr = frame([0.0, 0.0], yaw);
+            mid.sort_by(|p, q| fr.local(*p)[1].total_cmp(&fr.local(*q)[1]));
+            // the two edges' own points in one line, thinned to every 6 m
+            let mut axis: Vec<P2> = Vec::new();
+            for p in &mid {
+                if axis.last().map_or(true, |q| dist2(*p, *q) > 36.0) {
+                    axis.push(*p);
+                }
+            }
+            if let Some(e) = mid.last() {
+                let n = axis.len();
+                if n > 1 && dist2(axis[n - 1], *e) > 0.01 {
+                    axis[n - 1] = *e;
+                }
+            }
+            if axis.len() > 1 {
+                out.push(Plat { line: f.line, side: true, floors: ids, axis, edge: SIDE_EDGE });
+            }
+        } else if own.len() == 1 {
+            let (c, yaw, hx, hz) = long_way(&f.outline);
+            let fr = frame(c, yaw);
+            out.push(Plat { line: f.line, side: false, floors: ids, axis: vec![fr.world([0.0, -hz]), fr.world([0.0, hz])], edge: hx.min(7.0) });
+        }
+    }
+    out
 }
 
 /// One station complex, as its file gives it.
@@ -409,6 +583,16 @@ pub struct Plan {
     pub lifts: Vec<Lift>,
     pub rooms: Vec<RoomBlock>,
     pub columns: Vec<Column>,
+    pub moving: Vec<Moving>,
+}
+
+/// A moving walkway on a floor, running from a to b.
+#[derive(Clone, Debug)]
+pub struct Moving {
+    pub floor: String,
+    pub a: P2,
+    pub b: P2,
+    pub w: f32,
 }
 
 fn role(s: &str) -> FloorRole {
@@ -428,17 +612,38 @@ pub fn read(text: &str) -> Result<Vec<Plan>, String> {
     }
 }
 
+/// `read`, leaving out the stations that cannot be read: those that can, and what was wrong.
+pub fn read_good(text: &str) -> (Vec<Plan>, Vec<String>) {
+    let list = match J::parse(text) {
+        Ok(J::Arr(v)) => v,
+        Ok(j) => vec![j],
+        Err(e) => return (Vec::new(), vec![e]),
+    };
+    let (mut good, mut bad) = (Vec::new(), Vec::new());
+    for j in &list {
+        match plan_of(j) {
+            Ok(p) => good.push(p),
+            Err(e) => bad.push(e),
+        }
+    }
+    (good, bad)
+}
+
 fn plan_of(j: &J) -> Result<Plan, String> {
     let name = j.text("name").to_string();
     let at = |what: &str, e: String| format!("{name} {what}: {e}");
     let line = |v: &J| v.f("line", 0.0) as u8;
-    let mut p = Plan { name: name.clone(), lines: j.list("lines").iter().filter_map(|v| v.num()).map(|v| v as u8).collect(), floors: vec![], platforms: vec![], stairs: vec![], exits: vec![], gates: vec![], lifts: vec![], rooms: vec![], columns: vec![] };
+    let mut p = Plan { name: name.clone(), lines: j.list("lines").iter().filter_map(|v| v.num()).map(|v| v as u8).collect(), floors: vec![], platforms: vec![], stairs: vec![], exits: vec![], gates: vec![], lifts: vec![], rooms: vec![], columns: vec![], moving: vec![] };
     if p.name.is_empty() || p.lines.is_empty() {
         return Err(at("", "name and lines are needed".into()));
     }
     for f in j.list("floors") {
         let id = f.text("id").to_string();
-        let mut o = Floor { line: line(f), role: role(f.text("role")), y: f.f("y", f32::NAN), clear: f.f("clear", 3.0), outline: f.get("outline").points().map_err(|e| at(&id, e))?, holes: f.rings("holes").map_err(|e| at(&id, e))?, paid: f.rings("paid").map_err(|e| at(&id, e))?, ceil: (0, 0.0), id: id.clone() };
+        let mut o = Floor { line: line(f), role: role(f.text("role")), y: f.f("y", f32::NAN), clear: f.f("clear", 3.0), outline: f.get("outline").points().map_err(|e| at(&id, e))?, holes: f.rings("holes").map_err(|e| at(&id, e))?, paid: f.rings("paid").map_err(|e| at(&id, e))?, rail: f.rings("rail").map_err(|e| at(&id, e))?, grade: None, ceil: (0, 0.0), id: id.clone() };
+        let g: Vec<[f32; 3]> = f.get("grade").points().map_err(|e| at(&id, e))?;
+        if g.len() == 2 && dist2([g[0][0], g[0][1]], [g[1][0], g[1][1]]) > 0.01 {
+            o.grade = Some([g[0], g[1]]);
+        }
         if o.outline.len() > 1 && dist2(o.outline[0], o.outline[o.outline.len() - 1]) < 1e-4 {
             o.outline.pop();
         }
@@ -464,9 +669,12 @@ fn plan_of(j: &J) -> Result<Plan, String> {
     let known = |id: &str, what: &str| if p.floors.iter().any(|f| f.id == id) { Ok(id.to_string()) } else { Err(at(what, format!("no floor '{id}'"))) };
     let ids = |v: &J| -> Vec<String> { v.list("floors").iter().filter_map(|s| if let J::Str(s) = s { Some(s.clone()) } else { None }).collect() };
     for q in j.list("platforms") {
-        let ax: Vec<P2> = q.get("axis").points().map_err(|e| at("platform", e))?;
-        if ax.len() != 2 {
-            return Err(at("platform", "axis is two points".into()));
+        let mut ax: Vec<P2> = q.get("axis").points().map_err(|e| at("platform", e))?;
+        if ax.len() < 2 {
+            return Err(at("platform", "axis is two points or more".into()));
+        }
+        if ax[ax.len() - 1][0] < ax[0][0] {
+            ax.reverse();
         }
         let floors = ids(q);
         for f in &floors {
@@ -476,7 +684,10 @@ fn plan_of(j: &J) -> Result<Plan, String> {
         if floors.len() != if side { 2 } else { 1 } {
             return Err(at("platform", "one floor for an island, two for sides".into()));
         }
-        p.platforms.push(Plat { line: line(q), side, floors, a: ax[0], b: ax[1], edge: if side { SIDE_EDGE } else { q.f("edge", PLATFORM_HALF_W).min(7.0) } });
+        p.platforms.push(Plat { line: line(q), side, floors, axis: ax, edge: if side { SIDE_EDGE } else { q.f("edge", PLATFORM_HALF_W).min(7.0) } });
+    }
+    if p.platforms.is_empty() {
+        p.platforms = platforms_of(&p.floors);
     }
     for (k, s) in j.list("stairs").iter().enumerate() {
         let what = format!("stair {k}");
@@ -520,6 +731,11 @@ fn plan_of(j: &J) -> Result<Plan, String> {
         };
         p.rooms.push(RoomBlock { floor: known(r.text("floor"), "room")?, kind, door: r.get("door").point().unwrap_or(poly[0]), poly });
     }
+    for v in j.list("moving") {
+        let (a, b) = (pt(v, "a", "moving")?, pt(v, "b", "moving")?);
+        let (a, b) = if v.f("way", 1.0) < 0.0 { (b, a) } else { (a, b) };
+        p.moving.push(Moving { floor: known(v.text("floor"), "moving")?, a, b, w: v.f("w", 1.4) });
+    }
     for c in j.list("columns") {
         p.columns.push(Column { floor: known(c.text("floor"), "column")?, at: pt(c, "at", "column")?, square: c.text("form") == "square", size: c.f("size", 0.8) });
     }
@@ -552,7 +768,12 @@ fn exit_top(x: &Exit) -> (P2, f32) {
 /// one left) and moves it on to the top of its own stair, or adds one; the planned stations' other
 /// entrances go. Call once the entrances are settled and before anything is built from them.
 /// Returns the entrances moved, added and taken away.
-pub fn set_plans(m: &mut MapData, list: Vec<Plan>) -> (usize, usize, usize) {
+pub fn set_plans(m: &mut MapData, mut list: Vec<Plan>) -> (usize, usize, usize) {
+    // (a light map leaves most of the city's stations out)
+    list.retain(|q| m.stations.iter().any(|s| q.lines.contains(&s.line) && depth_key(m.name(s.name)) == q.name));
+    if list.is_empty() {
+        return (0, 0, 0);
+    }
     let half = ENT_OPEN_LEN * 0.5;
     let place = |x: &Exit| {
         let (t, yaw) = exit_top(x);
@@ -657,6 +878,10 @@ pub struct Built {
     pub floors: Vec<usize>,
     pub plats: Vec<usize>,
     pub pieces: Vec<Piece>,
+    /// Level strips from the ends of the stairs and exits into the floors they join (`aprons`).
+    pub aprons: Vec<usize>,
+    /// Fences between paid and unpaid ground: floor, ends.
+    pub fences: Vec<(usize, P2, P2)>,
 }
 
 const PIECE_CLEAR: f32 = 3.0;
@@ -687,6 +912,25 @@ fn hull(mut p: Vec<P2>) -> Vec<P2> {
     let mut a = half(&mut p.iter());
     a.extend(half(&mut p.iter().rev()));
     a
+}
+
+/// How far an end of a stair reaches into the floor it joins: the plan's mouths and edges meet to
+/// within 0.25 m, not always square to each other.
+const APRON: f32 = 0.35;
+
+/// The aprons at the ends of a path (an exit's street end has none).
+fn aprons(u: &mut Underground, path: &[[f32; 3]], w: f32, exit: bool, clear: f32) -> Vec<usize> {
+    let n = path.len();
+    let mut v = Vec::new();
+    for (e, i) in [(path[0], path[1]), (path[n - 1], path[n - 2])].into_iter().take(if exit { 1 } else { 2 }) {
+        let l = (e[0] - i[0]).hypot(e[1] - i[1]).max(1e-3);
+        let o = [e[0] + (e[0] - i[0]) / l * APRON, e[1] + (e[1] - i[1]) / l * APRON];
+        v.push(u.spaces.len());
+        let mut s = rect_between([e[0], e[1]], o, w * 0.5, e[2], if exit { CORRIDOR } else { LANDING }, if exit { 0 } else { LEVEL_LANDING }, 0.0);
+        s.clear = clear;
+        u.spaces.push(s);
+    }
+    v
 }
 
 /// The spaces of a stair or exit path (bottom first): its flights and level stretches with their
@@ -776,20 +1020,15 @@ fn lay_path(u: &mut Underground, stair: usize, path: &[[f32; 3]], w: f32, form: 
                     strips.push([-h, -h + WALKWAY_W, 4.0]);
                     belt(u, h - WALKWAY_W, h, WALKWAY_V);
                     belt(u, -h, -h + WALKWAY_W, -WALKWAY_V);
-                } else if !level && !form.rides.is_empty() {
-                    let k = form.rides.len() as f32;
-                    let rw = if form.stair { RIDE_W.min((w - 1.0).max(0.8) / k) } else { w / k };
+                } else if !level && form.parts.iter().any(|p| *p != 0) {
                     let v = RIDE_V * run / run.hypot(yh - yl);
-                    for (q, r) in form.rides.iter().enumerate() {
-                        let r1 = w * 0.5 - rw * q as f32;
-                        let up = *r > 0;
-                        strips.push([r1 - rw, r1, if up { 2.0 } else { 4.0 }]);
-                        bits |= if up { 2 } else { 4 };
-                        belt(u, r1 - rw, r1, if up { v } else { -v });
-                    }
-                    if form.stair {
-                        strips.push([-w * 0.5, w * 0.5 - rw * k, 1.0]);
-                        bits |= 1;
+                    for (r0, r1, part) in form.across(w) {
+                        let kind = [4.0, 1.0, 2.0][(part + 1) as usize];
+                        strips.push([r0, r1, kind]);
+                        bits |= kind as u32;
+                        if part != 0 {
+                            belt(u, r0, r1, v * part as f32);
+                        }
                     }
                 } else {
                     strips.push([-w * 0.5, w * 0.5, 1.0]);
@@ -833,9 +1072,50 @@ fn lay_path(u: &mut Underground, stair: usize, path: &[[f32; 3]], w: f32, form: 
     out
 }
 
+/// The borders of the paid areas inside their floors, less the gates: walked in short steps, each
+/// kept where the floor lies on both sides and no gate line stands.
+fn fences(plan: &Plan, shape: &[Arc<Outline>]) -> Vec<(usize, P2, P2)> {
+    const STEP: f32 = 0.1;
+    let mut out: Vec<(usize, P2, P2)> = Vec::new();
+    for (n, f) in plan.floors.iter().enumerate() {
+        let gates: Vec<&Gate> = plan.gates.iter().filter(|g| g.floor == f.id).collect();
+        let first = out.len();
+        for (a, b) in f.paid.iter().flat_map(|r| ring_edges(r)) {
+            let l = dist2(a, b).sqrt();
+            if l < 0.05 {
+                continue;
+            }
+            let nrm = [(b[1] - a[1]) / l, (a[0] - b[0]) / l];
+            let k = (l / STEP).ceil() as usize;
+            let at = |i: usize| [a[0] + (b[0] - a[0]) * i as f32 / k as f32, a[1] + (b[1] - a[1]) * i as f32 / k as f32];
+            let need = |i: usize| {
+                let p = [(at(i)[0] + at(i + 1)[0]) * 0.5, (at(i)[1] + at(i + 1)[1]) * 0.5];
+                [0.3f32, -0.3].iter().all(|s| shape[n].inside([p[0] + nrm[0] * s, p[1] + nrm[1] * s]))
+                    && !gates.iter().any(|g| dist2(p, closest_on_segment(p, g.a, g.b).0) < 0.09)
+                    // (a flight's own walls stand there)
+                    && !plan.stairs.iter().any(|s| (s.from == f.id || s.to == f.id) && s.path.windows(2).any(|w| dist2(p, closest_on_segment(p, [w[0][0], w[0][1]], [w[1][0], w[1][1]]).0) < (s.w * 0.5 + 0.05).powi(2)))
+                    // (a border two areas share is one fence)
+                    && !out[first..].iter().any(|(_, u, v)| dist2(p, closest_on_segment(p, *u, *v).0) < 0.01)
+            };
+            let keep: Vec<bool> = (0..k).map(need).collect();
+            let mut i = 0;
+            while i < k {
+                if !keep[i] {
+                    i += 1;
+                    continue;
+                }
+                let j = (i..k).find(|&j| !keep[j]).unwrap_or(k);
+                out.push((n, at(i), at(j)));
+                i = j;
+            }
+        }
+    }
+    out
+}
+
 /// Clear height over a landing at p, y: up to PIECE_CLEAR, less under a floor of the station.
 fn clear_under(plan: &Plan, p: P2, y: f32) -> f32 {
-    let over = plan.floors.iter().filter(|f| f.y > y + 2.2 && in_ring(&f.outline, p)).map(|f| f.y - 0.4 - y).fold(PIECE_CLEAR, f32::min);
+    let over = plan.floors.iter().filter(|f| f.y_at(p) > y + 2.2 && in_ring(&f.outline, p)).map(|f| f.y_at(p) - 0.4 - y).fold(PIECE_CLEAR, f32::min);
     over.max(2.1)
 }
 
@@ -859,30 +1139,26 @@ impl Underground {
     }
 
     fn lay_plan(&mut self, plan: &Plan, pi: usize, name: u16) -> Built {
-        let mut b = Built { plan: pi, name, floors: vec![], plats: vec![], pieces: vec![] };
+        let mut b = Built { plan: pi, name, floors: vec![], plats: vec![], pieces: vec![], aprons: vec![], fences: vec![] };
         let tag = |line: u8, usage: u8| SpaceTag { line, usage, form: FORM_PLAN, name: name + 1, ..SpaceTag::default() };
-        // the platforms' frames: axis folded so that it runs roughly east, like the generator's
+        // the platforms' frames, at the middle of their axis (a curved one leaves it at its ends)
         let frames: Vec<(Space, f32)> = plan
             .platforms
             .iter()
             .map(|q| {
-                let (a, z) = if q.b[0] >= q.a[0] { (q.a, q.b) } else { (q.b, q.a) };
-                (frame([(a[0] + z[0]) * 0.5, (a[1] + z[1]) * 0.5], (z[0] - a[0]).atan2(z[1] - a[1])), dist2(a, z).sqrt() * 0.5)
+                let (c, yaw) = q.at(0.0);
+                (frame(c, yaw), q.len() * 0.5)
             })
             .collect();
         for f in &plan.floors {
             let mut ring = f.outline.clone();
             // the platform's edge along the doors, exactly on the trains' line
-            for (q, (fr, hz)) in plan.platforms.iter().zip(&frames) {
-                if !q.floors.contains(&f.id) {
-                    continue;
-                }
-                let near = ring.iter().map(|p| fr.local(*p)[0].abs()).fold(f32::MAX, f32::min);
+            for q in plan.platforms.iter().filter(|q| q.floors.contains(&f.id)) {
                 for p in ring.iter_mut() {
-                    let l = fr.local(*p);
-                    let on = if q.side { l[0].abs() - near < 0.35 } else { (l[0].abs() - q.edge).abs() < 0.35 };
-                    if on && l[1].abs() < hz + 1.0 {
-                        *p = fr.world([q.edge * l[0].signum(), l[1]]);
+                    let l = q.local(*p);
+                    if (l[0].abs() - q.edge).abs() < 0.35 && l[1].abs() < q.len() * 0.5 + 1.0 {
+                        let (c, yaw) = q.at(l[1]);
+                        *p = frame(c, yaw).world([q.edge * l[0].signum(), 0.0]);
                     }
                 }
             }
@@ -902,7 +1178,9 @@ impl Underground {
                 FloorRole::Platform => LANDING,
             };
             b.floors.push(self.spaces.len());
-            self.spaces.push(sheet(Arc::new(Outline::new(vec![ring], cuts)), yaw, f.y, f.clear, kind, if kind == LANDING { LEVEL_LANDING } else { 0 }));
+            let mut o = Outline::new(vec![ring], cuts);
+            o.grade = f.grade;
+            self.spaces.push(sheet(Arc::new(o), yaw, f.y, f.clear, kind, if kind == LANDING { LEVEL_LANDING } else { 0 }));
             self.tag(tag(f.line, USE_BOX));
         }
         // the box of each platform the trains and doors go by (no walls of its own)
@@ -910,7 +1188,7 @@ impl Underground {
         for (q, (fr, hz)) in plan.platforms.iter().zip(&frames) {
             let own: Vec<Arc<Outline>> = q.floors.iter().map(|id| self.spaces[b.floors[floor_of(id)]].outline.clone().unwrap()).collect();
             let fl = &plan.floors[floor_of(&q.floors[0])];
-            let hx = if q.side { own.iter().flat_map(|o| o.outer.iter().flatten()).map(|p| fr.local(*p)[0].abs()).fold(SIDE_EDGE + 3.3, f32::max) } else { q.edge };
+            let hx = if q.side { own.iter().flat_map(|o| o.outer.iter().flatten()).map(|p| q.local(*p)[0].abs()).fold(SIDE_EDGE + 3.3, f32::max) } else { q.edge };
             let o = Outline::new(own.iter().flat_map(|o| o.outer.clone()).collect(), own.iter().flat_map(|o| o.cuts.clone()).collect());
             b.plats.push(self.spaces.len());
             self.spaces.push(Space { hx, hz: *hz, y0: fl.y, y1: fl.y, clear: fl.clear, kind: PLATFORM, level: 1, open_start: false, outline: Some(Arc::new(o)), ..fr.clone() });
@@ -922,10 +1200,21 @@ impl Underground {
             let to = plan.floors[floor_of(&s.to)].line;
             let p = lay_path(self, k, &s.path, s.w, &s.form, false, &|p, y| clear_under(plan, p, y));
             b.pieces.extend(p);
+            b.aprons.extend(aprons(self, &s.path, s.w, false, 2.4));
             self.tag(SpaceTag { to: if to != line { to } else { 0 }, ..tag(line, USE_BOX) });
         }
+        // the floors a flight goes through on its way: a railing round the opening
+        for f in &plan.floors {
+            let open: Vec<Vec<P2>> = b.pieces.iter().filter_map(|p| self.through(p, f)).collect();
+            for w in open {
+                let y = f.y_at(w[0]);
+                for (p, q) in ring_edges(&w) {
+                    self.guards.push(([p, q], [y - 0.05, y + 1.1]));
+                }
+            }
+        }
         for g in &plan.gates {
-            let y = plan.floors[floor_of(&g.floor)].y;
+            let y = plan.floors[floor_of(&g.floor)].y_at(g.a);
             let l = dist2(g.a, g.b).sqrt().max(0.1);
             let d = [(g.b[0] - g.a[0]) / l, (g.b[1] - g.a[1]) / l];
             let yaw = (-d[1]).atan2(d[0]);
@@ -940,8 +1229,31 @@ impl Underground {
             let h = c.size * 0.5;
             let ring: Vec<P2> = if c.square { square(c.at, self.spaces[b.floors[floor_of(&c.floor)]].yaw, h) } else { (0..8).map(|k| (k as f32 + 0.5) * std::f32::consts::FRAC_PI_4).map(|t| [c.at[0] + h * 1.05 * t.cos(), c.at[1] + h * 1.05 * t.sin()]).collect() };
             for k in 0..ring.len() {
-                self.guards.push(([ring[k], ring[(k + 1) % ring.len()]], [f.y - 0.05, f.y + f.clear]));
+                let y = f.y_at(c.at);
+                self.guards.push(([ring[k], ring[(k + 1) % ring.len()]], [y - 0.05, y + f.clear]));
             }
+        }
+        b.fences = fences(plan, &b.floors.iter().map(|&i| self.spaces[i].outline.clone().unwrap()).collect::<Vec<_>>());
+        for (n, p, q) in &b.fences {
+            let (y0, y1) = (plan.floors[*n].y_at(*p), plan.floors[*n].y_at(*q));
+            self.guards.push(([*p, *q], [y0.min(y1) - 0.05, y0.max(y1) + GATE_FENCE_H]));
+        }
+        for v in &plan.moving {
+            let f = &plan.floors[floor_of(&v.floor)];
+            let (d, l) = ([v.b[0] - v.a[0], v.b[1] - v.a[1]], dist2(v.a, v.b).sqrt().max(0.1));
+            let yaw = d[0].atan2(d[1]);
+            let (y0, y1) = (f.y_at(v.a), f.y_at(v.b));
+            self.belts.push(Belt { c: [(v.a[0] + v.b[0]) * 0.5, (v.a[1] + v.b[1]) * 0.5], yaw, hx: v.w * 0.5 - 0.1, hz: l * 0.5, y0, y1, v: WALKWAY_V });
+            let k = (l / 2.0).ceil() as usize;
+            for e in [-v.w * 0.5, v.w * 0.5] {
+                for i in 0..k {
+                    let at = |t: f32| [v.a[0] + d[0] * t + yaw.cos() * e, v.a[1] + d[1] * t - yaw.sin() * e];
+                    let (t0, t1) = (i as f32 / k as f32, (i + 1) as f32 / k as f32);
+                    let y = [y0 + (y1 - y0) * t0, y0 + (y1 - y0) * t1];
+                    self.guards.push(([at(t0), at(t1)], [y[0].min(y[1]) - 0.1, y[0].max(y[1]) + 1.1]));
+                }
+            }
+            self.tag(tag(f.line, USE_BOX));
         }
         b
     }
@@ -955,8 +1267,10 @@ impl Underground {
         let x = &plan.exits[k];
         let f = plan.floors.iter().find(|f| f.id == x.floor).unwrap();
         let v = lay_path(self, 1000 + k, &x.path, x.w, &x.form, true, &|_, _| 2.8);
+        let ap = aprons(self, &x.path, x.w, true, 2.4);
         let Some(b) = self.shapes.iter_mut().find(|b| b.plan == p) else { return false };
         b.pieces.extend(v);
+        b.aprons.extend(ap);
         let name = b.name + 1;
         self.tag(SpaceTag { line: f.line, usage: USE_EXIT, form: FORM_PLAN, name, ..SpaceTag::default() });
         let (t, e) = (x.path[x.path.len() - 1], x.path[0]);
@@ -1159,12 +1473,23 @@ impl Underground {
         Some(part(s, s.hz - 2.0 * s.hz * t, s.hz))
     }
 
+    /// The opening piece p needs in floor f that it goes through between its two ends.
+    fn through(&self, p: &Piece, f: &Floor) -> Option<Vec<P2>> {
+        let m = [(p.a[0] + p.b[0]) * 0.5, (p.a[1] + p.b[1]) * 0.5];
+        let y = f.y_at(m);
+        if p.stair >= 1000 || p.corner.is_some() || p.a[2] >= y - 0.4 || p.b[2] <= y + 0.4 {
+            return None;
+        }
+        self.rising(p.space, y - THROUGH_HEAD, y + f.clear).filter(|w| hits(w, &f.outline))
+    }
+
     /// Where a sloped piece rises through the height y0..y1 (its floor), as a part of it.
     fn rising(&self, i: usize, y0: f32, y1: f32) -> Option<Vec<P2>> {
         let s = &self.spaces[i];
         let h = s.y1 - s.y0;
         if h.abs() < 0.05 {
-            return None;
+            // (a landing on the way)
+            return (s.y0 > y0 && s.y0 < y1).then(|| part(s, -s.hz, s.hz));
         }
         let z = |y: f32| (((y - s.y0) / h).clamp(0.0, 1.0) * 2.0 - 1.0) * s.hz;
         let (a, b) = (z(y0).min(z(y1)), z(y0).max(z(y1)));
@@ -1191,7 +1516,10 @@ impl Underground {
         }
         put(1.0, &[b.name as f32, bb[0], bb[1], bb[2], bb[3], plan.floors.len() as f32]);
         // the wells in each floor and what rises through each ceiling
-        let wells: Vec<Vec<Vec<P2>>> = plan.floors.iter().map(|f| b.pieces.iter().filter(|p| p.corner.is_none() && (p.b[2] - f.y).abs() < 0.4).filter_map(|p| self.well_of(p.space)).filter(|w| hits(w, &f.outline)).collect()).collect();
+        // (those that go on through a floor come last)
+        let ending: Vec<Vec<Vec<P2>>> = plan.floors.iter().map(|f| b.pieces.iter().filter(|p| p.corner.is_none() && (p.b[2] - f.y_at([p.b[0], p.b[1]])).abs() < 0.4).filter_map(|p| self.well_of(p.space)).filter(|w| hits(w, &f.outline)).collect()).collect();
+        let wells: Vec<Vec<Vec<P2>>> = ending.iter().zip(&plan.floors).map(|(e, f)| e.iter().cloned().chain(b.pieces.iter().filter_map(|p| self.through(p, f))).collect()).collect();
+        let on_through: Vec<usize> = ending.iter().map(|e| e.len()).collect();
         for (n, f) in plan.floors.iter().enumerate() {
             let o = self.spaces[b.floors[n]].outline.clone().unwrap();
             let r = match f.role {
@@ -1200,20 +1528,21 @@ impl Underground {
                 FloorRole::Passage => 2.0,
                 FloorRole::Mid => 3.0,
             };
-            let shape_with = |cuts: &[Vec<P2>]| -> Vec<f32> {
+            let shape_with = |cuts: &[Vec<P2>]| -> Vec<[P2; 3]> {
                 let edges: Vec<(P2, P2)> = o.edges.iter().map(|e| (e.0, e.1)).chain(cuts.iter().flat_map(|c| ring_edges(c))).collect();
-                triangles(&edges, &|p| o.inside(p) && !cuts.iter().any(|c| in_ring(c, p))).iter().flat_map(|t| flat(t)).collect()
+                triangles(&edges, &|p| o.inside(p) && !cuts.iter().any(|c| in_ring(c, p)))
             };
             let mut v = vec![n as f32, f.line as f32, r, f.y, f.clear];
-            v.extend(shape_with(&wells[n]));
+            // (flat, also where the floor slopes: the client lifts them by the plan's grade)
+            v.extend(shape_with(&wells[n]).iter().flat_map(|t| flat(t)));
             put(2.0, &v);
             let top = f.y + f.clear;
-            let through: Vec<Vec<P2>> = b.pieces.iter().filter(|p| p.corner.is_none() && p.a[2] < top && p.b[2] > top - 2.4 && p.a[2] > f.y - 0.5).filter_map(|p| self.rising(p.space, top - 2.4, top + 9.0)).filter(|w| hits(w, &f.outline)).collect();
+            let through: Vec<Vec<P2>> = b.pieces.iter().filter(|p| p.a[2] < top && p.b[2] > top - 2.4 && p.a[2] > f.y - 0.5).filter_map(|p| p.corner.clone().or_else(|| self.rising(p.space, top - 2.4, top + 0.3))).filter(|w| hits(w, &f.outline)).collect();
             let mut v = vec![n as f32, f.ceil.0 as f32, f.ceil.1, top];
-            v.extend(shape_with(&through));
+            v.extend(shape_with(&through).iter().flat_map(|t| flat(t)));
             put(3.0, &v);
         }
-        self.wall_chunks(b, plan, &wells, &mut put);
+        self.wall_chunks(b, plan, &wells, &on_through, &mut put);
         for (n, p) in b.pieces.iter().enumerate() {
             let s = &self.spaces[p.space];
             if let Some(c) = &p.corner {
@@ -1229,7 +1558,7 @@ impl Underground {
             }
         }
         for g in &plan.gates {
-            put(7.0, &[g.a[0], g.a[1], g.b[0], g.b[1], plan.floors[fi(&g.floor)].y, g.line as f32, g.lanes as f32, g.into[0], g.into[1], g.transfer as u8 as f32]);
+            put(7.0, &[g.a[0], g.a[1], g.b[0], g.b[1], plan.floors[fi(&g.floor)].y_at(g.a), g.line as f32, g.lanes as f32, g.into[0], g.into[1], g.transfer as u8 as f32]);
         }
         for l in &plan.lifts {
             let mut ys: Vec<f32> = l.floors.iter().map(|f| plan.floors.iter().find(|q| q.id == *f).map_or(0.0, |q| q.y)).collect();
@@ -1250,12 +1579,13 @@ impl Underground {
         for c in &plan.columns {
             let n = fi(&c.floor);
             let f = &plan.floors[n];
-            put(10.0, &[n as f32, c.at[0], c.at[1], c.square as u8 as f32, c.size, f.y, f.y + f.clear]);
+            put(10.0, &[n as f32, c.at[0], c.at[1], c.square as u8 as f32, c.size, f.y_at(c.at), f.y_at(c.at) + f.clear]);
         }
         for (q, &i) in plan.platforms.iter().zip(&b.plats) {
             let s = &self.spaces[i];
             let mut v = vec![q.line as f32, q.side as u8 as f32, s.c[0], s.c[1], s.yaw, s.hz, q.edge, s.y0];
             v.extend(q.floors.iter().map(|f| fi(f) as f32));
+            v.extend(flat(&q.axis));
             put(11.0, &v);
         }
         for x in &plan.exits {
@@ -1269,11 +1599,16 @@ impl Underground {
                 put(13.0, &v);
             }
         }
+        for v in &plan.moving {
+            let n = fi(&v.floor);
+            let f = &plan.floors[n];
+            put(15.0, &[n as f32, v.a[0], v.a[1], f.y_at(v.a), v.b[0], v.b[1], f.y_at(v.b), v.w]);
+        }
         // the ceiling over the flights and landings where no floor's is over them
         for p in &b.pieces {
             let s = &self.spaces[p.space];
             let covered = |q: P2, y: f32| {
-                plan.floors.iter().enumerate().any(|(n, f)| in_ring(&f.outline, q) && ((f.y <= y + 0.3 && f.y + f.clear > y + 1.9) || (f.y > y && wells[n].iter().any(|w| in_ring(w, q)))))
+                plan.floors.iter().enumerate().any(|(n, f)| in_ring(&f.outline, q) && ((f.y_at(q) <= y + 0.3 && f.y_at(q) + f.clear > y + 1.9) || (f.y_at(q) > y && wells[n].iter().any(|w| in_ring(w, q)))))
             };
             if p.open {
                 continue;
@@ -1316,7 +1651,7 @@ impl Underground {
     }
 
     /// The WALL chunks of a planned station.
-    fn wall_chunks(&self, b: &Built, plan: &Plan, wells: &[Vec<Vec<P2>>], put: &mut dyn FnMut(f32, &[f32])) {
+    fn wall_chunks(&self, b: &Built, plan: &Plan, wells: &[Vec<Vec<P2>>], on_through: &[usize], put: &mut dyn FnMut(f32, &[f32])) {
         type Run = (f32, f32, Vec<[f32; 4]>);
         let mut runs: Vec<Run> = Vec::new();
         // a wall piece goes on with the run before it where it starts at its end
@@ -1333,7 +1668,7 @@ impl Underground {
         let owner: std::collections::HashMap<usize, usize> = b.floors.iter().enumerate().map(|(n, &i)| (i, n)).collect();
         let piece: std::collections::HashMap<usize, &Piece> = b.pieces.iter().map(|p| (p.space, p)).collect();
         // open air at q, height y: a floor of the station holds it
-        let open_air = |q: P2, y: f32| plan.floors.iter().enumerate().any(|(n, f)| self.spaces[b.floors[n]].contains(q, 0.0) && f.y - 0.1 < y && y < f.y + f.clear);
+        let open_air = |q: P2, y: f32| plan.floors.iter().enumerate().any(|(n, f)| self.spaces[b.floors[n]].contains(q, 0.0) && f.y_at(q) - 0.1 < y && y < f.y_at(q) + f.clear);
         for (w, &i) in self.walls.chunks(8).zip(&self.wall_of) {
             let i = i as usize;
             let (a, z) = ([w[0], w[1]], [w[2], w[3]]);
@@ -1346,6 +1681,11 @@ impl Underground {
                 let mid = [(a[0] + z[0]) * 0.5, (a[1] + z[1]) * 0.5];
                 let on = |r: &[P2]| ring_edges(r).any(|(p, q)| dist2(mid, closest_on_segment(mid, p, q).0) < 4e-4);
                 let mut kind = 0.0;
+                if f.rail.iter().any(|r| r.windows(2).any(|w| dist2(mid, closest_on_segment(mid, w[0], w[1]).0) < 0.01)) {
+                    let (ya, yz) = (f.y_at(a), f.y_at(z));
+                    add(&mut runs, n as f32, 2.0, [a[0], a[1], ya, ya + 1.1], [z[0], z[1], yz, yz + 1.1]);
+                    continue;
+                }
                 for r in plan.rooms.iter().filter(|r| r.floor == f.id) {
                     if on(&r.poly) {
                         let front = r.kind == 3 && dist2(r.door, closest_on_segment(r.door, a, z).0) < 0.09;
@@ -1356,12 +1696,17 @@ impl Underground {
                     kind = 5.0;
                 }
                 for (q, &p) in plan.platforms.iter().zip(&b.plats) {
-                    let l = self.spaces[p].local(mid);
-                    if q.floors.contains(&f.id) && (l[0].abs() - q.edge).abs() < 0.03 && l[1].abs() < self.spaces[p].hz {
+                    if !q.floors.contains(&f.id) {
+                        continue;
+                    }
+                    let l = q.local(mid);
+                    // (between two corners of a curve the edge is a few centimetres nearer)
+                    if (l[0].abs() - q.edge).abs() < 0.12 && l[1].abs() < self.spaces[p].hz - 0.05 {
                         kind = 3.0;
                     }
                 }
-                add(&mut runs, n as f32, kind, [a[0], a[1], f.y, f.y + f.clear], [z[0], z[1], f.y, f.y + f.clear]);
+                let (ya, yz) = (f.y_at(a), f.y_at(z));
+                add(&mut runs, n as f32, kind, [a[0], a[1], ya, ya + f.clear], [z[0], z[1], yz, yz + f.clear]);
             } else if let Some(p) = piece.get(&i) {
                 // (the walls of a stair in a tunnel of its own; in a hall it stands in the open)
                 let s = &self.spaces[i];
@@ -1384,7 +1729,6 @@ impl Underground {
         }
         for (n, f) in plan.floors.iter().enumerate() {
             let o = self.spaces[b.floors[n]].outline.clone().unwrap();
-            let top = f.y + f.clear;
             // lintels: over each opening, down to the ceiling of what opens there
             for (a, z, out) in &o.edges {
                 let l = dist2(*a, *z).sqrt();
@@ -1396,28 +1740,35 @@ impl Underground {
                         continue;
                     }
                     let q = [q[0] + out[0] * 0.06, q[1] + out[1] * 0.06];
-                    let way = b.floors.iter().copied().chain(b.pieces.iter().map(|p| p.space)).filter(|&i| i != b.floors[n]).map(|i| &self.spaces[i]).filter(|s| s.contains(q, 0.0) && (s.floor(q) - f.y).abs() < 0.4).map(|s| s.floor(q) + s.clear).fold(f32::MIN, f32::max);
-                    if way > f32::MIN && way < top - 0.05 {
+                    let way = b.floors.iter().copied().chain(b.pieces.iter().map(|p| p.space)).filter(|&i| i != b.floors[n]).map(|i| &self.spaces[i]).filter(|s| s.contains(q, 0.0) && (s.floor(q) - f.y_at(q)).abs() < 0.4).map(|s| s.floor(q) + s.clear).fold(f32::MIN, f32::max);
+                    let top = |p: P2| f.y_at(p) + f.clear;
+                    if way > f32::MIN && way < top(q) - 0.05 {
                         let (c, e) = (g(j as f32 / k as f32), g((j + 1) as f32 / k as f32));
-                        add(&mut runs, n as f32, 1.0, [c[0], c[1], way, top], [e[0], e[1], way, top]);
+                        add(&mut runs, n as f32, 1.0, [c[0], c[1], way, top(c)], [e[0], e[1], way, top(e)]);
                     }
                 }
             }
-            for w in &wells[n] {
+            for (wi, w) in wells[n].iter().enumerate() {
                 // the balustrade: three sides, the top end is the way on to the stair
                 let ends = [w[3], w[0], w[1], w[2]];
-                let v = |q: P2| [q[0], q[1], f.y, f.y + 1.1];
+                let v = |q: P2| [q[0], q[1], f.y_at(q), f.y_at(q) + 1.1];
                 // (people stand outside the well)
                 let r = turned(ends.to_vec(), false);
                 let first = r.iter().position(|q| dist2(*q, w[2]) < 1e-6 || dist2(*q, w[3]) < 1e-6).unwrap_or(0);
                 let at = |i: usize| r[(first + i) % 4];
                 let start = if (dist2(at(1), w[2]) < 1e-6) || (dist2(at(1), w[3]) < 1e-6) { 1 } else { 0 };
-                runs.push((n as f32, 2.0, (0..4).map(|i| v(at(start + i))).collect()));
+                // (all four where the flight only goes through)
+                let sides = if wi >= on_through[n] { 5 } else { 4 };
+                runs.push((n as f32, 2.0, (0..sides).map(|i| v(at(start + i))).collect()));
                 // its lining, from the ceiling under the floor up to the floor
                 let c = [(w[0][0] + w[2][0]) * 0.5, (w[0][1] + w[2][1]) * 0.5];
                 let low = plan.floors.iter().filter(|g| g.y < f.y - 1.0 && in_ring(&g.outline, c)).map(|g| g.y + g.clear).filter(|y| *y < f.y).fold(f.y - 0.6, f32::min);
                 let r = turned(w.clone(), true);
-                runs.push((n as f32, 6.0, (0..5).map(|i| [r[i % 4][0], r[i % 4][1], low, f.y]).collect()));
+                runs.push((n as f32, 6.0, (0..5).map(|i| [r[i % 4][0], r[i % 4][1], low, f.y_at(r[i % 4])]).collect()));
+            }
+            for (_, p, q) in b.fences.iter().filter(|x| x.0 == n) {
+                let v = |q: P2| [q[0], q[1], f.y_at(q), f.y_at(q) + GATE_FENCE_H];
+                add(&mut runs, n as f32, 8.0, v(*p), v(*q));
             }
         }
         for (f, kind, pts) in runs {
@@ -1439,6 +1790,8 @@ fn hits(w: &[P2], ring: &[P2]) -> bool {
 /// Cells of the walking grid, and how clear of a wall its points are.
 const CELL: f32 = 0.3;
 const CLEAR: f32 = 0.27;
+/// How far a cell's own clearance is looked for.
+const SIGHT: f32 = 0.6;
 
 /// A planned station's walkable places: for each cell the floors there (one over another), with
 /// the way a belt carries.
@@ -1453,6 +1806,8 @@ pub struct Nav {
     cell: Vec<u32>,
     y: Vec<f32>,
     drift: Vec<P2>,
+    /// How far the nearest solid is (up to SIGHT).
+    room: Vec<f32>,
     /// Fare gate lanes: the nodes either side of the flaps and the points to walk by.
     lanes: Vec<(u32, u32, [f32; 3], [f32; 3])>,
 }
@@ -1484,6 +1839,19 @@ impl Nav {
             }
         }
         best.map(|b| b.1)
+    }
+
+    /// The nodes to start or end at for the spot p at height y: the nearest, or with a reach every
+    /// one within it (across the mouth of an exit).
+    fn spot(&self, p: [f32; 3], reach: f32) -> Vec<usize> {
+        if reach <= 0.0 {
+            return self.near([p[0], p[2]], p[1], 0.5, 1.5).into_iter().collect();
+        }
+        let k = (reach / CELL).ceil() as i32;
+        let mut v: Vec<usize> = (-k..=k).flat_map(|x| (-k..=k).map(move |z| [p[0] + x as f32 * CELL, p[2] + z as f32 * CELL])).filter(|q| dist2(*q, [p[0], p[2]]) < reach * reach).filter_map(|q| self.near(q, p[1], 0.5, 0.0)).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
     }
 
     /// The nodes one step from i (and how far), not against a belt.
@@ -1519,7 +1887,9 @@ impl Nav {
         for k in 1..=n {
             let t = k as f32 / n as f32;
             let Some(i) = self.near([p[0] + d[0] * t, p[1] + d[1] * t], y, 0.36, 0.0) else { return false };
-            if dist2(self.at(i), [p[0] + d[0] * t, p[1] + d[1] * t]) > CELL * CELL * 0.51 || self.drift[i][0] * d[0] + self.drift[i][1] * d[1] < -1e-3 {
+            // (the line itself keeps a body's width from everything solid)
+            let off = dist2(self.at(i), [p[0] + d[0] * t, p[1] + d[1] * t]).sqrt();
+            if off > CELL * 0.72 || self.room[i] - off < 0.25 || self.drift[i][0] * d[0] + self.drift[i][1] * d[1] < -1e-3 {
                 return false;
             }
             y = self.y[i];
@@ -1534,12 +1904,29 @@ impl Underground {
         self.walls.chunks(8).zip(&self.wall_of).filter(|(w, _)| dist2(p, closest_on_segment(p, [w[0], w[1]], [w[2], w[3]]).0) < r * r).map(|(w, i)| (w.try_into().unwrap(), *i as usize)).collect()
     }
 
+    /// Everything solid to a walker at p, y within r (for the checks): ends, height band, distance.
+    pub fn solids_near(&self, p: P2, y: f32, r: f32) -> Vec<([f32; 4], [f32; 2], f32)> {
+        let body = self.bin_of(y);
+        let mut v = Vec::new();
+        self.solid_in([p[0], p[1], p[0], p[1]], &mut |a, b, band| {
+            let d = dist2(p, closest_on_segment(p, a, b).0).sqrt();
+            if d < r && band[0] < body[1] && band[1] > body[0] {
+                v.push(([a[0], a[1], b[0], b[1]], band, d));
+            }
+        });
+        v
+    }
+
     /// The walking grid of planned station k.
     pub fn nav_of(&self, k: usize) -> Option<Nav> {
         let b = self.shapes.get(k)?;
-        let own: Vec<usize> = b.floors.iter().copied().chain(b.pieces.iter().map(|p| p.space)).collect();
+        // (only the station's own pieces: asking the whole city's at every cell takes seconds)
+        let ids = b.floors.iter().chain(&b.aprons).copied().chain(b.pieces.iter().map(|p| p.space));
+        let mut mini = Underground::default();
+        mini.spaces = ids.map(|i| self.spaces[i].clone()).collect();
+        let own: Vec<usize> = (0..mini.spaces.len()).collect();
         let bounds = |s: &Space| s.corners().iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
-        let bb = own.iter().map(|&i| bounds(&self.spaces[i])).fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+        let bb = own.iter().map(|&i| bounds(&mini.spaces[i])).fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
         let (w, h) = (((bb[2] - bb[0]) / CELL).ceil() as usize + 1, ((bb[3] - bb[1]) / CELL).ceil() as usize + 1);
         let (x0, z0) = (bb[0], bb[1]);
         let at = |c: usize| [x0 + ((c % w) as f32 + 0.5) * CELL, z0 + ((c / w) as f32 + 0.5) * CELL];
@@ -1550,7 +1937,7 @@ impl Underground {
         // every floor at every cell: as a walker standing there would find it
         let mut nodes: Vec<(u32, f32)> = Vec::new();
         for &i in &own {
-            let s = &self.spaces[i];
+            let s = &mini.spaces[i];
             let (a, b, c, d) = range(bounds(s));
             for z in c..=d {
                 for x in a..=b {
@@ -1558,7 +1945,7 @@ impl Underground {
                     let p = at(k);
                     if s.contains(p, 0.0) {
                         let y = s.floor(p);
-                        if self.floor(p, y).is_some_and(|f| (f - y).abs() < 0.02) {
+                        if mini.floor(p, y).is_some_and(|f| (f - y).abs() < 0.02) {
                             nodes.push((k as u32, y));
                         }
                     }
@@ -1579,29 +1966,37 @@ impl Underground {
             first
         };
         let first = index(&nodes);
-        let mut shut = vec![false; nodes.len()];
+        let mut room = vec![SIGHT; nodes.len()];
         self.solid_in(bb, &mut |a, b, band| {
-            let q = [a[0].min(b[0]) - CLEAR, a[1].min(b[1]) - CLEAR, a[0].max(b[0]) + CLEAR, a[1].max(b[1]) + CLEAR];
+            let q = [a[0].min(b[0]) - SIGHT, a[1].min(b[1]) - SIGHT, a[0].max(b[0]) + SIGHT, a[1].max(b[1]) + SIGHT];
             let (xa, xb, za, zb) = range(q);
             for z in za..=zb {
                 for x in xa..=xb {
                     let c = z * w + x;
                     let p = at(c);
-                    if first[c] == first[c + 1] || dist2(p, closest_on_segment(p, a, b).0) >= CLEAR * CLEAR {
+                    if first[c] == first[c + 1] {
+                        continue;
+                    }
+                    let d = dist2(p, closest_on_segment(p, a, b).0).sqrt();
+                    if d >= SIGHT {
                         continue;
                     }
                     for i in first[c] as usize..first[c + 1] as usize {
                         let body = self.bin_of(nodes[i].1);
-                        shut[i] |= band[0] < body[1] && band[1] > body[0];
+                        if band[0] < body[1] && band[1] > body[0] {
+                            room[i] = room[i].min(d);
+                        }
                     }
                 }
             }
         });
-        let mut it = shut.iter();
-        nodes.retain(|_| !*it.next().unwrap());
+        let mut it = room.iter();
+        nodes.retain(|_| *it.next().unwrap() >= CLEAR);
+        room.retain(|d| *d >= CLEAR);
         let first = index(&nodes);
-        let drift = nodes.iter().map(|n| self.carry(at(n.0 as usize), n.1).unwrap_or([0.0; 2])).collect();
-        let mut nav = Nav { x0, z0, w, h, first, cell: nodes.iter().map(|n| n.0).collect(), y: nodes.iter().map(|n| n.1).collect(), drift, lanes: Vec::new() };
+        mini.belts = self.belts.iter().filter(|q| q.c[0] > bb[0] && q.c[0] < bb[2] && q.c[1] > bb[1] && q.c[1] < bb[3]).cloned().collect();
+        let drift = nodes.iter().map(|n| mini.carry(at(n.0 as usize), n.1).unwrap_or([0.0; 2])).collect();
+        let mut nav = Nav { x0, z0, w, h, first, cell: nodes.iter().map(|n| n.0).collect(), y: nodes.iter().map(|n| n.1).collect(), drift, room, lanes: Vec::new() };
         for g in &self.gates {
             let c = [(g.a[0] + g.b[0]) * 0.5, (g.a[1] + g.b[1]) * 0.5];
             if c[0] < bb[0] || c[0] > bb[2] || c[1] < bb[1] || c[1] > bb[3] {
@@ -1618,6 +2013,38 @@ impl Underground {
         Some(nav)
     }
 
+    /// The place nearest to b (counted 10 m a storey) that can be walked to from a (for the checks).
+    pub fn way_end(&self, nav: &Nav, a: [f32; 3], b: [f32; 3], ra: f32) -> Option<[f32; 3]> {
+        let starts = nav.spot(a, ra);
+        let i = *starts.first()?;
+        let mut seen = vec![false; nav.cell.len()];
+        for i in &starts {
+            seen[*i] = true;
+        }
+        let mut todo = starts;
+        let far = |i: usize| dist2(nav.at(i), [b[0], b[2]]).sqrt() + (nav.y[i] - b[1]).abs() * 2.0;
+        let mut best = i;
+        while let Some(c) = todo.pop() {
+            if far(c) < far(best) {
+                best = c;
+            }
+            let mut go = |t: usize| {
+                if !std::mem::replace(&mut seen[t], true) {
+                    todo.push(t);
+                }
+            };
+            nav.steps(c, &mut |t, _| go(t));
+            for l in &nav.lanes {
+                if l.0 as usize == c {
+                    go(l.1 as usize);
+                } else if l.1 as usize == c {
+                    go(l.0 as usize);
+                }
+            }
+        }
+        Some([nav.at(best)[0], nav.y[best], nav.at(best)[1]])
+    }
+
     /// Every wall a walker meets within bb: its ends and height band.
     fn solid_in(&self, bb: [f32; 4], f: &mut dyn FnMut(P2, P2, [f32; 2])) {
         self.each_wall(&mut |s, b| {
@@ -1632,10 +2059,14 @@ impl Underground {
 
     /// The way on foot from a to b (x, y, z) in planned station nav: through the lanes of the
     /// gates, round everything solid, with the belts. None: there is none.
-    pub fn way(&self, nav: &Nav, a: [f32; 3], b: [f32; 3]) -> Option<Vec<[f32; 3]>> {
-        let i = nav.near([a[0], a[2]], a[1], 0.5, 1.5)?;
-        let j = nav.near([b[0], b[2]], b[1], 0.5, 1.5)?;
-        let goal = nav.at(j);
+    /// `ra`, `rb`: how far round a and b it may start and end (0: just there).
+    pub fn way(&self, nav: &Nav, a: [f32; 3], b: [f32; 3], ra: f32, rb: f32) -> Option<Vec<[f32; 3]>> {
+        let starts = nav.spot(a, ra);
+        let mut ends = vec![false; nav.cell.len()];
+        for i in nav.spot(b, rb) {
+            ends[i] = true;
+        }
+        let goal = [b[0], b[2]];
         let n = nav.cell.len();
         let mut dist = vec![f32::MAX; n];
         let mut from = vec![u32::MAX; n];
@@ -1643,17 +2074,19 @@ impl Underground {
         let mut by: std::collections::HashMap<u32, usize> = Default::default();
         let mut heap = std::collections::BinaryHeap::new();
         let key = |d: f32| std::cmp::Reverse((d * 1000.0) as u64);
-        dist[i] = 0.0;
-        heap.push((key(0.0), i as u32));
-        let mut found = i == j;
+        for i in &starts {
+            dist[*i] = 0.0;
+            heap.push((key((dist2(nav.at(*i), goal).sqrt() - rb).max(0.0)), *i as u32));
+        }
+        let mut found = None;
         let mut done = vec![false; n];
         while let Some((_, c)) = heap.pop() {
             let c = c as usize;
             if std::mem::replace(&mut done[c], true) {
                 continue;
             }
-            if c == j {
-                found = true;
+            if ends[c] {
+                found = Some(c);
                 break;
             }
             let mut go = |t: usize, l: f32, lane: Option<usize>| {
@@ -1669,7 +2102,7 @@ impl Underground {
                             by.remove(&(t as u32));
                         }
                     }
-                    heap.push((key(d + dist2(nav.at(t), goal).sqrt()), t as u32));
+                    heap.push((key(d + (dist2(nav.at(t), goal).sqrt() - rb).max(0.0)), t as u32));
                 }
             };
             nav.steps(c, &mut |t, l| go(t, l, None));
@@ -1681,9 +2114,7 @@ impl Underground {
                 }
             }
         }
-        if !found {
-            return None;
-        }
+        let j = found?;
         // back to the start, in stretches between the gates, each pulled straight
         let mut out: Vec<[f32; 3]> = Vec::new();
         let mut run: Vec<usize> = vec![j];
@@ -1709,7 +2140,7 @@ impl Underground {
                 out.push(pt(run[k]));
             }
         };
-        while c != i {
+        while from[c] != u32::MAX {
             let p = from[c] as usize;
             if let Some(&k) = by.get(&(c as u32)) {
                 pull(&run, &mut out);
@@ -1723,10 +2154,92 @@ impl Underground {
         }
         pull(&run, &mut out);
         out.reverse();
-        if out.len() > 1 {
-            out.remove(0);
+        if rb <= 0.0 {
+            out.push(b);
         }
-        out.push(b);
         Some(out)
+    }
+}
+
+impl Underground {
+    /// The way on foot between two points (x, y, z) of a planned station (`way`); empty where
+    /// neither stands in one or there is none. Its walking grid is made the first time.
+    pub fn route(&mut self, a: [f32; 3], b: [f32; 3]) -> Vec<[f32; 3]> {
+        let on = |b: &Built, p: [f32; 3]| b.floors.iter().copied().chain(b.pieces.iter().map(|q| q.space)).any(|i| self.spaces[i].contains([p[0], p[2]], 0.3) && (self.spaces[i].floor([p[0], p[2]]) - p[1]).abs() < 1.0);
+        let Some(k) = self.shapes.iter().position(|s| on(s, a) && on(s, b)) else { return Vec::new() };
+        self.navs.resize_with(self.shapes.len(), || None);
+        if self.navs[k].is_none() {
+            self.navs[k] = self.nav_of(k);
+        }
+        let nav = self.navs[k].take().unwrap();
+        let w = self.way(&nav, a, b, 0.0, 0.0).unwrap_or_default();
+        self.navs[k] = Some(nav);
+        w
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const L: &str = include_str!("../tests/data/station_l.json");
+
+    /// The made-up station on a map of nothing else.
+    fn laid() -> (MapData, Underground) {
+        let plans = read(L).unwrap();
+        let mut m = MapData::default();
+        for q in &plans[0].platforms {
+            let (c, yaw) = q.at(0.0);
+            m.stations.push(crate::data::Station { x: c[0], z: c[1], yaw, line: q.line, name: 0 });
+        }
+        m.names.push(plans[0].name.clone());
+        set_plans(&mut m, plans);
+        let u = Underground::new(&m);
+        (m, u)
+    }
+
+    #[test]
+    fn an_l_shaped_hall_has_its_corner() {
+        let (_, u) = laid();
+        assert_eq!(u.shapes.len(), 1);
+        // in both arms of the L, not in the corner between them, nor in the hole or the shop
+        for p in [[-50.0, 0.0], [0.0, 40.0]] {
+            assert_eq!(u.floor(p, -6.0), Some(-6.0));
+        }
+        for p in [[-30.0, 30.0], [-13.0, -1.0], [8.0, 4.0]] {
+            assert_eq!(u.floor(p, -6.0), None);
+        }
+    }
+
+    #[test]
+    fn one_walks_from_the_street_to_every_platform() {
+        let (m, u) = laid();
+        let nav = u.nav_of(0).unwrap();
+        let plan = &m.plans.as_ref().unwrap().list[0];
+        for x in &plan.exits {
+            let t = x.path[x.path.len() - 1];
+            for q in &plan.platforms {
+                let (c, yaw) = q.at(30.0);
+                let p = frame(c, yaw).world([if q.side { q.edge + 1.0 } else { 3.0 }, 0.0]);
+                let y = plan.floors.iter().find(|f| f.id == q.floors[0]).unwrap().y;
+                let w = u.way(&nav, [t[0], t[2], t[1]], [p[0], y, p[1]], 1.4, 0.0);
+                assert!(w.is_some_and(|w| w.len() > 2), "exit {:?} to line {}", x.no, q.line);
+            }
+        }
+    }
+
+    #[test]
+    fn triangles_cover_a_floor_once() {
+        // a square with a hole that reaches over its edge
+        let o = Outline::new(vec![vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]]], vec![vec![[6.0, 4.0], [12.0, 4.0], [12.0, 6.0], [6.0, 6.0]]]);
+        let e: Vec<(P2, P2)> = o.edges.iter().map(|e| (e.0, e.1)).collect();
+        let area: f32 = triangles(&e, &|p| o.inside(p)).iter().map(|t| ((t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[2][0] - t[0][0]) * (t[1][1] - t[0][1])).abs() * 0.5).sum();
+        assert!((area - 92.0).abs() < 0.01, "{area}");
+    }
+
+    #[test]
+    fn a_faulty_plan_leaves_the_others() {
+        let (good, bad) = read_good(&format!("[{L}, {{\"name\": \"x\", \"lines\": [1], \"floors\": [{{\"id\": \"a\"}}]}}]"));
+        assert_eq!((good.len(), bad.len()), (1, 1));
     }
 }

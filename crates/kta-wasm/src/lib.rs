@@ -45,6 +45,12 @@ impl GameBoot {
         }
     }
 
+    /// The stations with a plan of their real shape (web/public/data/stations), as one JSON array,
+    /// before the first stage. Returns what was wrong with those left out (empty: nothing).
+    pub fn set_stations(&mut self, text: &str) -> String {
+        self.b.set_stations(text).join("; ")
+    }
+
     /// Runs the next stage; true once all are done.
     pub fn step(&mut self) -> bool {
         self.b.step()
@@ -377,6 +383,27 @@ impl Game {
         self.w.under.walls.clone()
     }
 
+    /// The space each piece of `under_walls` belongs to.
+    pub fn under_wall_of(&self) -> Vec<u32> {
+        self.w.under.wall_of.clone()
+    }
+
+    /// How many stations are laid from a plan of their real shape.
+    pub fn under_shapes(&self) -> u32 {
+        self.w.under.shapes.len() as u32
+    }
+
+    /// Planned station k as chunks [type, n, ...n floats] (kta_core::station_shape::shape).
+    pub fn under_shape(&self, k: u32) -> Vec<f32> {
+        self.w.under.shape(&self.w.map, k as usize)
+    }
+
+    /// The way on foot between two points of a planned station, x, y, z each: through the fare
+    /// gates' lanes, round everything solid, along the belts. Empty where there is none.
+    pub fn under_route(&mut self, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32) -> Vec<f32> {
+        self.w.under.route([x0, y0, z0], [x1, y1, z1]).into_iter().flatten().collect()
+    }
+
     /// Station features: kind, x, y, z, yaw, a, b (see kta_core::subway::F_*).
     pub fn under_features(&self) -> Vec<f32> {
         self.w.under.features.clone()
@@ -387,13 +414,14 @@ impl Game {
     /// the line, length across it, the paid side (+1 / -1 along the line's local z), the lane
     /// index for `set_gate_open` (-1 for fences and cabinets), and the gate line's index.
     pub fn under_gate_pieces(&self) -> Vec<f32> {
-        use kta_core::subway::{gate_pieces, F_GATES, GATE_CAB_L, GP_CABINET, GP_FENCE};
+        use kta_core::subway::{F_GATES, GATE_CAB_L, GP_CABINET, GP_FENCE};
         let mut v = Vec::new();
         let mut lane = 0.0f32;
-        for (li, f) in self.w.under.features.chunks(7).filter(|f| f[0] == F_GATES).enumerate() {
+        let lines = self.w.under.features.chunks(7).enumerate().filter(|(_, f)| f[0] == F_GATES);
+        for (li, (fi, f)) in lines.enumerate() {
             let (x, y, z, yaw, a, sgn) = (f[1], f[2], f[3], f[4], f[5], f[6]);
             let (sn, cs) = yaw.sin_cos();
-            for (u0, u1, k) in gate_pieces(a) {
+            for (u0, u1, k) in self.w.under.gate_line(fi, a) {
                 let u = (u0 + u1) * 0.5;
                 let l = if k == GP_FENCE { 0.05 } else { GATE_CAB_L };
                 let id = if k == GP_FENCE || k == GP_CABINET {

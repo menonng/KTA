@@ -103,6 +103,17 @@ export class Game {
         return ret;
     }
     /**
+     * The player carried by what he drives, at its height (instead of place_player).
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} yaw
+     * @param {number} speed
+     */
+    carry_player(x, z, y, yaw, speed) {
+        wasm.game_carry_player(this.__wbg_ptr, x, z, y, yaw, speed);
+    }
+    /**
      * Bounding sphere of chunk `i` (cx, cy, cz, r): known without meshing it.
      * @param {number} i
      * @returns {Float32Array}
@@ -375,6 +386,17 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * The floor something at height y over (x, z) stands on or lands on.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @returns {number}
+     */
+    floor_under(x, z, y) {
+        const ret = wasm.game_floor_under(this.__wbg_ptr, x, z, y);
+        return ret;
     }
     free_meshes() {
         wasm.game_free_meshes(this.__wbg_ptr);
@@ -728,6 +750,14 @@ export class Game {
      */
     player_boost() {
         const ret = wasm.game_player_boost(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * The level the player is on (see spawn_at).
+     * @returns {number}
+     */
+    player_level() {
+        const ret = wasm.game_player_level(this.__wbg_ptr);
         return ret;
     }
     /**
@@ -1269,12 +1299,38 @@ export class Game {
         wasm.game_spawn(this.__wbg_ptr, x, z);
     }
     /**
+     * Put the player on the floor under height `y` at (x, z), on its level (kta_core::level): 0 the
+     * street, 1 a station, 2 a road off the ground. Returns the level.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @returns {number}
+     */
+    spawn_at(x, z, y) {
+        const ret = wasm.game_spawn_at(this.__wbg_ptr, x, z, y);
+        return ret;
+    }
+    /**
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] for night light spill.
      * @returns {Uint32Array}
      */
     spill_desc() {
         const ret = wasm.game_spill_desc(this.__wbg_ptr);
         var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * A body of radius r with its feet at y: [x, z, floor, level], out of its own level's walls.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    stand(x, z, y, r) {
+        const ret = wasm.game_stand(this.__wbg_ptr, x, z, y, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }
@@ -1515,6 +1571,42 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * The way on foot between two points of a planned station, x, y, z each: through the fare
+     * gates' lanes, round everything solid, along the belts. Empty where there is none.
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} z0
+     * @param {number} x1
+     * @param {number} y1
+     * @param {number} z1
+     * @returns {Float32Array}
+     */
+    under_route(x0, y0, z0, x1, y1, z1) {
+        const ret = wasm.game_under_route(this.__wbg_ptr, x0, y0, z0, x1, y1, z1);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Planned station k as chunks [type, n, ...n floats] (kta_core::station_shape::shape).
+     * @param {number} k
+     * @returns {Float32Array}
+     */
+    under_shape(k) {
+        const ret = wasm.game_under_shape(this.__wbg_ptr, k);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * How many stations are laid from a plan of their real shape.
+     * @returns {number}
+     */
+    under_shapes() {
+        const ret = wasm.game_under_shapes(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * Whose each space is (same order as under_spaces), 7 floats each: line, the other line of a
      * transfer (0: none), use (0 the line's own box, 1 street exit, 2 transfer), form of a
      * transfer piece (0 flat, 1 ramp, 2 stair, 3 flat with a moving walkway, 4 platforms that
@@ -1546,6 +1638,16 @@ export class Game {
     under_transfer_signs() {
         const ret = wasm.game_under_transfer_signs(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The space each piece of `under_walls` belongs to.
+     * @returns {Uint32Array}
+     */
+    under_wall_of() {
+        const ret = wasm.game_under_wall_of(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }
@@ -1708,6 +1810,26 @@ export class GameBoot {
             throw e;
         }
         wasm.gameboot_set_land(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * The stations with a plan of their real shape (web/public/data/stations), as one JSON array,
+     * before the first stage. Returns what was wrong with those left out (empty: nothing).
+     * @param {string} text
+     * @returns {string}
+     */
+    set_stations(text) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.gameboot_set_stations(this.__wbg_ptr, ptr0, len0);
+            deferred2_0 = ret[0];
+            deferred2_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
     }
     /**
      * @returns {number}
@@ -1912,6 +2034,43 @@ function passArrayF32ToWasm0(arg, malloc) {
     return ptr;
 }
 
+function passStringToWasm0(arg, malloc, realloc) {
+    if (realloc === undefined) {
+        const buf = cachedTextEncoder.encode(arg);
+        const ptr = malloc(buf.length, 1) >>> 0;
+        getUint8ArrayMemory0().subarray(ptr, ptr + buf.length).set(buf);
+        WASM_VECTOR_LEN = buf.length;
+        return ptr;
+    }
+
+    let len = arg.length;
+    let ptr = malloc(len, 1) >>> 0;
+
+    const mem = getUint8ArrayMemory0();
+
+    let offset = 0;
+
+    for (; offset < len; offset++) {
+        const code = arg.charCodeAt(offset);
+        if (code > 0x7F) break;
+        mem[ptr + offset] = code;
+    }
+    if (offset !== len) {
+        if (offset !== 0) {
+            arg = arg.slice(offset);
+        }
+        ptr = realloc(ptr, len, len = offset + arg.length * 3, 1) >>> 0;
+        const view = getUint8ArrayMemory0().subarray(ptr + offset, ptr + len);
+        const ret = cachedTextEncoder.encodeInto(arg, view);
+
+        offset += ret.written;
+        ptr = realloc(ptr, len, offset, 1) >>> 0;
+    }
+
+    WASM_VECTOR_LEN = offset;
+    return ptr;
+}
+
 function takeFromExternrefTable0(idx) {
     const value = wasm.__wbindgen_externrefs.get(idx);
     wasm.__externref_table_dealloc(idx);
@@ -1930,6 +2089,19 @@ function decodeText(bytes) {
         numBytesDecoded = bytes.length;
     }
     return cachedTextDecoder.decode(bytes);
+}
+
+const cachedTextEncoder = new TextEncoder();
+
+if (!('encodeInto' in cachedTextEncoder)) {
+    cachedTextEncoder.encodeInto = function (arg, view) {
+        const buf = cachedTextEncoder.encode(arg);
+        view.set(buf);
+        return {
+            read: arg.length,
+            written: buf.length
+        };
+    };
 }
 
 let WASM_VECTOR_LEN = 0;

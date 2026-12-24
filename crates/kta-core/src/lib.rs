@@ -272,9 +272,11 @@ impl WorldBoot {
     }
 
     /// The stations with a plan of their real shape (crate::station_shape), before the stages run.
-    /// Returns the map entrances moved on to their exits, added and taken away.
-    pub fn set_stations(&mut self, text: &str) -> Result<(usize, usize, usize), String> {
-        Ok(station_shape::set_plans(&mut self.map, station_shape::read(text)?))
+    /// Returns what was wrong with those that could not be read.
+    pub fn set_stations(&mut self, text: &str) -> Vec<String> {
+        let (list, bad) = station_shape::read_good(text);
+        station_shape::set_plans(&mut self.map, list);
+        bad
     }
 
     /// Stages done so far (0..=STAGES).
