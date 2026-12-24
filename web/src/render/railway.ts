@@ -351,7 +351,7 @@ function strip(G: Geo, L: Line, e0: (i: number) => [number, number], e1: (i: num
     const nx = L.nx[i], nz = L.nz[i];
     const a = G.vert(L.x[i] + nx * o0, y0 + (flat ? level(L, i, o0) : 0), L.z[i] + nz * o0, nx * no, ny, nz * no, L.s[i] / uLen, 0);
     G.vert(L.x[i] + nx * o1, y1 + (flat ? level(L, i, o1) : 0), L.z[i] + nz * o1, nx * no, ny, nz * no, L.s[i] / uLen, dl / vLen);
-    if (prev >= 0) G.idx.push(prev, prev + 1, a, a, prev + 1, a + 1);
+    if (prev >= 0) G.quad(prev, prev + 1, a, a + 1);
     prev = a;
   }
 }

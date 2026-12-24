@@ -193,7 +193,7 @@ function strip(G: Geo, ax: number[], ay: number[], az: number[], bx: number[], b
     const [nx, ny, nz] = n(i);
     const a = G.vert(ax[i], ay[i], az[i], nx, ny, nz, s / uLen, ay[i] / vLen);
     G.vert(bx[i], by[i], bz[i], nx, ny, nz, s / uLen, by[i] / vLen);
-    if (prev >= 0) G.idx.push(prev, prev + 1, a, a, prev + 1, a + 1);
+    if (prev >= 0) G.quad(prev, prev + 1, a, a + 1);
     prev = a;
   }
 }
