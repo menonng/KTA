@@ -1,6 +1,6 @@
 # 이대 (line 2; map m057 of the operator's site, 3376 px). s runs west (to the right in the drawing), t north (towards the viewer)
 {
-"name": "이대", "lines": [2], "map": "OA-11984 2호선/241 이대입구.jpg", "img": "m057.jpg", "photos": 12,
+"name": "이대", "lines": [2], "map": "m057", "img": "m057.jpg", "photos": 12,
 "frames": {
  "L2": {"px": [(1300,1500),(1800,1280)], "cross": (1,.385), "s0": -120,
         "world": [(1920.7,46.2),(1681.5,65.6)],

@@ -4,7 +4,7 @@
 // with 1 if any pair is not joined, or one the table joins inside the gates only through them.
 //   cargo run --release -p kta-core --example linkwalk -- web/public/data/tiles seoul [station ...]
 // MIDDLE=1: also from the middle of each platform to the middle of the other (slow).
-// WAYS=<file>: also writes every way walked (x, floor, z), for tools/checks/transfers.mjs.
+// WAYS=<file>: also writes every way walked (x, floor, z), for tools/checks/transferfare.mjs.
 // WALKS=<file>: also writes the walks of the table's links, for examples/linkplan.
 use kta_core::station_links::{station_row, Kind};
 use kta_core::{data, subway};
@@ -163,16 +163,10 @@ fn main() {
     let mut m = map.unwrap();
     subway::settle_entrances(&mut m.entrances);
     subway::Underground::settle_against_halls(&mut m);
-    kta_core::station_shape::lay_for_check(&mut m, &a[1]);
     let mut u = subway::Underground::new(&m);
-    // (transfer gates open to any card that is in: they do not count as leaving)
-    let shut: Vec<_> = u.gates.iter().filter(|g| !g.transfer).cloned().collect();
-    let (all, all_gates) = (u.spaces.clone(), shut);
+    let (all, all_gates) = (u.spaces.clone(), u.gates.clone());
     // the interchanges: boxes of one name within 600 m
     let boxes: Vec<(String, u8, [f32; 2], f32)> = u.features.chunks(7).filter(|f| f[0] == subway::F_STATION).map(|f| (subway::depth_key(&m.names[f[6] as usize]), f[5] as u8, [f[1], f[3]], f[2])).collect();
-    if std::env::var_os("BOXES").is_some() {
-        boxes.iter().for_each(|b| println!("box {b:?}"));
-    }
     let middles = std::env::var_os("MIDDLE").is_some();
     let (mut out, mut ways) = (String::new(), String::new());
     let (mut pairs, mut bad, mut outside, mut shut_out) = (0, 0, 0, 0);
@@ -188,23 +182,12 @@ fn main() {
             }
             let plat = |q: &(String, u8, [f32; 2], f32)| all.iter().filter(|s| s.kind == subway::PLATFORM && (s.y0 - q.3).abs() < 0.05).min_by(|x, y| (x.c[0] - q.2[0]).hypot(x.c[1] - q.2[1]).total_cmp(&(y.c[0] - q.2[0]).hypot(y.c[1] - q.2[1]))).unwrap().clone();
             let (p, q) = (plat(b), plat(c));
-            // (gates far off are left out)
+            // (what is far off is left out: the floor is looked up space by space)
             let mid = [(p.c[0] + q.c[0]) * 0.5, (p.c[1] + q.c[1]) * 0.5];
             let r = (p.c[0] - q.c[0]).hypot(p.c[1] - q.c[1]) * 0.5 + 170.0;
+            u.spaces = all.iter().filter(|s| (s.c[0] - mid[0]).hypot(s.c[1] - mid[1]) < r + s.hz).cloned().collect();
             u.gates = all_gates.iter().filter(|g| (g.a[0] - mid[0]).hypot(g.a[1] - mid[1]) < r).cloned().collect();
-            let (mut sp, mut sq) = (sides(&u, &p), sides(&u, &q));
-            // (a planned line may have a platform on one side only)
-            if p.outline.is_some() {
-                sp.retain(|v| !v.is_empty());
-            }
-            if q.outline.is_some() {
-                sq.retain(|v| !v.is_empty());
-            }
-            if sp.is_empty() || sq.is_empty() {
-                println!("{} {}-{}: nowhere to stand on a platform", b.0, b.1, c.1);
-                bad += 1;
-                continue;
-            }
+            let (sp, sq) = (sides(&u, &p), sides(&u, &q));
             let mut res = String::new();
             let mut ok = true;
             let mut best = [f32::MAX; 2];

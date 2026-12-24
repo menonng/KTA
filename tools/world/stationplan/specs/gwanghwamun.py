@@ -1,7 +1,7 @@
 # 광화문, line 5 (map 2534 of the operator's site, 4688 px; the same drawing is dl/maps/m142.jpg)
 # Two stations in one: the west halls (exits 1, 8) and the east halls (the others) meet only on the platform.
 {
-"name": "광화문", "lines": [5], "map": "data.go.kr 15004974 533 광화문.jpg", "img": "2534.jpg", "photos": 15,
+"name": "광화문", "lines": [5], "map": "2534", "img": "2534.jpg", "photos": 15,
 "frames": {
  # west halls, s to the north from their south wall, t to the east from the west wall; B2's plane
  "W": {"px": [(673,2812),(1173,2529.5)], "cross": (1,.124), "world": [(4370.0,-1574.2),(4370.0,-1674.2)], "S": [(673,0),(1218,30)], "T": [(0,0),(435,30)]},

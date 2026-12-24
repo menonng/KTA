@@ -29,7 +29,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AQ, BOLLARDS, BOLLARD_R, COLUMNS, COLUMN_R, GROVE, H, LAWN_Y, P, PARK, PARK_BOLLARDS, PLANTERS, POST_X, POST_Z, SCULPTURES, TACTILE, aqLocal, ownCanopy, parkExitZones, parkRail } from './aqsite';
 import * as T from './aqtex';
-import { ENT, entranceHalf } from './entrance';
+import { ENT } from './entrance';
 import { glass as glazing } from './weathering';
 import { NIGHT_MIX } from './nightlight';
 import { dropAfterUpload } from './lean';
@@ -650,7 +650,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     return aqLocal(en.x + cs * lx + sn * lz, en.z - sn * lx + cs * lz);
   };
   const holes = ents.map((en) => {
-    const X = entranceHalf(en.x, en.z) + ENT.WALL, Z0 = -ENT.OPEN / 2, Z1 = ENT.OPEN / 2 + ENT.WALL;
+    const X = ENT.HW + ENT.WALL, Z0 = -ENT.OPEN / 2, Z1 = ENT.OPEN / 2 + ENT.WALL;
     return [entLocal(en, -X, Z0), entLocal(en, X, Z0), entLocal(en, X, Z1), entLocal(en, -X, Z1)];
   });
   const inPoly = (p: V2, poly: V2[]) => {
@@ -761,8 +761,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   // either side of the open end (photographs of exits 4 and 7, 2019 and 2024).
   const canopy = new Geo(), canopyGlass = new Geo(), posts = new Geo(), postFaces = new Geo();
   for (const en of ents) {
-    // (as wide as the opening: a planned station's exit has its own width)
-    const { OPEN, WALL, PARAPET } = ENT, HW = entranceHalf(en.x, en.z);
+    const { OPEN, HW, WALL, PARAPET } = ENT;
     const sn = Math.sin(en.yaw), cs = Math.cos(en.yaw);
     const W = (lx: number, y: number, lz: number): V3 => {
       const [u, v] = aqLocal(en.x + cs * lx + sn * lz, en.z - sn * lx + cs * lz);
@@ -836,9 +835,9 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   const cm = add(canopy.geometry(), M.steel, true);
   const cg = add(canopyGlass.geometry(), M.glass, false);
   if (cg) cg.renderOrder = 2;
-  const cp = add(posts.geometry(), M.post, true), cf = add(postFaces.geometry(), M.postFace, false);
-  // (they stand at their stairs, which follow the land: the tower's one height sank them 4 m at exit 4)
-  for (const m of [cm, cg, cp, cf]) if (m) m.userData.onLand = true;
+  add(posts.geometry(), M.post, true);
+  add(postFaces.geometry(), M.postFace, false);
+  void cm;
   await idle();
   // Far: the masses alone, on the same materials (no new programs), for the skyline.
   const far = new THREE.Group();

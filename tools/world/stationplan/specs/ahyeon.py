@@ -1,6 +1,6 @@
 # 아현 (line 2; map m058 of the operator's site, 3376 px)
 {
-"name": "아현", "lines": [2], "map": "OA-11984 2호선/242 아현.jpg", "img": "m058.jpg", "photos": 12,
+"name": "아현", "lines": [2], "map": "m058", "img": "m058.jpg", "photos": 12,
 "frames": {
  "L2": {"px": [(1000,1750),(2000,1310)], "cross": (1,.41), "s0": -130,
         "world": [(2588.2,-12.3),(2848.2,-8.5)],

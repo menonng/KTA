@@ -17,11 +17,10 @@ pub struct MeshBuf {
     pub nrm: Vec<i8>,
     /// Per vertex: u (cm along facade), v (cm up / roof coord), seed, kindflags.
     pub attr: Vec<u16>,
-    /// Per vertex: the building's ground floor and its storeys (crate::storey) and what stands on
-    /// the wall's ground floor (crate::groundfloor::Ground::pack).
+    /// Per vertex: the building's ground floor and its storeys (crate::storey, mm).
     pub storey: Vec<u16>,
     /// What `push` writes there.
-    pub st: [u16; 2],
+    pub st: crate::storey::Storeys,
     pub idx: Vec<u16>,
     /// Bounding sphere: cx, cy, cz, r.
     pub bounds: [f32; 4],
@@ -68,15 +67,12 @@ impl MeshBuf {
     }
 }
 
-/// The first of the two long edges of a gabled house (its walls are meshed from there).
-pub fn eave(p: &[P2]) -> usize {
-    if dist(p[0], p[1]) >= dist(p[1], p[2]) { 0 } else { 1 }
-}
-
 /// A small house under a pitched roof: four walls, two gables, two slopes with an overhang.
-fn gable(mb: &mut MeshBuf, p: &[P2], h: f32, seed: u16, kf_wall: u16, kf_roof: u16, b: &crate::data::Building, ground: &crate::groundfloor::Ground, storeys: crate::storey::Storeys) {
+fn gable(mb: &mut MeshBuf, p: &[P2], h: f32, seed: u16, kf_wall: u16, kf_roof: u16, b: &crate::data::Building) {
+    let e0 = dist(p[0], p[1]);
+    let e1 = dist(p[1], p[2]);
     // k: the first of the two long edges (the eaves); the ridge runs along them.
-    let k = eave(p);
+    let k = if e0 >= e1 { 0 } else { 1 };
     let q = [p[k], p[(k + 1) % 4], p[(k + 2) % 4], p[(k + 3) % 4]];
     let short = dist(q[1], q[2]);
     let rise = (short * 0.5 * 0.5).clamp(1.0, 2.6);
@@ -94,7 +90,6 @@ fn gable(mb: &mut MeshBuf, p: &[P2], h: f32, seed: u16, kf_wall: u16, kf_roof: u
         let (u0, u1) = (cm(u), cm(u + len));
         let street = b.shop && b.street.get((i + k) % 4).copied().unwrap_or(false);
         let kf = if street { kindflags((b.kind & 7) | 8, false, h) } else { kf_wall };
-        mb.st = ground.pack(storeys, ground.class(i, street));
         let b0 = mb.push([a[0], 0.0, a[1]], nn, [u0, 0, seed, kf]);
         let t0 = mb.push([a[0], h, a[1]], nn, [u0, hv, seed, kf]);
         let t1 = mb.push([bb[0], h, bb[1]], nn, [u1, hv, seed, kf]);
@@ -214,13 +209,6 @@ pub fn zones(m: &MapData) -> Vec<u8> {
             // tall storeys and curtain walls (its 2.8 m storeys are the facade shader's).
             if b.kind == kind::APARTMENT {
                 return zone::RESIDENTIAL;
-            }
-            // offices, hotels and big stores by the map's word, whatever stands round them
-            match b.real {
-                crate::realuse::class::OFFICE | crate::realuse::class::HOTEL if b.height >= 12.0 => return zone::OFFICE,
-                crate::realuse::class::OFFICE | crate::realuse::class::HOTEL => return zone::MIXED,
-                crate::realuse::class::MARKET | crate::realuse::class::STORE | crate::realuse::class::SHOPS => return zone::COMMERCIAL,
-                _ => {}
             }
             let mut t = [0.0f32; 7];
             for dx in -1..=1 {
@@ -378,17 +366,17 @@ pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
 pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
     let zs = zones(m);
     let st = crate::facade::styles(m, &zs);
-    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, &st, &[], &[], c, false)).collect()
+    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, &st, &[], c, false)).collect()
 }
 
 /// Mesh one chunk. `far`: the distant form (walls and a flat roof only: no parapets, tile skirts
 /// or gables), about a quarter of the vertices. `lows`: the low byte of each building's facade
-/// seed (empty: the building's own seed). `dressed`: buildings a use site gives its own entrance.
+/// seed (empty: the building's own seed).
 ///
 /// The gable ends of apartment blocks (crate::complex::gable_walls) carry bit 3 of the kind, the
 /// shop-front bit of other buildings: an apartment block has no shop fronts (complex::strip_shops),
 /// and the facade shader paints those walls blank but for the block's number.
-pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], dressed: &[bool], plan: &ChunkPlan, far: bool) -> MeshBuf {
+pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], plan: &ChunkPlan, far: bool) -> MeshBuf {
     let mut mb_own = MeshBuf::default();
     let mb = &mut mb_own;
     let mut tri = Vec::new();
@@ -407,14 +395,11 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], dressed: &[bo
         // The seed carries the zone (top three bits) and the facade type to the facade shader.
         let low = lows.get(bi).copied().unwrap_or((b.seed & 0xff) as u8);
         let seed = crate::facade::pack_low(low, zs[bi], st[bi]);
-        let storeys = crate::storey::storeys(b, zs[bi], seed);
+        mb.st = crate::storey::storeys(b, zs[bi], seed);
         let style = if far { roof::FLAT } else { roof_style(b) };
-        let first = if style == roof::GABLE { eave(p) } else { 0 };
-        let ground = crate::groundfloor::plan(b, zs[bi], seed, first, dressed.get(bi).copied().unwrap_or(false));
-        mb.st = ground.pack(storeys, crate::groundfloor::NONE);
         let gab = if b.kind == crate::data::kind::APARTMENT && !b.shop { crate::complex::gable_walls(b) } else { Vec::new() };
         if style == roof::GABLE {
-            gable(mb, p, h, seed, kf_wall, kf_roof, b, &ground, storeys);
+            gable(mb, p, h, seed, kf_wall, kf_roof, b);
             continue;
         }
 
@@ -435,7 +420,6 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], dressed: &[bo
             let u1 = cm(u + len);
             let hv = cm(h);
             let kf = if (b.shop && b.street.get(i).copied().unwrap_or(false)) || gab.get(i).copied().unwrap_or(false) { kf_shop } else { kf_wall };
-            mb.st = ground.pack(storeys, ground.class(i, kf == kf_shop));
             let b0 = mb.push([a[0], 0.0, a[1]], nn, [u0, 0, seed, kf]);
             let t0 = mb.push([a[0], h, a[1]], nn, [u0, hv, seed, kf]);
             let t1 = mb.push([bb[0], h, bb[1]], nn, [u1, hv, seed, kf]);
@@ -538,9 +522,8 @@ pub(crate) fn road_y(kind: u8) -> f32 {
 }
 
 /// Ribbon between two signed offsets along the left normal (left > right).
-/// `lift`: per point height over `y` (a road off the ground, crate::roadlevel), or empty. `lean`:
-/// what an edge point is higher than its middle point at that height (Levels::lean).
-fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], lean: &dyn Fn(P2, P2, f32) -> f32, left: f32, right: f32, y0: f32, kind_attr: f32, half: f32) {
+/// `lift`: per point height over `y` (a road off the ground, crate::roadlevel), or empty.
+fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], left: f32, right: f32, y0: f32, kind_attr: f32, half: f32) {
     let n = pts.len();
     if n < 2 {
         return;
@@ -565,11 +548,10 @@ fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], lean: &dyn Fn(P2, P2, f32)
         let p = pts[i];
         let y = y0 + lift.get(i).copied().unwrap_or(0.0);
         let mut row = |nrm: P2, k: f32| {
-            for o in [left, right] {
-                let e = [p[0] + nrm[0] * o * k, p[1] + nrm[1] * o * k];
-                rb.pos.extend_from_slice(&[e[0], y + lean(p, e, y - y0), e[1]]);
-                rb.attr.extend_from_slice(&[along, o, kind_attr, half]);
-            }
+            rb.pos.extend_from_slice(&[p[0] + nrm[0] * left * k, y, p[1] + nrm[1] * left * k]);
+            rb.attr.extend_from_slice(&[along, left, kind_attr, half]);
+            rb.pos.extend_from_slice(&[p[0] + nrm[0] * right * k, y, p[1] + nrm[1] * right * k]);
+            rb.attr.extend_from_slice(&[along, right, kind_attr, half]);
             rb.nrm.extend_from_slice(&[0, 127, 0, 0, 127, 0]);
         };
         if let (Some(a), Some(b)) = (t_in, t_out) {
@@ -967,11 +949,10 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     let kind_attr = base as f32 + if oneway { 16.0 } else { 0.0 } + if red { 32.0 } else { 0.0 } + if plain { 64.0 } else { 0.0 } + if general { 128.0 } else { 0.0 } + if crate::lanes::marked(base) { 256.0 } else { 0.0 };
     // Off the ground (ramps, flyovers, underpasses): the solved profile, crossing points included.
     let (pts, lift) = m.road_profile(i).unwrap_or((&r.pts, &[]));
-    let lean = |c: P2, p: P2, h: f32| m.levels.as_ref().map_or(0.0, |l| l.lean(i, c, p, h));
-    ribbon(rb, pts, lift, &lean, h, -h, road_y(base) + eps, kind_attr, h);
+    ribbon(rb, pts, lift, h, -h, road_y(base) + eps, kind_attr, h);
     if base == road::BUS {
         // the seam to the lane beside it (the map's widths leave a hand's breadth of bare ground)
-        ribbon(rb, pts, lift, &lean, h + 0.4, -h - 0.4, road_y(road::SERVICE) + 0.002, road::SERVICE as f32, 0.0);
+        ribbon(rb, pts, lift, h + 0.4, -h - 0.4, road_y(road::SERVICE) + 0.002, road::SERVICE as f32, 0.0);
     }
     if oneway {
         median_fill(rb, m, i, near, road_y(base) + eps, kind_attr);

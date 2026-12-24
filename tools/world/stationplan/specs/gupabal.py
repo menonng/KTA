@@ -1,6 +1,6 @@
 # 구파발 line 3 (operator's map station_0310, seen from the east: left is south, 연신내; the back is t+)
 {
-"name": "구파발", "lines": [3], "map": "data.go.kr 15004974 320 구파발.jpg", "img": "s0310.jpg", "photos": 12,
+"name": "구파발", "lines": [3], "map": "0310", "img": "s0310.jpg", "photos": 12,
 "frames": {
  "P": {"px": [(490,2800),(3920,2150)], "cross": (1,.5), "world": [(-584.2,-8792.6),(-578.8,-8692.7)],
        "S": [(490,108.6),(1010,77.7),(1700,12.9),(3225,-83.3),(3920,-108.6)], "T": [(-125,8.2),(125,-8.2)]},

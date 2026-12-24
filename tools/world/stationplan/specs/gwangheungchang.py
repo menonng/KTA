@@ -1,6 +1,6 @@
 # 광흥창, line 6 (map 2625 of the operator's site, 3402 px; the same drawing is dl/maps/m181.jpg)
 {
-"name": "광흥창", "lines": [6], "map": "data.go.kr 15004974 15.-6호선-광흥창역.jpg", "img": "2625.jpg", "photos": 9,
+"name": "광흥창", "lines": [6], "map": "2625", "img": "2625.jpg", "photos": 9,
 "frames": {
  # s along the tracks to the east, 0 at the platform's middle; t to the south (towards the reader). The map is drawn in perspective: cross lines lean outwards on both sides
  "P": {"px": [(620,2271),(2490,2271)], "cross": (.01,1), "world": [(440,1081),(574,1086.45),(762,1092.6)], "s0": -134.1, "S": [(620,-82),(2490,82)], "T": [(-.84,-6.5),(0,0),(.84,6.5)]},

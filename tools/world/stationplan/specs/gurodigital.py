@@ -1,7 +1,7 @@
 # 구로디지털단지 (line 2, on a curved viaduct over the stream; the operator's map station_0232.jpg, seen from the north).
 # s runs west to 대림 along the middle of the two tracks (OSM), t to its right (north). The outline of the 2F building and its footbridges are OSM's.
 {
-"name": "구로디지털단지", "lines": [2], "map": "data.go.kr 15004974 232 구로디지털단지.jpg", "img": "m232op.jpg", "photos": 6,
+"name": "구로디지털단지", "lines": [2], "map": "station_0232.jpg (seoulmetro.co.kr)", "img": "m232op.jpg", "photos": 6,
 "frames": {
  "F3": {"px": [(217,969),(1435,657)], "cross": (1,.78), "s0": -139.45, "world": [(-1968.3,7991.9),(-2009.4,7990.4),(-2057.9,7979.85),(-2089.85,7970.9),(-2109.85,7963.25),(-2130,7955.5),(-2164.4,7940.3),(-2185.2,7928.2),(-2209.7,7912.4),(-2293.3,7850.6)],
        "S": [(212,-100),(481,-62),(520,-55),(616,-39.7),(698,-24),(736,-17),(926,15),(965,22),(1141,50),(1180,57),(1434,100)],
