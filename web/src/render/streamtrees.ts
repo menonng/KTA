@@ -5,9 +5,38 @@
 // only, docs/licenses.md); every texture is painted here.
 import * as THREE from 'three';
 import { vegTint, willowTint } from './seasonveg';
-import { cardTexture } from './streamtex';
 
 export interface WoodTree { x: number; y: number; z: number; h: number; kind: number; r: number }
+
+/** A card texture painted a batch of strokes and read back a band of rows a step (colour `bg` under
+ *  the clear parts, else the mips grow dark rims). */
+function* card(w: number, h: number, bg: [number, number, number], draw: (g: CanvasRenderingContext2D) => Generator<void>): Generator<void, THREE.DataTexture> {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  yield* draw(g);
+  const d = new Uint8Array(w * h * 4), B = 16;
+  for (let y0 = 0; y0 < h; y0 += B) {
+    const s = g.getImageData(0, y0, w, B).data;
+    for (let y = 0; y < B; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, j = ((h - 1 - y0 - y) * w + x) * 4, a = s[i + 3] / 255; // (bottom row first)
+        for (let k = 0; k < 3; k++) d[j + k] = s[i + k] * a + bg[k] * (1 - a);
+        d[j + 3] = s[i + 3];
+      }
+    yield;
+  }
+  c.width = c.height = 0;
+  const t = new THREE.DataTexture(d, w, h);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
 
 const rng = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -15,7 +44,7 @@ const rng = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 21474
 function strand(g: CanvasRenderingContext2D, r: () => number, x: number, y: number, len: number, sway: number, leaf: number) {
   const l = 0.66 + r() * 0.5, end = x + sway;
   g.strokeStyle = `rgb(${128 * l | 0},${116 * l | 0},${78 * l | 0})`;
-  g.lineWidth = Math.max(0.8, leaf * 0.22);
+  g.lineWidth = Math.max(0.8, leaf * 0.12);
   g.beginPath();
   g.moveTo(x, y);
   g.quadraticCurveTo(x + sway * 0.2, y + len * 0.5, end, y + len);
@@ -23,24 +52,24 @@ function strand(g: CanvasRenderingContext2D, r: () => number, x: number, y: numb
   const n = Math.max(3, Math.floor(len / (leaf * 0.9)));
   for (let i = 0; i < n; i++) {
     const t = (i + r()) / n, px = x + sway * t * (0.4 + 0.6 * t), py = y + len * t, a = Math.PI / 2 + (r() - 0.5) * 1.3, q = leaf * (0.75 + r() * 0.6), k = l * (0.8 + r() * 0.4);
-    g.strokeStyle = `rgb(${Math.min(255, 172 * k) | 0},${Math.min(255, 163 * k) | 0},${Math.min(255, 116 * k) | 0})`;
-    g.lineWidth = Math.max(0.9, leaf * 0.3);
+    g.fillStyle = `rgb(${Math.min(255, 172 * k) | 0},${Math.min(255, 163 * k) | 0},${Math.min(255, 116 * k) | 0})`;
+    // (a narrow blade)
     g.beginPath();
-    g.moveTo(px, py);
-    g.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q);
-    g.stroke();
+    g.ellipse(px + Math.cos(a) * q * 0.5, py + Math.sin(a) * q * 0.5, q * 0.62, Math.max(0.6, leaf * 0.13), a, 0, 6.3);
+    g.fill();
   }
 }
 
 /** Two curtains side by side, 2.6 m wide and 5 m long each. */
 function curtainTexture() {
   const W = 1024, H = 1024;
-  return cardTexture(W, H, [142, 138, 84], (g) => {
+  return card(W, H, [142, 138, 84], function* (g) {
     const r = rng(77);
     for (let c = 0; c < 2; c++)
-      for (let i = 0; i < 74; i++) {
+      for (let i = 0; i < 92; i++) {
         const u = r(), x = c * 512 + 26 + u * 460, top = r() * r() * 420;
         strand(g, r, x, top, (H - top - 6) * (0.42 + 0.58 * r()) * (0.72 + 0.28 * Math.sin(u * Math.PI)), (r() - 0.5) * 36, 13);
+        if (i % 3 === 2) yield;
       }
   });
 }
@@ -48,7 +77,7 @@ function curtainTexture() {
 /** Whole trees: a willow (left), a poplar (right). */
 function farTexture() {
   const C = 512;
-  return cardTexture(C * 2, C, [126, 122, 78], (g) => {
+  return card(C * 2, C, [126, 122, 78], function* (g) {
     const r = rng(191);
     const limb = (x0: number, y0: number, x1: number, y1: number, w: number) => {
       g.strokeStyle = `rgb(${88 + r() * 20 | 0},${76 + r() * 16 | 0},${62 + r() * 12 | 0})`;
@@ -65,6 +94,7 @@ function farTexture() {
       const a = (r() - 0.5) * 2, dome = Math.sqrt(1 - a * a * 0.96), x = 256 + a * 226, y = C * (0.44 - 0.4 * dome) + r() * r() * C * 0.42;
       const len = C * (0.12 + r() * 0.3) * (0.7 + 0.3 * Math.abs(a));
       strand(g, r, x, y, Math.min(len, C * 0.93 - y), (r() - 0.5) * 14 + a * 6, 5);
+      if (i % 12 === 11) yield;
     }
     // poplar: twigs all pointing up along a slim stem
     limb(C + 256, C, C + 256, 14, 13);
@@ -77,12 +107,13 @@ function farTexture() {
       g.moveTo(x, y + q);
       g.lineTo(x + (r() - 0.5) * 6 + (x > C + 256 ? 2 : -2), y);
       g.stroke();
+      if (i % 100 === 99) yield;
     }
   });
 }
 
-function barkTexture() {
-  const t = cardTexture(128, 256, [96, 86, 74], (g) => {
+function* barkTexture(): Generator<void, THREE.DataTexture> {
+  const t = yield* card(128, 256, [96, 86, 74], function* (g) {
     const r = rng(23);
     g.fillStyle = 'rgb(98,88,76)';
     g.fillRect(0, 0, 128, 256);
@@ -142,7 +173,7 @@ function curtainGeometry() {
     const len = 2.8 + 2.7 * f + r() * 1.1, face = a + (r() - 0.5) * 1.5, w = 1.2 + r() * 0.5, c = r() < 0.5 ? 0 : 0.5;
     const tx = -Math.sin(face) * w, tz = Math.cos(face) * w, ox = Math.cos(a), oz = Math.sin(a);
     // from inside the crown over its edge, then down
-    const line: [number, number, number][] = [[rad * 0.55, top + 0.25, 1], [rad + 0.45, top - 0.55, 0.86], [rad + 0.75, top - 0.55 - len * 0.45, 0.45], [rad + 0.55, Math.max(0.9, top - 0.55 - len), 0]];
+    const line: [number, number, number][] = [[rad * 0.75, top + 0.15, 1], [rad + 0.45, top - 0.55, 0.86], [rad + 0.75, top - 0.55 - len * 0.45, 0.45], [rad + 0.55, Math.max(0.9, top - 0.55 - len), 0]];
     const b = pos.length / 3;
     line.forEach(([d, y, v]) => {
       for (const s of [-1, 1]) {
@@ -178,11 +209,11 @@ export function* woodKit(): Generator<void, void> {
     vegTint(m, willowTint());
     return m;
   };
-  const curtain = curtainTexture();
+  const curtain = yield* curtainTexture();
   yield;
-  const far = farTexture();
+  const far = yield* farTexture();
   yield;
-  const bark = new THREE.MeshStandardMaterial({ map: barkTexture(), roughness: 0.95 });
+  const bark = new THREE.MeshStandardMaterial({ map: yield* barkTexture(), roughness: 0.95 });
   bark.envMapIntensity = 0.3;
   kit = { trunk: trunkGeometry(), crown: curtainGeometry(), bark, leaf: leafy(curtain, 0.33), far: leafy(far, 0.4) };
 }

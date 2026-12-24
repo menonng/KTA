@@ -517,7 +517,7 @@ export class Streams {
         const sg = v.side ? 1 : -1, a = this.at(p.k, v.s0 + i * 3, 0, v.side), b = this.at(p.k, v.s0 + i * 3 + 3, 0, v.side);
         const Q = (q: typeof a, d: number, y: number) => [q.x + q.nx * (q.o + d) * sg, y, q.z + q.nz * (q.o + d) * sg];
         const s0 = v.s0 + i * 3, s1 = s0 + 3, wa = 0.33 + v.w[i], wb = 0.33 + v.w[i + 1], KW = 0.12, Y = 0.11;
-        const quad = (f: number[], u: number[], l: number, c = 1) => (v.side ? B.quad([3, 2, 1, 0].flatMap((q) => f.slice(q * 3, q * 3 + 3)), [3, 2, 1, 0].flatMap((q) => u.slice(q * 2, q * 2 + 2)), l, c) : B.quad(f, u, l, c));
+        const quad = (f: number[], u: number[], l: number, c = 1) => (!v.side ? B.quad([3, 2, 1, 0].flatMap((q) => f.slice(q * 3, q * 3 + 3)), [3, 2, 1, 0].flatMap((q) => u.slice(q * 2, q * 2 + 2)), l, c) : B.quad(f, u, l, c));
         quad([...Q(a, wa - KW, Y - 0.02), ...Q(b, wb - KW, Y - 0.02), ...Q(b, 0.3, Y - 0.02), ...Q(a, 0.3, Y - 0.02)].slice(), [wa, s0, wb, s1, 0.3, s1, 0.3, s0], L.GRASS);
         quad([...Q(a, wa, Y), ...Q(b, wb, Y), ...Q(b, wb - KW, Y), ...Q(a, wa - KW, Y)], [0, s0, 0, s1, KW, s1, KW, s0], L.COPE);
         quad([...Q(a, wa, -0.05), ...Q(b, wb, -0.05), ...Q(b, wb, Y), ...Q(a, wa, Y)], [s0, 0, s1, 0, s1, 0.16, s0, 0.16], L.COPE, 0.9);
