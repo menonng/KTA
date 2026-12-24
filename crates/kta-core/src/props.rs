@@ -2648,6 +2648,8 @@ impl Props {
             if !matches!(r.kind & !ONEWAY, road::RESIDENTIAL | road::SERVICE) || half <= 2.2 {
                 continue;
             }
+            // (a paved back street with walkers on it: only where the kerb is straight)
+            let bend = if crate::streets::back_street(m, ri).is_some() { 0.12 } else { 0.5 };
             // Both kerbs only on wide ones (one kerb is the rule in Seoul's back streets).
             let both = half > 3.7;
             let main_side = if road_key(r).wrapping_mul(0x9e37_79b1) >> 31 == 0 { 1.0 } else { -1.0 };
@@ -2675,7 +2677,7 @@ impl Props {
                             // Not at a bend of the street: there a car lined up with one leg stands across the
                             // other (its nose and tail must keep to the kerb).
                             let from_line = |t: P2| r.pts.windows(2).map(|s| crate::geom::dist2(t, closest_on_segment(t, s[0], s[1]).0)).fold(f32::MAX, f32::min).sqrt();
-                            if [-hl, hl].iter().any(|&a| (from_line([q0[0] + dir[0] * a, q0[1] + dir[1] * a]) - off0).abs() > 0.5) {
+                            if [-hl, hl].iter().any(|&a| (from_line([q0[0] + dir[0] * a, q0[1] + dir[1] * a]) - off0).abs() > bend) {
                                 continue;
                             }
                             let from = round.len() as u32;
@@ -2792,7 +2794,8 @@ impl Props {
                 }
                 lanes.iter().enumerate().for_each(|(i, u)| self.kept.push(at(i, u.unwrap())));
                 let yaw = yaw + if rng.f() < 0.5 { std::f32::consts::PI } else { 0.0 };
-                if rng.f() < 0.12 {
+                // (nobody leaves a car under a cover on a paved back street)
+                if rng.f() < 0.12 && crate::streets::back_street(m, ri as usize).is_none() {
                     self.fixed_inst(M_COVEREDCAR, [q[0], 0.0, q[1]], yaw, [1.0, 1.0, 1.0]);
                     self.obstacle(q, yaw, 0.86, 2.1, 1.4);
                 } else {

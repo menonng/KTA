@@ -193,14 +193,34 @@ function pine(lod: number) {
   }
   tips.push([0, 2.35, 0]);
   k.s({ layer: SL.NEEDLE, mode: 1 });
+  // Each branch carries a pad of tufts: dark and shaded underneath, light where the needles
+  // reach out of it. Normals point out of the pad, so its far side falls into shade.
   let q = 0;
-  for (const [x, y, z] of tips)
-    for (const [dy, s] of (lod === 0 ? [[-0.1, 0.62], [0.06, 0.6], [0.2, 0.44]] : [[0.05, 0.7]]) as [number, number][]) {
-      const a = q * 1.9, c = Math.cos(a) * s, d = Math.sin(a) * s, t = 0.16 * Math.sin(q * 2.7);
-      card(k, [[x - c + d, y + dy - t, z - d - c], [x + c + d, y + dy + t, z + d - c], [x + c - d, y + dy + t, z + d + c], [x - c - d, y + dy - t, z - d + c]], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-      if (lod === 0) card(k, [[x - c, y - 0.26, z - d], [x + c, y - 0.26, z + d], [x + c, y + 0.32, z + d], [x - c, y + 0.32, z - d]], [[0, 0.8], [1, 0.8], [1, 0.2], [0, 0.2]]);
+  for (const [x, y, z] of tips) {
+    const tufts: [number, number, number, number][] = lod === 0 ? [[0, -0.04, 0, 0.3]] : [[0, 0, 0, 0.42]];
+    const ring = lod === 0 ? 6 : 3;
+    for (let i = 0; i < ring; i++) {
+      const a = q * 0.9 + (i / ring) * 2 * Math.PI, r = 0.27 + 0.07 * Math.sin(i * 2.9 + q);
+      tufts.push([Math.cos(a) * r, 0.05 * Math.sin(i * 4.1 + q) - 0.05, Math.sin(a) * r, lod === 0 ? 0.24 : 0.34]);
+    }
+    if (lod === 0) for (let i = 0; i < 3; i++) tufts.push([Math.cos(i * 2.1 + q) * 0.13, 0.12, Math.sin(i * 2.1 + q) * 0.13, 0.22]);
+    for (const [dx, dy, dz, r] of tufts) {
+      for (let f = 0; f < (lod === 0 ? 3 : 2); f++) {
+        const a = q * 1.9 + (f * Math.PI) / 3, c = Math.cos(a) * r, d = Math.sin(a) * r;
+        // (two or three upright cards leaning into each other)
+        const lean = 0.35 * Math.sin(q * 2.3 + f * 2.1) * r;
+        const at = (sx: number, sy: number): V3 => [x + dx + c * sx + lean * sy * -Math.sin(a), y + dy + 0.62 * r * sy + 0.06, z + dz + d * sx + lean * sy * Math.cos(a)];
+        const id = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as [number, number][]).map(([sx, sy]) => {
+          const p = at(sx, sy), n: V3 = [p[0] - x, (p[1] - y) * 2.2 + 0.1, p[2] - z], l = Math.hypot(...n) || 1;
+          const h = (p[1] - y + 0.25) / 0.6;
+          return k.v(p, [n[0] / l, n[1] / l, n[2] / l], [(sx + 1) / 2, (1 - sy) / 2], [0, 0, 0], 0.32 + 0.68 * Math.min(1, Math.max(0, h)));
+        });
+        k.quad(id[0], id[1], id[2], id[3]);
+        k.quad(id[3], id[2], id[1], id[0]);
+      }
       q++;
     }
+  }
   return k.build();
 }
 
@@ -352,13 +372,24 @@ const SITES: [keyof typeof P, number, number, number][] = [
   ['STAGE', -72.3, 136.2, 0.4],
   ['PINE', -80.4, 141.2, 0],
   ['PINE', -63.6, 131.6, 0],
-  ['PEBBLE', -78.6, 138.0, 0.9],
-  ['PEBBLE', -77.4, 136.4, 0.5],
-  ['PEBBLE', -66.0, 131.4, 0.1],
+  ['PEBBLE', -78.9, 142.7, 0.9],
+  ['PEBBLE', -77.9, 144.2, 0.5],
+  ['PEBBLE', -64.9, 131.2, 0.1],
   ['PINE', -120.5, 166.6, 0],
   ['PEBBLE', -122.9, 168.0, 0.7],
   ['PEBBLE', -124.6, 169.4, 0.55],
 ];
+
+/** Clear pavement kept round the stage's floor and in front of it, and beside an exit's way (m). */
+const FREE = 2;
+function atStage(x: number, z: number, r: number) {
+  return SITES.some(([name, sx, sz, yaw]) => {
+    if (name !== 'STAGE') return false;
+    const dx = x - sx, dz = z - sz, c = Math.cos(yaw), s = Math.sin(yaw);
+    const lx = dx * c - dz * s, lz = dx * s + dz * c;
+    return Math.abs(lx) < 5.6 + FREE + r && lz > -3.2 - r && lz < 2.2 + FREE + r;
+  });
+}
 
 /** Half sizes (along, across) and height of the solid pieces; how far from the kerb their middle stands. */
 const SIZE: Record<number, { hx: number; hz: number; h: number; off: number; name: keyof SetRow | '' }> = {
@@ -489,7 +520,7 @@ export class StreetSet {
       const dx = x - e[i], dz = z - e[i + 1];
       if (Math.abs(dx) + Math.abs(dz) > 14) continue;
       const s = Math.sin(e[i + 2]), c = Math.cos(e[i + 2]);
-      if (Math.abs(dx * c - dz * s) < 2.1 + r && dx * s + dz * c > -8.2 - r && dx * s + dz * c < 4 + r) return true;
+      if (Math.abs(dx * c - dz * s) < 2.1 + FREE * 0.5 + r && dx * s + dz * c > -8.2 - r && dx * s + dz * c < 4 + r) return true;
     }
     return false;
   }
@@ -533,7 +564,7 @@ export class StreetSet {
     const fits = (t: number, x: number, z: number, yaw: number, n?: [number, number]) => {
       const { hx, hz } = SIZE[t], ux = Math.cos(yaw), uz = -Math.sin(yaw), vx = Math.sin(yaw), vz = Math.cos(yaw);
       const r = Math.min(hx, hz), steps = Math.max(1, Math.ceil(Math.max(hx, hz) / 0.4));
-      if (this.atExit(x, z, Math.max(hx, hz))) return false;
+      if (this.atExit(x, z, Math.max(hx, hz)) || atStage(x, z, Math.max(hx, hz))) return false;
       for (let q = -steps; q <= steps; q++) {
         const f = q / steps, ox = hx > hz ? ux * (hx - r) * f : vx * (hz - r) * f, oz = hx > hz ? uz * (hx - r) * f : vz * (hz - r) * f;
         const px = x + ox, pz = z + oz;

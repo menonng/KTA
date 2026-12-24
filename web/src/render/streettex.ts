@@ -357,12 +357,13 @@ const PAINTERS: Painter[] = [
   (g, rough) => {
     const r = rng(23);
     g.lineCap = 'round';
-    for (let i = 0; i < 46; i++) {
-      const a0 = r() * 6.28, d = Math.sqrt(r()) * 84;
+    for (let i = 0; i < 40; i++) {
+      // (from the dark inside of the pad to the light tips)
+      const lit = i / 40, a0 = r() * 6.28, d = Math.sqrt(r()) * 88;
       const x = 128 + Math.cos(a0) * d, y = 128 + Math.sin(a0) * d;
-      for (let k = 0; k < 40; k++) {
-        const a = r() * 6.28, l = 14 + r() * 20;
-        g.strokeStyle = `hsl(${78 + r() * 26},${14 + r() * 14}%,${12 + r() * 16}%)`;
+      for (let k = 0; k < 26; k++) {
+        const a = r() * 6.28, l = 14 + r() * 22;
+        g.strokeStyle = `hsl(${84 + r() * 22},${24 + r() * 14}%,${7 + 17 * lit + r() * 9}%)`;
         g.lineWidth = 1.5 + r() * 1.3;
         g.beginPath();
         g.moveTo(x, y);

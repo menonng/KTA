@@ -346,16 +346,15 @@ vec3 kBackPave(vec2 w, float pw, int bk, float ang, out vec3 n, out float jt) {
   vec3 c;
   if (bk == 2) {
     c = vec3(0.31, 0.2, 0.128) * (0.84 + 0.3 * h);
-    // (laid block by block: a disc's edge steps along the joints)
-    vec2 pc = (bi + 0.5) * sz;
-    vec2 wc = mix(w, vec2(pc.x * cA - pc.y * sA, pc.x * sA + pc.y * cA), bF);
-    // discs of violet and brick-red blocks, up to 4.5 m across the walk, one to a 13 m cell
+    // discs of violet and brick-red blocks cut to the round against a steel edging, up to 4.5 m across the walk, one to a 13 m cell
     vec2 g = floor(w / 13.0);
     vec2 o = (vec2(kH2(g + 3.0), kH2(g + 9.0)) - 0.5) * 5.0;
     float r = 2.6 + 2.2 * kH2(g + 21.0);
     float k = kH2(g + 31.0);
-    float disc = (1.0 - smoothstep(r - 0.5 * pw, r + 0.5 * pw + 0.004, length(wc - (g + 0.5) * 13.0 - o))) * step(k, 0.72);
+    float rd = length(w - (g + 0.5) * 13.0 - o) - r;
+    float disc = (1.0 - smoothstep(-0.5 * pw, 0.5 * pw + 0.004, rd)) * step(k, 0.72);
     c = mix(c, (k < 0.4 ? vec3(0.135, 0.11, 0.165) : vec3(0.24, 0.105, 0.075)) * (0.8 + 0.4 * h), disc * 0.93);
+    c = mix(c, vec3(0.1, 0.098, 0.095), 0.85 * kBand(rd, -0.012, 0.012, pw) * step(k, 0.72));
   } else {
     c = vec3(0.225, 0.13, 0.112) * (0.8 + 0.4 * h);
     c = mix(c, mix(vec3(0.235, 0.135, 0.117), vec3(0.285, 0.2, 0.175), bF), step(h2, 0.16) * bF);

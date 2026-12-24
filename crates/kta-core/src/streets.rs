@@ -72,6 +72,23 @@ pub fn back_street(m: &MapData, i: usize) -> Option<u8> {
     BACK_STREETS.iter().find(|s| s.0 == name).map(|s| if ped { s.2 } else { s.1 })
 }
 
+/// Is road `i` a closed ring of footway (a square's outline) that lies wholly on the paving of a
+/// back street beside it?
+pub fn square_beside(m: &MapData, i: usize) -> bool {
+    let r = &m.roads[i];
+    let n = r.pts.len();
+    if n < 4 || crate::geom::dist2(r.pts[0], r.pts[n - 1]) > 0.01 {
+        return false;
+    }
+    let on = |p: P2| {
+        m.roads.iter().enumerate().any(|(j, s)| {
+            let reach = BACK_REACH + s.width * 0.5 - r.width * 0.5;
+            j != i && back_street(m, j).is_some() && s.pts.windows(2).any(|w| crate::geom::dist2(p, crate::geom::closest_on_segment(p, w[0], w[1]).0) < reach * reach)
+        })
+    };
+    r.pts.iter().all(|&p| on(p))
+}
+
 /// Streets whose median bus lanes in the map are not on the street, between two latitudes
 /// (see the module comment): 서울광장's south edge to 광화문.
 pub const NO_MEDIAN_BUS: &[(&str, f64, f64)] = &[("세종대로", 37.5640, 37.5770)];

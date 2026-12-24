@@ -968,10 +968,11 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     // Off the ground (ramps, flyovers, underpasses): the solved profile, crossing points included.
     let (pts, lift) = m.road_profile(i).unwrap_or((&r.pts, &[]));
     let lean = |c: P2, p: P2, h: f32| m.levels.as_ref().map_or(0.0, |l| l.lean(i, c, p, h));
-    // (a square drawn as a ring of footway, 걷고싶은거리: its ribbon lies under the lane along it)
-    let ring = base == road::PEDESTRIAN && pts.len() > 3 && crate::geom::dist2(pts[0], pts[pts.len() - 1]) < 0.01;
-    let y = if ring { road_y(road::SERVICE) - 0.001 } else { road_y(base) };
-    ribbon(rb, pts, lift, &lean, h, -h, y + eps, kind_attr, h);
+    // (a square drawn as a ring of footway, 걷고싶은거리: the street's own paving is its floor)
+    if base == road::PEDESTRIAN && crate::streets::square_beside(m, i) {
+        return;
+    }
+    ribbon(rb, pts, lift, &lean, h, -h, road_y(base) + eps, kind_attr, h);
     if base == road::BUS {
         // the seam to the lane beside it (the map's widths leave a hand's breadth of bare ground)
         ribbon(rb, pts, lift, &lean, h + 0.4, -h - 0.4, road_y(road::SERVICE) + 0.002, road::SERVICE as f32, 0.0);
