@@ -344,7 +344,7 @@ impl WorldBoot {
                             self.styles[bi] = complex::apt_style(low >> 6);
                             low
                         } else {
-                            (b.seed & 0xff) as u8
+                            realuse::low_for(b, self.zones[bi], self.styles[bi], (b.seed & 0xff) as u8, false)
                         }
                     })
                     .collect();
@@ -1225,6 +1225,7 @@ impl World {
                 if (fl >> 1) & 511 != 0 {
                     self.lows[i] = (((fl >> 1) & 511) - 1) as u8;
                 }
+                self.lows[i] = realuse::low_for(b, self.zones[i], self.styles[i], self.lows[i], true);
                 changed[i] = true;
                 self.used[i] = true;
                 break;

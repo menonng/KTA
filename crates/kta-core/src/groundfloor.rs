@@ -42,7 +42,7 @@ pub fn garage_step(g: u8) -> i32 {
 /// The lobby podium of the office towers and the big blocks (world.ts podK, kit look()): the whole
 /// ground floor is its glazing.
 fn podium(b: &Building, z: u8, fen: u16) -> bool {
-    (z == zone::OFFICE || b.kind == 6 || fen >= 2) && b.height >= 20.25 && z < zone::SCHOOL
+    (z == zone::OFFICE || b.kind == 6 || fen >= if z == zone::PUBLIC { 3 } else { 2 }) && b.height >= 20.25 && z < zone::SCHOOL
 }
 
 /// The bay width of the shader (world.ts colW; not for apartment blocks). `home`: storey::home.
@@ -60,6 +60,8 @@ pub fn bay_width(home: bool, z: u8, seed: u16) -> f32 {
         1.25 + r * 0.75
     } else if fen == 1 {
         1.3 + r * 0.6
+    } else if z == zone::PUBLIC && fen == 0 {
+        2.8 + r * 0.9
     } else {
         2.2 + r * 1.8
     }
