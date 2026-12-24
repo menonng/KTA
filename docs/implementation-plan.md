@@ -5548,3 +5548,10 @@ COMPLEXES=web/public/data/seoul.complexes.json PARKOBS=<obs.txt> cargo run --rel
 - 큰길: 상암 DMC 간선은 거리 사진 14장에 전주가 없어 함께 뺐습니다. 폭 14 m 안팎의 다른 길은 사진에 전주가 있는 곳(홍대, 한남)과 없는 곳이 섞여 폭으로 정하지 않았습니다. 여의도 거리는 쓸 만한 사진을 얻지 못했습니다.
 - 결과(지도 전체): 부지 안 전주 4,553개 → 0개, 부지 위 전선 18,218가닥 → 0가닥, 여의도 전주 470개 → 197개. `lanecheck`의 막힌 표본은 간선에서 같습니다.
 - 검사: `examples/poles web/public/data/tiles seoul`(0이 아니면 실패, `REAL=off`는 고치기 전). 부지를 다시 만들려면 `tools/world/realuse.py`를 돌립니다.
+
+### 2026-12-24: 홍대 거리의 사람들 (둘째 몸 묶음, 버스킹·줄·만남, 닮은 사람 줄이기)
+- **둘째 몸 묶음:** Rocketbox 아바타로 15벌(한국인 11, 외국인 방문객 4)을 더 만들었습니다(`people_b*`, `SET=b`, `tools/asset-pipeline/people/build_people.mjs` `SECOND`). 첫 프레임이 지나고 첫 묶음의 텍스처가 다 온 뒤 한 벌씩 받습니다(`loadMoreKinds`, 합계 14 MB, 끄기 `?nomorekinds`, 낮음 단계에서는 받지 않음).
+- **닮은 사람 줄이기(`People.spread`):** 화면 밖에 있는 사람에게 성별·나이에 맞고 둘레 32 m에서 가장 드문 몸을 줍니다. 얼굴이 같은 몸(`FACE` 표)은 같은 사람으로 셉니다. 방문객 비율은 `sim/regions.ts` `VISITORS` 표입니다(추정값). **머리를 같이 쓰는 몸을 더하면 `FACE`에 넣습니다.** 디버그 `__kta.likeness(x, z, r)`.
+- **모여 있는 사람들:** 코어 `sim/gather.rs`(자리·차례·돌아가기)와 `web/src/sim/gather.ts` `PLACES` 표(걷고싶은거리 버스킹 두 곳, 호떡 수레, 홍대입구 9번 출구 앞). 시각과 날씨가 인원을 정하고 비가 오면 없습니다. **다른 거리에는 표에 한 줄을 더하고**, 빈 땅은 `examples/walkways`로 찾고 `examples/gathercheck`로 차는 것과 겹침을 봅니다. 앰프·수레는 `render/streetstage.ts`입니다. 디버그 `__kta.gather()`.
+- **일행:** 절반쯤이 둘·셋·넷으로 걷습니다. 사람이 새로 나타나는 자리는 가게 문·역 출구·모인 곳 둘레에 더 많습니다(`Crowd::pull`).
+- **머리카락 판:** 모든 행인의 머리카락 카드가 회색 판으로 보이던 것은 법선 아틀라스의 그 칸이 비어 있던 탓입니다. 셰이더가 빈 값을 평평한 면으로 읽습니다. 새 몸은 `tools/checks/peoplepage.mjs`로 가까이서 보고 넣습니다.
