@@ -51,7 +51,10 @@ export interface PlanFile {
   name: string;
   /** Its fare gates' pieces (Game.under_gate_pieces, those of this station). */
   pieces?: ArrayLike<number>;
-  floors: { id: string; line: number; role: string; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
+  floors: { id: string; line: number; role: string; /** In the open: no ceiling, no walls. */ open?: boolean; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
+  /** (render/surfaceplan.ts) A hall whose roof is drawn there. */
+  surface?: { great?: { floor: string } };
+  stairs?: { from: string; to: string; path: P3[]; w: number }[];
   /** What a room is for: `trade`, `units` of a shop, `desk` of an office that is the information desk. */
   rooms?: { floor: string; kind: string; door: P2; trade?: string; units?: number; desk?: boolean }[];
   /** Its shops were gone through one by one: nothing is worked out here any more. */
@@ -421,7 +424,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
   for (const c of S.ceils) {
     const v = levels.get(c.f);
-    if (!v) continue;
+    if (!v || (plan.surface?.great && plan.floors[v.f]?.id === plan.surface.great.floor)) continue;
     const BC = ceilB(v.ceil);
     for (const [P0, l] of pieces(v, c.tris)) {
       if (late()) yield;
@@ -886,7 +889,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   for (const c of S.columns) {
     if (late()) yield;
     const v = levels.get(c.f);
-    if (!v) continue;
+    // (a roof's posts in the open air: render/surfaceplan.ts)
+    if (!v || (plan.floors[c.f]?.open && c.size < 0.6)) continue;
     const cl: ColumnLook = v.role === 1 ? v.look.col : v.look.ccol ?? v.look.col, l = legAt(v, c.x, c.z);
     drawColumn({ fin: (f) => fin(f, v.color), stripe, B, seat: () => paint('seatBlue', 0x2a62a8, 0.35), cap: () => paint('capTile', 0x1d1b1a, 0.3, TEX.TILE) }, { ...cl, round: c.round, d: c.size, seat: cl.seat && c.round && v.role === 1 }, (x, z) => refOf(v, l, x, z), Math.atan2(l.dx, l.dz), c.x, c.z, c.y0, c.y1 - c.y0 + crownAt(v, c.x, c.z), cl.bands ? [v.color] : []);
   }
@@ -946,9 +950,11 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         if (lk.upads && v.clear > 3.9 && k % 2) plane(adsB(), 1.5, 0.75, ...xyz(m(0, 0.1), y + 3.72), inYaw, adUv(k + 1));
         bar(B.slab, -0.15, k, y - 0.55, 0.3, 1.1);
       }
+      // (a platform in the open, render/surfaceplan.ts: its tracks are the railway's, over it is the sky)
+      const sky = !!plan.floors[v.f]?.open;
       // the wall over the doors to the ceiling
       const over = Array.from({ length: n + 1 }, (_, k) => at(0.06, k)).map(([x, z]) => ({ x, z, y0: y + 3.2, y1: top }));
-      if (top > y + 3.25) {
+      if (top > y + 3.25 && !sky) {
         clad(fin(lk.upper, v.color), over, false, y, v);
         for (let k = 0; k < n; k++) bar(B.slab, 0, k, (y + 3.2 + top) / 2, 0.1, top - y - 3.2);
         // (the ceiling's edge goes on behind them: it ends on the platform's curve, they are straight)
@@ -956,6 +962,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       }
       // (the ends of the edge the modules do not fill: plain metal)
       if (Math.hypot(ends[0][0] - node[6][0], ends[0][1] - node[6][1]) > 0.05) for (const [q, r] of [[ends[0], at(0, 0)], [at(0, n), ends[1]]]) B.steel.box((q[0] + r[0]) / 2, y + 1.6, (q[1] + r[1]) / 2, Math.atan2(r[0] - q[0], r[1] - q[1]), 0.12, 3.2, Math.hypot(r[0] - q[0], r[1] - q[1]) + 0.05, 0.7);
+      if (sky) continue;
       // (`across2`: another platform stands over the tracks)
       // track bed, rails and sleepers; the tunnel wall across it wears the platform's cladding
       const across2 = p.side && p.one === undefined, bw = across2 ? p.edge : 5.5;

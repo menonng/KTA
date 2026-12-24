@@ -380,7 +380,7 @@ export class AboveGround {
     let last: { line: number; name: string } | null = null;
     for (let i = 0; i < F.length; i += 7) {
       if (F[i] === F_STATION) last = { line: F[i + 5], name: game.map_name(F[i + 6]) };
-      if (F[i] !== F_ABOVE || !last || (F[i + 6] & 8) !== 0) continue; // (8: at ground level, surfacestation.ts)
+      if (F[i] !== F_ABOVE || !last) continue;
       const side = (F[i + 6] & 4) !== 0;
       this.sites.push({ name: last.name, line: last.line, cx: F[i + 1], cz: F[i + 3], yaw: F[i + 4], yp: F[i + 2], yc: F[i + 5], side, L: 102, hx: side ? 8.6 : 5, group: null });
     }

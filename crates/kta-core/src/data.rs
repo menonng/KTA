@@ -368,6 +368,9 @@ pub struct MapData {
     /// The streams' channels (crate::channel), given before the World is built; never stored in
     /// tiles.
     pub streams: Option<std::sync::Arc<crate::channel::Channels>>,
+    /// A point in every building part of a station at ground level 
+    /// (crate::station_surface): no shop signs on them. Never stored in tiles.
+    pub bare: Vec<[f32; 2]>,
 }
 
 /// An exit whose stair climbs: entrance `i` of `MapData::entrances`, the way its flights run up
@@ -742,7 +745,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
     if !road_ext.is_empty() {
         road_ext.resize(roads.len(), RoadExt::default());
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, plans: None, up_exits: Vec::new(), islands: Vec::new(), grounds: Vec::new(), streams: None })
+    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, plans: None, up_exits: Vec::new(), islands: Vec::new(), grounds: Vec::new(), streams: None, bare: Vec::new() })
 }
 
 fn q(v: f32) -> i16 {

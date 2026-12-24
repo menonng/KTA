@@ -171,8 +171,7 @@ export function planShops(spaces: SpaceLike[], W: Float32Array, F: Float32Array,
           const lz = (cx - conc.cx) * Math.sin(conc.yaw) + (cz - conc.cz) * Math.cos(conc.yaw);
           const lx = (cx - conc.cx) * Math.cos(conc.yaw) - (cz - conc.cz) * Math.sin(conc.yaw);
           // (the top hall's walls first: the one the street exits come down to)
-          // (a tall concourse's shops have fronts of the common height: render/surfacestation.ts)
-          runs.push({ hall, x: x0 + tx * s0, z: z0 + tz * s0, y: f0, tx, tz, nx, nz, len: l, clear: clear > 6 ? 3.3 : clear, key: Math.round(-f0 * 10) * 10000 + Math.round(lz) * 4 + (lx > 0 ? 1 : 0) });
+          runs.push({ hall, x: x0 + tx * s0, z: z0 + tz * s0, y: f0, tx, tz, nx, nz, len: l, clear, key: Math.round(-f0 * 10) * 10000 + Math.round(lz) * 4 + (lx > 0 ? 1 : 0) });
         }
         s0 = -1;
       }

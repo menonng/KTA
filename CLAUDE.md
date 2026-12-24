@@ -138,7 +138,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
   - 도로 위에 선 일반 건물(버스 차로 위 등 3동)은 기둥 위로 올립니다(`crates/kta-core/src/overroad.rs`, `web/src/render/elevated.ts`). 당산 역사 윤곽은 이제 지우고 역 공간으로 짓습니다(`strip_above_buildings`).
 - **역 생김새는 사진을 본 표에서 나옵니다**(2026-12-23, `web/src/sim/stationlooks.ts` `WALLS`·`FLOORS`·`CEILS`·`BASE`·`LOOKS`, 재료 `render/stationtiles.ts`, 표지 `render/stationsigns.ts`, 문서 '역 생김새'). 역을 고칠 때는 사진을 먼저 보고 `LOOKS`의 `역명|노선` 줄과 `src`를 함께 고칩니다. 환승 통로는 `PASSAGES`의 `역명|선-선` 줄입니다(`render/stationpassage.ts`가 에스컬레이터·무빙워크). 검사는 `tools/checks/stationhalls.mjs`(모든 역을 브라우저 없이 짓기)와 `tools/checks/stationpage.mjs`(역만 있는 가벼운 화면, 한 장에 약 12초)로 합니다
 
-- 지상역(2026-12-24, 코어 `surface_station.rs` `SURFACE`, 화면 `render/surfacestation.ts`): 용산만 지었습니다. 새 역은 표에 한 줄을 더하고 `examples/surface_look`이 0인지 봅니다. 남은 역 목록과 추정값은 `docs/implementation-plan.md` 끝의 '지상역 새 형식'에 있습니다
+- **역의 실제 구조는 `web/public/data/stations/<역>.json` 평면에서 나옵니다**(2026-12-24, 코어 `station_plan` 계열, 화면 `render/stationshape.ts`·`surfaceplan.ts`, 문서 (113)): 지하역과 지상역이 같은 형식입니다. 명세는 `tools/world/stationplan/specs`·`free`, 목록은 `index.json`이고 **`ready`가 참인 역만 게임에 나옵니다**(`?allplans`로 모두). 켜기 전에 `PLANS=<파일>,…`를 붙인 `examples/planwalk`·`stairwalk`·`stationcuts`·`exitwalk`가 0이어야 하고 화면으로 봅니다. 자유롭게 쓸 수 없는 안내도(KRIC·9호선·신림선·공항철도 안내도)로 그린 평면은 이력에도 올리지 않습니다: 푸시 전에 `python3 tools/world/stationplan/withdrawn.py`가 0이어야 합니다
 - 9호선 실측 깊이 찾기
 - 대합실이 나뉜 역(광화문·명동) 나누기. 신촌(2호선)은 공식 역 안내도에서 대합실이 하나입니다(2026-12-23 조사)
 - 엘리베이터 칸과 이대 경사형 엘리베이터

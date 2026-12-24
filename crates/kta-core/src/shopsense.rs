@@ -337,6 +337,12 @@ pub fn sites(m: &mut MapData, complexes: &[f32], uses: &[f32], campus: &[f32]) -
             out[bi as usize] = site::BARE;
         }
     }
+    // the walls of a station at ground level
+    for (i, b) in m.buildings.iter().enumerate() {
+        if b.pts.len() > 2 && m.bare.iter().any(|p| crate::geom::dist2(*p, b.pts[0]) < 500.0 * 500.0 && point_in_polygon(*p, &b.pts)) {
+            out[i] = site::BARE;
+        }
+    }
     let list: Vec<(u32, Leave)> = out.iter().enumerate().filter(|(_, &v)| v != site::FREE).map(|(i, &v)| (i as u32, if v == site::BARE { Leave::Nothing } else { Leave::Ground })).collect();
     drop_on(m, &list);
     out

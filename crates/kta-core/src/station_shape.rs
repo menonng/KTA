@@ -249,13 +249,13 @@ impl J {
         r.ws();
         if r.i < s.len() { r.err("more after the end") } else { Ok(v) }
     }
-    fn get(&self, k: &str) -> &J {
+    pub(crate) fn get(&self, k: &str) -> &J {
         match self {
             J::Obj(v) => v.iter().find(|(n, _)| n == k).map_or(&J::Null, |x| &x.1),
             _ => &J::Null,
         }
     }
-    fn list(&self, k: &str) -> &[J] {
+    pub(crate) fn list(&self, k: &str) -> &[J] {
         match self.get(k) {
             J::Arr(v) => v,
             _ => &[],
@@ -267,7 +267,7 @@ impl J {
             _ => None,
         }
     }
-    fn f(&self, k: &str, or: f32) -> f32 {
+    pub(crate) fn f(&self, k: &str, or: f32) -> f32 {
         self.get(k).num().unwrap_or(or)
     }
     fn text(&self, k: &str) -> &str {
@@ -276,7 +276,7 @@ impl J {
             _ => "",
         }
     }
-    fn point<const N: usize>(&self) -> Option<[f32; N]> {
+    pub(crate) fn point<const N: usize>(&self) -> Option<[f32; N]> {
         let J::Arr(v) = self else { return None };
         let mut o = [0.0; N];
         for (k, x) in o.iter_mut().enumerate() {
@@ -284,7 +284,7 @@ impl J {
         }
         Some(o)
     }
-    fn points<const N: usize>(&self) -> Result<Vec<[f32; N]>, String> {
+    pub(crate) fn points<const N: usize>(&self) -> Result<Vec<[f32; N]>, String> {
         match self {
             J::Arr(v) => v.iter().map(|p| p.point().ok_or(format!("a point of {N} numbers expected"))).collect(),
             _ => Ok(Vec::new()),
@@ -318,6 +318,8 @@ pub struct Floor {
     pub grade: Option<[[f32; 3]; 2]>,
     /// Ceiling: 0 flat, 1 vault, 2 gable, 3 well, and how much higher its middle is.
     pub ceil: (u8, f32),
+    /// In the open: no ceiling, no walls (crate::station_surface).
+    pub open: bool,
 }
 
 /// What a stair is across: its parts side by side, from the left going up.
@@ -587,6 +589,8 @@ pub struct Plan {
     pub rooms: Vec<RoomBlock>,
     pub columns: Vec<Column>,
     pub moving: Vec<Moving>,
+    /// What the city gives way with round a station at street level (crate::station_surface).
+    pub surface: Option<crate::station_surface::Block>,
 }
 
 /// A moving walkway on a floor, running from a to b.
@@ -634,10 +638,20 @@ pub fn read_good(text: &str) -> (Vec<Plan>, Vec<String>) {
 
 /// The plans for the check programs in examples/, as the game loads them: those of index.json in the
 /// `stations` directory beside the tiles that are ready (`PLANS=<folder>` another one, `PLANS=off`
-/// none, `PLANS_ALL=1` those not ready too).
+/// none, `PLANS=<file.json>,<file.json>` these alone, ready or not, `PLANS_ALL=1` those not ready too).
 pub fn plans_for_check(tiles_dir: &str) -> Vec<Plan> {
     let dir = match std::env::var("PLANS").as_deref() {
         Ok("off") => return Vec::new(),
+        Ok(d) if d.ends_with(".json") => {
+            let mut out = Vec::new();
+            for f in d.split(',') {
+                let (good, bad) = read_good(&std::fs::read_to_string(f).expect(f));
+                assert!(bad.is_empty(), "{f}: {bad:?}");
+                out.extend(good);
+            }
+            eprintln!("station plans: {}", out.len());
+            return out;
+        }
         Ok(d) => std::path::PathBuf::from(d),
         _ => std::path::Path::new(tiles_dir.trim_end_matches('/')).with_file_name("stations"),
     };
@@ -657,24 +671,27 @@ pub fn plans_for_check(tiles_dir: &str) -> Vec<Plan> {
 }
 
 /// `plans_for_check` laid into a map whose entrances are settled.
-pub fn lay_for_check(m: &mut MapData, tiles_dir: &str) {
+pub fn lay_for_check(m: &mut MapData, tiles_dir: &str) -> Vec<crate::overroad::Lifted> {
     let list = plans_for_check(tiles_dir);
-    if !list.is_empty() {
-        eprintln!("entrances moved, added, taken away: {:?}", set_plans(m, list));
+    if list.is_empty() {
+        return Vec::new();
     }
+    let lifted = crate::station_surface::settle(m, &list);
+    eprintln!("entrances moved, added, taken away: {:?}", set_plans(m, list));
+    lifted
 }
 
 fn plan_of(j: &J) -> Result<Plan, String> {
     let name = j.text("name").to_string();
     let at = |what: &str, e: String| format!("{name} {what}: {e}");
     let line = |v: &J| v.f("line", 0.0) as u8;
-    let mut p = Plan { name: name.clone(), lines: j.list("lines").iter().filter_map(|v| v.num()).map(|v| v as u8).collect(), floors: vec![], platforms: vec![], stairs: vec![], exits: vec![], gates: vec![], lifts: vec![], rooms: vec![], columns: vec![], moving: vec![] };
+    let mut p = Plan { name: name.clone(), lines: j.list("lines").iter().filter_map(|v| v.num()).map(|v| v as u8).collect(), floors: vec![], platforms: vec![], stairs: vec![], exits: vec![], gates: vec![], lifts: vec![], rooms: vec![], columns: vec![], moving: vec![], surface: None };
     if p.name.is_empty() || p.lines.is_empty() {
         return Err(at("", "name and lines are needed".into()));
     }
     for f in j.list("floors") {
         let id = f.text("id").to_string();
-        let mut o = Floor { line: line(f), role: role(f.text("role")), y: f.f("y", f32::NAN), clear: f.f("clear", 3.0), outline: f.get("outline").points().map_err(|e| at(&id, e))?, holes: f.rings("holes").map_err(|e| at(&id, e))?, paid: f.rings("paid").map_err(|e| at(&id, e))?, rail: f.rings("rail").map_err(|e| at(&id, e))?, grade: None, ceil: (0, 0.0), id: id.clone() };
+        let mut o = Floor { line: line(f), role: role(f.text("role")), y: f.f("y", f32::NAN), clear: f.f("clear", 3.0), outline: f.get("outline").points().map_err(|e| at(&id, e))?, holes: f.rings("holes").map_err(|e| at(&id, e))?, paid: f.rings("paid").map_err(|e| at(&id, e))?, rail: f.rings("rail").map_err(|e| at(&id, e))?, grade: None, ceil: (0, 0.0), open: matches!(f.get("open"), J::Bool(true)), id: id.clone() };
         let g: Vec<[f32; 3]> = f.get("grade").points().map_err(|e| at(&id, e))?;
         if g.len() == 2 && dist2([g[0][0], g[0][1]], [g[1][0], g[1][1]]) > 0.01 {
             o.grade = Some([g[0], g[1]]);
@@ -725,6 +742,7 @@ fn plan_of(j: &J) -> Result<Plan, String> {
     if p.platforms.is_empty() {
         p.platforms = platforms_of(&p.floors);
     }
+    p.surface = crate::station_surface::read(j, p.platforms.len()).map_err(|e| at("", e))?;
     for (k, s) in j.list("stairs").iter().enumerate() {
         let what = format!("stair {k}");
         let path = s.get("path").points().map_err(|e| at(&what, e))?;
@@ -1758,7 +1776,10 @@ impl Underground {
             let through: Vec<Vec<P2>> = b.pieces.iter().filter(|p| p.a[2] < top && p.b[2] > top - 2.4 && p.a[2] > f.y - 0.5).filter_map(|p| p.corner.clone().or_else(|| self.rising(p.space, top - 2.4, top + 0.3))).filter(|w| hits(w, &f.outline)).collect();
             let mut v = vec![n as f32, f.ceil.0 as f32, f.ceil.1, top];
             v.extend(shape_with(&through).iter().flat_map(|t| flat(t)));
-            put(3.0, &v);
+            // (none in the open: crate::station_surface)
+            if !f.open {
+                put(3.0, &v);
+            }
         }
         self.wall_chunks(b, plan, &wells, &on_through, &mut put);
         for (n, p) in b.pieces.iter().enumerate() {
@@ -1923,6 +1944,10 @@ impl Underground {
                         kind = 3.0;
                     }
                 }
+                // (a platform in the open has its edge, no wall)
+                if f.open && kind == 0.0 {
+                    continue;
+                }
                 let (ya, yz) = (f.y_at(a), f.y_at(z));
                 add(&mut runs, n as f32, kind, [a[0], a[1], ya, ya + f.clear], [z[0], z[1], yz, yz + f.clear]);
             } else if let Some(p) = piece.get(&i) {
@@ -1948,7 +1973,7 @@ impl Underground {
         for (n, f) in plan.floors.iter().enumerate() {
             let o = self.spaces[b.floors[n]].outline.clone().unwrap();
             // lintels: over each opening, down to the ceiling of what opens there
-            for (a, z, out) in &o.edges {
+            for (a, z, out) in o.edges.iter().filter(|_| !f.open) {
                 let l = dist2(*a, *z).sqrt();
                 let k = (l / 0.25).ceil().max(1.0) as usize;
                 let g = |t: f32| [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t];
