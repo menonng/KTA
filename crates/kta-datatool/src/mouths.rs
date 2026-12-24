@@ -32,6 +32,8 @@ use kta_core::World;
 /// A canopy: at most this big (m²) and high (m), and at least this share of it is over the stair
 /// or in line with it.
 const CANOPY: f32 = 80.0;
+/// The same over the wide stairs of a planned exit (국회의사당's roofs are 99 to 109 m²).
+const CANOPY_PLANNED: f32 = 115.0;
 const CANOPY_H: f32 = 7.3;
 const CANOPY_ON: f32 = 0.6;
 /// How far before the mouth and past it a canopy reaches (m), and how much wider than the stair it is.
@@ -60,6 +62,9 @@ struct Mouth {
     half: f32,
     /// Whether a station's plan has it.
     planned: bool,
+    /// A planned one's flights as far as a building over them is in the way, and half their width.
+    flights: Vec<(P2, P2)>,
+    wide: f32,
 }
 
 impl Mouth {
@@ -80,7 +85,19 @@ fn mouths(w: &World) -> Vec<Mouth> {
             let mid = [p[0][0] + d[0] * ENT_OPEN_LEN * 0.5, p[0][1] + d[1] * ENT_OPEN_LEN * 0.5];
             let e = (0..w.map.entrances.len()).map(|i| (i, dist2([w.map.entrances[i].x, w.map.entrances[i].z], mid))).min_by(|a, b| a.1.total_cmp(&b.1));
             let e = e.filter(|e| e.1 < 4.0).map(|e| e.0);
-            Mouth { o: p[0], d, raised: r[4] > 0.0, run: l, half: e.map_or(ENT_HALF_W, |e| w.map.exit_half(e)), planned: e.is_some_and(|e| w.map.plans.as_ref().is_some_and(|p| p.exits.iter().any(|x| x.0 == e))) }
+            let x = w.map.plans.as_ref().and_then(|q| q.exits.iter().map(|&(_, p, k)| &q.list[p].exits[k]).find(|x| x.path.last().is_some_and(|t| dist2([t[0], t[1]], p[0]) < 0.25)));
+            let mut flights = Vec::new();
+            if let Some(x) = x {
+                for s in x.path.windows(2).rev() {
+                    let (top, foot) = (s[1], s[0]);
+                    // (down to a man's height under the street: World::exit_built_over)
+                    let k = if foot[2] < -2.2 && top[2] > -2.2 { (top[2] + 2.2) / (top[2] - foot[2]) } else { 1.0 };
+                    if top[2] > -2.2 {
+                        flights.push(([top[0], top[1]], [top[0] + (foot[0] - top[0]) * k, top[1] + (foot[1] - top[1]) * k]));
+                    }
+                }
+            }
+            Mouth { flights, wide: x.map_or(0.0, |x| x.w * 0.5), o: p[0], d, raised: r[4] > 0.0, run: l, half: e.map_or(ENT_HALF_W, |e| w.map.exit_half(e)), planned: e.is_some_and(|e| w.map.plans.as_ref().is_some_and(|p| p.exits.iter().any(|x| x.0 == e))) }
         })
         .collect()
 }
@@ -125,14 +142,16 @@ fn replace(tiles: &mut Tiles, ti: usize, bi: usize, pieces: Vec<Building>) {
     }
 }
 
-/// A planned exit no lane of which leads out past the buildings (its walls and rails are its own).
+/// A planned exit not free over its width, or with no lane straight out past the buildings (its walls and rails are its own).
 fn walled(tiles: &Tiles, m: &Mouth) -> bool {
     use kta_core::geom::closest_on_segment;
     const R: f32 = 0.3;
     let near: Vec<&[P2]> = tiles.iter().flat_map(|t| &t.2.buildings).filter(|b| dist2(b.pts[0], m.o) < 400.0 * 400.0).map(|b| b.pts.as_slice()).collect();
     let hit = |p: P2| near.iter().any(|b| point_in_polygon(p, b) || (0..b.len()).any(|i| dist2(closest_on_segment(p, b[i], b[(i + 1) % b.len()]).0, p) < R * R));
     let n = ((m.half - R - 0.1) / 0.3) as i32;
-    m.planned && !m.raised && (-n..=n).all(|u| (-18..=10).any(|t| hit(m.at(t as f32 * 0.2, u as f32 * 0.3))))
+    let lane = |u: i32, from: i32| (from..=10).any(|t| hit(m.at(t as f32 * 0.2, u as f32 * 0.3)));
+    // (its whole width free at the mouth, and one lane on straight out)
+    m.planned && !m.raised && ((-n..=n).any(|u| lane(u, -4)) || (-n..=n).all(|u| lane(u, -18)))
 }
 
 pub fn patch_mouths(args: &[String]) {
@@ -162,7 +181,7 @@ pub fn patch_mouths(args: &[String]) {
                 }
                 let area = signed_area(&b.pts).abs();
                 let holds = [-1.0f32, 0.5, 2.5, 5.0].iter().any(|&t| point_in_polygon(m.at(t, 0.0), &b.pts));
-                if area > CANOPY || !holds || poly(&b.pts).intersection(&over).unsigned_area() < (area * CANOPY_ON) as f64 {
+                if area > if m.planned && m.half > 2.4 { CANOPY_PLANNED } else { CANOPY } || !holds || poly(&b.pts).intersection(&over).unsigned_area() < (area * CANOPY_ON) as f64 {
                     continue;
                 }
                 eprintln!("  canopy at ({:.0}, {:.0}) taken out: {area:.0} m2, {:.1} m high", m.o[0], m.o[1], b.height);
@@ -186,7 +205,15 @@ pub fn patch_mouths(args: &[String]) {
     for round in 0..4 {
         let w = world(&tiles, t, &plans);
         let ms = mouths(&w);
-        let shut: Vec<usize> = (0..ms.len()).filter(|&i| if plans.is_empty() || ms[i].planned && ms[i].raised { !w.exit_opens(i) } else { walled(&tiles, &ms[i]) }).collect();
+        let shut: Vec<usize> = (0..ms.len()).filter(|&i| {
+            let m = &ms[i];
+            if plans.is_empty() {
+                return !w.exit_opens(i);
+            }
+            // (one shut in by the railway alone is not opened by a cut)
+            let before = || [-1.0f32, 0.0, 1.0].iter().any(|u| (0..8).any(|t| { let p = m.at(-0.4 * t as f32, u * m.half); w.map.buildings.iter().any(|b| dist2(b.pts[0], p) < 400.0 * 400.0 && point_in_polygon(p, &b.pts)) }));
+            m.planned && (w.exit_built_over(i) || if m.raised { before() && !w.exit_opens(i) } else { walled(&tiles, m) })
+        }).collect();
         if shut.is_empty() {
             break;
         }
@@ -215,9 +242,13 @@ pub fn patch_mouths(args: &[String]) {
             let mut bands = Bands::new(std::iter::empty());
             // (the opening itself too, where it lies in the building)
             let deep = if m.planned && m.raised { m.run } else { ENT_OPEN_LEN };
-            bands.add(m.at(if inside(m.at(deep * 0.5, 0.0)) { deep } else { 0.0 }, 0.0), from, half);
+            bands.add(m.at(if inside(m.at(deep * 0.5, 0.0)) || (m.planned && (0..=8).any(|k| inside(m.at(deep * k as f32 / 8.0, half)) || inside(m.at(deep * k as f32 / 8.0, -half)))) { deep } else { 0.0 }, 0.0), from, half);
             if let Some((_, s, dir)) = way {
                 bands.add(from, [from[0] + dir[0] * (s + 0.6), from[1] + dir[1] * (s + 0.6)], half);
+            }
+            // (and over each of its flights, round the bends, with their walls)
+            for &(a, b) in &m.flights {
+                bands.add(a, b, m.wide + ENT_WALL + 0.1);
             }
             let mut did = false;
             for ti in 0..tiles.len() {

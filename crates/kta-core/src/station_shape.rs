@@ -1327,8 +1327,9 @@ impl Underground {
         let Some(plans) = m.plans.clone() else { return };
         // (all the generated parts go before the first plan is laid: what is laid keeps the numbers
         // of its spaces)
+        let key: std::collections::HashMap<u16, String> = self.tags.iter().chain(&self.feature_tags).chain(&self.belt_tags).filter(|t| t.name > 0).map(|t| t.name - 1).chain(self.links.iter().map(|l| l.name)).collect::<std::collections::HashSet<_>>().into_iter().map(|n| (n, depth_key(m.name(n)).to_string())).collect();
         for plan in &plans.list {
-            self.drop_generated(m, plan);
+            self.drop_generated(&key, plan);
         }
         for (pi, plan) in plans.list.iter().enumerate() {
             let names: Vec<u16> = m.stations.iter().filter(|s| plan.lines.contains(&s.line) && depth_key(m.name(s.name)) == plan.name).map(|s| s.name).collect();
@@ -1408,6 +1409,19 @@ impl Underground {
             b.aprons.extend(ap);
             self.tag(SpaceTag { to: if to != line { to } else { 0 }, ..tag(line, USE_BOX) });
         }
+        // (what stands about this station, for the questions below)
+        let first = b.floors[0];
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for p in self.spaces[first..].iter().flat_map(|s| s.corners()) {
+            for k in 0..2 {
+                (lo[k], hi[k]) = (lo[k].min(p[k]), hi[k].max(p[k]));
+            }
+        }
+        let about = |s: &Space| {
+            let r = s.hx.hypot(s.hz) + 1.5;
+            (0..2).all(|k| s.c[k] + r > lo[k] && s.c[k] - r < hi[k])
+        };
+        self.index = SpaceIndex::of(&self.spaces, self.spaces.iter().enumerate().filter(|(_, s)| about(s)));
         // the floors a flight goes through on its way: a railing round the opening
         // (where the floor goes on beyond its edge, not between two parts of one opening)
         for (n, f) in plan.floors.iter().enumerate() {
@@ -1513,8 +1527,8 @@ impl Underground {
     }
 
     /// Take away what the generator made for the plan's lines at its station.
-    fn drop_generated(&mut self, m: &MapData, plan: &Plan) {
-        let of = |t: &SpaceTag| t.name > 0 && t.form != FORM_PLAN && depth_key(m.name(t.name - 1)) == plan.name && (plan.lines.contains(&t.line) || (t.usage == USE_TRANSFER && plan.lines.contains(&t.to)));
+    fn drop_generated(&mut self, key: &std::collections::HashMap<u16, String>, plan: &Plan) {
+        let of = |t: &SpaceTag| t.name > 0 && t.form != FORM_PLAN && key[&(t.name - 1)] == plan.name && (plan.lines.contains(&t.line) || (t.usage == USE_TRANSFER && plan.lines.contains(&t.to)));
         let drop: Vec<bool> = self.tags.iter().map(of).collect();
         let fdrop: Vec<bool> = self.feature_tags.iter().map(of).collect();
         let bdrop: Vec<bool> = self.belt_tags.iter().map(of).collect();
@@ -1542,7 +1556,7 @@ impl Underground {
         let mut k = keep(bdrop);
         self.belt_tags.retain(|_| k());
         // the links and their signs
-        let gone: Vec<bool> = self.links.iter().map(|l| depth_key(m.name(l.name)) == plan.name && (plan.lines.contains(&l.a) || plan.lines.contains(&l.b))).collect();
+        let gone: Vec<bool> = self.links.iter().map(|l| key[&l.name] == plan.name && (plan.lines.contains(&l.a) || plan.lines.contains(&l.b))).collect();
         let to: Vec<u16> = gone.iter().scan(0u16, |n, g| { *n += !g as u16; Some(if *g { u16::MAX } else { *n - 1 }) }).collect();
         self.signs.retain_mut(|s| {
             if let Some(&t) = to.get(s.link as usize) {
@@ -2009,12 +2023,18 @@ impl Underground {
                 let n = l.ceil().max(1.0) as usize;
                 for k in 0..n {
                     let g = |t: f32| [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t];
-                    let (c, d, e) = (g(k as f32 / n as f32), g((k as f32 + 0.5) / n as f32), g((k + 1) as f32 / n as f32));
-                    if open_air([d[0] + out[0] * 0.1, d[1] + out[1] * 0.1], s.floor(d) + 1.2) {
-                        continue;
-                    }
+                    let in_hall = |t: f32| {
+                        let d = g(t);
+                        open_air([d[0] + out[0] * 0.1, d[1] + out[1] * 0.1], s.floor(d) + 1.2)
+                    };
                     let v = |q: P2| [q[0], q[1], s.floor(q), s.floor(q) + s.clear];
-                    add(&mut runs, p.stair as f32, 7.0, v(c), v(e));
+                    // (a piece across the edge of a hall it meets at a slant: by tenths)
+                    let open: [bool; 10] = std::array::from_fn(|j| in_hall((k as f32 + (j as f32 + 0.5) / 10.0) / n as f32));
+                    let m = if open.iter().all(|o| *o == open[0]) { 1 } else { 10 };
+                    for j in (0..m).filter(|j| !open[*j]) {
+                        let at = |j: usize| g((k as f32 + j as f32 / m as f32) / n as f32);
+                        add(&mut runs, p.stair as f32, 7.0, v(at(j)), v(at(j + 1)));
+                    }
                 }
             }
         }

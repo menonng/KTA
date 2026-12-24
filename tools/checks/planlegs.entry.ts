@@ -46,7 +46,8 @@ export function run(web: string, tc = '', out_ = '', plans_ = '') {
         let i = 0, r = t * L;
         while (i < len.length - 1 && r > len[i]) r -= len[i++];
         const ax = (A[i + 1][0] - A[i][0]) / len[i], az = (A[i + 1][1] - A[i][1]) / len[i], x = A[i][0] + ax * r + az * u, z = A[i][1] + az * r - ax * u;
-        if (on(f, x, z)) at.push([x, f.y, z]);
+        // (not inside a lift's shaft, 1.2 m to each side)
+        if (on(f, x, z) && !(plan.lifts ?? []).some((l: any) => Math.hypot(l.at[0] - x, l.at[1] - z) < 2)) at.push([x, f.y, z]);
       }
       // (a floor that lies to one side of the axis)
       for (let u = 2; !at.length && u < 40; u += 1) for (const t of [0.42, 0.55, 0.3, 0.7]) for (const v of [u, -u]) {
@@ -68,7 +69,7 @@ export function run(web: string, tc = '', out_ = '', plans_ = '') {
           if ([1.2, 1.6, 2, 2.4, 2.8, 3.2, 3.6].every((d) => free(q[0] - dx * d, q[2] - dz * d))) return [q[0] - dx * 3.6, 0, q[2] - dz * 3.6];
         }
         return [q[0] - ex * 3.6, 0, q[2] - ez * 3.6];
-      } };
+      }, oneWay: /^(up|down)$/.test(e.form ?? '') ? e.form : '' };
     });
     const bad: any[] = [], t0 = performance.now();
     let m = 0, count = 0;
@@ -79,8 +80,8 @@ export function run(web: string, tc = '', out_ = '', plans_ = '') {
       const f = find(A.at, B.at);
       if (!f) { none++; bad.push([n, 'no way', A.at.length, B.at.length, A.at[0], B.at[0]]); return false; }
       // (a place taken by eye may lie in a wall or just off the floor: the way starts and ends at the walkable spot nearest to it)
-      if (!B.street && f.w.length > 1) { f.w.pop(); f.b = f.w[f.w.length - 1]; }
-      if (A.street) { const s = A.street(f.a); game.spawn(s[0], s[2]); f.w.unshift(f.a); } else game.place_under(f.w[0][0], f.w[0][2], f.w[0][1]);
+      if (f.w.length > 1) { f.w.pop(); f.b = f.w[f.w.length - 1]; }
+      if (A.street) { const s = A.street(f.w[0]); game.spawn(s[0], s[2]); } else game.place_under(f.w[0][0], f.w[0][2], f.w[0][1]);
       if (B.street) f.w.push(B.street(f.b));
       const r: any = walk(f.w), end = B.street ? 0 : f.b[1];
       m += r.m;
@@ -88,7 +89,11 @@ export function run(web: string, tc = '', out_ = '', plans_ = '') {
       if (r.jumps.length) { jump++; bad.push([n, 'jump', r.jumps.slice(0, 3)]); }
       return true;
     };
-    outs.forEach((o: any, i: number) => { const p = plats[i % plats.length]; leg(`${o.n} > ${p.n}`, o, p); leg(`${p.n} > ${o.n}`, p, o); });
+    outs.forEach((o: any, i: number) => { const p = plats[i % plats.length]; 
+      // (a lone escalator leads one way only)
+      if (o.oneWay !== 'up') leg(`${o.n} > ${p.n}`, o, p);
+      if (o.oneWay !== 'down') leg(`${p.n} > ${o.n}`, p, o);
+    });
     for (const p of plats) for (const q of plats) if (p !== q) leg(`${p.n} > ${q.n}`, p, q);
     legs += count;
     all[key] = { count, m: Math.round(m), bad };

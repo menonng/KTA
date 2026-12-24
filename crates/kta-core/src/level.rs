@@ -121,7 +121,8 @@ impl World {
 
     /// Can one walk from the open end of street stair `i` (`Underground::exit_paths`) to the pavement:
     /// no building's wall in its mouth, and from a step inside it a way as wide as a walker, past
-    /// everything that stands in the street, to a street's side 12 m off (or 60 m off anywhere), out of doors?
+    /// everything that stands in the street, to a street's side 12 m off (or 60 m off anywhere), out of doors,
+    /// and never on railway land; nor may a building stand on any part of a planned one.
     pub fn exit_opens(&self, i: usize) -> bool {
         use crate::data::{road, ONEWAY};
         const G: f32 = 0.15;
@@ -137,6 +138,9 @@ impl World {
         if (-lanes..=lanes).all(|u| (-6..=2).any(|k| { let p = at(k as f32 * G, u as f32 * G); self.contact_at(p[0], p[1], BODY_R)[0] == crate::contact::WALL as f32 })) {
             return false;
         }
+        if self.exit_built_over(i) {
+            return false;
+        }
         let near: Vec<(P2, P2, f32)> = (0..self.map.roads.len())
             .filter(|&r| self.map.ext(r).layer == 0)
             .flat_map(|r| {
@@ -146,10 +150,48 @@ impl World {
             })
             .filter(|s| dist2(closest_on_segment(o, s.0, s.1).0, o) < (FAR + 20.0) * (FAR + 20.0))
             .collect();
+        // Railway land: the beds up to their fences, and the strip between two tracks. Nobody gets
+        // to the street along or over it, but at a level crossing.
+        let mut beds: Vec<(P2, P2, f32)> = Vec::new();
+        if let Some(rail) = &self.levels.rail {
+            for (t, y) in self.map.tracks.iter().zip(&rail.ys) {
+                beds.extend(t.pts.windows(2).zip(y.windows(2)).filter(|(s, y)| y[0].min(y[1]) < 3.0 && dist2(closest_on_segment(o, s[0], s[1]).0, o) < (FAR + 20.0) * (FAR + 20.0)).map(|(s, _)| (s[0], s[1], t.width * 0.5 + 1.0)));
+            }
+        }
+        // (a street that passes under the tracks is a way, its pavements 4 m to either side with it)
+        let mut under: Vec<P2> = Vec::new();
+        for (sp, t) in self.levels.rail.iter().flat_map(|r| &r.spans).filter(|s| !s.level).filter_map(|s| Some((s, self.map.tracks.get(s.track as usize)?))) {
+            let mut along = 0.0;
+            for q in t.pts.windows(2) {
+                let l = dist2(q[0], q[1]).sqrt().max(1e-3);
+                under.extend((0..=l as i32).map(|k| k as f32).filter(|k| (sp.s0 - 4.0..=sp.s1 + 4.0).contains(&(along + k))).map(|k| [q[0][0] + (q[1][0] - q[0][0]) * k / l, q[0][1] + (q[1][1] - q[0][1]) * k / l]));
+                along += l;
+            }
+        }
+        under.retain(|p| dist2(*p, o) < (FAR + 20.0) * (FAR + 20.0));
+        let xings: Vec<P2> = self.map.xings.iter().map(|x| [x.x, x.z]).filter(|x| dist2(*x, o) < (FAR + 20.0) * (FAR + 20.0)).collect();
+        let on_rails = |p: P2| {
+            const BETWEEN: f32 = 8.0;
+            if beds.is_empty() || xings.iter().any(|x| dist2(*x, p) < 10.0 * 10.0) || under.iter().any(|x| dist2(*x, p) < 5.0 * 5.0) {
+                return false;
+            }
+            let to: Vec<(P2, f32, f32)> = beds
+                .iter()
+                .map(|b| {
+                    let c = closest_on_segment(p, b.0, b.1).0;
+                    ([c[0] - p[0], c[1] - p[1]], dist2(c, p).sqrt(), b.2)
+                })
+                .filter(|q| q.1 < BETWEEN)
+                .collect();
+            to.iter().any(|q| q.1 < q.2) || to.iter().any(|a| to.iter().any(|b| a.0[0] * b.0[0] + a.0[1] * b.0[1] < -0.8 * a.1 * b.1))
+        };
         let blocks: Vec<&[P2]> = self.map.buildings.iter().filter(|b| b.pts.iter().any(|&q| dist2(q, o) < 400.0 * 400.0)).map(|b| b.pts.as_slice()).collect();
         let outdoors = |p: P2| !blocks.iter().any(|b| point_in_polygon(p, b));
         let free = |k: (i32, i32)| {
             let p = at(k.0 as f32 * G, k.1 as f32 * G);
+            if on_rails(p) {
+                return false;
+            }
             let mut q = p;
             self.grid.resolve(&mut q, BODY_R);
             dist2(p, q) < 0.02 * 0.02
@@ -174,6 +216,33 @@ impl World {
             }
         }
         false
+    }
+
+    /// Does a building stand on part of planned street stair `i`: its mouth and a step before it, its
+    /// opening in the ground, or a raised one's flights, over their whole width?
+    pub fn exit_built_over(&self, i: usize) -> bool {
+        let (Some(plans), top) = (&self.map.plans, self.under.exit_paths[i][0]) else { return false };
+        let Some(x) = plans.exits.iter().map(|&(_, p, k)| &plans.list[p].exits[k]).find(|x| x.path.last().is_some_and(|t| dist2([t[0], t[1]], top) < 0.25)) else { return false };
+        let near: Vec<_> = self.map.buildings.iter().filter(|b| b.pts.iter().any(|&q| dist2(q, top) < 400.0 * 400.0)).collect();
+        let q: Vec<[f32; 3]> = x.path.iter().rev().copied().collect();
+        let raised = q.last().is_some_and(|e| e[2] > 0.5);
+        let across = ((x.w - 0.3) / 0.3).ceil().max(1.0) as i32;
+        q.windows(2).enumerate().any(|(k, s)| {
+            let l = (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1]).max(1e-3);
+            let d = [(s[1][0] - s[0][0]) / l, (s[1][1] - s[0][1]) / l];
+            let from = if k == 0 { -4 } else { 0 };
+            (from..=(l / 0.2) as i32).map(|t| t as f32 * 0.2).any(|t| {
+                let y = s[0][2] + (s[1][2] - s[0][2]) * t.max(0.0) / l;
+                // (an opening as far as a man's height under the street; a raised one all the way up,
+                // but for the last step into its hall)
+                (raised && (k + 2 < q.len() || t < l - 1.0) || !raised && y > -2.2)
+                    && (0..=across).any(|u| {
+                        let u = (u as f32 / across as f32 - 0.5) * (x.w - 0.3);
+                        let p = [s[0][0] + d[0] * t + d[1] * u, s[0][1] + d[1] * t - d[0] * u];
+                        near.iter().any(|b| b.height > y + 0.1 && point_in_polygon(p, &b.pts))
+                    })
+            })
+        })
     }
 
     /// How far to either side of a street stair's middle line its lanes lie (0 but for a planned
