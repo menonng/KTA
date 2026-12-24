@@ -1212,14 +1212,15 @@ if (fRoof > 0.5) {
       fCol = mix(fCol, fCol * 1.18, sill) * (1.0 - 0.3 * sillSh);
     }
     // Brick fronts: a stone lintel over and a sill under every opening. Housing: the outdoor
-    // unit of the air conditioner on brackets under some windows.
+    // unit of the air conditioner on brackets under some windows (over a shop the first row's
+    // place is the sign's: kit/facade.ts too).
     {
       float fy = fract(gp.y);
       float sxw = kPulse(gp.x, 0.5 - winW * 0.56, 0.5 + winW * 0.56, gw.x) * step(0.9, fH - fV);
       float stone = sxw * (kPulse(fy, wS + winH, wS + winH + 0.055, gw.y) + kPulse(fy, max(wS - 0.055, 0.0), wS, gw.y)) * fBrick * (1.0 - farF) * (1.0 - kitK);
       fCol = mix(fCol, vec3(0.4, 0.39, 0.37) * (0.85 + 0.2 * kN(vec2(fU * 3.0, fV * 3.0))), stone * (1.0 - cov));
       float acS = kHc(fSeed, floor(gp), 71u);
-      if (fZone < 1.5 && acS < 0.14 && !gfl && stairB < 0.5 && kitK < 0.999 && fAptGab < 0.5 && aptCorr < 0.5) {
+      if (fZone < 1.5 && acS < 0.14 && !gfl && !(shop && gp.y < 2.0) && stairB < 0.5 && kitK < 0.999 && fAptGab < 0.5 && aptCorr < 0.5) {
         vec2 ap = vec2((fract(gp.x) - 0.5) * colW + (acS - 0.1) * 3.0, fy * floorH - 0.28);
         float box = kPulse(ap.x, -0.4, 0.4, 0.01) * kPulse(ap.y, 0.0, 0.56, 0.01) * (1.0 - farF) * step(0.9, fH - fV) * (1.0 - kitK);
         if (box > 0.001) {
