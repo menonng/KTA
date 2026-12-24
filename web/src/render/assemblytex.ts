@@ -126,7 +126,7 @@ const paveTex = () =>
 /** 4 m of the roof: a painted waterproof coat, blue-green, in rolled strips with patches and ponding marks. */
 const roofTex = () =>
   wrap(256, 256, (g) => {
-    speckle(g, 256, 256, [72, 134, 140], 0.1, 41);
+    speckle(g, 256, 256, [92, 126, 128], 0.1, 41);
     const r = rng(43);
     for (let i = 0; i < 4; i++) {
       g.fillStyle = `rgba(${r() < 0.5 ? '40,96,104' : '118,170,172'},${0.08 + r() * 0.1})`;
@@ -229,6 +229,30 @@ const pvTex = () =>
     g.strokeRect(128, 0, 128, 256);
   });
 
+/** 6 m of the green glass of 국회의원회관: panes 1.5 by 2 m, a few blinds down, the sky's streaks. */
+const tealTex = () =>
+  wrap(256, 256, (g) => {
+    const r = rng(91);
+    for (let j = 0; j < 3; j++)
+      for (let i = 0; i < 4; i++) {
+        const k = 0.85 + r() * 0.3, x = i * 64, y = (j * 256) / 3, h = 256 / 3;
+        g.fillStyle = `rgb(${38 * k},${74 * k},${72 * k})`;
+        g.fillRect(x, y, 64, h);
+        if (r() < 0.35) {
+          g.fillStyle = 'rgba(176,190,180,0.32)';
+          g.fillRect(x + 3, y + 3, 58, h * (0.25 + r() * 0.5));
+        }
+        const q = g.createLinearGradient(x, y, x + 64, y + h);
+        q.addColorStop(0, 'rgba(170,214,206,0.16)');
+        q.addColorStop(0.5, 'rgba(170,214,206,0)');
+        g.fillStyle = q;
+        g.fillRect(x, y, 64, h);
+        g.strokeStyle = 'rgba(14,26,28,0.8)';
+        g.lineWidth = 2;
+        g.strokeRect(x, y, 64, h);
+      }
+  });
+
 /** Null: not one of these. `lit`: how strongly the floodlights take it at night. */
 export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number } | null {
   const pic = (map: THREE.Texture, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map, roughness: 0.8, envMapIntensity: 0.6, vertexColors: true, ...o });
@@ -246,6 +270,8 @@ export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit:
       return { m: laid(terraTex(), 0.8, { roughness: 0.75 }), lit: 0.4, soft: true };
     case 'asm_bronze':
       return { m: laid(bronzeTex(), 3.2, { metalness: 0.4, roughness: 0.5 }), lit: 0.35, soft: true };
+    case 'asm_teal':
+      return { m: laid(tealTex(), 6, { roughness: 0.12, metalness: 0.25, envMapIntensity: 1 }), lit: 0.5, soft: true };
     case 'asm_sedum':
       return { m: snowTop(laid(sedumTex(), 7, { roughness: 0.95 })), lit: 0.05, soft: true };
     case 'asm_pv':
