@@ -175,9 +175,9 @@ if __name__ == "__main__":
             pr = fr.par((u, v - P.fl[f].get("dv", 0))); m = fr.m((u, v - P.fl[f].get("dv", 0)))
             print(q, "ps,pt", *np.round(pr, 0), " s,t", *np.round(m, 1), " world", *np.round(fr.world(m), 1))
         sys.exit()
-    out, warn = P.build(); import shops; done, left = shops.apply(out); import street; old = street.put(out); json.dump(out, open(a[1], "w"), ensure_ascii=False, separators=(",", ":"))
+    out, warn = P.build(); import shops; done, left = shops.apply(out); import bays; rows, free = bays.fill(P, out); import street; old = street.put(out); json.dump(out, open(a[1], "w"), ensure_ascii=False, separators=(",", ":"))
     if old: print("exits whose street end is to be looked for again (street.py):", *old)
-    print(out["name"], out["source"]["fit"], *warn, f"shops: {len(done)} set, {len(left)} without a room", sep="\n  ")
+    print(out["name"], out["source"]["fit"], *warn, f"shops: {len(done)} set, {len(left)} without a room", *(f"columns: {n} on {i}, {a} m free -> {b}" for i, n, a, b in rows), *(f"STILL FREE {i}: {b} m" for i, a, b in free), sep="\n  ")
     for f, u, v, e in sorted(P.res, key=lambda q: -q[3])[:8]: print(f"   off {e:.1f} m at {f} ({u}, {v})")
     if "--pics" in a:
         import picture

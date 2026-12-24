@@ -1032,6 +1032,9 @@ for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1
       // (beyond the ends it goes on for two cars, or to where another floor of the station lies across it)
       const meets = (k: number) => { const a = at(-bw / 2, k), c = at(-bw / 2, k + 1); return [0.1, 0.5, 0.9].some((t) => [-0.35, 0, 0.35].some((e) => { const x = a[0] + (c[0] - a[0]) * t + dirx(k) * e * bw, z = a[1] + (c[1] - a[1]) * t + dirz(k) * e * bw; for (const l of levels.values()) if (!p.floors.includes(l.f) && l.at(x, z) < top + 0.2 && l.at(x, z) + l.clear > y - 1.2 && inside(l, x, z)) return true; return false; })); };
       const dirx = (k: number) => { const a = at(-bw / 2, k), c = at(-bw / 2, k + 1); return (c[1] - a[1]) / Math.hypot(c[0] - a[0], c[1] - a[1]); }, dirz = (k: number) => { const a = at(-bw / 2, k), c = at(-bw / 2, k + 1); return -(c[0] - a[0]) / Math.hypot(c[0] - a[0], c[1] - a[1]); };
+      // (the walls end under a floor that lies over the tracks: they stood out of it by a hand's breadth)
+      const under = (d: number, k: number) => { let h = y + 4.4; for (const s of [0, 0.5, 1]) { const a = at(d, k), c = at(d, k + 1), x = a[0] + (c[0] - a[0]) * s, z = a[1] + (c[1] - a[1]) * s; for (const l of levels.values()) { const f = l.at(x, z); if (f > top && f < h + 0.3 && inside(l, x, z)) h = f - 0.3; } } return h; };
+      const wallBar = (d: number, k: number) => { const h = under(d, k); bar(B.tunnel, d, k, (y - 1.2 + h) / 2, 0.3, h - y + 1.2, 3); };
       let k0 = -6, k1 = n + 6;
       for (let k = -1; k >= -6; k--) if (meets(k)) { k0 = k + 1; break; }
       for (let k = n; k < n + 6; k++) if (meets(k)) { k1 = k; break; }
@@ -1042,15 +1045,15 @@ for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1
         const a = at(-1.85, k), c = at(-1.85, k + 1), yaw = Math.atan2(c[0] - a[0], c[1] - a[1]);
         for (let q = 0; q < 8; q++) B.bed.box(a[0] + ((c[0] - a[0]) * (q + 0.5)) / 8, y - 1.07, a[1] + ((c[1] - a[1]) * (q + 0.5)) / 8, yaw, 2.4, 0.08, 0.24, 3);
         bar(B.tunnel, -bw / 2 - 0.02, k, top + 0.05, bw - 0.04, 0.1, 3);
-        if (!across2) bar(B.tunnel, -5.6, k, y + 1.6, 0.3, 5.6, 3);
-        if (k < 0 || k >= n) bar(B.tunnel, -0.15, k, y + 1.6, 0.3, 5.6, 3);
+        if (!across2) wallBar(-5.6, k);
+        if (k < 0 || k >= n) wallBar(-0.15, k);
         if (!across2 && k >= 0 && k < n) {
           if (lk.belt && lk.belt !== 'capsule') bar(stripe(b.color), -5.42, k, y + BELT_Y, 0.036, BELT_H);
           if (k % 4 === 2) { const e = at(-5.39, k), f = at(-5.39, k + 1); plane(PF, 2.1, 0.62, (e[0] + f[0]) / 2, y + BELT_Y, (e[1] + f[1]) / 2, Math.atan2(f[1] - e[1], -(f[0] - e[0])), [0, 0.25, 1, 1]); }
         }
       }
       if (!across2) clad(fin(lk.pwall ?? lk.wall, v.color), Array.from({ length: n + 1 }, (_, k) => at(-5.43, k)).map(([x, z]) => ({ x, z, y0: y - 1.1, y1: top })), false, y, null);
-      for (const k of [k0, k1]) { const q = at(-bw / 2, k), r = at(-bw / 2, k === k0 ? k + 1 : k - 1); B.void.box(q[0], y + 1.6, q[1], Math.atan2(r[0] - q[0], r[1] - q[1]), bw + 0.1, 5.6, 0.1); }
+      for (const k of [k0, k1]) { const q = at(-bw / 2, k), r = at(-bw / 2, k === k0 ? k + 1 : k - 1); const h = under(-bw / 2, k === k0 ? k : k - 1); B.void.box(q[0], (y - 1.2 + h) / 2, q[1], Math.atan2(r[0] - q[0], r[1] - q[1]), bw + 0.1, h - y + 1.2, 0.1); }
     }
     // name plates on the columns
     for (const q of S.columns) if (p.floors.includes(q.f)) for (const e of [-1, 1]) {

@@ -68,6 +68,7 @@
  {"floor":"6-B5","t":[0],"s":[-76,76],"step":8,"form":"round","size":0.9},
 ],
 "ceil": [{"floor":"6-B4","form":"vault","rise":1.2},{"floor":"6-B1","form":"well","rise":8}],
+"clear": {"6-B1": "the ring round the open well: one bay", "6-W": "one bay", "6-B2": "the ring round the open well: one bay"},
 "guess": [
  "the round hall: outer circle 42 m, inner 21 m across. The figure of 21 m for the dome is from a newspaper article (which calls it the radius; OSM's outline of the dome is 18 m across) and fits the map's flights; the middle is the middle of OSM's dome",
  "platform's middle 5 m west of OSM's stops, from the neck between the round hall and B4",
