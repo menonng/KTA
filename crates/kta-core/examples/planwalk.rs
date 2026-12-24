@@ -93,6 +93,8 @@ fn main() {
         subway::Underground::settle_against_halls(&mut m);
         m
     };
+    // (as the game does: the tracks, and a station the tiles leave out)
+    kta_core::station_surface::settle(&mut m, &plans);
     let (moved, added, gone) = shape::set_plans(&mut m, plans);
     println!("map entrances moved on to the plans' exits {moved}, added {added}, taken away {gone}");
     let t = std::time::Instant::now();
@@ -128,7 +130,6 @@ fn main() {
             let e = x.path.len();
             let (t, b) = (x.path[e - 1], x.path[e - 2]);
             let l = (b[0] - t[0]).hypot(b[1] - t[1]);
-            let s = 0.6 / l;
             let (ex, ez) = ((b[0] - t[0]) / l, (b[1] - t[1]) / l);
             // (one place in each lane, where rides and rails part the flight)
             let lanes = x.form.parts.len().max(1);

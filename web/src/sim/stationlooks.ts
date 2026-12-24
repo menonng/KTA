@@ -312,7 +312,7 @@ const LOOKS: Record<string, Partial<Look>> = {
   '시청|1': { wall: 'granite', pwall: 'tileStraw', col: round(0.9, 'tileColumn'), pceil: 'panel', floor: 'granite', upper: 'panelWine', src: '사진 11장: 검은 줄눈 흰 세로 타일 원기둥(스테인리스 굽), 흰 격자 천장과 매입등, 회색 화강석 바닥, 통로의 큰 화강석 막힌줄눈 벽, 흰 머리띠 위 자주색 판, 옛 승강장 벽의 밀짚색 긴 타일과 남색 띠' },
   '종각|1': { pwall: 'tileIce', col: square(0.8, 'stoneBeige'), src: '사진 8장: 옅은 하늘색 긴 타일 막힌줄눈 벽과 남색 띠·둥근 역명판, 베이지 석재 사각 기둥, 어두운 천장과 매단 형광등 줄, 연회색 바닥' },
   '종로3가|1': { pwall: 'tileStraw', col: square(0.9, 'enamel'), floor: 'beige', upper: 'panelWine', src: '사진 13장: 흰 법랑 판 사각 기둥, 밀짚색 긴 타일 막힌줄눈 벽, 남색 띠와 둥근 역명판(130), 배관이 드러난 천장과 매단 형광등, 베이지 바닥, 머리띠 위 자주색 판' },
-  // Surface stations (kta-core surface_station.rs): the wings beside the great hall
+  // Stations at street level (render/surfaceplan.ts): the halls inside the gates
   '용산|1': { wall: 'granite', col: square(0.8, 'enamel'), ccol: square(0.9, 'granite'), ceil: 'panel', floor: 'granite', fascia: '#c9cdcd', stripe: true, frame: '#1f3f7a', src: '전철 맞이방: 회색 화강석 큰 판 벽과 검은 걸레받이, 흰 판 천장에 매입등, 윤나는 회색 화강석 바닥, 파란 안내판. 승강장: 흰 네모 기둥, 회색 화강석 바닥, 회색 스크린도어(Flickr·위키미디어 2013~2026)' },
   '용산|30': { wall: 'granite', col: square(0.8, 'enamel'), ccol: square(0.9, 'granite'), ceil: 'panel', floor: 'granite', fascia: '#c9cdcd', stripe: true, frame: '#1f3f7a', src: '용산|1과 같은 맞이방과 승강장(Flickr·위키미디어 2013~2026)' },
   // ---------------------------------------------------------------- Line 2
@@ -434,6 +434,8 @@ export interface CanopyLook {
 const CANOPIES: Record<string, CanopyLook> = {
   '신도림|1': { post: { round: true, d: 0.45, color: '#5fa9b5', rings: [[2.1, 0.25, '#b5473a'], [2.35, 0.12, '#d2a640']] }, steel: '#3f8f98', roof: '#6f9196', edge: '#2f62a0', truss: true },
   '영등포|1': { post: { round: true, d: 0.5, color: '#4f9484', rings: [[1.9, 0.25, '#b34a36'], [2.15, 0.2, '#cf8a3a']] }, steel: '#4a7f66', roof: '#a58d5f', edge: '#6b6a5c', skylight: true, truss: true },
+  // (Commons, 2 photographs)
+  '남영|1': { post: { round: true, d: 0.6, color: '#b9bdbf', rings: [[1.6, 0.35, '#2f5f9e']] }, steel: '#2c7452', roof: '#474d4a', edge: '#2c7452' },
   '신길|1': { post: { round: false, d: 0.4, color: '#3f9c98', rings: [[1.2, 0.5, '#d3b03a']] }, steel: '#7c8b80', roof: '#2f5f8f', edge: '#7c8b80' },
   '대방|1': { post: { round: false, d: 0.4, color: '#4d9295' }, steel: '#8b8f8c', roof: '#2d6187', edge: '#3a83b0' },
   '서빙고|30': { post: { round: true, d: 0.6, color: '#b9bdbf', rings: [[1.7, 0.45, '#2f6aa8']] }, steel: '#2f7a55', roof: '#8d9390', edge: '#2f7a55' },
