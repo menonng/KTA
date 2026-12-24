@@ -137,15 +137,16 @@ export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: numbe
   }
 }
 
-/** A pair of escalators: `run` along yaw, climbing `rise`; centred on at(0, 0), low floor y. */
-export function escalators(M: PassageMats, at: At, y: number, yaw: number, run: number, rise: number, solid: boolean) {
+/** Escalators, `run` along yaw, climbing `rise`, about at(0, 0), low floor y: `lanes` are the middles across and whether each climbs (a pair by default). */
+export function escalators(M: PassageMats, at: At, y: number, yaw: number, run: number, rise: number, solid: boolean, lanes: [number, boolean][] = [[-0.6, true], [0.6, false]]) {
   const slope = Math.atan2(rise, run), lenS = Math.hypot(run, rise), n = Math.max(2, Math.round(run / 0.4)), d = run / n, h = rise / n;
   const lean = (BF: BuilderLike, w: number, hgt: number, u: number, up: number, len = lenS) => {
     const [x, z] = at(u, 0);
     BF.extra.push(new THREE.BoxGeometry(w, hgt, len).toNonIndexed().rotateX(-slope).rotateY(yaw).translate(x, y + rise / 2 + up, z));
   };
-  for (const e of [-1, 1]) {
-    const u0 = e * 0.6 - 0.48, u1 = u0 + 0.96;
+  for (const [mid, climbs] of lanes) {
+    const e = climbs ? -1 : 1;
+    const u0 = mid - 0.48, u1 = u0 + 0.96;
     const p = (u: number, v: number, yy: number) => { const [x, z] = at(u, v); return [x, yy, z]; };
     // (the lane on local x < 0 climbs; one step more than the flight has, coming out from under
     // the plate at one end as the last goes under the other)
@@ -156,9 +157,9 @@ export function escalators(M: PassageMats, at: At, y: number, yaw: number, run: 
       M.tread.quad(p(u1, v0, yt - h), p(u0, v0, yt - h), p(u0, v0, yt), p(u1, v0, yt), [1, 0.05], [0, 0.05], [0, 0.9], [1, 0.9], R);
     }
     // The truss under the steps, clad in stainless: from the platform below one sees its soffit.
-    lean(M.steel, 1.16, 0.7, e * 0.6, -0.56 / Math.cos(slope));
+    lean(M.steel, 1.16, 0.7, mid, -0.56 / Math.cos(slope));
     for (const s of [-0.55, 0.55]) {
-      const u = e * 0.6 + s;
+      const u = mid + s;
       lean(M.steel, 0.09, 0.34, u, 0.1);
       lean(solid ? M.steel : M.glass, solid ? 0.08 : 0.03, 0.72, u, 0.58);
       lean(M.rubber, 0.08, 0.06, u, 0.98);
@@ -173,8 +174,8 @@ export function escalators(M: PassageMats, at: At, y: number, yaw: number, run: 
     }
   }
   for (const [v, yy] of [[-run / 2 - 0.5, y], [run / 2 + 0.5, y + rise]]) {
-    const [x, z] = at(0, v);
-    M.steel.box(x, yy + 0.011, z, yaw, 2.3, 0.022, 1.4, 0.7);
+    const us = lanes.map((l) => l[0]), lo = Math.min(...us), hi = Math.max(...us), [x, z] = at((lo + hi) / 2, v);
+    M.steel.box(x, yy + 0.011, z, yaw, hi - lo + 1.1, 0.022, 1.4, 0.7);
   }
 }
 

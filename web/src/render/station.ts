@@ -16,6 +16,7 @@ import { STATION_GLASS, glassMaterial, tapGlassBuilder } from '../play/glass';
 import { edgeOf, inOf, runDir, sidePlat } from '../sim/platform';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
+import { drawShape, readShape, type PlanFile, type ShapeOut } from './stationshape';
 import { ENT, tactileLineTex, tactileTex } from './entrance';
 import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
@@ -437,6 +438,9 @@ export interface Station {
   hallStats?: (h: number) => MeshStats;
   /** Debug: which halls are built, building, and how long builds took. */
   lazy?: () => LazyStats;
+  /** A station drawn in its real shape: the core's chunks for it, and its plan file. */
+  addPlan(chunks: Float32Array, plan: PlanFile): void;
+  planStats(): object[];
 }
 
 /** What the hall builder has done (debug, docs). */
@@ -534,7 +538,7 @@ export function startStation(game: Game, scene: THREE.Scene): { station: Station
   const station: Station = {
     group: new THREE.Group(), stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
     boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
-    hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {},
+    hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {}, addPlan: () => {}, planStats: () => [],
   };
   station.group.name = 'station';
   const ctl: { lazy?: LazyCtl; over: number; busy: number } = { over: 0, busy: 0 };
@@ -2627,6 +2631,138 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const stats: LazyStats = { built: [], building: [], compiling: [], builds: 0, drops: 0, log: [], frameMax: 0, forced: 0, forcedMax: 0 };
   let seen = false, opened = false;
 
+  // Stations in their real shape (render/stationshape.ts), built and let go as the halls are: the
+  // plan's floors, not a hall's, say how near they are.
+  interface Planned { S: ReturnType<typeof readShape>; plan: PlanFile; box: [number, number, number, number]; color: string; g: THREE.Group | null; gen: Generator<void, THREE.Group, void> | null; ms: number; worst: number; slices: number }
+  const planned: Planned[] = [];
+  /** Side of the cells a planned station's meshes are parted into (so that a view draws what is near it). */
+  const PLAN_CELL = 64;
+  function* planRun(P: Planned): Generator<void, THREE.Group, void> {
+    const paints: (() => void)[] = [], own = new Map<string, Builder>();
+    try {
+      const M = queued(paints, getMats), B = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as Record<MatKey, Builder>;
+      const dyn = (key: string, make: () => THREE.Material, withRef = false) => {
+        let b = own.get(key);
+        if (!b) {
+          dynUsed.set(key, ++dynTick);
+          if (!dynMats.has(key)) {
+            const m = queued(paints, make);
+            m.userData.keep = true;
+            dynMats.set(key, m);
+          }
+          own.set(key, (b = new Builder()));
+          b.withRef = withRef;
+        }
+        return b;
+      };
+      const out: ShapeOut = { shops: [] };
+      phase = 'plan draw';
+      yield* drawShape(P.S, P.plan, { B, dyn, tex: (f) => queued(paints, f), late }, out);
+      phase = 'plan shops';
+      const shops = yield* buildShopsSteps(out.shops, { steel: M.steel, dark: M.dark, glass: M.glass, solid: () => undefined }, { only: 0, paints, rngAt: out.shops.map((_, i) => 7331 + i * 977) }, late);
+      phase = 'plan paint';
+      while (paints.length) {
+        if (late()) yield;
+        paints.shift()!();
+      }
+      phase = 'plan meshes';
+      const g = new THREE.Group();
+      g.name = `station ${P.plan.name}`;
+      const place = function* (b: Builder, mat: THREE.Material, order = 0) {
+        // triangles sorted into cells, one mesh each
+        const parts = b.parts(), cells = new Map<number, number[][]>();
+        for (let k = 0; k < parts.length; k++) {
+          const a = (parts[k].getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+          for (let o = 0, t = 0; o < a.length; o += 9, t++) {
+            if ((t & 2047) === 2047 && late()) yield;
+            const c = Math.floor(a[o] / PLAN_CELL) * 4096 + Math.floor(a[o + 2] / PLAN_CELL);
+            const L = cells.get(c) ?? cells.set(c, []).get(c)!;
+            const last = L[L.length - 1];
+            if (last && last[0] === k && last[2] === t) last[2]++;
+            else L.push([k, t, t + 1]);
+          }
+        }
+        for (const L of cells.values()) {
+          if (late()) yield;
+          let n = 0;
+          for (const r of L) n += r[2] - r[1];
+          const geo = new THREE.BufferGeometry();
+          for (const name of Object.keys(parts[0].attributes)) {
+            const w = parts[0].getAttribute(name).itemSize * 3, to = new Float32Array(n * w);
+            let o = 0;
+            for (const [k, t0, t1] of L) {
+              to.set(((parts[k].getAttribute(name) as THREE.BufferAttribute).array as Float32Array).subarray(t0 * w, t1 * w), o);
+              o += (t1 - t0) * w;
+            }
+            geo.setAttribute(name, new THREE.BufferAttribute(to, w / 3));
+          }
+          geo.computeBoundingSphere();
+          const m = new THREE.Mesh(geo, mat);
+          m.matrixAutoUpdate = false;
+          if (order) m.renderOrder = order;
+          g.add(m);
+        }
+        b.free();
+      };
+      for (const k of Object.keys(B) as MatKey[]) yield* place(B[k], M[k], k === 'glass' ? 3 : 0);
+      for (const [k, b] of own) yield* place(b, dynMats.get(k)!);
+      for (const m of shops.meshes.get(0) ?? []) g.add(m);
+      const gates: { view: FareGatesView | null } = { view: null };
+      const mine = P.plan.pieces ? readPieces(P.plan.pieces) : [];
+      if (mine.length) yield* buildFareGates(mine, [], [{ group: g, cx: 0, cz: 0, color: P.color }], late, gates);
+      return g;
+    } finally {
+      paint.queue = null;
+      while (paints.length) paints.shift()!();
+    }
+  }
+  station.addPlan = (chunks, plan) => {
+    const S = readShape(chunks), box: Planned['box'] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const q of S.floors.values()) for (let i = 0; i < q.tris.length; i += 2) {
+      box[0] = Math.min(box[0], q.tris[i]);
+      box[1] = Math.min(box[1], q.tris[i + 1]);
+      box[2] = Math.max(box[2], q.tris[i]);
+      box[3] = Math.max(box[3], q.tris[i + 1]);
+    }
+    planned.push({ S, plan, box, color: LINES[S.platforms[0]?.line ?? 2].color, g: null, gen: null, ms: 0, worst: 0, slices: 0 });
+  };
+  station.planStats = () => planned.map((p) => ({ name: p.plan.name, built: !!p.g, ms: Math.round(p.ms), worst: Math.round(p.worst * 10) / 10, slices: p.slices, ...(p.g ? meshStats(p.g) : {}) }));
+  const plans = (street: boolean, px: number, pz: number, reach: number) => {
+    for (const P of planned) {
+      const d = Math.hypot(Math.max(P.box[0] - px, 0, px - P.box[2]), Math.max(P.box[1] - pz, 0, pz - P.box[3]));
+      const far = street ? reach + AHEAD : SHOW;
+      if (P.g) {
+        P.g.visible = !street || d < reach;
+        if (d > far + DROP) {
+          P.g.removeFromParent();
+          disposeTree(P.g);
+          P.g = null;
+        }
+        continue;
+      }
+      if (d >= far) continue;
+      const force = opened && d < (street ? 20 : MUST), was = sliceEnd;
+      if (!P.gen) {
+        P.gen = planRun(P);
+        P.ms = P.worst = P.slices = 0;
+      }
+      if (force) sliceEnd = Infinity;
+      else if (sliceEnd === Infinity) sliceEnd = performance.now() + BUDGET;
+      do {
+        const t = performance.now(), r = P.gen.next(), ms = performance.now() - t;
+        P.ms += ms;
+        P.worst = Math.max(P.worst, ms);
+        P.slices++;
+        if (!r.done) continue;
+        P.gen = null;
+        P.g = r.value;
+        dropTreeAfterUpload(P.g);
+        group.add(P.g);
+      } while (P.gen && !late());
+      sliceEnd = was;
+    }
+  };
+
   const attach = (h: number, o: RunOut) => {
     if (built[h]) {
       disposeTree(o.g!);
@@ -2642,7 +2778,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const sweep = () => {
     if (jobs.size || compiling.size || dynMats.size <= KEEP_FINISHES) return;
     const worn = new Set<THREE.Material>();
-    for (const b of built) b?.g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) worn.add(m); });
+    for (const b of [...built, ...planned]) b?.g?.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) worn.add(m); });
     const idle = [...dynMats].filter(([, m]) => !worn.has(m)).sort((a, b) => (dynUsed.get(a[0]) ?? 0) - (dynUsed.get(b[0]) ?? 0));
     for (const [k, mat] of idle.slice(0, dynMats.size - KEEP_FINISHES)) {
       const s = mat as THREE.MeshStandardMaterial;
@@ -2798,6 +2934,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const f0 = stats.forced;
       const t = performance.now();
       manage(street, px, pz, reach);
+      plans(street, px, pz, reach);
       if (stats.forced === f0) stepMax.manage = Math.max(stepMax.manage ?? 0, Math.round((performance.now() - t) * 10) / 10);
       const was = sliceEnd;
       sliceEnd = performance.now() + BUDGET;
