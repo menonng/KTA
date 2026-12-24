@@ -69,6 +69,9 @@ fn main() {
     for e in w.map.entrances.iter().filter(|e| hit(&[[e.x, e.z]])) {
         o.push(format!("[{:.1},{:.1},{}]", e.x, e.z, e.exit_no));
     }
+    // the station exits' flights: mouth first, and whether they climb
+    let exits: Vec<String> = w.under.exit_runs.iter().zip(&w.under.exit_paths).filter(|(_, p)| hit(p)).map(|(r, p)| format!("{{\"up\":{},\"pts\":[{}]}}", (r[4] > 0.0) as u8, pts(p))).collect();
+    println!("\"exits\":[{}],", exits.join(","));
     let rail = w.levels.rail.as_ref().unwrap();
     let piers: Vec<String> = rail.pier_columns().iter().map(|c| c.0).chain(w.levels.piers.iter().map(|p| p.p)).filter(|p| hit(&[*p])).map(|p| format!("[{:.1},{:.1}]", p[0], p[1])).collect();
     println!("\"piers\":[{}],", piers.join(","));

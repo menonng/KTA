@@ -479,7 +479,8 @@ export class Streams {
       const y = g.stream_heights(new Float32Array([x, z]), false)[0];
       if (!Number.isFinite(y)) continue;
       const t = Math.max(0.3, kind === 4 ? 0.3 : top);
-      if (kind === 0) B.box(x, z, yaw, hx, hz, y - 0.4, SLAB, L.COLUMN, 0.8, false, 0.6);
+      if (kind === 5) B.box(x, z, yaw, hx, hz, top - 0.3, top, L.COPE, 0.7, true); // (the lid of a station's shaft)
+      else if (kind === 0) B.box(x, z, yaw, hx, hz, y - 0.4, SLAB, L.COLUMN, 0.8, false, 0.6);
       else if (kind === 2) B.shaft(x, z, yaw, hx, hz, y - 0.4, DECK, L.COLUMN, 0.95);
       else if (kind === 4) B.box(x, z, yaw, hx, hz, y - 0.4, t, L.COLUMN, 0.85, false, 0.7);
       else B.shaft(x, z, yaw, hx, hz, y - 0.4, DECK - 0.3, L.COLUMN, 0.75);

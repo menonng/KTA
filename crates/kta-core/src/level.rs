@@ -68,7 +68,7 @@ impl World {
         }
         if let Some(c) = &self.map.streams {
             // a stream's channel: its bed, and no street where it is open
-            if let Some(b) = c.bed(p, self.map.land.as_deref()).filter(|b| *b < -0.14) {
+            if let Some(b) = c.bed(p, self.map.land.as_deref()).filter(|b| *b < -0.14 && !self.in_shaft(p, *b)) {
                 put(b, DECK);
             }
             hole |= c.void(p);
@@ -85,6 +85,11 @@ impl World {
             }
         }
         best.or(above).unwrap_or((0.0, STREET))
+    }
+
+    /// Inside a station's shaft or room that passes height `y` at `p` (a stream's bed is not there).
+    fn in_shaft(&self, p: P2, y: f32) -> bool {
+        self.under_enabled && self.under.spaces.iter().any(|s| s.contains(p, 0.0) && s.floor(p) < y + 0.6 && y < s.floor(p) + s.clear)
     }
 
     /// Where a body of radius `r` whose feet are at `y` stands: pushed out of the walls of its own

@@ -390,6 +390,10 @@ impl WorldBoot {
             3 => {
                 // (the stations first: an elevated station's exit stairs stand on the street)
                 let under = subway::Underground::new(&self.map);
+                if let Some(mut c) = self.map.streams.take().and_then(std::sync::Arc::into_inner) {
+                    c.add_shafts(&under.spaces);
+                    self.map.streams = Some(std::sync::Arc::new(c));
+                }
                 let props = self.props.as_mut().unwrap();
                 props.obstacles.extend(under.street.iter().cloned());
                 self.grid = Some(SegGrid::with_obstacles(&self.map, 12.0, &props.obstacles));

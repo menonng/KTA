@@ -79,6 +79,25 @@ fn main() {
         }
     }
     println!("underground rooms reaching into a bed: {:?}", hit.iter().map(|((k, s), y)| format!("{} s {} floor {y:.1} at {:.0?}", k, s * 40, c.point(*k, *s as f32 * 40.0, 0.0))).collect::<Vec<_>>());
+    // the stations' stairs and shafts against the openings
+    for (r, path) in w.under.exit_runs.iter().zip(&w.under.exit_paths) {
+        let (a, b) = (path[0], path[1]);
+        let l = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-3);
+        let out = |t: f32| [a[0] - (b[0] - a[0]) / l * t, a[1] - (b[1] - a[1]) / l * t];
+        let v: Vec<u8> = (-4..=6).map(|i| c.void(out(i as f32 * 0.75)) as u8).collect();
+        if v.iter().any(|v| *v > 0) {
+            println!("exit in an opening: at {a:.1?} to {b:.1?} floor {:.1}: over the void from 3 m in to 4.5 m out {v:?}, across {:?}", r[4], c.at(a).map(|h| (h.stream, h.i, h.d)));
+        }
+    }
+    for q in w.under.spaces.iter().filter(|q| q.y0.max(q.y1) + q.clear > -5.0 && q.y0.min(q.y1) < -1.0) {
+        for p in [[0.0, 0.0], [q.hx, q.hz], [-q.hx, q.hz], [q.hx, -q.hz], [-q.hx, -q.hz]] {
+            let p = q.world(p);
+            if c.bed(p, None).is_some_and(|b| b < -1.5 && c.in_opening(p, 0.0) && b < q.y0.max(q.y1) + q.clear) {
+                println!("space kind {} at ({:.1}, {:.1}) half {:.1} x {:.1} floors {:.1} {:.1} clear {:.1}: stands in an opening", q.kind, q.c[0], q.c[1], q.hx, q.hz, q.y0, q.y1, q.clear);
+                break;
+            }
+        }
+    }
     // the level under an opening is the bed (kta_core::level), never the street
     let (mut n, mut wrong) = (0, 0);
     for (k, st) in c.streams.iter().enumerate() {

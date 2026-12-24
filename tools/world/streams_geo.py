@@ -300,6 +300,29 @@ def main():
                     if 0 <= k < n:
                         sd_ = 1 if w[1] > 0 else 0
                         free[sd_][k] = min(free[sd_][k], abs(w[1]) - 1.2)
+        # station exits: a flight down keeps the edge off, a flight up gets a landing (below)
+        land = []
+        for ex in dump['exits']:
+            a_, b_ = ex['pts'][0], ex['pts'][1]
+            l = R(b_[0] - a_[0], b_[1] - a_[1]) or 1
+            ux, uz = (b_[0] - a_[0]) / l, (b_[1] - a_[1]) / l
+            out_ = (a_[0] - ux * 2.5, a_[1] - uz * 2.5)
+            m = ln.at(a_)
+            if not m or not 1 < m[0] < total - 1:
+                continue
+            side = 1 if m[1] > 0 else 0
+            if ex['up']:
+                v = [(c[0] + uz * w_, c[1] - ux * w_) for c in (out_, (a_[0] + ux * 4, a_[1] + uz * 4)) for w_ in (2.1, -2.1)]
+                v = [ln.at(c) for c in v]
+                if all(v) and abs(m[1]) < free[side][int(m[0] / total * (n - 1))] + 3:
+                    land.append((min(c[0] for c in v), max(c[0] for c in v), side, min(c[1] * (1 if side else -1) for c in v)))
+                continue
+            for c in split([out_] + [tuple(c) for c in ex['pts']], 2.0):
+                w = ln.at(c)
+                if w and (w[1] > 0) == (side == 1) and abs(w[1]) < free[side][min(int(w[0] / total * (n - 1)), n - 1)] + 3.2:
+                    for k in range(int((w[0] - 5) / total * (n - 1)), int((w[0] + 5) / total * (n - 1)) + 2):
+                        if 0 <= k < n:
+                            free[side][k] = min(free[side][k], abs(w[1]) - 3.2)
         op = [under(f, 1.6) for f in free]
         half = [gauss([e['half'] for e in sec], 3)] * 2
         dep = gauss([e['depth'] for e in sec], 3)
@@ -390,6 +413,17 @@ def main():
                     pts = [run[0][0], run[-1][0]]
                     out['decks'].append([si, 2, 2.9, 2.9] + [round(v, 1) for c in pts for v in c])
                     nd += 1
+        for s0, s1, side, d in land:
+            x_ = min(max((s0 + s1) / 2 / total * (n - 1), 0), n - 1.001)
+            i = int(x_)
+            A, B, t = rowsout[i], rowsout[i + 1], x_ - i
+            o = lerp(A[4 + side], B[4 + side], t)
+            if d > o:
+                continue
+            sg = 1 if side else -1
+            at_ = lambda q_: [round(lerp(A[j], B[j], t) + lerp(A[2 + j], B[2 + j], t) * q_ * sg, 1) for j in (0, 1)]
+            out['decks'].append([si, 1, round((s1 - s0) / 2, 2), round((s1 - s0) / 2, 2)] + at_(o + 1.5) + at_(d))
+            nd += 1
         # stairs: where OSM's steps come down, one to a side within 70 m
         st = []
         for w in steps:

@@ -915,7 +915,8 @@ impl Game {
     }
 
     /// Columns in the channels: x, z, yaw, half x, half z, top y, kind (0 under an overhanging
-    /// street, 1 a road deck, 2 a footbridge, 3 a railway, 4 the foot of a viaduct pier).
+    /// street, 1 a road deck, 2 a footbridge, 3 a railway, 4 the foot of a viaduct pier or a wall of a
+    /// station's shaft, 5 that shaft's lid).
     pub fn stream_columns(&self) -> Vec<f32> {
         let mut o = Vec::new();
         for c in &self.w.map.streams {

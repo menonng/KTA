@@ -865,6 +865,16 @@ impl Channels {
                         parapets.push((1, cur));
                     }
                 }
+                // (a landing under a station's exit ends over the channel)
+                let n = d.pts.len();
+                for (a, b) in [(d.pts[0], d.pts[1]), (d.pts[n - 1], d.pts[n - 2])] {
+                    if d.kind == 1 && self.in_opening(a, 1.0) {
+                        let l = dist2(a, b).sqrt().max(1e-3);
+                        let u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+                        let q = |w: f32| [a[0] + u[0] * 0.1 + u[1] * w, a[1] + u[1] * 0.1 - u[0] * w];
+                        parapets.push((1, vec![q(-d.l), q(d.l)]));
+                    }
+                }
             }
             // two rows of columns on the terraces' inner edges
             for (i, s) in d.pts.windows(2).enumerate() {
@@ -914,6 +924,34 @@ impl Channels {
         self.low = Some(SegGrid::from_segments(&segs, &hs, 8.0));
         self.parapets = parapets;
         street
+    }
+
+    /// A station's shaft that goes down through a channel (subway.rs `shaft`: from the elevated
+    /// hall to the line under the bed) stands in it in a box of concrete: walls (kind 4 columns to
+    /// the street) and a lid (kind 5) from where its own roof has gone under the street.
+    pub fn add_shafts(&mut self, spaces: &[crate::subway::Space]) {
+        let mut segs = Vec::new();
+        for s in spaces.iter().filter(|s| s.kind == crate::subway::CORRIDOR && s.y0 < -1.0 && s.y1 == 0.0) {
+            let wet = |z: f32| self.in_opening(s.world([0.0, z]), 0.0);
+            if !wet(-s.hz) && !wet(s.hz) {
+                continue;
+            }
+            const T: f32 = 0.15;
+            let (hx, hz) = (s.hx + 2.0 * T, s.hz + 2.0 * T);
+            for (c, a, b) in [([-hx + T, 0.0], T, hz), ([hx - T, 0.0], T, hz), ([0.0, -hz + T], hx, T), ([0.0, hz - T], hx, T)] {
+                let c = s.world(c);
+                self.columns.push([c[0], c[1], s.yaw, a, b, 0.05, 4.0]);
+            }
+            let hole = (s.clear * 2.0 * s.hz / (s.y1 - s.y0)).min(s.hz * 2.0);
+            let c = s.world([0.0, -hole * 0.5]);
+            self.columns.push([c[0], c[1], s.yaw, hx, s.hz - hole * 0.5, 0.05, 5.0]);
+            let k = [s.world([-hx, -hz]), s.world([hx, -hz]), s.world([hx, hz]), s.world([-hx, hz])];
+            segs.extend((0..4).map(|i| [k[i], k[(i + 1) % 4]]));
+        }
+        if let (Some(g), false) = (&self.low, segs.is_empty()) {
+            segs.extend(g.segs.iter().copied());
+            self.low = Some(SegGrid::from_segments(&segs, &vec![0.0; segs.len()], 8.0));
+        }
     }
 }
 
