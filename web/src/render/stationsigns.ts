@@ -414,6 +414,29 @@ export const muralStrip = () => {
   return t;
 };
 
+/** 녹사평's glass dome from below: a lattice of steel triangles against a pale sky (a disc). */
+export const domeTex = () => face(1024, 1024, (g, w) => {
+  const q = g.createRadialGradient(w * 0.42, w * 0.4, 20, w / 2, w / 2, w / 2);
+  q.addColorStop(0, '#eef4f6');
+  q.addColorStop(0.7, '#c4d6de');
+  q.addColorStop(1, '#93a9b3');
+  g.fillStyle = q;
+  g.fillRect(0, 0, w, w);
+  let s = 9;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(255,255,255,${0.04 + r() * 0.08})`; g.beginPath(); g.ellipse(r() * w, r() * w, 60 + r() * 120, 20 + r() * 40, r() * 3, 0, 7); g.fill(); }
+  g.strokeStyle = '#4d585d';
+  for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3]) for (let k = -14; k <= 14; k++) {
+    const d = k * 43, c = Math.cos(a), n = Math.sin(a);
+    g.lineWidth = 7;
+    g.beginPath();
+    g.moveTo(w / 2 - n * d - c * w, w / 2 + c * d - n * w);
+    g.lineTo(w / 2 - n * d + c * w, w / 2 + c * d + n * w);
+    g.stroke();
+  }
+  g.lineWidth = 26;
+  g.beginPath(); g.arc(w / 2, w / 2, w / 2 - 14, 0, 7); g.stroke();
+});
 /** Steel fittings let into passage walls, on one sheet: [u0, v0, u1, v1, width m, height m, foot above the floor m]. */
 export const FITTINGS = {
   door: [0, 0, 0.25, 1, 0.95, 2.05, 0.02], hose: [0.25, 0, 0.5, 0.7, 0.85, 1.3, 0.3], cabinet: [0.5, 0, 0.75, 1, 0.85, 1.75, 0.45],

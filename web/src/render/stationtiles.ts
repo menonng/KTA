@@ -45,6 +45,8 @@ export interface PieceSpec {
   check?: [number, number, string];
   /** Colour of the piece at (i, j), where it differs from the tone. */
   paint?: (i: number, j: number) => string | null;
+  /** Printed tiles, two pieces square, where `paint` colours all four: how much of `ink` lies at (u, v) of one (0..1). */
+  decor?: { ink: string; draw: (u: number, v: number) => number };
   /** The wide joints run upright only (ribs between tall panels); level joints stay 8 mm. */
   upright?: boolean;
 }
@@ -119,7 +121,7 @@ export function pieceTex(p: PieceSpec, spanU = 1.2, spanV = 1.2, seed = 1): Piec
   const size = (m: number) => (m > 2.6 ? 1024 : m > 0.62 ? 512 : 256);
   const W = size(pu), H = size(pv);
   const A = byteTex(W, H, true), R = byteTex(W, H, false);
-  const tone = lin(p.tone), joint = lin(p.joint), other = p.check ? lin(p.check[2]) : null;
+  const ink = p.decor ? lin(p.decor.ink) : null, tone = lin(p.tone), joint = lin(p.joint), other = p.check ? lin(p.check[2]) : null;
   const rows = (p.rows ?? []).map(([a, b, c]) => [a, b, lin(c)] as const);
   const mix = (p.mix ?? []).map(([s, c]) => [s, lin(c)] as const);
   // (few pieces to a repeat: their differences would come round as a chequer; the shader adds its own)
@@ -136,7 +138,7 @@ export function pieceTex(p: PieceSpec, spanU = 1.2, spanV = 1.2, seed = 1): Piec
       for (let y = y0; y < Math.min(H, y0 + CH); y++) {
         const vm = (y + 0.5) * my;
         const j = Math.min(ny - 1, Math.floor(vm / p.h));
-        const dv = vm - j * p.h, ey = Math.min(dv, p.h - dv);
+        const dv = vm - j * p.h, ey0 = Math.min(dv, p.h - dv);
         const off = bonded ? ((j * p.bond!) % 1) * p.w : 0;
         const row = p.paint ? Array.from({ length: nx }, (_, i) => { const q = p.paint!(i, j); return q ? lin(q) : null; }) : null;
         let rowTone: readonly [number, number, number] | null = null;
@@ -144,7 +146,9 @@ export function pieceTex(p: PieceSpec, spanU = 1.2, spanV = 1.2, seed = 1): Piec
         for (let x = 0; x < W; x++) {
           const um = (x + 0.5) * mx + off;
           const iu = Math.floor(um / p.w), i = iu % nx;
-          const du = um - iu * p.w, ex = Math.min(du, p.w - du);
+          const du = um - iu * p.w, printed = !!ink && !!row?.[i];
+          // (a printed tile has no joints inside)
+          const ex = printed ? (i & 1 ? p.w - du : du) : Math.min(du, p.w - du), ey = printed ? (j & 1 ? p.h - dv : dv) : ey0;
           const o = (y * W + x) * 4;
           const h0 = hash(i, j, seed), h1 = hash(i, j, seed + 7), h2 = hash(i, j, seed + 13);
           let c: readonly [number, number, number] = rowTone ?? tone;
@@ -159,6 +163,10 @@ export function pieceTex(p: PieceSpec, spanU = 1.2, spanV = 1.2, seed = 1): Piec
           }
           let k = 1 + (h0 - 0.5) * 2 * vary;
           let nX = (h1 - 0.5) * 2 * tilt, nY = (h2 - 0.5) * 2 * tilt, rg = 0;
+          if (printed) {
+            const q = p.decor!.draw(((i & 1) + du / p.w) / 2, ((j & 1) + dv / p.h) / 2);
+            c = [c[0] + (ink![0] - c[0]) * q, c[1] + (ink![1] - c[1]) * q, c[2] + (ink![2] - c[2]) * q];
+          }
           let r = c[0], g = c[1], b = c[2];
           const U = um / pu, V = vm / pv;
           if (grain === 'granite' || grain === 'terrazzo') {
