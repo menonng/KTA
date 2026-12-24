@@ -234,6 +234,25 @@ export const wayFace = (lines: [string, string][], to: string, exits: number[]) 
     });
   });
 
+/** The other side of a hall board, for those who leave: the way out with every number. */
+export const outFace = (exits: number[]) =>
+  face(1536, 216, (g, w, h) => {
+    g.fillStyle = CHARCOAL;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = EXIT_YELLOW;
+    g.fillRect(14, 14, w - 28, h - 28);
+    runMan(g, 100, h / 2, 128, '#1b1d1f');
+    put(g, '나가는 곳', 190, h * 0.38, 72, '#1b1d1f', 'left', 'bold', 330);
+    put(g, 'Exit', 192, h * 0.75, 34, '#1b1d1f', 'left', 'normal');
+    const e = exits.slice(0, 9), step = Math.min(96, 860 / Math.max(1, e.length));
+    e.forEach((n, i) => {
+      const cx = w - 90 - (e.length - 1 - i) * step;
+      g.fillStyle = '#1b1d1f';
+      g.fillRect(cx - 38, 40, 76, h - 80);
+      put(g, String(n), cx, h / 2 + 4, 92, EXIT_YELLOW, 'center', 'bold', 66);
+    });
+  });
+
 /** Way-out board over an exit passage, 1.2 m x 0.6 m. */
 export const exitFace = (no: number) =>
   face(512, 256, (g, w, h) => {

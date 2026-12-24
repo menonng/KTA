@@ -17,7 +17,7 @@ import { LINES, stationDef } from '../sim/stations';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lineBanded } from './stationfinish';
 import { withPool } from './stationlook';
 import { escalators, palletMaterial, postMaterial, treadMaterial, walkway, wallRail, type PassageMats } from './stationpassage';
-import { FITTINGS, adUv, beltFace, columnFace, exitFace, fittingsTex, floorFace, headerFace, passBandFace, transferFace, wallAds, wayFace, type BoardLine } from './stationsigns';
+import { FITTINGS, adUv, beltFace, columnFace, exitFace, outFace, fittingsTex, floorFace, headerFace, passBandFace, transferFace, wallAds, wayFace, type BoardLine } from './stationsigns';
 import { tactileLineTex } from './entrance';
 import { NAMES, type Shop } from './stationshops';
 
@@ -305,6 +305,17 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   }
   if (late()) yield;
   const crownAt = (v: Lvl, x: number, z: number) => { if (!v.form) return 0; const l = legAt(v, x, z); return crown(v.form, v.rise, l.W, across(l, x, z))[0]; };
+  const wellRings = S.walls.filter((w) => w.kind === 6).map((w) => ({ y: Math.max(...w.pts.map((p) => p.y1)), P: w.pts.map((p): P2 => [p.x, p.z]) }));
+  const inRing = (P: P2[], x: number, z: number) => {
+    let c = false;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c;
+    return c;
+  };
+  /** Where a place lies along a flight: metres from its foot, its tread's height there, metres off its middle line. */
+  const alongOf = (q: ShapeFlight, x: number, z: number) => {
+    const ex = q.b[0] - q.a[0], ez = q.b[2] - q.a[2], L = Math.hypot(ex, ez) || 1, s = ((x - q.a[0]) * ex + (z - q.a[2]) * ez) / L;
+    return { s, y: q.a[1] + ((q.b[1] - q.a[1]) * Math.min(L, Math.max(0, s))) / L, off: Math.abs(((x - q.a[0]) * ez - (z - q.a[2]) * ex) / L) };
+  };
   /** Whether a place lies on a floor (its wells, rooms, columns' shafts and holes are not floor). */
   const inside = (v: Lvl, x: number, z: number) => {
     const t = v.tris;
@@ -455,7 +466,20 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     if (w.kind === 7) {
       // the side of a flight in its own tunnel: level courses, a stone skirting that climbs with the steps
       const lk = lookOf(name, [...levels.values()][0]?.line ?? 2);
-      clad(fin(lk.stair ?? lk.wall, ''), P.map((p) => ({ ...p, y0: p.y0 - 0.22 })), closed, Math.min(...P.map((p) => p.y0)), null);
+      // (in a well it ends at the floor above, where the balustrade stands)
+      const R: Pt[] = [];
+      for (let i = 1; i < P.length; i++) {
+        const [a, b] = [P[i - 1], P[i]], L = Math.hypot(b.x - a.x, b.z - a.z), nx = ((b.z - a.z) / (L || 1)) * 0.06, nz = (-(b.x - a.x) / (L || 1)) * 0.06;
+        const well = wellRings.filter((r) => r.y > Math.min(a.y0, b.y0) - 0.1 && r.y < Math.max(a.y1, b.y1) && r.P.some((p) => Math.hypot(p[0] - a.x, p[1] - a.z) < 30));
+        const n = well.length ? Math.max(1, Math.ceil(L / 0.25)) : 1;
+        for (let k = i > 1 ? 1 : 0; k <= n; k++) {
+          const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y0 = a.y0 + (b.y0 - a.y0) * t;
+          let y1 = a.y1 + (b.y1 - a.y1) * t;
+          for (const r of well) if (r.y < y1 && inRing(r.P, x + nx, z + nz)) y1 = Math.max(y0 - 0.21, r.y);
+          R.push({ x, z, y0: y0 - 0.22, y1 });
+        }
+      }
+      clad(fin(lk.stair ?? lk.wall, ''), R, closed, Math.min(...P.map((p) => p.y0)), null);
       mould(skirt(), P, closed, 0.015, -0.2, 0.24);
       continue;
     }
@@ -463,6 +487,17 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       // (under a vault or a gable it reaches up to where that is cut)
       const low = [...levels.values()].find((q) => q.form && Math.abs(q.y + q.clear - P[0].y0) < 0.05), R: Pt[] = [];
       if (low) for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.6)); for (let k = i > 1 ? 1 : 0; k <= n; k++) { const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n; R.push({ x, z, y0: Math.min(a.y0 + crownAt(low, x, z), a.y1 - 0.02), y1: a.y1 }); } }
+      // (through a thick slab the flight goes on in a tunnel of its own: only what is over its
+      // ceiling, or over its treads at the sides, is there)
+      if (P[0].y1 - P[0].y0 > 1.2) {
+        const own = S.flights.find((q) => P.every((p) => alongOf(q, p.x, p.z).off < q.w / 2 + 0.3) && Math.abs(q.b[1] - P[0].y1) < 0.6);
+        if (own) for (let i = 1; i < P.length; i++) {
+          const [a, b] = [P[i - 1], P[i]], sa = alongOf(own, a.x, a.z), sb = alongOf(own, b.x, b.z), across = Math.abs(sa.s - sb.s) < 0.1, up = across ? own.clear : 0;
+          const e = [a, b].map((p, k) => ({ ...p, y0: Math.min(p.y1 - 0.02, Math.max(p.y0, (k ? sb : sa).y + up)) }));
+          clad(fin((levels.get(w.f) ?? [...levels.values()][0]).look.wall, ''), e, false, levels.get(w.f)?.y ?? 0, null);
+        }
+        if (own) { mould(B.steel, P, closed, 0.012, Math.max(...P.map((p) => p.y1)) - 0.1, Math.max(...P.map((p) => p.y1)) - 0.005, true); continue; }
+      }
       clad(plaster(), low ? R : P, closed, P[0].y0, null);
       const top = Math.max(...P.map((p) => p.y1));
       mould(B.steel, P, closed, 0.012, top - 0.1, top - 0.005, true);
@@ -633,6 +668,35 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       const e1 = [V[1][0] - V[0][0], V[1][2] - V[0][2]], e2 = [V[2][0] - V[0][0], V[2][2] - V[0][2]], down = e1[1] * e2[0] - e1[0] * e2[1] < 0;
       const I = down ? [0, 1, 2] : [0, 2, 1];
       BC.quad(V[I[0]], V[I[1]], V[I[2]], V[I[2]], U[I[0]], U[I[1]], U[I[2]], U[I[2]]);
+    }
+    // where it stands higher than the ceiling the flight comes up through: the sides and the end between the two
+    const high = (x: number, z: number) => {
+      for (let i = 0; i + 8 < t.length; i += 9) {
+        const D = (t[i + 5] - t[i + 8]) * (t[i] - t[i + 6]) + (t[i + 6] - t[i + 3]) * (t[i + 2] - t[i + 8]);
+        const m = ((t[i + 5] - t[i + 8]) * (x - t[i + 6]) + (t[i + 6] - t[i + 3]) * (z - t[i + 8])) / D, n = ((t[i + 8] - t[i + 2]) * (x - t[i + 6]) + (t[i] - t[i + 6]) * (z - t[i + 8])) / D;
+        if (m > -1e-3 && n > -1e-3 && m + n < 1.001) return m * t[i + 1] + n * t[i + 4] + (1 - m - n) * t[i + 7];
+      }
+      return null;
+    };
+    for (const q of fl) {
+      if (late()) yield;
+      const run = Math.hypot(q.b[0] - q.a[0], q.b[2] - q.a[2]), dx = (q.b[0] - q.a[0]) / run, dz = (q.b[2] - q.a[2]) / run, n = Math.ceil(run / 0.5);
+      const from = [...levels.values()].filter((l) => l.y < q.b[1] - 1 && l.y + l.clear > q.a[1] && l.y + l.clear < q.b[1] + 0.5 && l.y <= q.a[1] + 0.3).sort((p, r) => r.y - p.y)[0];
+      if (run < 0.5 || !from) continue;
+      const T0 = from.y + from.clear, W: Pt[][] = [[], []], pt = (u: number, s: number): P2 => [q.a[0] - dz * u + dx * s, q.a[2] + dx * u + dz * s];
+      let foot = -1;
+      for (let k = 0; k <= n; k++) {
+        const s = Math.min(run - 0.02, Math.max(0.02, (run * k) / n)), [mx, mz] = pt(0, s), h = high(mx, mz), y = q.a[1] + ((q.b[1] - q.a[1]) * s) / run;
+        if (h === null || h < T0 + 0.02 || y + 1 > T0) continue;
+        if (foot < 0) foot = s;
+        // (the open side of either face is over the flight: left along the points)
+        const r = pt(q.w / 2, s), l = pt(-q.w / 2, s);
+        W[0].push({ x: r[0], z: r[1], y0: T0, y1: h });
+        W[1].unshift({ x: l[0], z: l[1], y0: T0, y1: h });
+      }
+      const M2 = plaster();
+      for (const w of W) if (w.length > 1) clad(M2, w, false, T0, null);
+      if (foot >= 0) { const r = W[0][0], l = W[1][W[1].length - 1]; clad(M2, [l, r], false, T0, null); }
     }
   }
 
@@ -877,7 +941,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       if (e) hang(`exit${e.no}`, () => exitFace(e.no), 1.2, 0.6, m.x + m.dx * 0.5, m.z + m.dz * 0.5, yaw, v);
     } else if (m.stair < 1000 && v.role !== 1 && m.top) {
       const L = LINES[v.line];
-      hang(`way${v.line}`, () => wayFace([[L.color, L.badge]], L.ends.join(' · '), exitNos(v)), 3.2, 0.45, m.x + m.dx * 1.6, m.z + m.dz * 1.6, yaw, v);
+      hang(`way${v.line}`, () => wayFace([[L.color, L.badge]], L.ends.join(' · '), exitNos(v)), 3.2, 0.45, m.x + m.dx * 1.6, m.z + m.dz * 1.6, yaw, v, { key: `out${v.f}`, make: () => outFace(exitNos(v)) });
     }
   }
   for (const g of S.gates) {
@@ -887,7 +951,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     let yaw = Math.atan2(g.b[1] - g.a[1], -(g.b[0] - g.a[0]));
     if (Math.sin(yaw) * (g.into[0] - mx) + Math.cos(yaw) * (g.into[1] - mz) > 0) yaw += Math.PI; // faces those who come in
     const J = LINES[g.line] ?? LINES[v.line], w = Math.min(3.2, L - 0.4);
-    hang(`way${g.line}`, () => wayFace([[J.color, J.badge]], J.ends.join(' · '), exitNos(v)), w, (w * 0.45) / 3.2, mx, mz, yaw, v, { key: `way${g.line}`, make: () => wayFace([[J.color, J.badge]], J.ends.join(' · '), exitNos(v)) });
+    hang(`way${g.line}`, () => wayFace([[J.color, J.badge]], J.ends.join(' · '), exitNos(v)), w, (w * 0.45) / 3.2, mx, mz, yaw, v, { key: `out${v.f}`, make: () => outFace(exitNos(v)) });
     // the glowing beam over the line of gates
     B.steel.box(mx, g.y + 2.5, mz, yaw, L - 0.1, 0.09, 0.12, 0.7);
     B.lamp.box(mx, g.y + 2.448, mz, yaw, L - 0.3, 0.015, 0.05);
